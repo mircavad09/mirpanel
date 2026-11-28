@@ -22,11 +22,11 @@ for(const engine of [chromium,webkit])for(const width of [320,390,430,1440]){
   await page.evaluate(()=>{
    const id=n=>'12345678-1234-4234-8234-'+String(n).padStart(12,'0');
    const make=(n,product)=>({id:id(n),orderCode:String(9000+n),product,amount:5.49,status:'cancelled',createdAt:'2026-11-22T09:00:00Z',items:[{title:product,quantity:1,planName:'1 ay',unitCents:549}],cancellation:{full:true,lines:[{index:0,quantity:1}],refundCents:549,refundStatus:n===1?'wallet_refunded':'card_pending',reason:'Ünvanı yoxlayın:\n[https://example.test/help?query='+('long'.repeat(40))+']\n<img src=x onerror=alert(1)> javascript:alert(1)'}});
-   window.testOrders=[make(1,'Spotify Premium'),make(2,'Canva Premium'),make(3,'Köhnə sifariş')];window.testOrders[2].status='rejected';delete window.testOrders[2].cancellation;window.inputReads=[];
+   window.testOrders=[make(1,'Spotify Premium'),make(2,'Canva Premium'),make(3,'Köhnə sifariş')];window.testOrders[2].status='rejected';delete window.testOrders[2].cancellation;window.testOrders[0].cancellationInfo={code:'fulfillment_cancelled',reason:window.testOrders[0].cancellation.reason,source:'admin',at:'2026-11-28T14:52:38.905Z'};window.inputReads=[];
    window.testApi=async path=>{
     if(path==='my-orders')return {accountId:'owner',orders:window.testOrders,nextCursor:null};
     if(path.endsWith('/inputs')){
-     const orderId=path.split('/')[1],n=Number(orderId.slice(-1));window.inputReads.push(orderId);
+     const orderId=path.split('/')[1],n=Number(orderId.slice(-1));if(window.failInputs&&n===1)throw Object.assign(Error('Temporary input service error'),{status:503});window.inputReads.push(orderId);
      const data={accountId:'owner',orderId,lines:[{title:window.testOrders[n-1].product,planName:'1 ay',fields:n===3?[]:[{label:'Hesabın e-poçtu',value:n===1?'spotify-product@example.test':'canva-product@example.test',sensitive:false},...(n===1?[{label:'Hesabın şifrəsi',value:'SYNTHETIC-PRODUCT-SECRET',sensitive:true}]:[])]}]};
      if(window.delayInputs&&n===1)return new Promise(resolve=>window.releaseInputs=()=>resolve(data));return data;
     }throw Error('Unexpected request '+path);
@@ -42,7 +42,7 @@ for(const engine of [chromium,webkit])for(const width of [320,390,430,1440]){
   assert.equal(await first.locator('.browser-order-cancellation-reason img').count(),0);assert((await first.innerText()).includes('<img src=x onerror=alert(1)>'));
   assert(!(await first.innerText()).includes('1 ədəd ləğv edildi'));assert(!(await first.innerText()).includes('təhvil verilməyən hissəsi'));
   assert.equal(await first.locator('.browser-order-instructions:visible').count(),0,'No empty delivery panel on full cancellation');
-  assert.equal(await first.locator('.browser-order-refund').innerText(),'Məbləğ MirPanel balansınıza qaytarılıb');
+  assert((await first.locator('.browser-order-cancellation-date').innerText()).includes('28.11.2026 18:52'));assert.equal(await first.locator('.browser-order-refund').innerText(),'Məbləğ MirPanel balansınıza qaytarılıb');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   if(engine===chromium&&[390,1440].includes(width))await page.screenshot({path:out+'/'+(live?'live-assets':'local')+'-'+width+'.png',fullPage:true});
   await first.locator('summary').click();await page.waitForFunction(()=>!document.querySelector('[data-order-code="9001"] input'));assert.equal(await first.locator('input').count(),0);
@@ -52,6 +52,13 @@ for(const engine of [chromium,webkit])for(const width of [320,390,430,1440]){
   await page.evaluate(()=>window.delayInputs=true);await first.locator('summary').click();await page.waitForFunction(()=>typeof window.releaseInputs==='function');await second.locator('summary').click();await second.getByText('canva-product@example.test',{exact:true}).waitFor();await page.evaluate(()=>window.releaseInputs());assert.equal(await first.locator('input').count(),0);
   await page.evaluate(()=>{window.disposeTest();window.delayInputs=false;const o=window.testOrders[0];o.status='preparing';o.items[0].quantity=3;o.cancellation.full=false;o.cancellation.lines[0].quantity=2;o.cancellation.refundStatus='card_pending';window.disposeTest=window.mountBrowserOrders({profile:true,api:window.testApi});});
   await first.locator('summary').click();await first.getByText('spotify-product@example.test',{exact:true}).waitFor();assert((await first.innerText()).includes('2 ədəd ləğv edildi'));assert((await first.innerText()).includes('təhvil verilməyən hissəsi'));assert(!(await first.innerText()).includes('balansınıza qaytarılıb'));
+
+  await page.evaluate(()=>{window.disposeTest();window.failInputs=true;window.disposeTest=window.mountBrowserOrders({profile:true,api:window.testApi});});
+  await first.waitFor();if(!await first.evaluate(n=>n.open))await first.locator('summary').click();
+  await first.getByText('Sifariş məlumatını açmaq mümkün olmadı.',{exact:false}).waitFor();
+  assert((await first.locator('.browser-order-cancellation-reason').innerText()).includes('Ünvanı yoxlayın'));
+  assert((await first.innerText()).includes('Spotify Premium'));assert((await first.innerText()).includes('5,49'));
+  await page.evaluate(()=>window.failInputs=false);await first.getByRole('button',{name:'Yenidən cəhd et',exact:true}).click();await first.getByText('spotify-product@example.test',{exact:true}).waitFor();
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('mirpanel:account',{detail:null})));await page.getByText('Sifarişlərinizi görmək üçün hesabınıza daxil olun.',{exact:true}).waitFor();assert.equal(await page.locator('[data-customer-inputs] input').count(),0);
   assert.deepEqual(errors,[]);results.push({engine:engine.name(),width,passed:true,mode:live?'live assets, isolated data':'local isolated',realOrdersChanged:0});console.log(JSON.stringify(results.at(-1)));
  }finally{await browser.close();}

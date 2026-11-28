@@ -1,0 +1,29 @@
+import fs from 'node:fs';import pg from '../mirpanel-admin/node_modules/pg/lib/index.js';
+import {epointPost} from '../mirpanel-admin/epoint-api.mjs';
+import {execFileSync} from 'node:child_process';import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';import {createAccountOrders} from '../mirpanel-admin/account-orders.mjs';
+const key=fs.readFileSync(process.env.USERPROFILE+'/.render/cli.yaml','utf8').match(/^\s*key:\s*(.+)$/m)[1].trim().replace(/^['"]|['"]$/g,'');
+const r=await fetch('https://api.render.com/v1/services/srv-dbse90u1egvs73djpp2g/env-vars?limit=100',{headers:{Authorization:'Bearer '+key}});if(!r.ok)throw Error('Render '+r.status);
+const env=Object.fromEntries((await r.json()).map(x=>[x.envVar.key,x.envVar.value]));
+const pool=new pg.Pool({connectionString:env.COMMUNITY_DATABASE_URL,ssl:{rejectUnauthorized:true,ca:env.COMMUNITY_DATABASE_CA},max:1,options:'-c search_path=mirpanel_community,public -c default_transaction_read_only=on -c statement_timeout=10000'});
+const safe=text=>typeof text==='string'?text.replace(/[\w.+-]+@[\w.-]+/g,'[email]').replace(/https?:\/\/\S+/g,'[url]').replace(/(password|token|secret|şifrə)\s*[:=]\s*\S+/gi,'$1=[hidden]').slice(0,1200):text;
+try{
+ const o=(await pool.query(`select id,order_code,status,payment_source,payment_confirmed,amount,currency,created_at,updated_at,approved_at,rejected_at,completed_at,reservation_id,rejection_reason,fulfillment_cancellation,checkout_snapshot->'epointPayment' as payment from public.payment_orders where order_code='13591'`)).rows[0];if(!o)throw Error('Order not found');
+ const audit=(await pool.query('select actor_type,action,created_at,metadata from public.payment_audit_log where entity_id=$1 order by created_at',[o.id])).rows.map(x=>({actor_type:x.actor_type,action:x.action,at:x.created_at,keys:Object.keys(x.metadata||{}),status:x.metadata?.status,reason:safe(x.metadata?.reason),source:x.metadata?.source}));
+ const reservation=(await pool.query("select to_jsonb(r)-'checkout_snapshot'-'customer_details'-'client_ip'-'customer_email'-'customer_name' as r from public.payment_reservations r where id=$1",[o.reservation_id])).rows.map(x=>({id:x.r.id,status:x.r.status,created_at:x.r.created_at,updated_at:x.r.updated_at,expires_at:x.r.expires_at}));
+ const payments=(await pool.query(`select p.id,p.method,p.cents,p.transaction,p.paid_at,p.state,p.reservation_released_at,q.candidate_transaction,q.result_status,q.result_code,q.check_failures,q.provider_issue,q.next_check_at,q.recovery_hold from epoint_purchases p join epoint_checkout_requests q on q.id=p.id where p.order_id=$1`,[o.id])).rows;
+ const deliveries=(await pool.query('select id,line_index,quantity,delivered_at from customer_order_deliveries where order_id=$1',[o.id])).rows;
+ let provider;try{const d=await epointPost('get-status',{transaction:payments[0].candidate_transaction},{env});provider={at:new Date().toISOString(),status:d.status,code:d.code,transaction:d.transaction};}catch(e){provider={error:e.status||e.name};}
+ const refund=(await pool.query('select cents from community_refunds where order_id=$1',[o.id])).rows;
+ const ledger=(await pool.query("select kind,cents,created_at from wallet_ledger where request_id::text=$1",[o.id])).rows;
+ const p={at:new Date().toISOString(),order:{...o,rejection_reason:safe(o.rejection_reason),fulfillment_cancellation:o.fulfillment_cancellation?{...o.fulfillment_cancellation,reason:safe(o.fulfillment_cancellation.reason)}:null,payment:o.payment?Object.fromEntries(Object.entries(o.payment).filter(([k])=>['state','providerStatus','cancelled','attemptAbandoned','fulfillmentHold','holdReason','transaction','paidAt','cancelledAt','updatedAt','resultAt'].includes(k))):null},audit,reservation,payments,deliveries,refund,ledger};
+ const raw=(await pool.query('select o.*,l.user_id from public.payment_orders o join community_order_owners l on l.order_id=o.id where o.id=$1',[o.id])).rows[0];
+ raw.cancellation_audit=(await pool.query("select jsonb_build_object('source',metadata->>'source','status',metadata->>'status','code',metadata->>'code','at',created_at) value from public.payment_audit_log where entity_id=$1 and action='order.epoint_status' and metadata->>'status' in('failed','error','returned') order by created_at desc limit 1",[o.id])).rows[0]?.value;
+ const security=createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}),resolve=async req=>({userId:req.user,catalog:async()=>({products:[]}),owned:async id=>req.user===raw.user_id&&id===raw.id?raw:null,page:async()=>[raw],deliveries:async()=>[]});
+ let source=execFileSync('git',['-c','safe.directory='+process.cwd().replaceAll('\\','/'),'show','bed56f25:mirpanel-admin/account-orders.mjs'],{encoding:'utf8'});source=source.replace(/from '(\.\/[^']+)'/g,(_m,path)=>"from '"+new URL('../mirpanel-admin/'+path.slice(2),import.meta.url).href+"'");
+ const previous=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+ try{await previous.createAccountOrders({security,store:{},resolve}).inputs({user:raw.user_id},raw.id);p.baselineDetailHttp=200;}catch(e){p.baselineDetailHttp=e.status||500;}
+ const current=createAccountOrders({security,store:{},resolve}),detail=await current.inputs({user:raw.user_id},raw.id),history=await current.list({user:raw.user_id});
+ p.fixedReader={http:200,fieldCount:detail.lines.reduce((n,l)=>n+l.fields.length,0),unavailable:detail.lines.some(l=>l.unavailable),cancellationInfo:history.orders[0].cancellationInfo};
+ try{await current.inputs({user:'not-the-owner'},raw.id);p.otherUserHttp=200;}catch(e){p.otherUserHttp=e.status||500;}
+ p.provider=provider;fs.mkdirSync('../../outputs/incident-13591',{recursive:true});fs.writeFileSync('../../outputs/incident-13591/readonly.json',JSON.stringify(p,null,2));console.log(JSON.stringify(p,null,2));
+}finally{await pool.end();}

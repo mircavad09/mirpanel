@@ -11,6 +11,7 @@ import {customerStatus,deliveryLines,orderCodeValid} from './community/order-del
 import {safeCalendarDate} from './payment-order-lifecycle.mjs';
 import {orderGuideFor} from './order-guide.mjs';
 import {renewalProductAllowed} from './community/renewal-product.mjs';
+import {orderCancellationInfo,publicCancellationReason} from './order-cancellation-info.mjs';
 const denied=()=>Object.assign(Error('Sifarişlərinizi görmək üçün hesabınıza daxil olun.'),{status:401});
 const planLabel=p=>p.label||p.name||(p.months?p.months+' aylıq':'Plan');
 const normalized=v=>String(v??'').normalize('NFC').trim().replace(/\s+/g,' ').toLocaleLowerCase('az');
@@ -48,6 +49,8 @@ export function createAccountOrders({security,store,resolve}){
    const page=rows.slice(0,20),last=page.at(-1);
    if(target&&!page.some(o=>o.id===target.id))page.unshift(target);
    const [deliveries,catalog,supplierProgress]=await Promise.all([s.deliveries?.(page.map(o=>o.id)),catalogRequest,s.supplierProgress?.(page.map(o=>o.id))]);
+   const terminal=page.filter(o=>['cancelled','rejected','expired'].includes(customerStatus(o,deliveries||[]))||o.fulfillment_cancellation);
+   if(s.cancellationEvidence){const evidence=await s.cancellationEvidence(terminal.map(o=>o.id));for(const o of terminal)o.cancellation_audit=evidence.get(o.id)||o.cancellation_audit;}
    const products=new Map((catalog?.products||[]).map(p=>[p.id,p]));
    const flows=!deliveries&&page.length&&store.workforceOrders?await store.workforceOrders(page.map(o=>o.id)):new Map();
    const result={accountId:s.userId,orders:page.map(o=>{
@@ -69,6 +72,9 @@ export function createAccountOrders({security,store,resolve}){
    }),nextCursor:rows.length>20?security.encryptSecret(JSON.stringify({purpose:'account-orders-page',userId:s.userId,createdAt:last.created_at,id:last.id})):null};
    for(const order of result.orders){
     const original=page.find(o=>o.id===order.id);order.documentAvailable=!!original&&documentPaid(original)&&['preparing','completed'].includes(order.status);
+    order.cancellationInfo=original?orderCancellationInfo(original,order.status):null;
+    if(order.cancellation)order.cancellation.reason=publicCancellationReason(order.cancellation.reason);
+    if(order.cancellationInfo)order.paymentConfirmed=original.payment_confirmed===true||['approved','completed'].includes(original.status);
     if(order.status==='preparing'&&order.deliveries.length){order.fulfillmentStatus='partial';order.statusMessage='Qismən təhvil verildi. Qalan məhsullar hazırlanır.';}
     else order.fulfillmentStatus=order.status;
    }
@@ -84,7 +90,7 @@ export function createAccountOrders({security,store,resolve}){
   },
   async inputs(request,id){
    const s=await scope(request),o=await s.owned(id);
-   if(!o||!['cancelled','rejected'].includes(o.status)&&!o.fulfillment_cancellation)throw Object.assign(Error('Sifariş tapılmadı.'),{status:404});
+   if(!o||!['cancelled','rejected','expired'].includes(customerStatus(o,[]))&&!o.fulfillment_cancellation)throw Object.assign(Error('Sifariş tapılmadı.'),{status:404});
    const catalog=await s.catalog?.();
    return {accountId:s.userId,orderId:o.id,lines:customerOrderInputs(o,catalog,security)};
   },

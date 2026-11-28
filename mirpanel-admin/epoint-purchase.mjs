@@ -1,4 +1,5 @@
 import {ensureBalanceNumbers} from './balance-operation-numbers.mjs';
+import {providerCancellationInfo} from './order-cancellation-info.mjs';
 import {readFile} from 'node:fs/promises';
 import {createPaymentSecurity} from './payment-security.mjs';
 import {allocateReadyStock,readyStockOrderItems} from './community/ready-stock.mjs';
@@ -57,7 +58,8 @@ export async function recordPurchaseStatus(pool,id,status,code){
  if(!p||p.paid_at){await c.query('commit');return;}
  const o=(await c.query('select * from public.payment_orders where id=$1 for update',[p.order_id])).rows[0];
  if(!o||o.payment_confirmed){await c.query('commit');return;}
- if(o.checkout_snapshot?.epointPayment?.providerStatus!==status||o.checkout_snapshot?.epointPayment?.cancelled!==value.cancelled)await c.query("insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('system','epoint','order.epoint_status','order',$1,$2)",[o.id,{paymentId:id,status,code,source:'verified-provider-status'}]);
+ const changed=o.checkout_snapshot?.epointPayment?.providerStatus!==status||o.checkout_snapshot?.epointPayment?.cancelled!==value.cancelled;
+ if(changed){value.cancellationInfo=providerCancellationInfo(status,code,new Date().toISOString());await c.query("insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('system','epoint','order.epoint_status','order',$1,$2)",[o.id,{paymentId:id,status,code,source:'verified-provider-status'}]);}
  await c.query("update public.payment_orders set checkout_snapshot=jsonb_set(checkout_snapshot,'{epointPayment}',(checkout_snapshot->'epointPayment')||$2::jsonb) where id=$1",[o.id,JSON.stringify(value)]);
  // Only a verified terminal provider result releases an unused reservation.
  if(['failed','error','returned'].includes(status)){

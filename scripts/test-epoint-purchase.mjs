@@ -4,7 +4,7 @@ import {shopFixture} from './shop-test-fixture.mjs';
 import {startEpointCheckout,readEpointPayment,resolveEpointReturn} from '../mirpanel-admin/epoint-checkout.mjs';
 import {acceptEpointResult} from '../mirpanel-admin/epoint-reconcile.mjs';
 import {verifyEpointResult,settleEpointResult} from '../mirpanel-admin/epoint-result.mjs';
-import {drainEpointPurchases,ensureEpointPurchases} from '../mirpanel-admin/epoint-purchase.mjs';
+import {drainEpointPurchases,ensureEpointPurchases,recordPurchaseStatus} from '../mirpanel-admin/epoint-purchase.mjs';
 import {saveReadyStock} from '../mirpanel-admin/community/ready-stock.mjs';
 import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';
 import {signature} from '../mirpanel-admin/employee-security.mjs';
@@ -49,6 +49,9 @@ try{
   const callback=(overrides={})=>{const data=Buffer.from(JSON.stringify({order_id:'mp_ep_'+g.id,transaction,status:'success',operation_code:'100',amount:'10.00',currency:'AZN',...overrides})).toString('base64');return verifyEpointResult(Buffer.from(JSON.stringify({data,signature:createHash('sha1').update(env.EPOINT_PRIVATE_KEY+data+env.EPOINT_PRIVATE_KEY).digest('base64')})),'application/json',env.EPOINT_PRIVATE_KEY);};
   await assert.rejects(acceptEpointResult(pool,callback({amount:'11'}),{env,send}),{status:409});checks++;
   status='failed';await acceptEpointResult(pool,callback(),{env,send});eq((await readEpointPayment(pool,'a',g.id)).status,'failed');eq(await balance(),1500);eq((await shop.get(req,owner,g.id)).items[0].status,'rejected');
+  const event=(await pool.query("select checkout_snapshot->'epointPayment'->'cancellationInfo' event from public.payment_orders where id=$1",[g.orderId])).rows[0]?.event;
+  eq(event.source,'verified-provider-status');eq(Number.isFinite(Date.parse(event.at)),true);eq(event.code,'provider_failed');
+  await recordPurchaseStatus(pool,g.id,'failed','100');eq((await pool.query("select checkout_snapshot->'epointPayment'->'cancellationInfo' event from public.payment_orders where id=$1",[g.orderId])).rows[0].event.at,event.at);
   status='success';badAmount=true;await assert.rejects(acceptEpointResult(pool,callback(),{env,send}),{status:409});checks++;badAmount=false;
   await Promise.all(Array.from({length:8},()=>acceptEpointResult(pool,callback(),{env,send})));
   const paid=await readEpointPayment(pool,'a',g.id);eq(paid.status,'success');eq(paid.orderId,g.orderId);eq(await balance(),1500);

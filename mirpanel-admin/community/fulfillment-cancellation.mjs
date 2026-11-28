@@ -104,7 +104,7 @@ export async function cancelFulfillment(pool,actor,id,input){
    // durable cancellation and any delivery hold still protect all workers.
    await c.query("update public.payment_orders set checkout_snapshot=jsonb_set(checkout_snapshot,'{epointPayment}',(checkout_snapshot->'epointPayment')||$2::jsonb) where id=$1",[id,JSON.stringify({state:'ready',fulfillmentHold:false,holdReason:null})]);
   }
-  const result={...preview,reason,previewToken,at:new Date().toISOString()};
+  const result={...preview,reason,reasonCode:'fulfillment_cancelled',source:'admin',previewToken,at:new Date().toISOString()};
   if(full)await c.query("update public.payment_orders set fulfillment_cancellation=$2,status='cancelled',updated_at=now() where id=$1",[id,result]);
   else await c.query('update public.payment_orders set fulfillment_cancellation=$2,updated_at=now() where id=$1',[id,result]);
   await c.query("insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('admin',$1,'order.fulfillment_cancelled','order',$2,$3)",[actor,id,{...preview,reason}]);

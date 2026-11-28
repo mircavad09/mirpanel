@@ -439,11 +439,14 @@ function netflixScreen(animation,create){
   }return html+esc(text.slice(offset));
  }
  function cancellationInfo(o){
-  if(!o.cancellation&&!['cancelled','rejected'].includes(o.status))return '';
-  const full=o.cancellation?.full===true||['cancelled','rejected'].includes(o.status);
+  if(!o.cancellation&&!['cancelled','rejected','expired'].includes(o.status))return '';
+  const full=o.cancellation?.full===true||['cancelled','rejected','expired'].includes(o.status);
   const refund=o.cancellation?.refundStatus==='wallet_refunded'&&Number(o.cancellation.refundCents)>0;
+  const reason=o.cancellationInfo?.reason||o.cancellation?.reason;
   return '<section class="browser-order-cancellation-info"><h3>'+(full?'Sifarişiniz ləğv edildi':'Bu məhsulun təhvil verilməyən hissəsi ləğv edildi')+'</h3>'+
-   (o.cancellation?.reason?'<p class="browser-order-cancellation-reason">'+reasonLinks(o.cancellation.reason)+'</p>':'')+
+   '<p class="browser-order-cancellation-reason">'+(reason&&o.cancellationInfo?.code!=='reason_not_recorded'?'Ləğv səbəbi: ':'')+reasonLinks(reason||'Ləğv səbəbi qeydə alınmayıb. Dəstəyə müraciət edin')+'</p>'+
+   (o.cancellationInfo?.at?'<p class="browser-order-cancellation-date">Tarix: '+esc(date(o.cancellationInfo.at))+' (Bakı vaxtı)</p>':'')+
+   (o.paymentConfirmed===false?'<p>Ödəniş təsdiqlənməyib.</p>':'')+
    (refund?'<strong class="browser-order-refund">Məbləğ MirPanel balansınıza qaytarılıb</strong>':o.cancellation?.refundStatus==='card_pending'?'<strong class="browser-order-refund">Kart üzrə geri ödəniş gözlənilir.</strong>':'')+
    '<div data-customer-inputs aria-live="polite"></div></section>';
  }
