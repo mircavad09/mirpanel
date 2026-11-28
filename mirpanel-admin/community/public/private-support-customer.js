@@ -1,6 +1,6 @@
-import {supportLiveFeed} from './support-live-client.js?v=messenger-20261128';
-import {supportComposer,supportMessage} from './support-chat-ui.js?v=messenger-20261128';
-import {customerNotifications} from './support-customer-notify.js?v=messenger-20261128';
+import {supportLiveFeed} from './support-live-client.js?v=support-admin-20261128';
+import {supportComposer,supportMessage} from './support-chat-ui.js?v=support-admin-20261128';
+import {customerNotifications} from './support-customer-notify.js?v=support-admin-20261128';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const welcome='Salam! MirPanel dəstəyinə xoş gəlmisiniz 👋 Sizə hansı mövzuda kömək edək?';
 const labels=[['payment','Ödəniş problemi'],['order','Sifarişim və təhvil'],['registration','Qeydiyyat kodu gəlmir'],['replacement','Hesabda problem / əvəzləmə'],['other','Digər sual']];

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';import crypto from 'node:crypto';
 import {shopFixture} from './shop-test-fixture.mjs';import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';import {adminCustomerOrder,adminOrderSummary}from'../mirpanel-admin/community/admin-customer-order.mjs';import{recordDelivery}from'../mirpanel-admin/community/order-delivery.mjs';import{adminDirectory}from'../mirpanel-admin/community/admin-directory.mjs';import{setStaffRole,staffRead}from'../mirpanel-admin/community/staff-readonly.mjs';
 process.env.MIRPANEL_CART_V2_TEST='1';const f=await shopFixture(),{pool}=f;const config={encryptionKey:crypto.randomBytes(32).toString('base64'),tokenSecret:crypto.randomBytes(32).toString('base64')},security=createPaymentSecurity(config);let checks=0;const eq=(a,b)=>{assert.deepEqual(a,b);checks++;};
 try{
+ await f.db.exec(f.db.read('mirpanel-admin/community/ready-stock-migration.sql'));
  await f.db.exec(f.db.read('supabase/migrations/202611090911_fulfillment_cancellation.sql'));
  await f.db.exec(f.db.read('mirpanel-admin/community/customer-activity-migration.sql'));
  await pool.query("insert into wallet_accounts(user_id,cents) values('a',100000)");

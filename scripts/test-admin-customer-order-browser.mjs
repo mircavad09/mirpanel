@@ -15,7 +15,7 @@ for(const engine of[chromium,webkit]){const browser=await engine.launch(engine==
    if(p.includes('/orders/')){details++;if(deny)return route.fulfill({status:403,json:{error:'İcazə yoxdur'}});return route.fulfill({json:result(orders.find(o=>p.endsWith(o.id)))});}
    if(p.endsWith('/wallet'))return route.fulfill({json:{cents:100,items:[]}});return route.fulfill({json:{enabled:false}});
   }
-  return route.fulfill({path:'mirpanel-admin/public'+p,contentType:p.endsWith('.css')?'text/css':'text/javascript'});
+  return route.fulfill({path:p.startsWith('/community-assets/')?'mirpanel-admin/community/public/'+p.slice(18):'mirpanel-admin/public'+p,contentType:p.endsWith('.css')?'text/css':'text/javascript'});
  });
  await page.goto(base);await page.locator('.wu-identity').click();await page.locator('[data-user-tab=orders]').click();
  assert.equal(details,0);assert.equal(await page.locator('.wu-order-card').count(),5);assert(!(await page.locator('.wu-order-list').innerText()).match(/reviewing|cancelled|preparing/));
