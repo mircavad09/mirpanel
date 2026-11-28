@@ -74,7 +74,7 @@ export function createAccountOrders({security,store,resolve}){
     const original=page.find(o=>o.id===order.id);order.documentAvailable=!!original&&documentPaid(original)&&['preparing','completed'].includes(order.status);
     order.cancellationInfo=original?orderCancellationInfo(original,order.status):null;
     if(order.cancellation)order.cancellation.reason=publicCancellationReason(order.cancellation.reason);
-    if(order.cancellationInfo)order.paymentConfirmed=original.payment_confirmed===true||['approved','completed'].includes(original.status);
+    if(order.cancellationInfo){if(original.payment_confirmed===true||['approved','completed'].includes(original.status))order.paymentConfirmed=true;else if(original.checkout_snapshot?.epointPayment&&original.payment_confirmed===false)order.paymentConfirmed=false;}
     if(order.status==='preparing'&&order.deliveries.length){order.fulfillmentStatus='partial';order.statusMessage='Qismən təhvil verildi. Qalan məhsullar hazırlanır.';}
     else order.fulfillmentStatus=order.status;
    }
