@@ -2,6 +2,7 @@ import {withRequestSignal,orderRequestMessage} from '/request-lifecycle.mjs?v=ab
 import {validateDetails,validateEpinbyDetails} from './checkout-fields.js?v=game-validation-1';
 import {ensureCart} from '/cart-ready.js?v=token-cart-1';
 import {ensureEntryStyles} from './entry-styles.js?v=spotify-compact-1';
+import {readOrderTerms} from './order-terms-read.js?v=terms-read-1';
 let current=null;
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 function spotifyIcon(kind){
@@ -25,26 +26,26 @@ const amount=cents=>Number.isSafeInteger(cents)?(cents/100).toFixed(2).replace('
 function appendTermsText(node,text){
  for(const [i,part] of text.split('**').entries())node.append(el(i%2?'strong':'span',part));
 }
-const quotes=new Map(),lifetime=30000;
+const quotes=new Map(),lifetime=5000;
 let quoteSession;
 window.addEventListener('mirpanel:account',event=>{
  const key=event.detail?.user_id??event.detail?.id??null;
  if(quoteSession!==undefined&&key!==quoteSession){quotes.clear();current?.close();}
  quoteSession=key;
 });
-function preparedQuote(productId,index,{fresh=false,edit=false}={}){
- const key=JSON.stringify([productId,index]),old=quotes.get(key);
- if(!fresh&&!edit&&old&&(!old.readyAt||Date.now()-old.readyAt<lifetime))return old;
+function preparedQuote(productId,index,{fresh=false,edit=false,full=false}={}){
+ full=full||edit;
+ const key=JSON.stringify([productId,index,full]),old=quotes.get(key);
+ if(!edit&&old&&(!old.readyAt||!fresh&&Date.now()-old.readyAt<lifetime))return old;
  const entry={readyAt:0};
- const request=withRequestSignal([],12000,async signal=>{
+ const request=(full?withRequestSignal([],12000,async signal=>{
   const r=await fetch('/api/payments/shop/quote',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:[{productId,planIndex:index,quantity:1}]}),signal});
   if(!/^application\/json\b/i.test(r.headers.get('Content-Type')||''))throw Error('Sifariş xidməti düzgün cavab vermədi.');
   const d=await r.json(),q=d.items?.[0];
   if(!r.ok)throw Object.assign(Error(d.error||'Sifariş şərtləri tapılmadı.'),{status:r.status});
   if(q?.productId!==productId||q.planIndex!==index||typeof q.terms!=='string'||!q.termsVersion||!Array.isArray(q.fields))throw Error('Sifariş şərtləri tapılmadı.');
-  entry.readyAt=Date.now();
   return d;
- });
+ }):readOrderTerms(productId,index,{fresh})).then(d=>{entry.readyAt=Date.now();return d;});
  entry.request=request;
  if(!edit){
   quotes.delete(key);quotes.set(key,entry);
@@ -65,7 +66,7 @@ function loading(body){
 export async function startCartEntry(product,plan,{editLine=null,loadingDialog=null,onReady,repeatPlanName=null,repeatPlanKey=null,renewal=null}={}){
  if(current){current.focus();return;}
  const index=product.plans.indexOf(plan);if(index<0)return;
- const initial=preparedQuote(product.id,index,{edit:!!editLine,fresh:repeatPlanName!==null});void initial.request.catch(()=>{});
+ const initial=preparedQuote(product.id,index,{edit:!!editLine,fresh:repeatPlanName!==null,full:repeatPlanName!==null});void initial.request.catch(()=>{});
  // The warning is read-only. Cart initialization must not gate its display.
  // The existing commit path still awaits and capability-checks the cart.
  void ensureCart().catch(()=>{});await ensureEntryStyles();if(current){current.focus();return;}
@@ -242,7 +243,7 @@ export async function startCartEntry(product,plan,{editLine=null,loadingDialog=n
    for(const rule of game.rules){const li=el('li'),mark=el('span','✓','cart-game-check'),copy=el('span');mark.setAttribute('aria-hidden','true');appendTermsText(copy,rule);li.append(mark,copy);rules.append(li);}
    text.append(el('p',game.warning,'cart-game-warning'),rules);
   }
-  const content=String(display.terms||(!game?'Bu məhsul üçün ümumi istifadə və sifariş şərtləri tətbiq olunur.':''));
+  const content=String(display.terms||'');
   let list=null;
   for(const line of content.split('\n')){if(!line.trim())continue;const bullet=/^\s*[-*•]\s+/.test(line);if(bullet&&!list){list=el('ul');text.append(list);}if(!bullet)list=null;const p=el(bullet?'li':'p');appendTermsText(p,line.replace(/^\s*[-*•]\s+/,''));(list||text).append(p);}
   if(display.note)text.append(el('p',display.note));
@@ -258,7 +259,7 @@ export async function startCartEntry(product,plan,{editLine=null,loadingDialog=n
  }
  async function loadTerms(prepared,reaccept=false){
   error.textContent='';
-  const quote=prepared||preparedQuote(product.id,index,{fresh:true,edit:!!editLine});
+  const quote=prepared||preparedQuote(product.id,index,{fresh:true,edit:!!editLine,full:repeatPlanName!==null});
   if(!quote.readyAt||reaccept||editLine)loading(body);
   try{const d=await quote.request,q=d.items[0];if(life.signal.aborted)return;
    const soldOut=q.available===0&&!(renewal&&product.id==='netflix'&&!q.salesDisabled);
@@ -269,9 +270,10 @@ export async function startCartEntry(product,plan,{editLine=null,loadingDialog=n
    }
    if(editLine?.draftId&&!reaccept){const saved=await api('/draft?id='+encodeURIComponent(editLine.draftId));if(life.signal.aborted)return;values=saved.values;activeQuote=q;if(saved.termsVersion===q.termsVersion){title.id='cartEntryTitle';dialog.setAttribute('aria-labelledby',title.id);fields();return;}}
    if((q.confirmationEnabled??(product.confirmationModal||product.orderConfirmation||{}).enabled)!==true){activeQuote=q;await fields();return;}
+   if(!q.terms.trim()&&!q.gameTerms)throw Error('Şərt mətni hazır deyil.');
    terms(q);
    if(reaccept)error.textContent='Paketin şərtləri dəyişib. Yeni şərtləri oxuyub yenidən təsdiqləyin.';
-  }catch(e){if(!life.signal.aborted){reveal();error.textContent=repeatPlanName!==null&&e.status===409?e.message:'Sifariş şərtlərini almaq mümkün olmadı.';body.replaceChildren(button('Yenidən cəhd et',()=>loadTerms(null,reaccept)));}}
+  }catch(e){if(!life.signal.aborted){reveal();error.textContent=repeatPlanName!==null&&e.status===409?e.message:[401,403,429].includes(e.status)?e.message:'Sifariş şərtlərini almaq mümkün olmadı.';if(e.requestId)error.append(el('small',' Sorğu: '+e.requestId));body.replaceChildren(button('Yenidən cəhd et',()=>loadTerms(null,reaccept)));}}
  }
  await loadTerms(initial);
 }

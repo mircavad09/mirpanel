@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import {chromium,webkit} from 'file:///C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
 
-const products=['hbomax','netflix','capcut'].map(id=>({id,title:id,plans:[{label:'1 ay',price:5},{label:'2 ay',price:10}]}));
+const products=['hbomax','netflix','capcut'].map(id=>({id,title:id,confirmationModal:{enabled:true},plans:[{label:'1 ay',price:5},{label:'2 ay',price:10}]}));
 const seen=[],drafts=[],key=(productId,planIndex)=>productId+':'+planIndex;
 let newer=false,gate;
 const json=(res,status,value)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(value));};
@@ -13,10 +13,10 @@ const server=http.createServer(async(req,res)=>{
   let raw='';for await(const x of req)raw+=x;
   const body=JSON.parse(raw||'{}');
   if(p.endsWith('/drafts'))return json(res,200,{items:[]});
-  if(p.endsWith('/quote')){
-   const {productId,planIndex}=body.items[0],lookup=key(productId,planIndex),version=newer?'new':'old';
+  if(p.endsWith('/quote')||p.endsWith('/terms')){
+   const {productId,planIndex}=p.endsWith('/terms')?{productId:u.searchParams.get('productId'),planIndex:Number(u.searchParams.get('planIndex'))}:body.items[0],lookup=key(productId,planIndex),version=newer?'new':'old';
    seen.push(lookup);if(gate?.key===lookup)await gate.wait;
-   return json(res,200,{balanceCents:0,items:[{productId,planIndex,terms:lookup+' '+version,termsVersion:version,planName:(planIndex+1)+' ay',fields:productId==='netflix'?[{key:'pin',type:'text',label:'Otaq kodu',digits:4,required:true,maxLength:4}]:[]}]});
+   return json(res,200,{balanceCents:0,items:[{productId,planIndex,terms:lookup+' '+version,termsVersion:version,confirmationEnabled:true,planName:(planIndex+1)+' ay',fields:productId==='netflix'?[{key:'pin',type:'text',label:'Otaq kodu',digits:4,required:true,maxLength:4}]:[]}]});
   }
   if(p.endsWith('/draft')){
    drafts.push(body);
@@ -47,7 +47,7 @@ try{
    for(const product of products){
     seen.length=0;drafts.length=0;newer=false;
     const page=await browser.newPage({viewport:{width,height:850},hasTouch:width===390});page.setDefaultTimeout(8000);
-    const quoteResponse=i=>page.waitForResponse(r=>r.url().endsWith('/quote')&&r.request().postDataJSON().items[0].planIndex===i);
+    const quoteResponse=i=>page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/terms')&&Number(new URL(r.url()).searchParams.get('planIndex'))===i);
     const first=quoteResponse(0);await page.goto(origin+'/mehsul/'+product.id);await first;
     const order=page.locator('#pp-order-btn'),dialog=page.locator('dialog.cart-entry[open]');
     await order.evaluate(b=>{b.click();b.click();});
@@ -56,7 +56,7 @@ try{
     assert.equal(await dialog.getByRole('button',{name:'Təsdiqləyirəm'}).isDisabled(),true);
     await dialog.getByRole('button',{name:'Ləğv et'}).click();
     let release;gate={key:key(product.id,1),wait:new Promise(r=>release=r)};
-    const requested=page.waitForRequest(r=>r.url().endsWith('/quote')&&r.postDataJSON().items[0].planIndex===1);
+    const requested=page.waitForRequest(r=>new URL(r.url()).pathname.endsWith('/terms')&&Number(new URL(r.url()).searchParams.get('planIndex'))===1);
     await page.getByRole('button',{name:'2 ay',exact:true}).click();await requested;
     await order.click();
     await dialog.getByRole('heading',{name:'Diqqət!'}).waitFor();

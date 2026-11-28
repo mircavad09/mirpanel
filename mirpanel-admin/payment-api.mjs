@@ -33,6 +33,7 @@ import {orderDocumentPDF} from './order-document-pdf.mjs';
 import {buildOrderDocument} from './order-document.mjs';
 import {createShop,productCardPaymentUnavailable} from './shop.mjs';
 import {handleShop} from './shop-http.mjs';
+import {createOrderTermsReader,createOrderTermsRate} from './order-terms.mjs';
 import {createBankBackgrounds,bankKey,BANKS,DECORATIONS} from './bank-backgrounds.mjs';
 import {productSeoSlug} from './product-pages.mjs';
 
@@ -160,6 +161,7 @@ export function createPaymentSystem(options) {
   const mailer = options.mailer || createPaymentMailer(config, store);
   const shop=options.shopContext?createShop({context:options.shopContext,catalog:loadCatalog,snapshot:()=>readInventory({fresh:true}),store,config,adminTopupNotifications:options.adminTopupNotifications,epinbyTransport:options.epinbyTransport}):null;
   const allowedOrigins = new Set(config.allowedOrigins);
+  const orderTerms=createOrderTermsReader({catalog:loadCatalog}),orderTermsRate=createOrderTermsRate();
 
   function clientIp(request) {
     return String(request.headers["cf-connecting-ip"] || request.headers["x-forwarded-for"] || request.socket?.remoteAddress || "unknown").split(",")[0].trim();
@@ -310,6 +312,21 @@ export function createPaymentSystem(options) {
     if(url.pathname.startsWith('/api/payments/shop/')){
       if(!shop)throw Object.assign(Error('Səbət xidməti əlçatan deyil.'),{status:503});
       if(request.headers['sec-fetch-site']==='cross-site'||request.method==='POST'&&!allowedOrigins.has(origin))throw Object.assign(Error('Sorğunun mənbəyi icazəli deyil.'),{status:403});
+      if(url.pathname==='/api/payments/shop/terms'&&request.method==='GET'){
+        const requestId=randomUUID(),started=Date.now();
+        try{
+          orderTermsRate(security.ipHash(clientIp(request)));
+          const raw=url.searchParams.get('planIndex');
+          const value=await orderTerms(url.searchParams.get('productId'),/^\d+$/.test(raw||'')?Number(raw):NaN,{fresh:url.searchParams.get('refresh')==='1'});
+          publicJson(request,response,200,{...value,requestId});
+        }catch(error){
+          const status=[400,409,429,503].includes(error.status)?error.status:503;
+          const code=/^ORDER_TERMS_[A-Z_]+$/.test(error.code||'')?error.code:'ORDER_TERMS_SOURCE_UNAVAILABLE';
+          console.error('Order terms read',JSON.stringify({requestId,status,code,elapsedMs:Date.now()-started}));
+          publicJson(request,response,status,{error:status===503?'Şərtlər hazırda yüklənmədi. Bir qədər sonra yenidən cəhd edin.':error.message,code,requestId});
+        }
+        return true;
+      }
       return handleShop({req:request,res:response,url,shop,browserOrders,security,readBody,readRawBody,validateFile,store,config,json:publicJson,rate:publicRate,withBackground});
     }
     if(request.method==='GET'&&url.pathname==='/api/payments/my-orders'){
