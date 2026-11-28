@@ -21,6 +21,12 @@ Rəsmi istinadlar: https://docs.github.com/en/rest/authentication/authenticating
 
 ## İzolə edilmiş sınaqlar
 
-32 cache/circuit/401/timeout/recovery/corrupt/hash/publish race/health; 31 faktiki payment API inventory+terms və banner repository outage sınağı; 5 stale-display/final-checkout-no-debit; 8 PostgreSQL durable save/reconnect/RLS/retention sınağı keçdi. Terms reader 40, direct Epoint purchase 236 və deployment standby qorunması regresiyaları da keçdi. Real provider sifarişi, balans və ödəniş yoxdur.
+32 cache/circuit/401/timeout/recovery/corrupt/hash/publish race/health; 31 faktiki payment API inventory+terms və banner repository outage sınağı; 10 stale-display/final-checkout-no-debit/yeni qiymət və köhnə şərtin rəddi/stok sorğusu xətası; 8 PostgreSQL durable save/reconnect/RLS/retention sınağı keçdi. Faktiki server GitHub gateway-inin ayrıca 28 yoxlaması 401-in session 401-ə çevrilmədiyini, circuit və ETag/304 davranışını sınaqdan keçirdi. Terms reader 40, direct Epoint purchase 236 və deployment standby qorunması regresiyaları da keçdi. Real provider sifarişi, balans və ödəniş yoxdur.
 
 Köhnə tam shop testi artıq bağlı olan qonaq alışını gözlədiyindən auth mərhələsində dayandı. Köhnə homepage browser testi `currentSlide` qlobalına bağlı olduğundan keçmədi; onun nəticəsi uğur kimi sayılmır. Bu işə aid 401, fallback, stok/terms API, final ödənişin bloklanması ayrıca yuxarıdakı sınaqlarla yoxlanıb. Canlı yoxlama ayrıca real GET-lərlə və mövcud sahib girişi ilə aparılır.
+
+## Faktiki canlı nəticə
+
+29 noyabr 2026 Bakı vaxtı ilə b786e8c9 server/ön tərəf uyğunluğu təsdiqləndi. Ana səhifə 200; tətbiqin faktiki istifadə etdiyi Render `/api/homepage-banners` 200, 7 banner və şəkil URL-si 200; storefront 14 uyğun satış məhsulu, inventory 16 məhsul vəziyyəti, prices 42 paket qiyməti, Spotify planIndex=0 terms mətni/versiyası 200 gəldi. `mirpanel.com/api/homepage-banners` ayrıca marşrut deyil; mövcud sayt həmin endpoint-i Render originindən istifadə edir, yeni proxy özbaşına əlavə edilməyib.
+
+Normal sahib login və session 200, admin paneli giriş dövrəsi olmadan açıldı. Qonaq Chrome 390px brauzerində banner 5 slaydla göstərildi, aktiv şəkil yükləndi, məhsul səhifəsi H1 ilə 200 açıldı. Üfüqi daşma və pageerror yox idi. Sübut görüntüləri workspace outputs/github-runtime-20261129 altındadır. Health və readiness ayrıca ready=true, GitHub ok, durable=true, stok/banner ok göstərdi. Bu, yalnız liveness 200 nəticəsi deyil.
