@@ -6,7 +6,7 @@ export function publicCancellationReason(value){
 const at=value=>Number.isFinite(Date.parse(value))?new Date(value).toISOString():null;
 export async function cancellationEvidence(client,ids){
  if(!ids.length)return new Map();
- const rows=(await client.query("select distinct on(entity_id) entity_id,jsonb_build_object('source',metadata->>'source','status',metadata->>'status','code',metadata->>'code','at',created_at) value from public.payment_audit_log where entity_id=any($1::uuid[]) and action='order.epoint_status' and metadata->>'source'='verified-provider-status' and metadata->>'status' in('failed','error','returned') order by entity_id,created_at desc",[ids])).rows;
+ const rows=(await client.query("select distinct on(entity_id) entity_id,jsonb_build_object('source',metadata->>'source','status',metadata->>'status','code',metadata->>'code','at',created_at) value from public.payment_audit_log where entity_id=any($1::text[]) and action='order.epoint_status' and metadata->>'source'='verified-provider-status' and metadata->>'status' in('failed','error','returned') order by entity_id,created_at desc",[ids])).rows;
  return new Map(rows.map(r=>[r.entity_id,r.value]));
 }
 export function providerCancellationInfo(status,code,time){
