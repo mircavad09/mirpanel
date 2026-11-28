@@ -122,6 +122,7 @@ export async function paymentOrderFromMultipart(rawBody, contentType, maxReceipt
 
 export function createPaymentSystem(options) {
   const { config, json, readBody, readRawBody, requireAuth, requireMutationAuth, loadCatalog, actorName } = options;
+  const checkoutCatalog=options.loadCheckoutCatalog||loadCatalog;
   const required = [config.supabaseUrl, config.supabaseSecretKey, config.receiptsBucket, config.encryptionKey, config.tokenSecret];
   if (required.some((item) => !item)) {
     return {
@@ -147,7 +148,9 @@ export function createPaymentSystem(options) {
   async function withBackground(method){
     const backgrounds=await backgroundList();return {...method,backgroundUrl:backgrounds[bankKey(method)]||''};
   }
-  const localInventory=createInventoryReader({snapshot:()=>store.inventorySnapshot(),ready:store.inventoryReady?()=>store.inventoryReady():null,enabled:()=>config.inventoryEnabled===true,onReady:()=>{config.inventoryEnabled=true;},cacheMs:options.store?0:2000});
+  let inventoryHealth={state:'unchecked',checkedAt:null};
+  const inventorySnapshot=async()=>{try{const rows=await store.inventorySnapshot();inventoryHealth={state:'ok',checkedAt:new Date().toISOString()};return rows;}catch(e){inventoryHealth={state:'unavailable',checkedAt:new Date().toISOString()};throw e;}};
+  const localInventory=createInventoryReader({snapshot:inventorySnapshot,ready:store.inventoryReady?()=>store.inventoryReady():null,enabled:()=>config.inventoryEnabled===true,onReady:()=>{config.inventoryEnabled=true;},cacheMs:options.store?0:2000});
   const supplierStock=options.supplierPool?createEpinbyStock({pool:options.supplierPool,security,catalog:loadCatalog,transport:options.epinbyTransport}):null;
   supplierStock?.start();
   const readInventory=async opts=>{const rows=await localInventory(opts);return supplierStock?supplierStock.decorate(await loadCatalog(),rows):rows;};
@@ -159,7 +162,7 @@ export function createPaymentSystem(options) {
   const browserOrders=createBrowserOrders({security,store,enabled:config.browserOrdersEnabled===true});
   const accountOrders=createAccountOrders({security,store,resolve:options.accountHistory});
   const mailer = options.mailer || createPaymentMailer(config, store);
-  const shop=options.shopContext?createShop({context:options.shopContext,catalog:loadCatalog,snapshot:()=>readInventory({fresh:true}),store,config,adminTopupNotifications:options.adminTopupNotifications,epinbyTransport:options.epinbyTransport}):null;
+  const shop=options.shopContext?createShop({context:options.shopContext,catalog:loadCatalog,checkoutCatalog,snapshot:()=>readInventory({fresh:true}),store,config,adminTopupNotifications:options.adminTopupNotifications,epinbyTransport:options.epinbyTransport}):null;
   const allowedOrigins = new Set(config.allowedOrigins);
   const orderTerms=createOrderTermsReader({catalog:loadCatalog}),orderTermsRate=createOrderTermsRate();
 
@@ -242,7 +245,7 @@ export function createPaymentSystem(options) {
 
   async function catalogSelection(productId, planIndex) {
     if(productId===TOKEN_PRODUCT)throw Object.assign(Error('Token sayını Mirpanel Token səhifəsində seçin.'),{status:400,code:'TOKEN_CHECKOUT_REQUIRED'});
-    const data = await loadCatalog();
+    const data = await checkoutCatalog();
     const product = data.products.find((item) => item.id === productId && item.active !== false);
     const index = Number(planIndex);
     const plan = product?.plans?.[index];
@@ -1020,6 +1023,8 @@ export function createPaymentSystem(options) {
 
   return {
     configured: true,
+    dependencyStatus:()=>({...inventoryHealth}),
+    probeInventory:inventorySnapshot,
     shop,
     supplierStock,
     store,

@@ -1,4 +1,6 @@
 import {adminSessionUnavailable} from './admin-session-unavailable.mjs';
+import {createRuntimeCatalog,gitBlob} from './runtime-catalog.mjs';
+import {createCatalogStorage} from './runtime-catalog-storage.mjs';
 import crypto from "node:crypto";
 import {createHomeFeatured} from "./home-featured.mjs";
 import {deploymentRuntime} from './deployment-runtime.mjs';
@@ -37,7 +39,7 @@ import {createAdminPush} from './admin-push.mjs';
 import {createAdminSessions,ADMIN_IDLE_MS} from './admin-sessions.mjs';
 import {createOwnerCommunity} from './community/service.mjs';
 import {createCustomerView} from './customer-view.mjs';
-const ownerCommunity=createOwnerCommunity(process.env,{inventory:()=>paymentSystem.store.inventorySnapshot(),loadCatalog:async()=>extractAdminState((await getAppFile()).source),adminOrigin:process.env.RENDER_EXTERNAL_URL||'https://mirpanel-frankfurt.onrender.com',topupPreview:(path,mime)=>paymentSystem.store.receiptThumbnail(path,mime),shopAdmin:(pool,owner,b)=>paymentSystem.shop.admin(pool,owner,b)});
+const ownerCommunity=createOwnerCommunity(process.env,{inventory:()=>paymentSystem.store.inventorySnapshot(),loadCheckoutCatalog,loadCatalog:async()=>extractAdminState((await getAppFile()).source),adminOrigin:process.env.RENDER_EXTERNAL_URL||'https://mirpanel-frankfurt.onrender.com',topupPreview:(path,mime)=>paymentSystem.store.receiptThumbnail(path,mime),shopAdmin:(pool,owner,b)=>paymentSystem.shop.admin(pool,owner,b)});
 import {
   generateInfoPageFiles,
   generateProductListingPageFiles,
@@ -265,11 +267,14 @@ function sameOrigin(request) {
   }
 }
 
+let githubRetryAt=0,githubCircuitCode;
 async function github(pathname, options = {}) {
+  const {catalogRead,...fetchOptions}=options;
+  if(Date.now()<githubRetryAt)throw Object.assign(Error('GitHub bağlantısı müvəqqəti əlçatan deyil. Admin sessiyası açıqdır.'),{status:502,code:githubCircuitCode,upstreamStatus:401});
   if (!config.token) throw new Error("MIRPANEL_GITHUB_TOKEN təyin edilməyib.");
 
   const response = await fetch(`https://api.github.com${pathname}`, {
-    ...options,
+    ...fetchOptions,
     cache: "no-store",
     signal: AbortSignal.timeout(!options.method || options.method === "GET" ? 15000 : 25000),
     headers: {
@@ -280,6 +285,7 @@ async function github(pathname, options = {}) {
       ...(options.headers || {})
     }
   });
+  if(catalogRead&&response.status===304)return {notModified:true};
 
   if (!/application\/json\b/i.test(response.headers.get("content-type") || "")) {
     throw Object.assign(new Error("GitHub məlumat xidməti düzgün cavab vermədi. Yenidən cəhd edin."), { status: 502 });
@@ -294,10 +300,12 @@ async function github(pathname, options = {}) {
       : payload.message || `GitHub xətası: ${response.status}`);
     error.status = accessError || response.status >= 500 ? 502 : response.status;
     error.code = accessError ? "GITHUB_ACCESS_FAILED" : "GITHUB_UPSTREAM_ERROR";
+    error.upstreamStatus=response.status;
+    if(accessError){githubRetryAt=Date.now()+300000;githubCircuitCode=error.code;}
     throw error;
   }
 
-  return payload;
+  return catalogRead?{payload,etag:response.headers.get('etag')}:payload;
 }
 
 async function getRepoFile(filePath, ref = config.branch) {
@@ -311,9 +319,14 @@ async function getRepoFile(filePath, ref = config.branch) {
   };
 }
 
-async function getAppFile() {
-  return getRepoFile("app.js");
-}
+const bundledSource=fs.readFileSync(path.join(root,'../app.js'),'utf8');
+const catalogStorage=createCatalogStorage(process.env);
+let catalogEtag,catalogRemoteFile;
+async function fetchCurrentCatalog(){const result=await github(`/repos/${config.repo}/contents/app.js?ref=${encodeURIComponent(config.branch)}`,{catalogRead:true,headers:catalogEtag?{'If-None-Match':catalogEtag}:{}});if(result.notModified&&catalogRemoteFile)return {...catalogRemoteFile};const file=result.payload;const source=Buffer.from(file.content.replace(/\n/g,''),'base64').toString('utf8');if(gitBlob(source)!==file.sha)throw Error('CATALOG_INTEGRITY');extractAdminState(source);catalogEtag=result.etag;catalogRemoteFile={source,sha:file.sha};return {...catalogRemoteFile};}
+const runtimeCatalog=createRuntimeCatalog({fetchCurrent:fetchCurrentCatalog,extract:extractAdminState,bootstrap:{source:bundledSource,sha:gitBlob(bundledSource)},persistence:catalogStorage});
+await runtimeCatalog.start();
+async function getAppFile(options) {return runtimeCatalog.read(options);}
+async function loadCheckoutCatalog(){return extractAdminState((await getAppFile({fresh:true})).source);}
 
 async function getEditorAppFile() {
   const parent = await getBranchHead();
@@ -677,6 +690,7 @@ async function commitRepoFiles({ parent, files, removedPaths, message }) {
     }
   }
 
+  const catalogSource=files.get('app.js');if(typeof catalogSource==='string')await runtimeCatalog.accept({source:catalogSource,sha:blobEntries.find(x=>x.path==='app.js').sha});
   return {
     commitSha: commit.sha,
     blobs: new Map(blobEntries.map((entry) => [entry.path, entry.sha]))
@@ -1446,6 +1460,7 @@ const paymentSystem = createPaymentSystem({
   requireAuth,
   requireMutationAuth,
   actorName: config.username || "admin",
+  loadCheckoutCatalog,
   loadCatalog: async () => extractAdminState((await getAppFile()).source)
 });
 
@@ -1468,6 +1483,13 @@ const productSales = storiesSupabase ? createProductSalesRepository(storiesSupab
 const homepageBanners = storiesSupabase ? createHomepageBannersRepository(storiesSupabase, {
   bucket:config.storiesBucket,loadCatalog:async()=>extractAdminState((await getAppFile()).source)
 }) : null;
+let bannerHealth={state:'unchecked',checkedAt:null},dependencyProbe,lastDependencyProbe=0;
+async function probePublicDependencies(){
+ if(dependencyProbe)return dependencyProbe;if(Date.now()-lastDependencyProbe<5000)return;
+ dependencyProbe=Promise.allSettled([paymentSystem.probeInventory?.(),(async()=>{try{await homepageBanners?.list();bannerHealth={state:homepageBanners?'ok':'unavailable',checkedAt:new Date().toISOString()};}catch{bannerHealth={state:'unavailable',checkedAt:new Date().toISOString()};}})()]).finally(()=>{lastDependencyProbe=Date.now();dependencyProbe=null;});return dependencyProbe;
+}
+deployment.dependencies=()=>{const catalog=runtimeCatalog.status(),stock=paymentSystem.dependencyStatus?.()||{state:'unavailable'},fresh=stamp=>stamp&&Date.now()-Date.parse(stamp)<90000;return {ready:catalog.checkoutReady&&stock.state==='ok'&&fresh(stock.checkedAt)&&bannerHealth.state==='ok'&&fresh(bannerHealth.checkedAt),catalog,prices:{state:catalog.available?'display_available':'unavailable',checkoutVerified:catalog.checkoutReady},stock:{...stock,stale:!fresh(stock.checkedAt)},banners:{...bannerHealth,stale:!fresh(bannerHealth.checkedAt)}};};
+void probePublicDependencies();const dependencyTimer=setInterval(()=>void probePublicDependencies(),30000);dependencyTimer.unref();
 const employeeSystem=createEmployeeSystem({client:storiesSupabase,config,json,readBody,
  isAdmin:request=>getSession(request)?.role==='admin',adminMutation:requireMutationAuth,sameOrigin,
  loadCatalog:async()=>extractAdminState((await getAppFile()).source),guardLogin:request=>paymentSystem.guardLogin(request),ownerCheck:()=>ownerCommunity.verifiedOwnerId()});
@@ -1556,6 +1578,7 @@ const server = http.createServer(async (request, response) => {
   try {
     const requestUrl = new URL(request.url, `http://${request.headers.host || "localhost"}`);
     const pathname = requestUrl.pathname;
+    if(pathname==='/__deployment/readiness'&&request.method==='GET'&&!deployment.standby){await Promise.allSettled([runtimeCatalog.refresh(),probePublicDependencies()]);const dependencies=deployment.dependencies();return json(response,dependencies.ready?200:503,{ready:dependencies.ready,dependencies});}
     if(deployment.guard(request,response))return;
     const staffRestrictedPath=/^\/(?:admin(?:[./]|$)|api\/(?:admin|employee)\/|employee(?:\/|$))/.test(pathname)||pathname.startsWith('/api/')&&!['GET','HEAD','OPTIONS'].includes(request.method)&&!pathname.startsWith('/api/auth/')&&!pathname.startsWith('/api/community/staff/')&&!pathname.startsWith('/api/community/support/');
     if(staffRestrictedPath&&/(?:__Secure-)?mirpanel_owner\.session_token=/.test(request.headers.cookie||'')){
