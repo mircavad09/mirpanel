@@ -21,7 +21,7 @@ if(!window.MirpanelWinter){
    stop();observer?.disconnect();observer=null;root?.remove();flight?.remove();root=flight=null;document.body.classList.remove('mirpanel-winter-active');return;
   }
   if(!root){
-   if(!document.querySelector('link[data-winter-style]')){const css=document.createElement('link');css.rel='stylesheet';css.href='/winter-decor.css?v=desktop-winter-1';css.dataset.winterStyle='';css.dataset.shellPersistent='';css.addEventListener('load',sync);document.head.append(css);}
+   if(!document.querySelector('link[data-winter-style]')){const css=document.createElement('link');css.rel='stylesheet';css.href='/winter-decor.css?v=desktop-winter-1';css.dataset.winterStyle='';css.dataset.shellPersistent='';css.addEventListener('load',()=>{css.dataset.winterReady='true';sync();});document.head.append(css);}
    root=document.createElement('div');root.id='mirpanel-winter';root.hidden=true;root.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:-1';root.setAttribute('aria-hidden','true');root.inert=true;
    root.innerHTML='<div class="winter-side winter-left"></div><div class="winter-side winter-right"></div><img class="winter-sign" src="/assets/winter/sign.svg" alt="" width="220" height="230">';
    flight=document.createElement('div');flight.id='mirpanel-winter-flight';flight.hidden=true;flight.inert=true;flight.setAttribute('aria-hidden','true');flight.innerHTML='<img src="/assets/winter/sleigh.svg" alt="" width="400" height="145">';
@@ -30,7 +30,7 @@ if(!window.MirpanelWinter){
    observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class','hidden','open','aria-expanded','style']});
    schedule(1800);
   }
-  root.hidden=!document.querySelector('link[data-winter-style]')?.sheet;
+  root.hidden=document.querySelector('link[data-winter-style]')?.dataset.winterReady!=='true';
   if(root.hidden||document.hidden||reduced.matches||blocked())stop();else schedule();
  }
  window.MirpanelWinter={sync};
