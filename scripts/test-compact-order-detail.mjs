@@ -1,0 +1,37 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import {chromium,webkit} from 'file:///C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+const origin='http://compact-order.test',out='../../outputs/compact-order-20261128';fs.mkdirSync(out,{recursive:true});
+const base={id:'00000000-0000-4000-8000-000000000001',order_code:'9001',amount:4.99,currency:'AZN',status:'completed',statusLabel:'Tamamlandı',customer:{name:'Sınaq Müştərisi',memberNumber:'2091',avatarUrl:'/community-assets/avatar-pisik.webp'},payment:{method:'MirPanel balansı',confirmed:true,status:'Ödəniş təsdiqlənib'},dates:{created:'2026-11-28T12:48:00Z',confirmed:'2026-11-28T12:48:00Z',delivered:'2026-11-28T13:42:00Z',completed:'2026-11-28T13:42:00Z'},items:[{index:0,product:'CapCut Pro',image:'/assets/logo.png',package:'1 ay',quantity:1,unitCents:499,delivered:1,cancelled:0}],customerFields:[],deliveries:[{line:0,quantity:1,at:'2026-11-28T13:42:00Z',fields:[{label:'E-poçt',value:'fake@example.test',sensitive:false},{label:'Şifrə',value:'SYNTHETIC-ONLY',sensitive:true}],message:'Sınaq təlimatı https://example.test/help'}],cancellation:null,refundedCents:0};
+const cases=[base,{...base,status:'preparing',statusLabel:'Təhvil gözlənilir',dates:{created:base.dates.created},deliveries:[],items:[{...base.items[0],delivered:0}]},{...base,status:'rejected',statusLabel:'Rədd edildi',payment:{method:'Google Pay',confirmed:false,status:'Ödəniş rədd edilib'},customer:{name:'Sınaq Müştərisi',memberNumber:'2091'},dates:{created:base.dates.created,cancelled:base.dates.created},deliveries:[],cancellation:{reason:'Sınaq səbəbi'},items:[{...base.items[0],delivered:0}]},{...base,status:'preparing',statusLabel:'Təhvil gözlənilir',amount:9.98,items:[{...base.items[0],quantity:2,delivered:1}]},{...base,status:'completed',amount:16.97,items:[{...base.items[0],quantity:1},{index:1,product:'Uzun məhsul adı — Azərbaycan hərfləri ə ö ü ğ ş ç və çoxməhsullu sınaq',image:'/assets/logo.png',package:'12 aylıq paket',quantity:2,unitCents:599,delivered:2,cancelled:0}]}];
+let checks=0;const eq=(a,b,msg)=>{assert.deepEqual(a,b,msg);checks++;};
+for(const engine of [chromium,webkit]){
+ const browser=await engine.launch(engine===chromium?{executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'}:{});
+ try{for(const width of[320,390,430,1440]){
+  const c=await browser.newContext({viewport:{width,height:900}}),p=await c.newPage();let which=0,detailReads=0,writes=0;const errors=[];p.on('pageerror',e=>errors.push(e.message));
+  await p.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async s=>window.copied=s}}));
+  await p.route(origin+'/**',async route=>{const u=new URL(route.request().url());if(route.request().method()!=='GET')writes++;
+   if(u.pathname==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/community-assets/private-support.css"><style>body{background:#080a0b;color:white;font:14px system-ui}button{font:inherit}</style><textarea aria-label="Qaralama">Saxlanan qaralama</textarea><button id="open">Sifarişlər</button><script type="module">import{openSupportOrders}from"/community-assets/support-orders.js";document.querySelector("#open").onclick=()=>openSupportOrders({api:async(a)=>{const r=await fetch("/fixture/"+a);return r.json()},threadId:"synthetic",name:"Sınaq Müştərisi",trigger:document.querySelector("#open")});</script>'});
+   if(u.pathname==='/fixture/orders'){const d=cases[which];return route.fulfill({json:{orders:[{...d,created_at:d.dates.created,paymentLabel:d.payment.confirmed?'Ödəniş təsdiqlənib':'Ödəniş təsdiqlənməyib',items:d.items,statusLabel:d.statusLabel}],canViewDetails:true,more:false}});}
+   if(u.pathname==='/fixture/order'){detailReads++;return route.fulfill({json:cases[which]});}
+   const file=u.pathname.startsWith('/community-assets/')?'mirpanel-admin/community/public/'+u.pathname.slice(18):u.pathname.slice(1);
+   return route.fulfill({path:file,contentType:file.endsWith('.css')?'text/css':file.endsWith('.js')?'text/javascript':file.endsWith('.webp')?'image/webp':'image/png'});
+  });
+  await p.goto(origin);
+  for(which=0;which<cases.length;which++){
+   await p.locator('#open').click();const d=p.getByRole('dialog');await d.locator('.ps-order-card').click();await d.locator('.od-detail').waitFor();await p.locator('link[data-order-detail-style]').evaluate(n=>n.sheet?true:new Promise(r=>n.addEventListener('load',r,{once:true})));
+   eq(await d.locator('.od-order-number').innerText(),'Sifariş № 9001');eq(await d.locator('.od-name').innerText(),'Sınaq Müştərisi');eq(await d.locator('.od-person small').innerText(),'Müştəri № 2091');
+   eq(await d.locator('.od-badge').innerText(),which===0||which===4?'Tamamlandı':which===2?'Uğursuz':'Hazırlanır');eq(await d.locator('.od-badge svg').count(),1);
+   eq(await d.locator('.od-paid').count(),which===2?0:1);eq(await d.locator('.od-product').count(),which===4?2:1);eq(await d.locator('.od-total').count(),which===4?1:0);
+   eq(await d.locator('.od-dates>p').count(),which===1||which===2?1:2);eq(await d.locator('.od-fields').count(),0);eq(await d.getByText('Məlumat saxlanmayıb',{exact:true}).count(),0);
+   eq(await d.locator('.od-person img').count(),which===2?0:1);if(which===2)eq(await d.locator('.od-avatar').innerText(),'SM');
+   eq(await d.evaluate(n=>n.scrollWidth>n.clientWidth),false,'dialog overflow '+width);eq(await d.locator('.od-detail').evaluate(n=>n.scrollWidth>n.clientWidth),false,'detail overflow '+width);
+   if(which===0){if(width===390||width===1440)await d.screenshot({path:out+'/'+engine.name()+'-'+width+'.png'});eq((await d.locator('.od-dates').innerText()).includes('28 noyabr 2026, 16:48'),true);eq((await d.locator('.od-dates').innerText()).includes('17:42'),true);eq(await d.locator('.od-price').count(),1);eq(await d.getByLabel('Şifrə',{exact:true}).getAttribute('type'),'password');await d.getByRole('button',{name:'Şifrə göstər',exact:true}).click();eq(await d.getByLabel('Şifrə',{exact:true}).getAttribute('type'),'text');await d.getByRole('button',{name:'Şifrə gizlət',exact:true}).click();await d.getByRole('button',{name:'E-poçt kopyala',exact:true}).click();eq(await p.evaluate(()=>copied),'fake@example.test');await d.getByRole('button',{name:'Mesaj və təlimatı göstər'}).click();eq(await d.locator('pre a').getAttribute('href'),'https://example.test/help');}
+   if(which===3)eq(await d.locator('.od-progress').innerText(),'Təhvil: 1 / 2');
+   if(which===4){eq(await d.locator('.od-total .od-price').innerText(),'16,97 ₼');eq(await d.locator('.od-product-text small').filter({hasText:'Vahid qiyməti'}).count(),2);}
+   await d.getByRole('button',{name:'← Sifarişlərə qayıt',exact:true}).click();eq(await d.locator('.ps-order-card').count(),1);await p.keyboard.press('Escape');await d.waitFor({state:'detached'});await p.waitForFunction(()=>document.activeElement?.id==='open');eq(await p.getByRole('textbox',{name:'Qaralama'}).inputValue(),'Saxlanan qaralama');eq(await p.locator('#open').evaluate(n=>n===document.activeElement),true);
+  }
+  eq(detailReads,5);eq(writes,0);eq(errors,[]);await c.close();console.log(JSON.stringify({engine:engine.name(),width,cases:5,writes}));
+ }}finally{await browser.close();}
+}
+console.log(JSON.stringify({checks,syntheticOnly:true,productionWrites:0}));

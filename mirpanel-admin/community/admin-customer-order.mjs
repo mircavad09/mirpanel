@@ -1,13 +1,14 @@
 import {adminOrderFields} from '../admin-order-fields.mjs';
 import {orderPlayer} from '../order-player.mjs';
 import {deliveryRecords,customerStatus,paid} from './order-delivery.mjs';
+import {avatarSource} from './public/avatar-stickers.js';
 const fail=(status,message)=>Object.assign(Error(message),{status});
 const uuid=id=>typeof id==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id);
 export const statusLabels={completed:'Tamamlandı',preparing:'Təhvil gözlənilir',reviewing:'Ödəniş yoxlanılır',cancelled:'Ləğv edildi',canceled:'Ləğv edildi',rejected:'Rədd edildi',expired:'Vaxtı bitdi',new_receipt_requested:'Yeni çek gözlənilir',pending:'Ödəniş gözlənilir',approved:'Ödəniş təsdiqləndi'};
 export function historicalLines(o){
  const s=o.checkout_snapshot||{};
- return s.cartVersion===2&&Array.isArray(s.items)?s.items.map((x,index)=>({index,product:x.title||null,package:x.planName||null,quantity:x.quantity??null,unitCents:x.unitCents??null})):
- [{index:0,product:s.productName||o.product_title||null,package:s.planName||o.plan_name||null,quantity:o.quantity??s.quantity??null,unitCents:s.unitPrice!=null?Math.round(Number(s.unitPrice)*100):o.quantity&&o.amount!=null?Math.round(Number(o.amount)*100/Number(o.quantity)):null}];
+ return s.cartVersion===2&&Array.isArray(s.items)?s.items.map((x,index)=>({index,product:x.title||null,image:x.image||null,package:x.planName||null,quantity:x.quantity??null,unitCents:x.unitCents??null})):
+ [{index:0,product:s.productName||o.product_title||null,image:s.image||null,package:s.planName||o.plan_name||null,quantity:o.quantity??s.quantity??null,unitCents:s.unitPrice!=null?Math.round(Number(s.unitPrice)*100):o.quantity&&o.amount!=null?Math.round(Number(o.amount)*100/Number(o.quantity)):null}];
 }
 export function adminOrderSummary(o,records=[]){
  const items=historicalLines(o),cancel=o.fulfillment_cancellation;
@@ -23,12 +24,17 @@ export async function adminCustomerOrder(pool,security,userId,orderId,{client=nu
  const c=client||await pool.connect();
  try{
   if(!client)await c.query('begin isolation level repeatable read read only');
-  const o=(await c.query(`select o.*,coalesce(nullif(trim(ct.name),''),nullif(trim(o.customer_name),''),u.name) as order_customer_name,n.member_number::text as member_number
+  const o=(await c.query(`select o.*,coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),nullif(trim(ct.name),''),nullif(trim(o.customer_name),''),u.name) as order_customer_name,case when p.blocked=false then p.avatar_path end as customer_avatar_path,n.member_number::text as member_number
    from public.payment_orders o join mirpanel_community.community_order_owners l on l.order_id=o.id
    join mirpanel_community."user" u on u.id=l.user_id left join mirpanel_community.community_member_numbers n on n.user_id=u.id
+   left join mirpanel_community.community_profiles p on p.user_id=u.id
    left join mirpanel_community.customer_order_contacts ct on ct.order_id=o.id
    where l.user_id=$1 and o.id=$2`,[userId,orderId])).rows[0];
   if(!o)throw fail(404,'Bu müştəriyə aid sifariş tapılmadı.');
+  // Keep uploaded avatars behind the same authorized order read; the public
+  // customer-media URL intentionally cannot expose another customer's photo.
+  let avatarUrl=o.customer_avatar_path?.startsWith('sticker:')?avatarSource({avatar_path:o.customer_avatar_path}):null;
+  if(o.customer_avatar_path&&!avatarUrl){const image=(await c.query("select bytes from mirpanel_community.profile_media where user_id=$1 and id::text||'.webp'=$2 and kind='avatar'",[userId,o.customer_avatar_path])).rows[0];if(image?.bytes)avatarUrl='data:image/webp;base64,'+image.bytes.toString('base64');}
   const records=await deliveryRecords(c,[o.id]);
   const summary=adminOrderSummary(o,records),snap=o.checkout_snapshot||{};
   if(limitedCredentials&&!paid(o))throw fail(403,'Bu sifarişin təhvil məlumatına baxış icazəniz yoxdur.');
@@ -51,7 +57,7 @@ export async function adminCustomerOrder(pool,security,userId,orderId,{client=nu
   const lastDelivery=records.at(-1)?.delivered_at||null;
   const completionEvents=[lastDelivery,cancellation?.at].filter(v=>Number.isFinite(Date.parse(v)));
   const completedAt=completionEvents.length?completionEvents.sort((a,b)=>Date.parse(b)-Date.parse(a))[0]:o.completed_at||null;
-  const result={...summary,customer:{name:o.order_customer_name,memberNumber:o.member_number},
+  const result={...summary,customer:{name:o.order_customer_name,memberNumber:o.member_number,avatarUrl},
    payment:{method:o.payment_source==='wallet'?'MirPanel balansı':o.method_name_snapshot||null,last4:limitedCredentials||o.payment_source==='wallet'?null:o.method_last4_snapshot||null,confirmed:paid(o)||o.payment_confirmed===true,status:o.payment_confirmed||paid(o)?'Ödəniş təsdiqlənib':o.status==='rejected'?'Ödəniş rədd edilib':'Ödəniş təsdiqlənməyib'},
    dates:{created:o.created_at,confirmed:confirmedAt,delivered:lastDelivery,completed:summary.status==='completed'?completedAt:null,cancelled:cancellation?.at||o.rejected_at||null},
    items:summary.items.map((x,index)=>({...x,delivered:records.filter(d=>d.line_index===index).reduce((n,d)=>n+d.quantity,0),cancelled:cancellation?.lines?.find(l=>l.index===index)?.quantity??null})),

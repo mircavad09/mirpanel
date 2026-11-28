@@ -1,4 +1,4 @@
-import {renderOrderDetail} from '/community-assets/order-detail-view.js?v=support-admin-20261128';
+import {renderOrderDetail} from '/community-assets/order-detail-view.js?v=compact-order-20261128';
 const node=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
 const missing='Məlumat saxlanmayıb';
 const date=value=>{const n=Date.parse(value);return Number.isFinite(n)?new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',dateStyle:'short',timeStyle:'short'}).format(n)+' (Bakı vaxtı)':missing;};

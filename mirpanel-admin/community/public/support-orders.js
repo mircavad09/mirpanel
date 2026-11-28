@@ -1,4 +1,4 @@
-import {renderOrderDetail} from './order-detail-view.js?v=support-admin-20261128';
+import {renderOrderDetail} from './order-detail-view.js?v=compact-order-20261128';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const money=(n,c='AZN')=>n==null?'Məbləğ saxlanmayıb':Number(n).toFixed(2).replace('.',',')+' '+(c==='AZN'?'₼':c);
 const date=n=>Number.isFinite(Date.parse(n))?new Date(n).toLocaleString('az-AZ',{timeZone:'Asia/Baku'}):'Tarix saxlanmayıb';
