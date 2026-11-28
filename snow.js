@@ -31,6 +31,7 @@ if(!window.MirpanelWinter){
    schedule(1800);
   }
   root.hidden=document.querySelector('link[data-winter-style]')?.dataset.winterReady!=='true';
+  root.querySelector('.winter-sign').hidden=innerWidth<1760;
   if(root.hidden||document.hidden||reduced.matches||blocked())stop();else schedule();
  }
  window.MirpanelWinter={sync};
