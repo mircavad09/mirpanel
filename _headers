@@ -179,3 +179,9 @@
 
 /request-recovery.js
   Cache-Control: no-cache, must-revalidate
+
+/desktop-category-menu.js
+  Cache-Control: no-cache, must-revalidate
+
+/desktop-header.css
+  Cache-Control: no-cache, must-revalidate

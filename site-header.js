@@ -1,5 +1,11 @@
 (function () {
   "use strict";
+  if(!window.mirpanelWinterLoader){
+    window.mirpanelWinterLoader=true;
+    const desktopWinter=matchMedia('(min-width:1000px)');let winterLoading;
+    const winter=()=>{if(desktopWinter.matches&&['/','/index.html','/mehsul','/mehsul/'].includes(location.pathname)&&!winterLoading)winterLoading=import('/snow.js?v=desktop-winter-1').catch(()=>{winterLoading=null;});};
+    desktopWinter.addEventListener('change',winter);window.addEventListener('mirpanel:route-ready',winter);window.addEventListener('mirpanel:route-change',winter);winter();
+  }
   if(!window.MirpanelPublicGroup){
     window.MirpanelPublicGroup=true;let running=false;
     const apply=open=>{if(open)document.documentElement.dataset.publicGroupOpen='1';else delete document.documentElement.dataset.publicGroupOpen;window.dispatchEvent(new CustomEvent('mirpanel:public-group',{detail:{open}}));};
