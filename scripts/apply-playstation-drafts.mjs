@@ -1,0 +1,5 @@
+import fs from 'node:fs';import {playstationDrafts} from './playstation-regional-drafts.mjs';
+const source=fs.readFileSync('app.js','utf8'),match=/const DATA = (\{[\s\S]*?\n\});/.exec(source);if(!match)throw Error('Catalog JSON not found');
+const data=JSON.parse(match[1]),manifest=JSON.parse(fs.readFileSync('catalog/playstation-20261129.json','utf8')),result=playstationDrafts(data.products,manifest);
+if(result.report.some(x=>x.added)){const start=source.indexOf('\"products\"',match.index),open=source.indexOf('[',start);let depth=0,string=false,escape=false,end=-1;for(let i=open;i<source.length;i++){const c=source[i];if(string){if(escape)escape=false;else if(c==='\\')escape=true;else if(c==='\"')string=false;}else if(c==='\"')string=true;else if(c==='[')depth++;else if(c===']'&&!--depth){end=i;break;}}if(end<0)throw Error('Products boundary missing');const added=result.products.slice(data.products.length);fs.writeFileSync('app.js',source.slice(0,end).trimEnd()+',\n'+added.map(p=>JSON.stringify(p,null,2).split('\n').map(l=>'    '+l).join('\n')).join(',\n')+'\n  '+source.slice(end));}
+console.log(JSON.stringify(result.report));
