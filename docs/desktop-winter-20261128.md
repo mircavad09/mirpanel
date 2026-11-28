@@ -17,3 +17,5 @@ Başlanğıc main/canlı 0abea555 idi. Paralel 68ac9c5c kateqoriya menyusu fast-
 - Paralel kateqoriya menyusu regressiyası: 232 yoxlama; menyu, keçid, fokus, dəstək və mobil görünüş qorunur.
 - Resurslar: snow.js 4536 B, CSS 1521 B, SVG-lər 3468/1287/2321 B; cəmi 13133 B, gzip cəmi 5240 B (HTTP başlıqları və kiçik header yükləyici əlavəsi xaric). Real şəbəkə sıxılması brauzer/CDN-ə görə fərqlənir.
 - Heç bir real sifariş, ödəniş, balans, stok, mesaj və təhvil əməliyyatı yaradılmır. Canlı yayım və fayl/desktop-mobil açılış nəticələri ayrıca təsdiqlənir.
+
+İlkin canlı yoxlama: 6de0fb75 server və bütün 6 dekor/yükləyici faylı uyğun gəldi. Chrome/WebKit-də mobil resurs sorğuları sıfır, səbət/dəstək uçuşu dayandırdı, kateqoriya keçidi işlədi, məhsul/səbət/hesab səhifələrində dekor olmadı. WebKit ilkin üslub yüklənməsində bir dəfə dar ekranda lövhə görünməsi aşkarlandı: CSS sheet obyektinin mövcudluğu əvəzinə stylesheet load hadisəsi gözlənilir. 30 fallback yoxlaması (gec CSS-də dekorun gizliliyi daxil) keçdi. Son resurs cəmi 13195 B, gzip 5258 B. Paralel 053c2faf dəyişiklikləri saxlanılıb.

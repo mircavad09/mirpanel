@@ -10,6 +10,7 @@
  #mirpanel-winter-flight img{display:block;width:100%;height:100%;object-fit:contain;transform:scaleX(var(--winter-facing,1));pointer-events:none}
  #mirpanel-winter-flight[hidden]{display:none}
  @media(min-width:1760px){#mirpanel-winter .winter-sign{display:block}}
+ #mirpanel-winter .winter-sign[hidden]{display:none!important}
  @media(max-width:1599px){#mirpanel-winter .winter-side{width:110px;opacity:.35}}
 }
 @media(max-width:999px){#mirpanel-winter,#mirpanel-winter-flight{display:none!important}}
