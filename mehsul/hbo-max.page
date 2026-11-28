@@ -104,7 +104,7 @@
             </div>
 
             <section class="product-detail-summary" aria-live="polite"><p class="product-detail-summary-label">Seçilmiş paket: 20 Gün · 22 gün</p><div class="product-detail-summary-line"><div class="product-detail-summary-prices"><strong>2,85 ₼</strong><del>13,00 ₼</del><span class="product-detail-best">-78%</span></div><p class="product-detail-savings"><strong>10,15 ₼</strong> <span class="product-detail-savings-caption">qənaət edirsiniz</span></p></div><p class="product-detail-summary-delivery" hidden></p></section><h2 class="product-page-section-title">Müddət seçin</h2>
-            <div id="pp-plans-container" class="pp-plans-container" role="radiogroup" data-server-plans><div class="pp-plan-label active" data-price-emphasis="standard" role="radio" aria-label="20 Gün · 22 gün" aria-checked="true" aria-expanded="true" aria-controls="plan-details-hbomax-0" tabindex="0"><div class="pp-plan-left"><div class="pp-radio-circle"></div><div class="pp-plan-name">20 Gün · 22 gün <span class="product-detail-best">Ən sərfəli</span></div></div><div class="pp-plan-right"><div class="pp-plan-price-meta"><div class="pp-old-price">13,00 ₼</div><div class="pp-plan-disc-badge">-78%</div></div><div class="pp-new-price">2,85 ₼</div></div><div class="pp-plan-meta"><span data-inventory-plan class="inventory-plan-count" hidden></span><span class="plan-fact plan-fact-warranty">24 gün zəmanət</span><span class="product-detail-plan-notes" id="plan-details-hbomax-0" role="region" aria-label="Paketin əlavə məlumatları"></span></div></div></div><div class="product-page-actions"><button class="product-page-action is-order" id="pp-order-btn" type="button" disabled>İndi al</button><button class="product-page-action is-cart cart-add-product" id="cartAddProduct" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h2l3 13h11l3-9H6 M10 21h.01 M18 21h.01"/></svg><span>Səbətə əlavə et</span></button></div>
+            <div id="pp-plans-container" class="pp-plans-container" role="radiogroup" data-server-plans><div class="pp-plan-label active" data-price-emphasis="standard" role="radio" aria-label="20 Gün · 22 gün" aria-checked="true" aria-expanded="true" aria-controls="plan-details-hbomax-0" tabindex="0"><div class="pp-plan-left"><div class="pp-radio-circle"></div><div class="pp-plan-name">20 Gün · 22 gün <span class="product-detail-best">Ən sərfəli</span></div></div><div class="pp-plan-right"><div class="pp-plan-price-meta"><div class="pp-old-price">13,00 ₼</div><div class="pp-plan-disc-badge">-78%</div></div><div class="pp-new-price">2,85 ₼</div></div><div class="pp-plan-meta"><span data-inventory-plan class="inventory-plan-count" hidden></span><span class="plan-fact plan-fact-warranty">20 gün zəmanət</span><span class="product-detail-plan-notes" id="plan-details-hbomax-0" role="region" aria-label="Paketin əlavə məlumatları"></span></div></div></div><div class="product-page-actions"><button class="product-page-action is-order" id="pp-order-btn" type="button" disabled>İndi al</button><button class="product-page-action is-cart cart-add-product" id="cartAddProduct" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h2l3 13h11l3-9H6 M10 21h.01 M18 21h.01"/></svg><span>Səbətə əlavə et</span></button></div>
           </div>
         </div>
       </article>
@@ -176,7 +176,7 @@
  <p>Əlavə məlumat tələb olunarsa seçilən paketin sifariş formasında göstərilir. Şəxsi giriş məlumatlarını yalnız sifariş formasında daxil edin, açıq qrup söhbətində paylaşmayın.</p>
  <p>Ödənişin təsdiqi ilə təhvilin tamamlanması ayrı mərhələlərdir. Hazır hesab və ya aktivləşdirmə vəziyyətini <a href="/profil?tab=sifarislerim">Sifarişlərim</a> bölməsindən izləyin. Məhsula aid Təlimat təhvil məlumatları ilə birlikdə açılır.</p>
  <h3>Paket zəmanəti və istifadə şərtləri</h3>
- <ul><li>20 Gün · 22 gün: 24 gün zəmanət</li></ul>
+ <ul><li>20 Gün · 22 gün: 20 gün zəmanət</li></ul>
  <p>Ümumi <a href="/sertler">sifariş və istifadə şərtlərini</a> oxuyun. Sualınız varsa <a href="/elaqe">MirPanel ilə əlaqə saxlayın</a>. MirPanel bu xidmətlərin rəsmi saytı deyil; rəsmi tərəfdaşlıq iddiası edilmir.</p>
  <h3>Alış addımları</h3><ol><li>Bu səhifədə paket və müddəti seçin.</li><li>“İndi al” düyməsi ilə tələb olunan məlumatları və hesab uyğunluğunu yoxlayın.</li><li>Yekun AZN qiymətini təsdiqləyərək saytda ödənişi tamamlayın.</li><li>Təhvil vəziyyətini və giriş təlimatını Sifarişlərimdən açın.</li></ol>
  <p><a href="/mehsul#category-subscriptions">Bu kateqoriyadakı məhsullara baxın</a> · <a href="/mehsul">Bütün məhsullar</a>.</p></article>
@@ -223,7 +223,7 @@
   </div>
 
   <script src="/display-labels.js?v=20261021"></script>
-  <script src="/app.js?v=image-alt-20261117-4a0accdb315261bf"></script>
+  <script src="/app.js?v=image-alt-20261117-9cacbbbb4ecc8929"></script>
   <script src="/payment-flow.js?v=order-delivery-20261108"></script>
   <script src="/order-confirmation.js?v=stable-actions-20261127"></script>
   <script src="/stock-display-fix.js?v=stable-actions-20261127"></script>
