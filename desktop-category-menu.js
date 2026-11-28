@@ -12,7 +12,7 @@ export async function publicCategories(){
 }
 const mounted=new WeakMap();
 export function mountDesktopMenu(header,nav){
- if(mounted.has(nav))return;mounted.set(nav,true);header.classList.add('has-desktop-categories');
+ if(mounted.has(nav)||nav.querySelector('.desktop-category-toggle'))return;mounted.set(nav,true);header.classList.add('has-desktop-categories');
  const make=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n;};
  const button=(label,kind,cls)=>{const b=make('button',cls);b.type='button';b.append(icon(kind),make('span','',label));return b;};
  const category=button('Kateqoriyalar','grid','desktop-category-toggle'),apps=button('Apps','grid','desktop-apps-toggle'),games=make('a','desktop-games-link'),support=button('Canlı dəstək','support','desktop-support-link');games.href='/mehsul?category=games';games.dataset.desktopRoute='games';games.append(icon('game'),make('span','','Oyunlar'));apps.append(icon('chevron'));category.append(icon('chevron'));

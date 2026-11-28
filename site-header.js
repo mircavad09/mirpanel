@@ -1,5 +1,17 @@
 (function () {
   "use strict";
+  // Desktop header is a shell dependency, independent of account/bottom navigation.
+  if(!window.MirpanelDesktopBootstrap){
+    const version='categories-bootstrap-20261128';let pending,attempts=0;
+    const start=()=>{
+      if(window.MirpanelDesktopHeader?.version===version){window.MirpanelDesktopHeader.refresh();return;}
+      if(pending||attempts>=2)return;
+      pending=true;const script=document.createElement('script');script.src='/desktop-header.js?v='+version+(attempts?'&retry='+attempts:'');attempts++;
+      script.dataset.desktopHeaderLoader=version;script.dataset.shellPersistent='';
+      script.onload=()=>{pending=false;};script.onerror=()=>{pending=false;script.remove();if(attempts<2)setTimeout(start,250);};document.head.append(script);
+    };
+    window.MirpanelDesktopBootstrap={start};for(const event of ['mirpanel:route-ready','pageshow'])window.addEventListener(event,start);start();
+  }else window.MirpanelDesktopBootstrap.start();
   if(!window.mirpanelWinterLoader){
     window.mirpanelWinterLoader=true;
     const desktopWinter=matchMedia('(min-width:1000px)');let winterLoading;
