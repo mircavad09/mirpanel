@@ -1900,3 +1900,6 @@ html body.product-page-document #productPageView.product-page-root #pp-plans-con
 html body.product-page-document #productPageView.product-page-root:is(.detail-v2,[data-plan-shell]) #pp-plans-container .pp-plan-name{font-size:15px!important;line-height:1.4!important;font-weight:650!important;overflow-wrap:anywhere}
 body.product-page-document #productPageView .product-detail-trust .trust-commission-title{display:block;color:#cdd0d4;font-weight:600}
 body.product-page-document #productPageView .product-detail-trust small{display:block;font-size:11px;line-height:1.5;color:#aeb4bd}
+
+/* A suppressed per-product counter occupies no space; the site total is separate. */
+html body.product-page-document #productPageView.product-page-root.detail-v2 .product-detail-sales[hidden]{display:none!important}
