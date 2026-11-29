@@ -9,3 +9,5 @@ The mount lifecycle now tracks live bindings, removes its own wrapper/observers 
 Current main's separate runtime-catalog recovery is preserved. Normal authorized admin catalog read returned HTTP 200, not GitHub 401. Homepage Chrome/WebKit checks confirmed one Categories menu, Apps, colored icons, opening panels, direct/reload/internal navigation and history; header code needed no additional edit.
 
 Tests use fixtures or read-only live requests. The stock guard test dispatches a click to the actual disabled row rather than force-clicking a clipped coordinate that can hit an adjacent row. Physical phone behavior is not asserted from browser emulation.
+
+Live geometry inspection found an additional concrete defect: Mobile Legends' Weekly and Twilight rows had hidden=true but were visibly painted by a stronger display:grid!important rule. The viewport counted six active rows while eight were painted. A narrowly scoped selector now honors the existing hidden state; the regression explicitly asserts no hidden row is visible. This does not change plan active flags, ordering, or availability.
