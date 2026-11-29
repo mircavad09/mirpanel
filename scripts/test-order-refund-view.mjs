@@ -9,6 +9,9 @@ try{
  eq(orderRefundView(paid,{...e,walletRefundCents:549,walletRefundedAt:'2026-11-28T15:00:00Z'}),{state:'wallet_refunded',destination:'mirpanel',cents:549,at:'2026-11-28T15:00:00Z',message:'Məbləğ MirPanel balansınıza qaytarılıb'});
  eq(orderRefundView(paid,{...e,providerRecordedRefundCents:549}).destination,'provider');eq(orderRefundView({...paid,fulfillment_cancellation:{refundStatus:'card_pending'}},e).state,'bank_pending');eq(orderRefundView(unpaid).state,'unknown');
  await Promise.all(Array.from({length:8},()=>readOrderRefundEvidence(f.pool,'a',[f.orders.a])));eq((await f.pool.query('select id,status,amount,payment_confirmed,checkout_snapshot from public.payment_orders order by id')).rows,snapshotBefore);eq((await f.pool.query('select * from wallet_ledger order by id')).rows,ledgerBefore);
+ await f.pool.query('alter table public.payment_orders drop constraint payment_orders_payment_source_check');
+ await f.pool.query("update public.payment_orders set payment_source='epoint',status='reviewing',payment_confirmed=false,checkout_snapshot=jsonb_set(checkout_snapshot,'{epointPayment}',$2::jsonb) where id=$1",[f.orders.a,JSON.stringify({providerStatus:'error',cancelled:true,state:'awaiting_payment'})]);
+ const preview=await readCustomerView(f.pool,'a','/api/payments/my-orders',{security:f.security,catalog:async()=>({products:[]}),store:{}});eq(preview.orders.find(o=>o.id===f.orders.a).refund.state,'not_created_unconfirmed');
  // Synthetic refund fact for evidence-only verification; no real refund call.
  await f.pool.query("insert into wallet_accounts(user_id,cents) values('a',549) on conflict(user_id) do update set cents=549");
  await f.pool.query("insert into wallet_ledger(actor_id,user_id,request_id,kind,cents,before_cents,after_cents,reason) values('a','a',$1,'purchase_refund',549,0,549,'Synthetic evidence only')",[f.orders.a]);
