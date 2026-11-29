@@ -144,7 +144,15 @@ async function saveRoomBatches(pool,security,secret,actor,batches){
    const result=await insertRoomBatch(c,security,secret,actor,batch);
    added+=result.added;replayed&&=result.replayed;
   }
-  await c.query('commit');return {added,replayed};
+  const groupIds=batches.map(b=>b.requestId);
+  let summary;
+  if(await roomSalesInstalled(c))summary=(await c.query(`select count(*)::int total,
+   count(*) filter(where s.assigned)::int delivered,count(*) filter(where s.held and not s.assigned)::int reserved,
+   count(*) filter(where v.id is not null)::int sellable,
+   count(*) filter(where not s.assigned and not s.held and v.id is null)::int review
+   from mirpanel_community.netflix_room_units r join mirpanel_community.netflix_room_sale_state s on s.id=r.id
+   left join mirpanel_community.netflix_room_sellable v on v.id=r.id where r.group_id=any($1::uuid[])`,[groupIds])).rows[0];
+  await c.query('commit');return {added,replayed,...(summary?{netflixBatch:{groupIds,...summary}}:{})};
  }catch(e){
   await c.query('rollback');
   if(e.code==='23505')throw fail(409,'Bu hesabda eyni adlı otaq artıq stokdadır.');
