@@ -223,8 +223,8 @@
   <script src="/app.js?v=image-alt-20261117-32187cab22771a40"></script>
   <script src="/payment-flow.js?v=order-delivery-20261108"></script>
   <script src="/order-confirmation.js?v=stable-actions-20261127"></script>
-  <script src="/stock-display-fix.js?v=sales-threshold-20261129-v1"></script>
-  <script src="/product-page.js?v=sales-threshold-20261129-v1"></script>
+  <script src="/stock-display-fix.js?v=checkpoint-14390-1"></script>
+  <script src="/product-page.js?v=checkpoint-14390-1"></script>
   <script src="/site-header.js?v=seller-pricing-1"></script>
 </body>
 </html>

@@ -43,12 +43,10 @@
  else document.body.append(footer);
  document.body.classList.add('has-customer-footer');
  footer.querySelector('[data-footer-support]').addEventListener('click',()=>{const toggle=document.getElementById('aiSupportToggle');if(toggle){if(toggle.getAttribute('aria-expanded')!=='true')toggle.click();}else location.assign('/elaqe#elaqe-destek');});
- fetch('/api/product-sales?productId=capcut',{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(10000)}).then(r=>r.ok?r.json():null).then(data=>{
-  const count=data?.verifiedCompletedOrders;if(!Number.isSafeInteger(count)||count<0)return;
-  const item=footer.querySelector('#footerCompleted');item.innerHTML=`<strong>${line('chart',new Intl.NumberFormat('az-AZ').format(count)+'+ tamamlanmış sifariş')}</strong>`;item.hidden=false;
- }).catch(()=>{});
  fetch('/api/payments/storefront',{credentials:'omit',signal:AbortSignal.timeout(10000)}).then(r=>r.ok?r.json():null).then(data=>{footer.querySelector('[data-transfer]').hidden=!Array.isArray(data?.banks)||!data.banks.length;}).catch(()=>{});
  fetch('/api/payments/epoint/status',{credentials:'omit',signal:AbortSignal.timeout(10000)}).then(r=>r.ok?r.json():null).then(data=>{
   for(const [method,label]of Object.entries({card:'Visa / Mastercard','apple-pay':'Apple Pay','google-pay':'Google Pay',birbank:'Birbank',m10:'m10'}))if(data?.methods?.[method]===true){const li=document.createElement('li');li.innerHTML=line('wallet',label);footer.querySelector('.customer-footer-methods').append(li);}
  }).catch(()=>{});
+ let countBusy=false;async function refreshCompleted(){if(countBusy||document.hidden)return;countBusy=true;try{const r=await fetch('https://mirpanel-frankfurt.onrender.com/api/completed-orders',{signal:AbortSignal.timeout(10000),cache:'no-store'});if(!r.ok)return;const data=await r.json();if(!Number.isSafeInteger(data.completedOrders)||data.completedOrders<0)return;const item=footer.querySelector('#footerCompleted');item.innerHTML=`<strong>${line('chart',String(data.completedOrders).replace(/\B(?=(\d{3})+(?!\d))/g,' ')+'+ tamamlanmış sifariş')}</strong>`;item.hidden=false;}catch{}finally{countBusy=false;}}
+ void refreshCompleted();setInterval(refreshCompleted,30000);window.addEventListener('focus',refreshCompleted);
 })();

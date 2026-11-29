@@ -1,6 +1,6 @@
 (function () {
   let activeRoot=null,scope=null;
-  const salesDisplay=import('/product-sales-display.mjs?v=threshold-101-1');
+  const salesDisplay=import('/product-sales-display.mjs?v=checkpoint-14390-1');
   let planScrollModule;
   function mountPackageViewport(container,signal){
     // Scrolling is independent of the price/summary enhancement imports.
@@ -401,13 +401,13 @@
         const value = await response.json();
         if (signal.aborted||value.productId !== product.id) return;
         if(!value.initialized||!Number.isSafeInteger(value.productTotal)||value.productTotal<0||!Number.isSafeInteger(value.siteTotal)){sales.hidden=true;return;}
-        const {paintProductSales}=await salesDisplay;
+        const {paintDetailSales}=await salesDisplay;
         if(signal.aborted)return;
-        paintProductSales(sales,value.productTotal);
+        paintDetailSales(sales,value.productTotal);
         sales.title='Satış göstəricisi qorunan tarixi başlanğıc sayı və ödənişi təsdiqlənmiş, geri qaytarılmamış məhsul vahidlərinin cəmidir.';
         if(Number.isSafeInteger(value.verifiedCompletedOrders)&&value.verifiedCompletedOrders>=0){
-          total.querySelector('span').textContent=number.format(value.verifiedCompletedOrders)+'+ tamamlanmış sifariş';
-          total.title='Mənbə: tamamlanmış sifariş qeydləri; hər sifariş bir dəfə sayılır. Məhsul vahidləri və tarixi satış təxminləri daxil deyil.';
+          total.querySelector('span').textContent=String(value.verifiedCompletedOrders).replace(/\B(?=(\d{3})+(?!\d))/g,' ')+'+ tamamlanmış sifariş';
+          total.title='Sahibin təsdiqlədiyi 14 390 başlanğıcı və nəzarət nöqtəsindən sonrakı unikal tam tamamlanmış sifarişlər.';
           total.hidden=false;
         }
       } catch { if(!signal.aborted)sales.hidden=true; /* No unknown count is rendered as zero. */ }
