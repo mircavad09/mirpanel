@@ -1101,14 +1101,14 @@ function updateHelpFields() {
 function packageSummary(plan, row) {
   row.querySelector('[data-package-title]').textContent=plan.label || 'Paket';
   const timed=plan.packageKind==='subscription'||!['TOPUP','VOUCHER'].includes(plan.supplier?.type||selectedProduct()?.supplier?.type);
-  row.querySelector('[data-package-meta]').textContent=(timed?(plan.durationDays ? plan.durationDays+' gün' : (plan.durationMonths ?? plan.months ?? 1)+' ay')+' · ':'')+(plan.price ?? 0)+' ₼ · '+(plan.active!==false?'Aktiv':'Passiv');
+  row.querySelector('[data-package-meta]').textContent=(timed?(plan.durationDays ? plan.durationDays+' gün' : (plan.durationMonths ?? plan.months ?? 1)+' ay')+' · ':'')+(plan.price===''?'Qiymət təyin edilməyib':(plan.price ?? 0)+' ₼')+' · '+(plan.active!==false?'Aktiv':'Passiv');
 }
 function renderPlans(product) {
   const opened = new Set($('plans').dataset.productId === product.id ? [...$('plans').querySelectorAll('.planRow[open]')].map(row=>Number(row.dataset.package)) : []);
   $('plans').dataset.productId = product.id;
   $("plans").innerHTML = (product.plans || []).map((plan, index) => `
     <details class="planRow" data-package="${index}">
-      <summary><strong data-package-title>${escapeHtml(plan.label || 'Paket '+(index+1))}</strong><span data-package-meta>${plan.packageKind!=='subscription'&&['TOPUP','VOUCHER'].includes(plan.supplier?.type||product.supplier?.type)?'':escapeHtml(plan.durationDays ? plan.durationDays+' gün' : (plan.durationMonths ?? plan.months ?? 1)+' ay')+' · '}${escapeHtml(plan.price ?? 0)} ₼ · ${plan.active!==false?'Aktiv':'Passiv'}</span><span data-package-estimate></span></summary><div class="packageBody">
+      <summary><strong data-package-title>${escapeHtml(plan.label || 'Paket '+(index+1))}</strong><span data-package-meta>${plan.packageKind!=='subscription'&&['TOPUP','VOUCHER'].includes(plan.supplier?.type||product.supplier?.type)?'':escapeHtml(plan.durationDays ? plan.durationDays+' gün' : (plan.durationMonths ?? plan.months ?? 1)+' ay')+' · '}${plan.price===''?'Qiymət təyin edilməyib':escapeHtml(plan.price ?? 0)+' ₼'} · ${plan.active!==false?'Aktiv':'Passiv'}</span><span data-package-estimate></span></summary><div class="packageBody">
       <label>Paketin adı<input data-plan="${index}" data-field="label" value="${escapeHtml(plan.label || "")}"></label>
       <div class="planDuration" ${plan.packageKind!=='subscription'&&['TOPUP','VOUCHER'].includes(plan.supplier?.type||product.supplier?.type)?'hidden':''}>
         <label>Paketin müddəti<input data-plan="${index}" data-duration type="number" min="1" step="1" required value="${escapeHtml(plan.durationDays ?? plan.durationMonths ?? plan.duration_months ?? plan.months ?? 1)}"></label>
@@ -1183,7 +1183,8 @@ function renderPlans(product) {
       if (input.dataset.field === "label") plan[input.dataset.field] = input.value;
       else if (!input.validity.valid) return;
       else if (input.value === "") {
-        delete plan[input.dataset.field];
+        if(input.dataset.field==='price'&&plan.active===false)plan.price='';
+        else delete plan[input.dataset.field];
       }
       else {
         plan[input.dataset.field] = Number(input.value);

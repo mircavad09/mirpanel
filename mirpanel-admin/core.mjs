@@ -608,7 +608,7 @@ function normalizePlan(plan = {}, index = 0) {
     ...(plan.pricingId ? {pricingId:String(plan.pricingId)} : {}),
     ...(plan.label ? { label: String(plan.label) } : {}),
     months: Number(plan.months) || 1,
-    price: Number(plan.price) || 0,
+    price: plan.price === '' && plan.active === false ? '' : Number(plan.price) || 0,
     ...(Number(plan.regularPrice) > 0 ? { regularPrice: Number(plan.regularPrice) } : {})
   };
 }

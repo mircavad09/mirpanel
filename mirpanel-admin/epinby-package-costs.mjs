@@ -6,6 +6,7 @@ import {epinbyStockState} from './epinby-stock.mjs';
 const manifest=JSON.parse(fs.readFileSync(new URL('../catalog/playstation-20261129.json',import.meta.url)));
 const vouchers=new Map(manifest.packages.map(p=>[p.id,p]));
 const subscriptions=new Map(JSON.parse(fs.readFileSync(new URL('../catalog/epinby-subscriptions-20261129.json',import.meta.url))).packages.map(p=>[p.id,p]));
+const expanded=new Map(JSON.parse(fs.readFileSync(new URL('../catalog/epinby-expanded-20261130.json',import.meta.url))).packages.map(p=>[p.id,p]));
 const regions={30:{country:'Türkiyə',currency:'TL'},38:{country:'ABŞ',currency:'USD'},120:{country:'Britaniya',currency:'GBP'}};
 const scope=s=>JSON.stringify([s.gameId||null,s.categoryId||null]);
 const problem=message=>Object.assign(Error(message),{safeReason:message});
@@ -16,7 +17,13 @@ export function epinbyPackageMetadata(item){
 }
 function descriptor(s,item){
  const known=vouchers.get(s.productId),region=regions[s.categoryId];
+ const draft=expanded.get(s.productId),matched=draft&&draft.gameId===s.gameId&&draft.categoryId===s.categoryId&&draft.type===s.type&&draft.name===item?.name;
+ // Face-value units come only from an explicit supplier title; procurement USD
+ // is not the face-value currency of a code or an in-game currency package.
+ const face=matched&&/(\d+(?:\.\d+)?)\s*(TRY|USD|INR|EUR|GBP|TL)\b/i.exec(draft.name);
+ const usGift=matched&&s.gameId===9&&s.categoryId===14&&/^(\d+(?:\.\d+)?)\$ US GiftCard$/i.exec(draft.name);
  return {kind:subscriptions.has(s.productId)?'subscription':s.type==='VOUCHER'?'voucher':'topup',sku:s.productId,...(item?.name?{title:String(item.name).slice(0,240)}:{}),
+  ...(matched?{country:draft.category,...(face?{nominal:Number(face[1]),nominalCurrency:face[2].toUpperCase()}:usGift?{nominal:Number(usGift[1]),nominalCurrency:'USD'}:{})}:{}),
   ...(known&&s.gameId===8&&known.categoryId===s.categoryId?{nominal:known.nominal,nominalCurrency:known.nominalCurrency,country:region.country}:item?.region_name||item?.region?{country:String(item.region_name||item.region).slice(0,100)}:{})};
 }
 export function packageEvidence(item,s,accountCurrency,checkedAt){

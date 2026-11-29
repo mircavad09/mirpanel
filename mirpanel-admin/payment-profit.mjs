@@ -49,12 +49,16 @@ export function catalogCostRows(catalog, savedCosts = [],supplierCosts=new Map()
     const supplier=epinbyPlan(product,plan);
     const evidence=supplier?(supplierCosts.get(supplier.productId)||{provider:'epinby',productId:supplier.productId,
       reason:'Təchizatçı qiyməti hələ yoxlanmayıb.'}):null;
-    const metrics = moneyMetrics(plan.price, evidence?null:saved?.cost_amount ?? null);
+    const metrics = plan.price === '' && plan.active === false
+      ? {sale:null,cost:evidence?null:(saved?.cost_amount??null),profit:null,margin:null}
+      : moneyMetrics(plan.price, evidence?null:saved?.cost_amount ?? null);
     if(evidence?.azn!=null){
       metrics.cost=displayMoney(exactMoney(evidence.azn));
-      const difference=exactMoney(metrics.sale)-exactMoney(metrics.cost);
-      metrics.profit=displayMoney(difference);
-      metrics.margin=Number(metrics.sale)?Number((100*Number(difference)/Number(exactMoney(metrics.sale))).toFixed(2)):null;
+      if(metrics.sale!==null){
+        const difference=exactMoney(metrics.sale)-exactMoney(metrics.cost);
+        metrics.profit=displayMoney(difference);
+        metrics.margin=Number(metrics.sale)?Number((100*Number(difference)/Number(exactMoney(metrics.sale))).toFixed(2)):null;
+      }
     }
     return {
       productId: String(product.id),
