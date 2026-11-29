@@ -540,7 +540,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       const loadQueueInOnePass=deliveryQueue&&deliveryProgress&&deliveryProgress.size<=filters.pageSize&&!matchProduct&&!filters.durationMonths;
       const detailedRows=new Map();
       const facetColumns = loadQueueInOnePass ? select : "id,product_id,product_title,plan_id,plan_name,duration_months,status,completed_at,created_at,payment_confirmed,amount,sale_price_snapshot,cost_price_snapshot,profit_snapshot" +
-        (financeView ? ",quantity,currency,payment_source,cost_source,cost_lines_snapshot,fulfillment_cancellation" : "") +
+        (financeView ? ",quantity,currency,payment_source,cost_source,cost_lines_snapshot,fulfillment_cancellation,checkout_snapshot" : "") +
         (matchProduct || financeView ? ",method_id,method_name_snapshot,method_last4_snapshot,cart_items:checkout_snapshot->items,snapshot_product:checkout_snapshot->>productId" : "");
       const facetRows = [];
       const seenOrders = new Set();
@@ -609,8 +609,8 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
         const completed=matchedRows.filter(row=>row.completed_at && row.status==='completed' && row.currency==='AZN');
         const ids=completed.map(row=>row.id);
         const [refundRows,supplierCosts]=await Promise.all([ids.length?orderRefunds(ids):[],ids.length&&epinbyOrderCosts?epinbyOrderCosts(ids):null]);
-        const refunds=new Map(refundRows.map(row=>[row.order_id,row.cents]));
-        return new Map(completed.map(row=>[row.id,reportOrderFinance(row,refunds.get(row.id),supplierCosts?.get(row.id))]));
+        const refunds=new Map(refundRows.map(row=>[row.order_id,row.cents])),feeFacts=new Map(refundRows.map(row=>[row.order_id,row]));
+        return new Map(completed.map(row=>[row.id,reportOrderFinance({...row,fee_refund_cents:feeFacts.get(row.id)?.fee_refund_cents,...(feeFacts.get(row.id)?.actual_fee_cents!=null?{checkout_snapshot:{...row.checkout_snapshot,epointPayment:{...row.checkout_snapshot?.epointPayment,feeCents:Number(feeFacts.get(row.id).actual_fee_cents),feeBasisPoints:null,feeBasis:'actual',feeSource:'provider_confirmed',paid:true}}}:{})},refunds.get(row.id),supplierCosts?.get(row.id))]));
       })() : Promise.resolve(null);
       const [{ data, error }, [pendingCount, todayCount, completedCount, expiringCount], methodRows, statistics, reportOrders] = await Promise.all([
         query,
@@ -663,7 +663,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
             profitSnapshot: order.profit_snapshot === null ? null : Number(order.profit_snapshot),
             profitMarginSnapshot: order.profit_margin_snapshot === null ? null : Number(order.profit_margin_snapshot),
             costSource: order.cost_source || null,
-            ...(report?{reportCost:report.cost_price_snapshot,reportEstimated:report.estimated_cost,costEvidence:report.costEvidence}:{}),
+            ...(report?{reportCost:report.cost_price_snapshot,reportProfit:report.profit_snapshot,reportFee:report.payment_fee_snapshot??'0.00',reportRevenue:report.sale_price_snapshot,reportEstimated:report.estimated_cost,costEvidence:report.costEvidence}:{}),
             costBackfilledAt: order.cost_backfilled_at || null,
             currency: order.currency,
             status: order.payment_source==='epoint'&&!order.payment_confirmed&&['failed','error','returned'].includes(order.checkout_snapshot?.epointPayment?.providerStatus)?order.checkout_snapshot.epointPayment.cancelled?'cancelled':'rejected':order.status==='cancelled' ? 'cancelled' : order.fulfillment_cancellation ? 'partial_cancelled'
@@ -679,7 +679,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
             contactedAt: order.contacted_at,
             receiptAvailable: Boolean(order.receipt_path && !order.receipt_deleted_at && order.payment_source!=='wallet'),paymentSource:order.payment_source||'card',paymentConfirmed:order.payment_confirmed===true,
             paymentMethodLabel: order.payment_source==='epoint'?({'apple-pay':'Apple Pay','google-pay':'Google Pay',birbank:'Birbank',m10:'m10'}[order.checkout_snapshot?.epointPayment?.method]||'Epoint'):paymentMethodLabel({ ...method, method_name_snapshot: order.method_name_snapshot, method_last4_snapshot: order.method_last4_snapshot }),
-            ...(order.checkout_snapshot?.epointPayment?{externalPayment:{method:order.checkout_snapshot.epointPayment.method,state:order.checkout_snapshot.epointPayment.state,hold:order.checkout_snapshot.epointPayment.fulfillmentHold===true,issue:order.checkout_snapshot.epointPayment.holdReason||order.checkout_snapshot.epointPayment.recoveryIssue||null,providerStatus:order.checkout_snapshot.epointPayment.providerStatus,feeCents:order.checkout_snapshot.epointPayment.feeCents,feeSource:order.checkout_snapshot.epointPayment.feeSource}}:{}),
+            ...(order.checkout_snapshot?.epointPayment?{externalPayment:{method:order.checkout_snapshot.epointPayment.method,state:order.checkout_snapshot.epointPayment.state,hold:order.checkout_snapshot.epointPayment.fulfillmentHold===true,issue:order.checkout_snapshot.epointPayment.holdReason||order.checkout_snapshot.epointPayment.recoveryIssue||null,providerStatus:order.checkout_snapshot.epointPayment.providerStatus,feeCents:report?.checkout_snapshot?.epointPayment?.feeCents??order.checkout_snapshot.epointPayment.feeCents,feeBasisPoints:report?report.checkout_snapshot?.epointPayment?.feeBasisPoints:order.checkout_snapshot.epointPayment.feeBasisPoints,feeVersion:order.checkout_snapshot.epointPayment.feeVersion,feeBasis:report?.checkout_snapshot?.epointPayment?.feeBasis??order.checkout_snapshot.epointPayment.feeBasis,paid:order.checkout_snapshot.epointPayment.paid,feeSource:order.checkout_snapshot.epointPayment.feeSource}}:{}),
             ...(deliveryQueue ? { deliveryPending: true,deliveryAccess:deliveryProgress?.get(order.id)?.deliveryAccess } : {})
           };
         }),

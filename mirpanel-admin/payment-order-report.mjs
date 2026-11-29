@@ -20,7 +20,8 @@ function normalizedMetric(row = {}) {
   const revenueCents = decimalToCents(row.revenue ?? 0);
   const costCents = decimalToCents(row.cost ?? 0);
   const incomplete = Number(row.missingCostCount || 0) > 0;
-  const profitCents = revenueCents - costCents;
+  const feeCents=decimalToCents(row.paymentFee??0);
+  const profitCents = revenueCents - costCents-feeCents;
   return {
     ...row,
     revenue: centsToMoney(revenueCents),
@@ -49,33 +50,32 @@ export function normalizeFinancialStatistics(statistics = {}) {
 export function aggregateSnapshotRows(rows = []) {
   let revenueCents = 0n;
   let costCents = 0n;
-  let count = 0;
+  let count = 0;let fee=0n;
   for (const row of rows) {
     if (!['approved', 'completed'].includes(row.status) || !row.completed_at) continue;
     revenueCents += decimalToCents(row.sale_price_snapshot ?? row.amount ?? 0);
     costCents += decimalToCents(row.cost_price_snapshot ?? 0);
-    count += 1;
+    fee+=decimalToCents(row.payment_fee_snapshot??0);count += 1;
   }
   return {
     count,
     revenue: centsToMoney(revenueCents),
     cost: centsToMoney(costCents),
-    profit: centsToMoney(revenueCents - costCents)
+    paymentFee:centsToMoney(fee),profit: centsToMoney(revenueCents - costCents-fee)
   };
 }
 
 export function reportOrderFinance(order,refundCents=0,supplierLines){
  const result=productFinance(order,refundCents,supplierLines),payment=order.checkout_snapshot?.epointPayment;
  // Immutable payment-time fee, never a balance movement or a retrospective tariff.
- const cents=payment?.paid===true&&['apple-pay','m10'].includes(payment.method)&&payment.feeBasisPoints===300&&Number.isSafeInteger(payment.feeCents)&&payment.feeCents>=0?payment.feeCents:0;
+ const cents=order.payment_source==='epoint'&&order.payment_confirmed===true&&payment?.paid===true&&Number.isSafeInteger(payment.feeCents)&&payment.feeCents>=0?Math.max(0,payment.feeCents-Number(order.fee_refund_cents||0)):0;
  if(!cents)return result;
  const fee=exactMoney(centsToMoney(cents));
  const withFee=(row,amount)=>({...row,
   payment_fee_snapshot:displayMoney(amount),payment_fee_source:payment.feeSource,
-  cost_price_snapshot:row.cost_price_snapshot==null?null:displayMoney(exactMoney(row.cost_price_snapshot)+amount),
-  known_cost_snapshot:displayMoney((row.exactKnownCost??exactMoney(row.known_cost_snapshot))+amount),
+
   profit_snapshot:row.profit_snapshot==null?null:displayMoney(exactMoney(row.profit_snapshot)-amount),
-  ...(row.exactKnownCost!=null?{exactKnownCost:row.exactKnownCost+amount}:{})});
+  product_cost_snapshot:row.cost_price_snapshot});
  const output=withFee(result,fee);
  if(result.financeLines?.length){
   const total=result.financeLines.reduce((n,row)=>n+decimalToCents(row.sale_price_snapshot),0n);let assigned=0n;

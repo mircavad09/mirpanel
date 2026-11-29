@@ -41,7 +41,7 @@ export function durationStatistics(rows = [], { includeMethods = false, complete
     if (completeCosts) {
       const exactCost=items.reduce((sum,row)=>sum+(row.exactKnownCost??exactMoney(row.known_cost_snapshot ?? row.cost_price_snapshot)),0n);
       totals.cost = displayMoney(exactCost);
-      totals.profit = missingCostCount ? null : displayMoney(exactMoney(totals.revenue)-exactCost);
+      totals.profit = missingCostCount ? null : displayMoney(exactMoney(totals.revenue)-exactCost-exactMoney(totals.paymentFee||0));
       if(items.some(row=>row.exactKnownCost!=null))totals.exactSupplierTotals=true;
     }
     return { ...totals, missingCostCount, estimatedCostCount: items.filter(row=>row.estimated_cost).length,

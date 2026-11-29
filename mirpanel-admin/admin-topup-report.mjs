@@ -1,9 +1,10 @@
+import {installPaymentFees} from './payment-fees.mjs';
 import {ensurePaymentNumbers} from './topup-confirmation.mjs';
 import {readFile} from 'node:fs/promises';
 import {electronicOperations} from './electronic-payment-report.mjs';
 const S='mirpanel_community.',installed=new WeakMap();
 export async function ensureTopupFinance(pool){
- if(!installed.has(pool)){const task=(async()=>{const c=await pool.connect();try{await c.query('begin');await c.query("set local lock_timeout='5s'");await c.query('select pg_advisory_xact_lock(926112301)');await c.query(await readFile(new URL('./community/topup-finance.sql',import.meta.url),'utf8'));await c.query('commit');}catch(e){await c.query('rollback');throw e;}finally{c.release();}})();installed.set(pool,task);task.catch(()=>installed.delete(pool));}return installed.get(pool);
+ if(!installed.has(pool)){const task=(async()=>{const c=await pool.connect();try{await c.query('begin');await c.query("set local lock_timeout='5s'");await c.query('select pg_advisory_xact_lock(926112301)');await c.query(await readFile(new URL('./community/topup-finance.sql',import.meta.url),'utf8'));await installPaymentFees(c);await c.query('commit');}catch(e){await c.query('rollback');throw e;}finally{c.release();}})();installed.set(pool,task);task.catch(()=>installed.delete(pool));}return installed.get(pool);
 }
 const fail=message=>Object.assign(Error(message),{status:400});
 const methods=new Set(['all','apple-pay','google-pay','birbank','m10','card-to-card','card','unknown']);
@@ -20,7 +21,7 @@ export function topupFilter(input={},now=new Date()){
 export function tariffFee(cents,bps){return Number((BigInt(cents)*BigInt(bps)+5000n)/10000n);}
 export function finance(row){
  const gross=Number(row.gross_cents),credited=Number(row.credited_cents||0),refund=Number(row.refund_cents||0),actual=row.actual_fee_cents==null?null:Number(row.actual_fee_cents),feeRefund=Number(row.fee_refund_cents||0);
- const estimate=row.basis_points==null?null:tariffFee(gross,row.basis_points);const complete=row.payment_conflict?false:row.purpose==='purchase'?row.payment_confirmed===true&&!!row.settled_at&&!!row.provider_transaction:credited>0||row.payment_confirmed===true&&!!row.settled_at&&!!row.provider_transaction;const selected=complete?(actual??estimate):null;const net=selected==null?null:gross-refund-selected+feeRefund;
+ const estimate=row.basis_points==null?null:tariffFee(gross,row.basis_points);const complete=row.payment_conflict?false:row.purpose==='purchase'?row.payment_confirmed===true&&!!row.settled_at&&!!row.provider_transaction:credited>0||row.payment_confirmed===true&&!!row.settled_at&&!!row.provider_transaction;const selected=complete?(actual??(row.saved_fee_cents==null?null:Number(row.saved_fee_cents))??estimate):null;const net=selected==null?null:gross-refund-selected+feeRefund;
  return {...row,purpose:row.purpose||'topup',payment_success:complete,wallet_compensation_cents:Number(row.wallet_compensation_cents||0),requested_cents:gross,approved_cents:complete&&credited?credited:null,submitted_at:row.created_at,decided_at:row.settled_at,gross_cents:gross,credited_cents:credited,refund_cents:refund,fee_refund_cents:feeRefund,actual_fee_cents:actual,estimated_fee_cents:complete?estimate:null,calculated_net_cents:complete&&estimate!=null?gross-refund-estimate:null,fee_cents:selected,fee_basis:selected==null?'unknown':actual!=null?'actual':'estimated',net_cents:net,status:complete?(refund>=gross?'refunded':refund>0?'partially_refunded':'completed'):row.status};
 }
 export function summarize(rows){

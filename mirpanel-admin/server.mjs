@@ -1,3 +1,4 @@
+import {readOrderFeeFacts} from './payment-fees.mjs';
 import {adminSessionUnavailable} from './admin-session-unavailable.mjs';
 import {createRuntimeCatalog,gitBlob} from './runtime-catalog.mjs';
 import {createCatalogStorage} from './runtime-catalog-storage.mjs';
@@ -1446,8 +1447,7 @@ const paymentSystem = createPaymentSystem({
   saveReadyStock: (...args)=>ownerCommunity.saveReadyStock(...args),
   pendingDeliveries: ids=>ownerCommunity.pendingDeliveries(ids),
   deliveryCompletions: filter=>ownerCommunity.deliveryCompletions(filter),
-  orderRefunds: async ids => (await (await ownerCommunity.integrationPool()).query(
-    'select order_id,cents from mirpanel_community.community_refunds where order_id=any($1::uuid[])',[ids])).rows,
+  orderRefunds: async ids => readOrderFeeFacts(await ownerCommunity.integrationPool(),ids),
   epinbyCatalogCosts: async catalog=>deployment.standby?readCatalogCosts(await ownerCommunity.integrationPool(),catalog):epinbyPackageCosts.read(catalog),
   epinbyOrderCosts: async ids=>readEpinbyOrderCosts(await ownerCommunity.integrationPool(),ids),
   pendingDeliveryProgress: ids=>ownerCommunity.pendingDeliveries(ids,{progress:true}),

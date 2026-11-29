@@ -1,0 +1,13 @@
+# Confirmed electronic payment commissions
+
+Root causes: direct purchase creation saved a 0% unknown placeholder for card/Epoint, Birbank and Google Pay. The order UI only recognized Apple Pay. Financial facets omitted checkout_snapshot and the finance projection only admitted Apple Pay/m10. Existing fees were also merged into product cost.
+
+The owner confirms 3% for Epoint card, Birbank, Google Pay and Apple Pay. Payment IDs (card/apple-pay/google-pay/birbank under Epoint) determine the tariff; provider and method never stack fees. Each settled amount rounds half-up in integer cents. Customer prices, wallet credits/debits, stock and fulfillment are untouched. m10 retains its earlier authorized behavior.
+
+A separate immutable expense journal freezes operation ID, unique provider transaction, actual paid cents, basis points, fee, source and tariff version. Original unknown placeholder evidence remains in this journal. The explicit maintenance command first audits then repairs only confirmed payments, per operation under the existing settlement lock. Reruns are no-ops. Actual provider fees take precedence; conflicting actual fees, distinct historical rates, duplicate provider transactions or version conflicts are exceptions. Provider fee refunds remain separate evidence and are never inferred from a wallet compensation.
+
+Order reporting shows product cost and payment commission separately; profit is net sale less retained product cost less commission plus recorded fee reversals. Unknown cost still produces unknown profit. All filtered completed orders contribute, independent of the displayed page. Provider payment reports prefer actual fee facts then the frozen expense snapshot then historical tariff estimates. Wallet purchases have no second provider commission.
+
+Initial live read-only audit: 94 paid direct purchases had the explicit unknown-zero placeholder (32 Birbank and 62 card/Epoint), 17.45 AZN total missing expense. 43 Apple Pay fees were already saved and must be preserved. No provider actual fee facts existed at that audit. Target orders 13643 and 13642 have actual gross amounts 1599 and 549 cents; expected fees 48 and 16 cents respectively. Final maintenance output records the actual count at execution time.
+
+Isolated checks cover four methods, callbacks/replays, immutable repair, different-rate/actual-fee exceptions, 549->16 and 1599->48 rounding, no fee on unpaid attempts, full wallet top-up credit, no fee on a subsequent wallet purchase, separate fee reversal, product cost and profit equality across reporting. Browser tests use synthetic customers only. No real payment or provider purchase is created.

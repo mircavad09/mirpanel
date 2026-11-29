@@ -1,3 +1,4 @@
+import {installPaymentFees,capturePaymentFee} from './payment-fees.mjs';
 import {createHash,timingSafeEqual,randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {postLedger} from './shop.mjs';
@@ -19,7 +20,7 @@ function ensure(pool){
     await c.query('select pg_advisory_xact_lock(926111718)');
     if(!(await c.query("select to_regclass('mirpanel_community.epoint_wallet_intents') present")).rows[0].present)
      await c.query(await readFile(new URL('./community/epoint-result.sql',import.meta.url),'utf8'));
-    await c.query('commit');
+    await installPaymentFees(c);await c.query('commit');
    }catch(e){await c.query('rollback');throw e;}finally{c.release();}
   })();
   installed.set(pool,pending);pending.catch(()=>installed.delete(pool));
@@ -133,6 +134,7 @@ export async function settleEpointResult(pool,result){
   }else if(!intent.credited_at&&intent.status!==result.status){
    await c.query('update mirpanel_community.epoint_wallet_intents set status=$2 where id=$1',[intent.id,result.status]);
   }
+  if(result.status==='success')await capturePaymentFee(c,result.id);
   await c.query('commit');
  }catch(e){await c.query('rollback');throw e;}finally{c.release();}
 }

@@ -1,3 +1,4 @@
+import {installPaymentFees,capturePaymentFee,feeCents} from './payment-fees.mjs';
 import {ensureBalanceNumbers} from './balance-operation-numbers.mjs';
 import {providerCancellationInfo} from './order-cancellation-info.mjs';
 import {readFile} from 'node:fs/promises';
@@ -12,7 +13,7 @@ export function ensureEpointPurchases(pool){
   const task=(async()=>{await ensureEpointCheckout(pool);const c=await pool.connect();try{
    await c.query('begin');await c.query("set local lock_timeout='5s'");
    await c.query('select pg_advisory_xact_lock(714025001)');
-   await c.query(await readFile(new URL('./community/epoint-purchase.sql',import.meta.url),'utf8'));await c.query(await readFile(new URL('./community/fulfillment-holds.sql',import.meta.url),'utf8'));await c.query('commit');
+   await c.query(await readFile(new URL('./community/epoint-purchase.sql',import.meta.url),'utf8'));await c.query(await readFile(new URL('./community/fulfillment-holds.sql',import.meta.url),'utf8'));await installPaymentFees(c);await c.query('commit');
   }catch(e){await c.query('rollback');throw e;}finally{c.release();}await ensureBalanceNumbers(pool);})();
   installed.set(pool,task);task.catch(()=>installed.delete(pool));
  }return installed.get(pool);
@@ -34,9 +35,10 @@ export async function settlePurchase(c,result){
  const family=request.attempt_family||request.id;
  const winner=(await c.query('select p.order_id from mirpanel_community.epoint_purchases p join mirpanel_community.epoint_checkout_requests q on q.id=p.id where coalesce(q.attempt_family,q.id)=$1 and p.id<>$2 and p.paid_at is not null order by p.paid_at,p.id limit 1',[family,p.id])).rows[0];
  const state=winner?'awaiting_stock':p.reservation_released_at?'awaiting_stock':'queued';
- const fee=Math.floor((Number(p.cents)*p.fee_basis_points+5000)/10000);
+ const fee=feeCents(Number(p.cents),p.fee_basis_points);
  await c.query('update mirpanel_community.epoint_purchases set transaction=$2,paid_at=clock_timestamp(),state=$3,fee_cents=$4 where id=$1',[p.id,result.transaction,state,fee]);
  await c.query("update public.payment_orders set payment_confirmed=true,checkout_snapshot=jsonb_set(checkout_snapshot,'{epointPayment}',(checkout_snapshot->'epointPayment')||$2::jsonb) where id=$1",[p.order_id,JSON.stringify({state,providerStatus:'success',recoveryIssue:null,cancelled:false,feeCents:fee,feeSource:p.fee_source,feeBasisPoints:p.fee_basis_points,paid:true})]);
+ await capturePaymentFee(c,p.id);
  if(!winner){
   const unused=(await c.query('select p.id,o.id order_id,o.reservation_id from mirpanel_community.epoint_purchases p join mirpanel_community.epoint_checkout_requests q on q.id=p.id join public.payment_orders o on o.id=p.order_id where coalesce(q.attempt_family,q.id)=$1 and p.id<>$2 and p.paid_at is null and p.reservation_released_at is null for update of p,o',[family,p.id])).rows;
   for(const row of unused){await c.query('select public.inventory_release($1,$2)',[row.reservation_id,row.order_id]);await c.query("update public.payment_reservations set status='expired',updated_at=clock_timestamp() where (id=$1 or cart_parent_reservation_id=$1) and status in('reserved','reviewing')",[row.reservation_id]);await c.query('update mirpanel_community.epoint_purchases set reservation_released_at=clock_timestamp() where id=$1',[row.id]);}
