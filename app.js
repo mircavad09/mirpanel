@@ -6258,12 +6258,12 @@ const DATA = {
       "confirmationModal": {
         "enabled": true,
         "title": "Region və nominalı yoxlayın",
-        "description": "Bu, PlayStation Store balans kodudur. Yalnız Türkiyə regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal TL ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
+        "description": "Rəqəmsal balans kodları adətən avtomatik (dərhal) təhvil verilir.\n\n• Bu, hazır hesab deyil, PSN cüzdanı üçün koddur — (şəxsi PSN hesabınız olmalıdır.)\n• Kod yalnız Türkiyə regionlu (TL) hesablarda işləyir (region sonradan dəyişdirilmir).\n• Stok sıxlığı olduqda təhvil 1–48 saat çəkə bilər (status \"⏳Hazırlanır\" görünəcək).\n• 48 saat ərzində kod gəlməzsə, sifariş ID-si ilə Whatsapp xəttinə yazın.\n• Təqdim edilmiş kodlar geri qaytarılmır və dəyişdirilmir (texniki xəta olarsa, 24 saat ərzində bildirin).\n\n💡 Məsləhət: Alışdan əvvəl PSN hesabınızın regionunu mütləq yoxlayın.",
         "confirmText": "Oxudum və təsdiqləyirəm",
         "cancelText": "Geri",
         "footerText": "",
         "helpLink": {
-          "enabled": true,
+          "enabled": false,
           "label": "PlayStation kodunun istifadəsi",
           "url": "https://www.playstation.com/en-gb/support/store/redeem-ps-store-voucher-code/"
         }
@@ -6528,12 +6528,12 @@ const DATA = {
       "orderConfirmation": {
         "enabled": true,
         "title": "Region və nominalı yoxlayın",
-        "description": "Bu, PlayStation Store balans kodudur. Yalnız Türkiyə regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal TL ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
+        "description": "Rəqəmsal balans kodları adətən avtomatik (dərhal) təhvil verilir.\n\n• Bu, hazır hesab deyil, PSN cüzdanı üçün koddur — (şəxsi PSN hesabınız olmalıdır.)\n• Kod yalnız Türkiyə regionlu (TL) hesablarda işləyir (region sonradan dəyişdirilmir).\n• Stok sıxlığı olduqda təhvil 1–48 saat çəkə bilər (status \"⏳Hazırlanır\" görünəcək).\n• 48 saat ərzində kod gəlməzsə, sifariş ID-si ilə Whatsapp xəttinə yazın.\n• Təqdim edilmiş kodlar geri qaytarılmır və dəyişdirilmir (texniki xəta olarsa, 24 saat ərzində bildirin).\n\n💡 Məsləhət: Alışdan əvvəl PSN hesabınızın regionunu mütləq yoxlayın.",
         "confirmText": "Oxudum və təsdiqləyirəm",
         "cancelText": "Geri",
         "footerText": "",
         "helpLink": {
-          "enabled": true,
+          "enabled": false,
           "label": "PlayStation kodunun istifadəsi",
           "url": "https://www.playstation.com/en-gb/support/store/redeem-ps-store-voucher-code/"
         }
