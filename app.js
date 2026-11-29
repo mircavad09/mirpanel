@@ -6973,7 +6973,7 @@ const DATA = {
       "seoRelatedKeywords": "",
       "seoKeywords": "",
       "seoContent": "",
-      "seoUpdatedAt": "2026-11-29T20:29:32.623Z",
+      "seoUpdatedAt": "2026-11-29T22:30:16.950Z",
       "seoIndex": false,
       "includeInSitemap": false,
       "seoOgTitle": "",
@@ -7065,11 +7065,12 @@ const DATA = {
           "image": "uploads/products/playstation-gbp.png",
           "formFields": [],
           "id": "epinby_2079",
-          "active": false,
+          "active": true,
           "pricingId": "playstation-2079",
-          "label": "20 GBP",
+          "label": "PSN 20 GBP",
           "months": 1,
-          "price": 0
+          "price": 49.65,
+          "regularPrice": 52.25
         },
         {
           "stockSignature": "57538af161e262513dc49b594a9533b3f68001d768967e7d6deeb87753fb95ea",
@@ -7089,11 +7090,12 @@ const DATA = {
           "image": "uploads/products/playstation-gbp.png",
           "formFields": [],
           "id": "epinby_2081",
-          "active": false,
+          "active": true,
           "pricingId": "playstation-2081",
-          "label": "40 GBP",
+          "label": "PSN 40 GBP",
           "months": 1,
-          "price": 0
+          "price": 94.99,
+          "regularPrice": 104.55
         },
         {
           "stockSignature": "54dfa1b4f92d808ef3bb24bd72d06528a1c0b318594fcdc3ae02dcb919823af7",
@@ -7113,11 +7115,12 @@ const DATA = {
           "image": "uploads/products/playstation-gbp.png",
           "formFields": [],
           "id": "epinby_2082",
-          "active": false,
+          "active": true,
           "pricingId": "playstation-2082",
-          "label": "50 GBP",
+          "label": "PSN 50 GBP",
           "months": 1,
-          "price": 0
+          "price": 123.98,
+          "regularPrice": 130.7
         },
         {
           "stockSignature": "16f92a57b498915a23264a5c4f7affabcc38e3548af909a3690d77435ca38c51",
@@ -7137,11 +7140,12 @@ const DATA = {
           "image": "uploads/products/playstation-gbp.png",
           "formFields": [],
           "id": "epinby_2083",
-          "active": false,
+          "active": true,
           "pricingId": "playstation-2083",
-          "label": "70 GBP",
+          "label": "PSN 70 GBP",
           "months": 1,
-          "price": 0
+          "price": 177.95,
+          "regularPrice": 182.95
         },
         {
           "stockSignature": "f6e11f893be52ab9b8b4715d7d1cc47cc47df60bc23a24692f4af019acde49c7",
@@ -7161,11 +7165,12 @@ const DATA = {
           "image": "uploads/products/playstation-gbp.png",
           "formFields": [],
           "id": "epinby_2076",
-          "active": false,
+          "active": true,
           "pricingId": "playstation-2076",
-          "label": "100 GBP",
+          "label": "PSN 100 GBP",
           "months": 1,
-          "price": 0
+          "price": 249.99,
+          "regularPrice": 261.35
         },
         {
           "stockSignature": "f2fdd0bad6a486ccfb014fd879cb9ed4228f10e00605725ba9f764ffcb89d9d8",
@@ -7185,11 +7190,12 @@ const DATA = {
           "image": "uploads/products/playstation-gbp.png",
           "formFields": [],
           "id": "epinby_2077",
-          "active": false,
+          "active": true,
           "pricingId": "playstation-2077",
-          "label": "120 GBP",
+          "label": "PSN 120 GBP",
           "months": 1,
-          "price": 0
+          "price": 298.99,
+          "regularPrice": 313.65
         },
         {
           "stockSignature": "2327a68017bb7cb3af06042f47d7db50f46ed4cbfccc8aa625ebb9e53fda9a4a",
@@ -7209,11 +7215,12 @@ const DATA = {
           "image": "uploads/products/playstation-gbp.png",
           "formFields": [],
           "id": "epinby_2078",
-          "active": false,
+          "active": true,
           "pricingId": "playstation-2078",
-          "label": "150 GBP",
+          "label": "PSN 150 GBP",
           "months": 1,
-          "price": 0
+          "price": 338.99,
+          "regularPrice": 392.05
         },
         {
           "stockSignature": "6cbcc24966c1ed92253086ff61cc6f2c8c2af057d48b8c3f927de6bafe0cf2c0",
@@ -7233,11 +7240,12 @@ const DATA = {
           "image": "uploads/products/playstation-gbp.png",
           "formFields": [],
           "id": "epinby_2080",
-          "active": false,
+          "active": true,
           "pricingId": "playstation-2080",
-          "label": "200 GBP",
+          "label": "PSN 200 GBP",
           "months": 1,
-          "price": 0
+          "price": 482.99,
+          "regularPrice": 522.75
         }
       ],
       "orderConfirmation": {
