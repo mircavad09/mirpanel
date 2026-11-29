@@ -307,8 +307,8 @@ export function subscriptionReminderMail(job,{entry,account},origin){
   </td></tr></table><p style="margin:20px 0 0;color:#50545B;font-size:13px">MirPanel komandası</p>
   </td></tr></table></td></tr></table></body></html>`};
 }
-export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCatalog,adminOrigin=origin,topupPreview,requireDeliveryNotice=false,subscriptionReminders=false,now=()=>new Date()}={}){
- let timer,running,nextReminderScan=0,recoveredRateLimits=false;
+export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCatalog,adminOrigin=origin,topupPreview,requireDeliveryNotice=false,subscriptionReminders=false,historicalReview=false,now=()=>new Date()}={}){
+ let timer,running,nextReminderScan=0,recoveredRateLimits=false,lastRunAt=null,lastSuccessAt=null,lastErrorAt=null;
  const report=(id,state,reason)=>console.warn('CUSTOMER_ORDER_MAIL',id,state,reason);
  async function drain(){
   if(!recoveredRateLimits){
@@ -324,6 +324,11 @@ export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCat
   }
   const stale=await pool.query(`update ${M} set state='uncertain',reason='STALE_SENDING',updated_at=now() where state='sending' and updated_at<now()-interval '2 minutes' returning event_key`);
   for(const row of stale.rows)report(row.event_key,'uncertain','STALE_SENDING');
+  // A quota reset must not send a historical backlog to real customers. Keep
+  // every record for individual review; never guess a missing creation date.
+  if(historicalReview)await pool.query(`update ${M} set state='failed',reason='HISTORICAL_REVIEW_REQUIRED',updated_at=now()
+   where state='queued' and provider_id is null and (created_at is null or created_at<now()-interval '24 hours')
+   and (reviewed_at is null or reviewed_at<now()-interval '24 hours')`);
   for(let i=0;i<4;i++){
    if(await send.deferQueued?.('customer_order_mail'))return;
    // A delivery can be committed with its payment in one transaction. Queue
@@ -339,6 +344,10 @@ export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCat
    if(!job)return;
    let state='failed',reason='ACCOUNT_NOT_VERIFIED',provider=null,delay=0,notSent=false;
    const adminTopup=job.event_key.startsWith('topup-admin:');
+   if(job.topup_id&&(await pool.query("select to_regclass('mirpanel_community.balance_operation_numbers') present")).rows[0].present){
+    const number=(await pool.query("select number::text from mirpanel_community.balance_operation_numbers where source='card-to-card' and operation_id=$1",[job.topup_id])).rows[0]?.number;
+    if(number)job.topup_snapshot={...job.topup_snapshot,number};
+   }
    const reminder=isSubscriptionReminder(job);
    let active=null;
    if(reminder){
@@ -396,8 +405,17 @@ export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCat
    if(['uncertain','failed'].includes(state)&&reason!=='SUBSCRIPTION_REMINDER_STALE')report(job.event_key,state,reason);
   }
  }
- const wake=()=>running??=(drain().catch(()=>console.warn('CUSTOMER_ORDER_MAIL_DATABASE_ERROR')).finally(()=>{running=null;}));
+ const wake=()=>running??=(Promise.resolve().then(()=>{lastRunAt=new Date().toISOString();return drain();}).then(()=>{lastSuccessAt=new Date().toISOString();}).catch(()=>{lastErrorAt=new Date().toISOString();console.warn('CUSTOMER_ORDER_MAIL_DATABASE_ERROR');}).finally(()=>{running=null;}));
  async function notice({providerId,code,reason,topup=false}){
+  // All customer-mail kinds share the same signed, provider-ID-bound result.
+  // No address/subject matching, no resend and no financial operation here.
+  const applied=await pool.query(`update ${M} set reason=$2,updated_at=now()
+   where state='accepted' and provider_id=$1 and reason is distinct from $2
+   and reason is distinct from 'RESEND_DELIVERED'
+   and ($2<>'RESEND_DELIVERY_DELAYED' or coalesce(reason,'') in ('','RESEND_AWAITING_DELIVERY')) returning event_key`,[providerId,reason]);
+  if(applied.rowCount){if(reason==='RESEND_DELIVERED')void Promise.resolve(running).then(wake);return true;}
+  if((await pool.query(`select 1 from ${M} where provider_id=$1 and state='accepted'`,[providerId])).rowCount)return true;
+  if(!topup&&!code)return !(await pool.query(`select 1 from ${M} where state='sending' limit 1`)).rowCount;
   if(topup){
    const {rowCount}=await pool.query(`update ${M} set reason=$2,updated_at=now()
     where topup_id is not null and state='accepted' and provider_id=$1
@@ -423,5 +441,5 @@ export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCat
     and m.reason is distinct from 'RESEND_DELIVERED' and ($3<>'RESEND_DELIVERY_DELAYED' or coalesce(m.reason,'') in ('','RESEND_AWAITING_DELIVERY'))))`,[providerId,code,reason]);
   return !pending.rowCount;
  }
- return {wake,notice,start(){timer??=setInterval(wake,pollMs);timer.unref?.();void wake();},stop(){clearInterval(timer);timer=null;return running;}};
+ return {wake,notice,status:()=>({started:!!timer,running:!!running,lastRunAt,lastSuccessAt,lastErrorAt,pollMs}),start(){timer??=setInterval(wake,pollMs);timer.unref?.();void wake();},stop(){clearInterval(timer);timer=null;return running;}};
 }

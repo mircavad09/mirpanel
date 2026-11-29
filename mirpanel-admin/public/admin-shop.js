@@ -1,4 +1,5 @@
 import {renderPaymentConfirmation} from '/community-assets/payment-confirmation.js';
+import {mountMailMonitor} from '/mail-monitor-admin.js?v=20261129';
 const el = (tag, text, className) => {
   const node = document.createElement(tag);
   if (text != null) node.textContent = text;
@@ -72,6 +73,7 @@ export async function mountShop({root, call, alive}) {
   const header = el("header", null, "topupHeader");
   header.append(el("h1", "Balans və elektron ödənişlər"), button("Yenilə", load));
   root.replaceChildren(header, filters, error, report, list, pages);
+  const stopMailMonitor=mountMailMonitor({root,call,alive:()=>!stopped&&alive()});
   async function reload(){run++;lastSnapshot='';try{await load(false);}catch(e){error.textContent=e.message;}}
   function renderReport(data){const r=data.report;if(!r)return;report.replaceChildren(el('h2','Seçilmiş dövr üzrə ödənişlər'));
     const specific=['apple-pay','google-pay','birbank'].includes(method),covered=r.calculatedCount>0,partial=r.uncalculatedCount>0;
@@ -288,5 +290,5 @@ export async function mountShop({root, call, alive}) {
   try { await load(); }
   catch (e) { error.textContent = e.message; }
   finally { busy = false; }
-  return () => { stopped = true; window.removeEventListener('admin-topup-poll', poll); rejectionDialog?.close(); receiptDialog?.close(); };
+  return () => { stopped = true; stopMailMonitor(); window.removeEventListener('admin-topup-poll', poll); rejectionDialog?.close(); receiptDialog?.close(); };
 }

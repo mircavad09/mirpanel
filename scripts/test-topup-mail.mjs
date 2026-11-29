@@ -93,7 +93,7 @@ try{
   await delivered(second.provider_id);
   console.log('REAL_MAIL both accepted and delivered once to the controlled recipient.');
  }
- const target='/profil?tab=payments&topup='+topup;
+ const target='/profil?tab=odenislerim&topup='+topup;
  assert.equal(profileReturn(target.split('?')[1]),target);
  assert.equal(authReturn('https://mirpanel.com',target),'https://mirpanel.com'+target);
  assert.equal((await paymentHistory(pool,'a',new URLSearchParams('topup='+topup))).items[0].id,topup);
@@ -125,7 +125,7 @@ try{
   assert.ok(sent[0].textBody.includes('Səbəb — '+reason));
   assert.ok(sent[0].textBody.includes('Müraciət № '+d.number));
   assert.ok(sent[0].htmlBody.includes('&lt;Yeni şəkil&gt;'));
-  assert.ok(sent[0].htmlBody.includes('https://mirpanel.com/profil?tab=payments&amp;topup='+rejected));
+  assert.ok(sent[0].htmlBody.includes('https://mirpanel.com/profil?tab=odenislerim&amp;topup='+rejected));
  }
  if(!real){
   const retryTopup=(await shop.topup(request,{amount:'3',methodId:method,requestId:id()})).id;

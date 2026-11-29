@@ -127,7 +127,7 @@ try{
  eq(await adminPendingDeliveries(pool,[waiting.orderId]),[]);
  await add({requestId:id(),messages:['Only one for three']});
  const mixed=await wallet([await item('ordinary',2),await item('unlimited')]);
- eq(mixed.deliveryStatus,'preparing');
+ eq(mixed.deliveryStatus,'partial'); // current allocator distinguishes partial delivery
  const partial=await adminDelivery(pool,security,'synthetic-admin',mixed.orderId,null);
  eq(partial.lines.map(x=>x.remaining),[1,1]);
  // Keep this partial-delivery scenario separate: the new FIFO rule would
@@ -182,7 +182,7 @@ try{
  const cardPartial=await cardSubmit([await item('ordinary',2),await item('unlimited')]);
  eq((await approve(cardPartial)).deliveryPending,true);
  eq(await adminPendingDeliveries(pool,[cardPartial]),[cardPartial]);
- eq(await adminPendingDeliveries(pool,[cardPartial],{progress:true}),[{id:cardPartial,remaining:[1,1]}]);
+ eq(await adminPendingDeliveries(pool,[cardPartial],{progress:true}),[{id:cardPartial,remaining:[1,1],supplierProgress:undefined}]);
  eq((await adminDelivery(pool,security,'synthetic-admin',cardPartial,null)).lines.map(x=>x.remaining),[1,1]);
  const cardWaiting=await cardSubmit(items);
  eq((await approve(cardWaiting)).deliveryPending,true);

@@ -5,16 +5,17 @@ const recipient=/^[^\s<>\r\n@]+@[^\s<>\r\n@]+\.[^\s<>\r\n@]+$/;
 export function createOrderMailTransport(env,defaultSend,{fetcher=fetch}={}){
   if(!env.ORDER_MAIL_PROVIDER)return defaultSend;
   const from=env.ORDER_MAIL_FROM;
+  const replyTo=env.ORDER_MAIL_REPLY_TO||env.GMAIL_SENDER_EMAIL;
   const key=env.ORDER_MAIL_RESEND_API_KEY;
   return async(kind,message)=>{
     if(kind!=='order')throw new Error('ORDER_MAIL_KIND_DENIED');
-    if(env.ORDER_MAIL_PROVIDER!=='resend'||!domainSender.test(from||'')||!key||!recipient.test(message.user?.email||''))throw fail('failed','AUTH_CONFIGURATION');
+    if(env.ORDER_MAIL_PROVIDER!=='resend'||!domainSender.test(from||'')||!key||!recipient.test(message.user?.email||'')||replyTo&&!recipient.test(replyTo))throw fail('failed','AUTH_CONFIGURATION');
     let response;
     try{
       response=await fetcher('https://api.resend.com/emails',{
         method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),
         headers:{Authorization:'Bearer '+key,'Content-Type':'application/json',...(message.idempotencyKey?{'Idempotency-Key':message.idempotencyKey}:{})},
-        body:JSON.stringify({from:`MirPanel <${from}>`,to:[message.user.email],subject:message.subject,text:message.textBody,html:message.htmlBody,attachments:message.attachments}),
+        body:JSON.stringify({from:`MirPanel <${from}>`,to:[message.user.email],...(replyTo?{reply_to:replyTo}:{}),subject:message.subject,text:message.textBody,html:message.htmlBody,attachments:message.attachments}),
       });
     }catch{throw fail('uncertain','SEND_RESULT_UNKNOWN');}
     const result=await response.json().catch(()=>null);

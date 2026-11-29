@@ -1,4 +1,5 @@
-import {createHmac,randomInt,timingSafeEqual} from 'node:crypto';
+import {createHmac,randomInt,randomUUID,timingSafeEqual} from 'node:crypto';
+import {authMailAttempt} from './auth-mail-telemetry.mjs';
 import {APIError,createAuthEndpoint,getSessionFromCtx} from 'better-auth/api';
 import {setSessionCookie} from 'better-auth/cookies';
 import {z} from 'zod';
@@ -71,6 +72,7 @@ export function emailConfirmation(pool,config,send,welcome){
     await set(c,u.id,{email:r.email,sent,...previous,attempts:Number(r.attempts)||0,pendingHash:hash,pendingExpires:sent+validity,deliveryState:'sending'});return {userId:u.id,address:r.email,sent,hash};
    });
    console.info('COMMUNITY_EMAIL_CONFIRMATION',JSON.stringify({state:'sending',userId:request.userId,attemptAt:request.sent}));
+   const attemptId=randomUUID();await authMailAttempt(pool,attemptId,request.userId,'sending');
    let receipt;
    const isCurrent=async()=>{const r=await read(pool,request.userId);return r?.pendingHash===request.hash&&r.sent===request.sent&&r.pendingExpires>Date.now();};
    try{receipt=await send('code',{user:{email:request.address},code:otp,isCurrent});}
@@ -83,9 +85,13 @@ export function emailConfirmation(pool,config,send,welcome){
     const limited=reason==='SEND_RATE_LIMITED',wait=Math.max(limited||state==='uncertain'?cooldown:0,Number(e?.retryAfterMs)||0),retryAt=wait?Date.now()+wait:0;
     await locked(ctx,async(c,u,r)=>{if(r.pendingHash===request.hash&&r.sent===request.sent){if(state==='failed'){delete r.pendingHash;delete r.pendingExpires;r.sent=r.acceptedAt||0;}r.deliveryState=state;r.deliveryCode=reason;if(Number.isInteger(e?.providerStatus))r.providerStatus=e.providerStatus;r.retryAt=retryAt;await set(c,u.id,r);}});
     console.warn('COMMUNITY_EMAIL_CONFIRMATION',JSON.stringify({state,reason,userId:request.userId,attemptAt:request.sent,providerStatus:e?.providerStatus||null}));
+    await authMailAttempt(pool,attemptId,request.userId,state,{reason,providerStatus:Number.isInteger(e?.providerStatus)?e.providerStatus:null});
     if(reason==='SEND_SUPERSEDED')throw problem('CONFLICT','Sorğu dəyişib və ya vaxtı bitib. Yeni kod istəyin.',{code:reason});
     throw problem(limited?'TOO_MANY_REQUESTS':'BAD_GATEWAY',limited?'E-poçt xidməti göndəriş limitinə çatıb. Göstərilən gözləmə müddətindən sonra yenidən cəhd edin.':state==='uncertain'?'Göndərişin nəticəsi təsdiqlənmədi. Məktub gəlibsə kodu daxil edin; yeni göndəriş üçün geri sayımı gözləyin.':'Kod göndərilə bilmədi. Yenidən cəhd edin.',{code:reason,retryAfter:Math.max(0,Math.ceil((retryAt-Date.now())/1000))});
    }
+   // Acceptance is recorded even if a newer request supersedes its code before
+   // the final user-state transaction. It is not proof of inbox delivery.
+   await authMailAttempt(pool,attemptId,request.userId,'accepted',{providerId:receipt?.id||null});
    const result=await locked(ctx,async(c,u,r)=>{
     pending(u);if(r.pendingHash!==request.hash||r.sent!==request.sent||r.pendingExpires<=Date.now())throw problem('CONFLICT','Sorğu dəyişib və ya vaxtı bitib. Yeni kod istəyin.');
     const now=Date.now();r.hash=r.pendingHash;r.expires=r.pendingExpires;r.attempts=0;delete r.pendingHash;delete r.pendingExpires;r.delivered=true;r.deliveryState='accepted';if(typeof receipt?.id==='string')r.providerId=receipt.id;r.acceptedAt=now;r.sent=now;await set(c,u.id,r);return show(u,r);

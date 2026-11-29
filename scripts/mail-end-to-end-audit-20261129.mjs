@@ -1,0 +1,30 @@
+// Read-only diagnostics. No message bodies, full recipients, OTPs or credentials emitted.
+import fs from 'node:fs';
+import dns from 'node:dns/promises';
+import pg from '../mirpanel-admin/node_modules/pg/lib/index.js';
+const key=fs.readFileSync(process.env.USERPROFILE+'/.render/cli.yaml','utf8').match(/^\s*key:\s*(.+)$/m)[1].trim().replace(/^['"]|['"]$/g,'');
+const service='srv-dbse90u1egvs73djpp2g',headers={Authorization:'Bearer '+key};
+const read=async path=>{const r=await fetch('https://api.render.com/v1'+path,{headers,signal:AbortSignal.timeout(30000)});if(!r.ok)throw Error('RENDER_READ_'+r.status);return r.json();};
+const env=Object.fromEntries((await read('/services/'+service+'/env-vars?limit=100')).map(x=>[x.envVar.key,x.envVar.value]));
+const pool=new pg.Pool({connectionString:env.COMMUNITY_DATABASE_URL,ssl:{rejectUnauthorized:true,ca:env.COMMUNITY_DATABASE_CA},max:1,options:'-c search_path=mirpanel_community,public -c default_transaction_read_only=on -c statement_timeout=15000'});
+const proof={at:new Date().toISOString(),provider:{codes:'gmail-api',welcome:'gmail-api',orders:env.ORDER_MAIL_PROVIDER},config:{resendWebhook:!!env.ORDER_MAIL_RESEND_WEBHOOK_SECRET,fromDomain:env.ORDER_MAIL_FROM?.split('@')[1],gmailSenderDomain:env.GMAIL_SENDER_EMAIL?.split('@')[1],testRecipientIsSender:env.GMAIL_SENDER_EMAIL?.toLowerCase()==='mircavad09@gmail.com'}};
+try{
+ const q=async sql=>(await pool.query(sql)).rows;
+ proof.backlog=await q(`select split_part(event_key,':',1) kind,state,reason,count(*)::int n,min(created_at) first_created,max(created_at) last_created,count(*) filter(where created_at is null)::int undated,min(next_at) retry_at from customer_order_mail group by 1,2,3 order by 1,2,3`);
+ proof.daily=await q(`select to_char(accepted_at at time zone 'UTC','YYYY-MM-DD') utc_day,split_part(event_key,':',1) kind,count(*)::int accepted from customer_order_mail where accepted_at>now()-interval '7 days' group by 1,2 order by 1,2`);
+ proof.examples=await q(`select m.event_key,o.order_code,m.state,m.reason,m.created_at,m.updated_at,m.next_at,m.attempts,m.provider_id from customer_order_mail m left join public.payment_orders o on o.id=m.order_id where m.state in('queued','failed','uncertain') order by m.created_at desc nulls last limit 15`);
+ proof.dependencies=await q(`select count(*)::int waiting_deliveries,count(*) filter(where p.reason in('RESEND_BOUNCED','RESEND_FAILED','RESEND_SUPPRESSED'))::int blocked_by_failed_payment_notice,count(*) filter(where p.state='accepted' and p.provider_id is not null and coalesce(p.reason,'') not in('RESEND_DELIVERED','RESEND_BOUNCED','RESEND_FAILED','RESEND_SUPPRESSED'))::int blocked_by_missing_webhook from customer_order_mail d left join customer_order_mail p on p.event_key='payment:'||d.order_id where d.state='queued' and d.delivery_id is not null`);
+ proof.missingPaymentJobs=await q(`select count(*)::int n from public.payment_orders o join community_order_owners l on l.order_id=o.id where o.payment_confirmed and o.created_at>now()-interval '7 days' and not exists(select 1 from customer_order_mail m where m.event_key='payment:'||o.id)`);
+ proof.welcome=await q(`select identifier as state,count(*)::int n,max("updatedAt") last_update from verification where id like 'mirpanel-welcome:%' group by 1`);
+ proof.codes=await q(`select value::jsonb->>'deliveryState' state,value::jsonb->>'deliveryCode' reason,count(*)::int n,max("updatedAt") last_update from verification where id like 'mirpanel-email-code:%' group by 1,2`);
+ const svc=await read('/services/'+service),params=new URLSearchParams({ownerId:svc.ownerId,resource:service,startTime:'2026-11-27T00:00:00Z',endTime:new Date().toISOString(),text:'COMMUNITY_EMAIL_CONFIRMATION',limit:'100',direction:'forward'});
+ proof.codeEvents=[];proof.logsComplete=true;
+ for(let i=0;i<40;i++){const d=await read('/logs?'+params);for(const l of d.logs){const pos=l.message.indexOf('{');if(pos<0)continue;let e;try{e=JSON.parse(l.message.slice(pos));}catch{continue;}proof.codeEvents.push({at:l.timestamp,state:e.state,reason:e.reason||null,providerStatus:e.providerStatus||null,providerId:e.providerId||null});}if(!d.hasMore)break;if(i===39){proof.logsComplete=false;break;}params.set('startTime',d.nextStartTime);params.set('endTime',d.nextEndTime);}
+ const oauth=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:env.GMAIL_CLIENT_ID,client_secret:env.GMAIL_CLIENT_SECRET,refresh_token:env.GMAIL_REFRESH_TOKEN,grant_type:'refresh_token'}),signal:AbortSignal.timeout(15000)}),grant=await oauth.json();
+ proof.gmailGrant={status:oauth.status,usable:oauth.ok&&!!grant.access_token,canReadMailbox:String(grant.scope).split(' ').some(s=>/gmail.readonly|gmail.modify|mail.google.com/.test(s))};
+ proof.resendReads={};
+ for(const path of ['/emails?limit=100','/domains']){const r=await fetch('https://api.resend.com'+path,{headers:{Authorization:'Bearer '+env.ORDER_MAIL_RESEND_API_KEY},signal:AbortSignal.timeout(15000)}),d=await r.json().catch(()=>({}));proof.resendReads[path]={status:r.status,...(r.ok?{rows:(d.data||[]).map(x=>({id:x.id,name:x.name,status:x.status,last_event:x.last_event,created_at:x.created_at}))}:{error:d.name})};}
+ proof.dns={};for(const name of ['mirpanel.com','_dmarc.mirpanel.com','send.mirpanel.com','resend._domainkey.mirpanel.com'])try{proof.dns[name]=await dns.resolveTxt(name);}catch(e){proof.dns[name]={error:e.code};}
+ const out='../../outputs/mail-audit-20261129';fs.mkdirSync(out,{recursive:true});fs.writeFileSync(out+'/audit.json',JSON.stringify(proof,null,2));
+ console.log(JSON.stringify({at:proof.at,config:proof.config,dependencies:proof.dependencies,missingPaymentJobs:proof.missingPaymentJobs,welcome:proof.welcome,codes:proof.codes,authEvents:proof.codeEvents.reduce((a,e)=>(a[e.state+':'+(e.reason||'')]=(a[e.state+':'+(e.reason||'')]||0)+1,a),{}),logsComplete:proof.logsComplete,gmailGrant:proof.gmailGrant,resendReads:proof.resendReads,dns:proof.dns,output:out+'/audit.json'},null,2));
+}finally{await pool.end();}

@@ -1771,7 +1771,7 @@ const server = http.createServer(async (request, response) => {
     }
     if(['/employee.js','/employee.css','/employee-login.js','/receipt-analysis-view.js'].includes(pathname))return serveFile(response,pathname.slice(1));
     if(pathname.startsWith('/admin')&&await employeeSystem.blockAdmin(request,response))return;
-    if(['/admin-private-support.js','/influencer-live-admin.js','/influencer-preview-interactive.js','/influencer-preview-interactive.css','/influencer-preview.js','/influencer-preview.css','/admin-community-panel.js','/admin-community-panel.css','/admin-chat-view.js','/admin-wallet-users.js','/admin-staff-support.js','/admin-user-orders.js','/admin-wallet-users.css','/admin-user-controls.js','/admin-shop.js','/admin-topup-finance.css'].includes(pathname)){
+    if(['/mail-monitor-admin.js','/admin-private-support.js','/influencer-live-admin.js','/influencer-preview-interactive.js','/influencer-preview-interactive.css','/influencer-preview.js','/influencer-preview.css','/admin-community-panel.js','/admin-community-panel.css','/admin-chat-view.js','/admin-wallet-users.js','/admin-staff-support.js','/admin-user-orders.js','/admin-wallet-users.css','/admin-user-controls.js','/admin-shop.js','/admin-topup-finance.css'].includes(pathname)){
       if(!requireAuth(request,response))return;
       if(getSession(request)?.role!=='admin')return json(response,403,{error:'Yalnız admin üçün.'});
       return serveFile(response,pathname.slice(1));
@@ -1813,7 +1813,7 @@ server.listen(config.port, () => {
   startEpointReconciliation(()=>ownerCommunity.integrationPool());
   startEpointPurchaseWorker(()=>ownerCommunity.integrationPool(),config);
   if(process.env.COMMUNITY_PUBLIC_ENABLED==='true')adminPush.start();
-  void import('./community/mail-worker-start.mjs').then(({startMailWorkers})=>startMailWorkers(()=>ownerCommunity.startWelcomeDelivery())).catch(()=>console.warn('COMMUNITY_WELCOME_START_FAILED'));
+  void import('./community/mail-worker-start.mjs').then(({startMailWorkers})=>startMailWorkers(()=>ownerCommunity.startWelcomeDelivery(),{recover:true})).catch(()=>console.warn('COMMUNITY_WELCOME_START_FAILED'));
   if(process.env.NETFLIX_ROOM_SHEET_ID){
     void ownerCommunity.integrationPool()
       .then(pool=>startSheetCustomerIdSync(pool,createPaymentSecurity(config),process.env))

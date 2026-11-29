@@ -3,6 +3,7 @@ import {cancellationEvidence} from '../order-cancellation-info.mjs';
 import {SupportEvents} from './support-events.mjs';
 import {guardPoolErrors} from '../pool-recovery.mjs';
 import {ensureSchema} from './schema-setup.mjs';
+import {mailMonitor,retryMail} from './mail-monitor.mjs';
 import {ensurePrivateSupport,supportCustomer as privateCustomer,supportStaff as privateStaff,supportIdentity,newSupportGuest,adoptSupportGuest,supportOrderDetail} from './private-support.mjs';
 import {createSupportPush,ensureSupportPush} from './support-push.mjs';
 import {ensureSellerRouting,createSellerRouting} from './seller-routing.mjs';
@@ -58,7 +59,7 @@ export function createOwnerCommunity(env=process.env,options={}){
   if(publicEnabled){await ensureInfluencers(pool);await ensureTokens(pool);await ensureDeliverySales(pool);await ensureReadyStockSales(pool);await ensureReadyStockManagement(pool);await ensureReadyDeliverySettings(pool);await ensureStaffReaders(pool);}
   const send=publicEnabled&&(options.sendAuthEmail||createAuthMailer(env)),welcome=publicEnabled&&createWelcomeDelivery(pool,send);
   const orderSend=options.sendAuthEmail||(env.ORDER_MAIL_PROVIDER==='resend'?scheduleResendMail(pool,createOrderMailTransport(env,send)):createOrderMailTransport(env,send));
-  const orderMailer=publicEnabled&&createCustomerOrderMailer(pool,orderSend,origin,{loadCatalog:options.loadCatalog,adminOrigin:options.adminOrigin,topupPreview:options.topupPreview,subscriptionReminders:true,requireDeliveryNotice:env.ORDER_MAIL_PROVIDER==='resend'});
+  const orderMailer=publicEnabled&&createCustomerOrderMailer(pool,orderSend,origin,{loadCatalog:options.loadCatalog,adminOrigin:options.adminOrigin,topupPreview:options.topupPreview,subscriptionReminders:true,historicalReview:env.ORDER_MAIL_HISTORICAL_REVIEW==='true',requireDeliveryNotice:env.ORDER_MAIL_PROVIDER==='resend'});
   const readyQueue=publicEnabled&&createReadyStockQueue(pool,()=>createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}),{onDelivered:()=>orderMailer?.wake()});
   if(publicEnabled)try{await ensurePublicGroup(pool);}catch{console.warn('PUBLIC_GROUP_SETUP_RETRY');}
   if(publicEnabled)try{await ensureScheduledRenewals(pool);}catch{console.warn('SCHEDULED_RENEWAL_SETUP_RETRY');}
@@ -79,6 +80,7 @@ export function createOwnerCommunity(env=process.env,options={}){
   if(!await isOwner(r.pool,owner))throw Object.assign(Error('Təsdiqlənmiş sahib hesabı tapılmadı.'),{status:403});
   if(part.startsWith('/support/')){const action=part.slice('/support/'.length);if(action==='order'&&req.method==='GET'){res.setHeader('Cache-Control','private, no-store');return json(res,200,await supportOrderDetail(r.pool,owner.id,u.searchParams.get('id'),u.searchParams.get('order'),createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64})));}if(action==='events'&&req.method==='GET')return r.supportEvents.open(req,res,async()=>{await privateStaff(r.pool,owner.id,'events');return null;});if(!['GET','POST'].includes(req.method))return json(res,405,{error:'Yalnız GET və POST.'});if(req.method==='GET'&&!['summary','list','thread','config','orders','file'].includes(action))return json(res,405,{error:'POST tələb olunur.'});if(req.method==='POST'&&!['send','read','claim','transfer','close','config','upload'].includes(action))return json(res,405,{error:'Əməliyyata icazə yoxdur.'});return json(res,200,await privateStaff(r.pool,owner.id,action,req.method==='POST'?await body(req):{},Object.fromEntries(u.searchParams)));}
   if(req.method==='GET'){
+   if(part==='/mail-monitor'){res.setHeader('Cache-Control','private, no-store');return json(res,200,{...await mailMonitor(r.pool,Object.fromEntries(u.searchParams)),worker:r.orderMailer.status()});}
    if(part==='/sellers')return json(res,200,await r.sellers.admin(null,owner.id));
    if(part==='/renewals')return json(res,200,await adminScheduledRenewals(r.pool,await options.loadCatalog(),Object.fromEntries(u.searchParams),owner.id));
    if(part==='/tokens')return json(res,200,await tokenAdmin(r.pool,owner,Object.fromEntries(u.searchParams)));
@@ -106,6 +108,7 @@ export function createOwnerCommunity(env=process.env,options={}){
   }
   if(req.method==='POST'){
    const b=await body(req);
+   if(part==='/mail-monitor/retry'){const result=await retryMail(r.pool,owner.id,b);void r.orderMailer.wake();return json(res,200,result);}
    if(part==='/sellers'){const result=await r.sellers.admin(b,owner.id);void r.sellers.wake();return json(res,200,result);}
    if(part==='/public-group')return json(res,200,await setPublicGroup(r.repo,owner,b));
    if(part==='/renewals')return json(res,200,await adminScheduledRenewals(r.pool,await options.loadCatalog(),b,owner.id));
