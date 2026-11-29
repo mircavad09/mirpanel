@@ -1,9 +1,9 @@
-import {planMetrics, warrantyText} from './mirpanel-admin/public/product-plan-utils.mjs?v=epinby-fields-20261129';
+import {planMetrics, warrantyText} from './mirpanel-admin/public/product-plan-utils.mjs?v=epinby-fields-20261129-v2';
 
 export function detailPlanMetrics(plan = {}) {
   const base = planMetrics(plan);
   const positiveDuration = raw => Number.isSafeInteger(Number(raw)) && Number(raw) > 0 ? Number(raw) : null;
-  const timed=!['TOPUP','VOUCHER'].includes(plan.supplier?.type);
+  const timed=plan.packageKind==='subscription'||!['TOPUP','VOUCHER'].includes(plan.supplier?.type);
   const days = timed?positiveDuration(plan.durationDays):null;
   const months = timed&&days === null ? positiveDuration(plan.duration_months ?? plan.durationMonths ?? plan.months) : null;
   const duration = days ?? months;

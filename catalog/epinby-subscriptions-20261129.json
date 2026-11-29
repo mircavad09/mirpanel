@@ -1,0 +1,7 @@
+{
+  "source": "Authorized Epinby GET /api/v1/products?game_id=39, complete one-page catalog, 29 November 2026",
+  "packages": [
+    {"id":1421,"name":"Telegram Premium 3 months","type":"TOPUP","gameId":39,"categoryId":63,"packageKind":"subscription","durationMonths":3,"fields":[{"key":"player_id","label":"Telegram username","required":true}]},
+    {"id":1423,"name":"Telegram Premium 6 months","type":"TOPUP","gameId":39,"categoryId":63,"packageKind":"subscription","durationMonths":6,"fields":[{"key":"player_id","label":"Telegram username","required":true}]}
+  ]
+}

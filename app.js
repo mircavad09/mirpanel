@@ -4298,20 +4298,21 @@ const DATA = {
       "plans": [
         {
           "stockSignature": "1ef2acc3a573641f512299796b492bd8934b929ae64380c795892bfcd4d14f20",
-          "stockContract": "[null,1,null]",
+          "stockContract": "[null,3,null]",
           "supplier": {
             "provider": "epinby",
             "productId": 1421,
-            "type": "TELEGRAM_STARS",
-            "starsAmount": 3,
+            "type": "TOPUP",
+            "gameId": 39,
+            "categoryId": 63,
             "fields": [
               {
-                "key": "telegram_username",
-                "label": "Telegram istifadəçi adı",
+                "key": "player_id",
+                "label": "Telegram username",
                 "required": true,
                 "type": "text",
                 "options": [],
-                "maxLength": 33,
+                "maxLength": 400,
                 "enabled": true
               }
             ]
@@ -4319,42 +4320,45 @@ const DATA = {
           "image": "",
           "formFields": [
             {
-              "key": "telegram_username",
+              "key": "player_id",
               "type": "text",
-              "label": "Telegram istifadəçi adı",
+              "label": "Telegram username",
               "placeholder": "",
               "description": "",
               "required": true,
               "enabled": true,
-              "maxLength": 33
+              "maxLength": 400
             }
           ],
           "id": "epinby_1421",
+          "packageKind": "subscription",
           "warrantyMode": "guaranteed",
           "warrantyUnit": "day",
           "warrantyDuration": 87,
           "pricingId": "2da27c28-0306-4d92-925b-0ab82fe5b8ea",
           "label": "Telegram Premium 3 Aylıq",
-          "months": 1,
+          "months": 3,
+          "durationMonths": 3,
           "price": 23.75,
           "regularPrice": 25.5
         },
         {
           "stockSignature": "6efadcdd618b110b6e920426d4aae9ca3ffd2d275aec04a22b6f971d94afad12",
-          "stockContract": "[null,1,null]",
+          "stockContract": "[null,6,null]",
           "supplier": {
             "provider": "epinby",
             "productId": 1423,
-            "type": "TELEGRAM_STARS",
-            "starsAmount": 6,
+            "type": "TOPUP",
+            "gameId": 39,
+            "categoryId": 63,
             "fields": [
               {
-                "key": "telegram_username",
-                "label": "Telegram istifadəçi adı",
+                "key": "player_id",
+                "label": "Telegram username",
                 "required": true,
                 "type": "text",
                 "options": [],
-                "maxLength": 33,
+                "maxLength": 400,
                 "enabled": true
               }
             ]
@@ -4362,23 +4366,25 @@ const DATA = {
           "image": "",
           "formFields": [
             {
-              "key": "telegram_username",
+              "key": "player_id",
               "type": "text",
-              "label": "Telegram istifadəçi adı",
+              "label": "Telegram username",
               "placeholder": "",
               "description": "",
               "required": true,
               "enabled": true,
-              "maxLength": 33
+              "maxLength": 400
             }
           ],
           "id": "epinby_1423",
+          "packageKind": "subscription",
           "warrantyMode": "guaranteed",
           "warrantyUnit": "day",
           "warrantyDuration": 175,
           "pricingId": "d4096286-0a18-45a8-af6a-5a0e3a22769f",
           "label": "Telegram Premium 6 Aylıq",
-          "months": 1,
+          "months": 6,
+          "durationMonths": 6,
           "price": 31.99,
           "regularPrice": 51
         }

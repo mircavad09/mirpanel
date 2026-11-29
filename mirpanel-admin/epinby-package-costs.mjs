@@ -5,12 +5,18 @@ import {supplierCost,saveCatalogCost} from './epinby-finance.mjs';
 import {epinbyStockState} from './epinby-stock.mjs';
 const manifest=JSON.parse(fs.readFileSync(new URL('../catalog/playstation-20261129.json',import.meta.url)));
 const vouchers=new Map(manifest.packages.map(p=>[p.id,p]));
+const subscriptions=new Map(JSON.parse(fs.readFileSync(new URL('../catalog/epinby-subscriptions-20261129.json',import.meta.url))).packages.map(p=>[p.id,p]));
 const regions={30:{country:'Türkiyə',currency:'TL'},38:{country:'ABŞ',currency:'USD'},120:{country:'Britaniya',currency:'GBP'}};
 const scope=s=>JSON.stringify([s.gameId||null,s.categoryId||null]);
 const problem=message=>Object.assign(Error(message),{safeReason:message});
+export function epinbyPackageMetadata(item){
+ const known=subscriptions.get(Number(item.id));
+ if(known&&item.name===known.name&&String(item.type).toUpperCase()===known.type&&Number(item.game_id)===known.gameId&&Number(item.category_id)===known.categoryId)return {packageKind:'subscription',durationMonths:known.durationMonths};
+ return ['TOPUP','VOUCHER'].includes(String(item.type).toUpperCase())?{packageKind:String(item.type).toUpperCase()==='VOUCHER'?'voucher':'topup'}:{};
+}
 function descriptor(s,item){
  const known=vouchers.get(s.productId),region=regions[s.categoryId];
- return {kind:s.type==='VOUCHER'?'voucher':'topup',sku:s.productId,...(item?.name?{title:String(item.name).slice(0,240)}:{}),
+ return {kind:subscriptions.has(s.productId)?'subscription':s.type==='VOUCHER'?'voucher':'topup',sku:s.productId,...(item?.name?{title:String(item.name).slice(0,240)}:{}),
   ...(known&&s.gameId===8&&known.categoryId===s.categoryId?{nominal:known.nominal,nominalCurrency:known.nominalCurrency,country:region.country}:item?.region_name||item?.region?{country:String(item.region_name||item.region).slice(0,100)}:{})};
 }
 export function packageEvidence(item,s,accountCurrency,checkedAt){
@@ -19,6 +25,7 @@ export function packageEvidence(item,s,accountCurrency,checkedAt){
  if(!live||live.type!==s.type||JSON.stringify(live.fields)!==JSON.stringify(s.fields)||s.gameId&&Number(item.game_id)!==s.gameId||s.categoryId&&Number(item.category_id)!==s.categoryId)throw problem('Epinby SKU, region və ya paket sahələri uyğun gəlmir.');
  const known=vouchers.get(s.productId);
  if(known&&(s.type!=='VOUCHER'||s.gameId!==8||s.categoryId!==known.categoryId||item.name!==known.name))throw problem('PlayStation ölkə və nominal uyğunluğu təsdiqlənmədi.');
+ const subscription=subscriptions.get(s.productId);if(subscription&&(s.type!==subscription.type||s.gameId!==subscription.gameId||s.categoryId!==subscription.categoryId||item.name!==subscription.name))throw problem('Abunəliyin təchizatçı müqaviləsi təsdiqlənmədi.');
  const currency=item.currency||accountCurrency;
  const cost=supplierCost({...item,currency},{source:'catalog',productId:s.productId,checkedAt});
  return {...cost,currencySource:item.currency?'product':'confirmed_account',rateSource:process.env.EPINBY_USD_AZN_RATE?'EPINBY_USD_AZN_RATE':'existing_default_1.70',rateCheckedAt:checkedAt,

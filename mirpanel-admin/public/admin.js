@@ -1100,7 +1100,7 @@ function updateHelpFields() {
 
 function packageSummary(plan, row) {
   row.querySelector('[data-package-title]').textContent=plan.label || 'Paket';
-  const timed=!['TOPUP','VOUCHER'].includes(plan.supplier?.type||selectedProduct()?.supplier?.type);
+  const timed=plan.packageKind==='subscription'||!['TOPUP','VOUCHER'].includes(plan.supplier?.type||selectedProduct()?.supplier?.type);
   row.querySelector('[data-package-meta]').textContent=(timed?(plan.durationDays ? plan.durationDays+' gün' : (plan.durationMonths ?? plan.months ?? 1)+' ay')+' · ':'')+(plan.price ?? 0)+' ₼ · '+(plan.active!==false?'Aktiv':'Passiv');
 }
 function renderPlans(product) {
@@ -1108,9 +1108,9 @@ function renderPlans(product) {
   $('plans').dataset.productId = product.id;
   $("plans").innerHTML = (product.plans || []).map((plan, index) => `
     <details class="planRow" data-package="${index}">
-      <summary><strong data-package-title>${escapeHtml(plan.label || 'Paket '+(index+1))}</strong><span data-package-meta>${['TOPUP','VOUCHER'].includes(plan.supplier?.type||product.supplier?.type)?'':escapeHtml(plan.durationDays ? plan.durationDays+' gün' : (plan.durationMonths ?? plan.months ?? 1)+' ay')+' · '}${escapeHtml(plan.price ?? 0)} ₼ · ${plan.active!==false?'Aktiv':'Passiv'}</span><span data-package-estimate></span></summary><div class="packageBody">
+      <summary><strong data-package-title>${escapeHtml(plan.label || 'Paket '+(index+1))}</strong><span data-package-meta>${plan.packageKind!=='subscription'&&['TOPUP','VOUCHER'].includes(plan.supplier?.type||product.supplier?.type)?'':escapeHtml(plan.durationDays ? plan.durationDays+' gün' : (plan.durationMonths ?? plan.months ?? 1)+' ay')+' · '}${escapeHtml(plan.price ?? 0)} ₼ · ${plan.active!==false?'Aktiv':'Passiv'}</span><span data-package-estimate></span></summary><div class="packageBody">
       <label>Paketin adı<input data-plan="${index}" data-field="label" value="${escapeHtml(plan.label || "")}"></label>
-      <div class="planDuration" ${['TOPUP','VOUCHER'].includes(plan.supplier?.type||product.supplier?.type)?'hidden':''}>
+      <div class="planDuration" ${plan.packageKind!=='subscription'&&['TOPUP','VOUCHER'].includes(plan.supplier?.type||product.supplier?.type)?'hidden':''}>
         <label>Paketin müddəti<input data-plan="${index}" data-duration type="number" min="1" step="1" required value="${escapeHtml(plan.durationDays ?? plan.durationMonths ?? plan.duration_months ?? plan.months ?? 1)}"></label>
         <label>Vahid<select data-duration-unit><option value="day" ${plan.durationDays ? "selected" : ""}>Gün</option><option value="month" ${plan.durationDays ? "" : "selected"}>Ay</option></select></label>
       </div>

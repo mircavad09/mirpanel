@@ -111,13 +111,10 @@
     const product=products.find(p=>p.active!==false&&p.id==='epinby_'+id&&p.plans.length===1);
     return product?{product,plan:product.plans[0],legacy:true}:null;
   }
-  const isTelegramStars=item=>/\btelegram\s+stars\b/i.test([item.game,item.category,item.name].filter(Boolean).join(' '));
+  const isTelegramStars=item=>item.type==='TELEGRAM_STARS';
   function starsQuantity(item){
-    for(const label of [item.package,item.name]){
-      const amounts=String(label||'').match(/\d+/g);
-      if(amounts?.length===1&&Number.isSafeInteger(Number(amounts[0]))&&Number(amounts[0])>0)return Number(amounts[0]);
-    }
-    return null;
+    const n=Number(item.starsAmount??item.stars_amount);
+    return Number.isSafeInteger(n)&&n>0?n:null;
   }
   function chooseProduct(item,existing){
     return new Promise(resolve=>{
@@ -186,7 +183,7 @@
         if(!target&&!expected.categories.some(c=>c.key===category))expected.categories.push({key:category,name:'Oyun məhsulları'});
         const image=existing?.plan.image||existing?.product.image||pubgImages[item.id]||item.image||'';
         const destination=target||ensureProduct({id:groupId,title,category,image,currency:'₼',seoSlug:groupId,order:nextProductOrder(),active:true,epinbyGroup:true,plans:[]});
-        destination.plans.push({...existing?.plan,id:'epinby_'+item.id,pricingId:existing?.plan.pricingId||crypto.randomUUID(),label:existing?.plan.label||item.package||item.name,price:salePrice,image,supplier});
+        destination.plans.push({...existing?.plan,id:'epinby_'+item.id,pricingId:existing?.plan.pricingId||crypto.randomUUID(),label:existing?.plan.label||item.package||item.name,price:salePrice,image,supplier,...(item.packageKind?{packageKind:item.packageKind}:{}),...(item.durationMonths?{months:item.durationMonths,durationMonths:item.durationMonths}:{})});
         if(!target)expected.products.push(destination);
         if(existing){existing.product.active=false;existing.product.seoIndex=false;existing.product.includeInSitemap=false;}
       }

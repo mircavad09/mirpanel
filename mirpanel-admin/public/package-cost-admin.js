@@ -49,11 +49,12 @@
       const prices=document.createElement('div');prices.className='packagePrices';host.before(prices);
       prices.append(body.querySelector('[data-field="price"]').closest('label'),body.querySelector('[data-field="regularPrice"]').closest('label'),host);
       const binding=plan.supplier||product.supplier;
-      if(binding?.provider==='epinby'&&['TOPUP','VOUCHER'].includes(binding.type)){
+      if(binding?.provider==='epinby'&&plan.packageKind!=='subscription'&&['TOPUP','VOUCHER'].includes(binding.type)){
         const spec=document.createElement('div');spec.className='supplierPackageSpec';spec.dataset.supplierSpec='';spec.dataset.label=plan.label||'';
         spec.innerHTML='<label>'+ (binding.type==='VOUCHER'?'Nominal':'Miqdar və vahid')+'<input data-supplier-quantity readonly></label><label '+(binding.type!=='VOUCHER'?'hidden':'')+'>Nominal valyutası<input data-supplier-currency readonly></label><label '+(binding.type!=='VOUCHER'?'hidden':'')+'>Ölkə<input data-supplier-country readonly></label><small>SKU: '+Number(binding.productId)+' · '+binding.type+'</small>';
         spec.querySelector('[data-supplier-quantity]').value=plan.label||'';body.querySelector('[data-field="label"]').closest('label').after(spec);body.querySelector('.packageStock').hidden=true;
       }
+      if(binding?.provider==='epinby')body.querySelector('.packageStock').hidden=true;
       const input=host.querySelector('input');
       input.addEventListener('input',()=>{const row=rows.get(id);if(!row)return;const old=drafts.get(id);drafts.set(id,{value:input.value,expectedUpdatedAt:old?old.expectedUpdatedAt:row.updatedAt});messages.delete(id);paint();});
       host.querySelector('[data-cost-save]').onclick=async()=>{

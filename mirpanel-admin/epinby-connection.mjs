@@ -1,5 +1,6 @@
 import {supplierRequest} from './supplier-request.mjs';
 import {findEpinbyCostProduct,saveCatalogCost,supplierCost} from './epinby-finance.mjs';
+import {epinbyPackageMetadata} from './epinby-package-costs.mjs';
 
 const table='mirpanel_community.epinby_connection';
 export const epinbyMessages={
@@ -59,7 +60,7 @@ export function createEpinbyConnection({pool,security,transport=supplierRequest}
             const id=Number(item?.id), name=catalogText(item?.name);
             if(!Number.isSafeInteger(id)||id<1||!name)throw Error('CATALOG_FORMAT');
             const cost=supplierCost(item,{source:'catalog',productId:id});
-            products.set(id,{id,name,game:catalogText(item.game),category:catalogText(item.category),region:catalogText(item.region_name||item.region),
+            products.set(id,{id,name,...epinbyPackageMetadata(item),game:catalogText(item.game),category:catalogText(item.category),region:catalogText(item.region_name||item.region),
               package:catalogText(item.package_name||item.package),image:catalogImage(item.image||item.image_url),price:cost.amount,currency:cost.currency,cost,
               type:catalogText(item.type).toUpperCase(),fields:Array.isArray(item.fields)?item.fields:[],
               gameId:Number(item.game_id)||null,categoryId:Number(item.category_id)||null,

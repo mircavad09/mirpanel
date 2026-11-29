@@ -224,8 +224,8 @@
     if (product) {
       try {
         const [metrics,display] = await Promise.all([
-          import('/mirpanel-admin/public/product-plan-utils.mjs?v=epinby-fields-20261129'),
-          import('/product-detail-display.mjs?v=epinby-fields-20261129')
+          import('/mirpanel-admin/public/product-plan-utils.mjs?v=epinby-fields-20261129-v2'),
+          import('/product-detail-display.mjs?v=epinby-fields-20261129-v2')
         ]);
         if(!signal.aborted&&activeRoot===root&&root.isConnected)initializeDetailMetadata(root,product, {...metrics,...display},signal);
       } catch { /* Keep the existing functioning page if enhancement cannot load. */ }
