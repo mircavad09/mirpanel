@@ -3,6 +3,7 @@
   const rows=new Map(),drafts=new Map(),saving=new Set(),messages=new Map(),conflicts=new Set();
   const key=(product,id)=>JSON.stringify([String(product),String(id)]);
   let pending,revision=0,loaded=false,lastLoaded=0;
+  function preview(host){const row=rows.get(host.dataset.packageCost),draft=drafts.get(host.dataset.packageCost),body=host.closest('.packageBody');const panel=body?.querySelector('[data-package-profit]');if(panel)window.MirpanelPackageProfit?.paint(panel,body.querySelector('[data-field="price"]').value,draft?draft.value:row?.costAmount,{estimated:!!row?.costEvidence,draft:!!draft});}
   function accept(result){
     rows.clear();for(const row of result.rows||[])rows.set(key(row.productId,row.planId),row);
     loaded=true;lastLoaded=Date.now();revision++;
@@ -38,6 +39,7 @@
         const spec=host.closest('.packageBody').querySelector('[data-supplier-spec]'),d=e.descriptor;
         if(spec){spec.querySelector('[data-supplier-quantity]').value=d?.nominal??d?.title??spec.dataset.label;const currency=spec.querySelector('[data-supplier-currency]'),country=spec.querySelector('[data-supplier-country]');currency.value=d?.nominalCurrency||'Mənbədə qeyd edilməyib';country.value=d?.country||'Mənbədə qeyd edilməyib';}
       }
+      preview(host);
     }
   }
   function render(product){
@@ -48,6 +50,8 @@
       body.querySelector('[data-field="regularPrice"]').closest('label').after(host);
       const prices=document.createElement('div');prices.className='packagePrices';host.before(prices);
       prices.append(body.querySelector('[data-field="price"]').closest('label'),body.querySelector('[data-field="regularPrice"]').closest('label'),host);
+      const previewPanel=document.createElement('div');previewPanel.className='packageProfitPreview';previewPanel.dataset.packageProfit='';previewPanel.setAttribute('role','status');previewPanel.setAttribute('aria-live','polite');prices.append(previewPanel);
+      body.querySelector('[data-field="price"]').addEventListener('input',()=>preview(host));
       const binding=plan.supplier||product.supplier;
       if(binding?.provider==='epinby'&&plan.packageKind!=='subscription'&&['TOPUP','VOUCHER'].includes(binding.type)){
         const spec=document.createElement('div');spec.className='supplierPackageSpec';spec.dataset.supplierSpec='';spec.dataset.label=plan.label||'';

@@ -1800,6 +1800,7 @@ const server = http.createServer(async (request, response) => {
       return serveFile(response, pathname.slice(1));
     }
 
+    if(pathname==='/package-profit-preview.js')return serveFile(response,'package-profit-preview.js');
     return json(response, 404, { error: "Səhifə tapılmadı." });
   } catch (error) {
     if(adminSessionUnavailable(request,response,error))return;

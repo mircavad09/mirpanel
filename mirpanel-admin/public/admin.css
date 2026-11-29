@@ -1654,3 +1654,12 @@ th {
 .productFeatureRow{display:grid;gap:5px;margin-bottom:8px}.productFeatureRow .productItem{width:100%;margin:0}.featuredToggle{justify-self:end;background:#171717;color:#bbb;border:1px solid #454545;border-radius:8px;padding:8px 10px;min-height:40px;cursor:pointer}.featuredToggle.selected{background:#3b3309;color:#ffda00;border-color:#ddbc00}.featuredToggle:disabled{opacity:.6;cursor:wait}
 #plans .planRow>summary{padding:9px 10px;min-height:48px}
 #plans .supplierEstimate small{font-size:12px;line-height:1.45}
+#plans .packageProfitPreview{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) minmax(0,1fr);gap:10px 16px;padding:12px 14px;margin:3px 0 0;border:1px solid #45412c;border-radius:10px;background:#171918;color:#eee;font:400 13px/1.5 system-ui}
+#plans .packageProfitPreview>div{display:flex;flex-wrap:wrap;gap:4px 7px;align-items:baseline;min-width:0}
+#plans .packageProfitPreview>div:nth-child(3){justify-content:flex-end}
+#plans .packageProfitPreview span{color:#b9bdc0;overflow-wrap:anywhere}
+#plans .packageProfitPreview strong{font-size:15px;white-space:nowrap}
+#plans .packageProfitPreview .gain strong{color:#60dfa0}
+#plans .packageProfitPreview .loss strong{color:#ff858d}
+#plans .packageProfitPreview>small{grid-column:1/-1;color:#a3a7aa;font-size:11px;margin:0}
+@media(max-width:700px){#plans .packageProfitPreview{grid-template-columns:minmax(0,1fr);gap:7px;padding:11px}#plans .packageProfitPreview>div:nth-child(3){justify-content:flex-start}}
