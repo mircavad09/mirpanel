@@ -6158,32 +6158,59 @@ const DATA = {
     {
       "id": "playstation_tl",
       "_stableId": "playstation_tl",
-      "title": "PlayStation Kod TL — Türkiyə",
-      "category": "games",
-      "order": 42,
-      "active": false,
       "epinbyGroup": true,
-      "bestSeller": false,
-      "soldOut": false,
-      "stock": null,
-      "stockEnabled": false,
-      "currency": "₼",
+      "order": 42,
+      "category": "games",
       "image": "uploads/products/playstation-tl.png",
+      "currency": "₼",
+      "title": "PlayStation Kod TL — Türkiyə",
+      "variant": "",
+      "badge": "",
       "imageAlt": "PlayStation Kod TL — Türkiyə — PlayStation Store balans kodu",
+      "desc": "Türkiyə regionlu PlayStation hesabı üçün TL nominalında PlayStation Store balans kodu. Hesab və PS Plus abunəliyi satılmır.",
+      "note": "Qaralama: AZN satış qiyməti təyin edilməyib. Məhsul və bütün nominallar satışa bağlıdır. Avtomatik təhvil üzrə real alış sınağı aparılmayıb; “Anında” vədi verilmir.",
+      "longDescription": "Bu, PlayStation Store balans kodudur. Yalnız Türkiyə regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal TL ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
+      "usageRules": "Bu, PlayStation Store balans kodudur. Yalnız Türkiyə regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal TL ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
+      "deliveryText": "",
+      "availabilityText": "",
+      "seoSlug": "playstation-kod-tl",
+      "seoTitle": "PlayStation Kod TL — Türkiyə | MirPanel",
+      "seoDescription": "Bu, PlayStation Store balans kodudur. Yalnız Türkiyə regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal TL ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
+      "seoH1": "PlayStation Kod TL — Türkiyə",
+      "seoPrimaryKeyword": "PlayStation Kod TL — Türkiyə almaq",
+      "seoRelatedKeywords": "",
+      "seoKeywords": "",
+      "seoContent": "",
+      "seoUpdatedAt": null,
+      "seoIndex": false,
+      "includeInSitemap": false,
+      "seoOgTitle": "",
+      "seoOgDescription": "",
+      "seoOgImage": "uploads/products/playstation-tl.png",
       "banner": {
         "enabled": false,
         "desktopImage": "uploads/products/playstation-tl.png",
         "mobileImage": "uploads/products/playstation-tl.png",
-        "alt": "PlayStation Kod TL — Türkiyə"
+        "title": "PlayStation Kod TL — Türkiyə",
+        "description": "Türkiyə regionlu PlayStation hesabı üçün TL nominalında PlayStation Store balans kodu. Hesab və PS Plus abunəliyi satılmır.",
+        "alt": "PlayStation Kod TL — Türkiyə",
+        "order": 42
       },
-      "desc": "Türkiyə regionlu PlayStation hesabı üçün TL nominalında PlayStation Store balans kodu. Hesab və PS Plus abunəliyi satılmır.",
-      "longDescription": "Bu, PlayStation Store balans kodudur. Yalnız Türkiyə regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal TL ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
-      "usageRules": "Bu, PlayStation Store balans kodudur. Yalnız Türkiyə regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal TL ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
-      "note": "Qaralama: AZN satış qiyməti təyin edilməyib. Məhsul və bütün nominallar satışa bağlıdır. Avtomatik təhvil üzrə real alış sınağı aparılmayıb; “Anında” vədi verilmir.",
-      "deliveryText": "",
-      "availabilityText": "",
+      "flow": "whatsapp",
+      "soldOut": false,
+      "active": false,
+      "stock": null,
+      "stockEnabled": false,
+      "seller": "",
+      "bestSeller": true,
       "orderFlow": "confirm_then_whatsapp",
       "formFields": [],
+      "formTitle": "",
+      "formDescription": "",
+      "orderGuide": {
+        "information": "Bu, PlayStation Store balans kodudur. Yalnız Türkiyə regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal TL ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
+        "tracks": {}
+      },
       "confirmationModal": {
         "enabled": true,
         "title": "Region və nominalı yoxlayın",
@@ -6197,25 +6224,19 @@ const DATA = {
           "url": "https://www.playstation.com/en-gb/support/store/redeem-ps-store-voucher-code/"
         }
       },
-      "orderGuide": {
-        "information": "Bu, PlayStation Store balans kodudur. Yalnız Türkiyə regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal TL ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
-        "tracks": {}
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
-      "seoSlug": "playstation-kod-tl",
-      "seoTitle": "PlayStation Kod TL — Türkiyə | MirPanel",
-      "seoH1": "PlayStation Kod TL — Türkiyə",
-      "seoDescription": "Bu, PlayStation Store balans kodudur. Yalnız Türkiyə regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal TL ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
-      "seoIndex": false,
-      "includeInSitemap": false,
       "plans": [
         {
-          "id": "epinby_854",
-          "pricingId": "playstation-854",
-          "label": "250 TL",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-tl.png",
+          "stockSignature": "223cdf07eb6dad03ad0f846bc22bc3835a61e105f3fa9cc9209a804b3c5aa5c8",
+          "stockContract": "[null,1,null]",
+          "orderGuide": {
+            "information": "Bu, PlayStation Store balans kodudur. Yalnız Türkiyə regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal TL ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
+            "tracks": {}
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 854,
@@ -6224,20 +6245,22 @@ const DATA = {
             "categoryId": 30,
             "fields": []
           },
+          "image": "uploads/products/playstation-tl.png",
           "formFields": [],
+          "id": "epinby_854",
+          "active": false,
+          "pricingId": "playstation-854",
+          "label": "250 TL",
+          "months": 1,
+          "price": 0
+        },
+        {
+          "stockSignature": "02fdd4a847d4b25a5a1b2e96a5d6d8b53d2c81d9cb6ffa87f982c8361b5388d1",
+          "stockContract": "[null,1,null]",
           "orderGuide": {
             "information": "Bu, PlayStation Store balans kodudur. Yalnız Türkiyə regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal TL ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
             "tracks": {}
-          }
-        },
-        {
-          "id": "epinby_855",
-          "pricingId": "playstation-855",
-          "label": "500 TL",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-tl.png",
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 855,
@@ -6246,20 +6269,22 @@ const DATA = {
             "categoryId": 30,
             "fields": []
           },
+          "image": "uploads/products/playstation-tl.png",
           "formFields": [],
+          "id": "epinby_855",
+          "active": false,
+          "pricingId": "playstation-855",
+          "label": "500 TL",
+          "months": 1,
+          "price": 0
+        },
+        {
+          "stockSignature": "d50e9dc8f5bd55314e6ded4d5bc4ea29038364804642b033b62e126d068b0c6d",
+          "stockContract": "[null,1,null]",
           "orderGuide": {
             "information": "Bu, PlayStation Store balans kodudur. Yalnız Türkiyə regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal TL ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
             "tracks": {}
-          }
-        },
-        {
-          "id": "epinby_856",
-          "pricingId": "playstation-856",
-          "label": "750 TL",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-tl.png",
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 856,
@@ -6268,20 +6293,22 @@ const DATA = {
             "categoryId": 30,
             "fields": []
           },
+          "image": "uploads/products/playstation-tl.png",
           "formFields": [],
+          "id": "epinby_856",
+          "active": false,
+          "pricingId": "playstation-856",
+          "label": "750 TL",
+          "months": 1,
+          "price": 0
+        },
+        {
+          "stockSignature": "323cf2ddb4c63cf77ad44d30ea3d6c7ee214b4cff180cf5deb299ed01e685136",
+          "stockContract": "[null,1,null]",
           "orderGuide": {
             "information": "Bu, PlayStation Store balans kodudur. Yalnız Türkiyə regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal TL ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
             "tracks": {}
-          }
-        },
-        {
-          "id": "epinby_857",
-          "pricingId": "playstation-857",
-          "label": "1000 TL",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-tl.png",
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 857,
@@ -6290,20 +6317,22 @@ const DATA = {
             "categoryId": 30,
             "fields": []
           },
+          "image": "uploads/products/playstation-tl.png",
           "formFields": [],
+          "id": "epinby_857",
+          "active": false,
+          "pricingId": "playstation-857",
+          "label": "1000 TL",
+          "months": 1,
+          "price": 0
+        },
+        {
+          "stockSignature": "59c71c7c20fb812c4d14c2b710f64f292cc79edf66faa8491ee419496ac1e420",
+          "stockContract": "[null,1,null]",
           "orderGuide": {
             "information": "Bu, PlayStation Store balans kodudur. Yalnız Türkiyə regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal TL ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
             "tracks": {}
-          }
-        },
-        {
-          "id": "epinby_858",
-          "pricingId": "playstation-858",
-          "label": "1500 TL",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-tl.png",
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 858,
@@ -6312,20 +6341,22 @@ const DATA = {
             "categoryId": 30,
             "fields": []
           },
+          "image": "uploads/products/playstation-tl.png",
           "formFields": [],
+          "id": "epinby_858",
+          "active": false,
+          "pricingId": "playstation-858",
+          "label": "1500 TL",
+          "months": 1,
+          "price": 0
+        },
+        {
+          "stockSignature": "e83f4daac1cf24e0a55bb1b4b0807860d37006ba05e73eb35b74308b7d77120b",
+          "stockContract": "[null,1,null]",
           "orderGuide": {
             "information": "Bu, PlayStation Store balans kodudur. Yalnız Türkiyə regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal TL ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
             "tracks": {}
-          }
-        },
-        {
-          "id": "epinby_859",
-          "pricingId": "playstation-859",
-          "label": "2000 TL",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-tl.png",
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 859,
@@ -6334,20 +6365,22 @@ const DATA = {
             "categoryId": 30,
             "fields": []
           },
+          "image": "uploads/products/playstation-tl.png",
           "formFields": [],
+          "id": "epinby_859",
+          "active": false,
+          "pricingId": "playstation-859",
+          "label": "2000 TL",
+          "months": 1,
+          "price": 0
+        },
+        {
+          "stockSignature": "569aa897ad668e81ecfc21ede679064b2530af20203851912c3d4cdd049fb257",
+          "stockContract": "[null,1,null]",
           "orderGuide": {
             "information": "Bu, PlayStation Store balans kodudur. Yalnız Türkiyə regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal TL ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
             "tracks": {}
-          }
-        },
-        {
-          "id": "epinby_860",
-          "pricingId": "playstation-860",
-          "label": "2500 TL",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-tl.png",
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 860,
@@ -6356,20 +6389,22 @@ const DATA = {
             "categoryId": 30,
             "fields": []
           },
+          "image": "uploads/products/playstation-tl.png",
           "formFields": [],
+          "id": "epinby_860",
+          "active": false,
+          "pricingId": "playstation-860",
+          "label": "2500 TL",
+          "months": 1,
+          "price": 0
+        },
+        {
+          "stockSignature": "bf3b9b040b9504f4d703211ce11ffef2e91add5c3e273632a177806491233fda",
+          "stockContract": "[null,1,null]",
           "orderGuide": {
             "information": "Bu, PlayStation Store balans kodudur. Yalnız Türkiyə regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal TL ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
             "tracks": {}
-          }
-        },
-        {
-          "id": "epinby_861",
-          "pricingId": "playstation-861",
-          "label": "3000 TL",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-tl.png",
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 861,
@@ -6378,20 +6413,22 @@ const DATA = {
             "categoryId": 30,
             "fields": []
           },
+          "image": "uploads/products/playstation-tl.png",
           "formFields": [],
+          "id": "epinby_861",
+          "active": false,
+          "pricingId": "playstation-861",
+          "label": "3000 TL",
+          "months": 1,
+          "price": 0
+        },
+        {
+          "stockSignature": "3f6824c630e4680b7ae2c9e8a5bfb7d7ff95ec29d9ca347696228eec5ccbd793",
+          "stockContract": "[null,1,null]",
           "orderGuide": {
             "information": "Bu, PlayStation Store balans kodudur. Yalnız Türkiyə regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal TL ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
             "tracks": {}
-          }
-        },
-        {
-          "id": "epinby_862",
-          "pricingId": "playstation-862",
-          "label": "4000 TL",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-tl.png",
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 862,
@@ -6400,20 +6437,22 @@ const DATA = {
             "categoryId": 30,
             "fields": []
           },
+          "image": "uploads/products/playstation-tl.png",
           "formFields": [],
+          "id": "epinby_862",
+          "active": false,
+          "pricingId": "playstation-862",
+          "label": "4000 TL",
+          "months": 1,
+          "price": 0
+        },
+        {
+          "stockSignature": "16a94501d95bf8ad9ffbea90ab845898a86eee9e7c86b139a228dcbb9a06c83d",
+          "stockContract": "[null,1,null]",
           "orderGuide": {
             "information": "Bu, PlayStation Store balans kodudur. Yalnız Türkiyə regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal TL ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
             "tracks": {}
-          }
-        },
-        {
-          "id": "epinby_863",
-          "pricingId": "playstation-863",
-          "label": "5000 TL",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-tl.png",
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 863,
@@ -6422,43 +6461,86 @@ const DATA = {
             "categoryId": 30,
             "fields": []
           },
+          "image": "uploads/products/playstation-tl.png",
           "formFields": [],
-          "orderGuide": {
-            "information": "Bu, PlayStation Store balans kodudur. Yalnız Türkiyə regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal TL ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
-            "tracks": {}
-          }
+          "id": "epinby_863",
+          "active": false,
+          "pricingId": "playstation-863",
+          "label": "5000 TL",
+          "months": 1,
+          "price": 0
         }
-      ]
+      ],
+      "orderConfirmation": {
+        "enabled": true,
+        "title": "Region və nominalı yoxlayın",
+        "description": "Bu, PlayStation Store balans kodudur. Yalnız Türkiyə regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal TL ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
+        "confirmText": "Oxudum və təsdiqləyirəm",
+        "cancelText": "Geri",
+        "footerText": "",
+        "helpLink": {
+          "enabled": true,
+          "label": "PlayStation kodunun istifadəsi",
+          "url": "https://www.playstation.com/en-gb/support/store/redeem-ps-store-voucher-code/"
+        }
+      }
     },
     {
       "id": "playstation_usd",
       "_stableId": "playstation_usd",
-      "title": "PlayStation Kod USD — ABŞ",
-      "category": "games",
-      "order": 43,
-      "active": false,
       "epinbyGroup": true,
-      "bestSeller": false,
-      "soldOut": false,
-      "stock": null,
-      "stockEnabled": false,
-      "currency": "₼",
+      "order": 43,
+      "category": "games",
       "image": "uploads/products/playstation-usd.png",
+      "currency": "₼",
+      "title": "PlayStation Kod USD — ABŞ",
+      "variant": "",
+      "badge": "",
       "imageAlt": "PlayStation Kod USD — ABŞ — PlayStation Store balans kodu",
+      "desc": "ABŞ regionlu PlayStation hesabı üçün USD nominalında PlayStation Store balans kodu. Hesab və PS Plus abunəliyi satılmır.",
+      "note": "Qaralama: AZN satış qiyməti təyin edilməyib. Məhsul və bütün nominallar satışa bağlıdır. Avtomatik təhvil üzrə real alış sınağı aparılmayıb; “Anında” vədi verilmir.",
+      "longDescription": "Bu, PlayStation Store balans kodudur. Yalnız ABŞ regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal USD ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
+      "usageRules": "Bu, PlayStation Store balans kodudur. Yalnız ABŞ regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal USD ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
+      "deliveryText": "",
+      "availabilityText": "",
+      "seoSlug": "playstation-kod-usd",
+      "seoTitle": "PlayStation Kod USD — ABŞ | MirPanel",
+      "seoDescription": "Bu, PlayStation Store balans kodudur. Yalnız ABŞ regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal USD ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
+      "seoH1": "PlayStation Kod USD — ABŞ",
+      "seoPrimaryKeyword": "PlayStation Kod USD — ABŞ almaq",
+      "seoRelatedKeywords": "",
+      "seoKeywords": "",
+      "seoContent": "",
+      "seoUpdatedAt": null,
+      "seoIndex": false,
+      "includeInSitemap": false,
+      "seoOgTitle": "",
+      "seoOgDescription": "",
+      "seoOgImage": "uploads/products/playstation-usd.png",
       "banner": {
         "enabled": false,
         "desktopImage": "uploads/products/playstation-usd.png",
         "mobileImage": "uploads/products/playstation-usd.png",
-        "alt": "PlayStation Kod USD — ABŞ"
+        "title": "PlayStation Kod USD — ABŞ",
+        "description": "ABŞ regionlu PlayStation hesabı üçün USD nominalında PlayStation Store balans kodu. Hesab və PS Plus abunəliyi satılmır.",
+        "alt": "PlayStation Kod USD — ABŞ",
+        "order": 43
       },
-      "desc": "ABŞ regionlu PlayStation hesabı üçün USD nominalında PlayStation Store balans kodu. Hesab və PS Plus abunəliyi satılmır.",
-      "longDescription": "Bu, PlayStation Store balans kodudur. Yalnız ABŞ regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal USD ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
-      "usageRules": "Bu, PlayStation Store balans kodudur. Yalnız ABŞ regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal USD ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
-      "note": "Qaralama: AZN satış qiyməti təyin edilməyib. Məhsul və bütün nominallar satışa bağlıdır. Avtomatik təhvil üzrə real alış sınağı aparılmayıb; “Anında” vədi verilmir.",
-      "deliveryText": "",
-      "availabilityText": "",
+      "flow": "whatsapp",
+      "soldOut": false,
+      "active": false,
+      "stock": null,
+      "stockEnabled": false,
+      "seller": "",
+      "bestSeller": false,
       "orderFlow": "confirm_then_whatsapp",
       "formFields": [],
+      "formTitle": "",
+      "formDescription": "",
+      "orderGuide": {
+        "information": "Bu, PlayStation Store balans kodudur. Yalnız ABŞ regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal USD ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
+        "tracks": {}
+      },
       "confirmationModal": {
         "enabled": true,
         "title": "Region və nominalı yoxlayın",
@@ -6472,25 +6554,19 @@ const DATA = {
           "url": "https://www.playstation.com/en-gb/support/store/redeem-ps-store-voucher-code/"
         }
       },
-      "orderGuide": {
-        "information": "Bu, PlayStation Store balans kodudur. Yalnız ABŞ regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal USD ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
-        "tracks": {}
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
-      "seoSlug": "playstation-kod-usd",
-      "seoTitle": "PlayStation Kod USD — ABŞ | MirPanel",
-      "seoH1": "PlayStation Kod USD — ABŞ",
-      "seoDescription": "Bu, PlayStation Store balans kodudur. Yalnız ABŞ regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal USD ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
-      "seoIndex": false,
-      "includeInSitemap": false,
       "plans": [
         {
-          "id": "epinby_969",
-          "pricingId": "playstation-969",
-          "label": "1 USD",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-usd.png",
+          "stockSignature": "e655b105f435a68586ec02242d7a236cb405cdaa8aa18cc5a2bd10791adac9ab",
+          "stockContract": "[null,1,null]",
+          "orderGuide": {
+            "information": "Bu, PlayStation Store balans kodudur. Yalnız ABŞ regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal USD ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
+            "tracks": {}
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 969,
@@ -6499,20 +6575,22 @@ const DATA = {
             "categoryId": 38,
             "fields": []
           },
+          "image": "uploads/products/playstation-usd.png",
           "formFields": [],
+          "id": "epinby_969",
+          "active": false,
+          "pricingId": "playstation-969",
+          "label": "1 USD",
+          "months": 1,
+          "price": 0
+        },
+        {
+          "stockSignature": "f231b8619bff0ae3fbf8afec24c08aa90a9d04d064ea6955404913d482a89d33",
+          "stockContract": "[null,1,null]",
           "orderGuide": {
             "information": "Bu, PlayStation Store balans kodudur. Yalnız ABŞ regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal USD ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
             "tracks": {}
-          }
-        },
-        {
-          "id": "epinby_970",
-          "pricingId": "playstation-970",
-          "label": "2 USD",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-usd.png",
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 970,
@@ -6521,20 +6599,22 @@ const DATA = {
             "categoryId": 38,
             "fields": []
           },
+          "image": "uploads/products/playstation-usd.png",
           "formFields": [],
+          "id": "epinby_970",
+          "active": false,
+          "pricingId": "playstation-970",
+          "label": "2 USD",
+          "months": 1,
+          "price": 0
+        },
+        {
+          "stockSignature": "bede140796af42057fd33090653ef032c373e75ddbd9efb49657aa43f961b47f",
+          "stockContract": "[null,1,null]",
           "orderGuide": {
             "information": "Bu, PlayStation Store balans kodudur. Yalnız ABŞ regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal USD ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
             "tracks": {}
-          }
-        },
-        {
-          "id": "epinby_971",
-          "pricingId": "playstation-971",
-          "label": "3 USD",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-usd.png",
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 971,
@@ -6543,20 +6623,22 @@ const DATA = {
             "categoryId": 38,
             "fields": []
           },
+          "image": "uploads/products/playstation-usd.png",
           "formFields": [],
+          "id": "epinby_971",
+          "active": false,
+          "pricingId": "playstation-971",
+          "label": "3 USD",
+          "months": 1,
+          "price": 0
+        },
+        {
+          "stockSignature": "bbe4e61440aa3a2d73f8037dad3431929cde0d347082b8a11dc7110950171dcd",
+          "stockContract": "[null,1,null]",
           "orderGuide": {
             "information": "Bu, PlayStation Store balans kodudur. Yalnız ABŞ regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal USD ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
             "tracks": {}
-          }
-        },
-        {
-          "id": "epinby_973",
-          "pricingId": "playstation-973",
-          "label": "4 USD",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-usd.png",
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 973,
@@ -6565,20 +6647,22 @@ const DATA = {
             "categoryId": 38,
             "fields": []
           },
+          "image": "uploads/products/playstation-usd.png",
           "formFields": [],
+          "id": "epinby_973",
+          "active": false,
+          "pricingId": "playstation-973",
+          "label": "4 USD",
+          "months": 1,
+          "price": 0
+        },
+        {
+          "stockSignature": "7e60014090124197b18fb6203d3cc271d4bc75883430d5d7773c9cfc64b94c5b",
+          "stockContract": "[null,1,null]",
           "orderGuide": {
             "information": "Bu, PlayStation Store balans kodudur. Yalnız ABŞ regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal USD ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
             "tracks": {}
-          }
-        },
-        {
-          "id": "epinby_972",
-          "pricingId": "playstation-972",
-          "label": "5 USD",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-usd.png",
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 972,
@@ -6587,20 +6671,22 @@ const DATA = {
             "categoryId": 38,
             "fields": []
           },
+          "image": "uploads/products/playstation-usd.png",
           "formFields": [],
+          "id": "epinby_972",
+          "active": false,
+          "pricingId": "playstation-972",
+          "label": "5 USD",
+          "months": 1,
+          "price": 0
+        },
+        {
+          "stockSignature": "e1772a87640de702b2fae3d67e692685fca584dd39c909c8f60967ece45d7065",
+          "stockContract": "[null,1,null]",
           "orderGuide": {
             "information": "Bu, PlayStation Store balans kodudur. Yalnız ABŞ regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal USD ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
             "tracks": {}
-          }
-        },
-        {
-          "id": "epinby_963",
-          "pricingId": "playstation-963",
-          "label": "10 USD",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-usd.png",
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 963,
@@ -6609,20 +6695,22 @@ const DATA = {
             "categoryId": 38,
             "fields": []
           },
+          "image": "uploads/products/playstation-usd.png",
           "formFields": [],
+          "id": "epinby_963",
+          "active": false,
+          "pricingId": "playstation-963",
+          "label": "10 USD",
+          "months": 1,
+          "price": 0
+        },
+        {
+          "stockSignature": "50279347054c83a04257f36f3b9fa07f08a9164c5cb6452b987452f32ffa81fe",
+          "stockContract": "[null,1,null]",
           "orderGuide": {
             "information": "Bu, PlayStation Store balans kodudur. Yalnız ABŞ regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal USD ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
             "tracks": {}
-          }
-        },
-        {
-          "id": "epinby_964",
-          "pricingId": "playstation-964",
-          "label": "25 USD",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-usd.png",
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 964,
@@ -6631,20 +6719,22 @@ const DATA = {
             "categoryId": 38,
             "fields": []
           },
+          "image": "uploads/products/playstation-usd.png",
           "formFields": [],
+          "id": "epinby_964",
+          "active": false,
+          "pricingId": "playstation-964",
+          "label": "25 USD",
+          "months": 1,
+          "price": 0
+        },
+        {
+          "stockSignature": "9f7d5505b660961cf955117d0dc26b67deebbed1d4146ffc95fe298a9765ad1d",
+          "stockContract": "[null,1,null]",
           "orderGuide": {
             "information": "Bu, PlayStation Store balans kodudur. Yalnız ABŞ regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal USD ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
             "tracks": {}
-          }
-        },
-        {
-          "id": "epinby_965",
-          "pricingId": "playstation-965",
-          "label": "50 USD",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-usd.png",
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 965,
@@ -6653,20 +6743,22 @@ const DATA = {
             "categoryId": 38,
             "fields": []
           },
+          "image": "uploads/products/playstation-usd.png",
           "formFields": [],
+          "id": "epinby_965",
+          "active": false,
+          "pricingId": "playstation-965",
+          "label": "50 USD",
+          "months": 1,
+          "price": 0
+        },
+        {
+          "stockSignature": "962779852f843e543cfc8307bf447d7e991f90112a74b4c96b03fb497cdd03f3",
+          "stockContract": "[null,1,null]",
           "orderGuide": {
             "information": "Bu, PlayStation Store balans kodudur. Yalnız ABŞ regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal USD ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
             "tracks": {}
-          }
-        },
-        {
-          "id": "epinby_967",
-          "pricingId": "playstation-967",
-          "label": "75 USD",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-usd.png",
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 967,
@@ -6675,20 +6767,22 @@ const DATA = {
             "categoryId": 38,
             "fields": []
           },
+          "image": "uploads/products/playstation-usd.png",
           "formFields": [],
+          "id": "epinby_967",
+          "active": false,
+          "pricingId": "playstation-967",
+          "label": "75 USD",
+          "months": 1,
+          "price": 0
+        },
+        {
+          "stockSignature": "75aca25bc08de723a355dbeba8e8c6cb6479bbe3bcc2355a9d7d37f9670cb979",
+          "stockContract": "[null,1,null]",
           "orderGuide": {
             "information": "Bu, PlayStation Store balans kodudur. Yalnız ABŞ regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal USD ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
             "tracks": {}
-          }
-        },
-        {
-          "id": "epinby_968",
-          "pricingId": "playstation-968",
-          "label": "100 USD",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-usd.png",
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 968,
@@ -6697,20 +6791,22 @@ const DATA = {
             "categoryId": 38,
             "fields": []
           },
+          "image": "uploads/products/playstation-usd.png",
           "formFields": [],
+          "id": "epinby_968",
+          "active": false,
+          "pricingId": "playstation-968",
+          "label": "100 USD",
+          "months": 1,
+          "price": 0
+        },
+        {
+          "stockSignature": "40b645f1380d4a3199cfe3cd4b93e9ea4e4334c32d5cfc959190d824901898dd",
+          "stockContract": "[null,1,null]",
           "orderGuide": {
             "information": "Bu, PlayStation Store balans kodudur. Yalnız ABŞ regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal USD ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
             "tracks": {}
-          }
-        },
-        {
-          "id": "epinby_974",
-          "pricingId": "playstation-974",
-          "label": "150 USD",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-usd.png",
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 974,
@@ -6719,20 +6815,22 @@ const DATA = {
             "categoryId": 38,
             "fields": []
           },
+          "image": "uploads/products/playstation-usd.png",
           "formFields": [],
+          "id": "epinby_974",
+          "active": false,
+          "pricingId": "playstation-974",
+          "label": "150 USD",
+          "months": 1,
+          "price": 0
+        },
+        {
+          "stockSignature": "f34c398be83b00f76dee51f42ec158e0e7e2c93df1210b4ebe6b8e2b6ca53733",
+          "stockContract": "[null,1,null]",
           "orderGuide": {
             "information": "Bu, PlayStation Store balans kodudur. Yalnız ABŞ regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal USD ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
             "tracks": {}
-          }
-        },
-        {
-          "id": "epinby_975",
-          "pricingId": "playstation-975",
-          "label": "200 USD",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-usd.png",
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 975,
@@ -6741,20 +6839,22 @@ const DATA = {
             "categoryId": 38,
             "fields": []
           },
+          "image": "uploads/products/playstation-usd.png",
           "formFields": [],
+          "id": "epinby_975",
+          "active": false,
+          "pricingId": "playstation-975",
+          "label": "200 USD",
+          "months": 1,
+          "price": 0
+        },
+        {
+          "stockSignature": "7824b665292f4f26d70fcc9ca5d09f56c73f5a4b9c2b5b6996fff32903ab7bb9",
+          "stockContract": "[null,1,null]",
           "orderGuide": {
             "information": "Bu, PlayStation Store balans kodudur. Yalnız ABŞ regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal USD ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
             "tracks": {}
-          }
-        },
-        {
-          "id": "epinby_976",
-          "pricingId": "playstation-976",
-          "label": "250 USD",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-usd.png",
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 976,
@@ -6763,43 +6863,86 @@ const DATA = {
             "categoryId": 38,
             "fields": []
           },
+          "image": "uploads/products/playstation-usd.png",
           "formFields": [],
-          "orderGuide": {
-            "information": "Bu, PlayStation Store balans kodudur. Yalnız ABŞ regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal USD ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
-            "tracks": {}
-          }
+          "id": "epinby_976",
+          "active": false,
+          "pricingId": "playstation-976",
+          "label": "250 USD",
+          "months": 1,
+          "price": 0
         }
-      ]
+      ],
+      "orderConfirmation": {
+        "enabled": true,
+        "title": "Region və nominalı yoxlayın",
+        "description": "Bu, PlayStation Store balans kodudur. Yalnız ABŞ regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal USD ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
+        "confirmText": "Oxudum və təsdiqləyirəm",
+        "cancelText": "Geri",
+        "footerText": "",
+        "helpLink": {
+          "enabled": true,
+          "label": "PlayStation kodunun istifadəsi",
+          "url": "https://www.playstation.com/en-gb/support/store/redeem-ps-store-voucher-code/"
+        }
+      }
     },
     {
       "id": "playstation_gbp",
       "_stableId": "playstation_gbp",
-      "title": "PlayStation Kod GBP — Britaniya",
-      "category": "games",
-      "order": 44,
-      "active": false,
       "epinbyGroup": true,
-      "bestSeller": false,
-      "soldOut": false,
-      "stock": null,
-      "stockEnabled": false,
-      "currency": "₼",
+      "order": 44,
+      "category": "games",
       "image": "uploads/products/playstation-gbp.png",
+      "currency": "₼",
+      "title": "PlayStation Kod GBP — Britaniya",
+      "variant": "",
+      "badge": "",
       "imageAlt": "PlayStation Kod GBP — Britaniya — PlayStation Store balans kodu",
+      "desc": "Britaniya regionlu PlayStation hesabı üçün GBP nominalında PlayStation Store balans kodu. Hesab və PS Plus abunəliyi satılmır.",
+      "note": "Qaralama: AZN satış qiyməti təyin edilməyib. Məhsul və bütün nominallar satışa bağlıdır. Avtomatik təhvil üzrə real alış sınağı aparılmayıb; “Anında” vədi verilmir.",
+      "longDescription": "Bu, PlayStation Store balans kodudur. Yalnız Britaniya regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal GBP ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
+      "usageRules": "Bu, PlayStation Store balans kodudur. Yalnız Britaniya regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal GBP ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
+      "deliveryText": "",
+      "availabilityText": "",
+      "seoSlug": "playstation-kod-gbp",
+      "seoTitle": "PlayStation Kod GBP — Britaniya | MirPanel",
+      "seoDescription": "Bu, PlayStation Store balans kodudur. Yalnız Britaniya regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal GBP ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
+      "seoH1": "PlayStation Kod GBP — Britaniya",
+      "seoPrimaryKeyword": "PlayStation Kod GBP — Britaniya almaq",
+      "seoRelatedKeywords": "",
+      "seoKeywords": "",
+      "seoContent": "",
+      "seoUpdatedAt": null,
+      "seoIndex": false,
+      "includeInSitemap": false,
+      "seoOgTitle": "",
+      "seoOgDescription": "",
+      "seoOgImage": "uploads/products/playstation-gbp.png",
       "banner": {
         "enabled": false,
         "desktopImage": "uploads/products/playstation-gbp.png",
         "mobileImage": "uploads/products/playstation-gbp.png",
-        "alt": "PlayStation Kod GBP — Britaniya"
+        "title": "PlayStation Kod GBP — Britaniya",
+        "description": "Britaniya regionlu PlayStation hesabı üçün GBP nominalında PlayStation Store balans kodu. Hesab və PS Plus abunəliyi satılmır.",
+        "alt": "PlayStation Kod GBP — Britaniya",
+        "order": 44
       },
-      "desc": "Britaniya regionlu PlayStation hesabı üçün GBP nominalında PlayStation Store balans kodu. Hesab və PS Plus abunəliyi satılmır.",
-      "longDescription": "Bu, PlayStation Store balans kodudur. Yalnız Britaniya regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal GBP ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
-      "usageRules": "Bu, PlayStation Store balans kodudur. Yalnız Britaniya regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal GBP ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
-      "note": "Qaralama: AZN satış qiyməti təyin edilməyib. Məhsul və bütün nominallar satışa bağlıdır. Avtomatik təhvil üzrə real alış sınağı aparılmayıb; “Anında” vədi verilmir.",
-      "deliveryText": "",
-      "availabilityText": "",
+      "flow": "whatsapp",
+      "soldOut": false,
+      "active": false,
+      "stock": null,
+      "stockEnabled": false,
+      "seller": "",
+      "bestSeller": false,
       "orderFlow": "confirm_then_whatsapp",
       "formFields": [],
+      "formTitle": "",
+      "formDescription": "",
+      "orderGuide": {
+        "information": "Bu, PlayStation Store balans kodudur. Yalnız Britaniya regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal GBP ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
+        "tracks": {}
+      },
       "confirmationModal": {
         "enabled": true,
         "title": "Region və nominalı yoxlayın",
@@ -6813,25 +6956,19 @@ const DATA = {
           "url": "https://www.playstation.com/en-gb/support/store/redeem-ps-store-voucher-code/"
         }
       },
-      "orderGuide": {
-        "information": "Bu, PlayStation Store balans kodudur. Yalnız Britaniya regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal GBP ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
-        "tracks": {}
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
       },
-      "seoSlug": "playstation-kod-gbp",
-      "seoTitle": "PlayStation Kod GBP — Britaniya | MirPanel",
-      "seoH1": "PlayStation Kod GBP — Britaniya",
-      "seoDescription": "Bu, PlayStation Store balans kodudur. Yalnız Britaniya regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal GBP ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
-      "seoIndex": false,
-      "includeInSitemap": false,
       "plans": [
         {
-          "id": "epinby_2075",
-          "pricingId": "playstation-2075",
-          "label": "10 GBP",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-gbp.png",
+          "stockSignature": "911dec54bfc868d6529229d6d20d73d0ede55baab6fba54960be125d2252779f",
+          "stockContract": "[null,1,null]",
+          "orderGuide": {
+            "information": "Bu, PlayStation Store balans kodudur. Yalnız Britaniya regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal GBP ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
+            "tracks": {}
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 2075,
@@ -6840,20 +6977,22 @@ const DATA = {
             "categoryId": 120,
             "fields": []
           },
+          "image": "uploads/products/playstation-gbp.png",
           "formFields": [],
+          "id": "epinby_2075",
+          "active": false,
+          "pricingId": "playstation-2075",
+          "label": "10 GBP",
+          "months": 1,
+          "price": 0
+        },
+        {
+          "stockSignature": "0778f57db2091fb95d1b79334c62e75cdc11110fc5cdfba1313800c06be75513",
+          "stockContract": "[null,1,null]",
           "orderGuide": {
             "information": "Bu, PlayStation Store balans kodudur. Yalnız Britaniya regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal GBP ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
             "tracks": {}
-          }
-        },
-        {
-          "id": "epinby_2079",
-          "pricingId": "playstation-2079",
-          "label": "20 GBP",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-gbp.png",
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 2079,
@@ -6862,20 +7001,22 @@ const DATA = {
             "categoryId": 120,
             "fields": []
           },
+          "image": "uploads/products/playstation-gbp.png",
           "formFields": [],
+          "id": "epinby_2079",
+          "active": false,
+          "pricingId": "playstation-2079",
+          "label": "20 GBP",
+          "months": 1,
+          "price": 0
+        },
+        {
+          "stockSignature": "57538af161e262513dc49b594a9533b3f68001d768967e7d6deeb87753fb95ea",
+          "stockContract": "[null,1,null]",
           "orderGuide": {
             "information": "Bu, PlayStation Store balans kodudur. Yalnız Britaniya regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal GBP ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
             "tracks": {}
-          }
-        },
-        {
-          "id": "epinby_2081",
-          "pricingId": "playstation-2081",
-          "label": "40 GBP",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-gbp.png",
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 2081,
@@ -6884,20 +7025,22 @@ const DATA = {
             "categoryId": 120,
             "fields": []
           },
+          "image": "uploads/products/playstation-gbp.png",
           "formFields": [],
+          "id": "epinby_2081",
+          "active": false,
+          "pricingId": "playstation-2081",
+          "label": "40 GBP",
+          "months": 1,
+          "price": 0
+        },
+        {
+          "stockSignature": "54dfa1b4f92d808ef3bb24bd72d06528a1c0b318594fcdc3ae02dcb919823af7",
+          "stockContract": "[null,1,null]",
           "orderGuide": {
             "information": "Bu, PlayStation Store balans kodudur. Yalnız Britaniya regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal GBP ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
             "tracks": {}
-          }
-        },
-        {
-          "id": "epinby_2082",
-          "pricingId": "playstation-2082",
-          "label": "50 GBP",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-gbp.png",
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 2082,
@@ -6906,20 +7049,22 @@ const DATA = {
             "categoryId": 120,
             "fields": []
           },
+          "image": "uploads/products/playstation-gbp.png",
           "formFields": [],
+          "id": "epinby_2082",
+          "active": false,
+          "pricingId": "playstation-2082",
+          "label": "50 GBP",
+          "months": 1,
+          "price": 0
+        },
+        {
+          "stockSignature": "16f92a57b498915a23264a5c4f7affabcc38e3548af909a3690d77435ca38c51",
+          "stockContract": "[null,1,null]",
           "orderGuide": {
             "information": "Bu, PlayStation Store balans kodudur. Yalnız Britaniya regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal GBP ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
             "tracks": {}
-          }
-        },
-        {
-          "id": "epinby_2083",
-          "pricingId": "playstation-2083",
-          "label": "70 GBP",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-gbp.png",
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 2083,
@@ -6928,20 +7073,22 @@ const DATA = {
             "categoryId": 120,
             "fields": []
           },
+          "image": "uploads/products/playstation-gbp.png",
           "formFields": [],
+          "id": "epinby_2083",
+          "active": false,
+          "pricingId": "playstation-2083",
+          "label": "70 GBP",
+          "months": 1,
+          "price": 0
+        },
+        {
+          "stockSignature": "f6e11f893be52ab9b8b4715d7d1cc47cc47df60bc23a24692f4af019acde49c7",
+          "stockContract": "[null,1,null]",
           "orderGuide": {
             "information": "Bu, PlayStation Store balans kodudur. Yalnız Britaniya regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal GBP ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
             "tracks": {}
-          }
-        },
-        {
-          "id": "epinby_2076",
-          "pricingId": "playstation-2076",
-          "label": "100 GBP",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-gbp.png",
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 2076,
@@ -6950,20 +7097,22 @@ const DATA = {
             "categoryId": 120,
             "fields": []
           },
+          "image": "uploads/products/playstation-gbp.png",
           "formFields": [],
+          "id": "epinby_2076",
+          "active": false,
+          "pricingId": "playstation-2076",
+          "label": "100 GBP",
+          "months": 1,
+          "price": 0
+        },
+        {
+          "stockSignature": "f2fdd0bad6a486ccfb014fd879cb9ed4228f10e00605725ba9f764ffcb89d9d8",
+          "stockContract": "[null,1,null]",
           "orderGuide": {
             "information": "Bu, PlayStation Store balans kodudur. Yalnız Britaniya regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal GBP ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
             "tracks": {}
-          }
-        },
-        {
-          "id": "epinby_2077",
-          "pricingId": "playstation-2077",
-          "label": "120 GBP",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-gbp.png",
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 2077,
@@ -6972,20 +7121,22 @@ const DATA = {
             "categoryId": 120,
             "fields": []
           },
+          "image": "uploads/products/playstation-gbp.png",
           "formFields": [],
+          "id": "epinby_2077",
+          "active": false,
+          "pricingId": "playstation-2077",
+          "label": "120 GBP",
+          "months": 1,
+          "price": 0
+        },
+        {
+          "stockSignature": "2327a68017bb7cb3af06042f47d7db50f46ed4cbfccc8aa625ebb9e53fda9a4a",
+          "stockContract": "[null,1,null]",
           "orderGuide": {
             "information": "Bu, PlayStation Store balans kodudur. Yalnız Britaniya regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal GBP ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
             "tracks": {}
-          }
-        },
-        {
-          "id": "epinby_2078",
-          "pricingId": "playstation-2078",
-          "label": "150 GBP",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-gbp.png",
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 2078,
@@ -6994,20 +7145,22 @@ const DATA = {
             "categoryId": 120,
             "fields": []
           },
+          "image": "uploads/products/playstation-gbp.png",
           "formFields": [],
+          "id": "epinby_2078",
+          "active": false,
+          "pricingId": "playstation-2078",
+          "label": "150 GBP",
+          "months": 1,
+          "price": 0
+        },
+        {
+          "stockSignature": "6cbcc24966c1ed92253086ff61cc6f2c8c2af057d48b8c3f927de6bafe0cf2c0",
+          "stockContract": "[null,1,null]",
           "orderGuide": {
             "information": "Bu, PlayStation Store balans kodudur. Yalnız Britaniya regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal GBP ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
             "tracks": {}
-          }
-        },
-        {
-          "id": "epinby_2080",
-          "pricingId": "playstation-2080",
-          "label": "200 GBP",
-          "price": "",
-          "active": false,
-          "months": 1,
-          "image": "uploads/products/playstation-gbp.png",
+          },
           "supplier": {
             "provider": "epinby",
             "productId": 2080,
@@ -7016,13 +7169,29 @@ const DATA = {
             "categoryId": 120,
             "fields": []
           },
+          "image": "uploads/products/playstation-gbp.png",
           "formFields": [],
-          "orderGuide": {
-            "information": "Bu, PlayStation Store balans kodudur. Yalnız Britaniya regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal GBP ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
-            "tracks": {}
-          }
+          "id": "epinby_2080",
+          "active": false,
+          "pricingId": "playstation-2080",
+          "label": "200 GBP",
+          "months": 1,
+          "price": 0
         }
-      ]
+      ],
+      "orderConfirmation": {
+        "enabled": true,
+        "title": "Region və nominalı yoxlayın",
+        "description": "Bu, PlayStation Store balans kodudur. Yalnız Britaniya regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal GBP ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
+        "confirmText": "Oxudum və təsdiqləyirəm",
+        "cancelText": "Geri",
+        "footerText": "",
+        "helpLink": {
+          "enabled": true,
+          "label": "PlayStation kodunun istifadəsi",
+          "url": "https://www.playstation.com/en-gb/support/store/redeem-ps-store-voucher-code/"
+        }
+      }
     }
   ]
 };
