@@ -865,3 +865,6 @@ details.browser-order .browser-order-footer>button[data-receipt]{margin-inline-s
 .browser-order .browser-order-status>.order-preparing-icon{display:inline-block;transform-origin:center;animation:order-preparing-turn 2s linear infinite}
 @keyframes order-preparing-turn{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.browser-order .browser-order-status>.order-preparing-icon{animation:none;transform:none}}
+
+/* Payment-provider-independent customer status; only the hourglass rotates. */
+.browser-order .browser-order-status[data-status=preparing]{display:inline-flex;align-items:center;gap:5px;background:#61470970;color:#ffe08a;animation:none;transform:none}

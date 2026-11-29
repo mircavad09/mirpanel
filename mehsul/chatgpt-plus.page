@@ -111,7 +111,12 @@
 
       <aside class="product-page-similar" aria-label="Oxşar məhsullar">
         <h2 class="product-page-similar-heading">Oxşar məhsullar</h2>
-        <div id="pp-similar-list" class="product-page-similar-list"><a class="product-page-similar-card" href="/mehsul/amazon-prime-video" aria-label="Amazon Prime Video — 2.89 ₼" title="Amazon Prime Video">
+        <div id="pp-similar-list" class="product-page-similar-list"><a class="product-page-similar-card" href="/mehsul/cloud-ai-pro" aria-label="Claude AI Pro — 37.40 ₼" title="Claude AI Pro">
+      <img src="/uploads/products/claude_ai-1792448422631-a0521937.png?v=1792448422631" class="product-page-similar-image" alt="Claude AI — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
+      <div class="product-page-similar-title" title="Claude AI Pro">Claude AI Pro</div>
+      <div class="product-page-similar-category">ai</div>
+      <div class="product-page-similar-price">37.40 ₼</div>
+    </a><a class="product-page-similar-card" href="/mehsul/amazon-prime-video" aria-label="Amazon Prime Video — 2.89 ₼" title="Amazon Prime Video">
       <img src="/uploads/products/prime-1792446922093-1fb61bd1.png?v=1792446922093" class="product-page-similar-image" alt="Amazon Prime Video — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
       <div class="product-page-similar-title" title="Amazon Prime Video">Amazon Prime Video</div>
       <div class="product-page-similar-category">subscriptions</div>
@@ -156,11 +161,6 @@
       <div class="product-page-similar-title" title="Surfshark VPN">Surfshark VPN</div>
       <div class="product-page-similar-category">subscriptions</div>
       <div class="product-page-similar-price">4.99 ₼</div>
-    </a><a class="product-page-similar-card" href="/mehsul/canva-premium" aria-label="Canva Premium — 2.99 ₼" title="Canva Premium">
-      <img src="/uploads/products/canva-1792448677882-81e67e07.png?v=1792448677882" class="product-page-similar-image" alt="Canva Premium — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
-      <div class="product-page-similar-title" title="Canva Premium">Canva Premium</div>
-      <div class="product-page-similar-category">design</div>
-      <div class="product-page-similar-price">2.99 ₼</div>
     </a></div>
         <a class="product-page-similar-more" href="/mehsul">Daha çox məhsul</a>
       </aside>
@@ -223,7 +223,7 @@
   </div>
 
   <script src="/display-labels.js?v=20261021"></script>
-  <script src="/app.js?v=image-alt-20261117-fe44254aa7c7a019"></script>
+  <script src="/app.js?v=image-alt-20261117-ab03d320f62dcd94"></script>
   <script src="/payment-flow.js?v=order-delivery-20261108"></script>
   <script src="/order-confirmation.js?v=stable-actions-20261127"></script>
   <script src="/stock-display-fix.js?v=stable-actions-20261127"></script>
