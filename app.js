@@ -1459,11 +1459,11 @@ const DATA = {
           "warrantyUnit": "day",
           "warrantyDuration": 30,
           "stockIdentityId": null,
+          "pricingId": "76c2f569-285a-45ce-8701-f2b1b09524b2",
           "label": "1 Ay (öz hesabınızda)",
           "months": 1,
           "price": 37.4,
-          "regularPrice": 50.55,
-          "pricingId": "76c2f569-285a-45ce-8701-f2b1b09524b2"
+          "regularPrice": 50.55
         }
       ],
       "orderConfirmation": {
@@ -6565,7 +6565,7 @@ const DATA = {
       "seoRelatedKeywords": "",
       "seoKeywords": "",
       "seoContent": "",
-      "seoUpdatedAt": null,
+      "seoUpdatedAt": "2026-11-29T20:24:11.822Z",
       "seoIndex": false,
       "includeInSitemap": false,
       "seoOgTitle": "",
@@ -6752,11 +6752,12 @@ const DATA = {
           "image": "uploads/products/playstation-usd.png",
           "formFields": [],
           "id": "epinby_963",
-          "active": false,
+          "active": true,
           "pricingId": "playstation-963",
-          "label": "10 USD",
+          "label": "PSN 10 USD",
           "months": 1,
-          "price": 0
+          "price": 18.49,
+          "regularPrice": 19.65
         },
         {
           "stockSignature": "50279347054c83a04257f36f3b9fa07f08a9164c5cb6452b987452f32ffa81fe",
@@ -6800,11 +6801,12 @@ const DATA = {
           "image": "uploads/products/playstation-usd.png",
           "formFields": [],
           "id": "epinby_965",
-          "active": false,
+          "active": true,
           "pricingId": "playstation-965",
-          "label": "50 USD",
+          "label": "PSN 50 USD",
           "months": 1,
-          "price": 0
+          "price": 88.99,
+          "regularPrice": 93.65
         },
         {
           "stockSignature": "962779852f843e543cfc8307bf447d7e991f90112a74b4c96b03fb497cdd03f3",
@@ -6848,11 +6850,12 @@ const DATA = {
           "image": "uploads/products/playstation-usd.png",
           "formFields": [],
           "id": "epinby_968",
-          "active": false,
+          "active": true,
           "pricingId": "playstation-968",
-          "label": "100 USD",
+          "label": "PSN 100 USD",
           "months": 1,
-          "price": 0
+          "price": 179.59,
+          "regularPrice": 190.45
         },
         {
           "stockSignature": "40b645f1380d4a3199cfe3cd4b93e9ea4e4334c32d5cfc959190d824901898dd",
@@ -6872,11 +6875,12 @@ const DATA = {
           "image": "uploads/products/playstation-usd.png",
           "formFields": [],
           "id": "epinby_974",
-          "active": false,
+          "active": true,
           "pricingId": "playstation-974",
-          "label": "150 USD",
+          "label": "PSN 150 USD",
           "months": 1,
-          "price": 0
+          "price": 262.96,
+          "regularPrice": 280.95
         },
         {
           "stockSignature": "f34c398be83b00f76dee51f42ec158e0e7e2c93df1210b4ebe6b8e2b6ca53733",
@@ -6896,11 +6900,12 @@ const DATA = {
           "image": "uploads/products/playstation-usd.png",
           "formFields": [],
           "id": "epinby_975",
-          "active": false,
+          "active": true,
           "pricingId": "playstation-975",
-          "label": "200 USD",
+          "label": "PSN 200 USD",
           "months": 1,
-          "price": 0
+          "price": 348.99,
+          "regularPrice": 378.1
         },
         {
           "stockSignature": "7824b665292f4f26d70fcc9ca5d09f56c73f5a4b9c2b5b6996fff32903ab7bb9",
@@ -6920,11 +6925,12 @@ const DATA = {
           "image": "uploads/products/playstation-usd.png",
           "formFields": [],
           "id": "epinby_976",
-          "active": false,
+          "active": true,
           "pricingId": "playstation-976",
-          "label": "250 USD",
+          "label": "PSN 250 USD",
           "months": 1,
-          "price": 0
+          "price": 433.99,
+          "regularPrice": 472.6
         }
       ],
       "orderConfirmation": {
