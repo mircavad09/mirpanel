@@ -298,6 +298,7 @@
       else image.dataset.src = desktopImage;
       image.alt = alternative;
       image.className = "full-slide-img";
+      if(productRequest){image.style.setProperty('object-fit','contain','important');image.style.setProperty('object-position','center','important');link.addEventListener('focus',()=>{link.style.outline='3px solid #ffd000';link.style.outlineOffset='3px';});link.addEventListener('blur',()=>{link.style.outline='';link.style.outlineOffset='';});}
       image.loading = main && active ? "eager" : "lazy";
       image.decoding = "async";
       image.width = 1600;
