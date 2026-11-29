@@ -1,0 +1,10 @@
+/* Admin editing controls only: never loaded by the customer confirmation modal. */
+.confirmationSettings:has(#orderConfirmationDescription) .formGrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.confirmationSettings #orderConfirmationHelpFields{grid-template-columns:repeat(2,minmax(0,1fr))}
+.confirmationSettings:has(#orderConfirmationDescription) label{min-width:0;font-size:14px;line-height:1.5}
+.confirmationSettings:has(#orderConfirmationDescription) :is(input:not([type=checkbox]),textarea){box-sizing:border-box;width:100%;min-width:0;max-width:100%;padding:12px 14px;font:400 16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;text-align:left;direction:ltr;letter-spacing:normal}
+.confirmationSettings:has(#orderConfirmationDescription) input:not([type=checkbox]){min-height:48px}
+.confirmationSettings textarea#orderConfirmationDescription,.confirmationSettings textarea#orderConfirmationFooterText{display:block;height:auto;resize:vertical;overflow-y:auto;overflow-x:hidden;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;max-height:max(220px,min(720px,70vh));text-align:left;vertical-align:top}
+.confirmationSettings textarea#orderConfirmationDescription{min-height:220px}
+.confirmationSettings textarea#orderConfirmationFooterText{min-height:110px}
+@media(max-width:700px){.confirmationSettings:has(#orderConfirmationDescription) .formGrid,.confirmationSettings #orderConfirmationHelpFields{grid-template-columns:minmax(0,1fr)}.confirmationSettings:has(#orderConfirmationDescription) :is(input:not([type=checkbox]),textarea){padding:12px}}
