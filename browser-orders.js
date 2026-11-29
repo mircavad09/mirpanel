@@ -394,7 +394,6 @@ function netflixScreen(animation,create){
   for(const entry of entries)entry.target.classList.toggle('is-animating',entry.isIntersecting);
  }):null;
  life.signal.addEventListener('abort',()=>completedVisibility?.disconnect(),{once:true});
- const icons={preparing:'⏳',approved:'⏳',rejected:'❌'};
  const lineIcon=path=>'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg>';
  const docIcon=lineIcon('M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6 M9 16h6');
  const downloadIcon=lineIcon('M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5');
@@ -452,7 +451,21 @@ function netflixScreen(animation,create){
    refundText+
    '<div data-customer-inputs aria-live="polite"></div></section>';
  }
+ // Customer-facing presentation only; never infer delivery from stock or approval.
+ function orderPresentation(o,items){
+  const payment=o.payment?.state;
+  const exceptional=['failed','cancelled','returned','abandoned','held','excess'].includes(payment)||o.fulfillmentHold||o.cancellation?.full||['failed','cancelled','canceled','rejected','expired','refunded','returned'].includes(o.status);
+  if(exceptional){const state=o.fulfillmentHold?'held':['failed','cancelled','returned','abandoned','held','excess'].includes(payment)?payment:o.cancellation?.full?'cancelled':o.status;return {state,label:payment===state&&o.payment?.label||({failed:'Uğursuz',refunded:'Geri qaytarılıb',returned:'Geri qaytarılıb',canceled:'Ləğv edildi',held:'Ləğv müraciəti — təhvil dayandırılıb'}[state])||statuses[state]||'Status məlum deyil'};}
+  const unpaid=o.paymentConfirmed===false||o.paymentState&&o.paymentState!=='paid'||payment&&payment!=='paid';
+  // Non-card orders use the server's owner-scoped preparing/completed projection.
+  const paid=!unpaid&&(o.paymentConfirmed===true||o.paymentState==='paid'||payment==='paid'||['preparing','completed','approved'].includes(o.status));
+  if(!paid)return {state:'reviewing',label:payment!=='paid'&&o.payment?.label||(['preparing','completed','approved'].includes(o.status)?'Ödənişin nəticəsi gözlənilir':statuses[o.status]||'Status məlum deyil')};
+  const full=items.length>0&&items.every((x,i)=>Number(x.quantity)>0&&(o.deliveries||[]).filter(d=>d.line===i).reduce((n,d)=>n+Math.max(0,Number(d.quantity)||0),0)>=Number(x.quantity));
+  if(o.cancellation?.lines?.some(x=>x.quantity>0)||o.refund?.cents>0)return {state:'partial',label:o.refund?.cents>0?'Qismən geri qaytarılıb':'Qismən təhvil · Ləğv edilmiş məhsul var'};
+  return {state:full?'completed':'preparing',label:full?'Tamamlanıb':'Hazırlanır',simple:true};
+ }
  function card(o,items){
+  const presentation=orderPresentation(o,items);
   const rows=items.map((x,i)=>{
    const qty=Number(x.quantity),unit=x.unitCents==null?null:Number(x.unitCents)/100;
    const duration=Number(x.durationMonths);
@@ -462,18 +475,17 @@ function netflixScreen(animation,create){
    const cancelled=o.cancellation?.lines?.find(line=>line.index===i)?.quantity||0;
    const count=lineDeliveries.reduce((n,d)=>n+d.quantity,0),remaining=Math.max(0,qty-count-cancelled);
    const state=x.fulfillmentStatus||(count>=qty?'completed':count>0?'partial':cancelled&&!remaining?'cancelled':o.status);
-   const label=(o.payment?.preventRepeat||['failed','cancelled','returned','abandoned'].includes(o.payment?.state))?o.payment.label:state==='partial'?'Qismən təhvil verildi':state==='completed'?'Təhvil verildi':statuses[state]||'Hazırlanır';
-   const progress='<p class="browser-order-line-progress" data-line-status="'+esc(state)+'">'+esc(label)+(count?' · '+count+'/'+qty:'')+(count&&remaining?' · '+remaining+' ədəd hazırlanır':'')+'</p>';
+   const label=presentation.simple?(count>=qty?'Təhvil verildi':count>0?'Qismən təhvil verildi':''):o.payment?.label||statuses[state]||'Ödəniş yoxlanılır';
+   const progress=!count?'':'<p class="browser-order-line-progress" data-line-status="'+esc(state)+'">'+esc(label)+(count?' · '+count+'/'+qty:'')+(count&&remaining?' · '+remaining+' ədəd hazırlanır':'')+'</p>';
    const fullyCancelled=o.cancellation?.full===true||['cancelled','rejected'].includes(o.status);
    const cancelledNote=cancelled&&!(fullyCancelled&&items.length===1)?'<p>'+esc(cancelled)+' ədəd ləğv edildi.</p>':'';
-   const emptyMessage=(o.payment?.preventRepeat||['failed','cancelled','returned','abandoned'].includes(o.payment?.state))?esc(o.payment.label):fullyCancelled?'Sifarişiniz ləğv edildi.':cancelled?'Bu məhsulun təhvil verilməyən hissəsi ləğv edildi.':o.status==='completed'?'Status: Tamamlandı. Bu məhsul üçün ayrıca təhvil məlumatı yoxdur.':'Status: '+esc(statuses[o.status]||'Status məlum deyil')+'. Təhvil məlumatı hazır deyil.';
+   const emptyMessage=presentation.simple?'Təhvil məlumatı hazır olduqda burada görünəcək.':(o.payment?.preventRepeat||['failed','cancelled','returned','abandoned'].includes(o.payment?.state))?esc(o.payment.label):fullyCancelled?'Sifarişiniz ləğv edildi.':cancelled?'Bu məhsulun təhvil verilməyən hissəsi ləğv edildi.':'Təhvil məlumatı hazır olduqda burada görünəcək.';
    return '<section class="browser-order-line" data-order-line="'+i+'"><div class="browser-order-line-main"><div class="browser-order-item-info"><h2>'+esc(x.title)+'</h2>'+progress+'<div class="browser-order-line-meta"><span>'+esc(x.planName)+esc(extraDuration)+'</span>'+(x.warranty?'<small class="browser-order-warranty">'+esc(x.warranty)+'</small>':'')+'<strong class="browser-order-unit">'+esc(qty)+' × '+(unit==null?'—':esc(money(unit)))+'</strong></div>'+playerInfo(x.player)+'</div><div class="browser-order-line-buttons"><button type="button" data-order-info="'+i+'" aria-haspopup="dialog" aria-expanded="false" class="order-guide-button">'+docIcon+'<span>Təlimat</span></button>'+(o.payment?.preventRepeat?(o.payment.resumeUrl?'<a data-native-navigation href="'+esc(o.payment.resumeUrl)+'">Ödənişə davam et</a>':'<button type="button" data-check-payment>Vəziyyəti yoxla</button>'):'<button type="button" data-buy-again="'+i+'"'+(!x.repeat?' disabled title="Bu paket hazırda satışda deyil"':'')+'>'+repeatIcon+'Yenidən al</button>')+'</div></div>'+cancelledNote+(delivered?expiryBar(x.expiresOn):'')+'<div class="browser-order-instructions" hidden>'+(delivered?'<h3>Alınmış hesablar</h3>'+delivered:fullyCancelled?'':'<p>'+emptyMessage+'</p>')+'<span role="status" data-line-feedback></span></div></section>';
   }).join('');
   const total=o.amount==null?'—':esc(money(o.amount));
   const documentSection=o.documentAvailable?'<section class="order-document-section" data-order-document><div class="order-document-actions"><a data-native-navigation class="order-document-download" href="/api/payments/my-orders/'+encodeURIComponent(o.id)+'/document.pdf" download="MirPanel-sifaris-'+String(o.orderCode).replace(/[^a-zA-Z0-9-]/g,'')+'.pdf">'+downloadIcon+'<span>Sənəd (PDF)</span></a></div><details class="order-document-accepted"><summary>'+docIcon+'<span>Sifarişdən əvvəl qəbul etdiklərim</span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><div class="order-document-content" aria-live="polite"></div></details></section>':'';
-  const partial=o.fulfillmentStatus==='partial'||o.status==='preparing'&&(o.deliveries||[]).some(d=>d.quantity>0);
-  const summaryStatus=partial?'partial':o.status,summaryLabel=o.payment?.label?o.payment.label:o.fulfillmentHold?'Ləğv müraciəti':o.paymentState==='pending'?'Ödənişin nəticəsi gözlənilir':o.paymentState==='paid'&&o.status==='preparing'?'Ödəniş qəbul edildi — hesab hazırlanır':o.paymentState==='paid'&&o.status==='completed'?'Təhvil verildi':partial?'Qismən təhvil verildi':o.supplierProcessing?'İcra olunur':statuses[o.status]||'Status məlum deyil';
-  return '<details class="browser-order" data-order-id="'+esc(o.id)+'" data-order-code="'+esc(o.orderCode)+'"><summary class="browser-order-header">'+photos(o,items)+'<div class="browser-order-heading"><div class="browser-order-meta"><span class="browser-order-status" data-status="'+esc(summaryStatus)+'">'+(o.status==='completed'?completedIcon:icons[o.status]?'<span'+(['preparing','approved'].includes(o.status)?' class="order-preparing-icon"':'')+' aria-hidden="true">'+icons[o.status]+'</span> ':'')+esc(summaryLabel)+'</span><span class="browser-order-code">№ '+esc(o.orderCode)+'</span><time>'+esc(date(o.createdAt))+'</time></div><strong>'+esc(o.product)+'</strong></div><strong class="browser-order-price">'+total+'</strong><svg class="browser-order-arrow" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary><div class="browser-order-items">'+rows+cancellationInfo(o)+'</div><div class="browser-order-actions browser-order-footer"><div class="browser-order-total"><span>Cəmi</span><strong class="browser-order-price">'+total+'</strong></div>'+(o.receiptAvailable?'<button type="button" data-receipt="'+esc(o.id)+'">Qəbzə bax</button>':'')+'</div>'+documentSection+'</details>';
+  const summaryStatus=presentation.state,summaryLabel=presentation.label;
+  return '<details class="browser-order" data-order-id="'+esc(o.id)+'" data-order-code="'+esc(o.orderCode)+'"><summary class="browser-order-header">'+photos(o,items)+'<div class="browser-order-heading"><div class="browser-order-meta"><span class="browser-order-status" data-status="'+esc(summaryStatus)+'">'+(summaryStatus==='completed'?completedIcon:presentation.simple?'<span class="order-preparing-icon" aria-hidden="true">⏳</span> ':'')+esc(summaryLabel)+'</span><span class="browser-order-code">№ '+esc(o.orderCode)+'</span><time>'+esc(date(o.createdAt))+'</time></div><strong>'+esc(o.product)+'</strong></div><strong class="browser-order-price">'+total+'</strong><svg class="browser-order-arrow" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary><div class="browser-order-items">'+rows+cancellationInfo(o)+'</div><div class="browser-order-actions browser-order-footer"><div class="browser-order-total"><span>Cəmi</span><strong class="browser-order-price">'+total+'</strong></div>'+(o.receiptAvailable?'<button type="button" data-receipt="'+esc(o.id)+'">Qəbzə bax</button>':'')+'</div>'+documentSection+'</details>';
  }
 
  root.addEventListener('error',e=>{if(e.target.matches?.('.browser-order-image img'))e.target.hidden=true;},{capture:true,signal:life.signal});
