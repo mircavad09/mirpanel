@@ -1871,6 +1871,8 @@ html body.product-page-document #productPageView.product-page-root:is(.detail-v2
 .product-page-root .product-plan-scroll-controls button:disabled{opacity:.25;cursor:default}
 .product-page-root .product-plan-more{display:block;width:100%;height:32px;padding:4px;border:0;background:transparent;color:#d5c184;font:500 12px/1.4 system-ui;cursor:pointer}
 .product-page-root .product-plan-scroll [hidden]{display:none!important}
+/* An unavailable badge can be appended outside the metadata by the stock reader. */
+html body.product-page-document #productPageView #pp-plans-container .pp-plan-label:not(.active)>[data-inventory-plan]{display:none!important}
 .product-page-root .product-plan-scroll :is(button,.pp-plan-label):focus-visible{outline:2px solid #ffe376;outline-offset:-2px}
 @media(hover:hover){.product-page-root .product-plan-scroll .pp-plan-label:not(.active):hover{background:#29271d!important;border-color:#aa8b36!important}}
 @media(prefers-reduced-motion:reduce){.product-page-root .product-plan-scroll *{scroll-behavior:auto!important;animation:none!important;transition:none!important}}

@@ -1,5 +1,16 @@
 (function () {
   let activeRoot=null,scope=null;
+  let planScrollModule;
+  function mountPackageViewport(container,signal){
+    // Scrolling is independent of the price/summary enhancement imports.
+    const load=attempt=>{
+      if(signal.aborted||!container?.isConnected)return;
+      if(!planScrollModule)planScrollModule=import('/product-plan-scroll.mjs?v=package-recovery-20261129'+(attempt?'&retry=1':'')).catch(error=>{planScrollModule=null;throw error;});
+      void planScrollModule.then(m=>{if(!signal.aborted&&container.isConnected)m.mountPlanScroll(container,{signal});}).catch(()=>{
+        if(!attempt&&!signal.aborted){const timer=setTimeout(()=>load(1),250);signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});}
+      });
+    };load(0);
+  }
   function disposeProductPage(){
     scope?.abort();scope=null;activeRoot=null;
     window.mirpanelResetProductSelection?.();
@@ -190,6 +201,7 @@
     if (similarList && staticSimilarMarkup) similarList.innerHTML = staticSimilarMarkup;
     document.querySelector("[data-static-product-plans]")?.setAttribute("hidden", "");
     document.getElementById("pp-plans-container")?.removeAttribute("hidden");
+    mountPackageViewport(document.getElementById('pp-plans-container'),signal);
     let product = null;
     try {
       if (typeof DATA !== "undefined" && Array.isArray(DATA.products)) {
@@ -374,7 +386,6 @@
     if (!rows.some(row=>row.classList.contains('active') && !row.hidden)) rows.find(row=>!row.hidden)?.click();
     update();
     window.MirpanelInventory?.paint?.();
-    import('/product-plan-scroll.mjs?v=compact-packages-1').then(m=>{if(!signal.aborted&&container.isConnected)m.mountPlanScroll(container,{signal});}).catch(()=>{/* Native package selection remains available. */});
     const number = new Intl.NumberFormat('az-AZ');
     let loading = false;
     async function refreshSales() {

@@ -1,8 +1,13 @@
 // Presentation only. Selection continues through the existing row click handler.
+const mounted=new WeakMap();
 export function mountPlanScroll(container,{signal}={}){
- if(!container||container.dataset.planScroll)return;
+ if(!container||signal?.aborted||mounted.has(container))return;
+ // A retired DOM marker is not proof of live listeners after navigation.
+ const previous=container.parentElement;
+ if(previous?.classList.contains('product-plan-scroll'))previous.replaceWith(container);
  container.dataset.planScroll='true';
  const shell=document.createElement('div');shell.className='product-plan-scroll';
+ mounted.set(container,shell);
  container.before(shell);shell.append(container);
  const rail=document.createElement('div');rail.className='product-plan-scroll-controls';
  const button=(label,text)=>{const b=document.createElement('button');b.type='button';b.setAttribute('aria-label',label);b.textContent=text;return b;};
@@ -35,7 +40,7 @@ export function mountPlanScroll(container,{signal}={}){
   }else{width=0;container.style.removeProperty('--package-viewport');}
   indicators();
  }
- function schedule(){cancelAnimationFrame(frame);frame=requestAnimationFrame(measure);}
+ function schedule(){if(signal?.aborted)return;cancelAnimationFrame(frame);frame=requestAnimationFrame(measure);}
  function move(direction){container.scrollBy({top:direction*Math.max(48,container.clientHeight*.78),behavior:reduced()?'instant':'smooth'});}
  up.onclick=()=>move(-1);down.onclick=more.onclick=()=>move(1);
  container.addEventListener('scroll',indicators,{passive:true,signal});
@@ -56,8 +61,9 @@ export function mountPlanScroll(container,{signal}={}){
   if(r.top<b.top)container.scrollTop-=b.top-r.top+4;else if(r.bottom>b.bottom)container.scrollTop+=r.bottom-b.bottom+4;
  },{signal});
  container.addEventListener('keydown',e=>{if(!['Home','End'].includes(e.key)||!e.target.closest('.pp-plan-label'))return;const rows=visible().filter(n=>n.getAttribute('aria-disabled')!=='true'),next=e.key==='Home'?rows[0]:rows.at(-1);if(next){e.preventDefault();next.click();next.focus({preventScroll:true});}},{signal});
- const resize=new ResizeObserver(schedule);resize.observe(container);
+ const resize=new ResizeObserver(schedule);resize.observe(container);for(const row of visible())resize.observe(row);
  const changes=new MutationObserver(schedule);changes.observe(container,{subtree:true,attributes:true,attributeFilter:['hidden','class','aria-disabled'],childList:true});
- signal?.addEventListener('abort',()=>{resize.disconnect();changes.disconnect();cancelAnimationFrame(frame);cancelAnimationFrame(selectionFrame);},{once:true});
+ signal?.addEventListener('abort',()=>{resize.disconnect();changes.disconnect();cancelAnimationFrame(frame);cancelAnimationFrame(selectionFrame);mounted.delete(container);delete container.dataset.planScroll;container.style.removeProperty('--package-viewport');if(container.parentElement===shell)shell.replaceWith(container);},{once:true});
+ document.fonts?.ready.then(schedule);
  measure();
 }
