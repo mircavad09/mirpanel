@@ -12,6 +12,7 @@ import {safeCalendarDate} from './payment-order-lifecycle.mjs';
 import {orderGuideFor} from './order-guide.mjs';
 import {renewalProductAllowed} from './community/renewal-product.mjs';
 import {orderCancellationInfo,publicCancellationReason} from './order-cancellation-info.mjs';
+import {orderRefundView} from './order-refund-view.mjs';
 const denied=()=>Object.assign(Error('Sifarişlərinizi görmək üçün hesabınıza daxil olun.'),{status:401});
 const planLabel=p=>p.label||p.name||(p.months?p.months+' aylıq':'Plan');
 const normalized=v=>String(v??'').normalize('NFC').trim().replace(/\s+/g,' ').toLocaleLowerCase('az');
@@ -51,6 +52,7 @@ export function createAccountOrders({security,store,resolve}){
    const [deliveries,catalog,supplierProgress]=await Promise.all([s.deliveries?.(page.map(o=>o.id)),catalogRequest,s.supplierProgress?.(page.map(o=>o.id))]);
    const terminal=page.filter(o=>['cancelled','rejected','expired'].includes(customerStatus(o,deliveries||[]))||o.fulfillment_cancellation);
    if(s.cancellationEvidence){const evidence=await s.cancellationEvidence(terminal.map(o=>o.id));for(const o of terminal)o.cancellation_audit=evidence.get(o.id)||o.cancellation_audit;}
+   let refundEvidence;if(s.refundEvidence)try{refundEvidence=await s.refundEvidence(terminal.map(o=>o.id));}catch{refundEvidence=new Map();}
    const products=new Map((catalog?.products||[]).map(p=>[p.id,p]));
    const flows=!deliveries&&page.length&&store.workforceOrders?await store.workforceOrders(page.map(o=>o.id)):new Map();
    const result={accountId:s.userId,orders:page.map(o=>{
@@ -73,6 +75,7 @@ export function createAccountOrders({security,store,resolve}){
    for(const order of result.orders){
     const original=page.find(o=>o.id===order.id);order.documentAvailable=!!original&&documentPaid(original)&&['preparing','completed'].includes(order.status);
     order.cancellationInfo=original?orderCancellationInfo(original,order.status):null;
+    if(order.cancellationInfo&&s.refundEvidence){order.refund=orderRefundView(original,refundEvidence?.get(order.id));if(original.fulfillment_cancellation)order.statusMessage=(original.fulfillment_cancellation.full?'Sifarişiniz ləğv edildi.':'Təhvil verilməyən məhsullar ləğv edildi.')+' '+order.refund.message;}
     if(order.cancellation)order.cancellation.reason=publicCancellationReason(order.cancellation.reason);
     if(order.cancellationInfo){if(original.payment_confirmed===true||['approved','completed'].includes(original.status))order.paymentConfirmed=true;else if(original.checkout_snapshot?.epointPayment&&original.payment_confirmed===false)order.paymentConfirmed=false;}
     if(order.status==='preparing'&&order.deliveries.length){order.fulfillmentStatus='partial';order.statusMessage='Qismən təhvil verildi. Qalan məhsullar hazırlanır.';}

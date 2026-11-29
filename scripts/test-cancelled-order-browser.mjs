@@ -59,6 +59,14 @@ for(const engine of [chromium,webkit])for(const width of [320,390,430,1440]){
   assert((await first.locator('.browser-order-cancellation-reason').innerText()).includes('Ünvanı yoxlayın'));
   assert((await first.innerText()).includes('Spotify Premium'));assert((await first.innerText()).includes('5,49'));
   await page.evaluate(()=>window.failInputs=false);await first.getByRole('button',{name:'Yenidən cəhd et',exact:true}).click();await first.getByText('spotify-product@example.test',{exact:true}).waitFor();
+
+  await page.evaluate(()=>{window.disposeTest();const o=window.testOrders[0];o.status='cancelled';o.paymentConfirmed=false;o.payment={state:'cancelled',label:'Sifariş ödənişi ləğv edilib'};delete o.cancellation;o.cancellationInfo={code:'provider_cancelled',source:'verified-provider-status',reason:'Ödəniş provayderdə ləğv edilib.',at:'2026-11-28T14:52:38.905Z'};o.refund={state:'not_created_unconfirmed',destination:null,message:'Geri qaytarma qeydi yoxdur. Ödəniş təsdiqlənmədiyindən avtomatik qaytarma yaradılmayıb.'};window.disposeTest=window.mountBrowserOrders({profile:true,api:window.testApi});});
+  await first.waitFor();if(!await first.evaluate(n=>n.open))await first.locator('summary').click();
+  await first.getByRole('heading',{name:'Ödəniş cəhdi ləğv edilib',exact:true}).waitFor();await first.getByText('spotify-product@example.test',{exact:true}).waitFor();
+  assert((await first.locator('.browser-order-refund').innerText()).includes('avtomatik qaytarma yaradılmayıb'));assert(!(await first.innerText()).includes('balansınıza qaytarılıb'));
+  assert((await first.locator('.browser-order-cancellation-date').innerText()).includes('28.11.2026 18:52'));
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  if(engine===chromium&&[390,1440].includes(width))await page.screenshot({path:out+'/unpaid-refund-'+width+'.png',fullPage:true});
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('mirpanel:account',{detail:null})));await page.getByText('Sifarişlərinizi görmək üçün hesabınıza daxil olun.',{exact:true}).waitFor();assert.equal(await page.locator('[data-customer-inputs] input').count(),0);
   assert.deepEqual(errors,[]);results.push({engine:engine.name(),width,passed:true,mode:live?'live assets, isolated data':'local isolated',realOrdersChanged:0});console.log(JSON.stringify(results.at(-1)));
  }finally{await browser.close();}
