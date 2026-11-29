@@ -282,7 +282,7 @@ export async function mountShop({root, call, alive}) {
   }
   function load(openIntent = true) {
     if(loading)return loading.then(()=>load(openIntent));
-    return loading = fetchList(openIntent).finally(() => { loading = null; });
+    return loading = fetchList(openIntent).catch(e=>{const warning=el('p','Ödəniş hesabatı yüklənmədi. Köhnə məbləğlər cari nəticə kimi göstərilmir.','topupError');warning.setAttribute('role','alert');report.replaceChildren(warning);throw e;}).finally(() => { loading = null; });
   }
   const poll = () => { if (!busy && !rejectionDialog?.open && !receiptDialog?.open && !list.contains(document.activeElement)) void load(false).then(() => { if (!busy && !(target && intent && !opened)) error.textContent = ""; }).catch(e => { if (!stopped) error.textContent = e.message; }); };
   window.addEventListener('admin-topup-poll', poll);

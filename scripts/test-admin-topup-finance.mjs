@@ -25,6 +25,8 @@ try{
  assert.equal(Number((await pool.query("select count(*) n from mirpanel_community.wallet_ledger where request_id=$1",[ids.apple])).rows[0].n),1);checks++;
  await assert.rejects(pool.query("insert into mirpanel_community.topup_finance_facts(source,operation_id,event_id,kind,cents,occurred_at,evidence) values('epoint',$1,'fee-1','fee',99,now(),'Duplicate')",[ids.actual]),{code:'23505'});await assert.rejects(pool.query("update mirpanel_community.topup_fee_tariffs set basis_points=999"),/TOPUP_FINANCE_IMMUTABLE/);checks+=2;
  const unchanged=await adminTopupReport(pool,{id:ids.actual});assert.equal(unchanged.topups[0].fee_cents,15);checks++;
+ const readOnlyPool={connect:async()=>{const c=await pool.connect();return {query:(sql,values)=>{assert.match(sql.trim(),/^(select|with|begin isolation level repeatable read read only|commit|rollback)\b/i,'Report reads cannot install schemas, allocate numbers, or alter money records');return c.query(sql,values);},release:()=>c.release()};}};
+ const readOnly=await adminTopupReport(readOnlyPool,{id:ids.actual});assert.equal(readOnly.topups[0].fee_cents,15);checks++;
  await fs.mkdir('outputs',{recursive:true});await fs.writeFile('outputs/topup-finance-fixture.json',JSON.stringify(report,null,2));
  await pool.query("insert into mirpanel_community.topup_finance_facts(source,operation_id,event_id,kind,cents,occurred_at,evidence) values('epoint',$1,'refund-2','refund',400,'2026-11-24T00:00:00Z','Synthetic full refund remainder')",[ids.actual]);const refunded=await adminTopupReport(pool,{id:ids.actual});assert.equal(refunded.topups[0].status,'refunded');assert.equal(refunded.topups[0].net_cents,-10);checks+=2;
  // A provider failure must take precedence over an uncredited intent's initial state.
