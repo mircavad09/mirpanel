@@ -262,7 +262,7 @@
       link.style.setProperty('--banner-focus',['left','right'].includes(banner.focus)?banner.focus:'center');
       if (href) {
         link.href = href;
-        if(productRequest)link.classList.add('product-request-banner');
+        if(productRequest){link.classList.add('product-request-banner');link.dataset.nativeNavigation='';}
         let start=null,dragged=false,lastClick=-Infinity;
         link.addEventListener('pointerdown',event=>{start={x:event.clientX,y:event.clientY};dragged=false;},{passive:true});
         link.addEventListener('pointermove',event=>{if(start && Math.hypot(event.clientX-start.x,event.clientY-start.y)>10)dragged=true;},{passive:true});
@@ -311,6 +311,7 @@
   }
 
   if(new URLSearchParams(location.search).get('productRequest')==='1')void import('/product-request.js?v=20261129').then(m=>m.openProductRequest());
+  window.addEventListener('mirpanel:route-ready',event=>{if(event.detail?.path==='/'&&new URLSearchParams(location.search).get('productRequest')==='1')void import('/product-request.js?v=20261129').then(m=>m.openProductRequest());});
 
   function showBannerFailure(){
     const layout=document.getElementById('homeHero');if(!layout||layout.querySelector('[data-media-retry]'))return;
