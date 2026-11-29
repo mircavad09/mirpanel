@@ -6,6 +6,7 @@ import {supportFile} from './support-media.mjs';
 import {readFile} from 'node:fs/promises';
 import {randomUUID,createHash,randomBytes} from 'node:crypto';
 import {isOwner} from './owner-auth.mjs';
+import {requireAllowed} from './group-control.mjs';
 const S='mirpanel_community.',fail=(status,message)=>Object.assign(Error(message),{status});
 const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(x);
 const seq=x=>/^\d{1,18}$/.test(String(x||'0'))?String(x||'0'):'0';
@@ -51,7 +52,28 @@ async function media(c,t,action,b,q,uploader){
 export async function supportCustomer(pool,identity,action,b={},q={}){
  await ensurePrivateSupport(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='8s'");
  const cfg=await config(c);let result;if(identity.guestHash&&!identity.userId)await c.query('select pg_advisory_xact_lock(hashtextextended($1,927001))',[identity.guestHash]);
- if(action==='session'){
+ if(action==='product-request'){
+  if(!identity.userId)throw fail(401,'Sorğu göndərmək üçün daxil olun və ya qeydiyyatdan keçin.');
+  await requireAllowed(c,identity.userId);
+  if(!uuid(b.clientId)||typeof b.productName!=='string'||typeof(b.note??'')!=='string')throw fail(400,'Məhsulun adını yazın.');
+  const name=b.productName.trim(),note=(b.note||'').trim();
+  if(!name||name.length>160||note.length>1000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(name+note))throw fail(400,'Məhsul adı 1–160, qeyd isə maksimum 1000 simvol olmalıdır.');
+  const hash=createHash('sha256').update(JSON.stringify(['product_request',name,note])).digest('hex');
+  await c.query('select pg_advisory_xact_lock(hashtextextended($1,927001))',[identity.userId]);
+  const old=(await c.query(`select * from ${S}support_product_requests where user_id=$1 and client_id=$2`,[identity.userId,b.clientId])).rows[0];
+  if(old){if(old.request_hash!==hash)throw fail(409,'Sorğu açarı başqa məlumat üçün istifadə edilib.');result={...await transcript(c,await owned(c,identity,old.thread_id)),acceptedClientId:b.clientId,productRequestId:old.id,replayed:true};}
+  else{
+   let t=(await c.query(`select * from ${S}support_threads where user_id=$1 and status<>'closed' order by updated_at desc limit 1 for update`,[identity.userId])).rows[0];
+   if(!t){t=(await c.query(`insert into ${S}support_threads(id,user_id) values($1,$2) returning *`,[randomUUID(),identity.userId])).rows[0];await message(c,t,'bot',SUPPORT_WELCOME);}
+   await c.query('select pg_advisory_xact_lock(92700112)');
+   if(Number((await c.query(`select count(*) n from ${S}support_messages where thread_id=$1 and sender='customer' and created_at>clock_timestamp()-interval '1 minute'`,[t.id])).rows[0].n)>=20)throw fail(429,'Çox sürətli yazırsınız. Bir qədər gözləyin.');
+   const saved=await message(c,t,'customer','Məhsul sorğusu\nMəhsul: '+name+(note?'\nQeyd: '+note:''),b.clientId,null,hash),id=randomUUID();
+   await c.query(`insert into ${S}support_product_requests(id,user_id,client_id,thread_id,message_id,product_name,note,request_hash) values($1,$2,$3,$4,$5,$6,$7,$8)`,[id,identity.userId,b.clientId,t.id,saved.id,name,note,hash]);
+   if(t.mode==='bot'){t.mode='waiting';t.status='waiting';}
+   await c.query(`update ${S}support_threads set mode=$2,status=$3,updated_at=clock_timestamp() where id=$1`,[t.id,t.mode,t.status]);
+   result={...await transcript(c,t),acceptedClientId:b.clientId,productRequestId:id};
+  }
+ }else if(action==='session'){
   const threads=(await c.query(`select * from ${S}support_threads where (user_id=$1 or (user_id is null and guest_hash=$2)) order by (status<>'closed') desc,updated_at desc limit 30`,[identity.userId,identity.guestHash])).rows;
   const t=q.id?await owned(c,identity,q.id):threads[0];
   const unread=Number((await c.query(`select count(*) n from ${S}support_messages m join ${S}support_threads t on t.id=m.thread_id where (t.user_id=$1 or (t.user_id is null and t.guest_hash=$2)) and m.sender='staff' and m.seq>t.customer_read_seq`,[identity.userId,identity.guestHash])).rows[0].n);

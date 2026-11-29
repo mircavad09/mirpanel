@@ -30,6 +30,7 @@
   else{panel.classList.remove('is-open');if(matchMedia('(prefers-reduced-motion: reduce)').matches)finishClose();else timer=setTimeout(finishClose,220);}}
  document.getElementById('aiSupportMinimize').onclick=()=>setOpen(false);document.getElementById('aiSupportMaximize').onclick=e=>{const expanded=panel.classList.toggle('is-maximized');e.currentTarget.setAttribute('aria-pressed',String(expanded));e.currentTarget.setAttribute('aria-label',expanded?'Əvvəlki ölçü':'Söhbəti böyüt');};
  toggle.addEventListener('click',()=>setOpen(!opened));close.addEventListener('click',()=>setOpen(false));backdrop.addEventListener('click',()=>setOpen(false));
+ window.addEventListener('mirpanel:support-thread',()=>queueMicrotask(()=>setOpen(true)));
  window.addEventListener('mirpanel:route-leave',()=>{if(opened){opened=false;window.dispatchEvent(new CustomEvent('mirpanel:support-open',{detail:false}));clearTimeout(timer);toggle.setAttribute('aria-expanded','false');finishClose();}});
  panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();setOpen(false);}if(e.key==='Tab'){const items=[...panel.querySelectorAll('button:not(:disabled),a[href],textarea,[tabindex="0"],summary')].filter(n=>n.getClientRects().length),first=items[0],last=items.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}});
  window.visualViewport?.addEventListener('resize',viewport);window.visualViewport?.addEventListener('scroll',viewport);
