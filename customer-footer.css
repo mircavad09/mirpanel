@@ -27,3 +27,20 @@ html:not(.community-chat-screen) body:has(#customerFooter) :is(#communityApp,#sh
 #customerFooter .customer-footer-methods li{margin:0;border:1px solid #3f3a2b;border-radius:8px;padding:3px 8px;font-weight:650}
 .customer-footer-end{display:flex;flex-wrap:wrap;gap:14px;border-top:1px solid #333;margin-top:28px;padding-top:14px;color:#c6c1b8;font-size:13px}
 @media(max-width:760px){#customerFooter{padding:24px 16px calc(138px + env(safe-area-inset-bottom));margin-top:20px}.customer-footer-columns{grid-template-columns:1fr;gap:18px}.customer-footer-support{gap:12px}.customer-footer-facts li{min-width:0}}
+#customerFooter .customer-footer-icon{display:inline-block;flex:0 0 20px;width:20px;height:20px;color:#e4bd50;vertical-align:middle}
+#customerFooter :is(h2,strong,a,button,p,.customer-footer-columns li):has(>.customer-footer-icon){display:flex;align-items:center;gap:9px;min-width:0}
+#customerFooter :is(h2,strong,a,button,p,.customer-footer-columns li)>span{min-width:0;overflow-wrap:anywhere}
+#customerFooter .customer-footer-facts strong{align-items:flex-start;line-height:1.45}
+#customerFooter .customer-footer-facts .customer-footer-icon{color:#40d99a;margin-top:1px}
+#customerFooter .customer-footer-facts small{margin:6px 0 0 29px}
+#customerFooter .customer-footer-columns li{align-items:flex-start}
+#customerFooter .customer-footer-columns a{width:fit-content}
+#customerFooter .customer-footer-cta{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;border:1px solid #e6ba39;font:inherit;font-weight:700;cursor:pointer;box-shadow:0 4px 16px #d3a92820}
+#customerFooter .customer-footer-cta .customer-footer-icon{color:currentColor}
+#customerFooter .customer-footer-cta:hover{background:#ffe16c}
+#customerFooter .customer-footer-cta:focus-visible{outline:2px solid #ffe16c;outline-offset:4px}
+#customerFooter .customer-footer-request{font-size:13px;color:#c4bda8;margin-top:4px}
+#customerFooter .customer-footer-methods li{display:inline-flex;align-items:center;gap:6px;font-size:13px}
+#customerFooter .customer-footer-methods .customer-footer-icon{width:16px;height:16px;flex-basis:16px}
+#customerFooter [hidden]{display:none!important}
+@media(max-width:430px){#customerFooter .customer-footer-support{padding:16px}#customerFooter .customer-footer-support h2{font-size:18px}#customerFooter .customer-footer-support div{flex-basis:100%}#customerFooter .customer-footer-facts{grid-template-columns:1fr}#customerFooter .customer-footer-support p{align-items:flex-start}}
