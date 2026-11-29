@@ -344,6 +344,7 @@
     return `<div class="paymentMonthlyMetric"><small>Tamamlanmış sifariş</small><strong>${Number(report.completedCount || 0)}</strong></div>
       <div class="paymentMonthlyMetric"><small>Ümumi satış</small><strong>${money(report.revenue)}</strong></div>
       <div class="paymentMonthlyMetric"><small>Məhsul mayası</small><strong>${reportCostLabel(report)}</strong></div><div class="paymentMonthlyMetric"><small>Ödəniş komissiyası</small><strong>${money(report.paymentFee||0)}</strong></div>
+      <div class="paymentMonthlyMetric"><small>Geri qaytarılan</small><strong>${money(report.refund||0)}</strong></div>
       <div class="paymentMonthlyMetric ${Number(report.profit) < 0 ? "bad" : ""}"><small>Xalis mənfəət</small><strong>${reportProfitLabel(report)}</strong></div>`;
   }
 
@@ -351,7 +352,7 @@
     const products = report?.products || [];
     const plans = report?.plans || [];
     const methods = (report?.paymentMethods || []).slice(0, 12);
-    const amounts=item=>`Satış ${money(item.revenue)} · Maya ${reportCostLabel(item)} · Komissiya ${money(item.paymentFee||0)} · Xalis mənfəət ${reportProfitLabel(item)}`;
+    const amounts=item=>`Satış ${money(item.revenue)} · Maya ${reportCostLabel(item)} · Komissiya ${money(item.paymentFee||0)} · Geri qaytarılan ${money(item.refund||0)} · Xalis mənfəət ${reportProfitLabel(item)}`;
     return `<div class="paymentMonthlyBreakdown"><b>Məhsullar üzrə hesabat</b>${products.length ? products.map((item) => `<span>${escp(item.title)} · ${Number(item.count)} satış · ${amounts(item)}</span>`).join("") : "<span>—</span>"}</div>
       <div class="paymentMonthlyBreakdown"><b>Planlar üzrə hesabat</b>${plans.length ? plans.map((item) => `<span>${escp(item.productTitle)} · ${escp(item.planName)} · ${Number(item.count)} satış · ${amounts(item)}</span>`).join("") : "<span>—</span>"}</div>
       <div class="paymentMonthlyBreakdown"><b>Ödəniş üsulu üzrə satış</b>${methods.length ? methods.map((item) => `<span>${escp(item.label)} · ${Number(item.count)} satış · ${money(item.revenue)}</span>`).join("") : "<span>—</span>"}</div>`;
@@ -366,10 +367,14 @@
   }
 
   async function loadMonthlyReports() {
+    const select=$p('paymentMonthlyArchiveMonth');
+    try{
     const result = await paymentApi("/api/admin/payment-monthly-reports");
     paymentState.monthlyReports.current = result.current || null;
     paymentState.monthlyReports.archives = result.archives || [];
     renderMonthlyReports();
+    if(select)select.disabled=false;
+    }catch(error){if(select){select.disabled=true;select.innerHTML='<option>Arxiv yüklənmədi</option>';}throw error;}
   }
 
   function syncOrderFilterControls() {
@@ -468,7 +473,8 @@
     const host = $p("paymentCurrentMonthReport"); const breakdown = $p("paymentCurrentMonthBreakdown");
     const label = $p("paymentCurrentMonthLabel"); const title = $p("paymentReportTitle");
     if (!host) return;
-    const stats = paymentState.orderMeta.statistics || {};
+    const stats = paymentState.orderMeta.statistics;
+    if(!stats||paymentState.reportError){host.innerHTML='<div class="warningBox" role="alert">Hesabat yüklənmədi. Göstərilən köhnə siyahı cari filtrin nəticəsi deyil.</div>';if(breakdown)breakdown.innerHTML="";return;}
     if (!["today", "all"].includes(paymentState.orderQuery.tab)) { host.innerHTML = ""; if (breakdown) breakdown.innerHTML = ""; return; }
     host.innerHTML = reportPrimaryMarkup({ ...stats, completedCount: stats.count }) +
       (stats.missingCostCount ? `<div class="warningBox">Maya məlum deyil: ${Number(stats.missingCostCount)} sifariş.${paymentState.orderMeta.missingCosts?.length?`<ul>${paymentState.orderMeta.missingCosts.map(row=>`<li>№ ${escp(row.orderCode)} — ${escp(row.reasons.join(' ')||'Sifarişin başqa paketinin maya qeydi yoxdur.')}</li>`).join('')}</ul>`:''}</div>` : "") +
@@ -477,6 +483,8 @@
     const today = paymentState.orderMeta.appliedFilters?.period === "today";
     if (title) title.textContent = today ? "Bu günün hesabatı" : "Filtr üzrə maliyyə hesabatı";
     if (label) label.textContent = today ? "Bakı vaxtı ilə bu gün tamamlanan sifarişlər" : `${fullDateLabel(paymentState.orderMeta.appliedFilters?.dateFrom)} – ${fullDateLabel(paymentState.orderMeta.appliedFilters?.dateTo)} · Bakı vaxtı`;
+    const scope=paymentState.orderMeta.reportScope;
+    if(label&&scope)label.textContent+=(scope.listedCount!==scope.completedCount?` · Siyahıda ${scope.listedCount}: ${scope.completedCount} tamamlanmış, ${scope.cancelledCount} ləğv, ${scope.pendingCount} təhvil gözləyən.`:'')+' Satış qaytarmalar çıxıldıqdan sonradır; ləğv üzrə saxlanmış komissiya xərcdə qalır.';
   }
 
   function bakuOrderDay(value) {
@@ -710,9 +718,11 @@
       if(result.permissions?.fields)for(const order of result.orders||[]){
         if(Array.isArray(order.fieldLines))fieldCache.set(order.id,{lines:order.fieldLines});
       }
-      paymentState.orders = result.orders || [];
+      if(!Array.isArray(result.orders)||!result.statistics||!result.pagination)throw Error("Hesabat cavabı natamamdır. Yenidən cəhd edin.");
+      paymentState.reportError=false;
+      paymentState.orders = result.orders;
       paymentState.permissions = result.permissions || {};
-      paymentState.orderMeta = { counts: fromCache ? paymentState.orderMeta.counts : result.counts || {}, statistics: result.statistics || {}, missingCosts:result.missingCosts||[],pagination: result.pagination || {}, filters: result.filters || {}, appliedFilters: result.appliedFilters || {}, selection: result.selection || { ids: [], total: 0 } };
+      paymentState.orderMeta = { counts: fromCache ? paymentState.orderMeta.counts : result.counts || {}, statistics: result.statistics || {}, missingCosts:result.missingCosts||[],reportScope:result.reportScope,pagination: result.pagination || {}, filters: result.filters || {}, appliedFilters: result.appliedFilters || {}, selection: result.selection || { ids: [], total: 0 } };
       renderOrders(background);
       visibleOrderPage = key;
       list?.setAttribute("data-order-page", key);
@@ -764,6 +774,7 @@
       if (status) status.textContent = result.liveWindow?.anchorMissing?'Baxılan sifariş bu filtrdən çıxıb. Yaxın mövqe qorundu.':`${paymentState.orderMeta.pagination.total || 0} nəticə göstərilir.`;
     } catch (error) {
       if (requestSequence !== paymentState.orderRequestSequence || revision !== orderRevision) return;
+      paymentState.reportError=true;renderStatistics();
       if (status) status.textContent=error.message||'Sifarişlər yüklənmədi.';
       const retry=document.createElement("button");
       retry.className="btn";

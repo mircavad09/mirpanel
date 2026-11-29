@@ -16,7 +16,7 @@ assert.match(migration, /cost_price_snapshot/);
 assert.match(migration, /profit_snapshot/);
 assert.match(migration, /date_trunc\('month', public\.payment_baku_date\(\)\)/);
 assert.match(store, /async monthlyReports\(\)/);
-assert.match(store, /archive_due_payment_monthly_reports/);
+assert.doesNotMatch(store.slice(store.indexOf('async monthlyReports()'),store.indexOf('async workforceOrders')), /rpc\(/,'Archive selector must read saved archives without creating/rebuilding snapshots');
 assert.match(api, /\/api\/admin\/payment-monthly-reports/);
 assert.match(template, /data-payment-order-tab="pending"/);
 assert.match(template, /Aylıq arxiv/);
