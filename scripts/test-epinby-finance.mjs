@@ -34,7 +34,7 @@ assert.equal(reportOrderFinance(row,0,new Map([[0,[units.get(0)[0]]]])).cost_pri
 const cheap=price('0.004','AZN','supplier_charge');
 const tiny=()=>reportOrderFinance({status:'completed',completed_at:row.completed_at,amount:'1.00',quantity:1},0,new Map([[0,[delivery(0,{supplier_charge:cheap})]]]));
 assert.equal(tiny().cost_price_snapshot,'0.00');
-assert.equal(durationStatistics([tiny(),tiny()],{completeCosts:true}).cost,'0.01');
+assert.equal(durationStatistics([tiny(),tiny()],{completeCosts:true}).cost,'0.00');
 const catalog={products:[{id:'free_fire',plans:[{id:'epinby_684',price:7.54,supplier:{provider:'epinby',productId:684,type:'TOPUP',fields:[{key:'player_id',required:true}]}}]}]};
 const newCost=price('5.25','USD','catalog');
 assert.equal(catalogCostRows(catalog,[],new Map([[684,newCost]]))[0].costAmount,'8.93');

@@ -1,6 +1,5 @@
 import { bakuDate } from "./payment-order-lifecycle.mjs";
 import { aggregateSnapshotRows, centsToMoney, decimalToCents, normalizeFinancialStatistics } from "./payment-order-report.mjs";
-import {displayMoney,exactMoney} from './epinby-finance.mjs';
 
 // Persisted duration wins. Parsing is only for orders created before that field existed.
 export function orderDuration(row = {}) {
@@ -39,10 +38,9 @@ export function durationStatistics(rows = [], { includeMethods = false, complete
     const missingCostCount = items.length - known.length;
     const totals = aggregateSnapshotRows(items);
     if (completeCosts) {
-      const exactCost=items.reduce((sum,row)=>sum+(row.exactKnownCost??exactMoney(row.known_cost_snapshot ?? row.cost_price_snapshot)),0n);
-      totals.cost = displayMoney(exactCost);
-      totals.profit = missingCostCount ? null : displayMoney(exactMoney(totals.revenue)-exactCost-exactMoney(totals.paymentFee||0));
-      if(items.some(row=>row.exactKnownCost!=null))totals.exactSupplierTotals=true;
+      const costCents=items.reduce((sum,row)=>sum+decimalToCents(row.known_cost_snapshot ?? row.cost_price_snapshot),0n);
+      totals.cost = centsToMoney(costCents);
+      totals.profit = missingCostCount ? null : centsToMoney(decimalToCents(totals.revenue)-costCents-decimalToCents(totals.paymentFee||0));
     }
     return { ...totals, missingCostCount, estimatedCostCount: items.filter(row=>row.estimated_cost).length,
       profitMargin: sale === 0n ? null : Number((Number(profit) / Number(sale) * 100).toFixed(2)) };

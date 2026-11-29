@@ -348,11 +348,12 @@
   }
 
   function reportBreakdownMarkup(report) {
-    const products = (report?.products || []).slice(0, 8);
-    const plans = (report?.plans || []).slice(0, 12);
+    const products = report?.products || [];
+    const plans = report?.plans || [];
     const methods = (report?.paymentMethods || []).slice(0, 12);
-    return `<div class="paymentMonthlyBreakdown"><b>Ən çox satılan məhsullar</b>${products.length ? products.map((item) => `<span>${escp(item.title)} · ${Number(item.count)} satış</span>`).join("") : "<span>—</span>"}</div>
-      <div class="paymentMonthlyBreakdown"><b>Planlar üzrə hesabat</b>${plans.length ? plans.map((item) => `<span>${escp(item.productTitle)} · ${escp(item.planName)} · ${Number(item.count)} satış</span>`).join("") : "<span>—</span>"}</div>
+    const amounts=item=>`Satış ${money(item.revenue)} · Maya ${reportCostLabel(item)} · Komissiya ${money(item.paymentFee||0)} · Xalis mənfəət ${reportProfitLabel(item)}`;
+    return `<div class="paymentMonthlyBreakdown"><b>Məhsullar üzrə hesabat</b>${products.length ? products.map((item) => `<span>${escp(item.title)} · ${Number(item.count)} satış · ${amounts(item)}</span>`).join("") : "<span>—</span>"}</div>
+      <div class="paymentMonthlyBreakdown"><b>Planlar üzrə hesabat</b>${plans.length ? plans.map((item) => `<span>${escp(item.productTitle)} · ${escp(item.planName)} · ${Number(item.count)} satış · ${amounts(item)}</span>`).join("") : "<span>—</span>"}</div>
       <div class="paymentMonthlyBreakdown"><b>Ödəniş üsulu üzrə satış</b>${methods.length ? methods.map((item) => `<span>${escp(item.label)} · ${Number(item.count)} satış · ${money(item.revenue)}</span>`).join("") : "<span>—</span>"}</div>`;
   }
 

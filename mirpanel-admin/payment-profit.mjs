@@ -51,8 +51,9 @@ export function catalogCostRows(catalog, savedCosts = [],supplierCosts=new Map()
       reason:'Təchizatçı qiyməti hələ yoxlanmayıb.'}):null;
     const metrics = moneyMetrics(plan.price, evidence?null:saved?.cost_amount ?? null);
     if(evidence?.azn!=null){
-      const difference=exactMoney(metrics.sale)-exactMoney(evidence.azn);
-      metrics.cost=displayMoney(exactMoney(evidence.azn));metrics.profit=displayMoney(difference);
+      metrics.cost=displayMoney(exactMoney(evidence.azn));
+      const difference=exactMoney(metrics.sale)-exactMoney(metrics.cost);
+      metrics.profit=displayMoney(difference);
       metrics.margin=Number(metrics.sale)?Number((100*Number(difference)/Number(exactMoney(metrics.sale))).toFixed(2)):null;
     }
     return {

@@ -26,7 +26,7 @@ function normalizedMetric(row = {}) {
     ...row,
     revenue: centsToMoney(revenueCents),
     cost: centsToMoney(costCents),
-    profit: incomplete && row.profit === null ? null : row.exactSupplierTotals ? row.profit : centsToMoney(profitCents),
+    profit: incomplete ? null : centsToMoney(profitCents),
     margin: incomplete || revenueCents === 0n ? null : Number((Number(profitCents * 10000n / revenueCents) / 100).toFixed(2))
   };
 }
@@ -109,7 +109,9 @@ function productFinance(order, refundCents = 0, supplierLines) {
         const costs=units.map(u=>{
           const saved=u.supplier_charge??u.execution_quote;
           if(saved?.azn==null)unknown=true;
-          else{lineCost+=exactMoney(saved.azn);lineEstimated||=saved.source==='execution_quote';}
+          // Preserve the raw charge/FX evidence. Each delivered unit contributes
+          // a rounded kopek amount; line, order and report reuse that same cost.
+          else{lineCost+=exactMoney(displayMoney(exactMoney(saved.azn)));lineEstimated||=saved.source==='execution_quote';}
           return saved??{reason:'Bu Epinby əməliyyatının qiyməti saxlanmayıb.'};
         });
         unknown||=units.length!==retained;
@@ -155,12 +157,23 @@ function productFinance(order, refundCents = 0, supplierLines) {
     cost = (cost * (quantity - BigInt(cancelled.get(0))) + quantity / 2n) / quantity;
     knownCost = cost;
   }
+  const details=order.cart_items||[],lines=details.map((line,index)=>{
+    const retained=Number(line.quantity)-(cancelled.get(index)||0),saved=order.cost_lines_snapshot?.[index];
+    const lineCost=saved?.unitCost!=null?decimalToCents(saved.unitCost)*BigInt(Math.max(0,retained)):details.length===1?cost:null;
+    const lineSale=BigInt(line.unitCents||0)*BigInt(Math.max(0,retained));
+    return {...order,product_id:line.productId,product_title:line.title,plan_id:line.sourcePlanKey??line.planIndex,plan_name:line.planName,
+      sale_price_snapshot:centsToMoney(lineSale),cost_price_snapshot:lineCost===null?null:centsToMoney(lineCost),
+      known_cost_snapshot:centsToMoney(lineCost??0n),profit_snapshot:lineCost===null?null:centsToMoney(lineSale-lineCost),estimated_cost:saved?.source==='estimate'||estimated};
+  }).filter((line,index)=>Number(details[index].quantity)-(cancelled.get(index)||0)>0);
+  const reconciles=lines.length&&lines.reduce((n,line)=>n+decimalToCents(line.sale_price_snapshot),0n)===revenue&&
+    lines.reduce((n,line)=>n+decimalToCents(line.known_cost_snapshot),0n)===knownCost;
   return {
     ...order,
     sale_price_snapshot: centsToMoney(revenue),
     cost_price_snapshot: cost === null ? null : centsToMoney(cost),
     known_cost_snapshot: centsToMoney(knownCost),
     profit_snapshot: cost === null ? null : centsToMoney(revenue - cost),
-    estimated_cost: estimated
+    estimated_cost: estimated,
+    ...(reconciles?{financeLines:lines}:{})
   };
 }
