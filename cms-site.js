@@ -73,7 +73,7 @@
   }
 
   function applyBrand() {
-    const brand = site.brandName || (typeof DATA === "object" ? DATA.brand : "") || "Mirpanel";
+    const brand = /^mirpanel$/i.test(site.brandName||'')?'MirPanel':site.brandName || (typeof DATA === "object" ? DATA.brand : "") || "Mirpanel";
     const logo = safeImage(site.logo);
     if (typeof DATA === "object") DATA.brand = brand;
     text(".brandName", brand);
@@ -484,16 +484,18 @@
 
   function applySeo() {
     const seo = source.seo?.home || {};
-    if (seo.title) document.title = seo.title;
+    const fixedTitle=document.querySelector('title[data-home-brand]')?.textContent;
+    const fixedDescription=document.querySelector('meta[name="description"][data-home-brand]')?.content;
+    if (fixedTitle||seo.title) document.title = fixedTitle||seo.title;
     const setMeta = (selector, attribute, value) => {
       if (!value) return;
       const element = document.querySelector(selector);
       if (element) element.setAttribute(attribute, value);
     };
-    setMeta('meta[name="description"]', "content", seo.description);
+    setMeta('meta[name="description"]', "content", fixedDescription||seo.description);
     setMeta('meta[name="robots"]', "content", seo.index === false ? "noindex, follow" : "index, follow");
-    setMeta('meta[property="og:title"]', "content", seo.ogTitle || seo.title);
-    setMeta('meta[property="og:description"]', "content", seo.ogDescription || seo.description);
+    setMeta('meta[property="og:title"]', "content", fixedTitle||seo.ogTitle || seo.title);
+    setMeta('meta[property="og:description"]', "content", fixedDescription||seo.ogDescription || seo.description);
     if (seo.ogImage) {
       const image = safeImage(seo.ogImage);
       const absolute = image.startsWith("http") ? image : new URL(image, location.origin).href;

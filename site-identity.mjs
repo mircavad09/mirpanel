@@ -23,6 +23,7 @@ export function withSiteIdentity(html){
   html=html.replace(/(<title>|content=["'])Əlaqə \| Mirpanel(?=<\/title>|["'])/g,'$1Əlaqə | MirPanel')
    .replace(/Mirpanel ilə WhatsApp üzərindən əlaqə saxlayın\./g,contactPageMetadata.description);
  }
+ html=html.replace(/<meta\b[^>]*property=["']og:site_name["'][^>]*>/gi,'').replace(/<\/head>/i,'<meta property="og:site_name" content="MirPanel"></head>');
  html=html.replace(/(src=["'])\/?customer-footer\.js(?:\?[^"']*)?(["'])/g,'$1/customer-footer.js?v=geo-identity-1$2');
  let found=false,contactFound=false;
  let next=html.replace(/<script\b([^>]*type=["']application\/ld\+json["'][^>]*)>([\s\S]*?)<\/script>/gi,(tag,attrs,text)=>{
@@ -30,6 +31,7 @@ export function withSiteIdentity(html){
    const data=JSON.parse(text);
    const visit=node=>{
     if(!node||typeof node!=='object')return;
+    if(node['@type']==='WebSite'&&node['@id']===siteIdentity.url+'#website')Object.assign(node,{name:siteIdentity.name,alternateName:'Mirpanel',url:siteIdentity.url});
     if(node['@type']==='ContactPage')contactFound=true;
     if(node['@type']==='Organization'&&node['@id']===siteIdentity.url+'#organization'){
      Object.assign(node,organizationSchema());found=true;

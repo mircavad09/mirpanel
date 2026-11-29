@@ -1,6 +1,6 @@
 import {stableProductActionsHTML} from '../product-actions.mjs';
 import {withModuleRecovery} from '../module-recovery.mjs';
-import {storefrontIcon,withStorefrontHead} from '../storefront-head.mjs';
+import {withStorefrontHead} from '../storefront-head.mjs';
 import {withSiteIdentity} from '../site-identity.mjs';
 import {fastProductImage} from './_fast-product-images.js';
 const STATIC_ASSET_RE = /\.(?:mjs|js|css|png|jpe?g|webp|svg|ico|gif|avif|xml|txt|json|webmanifest|map|woff2?|ttf|eot|pdf)$/i;
@@ -302,7 +302,6 @@ export async function onRequest(context) {
   if(pathname.startsWith('/api/payments/')||pathname.startsWith('/odenis/epoint/'))return context.next();
   const route = pathname.replace(/\/+$/, "") || "/";
 
-  if (pathname==='/favicon.ico')return Response.redirect(new URL(storefrontIcon,url),302);
 
   if (isStaticAsset(pathname)) {
     const response = await fastProductImage(context,url) || await context.next();
