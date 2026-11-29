@@ -1,6 +1,7 @@
 /* Read-only sales figures are fetched near the viewport, not ahead of the next route. */
 (()=>{'use strict';if(window.mirpanelCatalogSales)return;window.mirpanelCatalogSales=true;
  let scope=null;
+ const salesDisplay=import('/product-sales-display.mjs?v=threshold-101-1');
  const deliveryModel=import('/ready-delivery.mjs?v=ready-sku-2');
  const transport=import('/request-lifecycle.mjs?v=abort-compat-1');
  async function paintStock(state){
@@ -66,11 +67,13 @@
    transport.then(({withRequestSignal})=>withRequestSignal([state.controller.signal],15000,async signal=>{
     const r=await fetch('https://mirpanel-frankfurt.onrender.com/api/product-sales?productId='+encodeURIComponent(id),{priority:'low',cache:'no-store',signal});
     return r.ok?r.json():null;
-   })).then(v=>{
-    if(!v)return;
-    if(state!==scope||!line.isConnected||v.productId!==id||v.initialized!==true||!Number.isSafeInteger(v.productTotal)||v.productTotal<0)return;
-    line.textContent=new Intl.NumberFormat('en-US').format(v.productTotal).replaceAll(',',' ')+'+ dəfə satılıb';line.hidden=false;line.dataset.salesReady='';
-   }).catch(()=>{}).finally(()=>{state.busy--;state.pending.delete(line);drain();});
+   })).then(async v=>{
+    if(state!==scope||!line.isConnected)return;
+    if(!v||v.productId!==id||v.initialized!==true||!Number.isSafeInteger(v.productTotal)||v.productTotal<0){line.hidden=true;return;}
+    const {paintProductSales}=await salesDisplay;
+    if(state!==scope||!line.isConnected)return;
+    paintProductSales(line,v.productTotal);line.dataset.salesReady='';
+   }).catch(()=>{if(state===scope&&line.isConnected)line.hidden=true;}).finally(()=>{state.busy--;state.pending.delete(line);drain();});
   }};
   if(typeof IntersectionObserver!=='function'){state.queue.push(...nodes);drain();return;}
   const lines=new Map(nodes.map(n=>[n.closest('.card'),n]));

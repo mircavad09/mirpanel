@@ -1,5 +1,6 @@
 (async function () {
   window.MirpanelInventory?.dispose?.();
+  const {paintProductSales}=await import('/product-sales-display.mjs?v=threshold-101-1');
   const {inventoryAvailability}=await import('/inventory-availability.mjs?v=epinby-stock-1');
   const {packageDeliveryText,instantPlanIndices}=await import('/ready-delivery.mjs?v=instant-filter-1');
   const inventory = new Map();let inventoryTimer,homeSalesTimer,painting=false,inventoryDisplayValid=false,inventoryFailed=false;
@@ -152,9 +153,8 @@
         result=homeSalesPending.get(id);pumpHomeSales();
       }
       void result.then(count=>{
-        if(!line.isConnected || count===null)return;
-        line.textContent=`${new Intl.NumberFormat('en-US').format(count).replaceAll(',',' ')}+ dəfə satılıb`;
-        line.hidden=false;
+        if(!line.isConnected)return;
+        paintProductSales(line,count);
       });
     });
   }
