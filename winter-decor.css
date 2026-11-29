@@ -1,17 +1,7 @@
-/* Original MirPanel vectors. Product/card styles remain untouched. */
+/* Supplied art is decorative only. No mobile image request. */
 @media(min-width:1000px){
  body.mirpanel-winter-active{isolation:isolate}
- #mirpanel-winter{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;background:linear-gradient(90deg,#07152566,transparent 24%,transparent 76%,#07152566)}
- #mirpanel-winter .winter-side{position:absolute;top:0;bottom:0;width:clamp(140px,19vw,330px);background:url('/assets/winter/forest.svg') left bottom/auto 100% no-repeat;opacity:.8;mask-image:linear-gradient(90deg,#000 0%,#0009 38%,transparent 100%)}
- #mirpanel-winter .winter-left{left:0}
- #mirpanel-winter .winter-right{right:0;transform:scaleX(-1)}
- #mirpanel-winter .winter-sign{display:none;position:absolute;right:12px;bottom:12%;width:min(180px,calc((100vw - 1480px)/2));height:auto}
- #mirpanel-winter-flight{position:fixed;left:0;top:120px;width:280px;height:102px;z-index:20;pointer-events:none;contain:layout style;will-change:transform;opacity:0}
- #mirpanel-winter-flight img{display:block;width:100%;height:100%;object-fit:contain;transform:scaleX(var(--winter-facing,1));pointer-events:none}
- #mirpanel-winter-flight[hidden]{display:none}
- @media(min-width:1760px){#mirpanel-winter .winter-sign{display:block}}
- #mirpanel-winter .winter-sign[hidden]{display:none!important}
- @media(max-width:1599px){#mirpanel-winter .winter-side{width:110px;opacity:.35}}
+ #mirpanel-winter{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;background:#06101e url('/assets/winter/background-20261129.webp') center bottom/100% auto no-repeat}
+ #mirpanel-winter::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent,#05091199 23%,#050911b0 50%,#05091188 77%,transparent)}
 }
-@media(max-width:999px){#mirpanel-winter,#mirpanel-winter-flight{display:none!important}}
-@media(prefers-reduced-motion:reduce){#mirpanel-winter-flight{display:none!important}}
+@media(max-width:999px){#mirpanel-winter{display:none!important}}
