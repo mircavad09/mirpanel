@@ -67,8 +67,8 @@ export async function syncRoomSheetBatch(pool,security,target,client,cursor=null
      and ro.status not in ('cancelled','rejected','expired')
      and (ro.payment_confirmed or ro.status in ('approved','completed'))
    ) renewals on true
-   where to_jsonb(r)->>'deleted_at' is null and ($2::uuid is null or (r.group_id,r.room_key,r.id)>($2,$3,$4::uuid))
-   order by r.group_id,r.room_key,r.id limit 25 for share of r,g`,[target,...(cursor??[null,null,null])]);
+   where to_jsonb(r)->>'deleted_at' is null and (s.room_id is null or $2::uuid is null or (r.group_id,r.room_key,r.id)>($2,$3,$4::uuid))
+   order by (s.room_id is not null),r.group_id,r.room_key,r.id limit 25 for share of r,g`,[target,...(cursor??[null,null,null])]);
   const position=room=>[room.group_id,room.room_key,room.id];
   let sheet;
   for(const room of rows){

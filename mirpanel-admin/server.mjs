@@ -26,6 +26,7 @@ import {startEpointPurchaseWorker} from './epoint-purchase.mjs';
 import {readCatalogCosts,readEpinbyOrderCosts} from './epinby-finance.mjs';
 import {createEpinbyPackageCosts} from './epinby-package-costs.mjs';
 import {startSheetCustomerIdSync} from './community/netflix-sheet-customer-id.mjs';
+import {startNetflixSheetWorker} from './community/netflix-sheet-worker-start.mjs';
 import { createPaymentSystem } from "./payment-api.mjs";
 import { createNetflixConfirmationEndpoint } from "./netflix-confirmation-endpoint.mjs";
 import { createConfirmationGate } from "./netflix-verification-policy.mjs";
@@ -1815,8 +1816,7 @@ server.listen(config.port, () => {
   if(process.env.COMMUNITY_PUBLIC_ENABLED==='true')adminPush.start();
   void import('./community/mail-worker-start.mjs').then(({startMailWorkers})=>startMailWorkers(()=>ownerCommunity.startWelcomeDelivery(),{recover:true})).catch(()=>console.warn('COMMUNITY_WELCOME_START_FAILED'));
   if(process.env.NETFLIX_ROOM_SHEET_ID){
-    void ownerCommunity.integrationPool()
-      .then(pool=>startSheetCustomerIdSync(pool,createPaymentSecurity(config),process.env))
+    void startNetflixSheetWorker(()=>ownerCommunity.integrationPool(),pool=>startSheetCustomerIdSync(pool,createPaymentSecurity(config),process.env))
       .catch(()=>console.warn('NETFLIX_ROOM_SHEET_START_FAILED'));
   }
   console.log(`Mirpanel admin: http://localhost:${config.port}`);

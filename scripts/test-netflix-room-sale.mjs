@@ -27,8 +27,9 @@ try{
  const date=shiftCalendarDays(bakuDate(),30);
  const batch=async(email,n,saleMode,actor='admin')=>{
   const requestId=id();
-  await saveNetflixRooms(pool,security,paymentConfig.tokenSecret,actor,{requestId,email,password:'Synthetic-only',endsOn:date,saleMode,
+  const saved=await saveNetflixRooms(pool,security,paymentConfig.tokenSecret,actor,{requestId,email,password:'Synthetic-only',endsOn:date,saleMode,
    rooms:Array.from({length:n},(_,i)=>({name:String(i+1),pin:'0408'}))});
+  assert.equal(saved.netflixBatch.total,n);assert.equal(saved.netflixBatch.delivered+saved.netflixBatch.reserved+saved.netflixBatch.sellable+saved.netflixBatch.review,n);
   return requestId;
  };
  const review=await batch('review@example.test',5,'bind');
@@ -48,7 +49,7 @@ try{
   assert.equal(admin.netflixRooms.filter(r=>r.status==='free').length,count);
   assert.equal(admin.netflixRooms.filter(r=>r.sellable).length,count);
   await syncRoomSheetBatch(pool,security,'fixture',client);
-  assert.equal([...sheet.values()].filter(r=>r[5]==='Satılmayıb').length,count);
+  assert.equal([...sheet.values()].filter(r=>r[5].startsWith('✕ Satılmayıb')).length,count);
   return admin.netflixRooms;
  };
  await verify(5);

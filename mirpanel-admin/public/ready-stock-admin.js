@@ -56,7 +56,7 @@ export function mountReadyStock(host,api){
  const saveMessage=q('[data-save-message]'),addGuide=q('[data-add-guide]');
  const drafts=new Map(),lastPlan=new Map(),messageDrafts=new Map();
  let activeDraft=null,activeProduct;
- let products=[],pending=null,busy=false,loaded=false,read=null;
+ let products=[],pending=null,busy=false,loaded=false,read=null,currentRooms=[];
  const roomHost=q('[data-netflix-room-stock]');
  roomHost.innerHTML='<p data-room-status role="status"></p><details data-sheet-manual class="readyStockSheetQueue"><summary></summary><div data-sheet-entries style="max-height:440px;overflow:auto"></div></details><div data-room-lists></div>';
  const roomStatus=roomHost.querySelector('[data-room-status]'),roomLists=roomHost.querySelector('[data-room-lists]');
@@ -230,6 +230,7 @@ export function mountReadyStock(host,api){
  }
 
  function showRooms(rows,manual,force,queue){
+  if(Array.isArray(rows))currentRooms=rows;
   const snapshot=JSON.stringify([rows,manual,queue]);
   if(!force&&snapshot===lastRooms)return;
   lastRooms=snapshot;
@@ -546,7 +547,7 @@ export function mountReadyStock(host,api){
     }
    }catch{}
    const title=document.createElement('strong'),numbers=document.createElement('span');
-   title.textContent=x.title;numbers.dataset.productReady='';numbers.textContent=x.readyTotal+' hazır hesab'+(x.unmatchedReady?' · '+x.unmatchedReady+' köhnə paketdə — yoxlama tələb olunur':'');
+   title.textContent=x.title;numbers.dataset.productReady='';numbers.textContent=x.readyTotal+(x.id==='netflix'?' hazır yer':' hazır hesab')+(x.unmatchedReady?' · '+x.unmatchedReady+' köhnə paketdə — yoxlama tələb olunur':'');
    b.append(image,title,numbers);b.onclick=()=>{if(product.value!==x.id){rememberDraft();product.value=x.id;fillPlans(lastPlan.get(x.id));renderPlan();}};list.append(b);
   }
  }
@@ -598,6 +599,11 @@ export function mountReadyStock(host,api){
     try{localStorage.setItem('mirpanel.ready-stock-delivered',String(Date.now()));}catch{}
    }
    await refresh();
+   if(result.netflixBatch){
+    const rooms=currentRooms.filter(r=>result.netflixBatch.groupIds.includes(r.groupId));
+    if(rooms.length===result.netflixBatch.total){const assigned=rooms.filter(r=>r.deliveryId||r.legacyAssignmentId).length,reserved=rooms.filter(r=>r.status==='reserved').length,free=rooms.filter(r=>r.sellable).length,review=rooms.length-assigned-reserved-free;
+     say(result.added+' yer əlavə edildi: '+assigned+' təhvil verildi, '+reserved+' rezervdə, '+free+' satışa açıqdır.'+(review?' '+review+' yoxlama tələb edir.':'')+' Satış limiti hazır yer sayından ayrıdır.');}
+   }
   }catch(e){
    if([400,409,422].includes(e.status)){pending=null;say(e.message,true);await refresh();}
    else say((e.message||'Nəticə təsdiqlənmədi.')+' Eyni düymə ilə yenidən cəhd edin. Mətnlər qorunub.',true);
@@ -649,7 +655,7 @@ export function mountReadyStock(host,api){
     }
     if(selected().p?.id===stock.id){renderCounts(selected().item);deliveryProgress.textContent=(selected().item?.waiting??0)+' ödənilmiş sifariş təhvil gözləyir.';}
     const counter=[...list.querySelectorAll('[data-product]')].find(n=>n.dataset.product===stock.id)?.querySelector('[data-product-ready]');
-    if(counter)counter.textContent=stock.readyTotal+' hazır hesab'+(stock.unmatchedReady?' · '+stock.unmatchedReady+' köhnə paketdə — yoxlama tələb olunur':'');
+    if(counter)counter.textContent=stock.readyTotal+(stock.id==='netflix'?' hazır yer':' hazır hesab')+(stock.unmatchedReady?' · '+stock.unmatchedReady+' köhnə paketdə — yoxlama tələb olunur':'');
    }
    showRooms(next.netflixRooms,next.netflixSheetManual??[],false,next.netflixSheetQueue);
    if(JSON.stringify(savedAccounts)!==JSON.stringify(next.accounts||[])){savedAccounts=next.accounts||[];renderSavedAccounts();}
