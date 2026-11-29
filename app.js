@@ -4330,15 +4330,15 @@ const DATA = {
               "maxLength": 400
             }
           ],
-          "id": "epinby_1421",
           "packageKind": "subscription",
+          "id": "epinby_1421",
+          "durationMonths": 3,
           "warrantyMode": "guaranteed",
           "warrantyUnit": "day",
           "warrantyDuration": 87,
           "pricingId": "2da27c28-0306-4d92-925b-0ab82fe5b8ea",
           "label": "Telegram Premium 3 Aylıq",
           "months": 3,
-          "durationMonths": 3,
           "price": 23.75,
           "regularPrice": 25.5
         },
@@ -4376,15 +4376,15 @@ const DATA = {
               "maxLength": 400
             }
           ],
-          "id": "epinby_1423",
           "packageKind": "subscription",
+          "id": "epinby_1423",
+          "durationMonths": 6,
           "warrantyMode": "guaranteed",
           "warrantyUnit": "day",
           "warrantyDuration": 175,
           "pricingId": "d4096286-0a18-45a8-af6a-5a0e3a22769f",
           "label": "Telegram Premium 6 Aylıq",
           "months": 6,
-          "durationMonths": 6,
           "price": 31.99,
           "regularPrice": 51
         }
@@ -6208,7 +6208,7 @@ const DATA = {
       "stock": null,
       "stockEnabled": false,
       "seller": "",
-      "bestSeller": true,
+      "bestSeller": false,
       "orderFlow": "confirm_then_whatsapp",
       "formFields": [],
       "formTitle": "",
