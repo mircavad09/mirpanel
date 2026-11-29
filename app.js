@@ -1374,7 +1374,7 @@ const DATA = {
       "seoRelatedKeywords": " Claude AI qiyməti",
       "seoKeywords": "Claude AI almaq, Claude AI qiyməti",
       "seoContent": "Mətnlə işləmək, araşdırma və kodla bağlı tapşırıqlar üçün süni intellekt xidmətinin paket təklifidir.",
-      "seoUpdatedAt": "2026-11-29T14:19:09.320Z",
+      "seoUpdatedAt": "2026-11-29T14:19:43.548Z",
       "seoIndex": true,
       "includeInSitemap": true,
       "seoOgTitle": "Claude AI almaq | Qiymət və paketlər — MirPanel",
@@ -1459,10 +1459,11 @@ const DATA = {
           "warrantyUnit": "day",
           "warrantyDuration": 30,
           "stockIdentityId": null,
-          "label": "1 Ayliq",
+          "label": "1 Ay (öz hesabınızda)",
           "months": 1,
           "price": 37.4,
-          "regularPrice": 50.55
+          "regularPrice": 50.55,
+          "pricingId": "76c2f569-285a-45ce-8701-f2b1b09524b2"
         }
       ],
       "orderConfirmation": {
