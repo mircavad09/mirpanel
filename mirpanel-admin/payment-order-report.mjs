@@ -66,7 +66,15 @@ export function aggregateSnapshotRows(rows = []) {
 }
 
 export function reportOrderFinance(order,refundCents=0,supplierLines){
- const result=productFinance(order,refundCents,supplierLines),payment=order.checkout_snapshot?.epointPayment;
+ const result={...productFinance(order,refundCents,supplierLines),refund_snapshot:centsToMoney(BigInt(refundCents||0)),gross_sale_snapshot:centsToMoney(decimalToCents(order.sale_price_snapshot??order.amount))},payment=order.checkout_snapshot?.epointPayment;
+ if(result.financeLines?.length){
+  const original=order.cart_items||[];
+  const grossTotal=original.reduce((n,line)=>n+BigInt(line.unitCents||0)*BigInt(line.quantity||0),0n);
+  if(grossTotal===decimalToCents(result.gross_sale_snapshot))result.financeLines=result.financeLines.map((line,index)=>{
+   const gross=BigInt(original[index].unitCents||0)*BigInt(original[index].quantity||0);
+   return {...line,gross_sale_snapshot:centsToMoney(gross),refund_snapshot:centsToMoney(gross-decimalToCents(line.sale_price_snapshot))};
+  });
+ }
  // Immutable payment-time fee, never a balance movement or a retrospective tariff.
  const cents=order.payment_source==='epoint'&&order.payment_confirmed===true&&payment?.paid===true&&Number.isSafeInteger(payment.feeCents)&&payment.feeCents>=0?Math.max(0,payment.feeCents-Number(order.fee_refund_cents||0)):0;
  if(!cents)return result;
@@ -102,7 +110,7 @@ function productFinance(order, refundCents = 0, supplierLines) {
       const line=order.cost_lines_snapshot?.[index], detailsLine=details[index];
       const quantity=Number(detailsLine?.quantity??line?.quantity??order.quantity??1);
       const retained=quantity-(cancelled.get(index)||0);
-      if(retained<=0)continue;
+      if(retained<=0){lineResults.push({line:detailsLine,retained:0,cost:0n,missing:false,estimated:false});continue;}
       let lineCost=0n,unknown=false,lineEstimated=false;
       if(supplierLines.has(index)){
         const units=supplierLines.get(index).filter(u=>u.state==='delivered');
@@ -157,6 +165,9 @@ function productFinance(order, refundCents = 0, supplierLines) {
     cost = (cost * (quantity - BigInt(cancelled.get(0))) + quantity / 2n) / quantity;
     knownCost = cost;
   }
+  // A proven full product cancellation retains no product units. This is not
+  // a missing historical cost being replaced with zero; payment fees remain.
+  if(order.fulfillment_cancellation?.full===true&&refunded>=sale){cost=0n;knownCost=0n;estimated=false;}
   const details=order.cart_items||[],lines=details.map((line,index)=>{
     const retained=Number(line.quantity)-(cancelled.get(index)||0),saved=order.cost_lines_snapshot?.[index];
     const lineCost=saved?.unitCost!=null?decimalToCents(saved.unitCost)*BigInt(Math.max(0,retained)):details.length===1?cost:null;
@@ -164,7 +175,7 @@ function productFinance(order, refundCents = 0, supplierLines) {
     return {...order,product_id:line.productId,product_title:line.title,plan_id:line.sourcePlanKey??line.planIndex,plan_name:line.planName,
       sale_price_snapshot:centsToMoney(lineSale),cost_price_snapshot:lineCost===null?null:centsToMoney(lineCost),
       known_cost_snapshot:centsToMoney(lineCost??0n),profit_snapshot:lineCost===null?null:centsToMoney(lineSale-lineCost),estimated_cost:saved?.source==='estimate'||estimated};
-  }).filter((line,index)=>Number(details[index].quantity)-(cancelled.get(index)||0)>0);
+  });
   const reconciles=lines.length&&lines.reduce((n,line)=>n+decimalToCents(line.sale_price_snapshot),0n)===revenue&&
     lines.reduce((n,line)=>n+decimalToCents(line.known_cost_snapshot),0n)===knownCost;
   return {

@@ -30,13 +30,17 @@ export function normalizeDurationFilter(value, legacyPlanName = "") {
 // A duration can span many full plan labels. Use the existing immutable finance
 // snapshots and decimal aggregation, never current prices or new financial writes.
 export function durationStatistics(rows = [], { includeMethods = false, completeCosts = false } = {}) {
-  const completed = rows.filter((row) => ["approved", "completed"].includes(row.status) && row.completed_at);
+  const completed = rows.filter((row) => ["approved", "completed", ...(completeCosts?["cancelled"]:[])].includes(row.status) && row.completed_at);
   const metric = (items) => {
     const known = items.filter((row) => row.cost_price_snapshot !== null && row.cost_price_snapshot !== undefined);
     const sale = known.reduce((sum, row) => sum + decimalToCents(row.sale_price_snapshot ?? row.amount ?? 0), 0n);
     const profit = known.reduce((sum, row) => sum + decimalToCents(row.profit_snapshot ?? 0), 0n);
     const missingCostCount = items.length - known.length;
-    const totals = aggregateSnapshotRows(items);
+    const totals = aggregateSnapshotRows(items.map(row=>row.status==='cancelled'?{...row,status:'completed'}:row));
+    totals.count=items.filter(row=>row.status!=='cancelled').length;
+    totals.cancelledCount=items.filter(row=>row.status==='cancelled').length;
+    totals.refund=centsToMoney(items.reduce((n,row)=>n+decimalToCents(row.refund_snapshot||0),0n));
+    totals.grossRevenue=centsToMoney(items.reduce((n,row)=>n+decimalToCents(row.gross_sale_snapshot??row.sale_price_snapshot??row.amount),0n));
     if (completeCosts) {
       const costCents=items.reduce((sum,row)=>sum+decimalToCents(row.known_cost_snapshot ?? row.cost_price_snapshot),0n);
       totals.cost = centsToMoney(costCents);

@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {electronicOperations} from './electronic-payment-report.mjs';
 const S='mirpanel_community.',installed=new WeakMap();
 export async function ensureTopupFinance(pool){
- if(!installed.has(pool)){const task=(async()=>{const c=await pool.connect();try{await c.query('begin');await c.query("set local lock_timeout='5s'");await c.query('select pg_advisory_xact_lock(926112301)');await c.query(await readFile(new URL('./community/topup-finance.sql',import.meta.url),'utf8'));await installPaymentFees(c);await c.query('commit');}catch(e){await c.query('rollback');throw e;}finally{c.release();}})();installed.set(pool,task);task.catch(()=>installed.delete(pool));}return installed.get(pool);
+ if(!installed.has(pool)){const task=(async()=>{const c=await pool.connect();try{await c.query('begin');await c.query("set local lock_timeout='5s'");await c.query('select pg_advisory_xact_lock(926112301)');await c.query(await readFile(new URL('./community/topup-finance.sql',import.meta.url),'utf8'));await installPaymentFees(c);await c.query('commit');}catch(e){await c.query('rollback');throw e;}finally{c.release();}await ensurePaymentNumbers(pool);})();installed.set(pool,task);task.catch(()=>installed.delete(pool));}return installed.get(pool);
 }
 const fail=message=>Object.assign(Error(message),{status:400});
 const methods=new Set(['all','apple-pay','google-pay','birbank','m10','card-to-card','card','unknown']);
@@ -45,8 +45,10 @@ export function summarize(rows){
  return out;
 }
 export async function adminTopupReport(pool,input={}){
- const filter=topupFilter(input);await ensureTopupFinance(pool);await ensurePaymentNumbers(pool);const c=await pool.connect();try{
+ const filter=topupFilter(input);const c=await pool.connect();try{
   await c.query('begin isolation level repeatable read read only');
+  const ready=(await c.query("select to_regclass('mirpanel_community.balance_operation_numbers') numbers,to_regclass('mirpanel_community.topup_fee_tariffs') tariffs,to_regclass('mirpanel_community.topup_finance_facts') facts")).rows[0];
+  if(!ready.numbers||!ready.tariffs||!ready.facts)throw Object.assign(Error('Ödəniş hesabatının məlumat mənbəyi hazır deyil. Admin yoxlaması tələb olunur.'),{status:503,code:'PAYMENT_REPORT_NOT_READY'});
   const rows=(await electronicOperations(c,filter)).map(finance);
   await c.query('commit');
   return {topups:rows.slice(filter.offset,filter.offset+100),total:rows.length,offset:filter.offset,hasMore:rows.length>filter.offset+100,report:summarize(rows),filter,

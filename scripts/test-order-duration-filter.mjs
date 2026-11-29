@@ -195,6 +195,16 @@ try {
   assert.ok(allResult.orders.some(row=>row.id===automatic.id&&row.status==="completed"));
   assert.equal(allResult.counts.today,2);
   assert.equal(allResult.counts.pending,1);
+  const cancelled={...unpaid,id:'00000000-0000-4000-9000-000000009999',order_code:'TEST-CANCEL',status:'cancelled',payment_confirmed:true,payment_source:'epoint',amount:'5.99',sale_price_snapshot:'5.99',cost_price_snapshot:null,currency:'AZN',quantity:1,
+    checkout_snapshot:{epointPayment:{paid:true,feeCents:18}},fulfillment_cancellation:{full:true,at:now,lines:[{index:0,quantity:1}]}};
+  dataRows.push(cancelled);
+  const reportOptions={...deliveryOptions,orderRefunds:async ids=>ids.map(id=>({order_id:id,cents:id===cancelled.id?599:0}))};
+  const scope=await store.listOrders({tab:'all',period:'this_month'},[],reportOptions);
+  assert.equal(scope.reportScope.completedCount,2);assert.equal(scope.reportScope.cancelledCount,1);assert.equal(scope.reportScope.pendingCount,1);
+  assert.equal(scope.pagination.total,4);assert.equal(scope.statistics.refund,'5.99');assert.equal(scope.statistics.paymentFee,'0.18');
+  assert.equal(scope.orders.find(row=>row.id===cancelled.id).reportProfit,'-0.18');
+  const reportPage2=await store.listOrders({tab:'all',period:'this_month',page:2},[],reportOptions);assert.equal(reportPage2.statistics.profit,scope.statistics.profit);
+  const dailyReport=await store.listOrders({tab:'today',period:'today'},[],reportOptions);assert.equal(dailyReport.statistics.count,2);assert.equal(dailyReport.statistics.refund,'0.00');
   dataRows=priorRows;
   const large = await store.listOrders({ tab: "expiring", period: "all", sort: "oldest" });
   assert.deepEqual(large.filters.durations.map((item) => item.value), ["1", "18"]);

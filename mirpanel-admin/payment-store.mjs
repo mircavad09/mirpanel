@@ -411,16 +411,11 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       return rpc("save_payment_plan_costs", { p_items: normalized, p_actor: actor });
     },
     async monthlyReports() {
-      // This is deliberately called on an ordinary admin read. If Render was
-      // asleep at midnight, the first authenticated request creates each
-      // missing closed-month snapshot once, without touching any order.
-      await rpc("archive_due_payment_monthly_reports");
-      const [current, { data: archives, error: archiveError }] = await Promise.all([
-        rpc("current_payment_month_report"),
-        client.from("payment_monthly_reports")
+      // The live financial report is listOrders with the selected month filter.
+      // Opening the archive selector must never create/rebuild finance records.
+      const { data: archives, error: archiveError } = await client.from("payment_monthly_reports")
           .select("month_start,completed_count,revenue,cost,profit,missing_cost_count,top_product,products,payment_methods,archived_at")
-          .order("month_start", { ascending: false })
-      ]);
+          .order("month_start", { ascending: false });
       if (archiveError) throw paymentError(archiveError);
       const normalize = (item = {}) => ({
         monthStart: item.monthStart || item.month_start,
@@ -431,7 +426,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
         products: item.products || [], paymentMethods: item.paymentMethods || item.payment_methods || [],
         archivedAt: item.archivedAt || item.archived_at || null
       });
-      return { current: normalize(current || {}), archives: (archives || []).map(normalize) };
+      return { current: null, archives: (archives || []).map(normalize), readOnly:true };
     },
     async workforceOrders(ids) {
       if(!ids.length)return new Map();
@@ -568,7 +563,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
           const completions = paidView && (rangeStart || financeView) && deliveryCompletions && candidates.length
             ? new Map((await deliveryCompletions({ids:candidates.map(row=>row.id)})).map(o=>[o.id,o.completedAt])) : recent;
           for (const row of candidates) if ((!deliveryQueue && !completedView) || !pending || pending.has(row.id) === deliveryQueue) {
-            const completedAt = completions.get(row.id) || row.completed_at || row.created_at;
+            const completedAt = row.status==='cancelled' ? row.fulfillment_cancellation?.at || row.completed_at || row.created_at : completions.get(row.id) || row.completed_at || row.created_at;
             if (paidView && rangeStart && Date.parse(completedAt)<Date.parse(rangeStart)) continue;
             const rangeEnd = completedView && !financeView ? todayBounds.endExclusive : filters.dateTo && bakuDayBounds(filters.dateTo).endExclusive;
             if (paidView && rangeEnd && Date.parse(completedAt)>=Date.parse(rangeEnd)) continue;
@@ -580,7 +575,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
             const {cart_items, snapshot_product, ...summary} = row;
             facetRows.push(financeView
               ? {...summary, status:completed?'completed':row.status==='cancelled'?'cancelled':'reviewing',
-                completed_at:completed?completedAt:null, ...(cart_items?{cart_items}:{})}
+                completed_at:completed||row.status==='cancelled'?completedAt:null, ...(cart_items?{cart_items}:{})}
               : completedView||completions.has(row.id)?{...summary,status:'completed',completed_at:completedAt}:summary);
           }
         } while (offset < facetTotal);
@@ -606,7 +601,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
         : pageIds.length ? matchingQuery(select, {}, pageIds).in("id", pageIds) : Promise.resolve({ data: [], error: null });
 
       const financeRequest = financeView ? (async () => {
-        const completed=matchedRows.filter(row=>row.completed_at && row.status==='completed' && row.currency==='AZN');
+        const completed=matchedRows.filter(row=>row.completed_at && ['completed','cancelled'].includes(row.status) && row.currency==='AZN');
         const ids=completed.map(row=>row.id);
         const [refundRows,supplierCosts]=await Promise.all([ids.length?orderRefunds(ids):[],ids.length&&epinbyOrderCosts?epinbyOrderCosts(ids):null]);
         const refunds=new Map(refundRows.map(row=>[row.order_id,row.cents])),feeFacts=new Map(refundRows.map(row=>[row.order_id,row]));
@@ -663,7 +658,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
             profitSnapshot: order.profit_snapshot === null ? null : Number(order.profit_snapshot),
             profitMarginSnapshot: order.profit_margin_snapshot === null ? null : Number(order.profit_margin_snapshot),
             costSource: order.cost_source || null,
-            ...(report?{reportCost:report.cost_price_snapshot,reportProfit:report.profit_snapshot,reportFee:report.payment_fee_snapshot??'0.00',reportRevenue:report.sale_price_snapshot,reportEstimated:report.estimated_cost,costEvidence:report.costEvidence}:{}),
+            ...(report?{reportCost:report.cost_price_snapshot,reportProfit:report.profit_snapshot,reportFee:report.payment_fee_snapshot??'0.00',reportRevenue:report.sale_price_snapshot,reportRefund:report.refund_snapshot,reportGross:report.gross_sale_snapshot,reportEstimated:report.estimated_cost,costEvidence:report.costEvidence}:{}),
             costBackfilledAt: order.cost_backfilled_at || null,
             currency: order.currency,
             status: order.payment_source==='epoint'&&!order.payment_confirmed&&['failed','error','returned'].includes(order.checkout_snapshot?.epointPayment?.providerStatus)?order.checkout_snapshot.epointPayment.cancelled?'cancelled':'rejected':order.status==='cancelled' ? 'cancelled' : order.fulfillment_cancellation ? 'partial_cancelled'
@@ -699,6 +694,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
           expiring: filters.tab === "expiring" ? total : expiringCount
         },
         statistics: normalizeFinancialStatistics(statistics || { count: 0, revenue: 0, cost: 0, profit: 0, missingCostCount: 0, topProduct: "—", products: [], plans: [], days: [] }),
+        reportScope:financeView?{listedCount:total,completedCount:statistics?.count||0,cancelledCount:statistics?.cancelledCount||0,pendingCount:matchedRows.filter(r=>!r.completed_at).length,dateField:'completion_or_cancellation',timeZone:'Asia/Baku'}:null,
         missingCosts: reportOrders?[...reportOrders.values()].filter(r=>r.cost_price_snapshot==null&&r.costEvidence).slice(0,100).map(r=>({
           orderCode:r.order_code,reasons:[...new Set(r.costEvidence.flatMap(line=>line.costs.map(cost=>cost.reason).filter(Boolean)))],
         })):[],

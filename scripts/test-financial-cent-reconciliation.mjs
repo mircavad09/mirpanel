@@ -24,4 +24,11 @@ const partial=reportOrderFinance({...cart,fulfillment_cancellation:{lines:[{inde
 const unknown=reportOrderFinance({...cart,cost_lines_snapshot:[{quantity:2,unitCost:null},{quantity:1,unitCost:2}]});assert.equal(unknown.cost_price_snapshot,null);assert.equal(unknown.profit_snapshot,null);
 const incomplete=durationStatistics([unknown],{completeCosts:true});assert.equal(incomplete.missingCostCount,1);assert.equal(incomplete.cost,'2.00');assert.equal(incomplete.profit,null);
 const waiting=durationStatistics([{...report,status:'reviewing',completed_at:null}],{completeCosts:true});assert.equal(waiting.count,0);
+const cancelled=reportOrderFinance({...cart,status:'cancelled',fulfillment_cancellation:{full:true,lines:[{index:0,quantity:2},{index:1,quantity:1}]}},2208);
+assert.equal(cancelled.sale_price_snapshot,'0.00');assert.equal(cancelled.cost_price_snapshot,'0.00');assert.equal(cancelled.profit_snapshot,'-0.66');check(cancelled);
+const combined=durationStatistics([report,cancelled],{completeCosts:true});assert.equal(combined.count,1);assert.equal(combined.cancelledCount,1);assert.equal(combined.refund,'22.08');assert.equal(combined.paymentFee,'1.32');assert.equal(combined.profit,'12.76');
+assert.equal(combined.products.reduce((n,p)=>n+decimalToCents(p.paymentFee),0n),132n);
+assert.equal(combined.products.reduce((n,p)=>n+decimalToCents(p.refund),0n),2208n);
+const fullyReturnedUnknown=reportOrderFinance({...completed,status:'cancelled',amount:'5.49',cost_price_snapshot:null,fulfillment_cancellation:{full:true,lines:[]}},549);
+assert.equal(fullyReturnedUnknown.cost_price_snapshot,'0.00');assert.equal(durationStatistics([fullyReturnedUnknown],{completeCosts:true}).missingCostCount,0);
 console.log('PASS: kopek identity per unit/line/order/day; immutable supplier FX, 4 methods, wallet no double fee, real cart plans, partial refund, unknown cost, pending excluded');
