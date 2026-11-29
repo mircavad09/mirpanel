@@ -3,6 +3,7 @@ import {roomSheetClient} from './netflix-room-sheet-client.mjs';
 import {syncRoomSheetBatch} from './netflix-room-sheet-sync.mjs';
 
 const queue='mirpanel_community.netflix_sheet_customer_ids';
+const running=new WeakMap();
 
 
 async function sheetQueueInstalled(db){
@@ -89,7 +90,7 @@ export async function writeNextSheetCustomerId(pool,security,client){
   // Serialize Sheets reads and writes even across Render instances.
   if(!(await c.query('select pg_try_advisory_xact_lock(926110213) locked')).rows[0].locked){await c.query('commit');return false;}
   const {rows:[job]}=await c.query(`select * from ${queue} where state in ('pending','blocked','done') and reason is distinct from 'released' and next_at<=now()
-   order by (state='done'),next_at,created_at limit 1 for update skip locked`);
+   order by case state when 'pending' then 0 when 'blocked' then 1 else 2 end,next_at,created_at limit 1 for update skip locked`);
   if(!job){await c.query('commit');return false;}
   const current=job.room_id&&(await c.query('select delivery_id from mirpanel_community.netflix_room_units where id=$1 for share',[job.room_id])).rows[0];
   const {rows:[delivery]}=await c.query(`select d.order_id,d.line_index,d.message_cipher,n.member_number::text,
@@ -128,7 +129,9 @@ export async function writeNextSheetCustomerId(pool,security,client){
 export function startSheetCustomerIdSync(pool,security,env){
  const target=env.NETFLIX_ROOM_SHEET_ID;
  if(!target)return;
+ if(running.get(pool)===target)return;
  const client=roomSheetClient(target,JSON.parse(env.NETFLIX_ROOM_SHEET_SERVICE_ACCOUNT||'{}'),env.NETFLIX_ROOM_SHEET_OWNER_EMAIL);
+ running.set(pool,target);
  let cursor=null,backfilled=false;
  async function tick(){
   try{
