@@ -18,7 +18,7 @@ export function renderCartUpper(quote,{confirmed=true,onQuantity,onRemove,onPaym
  const title=node('h2');title.append(node('span','Səbət','cart-upper-title'),node('span',' · '+count+' məhsul','cart-upper-count'));head.append(title,jump);root.append(head);
  for(const [index,x]of quote.items.entries()){
   const card=node('article',null,'cart-upper-item'),top=node('div',null,'cart-upper-top'),image=node('img'),info=node('div',null,'cart-upper-info'),price=node('div',null,'cart-upper-price'),foot=node('footer',null,'cart-upper-foot'),controls=node('div',null,'cart-upper-controls');
-  image.src=x.image||'/favicon.ico';image.alt=x.title||x.productId;image.width=88;image.height=62;
+  image.src=x.image||'/favicon.ico?v=full-original-20261129';image.alt=x.title||x.productId;image.width=88;image.height=62;
   const name=node('h3',x.title||x.productId);name.title=x.title||x.productId;
   info.append(name,node('p',x.planName||x.plan_name||'Seçilmiş paket','cart-upper-plan'));
   const warranty=cartWarranty(x);if(warranty){const w=node('small',null,'cart-upper-warranty');w.append(svg('<path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/>'),node('span',warranty));info.append(w);}

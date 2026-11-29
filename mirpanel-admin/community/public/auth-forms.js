@@ -349,7 +349,7 @@ export async function renderAuthForms({app,state,api,el,button,link,alert,signal
     if(!Number.isSafeInteger(q.totalCents)||!Array.isArray(q.items)||q.items.length!==items.length)throw Error();
     if(cartLogin)count.replaceChildren('Səbətinizdə '+quantity+' məhsul · ',el('span',{class:'auth-order-total'},money(q.totalCents)));
     else count.textContent=quantity+' məhsul · Cəmi '+money(q.totalCents);
-    for(const x of q.items){const img=el('img',{src:x.image||'/favicon.ico',alt:'',width:40,height:40}),detail=el('div',{},el('strong',{},x.title),el('small',{},x.planName)),price=el('b',{},money(x.unitCents)+(x.quantity>1?' × '+x.quantity:''));rows.append(el('article',{},img,detail,price));}
+    for(const x of q.items){const img=el('img',{src:x.image||'/favicon.ico?v=full-original-20261129',alt:'',width:40,height:40}),detail=el('div',{},el('strong',{},x.title),el('small',{},x.planName)),price=el('b',{},money(x.unitCents)+(x.quantity>1?' × '+x.quantity:''));rows.append(el('article',{},img,detail,price));}
    }catch{if(!life.signal.aborted)rows.replaceChildren(button('Səbəti yenidən yoxla',loadSummary));}
   }
   void loadSummary();

@@ -66,7 +66,7 @@ async function checkoutVerification(){
 }
 function paymentItem(item){
  const row=el('div',null,'shop-product'),img=el('img'),info=el('div');
- img.src=item.image||'/favicon.ico';img.alt='';
+ img.src=item.image||'/favicon.ico?v=full-original-20261129';img.alt='';
  info.append(el('h2',item.title),el('p',item.planName||item.plan_name,'shop-muted'),
   el('strong',item.unitCents==null?'—':(isToken(item)?'':item.quantity+' × ')+checkoutMoney(item.unitCents),'shop-price'));
  row.append(img,info);

@@ -188,19 +188,19 @@
 
 /favicon.ico
   Content-Type: image/x-icon
-  Cache-Control: public, max-age=86400
+  Cache-Control: no-cache, must-revalidate
 
 /assets/favicon-96.png
   Content-Type: image/png
-  Cache-Control: public, max-age=86400
+  Cache-Control: no-cache, must-revalidate
 
 /assets/favicon-192.png
   Content-Type: image/png
-  Cache-Control: public, max-age=86400
+  Cache-Control: no-cache, must-revalidate
 
 /apple-touch-icon.png
   Content-Type: image/png
-  Cache-Control: public, max-age=86400
+  Cache-Control: no-cache, must-revalidate
 
 /customer-footer.js
   Cache-Control: no-cache, must-revalidate

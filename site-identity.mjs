@@ -10,7 +10,7 @@ export const contactPageMetadata=Object.freeze({
 });
 export function organizationSchema(){
  return {'@type':'Organization','@id':siteIdentity.url+'#organization',name:siteIdentity.name,
-  url:siteIdentity.url,logo:siteIdentity.url+'assets/logo.png',
+  url:siteIdentity.url,logo:siteIdentity.url+'assets/logo.png?v=full-original-20261129',
   areaServed:{'@type':'Country',name:siteIdentity.market},
   contactPoint:{'@type':'ContactPoint',contactType:'customer support',telephone:siteIdentity.phone,
    url:siteIdentity.url+'elaqe',availableLanguage:'az'}};

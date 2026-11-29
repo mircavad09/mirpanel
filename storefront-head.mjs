@@ -1,5 +1,5 @@
-export const storefrontIcon='/assets/favicon-96.png';
-export const storefrontIcons='<link rel="icon" href="/favicon.ico" type="image/x-icon" sizes="16x16 32x32 48x48 96x96 192x192"><link rel="icon" href="/assets/favicon-96.png" type="image/png" sizes="96x96"><link rel="icon" href="/assets/favicon-192.png" type="image/png" sizes="192x192"><link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">';
+export const storefrontIcon='/assets/favicon-96.png?v=full-original-20261129';
+export const storefrontIcons='<link rel="icon" href="/favicon.ico?v=full-original-20261129" type="image/x-icon" sizes="16x16 32x32 48x48 96x96 192x192"><link rel="icon" href="/assets/favicon-96.png?v=full-original-20261129" type="image/png" sizes="96x96"><link rel="icon" href="/assets/favicon-192.png?v=full-original-20261129" type="image/png" sizes="192x192"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=full-original-20261129" sizes="180x180">';
 const icon=storefrontIcons;
 const placeholder='<div class="account-header-controls account-guest-controls" data-account-session-bootstrap><span class="account-session-placeholder" role="status" aria-label="Hesab yoxlanılır"><i></i><i></i></span></div>';
 
