@@ -1893,3 +1893,7 @@ html body.product-page-document #productPageView.product-page-root:is(.detail-v2
 @media(max-width:767px){body.product-page-document #productPageView.product-page-root.detail-v2 .product-detail-summary{min-height:105px}}
 
 @media(min-width:768px){html body.product-page-document #productPageView.product-page-root.detail-v2 .product-page-delivery[hidden]{display:block!important;visibility:hidden}}
+
+/* Current package prices only: shared by server rows and hydrated selection. */
+html body.product-page-document #productPageView.product-page-root .product-page-static-plan strong,
+html body.product-page-document #productPageView.product-page-root #pp-plans-container .pp-plan-label[data-price-emphasis] .pp-new-price {color:#60a5fa!important}
