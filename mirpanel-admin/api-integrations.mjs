@@ -67,7 +67,7 @@ export function createApiIntegrations({pool,security,loadCatalog,origins,callbac
       const [catalog, providers, links, jobs, savedDrafts] = await Promise.all([
         loadCatalog(),db.query('select id,name,base_url,test_path from '+suppliers+' order by name'),
         db.query('select * from '+mappings+' order by product_id,plan_key'),
-        db.query(`select d.id,o.order_code,d.line_index,d.state,d.external_id,
+        db.query(`select d.id,o.order_code,d.line_index,d.state,coalesce(d.external_id,(select string_agg(u.external_id,', ') from mirpanel_community.epinby_order_units u where u.dispatch_id=d.id)) external_id,
           (select string_agg(distinct u.reason,' · ') from mirpanel_community.epinby_order_units u where u.dispatch_id=d.id) reason
           from ${dispatches} d join public.payment_orders o on o.id=d.order_id order by o.created_at desc limit 100`),
         db.query('select id,details,reason,updated_at from '+drafts+' order by updated_at desc limit 100')

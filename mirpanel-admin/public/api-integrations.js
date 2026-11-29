@@ -328,6 +328,7 @@
       [d.details.name || 'Təchizatçı',d.details.productId,d.reason].filter(Boolean).join(' · ')]));
     $('integrationDrafts').value=draftId;
   }
+  const announcedBalanceWaits=new Set();
   async function refresh() {
     data = await request(url);
     select(field(mapping,'supplierId'),data.suppliers.map(p=>[p.id,p.name]));
@@ -335,9 +336,16 @@
     select(field(mapping,'productId'),data.products.map(p=>[p.id,p.title]));
     plans();
     existing();
-    $('jobs').replaceChildren(...data.jobs.map(job=>{
+    renderJobs(data.jobs);
+  }
+  function renderJobs(jobs) {
+    $('jobs').replaceChildren(...jobs.map(job=>{
       const li=document.createElement('li');
       li.textContent=[job.order_code,'Məhsul '+(job.line_index+1),states[job.state],job.external_id,job.reason].filter(Boolean).join(' · ');
+      if(job.state==='waiting_balance'){
+        li.style.color='#ffda54';
+        if(!announcedBalanceWaits.has(job.id)){li.setAttribute('role','alert');announcedBalanceWaits.add(job.id);notice('Sifariş №'+job.order_code+' · '+job.reason);}
+      }else announcedBalanceWaits.delete(job.id);
       return li;
     }));
 
@@ -500,4 +508,6 @@
   });
   if(['#apiIntegrations','#api-inteqrasiyalari'].includes(location.hash))open();
   setInterval(()=>{if(!document.hidden&&$('gameCatalogBalance')?.offsetParent)void refreshGameBalance();},60000);
+  let jobsRefreshing=false;
+  setInterval(()=>{if(data&&!document.hidden&&$('jobs')?.offsetParent&&!jobsRefreshing){jobsRefreshing=true;void request(url).then(next=>renderJobs(next.jobs)).catch(()=>{}).finally(()=>{jobsRefreshing=false;});}},10000);
 })();

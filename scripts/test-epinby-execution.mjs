@@ -13,6 +13,7 @@ import {ownerCodes} from '../mirpanel-admin/community/order-delivery.mjs';
 process.env.MIRPANEL_CART_V2_TEST='1';
 const f=await shopFixture(),{pool,db,catalog,id,rpc}=f;
 const config={encryptionKey:crypto.randomBytes(32).toString('base64'),tokenSecret:crypto.randomBytes(32).toString('base64')},security=createPaymentSecurity(config);
+let supplierBalance='100',supplierCurrency='USD',balanceReads=0,balanceReadError=false;
 let nameMode='verified',mode='success',lookupMode='found',starsCreates=0,creates=0,external=700,failPage=false,catCalls=[];const supplierOrders=new Map();
 const fields=[{key:'player_id',label:'Player ID',required:true},{key:'server_id',label:'Server',required:false}];
 let supplierStockMode='available';
@@ -24,7 +25,7 @@ const free={id:'free_fire',title:'Free Fire',active:true,plans:[{id:'epinby_94',
 const stars={id:'telegram_premium',title:'Telegram Premium',active:true,plans:[{id:'epinby_95',label:'100 Stars',price:2.49,supplier:{provider:'epinby',productId:95,type:'TELEGRAM_STARS',starsAmount:100}}]};
 const transport=async input=>{
  assert.equal(input.key,'synthetic-key');assert.equal(input.authHeader,'X-API-Key');
- if(input.path.endsWith('/getMe'))return {success:true,data:{currency:'USD',balance:'100'}};
+ if(input.path.endsWith('/getMe')){balanceReads++;if(balanceReadError)throw Object.assign(Error('Synthetic throttle'),{supplierStatus:429});return {success:true,data:{currency:supplierCurrency,balance:supplierBalance}};}
  if(input.path.endsWith('/games')){assert.equal(input.maxResponseBytes,524288);catCalls.push('games');return {success:true,data:[{id:4,name:'Test game'}]};}
  if(input.path.endsWith('/categories'))return {success:true,data:[{id:7,name:'Packs'}]};
  if(input.path.endsWith('/products')){
@@ -138,6 +139,20 @@ try{
  assert.equal((await pool.query('select count(*)::int n from epinby_events')).rows[0].n,1);
  assert.equal((await pool.query('select count(*)::int n from customer_order_deliveries where order_id=$1',[pending.orderId])).rows[0].n,1);
  await worker.webhook(raw,headers);await tick(worker);assert.equal((await pool.query('select count(*)::int n from customer_order_deliveries where order_id=$1',[pending.orderId])).rows[0].n,1);
+ mode='success';supplierBalance='0.25';const low=await buy();const lowCreates=creates,readStart=balanceReads;
+ await tick(worker,3);await tick(makeWorker(),2);assert.equal(creates,lowCreates);assert(balanceReads>=readStart+5);
+ const lowUnit=(await pool.query('select u.* from epinby_order_units u join api_dispatches d on d.id=u.dispatch_id where d.order_id=$1',[low.orderId])).rows[0];
+ assert.equal(lowUnit.state,'queued');assert(lowUnit.reason.includes('Çatışmır: 0.75 USD'));
+ assert.equal((await epinbyProgress(pool,[low.orderId])).get(low.orderId).reason,'Sifarişiniz hazırlanır.');
+ assert.equal((await pool.query("select count(*)::int n from public.payment_audit_log where entity_id=$1 and action='supplier.waiting_balance'",[low.orderId])).rows[0].n,1);
+ assert(new Date(lowUnit.next_at)-Date.now()<11000);
+ supplierBalance='100';await Promise.all([tick(worker,3),tick(makeWorker(),3)]);await tick(worker,3);
+ assert.equal(creates,lowCreates+1);assert.equal((await pool.query('select count(*)::int n from customer_order_deliveries where order_id=$1',[low.orderId])).rows[0].n,1);
+ console.log('PASS insufficient funds: only GET, exact deficit, one durable incident, 10s due, restart/concurrency resumes once');
+ balanceReadError=true;const throttled=await buy(),beforeThrottle=creates;await tick(worker,2);
+ const held=(await pool.query('select u.* from epinby_order_units u join api_dispatches d on d.id=u.dispatch_id where d.order_id=$1',[throttled.orderId])).rows[0];
+ assert.equal(held.state,'queued');assert.equal(creates,beforeThrottle);assert(held.reason.endsWith('retry:2'));assert(new Date(held.next_at)-Date.now()>35000);
+ balanceReadError=false;await tick(makeWorker(),3);assert.equal(creates,beforeThrottle+1);
  mode='reject';const rejected=await buy();await tick(worker,2);assert.equal((await pool.query('select state from api_dispatches where order_id=$1',[rejected.orderId])).rows[0].state,'waiting_balance');
  assert.equal((await pool.query('select count(*)::int n from customer_order_deliveries where order_id=$1',[rejected.orderId])).rows[0].n,0);
  const balanceBeforeRetry=Number((await pool.query("select cents from wallet_accounts where user_id='a'")).rows[0].cents);mode='success';await tick(makeWorker(),3);assert.equal((await pool.query('select count(*)::int n from customer_order_deliveries where order_id=$1',[rejected.orderId])).rows[0].n,1);assert.equal(Number((await pool.query("select cents from wallet_accounts where user_id='a'")).rows[0].cents),balanceBeforeRetry);
@@ -154,7 +169,7 @@ try{
  await tick(worker,12);assert.equal((await pool.query('select count(*)::int n from customer_order_deliveries where order_id=$1',[multi.orderId])).rows[0].n,2);
  for(const [order,quantity]of [[bought,1],[lost,1],[pending,1],[multi,2]])assert.equal(Number((await pool.query('select coalesce(sum(quantity),0) n from public.product_sales_delivered_units where order_id=$1',[order.orderId])).rows[0].n),quantity,'Supplier delivery/retry counts each purchased unit once');
  const beforeGrouped=Number((await pool.query("select cents from wallet_accounts where user_id='a'")).rows[0].cents);
- const voucher=await buy(id(),[{productId:'synthetic_game_group',planIndex:1,quantity:1}]);await tick(worker,8);
+ supplierCurrency='AZN';const voucher=await buy(id(),[{productId:'synthetic_game_group',planIndex:1,quantity:1}]);await tick(worker,8);supplierCurrency='USD';
  assert.equal(Number((await pool.query("select cents from wallet_accounts where user_id='a'")).rows[0].cents),beforeGrouped-500);
  const code=(await pool.query('select id from customer_order_deliveries where order_id=$1',[voucher.orderId])).rows[0];
  assert(code);assert(security.decryptSecret((await ownerCodes(pool,'a',code.id))[0].message_cipher).includes('SYNTHETIC-CODE'));assert.equal((await ownerCodes(pool,'b',code.id)).length,0);

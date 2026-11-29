@@ -5,7 +5,7 @@ import {readProductMessages} from './community/ready-stock-product-messages.mjs'
 import {planKey} from './payment-profit.mjs';
 import {adminDelivery,paid} from './community/order-delivery.mjs';
 import {validateEpinbyDetails} from './community/public/checkout-fields.js';
-import {supplierCost,supplierCharge} from './epinby-finance.mjs';
+import {supplierCost,supplierCharge,exactMoney,exactDecimal} from './epinby-finance.mjs';
 import {epinbyStockState} from './epinby-stock.mjs';
 const S='mirpanel_community.',U=S+'epinby_order_units',D=S+'api_dispatches';
 const providerId='e91bb000-0000-4000-8000-000000000001';
@@ -144,12 +144,24 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
   if(data.validation_optional===true)return unavailable();
   return data.nickname_verified===false?invalid():retry();
  }
- async function sendStockCheckedOrder(row,unit){
+ async function checkFunds(db,row,unit,quote=unit.execution_quote){
+  // An accepted/ambiguous purchase is reconciled, never gated or reposted by balance.
+  if(unit.state!=='queued'||unit.external_id||!quote?.amount||!/^\d+(?:\.\d{1,8})?$/.test(quote.amount))return;
+  let result;try{result=unit.fundsAccount||await send(row,'getMe');}catch(error){throw Object.assign(fail(503,'Epinby balansı yoxlanılmadı.','EPINBY_BALANCE_UNKNOWN'),{supplierStatus:error.supplierStatus});}
+  const account=result?.data;unit.fundsAccount=result;
+  if(result?.success!==true||!/^\d+(?:\.\d{1,8})?$/.test(String(account?.balance))||account?.currency!==quote.currency)
+   throw fail(503,'Epinby balansı yoxlanılmadı.','EPINBY_BALANCE_UNKNOWN');
+  await db.query(`update ${S}epinby_connection set balance=$1,currency=$2,last_checked_at=now() where id=true and api_key_cipher=$3`,[account.balance,account.currency,row.api_key_cipher]);
+  const available=exactMoney(account.balance),required=exactMoney(quote.amount);
+  if(available<required)throw Object.assign(Error('EPINBY_BALANCE_WAIT'),{supplierCode:'INSUFFICIENT_FUNDS',funds:{available:exactDecimal(available),required:exactDecimal(required),missing:exactDecimal(required-available),currency:quote.currency}});
+ }
+ async function sendStockCheckedOrder(db,row,unit){
   const settings=epinbyProduct(unit.settings);
   if(!settings)throw fail(409,'Paketin təchizatçı uyğunluğu təsdiqlənmədi.','EPINBY_SCHEMA_CHANGED');
   const product=await providerProduct(row,settings),stock=epinbyStockState(product);
   if(stock.status==='out')throw fail(409,'Təchizatçıda stokda bitib; stok yenilənməsi gözlənilir.','EPINBY_OUT_OF_STOCK');
   if(stock.status!=='available')throw fail(503,'Təchizatçı stoku yoxlanıla bilmir.','EPINBY_STOCK_UNKNOWN');
+  await checkFunds(db,row,unit,{amount:String(product.price??''),currency:product.currency||row.currency});
   return send(row,'order',{body:JSON.parse(security.decryptSecret(unit.body_cipher)),reference:unit.id,idempotencyHeader:'X-Idempotency-Key'});
  }
  function productForCheck(row,supplier){
@@ -207,7 +219,7 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
   else if(state==='COMPLETED')reason='Təchizatçı təhvili təsdiqlədi; kod məlumatı gözlənilir.';
   else if(['FAILED','CANCELED','CANCELLED'].includes(state)){next='failed';reason='Təchizatçı sifarişi rədd etdi. Admin araşdırması tələb olunur.';}
   const charge=state==='COMPLETED'?supplierCharge(data,unit,unit.execution_quote):null;
-  await db.query(`update ${U} set external_id=coalesce(external_id,$2),state=$3,result_cipher=case when $3='succeeded' then $4 else result_cipher end,reason=$5,next_at=case when $3='succeeded' then now() else now()+interval '20 seconds' end,
+  await db.query(`update ${U} set external_id=coalesce(external_id,$2),state=$3,result_cipher=case when $3='succeeded' then $4 else result_cipher end,reason=$5,next_at=case when $3='succeeded' then now() else now()+interval '10 seconds' end,
    supplier_charge=coalesce(supplier_charge,$6)
    where id=$1 and state in ('queued','checking') and (external_id is null or external_id=$2)`,[unit.id,external,next,message?security.encryptSecret(message):null,reason,charge]);
  }
@@ -269,6 +281,7 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
   }else{
    try{
     await snapshotQuote(db,row,unit);
+    if(unit.state==='queued')await checkFunds(db,row,unit);
     let result;
     if(unit.state!=='queued'&&!unit.external_id){
      const orders=await send(row,'orders');
@@ -277,7 +290,7 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
     }else if(unit.type==='TELEGRAM_STARS'){
      result=unit.external_id?await send(row,'telegram-stars/order/'+unit.external_id)
       :await send(row,'telegram-stars/order',{body:JSON.parse(security.decryptSecret(unit.body_cipher)),reference:unit.id,idempotencyHeader:'X-Idempotency-Key'});
-    }else if(unit.state==='queued')result=await sendStockCheckedOrder(row,unit);
+    }else if(unit.state==='queued')result=await sendStockCheckedOrder(db,row,unit);
     else if(unit.external_id)result=await send(row,'order/'+unit.external_id);
     // Absence from a partial or delayed list never authorizes another purchase.
     if(result?.success===false&&result.error?.code)throw Object.assign(Error('SUPPLIER_REJECTED'),{supplierCode:result.error.code});
@@ -288,10 +301,15 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
     const code=error.supplierCode;
     const balance=['INSUFFICIENT_FUNDS','INSUFFICIENT_BALANCE','BALANCE_NOT_ENOUGH'].includes(code);
     const blocked=['VALIDATION_ERROR','INVALID_INPUT','PLAYER_NOT_FOUND','PRODUCT_NOT_FOUND','VALIDATION_REQUIRED','IDEMPOTENCY_CONFLICT'].includes(code)||[400,401,403,422].includes(error.supplierStatus);
-    const stockWaiting=['EPINBY_OUT_OF_STOCK','EPINBY_STOCK_UNKNOWN','EPINBY_PRODUCT_UNAVAILABLE','EPINBY_CATALOG_UNAVAILABLE','EPINBY_SCHEMA_CHANGED','EPINBY_MAPPING_MISMATCH'].includes(error.code);
+    const stockWaiting=['EPINBY_OUT_OF_STOCK','EPINBY_STOCK_UNKNOWN','EPINBY_PRODUCT_UNAVAILABLE','EPINBY_CATALOG_UNAVAILABLE','EPINBY_SCHEMA_CHANGED','EPINBY_MAPPING_MISMATCH','EPINBY_BALANCE_UNKNOWN'].includes(error.code);
     const state=unit.state==='queued'&&(balance||stockWaiting)?'queued':unit.state==='queued'&&blocked?'failed':'checking';
-    const reason=unit.state!=='queued'?'Yoxlama gözləyir · Əvvəlki göndərişin nəticəsi təsdiqlənməyib; təkrar alış və avtomatik geri ödəniş edilmir.':stockWaiting?'Təchizatçı stoku gözlənilir · '+error.message:balance?'Epinby balansı gözlənilir · '+code:blocked?'Epinby yoxlama tələb edir · '+(code||'HTTP_'+error.supplierStatus):'Yoxlama gözləyir · Nəticə qeyri-müəyyəndir; yalnız mövcud göndəriş yoxlanılır.';
-    await db.query(`update ${U} set state=$3,reason=$2,next_at=now()+interval '60 seconds' where id=$1 and state='checking'`,[unit.id,reason,state]);
+    const reason=unit.state!=='queued'?'Yoxlama gözləyir · Əvvəlki göndərişin nəticəsi təsdiqlənməyib; təkrar alış və avtomatik geri ödəniş edilmir.':stockWaiting?'Təchizatçı stoku gözlənilir · '+error.message:balance?'Epinby balansı kifayət etmir · '+(error.funds?`Mövcud: ${error.funds.available} ${error.funds.currency} · Bu sifariş üçün tələb olunur: ${error.funds.required} ${error.funds.currency} · Çatışmır: ${error.funds.missing} ${error.funds.currency}`:code):blocked?'Epinby yoxlama tələb edir · '+(code||'HTTP_'+error.supplierStatus):'Yoxlama gözləyir · Nəticə qeyri-müəyyəndir; yalnız mövcud göndəriş yoxlanılır.';
+    const failures=Math.min(6,Number(unit.reason?.match(/retry:(\d+)/)?.[1]||0)+1);
+    const wait=balance?10:Math.min(300,10*2**failures);
+    const savedReason=balance?reason:reason+' · retry:'+failures;
+    await db.query(`update ${U} set state=$3,reason=$2,next_at=now()+($4::int*interval '1 second') where id=$1 and state='checking'`,[unit.id,savedReason,state,wait]);
+    // One durable incident per transition, not one alert per balance poll.
+    if(balance&&!unit.reason?.startsWith('Epinby balansı'))await db.query(`insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('system','epinby','supplier.waiting_balance','order',$1,$2)`,[unit.order_id,{unitId:unit.id,code,...error.funds}]);
    }
   }
   await db.query(`update ${D} d set state=case when not exists(select 1 from ${U} u where u.dispatch_id=d.id and u.state<>'delivered') then 'delivered'
