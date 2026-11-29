@@ -253,6 +253,7 @@
 
   function bannerPanel(banner, main, active) {
       const href = optionalHref(banner.url);
+      const productRequest=!!href&&new URL(href,location.href).origin===location.origin&&new URL(href,location.href).searchParams.get('productRequest')==='1';
       const link = document.createElement(href ? "a" : "div");
       link.className = main ? `slide${active ? " active" : ""}` : 'home-side-banner';
       link.dataset.bannerId=banner.id || '';
@@ -261,18 +262,20 @@
       link.style.setProperty('--banner-focus',['left','right'].includes(banner.focus)?banner.focus:'center');
       if (href) {
         link.href = href;
+        if(productRequest)link.classList.add('product-request-banner');
         let start=null,dragged=false,lastClick=-Infinity;
         link.addEventListener('pointerdown',event=>{start={x:event.clientX,y:event.clientY};dragged=false;},{passive:true});
         link.addEventListener('pointermove',event=>{if(start && Math.hypot(event.clientX-start.x,event.clientY-start.y)>10)dragged=true;},{passive:true});
         link.addEventListener('pointercancel',()=>{dragged=true;start=null;},{passive:true});
         link.addEventListener('click',event=>{
-          if((event.detail!==0 && dragged) || performance.now()-lastClick<600){event.preventDefault();return;}
+          if((event.detail!==0 && dragged) || !productRequest&&performance.now()-lastClick<600){event.preventDefault();return;}
           lastClick=performance.now();
+          if(productRequest){event.preventDefault();void import('/product-request.js?v=20261129').then(m=>m.openProductRequest(link));}
         });
         link.addEventListener('keydown',event=>{if(event.key===' '){event.preventDefault();if(!event.repeat)link.click();}});
       }
       if (href && (banner.newTab || new URL(href,location.href).origin!==location.origin)) {link.target='_blank';link.rel='noopener noreferrer';}
-      const title=String(banner.alt || banner.title || '').trim();
+      const title=productRequest?'Bu məhsulu satışa çıxarın':String(banner.alt || banner.title || '').trim();
       const generic=!title || /^mirpanel(?: ana səhifə)? banneri$/i.test(title);
       const productTitle=String(banner.productTitle || banner.product?.title || '').trim();
       // An image-only link needs its destination described, not a repeated CMS placeholder.
@@ -305,6 +308,8 @@
       link.appendChild(picture);
       return link;
   }
+
+  if(new URLSearchParams(location.search).get('productRequest')==='1')void import('/product-request.js?v=20261129').then(m=>m.openProductRequest());
 
   function showBannerFailure(){
     const layout=document.getElementById('homeHero');if(!layout||layout.querySelector('[data-media-retry]'))return;

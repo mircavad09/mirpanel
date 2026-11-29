@@ -218,6 +218,7 @@ export function createHomepageBannersRepository(client, {bucket, loadCatalog, no
     const order=Number(payload.order);
     if(!Number.isSafeInteger(order)||order<1||order>100000 || typeof payload.active!=='boolean' || typeof payload.version!=='string') throw fail('Sıra və aktivlik düzgün deyil.');
     const values={sort_order:order,active:payload.active,updated_at:new Date(now()).toISOString()};
+    if(payload.title!==undefined){if(typeof payload.title!=='string'||!payload.title.trim()||payload.title.length>200)throw fail('Banner başlığı 1–200 simvol olmalıdır.');values.title=payload.title.trim();}
     const previous=await one(id); if(!previous) throw fail('Banner tapılmadı.',404);
     values.options=await targetOptions(payload,previous.options,payload.active);
     const saved=check(await table().update(values).eq('id',id).eq('updated_at',payload.version).select('*').maybeSingle());

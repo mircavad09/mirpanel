@@ -49,4 +49,14 @@ alter table mirpanel_community.support_guest_usage enable row level security;
 revoke all on mirpanel_community.support_guest_usage from public,anon,authenticated;
 insert into mirpanel_community.support_guest_usage(guest_hash,first_message)
 select distinct on(t.guest_hash) t.guest_hash,m.id from mirpanel_community.support_threads t join mirpanel_community.support_messages m on m.thread_id=t.id where t.guest_hash is not null and m.sender='customer' and m.body not in('Ödəniş problemi','Sifarişim və təhvil','Qeydiyyat kodu gəlmir','Hesabda problem / əvəzləmə','Digər sual','Canlı əməkdaşa qoşulmaq istəyirəm.') order by t.guest_hash,m.seq on conflict do nothing;
+create table if not exists mirpanel_community.support_product_requests(
+ id uuid primary key,user_id text not null references mirpanel_community."user"(id),
+ client_id uuid not null,thread_id uuid not null references mirpanel_community.support_threads(id),
+ message_id uuid not null unique references mirpanel_community.support_messages(id),
+ kind text not null default 'product_request' check(kind='product_request'),
+ product_name text not null check(length(product_name) between 1 and 160),
+ note text not null default '' check(length(note)<=1000),request_hash text not null,
+ created_at timestamptz not null default now(),unique(user_id,client_id));
+alter table mirpanel_community.support_product_requests enable row level security;
+revoke all on mirpanel_community.support_product_requests from public,anon,authenticated;
 commit;

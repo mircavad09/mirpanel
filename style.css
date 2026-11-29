@@ -1335,6 +1335,8 @@ body.side-menu-open {
 .home-side-banners[hidden] {display:none!important;}
 .home-side-banners::-webkit-scrollbar {display:none;}
 .home-side-banner {position:relative;display:block;min-width:0;width:100%;aspect-ratio:1600/670;overflow:hidden;border:1px solid rgba(255,212,0,.2);border-radius:14px;background:#0b0b0b;box-sizing:border-box;}
+.home-side-banner.product-request-banner .full-slide-img{object-fit:contain!important;object-position:center!important;background:#080f11;}
+.product-request-banner:focus-visible{outline:3px solid #ffd000;outline-offset:3px;}
 .home-side-banners[data-count="1"] {grid-template-columns:minmax(0,1fr);}
 .home-page .home-banner-layout .slide {pointer-events:none;}
 .home-page .home-banner-layout .slide.active {pointer-events:auto;}
