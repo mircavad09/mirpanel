@@ -1,7 +1,7 @@
 /* Read-only sales figures are fetched near the viewport, not ahead of the next route. */
 (()=>{'use strict';if(window.mirpanelCatalogSales)return;window.mirpanelCatalogSales=true;
  let scope=null;
- const salesDisplay=import('/product-sales-display.mjs?v=threshold-101-1');
+ const salesDisplay=import('/product-sales-display.mjs?v=checkpoint-14390-1');
  const deliveryModel=import('/ready-delivery.mjs?v=ready-sku-2');
  const transport=import('/request-lifecycle.mjs?v=abort-compat-1');
  async function paintStock(state){

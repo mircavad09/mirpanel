@@ -36,7 +36,7 @@ import { createNetflixRequestGuard } from "./netflix-request-guard.mjs";
 import { createStoriesRepository } from "./stories-repository.mjs";
 import { createHomepageBannersRepository } from "./homepage-banners-repository.mjs";
 import { createProductSalesRepository } from './product-sales-repository.mjs';
-import {completedOrderCount} from './community/completed-order-count.mjs';
+import {completedCheckpointTotal} from './community/completed-checkpoint.mjs';
 import { createEmployeeSystem } from './employee-api.mjs';
 import {editorIntent,rebaseEditorContent} from './editor-rebase.mjs';
 import {createAdminPush} from './admin-push.mjs';
@@ -766,13 +766,13 @@ async function handleApi(request, response) {
       session.preview=null;return json(response,200,result);
     }catch(e){return json(response,e.status||503,{error:e.status?e.message:'Vitrin seçimi saxlanmadı. Yenidən cəhd edin.'});}
   }
-  if (salesUrl.pathname === '/api/product-sales' && ['GET','OPTIONS'].includes(request.method)) {
+  if (['/api/product-sales','/api/completed-orders'].includes(salesUrl.pathname) && ['GET','OPTIONS'].includes(request.method)) {
     const origin = String(request.headers.origin || '');
     const headers = {'Cache-Control':'no-store',Vary:'Origin','Access-Control-Allow-Methods':'GET, OPTIONS',
       ...(config.allowedOrigins.includes(origin) ? {'Access-Control-Allow-Origin':origin} : {})};
     if (request.method === 'OPTIONS') { response.writeHead(204,headers); return response.end(); }
     if (!productSales) return json(response,503,{error:'Satış statistikası xidməti hazır deyil.'},headers);
-    try { return json(response,200,await productSales.publicProduct(salesUrl.searchParams.get('productId') || ''),headers); }
+    try { return json(response,200,salesUrl.pathname==='/api/completed-orders'?{completedOrders:await completedCheckpointTotal(await ownerCommunity.integrationPool())}:await productSales.publicProduct(salesUrl.searchParams.get('productId') || ''),headers); }
     catch(error) { return json(response,error.status || 503,{error:error.message},headers); }
   }
   if ((request.method === 'GET' || request.method === 'OPTIONS') && request.url === '/api/homepage-banners') {
@@ -1483,7 +1483,7 @@ const storiesRepository = storiesSupabase ? createStoriesRepository(storiesSupab
 const adminSessions=createAdminSessions({client:storiesSupabase?createClient(config.supabaseUrl,config.supabaseSecretKey,{auth:{persistSession:false,autoRefreshToken:false},global:{fetch:(input,init={})=>fetch(input,{...init,signal:AbortSignal.timeout(10000)})}}):null,username:config.username,password:config.password,secret:config.tokenSecret});
 const productSales = storiesSupabase ? createProductSalesRepository(storiesSupabase, {
   loadCatalog:async()=>extractAdminState((await getAppFile()).source),
-  countCompletedOrders:async()=>completedOrderCount(await ownerCommunity.integrationPool())
+  countCompletedOrders:async()=>completedCheckpointTotal(await ownerCommunity.integrationPool())
 }) : null;
 const homepageBanners = storiesSupabase ? createHomepageBannersRepository(storiesSupabase, {
   bucket:config.storiesBucket,loadCatalog:async()=>extractAdminState((await getAppFile()).source)

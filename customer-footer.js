@@ -5,8 +5,7 @@
  }
  const footer=document.createElement('footer');footer.id='customerFooter';footer.dataset.shellPersistent='';
  const wa='https://wa.me/994514113545';
- // Sales completed before MirPanel opened; not part of the site's order records.
- const preLaunchSales=10000;
+ // The server's owner-confirmed checkpoint is the sole completed-order source.
  footer.innerHTML=`
  <div class="customer-footer-inner">
   <section class="customer-footer-support" aria-labelledby="footerSupportTitle">
@@ -44,16 +43,11 @@
  document.body.classList.add('has-customer-footer');
  fetch('/api/payments/storefront',{credentials:'omit',signal:AbortSignal.timeout(10000)}).then(r=>r.ok?r.json():null).then(data=>{
   if(!data)return;
-  const onlineOrders=data.completedOrders;
-  if(Number.isSafeInteger(onlineOrders)&&onlineOrders>=0&&onlineOrders<=Number.MAX_SAFE_INTEGER-preLaunchSales){
-   const total=preLaunchSales+onlineOrders;
-   const item=footer.querySelector('#footerCompleted'),label=document.createElement('strong');
-   label.textContent=String(total).replace(/\B(?=(\d{3})+(?!\d))/g,'.')+'+ tamamlanmış satış';
-   item.append(label);item.hidden=false;
-  }
   if(Array.isArray(data.banks)){
    for(const bank of footer.querySelectorAll('[data-bank]'))bank.hidden=!data.banks.includes(bank.dataset.bank);
    if(data.banks.some(x=>['kapital','abb','leo'].includes(x)))for(const badge of footer.querySelectorAll('[data-network]'))badge.hidden=false;
   }
  }).catch(()=>{});
+ let countBusy=false;async function refreshCompleted(){if(countBusy||document.hidden)return;countBusy=true;try{const r=await fetch('https://mirpanel-frankfurt.onrender.com/api/completed-orders',{signal:AbortSignal.timeout(10000),cache:'no-store'});if(!r.ok)return;const data=await r.json();if(!Number.isSafeInteger(data.completedOrders))return;const item=footer.querySelector('#footerCompleted');item.textContent=String(data.completedOrders).replace(/\B(?=(\d{3})+(?!\d))/g,' ')+'+ tamamlanmış sifariş';item.hidden=false;}catch{}finally{countBusy=false;}}
+ void refreshCompleted();setInterval(refreshCompleted,30000);window.addEventListener('focus',refreshCompleted);
 })();

@@ -1,6 +1,6 @@
 (async function () {
   window.MirpanelInventory?.dispose?.();
-  const {paintProductSales}=await import('/product-sales-display.mjs?v=threshold-101-1');
+  const {paintProductSales}=await import('/product-sales-display.mjs?v=checkpoint-14390-1');
   const {inventoryAvailability}=await import('/inventory-availability.mjs?v=epinby-stock-1');
   const {packageDeliveryText,instantPlanIndices}=await import('/ready-delivery.mjs?v=instant-filter-1');
   const inventory = new Map();let inventoryTimer,homeSalesTimer,painting=false,inventoryDisplayValid=false,inventoryFailed=false;
