@@ -54,6 +54,13 @@ export function createEpinbyPackageCosts({pool,security,transport=supplierReques
    let db,row;try{db=await pool();row=(await db.query('select api_key_cipher,last_status,credential_version,currency from mirpanel_community.epinby_connection where id=true')).rows[0];}catch{}
    for(const [key,bindings]of wanted){
     let cached=groups.get(key);if(cached?.version!==row?.credential_version)cached=null;
+    // A large catalogue spans multiple bounded reads. A group not queried due
+    // to this request's budget is not a failed supplier query and must not be
+    // put into failure backoff (which would starve later regions).
+    if((!cached||at>=cached.nextAt)&&now()-at>12000){
+     for(const s of bindings)result.set(s.productId,{provider:'epinby',productId:s.productId,amount:null,azn:null,reason:'Qiymət növbəti yoxlamada yenilənəcək.',checkedAt:null,stock:{status:'unknown',count:null},descriptor:descriptor(s)});
+     continue;
+    }
     if(!cached||at>=cached.nextAt){
      try{
       if(!db||row?.last_status!=='confirmed'||!row.api_key_cipher)throw problem('Epinby bağlantısı təsdiqlənməyib.');
