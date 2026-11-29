@@ -1100,22 +1100,23 @@ function updateHelpFields() {
 
 function packageSummary(plan, row) {
   row.querySelector('[data-package-title]').textContent=plan.label || 'Paket';
-  row.querySelector('[data-package-meta]').textContent=(plan.durationDays ? plan.durationDays+' gün' : (plan.durationMonths ?? plan.months ?? 1)+' ay')+' · '+(plan.price ?? 0)+' ₼ · '+(plan.active!==false?'Aktiv':'Passiv');
+  const timed=!['TOPUP','VOUCHER'].includes(plan.supplier?.type||selectedProduct()?.supplier?.type);
+  row.querySelector('[data-package-meta]').textContent=(timed?(plan.durationDays ? plan.durationDays+' gün' : (plan.durationMonths ?? plan.months ?? 1)+' ay')+' · ':'')+(plan.price ?? 0)+' ₼ · '+(plan.active!==false?'Aktiv':'Passiv');
 }
 function renderPlans(product) {
   const opened = new Set($('plans').dataset.productId === product.id ? [...$('plans').querySelectorAll('.planRow[open]')].map(row=>Number(row.dataset.package)) : []);
   $('plans').dataset.productId = product.id;
   $("plans").innerHTML = (product.plans || []).map((plan, index) => `
     <details class="planRow" data-package="${index}">
-      <summary><strong data-package-title>${escapeHtml(plan.label || 'Paket '+(index+1))}</strong><span data-package-meta>${escapeHtml(plan.durationDays ? plan.durationDays+' gün' : (plan.durationMonths ?? plan.months ?? 1)+' ay')} · ${escapeHtml(plan.price ?? 0)} ₼ · ${plan.active!==false?'Aktiv':'Passiv'}</span></summary><div class="packageBody">
+      <summary><strong data-package-title>${escapeHtml(plan.label || 'Paket '+(index+1))}</strong><span data-package-meta>${['TOPUP','VOUCHER'].includes(plan.supplier?.type||product.supplier?.type)?'':escapeHtml(plan.durationDays ? plan.durationDays+' gün' : (plan.durationMonths ?? plan.months ?? 1)+' ay')+' · '}${escapeHtml(plan.price ?? 0)} ₼ · ${plan.active!==false?'Aktiv':'Passiv'}</span><span data-package-estimate></span></summary><div class="packageBody">
       <label>Paketin adı<input data-plan="${index}" data-field="label" value="${escapeHtml(plan.label || "")}"></label>
-      <div class="planDuration">
+      <div class="planDuration" ${['TOPUP','VOUCHER'].includes(plan.supplier?.type||product.supplier?.type)?'hidden':''}>
         <label>Paketin müddəti<input data-plan="${index}" data-duration type="number" min="1" step="1" required value="${escapeHtml(plan.durationDays ?? plan.durationMonths ?? plan.duration_months ?? plan.months ?? 1)}"></label>
         <label>Vahid<select data-duration-unit><option value="day" ${plan.durationDays ? "selected" : ""}>Gün</option><option value="month" ${plan.durationDays ? "" : "selected"}>Ay</option></select></label>
       </div>
       <label>Satış qiyməti<span class="planPrice"><input data-plan="${index}" data-field="price" type="number" min="0" step="0.01" value="${escapeHtml(plan.price ?? "")}"><span aria-hidden="true">₼</span></span></label>
       <label>Əvvəlki qiymət<span class="planPrice"><input data-plan="${index}" data-field="regularPrice" type="number" min="0" step="0.01" value="${escapeHtml(plan.regularPrice ?? "")}"><span aria-hidden="true">₼</span></span></label>
-      <details class="packageExtras"><summary>Zəmanət</summary><fieldset class="planMetadata"><legend>Zəmanət ayarları</legend>
+      <details class="packageExtras" ${['TOPUP','VOUCHER'].includes(plan.supplier?.type||product.supplier?.type)&&plan.warrantyMode!=='guaranteed'?'hidden':''}><summary>Zəmanət</summary><fieldset class="planMetadata"><legend>Zəmanət ayarları</legend>
         <label>Zəmanət<select data-plan="${index}" data-planmeta="warrantyMode"><option value="inherit" ${!plan.warrantyMode || plan.warrantyMode==='inherit'?'selected':''}>Paketin adından götür</option><option value="guaranteed" ${plan.warrantyMode==='guaranteed'?'selected':''}>Zəmanət var</option><option value="none" ${plan.warrantyMode==='none'?'selected':''}>Zəmanətsiz</option></select></label>
         <label>Zəmanət müddəti<input type="number" min="1" step="1" data-plan="${index}" data-planmeta="warrantyDuration" value="${escapeHtml(plan.warrantyDuration ?? '')}"></label>
         <label>Zəmanət vahidi<select data-plan="${index}" data-planmeta="warrantyUnit"><option value="month">Ay</option><option value="day" ${plan.warrantyUnit==='day'?'selected':''}>Gün</option></select></label>
@@ -1130,7 +1131,7 @@ function renderPlans(product) {
           <button class="iconBtn movePlan" data-plan="${index}" data-direction="1" type="button" aria-label="Aşağı">↓</button>
           <button class="iconBtn removePlan" data-plan="${index}" type="button" aria-label="Paketi sil">×</button>
         </div>
-        <p class="planMetadataHint">Plan üzrə real stok mənbəyi yoxdursa stok gizlənir. Məhsulun ümumi stoku planlara köçürülmür.${Number(plan.regularPrice)>0 && Number(plan.regularPrice)<=Number(plan.price)?' Əvvəlki qiymət cari qiymətdən yüksək deyil; endirim göstərilməyəcək.':''}</p>
+        <p class="planMetadataHint" title="Paketin öz stok mənbəyi istifadə olunur; ümumi stok paketə köçürülmür.">${Number(plan.regularPrice)>0 && Number(plan.regularPrice)<=Number(plan.price)?'Əvvəlki qiymət cari qiymətdən yüksək deyil; endirim göstərilməyəcək.':''}</p>
       </div>
     </div></div></details>
   `).join("");

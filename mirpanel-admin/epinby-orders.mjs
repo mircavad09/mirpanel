@@ -222,7 +222,7 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
     if(quoted?.success===true&&Number(quoted.data?.stars_amount)===settings.starsAmount)raw=quoted.data;
    }else raw=await providerProduct(row,settings);
   }catch{}
-  const quote=supplierCost(raw,{source:'execution_quote',productId:unit.product_id});
+  const quote={...supplierCost({...raw,currency:raw?.currency||row.currency},{source:'execution_quote',productId:unit.product_id}),currencySource:raw?.currency?'product':'confirmed_account'};
   if(!raw)quote.reason='İcradan əvvəl təchizatçı qiyməti yoxlanmadı.';
   unit.execution_quote=(await db.query(`update ${U} set execution_quote=coalesce(execution_quote,$2) where id=$1 and external_id is null returning execution_quote`,[unit.id,quote])).rows[0]?.execution_quote;
  }

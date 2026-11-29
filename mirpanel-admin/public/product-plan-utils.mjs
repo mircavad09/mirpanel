@@ -1,5 +1,6 @@
 // Shared by the detail page, server renderer and CMS validator; no order writes.
 export function durationMonths(plan = {}) {
+  if(['TOPUP','VOUCHER'].includes(plan.supplier?.type))return null;
   const raw = plan.duration_months ?? plan.durationMonths ?? plan.months;
   if (raw !== '' && raw != null && Number.isSafeInteger(Number(raw)) && Number(raw) > 0) return Number(raw);
   const match = /(?:^|[^\p{L}\p{N}])([1-9]\d*)\s*ay(?:l[ıi]q)?(?=$|[^\p{L}\p{N}])/u.exec(String(plan.label || '').normalize('NFKC').toLocaleLowerCase('az-AZ'));
@@ -20,6 +21,7 @@ export function planMetrics(plan = {}) {
     warranty: warrantyText(plan) };
 }
 export function warrantyText(plan = {}) {
+  if(['TOPUP','VOUCHER'].includes(plan.supplier?.type)&&plan.warrantyMode!=='guaranteed')return '';
   if (plan.warrantyMode === 'none') return 'Zəmanətsiz';
   if (plan.warrantyMode === 'guaranteed') {
     if (plan.warrantyText) return String(plan.warrantyText);

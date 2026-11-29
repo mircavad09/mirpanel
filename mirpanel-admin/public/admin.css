@@ -558,6 +558,18 @@ label textarea {
 .packageCost { min-width:0; display:grid; gap:6px; }
 .packageCostActions { display:flex; flex-wrap:wrap; gap:6px; }
 .packageCost small { color:#b6bac2; font-size:11px; overflow-wrap:anywhere; }
+#plans .packageBody [hidden],#plans .planDuration[hidden]{display:none!important}
+#plans .supplierPackageSpec{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;min-width:0}
+#plans .supplierPackageSpec small{grid-column:1/-1;color:#aaa;font-size:11px}
+#plans .supplierEstimate{border-left:2px solid #c7a742;padding-left:10px}
+#plans [data-supplier-cost]{display:grid;gap:6px;min-height:40px}
+#plans [data-supplier-cost-value]{font-size:13px;color:#ead591;overflow-wrap:anywhere}
+#plans [data-supplier-stock]{color:#d0d5d1}
+#plans [data-package-estimate]{font-size:12px;color:#dcc675}
+#plans .packageCostActions button{min-height:36px;padding:6px 10px}
+#plans .planRow>summary{padding:9px 10px}
+#plans .planActions{gap:4px}
+@media(max-width:600px){#plans .supplierPackageSpec{grid-template-columns:minmax(0,1fr)}#plans .packageCostActions button{min-height:44px}}
 .packageCostActions button { min-height:44px; }
 #plans .packagePrices { grid-column:1/-1; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; align-items:start; }
 @media(max-width:600px){ #plans .packagePrices { grid-template-columns:minmax(0,1fr); } }
@@ -1640,3 +1652,5 @@ th {
 .seller-admin-form,.seller-admin-card{padding:16px;border:1px solid #34404c;border-radius:12px;margin:14px 0;overflow-wrap:anywhere}.seller-admin-form label{display:block;margin:10px 0}.seller-admin-form input[type=checkbox]{width:auto}.seller-admin-form select{max-width:100%;margin:8px}.seller-admin-status{white-space:pre-wrap}.seller-admin-card input{max-width:100%}
 
 .productFeatureRow{display:grid;gap:5px;margin-bottom:8px}.productFeatureRow .productItem{width:100%;margin:0}.featuredToggle{justify-self:end;background:#171717;color:#bbb;border:1px solid #454545;border-radius:8px;padding:8px 10px;min-height:40px;cursor:pointer}.featuredToggle.selected{background:#3b3309;color:#ffda00;border-color:#ddbc00}.featuredToggle:disabled{opacity:.6;cursor:wait}
+#plans .planRow>summary{padding:9px 10px;min-height:48px}
+#plans .supplierEstimate small{font-size:12px;line-height:1.45}

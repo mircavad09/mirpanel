@@ -33,7 +33,10 @@ export function supplierCost(data,{source,productId,rate=epinbyRate(),checkedAt=
   azn:reason?null:exactDecimal(exactMoney(amount)*exactMoney(exchangeRate)/scale),source,checkedAt,reason};
 }
 export function supplierCharge(data,unit,quote,rate=epinbyRate()){
- const latest=supplierCost(data,{source:'supplier_charge',productId:unit.product_id,rate:quote?.currency==='USD'?quote.exchangeRate:rate});
+ const currency=String(data?.currency||quote?.currency||'').toUpperCase();
+ // A historical USD charge must use its execution-time FX, never today's rate.
+ if(currency==='USD'&&(!decimal.test(String(quote?.exchangeRate||''))||Number(quote.exchangeRate)<=0)||quote?.currency&&currency!==quote.currency)return null;
+ const latest=supplierCost({...data,currency},{source:'supplier_charge',productId:unit.product_id,rate:currency==='USD'?quote.exchangeRate:rate});
  if(latest.azn==null)return null;
  const differenceAzn=quote?.azn!=null?exactDecimal(exactMoney(latest.azn)-exactMoney(quote.azn)):null;
  return {...latest,externalId:String(data.order_id),differenceAzn};

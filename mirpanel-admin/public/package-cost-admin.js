@@ -2,13 +2,14 @@
   'use strict';
   const rows=new Map(),drafts=new Map(),saving=new Set(),messages=new Map(),conflicts=new Set();
   const key=(product,id)=>JSON.stringify([String(product),String(id)]);
-  let pending,revision=0,loaded=false;
+  let pending,revision=0,loaded=false,lastLoaded=0;
   function accept(result){
     rows.clear();for(const row of result.rows||[])rows.set(key(row.productId,row.planId),row);
-    loaded=true;revision++;
+    loaded=true;lastLoaded=Date.now();revision++;
   }
-  async function load(){
+  async function load(force=false){
     if(pending)return pending;
+    if(!force&&loaded&&Date.now()-lastLoaded<30000)return;
     const generation=revision;
     pending=api('/api/admin/payment-costs').then(result=>{if(generation===revision)accept(result);}).finally(()=>{pending=null;});
     return pending;
@@ -21,18 +22,38 @@
       if(document.activeElement!==input)input.value=draft?.value??(row?.costAmount??'');
       button.disabled=!row||supplier||!draft||saving.has(id)||conflicts.has(id);
       button.textContent=saving.has(id)?'Saxlanılır…':'Mayanı saxla';
-      host.querySelector('[data-cost-reload]').hidden=!messages.has(id)&&!conflicts.has(id);
+      host.querySelector('[data-cost-reload]').hidden=!supplier&&!messages.has(id)&&!conflicts.has(id);
       status.textContent=messages.get(id)||(supplier?`Təchizatçı mayası · ${row.costAmount??'məlum deyil'} AZN. Əl ilə dəyişdirilmir.`:!loaded?'Maya yüklənir…':!row?'Yeni paketin mayasını yazmaq üçün əvvəl məhsulu yayımlayın.':draft?'Maya dəyişib; hələ serverdə saxlanmayıb.':'Serverdə saxlanmış maya · AZN. Boş: qeyd edilməyib.');
+      const summary=host.closest('.planRow').querySelector('[data-package-estimate]');if(summary)summary.textContent=row?.costAmount!=null?'Maya ≈ '+row.costAmount.replace('.',',')+' ₼':supplier?'Maya yoxlanmayıb':'';
+      if(supplier){
+        const e=row.costEvidence,money=(v,precision=4)=>Number(v).toLocaleString('az-AZ',{minimumFractionDigits:2,maximumFractionDigits:precision}),time=v=>v?new Date(v).toLocaleString('az-AZ',{timeZone:'Asia/Baku',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'Yoxlanmayıb';
+        host.classList.add('supplierEstimate');host.querySelector('label').hidden=true;button.hidden=true;
+        host.querySelector('[data-cost-reload]').textContent='Yenilə';
+        host.querySelector('[data-supplier-cost]').hidden=false;
+        host.querySelector('[data-supplier-cost-value]').textContent=e.azn!=null&&e.amount!=null?'Epinby mayası: '+money(e.amount)+' '+e.currency+' ≈ '+money(row.costAmount??e.azn,2)+' ₼':'Epinby mayası: yoxlanmayıb';
+        host.querySelector('[data-supplier-updated]').textContent='Qiymət: '+time(e.checkedAt)+(e.exchangeRate?' · 1 '+e.currency+' = '+money(e.exchangeRate)+' ₼ · Server məzənnəsi yoxlanıb: '+time(e.rateCheckedAt||e.checkedAt):'');
+        const stock=e.stock;host.querySelector('[data-supplier-stock]').textContent='Mənbə: Epinby · '+(stock?.status==='available'?'Mövcuddur':stock?.status==='out'?'Bitib':'Yoxlanmayıb')+(Number.isSafeInteger(stock?.count)?' · '+stock.count+' ədəd':'');
+        status.textContent=messages.get(id)||e.reason||e.persistenceReason||'';status.title='Cari təxmini maya. Faktiki alış xərci sifarişdə ayrıca saxlanılır. Server məzənnə qaydası; qiymət keşi 2 dəqiqədir.';
+        host.querySelector('[data-cost-help]').hidden=true;
+        const spec=host.closest('.packageBody').querySelector('[data-supplier-spec]'),d=e.descriptor;
+        if(spec){spec.querySelector('[data-supplier-quantity]').value=d?.nominal??d?.title??spec.dataset.label;const currency=spec.querySelector('[data-supplier-currency]'),country=spec.querySelector('[data-supplier-country]');currency.value=d?.nominalCurrency||'Mənbədə qeyd edilməyib';country.value=d?.country||'Mənbədə qeyd edilməyib';}
+      }
     }
   }
   function render(product){
     for(const [index,plan] of (product.plans||[]).entries()){
       const body=document.querySelector(`#plans [data-package="${index}"] .packageBody`);if(!body||body.querySelector('[data-package-cost]'))continue;
       const id=key(product.id,plan.id??index),host=document.createElement('div');host.className='packageCost';host.dataset.packageCost=id;
-      host.innerHTML='<label>Maya qiyməti — AZN<span class="planPrice"><input type="text" inputmode="decimal" autocomplete="off" placeholder="Qeyd edilməyib" aria-label="Maya qiyməti — AZN"><span aria-hidden="true">₼</span></span></label><div class="packageCostActions"><button type="button" class="btn compact" data-cost-save>Mayanı saxla</button><button type="button" class="btn compact" data-cost-reload hidden>Son dəyəri yüklə</button></div><small role="status"></small><small>Bu maya serverdə ayrıca saxlanır; məhsulun qaralaması və “Yayımla” düyməsi ilə dəyişmir.</small>';
+      host.innerHTML='<label>Maya qiyməti — AZN<span class="planPrice"><input type="text" inputmode="decimal" autocomplete="off" placeholder="Qeyd edilməyib" aria-label="Maya qiyməti — AZN"><span aria-hidden="true">₼</span></span></label><div data-supplier-cost hidden><strong data-supplier-cost-value></strong><small data-supplier-updated></small><small data-supplier-stock></small></div><div class="packageCostActions"><button type="button" class="btn compact" data-cost-save>Mayanı saxla</button><button type="button" class="btn compact" data-cost-reload hidden>Son dəyəri yüklə</button></div><small role="status"></small><small data-cost-help>Bu maya serverdə ayrıca saxlanır; məhsulun qaralaması və “Yayımla” düyməsi ilə dəyişmir.</small>';
       body.querySelector('[data-field="regularPrice"]').closest('label').after(host);
       const prices=document.createElement('div');prices.className='packagePrices';host.before(prices);
       prices.append(body.querySelector('[data-field="price"]').closest('label'),body.querySelector('[data-field="regularPrice"]').closest('label'),host);
+      const binding=plan.supplier||product.supplier;
+      if(binding?.provider==='epinby'&&['TOPUP','VOUCHER'].includes(binding.type)){
+        const spec=document.createElement('div');spec.className='supplierPackageSpec';spec.dataset.supplierSpec='';spec.dataset.label=plan.label||'';
+        spec.innerHTML='<label>'+ (binding.type==='VOUCHER'?'Nominal':'Miqdar və vahid')+'<input data-supplier-quantity readonly></label><label '+(binding.type!=='VOUCHER'?'hidden':'')+'>Nominal valyutası<input data-supplier-currency readonly></label><label '+(binding.type!=='VOUCHER'?'hidden':'')+'>Ölkə<input data-supplier-country readonly></label><small>SKU: '+Number(binding.productId)+' · '+binding.type+'</small>';
+        spec.querySelector('[data-supplier-quantity]').value=plan.label||'';body.querySelector('[data-field="label"]').closest('label').after(spec);body.querySelector('.packageStock').hidden=true;
+      }
       const input=host.querySelector('input');
       input.addEventListener('input',()=>{const row=rows.get(id);if(!row)return;const old=drafts.get(id);drafts.set(id,{value:input.value,expectedUpdatedAt:old?old.expectedUpdatedAt:row.updatedAt});messages.delete(id);paint();});
       host.querySelector('[data-cost-save]').onclick=async()=>{
@@ -46,7 +67,7 @@
         }catch(error){messages.set(id,error.message||'Maya saxlanmadı. Yenidən cəhd edin.');if(error.status===409)conflicts.add(id);}
         finally{saving.delete(id);paint();}
       };
-      host.querySelector('[data-cost-reload]').onclick=async()=>{try{await load();drafts.delete(id);conflicts.delete(id);messages.delete(id);}catch(error){messages.set(id,error.message||'Maya yüklənmədi.');}paint();};
+      host.querySelector('[data-cost-reload]').onclick=async()=>{try{await load(true);drafts.delete(id);conflicts.delete(id);messages.delete(id);}catch(error){messages.set(id,error.message||'Maya yüklənmədi.');}paint();};
     }
     paint();
     void load().then(paint).catch(error=>{for(const host of document.querySelectorAll('[data-package-cost]'))messages.set(host.dataset.packageCost,error.message||'Maya yüklənmədi. Yenidən cəhd edin.');paint();});

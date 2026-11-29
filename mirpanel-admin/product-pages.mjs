@@ -594,7 +594,7 @@ export function generateProductPageHtml(product, slug, activeProducts, siteSecti
   <script src="/payment-flow.js?v=order-delivery-20261108"></script>
   <script src="/order-confirmation.js?v=image-alt-20261117"></script>
   <script src="/stock-display-fix.js?v=stable-actions-20261127"></script>
-  <script src="/product-page.js?v=package-recovery-20261129"></script>
+  <script src="/product-page.js?v=epinby-fields-20261129"></script>
   <script src="/site-header.js?v=seller-pricing-1"></script>
 </body>
 </html>

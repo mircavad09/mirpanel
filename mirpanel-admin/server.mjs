@@ -24,6 +24,7 @@ import {previewOwner,startGooglePreview,readGooglePreview,googlePreviewHTML,goog
 import {acceptEpointResult,reconcileEpoint,startEpointReconciliation} from './epoint-reconcile.mjs';
 import {startEpointPurchaseWorker} from './epoint-purchase.mjs';
 import {readCatalogCosts,readEpinbyOrderCosts} from './epinby-finance.mjs';
+import {createEpinbyPackageCosts} from './epinby-package-costs.mjs';
 import {startSheetCustomerIdSync} from './community/netflix-sheet-customer-id.mjs';
 import { createPaymentSystem } from "./payment-api.mjs";
 import { createNetflixConfirmationEndpoint } from "./netflix-confirmation-endpoint.mjs";
@@ -1426,6 +1427,7 @@ const mime = {
   ".wav": "audio/wav"
 };
 
+const epinbyPackageCosts=createEpinbyPackageCosts({pool:()=>ownerCommunity.integrationPool(),security:createPaymentSecurity(config)});
 const paymentSystem = createPaymentSystem({
   adminTopupNotifications: process.env.COMMUNITY_PUBLIC_ENABLED==='true',
   shopContext: request=>ownerCommunity.shopContext(request),
@@ -1446,7 +1448,7 @@ const paymentSystem = createPaymentSystem({
   deliveryCompletions: filter=>ownerCommunity.deliveryCompletions(filter),
   orderRefunds: async ids => (await (await ownerCommunity.integrationPool()).query(
     'select order_id,cents from mirpanel_community.community_refunds where order_id=any($1::uuid[])',[ids])).rows,
-  epinbyCatalogCosts: async catalog=>readCatalogCosts(await ownerCommunity.integrationPool(),catalog),
+  epinbyCatalogCosts: async catalog=>deployment.standby?readCatalogCosts(await ownerCommunity.integrationPool(),catalog):epinbyPackageCosts.read(catalog),
   epinbyOrderCosts: async ids=>readEpinbyOrderCosts(await ownerCommunity.integrationPool(),ids),
   pendingDeliveryProgress: ids=>ownerCommunity.pendingDeliveries(ids,{progress:true}),
   orderCustomers: ids=>ownerCommunity.orderCustomers(ids),
