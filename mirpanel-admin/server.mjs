@@ -36,6 +36,7 @@ import { createNetflixRequestGuard } from "./netflix-request-guard.mjs";
 import { createStoriesRepository } from "./stories-repository.mjs";
 import { createHomepageBannersRepository } from "./homepage-banners-repository.mjs";
 import { createProductSalesRepository } from './product-sales-repository.mjs';
+import {completedOrderCount} from './community/completed-order-count.mjs';
 import { createEmployeeSystem } from './employee-api.mjs';
 import {editorIntent,rebaseEditorContent} from './editor-rebase.mjs';
 import {createAdminPush} from './admin-push.mjs';
@@ -1481,7 +1482,8 @@ const storiesSupabase = config.supabaseUrl && config.supabaseSecretKey
 const storiesRepository = storiesSupabase ? createStoriesRepository(storiesSupabase, { bucket: config.storiesBucket }) : null;
 const adminSessions=createAdminSessions({client:storiesSupabase?createClient(config.supabaseUrl,config.supabaseSecretKey,{auth:{persistSession:false,autoRefreshToken:false},global:{fetch:(input,init={})=>fetch(input,{...init,signal:AbortSignal.timeout(10000)})}}):null,username:config.username,password:config.password,secret:config.tokenSecret});
 const productSales = storiesSupabase ? createProductSalesRepository(storiesSupabase, {
-  loadCatalog:async()=>extractAdminState((await getAppFile()).source)
+  loadCatalog:async()=>extractAdminState((await getAppFile()).source),
+  countCompletedOrders:async()=>completedOrderCount(await ownerCommunity.integrationPool())
 }) : null;
 const homepageBanners = storiesSupabase ? createHomepageBannersRepository(storiesSupabase, {
   bucket:config.storiesBucket,loadCatalog:async()=>extractAdminState((await getAppFile()).source)

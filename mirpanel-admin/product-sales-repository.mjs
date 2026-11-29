@@ -24,7 +24,7 @@ export function validateAllocation(items,{seedTotal=true}={}) {
   if (seedTotal&&sum !== HISTORICAL_TOTAL) throw failure(`Cəm 10.000 olmalıdır. Fərq: ${HISTORICAL_TOTAL-sum}.`);
   return items.map(r=>({product_id:r.product_id,count:r.count}));
 }
-export function createProductSalesRepository(client, {loadCatalog}) {
+export function createProductSalesRepository(client, {loadCatalog,countCompletedOrders}) {
   async function rpc(name,args={}) {
     const {data,error} = await client.rpc(name,args);
     if (error) {
@@ -37,7 +37,7 @@ export function createProductSalesRepository(client, {loadCatalog}) {
   }
   async function snapshot() {
     // A count of orders is not the sum of purchased/delivered line quantities.
-    const completedCount=async()=>{try{const r=await client.from('payment_orders').select('id',{count:'exact',head:true}).in('status',['approved','completed']);return !r.error&&Number.isSafeInteger(r.count)?r.count:null;}catch{return null;}};
+    const completedCount=async()=>{try{const count=await countCompletedOrders?.();return Number.isSafeInteger(count)&&count>=0?count:null;}catch{return null;}};
     const [raw,catalog,verifiedCompletedOrders] = await Promise.all([rpc('product_sales_snapshot'),loadCatalog(),completedCount()]);
     const names = new Map(catalog.products.map(p=>[p.id,p]));
     const counts = new Map();

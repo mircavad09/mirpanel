@@ -2,6 +2,7 @@ import fs from 'node:fs';import http from 'node:http';import path from 'node:pat
 import {extractAdminState} from '../mirpanel-admin/core.mjs';
 import {generateProductPageFiles} from '../mirpanel-admin/product-pages.mjs';
 import {createProductSalesRepository} from '../mirpanel-admin/product-sales-repository.mjs';
+import {completedOrderCount} from '../mirpanel-admin/community/completed-order-count.mjs';
 import {chromium,webkit} from 'file:///C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
 const live=process.argv.includes('--live'),out=path.resolve('../../outputs/product-white-trust');fs.mkdirSync(out,{recursive:true});
 const state=extractAdminState(fs.readFileSync('app.js','utf8')),product=state.products.find(p=>p.id==='playstation_tl');
@@ -10,7 +11,9 @@ const server=http.createServer((q,r)=>{let file=new URL(q.url,'http://local').pa
 if(!live)await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const origin=live?'https://mirpanel.com':'http://127.0.0.1:'+server.address().port;
 // Regression: historical sales units are not added to order counts; unavailable count is not zero.
-for(const count of [7,null]){const repo=createProductSalesRepository({rpc:async name=>({data:name==='product_sales_revision'?1:{initializedAt:'fixture',baselines:[{product_id:product.id,count:10000}],real:[],realTotal:0}}),from:()=>({select:()=>({in:async()=>({count,error:count===null?{message:'fixture unavailable'}:null})})})},{loadCatalog:async()=>state});assert.equal((await repo.publicProduct(product.id)).verifiedCompletedOrders,count);}
+for(const count of [7,null]){const repo=createProductSalesRepository({rpc:async name=>({data:name==='product_sales_revision'?1:{initializedAt:'fixture',baselines:[{product_id:product.id,count:10000}],real:[],realTotal:0}})},{loadCatalog:async()=>state,countCompletedOrders:async()=>count});assert.equal((await repo.publicProduct(product.id)).verifiedCompletedOrders,count);}
+const order=(extra={})=>({status:'approved',payment_confirmed:true,quantity:2,checkout_snapshot:{},records:[{line_index:0,quantity:2}],...extra});
+assert.equal(await completedOrderCount({query:async()=>({rows:[order(),order({records:[]}),order({records:[{line_index:0,quantity:1}]}),order({status:'cancelled'}),order({fulfillment_cancellation:{full:true}}),order({checkout_snapshot:{epointPayment:{state:'awaiting_stock'}}}),order({checkout_snapshot:{tokenPurchaseCount:1},records:[]}),order({checkout_snapshot:{cartVersion:2,items:[{quantity:1},{quantity:2}]},records:[{line_index:0,quantity:1},{line_index:1,quantity:2}]}),order({checkout_snapshot:{cartVersion:2,items:[{quantity:1},{quantity:2}]},records:[{line_index:0,quantity:1}]})]})}),3);
 const results=[];
 try{for(const engine of [chromium,webkit]){const browser=await engine.launch(engine===chromium?{executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'}:{});try{for(const width of [320,390,430,1440]){const page=await browser.newPage({viewport:{width,height:width<768?1200:960}});let writes=0;
 await page.route('**/*',route=>{const q=route.request(),url=new URL(q.url());if(!['GET','HEAD'].includes(q.method())){if(url.pathname.startsWith('/api/payments/'))writes++;return route.abort();}
