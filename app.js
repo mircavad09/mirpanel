@@ -6177,7 +6177,8 @@ const DATA = {
       "note": "Qaralama: AZN satış qiyməti təyin edilməyib. Məhsul və bütün nominallar satışa bağlıdır. Avtomatik təhvil üzrə real alış sınağı aparılmayıb; “Anında” vədi verilmir.",
       "longDescription": "Bu, PlayStation Store balans kodudur. Yalnız Türkiyə regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal TL ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
       "usageRules": "Bu, PlayStation Store balans kodudur. Yalnız Türkiyə regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal TL ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.",
-      "deliveryText": "",
+      "deliveryText": "1-3 saat",
+      "commissionFree": true,
       "availabilityText": "",
       "seoSlug": "playstation-kod-tl",
       "seoTitle": "PlayStation Kod TL — Türkiyə | MirPanel",
@@ -6187,7 +6188,7 @@ const DATA = {
       "seoRelatedKeywords": "",
       "seoKeywords": "",
       "seoContent": "",
-      "seoUpdatedAt": null,
+      "seoUpdatedAt": "2026-11-29T13:11:02.564Z",
       "seoIndex": false,
       "includeInSitemap": false,
       "seoOgTitle": "",
@@ -6204,7 +6205,7 @@ const DATA = {
       },
       "flow": "whatsapp",
       "soldOut": false,
-      "active": false,
+      "active": true,
       "stock": null,
       "stockEnabled": false,
       "seller": "",
@@ -6254,11 +6255,12 @@ const DATA = {
           "image": "uploads/products/playstation-tl.png",
           "formFields": [],
           "id": "epinby_854",
-          "active": false,
+          "active": true,
           "pricingId": "playstation-854",
-          "label": "250 TL",
+          "label": " PSN 250 TL  ",
           "months": 1,
-          "price": 0
+          "price": 9.68,
+          "regularPrice": 10.1
         },
         {
           "stockSignature": "02fdd4a847d4b25a5a1b2e96a5d6d8b53d2c81d9cb6ffa87f982c8361b5388d1",
@@ -6278,11 +6280,12 @@ const DATA = {
           "image": "uploads/products/playstation-tl.png",
           "formFields": [],
           "id": "epinby_855",
-          "active": false,
+          "active": true,
           "pricingId": "playstation-855",
-          "label": "500 TL",
+          "label": "PSN 500 TL",
           "months": 1,
-          "price": 0
+          "price": 18.99,
+          "regularPrice": 20.2
         },
         {
           "stockSignature": "d50e9dc8f5bd55314e6ded4d5bc4ea29038364804642b033b62e126d068b0c6d",
@@ -6302,11 +6305,12 @@ const DATA = {
           "image": "uploads/products/playstation-tl.png",
           "formFields": [],
           "id": "epinby_856",
-          "active": false,
+          "active": true,
           "pricingId": "playstation-856",
-          "label": "750 TL",
+          "label": "PSN 750 TL",
           "months": 1,
-          "price": 0
+          "price": 29.11,
+          "regularPrice": 30.3
         },
         {
           "stockSignature": "323cf2ddb4c63cf77ad44d30ea3d6c7ee214b4cff180cf5deb299ed01e685136",
@@ -6326,11 +6330,12 @@ const DATA = {
           "image": "uploads/products/playstation-tl.png",
           "formFields": [],
           "id": "epinby_857",
-          "active": false,
+          "active": true,
           "pricingId": "playstation-857",
-          "label": "1000 TL",
+          "label": "PSN 1000 TL",
           "months": 1,
-          "price": 0
+          "price": 38.48,
+          "regularPrice": 40.35
         },
         {
           "stockSignature": "59c71c7c20fb812c4d14c2b710f64f292cc79edf66faa8491ee419496ac1e420",
@@ -6350,11 +6355,12 @@ const DATA = {
           "image": "uploads/products/playstation-tl.png",
           "formFields": [],
           "id": "epinby_858",
-          "active": false,
+          "active": true,
           "pricingId": "playstation-858",
-          "label": "1500 TL",
+          "label": "PSN 1500 TL",
           "months": 1,
-          "price": 0
+          "price": 58.22,
+          "regularPrice": 60.55
         },
         {
           "stockSignature": "e83f4daac1cf24e0a55bb1b4b0807860d37006ba05e73eb35b74308b7d77120b",
@@ -6374,11 +6380,12 @@ const DATA = {
           "image": "uploads/products/playstation-tl.png",
           "formFields": [],
           "id": "epinby_859",
-          "active": false,
+          "active": true,
           "pricingId": "playstation-859",
-          "label": "2000 TL",
+          "label": "PSN 2000 TL",
           "months": 1,
-          "price": 0
+          "price": 77.97,
+          "regularPrice": 80.7
         },
         {
           "stockSignature": "569aa897ad668e81ecfc21ede679064b2530af20203851912c3d4cdd049fb257",
@@ -6398,11 +6405,12 @@ const DATA = {
           "image": "uploads/products/playstation-tl.png",
           "formFields": [],
           "id": "epinby_860",
-          "active": false,
+          "active": true,
           "pricingId": "playstation-860",
-          "label": "2500 TL",
+          "label": "PSN 2500 TL",
           "months": 1,
-          "price": 0
+          "price": 96.71,
+          "regularPrice": 100.9
         },
         {
           "stockSignature": "bf3b9b040b9504f4d703211ce11ffef2e91add5c3e273632a177806491233fda",
@@ -6422,11 +6430,12 @@ const DATA = {
           "image": "uploads/products/playstation-tl.png",
           "formFields": [],
           "id": "epinby_861",
-          "active": false,
+          "active": true,
           "pricingId": "playstation-861",
-          "label": "3000 TL",
+          "label": "PSN 3000 TL",
           "months": 1,
-          "price": 0
+          "price": 117.99,
+          "regularPrice": 121.05
         },
         {
           "stockSignature": "3f6824c630e4680b7ae2c9e8a5bfb7d7ff95ec29d9ca347696228eec5ccbd793",
@@ -6446,11 +6455,12 @@ const DATA = {
           "image": "uploads/products/playstation-tl.png",
           "formFields": [],
           "id": "epinby_862",
-          "active": false,
+          "active": true,
           "pricingId": "playstation-862",
-          "label": "4000 TL",
+          "label": "PSN 4000 TL",
           "months": 1,
-          "price": 0
+          "price": 149.99,
+          "regularPrice": 161.4
         },
         {
           "stockSignature": "16a94501d95bf8ad9ffbea90ab845898a86eee9e7c86b139a228dcbb9a06c83d",
@@ -6470,11 +6480,12 @@ const DATA = {
           "image": "uploads/products/playstation-tl.png",
           "formFields": [],
           "id": "epinby_863",
-          "active": false,
+          "active": true,
           "pricingId": "playstation-863",
-          "label": "5000 TL",
+          "label": "PSN 5000 TL",
           "months": 1,
-          "price": 0
+          "price": 189.99,
+          "regularPrice": 201.8
         }
       ],
       "orderConfirmation": {

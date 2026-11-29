@@ -121,6 +121,11 @@
       <div class="product-page-similar-title" title="Mobile Legends">Mobile Legends</div>
       <div class="product-page-similar-category">games</div>
       <div class="product-page-similar-price">1.49 ₼</div>
+    </a><a class="product-page-similar-card" href="/mehsul/playstation-kod-tl" aria-label="PlayStation Kod TL — Türkiyə — 9.68 ₼" title="PlayStation Kod TL — Türkiyə">
+      <img src="/uploads/products/playstation-tl.png" class="product-page-similar-image" alt="PlayStation Kod TL — Türkiyə — PlayStation Store balans kodu" width="320" height="320" loading="lazy" decoding="async">
+      <div class="product-page-similar-title" title="PlayStation Kod TL — Türkiyə">PlayStation Kod TL — Türkiyə</div>
+      <div class="product-page-similar-category">games</div>
+      <div class="product-page-similar-price">9.68 ₼</div>
     </a><a class="product-page-similar-card" href="/mehsul/amazon-prime-video" aria-label="Amazon Prime Video — 2.89 ₼" title="Amazon Prime Video">
       <img src="/uploads/products/prime-1792446922093-1fb61bd1.png?v=1792446922093" class="product-page-similar-image" alt="Amazon Prime Video — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
       <div class="product-page-similar-title" title="Amazon Prime Video">Amazon Prime Video</div>
@@ -156,11 +161,6 @@
       <div class="product-page-similar-title" title="ChatGPT Plus (Hazır Şəxsi hesab)">ChatGPT Plus (Hazır Şəxsi hesab)</div>
       <div class="product-page-similar-category">ai</div>
       <div class="product-page-similar-price">15.99 ₼</div>
-    </a><a class="product-page-similar-card" href="/mehsul/youtube-premium" aria-label="YouTube Premium (Öz hesabınız) — 5.99 ₼" title="YouTube Premium (Öz hesabınız)">
-      <img src="/uploads/products/youtube-1792448135653-d84f34dc.png?v=1792448135653" class="product-page-similar-image" alt="YouTube Premium — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
-      <div class="product-page-similar-title" title="YouTube Premium (Öz hesabınız)">YouTube Premium (Öz hesabınız)</div>
-      <div class="product-page-similar-category">subscriptions</div>
-      <div class="product-page-similar-price">5.99 ₼</div>
     </a></div>
         <a class="product-page-similar-more" href="/mehsul">Daha çox məhsul</a>
       </aside>
@@ -223,7 +223,7 @@
   </div>
 
   <script src="/display-labels.js?v=20261021"></script>
-  <script src="/app.js?v=image-alt-20261117-9cacbbbb4ecc8929"></script>
+  <script src="/app.js?v=image-alt-20261117-d9b084520a37636f"></script>
   <script src="/payment-flow.js?v=order-delivery-20261108"></script>
   <script src="/order-confirmation.js?v=stable-actions-20261127"></script>
   <script src="/stock-display-fix.js?v=stable-actions-20261127"></script>
