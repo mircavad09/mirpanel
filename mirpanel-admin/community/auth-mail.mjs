@@ -37,7 +37,7 @@ export function createAuthMailer(env){let token=null,expires=0,pending;
   if(r.ok&&typeof result?.id==='string'&&result.id)return {id:result.id};
   // Gmail explicitly rejected this send: refresh once, never on a timeout or
   // ambiguous response. A late rejection must not invalidate a newer token.
-  if(kind==='code'&&r.status===401&&!attempt.authRefreshed&&attempt.sends<2){
+  if(r.status===401&&!attempt.authRefreshed&&attempt.sends<2){
    attempt.authRefreshed=true;if(token===accessToken){token=null;expires=0;}
    return sendOnce(kind,payload,attempt);
   }

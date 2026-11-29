@@ -10,6 +10,7 @@ import {proxyCommunity} from '../functions/_owner-community.js';
 import {chromium} from 'file:///C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
 
 const fixture=await shopFixture(),pool=fixture.pool,mail=[],nativeFetch=globalThis.fetch;
+await pool.query(fs.readFileSync('mirpanel-admin/community/mail-queue-telemetry.sql','utf8'));
 const server=http.createServer(async(req,res)=>{
  const u=new URL(req.url,origin);
  const json=(r,s,b)=>{r.writeHead(s,{'content-type':'application/json'});r.end(JSON.stringify(b));};
@@ -140,6 +141,7 @@ try{
   const typo=await call(jar,'change',{email:'synthetic@gmail.con'});assert.equal(typo.status,400);assert.match((await typo.json()).message,/gmail.com/);
   const transposed=await call(jar,'change',{email:'synthetic@gamil.com'});assert.equal(transposed.status,400);assert.match((await transposed.json()).message,/gamil.com.*gmail.com/);
   const missingLetter=await call(jar,'change',{email:'synthetic@gmal.com'});assert.equal(missingLetter.status,400);assert.match((await missingLetter.json()).message,/gmal.com.*gmail.com/);
+  const liveTypo=await call(jar,'change',{email:'synthetic@gmali.com'});assert.equal(liveTypo.status,400);assert.match((await liveTypo.json()).message,/gmali.com.*gmail.com/);
   browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});
   for(const width of [390,1440]){
    testClient++;

@@ -26,7 +26,7 @@ try{
   });
   for(const [file,mail,count] of [['order-confirmed',confirmed,2],['account-ready',ready,1]]){
    await page.setContent('<!doctype html><html lang="az"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;background:#fff">'+mail.htmlBody+'</body></html>');
-   assert.equal(await page.getByRole('link',{name:'Sifarişə bax'}).getAttribute('href'),origin+'/profil?tab=orders&order=TEST-1001');
+   assert.equal(await page.getByRole('link',{name:'Sifarişə bax'}).getAttribute('href'),origin+'/profil?tab=sifarislerim&order=TEST-1001');
    assert.equal(await page.locator('img').count(),count);
    assert.ok(await page.locator('img').evaluateAll(imgs=>imgs.every(i=>i.complete&&i.naturalWidth>0&&i.width<=48&&i.height<=48&&Math.abs(i.width/i.height-i.naturalWidth/i.naturalHeight)<0.1)));
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
