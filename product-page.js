@@ -249,7 +249,7 @@
     const iconPaths = [
       '<path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/>',
       '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
-      '<path d="M3 6h11v11H3zM14 10h4l3 4v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
+      '<path d="m13 2-9 12h7l-1 8 10-13h-7l0-7Z"/>',
       '<path d="m6 18 12-12"/><circle cx="7" cy="7" r="2"/><circle cx="17" cy="17" r="2"/>'
     ];
     const fact=(value,index)=>{
@@ -262,7 +262,9 @@
     const initialDelivery='';
     const deliveryFact=fact(initialDelivery,2);
     deliveryFact.hidden=true;
-    trust.append(deliveryFact,fact('MirPanel əlavə komissiya tutmur',3));
+    const commission=fact('',3),commissionText=commission.querySelector('span');
+    commissionText.append(text('span','trust-commission-title','Komissiyasız ödəniş'),text('small','','MirPanel əlavə komissiya tutmur'));
+    trust.append(deliveryFact,commission);
     // Actions are emitted in their final position by the shared server template.
     left.append(trust);
     root.querySelector('.product-page-delivery strong').textContent = initialDelivery;
@@ -398,9 +400,9 @@
         if (signal.aborted||value.productId !== product.id || !value.initialized || !Number.isSafeInteger(value.productTotal) || !Number.isSafeInteger(value.siteTotal)) return;
         sales.replaceChildren(text('span','product-detail-sales-intro','↗ Bu məhsul '),text('strong','',new Intl.NumberFormat('en-US').format(value.productTotal).replaceAll(',',' ')),document.createTextNode('+ dəfə satılıb'));
         sales.title='Satış göstəricisi qorunan tarixi başlanğıc sayı və ödənişi təsdiqlənmiş, geri qaytarılmamış məhsul vahidlərinin cəmidir.';sales.hidden = false;
-        if(Number.isSafeInteger(value.verifiedDeliveredUnits)&&value.verifiedDeliveredUnits>=0){
-          total.querySelector('span').textContent=number.format(value.verifiedDeliveredUnits)+'+ təhvil verilmiş məhsul';
-          total.title='Mənbə: faktiki təhvil qeydləri. Bir sifarişdə bir neçə məhsul ola bilər; tarixi təxminlər bu saya daxil deyil.';
+        if(Number.isSafeInteger(value.verifiedCompletedOrders)&&value.verifiedCompletedOrders>=0){
+          total.querySelector('span').textContent=number.format(value.verifiedCompletedOrders)+'+ tamamlanmış sifariş';
+          total.title='Mənbə: tamamlanmış sifariş qeydləri; hər sifariş bir dəfə sayılır. Məhsul vahidləri və tarixi satış təxminləri daxil deyil.';
           total.hidden=false;
         }
       } catch { /* A network error never creates invented sales numbers. */ }

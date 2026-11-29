@@ -1896,4 +1896,7 @@ html body.product-page-document #productPageView.product-page-root:is(.detail-v2
 
 /* Current package prices only: shared by server rows and hydrated selection. */
 html body.product-page-document #productPageView.product-page-root .product-page-static-plan strong,
-html body.product-page-document #productPageView.product-page-root #pp-plans-container .pp-plan-label[data-price-emphasis] .pp-new-price {color:#60a5fa!important}
+html body.product-page-document #productPageView.product-page-root #pp-plans-container .pp-plan-label[data-price-emphasis] .pp-new-price {color:#fff!important}
+html body.product-page-document #productPageView.product-page-root:is(.detail-v2,[data-plan-shell]) #pp-plans-container .pp-plan-name{font-size:15px!important;line-height:1.4!important;font-weight:650!important;overflow-wrap:anywhere}
+body.product-page-document #productPageView .product-detail-trust .trust-commission-title{display:block;color:#cdd0d4;font-weight:600}
+body.product-page-document #productPageView .product-detail-trust small{display:block;font-size:11px;line-height:1.5;color:#aeb4bd}

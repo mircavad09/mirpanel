@@ -36,7 +36,9 @@ export function createProductSalesRepository(client, {loadCatalog}) {
     return data;
   }
   async function snapshot() {
-    const [raw,catalog] = await Promise.all([rpc('product_sales_snapshot'),loadCatalog()]);
+    // A count of orders is not the sum of purchased/delivered line quantities.
+    const completedCount=async()=>{try{const r=await client.from('payment_orders').select('id',{count:'exact',head:true}).in('status',['approved','completed']);return !r.error&&Number.isSafeInteger(r.count)?r.count:null;}catch{return null;}};
+    const [raw,catalog,verifiedCompletedOrders] = await Promise.all([rpc('product_sales_snapshot'),loadCatalog(),completedCount()]);
     const names = new Map(catalog.products.map(p=>[p.id,p]));
     const counts = new Map();
     for(const row of raw.real||[]){const id=salesProductId(row.product_id,names);counts.set(id,(counts.get(id)||0)+Number(row.count));}
@@ -44,7 +46,7 @@ export function createProductSalesRepository(client, {loadCatalog}) {
     const ids = new Set([...names.keys(),...baseline.keys()]);
     const unknownProductIds = [...counts].filter(([id])=>!names.has(id))
       .map(([productId,real])=>({productId,real})).sort((a,b)=>String(a.productId).localeCompare(String(b.productId)));
-    return {...raw, unknownProductIds, products:[...ids].map(id=>({productId:id,title:names.get(id)?.title || id,
+    return {...raw, verifiedCompletedOrders, unknownProductIds, products:[...ids].map(id=>({productId:id,title:names.get(id)?.title || id,
       active:names.get(id)?.active !== false && names.has(id),historical:baseline.get(id)||0,real:counts.get(id)||0,
       total:(baseline.get(id)||0)+(counts.get(id)||0)})),realTotal:Number(raw.realTotal)||0,
       total:[...baseline.values()].reduce((sum,value)=>sum+value,0)+(Number(raw.realTotal)||0)};
@@ -60,6 +62,7 @@ export function createProductSalesRepository(client, {loadCatalog}) {
       if (!product) throw failure('Məhsul tapılmadı.',404);
       return {initialized:!!data.initializedAt, productId:id,historical:product.historical,real:product.real,
         productTotal:product.total,siteTotal:data.total,completedTotal:data.realTotal,
+        verifiedCompletedOrders:data.verifiedCompletedOrders,
         verifiedDeliveredUnits:Number.isSafeInteger(data.verifiedDeliveredUnits)&&data.verifiedDeliveredUnits>=0?data.verifiedDeliveredUnits:null};
     },
     async initialize(actor) {

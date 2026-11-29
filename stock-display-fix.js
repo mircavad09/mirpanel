@@ -255,8 +255,10 @@
     return packageDeliveryText(product,index,state.plans[index],{unavailable:state.unavailable||inventoryFailed});
   }
   function paintDelivery(product,rows,index){
+    // PSN has one delivery promise in the trust panel, not three competing copies.
+    const trustOnly=product.id==='playstation_tl';
     rows.forEach((row,i)=>{
-      const label=deliveryFor(product,i);
+      const label=trustOnly?'':deliveryFor(product,i);
       let line=row.querySelector('.plan-fact-delivery');
       if(!label){line?.remove();return;}
       if(!line){line=document.createElement('span');line.className='plan-fact plan-fact-delivery';row.querySelector('.pp-plan-meta')?.prepend(line);}
@@ -264,9 +266,11 @@
     });
     const label=deliveryFor(product,index);
     document.querySelectorAll('.product-detail-summary-delivery,.product-page-delivery strong,.product-detail-trust li:nth-child(3) span').forEach(el=>{
-      el.textContent=label;el.classList.toggle('is-instant',label==='Anında təqdim olunur');
+      const showLabel=trustOnly&&!el.closest('.product-detail-trust')?'':label;
+      el.textContent=trustOnly&&/^1\s*[-–]\s*3 saat$/.test(showLabel)?'1–3 saatda təqdim olunur':showLabel;
+      el.classList.toggle('is-instant',label==='Anında təqdim olunur');
       const line=el.closest('.product-page-delivery')||el.closest('.product-detail-trust li')||el;
-      line.hidden=!label;
+      line.hidden=!showLabel;
     });
   }
   function paintInventory(){

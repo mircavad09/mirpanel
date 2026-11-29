@@ -31,7 +31,7 @@
   <link rel="stylesheet" href="/premium-compact-glow.css?v=20260804-mobile-layout-1">
   <link rel="stylesheet" href="/stock-display-fix.css?v=stock-unified-20261024-2">
   <link rel="stylesheet" href="/mobile-detail-unified.css?v=20260705-premium-layout-1">
-  <link rel="stylesheet" href="/product-page.css?v=price-trust-20261129-v1">
+  <link rel="stylesheet" href="/product-page.css?v=white-packages-20261129-v2">
   <link rel="stylesheet" href="/payment-flow.css?v=checkout-cancel-proxy-20261026-1">
   <link rel="stylesheet" href="/site-header.css?v=20260902-controls-removed-1">
   <link rel="stylesheet" href="/splash.css?v=20260903-1">
@@ -91,7 +91,7 @@
           <div class="product-detail-left"><div class="product-page-media">
             <img class="product-page-media-backdrop" src="/uploads/products/spotify-1792446476574-ac5a1948.png?v=1792446476574" alt="" aria-hidden="true" decoding="async">
             <img id="pp-main-img" src="/uploads/products/spotify-1792446476574-ac5a1948.png?v=1792446476574" alt="Spotify Premium — MirPanel məhsul şəkli" width="1200" height="1200" fetchpriority="high" decoding="async">
-          </div><p class="product-detail-sales" hidden></p><ul class="product-detail-trust"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/></svg><span>2024-dən fəaliyyət göstərir</span></li><li hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><span></span></li><li hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h11v11H3zM14 10h4l3 4v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg><span></span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 18 12-12"/><circle cx="7" cy="7" r="2"/><circle cx="17" cy="17" r="2"/></svg><span>MirPanel əlavə komissiya tutmur</span></li></ul></div>
+          </div><p class="product-detail-sales" hidden></p><ul class="product-detail-trust"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/></svg><span>2024-dən fəaliyyət göstərir</span></li><li hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><span></span></li><li hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-13h-7l0-7Z"/></svg><span></span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 18 12-12"/><circle cx="7" cy="7" r="2"/><circle cx="17" cy="17" r="2"/></svg><span><span class="trust-commission-title">Komissiyasız ödəniş</span><small>MirPanel əlavə komissiya tutmur</small></span></li></ul></div>
 
           <div class="product-page-info">
             <div class="product-detail-heading">
@@ -223,11 +223,11 @@
   </div>
 
   <script src="/display-labels.js?v=20261021"></script>
-  <script src="/app.js?v=image-alt-20261117-ab03d320f62dcd94"></script>
+  <script src="/app.js?v=image-alt-20261117-32187cab22771a40"></script>
   <script src="/payment-flow.js?v=order-delivery-20261108"></script>
   <script src="/order-confirmation.js?v=stable-actions-20261127"></script>
-  <script src="/stock-display-fix.js?v=stable-actions-20261127"></script>
-  <script src="/product-page.js?v=price-trust-20261129-v1"></script>
+  <script src="/stock-display-fix.js?v=white-packages-20261129-v2"></script>
+  <script src="/product-page.js?v=white-packages-20261129-v2"></script>
   <script src="/site-header.js?v=seller-pricing-1"></script>
 </body>
 </html>

@@ -3,8 +3,8 @@ import {detailPlanMetrics} from './product-detail-display.mjs';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=value=>Number(value).toFixed(2).replace('.',',')+' ₼';
 export function renderPlanTrust(product){
- const paths=['<path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/>','<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>','<path d="M3 6h11v11H3zM14 10h4l3 4v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>','<path d="m6 18 12-12"/><circle cx="7" cy="7" r="2"/><circle cx="17" cy="17" r="2"/>'];
- return ['2024-dən fəaliyyət göstərir','','','MirPanel əlavə komissiya tutmur'].map((value,index)=>`<li${index===1||index===2?' hidden':''}><svg viewBox="0 0 24 24" aria-hidden="true">${paths[index]}</svg><span>${esc(value)}</span></li>`).join('');
+ const paths=['<path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/>','<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>','<path d="m13 2-9 12h7l-1 8 10-13h-7l0-7Z"/>','<path d="m6 18 12-12"/><circle cx="7" cy="7" r="2"/><circle cx="17" cy="17" r="2"/>'];
+ return ['2024-dən fəaliyyət göstərir','','','Komissiyasız ödəniş'].map((value,index)=>`<li${index===1||index===2?' hidden':''}><svg viewBox="0 0 24 24" aria-hidden="true">${paths[index]}</svg><span>${index===3?'<span class="trust-commission-title">Komissiyasız ödəniş</span><small>MirPanel əlavə komissiya tutmur</small>':esc(value)}</span></li>`).join('');
 }
 export function planName(plan){
  const m=detailPlanMetrics(plan),duration=m.days!==null?`${m.days} gün`:plan.durationMonths&&m.months!==null?`${m.months} ay`:'';
