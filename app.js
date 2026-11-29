@@ -7256,7 +7256,7 @@ const DATA = {
 const CMS_CONTENT = {
   "schemaVersion": 2,
   "site": {
-    "brandName": "Mirpanel",
+    "brandName": "MirPanel",
     "logo": "assets/logo.png",
     "brandSubtitle": "Premium Hesablar • Etibarlı Aktivləşmə",
     "whatsappNumber": "994514113545",
@@ -7395,7 +7395,7 @@ const CMS_CONTENT = {
   "footer": {
     "copyrightText": "Bütün hüquqlar qorunur",
     "year": 2026,
-    "brandName": "Mirpanel",
+    "brandName": "MirPanel",
     "phone": "051 411 35 45",
     "whatsapp": "994514113545",
     "shortText": "",
@@ -7452,9 +7452,9 @@ const CMS_CONTENT = {
   "seo": {
     "home": {
       "slug": "",
-      "title": "Premium rəqəmsal məhsullar Azərbaycanda | Mirpanel",
+      "title": "MirPanel — Rəqəmsal məhsullar və abunəliklər",
       "description": "Netflix, Spotify Premium, ChatGPT Plus, CapCut Pro və digər rəqəmsal məhsulların mövcud planlarını Mirpanel-də nəzərdən keçirin.",
-      "ogTitle": "Premium rəqəmsal məhsullar Azərbaycanda | Mirpanel",
+      "ogTitle": "MirPanel — Rəqəmsal məhsullar və abunəliklər",
       "ogDescription": "Netflix, Spotify Premium, ChatGPT Plus, CapCut Pro və digər rəqəmsal məhsulların mövcud planlarını Mirpanel-də nəzərdən keçirin.",
       "ogImage": "assets/logo.png",
       "index": true,
