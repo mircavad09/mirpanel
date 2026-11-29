@@ -27,6 +27,8 @@ const waiting=durationStatistics([{...report,status:'reviewing',completed_at:nul
 const cancelled=reportOrderFinance({...cart,status:'cancelled',fulfillment_cancellation:{full:true,lines:[{index:0,quantity:2},{index:1,quantity:1}]}},2208);
 assert.equal(cancelled.sale_price_snapshot,'0.00');assert.equal(cancelled.cost_price_snapshot,'0.00');assert.equal(cancelled.profit_snapshot,'-0.66');check(cancelled);
 const combined=durationStatistics([report,cancelled],{completeCosts:true});assert.equal(combined.count,1);assert.equal(combined.cancelledCount,1);assert.equal(combined.refund,'22.08');assert.equal(combined.paymentFee,'1.32');assert.equal(combined.profit,'12.76');
+const sameProduct=reportOrderFinance({...cart,id:'synthetic-one-order',cart_items:cart.cart_items.map(l=>({...l,productId:'same',title:'Same'}))});
+const sameStats=durationStatistics([sameProduct],{completeCosts:true});assert.equal(sameStats.count,1);assert.equal(sameStats.products[0].count,1,'Two lines of the same cart cannot become two orders');
 assert.equal(combined.products.reduce((n,p)=>n+decimalToCents(p.paymentFee),0n),132n);
 assert.equal(combined.products.reduce((n,p)=>n+decimalToCents(p.refund),0n),2208n);
 const fullyReturnedUnknown=reportOrderFinance({...completed,status:'cancelled',amount:'5.49',cost_price_snapshot:null,fulfillment_cancellation:{full:true,lines:[]}},549);

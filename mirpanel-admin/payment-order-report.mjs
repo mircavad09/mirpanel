@@ -170,7 +170,7 @@ function productFinance(order, refundCents = 0, supplierLines) {
   if(order.fulfillment_cancellation?.full===true&&refunded>=sale){cost=0n;knownCost=0n;estimated=false;}
   const details=order.cart_items||[],lines=details.map((line,index)=>{
     const retained=Number(line.quantity)-(cancelled.get(index)||0),saved=order.cost_lines_snapshot?.[index];
-    const lineCost=saved?.unitCost!=null?decimalToCents(saved.unitCost)*BigInt(Math.max(0,retained)):details.length===1?cost:null;
+    const lineCost=retained<=0?0n:saved?.unitCost!=null?decimalToCents(saved.unitCost)*BigInt(Math.max(0,retained)):details.length===1?cost:null;
     const lineSale=BigInt(line.unitCents||0)*BigInt(Math.max(0,retained));
     return {...order,product_id:line.productId,product_title:line.title,plan_id:line.sourcePlanKey??line.planIndex,plan_name:line.planName,
       sale_price_snapshot:centsToMoney(lineSale),cost_price_snapshot:lineCost===null?null:centsToMoney(lineCost),

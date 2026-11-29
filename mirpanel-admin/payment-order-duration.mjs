@@ -32,13 +32,14 @@ export function normalizeDurationFilter(value, legacyPlanName = "") {
 export function durationStatistics(rows = [], { includeMethods = false, completeCosts = false } = {}) {
   const completed = rows.filter((row) => ["approved", "completed", ...(completeCosts?["cancelled"]:[])].includes(row.status) && row.completed_at);
   const metric = (items) => {
+    const orderCount=rows=>new Set(rows.map(row=>row.id??row)).size;
     const known = items.filter((row) => row.cost_price_snapshot !== null && row.cost_price_snapshot !== undefined);
     const sale = known.reduce((sum, row) => sum + decimalToCents(row.sale_price_snapshot ?? row.amount ?? 0), 0n);
     const profit = known.reduce((sum, row) => sum + decimalToCents(row.profit_snapshot ?? 0), 0n);
-    const missingCostCount = items.length - known.length;
+    const missingCostCount = orderCount(items.filter(row=>row.cost_price_snapshot==null));
     const totals = aggregateSnapshotRows(items.map(row=>row.status==='cancelled'?{...row,status:'completed'}:row));
-    totals.count=items.filter(row=>row.status!=='cancelled').length;
-    totals.cancelledCount=items.filter(row=>row.status==='cancelled').length;
+    totals.count=orderCount(items.filter(row=>row.status!=='cancelled'));
+    totals.cancelledCount=orderCount(items.filter(row=>row.status==='cancelled'));
     totals.refund=centsToMoney(items.reduce((n,row)=>n+decimalToCents(row.refund_snapshot||0),0n));
     totals.grossRevenue=centsToMoney(items.reduce((n,row)=>n+decimalToCents(row.gross_sale_snapshot??row.sale_price_snapshot??row.amount),0n));
     if (completeCosts) {
@@ -46,7 +47,7 @@ export function durationStatistics(rows = [], { includeMethods = false, complete
       totals.cost = centsToMoney(costCents);
       totals.profit = missingCostCount ? null : centsToMoney(decimalToCents(totals.revenue)-costCents-decimalToCents(totals.paymentFee||0));
     }
-    return { ...totals, missingCostCount, estimatedCostCount: items.filter(row=>row.estimated_cost).length,
+    return { ...totals, missingCostCount, estimatedCostCount: orderCount(items.filter(row=>row.estimated_cost)),
       profitMargin: sale === 0n ? null : Number((Number(profit) / Number(sale) * 100).toFixed(2)) };
   };
   const group = (key, metadata, source=completed) => {
