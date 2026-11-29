@@ -1,0 +1,11 @@
+# Compact product purchase presentation
+
+Only presentation changes: compact heading/selected-price card, short expandable description beneath it, smaller white package prices/names and a compact selected stock row. PlayStation IDs playstation_tl/playstation_usd/playstation_gbp map to the requested country/currency title, without changing SKU, nominal, supplier mapping or active status. Summary prices still come from the existing plan metrics. Inventory continues to come from the authoritative reader; no fallback counts or delivery promises were introduced.
+
+The oversized card came from layered CSS reserving 105px for a summary that also included an invisible 33px delivery row, plus an 87px selected package row. The compact override removes these empty reservations while retaining the existing list viewport calculation. Its native wheel/touch/keyboard controls and purchase buttons outside the viewport remain in use. Product sales <=100 are hidden and no blank sales row is reserved. Existing business commission/payment/stock code is untouched.
+
+Server-generated HTML and client enhancement share the description/title renderer. Long descriptions expand with native accessible details/summary and remain text-only/escaped. Refresh and internal navigation preserve one instance of the description and package viewport. Inactive US/UK products remain inactive; those title cases are tested in isolated fixtures only.
+
+Verification: local generated product pages, Chrome and WebKit at 320/390/430/1440, TL/USD/GBP and CapCut; summary under 100px, white package prices, yellow summary, selected metadata only, unchanged plan JSON, no overflow, reload/internal navigation, description expand/collapse, sales 99/100/101 threshold, keyboard End/Home, native wheel and emulated touch. The existing package test also exercises 1/4/5/14 plan fixtures. A historical catalog-count assertion in test-product-desktop-layout still expects 22 active products whereas current main has 18; unrelated catalog activation is not changed.
+
+No real checkout, payment, balance or supplier purchase is created. Real handset behavior is not claimed from browser emulation. Live proof uses public read-only inventory and actual prices.

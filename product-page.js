@@ -5,7 +5,7 @@
     // Scrolling is independent of the price/summary enhancement imports.
     const load=attempt=>{
       if(signal.aborted||!container?.isConnected)return;
-      if(!planScrollModule)planScrollModule=import('/product-plan-scroll.mjs?v=package-recovery-20261129'+(attempt?'&retry=1':'')).catch(error=>{planScrollModule=null;throw error;});
+      if(!planScrollModule)planScrollModule=import('/product-plan-scroll.mjs?v=compact-product-20261129-v3'+(attempt?'&retry=1':'')).catch(error=>{planScrollModule=null;throw error;});
       void planScrollModule.then(m=>{if(!signal.aborted&&container.isConnected)m.mountPlanScroll(container,{signal});}).catch(()=>{
         if(!attempt&&!signal.aborted){const timer=setTimeout(()=>load(1),250);signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});}
       });
@@ -194,7 +194,8 @@
     if (!root||activeRoot===root||!productId||typeof window.openProductPage!=="function") return;
     if(scope)disposeProductPage();activeRoot=root;scope=new AbortController();const {signal}=scope;
     const staticSimilarMarkup = document.getElementById("pp-similar-list")?.innerHTML || "";
-    window.openProductPage(productId);
+    const serverTitle=root.querySelector('#pp-main-title')?.textContent;
+    window.openProductPage(productId);if(serverTitle)root.querySelector('#pp-main-title').textContent=serverTitle;
     const requested=new URLSearchParams(location.search).get('plan');
     if(requested!==null&&/^\d+$/.test(requested))document.querySelectorAll('#pp-plans-container .pp-plan-label')[Number(requested)]?.click();
     const similarList = document.getElementById("pp-similar-list");
@@ -223,11 +224,11 @@
     initializeContentTabs();
     if (product) {
       try {
-        const [metrics,display] = await Promise.all([
+        const [metrics,display,presentation] = await Promise.all([
           import('/mirpanel-admin/public/product-plan-utils.mjs?v=epinby-fields-20261129-v2'),
-          import('/product-detail-display.mjs?v=epinby-fields-20261129-v2')
+          import('/product-detail-display.mjs?v=epinby-fields-20261129-v2'),import('/product-plan-view.mjs?v=compact-product-20261129-v3')
         ]);
-        if(!signal.aborted&&activeRoot===root&&root.isConnected)initializeDetailMetadata(root,product, {...metrics,...display},signal);
+        if(!signal.aborted&&activeRoot===root&&root.isConnected)initializeDetailMetadata(root,product, {...metrics,...display,...presentation},signal);
       } catch { /* Keep the existing functioning page if enhancement cannot load. */ }
     }
   }
@@ -235,7 +236,7 @@
   function initializeDetailMetadata(root,product, utils,signal) {
     if (!root || root.dataset.detailEnhanced) return;
     root.dataset.detailEnhanced = 'true';
-    root.classList.add('detail-v2');
+    root.classList.add('detail-v2');root.querySelector('#pp-main-title').textContent=utils.compactProductTitle(product,root.querySelector('#pp-main-title').textContent);root.querySelector('.product-page-description')?.remove();
     const text = (tag, className, value) => {
       const el = document.createElement(tag); el.className = className; el.textContent = value; return el;
     };
@@ -270,7 +271,7 @@
     root.querySelector('.product-page-delivery strong').textContent = initialDelivery;
     root.querySelector('.product-page-delivery').hidden=true;
     const summary = root.querySelector('.product-detail-summary') || text('section','product-detail-summary','');
-    summary.setAttribute('aria-live','polite');
+    summary.setAttribute('aria-live','polite');if(!root.querySelector('.product-detail-description'))summary.insertAdjacentHTML('afterend',utils.renderProductDescription(product));
     const container = document.getElementById('pp-plans-container');
     if(!summary.isConnected)root.querySelector('.product-page-section-title').before(summary);
     const priceText = value => utils.formatPrice(value).replace('.', ',') + ' ₼';
@@ -399,7 +400,7 @@
         const value = await response.json();
         if (signal.aborted||value.productId !== product.id || !value.initialized || !Number.isSafeInteger(value.productTotal) || !Number.isSafeInteger(value.siteTotal)) return;
         sales.replaceChildren(text('span','product-detail-sales-intro','↗ Bu məhsul '),text('strong','',new Intl.NumberFormat('en-US').format(value.productTotal).replaceAll(',',' ')),document.createTextNode('+ dəfə satılıb'));
-        sales.title='Satış göstəricisi qorunan tarixi başlanğıc sayı və ödənişi təsdiqlənmiş, geri qaytarılmamış məhsul vahidlərinin cəmidir.';sales.hidden = false;
+        sales.title='Satış göstəricisi qorunan tarixi başlanğıc sayı və ödənişi təsdiqlənmiş, geri qaytarılmamış məhsul vahidlərinin cəmidir.';sales.hidden = value.productTotal<=100;
         if(Number.isSafeInteger(value.verifiedCompletedOrders)&&value.verifiedCompletedOrders>=0){
           total.querySelector('span').textContent=number.format(value.verifiedCompletedOrders)+'+ tamamlanmış sifariş';
           total.title='Mənbə: tamamlanmış sifariş qeydləri; hər sifariş bir dəfə sayılır. Məhsul vahidləri və tarixi satış təxminləri daxil deyil.';
