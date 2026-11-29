@@ -2,6 +2,8 @@
 import {detailPlanMetrics} from './product-detail-display.mjs';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=value=>Number(value).toFixed(2).replace('.',',')+' ₼';
+export function compactProductTitle(product,fallback=product.title){return ({playstation_tl:'PlayStation Store Kodu (Türkiyə, TL)',playstation_usd:'PlayStation Store Kodu (ABŞ, USD)',playstation_gbp:'PlayStation Store Kodu (Britaniya, GBP)'})[product.id]||fallback;}
+export function renderProductDescription(product){const description=String(product.desc||'').trim();if(!description)return '';const text=esc(description);return description.length>90?`<details class="product-detail-description"><summary><span class="product-description-preview">${text}</span><span class="product-description-more">Daha çox</span><span class="product-description-less">Daha az</span></summary><p>${text}</p></details>`:`<div class="product-detail-description"><p>${text}</p></div>`;}
 export function renderPlanTrust(product){
  const paths=['<path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/>','<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>','<path d="m13 2-9 12h7l-1 8 10-13h-7l0-7Z"/>','<path d="m6 18 12-12"/><circle cx="7" cy="7" r="2"/><circle cx="17" cy="17" r="2"/>'];
  return ['2024-dən fəaliyyət göstərir','','','Komissiyasız ödəniş'].map((value,index)=>`<li${index===1||index===2?' hidden':''}><svg viewBox="0 0 24 24" aria-hidden="true">${paths[index]}</svg><span>${index===3?'<span class="trust-commission-title">Komissiyasız ödəniş</span><small>MirPanel əlavə komissiya tutmur</small>':esc(value)}</span></li>`).join('');

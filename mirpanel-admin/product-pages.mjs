@@ -5,7 +5,7 @@ import displayLabels from '../display-labels.js';
 import catalogCard from '../catalog-card.js';
 import homeShortcuts from '../home-shortcuts.js';
 import homeSections from '../home-sections.js';
-import {renderPlanRows, renderPlanSummary, renderPlanTrust} from '../product-plan-view.mjs';
+import {renderPlanRows, renderPlanSummary, renderPlanTrust,compactProductTitle,renderProductDescription} from '../product-plan-view.mjs';
 import {productSeoCopy} from '../product-seo-content.mjs';
 import {organizationSchema,siteIdentity,withSiteIdentity,contactPageMetadata} from '../site-identity.mjs';
 import {planName} from '../product-plan-view.mjs';
@@ -487,7 +487,7 @@ export function generateProductPageHtml(product, slug, activeProducts, siteSecti
   <link rel="stylesheet" href="/premium-compact-glow.css?v=20260804-mobile-layout-1">
   <link rel="stylesheet" href="/stock-display-fix.css?v=stock-unified-20261024-2">
   <link rel="stylesheet" href="/mobile-detail-unified.css?v=20260705-premium-layout-1">
-  <link rel="stylesheet" href="/product-page.css?v=sales-threshold-20261129-v1">
+  <link rel="stylesheet" href="/product-page.css?v=compact-product-20261129-v3">
   <link rel="stylesheet" href="/payment-flow.css?v=checkout-cancel-proxy-20261026-1">
   <link rel="stylesheet" href="/site-header.css?v=20260902-controls-removed-1">
   <link rel="stylesheet" href="/splash.css?v=20260903-1">
@@ -514,10 +514,9 @@ export function generateProductPageHtml(product, slug, activeProducts, siteSecti
 
           <div class="product-page-info">
             <div class="product-detail-heading">
-              <h1 id="pp-main-title" class="product-page-title">${escapeHtml(h1)}</h1>
+              <h1 id="pp-main-title" class="product-page-title">${escapeHtml(compactProductTitle(product,h1))}</h1>
               <span class="product-page-status${availability.inStock===false ? " is-out" : ""}">${escapeHtml(availability.label)}</span>
             </div>
-            ${product.desc ? `<p class="product-page-description">${escapeHtml(product.desc)}</p>` : ""}
             <div class="product-page-delivery" hidden>
               <strong>${escapeHtml(deliveryText(product))}</strong>
             </div>
@@ -594,14 +593,14 @@ export function generateProductPageHtml(product, slug, activeProducts, siteSecti
   <script src="/payment-flow.js?v=order-delivery-20261108"></script>
   <script src="/order-confirmation.js?v=image-alt-20261117"></script>
   <script src="/stock-display-fix.js?v=sales-threshold-20261129-v1"></script>
-  <script src="/product-page.js?v=sales-threshold-20261129-v1"></script>
+  <script src="/product-page.js?v=compact-product-20261129-v3"></script>
   <script src="/site-header.js?v=seller-pricing-1"></script>
 </body>
 </html>
 `.replace(/[ \t]+$/gm, "");
   // Emit the final structure before any client script or inventory reply runs.
   const initial = html.replace(/(<div class="product-page-media">[\s\S]*?<\/div>)/, `<div class="product-detail-left">$1<p class="product-detail-sales" hidden></p><ul class="product-detail-trust">${renderPlanTrust(product)}</ul></div>`)
-    .replace('<h2 class="product-page-section-title">', `<section class="product-detail-summary" aria-live="polite">${renderPlanSummary(product,selectedPlan)}</section><h2 class="product-page-section-title">`)
+    .replace('<h2 class="product-page-section-title">', `<section class="product-detail-summary" aria-live="polite">${renderPlanSummary(product,selectedPlan)}</section>${renderProductDescription(product)}<h2 class="product-page-section-title">`)
     .replace(/(\s*<\/div>\s*<\/div>)\s*(<div class="product-page-actions">[\s\S]*?<\/div>)/, '$2$1');
   return stableProductActionsHTML(applyCmsToProductHtml(initial, product, cms, content));
 }
