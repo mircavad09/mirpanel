@@ -307,3 +307,7 @@
 :is(.home-page #grid,.catalog-grid) [data-instant-plan] .title{height:auto!important;-webkit-line-clamp:unset!important;overflow:visible;overflow-wrap:anywhere!important}
 :is(.home-page #grid,.catalog-grid) [data-instant-plan] .pad{grid-template-rows:auto minmax(24px,auto) minmax(15px,auto) minmax(23px,auto) 44px}
 @media(max-width:767px){:is(.home-page #grid,.catalog-grid) [data-instant-plan] .pad{grid-template-rows:auto auto auto auto}}
+
+/* No reserved sales row when the verified product count is 100 or below. */
+:is(.home-page #grid,.catalog-grid) .homeCardSales[hidden]{display:none!important}
+@media(max-width:767px){:is(.home-page #grid,.catalog-grid) .homeProductCard .pad:not(:has(.homeCardSales:not([hidden]))){grid-template-rows:auto auto auto auto!important}}

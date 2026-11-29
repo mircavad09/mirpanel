@@ -1,5 +1,6 @@
 (function () {
   let activeRoot=null,scope=null;
+  const salesDisplay=import('/product-sales-display.mjs?v=threshold-101-1');
   let planScrollModule;
   function mountPackageViewport(container,signal){
     // Scrolling is independent of the price/summary enhancement imports.
@@ -396,17 +397,20 @@
       loading = true;
       try {
         const response = await (window.MirpanelRecovery?.read||fetch)(`https://mirpanel-frankfurt.onrender.com/api/product-sales?productId=${encodeURIComponent(product.id)}`, {cache:'no-store',priority:'low',signal});
-        if (!response.ok) return;
+        if (!response.ok) {sales.hidden=true;return;}
         const value = await response.json();
-        if (signal.aborted||value.productId !== product.id || !value.initialized || !Number.isSafeInteger(value.productTotal) || !Number.isSafeInteger(value.siteTotal)) return;
-        sales.replaceChildren(text('span','product-detail-sales-intro','↗ Bu məhsul '),text('strong','',new Intl.NumberFormat('en-US').format(value.productTotal).replaceAll(',',' ')),document.createTextNode('+ dəfə satılıb'));
-        sales.title='Satış göstəricisi qorunan tarixi başlanğıc sayı və ödənişi təsdiqlənmiş, geri qaytarılmamış məhsul vahidlərinin cəmidir.';sales.hidden = value.productTotal<=100;
+        if (signal.aborted||value.productId !== product.id) return;
+        if(!value.initialized||!Number.isSafeInteger(value.productTotal)||value.productTotal<0||!Number.isSafeInteger(value.siteTotal)){sales.hidden=true;return;}
+        const {paintProductSales}=await salesDisplay;
+        if(signal.aborted)return;
+        paintProductSales(sales,value.productTotal);
+        sales.title='Satış göstəricisi qorunan tarixi başlanğıc sayı və ödənişi təsdiqlənmiş, geri qaytarılmamış məhsul vahidlərinin cəmidir.';
         if(Number.isSafeInteger(value.verifiedCompletedOrders)&&value.verifiedCompletedOrders>=0){
           total.querySelector('span').textContent=number.format(value.verifiedCompletedOrders)+'+ tamamlanmış sifariş';
           total.title='Mənbə: tamamlanmış sifariş qeydləri; hər sifariş bir dəfə sayılır. Məhsul vahidləri və tarixi satış təxminləri daxil deyil.';
           total.hidden=false;
         }
-      } catch { /* A network error never creates invented sales numbers. */ }
+      } catch { if(!signal.aborted)sales.hidden=true; /* No unknown count is rendered as zero. */ }
       finally { loading = false; }
     }
     void refreshSales();
