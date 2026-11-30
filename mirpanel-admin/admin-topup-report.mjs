@@ -26,15 +26,15 @@ export function finance(row){
 }
 export function summarize(rows){
  const out={completedCount:0,grossCents:0,creditedCents:0,topupCents:0,purchaseCents:0,topupCount:0,purchaseCount:0,walletCompensationCents:0,conflictCount:0,duplicateReferences:0,unquantifiedReturnCount:0,
-  actualFeeCents:0,estimatedFeeCents:0,unknownFeeCount:0,actualCount:0,estimatedCount:0,refundCount:0,refundCents:0,feeRefundCents:0,knownNetCents:0,actualNetCents:0,estimatedNetCents:0,calculatedFeeCents:0,calculatedNetCents:0,calculatedCount:0,uncalculatedCount:0};
+  actualFeeCents:0,estimatedFeeCents:0,unknownFeeCount:0,actualCount:0,estimatedCount:0,refundCount:0,refundCents:0,feeRefundCents:0,knownNetCents:0,actualNetCents:0,estimatedNetCents:0,calculatedFeeCents:0,calculatedNetCents:0,calculatedGrossCents:0,uncalculatedGrossCents:0,unquantifiedReturnGrossCents:0,calculatedCount:0,uncalculatedCount:0};
  for(const r of rows){
   if(r.payment_conflict)out.conflictCount++;
   out.duplicateReferences+=Math.max(0,Number(r.duplicate_references||1)-1);
   if(!r.payment_success)continue;
-  if(r.provider_observed_status==='returned'&&!r.refund_cents)out.unquantifiedReturnCount++;
+  if(r.provider_observed_status==='returned'&&!r.refund_cents){out.unquantifiedReturnCount++;out.unquantifiedReturnGrossCents+=r.gross_cents;}
   out.completedCount++;out.grossCents+=r.gross_cents;
   if(r.purpose==='purchase'){out.purchaseCount++;out.purchaseCents+=r.gross_cents;}else{out.topupCount++;out.topupCents+=r.gross_cents;}
-  if(r.estimated_fee_cents!=null){out.calculatedCount++;out.calculatedFeeCents+=r.estimated_fee_cents;out.calculatedNetCents+=r.calculated_net_cents;}else out.uncalculatedCount++;
+  if(r.estimated_fee_cents!=null){out.calculatedCount++;out.calculatedGrossCents+=r.gross_cents;out.calculatedFeeCents+=r.estimated_fee_cents;out.calculatedNetCents+=r.calculated_net_cents;}else{out.uncalculatedCount++;out.uncalculatedGrossCents+=r.gross_cents;}
   out.creditedCents+=r.credited_cents;out.walletCompensationCents+=r.wallet_compensation_cents;
   out.refundCents+=r.refund_cents;out.feeRefundCents+=r.fee_refund_cents;if(r.refund_cents)out.refundCount++;
   if(r.fee_basis==='unknown')out.unknownFeeCount++;else{

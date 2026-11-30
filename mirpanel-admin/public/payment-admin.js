@@ -224,6 +224,7 @@
         ${order.costEvidence?.length?`<ul aria-label="Alış mayası qeydləri">${order.costEvidence.flatMap(line=>line.costs.map(cost=>`<li>${escp(lines[line.lineIndex]||'Məhsul paketi')} · ${escp(supplierEvidence(cost))}</li>`)).join('')}</ul>`:''}
         <div class="paymentFulfillmentActions" style="display:grid;gap:8px">
         ${manage?'<button class="btn primary" type="button" data-order-delivery'+(deliveryEnabled?'':' disabled')+'>'+(fullyDelivered?'Tamamlanıb':'Təhvil et')+'</button>':''}
+        ${manage&&order.paymentConfirmed&&(fullyDelivered||order.reportCost===null)?'<button class="btn" type="button" data-order-procurement-cost>Alış mayasını qeyd et / düzəlt</button>':''}
         ${manage && displayStatus==='preparing' && (order.deliveryAccess?.reason||order.externalPayment?.hold)?'<small role="status">'+escp(order.externalPayment?.hold?'Ləğv müraciətinə görə təhvil qəsdən dayandırılıb.':order.supplierProgress?.waitingBalance?'Avtomatik alış balans gözləyir. Başqa mənbədən təhvil üçün “Təhvil et” seçin.':order.deliveryAccess?.reason)+'</small>':''}
         ${manage && deliveryQueue && (order.paymentSource!=='epoint'||order.paymentConfirmed)?'<button class="btn danger" type="button" data-cancel-fulfillment>Ləğv et</button>':''}
         </div>
@@ -479,7 +480,7 @@
     if(!stats||paymentState.reportError){host.innerHTML='<div class="warningBox" role="alert">Hesabat yüklənmədi. Göstərilən köhnə siyahı cari filtrin nəticəsi deyil.</div>';if(breakdown)breakdown.innerHTML="";return;}
     if (!["today", "all"].includes(paymentState.orderQuery.tab)) { host.innerHTML = ""; if (breakdown) breakdown.innerHTML = ""; return; }
     host.innerHTML = reportPrimaryMarkup({ ...stats, completedCount: stats.count }) +
-      (stats.missingCostCount ? `<div class="warningBox">Maya məlum deyil: ${Number(stats.missingCostCount)} sifariş.${paymentState.orderMeta.missingCosts?.length?`<ul>${paymentState.orderMeta.missingCosts.map(row=>`<li>№ ${escp(row.orderCode)} — ${escp(row.reasons.join(' ')||'Sifarişin başqa paketinin maya qeydi yoxdur.')}</li>`).join('')}</ul>`:''}</div>` : "") +
+      (stats.missingCostCount ? `<div class="warningBox">Maya məlum deyil: ${Number(stats.missingCostCount)} sifariş. Göstərilən maya yalnız məlum xərclərdir; çatışmayan alış xərci sıfır sayılmır və tam xalis mənfəət hesablanmır.${paymentState.orderMeta.missingCosts?.length?`<ul>${paymentState.orderMeta.missingCosts.map(row=>`<li>№ ${escp(row.orderCode)} — ${escp(row.reasons.join(' ')||'Sifarişin başqa paketinin maya qeydi yoxdur.')}</li>`).join('')}</ul>`:''}</div>` : "") +
       (stats.estimatedCostCount ? `<p class="warningBox">Cari maya ilə təxmini hesablanıb: ${Number(stats.estimatedCostCount)} sifariş.</p>` : "");
     if (breakdown) breakdown.innerHTML = reportBreakdownMarkup(stats);
     const today = paymentState.orderMeta.appliedFilters?.period === "today";
@@ -893,6 +894,20 @@
 
   async function handleOrderAction(card, action) {
     const id = card.dataset.paymentOrderId;
+    if(action==='procurement-cost'){
+      if(document.querySelector('[data-procurement-dialog]'))return;
+      const url='/api/admin/payment-orders/'+id+'/procurement-cost',data=await paymentApi(url);
+      const dialog=document.createElement('dialog'),form=document.createElement('form');dialog.className='paymentActionDialog paymentDeliveryDialog';dialog.dataset.procurementDialog='';
+      form.innerHTML='<h2>Faktiki alış mayası</h2><p>Bu əməliyyat yalnız maya sübutunu saxlayır. Yeni təhvil, balans və ya bank qaytarması yaratmır. Məbləğ bir vahid üçündür.</p><label>Təhvil qeydi<select name="delivery"></select></label><label>Alış mənbəyi<select name="source"><option value="epinby_manual">Epinby — əl ilə alış</option><option value="other">Digər mənbə</option></select></label><label>Alış əməliyyatı / qəbz nömrəsi<input name="reference" required maxlength="160"></label><label>Bir vahidin faktiki mayası<input name="amount" inputmode="decimal" required></label><label>Valyuta<select name="currency"><option>AZN</option><option>USD</option><option>EUR</option><option>GBP</option><option>TRY</option></select></label><label>Alış vaxtındakı məzənnə — 1 vahid valyuta / AZN<input name="rate" inputmode="decimal" value="1" required></label><label>Alış tarixi və saatı — Bakı vaxtı<input name="date" type="datetime-local" required></label><label>Qeyd<textarea name="note" maxlength="500"></textarea></label><label><input type="checkbox" name="confirmed" required> Faktiki alışın bu sifarişə aidliyini, məbləğini və tarixi məzənnəsini təsdiqləyirəm</label><p role="alert"></p><button type="button" class="btn" data-close>Bağla</button> <button class="btn primary" type="submit">Mayanı yadda saxla</button>';
+      const f=form.elements;for(const d of data.deliveries){const option=document.createElement('option');option.value=d.id;option.textContent='Məhsul '+(d.line_index+1)+' · '+d.quantity+' ədəd · '+new Date(d.delivered_at).toLocaleString('az-AZ',{timeZone:'Asia/Baku'});f.delivery.append(option);}
+      if(!data.deliveries.length){toast('Bu sifarişdə maya əlavə edilə bilən əl ilə təhvil qeydi yoxdur.','bad');return;}
+      function choose(){const e=data.deliveries.find(x=>x.id===f.delivery.value)?.cost_evidence;f.source.value=e?.purchaseSource==='epinby_manual'?'epinby_manual':'other';f.reference.value=e?.reference||'';f.amount.value=e?.amount||'';f.currency.value=e?.currency||'AZN';f.rate.value=e?.exchangeRate||'1';f.date.value=e?.purchasedAt?new Date(Date.parse(e.purchasedAt)+14400000).toISOString().slice(0,16):'';f.note.value=e?.note||'';f.confirmed.checked=false;}
+      choose();f.delivery.onchange=choose;let pending,busy=false;
+      const close=()=>{if(!busy){dialog.close();dialog.remove();}};form.querySelector('[data-close]').onclick=close;dialog.oncancel=e=>{e.preventDefault();close();};
+      form.onsubmit=async e=>{e.preventDefault();if(busy)return;if(!pending){const d=data.deliveries.find(x=>x.id===f.delivery.value);pending={requestId:crypto.randomUUID(),deliveryId:d.id,expectedRevision:d.revision,reference:f.reference.value,cost:{confirmed:f.confirmed.checked,purchaseSource:f.source.value,amount:f.amount.value,currency:f.currency.value,exchangeRate:f.rate.value,purchasedAt:f.date.value+'+04:00',note:f.note.value}};}busy=true;for(const x of form.elements)x.disabled=true;
+       try{await paymentApi(url,{method:'POST',body:JSON.stringify(pending)});busy=false;close();toast('Faktiki maya auditlə saxlanıldı.','good');await loadOrders();}catch(error){form.querySelector('[role=alert]').textContent=error.message;busy=false;for(const x of form.elements)x.disabled=false;if(error.status&&error.status<500)pending=null;else form.querySelector('[type=submit]').textContent='Eyni qeydi yenidən yoxla';}
+      };dialog.append(form);document.body.append(dialog);dialog.showModal();return;
+    }
     if(action==='cancel-fulfillment'){
       if(paymentState.orderActions.has(id))return;
       paymentState.orderActions.add(id);
@@ -1223,6 +1238,7 @@
         if (card && event.target.closest("[data-open-receipt]")) await handleOrderAction(card, "receipt");
         if (card && event.target.closest("[data-order-details]")) await handleOrderAction(card, "details");
         if (card && event.target.closest("[data-order-delivery]")) await handleOrderAction(card, "delivery");
+        if (card && event.target.closest("[data-order-procurement-cost]")) await handleOrderAction(card, "procurement-cost");
         if (card && event.target.closest("[data-cancel-fulfillment]")) await handleOrderAction(card, "cancel-fulfillment");
         if (card && event.target.closest("[data-claim-payment]")) {
           if(paymentState.orderActions.has(card.dataset.paymentOrderId))return;

@@ -1,4 +1,5 @@
 import {TOKEN_PRODUCT} from './community/tokens.mjs';
+import {orderProcurementCost} from './order-procurement-cost.mjs';
 import {safeOrderImage} from './order-artwork.mjs';
 import {savePackageCosts} from './package-costs.mjs';
 import { createPaymentMailer, paymentEmailContent } from "./payment-mail.mjs";
@@ -948,11 +949,16 @@ export function createPaymentSystem(options) {
       const body = await readBody(request, 20_000);
       json(response, 200, { settings: await store.updateSettings(body, actorName) }); return true;
     }
-    const orderMatch = url.pathname.match(/^\/api\/admin\/payment-orders\/([0-9a-f-]+)(?:\/(approve|reject|contacted|receipt|details|delivery|delivery-recheck|cancel-fulfillment))?$/i);
+    const orderMatch = url.pathname.match(/^\/api\/admin\/payment-orders\/([0-9a-f-]+)(?:\/(approve|reject|contacted|receipt|details|delivery|delivery-recheck|procurement-cost|cancel-fulfillment))?$/i);
     if (orderMatch) {
       const id = safeUuid(orderMatch[1]);
       if (!id) throw Object.assign(new Error("Sifariş ID-si düzgün deyil."), { status: 400 });
       const action = orderMatch[2];
+      if(action==='procurement-cost'&&['GET','POST'].includes(request.method)){
+        if(!options.readyStockAllowed?.(request))throw Object.assign(Error('Maya yalnız səlahiyyətli adminə açıqdır.'),{status:403});
+        response.setHeader('Cache-Control','private, no-store');
+        json(response,200,await orderProcurementCost(await options.supplierPool(),id,actorName,request.method==='POST'?await readBody(request,10000):null));return true;
+      }
       if(action==='delivery-recheck'&&request.method==='POST'){
         if(!options.readyStockAllowed?.(request))throw Object.assign(Error('Təhvil yoxlaması yalnız adminə açıqdır.'),{status:403});
         if(!options.customerDeliveryCheck)throw Object.assign(Error('Təchizatçı yoxlaması hazır deyil.'),{status:503});

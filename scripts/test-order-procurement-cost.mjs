@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';import crypto from 'node:crypto';import {shopFixture} from './shop-test-fixture.mjs';import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';import {adminUnifiedDelivery} from '../mirpanel-admin/community/order-delivery.mjs';import {orderProcurementCost} from '../mirpanel-admin/order-procurement-cost.mjs';import {readEpinbyOrderCosts} from '../mirpanel-admin/epinby-finance.mjs';import {finance,summarize} from '../mirpanel-admin/admin-topup-report.mjs';
+process.env.MIRPANEL_CART_V2_TEST='1';const f=await shopFixture(),{pool,shop,id}=f,owner='a'.repeat(64),sec=createPaymentSecurity({encryptionKey:crypto.randomBytes(32).toString('base64'),tokenSecret:crypto.randomBytes(32).toString('base64')});let checks=0;const eq=(a,b)=>{assert.deepEqual(a,b);checks++;};
+try{
+ await f.db.exec(f.db.read('supabase/migrations/202611090911_fulfillment_cancellation.sql'));
+ await pool.query("insert into wallet_accounts(user_id,cents) values('a',100000)");
+ async function make(){const q=await shop.quote({user:'a'},[{productId:'ordinary',planIndex:0,quantity:1}],owner),o=await shop.checkout({user:'a'},owner,{items:[{productId:'ordinary',planIndex:0,quantity:1,termsVersion:q.items[0].termsVersion}],mode:'wallet',requestId:id(),consentAccepted:true});await adminUnifiedDelivery(pool,sec,'test-admin',o.orderId,{requestId:id(),line:0,quantity:1,mode:'service',provided:true});return o.orderId;}
+ const order=await make(),other=await make(),before=(await pool.query('select cents from wallet_accounts where user_id=$1',['a'])).rows[0].cents;
+ const d=(await orderProcurementCost(pool,order,'test-admin')).deliveries[0];assert(d);checks++;
+ const input={requestId:id(),deliveryId:d.id,expectedRevision:d.revision,reference:'synthetic-voucher-1',cost:{confirmed:true,purchaseSource:'epinby_manual',amount:'9.0033',currency:'USD',exchangeRate:'1.70',purchasedAt:'2026-11-30T08:27:10Z',note:'Synthetic only'}};
+ await Promise.all([orderProcurementCost(pool,order,'test-admin',input),orderProcurementCost(pool,order,'test-admin',input)]);eq((await pool.query("select count(*)::int n from public.payment_audit_log where entity_id=$1 and action='order.procurement_cost_saved'",[order])).rows[0].n,1);
+ const saved=(await orderProcurementCost(pool,order,'test-admin')).deliveries[0];eq(saved.cost_evidence.azn,'15.30561');eq(saved.cost_evidence.reference,input.reference);
+ await assert.rejects(orderProcurementCost(pool,order,'test-admin',{...input,cost:{...input.cost,amount:'10'}}),e=>e.status===409);checks++;
+ await assert.rejects(orderProcurementCost(pool,order,'test-admin',{...input,requestId:id()}),e=>e.status===409);checks++;
+ const d2=(await orderProcurementCost(pool,other,'test-admin')).deliveries[0];await assert.rejects(orderProcurementCost(pool,other,'test-admin',{...input,requestId:id(),deliveryId:d2.id,expectedRevision:d2.revision}),e=>e.status===409);checks++;
+ const evidence=await readEpinbyOrderCosts(pool,[order]);eq(evidence.get(order).get(0)[0].supplier_charge.azn,'15.30561');eq((await pool.query('select cents from wallet_accounts where user_id=$1',['a'])).rows[0].cents,before);
+ const base={source:'epoint',purpose:'purchase',gross_cents:1000,payment_confirmed:true,settled_at:'2026-11-30T00:00:00Z',provider_transaction:'t',basis_points:300};
+ for(const refund of [0,300,1000]){const row=finance({...base,refund_cents:refund});eq(row.net_cents,1000-refund-30);const r=summarize([row]);eq(r.calculatedGrossCents,1000);eq(r.refundCents,refund);}
+ const summary=summarize([finance(base),finance({...base,id:'other',basis_points:null,provider_observed_status:'returned'})]);eq(summary.grossCents,2000);eq(summary.calculatedGrossCents,1000);eq(summary.uncalculatedGrossCents,1000);eq(summary.unquantifiedReturnCount,1);eq(summary.refundCents,0);eq(summary.unquantifiedReturnGrossCents,1000);
+ console.log(JSON.stringify({checks,costReplayAndParallel:true,duplicatePurchaseBlocked:true,walletUnchanged:true,partialAndFullRefunds:true,unknownRefundNotInvented:true,productionWrites:0}));
+}finally{await f.close();}
