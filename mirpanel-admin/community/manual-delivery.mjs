@@ -7,8 +7,8 @@ export async function manualDeliverySafety(c,o,lines,done,{write=false,line,acto
  let globalReason=o.fulfillment_cancellation?'Qalan məhsullar ləğv edilib.':o.checkout_snapshot?.epointPayment?.fulfillmentHold?'Ləğv müraciətinə görə təhvil dayandırılıb.':null;
  if(!globalReason&&tables.holds&&(await c.query(`select 1 from ${S}fulfillment_holds where order_id=$1 and released_at is null`,[o.id])).rowCount)globalReason='Təhvil qəsdən dayandırılıb. Əvvəl mövcud müraciəti yoxlayın.';
  if(!globalReason&&tables.employees&&(await c.query("select 1 from public.employee_order_assignments where order_id=$1 and state not in('CANCELLED','COMPLETED')",[o.id])).rowCount)globalReason='Sifariş işçinin icrasındadır. Əvvəl işçi təyinatını yoxlayın.';
- const jobs=tables.dispatches?(await c.query(`select id,line_index,state,external_id,settings from ${S}api_dispatches where order_id=$1${write?' for update':''}`,[o.id])).rows:[];
- const units=tables.units&&jobs.length?(await c.query(`select u.id,u.dispatch_id,u.state,u.external_id,u.reason,to_jsonb(u)->'supplier_charge' charge from ${S}epinby_order_units u where dispatch_id=any($1::uuid[])${write?' for update of u':''}`,[jobs.map(j=>j.id)])).rows:[];
+ const jobs=tables.dispatches?(await c.query(`select id,line_index,state,external_id,settings,supplier_id from ${S}api_dispatches where order_id=$1${write?' for update':''}`,[o.id])).rows:[];
+ const units=tables.units&&jobs.length?(await c.query(`select u.id,u.dispatch_id,u.state,u.external_id,u.reason,to_jsonb(u)->'supplier_charge' charge,to_jsonb(u)->'execution_quote' quote from ${S}epinby_order_units u where dispatch_id=any($1::uuid[])${write?' for update of u':''}`,[jobs.map(j=>j.id)])).rows:[];
  const sellers=tables.sellers?(await c.query(`select line_index from ${S}seller_tasks where order_id=$1 and state in('claimed','needs_review')`,[o.id])).rows:[];
  const stock=tables.stock?(await c.query(`select product_id,plan_key from ${S}ready_stock_plans where product_id=any($1::text[])`,[lines.map(x=>x.productId)])).rows:[];
  const result=lines.map((x,index)=>{
@@ -19,7 +19,10 @@ export async function manualDeliverySafety(c,o,lines,done,{write=false,line,acto
   if(!reason&&sellers.some(s=>Number(s.line_index)===index))reason='Məhsul satıcının icrasındadır. Əvvəl Satıcılar bölməsində yoxlayın.';
   const unsafe=us.filter(u=>u.state!=='delivered'&&!String(u.reason||'').startsWith(MANUAL_STOP)).some(u=>u.charge||['checking','succeeded'].includes(u.state)||u.external_id&&!(u.state==='failed'&&u.reason==='Təchizatçı sifarişi rədd etdi. Admin araşdırması tələb olunur.'));
   if(!reason&&job&&(unsafe||['checking','succeeded','delivered'].includes(job.state)||job.external_id&&!(job.state==='failed'&&job.settings?.failureConfirmed===true)))reason='Təchizatçı əməliyyatı başlayıb və ya nəticəsi qeyri-müəyyəndir. Əvvəl nəticəni dəqiqləşdirin; əl ilə təhvil dayandırılıb.';
-  return {index,remaining,actualCostAllowed:(job?.settings?.provider||x.supplier?.provider)==='epinby',requiresStock:!!requiresStock,allowed:remaining>0&&!reason,reason:remaining?reason:'Tamamlanıb',mode:service&&!requiresStock?'service':'credentials',supplier:job?{state:job.state,provider:job.settings?.provider||'supplier',canRecheck:['checking','succeeded','failed'].includes(job.state)||us.some(u=>u.external_id),willStop:remaining>0&&!reason&&job.state!=='skipped'}:null};
+  const epinby=job?.supplier_id==='e91bb000-0000-4000-8000-000000000001'||x.supplier?.provider==='epinby';
+  const quotes=us.filter(u=>u.state!=='delivered').map(u=>u.quote);
+  const quote=quotes.length&&quotes.every(q=>q?.azn!=null&&q.amount!=null&&q.exchangeRate&&JSON.stringify([q.amount,q.currency,q.exchangeRate,q.productId])===JSON.stringify([quotes[0]?.amount,quotes[0]?.currency,quotes[0]?.exchangeRate,quotes[0]?.productId]))?quotes[0]:null;
+  return {index,remaining,requiresStock:!!requiresStock,allowed:remaining>0&&!reason,reason:remaining?reason:'Tamamlanıb',mode:service&&!requiresStock?'service':'credentials',costPolicy:epinby?{provider:'epinby',savedQuote:quote}:null,supplier:job?{state:job.state,provider:job.settings?.provider||'supplier',canRecheck:['checking','succeeded','failed'].includes(job.state)||us.some(u=>u.external_id),willStop:remaining>0&&!reason&&job.state!=='skipped'}:null};
  });
  if(write){
   const target=result.find(x=>x.index===line);if(!target?.allowed)throw Object.assign(Error(target?.reason||'Təhvil üçün məhsul qalmayıb.'),{status:409});
