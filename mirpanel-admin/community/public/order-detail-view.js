@@ -41,7 +41,7 @@ export function renderOrderDetail(data,body,notice){
  const photo=safeImage(data.customer?.avatarUrl,true);if(photo){photo.onerror=()=>photo.remove();avatar.append(photo);}
  const personText=node('div');personText.append(styled('strong',name,'od-name'));if(data.customer?.memberNumber)personText.append(styled('small','Müştəri № '+data.customer.memberNumber,'od-muted'));person.append(avatar,personText);
  const partial=/qismən/i.test(data.statusLabel||''),failed=['cancelled','canceled','rejected','expired','failed'].includes(data.status),done=data.status==='completed'&&!partial;
- const statusText=partial?data.statusLabel:done?'Tamamlandı':data.status==='preparing'?'Hazırlanır':failed?(['cancelled','canceled'].includes(data.status)?'Ləğv edildi':'Uğursuz'):(data.statusLabel||'Gözləyir');
+ const statusText=partial?data.statusLabel:done?'Tamamlanıb':data.status==='preparing'?'Hazırlanır':failed?(['cancelled','canceled'].includes(data.status)?'Ləğv edildi':'Uğursuz'):(data.statusLabel||'Gözləyir');
  const badge=styled('span',null,'od-badge '+(done?'od-success':failed?'od-danger':'od-waiting'));badge.append(mark(done?'check':failed?'cross':'clock'),node('span',statusText));
  top.append(person,badge);facts.append(top,styled('strong','Sifariş № '+data.order_code,'od-order-number'));
  const products=styled('div',null,'od-products'),multi=data.items.length>1;

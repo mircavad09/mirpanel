@@ -1381,6 +1381,11 @@ th {
 .paymentDeliveryDialog form{padding:16px}
 .paymentDeliveryDialog label{display:grid;gap:4px;margin-block:10px}
 .paymentDeliveryDialog textarea,.paymentDeliveryDialog select{max-width:100%;width:100%}
+.paymentDeliveryDialog [hidden]{display:none!important}
+.paymentDeliveryDialog [data-provided],.paymentDeliveryDialog [data-stop],.paymentDeliveryDialog [data-renewal]{display:flex;align-items:flex-start;gap:8px;line-height:1.5}
+.paymentDeliveryDialog input[type=checkbox]{width:18px;height:18px;flex:0 0 18px;margin:2px 0;accent-color:#ffd400}
+.paymentDeliveryDialog .paymentFulfillmentActions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.paymentDeliveryDialog form>small{display:block;color:#aaa;line-height:1.5}
 @media(max-width:600px){.paymentDeliveryCard{grid-template-columns:minmax(0,1fr) auto}.paymentDeliveryCard>.btn{align-self:center}.paymentDeliveryInfo{font-size:13px}}
 
 #paymentOrdersList .paymentOrderAdminCard{display:block;padding:0}

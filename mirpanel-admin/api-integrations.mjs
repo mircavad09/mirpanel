@@ -199,7 +199,7 @@ export function createApiIntegrations({pool,security,loadCatalog,origins,callbac
   async function claim(db) {
     const c = await db.connect();
     try {
-      await c.query('begin');
+      await c.query('begin;select pg_advisory_xact_lock(714025001)');
       const job = (await c.query(`select d.*,s.base_url,s.key_cipher from ${dispatches} d
         join ${suppliers} s on s.id=d.supplier_id
         where d.state in ('queued','checking','succeeded') and d.next_at<=now() and coalesce(d.settings->>'provider','')<>'epinby'
@@ -251,8 +251,17 @@ export function createApiIntegrations({pool,security,loadCatalog,origins,callbac
     });
     await db.query("update "+dispatches+" set state='delivered' where id=$1",[job.id]);
   }
+  async function recheckOrder(orderId){
+    const db=await pool(),result=await epinbyOrders.recheckOrder(orderId);
+    const jobs=(await db.query(`select d.*,s.base_url,s.key_cipher from ${dispatches} d join ${suppliers} s on s.id=d.supplier_id where d.order_id=$1 and d.state in('checking','failed') and coalesce(d.settings->>'provider','')<>'epinby'`,[orderId])).rows;
+    for(const job of jobs){const order=(await db.query('select * from public.payment_orders where id=$1',[orderId])).rows[0];if(!order)continue;
+      const r=await dispatchResult(job,order,security,send,false);
+      await db.query(`update ${dispatches} set state=$2,external_id=coalesce($3,external_id),settings=jsonb_set(settings,'{failureConfirmed}',$4::jsonb) where id=$1 and state in('checking','failed')`,[job.id,r.state,r.id,JSON.stringify(r.state==='failed')]);
+    }
+    return {checked:result.checked+jobs.length};
+  }
   let running,balanceAt=0;
-  return {admin,drain,epinbyOrders,start(){
+  return {admin,drain,epinbyOrders,recheckOrder,start(){
     setInterval(()=>{
       running ??= Promise.all([allowlist.size?drain():null,epinbyOrders.drain(),Date.now()-balanceAt>=60000?(balanceAt=Date.now(),epinby({action:'epinby-test'})):null]).catch(()=>{}).finally(()=>{running=null;});
     },5000).unref();

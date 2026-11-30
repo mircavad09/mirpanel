@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';import {randomBytes} from 'node:crypto';
 import {shopFixture} from './shop-test-fixture.mjs';import {startEpointCheckout} from '../mirpanel-admin/epoint-checkout.mjs';import {settleEpointResult} from '../mirpanel-admin/epoint-result.mjs';
-import {drainEpointPurchases} from '../mirpanel-admin/epoint-purchase.mjs';import {adminDelivery,adminPendingDeliveries,deliveryRecords} from '../mirpanel-admin/community/order-delivery.mjs';
+import {drainEpointPurchases} from '../mirpanel-admin/epoint-purchase.mjs';import {adminDelivery,adminUnifiedDelivery,adminPendingDeliveries,deliveryRecords} from '../mirpanel-admin/community/order-delivery.mjs';
 import {epointDeliveryAccess,recoverManualEpointQueue} from '../mirpanel-admin/community/epoint-delivery-access.mjs';import {cancelFulfillment} from '../mirpanel-admin/community/fulfillment-cancellation.mjs';
 import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';import {saveReadyStock} from '../mirpanel-admin/community/ready-stock.mjs';import {signature} from '../mirpanel-admin/employee-security.mjs';
 import {paidManualBrowser} from './paid-manual-browser.mjs';
@@ -40,6 +40,11 @@ try{
  await saveReadyStock(pool,security,config.tokenSecret,f.catalog,'synthetic',{productId:'unlimited',index:0,planSignature:signature(readyPlan),requestId:id(),autoWallet:true,messages:['Synthetic ready account']});await pool.query('update epoint_purchases set next_delivery_at=now() where id=$1',[mixed.id]);await drainEpointPurchases(pool,config);eq((await deliveryRecords(pool,[mixed.orderId])).length,2);
  eq((await pool.query("select count(*)::int n from public.payment_audit_log where entity_id=$1 and action='order.epoint_manual_queue_recovered'",[legacy.orderId])).rows[0].n,1);
  await ensureSellerRouting(pool);const assigned=await purchase('google-pay'),seller=id();await pool.query("insert into routing_sellers(id,name,email,active) values($1,'Synthetic worker','synthetic.worker@gmail.com',false)",[seller]);await pool.query("insert into seller_tasks(id,order_id,line_index,product_id,plan_key,title,plan_name,quantity,state,seller_id,claim_id) values($1,$2,0,'ordinary','0','Synthetic','Synthetic',1,'claimed',$3,$4)",[id(),assigned.orderId,seller,id()]);await assert.rejects(preview(assigned),/satıcının icrasındadır/);await assert.rejects(deliver(assigned),/satıcının icrasındadır/);checks+=2;
- console.log(JSON.stringify({checks,methods:['wallet','apple-pay','google-pay','birbank'],latePayment:true,readyAccountGuard:true,partial:true,races:true,realPayments:0,realDeliveries:0}));
+ const external=await purchase('apple-pay',{late:true,items:mixedItems,total:1100});
+ const externalPreview=await adminUnifiedDelivery(pool,security,'admin',external.orderId,null);eq(externalPreview.lines[1].deliveryAllowed,true);eq(externalPreview.lines[1].serviceAllowed,false);
+ await adminUnifiedDelivery(pool,security,'admin',external.orderId,{requestId:id(),line:1,quantity:1,mode:'credentials',message:'Synthetic account bought elsewhere'});
+ eq((await adminUnifiedDelivery(pool,security,'admin',external.orderId,{requestId:id(),line:0,quantity:1,mode:'service',provided:true})).status,'completed');
+ await assert.rejects(()=>adminUnifiedDelivery(pool,security,'admin',held.orderId,{requestId:id(),line:0,quantity:1,mode:'service',provided:true}),/qəsdən/);checks++;
+ console.log(JSON.stringify({checks,methods:['wallet','apple-pay','google-pay','birbank'],latePayment:true,readyAccountGuard:true,unifiedExternalStock:true,partial:true,races:true,realPayments:0,realDeliveries:0}));
  if(process.argv.includes('--browser')){const ui=[legacy.orderId];for(const method of ['wallet','apple-pay','google-pay']){const g=await purchase(method,{late:method!=='wallet'});ui.push(g.orderId);}await drainEpointPurchases(pool,config);await paidManualBrowser(pool,security,ui);}
 }finally{await f.close();}

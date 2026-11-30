@@ -34,7 +34,7 @@ import {walletHistory,creditWallet,debitWallet} from './wallet.mjs';
 import {userStatistics} from './user-statistics.mjs';
 import {userControls,saveUserControls} from './user-controls.mjs';
 import {createWelcomeDelivery} from './welcome-delivery.mjs';
-import {adminDelivery,adminDeliveryCompletions,adminOrderCustomers,adminPendingDeliveries,createCustomerOrderMailer,deliveryRecords,ownerCodes} from './order-delivery.mjs';
+import {adminUnifiedDelivery as adminDelivery,adminDeliveryCompletions,adminOrderCustomers,adminPendingDeliveries,createCustomerOrderMailer,deliveryRecords,ownerCodes} from './order-delivery.mjs';
 import {ensureDeliverySales} from './product-sales-delivery.mjs';
 import {ensureReadyStockManagement} from './ready-stock-management.mjs';
 import {withLegacyHistory} from './netflix-room-legacy.mjs';

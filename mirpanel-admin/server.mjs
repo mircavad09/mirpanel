@@ -1437,6 +1437,7 @@ const paymentSystem = createPaymentSystem({
   supplierPool:()=>ownerCommunity.integrationPool(),
   accountHistory: request=>ownerCommunity.orderHistory(request),
   customerDelivery: (...args)=>ownerCommunity.adminDelivery(...args),
+  customerDeliveryCheck: id=>{if(!apiIntegrations)throw Object.assign(Error('Təchizatçı yoxlaması hazır deyil.'),{status:503});return apiIntegrations.recheckOrder(id);},
   cancelFulfillment: (...args)=>ownerCommunity.cancelFulfillment(...args),
   approveCardWithReadyStock: (...args)=>ownerCommunity.approveCardWithReadyStock(...args),
   readyStockAllowed: request=>getSession(request)?.role==='admin',

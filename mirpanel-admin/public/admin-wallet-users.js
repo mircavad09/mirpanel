@@ -1,5 +1,5 @@
 const el=(t,text)=>{const n=document.createElement(t);if(text!=null)n.textContent=text;return n;},money=v=>(Number(v)/100).toFixed(2)+' AZN',button=(t,fn)=>{const n=el('button',t);n.type='button';n.className='btn';n.onclick=fn;return n;};
-import {renderUserOrders} from '/admin-user-orders.js?v=1';
+import {renderUserOrders} from '/admin-user-orders.js?v=unified-delivery-20261130-1';
 import {staffSupportSettings} from '/admin-staff-support.js?v=1';
 import {renderControlsTab} from '/admin-user-controls.js?v=gift-compact-4';
 const ledgerDate=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});

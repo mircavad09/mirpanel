@@ -195,6 +195,8 @@
     const expanded = paymentState.openOrders.get(order.id) ?? !matchMedia("(max-width:650px)").matches;
     const {fields,manage}=paymentState.permissions;
     const displayStatus = deliveryQueue || order.deliveryPending ? "preparing" : order.status;
+    const fullyDelivered=displayStatus==='completed'||order.customerStatus==='completed'||order.remainingDelivery?.length>0&&order.remainingDelivery.every(n=>Number(n)===0);
+    const deliveryEnabled=!fullyDelivered&&(order.paymentConfirmed||['approved','completed'].includes(order.status))&&!['cancelled','rejected','expired'].includes(order.status)&&!order.cancellation&&!order.externalPayment?.hold;
     const reviewing = pending && displayStatus === "reviewing" && !order.paymentConfirmed && order.paymentSource!=='epoint';
     const lines = order.items?.length ? order.items.map(line=>orderLineText(line,line.unitCents*line.quantity/100,order.currency)) : [orderLineText({title:order.productTitle,planName:order.planName,quantity:order.quantity||1},order.amount,order.currency)];
     const customer = [order.customerName,order.customerNumber?'#'+order.customerNumber:''].filter(Boolean).join(' · ') || 'Məlumat yoxdur';
@@ -221,7 +223,7 @@
       <div class="paymentOrderActions">
         ${order.costEvidence?.length?`<ul aria-label="Təchizatçı maya qeydləri">${order.costEvidence.flatMap(line=>line.costs.map(cost=>`<li>${escp(lines[line.lineIndex]||'Epinby paketi')} · ${escp(supplierEvidence(cost))}</li>`)).join('')}</ul>`:''}
         <div class="paymentFulfillmentActions" style="display:grid;gap:8px">
-        ${manage && displayStatus==='preparing' && !order.externalPayment?.hold && (order.deliveryAccess?order.deliveryAccess.allowed:order.externalPayment?.state!=='awaiting_stock')?'<button class="btn primary" type="button" data-order-delivery>Təhvil ver</button>':''}
+        ${manage?'<button class="btn primary" type="button" data-order-delivery'+(deliveryEnabled?'':' disabled')+'>'+(fullyDelivered?'Tamamlanıb':'Təhvil et')+'</button>':''}
         ${manage && displayStatus==='preparing' && (order.deliveryAccess?.reason||order.externalPayment?.hold)?'<small role="status">'+escp(order.deliveryAccess?.reason||'Ləğv müraciətinə görə təhvil qəsdən dayandırılıb.')+'</small>':''}
         ${manage && deliveryQueue && (order.paymentSource!=='epoint'||order.paymentConfirmed)?'<button class="btn danger" type="button" data-cancel-fulfillment>Ləğv et</button>':''}
         </div>
@@ -898,6 +900,7 @@
       return;
     }
     if(action==='delivery'){
+      if(window.MirpanelUnifiedDelivery)return window.MirpanelUnifiedDelivery.open(id,{api:paymentApi,apply:applyDeliveredOrder,toast});
       if(document.querySelector('[data-payment-delivery-dialog][open]'))return;
       const url='/api/admin/payment-orders/'+id+'/delivery';
       let lines=[];

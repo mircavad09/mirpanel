@@ -221,7 +221,7 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
   const charge=state==='COMPLETED'?supplierCharge(data,unit,unit.execution_quote):null;
   await db.query(`update ${U} set external_id=coalesce(external_id,$2),state=$3,result_cipher=case when $3='succeeded' then $4 else result_cipher end,reason=$5,next_at=case when $3='succeeded' then now() else now()+interval '10 seconds' end,
    supplier_charge=coalesce(supplier_charge,$6)
-   where id=$1 and state in ('queued','checking') and (external_id is null or external_id=$2)`,[unit.id,external,next,message?security.encryptSecret(message):null,reason,charge]);
+   where id=$1 and state in ('queued','checking') and (external_id is null or external_id=$2) and exists(select 1 from ${D} d where d.id=${U}.dispatch_id and d.state<>'skipped')`,[unit.id,external,next,message?security.encryptSecret(message):null,reason,charge]);
  }
  async function snapshotQuote(db,row,unit){
   if(unit.execution_quote||unit.state!=='queued'||unit.external_id)return;
@@ -266,7 +266,7 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
   try{
    await c.query('begin');await c.query('select pg_advisory_xact_lock(714025001)');
    unit=(await c.query(`select u.*,d.order_id,d.line_index,d.settings,d.settings->>'type' type,(d.settings->>'productId')::int product_id
-    from ${U} u join ${D} d on d.id=u.dispatch_id join public.payment_orders o on o.id=d.order_id where exists(select 1 from mirpanel_community.community_order_owners owner where owner.order_id=o.id) and coalesce(o.checkout_snapshot->'epointPayment'->>'state','ready') in ('queued','ready') and (o.payment_confirmed=true or o.status='approved') and o.status not in ('cancelled','rejected','expired','completed') and o.fulfillment_cancellation is null and u.state in ('queued','checking','succeeded') and u.next_at<=now() and (u.external_id is not null or u.state='succeeded' or not exists(select 1 from ${U} waiting where waiting.state='queued' and waiting.reason like 'Epinby balansı%' and waiting.next_at>now()))
+    from ${U} u join ${D} d on d.id=u.dispatch_id join public.payment_orders o on o.id=d.order_id where d.state<>'skipped' and exists(select 1 from mirpanel_community.community_order_owners owner where owner.order_id=o.id) and coalesce(o.checkout_snapshot->'epointPayment'->>'state','ready') in ('queued','ready') and (o.payment_confirmed=true or o.status='approved') and o.status not in ('cancelled','rejected','expired','completed') and o.fulfillment_cancellation is null and u.state in ('queued','checking','succeeded') and u.next_at<=now() and (u.external_id is not null or u.state='succeeded' or not exists(select 1 from ${U} waiting where waiting.state='queued' and waiting.reason like 'Epinby balansı%' and waiting.next_at>now()))
     order by case when u.external_id is not null or u.state='succeeded' then 0 when u.state='queued' then 1 else 2 end,u.next_at,o.created_at,d.line_index,u.unit_index limit 1 for update of u,d,o skip locked`)).rows[0];
    if(unit)await c.query(`update ${U} set state=case when state='queued' then 'checking' else state end,reason=case when state='queued' then 'Göndəriş başlanıb; nəticə təsdiqi gözlənilir.' else reason end,next_at=now()+interval '1 minute' where id=$1`,[unit.id]);
    if(unit)await c.query("update "+D+" set state='checking' where id=$1",[unit.dispatch_id]);
@@ -314,7 +314,7 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
   }
   await db.query(`update ${D} d set state=case when not exists(select 1 from ${U} u where u.dispatch_id=d.id and u.state<>'delivered') then 'delivered'
    when exists(select 1 from ${U} u where u.dispatch_id=d.id and u.state='queued' and u.reason like 'Epinby balansı%') then 'waiting_balance' when not exists(select 1 from ${U} u where u.dispatch_id=d.id and u.state not in ('failed','delivered')) then 'failed' else 'checking' end
-   where d.id=$1`,[unit.dispatch_id]);
+   where d.id=$1 and d.state<>'skipped'`,[unit.dispatch_id]);
  }
  async function deliveryMessage(db,unit){
   let message=security.decryptSecret(unit.result_cipher);
@@ -343,5 +343,16 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
   await record(db,unit,body);await db.query('update '+U+" set next_at=now() where id=$1 and state='succeeded'",[unit.id]);
   return {ok:true};
  }
- return {drain,webhook,preflight,synchronize,check,playerName};
+ async function recheckOrder(orderId){
+  const db=await pool();if(!(await db.query("select to_regclass('mirpanel_community.epinby_order_units') n")).rows[0].n)return {checked:0};
+  const units=(await db.query(`select u.*,d.settings->>'type' type,(d.settings->>'productId')::int product_id from ${U} u join ${D} d on d.id=u.dispatch_id where d.order_id=$1 and d.state<>'skipped' and u.state='checking'`,[orderId])).rows;
+  if(!units.length)return {checked:0};const row=await credentials(db);if(row?.last_status!=='confirmed')throw fail(503,'Epinby bağlantısı hazır deyil.');
+  for(const unit of units){
+   const response=unit.external_id?await send(row,(unit.type==='TELEGRAM_STARS'?'telegram-stars/order/':'order/')+unit.external_id):await send(row,'orders');
+   const data=unit.external_id?response.data:Array.isArray(response.data)?response.data.find(x=>x.client_order_id===unit.id):null;
+   if(response.success===true&&data)await record(db,unit,data);
+  }
+  return {checked:units.length};
+ }
+ return {drain,webhook,preflight,synchronize,check,playerName,recheckOrder};
 }

@@ -1,6 +1,6 @@
 // Payment proof and fulfillment readiness are separate. No money/stock mutation.
 const S='mirpanel_community.';
-export async function epointDeliveryAccess(c,o,{actor='admin',done={}}={}){
+export async function epointDeliveryAccess(c,o,{actor='admin',done={},externalManual=false}={}){
  if(o.payment_source!=='epoint')return null;
  const found=(await c.query(`select to_regclass('${S}epoint_purchases') purchases,to_regclass('${S}fulfillment_holds') holds,
   to_regclass('${S}ready_stock_plans') stock,to_regclass('${S}seller_tasks') sellers,to_regclass('${S}api_dispatches') dispatches,
@@ -24,8 +24,8 @@ export async function epointDeliveryAccess(c,o,{actor='admin',done={}}={}){
   const assigned=sellers.find(s=>Number(s.line_index)===index),dispatch=dispatches.find(s=>Number(s.line_index)===index);
   let reason=null;
   if(assigned&&(assigned.state!=='claimed'||actor!=='seller:'+assigned.seller_id))reason='Məhsul satıcının icrasındadır. Əvvəl Satıcılar bölməsində yoxlayın.';
-  else if(dispatch&&actor!=='supplier:auto')reason='Təchizatçı bu məhsulun sifarişini icra edir və ya yoxlayır.';
-  else if(requiresStock&&(p.reservation_released_at||p.state==='awaiting_stock'||snap.epointPayment?.state==='awaiting_stock'))reason='Bu paket hazır hesab tələb edir; uyğun stok və etibarlı rezerv üzrə təhvil gözlənilir.';
+  else if(!externalManual&&dispatch&&actor!=='supplier:auto')reason='Təchizatçı bu məhsulun sifarişini icra edir və ya yoxlayır.';
+  else if(!externalManual&&requiresStock&&(p.reservation_released_at||p.state==='awaiting_stock'||snap.epointPayment?.state==='awaiting_stock'))reason='Bu paket hazır hesab tələb edir; uyğun stok və etibarlı rezerv üzrə təhvil gözlənilir.';
   return {index,requiresStock,remaining:Math.max(0,Number(x.quantity||1)-Number(done[index]||0)),allowed:!reason,reason};
  });
  const remaining=lines.filter(x=>x.remaining>0),allowed=remaining.some(x=>x.allowed);

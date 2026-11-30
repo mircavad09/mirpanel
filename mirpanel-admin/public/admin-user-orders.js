@@ -24,6 +24,11 @@ export function renderUserOrders({target,orders,user,call,valid,initialState={}}
   const current=()=>active&&dialog.isConnected&&valid();dialog.showModal();
   async function read(){body.replaceChildren(node('p','Yüklənir…'));try{const data=await call('/users/'+encodeURIComponent(user.id)+'/orders/'+encodeURIComponent(order.id));if(!current())return;body.replaceChildren();
    renderOrderDetail(data,body,notice);
+   if(window.MirpanelUnifiedDelivery&&typeof window.api==='function'){
+    const session=await window.api('/api/session').catch(()=>null);if(!current()||session?.role!=='admin')return;
+    const complete=data.status==='completed',deliver=btn(complete?'Tamamlanıb':'Təhvil et',()=>window.MirpanelUnifiedDelivery.open(order.id,{api:window.api,apply:()=>void read(),toast:message=>{notice.textContent=message;}}));
+    deliver.className='btn primary';deliver.disabled=complete||!data.payment?.confirmed||['cancelled','rejected','expired'].includes(data.status);body.prepend(deliver);
+   }
   }catch(e){if(current())body.replaceChildren(node('p',e.message),btn('Yenidən cəhd et',read));}}
   await read();
  }

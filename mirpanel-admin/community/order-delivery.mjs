@@ -10,6 +10,7 @@ import {orderLines} from '../order-lines.mjs';
 import {bindNetflixRoom} from './netflix-room-stock.mjs';
 import {spotifyDeliveryPrefill} from './spotify-delivery-prefill.mjs';
 import {epointDeliveryAccess} from './epoint-delivery-access.mjs';
+import {manualDeliverySafety} from './manual-delivery.mjs';
 
 const D='mirpanel_community.customer_order_deliveries', M='mirpanel_community.customer_order_mail';
 const O='mirpanel_community.community_order_owners';
@@ -27,7 +28,6 @@ export function customerStatus(o,records){
  if(o.fulfillment_cancellation)return o.fulfillment_cancellation.full?'cancelled':'completed';
  if(!o.payment_confirmed&&o.checkout_snapshot?.epointPayment?.attemptAbandoned)return 'rejected';
  if(!o.payment_confirmed&&['failed','error','returned'].includes(o.checkout_snapshot?.epointPayment?.providerStatus))return o.checkout_snapshot.epointPayment.cancelled?'cancelled':'rejected';
- if(o.payment_confirmed&&o.checkout_snapshot?.epointPayment?.state==='awaiting_stock')return 'preparing';
  if(!paid(o))return o.status;
  if(o.checkout_snapshot?.tokenPurchaseCount)return 'completed';
  return deliveryLines(o).every((x,i)=>records.filter(r=>r.line_index===i).reduce((n,r)=>n+r.quantity,0)>=x.quantity)?'completed':'preparing';
@@ -107,7 +107,7 @@ export async function adminOrderCustomers(pool,ids){
    left join mirpanel_community.customer_order_contacts ct on ct.order_id=o.id
    where o.id=any($1::uuid[])`,[ids])).rows;
 }
-export async function adminDelivery(pool,security,actor,id,input,{productMessage=false,roomStockSecret,onTiming,transaction}={}){
+export async function adminDelivery(pool,security,actor,id,input,{productMessage=false,roomStockSecret,onTiming,transaction,manualOverride=false}={}){
  const started=performance.now(),timing={};let mark=started,queries=0;
  const stage=name=>{const now=performance.now();timing[name]=now-mark;mark=now;};
  const c=transaction||await pool.connect();
@@ -129,8 +129,11 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
   if(!o)throw fail(404,'Hesaba bağlı sifariş tapılmadı.');
   if(!paid(o))throw fail(409,'Əvvəl ödəniş təsdiqlənməlidir.');
   const lines=deliveryLines(o),records=o.delivery_records,done=totals(records);
-  const deliveryAccess=await epointDeliveryAccess(db,o,{actor,done});
-  if(deliveryAccess&&!deliveryAccess.allowed&&!o.previous_delivery)throw fail(409,deliveryAccess.reason);
+  const deliveryAccess=await epointDeliveryAccess(db,o,{actor,done,externalManual:manualOverride});
+  if(deliveryAccess&&!deliveryAccess.allowed&&!o.previous_delivery&&(!manualOverride||input))throw fail(409,deliveryAccess.reason);
+  const manualLines=lines.map((x,i)=>({...x,...(o.checkout_snapshot?.items?.[i]||{}),requiresStock:deliveryAccess?.lines?.find(l=>l.index===i)?.requiresStock}));
+  const manual=manualOverride?await manualDeliverySafety(db,o,manualLines,done):null;
+  if(manual)manual.forEach((x,i)=>{if(x.requiresStock)manualLines[i].requiresStock=true;});
   stage('snapshot');
   const renewalCode=i=>o.checkout_snapshot?.items?.[i]?.renewalOrderCode;
   const templates=productMessage&&!input?await readProductMessages(c,security,[...new Set(lines.map(x=>x.productId).filter(Boolean))]):new Map();
@@ -143,11 +146,19 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
     code:typeof values.code_4==='string'?values.code_4:''}};
   };
   const prefill=i=>{if(input)return {};const value=spotifyDeliveryPrefill(o,lines[i],i,security);return value?{customerAccount:value}:{};};
-  const view=()=>({lines:lines.map((x,i)=>({index:i,title:x.title,plan:x.planName,...(deliveryAccess?{deliveryAllowed:deliveryAccess.lines.find(l=>l.index===i)?.allowed===true,deliveryReason:deliveryAccess.lines.find(l=>l.index===i)?.reason}:{}),remaining:o.fulfillment_cancellation?0:x.quantity-(done[i]||0),...netflixRoom(i),...prefill(i),...(productMessage&&!input?{message:templates.get(x.productId)??''}:{}),...(renewalCode(i)?{renewalOrderCode:renewalCode(i),renewalSourceLine:o.checkout_snapshot.items[i].renewalSourceLine,renewalSourceUnit:o.checkout_snapshot.items[i].renewalSourceUnit}:{})})),status:customerStatus(o,records)});
+  const view=()=>({lines:lines.map((x,i)=>({index:i,title:x.title,plan:x.planName,...(deliveryAccess?{deliveryAllowed:deliveryAccess.lines.find(l=>l.index===i)?.allowed===true,deliveryReason:deliveryAccess.lines.find(l=>l.index===i)?.reason||deliveryAccess.reason}:{}),...(manual?{deliveryAllowed:manual[i].allowed&&(!deliveryAccess||deliveryAccess.lines.find(l=>l.index===i)?.allowed===true),deliveryReason:manual[i].reason||deliveryAccess?.lines.find(l=>l.index===i)?.reason||(!deliveryAccess?.allowed?deliveryAccess?.reason:null),mode:manual[i].mode,supplier:manual[i].supplier,serviceAllowed:!manualLines[i].requiresStock&&!manualLines[i].readyStock&&!manualLines[i].roomStock&&manualLines[i].deliveryType!=='ready_account'&&x.productId!=='netflix'}:{}),remaining:o.fulfillment_cancellation?0:Math.max(0,x.quantity-(done[i]||0)),...netflixRoom(i),...prefill(i),...(productMessage&&!input?{message:templates.get(x.productId)??''}:{}),...(renewalCode(i)?{renewalOrderCode:renewalCode(i),renewalSourceLine:o.checkout_snapshot.items[i].renewalSourceLine,renewalSourceUnit:o.checkout_snapshot.items[i].renewalSourceUnit}:{})})),status:customerStatus(o,records)});
   if(!input){const result=view();stage('validation');if(!transaction)await db.query('commit');stage('commit');return result;}
   const {requestId,line,quantity}=input;
   let {message}=input;
-  if(!uuid(requestId)||!Number.isInteger(line)||!lines[line]||!Number.isInteger(quantity)||quantity<1||(!productMessage&&(typeof message!=='string'||!message.trim()||message.length>8000)))throw fail(400,'Təhvil məlumatları düzgün deyil.');
+  if(manualOverride){
+   if(!['credentials','service'].includes(input.mode))throw fail(400,'Təhvil üsulunu seçin.');
+   if(input.mode==='service'){
+    if(input.provided!==true||!view().lines[line]?.serviceAllowed)throw fail(400,'Xidmətin həqiqətən təqdim edildiyini təsdiqləyin.');
+    message='Müştəriyə xidmətin təqdim edildiyi admin tərəfindən təsdiqləndi.';
+   }
+   else if(!String(message||'').trim()&&(input.email||input.password))message='Təhvil məlumatları sifarişə əlavə edildi.';
+  }
+  if(!uuid(requestId)||!Number.isInteger(line)||!lines[line]||!Number.isInteger(quantity)||quantity<1||((!productMessage||manualOverride)&&(typeof message!=='string'||!message.trim()||message.length>8000)))throw fail(400,'Təhvil məlumatları düzgün deyil.');
   const {email='',password=''}=input;
   if(typeof email!=='string'||email.length>254||(email&&!/^\S+@\S+\.\S+$/.test(email))||typeof password!=='string'||password.length>512||/[\r\n\0]/.test(password))throw fail(400,'E-poçt və ya şifrə düzgün deyil.');
   const {roomName='',roomCode=''}=input;
@@ -168,18 +179,23 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
    const assigned=(await db.query("select seller_id,state from mirpanel_community.seller_tasks where order_id=$1 and line_index=$2 and state in('claimed','needs_review')",[id,line])).rows[0];
    if(assigned&&(assigned.state!=='claimed'||actor!=='seller:'+assigned.seller_id))throw fail(409,'Məhsul satıcının öhdəliyindədir. Əvvəl Satıcılar bölməsində yoxlayın.');
   }
-  if(actor!=='supplier:auto' && o.dispatch_table){
+  if(!manualOverride&&actor!=='supplier:auto' && o.dispatch_table){
    const busy=await db.query("select 1 from mirpanel_community.api_dispatches where order_id=$1 and line_index=$2 and (state in ('checking','succeeded','waiting_balance') or state='queued' and settings->>'provider'='epinby')",[id,line]);
    if(busy.rowCount)throw fail(409,'Təchizatçı bu məhsulun sifarişini yoxlayır.');
   }
   if(quantity>lines[line].quantity-(done[line]||0))throw fail(409,'Bu sayda təhvil verilməmiş məhsul qalmayıb.');
-  if(productMessage){
+  if(manualOverride){
+   if(manual[line]?.supplier?.willStop&&input.stopAutomatic!==true)throw fail(400,'Göndərilməmiş avtomatik alışın dayandırılmasını təsdiqləyin.');
+   await manualDeliverySafety(db,o,manualLines,done,{write:true,line,actor,requestId});
+  }
+  if(productMessage&&!manualOverride){
    message=(await readProductMessages(db,security,[lines[line].productId])).get(lines[line].productId);
    if(!message)throw fail(409,'Əvvəl Hazır hesab stoku bölməsində məhsul mesajını saxlayın.');
    if(input.message!==message)throw fail(409,'Hazır mesaj dəyişib. Təhvil pəncərəsini yenidən açın.');
   }
   stage('validation');
   const record=await recordDelivery(db,security,actor,id,requestId,line,quantity,message,{email,password,roomName,roomCode});
+  if(manualOverride)await db.query("insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('admin',$1,'order.manual_delivery','order',$2,$3)",[actor,id,{requestId,line,productId:lines[line].productId,quantity,mode:input.mode,supplierStopped:!!manual[line].supplier?.willStop,costKnown:false}]);
   if(lines[line].productId==='netflix'&&!renewalCode(line)){
    await bindNetflixRoom(db,security,roomStockSecret,record.id,{email,password,roomName,roomCode},{installed:o.room_table,sales:o.room_sale_table});
    await queueManualSheetCustomerId(db,record.id,{installed:o.sheet_queue});
@@ -189,6 +205,7 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
  }catch(e){if(!transaction)await db.query('rollback');throw e;}finally{if(!transaction)c.release();onTiming?.({...timing,total:performance.now()-started,queries});}
 }
 
+export const adminUnifiedDelivery=(pool,security,actor,id,input,options={})=>adminDelivery(pool,security,actor,id,input,{...options,manualOverride:true});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const amount=(v,currency='AZN')=>Number(v).toFixed(2).replace('.',',')+' '+(currency==='AZN'?'₼':currency);
 const mailTable='role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="table-layout:fixed;border-collapse:collapse"';
