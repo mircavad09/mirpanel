@@ -1,4 +1,5 @@
 import {expenseReport} from './expense-report.mjs';
+import {customerOrderSummary} from '../customer-order-eligibility.mjs';
 import {tokenWallet,sendTokenGift} from './tokens.mjs';
 import {googlePreviewHTML} from '../epoint-preview.mjs';
 import {influencerCatalog} from './influencers.mjs';
@@ -111,7 +112,7 @@ export async function handlePublicCommunity({req,res,u,origin,runtime,json,html:
  else if(route==='/api/community/payment-history'&&req.method==='GET'){need();json(res,200,await paymentHistory(pool,user.id,u.searchParams));}
  else if(route==='/api/community/expenses'&&req.method==='GET'){need();json(res,200,await expenseReport(pool,user.id,catalog));}
  else if(route==='/api/community/account-panel'){need();if(!['GET','POST'].includes(req.method))throw fail(405,'İcazə verilmir.');json(res,200,await accountPanel(pool,user.id,catalog,b));}
- else if(route==='/api/community/profile-summary'&&req.method==='GET'){need();const latest=(await pool.query('select o.order_code,o.product_title,o.plan_name,o.amount,o.currency,o.status,o.created_at from community_order_owners l join public.payment_orders o on o.id=l.order_id where l.user_id=$1 order by o.created_at desc,o.id desc limit 1',[user.id])).rows[0]||null,count=(await pool.query("select count(*)::int n from community_order_owners l join public.payment_orders o on o.id=l.order_id where l.user_id=$1 and o.status in ('approved','completed')",[user.id])).rows[0].n;json(res,200,{latestOrder:latest,subscription:null,orderCount:count,savingsCents:null});}
+ else if(route==='/api/community/profile-summary'&&req.method==='GET'){need();json(res,200,await customerOrderSummary(pool,user.id));}
  else throw fail(404,'Tapılmadı.');return true;
 }
 export async function counts(pool,{website=false}={}){return (await pool.query(`with members as (select id from "user" where id<>'mirpanel-system-bot-v1' and lower(split_part(email,'@',2)) !~ '(^|\\.)(test|invalid|localhost)$' and lower(split_part(email,'@',2)) not in ('example.com','example.net','example.org')) select (select count(*)::int from members) as members,(select count(distinct p.user_id)::int from community_presence p join members m on m.id=p.user_id join session s on s.id=p.session_id and s."userId"=p.user_id left join community_profiles u on u.user_id=p.user_id where ($1::boolean or p.tab_id<>$2::uuid) and p.last_seen>clock_timestamp()-case when $1 then interval '5 minutes' else interval '45 seconds' end and s."expiresAt">clock_timestamp() and (u.blocked is distinct from true or u.ban_until<=clock_timestamp())) as online`,[website,SITE_PRESENCE_ID])).rows[0];}

@@ -1,4 +1,5 @@
 import {manualCostEvidence,sameManualCost} from './manual-cost-evidence.mjs';
+import {customerOrderConfirmed} from '../customer-order-eligibility.mjs';
 import {epinbyProgress} from './epinby-progress.mjs';
 import {queueManualSheetCustomerId} from './netflix-sheet-customer-id.mjs';
 import {roomCredentialData,roomPasswordMail} from './netflix-room-password.mjs';
@@ -404,7 +405,7 @@ export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCat
    const cancellation=job.event_key.startsWith('cancellation:');
    const passwordNotice=job.event_key.startsWith('netflix-password:');
    if(reminder&&!active)reason='SUBSCRIPTION_REMINDER_STALE';
-   if(adminTopup||active||o?.emailVerified&&(cancellation?!!o.fulfillment_cancellation?.reason:job.topup_id||receipt||paid(o))){
+   if(adminTopup||active||o?.emailVerified&&(cancellation?!!o.fulfillment_cancellation?.reason:job.topup_id||receipt||customerOrderConfirmed(o)&&paid(o))){
     try{
      const records=reminder||job.topup_id||receipt||cancellation||job.delivery_id?[]:await deliveryRecords(pool,[job.order_id]);
      const catalog=!reminder&&!job.topup_id&&!receipt&&!cancellation&&loadCatalog&&deliveryLines(o).some(x=>!x.image)?await Promise.resolve().then(loadCatalog).catch(()=>null):null;

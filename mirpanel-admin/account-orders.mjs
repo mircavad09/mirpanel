@@ -1,4 +1,5 @@
 import {paymentStatus} from './payment-status.mjs';
+import {customerOrderConfirmed} from './customer-order-eligibility.mjs';
 import {orderPaymentView} from './order-payment-view.mjs';
 import {buildOrderDocument,documentPaid} from './order-document.mjs';
 import {orderPlayer} from './order-player.mjs';
@@ -47,8 +48,8 @@ export function createAccountOrders({security,store,resolve}){
    if(cursor){try{const c=JSON.parse(security.decryptSecret(cursor));if(c.purpose!=='account-orders-page'||c.userId!==s.userId||!Number.isFinite(Date.parse(c.createdAt))||! /^[0-9a-f-]{36}$/.test(c.id))throw Error();before=c.createdAt;id=c.id;}catch{throw Object.assign(Error('Səhifə göstəricisi düzgün deyil.'),{status:400});}}
    const catalogRequest=Promise.resolve().then(()=>s.catalog?.()).catch(()=>null);
    const [rows,target]=await Promise.all([s.page(before,id),!cursor&&code?s.byCode?.(code):null]);
-   const page=rows.slice(0,20),last=page.at(-1);
-   if(target&&!page.some(o=>o.id===target.id))page.unshift(target);
+   const page=rows.slice(0,20).filter(customerOrderConfirmed),last=rows.slice(0,20).at(-1);
+   if(target&&customerOrderConfirmed(target)&&!page.some(o=>o.id===target.id))page.unshift(target);
    const [deliveries,catalog,supplierProgress]=await Promise.all([s.deliveries?.(page.map(o=>o.id)),catalogRequest,s.supplierProgress?.(page.map(o=>o.id))]);
    const terminal=page.filter(o=>['cancelled','rejected','expired'].includes(customerStatus(o,deliveries||[]))||o.fulfillment_cancellation);
    if(s.cancellationEvidence){const evidence=await s.cancellationEvidence(terminal.map(o=>o.id));for(const o of terminal)o.cancellation_audit=evidence.get(o.id)||o.cancellation_audit;}
@@ -74,6 +75,7 @@ export function createAccountOrders({security,store,resolve}){
    }),nextCursor:rows.length>20?security.encryptSecret(JSON.stringify({purpose:'account-orders-page',userId:s.userId,createdAt:last.created_at,id:last.id})):null};
    for(const order of result.orders){
     const original=page.find(o=>o.id===order.id);order.documentAvailable=!!original&&documentPaid(original)&&['preparing','completed'].includes(order.status);
+    order.paymentConfirmed=customerOrderConfirmed(original);
     order.cancellationInfo=original?orderCancellationInfo(original,order.status):null;
     if(order.cancellationInfo&&s.refundEvidence){order.refund=orderRefundView(original,refundEvidence?.get(order.id));if(original.fulfillment_cancellation)order.statusMessage=(original.fulfillment_cancellation.full?'Sifarişiniz ləğv edildi.':'Təhvil verilməyən məhsullar ləğv edildi.')+' '+order.refund.message;}
     if(order.cancellation)order.cancellation.reason=publicCancellationReason(order.cancellation.reason);

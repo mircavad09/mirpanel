@@ -1,4 +1,5 @@
 import {readOrderRefundEvidence} from '../order-refund-view.mjs';
+import {customerOrderConfirmedSql,customerOrderSummary} from '../customer-order-eligibility.mjs';
 import {cancellationEvidence} from '../order-cancellation-info.mjs';
 import {expenseReport} from './expense-report.mjs';
 import {topupConfirmation} from '../topup-confirmation.mjs';
@@ -27,7 +28,7 @@ export async function readCustomerView(pool,userId,path,{catalog,security,store}
   const fields="to_jsonb(o)->>'payment_source' as payment_source,to_jsonb(o)->>'rejection_reason' as rejection_reason,to_jsonb(o)->>'rejected_at' as rejected_at,to_jsonb(o)->>'product_id' as product_id,to_jsonb(o)->>'plan_id' as plan_id,(to_jsonb(o)->>'duration_months')::integer as duration_months,to_jsonb(o)->>'service_expires_on' as service_expires_on,o.id,o.checkout_snapshot,o.order_code,o.product_title,o.plan_name,o.amount,o.currency,o.created_at,o.status,to_jsonb(o)->'fulfillment_cancellation' as fulfillment_cancellation,(to_jsonb(o)->>'payment_confirmed')::boolean as payment_confirmed,(to_jsonb(o)->>'quantity')::integer as quantity,o.receipt_path,o.receipt_mime,o.receipt_deleted_at";
   const base=`select ${fields} from community_order_owners l join public.payment_orders o on o.id=l.order_id where l.user_id=$1`;
   const scope={userId,catalog,cancellationEvidence:ids=>cancellationEvidence(c,ids),refundEvidence:ids=>readOrderRefundEvidence(c,userId,ids),
-   page:async(before,id)=>(await c.query(base+' and ($2::timestamptz is null or (o.created_at,o.id)<($2::timestamptz,$3::uuid)) order by o.created_at desc,o.id desc limit 21',[userId,before,id])).rows,
+   page:async(before,id)=>(await c.query(base+' and '+customerOrderConfirmedSql()+' and ($2::timestamptz is null or (o.created_at,o.id)<($2::timestamptz,$3::uuid)) order by o.created_at desc,o.id desc limit 21',[userId,before,id])).rows,
    owned:async id=>(await c.query(base+' and o.id=$2::uuid',[userId,id])).rows[0]||null,
    byCode:async code=>(await c.query(base+' and o.order_code::text=$2',[userId,code])).rows[0]||null,
    deliveries:ids=>deliveryRecords(c,ids),codes:id=>ownerCodes(c,userId,id)};
@@ -35,9 +36,7 @@ export async function readCustomerView(pool,userId,path,{catalog,security,store}
   let result;
   if(p==='/api/community/state')result={profile:await new Repository(c).profile(user,{readOnly:true}),unread:0,readOnly:true};
   else if(p==='/api/community/profile-summary'){
-   const latest=(await c.query('select o.order_code,o.product_title,o.plan_name,o.amount,o.currency,o.status,o.created_at from community_order_owners l join public.payment_orders o on o.id=l.order_id where l.user_id=$1 order by o.created_at desc,o.id desc limit 1',[userId])).rows[0]||null;
-   const count=(await c.query("select count(distinct o.id)::int n from community_order_owners l join public.payment_orders o on o.id=l.order_id where l.user_id=$1 and o.status in ('approved','completed')",[userId])).rows[0].n;
-   result={latestOrder:latest,subscription:null,orderCount:count,savingsCents:null};
+   result=await customerOrderSummary(c,userId);
   }else if(p==='/api/community/expenses')result=await expenseReport(c,userId,catalog);
   else if(p==='/api/community/account-panel')result=await accountPanel(c,userId,catalog);
   else if(p==='/api/payments/shop/wallet'){

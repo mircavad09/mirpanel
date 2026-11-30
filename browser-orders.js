@@ -494,6 +494,8 @@ function netflixScreen(animation,create){
  const newestFirst=(a,b)=>(Date.parse(b.createdAt)||0)-(Date.parse(a.createdAt)||0)||String(b.orderCode).localeCompare(String(a.orderCode),'en',{numeric:true});
  const latestOrder=d=>[...d.orders].sort(newestFirst)[0];
  function paint(d,append=false,{live=false}={}){
+  // Old in-memory page snapshots may predate the server-side paid-only list.
+  d={...d,orders:d.orders.filter(o=>o.paymentConfirmed!==false&&(!o.paymentState||o.paymentState==='paid'))};
   hasAppended=append||d.retainedPages===true;
   if(!append)pageFingerprint=JSON.stringify(d.orders);
   d={...d,orders:[...d.orders].sort(newestFirst)};
@@ -542,7 +544,7 @@ function netflixScreen(animation,create){
     const trigger=node.querySelector('[data-order-info="'+guideLine+'"]');
     if(trigger){focusedGuide=true;queueMicrotask(()=>{if(node.isConnected&&!life.signal.aborted)trigger.click();});}
    }
-   if(live&&['reviewing','submitted','pending','new_receipt_requested'].includes(prior.get(o.id))&&['preparing','completed'].includes(o.status))void sounds.then(m=>m?.playCheckoutSound('order',o.orderCode));
+   if(live&&o.paymentConfirmed===true&&['reviewing','submitted','pending','new_receipt_requested'].includes(prior.get(o.id))&&['preparing','completed'].includes(o.status))void sounds.then(m=>m?.playCheckoutSound('order',o.orderCode));
    prior.set(o.id,o.status);
   }
   if(!append)for(let i=0;i<ordered.length;i++)if(root.children[i]!==ordered[i])root.insertBefore(ordered[i],root.children[i]||null);

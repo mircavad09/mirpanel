@@ -15,6 +15,8 @@ export function mountPrivateSupport(host){
  const extras=supportComposer(form,text,{upload:async b=>{await start();return call('upload',{...b,threadId:data.thread.id});},error:m=>state.textContent=m,changed:()=>syncSend()});
  const login=document.createElement('div');login.className='support-login-required';login.hidden=true;login.append(document.createTextNode('Yazışmaya davam etmək üçün daxil olun və ya qeydiyyatdan keçin. '));const link=document.createElement('a');link.href='/hesab';link.textContent='Daxil ol / Qeydiyyat';login.append(link);panel.insertBefore(login,form);
  const requested=new URLSearchParams(location.search).get('support');if(/^[a-f0-9-]{36}$/i.test(requested||'')){chosenThread=requested;link.href='/hesab?next='+encodeURIComponent('/?support='+requested);}
+ const paymentReference=new URLSearchParams(location.search).get('paymentReference'),paymentHelp=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(paymentReference||'');
+ if(paymentHelp&&!text.value){text.value='Ödəniş üzrə kömək lazımdır. Əməliyyat istinadı: '+paymentReference;syncSend();}
  const notifications=customerNotifications(host,{call,start,getData:()=>data,open:()=>{if(toggle.getAttribute('aria-expanded')!=='true')toggle.click();}});
  const fresh=el('button','Yeni mesaj ↓','sc-new');fresh.type='button';fresh.hidden=true;panel.insertBefore(fresh,topics);fresh.onclick=()=>{area.scrollTop=area.scrollHeight;fresh.hidden=true;void mark();};
  async function jump(id){for(let i=0;i<30;i++){const n=[...list.children].find(x=>x.dataset.messageId===id);if(n){n.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});n.tabIndex=-1;n.focus({preventScroll:true});return;}if(!data.more)break;await older.onclick();}state.textContent='İlkin mesaj yüklənmədi. Əvvəlki mesajları yenidən açın.';}
@@ -54,5 +56,5 @@ export function mountPrivateSupport(host){
  window.addEventListener('pagehide',()=>{stopped=true;epoch++;life.abort();clearTimeout(timer);feed?.stop();feed=null;},{once:true});window.addEventListener('pageshow',e=>{if(e.persisted){stopped=false;life=new AbortController();connectFeed();tick();void refresh();}});
  window.addEventListener('beforeunload',e=>{if(text.value.trim()||extras.state.file||[...pending.values()].some(x=>x.failed)){e.preventDefault();e.returnValue='';}});
  const productRequestThread=window.MirpanelProductRequestThread;if(/^[a-f0-9-]{36}$/i.test(productRequestThread||'')){chosenThread=productRequestThread;delete window.MirpanelProductRequestThread;}
- render();void call('adopt',{}).catch(()=>{}).then(async()=>{await refresh();if(data.thread)connectFeed();if((requested||productRequestThread)&&toggle.getAttribute('aria-expanded')!=='true')toggle.click();});
+ render();void call('adopt',{}).catch(()=>{}).then(async()=>{await refresh();if(data.thread)connectFeed();if((requested||productRequestThread||paymentHelp)&&toggle.getAttribute('aria-expanded')!=='true')toggle.click();});
 }
