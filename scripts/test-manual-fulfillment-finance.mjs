@@ -42,6 +42,11 @@ const same=await make(),sameId=id();equal((await preview(same)).lines[0].costPol
 await Promise.all([deliver(same,{requestId:sameId,cost:{sameSavedQuote:true,confirmed:true}}),deliver(same,{requestId:sameId,cost:{sameSavedQuote:true,confirmed:true}})]);
 const sameEvidence=await readEpinbyOrderCosts(pool,[same.orderId]);equal(financeModule.reportOrderFinance(await financeRow(same),0,sameEvidence.get(same.orderId)).cost_price_snapshot,'1.70');
 equal((await deliveryRecords(pool,[same.orderId])).length,1);
+const autoSame=await make();await adminDelivery(pool,security,'supplier:auto',autoSame.orderId,{requestId:autoSame.units[0],line:0,quantity:1,message:'Synthetic automatic PUBG'});await pool.query("update epinby_order_units set state='delivered',supplier_charge=$2 where id=$1",[autoSame.units[0],{amount:'1',currency:'USD',exchangeRate:'1.70',azn:'1.70',source:'supplier_charge'}]);
+const autoEvidence=await readEpinbyOrderCosts(pool,[autoSame.orderId]);
+const paidFinance=async(g,e)=>financeModule.reportOrderFinance({...await financeRow(g),payment_source:'epoint',payment_confirmed:true,checkout_snapshot:{epointPayment:{paid:true,feeCents:15}}},0,e.get(g.orderId));
+const autoFinance=await paidFinance(autoSame,autoEvidence),manualFinance=await paidFinance(same,sameEvidence);equal([manualFinance.cost_price_snapshot,manualFinance.payment_fee_snapshot,manualFinance.profit_snapshot],[autoFinance.cost_price_snapshot,autoFinance.payment_fee_snapshot,autoFinance.profit_snapshot]);equal(manualFinance.profit_snapshot,'3.15');
+
 const noQuote=await make();await pool.query('update epinby_order_units set execution_quote=null where dispatch_id=$1',[noQuote.job]);equal((await preview(noQuote)).lines[0].costPolicy.savedQuote,null);await assert.rejects(deliver(noQuote,{cost:{sameSavedQuote:true,confirmed:true}}),{status:409});
 const moduleFresh=await import('../mirpanel-admin/epinby-finance.mjs?restart-proof=1');equal((await moduleFresh.readEpinbyOrderCosts(pool,[financial.orderId])).get(financial.orderId).get(0).filter(u=>u.manual).length,2);
 await pool.query("update epinby_order_units set state='failed' where id=$1",[automaticPartial.units[0]]);const linked=await readEpinbyOrderCosts(pool,[automaticPartial.orderId]);equal(linked.get(automaticPartial.orderId).get(0).find(u=>u.linkedBy==='delivery_identity').supplier_charge.azn,'1.70');

@@ -11,7 +11,7 @@
   function save(){if(selected===null)return;drafts.set(selected,Object.fromEntries(fields.map(k=>[k,f[k].type==='checkbox'?f[k].checked:f[k].value])));}
   function paint(){const x=lines.find(x=>x.index===selected),service=f.mode.value==='service';form.querySelector('[data-credentials]').hidden=service;form.querySelector('[data-provided]').hidden=!service;form.querySelector('[data-stop]').hidden=!x?.supplier?.willStop;
    const epinby=!!x?.costPolicy;form.querySelector('[data-epinby-cost]').hidden=!epinby;
-   const q=x?.costPolicy?.savedQuote;form.querySelector('[data-same-cost]').hidden=!q;
+   const q=x?.costPolicy?.savedQuote;if(!q)f.sameSavedQuote.checked=false;form.querySelector('[data-same-cost]').hidden=!q;
    form.querySelector('[data-saved-cost]').textContent=q?'Saxlanmış Epinby mayası: '+q.amount+' '+q.currency+' ≈ '+Number(q.azn).toFixed(2).replace('.',',')+' ₼ (bir vahid)':'Saxlanmış uyğun Epinby mayası yoxdur. Təsdiqlənməmiş alış faktiki xərc sayılmır.';
    if(f.sameSavedQuote.checked)f.costConfirmed.checked=false;
    form.querySelector('[data-actual-cost]').hidden=f.sameSavedQuote.checked;
