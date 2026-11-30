@@ -135,6 +135,11 @@
       <div class="product-page-similar-title" title="PlayStation Kod GBP — Britaniya">PlayStation Kod GBP — Britaniya</div>
       <div class="product-page-similar-category">games</div>
       <div class="product-page-similar-price">24.99 ₼</div>
+    </a><a class="product-page-similar-card" href="/mehsul/xbox-turkey" aria-label="Xbox balans kodu — Türkiyə — Stokda yoxdur" title="Xbox balans kodu — Türkiyə">
+      <img src="/uploads/products/xbox_turkey-1796033024475-e75c94cc.png?v=1796033024475" class="product-page-similar-image" alt="Xbox balans kodu — Türkiyə" width="320" height="320" loading="lazy" decoding="async">
+      <div class="product-page-similar-title" title="Xbox balans kodu — Türkiyə">Xbox balans kodu — Türkiyə</div>
+      <div class="product-page-similar-category">games</div>
+      <div class="product-page-similar-price">Stokda yoxdur</div>
     </a><a class="product-page-similar-card" href="/mehsul/amazon-prime-video" aria-label="Amazon Prime Video — 2.89 ₼" title="Amazon Prime Video">
       <img src="/uploads/products/prime-1792446922093-1fb61bd1.png?v=1792446922093" class="product-page-similar-image" alt="Amazon Prime Video — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
       <div class="product-page-similar-title" title="Amazon Prime Video">Amazon Prime Video</div>
@@ -155,11 +160,6 @@
       <div class="product-page-similar-title" title="Zoom Pro">Zoom Pro</div>
       <div class="product-page-similar-category">office</div>
       <div class="product-page-similar-price">9.98 ₼</div>
-    </a><a class="product-page-similar-card" href="/mehsul/spotify-premium" aria-label="Spotify Premium (Öz hesabınız) — 5.49 ₼" title="Spotify Premium (Öz hesabınız)">
-      <img src="/uploads/products/spotify-1792446476574-ac5a1948.png?v=1792446476574" class="product-page-similar-image" alt="Spotify Premium — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
-      <div class="product-page-similar-title" title="Spotify Premium (Öz hesabınız)">Spotify Premium (Öz hesabınız)</div>
-      <div class="product-page-similar-category">subscriptions</div>
-      <div class="product-page-similar-price">5.49 ₼</div>
     </a></div>
         <a class="product-page-similar-more" href="/mehsul">Daha çox məhsul</a>
       </aside>
@@ -222,7 +222,7 @@
   </div>
 
   <script src="/display-labels.js?v=20261021"></script>
-  <script src="/app.js?v=image-alt-20261117-4d031d9cdfab06bb"></script>
+  <script src="/app.js?v=image-alt-20261117-9ab3a50d292f13f6"></script>
   <script src="/payment-flow.js?v=order-delivery-20261108"></script>
   <script src="/order-confirmation.js?v=stable-actions-20261127"></script>
   <script src="/stock-display-fix.js?v=checkpoint-14390-1"></script>
