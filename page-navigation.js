@@ -98,7 +98,7 @@
  const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href='/page-navigation.css?v=tokens-1';document.head.append(sheet);
  const frame=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
  const authModule='/community-assets/auth-forms.js?v=support-return-20261128';
- const profileModule='/community-assets/profile-entry.js?v=shell-bounded-recovery-1';
+ const profileModule='/community-assets/profile-entry.js?v=provider-timeout-20261130';
  let profileReady;
  const prepareProfile=()=>profileReady??=(moduleWithin(profileModule).catch(e=>{profileReady=null;throw e;}));
  window.addEventListener('mirpanel:account',e=>{if(e.detail)void prepareProfile().catch(()=>{});});
@@ -168,7 +168,7 @@
   dispose=m.mountShop();
  }
  else if(document.getElementById('communityApp')){const m=await(preparedModule||moduleWithin(groupModule));if(run!==generation)return;dispose=m.mountCommunity();}
- else if(document.getElementById('browserOrders')){await resource('/browser-orders.js?v=payment-resume-20261124',run);if(run!==generation)return;dispose=window.mountBrowserOrders?.();}
+ else if(document.getElementById('browserOrders')){await resource('/browser-orders.js?v=provider-timeout-20261130',run);if(run!==generation)return;dispose=window.mountBrowserOrders?.();}
  else if(!v.started){
   // Fetch together but execute in document order. A superseded route may
   // finish downloading; its scripts must never execute over the new view.

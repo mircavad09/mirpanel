@@ -442,19 +442,20 @@ function netflixScreen(animation,create){
   const full=o.cancellation?.full===true||['cancelled','rejected','expired'].includes(o.status);
   const refund=o.cancellation?.refundStatus==='wallet_refunded'&&Number(o.cancellation.refundCents)>0;
   const reason=o.cancellationInfo?.reason||o.cancellation?.reason;
-  const title=full?(o.paymentConfirmed===false?'Ödəniş cəhdi ləğv edilib':'Sifarişiniz ləğv edildi'):'Bu məhsulun təhvil verilməyən hissəsi ləğv edildi';
+  const expired=o.cancellationInfo?.code==='provider_link_expired';
+  const title=expired?'Ödəniş keçidinin müddəti bitib':full?(o.paymentConfirmed===false?'Ödəniş cəhdi ləğv edilib':'Sifarişiniz ləğv edildi'):'Bu məhsulun təhvil verilməyən hissəsi ləğv edildi';
   const refundText=o.refund?'<strong class="browser-order-refund">'+esc(o.refund.message)+'</strong>'+(o.refund.cents>0?'<p>Qaytarma məbləği: '+esc(money(o.refund.cents/100))+'</p>':'')+(o.refund.at?'<p>Qaytarma tarixi: '+esc(date(o.refund.at))+' (Bakı vaxtı)</p>':''):refund?'<strong class="browser-order-refund">Məbləğ MirPanel balansınıza qaytarılıb</strong>':o.cancellation?.refundStatus==='card_pending'?'<strong class="browser-order-refund">Kart üzrə geri ödəniş gözlənilir.</strong>':'';
   return '<section class="browser-order-cancellation-info"><h3>'+title+'</h3>'+
-   '<p class="browser-order-cancellation-reason">'+(reason&&o.cancellationInfo?.code!=='reason_not_recorded'?'Ləğv səbəbi: ':'')+reasonLinks(reason||'Ləğv səbəbi qeydə alınmayıb. Dəstəyə müraciət edin')+'</p>'+
+   '<p class="browser-order-cancellation-reason">'+(reason&&o.cancellationInfo?.code!=='reason_not_recorded'?(expired?'Cəhdin nəticəsi: ':'Ləğv səbəbi: '):'')+reasonLinks(reason||'Ləğv səbəbi qeydə alınmayıb. Dəstəyə müraciət edin')+'</p>'+
    (o.cancellationInfo?.at?'<p class="browser-order-cancellation-date">Tarix: '+esc(date(o.cancellationInfo.at))+' (Bakı vaxtı)</p>':'')+
-   (o.paymentConfirmed===false?'<p>Ödəniş təsdiqlənməyib.</p>':'')+
+   (o.paymentConfirmed===false?'<p>'+(expired?'MirPanel-də uğurlu ödəniş qeydə alınmayıb. Bu, kartdan pul çıxılmadığı demək deyil.':'Ödəniş təsdiqlənməyib.')+'</p>':'')+
    refundText+
    '<div data-customer-inputs aria-live="polite"></div></section>';
  }
  // Customer-facing presentation only; never infer delivery from stock or approval.
  function orderPresentation(o,items){
   const payment=o.payment?.state;
-  const exceptional=['failed','cancelled','returned','abandoned','held','excess'].includes(payment)||o.fulfillmentHold||o.cancellation?.full||['failed','cancelled','canceled','rejected','expired','refunded','returned'].includes(o.status);
+  const exceptional=['expired','failed','cancelled','returned','abandoned','held','excess'].includes(payment)||o.fulfillmentHold||o.cancellation?.full||['failed','cancelled','canceled','rejected','expired','refunded','returned'].includes(o.status);
   if(exceptional){const state=o.fulfillmentHold?'held':['failed','cancelled','returned','abandoned','held','excess'].includes(payment)?payment:o.cancellation?.full?'cancelled':o.status;return {state,label:payment===state&&o.payment?.label||({failed:'Uğursuz',refunded:'Geri qaytarılıb',returned:'Geri qaytarılıb',canceled:'Ləğv edildi',held:'Ləğv müraciəti — təhvil dayandırılıb'}[state])||statuses[state]||'Status məlum deyil'};}
   const unpaid=o.paymentConfirmed===false||o.paymentState&&o.paymentState!=='paid'||payment&&payment!=='paid';
   // Non-card orders use the server's owner-scoped preparing/completed projection.
