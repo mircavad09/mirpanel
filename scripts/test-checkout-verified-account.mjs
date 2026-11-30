@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import {shopFixture} from './shop-test-fixture.mjs';
 import {requireCheckoutAccount,checkoutVerificationMessage} from '../mirpanel-admin/checkout-account.mjs';
-import {startEpointCheckout} from '../mirpanel-admin/epoint-checkout.mjs';
+import {startEpointCheckout,readEpointCheckout,readEpointPayment} from '../mirpanel-admin/epoint-checkout.mjs';
+import {acceptEpointResult} from '../mirpanel-admin/epoint-reconcile.mjs';
 import {receiptFixture} from './receipt-gate-fixture.mjs';
 import {createPaymentSystem} from '../mirpanel-admin/payment-api.mjs';
 process.env.MIRPANEL_CART_V2_TEST='1';
@@ -33,8 +34,10 @@ try{
  const req={user:'a'},requestId=id();const [one,two]=await Promise.all([shop.checkout(req,owner,{...b,requestId,mode:'wallet'}),shop.checkout(req,owner,{...b,requestId,mode:'wallet'})]);eq(one.id,two.id);eq(one.paymentConfirmed,true);eq((await pool.query("select cents from wallet_accounts where user_id='a'")).rows[0].cents,'1500');eq((await pool.query("select count(*)::int n from wallet_ledger where kind='purchase_debit'")).rows[0].n,1);
  // Fixture-only revocation models an old account/current DB change. Existing
  // paid history remains readable; new checkout must use the new DB value.
+ const existing=id();await startEpointCheckout(pool,'a',{requestId:existing,method:'google-pay',amount:'5.00'},{env,send:async(url,options)=>{const p=JSON.parse(Buffer.from(options.body.get('data'),'base64'));return Response.json({status:'success',payment:{merchant_order_id:p.order_id,total:5,transaction:'tx_'+existing,widget_url:'https://epoint.az/synthetic'}});}});
  await pool.query('update "user" set "emailVerified"=false where id=\'a\'');
  eq((await shop.get(req,owner,one.id)).paymentConfirmed,true);eq((await shop.submit(req,owner,one.id)).paymentConfirmed,true);
  await denied(()=>shop.checkout(req,owner,{...b,requestId:id(),mode:'wallet'}),403,'CHECKOUT_EMAIL_UNVERIFIED');
+ await denied(()=>readEpointPayment(pool,'a',existing),403,'CHECKOUT_EMAIL_UNVERIFIED');eq((await readEpointCheckout(pool,'a',existing)).status,'pending');await acceptEpointResult(pool,{id:existing,status:'success',transaction:'tx_'+existing,cents:500,operationCode:'100'},{env,send:async()=>Response.json({status:'success',code:'000',transaction:'tx_'+existing,order_id:'mp_ep_'+existing,amount:5,currency:'AZN'})});eq((await readEpointPayment(pool,'a',existing)).status,'success');
  eq(providerCalls,0);console.log(JSON.stringify({checks,guestAndUnverifiedBlocked:true,allMethods:true,currentDatabaseEvidence:true,paidHistoryPreserved:true,parallelDebitOnce:true,realPayments:0,realSupplierCalls:0}));
 }finally{await f.close();}

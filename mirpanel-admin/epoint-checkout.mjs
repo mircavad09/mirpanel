@@ -225,6 +225,7 @@ export async function readEpointPayment(pool,user,id,{env=process.env}={}){
  const row=(await pool.query("select method,state,cents,redirect_url from mirpanel_community.epoint_checkout_requests where id=$1 and user_id=$2",[id,user])).rows[0];
  if(!['card','apple-pay','google-pay','birbank','m10'].includes(row?.method))throw fail(404,'Ödəniş tapılmadı.');
  const widget=['apple-pay','google-pay'].includes(row.method);
+ if(row.state==='ready'&&status.status==='pending'&&!status.attemptAbandoned)await requireCheckoutAccount(pool,user);
  return {...status,method:row.method,state:row.state,cents:Number(row.cents),...(row.state==='ready'&&status.status==='pending'&&!status.attemptAbandoned?{[widget?'widget':'redirect']:redirectUrl(row.redirect_url,env)}:{})};
 }
 export async function requireResolvedEpoint(pool,user,id,{env=process.env,send=fetch,purpose='purchase',allowSwitch=false}={}){
