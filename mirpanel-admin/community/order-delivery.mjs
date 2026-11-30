@@ -101,7 +101,7 @@ export async function adminDeliveryCompletions(pool,{since,ids}){
 }
 export async function adminOrderCustomers(pool,ids){
  if(!ids.length)return [];
- return (await pool.query(`select o.id,coalesce(nullif(trim(ct.name),''),nullif(trim(o.customer_name),''),u.name) as name,n.member_number as "memberNumber"
+ return (await pool.query(`select o.id,l.user_id as "userId",coalesce(nullif(trim(ct.name),''),nullif(trim(o.customer_name),''),u.name) as name,n.member_number as "memberNumber"
    from public.payment_orders o left join ${O} l on l.order_id=o.id
    left join mirpanel_community."user" u on u.id=l.user_id
    left join mirpanel_community.community_member_numbers n on n.user_id=l.user_id

@@ -75,7 +75,16 @@ export async function readEpinbyOrderCosts(db,ids){
  }
  if(flags.deliveries){
   const rows=(await db.query(`select d.order_id,d.line_index,d.id,d.quantity,to_jsonb(d)->'cost_evidence' cost from ${schema}customer_order_deliveries d where d.order_id=any($1::uuid[]) and jsonb_typeof(to_jsonb(d)->'cost_evidence')='object' order by d.delivered_at,d.id`,[ids])).rows;
-  for(const row of rows)for(let i=0;i<row.quantity;i++)add({order_id:row.order_id,line_index:row.line_index,unit_index:row.id+':'+i,state:'delivered',supplier_charge:row.cost,manual:true});
+  for(const row of rows){const line=orders.get(row.order_id)?.get(row.line_index);if(line){const index=line.findIndex(u=>u.unit_id===row.id);if(index>=0)line.splice(index,1);}for(let i=0;i<row.quantity;i++)add({order_id:row.order_id,line_index:row.line_index,unit_index:row.id+':'+i,state:'delivered',supplier_charge:row.cost,manual:true});}
+ }
+ // A correction applies to one delivery, not its untouched siblings. Reuse
+ // their historical order snapshots when a corrected line enters this reader.
+ if(flags.deliveries&&orders.size){
+  const siblings=(await db.query(`select d.order_id,d.line_index,d.id,d.quantity,o.quantity order_quantity,o.cost_price_snapshot,o.cost_source,to_jsonb(o)->'cost_lines_snapshot' cost_lines,o.checkout_snapshot->'items' items from ${schema}customer_order_deliveries d join public.payment_orders o on o.id=d.order_id where d.order_id=any($1::uuid[]) and jsonb_typeof(to_jsonb(d)->'cost_evidence') is distinct from 'object'`,[ids])).rows;
+  for(const r of siblings){const line=orders.get(r.order_id)?.get(r.line_index);if(!line?.some(u=>u.manual)||line.some(u=>u.unit_id===r.id))continue;
+   const saved=r.cost_lines?.[r.line_index],amount=saved?.unitCost!=null?String(saved.unitCost):(!r.items||r.items.length<=1)&&r.cost_price_snapshot!=null?exactDecimal(exactMoney(r.cost_price_snapshot)/BigInt(r.items?.[0]?.quantity||r.order_quantity||1)):null;
+   if(amount!=null)for(let i=0;i<r.quantity;i++)add({order_id:r.order_id,line_index:r.line_index,unit_index:r.id+':'+i,state:'delivered',supplier_charge:{amount,currency:'AZN',exchangeRate:'1',azn:amount,source:saved?.source||r.cost_source||'order_snapshot'},historicalSnapshot:true});
+  }
  }
  return orders;
 }

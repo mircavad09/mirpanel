@@ -17,7 +17,7 @@ export async function showEpointPayment(doc=document){
   if(running||stopped)return;clearTimeout(timer);running=true;retry.disabled=true;retry.hidden=true;login.hidden=true;
   try{
    const r=await fetch('/api/payments/epoint/checkout?ref='+encodeURIComponent(ref),{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(10000)}),data=await r.json().catch(()=>({}));
-   if(!r.ok)throw Object.assign(Error(data.error||'Ödəniş məlumatı alınmadı.'),{status:r.status});
+   if(!r.ok)throw Object.assign(Error(data.error||'Ödəniş məlumatı alınmadı.'),{status:r.status,code:data.code});
    const name=names[data.method];if(!name||!Number.isSafeInteger(data.cents)||data.cents<=0)throw Error('Ödəniş məlumatı uyğun deyil.');
    const purchase=data.purpose==='purchase';
 
@@ -47,7 +47,7 @@ export async function showEpointPayment(doc=document){
    }
 
    if(googleIssue&&data.method==='google-pay'){status.textContent=widgetIssueText;retry.hidden=false;retry.textContent='Eyni Google Pay pəncərəsini yenidən aç';}
-  }catch(e){status.textContent=e.status===401?'Ödənişi başladığınız hesabla daxil olun.':e.status===404?'Bu hesab üçün ödəniş tapılmadı.':'Ödəniş səhifəsi açıla bilmədi. Mövcud əməliyyatın vəziyyətini yenidən yoxlayın.';login.hidden=e.status!==401;retry.hidden=false;}
+  }catch(e){if(e.code==='CHECKOUT_EMAIL_UNVERIFIED'){stopped=true;if(frame){frame.remove();frame=null;}host.replaceChildren();status.textContent=e.message;retry.hidden=true;try{const {requestEmailConfirmation}=await import('./auth-forms.js?v=checkout-verified-account-1');await requestEmailConfirmation({checkout:true,onVerified:()=>location.assign('/sebet'),onCancel:()=>location.assign('/sebet')});}catch{}return;}status.textContent=e.status===401?'Ödənişi başladığınız hesabla daxil olun.':e.status===404?'Bu hesab üçün ödəniş tapılmadı.':'Ödəniş səhifəsi açıla bilmədi. Mövcud əməliyyatın vəziyyətini yenidən yoxlayın.';login.hidden=e.status!==401;retry.hidden=false;}
   finally{running=false;retry.disabled=false;if(apple){retry.hidden=true;result.hidden=true;}if(!stopped&&++count<45)timer=setTimeout(refresh,Math.min(12000,4000+Math.floor(count/10)*2000));}
  }
  retry.addEventListener('click',()=>{googleIssue=null;retry.textContent='Yenidən yoxla';count=0;clearTimeout(frameTimer);if(frame){frame.remove();frame=null;}void refresh();});

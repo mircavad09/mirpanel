@@ -1,3 +1,4 @@
+import {makePublicAuth} from '../mirpanel-admin/community/public-auth.mjs';
 import assert from 'node:assert/strict';import fs from 'node:fs';import {createHmac,randomUUID} from 'node:crypto';import {shopFixture} from './shop-test-fixture.mjs';import {createCodeDelivery} from '../mirpanel-admin/community/code-delivery.mjs';
 const f=await shopFixture(),{pool}=f,secret='synthetic-auth-secret-for-code-queue',sent=[];let reject,unknown=false,checks=0;
 await pool.query(`update "user" set "emailVerified"=false where id='a'`);
@@ -18,5 +19,11 @@ try{
  id=await make();await pool.query('update verification set identifier=\'mirpanel-code/sending\',"updatedAt"=now()-interval \'3 minutes\' where id=$1',[id]);await queue.wake();eq((await status()).deliveryState,'uncertain');eq(sent.length,4);
  id=await make();reject={deliveryDisposition:'retry',deliveryCode:'TOKEN_TEMPORARY'};for(let i=0;i<4;i++){await due(id);await queue.process(id);}eq((await status()).deliveryState,'failed');eq(sent.length,4);
  id=await make();reject={deliveryDisposition:'failed',deliveryCode:'TOKEN_REJECTED'};await queue.process(id);eq((await status()).deliveryState,'failed');eq(sent.length,4);
- console.log(JSON.stringify({checks,encryptedPayload:true,restartRecovery:true,explicitRetryBounded:true,retryAfterRespected:true,expiredAndSupersededBlocked:true,parallelSingleSend:true,unknownNotReplayed:true,realEmails:0}));
+ // Production HTTP mode must return while the provider is still pending.
+ let release,entered;const started=new Promise(r=>entered=r),wait=new Promise(r=>release=r);const background=createCodeDelivery(pool,secret,async()=>{entered();await wait;return {id:'synthetic-background'};});
+ const origin='http://127.0.0.1:55464',auth=makePublicAuth(pool,{origin,clientId:'synthetic',clientSecret:'synthetic',secret,codeDelivery:background,backgroundCode:true},transport,{enqueue:async()=>{}}),jar=new Map();
+ async function post(action,data={}){const r=await auth.handler(new Request(origin+'/api/auth/'+action,{method:'POST',headers:{origin,'content-type':'application/json',cookie:[...jar].map(([k,v])=>k+'='+v).join('; ')},body:JSON.stringify(data)}));for(const cookie of r.headers.getSetCookie()){const pair=cookie.split(';')[0],at=pair.indexOf('=');jar.set(pair.slice(0,at),pair.slice(at+1));}return r;}
+ eq((await post('sign-up/email',{name:'Sintetik Hesab',firstName:'Sintetik',lastName:'Hesab',email:'background@example.test',password:'Synthetic-test-only',countryCode:'994',phone:'501234567',termsAccepted:true,registrationForm:true})).status,200);
+ let timeout;const response=await Promise.race([post('confirm-email/send'),new Promise((_,reject)=>timeout=setTimeout(()=>reject(Error('HTTP waited on provider')),2000))]);clearTimeout(timeout);eq(response.status,200);const initial=await response.json();assert(['queued','sending'].includes(initial.deliveryState));checks++;eq(initial.codeSent,false);await started;release();await background.wake();eq((await (await post('confirm-email/status')).json()).deliveryState,'accepted');await background.stop();
+ console.log(JSON.stringify({checks,encryptedPayload:true,restartRecovery:true,httpDoesNotWaitForProvider:true,explicitRetryBounded:true,retryAfterRespected:true,expiredAndSupersededBlocked:true,parallelSingleSend:true,unknownNotReplayed:true,realEmails:0}));
 }finally{await queue.stop();await f.close();}

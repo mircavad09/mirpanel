@@ -1927,7 +1927,15 @@
   window.addEventListener('pageshow',()=>setTimeout(restoreDirectSelection,100));
   window.addEventListener('mirpanel:route-ready',restoreDirectSelection);
 
-  function runOrderFlow(product, plan) {
+  let checkoutAccessPending=false;
+  async function runOrderFlow(product, plan, buying=true) {
+    if(buying){
+      if(checkoutAccessPending)return;checkoutAccessPending=true;
+      try{const {checkoutAccess}=await import("/community-assets/checkout-access.js?v=1");
+        const path=location.pathname;
+        if(!await checkoutAccess({returnTo:path,preserve:()=>sessionStorage.setItem(directReturnKey,JSON.stringify({path,productId:product.id,planIndex:product.plans.indexOf(plan)}))}))return;
+      }catch(e){toastMessage(e.message);return;}finally{checkoutAccessPending=false;}
+    }
     const catalogProduct = DATA.products.find((item) => item.id === product?.id);
     if (catalogProduct) {
       if (!(catalogProduct.plans || []).includes(plan)) {

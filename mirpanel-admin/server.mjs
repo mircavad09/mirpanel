@@ -1657,7 +1657,7 @@ const server = http.createServer(async (request, response) => {
         return json(response,200,await startEpointCheckout(pool,user,body));
       }catch(error){
         const status=Number.isInteger(error.status)&&error.status>=400&&error.status<=599?error.status:503;
-        return json(response,status,{error:error.status?error.message:'Epoint hazırda cavab vermir. Ödənişin vəziyyətini yoxlayın.'});
+        return json(response,status,{error:error.status?error.message:'Epoint hazırda cavab vermir. Ödənişin vəziyyətini yoxlayın.',...(['CHECKOUT_LOGIN_REQUIRED','CHECKOUT_EMAIL_UNVERIFIED'].includes(error.code)?{code:error.code}:{})});
       }
     }
     if(pathname==='/api/payments/epoint/result'){
@@ -1776,8 +1776,8 @@ const server = http.createServer(async (request, response) => {
     if(['/employee.js','/employee.css','/employee-login.js','/receipt-analysis-view.js'].includes(pathname))return serveFile(response,pathname.slice(1));
     if(pathname.startsWith('/admin')&&await employeeSystem.blockAdmin(request,response))return;
     if(pathname==='/package-sort.js'){if(!requireAuth(request,response))return;return serveFile(response,'package-sort.js');}
-    if(pathname==='/unified-delivery-admin.js'){
-      if(!requireAuth(request,response))return;if(getSession(request)?.role!=='admin')return json(response,403,{error:'Yalnız admin üçün.'});return serveFile(response,'unified-delivery-admin.js');
+    if(['/unified-delivery-admin.js','/order-cost-editor.js'].includes(pathname)){
+      if(!requireAuth(request,response))return;if(getSession(request)?.role!=='admin')return json(response,403,{error:'Yalnız admin üçün.'});return serveFile(response,pathname.slice(1));
     }
     if(['/mail-monitor-admin.js','/admin-private-support.js','/influencer-live-admin.js','/influencer-preview-interactive.js','/influencer-preview-interactive.css','/influencer-preview.js','/influencer-preview.css','/admin-community-panel.js','/admin-community-panel.css','/admin-chat-view.js','/admin-wallet-users.js','/admin-staff-support.js','/admin-user-orders.js','/admin-wallet-users.css','/admin-user-controls.js','/admin-shop.js','/admin-topup-finance.css'].includes(pathname)){
       if(!requireAuth(request,response))return;

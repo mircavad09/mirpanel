@@ -47,7 +47,7 @@ function retryDelay(header, fallback){
 const error=el('p','','shop-error');error.setAttribute('role','alert');const status=el('p');status.setAttribute('role','status');
 async function api(path,body,{file,timeout=30000,signal}={}){const epoch=accountEpoch;const c=new AbortController(),abort=()=>c.abort();if(signal?.aborted)c.abort();else signal?.addEventListener('abort',abort,{once:true});requests.add(c);const retryRead=body===undefined&&!file||path==='/quote',t=retryRead?null:setTimeout(()=>c.abort(),timeout);try{const r=await (retryRead?window.MirpanelRecovery.read:fetch)(base+path,{method:body!==undefined||file?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:file?{'Content-Type':file.type||'application/octet-stream'}:body!==undefined?{'Content-Type':'application/json'}:{},body:file|| (body===undefined?undefined:JSON.stringify(body)),signal:c.signal},retryRead?{timeout,quote:path==='/quote'}:undefined);const d=await r.json().catch(()=>({}));if(epoch!==accountEpoch)throw Object.assign(Error('Account changed.'),{code:'ACCOUNT_CHANGED'});if(!r.ok)throw Object.assign(Error(d.error||'Əməliyyat tamamlanmadı. Yenidən cəhd edin.'),{status:r.status,code:d.code,
   retryAfter:r.status===429?retryDelay(r.headers.get('Retry-After'),d.retryAfter):0});return d;}catch(e){if(epoch!==accountEpoch)throw Object.assign(Error('Account changed.'),{code:'ACCOUNT_CHANGED'});if(e.name==='AbortError')throw Object.assign(Error('Cavab gecikdi. Eyni əməliyyatı yenidən sınayın.'),{status:504});throw e;}finally{clearTimeout(t);signal?.removeEventListener('abort',abort);requests.delete(c);}}
-async function run(fn){if(working)return;working=true;error.textContent='';app.setAttribute('aria-busy','true');try{await fn();}catch(e){if(!closed&&e.code!=='ACCOUNT_CHANGED'){if(e.code==='CHECKOUT_EMAIL_UNVERIFIED'&&route!=='/balans'){try{await checkoutVerification();}catch(err){error.textContent=err.message;}}else error.textContent=e.message;}}finally{working=false;app.removeAttribute('aria-busy');}}
+async function run(fn){if(working)return;working=true;error.textContent='';app.setAttribute('aria-busy','true');try{await fn();}catch(e){if(!closed&&e.code!=='ACCOUNT_CHANGED'){if(e.code==='CHECKOUT_LOGIN_REQUIRED'){checkoutLogin();}else if(e.code==='CHECKOUT_EMAIL_UNVERIFIED'&&route!=='/balans'){try{await checkoutVerification();}catch(err){error.textContent=err.message;}}else error.textContent=e.message;}}finally{working=false;app.removeAttribute('aria-busy');}}
 function card(title){const n=el('section',null,'shop-card');if(title)n.append(el('h2',title));return n;}
 function login(){const n=card('Balansı artırmaq üçün daxil olun və ya qeydiyyatdan keçin'),back=backFromWallet(),destination=back?'/balans?returnTo='+encodeURIComponent(back)+(giftReturn()?'&flow=gift':''):'/balans',next=encodeURIComponent(destination+(location.hash==='#balansi-artir'?location.hash:'')),actions=el('div',null,'shop-actions');actions.append(link('Daxil ol','/hesab?next='+next),link('Qeydiyyatdan keç','/hesab?mode=signup&next='+next));n.append(actions);if(back)n.append(link(giftReturn()?'← Hədiyyəyə qayıt':'← Alışa qayıt',back));app.replaceChildren(el('h1','Balansım'),n,error);}
 function refreshAccount(){window.refreshCommunityNav?.();}
@@ -134,7 +134,6 @@ async function payment(reveal=false,preview=null){
   if(!active())return;
   if(!state.ok&&state.status!==401&&state.status!==403)throw Error('Hesab məlumatı alınmadı.');
   profile=state.ok?state.data.profile:null;
-  if(profile?.emailVerified===false){await checkoutVerification();return;}
   if(/^[0-9a-f-]{36}$/i.test(completed||'')){
    try{
     const saved=await api('/checkout?id='+encodeURIComponent(completed));
@@ -147,11 +146,13 @@ async function payment(reveal=false,preview=null){
    try{
     const saved=await api('/checkout?id='+encodeURIComponent(pending.id));
     if(!active())return;
-    if(saved.state==='reserved'||saved.state==='submitted'){group=saved;await paymentGroup();return;}
+    if(saved.state==='submitted'){group=saved;await paymentGroup();return;}
+    if(saved.state==='reserved'){if(profile.emailVerified!==true){await checkoutVerification();return;}group=saved;await paymentGroup();return;}
     error.textContent='Əvvəlki rezervin vaxtı bitib. Səbətiniz qorunub.';
    }catch(e){if(e.status!==404)throw e;}
    localStorage.removeItem(pendingKey);
   }
+  if(profile.emailVerified!==true){await checkoutVerification();return;}
   if(!items.length){location.replace('/sebet');return;}
   const result=await quote;
   if(result.error)throw result.error;
