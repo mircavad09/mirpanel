@@ -149,8 +149,9 @@ export async function startEpointCheckout(pool,user,body,{env=process.env,send=f
   if(boundWidget)Object.assign(payload,{currency:'AZN',language:'az'});
   const requestData=Buffer.from(JSON.stringify(payload)).toString('base64'),requestSignature=createHash('sha1').update(key).update(requestData).update(key).digest('base64');
   const r=await send(widget?(boundWidget?'https://epoint.az/api/1/token/payment':'https://epoint.az/api/1/token/widget'):wallet?'https://epoint.az/api/1/wallet/payment':endpoint,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({data:requestData,signature:requestSignature}),redirect:'error',signal:AbortSignal.timeout(12000)});
-  if(!r.ok&&!wallet)throw Error('Provider transport');
   answer=await r.json();
+  if(!r.ok&&!wallet&&!(['error','failed'].includes(answer?.status)&&!answer.transaction&&!answer.payment?.transaction))throw Error('Provider transport');
+  if(widget){const trace=providerRef(answer?.trace_id)?answer.trace_id:null;const code=/^[A-Za-z0-9_-]{1,50}$/.test(String(answer?.code??''))?String(answer.code):null;await pool.query('update mirpanel_community.epoint_checkout_requests set provider_trace=$2,provider_issue=$3 where id=$1',[id,trace,!r.ok?'Ödəniş pəncərəsi yaradılmadı · HTTP '+r.status+(code?' · kod '+code:'')+'; bank tutulması təsdiqlənməyib':null]);}
   if(boundWidget&&answer?.payment){const payment=answer.payment;if(payment.merchant_order_id!==orderId||Math.round(Number(payment.total)*100)!==cents)throw Error('Provider payment mismatch');answer={...answer,widget_url:payment.widget_url,transaction:payment.transaction};}
   // Google top-ups need a payment-bound widget, not an untrackable generic URL.
   if(method==='google-pay'&&!purchase&&answer?.status==='success'&&(!answer.payment||!providerRef(answer.transaction)))throw Error('Provider transaction missing');

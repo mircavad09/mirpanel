@@ -51,7 +51,7 @@ export async function electronicOperations(c,filter){
   and ($4::uuid is null or id=$4) and ($5='all' or purpose=$5))
  select o.*,pn.number::text display_number,u.name,n.member_number::text,p.avatar_path,
   f.actual_fee_cents,f.refund_cents,f.fee_refund_cents,f.evidence,tar.basis_points,tar.source tariff_source,tar.effective_at tariff_effective_at,fee.fee_cents snapshot_fee_cents,fee.basis_points snapshot_basis_points,fee.version fee_version,
-  coalesce(w.cents,0)::text wallet_compensation_cents,obs.metadata->>'status' provider_observed_status,obs.created_at provider_observed_at
+  widget.metadata as widget_issue,coalesce(w.cents,0)::text wallet_compensation_cents,obs.metadata->>'status' provider_observed_status,obs.created_at provider_observed_at
  from filtered o left join ${S}balance_operation_numbers pn on pn.operation_id=o.id and pn.source=o.source
  left join ${S}"user" u on u.id=o.user_id left join ${S}community_member_numbers n on n.user_id=o.user_id left join ${S}community_profiles p on p.user_id=o.user_id
  left join lateral(select sum(cents) filter(where kind='fee')::text actual_fee_cents,coalesce(sum(cents) filter(where kind='refund'),0)::text refund_cents,
@@ -61,11 +61,13 @@ export async function electronicOperations(c,filter){
  left join lateral(select sum(l.cents) cents from ${S}wallet_ledger l where o.purpose='purchase' and l.request_id=o.order_id and l.user_id=o.user_id and l.kind='purchase_refund' and l.cents>0) w on true
  left join (select distinct on(entity_id) entity_id,metadata,created_at from public.payment_audit_log where action='report.provider_status_observed' and entity_type='epoint_payment' order by entity_id,created_at desc,id desc) obs
   on obs.entity_id=o.id::text and obs.metadata->>'transaction'=o.provider_transaction and (obs.metadata->>'cents')=o.gross_cents::text
+ left join (select distinct on(entity_id) entity_id,metadata from public.payment_audit_log where action='payment.widget_issue' order by entity_id,created_at desc,id desc) widget on widget.entity_id=o.id::text
  left join lateral(select * from ${S}topup_fee_tariffs t where o.source='epoint' and t.method=o.method and t.effective_at<=o.settled_at order by t.effective_at desc limit 1) tar on true
  order by (o.status='reviewing') desc,o.created_at desc,o.id`;
  return (await c.query(sql,[filter.method,filter.from,filter.to,filter.id,filter.purpose])).rows.map(r=>{
   if(r.source!=='epoint')return r;
   const q=r.attempt_evidence||{};
+  if(r.widget_issue)r.provider_issue=[r.provider_issue,'Google Pay pəncərə xətası: '+r.widget_issue.code+' (brauzer məlumatı; bank imtinası deyil)'].filter(Boolean).join(' · ');
   return {...r,...(r.snapshot_fee_cents!=null?{basis_points:r.snapshot_basis_points,saved_fee_cents:r.snapshot_fee_cents}:{}),status:paymentStatus({paid:r.payment_confirmed,status:q.result_status||r.status,code:q.result_code,declined:q.state==='declined',abandoned:!!q.abandoned_at})};
  });
 }
