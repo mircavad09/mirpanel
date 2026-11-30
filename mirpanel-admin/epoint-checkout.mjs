@@ -155,6 +155,7 @@ export async function startEpointCheckout(pool,user,body,{env=process.env,send=f
   if(!r.ok&&!wallet&&!(['error','failed'].includes(answer?.status)&&!answer.transaction&&!answer.payment?.transaction))throw Error('Provider transport');
   if(widget){const trace=providerRef(answer?.trace_id)?answer.trace_id:null;const code=/^[A-Za-z0-9_-]{1,50}$/.test(String(answer?.code??''))?String(answer.code):null;await pool.query('update mirpanel_community.epoint_checkout_requests set provider_trace=$2,provider_issue=$3 where id=$1',[id,trace,!r.ok?'Ödəniş pəncərəsi yaradılmadı · HTTP '+r.status+(code?' · kod '+code:'')+'; bank tutulması təsdiqlənməyib':null]);}
   if(boundWidget&&answer?.payment){const payment=answer.payment;if(payment.merchant_order_id!==orderId||Math.round(Number(payment.total)*100)!==cents)throw Error('Provider payment mismatch');answer={...answer,widget_url:payment.widget_url,transaction:payment.transaction};}
+  if(providerRef(answer?.transaction))await pool.query('update mirpanel_community.epoint_checkout_requests set candidate_transaction=$2 where id=$1 and candidate_transaction is null',[id,answer.transaction]);
   // Both wallets need the persisted merchant-order/transaction-bound widget.
   if(widget&&answer?.status==='success'&&(!answer.payment||!providerRef(answer.transaction)))throw Error('Provider transaction missing');
   if(wallet&&!r.ok){const opening=inspectWalletOpening(answer);await pool.query('update mirpanel_community.epoint_checkout_requests set candidate_transaction=$2,provider_trace=$3,provider_issue=$4 where id=$1',[id,opening.transaction,opening.trace,opening.issue||'provider_rejected']);throw fail(503,'Epoint cüzdan sorğusunu qəbul etmədi. Dəstəyə müraciət edin.');}
@@ -206,7 +207,7 @@ export async function readEpointCheckout(pool,user,id){
   if(winner)return {...await readEpointCheckout(pool,user,winner.id),settledCheckoutId:winner.id};
  }
  if(row.state==='declined')return {status:'failed',purpose:'topup'};
- const providerStatus={purpose:'topup',attemptAbandoned:!!row.abandoned_at,attemptClosed:row.abandon_reason==='not_issued'||['failed','error','returned'].includes(row.result_status),...openingInfo(row),providerStatus:row.result_status||'new',...(['failed','error'].includes(row.result_status)&&['180','canceled','cancelled'].includes(row.result_code)?{cancelled:true}:{})};
+ const providerStatus={purpose:'topup',...(row.result_status==='error'&&row.result_code==='TIMEOUT'?{openingExpired:true}:{}),attemptAbandoned:!!row.abandoned_at,attemptClosed:row.abandon_reason==='not_issued'||['failed','error','returned'].includes(row.result_status),...openingInfo(row),providerStatus:row.result_status||'new',...(['failed','error'].includes(row.result_status)&&['180','canceled','cancelled'].includes(row.result_code)?{cancelled:true}:{})};
  if(!present.intents)return {status:['failed','error','returned'].includes(row.result_status)?'failed':'pending',...providerStatus};
  const intent=(await pool.query('select status,credited_at,cents from mirpanel_community.epoint_wallet_intents where id=$1 and user_id=$2',[id,user])).rows[0];
  if(intent?.status==='success'&&intent.credited_at&&Number(intent.cents)===row.cents){

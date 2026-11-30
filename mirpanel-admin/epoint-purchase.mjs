@@ -28,7 +28,7 @@ export async function settlePurchase(c,result){
  if(result.status!=='success')return true;
  if(Number(p.cents)!==result.cents||!result.transaction||p.transaction&&p.transaction!==result.transaction)throw fail(409,'Sifariş ödənişi uyğun deyil.');
  const request=(await c.query("select * from mirpanel_community.epoint_checkout_requests where id=$1 for update",[p.id])).rows[0];
- if(!request||request.purpose!=='purchase'||request.user_id!==p.user_id||request.method!==p.method||Number(request.cents)!==Number(p.cents)||request.candidate_transaction!==result.transaction||request.state!=='ready')throw fail(409,'Sifariş ödənişinin əlaqəsi təsdiqlənmədi.');
+ if(!request||request.purpose!=='purchase'||request.user_id!==p.user_id||request.method!==p.method||Number(request.cents)!==Number(p.cents)||request.candidate_transaction!==result.transaction||!['ready','creating'].includes(request.state))throw fail(409,'Sifariş ödənişinin əlaqəsi təsdiqlənmədi.');
  if(p.paid_at)return true;
  const order=(await c.query('select * from public.payment_orders where id=$1 for update',[p.order_id])).rows[0];
  if(!order||order.payment_source!=='epoint'||Math.round(Number(order.amount)*100)!==Number(p.cents))throw fail(409,'Sifariş məbləği uyğun deyil.');

@@ -98,7 +98,7 @@ export async function settleEpointResult(pool,result){
   // Widget creation does not guarantee a transaction ID. Only an already
   // issued, owner-bound widget and a verified callback may establish the link.
   if(!intent&&(await c.query("select exists(select 1 from information_schema.columns where table_schema='mirpanel_community' and table_name='epoint_checkout_requests' and column_name='method') present")).rows[0].present){
-   const request=(await c.query("select user_id,cents from mirpanel_community.epoint_checkout_requests where id=$1 and state='ready' and method in ('apple-pay','google-pay') for update",[result.id])).rows[0];
+   const request=(await c.query("select user_id,cents from mirpanel_community.epoint_checkout_requests where id=$1 and purpose='topup' and ((state='ready' and method in ('apple-pay','google-pay')) or (state='creating' and candidate_transaction=$2)) for update",[result.id,result.transaction])).rows[0];
    if(request){
     intent=await readIntent();
     if(!intent&&result.status==='success'){
