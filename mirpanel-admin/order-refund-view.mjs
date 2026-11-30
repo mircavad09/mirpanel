@@ -1,4 +1,5 @@
 // Read-only financial evidence for an already owner-scoped order page.
+import {orderCancellationInfo} from './order-cancellation-info.mjs';
 export async function readOrderRefundEvidence(c,userId,ids){
  if(!ids.length)return new Map();
  const present=(await c.query("select to_regclass('mirpanel_community.epoint_purchases') purchases,to_regclass('mirpanel_community.epoint_checkout_requests') requests,to_regclass('mirpanel_community.topup_finance_facts') finance")).rows[0];
@@ -17,6 +18,7 @@ export function orderRefundView(order,evidence){
  if(e.providerRecordedRefundCents>0)return {state:'provider_recorded',destination:'provider',cents:e.providerRecordedRefundCents,at:e.providerRecordedRefundAt||null,message:'Provayder üzrə geri qaytarma qeydə alınıb. Bu, MirPanel balansına mədaxil deyil.'};
  if(order.fulfillment_cancellation?.refundStatus==='card_pending')return {state:'bank_pending',destination:'bank',message:'Kart üzrə geri ödəniş gözlənilir.'};
  if(e.providerStatus==='returned')return {state:'provider_review',destination:'provider',message:'Provayder geri qaytarma statusu bildirib; qaytarılan məbləğ və banka çatması hələ təsdiqlənməyib.'};
+ if(order.payment_confirmed!==true&&!e.paidAt&&orderCancellationInfo(order,'rejected')?.code==='provider_link_expired')return {state:'not_created_expired_link',destination:null,message:'MirPanel-də uğurlu ödəniş və geri qaytarma qeydi yoxdur. Kartdan tutulma və ya müvəqqəti bloklanma ayrıca bank yoxlaması tələb edir.'};
  if(order.checkout_snapshot?.epointPayment?.attemptAbandoned&&!['failed','error'].includes(e.providerStatus))return {state:'unresolved',destination:null,message:'Əvvəlki ödənişin yekun nəticəsi hələ təsdiqlənməyib. Geri qaytarma qeydi yoxdur.'};
  if(order.payment_source==='epoint'&&order.payment_confirmed===false&&!e.paidAt)return {state:'not_created_unconfirmed',destination:null,message:'Geri qaytarma qeydi yoxdur. Ödəniş təsdiqlənmədiyindən avtomatik qaytarma yaradılmayıb.'};
  return {state:'not_recorded',destination:null,message:'Geri qaytarma təsdiqlənməyib. Dəstəyə müraciət edin.'};

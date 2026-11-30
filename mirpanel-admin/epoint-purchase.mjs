@@ -54,13 +54,13 @@ export async function settlePurchase(c,result){
 }
 export async function recordPurchaseStatus(pool,id,status,code){
  if(!(await pool.query("select to_regclass('mirpanel_community.epoint_purchases') present")).rows[0].present)return;
- const value={providerStatus:status,recoveryIssue:null,...(['failed','error','returned'].includes(status)?{attemptClosed:true}:{}),cancelled:['failed','error'].includes(status)&&['180','canceled','cancelled'].includes(code)};
+ const value={providerStatus:status,providerCode:code??null,recoveryIssue:null,...(['failed','error','returned'].includes(status)?{attemptClosed:true}:{}),cancelled:['failed','error'].includes(status)&&['180','canceled','cancelled'].includes(code)};
  const c=await pool.connect();try{await c.query('begin;select pg_advisory_xact_lock(714025001)');
  const p=(await c.query('select * from mirpanel_community.epoint_purchases where id=$1 for update',[id])).rows[0];
  if(!p||p.paid_at){await c.query('commit');return;}
  const o=(await c.query('select * from public.payment_orders where id=$1 for update',[p.order_id])).rows[0];
  if(!o||o.payment_confirmed){await c.query('commit');return;}
- const changed=o.checkout_snapshot?.epointPayment?.providerStatus!==status||o.checkout_snapshot?.epointPayment?.cancelled!==value.cancelled;
+ const changed=(o.checkout_snapshot?.epointPayment?.providerCode==='TIMEOUT')!==(code==='TIMEOUT')||o.checkout_snapshot?.epointPayment?.providerStatus!==status||o.checkout_snapshot?.epointPayment?.cancelled!==value.cancelled;
  if(changed){value.cancellationInfo=providerCancellationInfo(status,code,new Date().toISOString());await c.query("insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('system','epoint','order.epoint_status','order',$1,$2)",[o.id,{paymentId:id,status,code,source:'verified-provider-status'}]);}
  await c.query("update public.payment_orders set checkout_snapshot=jsonb_set(checkout_snapshot,'{epointPayment}',(checkout_snapshot->'epointPayment')||$2::jsonb) where id=$1",[o.id,JSON.stringify(value)]);
  // Only a verified terminal provider result releases an unused reservation.

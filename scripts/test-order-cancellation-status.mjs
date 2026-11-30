@@ -13,4 +13,5 @@ o.status='completed';o.payment_confirmed=true;o.checkout_snapshot.epointPayment=
 o.status='cancelled';o.fulfillment_cancellation={full:true,reason:'Uyğun paket deyil. password: do-not-expose',at:'2026-11-28T15:00:00Z'};const info=orderCancellationInfo(o,'cancelled');eq(info.source,'admin');eq(info.at,'2026-11-28T15:00:00.000Z');eq(info.reason.includes('do-not-expose'),false);
 eq(providerCancellationInfo('new',null,new Date()),null);eq(providerCancellationInfo('error','canceled','2026-11-28T14:52:38Z').code,'provider_cancelled');eq(providerCancellationInfo('failed','unknown','2026-11-28T14:52:38Z').reason.includes('bank'),false);eq(publicCancellationReason('Dəstək https://example.test/help?token=hidden-value').includes('hidden-value'),false);
 o.payment_confirmed=undefined;delete o.checkout_snapshot.epointPayment;eq((await api.list({user:'owner'})).orders[0].paymentConfirmed,undefined);
+eq(providerCancellationInfo('error','TIMEOUT','2026-11-30T13:41:08Z').code,'provider_link_expired');
 console.log(JSON.stringify({checks,projectedCancellationInputs:true,pendingAndPaidNotMisclassified:true,otherUserDenied:true,noRawProviderData:true,productionWrites:0}));
