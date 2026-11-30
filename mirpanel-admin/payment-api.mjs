@@ -890,7 +890,7 @@ export function createPaymentSystem(options) {
       if(canDeliver&&options.orderCustomers&&orders.orders.length&&(pendingCustomerView||query.includeCustomer==='true')){
         try{
           const customers=new Map((await options.orderCustomers(orders.orders.map(o=>o.id))).map(o=>[o.id,o]));
-          for(const order of orders.orders){const customer=customers.get(order.id);order.customerName=customer?.name||null;order.customerNumber=customer?.memberNumber||null;}
+          for(const order of orders.orders){const customer=customers.get(order.id);order.customerId=customer?.userId||null;order.customerName=customer?.name||null;order.customerNumber=customer?.memberNumber||null;}
         }catch(error){if(pendingCustomerView)throw error; /* Optional display metadata must not block the history list. */}
       }})();
       const pendingTask=(async()=>{

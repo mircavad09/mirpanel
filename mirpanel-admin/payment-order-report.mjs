@@ -119,7 +119,7 @@ function productFinance(order, refundCents = 0, supplierLines) {
           if(saved?.azn==null)unknown=true;
           // Preserve the raw charge/FX evidence. Each delivered unit contributes
           // a rounded kopek amount; line, order and report reuse that same cost.
-          else{lineCost+=exactMoney(displayMoney(exactMoney(saved.azn)));lineEstimated||=saved.source==='execution_quote';}
+          else{lineCost+=exactMoney(displayMoney(exactMoney(saved.azn)));lineEstimated||=['execution_quote','estimate','backfilled_current_cost'].includes(saved.source);}
           return saved??{reason:'Bu Epinby əməliyyatının qiyməti saxlanmayıb.'};
         });
         unknown||=units.length!==retained;
