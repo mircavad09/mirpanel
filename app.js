@@ -3618,7 +3618,7 @@ const DATA = {
       "category": "games",
       "image": "uploads/products/pubg_mobile-1795992264255-b4d65e12.png?v=1795992264255",
       "currency": "₼",
-      "title": "PUBG Mobile",
+      "title": "PUBG Mobile UC Kodu (Global)",
       "variant": "",
       "badge": "",
       "imageAlt": "PUBG Mobile UC — MirPanel məhsul şəkli",
@@ -3636,7 +3636,7 @@ const DATA = {
       "seoRelatedKeywords": " PUBG UC Azərbaycan, UC qiyməti",
       "seoKeywords": "PUBG Mobile UC almaq, PUBG UC Azərbaycan, UC qiyməti",
       "seoContent": "PUBG Mobile UC paketlərini eyni məhsul səhifəsində müqayisə edin. 60 UC, 325 UC və digər seçimlərin qiyməti ayrıca göstərilir; sifariş seçdiyiniz paketə bağlanır.",
-      "seoUpdatedAt": "2026-11-29T22:44:40.659Z",
+      "seoUpdatedAt": "2026-11-30T22:30:40.946Z",
       "seoIndex": true,
       "includeInSitemap": true,
       "seoOgTitle": "PUBG Mobile UC almaq | Qiymət və paketlər — MirPanel",
@@ -3682,244 +3682,193 @@ const DATA = {
       },
       "plans": [
         {
-          "stockSignature": "112d86d11912ff1ff177aaebdb7e1a30df546f4b38e747e93924a5d7ddae77d9",
+          "stockSignature": "304d842a32247976e0453ddcf20a5d46141a9aa4eee34a39fd875ef89a3595ae",
           "stockContract": "[null,1,null]",
+          "orderGuide": {
+            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG VOUCHER. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
+            "tracks": {}
+          },
           "supplier": {
             "provider": "epinby",
-            "productId": 3436,
-            "type": "TOPUP",
-            "gameId": 4,
-            "categoryId": 223,
-            "fields": [
-              {
-                "key": "player_id",
-                "label": "Player ID",
-                "required": true,
-                "type": "text",
-                "options": [],
-                "maxLength": 400,
-                "enabled": true
-              }
-            ]
+            "productId": 3842,
+            "type": "VOUCHER",
+            "gameId": 3,
+            "categoryId": 2,
+            "fields": []
           },
-          "image": "/uploads/products/epinby_3436-1794438474049-f9e16779.png",
-          "formFields": [
-            {
-              "key": "player_id",
-              "type": "text",
-              "label": "Player ID",
-              "placeholder": "",
-              "description": "",
-              "required": true,
-              "enabled": true,
-              "maxLength": 400
-            }
-          ],
-          "id": "epinby_3436",
-          "pricingId": "91a0c3a1-657e-4102-a4b6-73f3af4f95c7",
-          "label": "60 UC",
+          "image": "",
+          "formFields": [],
+          "packageKind": "voucher",
+          "id": "epinby_3842",
+          "stockVisibility": "hide",
+          "active": true,
+          "pricingId": "epinby-draft-3842",
+          "label": "PUBG Mobile 10 UC (90 Gün)",
           "months": 1,
-          "price": 1.65
+          "price": 0.45,
+          "regularPrice": 0.57
         },
         {
-          "stockSignature": "4967d5f36049c6c6343253dd48bdeabd14c170e13cc52fe32bcbdaf49248c5cb",
+          "stockSignature": "d7444778237beb5a461a466d7cd0e51e924b18abcae1fac2f152b92bc4f37134",
           "stockContract": "[null,1,null]",
+          "orderGuide": {
+            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG VOUCHER. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
+            "tracks": {}
+          },
           "supplier": {
             "provider": "epinby",
-            "productId": 3437,
-            "type": "TOPUP",
-            "gameId": 4,
-            "categoryId": 223,
-            "fields": [
-              {
-                "key": "player_id",
-                "label": "Player ID",
-                "required": true,
-                "type": "text",
-                "options": [],
-                "maxLength": 400,
-                "enabled": true
-              }
-            ]
+            "productId": 48,
+            "type": "VOUCHER",
+            "gameId": 3,
+            "categoryId": 2,
+            "fields": []
           },
-          "image": "/uploads/products/pubg-325-uc.png",
-          "formFields": [
-            {
-              "key": "player_id",
-              "type": "text",
-              "label": "Player ID",
-              "placeholder": "",
-              "description": "",
-              "required": true,
-              "enabled": true,
-              "maxLength": 400
-            }
-          ],
-          "id": "epinby_3437",
-          "pricingId": "5348e426-1f23-45f1-8031-3cbd6bb55773",
-          "label": "325 UC",
+          "image": "",
+          "formFields": [],
+          "packageKind": "voucher",
+          "id": "epinby_48",
+          "stockVisibility": "hide",
+          "active": true,
+          "pricingId": "epinby-draft-48",
+          "label": "PUBG Mobile 60 UC ",
           "months": 1,
-          "price": 7.99
+          "price": 1.77,
+          "regularPrice": 1.99
         },
         {
-          "stockSignature": "3049ac92d9f3184ab8951b9e9425bd2349a9c6966f020a38e2c124f5fe694d54",
+          "stockSignature": "75f3b4c4a9f11de6e8a6909957a70c4ba319c808fcc6111d8c11a3b91457dae4",
           "stockContract": "[null,1,null]",
+          "orderGuide": {
+            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG VOUCHER. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
+            "tracks": {}
+          },
           "supplier": {
             "provider": "epinby",
-            "productId": 3438,
-            "type": "TOPUP",
-            "gameId": 4,
-            "categoryId": 223,
-            "fields": [
-              {
-                "key": "player_id",
-                "label": "Player ID",
-                "required": true,
-                "type": "text",
-                "options": [],
-                "maxLength": 400,
-                "enabled": true
-              }
-            ]
+            "productId": 49,
+            "type": "VOUCHER",
+            "gameId": 3,
+            "categoryId": 2,
+            "fields": []
           },
-          "image": "/uploads/products/pubg-660-uc.png",
-          "formFields": [
-            {
-              "key": "player_id",
-              "type": "text",
-              "label": "Player ID",
-              "placeholder": "",
-              "description": "",
-              "required": true,
-              "enabled": true,
-              "maxLength": 400
-            }
-          ],
-          "id": "epinby_3438",
-          "pricingId": "ed7d1f86-c522-4cd5-9aa2-858830e4d62f",
-          "label": "660 UC",
+          "image": "",
+          "formFields": [],
+          "packageKind": "voucher",
+          "id": "epinby_49",
+          "stockVisibility": "hide",
+          "active": true,
+          "pricingId": "epinby-draft-49",
+          "label": "PUBG Mobile 325 UC ",
           "months": 1,
-          "price": 15.54
+          "price": 8.52,
+          "regularPrice": 9.99
         },
         {
-          "stockSignature": "2714609e38d8f6a7cfffd78b57e847497d19f86177bdba3a2e7fdeaf4120fd88",
+          "stockSignature": "2142e18bccaa0b1c23d32cba49557657d9dcb4e66b8d886857137aa08916f557",
           "stockContract": "[null,1,null]",
+          "orderGuide": {
+            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG VOUCHER. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
+            "tracks": {}
+          },
           "supplier": {
             "provider": "epinby",
-            "productId": 3439,
-            "type": "TOPUP",
-            "gameId": 4,
-            "categoryId": 223,
-            "fields": [
-              {
-                "key": "player_id",
-                "label": "Player ID",
-                "required": true,
-                "type": "text",
-                "options": [],
-                "maxLength": 400,
-                "enabled": true
-              }
-            ]
+            "productId": 50,
+            "type": "VOUCHER",
+            "gameId": 3,
+            "categoryId": 2,
+            "fields": []
           },
-          "image": "/uploads/products/pubg-1800-uc.png",
-          "formFields": [
-            {
-              "key": "player_id",
-              "type": "text",
-              "label": "Player ID",
-              "placeholder": "",
-              "description": "",
-              "required": true,
-              "enabled": true,
-              "maxLength": 400
-            }
-          ],
-          "id": "epinby_3439",
-          "pricingId": "4e2c8137-7040-4b6b-9b6b-77b3dd7a423e",
-          "label": "1800 UC",
+          "image": "",
+          "formFields": [],
+          "packageKind": "voucher",
+          "id": "epinby_50",
+          "stockVisibility": "hide",
+          "active": true,
+          "pricingId": "epinby-draft-50",
+          "label": "PUBG Mobile 660 UC ",
           "months": 1,
-          "price": 39.87
+          "price": 16.81,
+          "regularPrice": 18.34
         },
         {
-          "stockSignature": "5380f8b77f45edc894350b22975c1ef8e112d6de162ca7c33fa1f927072448f8",
+          "stockSignature": "283509f62951238be2dadcbe226db865d772e50773fbc092d57c863d2b55ad0b",
           "stockContract": "[null,1,null]",
+          "orderGuide": {
+            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG VOUCHER. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
+            "tracks": {}
+          },
           "supplier": {
             "provider": "epinby",
-            "productId": 3440,
-            "type": "TOPUP",
-            "gameId": 4,
-            "categoryId": 223,
-            "fields": [
-              {
-                "key": "player_id",
-                "label": "Player ID",
-                "required": true,
-                "type": "text",
-                "options": [],
-                "maxLength": 400,
-                "enabled": true
-              }
-            ]
+            "productId": 51,
+            "type": "VOUCHER",
+            "gameId": 3,
+            "categoryId": 2,
+            "fields": []
           },
-          "image": "/uploads/products/pubg-3850-uc.png",
-          "formFields": [
-            {
-              "key": "player_id",
-              "type": "text",
-              "label": "Player ID",
-              "placeholder": "",
-              "description": "",
-              "required": true,
-              "enabled": true,
-              "maxLength": 400
-            }
-          ],
-          "id": "epinby_3440",
-          "pricingId": "4fef9151-b07e-4377-a15d-218ff5f7d9a4",
-          "label": "3850 UC",
+          "image": "",
+          "formFields": [],
+          "packageKind": "voucher",
+          "id": "epinby_51",
+          "stockVisibility": "hide",
+          "active": true,
+          "pricingId": "epinby-draft-51",
+          "label": "PUBG Mobile 1800 UC ",
           "months": 1,
-          "price": 78.7
+          "price": 41.99,
+          "regularPrice": 45.88
         },
         {
-          "stockSignature": "994e3e2a5751efa903131195bdbba8439d9a84061ed6b86f716726b64dccb4ca",
+          "stockSignature": "3d46b39895e2652329f00f7f224f23954c1d4ce31a0b869c43f983c105a99596",
           "stockContract": "[null,1,null]",
+          "orderGuide": {
+            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG VOUCHER. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
+            "tracks": {}
+          },
           "supplier": {
             "provider": "epinby",
-            "productId": 3441,
-            "type": "TOPUP",
-            "gameId": 4,
-            "categoryId": 223,
-            "fields": [
-              {
-                "key": "player_id",
-                "label": "Player ID",
-                "required": true,
-                "type": "text",
-                "options": [],
-                "maxLength": 400,
-                "enabled": true
-              }
-            ]
+            "productId": 52,
+            "type": "VOUCHER",
+            "gameId": 3,
+            "categoryId": 2,
+            "fields": []
           },
-          "image": "/uploads/products/pubg-8100-uc.png",
-          "formFields": [
-            {
-              "key": "player_id",
-              "type": "text",
-              "label": "Player ID",
-              "placeholder": "",
-              "description": "",
-              "required": true,
-              "enabled": true,
-              "maxLength": 400
-            }
-          ],
-          "id": "epinby_3441",
-          "pricingId": "12f5ad5f-3921-4f66-9bd5-aa25bf471f5a",
-          "label": "8100 UC",
+          "image": "",
+          "formFields": [],
+          "packageKind": "voucher",
+          "id": "epinby_52",
+          "stockVisibility": "hide",
+          "active": true,
+          "pricingId": "epinby-draft-52",
+          "label": "PUBG Mobile 3850 UC",
           "months": 1,
-          "price": 148.9
+          "price": 81.92,
+          "regularPrice": 91.78
+        },
+        {
+          "stockSignature": "5fdc5e0f1734ce3386c636da098be22551c55f12c3273a8cfe695c0515ab780e",
+          "stockContract": "[null,1,null]",
+          "orderGuide": {
+            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG VOUCHER. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
+            "tracks": {}
+          },
+          "supplier": {
+            "provider": "epinby",
+            "productId": 53,
+            "type": "VOUCHER",
+            "gameId": 3,
+            "categoryId": 2,
+            "fields": []
+          },
+          "image": "",
+          "formFields": [],
+          "packageKind": "voucher",
+          "id": "epinby_53",
+          "stockVisibility": "hide",
+          "active": true,
+          "pricingId": "epinby-draft-53",
+          "label": "PUBG Mobile 8100 UC",
+          "months": 1,
+          "price": 169.99,
+          "regularPrice": 183.58
         },
         {
           "stockSignature": "342176511a025143a2e90128812cebfec62d2c1df3ff17a1fbba1ad1adb9ae63",
@@ -4909,186 +4858,250 @@ const DATA = {
           "price": ""
         },
         {
-          "stockSignature": "304d842a32247976e0453ddcf20a5d46141a9aa4eee34a39fd875ef89a3595ae",
+          "stockSignature": "112d86d11912ff1ff177aaebdb7e1a30df546f4b38e747e93924a5d7ddae77d9",
           "stockContract": "[null,1,null]",
-          "orderGuide": {
-            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG VOUCHER. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
-            "tracks": {}
-          },
           "supplier": {
             "provider": "epinby",
-            "productId": 3842,
-            "type": "VOUCHER",
-            "gameId": 3,
-            "categoryId": 2,
-            "fields": []
+            "productId": 3436,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 223,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "Player ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
           },
-          "image": "",
-          "formFields": [],
-          "packageKind": "voucher",
-          "id": "epinby_3842",
-          "stockVisibility": "hide",
+          "image": "/uploads/products/epinby_3436-1794438474049-f9e16779.png",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "Player ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "id": "epinby_3436",
           "active": false,
-          "pricingId": "epinby-draft-3842",
-          "label": "10 UC (90 days ) · PUBG VOUCHER · Kod",
+          "pricingId": "91a0c3a1-657e-4102-a4b6-73f3af4f95c7",
+          "label": "60 UC",
           "months": 1,
-          "price": ""
+          "price": 1.65
         },
         {
-          "stockSignature": "d7444778237beb5a461a466d7cd0e51e924b18abcae1fac2f152b92bc4f37134",
+          "stockSignature": "4967d5f36049c6c6343253dd48bdeabd14c170e13cc52fe32bcbdaf49248c5cb",
           "stockContract": "[null,1,null]",
-          "orderGuide": {
-            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG VOUCHER. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
-            "tracks": {}
-          },
           "supplier": {
             "provider": "epinby",
-            "productId": 48,
-            "type": "VOUCHER",
-            "gameId": 3,
-            "categoryId": 2,
-            "fields": []
+            "productId": 3437,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 223,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "Player ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
           },
-          "image": "",
-          "formFields": [],
-          "packageKind": "voucher",
-          "id": "epinby_48",
-          "stockVisibility": "hide",
+          "image": "/uploads/products/pubg-325-uc.png",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "Player ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "id": "epinby_3437",
           "active": false,
-          "pricingId": "epinby-draft-48",
-          "label": "60 UC · PUBG VOUCHER · Kod",
+          "pricingId": "5348e426-1f23-45f1-8031-3cbd6bb55773",
+          "label": "325 UC",
           "months": 1,
-          "price": ""
+          "price": 7.99
         },
         {
-          "stockSignature": "75f3b4c4a9f11de6e8a6909957a70c4ba319c808fcc6111d8c11a3b91457dae4",
+          "stockSignature": "3049ac92d9f3184ab8951b9e9425bd2349a9c6966f020a38e2c124f5fe694d54",
           "stockContract": "[null,1,null]",
-          "orderGuide": {
-            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG VOUCHER. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
-            "tracks": {}
-          },
           "supplier": {
             "provider": "epinby",
-            "productId": 49,
-            "type": "VOUCHER",
-            "gameId": 3,
-            "categoryId": 2,
-            "fields": []
+            "productId": 3438,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 223,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "Player ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
           },
-          "image": "",
-          "formFields": [],
-          "packageKind": "voucher",
-          "id": "epinby_49",
-          "stockVisibility": "hide",
+          "image": "/uploads/products/pubg-660-uc.png",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "Player ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "id": "epinby_3438",
           "active": false,
-          "pricingId": "epinby-draft-49",
-          "label": "325 UC · PUBG VOUCHER · Kod",
+          "pricingId": "ed7d1f86-c522-4cd5-9aa2-858830e4d62f",
+          "label": "660 UC",
           "months": 1,
-          "price": ""
+          "price": 15.54
         },
         {
-          "stockSignature": "2142e18bccaa0b1c23d32cba49557657d9dcb4e66b8d886857137aa08916f557",
+          "stockSignature": "2714609e38d8f6a7cfffd78b57e847497d19f86177bdba3a2e7fdeaf4120fd88",
           "stockContract": "[null,1,null]",
-          "orderGuide": {
-            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG VOUCHER. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
-            "tracks": {}
-          },
           "supplier": {
             "provider": "epinby",
-            "productId": 50,
-            "type": "VOUCHER",
-            "gameId": 3,
-            "categoryId": 2,
-            "fields": []
+            "productId": 3439,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 223,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "Player ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
           },
-          "image": "",
-          "formFields": [],
-          "packageKind": "voucher",
-          "id": "epinby_50",
-          "stockVisibility": "hide",
+          "image": "/uploads/products/pubg-1800-uc.png",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "Player ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "id": "epinby_3439",
           "active": false,
-          "pricingId": "epinby-draft-50",
-          "label": "660 UC · PUBG VOUCHER · Kod",
+          "pricingId": "4e2c8137-7040-4b6b-9b6b-77b3dd7a423e",
+          "label": "1800 UC",
           "months": 1,
-          "price": ""
+          "price": 39.87
         },
         {
-          "stockSignature": "283509f62951238be2dadcbe226db865d772e50773fbc092d57c863d2b55ad0b",
+          "stockSignature": "5380f8b77f45edc894350b22975c1ef8e112d6de162ca7c33fa1f927072448f8",
           "stockContract": "[null,1,null]",
-          "orderGuide": {
-            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG VOUCHER. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
-            "tracks": {}
-          },
           "supplier": {
             "provider": "epinby",
-            "productId": 51,
-            "type": "VOUCHER",
-            "gameId": 3,
-            "categoryId": 2,
-            "fields": []
+            "productId": 3440,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 223,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "Player ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
           },
-          "image": "",
-          "formFields": [],
-          "packageKind": "voucher",
-          "id": "epinby_51",
-          "stockVisibility": "hide",
+          "image": "/uploads/products/pubg-3850-uc.png",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "Player ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "id": "epinby_3440",
           "active": false,
-          "pricingId": "epinby-draft-51",
-          "label": "1800 UC · PUBG VOUCHER · Kod",
+          "pricingId": "4fef9151-b07e-4377-a15d-218ff5f7d9a4",
+          "label": "3850 UC",
           "months": 1,
-          "price": ""
+          "price": 78.7
         },
         {
-          "stockSignature": "3d46b39895e2652329f00f7f224f23954c1d4ce31a0b869c43f983c105a99596",
+          "stockSignature": "994e3e2a5751efa903131195bdbba8439d9a84061ed6b86f716726b64dccb4ca",
           "stockContract": "[null,1,null]",
-          "orderGuide": {
-            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG VOUCHER. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
-            "tracks": {}
-          },
           "supplier": {
             "provider": "epinby",
-            "productId": 52,
-            "type": "VOUCHER",
-            "gameId": 3,
-            "categoryId": 2,
-            "fields": []
+            "productId": 3441,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 223,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "Player ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
           },
-          "image": "",
-          "formFields": [],
-          "packageKind": "voucher",
-          "id": "epinby_52",
-          "stockVisibility": "hide",
+          "image": "/uploads/products/pubg-8100-uc.png",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "Player ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "id": "epinby_3441",
           "active": false,
-          "pricingId": "epinby-draft-52",
-          "label": "3850 UC · PUBG VOUCHER · Kod",
+          "pricingId": "12f5ad5f-3921-4f66-9bd5-aa25bf471f5a",
+          "label": "8100 UC",
           "months": 1,
-          "price": ""
-        },
-        {
-          "stockSignature": "5fdc5e0f1734ce3386c636da098be22551c55f12c3273a8cfe695c0515ab780e",
-          "stockContract": "[null,1,null]",
-          "orderGuide": {
-            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG VOUCHER. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
-            "tracks": {}
-          },
-          "supplier": {
-            "provider": "epinby",
-            "productId": 53,
-            "type": "VOUCHER",
-            "gameId": 3,
-            "categoryId": 2,
-            "fields": []
-          },
-          "image": "",
-          "formFields": [],
-          "packageKind": "voucher",
-          "id": "epinby_53",
-          "stockVisibility": "hide",
-          "active": false,
-          "pricingId": "epinby-draft-53",
-          "label": "8100 UC · PUBG VOUCHER · Kod",
-          "months": 1,
-          "price": ""
+          "price": 148.9
         }
       ],
       "orderConfirmation": {
