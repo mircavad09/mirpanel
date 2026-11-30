@@ -1672,3 +1672,7 @@ th {
 .paymentDeliveryDialog [data-actual-cost] summary{cursor:pointer;color:#f5cf44;font-weight:600}
 .paymentDeliveryDialog [data-actual-cost] p,.paymentDeliveryDialog [data-actual-cost] small{font-size:12px;color:#b8bdc2;overflow-wrap:anywhere}
 .paymentDeliveryDialog [data-actual-cost] input,.paymentDeliveryDialog [data-actual-cost] select{max-width:100%;box-sizing:border-box}
+.paymentOrderCardDetails,.paymentOrderCardDetails>dl,.paymentOrderCardDetails .paymentOrderActions{min-width:0;max-width:100%}
+.paymentOrderCardDetails .paymentOrderActions>ul{min-width:0;max-width:100%;width:100%;white-space:normal;overflow-wrap:anywhere}
+.paymentOrderCardDetails .paymentOrderActions>ul li{min-width:0;white-space:normal;overflow-wrap:anywhere}
+.paymentOrderCardDetails .paymentFulfillmentActions{min-width:0;max-width:100%;width:100%}
