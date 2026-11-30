@@ -12,10 +12,14 @@ export async function orderProcurementCost(pool,id,actor,input){
   const rows=async()=>{
    const all=(await c.query(`select d.id,d.line_index,d.quantity,d.delivered_at,d.cost_evidence from mirpanel_community.customer_order_deliveries d where d.order_id=$1 order by d.delivered_at,d.id`,[id])).rows;
    const costs=(await readEpinbyOrderCosts(c,[id])).get(id),lines=orderLines(o.checkout_snapshot);
+   // A manual delivery can supersede a dispatch before any execution unit is
+   // created. Retain the order/line supplier identity without inventing a cost.
+   const hasDispatches=(await c.query("select to_regclass('mirpanel_community.api_dispatches') present")).rows[0].present;
+   const epinbyLines=hasDispatches?new Set((await c.query("select line_index from mirpanel_community.api_dispatches where order_id=$1 and supplier_id='e91bb000-0000-4000-8000-000000000001' and settings->>'provider'='epinby'",[id])).rows.map(x=>Number(x.line_index))):new Set();
    return all.map(d=>{const line=lines[d.line_index],saved=o.cost_lines_snapshot?.[d.line_index],units=costs?.get(d.line_index)||[],unit=units.find(u=>u.unit_id===d.id),supplier=unit?.supplier_charge||unit?.execution_quote;
     const snapshot=saved?.unitCost!=null?String(saved.unitCost):lines.length<=1&&o.cost_price_snapshot!=null?exactDecimal(exactMoney(o.cost_price_snapshot)/BigInt(line?.quantity||o.quantity||1)):null;
     const currentCost=d.cost_evidence||supplier||(snapshot!=null?{amount:snapshot,currency:'AZN',exchangeRate:'1',azn:snapshot,source:saved?.source||o.cost_source||'order_snapshot'}:null);
-    const epinby=units.some(u=>u.supplier_product_id)||['epinby_manual','epinby_auto'].includes(d.cost_evidence?.purchaseSource)||o.checkout_snapshot?.items?.[d.line_index]?.supplier?.provider==='epinby';
+    const epinby=epinbyLines.has(Number(d.line_index))||units.some(u=>u.supplier_product_id)||['epinby_manual','epinby_auto'].includes(d.cost_evidence?.purchaseSource)||o.checkout_snapshot?.items?.[d.line_index]?.supplier?.provider==='epinby';
     return {...d,title:line?.title||o.product_title,plan:line?.planName||o.plan_name,epinby:!!epinby,currentCost,revision:costRevision({record:d.cost_evidence,currentCost})};});
   };
   if(!input){const result={orderCode:o.order_code,deliveries:await rows()};await c.query('commit');return result;}

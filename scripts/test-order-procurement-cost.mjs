@@ -40,6 +40,19 @@ try{
  await orderProcurementCost(pool,auto,'test-admin',{requestId:id(),deliveryId:ad.id,expectedRevision:av.revision,cost:{confirmed:true,purchaseSource:'epinby_auto',amount:'1.1',currency:'USD',exchangeRate:'1.70',purchasedAt:'2026-11-30T08:27:10Z',note:'Corrected documented charge'}});
  const ae=await readEpinbyOrderCosts(pool,[auto]);eq(ae.get(auto).get(0).filter(x=>x.state==='delivered').length,1);eq((await pool.query('select supplier_charge from epinby_order_units where id=$1',[ad.id])).rows[0].supplier_charge,charge);eq((await orderProcurementCost(pool,auto,'test-admin')).deliveries[0].epinby,true);
 
+ // A skipped Epinby dispatch with no execution unit still identifies its line.
+ // It does not prove a price: only explicit documented manual cost can fill it.
+ const stopped=await make();await pool.query("insert into api_dispatches(id,order_id,line_index,supplier_id,settings,state) values($1,$2,0,$3,$4,'skipped')",[id(),stopped,supplier,{provider:'epinby',productId:3439}]);
+ const sd=(await orderProcurementCost(pool,stopped,'test-admin')).deliveries[0];eq(sd.epinby,true);eq(sd.currentCost,null);
+ await assert.rejects(orderProcurementCost(pool,stopped,'test-admin',{requestId:id(),deliveryId:sd.id,expectedRevision:sd.revision,cost:{confirmed:true,purchaseSource:'epinby_auto',amount:'22.5335',currency:'USD',exchangeRate:'1.70',purchasedAt:'2026-11-30T15:16:05Z',note:'No automatic purchase proof'}}),e=>e.status===400);checks++;
+ const recovery={requestId:id(),deliveryId:sd.id,expectedRevision:sd.revision,reference:'synthetic-134038',cost:{confirmed:true,purchaseSource:'epinby_manual',amount:'22.5335',currency:'USD',exchangeRate:'1.70',purchasedAt:'2026-11-30T15:16:05Z',note:'Owner confirmed 1800 UC purchase; synthetic provider evidence'}};
+ await Promise.all([orderProcurementCost(pool,stopped,'test-admin',recovery),orderProcurementCost(pool,stopped,'test-admin',recovery)]);
+ const restored=(await orderProcurementCost(pool,stopped,'test-admin')).deliveries[0];eq(restored.cost_evidence.azn,'38.30695');eq(restored.cost_evidence.reference,'synthetic-134038');
+ eq((await pool.query("select count(*)::int n from public.payment_audit_log where entity_id=$1 and action='order.procurement_cost_saved'",[stopped])).rows[0].n,1);
+ eq((await pool.query('select count(*)::int n from customer_order_deliveries where order_id=$1',[stopped])).rows[0].n,1);
+ eq((await pool.query('select count(*)::int n from epinby_order_units u join api_dispatches d on d.id=u.dispatch_id where d.order_id=$1',[stopped])).rows[0].n,0);
+ eq((await pool.query('select state from api_dispatches where order_id=$1',[stopped])).rows[0].state,'skipped');
+
  await pool.query('alter table public.payment_orders add column if not exists cost_lines_snapshot jsonb');
  const mixedQ=await shop.quote({user:'a'},[{productId:'ordinary',planIndex:0,quantity:1},{productId:'unlimited',planIndex:0,quantity:1}],owner),mixed=await shop.checkout({user:'a'},owner,{items:mixedQ.items.map(x=>({productId:x.productId,planIndex:0,quantity:1,termsVersion:x.termsVersion})),mode:'wallet',requestId:id(),consentAccepted:true});
  await pool.query("update public.payment_orders set cost_lines_snapshot=$2,cost_price_snapshot=3.50,cost_source='approval_snapshot' where id=$1",[mixed.orderId,JSON.stringify([{unitCost:'1.20',quantity:1,source:'approval_snapshot'},{unitCost:'2.30',quantity:1,source:'approval_snapshot'}])]);
