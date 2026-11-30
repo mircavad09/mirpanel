@@ -1,6 +1,6 @@
 (() => {
  'use strict';let opening=false;
- const sources={admin_actual:'Təsdiqlənmiş alış qeydi',supplier_charge:'Epinby — faktiki avtomatik alış',execution_quote:'Epinby — saxlanmış təxmini maya',approval_snapshot:'Adminin saxladığı sifariş mayası',checkout_snapshot:'Sifariş vaxtı saxlanmış maya',order_snapshot:'Sifarişdə saxlanmış maya',backfilled_historical_cost:'Tarixi maya sübutu',estimate:'Təxmini maya'};
+ const sources={checkout:'Sifariş vaxtı saxlanmış paket mayası',saved_package_cost:'Adminin saxladığı paket mayası',backfilled_current_cost:'Sonradan əlavə edilmiş təxmini maya',admin_actual:'Təsdiqlənmiş alış qeydi',supplier_charge:'Epinby — faktiki avtomatik alış',execution_quote:'Epinby — saxlanmış təxmini maya',approval_snapshot:'Adminin saxladığı sifariş mayası',checkout_snapshot:'Sifariş vaxtı saxlanmış maya',order_snapshot:'Sifarişdə saxlanmış maya',backfilled_historical_cost:'Tarixi maya sübutu',estimate:'Təxmini maya'};
  async function open(id,{api,toast,updated}){
   if(opening||document.querySelector('[data-procurement-dialog]'))return;opening=true;let data;
   try{data=await api('/api/admin/payment-orders/'+id+'/procurement-cost');}finally{opening=false;}
