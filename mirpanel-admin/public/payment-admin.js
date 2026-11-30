@@ -224,7 +224,7 @@
         ${order.costEvidence?.length?`<ul aria-label="Təchizatçı maya qeydləri">${order.costEvidence.flatMap(line=>line.costs.map(cost=>`<li>${escp(lines[line.lineIndex]||'Epinby paketi')} · ${escp(supplierEvidence(cost))}</li>`)).join('')}</ul>`:''}
         <div class="paymentFulfillmentActions" style="display:grid;gap:8px">
         ${manage?'<button class="btn primary" type="button" data-order-delivery'+(deliveryEnabled?'':' disabled')+'>'+(fullyDelivered?'Tamamlanıb':'Təhvil et')+'</button>':''}
-        ${manage && displayStatus==='preparing' && (order.deliveryAccess?.reason||order.externalPayment?.hold)?'<small role="status">'+escp(order.deliveryAccess?.reason||'Ləğv müraciətinə görə təhvil qəsdən dayandırılıb.')+'</small>':''}
+        ${manage && displayStatus==='preparing' && (order.deliveryAccess?.reason||order.externalPayment?.hold)?'<small role="status">'+escp(order.externalPayment?.hold?'Ləğv müraciətinə görə təhvil qəsdən dayandırılıb.':order.supplierProgress?.waitingBalance?'Avtomatik alış balans gözləyir. Başqa mənbədən təhvil üçün “Təhvil et” seçin.':order.deliveryAccess?.reason)+'</small>':''}
         ${manage && deliveryQueue && (order.paymentSource!=='epoint'||order.paymentConfirmed)?'<button class="btn danger" type="button" data-cancel-fulfillment>Ləğv et</button>':''}
         </div>
         ${order.cancellation?`<small>${escp(order.cancellation.refundStatus==='wallet_refunded'?'Balansa qaytarılıb: ':'Kart üzrə əl ilə qaytarılmalıdır: ')}${escp(money(order.cancellation.refundCents/100,order.currency))}</small>`:''}
