@@ -1104,10 +1104,10 @@ function packageSummary(plan, row) {
   row.querySelector('[data-package-meta]').textContent=(timed?(plan.durationDays ? plan.durationDays+' gün' : (plan.durationMonths ?? plan.months ?? 1)+' ay')+' · ':'')+(plan.price===''?'Qiymət təyin edilməyib':(plan.price ?? 0)+' ₼')+' · '+(plan.active!==false?'Aktiv':'Passiv');
 }
 function renderPlans(product) {
-  const opened = new Set($('plans').dataset.productId === product.id ? [...$('plans').querySelectorAll('.planRow[open]')].map(row=>Number(row.dataset.package)) : []);
+  const opened = new Set($('plans').dataset.productId === product.id ? [...$('plans').querySelectorAll('.planRow[open]')].map(row=>row.dataset.planId) : []);
   $('plans').dataset.productId = product.id;
   $("plans").innerHTML = (product.plans || []).map((plan, index) => `
-    <details class="planRow" data-package="${index}">
+    <details class="planRow" data-package="${index}" data-plan-id="${escapeHtml(plan.id)}">
       <summary><strong data-package-title>${escapeHtml(plan.label || 'Paket '+(index+1))}</strong><span data-package-meta>${plan.packageKind!=='subscription'&&['TOPUP','VOUCHER'].includes(plan.supplier?.type||product.supplier?.type)?'':escapeHtml(plan.durationDays ? plan.durationDays+' gün' : (plan.durationMonths ?? plan.months ?? 1)+' ay')+' · '}${plan.price===''?'Qiymət təyin edilməyib':escapeHtml(plan.price ?? 0)+' ₼'} · ${plan.active!==false?'Aktiv':'Passiv'}</span><span data-package-estimate></span></summary><div class="packageBody">
       <label>Paketin adı<input data-plan="${index}" data-field="label" value="${escapeHtml(plan.label || "")}"></label>
       <div class="planDuration" ${plan.packageKind!=='subscription'&&['TOPUP','VOUCHER'].includes(plan.supplier?.type||product.supplier?.type)?'hidden':''}>
@@ -1127,8 +1127,6 @@ function renderPlans(product) {
         <label class="switchLine"><input type="checkbox" data-plan="${index}" data-planmeta="active" ${plan.active!==false?'checked':''}>Aktiv paket</label>
         <label class="switchLine"><input type="checkbox" data-plan="${index}" data-planmeta="bestValue" ${plan.bestValue===true?'checked':''}>Ən sərfəli</label>
         <div class="planActions">
-          <button class="iconBtn movePlan" data-plan="${index}" data-direction="-1" type="button" aria-label="Yuxarı">↑</button>
-          <button class="iconBtn movePlan" data-plan="${index}" data-direction="1" type="button" aria-label="Aşağı">↓</button>
           <button class="iconBtn removePlan" data-plan="${index}" type="button" aria-label="Paketi sil">×</button>
         </div>
         <p class="planMetadataHint" title="Paketin öz stok mənbəyi istifadə olunur; ümumi stok paketə köçürülmür.">${Number(plan.regularPrice)>0 && Number(plan.regularPrice)<=Number(plan.price)?'Əvvəlki qiymət cari qiymətdən yüksək deyil; endirim göstərilməyəcək.':''}</p>
@@ -1136,6 +1134,28 @@ function renderPlans(product) {
     </div></div></details>
   `).join("");
 
+  const host=$('plans');
+  function movePackage(sourceId,targetId,after=false){
+    if(selectedProduct()!==product)return;
+    const from=product.plans.findIndex(p=>String(p.id)===sourceId),anchor=product.plans.find(p=>String(p.id)===targetId);
+    if(from<0||!anchor||sourceId===targetId)return;
+    const scoped=formScope==='product'?null:product.plans[Number(formScope)];
+    const next=[...product.plans],item=next.splice(from,1)[0];let to=next.indexOf(anchor)+(after?1:0);next.splice(to,0,item);
+    if(next.every((p,i)=>p===product.plans[i]))return;
+    product.plans=next;if(scoped)formScope=String(next.indexOf(scoped));
+    const nodes=new Map([...host.querySelectorAll(':scope > .planRow')].map(r=>[r.dataset.planId,r]));
+    for(const [index,p]of next.entries()){const row=nodes.get(String(p.id));row.dataset.package=String(index);for(const n of row.querySelectorAll('[data-plan]'))n.dataset.plan=String(index);host.insertBefore(row,sortStatus);}
+    refreshSortButtons();markDirty();renderFormFields(product);
+    host.querySelector('[data-package-sort-status]').textContent=(item.label||'Paket')+' · '+(to+1)+'-ci yerə keçirildi. Qaralamanı yadda saxlayın və yayımlayın.';
+  }
+  function refreshSortButtons(){for(const [index,row]of [...host.querySelectorAll(':scope > .planRow')].entries()){row.querySelector('[data-package-step="-1"]').disabled=index===0;row.querySelector('[data-package-step="1"]').disabled=index===product.plans.length-1;}}
+  for(const row of host.querySelectorAll(':scope > .planRow')){
+    const summary=row.querySelector(':scope > summary'),handle=document.createElement('button');handle.type='button';handle.className='packageDragHandle';handle.dataset.packageHandle='';handle.title='Paketi sürükləyərək sırala';handle.setAttribute('aria-label',(product.plans[Number(row.dataset.package)].label||'Paket')+' — sürükləyərək sırala');handle.innerHTML='<svg viewBox="0 0 20 24" width="18" height="22" fill="currentColor" aria-hidden="true"><circle cx="6" cy="5" r="1.7"/><circle cx="14" cy="5" r="1.7"/><circle cx="6" cy="12" r="1.7"/><circle cx="14" cy="12" r="1.7"/><circle cx="6" cy="19" r="1.7"/><circle cx="14" cy="19" r="1.7"/></svg>';summary.prepend(handle);
+    const controls=document.createElement('span');controls.className='packageSortSteps';
+    for(const direction of [-1,1]){const b=document.createElement('button');b.type='button';b.className='iconBtn movePlan';b.dataset.packageStep=String(direction);b.dataset.plan=row.dataset.package;b.dataset.direction=String(direction);b.setAttribute('aria-label',direction<0?'Yuxarı':'Aşağı');b.title=direction<0?'Yuxarı':'Aşağı';b.textContent=direction<0?'↑':'↓';b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const from=product.plans.findIndex(p=>String(p.id)===row.dataset.planId),target=product.plans[from+direction];if(target)movePackage(row.dataset.planId,String(target.id),direction>0);});controls.append(b);}summary.append(controls);
+  }
+  const sortStatus=document.createElement('small');sortStatus.dataset.packageSortStatus='';sortStatus.className='packageSortStatus';sortStatus.setAttribute('role','status');sortStatus.setAttribute('aria-live','polite');host.append(sortStatus);
+  refreshSortButtons();window.MirpanelPackageSort?.mount(host,{move:movePackage});
   window.MirpanelPackageCosts?.render(product);
   $("plans").querySelectorAll('[data-planmeta]').forEach(input => input.addEventListener('change',()=>{
     const plan=product.plans[Number(input.dataset.plan)], field=input.dataset.planmeta;
@@ -1193,7 +1213,7 @@ function renderPlans(product) {
       renderProducts();
     });
   });
-  opened.forEach(index=>{const row=$("plans").querySelector(`[data-package="${index}"]`);if(row)row.open=true;});
+  for(const row of $('plans').querySelectorAll('.planRow'))if(opened.has(row.dataset.planId))row.open=true;
 
   document.querySelectorAll(".removePlan").forEach((button) => {
     button.addEventListener("click", () => {
@@ -1206,20 +1226,6 @@ function renderPlans(product) {
       renderPlans(product);
       renderFormFields(product);
       renderProducts();
-    });
-  });
-  document.querySelectorAll(".movePlan").forEach((button) => {
-    button.addEventListener("click", () => {
-      const from = Number(button.dataset.plan);
-      const to = from + Number(button.dataset.direction);
-      if (to < 0 || to >= product.plans.length) return;
-      const [plan] = product.plans.splice(from, 1);
-      product.plans.splice(to, 0, plan);
-      if (formScope === String(from)) formScope = String(to);
-      else if (formScope === String(to)) formScope = String(from);
-      markDirty();
-      renderPlans(product);
-      renderFormFields(product);
     });
   });
 }
@@ -1584,7 +1590,7 @@ $("addPlanBtn").addEventListener("click", () => {
   product.plans.push({ id: crypto.randomUUID(), pricingId: crypto.randomUUID(), label: "", months: 1, price: 0 });
   markDirty();
   renderPlans(product);
-  $("plans").lastElementChild.open = true;
+  $("plans").querySelector('.planRow:last-of-type').open = true;
   renderFormFields(product);
   renderProducts();
 });

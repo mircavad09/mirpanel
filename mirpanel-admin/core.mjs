@@ -1277,7 +1277,7 @@ export function patchAppSource(source, payload) {
         plan.stockSignature=signature(fresh);plan.stockContract=stockContract(plan);
       }
       if(plan.pricingId)continue;
-      const prior=old?.plans[index];
+      const prior=priorStock||old?.plans[index];
       const identity=p=>JSON.stringify([p.label??p.name??'',p.months,p.durationDays,p.durationMonths,p.duration_months,p.id]);
       if(prior&&identity(prior)===identity(plan)){if(prior.pricingId)plan.pricingId=prior.pricingId;}
       else plan.pricingId=randomUUID();
