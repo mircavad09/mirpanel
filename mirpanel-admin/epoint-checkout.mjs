@@ -73,7 +73,7 @@ export function ensureEpointCheckout(pool){
  return tables.get(pool);
 }
 export function epointCheckoutEnabled(env){
- return env.EPOINT_CHECKOUT_ENABLED==='true'&&!!env.EPOINT_PUBLIC_KEY?.trim()&&!!env.EPOINT_PRIVATE_KEY?.trim();
+ return (env.EPOINT_CHECKOUT_ENABLED??env.EPOINT_PRODUCT_CARD_ENABLED)==='true'&&!!env.EPOINT_PUBLIC_KEY?.trim()&&!!env.EPOINT_PRIVATE_KEY?.trim();
 }
 // These attestations are set only after Epoint confirms the merchant settings.
 export function epointMethods(env){
@@ -110,7 +110,7 @@ export async function startEpointCheckout(pool,user,body,{env=process.env,send=f
  const method=body?.method??'card';
  if(!['card','apple-pay','google-pay','m10','birbank'].includes(method))throw fail(400,'Ödəniş üsulu düzgün deyil.');
  if(!(purchaseId?epointPurchaseMethods(env):epointMethods(env))[method])throw fail(503,'Bu ödəniş üsulu hazırda əlçatan deyil.');
- const widget=['apple-pay','google-pay'].includes(method),wallet=['m10','birbank'].includes(method),boundWidget=widget&&(!!purchaseId||method==='google-pay');
+ const widget=['apple-pay','google-pay'].includes(method),wallet=['m10','birbank'].includes(method),boundWidget=widget;
  if(!user)throw fail(401,'Hesabınıza daxil olun.');
  if(!body||typeof body.requestId!=='string'||!uuid.test(body.requestId))throw fail(400,'Ödəniş identifikatoru düzgün deyil.');
  let purchase=null;
@@ -155,8 +155,8 @@ export async function startEpointCheckout(pool,user,body,{env=process.env,send=f
   if(!r.ok&&!wallet&&!(['error','failed'].includes(answer?.status)&&!answer.transaction&&!answer.payment?.transaction))throw Error('Provider transport');
   if(widget){const trace=providerRef(answer?.trace_id)?answer.trace_id:null;const code=/^[A-Za-z0-9_-]{1,50}$/.test(String(answer?.code??''))?String(answer.code):null;await pool.query('update mirpanel_community.epoint_checkout_requests set provider_trace=$2,provider_issue=$3 where id=$1',[id,trace,!r.ok?'Ödəniş pəncərəsi yaradılmadı · HTTP '+r.status+(code?' · kod '+code:'')+'; bank tutulması təsdiqlənməyib':null]);}
   if(boundWidget&&answer?.payment){const payment=answer.payment;if(payment.merchant_order_id!==orderId||Math.round(Number(payment.total)*100)!==cents)throw Error('Provider payment mismatch');answer={...answer,widget_url:payment.widget_url,transaction:payment.transaction};}
-  // Google top-ups need a payment-bound widget, not an untrackable generic URL.
-  if(method==='google-pay'&&!purchase&&answer?.status==='success'&&(!answer.payment||!providerRef(answer.transaction)))throw Error('Provider transaction missing');
+  // Both wallets need the persisted merchant-order/transaction-bound widget.
+  if(widget&&answer?.status==='success'&&(!answer.payment||!providerRef(answer.transaction)))throw Error('Provider transaction missing');
   if(wallet&&!r.ok){const opening=inspectWalletOpening(answer);await pool.query('update mirpanel_community.epoint_checkout_requests set candidate_transaction=$2,provider_trace=$3,provider_issue=$4 where id=$1',[id,opening.transaction,opening.trace,opening.issue||'provider_rejected']);throw fail(503,'Epoint cüzdan sorğusunu qəbul etmədi. Dəstəyə müraciət edin.');}
  }catch(error){if(error.status)throw error;throw fail(503,pendingMessage);}
  // Only a definite rejection without a provider transaction permits a new attempt.

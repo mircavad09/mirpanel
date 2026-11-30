@@ -7,7 +7,7 @@ import {verifyEpointResult,settleEpointResult} from '../mirpanel-admin/epoint-re
 import {paymentHistory} from '../mirpanel-admin/community/account-panel.mjs';
 
 const env={EPOINT_CHECKOUT_ENABLED:'true',EPOINT_PUBLIC_KEY:'synthetic-public',EPOINT_PRIVATE_KEY:'synthetic-private'};
-assert.equal(epointCheckoutEnabled({ ...env,EPOINT_CHECKOUT_ENABLED:'false' }),false);
+assert.equal(epointCheckoutEnabled({ ...env,EPOINT_CHECKOUT_ENABLED:'false' }),false);assert.equal(epointCheckoutEnabled({...env,EPOINT_CHECKOUT_ENABLED:undefined,EPOINT_PRODUCT_CARD_ENABLED:'true'}),true);assert.equal(epointCheckoutEnabled({...env,EPOINT_CHECKOUT_ENABLED:'false',EPOINT_PRODUCT_CARD_ENABLED:'true'}),false);
 const f=await shopFixture();
 try{
  await f.pool.query(await readFile(new URL('../mirpanel-admin/community/payment-history-number-migration.sql',import.meta.url),'utf8'));
@@ -86,11 +86,11 @@ try{
   await assert.rejects(settleEpointResult(pool,signed(msg)),{status:404});
   let calls=0;
   const config={env:wallets,send:async(url,request)=>{
-   calls++;assert.equal(url,method==='google-pay'?'https://epoint.az/api/1/token/payment':'https://epoint.az/api/1/token/widget');assert.equal(request.method,'POST');
+   calls++;assert.equal(url,'https://epoint.az/api/1/token/payment');assert.equal(request.method,'POST');
    const data=request.body.get('data');
    assert.equal(request.body.get('signature'),createHash('sha1').update(env.EPOINT_PRIVATE_KEY+data+env.EPOINT_PRIVATE_KEY).digest('base64'));
-   assert.deepEqual(JSON.parse(Buffer.from(data,'base64')),{public_key:env.EPOINT_PUBLIC_KEY,amount:2.51,order_id:msg.order_id,description:'MirPanel balans artırma',...(method==='google-pay'?{currency:'AZN',language:'az'}:{})});
-   return Response.json(method==='google-pay'?{status:'success',payment:{merchant_order_id:msg.order_id,total:2.51,transaction:msg.transaction,widget_url:'https://epoint.az/api/1/token/widget/test'}}:{status:'success',widget_url:'https://epoint.az/api/1/token/widget/test'});
+   assert.deepEqual(JSON.parse(Buffer.from(data,'base64')),{public_key:env.EPOINT_PUBLIC_KEY,amount:2.51,order_id:msg.order_id,description:'MirPanel balans artırma',currency:'AZN',language:'az'});
+   return Response.json({status:'success',payment:{merchant_order_id:msg.order_id,total:2.51,transaction:msg.transaction,widget_url:'https://epoint.az/api/1/token/widget/test'}});
   }};
   const widget=await startEpointCheckout(pool,'a',input,config);
   assert.deepEqual(widget,{state:'ready',widget:'https://epoint.az/api/1/token/widget/test'});
@@ -107,5 +107,5 @@ try{
   firstTx=msg.transaction;
  }
  assert.equal((await pool.query("select count(*)::int total from mirpanel_community.wallet_ledger where kind='topup_credit'")).rows[0].total,3);
- console.log('PASS: card regression and both wallet methods, no transaction at creation, signed matching, ownership, rejected mismatches, concurrent callbacks and payment history.');
+ console.log('PASS: card regression and both transaction-bound wallet methods, signed matching, ownership, rejected mismatches, concurrent callbacks and payment history.');
 }finally{await f.close();}

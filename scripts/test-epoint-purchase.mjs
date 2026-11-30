@@ -126,7 +126,7 @@ try{
  const bundle=await shop.checkout(req,owner,{items:bundleItems,mode:'epoint',epointMethod:'google-pay',requestId:id(),expectedTotalCents:1100,consentAccepted:true});
  eq(bundle.items.length,2);
  const bundleTx='synthetic_bundle_'+bundle.id;
- await startEpointCheckout(pool,'a',{method:'google-pay',requestId:bundle.id},{env,purchaseId:bundle.id,send:async()=>Response.json({status:'success',widget_url:'https://epoint.az/synthetic-bundle'})});
+ await startEpointCheckout(pool,'a',{method:'google-pay',requestId:bundle.id},{env,purchaseId:bundle.id,send:async()=>Response.json({status:'success',payment:{merchant_order_id:'mp_ep_'+bundle.id,total:11,transaction:bundleTx,widget_url:'https://epoint.az/synthetic-bundle'}})});
  await acceptEpointResult(pool,{id:bundle.id,status:'success',transaction:bundleTx,cents:1100,operationCode:'100'},{env,send:async()=>Response.json({status:'success',transaction:bundleTx,amount:11,code:'000',currency:'AZN',order_id:'mp_ep_'+bundle.id})});
  await drainEpointPurchases(pool,config);eq((await readEpointPayment(pool,'a',bundle.id)).status,'success');eq(await balance(),1500);
  eq((await pool.query('select sum(quantity)::int n from customer_order_deliveries where order_id=$1',[bundle.orderId])).rows[0].n,1);

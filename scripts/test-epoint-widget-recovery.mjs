@@ -8,7 +8,7 @@ const f=await shopFixture();
 try{
  const pool=f.pool,id=randomUUID(),transaction='te_synthetic_'+id;let creates=0,checks=0,bad=null,outcome='new';
  const send=async(url,options)=>{
-  if(!url.endsWith('/get-status')){creates++;return Response.json({status:'success',widget_url:'https://epoint.az/widget/synthetic'});}
+  if(!url.endsWith('/get-status')){creates++;return Response.json({status:'success',payment:{merchant_order_id:'mp_ep_'+id,total:6,transaction,widget_url:'https://epoint.az/widget/synthetic'}});}
   checks++;const request=JSON.parse(Buffer.from(options.body.get('data'),'base64'));assert.ok(request.transaction===transaction||request.order_id==='mp_ep_'+id);return Response.json({transaction,status:outcome,code:'000',order_id:bad==='order'?'mp_ep_wrong':'mp_ep_'+id,amount:bad==='amount'?'5.90':'6.00',...(bad==='currency'?{currency:'USD'}:{currency:'AZN'})});
  };
  const opts={env,send},due=()=>pool.query("update mirpanel_community.epoint_checkout_requests set next_check_at=clock_timestamp()-interval '1 second' where id=$1",[id]);
@@ -19,7 +19,7 @@ try{
  const left=(await pool.query('select customer_left_at,result_status from mirpanel_community.epoint_checkout_requests where id=$1',[id])).rows[0];assert.ok(left.customer_left_at);assert.equal(left.result_status,'new');
  assert.equal((await pool.query('select customer_left_at from mirpanel_community.epoint_checkout_requests where id=$1',[id])).rows[0].customer_left_at.toISOString(),left.customer_left_at.toISOString());
  checks=0;await reconcileEpoint(pool,id,{...opts,user:'b'});assert.equal(checks,0);
- for(bad of ['order','amount','currency']){await due();await assert.rejects(reconcileEpoint(pool,id,{...opts,user:'a'}),{status:409});assert.equal((await pool.query('select candidate_transaction from mirpanel_community.epoint_checkout_requests where id=$1',[id])).rows[0].candidate_transaction,null);}
+ for(bad of ['order','amount','currency']){await due();await assert.rejects(reconcileEpoint(pool,id,{...opts,user:'a'}),{status:409});assert.equal((await pool.query('select candidate_transaction from mirpanel_community.epoint_checkout_requests where id=$1',[id])).rows[0].candidate_transaction,transaction);}
  bad=null;await due();await reconcileEpoint(pool,id,{...opts,user:'a'});assert.equal((await readEpointCheckout(pool,'a',id)).status,'pending');
   await assert.rejects(requireResolvedEpoint(pool,'a',id,{...opts,purpose:'topup'}),{code:'PAYMENT_PREVIOUS_PENDING'});
  outcome='success';await due();const before=checks;
