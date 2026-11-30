@@ -63,7 +63,7 @@ export function emailConfirmation(pool,config,send,welcome){
    if(address===OWNER_EMAIL||(await c.query('select 1 from "user" where email=$1 and id<>$2',[address,u.id])).rowCount)throw problem('CONFLICT','Bu e-poçt ünvanı istifadə edilə bilməz.');
    const next={email:address,sent:r.sent,retryAt:r.retryAt};await set(c,u.id,next);return show(u,next);
   }))),
-  sendMirpanelEmail: endpoint('send',z.object({}),async ctx=>{
+  sendMirpanelEmail: endpoint('send',z.object({asyncDelivery:z.boolean().optional()}),async ctx=>{
    const otp=String(randomInt(1_000_000)).padStart(6,'0');
    const jobId=await locked(ctx,async(c,u,r)=>{
     pending(u);if(confirmationEmailProblem(r.email))throw problem('BAD_REQUEST',confirmationEmailProblem(r.email));if(show(u,r).retryAfter)throw problem('TOO_MANY_REQUESTS','Təkrar kod göndərmək üçün geri sayımın bitməsini gözləyin.',{code:'EMAIL_CODE_COOLDOWN',retryAfter:show(u,r).retryAfter});
@@ -73,7 +73,7 @@ export function emailConfirmation(pool,config,send,welcome){
     const previous=r.delivered&&r.expires>sent?{hash:r.hash,expires:r.expires,attempts:r.attempts,delivered:true,acceptedAt:r.acceptedAt,providerId:r.providerId}:{};
     await set(c,u.id,{email:r.email,sent,...previous,attempts:Number(r.attempts)||0,pendingHash:hash,pendingExpires:sent+validity,deliveryState:'queued'});return delivery.enqueue(c,{userId:u.id,address:r.email,sent,hash,expires:sent+validity,code:otp});
    });
-   if(config.backgroundCode){void delivery.wake();return ctx.json(await locked(ctx,(_c,u,r)=>show(u,r)));}
+   if(config.backgroundCode&&ctx.body.asyncDelivery===true){void delivery.wake();return ctx.json(await locked(ctx,(_c,u,r)=>show(u,r)));}
    await delivery.process(jobId);
    const result=await locked(ctx,(_c,u,r)=>({...show(u,r),code:r.deliveryCode}));
    if(['failed','uncertain','retry'].includes(result.deliveryState))throw problem(result.deliveryState==='retry'?'TOO_MANY_REQUESTS':'BAD_GATEWAY',result.deliveryState==='retry'?'Göndəriş gecikir. Sistem avtomatik yenidən cəhd edəcək.':result.deliveryState==='uncertain'?'Göndərişin nəticəsi təsdiqlənmədi. Məktub gəlibsə kodu daxil edin; yeni göndəriş üçün geri sayımı gözləyin.':'Kod göndərilə bilmədi. Yenidən cəhd edin.',{code:result.code,retryAfter:result.retryAfter});

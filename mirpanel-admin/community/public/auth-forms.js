@@ -105,7 +105,7 @@ function openVerification({pending,host,life,verificationApi,finish,readableErro
     }
     contents.append(grid);
    }
-   const send=button('',()=>{attempted=true;void run('send',{},send,draw);});
+   const send=button('',()=>{attempted=true;void run('send',{asyncDelivery:true},send,draw);});
    send.className=withCode?'auth-code-resend':'auth-code-primary';
    const end=Date.now()+Math.max(0,s.retryAfter||0)*1000,tick=()=>{const n=Math.max(0,Math.ceil((end-Date.now())/1000));if(!working)send.disabled=n>0||queued;send.textContent=(withCode?'Kodu yenidən göndər':attempted||s.retryAfter?'Kodu yenidən göndər':'Kod göndər')+(n?' · '+n+' san.':'');};
    send.disabled=end>Date.now();tick();if(end>Date.now())clock=setInterval(tick,250);
