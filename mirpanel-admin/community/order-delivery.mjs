@@ -177,6 +177,11 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
    costInput={confirmed:costInput.confirmed,purchaseSource:'epinby_manual',amount:q.amount,currency:q.currency,exchangeRate:q.exchangeRate,purchasedAt:o.previous_delivery?.cost_evidence?.purchasedAt||new Date().toISOString(),note:'Saxlanmış Epinby mayası ilə eyni alış təsdiqləndi.'};
   }
   const cost=manualOverride?manualCostEvidence(costInput,actor):null;
+  if(cost&&input.cost?.sameSavedQuote===true){
+   // Confirmation time is known; the separate manual purchase date is not.
+   cost.purchasedAt=null;cost.confirmedAt=o.previous_delivery?.cost_evidence?.confirmedAt||cost.enteredAt;
+   cost.quoteEvidence={source:policy.savedQuote.source,productId:policy.savedQuote.productId,checkedAt:policy.savedQuote.checkedAt||null};
+  }
   const previous=o.previous_delivery;
   if(previous){
    if(!sameManualCost(previous.cost_evidence,cost))throw fail(409,'Təkrar sorğunun maya məlumatı əvvəlkindən fərqlidir.');
