@@ -795,7 +795,13 @@ export function createPaymentSystem(options) {
     if (request.method === "GET" && url.pathname === "/api/admin/payment-costs") {
       if(!options.readyStockAllowed?.(request))throw Object.assign(Error('Maya yalnız səlahiyyətli adminə açıqdır.'),{status:403});
       response.setHeader('Cache-Control','private, no-store');
-      const catalog = await loadCatalog();
+      let catalog = await loadCatalog();
+      const productId=url.searchParams.get('productId');
+      if(productId!==null){
+        const product=catalog.products?.find(p=>String(p.id)===productId);
+        if(!product)throw Object.assign(Error('Məhsul tapılmadı.'),{status:404});
+        catalog={...catalog,products:[product]};
+      }
       const rows = await store.planCosts(catalog);
       json(response, 200, {
         rows,

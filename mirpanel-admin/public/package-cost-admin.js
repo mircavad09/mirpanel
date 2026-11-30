@@ -2,32 +2,45 @@
   'use strict';
   const rows=new Map(),drafts=new Map(),saving=new Set(),messages=new Map(),conflicts=new Set();
   const key=(product,id)=>JSON.stringify([String(product),String(id)]);
-  let pending,revision=0,loaded=false,lastLoaded=0;
+  const pending=new Map(),lastLoaded=new Map(),followups=new Map(),timers=new Map();
+  let revision=0,loaded=false;
   function preview(host){const row=rows.get(host.dataset.packageCost),draft=drafts.get(host.dataset.packageCost),body=host.closest('.packageBody');const panel=body?.querySelector('[data-package-profit]');if(panel)window.MirpanelPackageProfit?.paint(panel,body.querySelector('[data-field="price"]').value,draft?draft.value:row?.costAmount,{estimated:!!row?.costEvidence,draft:!!draft});}
-  function accept(result){
-    rows.clear();for(const row of result.rows||[])rows.set(key(row.productId,row.planId),row);
-    loaded=true;lastLoaded=Date.now();revision++;
+  function accept(result,{merge=false,bump=true}={}){
+    if(!merge)rows.clear();for(const row of result.rows||[])rows.set(key(row.productId,row.planId),row);
+    loaded=true;if(bump)revision++;
   }
-  async function load(force=false){
-    if(pending)return pending;
-    if(!force&&loaded&&Date.now()-lastLoaded<30000)return;
+  async function load(force=false,automatic=false){
+    const productId=document.querySelector('#plans')?.dataset.productId;
+    if(!productId)return;
+    if(pending.has(productId))return pending.get(productId);
+    if(!force&&Date.now()-(lastLoaded.get(productId)||0)<30000)return;
+    if(!automatic)followups.set(productId,0);
+    clearTimeout(timers.get(productId));timers.delete(productId);
     const generation=revision;
-    pending=api('/api/admin/payment-costs').then(result=>{if(generation===revision)accept(result);}).finally(()=>{pending=null;});
-    return pending;
+    const flight=api('/api/admin/payment-costs?productId='+encodeURIComponent(productId)).then(result=>{
+      if(generation!==revision)return;
+      accept(result,{merge:true,bump:false});lastLoaded.set(productId,Date.now());
+      const deferred=(result.rows||[]).some(r=>r.costEvidence?.reason==='Qiymət növbəti yoxlamada yenilənəcək.');
+      if(deferred&&(followups.get(productId)||0)<4){
+        followups.set(productId,(followups.get(productId)||0)+1);
+        timers.set(productId,setTimeout(()=>{timers.delete(productId);if(document.querySelector('#plans')?.dataset.productId!==productId)return;void load(true,true).then(paint).catch(error=>{for(const host of document.querySelectorAll('[data-package-cost]'))if(host.dataset.product===productId)messages.set(host.dataset.packageCost,error.message||'Maya yüklənmədi. Yenidən cəhd edin.');paint();});},1200));
+      }
+    }).finally(()=>{pending.delete(productId);});
+    pending.set(productId,flight);return flight;
   }
   function paint(){
     for(const host of document.querySelectorAll('[data-package-cost]')){
       const id=host.dataset.packageCost,row=rows.get(id),draft=drafts.get(id),input=host.querySelector('input'),button=host.querySelector('[data-cost-save]'),status=host.querySelector('[role=status]');
-      const supplier=!!row?.costEvidence;
+      const supplier=host.dataset.supplier==='true'||!!row?.costEvidence;
       input.disabled=!row||supplier||saving.has(id);
       if(document.activeElement!==input)input.value=draft?.value??(row?.costAmount??'');
       button.disabled=!row||supplier||!draft||saving.has(id)||conflicts.has(id);
       button.textContent=saving.has(id)?'Saxlanılır…':'Mayanı saxla';
       host.querySelector('[data-cost-reload]').hidden=!supplier&&!messages.has(id)&&!conflicts.has(id);
-      status.textContent=messages.get(id)||(supplier?`Təchizatçı mayası · ${row.costAmount??'məlum deyil'} AZN. Əl ilə dəyişdirilmir.`:!loaded?'Maya yüklənir…':!row?'Yeni paketin mayasını yazmaq üçün əvvəl məhsulu yayımlayın.':draft?'Maya dəyişib; hələ serverdə saxlanmayıb.':'Serverdə saxlanmış maya · AZN. Boş: qeyd edilməyib.');
+      status.textContent=messages.get(id)||(supplier?`Təchizatçı mayası · ${row?.costAmount??'məlum deyil'} AZN. Əl ilə dəyişdirilmir.`:!loaded?'Maya yüklənir…':!row?'Yeni paketin mayasını yazmaq üçün əvvəl məhsulu yayımlayın.':draft?'Maya dəyişib; hələ serverdə saxlanmayıb.':'Serverdə saxlanmış maya · AZN. Boş: qeyd edilməyib.');
       const summary=host.closest('.planRow').querySelector('[data-package-estimate]');if(summary)summary.textContent=row?.costAmount!=null?'Maya ≈ '+row.costAmount.replace('.',',')+' ₼':supplier?'Maya yoxlanmayıb':'';
       if(supplier){
-        const e=row.costEvidence,money=(v,precision=4)=>Number(v).toLocaleString('az-AZ',{minimumFractionDigits:2,maximumFractionDigits:precision}),time=v=>v?new Date(v).toLocaleString('az-AZ',{timeZone:'Asia/Baku',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'Yoxlanmayıb';
+        const e=row?.costEvidence||{reason:lastLoaded.has(host.dataset.product)?'Paketin maya məlumatı cavabda yoxdur. Yenidən yoxlayın.':'Epinby mayası yüklənir…'},money=(v,precision=4)=>Number(v).toLocaleString('az-AZ',{minimumFractionDigits:2,maximumFractionDigits:precision}),time=v=>v?new Date(v).toLocaleString('az-AZ',{timeZone:'Asia/Baku',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'Yoxlanmayıb';
         host.classList.add('supplierEstimate');host.querySelector('label').hidden=true;button.hidden=true;
         host.querySelector('[data-cost-reload]').textContent='Yenilə';
         host.querySelector('[data-supplier-cost]').hidden=false;
@@ -53,6 +66,7 @@
       const previewPanel=document.createElement('div');previewPanel.className='packageProfitPreview';previewPanel.dataset.packageProfit='';previewPanel.setAttribute('role','status');previewPanel.setAttribute('aria-live','polite');prices.append(previewPanel);
       body.querySelector('[data-field="price"]').addEventListener('input',()=>preview(host));
       const binding=plan.supplier||product.supplier;
+      host.dataset.supplier=String(binding?.provider==='epinby');host.dataset.product=String(product.id);
       if(binding?.provider==='epinby'&&plan.packageKind!=='subscription'&&['TOPUP','VOUCHER'].includes(binding.type)){
         const spec=document.createElement('div');spec.className='supplierPackageSpec';spec.dataset.supplierSpec='';spec.dataset.label=plan.label||'';
         spec.innerHTML='<label>'+ (binding.type==='VOUCHER'?'Nominal':'Miqdar və vahid')+'<input data-supplier-quantity readonly></label><label '+(binding.type!=='VOUCHER'?'hidden':'')+'>Nominal valyutası<input data-supplier-currency readonly></label><label '+(binding.type!=='VOUCHER'?'hidden':'')+'>Ölkə<input data-supplier-country readonly></label><small>SKU: '+Number(binding.productId)+' · '+binding.type+'</small>';
@@ -79,6 +93,6 @@
   }
   window.addEventListener('mirpanel:costs-saved',event=>{accept(event.detail);paint();});
   document.addEventListener('click',event=>{if(event.target.closest('.navBtn[data-view="products"]'))void load().then(paint).catch(()=>{});});
-  window.addEventListener('mirpanel:admin-logout',()=>{rows.clear();drafts.clear();messages.clear();conflicts.clear();loaded=false;revision++;paint();});
+  window.addEventListener('mirpanel:admin-logout',()=>{for(const timer of timers.values())clearTimeout(timer);timers.clear();lastLoaded.clear();followups.clear();rows.clear();drafts.clear();messages.clear();conflicts.clear();loaded=false;revision++;paint();});
   window.MirpanelPackageCosts={render};
 })();

@@ -1658,7 +1658,7 @@ th {
 #plans .packageProfitPreview>div{display:flex;flex-wrap:wrap;gap:4px 7px;align-items:baseline;min-width:0}
 #plans .packageProfitPreview>div:nth-child(3){justify-content:flex-end}
 #plans .packageProfitPreview span{color:#b9bdc0;overflow-wrap:anywhere}
-#plans .packageProfitPreview strong{font-size:15px;white-space:nowrap}
+#plans .packageProfitPreview strong{font-size:15px;white-space:normal;overflow-wrap:anywhere}
 #plans .packageProfitPreview .gain strong{color:#60dfa0}
 #plans .packageProfitPreview .loss strong{color:#ff858d}
 #plans .packageProfitPreview>small{grid-column:1/-1;color:#a3a7aa;font-size:11px;margin:0}
