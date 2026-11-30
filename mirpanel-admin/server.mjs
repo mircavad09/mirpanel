@@ -16,6 +16,7 @@ import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { extractAdminState, mergeAdminPayload, normalizeAdminPayload, patchAppSource } from "./core.mjs";
+import {decodeGithubFile} from './github-file.mjs';
 import {createApiIntegrations} from './api-integrations.mjs';
 import {createPaymentSecurity} from './payment-security.mjs';
 import {verifyEpointResult} from './epoint-result.mjs';
@@ -317,16 +318,13 @@ async function getRepoFile(filePath, ref = config.branch) {
     `/repos/${config.repo}/contents/${filePath}?ref=${encodeURIComponent(ref)}`
   );
 
-  return {
-    sha: file.sha,
-    source: Buffer.from(file.content.replace(/\n/g, ""), "base64").toString("utf8")
-  };
+  return decodeGithubFile(file,{github,repo:config.repo});
 }
 
 const bundledSource=fs.readFileSync(path.join(root,'../app.js'),'utf8');
 const catalogStorage=createCatalogStorage(process.env);
 let catalogEtag,catalogRemoteFile;
-async function fetchCurrentCatalog(){const result=await github(`/repos/${config.repo}/contents/app.js?ref=${encodeURIComponent(config.branch)}`,{catalogRead:true,headers:catalogEtag?{'If-None-Match':catalogEtag}:{}});if(result.notModified&&catalogRemoteFile)return {...catalogRemoteFile};const file=result.payload;const source=Buffer.from(file.content.replace(/\n/g,''),'base64').toString('utf8');if(gitBlob(source)!==file.sha)throw Error('CATALOG_INTEGRITY');extractAdminState(source);catalogEtag=result.etag;catalogRemoteFile={source,sha:file.sha};return {...catalogRemoteFile};}
+async function fetchCurrentCatalog(){const result=await github(`/repos/${config.repo}/contents/app.js?ref=${encodeURIComponent(config.branch)}`,{catalogRead:true,headers:catalogEtag?{'If-None-Match':catalogEtag}:{}});if(result.notModified&&catalogRemoteFile)return {...catalogRemoteFile};const file=await decodeGithubFile(result.payload,{github,repo:config.repo});extractAdminState(file.source);catalogEtag=result.etag;catalogRemoteFile=file;return {...catalogRemoteFile};}
 const runtimeCatalog=createRuntimeCatalog({fetchCurrent:fetchCurrentCatalog,extract:extractAdminState,bootstrap:{source:bundledSource,sha:gitBlob(bundledSource)},persistence:catalogStorage});
 await runtimeCatalog.start();
 async function getAppFile(options) {return runtimeCatalog.read(options);}
