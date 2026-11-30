@@ -23,7 +23,7 @@ main[data-method="apple-pay"]{padding:20px;max-width:32rem}main[data-method="app
 main[data-method="apple-pay"] [data-payment-info]{padding:12px 14px;background:#fff;color:#151515;border-radius:12px;font-size:14px}
 main[data-method="apple-pay"] [data-payment-info] p{margin:2px 0}main[data-method="apple-pay"] iframe{height:112px;border-radius:10px}
 main[data-method="apple-pay"] [data-apple-status]{text-align:center;font-size:14px;margin:10px 0 16px;color:#fff}
-main[data-method="apple-pay"] [data-payment-method-row],main[data-method="apple-pay"] [data-apple-retry],main[data-method="apple-pay"] [data-apple-result]{display:none!important}
+main[data-method="apple-pay"] [data-payment-method-row],main[data-method="apple-pay"] [data-apple-result]{display:none!important}
 [data-payment-back]{text-decoration:none;gap:8px}[data-payment-back] svg{width:20px;height:20px}a:focus-visible,button:focus-visible{outline:2px solid #ffda00;outline-offset:4px}
 @media(max-width:360px){main[data-method="apple-pay"]{padding:16px}main[data-method="apple-pay"] h1{font-size:1.2rem}}
 
@@ -33,7 +33,7 @@ main[data-method="apple-pay"] [data-payment-method-row],main[data-method="apple-
 <div data-payment-info><p data-apple-amount>Məbləğ yoxlanılır…</p><p data-payment-fee hidden>Əlavə komissiya: 0,00 AZN</p></div><img data-payment-mark src="/assets/wallet/methods/apple-pay-mark.svg" alt="Apple Pay" hidden>
 <div data-apple-widget></div><p role="status" data-apple-status>Ödəniş məlumatı yüklənir…</p><button type="button" data-apple-retry hidden>Yenidən cəhd et</button>
 <a href="/balans" data-payment-back><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m14 6-6 6 6 6M8 12h13"/></svg><span>Geri</span></a><a data-apple-result hidden>Ödənişin vəziyyəti</a><a data-apple-login hidden>Daxil ol</a>
-</main><script type="module" src="/community-assets/epoint-payment.js?v=checkout-verified-account-1"></script></html>`;
+</main><script type="module" src="/community-assets/epoint-payment.js?v=apple-opening-retry-20261201"></script></html>`;
 
   return new Response(request.method==='HEAD'?null:html,{headers:h});
  }
