@@ -21,11 +21,11 @@ export function topupFilter(input={},now=new Date()){
 export function tariffFee(cents,bps){return Number((BigInt(cents)*BigInt(bps)+5000n)/10000n);}
 export function finance(row){
  const gross=Number(row.gross_cents),credited=Number(row.credited_cents||0),refund=Number(row.refund_cents||0),actual=row.actual_fee_cents==null?null:Number(row.actual_fee_cents),feeRefund=Number(row.fee_refund_cents||0);
- const estimate=row.basis_points==null?null:tariffFee(gross,row.basis_points);const complete=row.payment_conflict?false:row.purpose==='purchase'?row.payment_confirmed===true&&!!row.settled_at&&!!row.provider_transaction:credited>0||row.payment_confirmed===true&&!!row.settled_at&&!!row.provider_transaction;const selected=complete?(actual??(row.saved_fee_cents==null?null:Number(row.saved_fee_cents))??estimate):null;const net=selected==null?null:gross-refund-selected+feeRefund;
+ const estimate=row.basis_points==null?null:tariffFee(gross,row.basis_points);const complete=row.payment_conflict?false:row.source==='manual-purchase'?row.manual_status==='approved'&&row.payment_confirmed===true:row.purpose==='purchase'?row.payment_confirmed===true&&!!row.settled_at&&!!row.provider_transaction:credited>0||row.payment_confirmed===true&&!!row.settled_at&&!!row.provider_transaction;const selected=complete?(actual??(row.saved_fee_cents==null?null:Number(row.saved_fee_cents))??estimate):null;const net=selected==null?null:gross-refund-selected+feeRefund;
  return {...row,purpose:row.purpose||'topup',payment_success:complete,wallet_compensation_cents:Number(row.wallet_compensation_cents||0),requested_cents:gross,approved_cents:complete&&credited?credited:null,submitted_at:row.created_at,decided_at:row.settled_at,gross_cents:gross,credited_cents:credited,refund_cents:refund,fee_refund_cents:feeRefund,actual_fee_cents:actual,estimated_fee_cents:complete?estimate:null,calculated_net_cents:complete&&estimate!=null?gross-refund-estimate:null,fee_cents:selected,fee_basis:selected==null?'unknown':actual!=null?'actual':'estimated',net_cents:net,status:complete?(refund>=gross?'refunded':refund>0?'partially_refunded':'completed'):row.status};
 }
 export function summarize(rows){
- const out={completedCount:0,grossCents:0,creditedCents:0,topupCents:0,purchaseCents:0,topupCount:0,purchaseCount:0,walletCompensationCents:0,conflictCount:0,duplicateReferences:0,unquantifiedReturnCount:0,
+ const out={completedCount:0,grossCents:0,creditedCents:0,topupCents:0,purchaseCents:0,topupCount:0,purchaseCount:0,manualCount:0,manualGrossCents:0,providerCount:0,providerGrossCents:0,walletCompensationCents:0,conflictCount:0,duplicateReferences:0,unquantifiedReturnCount:0,
   actualFeeCents:0,estimatedFeeCents:0,unknownFeeCount:0,actualCount:0,estimatedCount:0,refundCount:0,refundCents:0,feeRefundCents:0,knownNetCents:0,actualNetCents:0,estimatedNetCents:0,calculatedFeeCents:0,calculatedNetCents:0,calculatedGrossCents:0,uncalculatedGrossCents:0,unquantifiedReturnGrossCents:0,calculatedCount:0,uncalculatedCount:0};
  for(const r of rows){
   if(r.payment_conflict)out.conflictCount++;
@@ -33,6 +33,7 @@ export function summarize(rows){
   if(!r.payment_success)continue;
   if(r.provider_observed_status==='returned'&&!r.refund_cents){out.unquantifiedReturnCount++;out.unquantifiedReturnGrossCents+=r.gross_cents;}
   out.completedCount++;out.grossCents+=r.gross_cents;
+  if(r.source==='epoint'){out.providerCount++;out.providerGrossCents+=r.gross_cents;}else{out.manualCount++;out.manualGrossCents+=r.gross_cents;}
   if(r.purpose==='purchase'){out.purchaseCount++;out.purchaseCents+=r.gross_cents;}else{out.topupCount++;out.topupCents+=r.gross_cents;}
   if(r.estimated_fee_cents!=null){out.calculatedCount++;out.calculatedGrossCents+=r.gross_cents;out.calculatedFeeCents+=r.estimated_fee_cents;out.calculatedNetCents+=r.calculated_net_cents;}else{out.uncalculatedCount++;out.uncalculatedGrossCents+=r.gross_cents;}
   out.creditedCents+=r.credited_cents;out.walletCompensationCents+=r.wallet_compensation_cents;

@@ -80,11 +80,12 @@ export async function mountShop({root, call, alive}) {
     const grid=el('div',null,'topupFinanceGrid');
     for(const [name,value,note]of [
       ['Uğurlu ödəniş sayı',r.completedCount],['Ümumi ödəniş',money(r.grossCents)],['Balans artırmalarının məbləği',money(r.topupCents)],['Birbaşa məhsul ödənişləri',money(r.purchaseCents)],
-      [specific?'Komissiya — 3%':'Hesablanmış komissiya',covered?money(r.calculatedFeeCents):'Hesablanmır',partial?'3%-li üsullar üzrə':'' ],
+      [specific?'Komissiya — 3%':'Hesablanmış komissiya',covered?money(r.calculatedFeeCents):'Hesablanmır',partial?'Yalnız tarifi təsdiqlənmiş provayder əməliyyatları üzrə':'' ],
       ['Tarifi məlum ödənişlər',money(r.calculatedGrossCents),`${r.calculatedCount} əməliyyat`],
       ['Tarifi məlum olmayan ödənişlər',money(r.uncalculatedGrossCents),`${r.uncalculatedCount} əməliyyat; komissiya sıfır sayılmır`],
       [partial?'Tarifli hissənin hesablanmış qalığı':'Hesablanmış qalıq',covered?money(r.calculatedNetCents):'Hesablanmır',`İlkin məbləğ: ${money(r.calculatedGrossCents)}; yalnız sübutlu bank qaytarmaları çıxılır. Yekun bank hesablaşması deyil.` ],['Banka geri ödəniş — təsdiqlənmiş hissə',money(r.refundCents),r.unquantifiedReturnCount?`${r.unquantifiedReturnCount} returned əməliyyatın məbləği məlum deyil; bu cəmə daxil deyil`:'' ],['MirPanel balansına kompensasiya',money(r.walletCompensationCents)]
     ]){const cell=el('div');cell.append(el('small',name),el('strong',String(value)));if(note)cell.append(el('small',note));grid.append(cell);}
+    grid.append(el('p',`Epoint: ${r.providerCount} ödəniş · ${money(r.providerGrossCents)}. Əl ilə təsdiqlənmiş köçürmə: ${r.manualCount} · ${money(r.manualGrossCents)}. Əl ilə M10 köçürməsinə Epoint komissiyası tətbiq edilmir.`));
     const extra=el('details',null,'topupTechnical');extra.append(el('summary','Ətraflı'),el('p',data.refundNote));
     extra.append(el('p',`Faktiki komissiya: ${r.actualCount?money(r.actualFeeCents):'qeydə alınmayıb'} · Komissiya geri ödənişi: ${money(r.feeRefundCents)}`),el('p',`Tarifi olmayan ${r.uncalculatedCount} əməliyyatın komissiyası sıfır sayılmayıb; həmin hissə hesablanmış cəmlərə daxil deyil.`));if(r.unquantifiedReturnCount)report.append(el('p',`${r.unquantifiedReturnCount} ödəniş Epoint-də returned görünür; bankın qaytardığı dəqiq məbləğ ayrıca təsdiqlənməyib. Qalıq yekun hesablaşma deyil.`,'topupError'));
     report.append(grid,el('p','Komissiya göstərilən tarif üzrə, hər ödəniş üçün ayrıca qəpiyə yuvarlaqlaşdırılır.'+(partial?` ${r.uncalculatedCount} əməliyyatın tarifi yoxdur; həmin hissə komissiya və qalıq cəminə daxil deyil.`:'')),extra);if(r.conflictCount)report.append(el('p',`${r.conflictCount} əməliyyatda transaction əlaqəsi ziddiyyətlidir; yoxlanana qədər uğurlu cəmə daxil edilməyib.`,'topupError'));if(r.duplicateReferences)extra.append(el('p',`${r.duplicateReferences} təkrar transaction əlaqəsi ikinci dəfə hesablanmayıb.`));
@@ -199,11 +200,12 @@ export async function mountShop({root, call, alive}) {
     const status=el('span',t.source==='epoint'&&t.status==='completed'?'Uğurlu':labels[t.status]||'Naməlum status','topupStatus');status.dataset.status=t.status;
     const purchase=t.purpose==='purchase',paid=t.payment_success===true||!purchase&&t.credited_cents>0;
     left.append(identity(t));reference.append(el('small',purchase?'Səbət alışı':'Balans artımı','topupPurpose'));
-    if(purchase){reference.append(el('small','Əməliyyat №'+(t.display_number||'Hələ verilməyib'),'topupOperationNumber'));const order=el('a','Sifariş №'+t.order_code,'topupOperationNumber');order.href='/admin.html?'+new URLSearchParams({paymentOrder:t.order_code,orderId:t.order_id})+'#sifarisler';reference.append(order);}
+    if(purchase){if(t.source==='epoint')reference.append(el('small','Əməliyyat №'+(t.display_number||'Hələ verilməyib'),'topupOperationNumber'));const order=el('a','Sifariş №'+t.order_code,'topupOperationNumber');order.href='/admin.html?'+new URLSearchParams({paymentOrder:t.order_code,orderId:t.order_id})+'#sifarisler';reference.append(order);}
     else reference.append(el('small','Əməliyyat №'+(t.display_number||'Hələ verilməyib'),'topupOperationNumber'));
     const bank=typeof t.card_bank==='string'?t.card_bank.trim():'';
     const method=methodNames[t.method]||'Kartdan karta';
     methodGroup.append(el('span',method+(t.source!=='epoint'&&bank&&/^\d{4}$/.test(t.card_last4)?` · ${bank} •••• ${t.card_last4}`:''),'topupMethodLine'));
+    methodGroup.append(el('small',t.source==='epoint'?'Epoint — avtomatik təsdiq':'Əl ilə köçürmə — admin təsdiqi'));
     const created=time('Yaradılıb',t.created_at||t.submitted_at);created.className='topupCreated';times.append(created);
     if(paid&&t.settled_at){const completed=time('Ödəniş təsdiqlənib',t.settled_at);completed.className='topupCompleted';times.append(completed);}
     else times.append(el('span','Tamamlanıb: —','topupNotCompleted'));
@@ -234,7 +236,7 @@ export async function mountShop({root, call, alive}) {
       }
     }
 
-    if (t.source !== 'epoint' && t.status === "reviewing") {
+    if (t.source === 'card-to-card' && t.status === "reviewing") {
       const actions = el("div", null, "topupActions");
       const label = el("label", "Təsdiqlənəcək məbləğ (₼)");
       const amount = el("input");
