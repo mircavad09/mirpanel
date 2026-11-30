@@ -60,7 +60,7 @@ function checkoutLogin(){
 }
 async function checkoutVerification(){
  group=null;consentAccepted=false;paymentReady=false;
- const {requestEmailConfirmation}=await import('/community-assets/auth-forms.js?v=address-retention-20261130');
+ const {requestEmailConfirmation}=await import('/community-assets/auth-forms.js?v=code-queue-20261130');
  if(!closed)await requestEmailConfirmation({checkout:true,signal:life.signal,
   onVerified:()=>location.replace('/sebet'),onCancel:()=>location.replace('/sebet')});
 }

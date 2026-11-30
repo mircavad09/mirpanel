@@ -1,5 +1,5 @@
-import {createHmac,randomInt,randomUUID,timingSafeEqual} from 'node:crypto';
-import {authMailAttempt} from './auth-mail-telemetry.mjs';
+import {createHmac,randomInt,timingSafeEqual} from 'node:crypto';
+import {createCodeDelivery} from './code-delivery.mjs';
 import {APIError,createAuthEndpoint,getSessionFromCtx} from 'better-auth/api';
 import {setSessionCookie} from 'better-auth/cookies';
 import {z} from 'zod';
@@ -12,12 +12,13 @@ export const maskConfirmationEmail=address=>{const [local,domain]=String(address
 const email=z.string().trim().toLowerCase().email().max(254);
 const problem=(status,message,details={})=>new APIError(status,{message,...details});
 export function emailConfirmation(pool,config,send,welcome){
+ const delivery=config.codeDelivery||createCodeDelivery(pool,config.secret,send);
  const key=id=>'mirpanel-email-code:'+id;
  const digest=(id,address,otp)=>createHmac('sha256',config.secret).update(JSON.stringify(['email-confirmation',id,address,otp])).digest('hex');
  const set=(client,id,record)=>client.query(`insert into verification(id,identifier,value,"expiresAt") values($1,$1,$2,$3) on conflict(id) do update set value=excluded.value,"expiresAt"=excluded."expiresAt","updatedAt"=now()`,[key(id),JSON.stringify(record),new Date(Math.max(Date.now()+pendingLifetime,record.retryAt||0))]);
  const read=(client,id)=>client.query('select value from verification where id=$1 and "expiresAt">now()',[key(id)]).then(r=>r.rows[0]?JSON.parse(r.rows[0].value):null);
  const uncertain=r=>!!r?.pendingHash&&r.pendingExpires>Date.now()&&(r.deliveryState==='uncertain'||r.deliveryState==='sending'&&r.sent+cooldown<=Date.now());
- const show=(u,r)=>{const accepted=!!r?.delivered&&r.expires>Date.now(),unconfirmed=uncertain(r);return {email:r?.email||u.email,maskedEmail:maskConfirmationEmail(r?.email||u.email),codeSent:accepted,canVerify:accepted||unconfirmed,deliveryState:unconfirmed?'uncertain':r?.deliveryState||'idle',previousCodeValid:accepted&&r?.deliveryState!=='accepted',sendVersion:r?.delivered?(r.acceptedAt||r.sent):null,retryAfter:Math.max(0,Math.ceil((Math.max((r?.sent||0)+cooldown,r?.retryAt||0)-Date.now())/1000))};};
+ const show=(u,r)=>{const accepted=!!r?.delivered&&r.expires>Date.now(),unconfirmed=uncertain(r);return {email:r?.email||u.email,maskedEmail:maskConfirmationEmail(r?.email||u.email),codeSent:accepted,canVerify:accepted||unconfirmed,deliveryState:unconfirmed?'uncertain':r?.pendingExpires<=Date.now()&&['queued','retry','sending'].includes(r?.deliveryState)?'failed':r?.deliveryState||'idle',previousCodeValid:accepted&&r?.deliveryState!=='accepted',sendVersion:r?.delivered?(r.acceptedAt||r.sent):null,retryAfter:Math.max(0,Math.ceil((Math.max((r?.sent||0)+cooldown,r?.retryAt||0)-Date.now())/1000))};};
  async function locked(ctx,work){
   const session=await getSessionFromCtx(ctx,{disableCookieCache:true,disableRefresh:true});
   const id=session?.user?.id;
@@ -64,39 +65,19 @@ export function emailConfirmation(pool,config,send,welcome){
   }))),
   sendMirpanelEmail: endpoint('send',z.object({}),async ctx=>{
    const otp=String(randomInt(1_000_000)).padStart(6,'0');
-   const request=await locked(ctx,async(c,u,r)=>{
+   const jobId=await locked(ctx,async(c,u,r)=>{
     pending(u);if(confirmationEmailProblem(r.email))throw problem('BAD_REQUEST',confirmationEmailProblem(r.email));if(show(u,r).retryAfter)throw problem('TOO_MANY_REQUESTS','Təkrar kod göndərmək üçün geri sayımın bitməsini gözləyin.',{code:'EMAIL_CODE_COOLDOWN',retryAfter:show(u,r).retryAfter});
     if(r.email===OWNER_EMAIL||(await c.query('select 1 from "user" where email=$1 and id<>$2',[r.email,u.id])).rowCount)throw problem('CONFLICT','Bu e-poçt ünvanı istifadə edilə bilməz.');
     const sent=Date.now(),hash=digest(u.id,r.email,otp);
     // Keep the last accepted code usable until a replacement is accepted.
     const previous=r.delivered&&r.expires>sent?{hash:r.hash,expires:r.expires,attempts:r.attempts,delivered:true,acceptedAt:r.acceptedAt,providerId:r.providerId}:{};
-    await set(c,u.id,{email:r.email,sent,...previous,attempts:Number(r.attempts)||0,pendingHash:hash,pendingExpires:sent+validity,deliveryState:'sending'});return {userId:u.id,address:r.email,sent,hash};
+    await set(c,u.id,{email:r.email,sent,...previous,attempts:Number(r.attempts)||0,pendingHash:hash,pendingExpires:sent+validity,deliveryState:'queued'});return delivery.enqueue(c,{userId:u.id,address:r.email,sent,hash,expires:sent+validity,code:otp});
    });
-   console.info('COMMUNITY_EMAIL_CONFIRMATION',JSON.stringify({state:'sending',userId:request.userId,attemptAt:request.sent}));
-   const attemptId=randomUUID();await authMailAttempt(pool,attemptId,request.userId,'sending');
-   let receipt;
-   const isCurrent=async()=>{const r=await read(pool,request.userId);return r?.pendingHash===request.hash&&r.sent===request.sent&&r.pendingExpires>Date.now();};
-   try{receipt=await send('code',{user:{email:request.address},code:otp,isCurrent});}
-   catch(e){
-    const known=new Set(['AUTH_CONFIGURATION','TOKEN_REJECTED','TOKEN_TEMPORARY','SEND_RATE_LIMITED','SEND_REJECTED','SEND_RESULT_UNKNOWN','SEND_SUPERSEDED']);
-    const reason=known.has(e?.deliveryCode)?e.deliveryCode:'SEND_RESULT_UNKNOWN';
-    const state=['failed','retry'].includes(e?.deliveryDisposition)?'failed':'uncertain';
-    // Only an unknown send keeps the send lease: retrying it might duplicate mail.
-    // Explicit provider rejection keeps an older accepted code but adds no fake 60s wait.
-    const limited=reason==='SEND_RATE_LIMITED',wait=Math.max(limited||state==='uncertain'?cooldown:0,Number(e?.retryAfterMs)||0),retryAt=wait?Date.now()+wait:0;
-    await locked(ctx,async(c,u,r)=>{if(r.pendingHash===request.hash&&r.sent===request.sent){if(state==='failed'){delete r.pendingHash;delete r.pendingExpires;r.sent=r.acceptedAt||0;}r.deliveryState=state;r.deliveryCode=reason;if(Number.isInteger(e?.providerStatus))r.providerStatus=e.providerStatus;r.retryAt=retryAt;await set(c,u.id,r);}});
-    console.warn('COMMUNITY_EMAIL_CONFIRMATION',JSON.stringify({state,reason,userId:request.userId,attemptAt:request.sent,providerStatus:e?.providerStatus||null}));
-    await authMailAttempt(pool,attemptId,request.userId,state,{reason,providerStatus:Number.isInteger(e?.providerStatus)?e.providerStatus:null});
-    if(reason==='SEND_SUPERSEDED')throw problem('CONFLICT','Sorğu dəyişib və ya vaxtı bitib. Yeni kod istəyin.',{code:reason});
-    throw problem(limited?'TOO_MANY_REQUESTS':'BAD_GATEWAY',limited?'E-poçt xidməti göndəriş limitinə çatıb. Göstərilən gözləmə müddətindən sonra yenidən cəhd edin.':state==='uncertain'?'Göndərişin nəticəsi təsdiqlənmədi. Məktub gəlibsə kodu daxil edin; yeni göndəriş üçün geri sayımı gözləyin.':'Kod göndərilə bilmədi. Yenidən cəhd edin.',{code:reason,retryAfter:Math.max(0,Math.ceil((retryAt-Date.now())/1000))});
-   }
-   // Acceptance is recorded even if a newer request supersedes its code before
-   // the final user-state transaction. It is not proof of inbox delivery.
-   await authMailAttempt(pool,attemptId,request.userId,'accepted',{providerId:receipt?.id||null});
-   const result=await locked(ctx,async(c,u,r)=>{
-    pending(u);if(r.pendingHash!==request.hash||r.sent!==request.sent||r.pendingExpires<=Date.now())throw problem('CONFLICT','Sorğu dəyişib və ya vaxtı bitib. Yeni kod istəyin.');
-    const now=Date.now();r.hash=r.pendingHash;r.expires=r.pendingExpires;r.attempts=0;delete r.pendingHash;delete r.pendingExpires;r.delivered=true;r.deliveryState='accepted';if(typeof receipt?.id==='string')r.providerId=receipt.id;r.acceptedAt=now;r.sent=now;await set(c,u.id,r);return show(u,r);
-   });console.info('COMMUNITY_EMAIL_CONFIRMATION',JSON.stringify({state:'accepted',userId:request.userId,attemptAt:request.sent,providerId:receipt?.id||null}));return ctx.json(result);
+   if(config.backgroundCode){void delivery.wake();return ctx.json(await locked(ctx,(_c,u,r)=>show(u,r)));}
+   await delivery.process(jobId);
+   const result=await locked(ctx,(_c,u,r)=>({...show(u,r),code:r.deliveryCode}));
+   if(['failed','uncertain','retry'].includes(result.deliveryState))throw problem(result.deliveryState==='retry'?'TOO_MANY_REQUESTS':'BAD_GATEWAY',result.deliveryState==='retry'?'Göndəriş gecikir. Sistem avtomatik yenidən cəhd edəcək.':result.deliveryState==='uncertain'?'Göndərişin nəticəsi təsdiqlənmədi. Məktub gəlibsə kodu daxil edin; yeni göndəriş üçün geri sayımı gözləyin.':'Kod göndərilə bilmədi. Yenidən cəhd edin.',{code:result.code,retryAfter:result.retryAfter});
+   return ctx.json(result);
   }),
   finishMirpanelEmail: endpoint('verify',z.object({code:z.string().regex(/^\d{6}$/)}),async ctx=>{
    const result=await locked(ctx,async(c,u,r)=>{

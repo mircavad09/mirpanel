@@ -11,7 +11,7 @@ try{globalThis.fetch=async(url,o)=>{calls.push({url,o});if(url.endsWith('/token'
  await send('code',{user:{email:'recipient@example.test'},code:'001234'});
  await send('welcome',{user:{email:'recipient@example.test'}});
  const content=call=>{const msg=Buffer.from(JSON.parse(call.o.body).raw,'base64url').toString(),[header,body]=msg.split('\r\n\r\n');return{header,body:Buffer.from(body,'base64').toString()};};
- eq(content(calls.at(-2)).body.includes('001234'),true);
+ const codeRaw=Buffer.from(JSON.parse(calls.at(-2).o.body).raw,'base64url').toString(),codeParts=codeRaw.split('--mirpanel-welcome-alternative');eq(codeRaw.includes(Buffer.from('MirPanel təsdiq kodunuz').toString('base64')),true);eq(Buffer.from(codeParts[1].split('\r\n\r\n')[1],'base64').toString().includes('001234'),true);const codeHtml=Buffer.from(codeParts[2].split('\r\n\r\n')[1],'base64').toString();eq(codeHtml.includes('font-size:36px')&&codeHtml.includes('001234'),true);eq(/<img|<a /i.test(codeHtml),false);
  eq(content(calls.at(-1)).header.includes(Buffer.from('MirPanel-ə xoş gəlmisiniz!').toString('base64')),true);
  const welcomeParts=Buffer.from(JSON.parse(calls.at(-1).o.body).raw,'base64url').toString().split('--mirpanel-welcome-alternative');
  eq(Buffer.from(welcomeParts[1].split('\r\n\r\n')[1],'base64').toString().includes('https://mirpanel.com/balans'),true);

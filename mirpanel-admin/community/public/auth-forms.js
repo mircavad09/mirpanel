@@ -43,18 +43,18 @@ function signupDuplicateNotice(host){
  return dismiss;
 }
 function openVerification({pending,host,life,verificationApi,finish,readableError,afterSignup=false,checkout=false,created=false,onClose}){
- const dialog=el('dialog',{class:'auth-code-sheet','aria-labelledby':'authCodeTitle'});let working=false,clock,attempted=false;
-  const stop=()=>{clearInterval(clock);dialog.remove();};
+ const dialog=el('dialog',{class:'auth-code-sheet','aria-labelledby':'authCodeTitle'});let working=false,clock,poll,renderVersion=0,attempted=false,pollDeadline=Date.now()+10*60*1000;
+  const stop=()=>{clearInterval(clock);clearTimeout(poll);dialog.remove();};
   dialog.addEventListener('close',()=>{stop();onClose?.();},{once:true});
   life.signal.addEventListener('abort',stop,{once:true});
   const close=button('×',()=>{if(!working)dialog.close();});close.className='auth-code-close';close.setAttribute('aria-label','Bağla');
   const title=el('h2',{id:'authCodeTitle'}),feedback=el('p',{class:'auth-code-error',role:'alert'}),contents=el('div',{class:'auth-code-content'});
   dialog.append(close,el('div',{class:'auth-code-icon','aria-hidden':'true'},'✉'),title,contents,feedback);host.append(dialog);
   function draw(s,editing=false){
-   clearInterval(clock);contents.replaceChildren();feedback.textContent='';
+   const version=++renderVersion;clearInterval(clock);clearTimeout(poll);contents.replaceChildren();feedback.textContent='';
    const withCode=(s.codeSent||s.canVerify)&&!editing;
    title.textContent=editing?'E-poçtu dəyişin':withCode?'Kodu daxil edin':checkout||afterSignup?'Sifarişinizi tamamlamaq üçün e-poçtunuzu təsdiqləyin':'E-poçtunuzu təsdiqləyin';
-   const change=button('Ünvanı dəyiş',()=>{if(!working)draw(s,true);});change.className='auth-code-secondary';
+   const change=button('E-poçtu düzəlt',()=>{if(!working)draw(s,true);});change.className='auth-code-secondary';
    const address=el('div',{class:'auth-code-address'},el('div',{},el('small',{},s.codeSent?'Kod göndərilən e-poçt':'Seçilmiş e-poçt'),el('strong',{},s.maskedEmail||(()=>{const [a,d]=String(s.email||'').split('@');return d?a.slice(0,2)+'…@'+d:'…';})())),change);
    async function run(action,data,control,onSuccess){
     if(working)return;working=true;close.disabled=true;control.disabled=true;feedback.textContent='';let succeeded=false;
@@ -83,7 +83,8 @@ function openVerification({pending,host,life,verificationApi,finish,readableErro
     edit.append(input,save);edit.onsubmit=e=>{e.preventDefault();if(edit.reportValidity())void run('change',{email:input.value},save,draw);};contents.append(edit);if(dialog.open)input.focus();return;
    }
    if(afterSignup&&created)contents.append(el('p',{class:'auth-code-copy',role:'status'},'Hesabınız yaradılıb'));
-   contents.append(el('p',{class:'auth-code-copy'},s.deliveryState==='uncertain'&&withCode
+   const queued=['queued','retry','sending'].includes(s.deliveryState);
+   contents.append(el('p',{class:'auth-code-copy'},queued?'Kodun göndərişi davam edir. Nəticə avtomatik yoxlanılacaq. Əvvəlki qəbul edilmiş kodun vaxtı bitməyibsə, ondan istifadə edə bilərsiniz.':s.deliveryState==='failed'?(s.previousCodeValid?'Yeni kod göndərilə bilmədi. Əvvəlki qəbul edilmiş kodun vaxtı bitməyibsə, ondan istifadə edə bilərsiniz.':'Kod göndərilə bilmədi. Ünvanı yoxlayın və yenidən cəhd edin.'):s.deliveryState==='uncertain'&&withCode
     ?'Göndərişin nəticəsi təsdiqlənməyib. Məktub gəlibsə, kodu daxil edə bilərsiniz. Əvvəlki kodun vaxtı bitməyibsə, o da qüvvədədir. Yeni göndəriş üçün geri sayımı gözləyin.'
     :withCode
     ?'Kod göndərmə xidməti tərəfindən qəbul edildi. Gələnlər və Spam qovluqlarını yoxlayın. Kod 10 dəqiqə qüvvədədir. Təkrar istəmisinizsə, yalnız son uğurla göndərilmiş sorğunun kodunu yazın; məktubun göndərilmə vaxtına baxın. Məktub gəlmirsə, ünvanı və poçt qutusunda boş yeri yoxlayın.'
@@ -106,9 +107,10 @@ function openVerification({pending,host,life,verificationApi,finish,readableErro
    }
    const send=button('',()=>{attempted=true;void run('send',{},send,draw);});
    send.className=withCode?'auth-code-resend':'auth-code-primary';
-   const end=Date.now()+Math.max(0,s.retryAfter||0)*1000,tick=()=>{const n=Math.max(0,Math.ceil((end-Date.now())/1000));if(!working)send.disabled=n>0;send.textContent=(withCode?'Təkrar kod göndər':attempted||s.retryAfter?'Kodu yenidən göndər':'Kod göndər')+(n?' · '+n+' san.':'');};
+   const end=Date.now()+Math.max(0,s.retryAfter||0)*1000,tick=()=>{const n=Math.max(0,Math.ceil((end-Date.now())/1000));if(!working)send.disabled=n>0||queued;send.textContent=(withCode?'Təkrar kod göndər':attempted||s.retryAfter?'Kodu yenidən göndər':'Kod göndər')+(n?' · '+n+' san.':'');};
    send.disabled=end>Date.now();tick();if(end>Date.now())clock=setInterval(tick,250);
    contents.append(send);
+   if(queued){const pollUntil=pollDeadline;const check=async()=>{if(!dialog.open||life.signal.aborted||working)return;if(Date.now()>pollUntil){draw({...s,deliveryState:'failed',retryAfter:0,canVerify:false,codeSent:false});feedback.textContent='Kodun gözləmə müddəti bitdi. Yeni kod istəyin.';return;}try{const next=await verificationApi('status');if(version!==renderVersion||!dialog.open)return;if(next.verified){dialog.close();await finish();return;}if(next.email){if(next.email===s.email&&next.deliveryState===s.deliveryState&&next.sendVersion===s.sendVersion)return void(poll=setTimeout(check,2000));const keep=next.email===s.email&&next.sendVersion===s.sendVersion,values=keep?cells.map(c=>c.value):[],focus=keep?cells.indexOf(document.activeElement):-1;draw(next);const fresh=[...contents.querySelectorAll('.auth-code-grid input')];fresh.forEach((c,i)=>c.value=values[i]||'');const filled=values.findIndex(Boolean);if(filled>=0)fresh[filled]?.dispatchEvent(new Event('input',{bubbles:true}));if(focus>=0)fresh[focus]?.focus();return;}}catch{}poll=setTimeout(check,3000);};poll=setTimeout(check,2000);}
    if(withCode){confirm=button('Təsdiqlə',()=>void run('verify',{code:cells.map(c=>c.value).join('')},confirm,async()=>{dialog.close();await finish();}));confirm.className='auth-code-primary';confirm.disabled=true;contents.append(confirm);if(dialog.open)cells[0].focus();}
   }
   draw(pending);dialog.addEventListener('cancel',e=>{if(working)e.preventDefault();});dialog.showModal();dialog.querySelector('.auth-code-grid input')?.focus();

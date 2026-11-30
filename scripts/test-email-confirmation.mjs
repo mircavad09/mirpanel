@@ -3,12 +3,13 @@ import http from 'node:http';
 import fs from 'node:fs';
 import {generateKeyPairSync,sign} from 'node:crypto';
 import {shopFixture} from './shop-test-fixture.mjs';
+import {createCodeDelivery} from '../mirpanel-admin/community/code-delivery.mjs';
 import {maskConfirmationEmail} from '../mirpanel-admin/community/email-confirmation.mjs';
 import {makePublicAuth} from '../mirpanel-admin/community/public-auth.mjs';
 import {createWelcomeDelivery} from '../mirpanel-admin/community/welcome-delivery.mjs';
 import {handlePublicCommunity} from '../mirpanel-admin/community/public-service.mjs';
 import {proxyCommunity} from '../functions/_owner-community.js';
-import {chromium} from 'file:///C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+import {chromium,webkit} from 'file:///C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
 
 const fixture=await shopFixture(),pool=fixture.pool,mail=[],nativeFetch=globalThis.fetch;
 await pool.query(fs.readFileSync('mirpanel-admin/community/mail-queue-telemetry.sql','utf8'));
@@ -39,7 +40,7 @@ const origin='http://127.0.0.1:'+server.address().port,clientId='synthetic-googl
 let failCodeFor,codeFailure,uncertainFor;
 const send=async(kind,value)=>{if(kind==='code'&&value.user.email===failCodeFor){failCodeFor=null;throw codeFailure||Error('Synthetic provider failure');}mail.push({kind,...value});if(kind==='code'&&value.user.email===uncertainFor){uncertainFor=null;throw Object.assign(Error('Synthetic lost send response'),{deliveryCode:'SEND_RESULT_UNKNOWN',deliveryDisposition:'uncertain'});}return {id:'synthetic-accepted'};};
 const welcomeDelivery=createWelcomeDelivery(pool,send);
-const createAuth=()=>makePublicAuth(pool,{origin,clientId,secret:'synthetic-isolated-secret-32-characters',clientSecret:'synthetic-only'},send,welcomeDelivery);
+let codeQueue;const createAuth=()=>{codeQueue=createCodeDelivery(pool,'synthetic-isolated-secret-32-characters',send);return makePublicAuth(pool,{origin,clientId,secret:'synthetic-isolated-secret-32-characters',clientSecret:'synthetic-only',codeDelivery:codeQueue,backgroundCode:process.argv.includes('--queue-ui')},send,welcomeDelivery);};
 let auth=createAuth(),testClient=1;
 const password='Synthetic-Test-Only',record=(kind,address)=>mail.filter(m=>m.kind===kind&&m.user.email===address);
 const cookieJar=()=>new Map();
@@ -71,6 +72,14 @@ globalThis.fetch=(url,opts)=>{
 };
 let browser;
 try{
+ if(process.argv.includes('--queue-ui')){
+  for(const engine of [chromium,webkit]){browser=await engine.launch(engine===chromium?{executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'}:{});
+   for(const width of [320,390,430,1440]){testClient++;const jar=cookieJar(),address='synthetic-queue-'+engine.name()+width+'@gmail.com';const data={name:'Sintetik Hesab',firstName:'Sintetik',lastName:'Hesab',email:address,password,countryCode:'994',phone:'501234567',termsAccepted:true,registrationForm:true};assert.equal((await request(jar,'/api/auth/sign-up/email',data)).status,200);
+    failCodeFor=address;codeFailure={deliveryCode:'SEND_RATE_LIMITED',deliveryDisposition:'retry',retryAfterMs:10000};const ctx=await browser.newContext({viewport:{width,height:900}});await ctx.addCookies([...jar].map(([name,value])=>({name,value,url:origin})));const page=await ctx.newPage();await page.goto(origin+'/hesab?mode=login');await page.getByRole('button',{name:'Kod göndər',exact:true}).click();await page.getByText(/Kodun göndərişi davam edir/).waitFor();assert.equal(await page.locator('.auth-code-grid input').count(),0);assert.equal(await page.getByRole('button',{name:'E-poçtu düzəlt',exact:true}).isVisible(),true);
+    await codeQueue.wake();await pool.query(`update verification set value=jsonb_set(value::jsonb,'{nextAt}','0')::text where identifier='mirpanel-code/retry'`);codeFailure=null;await codeQueue.wake();await page.locator('.auth-code-grid').waitFor();assert.match(await page.locator('.auth-code-copy').last().innerText(),/xidməti tərəfindən qəbul edildi/);assert.equal(record('code',address).length,1);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);fs.mkdirSync('../../outputs/auth-code-20261130',{recursive:true});if(engine===chromium&&[390,1440].includes(width))await page.screenshot({path:'../../outputs/auth-code-20261130/accepted-'+width+'.png'});await ctx.close();console.log('PASS queued UI',engine.name(),width,'automatic recovery, one mail, masked recipient, no overflow');
+   }await browser.close();browser=null;
+  }
+ }
  if(process.argv.includes('--uncertain-delivery')){
   const baseData={name:'Sintetik Hesab',firstName:'Sintetik',lastName:'Hesab',password,countryCode:'994',phone:'501234567',termsAccepted:true,registrationForm:true};
   for(const domain of ['gmail.com','icloud.com']){
@@ -115,7 +124,7 @@ try{
    testClient++;const jar=cookieJar(),address='synthetic-screen-'+width+'@gmail.com',data={name:'Sintetik Hesab',firstName:'Sintetik',lastName:'Hesab',email:address,password,countryCode:'994',phone:'501234567',termsAccepted:true,registrationForm:true};
    assert.equal((await request(jar,'/api/auth/sign-up/email',data)).status,200);uncertainFor=address;assert.equal((await call(jar,'send')).status,502);
    const ctx=await browser.newContext({viewport:{width,height:850}});await ctx.addCookies([...jar].map(([name,value])=>({name,value,url:origin})));const page=await ctx.newPage();await page.goto(origin+'/hesab?mode=login');
-   await page.locator('.auth-code-grid').waitFor();assert.equal(await page.locator('.auth-code-grid input').count(),6);assert.equal(await page.getByRole('button',{name:'Ünvanı dəyiş',exact:true}).isVisible(),true);assert.equal(await page.locator('.auth-code-copy').last().innerText().then(t=>t.includes('nəticəsi təsdiqlənməyib')),true);assert.equal(await page.getByText('Kod göndərmə xidməti tərəfindən qəbul edildi.',{exact:true}).count(),0);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+   await page.locator('.auth-code-grid').waitFor();assert.equal(await page.locator('.auth-code-grid input').count(),6);assert.equal(await page.getByRole('button',{name:'E-poçtu düzəlt',exact:true}).isVisible(),true);assert.equal(await page.locator('.auth-code-copy').last().innerText().then(t=>t.includes('nəticəsi təsdiqlənməyib')),true);assert.equal(await page.getByText('Kod göndərmə xidməti tərəfindən qəbul edildi.',{exact:true}).count(),0);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
    fs.mkdirSync('outputs/registration-mail',{recursive:true});if([390,1440].includes(width))await page.screenshot({path:'outputs/registration-mail/uncertain-'+width+'.png'});
    await ctx.close();console.log('PASS uncertain confirmation UI:',width,'empty code inputs, address, truthful message, bounded retry and no overflow');
   }
@@ -138,7 +147,7 @@ try{
   assert.equal((await call(jar,'send')).status,429);
   const preserved=(await call(jar,'status'));assert.equal((await preserved.json()).codeSent,true);
   const preservedRow=(await pool.query(`select v.value::jsonb as value from verification v join "user" u on v.id='mirpanel-email-code:'||u.id where u.email=$1`,[address])).rows[0].value;
-  assert.equal(preservedRow.acceptedAt,row.acceptedAt);assert.equal(preservedRow.pendingHash,undefined);
+  assert.equal(preservedRow.acceptedAt,row.acceptedAt);assert.match(preservedRow.pendingHash,/^[a-f0-9]{64}$/);assert.equal(preservedRow.deliveryState,'retry');
   codeFailure=null;
   await expire(address,{expires:0});assert.equal((await call(jar,'verify',{code:oldCode})).status,400);
   await expire(address,{sent:0,retryAt:0});assert.equal((await call(jar,'send')).status,200);
@@ -205,7 +214,7 @@ try{
   assert.equal(await page.locator('.auth-code-address strong').innerText(),maskConfirmationEmail(address));
   assert.equal(record('code',address).length,0);
   await page.getByRole('button',{name:'Kod göndər',exact:true}).click();
-  await page.getByText('Kod göndərilə bilmədi.',{exact:false}).waitFor();
+  await page.locator('.auth-code-error').filter({hasText:'Kod göndərilə bilmədi.'}).waitFor();
   assert.equal(record('code',address).length,0);
   assert.equal(await page.locator('.auth-code-grid').count(),0);
   await expire(address,{sent:0});await page.reload();
@@ -217,7 +226,7 @@ try{
   console.log('PASS: failed verification start resumed without repeating signup; successful code returned to cart.');
   await context.close();
  }
- if(!process.argv.includes('--registration-recovery')&&!process.argv.includes('--delivery-errors')&&!process.argv.includes('--uncertain-delivery')){
+ if(!process.argv.includes('--queue-ui')&&!process.argv.includes('--registration-recovery')&&!process.argv.includes('--delivery-errors')&&!process.argv.includes('--uncertain-delivery')){
  for(const [width,domain] of [[320,'gmail.com'],[1440,'icloud.com']]){
   // Separate browser/IP scenarios must not consume each other's rate limit.
   testClient++;
@@ -304,7 +313,7 @@ try{
   const oldCode=record('code',old)[1].code,wrong=oldCode==='000000'?'000001':'000000';
   await page.locator('.auth-code-grid input').first().fill(wrong);await page.getByRole('button',{name:'Təsdiqlə',exact:true}).click();await page.getByText('Kod düzgün deyil.',{exact:true}).waitFor();
   await expire(old,{expires:0});const expired=await post('verify',{code:oldCode});assert.equal(expired.status(),400);assert.match((await expired.json()).message,/vaxtı bitib/);
-  await page.getByRole('button',{name:'Ünvanı dəyiş',exact:true}).click();await page.getByLabel('Yeni e-poçt ünvanı').fill(address);await page.getByRole('button',{name:'Yadda saxla'}).click();await page.getByText(maskConfirmationEmail(address),{exact:true}).waitFor();
+  await page.getByRole('button',{name:'E-poçtu düzəlt',exact:true}).click();await page.getByLabel('Yeni e-poçt ünvanı').fill(address);await page.getByRole('button',{name:'Yadda saxla'}).click();await page.getByText(maskConfirmationEmail(address),{exact:true}).waitFor();
   const stale=await post('verify',{code:oldCode});assert.equal(stale.status(),400);
   await expire(old,{sent:0});await reloadVerification();await page.getByRole('button',{name:'Kod göndər',exact:true}).click();await page.locator('.auth-code-grid').waitFor();
   const code=record('code',address)[0].code;await page.locator('.auth-code-grid input').first().evaluate((input,code)=>{const clipboardData=new DataTransfer();clipboardData.setData('text/plain',code);input.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData}));},code);

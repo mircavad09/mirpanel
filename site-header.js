@@ -36,7 +36,7 @@
   try {
     const pending = JSON.parse(sessionStorage.getItem('mirpanel:signup-confirmation'));
     if (pending?.path === location.pathname) {
-      import('/community-assets/auth-forms.js?v=address-retention-20261130')
+      import('/community-assets/auth-forms.js?v=code-queue-20261130')
         .then(module => module.resumeSignupConfirmation())
         .catch(() => {
           const notice = document.createElement('p');
