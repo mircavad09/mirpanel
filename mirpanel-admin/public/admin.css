@@ -1678,3 +1678,24 @@ th {
 .paymentOrderCardDetails .paymentFulfillmentActions{min-width:0;max-width:100%;width:100%}
 .paymentOrderCardDetails:has(.paymentOrderActions>ul):not([hidden]){grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 @media(max-width:650px){.paymentOrderCardDetails:has(.paymentOrderActions>ul):not([hidden]){grid-template-columns:minmax(0,1fr)}}
+
+/* Order identity and finance share available space; scoped to order cards. */
+.paymentOrderCardDetails:not([hidden]),.paymentOrderCardDetails:has(.paymentOrderActions>ul):not([hidden]){grid-template-columns:minmax(0,1fr) minmax(320px,.85fr);gap:18px;padding:12px 14px}
+.paymentOrderCardDetails>dl>div{grid-template-columns:105px minmax(0,1fr)}
+.paymentOrderCardDetails>dl>div:has(.paymentOrderArtwork){grid-template-columns:80px minmax(0,1fr)}
+.paymentOrderCardDetails>dl>div:has(.paymentOrderArtwork) dt>span{display:none}
+.paymentOrderCardDetails .paymentOrderArtwork{max-width:76px;margin:0}.paymentOrderCardDetails .paymentOrderArtworkUnit{max-width:76px;flex-basis:76px}
+.paymentOrderCustomer{font-size:17px;line-height:1.45;font-weight:750;color:#75baff;text-decoration:none}.paymentOrderCustomer:hover{text-decoration:underline}.paymentOrderCustomer:focus-visible{outline:2px solid #ffd400;outline-offset:3px}
+.paymentOrderFinance{min-width:0;max-width:100%;padding:12px;border:1px solid #333;border-radius:12px;background:#101010}
+.paymentOrderFinance dl.paymentOrderMoney{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;font-size:14px}
+.paymentOrderFinance dl.paymentOrderMoney>div{display:flex;flex-direction:column;gap:3px;min-width:0}.paymentOrderMoney dt{word-break:normal;overflow-wrap:normal;line-height:1.4}.paymentOrderMoney dd{font-size:16px;font-weight:750;font-variant-numeric:tabular-nums}.paymentOrderMoney>div:first-child dd{color:#ffda37}
+.paymentOrderCostButton{margin-top:12px!important}.paymentOrderFinance .paymentOrderActions{margin-top:10px}.paymentOrderFinance .paymentOrderActions>ul{font-size:12px;color:#aaa}.paymentOrderFinance .paymentFulfillmentActions{display:flex!important;flex-wrap:wrap;gap:6px!important}.paymentOrderFinance .btn{font-size:13px}
+.orderCostDialog{width:min(520px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:20px;border-radius:16px;overflow:auto}.orderCostDialog form{display:grid;gap:12px;min-width:0}.orderCostDialog h2{margin:0;font-size:22px}.orderCostDialog p{margin:0;line-height:1.5}.orderCostDialog label{display:grid;gap:5px;min-width:0}.orderCostDialog input,.orderCostDialog select,.orderCostDialog textarea{width:100%;min-width:0;box-sizing:border-box;font-size:14px}.orderCostDialog small{color:#aaa;line-height:1.5}.orderCostDialog details{border:1px solid #333;border-radius:10px;padding:10px}.orderCostDialog summary{cursor:pointer;color:#f3ce3b}.orderCostDialog details label{margin-top:10px}.orderCostDialog [hidden]{display:none!important}.orderCostDialog [data-current-cost]{font-size:14px;color:#b4d7aa;background:#141b13;padding:10px;border-radius:8px;overflow-wrap:anywhere}
+@media(max-width:950px){.paymentOrderCardDetails:not([hidden]),.paymentOrderCardDetails:has(.paymentOrderActions>ul):not([hidden]){grid-template-columns:minmax(0,1fr)}.paymentOrderFinance{width:100%;box-sizing:border-box}.paymentOrderCardDetails dl>div{grid-template-columns:95px minmax(0,1fr)}}
+@media(max-width:400px){.paymentOrderFinance dl.paymentOrderMoney{gap:10px}.paymentOrderMoney dt{font-size:13px}.orderCostDialog{padding:14px}.paymentOrderCustomer{font-size:16px}}
+
+.orderCostDialog,.orderCostDialog *{box-sizing:border-box}.orderCostDialog form>*{min-width:0;max-width:100%}.orderCostDialog [data-foreign]{min-width:0;max-width:100%}.orderCostDialog input[type=datetime-local]{appearance:none;-webkit-appearance:none;min-width:0;max-width:100%;width:100%;display:block}.orderCostDialog select{white-space:nowrap;text-overflow:ellipsis}.orderCostDialog textarea{resize:vertical}
+.orderCostDialog form,.orderCostDialog label{grid-template-columns:minmax(0,1fr)}
+.orderCostDialog label:has(select){overflow:hidden}.orderCostDialog label:has(select):focus-within{outline:2px solid #f1ce35;outline-offset:2px;border-radius:8px}
+
+.paymentOrderProductName{display:block;font-size:16px;line-height:1.4;color:#f4f4f4}.paymentOrderPackage{display:block;margin-top:3px;color:#bbc0c6}.paymentOrderCostEvidence{min-width:0;font-size:13px;color:#aaa}.paymentOrderCostEvidence summary{cursor:pointer;color:#c8bd90}.paymentOrderCostEvidence ul{padding-top:8px;overflow-wrap:anywhere}.orderCostDialog [data-selected-product]{overflow-wrap:anywhere;color:#eee;font-weight:650}
