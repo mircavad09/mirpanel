@@ -112,8 +112,8 @@ function productFinance(order, refundCents = 0, supplierLines) {
       const retained=quantity-(cancelled.get(index)||0);
       if(retained<=0){lineResults.push({line:detailsLine,retained:0,cost:0n,missing:false,estimated:false});continue;}
       let lineCost=0n,unknown=false,lineEstimated=false;
-      if(supplierLines.has(index)){
-        const units=supplierLines.get(index).filter(u=>u.state==='delivered');
+      const units=(supplierLines.get(index)||[]).filter(u=>u.state==='delivered');
+      if(units.length){
         const costs=units.map(u=>{
           const saved=u.supplier_charge??u.execution_quote;
           if(saved?.azn==null)unknown=true;
@@ -128,7 +128,9 @@ function productFinance(order, refundCents = 0, supplierLines) {
       }else if(line?.unitCost!=null){
         lineCost=exactMoney(line.unitCost)*BigInt(retained);
         lineEstimated=line.source==='estimate';
-      }else unknown=true;
+      }else if(length===1&&order.cost_price_snapshot!=null){
+        lineCost=exactMoney(order.cost_price_snapshot)*BigInt(retained)/BigInt(quantity);lineEstimated=order.cost_source==='backfilled_current_cost';
+      }else {unknown=true;evidence.push({lineIndex:index,costs:[{reason:'Faktiki alışın mayası və sifariş vaxtının maya nüsxəsi yoxdur.'}]});}
       knownExact+=lineCost;missing||=unknown;estimated||=lineEstimated;
       lineResults.push({line:detailsLine,retained,cost:lineCost,missing:unknown,estimated:lineEstimated});
     }

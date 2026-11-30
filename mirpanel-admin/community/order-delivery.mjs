@@ -1,3 +1,4 @@
+import {manualCostEvidence,sameManualCost} from './manual-cost-evidence.mjs';
 import {epinbyProgress} from './epinby-progress.mjs';
 import {queueManualSheetCustomerId} from './netflix-sheet-customer-id.mjs';
 import {roomCredentialData,roomPasswordMail} from './netflix-room-password.mjs';
@@ -167,12 +168,15 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
    throw fail(400,'Otaq adını və 4 rəqəmli otaq kodunu düzgün daxil edin.');
   if((email||password||roomName)&&quantity!==1)throw fail(400,'E-poçt və şifrəni hər vahid üçün ayrıca göndərin.');
   if(renewalCode(line)&&input.renewalApplied!==true)throw fail(400,'Əvvəl mövcud abunəliyin həqiqətən uzadıldığını təsdiqləyin.');
+  const cost=manualOverride?manualCostEvidence(input.cost,actor):null;
   const previous=o.previous_delivery;
   if(previous){
+   if(!sameManualCost(previous.cost_evidence,cost))throw fail(409,'Təkrar sorğunun maya məlumatı əvvəlkindən fərqlidir.');
    const saved=JSON.parse(security.decryptSecret(previous.message_cipher));
    if(previous.order_id!==id||previous.line_index!==line||previous.quantity!==quantity||(!productMessage&&saved.message!==message)||(saved.email||'')!==email||(saved.password||'')!==password||(saved.roomName||'')!==roomName||(saved.roomCode||'')!==roomCode)throw fail(409,'Əvvəlki sorğunun məlumatı fərqlidir.');
    stage('validation');if(!transaction)await db.query('commit');stage('commit');return {...view(),replayed:true};
   }
+  if(cost&&(o.cost_lines_snapshot?.[line]?.unitCost!=null&&o.cost_lines_snapshot[line].source!=='estimate'||!o.cost_lines_snapshot&&o.cost_price_snapshot!=null&&o.cost_source!=='backfilled_current_cost'))throw fail(409,'Sifarişin mövcud təsdiqlənmiş maya qeydi qorunur. Yeni maya hissəsini boş saxlayın.');
   if(o.fulfillment_cancellation)throw fail(409,'Qalan məhsullar ləğv edilib.');
   if(deliveryAccess&&deliveryAccess.lines.find(x=>x.index===line)?.allowed!==true)throw fail(409,deliveryAccess.lines.find(x=>x.index===line)?.reason||'Bu məhsul hazırda təhvil üçün əlçatan deyil.');
   if((await db.query("select to_regclass('mirpanel_community.seller_tasks') present")).rows[0].present){
@@ -195,7 +199,8 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
   }
   stage('validation');
   const record=await recordDelivery(db,security,actor,id,requestId,line,quantity,message,{email,password,roomName,roomCode});
-  if(manualOverride)await db.query("insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('admin',$1,'order.manual_delivery','order',$2,$3)",[actor,id,{requestId,line,productId:lines[line].productId,quantity,mode:input.mode,supplierStopped:!!manual[line].supplier?.willStop,costKnown:false}]);
+  if(cost)await db.query(`update ${D} set cost_evidence=$2 where id=$1 and cost_evidence is null`,[record.id,cost]);
+  if(manualOverride)await db.query("insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('admin',$1,'order.manual_delivery','order',$2,$3)",[actor,id,{requestId,line,productId:lines[line].productId,quantity,mode:input.mode,supplierStopped:!!manual[line].supplier?.willStop,costKnown:!!cost,...(cost?{costEvidence:cost}:{})}]);
   if(lines[line].productId==='netflix'&&!renewalCode(line)){
    await bindNetflixRoom(db,security,roomStockSecret,record.id,{email,password,roomName,roomCode},{installed:o.room_table,sales:o.room_sale_table});
    await queueManualSheetCustomerId(db,record.id,{installed:o.sheet_queue});

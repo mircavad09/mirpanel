@@ -437,7 +437,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       const filters = normalizeOrderListParams(input);
       const todayBounds = bakuDayBounds(filters.today);
       const financeView = ['today','all'].includes(filters.tab) && Boolean(orderRefunds);
-      const select = "id,checkout_snapshot,payment_source,payment_confirmed,fulfillment_cancellation,order_code,product_id,product_title,plan_id,plan_name,quantity,amount,currency,status,created_at,updated_at,approved_at,completed_at,duration_months,service_expires_on,expiry_notification_on,contacted_at,method_name_snapshot,method_last4_snapshot,sale_price_snapshot,cost_price_snapshot,profit_snapshot,profit_margin_snapshot,cost_source,cost_backfilled_at,receipt_path,receipt_deleted_at,payment_methods(display_name,last4,provider_name),payment_reservations(status,expires_at)";
+      const select = "id,checkout_snapshot,payment_source,payment_confirmed,fulfillment_cancellation,order_code,product_id,product_title,plan_id,plan_name,quantity,amount,currency,status,created_at,updated_at,approved_at,completed_at,duration_months,service_expires_on,expiry_notification_on,contacted_at,method_name_snapshot,method_last4_snapshot,sale_price_snapshot,cost_price_snapshot,profit_snapshot,profit_margin_snapshot,cost_source,cost_lines_snapshot,cost_backfilled_at,receipt_path,receipt_deleted_at,payment_methods(display_name,last4,provider_name),payment_reservations(status,expires_at)";
 
       const rangeStart = financeView
         ? (filters.dateFrom ? bakuDayBounds(filters.dateFrom).start : null)
@@ -695,8 +695,8 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
         },
         statistics: normalizeFinancialStatistics(statistics || { count: 0, revenue: 0, cost: 0, profit: 0, missingCostCount: 0, topProduct: "—", products: [], plans: [], days: [] }),
         reportScope:financeView?{listedCount:total,completedCount:statistics?.count||0,cancelledCount:statistics?.cancelledCount||0,pendingCount:matchedRows.filter(r=>!r.completed_at).length,dateField:'completion_or_cancellation',timeZone:'Asia/Baku'}:null,
-        missingCosts: reportOrders?[...reportOrders.values()].filter(r=>r.cost_price_snapshot==null&&r.costEvidence).slice(0,100).map(r=>({
-          orderCode:r.order_code,reasons:[...new Set(r.costEvidence.flatMap(line=>line.costs.map(cost=>cost.reason).filter(Boolean)))],
+        missingCosts: reportOrders?[...reportOrders.values()].filter(r=>r.cost_price_snapshot==null).slice(0,100).map(r=>({
+          orderCode:r.order_code,reasons:[...new Set(r.costEvidence?.flatMap(line=>line.costs.map(cost=>cost.reason).filter(Boolean))||['Sifariş vaxtının maya sübutu saxlanmayıb: '+r.product_title+' / '+r.plan_name])],
         })):[],
         appliedFilters: filters,
         filters: {

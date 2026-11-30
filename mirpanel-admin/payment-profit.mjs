@@ -70,6 +70,7 @@ export function catalogCostRows(catalog, savedCosts = [],supplierCosts=new Map()
       durationMonths: Number.isInteger(Number(plan.durationMonths ?? plan.months)) ? Number(plan.durationMonths ?? plan.months) : null,
       salePrice: metrics.sale,
       costAmount: metrics.cost,
+      costSource:evidence?'epinby_catalog_estimate':saved?.cost_amount!=null?'saved_package_cost':'unknown',
       profit: metrics.profit,
       margin: metrics.margin,
       updatedAt: evidence?evidence.checkedAt:saved?.updated_at || null,

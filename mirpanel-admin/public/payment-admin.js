@@ -221,7 +221,7 @@
       <div class="paymentOrderCardDetails" id="${detailId}"${expanded?'':' hidden'}>
       <dl>${order.externalPayment?`<div><dt>Elektron ödəniş</dt><dd>${escp(order.externalPayment.hold?'Ləğv müraciəti — təhvil dayandırılıb, geri ödəniş təsdiqlənməyib':order.externalPayment.issue?order.externalPayment.issue:order.externalPayment.state==='awaiting_stock'?'Ödənilib — stok və təhvil yoxlaması gözlənilir':order.paymentConfirmed?'Ödəniş təsdiqlənib':displayStatus==='rejected'?'Ödəniş uğursuz olub':displayStatus==='cancelled'?'Ödəniş ləğv edilib':'Gözləyir — provayder nəticəsi gözlənilir')}${order.paymentConfirmed&&order.externalPayment.feeCents!=null?` · Komissiya: ${escp(order.externalPayment.feeBasisPoints!=null?String(order.externalPayment.feeBasisPoints/100).replace('.',',')+'% · '+money(order.externalPayment.feeCents/100):order.externalPayment.feeBasis==='actual'?money(order.externalPayment.feeCents/100)+' · faktiki':'Tarif təsdiqlənməyib')}`:''}</dd></div>`:''}${order.supplierProgress?.reason?`<div><dt>Epinby</dt><dd>${escp(order.supplierProgress.reason)}</dd></div>`:""}<div><dt><span>Məhsul</span>${artworkMarkup(order)}</dt><dd><ul>${lines.map((line,index)=>`<li>${escp(line)}${order.remainingDelivery?.[index]!=null?` <small>· ${Number(order.remainingDelivery[index])} ədəd qalıb</small>`:''}${fields?`<div class="paymentOrderLineFields" data-order-line-fields="${index}"></div>`:''}</li>`).join('')}</ul></dd></div><div><dt>Ödəniş üsulu</dt><dd>${escp(method)}</dd></div><div><dt>Müştəri</dt><dd>${escp(customer)}</dd></div>${order.reportCost!==undefined?`<div><dt>Maya</dt><dd>${order.reportCost===null?'Maya məlum deyil':money(order.reportCost)+(order.reportEstimated?' · Təxmini':'')}</dd></div>`:''}${order.reportFee!==undefined?'<div><dt>Ödənilmiş məbləğ</dt><dd>'+money(order.amount)+'</dd></div><div><dt>Ödəniş komissiyası</dt><dd>'+money(order.reportFee)+'</dd></div><div><dt>Komissiyadan sonra</dt><dd>'+money(Number(order.reportRevenue??order.amount)-Number(order.reportFee))+'</dd></div><div><dt>Xalis mənfəət</dt><dd>'+(order.reportProfit===null?'Maya məlum deyil':money(order.reportProfit))+'</dd></div>':''}${order.cancellation?.reason?'<div><dt>Ləğv səbəbi</dt><dd style="white-space:pre-wrap">'+escp(order.cancellation.reason)+'</dd></div>':''}</dl>
       <div class="paymentOrderActions">
-        ${order.costEvidence?.length?`<ul aria-label="Təchizatçı maya qeydləri">${order.costEvidence.flatMap(line=>line.costs.map(cost=>`<li>${escp(lines[line.lineIndex]||'Epinby paketi')} · ${escp(supplierEvidence(cost))}</li>`)).join('')}</ul>`:''}
+        ${order.costEvidence?.length?`<ul aria-label="Alış mayası qeydləri">${order.costEvidence.flatMap(line=>line.costs.map(cost=>`<li>${escp(lines[line.lineIndex]||'Məhsul paketi')} · ${escp(supplierEvidence(cost))}</li>`)).join('')}</ul>`:''}
         <div class="paymentFulfillmentActions" style="display:grid;gap:8px">
         ${manage?'<button class="btn primary" type="button" data-order-delivery'+(deliveryEnabled?'':' disabled')+'>'+(fullyDelivered?'Tamamlanıb':'Təhvil et')+'</button>':''}
         ${manage && displayStatus==='preparing' && (order.deliveryAccess?.reason||order.externalPayment?.hold)?'<small role="status">'+escp(order.externalPayment?.hold?'Ləğv müraciətinə görə təhvil qəsdən dayandırılıb.':order.supplierProgress?.waitingBalance?'Avtomatik alış balans gözləyir. Başqa mənbədən təhvil üçün “Təhvil et” seçin.':order.deliveryAccess?.reason)+'</small>':''}
@@ -581,6 +581,7 @@
   function costKey(row) { return `${row.productId}:${row.planId}`; }
   function supplierEvidence(cost) {
     if(!cost||cost.azn==null)return cost?.reason||'Təchizatçı mayası təsdiqlənməyib.';
+    if(cost.source==='admin_actual'){const names={epinby_manual:'Epinby-dan əl ilə alış',ready_stock:'Hazır stok',manual:'Əl ilə alış',other:'Başqa mənbə'};return 'Adminin təsdiqlədiyi faktiki maya · '+(names[cost.purchaseSource]||'Alış')+' · '+cost.amount+' '+cost.currency+' × '+cost.exchangeRate+' = '+money(cost.azn)+' · Alış: '+dateTime(cost.purchasedAt)+' · Qeyd: '+dateTime(cost.enteredAt)+' · '+cost.enteredBy;}
     const source=cost.source==='supplier_charge'?'Epinby faktiki tutulma':cost.source==='execution_quote'?'Epinby icra qiyməti (təxmini)':'Epinby kataloq qiyməti';
     return source+' · '+cost.amount+' '+cost.currency+' × '+cost.exchangeRate+
       (cost.differenceAzn&&cost.differenceAzn!=='0'?' · İcra qiymətindən fərq: '+money(cost.differenceAzn):'');
@@ -620,11 +621,19 @@
     const saveAll = $p("paymentCostsSaveAll"); if (saveAll) saveAll.disabled = paymentState.costSaving || paymentState.costDirty.size === 0;
     const status = $p("paymentCostsStatus"); if (status) status.textContent = paymentState.costDirty.size ? `${paymentState.costDirty.size} yadda saxlanmamış dəyişiklik var.` : `${paymentState.costs.length} plan · Bütün dəyişikliklər yadda saxlanılıb.`;
   }
-  async function loadCosts() {
-    const status = $p("paymentCostsStatus"); if (status) status.textContent = "Maya dəyərləri yüklənir…";
-    const result = await paymentApi("/api/admin/payment-costs"); paymentState.costs = result.rows || []; paymentState.costDirty.clear();
-    const category = $p("paymentCostCategory"); if (category) category.innerHTML = '<option value="">Bütün kateqoriyalar</option>' + (result.categories || []).map((item) => `<option value="${escp(item)}">${escp(item)}</option>`).join("");
-    renderCosts();
+  let costsFlight=null,costFollowup=null;
+  async function loadCosts({automatic=false,attempt=0}={}) {
+    if(costsFlight)return costsFlight;clearTimeout(costFollowup);
+    const run=(async()=>{
+      const status=$p('paymentCostsStatus');if(status&&!automatic)status.textContent='Maya dəyərləri yüklənir…';
+      const result=await paymentApi('/api/admin/payment-costs'),prior=new Map(paymentState.costs.map(row=>[costKey(row),row]));
+      paymentState.costs=(result.rows||[]).map(row=>automatic&&paymentState.costDirty.has(costKey(row))?prior.get(costKey(row))||row:row);
+      if(!automatic)paymentState.costDirty.clear();
+      const category=$p('paymentCostCategory');if(category&&!automatic){const selected=category.value;category.innerHTML='<option value="">Bütün kateqoriyalar</option>'+(result.categories||[]).map(item=>'<option value="'+escp(item)+'">'+escp(item)+'</option>').join('');category.value=selected;}
+      renderCosts();
+      const deferred=paymentState.costs.some(row=>/növbəti yoxlamada|vaxt həddi/.test(row.costEvidence?.reason||''));
+      if(deferred&&attempt<12){const follow=()=>{const host=$p('paymentCostsList');if(!host?.getClientRects().length)return;if(document.activeElement?.matches('[data-payment-cost-input]')||document.querySelector('dialog[open]')){costFollowup=setTimeout(follow,1500);return;}void loadCosts({automatic:true,attempt:attempt+1}).catch(error=>{if(status)status.textContent=error.message||'Maya yenilənmədi. Yenidən cəhd edin.';});};costFollowup=setTimeout(follow,1500);}
+    })();costsFlight=run;try{return await run;}finally{if(costsFlight===run)costsFlight=null;}
   }
   window.addEventListener('mirpanel:costs-saved',event=>{
     const current=new Map(paymentState.costs.map(row=>[costKey(row),row]));

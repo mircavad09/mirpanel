@@ -65,3 +65,6 @@ drop trigger if exists enqueue_customer_payment_mail on public.payment_orders;
 create trigger enqueue_customer_payment_mail after insert or update of payment_confirmed,status on public.payment_orders
 for each row execute function mirpanel_community.enqueue_customer_payment_mail();
 commit;
+
+alter table mirpanel_community.customer_order_deliveries add column if not exists cost_evidence jsonb;
+comment on column mirpanel_community.customer_order_deliveries.cost_evidence is 'Admin-confirmed actual unit procurement cost, immutable delivery identity; never a live catalogue quote.';

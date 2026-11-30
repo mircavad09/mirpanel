@@ -63,16 +63,19 @@ export async function readCatalogCosts(db,catalog){
  return new Map((await db.query(`select supplier_product_id,cost from ${schema}epinby_catalog_costs where supplier_product_id=any($1::bigint[])`,[ids])).rows.map(r=>[Number(r.supplier_product_id),r.cost]));
 }
 export async function readEpinbyOrderCosts(db,ids){
- if(!ids.length||!(await db.query(`select exists(select 1 from pg_attribute where attrelid=to_regclass('mirpanel_community.epinby_order_units') and attname='supplier_charge' and not attisdropped) n`)).rows[0].n)return new Map();
- const rows=(await db.query(`select d.order_id,d.line_index,u.unit_index,u.state,u.execution_quote,u.supplier_charge
-  from ${schema}api_dispatches d left join ${schema}epinby_order_units u on u.dispatch_id=d.id
-  where d.order_id=any($1::uuid[]) and d.supplier_id='e91bb000-0000-4000-8000-000000000001' order by d.line_index,u.unit_index`,[ids])).rows;
- const orders=new Map();
- for(const row of rows){
-  if(!orders.has(row.order_id))orders.set(row.order_id,new Map());
-  const lines=orders.get(row.order_id);
-  if(!lines.has(row.line_index))lines.set(row.line_index,[]);
-  if(row.unit_index!=null)lines.get(row.line_index).push(row);
+ const orders=new Map();if(!ids.length)return orders;
+ const flags=(await db.query("select exists(select 1 from pg_attribute where attrelid=to_regclass('mirpanel_community.epinby_order_units') and attname='supplier_charge' and not attisdropped) supplier,to_regclass('mirpanel_community.customer_order_deliveries') is not null deliveries")).rows[0];
+ const add=row=>{if(!orders.has(row.order_id))orders.set(row.order_id,new Map());const lines=orders.get(row.order_id);if(!lines.has(row.line_index))lines.set(row.line_index,[]);if(row.unit_index!=null)lines.get(row.line_index).push(row);};
+ if(flags.supplier){
+  const rows=(await db.query(`select d.order_id,d.line_index,u.id unit_id,d.settings->>'productId' supplier_product_id,u.unit_index,u.state,u.execution_quote,u.supplier_charge,
+   ${flags.deliveries?"exists(select 1 from mirpanel_community.customer_order_deliveries delivered where delivered.id=u.id and delivered.order_id=d.order_id and delivered.line_index=d.line_index)":"false"} linked_delivery
+   from ${schema}api_dispatches d left join ${schema}epinby_order_units u on u.dispatch_id=d.id
+   where d.order_id=any($1::uuid[]) and d.supplier_id='e91bb000-0000-4000-8000-000000000001' order by d.line_index,u.unit_index`,[ids])).rows;
+  for(const row of rows)add({...row,...(row.linked_delivery?{state:'delivered',linkedBy:'delivery_identity'}:{})});
+ }
+ if(flags.deliveries){
+  const rows=(await db.query(`select d.order_id,d.line_index,d.id,d.quantity,to_jsonb(d)->'cost_evidence' cost from ${schema}customer_order_deliveries d where d.order_id=any($1::uuid[]) and jsonb_typeof(to_jsonb(d)->'cost_evidence')='object' order by d.delivered_at,d.id`,[ids])).rows;
+  for(const row of rows)for(let i=0;i<row.quantity;i++)add({order_id:row.order_id,line_index:row.line_index,unit_index:row.id+':'+i,state:'delivered',supplier_charge:row.cost,manual:true});
  }
  return orders;
 }
