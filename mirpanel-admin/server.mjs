@@ -1657,7 +1657,7 @@ const server = http.createServer(async (request, response) => {
         return json(response,200,await startEpointCheckout(pool,user,body));
       }catch(error){
         const status=Number.isInteger(error.status)&&error.status>=400&&error.status<=599?error.status:503;
-        return json(response,status,{error:error.status?error.message:'Epoint hazırda cavab vermir. Ödənişin vəziyyətini yoxlayın.'});
+        return json(response,status,{error:error.status?error.message:'Epoint hazırda cavab vermir. Ödənişin vəziyyətini yoxlayın.',...(['CHECKOUT_LOGIN_REQUIRED','CHECKOUT_EMAIL_UNVERIFIED'].includes(error.code)?{code:error.code}:{})});
       }
     }
     if(pathname==='/api/payments/epoint/result'){

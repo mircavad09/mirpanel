@@ -368,7 +368,7 @@ export function createPaymentSystem(options) {
     if (request.method === "GET" && url.pathname === "/api/payments/health") {
       await publicRate(request, "health", 60, 30);
       await store.publicMethods();
-      publicJson(request, response, 200, { ok:true, configured:true, database:true, storage:"private", registrationRequired:false, receiptCheck:"file-safety-only-v1", fileSafetyEngine:FILE_SAFETY_ENGINE, fileSafetyRuntime:{node:process.version,platform:process.platform,protocol:2}, contentChecked:false, ocrRequired:false });
+      publicJson(request, response, 200, { ok:true, configured:true, database:true, storage:"private", registrationRequired:true, receiptCheck:"file-safety-only-v1", fileSafetyEngine:FILE_SAFETY_ENGINE, fileSafetyRuntime:{node:process.version,platform:process.platform,protocol:2}, contentChecked:false, ocrRequired:false });
       return true;
     }
     if (request.method === "GET" && url.pathname === "/api/payments/methods") {
@@ -579,6 +579,7 @@ export function createPaymentSystem(options) {
       let browserOwnerHash=null;
       request.receiptStage='account_session';
       const accountUserId=options.accountForCheckout?await options.accountForCheckout(request):null;
+      if(options.accountForCheckout&&!accountUserId)throw Object.assign(Error('Sifarişi tamamlamaq üçün hesabınıza daxil olun.'),{status:401,code:'CHECKOUT_LOGIN_REQUIRED'});
       request.receiptStage='history_session';
       if(browserOrders.enabled){await browserOrders.ready();browserOwnerHash=browserOrders.read(request);if(!browserOwnerHash)throw Object.assign(Error('Ödəniş sessiyası yenilənməlidir. Kart seçimini yenidən açın.'),{status:409,code:'BROWSER_SESSION_REQUIRED'});}
       try {

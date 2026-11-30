@@ -49,11 +49,11 @@ function openVerification({pending,host,life,verificationApi,finish,readableErro
   life.signal.addEventListener('abort',stop,{once:true});
   const close=button('×',()=>{if(!working)dialog.close();});close.className='auth-code-close';close.setAttribute('aria-label','Bağla');
   const title=el('h2',{id:'authCodeTitle'}),feedback=el('p',{class:'auth-code-error',role:'alert'}),contents=el('div',{class:'auth-code-content'});
-  dialog.append(close,el('div',{class:'auth-code-icon','aria-hidden':'true'},'✉'),title,contents,feedback);host.append(dialog);
+  dialog.append(close,el('div',{class:'auth-code-icon','aria-hidden':'true'},'✉'),title,...(checkout?[el('p',{class:'auth-code-copy'},'Sifariş vermək üçün e-poçt ünvanınızı təsdiqləyin.')]:[]),contents,feedback);host.append(dialog);
   function draw(s,editing=false){
    clearInterval(clock);contents.replaceChildren();feedback.textContent='';
    const withCode=(s.codeSent||s.canVerify)&&!editing;
-   title.textContent=editing?'E-poçtu dəyişin':withCode?'Kodu daxil edin':checkout||afterSignup?'Sifarişinizi tamamlamaq üçün e-poçtunuzu təsdiqləyin':'E-poçtunuzu təsdiqləyin';
+   title.textContent=editing?'E-poçtu dəyişin':withCode?'Kodu daxil edin':checkout?'E-poçt təsdiqi':afterSignup?'Sifarişinizi tamamlamaq üçün e-poçtunuzu təsdiqləyin':'E-poçtunuzu təsdiqləyin';
    const change=button('Ünvanı dəyiş',()=>{if(!working)draw(s,true);});change.className='auth-code-secondary';
    const address=el('div',{class:'auth-code-address'},el('div',{},el('small',{},s.codeSent?'Kod göndərilən e-poçt':'Seçilmiş e-poçt'),el('strong',{},s.maskedEmail||(()=>{const [a,d]=String(s.email||'').split('@');return d?a.slice(0,2)+'…@'+d:'…';})())),change);
    async function run(action,data,control,onSuccess){
@@ -106,7 +106,7 @@ function openVerification({pending,host,life,verificationApi,finish,readableErro
    }
    const send=button('',()=>{attempted=true;void run('send',{},send,draw);});
    send.className=withCode?'auth-code-resend':'auth-code-primary';
-   const end=Date.now()+Math.max(0,s.retryAfter||0)*1000,tick=()=>{const n=Math.max(0,Math.ceil((end-Date.now())/1000));if(!working)send.disabled=n>0;send.textContent=(withCode?'Təkrar kod göndər':attempted||s.retryAfter?'Kodu yenidən göndər':'Kod göndər')+(n?' · '+n+' san.':'');};
+   const end=Date.now()+Math.max(0,s.retryAfter||0)*1000,tick=()=>{const n=Math.max(0,Math.ceil((end-Date.now())/1000));if(!working)send.disabled=n>0;send.textContent=(withCode?'Kodu yenidən göndər':attempted||s.retryAfter?'Kodu yenidən göndər':'Kod göndər')+(n?' · '+n+' san.':'');};
    send.disabled=end>Date.now();tick();if(end>Date.now())clock=setInterval(tick,250);
    contents.append(send);
    if(withCode){confirm=button('Təsdiqlə',()=>void run('verify',{code:cells.map(c=>c.value).join('')},confirm,async()=>{dialog.close();await finish();}));confirm.className='auth-code-primary';confirm.disabled=true;contents.append(confirm);if(dialog.open)cells[0].focus();}
