@@ -19285,7 +19285,7 @@ const DATA = {
       "category": "games",
       "image": "uploads/products/xbox_turkey-1796033024475-e75c94cc.png?v=1796033024475",
       "currency": "₼",
-      "title": "Xbox balans kodu — Türkiyə",
+      "title": "Xbox balans kodu (Türkiyə, TL)",
       "variant": "",
       "badge": "",
       "imageAlt": "Xbox balans kodu — Türkiyə",
@@ -19303,7 +19303,7 @@ const DATA = {
       "seoRelatedKeywords": "",
       "seoKeywords": "",
       "seoContent": "",
-      "seoUpdatedAt": "2026-11-30T10:42:32.928Z",
+      "seoUpdatedAt": "2026-11-30T10:55:53.907Z",
       "seoIndex": false,
       "includeInSitemap": false,
       "seoOgTitle": "",
@@ -19372,11 +19372,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_3179",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-3179",
-          "label": "Xbox Gift Card 300 TRY · XBOX TURKEY (API) · Kod",
+          "label": "300 TL",
           "months": 1,
-          "price": ""
+          "price": 11.45,
+          "regularPrice": 12.14
         },
         {
           "stockSignature": "e770fc21eafba01f02dd3ad2db6717b4c8cb731b988fcc123d76298e04781abf",
@@ -19398,11 +19399,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_8035",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-8035",
-          "label": "Xbox Gift Card 500 TRY · XBOX TURKEY (API) · Kod",
+          "label": "500 TL",
           "months": 1,
-          "price": ""
+          "price": 18.99,
+          "regularPrice": 20.24
         },
         {
           "stockSignature": "4960d2bd0446dce9f450548e70651252411f5f72a3ea4122eba85655b5952238",
@@ -19424,11 +19426,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_8036",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-8036",
-          "label": "Xbox Gift Card 1000 TRY · XBOX TURKEY (API) · Kod",
+          "label": "1000 TL",
           "months": 1,
-          "price": ""
+          "price": 36.99,
+          "regularPrice": 40.47
         },
         {
           "stockSignature": "bcb5f82c2209d0c994d8197bda6356337392d713ea54a194701ab5fd5b129517",
@@ -19450,11 +19453,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_8037",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-8037",
-          "label": "Xbox Gift Card 1500 TRY · XBOX TURKEY (API) · Kod",
+          "label": "1500 TL",
           "months": 1,
-          "price": ""
+          "price": 56.99,
+          "regularPrice": 60.7
         },
         {
           "stockSignature": "029712d91216786ca11c5ea2fb166e3eb2e1b12c7d1743229687684efa9ca535",
@@ -19476,11 +19480,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_8038",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-8038",
-          "label": "Xbox Gift Card 3000 TRY · XBOX TURKEY (API) · Kod",
+          "label": " 3000 TL",
           "months": 1,
-          "price": ""
+          "price": 114.44,
+          "regularPrice": 121.41
         },
         {
           "stockSignature": "7aa70698d2a2884139ac901a32180fe4fde1396f8bfa7e45476beedc0cff5c5d",
@@ -19502,11 +19507,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_8039",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-8039",
-          "label": "Xbox Gift Card 5000 TRY · XBOX TURKEY (API) · Kod",
+          "label": " 5000 TL",
           "months": 1,
-          "price": ""
+          "price": 188.99,
+          "regularPrice": 202.35
         },
         {
           "stockSignature": "d317b46109750b0df4fa64fba65a5f79de6a838c360196bc9758b98dfa5aba4e",
@@ -19528,11 +19534,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_8040",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-8040",
-          "label": "Xbox Gift Card 7500 TRY · XBOX TURKEY (API) · Kod",
+          "label": " 7500 TL",
           "months": 1,
-          "price": ""
+          "price": 283.99,
+          "regularPrice": 303.52
         },
         {
           "stockSignature": "cb721abfcd216c4efb0e410b98d821bc2c855ec1c636feb9928b4a6b7298161a",
@@ -19554,11 +19561,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_8041",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-8041",
-          "label": "Xbox Gift Card 10000 TRY · XBOX TURKEY (API) · Kod",
+          "label": " 10000 TL",
           "months": 1,
-          "price": ""
+          "price": 379.99,
+          "regularPrice": 404.7
         }
       ],
       "orderConfirmation": {
@@ -19583,7 +19591,7 @@ const DATA = {
       "category": "games",
       "image": "uploads/products/xbox_us-1796033033981-d1f0601c.png?v=1796033033981",
       "currency": "₼",
-      "title": "Xbox balans kodu — ABŞ",
+      "title": "Xbox balans kodu (ABŞ, USD)",
       "variant": "",
       "badge": "",
       "imageAlt": "Xbox balans kodu — ABŞ",
@@ -19601,7 +19609,7 @@ const DATA = {
       "seoRelatedKeywords": "",
       "seoKeywords": "",
       "seoContent": "",
-      "seoUpdatedAt": "2026-11-30T10:09:22.600Z",
+      "seoUpdatedAt": "2026-11-30T10:55:53.907Z",
       "seoIndex": false,
       "includeInSitemap": false,
       "seoOgTitle": "",
