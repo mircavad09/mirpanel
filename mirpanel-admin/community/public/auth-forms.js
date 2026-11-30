@@ -55,7 +55,7 @@ function openVerification({pending,host,life,verificationApi,finish,readableErro
    const withCode=(s.codeSent||s.canVerify)&&!editing;
    title.textContent=editing?'E-poçtu dəyişin':withCode?'Kodu daxil edin':checkout||afterSignup?'Sifarişinizi tamamlamaq üçün e-poçtunuzu təsdiqləyin':'E-poçtunuzu təsdiqləyin';
    const change=button('Ünvanı dəyiş',()=>{if(!working)draw(s,true);});change.className='auth-code-secondary';
-   const address=el('div',{class:'auth-code-address'},el('div',{},el('small',{},s.codeSent?'Kod göndərilən e-poçt':'Seçilmiş e-poçt'),el('strong',{},s.email)),change);
+   const address=el('div',{class:'auth-code-address'},el('div',{},el('small',{},s.codeSent?'Kod göndərilən e-poçt':'Seçilmiş e-poçt'),el('strong',{},s.maskedEmail||(()=>{const [a,d]=String(s.email||'').split('@');return d?a.slice(0,2)+'…@'+d:'…';})())),change);
    async function run(action,data,control,onSuccess){
     if(working)return;working=true;close.disabled=true;control.disabled=true;feedback.textContent='';let succeeded=false;
     try{const response=await verificationApi(action,data);succeeded=true;if(dialog.open)await onSuccess(response);}

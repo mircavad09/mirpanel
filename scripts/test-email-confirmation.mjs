@@ -3,6 +3,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import {generateKeyPairSync,sign} from 'node:crypto';
 import {shopFixture} from './shop-test-fixture.mjs';
+import {maskConfirmationEmail} from '../mirpanel-admin/community/email-confirmation.mjs';
 import {makePublicAuth} from '../mirpanel-admin/community/public-auth.mjs';
 import {createWelcomeDelivery} from '../mirpanel-admin/community/welcome-delivery.mjs';
 import {handlePublicCommunity} from '../mirpanel-admin/community/public-service.mjs';
@@ -96,7 +97,11 @@ try{
    assert.equal((await request(changedJar,'/api/auth/sign-up/email',{...baseData,email:changed})).status,200);
    uncertainFor=changed;await call(changedJar,'send');const stale=record('code',changed).at(-1).code;
    assert.equal((await call(changedJar,'change',{email:'  NEW-ADDRESS@'+domain.toUpperCase()+'  '})).status,200);
+   const retained=(await pool.query(`select "expiresAt" from verification where id='mirpanel-email-code:'||(select id from "user" where email=$1)`,[changed])).rows[0];
+   assert(new Date(retained.expiresAt)-Date.now()>29*86400_000,'Chosen address must outlive the one-hour delivery record, while OTP expiry remains separate');
+   auth=createAuth();
    status=await (await call(changedJar,'status')).json();assert.equal(status.email,'new-address@'+domain);assert.equal(status.canVerify,false);assert.equal((await call(changedJar,'verify',{code:stale})).status,400);
+   assert.equal(status.maskedEmail,'ne…@'+domain);
    await expire(changed,{sent:0,retryAt:0});uncertainFor='new-address@'+domain;await call(changedJar,'send');const uncertainCode=record('code','new-address@'+domain).at(-1).code;
    const wrong=uncertainCode==='000000'?'111111':'000000';for(let n=0;n<5;n++)assert.equal((await call(changedJar,'verify',{code:wrong})).status,400);
    assert.equal((await call(changedJar,'verify',{code:uncertainCode})).status,400);
@@ -152,7 +157,7 @@ try{
    await page.getByRole('button',{name:'Mövcud hesabın təsdiqinə davam et',exact:true}).waitFor();
    await page.getByRole('button',{name:'Mövcud hesabın təsdiqinə davam et',exact:true}).click();
    await page.locator('.auth-code-grid').waitFor();
-   assert.equal(await page.locator('.auth-code-address strong').innerText(),address);
+   assert.equal(await page.locator('.auth-code-address strong').innerText(),maskConfirmationEmail(address));
    assert.equal((await pool.query('select count(*)::int as n from "user" where email=$1',[address])).rows[0].n,1);
    await context.close();
   }
@@ -197,7 +202,7 @@ try{
   await page.waitForURL('**/sebet');
   await page.getByRole('heading',{name:'Sifarişinizi tamamlamaq üçün e-poçtunuzu təsdiqləyin'}).waitFor();
   assert.equal(signupCalls,1);
-  assert.equal(await page.locator('.auth-code-address strong').innerText(),address);
+  assert.equal(await page.locator('.auth-code-address strong').innerText(),maskConfirmationEmail(address));
   assert.equal(record('code',address).length,0);
   await page.getByRole('button',{name:'Kod göndər',exact:true}).click();
   await page.getByText('Kod göndərilə bilmədi.',{exact:false}).waitFor();
@@ -278,7 +283,7 @@ try{
   await cells.first().fill('12345');assert.equal(await confirm.isEnabled(),false);
   await cells.last().fill('6');assert.equal(await confirm.isEnabled(),true);
   assert.equal(await confirm.evaluate(el=>getComputedStyle(el).color),'rgb(0, 0, 0)');
-  assert.equal(await page.locator('.auth-code-address strong').innerText(),old);
+  assert.equal(await page.locator('.auth-code-address strong').innerText(),maskConfirmationEmail(old));
   assert.equal(record('verify',old).length,0);assert.equal(record('code',old).length,1);
   const duplicate=await request(cookieJar(),'/api/auth/sign-up/email',{name:'Sintetik Hesab',email:old,password});
   assert.equal(duplicate.status,409);const duplicateBody=await duplicate.json();assert.equal(duplicateBody.code,'REGISTRATION_EMAIL_EXISTS');assert.equal(duplicateBody.message,'Bu e-poçt ünvanı ilə artıq hesab yaradılıb.');
@@ -299,7 +304,7 @@ try{
   const oldCode=record('code',old)[1].code,wrong=oldCode==='000000'?'000001':'000000';
   await page.locator('.auth-code-grid input').first().fill(wrong);await page.getByRole('button',{name:'Təsdiqlə',exact:true}).click();await page.getByText('Kod düzgün deyil.',{exact:true}).waitFor();
   await expire(old,{expires:0});const expired=await post('verify',{code:oldCode});assert.equal(expired.status(),400);assert.match((await expired.json()).message,/vaxtı bitib/);
-  await page.getByRole('button',{name:'Ünvanı dəyiş',exact:true}).click();await page.getByLabel('Yeni e-poçt ünvanı').fill(address);await page.getByRole('button',{name:'Yadda saxla'}).click();await page.getByText(address,{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Ünvanı dəyiş',exact:true}).click();await page.getByLabel('Yeni e-poçt ünvanı').fill(address);await page.getByRole('button',{name:'Yadda saxla'}).click();await page.getByText(maskConfirmationEmail(address),{exact:true}).waitFor();
   const stale=await post('verify',{code:oldCode});assert.equal(stale.status(),400);
   await expire(old,{sent:0});await reloadVerification();await page.getByRole('button',{name:'Kod göndər',exact:true}).click();await page.locator('.auth-code-grid').waitFor();
   const code=record('code',address)[0].code;await page.locator('.auth-code-grid input').first().evaluate((input,code)=>{const clipboardData=new DataTransfer();clipboardData.setData('text/plain',code);input.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData}));},code);

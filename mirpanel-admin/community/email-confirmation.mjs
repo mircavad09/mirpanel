@@ -7,16 +7,17 @@ import {requireAllowed} from './group-control.mjs';
 import {confirmationEmailProblem} from './auth-form-policy.mjs';
 import {OWNER_EMAIL} from './owner-auth.mjs';
 
-const validity=10*60_000,cooldown=60_000;
+const validity=10*60_000,cooldown=60_000,pendingLifetime=30*86400_000;
+export const maskConfirmationEmail=address=>{const [local,domain]=String(address||'').split('@');return domain?local.slice(0,Math.min(2,local.length))+'…@'+domain:'…';};
 const email=z.string().trim().toLowerCase().email().max(254);
 const problem=(status,message,details={})=>new APIError(status,{message,...details});
 export function emailConfirmation(pool,config,send,welcome){
  const key=id=>'mirpanel-email-code:'+id;
  const digest=(id,address,otp)=>createHmac('sha256',config.secret).update(JSON.stringify(['email-confirmation',id,address,otp])).digest('hex');
- const set=(client,id,record)=>client.query(`insert into verification(id,identifier,value,"expiresAt") values($1,$1,$2,$3) on conflict(id) do update set value=excluded.value,"expiresAt"=excluded."expiresAt","updatedAt"=now()`,[key(id),JSON.stringify(record),new Date(Math.max(Date.now()+3600_000,record.retryAt||0))]);
+ const set=(client,id,record)=>client.query(`insert into verification(id,identifier,value,"expiresAt") values($1,$1,$2,$3) on conflict(id) do update set value=excluded.value,"expiresAt"=excluded."expiresAt","updatedAt"=now()`,[key(id),JSON.stringify(record),new Date(Math.max(Date.now()+pendingLifetime,record.retryAt||0))]);
  const read=(client,id)=>client.query('select value from verification where id=$1 and "expiresAt">now()',[key(id)]).then(r=>r.rows[0]?JSON.parse(r.rows[0].value):null);
  const uncertain=r=>!!r?.pendingHash&&r.pendingExpires>Date.now()&&(r.deliveryState==='uncertain'||r.deliveryState==='sending'&&r.sent+cooldown<=Date.now());
- const show=(u,r)=>{const accepted=!!r?.delivered&&r.expires>Date.now(),unconfirmed=uncertain(r);return {email:r?.email||u.email,codeSent:accepted,canVerify:accepted||unconfirmed,deliveryState:unconfirmed?'uncertain':r?.deliveryState||'idle',previousCodeValid:accepted&&r?.deliveryState!=='accepted',sendVersion:r?.delivered?(r.acceptedAt||r.sent):null,retryAfter:Math.max(0,Math.ceil((Math.max((r?.sent||0)+cooldown,r?.retryAt||0)-Date.now())/1000))};};
+ const show=(u,r)=>{const accepted=!!r?.delivered&&r.expires>Date.now(),unconfirmed=uncertain(r);return {email:r?.email||u.email,maskedEmail:maskConfirmationEmail(r?.email||u.email),codeSent:accepted,canVerify:accepted||unconfirmed,deliveryState:unconfirmed?'uncertain':r?.deliveryState||'idle',previousCodeValid:accepted&&r?.deliveryState!=='accepted',sendVersion:r?.delivered?(r.acceptedAt||r.sent):null,retryAfter:Math.max(0,Math.ceil((Math.max((r?.sent||0)+cooldown,r?.retryAt||0)-Date.now())/1000))};};
  async function locked(ctx,work){
   const session=await getSessionFromCtx(ctx,{disableCookieCache:true,disableRefresh:true});
   const id=session?.user?.id;
