@@ -455,6 +455,7 @@ function netflixScreen(animation,create){
  // Customer-facing presentation only; never infer delivery from stock or approval.
  function orderPresentation(o,items){
   const payment=o.payment?.state;
+  if(payment==='expired'&&o.paymentConfirmed!==true)return {state:'expired',label:'Keçidin müddəti bitib'};
   const exceptional=['expired','failed','cancelled','returned','abandoned','held','excess'].includes(payment)||o.fulfillmentHold||o.cancellation?.full||['failed','cancelled','canceled','rejected','expired','refunded','returned'].includes(o.status);
   if(exceptional){const state=o.fulfillmentHold?'held':['failed','cancelled','returned','abandoned','held','excess'].includes(payment)?payment:o.cancellation?.full?'cancelled':o.status;return {state,label:payment===state&&o.payment?.label||({failed:'Uğursuz',refunded:'Geri qaytarılıb',returned:'Geri qaytarılıb',canceled:'Ləğv edildi',held:'Ləğv müraciəti — təhvil dayandırılıb'}[state])||statuses[state]||'Status məlum deyil'};}
   const unpaid=o.paymentConfirmed===false||o.paymentState&&o.paymentState!=='paid'||payment&&payment!=='paid';
