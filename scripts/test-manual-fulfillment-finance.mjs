@@ -33,7 +33,16 @@ const financeModule=await import('../mirpanel-admin/payment-order-report.mjs');l
 await assert.rejects(deliver(financial,{requestId:financialRequest,cost:{...costBody,amount:'2'}}),{status:409});
 await deliver(financial,{cost:{...costBody,purchaseSource:'manual',amount:'0',currency:'AZN',exchangeRate:'1'}});financialEvidence=await readEpinbyOrderCosts(pool,[financial.orderId]);fr=financeModule.reportOrderFinance(await financeRow(financial),0,financialEvidence.get(financial.orderId));equal(fr.cost_price_snapshot,'1.71');equal(fr.profit_snapshot,'8.29');
 equal((await pool.query("select count(*)::int n from public.payment_audit_log where entity_id=$1 and action='order.manual_delivery' and metadata->>'costKnown'='true'",[financial.orderId])).rows[0].n,2);
-const normalCost=await make({kind:null});await deliver(normalCost,{mode:'credentials',message:'Synthetic only',cost:{...costBody,purchaseSource:'other',amount:'0',currency:'AZN'}});const normalEvidence=await readEpinbyOrderCosts(pool,[normalCost.orderId]);equal(financeModule.reportOrderFinance(await financeRow(normalCost),0,normalEvidence.get(normalCost.orderId)).cost_price_snapshot,'0.00');
+const normalCost=await make({kind:null});
+await pool.query("update public.payment_orders set cost_price_snapshot=2.25,cost_source='approval_snapshot' where id=$1",[normalCost.orderId]);
+equal((await preview(normalCost)).lines[0].costPolicy,null);
+await assert.rejects(deliver(normalCost,{mode:'credentials',message:'Synthetic only',cost:{...costBody,purchaseSource:'other',amount:'0',currency:'AZN'}}),{status:400});
+await deliver(normalCost,{mode:'credentials',message:'Synthetic only'});const normalEvidence=await readEpinbyOrderCosts(pool,[normalCost.orderId]);equal(financeModule.reportOrderFinance(await financeRow(normalCost),0,normalEvidence.get(normalCost.orderId)).cost_price_snapshot,'2.25');
+const same=await make(),sameId=id();equal((await preview(same)).lines[0].costPolicy.savedQuote.azn,'1.70');
+await Promise.all([deliver(same,{requestId:sameId,cost:{sameSavedQuote:true,confirmed:true}}),deliver(same,{requestId:sameId,cost:{sameSavedQuote:true,confirmed:true}})]);
+const sameEvidence=await readEpinbyOrderCosts(pool,[same.orderId]);equal(financeModule.reportOrderFinance(await financeRow(same),0,sameEvidence.get(same.orderId)).cost_price_snapshot,'1.70');
+equal((await deliveryRecords(pool,[same.orderId])).length,1);
+const noQuote=await make();await pool.query('update epinby_order_units set execution_quote=null where dispatch_id=$1',[noQuote.job]);equal((await preview(noQuote)).lines[0].costPolicy.savedQuote,null);await assert.rejects(deliver(noQuote,{cost:{sameSavedQuote:true,confirmed:true}}),{status:409});
 const moduleFresh=await import('../mirpanel-admin/epinby-finance.mjs?restart-proof=1');equal((await moduleFresh.readEpinbyOrderCosts(pool,[financial.orderId])).get(financial.orderId).get(0).filter(u=>u.manual).length,2);
 await pool.query("update epinby_order_units set state='failed' where id=$1",[automaticPartial.units[0]]);const linked=await readEpinbyOrderCosts(pool,[automaticPartial.orderId]);equal(linked.get(automaticPartial.orderId).get(0).find(u=>u.linkedBy==='delivery_identity').supplier_charge.azn,'1.70');
 

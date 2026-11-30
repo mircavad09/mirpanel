@@ -147,7 +147,7 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
     code:typeof values.code_4==='string'?values.code_4:''}};
   };
   const prefill=i=>{if(input)return {};const value=spotifyDeliveryPrefill(o,lines[i],i,security);return value?{customerAccount:value}:{};};
-  const view=()=>({lines:lines.map((x,i)=>({index:i,title:x.title,plan:x.planName,...(deliveryAccess?{deliveryAllowed:deliveryAccess.lines.find(l=>l.index===i)?.allowed===true,deliveryReason:deliveryAccess.lines.find(l=>l.index===i)?.reason||deliveryAccess.reason}:{}),...(manual?{deliveryAllowed:manual[i].allowed&&(!deliveryAccess||deliveryAccess.lines.find(l=>l.index===i)?.allowed===true),deliveryReason:manual[i].reason||deliveryAccess?.lines.find(l=>l.index===i)?.reason||(!deliveryAccess?.allowed?deliveryAccess?.reason:null),mode:manual[i].mode,supplier:manual[i].supplier,serviceAllowed:!manualLines[i].requiresStock&&!manualLines[i].readyStock&&!manualLines[i].roomStock&&manualLines[i].deliveryType!=='ready_account'&&x.productId!=='netflix'}:{}),remaining:o.fulfillment_cancellation?0:Math.max(0,x.quantity-(done[i]||0)),...netflixRoom(i),...prefill(i),...(productMessage&&!input?{message:templates.get(x.productId)??''}:{}),...(renewalCode(i)?{renewalOrderCode:renewalCode(i),renewalSourceLine:o.checkout_snapshot.items[i].renewalSourceLine,renewalSourceUnit:o.checkout_snapshot.items[i].renewalSourceUnit}:{})})),status:customerStatus(o,records)});
+  const view=()=>({lines:lines.map((x,i)=>({index:i,title:x.title,plan:x.planName,...(deliveryAccess?{deliveryAllowed:deliveryAccess.lines.find(l=>l.index===i)?.allowed===true,deliveryReason:deliveryAccess.lines.find(l=>l.index===i)?.reason||deliveryAccess.reason}:{}),...(manual?{deliveryAllowed:manual[i].allowed&&(!deliveryAccess||deliveryAccess.lines.find(l=>l.index===i)?.allowed===true),deliveryReason:manual[i].reason||deliveryAccess?.lines.find(l=>l.index===i)?.reason||(!deliveryAccess?.allowed?deliveryAccess?.reason:null),mode:manual[i].mode,supplier:manual[i].supplier,costPolicy:manual[i].costPolicy,serviceAllowed:!manualLines[i].requiresStock&&!manualLines[i].readyStock&&!manualLines[i].roomStock&&manualLines[i].deliveryType!=='ready_account'&&x.productId!=='netflix'}:{}),remaining:o.fulfillment_cancellation?0:Math.max(0,x.quantity-(done[i]||0)),...netflixRoom(i),...prefill(i),...(productMessage&&!input?{message:templates.get(x.productId)??''}:{}),...(renewalCode(i)?{renewalOrderCode:renewalCode(i),renewalSourceLine:o.checkout_snapshot.items[i].renewalSourceLine,renewalSourceUnit:o.checkout_snapshot.items[i].renewalSourceUnit}:{})})),status:customerStatus(o,records)});
   if(!input){const result=view();stage('validation');if(!transaction)await db.query('commit');stage('commit');return result;}
   const {requestId,line,quantity}=input;
   let {message}=input;
@@ -168,7 +168,15 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
    throw fail(400,'Otaq adını və 4 rəqəmli otaq kodunu düzgün daxil edin.');
   if((email||password||roomName)&&quantity!==1)throw fail(400,'E-poçt və şifrəni hər vahid üçün ayrıca göndərin.');
   if(renewalCode(line)&&input.renewalApplied!==true)throw fail(400,'Əvvəl mövcud abunəliyin həqiqətən uzadıldığını təsdiqləyin.');
-  const cost=manualOverride?manualCostEvidence(input.cost,actor):null;
+  const policy=manual?.[line]?.costPolicy;
+  if(manualOverride&&input.cost&&!policy)throw fail(400,'Bu məhsulda əvvəlcədən saxlanmış maya istifadə olunur.');
+  let costInput=input.cost;
+  if(manualOverride&&costInput?.sameSavedQuote===true){
+   const q=policy?.savedQuote;
+   if(!q)throw fail(409,'Uyğun saxlanmış Epinby mayası yoxdur. Faktiki mayanı ayrıca təsdiqləyin.');
+   costInput={confirmed:costInput.confirmed,purchaseSource:'epinby_manual',amount:q.amount,currency:q.currency,exchangeRate:q.exchangeRate,purchasedAt:o.previous_delivery?.cost_evidence?.purchasedAt||new Date().toISOString(),note:'Saxlanmış Epinby mayası ilə eyni alış təsdiqləndi.'};
+  }
+  const cost=manualOverride?manualCostEvidence(costInput,actor):null;
   const previous=o.previous_delivery;
   if(previous){
    if(!sameManualCost(previous.cost_evidence,cost))throw fail(409,'Təkrar sorğunun maya məlumatı əvvəlkindən fərqlidir.');
