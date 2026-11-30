@@ -1,3 +1,4 @@
+import {widgetIssue,widgetIssueText} from './epoint-widget-issue.js?v=1';
 const base='/api/payments/epoint/';
 const storeKey='mirpanel.epoint.wallet.v1';
 const appleStoreKey=storeKey+'.apple';
@@ -82,9 +83,9 @@ async function mountLegacyEpoint({form,accountId,getCents,signal,back,el,button,
  if(methods.length&&Number.isSafeInteger(amountHint))form.append(el('p','Balansa əlavə ediləcək: '+money(amountHint)+' · Sifarişi ayrıca təsdiqləyəcəksiniz.','shop-muted'));
  form.append(block,notice);
  if(deviceHint){notice.hidden=false;notice.textContent=deviceHint+' Digər ödəniş üsulunu seçə bilərsiniz.';}
- const buttons=new Map();let busy=false,frame=null,timer=null,polls=0,polling=false,close=null,hintAt=0;
+ const buttons=new Map();let busy=false,frame=null,timer=null,polls=0,polling=false,close=null,hintAt=0,widgetRetry=null;
  let appleSelected=false,appleVisited=false,appleActions=null,appleSubmit=null,appleDialog=null;
- const stopWidget=()=>{clearTimeout(timer);if(frame)showDigital?.(false);frame?.remove();frame=null;close?.remove();close=null;};
+ const stopWidget=()=>{widgetRetry?.remove();widgetRetry=null;clearTimeout(timer);if(frame)showDigital?.(false);frame?.remove();frame=null;close?.remove();close=null;};
  signal.addEventListener('abort',stopWidget,{once:true});
  const say=copy=>{notice.hidden=false;notice.textContent=copy;};
  async function poll(){
@@ -118,7 +119,7 @@ async function mountLegacyEpoint({form,accountId,getCents,signal,back,el,button,
   if(!frame||event.source!==frame.contentWindow||event.origin!==new URL(frame.src).origin||!['success','failed','error'].includes(event.data?.status))return;
   // No transaction, status or amount from the browser is trusted for settlement.
   if(Date.now()-hintAt<3000)return;
-  hintAt=Date.now();say('Ödəniş yoxlanılır…');void poll();
+  hintAt=Date.now();const d=active();if(d?.method==='google-pay'&&event.data.status!=='success'){const issue=widgetIssue(event.data);say(widgetIssueText);if(!widgetRetry){const same=frame.src;widgetRetry=button('Eyni Google Pay pəncərəsini yenidən aç',()=>openWidget(same,'google-pay'));form.append(widgetRetry);}void fetch('/api/payments/epoint/widget-issue',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({ref:d.ref,code:issue.code}),signal:AbortSignal.timeout(5000)}).catch(()=>{});}else say('Ödəniş yoxlanılır…');void poll();
  },{signal});
  async function start(method){
   if(busy||frame||signal.aborted||!form.isConnected)return;

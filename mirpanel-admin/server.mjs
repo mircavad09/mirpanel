@@ -1,3 +1,4 @@
+import {recordWidgetIssue} from './epoint-widget-diagnostics.mjs';
 import {readOrderFeeFacts} from './payment-fees.mjs';
 import {adminSessionUnavailable} from './admin-session-unavailable.mjs';
 import {createRuntimeCatalog,gitBlob} from './runtime-catalog.mjs';
@@ -1621,10 +1622,10 @@ const server = http.createServer(async (request, response) => {
         return json(response,200,await startGooglePreview(pool,user,body));
       }catch(e){return json(response,e.status||503,{error:e.status?e.message:'Yoxlama hazırda açılmır.'});}
     }
-    if(['/api/payments/epoint/leave','/api/payments/epoint/start','/api/payments/epoint/status','/api/payments/epoint/apple-checkout','/api/payments/epoint/checkout','/api/payments/epoint/return'].includes(pathname)){
-      const start=pathname.endsWith('/start'),leave=pathname.endsWith('/leave'),method=start||leave?'POST':'GET';
+    if(['/api/payments/epoint/widget-issue','/api/payments/epoint/leave','/api/payments/epoint/start','/api/payments/epoint/status','/api/payments/epoint/apple-checkout','/api/payments/epoint/checkout','/api/payments/epoint/return'].includes(pathname)){
+      const start=pathname.endsWith('/start'),leave=pathname.endsWith('/leave'),issue=pathname.endsWith('/widget-issue'),method=start||leave||issue?'POST':'GET';
       if(request.method!==method)return json(response,405,{error:method+' tələb olunur.'},{Allow:method});
-      if((start||leave)&&(request.headers.origin!=='https://mirpanel.com'||request.headers['sec-fetch-site']==='cross-site'))return json(response,403,{error:'Sorğunun mənbəyi icazəli deyil.'});
+      if((start||leave||issue)&&(request.headers.origin!=='https://mirpanel.com'||request.headers['sec-fetch-site']==='cross-site'))return json(response,403,{error:'Sorğunun mənbəyi icazəli deyil.'});
       const ref=requestUrl.searchParams.get('ref');
       const methods=epointMethods(process.env);
       if(!start&&!ref&&pathname.endsWith('/status')){
@@ -1640,6 +1641,7 @@ const server = http.createServer(async (request, response) => {
         const user=await ownerCommunity.checkoutAccount(request,{verified:start});
         if(!user)return json(response,401,{error:'Hesabınıza daxil olun.'});
         const {pool}=await ownerCommunity.shopContext({headers:{}});
+        if(issue){if(String(request.headers['content-type']).split(';')[0]!=='application/json')return json(response,415,{error:'JSON tələb olunur.'});let body;try{body=JSON.parse((await readRawBody(request,1024)).toString('utf8'));}catch{return json(response,400,{error:'Sorğu düzgün deyil.'});}return json(response,200,await recordWidgetIssue(pool,user,body));}
         if(leave){if(String(request.headers['content-type']).split(';')[0]!=='application/json')return json(response,415,{error:'JSON tələb olunur.'});let body;try{body=JSON.parse((await readRawBody(request,1024)).toString('utf8'));}catch{return json(response,400,{error:'Sorğu düzgün deyil.'});}return json(response,200,await leaveEpointPayment(pool,user,body.ref));}
         if(pathname.endsWith('/return'))return json(response,200,await resolveEpointReturn(pool,user));
         if(!start){

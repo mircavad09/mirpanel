@@ -24,7 +24,7 @@ try{
   await assert.rejects(requireResolvedEpoint(pool,'a',id,{...opts,purpose:'topup'}),{code:'PAYMENT_PREVIOUS_PENDING'});
  outcome='success';await due();const before=checks;
  await Promise.all(Array.from({length:8},()=>reconcileEpoint(pool,id,{...opts,user:'a'})));assert.equal(checks,before+1);
- assert.deepEqual(await readEpointCheckout(pool,'a',id),{status:'success',cents:600,balanceCents:600});
+ assert.deepEqual(await readEpointCheckout(pool,'a',id),{purpose:'topup',status:'success',cents:600,balanceCents:600});
  const callback={id,transaction,status:'success',cents:600,operationCode:'100'};
  await Promise.all(Array.from({length:8},()=>acceptEpointResult(pool,callback,opts)));
  const restarted=new pool.constructor({...pool.options,max:1});try{await reconcileEpoint(restarted,id,{...opts,force:true});await reconcileEpoint(restarted,id,{...opts,user:'a'});}finally{await restarted.end();}

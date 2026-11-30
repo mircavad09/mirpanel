@@ -1,4 +1,5 @@
-import {walletDeviceSupports,appleMoney as money} from './epoint-wallet.js?v=payment-return-1';
+import {widgetIssue,widgetIssueText} from './epoint-widget-issue.js?v=1';
+import {walletDeviceSupports,appleMoney as money} from './epoint-wallet.js?v=googlepay-widget-retry-20261130';
 import {paymentSelectionURL} from './payment-return-selection.js?v=1';
 const names={card:'Bank kartı — Visa / Mastercard','apple-pay':'Apple Pay','google-pay':'Google Pay',birbank:'Birbank',m10:'m10'};
 const validRef=value=>typeof value==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(value);
@@ -8,7 +9,7 @@ export async function showEpointPayment(doc=document){
  if(!validRef(ref)){status.textContent='Ödəniş nömrəsi düzgün deyil. Balansa qayıdın.';return;}
  try{sessionStorage.setItem('mirpanel.epoint.return.v1',JSON.stringify({ref,at:Date.now()}));}catch{}
  const resultURL='/odenis/epoint/ugurlu?ref='+encodeURIComponent(ref);result.href=resultURL;result.hidden=false;login.href='/hesab?next='+encodeURIComponent('/odenis/epoint/odeme?ref='+ref);
- let running=false,frame=null,timer=null,frameTimer=null,count=0,hintAt=0,stopped=false,walletOpened=false,lastPurpose='topup',apple=false,leaving=false;
+ let running=false,frame=null,timer=null,frameTimer=null,count=0,hintAt=0,stopped=false,walletOpened=false,lastPurpose='topup',apple=false,leaving=false,googleIssue=null;
  const copy=(normal,compact)=>apple?compact:normal;
  const back=main.querySelector('[data-payment-back]');
  back?.addEventListener('click',async event=>{event.preventDefault();if(leaving)return;leaving=true;back.setAttribute('aria-disabled','true');stopped=true;clearTimeout(timer);clearTimeout(frameTimer);try{await fetch('/api/payments/epoint/leave',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({ref}),signal:AbortSignal.timeout(8000)});}catch{}location.assign(paymentSelectionURL(ref,lastPurpose));});
@@ -40,16 +41,17 @@ export async function showEpointPayment(doc=document){
    else if(!frame){
     const url=new URL(data.widget);if(url.protocol!=='https:'||url.port||url.username||url.password||!(url.hostname==='epoint.az'||url.hostname.endsWith('.epoint.az')))throw Error('Ödəniş keçidi düzgün deyil.');
     frame=doc.createElement('iframe');frame.title=name+' — Epoint təhlükəsiz ödəniş';frame.allow='payment '+url.origin;frame.referrerPolicy='strict-origin-when-cross-origin';const nextFrame=frame;
-    frame.addEventListener('load',()=>{clearTimeout(frameTimer);if(frame!==nextFrame)return;status.textContent=copy('Rəsmi '+name+' düyməsi ilə davam edin. '+(purchase?'Sifariş server təsdiqindən sonra ödənilmiş sayılacaq.':'Balans ödəniş təsdiqləndikdən sonra artırılacaq.'),'Düyməyə klik edərək ödənişi tamamlayın.');retry.hidden=false;},{once:true});
+    frame.addEventListener('load',()=>{clearTimeout(frameTimer);if(frame!==nextFrame)return;if(googleIssue){status.textContent=widgetIssueText;retry.hidden=false;return;}status.textContent=copy('Rəsmi '+name+' düyməsi ilə davam edin. '+(purchase?'Sifariş server təsdiqindən sonra ödənilmiş sayılacaq.':'Balans ödəniş təsdiqləndikdən sonra artırılacaq.'),'Düyməyə klik edərək ödənişi tamamlayın.');retry.hidden=false;},{once:true});
     frame.addEventListener('error',()=>{clearTimeout(frameTimer);if(frame!==nextFrame)return;status.textContent=copy('Ödəniş ekranı yüklənmədi. Yenidən cəhd edin.','Ödəniş ekranı açıla bilmədi. Geri qayıdaraq seçiminizi yoxlaya bilərsiniz.');retry.hidden=false;},{once:true});
     frame.src=url.href;host.replaceChildren(frame);status.textContent='Ödəniş ekranı açılır…';frameTimer=setTimeout(()=>{if(frame===nextFrame&&frame.isConnected){status.textContent=copy('Ödəniş ekranı gecikir. Yenidən cəhd edin.','Ödəniş ekranı gecikir. Əməliyyatın nəticəsi yoxlanılır…');retry.hidden=false;}},12000);
    }
 
+   if(googleIssue&&data.method==='google-pay'){status.textContent=widgetIssueText;retry.hidden=false;retry.textContent='Eyni Google Pay pəncərəsini yenidən aç';}
   }catch(e){status.textContent=e.status===401?'Ödənişi başladığınız hesabla daxil olun.':e.status===404?'Bu hesab üçün ödəniş tapılmadı.':'Ödəniş səhifəsi açıla bilmədi. Mövcud əməliyyatın vəziyyətini yenidən yoxlayın.';login.hidden=e.status!==401;retry.hidden=false;}
   finally{running=false;retry.disabled=false;if(apple){retry.hidden=true;result.hidden=true;}if(!stopped&&++count<45)timer=setTimeout(refresh,Math.min(12000,4000+Math.floor(count/10)*2000));}
  }
- retry.addEventListener('click',()=>{count=0;clearTimeout(frameTimer);if(frame){frame.remove();frame=null;}void refresh();});
- window.addEventListener('message',event=>{if(!frame||event.source!==frame.contentWindow||event.origin!==new URL(frame.src).origin||!['success','failed','error'].includes(event.data?.status)||Date.now()-hintAt<3000)return;hintAt=Date.now();status.textContent='Ödəniş yoxlanılır…';void refresh();});
+ retry.addEventListener('click',()=>{googleIssue=null;retry.textContent='Yenidən yoxla';count=0;clearTimeout(frameTimer);if(frame){frame.remove();frame=null;}void refresh();});
+ window.addEventListener('message',event=>{if(!frame||event.source!==frame.contentWindow||event.origin!==new URL(frame.src).origin||!['success','failed','error'].includes(event.data?.status)||Date.now()-hintAt<3000)return;hintAt=Date.now();if(main.dataset.method==='google-pay'&&event.data.status!=='success'){googleIssue=widgetIssue(event.data);status.textContent=widgetIssueText;retry.textContent='Eyni Google Pay pəncərəsini yenidən aç';retry.hidden=false;void fetch('/api/payments/epoint/widget-issue',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({ref,code:googleIssue.code}),signal:AbortSignal.timeout(5000)}).catch(()=>{});}else status.textContent='Ödəniş yoxlanılır…';void refresh();});
  window.addEventListener('pagehide',()=>{clearTimeout(timer);clearTimeout(frameTimer);});window.addEventListener('pageshow',event=>{if(event.persisted){location.replace(paymentSelectionURL(ref,lastPurpose));}});window.addEventListener('focus',()=>{if(!stopped)void refresh();});doc.addEventListener('visibilitychange',()=>{if(!doc.hidden&&!stopped)void refresh();});await refresh();
 }
 if(typeof document!=='undefined')void showEpointPayment();
