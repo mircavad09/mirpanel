@@ -1,3 +1,4 @@
+import {requireCheckoutAccount} from '../checkout-account.mjs';
 import {readOrderRefundEvidence} from '../order-refund-view.mjs';
 import {cancellationEvidence} from '../order-cancellation-info.mjs';
 import {SupportEvents} from './support-events.mjs';
@@ -136,11 +137,11 @@ export function createOwnerCommunity(env=process.env,options={}){
   return data;
  },async staffWrite(req,path){const user=await this.checkoutAccount(req,{verified:true}),r=await init();await ensureStaffReaders(r.pool);const security=createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64});const result=await supportMutation(r.pool,security,await options.loadCatalog(),user,path,await body(req));if(result.state==='completed')void r.orderMailer?.wake();return result;
  },async shopContext(req){const {pool}=await init();return{pool,user:await this.checkoutAccount(req,{verified:false})};
- },async accountReserve(req,a){const id=await this.checkoutAccount(req);if(!id)return null;const {pool}=await init();return(await pool.query('select reserve_user_price_v1($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) value',[id,a.methodId,a.productId,a.planId,a.planKey,a.signature,a.amount,a.idempotencyKey,a.checkoutKey,a.previousReservationId,a.minutes,a.requireStock])).rows[0].value;
+ },async accountReserve(req,a){const id=await this.checkoutAccount(req);if(!id)throw Object.assign(Error('Sifarişi tamamlamaq üçün hesabınıza daxil olun.'),{status:401,code:'CHECKOUT_LOGIN_REQUIRED'});const {pool}=await init();return(await pool.query('select reserve_user_price_v1($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) value',[id,a.methodId,a.productId,a.planId,a.planKey,a.signature,a.amount,a.idempotencyKey,a.checkoutKey,a.previousReservationId,a.minutes,a.requireStock])).rows[0].value;
  },async reservedPrice(req,id){const {pool}=await init();const p=(await pool.query('select user_id,effective_cents from user_reservation_prices where reservation_id=$1',[id])).rows[0];if(!p)return null;if(await this.checkoutAccount(req)!==p.user_id)throw Object.assign(Error('Rezerv hesabı uyğun deyil. Hesabınıza daxil olun.'),{status:403});return Number(p.effective_cents)/100;
  },async close(){await runtime?.supportEvents?.close();runtime?.supportPush?.stop();await runtime?.live?.close();await runtime?.readyQueue?.stop();await runtime?.sellers?.stop();if(runtime?.orderMailer)await runtime.orderMailer.stop();await runtime?.pool.end();},async checkoutAccount(req,{verified=true}={}){
   if(!publicEnabled||!/(?:__Secure-)?mirpanel_owner\.session_token=/.test(req.headers.cookie||''))return null;
-  const {pool,auth}=await init(),session=await auth.api.getSession({headers:fromNodeHeaders(req.headers)});if(!session?.user)return null;await requireAllowed(pool,session.user.id);if(verified&&session.user.emailVerified!==true)throw Object.assign(Error('Sifarişinizi tamamlamaq üçün e-poçtunuzu təsdiqləyin'),{status:403,code:'CHECKOUT_EMAIL_UNVERIFIED'});return session.user.id;
+  const {pool,auth}=await init(),session=await auth.api.getSession({headers:fromNodeHeaders(req.headers)});if(!session?.user)return null;await requireAllowed(pool,session.user.id);if(verified)await requireCheckoutAccount(pool,session.user.id);return session.user.id;
  },async customerViewOpen(owner,target){
   const {pool}=await init();
   const user=(await pool.query('select u.id,coalesce(p.display_name,u.name) as name,n.member_number::text from "user" u left join community_member_numbers n on n.user_id=u.id left join community_profiles p on p.user_id=u.id where u.id=$1',[target])).rows[0];

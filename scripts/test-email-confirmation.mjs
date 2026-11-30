@@ -288,7 +288,7 @@ try{
   const duplicate=await request(cookieJar(),'/api/auth/sign-up/email',{name:'Sintetik Hesab',email:old,password});
   assert.equal(duplicate.status,409);const duplicateBody=await duplicate.json();assert.equal(duplicateBody.code,'REGISTRATION_EMAIL_EXISTS');assert.equal(duplicateBody.message,'Bu e-poçt ünvanı ilə artıq hesab yaradılıb.');
   assert.equal(await resend.isEnabled(),false);
-  assert.match(await resend.innerText(),/Təkrar kod göndər · \d+ san\./);
+  assert.match(await resend.innerText(),/Kodu yenidən göndər · \d+ san\./);
   const j=cookieJar(),external=await call(j,'send');assert.equal(external.status,401);
   const post=(action,data)=>context.request.post(origin+'/api/auth/confirm-email/'+action,{headers:{origin},data});
   const send=await post('send',{});assert.equal(send.status(),429);
@@ -299,7 +299,7 @@ try{
   assert.equal(await resend.isEnabled(),true);
   assert.equal(await resend.evaluate(el=>getComputedStyle(el).color),'rgb(112, 228, 168)');
   await resend.click();
-  await page.getByRole('button',{name:/Təkrar kod göndər · \d+ san\./}).waitFor();
+  await page.getByRole('button',{name:/Kodu yenidən göndər · \d+ san\./}).waitFor();
   assert.equal(record('code',old).length,2);
   const oldCode=record('code',old)[1].code,wrong=oldCode==='000000'?'000001':'000000';
   await page.locator('.auth-code-grid input').first().fill(wrong);await page.getByRole('button',{name:'Təsdiqlə',exact:true}).click();await page.getByText('Kod düzgün deyil.',{exact:true}).waitFor();

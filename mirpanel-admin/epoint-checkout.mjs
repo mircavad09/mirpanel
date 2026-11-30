@@ -1,3 +1,4 @@
+import {requireCheckoutAccount} from './checkout-account.mjs';
 import {deliveryLines,deliveryRecords} from './community/order-delivery.mjs';
 import {ensureBalanceNumbers} from './balance-operation-numbers.mjs';
 import {createHash} from 'node:crypto';
@@ -105,6 +106,7 @@ function openingInfo(row){
 
 // send is injected only by isolated tests. Production always uses the fixed HTTPS endpoint.
 export async function startEpointCheckout(pool,user,body,{env=process.env,send=fetch,purchaseId=null}={}){
+ await requireCheckoutAccount(pool,user);
  const method=body?.method??'card';
  if(!['card','apple-pay','google-pay','m10','birbank'].includes(method))throw fail(400,'Ödəniş üsulu düzgün deyil.');
  if(!(purchaseId?epointPurchaseMethods(env):epointMethods(env))[method])throw fail(503,'Bu ödəniş üsulu hazırda əlçatan deyil.');
