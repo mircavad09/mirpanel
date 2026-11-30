@@ -534,7 +534,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       // to load the same rows. Large/filtered queues still use bounded facets.
       const loadQueueInOnePass=deliveryQueue&&deliveryProgress&&deliveryProgress.size<=filters.pageSize&&!matchProduct&&!filters.durationMonths;
       const detailedRows=new Map();
-      const facetColumns = loadQueueInOnePass ? select : "id,product_id,product_title,plan_id,plan_name,duration_months,status,completed_at,created_at,payment_confirmed,amount,sale_price_snapshot,cost_price_snapshot,profit_snapshot" +
+      const facetColumns = loadQueueInOnePass ? select : "id,order_code,product_id,product_title,plan_id,plan_name,duration_months,status,completed_at,created_at,payment_confirmed,amount,sale_price_snapshot,cost_price_snapshot,profit_snapshot" +
         (financeView ? ",quantity,currency,payment_source,cost_source,cost_lines_snapshot,fulfillment_cancellation,checkout_snapshot" : "") +
         (matchProduct || financeView ? ",method_id,method_name_snapshot,method_last4_snapshot,cart_items:checkout_snapshot->items,snapshot_product:checkout_snapshot->>productId" : "");
       const facetRows = [];
