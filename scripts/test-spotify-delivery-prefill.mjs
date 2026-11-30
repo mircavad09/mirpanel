@@ -23,7 +23,7 @@ o=order([item(values,{productId:'capcut'})]);eq(spotifyDeliveryPrefill(o,{...lin
 o=order([item(values,{planName:'Hazır şəxsi hesab'})]);eq(spotifyDeliveryPrefill(o,{...line,planName:'Hazır şəxsi hesab'},0,security),null);
 o=order([item(),item({email:'second@example.test',password:'second-synthetic'})]);eq(spotifyDeliveryPrefill(o,line,1,security),{email:'second@example.test',password:'second-synthetic'});
 // Exercise the real GET delivery projection using a read-only synthetic database adapter.
-const calls=[],pool={async connect(){return {async query(sql,args){calls.push(sql);if(sql.startsWith('select o.*'))return {rows:[o]};if(sql.includes('from mirpanel_community.customer_order_deliveries'))return {rows:[]};return {rows:[]};},release(){}};}};
+const calls=[],pool={async connect(){return {async query(sql,args){calls.push(sql);if(sql.startsWith('select o.*'))return {rows:[{...o,delivery_records:[]}]};if(sql.includes('from mirpanel_community.customer_order_deliveries'))return {rows:[]};return {rows:[]};},release(){}};}};
 const preview=await adminDelivery(pool,security,'synthetic-admin',o.id,null);
 eq(preview.lines[0].customerAccount,values);eq(preview.lines[1].customerAccount,{email:'second@example.test',password:'second-synthetic'});
 eq(calls.some(sql=>/insert|update|delete/i.test(sql)),false);
