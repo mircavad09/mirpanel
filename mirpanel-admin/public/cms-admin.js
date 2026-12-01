@@ -1284,7 +1284,7 @@
         const label = path.map(key => labels[key] || key).join(" / ");
         return '<fieldset><legend>'+esc(label)+'</legend>'+
           '<label><input type="radio" name="editor-conflict-'+i+'" value="mine"> Mənim mətnim</label><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+display(mine)+'</pre>'+
-          '<label><input type="radio" name="editor-conflict-'+i+'" value="latest"> GitHub-dakı mətn</label><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+display(latest)+'</pre></fieldset>';
+          '<label><input type="radio" name="editor-conflict-'+i+'" value="latest"> GitHub-dakı cari mətn</label><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+display(latest)+'</pre></fieldset>';
       }).join(""), "Seçimləri yoxla", () => {
         const choices = conflicts.map((_,i) => el("modalBody").querySelector('input[name="editor-conflict-'+i+'"]:checked')?.value);
         if (choices.some(choice => !choice)) return toast("Hər konflikt üçün bir versiya seçin.", "bad");
@@ -1302,6 +1302,12 @@
         method: "POST",
         body: JSON.stringify({ baseSha: state.baseSha, choices: state.editorChoices, data: payloadWithoutTransientPreviews(state.data) })
       });
+      if(result.data && result.baseSha) {
+        state.data=result.data;state.data.products=state.data.products.map(ensureProduct);
+        state.baseSha=result.baseSha;state.currentSha=result.baseSha;state.editorChoices={};
+        state.draftConflict=false;state.dirty=true;renderAll();
+        await preserveEditor();
+      }
       state.previewDigest = result.previewDigest;
       const previewResult = el("cmsPreviewResult");
       previewResult.innerHTML = `<strong>Önizləmə uğurludur.</strong><p>${result.productCount} məhsul, ${result.activeProductCount} aktiv məhsul, ${result.pageCount} statik səhifə.</p>${result.warnings.map((warning) => `<p class="bad">${esc(warning)}</p>`).join("")}`;

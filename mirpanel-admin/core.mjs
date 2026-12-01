@@ -1323,6 +1323,7 @@ export function validateProductUrls(data) {
   const value=String(p.seoSlug||'');
   let message=!value?'Məhsul ünvanı boşdur.':(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)||normalizeSeoSlug(value)!==value)?'Yalnız kiçik latın hərfləri, rəqəm və tire istifadə edin.':owners.has(value)?'Bu ünvan artıq '+owners.get(value)+' məhsuluna aiddir.':'';
   if(message)throw Object.assign(Error(p.id+': SEO ünvanı — '+message),{status:400,code:'PRODUCT_URL_INVALID',productId:p.id,field:'seoSlug'});
+  if(p.active!==false&&!String(p.seoTitle||'').trim())throw Object.assign(Error(p.id+': SEO başlığı boşdur.'),{status:400,code:'PRODUCT_URL_INVALID',productId:p.id,field:'seoTitle'});
   owners.set(value,p.id);
  }
 }

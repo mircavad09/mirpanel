@@ -262,6 +262,12 @@ export function generateRedirects(products = [], siteSections = {}, previous = {
     }
   }
 
+  // Keep observed GTA URLs after subsequent admin publishes, not just the
+  // single commit where the canonical changed.
+  for(const [id,oldSlug]of [['gta6_ps5','gta6'],['gta6_xbox','gta6-xbox']]){
+    const primary=primaryById.get(id);
+    if(primary&&primary!==oldSlug&&!new Set(primaryById.values()).has(oldSlug))lines.push(`/mehsul/${oldSlug} ${productCanonicalPath(primary)} 301`,`/mehsul/${oldSlug}/ ${productCanonicalPath(primary)} 301`);
+  }
   const previousProducts = activeProductsWithSlugs(previous.products || []);
   for (const { product, slug: oldSlug } of previousProducts) {
     const newSlug = primaryById.get(product.id);

@@ -388,7 +388,7 @@ async function api(path, options = {}) {
     error.code = payload.code;
     error.conflicts = payload.conflicts;
     if(payload.code==='PRODUCT_URL_INVALID'&&state.data?.products.some(p=>p.id===payload.productId)){
-      state.selectedId=payload.productId;showView('products');renderProductForm();const input=$('productSeoSlug');window.revealProductEditorField?.(input);input.setCustomValidity(payload.error);input.reportValidity();input.focus();
+      state.selectedId=payload.productId;showView('products');renderProductForm();const input=$(payload.field==='seoTitle'?'productSeoTitle':'productSeoSlug');window.revealProductEditorField?.(input);input.setCustomValidity(payload.error);input.reportValidity();input.focus();
     }
     throw error;
   }
@@ -1072,7 +1072,7 @@ function updateProductSeoSlug(showWarning = false) {
 }
 $("productSeoSlug").addEventListener("input", () => updateProductSeoSlug(false));
 $("productSeoSlug").addEventListener("change", () => updateProductSeoSlug(true));
-bindProductField("productSeoTitle", (p, e) => p.seoTitle = e.value);
+bindProductField("productSeoTitle", (p, e) => {e.setCustomValidity("");p.seoTitle=e.value;});
 bindProductField("productSeoDescription", (p, e) => p.seoDescription = e.value);
 bindProductField("productSeoH1", (p, e) => { p.seoH1 = e.value; updatePublicTitlePreview(p); });
 bindProductField("productSeoPrimaryKeyword", (p, e) => p.seoPrimaryKeyword = e.value);
@@ -1543,8 +1543,8 @@ $("addProductBtn").addEventListener("click", () => {
       title,
       badge: "Premium",
       seoSlug: productUrlSlug($("newProductSlug").value || uniqueProductSlug(title)),
-      seoTitle: "",
-      seoDescription: "",
+      seoTitle: title + " | MirPanel",
+      seoDescription: title + " üçün paketləri, mövcud qiyməti və təhvil şərtlərini MirPanel-də yoxlayın.",
       seoH1: title,
       seoPrimaryKeyword: `${title} almaq`,
       seoRelatedKeywords: "",
