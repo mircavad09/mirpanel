@@ -24089,6 +24089,222 @@ const DATA = {
           "url": ""
         }
       }
+    },
+    {
+      "id": "gta6_ps5",
+      "_stableId": "gta6_ps5",
+      "order": 63,
+      "category": "games",
+      "image": "uploads/products/gta6_ps5-1796143691728-4cd5adbf.png?v=1796143691728",
+      "currency": "₼",
+      "title": "Grand Theft Auto 6 — PS5",
+      "variant": "",
+      "badge": "",
+      "imageAlt": "Grand Theft Auto 6 — PS5",
+      "desc": "",
+      "note": "",
+      "longDescription": "",
+      "usageRules": "",
+      "deliveryText": "Əl ilə təqdim edilir",
+      "deliveryType": "manual",
+      "availabilityText": "",
+      "seoSlug": "",
+      "seoTitle": "",
+      "seoDescription": "",
+      "seoH1": "Grand Theft Auto 6 — PS5",
+      "seoPrimaryKeyword": "Grand Theft Auto 6 — PS5 almaq",
+      "seoRelatedKeywords": "",
+      "seoKeywords": "",
+      "seoContent": "",
+      "seoUpdatedAt": "2026-12-01T16:48:18.635Z",
+      "seoIndex": false,
+      "includeInSitemap": false,
+      "seoOgTitle": "",
+      "seoOgDescription": "",
+      "seoOgImage": "uploads/products/gta6_ps5-1796143691728-4cd5adbf.png?v=1796143691728",
+      "banner": {
+        "enabled": false,
+        "desktopImage": "uploads/products/gta6_ps5-1796143691728-4cd5adbf.png?v=1796143691728",
+        "mobileImage": "",
+        "title": "Grand Theft Auto 6 — PS5",
+        "description": "",
+        "alt": "Grand Theft Auto 6 — PS5 banneri",
+        "order": 63
+      },
+      "flow": "whatsapp",
+      "soldOut": false,
+      "active": false,
+      "stock": null,
+      "stockEnabled": false,
+      "seller": "",
+      "bestSeller": false,
+      "orderFlow": "direct_whatsapp",
+      "formFields": [],
+      "formTitle": "",
+      "formDescription": "",
+      "confirmationModal": {
+        "enabled": false,
+        "title": "Diqqət!",
+        "description": "",
+        "confirmText": "Oxudum və təsdiqləyirəm",
+        "cancelText": "Ləğv et",
+        "footerText": "",
+        "helpLink": {
+          "enabled": false,
+          "label": "",
+          "url": ""
+        }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
+      },
+      "plans": [
+        {
+          "stockSignature": "992f310f2a9b86588abed63341ed0a0aca0f39f4523fe4e30febe8b70b47a38d",
+          "stockContract": "[null,1,null]",
+          "packageKind": "game",
+          "id": "gta6_ps5_standard",
+          "stockVisibility": "hide",
+          "active": false,
+          "label": "Standard Edition",
+          "price": "",
+          "pricingId": "e0b576b0-9a8b-408a-9c8e-e73146330773"
+        },
+        {
+          "stockSignature": "6cd3eb57af3770d004d37b3202e3d368f63ed98365039ee3222244e12c513891",
+          "stockContract": "[null,1,null]",
+          "packageKind": "game",
+          "id": "gta6_ps5_ultimate",
+          "stockVisibility": "hide",
+          "active": false,
+          "label": "Ultimate Edition",
+          "price": "",
+          "pricingId": "34205463-5e11-4d8f-90b2-ffb6462a3af0"
+        }
+      ],
+      "orderConfirmation": {
+        "enabled": false,
+        "title": "Diqqət!",
+        "description": "",
+        "confirmText": "Oxudum və təsdiqləyirəm",
+        "cancelText": "Ləğv et",
+        "footerText": "",
+        "helpLink": {
+          "enabled": false,
+          "label": "",
+          "url": ""
+        }
+      }
+    },
+    {
+      "id": "gta6_xbox",
+      "_stableId": "gta6_xbox",
+      "order": 64,
+      "category": "games",
+      "image": "",
+      "currency": "₼",
+      "title": "Grand Theft Auto 6 — Xbox",
+      "variant": "",
+      "badge": "",
+      "imageAlt": "Grand Theft Auto 6 — Xbox",
+      "desc": "",
+      "note": "",
+      "longDescription": "",
+      "usageRules": "",
+      "deliveryText": "Əl ilə təqdim edilir",
+      "deliveryType": "manual",
+      "availabilityText": "",
+      "seoSlug": "",
+      "seoTitle": "",
+      "seoDescription": "",
+      "seoH1": "Grand Theft Auto 6 — Xbox",
+      "seoPrimaryKeyword": "Grand Theft Auto 6 — Xbox almaq",
+      "seoRelatedKeywords": "",
+      "seoKeywords": "",
+      "seoContent": "",
+      "seoUpdatedAt": "2026-12-01T16:48:18.635Z",
+      "seoIndex": false,
+      "includeInSitemap": false,
+      "seoOgTitle": "",
+      "seoOgDescription": "",
+      "seoOgImage": "",
+      "banner": {
+        "enabled": false,
+        "desktopImage": "",
+        "mobileImage": "",
+        "title": "Grand Theft Auto 6 — Xbox",
+        "description": "",
+        "alt": "Grand Theft Auto 6 — Xbox banneri",
+        "order": 64
+      },
+      "flow": "whatsapp",
+      "soldOut": false,
+      "active": false,
+      "stock": null,
+      "stockEnabled": false,
+      "seller": "",
+      "bestSeller": false,
+      "orderFlow": "direct_whatsapp",
+      "formFields": [],
+      "formTitle": "",
+      "formDescription": "",
+      "confirmationModal": {
+        "enabled": false,
+        "title": "Diqqət!",
+        "description": "",
+        "confirmText": "Oxudum və təsdiqləyirəm",
+        "cancelText": "Ləğv et",
+        "footerText": "",
+        "helpLink": {
+          "enabled": false,
+          "label": "",
+          "url": ""
+        }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": true,
+        "includeStock": false
+      },
+      "plans": [
+        {
+          "stockSignature": "bc261e784c4eb731142ba1aebbf89c0b85949bbdbfc238e8528f92b093f8f43f",
+          "stockContract": "[null,1,null]",
+          "packageKind": "game",
+          "id": "gta6_xbox_standard",
+          "stockVisibility": "hide",
+          "active": false,
+          "label": "Standard Edition",
+          "price": "",
+          "pricingId": "5955edd0-c38c-4e0a-88c8-7bc02844ae85"
+        },
+        {
+          "stockSignature": "5b3cb50699029df7cadd30cf81d6a86e33dc08513c634fbdb1000a4236ca6113",
+          "stockContract": "[null,1,null]",
+          "packageKind": "game",
+          "id": "gta6_xbox_ultimate",
+          "stockVisibility": "hide",
+          "active": false,
+          "label": "Ultimate Edition",
+          "price": "",
+          "pricingId": "945121d8-a5a9-4073-bcf1-80a7a6dd6de5"
+        }
+      ],
+      "orderConfirmation": {
+        "enabled": false,
+        "title": "Diqqət!",
+        "description": "",
+        "confirmText": "Oxudum və təsdiqləyirəm",
+        "cancelText": "Ləğv et",
+        "footerText": "",
+        "helpLink": {
+          "enabled": false,
+          "label": "",
+          "url": ""
+        }
+      }
     }
   ]
 };
