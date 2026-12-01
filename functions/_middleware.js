@@ -338,6 +338,8 @@ export async function onRequest(context) {
   if(/^\/mehsul\/epinby-3436\/?$/.test(pathname)){
     const destination=new URL(request.url);destination.pathname='/mehsul/pubg-mobile';return Response.redirect(destination.href,301);
   }
+  const gtaAlias=pathname.match(/^\/mehsul\/(gta6|gta6-xbox)\/?$/);
+  if(gtaAlias){const destination=new URL(request.url);destination.pathname='/mehsul/'+(gtaAlias[1]==='gta6'?'grand-theft-auto-6-ps5':'grand-theft-auto-6-xbox');return Response.redirect(destination.href,301);}
   const categoryRoute=pathname.match(/^\/kateqoriya\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/);
   if(categoryRoute){
     const path='/kateqoriya/'+categoryRoute[1];if(pathname!==path){const target=new URL(url);target.pathname=path;return Response.redirect(target.href,301);}
