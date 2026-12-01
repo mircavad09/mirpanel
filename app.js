@@ -19349,7 +19349,7 @@ const DATA = {
       "confirmationModal": {
         "enabled": true,
         "title": "Məhsul və regionu yoxlayın",
-        "description": "Türkiyə regionlu Microsoft/Xbox hesabı üçün balans kodu; Game Pass abunəliyi deyil.",
+        "description": "Bu, hazır hesab deyil, Xbox/Microsoft balansı üçün koddur. Aktivləşdirmə üçün sizin öz Microsoft hesabınız lazımdır\nKod Türkiyə regionlu, TL valyutalı hesab üçündür. Başqa region hesabında xəta verə bilər\nKodu yazdığınız hesab dəqiq olmalıdır: kod həmin hesaba bağlanır və başqa hesaba köçürülmür\nKod Xbox mobil tətbiqində yazılmır\nKod ilk təqdimatda işləmirsə, 24 saat ərzində dəstəkə bildirin: kod dəyişdirilir, dəyişmək mümkün olmasa Ödəniş və Geri Ödəniş Qaydalarına uyğun geri ödəniş edilir. Kod aktivləşdirildikdən sonra geri qaytarılmır və dəyişdirilmir.",
         "confirmText": "Oxudum və təsdiqləyirəm",
         "cancelText": "Geri",
         "footerText": "",
@@ -19585,7 +19585,7 @@ const DATA = {
       "orderConfirmation": {
         "enabled": true,
         "title": "Məhsul və regionu yoxlayın",
-        "description": "Türkiyə regionlu Microsoft/Xbox hesabı üçün balans kodu; Game Pass abunəliyi deyil.",
+        "description": "Bu, hazır hesab deyil, Xbox/Microsoft balansı üçün koddur. Aktivləşdirmə üçün sizin öz Microsoft hesabınız lazımdır\nKod Türkiyə regionlu, TL valyutalı hesab üçündür. Başqa region hesabında xəta verə bilər\nKodu yazdığınız hesab dəqiq olmalıdır: kod həmin hesaba bağlanır və başqa hesaba köçürülmür\nKod Xbox mobil tətbiqində yazılmır\nKod ilk təqdimatda işləmirsə, 24 saat ərzində dəstəkə bildirin: kod dəyişdirilir, dəyişmək mümkün olmasa Ödəniş və Geri Ödəniş Qaydalarına uyğun geri ödəniş edilir. Kod aktivləşdirildikdən sonra geri qaytarılmır və dəyişdirilmir.",
         "confirmText": "Oxudum və təsdiqləyirəm",
         "cancelText": "Geri",
         "footerText": "",
@@ -19622,7 +19622,7 @@ const DATA = {
       "seoRelatedKeywords": "",
       "seoKeywords": "",
       "seoContent": "",
-      "seoUpdatedAt": "2026-11-30T10:55:53.907Z",
+      "seoUpdatedAt": "2026-12-01T15:49:42.638Z",
       "seoIndex": false,
       "includeInSitemap": false,
       "seoOgTitle": "",
@@ -19639,7 +19639,7 @@ const DATA = {
       },
       "flow": "whatsapp",
       "soldOut": false,
-      "active": false,
+      "active": true,
       "stock": null,
       "stockEnabled": false,
       "seller": "",
@@ -19655,7 +19655,7 @@ const DATA = {
       "confirmationModal": {
         "enabled": true,
         "title": "Məhsul və regionu yoxlayın",
-        "description": "ABŞ regionlu Microsoft/Xbox hesabı üçün balans kodu; Game Pass abunəliyi deyil.",
+        "description": "Bu, hazır hesab deyil, Xbox/Microsoft balansı üçün koddur. Aktivləşdirmə üçün sizin öz Microsoft hesabınız lazımdır\nKod ABŞ regionlu, USD valyutalı hesab üçündür. Başqa region hesabında xəta verə bilər\nKodu yazdığınız hesab dəqiq olmalıdır: kod həmin hesaba bağlanır və başqa hesaba köçürülmür\nKod Xbox mobil tətbiqində yazılmır\nKod ilk təqdimatda işləmirsə, 24 saat ərzində dəstəkə bildirin: kod dəyişdirilir, dəyişmək mümkün olmasa Ödəniş və Geri Ödəniş Qaydalarına uyğun geri ödəniş edilir. Kod aktivləşdirildikdən sonra geri qaytarılmır və dəyişdirilmir.",
         "confirmText": "Oxudum və təsdiqləyirəm",
         "cancelText": "Geri",
         "footerText": "",
@@ -19691,11 +19691,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_3294",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-3294",
-          "label": "1 USD · XBOX UNITED STATES (API) · Kod",
+          "label": "Xbox 1 USD",
           "months": 1,
-          "price": ""
+          "price": 2.89,
+          "regularPrice": 3.1
         },
         {
           "stockSignature": "baeaba95dceddd2e1ad6e6dc3e099c6aefb6a44e463c74c8170b6e96d444064d",
@@ -19717,11 +19718,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_3295",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-3295",
-          "label": "5 USD · XBOX UNITED STATES (API) · Kod",
+          "label": "Xbox 5 USD",
           "months": 1,
-          "price": ""
+          "price": 9.5,
+          "regularPrice": 11.2
         },
         {
           "stockSignature": "b4e780609d618ed338cec9bd7ee41379f317c80e2068e962610da3fcaad211d7",
@@ -19745,9 +19747,10 @@ const DATA = {
           "stockVisibility": "hide",
           "active": false,
           "pricingId": "epinby-draft-3296",
-          "label": "10 USD · XBOX UNITED STATES (API) · Kod",
+          "label": "Xbox 10 USD",
           "months": 1,
-          "price": ""
+          "price": "",
+          "regularPrice": 20.5
         },
         {
           "stockSignature": "ca9b6510ea755ebab25b8418cb5716cd14529b7fde16ef396f8fe4f2cf4374be",
@@ -19769,11 +19772,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_3297",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-3297",
-          "label": "15 USD · XBOX UNITED STATES (API) · Kod",
+          "label": "Xbox 15 USD",
           "months": 1,
-          "price": ""
+          "price": 27.99,
+          "regularPrice": 30.5
         },
         {
           "stockSignature": "c66e58e8b34d3dda8ac752adc0d0a60f4d89d51d4ff9b4134247731a7f1feab8",
@@ -19795,11 +19799,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_3298",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-3298",
-          "label": "20 USD · XBOX UNITED STATES (API) · Kod",
+          "label": "Xbox 20 USD",
           "months": 1,
-          "price": ""
+          "price": 37.2,
+          "regularPrice": 40
         },
         {
           "stockSignature": "dd0f7e97debbea6e1d43413f0d5b21a05d4c83df8cb15c4acdbfc192aafeca8e",
@@ -19821,11 +19826,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_3299",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-3299",
-          "label": "25 USD · XBOX UNITED STATES (API) · Kod",
+          "label": "Xbox 25 USD",
           "months": 1,
-          "price": ""
+          "price": 47.86,
+          "regularPrice": 50
         },
         {
           "stockSignature": "aecc6a637f85f4bdddf5cc495e13d12de1e6a78f4a55ccab68e094cb631c737d",
@@ -19847,11 +19853,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_3300",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-3300",
-          "label": "50 USD · XBOX UNITED STATES (API) · Kod",
+          "label": "Xbox 50 USD",
           "months": 1,
-          "price": ""
+          "price": 92.78,
+          "regularPrice": 99
         },
         {
           "stockSignature": "627fd8f9b7eeba7bd90cebdeb9e848e75bd53a5c2ed3f88637dc354528d77306",
@@ -19873,17 +19880,18 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_3301",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-3301",
-          "label": "100 USD · XBOX UNITED STATES (API) · Kod",
+          "label": "Xbox 100 USD",
           "months": 1,
-          "price": ""
+          "price": 179.99,
+          "regularPrice": 196
         }
       ],
       "orderConfirmation": {
         "enabled": true,
         "title": "Məhsul və regionu yoxlayın",
-        "description": "ABŞ regionlu Microsoft/Xbox hesabı üçün balans kodu; Game Pass abunəliyi deyil.",
+        "description": "Bu, hazır hesab deyil, Xbox/Microsoft balansı üçün koddur. Aktivləşdirmə üçün sizin öz Microsoft hesabınız lazımdır\nKod ABŞ regionlu, USD valyutalı hesab üçündür. Başqa region hesabında xəta verə bilər\nKodu yazdığınız hesab dəqiq olmalıdır: kod həmin hesaba bağlanır və başqa hesaba köçürülmür\nKod Xbox mobil tətbiqində yazılmır\nKod ilk təqdimatda işləmirsə, 24 saat ərzində dəstəkə bildirin: kod dəyişdirilir, dəyişmək mümkün olmasa Ödəniş və Geri Ödəniş Qaydalarına uyğun geri ödəniş edilir. Kod aktivləşdirildikdən sonra geri qaytarılmır və dəyişdirilmir.",
         "confirmText": "Oxudum və təsdiqləyirəm",
         "cancelText": "Geri",
         "footerText": "",
