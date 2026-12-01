@@ -76,7 +76,7 @@ export async function adminPendingDeliveries(pool,ids,{progress=false}={}){
    and (o.payment_confirmed is true
      or (o.completed_at is null and exists(select 1 from ${M} m where m.event_key='payment:'||o.id::text))
      or exists(select 1 from ${D} d where d.order_id=o.id))`,ids?[ids]:[])).rows;
- const supplierProgress=progress?await epinbyProgress(pool,orders.map(o=>o.id)):new Map();
+ const supplierProgress=progress?await epinbyProgress(pool,orders.map(o=>o.id),{admin:true}):new Map();
  const remaining=(await Promise.all(orders.map(async o=>{
   const done=o.delivered_units||{};
   const deliveryAccess=progress?await epointDeliveryAccess(pool,o,{done}):null;

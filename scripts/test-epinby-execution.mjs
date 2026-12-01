@@ -145,6 +145,8 @@ try{
  const lowUnit=(await pool.query('select u.* from epinby_order_units u join api_dispatches d on d.id=u.dispatch_id where d.order_id=$1',[low.orderId])).rows[0];
  assert.equal(lowUnit.state,'queued');assert(lowUnit.reason.includes('Çatışmır: 0.75 USD'));
  assert.equal((await epinbyProgress(pool,[low.orderId])).get(low.orderId).reason,'Sifarişiniz hazırlanır.');
+ const adminFunding=(await epinbyProgress(pool,[low.orderId],{admin:true})).get(low.orderId).reason;
+ assert(adminFunding.includes('Çatışmır: 0.75 USD'));assert(adminFunding.includes('Növbəti yoxlama:'));assert(adminFunding.includes('Son balans yoxlaması:'));
  await pool.query("update api_dispatches set state='checking' where order_id=$1",[low.orderId]);
  assert.equal((await epinbyProgress(pool,[low.orderId])).get(low.orderId).reason,'Sifarişiniz hazırlanır.','Claiming a retry must not expose internal funding amounts');
  assert.equal((await pool.query("select count(*)::int n from public.payment_audit_log where entity_id=$1 and action='supplier.waiting_balance'",[low.orderId])).rows[0].n,1);
