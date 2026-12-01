@@ -81,6 +81,12 @@ export const productTopics={
   'Telegram Premium və Stars eynidirmi?','Xeyr. Premium müddətli abunəlikdir, Stars isə ayrıca rəqəmsal vahiddir. Yalnız sifariş təsdiqində uyğun xidmət göstəriləndə davam edin.']
 };
 export function productSeoCopy(product){
+ const plans=(product.plans||[]).filter(p=>p.active!==false&&Number(p.price)>0);
+ if(plans.length&&plans.every(p=>(p.supplier||product.supplier)?.type==='VOUCHER')) {
+  const name=String(product.title||'Rəqəmsal kod').trim(),intro=String(product.desc||name+' üçün kod paketləri.');
+  return {name,contentKind:'voucher',title:name+' | MirPanel',description:intro,intro,queries:name,usage:'Təhvil verilmiş kodu seçilmiş paketin aktivləşdirmə qaydasına uyğun istifadə edin. Region və nominal uyğunluğunu əvvəlcədən yoxlayın. Hesab şifrənizi açıq paylaşmayın.',question:'Bu məhsul necə təqdim olunur?',answer:'Seçilmiş paket kod olaraq təqdim edilir. Kod və varsa istifadə təlimatı öz sifarişinizdə göstərilir; hesab satışı ilə qarışdırmayın.'};
+ }
+
  const extra=extraTopics[product.id];
  const topic=productTopics[product.id]||(extra?[extra[0],extra[0]+' almaq, '+extra[0]+' qiyməti',extra[1],extra[2],extra[0]+' necə təqdim olunur?',extra[2]]:null);
  const name=topic?.[0]||String(product.title||'Rəqəmsal məhsul').trim();
@@ -122,7 +128,7 @@ const specificRules={
  canva:['Sifarişdə aktiv istifadə etdiyiniz e-poçt/Gmail ünvanını yazın; hazır hesab veriləcəyini fərz etməyin.','Aktivləşdirmə və ya dəvət təhvil edildikdə həmin ünvanla Canva hesabına daxil olub paket vəziyyətini yoxlayın.'],
  pubg_mobile:['Oyundakı Player ID-ni mətn kimi köçürün; başlanğıc sıfırlarını silməyin.','Seçilmiş UC paketini və tələb edilərsə region/serveri yoxlayın. Hesab adı qaytarılarsa öz hesabınızla tutuşdurun.','Yükləmə nəticəsi təsdiqləndikdən sonra oyunda UC balansını yoxlayın. Oyun şifrəsini Player ID xanasına yazmayın.'],
  free_fire:['Free Fire Player ID-ni öz oyun profilinizdən köçürün və almaz paketini seçin.','Paketin regionu və hesab uyğunluğu vacibdir. Oyunçu adı yoxlanılıbsa adı təsdiqdən əvvəl tutuşdurun.','İcra tamamlandıqdan sonra oyun balansını yoxlayın; yanlış nəticədə sifariş nömrəsi ilə dəstəyə yazın.'],
- telegram_premium:['Diqqət: paket adları Premium göstərsə də təchizatçı bağlantısı hazırda TELEGRAM_STARS kimi saxlanılıb.','Premium abunəlik və Stars fərqli məhsullardır. Xidmət uyğunluğu operator tərəfindən düzəldilmədən bu səhifədən Premium alışı etməyin.'],
+ telegram_premium:['Seçilmiş Premium paketini və sifariş formasında göstərilən Telegram istifadəçi adını yoxlayın.','Nəticəni həmin Telegram hesabında yoxlayın. Premium abunəliklə Stars fərqli məhsullardır.'],
  mirpanel_token:['Seçdiyiniz token sayını və yekun məbləği təsdiq edin. Tokenlər başqa platformanın hesab məlumatı deyil.','Ödənişdən sonra hesabınızdakı token vəziyyətini yoxlayın. Uyğunsuzluqda əməliyyatı təkrar ödəmədən sifariş nömrəsi ilə dəstəyə müraciət edin.']
 };
 export function productCustomerContent(product){
@@ -132,7 +138,7 @@ export function productCustomerContent(product){
  const labels=fields.length?fields:flowFields[product.flow]||[];
  const facts=plans.map(p=>{const m=planMetrics(p);return '<li><strong>'+esc(planName(p))+'</strong> — '+esc(Number(p.price).toFixed(2).replace('.',','))+' '+esc(product.currency||'₼')+(m.warranty?'; '+esc(m.warranty):'')+'.</li>';}).join('');
  const aboutHtml='<h3>Nə əldə edirsiniz?</h3><p>'+esc(copy.intro)+'</p><h3>Paketlərin fərqi</h3><ul>'+facts+'</ul><p>'+esc(labels.length?'Sifariş üçün tələb olunan məlumatlar: '+labels.join(', ')+'.':'Bu məhsulun açıq sifariş ayarında əlavə müştəri məlumatı göstərilmir. Təhvil üçün lazım olan məlumat varsa seçilmiş paketin formasında dəqiqləşdirilir.')+'</p>';
- const steps=specificRules[product.id]||[copy.usage,'Hesabın giriş formatını və paketə daxil olanları dəqiqləşdirmədən başqa məhsulun təlimatını tətbiq etməyin.'];
+ const steps=(copy.contentKind==='voucher'?[copy.usage]:specificRules[product.id])||[copy.usage,'Hesabın giriş formatını və paketə daxil olanları dəqiqləşdirmədən başqa məhsulun təlimatını tətbiq etməyin.'];
  const rulesHtml='<h3>'+esc(copy.name)+' — istifadə addımları</h3><ol>'+steps.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ol><h3>Müddət və zəmanət</h3><ul>'+facts+'</ul><p>Paketdə göstərilməyən cihaz sayı, region və əlavə zəmanət vəd edilmir. Müddət və zəmanət ayrı anlayışlardır; seçilmiş paketin məlumatını əsas götürün.</p><h3>Təhvil və kömək</h3><p>Sifarişin statusunu və təqdim edilən məlumatları <a href="/profil?tab=sifarislerim">Sifarişlərim</a> bölməsində açın. Məhsula aid bələdçi varsa həmin sifarişdə “Təlimat” düyməsindən baxın. Problem olduqda sifariş nömrəsini göstərərək <a href="/elaqe">MirPanel dəstəyinə yazın</a>; şifrə və təsdiq kodunu açıq paylaşmayın.</p>';
  return {aboutHtml,rulesHtml};
 }
