@@ -81,6 +81,10 @@ export const productTopics={
   'Telegram Premium və Stars eynidirmi?','Xeyr. Premium müddətli abunəlikdir, Stars isə ayrıca rəqəmsal vahiddir. Yalnız sifariş təsdiqində uyğun xidmət göstəriləndə davam edin.']
 };
 export function productSeoCopy(product){
+ if((product.plans||[]).some(p=>p.packageKind==='game')){
+  const name=String(product.title||'Oyun').trim();return {name,title:name+' | MirPanel',description:product.seoDescription||product.desc||name,intro:name+' oyun məhsuludur. Seçilmiş nəşrin şərtlərini paket üzrə yoxlayın.',usage:product.deliveryType==='manual'?'Təqdimat MirPanel tərəfindən əl ilə tamamlanır. Aktivləşdirmə qaydası yalnız sifarişdə təsdiqlənmiş məlumatla verilir.':'Təqdimat və aktivləşdirmə qaydasını seçilmiş paketdə yoxlayın.',question:'Buraxılış tarixi və əlavə məzmun təsdiqlənibmi?',answer:'Bu səhifədə təsdiqlənmiş buraxılış tarixi və bonus məzmun göstərilmir. Paket adı əlavə bonus və ya rəsmi nəşr məzmununun təsdiqi deyil.'};
+ }
+
  const plans=(product.plans||[]).filter(p=>p.active!==false&&Number(p.price)>0);
  if(plans.length&&plans.every(p=>(p.supplier||product.supplier)?.type==='VOUCHER')) {
   const name=String(product.title||'Rəqəmsal kod').trim(),intro=String(product.desc||name+' üçün kod paketləri.');

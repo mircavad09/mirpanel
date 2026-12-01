@@ -46,3 +46,10 @@ export function rebaseEditorContent(base,mine,latest,choices={}){
  const merged=merge(before,edited,current,[]);
  return {data:conflicts.length?null:normalizeAdminPayload(merged),conflicts};
 }
+
+export function editorPreviewSnapshot(baseSha,data){
+ // Plain JSON is also the local-draft wire format; no transient choice tokens.
+ const normalized=normalizeAdminPayload(JSON.parse(JSON.stringify(data)));
+ const digest=createHash('sha256').update(JSON.stringify({baseSha,data:normalized,choices:{}})).digest('hex');
+ return {data:normalized,baseSha,previewDigest:digest};
+}
