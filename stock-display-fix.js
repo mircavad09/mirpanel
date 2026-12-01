@@ -306,7 +306,7 @@
         line.replaceChildren();
         if(selected&&inventoryLoading){line.textContent='Stok yoxlanılır…';}
         else if(selected&&(inventoryFailed||supplier?.status==='unknown')){
-          const retry=document.createElement('button');retry.type='button';retry.textContent='Yenidən yoxla';retry.className='inventory-inline-retry';retry.onclick=e=>{e.preventDefault();e.stopPropagation();void refreshInventory({force:true});};line.append(retry);
+          const retry=document.createElement('button');retry.type='button';retry.textContent='Yenidən yoxla';retry.className='inventory-inline-retry';retry.setAttribute('aria-disabled','false');retry.onclick=e=>{e.preventDefault();e.stopPropagation();void refreshInventory({force:true});};line.append(retry);
         }else if(selected&&exact){line.textContent=zero?'Stokda yoxdur':'📦 '+count+' ədəd stokda';}
         line.classList.toggle('inventory-loading',selected&&inventoryLoading);line.setAttribute('aria-busy',String(selected&&inventoryLoading));
         line.hidden=!selected||!line.hasChildNodes();
@@ -350,6 +350,7 @@
   function instantPlans(product){return instantPlanIndices(product,stateFor(product).plans,{valid:inventoryDisplayValid&&!inventoryFailed});}
   window.MirpanelInventory={instantPlans,instantValid:()=>inventoryDisplayValid&&!inventoryFailed,instantFailed:()=>inventoryFailed,canOpenOrder,productState:stateFor,planState:planFor,refresh:refreshInventory,paint:paintInventory,dispose(){disposed=true;cancelInventory();clearInterval(inventoryTimer);clearInterval(homeSalesTimer);},async assertCanOrder(product,index){if(!await refreshInventory())throw Error('Stok məlumatı alınmadı. Yenidən cəhd edin.');if(!planFor(product,index)?.canOrder)throw Error('Stokda yoxdur.');}};
   document.addEventListener('click',event=>{
+    if(event.target.closest('.inventory-inline-retry'))return;
     const el=event.target.closest('.homeCardOrder,#pp-order-btn,#cartAddProduct,.pp-plan-label');if(!el)return;
     const product=el.classList.contains('homeCardOrder')?(typeof DATA!=='undefined'?DATA.products.find(p=>p.id===el.closest('[data-product-id]')?.dataset.productId):null):(typeof currentProduct!=='undefined'?currentProduct:null);if(!product)return;
     const rows=[...document.querySelectorAll('#pp-plans-container .pp-plan-label')];
