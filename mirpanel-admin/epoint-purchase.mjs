@@ -99,7 +99,11 @@ export async function drainEpointPurchases(pool,config){
     await allocateReadyStock(c,()=>createPaymentSecurity(config),order.id,items,'epoint:auto');
     const totals=await c.query('select line_index,sum(quantity)::int n from mirpanel_community.customer_order_deliveries where order_id=$1 group by line_index',[order.id]);
     const complete=items.length&&items.every((x,i)=>Number(totals.rows.find(r=>r.line_index===i)?.n||0)>=x.quantity);
-    const access=await epointDeliveryAccess(c,order,{done:Object.fromEntries(totals.rows.map(r=>[r.line_index,r.n]))});
+    // A supplier-owned line must be released to its worker, not evaluated as
+    // an admin attempting to take over that same line. The latter creates a
+    // deadlock: Epoint waits for supplier delivery while supplier waits for ready.
+    // Full payment, holds, ownership, seller and ready-account checks still apply.
+    const access=await epointDeliveryAccess(c,order,{actor:'supplier:auto',done:Object.fromEntries(totals.rows.map(r=>[r.line_index,r.n]))});
     // No automatic account delivery is expected for a manual service. Missing
     // ready-account stock is not a payment failure or a manual-delivery lock.
     const manual=access?.allowed&&access.lines.filter(x=>x.remaining>0).every(x=>x.allowed&&!x.requiresStock);

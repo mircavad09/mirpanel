@@ -7,6 +7,7 @@ import {adminDelivery,paid} from './community/order-delivery.mjs';
 import {validateEpinbyDetails} from './community/public/checkout-fields.js';
 import {supplierCost,supplierCharge,exactMoney,exactDecimal} from './epinby-finance.mjs';
 import {epinbyStockState} from './epinby-stock.mjs';
+import {epointDeliveryAccess} from './community/epoint-delivery-access.mjs';
 const S='mirpanel_community.',U=S+'epinby_order_units',D=S+'api_dispatches';
 const providerId='e91bb000-0000-4000-8000-000000000001';
 const fail=(status,message,code)=>Object.assign(Error(message),{status,...(code?{code}:{})});
@@ -101,7 +102,7 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
   let product;
   for(let page=1;;page++){
    const query={page,per_page:100,...(supplier.gameId?{game_id:supplier.gameId}:{}),...(supplier.categoryId?{category_id:supplier.categoryId}:{})};
-   let response;try{response=await send(row,'products',{query});}catch{throw fail(503,'Təchizatçı ilə bağlantı alınmadı. Yenidən cəhd edin.','EPINBY_CATALOG_UNAVAILABLE');}
+   let response;try{response=await send(row,'products',{query});}catch(error){throw Object.assign(fail(503,'Təchizatçı ilə bağlantı alınmadı. Yenidən cəhd edin.','EPINBY_CATALOG_UNAVAILABLE'),{supplierStatus:error.supplierStatus});}
    const last=Number(response?.meta?.last_page);
    if(response?.success!==true||!Array.isArray(response.data)||Number(response.meta?.current_page)!==page||!Number.isSafeInteger(last)||last<1||last>10000)throw fail(503,'Təchizatçı kataloqu yoxlanılmadı. Yenidən cəhd edin.','EPINBY_CATALOG_UNAVAILABLE');
    product=response.data.find(x=>Number(x.id)===supplier.productId);
@@ -152,8 +153,13 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
   if(result?.success!==true||!/^\d+(?:\.\d{1,8})?$/.test(String(account?.balance))||account?.currency!==quote.currency)
    throw fail(503,'Epinby balansı yoxlanılmadı.','EPINBY_BALANCE_UNKNOWN');
   await db.query(`update ${S}epinby_connection set balance=$1,currency=$2,last_checked_at=now() where id=true and api_key_cipher=$3`,[account.balance,account.currency,row.api_key_cipher]);
-  const available=exactMoney(account.balance),required=exactMoney(quote.amount);
-  if(available<required)throw Object.assign(Error('EPINBY_BALANCE_WAIT'),{supplierCode:'INSUFFICIENT_FUNDS',funds:{available:exactDecimal(available),required:exactDecimal(required),missing:exactDecimal(required-available),currency:quote.currency}});
+  // The session advisory lock serializes our purchases. An ambiguous POST may
+  // still be in flight at Epinby, so reserve its quote until reconciled. Never
+  // spend that potential liability on a second customer's order.
+  const pending=(await db.query(`select execution_quote->>'amount' amount from ${U} where id<>$1 and state='checking' and external_id is null and execution_quote->>'currency'=$2`,[unit.id,quote.currency])).rows;
+  const reserved=pending.reduce((n,x)=>n+(/^\d+(?:\.\d{1,8})?$/.test(x.amount||'')?exactMoney(x.amount):0n),0n);
+  const available=exactMoney(account.balance),required=exactMoney(quote.amount),spendable=available>reserved?available-reserved:0n;
+  if(spendable<required)throw Object.assign(Error('EPINBY_BALANCE_WAIT'),{supplierCode:'INSUFFICIENT_FUNDS',funds:{available:exactDecimal(available),reserved:exactDecimal(reserved),required:exactDecimal(required),missing:exactDecimal(required-spendable),currency:quote.currency}});
  }
  async function sendStockCheckedOrder(db,row,unit){
   const settings=epinbyProduct(unit.settings);
@@ -161,7 +167,12 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
   const product=await providerProduct(row,settings),stock=epinbyStockState(product);
   if(stock.status==='out')throw fail(409,'Təchizatçıda stokda bitib; stok yenilənməsi gözlənilir.','EPINBY_OUT_OF_STOCK');
   if(stock.status!=='available')throw fail(503,'Təchizatçı stoku yoxlanıla bilmir.','EPINBY_STOCK_UNKNOWN');
+  if(!/^\d+(?:\.\d{1,8})?$/.test(String(product.price??''))||!['USD','AZN'].includes(product.currency||row.currency))throw fail(503,'Təchizatçının cari alış qiyməti və ya valyutası təsdiqlənmədi.','EPINBY_QUOTE_UNAVAILABLE');
   await checkFunds(db,row,unit,{amount:String(product.price??''),currency:product.currency||row.currency});
+  // Save the price checked immediately before this POST, not an older waiting
+  // quote. It is evidence for execution, never a substitute for final charges.
+  const quote={...supplierCost({...product,currency:product.currency||row.currency},{source:'execution_quote',productId:unit.product_id}),currencySource:product.currency?'product':'confirmed_account'};
+  unit.execution_quote=(await db.query(`update ${U} set execution_quote=$2 where id=$1 and external_id is null returning execution_quote`,[unit.id,quote])).rows[0]?.execution_quote;
   return send(row,'order',{body:JSON.parse(security.decryptSecret(unit.body_cipher)),reference:unit.id,idempotencyHeader:'X-Idempotency-Key'});
  }
  function productForCheck(row,supplier){
@@ -269,6 +280,11 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
    unit=(await c.query(`select u.*,d.order_id,d.line_index,d.settings,d.settings->>'type' type,(d.settings->>'productId')::int product_id
     from ${U} u join ${D} d on d.id=u.dispatch_id join public.payment_orders o on o.id=d.order_id where d.state<>'skipped' and exists(select 1 from mirpanel_community.community_order_owners owner where owner.order_id=o.id) and coalesce(o.checkout_snapshot->'epointPayment'->>'state','ready') in ('queued','ready') and (o.payment_confirmed=true or o.status='approved') and o.status not in ('cancelled','rejected','expired','completed') and o.fulfillment_cancellation is null and u.state in ('queued','checking','succeeded') and u.next_at<=now() and (u.external_id is not null or u.state='succeeded' or not exists(select 1 from ${U} waiting where waiting.state='queued' and waiting.reason like 'Epinby balansı%' and waiting.next_at>now()))
     order by case when u.external_id is not null or u.state='succeeded' then 0 when u.state='queued' then 1 else 2 end,u.next_at,o.created_at,d.line_index,u.unit_index limit 1 for update of u,d,o skip locked`)).rows[0];
+   if(unit){
+    const order=(await c.query('select * from public.payment_orders where id=$1',[unit.order_id])).rows[0];
+    const access=await epointDeliveryAccess(c,order,{actor:'supplier:auto'});
+    if(order.checkout_snapshot?.epointPayment?.fulfillmentHold||access&&!access.lines.some(x=>x.index===unit.line_index&&x.allowed))unit=null;
+   }
    if(unit)await c.query(`update ${U} set state=case when state='queued' then 'checking' else state end,reason=case when state='queued' then 'Göndəriş başlanıb; nəticə təsdiqi gözlənilir.' else reason end,next_at=now()+interval '1 minute' where id=$1`,[unit.id]);
    if(unit)await c.query("update "+D+" set state='checking' where id=$1",[unit.dispatch_id]);
    await c.query('commit');
@@ -282,7 +298,7 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
   }else{
    try{
     await snapshotQuote(db,row,unit);
-    if(unit.state==='queued')await checkFunds(db,row,unit);
+    if(unit.state==='queued'&&unit.type==='TELEGRAM_STARS')await checkFunds(db,row,unit);
     let result;
     if(unit.state!=='queued'&&!unit.external_id){
      const orders=await send(row,'orders');
@@ -302,7 +318,7 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
     const code=error.supplierCode;
     const balance=['INSUFFICIENT_FUNDS','INSUFFICIENT_BALANCE','BALANCE_NOT_ENOUGH'].includes(code);
     const blocked=['VALIDATION_ERROR','INVALID_INPUT','PLAYER_NOT_FOUND','PRODUCT_NOT_FOUND','VALIDATION_REQUIRED','IDEMPOTENCY_CONFLICT'].includes(code)||[400,401,403,422].includes(error.supplierStatus);
-    const stockWaiting=['EPINBY_OUT_OF_STOCK','EPINBY_STOCK_UNKNOWN','EPINBY_PRODUCT_UNAVAILABLE','EPINBY_CATALOG_UNAVAILABLE','EPINBY_SCHEMA_CHANGED','EPINBY_MAPPING_MISMATCH','EPINBY_BALANCE_UNKNOWN'].includes(error.code);
+    const stockWaiting=['EPINBY_OUT_OF_STOCK','EPINBY_STOCK_UNKNOWN','EPINBY_PRODUCT_UNAVAILABLE','EPINBY_CATALOG_UNAVAILABLE','EPINBY_SCHEMA_CHANGED','EPINBY_MAPPING_MISMATCH','EPINBY_BALANCE_UNKNOWN','EPINBY_QUOTE_UNAVAILABLE'].includes(error.code);
     const state=unit.state==='queued'&&(balance||stockWaiting)?'queued':unit.state==='queued'&&blocked?'failed':'checking';
     const reason=unit.state!=='queued'?'Yoxlama gözləyir · Əvvəlki göndərişin nəticəsi təsdiqlənməyib; təkrar alış və avtomatik geri ödəniş edilmir.':stockWaiting?'Təchizatçı stoku gözlənilir · '+error.message:balance?'Epinby balansı kifayət etmir · '+(error.funds?`Mövcud: ${error.funds.available} ${error.funds.currency} · Bu sifariş üçün tələb olunur: ${error.funds.required} ${error.funds.currency} · Çatışmır: ${error.funds.missing} ${error.funds.currency}`:code):blocked?'Epinby yoxlama tələb edir · '+(code||'HTTP_'+error.supplierStatus):'Yoxlama gözləyir · Nəticə qeyri-müəyyəndir; yalnız mövcud göndəriş yoxlanılır.';
     const failures=Math.min(6,Number(unit.reason?.match(/retry:(\d+)/)?.[1]||0)+1);

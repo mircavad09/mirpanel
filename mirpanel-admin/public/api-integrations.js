@@ -342,6 +342,9 @@
     $('jobs').replaceChildren(...jobs.map(job=>{
       const li=document.createElement('li');
       li.textContent=[job.order_code,'Məhsul '+(job.line_index+1),states[job.state],job.external_id,job.reason].filter(Boolean).join(' · ');
+      const time=v=>v&&Number.isFinite(Date.parse(v))?new Date(v).toLocaleString('az-AZ',{timeZone:'Asia/Baku'}):null;
+      if(job.balance_checked_at)li.append(' · Son balans yoxlaması: '+time(job.balance_checked_at));
+      if(time(job.next_check_at))li.append(' · Növbəti yoxlama: '+time(job.next_check_at));
       if(job.state==='waiting_balance'){
         li.style.color='#ffda54';
         if(!announcedBalanceWaits.has(job.id)){li.setAttribute('role','alert');announcedBalanceWaits.add(job.id);notice('Sifariş №'+job.order_code+' · '+job.reason);}

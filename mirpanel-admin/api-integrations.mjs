@@ -68,7 +68,9 @@ export function createApiIntegrations({pool,security,loadCatalog,origins,callbac
         loadCatalog(),db.query('select id,name,base_url,test_path from '+suppliers+' order by name'),
         db.query('select * from '+mappings+' order by product_id,plan_key'),
         db.query(`select d.id,o.order_code,d.line_index,d.state,coalesce(d.external_id,(select string_agg(u.external_id,', ') from mirpanel_community.epinby_order_units u where u.dispatch_id=d.id)) external_id,
-          (select string_agg(distinct u.reason,' · ') from mirpanel_community.epinby_order_units u where u.dispatch_id=d.id) reason
+          (select string_agg(distinct u.reason,' · ') from mirpanel_community.epinby_order_units u where u.dispatch_id=d.id) reason,
+          (select min(u.next_at) from mirpanel_community.epinby_order_units u where u.dispatch_id=d.id and u.state in('queued','checking','succeeded')) next_check_at,
+          case when d.settings->>'provider'='epinby' then (select last_checked_at from mirpanel_community.epinby_connection where id=true) end balance_checked_at
           from ${dispatches} d join public.payment_orders o on o.id=d.order_id order by o.created_at desc limit 100`),
         db.query('select id,details,reason,updated_at from '+drafts+' order by updated_at desc limit 100')
       ]);
