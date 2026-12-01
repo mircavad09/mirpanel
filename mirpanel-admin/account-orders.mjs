@@ -14,6 +14,7 @@ import {orderGuideFor} from './order-guide.mjs';
 import {renewalProductAllowed} from './community/renewal-product.mjs';
 import {orderCancellationInfo,publicCancellationReason} from './order-cancellation-info.mjs';
 import {orderRefundView} from './order-refund-view.mjs';
+import {deliveryContent} from './community/voucher-content.mjs';
 const denied=()=>Object.assign(Error('Sifarişlərinizi görmək üçün hesabınıza daxil olun.'),{status:401});
 const planLabel=p=>p.label||p.name||(p.months?p.months+' aylıq':'Plan');
 const normalized=v=>String(v??'').normalize('NFC').trim().replace(/\s+/g,' ').toLocaleLowerCase('az');
@@ -40,7 +41,8 @@ export function createAccountOrders({security,store,resolve}){
     }
     const room=line?.productId==='netflix'&&typeof value.roomName==='string'&&/^\d{4}$/.test(value.roomCode||'')
      ? {netflixRoom:{name:value.roomName,code:value.roomCode}}:{};
-    return {text:value.message,...(value.email?{email:value.email}:{}),...(value.password?{password:value.password}:{}),...room};
+    const voucher=await deliveryContent(s.deliveryDatabase,security,r,value);
+    return voucher||{text:value.message,...(value.email?{email:value.email}:{}),...(value.password?{password:value.password}:{}),...room};
  }
  return {
   async list(request,cursor,code){const s=await scope(request);let before=null,id=null;

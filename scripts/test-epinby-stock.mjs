@@ -20,7 +20,7 @@ const raw=[{productId:'pubg_mobile',scope:'plan',salePaused:false,plans:[{planKe
 const state=p=>inventoryAvailability(p,sync.decorate(data,raw).find(r=>r.productId===p.id));
 assert.equal(state(pubg).plans[0].supplierStock.status,'unknown');assert(!state(pubg).plans[0].canOrder);
 await Promise.all([sync.refresh(),sync.refresh(),sync.refresh()]);assert.equal(calls,3); // 2 PUBG pages + 1 Free Fire page.
-let s=state(pubg);assert.equal(s.plans[0].supplierStock.status,'out');assert.equal(s.plans[0].available,0);assert(!s.plans[0].canOrder);assert(s.plans[1].canOrder);assert(!s.plans[2].canOrder);assert.equal(s.plans[1].available,null);
+let s=state(pubg);assert.equal(s.plans[0].supplierStock.status,'unknown');assert.equal(s.plans[0].available,null);assert(!s.plans[0].canOrder);assert(s.plans[1].canOrder);assert(!s.plans[2].canOrder);assert.equal(s.plans[1].available,null);
 assert.equal(state(free).plans[0].available,5);assert.equal(raw[0].plans[0].supplierStock,undefined);
 const count=calls;await sync.refresh();assert.equal(calls,count,'no extra supplier request within 60 seconds');
 time+=60001;mode='back';await sync.refresh();assert(state(pubg).plans[0].canOrder);assert.equal(state(pubg).plans[0].available,null);assert(!state(pubg).plans[2].canOrder);
@@ -42,4 +42,8 @@ mode='finite';time+=60001;await sync.refresh();assert.equal(state(pubg).plans[0]
 for(const n of [40,60,0,41]){finite=n;time+=60001;await sync.refresh();assert.equal(state(pubg).plans[0].available,n);assert.equal(state(pubg).plans[1].available,null);assert.equal(state(free).plans[0].available,5);}
 const beforeSale=calls;finite=40;sync.invalidate(3436);sync.invalidate(3436);await sync.refresh();assert.equal(calls,beforeSale,'minimum 5s prevents callback storms');time+=5001;await Promise.all([sync.refresh(),sync.refresh()]);assert.equal(state(pubg).plans[0].available,40,'provider 40 is not decremented a second time');assert.equal(raw[0].plans[0].available,undefined);const afterSale=calls;await sync.refresh();assert.equal(calls,afterSale);
 assert.equal(supplierStockBadge({status:'available',count:41}).text,'● 41 ədəd stokda');assert.equal(supplierStockBadge({status:'available',count:null}).text,'Mövcuddur · say göstərilmir');assert.equal(supplierStockBadge({status:'unknown',count:null}).text,'Stok yoxlanıla bilmir');
-console.log('PASS automatic stock cache: complete pagination, missing 60 UC, return to stock, finite/infinite counts, single flight, 60s interval, backoff/429, partial/network/invalid catalog, stale data, admin pause/disabled package, no local stock writes');
+console.log('PASS automatic stock cache: complete pagination, missing SKU stays unknown, return to stock, finite/infinite counts, single flight, 60s interval, backoff/429, partial/network/invalid catalog, stale data, admin pause/disabled package, no local stock writes');
+
+const report=sync.report(data);assert.equal(report.total,4);assert(report.unresolved.every(x=>x.sku&&x.reason));
+
+assert(report.items.some(x=>x.sku===3437&&x.gameId===4&&x.categoryId===223&&x.reason==='unlimited_no_exact_count'));

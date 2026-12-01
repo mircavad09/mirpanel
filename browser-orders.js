@@ -651,6 +651,10 @@ function netflixScreen(animation,create){
   if(JSON.stringify(deliveryData.get(box)?.d)===JSON.stringify(d)){status.replaceChildren();return;}
   const rows=[['email','E-poçt'],['password','Şifrə']].filter(([key])=>typeof d[key]==='string'&&d[key]);
    box.querySelector('.browser-delivery-credentials').innerHTML=rows.map(([key,label])=>'<div><span>'+label+'</span><strong>'+esc(d[key])+'</strong><button type="button" data-copy-delivery-field="'+key+'" aria-label="'+label+' kopyala">'+copyIcon+'</button></div>').join('');
+   const voucher=d.kind==='voucher',structured=voucher&&Array.isArray(d.codes)&&d.codes.length>0;
+   box.classList.toggle('browser-voucher-delivery',voucher);
+   const heading=box.closest('.browser-order-instructions')?.querySelector('h3');if(heading)heading.textContent=voucher?'Alınmış kodlar':'Alınmış hesablar';
+   if(structured)box.querySelector('.browser-delivery-credentials').innerHTML=d.codes.map((code,i)=>'<div class="browser-voucher-code"><span>Kod</span><strong>'+esc(code)+'</strong><button type="button" data-copy-delivery-code="'+i+'" aria-label="Kod '+(i+1)+' kopyala">'+copyIcon+'</button></div>').join('');
    if(d.netflixRoom){
     const room=document.createElement('div');room.className='browser-netflix-room';
     for(const [label,value] of [['Otaq adı',d.netflixRoom.name],['Otaq kodu',d.netflixRoom.code]]){
@@ -659,7 +663,8 @@ function netflixScreen(animation,create){
     }
     box.querySelector('.browser-delivery-credentials').append(room);
    }
-   const pre=box.querySelector('pre');renderDeliveryMessage(pre,d.text);pre.hidden=false;
+   const pre=box.querySelector('pre');renderDeliveryMessage(pre,structured?d.instructions||'':d.text);pre.hidden=structured&&!d.instructions;pre.setAttribute('aria-label',structured?'Təlimat':'Təhvil məlumatları');
+   box.querySelector('[data-copy-delivery]').hidden=structured;
    deliveryData.set(box,{d,rows});box.querySelector('[data-copy-delivery]').disabled=false;status.replaceChildren();box.classList.remove('browser-delivery-pending');box.removeAttribute('aria-busy');
  }
  async function loadDelivery(box,refresh=false){
@@ -686,7 +691,9 @@ function netflixScreen(animation,create){
  async function copyDelivery(button){
   const box=button.closest('[data-delivery]'),data=deliveryData.get(box);if(!data)return;
   const {d,rows}=data,field=button.dataset.copyDeliveryField,status=box.querySelector('[data-delivery-status]');
-  const text=field?d[field]:[...rows.map(([key,label])=>label+': '+d[key]),...(rows.length?['']:[]),d.text].join('\n');
+  const code=button.dataset.copyDeliveryCode;
+  const text=code!==undefined?d.codes?.[Number(code)]:field?d[field]:[...rows.map(([key,label])=>label+': '+d[key]),...(rows.length?['']:[]),d.text].join('\n');
+  if(typeof text!=='string')return;
   try{
    if(navigator.clipboard?.write&&typeof ClipboardItem==='function')await navigator.clipboard.write([new ClipboardItem({'text/plain':new Blob([text],{type:'text/plain'})})]);
    else await navigator.clipboard.writeText(text);
@@ -1139,7 +1146,7 @@ function netflixScreen(animation,create){
   if(again)return buyAgain(repeats.get(again.closest('[data-order-id]'))?.[Number(again.dataset.buyAgain)]);
   const playerCopy=e.target.closest('[data-copy-player-id]');
   if(playerCopy){const box=playerCopy.closest('.browser-order-player'),status=box.querySelector('[data-player-copy-status]');void navigator.clipboard.writeText(box.querySelector('[data-player-id]').textContent).then(()=>{if(life.signal.aborted)return;status.textContent='Kopyalandı';clearTimeout(copyTimers.get(box));copyTimers.set(box,setTimeout(()=>{status.textContent='';},1800));}).catch(()=>{if(!life.signal.aborted)status.textContent='Kopyalanmadı. Yenidən cəhd edin.';});return;}
-  const b=e.target.closest('[data-copy-delivery],[data-copy-delivery-field]');if(b)void copyDelivery(b);
+  const b=e.target.closest('[data-copy-delivery],[data-copy-delivery-field],[data-copy-delivery-code]');if(b)void copyDelivery(b);
   const retry=e.target.closest('[data-retry-delivery]');if(retry)void loadDelivery(retry.closest('[data-delivery]'),true);
  });
  root.addEventListener('click',async e=>{if(e.target.closest('[data-retry]'))return void load();const b=e.target.closest('[data-receipt]');if(!b||b.disabled)return;const run=generation;b.disabled=true;try{const d=await api('my-orders/'+encodeURIComponent(b.dataset.receipt)+'/receipt');if(run!==generation)return;const u=new URL(d.url);if(u.protocol!=='https:'||!u.hostname.endsWith('.supabase.co'))throw Error();content.replaceChildren();const view=document.createElement(d.mime==='application/pdf'?'iframe':'img');view.src=u.href;view.referrerPolicy='no-referrer';if(view.tagName==='IMG')view.alt='Sifarişin ödəniş çeki';else{view.title='Ödəniş çeki PDF';view.setAttribute('sandbox','allow-same-origin');}content.append(view);dialog.showModal();}catch(e){if(run!==generation)return;if(e.status===401||e.status===403)return void gate();error.textContent=e.status===410?'Çek artıq mövcud deyil':'Çeki açmaq mümkün olmadı. Yenidən cəhd edin.';error.hidden=false;}finally{b.disabled=false;}});

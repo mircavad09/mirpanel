@@ -217,7 +217,7 @@ function withSeoScripts(html,earlyProductLinks=false) {
   if(!next.includes('src="/request-recovery.js'))next=next.replace(/<head\b[^>]*>/i,'$&<script src="/request-recovery.js?v=bounded-1"></script>');
   next=next.replace(/(src=["'])\/?account-header\.js(?:\?[^"']*)?(["'])/g,'$1/account-header.js?v=mobile-wallet-compact-2$2');
   next=next.replace(/(src=["'])\/?(order-confirmation|browser-nav)\.js(?:\?[^"']*)?(["'])/g,'$1/$2.js?v=cart-signup-20261107$3');
-  next=next.replace(/(src=["'])\/?browser-orders\.js(?:\?[^"']*)?(["'])/g,'$1/browser-orders.js?v=provider-timeout-20261130-2$2');
+  next=next.replace(/(src=["'])\/?browser-orders\.js(?:\?[^"']*)?(["'])/g,'$1/browser-orders.js?v=voucher-fields-20261202$2');
   next=next.replace(/(src=["'])\/?order-confirmation\.js(?:\?[^"']*)?(["'])/g,'$1/order-confirmation.js?v=checkout-verified-account-1$2');
   next=next.replace(/(src=["'])\/?cart-store\.js(?:\?[^"']*)?(["'])/g,'$1/cart-store.js?v=bounded-recovery-1$2');
   next=next.replace(/(src=["'])\/?browser-nav\.js(?:\?[^"']*)?(["'])/g,'$1/browser-nav.js?v=token-cart-1$2');
@@ -246,10 +246,10 @@ function withSeoScripts(html,earlyProductLinks=false) {
   next=next.replace(/(href=["'])\/?(style|catalog-card)\.css(?:\?[^"']*)?(["'])/g,'$1/$2.css?v=instant-filter-1$3');
   next=next.replace(/(src=["'])\/?home-sections\.js(?:\?[^"']*)?(["'])/g,'$1/home-sections.js?v=compact-shelves-1$2');
   next=next.replace(/(href=["'])\/?home-sections\.css(?:\?[^"']*)?(["'])/g,'$1/home-sections.css?v=compact-shelves-2$2');
-  next=next.replace(/(src=["'])\/?(catalog-listing|stock-display-fix)\.js(?:\?[^"']*)?(["'])/g,'$1/$2.js?v=stock-cards-20261201$3');
-  next=next.replace(/(href=["'])\/?catalog-card\.css(?:\?[^"']*)?(["'])/g,'$1/catalog-card.css?v=stock-cards-20261201$2');
-  next=next.replace(/(src=["'])\/?stock-display-fix\.js(?:\?[^"']*)?(["'])/g,'$1/stock-display-fix.js?v=stock-loading-20261201$2');
-  next=next.replace(/(href=["'])\/?(stock-display-fix|home-product-cards)\.css(?:\?[^"']*)?(["'])/g,'$1/$2.css?v=stock-loading-20261201$3');
+  next=next.replace(/(src=["'])\/?(catalog-listing|stock-display-fix)\.js(?:\?[^"']*)?(["'])/g,'$1/$2.js?v=selected-stock-20261202$3');
+  next=next.replace(/(href=["'])\/?catalog-card\.css(?:\?[^"']*)?(["'])/g,'$1/catalog-card.css?v=selected-stock-20261202$2');
+  next=next.replace(/(src=["'])\/?stock-display-fix\.js(?:\?[^"']*)?(["'])/g,'$1/stock-display-fix.js?v=selected-stock-20261202$2');
+  next=next.replace(/(href=["'])\/?(stock-display-fix|home-product-cards)\.css(?:\?[^"']*)?(["'])/g,'$1/$2.css?v=selected-stock-20261202$3');
   return next;
 }
 

@@ -498,11 +498,18 @@
   }
   epinbyForm.addEventListener('submit',event=>{event.preventDefault();void epinbyAction('epinby-save');});
   $('epinbyTest').addEventListener('click',()=>void epinbyAction('epinby-test'));
+  async function stockReport(){
+    let box=$('epinbyStockReport');if(!box){box=document.createElement('details');box.id='epinbyStockReport';$('epinbyStatus').after(box);}
+    box.replaceChildren();const title=document.createElement('summary');title.textContent='Dəqiq stok hesabatı';const retry=document.createElement('button');retry.type='button';retry.className='btn';retry.textContent='Hesabatı yenilə';retry.onclick=()=>void stockReport();box.append(title,retry);
+    try{const data=await request('/api/admin/payment-stock-report');title.textContent=`Dəqiq stok: ${data.exact}/${data.total} paket · ${data.unresolved.length} say məlum deyil`;
+      for(const row of data.unresolved){const line=document.createElement('p');const reasons={unlimited_no_exact_count:'API limitsiz qaytarır; dəqiq say vermir',sku_not_in_catalog:'SKU cari kataloqda tapılmadı',mapping_mismatch:'SKU növü uyğun gəlmir',invalid_stock:'API stok dəyəri etibarsızdır',connection:'API bağlantısı alınmadı',rate_limit:'API sorğu limiti',incomplete_catalog:'API kataloqu tam alınmadı',not_checked:'Yoxlama gözlənilir',no_catalog_stock_endpoint:'Bu xidmət dəqiq stok təqdim etmir'};line.textContent=`${row.product} · ${row.package} · SKU ${row.sku} · game ${row.gameId||'—'} / category ${row.categoryId||'—'}: ${reasons[row.reason]||row.reason||'Dəqiq say yoxdur'}`;box.append(line);}
+    }catch(e){const line=document.createElement('p');line.textContent='Stok hesabatı alınmadı: '+e.message;box.append(line);}
+  }
   function open() {
     if (data || loading) return;
     loading=request('/api/session').then(session=>{
       csrf=session.csrfToken;
-      return Promise.all([refresh(),epinbyAction('epinby-read')]);
+      return Promise.all([refresh(),epinbyAction('epinby-read'),stockReport()]);
     }).catch(error=>notice(error.message)).finally(()=>{loading=null;});
   }
   window.addEventListener('admin-community-view',event=>{

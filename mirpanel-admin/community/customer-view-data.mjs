@@ -32,6 +32,7 @@ export async function readCustomerView(pool,userId,path,{catalog,security,store}
    owned:async id=>(await c.query(base+' and o.id=$2::uuid',[userId,id])).rows[0]||null,
    byCode:async code=>(await c.query(base+' and o.order_code::text=$2',[userId,code])).rows[0]||null,
    deliveries:ids=>deliveryRecords(c,ids),codes:id=>ownerCodes(c,userId,id)};
+  scope.deliveryDatabase=c;
   const orders=createAccountOrders({security,store,resolve:async()=>withLegacyHistory(c,userId,scope)});
   let result;
   if(p==='/api/community/state')result={profile:await new Repository(c).profile(user,{readOnly:true}),unread:0,readOnly:true};
