@@ -46,7 +46,7 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
   const expiry=time?el('span',{class:'subs-expiry'},ended?'Bitdi: ':'Bitir: ',time):null;
   const item=el('article',{class:'subs-card','data-expired':String(ended),'data-ending-soon':endingSoon?'true':undefined},
    el('div',{class:'subs-card-head'},photo,el('div',{class:'subs-product'},el('h2',{},row.title),el('p',{},el('span',{class:'subs-plan'},row.plan),expiry)),remaining));
-  if(knownPrice(row.renewalCents))item.append(el('dl',{class:'subs-prices'},el('div',{},el('dt',{},'Cari yeniləmə qiyməti'),el('dd',{},azMoney(row.renewalCents)))));
+  if(knownPrice(row.renewalCents))item.append(el('dl',{class:'subs-prices'},el('div',{},el('dt',{title:'Cari yeniləmə qiyməti'},'Yeniləmə'),el('dd',{},azMoney(row.renewalCents)))));
   if(rowStatus)item.append(el('p',{class:'subs-renew-status'},rowStatus));
   if(known||row.renewUrl){
    const available=row.renewUrl||row.options?.some(o=>o.canRenew),renew=button(blocked?'Yenilənmə qeydə alınıb':'Yenilə',()=>{if(!readOnly&&!blocked&&available)picker(row);});if(!available||blocked)renew.disabled=true;if(readOnly)renew.setAttribute('data-view-disabled','');renew.prepend(icon('refresh'));renew.className='subs-renew';

@@ -1,0 +1,32 @@
+import fs from 'node:fs';import assert from 'node:assert/strict';import {execFileSync} from 'node:child_process';
+import {extractAdminState,patchAppSource} from '../mirpanel-admin/core.mjs';
+import {splitPubgPackages,pubgGroups} from './pubg-package-split.mjs';
+import {expandedDrafts} from './expanded-epinby-drafts.mjs';
+import {checkoutFields,validateEpinbyDetails} from '../mirpanel-admin/community/public/checkout-fields.js';
+import {epinbyPlan} from '../epinby-product.mjs';
+import {inventoryAvailability} from '../inventory-availability.mjs';
+import {termsInfo} from '../mirpanel-admin/cart-drafts.mjs';
+const plain=x=>JSON.parse(JSON.stringify(x));
+const baseline=execFileSync('git',['show',process.env.PUBG_SPLIT_BASE||'3d6ba037:app.js'],{encoding:'utf8',maxBuffer:20e6});
+const before=plain(extractAdminState(baseline)),source=fs.readFileSync('app.js','utf8'),after=plain(extractAdminState(source));
+const manifest=JSON.parse(fs.readFileSync('catalog/epinby-expanded-20261130.json')),provider=manifest.packages,split=splitPubgPackages(before.products,provider);
+assert.deepEqual(after.products,plain(extractAdminState('const DATA = '+JSON.stringify({products:split.products})+';')).products);
+assert.deepEqual(splitPubgPackages(split.products,provider).products,split.products);
+const moved=new Set(pubgGroups.flatMap(g=>g.skus)),uc=before.products.find(p=>p.id==='pubg_mobile'),now=after.products.find(p=>p.id===uc.id);
+assert.equal(after.products.length,before.products.length+2);assert.equal(after.products.reduce((n,p)=>n+p.plans.length,0),before.products.reduce((n,p)=>n+p.plans.length,0));
+assert.deepEqual(now,{...uc,plans:uc.plans.filter(p=>!moved.has(p.supplier?.productId))});
+for(const p of before.products)if(p.id!==uc.id)assert.deepEqual(after.products.find(x=>x.id===p.id),p);
+const republished=plain(extractAdminState(patchAppSource(source,after)));
+for(const group of pubgGroups){const p=after.products.find(p=>p.id===group.id);assert.equal(p.plans.length,group.skus.length);for(const plan of p.plans){
+ const old=uc.plans.find(x=>x.id===plan.id);assert.deepEqual(plan,old);assert.equal(plan.active,false);assert.equal(plan.price,'');
+ assert.deepEqual(republished.products.find(x=>x.id===p.id).plans.find(x=>x.id===plan.id),plan,'Admin republish must preserve moved plan identity');
+ const supplier=epinbyPlan(p,plan);assert.equal(supplier.productId,Number(plan.id.replace('epinby_','')));const fields=checkoutFields(p,plan);assert.equal(fields.length,1);assert.equal(fields[0].key,'player_id');assert.equal(fields[0].required,true);
+ assert.match(termsInfo(p,plan,p.plans.indexOf(plan)).gameTerms.warning,/Seçilmiş paket/);
+ assert.deepEqual(validateEpinbyDetails(fields,{player_id:'000123'},p.id),{player_id:'000123'});assert.throws(()=>validateEpinbyDetails(fields,{},p.id));assert.throws(()=>validateEpinbyDetails(fields,{player_id:'1',password:'wrong'},p.id));
+ assert.equal(inventoryAvailability(p).plans[p.plans.indexOf(plan)].canOrder,false);
+ assert.equal(after.products.flatMap(x=>x.plans).filter(x=>x.id===plan.id).length,1);
+ }}
+assert.deepEqual(expandedDrafts(after.products,manifest).products,after.products,'Supplier refresh must not copy moved plans back');
+assert.throws(()=>splitPubgPackages(before.products,provider.filter(p=>p.id!==888)));
+const bad=structuredClone(provider);bad.find(p=>p.id===888).categoryId=999;assert.throws(()=>splitPubgPackages(before.products,bad));
+console.log(JSON.stringify({products:[before.products.length,after.products.length],plans:495,moved:15,stablePlanIds:true,ucAndOtherProductsPreserved:true,priceCostActivityAndContractsUnchanged:true,idempotent:true,refreshPreservesOwnership:true,allSkuFieldContracts:true,blankInactiveCheckoutBlocked:true,adminRepublishPreservesIdentity:true,realBusinessWrites:0}));

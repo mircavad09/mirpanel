@@ -134,3 +134,14 @@ body.profile-screen:has(#communityApp .account-subscriptions){background:#0c0c0c
 .account-subscriptions .subs-card[data-expired=true] .subs-actions{grid-column:3;grid-row:2;margin:0}
 .account-subscriptions .subs-card[data-expired=true] :is(.subs-prices,.subs-renew-status){grid-column:1 / -1}
 @media(max-width:600px){.account-subscriptions .subs-card[data-expired=true]{grid-template-columns:44px minmax(0,1fr) auto;gap:4px 8px}}
+
+/* Keep current renewal pricing beside the product, rather than adding a full row. */
+.account-subscriptions .subs-card:not([data-expired=true]):has(.subs-prices){display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:4px 10px;align-items:start}
+.account-subscriptions .subs-card:not([data-expired=true]):has(.subs-prices) .subs-card-head{display:contents}
+.account-subscriptions .subs-card:not([data-expired=true]):has(.subs-prices) .subs-image{grid-column:1;grid-row:1 / span 2}
+.account-subscriptions .subs-card:not([data-expired=true]):has(.subs-prices) .subs-product{grid-column:2;grid-row:1 / span 2}
+.account-subscriptions .subs-card:not([data-expired=true]):has(.subs-prices) .subs-days{grid-column:3;grid-row:1;justify-self:end}
+.account-subscriptions .subs-card:not([data-expired=true]):has(.subs-prices) .subs-prices{grid-column:3;grid-row:2;max-width:108px;margin:0;text-align:right;font-size:12px}
+.account-subscriptions .subs-card:not([data-expired=true]):has(.subs-prices) .subs-prices>div{justify-content:flex-end}
+.account-subscriptions .subs-card:not([data-expired=true]):has(.subs-prices) :is(.subs-actions,.subs-renew-status){grid-column:1 / -1}
+@media(max-width:600px){.account-subscriptions .subs-card:not([data-expired=true]):has(.subs-prices){grid-template-columns:44px minmax(0,1fr) auto;gap:4px 8px}.account-subscriptions .subs-card:not([data-expired=true]):has(.subs-prices) .subs-prices{max-width:88px}}
