@@ -234,7 +234,14 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
   try{details=validateDetails(supplier.fields,values);}catch(e){throw fail(400,e.message);}
   return createEpinbyOrders({security:createPaymentSecurity(config),transport:epinbyTransport}).playerName(pool,supplier,details);
  },
- async subscriptions(req){const {pool,user}=await account(req,{verified:false});if(!user)throw fail(401,'Hesabınıza daxil olun.');await ensureScheduledRenewals(pool);const result=await customerSubscriptions(pool,user,catalog,snapshot),data=await catalog();result.subscriptions=result.subscriptions.filter(row=>{const p=data.products.find(p=>p.id===row.productId);return !p||p.plans?.some(plan=>renewalProductAllowed(p,plan));});for(const row of result.subscriptions){const p=data.products.find(p=>p.id===row.productId);for(const o of row.options)if(p?.plans?.[o.index]&&await renewalMethod(pool,p,p.plans[o.index],o.index)==='disabled')o.canRenew=false;}return {...result,renewals:await listScheduledRenewals(pool,user)};},
+ async subscriptions(req){
+  const {pool,user}=await account(req,{verified:false});if(!user)throw fail(401,'Hesabınıza daxil olun.');await ensureScheduledRenewals(pool);
+  const result=await customerSubscriptions(pool,user,catalog,snapshot),data=await catalog(),renewals=await listScheduledRenewals(pool,user);
+  for(const row of result.subscriptions){const p=data.products.find(p=>p.id===row.productId);for(const o of row.options)if(p?.plans?.[o.index]&&await renewalMethod(pool,p,p.plans[o.index],o.index)==='disabled')o.canRenew=false;
+   if(!row.options.some(o=>o.canRenew)){row.renewUrl=null;row.renewalUnavailable='Məhsulun satışı və ya yenilənməsi hazırda bağlıdır.';}
+   const renewal=renewals.find(r=>r.sourceId===row.id&&r.state!=='cancelled');if(renewal){row.renewalMessage=renewal.status;row.renewalBlocked=true;}
+  }return {...result,renewals};
+ },
  async renewal(req,b){const {pool,user}=await account(req);if(!user)throw fail(401,'Hesabınıza daxil olun.');await ensureScheduledRenewals(pool);if(b.action==='cancel')return cancelScheduledRenewal(pool,user,b.id);const data=await checkoutCatalog();if(b.action==='quote'){const q=await renewalQuote(pool,user,data,b);return {cents:q.cents,dueAt:new Date(q.dueAt).toISOString(),method:q.method,period:q.period,title:q.p.title,plan:q.label};}return scheduleRenewal(pool,user,data,b);},
  async saveDraft(req,owner,b){
   const scope=await account(req,{verified:false});

@@ -16,6 +16,7 @@ const server=http.createServer(async(req,res)=>{
   return json({balanceCents:1000,items:[{...x,available:4,unitCents:549,planName:'1 ay',sourcePlanKey:'month',terms:'Sınaq şərtləri',termsVersion:'current',fields:[]}]});
  }
  if(u.pathname===path+'/draft'){saved=await input();return json({draftId:id,lineId:id,termsVersion:'current'});}
+ if(u.pathname==='/mehsul/capcut-pro'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end('<!doctype html><html lang="az"><title>CapCut paketləri</title><main>Paket seçin</main>');}
  if(u.pathname==='/profil'){
   res.setHeader('Content-Type','text/html; charset=utf-8');
   return res.end(`<!doctype html><html lang="az"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/community-assets/account-panel.css"><body class="profile-screen"><main id="communityApp" class="community-shell"><section class="account-panel"><aside class="account-sidebar"></aside><div class="account-tab-content" id="app"></div></section></main><script type="module">
@@ -74,8 +75,7 @@ try{
    assert.equal(await cap.locator('progress').getAttribute('data-tone'),'red');
    assert.equal(await net.locator('progress').getAttribute('data-tone'),'amber');
    assert.equal(await net.getByRole('button',{name:'Yenilə'}).getAttribute('data-urgent'),null);
-   await cap.getByRole('button',{name:'Yenilə'}).click();await modal.getByText('Bu abunəlik üçün yeniləmə artıq davam edir.').waitFor();
-   assert.equal(await modal.getByRole('button',{name:/1 ay/}).isDisabled(),true);
+   assert.equal(await cap.getByRole('button',{name:'Yenilənmə qeydə alınıb'}).isDisabled(),true);
    const old={...row('capcut','CapCut Pro',28,null),plan:'Silinmiş CapCut paketi',lastPurchaseCents:499};
    rows=[{...old,days:5,expiresOn:'2026-11-14'}, {...old,days:30,expiresOn:'2026-12-09'},{...row('netflix','Netflix Şəxsi',31,null),options:[]}];
    saved=null;await p.reload();
@@ -93,9 +93,7 @@ try{
    assert.equal(await p.locator('.subs-card').count(),2);
    assert.equal(await p.getByText('Netflix Şəxsi',{exact:true}).count(),0);
    await p.getByRole('button',{name:'Hamısını göstər'}).click();
-   await net.getByRole('button',{name:'Yenilə'}).click();
-   await modal.getByText('Hazırda satışda olan paket tapılmadı.').waitFor();
-   await modal.getByRole('button',{name:'Ləğv et'}).click();
+    assert.equal(await net.getByRole('button',{name:'Yenilə'}).isDisabled(),true);
    await cap.first().getByRole('button',{name:'Yenilə'}).click();
    await modal.getByText('5,49 ₼',{exact:true}).waitFor();
    assert.equal(saved,null,'Opening the picker must not write a draft');
@@ -123,11 +121,11 @@ try{
      assert(renew.height>=44 && progress.x+progress.width<=renew.x);
      assert(Math.abs(progress.y+progress.height/2-renew.y-renew.height/2)<1);
      const badgeStyle=await card.locator('.subs-days').evaluate(n=>{const s=getComputedStyle(n);return [s.backgroundColor,s.color,s.borderRadius];});
-     if(i===0)assert.notEqual(badgeStyle[0],'rgb(120, 14, 27)');
+     if(i===3)assert.notEqual(badgeStyle[0],'rgb(120, 14, 27)');
      else assert.deepEqual(badgeStyle,['rgb(120, 14, 27)','rgb(255, 209, 214)','999px']);
      const buttonStyle=await card.locator('.subs-renew').evaluate(n=>{const s=getComputedStyle(n);return [s.backgroundColor,s.color,s.borderRadius,getComputedStyle(n.querySelector('svg')).stroke];});
      assert.equal(buttonStyle[2],'999px');
-     if(i>=2)assert.deepEqual(buttonStyle,['rgb(255, 255, 255)','rgb(17, 17, 17)','999px','rgb(17, 17, 17)']);
+     if(i>=2)assert.deepEqual(buttonStyle,['rgb(255, 206, 39)','rgb(23, 19, 0)','999px','rgb(23, 19, 0)']);
     }
     assert.equal(await p.getByText('Son alış qiyməti',{exact:true}).count(),0);
     assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -137,9 +135,11 @@ try{
     if(width<600)await renewButton.tap();else await renewButton.click();
     await modal.getByRole('button',{name:/1 ay/}).click();await modal.getByText('Planlaşdırılan başlanğıc:',{exact:false}).waitFor();await modal.getByRole('checkbox').check();await next.click();
     await modal.waitFor({state:'hidden'});
-    assert.equal(saved.sourceId,rows[3].id);
+    assert.equal(saved.sourceId,rows[0].id);
    }
-   console.log('PASS '+engine.name()+' '+width+'px: card parity at 8/7/6/1 days, long plan, summary, scheduled renewal consent');
+   rows=[{...row('netflix','Aktiv paket',2,299),id:'active'}, {...row('capcut','Bitmiş CapCut',0,549),id:'expired',expired:true,plan:'7 gün',expiresOn:'2026-11-30',renewUrl:'/mehsul/capcut-pro'}, {...row('closed','Satışdan çıxmış',0,500),id:'closed',expired:true,expiresOn:'2026-11-29',renewUrl:null,options:[],renewalUnavailable:'Məhsulun satışı hazırda bağlıdır.'}, {...row('pending','Yenilənən paket',0,500,'preparing'),id:'pending',expired:true,expiresOn:'2026-11-28',renewUrl:'/mehsul/capcut-pro'}];saved=null;await p.reload();await p.getByText('1 aktiv · 3 bitmiş',{exact:true}).waitFor();
+   const expiredCard=p.locator('.subs-card').filter({hasText:'Bitmiş CapCut'});assert.equal(await expiredCard.locator('.subs-days').innerText(),'Bitdi');assert((await expiredCard.innerText()).includes('Bitdi: 30.11.2026'));assert.equal(await p.locator('.subs-card').first().locator('h2').innerText(),'Aktiv paket');assert.equal(await p.locator('.subs-card').filter({hasText:'Yenilənən paket'}).getByRole('button',{name:'Yenilənmə qeydə alınıb'}).isDisabled(),true);assert((await p.locator('.subs-card').filter({hasText:'Satışdan çıxmış'}).innerText()).includes('satışı hazırda bağlıdır'));assert((await p.locator('.subs-summary').innerText()).includes('2,99'));assert.equal(saved,null);assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await expiredCard.getByRole('link',{name:'Yenilə'}).click();await p.waitForURL('**/mehsul/capcut-pro');assert(new URL(p.url()).pathname==='/mehsul/capcut-pro');assert.equal(saved,null);
+   console.log('PASS '+engine.name()+' '+width+'px: expired history, counters, current package link, blocked renewal, yellow actions, consent');
   }finally{await b.close();}
  }
 }finally{await new Promise(r=>server.close(r));}

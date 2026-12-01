@@ -5,6 +5,7 @@ import {bakuDate,shiftCalendarDays} from '../mirpanel-admin/payment-order-lifecy
 import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';
 import {adminDelivery,createCustomerOrderMailer} from '../mirpanel-admin/community/order-delivery.mjs';
 import {queueSubscriptionReminders} from '../mirpanel-admin/community/subscription-reminders.mjs';
+import {subscriptionReminderEntries} from '../mirpanel-admin/community/subscriptions.mjs';
 
 process.env.MIRPANEL_CART_V2_TEST='1';
 const {db,pool,shop,id,close}=await shopFixture();
@@ -86,7 +87,7 @@ try{
  const renewal=await checkout({...line,draftId:draft.draftId,lineId:draft.lineId});
  renewing=true;
  await delivered(renewal.orderId);
- const renewed=(await shop.subscriptions(user)).subscriptions.find(entry=>entry.id===second.id);
+ const renewed=(await subscriptionReminderEntries(pool,['a'])).find(entry=>entry.id===second.id);
  assert.ok(renewed.expiresOn>second.expiresOn);
  await query("update customer_order_mail set next_at=now()+interval '1 year' where event_key not like 'subscription-reminder:%'");
  await worker().wake();assert.equal(sent.length,3);

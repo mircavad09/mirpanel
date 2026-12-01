@@ -5,6 +5,7 @@ import {inventoryAvailability} from '../../inventory-availability.mjs';
 import {draftUuid} from '../cart-drafts.mjs';
 import {readyAssignmentSubscriptions} from './ready-stock-management.mjs';
 import {legacySubscriptions} from './netflix-room-legacy.mjs';
+import {productSeoSlug} from '../product-pages.mjs';
 
 const R='mirpanel_community.subscription_renewals';
 const fail=(status,message)=>Object.assign(Error(message),{status});
@@ -35,7 +36,7 @@ function savedUnitCents(line,total=null,quantity=1){
   return sum!==null&&count&&sum%count===0?sum/count:null;
  }catch{return null;}
 }
-async function readBases(pool,users,source=null,today=bakuDate()){
+async function readBases(pool,users,source=null,today=bakuDate(),history=false){
  const rows=(await pool.query(`
   select l.user_id,o.id as order_id,o.order_code,o.product_id,o.product_title,o.plan_name,o.checkout_snapshot,o.amount::text,o.currency,o.quantity,
    o.service_expires_on::text, o.duration_months,o.completed_at,d.line_index,d.delivered_at,
@@ -49,8 +50,8 @@ async function readBases(pool,users,source=null,today=bakuDate()){
    and o.status not in ('rejected','cancelled','expired')
    and (d.id is not null or (o.status='completed' and o.service_expires_on is not null and coalesce(o.quantity,1)=1))
    and ($2::uuid is null or case when d.quantity>1 then md5(d.id::text||':'||unit.n)::uuid else coalesce(d.id,o.id) end=$2)
-   and not exists(select 1 from ${R} r where r.order_id=o.id and r.line_index=coalesce(d.line_index,0))
- `,[users,source])).rows;
+   and ($3::boolean or not exists(select 1 from ${R} r where r.order_id=o.id and r.line_index=coalesce(d.line_index,0)))
+ `,[users,source,history])).rows;
  const entries=rows.flatMap(r=>{
   const items=r.checkout_snapshot?.items;
   const line=Array.isArray(items)?items[r.line_index??0]:null;
@@ -89,21 +90,21 @@ async function readBases(pool,users,source=null,today=bakuDate()){
  return entries.map(entry=>{
   const attempts=bySource.get(entry.userId+':'+entry.id)||[];
   const applied=attempts.filter(e=>e.expires_on&&!['cancelled','rejected','expired'].includes(e.status)).sort((a,b)=>b.expires_on.localeCompare(a.expires_on))[0];
-  if(applied){
+  if(applied&&!history){
    entry.expiresOn=applied.expires_on;entry.estimated=false;
    if(applied.plan){entry.plan=applied.plan.planName??entry.plan;entry.planKey=applied.plan.sourcePlanKey??null;entry.lastPurchaseCents=savedUnitCents(applied.plan);}
   }
   const current=attempts.filter(e=>e.base_expires_on===entry.expiresOn&&!e.expires_on);
   const pending=current.find(e=>e.state==='reserved'&&Date.parse(e.expires_at)>Date.now()||e.state==='submitted'&&!['cancelled','rejected','expired'].includes(e.status));
   const failed=current.find(e=>['cancelled','rejected','expired'].includes(e.status)||e.state==='cancelled'||e.state==='expired'||e.state==='reserved'&&Date.parse(e.expires_at)<=Date.now());
-  entry.renewalStatus=pending?(pending.state==='reserved'?'reserved':pending.payment_confirmed||['approved','completed'].includes(pending.status)?'preparing':'pending'):failed?'failed':null;
+  entry.renewalStatus=pending?(pending.state==='reserved'?'reserved':pending.payment_confirmed||['approved','completed'].includes(pending.status)?'preparing':'pending'):history&&applied?'renewed':failed?'failed':null;
   entry.days=entry.expiresOn?dayDiff(today,entry.expiresOn):null;
   entry.progress=entry.startsOn&&entry.days!==null?Math.min(100,Math.max(0,(entry.days+1)*100/Math.max(1,dayDiff(entry.startsOn,entry.expiresOn)+1))):null;
   return entry;
  });
 }
-async function bases(pool,user,source=null){
- return (await readBases(pool,[user],source)).map(({userId,orderId,...entry})=>entry);
+async function bases(pool,user,source=null,history=false){
+ return (await readBases(pool,[user],source,bakuDate(),history)).map(({userId,orderId,...entry})=>entry);
 }
 
 // The reminder worker uses the same saved dates, duration fallback and
@@ -119,9 +120,11 @@ export async function verifyRenewal(pool,user,id,productId,expected){
  return {id:x.id,expiresOn:x.expiresOn,orderCode:x.orderCode,sourceLine:x.sourceLine,sourceUnit:x.sourceUnit};
 }
 export async function customerSubscriptions(pool,user,catalog,snapshot){
- const entries=await bases(pool,user);
- const visible=entries.filter(x=>x.days===null||x.days>=0);
+ const entries=await bases(pool,user,null,true);
+ const visible=entries;
  if(!visible.length)return {accountId:user,subscriptions:[]};
+ const scheduled=(await pool.query("select to_regclass('mirpanel_community.scheduled_renewals') present")).rows[0].present?
+  (await pool.query("select source_id,state from mirpanel_community.scheduled_renewals where user_id=$1 and source_id=any($2::uuid[]) and state<>'cancelled' order by created_at desc",[user,visible.map(x=>x.id)])).rows:[];
  // Expiry data remains useful if catalog or inventory is temporarily unavailable.
  const [data,stock,special]=await Promise.all([
   Promise.resolve().then(catalog).catch(()=>null),Promise.resolve().then(snapshot).catch(()=>null),
@@ -150,8 +153,13 @@ export async function customerSubscriptions(pool,user,catalog,snapshot){
   const stable=x.planKey!=null&&!/^\d+$/.test(String(x.planKey));
   const matched=stable?x.options.find(a=>a.canRenew&&a.key===String(x.planKey)):exact.find(a=>a.key===String(x.planKey))||(exact.length===1?exact[0]:null);
   x.renewalCents=matched?.cents??null;
+  x.expired=Number.isInteger(x.days)&&x.days<0;
+  if(x.expired)x.days=0;
+  x.renewUrl=p?.active!==false&&x.options.some(o=>o.canRenew)?'/mehsul/'+encodeURIComponent(productSeoSlug(p)||p.id):null;
+  x.renewalUnavailable=x.renewUrl?null:data?'Məhsulun satışı hazırda bağlıdır.':'Satış məlumatı hazırda alınmır. Yenidən yoxlayın.';
+  const renewal=scheduled.find(r=>r.source_id===x.id);if(renewal){x.renewalBlocked=true;x.renewalMessage=({paid_waiting:'Ödənilib — yenilənmə gözlənilir',awaiting_delivery:'Ödənilib — təhvil gözlənilir',delivered:'Yenilənib',needs_funds:'Yenilənmə qeydə alınıb — balans çatmır',blocked:'Yenilənmə yoxlanılır',authorized:'Yenilənmə planlaşdırılıb'})[renewal.state]||'Yenilənmə qeydə alınıb';}
  }
- return {accountId:user,subscriptions:visible.sort((a,b)=>(a.days??Infinity)-(b.days??Infinity)||a.title.localeCompare(b.title,'az'))};
+ return {accountId:user,subscriptions:visible.sort((a,b)=>Number(a.expired)-Number(b.expired)||(a.expired?String(b.expiresOn).localeCompare(String(a.expiresOn)):(a.days??Infinity)-(b.days??Infinity))||a.title.localeCompare(b.title,'az'))};
 }
 export async function reserveRenewals(c,user,checkout,items){
  for(const [line,item] of items.entries())if(item.renewal){

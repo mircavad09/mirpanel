@@ -69,8 +69,9 @@ try{
  const op={renewalApplied:true,requestId:id()};
  await denied(fulfill(wallet.orderId),400);
  await fulfill(wallet.orderId,op);await fulfill(wallet.orderId,op);
- assert.equal((await rows()).find(x=>x.id===first.id).expiresOn,day(13));
- assert.equal((await rows()).length,2);
+ assert.equal((await rows()).find(x=>x.id===first.id).expiresOn,first.expiresOn);
+ assert.equal((await rows()).find(x=>x.id===first.id).renewalStatus,'renewed');
+ assert.equal((await rows()).length,3);
  await denied(checkout([one]),409); // The draft was made before the extension.
  const cardItem=await draft(second);
  const rejected=await saveCard(await checkout([cardItem],'card'));
@@ -85,7 +86,8 @@ try{
  assert.equal((await rows()).find(x=>x.id===second.id).renewalStatus,'preparing');
  assert.equal((await rows()).find(x=>x.id===second.id).expiresOn,second.expiresOn);
  await fulfill(card.orderId,{renewalApplied:true});
- assert.equal((await rows()).find(x=>x.id===second.id).expiresOn,addCalendarMonthsMinusDay(day(11),1));
+ assert.equal((await rows()).find(x=>x.id===second.id).expiresOn,second.expiresOn);
+ assert.equal((await rows()).find(x=>x.id===second.id).renewalStatus,'renewed');
  assert.equal((await q('select count(*)::int n from subscription_renewals where expires_on is not null')).rows[0].n,2);
  assert.equal((await q("select count(*)::int n from wallet_ledger where kind='purchase_debit'")).rows[0].n,3);
  // Two separately purchased units keep the old price even after that package is removed.
@@ -113,7 +115,8 @@ try{
  await fulfill(updated.orderId,{renewalApplied:true});
  assert.deepEqual((await capRows()).find(r=>r.id===old[0].id).options.map(p=>p.cents),[679]);
  const applied=(await capRows()).find(r=>r.id===old[0].id);
- assert.deepEqual([applied.plan,applied.lastPurchaseCents,applied.renewalCents],['Yeni 1 aylıq paket',679,679]);
+ assert.deepEqual([applied.plan,applied.lastPurchaseCents,applied.renewalCents],['Köhnə 1 aylıq paket',499,null]);
+ assert((await capRows()).some(r=>r.orderCode===updated.orderCode&&r.plan==='Yeni 1 aylıq paket'));
  const historic=(await pool.query("select checkout_snapshot->'items'->0->>'planName' plan,amount::text from payment_orders where id=any($1::uuid[])",[originalOrders])).rows;
  assert.deepEqual(historic,Array(2).fill({plan:'Köhnə 1 aylıq paket',amount:'4.99'}));
  // New snapshots preserve the day unit even if the catalog also has a legacy months field.
