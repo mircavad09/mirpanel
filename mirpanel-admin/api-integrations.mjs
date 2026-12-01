@@ -52,9 +52,9 @@ export async function dispatchResult(job,order,security,send,first) {
   }
 }
 
-export function createApiIntegrations({pool,security,loadCatalog,origins,callbackUrl,transport=supplierRequest}) {
+export function createApiIntegrations({pool,security,loadCatalog,origins,callbackUrl,transport=supplierRequest,onStockChanged}) {
   const epinby=createEpinbyConnection({pool,security,transport});
-  const epinbyOrders=createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transport});
+  const epinbyOrders=createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transport,onStockChanged});
   const allowlist = new Set(String(origins || '').split(',').map(x=>x.trim()).filter(Boolean));
   const send = input => transport({...input,allowlist});
   const endpoint = (base,path) => {

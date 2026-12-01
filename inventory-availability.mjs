@@ -1,5 +1,13 @@
 // Shared public/server decision model: local ledger limits plus explicit supplier
 // evidence. Supplier counts never change local reservation tracking.
+export function supplierStockBadge(stock) {
+  if(!stock)return null;
+  if(stock.status==='unknown')return {text:'Stok yoxlanıla bilmir',className:'unknown'};
+  if(stock.status==='out')return {text:'Stokda bitib',className:'out'};
+  if(stock.status!=='available')return {text:'Stok yoxlanıla bilmir',className:'unknown'};
+  if(!Number.isSafeInteger(stock.count)||stock.count<0)return {text:'Mövcuddur · say göstərilmir',className:'count'};
+  return {text:`● ${stock.count} ədəd stokda`,className:(stock.count===0?'out':stock.count<=5?'low':'count')+' supplier-count'};
+}
 export function inventoryAvailability(product, ledger) {
   const scope = ['product','plan'].includes(ledger?.scope) ? ledger.scope : product.stockEnabled === true ? 'product' : 'none';
   const count = value => Number.isSafeInteger(Number(value)) && Number(value) >= 0 ? Number(value) : 0;

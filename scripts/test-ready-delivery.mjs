@@ -17,8 +17,8 @@ assert.equal(packageDeliveryText(displayProduct,1,{canOrder:true,fulfillment:{re
 assert.equal(packageDeliveryText(displayProduct,0,{canOrder:true,fulfillment:{ready:1,automatic:false,allowWaiting:false}}),'');
 assert.equal(packageDeliveryText(displayProduct,0,instant,{unavailable:true}),'');
 assert.equal(packageDeliveryText(displayProduct,0,{...instant,canOrder:false}),'');
-assert.equal(packageDeliveryText({plans:[{supplier:{provider:'epinby'}}]},0,{canOrder:true}),'Ödənişdən sonra avtomatik icra olunur');
-assert.equal(packageDeliveryText({deliveryText:'Anında',plans:[{supplier:{provider:'epinby'}}]},0,{canOrder:true}),'Ödənişdən sonra avtomatik icra olunur');
+assert.equal(packageDeliveryText({plans:[{supplier:{provider:'epinby'}}]},0,{canOrder:true}),'⚡ Avtomatik təhvil');
+assert.equal(packageDeliveryText({deliveryText:'Anında',plans:[{supplier:{provider:'epinby'}}]},0,{canOrder:true}),'⚡ Avtomatik təhvil');
 assert.equal(packageDeliveryText(displayProduct,0,null),'');
 for(const fulfillment of [null,{}, {ready:50,automatic:false},{ready:0,automatic:true},{ready:-1,automatic:true},{ready:1.5,automatic:true},{ready:'1',automatic:true},{ready:1,automatic:'true'}])assert.equal(readyDeliveryText(fulfillment,true),'');
 process.env.MIRPANEL_CART_V2_TEST='1';

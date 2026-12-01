@@ -16,6 +16,10 @@ import {
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const appSource = fs.readFileSync(path.join(projectRoot, "app.js"), "utf8");
 const state = extractAdminState(appSource);
+if(process.argv.includes('--catalog-listing-only')){
+ for(const [file,html] of generateProductListingPageFiles(state.products,state.siteSections,state.cms))fs.writeFileSync(path.join(projectRoot,file),html,'utf8');
+ process.exit(0);
+}
 if(process.argv.includes('--redirects-only')){
  fs.writeFileSync(path.join(projectRoot,'_redirects'),generateRedirects(state.products,state.siteSections),'utf8');
  process.exit(0);

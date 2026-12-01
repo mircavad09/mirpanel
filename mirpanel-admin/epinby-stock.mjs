@@ -14,7 +14,7 @@ export function epinbyStockState(product){
 }
 // Public availability cache only. Never writes product flags or inventory counts.
 export function createEpinbyStock({pool,security,catalog,transport=supplierRequest,now=Date.now}){
- const groups=new Map();let pending,timer,version;
+ const groups=new Map();let pending,timer,version,pauseUntil=0;
  function selections(data){
   const all=new Map();for(const p of data.products||[])for(const plan of p.plans||[]){
    const s=epinbyPlan(p,plan);if(!s||s.type==='TELEGRAM_STARS')continue;
@@ -43,6 +43,7 @@ export function createEpinbyStock({pool,security,catalog,transport=supplierReque
  async function refresh(){
   if(pending)return pending;
   pending=(async()=>{
+   if(now()<pauseUntil)return;
    const data=await catalog(),selected=selections(data);let row;
    for(const key of groups.keys())if(!selected.has(key))groups.delete(key);
    if(![...selected.keys()].some(key=>!groups.has(key)||now()>=groups.get(key).nextAt))return;
@@ -60,6 +61,7 @@ export function createEpinbyStock({pool,security,catalog,transport=supplierReque
      groups.set(key,{products:old?.products,checkedAt:old?.checkedAt||null,ok:false,failures,
       reason:error.supplierStatus===429?'rate_limit':error.message==='INCOMPLETE_CATALOG'?'incomplete_catalog':'connection',
       nextAt:at+Math.min(300000,intervalMs*2**Math.min(failures-1,3))});
+     if(error.supplierStatus===429){pauseUntil=groups.get(key).nextAt;break;}
     }
    }
   })().finally(()=>pending=null);return pending;
@@ -67,7 +69,9 @@ export function createEpinbyStock({pool,security,catalog,transport=supplierReque
  function state(s){
   const g=groups.get(scope(s));
   if(!g?.ok||now()-g.checkedAt>90000)return {provider:'epinby',status:'unknown',count:null,checkedAt:g?.checkedAt?new Date(g.checkedAt).toISOString():null,reason:g?.reason||'not_checked',intervalMs};
-  return {provider:'epinby',...epinbyStockState(g.products.get(s.productId)),checkedAt:new Date(g.checkedAt).toISOString(),intervalMs};
+  const product=g.products.get(s.productId);
+  if(product?.type&&String(product.type).toUpperCase()!==s.type)return {provider:'epinby',status:'unknown',count:null,checkedAt:new Date(g.checkedAt).toISOString(),reason:'mapping_mismatch',intervalMs};
+  return {provider:'epinby',...epinbyStockState(product),checkedAt:new Date(g.checkedAt).toISOString(),intervalMs};
  }
  function decorate(data,rows){
   const result=structuredClone(rows);
@@ -77,5 +81,8 @@ export function createEpinbyStock({pool,security,catalog,transport=supplierReque
    for(const {s,i}of bound){let plan=row.plans.find(x=>x.planKey===String(i));if(!plan){plan={planKey:String(i)};row.plans.push(plan);}plan.supplierStock=state(s);}
   }return result;
  }
- return {refresh,decorate,intervalMs,start(){if(timer)return;void refresh().catch(()=>{});timer=setInterval(()=>void refresh().catch(()=>{}),5000);timer.unref?.();},stop(){clearInterval(timer);timer=null;}};
+ // A confirmed sale requests a fresh provider snapshot, never a local decrement.
+ // Coalesce callbacks and preserve failure backoff / a minimum read interval.
+ function invalidate(productId){for(const g of groups.values())if(g.ok&&g.products?.has(Number(productId)))g.nextAt=Math.min(g.nextAt,Math.max(now(),g.checkedAt+5000));}
+ return {refresh,decorate,invalidate,intervalMs,start(){if(timer)return;void refresh().catch(()=>{});timer=setInterval(()=>void refresh().catch(()=>{}),5000);timer.unref?.();},stop(){clearInterval(timer);timer=null;}};
 }

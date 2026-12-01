@@ -258,7 +258,14 @@
 @media (prefers-reduced-motion: reduce) {
   :is(.home-page #grid,.catalog-grid) .homeCardAdd { transition: none; }
 }
-.card.epinby-game-card .imgWrap .img{object-fit:contain!important;object-position:center!important;background:#101114}
+/* Covers already use per-product artwork; do not letterbox the supplier group. */
+.card.epinby-game-card .imgWrap .img{object-fit:cover!important;object-position:center!important;background:#101114}
+.catalog-filter-tabs{gap:6px!important;padding:3px 0 8px;align-items:center;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:#b08b25 transparent}
+.product-page-document .catalog-filter-tabs a{font:600 13px/1.25 system-ui,sans-serif!important;min-height:36px!important;height:auto!important;padding:8px 12px!important;margin:0!important;max-width:none;letter-spacing:normal}
+.catalog-filter-tabs a:focus-visible{outline:2px solid #ffe06a;outline-offset:2px}
+:is(.home-page #grid,.catalog-grid) .cardStockBadge.supplier-count::before{display:none!important}
+:is(.home-page #grid,.catalog-grid) .homeProductCard .imgWrap{padding:0!important;margin:0!important}
+:is(.home-page #grid,.catalog-grid) .homeProductCard .img{padding:0!important;margin:0!important}
 
 /* Desktop: keep the purchase action beside the price, without an empty footer. */
 @media (min-width: 768px) {

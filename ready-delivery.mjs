@@ -23,8 +23,9 @@ export function packageDeliveryText(product,index,stockPlan,{unavailable=false}=
  const supplier=plan?.supplier??product.supplier;
  if(supplier?.provider==='epinby'){
   if(unavailable||!stockPlan)return checking;
+  if(stockPlan.supplierStock?.status==='unknown')return checking;
   if(stockPlan.canOrder===false)return 'Stokda yoxdur';
-  return manualText(configured)||'Ödənişdən sonra avtomatik icra olunur';
+  return manualText(configured)||'⚡ Avtomatik təhvil';
  }
  if(unavailable||!stockPlan||!plan)return '';
  return readyDeliveryText(stockPlan.fulfillment,stockPlan.canOrder);

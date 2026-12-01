@@ -1,8 +1,8 @@
 (async function () {
   window.MirpanelInventory?.dispose?.();
   const {paintProductSales}=await import('/product-sales-display.mjs?v=checkpoint-14390-1');
-  const {inventoryAvailability}=await import('/inventory-availability.mjs?v=epinby-stock-1');
-  const {packageDeliveryText,instantPlanIndices}=await import('/ready-delivery.mjs?v=instant-filter-1');
+  const {inventoryAvailability,supplierStockBadge}=await import('/inventory-availability.mjs?v=epinby-stock-20261201');
+  const {packageDeliveryText,instantPlanIndices}=await import('/ready-delivery.mjs?v=epinby-stock-20261201');
   const inventory = new Map();let inventoryTimer,homeSalesTimer,painting=false,inventoryDisplayValid=false,inventoryFailed=false;
   if(!document.querySelector('style[data-supplier-stock-style]')){
     const style=document.createElement('style');style.dataset.supplierStockStyle='';style.dataset.shellPersistent='';
@@ -47,7 +47,9 @@
   function homeStockBadgeData(product,homepage=true,exactIndex) {
     const badge=cardStockBadgeData(product,homepage,exactIndex);
     // Homepage presentation only; inventory and catalog availability stay unchanged.
-    return homepage?(badge?.className==='out'?{...badge,text:'Stokda yoxdur'}:null):badge;
+    const index=exactIndex??(product.plans||[]).findIndex(plan=>Number(plan.price)===minPrice(product));
+    const supplier=inventory.get(product.id)?.plans?.find(plan=>plan.planKey===String(index))?.supplierStock;
+    return homepage&&!supplier?(badge?.className==='out'?{...badge,text:'Stokda yoxdur'}:null):badge;
   }
 
   function cardStockBadgeData(product,homepage=true,exactIndex) {
@@ -57,13 +59,7 @@
     const pricePlan=exactIndex??(window.mirpanelHomeInstant?instantPlans(product)[0]:(product.plans||[]).findIndex(plan=>Number(plan.price)===minPrice(product)));
     const supplier=ledger.plans?.find(plan=>plan.planKey===String(pricePlan))?.supplierStock;
     if(supplier&&inventoryFailed)return {text:'Stok yoxlanıla bilmir',className:'unknown'};
-    if(supplier?.status==='out')return {text:'Stokda bitib',className:'out'};
-    if(supplier?.status==='unknown')return {text:'Stok yoxlanıla bilmir',className:'unknown'};
-    if(supplier?.status==='available'){
-      if(!Number.isSafeInteger(supplier.count))return null;
-      const count=stateFor(product).plans[pricePlan]?.available;
-      return Number.isSafeInteger(count)?{text:count===0?'Stokda bitib':'Stok: '+count,className:count===0?'out':count<=5?'low':'count'}:null;
-    }
+    if(supplier)return supplierStockBadge(supplier);
     let stock;
     if(ledger.scope==='product'){
       if(ledger.unlimited===true)return null;
@@ -339,7 +335,7 @@
           && product.plans[i]?.stockVisibility!=='hide';
         if(stock){
           stock.hidden=!showCount;
-          const label=showCount?`${plan.available} stokda`:'';
+          const label=showCount?(plan.supplierStock?supplierStockBadge(plan.supplierStock).text:`${plan.available} stokda`):'';
           if(stock.textContent!==label)stock.textContent=label;
         }
         let line=row.querySelector('[data-inventory-plan]');
@@ -349,8 +345,9 @@
         line.classList.toggle('supplier-stock-unavailable',supplierUnavailable);
         if(supplierUnavailable){line.dataset.supplierState=plan.supplierStock.status;if(line.parentElement!==row)row.append(line);}
         else if(plan?.supplierStock&&line.parentElement===row&&meta)meta.prepend(line);
-        line.textContent=unknown?'Stok yoxlanıla bilmir':out?(plan?.supplierStock?.status==='out'?'Stokda bitib':'Stokda yoxdur'):!stock&&showCount?`${plan.available} stokda`:'';
-        line.hidden=!unknown&&!out&&(!!stock||!showCount);
+        const supplierBadge=plan?.supplierStock?supplierStockBadge(plan.supplierStock):null;
+        line.textContent=unknown?'Stok yoxlanıla bilmir':out?(plan?.supplierStock?.status==='out'?'Stokda bitib':'Stokda yoxdur'):supplierBadge?.text||(!stock&&showCount?`${plan.available} stokda`:'');
+        line.hidden=!unknown&&!out&&(supplierBadge?!!stock&&showCount:!!stock||!showCount);
       });
       paintDelivery(product,rows,index);
     }finally{painting=false;}

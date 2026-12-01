@@ -32,7 +32,7 @@ export function verifyEpinbyWebhook(raw,headers,secret){
  if(!uuid(body.event_id)||headers['x-gamex-event-id']!==body.event_id||headers['x-gamex-timestamp']!==body.timestamp||!Number.isFinite(Date.parse(body.timestamp)))throw fail(400,'Bildiriş başlığı uyğun deyil.');
  return body;
 }
-export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transport=supplierRequest}){
+export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transport=supplierRequest,onStockChanged}){
  let synchronizedAt=0;
  const productChecks=new Map();
  async function credentials(db){return (await db.query('select * from '+S+'epinby_connection where id=true')).rows[0];}
@@ -219,9 +219,10 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
   else if(state==='COMPLETED')reason='Təchizatçı təhvili təsdiqlədi; kod məlumatı gözlənilir.';
   else if(['FAILED','CANCELED','CANCELLED'].includes(state)){next='failed';reason='Təchizatçı sifarişi rədd etdi. Admin araşdırması tələb olunur.';}
   const charge=state==='COMPLETED'?supplierCharge(data,unit,unit.execution_quote):null;
-  await db.query(`update ${U} set external_id=coalesce(external_id,$2),state=$3,result_cipher=case when $3='succeeded' then $4 else result_cipher end,reason=$5,next_at=case when $3='succeeded' then now() else now()+interval '10 seconds' end,
+  const changed=await db.query(`update ${U} set external_id=coalesce(external_id,$2),state=$3,result_cipher=case when $3='succeeded' then $4 else result_cipher end,reason=$5,next_at=case when $3='succeeded' then now() else now()+interval '10 seconds' end,
    supplier_charge=coalesce(supplier_charge,$6)
    where id=$1 and state in ('queued','checking') and (external_id is null or external_id=$2) and exists(select 1 from ${D} d where d.id=${U}.dispatch_id and d.state<>'skipped')`,[unit.id,external,next,message?security.encryptSecret(message):null,reason,charge]);
+  if(changed.rowCount&&state==='COMPLETED'){try{onStockChanged?.(unit.product_id);}catch{ /* Availability refresh cannot undo delivery evidence. */ }}
  }
  async function snapshotQuote(db,row,unit){
   if(unit.execution_quote||unit.state!=='queued'||unit.external_id)return;

@@ -83,7 +83,8 @@ return {success:true,data:[{id:91,name:'60 UC',price:'1.00',currency:'USD',stock
  if(/\/order\/\d+$/.test(input.path))return {success:true,data:[...supplierOrders.values()].find(x=>String(x.order_id)===input.path.split('/').at(-1))};
  throw Error('UNEXPECTED_ENDPOINT');
 };
-const makeWorker=()=>createEpinbyOrders({pool:async()=>pool,security,loadCatalog:async()=>catalog,callbackUrl:'https://test.invalid/api/webhooks/epinby',transport});
+const stockInvalidations=[];
+const makeWorker=()=>createEpinbyOrders({pool:async()=>pool,security,loadCatalog:async()=>catalog,callbackUrl:'https://test.invalid/api/webhooks/epinby',transport,onStockChanged:sku=>stockInvalidations.push(sku)});
 const shop=createShop({context:async req=>({pool,user:req.user}),catalog:async()=>catalog,snapshot:()=>rpc('inventory_snapshot'),store:f.store,config,epinbyTransport:transport});
 const items=[{productId:product.id,quantity:1,planIndex:0,details:{player_id:'000123',server_id:'0001'}}];
 const buy=async(requestId=id(),chosen=items)=>{const quote=await shop.quote({user:'a'},chosen,'a'.repeat(64));return shop.checkout({user:'a'},'a'.repeat(64),{mode:'wallet',items:chosen.map((x,i)=>({...x,termsVersion:quote.items[i].termsVersion})),requestId,consentAccepted:true});};
@@ -135,10 +136,10 @@ try{
  const data={...supplierOrders.get(unit.id),status:'COMPLETED',event_id:id(),timestamp:new Date().toISOString()};
  const raw=Buffer.from(JSON.stringify(data)),headers={'x-gamex-event-id':data.event_id,'x-gamex-timestamp':data.timestamp,'x-gamex-signature':'sha256='+crypto.createHmac('sha256','synthetic-webhook').update(raw).digest('hex')};
  assert.throws(()=>verifyEpinbyWebhook(raw,{...headers,'x-gamex-signature':'sha256='+'0'.repeat(64)},'synthetic-webhook'),{status:401});
- await Promise.all([worker.webhook(raw,headers),worker.webhook(raw,headers)]);await tick(worker,2);
+ const invalidationsBefore=stockInvalidations.length;await Promise.all([worker.webhook(raw,headers),worker.webhook(raw,headers)]);await tick(worker,2);assert.equal(stockInvalidations.length,invalidationsBefore+1);assert.equal(stockInvalidations.at(-1),91);
  assert.equal((await pool.query('select count(*)::int n from epinby_events')).rows[0].n,1);
  assert.equal((await pool.query('select count(*)::int n from customer_order_deliveries where order_id=$1',[pending.orderId])).rows[0].n,1);
- await worker.webhook(raw,headers);await tick(worker);assert.equal((await pool.query('select count(*)::int n from customer_order_deliveries where order_id=$1',[pending.orderId])).rows[0].n,1);
+ await worker.webhook(raw,headers);await tick(worker);assert.equal((await pool.query('select count(*)::int n from customer_order_deliveries where order_id=$1',[pending.orderId])).rows[0].n,1);assert.equal(stockInvalidations.length,invalidationsBefore+1,'duplicate completion does not refresh twice');
  mode='success';supplierBalance='0.25';const low=await buy();const lowCreates=creates,readStart=balanceReads;
  await tick(worker,3);await tick(makeWorker(),2);assert.equal(creates,lowCreates);assert(balanceReads>=readStart+5);
  const lowUnit=(await pool.query('select u.* from epinby_order_units u join api_dispatches d on d.id=u.dispatch_id where d.order_id=$1',[low.orderId])).rows[0];

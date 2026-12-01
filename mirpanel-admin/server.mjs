@@ -1538,7 +1538,8 @@ const apiIntegrations = config.encryptionKey && config.tokenSecret && process.en
   ? createApiIntegrations({
     pool:()=>ownerCommunity.integrationPool(),security:createPaymentSecurity(config),
     origins:process.env.SUPPLIER_API_ORIGINS,callbackUrl:new URL('/api/webhooks/epinby',process.env.RENDER_EXTERNAL_URL||'https://mirpanel-frankfurt.onrender.com').href,
-    loadCatalog:async()=>extractAdminState((await getAppFile()).source)
+    loadCatalog:async()=>extractAdminState((await getAppFile()).source),
+    onStockChanged:sku=>paymentSystem.supplierStock?.invalidate(sku)
   }) : null;
 if(deployment.workers){apiIntegrations?.start();paymentSystem.start();}
 
