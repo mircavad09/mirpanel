@@ -1321,7 +1321,7 @@ export function validateProductUrls(data) {
  const owners=new Map();
  for(const p of data.products||[]) {
   const value=String(p.seoSlug||'');
-  let message=!value?'Məhsul ünvanı boşdur.':! /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)?'Yalnız kiçik latın hərfləri, rəqəm və tire istifadə edin.':owners.has(value)?'Bu ünvan artıq '+owners.get(value)+' məhsuluna aiddir.':'';
+  let message=!value?'Məhsul ünvanı boşdur.':(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)||normalizeSeoSlug(value)!==value)?'Yalnız kiçik latın hərfləri, rəqəm və tire istifadə edin.':owners.has(value)?'Bu ünvan artıq '+owners.get(value)+' məhsuluna aiddir.':'';
   if(message)throw Object.assign(Error(p.id+': SEO ünvanı — '+message),{status:400,code:'PRODUCT_URL_INVALID',productId:p.id,field:'seoSlug'});
   owners.set(value,p.id);
  }
