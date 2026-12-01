@@ -25,7 +25,7 @@ export function summarize(rows){
 }
 export function mountSubscriptions({content,el,button,link,api,validate,initial,initialRequest,onData,onUnauthorized,spinner,readOnly=false}){
  const life=new AbortController(),root=el('div',{class:'account-subscriptions'}),count=el('span',{class:'subs-count',hidden:''}),body=el('div',{class:'subs-body'}),notice=el('p',{class:'subs-notice',role:'status'});
- const css='/community-assets/account-subscriptions.css?v=compact-recovery-20261202';
+ const css='/community-assets/account-subscriptions.css?v=compact-recovery-20261202-2';
  if(!document.head.querySelector('link[data-subscriptions]'))document.head.append(el('link',{rel:'stylesheet',href:css,'data-subscriptions':'','data-shell-persistent':''}));
  const heading=el('header',{class:'subs-panel'},el('div',{class:'subs-heading'},el('span',{class:'subs-icon'},icon('calendar')),el('h1',{},'Abunəliklərim'),count),el('p',{},'Abunəliklərinizin nə vaxt bitdiyini bir baxışda görün'));
  root.append(heading,notice,body);content.replaceChildren(root);
@@ -74,7 +74,7 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
   const expiry=time?el('span',{class:'subs-expiry'},ended?'Bitdi: ':'Bitir: ',time):null;
   const item=el('article',{class:'subs-card','data-expired':String(ended),'data-ending-soon':endingSoon?'true':undefined},
    el('div',{class:'subs-card-head'},photo,el('div',{class:'subs-product'},el('h2',{},row.title),el('p',{},el('span',{class:'subs-plan'},row.plan),expiry)),remaining));
-  if(knownPrice(row.renewalCents))item.append(el('dl',{class:'subs-prices'},el('div',{},el('dt',{},'Cari yeniləmə qiyməti'),el('dd',{},azMoney(row.renewalCents)))));
+  if(knownPrice(row.renewalCents))item.append(el('dl',{class:'subs-prices'},el('div',{},el('dt',{title:'Cari yeniləmə qiyməti'},'Yeniləmə'),el('dd',{},azMoney(row.renewalCents)))));
   if(rowStatus)item.append(el('p',{class:'subs-renew-status'},rowStatus));
   if(known||row.renewUrl){
    const available=row.renewUrl||row.options?.some(o=>o.canRenew),renew=(ended||!known)&&row.renewUrl&&!blocked?link('Yenilə',row.renewUrl):button(blocked?'Yenilənmə qeydə alınıb':'Yenilə',()=>{if(!readOnly&&!blocked&&available)picker(row);});if(!available||blocked)renew.disabled=true;if(readOnly)renew.setAttribute('data-view-disabled','');renew.prepend(icon('refresh'));renew.className='subs-renew';
