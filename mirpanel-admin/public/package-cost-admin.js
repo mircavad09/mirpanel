@@ -32,15 +32,17 @@
     for(const host of document.querySelectorAll('[data-package-cost]')){
       const id=host.dataset.packageCost,row=rows.get(id),draft=drafts.get(id),input=host.querySelector('input'),button=host.querySelector('[data-cost-save]'),status=host.querySelector('[role=status]');
       const supplier=host.dataset.supplier==='true'||!!row?.costEvidence;
+      const parsed=window.MirpanelPackageProfit.parse(draft?draft.value:row?.costAmount);
       input.disabled=!row||supplier||saving.has(id);
-      if(document.activeElement!==input)input.value=draft?.value??(row?.costAmount??'');
-      button.disabled=!row||supplier||!draft||saving.has(id)||conflicts.has(id);
+      if(document.activeElement!==input)input.value=draft?.value??parsed.input;
+      input.setAttribute('aria-invalid',String(parsed.state==='invalid'||!!row?.costError));
+      button.disabled=!row||supplier||!draft||saving.has(id)||conflicts.has(id)||parsed.state==='invalid';
       button.textContent=saving.has(id)?'Saxlanılır…':'Mayanı saxla';
       host.querySelector('[data-cost-reload]').hidden=!supplier&&!messages.has(id)&&!conflicts.has(id);
       status.textContent=messages.get(id)||(supplier?`Təchizatçı mayası · ${row?.costAmount??'məlum deyil'} AZN. Əl ilə dəyişdirilmir.`:!loaded?'Maya yüklənir…':!row?'Yeni paketin mayasını yazmaq üçün əvvəl məhsulu yayımlayın.':draft?'Maya dəyişib; hələ serverdə saxlanmayıb.':'Serverdə saxlanmış maya · AZN. Boş: qeyd edilməyib.');
-      const summary=host.closest('.planRow').querySelector('[data-package-estimate]');if(summary)summary.textContent=row?.costAmount!=null?'Maya ≈ '+row.costAmount.replace('.',',')+' ₼':supplier?'Maya yoxlanmayıb':'';
+      const summary=host.closest('.planRow').querySelector('[data-package-estimate]');if(summary)summary.textContent=parsed.state==='valid'?'Maya ≈ '+parsed.decimal.replace('.',',')+' ₼':parsed.state==='invalid'||row?.costError?'Maya formatı yanlışdır':supplier?'Maya yoxlanmayıb':'';
       if(supplier){
-        const e=row?.costEvidence||{reason:lastLoaded.has(host.dataset.product)?'Paketin maya məlumatı cavabda yoxdur. Yenidən yoxlayın.':'Epinby mayası yüklənir…'},money=(v,precision=4)=>Number(v).toLocaleString('az-AZ',{minimumFractionDigits:2,maximumFractionDigits:precision}),time=v=>v?new Date(v).toLocaleString('az-AZ',{timeZone:'Asia/Baku',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'Yoxlanmayıb';
+        const e=row?.costEvidence||{reason:lastLoaded.has(host.dataset.product)?'Paketin maya məlumatı cavabda yoxdur. Yenidən yoxlayın.':'Epinby mayası yüklənir…'},money=(v,precision=4)=>{const s=typeof v==='number'&&Number.isFinite(v)?v.toString():typeof v==='string'?v.trim().replace(',','.'):'';return /^\d+(?:\.\d{1,16})?$/.test(s)&&Number.isFinite(Number(s))?Number(s).toLocaleString('az-AZ',{minimumFractionDigits:2,maximumFractionDigits:precision}):'məlum deyil';},time=v=>v&&Number.isFinite(Date.parse(v))?new Date(v).toLocaleString('az-AZ',{timeZone:'Asia/Baku',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'Yoxlanmayıb';
         host.classList.add('supplierEstimate');host.querySelector('label').hidden=true;button.hidden=true;
         host.querySelector('[data-cost-reload]').textContent='Yenilə';
         host.querySelector('[data-supplier-cost]').hidden=false;
@@ -52,6 +54,7 @@
         const spec=host.closest('.packageBody').querySelector('[data-supplier-spec]'),d=e.descriptor;
         if(spec){spec.querySelector('[data-supplier-quantity]').value=d?.nominal??d?.title??spec.dataset.label;const currency=spec.querySelector('[data-supplier-currency]'),country=spec.querySelector('[data-supplier-country]');currency.value=d?.nominalCurrency||'Mənbədə qeyd edilməyib';country.value=d?.country||'Mənbədə qeyd edilməyib';}
       }
+      if(parsed.state==='invalid'||row?.costError)status.textContent=parsed.error||row.costError;
       preview(host);
     }
   }
@@ -77,8 +80,9 @@
       input.addEventListener('input',()=>{const row=rows.get(id);if(!row)return;const old=drafts.get(id);drafts.set(id,{value:input.value,expectedUpdatedAt:old?old.expectedUpdatedAt:row.updatedAt});messages.delete(id);paint();});
       host.querySelector('[data-cost-save]').onclick=async()=>{
         const draft=drafts.get(id),row=rows.get(id);if(!draft||!row||saving.has(id)||conflicts.has(id))return;
-        const value=draft.value.trim().replace(',','.');
-        if(value&&(!/^\d+(?:\.\d{1,2})?$/.test(value)||Number(value)>9999999.99)){messages.set(id,'Mənfi olmayan, ən çox iki onluq rəqəmli məbləğ yazın.');paint();return;}
+        const parsed=window.MirpanelPackageProfit.parse(draft.value);
+        if(parsed.state==='invalid'){messages.set(id,parsed.error);paint();return;}
+        const value=parsed.decimal;
         saving.add(id);messages.delete(id);paint();revision++;
         try{
           const result=await api('/api/admin/payment-costs',{method:'POST',body:JSON.stringify({items:[{productId:row.productId,planId:row.planId,cost:value||null,expectedUpdatedAt:draft.expectedUpdatedAt}]})});

@@ -3,6 +3,7 @@ import {displayMoney,exactMoney} from './epinby-finance.mjs';
 const MAX_MONEY_CENTS = 999_999_999;
 
 export function parseMoneyCents(value, { allowEmpty = true } = {}) {
+  if(value!=null&&!['number','string'].includes(typeof value)||typeof value==='number'&&!Number.isFinite(value))throw Object.assign(new Error('Maya məbləğinin tipi və ya formatı düzgün deyil.'),{status:400});
   if (value === null || value === undefined || String(value).trim() === "") {
     if (allowEmpty) return null;
     throw Object.assign(new Error("Maya dəyərini daxil edin."), { status: 400 });
@@ -49,16 +50,20 @@ export function catalogCostRows(catalog, savedCosts = [],supplierCosts=new Map()
     const supplier=epinbyPlan(product,plan);
     const evidence=supplier?(supplierCosts.get(supplier.productId)||{provider:'epinby',productId:supplier.productId,
       reason:'Təchizatçı qiyməti hələ yoxlanmayıb.'}):null;
-    const metrics = plan.price === '' && plan.active === false
-      ? {sale:null,cost:evidence?null:(saved?.cost_amount??null),profit:null,margin:null}
-      : moneyMetrics(plan.price, evidence?null:saved?.cost_amount ?? null);
+    let costError=null,cost=null;
+    try{cost=evidence?null:centsToDecimal(parseMoneyCents(saved?.cost_amount));}catch(e){costError=e.message;}
+    let metrics;
+    try{metrics=plan.price === '' && plan.active === false?{sale:null,cost,profit:null,margin:null}:moneyMetrics(plan.price,cost);}catch{metrics={sale:null,cost,profit:null,margin:null};}
     if(evidence?.azn!=null){
+      try{
+      if(!['number','string'].includes(typeof evidence.azn)||!/^\d+(?:\.\d{1,16})?$/.test(String(evidence.azn)))throw Error('Təchizatçı mayasının formatı düzgün deyil.');
       metrics.cost=displayMoney(exactMoney(evidence.azn));
       if(metrics.sale!==null){
         const difference=exactMoney(metrics.sale)-exactMoney(metrics.cost);
         metrics.profit=displayMoney(difference);
         metrics.margin=Number(metrics.sale)?Number((100*Number(difference)/Number(exactMoney(metrics.sale))).toFixed(2)):null;
       }
+      }catch{costError='Təchizatçı mayasının formatı düzgün deyil.';metrics.cost=null;metrics.profit=null;metrics.margin=null;}
     }
     return {
       productId: String(product.id),
@@ -70,6 +75,7 @@ export function catalogCostRows(catalog, savedCosts = [],supplierCosts=new Map()
       durationMonths: Number.isInteger(Number(plan.durationMonths ?? plan.months)) ? Number(plan.durationMonths ?? plan.months) : null,
       salePrice: metrics.sale,
       costAmount: metrics.cost,
+      ...(costError?{costError}:{}),
       costSource:evidence?'epinby_catalog_estimate':saved?.cost_amount!=null?'saved_package_cost':'unknown',
       profit: metrics.profit,
       margin: metrics.margin,
