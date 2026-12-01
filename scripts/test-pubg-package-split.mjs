@@ -5,6 +5,7 @@ import {expandedDrafts} from './expanded-epinby-drafts.mjs';
 import {checkoutFields,validateEpinbyDetails} from '../mirpanel-admin/community/public/checkout-fields.js';
 import {epinbyPlan} from '../epinby-product.mjs';
 import {inventoryAvailability} from '../inventory-availability.mjs';
+import {termsInfo} from '../mirpanel-admin/cart-drafts.mjs';
 const plain=x=>JSON.parse(JSON.stringify(x));
 const baseline=execFileSync('git',['show',process.env.PUBG_SPLIT_BASE||'3d6ba037:app.js'],{encoding:'utf8',maxBuffer:20e6});
 const before=plain(extractAdminState(baseline)),source=fs.readFileSync('app.js','utf8'),after=plain(extractAdminState(source));
@@ -20,6 +21,7 @@ for(const group of pubgGroups){const p=after.products.find(p=>p.id===group.id);a
  const old=uc.plans.find(x=>x.id===plan.id);assert.deepEqual(plan,old);assert.equal(plan.active,false);assert.equal(plan.price,'');
  assert.deepEqual(republished.products.find(x=>x.id===p.id).plans.find(x=>x.id===plan.id),plan,'Admin republish must preserve moved plan identity');
  const supplier=epinbyPlan(p,plan);assert.equal(supplier.productId,Number(plan.id.replace('epinby_','')));const fields=checkoutFields(p,plan);assert.equal(fields.length,1);assert.equal(fields[0].key,'player_id');assert.equal(fields[0].required,true);
+ assert.match(termsInfo(p,plan,p.plans.indexOf(plan)).gameTerms.warning,/Seçilmiş paket/);
  assert.deepEqual(validateEpinbyDetails(fields,{player_id:'000123'},p.id),{player_id:'000123'});assert.throws(()=>validateEpinbyDetails(fields,{},p.id));assert.throws(()=>validateEpinbyDetails(fields,{player_id:'1',password:'wrong'},p.id));
  assert.equal(inventoryAvailability(p).plans[p.plans.indexOf(plan)].canOrder,false);
  assert.equal(after.products.flatMap(x=>x.plans).filter(x=>x.id===plan.id).length,1);

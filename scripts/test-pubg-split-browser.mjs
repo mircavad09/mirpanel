@@ -27,7 +27,7 @@ for(const engine of [chromium,webkit]){const browser=await engine.launch(engine=
   for(let i=0;i<product.plans.length;i++){
    await page.locator('#pp-plans-container .pp-plan-label').nth(i).click();await page.locator('#pp-order-btn').click();const terms=page.getByRole('dialog',{name:'Sifariş şərtləri'});await terms.waitFor();await terms.getByLabel('Oxudum və təsdiqlədim').check();await terms.getByRole('button',{name:'Növbəti',exact:true}).click();
    const dialog=page.getByRole('dialog',{name:'Oyunçu ID-ni daxil et'});await dialog.waitFor();assert.equal(await dialog.locator('input:not([type=checkbox]):not([type=hidden])').count(),1);const input=dialog.getByLabel('User ID',{exact:true});await input.fill('000123');assert.equal(await input.inputValue(),'000123');
-   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await dialog.getByRole('button',{name:'Bağla',exact:true}).click();
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await dialog.getByRole('button',{name:'Bağla',exact:true}).click();await dialog.waitFor({state:'hidden'});await page.waitForFunction(()=>!document.querySelector('dialog.cart-entry'));
   }
  }
  assert.equal(businessWrites,0);results.push({engine:engine.name(),width,skuForms:15,onlyPlayerId:true,leadingZeros:true,noOverflow:true,realWrites:0});console.log('PASS',engine.name(),width);await ctx.close();
