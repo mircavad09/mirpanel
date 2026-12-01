@@ -171,7 +171,7 @@
       <div class="product-page-content-card">
         <article id="product-panel-about" class="product-page-panel" role="tabpanel" aria-labelledby="product-tab-about" tabindex="0" data-product-panel="about"><h2>CapCut Pro Məhsul haqqında</h2><h3>Nə əldə edirsiniz?</h3><p>CapCut Pro video montajı üçün premium hesab təklifidir. Qısa müddətli və aylıq paketləri eyni səhifədə görüb ümumi qiymətlərini müqayisə edə bilərsiniz.</p><h3>Paketlərin fərqi</h3><ul><li><strong>1 Ay (endirim)</strong> — 4,99 ₼.</li><li><strong>7 gün</strong> — 1,12 ₼; 6 gün zəmanət.</li></ul><p>Bu məhsulun açıq sifariş ayarında əlavə müştəri məlumatı göstərilmir. Təhvil üçün lazım olan məlumat varsa seçilmiş paketin formasında dəqiqləşdirilir.</p><h3>Giriş və təhvil qaydası</h3><p>Seçilən paket üçün verilmiş hesab və giriş üsulunu Sifarişlərimdən açın. Tətbiq versiyası və cihazla bağlı göstərişlər üçün məhsulun Təlimat bölməsinə baxın.</p>
  <p>Əlavə məlumat tələb olunarsa seçilən paketin sifariş formasında göstərilir. Şəxsi giriş məlumatlarını yalnız sifariş formasında daxil edin, açıq qrup söhbətində paylaşmayın.</p>
- <p>Ödənişin təsdiqi ilə təhvilin tamamlanması ayrı mərhələlərdir. Hazır hesab və ya aktivləşdirmə vəziyyətini <a href="/profil?tab=sifarislerim">Sifarişlərim</a> bölməsindən izləyin. Məhsula aid Təlimat təhvil məlumatları ilə birlikdə açılır.</p>
+ <p>Ödənişin təsdiqi ilə təhvilin tamamlanması ayrı mərhələlərdir. Təqdimatın vəziyyətini <a href="/profil?tab=sifarislerim">Sifarişlərim</a> bölməsindən izləyin. Məhsula aid Təlimat təhvil məlumatları ilə birlikdə açılır.</p>
  <h3>Paket zəmanəti və istifadə şərtləri</h3>
  <p>Bu məhsulun paketlərində ayrıca zəmanət müddəti göstərilməyib. Ödənişdən əvvəl operatorla dəqiqləşdirin; əlavə zəmanət vədi verilmir.</p>
  <p>Ümumi <a href="/sertler">sifariş və istifadə şərtlərini</a> oxuyun. Sualınız varsa <a href="/elaqe">MirPanel ilə əlaqə saxlayın</a>. MirPanel bu xidmətlərin rəsmi saytı deyil; rəsmi tərəfdaşlıq iddiası edilmir.</p>
@@ -220,7 +220,7 @@
   </div>
 
   <script src="/display-labels.js?v=20261021"></script>
-  <script src="/app.js?v=image-alt-20261117-ccd1cb9d3d587c9e"></script>
+  <script src="/app.js?v=image-alt-20261117-02ad6b3ce8243852"></script>
   <script src="/payment-flow.js?v=order-delivery-20261108"></script>
   <script src="/order-confirmation.js?v=stable-actions-20261127"></script>
   <script src="/stock-display-fix.js?v=stock-cards-20261201"></script>

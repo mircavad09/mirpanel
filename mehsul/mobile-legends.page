@@ -173,11 +173,11 @@
       <div class="product-page-content-card">
         <article id="product-panel-about" class="product-page-panel" role="tabpanel" aria-labelledby="product-tab-about" tabindex="0" data-product-panel="about"><h2>Mobile Legends Məhsul haqqında</h2>Mobile Legends: Bang Bang üçün seçilmiş Weekly və Twilight paketlərinin oyun hesabına yüklənməsi. Paket oyunçu ID-si və təchizatçının tələb etdiyi server məlumatı ilə əlaqələndirilir. Hesab şifrəsi tələb olunmur.<h3>Giriş və təhvil qaydası</h3><p>Seçilmiş paketin tələb etdiyi məlumatları sifariş formasında yoxlayın.</p>
  <p>Sifariş formasındakı məlumat sahələri: Player ID, Server ID. Şəxsi giriş məlumatlarını yalnız sifariş formasında daxil edin, açıq qrup söhbətində paylaşmayın.</p>
- <p>Ödənişin təsdiqi ilə təhvilin tamamlanması ayrı mərhələlərdir. Hazır hesab və ya aktivləşdirmə vəziyyətini <a href="/profil?tab=sifarislerim">Sifarişlərim</a> bölməsindən izləyin. Məhsula aid Təlimat təhvil məlumatları ilə birlikdə açılır.</p>
+ <p>Ödənişin təsdiqi ilə təhvilin tamamlanması ayrı mərhələlərdir. Təqdimatın vəziyyətini <a href="/profil?tab=sifarislerim">Sifarişlərim</a> bölməsindən izləyin. Məhsula aid Təlimat təhvil məlumatları ilə birlikdə açılır.</p>
  <h3>Paket zəmanəti və istifadə şərtləri</h3>
  <p>Bu məhsulun paketlərində ayrıca zəmanət müddəti göstərilməyib. Ödənişdən əvvəl operatorla dəqiqləşdirin; əlavə zəmanət vədi verilmir.</p>
  <p>Ümumi <a href="/sertler">sifariş və istifadə şərtlərini</a> oxuyun. Sualınız varsa <a href="/elaqe">MirPanel ilə əlaqə saxlayın</a>. MirPanel bu xidmətlərin rəsmi saytı deyil; rəsmi tərəfdaşlıq iddiası edilmir.</p>
- <h3>Alış addımları</h3><ol><li>Bu səhifədə paket və müddəti seçin.</li><li>“İndi al” düyməsi ilə tələb olunan məlumatları və hesab uyğunluğunu yoxlayın.</li><li>Yekun AZN qiymətini təsdiqləyərək saytda ödənişi tamamlayın.</li><li>Təhvil vəziyyətini və giriş təlimatını Sifarişlərimdən açın.</li></ol>
+ <h3>Alış addımları</h3><ol><li>Bu səhifədə paketi seçin.</li><li>“İndi al” düyməsi ilə tələb olunan məlumatları və hesab uyğunluğunu yoxlayın.</li><li>Yekun AZN qiymətini təsdiqləyərək saytda ödənişi tamamlayın.</li><li>Təhvil vəziyyətini və giriş təlimatını Sifarişlərimdən açın.</li></ol>
  <p><a href="/mehsul#category-games">Bu kateqoriyadakı məhsullara baxın</a> · <a href="/mehsul">Bütün məhsullar</a>.</p></article>
         <article id="product-panel-rules" class="product-page-panel" role="tabpanel" aria-labelledby="product-tab-rules" tabindex="0" data-product-panel="rules" hidden><h2>İstifadə qaydaları</h2>Bu əlaqələr Mobile Legends Global kateqoriyasına aiddir; İndoneziya və Braziliya hesabları uyğun deyil. Weekly paketi MY/SG/PH/ID/RU hesabları üçün də bağlıdır. Hesab ölkəsini server nömrəsindən təxmin etməyin. İlk alış bonusu yalnız uyğun bonus paketində və limit yoxlanandan sonra tətbiq edilə bilər; Weekly və Twilight üçün əlavə bonus vəd edilmir.</article>
       </div>
@@ -222,7 +222,7 @@
   </div>
 
   <script src="/display-labels.js?v=20261021"></script>
-  <script src="/app.js?v=image-alt-20261117-ccd1cb9d3d587c9e"></script>
+  <script src="/app.js?v=image-alt-20261117-02ad6b3ce8243852"></script>
   <script src="/payment-flow.js?v=order-delivery-20261108"></script>
   <script src="/order-confirmation.js?v=stable-actions-20261127"></script>
   <script src="/stock-display-fix.js?v=stock-cards-20261201"></script>

@@ -171,13 +171,13 @@
         <button id="product-tab-rules" class="product-page-tab" type="button" role="tab" aria-selected="false" aria-controls="product-panel-rules" tabindex="-1" data-product-tab="rules">İstifadə qaydaları</button>
       </div>
       <div class="product-page-content-card">
-        <article id="product-panel-about" class="product-page-panel" role="tabpanel" aria-labelledby="product-tab-about" tabindex="0" data-product-panel="about"><h2>PlayStation Kod USD — ABŞ Məhsul haqqında</h2>Bu, PlayStation Store balans kodudur. Yalnız ABŞ regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal USD ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.<h3>Giriş və təhvil qaydası</h3><p>Seçilmiş paketin tələb etdiyi məlumatları sifariş formasında yoxlayın.</p>
+        <article id="product-panel-about" class="product-page-panel" role="tabpanel" aria-labelledby="product-tab-about" tabindex="0" data-product-panel="about"><h2>PlayStation Kod USD — ABŞ Məhsul haqqında</h2>Bu, PlayStation Store balans kodudur. Yalnız ABŞ regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal USD ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.<h3>Giriş və təhvil qaydası</h3><p>Təhvil verilmiş kodu seçilmiş paketin aktivləşdirmə qaydasına uyğun istifadə edin. Region və nominal uyğunluğunu əvvəlcədən yoxlayın. Hesab şifrənizi açıq paylaşmayın.</p>
  <p>Əlavə məlumat tələb olunarsa seçilən paketin sifariş formasında göstərilir. Şəxsi giriş məlumatlarını yalnız sifariş formasında daxil edin, açıq qrup söhbətində paylaşmayın.</p>
- <p>Ödənişin təsdiqi ilə təhvilin tamamlanması ayrı mərhələlərdir. Hazır hesab və ya aktivləşdirmə vəziyyətini <a href="/profil?tab=sifarislerim">Sifarişlərim</a> bölməsindən izləyin. Məhsula aid Təlimat təhvil məlumatları ilə birlikdə açılır.</p>
+ <p>Ödənişin təsdiqi ilə təhvilin tamamlanması ayrı mərhələlərdir. Təqdimatın vəziyyətini <a href="/profil?tab=sifarislerim">Sifarişlərim</a> bölməsindən izləyin. Məhsula aid Təlimat təhvil məlumatları ilə birlikdə açılır.</p>
  <h3>Paket zəmanəti və istifadə şərtləri</h3>
  <p>Bu məhsulun paketlərində ayrıca zəmanət müddəti göstərilməyib. Ödənişdən əvvəl operatorla dəqiqləşdirin; əlavə zəmanət vədi verilmir.</p>
  <p>Ümumi <a href="/sertler">sifariş və istifadə şərtlərini</a> oxuyun. Sualınız varsa <a href="/elaqe">MirPanel ilə əlaqə saxlayın</a>. MirPanel bu xidmətlərin rəsmi saytı deyil; rəsmi tərəfdaşlıq iddiası edilmir.</p>
- <h3>Alış addımları</h3><ol><li>Bu səhifədə paket və müddəti seçin.</li><li>“İndi al” düyməsi ilə tələb olunan məlumatları və hesab uyğunluğunu yoxlayın.</li><li>Yekun AZN qiymətini təsdiqləyərək saytda ödənişi tamamlayın.</li><li>Təhvil vəziyyətini və giriş təlimatını Sifarişlərimdən açın.</li></ol>
+ <h3>Alış addımları</h3><ol><li>Bu səhifədə paketi seçin.</li><li>“İndi al” düyməsi ilə tələb olunan məlumatları və hesab uyğunluğunu yoxlayın.</li><li>Yekun AZN qiymətini təsdiqləyərək saytda ödənişi tamamlayın.</li><li>Təhvil vəziyyətini və giriş təlimatını Sifarişlərimdən açın.</li></ol>
  <p><a href="/mehsul#category-games">Bu kateqoriyadakı məhsullara baxın</a> · <a href="/mehsul">Bütün məhsullar</a>.</p></article>
         <article id="product-panel-rules" class="product-page-panel" role="tabpanel" aria-labelledby="product-tab-rules" tabindex="0" data-product-panel="rules" hidden><h2>İstifadə qaydaları</h2>Bu, PlayStation Store balans kodudur. Yalnız ABŞ regionlu PlayStation hesabında istifadə üçündür; hesabınızın ölkəsini alışdan əvvəl yoxlayın. Nominal USD ilə göstərilir, satış qiyməti AZN ilə müəyyən edilir. Hesab satışı və PS Plus abunəliyi deyil. Hesab şifrəsi tələb olunmur.</article>
       </div>
@@ -185,9 +185,10 @@
 
     <section class="product-page-faq" aria-labelledby="product-faq-title">
     <h2 id="product-faq-title">Tez-tez verilən suallar</h2>
-    <details><summary>Azərbaycanda PlayStation Kod USD — ABŞ necə alınır?</summary><p>PlayStation Kod USD — ABŞ üçün cari paketləri və onların qiymətlərini bu səhifədə müqayisə edin. MirPanel-də bu səhifədən paketi seçin, AZN qiymətini və sifariş şərtlərini yoxlayın. Seçilmiş paketin tələb etdiyi məlumatları sifariş formasında yoxlayın.</p></details>
+    <details><summary>Azərbaycanda PlayStation Kod USD — ABŞ necə alınır?</summary><p>ABŞ regionlu PlayStation hesabı üçün USD nominalında PlayStation Store balans kodu. Qısa müddət ərzində təqdim olunur. ✅
+ MirPanel-də bu səhifədən paketi seçin, AZN qiymətini və sifariş şərtlərini yoxlayın. Təhvil verilmiş kodu seçilmiş paketin aktivləşdirmə qaydasına uyğun istifadə edin. Region və nominal uyğunluğunu əvvəlcədən yoxlayın. Hesab şifrənizi açıq paylaşmayın.</p></details>
     <details><summary>PlayStation Kod USD — ABŞ üçün hansı planlar mövcuddur?</summary><p>PSN 10 USD — 18.49 ₼, PSN 50 USD — 88.99 ₼, PSN 100 USD — 179.59 ₼, PSN 150 USD — 262.96 ₼, PSN 200 USD — 348.99 ₼, PSN 250 USD — 433.99 ₼</p></details>
-    <details><summary>PlayStation Kod USD — ABŞ sifarişinin məlumatlarını haradan açım?</summary><p>Təhvil verilmiş sifarişin məlumatları və təlimatı Sifarişlərim bölməsində göstərilir.</p></details>
+    <details><summary>Bu məhsul necə təqdim olunur?</summary><p>Seçilmiş paket kod olaraq təqdim edilir. Kod və varsa istifadə təlimatı öz sifarişinizdə göstərilir; hesab satışı ilə qarışdırmayın.</p></details>
     <details><summary>PlayStation Kod USD — ABŞ sifarişi necə verilir?</summary><p>Paketi seçib “İndi al” düyməsinə toxunun. Sifariş formasındakı məlumatları və yekun qiyməti yoxlayın, sonra mövcud ödəniş üsulu ilə davam edin. Qiymət və stok ödənişdən əvvəl serverdə yoxlanılır.</p></details>
     <details><summary>Təhvil məlumatları və dəstək haradadır?</summary><p>Ödəniş və təhvil ayrı mərhələlərdir. Sifarişin vəziyyətini, təhvil verilmiş məlumatları və mövcud təlimatı <a href="/profil?tab=sifarislerim">Sifarişlərim</a> bölməsindən açın. Bu səhifədə “İstifadə qaydaları”nı oxuyun. Problem varsa sifariş nömrəsi ilə <a href="/elaqe">dəstəyə yazın</a>; açıq mesajda şifrənizi paylaşmayın.</p></details>
   </section>
@@ -223,7 +224,7 @@
   </div>
 
   <script src="/display-labels.js?v=20261021"></script>
-  <script src="/app.js?v=image-alt-20261117-ccd1cb9d3d587c9e"></script>
+  <script src="/app.js?v=image-alt-20261117-02ad6b3ce8243852"></script>
   <script src="/payment-flow.js?v=order-delivery-20261108"></script>
   <script src="/order-confirmation.js?v=stable-actions-20261127"></script>
   <script src="/stock-display-fix.js?v=stock-cards-20261201"></script>

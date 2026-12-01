@@ -173,7 +173,7 @@
       <div class="product-page-content-card">
         <article id="product-panel-about" class="product-page-panel" role="tabpanel" aria-labelledby="product-tab-about" tabindex="0" data-product-panel="about"><h2>ChatGPT Plus (Hazır Şəxsi hesab) Məhsul haqqında</h2><h3>Nə əldə edirsiniz?</h3><p>Bu səhifə hazır şəxsi ChatGPT Plus hesabı təklifi üçündür. Paylaşılan hesabla qarışdırmamaq üçün məhsul adını və seçilmiş müddəti yoxlayın.</p><h3>Paketlərin fərqi</h3><ul><li><strong>1 ayliq</strong> — 15,99 ₼; 27 gün zəmanət.</li></ul><p>Bu məhsulun açıq sifariş ayarında əlavə müştəri məlumatı göstərilmir. Təhvil üçün lazım olan məlumat varsa seçilmiş paketin formasında dəqiqləşdirilir.</p><h3>Giriş və təhvil qaydası</h3><p>Təhvil məlumatlarını Sifarişlərimdə açın. Giriş və iki mərhələli təsdiq üçün məhsula aid təlimatı izləyin; təsdiq kodunu və gizli açarı açıq söhbətdə paylaşmayın.</p>
  <p>Əlavə məlumat tələb olunarsa seçilən paketin sifariş formasında göstərilir. Şəxsi giriş məlumatlarını yalnız sifariş formasında daxil edin, açıq qrup söhbətində paylaşmayın.</p>
- <p>Ödənişin təsdiqi ilə təhvilin tamamlanması ayrı mərhələlərdir. Hazır hesab və ya aktivləşdirmə vəziyyətini <a href="/profil?tab=sifarislerim">Sifarişlərim</a> bölməsindən izləyin. Məhsula aid Təlimat təhvil məlumatları ilə birlikdə açılır.</p>
+ <p>Ödənişin təsdiqi ilə təhvilin tamamlanması ayrı mərhələlərdir. Təqdimatın vəziyyətini <a href="/profil?tab=sifarislerim">Sifarişlərim</a> bölməsindən izləyin. Məhsula aid Təlimat təhvil məlumatları ilə birlikdə açılır.</p>
  <h3>Paket zəmanəti və istifadə şərtləri</h3>
  <ul><li>1 ayliq: 27 gün zəmanət</li></ul>
  <p>Ümumi <a href="/sertler">sifariş və istifadə şərtlərini</a> oxuyun. Sualınız varsa <a href="/elaqe">MirPanel ilə əlaqə saxlayın</a>. MirPanel bu xidmətlərin rəsmi saytı deyil; rəsmi tərəfdaşlıq iddiası edilmir.</p>
@@ -222,7 +222,7 @@
   </div>
 
   <script src="/display-labels.js?v=20261021"></script>
-  <script src="/app.js?v=image-alt-20261117-ccd1cb9d3d587c9e"></script>
+  <script src="/app.js?v=image-alt-20261117-02ad6b3ce8243852"></script>
   <script src="/payment-flow.js?v=order-delivery-20261108"></script>
   <script src="/order-confirmation.js?v=stable-actions-20261127"></script>
   <script src="/stock-display-fix.js?v=stock-cards-20261201"></script>
