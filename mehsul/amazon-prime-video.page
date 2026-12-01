@@ -98,6 +98,7 @@
               <h1 id="pp-main-title" class="product-page-title">Amazon Prime Video</h1>
               <span class="product-page-status" hidden></span>
             </div>
+
             <div class="product-page-delivery" hidden>
               <strong></strong>
             </div>
@@ -222,7 +223,7 @@
   </div>
 
   <script src="/display-labels.js?v=20261021"></script>
-  <script src="/app.js?v=image-alt-20261117-86e577da4fb5d3ed"></script>
+  <script src="/app.js?v=image-alt-20261117-b0803f9c659f3710"></script>
   <script src="/payment-flow.js?v=order-delivery-20261108"></script>
   <script src="/order-confirmation.js?v=stable-actions-20261127"></script>
   <script src="/stock-display-fix.js?v=selected-stock-20261202"></script>

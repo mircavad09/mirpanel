@@ -98,6 +98,7 @@
               <h1 id="pp-main-title" class="product-page-title">PlayStation Store Kodu (ABŞ, USD)</h1>
               <span class="product-page-status" hidden></span>
             </div>
+
             <div class="product-page-delivery" hidden>
               <strong></strong>
             </div>
@@ -111,10 +112,20 @@
       <aside class="product-page-similar" aria-label="Oxşar məhsullar">
         <h2 class="product-page-similar-heading">Oxşar məhsullar</h2>
         <div id="pp-similar-list" class="product-page-similar-list"><a class="product-page-similar-card" href="/mehsul/pubg-mobile" aria-label="PUBG Mobile UC Kodu (Global) — 0.45 ₼" title="PUBG Mobile UC Kodu (Global)">
-      <img src="/uploads/products/pubg_mobile-1795992264255-b4d65e12.png?v=1795992264255" class="product-page-similar-image" alt="PUBG Mobile UC — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
+      <img src="/uploads/products/pubg_mobile-1796166913695-287ba1b4.png?v=1796166913695" class="product-page-similar-image" alt="PUBG Mobile UC — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
       <div class="product-page-similar-title" title="PUBG Mobile UC Kodu (Global)">PUBG Mobile UC Kodu (Global)</div>
       <div class="product-page-similar-category">games</div>
       <div class="product-page-similar-price">0.45 ₼</div>
+    </a><a class="product-page-similar-card" href="/mehsul/pubg-mobile-elite-pass" aria-label="PUBG Mobile Elite Pass — Stokda yoxdur" title="PUBG Mobile Elite Pass">
+      <img src="/uploads/products/pubg_mobile_elite_pass-1796166905145-d6be9fc2.png?v=1796166905145" class="product-page-similar-image" alt="PUBG Mobile Elite Pass" width="320" height="320" loading="lazy" decoding="async">
+      <div class="product-page-similar-title" title="PUBG Mobile Elite Pass">PUBG Mobile Elite Pass</div>
+      <div class="product-page-similar-category">games</div>
+      <div class="product-page-similar-price">Stokda yoxdur</div>
+    </a><a class="product-page-similar-card" href="/mehsul/pubg-mobile-prime" aria-label="PUBG Mobile Prime — Stokda yoxdur" title="PUBG Mobile Prime">
+      <img src="/uploads/products/pubg_mobile_prime-1796166895953-409199f5.png?v=1796166895953" class="product-page-similar-image" alt="PUBG Mobile Prime" width="320" height="320" loading="lazy" decoding="async">
+      <div class="product-page-similar-title" title="PUBG Mobile Prime">PUBG Mobile Prime</div>
+      <div class="product-page-similar-category">games</div>
+      <div class="product-page-similar-price">Stokda yoxdur</div>
     </a><a class="product-page-similar-card" href="/mehsul/free-fire" aria-label="Free Fire — 1.58 ₼" title="Free Fire">
       <img src="/uploads/products/free_fire-1795992271632-2e66b545.png?v=1795992271632" class="product-page-similar-image" alt="Free Fire almaz — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
       <div class="product-page-similar-title" title="Free Fire">Free Fire</div>
@@ -150,16 +161,6 @@
       <div class="product-page-similar-title" title="Grand Theft Auto VI — Xbox">Grand Theft Auto VI — Xbox</div>
       <div class="product-page-similar-category">games</div>
       <div class="product-page-similar-price">154.99 ₼</div>
-    </a><a class="product-page-similar-card" href="/mehsul/amazon-prime-video" aria-label="Amazon Prime Video — 2.89 ₼" title="Amazon Prime Video">
-      <img src="/uploads/products/prime-1792446922093-1fb61bd1.png?v=1792446922093" class="product-page-similar-image" alt="Amazon Prime Video — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
-      <div class="product-page-similar-title" title="Amazon Prime Video">Amazon Prime Video</div>
-      <div class="product-page-similar-category">subscriptions</div>
-      <div class="product-page-similar-price">2.89 ₼</div>
-    </a><a class="product-page-similar-card" href="/mehsul/hbo-max" aria-label="HBO Max — 3.99 ₼" title="HBO Max">
-      <img src="/uploads/products/hbomax-1794730390763-0efc1b5b.png?v=1794730390763" class="product-page-similar-image" alt="HBO Max — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
-      <div class="product-page-similar-title" title="HBO Max">HBO Max</div>
-      <div class="product-page-similar-category">subscriptions</div>
-      <div class="product-page-similar-price">3.99 ₼</div>
     </a></div>
         <a class="product-page-similar-more" href="/mehsul">Daha çox məhsul</a>
       </aside>
@@ -224,7 +225,7 @@
   </div>
 
   <script src="/display-labels.js?v=20261021"></script>
-  <script src="/app.js?v=image-alt-20261117-86e577da4fb5d3ed"></script>
+  <script src="/app.js?v=image-alt-20261117-b0803f9c659f3710"></script>
   <script src="/payment-flow.js?v=order-delivery-20261108"></script>
   <script src="/order-confirmation.js?v=stable-actions-20261127"></script>
   <script src="/stock-display-fix.js?v=selected-stock-20261202"></script>
