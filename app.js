@@ -4163,711 +4163,6 @@ const DATA = {
           "price": ""
         },
         {
-          "stockSignature": "4355c0a24c6b5c473c7044831b788f4571c3ad1d1f687ff6a5571d046d81c846",
-          "stockContract": "[null,1,null]",
-          "orderGuide": {
-            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
-            "tracks": {}
-          },
-          "supplier": {
-            "provider": "epinby",
-            "productId": 899,
-            "type": "TOPUP",
-            "gameId": 4,
-            "categoryId": 32,
-            "fields": [
-              {
-                "key": "player_id",
-                "label": "User ID",
-                "required": true,
-                "type": "text",
-                "options": [],
-                "maxLength": 400,
-                "enabled": true
-              }
-            ]
-          },
-          "image": "",
-          "formFields": [
-            {
-              "key": "player_id",
-              "type": "text",
-              "label": "User ID",
-              "placeholder": "",
-              "description": "",
-              "required": true,
-              "enabled": true,
-              "maxLength": 400
-            }
-          ],
-          "packageKind": "topup",
-          "id": "epinby_899",
-          "stockVisibility": "hide",
-          "active": false,
-          "pricingId": "epinby-draft-899",
-          "label": "Weekly Mythic Emblem Value Pack · PUBG AUTO TOPUP · ID-yə yükləmə",
-          "months": 1,
-          "price": ""
-        },
-        {
-          "stockSignature": "5d5e65457294c2e3d6cb5cca23c803a9c66d64f3e78b6a4d3d601d6f03c86eae",
-          "stockContract": "[null,1,null]",
-          "orderGuide": {
-            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
-            "tracks": {}
-          },
-          "supplier": {
-            "provider": "epinby",
-            "productId": 888,
-            "type": "TOPUP",
-            "gameId": 4,
-            "categoryId": 32,
-            "fields": [
-              {
-                "key": "player_id",
-                "label": "User ID",
-                "required": true,
-                "type": "text",
-                "options": [],
-                "maxLength": 400,
-                "enabled": true
-              }
-            ]
-          },
-          "image": "",
-          "formFields": [
-            {
-              "key": "player_id",
-              "type": "text",
-              "label": "User ID",
-              "placeholder": "",
-              "description": "",
-              "required": true,
-              "enabled": true,
-              "maxLength": 400
-            }
-          ],
-          "packageKind": "topup",
-          "id": "epinby_888",
-          "stockVisibility": "hide",
-          "active": false,
-          "pricingId": "epinby-draft-888",
-          "label": "Prime (1 Month) · PUBG AUTO TOPUP · ID-yə yükləmə",
-          "months": 1,
-          "price": ""
-        },
-        {
-          "stockSignature": "f9a2aac8d5febdd0833661344295c6a3f5bc50c039658d01d74bc4df8f1bc1a0",
-          "stockContract": "[null,1,null]",
-          "orderGuide": {
-            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
-            "tracks": {}
-          },
-          "supplier": {
-            "provider": "epinby",
-            "productId": 890,
-            "type": "TOPUP",
-            "gameId": 4,
-            "categoryId": 32,
-            "fields": [
-              {
-                "key": "player_id",
-                "label": "User ID",
-                "required": true,
-                "type": "text",
-                "options": [],
-                "maxLength": 400,
-                "enabled": true
-              }
-            ]
-          },
-          "image": "",
-          "formFields": [
-            {
-              "key": "player_id",
-              "type": "text",
-              "label": "User ID",
-              "placeholder": "",
-              "description": "",
-              "required": true,
-              "enabled": true,
-              "maxLength": 400
-            }
-          ],
-          "packageKind": "topup",
-          "id": "epinby_890",
-          "stockVisibility": "hide",
-          "active": false,
-          "pricingId": "epinby-draft-890",
-          "label": "Prime (3 Months) · PUBG AUTO TOPUP · ID-yə yükləmə",
-          "months": 1,
-          "price": ""
-        },
-        {
-          "stockSignature": "d9221aa95b5145ffdc2d6e46e9f4adfada5253df2d68444d344f87f82a99c1a6",
-          "stockContract": "[null,1,null]",
-          "orderGuide": {
-            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
-            "tracks": {}
-          },
-          "supplier": {
-            "provider": "epinby",
-            "productId": 891,
-            "type": "TOPUP",
-            "gameId": 4,
-            "categoryId": 32,
-            "fields": [
-              {
-                "key": "player_id",
-                "label": "User ID",
-                "required": true,
-                "type": "text",
-                "options": [],
-                "maxLength": 400,
-                "enabled": true
-              }
-            ]
-          },
-          "image": "",
-          "formFields": [
-            {
-              "key": "player_id",
-              "type": "text",
-              "label": "User ID",
-              "placeholder": "",
-              "description": "",
-              "required": true,
-              "enabled": true,
-              "maxLength": 400
-            }
-          ],
-          "packageKind": "topup",
-          "id": "epinby_891",
-          "stockVisibility": "hide",
-          "active": false,
-          "pricingId": "epinby-draft-891",
-          "label": "Prime (6 Months) · PUBG AUTO TOPUP · ID-yə yükləmə",
-          "months": 1,
-          "price": ""
-        },
-        {
-          "stockSignature": "fbf79f41c4b60c16c6453f6924d6ee67cd5ba57e9dfd57118d8dcadeb4828090",
-          "stockContract": "[null,1,null]",
-          "orderGuide": {
-            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
-            "tracks": {}
-          },
-          "supplier": {
-            "provider": "epinby",
-            "productId": 889,
-            "type": "TOPUP",
-            "gameId": 4,
-            "categoryId": 32,
-            "fields": [
-              {
-                "key": "player_id",
-                "label": "User ID",
-                "required": true,
-                "type": "text",
-                "options": [],
-                "maxLength": 400,
-                "enabled": true
-              }
-            ]
-          },
-          "image": "",
-          "formFields": [
-            {
-              "key": "player_id",
-              "type": "text",
-              "label": "User ID",
-              "placeholder": "",
-              "description": "",
-              "required": true,
-              "enabled": true,
-              "maxLength": 400
-            }
-          ],
-          "packageKind": "topup",
-          "id": "epinby_889",
-          "stockVisibility": "hide",
-          "active": false,
-          "pricingId": "epinby-draft-889",
-          "label": "Prime (12 Months) · PUBG AUTO TOPUP · ID-yə yükləmə",
-          "months": 1,
-          "price": ""
-        },
-        {
-          "stockSignature": "24ac9d1ab781a0ff0953e44c52e4380b5cfcff511ad46a58ce3569c88fd28884",
-          "stockContract": "[null,1,null]",
-          "orderGuide": {
-            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
-            "tracks": {}
-          },
-          "supplier": {
-            "provider": "epinby",
-            "productId": 892,
-            "type": "TOPUP",
-            "gameId": 4,
-            "categoryId": 32,
-            "fields": [
-              {
-                "key": "player_id",
-                "label": "User ID",
-                "required": true,
-                "type": "text",
-                "options": [],
-                "maxLength": 400,
-                "enabled": true
-              }
-            ]
-          },
-          "image": "",
-          "formFields": [
-            {
-              "key": "player_id",
-              "type": "text",
-              "label": "User ID",
-              "placeholder": "",
-              "description": "",
-              "required": true,
-              "enabled": true,
-              "maxLength": 400
-            }
-          ],
-          "packageKind": "topup",
-          "id": "epinby_892",
-          "stockVisibility": "hide",
-          "active": false,
-          "pricingId": "epinby-draft-892",
-          "label": "Prime Plus (1 Month) · PUBG AUTO TOPUP · ID-yə yükləmə",
-          "months": 1,
-          "price": ""
-        },
-        {
-          "stockSignature": "41219381c2b1ecd5a5117b7ba9411b50229fe1e2a3f808aec5acec067cf2923c",
-          "stockContract": "[null,1,null]",
-          "orderGuide": {
-            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
-            "tracks": {}
-          },
-          "supplier": {
-            "provider": "epinby",
-            "productId": 894,
-            "type": "TOPUP",
-            "gameId": 4,
-            "categoryId": 32,
-            "fields": [
-              {
-                "key": "player_id",
-                "label": "User ID",
-                "required": true,
-                "type": "text",
-                "options": [],
-                "maxLength": 400,
-                "enabled": true
-              }
-            ]
-          },
-          "image": "",
-          "formFields": [
-            {
-              "key": "player_id",
-              "type": "text",
-              "label": "User ID",
-              "placeholder": "",
-              "description": "",
-              "required": true,
-              "enabled": true,
-              "maxLength": 400
-            }
-          ],
-          "packageKind": "topup",
-          "id": "epinby_894",
-          "stockVisibility": "hide",
-          "active": false,
-          "pricingId": "epinby-draft-894",
-          "label": "Prime Plus (3 Months) · PUBG AUTO TOPUP · ID-yə yükləmə",
-          "months": 1,
-          "price": ""
-        },
-        {
-          "stockSignature": "9b8c00edd2bebf397a02e3e7ff26849c4c33c30fdf1984531018daafb41751fa",
-          "stockContract": "[null,1,null]",
-          "orderGuide": {
-            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
-            "tracks": {}
-          },
-          "supplier": {
-            "provider": "epinby",
-            "productId": 895,
-            "type": "TOPUP",
-            "gameId": 4,
-            "categoryId": 32,
-            "fields": [
-              {
-                "key": "player_id",
-                "label": "User ID",
-                "required": true,
-                "type": "text",
-                "options": [],
-                "maxLength": 400,
-                "enabled": true
-              }
-            ]
-          },
-          "image": "",
-          "formFields": [
-            {
-              "key": "player_id",
-              "type": "text",
-              "label": "User ID",
-              "placeholder": "",
-              "description": "",
-              "required": true,
-              "enabled": true,
-              "maxLength": 400
-            }
-          ],
-          "packageKind": "topup",
-          "id": "epinby_895",
-          "stockVisibility": "hide",
-          "active": false,
-          "pricingId": "epinby-draft-895",
-          "label": "Prime Plus (6 Months) · PUBG AUTO TOPUP · ID-yə yükləmə",
-          "months": 1,
-          "price": ""
-        },
-        {
-          "stockSignature": "8f2d981904e0c85782be3fb14eb3a9618abaab26b1bfec8e6e2681d34d9f5af1",
-          "stockContract": "[null,1,null]",
-          "orderGuide": {
-            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
-            "tracks": {}
-          },
-          "supplier": {
-            "provider": "epinby",
-            "productId": 893,
-            "type": "TOPUP",
-            "gameId": 4,
-            "categoryId": 32,
-            "fields": [
-              {
-                "key": "player_id",
-                "label": "User ID",
-                "required": true,
-                "type": "text",
-                "options": [],
-                "maxLength": 400,
-                "enabled": true
-              }
-            ]
-          },
-          "image": "",
-          "formFields": [
-            {
-              "key": "player_id",
-              "type": "text",
-              "label": "User ID",
-              "placeholder": "",
-              "description": "",
-              "required": true,
-              "enabled": true,
-              "maxLength": 400
-            }
-          ],
-          "packageKind": "topup",
-          "id": "epinby_893",
-          "stockVisibility": "hide",
-          "active": false,
-          "pricingId": "epinby-draft-893",
-          "label": "Prime Plus (12 Months) · PUBG AUTO TOPUP · ID-yə yükləmə",
-          "months": 1,
-          "price": ""
-        },
-        {
-          "stockSignature": "91958ebf8b63f3fe384f35e5bd9a57049de7430b56f6cb6e4d38fc6604b69e33",
-          "stockContract": "[null,1,null]",
-          "orderGuide": {
-            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
-            "tracks": {}
-          },
-          "supplier": {
-            "provider": "epinby",
-            "productId": 884,
-            "type": "TOPUP",
-            "gameId": 4,
-            "categoryId": 32,
-            "fields": [
-              {
-                "key": "player_id",
-                "label": "User ID",
-                "required": true,
-                "type": "text",
-                "options": [],
-                "maxLength": 400,
-                "enabled": true
-              }
-            ]
-          },
-          "image": "",
-          "formFields": [
-            {
-              "key": "player_id",
-              "type": "text",
-              "label": "User ID",
-              "placeholder": "",
-              "description": "",
-              "required": true,
-              "enabled": true,
-              "maxLength": 400
-            }
-          ],
-          "packageKind": "topup",
-          "id": "epinby_884",
-          "stockVisibility": "hide",
-          "active": false,
-          "pricingId": "epinby-draft-884",
-          "label": "Elite Pass LV1-50 · PUBG AUTO TOPUP · ID-yə yükləmə",
-          "months": 1,
-          "price": ""
-        },
-        {
-          "stockSignature": "d233f541e6ff165410413861417a99286672067a311a7bc9c60030da2f8cde49",
-          "stockContract": "[null,1,null]",
-          "orderGuide": {
-            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
-            "tracks": {}
-          },
-          "supplier": {
-            "provider": "epinby",
-            "productId": 883,
-            "type": "TOPUP",
-            "gameId": 4,
-            "categoryId": 32,
-            "fields": [
-              {
-                "key": "player_id",
-                "label": "User ID",
-                "required": true,
-                "type": "text",
-                "options": [],
-                "maxLength": 400,
-                "enabled": true
-              }
-            ]
-          },
-          "image": "",
-          "formFields": [
-            {
-              "key": "player_id",
-              "type": "text",
-              "label": "User ID",
-              "placeholder": "",
-              "description": "",
-              "required": true,
-              "enabled": true,
-              "maxLength": 400
-            }
-          ],
-          "packageKind": "topup",
-          "id": "epinby_883",
-          "stockVisibility": "hide",
-          "active": false,
-          "pricingId": "epinby-draft-883",
-          "label": "Elite Pass LV1-100 · PUBG AUTO TOPUP · ID-yə yükləmə",
-          "months": 1,
-          "price": ""
-        },
-        {
-          "stockSignature": "b176f29f4cf59e95d43575c059b1b9f63d476e8a9f061d7d4a7d7590630b0e5f",
-          "stockContract": "[null,1,null]",
-          "orderGuide": {
-            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
-            "tracks": {}
-          },
-          "supplier": {
-            "provider": "epinby",
-            "productId": 885,
-            "type": "TOPUP",
-            "gameId": 4,
-            "categoryId": 32,
-            "fields": [
-              {
-                "key": "player_id",
-                "label": "User ID",
-                "required": true,
-                "type": "text",
-                "options": [],
-                "maxLength": 400,
-                "enabled": true
-              }
-            ]
-          },
-          "image": "",
-          "formFields": [
-            {
-              "key": "player_id",
-              "type": "text",
-              "label": "User ID",
-              "placeholder": "",
-              "description": "",
-              "required": true,
-              "enabled": true,
-              "maxLength": 400
-            }
-          ],
-          "packageKind": "topup",
-          "id": "epinby_885",
-          "stockVisibility": "hide",
-          "active": false,
-          "pricingId": "epinby-draft-885",
-          "label": "Elite Pass Plus LV1-100 · PUBG AUTO TOPUP · ID-yə yükləmə",
-          "months": 1,
-          "price": ""
-        },
-        {
-          "stockSignature": "96d4ec8220f5ee62ab0f9fa5b3792d3207f81b12e33e3c752dccbb9d3659faae",
-          "stockContract": "[null,1,null]",
-          "orderGuide": {
-            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
-            "tracks": {}
-          },
-          "supplier": {
-            "provider": "epinby",
-            "productId": 897,
-            "type": "TOPUP",
-            "gameId": 4,
-            "categoryId": 32,
-            "fields": [
-              {
-                "key": "player_id",
-                "label": "User ID",
-                "required": true,
-                "type": "text",
-                "options": [],
-                "maxLength": 400,
-                "enabled": true
-              }
-            ]
-          },
-          "image": "",
-          "formFields": [
-            {
-              "key": "player_id",
-              "type": "text",
-              "label": "User ID",
-              "placeholder": "",
-              "description": "",
-              "required": true,
-              "enabled": true,
-              "maxLength": 400
-            }
-          ],
-          "packageKind": "topup",
-          "id": "epinby_897",
-          "stockVisibility": "hide",
-          "active": false,
-          "pricingId": "epinby-draft-897",
-          "label": "Weekly Deal Pack 1 · PUBG AUTO TOPUP · ID-yə yükləmə",
-          "months": 1,
-          "price": ""
-        },
-        {
-          "stockSignature": "d038e28a901ae377d26ae880f70d2a39974662f1bd93a0c44e7461cd32b270be",
-          "stockContract": "[null,1,null]",
-          "orderGuide": {
-            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
-            "tracks": {}
-          },
-          "supplier": {
-            "provider": "epinby",
-            "productId": 898,
-            "type": "TOPUP",
-            "gameId": 4,
-            "categoryId": 32,
-            "fields": [
-              {
-                "key": "player_id",
-                "label": "User ID",
-                "required": true,
-                "type": "text",
-                "options": [],
-                "maxLength": 400,
-                "enabled": true
-              }
-            ]
-          },
-          "image": "",
-          "formFields": [
-            {
-              "key": "player_id",
-              "type": "text",
-              "label": "User ID",
-              "placeholder": "",
-              "description": "",
-              "required": true,
-              "enabled": true,
-              "maxLength": 400
-            }
-          ],
-          "packageKind": "topup",
-          "id": "epinby_898",
-          "stockVisibility": "hide",
-          "active": false,
-          "pricingId": "epinby-draft-898",
-          "label": "Weekly Deal Pack 2 · PUBG AUTO TOPUP · ID-yə yükləmə",
-          "months": 1,
-          "price": ""
-        },
-        {
-          "stockSignature": "6ba62f200e4f172c2ca29e124d1f027f464a336f18670f58378ddda253e81d61",
-          "stockContract": "[null,1,null]",
-          "orderGuide": {
-            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
-            "tracks": {}
-          },
-          "supplier": {
-            "provider": "epinby",
-            "productId": 8052,
-            "type": "TOPUP",
-            "gameId": 4,
-            "categoryId": 32,
-            "fields": [
-              {
-                "key": "player_id",
-                "label": "User ID",
-                "required": true,
-                "type": "text",
-                "options": [],
-                "maxLength": 400,
-                "enabled": true
-              }
-            ]
-          },
-          "image": "",
-          "formFields": [
-            {
-              "key": "player_id",
-              "type": "text",
-              "label": "User ID",
-              "placeholder": "",
-              "description": "",
-              "required": true,
-              "enabled": true,
-              "maxLength": 400
-            }
-          ],
-          "packageKind": "topup",
-          "id": "epinby_8052",
-          "stockVisibility": "hide",
-          "active": false,
-          "pricingId": "epinby-draft-8052",
-          "label": "Prime (1 Week) · PUBG AUTO TOPUP · ID-yə yükləmə",
-          "months": 1,
-          "price": ""
-        },
-        {
           "stockSignature": "112d86d11912ff1ff177aaebdb7e1a30df546f4b38e747e93924a5d7ddae77d9",
           "stockContract": "[null,1,null]",
           "supplier": {
@@ -24326,6 +23621,821 @@ const DATA = {
           "url": ""
         }
       }
+    },
+    {
+      "id": "pubg_mobile_prime",
+      "_stableId": "pubg_mobile_prime",
+      "title": "PUBG Mobile Prime",
+      "category": "games",
+      "active": true,
+      "order": 65,
+      "epinbyGroup": true,
+      "currency": "₼",
+      "image": "uploads/products/pubg_mobile-1795992264255-b4d65e12.png?v=1795992264255",
+      "imageAlt": "PUBG Mobile Prime",
+      "banner": {
+        "enabled": false,
+        "desktopImage": "uploads/products/pubg_mobile-1795992264255-b4d65e12.png?v=1795992264255",
+        "mobileImage": "uploads/products/pubg_mobile-1795992264255-b4d65e12.png?v=1795992264255",
+        "alt": "PUBG Mobile Prime"
+      },
+      "bestSeller": false,
+      "soldOut": false,
+      "stock": null,
+      "stockEnabled": false,
+      "flow": "whatsapp",
+      "orderFlow": "form_confirm_whatsapp",
+      "formFields": [],
+      "desc": "PUBG Mobile hesabına Prime və Prime Plus paketlərinin ID ilə təqdim edilməsi. Müddət seçilmiş paketin faktiki adında göstərilir.",
+      "longDescription": "PUBG Mobile hesabına Prime və Prime Plus paketlərinin ID ilə təqdim edilməsi. Müddət seçilmiş paketin faktiki adında göstərilir.",
+      "usageRules": "Seçilən paketin adı və oyun hesabınızın User ID məlumatını yoxlayın. Yalnız tələb olunan player_id göndərilir; e-poçt və şifrə tələb olunmur. Təchizatçı regionu ayrıca bildirmədiyi üçün region uyğunluğunu satışdan əvvəl dəqiqləşdirin. Ödəniş serverdə təsdiqləndikdən sonra Epinby nəticəsi yoxlanılır. Sorğunun qəbulu tamamlanmış təhvil sayılmır. Təhvil müddətinə dair təsdiqlənməmiş vəd verilmir.",
+      "deliveryText": "",
+      "availabilityText": "",
+      "orderGuide": {
+        "information": "Seçilən paketin adı və oyun hesabınızın User ID məlumatını yoxlayın. Yalnız tələb olunan player_id göndərilir; e-poçt və şifrə tələb olunmur. Təchizatçı regionu ayrıca bildirmədiyi üçün region uyğunluğunu satışdan əvvəl dəqiqləşdirin. Ödəniş serverdə təsdiqləndikdən sonra Epinby nəticəsi yoxlanılır. Sorğunun qəbulu tamamlanmış təhvil sayılmır. Təhvil müddətinə dair təsdiqlənməmiş vəd verilmir.",
+        "tracks": {}
+      },
+      "confirmationModal": {
+        "enabled": true,
+        "title": "Paket və User ID-ni yoxlayın",
+        "description": "Seçilən paketin adı və oyun hesabınızın User ID məlumatını yoxlayın. Yalnız tələb olunan player_id göndərilir; e-poçt və şifrə tələb olunmur. Təchizatçı regionu ayrıca bildirmədiyi üçün region uyğunluğunu satışdan əvvəl dəqiqləşdirin. Ödəniş serverdə təsdiqləndikdən sonra Epinby nəticəsi yoxlanılır. Sorğunun qəbulu tamamlanmış təhvil sayılmır. Təhvil müddətinə dair təsdiqlənməmiş vəd verilmir.",
+        "confirmText": "Oxudum və təsdiqləyirəm",
+        "cancelText": "Geri",
+        "footerText": "",
+        "helpLink": {
+          "enabled": false,
+          "label": "",
+          "url": ""
+        }
+      },
+      "seoSlug": "pubg-mobile-prime",
+      "seoTitle": "PUBG Mobile Prime paketləri | MirPanel",
+      "seoDescription": "PUBG Mobile hesabına Prime və Prime Plus paketlərinin ID ilə təqdim edilməsi. Müddət seçilmiş paketin faktiki adında göstərilir.",
+      "seoIndex": true,
+      "includeInSitemap": true,
+      "seoUpdatedAt": "2026-12-02T00:00:00.000Z",
+      "plans": [
+        {
+          "stockSignature": "6ba62f200e4f172c2ca29e124d1f027f464a336f18670f58378ddda253e81d61",
+          "stockContract": "[null,1,null]",
+          "orderGuide": {
+            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
+            "tracks": {}
+          },
+          "supplier": {
+            "provider": "epinby",
+            "productId": 8052,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 32,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "User ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "User ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_8052",
+          "stockVisibility": "hide",
+          "active": false,
+          "pricingId": "epinby-draft-8052",
+          "label": "Prime (1 Week) · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "months": 1,
+          "price": ""
+        },
+        {
+          "stockSignature": "5d5e65457294c2e3d6cb5cca23c803a9c66d64f3e78b6a4d3d601d6f03c86eae",
+          "stockContract": "[null,1,null]",
+          "orderGuide": {
+            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
+            "tracks": {}
+          },
+          "supplier": {
+            "provider": "epinby",
+            "productId": 888,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 32,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "User ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "User ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_888",
+          "stockVisibility": "hide",
+          "active": false,
+          "pricingId": "epinby-draft-888",
+          "label": "Prime (1 Month) · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "months": 1,
+          "price": ""
+        },
+        {
+          "stockSignature": "f9a2aac8d5febdd0833661344295c6a3f5bc50c039658d01d74bc4df8f1bc1a0",
+          "stockContract": "[null,1,null]",
+          "orderGuide": {
+            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
+            "tracks": {}
+          },
+          "supplier": {
+            "provider": "epinby",
+            "productId": 890,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 32,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "User ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "User ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_890",
+          "stockVisibility": "hide",
+          "active": false,
+          "pricingId": "epinby-draft-890",
+          "label": "Prime (3 Months) · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "months": 1,
+          "price": ""
+        },
+        {
+          "stockSignature": "d9221aa95b5145ffdc2d6e46e9f4adfada5253df2d68444d344f87f82a99c1a6",
+          "stockContract": "[null,1,null]",
+          "orderGuide": {
+            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
+            "tracks": {}
+          },
+          "supplier": {
+            "provider": "epinby",
+            "productId": 891,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 32,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "User ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "User ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_891",
+          "stockVisibility": "hide",
+          "active": false,
+          "pricingId": "epinby-draft-891",
+          "label": "Prime (6 Months) · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "months": 1,
+          "price": ""
+        },
+        {
+          "stockSignature": "fbf79f41c4b60c16c6453f6924d6ee67cd5ba57e9dfd57118d8dcadeb4828090",
+          "stockContract": "[null,1,null]",
+          "orderGuide": {
+            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
+            "tracks": {}
+          },
+          "supplier": {
+            "provider": "epinby",
+            "productId": 889,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 32,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "User ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "User ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_889",
+          "stockVisibility": "hide",
+          "active": false,
+          "pricingId": "epinby-draft-889",
+          "label": "Prime (12 Months) · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "months": 1,
+          "price": ""
+        },
+        {
+          "stockSignature": "24ac9d1ab781a0ff0953e44c52e4380b5cfcff511ad46a58ce3569c88fd28884",
+          "stockContract": "[null,1,null]",
+          "orderGuide": {
+            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
+            "tracks": {}
+          },
+          "supplier": {
+            "provider": "epinby",
+            "productId": 892,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 32,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "User ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "User ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_892",
+          "stockVisibility": "hide",
+          "active": false,
+          "pricingId": "epinby-draft-892",
+          "label": "Prime Plus (1 Month) · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "months": 1,
+          "price": ""
+        },
+        {
+          "stockSignature": "41219381c2b1ecd5a5117b7ba9411b50229fe1e2a3f808aec5acec067cf2923c",
+          "stockContract": "[null,1,null]",
+          "orderGuide": {
+            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
+            "tracks": {}
+          },
+          "supplier": {
+            "provider": "epinby",
+            "productId": 894,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 32,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "User ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "User ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_894",
+          "stockVisibility": "hide",
+          "active": false,
+          "pricingId": "epinby-draft-894",
+          "label": "Prime Plus (3 Months) · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "months": 1,
+          "price": ""
+        },
+        {
+          "stockSignature": "9b8c00edd2bebf397a02e3e7ff26849c4c33c30fdf1984531018daafb41751fa",
+          "stockContract": "[null,1,null]",
+          "orderGuide": {
+            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
+            "tracks": {}
+          },
+          "supplier": {
+            "provider": "epinby",
+            "productId": 895,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 32,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "User ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "User ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_895",
+          "stockVisibility": "hide",
+          "active": false,
+          "pricingId": "epinby-draft-895",
+          "label": "Prime Plus (6 Months) · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "months": 1,
+          "price": ""
+        },
+        {
+          "stockSignature": "8f2d981904e0c85782be3fb14eb3a9618abaab26b1bfec8e6e2681d34d9f5af1",
+          "stockContract": "[null,1,null]",
+          "orderGuide": {
+            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
+            "tracks": {}
+          },
+          "supplier": {
+            "provider": "epinby",
+            "productId": 893,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 32,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "User ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "User ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_893",
+          "stockVisibility": "hide",
+          "active": false,
+          "pricingId": "epinby-draft-893",
+          "label": "Prime Plus (12 Months) · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "months": 1,
+          "price": ""
+        }
+      ]
+    },
+    {
+      "id": "pubg_mobile_elite_pass",
+      "_stableId": "pubg_mobile_elite_pass",
+      "title": "PUBG Mobile Elite Pass",
+      "category": "games",
+      "active": true,
+      "order": 66,
+      "epinbyGroup": true,
+      "currency": "₼",
+      "image": "uploads/products/pubg_mobile-1795992264255-b4d65e12.png?v=1795992264255",
+      "imageAlt": "PUBG Mobile Elite Pass",
+      "banner": {
+        "enabled": false,
+        "desktopImage": "uploads/products/pubg_mobile-1795992264255-b4d65e12.png?v=1795992264255",
+        "mobileImage": "uploads/products/pubg_mobile-1795992264255-b4d65e12.png?v=1795992264255",
+        "alt": "PUBG Mobile Elite Pass"
+      },
+      "bestSeller": false,
+      "soldOut": false,
+      "stock": null,
+      "stockEnabled": false,
+      "flow": "whatsapp",
+      "orderFlow": "form_confirm_whatsapp",
+      "formFields": [],
+      "desc": "PUBG Mobile Elite Pass və ayrıca həftəlik təkliflər. Level aralığı və təklifin adı seçilmiş paketdə göstərilir; həftəlik təkliflər aylıq abunəlik deyil.",
+      "longDescription": "PUBG Mobile Elite Pass və ayrıca həftəlik təkliflər. Level aralığı və təklifin adı seçilmiş paketdə göstərilir; həftəlik təkliflər aylıq abunəlik deyil.",
+      "usageRules": "Seçilən paketin adı və oyun hesabınızın User ID məlumatını yoxlayın. Yalnız tələb olunan player_id göndərilir; e-poçt və şifrə tələb olunmur. Təchizatçı regionu ayrıca bildirmədiyi üçün region uyğunluğunu satışdan əvvəl dəqiqləşdirin. Ödəniş serverdə təsdiqləndikdən sonra Epinby nəticəsi yoxlanılır. Sorğunun qəbulu tamamlanmış təhvil sayılmır. Təhvil müddətinə dair təsdiqlənməmiş vəd verilmir.",
+      "deliveryText": "",
+      "availabilityText": "",
+      "orderGuide": {
+        "information": "Seçilən paketin adı və oyun hesabınızın User ID məlumatını yoxlayın. Yalnız tələb olunan player_id göndərilir; e-poçt və şifrə tələb olunmur. Təchizatçı regionu ayrıca bildirmədiyi üçün region uyğunluğunu satışdan əvvəl dəqiqləşdirin. Ödəniş serverdə təsdiqləndikdən sonra Epinby nəticəsi yoxlanılır. Sorğunun qəbulu tamamlanmış təhvil sayılmır. Təhvil müddətinə dair təsdiqlənməmiş vəd verilmir.",
+        "tracks": {}
+      },
+      "confirmationModal": {
+        "enabled": true,
+        "title": "Paket və User ID-ni yoxlayın",
+        "description": "Seçilən paketin adı və oyun hesabınızın User ID məlumatını yoxlayın. Yalnız tələb olunan player_id göndərilir; e-poçt və şifrə tələb olunmur. Təchizatçı regionu ayrıca bildirmədiyi üçün region uyğunluğunu satışdan əvvəl dəqiqləşdirin. Ödəniş serverdə təsdiqləndikdən sonra Epinby nəticəsi yoxlanılır. Sorğunun qəbulu tamamlanmış təhvil sayılmır. Təhvil müddətinə dair təsdiqlənməmiş vəd verilmir.",
+        "confirmText": "Oxudum və təsdiqləyirəm",
+        "cancelText": "Geri",
+        "footerText": "",
+        "helpLink": {
+          "enabled": false,
+          "label": "",
+          "url": ""
+        }
+      },
+      "seoSlug": "pubg-mobile-elite-pass",
+      "seoTitle": "PUBG Mobile Elite Pass paketləri | MirPanel",
+      "seoDescription": "PUBG Mobile Elite Pass və ayrıca həftəlik təkliflər. Level aralığı və təklifin adı seçilmiş paketdə göstərilir; həftəlik təkliflər aylıq abunəlik deyil.",
+      "seoIndex": true,
+      "includeInSitemap": true,
+      "seoUpdatedAt": "2026-12-02T00:00:00.000Z",
+      "plans": [
+        {
+          "stockSignature": "91958ebf8b63f3fe384f35e5bd9a57049de7430b56f6cb6e4d38fc6604b69e33",
+          "stockContract": "[null,1,null]",
+          "orderGuide": {
+            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
+            "tracks": {}
+          },
+          "supplier": {
+            "provider": "epinby",
+            "productId": 884,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 32,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "User ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "User ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_884",
+          "stockVisibility": "hide",
+          "active": false,
+          "pricingId": "epinby-draft-884",
+          "label": "Elite Pass LV1-50 · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "months": 1,
+          "price": ""
+        },
+        {
+          "stockSignature": "d233f541e6ff165410413861417a99286672067a311a7bc9c60030da2f8cde49",
+          "stockContract": "[null,1,null]",
+          "orderGuide": {
+            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
+            "tracks": {}
+          },
+          "supplier": {
+            "provider": "epinby",
+            "productId": 883,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 32,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "User ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "User ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_883",
+          "stockVisibility": "hide",
+          "active": false,
+          "pricingId": "epinby-draft-883",
+          "label": "Elite Pass LV1-100 · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "months": 1,
+          "price": ""
+        },
+        {
+          "stockSignature": "b176f29f4cf59e95d43575c059b1b9f63d476e8a9f061d7d4a7d7590630b0e5f",
+          "stockContract": "[null,1,null]",
+          "orderGuide": {
+            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
+            "tracks": {}
+          },
+          "supplier": {
+            "provider": "epinby",
+            "productId": 885,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 32,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "User ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "User ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_885",
+          "stockVisibility": "hide",
+          "active": false,
+          "pricingId": "epinby-draft-885",
+          "label": "Elite Pass Plus LV1-100 · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "months": 1,
+          "price": ""
+        },
+        {
+          "stockSignature": "4355c0a24c6b5c473c7044831b788f4571c3ad1d1f687ff6a5571d046d81c846",
+          "stockContract": "[null,1,null]",
+          "orderGuide": {
+            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
+            "tracks": {}
+          },
+          "supplier": {
+            "provider": "epinby",
+            "productId": 899,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 32,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "User ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "User ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_899",
+          "stockVisibility": "hide",
+          "active": false,
+          "pricingId": "epinby-draft-899",
+          "label": "Weekly Mythic Emblem Value Pack · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "months": 1,
+          "price": ""
+        },
+        {
+          "stockSignature": "96d4ec8220f5ee62ab0f9fa5b3792d3207f81b12e33e3c752dccbb9d3659faae",
+          "stockContract": "[null,1,null]",
+          "orderGuide": {
+            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
+            "tracks": {}
+          },
+          "supplier": {
+            "provider": "epinby",
+            "productId": 897,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 32,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "User ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "User ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_897",
+          "stockVisibility": "hide",
+          "active": false,
+          "pricingId": "epinby-draft-897",
+          "label": "Weekly Deal Pack 1 · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "months": 1,
+          "price": ""
+        },
+        {
+          "stockSignature": "d038e28a901ae377d26ae880f70d2a39974662f1bd93a0c44e7461cd32b270be",
+          "stockContract": "[null,1,null]",
+          "orderGuide": {
+            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
+            "tracks": {}
+          },
+          "supplier": {
+            "provider": "epinby",
+            "productId": 898,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 32,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "User ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "User ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_898",
+          "stockVisibility": "hide",
+          "active": false,
+          "pricingId": "epinby-draft-898",
+          "label": "Weekly Deal Pack 2 · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "months": 1,
+          "price": ""
+        }
+      ]
     }
   ]
 };

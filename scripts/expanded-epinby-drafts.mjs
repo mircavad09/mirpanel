@@ -34,8 +34,11 @@ export function expandedDrafts(existing,manifest){
   const candidates=manifest.packages.filter(c=>groups.some(([g,k])=>c.gameId===g&&c.categoryId===k));
   if(groups.length&&!candidates.length)throw Error('Missing supplier region '+id);
   const owners=products.filter(p=>p.id===id||p.plans?.some(x=>candidates.some(c=>Number(x.supplier?.productId)===c.id)));
-  if(owners.length>1)throw Error('Ambiguous existing product '+id);
-  let product=owners[0];const isNew=!product;
+  // Explicit product identity wins over split-out SKU owners. Global `seen`
+  // below prevents a future refresh from copying Prime/Pass back into UC.
+  const exact=products.find(p=>p.id===id);
+  if(!exact&&owners.length>1)throw Error('Ambiguous existing product '+id);
+  let product=exact||owners[0];const isNew=!product;
   const plans=[];
   for(const c of candidates){
    if(seen.has(c.id))continue;
