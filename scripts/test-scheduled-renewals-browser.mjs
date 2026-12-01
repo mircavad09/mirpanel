@@ -9,7 +9,7 @@ const renew={id:source,sourceId:source,sourceOrderCode:'SINAQ-1001',title:'CapCu
 const server=http.createServer(async(req,res)=>{
  const u=new URL(req.url,'http://localhost'),json=x=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify(x));};
  if(u.pathname==='/api/payments/shop/subscriptions')return json({accountId:'synthetic',subscriptions:[row],renewals});
- if(u.pathname==='/api/payments/shop/renewal'){const parts=[];for await(const p of req)parts.push(p);const b=JSON.parse(Buffer.concat(parts));if(b.action==='quote')return json({cents:b.planIndex===0?112:499,dueAt:renew.dueAt,method:'new_account',plan:b.planIndex===0?'7 gün':'1 Ay (endirim)'});created.push(b);renewals=[renew];return json(renew);}
+ if(u.pathname==='/api/payments/shop/renewal'){const parts=[];for await(const p of req)parts.push(p);const b=JSON.parse(Buffer.concat(parts));if(b.action==='options')return json(row);if(b.action==='quote')return json({cents:b.planIndex===0?112:499,dueAt:renew.dueAt,method:'new_account',plan:b.planIndex===0?'7 gün':'1 Ay (endirim)'});created.push(b);renewals=[renew];return json(renew);}
  if(u.pathname==='/api/admin/community/renewals')return json({rows:[{...renew,...(u.searchParams.get('filter')==='delivery'?{state:'awaiting_delivery',status:'Ödənilib — hesab təhvili gözlənilir',orderCode:'SINAQ-1002'}:{})}],total:1,page:1,pages:1,pollSeconds:30,policies:[{productId:'capcut',title:'CapCut Pro',plan:'7 gün',planIndex:0,method:'new_account'},{productId:'netflix',title:'Netflix Şəxsi',plan:'1 ay',planIndex:0,method:'extend_existing'}]});
  if(u.pathname==='/profil'){
   res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(`<!doctype html><html lang="az"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/community-assets/account-panel.css"><body class="profile-screen"><main id="communityApp"><p style="color:#ffd600">İzolyasiya edilmiş sınaq — real ödəniş yoxdur</p><div id="app"></div></main><script type="module">
@@ -32,8 +32,8 @@ try{for(const engine of [chromium,webkit]){
  try{for(const width of [320,390,430,1440]){
   const page=await browser.newPage({viewport:{width,height:900},isMobile:width<600,hasTouch:width<600});const errors=[];page.on('pageerror',e=>errors.push(e.message));created=[];renewals=[];
   await page.goto(base+'/profil');await page.getByRole('button',{name:'Yenilə',exact:true}).click();
-  const modal=page.getByRole('dialog',{name:'Yenilənməni planlaşdır'});await modal.getByRole('button',{name:'7 gün 1,12 ₼'}).click();await modal.getByText('Planlaşdırılan başlanğıc:',{exact:false}).waitFor();
-  const next=modal.getByRole('button',{name:'Yenilənməni təsdiqlə'});assert(await next.isDisabled());await modal.getByRole('checkbox').check();assert(!await next.isDisabled());
+  const modal=page.getByRole('dialog',{name:'Paket seç'});await modal.getByRole('button',{name:'7 gün 1,12 ₼'}).click();await modal.getByRole('button',{name:'Davam et · 1,12 ₼'}).click();await modal.getByText('Planlaşdırılan başlanğıc:',{exact:false}).waitFor();
+  const next=modal.getByRole('button',{name:'Yenilənməni təsdiqlə · 1,12 ₼'});assert(await next.isDisabled());await modal.getByRole('checkbox').check();assert(!await next.isDisabled());
   assert.equal(await modal.locator('input:not([type=checkbox])').count(),0);
   assert(await modal.evaluate(e=>e.scrollWidth<=e.clientWidth));
   if(engine===chromium&&[390,1440].includes(width))await page.screenshot({path:out+'/customer-'+width+'.png',fullPage:true});
