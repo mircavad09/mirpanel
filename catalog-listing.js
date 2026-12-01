@@ -6,7 +6,7 @@
  const stockModel=import('/inventory-availability.mjs?v=epinby-stock-20261201');
  const transport=import('/request-lifecycle.mjs?v=abort-compat-1');
  async function paintStock(state){
-  const [{withRequestSignal},{packageDeliveryText},{inventoryAvailability,supplierStockBadge}]=await Promise.all([transport,deliveryModel,stockModel]);
+  const [{withRequestSignal},{packageDeliveryText},{inventoryAvailability}]=await Promise.all([transport,deliveryModel,stockModel]);
   const data=await withRequestSignal([state.controller.signal],10000,async signal=>{
    const response=await fetch('/api/payments/inventory',{signal,cache:'no-store'});
    return response.ok?response.json():null;
@@ -29,21 +29,12 @@
    const card=document.querySelector('.catalog-grid [data-product-id="'+CSS.escape(product.id)+'"]');
    if(!card)continue;
    let delivery=card.querySelector('.homeCardDelivery');
-   const deliveryLabel=packageDeliveryText(product,index,plan);
+   const rawDelivery=packageDeliveryText(product,index,plan),deliveryLabel=/stok|yoxlanılır/i.test(rawDelivery)?'':rawDelivery;
    if(!deliveryLabel)delivery?.remove();
    else{if(!delivery){delivery=document.createElement('p');delivery.className='homeCardDelivery';card.querySelector('.pad').append(delivery);}delivery.textContent=deliveryLabel;delivery.classList.toggle('is-instant',deliveryLabel==='Anında təqdim olunur');}
    const add=card.querySelector('.homeCardAdd');
    if(add){add.dataset.stockDisabled=String(!state.canOrder);add.disabled=!state.canOrder||add.dataset.busy==='true';}
-   const line=card.querySelector('.cardStockLine');
-   const stock=ledger.salesDisabled?0:count;
-   const supplier=plan?.supplierStock,supplierBadge=supplierStockBadge(supplier);
-   if(!supplier&&!ledger.salesDisabled&&(ledger.needsSetup||!Number.isSafeInteger(stock)||stock<0)){line?.remove();continue;}
-   const label=ledger.salesDisabled?'Stokda yoxdur':supplierBadge?.text||(stock===0?'Stokda yoxdur':stock<10?'Son '+stock+' ədəd':'Stok: '+stock);
-   if(line?.textContent===label)continue;
-   const updated=document.createElement('div'),badge=document.createElement('span');
-   updated.className='cardStockLine';badge.className='mpStockBadge cardStockBadge '+(supplierBadge?.className||(stock===0?'out':stock<10?'low':'count'));
-   badge.textContent=label;updated.append(badge);
-   if(line)line.replaceWith(updated);else card.querySelector('.pad').append(updated);
+   card.querySelectorAll('.cardStockLine,.cardStockBadge').forEach(n=>n.remove());
   }
  }
  function refreshStock(state){
@@ -51,7 +42,7 @@
   state.stockRequest=paintStock(state).catch(()=>{if(state===scope){
    document.querySelectorAll('.catalog-grid .homeCardDelivery').forEach(n=>n.remove());
    const source=document.getElementById('catalogCartProducts');let products=[];try{products=JSON.parse(source?.textContent||'[]');}catch{}
-   for(const p of products)if(p.supplier?.provider==='epinby'||p.plans?.some(plan=>plan.supplier?.provider==='epinby')){const card=document.querySelector('.catalog-grid [data-product-id="'+CSS.escape(p.id)+'"]');if(!card)continue;let line=card.querySelector('.cardStockLine');if(!line){line=document.createElement('div');line.className='cardStockLine';card.querySelector('.pad').append(line);}line.textContent='Stok yoxlanıla bilmir';const add=card.querySelector('.homeCardAdd');if(add){add.dataset.stockDisabled='true';add.disabled=true;}}
+   document.querySelectorAll('.catalog-grid .cardStockLine,.catalog-grid .cardStockBadge').forEach(n=>n.remove());
    window.dispatchEvent(new CustomEvent('mirpanel:catalog-stock',{detail:{source,valid:false}}));
   }}).finally(()=>{state.stockRequest=null;});
  }

@@ -187,3 +187,13 @@
 #productPageView .inventory-loading{color:#e4cf83!important;background:transparent!important;border-color:transparent!important}
 @keyframes inventory-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#productPageView .inventory-loading::before{animation:none}}
+
+/* Stock is a selected-package fact, never a catalog badge. */
+.homeProductCard .cardStockLine,.homeProductCard .cardStockBadge{display:none!important}
+#pp-plans-container .inventory-plan-count{font-size:11px;line-height:16px;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:#59dba2}
+#pp-plans-container .inventory-plan-count[hidden]{display:none!important}
+#pp-plans-container .inventory-inline-retry{font:inherit;color:#b6bcc5;background:none;border:0;padding:0;text-decoration:underline;cursor:pointer}
+
+.product-page-status[hidden]{display:none!important}
+
+#pp-plans-container .inventory-plan-count::before{content:none!important}

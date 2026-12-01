@@ -6,7 +6,7 @@ export function stableProductActionsHTML(html){
  return html.replace(/(<div class="product-page-actions"[^>]*>)[\s\S]*?(<\/div>)/g,(_,open,end)=>open+productActionsHTML+end)
  .replace(/product-page\.css\?v=[^"']+/g,'product-page.css?v=sales-threshold-20261129-v1')
  .replace(/i18n\.js\?v=[^"']+/g,'i18n.js?v=stable-actions-20261127')
- .replace(/stock-display-fix\.js\?v=[^"']+/g,'stock-display-fix.js?v=stock-loading-20261201')
+ .replace(/stock-display-fix\.js\?v=[^"']+/g,'stock-display-fix.js?v=selected-stock-20261202')
  .replace(/product-page\.js\?v=[^"']+/g,'product-page.js?v=checkpoint-14390-1')
  .replace(/order-confirmation\.js\?v=[^"']+/g,'order-confirmation.js?v=stable-actions-20261127')
  .replace(/cart-ready\.js\?v=[^"']+/g,'cart-ready.js?v=stable-actions-20261127');

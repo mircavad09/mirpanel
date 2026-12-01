@@ -6,7 +6,7 @@ const scope=s=>JSON.stringify([s.gameId||null,s.categoryId||null]);
 export function epinbyStockState(product){
  if(!product||product.active===false||product.is_active===false)return {status:'out',count:0};
  const status=String(product.stock_status||'').toUpperCase();
- if(['INFINITE','UNLIMITED'].includes(status))return {status:'available',count:null};
+ if(['INFINITE','UNLIMITED'].includes(status))return {status:'available',count:null,reason:'unlimited_no_exact_count'};
  if(status==='FINITE'&&Number.isSafeInteger(integer(product.stock_count))&&Number(product.stock_count)>=0)
   return {status:Number(product.stock_count)>0?'available':'out',count:Number(product.stock_count)};
  if(['OUT_OF_STOCK','UNAVAILABLE'].includes(status))return {status:'out',count:0};
@@ -70,6 +70,7 @@ export function createEpinbyStock({pool,security,catalog,transport=supplierReque
   const g=groups.get(scope(s));
   if(!g?.ok||now()-g.checkedAt>90000)return {provider:'epinby',status:'unknown',count:null,checkedAt:g?.checkedAt?new Date(g.checkedAt).toISOString():null,reason:g?.reason||'not_checked',intervalMs};
   const product=g.products.get(s.productId);
+  if(!product)return {provider:'epinby',status:'unknown',count:null,checkedAt:new Date(g.checkedAt).toISOString(),reason:'sku_not_in_catalog',intervalMs};
   if(product?.type&&String(product.type).toUpperCase()!==s.type)return {provider:'epinby',status:'unknown',count:null,checkedAt:new Date(g.checkedAt).toISOString(),reason:'mapping_mismatch',intervalMs};
   return {provider:'epinby',...epinbyStockState(product),checkedAt:new Date(g.checkedAt).toISOString(),intervalMs};
  }
@@ -81,8 +82,15 @@ export function createEpinbyStock({pool,security,catalog,transport=supplierReque
    for(const {s,i}of bound){let plan=row.plans.find(x=>x.planKey===String(i));if(!plan){plan={planKey:String(i)};row.plans.push(plan);}plan.supplierStock=state(s);}
   }return result;
  }
+ function report(data){
+  const items=[];for(const p of data.products||[])for(const [index,plan]of (p.plans||[]).entries()){
+   const s=epinbyPlan(p,plan);if(!s)continue;
+   const result=s.type==='TELEGRAM_STARS'?{status:'unknown',count:null,reason:'no_catalog_stock_endpoint'}:state(s);
+   items.push({productId:p.id,product:p.title,planId:plan.id||null,planIndex:index,package:plan.label||plan.name||'',sku:s.productId,gameId:s.gameId||null,categoryId:s.categoryId||null,...result});
+  }return {checkedAt:new Date(now()).toISOString(),total:items.length,exact:items.filter(x=>Number.isSafeInteger(x.count)).length,unresolved:items.filter(x=>!Number.isSafeInteger(x.count)),items};
+ }
  // A confirmed sale requests a fresh provider snapshot, never a local decrement.
  // Coalesce callbacks and preserve failure backoff / a minimum read interval.
  function invalidate(productId){for(const g of groups.values())if(g.ok&&g.products?.has(Number(productId)))g.nextAt=Math.min(g.nextAt,Math.max(now(),g.checkedAt+5000));}
- return {refresh,decorate,invalidate,intervalMs,start(){if(timer)return;void refresh().catch(()=>{});timer=setInterval(()=>void refresh().catch(()=>{}),5000);timer.unref?.();},stop(){clearInterval(timer);timer=null;}};
+ return {refresh,decorate,report,invalidate,intervalMs,start(){if(timer)return;void refresh().catch(()=>{});timer=setInterval(()=>void refresh().catch(()=>{}),5000);timer.unref?.();},stop(){clearInterval(timer);timer=null;}};
 }

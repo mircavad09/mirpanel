@@ -318,3 +318,8 @@
 /* No reserved sales row when the verified product count is 100 or below. */
 :is(.home-page #grid,.catalog-grid) .homeCardSales[hidden]{display:none!important}
 @media(max-width:767px){:is(.home-page #grid,.catalog-grid) .homeProductCard .pad:not(:has(.homeCardSales:not([hidden]))){grid-template-rows:auto auto auto auto!important}}
+
+/* No catalog stock row or reserved gap; delivery remains a separate fact. */
+:is(.home-page #grid,.catalog-grid) .homeProductCard .pad{grid-template-areas:'title title' 'price action' 'sales action' 'delivery delivery'!important;grid-template-rows:35px 29px auto auto!important;row-gap:2px!important}
+:is(.home-page #grid,.catalog-grid) .homeProductCard .homeCardDelivery{grid-area:delivery;margin:2px 0 0!important;min-height:0}
+:is(.home-page #grid,.catalog-grid) .cardStockLine,:is(.home-page #grid,.catalog-grid) .cardStockBadge{display:none!important}

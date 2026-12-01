@@ -29,7 +29,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Poppins:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/style.css?v=20260804-mobile-nav-2">
   <link rel="stylesheet" href="/premium-compact-glow.css?v=20260804-mobile-layout-1">
-  <link rel="stylesheet" href="/stock-display-fix.css?v=stock-loading-20261201">
+  <link rel="stylesheet" href="/stock-display-fix.css?v=selected-stock-20261202">
   <link rel="stylesheet" href="/mobile-detail-unified.css?v=20260705-premium-layout-1">
   <link rel="stylesheet" href="/product-page.css?v=sales-threshold-20261129-v1">
   <link rel="stylesheet" href="/payment-flow.css?v=checkout-cancel-proxy-20261026-1">
@@ -96,7 +96,7 @@
           <div class="product-page-info">
             <div class="product-detail-heading">
               <h1 id="pp-main-title" class="product-page-title">HBO Max</h1>
-              <span class="product-page-status">Stok yoxlanılır</span>
+              <span class="product-page-status" hidden></span>
             </div>
             <div class="product-page-delivery" hidden>
               <strong></strong>
@@ -222,10 +222,10 @@
   </div>
 
   <script src="/display-labels.js?v=20261021"></script>
-  <script src="/app.js?v=image-alt-20261117-251f3e2cbb232ea2"></script>
+  <script src="/app.js?v=image-alt-20261117-fb8f505f1ce83005"></script>
   <script src="/payment-flow.js?v=order-delivery-20261108"></script>
   <script src="/order-confirmation.js?v=stable-actions-20261127"></script>
-  <script src="/stock-display-fix.js?v=stock-loading-20261201"></script>
+  <script src="/stock-display-fix.js?v=selected-stock-20261202"></script>
   <script src="/product-page.js?v=checkpoint-14390-1"></script>
   <script src="/site-header.js?v=seller-pricing-1"></script>
 </body>

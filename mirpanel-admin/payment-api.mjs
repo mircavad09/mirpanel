@@ -685,6 +685,11 @@ export function createPaymentSystem(options) {
       if (!requireAuth(request, response)) return true;
     } else if (!requireMutationAuth(request, response)) return true;
 
+    if(url.pathname==='/api/admin/payment-stock-report'&&request.method==='GET'){
+      if(!options.readyStockAllowed?.(request))throw Object.assign(Error('Stok hesabatı yalnız adminə açıqdır.'),{status:403});
+      response.setHeader('Cache-Control','private, no-store');
+      json(response,200,supplierStock?supplierStock.report(await loadCatalog()):{total:0,exact:0,unresolved:[],items:[],reason:'supplier_not_configured'});return true;
+    }
     const adminDocument=url.pathname.match(/^\/api\/admin\/payment-orders\/([0-9a-f-]{36})\/document(?:\.(pdf))?$/);
     if(request.method==='GET'&&adminDocument){
       if(!options.readyStockAllowed?.(request))throw Object.assign(Error('Sənəd yalnız səlahiyyətli adminə açıqdır.'),{status:403});
