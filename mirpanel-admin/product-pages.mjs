@@ -1168,7 +1168,7 @@ function renderPlatformSelector(product,entries){
   const choices=gtaPlatforms.map(platform=>{
     const target=entries.find(({product:p})=>p.id===platform.id);if(!target)return '';
     const label=`<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${icons[platform.icon]}</svg><span>${platform.label}</span>`;
-    return platform.id===product.id?`<button type="button" class="product-platform-choice is-current" data-platform-id="${platform.id}" aria-pressed="true" aria-current="page">${label}</button>`:`<a class="product-platform-choice" data-platform-id="${platform.id}" href="${escapeAttribute(productCanonicalPath(target.slug))}">${label}</a>`;
+    return platform.id===product.id?`<button type="button" class="product-platform-choice is-current" data-platform-id="${platform.id}" aria-pressed="true" aria-current="page">${label}</button>`:`<a class="product-platform-choice" data-platform-id="${platform.id}" href="${escapeAttribute(productCanonicalPath(target.slug))}" data-native-navigation>${label}</a>`;
   }).join('');
   return `<section class="product-platform-selector" aria-label="Platforma"><h2>Platforma</h2><nav aria-label="GTA 6 platforması">${choices}</nav></section>`;
 }
