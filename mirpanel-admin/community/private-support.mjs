@@ -130,7 +130,8 @@ export async function supportStaff(pool,actor,action,b={},q={}){
   const status=q.status||'all',filter=q.filter||'all',page=Number(q.page||1);if(!['all','buyers','unanswered'].includes(filter))throw fail(400,'Filtr düzgün deyil.');if(!['all','new','waiting','in_progress','closed'].includes(status)||!Number.isSafeInteger(page)||page<1||page>10000)throw fail(400,'Filtr düzgün deyil.');
   const visibility='($1::boolean or t.assigned_to is null or t.assigned_to=$2)';
   const unread=`(select count(*) from ${S}support_messages m where m.thread_id=t.id and m.sender='customer' and m.seq>coalesce(r.last_seq,0))`;
-  const summary=(await c.query(`select coalesce(sum(${unread}),0)::text unread,coalesce(max((select max(seq) from ${S}support_messages m where m.thread_id=t.id and m.sender='customer')),0)::text event_seq from ${S}support_threads t left join ${S}support_staff_reads r on r.thread_id=t.id and r.actor_id=$2 where ${visibility}`,[role.owner,actor])).rows[0];
+  const identity="case when t.user_id is not null then 'user:'||t.user_id else 'guest:'||t.guest_hash end";
+  const summary=(await c.query(`select count(distinct ${identity}) filter(where ${unread}>0)::text unread,coalesce(max((select max(seq) from ${S}support_messages m where m.thread_id=t.id and m.sender='customer')),0)::text event_seq from ${S}support_threads t left join ${S}support_staff_reads r on r.thread_id=t.id and r.actor_id=$2 where ${visibility}`,[role.owner,actor])).rows[0];
   result={...summary,actor,owner:role.owner};
   if(action==='summary'&&q.after!==undefined){
    const events=(await c.query(`select m.id,m.seq::text,m.thread_id,left(m.body,160) body,m.created_at,coalesce(u.name,'Qonaq · '||left(t.id::text,8)) customer from ${S}support_messages m join ${S}support_threads t on t.id=m.thread_id left join ${S}"user" u on u.id=t.user_id where m.sender='customer' and m.seq>$3::bigint and ${visibility} order by m.seq asc limit 101`,[role.owner,actor,seq(q.after)])).rows;
@@ -139,7 +140,7 @@ export async function supportStaff(pool,actor,action,b={},q={}){
   if(action==='list'){
    const matched=await c.query(`
     with matching as materialized (
-     select t.*,coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name,'Qonaq · '||left(t.id::text,8)) customer,
+     select t.*,${identity} customer_identity,coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name,'Qonaq · '||left(t.id::text,8)) customer,
       case when p.blocked=false then p.avatar_path end avatar_path,coalesce(a.name,'—') assignee,${unread}::int unread,
       last_customer.seq customer_seq,last_customer.body last_message,
       coalesce(last_staff.seq,0)<last_customer.seq unanswered,
@@ -153,7 +154,7 @@ export async function supportStaff(pool,actor,action,b={},q={}){
      where ($3='all' or status=$3) and ($5='all' or ($5='buyers' and buyer) or ($5='unanswered' and unanswered))
      order by (unread>0) desc,updated_at desc,id limit 21 offset $4)
     select (select jsonb_agg(paged) from paged) threads,
-     jsonb_build_object('all',count(*),'buyers',count(*) filter(where buyer),'unanswered',count(*) filter(where unanswered)) counts from matching
+     jsonb_build_object('all',count(distinct customer_identity),'buyers',count(distinct customer_identity) filter(where buyer),'unanswered',count(distinct customer_identity) filter(where unanswered)) counts from matching where ($3='all' or status=$3)
    `,[role.owner,actor,status,(page-1)*20,filter]);
    const threads=matched.rows[0].threads||[];for(const t of threads){t.avatarUrl=t.avatar_path?avatarSource({avatar_path:t.avatar_path}):null;delete t.avatar_path;}
    const agents=(await c.query(`select u.id,u.name from ${S}"user" u where u.id in(select user_id from ${S}owner_identity where id union select user_id from ${S}customer_read_staff where active and support) order by u.name,u.id`)).rows;
