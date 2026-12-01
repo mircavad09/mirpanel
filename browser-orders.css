@@ -36,6 +36,11 @@
 .account-panel .browser-order-delivery>header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;color:#d1d5db;overflow-wrap:anywhere}
 .account-panel .browser-order-delivery>header button{display:inline-flex;align-items:center;gap:5px;flex:none}
 .account-panel .browser-order-delivery>.browser-delivery-credentials{display:grid;gap:5px}
+.browser-voucher-delivery{min-height:0!important;height:auto!important}
+.browser-voucher-delivery .browser-voucher-code{min-width:0;grid-template-columns:48px minmax(0,1fr) 40px;padding:7px 9px}
+.browser-voucher-code strong{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:15px;line-height:1.5;overflow-wrap:anywhere;word-break:break-word;white-space:pre-wrap;min-width:0;user-select:text}
+.browser-voucher-code button{min-height:40px;padding:8px}
+.browser-voucher-delivery>pre{min-height:0!important;white-space:pre-wrap;overflow-wrap:anywhere}
 .browser-delivery-credentials>div{display:grid;grid-template-columns:clamp(53px,12%,100px) minmax(0,1fr) auto;align-items:center;gap:7px;padding:3px 6px 3px 9px;border:1px solid #3C5870;border-radius:8px;background:#000000;color:#ffffff;overflow-wrap:anywhere}
 .browser-delivery-credentials>div>span{color:#d1d5db}
 .account-panel .browser-delivery-credentials button{color:#ffffff;border-color:transparent;background:#000000;display:grid;place-items:center;min-width:40px}

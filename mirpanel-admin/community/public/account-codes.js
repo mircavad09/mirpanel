@@ -81,6 +81,15 @@ export function mountCodes({content,el,button,initial,initialRequest,validate,on
   const hide=()=>{revision++;text.textContent='';credentials.replaceChildren();details.hidden=true;feedback.textContent='';toggle.removeAttribute('aria-busy');toggle.disabled=false;toggleLabel(false);};
   const getDelivery=async()=>{const result=await readDelivery(row.id);if(!active()||deliveries.get(row.id)!==result)throw Error();return result;};
   const reveal=delivery=>{
+   copy.hidden=delivery.kind==='voucher'&&Array.isArray(delivery.codes)&&delivery.codes.length>0;
+   if(delivery.kind==='voucher'&&Array.isArray(delivery.codes)&&delivery.codes.length){
+    text.textContent=delivery.instructions||'';text.hidden=!delivery.instructions;linkDeliveryMessage(text);
+    credentials.replaceChildren(...delivery.codes.map((code,i)=>{
+     const copy=button('',async()=>{try{await navigator.clipboard.writeText(code);feedback.textContent='Kopyalandı';setTimeout(()=>{if(active())feedback.textContent='';},1800);}catch{feedback.textContent='Kopyalama alınmadı.';}});copy.append(icon('copy'));copy.setAttribute('aria-label','Kod '+(i+1)+' kopyala');
+     return el('div',{class:'codes-credential codes-voucher'},el('span',{},'Kod'),el('strong',{},code),copy);
+    }));details.hidden=false;toggleLabel(true);return;
+   }
+   text.hidden=false;
    const message=delivery.text.replace(/\r\n?/g,'\n');
    text.textContent=message;
    if(row.orderCode&&Number.isSafeInteger(row.lineIndex)&&row.lineIndex>=0){
