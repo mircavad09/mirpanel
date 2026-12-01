@@ -193,6 +193,7 @@ function escapeHtml(value) {
 }
 
 function imageUrl(path) {
+  if (!path) return 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="100%" height="100%" fill="#171717"/><text x="50%" y="50%" text-anchor="middle" fill="#aaa" font-family="sans-serif" font-size="16">Şəkil əlavə edilməyib</text></svg>');
   if (/^data:/i.test(path || "")) return path;
   return /^https?:/i.test(path || "")
     ? path
