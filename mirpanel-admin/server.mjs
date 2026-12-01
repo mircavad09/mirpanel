@@ -40,7 +40,7 @@ import { createHomepageBannersRepository } from "./homepage-banners-repository.m
 import { createProductSalesRepository } from './product-sales-repository.mjs';
 import {completedCheckpointTotal} from './community/completed-checkpoint.mjs';
 import { createEmployeeSystem } from './employee-api.mjs';
-import {editorIntent,rebaseEditorContent} from './editor-rebase.mjs';
+import {editorIntent,rebaseEditorContent,editorPreviewSnapshot} from './editor-rebase.mjs';
 import {createAdminPush} from './admin-push.mjs';
 import {createAdminSessions,ADMIN_IDLE_MS} from './admin-sessions.mjs';
 import {createOwnerCommunity} from './community/service.mjs';
@@ -606,7 +606,6 @@ async function getBranchHead() {
 }
 
 async function prepareEditorChange(body, current) {
-  validateProductUrls(body.data);
   const latest = extractAdminState(current.source);
   let base = latest;
   if (body.baseSha !== current.sha) {
@@ -622,6 +621,7 @@ async function prepareEditorChange(body, current) {
   const mine = editorIntent(base, body.data);
   const choices = body.choices || {};
   const {data,conflicts} = rebaseEditorContent(base,mine,latest,choices);
+  if(data)validateProductUrls(data);
   const digest = editorDigest(body.baseSha,mine,choices);
   return {data,conflicts,digest,latest};
 }
@@ -1281,10 +1281,16 @@ async function handleApi(request, response) {
     const rawTermsPreviewHtml = previewInfoPages.get(termsSlug) || "";
     const aboutPreviewHtml = rawAboutPreviewHtml ? prepareInfoPreview(rawAboutPreviewHtml) : "";
     const termsPreviewHtml = rawTermsPreviewHtml ? prepareInfoPreview(rawTermsPreviewHtml) : "";
-    session.preview = { digest, baseSha: body.baseSha, at: Date.now() };
+    // Persist the actual field-by-field merge back to the editor. Keeping only
+    // choices in browser memory leaves stale SEO in recovered local drafts.
+    const snapshot = editorPreviewSnapshot(current.sha,normalized);
+    const rebasedDigest = snapshot.previewDigest;
+    session.preview = { digest:rebasedDigest, baseSha:current.sha, at:Date.now() };
     return json(response, 200, {
       ok: true,
-      previewDigest: digest,
+      data:snapshot.data,
+      baseSha:snapshot.baseSha,
+      previewDigest:rebasedDigest,
       productCount: normalized.products.length,
       activeProductCount: normalized.products.filter((item) => item.active !== false).length,
       pageCount: previewProductPages.size + previewProductListing.size + previewInfoPages.size,

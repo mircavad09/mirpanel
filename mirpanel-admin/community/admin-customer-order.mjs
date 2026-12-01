@@ -1,4 +1,5 @@
 import {adminOrderFields} from '../admin-order-fields.mjs';
+import {deliveryContent} from './voucher-content.mjs';
 import {orderPlayer} from '../order-player.mjs';
 import {deliveryRecords,customerStatus,paid} from './order-delivery.mjs';
 import {avatarSource} from './public/avatar-stickers.js';
@@ -47,8 +48,9 @@ export async function adminCustomerOrder(pool,security,userId,orderId,{client=nu
   const deliveries=[];
   for(const row of (await c.query('select id,order_id,line_index,quantity,delivered_at,message_cipher from mirpanel_community.customer_order_deliveries where order_id=$1 order by delivered_at,id',[o.id])).rows){
    let value;try{value=JSON.parse(security.decryptSecret(row.message_cipher));if(value.id!==row.id||value.order!==o.id||value.line!==row.line_index)throw Error();}catch{deliveries.push({id:row.id,line:row.line_index,quantity:row.quantity,at:row.delivered_at,unavailable:true});continue;}
-   deliveries.push({id:row.id,line:row.line_index,quantity:row.quantity,at:row.delivered_at,message:!limitedCredentials&&typeof value.message==='string'?value.message:null,
-    fields:[['email','E-poçt',false],['password','Şifrə',true],['roomName','Otaq adı',false],['roomCode','Otaq kodu (PIN)',true]].filter(([key])=>(!limitedCredentials||['email','password'].includes(key))&&typeof value[key]==='string'&&value[key]).map(([key,label,sensitive])=>({label,sensitive,value:value[key]}))});
+   const voucher=!limitedCredentials?await deliveryContent(c,security,row,value):null;
+   deliveries.push({id:row.id,line:row.line_index,quantity:row.quantity,at:row.delivered_at,message:!limitedCredentials?(voucher?.codes?.length?voucher.instructions:typeof value.message==='string'?value.message:null):null,
+    fields:voucher?.codes?.length?voucher.codes.map(code=>({label:'Kod',sensitive:false,value:code})):[['email','E-poçt',false],['password','Şifrə',true],['roomName','Otaq adı',false],['roomCode','Otaq kodu (PIN)',true]].filter(([key])=>(!limitedCredentials||['email','password'].includes(key))&&typeof value[key]==='string'&&value[key]).map(([key,label,sensitive])=>({label,sensitive,value:value[key]}))});
   }
   const refund=(await c.query('select cents::text from mirpanel_community.community_refunds where order_id=$1',[o.id])).rows[0];
   const cancellation=o.fulfillment_cancellation;

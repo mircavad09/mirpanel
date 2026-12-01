@@ -8,6 +8,7 @@ import {validateEpinbyDetails} from './community/public/checkout-fields.js';
 import {supplierCost,supplierCharge,exactMoney,exactDecimal} from './epinby-finance.mjs';
 import {epinbyStockState} from './epinby-stock.mjs';
 import {epointDeliveryAccess} from './community/epoint-delivery-access.mjs';
+import {validVoucherCodes,decodeVoucherResult,voucherInstructions} from './community/voucher-content.mjs';
 const S='mirpanel_community.',U=S+'epinby_order_units',D=S+'api_dispatches';
 const providerId='e91bb000-0000-4000-8000-000000000001';
 const fail=(status,message,code)=>Object.assign(Error(message),{status,...(code?{code}:{})});
@@ -225,7 +226,7 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
   if(data.product_id!=null&&Number(data.product_id)!==unit.product_id)return;
   if(data.qty!=null&&Number(data.qty)!==1)return;
   let next='checking',reason='Təchizatçı nəticəsi gözlənilir.';
-  const message=unit.type==='VOUCHER'?Array.isArray(data.delivery)?data.delivery.filter(x=>typeof x==='string').join('\n'):null:unit.type==='TELEGRAM_STARS'?'Telegram Stars göndərişi təchizatçı tərəfindən təsdiqləndi.':'Oyun hesabına yükləmə təchizatçı tərəfindən təsdiqləndi.';
+  const message=unit.type==='VOUCHER'?validVoucherCodes(data.delivery)?JSON.stringify({kind:'voucher',version:1,codes:data.delivery}):null:unit.type==='TELEGRAM_STARS'?'Telegram Stars göndərişi təchizatçı tərəfindən təsdiqləndi.':'Oyun hesabına yükləmə təchizatçı tərəfindən təsdiqləndi.';
   if(state==='COMPLETED'&&message){next='succeeded';reason=null;}
   else if(state==='COMPLETED')reason='Təchizatçı təhvili təsdiqlədi; kod məlumatı gözlənilir.';
   else if(['FAILED','CANCELED','CANCELLED'].includes(state)){next='failed';reason='Təchizatçı sifarişi rədd etdi. Admin araşdırması tələb olunur.';}
@@ -293,7 +294,7 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
   const row=await credentials(db);
   if(unit.state==='succeeded'){
    await readFinalCharge(db,row,unit);
-   await adminDelivery(db,security,'supplier:auto',unit.order_id,{requestId:unit.id,line:unit.line_index,quantity:1,message:await deliveryMessage(db,unit)});
+   await adminDelivery(db,security,'supplier:auto',unit.order_id,{requestId:unit.id,line:unit.line_index,quantity:1,...await deliveryMessage(db,unit)});
    await db.query("update "+U+" set state='delivered',reason=null where id=$1",[unit.id]);
   }else{
    try{
@@ -335,12 +336,14 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
  }
  async function deliveryMessage(db,unit){
   let message=security.decryptSecret(unit.result_cipher);
+  const codes=unit.type==='VOUCHER'?decodeVoucherResult(message):null;
+  if(codes)message='';
   if((await db.query("select to_regclass('mirpanel_community.ready_stock_product_messages') n")).rows[0].n){
    const order=(await db.query('select checkout_snapshot from public.payment_orders where id=$1',[unit.order_id])).rows[0];
    const productId=order?.checkout_snapshot?.items?.[unit.line_index]?.productId;
    const template=productId?(await readProductMessages(db,security,[productId])).get(productId):null;
    if(template?.trim())message=[message,template].join('\n\n').slice(0,8000);
-  }return message;
+  }return codes?{message:codes.join('\n'),codes,instructions:voucherInstructions(message)}:{message};
  }
  async function drain(){
   const db=await pool(),lock=await db.connect();let acquired=false;

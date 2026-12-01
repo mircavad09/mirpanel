@@ -1,4 +1,5 @@
 import {manualCostEvidence,sameManualCost} from './manual-cost-evidence.mjs';
+import {validVoucherCodes,voucherInstructions} from './voucher-content.mjs';
 import {customerOrderConfirmed} from '../customer-order-eligibility.mjs';
 import {epinbyProgress} from './epinby-progress.mjs';
 import {queueManualSheetCustomerId} from './netflix-sheet-customer-id.mjs';
@@ -49,8 +50,8 @@ export async function ownerCodes(pool,user,id){
  return rows;
 }
 export async function recordDelivery(c,security,actor,orderId,id,line,quantity,message,credentials={}){
- const {email,password,roomName,roomCode}=credentials;
- const cipher=security.encryptSecret(JSON.stringify({id,order:orderId,line,message,...(email?{email}:{}),...(password?{password}:{}),...(roomName&&roomCode?{roomName,roomCode}:{})}));
+ const {email,password,roomName,roomCode,codes,instructions}=credentials;
+ const cipher=security.encryptSecret(JSON.stringify({id,order:orderId,line,message,...(validVoucherCodes(codes)?{kind:'voucher',codes,instructions:voucherInstructions(instructions)}:{}),...(email?{email}:{}),...(password?{password}:{}),...(roomName&&roomCode?{roomName,roomCode}:{})}));
  // Delivery and durable notification job are a single atomic database write.
  const record=(await c.query(`with delivered as (
   insert into ${D}(id,order_id,line_index,quantity,message_cipher,actor) values($1,$2,$3,$4,$5,$6) returning id,order_id,line_index,quantity
@@ -152,6 +153,12 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
   if(!input){const result=view();stage('validation');if(!transaction)await db.query('commit');stage('commit');return result;}
   const {requestId,line,quantity}=input;
   let {message}=input;
+  const codes=input.codes;
+  if(codes!==undefined){
+   if(!validVoucherCodes(codes)||input.email||input.password||input.roomName||input.roomCode||input.mode==='service')throw fail(400,'Kod məlumatları düzgün deyil. Hesab məlumatları ilə qarışdırmayın.');
+   if(input.instructions!=null&&(typeof input.instructions!=='string'||input.instructions.length>8000))throw fail(400,'Təlimat çox uzundur.');
+   message=codes.join('\n')+(input.instructions?'\n\n'+input.instructions:'');
+  }
   if(manualOverride){
    if(!['credentials','service'].includes(input.mode))throw fail(400,'Təhvil üsulunu seçin.');
    if(input.mode==='service'){
@@ -187,7 +194,8 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
   if(previous){
    if(!sameManualCost(previous.cost_evidence,cost))throw fail(409,'Təkrar sorğunun maya məlumatı əvvəlkindən fərqlidir.');
    const saved=JSON.parse(security.decryptSecret(previous.message_cipher));
-   if(previous.order_id!==id||previous.line_index!==line||previous.quantity!==quantity||(!productMessage&&saved.message!==message)||(saved.email||'')!==email||(saved.password||'')!==password||(saved.roomName||'')!==roomName||(saved.roomCode||'')!==roomCode)throw fail(409,'Əvvəlki sorğunun məlumatı fərqlidir.');
+   const legacyCodeReplay=actor==='supplier:auto'&&!saved.codes&&!saved.email&&!saved.password&&validVoucherCodes(codes)&&(saved.message===codes.join('\n')||saved.message?.startsWith(codes.join('\n')+'\n\n'));
+   if(previous.order_id!==id||previous.line_index!==line||previous.quantity!==quantity||(!productMessage&&!legacyCodeReplay&&saved.message!==message)||(saved.email||'')!==email||(saved.password||'')!==password||(saved.roomName||'')!==roomName||(saved.roomCode||'')!==roomCode||!legacyCodeReplay&&JSON.stringify(saved.codes||null)!==JSON.stringify(codes||null))throw fail(409,'Əvvəlki sorğunun məlumatı fərqlidir.');
    stage('validation');if(!transaction)await db.query('commit');stage('commit');return {...view(),replayed:true};
   }
   if(cost&&(o.cost_lines_snapshot?.[line]?.unitCost!=null&&o.cost_lines_snapshot[line].source!=='estimate'||!o.cost_lines_snapshot&&o.cost_price_snapshot!=null&&o.cost_source!=='backfilled_current_cost'))throw fail(409,'Sifarişin mövcud təsdiqlənmiş maya qeydi qorunur. Yeni maya hissəsini boş saxlayın.');
@@ -212,7 +220,7 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
    if(input.message!==message)throw fail(409,'Hazır mesaj dəyişib. Təhvil pəncərəsini yenidən açın.');
   }
   stage('validation');
-  const record=await recordDelivery(db,security,actor,id,requestId,line,quantity,message,{email,password,roomName,roomCode});
+  const record=await recordDelivery(db,security,actor,id,requestId,line,quantity,message,{email,password,roomName,roomCode,codes,instructions:input.instructions});
   if(cost)await db.query(`update ${D} set cost_evidence=$2 where id=$1 and cost_evidence is null`,[record.id,cost]);
   if(manualOverride)await db.query("insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('admin',$1,'order.manual_delivery','order',$2,$3)",[actor,id,{requestId,line,productId:lines[line].productId,quantity,mode:input.mode,supplierStopped:!!manual[line].supplier?.willStop,costKnown:!!cost,...(cost?{costEvidence:cost}:{})}]);
   if(lines[line].productId==='netflix'&&!renewalCode(line)){
