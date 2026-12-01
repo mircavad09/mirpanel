@@ -1,3 +1,4 @@
+import {gtaPlatforms,gtaPlatform,gtaRelated} from '../product-platforms.mjs';
 import {productActionsHTML,stableProductActionsHTML} from '../product-actions.mjs';
 import { planMetrics, deliveryText } from './public/product-plan-utils.mjs';
 import { createHash } from 'node:crypto';
@@ -384,14 +385,14 @@ export function generateProductListingPageFiles(products = [], siteSections = {}
     ]
   });
   const html = `<!DOCTYPE html>
-<html lang="az"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"><title>Premium rəqəmsal məhsullar | Mirpanel</title><meta name="description" content="Mirpanel-də bütün aktiv premium rəqəmsal məhsulların planlarını və cari qiymətlərini bir siyahıda nəzərdən keçirin."><meta name="robots" content="index, follow"><link rel="canonical" href="${canonical}"><meta property="og:type" content="website"><meta property="og:title" content="Premium rəqəmsal məhsullar | Mirpanel"><meta property="og:description" content="Mirpanel-də bütün aktiv premium rəqəmsal məhsulların planlarını və cari qiymətlərini bir siyahıda nəzərdən keçirin."><meta property="og:url" content="${canonical}"><meta property="og:image" content="${SITE_URL}/assets/logo.png"><link rel="stylesheet" href="/style.css?v=20260805-shared-header-1"><link rel="stylesheet" href="/product-page.css?v=sales-threshold-20261129-v1"><link rel="stylesheet" href="/site-header.css?v=20260902-controls-removed-1"><link rel="stylesheet" href="/splash.css?v=20260903-1"><link rel="icon" href="/assets/logo.png"><script type="application/ld+json">${structuredData}</script></head>
+<html lang="az"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"><title>Premium rəqəmsal məhsullar | Mirpanel</title><meta name="description" content="Mirpanel-də bütün aktiv premium rəqəmsal məhsulların planlarını və cari qiymətlərini bir siyahıda nəzərdən keçirin."><meta name="robots" content="index, follow"><link rel="canonical" href="${canonical}"><meta property="og:type" content="website"><meta property="og:title" content="Premium rəqəmsal məhsullar | Mirpanel"><meta property="og:description" content="Mirpanel-də bütün aktiv premium rəqəmsal məhsulların planlarını və cari qiymətlərini bir siyahıda nəzərdən keçirin."><meta property="og:url" content="${canonical}"><meta property="og:image" content="${SITE_URL}/assets/logo.png"><link rel="stylesheet" href="/style.css?v=20260805-shared-header-1"><link rel="stylesheet" href="/product-page.css?v=gta-platforms-20261202"><link rel="stylesheet" href="/site-header.css?v=20260902-controls-removed-1"><link rel="stylesheet" href="/splash.css?v=20260903-1"><link rel="icon" href="/assets/logo.png"><script type="application/ld+json">${structuredData}</script></head>
 <body class="product-page-document">${renderSplashMarkup()}${renderSharedHeader(siteSections, "products")}<main class="wrap" role="main"><nav class="product-page-breadcrumb" aria-label="Breadcrumb"><a href="/">Ana səhifə</a><span aria-hidden="true">›</span><span aria-current="page">Məhsullar</span></nav><h1>Premium rəqəmsal məhsullar</h1><div class="grid" aria-live="polite">${cards}</div></main><footer class="product-page-footer">${renderCmsFooter(cms)}</footer><script src="/site-header.js?v=seller-pricing-1"></script></body></html>`;
   const files = new Map([["mehsul.page", applyCmsBrandAndNav(html.replace('</h1>','</h1>'+categoryLinks).replace('class="grid"','class="grid catalog-grid"').replace('</head>','<link rel="stylesheet" href="/catalog-card.css?v=selected-stock-20261202"></head>').replace('</body>', '<script type="application/json" id="catalogCartProducts">'+safeJson(active.map(({product})=>product))+'</script><script src="/catalog-card.js?v=selected-stock-20261202"></script><script src="/catalog-listing.js?v=selected-stock-20261202"></script><script src="/display-labels.js?v=20261021"></script></body>'), cms, "products")]]);
   for(const category of categoryConfig.filter(c=>c.active!==false&&c.seoSlug)) {
     const members=active.filter(({product})=>product.category===category.key);
     const url=SITE_URL+'/kateqoriya/'+category.seoSlug,title=category.seoTitle||category.name+' | MirPanel',description=category.seoDescription||category.name+' kateqoriyasının yayımlanmış məhsulları.';
     const schema={'@context':'https://schema.org','@graph':[{'@type':'CollectionPage',name:category.name,url,description,mainEntity:{'@type':'ItemList',itemListElement:members.map(({product,slug},i)=>({'@type':'ListItem',position:i+1,name:product.title,url:SITE_URL+productCanonicalPath(slug)}))}},{'@type':'BreadcrumbList',itemListElement:[{'@type':'ListItem',position:1,name:'Ana səhifə',item:SITE_URL+'/'},{'@type':'ListItem',position:2,name:category.name,item:url}]}]};
-    const document=`<!doctype html><html lang="az"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><meta name="description" content="${escapeAttribute(description)}"><meta name="robots" content="${members.length?'index':'noindex'}, follow"><link rel="canonical" href="${url}"><meta property="og:title" content="${escapeAttribute(title)}"><meta property="og:description" content="${escapeAttribute(description)}"><meta property="og:url" content="${url}"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/site-header.css"><link rel="stylesheet" href="/product-page.css?v=sales-threshold-20261129-v1"><link rel="stylesheet" href="/catalog-card.css"><script type="application/ld+json">${safeJson(schema)}</script></head><body class="product-page-document">${renderSharedHeader(siteSections,'products')}<main class="wrap"><nav aria-label="Breadcrumb"><a href="/mehsul">Məhsullar</a> › ${escapeHtml(category.name)}</nav><h1>${escapeHtml(category.name)}</h1><p>${escapeHtml(description)}</p>${members.length?'<div class="grid catalog-grid">'+renderCatalogCards(members)+'</div>':'<p>Hazırda yayımlanmış məhsul yoxdur.</p>'}</main><footer class="product-page-footer">${renderCmsFooter(cms)}</footer><script src="/site-header.js?v=seller-pricing-1"></script></body></html>`;
+    const document=`<!doctype html><html lang="az"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><meta name="description" content="${escapeAttribute(description)}"><meta name="robots" content="${members.length?'index':'noindex'}, follow"><link rel="canonical" href="${url}"><meta property="og:title" content="${escapeAttribute(title)}"><meta property="og:description" content="${escapeAttribute(description)}"><meta property="og:url" content="${url}"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/site-header.css"><link rel="stylesheet" href="/product-page.css?v=gta-platforms-20261202"><link rel="stylesheet" href="/catalog-card.css"><script type="application/ld+json">${safeJson(schema)}</script></head><body class="product-page-document">${renderSharedHeader(siteSections,'products')}<main class="wrap"><nav aria-label="Breadcrumb"><a href="/mehsul">Məhsullar</a> › ${escapeHtml(category.name)}</nav><h1>${escapeHtml(category.name)}</h1><p>${escapeHtml(description)}</p>${members.length?'<div class="grid catalog-grid">'+renderCatalogCards(members)+'</div>':'<p>Hazırda yayımlanmış məhsul yoxdur.</p>'}</main><footer class="product-page-footer">${renderCmsFooter(cms)}</footer><script src="/site-header.js?v=seller-pricing-1"></script></body></html>`;
     files.set('kateqoriya/'+category.seoSlug+'.page',document);
   }
   return files;
@@ -532,6 +533,7 @@ export function generateProductPageHtml(product, slug, activeProducts, siteSecti
               <h1 id="pp-main-title" class="product-page-title">${escapeHtml(compactProductTitle(product,h1))}</h1>
               <span class="product-page-status" hidden></span>
             </div>
+            ${renderPlatformSelector(product,activeProducts)}
             <div class="product-page-delivery" hidden>
               <strong>${escapeHtml(deliveryText(product))}</strong>
             </div>
@@ -667,7 +669,7 @@ function generateInfoPageHtml(page, siteSections, ui, cms = {}) {
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Poppins:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/style.css?v=20260804-mobile-nav-2">
-  <link rel="stylesheet" href="/product-page.css?v=sales-threshold-20261129-v1">
+  <link rel="stylesheet" href="/product-page.css?v=gta-platforms-20261202">
   <link rel="stylesheet" href="/site-header.css?v=20260902-controls-removed-1">
   <link rel="stylesheet" href="/splash.css?v=20260903-1">
   <link rel="stylesheet" href="/info-page.css?v=${page.key === "haqqimizda" ? "20260731-about-2" : page.key === "sertler" ? "20260731-terms-2" : "20260728-1"}">
@@ -1056,7 +1058,7 @@ export function generateNetflixConfirmationPageFiles(siteSections = {}, cms = {}
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Poppins:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/style.css?v=20260804-mobile-nav-2">
-  <link rel="stylesheet" href="/product-page.css?v=sales-threshold-20261129-v1">
+  <link rel="stylesheet" href="/product-page.css?v=gta-platforms-20261202">
   <link rel="stylesheet" href="/site-header.css?v=20260902-controls-removed-1">
   <link rel="stylesheet" href="/splash.css?v=20260903-1">
   <link rel="stylesheet" href="/netflix-confirmation.css?v=20260901-1">
@@ -1160,7 +1162,19 @@ function fixMojibake(value) {
   );
 }
 
+function renderPlatformSelector(product,entries){
+  if(!gtaPlatform(product.id))return '';
+  const icons={ps5:'<path d="M6 8h12c3 0 5 8 3 10-1 1-3-1-5-3H8c-2 2-4 4-5 3-2-2 0-10 3-10Z"/><path d="M7 10v4m-2-2h4m7-1h.01m2 2h.01"/>',xbox:'<circle cx="12" cy="12" r="9"/><path d="M6 5c4 1 10 9 12 14M18 5C14 6 8 14 6 19"/>'};
+  const choices=gtaPlatforms.map(platform=>{
+    const target=entries.find(({product:p})=>p.id===platform.id);if(!target)return '';
+    const label=`<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${icons[platform.icon]}</svg><span>${platform.label}</span>`;
+    return platform.id===product.id?`<button type="button" class="product-platform-choice is-current" data-platform-id="${platform.id}" aria-pressed="true" aria-current="page">${label}</button>`:`<a class="product-platform-choice" data-platform-id="${platform.id}" href="${escapeAttribute(productCanonicalPath(target.slug))}">${label}</a>`;
+  }).join('');
+  return `<section class="product-platform-selector" aria-label="Platforma"><h2>Platforma</h2><nav aria-label="GTA 6 platforması">${choices}</nav></section>`;
+}
+
 function similarProducts(product, activeProducts) {
+  const platformRelated=gtaRelated(product,activeProducts);if(platformRelated)return platformRelated;
   const sameCategory = activeProducts.filter(
     ({ product: item }) => item.id !== product.id && item.category === product.category
   );

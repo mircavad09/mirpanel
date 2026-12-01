@@ -31,7 +31,7 @@
   <link rel="stylesheet" href="/premium-compact-glow.css?v=20260804-mobile-layout-1">
   <link rel="stylesheet" href="/stock-display-fix.css?v=selected-stock-20261202">
   <link rel="stylesheet" href="/mobile-detail-unified.css?v=20260705-premium-layout-1">
-  <link rel="stylesheet" href="/product-page.css?v=sales-threshold-20261129-v1">
+  <link rel="stylesheet" href="/product-page.css?v=gta-platforms-20261202">
   <link rel="stylesheet" href="/payment-flow.css?v=checkout-cancel-proxy-20261026-1">
   <link rel="stylesheet" href="/site-header.css?v=20260902-controls-removed-1">
   <link rel="stylesheet" href="/splash.css?v=20260903-1">
@@ -98,6 +98,7 @@
               <h1 id="pp-main-title" class="product-page-title">Grand Theft Auto VI — Xbox</h1>
               <span class="product-page-status" hidden></span>
             </div>
+            <section class="product-platform-selector" aria-label="Platforma"><h2>Platforma</h2><nav aria-label="GTA 6 platforması"><a class="product-platform-choice" data-platform-id="gta6_ps5" href="/mehsul/grand-theft-auto-6-ps5"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8h12c3 0 5 8 3 10-1 1-3-1-5-3H8c-2 2-4 4-5 3-2-2 0-10 3-10Z"/><path d="M7 10v4m-2-2h4m7-1h.01m2 2h.01"/></svg><span>PS5</span></a><button type="button" class="product-platform-choice is-current" data-platform-id="gta6_xbox" aria-pressed="true" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M6 5c4 1 10 9 12 14M18 5C14 6 8 14 6 19"/></svg><span>Xbox</span></button></nav></section>
             <div class="product-page-delivery" hidden>
               <strong></strong>
             </div>
@@ -110,37 +111,7 @@
 
       <aside class="product-page-similar" aria-label="Oxşar məhsullar">
         <h2 class="product-page-similar-heading">Oxşar məhsullar</h2>
-        <div id="pp-similar-list" class="product-page-similar-list"><a class="product-page-similar-card" href="/mehsul/pubg-mobile" aria-label="PUBG Mobile UC Kodu (Global) — 0.45 ₼" title="PUBG Mobile UC Kodu (Global)">
-      <img src="/uploads/products/pubg_mobile-1795992264255-b4d65e12.png?v=1795992264255" class="product-page-similar-image" alt="PUBG Mobile UC — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
-      <div class="product-page-similar-title" title="PUBG Mobile UC Kodu (Global)">PUBG Mobile UC Kodu (Global)</div>
-      <div class="product-page-similar-category">games</div>
-      <div class="product-page-similar-price">0.45 ₼</div>
-    </a><a class="product-page-similar-card" href="/mehsul/free-fire" aria-label="Free Fire — 1.58 ₼" title="Free Fire">
-      <img src="/uploads/products/free_fire-1795992271632-2e66b545.png?v=1795992271632" class="product-page-similar-image" alt="Free Fire almaz — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
-      <div class="product-page-similar-title" title="Free Fire">Free Fire</div>
-      <div class="product-page-similar-category">games</div>
-      <div class="product-page-similar-price">1.58 ₼</div>
-    </a><a class="product-page-similar-card" href="/mehsul/mobile-legends" aria-label="Mobile Legends — 1.49 ₼" title="Mobile Legends">
-      <img src="/uploads/products/mobile-legends-cover.webp" class="product-page-similar-image" alt="Mobile Legends — oyun məhsulunun banneri" width="320" height="320" loading="lazy" decoding="async">
-      <div class="product-page-similar-title" title="Mobile Legends">Mobile Legends</div>
-      <div class="product-page-similar-category">games</div>
-      <div class="product-page-similar-price">1.49 ₼</div>
-    </a><a class="product-page-similar-card" href="/mehsul/playstation-kod-tl" aria-label="PlayStation Kod TL — Türkiyə — 9.68 ₼" title="PlayStation Kod TL — Türkiyə">
-      <img src="/uploads/products/playstation-tl.png" class="product-page-similar-image" alt="PlayStation Kod TL — Türkiyə — PlayStation Store balans kodu" width="320" height="320" loading="lazy" decoding="async">
-      <div class="product-page-similar-title" title="PlayStation Kod TL — Türkiyə">PlayStation Kod TL — Türkiyə</div>
-      <div class="product-page-similar-category">games</div>
-      <div class="product-page-similar-price">9.68 ₼</div>
-    </a><a class="product-page-similar-card" href="/mehsul/playstation-kod-usd" aria-label="PlayStation Kod USD — ABŞ — 18.49 ₼" title="PlayStation Kod USD — ABŞ">
-      <img src="/uploads/products/playstation-usd.png" class="product-page-similar-image" alt="PlayStation Kod USD — ABŞ — PlayStation Store balans kodu" width="320" height="320" loading="lazy" decoding="async">
-      <div class="product-page-similar-title" title="PlayStation Kod USD — ABŞ">PlayStation Kod USD — ABŞ</div>
-      <div class="product-page-similar-category">games</div>
-      <div class="product-page-similar-price">18.49 ₼</div>
-    </a><a class="product-page-similar-card" href="/mehsul/playstation-kod-gbp" aria-label="PlayStation Kod GBP — Britaniya — 24.99 ₼" title="PlayStation Kod GBP — Britaniya">
-      <img src="/uploads/products/playstation-gbp.png" class="product-page-similar-image" alt="PlayStation Kod GBP — Britaniya — PlayStation Store balans kodu" width="320" height="320" loading="lazy" decoding="async">
-      <div class="product-page-similar-title" title="PlayStation Kod GBP — Britaniya">PlayStation Kod GBP — Britaniya</div>
-      <div class="product-page-similar-category">games</div>
-      <div class="product-page-similar-price">24.99 ₼</div>
-    </a><a class="product-page-similar-card" href="/mehsul/xbox-turkey" aria-label="Xbox balans kodu (Türkiyə, TL) — 11.45 ₼" title="Xbox balans kodu (Türkiyə, TL)">
+        <div id="pp-similar-list" class="product-page-similar-list"><a class="product-page-similar-card" href="/mehsul/xbox-turkey" aria-label="Xbox balans kodu (Türkiyə, TL) — 11.45 ₼" title="Xbox balans kodu (Türkiyə, TL)">
       <img src="/uploads/products/xbox_turkey-1796033024475-e75c94cc.png?v=1796033024475" class="product-page-similar-image" alt="Xbox balans kodu — Türkiyə" width="320" height="320" loading="lazy" decoding="async">
       <div class="product-page-similar-title" title="Xbox balans kodu (Türkiyə, TL)">Xbox balans kodu (Türkiyə, TL)</div>
       <div class="product-page-similar-category">games</div>
@@ -150,16 +121,6 @@
       <div class="product-page-similar-title" title="Xbox balans kodu (ABŞ, USD)">Xbox balans kodu (ABŞ, USD)</div>
       <div class="product-page-similar-category">games</div>
       <div class="product-page-similar-price">2.89 ₼</div>
-    </a><a class="product-page-similar-card" href="/mehsul/amazon-prime-video" aria-label="Amazon Prime Video — 2.89 ₼" title="Amazon Prime Video">
-      <img src="/uploads/products/prime-1792446922093-1fb61bd1.png?v=1792446922093" class="product-page-similar-image" alt="Amazon Prime Video — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
-      <div class="product-page-similar-title" title="Amazon Prime Video">Amazon Prime Video</div>
-      <div class="product-page-similar-category">subscriptions</div>
-      <div class="product-page-similar-price">2.89 ₼</div>
-    </a><a class="product-page-similar-card" href="/mehsul/hbo-max" aria-label="HBO Max — 3.99 ₼" title="HBO Max">
-      <img src="/uploads/products/hbomax-1794730390763-0efc1b5b.png?v=1794730390763" class="product-page-similar-image" alt="HBO Max — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
-      <div class="product-page-similar-title" title="HBO Max">HBO Max</div>
-      <div class="product-page-similar-category">subscriptions</div>
-      <div class="product-page-similar-price">3.99 ₼</div>
     </a></div>
         <a class="product-page-similar-more" href="/mehsul">Daha çox məhsul</a>
       </aside>

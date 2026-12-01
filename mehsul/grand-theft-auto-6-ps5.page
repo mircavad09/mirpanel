@@ -31,7 +31,7 @@
   <link rel="stylesheet" href="/premium-compact-glow.css?v=20260804-mobile-layout-1">
   <link rel="stylesheet" href="/stock-display-fix.css?v=selected-stock-20261202">
   <link rel="stylesheet" href="/mobile-detail-unified.css?v=20260705-premium-layout-1">
-  <link rel="stylesheet" href="/product-page.css?v=sales-threshold-20261129-v1">
+  <link rel="stylesheet" href="/product-page.css?v=gta-platforms-20261202">
   <link rel="stylesheet" href="/payment-flow.css?v=checkout-cancel-proxy-20261026-1">
   <link rel="stylesheet" href="/site-header.css?v=20260902-controls-removed-1">
   <link rel="stylesheet" href="/splash.css?v=20260903-1">
@@ -98,6 +98,7 @@
               <h1 id="pp-main-title" class="product-page-title">Grand Theft Auto VI — PS5</h1>
               <span class="product-page-status" hidden></span>
             </div>
+            <section class="product-platform-selector" aria-label="Platforma"><h2>Platforma</h2><nav aria-label="GTA 6 platforması"><button type="button" class="product-platform-choice is-current" data-platform-id="gta6_ps5" aria-pressed="true" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8h12c3 0 5 8 3 10-1 1-3-1-5-3H8c-2 2-4 4-5 3-2-2 0-10 3-10Z"/><path d="M7 10v4m-2-2h4m7-1h.01m2 2h.01"/></svg><span>PS5</span></button><a class="product-platform-choice" data-platform-id="gta6_xbox" href="/mehsul/grand-theft-auto-6-xbox"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M6 5c4 1 10 9 12 14M18 5C14 6 8 14 6 19"/></svg><span>Xbox</span></a></nav></section>
             <div class="product-page-delivery" hidden>
               <strong></strong>
             </div>
@@ -110,56 +111,21 @@
 
       <aside class="product-page-similar" aria-label="Oxşar məhsullar">
         <h2 class="product-page-similar-heading">Oxşar məhsullar</h2>
-        <div id="pp-similar-list" class="product-page-similar-list"><a class="product-page-similar-card" href="/mehsul/amazon-prime-video" aria-label="Amazon Prime Video — 2.89 ₼" title="Amazon Prime Video">
-      <img src="/uploads/products/prime-1792446922093-1fb61bd1.png?v=1792446922093" class="product-page-similar-image" alt="Amazon Prime Video — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
-      <div class="product-page-similar-title" title="Amazon Prime Video">Amazon Prime Video</div>
-      <div class="product-page-similar-category">subscriptions</div>
-      <div class="product-page-similar-price">2.89 ₼</div>
-    </a><a class="product-page-similar-card" href="/mehsul/hbo-max" aria-label="HBO Max — 3.99 ₼" title="HBO Max">
-      <img src="/uploads/products/hbomax-1794730390763-0efc1b5b.png?v=1794730390763" class="product-page-similar-image" alt="HBO Max — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
-      <div class="product-page-similar-title" title="HBO Max">HBO Max</div>
-      <div class="product-page-similar-category">subscriptions</div>
-      <div class="product-page-similar-price">3.99 ₼</div>
-    </a><a class="product-page-similar-card" href="/mehsul/netflix-sexsi" aria-label="Netflix Şəxsi — 5.99 ₼" title="Netflix Şəxsi">
-      <img src="/uploads/products/netflix-1792446904161-56cd3ef4.png?v=1792446904161" class="product-page-similar-image" alt="Netflix Şəxsi — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
-      <div class="product-page-similar-title" title="Netflix Şəxsi">Netflix Şəxsi</div>
-      <div class="product-page-similar-category">subscriptions</div>
-      <div class="product-page-similar-price">5.99 ₼</div>
-    </a><a class="product-page-similar-card" href="/mehsul/zoom-pro" aria-label="Zoom Pro — 9.98 ₼" title="Zoom Pro">
-      <img src="/uploads/products/zoom-1793128113656-08a17411.png?v=1793128113656" class="product-page-similar-image" alt="Zoom Pro — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
-      <div class="product-page-similar-title" title="Zoom Pro">Zoom Pro</div>
-      <div class="product-page-similar-category">office</div>
-      <div class="product-page-similar-price">9.98 ₼</div>
-    </a><a class="product-page-similar-card" href="/mehsul/spotify-premium" aria-label="Spotify Premium (Öz hesabınız) — 5.49 ₼" title="Spotify Premium (Öz hesabınız)">
-      <img src="/uploads/products/spotify-1792446476574-ac5a1948.png?v=1792446476574" class="product-page-similar-image" alt="Spotify Premium — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
-      <div class="product-page-similar-title" title="Spotify Premium (Öz hesabınız)">Spotify Premium (Öz hesabınız)</div>
-      <div class="product-page-similar-category">subscriptions</div>
-      <div class="product-page-similar-price">5.49 ₼</div>
-    </a><a class="product-page-similar-card" href="/mehsul/capcut-pro" aria-label="CapCut Pro — 4.99 ₼" title="CapCut Pro">
-      <img src="/uploads/products/capcut-1792446915889-2c0554fd.png?v=1792446915889" class="product-page-similar-image" alt="CapCut Pro — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
-      <div class="product-page-similar-title" title="CapCut Pro">CapCut Pro</div>
-      <div class="product-page-similar-category">design</div>
-      <div class="product-page-similar-price">4.99 ₼</div>
-    </a><a class="product-page-similar-card" href="/mehsul/chatgpt-plus" aria-label="ChatGPT Plus (Hazır Şəxsi hesab) — 15.99 ₼" title="ChatGPT Plus (Hazır Şəxsi hesab)">
-      <img src="/uploads/products/chatgpt-1792447571091-e78cfb71.png?v=1792447571091" class="product-page-similar-image" alt="ChatGPT Plus şəxsi hesab — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
-      <div class="product-page-similar-title" title="ChatGPT Plus (Hazır Şəxsi hesab)">ChatGPT Plus (Hazır Şəxsi hesab)</div>
-      <div class="product-page-similar-category">ai</div>
-      <div class="product-page-similar-price">15.99 ₼</div>
-    </a><a class="product-page-similar-card" href="/mehsul/youtube-premium" aria-label="YouTube Premium (Öz hesabınız) — 5.99 ₼" title="YouTube Premium (Öz hesabınız)">
-      <img src="/uploads/products/youtube-1792448135653-d84f34dc.png?v=1792448135653" class="product-page-similar-image" alt="YouTube Premium — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
-      <div class="product-page-similar-title" title="YouTube Premium (Öz hesabınız)">YouTube Premium (Öz hesabınız)</div>
-      <div class="product-page-similar-category">subscriptions</div>
-      <div class="product-page-similar-price">5.99 ₼</div>
-    </a><a class="product-page-similar-card" href="/mehsul/netflix-umumi" aria-label="Netflix Ümumi — 3.99 ₼" title="Netflix Ümumi">
-      <img src="/uploads/products/netflix_umumi-1792446909068-646ca735.png?v=1792446909068" class="product-page-similar-image" alt="Netflix Ümumi — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
-      <div class="product-page-similar-title" title="Netflix Ümumi">Netflix Ümumi</div>
-      <div class="product-page-similar-category">subscriptions</div>
-      <div class="product-page-similar-price">3.99 ₼</div>
-    </a><a class="product-page-similar-card" href="/mehsul/cloud-ai-pro" aria-label="Claude AI Pro — 37.40 ₼" title="Claude AI Pro">
-      <img src="/uploads/products/claude_ai-1792448422631-a0521937.png?v=1792448422631" class="product-page-similar-image" alt="Claude AI — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
-      <div class="product-page-similar-title" title="Claude AI Pro">Claude AI Pro</div>
-      <div class="product-page-similar-category">ai</div>
-      <div class="product-page-similar-price">37.40 ₼</div>
+        <div id="pp-similar-list" class="product-page-similar-list"><a class="product-page-similar-card" href="/mehsul/playstation-kod-tl" aria-label="PlayStation Kod TL — Türkiyə — 9.68 ₼" title="PlayStation Kod TL — Türkiyə">
+      <img src="/uploads/products/playstation-tl.png" class="product-page-similar-image" alt="PlayStation Kod TL — Türkiyə — PlayStation Store balans kodu" width="320" height="320" loading="lazy" decoding="async">
+      <div class="product-page-similar-title" title="PlayStation Kod TL — Türkiyə">PlayStation Kod TL — Türkiyə</div>
+      <div class="product-page-similar-category">games</div>
+      <div class="product-page-similar-price">9.68 ₼</div>
+    </a><a class="product-page-similar-card" href="/mehsul/playstation-kod-usd" aria-label="PlayStation Kod USD — ABŞ — 18.49 ₼" title="PlayStation Kod USD — ABŞ">
+      <img src="/uploads/products/playstation-usd.png" class="product-page-similar-image" alt="PlayStation Kod USD — ABŞ — PlayStation Store balans kodu" width="320" height="320" loading="lazy" decoding="async">
+      <div class="product-page-similar-title" title="PlayStation Kod USD — ABŞ">PlayStation Kod USD — ABŞ</div>
+      <div class="product-page-similar-category">games</div>
+      <div class="product-page-similar-price">18.49 ₼</div>
+    </a><a class="product-page-similar-card" href="/mehsul/playstation-kod-gbp" aria-label="PlayStation Kod GBP — Britaniya — 24.99 ₼" title="PlayStation Kod GBP — Britaniya">
+      <img src="/uploads/products/playstation-gbp.png" class="product-page-similar-image" alt="PlayStation Kod GBP — Britaniya — PlayStation Store balans kodu" width="320" height="320" loading="lazy" decoding="async">
+      <div class="product-page-similar-title" title="PlayStation Kod GBP — Britaniya">PlayStation Kod GBP — Britaniya</div>
+      <div class="product-page-similar-category">games</div>
+      <div class="product-page-similar-price">24.99 ₼</div>
     </a></div>
         <a class="product-page-similar-more" href="/mehsul">Daha çox məhsul</a>
       </aside>

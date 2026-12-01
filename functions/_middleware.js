@@ -361,7 +361,7 @@ export async function onRequest(context) {
     if (!response.ok) return response;
     let html = withSeoScripts(await response.text());
     html = html.replace(/(src=["'])\/?product-page\.js(?:\?[^"']*)?(["'])/g,'$1/product-page.js?v=sales-threshold-20261129-v1$2');
-    html = html.replace(/(href=["'])\/?product-page\.css(?:\?[^"']*)?(["'])/g,'$1/product-page.css?v=sales-threshold-20261129-v1$2');
+    html = html.replace(/(href=["'])\/?product-page\.css(?:\?[^"']*)?(["'])/g,'$1/product-page.css?v=gta-platforms-20261202$2');
     html = html.replace(/(<head\b[^>]*>)/i,'$1'+inventoryPrefetchScript);
     html=stableProductActionsHTML(html);
     // The static order button must not accept an early click before the
