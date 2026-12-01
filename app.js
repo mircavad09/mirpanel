@@ -24244,7 +24244,7 @@ const DATA = {
       "seoRelatedKeywords": "",
       "seoKeywords": "",
       "seoContent": "",
-      "seoUpdatedAt": "2026-12-01T21:03:24.602Z",
+      "seoUpdatedAt": "2026-12-01T22:43:57.938Z",
       "seoIndex": false,
       "includeInSitemap": false,
       "seoOgTitle": "Grand Theft Auto 6 — Xbox | MirPanel",
@@ -24295,10 +24295,11 @@ const DATA = {
           "packageKind": "game",
           "id": "gta6_xbox_standard",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "5955edd0-c38c-4e0a-88c8-7bc02844ae85",
-          "label": "Standard Edition",
-          "price": ""
+          "label": "Standart (Series X|S)",
+          "price": 154.99,
+          "regularPrice": 170.5
         },
         {
           "stockSignature": "5b3cb50699029df7cadd30cf81d6a86e33dc08513c634fbdb1000a4236ca6113",
@@ -24306,10 +24307,10 @@ const DATA = {
           "packageKind": "game",
           "id": "gta6_xbox_ultimate",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "945121d8-a5a9-4073-bcf1-80a7a6dd6de5",
-          "label": "Ultimate Edition",
-          "price": ""
+          "label": "Ultimate (Series X|S)",
+          "price": 0
         }
       ],
       "orderConfirmation": {
