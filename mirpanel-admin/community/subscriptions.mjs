@@ -125,25 +125,35 @@ export async function verifyRenewal(pool,user,id,productId,expected){
  if((await pool.query("select to_regclass('mirpanel_community.scheduled_renewals') present")).rows[0].present&&(await pool.query("select 1 from mirpanel_community.scheduled_renewals where source_id=$1 and base_expires_on=$2 and state<>'cancelled'",[id,x.expiresOn])).rowCount)throw fail(409,'Bu müddət üçün yenilənmə artıq planlaşdırılıb.');
  return {id:x.id,expiresOn:x.expiresOn,orderCode:x.orderCode,sourceLine:x.sourceLine,sourceUnit:x.sourceUnit};
 }
-export async function customerSubscriptions(pool,user,catalog,snapshot){
+// Optional current sales information must never hold saved service history hostage.
+const optionalSource=(read,timeoutMs)=>new Promise(resolve=>{
+ let done=false;const finish=value=>{if(done)return;done=true;clearTimeout(timer);resolve(value);};
+ const timer=setTimeout(()=>finish(null),timeoutMs);
+ Promise.resolve().then(read).then(finish,()=>finish(null));
+});
+export async function subscriptionSources(catalog,snapshot,timeoutMs=4000){
+ const [data,stock]=await Promise.all([optionalSource(catalog,timeoutMs),optionalSource(snapshot,timeoutMs)]);
+ return {data,stock};
+}
+export async function customerSubscriptions(pool,user,catalog,snapshot,sources=null){
  const entries=await bases(pool,user,null,true);
  const visible=entries;
  if(!visible.length)return {accountId:user,subscriptions:[]};
  const scheduled=(await pool.query("select to_regclass('mirpanel_community.scheduled_renewals') present")).rows[0].present?
   (await pool.query("select source_id,state from mirpanel_community.scheduled_renewals where user_id=$1 and source_id=any($2::uuid[]) and state<>'cancelled' order by created_at desc",[user,visible.map(x=>x.id)])).rows:[];
  // Expiry data remains useful if catalog or inventory is temporarily unavailable.
- const [data,stock,special]=await Promise.all([
-  Promise.resolve().then(catalog).catch(()=>null),Promise.resolve().then(snapshot).catch(()=>null),
-  pool.query('select product_id,plan_key,plan_signature,cents from mirpanel_community.user_special_prices where user_id=$1 and exists(select 1 from mirpanel_community.user_controls_release where id and enabled) and exists(select 1 from mirpanel_community.user_seller_settings where user_id=$1 and enabled)',[user])
+ const [{data,stock},special]=await Promise.all([
+  sources||subscriptionSources(catalog,snapshot),
+  pool.query('select product_id,plan_key,plan_signature,cents from mirpanel_community.user_special_prices where user_id=$1 and exists(select 1 from mirpanel_community.user_controls_release where id and enabled) and exists(select 1 from mirpanel_community.user_seller_settings where user_id=$1 and enabled)',[user]).catch(()=>null)
  ]);
  const products=new Map((data?.products||[]).map(p=>[p.id,p])),inventory=new Map((stock||[]).map(r=>[r.productId,r]));
- const prices=new Map(special.rows.map(p=>[JSON.stringify([p.product_id,p.plan_key,p.plan_signature]),Number(p.cents)]));
- const instant=data?await readyDeliverySnapshot(pool,data):new Map();
+ const prices=new Map((special?.rows||[]).map(p=>[JSON.stringify([p.product_id,p.plan_key,p.plan_signature]),Number(p.cents)]));
+ const instant=data?await readyDeliverySnapshot(pool,data).catch(()=>new Map()):new Map();
  const options=new Map();
  for(const x of visible){
   const p=products.get(x.productId);
   if(!options.has(x.productId)){
-   const availability=p&&stock&&inventoryAvailability(p,inventory.get(p.id));
+   const availability=p&&stock&&special&&inventoryAvailability(p,inventory.get(p.id));
    options.set(x.productId,availability?(p.plans||[]).flatMap((plan,index)=>{
     // A future renewal may wait for replenishment; today's ready-stock count is
     // not a reason to hide an otherwise active term package.
@@ -156,7 +166,7 @@ export async function customerSubscriptions(pool,user,catalog,snapshot){
     return [{index,key,label:plan.label||plan.name||(plan.months?plan.months+' aylıq':'Plan'),cents,oldCents:oldCents>cents?oldCents:null,bestValue:plan.bestValue===true,instant:ready?.automatic===true&&ready.ready>0&&supply.canOrder,available:supply.available,canOrder:supply.canOrder,canRenew:!!period}];
    }):[]);
   }
-  x.options=options.get(x.productId);x.currentTitle=p?.title||x.title;x.currentImage=p?.image||x.image||'';x.image||=p?.image||'';
+  x.optionsUnavailable=!data||!stock||!special;x.options=options.get(x.productId);x.currentTitle=p?.title||x.title;x.currentImage=p?.image||x.image||'';x.image||=p?.image||'';
   const exact=x.options.filter(a=>a.canRenew&&same(a.label,x.plan));
   const stable=x.planKey!=null&&!/^\d+$/.test(String(x.planKey));
   const matched=stable?x.options.find(a=>a.canRenew&&a.key===String(x.planKey)):exact.find(a=>a.key===String(x.planKey))||(exact.length===1?exact[0]:null);
@@ -164,7 +174,7 @@ export async function customerSubscriptions(pool,user,catalog,snapshot){
   x.expired=Number.isInteger(x.days)&&x.days<0;
   if(x.expired)x.days=0;
   x.renewUrl=p?.active!==false&&x.options.some(o=>o.canRenew)?'/mehsul/'+encodeURIComponent(productSeoSlug(p)||p.id):null;
-  x.renewalUnavailable=x.renewUrl?null:data?'Məhsulun satışı hazırda bağlıdır.':'Satış məlumatı hazırda alınmır. Yenidən yoxlayın.';
+  x.renewalUnavailable=x.renewUrl?null:data&&stock&&special?'Məhsulun satışı hazırda bağlıdır.':'Satış məlumatı hazırda alınmır. Yenidən yoxlayın.';
   const renewal=scheduled.find(r=>r.source_id===x.id);if(renewal){x.renewalBlocked=true;x.renewalMessage=({paid_waiting:'Ödənilib — yenilənmə gözlənilir',awaiting_delivery:'Ödənilib — təhvil gözlənilir',delivered:'Yenilənib',needs_funds:'Yenilənmə qeydə alınıb — balans çatmır',blocked:'Yenilənmə yoxlanılır',authorized:'Yenilənmə planlaşdırılıb'})[renewal.state]||'Yenilənmə qeydə alınıb';}
  }
  return {accountId:user,subscriptions:visible.sort((a,b)=>Number(a.expired)-Number(b.expired)||(a.expired?String(b.expiresOn).localeCompare(String(a.expiresOn)):(a.days??Infinity)-(b.days??Infinity))||a.title.localeCompare(b.title,'az'))};
@@ -183,6 +193,8 @@ export async function verifySubscriptionPurchase(c,user,id,productId,expected,{l
  const x=(await bases(c,user,id,true))[0];
  if(!x||x.productId!==productId)throw fail(404,'Abunəlik tapılmadı.');
  if(!x.expiresOn||x.days===null||x.days>=0||expected&&x.expiresOn!==expected)throw fail(409,'Abunəliyin vəziyyəti dəyişib. Paketləri yenidən açın.');
+ if(x.renewalStatus==='renewed')throw fail(409,'Bu abunəlik artıq yenilənib. Cari abunəlikdən davam edin.');
+ if((await c.query("select to_regclass('mirpanel_community.scheduled_renewals') present")).rows[0].present&&(await c.query("select 1 from mirpanel_community.scheduled_renewals where user_id=$1 and source_id=$2 and base_expires_on=$3 and state<>'cancelled'",[user,id,x.expiresOn])).rowCount)throw fail(409,'Bu müddət üçün yenilənmə artıq planlaşdırılıb.');
  const existing=(await c.query(`select 1 from mirpanel_community.shop_lines l join mirpanel_community.shop_checkouts g on g.id=l.checkout_id left join public.payment_orders o on o.id=g.order_id
   where g.user_id=$1 and l.snapshot->>'previousSubscriptionId'=$2 and not(g.id::text=coalesce($3,'') and g.mode='epoint' and o.payment_confirmed=false and o.checkout_snapshot->'epointPayment'->>'attemptAbandoned'='true') and (g.state='reserved' and g.expires_at>now() or g.state='submitted' and coalesce(o.status,'reviewing') not in('cancelled','rejected','expired')) limit 1`,[user,id,previousPayment])).rowCount;
  if(existing&&!allowPending)throw fail(409,'Bu abunəlik üçün alış artıq davam edir və ya tamamlanıb. Sifarişlərim bölməsini yoxlayın.');

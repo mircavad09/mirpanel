@@ -41,7 +41,7 @@ import {createPaymentSecurity} from './payment-security.mjs';
 import {allocateReadyStock,drainReadyStock} from './community/ready-stock.mjs';
 import {roomSalesInstalled,independentNetflixSales,reserveNetflixRoom} from './community/netflix-room-sale.mjs';
 import {customerStatus,deliveryRecords,queueReceiptReview} from './community/order-delivery.mjs';
-import {customerSubscriptions,verifyRenewal,verifySubscriptionPurchase,subscriptionPeriod,reserveRenewals,linkRenewals} from './community/subscriptions.mjs';
+import {customerSubscriptions,subscriptionSources,verifyRenewal,verifySubscriptionPurchase,subscriptionPeriod,reserveRenewals,linkRenewals} from './community/subscriptions.mjs';
 import {ensureScheduledRenewals,renewalQuote,renewalMethod,scheduleRenewal,listScheduledRenewals,cancelScheduledRenewal} from './community/scheduled-renewals.mjs';
 import {renewalProductAllowed} from './community/renewal-product.mjs';
 const stockConflict=(title,available=0)=>Object.assign(Error(available>0?title+' — stokda '+available+' ədəd var.':title+' stokda yoxdur.'),{status:409,code:'CART_STOCK_CHANGED'});
@@ -238,9 +238,11 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
  },
  async subscriptions(req){
   const {pool,user}=await account(req,{verified:false});if(!user)throw fail(401,'Hesabınıza daxil olun.');await ensureScheduledRenewals(pool);
-  const result=await customerSubscriptions(pool,user,catalog,snapshot),data=await catalog(),renewals=await listScheduledRenewals(pool,user);
-  for(const row of result.subscriptions){const p=data.products.find(p=>p.id===row.productId);for(const o of row.options)if(p?.plans?.[o.index]&&await renewalMethod(pool,p,p.plans[o.index],o.index)==='disabled')o.canRenew=false;
-   if(!row.options.some(o=>o.canRenew)){row.renewUrl=null;row.renewalUnavailable='Məhsulun satışı və ya yenilənməsi hazırda bağlıdır.';}
+  const sources=await subscriptionSources(catalog,snapshot);
+  const result=await customerSubscriptions(pool,user,catalog,snapshot,sources),data=sources.data,renewals=await listScheduledRenewals(pool,user);
+  const methods=new Map();
+  for(const row of result.subscriptions){const p=data?.products?.find(p=>p.id===row.productId);for(const o of row.options)if(p?.plans?.[o.index]){const key=JSON.stringify([p.id,o.index]);if(!methods.has(key))methods.set(key,await renewalMethod(pool,p,p.plans[o.index],o.index));if(methods.get(key)==='disabled')o.canRenew=false;}
+   if(!row.options.some(o=>o.canRenew)){row.renewUrl=null;row.renewalUnavailable||=data&&sources.stock?'Məhsulun satışı və ya yenilənməsi hazırda bağlıdır.':'Satış məlumatı hazırda alınmır. Yenidən yoxlayın.';}
    const renewal=renewals.find(r=>r.sourceId===row.id&&r.state!=='cancelled');if(renewal){row.renewalMessage=renewal.status;row.renewalBlocked=true;}
   }return {...result,renewals};
  },

@@ -1,7 +1,8 @@
 import {openSubscriptionPicker} from './subscription-picker.js?v=renew-picker-20261202';
 const svgPaths={
  calendar:'M4 5h16v16H4z M8 3v4m8-4v4M4 10h16M8 15h2m4 0h2',
- wallet:'M3 6h17v13H3z m0 0 14-3v3m3 5h2v4h-5a2 2 0 0 1 0-4z',
+ wallet:'M20 8V6a2 2 0 0 0-2-2H6a3 3 0 0 0 0 6h14v10H6a3 3 0 0 1-3-3V7m17 5h-4v4h4m-3-2h.01',
+ plus:'M12 5v14M5 12h14',
  warning:'M12 3 2 21h20ZM12 9v5m0 3h.01',
  refresh:'M20 8a8 8 0 1 0 0 8m0-13v5h-5',
  box:'m3 7 9-5 9 5v10l-9 5-9-5V7Zm0 0 9 5 9-5m-9 5v10'
@@ -30,7 +31,7 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
  const heading=el('header',{class:'subs-panel'},el('div',{class:'subs-heading'},el('span',{class:'subs-icon'},icon('calendar')),el('h1',{},'Abunəliklərim'),count),el('p',{},'Abunəliklərinizin nə vaxt bitdiyini bir baxışda görün'));
  root.append(heading,notice,body);content.replaceChildren(root);
  const loading=()=>spinner?.()||el('div',{class:'account-skeleton','aria-label':'Abunəliklər yoxlanılır','aria-busy':'true'});
- let running=false,dialog=null,soonOnly=false,deepLinkHandled=false;
+ let running=false,dialog=null,soonOnly=false,deepLinkHandled=false,hasData=!!initial,lastData=null,refreshFailed=false;
  const alive=()=>!life.signal.aborted&&root.isConnected;
  function picker(row,resumeDraft){if(dialog?.open)return;dialog=openSubscriptionPicker({root,row,api,el,button,resumeDraft,onClose:()=>dialog=null,onDone:()=>void load(true)});}
  function card(row){
@@ -39,10 +40,11 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
   const known=Number.isInteger(row.days),endingSoon=known&&row.days>=1&&row.days<=7;
   const ended=expired(row),blocked=row.renewalBlocked||['reserved','pending','preparing','renewed'].includes(row.renewalStatus);
   const remaining=el('strong',{class:'subs-days','data-tone':ended?'expired':known?urgency(row.days):'unknown'},ended?'Bitdi':known?dayLabel(row.days):'Müddət məlum deyil');
+  if(ended)remaining.prepend(icon('calendar'));
   const time=row.expiresOn?el('time',{datetime:row.expiresOn,title:'Bakı vaxtı'},row.expiresOn.split('-').reverse().join('.')):null;
   const rowStatus=row.renewalMessage||{reserved:'Ödəniş gözlənilir',pending:'Ödəniş yoxlanılır',preparing:'Hazırlanır',renewed:'Yenilənib — yeni alış tarixçədə saxlanılıb',failed:'Son yeniləmə tamamlanmadı'}[row.renewalStatus];
   const expiry=time?el('span',{class:'subs-expiry'},ended?'Bitdi: ':'Bitir: ',time):null;
-  const item=el('article',{class:'subs-card','data-ending-soon':endingSoon?'true':undefined},
+  const item=el('article',{class:'subs-card','data-expired':String(ended),'data-ending-soon':endingSoon?'true':undefined},
    el('div',{class:'subs-card-head'},photo,el('div',{class:'subs-product'},el('h2',{},row.title),el('p',{},el('span',{class:'subs-plan'},row.plan),expiry)),remaining));
   if(knownPrice(row.renewalCents))item.append(el('dl',{class:'subs-prices'},el('div',{},el('dt',{},'Cari yeniləmə qiyməti'),el('dd',{},azMoney(row.renewalCents)))));
   if(rowStatus)item.append(el('p',{class:'subs-renew-status'},rowStatus));
@@ -50,7 +52,7 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
    const available=row.renewUrl||row.options?.some(o=>o.canRenew),renew=button(blocked?'Yenilənmə qeydə alınıb':'Yenilə',()=>{if(!readOnly&&!blocked&&available)picker(row);});if(!available||blocked)renew.disabled=true;if(readOnly)renew.setAttribute('data-view-disabled','');renew.prepend(icon('refresh'));renew.className='subs-renew';
    if(row.days<=6)renew.dataset.urgent='true';
    const bar=row.progress==null?el('div',{class:'subs-progress subs-progress-unknown','data-tone':urgency(row.days),'aria-hidden':'true'}):el('progress',{class:'subs-progress','aria-label':'Qalan müddət','data-tone':urgency(row.days),max:100,value:row.progress});
-   item.append(el('div',{class:'subs-actions'},bar,renew));
+   item.append(el('div',{class:'subs-actions'},...(!ended?[bar]:[]),renew));
   }
   if(!row.renewUrl&&row.renewalUnavailable)item.append(el('p',{class:'subs-renew-status'},row.renewalUnavailable));
   return item;
@@ -62,7 +64,8 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
   const toggle=button('Balansı hazırla',()=>{soonOnly=!soonOnly;showRows();});toggle.className='subs-balance';
   function showRows(){
    toggle.setAttribute('aria-pressed',String(soonOnly));
-   toggle.textContent=soonOnly?'Hamısını göstər':'Balansı hazırla';
+   toggle.replaceChildren(icon('plus'),soonOnly?'Hamısını göstər':'Balansı hazırla');
+   toggle.title='30 gün ərzində bitəcək abunəlikləri göstərir; balans əməliyyatı yaratmır.';
    filterStatus.textContent=soonOnly?'30 gün ərzində bitəcək abunəliklər göstərilir.':'';
    const ordered=[...rows].sort((a,b)=>Number(expired(a))-Number(expired(b))||(expired(a)?String(b.expiresOn).localeCompare(String(a.expiresOn)):(a.days??Infinity)-(b.days??Infinity)));
    const shown=soonOnly?ordered.filter(row=>!expired(row)&&Number.isInteger(row.days)&&row.days>=0&&row.days<=30):ordered;
@@ -80,17 +83,21 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
  }
  async function load(background=false,started=null){
   if(running||!alive())return;running=true;
-  if(!background){notice.textContent='';body.replaceChildren(loading());}
-  try{const result=await(started||api('/api/payments/shop/subscriptions'));if(!alive())return;validate(result);onData?.(result);if(!dialog?.open){render(result.subscriptions,result.renewals);notice.textContent='';}}
-  catch(e){if(!alive())return;if(e.status===401&&onUnauthorized){onUnauthorized();return;}
-   const retry=button('Yenidən cəhd et',()=>load(background));
-   if(!background||[401,403].includes(e.status)){onData?.(null);if(dialog?.open)dialog.close();count.hidden=true;body.replaceChildren(el('div',{class:'subs-panel'},el('p',{},'Abunəliklər alınmadı.'),retry));}
+  if(!hasData){notice.textContent='';body.replaceChildren(loading());}
+  try{const result=await(started||api('/api/payments/shop/subscriptions'));if(!alive())return;validate(result);onData?.(result);
+   notice.replaceChildren();hasData=true;refreshFailed=false;
+   if(!dialog?.open){const signature=JSON.stringify(result);if(signature!==lastData){render(result.subscriptions,result.renewals);lastData=signature;}}
+  }
+  catch(e){if(!alive())return;refreshFailed=true;
+   if([401,403].includes(e.status)){onData?.(null);if(dialog?.open)dialog.close();count.hidden=true;body.replaceChildren();notice.replaceChildren();onUnauthorized?.();return;}
+   const retry=button('Yenidən cəhd et',()=>load(hasData));
+   if(!hasData){count.hidden=true;body.replaceChildren(el('div',{class:'subs-panel'},el('p',{},'Abunəliklər alınmadı.'),retry));}
    else notice.replaceChildren('Abunəliklər yenilənmədi. ',retry);
   }
   finally{running=false;}
  }
- const timer=setInterval(()=>{if(!document.hidden&&!dialog?.open)void load(true);},30000);
- if(initial){validate(initial);render(initial.subscriptions,initial.renewals);}
+ const timer=setInterval(()=>{if(!document.hidden&&!dialog?.open&&!refreshFailed)void load(true);},30000);
+ if(initial){validate(initial);render(initial.subscriptions,initial.renewals);lastData=JSON.stringify(initial);}
  void load(!!initial,initialRequest);
  return()=>{life.abort();clearInterval(timer);if(dialog?.open)dialog.close();root.remove();};
 }
