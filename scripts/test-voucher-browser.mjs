@@ -37,6 +37,18 @@ for(const engine of [chromium,webkit])for(const width of [320,390,430,1440]){
  await p.evaluate(()=>window.MirpanelUnifiedDelivery.open('synthetic',{api:async(url,init)=>{if(init){window.manualVoucher=JSON.parse(init.body);return {status:'completed'};}return {lines:[{index:0,title:'Synthetic voucher',plan:'Test',remaining:1,deliveryAllowed:true,mode:'credentials',serviceAllowed:false}]};},apply(){},toast(){}}));
  const dlg=p.locator('dialog[open]');await dlg.locator('[name=mode]').selectOption('voucher');await dlg.locator('[name=voucherCodes]').fill('Aa-Bb_1\nCc-Dd_2');await dlg.locator('[name=voucherInstructions]').fill('Synthetic instructions');await dlg.locator('[type=submit]').click();await p.waitForFunction(()=>window.manualVoucher);
  const manual=await p.evaluate(()=>window.manualVoucher);assert.deepEqual(manual.codes,['Aa-Bb_1','Cc-Dd_2']);assert.equal(manual.instructions,'Synthetic instructions');assert.equal(manual.mode,'credentials');assert.equal(manual.email,undefined);
- console.log(JSON.stringify({engine:engine.name(),width,exactCopy:true,failedCopyNotSuccess:true,multipleLongCodes:true,accountPreserved:true,manualStructuredForm:true,overflow:false,synthetic:true}));await p.close();
+ await p.setContent('<meta charset="utf-8"><style>body{margin:0}.codes-voucher{display:grid}</style><main id="codesTest"></main>');
+ await p.evaluate(async delivery=>{
+  window.failCopy=false;
+  const {mountCodes}=await import('/community-assets/account-codes.js?v=voucher-test');
+  const el=(tag,attrs={},...children)=>{const n=document.createElement(tag);for(const[k,v]of Object.entries(attrs))n.setAttribute(k,String(v));for(const c of children.flat())if(c!=null)n.append(c);return n;};
+  const button=(text,fn)=>{const b=el('button',{type:'button'},text);b.onclick=fn;return b;};
+  const initial={codes:[{id:'d0',title:'Synthetic voucher',plan:'Demo',orderCode:'SINAQ',lineIndex:0}]};
+  mountCodes({content:document.getElementById('codesTest'),el,button,initial,api:async path=>path.endsWith('/d0')?delivery:initial});
+ },fixtures[0]);
+ await p.getByRole('button',{name:'Göstər',exact:true}).click();await p.locator('.codes-voucher').waitFor();assert.equal(await p.locator('.codes-copy').isVisible(),false);
+ await p.locator('.codes-voucher button').click();await p.waitForFunction(()=>document.querySelector('.codes-feedback')?.textContent==='Kopyalandı'||document.querySelector('.codes-card')?.textContent.includes('Kopyalandı'));
+ assert.equal(await p.evaluate(()=>window.copied),fixtures[0].codes[0]);
+ console.log(JSON.stringify({engine:engine.name(),width,exactCopy:true,failedCopyNotSuccess:true,multipleLongCodes:true,accountPreserved:true,manualStructuredForm:true,codesTabCopy:true,overflow:false,synthetic:true}));await p.close();
  }finally{await b.close();}
 }
