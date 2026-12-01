@@ -145,8 +145,8 @@
       <div class="product-page-similar-title" title="Xbox balans kodu (ABŞ, USD)">Xbox balans kodu (ABŞ, USD)</div>
       <div class="product-page-similar-category">games</div>
       <div class="product-page-similar-price">2.89 ₼</div>
-    </a><a class="product-page-similar-card" href="/mehsul/gta6-xbox" aria-label="Grand Theft Auto VI — Xbox — Stokda yoxdur" title="Grand Theft Auto VI — Xbox">
-      <img src="/uploads/products/gta6_xbox-1796157617562-932ef837.png?v=1796157617562" class="product-page-similar-image" alt="Grand Theft Auto 6 — Xbox" width="320" height="320" loading="lazy" decoding="async">
+    </a><a class="product-page-similar-card" href="/mehsul/grand-theft-auto-6-xbox" aria-label="Grand Theft Auto VI — Xbox — Stokda yoxdur" title="Grand Theft Auto VI — Xbox">
+      <img src="/uploads/products/gta6_xbox-1796157617562-932ef837.png?v=1796157617562" class="product-page-similar-image" alt="Grand Theft Auto VI — Xbox" width="320" height="320" loading="lazy" decoding="async">
       <div class="product-page-similar-title" title="Grand Theft Auto VI — Xbox">Grand Theft Auto VI — Xbox</div>
       <div class="product-page-similar-category">games</div>
       <div class="product-page-similar-price">Stokda yoxdur</div>
@@ -224,7 +224,7 @@
   </div>
 
   <script src="/display-labels.js?v=20261021"></script>
-  <script src="/app.js?v=image-alt-20261117-251f3e2cbb232ea2"></script>
+  <script src="/app.js?v=image-alt-20261117-76d0e1b7249f4223"></script>
   <script src="/payment-flow.js?v=order-delivery-20261108"></script>
   <script src="/order-confirmation.js?v=stable-actions-20261127"></script>
   <script src="/stock-display-fix.js?v=stock-loading-20261201"></script>
