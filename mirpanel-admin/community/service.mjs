@@ -71,7 +71,7 @@ export function createOwnerCommunity(env=process.env,options={}){
   const renewalQueue=publicEnabled&&options.loadCatalog&&createScheduledRenewalWorker(pool,options.loadCheckoutCatalog||options.loadCatalog,()=>createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}),{onWork:()=>{void readyQueue?.wake();void orderMailer?.wake();}});
 
   if(publicEnabled){await ensureSellerRouting(pool);await ensurePrivateSupport(pool);await ensureSupportPush(pool);await ensureSchema(pool,'mail-queue-telemetry',fs.readFileSync(path.join(dir,'mail-queue-telemetry.sql'),'utf8'));}
-  const sellers=publicEnabled&&createSellerRouting({pool,security:createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}),loadCatalog:options.loadCatalog,send:orderSend,origin,mailProvider:env.ORDER_MAIL_PROVIDER||'gmail',idempotentMail:env.ORDER_MAIL_PROVIDER==='resend'||!!options.sendAuthEmail,roomStockSecret:env.PAYMENT_TOKEN_SECRET_B64,onDelivered:()=>orderMailer?.wake()});
+  const sellers=publicEnabled&&createSellerRouting({pool,security:createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}),loadCatalog:options.loadCatalog,send:orderSend,origin,mailProvider:env.ORDER_MAIL_PROVIDER||'gmail',idempotentMail:env.ORDER_MAIL_PROVIDER==='resend'||!!options.sendAuthEmail,roomStockSecret:env.PAYMENT_TOKEN_SECRET_B64,onStockAdded:()=>readyQueue?.wake(),onDelivered:()=>orderMailer?.wake()});
 
   const supportPush=publicEnabled?createSupportPush({pool,security:createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64})}):null;
   const codeDelivery=publicEnabled&&createCodeDelivery(pool,authConfig.secret,send);if(codeDelivery){authConfig.codeDelivery=codeDelivery;authConfig.backgroundCode=true;}
@@ -206,9 +206,12 @@ export function createOwnerCommunity(env=process.env,options={}){
   const key=user.id+':'+(req.method==='GET'?'read':'write'),limit=sellerRequests.get(key)||{n:0,until:now+60000};
   if(sellerRequests.size>5000||++limit.n>(req.method==='GET'?90:30)){res.setHeader('Retry-After','60');throw Object.assign(Error('Too many requests. Please wait a minute.'),{status:429});}sellerRequests.set(key,limit);
   const action=route.slice('/api/community/seller/'.length);
+  if(req.method==='GET'&&action==='products')return json(res,200,await runtime.sellers.products(user)),true;
+  if(req.method==='GET'&&action==='stock')return json(res,200,await runtime.sellers.stock(user,u.searchParams.get('productId'))),true;
+  if(req.method==='GET'&&action==='product-orders')return json(res,200,await runtime.sellers.productOrders(user,u.searchParams.get('productId'))),true;
   if(req.method==='GET'&&action==='orders')return json(res,200,await runtime.sellers.list(user)),true;
   if(req.method==='GET'&&action==='details')return json(res,200,await runtime.sellers.details(user,u.searchParams.get('id'))),true;
-  if(req.method==='POST'){const input=await body(req);if(action==='inspect')return json(res,200,await runtime.sellers.inspect(user,input.token)),true;if(action==='accept')return json(res,200,await runtime.sellers.accept(user,input.token)),true;if(action==='action')return json(res,200,await runtime.sellers.perform(user,input)),true;}
+  if(req.method==='POST'){const input=await body(req);if(action==='stock-add')return json(res,200,await runtime.sellers.addStock(user,input)),true;if(action==='decline')return json(res,200,await runtime.sellers.decline(user,input.token)),true;if(action==='inspect')return json(res,200,await runtime.sellers.inspect(user,input.token)),true;if(action==='accept')return json(res,200,await runtime.sellers.accept(user,input.token)),true;if(action==='action')return json(res,200,await runtime.sellers.perform(user,input)),true;}
   return json(res,404,{error:'Not found.'}),true;
  }
  if(publicEnabled)return await handlePublicCommunity({req,res,u,origin,runtime,json,html,body,catalog:options.loadCatalog,inventory:options.inventory});

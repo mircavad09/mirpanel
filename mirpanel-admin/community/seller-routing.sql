@@ -82,3 +82,10 @@ alter table mirpanel_community.seller_mail add column if not exists provider_ser
 alter table mirpanel_community.seller_mail add column if not exists created_at timestamptz;
 alter table mirpanel_community.seller_mail alter column created_at set default now();
 alter table mirpanel_community.seller_mail add column if not exists accepted_at timestamptz;
+alter table mirpanel_community.seller_invitations add column if not exists declined_at timestamptz;
+create table if not exists mirpanel_community.seller_product_permissions(
+ seller_id uuid not null references mirpanel_community.routing_sellers(id), product_id text not null,
+ orders_read boolean not null default false,stock_read boolean not null default false,stock_add boolean not null default false,
+ updated_at timestamptz not null default now(),primary key(seller_id,product_id));
+alter table mirpanel_community.seller_product_permissions enable row level security;
+revoke all on mirpanel_community.seller_product_permissions from public,anon,authenticated;

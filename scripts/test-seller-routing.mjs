@@ -26,7 +26,7 @@ try{
  for(let n=1;n<=3;n++){
   const requestId=id();await router.admin({action:'invite',name:'Seller '+n,email:user(n).email,requestId},'owner');await router.admin({action:'invite',name:'Seller '+n,email:user(n).email,requestId},'owner');await router.drainMail();
   const email=messages.get('seller-invite:'+requestId);eq(email.subject,'You’re invited to join MirPanel as a seller');const token=email.textBody.match(/#invite=([a-f0-9]{64})/)[1];
-  await reject(router.accept(user(n===1?2:1),token),403);await router.accept(user(n),token);await reject(router.accept(user(n),token),410);
+  await reject(router.accept(user(n===1?2:1),token),403);await router.accept(user(n),token);eq((await router.accept(user(n),token)).replayed,true);
  }
  let state=await router.admin();sellerIds=state.sellers.map(s=>s.id);eq(state.sellers.length,3);
  eq((await pool.query('select count(*)::int n from public.employee_accounts')).rows[0].n,0,'seller is not employee');

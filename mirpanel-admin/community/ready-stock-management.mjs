@@ -42,7 +42,7 @@ async function held(db,row){
   where l.product_id=$1 and l.snapshot->>'sourcePlanKey'=$2 and l.snapshot->>'signature'=$3
   and r.status='reserved' and r.expires_at>clock_timestamp() limit 1`,[row.product_id,row.plan_key,row.plan_signature])).rowCount;
 }
-export async function readyAccountList(db,security,catalog){
+export async function readyAccountList(db,security,catalog,{productIds=null}={}){
  if(!await managementInstalled(db))return [];
  const rows=(await db.query(`select u.*,m.revision,m.assignment_id,m.user_id,m.paid_until::text,m.assigned_at,
   coalesce(m.user_id,o.user_id) customer_id,coalesce(m.assigned_at,d.delivered_at) linked_at,
@@ -53,7 +53,7 @@ export async function readyAccountList(db,security,catalog){
   left join public.payment_orders orders on orders.id=d.order_id
   left join mirpanel_community."user" person on person.id=coalesce(m.user_id,o.user_id)
   left join mirpanel_community.community_member_numbers n on n.user_id=person.id
-  where m.deleted_at is null order by u.created_at desc,u.id desc`)).rows;
+  where m.deleted_at is null and ($1::text[] is null or u.product_id=any($1)) order by u.created_at desc,u.id desc`,[productIds])).rows;
  return rows.map(row=>{
   const data=decode(security,row),{p,match}=planMatch(catalog,row),sold=!!(row.delivery_id||row.assignment_id);
   return {id:row.id,productId:row.product_id,planKey:row.plan_key,planSignature:row.plan_signature,...readyAccountPackage(catalog,row),

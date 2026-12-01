@@ -13,6 +13,7 @@ const router=createSellerRouting({pool,security,loadCatalog:async()=>f.catalog,o
 const state=extractAdminState(fs.readFileSync('app.js','utf8')),out='payment-test-artifacts/owner-sellers';fs.mkdirSync(out,{recursive:true});
 let posts=0,checks=0,failRequest=false,emptyMode=false;const eq=(a,b)=>{assert.deepEqual(a,b);checks++;};
 const server=http.createServer(async(req,res)=>{const url=new URL(req.url,'http://local'),p=url.pathname,json=(v,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(v));};try{
+ if(p.endsWith('/events')){res.writeHead(200,{'Content-Type':'text/event-stream'});return res.end(': isolated background stream\n\n');}
  if(p==='/api/session')return json({csrfToken:'synthetic',role:'admin'});
  if(p==='/api/admin/state')return json({data:state,sha:'synthetic',csrfToken:'synthetic',loadedAt:new Date().toISOString()});
  if(p==='/api/admin/community/sellers'){
@@ -44,6 +45,7 @@ try{for(const engine of [chromium,webkit]){
   const writes=posts;await dialog.getByRole('button',{name:'Dəvət göndər',exact:true}).dblclick();await dialog.waitFor({state:'hidden'});eq(posts,writes+1);
   const row=(await router.admin()).sellers.find(s=>s.email===email);assert.ok(row);eq((await pool.query('select count(*)::int n from seller_invitations where seller_id=$1',[row.id])).rows[0].n,1);
   await sellers.getByRole('button',{name:'+ Satıcı əlavə et',exact:true}).first().click();dialog=p.getByRole('dialog');await dialog.getByLabel('Satıcının adı',{exact:true}).fill(name);await dialog.getByLabel('E-poçt ünvanı',{exact:true}).fill(email);await dialog.getByRole('button',{name:'Dəvət göndər',exact:true}).click();await dialog.waitFor({state:'hidden'});eq((await pool.query('select count(*)::int n from seller_invitations where seller_id=$1',[row.id])).rows[0].n,1);
+  await sellers.locator('.sellerCard').filter({hasText:name}).getByRole('button',{name:'Məhsul və səlahiyyətlər',exact:true}).click();const permission=p.getByRole('dialog');const product=permission.locator('fieldset').filter({hasText:'YouTube Premium'});await product.getByRole('checkbox',{name:'Hazır stok əlavə etmə',exact:true}).check();eq(await product.getByRole('checkbox',{name:'Hazır stoka baxış',exact:true}).isChecked(),true);await product.getByRole('checkbox',{name:'Sifarişlərə baxış',exact:true}).check();await permission.getByRole('button',{name:'Səlahiyyətləri yadda saxla',exact:true}).click();await permission.waitFor({state:'hidden'});eq((await router.admin()).permissions.filter(g=>g.seller_id===row.id&&g.product_id==='ordinary').length,1);
   await p.evaluate(()=>scrollTo(0,0));await p.screenshot({path:out+'/'+engine.name()+'-'+width+'-sellers.png',fullPage:true});
   await sellers.locator('[data-seller-tab="products"]').click();const form=sellers.locator('.sellerAssignment');await form.getByRole('button',{name:'YouTube Premium',exact:true}).click();
   await form.getByLabel('Paket',{exact:true}).selectOption({label:'1 aylıq'});const choices=form.locator('.sellerChoiceGrid');
@@ -54,7 +56,7 @@ try{for(const engine of [chromium,webkit]){
   await p.evaluate(()=>scrollTo(0,0));await p.screenshot({path:out+'/'+engine.name()+'-'+width+'-products.png',fullPage:true});
   await p.reload();await sellers.getByRole('button',{name:'+ Satıcı əlavə et',exact:true}).first().waitFor();await sellers.locator('[data-seller-tab="products"]').click();eq(await sellers.locator('.sellerChoiceGrid input:checked').count(),2);
   await sellers.locator('[data-seller-tab="orders"]').click();for(const text of ['Gözləyən','İcrada','Tamamlanan','Problemli']){await sellers.getByRole('button',{name:text,exact:true}).click();eq(await sellers.locator('.sellerCard').count(),1);eq(await sellers.locator('.sellerCard .sellerBadge').textContent(),text);}await p.evaluate(()=>scrollTo(0,0));await p.screenshot({path:out+'/'+engine.name()+'-'+width+'-orders.png',fullPage:true});
-  eq(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);eq(errors.filter(e=>!(e.startsWith('/127.0.0.1:')&&(e.endsWith('/api/admin/community/shop?only=topup-count due to access control checks.')||e.endsWith('/api/admin/payment-inventory due to access control checks.')))),[]);
+  eq(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);eq(errors.filter(e=>!(e.startsWith('/127.0.0.1:')&&(e.endsWith('/api/admin/community/shop?only=topup-count due to access control checks.')||e.endsWith('/api/admin/payment-inventory due to access control checks.')||e.endsWith('/api/admin/workforce/review-summary due to access control checks.')))),[]);
   await ctx.clearCookies();eq(await p.evaluate(async()=> (await fetch('/api/admin/community/sellers')).status),403);
   await ctx.close();
  }}finally{await b.close();}
