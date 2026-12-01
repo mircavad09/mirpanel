@@ -4,6 +4,8 @@ Move the existing canonical platform navigation from immediately below the headi
 
 Scope: product page template, platform-only CSS and cache version, regenerated product documents, focused regression tests. No catalog/prices/stock/cost/activation/supplier mutation. Preserve concurrent admin catalog changes when merging main and regenerate from that latest catalog.
 
+Actual production browser verification found a second cache-version source: functions/_middleware.js rewrote the current product CSS URL back to gta-platforms-20261202. Initial HTML was already in the new order but the old cached CSS still forced the selector above the summary on mobile. Update that edge rewrite to gta-platform-layout-20261202 as well. An actual onRequest regression checks template/edge version equality and retained HTML order for both products.
+
 Validation: Chrome and WebKit at 320/390/430/1440, both products, direct/reload, reciprocal links, keyboard Enter, back/forward, current-choice click, exact product image/plans/manual delivery, centered group, physical block order, yellow active, gray hover without size change, focus outline, no horizontal overflow, cart unchanged and no financial writes. Initial HTML order and canonical renames are separately asserted. Before/live screenshots use a fresh anonymous browser with non-read requests blocked; local fixtures are isolated and are not presented as actual stock.
 
 Existing general test scripts/test-product-pages.mjs fails at its unrelated app.js literal 40877 assertion, also present in the unchanged main baseline; it additionally expects an obsolete active product count of 22. The focused GTA and current catalog SEO regressions pass. No unrelated assertion or catalog record is changed to satisfy that legacy test.
