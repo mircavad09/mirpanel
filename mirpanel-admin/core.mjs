@@ -607,7 +607,7 @@ function normalizePlan(plan = {}, index = 0) {
     ...((Object.hasOwn(plan,'stockIdentityId')||plan.id==null)?{stockIdentityId:plan.stockIdentityId??null}:{}),
     ...(plan.pricingId ? {pricingId:String(plan.pricingId)} : {}),
     ...(plan.label ? { label: String(plan.label) } : {}),
-    months: Number(plan.months) || 1,
+    ...(plan.packageKind==='game'?{}:{months: Number(plan.months) || 1}),
     price: plan.price === '' && plan.active === false ? '' : Number(plan.price) || 0,
     ...(Number(plan.regularPrice) > 0 ? { regularPrice: Number(plan.regularPrice) } : {})
   };
@@ -809,7 +809,7 @@ function normalizeProduct(product = {}, index = 0) {
     product.flow === "out_of_stock" ||
     (Boolean(product.stockEnabled) && stock !== null && stock <= 0);
   const productTitle = String(product.title || id);
-  const productImage = String(product.image || "assets/your.png");
+  const productImage = Object.hasOwn(product,"image") ? String(product.image || "") : "";
   const productOrder = Number.isFinite(Number(product.order)) ? Number(product.order) : index + 1;
   const banner = product.banner || {};
   const spotifyPasswordResetUrl = String(product.spotifyPasswordResetUrl || "").trim();

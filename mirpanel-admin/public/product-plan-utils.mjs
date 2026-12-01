@@ -1,6 +1,6 @@
 // Shared by the detail page, server renderer and CMS validator; no order writes.
 export function durationMonths(plan = {}) {
-  if(plan.packageKind!=='subscription'&&['TOPUP','VOUCHER'].includes(plan.supplier?.type))return null;
+  if(plan.packageKind==='game'||plan.packageKind!=='subscription'&&['TOPUP','VOUCHER'].includes(plan.supplier?.type))return null;
   const raw = plan.duration_months ?? plan.durationMonths ?? plan.months;
   if (raw !== '' && raw != null && Number.isSafeInteger(Number(raw)) && Number(raw) > 0) return Number(raw);
   const match = /(?:^|[^\p{L}\p{N}])([1-9]\d*)\s*ay(?:l[ıi]q)?(?=$|[^\p{L}\p{N}])/u.exec(String(plan.label || '').normalize('NFKC').toLocaleLowerCase('az-AZ'));
@@ -54,7 +54,7 @@ export function normalizePlanMetadata(plan = {}) {
   for (const field of ['price', 'regularPrice']) if (plan[field] !== undefined && plan[field] !== '' && money(plan[field]) === null)
     throw new Error('Qiymət mənfi və ya etibarsız ola bilməz.');
   const metadata = {};
-  if(plan.packageKind!=null){if(!['subscription','topup','voucher'].includes(plan.packageKind)||plan.packageKind==='subscription'&&plan.supplier?.type==='VOUCHER')throw new Error('Paket növü təchizatçı müqaviləsinə uyğun deyil.');metadata.packageKind=plan.packageKind;}
+  if(plan.packageKind!=null){if(!['subscription','topup','voucher','game'].includes(plan.packageKind)||plan.packageKind==='subscription'&&plan.supplier?.type==='VOUCHER')throw new Error('Paket növü təchizatçı müqaviləsinə uyğun deyil.');metadata.packageKind=plan.packageKind;}
   if (plan.id != null) metadata.id = String(plan.id);
   if (plan.durationDays != null) {
     const days = Number(plan.durationDays);

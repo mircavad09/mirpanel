@@ -273,7 +273,7 @@ function ensureProduct(product) {
   product._stableId = product._stableId || product.id;
   product.order = Number.isFinite(Number(product.order)) ? Number(product.order) : 0;
   product.category = product.category || "all";
-  product.image = product.image || "assets/your.png";
+  product.image = Object.hasOwn(product, "image") ? String(product.image || "") : "";
   product.imageAlt = product.imageAlt || product.title || product.id;
   product.currency = product.currency || "₼";
   product.title = product.title || product.id;
@@ -1098,9 +1098,12 @@ function updateHelpFields() {
   $("orderConfirmationHelpUrl").disabled = !enabled;
 }
 
+function isUntimedPlan(plan, product) {
+  return plan.packageKind==='game'||plan.packageKind!=='subscription'&&['TOPUP','VOUCHER'].includes(plan.supplier?.type||product?.supplier?.type);
+}
 function packageSummary(plan, row) {
   row.querySelector('[data-package-title]').textContent=plan.label || 'Paket';
-  const timed=plan.packageKind==='subscription'||!['TOPUP','VOUCHER'].includes(plan.supplier?.type||selectedProduct()?.supplier?.type);
+  const timed=!isUntimedPlan(plan, selectedProduct());
   row.querySelector('[data-package-meta]').textContent=(timed?(plan.durationDays ? plan.durationDays+' gün' : (plan.durationMonths ?? plan.months ?? 1)+' ay')+' · ':'')+(plan.price===''?'Qiymət təyin edilməyib':(plan.price ?? 0)+' ₼')+' · '+(plan.active!==false?'Aktiv':'Passiv');
 }
 function renderPlans(product) {
@@ -1108,15 +1111,15 @@ function renderPlans(product) {
   $('plans').dataset.productId = product.id;
   $("plans").innerHTML = (product.plans || []).map((plan, index) => `
     <details class="planRow" data-package="${index}" data-plan-id="${escapeHtml(plan.id)}">
-      <summary><strong data-package-title>${escapeHtml(plan.label || 'Paket '+(index+1))}</strong><span data-package-meta>${plan.packageKind!=='subscription'&&['TOPUP','VOUCHER'].includes(plan.supplier?.type||product.supplier?.type)?'':escapeHtml(plan.durationDays ? plan.durationDays+' gün' : (plan.durationMonths ?? plan.months ?? 1)+' ay')+' · '}${plan.price===''?'Qiymət təyin edilməyib':escapeHtml(plan.price ?? 0)+' ₼'} · ${plan.active!==false?'Aktiv':'Passiv'}</span><span data-package-estimate></span></summary><div class="packageBody">
+      <summary><strong data-package-title>${escapeHtml(plan.label || 'Paket '+(index+1))}</strong><span data-package-meta>${isUntimedPlan(plan,product)?'':escapeHtml(plan.durationDays ? plan.durationDays+' gün' : (plan.durationMonths ?? plan.months ?? 1)+' ay')+' · '}${plan.price===''?'Qiymət təyin edilməyib':escapeHtml(plan.price ?? 0)+' ₼'} · ${plan.active!==false?'Aktiv':'Passiv'}</span><span data-package-estimate></span></summary><div class="packageBody">
       <label>Paketin adı<input data-plan="${index}" data-field="label" value="${escapeHtml(plan.label || "")}"></label>
-      <div class="planDuration" ${plan.packageKind!=='subscription'&&['TOPUP','VOUCHER'].includes(plan.supplier?.type||product.supplier?.type)?'hidden':''}>
+      <div class="planDuration" ${isUntimedPlan(plan,product)?'hidden':''}>
         <label>Paketin müddəti<input data-plan="${index}" data-duration type="number" min="1" step="1" required value="${escapeHtml(plan.durationDays ?? plan.durationMonths ?? plan.duration_months ?? plan.months ?? 1)}"></label>
         <label>Vahid<select data-duration-unit><option value="day" ${plan.durationDays ? "selected" : ""}>Gün</option><option value="month" ${plan.durationDays ? "" : "selected"}>Ay</option></select></label>
       </div>
       <label>Satış qiyməti<span class="planPrice"><input data-plan="${index}" data-field="price" type="number" min="0" step="0.01" value="${escapeHtml(plan.price ?? "")}"><span aria-hidden="true">₼</span></span></label>
       <label>Əvvəlki qiymət<span class="planPrice"><input data-plan="${index}" data-field="regularPrice" type="number" min="0" step="0.01" value="${escapeHtml(plan.regularPrice ?? "")}"><span aria-hidden="true">₼</span></span></label>
-      <details class="packageExtras" ${['TOPUP','VOUCHER'].includes(plan.supplier?.type||product.supplier?.type)&&plan.warrantyMode!=='guaranteed'?'hidden':''}><summary>Zəmanət</summary><fieldset class="planMetadata"><legend>Zəmanət ayarları</legend>
+      <details class="packageExtras" ${isUntimedPlan(plan,product)&&plan.warrantyMode!=='guaranteed'?'hidden':''}><summary>Zəmanət</summary><fieldset class="planMetadata"><legend>Zəmanət ayarları</legend>
         <label>Zəmanət<select data-plan="${index}" data-planmeta="warrantyMode"><option value="inherit" ${!plan.warrantyMode || plan.warrantyMode==='inherit'?'selected':''}>Paketin adından götür</option><option value="guaranteed" ${plan.warrantyMode==='guaranteed'?'selected':''}>Zəmanət var</option><option value="none" ${plan.warrantyMode==='none'?'selected':''}>Zəmanətsiz</option></select></label>
         <label>Zəmanət müddəti<input type="number" min="1" step="1" data-plan="${index}" data-planmeta="warrantyDuration" value="${escapeHtml(plan.warrantyDuration ?? '')}"></label>
         <label>Zəmanət vahidi<select data-plan="${index}" data-planmeta="warrantyUnit"><option value="month">Ay</option><option value="day" ${plan.warrantyUnit==='day'?'selected':''}>Gün</option></select></label>
@@ -1502,18 +1505,20 @@ $("addProductBtn").addEventListener("click", () => {
     <div class="modalGrid">
       <label>Ad<input id="newProductTitle"></label>
       <label>ID<input id="newProductId"></label>
-      <label>Şəkil yolu<input id="newProductImage" value="assets/your.png"></label>
+      <label>Şəkil seç<input id="newProductImage" type="file" accept="image/png,image/jpeg,image/webp"></label>
     </div>
-  `, "Əlavə et", () => {
+  `, "Əlavə et", async () => {
     const title = $("newProductTitle").value.trim();
     const id = slug($("newProductId").value || title);
     if (!title || !id) return toast("Ad və ID tələb olunur.", "bad");
     if (state.data.products.some((product) => product.id === id)) return toast("Bu ID artıq var.", "bad");
+    const imageFile = $("newProductImage").files[0];
     state.data.products.push(ensureProduct({
+      active: false,
       id,
       order: nextProductOrder(),
       category: "all",
-      image: $("newProductImage").value,
+      image: "",
       currency: "₼",
       title,
       badge: "Premium",
@@ -1533,6 +1538,17 @@ $("addProductBtn").addEventListener("click", () => {
     markDirty();
     renderAll();
     closeModal();
+    if (imageFile) await uploadProductImage(imageFile);
+  });
+  const titleInput = $("newProductTitle"), idInput = $("newProductId");
+  let customId = false;
+  idInput.addEventListener("input", () => { customId = idInput.value.trim() !== ""; });
+  titleInput.addEventListener("input", () => {
+    if (customId) return;
+    const base = slug(titleInput.value);
+    let candidate = base, suffix = 2;
+    while (base && state.data.products.some(p => p.id === candidate)) candidate = base + "_" + suffix++;
+    idInput.value = candidate;
   });
 });
 
@@ -1587,7 +1603,7 @@ $("addPlanBtn").addEventListener("click", () => {
   const product = selectedProduct();
   if (!product) return;
   lastPlanAddition = Date.now();
-  product.plans.push({ id: crypto.randomUUID(), pricingId: crypto.randomUUID(), label: "", months: 1, price: 0 });
+  product.plans.push({ id: crypto.randomUUID(), pricingId: crypto.randomUUID(), label: "", ...(product.plans.some(p=>p.packageKind==='game')?{packageKind:'game',active:false,price:''}:{months:1,price:0}) });
   markDirty();
   renderPlans(product);
   $("plans").querySelector('.planRow:last-of-type').open = true;
