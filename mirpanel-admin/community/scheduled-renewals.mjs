@@ -1,3 +1,5 @@
+import {termsInfo,acceptsTerms} from '../cart-drafts.mjs';
+import {validateDetails} from './public/checkout-fields.js';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import {subscriptionReminderEntries,subscriptionPeriod} from './subscriptions.mjs';
@@ -49,7 +51,7 @@ export async function renewalQuote(c,user,catalog,input){
  // their saved Baku calendar expiry; never rewrite historical entitlements.
  const previous=(await c.query(`select expires_at from ${T} where (new_order_id=$1 or source_id=$2 and method='extend_existing') and state='delivered' order by expires_at desc limit 1`,[source.orderId,source.id])).rows[0];
  const dueAt=previous?.expires_at||new Date(Date.parse(source.expiresOn+'T00:00:00+04:00')+86400000).toISOString();
- return {source,p,plan,period,method,cents,dueAt,label:planLabel(plan),key:planKey(plan,input.planIndex),signature:signature(plan)};
+ return {source,p,plan,period,method,cents,dueAt,termsInfo:termsInfo(p,plan,input.planIndex),label:planLabel(plan),key:planKey(plan,input.planIndex),signature:signature(plan)};
 }
 async function charge(c,r){
  if(r.checkout_id)return;
@@ -59,17 +61,18 @@ async function charge(c,r){
  await c.query(`update ${T} set checkout_id=$2,paid_at=clock_timestamp(),state='paid_waiting',reason=null where id=$1`,[r.id,checkout]);r.checkout_id=checkout;r.state='paid_waiting';
  await event(c,r,'paid',renewalLabels.paid_waiting);
 }
-export async function scheduleRenewal(pool,user,catalog,input){
+export async function scheduleRenewal(pool,user,catalog,input,{security}={}){
  await ensureScheduledRenewals(pool);
  if(!uuid(input.requestId)||!['prepaid','auto_wallet'].includes(input.mode)||input.consent!==true)throw fail(400,'Yenilənmə üsulunu və razılığınızı təsdiqləyin.');
  return transaction(pool,async c=>{
   const old=(await c.query(`select * from ${T} where user_id=$1 and request_id=$2`,[user,input.requestId])).rows[0];
-  if(old){if(old.source_id!==input.sourceId||old.plan_index!==input.planIndex||old.mode!==input.mode||Number(old.cents)!==input.expectedCents)throw fail(409,'Təkrar sorğunun məlumatları uyğun deyil.');return publicRow(old);}
+  if(old){if(old.source_id!==input.sourceId||old.plan_index!==input.planIndex||old.mode!==input.mode||Number(old.cents)!==input.expectedCents)throw fail(409,'Təkrar sorğunun məlumatları uyğun deyil.');if(old.snapshot.detailsTag&&(!security||old.snapshot.detailsTag!==security.hashToken('scheduled-details:'+JSON.stringify(validateDetails(old.snapshot.fields||[],input.values)))))throw fail(409,'Təkrar sorğunun məlumatları uyğun deyil.');return publicRow(old);}
   if(!(await c.query('select enabled from mirpanel_community.shop_release where id')).rows[0]?.enabled)throw fail(503,'Balans xidməti hazırda əlçatan deyil.');
   const q=await renewalQuote(c,user,catalog,input);
   if(q.cents!==input.expectedCents||String(input.expectedDueAt)!==new Date(q.dueAt).toISOString())throw fail(409,'Qiymət və ya başlanğıc tarixi dəyişib. Yenidən yoxlayın.');
   if((await c.query(`select 1 from ${T} where source_id=$1 and base_expires_on=$2 and state<>'cancelled'`,[input.sourceId,q.source.expiresOn])).rowCount)throw fail(409,'Bu müddət üçün yenilənmə artıq qeydə alınıb.');
-  const snap={title:q.p.title,planName:q.label,image:q.p.image||'',unitCents:q.cents,sourcePlanKey:q.key,duration:q.period.unit==='months'?q.period.count:null,durationMonths:q.period.unit==='months'?q.period.count:null,...(q.period.unit==='days'?{durationDays:q.period.count}:{}),quantity:1,productId:q.p.id,planIndex:input.planIndex};
+  let values;try{values=validateDetails(q.termsInfo.fields,input.values);}catch(e){throw fail(400,e.message);}if((q.termsInfo.confirmationEnabled||q.termsInfo.fields.length)&&!acceptsTerms(q.termsInfo,input.termsVersion))throw fail(409,'Paketin şərtləri dəyişib. Yenidən təsdiqləyin.');if(Object.keys(values).length&&!security)throw fail(503,'Təhlükəsiz məlumat saxlama xidməti əlçatan deyil.');
+  const snap={fields:q.termsInfo.fields,termsVersion:q.termsInfo.termsVersion,...(security?{detailsTag:security.hashToken('scheduled-details:'+JSON.stringify(values))}:{}),...(Object.keys(values).length?{detailsCipher:security.encryptSecret(JSON.stringify(values))}:{}),title:q.p.title,planName:q.label,image:q.p.image||'',unitCents:q.cents,sourcePlanKey:q.key,duration:q.period.unit==='months'?q.period.count:null,durationMonths:q.period.unit==='months'?q.period.count:null,...(q.period.unit==='days'?{durationDays:q.period.count}:{}),quantity:1,productId:q.p.id,planIndex:input.planIndex};
   // LEG/RGA assignments are proven entitlements but not payment_orders rows.
   // Keep their real source identity/code, without inventing an old sale.
   const sourceOrder=(await c.query('select id from public.payment_orders where id=$1',[q.source.orderId])).rows[0]?.id||null;
