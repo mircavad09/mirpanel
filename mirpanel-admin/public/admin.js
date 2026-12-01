@@ -160,6 +160,11 @@ function slug(value) {
     .replace(/^_|_$/g, "");
 }
 
+function uniqueProductSlug(title) {
+  const base=productUrlSlug(title);let value=base,n=2;
+  while(base && state.data.products.some(p=>p.seoSlug===value))value=base+'-'+n++;
+  return value;
+}
 function productUrlSlug(value) {
   return slug(value)
     .replaceAll("_", "-")
@@ -382,6 +387,9 @@ async function api(path, options = {}) {
     error.status = response.status;
     error.code = payload.code;
     error.conflicts = payload.conflicts;
+    if(payload.code==='PRODUCT_URL_INVALID'&&state.data?.products.some(p=>p.id===payload.productId)){
+      state.selectedId=payload.productId;showView('products');renderProductForm();const input=$('productSeoSlug');window.revealProductEditorField?.(input);input.setCustomValidity(payload.error);input.reportValidity();input.focus();
+    }
     throw error;
   }
   return payload;
@@ -582,6 +590,13 @@ async function saveState() {
   }
 
   syncAllProducts();
+  const slugOwners = new Set();
+  const invalidSlug = state.data.products.find(p => { const invalid = !p.seoSlug || slugOwners.has(p.seoSlug); slugOwners.add(p.seoSlug); return invalid; });
+  if (invalidSlug) {
+    state.selectedId=invalidSlug.id;showView('products');renderProductForm();
+    const input=$('productSeoSlug');window.revealProductEditorField?.(input);
+    input.setCustomValidity(!invalidSlug.seoSlug?'Məhsul ünvanı boşdur.':'Bu məhsul ünvanı artıq istifadə olunur.');input.reportValidity();input.focus();return;
+  }
 
   const spotify = state.data.products.find((product) => product.id === "spotify");
   if (spotify && !validHttpsUrl(spotify.spotifyPasswordResetUrl)) {
@@ -1042,6 +1057,7 @@ function updateProductSeoSlug(showWarning = false) {
   const product = selectedProduct();
   const input = $("productSeoSlug");
   if (!product || !input) return;
+  input.setCustomValidity("");
   const original = input.value;
   const cleaned = productUrlSlug(original);
   input.value = cleaned;
@@ -1506,6 +1522,7 @@ $("addProductBtn").addEventListener("click", () => {
     <div class="modalGrid">
       <label>Ad<input id="newProductTitle"></label>
       <label>ID<input id="newProductId"></label>
+      <label>Səhifə ünvanı<input id="newProductSlug" placeholder="mehsul-adi"></label>
       <label>Şəkil seç<input id="newProductImage" type="file" accept="image/png,image/jpeg,image/webp"></label>
     </div>
   `, "Əlavə et", async () => {
@@ -1513,6 +1530,8 @@ $("addProductBtn").addEventListener("click", () => {
     const id = slug($("newProductId").value || title);
     if (!title || !id) return toast("Ad və ID tələb olunur.", "bad");
     if (state.data.products.some((product) => product.id === id)) return toast("Bu ID artıq var.", "bad");
+    const proposedSlug=productUrlSlug($("newProductSlug").value||uniqueProductSlug(title));
+    if (!proposedSlug || state.data.products.some(p=>p.seoSlug===proposedSlug)) { $('newProductSlug').setCustomValidity('Boş və ya təkrar məhsul ünvanı.');$('newProductSlug').reportValidity();return; }
     const imageFile = $("newProductImage").files[0];
     state.data.products.push(ensureProduct({
       active: false,
@@ -1523,7 +1542,7 @@ $("addProductBtn").addEventListener("click", () => {
       currency: "₼",
       title,
       badge: "Premium",
-      seoSlug: productUrlSlug(title),
+      seoSlug: productUrlSlug($("newProductSlug").value || uniqueProductSlug(title)),
       seoTitle: "",
       seoDescription: "",
       seoH1: title,
@@ -1542,6 +1561,9 @@ $("addProductBtn").addEventListener("click", () => {
     if (imageFile) await uploadProductImage(imageFile);
   });
   const titleInput = $("newProductTitle"), idInput = $("newProductId");
+  const slugInput=$('newProductSlug');let customSlug=false;
+  slugInput.addEventListener('input',()=>{slugInput.setCustomValidity('');customSlug=slugInput.value.trim()!=='';});
+  titleInput.addEventListener('input',()=>{if(!customSlug)slugInput.value=uniqueProductSlug(titleInput.value);});
   let customId = false;
   idInput.addEventListener("input", () => { customId = idInput.value.trim() !== ""; });
   titleInput.addEventListener("input", () => {

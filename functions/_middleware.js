@@ -295,7 +295,7 @@ export async function onRequest(context) {
     return new Response(withModuleRecovery(await response.text(),url.href),{status:response.status,headers});
   }
   // Do not expose generated source documents as independently indexable URLs.
-  if(pathname==='/index.html'||pathname==='/mehsul.page'||/^\/mehsul\/[a-z0-9-]+\.page$/.test(pathname)){
+  if(pathname==='/index.html'||pathname==='/mehsul.page'||/^\/(?:mehsul|kateqoriya)\/[a-z0-9-]+\.page$/.test(pathname)){
     const target=new URL(url);target.pathname=pathname==='/index.html'?'/':pathname.replace(/\.page$/,'');
     return Response.redirect(target.href,301);
   }
@@ -334,6 +334,12 @@ export async function onRequest(context) {
 
   if(/^\/mehsul\/epinby-3436\/?$/.test(pathname)){
     const destination=new URL(request.url);destination.pathname='/mehsul/pubg-mobile';return Response.redirect(destination.href,301);
+  }
+  const categoryRoute=pathname.match(/^\/kateqoriya\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/);
+  if(categoryRoute){
+    const path='/kateqoriya/'+categoryRoute[1];if(pathname!==path){const target=new URL(url);target.pathname=path;return Response.redirect(target.href,301);}
+    const asset=new URL(url);asset.pathname=path+'.page';const response=await context.next(new Request(asset,request));if(!response.ok)return response;
+    const headers=new Headers(response.headers);headers.set('Content-Type','text/html; charset=utf-8');return new Response(withSeoScripts(await response.text()),{status:response.status,headers});
   }
   const productRoute = pathname.match(/^\/mehsul\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/);
   if (productRoute) {

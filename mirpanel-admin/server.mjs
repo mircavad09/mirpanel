@@ -16,7 +16,7 @@ import http from "node:http";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
-import { extractAdminState, mergeAdminPayload, normalizeAdminPayload, patchAppSource } from "./core.mjs";
+import { extractAdminState, mergeAdminPayload, normalizeAdminPayload, patchAppSource, validateProductUrls } from "./core.mjs";
 import {decodeGithubFile} from './github-file.mjs';
 import {createApiIntegrations} from './api-integrations.mjs';
 import {createPaymentSecurity} from './payment-security.mjs';
@@ -606,6 +606,7 @@ async function getBranchHead() {
 }
 
 async function prepareEditorChange(body, current) {
+  validateProductUrls(body.data);
   const latest = extractAdminState(current.source);
   let base = latest;
   if (body.baseSha !== current.sha) {
@@ -1230,6 +1231,7 @@ async function handleApi(request, response) {
     product.banner = structuredClone(body.banner);
     draftData.cms ||= {};
     if (Array.isArray(body.media)) draftData.cms.media = structuredClone(body.media);
+    validateProductUrls(draftData);
     const normalized = normalizeAdminPayload(mergeAdminPayload(publishedData, draftData));
     session.draft = {
       baseSha: body.baseSha,
@@ -1367,7 +1369,7 @@ async function handleApi(request, response) {
     const files = new Map([
       ["app.js", patched],
       ["index.html", patchedIndex],
-      ["sitemap.xml", buildSitemap(adminData.products, adminData.siteSections, new Date(), adminData.cms)],
+      ["sitemap.xml", buildSitemap(adminData.products, adminData.siteSections, new Date(), adminData.cms, adminData.categories)],
       ["_redirects", buildRedirects(adminData.products, adminData.siteSections, previousData)],
       ...productPages,
       ...productListing,
@@ -1813,6 +1815,7 @@ const server = http.createServer(async (request, response) => {
     console.error(error);
     return json(response, error.status || 500, {
       error: error.message || "Server xətası.",
+      ...(error.code==='PRODUCT_URL_INVALID'?{code:error.code,field:error.field,productId:error.productId}:{}),
       ...(error.code === "GITHUB_ACCESS_FAILED" || error.code === "GITHUB_UPSTREAM_ERROR" ? { code: error.code } : {})
     });
   }

@@ -189,7 +189,7 @@ export function removedInfoPagePaths(previousSiteSections = {}, nextSiteSections
     .map((slug) => slug);
 }
 
-export function generateSitemap(products = [], siteSections = {}, date = new Date(), cms = {}) {
+export function generateSitemap(products = [], siteSections = {}, date = new Date(), cms = {}, categories = []) {
   const urls = new Map();
   const add = (path, changefreq, priority, updatedAt) => {
     const url = `${SITE_URL}${path}`;
@@ -213,6 +213,7 @@ export function generateSitemap(products = [], siteSections = {}, date = new Dat
     }
   }
 
+  for(const category of categories)if(category.active!==false&&category.seoSlug&&products.some(p=>p.active!==false&&p.category===category.key))add('/kateqoriya/'+category.seoSlug,'weekly','0.7');
   const entries = [...urls].map(([url, meta]) =>
     `  <url><loc>${escapeXml(url)}</loc>${meta.lastmod?`<lastmod>${meta.lastmod}</lastmod>`:''}<changefreq>${meta.changefreq}</changefreq><priority>${meta.priority}</priority></url>`
   );
@@ -342,14 +343,14 @@ export function generateProductListingPageFiles(products = [], siteSections = {}
   const active = activeProductsWithSlugs(products);
   const canonical = `${SITE_URL}/mehsul`;
   let cards = renderCatalogCards(active);
-  const categories=[...new Set(active.map(({product})=>product.category).filter(Boolean))];
+  const categories=[...new Set([...active.map(({product})=>product.category).filter(Boolean),...categoryConfig.filter(c=>c.active!==false&&c.seoSlug).map(c=>c.key)])];
   const labels={film:'Film və serial',video:'Video və VPN',meeting:'Onlayn görüş',musiqi:'Musiqi',ai:'Süni intellekt',dizayn:'Dizayn','epinby-games':'Oyun məhsulları','sosial-media':'Sosial media'};
   for(const category of categories){
-    const first=active.find(({product})=>product.category===category).product;
+    const first=active.find(({product})=>product.category===category)?.product;if(!first)continue;
     cards=cards.replace(`data-product-id="${escapeAttribute(first.id)}"`,`id="category-${seoSlug(category)}" data-product-id="${escapeAttribute(first.id)}"`);
   }
   Object.assign(labels,Object.fromEntries(categoryConfig.map(c=>[c.key,c.name])));
-  const categoryLinks='<nav aria-label="Məhsul kateqoriyaları" style="display:flex;flex-wrap:wrap;gap:8px;margin:16px 0">'+categories.map(c=>`<a href="/mehsul?category=${encodeURIComponent(c)}" data-catalog-category="${escapeAttribute(c)}" style="padding:8px">${escapeHtml(labels[c]||c)}</a>`).join('')+'</nav>';
+  const categoryLinks='<nav aria-label="Məhsul kateqoriyaları" style="display:flex;flex-wrap:wrap;gap:8px;margin:16px 0">'+categories.map(c=>`<a href="${categoryConfig.find(x=>x.key===c)?.seoSlug?'/kateqoriya/'+categoryConfig.find(x=>x.key===c).seoSlug:'/mehsul?category='+encodeURIComponent(c)}" data-catalog-category="${escapeAttribute(c)}" style="padding:8px">${escapeHtml(labels[c]||c)}</a>`).join('')+'</nav>';
   const structuredData = safeJson({
     "@context": "https://schema.org",
     "@graph": [
@@ -379,7 +380,15 @@ export function generateProductListingPageFiles(products = [], siteSections = {}
   const html = `<!DOCTYPE html>
 <html lang="az"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"><title>Premium rəqəmsal məhsullar | Mirpanel</title><meta name="description" content="Mirpanel-də bütün aktiv premium rəqəmsal məhsulların planlarını və cari qiymətlərini bir siyahıda nəzərdən keçirin."><meta name="robots" content="index, follow"><link rel="canonical" href="${canonical}"><meta property="og:type" content="website"><meta property="og:title" content="Premium rəqəmsal məhsullar | Mirpanel"><meta property="og:description" content="Mirpanel-də bütün aktiv premium rəqəmsal məhsulların planlarını və cari qiymətlərini bir siyahıda nəzərdən keçirin."><meta property="og:url" content="${canonical}"><meta property="og:image" content="${SITE_URL}/assets/logo.png"><link rel="stylesheet" href="/style.css?v=20260805-shared-header-1"><link rel="stylesheet" href="/product-page.css?v=sales-threshold-20261129-v1"><link rel="stylesheet" href="/site-header.css?v=20260902-controls-removed-1"><link rel="stylesheet" href="/splash.css?v=20260903-1"><link rel="icon" href="/assets/logo.png"><script type="application/ld+json">${structuredData}</script></head>
 <body class="product-page-document">${renderSplashMarkup()}${renderSharedHeader(siteSections, "products")}<main class="wrap" role="main"><nav class="product-page-breadcrumb" aria-label="Breadcrumb"><a href="/">Ana səhifə</a><span aria-hidden="true">›</span><span aria-current="page">Məhsullar</span></nav><h1>Premium rəqəmsal məhsullar</h1><div class="grid" aria-live="polite">${cards}</div></main><footer class="product-page-footer">${renderCmsFooter(cms)}</footer><script src="/site-header.js?v=seller-pricing-1"></script></body></html>`;
-  return new Map([["mehsul.page", applyCmsBrandAndNav(html.replace('</h1>','</h1>'+categoryLinks).replace('class="grid"','class="grid catalog-grid"').replace('</head>','<link rel="stylesheet" href="/catalog-card.css?v=stock-cards-20261201"></head>').replace('</body>', '<script type="application/json" id="catalogCartProducts">'+safeJson(active.map(({product})=>product))+'</script><script src="/catalog-card.js?v=tokens-1"></script><script src="/catalog-listing.js?v=stock-cards-20261201"></script><script src="/display-labels.js?v=20261021"></script></body>'), cms, "products")]]);
+  const files = new Map([["mehsul.page", applyCmsBrandAndNav(html.replace('</h1>','</h1>'+categoryLinks).replace('class="grid"','class="grid catalog-grid"').replace('</head>','<link rel="stylesheet" href="/catalog-card.css?v=stock-cards-20261201"></head>').replace('</body>', '<script type="application/json" id="catalogCartProducts">'+safeJson(active.map(({product})=>product))+'</script><script src="/catalog-card.js?v=tokens-1"></script><script src="/catalog-listing.js?v=stock-cards-20261201"></script><script src="/display-labels.js?v=20261021"></script></body>'), cms, "products")]]);
+  for(const category of categoryConfig.filter(c=>c.active!==false&&c.seoSlug)) {
+    const members=active.filter(({product})=>product.category===category.key);
+    const url=SITE_URL+'/kateqoriya/'+category.seoSlug,title=category.seoTitle||category.name+' | MirPanel',description=category.seoDescription||category.name+' kateqoriyasının yayımlanmış məhsulları.';
+    const schema={'@context':'https://schema.org','@graph':[{'@type':'CollectionPage',name:category.name,url,description,mainEntity:{'@type':'ItemList',itemListElement:members.map(({product,slug},i)=>({'@type':'ListItem',position:i+1,name:product.title,url:SITE_URL+productCanonicalPath(slug)}))}},{'@type':'BreadcrumbList',itemListElement:[{'@type':'ListItem',position:1,name:'Ana səhifə',item:SITE_URL+'/'},{'@type':'ListItem',position:2,name:category.name,item:url}]}]};
+    const document=`<!doctype html><html lang="az"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><meta name="description" content="${escapeAttribute(description)}"><meta name="robots" content="${members.length?'index':'noindex'}, follow"><link rel="canonical" href="${url}"><meta property="og:title" content="${escapeAttribute(title)}"><meta property="og:description" content="${escapeAttribute(description)}"><meta property="og:url" content="${url}"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/site-header.css"><link rel="stylesheet" href="/catalog-card.css"><script type="application/ld+json">${safeJson(schema)}</script></head><body>${renderSharedHeader(siteSections,'products')}<main class="wrap"><nav aria-label="Breadcrumb"><a href="/mehsul">Məhsullar</a> › ${escapeHtml(category.name)}</nav><h1>${escapeHtml(category.name)}</h1><p>${escapeHtml(description)}</p>${members.length?'<div class="grid catalog-grid">'+renderCatalogCards(members)+'</div>':'<p>Hazırda yayımlanmış məhsul yoxdur.</p>'}</main>${renderCmsFooter(cms)}<script src="/site-header.js?v=seller-pricing-1"></script></body></html>`;
+    files.set('kateqoriya/'+category.seoSlug+'.page',document);
+  }
+  return files;
 }
 
 export function generateProductPageHtml(product, slug, activeProducts, siteSections = {}, cms = {}, content = {}) {
@@ -1215,11 +1224,11 @@ function renderPurchaseGuidance(product){
   const fields=[...new Set([...(product.formFields||[]),...plans.flatMap(p=>p.supplier?.fields||p.formFields||[])].filter(f=>f.enabled!==false&&f.active!==false).map(f=>cleanText(f.label)).filter(Boolean))];
  return `<h3>Giriş və təhvil qaydası</h3><p>${escapeHtml(copy.usage)}</p>
  <p>${fields.length?'Sifariş formasındakı məlumat sahələri: '+escapeHtml(fields.join(', '))+'.':'Əlavə məlumat tələb olunarsa seçilən paketin sifariş formasında göstərilir.'} Şəxsi giriş məlumatlarını yalnız sifariş formasında daxil edin, açıq qrup söhbətində paylaşmayın.</p>
- <p>Ödənişin təsdiqi ilə təhvilin tamamlanması ayrı mərhələlərdir. Hazır hesab və ya aktivləşdirmə vəziyyətini <a href="/profil?tab=sifarislerim">Sifarişlərim</a> bölməsindən izləyin. Məhsula aid Təlimat təhvil məlumatları ilə birlikdə açılır.</p>
+ <p>Ödənişin təsdiqi ilə təhvilin tamamlanması ayrı mərhələlərdir. Təqdimatın vəziyyətini <a href="/profil?tab=sifarislerim">Sifarişlərim</a> bölməsindən izləyin. Məhsula aid Təlimat təhvil məlumatları ilə birlikdə açılır.</p>
  <h3>Paket zəmanəti və istifadə şərtləri</h3>
  ${warranties.length?`<ul>${warranties.map(([p,w])=>`<li>${escapeHtml(p)}: ${escapeHtml(w)}</li>`).join('')}</ul>`:'<p>Bu məhsulun paketlərində ayrıca zəmanət müddəti göstərilməyib. Ödənişdən əvvəl operatorla dəqiqləşdirin; əlavə zəmanət vədi verilmir.</p>'}
  <p>Ümumi <a href="/sertler">sifariş və istifadə şərtlərini</a> oxuyun. Sualınız varsa <a href="/elaqe">MirPanel ilə əlaqə saxlayın</a>. MirPanel bu xidmətlərin rəsmi saytı deyil; rəsmi tərəfdaşlıq iddiası edilmir.</p>
- <h3>Alış addımları</h3><ol><li>Bu səhifədə paket və müddəti seçin.</li><li>“İndi al” düyməsi ilə tələb olunan məlumatları və hesab uyğunluğunu yoxlayın.</li><li>Yekun AZN qiymətini təsdiqləyərək saytda ödənişi tamamlayın.</li><li>Təhvil vəziyyətini və giriş təlimatını Sifarişlərimdən açın.</li></ol>
+ <h3>Alış addımları</h3><ol><li>Bu səhifədə ${plans.some(p=>planMetrics(p).months)?'paket və müddəti':'paketi'} seçin.</li><li>“İndi al” düyməsi ilə tələb olunan məlumatları və hesab uyğunluğunu yoxlayın.</li><li>Yekun AZN qiymətini təsdiqləyərək saytda ödənişi tamamlayın.</li><li>Təhvil vəziyyətini və giriş təlimatını Sifarişlərimdən açın.</li></ol>
  <p><a href="/mehsul#category-${seoSlug(product.category)}">Bu kateqoriyadakı məhsullara baxın</a> · <a href="/mehsul">Bütün məhsullar</a>.</p>`;
 }
 

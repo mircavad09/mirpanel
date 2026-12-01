@@ -939,6 +939,9 @@ export function normalizeAdminPayload(payload = {}) {
         name: String(category.name || category.label || "").trim(),
         order: Number.isFinite(Number(category.order)) ? Number(category.order) : index + 1,
         active: category.active !== false,
+        ...(category.seoSlug?{seoSlug:normalizeSeoSlug(category.seoSlug)}:{}),
+        ...(category.seoTitle?{seoTitle:cleanText(category.seoTitle,"",200)}:{}),
+        ...(category.seoDescription?{seoDescription:cleanText(category.seoDescription,"",500)}:{}),
         icon: SAFE_ICONS.has(category.icon) ? category.icon : "products"
       }))
     : [];
@@ -1309,4 +1312,17 @@ export function patchAppSource(source, payload) {
   next = replaceObjectDeclaration(next, CMS_MARKER, admin.cms, SITE_SECTIONS_MARKER);
 
   return patchRuntimeHooks(next);
+}
+
+// Validate submitted URL fields without making legacy drafts unreadable.
+export function validateProductUrls(data) {
+ const categorySlugs=new Set();
+ for(const c of data.categories||[])if(c.seoSlug){if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(c.seoSlug)||categorySlugs.has(c.seoSlug))throw Object.assign(Error('Kateqoriya ünvanı etibarsızdır və ya təkrarlanır: '+c.key),{status:400});categorySlugs.add(c.seoSlug);}
+ const owners=new Map();
+ for(const p of data.products||[]) {
+  const value=String(p.seoSlug||'');
+  let message=!value?'Məhsul ünvanı boşdur.':! /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)?'Yalnız kiçik latın hərfləri, rəqəm və tire istifadə edin.':owners.has(value)?'Bu ünvan artıq '+owners.get(value)+' məhsuluna aiddir.':'';
+  if(message)throw Object.assign(Error(p.id+': SEO ünvanı — '+message),{status:400,code:'PRODUCT_URL_INVALID',productId:p.id,field:'seoSlug'});
+  owners.set(value,p.id);
+ }
 }
