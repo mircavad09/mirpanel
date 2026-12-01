@@ -183,3 +183,7 @@
 #pp-plans-container .inventory-plan-badge:before{content:"";width:7px;height:7px;border-radius:50%;background:#ff5b5b;flex-shrink:0}
 #pp-plans-container .inventory-plan-count{grid-column:1/-1;font-size:11px;line-height:1.3;color:#ddd}
 #pp-plans-container [data-inventory-plan][hidden]{display:none!important}
+#productPageView .inventory-loading::before{content:''!important;display:inline-block!important;width:11px;height:11px;box-sizing:border-box;margin-right:5px;border:2px solid #796c3b;border-top-color:#ffda46;border-radius:50%;vertical-align:-1px;animation:inventory-spin .8s linear infinite;background:none!important;clip-path:none!important}
+#productPageView .inventory-loading{color:#e4cf83!important;background:transparent!important;border-color:transparent!important}
+@keyframes inventory-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#productPageView .inventory-loading::before{animation:none}}

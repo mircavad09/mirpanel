@@ -494,7 +494,7 @@ export function generateProductPageHtml(product, slug, activeProducts, siteSecti
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Poppins:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/style.css?v=20260804-mobile-nav-2">
   <link rel="stylesheet" href="/premium-compact-glow.css?v=20260804-mobile-layout-1">
-  <link rel="stylesheet" href="/stock-display-fix.css?v=stock-unified-20261024-2">
+  <link rel="stylesheet" href="/stock-display-fix.css?v=stock-loading-20261201">
   <link rel="stylesheet" href="/mobile-detail-unified.css?v=20260705-premium-layout-1">
   <link rel="stylesheet" href="/product-page.css?v=compact-product-20261129-v3">
   <link rel="stylesheet" href="/payment-flow.css?v=checkout-cancel-proxy-20261026-1">
@@ -601,7 +601,7 @@ export function generateProductPageHtml(product, slug, activeProducts, siteSecti
   <script src="/app.js?v=image-alt-20261117-${createHash('sha256').update(JSON.stringify(activeProducts)).digest('hex').slice(0,16)}"></script>
   <script src="/payment-flow.js?v=order-delivery-20261108"></script>
   <script src="/order-confirmation.js?v=image-alt-20261117"></script>
-  <script src="/stock-display-fix.js?v=stock-cards-20261201"></script>
+  <script src="/stock-display-fix.js?v=stock-loading-20261201"></script>
   <script src="/product-page.js?v=compact-product-20261129-v3"></script>
   <script src="/site-header.js?v=seller-pricing-1"></script>
 </body>
@@ -1121,7 +1121,7 @@ export function patchHomeHeader(source, siteSections = {}, cms = {}) {
     .replace(/site-header\.css\?v=[^"']+/g, "site-header.css?v=20260902-controls-removed-1")
     .replace(/site-header\.js\?v=[^"']+/g, "site-header.js?v=seller-pricing-1")
     .replace(/order-confirmation\.js\?v=[^"']+/g, "order-confirmation.js?v=incident-recovery-1");
-  next = next.replace(/stock-display-fix\.js\?v=[^"']+/g, "stock-display-fix.js?v=stock-cards-20261201");
+  next = next.replace(/stock-display-fix\.js\?v=[^"']+/g, "stock-display-fix.js?v=stock-loading-20261201");
   return next;
 }
 

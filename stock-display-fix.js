@@ -3,7 +3,8 @@
   const {paintProductSales}=await import('/product-sales-display.mjs?v=checkpoint-14390-1');
   const {inventoryAvailability,supplierStockBadge}=await import('/inventory-availability.mjs?v=epinby-stock-20261201');
   const {packageDeliveryText,instantPlanIndices}=await import('/ready-delivery.mjs?v=epinby-stock-20261201');
-  const inventory = new Map();let inventoryTimer,homeSalesTimer,painting=false,inventoryDisplayValid=false,inventoryFailed=false;
+  const {withRequestSignal}=await import('/request-lifecycle.mjs?v=abort-compat-1');
+  const inventory = new Map();let inventoryTimer,homeSalesTimer,painting=false,inventoryDisplayValid=false,inventoryFailed=false,inventoryLoading=false;
   if(!document.querySelector('style[data-supplier-stock-style]')){
     const style=document.createElement('style');style.dataset.supplierStockStyle='';style.dataset.shellPersistent='';
     style.textContent='#pp-plans-container .pp-plan-label>.supplier-stock-unavailable{display:inline-flex;grid-column:1/-1;grid-row:2;justify-self:start;align-self:center;max-width:calc(100% - 23px);margin:0 0 0 23px;padding:1px 5px;font-size:11px;line-height:14px;overflow-wrap:anywhere}#pp-plans-container .supplier-stock-unavailable[data-supplier-state="unknown"]{color:#f4ce66}';
@@ -45,6 +46,7 @@
   // Homepage only: the exact starting-price plan represented by the card.
   // Never aggregate unrelated plan pools, or display a synthetic fail-closed zero.
   function homeStockBadgeData(product,homepage=true,exactIndex) {
+    if(homepage)return null;
     const badge=cardStockBadgeData(product,homepage,exactIndex);
     // Homepage presentation only; inventory and catalog availability stay unchanged.
     const index=exactIndex??(product.plans||[]).findIndex(plan=>Number(plan.price)===minPrice(product));
@@ -245,7 +247,7 @@
     });
   }
   // Unknown inventory never enables purchase controls; server quote checks remain authoritative.
-  function canOpenOrder(product,index){const state=stateFor(product),plan=state.plans.find(p=>p.planKey===String(index));return product.active!==false&&!state.salesDisabled&&plan?.active===true&&!state.unavailable&&plan.canOrder===true;}
+  function canOpenOrder(product,index){const state=stateFor(product),plan=state.plans.find(p=>p.planKey===String(index));return !inventoryLoading&&!inventoryFailed&&product.active!==false&&!state.salesDisabled&&plan?.active===true&&!state.unavailable&&plan.canOrder===true;}
   function deliveryFor(product,index){
     const state=stateFor(product);
     return packageDeliveryText(product,index,state.plans[index],{unavailable:state.unavailable||inventoryFailed});
@@ -273,11 +275,12 @@
     if(painting)return;painting=true;
     try{
       let notice=document.getElementById('inventoryServiceStatus');
-      if(inventoryFailed&&!notice){const target=document.querySelector('#grid,main .grid,.product-page-body,#pp-plans-container');if(target){
+      const onHome=location.pathname==='/',failed=!inventoryLoading&&(inventoryFailed||(typeof currentProduct!=='undefined'&&currentProduct&&stateFor(currentProduct).plans.some(p=>p.supplierStock?.status==='unknown')));
+      if(failed&&!onHome&&!notice){const target=document.querySelector('.product-page-body,#pp-plans-container');if(target){
         notice=document.createElement('div');notice.id='inventoryServiceStatus';notice.setAttribute('role','status');notice.style.cssText='padding:12px;border:1px solid #66552c;border-radius:12px;background:#211c10;color:#f4d783;font-size:14px;line-height:1.5;overflow-wrap:anywhere';
-        const label=document.createElement('span'),retry=document.createElement('button');label.textContent='Stok məlumatı hazırda alınmır. ';retry.type='button';retry.textContent='Yenidən cəhd et';retry.style.cssText='margin-left:8px;min-height:36px;padding:4px 10px;border:1px solid #8d7c33;border-radius:8px;background:#282315;color:#ffe875;cursor:pointer';retry.onclick=async()=>{retry.disabled=true;try{await refreshInventory();}finally{retry.disabled=false;}};notice.append(label,retry);const actions=document.querySelector('#productPageView .product-page-actions');if(actions){notice.style.order='10';actions.after(notice);}else target.before(notice);
+        const label=document.createElement('span'),retry=document.createElement('button');label.textContent='Stok yoxlaması alınmadı. ';retry.type='button';retry.textContent='Yenidən yoxla';retry.style.cssText='margin-left:8px;min-height:36px;padding:4px 10px;border:1px solid #8d7c33;border-radius:8px;background:#282315;color:#ffe875;cursor:pointer';retry.onclick=async()=>{retry.disabled=true;try{await refreshInventory({force:true});}finally{retry.disabled=false;}};notice.append(label,retry);const actions=document.querySelector('#productPageView .product-page-actions');if(actions){notice.style.order='10';actions.after(notice);}else target.before(notice);
       }}
-      if(notice&&!inventoryFailed)notice.remove();
+      if(notice&&(!failed||onHome))notice.remove();
 
       for(const product of (typeof DATA!=='undefined'?DATA.products:[])){
         const state=stateFor(product);
@@ -285,7 +288,7 @@
         document.querySelectorAll('.homeProductCard[data-product-id]').forEach(card=>{
           if(card.dataset.productId!==product.id)return;
           const exact=card.dataset.instantPlan===undefined?undefined:Number(card.dataset.instantPlan);
-          const badge=homeStockBadgeData(product,!!card.closest('#homePageView #grid'),exact);let line=card.querySelector('.cardStockLine');
+          const badge=homeStockBadgeData(product,!!card.closest('#homePageView'),exact);let line=card.querySelector('.cardStockLine');
           if(!badge)line?.remove();
           else{
             if(!line){line=document.createElement('div');line.className='cardStockLine';card.querySelector('.pad').append(line);}
@@ -318,12 +321,12 @@
       const product=typeof currentProduct!=='undefined'?currentProduct:null;if(!product)return;
       const state=stateFor(product),rows=[...document.querySelectorAll('#pp-plans-container .pp-plan-label')];
       let index=typeof currentPlanIdx==='number'?currentPlanIdx:0;
-      if(!state.unavailable&&!state.plans[index]?.canOrder){const next=state.plans.findIndex(p=>p.canOrder);if(next>=0&&rows[next]){currentPlanIdx=next;rows[next].click();index=next;}else if(next<0&&index!==-1){currentPlanIdx=-1;index=-1;rows.forEach(row=>{row.classList.remove('active');row.setAttribute('aria-checked','false');});document.getElementById('pp-plans-container')?.dispatchEvent(new Event('mirpanel:plan-selection-cleared'));}}
+      if(!inventoryLoading&&!inventoryFailed&&!state.unavailable&&!state.plans[index]?.canOrder&&state.plans[index]?.supplierStock?.status!=='unknown'){const next=state.plans.findIndex(p=>p.canOrder);if(next>=0&&rows[next]){currentPlanIdx=next;rows[next].click();index=next;}else if(next<0&&index!==-1){currentPlanIdx=-1;index=-1;rows.forEach(row=>{row.classList.remove('active');row.setAttribute('aria-checked','false');});document.getElementById('pp-plans-container')?.dispatchEvent(new Event('mirpanel:plan-selection-cleared'));}}
       const canOrder=state.plans[index]?.canOrder===true,canOpen=canOpenOrder(product,index);
       const button=document.getElementById('pp-order-btn');if(button){button.disabled=!canOpen;button.classList.toggle('disabled',!canOpen);button.title=state.salesDisabled?'Stokda yoxdur':state.unavailable?(inventoryFailed?'Müvəqqəti əlçatan deyil':'Stok yoxlanılır…'):canOrder?'':'Stokda yoxdur';}
       const add=document.getElementById('cartAddProduct');
       if(add)add.disabled=!canOpen;
-      document.querySelectorAll('.product-page-status').forEach(el=>{el.textContent=state.salesDisabled?'Stokda yoxdur':state.unavailable?'Stok məlumatı alınır':state.canOrder?'Mövcuddur':state.plans.some(p=>p.supplierStock?.status==='unknown')?'Stok yoxlanıla bilmir':state.plans.some(p=>p.supplierStock?.status==='out')?'Stokda bitib':'Stokda yoxdur';el.classList.toggle('is-out',state.salesDisabled||!state.unavailable&&!state.canOrder);});
+      document.querySelectorAll('.product-page-status').forEach(el=>{el.textContent=inventoryLoading?'Stok yoxlanılır…':inventoryFailed?'Stok yoxlaması alınmadı':state.salesDisabled?'Stokda yoxdur':state.unavailable?'Stok məlumatı alınır':state.canOrder?'Mövcuddur':state.plans.some(p=>p.supplierStock?.status==='unknown')?'Stok yoxlaması alınmadı':state.plans.some(p=>p.supplierStock?.status==='out')?'Stokda bitib':'Stokda yoxdur';el.classList.toggle('inventory-loading',inventoryLoading);el.classList.toggle('is-out',!inventoryLoading&&(state.salesDisabled||!state.unavailable&&!state.canOrder));});
       rows.forEach((row,i)=>{
         const selected=i===index;
         const meta=row.querySelector('.pp-plan-meta');
@@ -331,53 +334,59 @@
         row.setAttribute('aria-expanded',String(selected));
         const plan=state.plans[i],unknown=plan?.supplierStock?.status==='unknown',out=!unknown&&!state.unavailable&&!inventoryFailed&&!plan?.canOrder;row.setAttribute('aria-disabled',String(out||unknown));row.tabIndex=out||unknown?-1:i===index?0:-1;
         const stock=row.querySelector('[data-plan-stock]');
-        const showCount=!unknown&&!state.unavailable && !inventoryFailed && !state.salesDisabled && (!plan?.supplierStock||Number.isSafeInteger(plan.supplierStock.count)) && (plan?.tracked||Number.isSafeInteger(plan?.supplierStock?.count)) && Number.isSafeInteger(plan.available)
+        const showCount=!inventoryLoading&&!unknown&&!state.unavailable && !inventoryFailed && !state.salesDisabled && (!plan?.supplierStock||Number.isSafeInteger(plan.supplierStock.count)) && (plan?.tracked||Number.isSafeInteger(plan?.supplierStock?.count)) && Number.isSafeInteger(plan.available)
           && product.plans[i]?.stockVisibility!=='hide';
         if(stock){
           stock.hidden=!showCount;
-          const label=showCount?(plan.supplierStock?supplierStockBadge(plan.supplierStock).text:`${plan.available} stokda`):'';
+          const label=showCount?(plan.supplierStock?supplierStockBadge(plan.supplierStock).text.replace(/^●\s*/,''):`${plan.available} stokda`):'';
           if(stock.textContent!==label)stock.textContent=label;
         }
         let line=row.querySelector('[data-inventory-plan]');
         if(!line){line=document.createElement('span');line.dataset.inventoryPlan='';row.append(line);}
         line.className=out?'mpStockBadge cardStockBadge out inventory-plan-badge':'plan-fact plan-fact-stock inventory-plan-count';
-        const supplierUnavailable=!!plan?.supplierStock&&(out||unknown);
+        const supplierUnavailable=!!plan?.supplierStock&&(out||unknown)||inventoryLoading||inventoryFailed;
         line.classList.toggle('supplier-stock-unavailable',supplierUnavailable);
-        if(supplierUnavailable){line.dataset.supplierState=plan.supplierStock.status;if(line.parentElement!==row)row.append(line);}
+        if(supplierUnavailable){line.dataset.supplierState=plan?.supplierStock?.status||'unknown';if(line.parentElement!==row)row.append(line);}
         else if(plan?.supplierStock&&line.parentElement===row&&meta)meta.prepend(line);
         const supplierBadge=plan?.supplierStock?supplierStockBadge(plan.supplierStock):null;
-        line.textContent=unknown?'Stok yoxlanıla bilmir':out?(plan?.supplierStock?.status==='out'?'Stokda bitib':'Stokda yoxdur'):supplierBadge?.text||(!stock&&showCount?`${plan.available} stokda`:'');
-        line.hidden=!unknown&&!out&&(supplierBadge?!!stock&&showCount:!!stock||!showCount);
+        line.textContent=inventoryLoading?'Stok yoxlanılır…':inventoryFailed||unknown?'Stok yoxlaması alınmadı':out?(plan?.supplierStock?.status==='out'?'Stokda bitib':'Stokda yoxdur'):supplierBadge?.text.replace(/^●\s*/,'')||(!stock&&showCount?`${plan.available} stokda`:'');
+        line.classList.toggle('inventory-loading',inventoryLoading);line.setAttribute('aria-busy',String(inventoryLoading));
+        line.hidden=inventoryLoading?!selected:inventoryFailed?false:!unknown&&!out&&(supplierBadge?!!stock&&showCount:!!stock||!showCount);
       });
       paintDelivery(product,rows,index);
     }finally{painting=false;}
   }
   let inventoryRequest=null,inventoryController=null,retryTimer=null,revision=0,failures=0,disposed=false;
   const activeRoute=()=>!window.MirpanelNavigation||['/','/mehsul'].includes(location.pathname)||location.pathname.startsWith('/mehsul/');
-  function scheduleInventory(){if(window.MirpanelRecovery||failures>3)return;clearTimeout(retryTimer);if(!document.hidden&&activeRoute()&&!disposed){const delay=Math.min(30000,3000*2**Math.min(failures-1,5));retryTimer=setTimeout(()=>void refreshInventory(),Math.round(delay*(.8+Math.random()*.4)));}}
-  function cancelInventory(){revision++;inventoryController?.abort();inventoryController=null;inventoryRequest=null;clearTimeout(retryTimer);}
+  function cancelInventory(){revision++;inventoryController?.abort();inventoryController=null;inventoryRequest=null;inventoryLoading=false;clearTimeout(retryTimer);}
   function refreshInventory({force=false}={}){
     if(disposed||!activeRoute()||document.hidden)return Promise.resolve(false);
     if(inventoryRequest&&!force)return inventoryRequest;
     if(force)cancelInventory();clearTimeout(retryTimer);
-    const run=++revision,controller=inventoryController=new AbortController(),timeout=window.MirpanelRecovery?null:setTimeout(()=>controller.abort(),25000);
+    const run=++revision,controller=inventoryController=new AbortController();inventoryLoading=true;paintInventory();
     const pending=(async()=>{
       try{
-        const base=window.MIRPANEL_PAYMENT_API||'https://mirpanel-frankfurt.onrender.com',url=base+'/api/payments/inventory',early=window.mirpanelInitialInventory;delete window.mirpanelInitialInventory;
-        const initial=early?.url===url?await early.request.catch(()=>null):null;
-        if(run!==revision||disposed)return false;
-        // Consume a successful prefetch once; do not discard it after one second.
-        const response=initial?.response?.ok?initial.response:await (window.MirpanelRecovery?.read||fetch)(url,{cache:'no-store',signal:controller.signal});
-        if(!response.ok)throw Error('Inventory unavailable');const data=await response.json();if(!Array.isArray(data.products))throw Error('Invalid inventory');
+        const base=window.MIRPANEL_PAYMENT_API||location.origin,url=base+'/api/payments/inventory',early=window.mirpanelInitialInventory;delete window.mirpanelInitialInventory;
+        let data;
+        for(let attempt=0;attempt<3;attempt++){
+          try{data=await withRequestSignal([controller.signal],8000,async signal=>{
+            let stop;const initial=attempt===0&&early?.url===url?await Promise.race([early.request.catch(()=>null),new Promise(resolve=>{stop=()=>{early.controller?.abort();resolve(null);};signal.addEventListener('abort',stop,{once:true});})]).finally(()=>{if(stop)signal.removeEventListener('abort',stop);}):null;
+            const response=initial?.response?.ok?initial.response:await fetch(url,{cache:'no-store',signal});
+            if(!response.ok)throw Object.assign(Error('Inventory HTTP '+response.status),{status:response.status});
+            const value=await response.json();if(!Array.isArray(value.products))throw Error('Invalid inventory');return value;
+          });break;}catch(error){if(controller.signal.aborted||attempt===2||error.status&&![408,500,502,503,504].includes(error.status))throw error;
+            await new Promise((resolve,reject)=>{const stop=()=>{clearTimeout(timer);reject(error);},timer=setTimeout(()=>{controller.signal.removeEventListener('abort',stop);resolve();},[750,1500][attempt]);controller.signal.addEventListener('abort',stop,{once:true});});
+          }
+        }
         if(run!==revision||disposed)return false;
         inventory.clear();for(const row of data.products)inventory.set(row.productId,row);
-        inventoryDisplayValid=true;inventoryFailed=false;failures=0;paintInventory();if(window.mirpanelHomeInstant&&location.pathname==='/')renderGrid();return true;
+        inventoryDisplayValid=true;inventoryFailed=false;inventoryLoading=false;failures=0;paintInventory();if(window.mirpanelHomeInstant&&location.pathname==='/')renderGrid();return true;
       }catch(error){
         if(run!==revision||disposed)return false;
         // Keep the last confirmed snapshot on transient failures. Checkout still
         // checks price and stock atomically on the server.
-        inventoryFailed=true;failures++;paintInventory();if(window.mirpanelHomeInstant&&location.pathname==='/')renderGrid();scheduleInventory();return false;
-      }finally{clearTimeout(timeout);if(inventoryRequest===pending){inventoryRequest=null;inventoryController=null;}}
+        inventoryFailed=true;inventoryLoading=false;failures++;paintInventory();if(window.mirpanelHomeInstant&&location.pathname==='/')renderGrid();return false;
+      }finally{if(inventoryRequest===pending){inventoryRequest=null;inventoryController=null;}}
     })();inventoryRequest=pending;return pending;
   }
   function instantPlans(product){return instantPlanIndices(product,stateFor(product).plans,{valid:inventoryDisplayValid&&!inventoryFailed});}

@@ -1,0 +1,2 @@
+// Same-origin, bounded prefetch; no dependency on AbortSignal.timeout/any.
+export const inventoryPrefetchScript='<script>(()=>{const url=(window.MIRPANEL_PAYMENT_API||location.origin)+"/api/payments/inventory",controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);const request=fetch(url,{cache:"no-store",signal:controller.signal}).then(response=>({response,at:performance.now()})).finally(()=>clearTimeout(timer));request.catch(()=>{});window.mirpanelInitialInventory={url,request,controller};})();</script>';

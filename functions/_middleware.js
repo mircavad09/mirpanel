@@ -3,6 +3,7 @@ import {withModuleRecovery} from '../module-recovery.mjs';
 import {withStorefrontHead} from '../storefront-head.mjs';
 import {withSiteIdentity} from '../site-identity.mjs';
 import {fastProductImage} from './_fast-product-images.js';
+import {inventoryPrefetchScript} from '../inventory-prefetch.mjs';
 const STATIC_ASSET_RE = /\.(?:mjs|js|css|png|jpe?g|webp|svg|ico|gif|avif|xml|txt|json|webmanifest|map|woff2?|ttf|eot|pdf)$/i;
 
 const BASE_URL = "https://mirpanel.com";
@@ -247,6 +248,8 @@ function withSeoScripts(html,earlyProductLinks=false) {
   next=next.replace(/(href=["'])\/?home-sections\.css(?:\?[^"']*)?(["'])/g,'$1/home-sections.css?v=compact-shelves-2$2');
   next=next.replace(/(src=["'])\/?(catalog-listing|stock-display-fix)\.js(?:\?[^"']*)?(["'])/g,'$1/$2.js?v=stock-cards-20261201$3');
   next=next.replace(/(href=["'])\/?catalog-card\.css(?:\?[^"']*)?(["'])/g,'$1/catalog-card.css?v=stock-cards-20261201$2');
+  next=next.replace(/(src=["'])\/?stock-display-fix\.js(?:\?[^"']*)?(["'])/g,'$1/stock-display-fix.js?v=stock-loading-20261201$2');
+  next=next.replace(/(href=["'])\/?(stock-display-fix|home-product-cards)\.css(?:\?[^"']*)?(["'])/g,'$1/$2.css?v=stock-loading-20261201$3');
   return next;
 }
 
@@ -357,7 +360,7 @@ export async function onRequest(context) {
     let html = withSeoScripts(await response.text());
     html = html.replace(/(src=["'])\/?product-page\.js(?:\?[^"']*)?(["'])/g,'$1/product-page.js?v=sales-threshold-20261129-v1$2');
     html = html.replace(/(href=["'])\/?product-page\.css(?:\?[^"']*)?(["'])/g,'$1/product-page.css?v=sales-threshold-20261129-v1$2');
-    html = html.replace(/(<head\b[^>]*>)/i,'$1<script>(()=>{const url=(window.MIRPANEL_PAYMENT_API||"https://mirpanel-frankfurt.onrender.com")+"/api/payments/inventory";const request=fetch(url,{cache:"no-store",signal:AbortSignal.timeout(25000)}).then(response=>({response,at:performance.now()}));request.catch(()=>{});window.mirpanelInitialInventory={url,request};})();</script>');
+    html = html.replace(/(<head\b[^>]*>)/i,'$1'+inventoryPrefetchScript);
     html=stableProductActionsHTML(html);
     // The static order button must not accept an early click before the
     // current product and the real order handler have both initialized.

@@ -19,8 +19,8 @@
   --home-title-size: 14px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 44px;
-  grid-template-areas: "title title" "price action" "sales action" "stock stock";
-  grid-template-rows: calc(var(--home-title-size) * 2.5) 23px 15px 18px;
+  grid-template-areas: "title title" "price action" "sales action";
+  grid-template-rows: calc(var(--home-title-size) * 2.5) 23px 15px;
   align-content: start;
   align-items: start;
   gap: 2px 6px !important;
@@ -86,7 +86,7 @@
 @media (max-width: 767px) {
   #homePageView #grid .homeCardBody {
     --home-title-size: 11.5px;
-    grid-template-rows: calc(var(--home-title-size) * 2.5) 18px 13px 18px;
+    grid-template-rows: calc(var(--home-title-size) * 2.5) 18px 13px;
     gap: 2px 4px !important;
     padding: 7px !important;
   }
@@ -95,7 +95,7 @@
 /* The circle owns its border at every breakpoint and stays inside a 44px target. */
 #homePageView #grid :is(.homeCardAdd, .homeCardOrder) {
   grid-area: action;
-  grid-row: 2 / 5;
+  grid-row: 2 / 4;
   margin: 0;
   border: 1px solid #d9ad32;
   background: #111214;
@@ -189,3 +189,7 @@
   padding: 1px 5px;
   gap: 4px;
 }
+#homePageView #grid :is(.cardStockLine,.cardStockBadge,[data-inventory-plan],.inventory-loading){display:none!important}
+#homePageView #grid .homeCardBody{grid-template-areas:"title title" "price action" "sales action"!important;grid-template-rows:calc(var(--home-title-size) * 2.5) 23px 15px!important}
+#homePageView #grid :is(.homeCardAdd,.homeCardOrder){grid-row:2/4!important}
+@media(max-width:767px){#homePageView #grid .homeCardBody{grid-template-rows:calc(var(--home-title-size) * 2.5) 18px 13px!important}}
