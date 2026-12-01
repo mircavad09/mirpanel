@@ -59,3 +59,4 @@ body.profile-screen:has(#communityApp .account-codes){background:#0c0c0c}
 .account-codes .codes-voucher{grid-template-columns:45px minmax(0,1fr) 40px}
 .codes-voucher strong{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
 .codes-voucher button{min-width:40px;padding:6px;display:grid;place-items:center}
+.account-codes .codes-copy[hidden]{display:none!important}

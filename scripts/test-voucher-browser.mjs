@@ -24,6 +24,7 @@ for(const engine of [chromium,webkit])for(const width of [320,390,430,1440]){
  assert.equal(await p.locator('.browser-voucher-code').count(),4);assert.equal(await p.locator('[data-delivery="d0"]').evaluate(n=>n.closest('.browser-order-instructions').querySelector('h3').textContent),'Alınmış kodlar');
  assert.equal(await p.locator('[data-delivery="d3"]').evaluate(n=>n.closest('.browser-order-instructions').querySelector('h3').textContent),'Alınmış hesablar');
  await p.locator('[data-order-id="'+rows[0].id+'"] summary').click();
+ assert.equal(await p.locator('[data-delivery="d0"] [data-copy-delivery]').isVisible(),false);
  const copy=p.locator('[data-delivery="d0"] [data-copy-delivery-code="0"]');await copy.click();await p.waitForFunction(()=>window.copied!==undefined);assert.equal(await p.evaluate(()=>window.copied),fixtures[0].codes[0]);await p.waitForFunction(()=>document.querySelector('[data-delivery="d0"] [data-delivery-status]').textContent==='Kopyalandı');
  await p.evaluate(()=>window.failCopy=true);await copy.click();await p.waitForFunction(()=>document.querySelector('[data-delivery="d0"] [data-delivery-status]').textContent.includes('mümkün olmadı'));assert(!await p.evaluate(()=>window.bad));
  assert.equal(await p.locator('[data-delivery="d1"] pre').textContent(),fixtures[1].instructions);
