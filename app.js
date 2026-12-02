@@ -4449,7 +4449,7 @@ const DATA = {
       "seoRelatedKeywords": "",
       "seoKeywords": "",
       "seoContent": "",
-      "seoUpdatedAt": "2026-12-01T23:15:28.424Z",
+      "seoUpdatedAt": "2026-12-02T19:03:35.323Z",
       "seoIndex": true,
       "includeInSitemap": true,
       "seoOgTitle": "",
@@ -4539,11 +4539,12 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_884",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-884",
-          "label": "Elite Pass LV1-50 · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "label": "Pubg Mobile Elite Pass LV1-50",
           "months": 1,
-          "price": ""
+          "price": 10.5,
+          "regularPrice": 11.8
         },
         {
           "stockSignature": "d233f541e6ff165410413861417a99286672067a311a7bc9c60030da2f8cde49",
@@ -4586,11 +4587,12 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_883",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-883",
-          "label": "Elite Pass LV1-100 · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "label": "Pubg Mobile Elite Pass LV1-100",
           "months": 1,
-          "price": ""
+          "price": 20.79,
+          "regularPrice": 23.5
         },
         {
           "stockSignature": "b176f29f4cf59e95d43575c059b1b9f63d476e8a9f061d7d4a7d7590630b0e5f",
@@ -4633,58 +4635,12 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_885",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-885",
-          "label": "Elite Pass Plus LV1-100 · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "label": "Pubg Mobile Elite Pass Plus LV1-100",
           "months": 1,
-          "price": ""
-        },
-        {
-          "stockSignature": "4355c0a24c6b5c473c7044831b788f4571c3ad1d1f687ff6a5571d046d81c846",
-          "stockContract": "[null,1,null]",
-          "orderGuide": {
-            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
-            "tracks": {}
-          },
-          "supplier": {
-            "provider": "epinby",
-            "productId": 899,
-            "type": "TOPUP",
-            "gameId": 4,
-            "categoryId": 32,
-            "fields": [
-              {
-                "key": "player_id",
-                "label": "User ID",
-                "required": true,
-                "type": "text",
-                "options": [],
-                "maxLength": 400,
-                "enabled": true
-              }
-            ]
-          },
-          "image": "",
-          "formFields": [
-            {
-              "key": "player_id",
-              "type": "text",
-              "label": "User ID",
-              "placeholder": "",
-              "description": "",
-              "required": true,
-              "enabled": true,
-              "maxLength": 400
-            }
-          ],
-          "packageKind": "topup",
-          "id": "epinby_899",
-          "stockVisibility": "hide",
-          "active": false,
-          "pricingId": "epinby-draft-899",
-          "label": "Weekly Mythic Emblem Value Pack · PUBG AUTO TOPUP · ID-yə yükləmə",
-          "months": 1,
-          "price": ""
+          "price": 50.99,
+          "regularPrice": 58.5
         },
         {
           "stockSignature": "96d4ec8220f5ee62ab0f9fa5b3792d3207f81b12e33e3c752dccbb9d3659faae",
@@ -4727,11 +4683,12 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_897",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-897",
-          "label": "Weekly Deal Pack 1 · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "label": "Weekly Deal Pack 1",
           "months": 1,
-          "price": ""
+          "price": 1.79,
+          "regularPrice": 1.98
         },
         {
           "stockSignature": "d038e28a901ae377d26ae880f70d2a39974662f1bd93a0c44e7461cd32b270be",
@@ -4774,11 +4731,60 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_898",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-898",
-          "label": "Weekly Deal Pack 2 · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "label": "Weekly Deal Pack 2",
           "months": 1,
-          "price": ""
+          "price": 5.19,
+          "regularPrice": 5.99
+        },
+        {
+          "stockSignature": "4355c0a24c6b5c473c7044831b788f4571c3ad1d1f687ff6a5571d046d81c846",
+          "stockContract": "[null,1,null]",
+          "orderGuide": {
+            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
+            "tracks": {}
+          },
+          "supplier": {
+            "provider": "epinby",
+            "productId": 899,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 32,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "User ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "User ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_899",
+          "stockVisibility": "hide",
+          "active": true,
+          "pricingId": "epinby-draft-899",
+          "label": "Weekly Mythic Emblem Value Pack",
+          "months": 1,
+          "price": 5.29,
+          "regularPrice": 6.34
         }
       ],
       "orderConfirmation": {

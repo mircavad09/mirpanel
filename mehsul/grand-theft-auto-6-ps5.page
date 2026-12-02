@@ -189,9 +189,9 @@
   </div>
 
   <script src="/display-labels.js?v=20261021"></script>
-  <script src="/app.js?v=image-alt-20261117-b0803f9c659f3710"></script>
+  <script src="/app.js?v=image-alt-20261117-76742a581752a732"></script>
   <script src="/payment-flow.js?v=order-delivery-20261108"></script>
-  <script src="/order-confirmation.js?v=stable-actions-20261127"></script>
+  <script src="/order-confirmation.js?v=top-notice-1"></script>
   <script src="/stock-display-fix.js?v=selected-stock-20261202"></script>
   <script src="/product-page.js?v=checkpoint-14390-1"></script>
   <script src="/site-header.js?v=seller-pricing-1"></script>
