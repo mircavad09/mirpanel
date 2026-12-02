@@ -109,6 +109,8 @@ export function mountReadyStock(host,api){
     status.textContent='Ödənilmiş müddət: '+(result.paidUntil||'Məlum deyil')+'. Mövcud müddət və zəmanət dəyişmir.';
     const search=field('Boş hesab / otaq axtar','search'),label=document.createElement('label'),select=document.createElement('select');
     label.textContent='Yeni hesab / otaq';select.name='targetId';select.required=true;label.append(select);form.append(label);
+    const targetInfo=document.createElement('p');targetInfo.setAttribute('role','status');form.append(targetInfo);
+    select.onchange=()=>{const t=result.targets.find(t=>t.id===select.value);targetInfo.textContent=t?[t.email,t.name,'Boş',t.endsOn?'Bitmə: '+t.endsOn:'Bitmə tarixi məlum deyil — təsdiq tələb olunur'].join(' · '):'';};
     function options(){const old=select.value,q=search.value.toLocaleLowerCase('az');select.replaceChildren(new Option('Seçin…',''));for(const t of result.targets.filter(t=>[t.email,t.name,t.id].join(' ').toLocaleLowerCase('az').includes(q))){const o=new Option([t.email,t.name,'Boş',t.endsOn?'Bitmə: '+t.endsOn:'Bitmə məlum deyil',t.endsOn&&!t.compatible?'Müddət çatmır':''].filter(Boolean).join(' · '),t.id);o.disabled=!!t.endsOn&&!t.compatible;select.add(o);}if([...select.options].some(o=>o.value===old))select.value=old;}
     options();search.oninput=options;
     if(!result.targets.length)status.textContent+=' Uyğun boş stok tapılmadı.';

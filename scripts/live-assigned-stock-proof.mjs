@@ -33,7 +33,7 @@ try{
     // Narrow locally through the authorized stock search endpoint.
     await page.unroute('**/*');
     await page.route('**/*',route=>{const q=route.request(),p=new URL(q.url()).pathname;if(['GET','HEAD','OPTIONS'].includes(q.method()))return route.continue();if(p==='/api/admin/payment-ready-stock/search')return route.continue();if(p==='/api/admin/payment-ready-stock'&&['open','targets'].includes(q.postDataJSON()?.assignedStock?.action))return route.continue();return route.abort();});
-    await page.locator('.readyStockBrowserSearch input').fill(room.id);
+    await page.locator('.readyStockBrowser input[type=search]').fill(room.orderCode);
     record=page.locator('[data-stock-record="room:'+room.id+'"]');
    }
    await record.waitFor();await record.getByText('İdarə et',{exact:true}).click();await record.getByRole('button',{name:'Məlumatları düzəlt',exact:true}).click();let dialog=page.locator('.readyAssignedDialog[open]');await dialog.locator('[name=pin]').waitFor();
@@ -44,7 +44,7 @@ try{
    await card.getByText('Otaq adı',{exact:true}).waitFor();const customerFile=out+'/live-customer-masked-'+width+'.png';
    // Mask the complete credential area before pixels are written to disk.
    await card.locator('.browser-order-instructions').evaluateAll(nodes=>{for(const n of nodes){for(const x of n.querySelectorAll('strong,pre,input')){if(x instanceof HTMLInputElement)x.value='••••••';else x.textContent='••••••';}}});
-   await card.screenshot({path:customerFile,mask:[card.locator('.browser-order-instructions')]});proof.screens.push(customerFile);await page.close();
+   await card.screenshot({path:customerFile,mask:[card.locator('.browser-delivery-credentials strong,.browser-order-delivery pre')]});proof.screens.push(customerFile);await page.close();
   }
   const after=await(await ctx.request.get('/api/admin/payment-ready-stock')).json();const same=after.netflixRooms.find(r=>r.id===room.id);assert.equal(createHash('sha256').update(JSON.stringify([same.id,same.deliveryId,same.customer.id,same.paidUntil])).digest('hex'),fingerprint);proof.assignmentAndPeriodUnchanged=true;
   fs.writeFileSync(out+'/live-proof.json',JSON.stringify(proof,null,2));console.log(JSON.stringify(proof));
