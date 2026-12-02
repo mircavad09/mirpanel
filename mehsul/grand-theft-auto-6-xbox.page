@@ -119,7 +119,7 @@
     </a><a class="product-page-similar-card" href="/mehsul/xbox-us" aria-label="Xbox balans kodu (ABŞ, USD) — 2.89 ₼" title="Xbox balans kodu (ABŞ, USD)">
       <img src="/uploads/products/xbox_us-1796033033981-d1f0601c.png?v=1796033033981" class="product-page-similar-image" alt="Xbox balans kodu — ABŞ" width="320" height="320" loading="lazy" decoding="async">
       <div class="product-page-similar-title" title="Xbox balans kodu (ABŞ, USD)">Xbox balans kodu (ABŞ, USD)</div>
-      <div class="product-page-similar-category">playstation-games</div>
+      <div class="product-page-similar-category">games</div>
       <div class="product-page-similar-price">2.89 ₼</div>
     </a></div>
         <a class="product-page-similar-more" href="/mehsul">Daha çox məhsul</a>
@@ -139,7 +139,7 @@
  <p>Bu məhsulun paketlərində ayrıca zəmanət müddəti göstərilməyib. Ödənişdən əvvəl operatorla dəqiqləşdirin; əlavə zəmanət vədi verilmir.</p>
  <p>Ümumi <a href="/sertler">sifariş və istifadə şərtlərini</a> oxuyun. Sualınız varsa <a href="/elaqe">MirPanel ilə əlaqə saxlayın</a>. MirPanel bu xidmətlərin rəsmi saytı deyil; rəsmi tərəfdaşlıq iddiası edilmir.</p>
  <h3>Alış addımları</h3><ol><li>Bu səhifədə paketi seçin.</li><li>“İndi al” düyməsi ilə tələb olunan məlumatları və hesab uyğunluğunu yoxlayın.</li><li>Yekun AZN qiymətini təsdiqləyərək saytda ödənişi tamamlayın.</li><li>Təhvil vəziyyətini və giriş təlimatını Sifarişlərimdən açın.</li></ol>
- <p><a href="/mehsul#category-games">Bu kateqoriyadakı məhsullara baxın</a> · <a href="/mehsul">Bütün məhsullar</a>.</p></article>
+ <p><a href="/mehsul#category-playstation-games">Bu kateqoriyadakı məhsullara baxın</a> · <a href="/mehsul">Bütün məhsullar</a>.</p></article>
         <article id="product-panel-rules" class="product-page-panel" role="tabpanel" aria-labelledby="product-tab-rules" tabindex="0" data-product-panel="rules" hidden><h2>İstifadə qaydaları</h2>Oyunu öz Xbox hesabınıza kod ilə yükləyirsiniz.</article>
       </div>
     </section>
@@ -183,7 +183,7 @@
   </div>
 
   <script src="/display-labels.js?v=20261021"></script>
-  <script src="/app.js?v=image-alt-20261117-1cc2eebdeb3ee7c3"></script>
+  <script src="/app.js?v=image-alt-20261117-66c088d314fbd1d0"></script>
   <script src="/payment-flow.js?v=order-delivery-20261108"></script>
   <script src="/order-confirmation.js?v=top-notice-1"></script>
   <script src="/stock-display-fix.js?v=selected-stock-20261202"></script>
