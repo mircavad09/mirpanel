@@ -4,7 +4,7 @@ import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';
 import {marketingEligibility,setMarketingPreference,marketingVersion} from '../mirpanel-admin/community/marketing-preferences.mjs';
 import {handleMarketingUnsubscribe,recipientHash,writeMarketing} from '../mirpanel-admin/community/marketing-mail.mjs';
 import {chromium,firefox,webkit} from 'file:///C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
-const out='../../outputs/marketing-consent-20261202';fs.mkdirSync(out,{recursive:true});
+const out=process.env.MARKETING_TEST_OUT||'../../outputs/marketing-consent-20261202';fs.mkdirSync(out,{recursive:true});
 const root=new pg.Pool({host:'127.0.0.1',port:55494,user:'marketing_fixture',database:'postgres'}),database='marketing_test_'+Date.now();await root.query('create database '+database);await root.end();
 const pool=new pg.Pool({host:'127.0.0.1',port:55494,user:'marketing_fixture',database,max:6});
 const security=createPaymentSecurity({encryptionKey:Buffer.alloc(32,1).toString('base64'),tokenSecret:Buffer.alloc(32,2).toString('base64')});
@@ -52,18 +52,21 @@ async function browserTests(){
  try{for(const engine of [chromium,firefox,webkit]){
   const browser=await engine.launch(engine===chromium?{executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'}:{});
   try{
-   for(const width of [320,390,430,1440]){
-    await reset();const ctx=await browser.newContext({viewport:{width,height:900}}),page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+   for(const [width,height] of [[320,900],[390,900],[430,900],[1440,900],[320,480],[390,400],[430,320],[1440,400]]){
+    await reset();const ctx=await browser.newContext({viewport:{width,height}}),page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.addInitScript(()=>document.addEventListener('DOMContentLoaded',()=>{const n=document.createElement('aside');n.setAttribute('aria-modal','true');n.setAttribute('aria-hidden','true');n.style.cssText='position:fixed;left:-340px;top:0;width:320px;height:100vh';document.body.append(n);},{once:true}));
     await page.goto('http://127.0.0.1:55495/');const d=page.locator('.mp-marketing-dialog');await d.waitFor();await page.waitForTimeout(100);
-    assert.equal(await d.evaluate(n=>n.getBoundingClientRect().left>=0&&n.getBoundingClientRect().right<=innerWidth),true);
+    const geometry=await d.evaluate(n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n),back=getComputedStyle(n,'::backdrop');return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height,backdrop:back.backgroundColor,blur:back.backdropFilter};});
+    assert.ok(geometry.left>=19.5&&geometry.right<=width-19.5);assert.ok(geometry.width<=480&&geometry.top>=19.5&&geometry.bottom<=height-19.5);assert.match(geometry.backdrop,/0\.28/);
+    assert.equal(await d.locator('.mp-marketing-brand,.mp-marketing-note').count(),0);
+    await d.getByRole('button',{name:'Aktiv et'}).scrollIntoViewIfNeeded();assert.equal(await d.getByRole('button',{name:'Aktiv et'}).isVisible(),true);
     assert.equal(await d.locator('button').count(),2);assert.equal(await d.getByRole('button',{name:'Aktiv et'}).count(),1);
     await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('aria-label')),'Bağla');await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement?.textContent),'Aktiv et');
-    if(width===390||width===1440)await page.screenshot({path:out+'/sample-'+engine.name()+'-'+width+'.png'});
+    if(width===390||width===1440)await page.screenshot({path:out+'/sample-'+engine.name()+'-'+width+(height===900?'':'x'+height)+'.png'});
     await d.getByRole('button',{name:'Bağla',exact:true}).click();assert.equal(await page.evaluate(()=>document.activeElement?.id),'prior');assert.equal((await status('u1')).subscribed,false);
     await page.reload();await page.waitForTimeout(850);assert.equal(await d.count(),0);
     await page.evaluate(()=>{history.pushState({},'','/mehsul');dispatchEvent(new Event('mirpanel:route-ready'));});await page.waitForTimeout(400);assert.equal(await d.count(),0);
-    await ctx.close();results.push({engine:engine.name(),width,layout:true,focus:true,visitDismiss:true,errors});assert.deepEqual(errors,[]);
+    await ctx.close();results.push({engine:engine.name(),width,height,geometry,layout:true,focus:true,visitDismiss:true,errors});assert.deepEqual(errors,[]);
    }
    await reset();readFailures=2;const ctx=await browser.newContext({viewport:{width:390,height:900}}),page=await ctx.newPage();await page.goto('http://127.0.0.1:55495/');let d=page.locator('.mp-marketing-dialog');await d.waitFor();assert.equal(readFailures,0);
    failNext=true;await d.getByRole('button',{name:'Aktiv et'}).click();await d.getByRole('alert').filter({hasText:'Saxlama alınmadı'}).waitFor();assert.equal((await status('u1')).subscribed,false);

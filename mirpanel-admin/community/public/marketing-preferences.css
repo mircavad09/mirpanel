@@ -1,24 +1,24 @@
-.mp-marketing-dialog{box-sizing:border-box;width:min(760px,calc(100vw - 28px));max-width:none;max-height:calc(100dvh - 28px);overflow:auto;margin:auto;padding:30px 42px 28px;border:2px solid #ffdc27;border-radius:38px;background:#0e0f13;color:#fafafa;font-family:inherit;text-align:center;box-shadow:0 24px 100px #000b;overscroll-behavior:contain}
-.mp-marketing-dialog::backdrop{background:#000a;backdrop-filter:blur(7px)}
+.mp-marketing-dialog{box-sizing:border-box;width:min(460px,calc(100vw - 40px));max-width:none;max-height:calc(100dvh - 40px);overflow:auto;margin:auto;padding:24px;border:1px solid #e6bd36;border-radius:24px;background:#0e0f13;color:#fafafa;font-family:inherit;text-align:center;box-shadow:0 12px 40px #0006;overscroll-behavior:contain}
+.mp-marketing-dialog::backdrop{background:rgb(0 0 0 / 28%);backdrop-filter:blur(1px)}
 .mp-marketing-dialog *{box-sizing:border-box}
-.mp-marketing-close{position:absolute;right:24px;top:24px;display:grid;place-items:center;width:44px;height:44px;padding:8px;background:transparent;border:0;border-radius:10px;color:#b9b9bd;cursor:pointer}
-.mp-marketing-close svg{width:28px;height:28px}
-.mp-marketing-emblem{display:grid;place-items:center;width:138px;height:138px;margin:0 auto 6px;border-radius:50%;background:radial-gradient(circle at 30% 10%,#655018,#292312 66%,#1b1a14);color:#ffd329}
-.mp-marketing-emblem svg{width:88px;height:88px}
-.mp-marketing-brand{margin:0 0 18px;font-size:25px;font-weight:800;letter-spacing:1.2px}
-.mp-marketing-dialog h2{margin:0 0 16px;font-size:clamp(25px,4.2vw,43px);font-weight:800;line-height:1.2;letter-spacing:-.7px;color:#fff}
-.mp-marketing-copy{margin:0 auto 28px;max-width:640px;color:#c0c0c7;font-size:clamp(17px,2.4vw,25px);line-height:1.5;text-wrap:pretty}
-.mp-marketing-activate{display:flex;align-items:center;justify-content:center;gap:15px;width:100%;min-height:76px;padding:15px;border:1px solid #ffe369;border-radius:17px;background:linear-gradient(115deg,#ffe24c,#ffcd07);color:#080808;font-family:inherit;font-weight:800;font-size:30px;line-height:1.3;cursor:pointer}
-.mp-marketing-activate span{font-size:30px;font-weight:800}
-.mp-marketing-activate svg{width:42px;height:42px;flex-shrink:0}
+.mp-marketing-close{position:absolute;right:7px;top:7px;display:grid;place-items:center;width:44px;height:44px;margin:0;padding:12px;background:transparent;border:0;border-radius:10px;color:#c4c4ca;cursor:pointer}
+.mp-marketing-close svg{width:20px;height:20px}
+.mp-marketing-emblem{display:grid;place-items:center;width:56px;height:56px;margin:0 auto 14px;border-radius:50%;background:radial-gradient(circle at 30% 10%,#564417,#252014);color:#ffd329}
+.mp-marketing-emblem svg{width:48px;height:48px}
+.mp-marketing-dialog h2{margin:0 0 12px;font-size:28px;font-weight:800;line-height:1.2;letter-spacing:-.4px;color:#ffda76;text-wrap:balance}
+@supports (background-clip:text){.mp-marketing-dialog h2{background:linear-gradient(110deg,#fff1ad 12%,#ffd048 55%,#ff9635 95%);background-clip:text;-webkit-background-clip:text;color:transparent}}
+.mp-marketing-copy{margin:0 auto 20px;max-width:390px;color:#e3e3e8;font-size:16px;font-weight:500;line-height:1.5;text-wrap:pretty}
+.mp-marketing-activate{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:48px;margin:0;padding:11px 16px;border:1px solid #ffdc79;border-radius:12px;background:linear-gradient(110deg,#ffed87,#ffd33c 55%,#ffae32);box-shadow:0 3px 14px #f7bb1829;color:#161109;font-family:inherit;font-weight:800;font-size:18px;line-height:1.3;cursor:pointer}
+.mp-marketing-activate span{font-size:18px;font-weight:800}
+.mp-marketing-activate svg{width:26px;height:26px;flex-shrink:0}
 .mp-marketing-activate svg circle{fill:#ffd51a}
 .mp-marketing-activate:disabled{opacity:.7;cursor:wait}
-.mp-marketing-note{margin:20px 0 0;font-size:18px;line-height:1.4;color:#aaaab1}
 .mp-marketing-error:empty{display:none}.mp-marketing-error{margin:12px 0 0;color:#ffb6a8;font-size:15px;line-height:1.4}
-.mp-marketing-dialog :focus-visible,.mp-marketing-settings :focus-visible{outline:3px solid #fff;outline-offset:4px}
+.mp-marketing-dialog :focus-visible{outline:2px solid #e5b842;outline-offset:3px}
+.mp-marketing-settings :focus-visible{outline:3px solid #fff;outline-offset:4px}
 .mp-marketing-settings{padding:18px;border:1px solid #38383c;border-radius:16px;background:#151517;color:#eee;margin-top:18px;font:inherit}
 .mp-marketing-settings h2{margin:0 0 8px;font-size:18px}.mp-marketing-settings p{font-size:15px;line-height:1.5;color:#bbb;margin:8px 0}
 .mp-marketing-settings button{padding:11px 16px;border:1px solid #ffe15a;border-radius:12px;background:#ffda24;color:#111;font:700 15px/1.4 inherit;cursor:pointer}.mp-marketing-settings button:disabled{opacity:.6;cursor:default}
-@media(min-width:1000px) and (min-height:800px){.mp-marketing-dialog{width:min(1040px,calc(100vw - 56px));padding:34px 72px 40px;border-radius:54px}.mp-marketing-close{right:32px;top:30px}.mp-marketing-emblem{width:192px;height:192px;margin-bottom:8px}.mp-marketing-emblem svg{width:124px;height:124px}.mp-marketing-brand{font-size:36px;margin-bottom:28px}.mp-marketing-dialog h2{font-size:64px;margin-bottom:24px}.mp-marketing-copy{font-size:34px;line-height:1.4;max-width:900px;margin-bottom:44px}.mp-marketing-activate{min-height:108px;border-radius:23px;gap:24px}.mp-marketing-activate span{font-size:48px}.mp-marketing-activate svg{width:60px;height:60px}.mp-marketing-note{font-size:27px;margin-top:28px}}
-@media(max-width:600px){.mp-marketing-dialog{border-radius:26px;padding:26px 20px 22px}.mp-marketing-close{right:10px;top:10px}.mp-marketing-emblem{width:106px;height:106px}.mp-marketing-emblem svg{width:70px;height:70px}.mp-marketing-brand{font-size:21px;margin-bottom:20px}.mp-marketing-dialog h2{font-size:28px;line-height:1.25}.mp-marketing-copy{font-size:18px;margin-bottom:23px}.mp-marketing-activate{min-height:62px;gap:10px;border-radius:14px}.mp-marketing-activate span{font-size:24px}.mp-marketing-activate svg{width:34px;height:34px}.mp-marketing-note{font-size:15px;margin-top:18px}}
-@media(max-height:600px){.mp-marketing-dialog{padding-top:18px;padding-bottom:18px}.mp-marketing-emblem{width:68px;height:68px}.mp-marketing-emblem svg{width:48px;height:48px}.mp-marketing-brand{margin-bottom:10px;font-size:18px}.mp-marketing-copy{font-size:17px;margin-bottom:16px}.mp-marketing-note{margin-top:12px;font-size:14px}}
+@media(max-width:360px){.mp-marketing-dialog{padding:22px 18px}.mp-marketing-dialog h2{font-size:25px}}
+@media(max-height:500px){.mp-marketing-dialog{padding:18px 22px;border-radius:20px}.mp-marketing-emblem{width:48px;height:48px;margin-bottom:10px}.mp-marketing-emblem svg{width:42px;height:42px}.mp-marketing-dialog h2{font-size:24px;margin-bottom:10px}.mp-marketing-copy{font-size:15px;line-height:1.4;margin-bottom:14px}}
+@media(forced-colors:active){.mp-marketing-dialog h2{background:none;color:CanvasText}.mp-marketing-dialog :focus-visible{outline:2px solid Highlight}}
