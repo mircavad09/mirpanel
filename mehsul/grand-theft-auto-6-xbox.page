@@ -119,7 +119,7 @@
     </a><a class="product-page-similar-card" href="/mehsul/xbox-us" aria-label="Xbox balans kodu (ABŞ, USD) — 2.89 ₼" title="Xbox balans kodu (ABŞ, USD)">
       <img src="/uploads/products/xbox_us-1796033033981-d1f0601c.png?v=1796033033981" class="product-page-similar-image" alt="Xbox balans kodu — ABŞ" width="320" height="320" loading="lazy" decoding="async">
       <div class="product-page-similar-title" title="Xbox balans kodu (ABŞ, USD)">Xbox balans kodu (ABŞ, USD)</div>
-      <div class="product-page-similar-category">games</div>
+      <div class="product-page-similar-category">playstation-games</div>
       <div class="product-page-similar-price">2.89 ₼</div>
     </a></div>
         <a class="product-page-similar-more" href="/mehsul">Daha çox məhsul</a>
@@ -183,7 +183,7 @@
   </div>
 
   <script src="/display-labels.js?v=20261021"></script>
-  <script src="/app.js?v=image-alt-20261117-b10a929b3f575147"></script>
+  <script src="/app.js?v=image-alt-20261117-c0ed996ccab886e4"></script>
   <script src="/payment-flow.js?v=order-delivery-20261108"></script>
   <script src="/order-confirmation.js?v=top-notice-1"></script>
   <script src="/stock-display-fix.js?v=selected-stock-20261202"></script>

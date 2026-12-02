@@ -151,16 +151,16 @@
       <div class="product-page-similar-title" title="Xbox balans kodu (Türkiyə, TL)">Xbox balans kodu (Türkiyə, TL)</div>
       <div class="product-page-similar-category">games</div>
       <div class="product-page-similar-price">11.45 ₼</div>
-    </a><a class="product-page-similar-card" href="/mehsul/xbox-us" aria-label="Xbox balans kodu (ABŞ, USD) — 2.89 ₼" title="Xbox balans kodu (ABŞ, USD)">
-      <img src="/uploads/products/xbox_us-1796033033981-d1f0601c.png?v=1796033033981" class="product-page-similar-image" alt="Xbox balans kodu — ABŞ" width="320" height="320" loading="lazy" decoding="async">
-      <div class="product-page-similar-title" title="Xbox balans kodu (ABŞ, USD)">Xbox balans kodu (ABŞ, USD)</div>
-      <div class="product-page-similar-category">games</div>
-      <div class="product-page-similar-price">2.89 ₼</div>
     </a><a class="product-page-similar-card" href="/mehsul/grand-theft-auto-6-xbox" aria-label="Grand Theft Auto VI — Xbox — 154.99 ₼" title="Grand Theft Auto VI — Xbox">
       <img src="/uploads/products/gta6_xbox-1796157617562-932ef837.png?v=1796157617562" class="product-page-similar-image" alt="Grand Theft Auto VI — Xbox" width="320" height="320" loading="lazy" decoding="async">
       <div class="product-page-similar-title" title="Grand Theft Auto VI — Xbox">Grand Theft Auto VI — Xbox</div>
       <div class="product-page-similar-category">games</div>
       <div class="product-page-similar-price">154.99 ₼</div>
+    </a><a class="product-page-similar-card" href="/mehsul/amazon-prime-video" aria-label="Amazon Prime Video — 2.89 ₼" title="Amazon Prime Video">
+      <img src="/uploads/products/prime-1792446922093-1fb61bd1.png?v=1792446922093" class="product-page-similar-image" alt="Amazon Prime Video — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
+      <div class="product-page-similar-title" title="Amazon Prime Video">Amazon Prime Video</div>
+      <div class="product-page-similar-category">subscriptions</div>
+      <div class="product-page-similar-price">2.89 ₼</div>
     </a></div>
         <a class="product-page-similar-more" href="/mehsul">Daha çox məhsul</a>
       </aside>
@@ -223,7 +223,7 @@
   </div>
 
   <script src="/display-labels.js?v=20261021"></script>
-  <script src="/app.js?v=image-alt-20261117-b10a929b3f575147"></script>
+  <script src="/app.js?v=image-alt-20261117-c0ed996ccab886e4"></script>
   <script src="/payment-flow.js?v=order-delivery-20261108"></script>
   <script src="/order-confirmation.js?v=top-notice-1"></script>
   <script src="/stock-display-fix.js?v=selected-stock-20261202"></script>
