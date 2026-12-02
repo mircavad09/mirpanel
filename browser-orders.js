@@ -375,7 +375,7 @@ function netflixScreen(animation,create){
  const ui=options.ui||{},credentials=ui.credentials??=new Map(),expandedOrders=ui.expanded??=new Set();
  const orderMarkup=new WeakMap();
  let accountId=options.initial?.accountId||null;autoOrder=ui.autoOrder??null;
- const sounds=import('/checkout-sounds.js?v=1').catch(()=>null);
+ const notices=import('/top-notifications.js?v=1').catch(()=>null);
  const repeatDialog=document.createElement('dialog');repeatDialog.className='browser-order-repeat';
  const guideDialog=document.createElement('dialog'),guideItems=new WeakMap();
  guideDialog.className='browser-order-guide';guideDialog.setAttribute('aria-labelledby','browserOrderGuideTitle');
@@ -544,7 +544,7 @@ function netflixScreen(animation,create){
     const trigger=node.querySelector('[data-order-info="'+guideLine+'"]');
     if(trigger){focusedGuide=true;queueMicrotask(()=>{if(node.isConnected&&!life.signal.aborted)trigger.click();});}
    }
-   if(live&&o.paymentConfirmed===true&&['reviewing','submitted','pending','new_receipt_requested'].includes(prior.get(o.id))&&['preparing','completed'].includes(o.status))void sounds.then(m=>m?.playCheckoutSound('order',o.orderCode));
+   const noticeState=orderPresentation(o,items).state;void notices.then(m=>m?.observeOrder(o.id,{state:noticeState,paid:o.paymentConfirmed===true,orderCode:o.orderCode},{live})).catch(()=>{});
    prior.set(o.id,o.status);
   }
   if(!append)for(let i=0;i<ordered.length;i++)if(root.children[i]!==ordered[i])root.insertBefore(ordered[i],root.children[i]||null);

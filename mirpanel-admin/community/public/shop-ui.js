@@ -1,3 +1,4 @@
+import {notify,paymentNotice} from '/top-notifications.js?v=1';
 import {checkoutConsentVersion,checkoutConsentExecution} from './checkout-consent.js?v=consent-20261126';
 import {paymentTileIcon} from './payment-tile-icon.js?v=compact-1';
 import {renderCheckoutSummary,scrollCheckoutTarget} from './checkout-summary.js?v=compact-scroll-3';
@@ -5,7 +6,7 @@ import {renderCartUpper} from './cart-upper.js?v=design-20261126';
 import {productPaymentChoices} from './product-payment.js?v=compact-tiles-1';
 import '/request-recovery.js?v=bounded-1';
 const {ensureCart}=await window.MirpanelRecovery.module('/cart-ready.js?v=bounded-recovery-1');
-import {playCheckoutSound} from '/checkout-sounds.js?v=1';
+
 await ensureCart();
 import {parseTopupCents,topupAmountText} from '/community-assets/topup-amount.js?v=topup-20261104';
 let walletModule;
@@ -114,6 +115,7 @@ const checkoutMoney=c=>money(c).replace('.',',');
 function checkoutIcon(path){const span=el('span',null,'checkout-icon');span.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';return span;}
 const cardIcon=()=>checkoutIcon('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18m-14 5h4"/>'),walletIcon=()=>checkoutIcon('<path d="M20 8V6a2 2 0 0 0-2-2H6a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h12a2 2 0 0 0 2-2v-2M3 8h15"/><rect x="13" y="9" width="9" height="7" rx="2"/>');
 async function payment(reveal=false,preview=null){
+ notify('Sifariş yoxlanılır…',{type:'loading'});
  const turn=++basketEpoch;
  const active=()=>!closed&&turn===basketEpoch;
  paymentReady=false;
@@ -228,15 +230,15 @@ function renderPayment(q,items,{pending=false,failure=false,reveal=false}={}){
   go.append(el('span',sending?'Ödəniş açılır…':'Sifarişi tamamla'+(q.totalCents==null?'':' · '+checkoutMoney(q.totalCents)),'checkout-submit-label'));const arrow=el('span','→','checkout-submit-arrow');arrow.setAttribute('aria-hidden','true');go.append(arrow);go.setAttribute('aria-busy',String(sending));
   if(returnSelection?.status==='pending'&&(!returnSelection.canSwitch||selectedMethod==='wallet')){go.disabled=true;go.textContent=selectedMethod==='wallet'?'Bank nəticəsi gözlənilir — kart və ya cüzdan seçin':'Əvvəlki ödənişin nəticəsi gözlənilir';}
  }
- async function submit(){if(!consentAccepted||!paymentReady||JSON.stringify(checkoutItems())!==JSON.stringify(items))return refreshBasket();try{const key=await requestKey(items,'wallet','');group=await api('/checkout',{items,...tokenPayload(items),mode:'wallet',methodId:'',requestId:key.requestId,consentAccepted,documentPolicyVersion:q.documentPolicyVersion,checkoutConsentVersion,expectedTotalCents:q.totalCents,...(returnSelection?{previousPayment:returnSelection.id}:{})});localStorage.setItem(pendingKey,JSON.stringify({...key,id:group.id,tokenCount:items[0]?.tokenCount,tokenTermsVersion:items[0]?.termsVersion}));await paymentGroup();if(group.tokenCount&&group.orderCreated===true&&group.paymentConfirmed===true&&group.orderCode)void playCheckoutSound('order',group.orderCode);}catch(e){if(e.status===409)await payment().catch(()=>{});throw e;}}
+ async function submit(){notify('Sifariş yoxlanılır…',{type:'loading'});if(!consentAccepted||!paymentReady||JSON.stringify(checkoutItems())!==JSON.stringify(items))return refreshBasket();try{const key=await requestKey(items,'wallet','');group=await api('/checkout',{items,...tokenPayload(items),mode:'wallet',methodId:'',requestId:key.requestId,consentAccepted,documentPolicyVersion:q.documentPolicyVersion,checkoutConsentVersion,expectedTotalCents:q.totalCents,...(returnSelection?{previousPayment:returnSelection.id}:{})});localStorage.setItem(pendingKey,JSON.stringify({...key,id:group.id,tokenCount:items[0]?.tokenCount,tokenTermsVersion:items[0]?.termsVersion}));await paymentGroup();}catch(e){if(e.status===409)await payment().catch(()=>{});throw e;}}
  async function submitElectronic(){
   if(!consentAccepted||!paymentReady||JSON.stringify(checkoutItems())!==JSON.stringify(items))return refreshBasket();
-  const method=selectedMethod,key=await requestKey(items,'epoint',method);
+  notify('Sifariş yoxlanılır…',{type:'loading'});const method=selectedMethod,key=await requestKey(items,'epoint',method);
   go.disabled=true;
   try{
-   const next=await api('/epoint',{items,mode:'epoint',epointMethod:method,requestId:key.requestId,consentAccepted:true,documentPolicyVersion:q.documentPolicyVersion,checkoutConsentVersion,expectedTotalCents:q.totalCents,...(returnSelection?{previousPayment:returnSelection.id}:{})});
-   if(next.method&&next.method!==method&&!next.paymentUrl?.includes('/ugurlu?'))throw Error('Ödəniş üsulu uyğun gəlmədi. Vəziyyəti yoxlayın.');if(typeof next.paymentUrl!=='string'||!/^\/odenis\/epoint\/(?:odeme|ugurlu)\?ref=[a-f0-9-]{36}$/.test(next.paymentUrl))throw Error('Ödəniş səhifəsi açıla bilmədi. Eyni əməliyyatın vəziyyətini yenidən yoxlayın.');localStorage.setItem(pendingKey,JSON.stringify({...key,id:next.id}));location.assign(next.paymentUrl);
-   }catch(e){if(e.code==='PAYMENT_ALREADY_PAID'&&returnSelection){location.assign('/odenis/epoint/ugurlu?ref='+encodeURIComponent(returnSelection.id));return;}if(e.code==='PAYMENT_LINK_EXPIRED')localStorage.removeItem(pendingKey);updateChoice();throw e;}
+   notify('Ödəniş səhifəsi hazırlanır…',{type:'loading'});const next=await api('/epoint',{items,mode:'epoint',epointMethod:method,requestId:key.requestId,consentAccepted:true,documentPolicyVersion:q.documentPolicyVersion,checkoutConsentVersion,expectedTotalCents:q.totalCents,...(returnSelection?{previousPayment:returnSelection.id}:{})});
+   if(next.method&&next.method!==method&&!next.paymentUrl?.includes('/ugurlu?'))throw Error('Ödəniş üsulu uyğun gəlmədi. Vəziyyəti yoxlayın.');if(typeof next.paymentUrl!=='string'||!/^\/odenis\/epoint\/(?:odeme|ugurlu)\?ref=[a-f0-9-]{36}$/.test(next.paymentUrl))throw Error('Ödəniş səhifəsi açıla bilmədi. Eyni əməliyyatın vəziyyətini yenidən yoxlayın.');localStorage.setItem(pendingKey,JSON.stringify({...key,id:next.id}));notify('Ödəniş səhifəsinə yönləndirilirsiniz…',{type:'info',sound:'add',eventId:'redirect:'+next.id});location.assign(next.paymentUrl);
+   }catch(e){if(e.code==='PAYMENT_LINK_EXPIRED')paymentNotice({code:e.code},{id:returnSelection?.id||key.requestId});else if(e.code!=='PAYMENT_ALREADY_PAID')notify('Ödəniş səhifəsi açıla bilmədi.',{type:'error',sound:'remove'});if(e.code==='PAYMENT_ALREADY_PAID'&&returnSelection){location.assign('/odenis/epoint/ugurlu?ref='+encodeURIComponent(returnSelection.id));return;}if(e.code==='PAYMENT_LINK_EXPIRED')localStorage.removeItem(pendingKey);updateChoice();throw e;}
  }
  updateChoice();checkoutLayout(q,choices);if(reveal)revealPayment(choices);
 }
@@ -284,7 +286,7 @@ async function paymentGroup(clearCart=true){
   const existing=app.querySelector('.shop-result');
   if(existing){const changed=existing.dataset.result!==summary.dataset.result;existing.dataset.result=summary.dataset.result;existing.classList.toggle('product-payment-result',!group.tokenCount);if(changed)existing.querySelector('.shop-result-badge').replaceWith(badge);existing.querySelector('.shop-result-message').replaceChildren(...message.childNodes);const prior=existing.querySelector('.shop-result-actions');if(prior.innerHTML!==actions.innerHTML)prior.replaceChildren(...actions.childNodes);}
   else{summary.append(badge,message,actions);app.replaceChildren(summary,error);if(clearCart)window.scrollTo({top:0,behavior:'instant'});}
-  if(paid&&!group.tokenCount&&group.orderCode)void playCheckoutSound('order',group.orderCode);
+  paymentNotice({...group,paymentConfirmed:paid},{id:group.id,purpose:group.tokenCount?'topup':'purchase'});
   refreshAccount();
   if(['card','epoint','wallet'].includes(group.mode)&&(!paid||!delivered)&&!rejectedPayment&&!group.tokenCount){
    const initial=group;
@@ -324,7 +326,7 @@ async function paymentGroup(clearCart=true){
 async function restorePaymentSelection(id){
  const state=await readSession();if(!state.ok){await checkoutLogin();return;}profile=state.data.profile;
  await api('/payment-abandon',{id});
- const d=await api('/payment-selection?id='+encodeURIComponent(id));if(closed)return;
+ const d=await api('/payment-selection?id='+encodeURIComponent(id));if(closed)return;void fetch('/api/payments/epoint/status?ref='+encodeURIComponent(id),{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(8000)}).then(r=>r.ok?r.json():null).then(data=>{if(data&&!closed)paymentNotice(data,{id});}).catch(()=>{});
  if(d.status==='success'){group=await api('/checkout?id='+encodeURIComponent(d.id||id));await paymentGroup();return;}
  const same=returnSelection?.id===id;returnSelection={id,status:d.status,canSwitch:d.canSwitch===true};returnedItems=d.items;const previous=d.quote?.items?.find(x=>x.previousSubscriptionId);if(previous){renewalSource={id:previous.previousSubscriptionId};renewalDraft=d.items?.[0]?.draftId||renewalDraft;}group=null;if(!same)chosenPaymentMethod=d.method;
  const quoteKey=JSON.stringify([d.items,d.quote.totalCents,d.quote.documentPolicyVersion,checkoutConsentVersion]);if(consentQuote!==quoteKey){consentAccepted=d.consentAccepted===true&&d.checkoutConsentVersion===checkoutConsentVersion;consentQuote=quoteKey;}
@@ -374,7 +376,7 @@ function showWallet(data,{createWalletTopup,topupReviewTime}){
  const back=backFromWallet();
  if(back){const a=link(giftReturn()?'← Hədiyyəyə qayıt':'← Alışa qayıt',back);a.classList.add('shop-return');form.prepend(a);}
  app.replaceChildren(el('h1','Balansım'),hero,form,flow.element,status,error,walletQuestions(topupReviewTime));void flow.resume();
- void import('/community-assets/epoint-wallet.js?v=googlepay-widget-retry-20261130').then(m=>{
+ void import('/community-assets/epoint-wallet.js?v=top-notice-1').then(m=>{
   if(!flowSignal.aborted)return m.mountEpointWallet({form:flow.digital,accountId:profile?.user_id??profile?.id,getCents:effective,signal:flowSignal,back,el,button,link,walletTile:flow.walletTile,showDigital:flow.showDigital,selectionFlow:{amountElement:form,methodElement:flow.element,select:method=>flow.selectDigital(method),lockAmount:locked=>{amount.disabled=locked;for(const p of presets.children)p.disabled=locked;},restoreCents:c=>{selectedCents=presetAmounts.includes(c/100)?c:null;amount.value=selectedCents===null?topupAmountText(c):'';for(const p of presets.children)p.setAttribute('aria-pressed',String(Number(p.dataset.cents)===selectedCents));update();}}});
  }).catch(()=>{if(!flowSignal.aborted)flow.digital.append(el('p','Ödəniş üsulları alınmadı.','shop-error'),button('Yenidən cəhd et',()=>location.reload()));});
 }

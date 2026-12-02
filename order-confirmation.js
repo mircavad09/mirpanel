@@ -1231,18 +1231,7 @@
     return 0;
   }
 
-  function toastMessage(text, type = "bad") {
-    const container = document.querySelector(".toasts") || document.getElementById("toasts");
-    if (container) {
-      const item = document.createElement("div");
-      item.className = `toast ${type}`;
-      item.textContent = text;
-      container.appendChild(item);
-      setTimeout(() => item.remove(), 3200);
-      return;
-    }
-    alert(text);
-  }
+  function toastMessage(text,type='bad'){void import('/top-notifications.js?v=1').then(m=>m.notify(text,{type:type==='bad'?'error':'success',sound:type==='bad'?'remove':undefined})).catch(()=>{});}
 
   function confirmationFor(product) {
     const source = product.confirmationModal || product.orderConfirmation || {};

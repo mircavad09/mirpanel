@@ -1,4 +1,4 @@
-import {walletDeviceSupports,appleMoney as money} from './epoint-wallet.js?v=apple-iphone-flow-1';
+import {walletDeviceSupports,appleMoney as money} from './epoint-wallet.js?v=top-notice-1';
 const validRef=value=>typeof value==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(value);
 export async function showApplePayment(doc=document){
  const main=doc.querySelector('[data-apple-payment]');if(!main)return;
