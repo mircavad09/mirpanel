@@ -40,7 +40,15 @@ export async function handleMarketingUnsubscribe(pool,req,res,u){
  const record=/^[A-Za-z0-9_-]{43}$/.test(token||'')?await readMarketing(pool,'marketing-token:'+crypto.createHash('sha256').update(token).digest('hex')):null;
  if(!record?.recipientHash){res.writeHead(404,{'Content-Type':'text/plain; charset=utf-8'});res.end('Keçid etibarlı deyil.');return;}
  if(req.method==='POST'){
-  await writeMarketing(pool,'marketing-suppression:'+record.recipientHash,{at:new Date().toISOString(),reason:'recipient_unsubscribed'});
+  const c=await pool.connect();try{
+   await c.query('begin');await c.query('select pg_advisory_xact_lock(hashtext($1))',['marketing:'+record.recipientHash]);
+   const at=new Date().toISOString();
+   if(!await readMarketing(c,'marketing-suppression:'+record.recipientHash)){
+    await writeMarketing(c,'marketing-suppression:'+record.recipientHash,{at,reason:'recipient_unsubscribed'});
+    await writeMarketing(c,'marketing-audit:'+crypto.randomUUID(),{recipientHash:record.recipientHash,enabled:false,at,source:'email_unsubscribe'});
+   }
+   await c.query('commit');
+  }catch(e){await c.query('rollback');throw e;}finally{c.release();}
   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end('<!doctype html><html lang="az"><meta charset="utf-8"><title>MirPanel</title><p>Marketinq məktublarından çıxmısınız.</p></html>');return;
  }
  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});

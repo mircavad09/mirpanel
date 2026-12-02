@@ -15,6 +15,7 @@ import {sellerPage} from './seller-page.mjs';
 import {withModuleRecovery} from '../../module-recovery.mjs';
 import {scheduleResendMail} from './resend-mail-scheduler.mjs';
 import {handleMarketingUnsubscribe,marketingNotice} from './marketing-mail.mjs';
+import {marketingEligibility,setMarketingPreference} from './marketing-preferences.mjs';
 import {ensureInfluencers,setInfluencer,influencerRecipient,giftAdmin} from './influencers.mjs';
 import {staffRole,staffPermissions,ensureStaffReaders,setStaffRole,staffRead} from './staff-readonly.mjs';
 import {supportCustomer,supportMutation,replacementPolicies} from './staff-support.mjs';
@@ -186,6 +187,14 @@ export function createOwnerCommunity(env=process.env,options={}){
  }
  if(!['GET','HEAD','OPTIONS'].includes(req.method)&&req.headers.origin!==origin){json(res,403,{error:'Mənşə yoxlaması keçmədi.'});return true;}
  const {pool,repo,group,auth,supportPush,supportEvents}=await init();
+ if(publicEnabled&&route==='/api/community/marketing/preferences'){
+  if(!['GET','POST'].includes(req.method))return json(res,405,{error:'Sorğu üsulu düzgün deyil.'}),true;
+  const session=await auth.api.getSession({headers:fromNodeHeaders(req.headers)}),userId=session?.user?.id;
+  if(!userId)return json(res,401,{error:'Hesabınıza daxil olun.'}),true;
+  const security=createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64});
+  try{return json(res,200,req.method==='POST'?await setMarketingPreference(pool,security,userId,await body(req)):await marketingEligibility(pool,security,userId)),true;}
+  catch(e){if(e.code==='EMAIL_NOT_VERIFIED')return json(res,409,{error:e.message,code:e.code}),true;throw e;}
+ }
  if(publicEnabled&&route==='/canli-destek'){html(res,'<!doctype html><html lang="az"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MirPanel canlı dəstək · Əməkdaş</title><link rel="stylesheet" href="/community-assets/private-support.css?v=support-admin-20261128"><body class="private-support-page"><main id="communityApp" class="private-support-staff"><h1>Canlı dəstək</h1><a href="/isci">İşçi panelinə qayıt</a><a href="/hesab">Öz hesabımla daxil ol</a><section id="privateSupportStaff"></section></main><script type="module" src="/community-assets/private-support-staff.js?v=support-outbox-20261201"></script></body></html>');return true;}
  if(publicEnabled&&route.startsWith('/api/community/support/')){
   const session=await auth.api.getSession({headers:fromNodeHeaders(req.headers)}),user=session?.user,action=route.slice('/api/community/support/'.length),query=Object.fromEntries(u.searchParams);

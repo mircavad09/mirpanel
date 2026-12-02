@@ -1,13 +1,14 @@
 import {tierLabel} from '/community-assets/tier-labels.js';
 import {avatarStickers,stickerUrl} from './avatar-stickers.js';
+import {mountMarketingPreference} from './marketing-preferences.js?v=consent-1';
 export async function renderProfile({app,state,api,el,button,link,alert,avatars,money,readOnly=false}){
  document.body.classList.add('profile-screen');document.title='Profilim | MirPanel';if(!document.querySelector('link[href*="/community-assets/profile.css"]'))document.head.append(el('link',{rel:'stylesheet',href:'/community-assets/profile.css?v=profile-contact-1'}));
  if(!document.querySelector('link[data-profile-avatar-css]'))document.head.append(el('link',{rel:'stylesheet',href:'/community-assets/profile-avatar.css','data-profile-avatar-css':'','data-shell-persistent':''}));
  let p=state.profile,busy=false,uploading=false;const error=alert(),status=alert();
  let dirty=false;const protect=e=>{if(dirty||busy||uploading){e.preventDefault();e.returnValue='';}};const guard=()=>window[dirty||busy||uploading?'addEventListener':'removeEventListener']('beforeunload',protect);
  const leave=e=>{if(busy||uploading){e.preventDefault();status.textContent='Saxlanma tamamlanana qədər gözləyin.';}else if(dirty){e.preventDefault();status.textContent='Saxlanmamış dəyişikliklər var. Yadda saxlayın və ya “Ləğv et” seçin.';editor.open=true;}};
- let copyTimer;
- window.addEventListener('mirpanel:before-navigate',leave);window.mirpanelProfileDispose=()=>{clearTimeout(copyTimer);window.dispatchEvent(new CustomEvent('mirpanel:profile-support-slot',{detail:null}));window.removeEventListener('beforeunload',protect);window.removeEventListener('mirpanel:before-navigate',leave);};
+ let copyTimer,disposeMarketing;
+ window.addEventListener('mirpanel:before-navigate',leave);window.mirpanelProfileDispose=()=>{disposeMarketing?.();clearTimeout(copyTimer);window.dispatchEvent(new CustomEvent('mirpanel:profile-support-slot',{detail:null}));window.removeEventListener('beforeunload',protect);window.removeEventListener('mirpanel:before-navigate',leave);};
  const image=()=>el('span',{class:'profile-avatar-photo'},p.avatarUrl?el('img',{src:p.avatarUrl,alt:'Avatar'}):avatars[p.avatar]||avatars[0]);
  const avatar=button('',()=>openAvatarPicker());avatar.className='profile-avatar';avatar.setAttribute('aria-label','Avatar şəklini dəyiş');avatar.setAttribute('aria-haspopup','dialog');avatar.append(image());
  const cover=el('div',{class:'profile-cover'}),name=el('h1',{},p.display_name),badge=p.isOwner?el('span',{class:'profile-tier'},'Admin'):p.tier.id==='standard'?null:el('span',{class:'profile-tier tier-'+p.tier.id},tierLabel(p.tier.id));
@@ -124,6 +125,7 @@ export async function renderProfile({app,state,api,el,button,link,alert,avatars,
   for(const input of form.querySelectorAll('input'))input.readOnly=true;
  }
  app.replaceChildren(el('div',{class:'profile-layout'},hero,support,el('div',{class:'profile-content'},identity,copyStatus,status,el('div',{class:'profile-info-grid'},latest,subscription),logout)),avatarInput,coverInput,avatarDialog);paint();
+ if(!readOnly){const marketing=el('section');hero.append(marketing);disposeMarketing=mountMarketingPreference(marketing);}
  window.dispatchEvent(new CustomEvent('mirpanel:profile-support-slot',{detail:support}));
  async function summaryData(){
   latest.replaceChildren(el('h2',{},'Son sifariş'),el('div',{class:'account-card-pending','aria-busy':'true','aria-label':'Son sifariş məlumatı'}));
