@@ -151,16 +151,16 @@
       <div class="product-page-similar-title" title="Xbox balans kodu (Türkiyə, TL)">Xbox balans kodu (Türkiyə, TL)</div>
       <div class="product-page-similar-category">games</div>
       <div class="product-page-similar-price">11.45 ₼</div>
-    </a><a class="product-page-similar-card" href="/mehsul/grand-theft-auto-6-xbox" aria-label="Grand Theft Auto VI — Xbox — 154.99 ₼" title="Grand Theft Auto VI — Xbox">
-      <img src="/uploads/products/gta6_xbox-1796157617562-932ef837.png?v=1796157617562" class="product-page-similar-image" alt="Grand Theft Auto VI — Xbox" width="320" height="320" loading="lazy" decoding="async">
-      <div class="product-page-similar-title" title="Grand Theft Auto VI — Xbox">Grand Theft Auto VI — Xbox</div>
+    </a><a class="product-page-similar-card" href="/mehsul/itunes-turkey" aria-label="App Store / iTunes — Türkiyə — 0.99 ₼" title="App Store / iTunes — Türkiyə">
+      <img src="/uploads/products/itunes_turkey-1796243321453-bb473f37.png?v=1796243321453" class="product-page-similar-image" alt="App Store / iTunes — Türkiyə" width="320" height="320" loading="lazy" decoding="async">
+      <div class="product-page-similar-title" title="App Store / iTunes — Türkiyə">App Store / iTunes — Türkiyə</div>
       <div class="product-page-similar-category">games</div>
-      <div class="product-page-similar-price">154.99 ₼</div>
-    </a><a class="product-page-similar-card" href="/mehsul/amazon-prime-video" aria-label="Amazon Prime Video — 2.89 ₼" title="Amazon Prime Video">
-      <img src="/uploads/products/prime-1792446922093-1fb61bd1.png?v=1792446922093" class="product-page-similar-image" alt="Amazon Prime Video — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
-      <div class="product-page-similar-title" title="Amazon Prime Video">Amazon Prime Video</div>
-      <div class="product-page-similar-category">subscriptions</div>
-      <div class="product-page-similar-price">2.89 ₼</div>
+      <div class="product-page-similar-price">0.99 ₼</div>
+    </a><a class="product-page-similar-card" href="/mehsul/itunes-us" aria-label="App Store / iTunes — ABŞ — Stokda yoxdur" title="App Store / iTunes — ABŞ">
+      <img src="/uploads/products/itunes_us-1796243325768-5c523a2f.png?v=1796243325768" class="product-page-similar-image" alt="App Store / iTunes — ABŞ" width="320" height="320" loading="lazy" decoding="async">
+      <div class="product-page-similar-title" title="App Store / iTunes — ABŞ">App Store / iTunes — ABŞ</div>
+      <div class="product-page-similar-category">games</div>
+      <div class="product-page-similar-price">Stokda yoxdur</div>
     </a></div>
         <a class="product-page-similar-more" href="/mehsul">Daha çox məhsul</a>
       </aside>
@@ -225,7 +225,7 @@
   </div>
 
   <script src="/display-labels.js?v=20261021"></script>
-  <script src="/app.js?v=image-alt-20261117-c0ed996ccab886e4"></script>
+  <script src="/app.js?v=image-alt-20261117-1cc2eebdeb3ee7c3"></script>
   <script src="/payment-flow.js?v=order-delivery-20261108"></script>
   <script src="/order-confirmation.js?v=top-notice-1"></script>
   <script src="/stock-display-fix.js?v=selected-stock-20261202"></script>
