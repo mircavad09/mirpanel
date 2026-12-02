@@ -4435,7 +4435,7 @@ const DATA = {
       "variant": "",
       "badge": "",
       "imageAlt": "PUBG Mobile Elite Pass",
-      "desc": "PUBG Mobile Elite Pass və ayrıca həftəlik təkliflər. Level aralığı və təklifin adı seçilmiş paketdə göstərilir; həftəlik təkliflər aylıq abunəlik deyil.",
+      "desc": "Oyunçu ID-ni yaz və ödə — Pubg Mobile Elite Pass orta hesabla ~30 saniyəyə hesabında. Şifrə istənmir, ödənişdən əvvəl hesab adın yoxlanılır.",
       "note": "",
       "longDescription": "PUBG Mobile Elite Pass və ayrıca həftəlik təkliflər. Level aralığı və təklifin adı seçilmiş paketdə göstərilir; həftəlik təkliflər aylıq abunəlik deyil.",
       "usageRules": "Seçilən paketin adı və oyun hesabınızın User ID məlumatını yoxlayın. Yalnız tələb olunan player_id göndərilir; e-poçt və şifrə tələb olunmur. Təchizatçı regionu ayrıca bildirmədiyi üçün region uyğunluğunu satışdan əvvəl dəqiqləşdirin. Ödəniş serverdə təsdiqləndikdən sonra Epinby nəticəsi yoxlanılır. Sorğunun qəbulu tamamlanmış təhvil sayılmır. Təhvil müddətinə dair təsdiqlənməmiş vəd verilmir.",
@@ -4539,11 +4539,12 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_884",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-884",
-          "label": "Elite Pass LV1-50 · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "label": "Pubg Mobile Elite Pass LV1-50",
           "months": 1,
-          "price": ""
+          "price": 10.5,
+          "regularPrice": 11.8
         },
         {
           "stockSignature": "d233f541e6ff165410413861417a99286672067a311a7bc9c60030da2f8cde49",
@@ -4586,11 +4587,12 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_883",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-883",
-          "label": "Elite Pass LV1-100 · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "label": "Pubg Mobile Elite Pass LV1-100",
           "months": 1,
-          "price": ""
+          "price": 20.79,
+          "regularPrice": 23.5
         },
         {
           "stockSignature": "b176f29f4cf59e95d43575c059b1b9f63d476e8a9f061d7d4a7d7590630b0e5f",
@@ -4633,58 +4635,12 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_885",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-885",
-          "label": "Elite Pass Plus LV1-100 · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "label": "Pubg Mobile Elite Pass Plus LV1-100",
           "months": 1,
-          "price": ""
-        },
-        {
-          "stockSignature": "4355c0a24c6b5c473c7044831b788f4571c3ad1d1f687ff6a5571d046d81c846",
-          "stockContract": "[null,1,null]",
-          "orderGuide": {
-            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
-            "tracks": {}
-          },
-          "supplier": {
-            "provider": "epinby",
-            "productId": 899,
-            "type": "TOPUP",
-            "gameId": 4,
-            "categoryId": 32,
-            "fields": [
-              {
-                "key": "player_id",
-                "label": "User ID",
-                "required": true,
-                "type": "text",
-                "options": [],
-                "maxLength": 400,
-                "enabled": true
-              }
-            ]
-          },
-          "image": "",
-          "formFields": [
-            {
-              "key": "player_id",
-              "type": "text",
-              "label": "User ID",
-              "placeholder": "",
-              "description": "",
-              "required": true,
-              "enabled": true,
-              "maxLength": 400
-            }
-          ],
-          "packageKind": "topup",
-          "id": "epinby_899",
-          "stockVisibility": "hide",
-          "active": false,
-          "pricingId": "epinby-draft-899",
-          "label": "Weekly Mythic Emblem Value Pack · PUBG AUTO TOPUP · ID-yə yükləmə",
-          "months": 1,
-          "price": ""
+          "price": 50.99,
+          "regularPrice": 58.5
         },
         {
           "stockSignature": "96d4ec8220f5ee62ab0f9fa5b3792d3207f81b12e33e3c752dccbb9d3659faae",
@@ -4727,11 +4683,12 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_897",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-897",
-          "label": "Weekly Deal Pack 1 · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "label": "Weekly Deal Pack 1",
           "months": 1,
-          "price": ""
+          "price": 1.79,
+          "regularPrice": 1.98
         },
         {
           "stockSignature": "d038e28a901ae377d26ae880f70d2a39974662f1bd93a0c44e7461cd32b270be",
@@ -4774,11 +4731,60 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_898",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-898",
-          "label": "Weekly Deal Pack 2 · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "label": "Weekly Deal Pack 2",
           "months": 1,
-          "price": ""
+          "price": 5.19,
+          "regularPrice": 5.99
+        },
+        {
+          "stockSignature": "4355c0a24c6b5c473c7044831b788f4571c3ad1d1f687ff6a5571d046d81c846",
+          "stockContract": "[null,1,null]",
+          "orderGuide": {
+            "information": "Uyğun PUBG Mobile hesabı; paketdə kod/yükləmə növünü yoxlayın. Təchizatçı kateqoriyası: PUBG AUTO TOPUP. Ödəniş təsdiqlənmədən icra edilmir. Təhvil təchizatçının nəticəsindən asılıdır; anında təhvil və əlavə zəmanət vəd edilmir.",
+            "tracks": {}
+          },
+          "supplier": {
+            "provider": "epinby",
+            "productId": 899,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 32,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "User ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "User ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_899",
+          "stockVisibility": "hide",
+          "active": true,
+          "pricingId": "epinby-draft-899",
+          "label": "Weekly Mythic Emblem Value Pack",
+          "months": 1,
+          "price": 5.29,
+          "regularPrice": 6.34
         }
       ],
       "orderConfirmation": {
@@ -4807,7 +4813,7 @@ const DATA = {
       "variant": "",
       "badge": "",
       "imageAlt": "PUBG Mobile Prime",
-      "desc": "PUBG Mobile hesabına Prime və Prime Plus paketlərinin ID ilə təqdim edilməsi. Müddət seçilmiş paketin faktiki adında göstərilir.",
+      "desc": "Oyunçu ID-ni yaz və ödə — Pubg Mobile Prime Aylıq orta hesabla ~30 saniyəyə hesabında. Şifrə istənmir, ödənişdən əvvəl hesab adın yoxlanılır.",
       "note": "",
       "longDescription": "PUBG Mobile hesabına Prime və Prime Plus paketlərinin ID ilə təqdim edilməsi. Müddət seçilmiş paketin faktiki adında göstərilir.",
       "usageRules": "Seçilən paketin adı və oyun hesabınızın User ID məlumatını yoxlayın. Yalnız tələb olunan player_id göndərilir; e-poçt və şifrə tələb olunmur. Təchizatçı regionu ayrıca bildirmədiyi üçün region uyğunluğunu satışdan əvvəl dəqiqləşdirin. Ödəniş serverdə təsdiqləndikdən sonra Epinby nəticəsi yoxlanılır. Sorğunun qəbulu tamamlanmış təhvil sayılmır. Təhvil müddətinə dair təsdiqlənməmiş vəd verilmir.",
@@ -4821,7 +4827,7 @@ const DATA = {
       "seoRelatedKeywords": "",
       "seoKeywords": "",
       "seoContent": "",
-      "seoUpdatedAt": "2026-12-01T23:15:28.425Z",
+      "seoUpdatedAt": "2026-12-02T19:16:24.991Z",
       "seoIndex": true,
       "includeInSitemap": true,
       "seoOgTitle": "",
@@ -4911,11 +4917,12 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_8052",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-8052",
-          "label": "Prime (1 Week) · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "label": "Pubg Mobile Prime 1 Həftəlik",
           "months": 1,
-          "price": ""
+          "price": 0.77,
+          "regularPrice": 0.99
         },
         {
           "stockSignature": "5d5e65457294c2e3d6cb5cca23c803a9c66d64f3e78b6a4d3d601d6f03c86eae",
@@ -4958,11 +4965,11 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_888",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-888",
-          "label": "Prime (1 Month) · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "label": "Pubg Mobile Prime 1 Aylıq",
           "months": 1,
-          "price": ""
+          "price": 1.75
         },
         {
           "stockSignature": "f9a2aac8d5febdd0833661344295c6a3f5bc50c039658d01d74bc4df8f1bc1a0",
@@ -5005,11 +5012,12 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_890",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-890",
-          "label": "Prime (3 Months) · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "label": "Pubg Mobile Prime 3 Aylıq",
           "months": 1,
-          "price": ""
+          "price": 4.99,
+          "regularPrice": 5.96
         },
         {
           "stockSignature": "d9221aa95b5145ffdc2d6e46e9f4adfada5253df2d68444d344f87f82a99c1a6",
@@ -5052,11 +5060,12 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_891",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-891",
-          "label": "Prime (6 Months) · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "label": "Pubg Mobile Prime 6 Aylıq",
           "months": 1,
-          "price": ""
+          "price": 9.78,
+          "regularPrice": 11.92
         },
         {
           "stockSignature": "fbf79f41c4b60c16c6453f6924d6ee67cd5ba57e9dfd57118d8dcadeb4828090",
@@ -5099,11 +5108,12 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_889",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-889",
-          "label": "Prime (12 Months) · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "label": "Pubg Mobile Prime 12 Aylıq",
           "months": 1,
-          "price": ""
+          "price": 19.33,
+          "regularPrice": 23.84
         },
         {
           "stockSignature": "24ac9d1ab781a0ff0953e44c52e4380b5cfcff511ad46a58ce3569c88fd28884",
@@ -5146,11 +5156,12 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_892",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-892",
-          "label": "Prime Plus (1 Month) · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "label": "Pubg Mobile Prime Plus 1 Aylıq",
           "months": 1,
-          "price": ""
+          "price": 16.44,
+          "regularPrice": 20.04
         },
         {
           "stockSignature": "41219381c2b1ecd5a5117b7ba9411b50229fe1e2a3f808aec5acec067cf2923c",
@@ -5193,11 +5204,12 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_894",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-894",
-          "label": "Prime Plus (3 Months) · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "label": "Pubg Mobile Prime Plus 3 Aylıq",
           "months": 1,
-          "price": ""
+          "price": 47.99,
+          "regularPrice": 60.12
         },
         {
           "stockSignature": "9b8c00edd2bebf397a02e3e7ff26849c4c33c30fdf1984531018daafb41751fa",
@@ -5240,11 +5252,12 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_895",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-895",
-          "label": "Prime Plus (6 Months) · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "label": "Pubg Mobile Prime Plus 6 Aylıq",
           "months": 1,
-          "price": ""
+          "price": 99.99,
+          "regularPrice": 120.24
         },
         {
           "stockSignature": "8f2d981904e0c85782be3fb14eb3a9618abaab26b1bfec8e6e2681d34d9f5af1",
@@ -5287,11 +5300,12 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_893",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-893",
-          "label": "Prime Plus (12 Months) · PUBG AUTO TOPUP · ID-yə yükləmə",
+          "label": "Pubg Mobile Prime Plus 12 Aylıq",
           "months": 1,
-          "price": ""
+          "price": 197.98,
+          "regularPrice": 240.48
         }
       ],
       "orderConfirmation": {
