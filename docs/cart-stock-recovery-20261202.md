@@ -27,3 +27,9 @@ The original external connection failure's precise trigger is not retained in th
 Shared stock cache/API and paid Epinby queue regressions are run separately. The old stock-API test incorrectly expected an absent SKU to mean out-of-stock; corrected to unknown. The broad legacy cart-v2 test still expects a customer-supplied Netflix PIN, which the current shared field contract deliberately removes; that obsolete assertion is not represented as a passing test.
 
 No live purchase, provider order, reservation, balance, price, cost, activity or inventory write is authorized or performed. Existing customer browser drafts are preserved. An old accepted-terms version must be reconfirmed by the customer, not silently upgraded by the repair.
+
+## Second blocker found in the existing signed-in browser
+
+After the stock repair was deployed, the real retained cart still required terms/details. Clicking its existing “Şərtləri təsdiqlə” returned “Sifariş qaralaması tapılmadı.” A missing/expired/inaccessible draft is intentionally indistinguishable as HTTP 404; the precise reason is not guessed and ownership protection is not relaxed.
+
+The cart editor now recovers only 404/410 by reading the same product/plan's current public quote and reopening explicit consent/input. It does not import any old private values, automatically accept terms, or save on open. The old line stays until the new draft save succeeds; replacement targets its stable line ID, retaining quantity and all unrelated lines. Failed save retains the old cart and retries with the same new draft ID. 401/403/network/server errors do not become recovery permission. Six cross-browser dimension cases cover cancellation, no automatic save, failed save, retry and exactly one replacement. Live signed-in Card and Birbank choices were inspected without final submission. Apple Pay was not shown on the Windows device, as expected; its capability-enabled UI was tested only in fixtures.
