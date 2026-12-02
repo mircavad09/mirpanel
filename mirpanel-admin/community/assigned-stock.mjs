@@ -9,7 +9,7 @@ const S='mirpanel_community.',fail=(status,message)=>Object.assign(Error(message
 const uuid=x=>typeof x==='string'&&/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(x);
 const hash=x=>crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex');
 export async function ensureAssignedStock(pool){
- if(!(await pool.query("select to_regclass('mirpanel_community.assigned_stock_events') present")).rows[0].present)
+ if(!(await pool.query("select to_regclass('mirpanel_community.assigned_stock_events') present")).rows[0].present||(await pool.query("select 1 from pg_constraint where conrelid=to_regclass('mirpanel_community.netflix_room_legacy') and conname='netflix_room_legacy_room_id_key'")).rowCount)
   await pool.query(await fs.readFile(new URL('./assigned-stock.sql',import.meta.url),'utf8'));
 }
 function decrypt(security,cipher,id){const v=JSON.parse(security.decryptSecret(cipher));if(v.id!==id)throw Error('ASSIGNED_STOCK_REFERENCE_MISMATCH');return v;}

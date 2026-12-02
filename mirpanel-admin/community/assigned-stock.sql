@@ -17,4 +17,11 @@ create table if not exists mirpanel_community.assigned_stock_notices(
 alter table mirpanel_community.assigned_stock_events enable row level security;
 alter table mirpanel_community.assigned_stock_notices enable row level security;
 revoke all on mirpanel_community.assigned_stock_events,mirpanel_community.assigned_stock_notices from public,anon,authenticated;
+-- Historical entitlements may reuse a room after a safe release. Current
+-- exclusivity is already enforced by units.legacy_assignment_id (unique).
+do $$begin
+ if to_regclass('mirpanel_community.netflix_room_legacy') is not null then
+  alter table mirpanel_community.netflix_room_legacy drop constraint if exists netflix_room_legacy_room_id_key;
+ end if;
+end$$;
 commit;

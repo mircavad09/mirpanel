@@ -38,7 +38,7 @@ export async function assignLegacyRoom(pool,security,catalog,input){
   if(typeof userId!=='string'||!userId||userId.length>200||typeof paidUntil!=='string'||!safeCalendarDate(paidUntil))throw fail(400,'Müştərini və ödənilmiş müddətin son tarixini seçin.');
   const customer=(await c.query('select user_id from mirpanel_community.community_member_numbers where user_id=$1 for key share',[userId])).rows[0];
   if(!customer)throw fail(404,'Müştəri tapılmadı.');
-  const old=(await c.query(`select id,user_id,paid_until::text from ${T} where room_id=$1`,[id])).rows[0];
+  const old=(await c.query(`select a.id,a.user_id,a.paid_until::text from ${T} a join mirpanel_community.netflix_room_units r on r.legacy_assignment_id=a.id where r.id=$1`,[id])).rows[0];
   if(old){
    if(old.user_id!==userId||old.paid_until!==paidUntil)throw fail(409,'Otaq artıq bağlanıb. Mövcud əlaqə dəyişdirilmədi.');
    await c.query('commit');return {assigned:true,replayed:true,orderCode:'LEG'+old.id.replaceAll('-','')};

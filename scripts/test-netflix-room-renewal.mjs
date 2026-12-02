@@ -52,7 +52,7 @@ try{
  assert.equal((await pool.query("select count(*)::int n from customer_order_mail where event_key like 'netflix-password:%'")).rows[0].n,2);
  for(const [n,r]of before.entries()){
   const who=[0,1,3].includes(n)?'a':'b',value=await credentials.codes({user:who},r.delivery_id);
-  assert.equal(value.password,r.active?'Example-new':undefined);assert.equal(value.netflixRoom.code,'0408');
+  assert.equal(value.password,r.active?'Example-new':undefined);assert.equal(value.netflixRoom?.code,r.active?'0408':undefined);
   if(r.active){assert.ok(!value.text.includes('Example-old'));await assert.rejects(restockNetflixRoom(pool,{id:r.id,deliveryId:r.delivery_id,endsOn:day(90),confirmedEmpty:true}),{status:409});}
  }
  const after=await roomStates(pool,{groupId:group.requestId});assert.deepEqual(after.map(r=>r.period),before.map(r=>r.period));
