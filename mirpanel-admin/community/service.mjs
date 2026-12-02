@@ -14,6 +14,7 @@ import {ensureSellerRouting,createSellerRouting} from './seller-routing.mjs';
 import {sellerPage} from './seller-page.mjs';
 import {withModuleRecovery} from '../../module-recovery.mjs';
 import {scheduleResendMail} from './resend-mail-scheduler.mjs';
+import {handleMarketingUnsubscribe,marketingNotice} from './marketing-mail.mjs';
 import {ensureInfluencers,setInfluencer,influencerRecipient,giftAdmin} from './influencers.mjs';
 import {staffRole,staffPermissions,ensureStaffReaders,setStaffRole,staffRead} from './staff-readonly.mjs';
 import {supportCustomer,supportMutation,replacementPolicies} from './staff-support.mjs';
@@ -175,8 +176,13 @@ export function createOwnerCommunity(env=process.env,options={}){
   let event;
   try{event=await readOrderMailWebhook(req,env.ORDER_MAIL_RESEND_WEBHOOK_SECRET);}
   catch(error){return json(res,error.status||400,{ok:false}),true;}
-  try{const handled=!event||(event.seller?await (await init()).sellers.notice(event):await (await init()).orderMailer.notice(event));return json(res,handled?200:503,{ok:handled}),true;}
+  try{const handled=!event||await marketingNotice((await init()).pool,event)||(event.seller?await (await init()).sellers.notice(event):await (await init()).orderMailer.notice(event));return json(res,handled?200:503,{ok:handled}),true;}
   catch{console.warn('ORDER_MAIL_WEBHOOK_STORAGE_ERROR');return json(res,503,{ok:false}),true;}
+ }
+ // RFC8058 one-click requests are authenticated by an unguessable token,
+ // not by a browser Origin or an account session. No other route is exempt.
+ if(publicEnabled&&route==='/api/community/marketing/unsubscribe'){
+  await handleMarketingUnsubscribe((await init()).pool,req,res,u);return true;
  }
  if(!['GET','HEAD','OPTIONS'].includes(req.method)&&req.headers.origin!==origin){json(res,403,{error:'Mənşə yoxlaması keçmədi.'});return true;}
  const {pool,repo,group,auth,supportPush,supportEvents}=await init();
