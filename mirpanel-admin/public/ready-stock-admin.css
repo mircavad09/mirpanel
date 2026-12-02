@@ -126,3 +126,11 @@
 .readyStockPager{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;margin:8px 0}
 .readyStockPager span{font-size:12px;color:#c5ccd3}
 @media(max-width:480px){.readyStockBrowserHeader h3{flex-basis:100%}.readyStockBrowserHeader .readyStockSearch{flex-basis:180px}.readyStockEmailRows{padding-inline:6px}.readyStockRecord .netflixRoomActions{margin-inline-start:0}.readyStockRecord .netflixAccountHeader h4{max-width:45%}.readyStockSearch input{font-size:12px}}
+.readyAssignedDialog{box-sizing:border-box;width:min(560px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow-y:auto;overflow-x:hidden;overflow-wrap:anywhere;background:#15191b;color:#f5f5f5;border:1px solid #6c5a1b;border-radius:16px;padding:20px}
+.readyAssignedDialog::backdrop{background:#0007}
+.readyAssignedDialog form{display:grid;gap:14px;margin-bottom:16px}
+.readyAssignedDialog label{display:grid;gap:6px;min-width:0;font-size:14px}
+.readyAssignedDialog input,.readyAssignedDialog select,.readyAssignedDialog textarea{box-sizing:border-box;width:100%;min-width:0;max-width:100%;padding:10px;font-size:16px;background:#23272a;color:#fff;border:1px solid #50565b;border-radius:8px}
+.readyAssignedDialog input[type=checkbox]{width:22px;height:22px}
+.readyAssignedDialog :focus-visible{outline:2px solid #ffd400;outline-offset:3px}
+.readyAssignedDialog h3{margin:0 0 12px}.readyAssignedDialog [role=status]{overflow-wrap:anywhere;line-height:1.5}

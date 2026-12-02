@@ -81,6 +81,56 @@ export function mountReadyStock(host,api){
  const roomTime=new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',dateStyle:'medium',timeStyle:'short'});
  const roomFields='<label>Otaq adı<input name="room" maxlength="50" required></label><label>Otaq kodu (PIN)<input name="pin" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" spellcheck="false" required></label>';
  const editRoom=data=>api(endpoint,{method:'POST',body:JSON.stringify({netflixRoomEdit:data})});
+ const assignedCommand=data=>api(endpoint,{method:'POST',body:JSON.stringify({assignedStock:data})});
+ async function assignedAction(row,kind,action,trigger){
+  trigger.disabled=true;
+  const dialog=document.createElement('dialog');dialog.className='readyAssignedDialog';
+  const title=document.createElement('h3'),status=document.createElement('p'),form=document.createElement('form');
+  title.textContent=action==='save'?'Məlumatları düzəlt':'Otağı / hesabı dəyiş';
+  dialog.setAttribute('aria-label',title.textContent);
+  status.setAttribute('role','status');form.autocomplete='off';
+  const close=document.createElement('button');close.type='button';close.className='btn';close.textContent='Bağla';
+  close.onclick=()=>dialog.close();dialog.addEventListener('close',()=>{form.reset();dialog.remove();trigger.disabled=false;trigger.focus();});
+  dialog.append(title,status,form,close);document.body.append(dialog);dialog.showModal();
+  try{
+   const current=await assignedCommand({kind,id:row.id,action:'open'});if(!dialog.open)return;
+   function field(label,name,value='',type='text'){
+    const l=document.createElement('label'),x=document.createElement(type==='textarea'?'textarea':'input');l.textContent=label;x.name=name;
+    if(type!=='textarea')x.type=type;x.value=value??'';x.autocomplete='off';x.spellcheck=false;l.append(x);form.append(l);return x;
+   }
+   if(action==='save'){
+    status.textContent='Bu düzəliş yalnız MirPanel-də saxlanan məlumatı yeniləyir. Lazım olan şifrə / PIN dəyişikliyini xidmətin özündə də edin.';
+    if(kind==='account')field('E-poçt','email',current.email,'email');
+    field(kind==='room'?'Netflix şifrəsi — hesabın bütün bağlı otaqlarına tətbiq olunur':'Şifrə','password',current.password,'password');
+    if(kind==='room'){field('Otaq adı','name',current.name);const pin=field('Otaq PIN-i — yalnız bu otaq','pin',current.pin);pin.inputMode='numeric';pin.maxLength=4;pin.pattern='[0-9]{4}';}
+    else field('Əlavə məlumat','message',current.message,'textarea');
+   }else{
+    const result=await assignedCommand({kind,id:row.id,action:'targets'});if(!dialog.open)return;
+    status.textContent='Ödənilmiş müddət: '+(result.paidUntil||'Məlum deyil')+'. Mövcud müddət və zəmanət dəyişmir.';
+    const search=field('Boş hesab / otaq axtar','search'),label=document.createElement('label'),select=document.createElement('select');
+    label.textContent='Yeni hesab / otaq';select.name='targetId';select.required=true;label.append(select);form.append(label);
+    function options(){const old=select.value,q=search.value.toLocaleLowerCase('az');select.replaceChildren(new Option('Seçin…',''));for(const t of result.targets.filter(t=>[t.email,t.name,t.id].join(' ').toLocaleLowerCase('az').includes(q))){const o=new Option([t.email,t.name,'Boş',t.endsOn?'Bitmə: '+t.endsOn:'Bitmə məlum deyil',t.endsOn&&!t.compatible?'Müddət çatmır':''].filter(Boolean).join(' · '),t.id);o.disabled=!!t.endsOn&&!t.compatible;select.add(o);}if([...select.options].some(o=>o.value===old))select.value=old;}
+    options();search.oninput=options;
+    if(!result.targets.length)status.textContent+=' Uyğun boş stok tapılmadı.';
+    if(kind==='account'){field('Stokda tarix saxlanmayıbsa: təsdiqlənmiş hesab bitmə tarixi','targetEndsOn','','date');field('Bu tarixi yoxlamışam','targetExpiryConfirmed','','checkbox');}
+    const dispositionLabel=document.createElement('label'),disposition=document.createElement('select');dispositionLabel.textContent='Köhnə hesab / otaq';disposition.name='disposition';disposition.add(new Option('Satışa qaytarma — yoxlamaya ayır','review'));disposition.add(new Option('Satışa qaytar','return'));dispositionLabel.append(disposition);form.append(dispositionLabel);
+    field('Əvvəlki müştərinin girişi ləğv edilib; lazım olan PIN / şifrə yenilənib','accessSecured','','checkbox');
+    if(kind==='account')field('Köhnə hesabın şifrəsini məlumat düzəlişi ilə yeniləmişəm','oldCredentialsRotated','','checkbox');
+   }
+   const reason=field('Səbəb — şifrə və PIN yazmayın','reason');reason.required=true;reason.maxLength=500;
+   const save=document.createElement('button');save.type='submit';save.className='btn primary';save.textContent=action==='save'?'Dəyişiklikləri saxla':'Dəyişməni təsdiqlə';form.append(save);
+   let pending;
+   form.onsubmit=async e=>{
+    e.preventDefault();if(save.disabled)return;
+    if(!pending){const values=Object.fromEntries(new FormData(form));for(const key of ['accessSecured','targetExpiryConfirmed','oldCredentialsRotated'])if(form.elements[key])values[key]=form.elements[key].checked;delete values.search;pending={...values,kind,id:row.id,action,revision:current.revision,requestId:crypto.randomUUID()};}
+    save.disabled=true;status.textContent='Saxlanılır…';
+    try{await assignedCommand(pending);dialog.close();await refresh();roomStatus.textContent='Hesab məlumatları yeniləndi.';accountStatus('Hesab məlumatları yeniləndi.');}
+    catch(e){status.textContent=e.message||'Saxlanılmadı. Eyni əməliyyatı yenidən sınayın.';if(e.status&&e.status<500)pending=null;else for(const x of form.elements)if(x!==save)x.disabled=true;save.textContent='Yenidən cəhd et';}
+    finally{save.disabled=false;}
+   };
+   form.querySelector('input,select')?.focus();
+  }catch(e){status.textContent=e.message||'Məlumatlar açıla bilmədi.';}
+ }
  const assignRoom=data=>api(endpoint,{method:'POST',body:JSON.stringify({netflixRoomAssign:data})});
  let bindingDialog;
  async function openBinding(row,trigger){
@@ -306,12 +356,14 @@ export function mountReadyStock(host,api){
    bar.className='netflixRoomBar';meta.className='netflixRoomMeta';actions.className='netflixRoomActions';
    const summary=document.createElement('strong'),edit=document.createElement('button');
    summary.dataset.roomSummary='';summary.textContent=roomSummary(row);
-   edit.type='button';edit.className='btn netflixRoomEditAction';edit.textContent='Redaktə et';edit.onclick=()=>void openRoom(node,row,edit);
+   edit.type='button';edit.className='btn netflixRoomEditAction';edit.textContent=assigned(row)?'Məlumatları düzəlt':'Redaktə et';edit.onclick=()=>void (assigned(row)?assignedAction(row,'room','save',edit):openRoom(node,row,edit));
    meta.append(summary);
    if(row.legacyAssignmentId){
     const bound=document.createElement('span');bound.className='netflixRoomBound';bound.textContent='Müştəriyə bağlı';meta.append(bound);
    }
-   actions.append(edit);bar.append(meta,actions);node.append(bar);
+   actions.append(edit);
+   if(assigned(row)){const swap=document.createElement('button');swap.type='button';swap.className='btn';swap.textContent='Otağı / hesabı dəyiş';swap.onclick=()=>void assignedAction(row,'room','swap',swap);actions.append(swap);}
+   bar.append(meta,actions);node.append(bar);
    const dates=[row.endsOn&&'Hesabın bitməsi: '+row.endsOn,assigned(row)&&'Ödənilmiş müddətin sonu: '+(row.paidUntil||'—')].filter(Boolean);
    if(dates.length){
     const detail=document.createElement('small');detail.className='netflixRoomDates';detail.textContent=dates.join(' · ');node.append(detail);
@@ -436,7 +488,8 @@ export function mountReadyStock(host,api){
  function renderSavedAccount(row){
     const card=document.createElement('article'),details=document.createElement('div'),name=document.createElement('strong'),planName=document.createElement('p'),actions=document.createElement('div');card.className='readySavedAccount';details.className='readySavedDetails';name.textContent=row.email||'Hazır mesajla saxlanmış hesab';planName.textContent=(row.productName||products.find(p=>p.id===row.productId)?.title||'Məhsul adı tapılmadı')+' · '+(row.planName||'Paket adı tapılmadı');actions.className='readySavedActions';details.append(name,planName);card.append(details);
     if(row.customer){const customer=document.createElement('p');customer.textContent=row.customer.name+(row.customer.id?' · #'+row.customer.id:'')+(row.customer.assignedAt?' · Bağlanma / təhvil: '+roomTime.format(new Date(row.customer.assignedAt)):'')+(row.paidUntil?' · Ödənilib: '+row.paidUntil:'');details.append(customer);}
-    for(const [action,label,cls] of [['edit','Redaktə et','readyAccountEdit'],['delete','Sil','readyAccountDelete'],['bind','Müştəriyə bağla','readyAccountBind']]){const b=document.createElement('button');b.type='button';b.className='btn '+cls;b.textContent=label;b.disabled=!row.editable||row.assigned&&action!=='edit';b.title=b.disabled?'Təhvil və sifariş tarixçəsi qorunur':'';b.onclick=()=>void accountAction(row,action,b);actions.append(b);}
+    for(const [action,label,cls] of [['edit',row.assigned?'Məlumatları düzəlt':'Redaktə et','readyAccountEdit'],['delete','Sil','readyAccountDelete'],['bind','Müştəriyə bağla','readyAccountBind']]){const b=document.createElement('button');b.type='button';b.className='btn '+cls;b.textContent=label;b.disabled=!row.editable||row.assigned&&action!=='edit';b.title=b.disabled?'Təhvil və sifariş tarixçəsi qorunur':'';b.onclick=()=>void (row.assigned&&action==='edit'?assignedAction(row,'account','save',b):accountAction(row,action,b));actions.append(b);}
+    if(row.assigned){const b=document.createElement('button');b.type='button';b.className='btn';b.textContent='Otağı / hesabı dəyiş';b.onclick=()=>void assignedAction(row,'account','swap',b);actions.append(b);}
     card.append(actions);return card;
  }
  function renderSavedAccounts(){updateStockBrowser();}
@@ -639,7 +692,7 @@ export function mountReadyStock(host,api){
  saveSales.onclick=()=>void send('sales');form.onsubmit=e=>{e.preventDefault();void send('accounts');};
  async function pollRooms(){
   const visible=()=>host.isConnected&&!document.hidden&&(!roomHost.closest('[hidden],.hidden')||!accountHost.closest('[hidden],.hidden'));
-  const editing=()=>roomHost.querySelector('dialog[open],form,button:disabled')||accountHost.querySelector('dialog[open]');
+  const editing=()=>document.querySelector('.readyAssignedDialog[open]')||roomHost.querySelector('dialog[open],form,button:disabled')||accountHost.querySelector('dialog[open]');
   if(!visible()||read||busy||pending||editing())return;
   read=api(endpoint);
   try{

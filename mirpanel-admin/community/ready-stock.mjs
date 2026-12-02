@@ -3,6 +3,7 @@ import {saveReadyDeliverySettings} from './ready-stock-availability.mjs';
 import {readyAccountList,manageReadyAccount,freeManagementClause} from './ready-stock-management.mjs';
 import {sheetCustomerIdStates,retrySheetCustomerId,retrySheetRoom} from './netflix-sheet-customer-id.mjs';
 import {updateRoomPassword} from './netflix-room-password.mjs';
+import {assignedStock} from './assigned-stock.mjs';
 import crypto from 'node:crypto';
 import {signature} from '../employee-security.mjs';
 import {planKey} from '../payment-profit.mjs';
@@ -65,6 +66,7 @@ export async function readyStockView(pool,catalog,inventory,security){
  }catch(e){await c.query('rollback');throw e;}finally{c.release();}
 }
 export async function saveReadyStock(pool,security,secret,catalog,actor,input){
+ if(input?.assignedStock)return assignedStock(pool,security,catalog,actor,input.assignedStock);
  if(input?.readyDeliverySettings)return saveReadyDeliverySettings(pool,catalog,actor,input.readyDeliverySettings);
  if(input?.accountManage)return manageReadyAccount(pool,security,catalog,actor,input.accountManage);
  if(input?.netflixRoomCards)return saveNetflixRoomCards(pool,security,secret,actor,input.netflixRoomCards);
