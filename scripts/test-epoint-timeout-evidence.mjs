@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
 import {shopFixture} from './shop-test-fixture.mjs';
-import {startEpointCheckout} from '../mirpanel-admin/epoint-checkout.mjs';
+import {startEpointCheckout,readEpointPayment} from '../mirpanel-admin/epoint-checkout.mjs';
 import {reconcileEpoint,acceptEpointResult} from '../mirpanel-admin/epoint-reconcile.mjs';
 import {recordPurchaseStatus,drainEpointPurchases} from '../mirpanel-admin/epoint-purchase.mjs';
 import {cancellationEvidence,orderCancellationInfo} from '../mirpanel-admin/order-cancellation-info.mjs';
@@ -28,6 +28,8 @@ try{
  status='error';code='TIMEOUT';await reconcileEpoint(pool,g.id,{env,send,force:true});
  let o=await row();eq(o.payment_confirmed,false);eq(orderPaymentView(o).state,'expired');eq(orderCancellationInfo(o,'rejected').code,'provider_link_expired');
  eq(orderRefundView(o,{walletRefundCents:0,providerStatus:'error'}).state,'not_created_expired_link');
+ status='error';code='3DS_AUTH_FAIL';await reconcileEpoint(pool,g.id,{env,send,force:true});eq((await readEpointPayment(pool,'a',g.id,{env})).failureReason,'authentication_failed');eq((await pool.query('select result_code from epoint_checkout_requests where id=$1',[g.id])).rows[0].result_code,'3DS_AUTH_FAIL');
+ status='error';code='TIMEOUT';await reconcileEpoint(pool,g.id,{env,send,force:true});o=await row();
  const observed=orderCancellationInfo(o,'rejected').at;
  await reconcileEpoint(pool,g.id,{env,send,force:true});eq(orderCancellationInfo(await row(),'rejected').at,observed);
  // Re-project the old generic snapshot without rewriting it.
