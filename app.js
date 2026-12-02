@@ -4827,7 +4827,7 @@ const DATA = {
       "seoRelatedKeywords": "",
       "seoKeywords": "",
       "seoContent": "",
-      "seoUpdatedAt": "2026-12-02T19:16:24.991Z",
+      "seoUpdatedAt": "2026-12-01T23:15:28.425Z",
       "seoIndex": true,
       "includeInSitemap": true,
       "seoOgTitle": "",
@@ -20416,7 +20416,7 @@ const DATA = {
       "epinbyGroup": true,
       "order": 55,
       "category": "games",
-      "image": "https://epinby.com/storage/games/fgtdeGcwkwaUVA5vlLmiSj545CE6cBMDRupBXFzq.webp",
+      "image": "uploads/products/itunes_turkey-1796243321453-bb473f37.png?v=1796243321453",
       "currency": "₼",
       "title": "App Store / iTunes — Türkiyə",
       "variant": "",
@@ -20436,7 +20436,7 @@ const DATA = {
       "seoRelatedKeywords": "",
       "seoKeywords": "",
       "seoContent": "",
-      "seoUpdatedAt": "2026-12-01T18:13:08.448Z",
+      "seoUpdatedAt": "2026-12-02T20:28:58.368Z",
       "seoIndex": false,
       "includeInSitemap": false,
       "seoOgTitle": "",
@@ -20469,7 +20469,7 @@ const DATA = {
       "confirmationModal": {
         "enabled": true,
         "title": "Məhsul və regionu yoxlayın",
-        "description": "Türkiyə regionlu Apple hesabı üçün kod. Başqa ölkənin hesabında aktivləşdirməyin.",
+        "description": "Bu, hazır hesab deyil, Apple balansı üçün koddur. Aktivləşdirmə üçün sizin öz Apple hesabınız lazımdır\nKod Türkiyə (TL) mağazası üçündür: Apple hesabınızın ölkəsi Türkiyə olmalıdır, əks halda kod rədd edilə bilər. Ölkə uyğun gəlmədiyi üçün rədd edilən kod əvvəlcədən bildirilmiş region tələbinə aiddir və geri ödəniş əsası sayılmır\nKodu yazdığınız hesab dəqiq olmalıdır: balans həmin hesabda qalır\nKod ilk təqdimatda işləmirsə, 24 saat ərzində bizə bildirin: kod dəyişdirilir, dəyişmək mümkün olmasa Ödəniş və Geri Ödəniş Qaydalarına uyğun geri ödəniş edilir. Kod aktivləşdirildikdən sonra geri qaytarılmır və dəyişdirilmir.",
         "confirmText": "Oxudum və təsdiqləyirəm",
         "cancelText": "Geri",
         "footerText": "",
@@ -20583,11 +20583,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_864",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-864",
-          "label": "25 TRY · App Store & iTunes Turkey (API) · Kod",
+          "label": "Apple 25 TL",
           "months": 1,
-          "price": ""
+          "price": 0.99,
+          "regularPrice": 1.5
         },
         {
           "stockSignature": "ed19f58f3806af193f6c69a3f7739fea66ea124d3ef52e6332f949c8339d64cc",
@@ -20661,11 +20662,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_865",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-865",
-          "label": "50 TRY · App Store & iTunes Turkey (API) · Kod",
+          "label": "Apple 50 TL",
           "months": 1,
-          "price": ""
+          "price": 2.15,
+          "regularPrice": 2.5
         },
         {
           "stockSignature": "e03c1f17452ff879da0dad2ed40ea0dd1a2768d33226b8a34991e50f27b30160",
@@ -20687,11 +20689,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_866",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-866",
-          "label": "100 TRY · App Store & iTunes Turkey (API) · Kod",
+          "label": "Apple 100 TL",
           "months": 1,
-          "price": ""
+          "price": 4.25,
+          "regularPrice": 5
         },
         {
           "stockSignature": "55f90d2db7d41ceb401b9aef9eea118bbc46cb07cd1120b73ad212c9515c9dd0",
@@ -20739,11 +20742,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2461",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2461",
-          "label": "150 TRY · App Store & iTunes Turkey (API) · Kod",
+          "label": "Apple 150 TL",
           "months": 1,
-          "price": ""
+          "price": 6.1,
+          "regularPrice": 7.5
         },
         {
           "stockSignature": "7a5b206dc364c771e913d48e192edd52d31ed1804a664a364671fe5c4cd8737d",
@@ -20765,11 +20769,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2464",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2464",
-          "label": "200 TRY · App Store & iTunes Turkey (API) · Kod",
+          "label": "Apple 200 TL",
           "months": 1,
-          "price": ""
+          "price": 7.8,
+          "regularPrice": 8.5
         },
         {
           "stockSignature": "2a460665df64969238fa6b48ce8a93aac2c4a2a6bca5b46ad4d01d80bcde11c9",
@@ -20791,11 +20796,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_867",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-867",
-          "label": "250 TRY · App Store & iTunes Turkey (API) · Kod",
+          "label": "Apple 250 TL",
           "months": 1,
-          "price": ""
+          "price": 9.8
         },
         {
           "stockSignature": "24c8f78e0f69983ebfdc6681e3fb531b4c050ef9a3448bc08c8dff83f6f71dac",
@@ -20843,11 +20848,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2469",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2469",
-          "label": "400 TRY · App Store & iTunes Turkey (API) · Kod",
+          "label": "Apple 400 TL",
           "months": 1,
-          "price": ""
+          "price": 15.6
         },
         {
           "stockSignature": "6531464704018fcc74b5b37a9d766a4fa285036e13d4af629c02548a247aafaa",
@@ -20869,11 +20874,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_868",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-868",
-          "label": "500 TRY · App Store & iTunes Turkey (API) · Kod",
+          "label": "Apple 500 TL",
           "months": 1,
-          "price": ""
+          "price": 19.6
         },
         {
           "stockSignature": "ea205324a5de7c852f27e128acc0a1a7f3a050b422e264a9a2b9ffabfea3441b",
@@ -20999,11 +21004,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_869",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-869",
-          "label": "1000 TRY · App Store & iTunes Turkey (API) · Kod",
+          "label": "Apple 1000 TL",
           "months": 1,
-          "price": ""
+          "price": 38.99
         },
         {
           "stockSignature": "8075c7aa077f595606b8b3cd6162b5759f9ec363ff32e2a2aa3eb5af8f95c06d",
@@ -21051,11 +21056,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_871",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-871",
-          "label": "1500 TRY · App Store & iTunes Turkey (API) · Kod",
+          "label": "Apple 1500 TL",
           "months": 1,
-          "price": ""
+          "price": 57.98
         },
         {
           "stockSignature": "b7bf4961945ff8f2f96da7060be01ba3bb97627c200da0c7a7665b5f851718c9",
@@ -21077,17 +21082,17 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2465",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2465",
-          "label": "2000 TRY · App Store & iTunes Turkey (API) · Kod",
+          "label": "Apple 2000 TL",
           "months": 1,
-          "price": ""
+          "price": 77.99
         }
       ],
       "orderConfirmation": {
         "enabled": true,
         "title": "Məhsul və regionu yoxlayın",
-        "description": "Türkiyə regionlu Apple hesabı üçün kod. Başqa ölkənin hesabında aktivləşdirməyin.",
+        "description": "Bu, hazır hesab deyil, Apple balansı üçün koddur. Aktivləşdirmə üçün sizin öz Apple hesabınız lazımdır\nKod Türkiyə (TL) mağazası üçündür: Apple hesabınızın ölkəsi Türkiyə olmalıdır, əks halda kod rədd edilə bilər. Ölkə uyğun gəlmədiyi üçün rədd edilən kod əvvəlcədən bildirilmiş region tələbinə aiddir və geri ödəniş əsası sayılmır\nKodu yazdığınız hesab dəqiq olmalıdır: balans həmin hesabda qalır\nKod ilk təqdimatda işləmirsə, 24 saat ərzində bizə bildirin: kod dəyişdirilir, dəyişmək mümkün olmasa Ödəniş və Geri Ödəniş Qaydalarına uyğun geri ödəniş edilir. Kod aktivləşdirildikdən sonra geri qaytarılmır və dəyişdirilmir.",
         "confirmText": "Oxudum və təsdiqləyirəm",
         "cancelText": "Geri",
         "footerText": "",
@@ -21104,7 +21109,7 @@ const DATA = {
       "epinbyGroup": true,
       "order": 56,
       "category": "games",
-      "image": "https://epinby.com/storage/games/fgtdeGcwkwaUVA5vlLmiSj545CE6cBMDRupBXFzq.webp",
+      "image": "uploads/products/itunes_us-1796243325768-5c523a2f.png?v=1796243325768",
       "currency": "₼",
       "title": "App Store / iTunes — ABŞ",
       "variant": "",
@@ -21124,7 +21129,7 @@ const DATA = {
       "seoRelatedKeywords": "",
       "seoKeywords": "",
       "seoContent": "",
-      "seoUpdatedAt": "2026-12-01T18:13:08.448Z",
+      "seoUpdatedAt": "2026-12-02T20:28:58.368Z",
       "seoIndex": false,
       "includeInSitemap": false,
       "seoOgTitle": "",
@@ -21157,7 +21162,7 @@ const DATA = {
       "confirmationModal": {
         "enabled": true,
         "title": "Məhsul və regionu yoxlayın",
-        "description": "ABŞ regionlu Apple hesabı üçün kod. Başqa ölkənin hesabında aktivləşdirməyin.",
+        "description": "Bu, hazır hesab deyil, Apple balansı üçün koddur. Aktivləşdirmə üçün sizin öz Apple hesabınız lazımdır\nKod ABŞ (USD) mağazası üçündür: Apple hesabınızın ölkəsi Abş olmalıdır, əks halda kod rədd edilə bilər. Ölkə uyğun gəlmədiyi üçün rədd edilən kod əvvəlcədən bildirilmiş region tələbinə aiddir və geri ödəniş əsası sayılmır\nKodu yazdığınız hesab dəqiq olmalıdır: balans həmin hesabda qalır\nKod ilk təqdimatda işləmirsə, 24 saat ərzində bizə bildirin: kod dəyişdirilir, dəyişmək mümkün olmasa Ödəniş və Geri Ödəniş Qaydalarına uyğun geri ödəniş edilir. Kod aktivləşdirildikdən sonra geri qaytarılmır və dəyişdirilmir.",
         "confirmText": "Oxudum və təsdiqləyirəm",
         "cancelText": "Geri",
         "footerText": "",
@@ -21983,7 +21988,7 @@ const DATA = {
       "orderConfirmation": {
         "enabled": true,
         "title": "Məhsul və regionu yoxlayın",
-        "description": "ABŞ regionlu Apple hesabı üçün kod. Başqa ölkənin hesabında aktivləşdirməyin.",
+        "description": "Bu, hazır hesab deyil, Apple balansı üçün koddur. Aktivləşdirmə üçün sizin öz Apple hesabınız lazımdır\nKod ABŞ (USD) mağazası üçündür: Apple hesabınızın ölkəsi Abş olmalıdır, əks halda kod rədd edilə bilər. Ölkə uyğun gəlmədiyi üçün rədd edilən kod əvvəlcədən bildirilmiş region tələbinə aiddir və geri ödəniş əsası sayılmır\nKodu yazdığınız hesab dəqiq olmalıdır: balans həmin hesabda qalır\nKod ilk təqdimatda işləmirsə, 24 saat ərzində bizə bildirin: kod dəyişdirilir, dəyişmək mümkün olmasa Ödəniş və Geri Ödəniş Qaydalarına uyğun geri ödəniş edilir. Kod aktivləşdirildikdən sonra geri qaytarılmır və dəyişdirilmir.",
         "confirmText": "Oxudum və təsdiqləyirəm",
         "cancelText": "Geri",
         "footerText": "",
