@@ -14,3 +14,5 @@
 The browser suite uses actual Chrome, Firefox and WebKit at 320/390/430/1440 px, testing layout, keyboard focus, X/refresh/navigation, new visit, delayed saves, failed saves/retry, duplicate activation, a second device, profile unsubscribe, unverified confirmation handoff, guests, Escape and pending signup confirmation. Screenshots are explicitly fixture data, not customer records.
 
 Live verification must distinguish asset/deployment proof and read-only authenticated status from isolated state-changing tests. Do not opt a real account in or out solely to produce a test result. No campaign mail is sent in this task.
+
+Production DOM testing identified hidden modal shells and an offscreen `aria-hidden` menu; neither should block the welcome prompt. Only a genuinely visible modal takes priority. Transient preference-read failures have at most three delayed retries (1/3/7 seconds); a failed read never grants consent. Opted-out accounts cannot resubscribe from a stale welcome dialog: only an explicit profile action may clear a recipient unsubscribe.

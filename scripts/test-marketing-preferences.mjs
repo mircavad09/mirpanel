@@ -54,6 +54,7 @@ async function browserTests(){
   try{
    for(const width of [320,390,430,1440]){
     await reset();const ctx=await browser.newContext({viewport:{width,height:900}}),page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+    await page.addInitScript(()=>document.addEventListener('DOMContentLoaded',()=>{const n=document.createElement('aside');n.setAttribute('aria-modal','true');n.setAttribute('aria-hidden','true');n.style.cssText='position:fixed;left:-340px;top:0;width:320px;height:100vh';document.body.append(n);},{once:true}));
     await page.goto('http://127.0.0.1:55495/');const d=page.locator('.mp-marketing-dialog');await d.waitFor();await page.waitForTimeout(100);
     assert.equal(await d.evaluate(n=>n.getBoundingClientRect().left>=0&&n.getBoundingClientRect().right<=innerWidth),true);
     assert.equal(await d.locator('button').count(),2);assert.equal(await d.getByRole('button',{name:'Aktiv et'}).count(),1);

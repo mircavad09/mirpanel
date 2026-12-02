@@ -12,6 +12,7 @@ for(const engine of [chromium,firefox,webkit]){
    page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/*',async route=>{
     const req=route.request(),u=new URL(req.url());
+    if(process.argv.includes('--local-module')&&u.pathname==='/community-assets/marketing-preferences.js')return route.fulfill({contentType:'text/javascript',body:fs.readFileSync('mirpanel-admin/community/public/marketing-preferences.js','utf8')});
     if(u.pathname==='/api/community/marketing/preferences'){
      if(req.method()!=='GET'){writes++;return route.abort();}preferenceReads++;return route.fulfill({contentType:'application/json',body:JSON.stringify({userId:'fixture-marketing-preview',emailVerified:true,subscribed:false,unsubscribed:false,blocked:false,promptAllowed:true,version:'email-updates-20261202-v1'})});
     }
@@ -19,7 +20,7 @@ for(const engine of [chromium,firefox,webkit]){
     if(!['GET','HEAD','OPTIONS'].includes(req.method()))return route.abort();return route.continue();
    });
    await page.goto('https://mirpanel.com/',{waitUntil:'domcontentloaded'});
-   const dialog=page.locator('.mp-marketing-dialog');try{await dialog.waitFor({timeout:30000});}catch(e){console.log(JSON.stringify({diagnostic:await page.evaluate(()=>({profile:!!window.mirpanelAccountProfile,loader:!!window.MirpanelMarketingLoader,controller:!!window[Symbol.for('mirpanel.marketing.preferences.v1')],dialogs:[...document.querySelectorAll('dialog[open],[aria-modal="true"]')].map(n=>({tag:n.tagName,cls:n.className})),hidden:document.hidden,signup:!!sessionStorage.getItem('mirpanel:signup-confirmation'),scripts:[...document.scripts].map(n=>n.src).filter(s=>/site-header|browser-nav/.test(s))})),preferenceReads,errors}));throw e;}
+   const dialog=page.locator('.mp-marketing-dialog');try{await dialog.waitFor({timeout:10000});}catch(e){console.log(JSON.stringify({diagnostic:await page.evaluate(()=>({profile:!!window.mirpanelAccountProfile,loader:!!window.MirpanelMarketingLoader,controller:!!window[Symbol.for('mirpanel.marketing.preferences.v1')],dialogs:[...document.querySelectorAll('dialog[open],[aria-modal="true"]')].map(n=>({tag:n.tagName,cls:n.className,rect:n.getBoundingClientRect().toJSON(),ancestors:[n,n.parentElement,n.parentElement?.parentElement].filter(Boolean).map(p=>({cls:p.className,hidden:p.hidden,aria:p.getAttribute('aria-hidden'),display:getComputedStyle(p).display,visibility:getComputedStyle(p).visibility,opacity:getComputedStyle(p).opacity}))})),hidden:document.hidden,signup:!!sessionStorage.getItem('mirpanel:signup-confirmation'),scripts:[...document.scripts].map(n=>n.src).filter(s=>/site-header|browser-nav/.test(s))})),preferenceReads,errors}));throw e;}
    const bounds=await dialog.boundingBox();assert.ok(bounds.x>=0&&bounds.x+bounds.width<=width);
    await page.mouse.click(width-5,5); // inert backdrop: do not activate any preference
    await page.screenshot({path:out+'/live-fixture-'+engine.name()+'-'+width+'.png'});
