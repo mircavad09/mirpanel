@@ -28,6 +28,7 @@ export async function setMarketingPreference(pool,security,userId,input){
   const suppression=await readMarketing(c,'marketing-suppression:'+hash);
   if(input.enabled&&suppression&&suppression.reason!=='recipient_unsubscribed')throw fail(409,'Bu ünvana göndəriş bloklanıb. Dəstəyə müraciət edin.');
   const before=await view(c,security,user);
+  if(input.enabled&&input.source==='welcome'&&before.unsubscribed)throw fail(409,'Abunəliyi yalnız profilinizdən könüllü yenidən aktiv edə bilərsiniz.');
   if(input.enabled===before.subscribed&&(input.enabled||before.unsubscribed)){await c.query('commit');return before;}
   const at=new Date().toISOString();
   const audit={userId,recipientHash:hash,enabled:input.enabled,version:marketingVersion,text:marketingCopy,at,source:input.source};

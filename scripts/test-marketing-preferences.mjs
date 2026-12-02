@@ -18,6 +18,7 @@ try{
  await Promise.all(Array.from({length:6},()=>setMarketingPreference(pool,security,'u1',input)));assert.equal(await auditCount(),1);assert.equal((await status('u1')).subscribed,true);checks++;
  assert.equal((await status('u3')).subscribed,false);checks++;
  await setMarketingPreference(pool,security,'u1',{...input,enabled:false,source:'profile'});assert.equal((await status('u1')).promptAllowed,false);assert.equal((await status('u1')).unsubscribed,true);checks++;
+ await assert.rejects(setMarketingPreference(pool,security,'u1',input),e=>e.status===409);checks++;
  await setMarketingPreference(pool,security,'u1',{...input,source:'profile'});assert.equal((await status('u1')).subscribed,true);checks++;
  const hash=recipientHash(security,'fixture1@example.test'),token=crypto.randomBytes(32).toString('base64url');await writeMarketing(pool,'marketing-token:'+crypto.createHash('sha256').update(token).digest('hex'),{recipientHash:hash});
  const response={setHeader(){},writeHead(s){this.status=s;},end(){}};
@@ -33,13 +34,13 @@ try{
 }finally{await pool.end();}
 
 async function browserTests(){
- let failNext=false,delay=0,postCount=0;
+ let failNext=false,delay=0,postCount=0,readFailures=0;
  async function reset(verified=true,subscribed=false,unsubscribed=false){await pool.query("delete from mirpanel_community.verification where identifier in ('marketing-consent','marketing-suppression','marketing-audit')");await pool.query(`update mirpanel_community."user" set email='fixture1@example.test',"emailVerified"=$1 where id='u1'`,[verified]);if(subscribed)await setMarketingPreference(pool,security,'u1',input);if(unsubscribed)await setMarketingPreference(pool,security,'u1',{...input,enabled:false});failNext=false;delay=0;postCount=0;}
  const server=http.createServer(async(req,res)=>{try{
   const u=new URL(req.url,'http://127.0.0.1:55495');
   if(u.pathname=== '/api/community/marketing/preferences'){
    res.setHeader('Content-Type','application/json');const who=req.headers.cookie?.includes('fixture=guest')?null:'u1';if(!who){res.writeHead(401);return res.end('{"error":"Daxil olun"}');}
-   if(req.method==='GET')return res.end(JSON.stringify(await status(who)));
+   if(req.method==='GET'){if(readFailures>0){readFailures--;res.writeHead(503);return res.end('{"error":"Başlanğıc gecikməsi"}');}return res.end(JSON.stringify(await status(who)));}
    postCount++;let raw='';for await(const b of req)raw+=b;if(delay)await new Promise(r=>setTimeout(r,delay));if(failNext){failNext=false;res.writeHead(503);return res.end('{"error":"Saxlama alınmadı. Yenidən cəhd edin."}');}
    return res.end(JSON.stringify(await setMarketingPreference(pool,security,who,JSON.parse(raw))));
   }
@@ -63,7 +64,7 @@ async function browserTests(){
     await page.evaluate(()=>{history.pushState({},'','/mehsul');dispatchEvent(new Event('mirpanel:route-ready'));});await page.waitForTimeout(400);assert.equal(await d.count(),0);
     await ctx.close();results.push({engine:engine.name(),width,layout:true,focus:true,visitDismiss:true,errors});assert.deepEqual(errors,[]);
    }
-   await reset();const ctx=await browser.newContext({viewport:{width:390,height:900}}),page=await ctx.newPage();await page.goto('http://127.0.0.1:55495/');let d=page.locator('.mp-marketing-dialog');await d.waitFor();
+   await reset();readFailures=2;const ctx=await browser.newContext({viewport:{width:390,height:900}}),page=await ctx.newPage();await page.goto('http://127.0.0.1:55495/');let d=page.locator('.mp-marketing-dialog');await d.waitFor();assert.equal(readFailures,0);
    failNext=true;await d.getByRole('button',{name:'Aktiv et'}).click();await d.getByRole('alert').filter({hasText:'Saxlama alınmadı'}).waitFor();assert.equal((await status('u1')).subscribed,false);
    delay=350;await d.getByRole('button',{name:'Aktiv et'}).dblclick({force:true});await d.waitFor({state:'detached'});assert.equal(postCount,2);assert.equal(await auditCount(),1);assert.equal((await status('u1')).subscribed,true);
    const device=await browser.newContext(),other=await device.newPage();await other.goto('http://127.0.0.1:55495/');await other.waitForTimeout(850);assert.equal(await other.locator('.mp-marketing-dialog').count(),0);await device.close();

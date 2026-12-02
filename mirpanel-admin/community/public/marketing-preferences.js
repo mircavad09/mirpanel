@@ -7,7 +7,7 @@ function style(){if(document.querySelector('[data-marketing-css]'))return;const 
 async function api(data,signal){const controller=new AbortController(),abort=()=>controller.abort();signal?.addEventListener('abort',abort,{once:true});const timer=setTimeout(abort,10000);try{const r=await fetch(endpoint,{method:data?'POST':'GET',credentials:'same-origin',cache:'no-store',signal:controller.signal,headers:data?{'Content-Type':'application/json'}:{},...(data?{body:JSON.stringify(data)}:{})});const type=r.headers.get('Content-Type')||'';if(!type.includes('application/json'))throw Error('Məlumat saxlanmadı. Yenidən cəhd edin.');const value=await r.json();if(!r.ok)throw Object.assign(Error(value.error||'Məlumat saxlanmadı. Yenidən cəhd edin.'),{status:r.status,code:value.code});return value;}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}}
 export function initMarketingPreferences(){
  if(window[singleton])return window[singleton];style();
- let uid=null,data=null,dialog=null,pending=null,generation=0,lastRead=0,request=null,autoTimer=null;
+ let uid=null,data=null,dialog=null,pending=null,generation=0,lastRead=0,request=null,autoTimer=null,retryTimer=null,readFailures=0;
  const subscribers=new Set(),key=id=>'mirpanel.marketing.dismissed:'+id;
  const dismissed=()=>{try{return sessionStorage.getItem(key(uid))==='1';}catch{return false;}};
  const remember=()=>{try{sessionStorage.setItem(key(uid),'1');}catch{}};
@@ -17,7 +17,7 @@ export function initMarketingPreferences(){
  async function refresh(force=false){
   if(!uid)return null;if(pending)return pending;if(!force&&data&&Date.now()-lastRead<15000){auto();return data;}
   const owner=uid,run=generation;request=new AbortController();
-  const load=api(undefined,request.signal).then(next=>{if(run!==generation||owner!==uid||next.userId!==uid)return null;lastRead=Date.now();publish(next);if(!next.promptAllowed&&dialog?.dataset.source==='welcome')close();auto();return next;}).catch(e=>{if(run===generation&&e.status===401){uid=null;close();publish(null);}return null;}).finally(()=>{if(pending===load)pending=null;});
+  const load=api(undefined,request.signal).then(next=>{if(run!==generation||owner!==uid||next.userId!==uid)return null;readFailures=0;clearTimeout(retryTimer);lastRead=Date.now();publish(next);if(!next.promptAllowed&&dialog?.dataset.source==='welcome')close();auto();return next;}).catch(e=>{if(run!==generation)return null;if(e.status===401){uid=null;close();publish(null);}else if(e.name!=='AbortError'&&++readFailures<=3){clearTimeout(retryTimer);retryTimer=setTimeout(()=>{if(uid===owner&&run===generation)void refresh(true);},[1000,3000,7000][readFailures-1]);}return null;}).finally(()=>{if(pending===load)pending=null;});
   pending=load;return load;
  }
  function blockedByUI(){return location.pathname==='/hesab'||document.hidden||!!document.querySelector('dialog[open],.auth-code-sheet[open],[aria-modal="true"]')||(()=>{try{return !!sessionStorage.getItem('mirpanel:signup-confirmation');}catch{return false;}})();}
@@ -42,13 +42,13 @@ export function initMarketingPreferences(){
   d.append(x,emblem,brand,title,text,activate,error,el('p','mp-marketing-note','İstənilən vaxt abunəlikdən çıxa bilərsiniz.'));document.body.append(d);d.showModal();activate.focus({preventScroll:true});
  }
  async function disable(){const owner=uid,run=generation,next=await api({enabled:false,version:data.version,source:'profile'});if(owner!==uid||run!==generation)return;publish(next);signal();close();return next;}
- function account(profile){const next=profile?.user_id||profile?.id||null;if(next===uid){if(next)void refresh();return;}generation++;request?.abort();pending=null;uid=next;lastRead=0;clearTimeout(autoTimer);close();publish(null);if(uid)void refresh(true);}
+ function account(profile){const next=profile?.user_id||profile?.id||null;if(next===uid){if(next)void refresh();return;}generation++;request?.abort();pending=null;uid=next;lastRead=0;readFailures=0;clearTimeout(retryTimer);clearTimeout(autoTimer);close();publish(null);if(uid)void refresh(true);}
  const state={refresh,open,disable,verify,subscribe(fn){subscribers.add(fn);fn(data);return()=>subscribers.delete(fn);},account};window[singleton]=state;
  window.addEventListener('mirpanel:account',e=>account(e.detail));window.addEventListener('mirpanel:route-ready',()=>{if(uid)void refresh();});
  window.addEventListener('mirpanel:route-change',()=>{if(location.pathname==='/hesab')close();});
  window.addEventListener('storage',e=>{if(e.key==='mirpanel.marketing.changed'&&uid){lastRead=0;void refresh(true);}if(e.key==='mirpanel.auth.signedOut')account(null);});
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&uid)void refresh(true);});
- window.addEventListener('pagehide',()=>{clearTimeout(autoTimer);request?.abort();});window.addEventListener('pageshow',()=>{if(uid)void refresh(true);});
+ window.addEventListener('pagehide',()=>{clearTimeout(autoTimer);clearTimeout(retryTimer);request?.abort();});window.addEventListener('pageshow',()=>{if(uid)void refresh(true);});
  account(window.mirpanelAccountProfile);return state;
 }
 export function mountMarketingPreference(container){
