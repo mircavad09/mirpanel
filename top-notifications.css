@@ -1,0 +1,20 @@
+/* One shared extension of the existing cart notice surface. */
+.mir-cart-notices[data-mir-notifications]{position:fixed;z-index:2147483647;top:max(calc(env(safe-area-inset-top,0px) + 10px),var(--mir-notice-offset,0px));left:50%;transform:translateX(-50%);box-sizing:border-box;width:min(410px,calc(100% - 24px));pointer-events:none;padding:0;max-height:30dvh;overflow:visible}
+[data-mir-notifications] .mir-cart-notice-row{pointer-events:none;transition:opacity .18s ease,transform .18s ease}
+[data-mir-notifications] .mir-cart-notice-row.is-leaving{opacity:0;transform:translateY(-12px)}
+[data-mir-notifications] .mir-cart-added{--notice:#43d85f;display:grid;grid-template-columns:20px minmax(0,1fr) 36px;gap:8px;align-items:center;position:relative;box-sizing:border-box;margin:0;padding:3px 4px 3px 10px;min-height:44px;border:1px solid #303633;border-bottom:3px solid var(--notice);border-radius:8px;background:#111412;color:#fff;box-shadow:0 4px 14px #0005;font:500 13px/1.35 system-ui,sans-serif;animation:mir-notice-in .18s ease-out both;overflow:hidden}
+[data-mir-notifications] .mir-cart-added[data-type=error]{--notice:#ef5757;border-color:#723535;background:#171111}
+[data-mir-notifications] .mir-cart-added:is([data-type=info],[data-type=loading]){--notice:#e3c855;background:#141410;border-color:#4b4429}
+[data-mir-notifications] .mir-cart-added-icon{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;color:#0a100b;background:var(--notice)}
+[data-mir-notifications] .mir-cart-added-icon:after{display:none}
+[data-mir-notifications] .mir-cart-added-icon svg{width:16px;height:16px}
+[data-mir-notifications] .mir-cart-added-icon path{animation:none;stroke-dasharray:none}
+[data-mir-notifications] [data-type=loading] .mir-cart-added-icon svg{animation:mir-notice-spin 1s linear infinite}
+[data-mir-notifications] .mir-notice-text{overflow-wrap:anywhere;min-width:0}
+[data-mir-notifications] .mir-cart-added-close{pointer-events:auto;min-width:36px;min-height:38px;display:grid;place-items:center;border:0;border-radius:5px;background:none;color:#ccc;font:400 22px/1 system-ui;cursor:pointer;padding:0}
+[data-mir-notifications] .mir-cart-added-close:hover{background:#ffffff16;color:#fff}
+[data-mir-notifications] .mir-cart-added-close:focus-visible{outline:2px solid #fff;outline-offset:-3px}
+@keyframes mir-notice-in{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:none}}
+@keyframes mir-notice-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){[data-mir-notifications] *,[data-mir-notifications] .mir-cart-added{animation:none!important;transition:none!important}}
+@media(pointer:coarse){[data-mir-notifications] .mir-cart-added-close{min-width:44px;min-height:44px}}

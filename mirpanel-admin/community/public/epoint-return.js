@@ -1,3 +1,4 @@
+import {paymentNotice} from '/top-notifications.js?v=1';
 import {paymentSelectionURL} from './payment-return-selection.js?v=1';
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(v);
 const money=c=>(c/100).toFixed(2).replace('.',',')+' ₼';
@@ -55,7 +56,7 @@ async function mount(main,doc){
     stopped=!purchase||d.deliveryStatus==='completed';check.hidden=true;check.remove();
     if(codes){codes.hidden=!purchase||!stopped;codes.href='/profil?tab=kodlarim&order='+encodeURIComponent(d.orderCode||'');}
     finish(purchase?'Ödənişiniz uğurla tamamlandı!':'Balansınız uğurla artırıldı',purchase?(d.deliveryStatus==='completed'?'Hesab məlumatlarınız hazırdır — Kodlarım bölməsində görə bilərsiniz.':'Sifarişiniz qəbul edildi. Təhvil vəziyyətini Sifarişlərim bölməsində izləyə bilərsiniz.'):money(d.cents)+' balansınıza əlavə edildi.','paid');
-    if(purchase&&!stopped)schedule();
+    paymentNotice(d,{id:ref});if(purchase&&!stopped)schedule();
     if(!purchase){balance.textContent='Cari balans: '+money(d.balanceCents);balance.hidden=false;reference.textContent='Əlavə olunan: '+money(d.cents);}
     try{sessionStorage.removeItem('mirpanel.epoint.return.v1');for(const key of ['mirpanel.epoint.wallet.v1','mirpanel.epoint.wallet.v1.apple'])if(read(sessionStorage,key)?.ref===ref)sessionStorage.removeItem(key);}catch{}
     window.dispatchEvent(new Event('mirpanel:balance-refresh'));void window.refreshCommunityNav?.();

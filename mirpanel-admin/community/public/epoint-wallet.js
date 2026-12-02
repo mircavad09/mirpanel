@@ -1,3 +1,4 @@
+import {notify,paymentNotice} from '/top-notifications.js?v=1';
 import {widgetIssue,widgetIssueText} from './epoint-widget-issue.js?v=1';
 const base='/api/payments/epoint/';
 const storeKey='mirpanel.epoint.wallet.v1';
@@ -83,6 +84,7 @@ async function mountLegacyEpoint({form,accountId,getCents,signal,back,el,button,
  if(methods.length&&Number.isSafeInteger(amountHint))form.append(el('p','Balansa əlavə ediləcək: '+money(amountHint)+' · Sifarişi ayrıca təsdiqləyəcəksiniz.','shop-muted'));
  form.append(block,notice);
  if(deviceHint){notice.hidden=false;notice.textContent=deviceHint+' Digər ödəniş üsulunu seçə bilərsiniz.';}
+ const returned=new URLSearchParams(location.search).get('paymentReturn');if(/^[a-f0-9-]{36}$/i.test(returned||''))void request('status?ref='+encodeURIComponent(returned),{signal}).then(d=>{if(!signal.aborted)paymentNotice(d,{id:returned,purpose:'topup'});}).catch(()=>{});
  const buttons=new Map();let busy=false,frame=null,timer=null,polls=0,polling=false,close=null,hintAt=0,widgetRetry=null;
  let appleSelected=false,appleVisited=false,appleActions=null,appleSubmit=null,appleDialog=null;
  const stopWidget=()=>{widgetRetry?.remove();widgetRetry=null;clearTimeout(timer);if(frame)showDigital?.(false);frame?.remove();frame=null;close?.remove();close=null;};
@@ -113,7 +115,7 @@ async function mountLegacyEpoint({form,accountId,getCents,signal,back,el,button,
   say('Epoint ödəniş pəncərəsi açılır…');
   const openedFrame=frame;
   frame.addEventListener('load',()=>{if(frame===openedFrame&&frame.isConnected)say('Seçilmiş üsul: '+walletNames[method]+'. Epoint pəncərəsində bu üsulla davam edin. Düymə görünmürsə, pəncərəni bağlayın və cihazınızdakı cüzdanı yoxlayın. Başqa üsula avtomatik keçilmir. Balans yalnız server təsdiqindən sonra artırılır.');},{once:true});
-  frame.scrollIntoView({block:'nearest'});void poll();
+  notify('Ödəniş səhifəsinə yönləndirilirsiniz…',{type:'info',sound:'add',eventId:'redirect:'+active()?.ref});frame.scrollIntoView({block:'nearest'});void poll();
  }
  window.addEventListener('message',event=>{
   if(!frame||event.source!==frame.contentWindow||event.origin!==new URL(frame.src).origin||!['success','failed','error'].includes(event.data?.status))return;
@@ -127,20 +129,20 @@ async function mountLegacyEpoint({form,accountId,getCents,signal,back,el,button,
   const prior=d?.method??'card';
   if(d&&prior!==method)return;
   try{cents=d?.cents??getCents();}catch(e){say(e.message);return;}
-  busy=true;setLabels();say('Epoint ödəniş səhifəsi hazırlanır…');
+  busy=true;setLabels();notify('Ödəniş səhifəsi hazırlanır…',{type:'loading'});say('Epoint ödəniş səhifəsi hazırlanır…');
   try{
    if(!d){d={ref:preview?fixedRequestId:crypto.randomUUID(),accountId,cents,method,back:['/qrup','/odenis?mode=wallet','/odenis?mode=wallet&token=1'].includes(back)?back:null};sessionStorage.setItem(method==='apple-pay'?appleStoreKey:draftKey,JSON.stringify(d));}
    const response=await request('start',{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId:d.ref,amount:(cents/100).toFixed(2),...(method==='card'?{}:{method})})});
    if(signal.aborted)return;
-   if(response.state==='ready'&&method==='apple-pay'){location.assign('/odenis/epoint/apple-pay?ref='+encodeURIComponent(d.ref));return;}
+   if(response.state==='ready'&&method==='apple-pay'){notify('Ödəniş səhifəsinə yönləndirilirsiniz…',{type:'info',sound:'add',eventId:'redirect:'+d.ref});location.assign('/odenis/epoint/apple-pay?ref='+encodeURIComponent(d.ref));return;}
    if(response.state==='ready'&&method==='google-pay'){openWidget(response.widget,method);return;}
-   if(response.state==='ready'){location.assign(response.redirect);return;}
+   if(response.state==='ready'){if(typeof response.redirect!=='string'||!response.redirect)throw Error('Missing payment URL');notify('Ödəniş səhifəsinə yönləndirilirsiniz…',{type:'info',sound:'add',eventId:'redirect:'+d.ref});location.assign(response.redirect);return;}
    if(response.state==='credited'){location.assign(resultPath(d.ref));return;}
-   if(response.state==='declined'){if(method==='apple-pay')sessionStorage.removeItem(appleStoreKey);else clearDraft(d.ref);notice.textContent='Epoint ödənişi başlatmadı. Məbləği yoxlayıb yenidən cəhd edə bilərsiniz.';return;}
+   if(response.state==='declined'){notify('Ödəniş səhifəsi açıla bilmədi.',{type:'error',sound:'remove',eventId:'opening:'+d.ref});if(method==='apple-pay')sessionStorage.removeItem(appleStoreKey);else clearDraft(d.ref);notice.textContent='Epoint ödənişi başlatmadı. Məbləği yoxlayıb yenidən cəhd edə bilərsiniz.';return;}
    notice.textContent='Ödəniş başlatma nəticəsi gözlənilir. Vəziyyəti yoxlayın.';
   }catch(e){
    if(!signal.aborted){
-    if([400,415].includes(e.status)&&d){if(method==='apple-pay')sessionStorage.removeItem(appleStoreKey);else clearDraft(d.ref);}
+    notify('Ödəniş səhifəsi açıla bilmədi.',{type:'error',sound:'remove',eventId:'opening:'+d?.ref});if([400,415].includes(e.status)&&d){if(method==='apple-pay')sessionStorage.removeItem(appleStoreKey);else clearDraft(d.ref);}
     notice.textContent=e.status?e.message:'Epoint ilə əlaqə alınmadı. Eyni ödənişin vəziyyətini yoxlayın.';
    }
   }finally{
@@ -182,5 +184,5 @@ async function mountLegacyEpoint({form,accountId,getCents,signal,back,el,button,
  setLabels();
 }
 
-export {showEpointReturn} from './epoint-return.js?v=payment-resume-20261124';
-if(typeof document!=='undefined'&&document.querySelector('[data-epoint-return]'))void import('./epoint-return.js?v=payment-resume-20261124').then(m=>m.showEpointReturn());
+export {showEpointReturn} from './epoint-return.js?v=top-notice-1';
+if(typeof document!=='undefined'&&document.querySelector('[data-epoint-return]'))void import('./epoint-return.js?v=top-notice-1').then(m=>m.showEpointReturn());
