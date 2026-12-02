@@ -19,7 +19,7 @@ try{
   });
   await api.supplierStock.refresh();assert.equal(reads,1,'boot sync works without an admin or customer request');
   const r=await fetch(origin+'/api/payments/inventory');assert.equal(r.status,200);const data=await r.json(),p=data.products[0].plans[0];assert.equal(reads,1,'public reads do not poll supplier again');
-  assert.equal(p.supplierStock.intervalMs,60000);assert.equal(p.supplierStock.status,mode==='network'?'unknown':mode==='available'?'available':'out');assert.equal(p.canOrder,mode==='available');assert(!JSON.stringify(data).includes('private-synthetic'));api.supplierStock.stop();
+  assert.equal(p.supplierStock.intervalMs,60000);assert.equal(p.supplierStock.status,['network','missing'].includes(mode)?'unknown':mode==='available'?'available':'out');assert.equal(p.canOrder,mode==='available');assert(!JSON.stringify(data).includes('private-synthetic'));api.supplierStock.stop();
  }
  assert.equal(writes,0);console.log('PASS public inventory boot sync, no admin dependency, shared 60s projection, out/zero/available/network, no API key exposure, no DB writes');
 }finally{api?.supplierStock?.stop();server.close();}

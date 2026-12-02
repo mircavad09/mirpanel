@@ -14,7 +14,7 @@ export function epinbyStockState(product){
 }
 // Public availability cache only. Never writes product flags or inventory counts.
 export function createEpinbyStock({pool,security,catalog,transport=supplierRequest,now=Date.now}){
- const groups=new Map();let pending,timer,version,pauseUntil=0;
+ const groups=new Map(),inflight=new Map();let pending,timer,version,pauseUntil=0;
  function selections(data){
   const all=new Map();for(const p of data.products||[])for(const plan of p.plans||[]){
    const s=epinbyPlan(p,plan);if(!s||s.type==='TELEGRAM_STARS')continue;
@@ -40,31 +40,42 @@ export function createEpinbyStock({pool,security,catalog,transport=supplierReque
   if(products.size!==total)throw Error('INCOMPLETE_CATALOG');
   return products;
  }
- async function refresh(){
-  if(pending)return pending;
-  pending=(async()=>{
+ async function refresh({items}={}){
+  const focused=Array.isArray(items);
+  if(!focused&&pending)return pending;
+  const request=(async()=>{
    if(now()<pauseUntil)return;
-   const data=await catalog(),selected=selections(data);let row;
-   for(const key of groups.keys())if(!selected.has(key))groups.delete(key);
-   if(![...selected.keys()].some(key=>!groups.has(key)||now()>=groups.get(key).nextAt))return;
+   const data=await catalog(),all=selections(data),selected=focused?new Map():all;let row;
+   if(focused)for(const item of items){const p=data.products?.find(p=>p.id===item.productId),s=p&&epinbyPlan(p,p.plans?.[item.planIndex]);if(s&&s.type!=='TELEGRAM_STARS')selected.set(scope(s),s);}
+   for(const key of groups.keys())if(!all.has(key))groups.delete(key);
+   // A cart read may recover a failed/stale group independently of the broad
+   // background sweep. Never bypass 429/auth backoff or hammer a failed scope.
+   const due=g=>!g||now()>=g.nextAt||focused&&g.ok&&now()-g.checkedAt>intervalMs||focused&&!g.ok&&g.reason==='connection'&&now()-g.attemptedAt>=5000;
+   if(![...selected.keys()].some(key=>due(groups.get(key))||inflight.has(key)))return;
    try{row=(await (await pool()).query('select api_key_cipher,last_status,credential_version from mirpanel_community.epinby_connection where id=true')).rows[0];}
    catch{row=null;}
    if(row?.credential_version!==version){groups.clear();version=row?.credential_version;}
    for(const [key,s]of selected){
-    const old=groups.get(key);if(old&&now()<old.nextAt)continue;
+    if(now()<pauseUntil)break;
+    if(inflight.has(key)){await inflight.get(key);continue;}
+    const old=groups.get(key);if(!due(old))continue;
+    const work=(async()=>{
     try{
      if(row?.last_status!=='confirmed'||!row.api_key_cipher)throw Error('CONNECTION_UNAVAILABLE');
      const products=await fetchGroup(row,s),at=now();
-     groups.set(key,{products,checkedAt:at,nextAt:at+intervalMs,failures:0,ok:true});
+     groups.set(key,{products,checkedAt:at,attemptedAt:at,nextAt:at+intervalMs,failures:0,ok:true});
     }catch(error){
      const at=now(),failures=(old?.failures||0)+1;
-     groups.set(key,{products:old?.products,checkedAt:old?.checkedAt||null,ok:false,failures,
-      reason:error.supplierStatus===429?'rate_limit':error.message==='INCOMPLETE_CATALOG'?'incomplete_catalog':'connection',
+     groups.set(key,{products:old?.products,checkedAt:old?.checkedAt||null,attemptedAt:at,ok:false,failures,
+      reason:error.supplierStatus===429?'rate_limit':[401,403].includes(error.supplierStatus)?'authorization':error.message==='INCOMPLETE_CATALOG'?'incomplete_catalog':'connection',
       nextAt:at+Math.min(300000,intervalMs*2**Math.min(failures-1,3))});
-     if(error.supplierStatus===429){pauseUntil=groups.get(key).nextAt;break;}
+     if(error.supplierStatus===429)pauseUntil=groups.get(key).nextAt;
     }
+    })().finally(()=>inflight.delete(key));inflight.set(key,work);await work;
    }
-  })().finally(()=>pending=null);return pending;
+  })();
+  if(focused)return request;
+  pending=request.finally(()=>pending=null);return pending;
  }
  function state(s){
   const g=groups.get(scope(s));

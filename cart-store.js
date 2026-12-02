@@ -96,7 +96,7 @@
  let priceEpoch=0,quoteLife=new AbortController();
  window.addEventListener('mirpanel:prices',()=>{priceEpoch++;quoteLife.abort();quoteLife=new AbortController();seen.clear();pending.clear();window.dispatchEvent(new Event('mirpanel:cart'));prefetch();});
  window.addEventListener('pagehide',()=>{priceEpoch++;quoteLife.abort();pending.clear();});
- window.addEventListener('pageshow',()=>{if(quoteLife.signal.aborted)quoteLife=new AbortController();});
+ window.addEventListener('pageshow',()=>{if(quoteLife.signal.aborted){quoteLife=new AbortController();window.dispatchEvent(new Event('mirpanel:cart'));}});
  const seen=new Map(),pending=new Map(),itemKey=x=>x.lineId||line(x.productId,x.planIndex);
  function remember(items){
   const products=catalog();if(!products.length)return;
@@ -116,8 +116,14 @@
   const generation=priceEpoch,quoteSignal=quoteLife.signal,ticket={};activeQuotes.add(ticket);syncQuoteBusy();const request=(async()=>{
    const {withRequestSignal}=await import('/request-lifecycle.mjs?v=abort-compat-1');
    const q=await withRequestSignal([quoteSignal],12000,async signal=>{
-   const res=await (window.MirpanelRecovery?.read||fetch)('/api/payments/shop/quote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items}),signal,cache:'no-store'},{quote:true});
-   const data=await res.json();if(!res.ok||!Array.isArray(data.items)||!Number.isSafeInteger(data.totalCents))throw Error('Qiymət və stoku yoxlamaq mümkün olmadı.');return data;
+   const options={method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items}),signal,cache:'no-store'};
+   let res;for(let attempt=0;attempt<2;attempt++){
+    try{res=await fetch('/api/payments/shop/quote',options);if(![502,503,504].includes(res.status)||attempt)break;await res.body?.cancel();}
+    catch(e){if(signal.aborted||attempt)throw e;}
+    await new Promise((resolve,reject)=>{const done=()=>{signal.removeEventListener('abort',cancel);resolve();},timer=setTimeout(done,400),cancel=()=>{clearTimeout(timer);reject(new DOMException('Sorğu dayandırıldı.','AbortError'));};signal.addEventListener('abort',cancel,{once:true});});
+   }
+   if(!/^application\/json\b/i.test(res.headers.get('Content-Type')||''))throw Error('Qiymət və stok xidməti düzgün cavab vermədi.');
+   const data=await res.json();if(!res.ok||!Array.isArray(data.items)||!Number.isSafeInteger(data.totalCents))throw Error(data.error||'Qiymət və stoku yoxlamaq mümkün olmadı.');return data;
    });
    if(generation!==priceEpoch)throw Error('Account changed.');
    if(JSON.stringify(read().filter(x=>!isToken(x)))===key)for(const x of q.items){const k=itemKey(x);if(seen.size>=60)seen.delete(seen.keys().next().value);seen.set(k,x);}
@@ -213,7 +219,7 @@
     render(items,previewRows(items));
    }).catch(()=>{});
   d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)requestClose();}});
-  d.addEventListener('close',()=>{clearTimeout(closeTimer);life.abort();resizeObserver.disconnect();if(!pageCart){quoteLife.abort();quoteLife=new AbortController();unlockScroll();}if(cartLayer===layer)cartLayer=null;placeCartAdded();placeRequestHud();layer?.close();layer?.remove();d.remove();if(drawer===d)drawer=null;if(!pageCart&&!leavingRoute&&opener?.isConnected&&!document.querySelector('dialog[open]'))opener.focus?.({preventScroll:true});if(isCartPage())location.replace(cartDestination());},{once:true});
+  d.addEventListener('close',()=>{clearTimeout(closeTimer);life.abort();resizeObserver.disconnect();if(!pageCart){priceEpoch++;quoteLife.abort();quoteLife=new AbortController();pending.clear();unlockScroll();}if(cartLayer===layer)cartLayer=null;placeCartAdded();placeRequestHud();layer?.close();layer?.remove();d.remove();if(drawer===d)drawer=null;if(!pageCart&&!leavingRoute&&opener?.isConnected&&!document.querySelector('dialog[open]'))opener.focus?.({preventScroll:true});if(isCartPage())location.replace(cartDestination());},{once:true});
   function render(items,quoted){
    const saved=items.reduce((sum,item)=>{const row=quoted.find(x=>itemKey(x)===itemKey(item));const old=row?.oldUnitCents,current=row?.unitCents;return sum+(Number.isSafeInteger(old)&&Number.isSafeInteger(current)?Math.max(0,old-current)*item.quantity:0);},0);
    savingsText.textContent='Səbətin səni gözləyir'+(saved>0?' — '+azMoney(saved)+' qənaət edirsən':'');savings.hidden=!items.length;savings.dataset.hasSaving=String(saved>0);
@@ -230,7 +236,7 @@
      const text=p.warrantyText||(Number.isSafeInteger(p.warrantyDuration)&&p.warrantyDuration>0?p.warrantyDuration+' '+(p.warrantyUnit==='day'?'gün':'ay')+' zəmanət':'');
      if(text){const warranty=node('small',text+' · təhvildən sonra','mir-cart-warranty');warranty.insertAdjacentHTML('afterbegin',svg('<path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/>'));info.append(warranty);}
     }
-    if(p.supplierStock?.status==='unknown')info.append(node('small','Stok yoxlanıla bilmir'));
+    if(p.supplierStock?.status==='unknown')info.append(node('small','Stok yoxlaması alınmadı — yenidən yoxlayın'));
     else if(p.salesDisabled||p.available===0)info.append(node('small',p.supplierStock?.status==='out'?'Stokda bitib':'Stokda yoxdur'));
     else if(p.available!=null&&p.available<x.quantity)info.append(node('small',p.supplierStock&&p.supplierStock.count===null?'Bu paket seçilmiş sayda əlçatan deyil.':'Stokda '+p.available+' ədəd var.'));
     for(const field of p.maskedDetails||[])info.append(node('small',field.label+': '+field.value));
@@ -271,21 +277,24 @@
     render(items,rows);
     const termsMissing=rows.some(x=>x.termsMissing),detailsMissing=rows.some(x=>x.detailsMissing);
     const stockUnknown=rows.some(x=>x.supplierStock?.status==='unknown');
+    readFailed=stockUnknown;
     const short=stockUnknown||rows.some(x=>x.salesDisabled||x.available!=null&&x.available<x.quantity);
     next.disabled=tokenPresent?rows.some(x=>isToken(x)&&x.termsMissing):!items.length||rows.length!==items.length||short||termsMissing||detailsMissing;
     other.hidden=!tokenPresent||!items.some(x=>!isToken(x));
     other.disabled=rows.some(x=>!isToken(x)&&(x.termsMissing||x.detailsMissing||x.salesDisabled||x.supplierStock?.status==='unknown'||x.available!=null&&x.available<x.quantity));
     next.firstChild.textContent=other.hidden?'Ödənişə keç':'Token üçün ödənişə keç';
-    notice.textContent=stockUnknown?'Stok yoxlanıla bilmir. Yenidən yoxlayın.':short?'Səbətdəki bəzi paketlər stokda bitib və ya seçilmiş sayda yoxdur.':termsMissing?'Məhsulun şərtlərini yenidən təsdiqləyin.':detailsMissing?'Sifariş məlumatlarını tamamlayın.':'';
+    const blocked=rows.filter(x=>x.supplierStock?.status==='unknown'||x.salesDisabled||x.available!=null&&x.available<x.quantity).map(x=>(x.title||x.productId)+(x.planName?' · '+x.planName:'')+' — '+(x.supplierStock?.status==='unknown'?'stok yoxlaması alınmadı':x.available===0||x.salesDisabled?'stokda yoxdur':'seçilmiş sayda yoxdur'));
+    notice.textContent=blocked.length?blocked.join('; '):termsMissing?'Məhsulun şərtlərini yenidən təsdiqləyin.':detailsMissing?'Sifariş məlumatlarını tamamlayın.':'';
     retry.hidden=!stockUnknown;
    }
    render(items,rows);
-   notice.textContent=items.length?'Qiymət və stok yoxlanılır…':'';
+   notice.textContent=items.length?'Yoxlanılır…':'';
+   notice.classList.toggle('is-checking',!!items.length);
    if(!items.length)return;
    try{
     const q=await verify(items);if(run!==generation||life.signal.aborted)return;
     requiresLogin=q.balanceCents===null;show(q.items);if(pageCart){d.cartQuote={quote:q,items};d.dispatchEvent(new CustomEvent('mirpanel:cart-quote',{bubbles:true,detail:d.cartQuote}));}total.textContent=azMoney(q.totalCents);if(pageCart)jump.firstChild.textContent='Ödənişə keç · '+azMoney(q.totalCents).replace(' ₼','\u00a0₼');
-   }catch(error){if(run===generation&&!life.signal.aborted){readFailed=true;notice.textContent=error?.name==='TimeoutError'?'Sorğu vaxtında tamamlanmadı. Səbətiniz saxlanılıb. Yenidən yoxlayın.':'Qiymət və stoku yoxlamaq mümkün olmadı. Yenidən yoxlayın.';retry.hidden=false;if(tokenPresent){next.firstChild.textContent='Token üçün ödənişə keç';next.disabled=false;}}}
+   }catch(error){if(run===generation&&!life.signal.aborted&&error?.name!=='AbortError'){readFailed=true;notice.textContent=error?.name==='TimeoutError'?'Sorğu vaxtında tamamlanmadı. Səbətiniz saxlanılıb. Yenidən yoxlayın.':'Qiymət və stoku yoxlamaq mümkün olmadı. Yenidən yoxlayın.';retry.hidden=false;if(tokenPresent){next.firstChild.textContent='Token üçün ödənişə keç';next.disabled=false;}}}finally{if(run===generation&&!life.signal.aborted)notice.classList.remove('is-checking');}
   }
   window.addEventListener('mirpanel:cart',draw,{signal:life.signal});window.addEventListener('storage',e=>{if(e.key===key)void draw();},{signal:life.signal});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)void draw();},{signal:life.signal});

@@ -308,5 +308,11 @@ html body .mir-cart-page .mir-cart-item-bottom .mir-cart-remove{width:40px;min-w
  .mir-cart-modal-layer .mir-cart-drawer .mir-cart-remove{color:#aaa}
 }
 @keyframes mir-cart-side-in{from{transform:translateX(100%)}to{transform:translateX(0)}}
+.mir-cart-notice.is-checking,.mir-cart-drawer.is-quote-busy .mir-cart-notice.is-checking{display:flex;align-items:center;gap:7px}
+.mir-cart-drawer footer{position:relative}
+.mir-cart-drawer footer .mir-cart-notice.is-checking{position:absolute;bottom:100%;left:14px;max-width:calc(100% - 28px);margin:0 0 5px;padding:5px 8px;border-radius:7px;background:#191a19;z-index:2;pointer-events:none}
+.mir-cart-notice.is-checking::before{content:"";width:12px;height:12px;flex:none;border:2px solid #605526;border-top-color:#ffd400;border-radius:50%;animation:mir-cart-check-spin .8s linear infinite}
+@keyframes mir-cart-check-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.mir-cart-notice.is-checking::before{animation:none}}
 @keyframes mir-cart-side-out{from{transform:translateX(0)}to{transform:translateX(100%)}}
 @media(min-width:1000px) and (prefers-reduced-motion:reduce){html body .mir-cart-modal-layer>dialog.mir-cart-drawer:not(.mir-cart-page)[data-cart-window][open]{animation:none}}

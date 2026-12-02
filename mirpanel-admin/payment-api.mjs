@@ -154,7 +154,7 @@ export function createPaymentSystem(options) {
   const localInventory=createInventoryReader({snapshot:inventorySnapshot,ready:store.inventoryReady?()=>store.inventoryReady():null,enabled:()=>config.inventoryEnabled===true,onReady:()=>{config.inventoryEnabled=true;},cacheMs:options.store?0:2000});
   const supplierStock=options.supplierPool?createEpinbyStock({pool:options.supplierPool,security,catalog:loadCatalog,transport:options.epinbyTransport}):null;
   supplierStock?.start();
-  const readInventory=async opts=>{const rows=await localInventory(opts);return supplierStock?supplierStock.decorate(await loadCatalog(),rows):rows;};
+  const readInventory=async opts=>{const rows=await localInventory(opts);if(supplierStock&&Array.isArray(opts?.items))await supplierStock.refresh({items:opts.items});return supplierStock?supplierStock.decorate(await loadCatalog(),rows):rows;};
   readInventory.invalidate=()=>localInventory.invalidate();
   const validateFile = options.validateReceiptFile || validateReceiptFile;
   // Coalesce only authenticated reservation + identical raw bytes. Never cache a
@@ -163,7 +163,7 @@ export function createPaymentSystem(options) {
   const browserOrders=createBrowserOrders({security,store,enabled:config.browserOrdersEnabled===true});
   const accountOrders=createAccountOrders({security,store,resolve:options.accountHistory});
   const mailer = options.mailer || createPaymentMailer(config, store);
-  const shop=options.shopContext?createShop({context:options.shopContext,catalog:loadCatalog,checkoutCatalog,snapshot:()=>readInventory({fresh:true}),store,config,adminTopupNotifications:options.adminTopupNotifications,epinbyTransport:options.epinbyTransport}):null;
+  const shop=options.shopContext?createShop({context:options.shopContext,catalog:loadCatalog,checkoutCatalog,snapshot:opts=>readInventory({fresh:true,...opts}),store,config,adminTopupNotifications:options.adminTopupNotifications,epinbyTransport:options.epinbyTransport}):null;
   const allowedOrigins = new Set(config.allowedOrigins);
   const orderTerms=createOrderTermsReader({catalog:loadCatalog}),orderTermsRate=createOrderTermsRate();
 
