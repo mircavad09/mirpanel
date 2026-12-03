@@ -2,7 +2,7 @@
   window.MirpanelInventory?.dispose?.();
   const {paintProductSales}=await import('/product-sales-display.mjs?v=checkpoint-14390-1');
   const {inventoryAvailability}=await import('/inventory-availability.mjs?v=epinby-stock-20261201');
-  const {packageDeliveryText,instantPlanIndices}=await import('/ready-delivery.mjs?v=epinby-stock-20261201');
+  const {packageDeliveryText,instantPlanIndices}=await import('/ready-delivery.mjs?v=availability-20261203');
   const {withRequestSignal}=await import('/request-lifecycle.mjs?v=abort-compat-1');
   const inventory = new Map();let inventoryTimer,homeSalesTimer,painting=false,inventoryDisplayValid=false,inventoryFailed=false,inventoryLoading=false;
   if(!document.querySelector('style[data-supplier-stock-style]')){
@@ -179,6 +179,7 @@
         if(typeof currentProduct==='undefined'||currentProduct?.id!==id)return;
         const product = DATA?.products?.find((item) => item.id === id);
         decorateDetail(product);
+        void refreshInventory({force:true});
       }, 0);
     };
   }
@@ -211,7 +212,7 @@
     });
   }
   // Unknown inventory never enables purchase controls; server quote checks remain authoritative.
-  function canOpenOrder(product,index){const state=stateFor(product),plan=state.plans.find(p=>p.planKey===String(index));return !inventoryLoading&&!inventoryFailed&&product.active!==false&&!state.salesDisabled&&plan?.active===true&&!state.unavailable&&plan.canOrder===true;}
+  function canOpenOrder(product,index){const state=stateFor(product),plan=state.plans.find(p=>p.planKey===String(index));return !inventoryFailed&&product.active!==false&&!state.salesDisabled&&plan?.active===true&&!state.unavailable&&plan.canOrder===true;}
   function deliveryFor(product,index){
     const state=stateFor(product);
     return packageDeliveryText(product,index,state.plans[index],{unavailable:state.unavailable||inventoryFailed});
@@ -290,7 +291,7 @@
         const meta=row.querySelector('.pp-plan-meta');
         if(meta)meta.hidden=!selected;
         row.setAttribute('aria-expanded',String(selected));
-        const plan=state.plans[i],unknown=plan?.supplierStock?.status==='unknown',out=!unknown&&!state.unavailable&&!inventoryFailed&&!plan?.canOrder;row.setAttribute('aria-disabled',String(out||unknown));row.tabIndex=out||unknown?-1:i===index?0:-1;
+        const plan=state.plans[i],unknown=plan?.supplierStock?.status==='unknown',out=!unknown&&!state.unavailable&&!inventoryFailed&&!plan?.canOrder;row.setAttribute('aria-disabled',String(plan?.active===false));row.tabIndex=plan?.active===false?-1:i===index?0:-1;
         row.querySelectorAll('[data-plan-stock]').forEach(n=>{n.hidden=true;n.textContent='';});
         let line=row.querySelector('[data-inventory-plan]');
         if(!line){line=document.createElement('span');line.dataset.inventoryPlan='';(meta||row).append(line);}
@@ -304,18 +305,21 @@
         const exact=!inventoryFailed&&!state.unavailable&&supplier?.status!=='unknown'&&Number.isSafeInteger(count)&&count>=0;
         const zero=exact&&count===0;
         line.replaceChildren();
-        if(selected&&inventoryLoading){line.textContent='Stok yoxlanılır…';}
+        if(selected&&inventoryLoading&&!exact){line.textContent=supplier?.lastKnownCount!=null?'Son təsdiq: '+supplier.lastKnownCount+' ədəd · yenilənir…':'Stok yoxlanılır…';}
         else if(selected&&(inventoryFailed||supplier?.status==='unknown')){
+          const message=document.createElement('span');message.textContent=supplier?.reason==='mapping_mismatch'?'Paket uyğunluğu yoxlanmalıdır. ':supplier?.reason==='rate_limit'?'Təchizatçı sorğu limiti. ':'Stok yoxlaması alınmadı. ';line.append(message);
           const retry=document.createElement('button');retry.type='button';retry.textContent='Yenidən yoxla';retry.className='inventory-inline-retry';retry.setAttribute('aria-disabled','false');retry.onclick=e=>{e.preventDefault();e.stopPropagation();void refreshInventory({force:true});};line.append(retry);
-        }else if(selected&&exact){line.textContent=zero?'Stokda yoxdur':'📦 '+count+' ədəd stokda';}
-        line.classList.toggle('inventory-loading',selected&&inventoryLoading);line.setAttribute('aria-busy',String(selected&&inventoryLoading));
+        }else if(selected&&exact){line.textContent=zero?'Stokda yoxdur':'● '+count+' ədəd stokda';}
+        else if(selected&&supplier?.status==='available'){line.textContent='Mövcuddur · dəqiq say göstərilmir';}
+        line.classList.toggle('inventory-loading',selected&&inventoryLoading&&!exact);line.setAttribute('aria-busy',String(selected&&inventoryLoading&&!exact));
         line.hidden=!selected||!line.hasChildNodes();
       });
       paintDelivery(product,rows,index);
     }finally{painting=false;}
   }
-  let inventoryRequest=null,inventoryController=null,retryTimer=null,revision=0,failures=0,disposed=false;
+  let inventoryRequest=null,inventoryController=null,retryTimer=null,revision=0,failures=0,disposed=false,nextRetryAt=0;
   const activeRoute=()=>!window.MirpanelNavigation||['/','/mehsul'].includes(location.pathname)||location.pathname.startsWith('/mehsul/');
+  const selection=()=>location.pathname.startsWith('/mehsul/')&&typeof currentProduct!=='undefined'&&currentProduct&&Number.isInteger(currentPlanIdx)?{productId:currentProduct.id,planIndex:currentPlanIdx}:null;
   function cancelInventory(){revision++;inventoryController?.abort();inventoryController=null;inventoryRequest=null;inventoryLoading=false;clearTimeout(retryTimer);}
   function refreshInventory({force=false}={}){
     if(disposed||!activeRoute()||document.hidden)return Promise.resolve(false);
@@ -324,7 +328,7 @@
     const run=++revision,controller=inventoryController=new AbortController();inventoryLoading=true;paintInventory();
     const pending=(async()=>{
       try{
-        const base=window.MIRPANEL_PAYMENT_API||location.origin,url=base+'/api/payments/inventory',early=window.mirpanelInitialInventory;delete window.mirpanelInitialInventory;
+        const base=window.MIRPANEL_PAYMENT_API||location.origin,selected=selection(),url=base+'/api/payments/inventory'+(selected?'?'+new URLSearchParams(selected):''),early=window.mirpanelInitialInventory;delete window.mirpanelInitialInventory;
         let data;
         for(let attempt=0;attempt<3;attempt++){
           try{data=await withRequestSignal([controller.signal],8000,async signal=>{
@@ -337,13 +341,14 @@
           }
         }
         if(run!==revision||disposed)return false;
+        if(JSON.stringify(selection())!==JSON.stringify(selected)){inventoryLoading=false;setTimeout(()=>void refreshInventory({force:true}),0);return false;}
         inventory.clear();for(const row of data.products)inventory.set(row.productId,row);
         inventoryDisplayValid=true;inventoryFailed=false;inventoryLoading=false;failures=0;paintInventory();if(window.mirpanelHomeInstant&&location.pathname==='/')renderGrid();return true;
       }catch(error){
         if(run!==revision||disposed)return false;
         // Keep the last confirmed snapshot on transient failures. Checkout still
         // checks price and stock atomically on the server.
-        inventoryFailed=true;inventoryLoading=false;failures++;paintInventory();if(window.mirpanelHomeInstant&&location.pathname==='/')renderGrid();return false;
+        inventoryFailed=true;inventoryLoading=false;failures++;nextRetryAt=Date.now()+Math.min(120000,30000*2**Math.min(failures-1,2));paintInventory();if(window.mirpanelHomeInstant&&location.pathname==='/')renderGrid();return false;
       }finally{if(inventoryRequest===pending){inventoryRequest=null;inventoryController=null;}}
     })();inventoryRequest=pending;return pending;
   }
@@ -354,11 +359,11 @@
     const el=event.target.closest('.homeCardOrder,#pp-order-btn,#cartAddProduct,.pp-plan-label');if(!el)return;
     const product=el.classList.contains('homeCardOrder')?(typeof DATA!=='undefined'?DATA.products.find(p=>p.id===el.closest('[data-product-id]')?.dataset.productId):null):(typeof currentProduct!=='undefined'?currentProduct:null);if(!product)return;
     const rows=[...document.querySelectorAll('#pp-plans-container .pp-plan-label')];
-    const unknown=stateFor(product).unavailable;const allowed=el.matches('.pp-plan-label')?(unknown||planFor(product,rows.indexOf(el))?.canOrder):el.matches('#pp-order-btn,#cartAddProduct')?canOpenOrder(product,currentPlanIdx):!stateFor(product).salesDisabled&&(unknown||stateFor(product).canOrder);
-    if(!allowed){event.preventDefault();event.stopImmediatePropagation();return;}if(el.matches('.pp-plan-label'))setTimeout(paintInventory,0);
+    const unknown=stateFor(product).unavailable;const allowed=el.matches('.pp-plan-label')?product.plans?.[rows.indexOf(el)]?.active!==false:el.matches('#pp-order-btn,#cartAddProduct')?canOpenOrder(product,currentPlanIdx):!stateFor(product).salesDisabled&&(unknown||stateFor(product).canOrder);
+    if(!allowed){event.preventDefault();event.stopImmediatePropagation();return;}if(el.matches('.pp-plan-label'))setTimeout(()=>{paintInventory();void refreshInventory({force:true});},0);
   },true);
-  document.addEventListener('keydown',event=>{const row=event.target.closest('.pp-plan-label');if(!row||!['ArrowDown','ArrowUp','ArrowLeft','ArrowRight'].includes(event.key))return;const product=typeof currentProduct!=='undefined'?currentProduct:null;if(!product)return;event.preventDefault();event.stopImmediatePropagation();const rows=[...document.querySelectorAll('#pp-plans-container .pp-plan-label')],available=rows.filter((_,i)=>planFor(product,i)?.canOrder);if(!available.length)return;const at=available.indexOf(row),step=['ArrowUp','ArrowLeft'].includes(event.key)?-1:1,next=available[(at+step+available.length)%available.length];next.click();next.focus();},true);
-  function startInventoryTimer(){clearInterval(inventoryTimer);clearInterval(homeSalesTimer);hydrateHomeCardSales();homeSalesTimer=setInterval(hydrateHomeCardSales,10000);paintInventory();refreshInventory();inventoryTimer=setInterval(()=>{paintInventory();if(!inventoryFailed)refreshInventory();},15000);}
+  document.addEventListener('keydown',event=>{const row=event.target.closest('.pp-plan-label');if(!row||!['ArrowDown','ArrowUp','ArrowLeft','ArrowRight'].includes(event.key))return;const product=typeof currentProduct!=='undefined'?currentProduct:null;if(!product)return;event.preventDefault();event.stopImmediatePropagation();const rows=[...document.querySelectorAll('#pp-plans-container .pp-plan-label')],available=rows.filter((_,i)=>product.plans?.[i]?.active!==false);if(!available.length)return;const at=available.indexOf(row),step=['ArrowUp','ArrowLeft'].includes(event.key)?-1:1,next=available[(at+step+available.length)%available.length];next.click();next.focus();},true);
+  function startInventoryTimer(){clearInterval(inventoryTimer);clearInterval(homeSalesTimer);hydrateHomeCardSales();homeSalesTimer=setInterval(hydrateHomeCardSales,10000);paintInventory();refreshInventory();inventoryTimer=setInterval(()=>{paintInventory();if(!inventoryFailed||Date.now()>=nextRetryAt)refreshInventory();},15000);}
   function installCatalogAndDetail() {
     window.addEventListener("mirpanel:home-catalog-rendered", () => {
       hydrateHomeCardSales();

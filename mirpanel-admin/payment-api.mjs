@@ -2,6 +2,7 @@ import {TOKEN_PRODUCT} from './community/tokens.mjs';
 import {orderProcurementCost} from './order-procurement-cost.mjs';
 import {safeOrderImage,orderArtwork} from './order-artwork.mjs';
 import {orderShare} from './admin-order-presentation.mjs';
+import {createEpinbyAvailabilityCache} from './epinby-availability-cache.mjs';
 import {savePackageCosts} from './package-costs.mjs';
 import { createPaymentMailer, paymentEmailContent } from "./payment-mail.mjs";
 import {randomUUID} from 'node:crypto';
@@ -153,9 +154,9 @@ export function createPaymentSystem(options) {
   let inventoryHealth={state:'unchecked',checkedAt:null};
   const inventorySnapshot=async()=>{try{const rows=await store.inventorySnapshot();inventoryHealth={state:'ok',checkedAt:new Date().toISOString()};return rows;}catch(e){inventoryHealth={state:'unavailable',checkedAt:new Date().toISOString()};throw e;}};
   const localInventory=createInventoryReader({snapshot:inventorySnapshot,ready:store.inventoryReady?()=>store.inventoryReady():null,enabled:()=>config.inventoryEnabled===true,onReady:()=>{config.inventoryEnabled=true;},cacheMs:options.store?0:2000});
-  const supplierStock=options.supplierPool?createEpinbyStock({pool:options.supplierPool,security,catalog:loadCatalog,transport:options.epinbyTransport}):null;
+  const supplierStock=options.supplierPool?createEpinbyStock({pool:options.supplierPool,security,catalog:loadCatalog,transport:options.epinbyTransport,cache:options.epinbyAvailabilityCache===false?null:options.epinbyAvailabilityCache||createEpinbyAvailabilityCache(options.supplierPool)}):null;
   supplierStock?.start();
-  const readInventory=async opts=>{const rows=await localInventory(opts);if(supplierStock&&Array.isArray(opts?.items))await supplierStock.refresh({items:opts.items});return supplierStock?supplierStock.decorate(await loadCatalog(),rows):rows;};
+  const readInventory=async opts=>{const rows=await localInventory(opts);if(supplierStock){await supplierStock.hydrate().catch(()=>{});if(Array.isArray(opts?.items))await supplierStock.refresh({items:opts.items});}return supplierStock?supplierStock.decorate(await loadCatalog(),rows):rows;};
   readInventory.invalidate=()=>localInventory.invalidate();
   const validateFile = options.validateReceiptFile || validateReceiptFile;
   // Coalesce only authenticated reservation + identical raw bytes. Never cache a
@@ -232,12 +233,12 @@ export function createPaymentSystem(options) {
     }
   }
 
-  async function inventoryView(all=false){
+  async function inventoryView(all=false,items){
     const catalog=loadCatalog();
     const fulfillment=all&&options.readyDeliverySnapshot
       ? catalog.then(options.readyDeliverySnapshot).catch(()=>new Map())
       : Promise.resolve(new Map());
-    const [rows,c,delivery]=await Promise.all([all?readInventory({fresh:false}):localInventory({fresh:true}),catalog,fulfillment]);
+    const [rows,c,delivery]=await Promise.all([all?readInventory({fresh:false,...(items?{items}:{})}):localInventory({fresh:true}),catalog,fulfillment]);
     return c.products.filter(p=>p.active!==false&&(all||p.stockEnabled===true||rows.some(r=>r.productId===p.id))).map(p=>{
       const state=inventoryAvailability(p,rows.find(r=>r.productId===p.id));
       for(const plan of state.plans){const fulfillment=delivery.get(p.id)?.[Number(plan.planKey)];if(fulfillment)plan.fulfillment=fulfillment;}
@@ -270,7 +271,14 @@ export function createPaymentSystem(options) {
   let storefront;
   async function handlePublic(request, response, url) {
     if(request.method==='GET'&&url.pathname==='/api/payments/inventory'){
-      try{const [products]=await Promise.all([inventoryView(true),publicRate(request,'inventory',60,120)]);publicJson(request,response,200,{products});return true;}catch(e){if(e.status===429)throw e;throw inventoryUnavailable();}
+      try{
+       const productId=url.searchParams.get('productId'),index=url.searchParams.get('planIndex');let items;
+       if(productId){const c=await loadCatalog(),p=c.products.find(p=>p.id===productId&&p.active!==false),n=Number(index);if(!p||!/^\d+$/.test(index||'')||!Number.isSafeInteger(n)||!p.plans?.[n])throw Object.assign(Error('Paket düzgün deyil.'),{status:400});items=[{productId,planIndex:n}];}
+       // A public read has a total deadline even if DNS/provider work stalls.
+       let timeout;const view=inventoryView(true,items);view.catch(()=>{});
+       const products=await Promise.race([Promise.all([view,publicRate(request,'inventory',60,120)]).then(([p])=>p),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(inventoryUnavailable()),7000);})]).finally(()=>clearTimeout(timeout));
+       publicJson(request,response,200,{products});return true;
+      }catch(e){if(e.status===429||e.status===400)throw e;throw inventoryUnavailable();}
     }
     if (request.method === "OPTIONS") {
       response.writeHead(204, corsHeaders(request));
