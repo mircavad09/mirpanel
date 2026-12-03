@@ -972,7 +972,10 @@ export function createPaymentSystem(options) {
         const index=url.searchParams.get('item'),images=orderArtwork(order,catalog);
         const source=index==='logo'?'https://mirpanel.com/assets/logo.png':/^\d+$/.test(index||'')?images[Number(index)]?.image:null;
         let image;try{image=new URL(source);}catch{}
-        if(!image||image.origin!=='https://mirpanel.com'||!/^\/(?:assets|uploads)\//.test(image.pathname)||image.search||image.hash)throw Object.assign(Error('Məhsulun açıq şəkli əlçatan deyil.'),{status:404});
+        if(!image||image.origin!=='https://mirpanel.com'||!/^\/(?:assets|uploads)\//.test(image.pathname)||[...image.searchParams.keys()].some(k=>k!=='v')||!/^[-\w.]{0,80}$/.test(image.searchParams.get('v')||''))throw Object.assign(Error('Məhsulun açıq şəkli əlçatan deyil.'),{status:404});
+        // Public artwork carries a cache-version parameter. It is not an
+        // authentication token and is unnecessary for the server-side reader.
+        image.search='';image.hash='';
         const r=await fetch(image,{redirect:'error',signal:AbortSignal.timeout(10000)}),type=(r.headers.get('content-type')||'').split(';')[0];
         if(!r.ok||!['image/png','image/jpeg','image/webp','image/avif'].includes(type)||Number(r.headers.get('content-length'))>8000000)throw Object.assign(Error('Şəkil yüklənmədi.'),{status:502});
         const bytes=Buffer.from(await r.arrayBuffer());if(bytes.length>8000000)throw Object.assign(Error('Şəkil çox böyükdür.'),{status:413});
