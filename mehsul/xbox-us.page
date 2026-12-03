@@ -156,11 +156,11 @@
       <div class="product-page-similar-title" title="Xbox balans kodu (Türkiyə, TL)">Xbox balans kodu (Türkiyə, TL)</div>
       <div class="product-page-similar-category">games</div>
       <div class="product-page-similar-price">11.45 ₼</div>
-    </a><a class="product-page-similar-card" href="/mehsul/itunes-turkey" aria-label="App Store / iTunes — Türkiyə — 0.99 ₼" title="App Store / iTunes — Türkiyə">
-      <img src="/uploads/products/itunes_turkey-1796243321453-bb473f37.png?v=1796243321453" class="product-page-similar-image" alt="App Store / iTunes — Türkiyə" width="320" height="320" loading="lazy" decoding="async">
-      <div class="product-page-similar-title" title="App Store / iTunes — Türkiyə">App Store / iTunes — Türkiyə</div>
+    </a><a class="product-page-similar-card" href="/mehsul/roblox-global" aria-label="Roblox — Global — 17.49 ₼" title="Roblox — Global">
+      <img src="/uploads/products/roblox_global-1796327107300-9657b098.png?v=1796327107300" class="product-page-similar-image" alt="Roblox — Global" width="320" height="320" loading="lazy" decoding="async">
+      <div class="product-page-similar-title" title="Roblox — Global">Roblox — Global</div>
       <div class="product-page-similar-category">games</div>
-      <div class="product-page-similar-price">0.99 ₼</div>
+      <div class="product-page-similar-price">17.49 ₼</div>
     </a></div>
         <a class="product-page-similar-more" href="/mehsul">Daha çox məhsul</a>
       </aside>
@@ -225,10 +225,10 @@
   </div>
 
   <script src="/display-labels.js?v=20261021"></script>
-  <script src="/app.js?v=image-alt-20261117-96ffcb9fa071b88b"></script>
+  <script src="/app.js?v=image-alt-20261117-bd41ddcadf6895e5"></script>
   <script src="/payment-flow.js?v=order-delivery-20261108"></script>
   <script src="/order-confirmation.js?v=phone-20261203"></script>
-  <script src="/stock-display-fix.js?v=selected-stock-20261202"></script>
+  <script src="/stock-display-fix.js?v=availability-20261203"></script>
   <script src="/product-page.js?v=checkpoint-14390-1"></script>
   <script src="/site-header.js?v=seller-pricing-1"></script>
 </body>

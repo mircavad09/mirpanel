@@ -20112,7 +20112,7 @@ const DATA = {
       "epinbyGroup": true,
       "order": 54,
       "category": "games",
-      "image": "https://epinby.com/storage/games/x5JwPxSeobJdy7SRjDcKRNKXwJtG5WS7LVHTkUQG.webp",
+      "image": "uploads/products/roblox_global-1796327107300-9657b098.png?v=1796327107300",
       "currency": "₼",
       "title": "Roblox — Global",
       "variant": "",
@@ -20132,7 +20132,7 @@ const DATA = {
       "seoRelatedKeywords": "",
       "seoKeywords": "",
       "seoContent": "",
-      "seoUpdatedAt": "2026-12-01T18:13:08.447Z",
+      "seoUpdatedAt": "2026-12-03T20:40:16.875Z",
       "seoIndex": false,
       "includeInSitemap": false,
       "seoOgTitle": "",
@@ -20149,7 +20149,7 @@ const DATA = {
       },
       "flow": "whatsapp",
       "soldOut": false,
-      "active": false,
+      "active": true,
       "stock": null,
       "stockEnabled": false,
       "seller": "",
@@ -20205,7 +20205,7 @@ const DATA = {
           "pricingId": "epinby-draft-1456",
           "label": "Roblox 800 Robux (Epin)",
           "months": 1,
-          "price": 17.99,
+          "price": 17.49,
           "regularPrice": 20.4
         },
         {
@@ -20232,7 +20232,7 @@ const DATA = {
           "pricingId": "epinby-draft-1457",
           "label": "Roblox 1000 Robux (Epin)",
           "months": 1,
-          "price": 19.99,
+          "price": 19.94,
           "regularPrice": 25.5
         },
         {
@@ -20286,7 +20286,7 @@ const DATA = {
           "pricingId": "epinby-draft-1037",
           "label": "Roblox 2000 Robux (Epin)",
           "months": 1,
-          "price": 43.99
+          "price": 42.99
         },
         {
           "stockSignature": "b50b9be062bcc50d1cc08ec6a188ced1a05e99f49c4dfadedba7178dcc67331e",
@@ -20365,7 +20365,7 @@ const DATA = {
           "pricingId": "epinby-draft-1038",
           "label": "Roblox 4500 Robux (Epin)",
           "months": 1,
-          "price": 89.99,
+          "price": 90.99,
           "regularPrice": 102
         },
         {
@@ -20392,7 +20392,7 @@ const DATA = {
           "pricingId": "epinby-draft-1039",
           "label": "Roblox 10000 Robux (Epin)",
           "months": 1,
-          "price": 189.99,
+          "price": 188.99,
           "regularPrice": 204
         }
       ],
@@ -23444,7 +23444,7 @@ const DATA = {
       "seoRelatedKeywords": "",
       "seoKeywords": "",
       "seoContent": "",
-      "seoUpdatedAt": "2026-12-03T19:35:40.408Z",
+      "seoUpdatedAt": "2026-12-03T13:48:19.810Z",
       "seoIndex": false,
       "includeInSitemap": false,
       "seoOgTitle": "",

@@ -223,10 +223,10 @@
   </div>
 
   <script src="/display-labels.js?v=20261021"></script>
-  <script src="/app.js?v=image-alt-20261117-96ffcb9fa071b88b"></script>
+  <script src="/app.js?v=image-alt-20261117-bd41ddcadf6895e5"></script>
   <script src="/payment-flow.js?v=order-delivery-20261108"></script>
   <script src="/order-confirmation.js?v=phone-20261203"></script>
-  <script src="/stock-display-fix.js?v=selected-stock-20261202"></script>
+  <script src="/stock-display-fix.js?v=availability-20261203"></script>
   <script src="/product-page.js?v=checkpoint-14390-1"></script>
   <script src="/site-header.js?v=seller-pricing-1"></script>
 </body>
