@@ -127,7 +127,7 @@
       <div class="product-page-similar-category">games</div>
       <div class="product-page-similar-price">0.77 ₼</div>
     </a><a class="product-page-similar-card" href="/mehsul/mobile-legends" aria-label="Mobile Legends — 1.49 ₼" title="Mobile Legends">
-      <img src="/uploads/products/mobile-legends-cover.webp" class="product-page-similar-image" alt="Mobile Legends — oyun məhsulunun banneri" width="320" height="320" loading="lazy" decoding="async">
+      <img src="/uploads/products/mobile_legends-1796336618321-9876e731.png?v=1796336618321" class="product-page-similar-image" alt="Mobile Legends — oyun məhsulunun banneri" width="320" height="320" loading="lazy" decoding="async">
       <div class="product-page-similar-title" title="Mobile Legends">Mobile Legends</div>
       <div class="product-page-similar-category">games</div>
       <div class="product-page-similar-price">1.49 ₼</div>
@@ -223,7 +223,7 @@
   </div>
 
   <script src="/display-labels.js?v=20261021"></script>
-  <script src="/app.js?v=image-alt-20261117-1cb6e84d37e5ffa6"></script>
+  <script src="/app.js?v=image-alt-20261117-630784aa255237ca"></script>
   <script src="/payment-flow.js?v=order-delivery-20261108"></script>
   <script src="/order-confirmation.js?v=phone-20261203"></script>
   <script src="/stock-display-fix.js?v=availability-20261203"></script>
