@@ -121,11 +121,11 @@
       <div class="product-page-similar-title" title="PUBG Mobile Elite Pass">PUBG Mobile Elite Pass</div>
       <div class="product-page-similar-category">games</div>
       <div class="product-page-similar-price">1.79 ₼</div>
-    </a><a class="product-page-similar-card" href="/mehsul/free-fire" aria-label="Free Fire — 1.58 ₼" title="Free Fire">
+    </a><a class="product-page-similar-card" href="/mehsul/free-fire" aria-label="Free Fire — 1.67 ₼" title="Free Fire">
       <img src="/uploads/products/free_fire-1795992271632-2e66b545.png?v=1795992271632" class="product-page-similar-image" alt="Free Fire almaz — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
       <div class="product-page-similar-title" title="Free Fire">Free Fire</div>
       <div class="product-page-similar-category">games</div>
-      <div class="product-page-similar-price">1.58 ₼</div>
+      <div class="product-page-similar-price">1.67 ₼</div>
     </a><a class="product-page-similar-card" href="/mehsul/mobile-legends" aria-label="Mobile Legends — 1.49 ₼" title="Mobile Legends">
       <img src="/uploads/products/mobile-legends-cover.webp" class="product-page-similar-image" alt="Mobile Legends — oyun məhsulunun banneri" width="320" height="320" loading="lazy" decoding="async">
       <div class="product-page-similar-title" title="Mobile Legends">Mobile Legends</div>
@@ -223,10 +223,10 @@
   </div>
 
   <script src="/display-labels.js?v=20261021"></script>
-  <script src="/app.js?v=image-alt-20261117-cc7b43fa1adc8b37"></script>
+  <script src="/app.js?v=image-alt-20261117-228aacceb856a286"></script>
   <script src="/payment-flow.js?v=order-delivery-20261108"></script>
-  <script src="/order-confirmation.js?v=top-notice-1"></script>
-  <script src="/stock-display-fix.js?v=availability-20261203"></script>
+  <script src="/order-confirmation.js?v=phone-20261203"></script>
+  <script src="/stock-display-fix.js?v=selected-stock-20261202"></script>
   <script src="/product-page.js?v=checkpoint-14390-1"></script>
   <script src="/site-header.js?v=seller-pricing-1"></script>
 </body>
