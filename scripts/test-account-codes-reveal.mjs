@@ -69,7 +69,7 @@ for(const [engine,width] of viewports){
   assert.equal(await first.locator('.codes-text').textContent(),secrets[0].text);
   if(!before){
    assert.equal(await first.getByRole('link',{name:'Məlumat və təlimat',exact:true}).getAttribute('href'),'/profil?tab=orders&order=SINAQ-01&guide=0');
-   assert.deepEqual(await first.locator('.delivery-message-link').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),['https://2fa.live/','http://example.test/help','https://example.test/private']);
+   assert.deepEqual(await first.locator('.delivery-message-link').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),['https://2fa.live/','http://example.test/help']);
    assert.equal(await first.locator('.codes-text script').count(),0);assert.equal(await page.evaluate(()=>window.messageExecuted),undefined);
    assert.equal(await first.locator('.delivery-message-link').first().evaluate(n=>getComputedStyle(n).color),'rgb(37, 131, 255)');
   }

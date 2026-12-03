@@ -55,7 +55,7 @@ function capcutScanPhone(create){
 }
 
 function linkDeliveryUrls(pre,text){
- void import('/delivery-message.mjs?v=delivery-links-3').then(({linkDeliveryMessage})=>{
+ void import('/delivery-message.mjs?v=delivery-links-4').then(({linkDeliveryMessage})=>{
   if(pre.textContent===text)linkDeliveryMessage(pre);
  }).catch(()=>{});
 }

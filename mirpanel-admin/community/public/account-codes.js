@@ -1,4 +1,4 @@
-import {linkDeliveryMessage} from '/delivery-message.mjs?v=delivery-links-3';
+import {linkDeliveryMessage} from '/delivery-message.mjs?v=delivery-links-4';
 const paths={
  key:'M14.5 3a5.5 5.5 0 0 0-5.1 7.6L3 17v4h4v-3h3v-3l2.4-2.4A5.5 5.5 0 1 0 14.5 3Z M16 8h.01',
  search:'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM16 16l4 4',
