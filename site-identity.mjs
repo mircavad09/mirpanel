@@ -1,7 +1,7 @@
 // Public business identity only. No physical-address or partnership claim.
 export const siteIdentity = Object.freeze({
- name:'MirPanel',url:'https://mirpanel.com/',phone:'+994514113545',
- displayPhone:'+994 51 411 35 45',whatsapp:'https://wa.me/994514113545',
+ name:'MirPanel',url:'https://mirpanel.com/',phone:'+994515243545',
+ displayPhone:'+994 51 524 35 45',whatsapp:'https://wa.me/994515243545',
  market:'Azərbaycan',hours:'Hər gün 11:00–01:00 · Bakı vaxtı'
 });
 export const contactPageMetadata=Object.freeze({

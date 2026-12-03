@@ -31,7 +31,7 @@
     const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href='/mobile-profile.css?v=2';sheet.media='(max-width: 767px)';sheet.dataset.mobileProfileStyle='';sheet.dataset.shellPersistent='';document.head.append(sheet);
   }
   if(!document.querySelector('script[data-customer-footer-loader]')){
-    const footer=document.createElement('script');footer.src='/customer-footer.js?v=footer-icons-20261129';footer.dataset.customerFooterLoader='true';document.head.append(footer);
+    const footer=document.createElement('script');footer.src='/customer-footer.js?v=phone-20261203';footer.dataset.customerFooterLoader='true';document.head.append(footer);
   }
   // Only a successful email registration/recovery leaves this tab-local marker.
   try {
@@ -54,7 +54,7 @@
   } catch {}
   if(!document.querySelector('link[data-mobile-menu-style]')){const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href='/site-header-menu.css?v=drawer-20261202';sheet.dataset.mobileMenuStyle='true';document.head.append(sheet);}
   if(!document.querySelector('script[data-decorations-loader]')){const s=document.createElement('script');s.src='/decorative-backgrounds.js?v=plain-header-20261103';s.dataset.decorationsLoader='true';document.head.append(s);}
-  if(!document.querySelector('script[data-support-loader]')){const script=document.createElement('script');script.src='/support-widget.js?v=support-admin-20261128';script.dataset.supportLoader='true';document.head.append(script);}
+  if(!document.querySelector('script[data-support-loader]')){const script=document.createElement('script');script.src='/support-widget.js?v=phone-20261203';script.dataset.supportLoader='true';document.head.append(script);}
   if(!document.querySelector('script[data-browser-nav-loader]')){const script=document.createElement('script');script.src='/browser-nav.js?v=abort-compat-1';script.dataset.browserNavLoader='true';document.head.append(script);}
 
   function normalize(value) {

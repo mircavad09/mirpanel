@@ -2,7 +2,7 @@
    app.js — Mirpanel (TAM FINAL: YENİ SIRALAMA BANNERİ VƏ YAN MENYU)
    ========================================================= */
 
-let PHONE_WA = "https://wa.me/994514113545";
+let PHONE_WA = "https://wa.me/994515243545";
 
 /* =========================
    UI MƏTNLƏRİ (YALNIZ AZ)
@@ -4827,7 +4827,7 @@ const DATA = {
       "seoRelatedKeywords": "",
       "seoKeywords": "",
       "seoContent": "",
-      "seoUpdatedAt": "2026-12-02T19:16:24.991Z",
+      "seoUpdatedAt": "2026-12-01T23:15:28.425Z",
       "seoIndex": true,
       "includeInSitemap": true,
       "seoOgTitle": "",
@@ -7064,13 +7064,13 @@ const DATA = {
       "epinbyGroup": true,
       "order": 37,
       "category": "subscriptions",
-      "image": "/uploads/products/telegram-premium-cover.webp",
+      "image": "uploads/products/telegram_premium-1796306152920-cda7fe43.png?v=1796306152920",
       "currency": "₼",
       "title": "Telegram Premium",
       "variant": "",
       "badge": "",
       "imageAlt": "Telegram Premium — MirPanel məhsul şəkli",
-      "desc": "Telegram Premium üçün üç və altı aylıq seçimləri müqayisə edin. Premium abunəliklə Telegram Stars eyni məhsul deyil; təsdiqdə göstərilən xidmət növünü yoxlayın.",
+      "desc": "Telegram istifadəçi adını yaz — hesabın adı və şəkli avtomatik yoxlanılır, sonra ödə. Telegram Premium (Aylıq) hesabına avtomatik göndərilir.",
       "note": "",
       "longDescription": "Telegram Premium üçün üç və altı aylıq seçimləri müqayisə edin. Premium abunəliklə Telegram Stars eyni məhsul deyil; təsdiqdə göstərilən xidmət növünü yoxlayın. Telegram istifadəçi adını sifariş formasında tələb olunduğu kimi yazın. Paket adı ilə təsdiq ekranındakı xidmət fərqlənirsə ödəniş etmədən operatora müraciət edin.",
       "usageRules": "",
@@ -7172,7 +7172,7 @@ const DATA = {
           "pricingId": "2da27c28-0306-4d92-925b-0ab82fe5b8ea",
           "label": "Telegram Premium 3 Aylıq",
           "months": 3,
-          "price": 23.75,
+          "price": 23.99,
           "regularPrice": 25.5
         },
         {
@@ -7218,7 +7218,7 @@ const DATA = {
           "pricingId": "d4096286-0a18-45a8-af6a-5a0e3a22769f",
           "label": "Telegram Premium 6 Aylıq",
           "months": 6,
-          "price": 31.99,
+          "price": 32.99,
           "regularPrice": 51
         }
       ],
@@ -20416,13 +20416,13 @@ const DATA = {
       "epinbyGroup": true,
       "order": 55,
       "category": "games",
-      "image": "https://epinby.com/storage/games/fgtdeGcwkwaUVA5vlLmiSj545CE6cBMDRupBXFzq.webp",
+      "image": "uploads/products/itunes_turkey-1796243321453-bb473f37.png?v=1796243321453",
       "currency": "₼",
       "title": "App Store / iTunes — Türkiyə",
       "variant": "",
       "badge": "",
       "imageAlt": "App Store / iTunes — Türkiyə",
-      "desc": "Türkiyə regionlu Apple hesabı üçün kod. Başqa ölkənin hesabında aktivləşdirməyin.",
+      "desc": "Apple Hədiyyə Kartı (Türkiyə, TL) - Türkiyə Apple hesabının balansını lirə ilə artıran koddur; App Store, iCloud+ və Apple xidmətləri üçün istifadə olunur. Nominal 25 TL-dən 2000 TL-dək.\n",
       "note": "Qaralama: satış qiyməti təyin edilməyib. ",
       "longDescription": "Türkiyə regionlu Apple hesabı üçün kod. Başqa ölkənin hesabında aktivləşdirməyin.",
       "usageRules": "Türkiyə regionlu Apple hesabı üçün kod. Başqa ölkənin hesabında aktivləşdirməyin.",
@@ -20453,11 +20453,11 @@ const DATA = {
       },
       "flow": "whatsapp",
       "soldOut": false,
-      "active": false,
+      "active": true,
       "stock": null,
       "stockEnabled": false,
       "seller": "",
-      "bestSeller": false,
+      "bestSeller": true,
       "orderFlow": "confirm_then_whatsapp",
       "formFields": [],
       "formTitle": "",
@@ -20469,7 +20469,7 @@ const DATA = {
       "confirmationModal": {
         "enabled": true,
         "title": "Məhsul və regionu yoxlayın",
-        "description": "Türkiyə regionlu Apple hesabı üçün kod. Başqa ölkənin hesabında aktivləşdirməyin.",
+        "description": "Bu, hazır hesab deyil, Apple balansı üçün koddur. Aktivləşdirmə üçün sizin öz Apple hesabınız lazımdır\nKod Türkiyə (TL) mağazası üçündür: Apple hesabınızın ölkəsi Türkiyə olmalıdır, əks halda kod rədd edilə bilər. Ölkə uyğun gəlmədiyi üçün rədd edilən kod əvvəlcədən bildirilmiş region tələbinə aiddir və geri ödəniş əsası sayılmır\nKodu yazdığınız hesab dəqiq olmalıdır: balans həmin hesabda qalır\nKod ilk təqdimatda işləmirsə, 24 saat ərzində bizə bildirin: kod dəyişdirilir, dəyişmək mümkün olmasa Ödəniş və Geri Ödəniş Qaydalarına uyğun geri ödəniş edilir. Kod aktivləşdirildikdən sonra geri qaytarılmır və dəyişdirilmir.",
         "confirmText": "Oxudum və təsdiqləyirəm",
         "cancelText": "Geri",
         "footerText": "",
@@ -20583,11 +20583,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_864",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-864",
-          "label": "25 TRY · App Store & iTunes Turkey (API) · Kod",
+          "label": "Apple 25 TL",
           "months": 1,
-          "price": ""
+          "price": 0.99,
+          "regularPrice": 1.5
         },
         {
           "stockSignature": "ed19f58f3806af193f6c69a3f7739fea66ea124d3ef52e6332f949c8339d64cc",
@@ -20661,11 +20662,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_865",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-865",
-          "label": "50 TRY · App Store & iTunes Turkey (API) · Kod",
+          "label": "Apple 50 TL",
           "months": 1,
-          "price": ""
+          "price": 2.15,
+          "regularPrice": 2.5
         },
         {
           "stockSignature": "e03c1f17452ff879da0dad2ed40ea0dd1a2768d33226b8a34991e50f27b30160",
@@ -20687,11 +20689,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_866",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-866",
-          "label": "100 TRY · App Store & iTunes Turkey (API) · Kod",
+          "label": "Apple 100 TL",
           "months": 1,
-          "price": ""
+          "price": 4.25,
+          "regularPrice": 5
         },
         {
           "stockSignature": "55f90d2db7d41ceb401b9aef9eea118bbc46cb07cd1120b73ad212c9515c9dd0",
@@ -20739,11 +20742,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2461",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2461",
-          "label": "150 TRY · App Store & iTunes Turkey (API) · Kod",
+          "label": "Apple 150 TL",
           "months": 1,
-          "price": ""
+          "price": 6.1,
+          "regularPrice": 7.5
         },
         {
           "stockSignature": "7a5b206dc364c771e913d48e192edd52d31ed1804a664a364671fe5c4cd8737d",
@@ -20765,11 +20769,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2464",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2464",
-          "label": "200 TRY · App Store & iTunes Turkey (API) · Kod",
+          "label": "Apple 200 TL",
           "months": 1,
-          "price": ""
+          "price": 7.8,
+          "regularPrice": 8.5
         },
         {
           "stockSignature": "2a460665df64969238fa6b48ce8a93aac2c4a2a6bca5b46ad4d01d80bcde11c9",
@@ -20791,11 +20796,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_867",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-867",
-          "label": "250 TRY · App Store & iTunes Turkey (API) · Kod",
+          "label": "Apple 250 TL",
           "months": 1,
-          "price": ""
+          "price": 9.8
         },
         {
           "stockSignature": "24c8f78e0f69983ebfdc6681e3fb531b4c050ef9a3448bc08c8dff83f6f71dac",
@@ -20843,11 +20848,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2469",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2469",
-          "label": "400 TRY · App Store & iTunes Turkey (API) · Kod",
+          "label": "Apple 400 TL",
           "months": 1,
-          "price": ""
+          "price": 15.6
         },
         {
           "stockSignature": "6531464704018fcc74b5b37a9d766a4fa285036e13d4af629c02548a247aafaa",
@@ -20869,11 +20874,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_868",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-868",
-          "label": "500 TRY · App Store & iTunes Turkey (API) · Kod",
+          "label": "Apple 500 TL",
           "months": 1,
-          "price": ""
+          "price": 19.6
         },
         {
           "stockSignature": "ea205324a5de7c852f27e128acc0a1a7f3a050b422e264a9a2b9ffabfea3441b",
@@ -20999,11 +21004,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_869",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-869",
-          "label": "1000 TRY · App Store & iTunes Turkey (API) · Kod",
+          "label": "Apple 1000 TL",
           "months": 1,
-          "price": ""
+          "price": 38.99
         },
         {
           "stockSignature": "8075c7aa077f595606b8b3cd6162b5759f9ec363ff32e2a2aa3eb5af8f95c06d",
@@ -21051,11 +21056,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_871",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-871",
-          "label": "1500 TRY · App Store & iTunes Turkey (API) · Kod",
+          "label": "Apple 1500 TL",
           "months": 1,
-          "price": ""
+          "price": 57.98
         },
         {
           "stockSignature": "b7bf4961945ff8f2f96da7060be01ba3bb97627c200da0c7a7665b5f851718c9",
@@ -21077,17 +21082,17 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2465",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2465",
-          "label": "2000 TRY · App Store & iTunes Turkey (API) · Kod",
+          "label": "Apple 2000 TL",
           "months": 1,
-          "price": ""
+          "price": 77.99
         }
       ],
       "orderConfirmation": {
         "enabled": true,
         "title": "Məhsul və regionu yoxlayın",
-        "description": "Türkiyə regionlu Apple hesabı üçün kod. Başqa ölkənin hesabında aktivləşdirməyin.",
+        "description": "Bu, hazır hesab deyil, Apple balansı üçün koddur. Aktivləşdirmə üçün sizin öz Apple hesabınız lazımdır\nKod Türkiyə (TL) mağazası üçündür: Apple hesabınızın ölkəsi Türkiyə olmalıdır, əks halda kod rədd edilə bilər. Ölkə uyğun gəlmədiyi üçün rədd edilən kod əvvəlcədən bildirilmiş region tələbinə aiddir və geri ödəniş əsası sayılmır\nKodu yazdığınız hesab dəqiq olmalıdır: balans həmin hesabda qalır\nKod ilk təqdimatda işləmirsə, 24 saat ərzində bizə bildirin: kod dəyişdirilir, dəyişmək mümkün olmasa Ödəniş və Geri Ödəniş Qaydalarına uyğun geri ödəniş edilir. Kod aktivləşdirildikdən sonra geri qaytarılmır və dəyişdirilmir.",
         "confirmText": "Oxudum və təsdiqləyirəm",
         "cancelText": "Geri",
         "footerText": "",
@@ -21104,13 +21109,13 @@ const DATA = {
       "epinbyGroup": true,
       "order": 56,
       "category": "games",
-      "image": "https://epinby.com/storage/games/fgtdeGcwkwaUVA5vlLmiSj545CE6cBMDRupBXFzq.webp",
+      "image": "uploads/products/itunes_us-1796243325768-5c523a2f.png?v=1796243325768",
       "currency": "₼",
       "title": "App Store / iTunes — ABŞ",
       "variant": "",
       "badge": "",
       "imageAlt": "App Store / iTunes — ABŞ",
-      "desc": "ABŞ regionlu Apple hesabı üçün kod. Başqa ölkənin hesabında aktivləşdirməyin.",
+      "desc": "Apple Hədiyyə Kartı (ABŞ, USD) - ABŞ Apple hesabının balansını USD ilə artıran koddur; App Store, iCloud+ və Apple xidmətləri üçün istifadə olunur. Nominal 5 USD-dan 500 USD-dək.\n",
       "note": "Qaralama: satış qiyməti təyin edilməyib. ",
       "longDescription": "ABŞ regionlu Apple hesabı üçün kod. Başqa ölkənin hesabında aktivləşdirməyin.",
       "usageRules": "ABŞ regionlu Apple hesabı üçün kod. Başqa ölkənin hesabında aktivləşdirməyin.",
@@ -21141,7 +21146,7 @@ const DATA = {
       },
       "flow": "whatsapp",
       "soldOut": false,
-      "active": false,
+      "active": true,
       "stock": null,
       "stockEnabled": false,
       "seller": "",
@@ -21157,7 +21162,7 @@ const DATA = {
       "confirmationModal": {
         "enabled": true,
         "title": "Məhsul və regionu yoxlayın",
-        "description": "ABŞ regionlu Apple hesabı üçün kod. Başqa ölkənin hesabında aktivləşdirməyin.",
+        "description": "Bu, hazır hesab deyil, Apple balansı üçün koddur. Aktivləşdirmə üçün sizin öz Apple hesabınız lazımdır\nKod ABŞ (USD) mağazası üçündür: Apple hesabınızın ölkəsi Abş olmalıdır, əks halda kod rədd edilə bilər. Ölkə uyğun gəlmədiyi üçün rədd edilən kod əvvəlcədən bildirilmiş region tələbinə aiddir və geri ödəniş əsası sayılmır\nKodu yazdığınız hesab dəqiq olmalıdır: balans həmin hesabda qalır\nKod ilk təqdimatda işləmirsə, 24 saat ərzində bizə bildirin: kod dəyişdirilir, dəyişmək mümkün olmasa Ödəniş və Geri Ödəniş Qaydalarına uyğun geri ödəniş edilir. Kod aktivləşdirildikdən sonra geri qaytarılmır və dəyişdirilmir.",
         "confirmText": "Oxudum və təsdiqləyirəm",
         "cancelText": "Geri",
         "footerText": "",
@@ -21271,11 +21276,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_542",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-542",
-          "label": "5$ US GiftCard · App Store & iTunes United States (API) · Kod",
+          "label": "Apple 5 USD",
           "months": 1,
-          "price": ""
+          "price": 9.79,
+          "regularPrice": 10.99
         },
         {
           "stockSignature": "2ebe0d6a371f5178a6084fec7608e6afe84e29151e8d7665cbba5fde0ddedd50",
@@ -21401,11 +21407,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_543",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-543",
-          "label": "10$ US GiftCard · App Store & iTunes United States (API) · Kod",
+          "label": "Apple 10 USD",
           "months": 1,
-          "price": ""
+          "price": 19.4,
+          "regularPrice": 21
         },
         {
           "stockSignature": "c27833fa1cc425a42373594bd29f3ea1b00408b993e413d05d2b2a5a5d2b224f",
@@ -21453,11 +21460,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_545",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-545",
-          "label": "20$ US GiftCard · App Store & iTunes United States (API) · Kod",
+          "label": "Apple 20 USD",
           "months": 1,
-          "price": ""
+          "price": 38.2,
+          "regularPrice": 41
         },
         {
           "stockSignature": "bd0d174584d26b793e042b1dec80c17a2c6e26ff5ee9e8a645674e308f087183",
@@ -21479,11 +21487,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_546",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-546",
-          "label": "25$ US GiftCard · App Store & iTunes United States (API) · Kod",
+          "label": "Apple 25 USD",
           "months": 1,
-          "price": ""
+          "price": 48.99,
+          "regularPrice": 52
         },
         {
           "stockSignature": "e6ddc0dded38fe5e68c50e7c21e7a7ed30e051d19a5106444a8b37490aa7f0dc",
@@ -21609,11 +21618,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_549",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-549",
-          "label": "50$ US GiftCard · App Store & iTunes United States (API) · Kod",
+          "label": "Apple 50 USD",
           "months": 1,
-          "price": ""
+          "price": 97.5,
+          "regularPrice": 99.78
         },
         {
           "stockSignature": "4a4eef68a474b394d912529c8f0a46e2dd6066e0a0b1b1808ac9231a09276a37",
@@ -21765,11 +21775,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_552",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-552",
-          "label": "100$ US GiftCard · App Store & iTunes United States (API) · Kod",
+          "label": "Apple 100 USD",
           "months": 1,
-          "price": ""
+          "price": 195.56,
+          "regularPrice": 199.56
         },
         {
           "stockSignature": "3b71d615155638a462bd57915b0ad053bd0f11ec20b02eae50f7e1e8e6b0c4f1",
@@ -21817,11 +21828,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_554",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-554",
-          "label": "200$ US GiftCard · App Store & iTunes United States (API) · Kod",
+          "label": "Apple 200 USD",
           "months": 1,
-          "price": ""
+          "price": 419.99,
+          "regularPrice": 435.11
         },
         {
           "stockSignature": "9335d4e34a40c873787294e8beeba86147daa875e64699b2b63326549d242a3d",
@@ -21983,7 +21995,7 @@ const DATA = {
       "orderConfirmation": {
         "enabled": true,
         "title": "Məhsul və regionu yoxlayın",
-        "description": "ABŞ regionlu Apple hesabı üçün kod. Başqa ölkənin hesabında aktivləşdirməyin.",
+        "description": "Bu, hazır hesab deyil, Apple balansı üçün koddur. Aktivləşdirmə üçün sizin öz Apple hesabınız lazımdır\nKod ABŞ (USD) mağazası üçündür: Apple hesabınızın ölkəsi Abş olmalıdır, əks halda kod rədd edilə bilər. Ölkə uyğun gəlmədiyi üçün rədd edilən kod əvvəlcədən bildirilmiş region tələbinə aiddir və geri ödəniş əsası sayılmır\nKodu yazdığınız hesab dəqiq olmalıdır: balans həmin hesabda qalır\nKod ilk təqdimatda işləmirsə, 24 saat ərzində bizə bildirin: kod dəyişdirilir, dəyişmək mümkün olmasa Ödəniş və Geri Ödəniş Qaydalarına uyğun geri ödəniş edilir. Kod aktivləşdirildikdən sonra geri qaytarılmır və dəyişdirilmir.",
         "confirmText": "Oxudum və təsdiqləyirəm",
         "cancelText": "Geri",
         "footerText": "",
@@ -22764,13 +22776,13 @@ const DATA = {
       "epinbyGroup": true,
       "order": 60,
       "category": "games",
-      "image": "https://epinby.com/storage/games/dJ4u1fJwrcM6H41KVGt5xnh0LjlsKRuFrGO9ayp4.webp",
+      "image": "uploads/products/valorant_turkey-1796305651720-b63ac93b.png?v=1796305651720",
       "currency": "₼",
-      "title": "Valorant — Türkiyə",
+      "title": "Valorant VP — Türkiyə",
       "variant": "",
       "badge": "",
       "imageAlt": "Valorant — Türkiyə",
-      "desc": "Türkiyə regionlu Riot/Valorant hesabı üçün kod.",
+      "desc": "Valorant VP (Türkiyə) - Türkiyə regionlu Riot hesabında Valorant Points almaq üçün koddur; 375-dən 8900 VP-yə qədər nominallar.\n",
       "note": "Qaralama: satış qiyməti təyin edilməyib. ",
       "longDescription": "Türkiyə regionlu Riot/Valorant hesabı üçün kod.",
       "usageRules": "Türkiyə regionlu Riot/Valorant hesabı üçün kod.",
@@ -22784,7 +22796,7 @@ const DATA = {
       "seoRelatedKeywords": "",
       "seoKeywords": "",
       "seoContent": "",
-      "seoUpdatedAt": "2026-12-01T18:13:08.448Z",
+      "seoUpdatedAt": "2026-12-03T14:00:52.602Z",
       "seoIndex": false,
       "includeInSitemap": false,
       "seoOgTitle": "",
@@ -22801,7 +22813,7 @@ const DATA = {
       },
       "flow": "whatsapp",
       "soldOut": false,
-      "active": false,
+      "active": true,
       "stock": null,
       "stockEnabled": false,
       "seller": "",
@@ -22853,11 +22865,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_849",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-849",
-          "label": "Valorant 375 VP · Valorant VP Turkey (API) · Kod",
+          "label": "Valorant 375 VP (120 TL) ",
           "months": 1,
-          "price": ""
+          "price": 4.59
         },
         {
           "stockSignature": "c2d9bf950a6dd265db7d8d28bce4b2ef09973780ebae184cb92677f7b24fb9f4",
@@ -22879,11 +22891,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_848",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-848",
-          "label": "Valorant 825 VP · Valorant VP Turkey (API) · Kod",
+          "label": "Valorant 825 VP (250 TL) ",
           "months": 1,
-          "price": ""
+          "price": 9.55
         },
         {
           "stockSignature": "3bb3b59322fe751296a0d7c0fa9f27a8c1576bdeaeee0da11746ec3c390cb1bb",
@@ -22905,11 +22917,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_853",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-853",
-          "label": "Valorant 1700 VP · Valorant VP Turkey (API) · Kod",
+          "label": "Valorant 1700 VP (500 TL) ",
           "months": 1,
-          "price": ""
+          "price": 18.9
         },
         {
           "stockSignature": "71debee861fe3811208fb99680485a32be6eeab48c6fa110257ffa500633955a",
@@ -22931,11 +22943,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_852",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-852",
-          "label": "Valorant 2925 VP · Valorant VP Turkey (API) · Kod",
+          "label": "Valorant 2925 VP (850 TL) ",
           "months": 1,
-          "price": ""
+          "price": 31.99
         },
         {
           "stockSignature": "5ecfe7adfcac1bb714aa9bd6a1bd5a4ae1e4b19f5b97fb8cb744e56d54148e28",
@@ -22957,11 +22969,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_851",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-851",
-          "label": "Valorant 4325 VP · Valorant VP Turkey (API) · Kod",
+          "label": "Valorant 4325 VP (1230 TL) ",
           "months": 1,
-          "price": ""
+          "price": 46.35
         },
         {
           "stockSignature": "a96b2e296f49895be46e0dad66430aa764a7670d1fa792e3e907ba491ac8d90c",
@@ -22983,11 +22995,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_850",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-850",
-          "label": "Valorant 8900 VP · Valorant VP Turkey (API) · Kod",
+          "label": "Valorant 8900 VP (2450 TL) ",
           "months": 1,
-          "price": ""
+          "price": 92.79
         }
       ],
       "orderConfirmation": {
@@ -23010,13 +23022,13 @@ const DATA = {
       "epinbyGroup": true,
       "order": 61,
       "category": "games",
-      "image": "https://epinby.com/storage/games/dJ4u1fJwrcM6H41KVGt5xnh0LjlsKRuFrGO9ayp4.webp",
+      "image": "uploads/products/valorant_us-1796305663652-b50af18c.png?v=1796305663652",
       "currency": "₼",
       "title": "Valorant — ABŞ",
       "variant": "",
       "badge": "",
       "imageAlt": "Valorant — ABŞ",
-      "desc": "ABŞ regionlu Riot/Valorant hesabı üçün kod.",
+      "desc": "Valorant VP (ABŞ) - ABŞ regionlu Riot hesabında Valorant Points almaq üçün koddur; 240-dən 11000 VP-yə qədər nominallar.\n",
       "note": "Qaralama: satış qiyməti təyin edilməyib. ",
       "longDescription": "ABŞ regionlu Riot/Valorant hesabı üçün kod.",
       "usageRules": "ABŞ regionlu Riot/Valorant hesabı üçün kod.",
@@ -23030,7 +23042,7 @@ const DATA = {
       "seoRelatedKeywords": "",
       "seoKeywords": "",
       "seoContent": "",
-      "seoUpdatedAt": "2026-12-01T18:13:08.449Z",
+      "seoUpdatedAt": "2026-12-03T13:48:19.810Z",
       "seoIndex": false,
       "includeInSitemap": false,
       "seoOgTitle": "",
@@ -23047,7 +23059,7 @@ const DATA = {
       },
       "flow": "whatsapp",
       "soldOut": false,
-      "active": false,
+      "active": true,
       "stock": null,
       "stockEnabled": false,
       "seller": "",
@@ -23412,13 +23424,13 @@ const DATA = {
       "epinbyGroup": true,
       "order": 62,
       "category": "games",
-      "image": "https://epinby.com/storage/games/dJ4u1fJwrcM6H41KVGt5xnh0LjlsKRuFrGO9ayp4.webp",
+      "image": "uploads/products/valorant_ru-1796305671370-827a132e.png?v=1796305671370",
       "currency": "₼",
       "title": "Valorant — Rusiya",
       "variant": "",
       "badge": "",
       "imageAlt": "Valorant — Rusiya",
-      "desc": "Rusiya regionlu Riot/Valorant hesabı üçün kod.",
+      "desc": "Valorant VP (RU) - Rusiya regionlu Riot hesabında Valorant Points almaq üçün koddur; 240-dən 11000 VP-yə qədər nominallar.\n",
       "note": "Qaralama: satış qiyməti təyin edilməyib. ",
       "longDescription": "Rusiya regionlu Riot/Valorant hesabı üçün kod.",
       "usageRules": "Rusiya regionlu Riot/Valorant hesabı üçün kod.",
@@ -23432,7 +23444,7 @@ const DATA = {
       "seoRelatedKeywords": "",
       "seoKeywords": "",
       "seoContent": "",
-      "seoUpdatedAt": "2026-12-01T18:13:08.449Z",
+      "seoUpdatedAt": "2026-12-03T13:48:19.810Z",
       "seoIndex": false,
       "includeInSitemap": false,
       "seoOgTitle": "",
@@ -23449,7 +23461,7 @@ const DATA = {
       },
       "flow": "whatsapp",
       "soldOut": false,
-      "active": false,
+      "active": true,
       "stock": null,
       "stockEnabled": false,
       "seller": "",
@@ -23814,13 +23826,13 @@ const DATA = {
       "epinbyGroup": true,
       "order": 63,
       "category": "games",
-      "image": "https://epinby.com/storage/games/dJ4u1fJwrcM6H41KVGt5xnh0LjlsKRuFrGO9ayp4.webp",
+      "image": "uploads/products/valorant_eu-1796305427447-23250c10.png?v=1796305427447",
       "currency": "₼",
-      "title": "Valorant — Avropa",
+      "title": "Valorant — Avropa/Azərbaycan",
       "variant": "",
       "badge": "",
       "imageAlt": "Valorant — Avropa",
-      "desc": "Avropa regionlu Riot/Valorant hesabı üçün kod.",
+      "desc": "Valorant VP Kodu (Avropa) - Avropa regionlu Riot hesabında Valorant Points almaq üçün koddur; 240 VP-dən 5025 VP-yə qədər paketlər.\n",
       "note": "Qaralama: satış qiyməti təyin edilməyib. ",
       "longDescription": "Avropa regionlu Riot/Valorant hesabı üçün kod.",
       "usageRules": "Avropa regionlu Riot/Valorant hesabı üçün kod.",
@@ -23834,7 +23846,7 @@ const DATA = {
       "seoRelatedKeywords": "",
       "seoKeywords": "",
       "seoContent": "",
-      "seoUpdatedAt": "2026-12-01T18:13:08.449Z",
+      "seoUpdatedAt": "2026-12-03T13:48:19.811Z",
       "seoIndex": false,
       "includeInSitemap": false,
       "seoOgTitle": "",
@@ -23851,7 +23863,7 @@ const DATA = {
       },
       "flow": "whatsapp",
       "soldOut": false,
-      "active": false,
+      "active": true,
       "stock": null,
       "stockEnabled": false,
       "seller": "",
@@ -23867,7 +23879,7 @@ const DATA = {
       "confirmationModal": {
         "enabled": true,
         "title": "Məhsul və regionu yoxlayın",
-        "description": "Avropa regionlu Riot/Valorant hesabı üçün kod.",
+        "description": "Bu hazır hesab deyil, Riot hesabınıza VP əlavə edən koddur. Aktivləşdirmə üçün sizin öz Riot hesabınız lazımdır\nKod Avropa regionu üçündür. Riot nağd kodların yalnız alındığı regionda aktivləşdiyini yazır, ona görə regionu uyğun gəlməyən hesabda kod rədd edilə bilər\nKodu yazdığınız hesab dəqiq olmalıdır: VP həmin hesabda qalır və başqa hesaba keçirilmir\nRiot hesabın regionunu yalnız ölkə dəyişəndə dəyişir; region səhv seçilibsə, sonradan düzəltmək çətindir\nKod ilk təqdimatda işləmirsə, 24 saat ərzində sifariş bizə bildirin: kod dəyişdirilir, dəyişmək mümkün olmasa Ödəniş və Geri Ödəniş Qaydalarına uyğun geri ödəniş edilir.\nKod aktivləşdirildikdən sonra geri qaytarılmır və dəyişdirilmir.",
         "confirmText": "Oxudum və təsdiqləyirəm",
         "cancelText": "Geri",
         "footerText": "",
@@ -23903,11 +23915,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2366",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2366",
-          "label": "240 VP · Valorant VP (EU) (API) · Kod",
+          "label": "Valorant 240 VP (2.5€)",
           "months": 1,
-          "price": ""
+          "price": 4.99
         },
         {
           "stockSignature": "f154ec57f2d2763fc0fcfdf5c67b10466dc5351bbc64c37b816488c5197abeda",
@@ -23929,11 +23941,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2370",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2370",
-          "label": "475 VP · Valorant VP (EU) (API) · Kod",
+          "label": "Valorant 475 VP (5€)",
           "months": 1,
-          "price": ""
+          "price": 9.7
         },
         {
           "stockSignature": "ff99c99a761ccd357a801a85158e88e2f7e0840635880b37852b71d7259539e3",
@@ -23955,11 +23967,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2361",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2361",
-          "label": "1000 VP · Valorant VP (EU) (API) · Kod",
+          "label": "Valorant 1000 VP (10€)",
           "months": 1,
-          "price": ""
+          "price": 19.5
         },
         {
           "stockSignature": "cee23b262190fe5b9089ff525ae7069bcb2114002b149e840d4474b8bac02889",
@@ -23981,11 +23993,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2364",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2364",
-          "label": "1750 VP · Valorant VP (EU) (API) · Kod",
+          "label": "Valorant 1750 VP (16€)",
           "months": 1,
-          "price": ""
+          "price": 30.7
         },
         {
           "stockSignature": "2c7243114409d2797e77fa9b899efce3320b10f0a8c2adcf5564f09593245756",
@@ -24007,11 +24019,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2365",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2365",
-          "label": "2050 VP · Valorant VP (EU) (API) · Kod",
+          "label": "Valorant 2050 VP (20€)",
           "months": 1,
-          "price": ""
+          "price": 38.89
         },
         {
           "stockSignature": "67c55e55c07b43ed7cd19d7bae86a02d5ddc0f1ccdfc7f7bb243a983e72c95cd",
@@ -24033,11 +24045,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2367",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2367",
-          "label": "2575 VP · Valorant VP (EU) (API) · Kod",
+          "label": "Valorant 2050 VP (25€)",
           "months": 1,
-          "price": ""
+          "price": 48.49
         },
         {
           "stockSignature": "f23e5b283fa61e5b628ac6747c93456d8d980d689b0b592fafd8778729734c9d",
@@ -24085,11 +24097,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2371",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2371",
-          "label": "5350 VP · Valorant VP (EU) (API) · Kod",
+          "label": "Valorant 5350 VP (50€)",
           "months": 1,
-          "price": ""
+          "price": 96.9
         },
         {
           "stockSignature": "049c03a466352fdb65c98bc6b241545eaecdaa57dc999894b1f4534786029be8",
@@ -24111,17 +24123,17 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2362",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2362",
-          "label": "11000 VP · Valorant VP (EU) (API) · Kod",
+          "label": "Valorant 11000 VP (100€)",
           "months": 1,
-          "price": ""
+          "price": 193.99
         }
       ],
       "orderConfirmation": {
         "enabled": true,
         "title": "Məhsul və regionu yoxlayın",
-        "description": "Avropa regionlu Riot/Valorant hesabı üçün kod.",
+        "description": "Bu hazır hesab deyil, Riot hesabınıza VP əlavə edən koddur. Aktivləşdirmə üçün sizin öz Riot hesabınız lazımdır\nKod Avropa regionu üçündür. Riot nağd kodların yalnız alındığı regionda aktivləşdiyini yazır, ona görə regionu uyğun gəlməyən hesabda kod rədd edilə bilər\nKodu yazdığınız hesab dəqiq olmalıdır: VP həmin hesabda qalır və başqa hesaba keçirilmir\nRiot hesabın regionunu yalnız ölkə dəyişəndə dəyişir; region səhv seçilibsə, sonradan düzəltmək çətindir\nKod ilk təqdimatda işləmirsə, 24 saat ərzində sifariş bizə bildirin: kod dəyişdirilir, dəyişmək mümkün olmasa Ödəniş və Geri Ödəniş Qaydalarına uyğun geri ödəniş edilir.\nKod aktivləşdirildikdən sonra geri qaytarılmır və dəyişdirilmir.",
         "confirmText": "Oxudum və təsdiqləyirəm",
         "cancelText": "Geri",
         "footerText": "",
@@ -24138,13 +24150,13 @@ const DATA = {
       "epinbyGroup": true,
       "order": 64,
       "category": "games",
-      "image": "https://epinby.com/storage/games/WnvDvcuYzGOZfPiGDO9FcKm3nCe28lSfP9RvXrAJ.webp",
+      "image": "uploads/products/discord_nitro-1796254064032-c2fec580.png?v=1796254064032",
       "currency": "₼",
       "title": "Discord Nitro",
       "variant": "",
       "badge": "",
       "imageAlt": "Discord Nitro",
-      "desc": "Nitro Basic və Nitro fərqlidir. 1 ay / 1 il paket adından götürülür. Kodla aktivləşdirmə; hesab şifrəsi tələb olunmur.",
+      "desc": "Discord Nitro Kodu  - Discord hesabında Nitro üstünlüklərini açan koddur; Gift Inventory bölməsində aktivləşir.\n",
       "note": "Qaralama: satış qiyməti təyin edilməyib. Mövcud Nitro və hesab regionuna aid aktivləşdirmə istisnaları təchizatçıda açıqlanmayıb; satışdan əvvəl təsdiq tələb olunur.",
       "longDescription": "Nitro Basic və Nitro fərqlidir. 1 ay / 1 il paket adından götürülür. Kodla aktivləşdirmə; hesab şifrəsi tələb olunmur.",
       "usageRules": "Nitro Basic və Nitro fərqlidir. 1 ay / 1 il paket adından götürülür. Kodla aktivləşdirmə; hesab şifrəsi tələb olunmur.",
@@ -24158,7 +24170,7 @@ const DATA = {
       "seoRelatedKeywords": "",
       "seoKeywords": "",
       "seoContent": "",
-      "seoUpdatedAt": "2026-12-01T18:13:08.449Z",
+      "seoUpdatedAt": "2026-12-02T23:31:18.431Z",
       "seoIndex": false,
       "includeInSitemap": false,
       "seoOgTitle": "",
@@ -24175,7 +24187,7 @@ const DATA = {
       },
       "flow": "whatsapp",
       "soldOut": false,
-      "active": false,
+      "active": true,
       "stock": null,
       "stockEnabled": false,
       "seller": "",
@@ -24191,7 +24203,7 @@ const DATA = {
       "confirmationModal": {
         "enabled": true,
         "title": "Məhsul və regionu yoxlayın",
-        "description": "Nitro Basic və Nitro fərqlidir. 1 ay / 1 il paket adından götürülür. Kodla aktivləşdirmə; hesab şifrəsi tələb olunmur.",
+        "description": "Bu, hazır hesab deyil, Discord hesabınızda Nitro açan koddur. Aktivləşdirmə üçün sizin öz Discord hesabınız lazımdır\nKod bir aylıq Nitro üçündür və Nitro Basic planı deyil\nKodu yazdığınız hesab dəqiq olmalıdır: Nitro həmin hesabda açılır və başqa hesaba keçirilmir\nKod ilk təqdimatda işləmirsə, 24 saat ərzində sifariş bizə bildirin: kod dəyişdirilir, dəyişmək mümkün olmasa Ödəniş və Geri Ödəniş Qaydalarına uyğun geri ödəniş edilir.\nKod aktivləşdirildikdən sonra geri qaytarılmır və dəyişdirilmir.",
         "confirmText": "Oxudum və təsdiqləyirəm",
         "cancelText": "Geri",
         "footerText": "",
@@ -24227,11 +24239,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_1017",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-1017",
-          "label": "1-Month Discord Nitro Basic Subscription · Discord · Kod",
+          "label": "1 aylıq Discord Nitro Basic",
           "months": 1,
-          "price": ""
+          "price": 10.2,
+          "regularPrice": 15.99
         },
         {
           "stockSignature": "84ca74e5f73302160ddfc1453cddab20ee80bf7cc5bd775682dbbcfc7d0b59ad",
@@ -24253,11 +24266,12 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_1018",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-1018",
-          "label": "1-Month Discord Nitro Subscription · Discord · Kod",
+          "label": "1 aylıq Discord Nitro ",
           "months": 1,
-          "price": ""
+          "price": 18.99,
+          "regularPrice": 23.04
         },
         {
           "stockSignature": "b711566180df9f7859baa5842436f1674f2393d705a731ae7417be25b8360dbb",
@@ -24279,17 +24293,18 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_1019",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-1019",
-          "label": "1-Year Discord Nitro Subscription · Discord · Kod",
+          "label": "1 İlik Discord Nitro",
           "months": 1,
-          "price": ""
+          "price": 177.99,
+          "regularPrice": 210.58
         }
       ],
       "orderConfirmation": {
         "enabled": true,
         "title": "Məhsul və regionu yoxlayın",
-        "description": "Nitro Basic və Nitro fərqlidir. 1 ay / 1 il paket adından götürülür. Kodla aktivləşdirmə; hesab şifrəsi tələb olunmur.",
+        "description": "Bu, hazır hesab deyil, Discord hesabınızda Nitro açan koddur. Aktivləşdirmə üçün sizin öz Discord hesabınız lazımdır\nKod bir aylıq Nitro üçündür və Nitro Basic planı deyil\nKodu yazdığınız hesab dəqiq olmalıdır: Nitro həmin hesabda açılır və başqa hesaba keçirilmir\nKod ilk təqdimatda işləmirsə, 24 saat ərzində sifariş bizə bildirin: kod dəyişdirilir, dəyişmək mümkün olmasa Ödəniş və Geri Ödəniş Qaydalarına uyğun geri ödəniş edilir.\nKod aktivləşdirildikdən sonra geri qaytarılmır və dəyişdirilmir.",
         "confirmText": "Oxudum və təsdiqləyirəm",
         "cancelText": "Geri",
         "footerText": "",
@@ -24347,7 +24362,7 @@ const DATA = {
       "stock": null,
       "stockEnabled": false,
       "seller": "",
-      "bestSeller": false,
+      "bestSeller": true,
       "orderFlow": "confirm_then_whatsapp",
       "formFields": [],
       "formTitle": "",
@@ -24416,7 +24431,7 @@ const DATA = {
       "id": "gta6_xbox",
       "_stableId": "gta6_xbox",
       "order": 66,
-      "category": "games",
+      "category": "playstation-games",
       "image": "uploads/products/gta6_xbox-1796157617562-932ef837.png?v=1796157617562",
       "currency": "₼",
       "title": "Grand Theft Auto VI — Xbox",
@@ -24533,8 +24548,8 @@ const CMS_CONTENT = {
     "brandName": "MirPanel",
     "logo": "assets/logo.png",
     "brandSubtitle": "Premium Hesablar • Etibarlı Aktivləşmə",
-    "whatsappNumber": "994514113545",
-    "phoneDisplay": "051 411 35 45"
+    "whatsappNumber": "994515243545",
+    "phoneDisplay": "051 524 35 45"
   },
   "homepage": {
     "announcement": {
@@ -24663,15 +24678,15 @@ const CMS_CONTENT = {
     "title": "",
     "workHours": "",
     "alt": "Canlı Dəstək",
-    "url": "https://wa.me/994514113545",
+    "url": "https://wa.me/994515243545",
     "enabled": true
   },
   "footer": {
     "copyrightText": "Bütün hüquqlar qorunur",
     "year": 2026,
     "brandName": "MirPanel",
-    "phone": "051 411 35 45",
-    "whatsapp": "994514113545",
+    "phone": "051 524 35 45",
+    "whatsapp": "994515243545",
     "shortText": "",
     "links": [
       {
@@ -24918,7 +24933,7 @@ const SITE_SECTIONS = {
   "elaqe": {
     "enabled": true,
     "title": "Əlaqə",
-    "whatsappNumber": "051 411 35 45",
+    "whatsappNumber": "051 524 35 45",
     "buttonText": "WhatsApp ilЙ™ yaz",
     "text": "",
     "order": 3,
