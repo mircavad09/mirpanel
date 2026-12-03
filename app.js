@@ -7084,7 +7084,7 @@ const DATA = {
       "seoRelatedKeywords": " Telegram Premium Azərbaycan, Telegram qiyməti",
       "seoKeywords": "Telegram Premium almaq, Telegram Premium Azərbaycan, Telegram qiyməti",
       "seoContent": "Telegram Premium üçün üç və altı aylıq seçimləri müqayisə edin. Premium abunəliklə Telegram Stars eyni məhsul deyil; təsdiqdə göstərilən xidmət növünü yoxlayın.",
-      "seoUpdatedAt": "2026-12-03T13:56:07.118Z",
+      "seoUpdatedAt": "2026-11-22T12:17:59.744Z",
       "seoIndex": false,
       "includeInSitemap": false,
       "seoOgTitle": "Telegram Premium almaq | Qiymət və paketlər — MirPanel",
@@ -22796,7 +22796,7 @@ const DATA = {
       "seoRelatedKeywords": "",
       "seoKeywords": "",
       "seoContent": "",
-      "seoUpdatedAt": "2026-12-03T13:48:19.810Z",
+      "seoUpdatedAt": "2026-12-03T14:00:52.602Z",
       "seoIndex": false,
       "includeInSitemap": false,
       "seoOgTitle": "",
@@ -22865,11 +22865,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_849",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-849",
-          "label": " Valorant 375 VP (TR)",
+          "label": "Valorant 375 VP (120 TL) ",
           "months": 1,
-          "price": ""
+          "price": 4.59
         },
         {
           "stockSignature": "c2d9bf950a6dd265db7d8d28bce4b2ef09973780ebae184cb92677f7b24fb9f4",
@@ -22891,11 +22891,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_848",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-848",
-          "label": "Valorant 825 VP · Valorant VP Turkey (API) · Kod",
+          "label": "Valorant 825 VP (250 TL) ",
           "months": 1,
-          "price": ""
+          "price": 9.55
         },
         {
           "stockSignature": "3bb3b59322fe751296a0d7c0fa9f27a8c1576bdeaeee0da11746ec3c390cb1bb",
@@ -22917,11 +22917,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_853",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-853",
-          "label": "Valorant 1700 VP · Valorant VP Turkey (API) · Kod",
+          "label": "Valorant 1700 VP (500 TL) ",
           "months": 1,
-          "price": ""
+          "price": 18.9
         },
         {
           "stockSignature": "71debee861fe3811208fb99680485a32be6eeab48c6fa110257ffa500633955a",
@@ -22943,11 +22943,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_852",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-852",
-          "label": "Valorant 2925 VP · Valorant VP Turkey (API) · Kod",
+          "label": "Valorant 2925 VP (850 TL) ",
           "months": 1,
-          "price": ""
+          "price": 31.99
         },
         {
           "stockSignature": "5ecfe7adfcac1bb714aa9bd6a1bd5a4ae1e4b19f5b97fb8cb744e56d54148e28",
@@ -22969,11 +22969,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_851",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-851",
-          "label": "Valorant 4325 VP · Valorant VP Turkey (API) · Kod",
+          "label": "Valorant 4325 VP (1230 TL) ",
           "months": 1,
-          "price": ""
+          "price": 46.35
         },
         {
           "stockSignature": "a96b2e296f49895be46e0dad66430aa764a7670d1fa792e3e907ba491ac8d90c",
@@ -22995,11 +22995,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_850",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-850",
-          "label": "Valorant 8900 VP · Valorant VP Turkey (API) · Kod",
+          "label": "Valorant 8900 VP (2450 TL) ",
           "months": 1,
-          "price": ""
+          "price": 92.79
         }
       ],
       "orderConfirmation": {
