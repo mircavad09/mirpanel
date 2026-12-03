@@ -62,7 +62,9 @@ export async function supplierRequest({base, path, key, allowlist, body, referen
         catch { if(!failed)return reject(Error('SUPPLIER_JSON')); }
         if(failed){
           const code=data?.error?.code;
+          const retry=String(res.headers['retry-after']||''),retryAfterMs=/^\d+$/.test(retry)?Number(retry)*1000:Math.max(0,Date.parse(retry)-Date.now());
           return reject(Object.assign(Error('SUPPLIER_HTTP'),{supplierStatus:res.statusCode,
+            ...(res.statusCode===429&&Number.isFinite(retryAfterMs)?{retryAfterMs:Math.min(600000,retryAfterMs)}:{}),
             ...(/^[A-Z0-9_]{1,60}$/.test(code||'')?{supplierCode:code}:{})}));
         }
         resolve(data);

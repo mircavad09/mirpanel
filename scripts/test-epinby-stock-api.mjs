@@ -12,7 +12,7 @@ await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.
 try{
  for(const scenario of ['missing','zero','available','network']){
   mode=scenario;reads=0;
-  api=createPaymentSystem({config,store,loadCatalog:async()=>({products:[product]}),mailer:{start(){}},
+  api=createPaymentSystem({config,store,epinbyAvailabilityCache:false,loadCatalog:async()=>({products:[product]}),mailer:{start(){}},
    json:(res,status,data,headers)=>{res.writeHead(status,{'Content-Type':'application/json',...headers});res.end(JSON.stringify(data));},
    supplierPool:async()=>({query:async sql=>{if(!sql.startsWith('select ')){writes++;throw Error('Unexpected DB write');}return {rows:[{api_key_cipher:security.encryptSecret('private-synthetic'),last_status:'confirmed',credential_version:1}]};}}),
    epinbyTransport:async input=>{assert.equal(input.key,'private-synthetic');assert.equal(input.path,'/api/v1/products');reads++;if(mode==='network')throw Error('NETWORK');return {success:true,data:mode==='missing'?[]:[{id:3436,game_id:4,category_id:223,stock_status:mode==='zero'?'FINITE':'INFINITE',stock_count:mode==='zero'?0:null}],meta:{current_page:1,last_page:1,total:mode==='missing'?0:1}};}
@@ -20,6 +20,8 @@ try{
   await api.supplierStock.refresh();assert.equal(reads,1,'boot sync works without an admin or customer request');
   const r=await fetch(origin+'/api/payments/inventory');assert.equal(r.status,200);const data=await r.json(),p=data.products[0].plans[0];assert.equal(reads,1,'public reads do not poll supplier again');
   assert.equal(p.supplierStock.intervalMs,60000);assert.equal(p.supplierStock.status,['network','missing'].includes(mode)?'unknown':mode==='available'?'available':'out');assert.equal(p.canOrder,mode==='available');assert(!JSON.stringify(data).includes('private-synthetic'));api.supplierStock.stop();
+  const focused=await fetch(origin+'/api/payments/inventory?productId=pubg_mobile&planIndex=0');assert.equal(focused.status,200);assert.equal(reads,1,'focused reads share the same scope cache');
+  for(const query of ['productId=missing&planIndex=0','productId=pubg_mobile&planIndex=999','productId=pubg_mobile&planIndex=no'])assert.equal((await fetch(origin+'/api/payments/inventory?'+query)).status,400);
  }
  assert.equal(writes,0);console.log('PASS public inventory boot sync, no admin dependency, shared 60s projection, out/zero/available/network, no API key exposure, no DB writes');
 }finally{api?.supplierStock?.stop();server.close();}

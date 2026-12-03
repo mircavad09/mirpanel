@@ -1,5 +1,4 @@
 // An estimate is based on the selected SKU, never its manual sale limit.
-const checking='Təhvil məlumatı yoxlanılır…';
 function manualText(value){
  const text=String(value||'').trim();
  return text&&!/anında|dərhal|avtomatik/i.test(text)?text:'';
@@ -22,9 +21,9 @@ export function packageDeliveryText(product,index,stockPlan,{unavailable=false}=
  const configured=plan?.deliveryText||product.deliveryText||'';
  const supplier=plan?.supplier??product.supplier;
  if(supplier?.provider==='epinby'){
-  if(unavailable||!stockPlan)return checking;
-  if(stockPlan.supplierStock?.status==='unknown')return checking;
-  if(stockPlan.canOrder===false)return 'Stokda yoxdur';
+  // The mapped delivery contract is independent of a transient stock read.
+  // A mismatch is explicit; it is not an endless loading state.
+  if(stockPlan?.supplierStock?.reason==='mapping_mismatch')return 'Təhvil növü yenidən yoxlanmalıdır';
   return manualText(configured)||'⚡ Avtomatik təhvil';
  }
  if(unavailable||!stockPlan||!plan)return '';
