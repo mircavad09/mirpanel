@@ -10,6 +10,12 @@
     style.textContent='#pp-plans-container .pp-plan-label>.supplier-stock-unavailable{display:inline-flex;grid-column:1/-1;grid-row:2;justify-self:start;align-self:center;max-width:calc(100% - 23px);margin:0 0 0 23px;padding:1px 5px;font-size:11px;line-height:14px;overflow-wrap:anywhere}#pp-plans-container .supplier-stock-unavailable[data-supplier-state="unknown"]{color:#f4ce66}';
     document.head.append(style);
   }
+  function paintPackageStock(line,text,out=false){
+    line.dataset.stockVisual=out?'out':'available';
+    line.style.setProperty('color',out?'#ff7070':'#64e6a5','important');
+    line.innerHTML='<svg class="package-stock-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" style="flex:none;vertical-align:-2px;margin-inline-end:4px">'+(out?'<path d="m6 6 12 12M18 6 6 18"/>':'<path d="m3 7 9-5 9 5v10l-9 5-9-5ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/>')+'</svg>';
+    line.append(document.createTextNode(text));
+  }
   function escapeHtml(value) {
     return String(value ?? "")
       .replaceAll("&", "&amp;")
@@ -305,12 +311,13 @@
         const exact=!inventoryFailed&&!state.unavailable&&supplier?.status!=='unknown'&&Number.isSafeInteger(count)&&count>=0;
         const zero=exact&&count===0;
         line.replaceChildren();
+        line.style.removeProperty('color');delete line.dataset.stockVisual;
         if(selected&&inventoryLoading&&!exact){line.textContent=supplier?.lastKnownCount!=null?'Son təsdiq: '+supplier.lastKnownCount+' ədəd · yenilənir…':'Stok yoxlanılır…';}
         else if(selected&&(inventoryFailed||supplier?.status==='unknown')){
           const message=document.createElement('span');message.textContent=supplier?.reason==='mapping_mismatch'?'Paket uyğunluğu yoxlanmalıdır. ':supplier?.reason==='rate_limit'?'Təchizatçı sorğu limiti. ':'Stok yoxlaması alınmadı. ';line.append(message);
           const retry=document.createElement('button');retry.type='button';retry.textContent='Yenidən yoxla';retry.className='inventory-inline-retry';retry.setAttribute('aria-disabled','false');retry.onclick=e=>{e.preventDefault();e.stopPropagation();void refreshInventory({force:true});};line.append(retry);
-        }else if(selected&&exact){line.textContent=zero?'Stokda yoxdur':'● '+count+' ədəd stokda';}
-        else if(selected&&supplier?.status==='available'){line.textContent='Mövcuddur · dəqiq say göstərilmir';}
+        }else if(selected&&exact){paintPackageStock(line,zero?'Stokda yoxdur':count+' ədəd stokda',zero);}
+        else if(selected&&supplier?.status==='available'){paintPackageStock(line,'Mövcuddur · dəqiq say göstərilmir');}
         line.classList.toggle('inventory-loading',selected&&inventoryLoading&&!exact);line.setAttribute('aria-busy',String(selected&&inventoryLoading&&!exact));
         line.hidden=!selected||!line.hasChildNodes();
       });
