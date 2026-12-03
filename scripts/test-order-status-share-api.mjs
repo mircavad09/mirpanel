@@ -11,6 +11,7 @@ try{
  let data=await read();assert.equal(data.title,'Uğurla təhvil verildi!');assert.doesNotMatch(JSON.stringify(data),/PRIVATE|cost|email|orderCode|detailsCipher/);
  delivered=false;assert.equal((await read()).title,'Yeni sifariş!');row={...row,status:'reviewing',payment_confirmed:false};assert.equal((await read()).title,'Ödəniş gözlənilir');
  const img=await fetch(path+'/share-image?item=logo',{headers:{'x-test-role':'admin'}});assert.equal(img.status,200);assert.equal(Buffer.compare(Buffer.from(await img.arrayBuffer()),bytes),0);
- row.checkout_snapshot.image='https://private.example/secret';assert.equal((await fetch(path+'/share-image?item=0',{headers:{'x-test-role':'admin'}})).status,404);assert.equal(imageReads,1);
- assert.equal(f.state.orderCalls,0);assert.equal(f.state.reservationCalls,0);console.log(JSON.stringify({passed:12,authenticated:true,allowlist:true,noPayments:true}));
+ row.checkout_snapshot.image='https://mirpanel.com/uploads/products/example.png?v=1796243281982';assert.equal((await fetch(path+'/share-image?item=0',{headers:{'x-test-role':'admin'}})).status,200);
+ row.checkout_snapshot.image='https://private.example/secret';assert.equal((await fetch(path+'/share-image?item=0',{headers:{'x-test-role':'admin'}})).status,404);assert.equal(imageReads,2);
+ assert.equal(f.state.orderCalls,0);assert.equal(f.state.reservationCalls,0);console.log(JSON.stringify({passed:13,authenticated:true,allowlist:true,noPayments:true}));
 }finally{globalThis.fetch=original;await new Promise(r=>f.server.close(r));}

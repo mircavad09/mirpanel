@@ -22,7 +22,7 @@ try{
    await page.locator('[data-payment-order-tab=all]').click();await page.locator('#paymentOrderSearch').fill(order.orderCode);await page.locator('#paymentOrderPeriod').selectOption('all');await page.locator('#paymentOrderFilters').evaluate(n=>n.requestSubmit());
    const card=page.locator('[data-payment-order-id="'+order.id+'"]');await card.waitFor({timeout:60000});if(await card.locator('[data-order-toggle]').getAttribute('aria-expanded')!=='true')await card.locator('[data-order-toggle]').click();
    assert.equal(await card.locator('.paymentOrderMoney>div').count(),4);assert.match(await card.locator('.orderMoney-gain dd,.orderMoney-loss dd').innerText(),/₼/);
-   const file=out+'/live-admin-masked-'+width+'.png';await card.screenshot({path:file,mask:[card.locator('[data-order-line-fields],.paymentOrderCustomer'),card.locator('dl>div').filter({hasText:'Müştəri'})]});proof.screens.push(file);
+   const file=out+'/live-admin-masked-'+width+'.png';await card.screenshot({path:file,mask:[card.locator('[data-order-line-fields],.paymentOrderCustomer'),card.locator('.paymentOrderCardDetails>dl>div').filter({hasText:'Müştəri'})]});proof.screens.push(file);
    await card.getByRole('button',{name:'Status üçün paylaş',exact:true}).click();const dialog=page.locator('.orderStatusShareDialog[open]');await dialog.locator('a[download]:visible').waitFor({timeout:60000});assert.equal(await dialog.locator('img').evaluate(n=>n.naturalWidth===1080&&n.naturalHeight===1920),true);
    const screenshot=out+'/live-preview-'+width+'.png';await dialog.screenshot({path:screenshot});proof.screens.push(screenshot);await page.keyboard.press('Escape');assert.equal(blocked.length,0);await page.close();
   }
