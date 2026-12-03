@@ -5348,7 +5348,7 @@ const DATA = {
       "seoRelatedKeywords": " Free Fire Azərbaycan, almaz qiyməti",
       "seoKeywords": "Free Fire almaz almaq, Free Fire Azərbaycan, almaz qiyməti",
       "seoContent": "Free Fire almaz paketləri bu səhifədə bir yerdə təqdim olunur. Paket adındakı almaz sayını, varsa bonusu və regionu qiymətlə birlikdə yoxlayın.",
-      "seoUpdatedAt": "2026-11-29T22:44:40.659Z",
+      "seoUpdatedAt": "2026-12-03T19:28:33.926Z",
       "seoIndex": true,
       "includeInSitemap": true,
       "seoOgTitle": "Free Fire almaz almaq | Qiymət və paketlər — MirPanel",
@@ -5431,7 +5431,7 @@ const DATA = {
           "pricingId": "d0b70eed-360e-4810-bf1f-9ed34e76cd1f",
           "label": " Free Fire 110 Almaz (7/24)",
           "months": 1,
-          "price": 1.58
+          "price": 1.67
         },
         {
           "stockSignature": "3773640be451004a485f19e2aaee1d5dd0c69418323af2cf62fca01fe28447a8",
@@ -5471,7 +5471,7 @@ const DATA = {
           "pricingId": "1305b657-1136-415e-b008-41856164e5b0",
           "label": " Free Fire 341 Almaz (7/24)",
           "months": 1,
-          "price": 4.69
+          "price": 4.79
         },
         {
           "stockSignature": "d72859d25f82d1ffd9b80ec494571df9c8d23e1d4a28cd29deb6962afc2e4803",
@@ -5511,7 +5511,7 @@ const DATA = {
           "pricingId": "e1835028-8946-47fe-9270-041cdc2d8f7e",
           "label": "Free Fire 572 Almaz (7/24)",
           "months": 1,
-          "price": 7.54
+          "price": 7.79
         },
         {
           "stockSignature": "b57e7a4835d9718b2e69aed4a3ec11b21edd0c393260254dc998950407bab02b",
@@ -5551,7 +5551,7 @@ const DATA = {
           "pricingId": "c83337cb-5625-426c-8763-c3d5d1670fdd",
           "label": "Free Fire 1166 Almaz (7/24)",
           "months": 1,
-          "price": 13.83
+          "price": 14.88
         },
         {
           "stockSignature": "4ef2d22e3b4b181ef87e82aea185833985b66b07542e64f54e3a137bc63e8e22",
@@ -5591,7 +5591,7 @@ const DATA = {
           "pricingId": "39824726-1360-4e3f-bde3-9c4d05461eb1",
           "label": "Free Fire 2398 Almaz (7/24)",
           "months": 1,
-          "price": 27.58
+          "price": 29.69
         },
         {
           "stockSignature": "6e541730ade7086b30197f9f121afd62f25a752601b220774bec3be3a1e18e0c",
@@ -5631,7 +5631,7 @@ const DATA = {
           "pricingId": "d67f0849-89e9-4d01-9d71-1b4b66115541",
           "label": "Free Fire 6160 Almaz (7/24)",
           "months": 1,
-          "price": 69.56
+          "price": 74.99
         },
         {
           "stockSignature": "1f8537e2800b1220823ea98d63b845da87825721a33561f9f165abbe29107364",
@@ -22796,7 +22796,7 @@ const DATA = {
       "seoRelatedKeywords": "",
       "seoKeywords": "",
       "seoContent": "",
-      "seoUpdatedAt": "2026-12-03T14:00:52.602Z",
+      "seoUpdatedAt": "2026-12-03T13:48:19.810Z",
       "seoIndex": false,
       "includeInSitemap": false,
       "seoOgTitle": "",
@@ -23042,7 +23042,7 @@ const DATA = {
       "seoRelatedKeywords": "",
       "seoKeywords": "",
       "seoContent": "",
-      "seoUpdatedAt": "2026-12-03T13:48:19.810Z",
+      "seoUpdatedAt": "2026-12-03T19:28:33.931Z",
       "seoIndex": false,
       "includeInSitemap": false,
       "seoOgTitle": "",
@@ -23111,11 +23111,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2320",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2320",
-          "label": "240 VP · Valorant USA (API) · Kod",
+          "label": "Valorant 240 VP (ABŞ)",
           "months": 1,
-          "price": ""
+          "price": 5.09
         },
         {
           "stockSignature": "7f6d186fd791dbc1cf87674fd8a25cc6922cdb7acb6c80b8fbaa8c333415661d",
@@ -23137,11 +23137,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2322",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2322",
-          "label": "325 VP · Valorant USA (API) · Kod",
+          "label": "Valorant 325 VP (ABŞ)",
           "months": 1,
-          "price": ""
+          "price": 6.09
         },
         {
           "stockSignature": "4107594f74775c2d94cd72eeb4ff802eda9459e0087375ef94e3c0b2b2433555",
@@ -23163,11 +23163,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2324",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2324",
-          "label": "475 VP · Valorant USA (API) · Kod",
+          "label": "Valorant 475 VP (ABŞ)",
           "months": 1,
-          "price": ""
+          "price": 8.49
         },
         {
           "stockSignature": "e62f0919c9d738f89000b20febfb6bb984153266fc95bdbb1cad3130c25f1403",
@@ -23189,11 +23189,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2315",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2315",
-          "label": "1000 VP · Valorant USA (API) · Kod",
+          "label": "Valorant 1000 VP (ABŞ)",
           "months": 1,
-          "price": ""
+          "price": 17.23
         },
         {
           "stockSignature": "4726eb3cbbbe4ffa79af886e17d8d38ec788db556318196f2deced9da3cda727",
@@ -23215,11 +23215,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2317",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2317",
-          "label": "1520 VP · Valorant USA (API) · Kod",
+          "label": "Valorant 1520 VP (ABŞ)",
           "months": 1,
-          "price": ""
+          "price": 25.59
         },
         {
           "stockSignature": "5fad8016878feebd3c7e8275aeda5354ffb6bb381a332afe918db1b9a32bbe5a",
@@ -23267,11 +23267,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2319",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2319",
-          "label": "2050 VP · Valorant USA (API) · Kod",
+          "label": "Valorant 2050 VP (ABŞ)",
           "months": 1,
-          "price": ""
+          "price": 35.99
         },
         {
           "stockSignature": "be9d33a85a0b1a53a79844e83c7f0303bb50d436af7db3065d5bf94bf7ae3cec",
@@ -23319,11 +23319,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2323",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2323",
-          "label": "3650 VP · Valorant USA (API) · Kod",
+          "label": "Valorant 3650 VP (ABŞ)",
           "months": 1,
-          "price": ""
+          "price": 60.49
         },
         {
           "stockSignature": "2e19d0725f2c056a2800e70e5ea32e3be92673387381c67ef38503307b135e18",
@@ -23345,11 +23345,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2325",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2325",
-          "label": "5350 VP · Valorant USA (API) · Kod",
+          "label": "Valorant 5350 VP (ABŞ)",
           "months": 1,
-          "price": ""
+          "price": 85.55
         },
         {
           "stockSignature": "c8968d7ad4f9acd74d17bde6b185342bdaa1090d92192399eef1fe4643cbd63f",
