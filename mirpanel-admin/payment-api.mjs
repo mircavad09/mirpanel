@@ -3,6 +3,7 @@ import {orderProcurementCost} from './order-procurement-cost.mjs';
 import {safeOrderImage,orderArtwork} from './order-artwork.mjs';
 import {orderShare} from './admin-order-presentation.mjs';
 import {createEpinbyAvailabilityCache} from './epinby-availability-cache.mjs';
+import {epinbyPlan} from '../epinby-product.mjs';
 import {savePackageCosts} from './package-costs.mjs';
 import { createPaymentMailer, paymentEmailContent } from "./payment-mail.mjs";
 import {randomUUID} from 'node:crypto';
@@ -156,7 +157,10 @@ export function createPaymentSystem(options) {
   const localInventory=createInventoryReader({snapshot:inventorySnapshot,ready:store.inventoryReady?()=>store.inventoryReady():null,enabled:()=>config.inventoryEnabled===true,onReady:()=>{config.inventoryEnabled=true;},cacheMs:options.store?0:2000});
   const supplierStock=options.supplierPool?createEpinbyStock({pool:options.supplierPool,security,catalog:loadCatalog,transport:options.epinbyTransport,cache:options.epinbyAvailabilityCache===false?null:options.epinbyAvailabilityCache||createEpinbyAvailabilityCache(options.supplierPool)}):null;
   supplierStock?.start();
-  const readInventory=async opts=>{const rows=await localInventory(opts);if(supplierStock){await supplierStock.hydrate().catch(()=>{});if(Array.isArray(opts?.items))await supplierStock.refresh({items:opts.items});}return supplierStock?supplierStock.decorate(await loadCatalog(),rows):rows;};
+  const readInventory=async opts=>{const rows=await localInventory(opts);if(!supplierStock)return rows;await supplierStock.hydrate().catch(()=>{});const data=await loadCatalog();
+   if(Array.isArray(opts?.items)){const cached=supplierStock.decorate(data,rows),current=opts.items.every(item=>{const p=data.products.find(p=>p.id===item.productId),s=p&&epinbyPlan(p,p.plans?.[item.planIndex]);if(!s||s.type==='TELEGRAM_STARS')return true;const stock=cached.find(p=>p.productId===item.productId)?.plans.find(p=>p.planKey===String(item.planIndex))?.supplierStock;return ['available','out'].includes(stock?.status);});
+    const refresh=supplierStock.refresh({items:opts.items});if(current)void refresh.catch(()=>{});else await refresh;
+   }return supplierStock.decorate(data,rows);};
   readInventory.invalidate=()=>localInventory.invalidate();
   const validateFile = options.validateReceiptFile || validateReceiptFile;
   // Coalesce only authenticated reservation + identical raw bytes. Never cache a
