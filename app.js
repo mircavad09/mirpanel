@@ -5348,7 +5348,7 @@ const DATA = {
       "seoRelatedKeywords": " Free Fire Azərbaycan, almaz qiyməti",
       "seoKeywords": "Free Fire almaz almaq, Free Fire Azərbaycan, almaz qiyməti",
       "seoContent": "Free Fire almaz paketləri bu səhifədə bir yerdə təqdim olunur. Paket adındakı almaz sayını, varsa bonusu və regionu qiymətlə birlikdə yoxlayın.",
-      "seoUpdatedAt": "2026-12-03T19:28:33.926Z",
+      "seoUpdatedAt": "2026-11-29T22:44:40.659Z",
       "seoIndex": true,
       "includeInSitemap": true,
       "seoOgTitle": "Free Fire almaz almaq | Qiymət və paketlər — MirPanel",
@@ -23042,7 +23042,7 @@ const DATA = {
       "seoRelatedKeywords": "",
       "seoKeywords": "",
       "seoContent": "",
-      "seoUpdatedAt": "2026-12-03T19:28:33.931Z",
+      "seoUpdatedAt": "2026-12-03T19:31:05.305Z",
       "seoIndex": false,
       "includeInSitemap": false,
       "seoOgTitle": "",
@@ -23397,11 +23397,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2316",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2316",
-          "label": "11000 VP · Valorant USA (API) · Kod",
+          "label": "Valorant 11000 VP (ABŞ)",
           "months": 1,
-          "price": ""
+          "price": 172.89
         }
       ],
       "orderConfirmation": {
