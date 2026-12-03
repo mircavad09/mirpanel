@@ -10,7 +10,6 @@ export function termsInfo(p,plan,index){
  const supplier=epinbyPlan(p,plan);
  const buyerFields=supplier?.fields.map(f=>({
   ...f,
-  ...(['pubg_mobile','pubg-mobile'].includes(p.id)&&f.key==='player_id'?{label:'Player ID',placeholder:'PUBG Mobile ID nömrənizi daxil edin'}:{}),
   ...(f.key==='telegram_username'?{placeholder:'@istifadəçi_adı'}:{})
  }));
  const fields=checkoutFields(p,buyerFields?{...plan,formFields:buyerFields}:plan);

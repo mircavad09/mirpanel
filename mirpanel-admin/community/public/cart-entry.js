@@ -1,7 +1,7 @@
 import {withRequestSignal,orderRequestMessage} from '/request-lifecycle.mjs?v=abort-compat-1';
 import {validateDetails,validateEpinbyDetails} from './checkout-fields.js?v=game-validation-1';
 import {ensureCart} from '/cart-ready.js?v=token-cart-1';
-import {ensureEntryStyles} from './entry-styles.js?v=spotify-compact-1';
+import {ensureEntryStyles} from './entry-styles.js?v=epinby-recipient-20261203';
 import {readOrderTerms} from './order-terms-read.js?v=terms-read-1';
 let current=null;
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
@@ -11,14 +11,14 @@ function spotifyIcon(kind){
  node.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[kind]+'"/></svg>';
  return node;
 }
-function playerResultCard(name,id){
+function playerResultCard(name,id,label){
  const card=el('div',null,'player-result-card');
  const seal=el('span',null,'player-result-seal');seal.setAttribute('aria-hidden','true');
  seal.innerHTML='<svg viewBox="0 0 64 64" focusable="false" aria-hidden="true"><defs><linearGradient id="playerSealGold" x2=".8" y2="1"><stop stop-color="#fff2af"/><stop offset=".43" stop-color="#e8b84c"/><stop offset=".65" stop-color="#bd8020"/><stop offset="1" stop-color="#f4ce71"/></linearGradient></defs><path d="M27 5q5-4 10 0l3 2q2 2 5 1h4q6 0 7 6l1 4q0 3 3 5l2 3q3 5 0 10l-2 3q-2 2-2 6l-1 4q-1 6-7 7h-4q-3 0-6 3l-3 2q-5 3-10 0l-3-2q-3-3-6-3h-4q-6-1-7-7l-1-4q0-4-2-6l-2-3q-3-5 0-10l2-3q3-2 3-5l1-4q1-6 7-6h4q3 1 5-1Z" fill="url(#playerSealGold)" stroke="#ffe095" stroke-width="1.1"/><path d="m19 33 9 9 17-18" fill="none" stroke="#1b150c" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
  const content=el('div',null,'player-result-content');
- const identifier=el('small','Oyunçu ID-si: ','player-result-id');
+ const identifier=el('small',label+': ','player-result-id');
  identifier.append(el('bdi',id));
- content.append(el('span','Oyunçu tapıldı','player-result-title'),el('bdi',name,'player-result-name'),identifier);
+ content.append(el('span','Hesab tapıldı','player-result-title'),el('bdi',name,'player-result-name'),identifier);
  card.append(seal,content);
  return card;
 }
@@ -108,7 +108,7 @@ export async function startCartEntry(product,plan,{editLine=null,loadingDialog=n
   if(!fs.length)return commit({});
   reveal();
   const quote=activeQuote,checksAccount=quote.accountCheck===true;
-  dialog.classList.remove('cart-entry-warning');head.replaceChildren(title,close);body.className='';title.textContent=quote.gameTerms?'Oyunçu ID-ni daxil et':'Sifariş məlumatları';
+  dialog.classList.remove('cart-entry-warning');head.replaceChildren(title,close);body.className='';title.textContent=checksAccount?'Hesab məlumatları':'Sifariş məlumatları';
   const form=el('form',null,'cart-entry-fields'),controls=new Map();
   const intro=el('p',product.title+' · '+quote.planName,'cart-entry-note');
   const spotify=product.id==='spotify'||product.id==='spotify-premium';
@@ -133,7 +133,6 @@ export async function startCartEntry(product,plan,{editLine=null,loadingDialog=n
    input.value=values[f.key]||'';input.required=f.required;input.autocomplete='off';input.spellcheck=false;
    input.maxLength=f.digits||f.maxLength;input.minLength=f.minLength;input.placeholder=f.placeholder||f.label;input.setAttribute('aria-label',f.label);
    if(f.digits){input.inputMode='numeric';input.pattern='[0-9]{'+f.digits+'}';input.addEventListener('input',()=>input.value=input.value.replace(/\D/g,'').slice(0,f.digits));}
-   if(checksAccount&&f.key==='player_id'&&['pubg_mobile','pubg-mobile','free_fire','free-fire'].includes(product.id))input.inputMode='numeric';
    controls.set(f.key,input);label.append(caption);
    if(checksAccount&&f.key===identifier){
     checkInput=el('span',null,'cart-entry-check-input');
@@ -156,7 +155,7 @@ export async function startCartEntry(product,plan,{editLine=null,loadingDialog=n
     }
     label.append(field);
    }else label.append(input);
-   if(f.description&&!checksAccount&&!spotify)label.append(el('small',f.description));
+   if(f.description&&!spotify)label.append(el('small',f.description));
    form.append(label);
    if(spotify&&f.type==='password'){
     const help=el('aside',null,'spotify-password-help'),text=el('div');
@@ -199,7 +198,7 @@ export async function startCartEntry(product,plan,{editLine=null,loadingDialog=n
     if(run!==turn||life.signal.aborted||!form.isConnected)return;
     if(result.state==='verified'&&result.name){
      showCheck('verified');
-     if(identifier==='player_id')feedback.append(playerResultCard(result.name,clean[identifier]));
+     if(identifier==='player_id')feedback.append(playerResultCard(result.name,clean[identifier],fs.find(f=>f.key===identifier).label));
      else feedback.append(el('strong','Hesab təsdiqləndi'),el('b',result.name),el('small',clean[identifier]));
      feedback.hidden=false;
     }else{
@@ -208,12 +207,17 @@ export async function startCartEntry(product,plan,{editLine=null,loadingDialog=n
     }
     if(result.allowCheckout===true&&(result.state==='unavailable'||result.state==='verified'&&result.name)){
      if(Number.isSafeInteger(result.unitCents))next.textContent=priced(result.unitCents);
-     accepted=JSON.stringify(clean);next.disabled=false;
+     accepted=JSON.stringify(clean);
+     const confirm=el('input');confirm.type='checkbox';confirm.required=true;
+     const label=el('label',null,'cart-entry-recipient-confirm');
+     label.append(confirm,el('span',result.state==='verified'?'Göstərilən hesabın mənim seçdiyim hesab olduğunu təsdiqləyirəm.':'Hesab adı yoxlanılmayıb. Daxil etdiyim məlumatların düzgünlüyünü təsdiqləyirəm.'));
+     feedback.append(label);feedback.hidden=false;
+     confirm.addEventListener('change',()=>{next.disabled=!confirm.checked;},{signal:life.signal});
     }
    },delay);
   }
   if(checksAccount){
-   form.addEventListener('input',()=>schedule(),{signal:life.signal});
+   form.addEventListener('input',event=>{if([...controls.values()].includes(event.target))schedule();},{signal:life.signal});
    life.signal.addEventListener('abort',()=>{clearTimeout(timer);request?.abort();},{once:true});
   }
   form.onsubmit=e=>{

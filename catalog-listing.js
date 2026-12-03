@@ -114,7 +114,7 @@ document.addEventListener('click', async event => {
     const r=await fetch('/api/payments/inventory',{cache:'no-store',signal});
     if(!r.ok)throw Error('Stok məlumatı alınmadı.');return r.json();
    })),
-   import('/community-assets/cart-entry.js?v=spotify-compact-1'),
+   import('/community-assets/cart-entry.js?v=epinby-recipient-20261203'),
    import('/inventory-availability.mjs?v=live-sale-switch-1')
   ]);
   if(!add.isConnected||clickLife.signal.aborted)return;

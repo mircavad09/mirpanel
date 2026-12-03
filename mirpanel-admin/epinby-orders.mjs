@@ -36,7 +36,7 @@ export function verifyEpinbyWebhook(raw,headers,secret){
 }
 export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transport=supplierRequest,onStockChanged}){
  let synchronizedAt=0;
- const productChecks=new Map();
+ const productChecks=new Map(),recipientChecks=new Map();
  async function credentials(db){return (await db.query('select * from '+S+'epinby_connection where id=true')).rows[0];}
  const send=(row,path,extra={})=>transport({base:'https://epinby.com',path:'/api/v1/'+path,allowlist:allowed,
   key:security.decryptSecret(row.api_key_cipher),authHeader:'X-API-Key',jsonResponse:true,maxResponseBytes:524288,includeErrorCode:true,...extra});
@@ -193,7 +193,17 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
   const row=await credentials(db);
   if(row?.last_status!=='confirmed'||!row.api_key_cipher)return retry();
   const stars=supplier.type==='TELEGRAM_STARS';
-  try{return await checkRecipient(row,supplier,values,stars?null:await productForCheck(row,supplier));}
+  try{
+   // Coalesce identical read-only lookups across tabs/requests without retaining
+   // raw identifiers in cache keys. Never share across credentials or SKU/region.
+   const key=createHmac('sha256',row.api_key_cipher).update(JSON.stringify([row.credential_version,supplier,values])).digest('hex');
+   const existing=recipientChecks.get(key);
+   if(existing)return await existing.request;
+   if(recipientChecks.size>=64)return retry();
+   const entry={request:(async()=>checkRecipient(row,supplier,values,stars?null:await productForCheck(row,supplier)))()};
+   recipientChecks.set(key,entry);
+   try{return await entry.request;}finally{if(recipientChecks.get(key)===entry)recipientChecks.delete(key);}
+  }
   catch(e){return e.status===409?{state:'unavailable',code:e.code||'EPINBY_MAPPING_UNAVAILABLE',message:e.message,allowCheckout:false}:e.code?{state:'retry',code:e.code,message:e.message,allowCheckout:false}:retry();}
  }
  async function prepare(db){

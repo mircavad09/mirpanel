@@ -80,3 +80,6 @@
 .spotify-entry .spotify-password-help>.spotify-field-icon{color:#e6bd30;width:13px;height:16px}
 .spotify-password-help a{display:block;width:fit-content;color:#f0d35c;text-decoration:underline;margin-top:2px}
 .spotify-entry button.cart-entry-primary{margin-top:7px;min-height:44px}
+
+.cart-entry-fields .cart-entry-recipient-confirm{display:flex;align-items:flex-start;gap:8px;margin:10px 0 0;padding:8px 0;min-height:44px;font-size:12px;line-height:1.45;color:#d4d7da;cursor:pointer}
+.cart-entry-fields .cart-entry-recipient-confirm input{width:18px;height:18px;min-height:18px;flex:0 0 18px;margin:2px 0 0;accent-color:#ffd400}
