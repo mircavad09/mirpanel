@@ -23042,7 +23042,7 @@ const DATA = {
       "seoRelatedKeywords": "",
       "seoKeywords": "",
       "seoContent": "",
-      "seoUpdatedAt": "2026-12-03T19:31:05.305Z",
+      "seoUpdatedAt": "2026-12-03T13:48:19.810Z",
       "seoIndex": false,
       "includeInSitemap": false,
       "seoOgTitle": "",
@@ -23444,7 +23444,7 @@ const DATA = {
       "seoRelatedKeywords": "",
       "seoKeywords": "",
       "seoContent": "",
-      "seoUpdatedAt": "2026-12-03T13:48:19.810Z",
+      "seoUpdatedAt": "2026-12-03T19:35:40.408Z",
       "seoIndex": false,
       "includeInSitemap": false,
       "seoOgTitle": "",
@@ -23513,11 +23513,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2426",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2426",
-          "label": "240 VP · Valorant VP (RU) (API) · Kod",
+          "label": "Valorant 240 VP (RU)",
           "months": 1,
-          "price": ""
+          "price": 5.1
         },
         {
           "stockSignature": "1af8a8950fc70ad82923efeafaf795ba260b55024d4dd7b44b9c4dad62ecf947",
@@ -23539,11 +23539,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2428",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2428",
-          "label": "325 VP · Valorant VP (RU) (API) · Kod",
+          "label": "Valorant 325 VP (RU)",
           "months": 1,
-          "price": ""
+          "price": 6.3
         },
         {
           "stockSignature": "a78e4fd2c80cbef3db063e01bdf1f3936a11e00e07a446e173b1a23ea21970c0",
@@ -23565,11 +23565,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2430",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2430",
-          "label": "475 VP · Valorant VP (RU) (API) · Kod",
+          "label": "Valorant 475 VP (RU)",
           "months": 1,
-          "price": ""
+          "price": 8.59
         },
         {
           "stockSignature": "90895fc89ce9432632ff315e1b6f666b970f18eb7cce0aba169c7520518634b3",
@@ -23591,11 +23591,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2421",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2421",
-          "label": "1000 VP · Valorant VP (RU) (API) · Kod",
+          "label": "Valorant 1000 VP (RU)",
           "months": 1,
-          "price": ""
+          "price": 17.29
         },
         {
           "stockSignature": "17cbe20c86b9f068f0be1ad33d2ba3406ea0e4a621a3bfee863cb20c259e47ed",
@@ -23669,11 +23669,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2425",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2425",
-          "label": "2050 VP · Valorant VP (RU) (API) · Kod",
+          "label": "Valorant 2050 VP (RU)",
           "months": 1,
-          "price": ""
+          "price": 35.89
         },
         {
           "stockSignature": "49d1d784aa0590aeab78f0f541b7b27949bc94e1f4de4cfcf7fcd561c145252d",
@@ -23695,11 +23695,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2427",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2427",
-          "label": "2575 VP · Valorant VP (RU) (API) · Kod",
+          "label": "Valorant 2575 VP (RU)",
           "months": 1,
-          "price": ""
+          "price": 43.2
         },
         {
           "stockSignature": "745c605562d253690db9bd06c007e104533d865cf55e6d6b5e9dc73cb9710440",
@@ -23721,11 +23721,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2429",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2429",
-          "label": "3650 VP · Valorant VP (RU) (API) · Kod",
+          "label": "Valorant 3650 VP (RU)",
           "months": 1,
-          "price": ""
+          "price": 60.49
         },
         {
           "stockSignature": "05c0679e2d847793150f8dff7e191a6b82dcf05382ad1ed2281eee63b0112c63",
@@ -23747,11 +23747,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2431",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2431",
-          "label": "5350 VP · Valorant VP (RU) (API) · Kod",
+          "label": "Valorant 5350 VP (RU)",
           "months": 1,
-          "price": ""
+          "price": 84.79
         },
         {
           "stockSignature": "2ecbb1d098c3315ce2d82580f3ae9b0b60775db702be5a5b2b65b286fe3ffbda",
@@ -23773,11 +23773,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2432",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2432",
-          "label": "8700 VP · Valorant VP (RU) (API) · Kod",
+          "label": "Valorant 8700 VP (RU)",
           "months": 1,
-          "price": ""
+          "price": 133.99
         },
         {
           "stockSignature": "6eda63ab8a9655e37bcda01a122002bea15e60887dc5f9b3a5acc56dc0509a19",
@@ -23799,11 +23799,11 @@ const DATA = {
           "packageKind": "voucher",
           "id": "epinby_2422",
           "stockVisibility": "hide",
-          "active": false,
+          "active": true,
           "pricingId": "epinby-draft-2422",
-          "label": "11000 VP · Valorant VP (RU) (API) · Kod",
+          "label": "Valorant 11000 VP (RU)",
           "months": 1,
-          "price": ""
+          "price": 172.69
         }
       ],
       "orderConfirmation": {
