@@ -88,6 +88,7 @@ ${pendingStages.replace('id="paymentPendingCount"','id="fixtureReviewCount"')}
 
 const server = http.createServer((request, response) => {
   const pathname = new URL(request.url, "http://localhost").pathname;
+  if(pathname==='/order-status-share.js'){response.writeHead(200,{'Content-Type':'text/javascript'});return response.end(source('mirpanel-admin/public/order-status-share.js'));}
   if(pathname==="/admin-live-list.js"){response.writeHead(200,{"Content-Type":"application/javascript; charset=utf-8"});return response.end(source("mirpanel-admin/public/admin-live-list.js"));}
   if (pathname === "/payment-admin.js") { response.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8" }); return response.end(source("mirpanel-admin/public/payment-admin.js")); }
   if (pathname === "/admin.css") { response.writeHead(200, { "Content-Type": "text/css; charset=utf-8" }); return response.end(fs.readFileSync(path.join(root, "mirpanel-admin/public/admin.css"))); }

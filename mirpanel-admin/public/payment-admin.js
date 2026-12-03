@@ -188,6 +188,7 @@
     return `<div class="paymentOrderArtwork" role="group" aria-label="Sifariş məhsulları">${units.map(line=>{const label=[line.title||'Məhsul',line.planName].filter(Boolean).join(' · ');let src='';try{const u=new URL(line.image||'', 'https://mirpanel.com/');if(line.image&&u.protocol==='https:'&&!u.username&&!u.password)src=u.href;}catch{}return `<figure class="paymentOrderArtworkUnit" tabindex="0" aria-label="${escp(label)}" title="${escp(label)}"><div class="paymentOrderArtworkFrame">${fallback}${src?`<img src="${escp(src)}" alt="" width="64" height="40" loading="lazy" decoding="async" referrerpolicy="no-referrer">`:''}</div></figure>`;}).join('')}${total>units.length?`<span class="paymentOrderArtworkMore" aria-label="Daha ${total-units.length} məhsul vahidi">+${total-units.length}</span>`:''}</div>`;
   }
   function orderCard(order) {
+    const finance=order.finance||{},cash=v=>Number.isSafeInteger(v)?(v/100).toFixed(2).replace('.',',')+' '+(!order.currency||order.currency==='AZN'?'₼':order.currency):'—';
     const tab = paymentState.orderQuery.tab;
     const pending = tab === "pending";
     const expiring = tab === "expiring";
@@ -221,14 +222,14 @@
       <div class="paymentOrderCardDetails" id="${detailId}"${expanded?'':' hidden'}>
       <dl>${order.externalPayment?`<div><dt>Elektron ödəniş</dt><dd>${escp(order.externalPayment.hold?'Ləğv müraciəti — təhvil dayandırılıb, geri ödəniş təsdiqlənməyib':order.externalPayment.issue?order.externalPayment.issue:order.externalPayment.state==='awaiting_stock'?'Ödənilib — stok və təhvil yoxlaması gözlənilir':order.paymentConfirmed?'Ödəniş təsdiqlənib':displayStatus==='rejected'?'Ödəniş uğursuz olub':displayStatus==='cancelled'?'Ödəniş ləğv edilib':'Gözləyir — provayder nəticəsi gözlənilir')}${order.paymentConfirmed&&order.externalPayment.feeCents!=null?` · Komissiya: ${escp(order.externalPayment.feeBasisPoints!=null?String(order.externalPayment.feeBasisPoints/100).replace('.',',')+'% · '+money(order.externalPayment.feeCents/100):order.externalPayment.feeBasis==='actual'?money(order.externalPayment.feeCents/100)+' · faktiki':'Tarif təsdiqlənməyib')}`:''}</dd></div>`:''}${order.supplierProgress?.reason?`<div><dt>Epinby</dt><dd>${escp(order.supplierProgress.reason)}</dd></div>`:""}<div><dt><span>Məhsul</span>${artworkMarkup(order)}</dt><dd><ul>${lines.map((line,index)=>`<li><strong class="paymentOrderProductName">${escp(order.items?.[index]?.title||order.productTitle)}</strong><span class="paymentOrderPackage">${escp(order.items?.[index]?.planName||order.planName)} · ${Number(order.items?.[index]?.quantity||order.quantity||1)} ədəd</span>${order.remainingDelivery?.[index]!=null?` <small>· ${Number(order.remainingDelivery[index])} ədəd qalıb</small>`:''}${fields?`<div class="paymentOrderLineFields" data-order-line-fields="${index}"></div>`:''}</li>`).join('')}</ul></dd></div><div><dt>Ödəniş üsulu</dt><dd>${escp(method)}</dd></div><div><dt>Müştəri</dt><dd>${order.customerId?`<a class="paymentOrderCustomer" data-order-customer href="/admin.html?topupUser=${encodeURIComponent(order.customerId)}#communityUsers" target="_blank" rel="noopener" title="Müştəri profilini yeni tabda aç">${escp(customer)}</a>`:escp(customer)}</dd></div>${order.cancellation?.reason?'<div><dt>Ləğv səbəbi</dt><dd style="white-space:pre-wrap">'+escp(order.cancellation.reason)+'</dd></div>':''}</dl>
       <section class="paymentOrderFinance" aria-label="Sifariş maliyyəsi"><dl class="paymentOrderMoney">${[
-       ['Ödənilmiş məbləğ',order.paymentConfirmed||['approved','completed'].includes(order.status)?money(order.amount,order.currency):'Ödəniş təsdiqlənməyib'],
-       ['Maya',order.reportCost==null?'Maya məlum deyil':money(order.reportCost)+(order.reportEstimated?' · Təxmini':'')],
-       ['Ödəniş komissiyası',order.reportFee==null?'Məlum deyil':money(order.reportFee)],
-       ['Komissiyadan sonra qalan',order.reportFee==null?'Məlum deyil':money(Number(order.reportRevenue??order.amount)-Number(order.reportFee))],
-       ['Xalis mənfəət',order.reportProfit==null?'Məlumat natamamdır':money(order.reportProfit)]
-      ].map(([label,value])=>`<div><dt>${label}</dt><dd>${escp(value)}</dd></div>`).join('')}</dl>
-      ${manage&&order.paymentConfirmed&&(fullyDelivered||order.reportCost===null)?'<button class="btn paymentOrderCostButton" type="button" data-order-procurement-cost>'+(order.reportCost==null?'Mayanı qeyd et':'Mayanı düzəlt')+'</button>':''}
+       ['Müştərinin ödədiyi məbləğ',cash(finance.saleCents),'sale',finance.saleCents==null?'Ödəniş hələ təsdiqlənməyib':''],
+       ['Məhsulun alış mayası',cash(finance.costCents),'cost',finance.costReason],
+       ['Ödəniş komissiyası',finance.feeState==='not_applicable'?'Tətbiq edilmir':cash(finance.feeCents),'fee',finance.feeReason],
+       ['Xalis qazanc',cash(finance.profitCents),finance.profitCents==null?'':finance.profitCents<0?'loss':'gain',finance.profitReason]
+      ].map(([label,value,cls,note])=>`<div class="orderMoney-${cls}"><dt>${label}</dt><dd>${escp(value)}</dd>${note?`<small>${escp(note)}</small>`:''}</div>`).join('')}</dl>
+      ${manage&&order.paymentConfirmed&&(fullyDelivered||finance.costCents===null)?'<button class="btn paymentOrderCostButton" type="button" data-order-procurement-cost>'+(finance.costCents==null?'Mayanı qeyd et':'Mayanı düzəlt')+'</button>':''}
       <div class="paymentOrderActions">
+        ${manage?'<button class="btn orderStatusShareButton" type="button" data-order-status-share>Status üçün paylaş</button>':''}
         ${order.costEvidence?.length?`<details class="paymentOrderCostEvidence"><summary>Maya mənbəyi</summary><ul aria-label="Alış mayası qeydləri">${order.costEvidence.flatMap(line=>line.costs.map(cost=>`<li>${escp(lines[line.lineIndex]||'Məhsul paketi')} · ${escp(supplierEvidence(cost))}</li>`)).join('')}</ul></details>`:''}
         <div class="paymentFulfillmentActions" style="display:grid;gap:8px">
         ${manage&&!fullyDelivered?'<button class="btn primary" type="button" data-order-delivery'+(deliveryEnabled?'':' disabled')+'>'+(fullyDelivered?'Tamamlanıb':'Təhvil et')+'</button>':''}
@@ -1236,6 +1237,11 @@
         if (card && event.target.closest("[data-order-details]")) await handleOrderAction(card, "details");
         if (card && event.target.closest("[data-order-delivery]")) await handleOrderAction(card, "delivery");
         if (card && event.target.closest("[data-order-procurement-cost]")) await handleOrderAction(card, "procurement-cost");
+        if(card&&event.target.closest('[data-order-status-share]')){
+          const trigger=event.target.closest('[data-order-status-share]');trigger.disabled=true;
+          try{const m=await import('/order-status-share.js?v=order-card-20261203');await m.openStatusShare({id:card.dataset.paymentOrderId,api:paymentApi,trigger});}
+          finally{trigger.disabled=false;}
+        }
         if (card && event.target.closest("[data-cancel-fulfillment]")) await handleOrderAction(card, "cancel-fulfillment");
         if (card && event.target.closest("[data-claim-payment]")) {
           if(paymentState.orderActions.has(card.dataset.paymentOrderId))return;

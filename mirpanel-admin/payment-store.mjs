@@ -1,5 +1,6 @@
 import {orderLines} from './order-lines.mjs';
 import {orderArtwork} from './order-artwork.mjs';
+import {orderFinance} from './admin-order-presentation.mjs';
 import crypto from "node:crypto";
 import {adminListWindow} from './admin-list-window.mjs';
 import { createClient } from "@supabase/supabase-js";
@@ -653,6 +654,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
             planName: order.plan_name,
             quantity: order.quantity,
             amount: Number(order.amount),
+            finance:orderFinance(order,report),
             salePriceSnapshot: order.sale_price_snapshot === null ? Number(order.amount) : Number(order.sale_price_snapshot),
             costPriceSnapshot: order.cost_price_snapshot === null ? null : Number(order.cost_price_snapshot),
             profitSnapshot: order.profit_snapshot === null ? null : Number(order.profit_snapshot),

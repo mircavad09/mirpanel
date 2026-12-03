@@ -1719,3 +1719,17 @@ th {
 #plans .packageSortStatus{display:block;line-height:1.5;color:#f3d771}
 #plans .packageSortStatus:empty{display:none}
 @media(pointer:coarse){#plans .packageSortSteps .iconBtn{width:36px;min-width:36px;min-height:44px}}
+.paymentOrderFinance dl.paymentOrderMoney{gap:0;grid-template-columns:1fr}
+.paymentOrderFinance dl.paymentOrderMoney>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;padding:10px 0;border-bottom:1px solid #ffffff12;align-items:baseline}
+.paymentOrderFinance dl.paymentOrderMoney>div:last-child{border:0}.paymentOrderFinance .paymentOrderMoney dt{font-size:13px;font-weight:550;color:#c5c6c1}
+.paymentOrderFinance .paymentOrderMoney dd{font-size:18px;text-align:right;white-space:nowrap}.paymentOrderFinance .paymentOrderMoney small{grid-column:1/-1;color:#b6b7b2;font-size:12px;line-height:1.45;font-weight:400}
+.paymentOrderFinance .paymentOrderMoney .orderMoney-sale dd{color:#ffdc43}.paymentOrderFinance .paymentOrderMoney .orderMoney-gain dd{color:#41dfa0}.paymentOrderFinance .paymentOrderMoney .orderMoney-loss dd{color:#ff7279}
+.paymentOrderFinance{padding:8px 14px}.paymentOrderFinance .orderStatusShareButton{border-color:#9c852b;color:#ffdf65}
+.orderStatusShareDialog{box-sizing:border-box;width:min(460px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;background:#151718;color:#fff;border:1px solid #a48a30;border-radius:16px;padding:18px}
+.orderStatusShareDialog::backdrop{background:#0009}.orderStatusShareDialog h2{margin:0;font-size:20px}.orderStatusShareDialog p{font-size:13px;line-height:1.5;color:#c7c7c0}
+.orderStatusShareDialog img{display:block;width:auto;max-width:100%;max-height:60dvh;margin:12px auto;border-radius:10px}.orderStatusShareDialog [hidden]{display:none}
+.orderStatusShareActions{display:flex;flex-wrap:wrap;gap:8px;position:sticky;bottom:-18px;padding:12px 0;background:#151718}.orderStatusShareActions .btn{min-height:44px;text-decoration:none}
+.orderStatusShareDialog :focus-visible{outline:2px solid #ffd32c;outline-offset:3px}
+@media(max-width:650px){.paymentOrderFinance{padding:6px 12px}.paymentOrderFinance dl.paymentOrderMoney>div{padding:8px 0}.paymentOrderFinance .paymentOrderMoney dd{font-size:17px}}
+.paymentOrderAdminCard{container-type:inline-size}
+@container(max-width:650px){.paymentOrderCardDetails:not([hidden]){grid-template-columns:minmax(0,1fr)!important;gap:8px}.paymentOrderFinance{width:100%;box-sizing:border-box}}

@@ -1,6 +1,7 @@
 import {TOKEN_PRODUCT} from './community/tokens.mjs';
 import {orderProcurementCost} from './order-procurement-cost.mjs';
-import {safeOrderImage} from './order-artwork.mjs';
+import {safeOrderImage,orderArtwork} from './order-artwork.mjs';
+import {orderShare} from './admin-order-presentation.mjs';
 import {savePackageCosts} from './package-costs.mjs';
 import { createPaymentMailer, paymentEmailContent } from "./payment-mail.mjs";
 import {randomUUID} from 'node:crypto';
@@ -955,11 +956,28 @@ export function createPaymentSystem(options) {
       const body = await readBody(request, 20_000);
       json(response, 200, { settings: await store.updateSettings(body, actorName) }); return true;
     }
-    const orderMatch = url.pathname.match(/^\/api\/admin\/payment-orders\/([0-9a-f-]+)(?:\/(approve|reject|contacted|receipt|details|delivery|delivery-recheck|procurement-cost|cancel-fulfillment))?$/i);
+    const orderMatch = url.pathname.match(/^\/api\/admin\/payment-orders\/([0-9a-f-]+)(?:\/(approve|reject|contacted|receipt|details|delivery|delivery-recheck|procurement-cost|cancel-fulfillment|status-share|share-image))?$/i);
     if (orderMatch) {
       const id = safeUuid(orderMatch[1]);
       if (!id) throw Object.assign(new Error("Sifariş ID-si düzgün deyil."), { status: 400 });
       const action = orderMatch[2];
+      if(['status-share','share-image'].includes(action)&&request.method==='GET'){
+        if(!options.readyStockAllowed?.(request))throw Object.assign(Error('Paylaşım yalnız səlahiyyətli adminə açıqdır.'),{status:403});
+        response.setHeader('Cache-Control','private, no-store');
+        const order=await store.getOrder(id),catalog=await loadCatalog();
+        if(action==='status-share'){
+          const completed=options.deliveryCompletions?await options.deliveryCompletions({ids:[id]}):[];
+          json(response,200,orderShare(order,catalog,completed.some(r=>r.id===id)));return true;
+        }
+        const index=url.searchParams.get('item'),images=orderArtwork(order,catalog);
+        const source=index==='logo'?'https://mirpanel.com/assets/logo.png':/^\d+$/.test(index||'')?images[Number(index)]?.image:null;
+        let image;try{image=new URL(source);}catch{}
+        if(!image||image.origin!=='https://mirpanel.com'||!/^\/(?:assets|uploads)\//.test(image.pathname)||image.search||image.hash)throw Object.assign(Error('Məhsulun açıq şəkli əlçatan deyil.'),{status:404});
+        const r=await fetch(image,{redirect:'error',signal:AbortSignal.timeout(10000)}),type=(r.headers.get('content-type')||'').split(';')[0];
+        if(!r.ok||!['image/png','image/jpeg','image/webp','image/avif'].includes(type)||Number(r.headers.get('content-length'))>8000000)throw Object.assign(Error('Şəkil yüklənmədi.'),{status:502});
+        const bytes=Buffer.from(await r.arrayBuffer());if(bytes.length>8000000)throw Object.assign(Error('Şəkil çox böyükdür.'),{status:413});
+        response.writeHead(200,{'Content-Type':type,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});response.end(bytes);return true;
+      }
       if(action==='procurement-cost'&&['GET','POST'].includes(request.method)){
         if(!options.readyStockAllowed?.(request))throw Object.assign(Error('Maya yalnız səlahiyyətli adminə açıqdır.'),{status:403});
         response.setHeader('Cache-Control','private, no-store');
