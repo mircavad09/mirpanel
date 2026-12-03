@@ -31,7 +31,7 @@
     <li><a href="/elaqe#elaqe-destek">${line('compare','Hansını almalı? Müqayisələr')}</a></li>
    </ul></section>
    <section><h2>Üstünlüklərimiz</h2><ul><li>${line('bolt','Sürətli təhvil')}</li><li>${line('shield','Etibarlı xidmət')}</li><li>${line('headset','Canlı dəstək')}</li><li>${line('tag','Sərfəli qiymətlər')}</li><li>${line('system','Avtomatlaşdırılmış sistem')}</li><li><a href="/qrup">${line('message','Qrup/Söhbət')}</a></li></ul></section>
-   <section><h2>Əlaqə</h2><p><a href="tel:+994514113545">${line('phone','+994 51 411 35 45')}</a></p><p>${line('clock','Hər gün 11:00–01:00 · Bakı vaxtı')}</p><p class="customer-footer-methods-label">Ödəniş imkanları</p>
+   <section><h2>Əlaqə</h2><p><a href="tel:+994515243545">${line('phone','+994 51 524 35 45')}</a></p><p>${line('clock','Hər gün 11:00–01:00 · Bakı vaxtı')}</p><p class="customer-footer-methods-label">Ödəniş imkanları</p>
     <ul class="customer-footer-methods" aria-label="Ödəniş imkanları"><li>${line('wallet','MirPanel balansı')}</li><li data-transfer hidden>${line('phone','Bank köçürməsi')}</li></ul>
     <small>Mövcud üsullar ödəniş seçimində göstərilir. Apple Pay və Google Pay uyğun cihaz və brauzer tələb edir.</small>
    </section>
