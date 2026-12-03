@@ -7064,13 +7064,13 @@ const DATA = {
       "epinbyGroup": true,
       "order": 37,
       "category": "subscriptions",
-      "image": "/uploads/products/telegram-premium-cover.webp",
+      "image": "uploads/products/telegram_premium-1796306152920-cda7fe43.png?v=1796306152920",
       "currency": "₼",
       "title": "Telegram Premium",
       "variant": "",
       "badge": "",
       "imageAlt": "Telegram Premium — MirPanel məhsul şəkli",
-      "desc": "Telegram Premium üçün üç və altı aylıq seçimləri müqayisə edin. Premium abunəliklə Telegram Stars eyni məhsul deyil; təsdiqdə göstərilən xidmət növünü yoxlayın.",
+      "desc": "Telegram istifadəçi adını yaz — hesabın adı və şəkli avtomatik yoxlanılır, sonra ödə. Telegram Premium (Aylıq) hesabına avtomatik göndərilir.",
       "note": "",
       "longDescription": "Telegram Premium üçün üç və altı aylıq seçimləri müqayisə edin. Premium abunəliklə Telegram Stars eyni məhsul deyil; təsdiqdə göstərilən xidmət növünü yoxlayın. Telegram istifadəçi adını sifariş formasında tələb olunduğu kimi yazın. Paket adı ilə təsdiq ekranındakı xidmət fərqlənirsə ödəniş etmədən operatora müraciət edin.",
       "usageRules": "",
@@ -7084,7 +7084,7 @@ const DATA = {
       "seoRelatedKeywords": " Telegram Premium Azərbaycan, Telegram qiyməti",
       "seoKeywords": "Telegram Premium almaq, Telegram Premium Azərbaycan, Telegram qiyməti",
       "seoContent": "Telegram Premium üçün üç və altı aylıq seçimləri müqayisə edin. Premium abunəliklə Telegram Stars eyni məhsul deyil; təsdiqdə göstərilən xidmət növünü yoxlayın.",
-      "seoUpdatedAt": "2026-11-22T12:17:59.744Z",
+      "seoUpdatedAt": "2026-12-03T13:56:07.118Z",
       "seoIndex": false,
       "includeInSitemap": false,
       "seoOgTitle": "Telegram Premium almaq | Qiymət və paketlər — MirPanel",
@@ -7172,7 +7172,7 @@ const DATA = {
           "pricingId": "2da27c28-0306-4d92-925b-0ab82fe5b8ea",
           "label": "Telegram Premium 3 Aylıq",
           "months": 3,
-          "price": 23.75,
+          "price": 23.99,
           "regularPrice": 25.5
         },
         {
@@ -7218,7 +7218,7 @@ const DATA = {
           "pricingId": "d4096286-0a18-45a8-af6a-5a0e3a22769f",
           "label": "Telegram Premium 6 Aylıq",
           "months": 6,
-          "price": 31.99,
+          "price": 32.99,
           "regularPrice": 51
         }
       ],
