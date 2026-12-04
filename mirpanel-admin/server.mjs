@@ -1,3 +1,4 @@
+import {createPanelServices} from './panel-services.mjs';
 import {recordWidgetIssue} from './epoint-widget-diagnostics.mjs';
 import {readOrderFeeFacts} from './payment-fees.mjs';
 import {adminSessionUnavailable} from './admin-session-unavailable.mjs';
@@ -731,6 +732,12 @@ async function handleApi(request, response) {
   if (await employeeSystem.handle(request,response)) return;
   const employeePath=new URL(request.url,'http://localhost').pathname;
   if (!['/api/login','/api/session','/api/session/activity','/api/product-sales','/api/stories','/api/homepage-banners'].includes(employeePath) && !employeePath.startsWith('/api/payments/') && await employeeSystem.blockAdmin(request,response)) return;
+  if(employeePath==='/api/admin/panel-services'){
+    if(!requireAuth(request,response))return;if(getSession(request)?.role!=='admin')return json(response,403,{error:'Admin icazəsi tələb olunur.'});if(!['GET','POST'].includes(request.method))return json(response,405,{});if(request.method==='POST'&&!requireMutationAuth(request,response))return;response.setHeader('Cache-Control','private,no-store');try{return json(response,200,await panelServices.admin(request.method==='POST'?await readBody(request,15000):null));}catch(e){return json(response,e.status||502,{error:e.status?e.message:'Təchizatçı cavab vermədi. Mövcud qeydlər qorunur.'});}
+  }
+  if(employeePath.startsWith('/api/payments/panel/')){
+    response.setHeader('Cache-Control','private,no-store');try{const path=employeePath.slice('/api/payments/panel/'.length);if(path==='catalog'&&request.method==='GET')return json(response,200,{services:await panelServices.catalog()});const {user}=await ownerCommunity.shopContext(request);if(!user)return json(response,401,{error:'Hesabınıza daxil olun.'});if(path==='orders'&&request.method==='GET')return json(response,200,{orders:await panelServices.orders(user)});if(path==='operation'&&request.method==='POST'){if(request.headers.origin!=='https://mirpanel.com'||request.headers['sec-fetch-site']==='cross-site')return json(response,403,{});return json(response,200,await panelServices.operation(user,await readBody(request,3000)));}return json(response,404,{});}catch(e){return json(response,e.status||503,{error:e.status?e.message:'Panel xidməti müvəqqəti əlçatan deyil.'});}
+  }
   if (employeePath === '/api/admin/api-integrations') {
     if (!requireAuth(request,response)) return;
     if (getSession(request)?.role !== 'admin') return json(response,403,{error:'Admin icazəsi tələb olunur.'});
@@ -1437,8 +1444,10 @@ const mime = {
   ".wav": "audio/wav"
 };
 
+const panelServices=createPanelServices({pool:()=>ownerCommunity.integrationPool(),security:createPaymentSecurity(config)});
 const epinbyPackageCosts=createEpinbyPackageCosts({pool:()=>ownerCommunity.integrationPool(),security:createPaymentSecurity(config)});
 const paymentSystem = createPaymentSystem({
+  panelServices,
   adminTopupNotifications: process.env.COMMUNITY_PUBLIC_ENABLED==='true',
   shopContext: request=>ownerCommunity.shopContext(request),
   supplierPool:()=>ownerCommunity.integrationPool(),
@@ -1549,7 +1558,7 @@ const apiIntegrations = config.encryptionKey && config.tokenSecret && process.en
     loadCatalog:async()=>extractAdminState((await getAppFile()).source),
     onStockChanged:sku=>paymentSystem.supplierStock?.invalidate(sku)
   }) : null;
-if(deployment.workers){apiIntegrations?.start();paymentSystem.start();}
+if(deployment.workers){apiIntegrations?.start();panelServices.start();paymentSystem.start();}
 
 const customerView=createCustomerView({
  authorize:async request=>getSession(request)?.role==='admin'?ownerCommunity.verifiedOwnerId():null,

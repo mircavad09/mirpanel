@@ -169,7 +169,7 @@ export function createPaymentSystem(options) {
   const browserOrders=createBrowserOrders({security,store,enabled:config.browserOrdersEnabled===true});
   const accountOrders=createAccountOrders({security,store,resolve:options.accountHistory});
   const mailer = options.mailer || createPaymentMailer(config, store);
-  const shop=options.shopContext?createShop({context:options.shopContext,catalog:loadCatalog,checkoutCatalog,snapshot:opts=>readInventory({fresh:true,...opts}),store,config,adminTopupNotifications:options.adminTopupNotifications,epinbyTransport:options.epinbyTransport}):null;
+  const shop=options.shopContext?createShop({context:options.shopContext,catalog:async()=>options.panelServices?options.panelServices.enrich(await loadCatalog()):loadCatalog(),checkoutCatalog:async()=>options.panelServices?options.panelServices.enrich(await checkoutCatalog()):checkoutCatalog(),panelServices:options.panelServices,snapshot:opts=>readInventory({fresh:true,...opts}),store,config,adminTopupNotifications:options.adminTopupNotifications,epinbyTransport:options.epinbyTransport}):null;
   const allowedOrigins = new Set(config.allowedOrigins);
   const orderTerms=createOrderTermsReader({catalog:loadCatalog}),orderTermsRate=createOrderTermsRate();
 

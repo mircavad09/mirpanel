@@ -3,7 +3,7 @@
   if(!window.MirpanelMarketingLoader){window.MirpanelMarketingLoader=true;import('/community-assets/marketing-preferences.js?v=consent-1').then(m=>m.initMarketingPreferences()).catch(()=>{window.MirpanelMarketingLoader=false;});}
   // Desktop header is a shell dependency, independent of account/bottom navigation.
   if(!window.MirpanelDesktopBootstrap){
-    const version='categories-bootstrap-20261128';let pending,attempts=0;
+    const version='panel-20261204';let pending,attempts=0;
     const start=()=>{
       if(window.MirpanelDesktopHeader?.version===version){window.MirpanelDesktopHeader.refresh();return;}
       if(pending||attempts>=2)return;
@@ -129,7 +129,7 @@
 
   function initHeader(header) {
     if(header.dataset.headerMounted)return;header.dataset.headerMounted='true';
-    let menuLoading,menuAttempts=0;const mountMenu=()=>{if(menuLoading||header.dataset.mobileDrawerMounted)return;menuLoading=import('/mobile-menu.mjs?v=drawer-20261202'+(menuAttempts++?'&retry='+menuAttempts:'')).then(m=>m.mountMobileMenu(header)).catch(()=>{menuLoading=null;});};
+    let menuLoading,menuAttempts=0;const mountMenu=()=>{if(menuLoading||header.dataset.mobileDrawerMounted)return;menuLoading=import('/mobile-menu.mjs?v=panel-20261204'+(menuAttempts++?'&retry='+menuAttempts:'')).then(m=>m.mountMobileMenu(header)).catch(()=>{menuLoading=null;});};
     header.querySelector('.site-header-menu-button')?.addEventListener('click',()=>{if(!header.dataset.mobileDrawerMounted)mountMenu();});mountMenu();
 
     header.querySelectorAll("[data-site-header-search]").forEach((form) => {
@@ -155,6 +155,7 @@
     initHeader(header);
   });
 
+  document.querySelectorAll('.site-header-nav').forEach(nav=>{if(!nav.querySelector('[data-panel-services]')){const a=document.createElement('a');a.href='/panel-xidmetleri';a.dataset.panelServices='';a.textContent='Panel xidmətləri';nav.append(a);}});
   const query = new URLSearchParams(location.search).get("search") || "";
   if (query) {
     document.querySelectorAll('[data-site-header-search] input[type="search"]').forEach((input) => { input.value = query; });
