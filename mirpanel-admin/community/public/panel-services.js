@@ -1,4 +1,3 @@
-fetch('/customer-header.html').then(r=>r.ok?r.text():'').then(html=>{const h=document.querySelector('#header');if(h)h.innerHTML=html;window.dispatchEvent(new Event('mirpanel:route-ready'));}).catch(()=>{});
 import {ensureCart} from '/cart-ready.js?v=bounded-recovery-1';
 const el=(t,text,cls)=>{const n=document.createElement(t);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;},money=c=>(c/100).toFixed(2).replace('.',',')+' ₼',app=document.querySelector('#panelApp'),orders=document.querySelector('#panelOrders');let rows=[],busy=false,nonce=crypto.randomUUID();
 async function api(path,body){const r=await fetch('/api/payments/'+path,{method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw Object.assign(Error(d.error||'Sorğu alınmadı.'),{status:r.status});return d;}
