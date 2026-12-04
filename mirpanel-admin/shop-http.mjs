@@ -58,6 +58,7 @@ export async function handleShop({req,res,url,shop,browserOrders,security,readBo
  else if(path==='/topup/receipt'&&req.method==='GET')value=await shop.topupReceipt(req,url.searchParams.get('id'));
  else if(path==='/topup/receipt/remove'&&post)value=await shop.removeTopupReceipt(req,(await readBody(req,2000)).id);
  else if(path==='/topup/submit'&&post)value=await shop.submitTopup(req,(await readBody(req,2000)).id);
+ else if(path==='/topup/cancel'&&post)value=await shop.cancelTopup(req,(await readBody(req,2000)).id);
  else throw Object.assign(Error('Tapılmadı.'),{status:404});
  json(req,res,200,value);
  }catch(e){console.error('Shop API',JSON.stringify({stage:path,status:Number(e.status)||503,code:/^[A-Z0-9_]+$/.test(e.code||'')?e.code:'SHOP_ERROR'}));if(!e.status)throw Object.assign(Error(/INVENTORY_EMPTY/.test(e.message)?'Stokda yoxdur.':/PAYMENT_METHOD/.test(e.message)?'Ödəniş kartı hazırda əlçatan deyil.':'Əməliyyatın tamamlanması təsdiqlənmədi. Eyni sorğu ilə yenidən cəhd edin.'),{status:503});throw e;}

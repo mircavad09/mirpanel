@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';import {shopFixture} from './shop-test-fixture.mjs';import {createShop} from '../mirpanel-admin/shop.mjs';import {ensureManualTopupReservations} from '../mirpanel-admin/manual-topup-reservation.mjs';
+const f=await shopFixture(),{pool,id,method,db}=f;let verified=0,removed=0;
+const store={...f.store,verifyUploadedReceipt:async(path,size)=>{assert.equal(path,'synthetic-receipt');assert.equal(size,20);verified++;},getSettings:async()=>({receiptRetentionDays:30}),removeReceipt:async()=>removed++,shopReceiptFiles:async()=>[]};
+const make=()=>createShop({context:async req=>({pool,user:req.user}),catalog:async()=>f.catalog,store,config:{}}),shop=make(),req={user:'a'},owner={id:'owner'},draft=()=>({requestId:id(),methodId:method,amount:'5.00'});
+try{
+ const before=(await pool.query("select pg_get_functiondef('public.payment_card_usage(uuid,date,uuid)'::regprocedure) d")).rows[0].d;
+ await ensureManualTopupReservations(pool);await db.exec(db.read('mirpanel-admin/community/manual-topup-reservation.sql'));
+ const after=(await pool.query("select pg_get_functiondef('public.payment_card_usage(uuid,date,uuid)'::regprocedure) d")).rows[0].d;
+ assert.equal(after.replaceAll('\r\n','\n').replace("t.status='draft' and t.reservation_closed_at is null","t.status='draft' and (t.reserved_until>statement_timestamp()\n      or (t.receipt is not null and t.receipt_deleted_at is null))"),before.replaceAll('\r\n','\n'),'only manual topup capacity predicate changed');
+ const input=draft(),t=await shop.topup(req,input);assert.equal((await pool.query('select reserved_until from wallet_topups where id=$1',[t.id])).rows[0].reserved_until,null);
+ await pool.query("update wallet_topups set reserved_until=now()-interval '11 minutes' where id=$1",[t.id]);
+ assert.deepEqual(await make().topup(req,input),t);assert.equal((await make().topupState(req,t.id)).reservationExpiresAt,null);await make().receiptTarget(req,null,'topup',t.id);await shop.topupMethod(req,method,t.id);
+ await assert.rejects(shop.topupMethod({user:'b'},method,t.id),{status:404});await assert.rejects(shop.receiptTarget({user:'b'},null,'topup',t.id),{status:409});
+ await pool.query('update public.payment_methods set manual_disabled=true,active=false where id=$1',[method]);await assert.rejects(shop.topupMethod(req,method,t.id),{code:'TOPUP_CARD_DISABLED'});
+ // Evidence for a transfer already made can still be submitted, never auto credited.
+ await shop.receiptTarget(req,null,'topup',t.id);await shop.savedReceipt(req,null,'topup',t.id,{path:'synthetic-receipt',size:20,requestId:id()});
+ await pool.query("update wallet_topups set receipt=jsonb_set(receipt,'{uploadedAt}',to_jsonb((now()-interval '3 hours')::text)) where id=$1",[t.id]);await shop.cleanup();assert.equal(removed,0);assert.equal((await shop.topupState(req,t.id)).receiptUploaded,true);
+ await pool.query('update wallet_topups set receipt_deleted_at=now() where id=$1',[t.id]);assert.equal((await shop.receiptTarget(req,null,'topup',t.id)).receipt,null);await shop.savedReceipt(req,null,'topup',t.id,{path:'synthetic-receipt',size:20,requestId:id()});assert.equal((await shop.topupState(req,t.id)).receiptUploaded,true);
+ await Promise.all(Array.from({length:5},()=>shop.submitTopup(req,t.id)));assert(verified>0);assert.equal((await pool.query('select count(*)::int n from wallet_ledger')).rows[0].n,0);assert.equal((await shop.topupState(req,t.id)).status,'reviewing');
+ await assert.rejects(shop.cancelTopup(req,t.id),{status:409});await assert.rejects(shop.admin(pool,{id:'a'},{action:'approve',id:t.id,amount:'5'}),{status:403});
+ const approvals=await Promise.all(Array.from({length:5},()=>shop.admin(pool,owner,{action:'approve',id:t.id,amount:'5.00'})));assert.equal(approvals.filter(x=>!x.idempotent).length,1);assert.equal((await pool.query('select count(*)::int n from wallet_ledger')).rows[0].n,1);assert.equal(Number((await pool.query("select cents from wallet_accounts where user_id='a'")).rows[0].cents),500);
+ await pool.query('update public.payment_methods set manual_disabled=false,active=true where id=$1',[method]);const c=await shop.topup(req,draft());await Promise.all([shop.cancelTopup(req,c.id),shop.cancelTopup(req,c.id)]);assert.equal((await shop.topupState(req,c.id)).status,'cancelled');await assert.rejects(shop.receiptTarget(req,null,'topup',c.id),{code:'TOPUP_RESERVATION_CLOSED'});await assert.rejects(shop.submitTopup(req,c.id),{code:'TOPUP_RESERVATION_CLOSED'});
+ assert.equal((await pool.query("select count(*)::int n from community_audit where action='topup.reservation_closed' and details->>'topup'=$1",[c.id])).rows[0].n,1);
+ const a=await shop.topup(req,draft());assert((await shop.admin(pool,owner,{action:'topup-drafts'})).drafts.some(x=>x.id===a.id));await shop.admin(pool,owner,{action:'close-topup-reservation',id:a.id});assert.equal((await shop.topupState(req,a.id)).status,'cancelled');
+ const cart=id();await pool.query("insert into shop_checkouts(id,owner_hash,user_id,request_id,mode,method_id,input,total_cents,expires_at) values($1,$2,'a',$3,'card',$4,'{}',500,now()-interval '11 minutes')",[cart,'a'.repeat(64),id(),method]);await assert.rejects(shop.receiptTarget(req,'a'.repeat(64),'cart',cart),{status:409});
+ console.log('PASS manual-only no-expiry: old 11min hold, restart/replay, receipt recovery/retention, disabled-card safety, authorization, customer/admin closure, concurrent submit/approval, one synthetic credit, product expiry unchanged. No production writes.');
+}finally{await f.close();}

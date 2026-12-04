@@ -6,7 +6,7 @@ import {receiptFromBuffer} from './payment-security.mjs';
 export function topupRatePolicy(path, method, kind) {
   if (path === '/receipt' && method === 'POST' && kind === 'topup')
     return {action: 'topup-receipt', limit: 10};
-  if (path === '/topup/submit' && method === 'POST')
+  if (['/topup/submit','/topup/cancel'].includes(path) && method === 'POST')
     return {action: 'topup-submit', limit: 12};
   if (path === '/topup/receipt/remove' && method === 'POST')
     return {action: 'topup-receipt-remove', limit: 10};

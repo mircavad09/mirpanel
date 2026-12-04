@@ -73,6 +73,9 @@ export async function mountShop({root, call, alive}) {
   const header = el("header", null, "topupHeader");
   header.append(el("h1", "Balans və elektron ödənişlər"), button("Yenilə", load));
   root.replaceChildren(header, filters, error, report, list, pages);
+  const holds=el('details'),holdsList=el('div');holds.append(el('summary','Göndərilməmiş kart rezervləri'),el('p','Bu seçimlər ödəniş təsdiqi deyil. Müddətə görə bağlanmır; yalnız lazım olmayan seçimi bağlayın.'),button('Rezervləri yenilə',loadHolds),holdsList);root.insertBefore(holds,filters);
+  async function loadHolds(){const data=await call('/shop?only=topup-drafts');if(stopped||!alive())return;holdsList.replaceChildren();for(const t of data.drafts){const row=el('article',null,'topupCard');row.append(el('strong',(t.card_bank||'Bank kartı')+' •••• '+(t.card_last4||'—')+' · '+money(t.requested_cents)),time('Seçilib',t.created_at),el('p',t.receipt_uploaded?'Çek yüklənib, hələ göndərilməyib':'Çek göndərilməyib'),button('Rezervi bağla',async()=>{if(!confirm('Bu göndərilməmiş kart seçimi bağlansın? Balans dəyişməyəcək.'))return;await call('/shop',{action:'close-topup-reservation',id:t.id});await loadHolds();}));holdsList.append(row);}if(!data.drafts.length)holdsList.append(el('p','Açıq kart seçimi yoxdur.'));}
+  holds.ontoggle=()=>{if(holds.open)void loadHolds().catch(e=>error.textContent=e.message);};
   const stopMailMonitor=mountMailMonitor({root,call,alive:()=>!stopped&&alive()});
   async function reload(){run++;lastSnapshot='';try{await load(false);}catch(e){error.textContent=e.message;}}
   function renderReport(data){const r=data.report;if(!r)return;report.replaceChildren(el('h2','Seçilmiş dövr üzrə ödənişlər'));

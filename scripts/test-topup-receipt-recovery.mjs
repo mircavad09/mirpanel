@@ -8,12 +8,12 @@ import {createPaymentSystem} from '../mirpanel-admin/payment-api.mjs';
 import {createPaymentStore} from '../mirpanel-admin/payment-store.mjs';
 import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';
 import {imageReceipt,pdfReceipt} from './receipt-synthetic-fixtures.mjs';
-import {chromium,webkit} from 'file:///C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+import {chromium,firefox,webkit} from 'file:///C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
 
 process.env.MIRPANEL_CART_V2_TEST='1';
 const f=await shopFixture(),{pool,rpc,id,method}=f;
 await f.db.exec(f.db.read('mirpanel-admin/community/payment-history-number-migration.sql'));
-const output=path.resolve('../../outputs/topup-receipt-recovery');
+const output=path.resolve('../../outputs/topup-no-expiry-20261204');
 await fs.mkdir(output,{recursive:true});
 const config={supabaseUrl:'http://127.0.0.1:1',supabaseSecretKey:'synthetic-key',receiptsBucket:'synthetic-private',
  encryptionKey:crypto.randomBytes(32).toString('base64'),tokenSecret:crypto.randomBytes(32).toString('base64'),
@@ -132,7 +132,7 @@ try{
  eq((await pool.query("select hit_count from payment_rate_limits where rate_key like 'topup-access:%' order by window_start desc limit 1")).rows[0].hit_count,1);
  console.log('PASS production HTTP+PostgreSQL limiter: shared-IP failure reproduced, separate account budgets, Retry-After, parallel upload, stored-file recovery, 5 MB.');
 
- for(const [engine,width] of (process.argv.includes('--http-only')?[]:[[chromium,390],[webkit,390]])){
+ for(const [engine,width] of (process.argv.includes('--http-only')?[]:[[chromium,390],[chromium,1440],[firefox,390],[webkit,390]])){
   const browser=await engine.launch(engine===chromium?{executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'}:{});
   try{
    await resetRates();
@@ -143,6 +143,11 @@ try{
    page.on('pageerror',e=>errors.push(e.message));
    await page.goto(origin+'/balans');
    await page.getByRole('button',{name:/Bu kartla davam et/}).click();
+   await page.getByText(/Kart seçimi vaxta görə bitmir/).waitFor();
+   const heldId=await page.evaluate(()=>JSON.parse(localStorage.getItem('mirpanel.topup.v2.a')).id);
+   await pool.query("update wallet_topups set reserved_until=now()-interval '11 minutes' where id=$1",[heldId]);
+   await page.reload();await page.getByText(/Kart seçimi vaxta görə bitmir/).waitFor();
+   eq(await page.evaluate(()=>JSON.parse(localStorage.getItem('mirpanel.topup.v2.a')).id),heldId,'expired draft/card retained after reload');
    const input=page.getByLabel('Çek faylı',{exact:true}),send=page.getByRole('button',{name:'Balans əlavə et',exact:true});
    const upload=async(name,buffer,mimeType)=>input.setInputFiles({name,buffer,mimeType});
    for(const [name,buffer,mime]of [['çek.jpg',jpg,'image/jpeg'],['çek.png',png,'image/png'],['çek.pdf',pdf,'application/pdf']]){
@@ -155,6 +160,9 @@ try{
     eq(await send.isEnabled(),true);
    }
    delay=0;
+   await page.reload();await page.getByText('Əvvəl yüklənmiş çek',{exact:true}).waitFor();eq(await send.isEnabled(),true,'receipt and send survive reload after old TTL');
+   await pool.query('update payment_methods set manual_disabled=true,active=false where id=$1',[method]);await page.reload();await page.getByText(/Bu kartla yeni köçürmə etməyin/).waitFor();eq(await page.locator('.wallet-bank-number').count(),0,'disabled card number hidden');eq(await send.isEnabled(),true,'already-made transfer evidence remains submittable');
+   await pool.query('update payment_methods set manual_disabled=false,active=true where id=$1',[method]);await page.reload();await page.getByText('Əvvəl yüklənmiş çek',{exact:true}).waitFor();
    await resetRates();
    let uploadRequests=0,fail429=true;
    await page.route('**/api/payments/shop/receipt?*',async route=>{
@@ -219,7 +227,8 @@ try{
    eq((await pool.query("select status from wallet_topups where id=$1",[draftId])).rows[0].status,'reviewing');
    eq((await pool.query("select count(*)::int n from wallet_ledger")).rows[0].n,0);
    eq(errors,[]);
-   await page.screenshot({path:path.join(output,engine.name()+'-submitted.png')});
+   await page.screenshot({path:path.join(output,engine.name()+'-'+width+'-submitted.png')});
+   await page.reload();await page.getByRole('button',{name:/Bu kartla davam et/}).click();await page.getByText(/Kart seçimi vaxta görə bitmir/).waitFor();const cancelId=await page.evaluate(()=>JSON.parse(localStorage.getItem('mirpanel.topup.v2.a')).id);page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Kart seçimini ləğv et',exact:true}).click();await page.waitForFunction(()=>!localStorage.getItem('mirpanel.topup.v2.a'));eq((await pool.query('select reservation_closed_at is not null closed from wallet_topups where id=$1',[cancelId])).rows[0].closed,true);eq((await pool.query('select count(*)::int n from wallet_ledger')).rows[0].n,0);
    console.log('PASS',engine.name(),width,'JPG PNG PDF, slow upload, connection reset, repeated change/click, Retry-After countdown, saved file and amount, one reviewing topup, no wallet credit.');
    await context.close();
   }finally{await browser.close();}

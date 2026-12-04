@@ -1,20 +1,15 @@
 import assert from 'node:assert/strict';
 import {randomUUID as id} from 'node:crypto';
-import postgres from '../payment-test-artifacts/postgres-driver/package/src/index.js';
-import {localEmployeeDatabase,legacyEmployeeBootstrap} from './employee-local-postgres.mjs';
-import {bindOwner,OWNER_EMAIL} from '../mirpanel-admin/community/owner-auth.mjs';
+import {shopFixture} from './shop-test-fixture.mjs';
 import {createShop} from '../mirpanel-admin/shop.mjs';
+import {ensureTopupFinance} from '../mirpanel-admin/admin-topup-report.mjs';
+import {ensureEpointCheckout} from '../mirpanel-admin/epoint-checkout.mjs';
 
-const db=await localEmployeeDatabase();
-const sql=postgres({...db.options,database:db.name,connection:{...db.options.connection,search_path:'mirpanel_community,public'}});
-const query=c=>async(text,args=[])=>{const rows=await c.unsafe(text,args);return{rows,rowCount:rows.count};};
-const pool={query:query(sql),connect:async()=>{const c=await sql.reserve();return{query:query(c),release:()=>c.release()};}};
+const f=await shopFixture(),{db,pool}=f;
 try{
- await legacyEmployeeBootstrap(db);
- for(const f of ['migration.sql','profile-migration.sql','profile-number-migration.sql','wallet-migration.sql','shop-migration.sql','payment-history-number-migration.sql'])await db.exec(db.read('mirpanel-admin/community/'+f));
- await pool.query(`insert into "user"(id,name,email,"emailVerified") values('owner','Owner',$1,true),('a','A','a@example.test',true),('b','B','b@example.test',true)`,[OWNER_EMAIL]);
- await pool.query(`insert into account(id,"accountId","providerId","userId","updatedAt") values('google','1234567890123','google','owner',clock_timestamp())`);
- await bindOwner(pool,{providerId:'google',accountId:'1234567890123',userId:'owner'});
+ await db.exec(db.read('mirpanel-admin/community/payment-history-number-migration.sql'));
+ await ensureEpointCheckout(pool);await ensureTopupFinance(pool);
+ await pool.query('update payment_methods set active=false,archived=true where id=$1',[f.method]);
  const cards=Array.from({length:4},id),banks=['Kapital Bank','ABB','LeoBank','m10'];
  for(let i=0;i<4;i++)await pool.query(`insert into public.payment_methods(id,stable_code,display_name,provider_name,method_type,last4,encrypted_number,sort_order,daily_limit,limit_mode,active) values($1,$2,$3,$3,'bank_card','1234','test-encrypted',$4,5,'limited',true)`,[cards[i],'test-'+i,banks[i],i+1]);
  const legacy=id();await pool.query("insert into wallet_topups(id,user_id,request_id,requested_cents,method_id,status) values($1,'a',$2,500,$3,'rejected')",[legacy,id(),cards[0]]);
@@ -43,6 +38,8 @@ try{
  assert.deepEqual(await shop.topup(req,first),same[0]);
  const chosen=same[0].id;
  await pool.query("update public.payment_methods set provider_name='Changed',last4='9876',active=false where id=$1",[cards[0]]);
+ await assert.rejects(shop.topupMethod(req,cards[0],chosen),{code:'TOPUP_CARD_DISABLED'});
+ await pool.query("update public.payment_methods set last4='1234' where id=$1",[cards[0]]);
  const held=await shop.topupMethod(req,cards[0],chosen);assert.equal(held.provider_name,'Kapital Bank');assert.equal(held.last4,'1234');
  await assert.rejects(shop.topupMethod({user:'b'},cards[0],chosen),{status:404});
  await shop.receiptTarget(req,null,'topup',chosen);
@@ -61,7 +58,8 @@ try{
  assert.equal(approvals.filter(x=>!x.idempotent).length,1);
  await assert.rejects(shop.admin(pool,owner,{...decision,amount:'8.00'}),{status:409});
  const {topups}=await shop.admin(pool,owner,{action:'topups'}),approved=topups.find(x=>x.id===chosen);
- assert.deepEqual([approved.requested_cents,approved.approved_cents,approved.card_bank,approved.card_last4],['600','700','Kapital Bank','1234']);
+ assert.deepEqual([approved.approved_cents,approved.card_bank,approved.card_last4],[700,'Kapital Bank','1234']);
+ assert.deepEqual((await pool.query('select requested_cents::text,approved_cents::text from wallet_topups where id=$1',[chosen])).rows[0],{requested_cents:'600',approved_cents:'700'});
  assert.equal(topups.find(x=>x.id===legacy).card_bank,null);
  assert.equal(Object.hasOwn(approved,'card_snapshot'),false);
  assert.equal((await pool.query("select cents::text from wallet_accounts where user_id='a'")).rows[0].cents,'700');
@@ -70,12 +68,14 @@ try{
  assert.equal((await snapshot(cards[0])).confirmed,1);
  const expired=placed.find(x=>x.methodId===cards[1]);
  await pool.query("update wallet_topups set reserved_until=clock_timestamp()-interval '1 minute' where id=$1",[expired.id]);
- await assert.rejects(shop.receiptTarget(req,null,'topup',expired.id),{code:'TOPUP_CARD_EXPIRED'});
+ await shop.receiptTarget(req,null,'topup',expired.id);
+ await assert.rejects(shop.topup(req,input()),{code:'TOPUP_CARD_UNAVAILABLE'});
+ await shop.cancelTopup(req,expired.id);
  assert.equal((await shop.topup(req,input())).methodId,cards[1]);
  const tomorrow=(await pool.query('select * from public.payment_card_usage($1,public.payment_baku_date()+1)',[cards[0]])).rows[0];
  assert.equal(Number(tomorrow.occupied),0,'Baku calendar day reset');
  await pool.query('update public.payment_methods set manual_disabled=true,active=false where id=$1',[cards[2]]);
  await shop.topupMethods(req);
  assert.equal((await pool.query('select active from public.payment_methods where id=$1',[cards[2]])).rows[0].active,false);
- console.log('Passed: four cards × five slots, parallel selection and replay, expiry, immutable card snapshot, legacy data and exactly-once 6 → 7 ₼ approval.');
-}finally{await sql.end({timeout:3});await db.close();}
+ console.log('Passed: four cards × five slots, parallel selection and replay, no expiry, explicit cancellation, changed-card safety, legacy data and exactly-once 6 → 7 ₼ approval.');
+}finally{await f.close();}

@@ -17,4 +17,3 @@ export async function availableTopupCards(db){
 }
 
 export const topupUnavailable=()=>Object.assign(Error('Hazırda limiti boş olan aktiv ödəniş kartı yoxdur. Bir qədər sonra kartları yenidən yoxlayın.'),{status:409,code:'TOPUP_CARD_UNAVAILABLE'});
-export const topupExpired=()=>Object.assign(Error('Kart rezervinin vaxtı bitib. Yeni köçürmə üçün kartı yenidən seçin. Artıq köçürmüsünüzsə, dəstəyə yazın.'),{status:409,code:'TOPUP_CARD_EXPIRED'});
