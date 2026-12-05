@@ -211,6 +211,7 @@
         <button class="paymentOrderTab active" type="button" role="tab" aria-selected="true" data-payment-order-tab="pending">Gözləyən sifarişlər</button>
         <button class="paymentOrderTab" type="button" role="tab" aria-selected="false" data-payment-order-tab="today">Bu gün tamamlananlar (<span id="paymentTodayCount">0</span>)</button>
         <button class="paymentOrderTab" type="button" role="tab" aria-selected="false" data-payment-order-tab="all">Ümumi sifarişlər (<span id="paymentAllCount">0</span>)</button>
+        <button class="paymentOrderTab" type="button" role="tab" aria-selected="false" data-payment-order-tab="cancelled">Ləğv edilənlər (<span id="paymentCancelledCount">0</span>)</button>
         <button class="paymentOrderTab" type="button" role="tab" aria-selected="false" data-payment-order-tab="expiring">Bitən məhsullar (<span id="paymentExpiringCount">0</span>)</button>
       </div>
       <button class="btn" type="button" id="paymentOrdersRefresh">Yenilə</button>

@@ -1,6 +1,7 @@
 import {orderLines} from './order-lines.mjs';
 import {orderArtwork} from './order-artwork.mjs';
 import {orderFinance} from './admin-order-presentation.mjs';
+import {orderCancellationInfo} from './order-cancellation-info.mjs';
 import crypto from "node:crypto";
 import {adminListWindow} from './admin-list-window.mjs';
 import { createClient } from "@supabase/supabase-js";
@@ -437,7 +438,8 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
     async listOrders(input = {}, catalog = [], { pendingDeliveries, pendingDeliveryProgress, deliveryCompletions, orderRefunds, onPageRows } = {}) {
       const filters = normalizeOrderListParams(input);
       const todayBounds = bakuDayBounds(filters.today);
-      const financeView = ['today','all'].includes(filters.tab) && Boolean(orderRefunds);
+      const exactSearch = filters.exactSearch;
+      const financeView = !exactSearch && ['today','all'].includes(filters.tab) && Boolean(orderRefunds);
       const select = "id,checkout_snapshot,payment_source,payment_confirmed,fulfillment_cancellation,order_code,product_id,product_title,plan_id,plan_name,quantity,amount,currency,status,created_at,updated_at,approved_at,completed_at,duration_months,service_expires_on,expiry_notification_on,contacted_at,method_name_snapshot,method_last4_snapshot,sale_price_snapshot,cost_price_snapshot,profit_snapshot,profit_margin_snapshot,cost_source,cost_lines_snapshot,cost_backfilled_at,receipt_path,receipt_deleted_at,payment_methods(display_name,last4,provider_name),payment_reservations(status,expires_at)";
 
       const rangeStart = financeView
@@ -478,16 +480,29 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
         ? pendingDeliveryProgress().then(rows=>new Map(rows.map(({id,remaining,supplierProgress,deliveryAccess})=>{if(supplierProgress)remaining.supplierProgress=supplierProgress;if(deliveryAccess)remaining.deliveryAccess=deliveryAccess;return [id,remaining];})))
         : Promise.resolve(null);
       void deliveryProgressRequest.catch(() => {});
+      const countCompletedHistory = async () => {
+        if(!deliveryCompletions)return countStatus(['approved','completed']);
+        const progress=await deliveryProgressRequest;let count=0;
+        for(let offset=0;;offset+=500){
+          const {data,error}=await client.from('payment_orders').select('id,status,completed_at').in('status',['approved','completed','reviewing','new_receipt_requested']).or('status.in.(approved,completed),payment_confirmed.is.true').order('id').range(offset,offset+499);
+          if(error)throw paymentError(error);
+          const ids=(data||[]).map(r=>r.id),done=new Set((ids.length?await deliveryCompletions({ids}):[]).map(r=>r.id));
+          const waiting=progress||new Set(ids.length&&pendingDeliveries?await pendingDeliveries(ids):[]);
+          count+=(data||[]).filter(r=>!waiting.has(r.id)&&(done.has(r.id)||['approved','completed'].includes(r.status)&&r.completed_at)).length;
+          if(data.length<500)return count;
+        }
+      };
       const countsRequest = Promise.all([
         countStatus(["reviewing", "new_receipt_requested"], query=>query.eq("payment_source","card").not("payment_confirmed","is",true)),
         countToday(),
-        deliveryCompletions ? countStatus(["approved", "completed", "reviewing", "new_receipt_requested", "cancelled"], query => query.or("status.in.(approved,completed,cancelled),payment_confirmed.is.true")) : countStatus(["approved", "completed"]),
-        countStatus(["approved", "completed"], query=>query.is("contacted_at", null).not("expiry_notification_on", "is", null).lte("expiry_notification_on", filters.today))
+        countCompletedHistory(),
+        countStatus(["approved", "completed"], query=>query.is("contacted_at", null).not("expiry_notification_on", "is", null).lte("expiry_notification_on", filters.today)),
+        countStatus(["cancelled"])
       ]);
       if (input.countsOnly === "true") {
-        const [[pending,today,all,expiring],progress] = await Promise.all([countsRequest,deliveryProgressRequest]);
+        const [[pending,today,all,expiring,cancelled],progress] = await Promise.all([countsRequest,deliveryProgressRequest]);
         const delivery=progress?.size ?? 0;
-        return { counts:{pending,delivery,pendingTotal:pending+delivery,today,all,expiring} };
+        return { counts:{pending,delivery,pendingTotal:pending+delivery,today,all,expiring,cancelled} };
       }
       // Start counters alongside the list, and propagate errors when joining below.
       void countsRequest.catch(() => {});
@@ -496,7 +511,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
 
       const applyCommonFilters = (query, dateColumn = "completed_at") => {
         let next = query;
-        if (filters.search) next = next.ilike("order_code", `%${filters.search}%`);
+        if (filters.search) next = exactSearch ? next.eq("order_code",filters.search) : next.ilike("order_code", `%${filters.search}%`);
         if (filters.methodId) next = next.eq("method_id", filters.methodId);
         const from=filters.dateFrom&&`${filters.dateFrom}T00:00:00+04:00`,to=filters.dateTo&&bakuDayBounds(filters.dateTo).endExclusive;
         if (from && !paidView) next = next.gte(dateColumn,from);
@@ -504,18 +519,19 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
         return next;
       };
 
-      const deliveryQueue = filters.tab === "pending" && input.pendingStage === "delivery";
-      const reviewQueue = filters.tab === "pending" && input.pendingStage === "payment";
-      const completedView = filters.tab === "today" && Boolean(pendingDeliveries);
+      const deliveryQueue = !exactSearch && filters.tab === "pending" && input.pendingStage === "delivery";
+      const reviewQueue = !exactSearch && filters.tab === "pending" && input.pendingStage === "payment";
+      const completedView = !exactSearch && filters.tab === "today" && Boolean(pendingDeliveries);
       if (deliveryQueue && !pendingDeliveries) throw Object.assign(new Error("Təhvil siyahısı yalnız adminə açıqdır."), { status: 403 });
-      const paidView = completedView || (filters.tab === "all" && Boolean(deliveryCompletions));
+      const paidView = !exactSearch && (completedView || (filters.tab === "all" && Boolean(deliveryCompletions)));
       const includeCancelled=filters.tab==="all"&&paidView;
       const statuses = deliveryQueue ? ["approved", "reviewing", "new_receipt_requested"]
         : paidView ? ["approved", "completed", "reviewing", "new_receipt_requested", ...(includeCancelled?["cancelled"]:[])] : orderDatabaseStatuses(filters);
       const deliveryProgress = await deliveryProgressRequest;
-      const dateColumn = filters.tab === "pending" ? "created_at" : "completed_at";
+      const dateColumn = exactSearch || ['pending','cancelled'].includes(filters.tab) ? "created_at" : "completed_at";
       const matchingQuery = (columns, options, completionIds = []) => {
-        let query = applyCommonFilters(client.from("payment_orders").select(columns, options), dateColumn).in("status", statuses);
+        let query = applyCommonFilters(client.from("payment_orders").select(columns, options), dateColumn);
+        if (!exactSearch) query = query.in("status", statuses);
         if (reviewQueue) query = query.eq("payment_source", "card").not("payment_confirmed", "is", true);
         if (deliveryQueue && completionIds.length) query = query.in("id", completionIds);
         if (deliveryQueue || paidView) query = query.or(includeCancelled?"status.in.(approved,completed,cancelled),payment_confirmed.is.true":"status.in.(approved,completed),payment_confirmed.is.true");
@@ -523,8 +539,8 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
           const lower = `completed_at.gte.${rangeStart},and(completed_at.is.null,created_at.gte.${rangeStart})`;
           query = completionIds.length ? query.in("id", completionIds) : query.or(lower);
         }
-        if (filters.tab === "today" && !completedView) query = query.gte("completed_at", todayBounds.start).lt("completed_at", todayBounds.endExclusive);
-        if (filters.tab === "expiring") query = query.is("contacted_at", null).not("expiry_notification_on", "is", null).lte("expiry_notification_on", filters.today);
+        if (!exactSearch && filters.tab === "today" && !completedView) query = query.gte("completed_at", todayBounds.start).lt("completed_at", todayBounds.endExclusive);
+        if (!exactSearch && filters.tab === "expiring") query = query.is("contacted_at", null).not("expiry_notification_on", "is", null).lte("expiry_notification_on", filters.today);
         return query.order(dateColumn, { ascending: filters.sort === "oldest" }).order("id", { ascending: filters.sort === "oldest" });
       };
       // Facets exclude only the duration filter, not product/bank/date/ID/tab.
@@ -559,7 +575,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
           if (!result.data?.length && offset < facetTotal) throw paymentError(null, "Sifariş filtri tam yüklənmədi. Yenidən cəhd edin.");
           offset += result.data?.length || 0;
           const candidates = (result.data || []).filter(row => !seenOrders.has(row.id) && (!matchProduct || matchProduct(row)));
-          const pending = (deliveryQueue || completedView || (financeView && pendingDeliveries)) && candidates.length
+          const pending = (deliveryQueue || completedView || (paidView && pendingDeliveries)) && candidates.length
             ? deliveryProgress || new Set(await pendingDeliveries(candidates.map(row => row.id))) : null;
           const completions = paidView && (rangeStart || financeView) && deliveryCompletions && candidates.length
             ? new Map((await deliveryCompletions({ids:candidates.map(row=>row.id)})).map(o=>[o.id,o.completedAt])) : recent;
@@ -574,7 +590,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
             seenOrders.add(row.id);
             if(loadQueueInOnePass)detailedRows.set(row.id,row);
             const {cart_items, snapshot_product, ...summary} = row;
-            facetRows.push(financeView
+            facetRows.push(financeView || paidView
               ? {...summary, status:completed?'completed':row.status==='cancelled'?'cancelled':'reviewing',
                 completed_at:completed||row.status==='cancelled'?completedAt:null, ...(cart_items?{cart_items}:{})}
               : completedView||completions.has(row.id)?{...summary,status:'completed',completed_at:completedAt}:summary);
@@ -596,7 +612,10 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
         filters.page = 1;
       }
       const matchedRows = filters.durationMonths ? facetRows.filter(row=>durationRows(row).some(line=>orderDuration(line)===filters.durationMonths)) : facetRows;
-      const view=adminListWindow(matchedRows,{page:filters.page,pageSize:filters.pageSize,anchorId:safeUuid(input.anchorId),anchorIndex:input.anchorIndex});
+      // Keep the existing financial scope intact; only the normal history list
+      // excludes cancelled and still-pending orders.
+      const listedRows = !exactSearch && filters.tab==='all' ? matchedRows.filter(row=>row.status==='completed'||row.status==='approved') : matchedRows;
+      const view=adminListWindow(listedRows,{page:filters.page,pageSize:filters.pageSize,anchorId:exactSearch?null:safeUuid(input.anchorId),anchorIndex:input.anchorIndex});
       const pageIds = view.rows.map((row) => row.id);
       const query = loadQueueInOnePass ? Promise.resolve({data:pageIds.map(id=>detailedRows.get(id)),error:null})
         : pageIds.length ? matchingQuery(select, {}, pageIds).in("id", pageIds) : Promise.resolve({ data: [], error: null });
@@ -608,12 +627,12 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
         const refunds=new Map(refundRows.map(row=>[row.order_id,row.cents])),feeFacts=new Map(refundRows.map(row=>[row.order_id,row]));
         return new Map(completed.map(row=>[row.id,reportOrderFinance({...row,fee_refund_cents:feeFacts.get(row.id)?.fee_refund_cents,...(feeFacts.get(row.id)?.actual_fee_cents!=null?{checkout_snapshot:{...row.checkout_snapshot,epointPayment:{...row.checkout_snapshot?.epointPayment,feeCents:Number(feeFacts.get(row.id).actual_fee_cents),feeBasisPoints:null,feeBasis:'actual',feeSource:'provider_confirmed',paid:true}}}:{})},refunds.get(row.id),supplierCosts?.get(row.id))]));
       })() : Promise.resolve(null);
-      const [{ data, error }, [pendingCount, todayCount, completedCount, expiringCount], methodRows, statistics, reportOrders] = await Promise.all([
+      const [{ data, error }, [pendingCount, todayCount, completedCount, expiringCount, cancelledCount], methodRows, statistics, reportOrders] = await Promise.all([
         query,
         countsRequest,
         methodsRequest,
         financeView ? financeRequest.then(rows=>durationStatistics([...rows.values()],{includeMethods:true,completeCosts:true})) :
-        deliveryQueue || reviewQueue || paidView || filters.durationMonths || matchProduct ? Promise.resolve(durationStatistics(matchedRows.filter(o=>o.status!=="cancelled"), { includeMethods: Boolean(matchProduct) })) : rpc("payment_order_profit_statistics_v2", {
+        exactSearch || filters.tab==='cancelled' || deliveryQueue || reviewQueue || paidView || filters.durationMonths || matchProduct ? Promise.resolve(durationStatistics(matchedRows.filter(o=>o.status!=="cancelled"), { includeMethods: Boolean(matchProduct) })) : rpc("payment_order_profit_statistics_v2", {
           p_tab: filters.tab,
           p_search: filters.search || null,
           p_product_id: filters.productId || null,
@@ -636,7 +655,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       for (const row of facetRows) {
         if (row.product_id && !products.has(row.product_id)) products.set(row.product_id, row.product_title);
       }
-      const total = matchedRows.length;
+      const total = listedRows.length;
       return {
         orders: orders.map((order) => {
           const report = reportOrders?.get(order.id);
@@ -645,6 +664,9 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
           return {
             id: order.id,
             orderCode: order.order_code,
+            rawStatus: order.status,
+            historySection: order.status==='cancelled'?'cancelled':displayedCompletions.has(order.id)||['approved','completed'].includes(order.status)?'all':order.checkout_snapshot?.epointPayment?.providerStatus==='returned'?'returned':'pending',
+            ...(exactSearch || filters.tab==='cancelled' ? {archiveInfo:orderCancellationInfo(order,order.status),refundState:order.fulfillment_cancellation?.refundStatus||null,refundCents:order.fulfillment_cancellation?.refundCents??null,cancelledAt:order.fulfillment_cancellation?.at||order.checkout_snapshot?.epointPayment?.cancellationInfo?.at||null} : {}),
             productId: order.product_id,
             productTitle: order.product_title,
             items:orderLines(order.checkout_snapshot),
@@ -692,11 +714,12 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
           delivery: deliveryProgress?.size ?? (deliveryQueue ? facetRows.length : 0),
           pendingTotal: pendingCount + (deliveryProgress?.size ?? (deliveryQueue ? facetRows.length : 0)),
           today: todayCount,
-          all: filters.tab === "all" ? total : completedCount,
+          all: completedCount,
+          cancelled: cancelledCount,
           expiring: filters.tab === "expiring" ? total : expiringCount
         },
         statistics: normalizeFinancialStatistics(statistics || { count: 0, revenue: 0, cost: 0, profit: 0, missingCostCount: 0, topProduct: "—", products: [], plans: [], days: [] }),
-        reportScope:financeView?{listedCount:total,completedCount:statistics?.count||0,cancelledCount:statistics?.cancelledCount||0,pendingCount:matchedRows.filter(r=>!r.completed_at).length,dateField:'completion_or_cancellation',timeZone:'Asia/Baku'}:null,
+        reportScope:financeView?{listedCount:matchedRows.length,completedCount:statistics?.count||0,cancelledCount:statistics?.cancelledCount||0,pendingCount:matchedRows.filter(r=>!r.completed_at).length,dateField:'completion_or_cancellation',timeZone:'Asia/Baku'}:null,
         missingCosts: reportOrders?[...reportOrders.values()].filter(r=>r.cost_price_snapshot==null).slice(0,100).map(r=>({
           orderCode:r.order_code,reasons:[...new Set(r.costEvidence?.flatMap(line=>line.costs.map(cost=>cost.reason).filter(Boolean))||['Sifariş vaxtının maya sübutu saxlanmayıb: '+r.product_title+' / '+r.plan_name])],
         })):[],

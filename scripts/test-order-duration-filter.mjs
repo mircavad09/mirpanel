@@ -164,7 +164,8 @@ try {
     assert.equal(other.pagination.total, 5);
     assert.equal(other.orders.every((row) => row.planName === "Müddətsiz"), true);
     const combined = await store.listOrders({ ...base, productId: "capcut", methodId, period: "custom", dateFrom: today, dateTo: today, search: "10001", sort: "oldest" });
-    assert.deepEqual(combined.filters.durations, tab === "pending" ? [{ value: "1", label: "1 aylıq" }] : []);
+    assert.deepEqual(combined.filters.durations, [{ value: "1", label: "1 aylıq" }]);
+    assert.equal(combined.orders.length,1,'Exact order ID bypasses the tab and other filters');
     if (tab === "expiring") {
       assert.equal(one.selection.total, 25); assert.equal(one.selection.ids.length, 25);
       assert.deepEqual(new Set(one.selection.ids), new Set([...one.orders, ...next.orders].map((row) => row.id)));
@@ -201,8 +202,9 @@ try {
   const reportOptions={...deliveryOptions,orderRefunds:async ids=>ids.map(id=>({order_id:id,cents:id===cancelled.id?599:0}))};
   const scope=await store.listOrders({tab:'all',period:'this_month'},[],reportOptions);
   assert.equal(scope.reportScope.completedCount,2);assert.equal(scope.reportScope.cancelledCount,1);assert.equal(scope.reportScope.pendingCount,1);
-  assert.equal(scope.pagination.total,4);assert.equal(scope.statistics.refund,'5.99');assert.equal(scope.statistics.paymentFee,'0.18');
-  assert.equal(scope.orders.find(row=>row.id===cancelled.id).reportProfit,'-0.18');
+  assert.equal(scope.pagination.total,2);assert.equal(scope.statistics.refund,'5.99');assert.equal(scope.statistics.paymentFee,'0.18');
+  assert.equal(scope.orders.some(row=>row.id===cancelled.id),false,'Cancellation stays in financial scope but not the completed list');
+  assert.equal((await store.listOrders({tab:'cancelled',period:'all'},[],reportOptions)).orders[0].id,cancelled.id);
   const reportPage2=await store.listOrders({tab:'all',period:'this_month',page:2},[],reportOptions);assert.equal(reportPage2.statistics.profit,scope.statistics.profit);
   const dailyReport=await store.listOrders({tab:'today',period:'today'},[],reportOptions);assert.equal(dailyReport.statistics.count,2);assert.equal(dailyReport.statistics.refund,'0.00');
   dataRows=priorRows;

@@ -26,8 +26,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (name) => fs.readFileSync(path.join(root, name), "utf8");
 
 assert.equal(PAYMENT_ORDER_PAGE_SIZE, 20);
-for (const tab of ["pending", "today", "all", "expiring"]) assert.equal(normalizeOrderListParams({ tab }).tab, tab);
-assert.equal(normalizeOrderListParams({ tab: "all" }, new Date("2026-09-03T12:00:00+04:00")).period, "this_month");
+for (const tab of ["pending", "today", "all", "cancelled", "expiring"]) assert.equal(normalizeOrderListParams({ tab }).tab, tab);
+assert.equal(normalizeOrderListParams({ tab: "all" }, new Date("2026-09-03T12:00:00+04:00")).period, "all");
 assert.equal(normalizeOrderListParams({ tab: "today" }).period, "today");
 assert.deepEqual(bakuDayBounds("2026-08-31"), { start: "2026-08-31T00:00:00+04:00", endExclusive: "2026-09-01T00:00:00+04:00" });
 assert.throws(() => normalizeOrderListParams({ tab: "all", period: "custom", dateFrom: "2026-08-10" }), /Başlanğıc və son/);
@@ -80,7 +80,7 @@ assert.deepEqual(aggregateSnapshotRows([
   { status: "completed", completed_at: "2026-08-10T00:00:00+04:00", sale_price_snapshot: "0.10", cost_price_snapshot: "0.03" },
   { status: "approved", completed_at: "2026-08-10T01:00:00+04:00", sale_price_snapshot: "0.20", cost_price_snapshot: "0.07" },
   { status: "reviewing", completed_at: null, sale_price_snapshot: "999.00", cost_price_snapshot: "0.00" }
-]), { count: 2, revenue: "0.30", cost: "0.10", profit: "0.20" });
+]), { count: 2, revenue: "0.30", cost: "0.10", paymentFee: "0.00", profit: "0.20" });
 assert.equal(normalizeFinancialStatistics({ revenue: "10.00", cost: "3.25", profit: "999.00" }).profit, "6.75");
 
 assert.equal(validatePaymentNumber("4098 5844 9937 4419", "bank_card"), "4098584499374419");
@@ -98,7 +98,7 @@ const migration = read("supabase/migrations/202608090001_order_history_and_expir
 const capacityMigration = read("supabase/migrations/202608090003_payment_method_capacity_and_admin.sql");
 const reportMigration = read("supabase/migrations/202608100001_calendar_reports_and_cost_backfill.sql");
 
-assert.ok(store.includes('adminListWindow(matchedRows,'),'server uses ID-anchored page window');
+assert.ok(store.includes('adminListWindow(listedRows,'),'server uses ID-anchored page window');
 assert.ok(store.includes('matchingQuery(select, {}, pageIds).in("id", pageIds)'),'only the anchored page IDs are fetched');
 assert.ok(store.includes('.select(columns, options)'), 'Shared matching query must forward the exact-count option');
 assert.ok(store.includes('const pageIds = view.rows.map'), "Səhifələmə serverdə sabit ID pəncərəsindən işləməlidir");

@@ -2,7 +2,7 @@ import { bakuDate, orderPeriodRange, safeCalendarDate } from "./payment-order-li
 import { normalizeDurationFilter } from "./payment-order-duration.mjs";
 
 const PAGE_SIZE = 20;
-const ORDER_TABS = new Set(["pending", "today", "all", "expiring"]);
+const ORDER_TABS = new Set(["pending", "today", "all", "cancelled", "expiring"]);
 const ORDER_PERIODS = new Set([
   "", "all", "1d", "today", "yesterday", "7d", "30d", "1m", "this_month",
   "last_month", "3m", "6m", "1y", "12m", "custom"
@@ -20,9 +20,12 @@ function positiveInteger(value, fallback = 1) {
 export function normalizeOrderListParams(input = {}, now = new Date()) {
   const tab = ORDER_TABS.has(input.tab) ? input.tab : "pending";
   const requestedPeriod = ORDER_PERIODS.has(input.period) ? input.period : "";
-  const period = requestedPeriod || (tab === "all" ? "this_month" : tab === "today" ? "today" : "");
+  let period = requestedPeriod || (tab === "today" ? "today" : "all");
   const rawSearch = boundedText(input.search, 20).toUpperCase().replace(/[^A-Z0-9-]/g, "");
   const search = rawSearch.match(/^MP-[A-F0-9]{0,6}$/)?.[0] || rawSearch.match(/^\d{1,18}$/)?.[0] || rawSearch.slice(0, 20);
+  const exactSearch = /^\d{1,18}$/.test(search) || /^MP-[A-F0-9]{6}$/.test(search);
+  // An exact order number is a history lookup, not a filter within a tab.
+  if (exactSearch) period = "all";
   const customFrom = safeCalendarDate(input.dateFrom);
   const customTo = safeCalendarDate(input.dateTo);
   if (period === "custom") {
@@ -38,20 +41,21 @@ export function normalizeOrderListParams(input = {}, now = new Date()) {
     tab,
     period,
     search,
-    productId: boundedText(input.productId, 100),
-    durationMonths: normalizeDurationFilter(input.durationMonths, boundedText(input.planName, 160)),
-    methodId: /^[0-9a-f-]{36}$/i.test(String(input.methodId || "")) ? String(input.methodId) : "",
-    dateFrom: range.dateFrom,
-    dateTo: range.dateTo,
+    exactSearch,
+    productId: exactSearch ? "" : boundedText(input.productId, 100),
+    durationMonths: exactSearch ? "" : normalizeDurationFilter(input.durationMonths, boundedText(input.planName, 160)),
+    methodId: !exactSearch && /^[0-9a-f-]{36}$/i.test(String(input.methodId || "")) ? String(input.methodId) : "",
+    dateFrom: exactSearch ? "" : range.dateFrom,
+    dateTo: exactSearch ? "" : range.dateTo,
     today: bakuDate(now),
     sort: input.sort === "oldest" ? "oldest" : "newest",
-    page: Math.min(100000, positiveInteger(input.page, 1)),
+    page: exactSearch ? 1 : Math.min(100000, positiveInteger(input.page, 1)),
     pageSize: PAGE_SIZE
   };
 }
 
 export function orderDatabaseStatuses(filters) {
-  return filters.tab === "pending" ? ["reviewing", "new_receipt_requested"] : ["approved", "completed"];
+  return filters.tab === "cancelled" ? ["cancelled"] : filters.tab === "pending" ? ["reviewing", "new_receipt_requested"] : ["approved", "completed"];
 }
 
 export function adminOrderStatus(status, reservationStatus = "") {
