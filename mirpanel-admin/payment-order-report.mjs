@@ -92,6 +92,16 @@ export function reportOrderFinance(order,refundCents=0,supplierLines){
  return output;
 }
 function productFinance(order, refundCents = 0, supplierLines) {
+  if(order.fulfillment_cancellation?.retainDeliveredCost===true){
+    const historical={...order,fulfillment_cancellation:null};
+    const base=productFinance(historical,0,supplierLines),net=productFinance(historical,refundCents,supplierLines);
+    const lines=base.financeLines?.map((line,index)=>{
+      const refunded=BigInt(order.fulfillment_cancellation.lines?.find(l=>l.index===index)?.cents||0),gross=decimalToCents(line.sale_price_snapshot),sale=gross>refunded?gross-refunded:0n;
+      const cost=line.cost_price_snapshot==null?null:decimalToCents(line.cost_price_snapshot);
+      return {...line,gross_sale_snapshot:centsToMoney(gross),refund_snapshot:centsToMoney(refunded),sale_price_snapshot:centsToMoney(sale),profit_snapshot:cost==null?null:centsToMoney(sale-cost)};
+    });
+    return {...net,fulfillment_cancellation:order.fulfillment_cancellation,financeLines:lines&&lines.reduce((n,l)=>n+decimalToCents(l.sale_price_snapshot),0n)===decimalToCents(net.sale_price_snapshot)?lines:null};
+  }
   const sale = decimalToCents(order.sale_price_snapshot ?? order.amount);
   const refunded = BigInt(refundCents);
   const revenue = sale > refunded ? sale - refunded : 0n;

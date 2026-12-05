@@ -66,7 +66,7 @@ export function createAccountOrders({security,store,resolve}){
     const snap=o.checkout_snapshot,product=products.get(o.product_id||snap?.productId),lines=orderLines(snap);
     // An order-wide expiry cannot identify a package in a multi-line purchase.
     const expiresOn=status==='completed'&&lines.length<=1&&records.some(d=>d.line_index===0)?safeCalendarDate(o.service_expires_on)||null:null;
-    return {id:o.id,...(snap?.epointPayment?{payment:orderPaymentView(o,status)}:{}),...(snap?.epointPayment?{paymentState:o.payment_confirmed?'paid':paymentStatus({status:snap.epointPayment.providerStatus,abandoned:snap.epointPayment.attemptAbandoned})==='pending'?'pending':'failed',fulfillmentHold:snap.epointPayment.fulfillmentHold===true}:{}),supplierProcessing:status==='preparing'&&supplierProgress?.get(o.id)?.processing===true,orderCode:o.order_code,product:o.product_title,...(!lines.length?{expiresOn}:{}),...(cancellation?{cancellation:{full:cancellation.full===true,lines:cancellation.lines,refundCents:cancellation.refundCents,refundStatus:cancellation.refundStatus,reason:cancellation.reason}}:{}),items:lines.map((x,i)=>{
+    return {id:o.id,...(snap?.epointPayment?{payment:orderPaymentView(o,status)}:{}),...(snap?.epointPayment?{paymentState:o.payment_confirmed?'paid':paymentStatus({status:snap.epointPayment.providerStatus,abandoned:snap.epointPayment.attemptAbandoned})==='pending'?'pending':'failed',fulfillmentHold:snap.epointPayment.fulfillmentHold===true}:{}),supplierProcessing:status==='preparing'&&supplierProgress?.get(o.id)?.processing===true,orderCode:o.order_code,product:o.product_title,...(!lines.length?{expiresOn}:{}),...(cancellation?{cancellation:{mode:cancellation.mode,full:cancellation.full===true,lines:cancellation.lines,refundCents:cancellation.refundCents,refundStatus:cancellation.refundStatus,reason:cancellation.reason}}:{}),items:lines.map((x,i)=>{
      const item=snap.items[i],current=products.get(x.productId);
      const deliveredQuantity=records.filter(d=>d.line_index===i).reduce((n,d)=>n+d.quantity,0);
      const cancelledQuantity=cancellation?.lines?.find(line=>line.index===i)?.quantity||0;
@@ -80,7 +80,11 @@ export function createAccountOrders({security,store,resolve}){
     order.paymentConfirmed=customerOrderConfirmed(original);
     order.cancellationInfo=original?orderCancellationInfo(original,order.status):null;
     if(order.cancellationInfo&&s.refundEvidence){order.refund=orderRefundView(original,refundEvidence?.get(order.id));if(original.fulfillment_cancellation)order.statusMessage=(original.fulfillment_cancellation.full?'Sifarişiniz ləğv edildi.':'Təhvil verilməyən məhsullar ləğv edildi.')+' '+order.refund.message;}
-    if(order.cancellation)order.cancellation.reason=publicCancellationReason(order.cancellation.reason);
+     if(order.cancellation)order.cancellation.reason=publicCancellationReason(order.cancellation.reason);
+     if(original?.fulfillment_cancellation?.mode==='completed_refund'){
+      order.statusMessage=original.fulfillment_cancellation.full?'Ləğv edilib — MirPanel balansına qaytarılıb.':'Seçilmiş məhsullar ləğv edilib — məbləğ MirPanel balansına qaytarılıb.';
+      for(const [index,item]of (order.items||[]).entries()){const quantity=original.fulfillment_cancellation.lines?.find(l=>l.index===index)?.quantity||0;if(quantity>=item.quantity)item.fulfillmentStatus='cancelled';}
+     }
     if(order.cancellationInfo){if(original.payment_confirmed===true||['approved','completed'].includes(original.status))order.paymentConfirmed=true;else if(original.checkout_snapshot?.epointPayment&&original.payment_confirmed===false)order.paymentConfirmed=false;}
     if(order.status==='preparing'&&order.deliveries.length){order.fulfillmentStatus='partial';order.statusMessage='Qismən təhvil verildi. Qalan məhsullar hazırlanır.';}
     else order.fulfillmentStatus=order.status;

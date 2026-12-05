@@ -218,7 +218,7 @@
       <div class="paymentOrderCardHeader">${expiring ? `<label class="paymentOrderSelect"><input type="checkbox" data-expiring-order-select aria-label="${escp(order.orderCode)} sifarişini seç"${selected ? " checked" : ""}></label>` : ""}
         <strong class="paymentOrderCardNumber">№ ${escp(order.orderCode)}</strong>
         <button class="btn compact" type="button" data-copy-order-id aria-label="${escp(order.orderCode)} sifariş nömrəsini kopyala">Kopyala</button>
-        <button class="paymentOrderCardToggle" type="button" data-order-toggle aria-label="Sifariş № ${escp(order.orderCode)}" aria-expanded="${expanded}" aria-controls="${detailId}" aria-describedby="${timeId}"><span class="paymentOrderCardMeta"><span class="statusPill status-${escp(expiring ? order.expiry?.code : displayStatus)}">${escp(expiring ? order.expiry?.label : (order.supplierProgress?.waitingBalance?"Epinby balansı gözlənilir":order.supplierProgress?.processing?"İcra olunur":order.paymentSource==='epoint'&&!order.paymentConfirmed?(displayStatus==='rejected'?'Uğursuz':displayStatus==='cancelled'?'Ləğv edildi':'Gözləyir'):statusLabel[displayStatus]) || "Yoxlanılır")}</span>${orderTimeMarkup(order.createdAt,timeId)}</span><span class="paymentOrderCardPreview">${escp(product)}</span><b class="paymentOrderCardPreview">${escp(money(order.amount,order.currency))}</b><span class="paymentOrderCardArrow" aria-hidden="true">⌄</span></button>
+        <button class="paymentOrderCardToggle" type="button" data-order-toggle aria-label="Sifariş № ${escp(order.orderCode)}" aria-expanded="${expanded}" aria-controls="${detailId}" aria-describedby="${timeId}"><span class="paymentOrderCardMeta"><span class="statusPill status-${escp(expiring ? order.expiry?.code : displayStatus)}">${escp(expiring ? order.expiry?.label : (order.supplierProgress?.waitingBalance?"Epinby balansı gözlənilir":order.supplierProgress?.processing?"İcra olunur":order.paymentSource==='epoint'&&!order.paymentConfirmed?(displayStatus==='rejected'?'Uğursuz':displayStatus==='cancelled'?'Ləğv edildi':'Gözləyir'):(displayStatus==='cancelled'&&order.cancellation?.mode==='completed_refund'?'Ləğv edilib — MirPanel balansına qaytarılıb':statusLabel[displayStatus])) || "Yoxlanılır")}</span>${orderTimeMarkup(order.createdAt,timeId)}</span><span class="paymentOrderCardPreview">${escp(product)}</span><b class="paymentOrderCardPreview">${escp(money(order.amount,order.currency))}</b><span class="paymentOrderCardArrow" aria-hidden="true">⌄</span></button>
       </div>
       <div class="paymentOrderCardDetails" id="${detailId}"${expanded?'':' hidden'}>
       ${order.externalPayment?.providerStatus==='returned'?'<p class="paymentFieldHelp">Provayder statusu: qaytarılmış (returned). Sifarişin ləğvi və geri qaytarılan dəqiq məbləğ ayrıca təsdiqlənir.</p>':''}
@@ -234,6 +234,7 @@
       ${manage&&order.paymentConfirmed&&(fullyDelivered||finance.costCents===null)?'<button class="btn paymentOrderCostButton" type="button" data-order-procurement-cost>'+(finance.costCents==null?'Mayanı qeyd et':'Mayanı düzəlt')+'</button>':''}
       <div class="paymentOrderActions">
         ${manage?'<button class="btn orderStatusShareButton" type="button" data-order-status-share>Status üçün paylaş</button>':''}
+        ${manage&&(fullyDelivered||order.cancellation?.mode==='completed_refund')&&(order.paymentConfirmed||['approved','completed'].includes(order.status))&&!['cancelled','rejected','expired'].includes(order.status)&&!order.cancellation?.full?'<button class="btn danger" type="button" data-completed-refund>Ləğv et</button>':''}
         ${order.costEvidence?.length?`<details class="paymentOrderCostEvidence"><summary>Maya mənbəyi</summary><ul aria-label="Alış mayası qeydləri">${order.costEvidence.flatMap(line=>line.costs.map(cost=>`<li>${escp(lines[line.lineIndex]||'Məhsul paketi')} · ${escp(supplierEvidence(cost))}</li>`)).join('')}</ul></details>`:''}
         <div class="paymentFulfillmentActions" style="display:grid;gap:8px">
         ${manage&&!fullyDelivered?'<button class="btn primary" type="button" data-order-delivery'+(deliveryEnabled?'':' disabled')+'>'+(fullyDelivered?'Tamamlanıb':'Təhvil et')+'</button>':''}
@@ -1251,6 +1252,10 @@
           finally{trigger.disabled=false;}
         }
         if (card && event.target.closest("[data-cancel-fulfillment]")) await handleOrderAction(card, "cancel-fulfillment");
+        if (card && event.target.closest('[data-completed-refund]')) {
+          const {openCompletedRefund}=await import('/completed-order-refund.js?v=20261205');
+          await openCompletedRefund(card.dataset.paymentOrderId,{api:paymentApi,returnFocus:event.target.closest('[data-completed-refund]'),updated:async()=>{invalidateOrders();await loadOrders();toast('Ləğv və MirPanel balansına qaytarma qeydə alındı.');}});
+        }
         if (card && event.target.closest("[data-claim-payment]")) {
           if(paymentState.orderActions.has(card.dataset.paymentOrderId))return;
           paymentState.orderActions.add(card.dataset.paymentOrderId);
