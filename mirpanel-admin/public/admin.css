@@ -1680,13 +1680,14 @@ th {
 @media(max-width:650px){.paymentOrderCardDetails:has(.paymentOrderActions>ul):not([hidden]){grid-template-columns:minmax(0,1fr)}}
 
 /* Order identity and finance share available space; scoped to order cards. */
-.paymentOrderCardDetails:not([hidden]),.paymentOrderCardDetails:has(.paymentOrderActions>ul):not([hidden]){grid-template-columns:minmax(0,1fr) minmax(320px,.85fr);gap:18px;padding:12px 14px}
+.paymentOrderCardDetails:not([hidden]),.paymentOrderCardDetails:has(.paymentOrderActions>ul):not([hidden]){grid-template-columns:minmax(0,1fr) 360px;gap:14px;padding:10px 12px;align-items:start}
 .paymentOrderCardDetails>dl>div{grid-template-columns:105px minmax(0,1fr)}
 .paymentOrderCardDetails>dl>div:has(.paymentOrderArtwork){grid-template-columns:80px minmax(0,1fr)}
 .paymentOrderCardDetails>dl>div:has(.paymentOrderArtwork) dt>span{display:none}
 .paymentOrderCardDetails .paymentOrderArtwork{max-width:76px;margin:0}.paymentOrderCardDetails .paymentOrderArtworkUnit{max-width:76px;flex-basis:76px}
 .paymentOrderCustomer{font-size:17px;line-height:1.45;font-weight:750;color:#75baff;text-decoration:none}.paymentOrderCustomer:hover{text-decoration:underline}.paymentOrderCustomer:focus-visible{outline:2px solid #ffd400;outline-offset:3px}
-.paymentOrderFinance{min-width:0;max-width:100%;padding:12px;border:1px solid #333;border-radius:12px;background:#101010}
+.paymentOrderCardDetails>.paymentCancellationArchive{grid-column:1/-1}
+.paymentOrderFinance{min-width:0;max-width:100%;padding:0;border:0;border-radius:0;background:transparent}
 .paymentOrderFinance dl.paymentOrderMoney{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;font-size:14px}
 .paymentOrderFinance dl.paymentOrderMoney>div{display:flex;flex-direction:column;gap:3px;min-width:0}.paymentOrderMoney dt{word-break:normal;overflow-wrap:normal;line-height:1.4}.paymentOrderMoney dd{font-size:16px;font-weight:750;font-variant-numeric:tabular-nums}.paymentOrderMoney>div:first-child dd{color:#ffda37}
 .paymentOrderCostButton{margin-top:12px!important}.paymentOrderFinance .paymentOrderActions{margin-top:10px}.paymentOrderFinance .paymentOrderActions>ul{font-size:12px;color:#aaa}.paymentOrderFinance .paymentFulfillmentActions{display:flex!important;flex-wrap:wrap;gap:6px!important}.paymentOrderFinance .btn{font-size:13px}
@@ -1719,18 +1720,18 @@ th {
 #plans .packageSortStatus{display:block;line-height:1.5;color:#f3d771}
 #plans .packageSortStatus:empty{display:none}
 @media(pointer:coarse){#plans .packageSortSteps .iconBtn{width:36px;min-width:36px;min-height:44px}}
-.paymentOrderFinance dl.paymentOrderMoney{gap:0;grid-template-columns:1fr}
-.paymentOrderFinance dl.paymentOrderMoney>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;padding:10px 0;border-bottom:1px solid #ffffff12;align-items:baseline}
+.paymentOrderFinance dl.paymentOrderMoney{gap:8px 14px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.paymentOrderFinance dl.paymentOrderMoney>div{display:flex;flex-direction:column;gap:2px;padding:0;border:0;align-items:flex-start}
 .paymentOrderFinance dl.paymentOrderMoney>div:last-child{border:0}.paymentOrderFinance .paymentOrderMoney dt{font-size:13px;font-weight:550;color:#c5c6c1}
-.paymentOrderFinance .paymentOrderMoney dd{font-size:18px;text-align:right;white-space:nowrap}.paymentOrderFinance .paymentOrderMoney small{grid-column:1/-1;color:#b6b7b2;font-size:12px;line-height:1.45;font-weight:400}
+.paymentOrderFinance .paymentOrderMoney dd{font-size:18px;text-align:left;white-space:normal}.paymentOrderFinance .paymentOrderMoney small{grid-column:1/-1;color:#b6b7b2;font-size:12px;line-height:1.45;font-weight:400}
 .paymentOrderFinance .paymentOrderMoney .orderMoney-sale dd{color:#ffdc43}.paymentOrderFinance .paymentOrderMoney .orderMoney-gain dd{color:#41dfa0}.paymentOrderFinance .paymentOrderMoney .orderMoney-loss dd{color:#ff7279}
-.paymentOrderFinance{padding:8px 14px}.paymentOrderFinance .orderStatusShareButton{border-color:#9c852b;color:#ffdf65}
+.paymentOrderFinance{padding:0}.paymentOrderCardDetails .paymentOrderFinance .paymentOrderActions{display:flex;flex-direction:row;flex-wrap:wrap;align-items:flex-start;gap:6px;margin-top:8px}.paymentOrderFinance .paymentFulfillmentActions{width:auto;flex:0 1 auto}.paymentOrderFinance .paymentFulfillmentActions>small,.paymentOrderFinance .paymentOrderCostEvidence{flex-basis:100%;min-width:0;overflow-wrap:anywhere}.paymentOrderFinance .btn{width:auto;max-width:100%;align-self:flex-start;white-space:normal}.paymentOrderFinance .orderStatusShareButton{border-color:#9c852b;color:#ffdf65}
 .orderStatusShareDialog{box-sizing:border-box;width:min(460px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;background:#151718;color:#fff;border:1px solid #a48a30;border-radius:16px;padding:18px}
 .orderStatusShareDialog::backdrop{background:#0009}.orderStatusShareDialog h2{margin:0;font-size:20px}.orderStatusShareDialog p{font-size:13px;line-height:1.5;color:#c7c7c0}
 .orderStatusShareDialog img{display:block;width:auto;max-width:100%;max-height:60dvh;margin:12px auto;border-radius:10px}.orderStatusShareDialog [hidden]{display:none}
 .orderStatusShareActions{display:flex;flex-wrap:wrap;gap:8px;position:sticky;bottom:-18px;padding:12px 0;background:#151718}.orderStatusShareActions .btn{min-height:44px;text-decoration:none}
 .orderStatusShareDialog :focus-visible{outline:2px solid #ffd32c;outline-offset:3px}
-@media(max-width:650px){.paymentOrderFinance{padding:6px 12px}.paymentOrderFinance dl.paymentOrderMoney>div{padding:8px 0}.paymentOrderFinance .paymentOrderMoney dd{font-size:17px}}
+@media(max-width:650px){.paymentOrderFinance{padding:0}.paymentOrderFinance dl.paymentOrderMoney>div{padding:0}.paymentOrderFinance .paymentOrderActions .btn{min-height:44px}}
 .paymentOrderAdminCard{container-type:inline-size}
 @container(max-width:650px){.paymentOrderCardDetails:not([hidden]){grid-template-columns:minmax(0,1fr)!important;gap:8px}.paymentOrderFinance{width:100%;box-sizing:border-box}}
 @media(min-width:1181px){.paymentOrderTabs:has([data-payment-order-tab="cancelled"]){grid-template-columns:repeat(5,minmax(0,1fr))}}
