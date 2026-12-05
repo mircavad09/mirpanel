@@ -1,3 +1,107 @@
 body{margin:0;background:#0c0d0f;color:#f2f2f2;font:14px/1.5 system-ui,sans-serif}.panel-page{max-width:1000px;padding:24px 16px 130px;margin:auto}.panel-page h1{font-size:25px}.panel-page h2{font-size:19px}.muted{color:#b6b8bd}.panel-card{padding:18px;border:1px solid #383b42;border-radius:16px;background:#17191d;display:grid;gap:14px;margin:16px 0}.panel-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.panel-page label{display:grid;gap:6px}.panel-page input,.panel-page select,.panel-page textarea{box-sizing:border-box;width:100%;min-width:0;min-height:44px;padding:10px;border-radius:10px;border:1px solid #51545b;background:#0c0d0f;color:#fff;font:inherit}.panel-page button,.panel-page .btn{min-height:44px;padding:10px 16px;border-radius:10px;border:1px solid #555;background:#282a30;color:white;font:inherit;cursor:pointer}.panel-page .primary{background:#ffd600;color:#171300;border-color:#ffd600;font-weight:700}.panel-page button:disabled{opacity:.45;cursor:not-allowed}.panel-page .wide{grid-column:1/-1}.panel-page strong.price{color:#ffd600;font-size:23px}.panel-page [role=alert]{color:#ffd380}.panel-page pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;margin:0}.panel-page .actions{display:flex;flex-wrap:wrap;gap:8px}.panel-page [hidden]{display:none!important}.panel-table{width:100%;border-collapse:collapse}.panel-table td,.panel-table th{padding:9px;border-bottom:1px solid #444;text-align:left;overflow-wrap:anywhere}.panel-list{max-height:500px;overflow:auto}.panel-page a{color:#ffde42}@media(max-width:560px){.panel-form{grid-template-columns:1fr}.panel-card{padding:12px}.panel-page{padding-inline:12px}.panel-table{font-size:12px}}
 
 .panel-page label:has(>input[type=checkbox]){display:flex;align-items:center;gap:10px;min-height:44px}.panel-page input[type=checkbox]{appearance:auto;width:20px;min-width:20px;height:20px;min-height:20px;padding:0;margin:0;accent-color:#ffd600}.panel-page .primary{grid-column:1/-1}
+
+/* Storefront-only selection layout. Admin catalog editor keeps its existing styles. */
+.panel-storefront{max-width:1440px;padding-top:28px}
+.panel-storefront *{box-sizing:border-box}
+.panel-storefront svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.panel-storefront h1,.panel-storefront h2,.panel-storefront h3,.panel-storefront p{margin-top:0}
+.panel-storefront h1{font-size:clamp(24px,3vw,32px);line-height:1.2;margin-bottom:10px}
+.panel-storefront h2{font-size:21px}
+.panel-storefront h3{font-size:15px}
+.panel-storefront .panel-intro{padding:24px;border:1px solid #33302a;border-radius:20px;background:linear-gradient(115deg,#26230f 0,#17181a 65%);margin-bottom:18px}
+.panel-eyebrow{font-size:11px;letter-spacing:.1em;color:#d6bd57;display:block;margin-bottom:10px}
+.panel-intro p{max-width:680px;margin-bottom:0}
+.panel-storefront button{transition:background .15s,border-color .15s;overflow-wrap:anywhere}
+.panel-storefront button:focus-visible,.panel-storefront summary:focus-visible{outline:2px solid #ffda32;outline-offset:3px}
+.panel-storefront button:hover{border-color:#8b7b35}
+.panel-storefront button[aria-pressed=true]{border-color:#ffd600;background:#292511;color:#ffe16b}
+.panel-storefront .panel-platforms{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-bottom:24px}
+.panel-storefront .panel-platforms button{min-width:0;background:#171819;border:1px solid #303135;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;padding:16px 10px;border-radius:16px;min-height:120px}
+.panel-storefront .panel-platforms button[aria-pressed=true]{border-color:#ffd600;box-shadow:inset 0 0 0 1px #ffd600;background:#242211}
+.panel-storefront small{color:#aeb0b7;font-size:12px;line-height:1.4}
+.panel-brand{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:10px;background:#ffffff08;color:#e4cc69;flex:none}
+.panel-brand svg{width:25px;height:25px}
+.panel-brand[data-brand=instagram]{color:#fb4c92}
+.panel-brand[data-brand=tiktok],.panel-brand[data-brand=x]{color:#f4f4f4}
+.panel-brand[data-brand=youtube]{color:#ff4848}
+.panel-brand[data-brand=telegram]{color:#42b6e8}
+.panel-brand[data-brand=facebook]{color:#6d9eff}
+.panel-storefront .panel-workspace{border:1px solid #353638;background:#171819;border-radius:20px;overflow:hidden;margin-bottom:30px;scroll-margin-top:160px}
+.panel-storefront .panel-form{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(300px,1fr);gap:0}
+.panel-choices,.panel-entry{min-width:0;padding:22px}
+.panel-storefront .panel-entry{border-left:1px solid #303135;display:flex;flex-direction:column;gap:12px;background:#141516}
+.panel-choices h2{display:flex;align-items:center;gap:10px;border-bottom:1px solid #303135;padding-bottom:14px;margin-bottom:20px}
+.panel-choices h3{margin:18px 0 10px}
+.panel-storefront .panel-categories{display:flex;flex-wrap:wrap;gap:7px}
+.panel-storefront .panel-categories button{display:flex;align-items:center;gap:6px;font-size:13px;padding:8px 10px;border-color:#3a3b3e;background:#1d1e20;max-width:100%;text-align:left}
+.panel-storefront .panel-filters{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.panel-storefront .panel-filters button{border-radius:30px;font-size:12px;padding:6px 11px;min-height:36px;background:#222326;border-color:#36373a}
+.panel-variants{display:grid;gap:9px}
+.panel-variant{border:1px solid #3a3b3e;border-radius:13px;overflow:hidden;min-width:0}
+.panel-storefront .panel-variant>button{width:100%;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;text-align:left;border:0;border-radius:0;background:#1e1f21;padding:14px;min-width:0}
+.panel-variant>button>span{overflow-wrap:anywhere;min-width:0}
+.panel-variant>button>strong{flex:none;text-align:right;color:#ffdd47;white-space:nowrap;font-size:16px}
+.panel-variant small{display:block;font-weight:400;font-size:11px}
+.panel-variant:has([aria-pressed=true]){border-color:#ffd600;box-shadow:inset 0 0 0 1px #ffd600}
+.panel-storefront .panel-variant>button[aria-pressed=true]{background:#292511}
+.panel-variant details{font-size:12px;color:#bfc1c6;border-top:1px solid #333438}
+.panel-variant summary{cursor:pointer;padding:8px 14px}
+.panel-variant details>div{padding:0 14px 10px;white-space:pre-wrap;overflow-wrap:anywhere}
+.panel-variant details p:last-child{margin-bottom:0}
+.panel-storefront .panel-choices>button{width:100%;margin-top:10px;background:#252629;border-color:#353638}
+.panel-entry>h3{margin:0;font-size:17px}
+.panel-entry>label{font-weight:600}
+.panel-entry>label :is(input,textarea){font-weight:400}
+.panel-entry input[type=number]{font-size:17px}
+.panel-entry .panel-presets{display:flex;flex-wrap:wrap;gap:6px}
+.panel-storefront .panel-presets button{min-height:36px;padding:6px 10px;background:#222326;font-size:12px}
+.panel-entry .muted{font-size:12px;margin:0}
+.panel-service-info{border-top:1px solid #303135;padding-top:12px;overflow-wrap:anywhere;white-space:pre-wrap;font-size:13px}
+.panel-service-info:empty{display:none}
+.panel-service-info p{margin:5px 0 0}
+.panel-total{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 0;border-top:1px solid #353638}
+.panel-storefront .panel-total .price{font-size:28px}
+.panel-storefront .panel-consent{font-size:13px;font-weight:400;border:1px solid #42402b;border-radius:10px;padding:10px;background:#252216;line-height:1.5}
+.panel-storefront .panel-entry .primary{width:100%;min-height:48px;background:linear-gradient(100deg,#ffe54c,#ffb800);border-color:#ffcf16;color:#171300}
+.panel-feedback{margin:0;overflow-wrap:anywhere}
+.panel-feedback:empty{display:none}
+.panel-storefront .panel-directory{margin:24px 0 32px}
+.panel-directory>h2{margin-bottom:6px}
+.panel-groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start}
+.panel-group{background:#171819;border:1px solid #303135;border-radius:17px;padding:14px;min-width:0}
+.panel-group h3{display:flex;align-items:center;gap:9px;margin:0 0 8px}
+.panel-storefront .panel-group h3>button{margin-left:auto;font-size:11px;background:none;border:0;padding:6px;color:#c1c3c9}
+.panel-storefront .panel-group>button{display:flex;align-items:center;gap:9px;width:100%;background:none;border:0;border-top:1px solid #303135;border-radius:0;text-align:left;padding:12px 0;min-width:0}
+.panel-category-label{flex:1;min-width:0}
+.panel-category-label strong{display:block;font-size:13px}
+.panel-category-label small,.panel-category-rate small{display:block}
+.panel-category-rate{text-align:right;flex:none}
+.panel-category-rate strong{font-size:13px;color:#eee}
+.panel-group>button>svg{width:16px;height:16px;color:#b4b4b8}
+.panel-storefront .panel-state{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:24px;max-width:760px}
+.panel-state svg{color:#ffda32;width:28px;height:28px}
+.panel-state h2,.panel-state p{margin:0}
+.panel-storefront #panelOrders .panel-card{padding:14px;gap:6px}
+.panel-storefront #panelOrders p{margin:0}
+.panel-storefront .panel-platforms button:disabled{opacity:.5}
+@media(max-width:1050px){.panel-groups{grid-template-columns:repeat(2,minmax(0,1fr))}
+.panel-storefront .panel-form{grid-template-columns:minmax(0,1.2fr) minmax(280px,1fr)}
+.panel-choices,.panel-entry{padding:16px}}
+@media(max-width:760px){.panel-storefront .panel-form{grid-template-columns:1fr}
+.panel-storefront .panel-entry{border-left:0;border-top:1px solid #303135}
+.panel-storefront .panel-platforms{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.panel-storefront .panel-platforms button{padding:12px 6px;min-height:112px;font-size:13px}
+.panel-storefront .panel-platforms small{font-size:11px}
+.panel-storefront .panel-intro{padding:18px}
+.panel-storefront .panel-groups{grid-template-columns:1fr}
+.panel-storefront .panel-variant>button{gap:8px;font-size:13px}
+.panel-storefront{padding-top:20px}
+.panel-storefront .panel-variant>button>strong{font-size:14px}
+.panel-storefront .panel-categories button{flex-grow:1}
+.panel-storefront .panel-workspace{border-radius:16px}
+.panel-storefront .panel-directory{margin-top:22px}}
+@media(prefers-reduced-motion:reduce){.panel-storefront *{scroll-behavior:auto!important;transition:none!important}}
+
+.panel-storefront :is(.panel-categories,.panel-filters) button[aria-pressed=true]{border-color:#c6a72b;background:#302a13;color:#ffe16b}
