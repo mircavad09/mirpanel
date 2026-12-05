@@ -192,7 +192,7 @@
     const tab = paymentState.orderQuery.tab;
     const idLookup = paymentState.orderMeta.appliedFilters?.exactSearch===true;
     const pending = tab === "pending" && !idLookup;
-    const expiring = tab === "expiring";
+    const expiring = tab === "expiring" && !idLookup;
     const deliveryQueue = pending && paymentState.pendingStage === "delivery";
     const expanded = paymentState.openOrders.get(order.id) ?? !matchMedia("(max-width:650px)").matches;
     const {fields,manage}=paymentState.permissions;
@@ -442,7 +442,7 @@
   }
 
   function renderBatchControls() {
-    const expiring = paymentState.orderQuery.tab === "expiring";
+    const expiring = paymentState.orderQuery.tab === "expiring" && !paymentState.orderMeta.appliedFilters?.exactSearch;
     const panel = $p("paymentExpiringBatch");
     panel?.toggleAttribute("hidden", !expiring);
     if (!expiring) return;

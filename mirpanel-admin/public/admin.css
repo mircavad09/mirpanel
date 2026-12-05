@@ -1733,3 +1733,4 @@ th {
 @media(max-width:650px){.paymentOrderFinance{padding:6px 12px}.paymentOrderFinance dl.paymentOrderMoney>div{padding:8px 0}.paymentOrderFinance .paymentOrderMoney dd{font-size:17px}}
 .paymentOrderAdminCard{container-type:inline-size}
 @container(max-width:650px){.paymentOrderCardDetails:not([hidden]){grid-template-columns:minmax(0,1fr)!important;gap:8px}.paymentOrderFinance{width:100%;box-sizing:border-box}}
+@media(min-width:1181px){.paymentOrderTabs:has([data-payment-order-tab="cancelled"]){grid-template-columns:repeat(5,minmax(0,1fr))}}

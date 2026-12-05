@@ -729,7 +729,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
           durations,
           methods: (methodRows.data || []).map((method) => ({ id: method.id, label: paymentMethodLabel(method) }))
         },
-        selection: filters.tab === "expiring" ? {
+        selection: filters.tab === "expiring" && !exactSearch ? {
           ids: matchedRows.map((item) => item.id),
           total: matchedRows.length
         } : { ids: [], total: 0 }
