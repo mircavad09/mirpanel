@@ -186,7 +186,7 @@ const DATA = {
       "seoRelatedKeywords": " Amazon Prime Video Azərbaycan, Prime Video qiyməti",
       "seoKeywords": "Prime Video almaq, Amazon Prime Video Azərbaycan, Prime Video qiyməti",
       "seoContent": "Amazon Prime Video film və serial izləmək üçün hesab təklifidir. Paket müddətini və qiymətini bu səhifədə seçin; bu məhsulu Amazon alış-veriş xidmətləri ilə eyniləşdirməyin.",
-      "seoUpdatedAt": "2026-11-22T15:22:01.159Z",
+      "seoUpdatedAt": "2026-12-05T11:23:07.738Z",
       "seoIndex": true,
       "includeInSitemap": true,
       "seoOgTitle": "Amazon Prime Video almaq | Qiymət və paketlər — MirPanel",
@@ -247,7 +247,7 @@ const DATA = {
           "pricingId": "6814465e-5ab7-43da-9e2b-56199661f001",
           "label": "1 ay",
           "months": 1,
-          "price": 2.89,
+          "price": 3.49,
           "regularPrice": 18
         },
         {
