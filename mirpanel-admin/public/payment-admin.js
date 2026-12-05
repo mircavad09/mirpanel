@@ -188,7 +188,7 @@
     return `<div class="paymentOrderArtwork" role="group" aria-label="Sifariş məhsulları">${units.map(line=>{const label=[line.title||'Məhsul',line.planName].filter(Boolean).join(' · ');let src='';try{const u=new URL(line.image||'', 'https://mirpanel.com/');if(line.image&&u.protocol==='https:'&&!u.username&&!u.password)src=u.href;}catch{}return `<figure class="paymentOrderArtworkUnit" tabindex="0" aria-label="${escp(label)}" title="${escp(label)}"><div class="paymentOrderArtworkFrame">${fallback}${src?`<img src="${escp(src)}" alt="" width="64" height="40" loading="lazy" decoding="async" referrerpolicy="no-referrer">`:''}</div></figure>`;}).join('')}${total>units.length?`<span class="paymentOrderArtworkMore" aria-label="Daha ${total-units.length} məhsul vahidi">+${total-units.length}</span>`:''}</div>`;
   }
   function orderCard(order) {
-    const finance=order.finance||{},cash=v=>Number.isSafeInteger(v)?(v/100).toFixed(2).replace('.',',')+' '+(!order.currency||order.currency==='AZN'?'₼':order.currency):'—';
+    const finance=order.finance||{},estimatedProfit=finance.profitKind==='estimated',displayProfit=estimatedProfit?finance.estimatedProfitCents:finance.profitCents,cash=v=>Number.isSafeInteger(v)?(v/100).toFixed(2).replace('.',',')+' '+(!order.currency||order.currency==='AZN'?'₼':order.currency):'—';
     const tab = paymentState.orderQuery.tab;
     const idLookup = paymentState.orderMeta.appliedFilters?.exactSearch===true;
     const pending = tab === "pending" && !idLookup;
@@ -228,8 +228,8 @@
       <section class="paymentOrderFinance" aria-label="Sifariş maliyyəsi"><dl class="paymentOrderMoney">${[
        ['Ödənilən məbləğ',cash(finance.saleCents),'sale',finance.saleCents==null?'Ödəniş hələ təsdiqlənməyib':''],
        ['Alış mayası',cash(finance.costCents),'cost',finance.costReason],
-       ['Komissiya',finance.feeState==='not_applicable'?'Tətbiq edilmir':cash(finance.feeCents),'fee',finance.feeReason],
-       ['Xalis qazanc',cash(finance.profitCents),finance.profitCents==null?'':finance.profitCents<0?'loss':'gain',finance.profitReason]
+       ['Komissiya',order.paymentSource==='wallet'?cash(0):finance.feeState==='not_applicable'?'Tətbiq edilmir':cash(finance.feeCents),'fee',order.paymentSource==='wallet'?'Balansla alış':finance.feeReason],
+       [estimatedProfit?'Təxmini qazanc':'Xalis qazanc',cash(displayProfit),displayProfit==null?'':displayProfit<0?'loss':'gain',estimatedProfit&&displayProfit!=null?'Təhvildən sonra dəqiqləşəcək':finance.profitReason]
       ].map(([label,value,cls,note])=>`<div class="orderMoney-${cls}"><dt>${label}</dt><dd>${escp(value)}</dd>${note?`<small>${escp(note)}</small>`:''}</div>`).join('')}</dl>
       ${manage&&order.paymentConfirmed&&(fullyDelivered||finance.costCents===null)?'<button class="btn paymentOrderCostButton" type="button" data-order-procurement-cost>'+(finance.costCents==null?'Mayanı qeyd et':'Mayanı düzəlt')+'</button>':''}
       <div class="paymentOrderActions">

@@ -1680,8 +1680,9 @@ th {
 @media(max-width:650px){.paymentOrderCardDetails:has(.paymentOrderActions>ul):not([hidden]){grid-template-columns:minmax(0,1fr)}}
 
 /* Order identity and finance share available space; scoped to order cards. */
-.paymentOrderCardDetails:not([hidden]),.paymentOrderCardDetails:has(.paymentOrderActions>ul):not([hidden]){grid-template-columns:minmax(0,1fr) 360px;gap:14px;padding:10px 12px;align-items:start}
+.paymentOrderCardDetails:not([hidden]),.paymentOrderCardDetails:has(.paymentOrderActions>ul):not([hidden]){grid-template-columns:minmax(0,460px) 360px;gap:24px;padding:10px 12px;align-items:start;justify-content:start}
 .paymentOrderCardDetails>dl>div{grid-template-columns:105px minmax(0,1fr)}
+.paymentOrderCardDetails>dl dd{overflow-wrap:anywhere;min-width:0}
 .paymentOrderCardDetails>dl>div:has(.paymentOrderArtwork){grid-template-columns:80px minmax(0,1fr)}
 .paymentOrderCardDetails>dl>div:has(.paymentOrderArtwork) dt>span{display:none}
 .paymentOrderCardDetails .paymentOrderArtwork{max-width:76px;margin:0}.paymentOrderCardDetails .paymentOrderArtworkUnit{max-width:76px;flex-basis:76px}
