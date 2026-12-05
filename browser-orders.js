@@ -457,7 +457,7 @@ function netflixScreen(animation,create){
   const payment=o.payment?.state;
   if(payment==='expired'&&o.paymentConfirmed!==true)return {state:'expired',label:'Keçidin müddəti bitib'};
   const exceptional=['expired','failed','cancelled','returned','abandoned','held','excess'].includes(payment)||o.fulfillmentHold||o.cancellation?.full||['failed','cancelled','canceled','rejected','expired','refunded','returned'].includes(o.status);
-  if(exceptional){const state=o.fulfillmentHold?'held':['failed','cancelled','returned','abandoned','held','excess'].includes(payment)?payment:o.cancellation?.full?'cancelled':o.status;return {state,label:payment===state&&o.payment?.label||({failed:'Uğursuz',refunded:'Geri qaytarılıb',returned:'Geri qaytarılıb',canceled:'Ləğv edildi',held:'Ləğv müraciəti — təhvil dayandırılıb'}[state])||statuses[state]||'Status məlum deyil'};}
+  if(exceptional){const state=o.fulfillmentHold?'held':['failed','cancelled','returned','abandoned','held','excess'].includes(payment)?payment:o.cancellation?.full?'cancelled':o.status;return {state,label:o.cancellation?.mode==='completed_refund'&&o.cancellation?.full?'Ləğv edilib — MirPanel balansına qaytarılıb':payment===state&&o.payment?.label||({failed:'Uğursuz',refunded:'Geri qaytarılıb',returned:'Geri qaytarılıb',canceled:'Ləğv edildi',held:'Ləğv müraciəti — təhvil dayandırılıb'}[state])||statuses[state]||'Status məlum deyil'};}
   const unpaid=o.paymentConfirmed===false||o.paymentState&&o.paymentState!=='paid'||payment&&payment!=='paid';
   // Non-card orders use the server's owner-scoped preparing/completed projection.
   const paid=!unpaid&&(o.paymentConfirmed===true||o.paymentState==='paid'||payment==='paid'||['preparing','completed','approved'].includes(o.status));
