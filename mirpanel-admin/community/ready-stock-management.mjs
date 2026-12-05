@@ -46,7 +46,8 @@ export async function readyAccountList(db,security,catalog,{productIds=null}={})
  if(!await managementInstalled(db))return [];
  const rows=(await db.query(`select u.*,m.revision,m.assignment_id,m.user_id,m.paid_until::text,m.assigned_at,
   coalesce(m.user_id,o.user_id) customer_id,coalesce(m.assigned_at,d.delivered_at) linked_at,
-  person.name customer_name,n.member_number,orders.order_code::text order_code
+  person.name customer_name,n.member_number,orders.order_code::text order_code,
+  (orders.fulfillment_cancellation->>'mode'='completed_refund' and exists(select 1 from jsonb_array_elements(coalesce(orders.fulfillment_cancellation->'lines','[]'::jsonb)) x where (x->>'index')::int=d.line_index and (x->>'quantity')::int>0)) review_required
   from ${U} u left join ${T} m on m.unit_id=u.id
   left join mirpanel_community.customer_order_deliveries d on d.id=u.delivery_id
   left join mirpanel_community.community_order_owners o on o.order_id=d.order_id
@@ -59,7 +60,7 @@ export async function readyAccountList(db,security,catalog,{productIds=null}={})
   return {id:row.id,productId:row.product_id,planKey:row.plan_key,planSignature:row.plan_signature,...readyAccountPackage(catalog,row),
    createdAt:row.created_at??null,orderCode:row.order_code||null,email:data.account?.email||'',structured:!!data.account,status:sold?'sold':'ready',revision:row.revision||0,
    customer:sold?{name:row.customer_name||'Müştəri',id:row.member_number,assignedAt:row.linked_at}:null,
-   paidUntil:row.paid_until,editable:true,assigned:sold,packageAvailable:!!(p&&match)};
+   paidUntil:row.paid_until,editable:true,assigned:sold,reviewRequired:row.review_required===true,packageAvailable:!!(p&&match)};
  });
 }
 export async function manageReadyAccount(pool,security,catalog,actor,input){

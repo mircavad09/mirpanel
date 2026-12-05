@@ -1,0 +1,82 @@
+import {createHash} from 'node:crypto';
+import {deliveryLines,deliveryRecords} from './order-delivery.mjs';
+import {moneyCents} from '../admin-order-presentation.mjs';
+import {postLedger} from '../shop.mjs';
+const fail=(message,status=409)=>Object.assign(Error(message),{status});
+const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
+const requestId=token=>token.slice(0,8)+'-'+token.slice(8,12)+'-4'+token.slice(13,16)+'-a'+token.slice(17,20)+'-'+token.slice(20,32);
+
+// Pure integer allocation of the historical discounted paid total. No catalogue reads.
+export function refundableLines(order,previous,total){
+ const original=deliveryLines(order),lines=original.length===1?original.map(l=>({...l,unitCents:1})):original,weight=lines.reduce((n,l)=>n+l.unitCents*l.quantity,0);
+ if(!Number.isSafeInteger(total)||total<=0||!Number.isSafeInteger(weight)||weight<=0||lines.some(l=>!Number.isSafeInteger(l.unitCents)||l.unitCents<0||!Number.isSafeInteger(l.quantity)||l.quantity<1))throw fail('Sifariş vaxtının məbləğ və miqdar nüsxəsi təsdiqlənmədi.');
+ let prefix=0;return lines.map((l,index)=>{
+  const end=prefix+l.unitCents*l.quantity,cents=Number(BigInt(end)*BigInt(total)/BigInt(weight)-BigInt(prefix)*BigInt(total)/BigInt(weight));prefix=end;
+  const prior=previous?.lines?.find(x=>x.index===index),refundedQuantity=prior?.quantity||0,refundedCents=prior?.cents||0;
+  if(!Number.isSafeInteger(refundedQuantity)||refundedQuantity<0||refundedQuantity>l.quantity||!Number.isSafeInteger(refundedCents)||refundedCents<0||refundedCents>cents)throw fail('Əvvəlki qaytarmanın məhsul üzrə bölgüsü yoxlanmalıdır.');
+  return {index,title:l.title,plan:l.planName,quantity:l.quantity,remainingQuantity:l.quantity-refundedQuantity,paidCents:cents,refundedCents,remainingCents:cents-refundedCents};
+ });
+}
+export async function refundCompletedOrder(pool,actor,id,input=null){
+ const c=await pool.connect();try{
+  await c.query('begin');await c.query("set local lock_timeout='5s'");
+  if(input)await c.query('select pg_advisory_xact_lock(714025001)');
+  const o=(await c.query(`select o.*,l.user_id from public.payment_orders o join mirpanel_community.community_order_owners l on l.order_id=o.id where o.id=$1 for update of o`,[id])).rows[0];
+  if(!o)throw fail('Sifariş tapılmadı.',404);
+  const old=o.fulfillment_cancellation,events=old?.events||[];
+  const replay=events.find(e=>e.previewToken===input?.previewToken);
+  if(replay){await c.query('commit');return {ok:true,idempotent:true,refundCents:replay.refundCents,ledgerId:replay.ledgerId};}
+  if(old?.full||o.status==='cancelled')throw fail('Sifariş artıq tam ləğv edilib. Yenidən qaytarma açılmır.');
+  if(old&&old.mode!=='completed_refund')throw fail('Bu sifarişdə əvvəlki təhvil ləğvi var. Faktiki xərc və məhsul bölgüsü ayrıca uzlaşdırılmalıdır.');
+  if(!o.payment_confirmed&&!['approved','completed'].includes(o.status)||['rejected','expired'].includes(o.status)||o.currency!=='AZN'||o.checkout_snapshot?.tokenPurchaseCount)throw fail('Yalnız ödənişi təsdiqlənmiş məhsul sifarişi qaytarıla bilər.');
+  const total=moneyCents(o.amount),records=await deliveryRecords(c,[id]),items=deliveryLines(o);
+  const complete=items.every((l,i)=>records.filter(r=>r.line_index===i).reduce((n,r)=>n+r.quantity,0)+(old?.mode==='completed_refund'?0:old?.lines?.find(x=>x.index===i)?.quantity||0)>=l.quantity);
+  if(!complete&&!(['approved','completed'].includes(o.status)&&o.completed_at&&!records.length))throw fail('Sifarişin tam təhvil verilməsi təsdiqlənmədi. Təhvili qalan sifariş üçün mövcud ləğv əməliyyatını istifadə edin.');
+  let bankRefund=0;
+  const tables=(await c.query("select to_regclass('mirpanel_community.topup_finance_facts') facts,to_regclass('mirpanel_community.api_dispatches') dispatches,to_regclass('mirpanel_community.epinby_order_units') units,to_regclass('mirpanel_community.netflix_room_units') rooms")).rows[0];
+  if(o.payment_source==='epoint'){
+   const p=(await c.query(`select p.*,q.result_status,q.candidate_transaction,q.purpose,q.cents request_cents,q.user_id request_user,q.method request_method from mirpanel_community.epoint_purchases p join mirpanel_community.epoint_checkout_requests q on q.id=p.id where p.order_id=$1 for update of p,q`,[id])).rows[0];
+   if(tables.facts&&p)bankRefund=Number((await c.query("select coalesce(sum(cents),0)::text cents from mirpanel_community.topup_finance_facts where source='epoint' and operation_id in($1,$2) and kind='refund'",[p.id,id])).rows[0].cents);
+   if(!p||!o.payment_confirmed||!p.paid_at||!p.transaction||p.user_id!==o.user_id||p.request_user!==o.user_id||p.purpose!=='purchase'||p.request_method!==p.method||Number(p.cents)!==total||Number(p.request_cents)!==total||p.candidate_transaction!==p.transaction||!(p.result_status==='success'||p.result_status==='returned'&&bankRefund>0))throw fail('Provayderdə faktiki uğurlu ödəniş və sifariş əlaqəsi təsdiqlənmədi.');
+   if((p.result_status==='returned'||o.checkout_snapshot?.epointPayment?.providerStatus==='returned')&&!bankRefund)throw fail('Bank qaytarmasının dəqiq məbləği təsdiqlənməyib. İkiqat qaytarmanın qarşısı üçün əvvəl uzlaşdırın.');
+  }else if(o.payment_source==='wallet'){
+   const debit=(await c.query(`select w.cents,s.total_cents,(select sum(l.unit_cents) from mirpanel_community.shop_lines l where l.checkout_id=s.id and l.order_id=$1) order_cents from mirpanel_community.shop_checkouts s join mirpanel_community.wallet_ledger w on w.request_id=s.id and w.user_id=s.user_id and w.actor_id=s.user_id and w.kind='purchase_debit' where s.id::text=$2 and s.user_id=$3 and s.mode='wallet' and s.state='submitted'`,[id,o.checkout_snapshot?.cartGroupId||'',o.user_id])).rows[0];
+   if(!debit||-Number(debit.cents)!==Number(debit.total_cents)||Number(debit.order_cents)!==total)throw fail('Sifariş üzrə faktiki balans silinməsi təsdiqlənmədi.');
+  }else if(o.payment_source!=='card'||!(o.approved_at||o.payment_confirmed)&&!o.completed_at)throw fail('Ödənişin təsdiq qeydi tapılmadı.');
+  const credits=(await c.query(`select id::text,request_id,cents from mirpanel_community.wallet_ledger where user_id=$1 and kind='purchase_refund' and (request_id=$2 or request_id=any($3::uuid[]))`,[o.user_id,id,events.map(e=>e.requestId)])).rows;
+  const previousWallet=credits.reduce((n,r)=>n+Number(r.cents),0),recorded=Number((await c.query('select cents from mirpanel_community.community_refunds where order_id=$1',[id])).rows[0]?.cents||0);
+  if(previousWallet!==recorded||previousWallet!==(old?.refundStatus==='wallet_refunded'?old.refundCents:0))throw fail('Əvvəlki qaytarma ilə balans jurnalı uyğun deyil. Əvvəl uzlaşdırın.');
+  if(!Number.isSafeInteger(bankRefund)||bankRefund<0||previousWallet+bankRefund>=total)throw fail('Sifarişin ödənilmiş məbləği artıq qaytarılıb.');
+  if(bankRefund&&items.length>1)throw fail('Əvvəlki bank qaytarmasının məhsullar üzrə bölgüsü yoxdur. Əvvəl bölgünü təsdiqləyin.');
+  const lines=refundableLines(o,old,total);if(bankRefund){lines[0].refundedCents+=bankRefund;lines[0].remainingCents-=bankRefund;}
+  if(tables.dispatches){const jobs=(await c.query('select state,external_id from mirpanel_community.api_dispatches where order_id=$1 for update nowait',[id])).rows;if(jobs.some(j=>!['completed','delivered','failed','skipped'].includes(j.state)))throw fail('Təchizatçı işi hələ icradadır və ya nəticəsi qeyri-müəyyəndir. Əvvəl nəticəni yoxlayın.');}
+  if(tables.units&&(await c.query("select 1 from mirpanel_community.epinby_order_units u join mirpanel_community.api_dispatches d on d.id=u.dispatch_id where d.order_id=$1 and u.state not in('delivered','failed','skipped')",[id])).rowCount)throw fail('Epinby nəticəsi qeyri-müəyyəndir. Avtomatik qaytarma aparılmadı.');
+  const preview={orderCode:o.order_code,paidCents:total,previousRefundCents:previousWallet+bankRefund,previousWalletCents:previousWallet,bankRefundCents:bankRefund,availableCents:total-previousWallet-bankRefund,lines};
+  if(!input){await c.query('commit');return preview;}
+  const reason=typeof input.reason==='string'?input.reason.trim():'';
+  if(input.quote!==true&&(!reason||reason.length>1000))throw fail('Ləğv səbəbini yazın (ən çox 1000 simvol).',400);
+  if(!Array.isArray(input.lines)||!input.lines.length||input.lines.length>lines.length)throw fail('Məhsul və miqdarı seçin.',400);
+  const seen=new Set(),selected=input.lines.map(s=>{const l=lines[s.index];if(!Number.isSafeInteger(s.index)||!l||seen.has(s.index)||!Number.isSafeInteger(s.quantity)||s.quantity<1||s.quantity>l.remainingQuantity)throw fail('Seçilmiş məhsul və miqdar dəyişib.',400);seen.add(s.index);return {index:s.index,quantity:s.quantity,cents:Number(BigInt(l.remainingCents)*BigInt(s.quantity)/BigInt(l.remainingQuantity))};}).sort((a,b)=>a.index-b.index);
+  const refundCents=selected.reduce((n,l)=>n+l.cents,0);
+  if(!Number.isSafeInteger(refundCents)||refundCents<=0||refundCents>preview.availableCents)throw fail('Qaytarılacaq məbləğ düzgün deyil.');
+  const previewToken=hash({id,total,previousWallet,bankRefund,old:old||null,selected});
+  // Quote a selected subset without writing. The final POST must echo its token.
+  if(input.quote===true){await c.query('commit');return {...preview,selected,refundCents,previewToken};}
+  if(input.previewToken!==previewToken)throw fail('Sifariş və ya qaytarma məbləği dəyişib. Yenidən yoxlayıb təsdiqləyin.');
+  // The first credit uses the existing order refund key. The legacy wallet
+  // status trigger therefore observes this credit instead of issuing another.
+  // Further explicit partial refunds have independent, durable operation keys.
+  const key=events.length?requestId(previewToken):id,ledger=await postLedger(c,{actor:o.user_id,user:o.user_id,key,cents:refundCents,kind:'purchase_refund',reason:'Sifariş №'+o.order_code+' — admin ləğvi, MirPanel balansına qaytarma'});
+  const merged=lines.map(l=>{const s=selected.find(x=>x.index===l.index),prior=old?.lines?.find(x=>x.index===l.index);return {index:l.index,quantity:(prior?.quantity||0)+(s?.quantity||0),cents:(prior?.cents||0)+(s?.cents||0)};}).filter(l=>l.quantity);
+  const full=merged.every((l)=>l.quantity===items[l.index].quantity)&&merged.length===items.length;
+  const at=new Date().toISOString(),event={previewToken,requestId:key,ledgerId:ledger.id,refundCents,reason,lines:selected,actor,at,full,previousStatus:o.status,newStatus:full?'cancelled':o.status};
+  const cancellation={...old,mode:'completed_refund',retainDeliveredCost:true,full,source:'admin',reasonCode:'completed_order_refunded',reason,at,refundStatus:'wallet_refunded',refundCents:previousWallet+refundCents,lines:merged,events:[...events,event]};
+  await c.query('insert into mirpanel_community.community_refunds(order_id,cents) values($1,$2) on conflict(order_id) do update set cents=excluded.cents',[id,previousWallet+refundCents]);
+  await c.query("update public.payment_orders set fulfillment_cancellation=$2,status=case when $3 then 'cancelled' else status end,updated_at=clock_timestamp() where id=$1",[id,cancellation,full]);
+  // Retain all assignments/deliveries. A cancelled account is NEVER freed to sell.
+  if(tables.rooms&&(await c.query("select 1 from information_schema.columns where table_schema='mirpanel_community' and table_name='netflix_room_units' and column_name='availability'")).rowCount)await c.query("update mirpanel_community.netflix_room_units set availability='review' where delivery_id in(select id from mirpanel_community.customer_order_deliveries where order_id=$1 and line_index=any($2::int[]))",[id,selected.map(l=>l.index)]);
+  await c.query("insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('admin',$1,'order.completed_refunded','order',$2,$3)",[actor,id,{...event,destination:'mirpanel_wallet',bankRefund:false}]);
+  await c.query("insert into mirpanel_community.customer_order_mail(event_key,order_id) values($1,$2) on conflict do nothing",['cancellation:'+id+':'+previewToken,id]);
+  await c.query('commit');return {ok:true,refundCents,ledgerId:ledger.id,full};
+ }catch(e){await c.query('rollback');if(e.code==='55P03')throw fail('Sifariş hazırda başqa əməliyyatda yoxlanılır. Yenidən cəhd edin.');throw e;}finally{c.release();}
+}

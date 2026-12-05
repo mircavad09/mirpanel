@@ -58,7 +58,7 @@ export async function electronicOperations(c,filter){
   coalesce(sum(cents) filter(where kind='fee_refund'),0)::text fee_refund_cents,string_agg(evidence,'; ' order by occurred_at) evidence
   from ${S}topup_finance_facts f where f.source=o.source and f.operation_id=o.id) f on true
  left join ${S}payment_fee_snapshots fee on fee.operation_id=o.id
- left join lateral(select sum(l.cents) cents from ${S}wallet_ledger l where o.purpose='purchase' and l.request_id=o.order_id and l.user_id=o.user_id and l.kind='purchase_refund' and l.cents>0) w on true
+ left join lateral(select sum(l.cents) cents from ${S}wallet_ledger l where o.purpose='purchase' and (l.request_id=o.order_id or exists(select 1 from public.payment_orders po cross join lateral jsonb_array_elements(coalesce(po.fulfillment_cancellation->'events','[]'::jsonb)) e where po.id=o.order_id and e->>'requestId'=l.request_id::text)) and l.user_id=o.user_id and l.kind='purchase_refund' and l.cents>0) w on true
  left join (select distinct on(entity_id) entity_id,metadata,created_at from public.payment_audit_log where action='report.provider_status_observed' and entity_type='epoint_payment' order by entity_id,created_at desc,id desc) obs
   on obs.entity_id=o.id::text and obs.metadata->>'transaction'=o.provider_transaction and (obs.metadata->>'cents')=o.gross_cents::text
  left join (select distinct on(entity_id) entity_id,metadata from public.payment_audit_log where action='payment.widget_issue' order by entity_id,created_at desc,id desc) widget on widget.entity_id=o.id::text

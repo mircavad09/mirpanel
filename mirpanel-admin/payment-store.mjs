@@ -687,7 +687,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
             currency: order.currency,
             status: order.payment_source==='epoint'&&!order.payment_confirmed&&['failed','error','returned'].includes(order.checkout_snapshot?.epointPayment?.providerStatus)?order.checkout_snapshot.epointPayment.cancelled?'cancelled':'rejected':order.status==='cancelled' ? 'cancelled' : order.fulfillment_cancellation ? 'partial_cancelled'
               : completedView||report||displayedCompletions.has(order.id) ? 'completed' : adminOrderStatus(order.status, reservation.status),
-            ...(order.fulfillment_cancellation ? {cancellation:{lines:order.fulfillment_cancellation.lines,refundStatus:order.fulfillment_cancellation.refundStatus,refundCents:order.fulfillment_cancellation.refundCents,reason:order.fulfillment_cancellation.reason}} : {}),
+            ...(order.fulfillment_cancellation ? {cancellation:{mode:order.fulfillment_cancellation.mode,full:order.fulfillment_cancellation.full,lines:order.fulfillment_cancellation.lines,refundStatus:order.fulfillment_cancellation.refundStatus,refundCents:order.fulfillment_cancellation.refundCents,reason:order.fulfillment_cancellation.reason}} : {}),
             reservationStatus: reservation.status || "",
             createdAt: order.created_at,
             completedAt: report?.completed_at || order.fulfillment_cancellation?.at || displayedCompletions.get(order.id) || order.completed_at || order.approved_at || (completedView&&order.payment_confirmed ? order.created_at : adminOrderStatus(order.status, reservation.status) === "completed" ? order.updated_at : null),

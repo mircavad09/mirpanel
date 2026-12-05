@@ -246,7 +246,8 @@ export function queueFulfillmentCancellation(c,orderId){
 const orderDate=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',year:'numeric',month:'2-digit',day:'2-digit'});
 function cancellationMail(job,o,origin){
  const code=String(o.order_code);if(!orderCodeValid(code))throw Error('INVALID_ORDER_CODE');
- const cancellation=o.fulfillment_cancellation;
+ const savedCancellation=o.fulfillment_cancellation,event=savedCancellation?.events?.find(e=>job.event_key.endsWith(':'+e.previewToken));
+ const cancellation=event?{...savedCancellation,...event}:savedCancellation;
  const url=new URL('/profil?tab=sifarislerim&order='+encodeURIComponent(code),origin).href;
  const title=cancellation.full?'Sifarişiniz ləğv olundu':'Sifarişiniz qismən ləğv olundu';
  const date=orderDate.format(new Date(o.created_at)).replaceAll('/','.');
