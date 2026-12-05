@@ -12,6 +12,8 @@ for(const status of ['cancelled','rejected','expired','partial_cancelled'])asser
 assert.equal(orderFinance({...row,fulfillment_cancellation:{refundCents:100}}).estimatedProfitCents,null);
 assert.equal(orderFinance(row,undefined,{completed:true}).estimatedProfitCents,null);
 assert.equal(orderFinance({...row,completed_at:'2026-12-06T01:00:00Z'}).profitKind,'net');
+for(const status of ['pending','reviewing']){const v=orderFinance({...row,status,completed_at:'2026-12-06T01:00:00Z'},undefined,{awaitingDelivery:true});assert.equal(v.estimatedProfitCents,165);assert.equal(v.profitKind,'estimated');}
+assert.equal(orderFinance({...row,status:'cancelled'},undefined,{awaitingDelivery:true}).estimatedProfitCents,null);
 const report={cost_price_snapshot:'3.84',sale_price_snapshot:'5.49',profit_snapshot:'1.65',estimated_cost:false};
 assert.equal(orderFinance({...row,status:'completed'},report).profitCents,165);
 assert.equal(orderFinance({...row,status:'completed'},{...report,estimated_cost:true}).profitCents,null);

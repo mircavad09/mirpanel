@@ -676,7 +676,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
             planName: order.plan_name,
             quantity: order.quantity,
             amount: Number(order.amount),
-            finance:orderFinance(order,report,{completed:displayedCompletions.has(order.id)}),
+            finance:orderFinance(order,report,{completed:displayedCompletions.has(order.id),awaitingDelivery:deliveryQueue}),
             salePriceSnapshot: order.sale_price_snapshot === null ? Number(order.amount) : Number(order.sale_price_snapshot),
             costPriceSnapshot: order.cost_price_snapshot === null ? null : Number(order.cost_price_snapshot),
             profitSnapshot: order.profit_snapshot === null ? null : Number(order.profit_snapshot),

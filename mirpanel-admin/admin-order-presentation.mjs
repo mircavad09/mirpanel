@@ -7,7 +7,7 @@ export function moneyCents(v){
  const n=BigInt(m[2])*100n+BigInt((m[3]||'').padEnd(2,'0')),value=Number(m[1]?-n:n);
  return Number.isSafeInteger(value)?value:null;
 }
-export function orderFinance(order,report,{completed=false}={}){
+export function orderFinance(order,report,{completed=false,awaitingDelivery=false}={}){
  const confirmed=order.payment_confirmed===true||order.payment_source!=='epoint'&&['approved','completed'].includes(order.status);
  const payment=(report?.checkout_snapshot||order.checkout_snapshot)?.epointPayment;
  const sale=confirmed?moneyCents(order.amount):null;
@@ -21,8 +21,8 @@ export function orderFinance(order,report,{completed=false}={}){
  const revenue=moneyCents(report?.sale_price_snapshot??order.sale_price_snapshot??order.amount);
  const reconciled=recordedProfit!==null&&revenue!==null&&cost!==null&&fee!==null&&recordedProfit===revenue-cost-fee;
  const profit=confirmed&&cost!==null&&!estimated&&fee!==null&&reconciled?recordedProfit:null;
- const delivered=completed||order.status==='completed'||!!order.completed_at;
- const canEstimate=confirmed&&!delivered&&!order.fulfillment_cancellation&&['approved','preparing'].includes(order.status);
+ const delivered=completed||!awaitingDelivery&&(order.status==='completed'||!!order.completed_at);
+ const canEstimate=confirmed&&!delivered&&!order.fulfillment_cancellation&&(awaitingDelivery||['approved','preparing'].includes(order.status))&&!['cancelled','rejected','expired'].includes(order.status);
  const estimatedProfit=canEstimate&&sale!==null&&cost!==null&&cost>=0&&fee!==null&&fee>=0&&Number.isSafeInteger(sale-cost-fee)?sale-cost-fee:null;
  const costReason=cost===null?(confirmed&&!report?'Alış tamamlandıqdan sonra maya dəqiqləşəcək':'Bu sifarişin faktiki alış maya qeydi tapılmadı'):estimated?'Təxmini maya — faktiki alış xərci hələ təsdiqlənməyib':'';
  const feeReason=feeState==='not_applicable'?(order.payment_source==='wallet'?'Balansla alış':'Əl ilə köçürmə — bu sifarişdə ayrıca onlayn komissiya yoxdur'):fee===null?(confirmed?'Bu ödənişin komissiya qeydi tapılmadı':'Ödəniş təsdiqləndikdən sonra dəqiqləşəcək'):'';
