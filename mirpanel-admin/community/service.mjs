@@ -206,6 +206,10 @@ return {async readyDeliverySnapshot(catalog){if(deliveryPending)return deliveryP
   catch(e){if(e.code==='EMAIL_NOT_VERIFIED')return json(res,409,{error:e.message,code:e.code}),true;throw e;}
  }
  if(publicEnabled&&route==='/canli-destek'){html(res,'<!doctype html><html lang="az"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MirPanel canlı dəstək · Əməkdaş</title><link rel="stylesheet" href="/community-assets/private-support.css?v=support-admin-20261128"><body class="private-support-page"><main id="communityApp" class="private-support-staff"><h1>Canlı dəstək</h1><a href="/isci">İşçi panelinə qayıt</a><a href="/hesab">Öz hesabımla daxil ol</a><section id="privateSupportStaff"></section></main><script type="module" src="/community-assets/private-support-staff.js?v=support-outbox-20261201"></script></body></html>');return true;}
+ if(publicEnabled&&route==='/api/community/support/availability'&&req.method==='GET'){
+  res.setHeader('Cache-Control','no-store');
+  json(res,200,{online:supportEvents.operatorOnline});return true;
+ }
  if(publicEnabled&&route.startsWith('/api/community/support/')){
   const session=await auth.api.getSession({headers:fromNodeHeaders(req.headers)}),user=session?.user,action=route.slice('/api/community/support/'.length),query=Object.fromEntries(u.searchParams);
   if(!['GET','POST'].includes(req.method))return json(res,405,{error:'Yalnız GET və POST.'}),true;
