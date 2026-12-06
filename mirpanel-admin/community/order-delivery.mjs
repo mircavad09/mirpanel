@@ -63,7 +63,7 @@ export async function recordDelivery(c,security,actor,orderId,id,line,quantity,m
  select id,line_index,quantity from delivered`,[id,orderId,line,quantity,cipher,actor])).rows[0];
  return record;
 }
-export async function adminPendingDeliveries(pool,ids,{progress=false,allPending=false}={}){
+export async function adminPendingDeliveries(pool,ids,{progress=false,allPending=false,confirmedOnly=false}={}){
  if(ids && !ids.length)return [];
  if(!(await pool.query("select to_regclass('mirpanel_community.customer_order_deliveries') as name")).rows[0]?.name)throw fail(503,'Təhvil məlumatı hazırda əlçatan deyil.');
  // Legacy card approval filled completed_at without tracking customer delivery.
@@ -77,6 +77,7 @@ export async function adminPendingDeliveries(pool,ids,{progress=false,allPending
    where o.status in ('approved','reviewing','new_receipt_requested')
    and to_jsonb(o)->>'fulfillment_cancellation' is null
    and (o.payment_confirmed is true or o.status='approved')
+   ${confirmedOnly?'and o.payment_confirmed is true':''}
    ${ids?'and o.id=any($1::uuid[])':''}
    and (o.payment_confirmed is true
      or (o.completed_at is null and exists(select 1 from ${M} m where m.event_key='payment:'||o.id::text))

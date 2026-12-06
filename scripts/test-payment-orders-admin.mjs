@@ -101,7 +101,7 @@ const reportMigration = read("supabase/migrations/202608100001_calendar_reports_
 assert.ok(store.includes('adminListWindow(listedRows,'),'server uses ID-anchored page window');
 assert.ok(store.includes('matchingQuery(select, {}, pageIds).in("id", pageIds)'),'only the anchored page IDs are fetched');
 assert.ok(store.includes('.select(columns, options)'), 'Shared matching query must forward the exact-count option');
-assert.ok(store.includes('const pageIds = view.rows.map'), "Səhifələmə serverdə sabit ID pəncərəsindən işləməlidir");
+assert.ok(store.includes('const pageIds = fast ? fast.ids : view.rows.map'), "Səhifələmə serverdə sabit ID pəncərəsindən işləməlidir");
 assert.ok(store.includes('query.is("contacted_at", null)'));
 assert.ok(store.includes('rpc("mark_payment_order_contacted"'));
 assert.ok(store.includes("contactExpiringOrders"), "Toplu əməliyyat mövcud fərdi auditli contacted RPC-sini istifadə etməlidir");
@@ -117,7 +117,7 @@ assert.ok(api.includes('/api/admin/payment-orders/batch-contacted'));
 assert.ok(api.includes('(catalog.products || [])') && api.includes('product.active !== false'), "Məhsul filtri aktiv kataloqdan gəlməlidir");
 assert.ok(api.includes("validatePaymentNumber"));
 for (const [tab, label] of [["pending", "Gözləyən sifarişlər"], ["today", "Bu gün tamamlananlar"], ["all", "Ümumi sifarişlər"], ["expiring", "Bitən məhsullar"]]) {
-  assert.ok(cms.includes(`data-payment-order-tab=\"${tab}\"`), `${label} əsas tabı qorunmalıdır`);
+  assert.ok(cms.includes(`orderTab(\'${tab}\',\'${label}\'`), `${label} əsas tabı qorunmalıdır`);
 }
 assert.match(cms, /id="paymentMonthlyReports"[^>]*hidden/);
 assert.ok(admin.includes('["today", "all"].includes(tab)'), "Hesab kartları Bu gün və Ümumi sifarişlərdə görünməlidir");

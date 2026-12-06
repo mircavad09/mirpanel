@@ -95,8 +95,8 @@
     }
     return `<label class="${full.trim()}">${esc(label)}<input data-cms="${esc(path)}" type="${esc(type)}"${options.min !== undefined ? ` min="${options.min}"` : ""}${options.max !== undefined ? ` max="${options.max}"` : ""}></label>`;
   }
-  function panel(title, description, body) {
-    return `<div class="panel editorPanel cmsPanel"><div class="panelHead"><div><h2>${esc(title)}</h2><p>${esc(description)}</p></div></div>${body}</div>`;
+  function panel(title, description, body, icon='') {
+    return `<div class="panel editorPanel cmsPanel"><div class="panelHead"><div><h2>${icon?`<span class="paymentOrderHeading">${icon} ${esc(title)}</span>`:esc(title)}</h2><p>${esc(description)}</p></div></div>${body}</div>`;
   }
   function createView(id, html) {
     let view = el(`${id}View`);
@@ -206,22 +206,22 @@
     <div id="paymentCostsList" class="paymentCostsList" aria-live="polite"></div>
     <details class="paymentBackfillPanel"><summary>Köhnə sifarişlərin maya snapshot-u</summary><p>Maya məhsul və plan üzrə bərpa edilir. Tarixi maya yoxdursa, cari dəyərlə hesablanan sifariş təxmini kimi işarələnir.</p><div class="paymentOrderActions"><button class="btn" type="button" id="paymentCostBackfillPreview">Preview yarat</button><button class="btn primary" type="button" id="paymentCostBackfillApply" disabled>Təsdiqlə və tətbiq et</button></div><div id="paymentCostBackfillResult" class="paymentOrdersStatus" aria-live="polite"></div></details>`));
     createView("readyStock", panel("Hazır hesab stoku", "Müştəri sifarişləri üçün hazır təhvil mətnlərini və satış stokunu idarə edin.", '<div id="readyStockHost"></div>'));
-    createView("paymentOrders", panel("Sifarişlər", "Gözləyən sifarişləri yoxlayın, tamamlanmış satış tarixçəsini və müddəti bitən məhsulları izləyin.", `<div class="paymentOrderToolbar">
+    const orderIcon=path=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+    const orderTab=(key,name,path,count='')=>`<button class="paymentOrderTab${key==='pending'?' active':''}" type="button" role="tab" aria-selected="${key==='pending'}" data-payment-order-tab="${key}">${orderIcon(path)}<span>${name}</span>${count?`<span class="paymentOrderCount" id="${count}">—</span>`:''}</button>`;
+    createView("paymentOrders", panel('Sifarişlər', "Təhvil növbəsi, ödənilmiş yeniləmələr və sifariş tarixçəsi.", `<div class="paymentOrderToolbar">
       <div class="paymentOrderTabs" role="tablist" aria-label="Sifariş statusları">
-        <button class="paymentOrderTab active" type="button" role="tab" aria-selected="true" data-payment-order-tab="pending">Gözləyən sifarişlər</button>
-        <button class="paymentOrderTab" type="button" role="tab" aria-selected="false" data-payment-order-tab="renewals">Yenilənənlər</button><button class="paymentOrderTab" type="button" role="tab" aria-selected="false" data-payment-order-tab="today">Bu gün tamamlananlar (<span id="paymentTodayCount">0</span>)</button>
-        <button class="paymentOrderTab" type="button" role="tab" aria-selected="false" data-payment-order-tab="all">Ümumi sifarişlər (<span id="paymentAllCount">0</span>)</button>
-        <button class="paymentOrderTab" type="button" role="tab" aria-selected="false" data-payment-order-tab="cancelled">Ləğv edilənlər (<span id="paymentCancelledCount">0</span>)</button>
-        <button class="paymentOrderTab" type="button" role="tab" aria-selected="false" data-payment-order-tab="expiring">Bitən məhsullar (<span id="paymentExpiringCount">0</span>)</button>
+        ${orderTab('pending','Gözləyən sifarişlər','M6 3h12 M6 21h12 M7 3v4l5 5-5 5v4 M17 3v4l-5 5 5 5v4','paymentPendingTabCount')}
+        ${orderTab('renewals','Yenilənənlər','M20 7v5h-5 M4 17v-5h5 M5 8a8 8 0 0 1 13-2l2 3 M19 16a8 8 0 0 1-13 2l-2-3')}
+        ${orderTab('today','Bu gün tamamlananlar','M4 12l5 5L20 6','paymentTodayCount')}
+        ${orderTab('all','Ümumi sifarişlər','M8 6h12 M8 12h12 M8 18h12 M4 6h.01 M4 12h.01 M4 18h.01','paymentAllCount')}
+        ${orderTab('cancelled','Ləğv edilənlər','M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M9 9l6 6m0-6-6 6','paymentCancelledCount')}
+        ${orderTab('expiring','Bitən məhsullar','M4 5h16v15H4z M8 3v4m8-4v4M4 10h16','paymentExpiringCount')}
       </div>
       <button class="btn" type="button" id="paymentOrdersRefresh">Yenilə</button>
     </div>
-<div id="paymentRenewalStages" hidden class="paymentPendingStages"><button class="btn" data-renewal-stage="waiting">Ödənilib — vaxtını gözləyir</button><button class="btn" data-renewal-stage="due">Ödənilib — icra vaxtı çatıb</button><button class="btn" data-renewal-stage="completed">Tamamlanmış yeniləmələr</button><button class="btn" data-renewal-stage="time_review">Bitmə saatı dəqiqləşdirilməlidir</button><button class="btn" data-renewal-stage="review">Dəqiqləşdirilməlidir</button><button class="btn" data-renewal-stage="all">Hamısı</button></div><div id="paymentPendingStages" class="paymentPendingStages" role="group" aria-label="Gözləyən sifarişin mərhələsi">
-      <button type="button" class="btn" data-payment-pending-stage="payment" aria-pressed="true">Ödəniş yoxlanılır (<span id="paymentPendingCount">0</span>)</button>
-      <button type="button" class="btn" data-payment-pending-stage="delivery" aria-pressed="false">Təhvil gözlənilir (<span id="paymentDeliveryCount">0</span>)</button>
-    </div>
+    <h3 id="paymentPendingStages" class="paymentQueueHeading">Təhvil gözlənilir · <span id="paymentDeliveryCount">—</span></h3>
     <section id="paymentMonthlyReports" class="paymentMonthlyReports" aria-label="Aylıq maliyyə hesabatı" hidden>
-      <div class="sectionHead"><div><h3 id="paymentReportTitle">Filtr üzrə maliyyə hesabatı</h3><p id="paymentCurrentMonthLabel">Bakı vaxtı ilə tamamlanmış sifarişlər</p></div><button class="btn compact" type="button" id="paymentMonthlyReportsRefresh">Yenilə</button></div>
+      <div class="sectionHead"><div><h3 id="paymentReportTitle">Filtr üzrə maliyyə hesabatı</h3><p id="paymentCurrentMonthLabel">Bakı vaxtı ilə tamamlanmış sifarişlər</p></div><button class="btn compact" type="button" id="paymentMonthlyReportsRefresh">Hesabatı göstər</button></div>
       <div id="paymentCurrentMonthReport" class="paymentMonthlyReportCards" aria-live="polite"></div>
       <details id="paymentCurrentMonthDetails" class="paymentReportDetails"><summary>Məhsul və plan üzrə ətraflı hesabat</summary><div id="paymentCurrentMonthBreakdown"></div></details>
       <details id="paymentMonthlyArchivePanel" class="paymentReportDetails paymentMonthlyArchivePanel"><summary>Aylıq arxiv</summary><div class="paymentArchiveBody"><label class="paymentArchiveSelect">Ay<select id="paymentMonthlyArchiveMonth" aria-label="Arxiv ayı"></select></label><p>Ay seçildikdə siyahı və bütün maliyyə göstəriciləri həmin ayın filtrinə keçirilir.</p></div></details>
@@ -249,7 +249,7 @@
     </section>
     <div id="paymentOrdersStatus" class="paymentOrdersStatus" role="status" aria-live="polite"></div>
     <div id="paymentOrdersList" class="paymentOrdersAdminList" aria-live="polite"></div>
-    <nav class="paymentOrderPagination" aria-label="Sifariş səhifələri"><button class="btn" type="button" id="paymentOrdersPrevious">Əvvəlki</button><span id="paymentOrdersPageInfo">Səhifə 1 / 1</span><button class="btn" type="button" id="paymentOrdersNext">Növbəti</button></nav>`));
+    <nav class="paymentOrderPagination" aria-label="Sifariş səhifələri"><button class="btn" type="button" id="paymentOrdersPrevious">Əvvəlki</button><span id="paymentOrdersPageInfo">Səhifə 1 / 1</span><button class="btn" type="button" id="paymentOrdersNext">Növbəti</button></nav>`,orderIcon("m3 7 9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5 M12 12v10")));
     createView("paymentReviews", panel("Ödəniş yoxlamaları", "Gmail bildirişlərinin göndərilmə vəziyyətini izləyin.", '<div class="sectionHead"><div><h3>Gmail bildirişləri</h3><p>Uğursuz bildirişləri təhlükəsiz şəkildə yenidən növbəyə ala bilərsiniz.</p></div><button class="btn" type="button" id="paymentReviewsRefresh">Yenilə</button></div><div id="paymentEmailsList" class="paymentEmailsAdminList"></div>'));
     createView("netflixAccounts", panel("Netflix hesabları", "Ünvanı əlavə etmək yönləndirməni avtomatik qurmur. Mənbə Gmail-də yönləndirmə ayrıca təsdiqlənməlidir.", '<div class="formGrid"><label>Gmail ünvanı<input id="netflixAccountEmail" type="email" autocomplete="off"></label><div><button class="btn primary" type="button" id="netflixAccountAdd">Əlavə et</button></div><label class="wide">Axtarış<input id="netflixAccountSearch" type="search" placeholder="Gmail üzrə axtar"></label></div><div id="netflixAccountsList" class="cmsList"></div>'));
     createView("about", pageForm("haqqimizda", "Haqqımızda"));

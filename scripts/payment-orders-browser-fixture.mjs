@@ -10,7 +10,7 @@ const port = Number(process.env.PORT || 10081);
 const latency=process.env.MIRPANEL_ORDER_LATENCY==='1';
 const source=file=>process.env.MIRPANEL_ORDER_BASELINE?execFileSync('git',['show',process.env.MIRPANEL_ORDER_BASELINE+':'+file],{cwd:root}):fs.readFileSync(path.join(root,file));
 const completedAt = new Date("2026-08-09T12:00:00+04:00").toISOString();
-const pendingStages=fs.readFileSync(path.join(root,"mirpanel-admin/public/cms-admin.js"),"utf8").match(/<div id="paymentPendingStages"[\s\S]*?<\/div>/)[0];
+const pendingStages=fs.readFileSync(path.join(root,"mirpanel-admin/public/cms-admin.js"),"utf8").match(/<h3 id="paymentPendingStages"[\s\S]*?<\/h3>/)[0];
 
 const order = (index, status = "completed") => ({
   id: `00000000-0000-4000-9000-${String(index).padStart(12, "0")}`,

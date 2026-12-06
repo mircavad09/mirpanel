@@ -30,6 +30,7 @@ import {startEpointPurchaseWorker} from './epoint-purchase.mjs';
 import {readCatalogCosts,readEpinbyOrderCosts} from './epinby-finance.mjs';
 import {createEpinbyPackageCosts} from './epinby-package-costs.mjs';
 import {startSheetCustomerIdSync} from './community/netflix-sheet-customer-id.mjs';
+import {adminOrderPage} from './community/admin-order-page.mjs';
 import {startNetflixSheetWorker} from './community/netflix-sheet-worker-start.mjs';
 import { createPaymentSystem } from "./payment-api.mjs";
 import { createNetflixConfirmationEndpoint } from "./netflix-confirmation-endpoint.mjs";
@@ -1471,7 +1472,8 @@ const paymentSystem = createPaymentSystem({
   epinbyCatalogCosts: async catalog=>deployment.standby?readCatalogCosts(await ownerCommunity.integrationPool(),catalog):epinbyPackageCosts.read(catalog),
   epinbyOrderCosts: async ids=>readEpinbyOrderCosts(await ownerCommunity.integrationPool(),ids),
   renewalProgress: ids=>ownerCommunity.renewalProgress(ids),
-  pendingDeliveryProgress: ids=>ownerCommunity.pendingDeliveries(ids,{progress:true}),
+  firstPageSelector: async filters=>adminOrderPage(await ownerCommunity.integrationPool(),filters),
+  pendingDeliveryProgress: (ids,options)=>ownerCommunity.pendingDeliveries(ids,{progress:true,...options}),
   orderCustomers: ids=>ownerCommunity.orderCustomers(ids),
   accountForCheckout: request=>ownerCommunity.checkoutAccount(request),
   accountReservation: (request,args)=>ownerCommunity.accountReserve(request,args),

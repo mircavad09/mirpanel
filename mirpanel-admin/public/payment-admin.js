@@ -7,7 +7,7 @@
     search: "", productId: "", durationMonths: "", methodId: "", dateFrom: "", dateTo: "", sort: "newest", page: 1
   });
   const paymentState = {
-    pendingStage: "payment",renewalStage:"all",
+    pendingStage: "delivery",renewalStage:"all",
     openOrders: new Map(), permissions: {},
     methods: [], orders: [], emails: [], selectedMethodId: "", knownPendingCount: null,
     orderActions: new Set(), methodActions: new Set(), orderQuery: emptyQuery(),
@@ -194,6 +194,7 @@
     const pending = tab === "pending" && !idLookup;
     const expiring = tab === "expiring" && !idLookup;
     const deliveryQueue = pending && paymentState.pendingStage === "delivery";
+    const compactRenewal=tab==="renewals"&&!idLookup&&order.paymentConfirmed;
     const expanded = paymentState.openOrders.get(order.id) ?? !matchMedia("(max-width:650px)").matches;
     const {fields,manage}=paymentState.permissions;
     const displayStatus = order.status==='renewal_waiting'?order.status:deliveryQueue || order.deliveryPending ? "preparing" : order.status;
@@ -218,13 +219,13 @@
       <div class="paymentOrderCardHeader">${expiring ? `<label class="paymentOrderSelect"><input type="checkbox" data-expiring-order-select aria-label="${escp(order.orderCode)} sifarişini seç"${selected ? " checked" : ""}></label>` : ""}
         <strong class="paymentOrderCardNumber">№ ${escp(order.orderCode)}</strong>
         <button class="btn compact" type="button" data-copy-order-id aria-label="${escp(order.orderCode)} sifariş nömrəsini kopyala">Kopyala</button>
-        <button class="paymentOrderCardToggle" type="button" data-order-toggle aria-label="Sifariş № ${escp(order.orderCode)}" aria-expanded="${expanded}" aria-controls="${detailId}" aria-describedby="${timeId}"><span class="paymentOrderCardMeta"><span class="statusPill status-${escp(expiring ? order.expiry?.code : displayStatus)}">${escp(expiring ? order.expiry?.label : (order.supplierProgress?.waitingBalance?"Epinby balansı gözlənilir":order.supplierProgress?.processing?"İcra olunur":order.paymentSource==='epoint'&&!order.paymentConfirmed?(displayStatus==='rejected'?'Uğursuz':displayStatus==='cancelled'?'Ləğv edildi':'Gözləyir'):(displayStatus==='cancelled'&&order.cancellation?.mode==='completed_refund'?'Ləğv edilib — MirPanel balansına qaytarılıb':statusLabel[displayStatus])) || "Yoxlanılır")}</span>${orderTimeMarkup(order.createdAt,timeId)}</span><span class="paymentOrderCardPreview">${escp(product)}</span><b class="paymentOrderCardPreview">${escp(money(order.amount,order.currency))}</b><span class="paymentOrderCardArrow" aria-hidden="true">⌄</span></button>
+        <button class="paymentOrderCardToggle" type="button" data-order-toggle aria-label="Sifariş № ${escp(order.orderCode)}" aria-expanded="${expanded}" aria-controls="${detailId}" aria-describedby="${timeId}"><span class="paymentOrderCardMeta"><span class="statusPill status-${escp(expiring ? order.expiry?.code : displayStatus)}">${escp(compactRenewal ? "Ödənilib" : expiring ? order.expiry?.label : (order.supplierProgress?.waitingBalance?"Epinby balansı gözlənilir":order.supplierProgress?.processing?"İcra olunur":order.paymentSource==='epoint'&&!order.paymentConfirmed?(displayStatus==='rejected'?'Uğursuz':displayStatus==='cancelled'?'Ləğv edildi':'Gözləyir'):(displayStatus==='cancelled'&&order.cancellation?.mode==='completed_refund'?'Ləğv edilib — MirPanel balansına qaytarılıb':statusLabel[displayStatus])) || "Yoxlanılır")}</span>${orderTimeMarkup(order.createdAt,timeId)}</span><span class="paymentOrderCardPreview">${escp(product)}</span><b class="paymentOrderCardPreview">${escp(money(order.amount,order.currency))}</b><span class="paymentOrderCardArrow" aria-hidden="true">⌄</span></button>
       </div>
       <div class="paymentOrderCardDetails" id="${detailId}"${expanded?'':' hidden'}>
       ${order.externalPayment?.providerStatus==='returned'?'<p class="paymentFieldHelp">Provayder statusu: qaytarılmış (returned). Sifarişin ləğvi və geri qaytarılan dəqiq məbləğ ayrıca təsdiqlənir.</p>':''}
       ${idLookup?`<p class="paymentFieldHelp">Bütün tarixçədə ID axtarışı · Bölmə: ${escp(({all:'Ümumi sifarişlər',cancelled:'Ləğv edilənlər',returned:'Qaytarılmış',pending:'Gözləyən sifarişlər'})[order.historySection]||order.rawStatus||'Tarixçə')} · Faktiki qeyd: ${escp(statusLabel[order.status]||order.rawStatus)}</p>`:''}
       ${tab==='cancelled'||idLookup&&order.rawStatus==='cancelled'?`<dl class="paymentCancellationArchive"><div><dt>Yaranma tarixi</dt><dd>${escp(dateTime(order.createdAt))}</dd></div><div><dt>Ləğv tarixi</dt><dd>${escp(dateTime(order.cancelledAt||order.archiveInfo?.at))}</dd></div><div><dt>Ləğv səbəbi</dt><dd>${escp(order.archiveInfo?.reason||'Ləğv səbəbi qeydə alınmayıb.')}</dd></div>${order.archiveInfo?.code&&order.archiveInfo.code!=='reason_not_recorded'?`<div><dt>Səbəb / xəta kodu</dt><dd>${escp(order.archiveInfo.code)}</dd></div>`:''}<div><dt>Mənbə</dt><dd>${escp(order.archiveInfo?.source==='admin'?'Admin tərəfindən':order.archiveInfo?.source==='verified-provider-status'?'Provayderin təsdiqlənmiş nəticəsi':order.archiveInfo?.source==='system'?'Avtomatik proses':'Mənbə qeydə alınmayıb')}</dd></div><div><dt>Ödəniş</dt><dd>${order.paymentConfirmed?'Təsdiqlənib':'Ödəniş təsdiqlənməyib'}</dd></div><div><dt>Qaytarma</dt><dd>${escp(order.refundState==='wallet_refunded'?'MirPanel balansına qaytarılıb'+(Number.isSafeInteger(order.refundCents)?': '+money(order.refundCents/100,order.currency):''):['manual_required','card_pending'].includes(order.refundState)?'Əl ilə qaytarma tələb olunur — bank qaytarması təsdiqlənməyib':'Təsdiqlənmiş qaytarma məlumatı göstərilməyib')}</dd></div></dl>`:''}
-${(order.renewals||[order.renewal]).filter(Boolean).map(r=>`<div class="paymentRenewalInfo"><strong>Yeniləmə · ${escp(r.title||'')}${r.title?' · ':''}${r.historicalDelivery?'Əvvəl yeni təhvil verilib — yoxlanmalıdır':r.completed||fullyDelivered?'Tamamlanıb':r.needsReview?'Bitmə saatı dəqiqləşdirilməlidir':r.due?'İcra vaxtı çatıb':'Ödənilib — vaxtını gözləyir'}</strong><p>${escp(r.planName||'')} · Əvvəlki sifariş № ${escp(r.sourceOrderCode)} · Əvvəlki bitmə: ${escp(r.expiresOn||'Məlum deyil')}</p></div>`).join('')}<dl>${order.externalPayment?`<div><dt>Elektron ödəniş</dt><dd>${escp(order.externalPayment.hold?'Ləğv müraciəti — təhvil dayandırılıb, geri ödəniş təsdiqlənməyib':order.externalPayment.issue?order.externalPayment.issue:order.externalPayment.state==='awaiting_stock'?'Ödənilib — stok və təhvil yoxlaması gözlənilir':order.paymentConfirmed?'Ödəniş təsdiqlənib':displayStatus==='rejected'?'Ödəniş uğursuz olub':displayStatus==='cancelled'?'Ödəniş ləğv edilib':'Gözləyir — provayder nəticəsi gözlənilir')}${order.paymentConfirmed&&order.externalPayment.feeCents!=null?` · Komissiya: ${escp(order.externalPayment.feeBasisPoints!=null?String(order.externalPayment.feeBasisPoints/100).replace('.',',')+'% · '+money(order.externalPayment.feeCents/100):order.externalPayment.feeBasis==='actual'?money(order.externalPayment.feeCents/100)+' · faktiki':'Tarif təsdiqlənməyib')}`:''}</dd></div>`:''}${order.supplierProgress?.reason?`<div><dt>Epinby</dt><dd>${escp(order.supplierProgress.reason)}</dd></div>`:""}<div><dt><span>Məhsul</span>${artworkMarkup(order)}</dt><dd><ul>${lines.map((line,index)=>`<li><strong class="paymentOrderProductName">${escp(order.items?.[index]?.title||order.productTitle)}</strong><span class="paymentOrderPackage">${escp(order.items?.[index]?.planName||order.planName)} · ${Number(order.items?.[index]?.quantity||order.quantity||1)} ədəd</span>${order.remainingDelivery?.[index]!=null?` <small>· ${Number(order.remainingDelivery[index])} ədəd qalıb</small>`:''}${fields?`<div class="paymentOrderLineFields" data-order-line-fields="${index}"></div>`:''}</li>`).join('')}</ul></dd></div><div><dt>Ödəniş üsulu</dt><dd>${escp(method)}</dd></div><div><dt>Müştəri</dt><dd>${order.customerId?`<a class="paymentOrderCustomer" data-order-customer href="/admin.html?topupUser=${encodeURIComponent(order.customerId)}#communityUsers" target="_blank" rel="noopener" title="Müştəri profilini yeni tabda aç">${escp(customer)}</a>`:escp(customer)}</dd></div>${order.cancellation?.reason?'<div><dt>Ləğv səbəbi</dt><dd style="white-space:pre-wrap">'+escp(order.cancellation.reason)+'</dd></div>':''}</dl>
+${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`<div class="paymentRenewalInfo"><strong>Yeniləmə · ${escp(r.title||'')}${r.title?' · ':''}${r.historicalDelivery?'Əvvəl yeni təhvil verilib — yoxlanmalıdır':r.completed||fullyDelivered?'Tamamlanıb':r.needsReview?'Bitmə saatı dəqiqləşdirilməlidir':r.due?'İcra vaxtı çatıb':'Ödənilib — vaxtını gözləyir'}</strong><p>${escp(r.planName||'')} · Əvvəlki sifariş № ${escp(r.sourceOrderCode)} · Əvvəlki bitmə: ${escp(r.expiresOn||'Məlum deyil')}</p></div>`).join('')}<dl>${order.externalPayment?`<div><dt>Elektron ödəniş</dt><dd>${escp(order.externalPayment.hold?'Ləğv müraciəti — təhvil dayandırılıb, geri ödəniş təsdiqlənməyib':order.externalPayment.issue?order.externalPayment.issue:order.externalPayment.state==='awaiting_stock'?'Ödənilib — stok və təhvil yoxlaması gözlənilir':order.paymentConfirmed?'Ödəniş təsdiqlənib':displayStatus==='rejected'?'Ödəniş uğursuz olub':displayStatus==='cancelled'?'Ödəniş ləğv edilib':'Gözləyir — provayder nəticəsi gözlənilir')}${order.paymentConfirmed&&order.externalPayment.feeCents!=null?` · Komissiya: ${escp(order.externalPayment.feeBasisPoints!=null?String(order.externalPayment.feeBasisPoints/100).replace('.',',')+'% · '+money(order.externalPayment.feeCents/100):order.externalPayment.feeBasis==='actual'?money(order.externalPayment.feeCents/100)+' · faktiki':'Tarif təsdiqlənməyib')}`:''}</dd></div>`:''}${order.supplierProgress?.reason?`<div><dt>Epinby</dt><dd>${escp(order.supplierProgress.reason)}</dd></div>`:""}<div><dt><span>Məhsul</span>${artworkMarkup(order)}</dt><dd><ul>${lines.map((line,index)=>`<li><strong class="paymentOrderProductName">${escp(order.items?.[index]?.title||order.productTitle)}</strong><span class="paymentOrderPackage">${escp(order.items?.[index]?.planName||order.planName)} · ${Number(order.items?.[index]?.quantity||order.quantity||1)} ədəd</span>${order.remainingDelivery?.[index]!=null?` <small>· ${Number(order.remainingDelivery[index])} ədəd qalıb</small>`:''}${fields?`<div class="paymentOrderLineFields" data-order-line-fields="${index}"></div>`:''}</li>`).join('')}</ul></dd></div><div><dt>Ödəniş üsulu</dt><dd>${escp(method)}</dd></div><div><dt>Müştəri</dt><dd>${order.customerId?`<a class="paymentOrderCustomer" data-order-customer href="/admin.html?topupUser=${encodeURIComponent(order.customerId)}#communityUsers" target="_blank" rel="noopener" title="Müştəri profilini yeni tabda aç">${escp(customer)}</a>`:escp(customer)}</dd></div>${order.cancellation?.reason?'<div><dt>Ləğv səbəbi</dt><dd style="white-space:pre-wrap">'+escp(order.cancellation.reason)+'</dd></div>':''}</dl>
       <section class="paymentOrderFinance" aria-label="Sifariş maliyyəsi"><dl class="paymentOrderMoney">${[
        ['Ödənilən məbləğ',cash(finance.saleCents),'sale',finance.saleCents==null?'Ödəniş hələ təsdiqlənməyib':''],
        ['Alış mayası',cash(finance.costCents),'cost',finance.costReason],
@@ -326,8 +327,9 @@ ${(order.renewals||[order.renewal]).filter(Boolean).map(r=>`<div class="paymentR
   function updateOrderCounts(counts = paymentState.orderMeta.counts) {
     paymentState.orderMeta.counts = counts;
     for (const [key, id] of Object.entries({ pending: "paymentPendingCount", delivery: "paymentDeliveryCount", today: "paymentTodayCount", all: "paymentAllCount", cancelled: "paymentCancelledCount", expiring: "paymentExpiringCount" })) {
-      if ($p(id)) $p(id).textContent = String(counts[key] || 0);
+      if ($p(id)) $p(id).textContent = counts[key]==null?"—":String(counts[key]);
     }
+    if($p("paymentPendingTabCount"))$p("paymentPendingTabCount").textContent=$p("paymentDeliveryCount")?.textContent||"—";
     const nav = document.querySelector('.navBtn[data-view="paymentOrders"]');
     if (nav) {
       const pending = Number(counts.pendingTotal ?? counts.pending ?? 0);
@@ -474,7 +476,7 @@ ${(order.renewals||[order.renewal]).filter(Boolean).map(r=>`<div class="paymentR
     if($p('scheduledRenewals'))$p('scheduledRenewals').hidden=safeTab!=='expiring';
     clearOrderSelection();
     renderOrderContext();
-    if (["today", "all"].includes(safeTab)) void loadMonthlyReports().catch(() => {});
+    if (safeTab==="all"&&!paymentState.monthlyReports.archives.length) void loadMonthlyReports().catch(() => {});
     await loadOrders();
   }
 
@@ -490,11 +492,27 @@ ${(order.renewals||[order.renewal]).filter(Boolean).map(r=>`<div class="paymentR
     await loadOrders();
   }
 
+  async function loadFilteredOrderReport(){
+    const key=visibleOrderPage,seq=paymentState.orderRequestSequence;
+    if(!key)return;
+    const query=new URLSearchParams(key);query.delete("listOnly");query.set("reportOnly","true");
+    if(!["all","today"].includes(query.get("tab"))||paymentState.orderMeta.appliedFilters?.exactSearch)return;
+    const button=$p("paymentMonthlyReportsRefresh");if(button)button.disabled=true;
+    try{
+      const result=await paymentApi("/api/admin/payment-orders?"+query);
+      if(key!==visibleOrderPage||seq!==paymentState.orderRequestSequence)return;
+      paymentState.reportKey=key;paymentState.reportError=false;
+      Object.assign(paymentState.orderMeta,{statistics:result.statistics,missingCosts:result.missingCosts,reportScope:result.reportScope});
+      renderStatistics();
+    }catch(error){if(key===visibleOrderPage&&seq===paymentState.orderRequestSequence){paymentState.reportError=true;renderStatistics();}throw error;}
+    finally{if(button)button.disabled=false;}
+  }
   function renderStatistics() {
     const host = $p("paymentCurrentMonthReport"); const breakdown = $p("paymentCurrentMonthBreakdown");
     const label = $p("paymentCurrentMonthLabel"); const title = $p("paymentReportTitle");
     if (!host) return;
     const stats = paymentState.orderMeta.statistics;
+    if(!stats&&!paymentState.reportError){host.textContent="Filtr üzrə maliyyə hesabatını ayrıca aça bilərsiniz.";if(breakdown)breakdown.replaceChildren();return;}
     if(!stats||paymentState.reportError){host.innerHTML='<div class="warningBox" role="alert">Hesabat yüklənmədi. Göstərilən köhnə siyahı cari filtrin nəticəsi deyil.</div>';if(breakdown)breakdown.innerHTML="";return;}
     if (!["today", "all"].includes(paymentState.orderQuery.tab)) { host.innerHTML = ""; if (breakdown) breakdown.innerHTML = ""; return; }
     host.innerHTML = reportPrimaryMarkup({ ...stats, completedCount: stats.count }) +
@@ -532,7 +550,7 @@ ${(order.renewals||[order.renewal]).filter(Boolean).map(r=>`<div class="paymentR
   function renderOrders(automatic=false) {
     const list = $p("paymentOrdersList");
     const lookup=paymentState.orderMeta.appliedFilters?.exactSearch===true;
-    const markup=paymentState.orders.length ? (lookup || ['pending','expiring','cancelled'].includes(paymentState.orderQuery.tab) ? paymentState.orders.map(orderCard).join("") : completedOrderGroups()) : '<div class="emptyState">'+(lookup?'Bu ID ilə sifariş tapılmadı':'Bu seçimə uyğun sifariş tapılmadı.')+'</div>';
+    const markup=paymentState.orders.length ? (lookup || ['pending','expiring','cancelled','renewals'].includes(paymentState.orderQuery.tab) ? paymentState.orders.map(orderCard).join("") : completedOrderGroups()) : '<div class="emptyState">'+(lookup?'Bu ID ilə sifariş tapılmadı':'Bu seçimə uyğun sifariş tapılmadı.')+'</div>';
     if(list&&(markup!==lastOrderMarkup||list.querySelector('[data-retry-payment-orders]'))){
       const previous=new Map([...list.querySelectorAll('[data-payment-order-id]')].map(card=>[card,card.dataset.orderRenderVersion]));
       if(window.AdminLive)window.AdminLive.update(list,markup,(old,fresh)=>old.hasChildNodes()&&old.dataset?.orderRenderVersion&&old.dataset.orderRenderVersion===fresh.dataset?.orderRenderVersion);
@@ -721,6 +739,7 @@ ${(order.renewals||[order.renewal]).filter(Boolean).map(r=>`<div class="paymentR
     orderPages.clear();
     orderRequests.clear();
     orderCountRequest = undefined;
+    paymentState.countsAt=0;paymentState.reportKey=null;
   }
 
   function requestOrderPage(query,key=query.toString()){
@@ -735,7 +754,7 @@ ${(order.renewals||[order.renewal]).filter(Boolean).map(r=>`<div class="paymentR
   }
 
   async function loadOrders({automatic=false}={}) {
-    if(paymentState.orderQuery.tab==="renewals"&&paymentState.renewalStage==="review")return loadRenewalRecovery();
+    // Renewal sub-states remain on the server; the tab has one paid list.
     if(paymentState.orderQuery.tab==='expiring')void renderScheduledRenewals().catch(()=>{});
     const status = $p("paymentOrdersStatus"); const list = $p("paymentOrdersList");
     const requestSequence = ++paymentState.orderRequestSequence;
@@ -743,6 +762,7 @@ ${(order.renewals||[order.renewal]).filter(Boolean).map(r=>`<div class="paymentR
     if(paymentState.orderQuery.tab==='renewals')query.set('renewalStage',paymentState.renewalStage);
     if(paymentState.orderQuery.tab==="pending")query.set("pendingStage",paymentState.pendingStage);
     else query.set("includeCustomer","true");
+    query.set("listOnly","true");
     const key = query.toString();
     const revision = orderRevision;
     const cached = orderPages.get(key);
@@ -755,7 +775,7 @@ ${(order.renewals||[order.renewal]).filter(Boolean).map(r=>`<div class="paymentR
       paymentState.reportError=false;
       paymentState.orders = result.orders;
       paymentState.permissions = result.permissions || {};
-      paymentState.orderMeta = { counts: fromCache ? paymentState.orderMeta.counts : result.counts || {}, statistics: result.statistics || {}, missingCosts:result.missingCosts||[],reportScope:result.reportScope,pagination: result.pagination || {}, filters: result.filters || {}, appliedFilters: result.appliedFilters || {}, selection: result.selection || { ids: [], total: 0 } };
+      paymentState.orderMeta = { counts: result.counts || paymentState.orderMeta.counts, statistics: paymentState.reportKey===key?paymentState.orderMeta.statistics:null, missingCosts:result.missingCosts||[],reportScope:result.reportScope,pagination: result.pagination || {}, filters: result.filters || {}, appliedFilters: result.appliedFilters || {}, selection: result.selection || { ids: [], total: 0 } };
       renderOrders(background);
       visibleOrderPage = key;
       list?.setAttribute("data-order-page", key);
@@ -787,14 +807,14 @@ ${(order.renewals||[order.renewal]).filter(Boolean).map(r=>`<div class="paymentR
       orderPages.set(key,result);
       if (orderPages.size > 16) orderPages.delete(orderPages.keys().next().value);
       if (requestSequence !== paymentState.orderRequestSequence) return;
-      const nextPending = Number(result.counts?.pending || 0);
-      paymentState.knownPendingCount = nextPending;
+      if(result.counts)paymentState.knownPendingCount = Number(result.counts.pending || 0);
       // The chosen duration may disappear after another filter changes. The
       // server already re-ran the page without it; keep the controls in sync.
       if(!result.appliedFilters?.exactSearch)paymentState.orderQuery.durationMonths = result.appliedFilters?.durationMonths || "";
       paymentState.orderQuery.page = result.pagination?.page || paymentState.orderQuery.page;
       if (paymentState.orderQuery.page > result.pagination?.totalPages && paymentState.orderQuery.page > 1) { paymentState.orderQuery.page = result.pagination.totalPages; return loadOrders(); }
       apply(result,automatic);
+      if(!automatic)queueMicrotask(()=>void refreshOrderCounts().catch(()=>{}));
       if(!automatic&&result.permissions?.manage&&result.counts?.delivery>0&&query.get("pendingStage")==="payment"){
         const warm=new URLSearchParams(Object.entries(emptyQuery()).filter(([,value])=>value!==""));
         warm.set("pendingStage","delivery");
@@ -840,10 +860,10 @@ ${(order.renewals||[order.renewal]).filter(Boolean).map(r=>`<div class="paymentR
 
   async function loadEmails() { const result = await paymentApi("/api/admin/payment-emails"); paymentState.emails = result.emails || []; renderEmails(); }
   async function refreshOrderCounts(force=false) {
-    if (orderCountRequest || orderRequests.size || !force&&!$p("paymentOrdersView")?.classList.contains("hidden")) return orderCountRequest;
-    const revision = orderRevision, sequence = paymentState.orderRequestSequence;
+    if (orderCountRequest || (!force&&Date.now()-(paymentState.countsAt||0)<45000)) return orderCountRequest;
+    const revision = orderRevision;
     const pending = paymentApi("/api/admin/payment-orders?tab=pending&countsOnly=true").then(result=>{
-      if (revision===orderRevision && sequence===paymentState.orderRequestSequence) updateOrderCounts(result.counts || {});
+      if(revision===orderRevision){paymentState.countsAt=Date.now();updateOrderCounts(result.counts || {});}
     }).finally(()=>{if(orderCountRequest===pending)orderCountRequest=undefined;});
     return orderCountRequest=pending;
   }
@@ -1217,7 +1237,7 @@ const rows=data.rows||[];list.innerHTML=`<div class="warningBox">Bu qeydlər avt
         }
         if (event.target.closest("#paymentOrdersRefresh")) await Promise.all([loadOrders(), loadMonthlyReports()]);
         if (event.target.closest("[data-retry-payment-orders]")) await loadOrders();
-        if (event.target.closest("#paymentMonthlyReportsRefresh")) await Promise.all([loadOrders(), loadMonthlyReports()]);
+        if (event.target.closest("#paymentMonthlyReportsRefresh")) await loadFilteredOrderReport();
         if (event.target.closest("#paymentReviewsRefresh")) await loadEmails();
         if (event.target.closest("#paymentCostsSaveAll")) await saveCosts([...paymentState.costDirty]);
         if (event.target.closest("#paymentCostBackfillPreview")) await loadCostBackfillPreview();
@@ -1314,7 +1334,7 @@ const rows=data.rows||[];list.innerHTML=`<div class="warningBox">Bu qeydlər avt
       if (result.order.status === "rejected") { toast("Bu sifariş rədd edilib və əsas siyahılarda göstərilmir."); return; }
       paymentState.orderQuery.search = result.order.order_code || "";
       paymentState.orderQuery.tab = ["approved", "completed"].includes(result.order.status) ? "all" : "pending";
-      paymentState.pendingStage="payment";
+      paymentState.pendingStage="delivery";
       paymentState.orderQuery.page = 1;
       renderOrderContext();
       await loadOrders();
@@ -1334,12 +1354,13 @@ const rows=data.rows||[];list.innerHTML=`<div class="warningBox">Bu qeydlər avt
     },400);
     const refreshCostReport=()=>{invalidateOrders();if(!$p('paymentOrdersView')?.classList.contains('hidden'))loadOrders({automatic:true}).catch(()=>{});};
     window.addEventListener('storage',e=>{if(e.key==='mirpanel.costs-saved')refreshCostReport();});
-    window.addEventListener('focus',refreshCostReport);
-    document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshCostReport();});
+    const refreshVisibleOrders=()=>{if(!$p('paymentOrdersView')?.classList.contains('hidden'))void loadOrders({automatic:true});};
+    window.addEventListener('focus',refreshVisibleOrders);
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshVisibleOrders();});
     const stockDelivered=()=>{refreshOrderCounts().catch(()=>{});if(!$p("paymentOrdersView")?.classList.contains("hidden")&&!orderRequests.size)loadOrders({automatic:true}).catch(()=>{});};
     window.addEventListener('mirpanel:ready-stock-delivered',stockDelivered);
     window.addEventListener('storage',e=>{if(e.key==='mirpanel.ready-stock-delivered')stockDelivered();});
-    const timer = setInterval(() => { if (document.visibilityState !== "visible") return; if (!$p("paymentOrdersView")?.classList.contains("hidden")) { if (!orderRequests.size) loadOrders({automatic:true}).catch(() => {}); } else if (!$p("paymentReviewsView")?.classList.contains("hidden")) loadEmails().catch(() => {}); else refreshOrderCounts().catch(() => {}); }, 45_000);
+    const timer = setInterval(() => { if (document.visibilityState !== "visible") return; if (!$p("paymentOrdersView")?.classList.contains("hidden")) { if (!orderRequests.size) loadOrders({automatic:true}).catch(() => {}); void refreshOrderCounts().catch(()=>{}); } else if (!$p("paymentReviewsView")?.classList.contains("hidden")) loadEmails().catch(() => {}); else refreshOrderCounts().catch(() => {}); }, 45_000);
     setTimeout(() => refreshOrderCounts().catch(() => {}), 1000);
     window.addEventListener("beforeunload", (event) => { clearInterval(timer); if (paymentState.costDirty.size) { event.preventDefault(); event.returnValue = ""; } });
   }

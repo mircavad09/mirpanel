@@ -436,17 +436,20 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       const rows=await rpc('employee_order_workflow',{p_ids:ids});
       return new Map(rows.map(({id,...workflow})=>[id,workflow]));
     },
-    async listOrders(input = {}, catalog = [], { renewalProgress, pendingDeliveries, pendingDeliveryProgress, deliveryCompletions, orderRefunds, onPageRows } = {}) {
+    async listOrders(input = {}, catalog = [], { renewalProgress, pendingDeliveries, pendingDeliveryProgress, deliveryCompletions, orderRefunds, firstPageSelector, onPageRows } = {}) {
       const filters = normalizeOrderListParams(input);
       const todayBounds = bakuDayBounds(filters.today);
       const exactSearch = filters.exactSearch,renewalView=!filters.exactSearch&&filters.tab==='renewals';
-      const financeView = !exactSearch && ['today','all'].includes(filters.tab) && Boolean(orderRefunds);
+      const listOnly = input.listOnly==='true';
+      const fast = listOnly && firstPageSelector && !exactSearch && (filters.tab!=='renewals'||!input.renewalStage||input.renewalStage==='all') ? await firstPageSelector(filters) : null;
+      const financeScope = !exactSearch && ['today','all'].includes(filters.tab) && Boolean(orderRefunds);
+      const financeView = !listOnly && financeScope;
       const select = "id,checkout_snapshot,payment_source,payment_confirmed,fulfillment_cancellation,order_code,product_id,product_title,plan_id,plan_name,quantity,amount,currency,status,created_at,updated_at,approved_at,completed_at,duration_months,service_expires_on,expiry_notification_on,contacted_at,method_name_snapshot,method_last4_snapshot,sale_price_snapshot,cost_price_snapshot,profit_snapshot,profit_margin_snapshot,cost_source,cost_lines_snapshot,cost_backfilled_at,receipt_path,receipt_deleted_at,payment_methods(display_name,last4,provider_name),payment_reservations(status,expires_at)";
 
-      const rangeStart = financeView
+      const rangeStart = financeScope
         ? (filters.dateFrom ? bakuDayBounds(filters.dateFrom).start : null)
         : filters.tab === "today" ? todayBounds.start : filters.tab === "all" && filters.dateFrom ? bakuDayBounds(filters.dateFrom).start : null;
-      const recent = new Map((deliveryCompletions && rangeStart ? await deliveryCompletions({since:rangeStart}) : []).map(o=>[o.id,o.completedAt]));
+      const recent = new Map((deliveryCompletions && rangeStart && !fast ? await deliveryCompletions({since:rangeStart}) : []).map(o=>[o.id,o.completedAt]));
 
       const countStatus = async (statusValues, mutate = (value) => value) => {
         let countQuery = client.from("payment_orders").select("id", { count: "exact", head: true }).in("status", statusValues);
@@ -477,11 +480,12 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
         }
       };
 
-      const deliveryProgressRequest = pendingDeliveryProgress
-        ? pendingDeliveryProgress().then(rows=>new Map(rows.map(({id,remaining,supplierProgress,deliveryAccess})=>{if(supplierProgress)remaining.supplierProgress=supplierProgress;if(deliveryAccess)remaining.deliveryAccess=deliveryAccess;return [id,remaining];})))
+      const deliveryProgressRequest = pendingDeliveryProgress && (!listOnly || (filters.tab==='pending' && input.pendingStage==='delivery'&&!exactSearch))
+        ? pendingDeliveryProgress(undefined,{confirmedOnly:listOnly||input.countsOnly==='true'}).then(rows=>new Map(rows.map(({id,remaining,supplierProgress,deliveryAccess})=>{if(supplierProgress)remaining.supplierProgress=supplierProgress;if(deliveryAccess)remaining.deliveryAccess=deliveryAccess;return [id,remaining];})))
         : Promise.resolve(null);
       void deliveryProgressRequest.catch(() => {});
       const countCompletedHistory = async () => {
+        if(input.countsOnly==='true'&&firstPageSelector){const summary=await firstPageSelector({...filters,tab:'all',search:'',productId:'',durationMonths:'',methodId:'',dateFrom:'',dateTo:'',page:1,pageSize:1});if(summary)return summary.total;}
         if(!deliveryCompletions)return countStatus(['approved','completed']);
         const progress=await deliveryProgressRequest;let count=0;
         for(let offset=0;;offset+=500){
@@ -493,7 +497,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
           if(data.length<500)return count;
         }
       };
-      const countsRequest = Promise.all([
+      const countsRequest = listOnly||input.reportOnly==='true' ? Promise.resolve([]) : Promise.all([
         countStatus(["reviewing", "new_receipt_requested"], query=>query.eq("payment_source","card").not("payment_confirmed","is",true)),
         countToday(),
         countCompletedHistory(),
@@ -533,6 +537,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       const matchingQuery = (columns, options, completionIds = []) => {
         let query = applyCommonFilters(client.from("payment_orders").select(columns, options), dateColumn);
         if (!exactSearch) query = query.in("status", statuses);
+        if(listOnly&&deliveryQueue)query=query.eq('payment_confirmed',true);
         if (reviewQueue) query = query.eq("payment_source", "card").not("payment_confirmed", "is", true);
         if (deliveryQueue && completionIds.length) query = query.in("id", completionIds);
         if (deliveryQueue || paidView || renewalView) query = query.or(includeCancelled?"status.in.(approved,completed,cancelled),payment_confirmed.is.true":"status.in.(approved,completed),payment_confirmed.is.true");
@@ -553,17 +558,17 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       const loadQueueInOnePass=deliveryQueue&&deliveryProgress&&deliveryProgress.size<=filters.pageSize&&!matchProduct&&!filters.durationMonths;
       const detailedRows=new Map();
       const facetColumns = loadQueueInOnePass ? select : "id,order_code,product_id,product_title,plan_id,plan_name,duration_months,status,completed_at,created_at,payment_confirmed,amount,sale_price_snapshot,cost_price_snapshot,profit_snapshot" +
-        (financeView || renewalView ? ",quantity,currency,payment_source,cost_source,cost_lines_snapshot,fulfillment_cancellation,checkout_snapshot" : "") +
-        (matchProduct || financeView ? ",method_id,method_name_snapshot,method_last4_snapshot,cart_items:checkout_snapshot->items,snapshot_product:checkout_snapshot->>productId" : "");
+        (financeScope || renewalView ? ",quantity,currency,payment_source,cost_source,cost_lines_snapshot,fulfillment_cancellation,checkout_snapshot" : "") +
+        (matchProduct || financeScope ? ",method_id,method_name_snapshot,method_last4_snapshot,cart_items:checkout_snapshot->items,snapshot_product:checkout_snapshot->>productId" : "");
       const facetRows = [];
       const seenOrders = new Set();
-      const candidateBatches = [[]];
+      const candidateBatches = fast ? [] : [[]];
       if (deliveryQueue && deliveryProgress) {
         candidateBatches.length=0;
         const ids=[...deliveryProgress.keys()];
         for(let i=0;i<ids.length;i+=100) candidateBatches.push(ids.slice(i,i+100));
       }
-      if (paidView && rangeStart) {
+      if (!fast && paidView && rangeStart) {
         const ids = [...recent.keys()];
         for (let i=0;i<ids.length;i+=100) candidateBatches.push(ids.slice(i,i+100));
       }
@@ -580,18 +585,18 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
           for(const row of candidates)row.renewalLines=renewalPresentations(row.checkout_snapshot).map(r=>({...r,completed:renewalStates.some(x=>x.id===row.id&&x.line===r.line&&x.expiresOn)}));
           const pending = (deliveryQueue || completedView || (paidView && pendingDeliveries)) && candidates.length
             ? deliveryQueue&&deliveryProgress?deliveryProgress:new Set(await pendingDeliveries(candidates.map(row => row.id))) : null;
-          const completions = (paidView && (rangeStart || financeView) || renewalView) && deliveryCompletions && candidates.length
+          const completions = (paidView && (rangeStart || financeScope) || renewalView) && deliveryCompletions && candidates.length
             ? new Map((await deliveryCompletions({ids:candidates.map(row=>row.id)})).map(o=>[o.id,o.completedAt])) : recent;
           for (const row of candidates) if ((!renewalView||renewalPresentation(row.checkout_snapshot))&&((!deliveryQueue && !completedView) || !pending || pending.has(row.id) === deliveryQueue)) {
             if(paidView&&row.renewalLines.some(r=>!r.completed)&&!completions.has(row.id))continue;
             if(renewalView&&input.renewalStage&&input.renewalStage!=='all'){const fallback=!!(row.completed_at&&row.status==='completed'||completions.has(row.id));if(!row.renewalLines.some(r=>input.renewalStage==='completed'?r.completed||fallback:input.renewalStage==='due'?!(r.completed||fallback)&&r.due:input.renewalStage==='time_review'?!(r.completed||fallback)&&r.needsReview:!(r.completed||fallback)&&!r.due))continue;}
             const completedAt = row.status==='cancelled' ? row.fulfillment_cancellation?.at || row.completed_at || row.created_at : completions.get(row.id) || row.completed_at || row.created_at;
             if (paidView && rangeStart && Date.parse(completedAt)<Date.parse(rangeStart)) continue;
-            const rangeEnd = completedView && !financeView ? todayBounds.endExclusive : filters.dateTo && bakuDayBounds(filters.dateTo).endExclusive;
+            const rangeEnd = completedView && !financeScope ? todayBounds.endExclusive : filters.dateTo && bakuDayBounds(filters.dateTo).endExclusive;
             if (paidView && rangeEnd && Date.parse(completedAt)>=Date.parse(rangeEnd)) continue;
             const completed = row.status !== 'cancelled' && (completions.has(row.id) ||
               (['approved','completed'].includes(row.status) && row.completed_at && !pending?.has(row.id)));
-            if (financeView && completedView && !completed) continue;
+            if (financeScope && completedView && !completed) continue;
             seenOrders.add(row.id);
             if(loadQueueInOnePass)detailedRows.set(row.id,row);
             const {cart_items, snapshot_product, ...summary} = row;
@@ -607,11 +612,11 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
         facetRows.sort((a,b)=>direction*((Date.parse(a.created_at)||0)-(Date.parse(b.created_at)||0)||a.id.localeCompare(b.id)));
       }
       if(paidView){const direction=filters.sort==='oldest'?1:-1;facetRows.sort((a,b)=>direction*((Date.parse(a.completed_at)||0)-(Date.parse(b.completed_at)||0)||a.id.localeCompare(b.id)));}
-      const durationRows = row => financeView && row.cart_items?.length
+      const durationRows = row => financeScope && row.cart_items?.length
         ? row.cart_items.filter(line=>!matchProduct || matchProduct({product_id:line.productId,product_title:line.title}))
           .map(line=>({duration_months:line.durationMonths,plan_name:line.planName}))
         : [row];
-      const durations = durationOptions(facetRows.flatMap(durationRows));
+      const durations = fast?.durations || durationOptions(facetRows.flatMap(durationRows));
       if (filters.durationMonths && !durations.some((item) => item.value === filters.durationMonths) && input.preserveFilters!=='true') {
         filters.durationMonths = "";
         filters.page = 1;
@@ -621,22 +626,22 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       // excludes cancelled and still-pending orders.
       const listedRows = !exactSearch && filters.tab==='all' ? matchedRows.filter(row=>row.status==='completed'||row.status==='approved') : matchedRows;
       const view=adminListWindow(listedRows,{page:filters.page,pageSize:filters.pageSize,anchorId:exactSearch?null:safeUuid(input.anchorId),anchorIndex:input.anchorIndex});
-      const pageIds = view.rows.map((row) => row.id);
+      const pageIds = fast ? fast.ids : view.rows.map((row) => row.id);
       const query = loadQueueInOnePass ? Promise.resolve({data:pageIds.map(id=>detailedRows.get(id)),error:null})
         : pageIds.length ? matchingQuery(select, {}, pageIds).in("id", pageIds) : Promise.resolve({ data: [], error: null });
 
-      const financeRequest = financeView ? (async () => {
-        const completed=matchedRows.filter(row=>row.completed_at && ['completed','cancelled'].includes(row.status) && row.currency==='AZN');
+      const financeForRows = async completed => {
         const ids=completed.map(row=>row.id);
         const [refundRows,supplierCosts]=await Promise.all([ids.length?orderRefunds(ids):[],ids.length&&epinbyOrderCosts?epinbyOrderCosts(ids):null]);
         const refunds=new Map(refundRows.map(row=>[row.order_id,row.cents])),feeFacts=new Map(refundRows.map(row=>[row.order_id,row]));
         return new Map(completed.map(row=>[row.id,reportOrderFinance({...row,fee_refund_cents:feeFacts.get(row.id)?.fee_refund_cents,...(feeFacts.get(row.id)?.actual_fee_cents!=null?{checkout_snapshot:{...row.checkout_snapshot,epointPayment:{...row.checkout_snapshot?.epointPayment,feeCents:Number(feeFacts.get(row.id).actual_fee_cents),feeBasisPoints:null,feeBasis:'actual',feeSource:'provider_confirmed',paid:true}}}:{})},refunds.get(row.id),supplierCosts?.get(row.id))]));
-      })() : Promise.resolve(null);
+      };
+      const financeRequest = financeView ? financeForRows(matchedRows.filter(row=>row.completed_at && ['completed','cancelled'].includes(row.status) && row.currency==='AZN')) : Promise.resolve(null);
       const [{ data, error }, [pendingCount, todayCount, completedCount, expiringCount, cancelledCount], methodRows, statistics, reportOrders] = await Promise.all([
         query,
         countsRequest,
         methodsRequest,
-        financeView ? financeRequest.then(rows=>durationStatistics([...rows.values()],{includeMethods:true,completeCosts:true})) :
+        listOnly ? Promise.resolve(null) : financeView ? financeRequest.then(rows=>durationStatistics([...rows.values()],{includeMethods:true,completeCosts:true})) :
         exactSearch || renewalView || filters.tab==='cancelled' || deliveryQueue || reviewQueue || paidView || filters.durationMonths || matchProduct ? Promise.resolve(durationStatistics(matchedRows.filter(o=>o.status!=="cancelled"), { includeMethods: Boolean(matchProduct) })) : rpc("payment_order_profit_statistics_v2", {
           p_tab: filters.tab,
           p_search: filters.search || null,
@@ -654,17 +659,18 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
 
       const orders = data || [];
       onPageRows?.(orders);
-      if(paidView){const positions=new Map(pageIds.map((id,index)=>[id,index]));orders.sort((a,b)=>positions.get(a.id)-positions.get(b.id));}
+      if(paidView||fast){const positions=new Map(pageIds.map((id,index)=>[id,index]));orders.sort((a,b)=>positions.get(a.id)-positions.get(b.id));}
       const pageRenewalStates=renewalProgress?await renewalProgress(orders.filter(o=>renewalPresentation(o.checkout_snapshot)).map(o=>o.id)):[];
       const displayedCompletions = new Map((deliveryCompletions && !deliveryQueue && !financeView ? await deliveryCompletions({ids:orders.map(o=>o.id)}) : []).map(o=>[o.id,o.completedAt]));
+      const pageFinance = listOnly && paidView && orderRefunds && orders.length ? await financeForRows(orders.filter(o=>o.currency==='AZN').map(o=>({...o,status:'completed',completed_at:displayedCompletions.get(o.id)||o.completed_at}))) : null;
       const products = new Map();
       for (const row of facetRows) {
         if (row.product_id && !products.has(row.product_id)) products.set(row.product_id, row.product_title);
       }
-      const total = listedRows.length;
+      const total = fast ? fast.total : listedRows.length;
       return {
         orders: orders.map((order) => {
-          const report = reportOrders?.get(order.id);
+          const report = (reportOrders||pageFinance)?.get(order.id);
           const method = Array.isArray(order.payment_methods) ? order.payment_methods[0] || {} : order.payment_methods || {};
           const reservation = Array.isArray(order.payment_reservations) ? order.payment_reservations[0] || {} : order.payment_reservations || {};
           return {
@@ -716,7 +722,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
           total,
           totalPages: Math.max(1, Math.ceil(total / filters.pageSize))
         },
-        counts: {
+        counts: listOnly ? null : {
           pending: pendingCount,
           delivery: deliveryProgress?.size ?? (deliveryQueue ? facetRows.length : 0),
           pendingTotal: pendingCount + (deliveryProgress?.size ?? (deliveryQueue ? facetRows.length : 0)),

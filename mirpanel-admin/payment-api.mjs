@@ -900,9 +900,10 @@ export function createPaymentSystem(options) {
       const matchingProducts=query.productId?(await catalogRequest)?.products:[];
       const pageRows=new Map();
       const listingStarted = performance.now();
-      const orders = await store.listOrders(query, matchingProducts || [], {renewalProgress:canDeliver?options.renewalProgress:undefined,pendingDeliveries:canDeliver?options.pendingDeliveries:undefined,pendingDeliveryProgress:canDeliver?options.pendingDeliveryProgress:undefined,deliveryCompletions:canDeliver?options.deliveryCompletions:undefined,orderRefunds:canDeliver?options.orderRefunds:undefined,onPageRows:canDeliver?rows=>{for(const row of rows)pageRows.set(row.id,row);}:undefined});
+      const orders = await store.listOrders(query, matchingProducts || [], {firstPageSelector:canDeliver?options.firstPageSelector:undefined,renewalProgress:canDeliver?options.renewalProgress:undefined,pendingDeliveries:canDeliver?options.pendingDeliveries:undefined,pendingDeliveryProgress:canDeliver?options.pendingDeliveryProgress:undefined,deliveryCompletions:canDeliver?options.deliveryCompletions:undefined,orderRefunds:canDeliver?options.orderRefunds:undefined,onPageRows:canDeliver?rows=>{for(const row of rows)pageRows.set(row.id,row);}:undefined});
       const listingMs = performance.now()-listingStarted;
       if(query.countsOnly==='true'){json(response,200,orders);return true;}
+      if(query.reportOnly==='true'){json(response,200,{statistics:orders.statistics,missingCosts:orders.missingCosts,reportScope:orders.reportScope,filters:orders.filters});return true;}
       const pendingCustomerView=query.tab==='pending'&&Boolean(query.pendingStage);
       const customersTask=(async()=>{
       if(canDeliver&&options.orderCustomers&&orders.orders.length&&(pendingCustomerView||query.includeCustomer==='true')){
@@ -912,7 +913,7 @@ export function createPaymentSystem(options) {
         }catch(error){if(pendingCustomerView)throw error; /* Optional display metadata must not block the history list. */}
       }})();
       const pendingTask=(async()=>{
-      if(!deliveryQueue&&options.pendingDeliveries&&canDeliver){
+      if(!deliveryQueue&&options.pendingDeliveries&&canDeliver&&!(query.listOnly==='true'&&['all','today','renewals'].includes(query.tab))){
         const candidates=(orders.orders||[]).filter(o=>o.paymentConfirmed||['approved','completed'].includes(o.status));
         if(candidates.length){
           try{const pending=new Set(await options.pendingDeliveries(candidates.map(o=>o.id)));for(const order of candidates)order.deliveryPending=pending.has(order.id);}
