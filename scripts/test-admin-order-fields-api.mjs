@@ -29,6 +29,13 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 try{
  const url='http://127.0.0.1:'+server.address().port+'/api/admin/payment-orders?tab=pending&pendingStage=delivery';
  assert.equal((await fetch(url)).status,401);
+ for (const role of ['seller','support']) {
+  const origin=new URL(url).origin;
+  for (const endpoint of ['/api/admin/payment-orders?tab=today&reportOnly=true&summaryOnly=true','/api/admin/payment-orders?tab=all&reportOnly=true','/api/admin/payment-monthly-reports']) {
+   const denied=await fetch(origin+endpoint,{headers:{'x-role':role}});
+   assert.equal(denied.status,403);
+  }
+ }
  const response=await fetch(url,{headers:{'x-role':'admin'}});
  assert.equal(response.status,200);
  assert.match(response.headers.get('cache-control'),/no-store/);

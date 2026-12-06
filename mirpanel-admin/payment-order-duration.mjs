@@ -29,7 +29,7 @@ export function normalizeDurationFilter(value, legacyPlanName = "") {
 
 // A duration can span many full plan labels. Use the existing immutable finance
 // snapshots and decimal aggregation, never current prices or new financial writes.
-export function durationStatistics(rows = [], { includeMethods = false, completeCosts = false } = {}) {
+export function durationStatistics(rows = [], { includeMethods = false, completeCosts = false, includeBreakdown = true } = {}) {
   const completed = rows.filter((row) => ["approved", "completed", ...(completeCosts?["cancelled"]:[])].includes(row.status) && row.completed_at);
   const metric = (items) => {
     const orderCount=rows=>new Set(rows.map(row=>row.id??row)).size;
@@ -59,6 +59,10 @@ export function durationStatistics(rows = [], { includeMethods = false, complete
     }
     return [...groups.values()].map((item) => ({ ...item.metadata, ...metric(item.rows) }));
   };
+  const days = group((row) => bakuDate(new Date(row.completed_at)), (row) => ({ date: bakuDate(new Date(row.completed_at)) }));
+  days.sort((a, b) => b.date.localeCompare(a.date));
+  const totals = { ...metric(completed), days };
+  if (!includeBreakdown) return normalizeFinancialStatistics(totals);
   const reportLines=completed.flatMap(row=>row.financeLines??[row]);
   const products = group((row) => JSON.stringify([row.product_id, row.product_title]),
     (row) => ({ productId: row.product_id, title: row.product_title }),reportLines);
@@ -66,8 +70,6 @@ export function durationStatistics(rows = [], { includeMethods = false, complete
   const plans = group((row) => JSON.stringify([row.product_id, row.product_title, row.plan_id, row.plan_name]),
     (row) => ({ productId: row.product_id, productTitle: row.product_title, planId: row.plan_id, planName: row.plan_name }),reportLines);
   plans.sort((a, b) => b.count - a.count || String(a.productTitle).localeCompare(String(b.productTitle), "az") || String(a.planName).localeCompare(String(b.planName), "az"));
-  const days = group((row) => bakuDate(new Date(row.completed_at)), (row) => ({ date: bakuDate(new Date(row.completed_at)) }));
-  days.sort((a, b) => b.date.localeCompare(a.date));
   const paymentMethods = includeMethods ? group(
     row => row.payment_source === "wallet" ? "wallet" : JSON.stringify([row.method_id, row.method_name_snapshot, row.method_last4_snapshot]),
     row => ({ methodId: row.payment_source === "wallet" ? null : row.method_id, label: row.payment_source === "wallet" ? "MirPanel balansı" : (row.method_name_snapshot || "Ödəniş üsulu") +
@@ -84,6 +86,6 @@ export function durationStatistics(rows = [], { includeMethods = false, complete
   }
   const topProfit = [...knownProducts.values()].filter((item) => item.sale > 0n)
     .sort((a, b) => a.profit === b.profit ? String(a.title).localeCompare(String(b.title), "az") : a.profit > b.profit ? -1 : 1);
-  return normalizeFinancialStatistics({ ...metric(completed), products, plans, days, paymentMethods,
+  return normalizeFinancialStatistics({ ...totals, products, plans, paymentMethods,
     topProduct: products[0]?.title || "—", topProfitProduct: topProfit[0]?.title || "—" });
 }

@@ -221,7 +221,7 @@
     </div>
     <h3 id="paymentPendingStages" class="paymentQueueHeading">Təhvil gözlənilir · <span id="paymentDeliveryCount">—</span></h3>
     <section id="paymentMonthlyReports" class="paymentMonthlyReports" aria-label="Aylıq maliyyə hesabatı" hidden>
-      <div class="sectionHead"><div><h3 id="paymentReportTitle">Filtr üzrə maliyyə hesabatı</h3><p id="paymentCurrentMonthLabel">Bakı vaxtı ilə tamamlanmış sifarişlər</p></div><button class="btn compact" type="button" id="paymentMonthlyReportsRefresh">Hesabatı göstər</button></div>
+      <div class="sectionHead"><div><h3 id="paymentReportTitle">Filtr üzrə maliyyə hesabatı</h3><p id="paymentCurrentMonthLabel">Bakı vaxtı ilə tamamlanmış sifarişlər</p></div></div>
       <div id="paymentCurrentMonthReport" class="paymentMonthlyReportCards" aria-live="polite"></div>
       <details id="paymentCurrentMonthDetails" class="paymentReportDetails"><summary>Məhsul və plan üzrə ətraflı hesabat</summary><div id="paymentCurrentMonthBreakdown"></div></details>
       <details id="paymentMonthlyArchivePanel" class="paymentReportDetails paymentMonthlyArchivePanel"><summary>Aylıq arxiv</summary><div class="paymentArchiveBody"><label class="paymentArchiveSelect">Ay<select id="paymentMonthlyArchiveMonth" aria-label="Arxiv ayı"></select></label><p>Ay seçildikdə siyahı və bütün maliyyə göstəriciləri həmin ayın filtrinə keçirilir.</p></div></details>

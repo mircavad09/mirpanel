@@ -627,7 +627,8 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       const listedRows = !exactSearch && filters.tab==='all' ? matchedRows.filter(row=>row.status==='completed'||row.status==='approved') : matchedRows;
       const view=adminListWindow(listedRows,{page:filters.page,pageSize:filters.pageSize,anchorId:exactSearch?null:safeUuid(input.anchorId),anchorIndex:input.anchorIndex});
       const pageIds = fast ? fast.ids : view.rows.map((row) => row.id);
-      const query = loadQueueInOnePass ? Promise.resolve({data:pageIds.map(id=>detailedRows.get(id)),error:null})
+      const query = input.reportOnly==='true' ? Promise.resolve({data:[],error:null})
+        : loadQueueInOnePass ? Promise.resolve({data:pageIds.map(id=>detailedRows.get(id)),error:null})
         : pageIds.length ? matchingQuery(select, {}, pageIds).in("id", pageIds) : Promise.resolve({ data: [], error: null });
 
       const financeForRows = async completed => {
@@ -641,7 +642,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
         query,
         countsRequest,
         methodsRequest,
-        listOnly ? Promise.resolve(null) : financeView ? financeRequest.then(rows=>durationStatistics([...rows.values()],{includeMethods:true,completeCosts:true})) :
+        listOnly ? Promise.resolve(null) : financeView ? financeRequest.then(rows=>durationStatistics([...rows.values()],{includeMethods:true,completeCosts:true,includeBreakdown:input.summaryOnly!=='true'})) :
         exactSearch || renewalView || filters.tab==='cancelled' || deliveryQueue || reviewQueue || paidView || filters.durationMonths || matchProduct ? Promise.resolve(durationStatistics(matchedRows.filter(o=>o.status!=="cancelled"), { includeMethods: Boolean(matchProduct) })) : rpc("payment_order_profit_statistics_v2", {
           p_tab: filters.tab,
           p_search: filters.search || null,
