@@ -15,14 +15,14 @@ const expired=row=>row.expired===true||Number.isInteger(row.days)&&row.days<0;
 const dayLabel=days=>days===0?'Bu gün bitir':Math.max(0,days)+' gün qaldı';
 export function summarize(rows){
  const active=rows.filter(x=>!expired(x)&&Number.isInteger(x.days)&&x.days>=0);
- const soon=active.filter(x=>x.days<=30);
+ const soon=active.filter(x=>x.days<=30&&!x.openRenewal?.paid);
  let total=0,unpriced=0,estimated=0;
  for(const row of soon){
   if(knownPrice(row.renewalCents))total+=row.renewalCents;
   else if(knownPrice(row.lastPurchaseCents)){total+=row.lastPurchaseCents;estimated++;}
   else unpriced++;
  }
- return {active:active.length,soon:soon.length,week:active.filter(x=>x.days<=7).length,unpriced,estimated,total:soon.length&&unpriced===soon.length?null:total};
+ return {active:active.length,soon:soon.length,week:active.filter(x=>x.days<=7&&!x.openRenewal?.paid).length,unpriced,estimated,total:soon.length&&unpriced===soon.length?null:total};
 }
 export function mountSubscriptions({content,el,button,link,api,validate,initial,initialRequest,onData,onUnauthorized,spinner,readOnly=false}){
  const life=new AbortController(),root=el('div',{class:'account-subscriptions'}),count=el('span',{class:'subs-count',hidden:''}),body=el('div',{class:'subs-body'}),notice=el('p',{class:'subs-notice',role:'status'});
@@ -33,23 +33,24 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
  const loading=()=>spinner?.()||el('div',{class:'account-skeleton','aria-label':'Abunəliklər yoxlanılır','aria-busy':'true'});
  let running=false,dialog=null,soonOnly=false,deepLinkHandled=false,hasData=!!initial,lastData=null,refreshFailed=false;
  const alive=()=>!life.signal.aborted&&root.isConnected;
- function picker(row,resumeDraft){if(dialog?.open)return;dialog=openSubscriptionPicker({root,row,api,el,button,resumeDraft,onClose:()=>dialog=null,onDone:()=>void load(true)});}
+ function picker(row,resumeDraft){if(row.openRenewal?.paid){location.href=(window.MirpanelPreview?location.pathname:'/profil')+'?tab=sifarislerim&order='+encodeURIComponent(row.openRenewal.orderCode);return;}if(dialog?.open)return;dialog=openSubscriptionPicker({root,row,api,el,button,resumeDraft,onClose:()=>dialog=null,onDone:()=>void load(true)});}
  function card(row){
   const photo=el('span',{class:'subs-image'},icon('box'));
   try{const url=new URL(row.image,location.origin);if(row.image&&['https:','http:'].includes(url.protocol)){const img=el('img',{src:url.href,alt:'',loading:'lazy'});img.onerror=()=>img.remove();photo.append(img);}}catch{}
   const known=Number.isInteger(row.days),endingSoon=known&&row.days>=1&&row.days<=7;
-  const ended=expired(row),blocked=row.renewalBlocked||['reserved','pending','preparing','renewed'].includes(row.renewalStatus);
+  const ended=expired(row),blocked=row.renewalBlocked||['reserved','pending','preparing','renewal_waiting','renewed'].includes(row.renewalStatus);
   const remaining=el('strong',{class:'subs-days','data-tone':ended?'expired':known?urgency(row.days):'unknown'},ended?'Bitdi':known?dayLabel(row.days):'Müddət məlum deyil');
   if(ended)remaining.prepend(icon('calendar'));
   const time=row.expiresOn?el('time',{datetime:row.expiresOn,title:'Bakı vaxtı'},row.expiresOn.split('-').reverse().join('.')):null;
-  const rowStatus=row.renewalMessage||{reserved:'Ödəniş gözlənilir',pending:'Ödəniş yoxlanılır',preparing:'Hazırlanır',renewed:'Yenilənib — yeni alış tarixçədə saxlanılıb',failed:'Son yeniləmə tamamlanmadı'}[row.renewalStatus];
+  const rowStatus=row.renewalMessage||{reserved:'Ödəniş gözlənilir',pending:'Ödəniş yoxlanılır',renewal_waiting:'Yenilənəcək',preparing:'Hazırlanır',renewed:'Yenilənib — yeni alış tarixçədə saxlanılıb',failed:'Son yeniləmə tamamlanmadı'}[row.renewalStatus];
   const expiry=time?el('span',{class:'subs-expiry'},ended?'Bitdi: ':'Bitir: ',time):null;
   const item=el('article',{class:'subs-card','data-expired':String(ended),'data-ending-soon':endingSoon?'true':undefined},
    el('div',{class:'subs-card-head'},photo,el('div',{class:'subs-product'},el('h2',{},row.title),el('p',{},el('span',{class:'subs-plan'},row.plan),expiry)),remaining));
   if(knownPrice(row.renewalCents))item.append(el('dl',{class:'subs-prices'},el('div',{},el('dt',{title:'Cari yeniləmə qiyməti'},'Yeniləmə'),el('dd',{},azMoney(row.renewalCents)))));
-  if(rowStatus)item.append(el('p',{class:'subs-renew-status'},rowStatus));
+  if(row.renewalStatus==='renewal_waiting'){expiry?.append(el('strong',{class:'subs-renew-status'},' · Yenilənəcək'));item.append(el('p',{class:'subs-renew-status'},'Yeniləmə ödənişi qəbul edilib. Mövcud abunəliyiniz bitəndə icraya yönləndiriləcək'));}
+  if(rowStatus&&row.renewalStatus!=='renewal_waiting')item.append(el('p',{class:'subs-renew-status'},rowStatus));
   if(known||row.renewUrl){
-   const available=row.renewUrl||row.options?.some(o=>o.canRenew),renew=button(blocked?'Yenilənmə qeydə alınıb':'Yenilə',()=>{if((!readOnly||window.MirpanelPreview)&&available)picker(row);});if(!available)renew.disabled=true;if(readOnly&&!window.MirpanelPreview)renew.setAttribute('data-view-disabled','');renew.prepend(icon('refresh'));renew.className='subs-renew';
+   const available=row.renewUrl||row.options?.some(o=>o.canRenew),renew=button(row.openRenewal?.paid?'Müraciətə bax':blocked?'Yenilənmə qeydə alınıb':'Yenilə',()=>{if(row.openRenewal?.paid){location.href=(window.MirpanelPreview?location.pathname:'/profil')+'?tab=sifarislerim&order='+encodeURIComponent(row.openRenewal.orderCode);return;}if(!blocked&&(!readOnly||window.MirpanelPreview)&&available)picker(row);});if((!available||blocked)&&!row.openRenewal?.paid)renew.disabled=true;if(readOnly&&!window.MirpanelPreview)renew.setAttribute('data-view-disabled','');renew.prepend(icon('refresh'));renew.className='subs-renew';
    if(row.days<=6)renew.dataset.urgent='true';
    const bar=row.progress==null?el('div',{class:'subs-progress subs-progress-unknown','data-tone':urgency(row.days),'aria-hidden':'true'}):el('progress',{class:'subs-progress','aria-label':'Qalan müddət','data-tone':urgency(row.days),max:100,value:row.progress});
    item.append(el('div',{class:'subs-actions'},...(!ended?[bar]:[]),renew));

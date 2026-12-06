@@ -14,7 +14,7 @@ export function assessRenewal(row,sources){
  const periods=subscriptionPeriod({label:row.plan,durationMonths:row.duration_months,durationDays:row.duration_days});
  if(!source.expiresOn||!periods||row.quantity!==1||row.order_lines!==1||!row.checkout_id||!row.payment_confirmed||row.fulfillment_cancelled||['cancelled','rejected','expired'].includes(row.status))return {decision:'review',reason:'Tarixi müddət, tək abunəlik və ya ödəniş əlaqəsi əlavə yoxlanmalıdır.'};
  const expired=hints.map(h=>h.expiresOn).filter(Boolean);if(expired.some(x=>x!==source.expiresOn))return {decision:'review',reason:'Saxlanmış bitmə tarixi əvvəlki abunəliklə uyğun deyil.'};
- return {decision:'confirmed',source:{id:source.id,orderCode:source.orderCode,sourceLine:source.sourceLine||1,sourceUnit:source.sourceUnit||1,expiresOn:source.expiresOn},period:periods,alreadyDelivered:row.delivered_quantity>0,evidence:'saved-subscription-id+owned-source+matching-product-and-order'};
+ return {decision:'confirmed',source:{id:source.id,orderCode:source.orderCode,sourceLine:source.sourceLine||1,sourceUnit:source.sourceUnit||1,expiresOn:source.expiresOn,expiresAt:source.expiresAt||null,expiryTimeSource:source.expiryTimeSource||'date-only-expiry'},period:periods,alreadyDelivered:row.delivered_quantity>0,evidence:'saved-subscription-id+owned-source+matching-product-and-order'};
 }
 export async function renewalRecoveryReport(db,catalog){
  const products=(catalog.products||catalog).filter(p=>(p.plans||[]).some(plan=>renewalProductAllowed(p,plan)&&subscriptionPeriod(plan))).map(p=>p.id);
@@ -46,14 +46,14 @@ export async function applyRenewalRecovery(pool,catalog,actor,{expectedOrders}={
  if(expectedOrders&&JSON.stringify(confirmed.map(r=>r.order_code).sort())!==JSON.stringify([...expectedOrders].sort()))throw fail('Oxuma hesabatından sonra təsdiqlənmiş qeydlər dəyişib.');
  const changed=[];
  for(const r of confirmed){const old=(await c.query('select checkout_snapshot from public.payment_orders where id=$1 for update',[r.order_id])).rows[0];
-  const link={version:1,sourceId:r.source.id,sourceOrderCode:r.source.orderCode,sourceLine:r.source.sourceLine,sourceUnit:r.source.sourceUnit,expiresOn:r.source.expiresOn,dueAt:renewalDueAt(r.source.expiresOn),historicalDelivery:r.alreadyDelivered,evidence:r.evidence};
+  const link={version:1,sourceId:r.source.id,sourceOrderCode:r.source.orderCode,sourceLine:r.source.sourceLine,sourceUnit:r.source.sourceUnit,expiresOn:r.source.expiresOn,dueAt:renewalDueAt(r.source.expiresAt),timingVersion:1,timeSource:r.source.expiryTimeSource||'date-only-expiry',historicalDelivery:r.alreadyDelivered,evidence:r.evidence};
   if(Object.entries(link).every(([k,v])=>old.checkout_snapshot?.recoveredRenewal?.[k]===v))continue;
   if(!r.alreadyDelivered){
    if((await c.query("select 1 from mirpanel_community.subscription_renewals r join public.payment_orders o on o.id=r.order_id where r.source_id=$1 and r.base_expires_on=$2 and r.order_id<>$3 and o.status not in('cancelled','rejected','expired')",[r.source.id,r.source.expiresOn,r.order_id])).rowCount)throw fail('Bu abunəliyin həmin müddəti üzrə başqa yeniləmə mövcuddur.');
    // Re-read under the same allocation lock. A parallel delivery must not be reinterpreted.
    if((await c.query('select 1 from mirpanel_community.customer_order_deliveries where order_id=$1',[r.order_id])).rowCount)throw fail('Təhvil vəziyyəti dəyişib. Hesabatı yenidən yoxlayın.');
    const room=r.product_id==='netflix'?(await c.query('select id from mirpanel_community.netflix_room_units where '+(/^LEG/.test(r.source.orderCode)?'legacy_assignment_id':'delivery_id')+'=$1',[r.source.id])).rows[0]:null;
-   const item={...old.checkout_snapshot.items[0],renewalKind:'existing',renewalSourceId:r.source.id,renewalOrderCode:r.source.orderCode,renewalSourceLine:r.source.sourceLine,renewalSourceUnit:r.source.sourceUnit,renewalBaseExpiresOn:r.source.expiresOn,renewalDueAt:link.dueAt,...(room?{renewalRoomId:room.id}:{})};
+   const item={...old.checkout_snapshot.items[0],renewalKind:'existing',renewalSourceId:r.source.id,renewalOrderCode:r.source.orderCode,renewalSourceLine:r.source.sourceLine,renewalSourceUnit:r.source.sourceUnit,renewalBaseExpiresOn:r.source.expiresOn,renewalDueAt:link.dueAt,renewalTimingVersion:1,renewalTimeSource:link.timeSource,...(room?{renewalRoomId:room.id}:{})};
    await c.query("update public.payment_orders set checkout_snapshot=jsonb_set(checkout_snapshot,'{items,0}',$2::jsonb) where id=$1",[r.order_id,item]);
    await c.query(`insert into mirpanel_community.subscription_renewals(checkout_id,source_id,user_id,order_id,line_index,base_expires_on,period_unit,period_count) values($1,$2,$3,$4,0,$5,$6,$7) on conflict(order_id,line_index) do nothing`,[r.checkout_id,r.source.id,r.user_id,r.order_id,r.source.expiresOn,r.period.unit,r.period.count]);
    if(!(await c.query('select 1 from mirpanel_community.subscription_renewals where order_id=$1 and line_index=0 and source_id=$2 and checkout_id=$3 and user_id=$4',[r.order_id,r.source.id,r.checkout_id,r.user_id])).rowCount)throw fail('Mövcud yeniləmə əlaqəsi fərqlidir.');
@@ -65,3 +65,35 @@ export async function applyRenewalRecovery(pool,catalog,actor,{expectedOrders}={
  }catch(e){await c.query('rollback');throw e;}finally{c.release();}
 }
 export function publicRecoveryReport(report){return {summary:report.summary,rows:report.rows.filter(r=>r.decision==='review'||r.alreadyDelivered).map(r=>({orderCode:r.order_code,product:r.title,productId:r.product_id,plan:r.plan,customerId:r.customer_id,decision:r.decision,reason:r.reason||(r.alreadyDelivered?'Yenilə əlaqəsi təsdiqlənib, lakin əvvəllər yeni təhvil yaradılıb. Tarixçə dəyişdirilməyib; hesab əlaqəsi yoxlanmalıdır.':''),sourceOrderCode:r.source?.orderCode,expiresOn:r.source?.expiresOn,alreadyDelivered:r.alreadyDelivered===true}))};}
+
+// Explicit owner evidence, never a same-customer/product heuristic. Classification
+// only; the payment, delivery, historical duration and money rows are untouched.
+export async function linkOwnerConfirmedRenewal(pool,{orderCode,sourceOrderCode,memberNumber,actor,evidence}){
+ if(!actor||typeof evidence!=='string'||!evidence.trim())throw fail('Sahib təsdiqinin mənbəyi tələb olunur.');
+ const c=await pool.connect();try{await c.query('begin');await c.query('select pg_advisory_xact_lock(714025001)');
+ const rows=(await c.query(`select o.*,u.user_id,n.member_number from public.payment_orders o
+  join mirpanel_community.community_order_owners u on u.order_id=o.id
+  join mirpanel_community.community_member_numbers n on n.user_id=u.user_id
+  where o.order_code=any($1::text[]) order by o.id for update of o`,[[String(orderCode),String(sourceOrderCode)]])).rows;
+ const o=rows.find(r=>String(r.order_code)===String(orderCode)),old=rows.find(r=>String(r.order_code)===String(sourceOrderCode));
+ if(!o||!old||o.id===old.id||o.user_id!==old.user_id||Number(o.member_number)!==Number(memberNumber)||!o.payment_confirmed||o.fulfillment_cancellation||['cancelled','rejected','expired'].includes(o.status))throw fail('Müştəri və təsdiqlənmiş ödəniş əlaqəsi uyğun deyil.');
+ const items=o.checkout_snapshot?.items;
+ if(items?.length!==1||Number(items[0].quantity)!==1)throw fail('Tək paketli yeniləmə əlavə yoxlanmalıdır.');
+ const source=(await subscriptionReminderEntries(c,[o.user_id],null,undefined,true)).find(s=>String(s.orderCode)===String(sourceOrderCode)&&s.productId===items[0].productId);
+ const period=subscriptionPeriod(items[0]);
+ if(!source?.expiresOn||!period||!o.checkout_snapshot.cartGroupId)throw fail('Tarixi abunəlik və müddət təsdiqlənmədi.');
+ if(items[0].renewalKind==='existing'){
+  if(items[0].renewalSourceId!==source.id)throw fail('Mövcud yeniləmə başqa abunəliyə bağlıdır.');
+  await c.query('commit');return {changed:false,orderCode,sourceOrderCode};
+ }
+ if((await c.query('select 1 from mirpanel_community.customer_order_deliveries where order_id=$1',[o.id])).rowCount)throw fail('Sifariş artıq təhvil verilib; tarixçə dəyişdirilmədi.');
+ if((await c.query(`select 1 from mirpanel_community.subscription_renewals r join public.payment_orders p on p.id=r.order_id where r.source_id=$1 and r.base_expires_on=$2 and r.order_id<>$3 and p.status not in('cancelled','rejected','expired')`,[source.id,source.expiresOn,o.id])).rowCount)throw fail('Bu müddət üçün başqa yeniləmə mövcuddur.');
+ const link={kind:'existing',id:source.id,expiresOn:source.expiresOn,orderCode:source.orderCode,sourceLine:source.sourceLine,sourceUnit:source.sourceUnit,dueAt:source.expiresAt||null,timingVersion:1,timeSource:source.expiryTimeSource||'date-only-expiry'};
+ const item={...items[0],renewalKind:'existing',renewalSourceId:source.id,renewalOrderCode:source.orderCode,renewalSourceLine:source.sourceLine,renewalSourceUnit:source.sourceUnit,renewalBaseExpiresOn:source.expiresOn,renewalDueAt:link.dueAt,renewalTimingVersion:1,renewalTimeSource:link.timeSource};
+ await c.query("update public.payment_orders set checkout_snapshot=jsonb_set(checkout_snapshot,'{items,0}',$2::jsonb) where id=$1",[o.id,item]);
+ await c.query("update mirpanel_community.shop_lines set snapshot=jsonb_set(snapshot,'{renewal}',$2::jsonb) where order_id=$1 and position=0",[o.id,link]);
+ await c.query(`insert into mirpanel_community.subscription_renewals(checkout_id,source_id,user_id,order_id,line_index,base_expires_on,period_unit,period_count) values($1,$2,$3,$4,0,$5,$6,$7)`,[o.checkout_snapshot.cartGroupId,source.id,o.user_id,o.id,source.expiresOn,period.unit,period.count]);
+ await c.query("insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('admin',$1,'subscription.owner_confirmed_renewal_link','order',$2,$3)",[actor,o.id,{sourceId:source.id,sourceOrderCode,memberNumber,expiresOn:source.expiresOn,dueAt:link.dueAt,timeSource:link.timeSource,evidence}]);
+ await c.query('commit');return {changed:true,orderCode,sourceOrderCode,expiresOn:source.expiresOn,dueAt:link.dueAt,timeSource:link.timeSource};
+ }catch(e){await c.query('rollback');throw e;}finally{c.release();}
+}

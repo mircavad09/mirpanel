@@ -1,4 +1,4 @@
-import {renderAccountPanel} from './account-panel.js?v=renew-picker-20261202';
+import {renderAccountPanel} from './account-panel.js?v=renewal-exact-20261207';
 import {renderViewCatalog} from './customer-view-catalog.js?v=read-navigation-2';
 import {installPreview} from './customer-view-preview.js?v=1';
 const app=document.getElementById('communityApp'),base=location.pathname,apiBase=base.replace('/admin/','/api/admin/'),state={};

@@ -39,7 +39,7 @@ export async function renewalQuote(c,user,catalog,input){
  if(!uuid(input.sourceId)||!Number.isInteger(input.planIndex))throw fail(400,'Abunəlik və paket seçin.');
  const source=(await subscriptionReminderEntries(c,[user],input.sourceId))[0];
  if(!source?.expiresOn||!source.orderId||source.days<0)throw fail(409,'Abunəlik artıq bitib və ya müddəti müəyyən edilməyib.');
- if(['reserved','pending','preparing'].includes(source.renewalStatus))throw fail(409,'Bu abunəlik üçün yeniləmə artıq davam edir.');
+ if(['reserved','pending','preparing','renewal_waiting'].includes(source.renewalStatus))throw fail(409,'Bu abunəlik üçün yeniləmə artıq davam edir.');
  const p=catalog.products.find(p=>p.id===source.productId&&p.active!==false),plan=p?.plans?.[input.planIndex];
  if(!plan||plan.active===false||!await planEnabled(c,p,input.planIndex))throw fail(409,'Paket hazırda aktiv deyil.');
  const period=subscriptionPeriod(plan),method=await renewalMethod(c,p,plan,input.planIndex);
@@ -50,7 +50,8 @@ export async function renewalQuote(c,user,catalog,input){
  // Newly delivered scheduled services have exact timestamps. Legacy sources keep
  // their saved Baku calendar expiry; never rewrite historical entitlements.
  const previous=(await c.query(`select expires_at from ${T} where (new_order_id=$1 or source_id=$2 and method='extend_existing') and state='delivered' order by expires_at desc limit 1`,[source.orderId,source.id])).rows[0];
- const dueAt=previous?.expires_at||new Date(Date.parse(source.expiresOn+'T00:00:00+04:00')+86400000).toISOString();
+ const dueAt=previous?.expires_at||source.expiresAt;
+ if(!dueAt)throw fail(409,'Bitmə saatı dəqiqləşdirilməlidir.');
  return {source,p,plan,period,method,cents,dueAt,termsInfo:termsInfo(p,plan,input.planIndex),label:planLabel(plan),key:planKey(plan,input.planIndex),signature:signature(plan)};
 }
 async function charge(c,r){
@@ -152,7 +153,7 @@ export async function adminScheduledRenewals(pool,catalog,input={},actor){
   do{const users=(await pool.query('select u.id,u.name,n.member_number from mirpanel_community."user" u left join mirpanel_community.community_member_numbers n on n.user_id=u.id where u.id>$1 and exists(select 1 from mirpanel_community.community_order_owners o where o.user_id=u.id) order by u.id limit 100',[after])).rows;if(!users.length)break;
    const pending=new Set((await pool.query(`select source_id from ${T} where user_id=any($1::text[]) and state<>'cancelled'`,[users.map(u=>u.id)])).rows.map(r=>r.source_id));
    const entries=await subscriptionReminderEntries(pool,users.map(u=>u.id));const identities=new Map(users.map(u=>[u.id,u]));
-   for(const x of entries)if(x.days!==null&&x.days<0&&!pending.has(x.id)&&!['pending','preparing','reserved'].includes(x.renewalStatus)){const p=catalog.products.find(p=>p.id===x.productId);if(p&&!p.plans?.some(plan=>renewalProductAllowed(p,plan)))continue;const u=identities.get(x.userId);history.push({id:x.id,sourceId:x.id,sourceOrderCode:x.orderCode,productId:x.productId,title:x.title,plan:x.plan,dueAt:new Date(Date.parse(x.expiresOn+'T00:00:00+04:00')+86400000).toISOString(),state:'unrenewed',status:'Müddəti bitib — yenilənməyib',customer:u.name,customerId:u.member_number});}
+   for(const x of entries)if(x.days!==null&&x.days<0&&!pending.has(x.id)&&!['pending','preparing','renewal_waiting','reserved'].includes(x.renewalStatus)){const p=catalog.products.find(p=>p.id===x.productId);if(p&&!p.plans?.some(plan=>renewalProductAllowed(p,plan)))continue;const u=identities.get(x.userId);history.push({id:x.id,sourceId:x.id,sourceOrderCode:x.orderCode,productId:x.productId,title:x.title,plan:x.plan,dueAt:new Date(Date.parse(x.expiresOn+'T00:00:00+04:00')+86400000).toISOString(),state:'unrenewed',status:'Müddəti bitib — yenilənməyib',customer:u.name,customerId:u.member_number});}
    if(users.length<100)break;after=users.at(-1).id;
   }while(true);
   history.sort((a,b)=>Date.parse(b.dueAt)-Date.parse(a.dueAt)||a.id.localeCompare(b.id));total=history.length;rows=history.slice((page-1)*20,page*20);
