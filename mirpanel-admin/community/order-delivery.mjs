@@ -136,6 +136,7 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
   if(!o)throw fail(404,'Hesaba bağlı sifariş tapılmadı.');
   if(!paid(o))throw fail(409,'Əvvəl ödəniş təsdiqlənməlidir.');
   const lines=deliveryLines(o),records=o.delivery_records,done=totals(records);
+  if(input&&o.checkout_snapshot?.items?.[input.line]?.previousSubscriptionId&&o.checkout_snapshot.items[input.line].renewalKind!=='existing'&&!o.previous_delivery)throw fail(409,'Köhnə Yenilə əlaqəsi yoxlanmalıdır. Yeni hesab/otaq ayırmayın.');
   if(input?.completeRenewal===true){
    const item=o.checkout_snapshot?.items?.[input.line];
    if(item?.renewalKind!=='existing'||!item.renewalOrderCode||input.renewalApplied!==true)throw fail(400,'Mövcud abunəliyin faktiki uzadılmasını təsdiqləyin.');

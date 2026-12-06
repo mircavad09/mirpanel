@@ -56,6 +56,7 @@ import {readCustomerView} from './customer-view-data.mjs';
 import {searchReadyStock} from './ready-stock-search.mjs';
 import {ensurePublicGroup,setPublicGroup} from './public-group.mjs';
 import {ensureScheduledRenewals,createScheduledRenewalWorker,adminScheduledRenewals} from './scheduled-renewals.mjs';
+import {renewalRecoveryReport,publicRecoveryReport} from './renewal-recovery.mjs';
 export function createOwnerCommunity(env=process.env,options={}){
  const publicEnabled=env.COMMUNITY_PUBLIC_ENABLED==='true';
  const enabled=env.COMMUNITY_OWNER_ENABLED==='true',origin=env.COMMUNITY_ORIGIN||'https://mirpanel.com';let runtime,initializing,deliveryPending;const sellerRequests=new Map(),supportLimits=new Map();
@@ -91,6 +92,7 @@ return {async readyDeliverySnapshot(catalog){if(deliveryPending)return deliveryP
   if(req.method==='GET'){
    if(part==='/mail-monitor'){res.setHeader('Cache-Control','private, no-store');return json(res,200,{...await mailMonitor(r.pool,Object.fromEntries(u.searchParams)),worker:r.orderMailer.status()});}
    if(part==='/sellers')return json(res,200,await r.sellers.admin(null,owner.id));
+   if(part==='/renewals/recovery'){res.setHeader('Cache-Control','private, no-store');return json(res,200,publicRecoveryReport(await renewalRecoveryReport(r.pool,await options.loadCatalog())));}
    if(part==='/renewals')return json(res,200,await adminScheduledRenewals(r.pool,await options.loadCatalog(),Object.fromEntries(u.searchParams),owner.id));
    if(part==='/tokens')return json(res,200,await tokenAdmin(r.pool,owner,Object.fromEntries(u.searchParams)));
    if(part==='/influencer-gifts')return json(res,200,await giftAdmin(r.repo,owner,Object.fromEntries(u.searchParams)));

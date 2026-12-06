@@ -21,7 +21,7 @@ export function renewalDueAt(expiresOn){
 }
 export function renewalPresentation(snapshot,now=Date.now()){
  const line=snapshot?.items?.find(x=>x.renewalKind==='existing');
- if(!line)return null;
+ if(!line){const r=snapshot?.recoveredRenewal;if(r?.version!==1||!r.sourceId)return null;const time=Date.parse(r.dueAt);return {sourceId:r.sourceId,sourceOrderCode:r.sourceOrderCode,expiresOn:r.expiresOn,dueAt:r.dueAt,needsReview:r.historicalDelivery===true,due:!Number.isFinite(time)||time-now<=86400000,historicalDelivery:r.historicalDelivery===true};}
  const time=Date.parse(line.renewalDueAt),known=Number.isFinite(time);
  return {sourceId:line.renewalSourceId,sourceOrderCode:line.renewalOrderCode,expiresOn:line.renewalBaseExpiresOn,
   dueAt:known?line.renewalDueAt:null,needsReview:!known,due:!known||time-now<=86400000};

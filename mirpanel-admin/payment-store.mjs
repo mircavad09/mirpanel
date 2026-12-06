@@ -581,7 +581,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
           const completions = (paidView && (rangeStart || financeView) || renewalView) && deliveryCompletions && candidates.length
             ? new Map((await deliveryCompletions({ids:candidates.map(row=>row.id)})).map(o=>[o.id,o.completedAt])) : recent;
           for (const row of candidates) if ((!renewalView||renewalPresentation(row.checkout_snapshot))&&((!deliveryQueue && !completedView) || !pending || pending.has(row.id) === deliveryQueue)) {
-            const renewal=renewalPresentation(row.checkout_snapshot);if(renewalView&&input.renewalStage&&input.renewalStage!=='all'){const done=!!(row.completed_at&&row.status==='completed'||completions.has(row.id));if(input.renewalStage==='completed'?!done:input.renewalStage==='due'?done||!renewal.due:done||renewal.due)continue;}
+            const renewal=renewalPresentation(row.checkout_snapshot);if(renewalView&&input.renewalStage&&input.renewalStage!=='all'){const done=!!(row.completed_at&&row.status==='completed'||completions.has(row.id));if(input.renewalStage==='completed'?!done:input.renewalStage==='due'?done||!renewal.due:done)continue;}
             const completedAt = row.status==='cancelled' ? row.fulfillment_cancellation?.at || row.completed_at || row.created_at : completions.get(row.id) || row.completed_at || row.created_at;
             if (paidView && rangeStart && Date.parse(completedAt)<Date.parse(rangeStart)) continue;
             const rangeEnd = completedView && !financeView ? todayBounds.endExclusive : filters.dateTo && bakuDayBounds(filters.dateTo).endExclusive;

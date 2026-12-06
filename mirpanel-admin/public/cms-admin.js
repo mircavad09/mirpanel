@@ -216,7 +216,7 @@
       </div>
       <button class="btn" type="button" id="paymentOrdersRefresh">Yenilə</button>
     </div>
-    <div id="paymentRenewalStages" hidden class="paymentPendingStages"><button class="btn" data-renewal-stage="waiting">Ödənilib — icra gözləyir</button><button class="btn" data-renewal-stage="due">Son gün / gecikib</button><button class="btn" data-renewal-stage="completed">Tamamlanmış yeniləmələr</button><button class="btn" data-renewal-stage="all">Hamısı</button></div><div id="paymentPendingStages" class="paymentPendingStages" role="group" aria-label="Gözləyən sifarişin mərhələsi">
+<div id="paymentRenewalStages" hidden class="paymentPendingStages"><button class="btn" data-renewal-stage="waiting">Ödənilib — icra gözləyir</button><button class="btn" data-renewal-stage="due">Son gün / gecikib</button><button class="btn" data-renewal-stage="completed">Tamamlanmış yeniləmələr</button><button class="btn" data-renewal-stage="review">Dəqiqləşdirilməlidir</button><button class="btn" data-renewal-stage="all">Hamısı</button></div><div id="paymentPendingStages" class="paymentPendingStages" role="group" aria-label="Gözləyən sifarişin mərhələsi">
       <button type="button" class="btn" data-payment-pending-stage="payment" aria-pressed="true">Ödəniş yoxlanılır (<span id="paymentPendingCount">0</span>)</button>
       <button type="button" class="btn" data-payment-pending-stage="delivery" aria-pressed="false">Təhvil gözlənilir (<span id="paymentDeliveryCount">0</span>)</button>
     </div>

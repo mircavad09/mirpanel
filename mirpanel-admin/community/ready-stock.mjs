@@ -137,7 +137,7 @@ export async function allocateReadyStock(c,securityFactory,orderId,items,actor='
  const dispatches=(await c.query("select to_regclass('mirpanel_community.api_dispatches') as name")).rows[0]?.name;
  let security;
  for(const [line,item] of items.entries()){
-  if(item.renewal||!item.sourcePlanKey||!item.signature||scope&&!matchesReadyScope(item,scope))continue;
+  if(item.renewal||item.previousSubscriptionId||order.checkout_snapshot?.items?.[line]?.previousSubscriptionId||order.checkout_snapshot?.items?.[line]?.renewalKind==='existing'||!item.sourcePlanKey||!item.signature||scope&&!matchesReadyScope(item,scope))continue;
   const quantity=item.quantity-done.filter(d=>d.line_index===line).reduce((n,d)=>n+d.quantity,0);
   if(quantity<=0)continue;
   if((await c.query("select to_regclass('mirpanel_community.seller_tasks') present")).rows[0].present&&(await c.query("select 1 from mirpanel_community.seller_tasks where order_id=$1 and line_index=$2 and state in('open','claimed','needs_review')",[orderId,line])).rowCount)continue;
