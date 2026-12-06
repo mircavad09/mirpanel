@@ -8,8 +8,8 @@ const security=createPaymentSecurity({encryptionKey:crypto.randomBytes(32).toStr
 const id='12345678-1234-4234-8234-000000000001';
 const catalog={products:[{id:'spotify',title:'Spotify',formFields:[{key:'old_email',label:'Hesabın e-poçtu',type:'email'},{key:'legacy_pass',label:'Hesabın şifrəsi',type:'password'}]},{id:'future',title:'Gələcək məhsul',formFields:[{key:'identifier',label:'Müştərinin aktivləşdirmə məlumatı',type:'text'}]}]};
 const values={old_email:'product-email@example.test',legacy_pass:'synthetic-product-only'};
-const item={productId:'spotify',title:'Spotify',planName:'1 ay',quantity:1,unitCents:549,detailsCipher:security.encryptSecret(JSON.stringify(values))};
-const order={id,user_id:'owner',order_code:'TEST-1',status:'cancelled',email:'registration-not-the-product@example.test',product_id:'spotify',product_title:'Spotify',plan_name:'1 ay',checkout_snapshot:{cartVersion:2,items:[item]},fulfillment_cancellation:{full:true,lines:[{index:0,quantity:1}],refundStatus:'wallet_refunded',refundCents:549,reason:'Sınaq'}};
+const item={productId:'spotify',title:'Spotify',planName:'1 ay',quantity:1,unitCents:549,fields:catalog.products[0].formFields,detailsCipher:security.encryptSecret(JSON.stringify(values))};
+const order={id,user_id:'owner',order_code:'TEST-1',status:'cancelled',payment_confirmed:true,email:'registration-not-the-product@example.test',product_id:'spotify',product_title:'Spotify',plan_name:'1 ay',checkout_snapshot:{cartVersion:2,items:[item]},fulfillment_cancellation:{full:true,lines:[{index:0,quantity:1}],refundStatus:'wallet_refunded',refundCents:549,reason:'Sınaq'}};
 let reads=0;
 const api=createAccountOrders({security,store:{},resolve:async req=>req.user?{userId:req.user,catalog:async()=>catalog,owned:async key=>{reads++;return req.user==='owner'&&key===id?order:null;},page:async()=>req.user==='owner'?[order]:[],deliveries:async()=>[]}:null});
 await assert.rejects(()=>api.inputs({},id),e=>e.status===401);
@@ -18,17 +18,27 @@ const data=await api.inputs({user:'owner'},id);
 assert.equal(data.lines[0].fields[0].value,values.old_email);
 assert.equal(data.lines[0].fields[0].label,'Hesabın e-poçtu');
 assert.equal(data.lines[0].fields[1].sensitive,true);
-assert.equal(data.lines[0].fields[1].value,values.legacy_pass);
+assert.equal(data.lines[0].fields[1].value,'••••••••');
+assert(!JSON.stringify(data).includes(values.legacy_pass));
 assert(!JSON.stringify(data).includes(order.email));
 const list=await api.list({user:'owner'});
 assert.equal(list.orders[0].cancellation.full,true);
 assert(!JSON.stringify(list).includes(values.old_email));assert(!JSON.stringify(list).includes(values.legacy_pass));
-assert.equal(customerOrderInputs({...order,checkout_snapshot:{}},catalog,security)[0].fields.length,0);
+assert.equal(customerOrderInputs({...order,checkout_snapshot:{}},security)[0].fields.length,0);
 const future={productId:'future',detailsCipher:security.encryptSecret(JSON.stringify({identifier:'000408'}))};
-assert.equal(customerOrderInputs({...order,checkout_snapshot:future},catalog,security)[0].fields[0].value,'000408');
+assert.equal(customerOrderInputs({...order,checkout_snapshot:future},security)[0].fields.length,0);
 const saved={...item,fields:[{key:'old_email',label:'Sifarişdəki e-poçt',type:'email'},{key:'legacy_pass',label:'Məhsul şifrəsi',type:'password'}]};
-assert.equal(customerOrderInputs({...order,checkout_snapshot:saved},catalog,security)[0].fields[0].label,'Sifarişdəki e-poçt');
-assert.equal(customerOrderInputs({...order,checkout_snapshot:{detailsCipher:'broken'}},catalog,security)[0].unavailable,true);
+assert.equal(customerOrderInputs({...order,checkout_snapshot:saved},security)[0].fields[0].label,'Sifarişdəki e-poçt');
+assert.equal(customerOrderInputs({...order,checkout_snapshot:{fields:item.fields,detailsCipher:'broken'}},security)[0].unavailable,true);
+const mix={...order,checkout_snapshot:{cartVersion:2,items:[item,{productId:'netflix'},{
+ productId:'netflix',renewalKind:'existing',fields:[{key:'roomName',label:'Otağın adı'},{key:'roomCode',label:'Otaq kodu',digits:4}],
+ detailsCipher:security.encryptSecret(JSON.stringify({roomName:'Otaq 2',roomCode:'9475',unknown:'skip-me'}))
+}]}};
+const lines=customerOrderInputs(mix,security);
+assert.deepEqual(lines.map(l=>l.fields.map(f=>f.value)),[[values.old_email,'••••••••'],[],['Otaq 2','••••••••']]);
+assert(!JSON.stringify(lines).includes('9475'));
+Object.assign(order,{status:'reviewing',payment_confirmed:true,fulfillment_cancellation:null});
+assert.deepEqual((await api.inputs({user:'owner'},id)).lines,data.lines);
 const fetchBefore=globalThis.fetch;let calls=0;
 try{
  globalThis.fetch=async(_url,options)=>{calls++;assert(!options.headers.has('Authorization'));return Response.json(data,{headers:{'Cache-Control':'private, no-store'}});};

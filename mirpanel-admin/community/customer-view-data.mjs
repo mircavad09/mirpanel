@@ -102,7 +102,7 @@ export async function readCustomerView(pool,userId,path,{catalog,security,store,
   else if(staff&&p==='/api/payments/my-orders/codes')result={codes:[]};
   else if(staff&&(p.startsWith('/api/payments/my-orders')||p==='/api/payments/shop/topup/receipt'))throw fail(403,'Məxfi təhvil və ödəniş sənədləri dəstək önbaxışında bağlıdır.');
   else if(p==='/api/payments/my-orders')result=await orders.list(null,u.searchParams.get('cursor'),u.searchParams.get('order'));
-  else if(/^\/api\/payments\/my-orders\/[a-f0-9-]{36}\/inputs$/.test(p))result=await orders.inputs(null,p.split('/').at(-2));
+  else if(/^\/api\/payments\/my-orders\/[a-f0-9-]{36}\/inputs$/.test(p))throw fail(403,'Sifarişdə təqdim edilmiş məlumatı yalnız sifariş sahibi görə bilər.');
   else if(p==='/api/payments/my-orders/codes')result=await orders.codes(null);
   else if(/^\/api\/payments\/my-orders\/codes\/[a-f0-9-]{36}$/.test(p))result=await orders.codes(null,p.split('/').at(-1));
   else if(/^\/api\/payments\/my-orders\/[a-f0-9-]{36}\/guide(?:\/\d+)?$/.test(p)){

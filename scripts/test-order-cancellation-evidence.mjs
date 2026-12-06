@@ -7,7 +7,8 @@ try{
  const evidence=await cancellationEvidence(f.pool,[f.orders.a,f.orders.e]);eq(evidence.size,1);eq(evidence.get(f.orders.a).code,'canceled');eq((await cancellationEvidence(f.pool,[])).size,0);
  const deps={security:f.security,catalog:async()=>f.catalog||{products:[]},store:{}};
  const data=await readCustomerView(f.pool,'a','/api/payments/my-orders?order='+code,deps),o=data.orders.find(x=>x.id===f.orders.a);eq(o.cancellationInfo.code,'provider_cancelled');eq(o.cancellationInfo.at,'2026-11-28T14:52:38.905Z');
- const detail=await readCustomerView(f.pool,'a','/api/payments/my-orders/'+f.orders.a+'/inputs',deps);eq(detail.orderId,f.orders.a);eq(detail.lines[0].unavailable,false);
- await assert.rejects(readCustomerView(f.pool,'b','/api/payments/my-orders/'+f.orders.a+'/inputs',deps),e=>e.status===404);checks++;
+ for(const viewer of ['a','b']){
+  await assert.rejects(readCustomerView(f.pool,viewer,'/api/payments/my-orders/'+f.orders.a+'/inputs',deps),e=>e.status===403);checks++;
+ }
  console.log(JSON.stringify({checks,realSchemaTextAuditId:true,readOnlyPreview:true,productionWrites:0}));
 }finally{await f.close();}

@@ -873,6 +873,13 @@ details.browser-order .browser-order-footer>button[data-receipt]{margin-inline-s
 @media(prefers-reduced-motion:reduce){.browser-order .browser-order-status>.order-preparing-icon{animation:none;transform:none}}
 
 /* Payment-provider-independent customer status; only the hourglass rotates. */
+.browser-order-submitted{margin:10px 0;padding:10px 12px;border:1px solid #3b4046;border-radius:9px;background:#202328;font-size:13px}
+.browser-order-submitted[hidden]{display:none}
+.browser-order-submitted h3{margin:0 0 6px;font-size:13px;color:#f0f2f4}
+.browser-order-submitted dl{display:grid;gap:5px;margin:0}
+.browser-order-submitted dl div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px}
+.browser-order-submitted dt{color:#b7bdc7}.browser-order-submitted dd{margin:0;color:#f0f2f4}
+.browser-order-submitted dt,.browser-order-submitted dd{overflow-wrap:anywhere;white-space:pre-wrap}
 .browser-order .browser-order-status[data-status=renewal_waiting]{background:#55450770;color:#ffe08a;animation:none}.browser-renewal-waiting{padding:10px 12px;margin-bottom:12px;border:1px solid #76611e;border-radius:10px;background:#2b260f;color:#f1dfaa;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
 .browser-order .browser-order-status[data-status=preparing]{display:inline-flex;align-items:center;gap:5px;background:#61470970;color:#ffe08a;animation:none;transform:none}
 .browser-order-cancellation-info{margin-bottom:12px;overflow-wrap:anywhere;scroll-margin-top:110px}.browser-order-cancellation-info h3{display:flex;align-items:center;gap:8px;color:#ff8e98;line-height:1.4}.browser-order-cancellation-info h3 svg{flex:none}.browser-order-cancellation-info h4{font-size:14px;font-weight:750;margin:12px 0 5px;color:#fff}.browser-order-cancellation-info>h4+.browser-order-cancellation-reason{font-weight:650;color:#fff;margin-top:4px}.browser-cancel-steps{padding-left:22px;margin:6px 0;line-height:1.6}.browser-cancel-steps li{padding:3px 0}.browser-cancel-detail,.browser-cancel-inputs{margin:10px 0;border-top:1px solid #563a38;padding-top:9px}.browser-cancel-detail summary,.browser-cancel-inputs summary{cursor:pointer;color:#c7cbd0}.browser-cancel-refund{padding:10px;border:1px solid #405044;background:#14251c;border-radius:9px;margin:10px 0;line-height:1.5}.browser-cancel-refund p{margin:5px 0}.browser-cancel-actions{display:flex;flex-wrap:wrap;gap:8px}.browser-cancel-actions button{max-width:100%;white-space:normal;line-height:1.4;min-height:44px}.browser-cancel-actions small{flex-basis:100%}.browser-order-cancellation-info:focus-visible{outline:2px solid #ffd400;outline-offset:3px}@media(max-width:430px){.browser-cancel-actions button{width:100%}.browser-order-cancellation-info{padding:12px 10px}}
