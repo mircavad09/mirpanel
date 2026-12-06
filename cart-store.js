@@ -208,6 +208,10 @@
     const product=catalog().find(product=>product.id===x.productId);
     const img=artwork(p.image||product?.image);
     const info=node('div',null,'mir-cart-info');info.append(node('strong',name),node('small',p.planName||'Seçilmiş paket'));if(p.renewalKind==='existing'||x.renewalSourceId){info.append(node('strong','Yeniləmə','mir-cart-renewal-badge'),node('small','Mövcud bitmə: '+(p.renewalExpiresOn||x.renewalExpiresOn||'Məlum deyil')));}
+    if(pageCart&&(p.renewalKind==='existing'||x.renewalSourceId)){
+     row.classList.add('checkout-renewal-item');const date=/^(\d{4})-(\d{2})-(\d{2})$/.exec(p.renewalExpiresOn||x.renewalExpiresOn||'');info.lastChild.textContent='Mövcud bitmə: '+(date?date[3]+'.'+date[2]+'.'+date[1]:'Məlum deyil');
+     const edit=action('Redaktə et',()=>d.dispatchEvent(new CustomEvent('mirpanel:renewal-edit',{bubbles:true,detail:{...x,...p}})),'order-summary-renewal-edit checkout-renewal-desktop-edit');edit.setAttribute('aria-label',name+' — yeniləmə məlumatlarını '+(p.detailsMissing?'daxil et':'redaktə et'));info.append(edit);
+    }
     const priceLine=node('div',null,'mir-cart-price-line'),price=node('b',p.unitCents==null?'—':azMoney(p.unitCents*x.quantity));if(pageCart){priceLine.append(price);info.append(priceLine);}else info.append(price);
     if(pageCart&&Number.isSafeInteger(p.unitCents)&&Number.isSafeInteger(p.oldUnitCents)&&p.oldUnitCents>p.unitCents){priceLine.append(node('del',azMoney(p.oldUnitCents*x.quantity)));info.append(node('small',azMoney((p.oldUnitCents-p.unitCents)*x.quantity)+' qənaət','mir-cart-saving'));}
     if(pageCart&&p.warrantyMode==='guaranteed'){
