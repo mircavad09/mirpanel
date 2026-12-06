@@ -29,12 +29,10 @@ export async function productPaymentChoices({host,el,select,signal,getSelected=(
  summary.type='button';grid.id='checkout-extra-'+crypto.randomUUID();grid.tabIndex=-1;
  summary.setAttribute('aria-controls',grid.id);summary.setAttribute('aria-expanded',String(expansion.open));
  const chevron=el('span',null,'checkout-other-chevron');chevron.setAttribute('aria-hidden','true');summary.append(chevron);
- summary.hidden=expansion.open;grid.hidden=!expansion.open;
+ grid.hidden=!expansion.open;
  summary.addEventListener('click',()=>{
   const position={left:window.scrollX,top:window.scrollY,behavior:'instant'};
-  expansion.open=true;summary.setAttribute('aria-expanded','true');summary.hidden=true;grid.hidden=false;
-  // Move focus off the disappearing control without scrolling the viewport.
-  grid.focus({preventScroll:true});
+  expansion.open=!expansion.open;summary.setAttribute('aria-expanded',String(expansion.open));grid.hidden=!expansion.open;
   window.scrollTo(position);
   requestAnimationFrame(()=>{if(!signal.aborted&&grid.isConnected)window.scrollTo(position);});
  },{signal});other.append(summary,grid);
@@ -45,7 +43,7 @@ export async function productPaymentChoices({host,el,select,signal,getSelected=(
  host.append(other);
  // Resolve the default only after availability is known; never override a customer choice.
  if(getSelected()==null&&available.has('card'))select('card');
- const selectedMethod=getSelected(),selected=host.querySelector('input[value="'+selectedMethod+'"]');if(selected&&!selected.disabled){selected.checked=true;if(grid.contains(selected)){expansion.open=true;summary.hidden=true;grid.hidden=false;summary.setAttribute('aria-expanded','true');}}else if(selectedMethod!=null&&selectedMethod!=='wallet'){select(null);host.append(el('small','Seçilmiş ödəniş üsulu bu brauzerdə açılmır. Başqa uyğun üsul seçin.','shop-muted checkout-method-hint'));}
+ const selectedMethod=getSelected(),selected=host.querySelector('input[value="'+selectedMethod+'"]');if(selected&&!selected.disabled){selected.checked=true;if(grid.contains(selected)){expansion.open=true;grid.hidden=false;summary.setAttribute('aria-expanded','true');}}else if(selectedMethod!=null&&selectedMethod!=='wallet'){select(null);host.append(el('small','Seçilmiş ödəniş üsulu bu brauzerdə açılmır. Başqa uyğun üsul seçin.','shop-muted checkout-method-hint'));}
  const ua=navigator.userAgent||'';
  if(/Android/i.test(ua)&&!available.has('google-pay'))host.append(el('small','Google Pay açılmırsa, bank kartını seçin.','shop-muted checkout-method-hint'));
 }
