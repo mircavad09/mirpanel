@@ -8,7 +8,7 @@ export function cartWarranty(x){
 }
 // Presentation only: all edits use the existing cart callbacks; quote totals
 // remain authoritative. No order/payment request is made by this component.
-export function renderCartUpper(quote,{confirmed=true,onQuantity,onRemove,onPayment}={}){
+export function renderCartUpper(quote,{confirmed=true,onQuantity,onRemove,onPayment,onRenewalEdit}={}){
  if(!document.querySelector('link[data-cart-upper-style]')){const c=node('link');c.rel='stylesheet';c.href='/community-assets/cart-upper.css?v=design-20261126';c.dataset.cartUpperStyle='';document.head.append(c);}
  const root=node('section',null,'cart-upper'),head=node('header',null,'cart-upper-head'),count=quote.items.reduce((n,x)=>n+x.quantity,0),jump=node('button',null,'cart-upper-jump');
  const jumpLabel=node('span','Ödənişə keç · ');jumpLabel.append(node('span',money(quote.totalCents),'cart-upper-jump-amount'));
@@ -21,7 +21,10 @@ export function renderCartUpper(quote,{confirmed=true,onQuantity,onRemove,onPaym
   image.src=x.image||'/favicon.ico?v=full-original-20261129';image.alt=x.title||x.productId;image.width=88;image.height=62;
   const name=node('h3',x.title||x.productId);name.title=x.title||x.productId;
   info.append(name,node('p',x.planName||x.plan_name||'Seçilmiş paket','cart-upper-plan'));
-  if(x.renewalKind==='existing')info.append(node('strong','Yeniləmə','cart-renewal-badge'),node('small','Mövcud bitmə: '+x.renewalExpiresOn));
+  if(x.renewalKind==='existing'){
+   const date=/^(\d{4})-(\d{2})-(\d{2})$/.exec(x.renewalExpiresOn||'');info.append(node('strong','Yeniləmə','cart-renewal-badge'),node('small','Mövcud bitmə: '+(date?date[3]+'.'+date[2]+'.'+date[1]:'Məlum deyil')));
+   if(onRenewalEdit){card.classList.add('checkout-renewal-item');if(confirmed){const edit=node('button','Redaktə et','order-summary-renewal-edit checkout-renewal-desktop-edit');edit.type='button';edit.setAttribute('aria-label',(x.title||x.productId)+' — yeniləmə məlumatlarını '+(x.detailsMissing?'daxil et':'redaktə et'));edit.onclick=()=>onRenewalEdit(x);info.append(edit);}}
+  }
   const warranty=cartWarranty(x);if(warranty){const w=node('small',null,'cart-upper-warranty');w.append(svg('<path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/>'),node('span',warranty));info.append(w);}
   price.append(node('strong',money(Number.isSafeInteger(x.unitCents)?x.unitCents*x.quantity:null)));
   const discounted=confirmed&&Number.isSafeInteger(x.oldUnitCents)&&Number.isSafeInteger(x.unitCents)&&x.oldUnitCents>x.unitCents;

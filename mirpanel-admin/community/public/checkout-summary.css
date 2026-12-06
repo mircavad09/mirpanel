@@ -60,3 +60,15 @@ html body .checkout-unified-card:has(>.order-summary)>.checkout-choices{margin-t
 html body .order-summary .order-summary-discount dt{display:flex;align-items:center;gap:6px}
 html body .order-summary .order-summary-discount-icon{display:inline-flex;align-items:center;flex:0 0 16px;width:16px;height:16px;margin:0;padding:0;color:inherit;background:none;border:0}
 .order-summary-discount-icon svg{display:block;width:16px;height:16px}
+
+/* Renewal rows only: keep the existing account summary and editor together. */
+html body .order-summary .order-summary-renewal .order-summary-art{padding:0;background:transparent}
+html body .order-summary .order-summary-renewal .order-summary-art img{object-fit:cover;object-position:center;padding:0;margin:0}
+html body .order-summary .order-summary-renewal-edit{justify-self:start;display:inline-flex;align-items:center;min-height:32px;min-width:0;width:auto;padding:2px 0;margin:0;border:0;border-radius:3px;background:transparent;color:#ffda00;font:inherit;font-size:12px;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+html body .order-summary .order-summary-renewal-edit:hover{color:#fff0a2}
+html body .order-summary .order-summary-renewal-edit:focus-visible{outline:2px solid #ffda00;outline-offset:3px}
+html body .order-summary .order-summary-renewal-required{color:#ffda45}
+
+html body .shop-page .checkout-renewal-item img{object-fit:cover;object-position:center;padding:0}
+html body .shop-page .checkout-renewal-desktop-edit{display:none}
+@media(min-width:1180px){html body .shop-page .checkout-renewal-desktop-edit{display:inline-flex;align-items:center;min-height:32px;width:auto;min-width:0;padding:2px 0;border:0;background:transparent;color:#ffda00;font-size:12px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}html body .shop-page .checkout-renewal-desktop-edit:focus-visible{outline:2px solid #ffda00;outline-offset:3px}}

@@ -23,8 +23,8 @@ function warranty(item){
 }
 // Quote is the same verified object used by the cart and existing checkout.
 // Reference prices explain a genuine discount; payable totals are never recomputed.
-export function renderCheckoutSummary(quote,{onEdit,confirmed=true}={}){
- if(!document.querySelector('link[data-checkout-summary-style]')){const css=node('link');css.rel='stylesheet';css.href='/community-assets/checkout-summary.css?v=compact-scroll-3';css.dataset.checkoutSummaryStyle='';document.head.append(css);}
+export function renderCheckoutSummary(quote,{onEdit,onRenewalEdit,confirmed=true}={}){
+ if(!document.querySelector('link[data-checkout-summary-style]')){const css=node('link');css.rel='stylesheet';css.href='/community-assets/checkout-summary.css?v=renewal-summary-20261206';css.dataset.checkoutSummaryStyle='';document.head.append(css);}
  const section=node('section',null,'shop-card order-summary');section.id='mirpanel-order-summary';section.tabIndex=-1;
  const head=node('header'),count=quote.items.reduce((n,x)=>n+x.quantity,0),edit=node('a','Dəyiş ↑','order-summary-edit');edit.href='#mirpanel-cart-edit';
  edit.onclick=e=>{const target=document.getElementById('mirpanel-cart-edit')||document.querySelector('.shop-checkout-cart');if(onEdit||target){e.preventDefault();if(onEdit)onEdit();else void scrollCheckoutTarget('mirpanel-cart-edit');}};
@@ -32,7 +32,12 @@ export function renderCheckoutSummary(quote,{onEdit,confirmed=true}={}){
  const list=node('div',null,'order-summary-items');
  for(const item of quote.items){const row=node('article',null,'order-summary-item'),info=node('div',null,'order-summary-info');
   info.append(node('strong',item.title||item.productId),node('small',(item.planName||item.plan_name||'')+(item.quantity>1?' · '+item.quantity+' ədəd':'')));
-  if(item.renewalKind==='existing')info.append(node('strong','Yeniləmə','cart-renewal-badge'),node('small','Mövcud bitmə: '+item.renewalExpiresOn));
+  if(item.renewalKind==='existing'){
+   row.classList.add('order-summary-renewal');
+   const date=/^(\d{4})-(\d{2})-(\d{2})$/.exec(item.renewalExpiresOn||'');
+   info.append(node('strong','Yeniləmə','cart-renewal-badge'),node('small','Mövcud bitmə: '+(date?date[3]+'.'+date[2]+'.'+date[1]:'Məlum deyil')));
+   if(confirmed&&onRenewalEdit){const edit=node('button','Redaktə et','order-summary-renewal-edit');edit.type='button';edit.setAttribute('aria-label',(item.title||item.productId)+' — yeniləmə məlumatlarını '+(item.detailsMissing?'daxil et':'redaktə et'));edit.onclick=()=>onRenewalEdit(item);info.append(edit);if(item.detailsMissing||item.termsMissing)info.append(node('small','Yeniləmə məlumatlarını təsdiqləyin.','order-summary-renewal-required'));}
+  }
   const guarantee=warranty(item);if(guarantee)info.append(node('small',guarantee+' · təhvildən sonra','order-summary-warranty'));
   row.append(artwork(item),info,node('strong',Number.isSafeInteger(item.unitCents)?money(item.unitCents*item.quantity):'—','order-summary-price'));list.append(row);
  }
