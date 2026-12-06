@@ -1,7 +1,8 @@
-import {renderAccountPanel} from './account-panel.js?v=renewal-exact-20261207-v2';
+import {renderAccountPanel} from './account-panel.js?v=management-20261207';
 import {renderViewCatalog} from './customer-view-catalog.js?v=read-navigation-2';
 import {installPreview} from './customer-view-preview.js?v=1';
-const app=document.getElementById('communityApp'),base=location.pathname,apiBase=base.replace('/admin/','/api/admin/'),state={};
+const managed=document.querySelector('meta[name="customer-view-mode"]')?.content==='manage';
+const app=document.getElementById('communityApp'),base=location.pathname,staff=!!document.querySelector('meta[name=customer-view-staff]'),apiBase=staff?base.replace('/isci-baxis/','/api/community/support-view/'):base.replace('/admin/','/api/admin/'),state={};
 const el=(tag,attrs={},...children)=>{const n=document.createElement(tag);for(const[k,v]of Object.entries(attrs)){if(k.startsWith('on'))n.addEventListener(k.slice(2),v);else if(v!==undefined)n.setAttribute(k,String(v));}for(const c of children.flat())if(c!=null)n.append(c);return n;};
 const button=(text,fn,primary=false)=>el('button',{type:'button',class:primary?'primary':'',onclick:fn},text);
 const link=(text,href,cls='button')=>el('a',{href,class:cls},text);
@@ -16,20 +17,20 @@ function publicImages(value){
  return value;
 }
 let stopped=false,dispose,routeVersion=0,preview,csrf;const requests=new Set();
-const readOnlyMessage='Bu rejim yalnız baxış üçündür.';
+const readOnlyMessage=managed?'Bu əməliyyat nümayəndəlik üçün açıq deyil.':'Bu rejim yalnız baxış üçündür.';
 const notice=el('p',{class:'customer-view-notice',role:'status',hidden:true});
-document.body.append(notice);
+document.body.append(notice);if(managed){document.body.classList.add('customer-management');const banner=document.querySelector('.customer-view-banner');new ResizeObserver(()=>document.body.style.setProperty('padding-top',(banner.getBoundingClientRect().height+16)+'px','important')).observe(banner);}
 let noticeTimer;
 function notify(){notice.hidden=false;notice.textContent=readOnlyMessage;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>notice.hidden=true,3000);}
-function clear(message){if(stopped)return;stopped=true;preview?.stop();delete window.MirpanelPreview;dispose?.();for(const c of requests)c.abort();requests.clear();state.profile=null;document.querySelectorAll('input,textarea').forEach(n=>n.value='');window.dispatchEvent(new CustomEvent('mirpanel:account',{detail:null}));app.replaceChildren(el('section',{class:'account-empty'},el('h1',{},'Baxış bağlandı'),el('p',{},message)));}
+function clear(message){if(stopped)return;stopped=true;preview?.stop();delete window.MirpanelPreview;delete window.MirpanelManagement;dispose?.();for(const c of requests)c.abort();requests.clear();state.profile=null;document.querySelectorAll('input,textarea').forEach(n=>n.value='');window.dispatchEvent(new CustomEvent('mirpanel:account',{detail:null}));app.replaceChildren(el('section',{class:'account-empty'},el('h1',{},'Baxış bağlandı'),el('p',{},message)));}
 async function api(path,data){
  if(stopped)throw Error('Baxış bağlanıb.');
  const controller=new AbortController();requests.add(controller);const timer=setTimeout(()=>controller.abort(),12000);
  try{
-  const r=await nativeFetch(apiBase+'?'+new URLSearchParams({path}),{method:data===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,headers:{Accept:'application/json',...(data===undefined?{}:{'Content-Type':'application/json','X-CSRF-Token':csrf})},...(data===undefined?{}:{body:JSON.stringify(data)})});
+  const r=await nativeFetch(apiBase+'?'+new URLSearchParams({path}),{method:data===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,headers:{Accept:'application/json',...(data===undefined?{}:{'Content-Type':'application/json',...(csrf?{'X-CSRF-Token':csrf}:{})})},...(data===undefined?{}:{body:JSON.stringify(data)})});
   const value=await r.json();
   if(!r.ok){if(r.status===401||value.code==='CUSTOMER_VIEW_EXPIRED')clear(value.error);throw Object.assign(Error(value.error||'Məlumat alınmadı.'),{status:r.status});}
-  if(path==='/api/payments/shop/renewal'&&data?.action==='cart-select')return preview.selectRenewal(publicImages(value));
+  if(!managed&&path==='/api/payments/shop/renewal'&&data?.action==='cart-select')return preview.selectRenewal(publicImages(value));
   return publicImages(value);
  }finally{clearTimeout(timer);requests.delete(controller);}
 }
@@ -60,7 +61,7 @@ document.addEventListener('click',e=>{
  if(e.target.closest(denied)){e.preventDefault();e.stopImmediatePropagation();notify();return;}
  const a=e.target.closest('a');if(!a)return;
  if(a.matches('.browser-order-delivery a[data-delivery-guide][href="#teslim-telimat"]')){e.preventDefault();return;}
- if(a.getAttribute('href')==='/admin.html#communityUsers'){e.preventDefault();void api('/api/preview/end',{}).catch(()=>{}).finally(()=>{clear('Önbaxış bağlandı.');location.assign('/admin.html#communityUsers');});return;}
+ if(a.hasAttribute('data-preview-exit')||a.getAttribute('href')==='/admin.html#communityUsers'){e.preventDefault();void api('/api/preview/end',{}).catch(()=>{}).finally(()=>{clear('Önbaxış bağlandı.');location.assign(a.href);});return;}
  const u=viewUrl(a.getAttribute('href'));
  if(u){e.preventDefault();e.stopImmediatePropagation();void navigate(u.href);return;}
  const external=new URL(a.href,location.href);
@@ -99,9 +100,10 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!stopped)
 window.addEventListener('pagehide',()=>{observer.disconnect();clearInterval(expiry);clearInterval(heartbeat);channel.close();clear('Baxış sessiyası bağlandı.');},{once:true});
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
 try{
- const admin=await (await nativeFetch('/api/session',{credentials:'same-origin',cache:'no-store'})).json();csrf=admin.csrfToken;if(!csrf)throw Error('Admin sessiyası bitib.');
- preview=installPreview({api,el,button,notify});window.MirpanelPreview=preview;
- const cartButton=button('Önbaxış səbəti',()=>preview.cart.open());document.querySelector('.customer-view-banner').append(cartButton);
+ if(!staff){const admin=await (await nativeFetch('/api/session',{credentials:'same-origin',cache:'no-store'})).json();csrf=admin.csrfToken;if(!csrf)throw Error('Admin sessiyası bitib.');}
+ if(managed){const {installManagedCart}=await import('./customer-manage-cart.js?v=management-20261207');preview=installManagedCart({api,el,button,identity:()=>document.querySelector('.customer-view-banner strong').textContent.split(' adından idarə edirsiniz')[0]});window.MirpanelManagement=true;}else{preview=installPreview({api,el,button,notify});window.MirpanelPreview=preview;}
+ if(!staff){const cartButton=button(managed?'Müştərinin səbəti':'Önbaxış səbəti',()=>preview.cart.open());document.querySelector('.customer-view-banner').append(cartButton);}
  await session();
+ if(managed){await preview.restore();document.querySelector('.customer-view-banner').append(button('Balansı artır',()=>void preview.topup()),button('Profil məlumatları',()=>void preview.profile(state.profile)));}
  await navigate(location.href,false);
 }catch(e){if(!stopped)app.replaceChildren(el('section',{class:'account-empty'},el('h1',{},'Baxış açıla bilmədi'),el('p',{},e.message),button('Yenidən cəhd et',()=>location.reload())));}

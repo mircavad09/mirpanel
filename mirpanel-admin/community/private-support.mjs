@@ -122,10 +122,16 @@ export async function supportCustomer(pool,identity,action,b={},q={}){
  await c.query('commit');return result;
  }catch(e){await c.query('rollback');throw e;}finally{c.release();}
 }
-async function permission(c,actor){if(!actor)throw fail(401,'Əməkdaş hesabı ilə daxil olun.');const user=(await c.query(`select id,email,"emailVerified" from ${S}"user" where id=$1`,[actor])).rows[0];if(await isOwner(c,user))return {owner:true};const r=(await c.query(`select active,support,coalesce((to_jsonb(s)->>'credentials')::boolean,false) credentials from ${S}customer_read_staff s where user_id=$1 for share`,[actor])).rows[0];if(!r?.active||!r.support)throw fail(403,'Canlı dəstək icazəniz yoxdur və ya ləğv edilib.');return {owner:false,credentials:!!r.credentials};}
+async function permission(c,actor){if(!actor)throw fail(401,'Əməkdaş hesabı ilə daxil olun.');const user=(await c.query(`select id,email,"emailVerified" from ${S}"user" where id=$1`,[actor])).rows[0];if(await isOwner(c,user))return {owner:true};const r=(await c.query(`select active,support,coalesce((to_jsonb(s)->>'credentials')::boolean,false) credentials,to_jsonb(s)->'workspace' workspace from ${S}customer_read_staff s where user_id=$1 for share`,[actor])).rows[0];if(!r?.active||!r.support||r.workspace&&!user?.emailVerified)throw fail(403,'Canlı dəstək icazəniz yoxdur və ya ləğv edilib.');return {owner:false,scoped:!!r.workspace,orders:!r.workspace||r.workspace.orders===true,credentials:!r.workspace&&!!r.credentials};}
 export async function supportStaff(pool,actor,action,b={},q={}){
  await ensurePrivateSupport(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='8s'");const role=await permission(c,actor);let result;
  if(action==='events'){result={ok:true};}
+ else if(action==='count'){
+  result=(await c.query(`select count(*)::int unanswered from ${S}support_threads t
+    where t.status<>'closed' and ($2::boolean or t.assigned_to is null or t.assigned_to=$1)
+    and (select max(seq) from ${S}support_messages where thread_id=t.id and sender='customer')>
+    coalesce((select max(seq) from ${S}support_messages where thread_id=t.id and sender='staff'),0)`,[actor,role.owner])).rows[0];
+ }
  else if(action==='summary'||action==='list'){
   const status=q.status||'all',filter=q.filter||'all',page=Number(q.page||1);if(!['all','buyers','unanswered'].includes(filter))throw fail(400,'Filtr düzgün deyil.');if(!['all','new','waiting','in_progress','closed'].includes(status)||!Number.isSafeInteger(page)||page<1||page>10000)throw fail(400,'Filtr düzgün deyil.');
   const visibility='($1::boolean or t.assigned_to is null or t.assigned_to=$2)';
@@ -142,21 +148,27 @@ export async function supportStaff(pool,actor,action,b={},q={}){
     with matching as materialized (
      select t.*,${identity} customer_identity,coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name,'Qonaq · '||left(t.id::text,8)) customer,
       case when p.blocked=false then p.avatar_path end avatar_path,coalesce(a.name,'—') assignee,${unread}::int unread,
-      last_customer.seq customer_seq,last_customer.body last_message,
-      coalesce(last_staff.seq,0)<last_customer.seq unanswered,
+      last_customer.seq customer_seq,case when ${visibility} then last_customer.body end last_message,
+      (not $6::boolean or t.status<>'closed') and coalesce(last_staff.seq,0)<last_customer.seq unanswered,
       exists(select 1 from ${S}community_order_owners l join public.payment_orders o on o.id=l.order_id where l.user_id=t.user_id and o.status not in ('rejected','expired','cancelled','canceled')
        and (o.status in ('approved','completed') or o.payment_confirmed=true) and coalesce(o.checkout_snapshot->'epointPayment'->>'state','')<>'awaiting_payment') buyer
      from ${S}support_threads t left join ${S}"user" u on u.id=t.user_id left join ${S}community_profiles p on p.user_id=u.id
      left join ${S}"user" a on a.id=t.assigned_to left join ${S}support_staff_reads r on r.thread_id=t.id and r.actor_id=$2
      join lateral(select seq,left(body,240) body from ${S}support_messages where thread_id=t.id and sender='customer' order by seq desc limit 1) last_customer on true
-     left join lateral(select seq from ${S}support_messages where thread_id=t.id and sender='staff' order by seq desc limit 1) last_staff on true where ${visibility}
+     left join lateral(select seq from ${S}support_messages where thread_id=t.id and sender='staff' order by seq desc limit 1) last_staff on true where (${visibility} or $6::boolean)
     ), paged as(select id,status,mode,user_id,assigned_to,updated_at,customer,avatar_path,assignee,unread,last_message from matching
      where ($3='all' or status=$3) and ($5='all' or ($5='buyers' and buyer) or ($5='unanswered' and unanswered))
      order by (unread>0) desc,updated_at desc,id limit 21 offset $4)
     select (select jsonb_agg(paged) from paged) threads,
      jsonb_build_object('all',count(distinct customer_identity),'buyers',count(distinct customer_identity) filter(where buyer),'unanswered',count(distinct customer_identity) filter(where unanswered)) counts from matching where ($3='all' or status=$3)
-   `,[role.owner,actor,status,(page-1)*20,filter]);
-   const threads=matched.rows[0].threads||[];for(const t of threads){t.avatarUrl=t.avatar_path?avatarSource({avatar_path:t.avatar_path}):null;delete t.avatar_path;}
+   `,[role.owner,actor,status,(page-1)*20,filter,!!role.scoped]);
+   const threads=(matched.rows[0].threads||[]).map(({avatar_path,...thread})=>{
+    if(role.scoped&&thread.assigned_to&&thread.assigned_to!==actor){
+     return {id:thread.id,status:thread.status,assigned_to:thread.assigned_to,assignee:thread.assignee,
+      updated_at:thread.updated_at,customer:'Yazışma · '+thread.id.slice(0,8)};
+    }
+    return {...thread,avatarUrl:avatar_path?avatarSource({avatar_path}):null};
+   });
    const agents=(await c.query(`select u.id,u.name from ${S}"user" u where u.id in(select user_id from ${S}owner_identity where id union select user_id from ${S}customer_read_staff where active and support) order by u.name,u.id`)).rows;
    result={...result,threads:threads.slice(0,20),more:threads.length>20,agents,counts:matched.rows[0].counts};
   }
@@ -167,8 +179,8 @@ export async function supportStaff(pool,actor,action,b={},q={}){
   if(!uuid(b.threadId||q.id))throw fail(400,'Yazışma seçin.');const t=(await c.query(`select * from ${S}support_threads where id=$1 for update`,[b.threadId||q.id])).rows[0];if(!t||!role.owner&&t.assigned_to&&t.assigned_to!==actor)throw fail(404,'İcazəli yazışma tapılmadı.');
   if(['upload','file'].includes(action)){if(action==='upload'&&(t.status==='closed'||t.assigned_to!==actor))throw fail(409,'Əvvəl yazışmanı üzərinizə götürün.');result=await media(c,t,action,b,q,actor);}
   else if(action==='thread'){const profile=t.user_id?(await c.query(`select coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name) name,case when p.blocked=false then p.avatar_path end avatar_path from ${S}"user" u left join ${S}community_profiles p on p.user_id=u.id where u.id=$1`,[t.user_id])).rows[0]:null;
-   result={...await transcript(c,t,q),customerId:t.user_id,canViewOrders:!!t.user_id,canViewOrderDetails:role.owner||role.credentials,canReply:t.status!=='closed'&&(!t.assigned_to||t.assigned_to===actor),needsClaim:!t.assigned_to,customerName:profile?.name||'Qonaq · '+t.id.slice(0,8),customerAvatarUrl:profile?.avatar_path?avatarSource({avatar_path:profile.avatar_path}):null};}
-  else if(action==='orders'){if(!t.user_id)throw fail(403,'Qonaq müraciətində sifariş sahibi təsdiqlənməyib. Müştəri öz hesabına daxil olmalıdır.');const page=Number(q.page||1);if(!Number.isSafeInteger(page)||page<1||page>10000)throw fail(400,'Səhifə düzgün deyil.');
+   result={...await transcript(c,t,q),customerId:t.user_id,canViewOrders:!!t.user_id&&(role.owner||role.orders),canViewOrderDetails:role.owner||role.credentials,canReply:t.status!=='closed'&&(!t.assigned_to||t.assigned_to===actor),needsClaim:!t.assigned_to,customerName:profile?.name||'Qonaq · '+t.id.slice(0,8),customerAvatarUrl:profile?.avatar_path?avatarSource({avatar_path:profile.avatar_path}):null};}
+  else if(action==='orders'){if(!role.owner&&!role.orders)throw fail(403,'Sifariş icazəsi bağlıdır.');if(!t.user_id)throw fail(403,'Qonaq müraciətində sifariş sahibi təsdiqlənməyib. Müştəri öz hesabına daxil olmalıdır.');const page=Number(q.page||1);if(!Number.isSafeInteger(page)||page<1||page>10000)throw fail(400,'Səhifə düzgün deyil.');
    const orders=(await c.query(`select o.id,o.order_code,o.product_id,o.product_title,o.plan_name,o.amount,o.currency,o.status,o.created_at,o.checkout_snapshot,o.quantity,o.payment_confirmed,to_jsonb(o)->>'completed_at' completed_at,to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation from public.payment_orders o join ${S}community_order_owners l on l.order_id=o.id where l.user_id=$1 order by o.created_at desc,o.id desc limit 21 offset $2`,[t.user_id,(page-1)*20])).rows;
    const records=await deliveryRecords(c,orders.slice(0,20).map(x=>x.id));result={readOnly:true,canViewDetails:role.owner||role.credentials,page,more:orders.length>20,orders:orders.slice(0,20).map(o=>({...adminOrderSummary(o,records.filter(r=>r.order_id===o.id)),items:adminOrderSummary(o).items.map((x,i)=>({...x,image:deliveryLines(o)[i]?.image||''})),canViewDetails:role.owner||!!role.credentials&&paid(o),paymentConfirmed:paid(o),paymentLabel:paid(o)?'Ödəniş təsdiqlənib':'Ödəniş təsdiqlənməyib'}))};}
   else if(action==='read'){await readAck(c,t,b.seq,actor);result={ok:true};}
@@ -182,7 +194,7 @@ export async function supportStaff(pool,actor,action,b={},q={}){
    else{
     if(t.status==='closed')throw fail(409,'Yazışma artıq bağlanıb.');
     if(action==='claim'){if(t.assigned_to&&t.assigned_to!==actor)throw fail(409,'Yazışmanı başqa əməkdaş götürüb.');if(t.assigned_to!==actor)await message(c,t,'system','Əməkdaş yazışmaya qoşuldu.');t.assigned_to=actor;t.status='in_progress';t.mode='agent';}
-    else{if(!role.owner&&t.assigned_to!==actor)throw fail(403,'Bu yazışmanın icraçısı deyilsiniz.');if(action==='close'){t.status='closed';t.mode='closed';await message(c,t,'system','Yazışma bağlandı. Yeni sualınız varsa yeni müraciət aça bilərsiniz.');}else{await permission(c,b.targetId);t.assigned_to=b.targetId;t.mode='agent';t.status='in_progress';await message(c,t,'system','Yazışma digər əməkdaşa ötürüldü.');}}
+    else{if(!role.owner&&t.assigned_to!==actor)throw fail(403,'Bu yazışmanın icraçısı deyilsiniz.');if(action==='close'){t.status='closed';t.mode='closed';await message(c,t,'system','Yazışma bağlandı. Yeni sualınız varsa yeni müraciət aça bilərsiniz.');}else{if(role.scoped&&!role.owner)throw fail(403,'Söhbəti yalnız sahib ötürə bilər.');await permission(c,b.targetId);t.assigned_to=b.targetId;t.mode='agent';t.status='in_progress';await message(c,t,'system','Yazışma digər əməkdaşa ötürüldü.');}}
     await c.query(`update ${S}support_threads set assigned_to=$2,status=$3,mode=$4,updated_at=clock_timestamp() where id=$1`,[t.id,t.assigned_to,t.status,t.mode]);await c.query(`insert into ${S}support_actions(id,thread_id,actor_id,kind,target_id) values($1,$2,$3,$4,$5)`,[b.requestId,t.id,actor,action,b.targetId||null]);
    }result=await transcript(c,t);
   }else throw fail(404,'Əməliyyat tapılmadı.');

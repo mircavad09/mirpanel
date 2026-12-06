@@ -1,7 +1,7 @@
 const el=(t,text)=>{const n=document.createElement(t);if(text!=null)n.textContent=text;return n;},money=v=>(Number(v)/100).toFixed(2)+' AZN',button=(t,fn)=>{const n=el('button',t);n.type='button';n.className='btn';n.onclick=fn;return n;};
 import {renderUserOrders} from '/admin-user-orders.js?v=unified-delivery-20261130-1';
-import {staffSupportSettings} from '/admin-staff-support.js?v=1';
-import {renderControlsTab} from '/admin-user-controls.js?v=gift-compact-4';
+import {staffSupportSettings,mountSupportInvite} from '/admin-staff-support.js?v=workspace-1';
+import {renderControlsTab} from '/admin-user-controls.js?v=management-20261207';
 const ledgerDate=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const ledgerMoney=cents=>cents==null?'—':(Number(cents)/100).toFixed(2).replace('.',',')+' ₼';
 const pendingWallet=new Map();
@@ -199,7 +199,7 @@ export async function mountUsers({root,call,alive,userFilter='all'}){
  query.type='search';query.maxLength=100;query.setAttribute('aria-label',query.placeholder);
  query.addEventListener('input',()=>searchUsers(250));search.append(query);
  search.onsubmit=event=>{event.preventDefault();searchUsers();};
- toolbar.append(filters,search);wrap.append(el('h1','İstifadəçilər'),toolbar,list,prev,pager,next);
+ toolbar.append(filters,search);wrap.append(el('h1','İstifadəçilər'),mountSupportInvite(call),toolbar,list,prev,pager,next);
  root.classList.add('wallet-users');root.replaceChildren(errors,wrap,detail);await load();
  const refreshActive=()=>{if(valid()&&detail.hidden&&userFilter==='active30'&&!list.hasAttribute('aria-busy'))void load();};
  refreshTimer=setInterval(()=>{if(valid()&&!document.hidden&&!detail.hidden)void refreshProfile({automatic:true});},600000);

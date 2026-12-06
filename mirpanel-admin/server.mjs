@@ -46,6 +46,7 @@ import {editorIntent,rebaseEditorContent,editorPreviewSnapshot} from './editor-r
 import {createAdminPush} from './admin-push.mjs';
 import {createAdminSessions,ADMIN_IDLE_MS} from './admin-sessions.mjs';
 import {createOwnerCommunity} from './community/service.mjs';
+import {createCustomerManagement} from './customer-management.mjs';
 import {createCustomerView,previewMutationBlocked} from './customer-view.mjs';
 const ownerCommunity=createOwnerCommunity(process.env,{inventory:()=>paymentSystem.store.inventorySnapshot(),loadCheckoutCatalog,loadCatalog:async()=>extractAdminState((await getAppFile()).source),adminOrigin:process.env.RENDER_EXTERNAL_URL||'https://mirpanel-frankfurt.onrender.com',topupPreview:(path,mime)=>paymentSystem.store.receiptThumbnail(path,mime),shopAdmin:(pool,owner,b)=>paymentSystem.shop.admin(pool,owner,b)});
 import {
@@ -1564,11 +1565,34 @@ const apiIntegrations = config.encryptionKey && config.tokenSecret && process.en
   }) : null;
 if(deployment.workers){apiIntegrations?.start();panelServices.start();paymentSystem.start();}
 
+const staffCustomerView=createCustomerView({
+ staff:true,
+ authorize:request=>ownerCommunity.supportPreviewActor(request).catch(e=>{if(e.status===403)return null;throw e;}),
+ mutation:(request,response)=>request.headers.origin==='https://mirpanel.com'||(json(response,403,{error:'Sorğunun mənbəyi uyğun deyil.'}),false),
+ sessionBinding:request=>getCookies(request)['__Secure-mirpanel_owner.session_token']||getCookies(request)['mirpanel_owner.session_token'],
+ open:(actor,target)=>ownerCommunity.customerViewOpen(actor,target),
+ read:(target,path)=>ownerCommunity.customerViewRead(target,path,{security:createPaymentSecurity(config),store:paymentSystem.store,staff:true}),
+ store:(action,id,value)=>ownerCommunity.customerViewGrant(action,id,value),
+ json
+});
+const customerManagement=createCustomerManagement({
+ pool:()=>ownerCommunity.integrationPool(),shop:paymentSystem.shop,secret:config.tokenSecret,
+ authorize:async(req,g)=>getSession(req)?.role==='admin'&&(await adminSessions.read(getCookies(req).mirpanel_session))?.role==='admin'&&await ownerCommunity.verifiedOwnerId()===g.owner,
+ withCustomer:(target,fn,delegation)=>ownerCommunity.withManagedCustomer(target,fn,delegation),
+ read:(target,path)=>ownerCommunity.customerViewRead(target,path,{security:createPaymentSecurity(config),store:paymentSystem.store,purchaseMethods:process.env.EPOINT_PRODUCT_PURCHASES_ENABLED==='true'?epointPurchaseMethods(process.env):{}}),
+ epoint:async(pool,user,path,input,query)=>{
+  if(path==='/api/payments/epoint/start')return startEpointCheckout(pool,user,input);
+  if(path==='/api/payments/epoint/leave')return leaveEpointPayment(pool,user,input.ref);
+  if(!query.get('ref'))return {methods:epointMethods(process.env),purchaseMethods:process.env.EPOINT_PRODUCT_PURCHASES_ENABLED==='true'?epointPurchaseMethods(process.env):{}};
+  const ref=query.get('ref');await readEpointCheckout(pool,user,ref);await reconcileEpoint(pool,ref,{user}).catch(()=>{});return readEpointPayment(pool,user,ref);
+ }
+});
 const customerView=createCustomerView({
  authorize:async request=>getSession(request)?.role==='admin'?ownerCommunity.verifiedOwnerId():null,
  mutation:requireMutationAuth,
  sessionBinding:request=>getCookies(request).mirpanel_session,
- open:(owner,target)=>ownerCommunity.customerViewOpen(owner,target),
+ open:(owner,target,mode)=>ownerCommunity.customerViewOpen(owner,target,mode),
+ manage:customerManagement,
  read:(target,path,input)=>ownerCommunity.customerViewRead(target,path,{security:createPaymentSecurity(config),store:paymentSystem.store,input,purchaseMethods:process.env.EPOINT_PRODUCT_PURCHASES_ENABLED==='true'?epointPurchaseMethods(process.env):{}}),
  end:(owner,target,reason)=>ownerCommunity.customerViewEnd(owner,target,reason),
  store:(action,id,value)=>ownerCommunity.customerViewGrant(action,id,value),
@@ -1610,10 +1634,20 @@ const server = http.createServer(async (request, response) => {
     if(previewMutationBlocked(request))return json(response,403,{error:'Admin önbaxışı real əməliyyat yarada bilməz.',code:'PREVIEW_WRITE_BLOCKED'});
     if(pathname==='/__deployment/readiness'&&request.method==='GET'&&!deployment.standby){await Promise.allSettled([runtimeCatalog.refresh(),probePublicDependencies()]);const dependencies=deployment.dependencies();return json(response,dependencies.ready?200:503,{ready:dependencies.ready,dependencies});}
     if(deployment.guard(request,response))return;
-    const staffRestrictedPath=/^\/(?:admin(?:[./]|$)|api\/(?:admin|employee)\/|employee(?:\/|$))/.test(pathname)||pathname.startsWith('/api/')&&!['GET','HEAD','OPTIONS'].includes(request.method)&&!pathname.startsWith('/api/auth/')&&!pathname.startsWith('/api/community/staff/')&&!pathname.startsWith('/api/community/support/');
+    const staffRestrictedPath=/^\/(?:admin(?:[./]|$)|api\/(?:admin|employee)\/|employee(?:\/|$))/.test(pathname)||pathname.startsWith('/api/')&&!['GET','HEAD','OPTIONS'].includes(request.method)&&!pathname.startsWith('/api/auth/')&&!pathname.startsWith('/api/community/staff/')&&!pathname.startsWith('/api/community/support/')&&!pathname.startsWith('/api/community/support-workspace/')&&!pathname.startsWith('/api/community/support-view/');
     if(staffRestrictedPath&&/(?:__Secure-)?mirpanel_owner\.session_token=/.test(request.headers.cookie||'')){
       try{if(await ownerCommunity.staffRestricted(request))return json(response,403,{error:'İşçi hesabı yalnız istifadəçi, balans və sifariş məlumatlarını oxuya bilər.'});}
       catch{return json(response,503,{error:'İşçi icazəsi hazırda yoxlanılmır.'});}
+    }
+    if(pathname==='/destek-isci'&&request.method==='GET'){
+      const html=await fs.promises.readFile(new URL('./community/support-workspace.html',import.meta.url));
+      response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private,no-store','X-Robots-Tag':'noindex,nofollow','Content-Security-Policy':"default-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"});
+      return response.end(html);
+    }
+    if(pathname.startsWith('/api/community/support-workspace/')){
+      response.setHeader('Cache-Control','private,no-store');
+      try{return json(response,200,await ownerCommunity.supportWorkspace(request,pathname.slice('/api/community/support-workspace'.length),requestUrl.searchParams));}
+      catch(e){return json(response,e.status||503,{error:e.status?e.message:'Dəstək paneli müvəqqəti əlçatan deyil.'});}
     }
     if(pathname==='/isci'||pathname==='/profil'&&requestUrl.searchParams.get('tab')==='isci'){
       if(request.method!=='GET')return json(response,405,{error:'Yalnız oxuma üçün.'});
@@ -1724,6 +1758,7 @@ const server = http.createServer(async (request, response) => {
       }else sessions.delete(adminId);
     }
 
+    if(await staffCustomerView(request,response))return;
     if(await customerView(request,response))return;
     // The isolated customer preview runs on the admin origin too. Serve the
     // same checked-in presentation assets, without starting the customer shell.
