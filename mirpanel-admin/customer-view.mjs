@@ -3,7 +3,7 @@ const fail=(status,message)=>Object.assign(Error(message),{status});
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const CUSTOMER_VIEW_TTL=30*60*1000;
 export function previewMutationBlocked(req){const p=new URL(req.url,'http://admin.invalid').pathname;const isolated=/\bmirpanel_preview=1(?:;|$)/.test(req.headers.cookie||'')&&/^\/api\/(payments|community)(\/|$)/.test(p);return isolated||!!(req.headers['x-mirpanel-preview']||/\/admin\/customer-view\/[a-f0-9-]{36}/.test(req.headers.referer||''))&&!['GET','HEAD','OPTIONS'].includes(req.method)&&!/^\/api\/admin\/customer-view\/[a-f0-9-]{36}$/.test(p);}
-export function createCustomerView({authorize,mutation,sessionBinding,open,read,end=async()=>{},store,json,now=Date.now}){
+export function createCustomerView({authorize,mutation,sessionBinding,open,read,manage,end=async()=>{},store,json,now=Date.now}){
  const grants=new Map();
  const hash=value=>value?crypto.createHash('sha256').update(value).digest('hex'):null;
  const list=async binding=>store?await store('list',binding):[...grants].filter(([,g])=>g.binding===binding);
@@ -25,7 +25,7 @@ export function createCustomerView({authorize,mutation,sessionBinding,open,read,
     let body='',size=0;for await(const b of req){size+=b.length;if(size>2048)throw fail(413,'Sorğu çox böyükdür.');body+=b;}
     let value;try{value=JSON.parse(body);}catch{throw fail(400,'Sorğu düzgün deyil.');}
     if(typeof value.userId!=='string'||value.userId.length>200)throw fail(400,'Müştəri düzgün deyil.');
-    const identity=await open(owner,value.userId),id=crypto.randomUUID(),expires=now()+CUSTOMER_VIEW_TTL;
+    const mode=value.mode??'preview';if(!['preview','manage'].includes(mode)||mode==='manage'&&value.confirmReal!==true)throw fail(400,'Real idarəetmə rejimini ayrıca təsdiqləyin.');if(mode==='manage'&&!manage)throw fail(503,'Real idarəetmə hazır deyil.');const identity={...await open(owner,value.userId,mode),mode},id=crypto.randomUUID(),expires=now()+CUSTOMER_VIEW_TTL;
     // A selector, not a bearer token: the original live admin session and owner
     // authority are required on EVERY request. A new customer revokes old views.
     for(const [key,g]of await list(binding))await revoke(key,g,'replaced');
@@ -38,14 +38,14 @@ export function createCustomerView({authorize,mutation,sessionBinding,open,read,
    if(match[1]==='api/admin/customer-view'){
     const target=u.searchParams.get('path');
     if(!target?.startsWith('/api/'))throw fail(403,'Bu keçid baxış üçün açıq deyil.');
-    if(target==='/api/preview/session'&&req.method==='GET'){json(res,200,{expiresAt:g.expires,serverNow:now()});return true;}
+    if(target==='/api/preview/session'&&req.method==='GET'){if(g.identity.mode==='manage')await manage(req,g,match[2],'/api/manage/session');json(res,200,{expiresAt:g.expires,serverNow:now(),mode:g.identity.mode||'preview'});return true;}
     if(target==='/api/preview/end'&&req.method==='POST'){if(!mutation(req,res))return true;await revoke(match[2],g,'closed');json(res,200,{ok:true});return true;}
     let input;if(req.method==='POST'){
      if(!mutation(req,res))return true;
-     if(!['/api/payments/shop/renewal','/api/payments/shop/quote','/api/payments/shop/draft','/api/preview/confirm'].includes(target))throw fail(403,'Önbaxış real əməliyyatı qəbul etmir.');
-     let body='',size=0;for await(const b of req){size+=b.length;if(size>16384)throw fail(413,'Sorğu çox böyükdür.');body+=b;}try{input=JSON.parse(body);}catch{throw fail(400,'Sorğu düzgün deyil.');}
+     if(g.identity.mode!=='manage'&&!['/api/payments/shop/renewal','/api/payments/shop/quote','/api/payments/shop/draft','/api/preview/confirm'].includes(target))throw fail(403,'Önbaxış real əməliyyatı qəbul etmir.');
+     let body='',size=0;for await(const b of req){size+=b.length;if(size>40000)throw fail(413,'Sorğu çox böyükdür.');body+=b;}try{input=JSON.parse(body);}catch{throw fail(400,'Sorğu düzgün deyil.');}
     }else if(req.method!=='GET')throw fail(403,'Önbaxış real əməliyyatı qəbul etmir.');
-    const result=await read(g.userId,target,input);
+    const result=g.identity.mode==='manage'?await manage(req,g,match[2],target,input):await read(g.userId,target,input);
     if(result?.media){res.writeHead(200,{'Content-Type':'image/webp','Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff'});res.end(result.media);}
     else json(res,200,result);return true;
    }
@@ -54,7 +54,7 @@ export function createCustomerView({authorize,mutation,sessionBinding,open,read,
    // JavaScript preview header. The storefront is a different origin.
    res.setHeader('Set-Cookie',['/api/payments','/api/community'].map(path=>`mirpanel_preview=1; HttpOnly; SameSite=Strict; Path=${path}; Max-Age=${Math.max(0,Math.ceil((g.expires-now())/1000))}${req.headers['x-forwarded-proto']==='https'||req.socket?.encrypted?'; Secure':''}`));
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private,no-store','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','X-Robots-Tag':'noindex,nofollow','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https:; frame-src https:; object-src 'none'; base-uri 'none'; form-action 'none'"});
-res.end(`<!doctype html><html lang="az"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="customer-view-expires" content="${g.expires}"><meta name="customer-view-now" content="${now()}"><title>Müştəri görünüşü · MirPanel</title><link rel="stylesheet" href="/community-assets/community.css"><link rel="stylesheet" href="/community-assets/account-panel.css?v=profile-menu-2"><link rel="stylesheet" href="/community-assets/profile.css?v=compact-profile-editor-1"><link rel="stylesheet" href="/browser-orders.css?v=game-order-player-1"><link rel="stylesheet" href="/community-assets/customer-view.css?v=read-navigation-2"><body class="community-page profile-screen customer-view"><header class="customer-view-banner"><strong>${esc(g.identity.name)} · #${esc(g.identity.memberNumber||'—')} istifadəçisinin gözündən baxırsınız</strong><span>Admin önbaxışı · Real əməliyyat aparılmır <b data-preview-time>30:00</b></span><a href="/admin/customer-view/${match[2]}?page=products" data-view-products>Məhsullar</a><a href="/admin.html#communityUsers">Admin panelinə qayıt</a></header><main id="communityApp" class="community-shell"></main><script type="module" src="/community-assets/customer-view.js?v=interactive-preview-20261206"></script></body></html>`);return true;
+res.end(`<!doctype html><html lang="az"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="customer-view-expires" content="${g.expires}"><meta name="customer-view-now" content="${now()}"><meta name="customer-view-mode" content="${g.identity.mode||'preview'}"><title>Müştəri görünüşü · MirPanel</title><link rel="stylesheet" href="/community-assets/community.css"><link rel="stylesheet" href="/community-assets/account-panel.css?v=profile-menu-2"><link rel="stylesheet" href="/community-assets/profile.css?v=compact-profile-editor-1"><link rel="stylesheet" href="/browser-orders.css?v=game-order-player-1"><link rel="stylesheet" href="/community-assets/customer-view.css?v=management-20261207"><body class="community-page profile-screen customer-view"><header class="customer-view-banner"><strong>${esc(g.identity.name)} · #${esc(g.identity.memberNumber||g.userId)} ${g.identity.mode==='manage'?'adından idarə edirsiniz — REAL ƏMƏLİYYAT':'istifadəçisinin gözündən baxırsınız'}</strong><span>${g.identity.mode==='manage'?'Səlahiyyətli admin nümayəndəliyi':'Sınaq önbaxışı · Real əməliyyat aparılmır'} <b data-preview-time>30:00</b></span><a href="/admin/customer-view/${match[2]}?page=products" data-view-products>Məhsullar</a><a href="/admin.html#communityUsers">Admin panelinə qayıt</a></header><main id="communityApp" class="community-shell"></main><script type="module" src="/community-assets/${g.identity.mode==='manage'?'customer-manage.js?v=management-20261207':'customer-view.js?v=management-20261207'}"></script></body></html>`);return true;
   }catch(e){json(res,e.status||503,{error:e.status?e.message:'Baxış açıla bilmədi. Yenidən cəhd edin.',...(e.code?{code:e.code}:{})});return true;}
  };
  handle.revokeBinding=async(binding,reason='admin-logout')=>{for(const [id,g]of await list(hash(binding)))await revoke(id,g,reason);};
