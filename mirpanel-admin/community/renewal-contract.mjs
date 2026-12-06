@@ -20,7 +20,7 @@ export function renewalDueAt(expiresOn){
  return /^\d{4}-\d{2}-\d{2}$/.test(expiresOn||'')?new Date(Date.parse(expiresOn+'T00:00:00+04:00')+86400000).toISOString():null;
 }
 export function renewalPresentations(snapshot,now=Date.now()){
- const lines=(snapshot?.items||[]).flatMap((line,index)=>{if(line.renewalKind!=='existing')return [];const time=Date.parse(line.renewalDueAt),known=Number.isFinite(time);return [{line:index,title:line.title,planName:line.planName,sourceId:line.renewalSourceId,sourceOrderCode:line.renewalOrderCode,expiresOn:line.renewalBaseExpiresOn,dueAt:known?line.renewalDueAt:null,needsReview:!known,due:!known||time-now<=86400000}];});
+ const lines=(Array.isArray(snapshot?.items)?snapshot.items:[]).flatMap((line,index)=>{if(line.renewalKind!=='existing')return [];const time=Date.parse(line.renewalDueAt),known=Number.isFinite(time);return [{line:index,title:line.title,planName:line.planName,sourceId:line.renewalSourceId,sourceOrderCode:line.renewalOrderCode,expiresOn:line.renewalBaseExpiresOn,dueAt:known?line.renewalDueAt:null,needsReview:!known,due:!known||time-now<=86400000}];});
  if(lines.length)return lines;const r=snapshot?.recoveredRenewal;if(r?.version!==1||!r.sourceId)return [];const time=Date.parse(r.dueAt);return [{line:0,sourceId:r.sourceId,sourceOrderCode:r.sourceOrderCode,expiresOn:r.expiresOn,dueAt:r.dueAt,needsReview:r.historicalDelivery===true,due:!Number.isFinite(time)||time-now<=86400000,historicalDelivery:r.historicalDelivery===true}];
 }
 export const renewalPresentation=(snapshot,now)=>renewalPresentations(snapshot,now)[0]||null;
