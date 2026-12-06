@@ -16,14 +16,27 @@ export function renewalTerms(product,plan,standard){
  const version=hash(['extend-existing-v1',standard.termsVersion,fields]);
  return {...standard,fields,schemaHash:hash(fields),termsVersion:version,legacyTermsVersion:version};
 }
-export function renewalDueAt(expiresOn){
- return /^\d{4}-\d{2}-\d{2}$/.test(expiresOn||'')?new Date(Date.parse(expiresOn+'T00:00:00+04:00')+86400000).toISOString():null;
+// A calendar date is not an execution instant. Never manufacture midnight.
+export function renewalDueAt(value){
+ return typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value)&&Number.isFinite(Date.parse(value))?new Date(value).toISOString():null;
 }
+export const RENEWAL_WAITING_MESSAGE='Yeniləmə ödənişi qəbul edilib. Mövcud abunəliyiniz bitəndə icraya yönləndiriləcək';
 export function renewalPresentations(snapshot,now=Date.now()){
- const lines=(Array.isArray(snapshot?.items)?snapshot.items:[]).flatMap((line,index)=>{if(line.renewalKind!=='existing')return [];const time=Date.parse(line.renewalDueAt),known=Number.isFinite(time);return [{line:index,title:line.title,planName:line.planName,sourceId:line.renewalSourceId,sourceOrderCode:line.renewalOrderCode,expiresOn:line.renewalBaseExpiresOn,dueAt:known?line.renewalDueAt:null,needsReview:!known,due:!known||time-now<=(line.renewalQueueAtExpiry?0:86400000)}];});
- if(lines.length)return lines;const r=snapshot?.recoveredRenewal;if(r?.version!==1||!r.sourceId)return [];const time=Date.parse(r.dueAt);return [{line:0,sourceId:r.sourceId,sourceOrderCode:r.sourceOrderCode,expiresOn:r.expiresOn,dueAt:r.dueAt,needsReview:r.historicalDelivery===true,due:!Number.isFinite(time)||time-now<=86400000,historicalDelivery:r.historicalDelivery===true}];
+ const lines=(Array.isArray(snapshot?.items)?snapshot.items:[]).flatMap((line,index)=>{if(line.renewalKind!=='existing')return [];const dueAt=line.renewalTimingVersion===1?renewalDueAt(line.renewalDueAt):null,time=Date.parse(dueAt),known=Number.isFinite(time);return [{line:index,title:line.title,planName:line.planName,sourceId:line.renewalSourceId,sourceOrderCode:line.renewalOrderCode,expiresOn:line.renewalBaseExpiresOn,dueAt,needsReview:!known,due:known&&time<=now,timeSource:line.renewalTimeSource||null}];});
+ if(lines.length)return lines;const r=snapshot?.recoveredRenewal;if(r?.version!==1||!r.sourceId)return [];const dueAt=r.timingVersion===1?renewalDueAt(r.dueAt):null,time=Date.parse(dueAt);return [{line:0,sourceId:r.sourceId,sourceOrderCode:r.sourceOrderCode,expiresOn:r.expiresOn,dueAt,needsReview:!dueAt||r.historicalDelivery===true,due:!!dueAt&&time<=now&&r.historicalDelivery!==true,historicalDelivery:r.historicalDelivery===true}];
 }
 export const renewalPresentation=(snapshot,now)=>renewalPresentations(snapshot,now)[0]||null;
+export async function paidRenewalLinks(pool,user,codes){
+ if(!pool||!codes.length)return new Map();
+ const rows=(await pool.query(`select o.order_code,i.v->>'renewalOrderCode' source_code,i.v->>'renewalSourceLine' source_line
+ from mirpanel_community.subscription_renewals r join public.payment_orders o on o.id=r.order_id
+ join mirpanel_community.community_order_owners u on u.order_id=o.id and u.user_id=r.user_id
+ cross join lateral (select o.checkout_snapshot->'items'->r.line_index v) i
+ where r.user_id=$1 and r.expires_on is null and o.payment_confirmed and o.status not in('cancelled','rejected','expired')
+ and o.fulfillment_cancellation is null and i.v->>'renewalKind'='existing' and i.v->>'renewalOrderCode'=any($2::text[])
+ order by o.created_at desc`,[user,codes.map(String)])).rows;
+ const map=new Map();for(const r of rows){const key=r.source_code+':'+(r.source_line||'1');if(!map.has(key))map.set(key,r.order_code);}return map;
+}
 export async function renewalProgress(pool,ids){if(!ids.length)return [];return (await pool.query('select order_id as id,line_index as line,expires_on::text as "expiresOn" from mirpanel_community.subscription_renewals where order_id=any($1::uuid[])',[ids])).rows;}
 
 export async function renewalAccountEmail(pool,security,source,user){

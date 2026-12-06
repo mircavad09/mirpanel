@@ -36,6 +36,7 @@ export function customerStatus(o,records){
  if(!o.payment_confirmed&&['failed','error','returned'].includes(o.checkout_snapshot?.epointPayment?.providerStatus))return o.checkout_snapshot.epointPayment.cancelled?'cancelled':'rejected';
  if(!paid(o))return o.status;
  if(o.checkout_snapshot?.tokenPurchaseCount)return 'completed';
+ const renewals=renewalPresentations(o.checkout_snapshot);if(renewals.length===deliveryLines(o).length&&renewals.length&&renewals.every(r=>!r.due)&&!records.length)return 'renewal_waiting';
  return deliveryLines(o).every((x,i)=>records.filter(r=>r.line_index===i).reduce((n,r)=>n+r.quantity,0)>=x.quantity)?'completed':'preparing';
 }
 const totals=rows=>Object.fromEntries([...new Set(rows.map(r=>r.line_index))].map(i=>[i,rows.filter(r=>r.line_index===i).reduce((n,r)=>n+r.quantity,0)]));
@@ -138,6 +139,7 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
   const lines=deliveryLines(o),records=o.delivery_records,done=totals(records);
   if(input&&o.checkout_snapshot?.items?.[input.line]?.previousSubscriptionId&&o.checkout_snapshot.items[input.line].renewalKind!=='existing'&&!o.previous_delivery)throw fail(409,'Köhnə Yenilə əlaqəsi yoxlanmalıdır. Yeni hesab/otaq ayırmayın.');
   if(input&&o.checkout_snapshot?.items?.[input.line]?.renewalKind==='existing'&&input.completeRenewal!==true)throw fail(400,'Yeniləməni ayrıca tamamlayın.');
+  if(input&&o.checkout_snapshot?.items?.[input.line]?.renewalKind==='existing'&&!o.previous_delivery){const r=renewalPresentations(o.checkout_snapshot).find(r=>r.line===input.line);if(!r?.due)throw fail(409,r?.needsReview?'Bitmə saatı dəqiqləşdirilməlidir':'Yeniləmənin icra vaxtı hələ çatmayıb.');}
   if(input?.completeRenewal===true){
    const item=o.checkout_snapshot?.items?.[input.line];
    if(item?.renewalKind!=='existing'||!item.renewalOrderCode||input.renewalApplied!==true)throw fail(400,'Mövcud abunəliyin faktiki uzadılmasını təsdiqləyin.');

@@ -21,7 +21,7 @@ function setup(){
    const result=await api('/api/community/support/product-request',{clientId:requestId,productName,note:note.value.trim()});
    if(result.acceptedClientId!==requestId||!result.thread?.id||!result.productRequestId)throw Error('Server sorğunun saxlanmasını təsdiqləmədi. Eyni sorğunu yenidən sınayın.');
    accepted=true;try{sessionStorage.removeItem(key);}catch{}name.value=note.value='';dialog.close();
-   if(!document.getElementById('supportWidget')){await new Promise((resolve,reject)=>{const s=el('script');s.src='/support-widget.js?v=product-request-20261129';s.onload=resolve;s.onerror=reject;document.body.append(s);});}
+   if(!document.getElementById('supportWidget')){await new Promise((resolve,reject)=>{const s=el('script');s.src='/support-widget.js?v=support-launcher-20261207';s.onload=resolve;s.onerror=reject;document.body.append(s);});}
    // The shared widget fetches the authorised conversation; no synthetic read
    // receipt or duplicate send is dispatched here.
    window.MirpanelProductRequestThread=result.thread.id;

@@ -1,4 +1,5 @@
 import {renewalDueAt} from './renewal-contract.mjs';
+import {exactExpiry} from './renewal-timing.mjs';
 import {readyDeliverySnapshot} from './ready-stock-availability.mjs';
 import {bakuDate,safeCalendarDate,shiftCalendarDays,addCalendarMonthsMinusDay,structuredDurationMonths} from '../payment-order-lifecycle.mjs';
 import {parseMoneyCents,planKey} from '../payment-profit.mjs';
@@ -42,6 +43,7 @@ async function readBases(pool,users,source=null,today=bakuDate(),history=false){
  const rows=(await pool.query(`
   select l.user_id,o.id as order_id,o.order_code,o.product_id,o.product_title,o.plan_name,o.checkout_snapshot,o.amount::text,o.currency,o.quantity,
    o.service_expires_on::text, o.duration_months,o.completed_at,d.line_index,d.delivered_at,
+   coalesce(to_jsonb(d)->>'service_expires_at',to_jsonb(o)->>'service_expires_at') exact_expiry,
    case when d.quantity>1 then md5(d.id::text||':'||unit.n)::uuid else coalesce(d.id,o.id) end as id,
    unit.n+coalesce((select sum(prior.quantity)::int from mirpanel_community.customer_order_deliveries prior
     where prior.order_id=d.order_id and prior.line_index=d.line_index and (prior.delivered_at,prior.id)<(d.delivered_at,d.id)),0) as unit
@@ -68,9 +70,10 @@ async function readBases(pool,users,source=null,today=bakuDate(),history=false){
   const startsOn=(r.delivered_at||r.completed_at)?bakuDate(r.delivered_at||r.completed_at):null;
   const stored=(!items||items.length===1)&&Number(line?.quantity??1)===1?safeCalendarDate(r.service_expires_on):'';
   const lastPurchaseCents=r.currency==='AZN'?savedUnitCents(line??r.checkout_snapshot,line&&items.length!==1?null:r.amount,line?.quantity??r.quantity??1):null;
+  const expiresOn=stored||expiration(startsOn,period),timing=exactExpiry({expiresOn,explicitAt:r.exact_expiry||saved?.serviceExpiresAt,deliveredAt:r.delivered_at?.toISOString?.()||r.delivered_at,period});
   return [{id:r.id,userId:r.user_id,orderId:r.order_id,orderCode:String(r.order_code),sourceLine:(r.line_index??0)+1,sourceUnit:r.unit,productId,title:line?.title??r.product_title,plan:label,
    roomStock:saved?.roomStock===true,image:line?.image??r.checkout_snapshot?.image??'',planKey:line?.sourcePlanKey??r.checkout_snapshot?.sourcePlanKey??null,lastPurchaseCents,
-   expiresOn:stored||expiration(startsOn,period),estimated:!stored&&!!period&&!!startsOn,startsOn}];
+   expiresOn,expiresAt:timing.at,expiryTimeSource:timing.source,estimated:!stored&&!!period&&!!startsOn,startsOn}];
  });
  entries.push(...await legacySubscriptions(pool,users,source),...await readyAssignmentSubscriptions(pool,users,source));
  if(!entries.length)return entries;
@@ -97,15 +100,15 @@ async function readBases(pool,users,source=null,today=bakuDate(),history=false){
   const attempts=bySource.get(entry.userId+':'+entry.id)||[];
   const applied=attempts.filter(e=>e.expires_on&&!['cancelled','rejected','expired'].includes(e.status)).sort((a,b)=>b.expires_on.localeCompare(a.expires_on))[0];
   if(applied&&(!history||applied.plan?.renewalKind==='existing')){
-   entry.expiresOn=applied.expires_on;entry.estimated=false;
+   entry.expiresOn=applied.expires_on;entry.expiresAt=null;entry.expiryTimeSource='renewed-date-only';entry.estimated=false;
    if(applied.plan){entry.plan=applied.plan.planName??entry.plan;entry.planKey=applied.plan.sourcePlanKey??null;entry.lastPurchaseCents=savedUnitCents(applied.plan);}
   }
   const current=attempts.filter(e=>e.base_expires_on===entry.expiresOn&&!e.expires_on);
   const pending=current.find(e=>e.state==='reserved'&&Date.parse(e.expires_at)>Date.now()||e.state==='submitted'&&!['cancelled','rejected','expired'].includes(e.status));
   const failed=current.find(e=>['cancelled','rejected','expired'].includes(e.status)||e.state==='cancelled'||e.state==='expired'||e.state==='reserved'&&Date.parse(e.expires_at)<=Date.now());
   if(pending)entry.openRenewal={id:pending.checkout_id,orderCode:pending.order_code,paid:pending.payment_confirmed||['approved','completed'].includes(pending.status)};
-  entry.renewalStatus=pending?(pending.state==='reserved'?'reserved':pending.payment_confirmed||['approved','completed'].includes(pending.status)?'preparing':'pending'):history&&applied&&applied.plan?.renewalKind!=='existing'?'renewed':failed?'failed':null;
-  const purchase=purchases.find(p=>p.source_id===entry.id&&(p.state==='reserved'&&Date.parse(p.expires_at)>Date.now()||p.state==='submitted'&&!['cancelled','rejected','expired'].includes(p.status)));if(purchase)entry.renewalStatus=purchase.delivered?'renewed':purchase.payment_confirmed?'preparing':purchase.state==='reserved'?'reserved':'pending';
+  entry.renewalStatus=pending?(pending.state==='reserved'?'reserved':pending.payment_confirmed||['approved','completed'].includes(pending.status)?entry.expiresAt&&Date.parse(entry.expiresAt)<=Date.now()?'preparing':'renewal_waiting':'pending'):history&&applied&&applied.plan?.renewalKind!=='existing'?'renewed':failed?'failed':null;
+  const purchase=purchases.find(p=>p.source_id===entry.id&&(p.state==='reserved'&&Date.parse(p.expires_at)>Date.now()||p.state==='submitted'&&!['cancelled','rejected','expired'].includes(p.status)));if(purchase&&!pending)entry.renewalStatus=purchase.delivered?'renewed':purchase.payment_confirmed?'preparing':purchase.state==='reserved'?'reserved':'pending';
   entry.days=entry.expiresOn?dayDiff(today,entry.expiresOn):null;
   entry.progress=entry.startsOn&&entry.days!==null?Math.min(100,Math.max(0,(entry.days+1)*100/Math.max(1,dayDiff(entry.startsOn,entry.expiresOn)+1))):null;
   return entry;
@@ -124,10 +127,10 @@ export async function verifyRenewal(pool,user,id,productId,expected,{existing=fa
  const x=(await bases(pool,user,id))[0];
  if(!x||x.productId!==productId)throw fail(404,'Abunəlik tapılmadı.');
  if(x.days===null||!existing&&x.days<0||expected&&x.expiresOn!==expected)throw fail(409,'Abunəliyin müddəti dəyişib. Siyahını yeniləyin.');
- if(['preparing','pending','reserved'].includes(x.renewalStatus))throw fail(409,'Bu abunəlik üçün yeniləmə artıq davam edir.');
+ if(['preparing','renewal_waiting','pending','reserved'].includes(x.renewalStatus))throw fail(409,'Bu abunəlik üçün yeniləmə artıq davam edir.');
  if((await pool.query("select to_regclass('mirpanel_community.scheduled_renewals') present")).rows[0].present&&(await pool.query("select 1 from mirpanel_community.scheduled_renewals where source_id=$1 and base_expires_on=$2 and state<>'cancelled'",[id,x.expiresOn])).rowCount)throw fail(409,'Bu müddət üçün yenilənmə artıq planlaşdırılıb.');
  let roomId=null;if(existing&&productId==='netflix'&&(await pool.query("select to_regclass('mirpanel_community.netflix_room_units') present")).rows[0].present){const legacy=/^LEG[a-f0-9]{32}$/i.test(x.orderCode);roomId=(await pool.query('select id from mirpanel_community.netflix_room_units where '+(legacy?'legacy_assignment_id':'delivery_id')+'=$1',[x.id])).rows[0]?.id||null;if((x.roomStock||legacy)&&!roomId)throw fail(409,'Mövcud otağın əlaqəsi dəyişib. Admin yoxlaması tələb olunur.');}
- return {...(roomId?{roomId}:{}),id:x.id,expiresOn:x.expiresOn,orderCode:x.orderCode,sourceLine:x.sourceLine,sourceUnit:x.sourceUnit,...(existing?{kind:'existing',dueAt:renewalDueAt(x.expiresOn)}:{})};
+ return {...(roomId?{roomId}:{}),id:x.id,expiresOn:x.expiresOn,orderCode:x.orderCode,sourceLine:x.sourceLine,sourceUnit:x.sourceUnit,...(existing?{kind:'existing',dueAt:renewalDueAt(x.expiresAt),timingVersion:1,timeSource:x.expiryTimeSource||'date-only-expiry'}:{})};
 }
 // Optional current sales information must never hold saved service history hostage.
 const optionalSource=(read,timeoutMs)=>new Promise(resolve=>{
@@ -198,6 +201,7 @@ export async function verifySubscriptionPurchase(c,user,id,productId,expected,{l
  if(!x||x.productId!==productId)throw fail(404,'Abunəlik tapılmadı.');
  if(!x.expiresOn||x.days===null||x.days>=0||expected&&x.expiresOn!==expected)throw fail(409,'Abunəliyin vəziyyəti dəyişib. Paketləri yenidən açın.');
  if(x.renewalStatus==='renewed')throw fail(409,'Bu abunəlik artıq yenilənib. Cari abunəlikdən davam edin.');
+ if(x.openRenewal?.paid)throw fail(409,'Bu abunəlik üçün ödənilmiş yeniləmə mövcuddur. Sifarişlərim bölməsində müraciətə baxın.');
  if((await c.query("select to_regclass('mirpanel_community.scheduled_renewals') present")).rows[0].present&&(await c.query("select 1 from mirpanel_community.scheduled_renewals where user_id=$1 and source_id=$2 and base_expires_on=$3 and state<>'cancelled'",[user,id,x.expiresOn])).rowCount)throw fail(409,'Bu müddət üçün yenilənmə artıq planlaşdırılıb.');
  const existing=(await c.query(`select 1 from mirpanel_community.shop_lines l join mirpanel_community.shop_checkouts g on g.id=l.checkout_id left join public.payment_orders o on o.id=g.order_id
   where g.user_id=$1 and l.snapshot->>'previousSubscriptionId'=$2 and not(g.id::text=coalesce($3,'') and g.mode='epoint' and o.payment_confirmed=false and o.checkout_snapshot->'epointPayment'->>'attemptAbandoned'='true') and (g.state='reserved' and g.expires_at>now() or g.state='submitted' and coalesce(o.status,'reviewing') not in('cancelled','rejected','expired')) limit 1`,[user,id,previousPayment])).rowCount;
