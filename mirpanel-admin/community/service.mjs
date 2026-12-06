@@ -229,6 +229,8 @@ return {async readyDeliverySnapshot(catalog){if(deliveryPending)return deliveryP
   const key=user.id+':'+(req.method==='GET'?'read':'write'),limit=sellerRequests.get(key)||{n:0,until:now+60000};
   if(sellerRequests.size>5000||++limit.n>(req.method==='GET'?90:30)){res.setHeader('Retry-After','60');throw Object.assign(Error('Too many requests. Please wait a minute.'),{status:429});}sellerRequests.set(key,limit);
   const action=route.slice('/api/community/seller/'.length);
+  if(req.method==='GET'&&action==='workspace-orders')return json(res,200,await runtime.sellers.workspace.orders(user,Object.fromEntries(u.searchParams))),true;
+  if(req.method==='POST'&&['order-details','order-deliver','order-cancel','order-chat','stock-edit'].includes(action)){const input=await body(req);const fn={'order-details':'details','order-deliver':'deliver','order-cancel':'cancel','order-chat':'chat','stock-edit':'stockEdit'}[action];return json(res,200,await runtime.sellers.workspace[fn](user,input)),true;}
   if(req.method==='GET'&&action==='products')return json(res,200,await runtime.sellers.products(user)),true;
   if(req.method==='GET'&&action==='stock')return json(res,200,await runtime.sellers.stock(user,u.searchParams.get('productId'))),true;
   if(req.method==='GET'&&action==='product-orders')return json(res,200,await runtime.sellers.productOrders(user,u.searchParams.get('productId'))),true;

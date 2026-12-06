@@ -1,4 +1,5 @@
 import {createSellerStock} from './seller-stock.mjs';
+import {createSellerWorkspace} from './seller-workspace.mjs';
 import {ensureSchema} from './schema-setup.mjs';
 import {OWNER_EMAIL} from './owner-auth.mjs';
 import crypto from 'node:crypto';
@@ -22,6 +23,7 @@ export async function ensureSellerRouting(pool){
 export function createSellerRouting({pool,security,loadCatalog,send,origin,roomStockSecret,onDelivered=()=>{},pollMs=15000,idempotentMail=false,mailProvider='resend',onStockAdded=()=>{}}){
  let timer,running,stopped=false;
  const stock=createSellerStock({pool,security,loadCatalog,roomStockSecret,actor,transaction,onStockAdded});
+ const workspace=createSellerWorkspace({pool,security,loadCatalog,roomStockSecret,actor,transaction,onDelivered});
  async function transaction(fn){const c=await pool.connect();try{await c.query('begin;select pg_advisory_xact_lock(714025001)');const result=await fn(c);await c.query('commit');return result;}catch(e){await c.query('rollback');throw e;}finally{c.release();}}
  async function actor(db,user){if(!user?.id||user.emailVerified!==true)throw fail(user?403:401,'Verified seller account required.');
   const seller=(await db.query(`select s.* from ${S}routing_sellers s join ${S}"user" u on u.id=s.user_id where s.user_id=$1 and s.active and u."emailVerified" is true and lower(u.email)=s.email for share of s`,[user.id])).rows[0];
@@ -71,21 +73,21 @@ export function createSellerRouting({pool,security,loadCatalog,send,origin,roomS
    if(input.action==='seller'){
     if(!uuid(input.id)||typeof input.active!=='boolean')throw fail(400,'Satıcı seçin.');
     const seller=(await c.query(`update ${S}routing_sellers set active=$2 where id=$1 and (not $2 or user_id is not null) returning id`,[input.id,input.active])).rows[0];if(!seller)throw fail(409,'Əvvəl dəvət qəbul edilməlidir.');
-    if(!input.active)await c.query(`update ${S}seller_tasks set state='needs_review' where seller_id=$1 and state='claimed'`,[input.id]);await audit(c,null,who,input.active?'seller-enabled':'seller-disabled');const work=(await c.query(`select count(*)::int n from ${S}seller_tasks where seller_id=$1 and state='needs_review'`,[input.id])).rows[0].n;return {ok:true,reviewCount:work};
+    if(!input.active){await c.query(`update ${S}seller_tasks set state='needs_review' where seller_id=$1 and state='claimed'`,[input.id]);await c.query(`delete from ${S}"session" where "userId"=(select user_id from ${S}routing_sellers where id=$1)`,[input.id]);}await audit(c,null,who,input.active?'seller-enabled':'seller-disabled',input.id);const work=(await c.query(`select count(*)::int n from ${S}seller_tasks where seller_id=$1 and state='needs_review'`,[input.id])).rows[0].n;return {ok:true,reviewCount:work};
    }
    if(input.action==='permissions'){
     if(!uuid(input.sellerId)||!Array.isArray(input.products))throw fail(400,'Satıcı və məhsul seçin.');
     if(!(await c.query(`select 1 from ${S}routing_sellers where id=$1 for update`,[input.sellerId])).rowCount)throw fail(404,'Satıcı tapılmadı.');
     const catalog=await loadCatalog(),seen=new Set();for(const row of input.products){if(!catalog.products.some(p=>p.id===row.productId)||seen.has(row.productId)||['orders','stock','add'].some(k=>typeof row[k]!=='boolean')||row.add&&!row.stock)throw fail(400,'Məhsul səlahiyyətləri düzgün deyil.');seen.add(row.productId);}
     await c.query(`delete from ${S}seller_product_permissions where seller_id=$1`,[input.sellerId]);
-    for(const row of input.products)await c.query(`insert into ${S}seller_product_permissions(seller_id,product_id,orders_read,stock_read,stock_add) values($1,$2,$3,$4,$5)`,[input.sellerId,row.productId,row.orders,row.stock,row.add]);
+    for(const row of input.products){if(['edit','delivery','cancellation','messaging'].some(k=>row[k]!==undefined&&typeof row[k]!=='boolean')||row.edit&&!row.stock||['delivery','cancellation','messaging'].some(k=>row[k]&&!row.orders))throw fail(400,'Əməliyyat üçün baxış icazəsi tələb olunur.');await c.query(`insert into ${S}seller_product_permissions(seller_id,product_id,orders_read,stock_read,stock_add,stock_edit,delivery,cancellation,messaging) values($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[input.sellerId,row.productId,row.orders,row.stock,row.add,row.edit===true,row.delivery===true,row.cancellation===true,row.messaging===true]);}
     const orderProducts=input.products.filter(p=>p.orders).map(p=>p.productId);
     await c.query(`delete from ${S}seller_route_members where seller_id=$1 and not(product_id=any($2::text[]))`,[input.sellerId,orderProducts]);
     await c.query(`update ${S}seller_tasks set state='needs_review' where seller_id=$1 and state='claimed' and not(product_id=any($2::text[]))`,[input.sellerId,orderProducts]);
     await audit(c,null,who,'permissions-updated',JSON.stringify({seller:input.sellerId,products:input.products}));return {ok:true};
    }
    if(input.action==='remove'){
-    if(!uuid(input.id))throw fail(400,'Satıcı seçin.');await c.query(`update ${S}routing_sellers set active=false where id=$1`,[input.id]);await c.query(`delete from ${S}seller_product_permissions where seller_id=$1`,[input.id]);await c.query(`delete from ${S}seller_route_members where seller_id=$1`,[input.id]);await c.query(`update ${S}seller_invitations set revoked_at=coalesce(revoked_at,now()),token_cipher='' where seller_id=$1 and accepted_at is null`,[input.id]);await c.query(`update ${S}seller_tasks set state='needs_review' where seller_id=$1 and state='claimed'`,[input.id]);await audit(c,null,who,'seller-removed',input.id);return {ok:true};
+    if(!uuid(input.id))throw fail(400,'Satıcı seçin.');await c.query(`update ${S}routing_sellers set active=false where id=$1`,[input.id]);await c.query(`delete from ${S}seller_product_permissions where seller_id=$1`,[input.id]);await c.query(`delete from ${S}seller_route_members where seller_id=$1`,[input.id]);await c.query(`update ${S}seller_invitations set revoked_at=coalesce(revoked_at,now()),token_cipher='' where seller_id=$1 and accepted_at is null`,[input.id]);await c.query(`update ${S}seller_tasks set state='needs_review' where seller_id=$1 and state='claimed'`,[input.id]);await c.query(`delete from ${S}"session" where "userId"=(select user_id from ${S}routing_sellers where id=$1)`,[input.id]);await audit(c,null,who,'seller-removed',input.id);return {ok:true};
    }
    if(input.action==='route'){
     const catalog=await routes(),product=catalog.find(p=>p.id===input.productId),plan=product?.plans.find(p=>p.key===input.planKey);
@@ -225,5 +227,5 @@ if(!result?.id)throw Object.assign(Error(),{deliveryDisposition:'uncertain'});aw
   await pool.query(`update ${S}seller_mail set reason=$2,updated_at=now() where provider_id=$1 and state='accepted' and (reason is distinct from 'RESEND_DELIVERED' or $2='RESEND_DELIVERED')`,[event.providerId,event.reason]);return true;
  }
  async function tick(){if(stopped)return;if(running)return running;running=(async()=>{await sync().catch(e=>console.warn('SELLER_SYNC_RETRY',e.code||'UNKNOWN'));await drainMail();})().catch(e=>console.warn('SELLER_MAIL_RETRY',e.code||'UNKNOWN')).finally(()=>{running=null;});return running;}
- return {admin,inspect,accept,decline,products:stock.products,stock:stock.stock,addStock:stock.add,productOrders:stock.orders,list,details,action,sync,drainMail,notice,wake:tick,async perform(user,input){const result=await action(user,input);if(input.action==='complete')void Promise.resolve(onDelivered()).catch(()=>{});return result;},start(){if(timer)return;void tick();timer=setInterval(()=>void tick(),pollMs);timer.unref?.();},async stop(){stopped=true;clearInterval(timer);await running;}};
+ return {workspace,admin,inspect,accept,decline,products:stock.products,stock:stock.stock,addStock:stock.add,productOrders:stock.orders,list,details,action,sync,drainMail,notice,wake:tick,async perform(user,input){const result=await action(user,input);if(input.action==='complete')void Promise.resolve(onDelivered()).catch(()=>{});return result;},start(){if(timer)return;void tick();timer=setInterval(()=>void tick(),pollMs);timer.unref?.();},async stop(){stopped=true;clearInterval(timer);await running;}};
 }
