@@ -29,7 +29,11 @@ try{
  const winner=attempts[0].status==='fulfilled'?'a':'b',other=winner==='a'?'b':'a';
  const list=await supportStaff(pool,other,'list');
  assert.equal(list.threads[0].assigned_to,winner);
- assert.equal(list.threads[0].last_message,null);
+ assert.equal(list.threads[0].last_message,undefined);
+ assert.equal(list.threads[0].user_id,undefined);
+ assert.equal(list.threads[0].avatarUrl,undefined);
+ assert.ok(list.threads[0].assignee);
+
  await denied(supportStaff(pool,other,'thread',{}, {id}),404);
  await denied(supportStaff(pool,winner,'transfer',{threadId:id,requestId:randomUUID(),targetId:other}),403);
  await denied(supportStaff(pool,'b','orders',{}, {id}),winner==='b'?403:404);

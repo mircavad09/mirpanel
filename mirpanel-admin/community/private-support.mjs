@@ -149,7 +149,7 @@ export async function supportStaff(pool,actor,action,b={},q={}){
      select t.*,${identity} customer_identity,coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name,'Qonaq · '||left(t.id::text,8)) customer,
       case when p.blocked=false then p.avatar_path end avatar_path,coalesce(a.name,'—') assignee,${unread}::int unread,
       last_customer.seq customer_seq,case when ${visibility} then last_customer.body end last_message,
-      coalesce(last_staff.seq,0)<last_customer.seq unanswered,
+      (not $6::boolean or t.status<>'closed') and coalesce(last_staff.seq,0)<last_customer.seq unanswered,
       exists(select 1 from ${S}community_order_owners l join public.payment_orders o on o.id=l.order_id where l.user_id=t.user_id and o.status not in ('rejected','expired','cancelled','canceled')
        and (o.status in ('approved','completed') or o.payment_confirmed=true) and coalesce(o.checkout_snapshot->'epointPayment'->>'state','')<>'awaiting_payment') buyer
      from ${S}support_threads t left join ${S}"user" u on u.id=t.user_id left join ${S}community_profiles p on p.user_id=u.id
@@ -162,7 +162,13 @@ export async function supportStaff(pool,actor,action,b={},q={}){
     select (select jsonb_agg(paged) from paged) threads,
      jsonb_build_object('all',count(distinct customer_identity),'buyers',count(distinct customer_identity) filter(where buyer),'unanswered',count(distinct customer_identity) filter(where unanswered)) counts from matching where ($3='all' or status=$3)
    `,[role.owner,actor,status,(page-1)*20,filter,!!role.scoped]);
-   const threads=matched.rows[0].threads||[];for(const t of threads){t.avatarUrl=t.avatar_path?avatarSource({avatar_path:t.avatar_path}):null;delete t.avatar_path;}
+   const threads=(matched.rows[0].threads||[]).map(({avatar_path,...thread})=>{
+    if(role.scoped&&thread.assigned_to&&thread.assigned_to!==actor){
+     return {id:thread.id,status:thread.status,assigned_to:thread.assigned_to,assignee:thread.assignee,
+      updated_at:thread.updated_at,customer:'Yazışma · '+thread.id.slice(0,8)};
+    }
+    return {...thread,avatarUrl:avatar_path?avatarSource({avatar_path}):null};
+   });
    const agents=(await c.query(`select u.id,u.name from ${S}"user" u where u.id in(select user_id from ${S}owner_identity where id union select user_id from ${S}customer_read_staff where active and support) order by u.name,u.id`)).rows;
    result={...result,threads:threads.slice(0,20),more:threads.length>20,agents,counts:matched.rows[0].counts};
   }
