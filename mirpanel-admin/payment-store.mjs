@@ -634,7 +634,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
         countsRequest,
         methodsRequest,
         financeView ? financeRequest.then(rows=>durationStatistics([...rows.values()],{includeMethods:true,completeCosts:true})) :
-        exactSearch || filters.tab==='cancelled' || deliveryQueue || reviewQueue || paidView || filters.durationMonths || matchProduct ? Promise.resolve(durationStatistics(matchedRows.filter(o=>o.status!=="cancelled"), { includeMethods: Boolean(matchProduct) })) : rpc("payment_order_profit_statistics_v2", {
+        exactSearch || renewalView || filters.tab==='cancelled' || deliveryQueue || reviewQueue || paidView || filters.durationMonths || matchProduct ? Promise.resolve(durationStatistics(matchedRows.filter(o=>o.status!=="cancelled"), { includeMethods: Boolean(matchProduct) })) : rpc("payment_order_profit_statistics_v2", {
           p_tab: filters.tab,
           p_search: filters.search || null,
           p_product_id: filters.productId || null,

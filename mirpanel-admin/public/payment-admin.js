@@ -525,7 +525,7 @@
     return [...groups].map(([day, orders]) => {
       const stat = statsByDay.get(day) || {};
       const label = fullDateLabel(day);
-      return `<details class="paymentOrderDay" data-live-group="day-${escp(day)}" open><summary><strong>${escp(label)}</strong><span>${Number(stat.count || orders.length)} sifariş · Satış ${money(stat.revenue || 0)} · Maya ${reportCostLabel(stat)} · Xalis mənfəət ${reportProfitLabel(stat)}</span></summary><div class="paymentOrderDayList">${orders.map(orderCard).join("")}</div></details>`;
+      return `<details class="paymentOrderDay" data-live-group="day-${escp(day)}" open><summary><strong>${escp(label)}</strong><span>${paymentState.orderQuery.tab==='renewals'?Number(stat.count||orders.length)+' yeniləmə':Number(stat.count || orders.length)+' sifariş · Satış '+money(stat.revenue || 0)+' · Maya '+reportCostLabel(stat)+' · Xalis mənfəət '+reportProfitLabel(stat)}</span></summary><div class="paymentOrderDayList">${orders.map(orderCard).join("")}</div></details>`;
     }).join("");
   }
 
