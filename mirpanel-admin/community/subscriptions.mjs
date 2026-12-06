@@ -69,7 +69,7 @@ async function readBases(pool,users,source=null,today=bakuDate(),history=false){
   const stored=(!items||items.length===1)&&Number(line?.quantity??1)===1?safeCalendarDate(r.service_expires_on):'';
   const lastPurchaseCents=r.currency==='AZN'?savedUnitCents(line??r.checkout_snapshot,line&&items.length!==1?null:r.amount,line?.quantity??r.quantity??1):null;
   return [{id:r.id,userId:r.user_id,orderId:r.order_id,orderCode:String(r.order_code),sourceLine:(r.line_index??0)+1,sourceUnit:r.unit,productId,title:line?.title??r.product_title,plan:label,
-   image:line?.image??r.checkout_snapshot?.image??'',planKey:line?.sourcePlanKey??r.checkout_snapshot?.sourcePlanKey??null,lastPurchaseCents,
+   roomStock:saved?.roomStock===true,image:line?.image??r.checkout_snapshot?.image??'',planKey:line?.sourcePlanKey??r.checkout_snapshot?.sourcePlanKey??null,lastPurchaseCents,
    expiresOn:stored||expiration(startsOn,period),estimated:!stored&&!!period&&!!startsOn,startsOn}];
  });
  entries.push(...await legacySubscriptions(pool,users,source),...await readyAssignmentSubscriptions(pool,users,source));
@@ -126,7 +126,8 @@ export async function verifyRenewal(pool,user,id,productId,expected,{existing=fa
  if(x.days===null||!existing&&x.days<0||expected&&x.expiresOn!==expected)throw fail(409,'Abunəliyin müddəti dəyişib. Siyahını yeniləyin.');
  if(['preparing','pending','reserved'].includes(x.renewalStatus))throw fail(409,'Bu abunəlik üçün yeniləmə artıq davam edir.');
  if((await pool.query("select to_regclass('mirpanel_community.scheduled_renewals') present")).rows[0].present&&(await pool.query("select 1 from mirpanel_community.scheduled_renewals where source_id=$1 and base_expires_on=$2 and state<>'cancelled'",[id,x.expiresOn])).rowCount)throw fail(409,'Bu müddət üçün yenilənmə artıq planlaşdırılıb.');
- return {id:x.id,expiresOn:x.expiresOn,orderCode:x.orderCode,sourceLine:x.sourceLine,sourceUnit:x.sourceUnit,...(existing?{kind:'existing',dueAt:renewalDueAt(x.expiresOn)}:{})};
+ let roomId=null;if(existing&&productId==='netflix'&&(await pool.query("select to_regclass('mirpanel_community.netflix_room_units') present")).rows[0].present){roomId=(await pool.query('select id from mirpanel_community.netflix_room_units where delivery_id=$1',[x.id])).rows[0]?.id||null;if(x.roomStock&&!roomId)throw fail(409,'Mövcud otağın əlaqəsi dəyişib. Admin yoxlaması tələb olunur.');}
+ return {...(roomId?{roomId}:{}),id:x.id,expiresOn:x.expiresOn,orderCode:x.orderCode,sourceLine:x.sourceLine,sourceUnit:x.sourceUnit,...(existing?{kind:'existing',dueAt:renewalDueAt(x.expiresOn)}:{})};
 }
 // Optional current sales information must never hold saved service history hostage.
 const optionalSource=(read,timeoutMs)=>new Promise(resolve=>{

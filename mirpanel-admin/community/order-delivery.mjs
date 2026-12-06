@@ -1,4 +1,4 @@
-import {renewalPresentation} from './renewal-contract.mjs';
+import {renewalPresentation,finalizeExistingRenewal} from './renewal-contract.mjs';
 import {manualCostEvidence,sameManualCost} from './manual-cost-evidence.mjs';
 import {validVoucherCodes,voucherInstructions} from './voucher-content.mjs';
 import {customerOrderConfirmed} from '../customer-order-eligibility.mjs';
@@ -232,6 +232,7 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
   }
   stage('validation');
   const record=await recordDelivery(db,security,actor,id,requestId,line,quantity,message,{email,password,roomName,roomCode,codes,instructions:input.instructions});
+  await finalizeExistingRenewal(db,o,line,actor);
   if(cost)await db.query(`update ${D} set cost_evidence=$2 where id=$1 and cost_evidence is null`,[record.id,cost]);
   if(manualOverride)await db.query("insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('admin',$1,'order.manual_delivery','order',$2,$3)",[actor,id,{requestId,line,productId:lines[line].productId,quantity,mode:input.mode,supplierStopped:!!manual[line].supplier?.willStop,costKnown:!!cost,...(cost?{costEvidence:cost}:{})}]);
   if(lines[line].productId==='netflix'&&!renewalCode(line)){

@@ -33,5 +33,22 @@ export async function renewalAccountEmail(pool,security,source,user){
  if(item?.detailsCipher)try{const v=JSON.parse(security.decryptSecret(item.detailsCipher));if(typeof v.email==='string'&&v.email)return v.email;}catch{}
  const d=(await pool.query('select d.message_cipher from mirpanel_community.customer_order_deliveries d join public.payment_orders o on o.id=d.order_id join mirpanel_community.community_order_owners u on u.order_id=o.id where o.order_code=$1 and u.user_id=$2 and d.line_index=$3 order by d.delivered_at desc limit 1',[source.orderCode,user,(source.sourceLine||1)-1])).rows[0];
  if(d)try{const v=JSON.parse(security.decryptSecret(d.message_cipher));if(typeof v.email==='string'&&v.email)return v.email;}catch{}
+ if(/^RGA[a-f0-9]{32}$/i.test(source.orderCode)){const managed=(await pool.query('select message_cipher from mirpanel_community.ready_stock_management where assignment_id=$1 and user_id=$2 and deleted_at is null',[source.id,user])).rows[0];if(managed)try{const v=JSON.parse(security.decryptSecret(managed.message_cipher));if(typeof v.email==='string'&&v.email)return v.email;}catch{}}
  return null;
+}
+
+// Run only inside the existing authorized completion transaction, after its
+// extension trigger. A stale/reassigned source aborts the whole transaction.
+export async function finalizeExistingRenewal(db,order,line,actor){
+ const item=order.checkout_snapshot?.items?.[line];if(item?.renewalKind!=='existing')return;
+ const fail=()=>Object.assign(Error('Mövcud hesab / otaq əlaqəsi və ya müddəti dəyişib. Admin yoxlaması tələb olunur.'),{status:409});
+ const r=(await db.query('select source_id,user_id,base_expires_on::text,expires_on::text from mirpanel_community.subscription_renewals where order_id=$1 and line_index=$2 for update',[order.id,line])).rows[0];if(!r?.expires_on||r.source_id!==item.renewalSourceId)throw fail();
+ if(item.renewalRoomId&&!(await db.query('select 1 from mirpanel_community.netflix_room_units where id=$1 and delivery_id=$2 for update',[item.renewalRoomId,r.source_id])).rowCount)throw fail();
+ if(/^LEG[a-f0-9]{32}$/i.test(item.renewalOrderCode)){
+  if(!(await db.query('update mirpanel_community.netflix_room_legacy set paid_until=$4 where id=$1 and user_id=$2 and paid_until=$3 returning id',[r.source_id,r.user_id,r.base_expires_on,r.expires_on])).rowCount)throw fail();
+ }
+ if(/^RGA[a-f0-9]{32}$/i.test(item.renewalOrderCode)){
+  if(!(await db.query('update mirpanel_community.ready_stock_management set paid_until=$4 where assignment_id=$1 and user_id=$2 and paid_until=$3 and deleted_at is null returning unit_id',[r.source_id,r.user_id,r.base_expires_on,r.expires_on])).rowCount)throw fail();
+ }
+ await db.query("insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('admin',$1,'subscription.renewed','order',$2,$3)",[actor,order.id,{sourceId:r.source_id,line,previousExpiry:r.base_expires_on,expiresOn:r.expires_on}]);
 }
