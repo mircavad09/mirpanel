@@ -63,7 +63,7 @@ function loading(body){
  const status=el('div',null,'cart-entry-skeleton');status.setAttribute('role','status');status.setAttribute('aria-label','Qaydalar hazırlanır');status.setAttribute('aria-busy','true');
  body.replaceChildren(status);
 }
-export async function startCartEntry(product,plan,{editLine=null,loadingDialog=null,onReady,repeatPlanName=null,repeatPlanKey=null,renewal=null,reviewBeforeCommit=false,renewalSource=null,onSaved=null,initialQuote=null}={}){
+export async function startCartEntry(product,plan,{editLine=null,loadingDialog=null,onReady,repeatPlanName=null,repeatPlanKey=null,renewal=null,reviewBeforeCommit=false,renewalSource=null,onSaved=null,initialQuote=null,initialValues=null}={}){
  if(current){current.focus();return;}
  const index=product.plans.indexOf(plan);if(index<0)return;
  const initial=initialQuote?{readyAt:Date.now(),request:Promise.resolve({items:[initialQuote]})}:preparedQuote(product.id,index,{edit:!!editLine,fresh:repeatPlanName!==null,full:repeatPlanName!==null});void initial.request.catch(()=>{});
@@ -77,7 +77,7 @@ export async function startCartEntry(product,plan,{editLine=null,loadingDialog=n
  const reveal=()=>{if(!dialog.open)dialog.showModal();document.body.classList.add('orderConfirmationActive');};
  if(loadingDialog)reveal();
  const before=e=>{if(dialog.open||working){e.preventDefault();error.textContent='Məlumatları tamamlayın və ya pəncərəni bağlayın.';}else cleanup();};window.addEventListener('mirpanel:before-navigate',before,{signal:life.signal});
- let working=false,activeQuote=null,values={},draftId=editLine?.draftId||crypto.randomUUID();
+ let working=false,activeQuote=null,values={...(initialValues||{})},draftId=editLine?.draftId||crypto.randomUUID();
  const api=(path,data,signal)=>withRequestSignal([life.signal,signal],signal?18000:12000,async combined=>{
   const r=await fetch('/api/payments/shop'+path,{method:data?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:data?{'Content-Type':'application/json'}:{},body:data?JSON.stringify(data):undefined,signal:combined});
   if(!/^application\/json\b/i.test(r.headers.get('Content-Type')||''))throw Error('Sifariş xidməti düzgün cavab vermədi.');

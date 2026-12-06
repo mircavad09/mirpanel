@@ -13,11 +13,16 @@ import {customerSubscriptions} from './subscriptions.mjs';
 import {createAccountOrders} from '../account-orders.mjs';
 import {deliveryRecords,ownerCodes} from './order-delivery.mjs';
 import {withLegacyHistory} from './netflix-room-legacy.mjs';
+import {termsInfo,acceptsTerms} from '../cart-drafts.mjs';
+import {renewalTerms,renewalAccountEmail} from './renewal-contract.mjs';
+import {verifyRenewal} from './subscriptions.mjs';
+import {validateDetails} from './public/checkout-fields.js';
+import {checkoutConsentVersion} from './public/checkout-consent.js';
 const fail=(status,message)=>Object.assign(Error(message),{status});
 
 // Never creates a customer session. Even accidental writes in a reused reader
 // fail at the database boundary; presence and authentication hooks are not run.
-export async function readCustomerView(pool,userId,path,{catalog,security,store}){
+export async function readCustomerView(pool,userId,path,{catalog,security,store,input,purchaseMethods={}}){
  const c=await pool.connect();
  try{
   await c.query('begin isolation level repeatable read read only');
@@ -35,7 +40,35 @@ export async function readCustomerView(pool,userId,path,{catalog,security,store}
   scope.deliveryDatabase=c;
   const orders=createAccountOrders({security,store,resolve:async()=>withLegacyHistory(c,userId,scope)});
   let result;
-  if(p==='/api/community/state')result={profile:await new Repository(c).profile(user,{readOnly:true}),unread:0,readOnly:true};
+  if(input!==undefined){
+   // All preview form operations share the customer field/term/ownership contracts,
+   // inside a read-only transaction. No drafts or credentials are persisted.
+   const data=await catalog();
+   async function quote(x){
+    const product=data.products.find(p=>p.id===x.productId&&p.active!==false),plan=product?.plans?.[x.planIndex];if(!plan||plan.active===false)throw fail(409,'Paket hazırda aktiv deyil.');
+    let source;if(x.sourceId)source=await verifyRenewal(c,userId,x.sourceId,product.id,x.expiresOn,{existing:true});
+    const standard=termsInfo(product,plan,x.planIndex),terms=source?renewalTerms(product,plan,standard):standard;
+    const email=source&&product.id==='spotify'?await renewalAccountEmail(c,security,source,userId):null,values=email?{email}:{};
+    const price=(await customerPrices(c,userId,data)).prices.find(p=>p.productId===product.id&&p.planIndex===x.planIndex)?.cents;if(!Number.isSafeInteger(price)||price<=0)throw fail(409,'Paketin qiyməti əlçatan deyil.');
+    const stock=inventoryAvailability(product,(await store.inventorySnapshot()).find(s=>s.productId===product.id)),availability=stock.plans[x.planIndex];if(stock.salesDisabled||availability?.active!==true)throw fail(409,'Paket hazırda satışda deyil.');
+    return {productId:product.id,planIndex:x.planIndex,title:product.title,planName:plan.label||plan.name||'Paket',image:product.image,unitCents:price,cents:price,quantity:1,...terms,values,accountCheck:false,available:source?null:availability.available,...(source?{source,renewalKind:'existing',renewalSourceId:source.id,renewalExpiresOn:source.expiresOn}:{}),preview:true};
+   }
+   const items=async()=>{if(!Array.isArray(input.items)||!input.items.length||input.items.length>40)throw fail(400,'Səbət boşdur və ya düzgün deyil.');const values=[];for(const x of input.items){if(!Number.isInteger(x.quantity)||x.quantity<1||x.quantity>100||x.sourceId&&x.quantity!==1)throw fail(400,'Miqdar düzgün deyil.');const q=await quote(x);if(!x.sourceId&&q.available!=null&&q.available<x.quantity)throw fail(409,q.title+' — stok kifayət etmir.');values.push({...q,quantity:x.quantity});}return values;};
+   if(p==='/api/payments/shop/renewal'){
+    if(input.action==='options'){const all=await customerSubscriptions(c,userId,catalog,()=>store.inventorySnapshot());const row=all.subscriptions.find(r=>r.id===input.sourceId);if(!row)throw fail(404,'Abunəlik tapılmadı.');result={...row,options:row.options.map(o=>({...o,instant:false}))};}
+    else if(['existing-quote','cart-select'].includes(input.action))result=await quote(input);
+    else throw fail(403,'Önbaxış yeniləmə müraciəti yaratmır.');
+   }else if(p==='/api/payments/shop/quote'){const rows=await items();result={items:rows,totalCents:rows.reduce((s,x)=>s+x.unitCents*x.quantity,0),preview:true};}
+   else if(p==='/api/payments/shop/draft'){const q=await quote({...input,sourceId:input.renewalId,expiresOn:input.renewalExpiresOn});if(!acceptsTerms(q,input.termsVersion))throw fail(409,'Paket şərtlərini yenidən təsdiqləyin.');validateDetails(q.fields,input.values);if(q.values.email&&String(input.values.email||'').trim().toLowerCase()!==q.values.email.trim().toLowerCase())throw fail(409,'Mövcud Spotify hesabının e-poçtunu təsdiqləyin.');result={draftId:input.id,lineId:input.id,termsVersion:q.termsVersion,preview:true};}
+   else if(p==='/api/preview/confirm'){const rows=await items();for(const [i,q]of rows.entries()){if(!acceptsTerms(q,input.items[i].termsVersion))throw fail(409,'Paket şərtlərini yenidən təsdiqləyin.');validateDetails(q.fields,input.items[i].values);if(q.values.email&&String(input.items[i].values.email||'').trim().toLowerCase()!==q.values.email.trim().toLowerCase())throw fail(409,'Mövcud Spotify hesabının e-poçtunu təsdiqləyin.');}
+    if(input.method!=='wallet'&&purchaseMethods[input.method]!==true)throw fail(409,'Ödəniş üsulu aktiv deyil.');
+    const total=rows.reduce((s,x)=>s+x.unitCents*x.quantity,0);if(total!==input.expectedTotalCents||input.consentAccepted!==true||input.checkoutConsentVersion!==checkoutConsentVersion)throw fail(409,'Cari məbləği və şərtləri təsdiqləyin.');
+    if(input.method==='wallet'&&Number((await c.query('select cents from wallet_accounts where user_id=$1',[userId])).rows[0]?.cents||0)<total)throw fail(409,'Balans kifayət etmir.');
+    result={preview:true,realOrderCreated:false,realPaymentCreated:false,message:'Önbaxış tamamlandı. Real sifariş və ödəniş yaradılmadı.'};
+   }else throw fail(403,'Önbaxış real əməliyyat yarada bilməz.');
+  }
+  else if(p==='/api/payments/epoint/status')result={purchaseMethods,preview:true};
+  else if(p==='/api/community/state')result={profile:await new Repository(c).profile(user,{readOnly:true}),unread:0,readOnly:true};
   else if(p==='/api/community/profile-summary'){
    result=await customerOrderSummary(c,userId);
   }else if(p==='/api/community/expenses')result=await expenseReport(c,userId,catalog);
@@ -76,5 +109,5 @@ export async function readCustomerView(pool,userId,path,{catalog,security,store}
    if(!media)throw fail(404,'Şəkil tapılmadı.');result={media:media.bytes};
   }else throw fail(403,'Bu rejim yalnız müştəri hesabına baxış üçündür.');
   await c.query('commit');return result;
- }catch(e){await c.query('rollback');throw e;}finally{c.release();}
+ }catch(e){await c.query('rollback');if(input!==undefined&&!e.status&&!e.code)e.status=400;throw e;}finally{c.release();}
 }

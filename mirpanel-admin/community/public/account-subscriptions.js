@@ -49,7 +49,7 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
   if(knownPrice(row.renewalCents))item.append(el('dl',{class:'subs-prices'},el('div',{},el('dt',{title:'Cari yeniləmə qiyməti'},'Yeniləmə'),el('dd',{},azMoney(row.renewalCents)))));
   if(rowStatus)item.append(el('p',{class:'subs-renew-status'},rowStatus));
   if(known||row.renewUrl){
-   const available=row.renewUrl||row.options?.some(o=>o.canRenew),renew=button(blocked?'Yenilənmə qeydə alınıb':'Yenilə',()=>{if(!readOnly&&available)picker(row);});if(!available)renew.disabled=true;if(readOnly)renew.setAttribute('data-view-disabled','');renew.prepend(icon('refresh'));renew.className='subs-renew';
+   const available=row.renewUrl||row.options?.some(o=>o.canRenew),renew=button(blocked?'Yenilənmə qeydə alınıb':'Yenilə',()=>{if((!readOnly||window.MirpanelPreview)&&available)picker(row);});if(!available)renew.disabled=true;if(readOnly&&!window.MirpanelPreview)renew.setAttribute('data-view-disabled','');renew.prepend(icon('refresh'));renew.className='subs-renew';
    if(row.days<=6)renew.dataset.urgent='true';
    const bar=row.progress==null?el('div',{class:'subs-progress subs-progress-unknown','data-tone':urgency(row.days),'aria-hidden':'true'}):el('progress',{class:'subs-progress','aria-label':'Qalan müddət','data-tone':urgency(row.days),max:100,value:row.progress});
    item.append(el('div',{class:'subs-actions'},...(!ended?[bar]:[]),renew));

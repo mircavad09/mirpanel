@@ -1,4 +1,5 @@
 import {renewalProgress} from './renewal-contract.mjs';
+import {customerViewGrants} from './customer-view-grants.mjs';
 import {requireCheckoutAccount} from '../checkout-account.mjs';
 import {customerOrderConfirmedSql,customerOrderSummary} from '../customer-order-eligibility.mjs';
 import {createCodeDelivery} from './code-delivery.mjs';
@@ -155,8 +156,10 @@ return {async readyDeliverySnapshot(catalog){if(deliveryPending)return deliveryP
   const {pool}=await init();
   const user=(await pool.query('select u.id,coalesce(p.display_name,u.name) as name,n.member_number::text from "user" u left join community_member_numbers n on n.user_id=u.id left join community_profiles p on p.user_id=u.id where u.id=$1',[target])).rows[0];
   if(!user)throw Object.assign(Error('Müştəri tapılmadı.'),{status:404});
-  await pool.query('insert into community_audit(actor_id,action,target_id,reason,details) values($1,$2,$3,$4,$5)',[owner,'customer-view',target,'İstifadəçi gözündən baxış açıldı',{readOnly:true,ttlSeconds:600}]);
+  await pool.query('insert into community_audit(actor_id,action,target_id,reason,details) values($1,$2,$3,$4,$5)',[owner,'customer-view',target,'İstifadəçi gözündən baxış açıldı',{readOnly:true,interactivePreview:true,ttlSeconds:1800}]);
   return {name:user.name,memberNumber:user.member_number};
+ },async customerViewGrant(action,id,value){return customerViewGrants((await init()).pool,action,id,value);
+ },async customerViewEnd(owner,target,reason){await (await init()).pool.query('insert into community_audit(actor_id,action,target_id,reason,details) values($1,$2,$3,$4,$5)',[owner,'customer-view-ended',target,'Admin önbaxışı dayandırıldı',{reason}]);
  },async customerViewRead(userId,path,dependencies){
   return readCustomerView((await init()).pool,userId,path,{catalog:options.loadCatalog,...dependencies});
  },async orderHistory(req){
