@@ -594,7 +594,7 @@ function netflixScreen(animation,create){
  const deliveryData=new WeakMap(),deliveryLoads=new WeakMap(),copyTimers=new WeakMap();
  const inputTurns=new WeakMap();
  async function loadCustomerInputs(order){
-  if(document.hidden||window.MirpanelPreview||document.querySelector('meta[name="customer-view-mode"]'))return;
+  if(document.hidden||window.MirpanelPreview||window.MirpanelStorefrontView||document.querySelector('meta[name="customer-view-mode"]'))return;
   const boxes=[...order.querySelectorAll('[data-customer-inputs]')];
   if(!boxes.length||inputTurns.has(order))return;
   const turn={},run=generation;inputTurns.set(order,turn);
