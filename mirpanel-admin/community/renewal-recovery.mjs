@@ -36,7 +36,7 @@ export async function renewalRecoveryReport(db,catalog){
  const candidates=rows.filter(r=>pending(r)||hinted(r)),sources=[],users=[...new Set(candidates.filter(hinted).map(r=>r.user_id))];
  for(let i=0;i<users.length;i+=50)sources.push(...await subscriptionReminderEntries(db,users.slice(i,i+50),null,undefined,true));
  const assessed=candidates.map(row=>({...row,...assessRenewal(row,sources)}));
- const summary=products.map(productId=>({productId,checked:new Set(rows.filter(r=>r.product_id===productId).map(r=>r.order_id)).size,confirmed:new Set(assessed.filter(r=>r.product_id===productId&&['confirmed','already_linked'].includes(r.decision)).map(r=>r.order_id)).size,review:new Set(assessed.filter(r=>r.product_id===productId&&r.decision==='review').map(r=>r.order_id)).size,previousNewDelivery:new Set(assessed.filter(r=>r.product_id===productId&&r.decision==='confirmed'&&r.alreadyDelivered).map(r=>r.order_id)).size})).filter(x=>x.checked);
+const summary=products.map(productId=>({productId,checked:new Set(rows.filter(r=>r.product_id===productId).map(r=>r.order_id)).size,confirmed:new Set(assessed.filter(r=>r.product_id===productId&&['confirmed','already_linked'].includes(r.decision)).map(r=>r.order_id)).size,review:new Set(assessed.filter(r=>r.product_id===productId&&(r.decision==='review'||r.alreadyDelivered)).map(r=>r.order_id)).size,previousNewDelivery:new Set(assessed.filter(r=>r.product_id===productId&&r.decision==='confirmed'&&r.alreadyDelivered).map(r=>r.order_id)).size})).filter(x=>x.checked);
  return {rows:assessed,summary};
 }
 // Classification/link repair only. It never inserts deliveries, money or stock.
