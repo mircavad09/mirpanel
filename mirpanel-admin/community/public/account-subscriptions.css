@@ -97,16 +97,19 @@ body.profile-screen:has(#communityApp .account-subscriptions){background:#0c0c0c
  .account-subscriptions .subs-balance{grid-column:2;justify-self:start}
 }
 /* Renewal package picker, scoped to the profile only. */
-.account-subscriptions .subs-package-picker{width:min(560px,calc(100vw - 24px))}
+.account-subscriptions .subs-package-picker{width:min(552px,calc(100vw - 40px));height:fit-content;min-height:0;max-height:calc(100dvh - 32px);margin:auto}
 .account-subscriptions .subs-package-picker header h2{font-size:18px}
 .account-subscriptions .subs-package-picker header .subs-image{width:42px;height:42px}
-.account-subscriptions .subs-package-picker .subs-options{grid-template-columns:repeat(2,minmax(0,1fr));padding:0 16px 14px}
+.account-subscriptions .subs-package-picker .subs-options{grid-template-columns:repeat(2,minmax(0,1fr));padding:0 16px 14px;align-items:stretch}
+.account-subscriptions .subs-package-picker .subs-options[data-count="1"]{grid-template-columns:minmax(0,1fr)}
+.account-subscriptions .subs-package-picker .subs-package-wide{grid-column:1 / -1}
 .account-subscriptions .subs-package-picker .subs-options button{grid-template-columns:16px minmax(0,1fr) auto;gap:7px;padding:9px;min-height:64px;align-items:center;border:1px solid #383838;border-radius:14px;color:#eee;font:inherit;cursor:pointer}
 .account-subscriptions .subs-package-picker .subs-options button:disabled{opacity:.5;cursor:not-allowed}
 .account-subscriptions .subs-package-picker .subs-options button[aria-pressed=true]{border-color:#e9e9e9;box-shadow:inset 0 0 0 1px #e9e9e9;background:#262626}
 .account-subscriptions .subs-package-radio{width:14px;height:14px;border:1px solid #666;border-radius:50%;display:grid;place-items:center;font-size:11px;line-height:1}
 .account-subscriptions [aria-pressed=true] .subs-package-radio{background:#ddd;color:#111;border-color:#ddd}
-.account-subscriptions .subs-package-info{min-width:0;font-size:12px;line-height:1.3}
+.account-subscriptions .subs-package-info{min-width:0;font-size:13px;line-height:1.4;word-break:normal;overflow-wrap:break-word;white-space:normal}
+.account-subscriptions .subs-package-info strong{font-weight:600}
 .account-subscriptions .subs-package-price{text-align:right;white-space:nowrap;align-self:center;font-size:13px;color:#ffda00}
 .account-subscriptions .subs-package-price del{display:block;font-size:10px;font-weight:400;color:#999}
 .account-subscriptions .subs-package-badges{display:flex;gap:3px;flex-wrap:wrap;margin-top:3px}
@@ -123,7 +126,19 @@ body.profile-screen:has(#communityApp .account-subscriptions){background:#0c0c0c
 .account-subscriptions .subs-package-picker footer button{min-height:44px;padding:9px;border:1px solid #3a3a3a;border-radius:12px;font:inherit;background:#191919;color:#ddd;cursor:pointer}
 .account-subscriptions .subs-package-picker footer .subs-next{background:#e6e6e6;color:#161616;font-weight:650}
 .account-subscriptions .subs-package-picker footer button:disabled{opacity:.45;cursor:not-allowed}
-@media(max-width:380px){.account-subscriptions .subs-package-picker .subs-options{grid-template-columns:1fr}}
+@media(max-width:600px){.account-subscriptions .subs-package-picker .subs-options{grid-template-columns:minmax(0,1fr)}}
+.account-subscriptions .subs-package-picker .subs-picker-icon{display:grid;place-items:center;width:36px;height:36px;flex:0 0 36px;border-radius:11px;background:#292929;color:#e1e1e1}
+.account-subscriptions .subs-package-picker .subs-picker-icon svg{width:21px;height:21px}
+.account-subscriptions .subs-package-picker header{padding:14px 16px;align-items:flex-start;gap:10px}
+.account-subscriptions .subs-package-picker .subs-picker-heading{flex:1;min-width:0}
+.account-subscriptions .subs-package-picker .subs-picker-heading p{font-size:13px;line-height:1.4;word-break:normal;overflow-wrap:break-word}
+.account-subscriptions .subs-package-picker .subs-picker-heading .subs-picker-expiry{font-size:12px;margin-top:3px;color:#aeb0b3}
+.account-subscriptions .subs-package-picker .subs-close{padding:0;width:32px;min-height:32px;flex:0 0 32px;line-height:1}
+.account-subscriptions .subs-package-picker .subs-package-price{word-break:normal;overflow-wrap:normal;white-space:nowrap}
+.account-subscriptions .subs-package-picker .subs-package-radio{flex:none;box-sizing:border-box}
+.account-subscriptions .subs-package-picker footer{grid-template-columns:minmax(0,1fr) minmax(0,2fr);padding:12px 16px;gap:9px}
+.account-subscriptions .subs-package-picker footer button{white-space:normal;word-break:normal;overflow-wrap:normal;font-size:13px;line-height:1.4}
+.account-subscriptions .subs-package-picker :focus-visible{outline:2px solid #ffda45;outline-offset:2px}
 
 /* Expired history has no duration bar: keep the action beside its saved dates. */
 .account-subscriptions .subs-card[data-expired=true]{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:4px 10px;align-items:start}
