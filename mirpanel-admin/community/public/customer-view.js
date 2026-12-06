@@ -1,5 +1,6 @@
 import {renderAccountPanel} from './account-panel.js?v=renew-picker-20261202';
 import {renderViewCatalog} from './customer-view-catalog.js?v=read-navigation-2';
+import {installPreview} from './customer-view-preview.js?v=1';
 const app=document.getElementById('communityApp'),base=location.pathname,apiBase=base.replace('/admin/','/api/admin/'),state={};
 const el=(tag,attrs={},...children)=>{const n=document.createElement(tag);for(const[k,v]of Object.entries(attrs)){if(k.startsWith('on'))n.addEventListener(k.slice(2),v);else if(v!==undefined)n.setAttribute(k,String(v));}for(const c of children.flat())if(c!=null)n.append(c);return n;};
 const button=(text,fn,primary=false)=>el('button',{type:'button',class:primary?'primary':'',onclick:fn},text);
@@ -14,27 +15,27 @@ function publicImages(value){
  }
  return value;
 }
-let stopped=false,dispose,routeVersion=0;const requests=new Set();
+let stopped=false,dispose,routeVersion=0,preview,csrf;const requests=new Set();
 const readOnlyMessage='Bu rejim yalnız baxış üçündür.';
 const notice=el('p',{class:'customer-view-notice',role:'status',hidden:true});
 document.body.append(notice);
 let noticeTimer;
 function notify(){notice.hidden=false;notice.textContent=readOnlyMessage;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>notice.hidden=true,3000);}
-function clear(message){stopped=true;dispose?.();for(const c of requests)c.abort();requests.clear();state.profile=null;window.dispatchEvent(new CustomEvent('mirpanel:account',{detail:null}));app.replaceChildren(el('section',{class:'account-empty'},el('h1',{},'Baxış bağlandı'),el('p',{},message)));}
+function clear(message){if(stopped)return;stopped=true;preview?.stop();delete window.MirpanelPreview;dispose?.();for(const c of requests)c.abort();requests.clear();state.profile=null;document.querySelectorAll('input,textarea').forEach(n=>n.value='');window.dispatchEvent(new CustomEvent('mirpanel:account',{detail:null}));app.replaceChildren(el('section',{class:'account-empty'},el('h1',{},'Baxış bağlandı'),el('p',{},message)));}
 async function api(path,data){
- if(data!==undefined){notify();throw Object.assign(Error(readOnlyMessage),{status:403});}
  if(stopped)throw Error('Baxış bağlanıb.');
  const controller=new AbortController();requests.add(controller);const timer=setTimeout(()=>controller.abort(),12000);
  try{
-  const r=await fetch(apiBase+'?'+new URLSearchParams({path}),{credentials:'same-origin',cache:'no-store',signal:controller.signal,headers:{Accept:'application/json'}});
+  const r=await nativeFetch(apiBase+'?'+new URLSearchParams({path}),{method:data===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,headers:{Accept:'application/json',...(data===undefined?{}:{'Content-Type':'application/json','X-CSRF-Token':csrf})},...(data===undefined?{}:{body:JSON.stringify(data)})});
   const value=await r.json();
   if(!r.ok){if(r.status===401||value.code==='CUSTOMER_VIEW_EXPIRED')clear(value.error);throw Object.assign(Error(value.error||'Məlumat alınmadı.'),{status:r.status});}
+  if(path==='/api/payments/shop/renewal'&&data?.action==='cart-select')return preview.selectRenewal(publicImages(value));
   return publicImages(value);
  }finally{clearTimeout(timer);requests.delete(controller);}
 }
 function media(p){for(const key of ['avatarUrl','coverUrl'])if(p[key]?.startsWith('/api/community/media/'))p[key]=apiBase+'?'+new URLSearchParams({path:p[key]});return p;}
 async function session(){const value=await api('/api/community/state');state.profile=media(value.profile);return state.profile;}
-const denied='.account-menu-logout,.profile-logout,.profile-avatar,.profile-camera,.profile-hero-actions button,.profile-edit-trigger,.profile-cover-edit,.profile-cover-button,.profile-balance button,.profile-actions button,[data-buy-again],.subs-renew,.subscription-renew,.subscriptions-renew,.subscription-options,.account-sidebar-topup,.pay-topup,[data-view-disabled]';
+const denied='.account-menu-logout,.profile-logout,.profile-avatar,.profile-camera,.profile-hero-actions button,.profile-edit-trigger,.profile-cover-edit,.profile-cover-button,.profile-balance button,.profile-actions button,[data-buy-again],.account-sidebar-topup,.pay-topup,[data-view-disabled]';
 function viewUrl(href){
  const u=new URL(href,location.href);
  if(u.origin===location.origin&&u.pathname===base)return u;
@@ -59,7 +60,7 @@ document.addEventListener('click',e=>{
  if(e.target.closest(denied)){e.preventDefault();e.stopImmediatePropagation();notify();return;}
  const a=e.target.closest('a');if(!a)return;
  if(a.matches('.browser-order-delivery a[data-delivery-guide][href="#teslim-telimat"]')){e.preventDefault();return;}
- if(a.getAttribute('href')==='/admin.html#communityUsers')return;
+ if(a.getAttribute('href')==='/admin.html#communityUsers'){e.preventDefault();void api('/api/preview/end',{}).catch(()=>{}).finally(()=>{clear('Önbaxış bağlandı.');location.assign('/admin.html#communityUsers');});return;}
  const u=viewUrl(a.getAttribute('href'));
  if(u){e.preventDefault();e.stopImmediatePropagation();void navigate(u.href);return;}
  const external=new URL(a.href,location.href);
@@ -69,7 +70,6 @@ document.addEventListener('click',e=>{
 app.addEventListener('keydown',e=>{
  if((e.key==='Enter'||e.key===' ')&&e.target.matches('a[data-view-disabled]')){e.preventDefault();notify();}
 },true);
-app.addEventListener('submit',e=>{e.preventDefault();e.stopImmediatePropagation();notify();},true);
 async function navigate(href,push=true){
  if(stopped)return;
  const u=viewUrl(href);if(!u){notify();return;}
@@ -77,7 +77,7 @@ async function navigate(href,push=true){
  const run=++routeVersion;
  if(u.searchParams.get('page')==='products'){
   dispose?.();dispose=null;
-  dispose=renderViewCatalog({app,api,el,button,link,navigate,notify,search:u.searchParams,valid:()=>!stopped&&run===routeVersion});
+  dispose=renderViewCatalog({app,api,el,button,link,navigate,notify,preview,search:u.searchParams,valid:()=>!stopped&&run===routeVersion});
  }else if(window.mirpanelAccountNavigate){window.mirpanelAccountNavigate(u.href);}
  else mount();
 }
@@ -90,11 +90,18 @@ const observer=new MutationObserver(protect);observer.observe(app,{childList:tru
 window.addEventListener('popstate',()=>void navigate(location.href,false));
 const channel=new BroadcastChannel('mirpanel-admin-customer-view');
 channel.onmessage=e=>{if(e.data!==base)clear('Başqa müştərinin baxışı açılıb.');};channel.postMessage(base);
-const expires=Number(document.querySelector('meta[name="customer-view-expires"]')?.content)||Date.now()+10*60*1000;
-const expiry=setTimeout(()=>clear('Baxış icazəsi bitib. Admin panelindən yenidən açın.'),Math.max(0,expires-Date.now()));
+const nativeFetch=window.fetch.bind(window);
+const expires=Number(document.querySelector('meta[name="customer-view-expires"]')?.content),serverNow=Number(document.querySelector('meta[name="customer-view-now"]')?.content)||Date.now(),started=performance.now();
+function tick(){const left=Math.max(0,expires-serverNow-(performance.now()-started)),label=document.querySelector('[data-preview-time]');if(label)label.textContent=Math.floor(left/60000)+':'+String(Math.floor(left/1000)%60).padStart(2,'0');if(!left)clear('30 dəqiqəlik önbaxış bitib. Admin panelindən yenidən təsdiqləyin.');}
+const expiry=setInterval(tick,1000);tick();
+const heartbeat=setInterval(()=>{if(!stopped)void api('/api/preview/session').catch(()=>{});},5000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!stopped)void session().catch(()=>{});});
-window.addEventListener('pagehide',()=>{observer.disconnect();clearTimeout(expiry);channel.close();clear('Baxış sessiyası bağlandı.');},{once:true});
+window.addEventListener('pagehide',()=>{observer.disconnect();clearInterval(expiry);clearInterval(heartbeat);channel.close();clear('Baxış sessiyası bağlandı.');},{once:true});
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
 try{
+ const admin=await (await nativeFetch('/api/session',{credentials:'same-origin',cache:'no-store'})).json();csrf=admin.csrfToken;if(!csrf)throw Error('Admin sessiyası bitib.');
+ preview=installPreview({api,el,button,notify});window.MirpanelPreview=preview;
+ const cartButton=button('Önbaxış səbəti',()=>preview.cart.open());document.querySelector('.customer-view-banner').append(cartButton);
  await session();
  await navigate(location.href,false);
 }catch(e){if(!stopped)app.replaceChildren(el('section',{class:'account-empty'},el('h1',{},'Baxış açıla bilmədi'),el('p',{},e.message),button('Yenidən cəhd et',()=>location.reload())));}

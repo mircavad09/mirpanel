@@ -1,4 +1,4 @@
-export function renderViewCatalog({app,api,el,button,link,navigate,notify,search,valid}){
+export function renderViewCatalog({app,api,el,button,link,navigate,notify,preview,search,valid}){
  let alive=true;
  const money=(value,currency='₼')=>Number(value).toFixed(2).replace('.',',')+' '+currency;
  const home=()=>navigate('?page=products');
@@ -28,7 +28,7 @@ export function renderViewCatalog({app,api,el,button,link,navigate,notify,search
    const back=new URLSearchParams(search);back.delete('product');back.delete('plan');
    app.replaceChildren(link('← Məhsullara qayıt','?'+back),el('article',{class:'customer-view-product'},
     photo,el('section',{},el('h1',{},product.title),el('p',{},product.description||''),summary,choices,status,
-    el('div',{class:'customer-view-purchase'},blocked('Səbətə əlavə et'),blocked('Sifariş et')))),error);
+    el('div',{class:'customer-view-purchase'},button('Səbətə əlavə et',()=>void preview.entry({productId:product.id,planIndex:product.plans[selected].index})),button('Sifariş et',()=>void preview.entry({productId:product.id,planIndex:product.plans[selected].index}))))),error);
    return;
   }
   if(slug){app.replaceChildren(el('h1',{},'Məhsul tapılmadı'),button('Məhsullara qayıt',home));return;}

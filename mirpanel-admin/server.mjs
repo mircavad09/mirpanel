@@ -45,7 +45,7 @@ import {editorIntent,rebaseEditorContent,editorPreviewSnapshot} from './editor-r
 import {createAdminPush} from './admin-push.mjs';
 import {createAdminSessions,ADMIN_IDLE_MS} from './admin-sessions.mjs';
 import {createOwnerCommunity} from './community/service.mjs';
-import {createCustomerView} from './customer-view.mjs';
+import {createCustomerView,previewMutationBlocked} from './customer-view.mjs';
 const ownerCommunity=createOwnerCommunity(process.env,{inventory:()=>paymentSystem.store.inventorySnapshot(),loadCheckoutCatalog,loadCatalog:async()=>extractAdminState((await getAppFile()).source),adminOrigin:process.env.RENDER_EXTERNAL_URL||'https://mirpanel-frankfurt.onrender.com',topupPreview:(path,mime)=>paymentSystem.store.receiptThumbnail(path,mime),shopAdmin:(pool,owner,b)=>paymentSystem.shop.admin(pool,owner,b)});
 import {
   generateInfoPageFiles,
@@ -850,6 +850,7 @@ async function handleApi(request, response) {
     if(!requireMutationAuth(request,response))return;
     const id = getCookies(request).mirpanel_session;
     await adminSessions.revoke(id);
+    await customerView.revokeBinding(id).catch(()=>console.warn('CUSTOMER_VIEW_REVOKE_AUDIT_RETRY'));
     if (id) sessions.delete(id);
     void adminPush.removeSession(id).catch(()=>console.warn('ADMIN_PUSH_SESSION_CLEANUP_FAILED'));
 
@@ -1566,7 +1567,9 @@ const customerView=createCustomerView({
  mutation:requireMutationAuth,
  sessionBinding:request=>getCookies(request).mirpanel_session,
  open:(owner,target)=>ownerCommunity.customerViewOpen(owner,target),
- read:(target,path)=>ownerCommunity.customerViewRead(target,path,{security:createPaymentSecurity(config),store:paymentSystem.store}),
+ read:(target,path,input)=>ownerCommunity.customerViewRead(target,path,{security:createPaymentSecurity(config),store:paymentSystem.store,input,purchaseMethods:process.env.EPOINT_PRODUCT_PURCHASES_ENABLED==='true'?epointPurchaseMethods(process.env):{}}),
+ end:(owner,target,reason)=>ownerCommunity.customerViewEnd(owner,target,reason),
+ store:(action,id,value)=>ownerCommunity.customerViewGrant(action,id,value),
  json
 });
 
@@ -1602,6 +1605,7 @@ const server = http.createServer(async (request, response) => {
   try {
     const requestUrl = new URL(request.url, `http://${request.headers.host || "localhost"}`);
     const pathname = requestUrl.pathname;
+    if(previewMutationBlocked(request))return json(response,403,{error:'Admin önbaxışı real əməliyyat yarada bilməz.',code:'PREVIEW_WRITE_BLOCKED'});
     if(pathname==='/__deployment/readiness'&&request.method==='GET'&&!deployment.standby){await Promise.allSettled([runtimeCatalog.refresh(),probePublicDependencies()]);const dependencies=deployment.dependencies();return json(response,dependencies.ready?200:503,{ready:dependencies.ready,dependencies});}
     if(deployment.guard(request,response))return;
     const staffRestrictedPath=/^\/(?:admin(?:[./]|$)|api\/(?:admin|employee)\/|employee(?:\/|$))/.test(pathname)||pathname.startsWith('/api/')&&!['GET','HEAD','OPTIONS'].includes(request.method)&&!pathname.startsWith('/api/auth/')&&!pathname.startsWith('/api/community/staff/')&&!pathname.startsWith('/api/community/support/');
@@ -1721,7 +1725,7 @@ const server = http.createServer(async (request, response) => {
     if(await customerView(request,response))return;
     // The isolated customer preview runs on the admin origin too. Serve the
     // same checked-in presentation assets, without starting the customer shell.
-    if(['/request-recovery.js','/browser-orders.js','/browser-orders.css','/checkout-sounds.js','/top-notifications.js','/top-notifications.css','/zoom-guide.mjs','/zoom-guide.css'].includes(pathname)){
+    if(['/cart-ready.js','/request-lifecycle.mjs','/request-recovery.js','/browser-orders.js','/browser-orders.css','/checkout-sounds.js','/top-notifications.js','/top-notifications.css','/zoom-guide.mjs','/zoom-guide.css'].includes(pathname)){
       const file=path.join(root,'..',pathname.slice(1));
       response.writeHead(200,{'Content-Type':pathname.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8','Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'});
       response.end(fs.readFileSync(file));return;
