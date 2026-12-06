@@ -54,9 +54,9 @@ export async function refundCompletedOrder(pool,actor,id,input=null){
   if(tables.units&&(await c.query("select 1 from mirpanel_community.epinby_order_units u join mirpanel_community.api_dispatches d on d.id=u.dispatch_id where d.order_id=$1 and u.state not in('delivered','failed','skipped')",[id])).rowCount)throw fail('Epinby nəticəsi qeyri-müəyyəndir. Avtomatik qaytarma aparılmadı.');
   const preview={orderCode:o.order_code,paidCents:total,previousRefundCents:previousWallet+bankRefund,previousWalletCents:previousWallet,bankRefundCents:bankRefund,availableCents:total-previousWallet-bankRefund,lines};
   if(!input){await c.query('commit');return preview;}
-  const reason=typeof input.reason==='string'?input.reason.trim():'';
-  const presentation=cancellationPresentationInput(input,o);
-  if(input.quote!==true&&(!reason||reason.length>1000))throw fail('Ləğv səbəbini yazın (ən çox 1000 simvol).',400);
+  const reason=typeof input.reason==='string'?input.reason:'';
+  const presentation=cancellationPresentationInput({reason},o);
+  if(input.quote!==true&&(!reason.trim()||reason.length>1000))throw fail('Ləğv səbəbini yazın (ən çox 1000 simvol).',400);
   if(!Array.isArray(input.lines)||!input.lines.length||input.lines.length>lines.length)throw fail('Məhsul və miqdarı seçin.',400);
   const seen=new Set(),selected=input.lines.map(s=>{const l=lines[s.index];if(!Number.isSafeInteger(s.index)||!l||seen.has(s.index)||!Number.isSafeInteger(s.quantity)||s.quantity<1||s.quantity>l.remainingQuantity)throw fail('Seçilmiş məhsul və miqdar dəyişib.',400);seen.add(s.index);return {index:s.index,quantity:s.quantity,cents:Number(BigInt(l.remainingCents)*BigInt(s.quantity)/BigInt(l.remainingQuantity))};}).sort((a,b)=>a.index-b.index);
   const refundCents=selected.reduce((n,l)=>n+l.cents,0);

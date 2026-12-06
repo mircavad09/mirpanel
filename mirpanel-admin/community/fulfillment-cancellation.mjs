@@ -21,9 +21,9 @@ export async function cancelFulfillment(pool,actor,id,input){
    if(input?.previewToken===previous.previewToken){await c.query('commit');return {ok:true,idempotent:true};}
    throw unavailable();
   }
-  const reason=typeof input?.reason==='string'?input.reason.trim():'';
-  const presentation=cancellationPresentationInput(input,order);
-  if(input&&(!reason||reason.length>1000))
+  const reason=typeof input?.reason==='string'?input.reason:'';
+  const presentation=cancellationPresentationInput({reason},order);
+  if(input&&(!reason.trim()||reason.length>1000))
    throw Object.assign(Error('Ləğv səbəbini yazın (ən çox 1000 simvol).'),{status:400});
   const pending=(await adminPendingDeliveries(c,[id],{progress:true}))[0];
   if(!pending)throw unavailable();

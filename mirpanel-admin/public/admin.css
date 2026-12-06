@@ -1741,3 +1741,4 @@ th {
 
 .paymentRenewalInfo{grid-column:1/-1;color:#f5d853;line-height:1.4;font-size:13px}.paymentRenewalInfo p{margin:4px 0;color:#bcc3cc}.paymentOrderTabs:has([data-payment-order-tab="renewals"]){grid-template-columns:repeat(3,minmax(0,1fr))}
 .paymentRenewalRecovery{padding:14px;margin:10px 0;overflow-wrap:anywhere}.paymentRenewalRecovery h3{font-size:15px;margin:0 0 8px}.paymentRenewalRecovery p{line-height:1.5;margin:7px 0}.paymentRenewalRecovery a{color:#80b9ff}
+.paymentActionDialog .cancellationMessageField textarea{box-sizing:border-box;width:100%;min-height:200px;padding:12px;font-size:15px;line-height:1.5;resize:vertical;white-space:pre-wrap;overflow-wrap:break-word;text-align:left}.paymentActionDialog{max-height:calc(100dvh - 32px);overflow:auto}.completedRefundLines[hidden]{display:none!important}

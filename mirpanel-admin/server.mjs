@@ -1831,6 +1831,7 @@ const server = http.createServer(async (request, response) => {
     if(pathname==='/package-profit-preview.js')return serveFile(response,'package-profit-preview.js');
     if(pathname==='/order-status-share.js')return serveFile(response,'order-status-share.js');
     if(pathname==='/completed-order-refund.js')return serveFile(response,'completed-order-refund.js');
+    if(pathname==='/cancellation-message-form.js')return serveFile(response,'cancellation-message-form.js');
     return json(response, 404, { error: "Səhifə tapılmadı." });
   } catch (error) {
     if(adminSessionUnavailable(request,response,error))return;
