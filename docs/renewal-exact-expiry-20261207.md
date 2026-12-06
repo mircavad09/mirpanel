@@ -20,6 +20,9 @@ The source currently displays 11.12.2026. Its delivery instant is 12.11.2026 23:
 - `test-renewal-recovery-20261206.mjs`: saved evidence only, ordinary repeat purchase not reclassified, historical delivery retained, ready stock not allocated to renewal.
 - `test-existing-renewal-admin-20261206.mjs`: exact-expiry stages and no early completion button; Chrome/Firefox/WebKit × 320/390/430/1440.
 - `test-renewal-waiting-browser-20261207.mjs`: unchanged customer date/days, waiting badge/explanation, existing-request navigation, no payment; same browser/size matrix.
+- `test-renewal-order-links-browser-20261207.mjs`: waiting order has no repeat-purchase button; the original order links to its owned, paid renewal instead. Chrome/Firefox/WebKit at 390/1440 px. Server linkage is owner-scoped; the other fixture user gets no link.
 - Older `test-subscriptions-browser.mjs` still targets a removed “Yenilənməni planlaşdır” dialog and is not a passing test for the current cart-based flow. It was not counted as passed.
 
 Live proof must be performed after deployment, read-only through an authorized admin preview, with customer credentials masked. A known expiry has not yet occurred on live data; do not claim a measured production queue-transition latency.
+
+Initial live deployment and owner repair were verified: order 14247 is “Yenilənəcək”, appears in paid/waiting renewals, and is absent from the ordinary delivery queue. The persisted timing record is `review`, with no execution timestamp or queued event. Repeated server reconciliation did not duplicate its audit. Original financial/status/delivery fingerprints match. Masked live screenshots and proof JSON are in the workspace `outputs/renewal-exact-20261207` folder. The subsequent live-observed repeat-purchase button was removed from waiting renewals, and source orders now link to the existing paid request.

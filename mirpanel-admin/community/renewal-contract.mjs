@@ -26,6 +26,17 @@ export function renewalPresentations(snapshot,now=Date.now()){
  if(lines.length)return lines;const r=snapshot?.recoveredRenewal;if(r?.version!==1||!r.sourceId)return [];const dueAt=r.timingVersion===1?renewalDueAt(r.dueAt):null,time=Date.parse(dueAt);return [{line:0,sourceId:r.sourceId,sourceOrderCode:r.sourceOrderCode,expiresOn:r.expiresOn,dueAt,needsReview:!dueAt||r.historicalDelivery===true,due:!!dueAt&&time<=now&&r.historicalDelivery!==true,historicalDelivery:r.historicalDelivery===true}];
 }
 export const renewalPresentation=(snapshot,now)=>renewalPresentations(snapshot,now)[0]||null;
+export async function paidRenewalLinks(pool,user,codes){
+ if(!pool||!codes.length)return new Map();
+ const rows=(await pool.query(`select o.order_code,i.v->>'renewalOrderCode' source_code,i.v->>'renewalSourceLine' source_line
+ from mirpanel_community.subscription_renewals r join public.payment_orders o on o.id=r.order_id
+ join mirpanel_community.community_order_owners u on u.order_id=o.id and u.user_id=r.user_id
+ cross join lateral (select o.checkout_snapshot->'items'->r.line_index v) i
+ where r.user_id=$1 and r.expires_on is null and o.payment_confirmed and o.status not in('cancelled','rejected','expired')
+ and o.fulfillment_cancellation is null and i.v->>'renewalKind'='existing' and i.v->>'renewalOrderCode'=any($2::text[])
+ order by o.created_at desc`,[user,codes.map(String)])).rows;
+ const map=new Map();for(const r of rows){const key=r.source_code+':'+(r.source_line||'1');if(!map.has(key))map.set(key,r.order_code);}return map;
+}
 export async function renewalProgress(pool,ids){if(!ids.length)return [];return (await pool.query('select order_id as id,line_index as line,expires_on::text as "expiresOn" from mirpanel_community.subscription_renewals where order_id=any($1::uuid[])',[ids])).rows;}
 
 export async function renewalAccountEmail(pool,security,source,user){
