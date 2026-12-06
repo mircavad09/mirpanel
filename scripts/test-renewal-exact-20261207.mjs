@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';import crypto from 'node:crypto';
 import {exactExpiry,ensureRenewalTiming,reconcileRenewalTiming,createExactRenewalWorker} from '../mirpanel-admin/community/renewal-timing.mjs';
-import {renewalDueAt,renewalPresentations} from '../mirpanel-admin/community/renewal-contract.mjs';
+import {renewalDueAt,renewalPresentations,paidRenewalLinks} from '../mirpanel-admin/community/renewal-contract.mjs';
 import {linkOwnerConfirmedRenewal} from '../mirpanel-admin/community/renewal-recovery.mjs';
 import {customerStatus,adminDelivery,adminPendingDeliveries} from '../mirpanel-admin/community/order-delivery.mjs';
 import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';
@@ -32,6 +32,8 @@ try{
  const before=await counts(),args={orderCode:fresh.orderCode,sourceOrderCode:old.orderCode,memberNumber:member,actor:'fixture',evidence:'Isolated owner confirmation'};
  check((await linkOwnerConfirmedRenewal(pool,args)).changed,true);check((await linkOwnerConfirmedRenewal(pool,args)).changed,false);
  check(await counts(),before);
+ check((await paidRenewalLinks(pool,'a',[old.orderCode])).get(old.orderCode+':1'),fresh.orderCode);
+ check((await paidRenewalLinks(pool,'b',[old.orderCode])).size,0);
  check((await pool.query('select checkout_snapshot from payment_orders where id=$1',[ordinary.orderId])).rows[0].checkout_snapshot.items[0].renewalKind,undefined);
  // A delayed provider confirmation must not release an unpaid record.
  await pool.query("update payment_orders set payment_source='card',receipt_bucket='isolated',receipt_path='synthetic.png',receipt_mime='image/png',receipt_size=1,receipt_sha256=repeat('a',64),payment_confirmed=false where id=$1",[fresh.orderId]);
