@@ -63,7 +63,7 @@ function loading(body){
  const status=el('div',null,'cart-entry-skeleton');status.setAttribute('role','status');status.setAttribute('aria-label','Qaydalar hazırlanır');status.setAttribute('aria-busy','true');
  body.replaceChildren(status);
 }
-export async function startCartEntry(product,plan,{editLine=null,loadingDialog=null,onReady,repeatPlanName=null,repeatPlanKey=null,renewal=null}={}){
+export async function startCartEntry(product,plan,{editLine=null,loadingDialog=null,onReady,repeatPlanName=null,repeatPlanKey=null,renewal=null,reviewBeforeCommit=false}={}){
  if(current){current.focus();return;}
  const index=product.plans.indexOf(plan);if(index<0)return;
  const initial=preparedQuote(product.id,index,{edit:!!editLine,fresh:repeatPlanName!==null,full:repeatPlanName!==null});void initial.request.catch(()=>{});
@@ -105,7 +105,7 @@ export async function startCartEntry(product,plan,{editLine=null,loadingDialog=n
  }
  function fields(){
   const fs=activeQuote.fields||[];
-  if(!fs.length)return commit({});
+  if(!fs.length&&!reviewBeforeCommit)return commit({});
   reveal();
   const quote=activeQuote,checksAccount=quote.accountCheck===true;
   dialog.classList.remove('cart-entry-warning');head.replaceChildren(title,close);body.className='';title.textContent=checksAccount?'Hesab məlumatları':'Sifariş məlumatları';
@@ -121,7 +121,7 @@ export async function startCartEntry(product,plan,{editLine=null,loadingDialog=n
    form.append(el('p','Spotify hesab məlumatlarınızı daxil edin','spotify-entry-intro'));
   }else form.append(intro);
   let indicator,checkInput;
-  const identifier=fs.find(f=>['player_id','telegram_username'].includes(f.key))?.key||fs[0].key;
+  const identifier=fs.find(f=>['player_id','telegram_username'].includes(f.key))?.key||fs[0]?.key;
   for(const f of fs){
    const label=el('label'),caption=el('span',f.label+(f.required?' *':''));
    let input;
@@ -170,6 +170,7 @@ export async function startCartEntry(product,plan,{editLine=null,loadingDialog=n
    else form.append(feedback);
   }
   const action=editLine?'Yadda saxla':'Səbətə at';
+  if(reviewBeforeCommit){const review=el('label',null,'cart-entry-consent'),accept=el('input');accept.type='checkbox';accept.required=true;review.append(accept,el('span','Məlumatları və cari qiyməti təsdiqləyirəm: '+amount(quote.unitCents)));form.append(review);}
   const priced=cents=>action+(amount(cents)?' · '+amount(cents):'');
   const next=el('button',checksAccount?priced(quote.unitCents):'Davam et','cart-entry-primary');next.type='submit';form.append(next);
   let timer,request,turn=0,accepted=null;

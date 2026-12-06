@@ -125,14 +125,15 @@ try{
  assert.equal(fullMail.subject,'MirPanel — Sifarişiniz ləğv olundu');
  assert.ok(fullMail.text.includes('Salam, Reader A!'));
  assert.ok(fullMail.text.includes('10.11.2026 tarixində verdiyiniz № '+orderCode));
- assert.ok(fullMail.text.includes('Səbəb — '+fullReason));
- assert.ok(fullMail.html.includes('&lt;sınaq&gt;.<br>İkinci sətir.'));
- assert.match(fullMail.text,/5,00 ₼ MirPanel balansınıza qaytarıldı/);
+ assert.ok(fullMail.text.includes('Səbəb — Səbəb və növbəti addımlar sifarişin təfərrüatlarında göstərilir.'));
+ assert.ok(!fullMail.text.includes(fullReason));
+ assert.match(fullMail.text,/5,00 ₼ MirPanel balansınıza qaytarılıb/);
  assert.equal(partialMail.subject,'MirPanel — Sifarişiniz qismən ləğv olundu');
- assert.ok(partialMail.text.includes('Səbəb — '+partialReason));
+ assert.ok(!partialMail.text.includes(partialReason));
+ assert.ok(partialMail.text.includes('&reason=1'));
  assert.match(partialMail.text,/Synthetic ordinary · .* · 1 ədəd/);
  assert.match(partialMail.text,/Synthetic unlimited · .* · 1 ədəd/);
- assert.match(cardMail.text,/Kart üzrə 5,00 ₼ geri ödəniş gözlənilir/);
+ assert.match(cardMail.text,/Kart üzrə geri ödəniş gözlənilir/);
  console.log('PASS: three cancellation messages accepted by synthetic provider; one send per order; full/partial subjects, escaped reason, Baku date, amounts and links verified.');
  console.log('PASS: full/partial cancellation, exact-once balance refunds, stale preview, concurrent delivery, supplier guard, card pending and customer history.');
 }finally{await f.close();}

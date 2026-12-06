@@ -15,6 +15,8 @@ import {bindNetflixRoom} from './netflix-room-stock.mjs';
 import {spotifyDeliveryPrefill} from './spotify-delivery-prefill.mjs';
 import {epointDeliveryAccess} from './epoint-delivery-access.mjs';
 import {manualDeliverySafety} from './manual-delivery.mjs';
+import {cancellationNoticeReason} from '../cancellation-presentation.mjs';
+import {readOrderRefundEvidence,orderRefundView} from '../order-refund-view.mjs';
 
 const D='mirpanel_community.customer_order_deliveries', M='mirpanel_community.customer_order_mail';
 const O='mirpanel_community.community_order_owners';
@@ -252,25 +254,23 @@ export function queueFulfillmentCancellation(c,orderId){
  return c.query(`insert into ${M}(event_key,order_id) values('cancellation:'||$1::uuid,$1) on conflict do nothing`,[orderId]);
 }
 const orderDate=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',year:'numeric',month:'2-digit',day:'2-digit'});
-function cancellationMail(job,o,origin){
+async function cancellationMail(job,o,origin,pool){
  const code=String(o.order_code);if(!orderCodeValid(code))throw Error('INVALID_ORDER_CODE');
  const savedCancellation=o.fulfillment_cancellation,event=savedCancellation?.events?.find(e=>job.event_key.endsWith(':'+e.previewToken));
  const cancellation=event?{...savedCancellation,...event}:savedCancellation;
- const url=new URL('/profil?tab=sifarislerim&order='+encodeURIComponent(code),origin).href;
+ const url=new URL('/profil?tab=sifarislerim&order='+encodeURIComponent(code)+'&reason=1',origin).href;
  const title=cancellation.full?'Sifarişiniz ləğv olundu':'Sifarişiniz qismən ləğv olundu';
  const date=orderDate.format(new Date(o.created_at)).replaceAll('/','.');
  const greeting='Salam'+(o.account_name?', '+o.account_name:'')+'!';
  const intro=date+' tarixində verdiyiniz № '+code+(cancellation.full?' sifariş ləğv olundu.':' sifarişin bir hissəsi ləğv olundu.');
- const reason='Səbəb — '+cancellation.reason;
+ const reason='Səbəb — '+cancellationNoticeReason({...o,fulfillment_cancellation:cancellation});
  const orderItems=deliveryLines(o);
  const cancelled=cancellation.full?[]:cancellation.lines.map(({index,quantity})=>{
   const item=orderItems[index];
   return [item.title,item.planName,quantity+' ədəd'].filter(Boolean).join(' · ');
  });
- const sum=amount(cancellation.refundCents/100,o.currency);
- const refund=cancellation.refundCents===0?'Bu ləğv üzrə geri qaytarılacaq məbləğ yoxdur.':
-  cancellation.refundStatus==='wallet_refunded'?sum+' MirPanel balansınıza qaytarıldı.':
-   'Kart üzrə '+sum+' geri ödəniş gözlənilir. Köçürmə əl ilə icra olunur.';
+ const evidence=await readOrderRefundEvidence(pool,o.owner_user_id,[o.id]),view=orderRefundView(o,evidence.get(o.id));
+ const refund=view.state==='wallet_refunded'?amount((event?Math.min(event.refundCents,view.cents):view.cents)/100,o.currency)+' MirPanel balansınıza qaytarılıb.':view.message;
  const details='Təfərrüatlara “Sifarişlərim” bölməsindən baxa bilərsiniz.';
  const label='Sifarişlərimə bax';
  return {user:{email:o.email},subject:'MirPanel — '+title,idempotencyKey:job.event_key,
@@ -416,7 +416,7 @@ export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCat
     }
    }
    const o=reminder||adminTopup?null:job.topup_id?(await pool.query(`select u.name,u.email,u."emailVerified"
-    from mirpanel_community.wallet_topups t join mirpanel_community."user" u on u.id=t.user_id where t.id=$1`,[job.topup_id])).rows[0]:(await pool.query(`select o.*,d.id as delivery_id,d.line_index,d.quantity as delivered_quantity,coalesce(ct.name,u.name) as name,u.name as account_name,u.email,u."emailVerified",ct.email as contact_email,ct.phone
+    from mirpanel_community.wallet_topups t join mirpanel_community."user" u on u.id=t.user_id where t.id=$1`,[job.topup_id])).rows[0]:(await pool.query(`select o.*,l.user_id as owner_user_id,d.id as delivery_id,d.line_index,d.quantity as delivered_quantity,coalesce(ct.name,u.name) as name,u.name as account_name,u.email,u."emailVerified",ct.email as contact_email,ct.phone
    from public.payment_orders o join ${O} l on l.order_id=o.id join mirpanel_community."user" u on u.id=l.user_id left join mirpanel_community.customer_order_contacts ct on ct.order_id=o.id left join ${D} d on d.id=$2
    where o.id=$1`,[job.order_id,job.delivery_id])).rows[0];
    const receipt=job.event_key.startsWith('receipt:');
@@ -442,7 +442,7 @@ export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCat
      }
      const replacementNotice=job.event_key.startsWith('replacement:');
      const replacementMessage=replacementNotice?{user:{email:o.email},subject:'Hesabınız əvəzləndi — Sifariş № '+o.order_code,textBody:'Hesabınız əvəzləndi. Yeni hesab və əvəzləmə tarixi Sifarişlərim bölməsində göstərilir. Mövcud xidmət müddəti və zəmanət dəyişməyib. '+origin+'/profil?tab=sifarislerim&order='+encodeURIComponent(o.order_code)}:null;
-     const message=replacementMessage??adminMessage??(active?subscriptionReminderMail(job,active,origin):job.topup_id?topupMail(job,o,origin):cancellation?cancellationMail(job,o,origin):receipt?receiptReviewMail(o,origin):passwordNotice?roomPasswordMail(job,o,origin):orderMail(o,origin,{records,catalog}));
+     const message=replacementMessage??adminMessage??(active?subscriptionReminderMail(job,active,origin):job.topup_id?topupMail(job,o,origin):cancellation?await cancellationMail(job,o,origin,pool):receipt?receiptReviewMail(o,origin):passwordNotice?roomPasswordMail(job,o,origin):orderMail(o,origin,{records,catalog}));
      const result=await send('order',{...message,idempotencyKey:job.event_key});
      if(typeof result?.id!=='string'||!result.id)throw Error('Missing provider receipt');
      state='accepted';reason=requireDeliveryNotice&&!reminder&&(job.topup_id||!receipt&&!cancellation&&!passwordNotice&&!job.delivery_id)?'RESEND_AWAITING_DELIVERY':null;provider=result.id;
