@@ -51,6 +51,7 @@ try{
   async *[Symbol.asyncIterator](){if(payload)yield Buffer.from(JSON.stringify(payload));}};
   const response={};await fake(request,response);return response;
  }
+ assert.equal((await call('/api/community/support-view/start','POST','session-a',{userId:'customer',mode:'manage',confirmReal:true})).status,403);
  const opened=await call('/api/community/support-view/start','POST','session-a',{userId:'customer'});
  assert.equal(opened.status,200);assert.equal(opens,1);
  const path=opened.value.url.replace('/isci-baxis/','/api/community/support-view/');

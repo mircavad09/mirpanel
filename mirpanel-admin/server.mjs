@@ -45,6 +45,7 @@ import {editorIntent,rebaseEditorContent,editorPreviewSnapshot} from './editor-r
 import {createAdminPush} from './admin-push.mjs';
 import {createAdminSessions,ADMIN_IDLE_MS} from './admin-sessions.mjs';
 import {createOwnerCommunity} from './community/service.mjs';
+import {createCustomerManagement} from './customer-management.mjs';
 import {createCustomerView,previewMutationBlocked} from './customer-view.mjs';
 const ownerCommunity=createOwnerCommunity(process.env,{inventory:()=>paymentSystem.store.inventorySnapshot(),loadCheckoutCatalog,loadCatalog:async()=>extractAdminState((await getAppFile()).source),adminOrigin:process.env.RENDER_EXTERNAL_URL||'https://mirpanel-frankfurt.onrender.com',topupPreview:(path,mime)=>paymentSystem.store.receiptThumbnail(path,mime),shopAdmin:(pool,owner,b)=>paymentSystem.shop.admin(pool,owner,b)});
 import {
@@ -1572,11 +1573,24 @@ const staffCustomerView=createCustomerView({
  store:(action,id,value)=>ownerCommunity.customerViewGrant(action,id,value),
  json
 });
+const customerManagement=createCustomerManagement({
+ pool:()=>ownerCommunity.integrationPool(),shop:paymentSystem.shop,secret:config.tokenSecret,
+ authorize:async(req,g)=>getSession(req)?.role==='admin'&&(await adminSessions.read(getCookies(req).mirpanel_session))?.role==='admin'&&await ownerCommunity.verifiedOwnerId()===g.owner,
+ withCustomer:(target,fn,delegation)=>ownerCommunity.withManagedCustomer(target,fn,delegation),
+ read:(target,path)=>ownerCommunity.customerViewRead(target,path,{security:createPaymentSecurity(config),store:paymentSystem.store,purchaseMethods:process.env.EPOINT_PRODUCT_PURCHASES_ENABLED==='true'?epointPurchaseMethods(process.env):{}}),
+ epoint:async(pool,user,path,input,query)=>{
+  if(path==='/api/payments/epoint/start')return startEpointCheckout(pool,user,input);
+  if(path==='/api/payments/epoint/leave')return leaveEpointPayment(pool,user,input.ref);
+  if(!query.get('ref'))return {methods:epointMethods(process.env),purchaseMethods:process.env.EPOINT_PRODUCT_PURCHASES_ENABLED==='true'?epointPurchaseMethods(process.env):{}};
+  const ref=query.get('ref');await readEpointCheckout(pool,user,ref);await reconcileEpoint(pool,ref,{user}).catch(()=>{});return readEpointPayment(pool,user,ref);
+ }
+});
 const customerView=createCustomerView({
  authorize:async request=>getSession(request)?.role==='admin'?ownerCommunity.verifiedOwnerId():null,
  mutation:requireMutationAuth,
  sessionBinding:request=>getCookies(request).mirpanel_session,
- open:(owner,target)=>ownerCommunity.customerViewOpen(owner,target),
+ open:(owner,target,mode)=>ownerCommunity.customerViewOpen(owner,target,mode),
+ manage:customerManagement,
  read:(target,path,input)=>ownerCommunity.customerViewRead(target,path,{security:createPaymentSecurity(config),store:paymentSystem.store,input,purchaseMethods:process.env.EPOINT_PRODUCT_PURCHASES_ENABLED==='true'?epointPurchaseMethods(process.env):{}}),
  end:(owner,target,reason)=>ownerCommunity.customerViewEnd(owner,target,reason),
  store:(action,id,value)=>ownerCommunity.customerViewGrant(action,id,value),
