@@ -34,9 +34,9 @@ try{
  check(await counts(),before);
  check((await pool.query('select checkout_snapshot from payment_orders where id=$1',[ordinary.orderId])).rows[0].checkout_snapshot.items[0].renewalKind,undefined);
  // A delayed provider confirmation must not release an unpaid record.
- await pool.query('update payment_orders set payment_confirmed=false where id=$1',[fresh.orderId]);
+ await pool.query("update payment_orders set payment_source='card',receipt_bucket='isolated',receipt_path='synthetic.png',receipt_mime='image/png',receipt_size=1,receipt_sha256=repeat('a',64),payment_confirmed=false where id=$1",[fresh.orderId]);
  await reconcileRenewalTiming(pool,{now:Date.parse(at)+500});check((await pool.query('select state from renewal_execution_timing where order_id=$1',[fresh.orderId])).rows[0].state,'closed');
- await pool.query('update payment_orders set payment_confirmed=true where id=$1',[fresh.orderId]);
+ await pool.query("update payment_orders set payment_source='wallet',receipt_bucket=null,receipt_path=null,receipt_mime=null,receipt_size=null,receipt_sha256=null,payment_confirmed=true where id=$1",[fresh.orderId]);
  await reconcileRenewalTiming(pool,{now:Date.parse(at)-1});
  check((await pool.query('select state from renewal_execution_timing where order_id=$1',[fresh.orderId])).rows[0].state,'waiting');
  const updated=(await pool.query('select * from payment_orders where id=$1',[fresh.orderId])).rows[0];
