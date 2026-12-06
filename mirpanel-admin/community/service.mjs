@@ -19,6 +19,7 @@ import {scheduleResendMail} from './resend-mail-scheduler.mjs';
 import {handleMarketingUnsubscribe,marketingNotice} from './marketing-mail.mjs';
 import {marketingEligibility,setMarketingPreference} from './marketing-preferences.mjs';
 import {ensureInfluencers,setInfluencer,influencerRecipient,giftAdmin} from './influencers.mjs';
+import {workspaceAccess,workspaceRead,inviteSupport,acceptSupport} from './support-workspace.mjs';
 import {staffRole,staffPermissions,ensureStaffReaders,setStaffRole,staffRead} from './staff-readonly.mjs';
 import {supportCustomer,supportMutation,replacementPolicies} from './staff-support.mjs';
 import {ensureTokens,tokenAdmin} from './tokens.mjs';
@@ -93,7 +94,7 @@ return {async readyDeliverySnapshot(catalog){if(deliveryPending)return deliveryP
   // Resolve the previously bound Google subject and verified owner, never request identity.
   const owner=(await r.pool.query('select u.* from owner_identity o join "user" u on u.id=o.user_id where o.id=true')).rows[0];
   if(!await isOwner(r.pool,owner))throw Object.assign(Error('Təsdiqlənmiş sahib hesabı tapılmadı.'),{status:403});
-  if(part.startsWith('/support/')){const action=part.slice('/support/'.length);if(action==='order'&&req.method==='GET'){res.setHeader('Cache-Control','private, no-store');return json(res,200,await supportOrderDetail(r.pool,owner.id,u.searchParams.get('id'),u.searchParams.get('order'),createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64})));}if(action==='events'&&req.method==='GET')return r.supportEvents.open(req,res,async()=>{await privateStaff(r.pool,owner.id,'events');return null;});if(!['GET','POST'].includes(req.method))return json(res,405,{error:'Yalnız GET və POST.'});if(req.method==='GET'&&!['summary','list','thread','config','orders','file'].includes(action))return json(res,405,{error:'POST tələb olunur.'});if(req.method==='POST'&&!['send','read','claim','transfer','close','config','upload'].includes(action))return json(res,405,{error:'Əməliyyata icazə yoxdur.'});return json(res,200,await privateStaff(r.pool,owner.id,action,req.method==='POST'?await body(req):{},Object.fromEntries(u.searchParams)));}
+  if(part.startsWith('/support/')){const action=part.slice('/support/'.length);if(action==='order'&&req.method==='GET'){res.setHeader('Cache-Control','private, no-store');return json(res,200,await supportOrderDetail(r.pool,owner.id,u.searchParams.get('id'),u.searchParams.get('order'),createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64})));}if(action==='events'&&req.method==='GET')return r.supportEvents.open(req,res,async()=>{await privateStaff(r.pool,owner.id,'events');return null;});if(!['GET','POST'].includes(req.method))return json(res,405,{error:'Yalnız GET və POST.'});if(req.method==='GET'&&!['summary','count','list','thread','config','orders','file'].includes(action))return json(res,405,{error:'POST tələb olunur.'});if(req.method==='POST'&&!['send','read','claim','transfer','close','config','upload'].includes(action))return json(res,405,{error:'Əməliyyata icazə yoxdur.'});return json(res,200,await privateStaff(r.pool,owner.id,action,req.method==='POST'?await body(req):{},Object.fromEntries(u.searchParams)));}
   if(req.method==='GET'){
    if(part==='/mail-monitor'){res.setHeader('Cache-Control','private, no-store');return json(res,200,{...await mailMonitor(r.pool,Object.fromEntries(u.searchParams)),worker:r.orderMailer.status()});}
    if(part==='/sellers')return json(res,200,await r.sellers.admin(null,owner.id));
@@ -128,6 +129,7 @@ return {async readyDeliverySnapshot(catalog){if(deliveryPending)return deliveryP
    if(part==='/sellers'){const result=await r.sellers.admin(b,owner.id);void r.sellers.wake();return json(res,200,result);}
    if(part==='/public-group')return json(res,200,await setPublicGroup(r.repo,owner,b));
    if(part==='/renewals')return json(res,200,await adminScheduledRenewals(r.pool,await options.loadCatalog(),b,owner.id));
+   if(part==='/support-invite')return json(res,200,await inviteSupport(r.pool,owner.id,b));
    if(part==='/staff-role')return json(res,200,await setStaffRole(r.pool,owner.id,b));
    if(part==='/staff-policy'){await ensureStaffReaders(r.pool);return json(res,200,await replacementPolicies(r.pool,await options.loadCatalog(),owner.id,b));}
    if(part==='/influencer')return json(res,200,await setInfluencer(r.repo,owner,b));
@@ -144,6 +146,15 @@ return {async readyDeliverySnapshot(catalog){if(deliveryPending)return deliveryP
    if(part==='/moderate')return json(res,200,await r.group.act(owner,b));
   }
   return json(res,404,{error:'Endpoint tapılmadı.'});
+ },async supportWorkspace(req,path,query){
+  const user=await this.checkoutAccount(req,{verified:true}),{pool}=await init();
+  if(path==='/invite'&&req.method==='POST'&&req.headers.origin==='https://mirpanel.com')return acceptSupport(pool,user,(await body(req)).token);
+  if(req.method!=='GET')throw Object.assign(Error('Əməliyyata icazə yoxdur.'),{status:405});
+  return workspaceRead(pool,user,path,query);
+ },async supportPreviewActor(req){
+  const user=await this.checkoutAccount(req,{verified:true});
+  if(!user)return null;
+  return (await workspaceAccess((await init()).pool,user)).preview?user:null;
  },async staffRestricted(req){const user=await this.checkoutAccount(req,{verified:false});return user?staffRole((await init()).pool,user):false;
  },async staffRead(req,path,query){const user=await this.checkoutAccount(req,{verified:true}),r=await init(),data=await staffRead(r.pool,user,path,query);
   if(path==='/customer'&&(await staffPermissions(r.pool,user)).support){const security=createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64});Object.assign(data,await supportCustomer(r.pool,security,await options.loadCatalog(),user,query.get('id'),Number(query.get('page')||1)));}
@@ -209,7 +220,7 @@ return {async readyDeliverySnapshot(catalog){if(deliveryPending)return deliveryP
  if(publicEnabled&&route.startsWith('/api/community/support/')){
   const session=await auth.api.getSession({headers:fromNodeHeaders(req.headers)}),user=session?.user,action=route.slice('/api/community/support/'.length),query=Object.fromEntries(u.searchParams);
   if(!['GET','POST'].includes(req.method))return json(res,405,{error:'Yalnız GET və POST.'}),true;
-  if(action.startsWith('staff/')){const part=action.slice(6);if(part==='order'&&req.method==='GET'){res.setHeader('Cache-Control','private, no-store');return json(res,200,await supportOrderDetail(pool,user?.id,query.id,query.order,createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}))),true;}if(part==='events'&&req.method==='GET'){await supportEvents.open(req,res,async()=>{const s=await auth.api.getSession({headers:fromNodeHeaders(req.headers)});await privateStaff(pool,s?.user?.id,'events');return null;});return true;}if(req.method==='GET'&&!['summary','list','thread','config','orders','file'].includes(part)||req.method==='POST'&&!['send','read','claim','transfer','close','config','upload'].includes(part))return json(res,405,{error:'Əməliyyata icazə yoxdur.'}),true;return json(res,200,await privateStaff(pool,user?.id,part,req.method==='POST'?await body(req):{},query)),true;}
+  if(action.startsWith('staff/')){const part=action.slice(6);if(part==='order'&&req.method==='GET'){res.setHeader('Cache-Control','private, no-store');return json(res,200,await supportOrderDetail(pool,user?.id,query.id,query.order,createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}))),true;}if(part==='events'&&req.method==='GET'){await supportEvents.open(req,res,async()=>{const s=await auth.api.getSession({headers:fromNodeHeaders(req.headers)});await privateStaff(pool,s?.user?.id,'events');return null;});return true;}if(req.method==='GET'&&!['summary','count','list','thread','config','orders','file'].includes(part)||req.method==='POST'&&!['send','read','claim','transfer','close','config','upload'].includes(part))return json(res,405,{error:'Əməliyyata icazə yoxdur.'}),true;return json(res,200,await privateStaff(pool,user?.id,part,req.method==='POST'?await body(req):{},query)),true;}
   if(action==='events'&&req.method==='GET'){await supportEvents.open(req,res,async()=>{const s=await auth.api.getSession({headers:fromNodeHeaders(req.headers)}),i=supportIdentity(s?.user?.id,req.headers.cookie);if(!i.userId&&!i.guestHash)throw Object.assign(Error('Dəstək sessiyası tələb olunur.'),{status:401});return (await pool.query('select id::text from mirpanel_community.support_threads where user_id=$1 or (user_id is null and guest_hash=$2)',[i.userId,i.guestHash])).rows.map(x=>x.id);});return true;}
   if(action.startsWith('push/')){const part=action.slice(5);if(req.method==='GET'&&!['config','check'].includes(part)||req.method==='POST'&&!['subscribe','disable'].includes(part))return json(res,405,{error:'Əməliyyata icazə yoxdur.'}),true;return json(res,200,await supportPush.handle(supportIdentity(user?.id,req.headers.cookie),part,req.method==='POST'?await body(req):{},query)),true;}
   if(action==='adopt'&&req.method==='POST'){if(user?.id)await adoptSupportGuest(pool,user.id,supportIdentity(null,req.headers.cookie).guestHash);return json(res,200,{ok:true,authenticated:!!user?.id}),true;}

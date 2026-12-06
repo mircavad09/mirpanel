@@ -1,11 +1,12 @@
 const UPSTREAM='https://mirpanel-frankfurt.onrender.com';
-const pagePaths=['/qrup','/hesab','/profil','/owner-login','/sebet','/balans','/odenis','/isci','/satici','/canli-destek'];
+const pagePaths=['/qrup','/hesab','/profil','/owner-login','/sebet','/balans','/odenis','/isci','/satici','/canli-destek','/destek-isci'];
 const emojiAsset=p=>/^\/community-assets\/vendor\/emoji\/(?:data\.json|(?:DATA-LICENSE|NOTO-GRAPHICS-LICENSE|SVGMOJI-LICENSE|OFL\.txt)|svg\/[a-f0-9-]+\.svg)$/.test(p);
-const allowedPath=p=>emojiAsset(p)||pagePaths.includes(p)||/^\/api\/(?:auth|community)\/[a-z/-]+$/.test(p)||/^\/api\/auth\/reset-password\/[A-Za-z0-9_-]{1,256}$/.test(p)||/^\/api\/community\/media\/[a-f0-9-]{36}\.webp$/.test(p)||/^\/community-assets\/[a-z.-]+$/.test(p);
+const allowedPath=p=>emojiAsset(p)||/^\/(?:isci-baxis|api\/community\/support-view)\/[a-f0-9-]{36}$/.test(p)||pagePaths.includes(p)||/^\/api\/(?:auth|community)\/[a-z/-]+$/.test(p)||/^\/api\/auth\/reset-password\/[A-Za-z0-9_-]{1,256}$/.test(p)||/^\/api\/community\/media\/[a-f0-9-]{36}\.webp$/.test(p)||/^\/community-assets\/[a-z.-]+$/.test(p);
 const unavailable=()=>Response.json({error:'Hesab xidməti müvəqqəti açıla bilmir. Yenidən cəhd edin.',code:'COMMUNITY_UPSTREAM_RESPONSE'},{status:503,headers:{'Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff'}});
 export async function proxyCommunity({request}){
  const u=new URL(request.url);const allowed=allowedPath(u.pathname);
  if(u.hostname!=='mirpanel.com'){if(request.method==='GET')return Response.redirect('https://mirpanel.com'+u.pathname+u.search,302);return new Response('Forbidden',{status:403});}
+ if(request.method==='POST'&&/^\/api\/community\/(?:support-workspace|support-view)\//.test(u.pathname)&&request.headers.get('Origin')!==u.origin)return Response.json({error:'Sorğunun mənbəyi uyğun deyil.'},{status:403});
  if(!allowed)return new Response('Not found',{status:404});if(emojiAsset(u.pathname)&&!['GET','HEAD'].includes(request.method))return new Response('Method not allowed',{status:405});if(!['GET','POST','HEAD','OPTIONS'].includes(request.method))return new Response('Method not allowed',{status:405});
  if(request.headers.has('Origin')&&request.headers.get('Origin')!==u.origin)return new Response('Forbidden',{status:403});
  const headers=new Headers();for(const key of ['Content-Type','Accept','User-Agent'])if(request.headers.has(key))headers.set(key,request.headers.get(key));headers.set('Origin','https://mirpanel.com');headers.set('X-Forwarded-Host','mirpanel.com');headers.set('X-Forwarded-Proto','https');

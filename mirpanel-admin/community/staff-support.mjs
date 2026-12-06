@@ -15,8 +15,8 @@ export function ensureStaffSupport(pool){
 }
 export async function requireSupport(c,actor,permission='support'){
  // A row share lock serializes revocation with an in-flight replacement.
- const r=(await c.query(`select active,support,replacement,credentials from ${S}customer_read_staff where user_id=$1 for share`,[actor])).rows[0];
- if(!r?.active||!r.support||!r[permission])throw fail(403,'Bu əməliyyat üçün işçi icazəniz yoxdur və ya ləğv edilib.');return r;
+ const r=(await c.query(`select active,support,replacement,credentials,workspace from ${S}customer_read_staff where user_id=$1 for share`,[actor])).rows[0];
+ if(!r?.active||r.workspace||!r.support||!r[permission])throw fail(403,'Bu əməliyyat üçün işçi icazəniz yoxdur və ya ləğv edilib.');return r;
 }
 function warrantyEnd(plan,start){
  const text=warrantyText(plan);if(!start||!text||text==='Zəmanətsiz')return null;

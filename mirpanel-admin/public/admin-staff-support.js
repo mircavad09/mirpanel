@@ -3,11 +3,22 @@ export async function staffSupportSettings(panel,call,userId,valid){
  const status=el('p','İşçi icazələri yüklənir…');panel.append(status);
  try{
   const role=await call('/staff-role?userId='+encodeURIComponent(userId));if(!valid())return;
-  const checks={};for(const [key,label] of [['enabled','İşçi panelinə giriş (yalnız oxuma)'],['support','Müştəri dəstəyi'],['replacement','Hesab əvəzləmə'],['credentials','Məhsul hesabı məlumatlarına baxış']]){
+  const choices=[['users','İstifadəçilər'],['orders','Sifarişlər'],['support','Canlı dəstək'],['topups','Balans müraciətləri'],['preview','İstifadəçinin gözündən bax']];
+  const scope=el('fieldset');scope.append(el('legend','Dəstək işçisi'));
+  const flag=el('input');flag.type='checkbox';flag.checked=!!role.workspace;
+  const enable=el('label');enable.append(flag,document.createTextNode(' Dəstək işçisi rolu'));scope.append(enable);
+  const workspace={};for(const [key,label] of choices){
+   const row=el('label'),control=el('input');control.type='checkbox';control.checked=role.workspace?.[key]===true;workspace[key]=control;
+   row.style.display='block';row.append(control,document.createTextNode(' '+label));scope.append(row);
+  }
+  panel.append(scope);
+  const checks={};for(const [key,label] of [['enabled','İşçi hesabının panelə girişi'],['support','Müştəri dəstəyi'],['replacement','Hesab əvəzləmə'],['credentials','Məhsul hesabı məlumatlarına baxış']]){
    const row=el('label'),box=el('input');box.type='checkbox';box.checked=role[key]===true;checks[key]=box;row.style.display='block';row.append(box,document.createTextNode(' '+label));panel.append(row);
   }
-  const save=el('button','İşçi icazələrini saxla');save.type='button';save.onclick=async()=>{save.disabled=true;try{await call('/staff-role',{userId,...Object.fromEntries(Object.entries(checks).map(([k,v])=>[k,v.checked]))});status.textContent='İcazələr saxlanıldı. Dəstək üçün giriş və Müştəri dəstəyi birlikdə açıq olmalıdır.';}catch(e){status.textContent=e.message;}finally{save.disabled=false;}};
-  const entry=el('a','İşçi girişi: /isci');entry.href='https://mirpanel.com/isci';entry.target='_blank';entry.rel='noopener';panel.append(save,entry);status.textContent='İcazələr müstəqildir. Əvəzləmə balansı və zəmanəti dəyişmir.';
+  flag.onchange=()=>{for(const key of ['support','replacement','credentials'])checks[key].closest('label').hidden=flag.checked;for(const control of Object.values(workspace))control.disabled=!flag.checked;};
+  flag.onchange();
+  const save=el('button','İşçi icazələrini saxla');save.type='button';save.onclick=async()=>{save.disabled=true;try{await call('/staff-role',{userId,...Object.fromEntries(Object.entries(checks).map(([k,v])=>[k,v.checked])),workspace:flag.checked?Object.fromEntries(Object.entries(workspace).map(([k,v])=>[k,v.checked])):null});status.textContent='İşçi icazələri saxlanıldı.';}catch(e){status.textContent=e.message;}finally{save.disabled=false;}};
+  const entry=el('a','Dəstək işçisi girişi');entry.href='https://mirpanel.com/destek-isci';entry.target='_blank';entry.rel='noopener';panel.append(save,entry);status.textContent='İcazələr müstəqildir. Əvəzləmə balansı və zəmanəti dəyişmir.';
   const policies=el('details'),summary=el('summary','Məhsul/paket üzrə əvəzləmə qaydaları və tarixçə');policies.append(summary);panel.append(policies);
   let loaded=false;policies.ontoggle=async()=>{if(!policies.open||loaded)return;loaded=true;try{
    const data=await call('/staff-policy');if(!valid())return;
@@ -19,4 +30,25 @@ export async function staffSupportSettings(panel,call,userId,valid){
    for(const h of data.history){const a=el('article');a.append(el('strong','№ '+h.order_code+' · '+h.customer),el('p',h.state+' · '+h.actor+' · '+new Date(h.created_at).toLocaleString('az-AZ')),el('p',h.reason),el('small','Təhvil: '+h.delivery_id+' · əvvəlki: '+(h.old_unit_id||'—')+' · yeni: '+(h.new_unit_id||'—')));policies.append(a);}
   }catch(e){loaded=false;status.textContent=e.message;}};
  }catch(e){status.textContent=e.message;}
+}
+
+export function mountSupportInvite(call){
+ const make=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n;};
+ const panel=make('details');panel.append(make('summary','Dəstək işçisi dəvət et'));
+ const form=make('form'),email=make('input'),emailLabel=make('label','İşçinin e-poçtu');
+ email.type='email';email.required=true;email.maxLength=254;emailLabel.append(email);form.append(emailLabel);
+ const permissions={};for(const [name,label] of [['users','İstifadəçilər'],['orders','Sifarişlər'],['support','Canlı dəstək'],['topups','Balans müraciətləri'],['preview','İstifadəçinin gözündən bax']]){
+  const row=make('label'),box=make('input');box.type='checkbox';row.style.display='block';permissions[name]=box;
+  row.append(box,document.createTextNode(' '+label));form.append(row);
+ }
+ const submit=make('button','Dəvət linki yarat'),result=make('p');result.setAttribute('role','status');form.append(submit,result);
+ form.onsubmit=async event=>{
+  event.preventDefault();submit.disabled=true;result.textContent='';
+  try{
+   const {url}=await call('/support-invite',{email:email.value,permissions:Object.fromEntries(Object.entries(permissions).map(([key,box])=>[key,box.checked]))});
+   const link=make('input');link.readOnly=true;link.value=url;link.setAttribute('aria-label','Dəvət linki');link.onclick=()=>link.select();
+   result.append(make('span','Bu linki dəvət edilən işçiyə göndərin. Link 7 gün qüvvədədir.'),link);
+  }catch(error){result.textContent=error.message;}finally{submit.disabled=false;}
+ };
+ panel.append(form);return panel;
 }

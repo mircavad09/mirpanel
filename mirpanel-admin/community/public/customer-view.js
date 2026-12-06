@@ -1,7 +1,7 @@
 import {renderAccountPanel} from './account-panel.js?v=renewal-exact-20261207-v2';
 import {renderViewCatalog} from './customer-view-catalog.js?v=read-navigation-2';
 import {installPreview} from './customer-view-preview.js?v=1';
-const app=document.getElementById('communityApp'),base=location.pathname,apiBase=base.replace('/admin/','/api/admin/'),state={};
+const app=document.getElementById('communityApp'),base=location.pathname,staff=!!document.querySelector('meta[name=customer-view-staff]'),apiBase=staff?base.replace('/isci-baxis/','/api/community/support-view/'):base.replace('/admin/','/api/admin/'),state={};
 const el=(tag,attrs={},...children)=>{const n=document.createElement(tag);for(const[k,v]of Object.entries(attrs)){if(k.startsWith('on'))n.addEventListener(k.slice(2),v);else if(v!==undefined)n.setAttribute(k,String(v));}for(const c of children.flat())if(c!=null)n.append(c);return n;};
 const button=(text,fn,primary=false)=>el('button',{type:'button',class:primary?'primary':'',onclick:fn},text);
 const link=(text,href,cls='button')=>el('a',{href,class:cls},text);
@@ -26,7 +26,7 @@ async function api(path,data){
  if(stopped)throw Error('Baxış bağlanıb.');
  const controller=new AbortController();requests.add(controller);const timer=setTimeout(()=>controller.abort(),12000);
  try{
-  const r=await nativeFetch(apiBase+'?'+new URLSearchParams({path}),{method:data===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,headers:{Accept:'application/json',...(data===undefined?{}:{'Content-Type':'application/json','X-CSRF-Token':csrf})},...(data===undefined?{}:{body:JSON.stringify(data)})});
+  const r=await nativeFetch(apiBase+'?'+new URLSearchParams({path}),{method:data===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,headers:{Accept:'application/json',...(data===undefined?{}:{'Content-Type':'application/json',...(csrf?{'X-CSRF-Token':csrf}:{})})},...(data===undefined?{}:{body:JSON.stringify(data)})});
   const value=await r.json();
   if(!r.ok){if(r.status===401||value.code==='CUSTOMER_VIEW_EXPIRED')clear(value.error);throw Object.assign(Error(value.error||'Məlumat alınmadı.'),{status:r.status});}
   if(path==='/api/payments/shop/renewal'&&data?.action==='cart-select')return preview.selectRenewal(publicImages(value));
@@ -60,7 +60,7 @@ document.addEventListener('click',e=>{
  if(e.target.closest(denied)){e.preventDefault();e.stopImmediatePropagation();notify();return;}
  const a=e.target.closest('a');if(!a)return;
  if(a.matches('.browser-order-delivery a[data-delivery-guide][href="#teslim-telimat"]')){e.preventDefault();return;}
- if(a.getAttribute('href')==='/admin.html#communityUsers'){e.preventDefault();void api('/api/preview/end',{}).catch(()=>{}).finally(()=>{clear('Önbaxış bağlandı.');location.assign('/admin.html#communityUsers');});return;}
+ if(a.hasAttribute('data-preview-exit')||a.getAttribute('href')==='/admin.html#communityUsers'){e.preventDefault();void api('/api/preview/end',{}).catch(()=>{}).finally(()=>{clear('Önbaxış bağlandı.');location.assign(a.href);});return;}
  const u=viewUrl(a.getAttribute('href'));
  if(u){e.preventDefault();e.stopImmediatePropagation();void navigate(u.href);return;}
  const external=new URL(a.href,location.href);
@@ -99,9 +99,9 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!stopped)
 window.addEventListener('pagehide',()=>{observer.disconnect();clearInterval(expiry);clearInterval(heartbeat);channel.close();clear('Baxış sessiyası bağlandı.');},{once:true});
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
 try{
- const admin=await (await nativeFetch('/api/session',{credentials:'same-origin',cache:'no-store'})).json();csrf=admin.csrfToken;if(!csrf)throw Error('Admin sessiyası bitib.');
+ if(!staff){const admin=await (await nativeFetch('/api/session',{credentials:'same-origin',cache:'no-store'})).json();csrf=admin.csrfToken;if(!csrf)throw Error('Admin sessiyası bitib.');}
  preview=installPreview({api,el,button,notify});window.MirpanelPreview=preview;
- const cartButton=button('Önbaxış səbəti',()=>preview.cart.open());document.querySelector('.customer-view-banner').append(cartButton);
+ if(!staff){const cartButton=button('Önbaxış səbəti',()=>preview.cart.open());document.querySelector('.customer-view-banner').append(cartButton);}
  await session();
  await navigate(location.href,false);
 }catch(e){if(!stopped)app.replaceChildren(el('section',{class:'account-empty'},el('h1',{},'Baxış açıla bilmədi'),el('p',{},e.message),button('Yenidən cəhd et',()=>location.reload())));}

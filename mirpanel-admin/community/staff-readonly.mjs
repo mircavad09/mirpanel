@@ -6,6 +6,10 @@ export function ensureStaffReaders(pool){
   const p=pool.query(`create table if not exists mirpanel_community.customer_read_staff (
    user_id text primary key references mirpanel_community."user"(id),
    active boolean not null default false, updated_by text not null, updated_at timestamptz not null default now());
+   alter table mirpanel_community.customer_read_staff add column if not exists workspace jsonb;
+   create table if not exists mirpanel_community.support_workspace_invites(email text primary key,token_hash text not null unique,permissions jsonb not null,owner_id text not null,expires_at timestamptz not null);
+   alter table mirpanel_community.support_workspace_invites enable row level security;
+   revoke all on mirpanel_community.support_workspace_invites from public,anon,authenticated;
    alter table mirpanel_community.customer_read_staff enable row level security;
    revoke all on mirpanel_community.customer_read_staff from public,anon,authenticated;`).then(()=>ensureStaffSupport(pool));
   pending.set(pool,p);p.catch(()=>pending.delete(pool));
@@ -17,8 +21,8 @@ export async function staffRole(pool,user){
 }
 export async function staffPermissions(pool,user){
  await ensureStaffReaders(pool);
- const r=(await pool.query('select active,support,replacement,credentials from mirpanel_community.customer_read_staff where user_id=$1',[user])).rows[0];
- return {enabled:!!r?.active,support:!!r?.active&&r.support,replacement:!!r?.active&&r.support&&r.replacement,credentials:!!r?.active&&r.support&&r.credentials};
+ const r=(await pool.query('select active,support,replacement,credentials,workspace from mirpanel_community.customer_read_staff where user_id=$1',[user])).rows[0];
+ return {...(r?.workspace?{workspace:r.workspace}:{}),enabled:!!r?.active,support:!!r?.active&&r.support,replacement:!!r?.active&&r.support&&r.replacement,credentials:!!r?.active&&r.support&&r.credentials};
 }
 export async function setStaffRole(pool,owner,input){
  if(!(await pool.query("select 1 from mirpanel_community.owner_identity o join mirpanel_community.community_group_roles r on r.user_id=o.user_id and r.role='owner' where o.id=true and o.user_id=$1",[owner])).rowCount)throw fail(403,'Yalnız sahib işçi rolunu dəyişə bilər.');
@@ -32,16 +36,19 @@ export async function setStaffRole(pool,owner,input){
  try{
   await c.query('begin');
   for(const key of ['support','replacement','credentials'])if(input[key]!==undefined&&typeof input[key]!=='boolean')throw fail(400,'İcazə seçimi düzgün deyil.');
-  const permissions={support:input.support===true,replacement:input.support===true&&input.replacement===true,credentials:input.support===true&&input.credentials===true};
-  await c.query('insert into mirpanel_community.customer_read_staff(user_id,active,updated_by,support,replacement,credentials) values($1,$2,$3,$4,$5,$6) on conflict(user_id) do update set active=excluded.active,updated_by=excluded.updated_by,support=excluded.support,replacement=excluded.replacement,credentials=excluded.credentials,updated_at=clock_timestamp()',[input.userId,input.enabled,owner,permissions.support,permissions.replacement,permissions.credentials]);
-  await c.query('insert into mirpanel_community.community_audit(actor_id,action,target_id,reason,details) values($1,$2,$3,$4,$5)',[owner,'staff-read-role',input.userId,input.enabled?'İşçi icazələri yeniləndi.':'İşçi baxışı ləğv edildi.',{enabled:input.enabled,...permissions}]);
-  await c.query('commit');return {enabled:input.enabled,...permissions};
+  const scoped=input.workspace!==undefined&&input.workspace!==null;
+  const workspace=scoped?Object.fromEntries(['users','orders','support','topups','preview'].map(k=>[k,input.workspace[k]===true])):null;
+  const permissions={support:scoped?workspace.support:input.support===true,replacement:!scoped&&input.support===true&&input.replacement===true,credentials:!scoped&&input.support===true&&input.credentials===true};
+  await c.query('insert into mirpanel_community.customer_read_staff(user_id,active,updated_by,support,replacement,credentials,workspace) values($1,$2,$3,$4,$5,$6,$7) on conflict(user_id) do update set active=excluded.active,updated_by=excluded.updated_by,support=excluded.support,replacement=excluded.replacement,credentials=excluded.credentials,workspace=excluded.workspace,updated_at=clock_timestamp()',[input.userId,input.enabled,owner,permissions.support,permissions.replacement,permissions.credentials,workspace]);
+  await c.query('insert into mirpanel_community.community_audit(actor_id,action,target_id,reason,details) values($1,$2,$3,$4,$5)',[owner,'staff-read-role',input.userId,input.enabled?'İşçi icazələri yeniləndi.':'İşçi baxışı ləğv edildi.',{enabled:input.enabled,...permissions,workspace}]);
+  await c.query('commit');return {enabled:input.enabled,...permissions,...(workspace?{workspace}:{})};
  }catch(e){await c.query('rollback');throw e;}finally{c.release();}
 }
 export async function staffRead(pool,actor,path,query=new URLSearchParams()){
  if(!actor)throw fail(401,'İşçi hesabınızla daxil olun.');
  if(!await staffRole(pool,actor))throw fail(403,'İşçi icazəniz yoxdur və ya ləğv edilib.');
  if(path==='/session')return {role:'customer-reader',permissions:await staffPermissions(pool,actor)};
+ if((await staffPermissions(pool,actor)).workspace)throw fail(403,'Dəstək işçisi panelindən istifadə edin.');
  const page=Number(query.get('page')||1),q=(query.get('q')||'').trim();
  if(!Number.isSafeInteger(page)||page<1||page>10000||q.length>100)throw fail(400,'Axtarış düzgün deyil.');
  const c=await pool.connect();
