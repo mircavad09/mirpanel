@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {deliveryLines,deliveryRecords} from './order-delivery.mjs';
 import {moneyCents} from '../admin-order-presentation.mjs';
 import {postLedger} from '../shop.mjs';
+import {cancellationPresentationInput} from '../cancellation-presentation.mjs';
 const fail=(message,status=409)=>Object.assign(Error(message),{status});
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const requestId=token=>token.slice(0,8)+'-'+token.slice(8,12)+'-4'+token.slice(13,16)+'-a'+token.slice(17,20)+'-'+token.slice(20,32);
@@ -54,6 +55,7 @@ export async function refundCompletedOrder(pool,actor,id,input=null){
   const preview={orderCode:o.order_code,paidCents:total,previousRefundCents:previousWallet+bankRefund,previousWalletCents:previousWallet,bankRefundCents:bankRefund,availableCents:total-previousWallet-bankRefund,lines};
   if(!input){await c.query('commit');return preview;}
   const reason=typeof input.reason==='string'?input.reason.trim():'';
+  const presentation=cancellationPresentationInput(input,o);
   if(input.quote!==true&&(!reason||reason.length>1000))throw fail('Ləğv səbəbini yazın (ən çox 1000 simvol).',400);
   if(!Array.isArray(input.lines)||!input.lines.length||input.lines.length>lines.length)throw fail('Məhsul və miqdarı seçin.',400);
   const seen=new Set(),selected=input.lines.map(s=>{const l=lines[s.index];if(!Number.isSafeInteger(s.index)||!l||seen.has(s.index)||!Number.isSafeInteger(s.quantity)||s.quantity<1||s.quantity>l.remainingQuantity)throw fail('Seçilmiş məhsul və miqdar dəyişib.',400);seen.add(s.index);return {index:s.index,quantity:s.quantity,cents:Number(BigInt(l.remainingCents)*BigInt(s.quantity)/BigInt(l.remainingQuantity))};}).sort((a,b)=>a.index-b.index);
@@ -70,7 +72,7 @@ export async function refundCompletedOrder(pool,actor,id,input=null){
   const merged=lines.map(l=>{const s=selected.find(x=>x.index===l.index),prior=old?.lines?.find(x=>x.index===l.index);return {index:l.index,quantity:(prior?.quantity||0)+(s?.quantity||0),cents:(prior?.cents||0)+(s?.cents||0)};}).filter(l=>l.quantity);
   const full=merged.every((l)=>l.quantity===items[l.index].quantity)&&merged.length===items.length;
   const at=new Date().toISOString(),event={previewToken,requestId:key,ledgerId:ledger.id,refundCents,reason,lines:selected,actor,at,full,previousStatus:o.status,newStatus:full?'cancelled':o.status};
-  const cancellation={...old,mode:'completed_refund',retainDeliveredCost:true,full,source:'admin',reasonCode:'completed_order_refunded',reason,at,refundStatus:'wallet_refunded',refundCents:previousWallet+refundCents,lines:merged,events:[...events,event]};
+  const cancellation={...old,...presentation,mode:'completed_refund',retainDeliveredCost:true,full,source:'admin',reasonCode:'completed_order_refunded',reason,at,refundStatus:'wallet_refunded',refundCents:previousWallet+refundCents,lines:merged,events:[...events,{...event,...presentation}]};
   await c.query('insert into mirpanel_community.community_refunds(order_id,cents) values($1,$2) on conflict(order_id) do update set cents=excluded.cents',[id,previousWallet+refundCents]);
   await c.query("update public.payment_orders set fulfillment_cancellation=$2,status=case when $3 then 'cancelled' else status end,updated_at=clock_timestamp() where id=$1",[id,cancellation,full]);
   // Retain all assignments/deliveries. A cancelled account is NEVER freed to sell.

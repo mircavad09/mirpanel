@@ -5,6 +5,9 @@ export async function openCompletedRefund(id,{api,updated,returnFocus=document.a
  const money=n=>(n/100).toFixed(2).replace('.',',')+' ₼';
  const title=el('h2','Sifarişi ləğv et'),notice=el('p','Məbləğ müştərinin MirPanel balansına qaytarılacaq. Bank kartına qaytarma edilməyəcək.','warningBox'),summary=el('dl'),list=el('div',null,'completedRefundLines'),reasonLabel=el('label','Ləğv səbəbi'),reason=el('textarea'),error=el('p','', 'bad'),actions=el('div',null,'paymentOrderActions'),close=el('button','Bağla','btn'),submit=el('button','Ləğv et və balansa qaytar','btn danger');
  reason.required=true;reason.maxLength=1000;reason.rows=4;reason.name='reason';reasonLabel.append(reason);error.setAttribute('role','alert');close.type='button';submit.type='submit';submit.disabled=true;actions.append(close,submit);form.append(title,notice,summary,list,reasonLabel,error,actions);document.body.append(dialog);dialog.showModal();
+ const shortLabel=el('label','Qısa ləğv səbəbi'),short=el('input'),typeLabel=el('label','Növbəti addımların növü'),type=el('select'),stepsLabel=el('label','Növbəti addımlar (istəyə bağlı, hər sətirdə bir addım)'),steps=el('textarea');
+ short.name='shortReason';short.required=true;short.maxLength=160;shortLabel.append(short);reasonLabel.firstChild.textContent='Ətraflı izah';
+ for(const [value,text]of [['general','Ümumi — addımları özüm yazacağam'],['spotify_password_wrong','Spotify — müştərinin şifrəsi yanlışdır']]){const option=el('option',text);option.value=value;type.append(option);}typeLabel.append(type);steps.name='nextSteps';steps.rows=2;steps.maxLength=1000;stepsLabel.append(steps);form.insertBefore(shortLabel,reasonLabel);form.insertBefore(typeLabel,reasonLabel);form.insertBefore(stepsLabel,reasonLabel);
  let alive=true,busy=false,turn=0,preview=null,quote=null,selection=[],confirmedPayload=null;
  const cleanup=()=>{alive=false;++turn;dialog.remove();requestAnimationFrame(()=>{if(previous?.isConnected)previous.focus({preventScroll:true});});};
  dialog.addEventListener('close',cleanup,{once:true});dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});close.onclick=()=>{if(!busy)dialog.close();};
@@ -23,7 +26,8 @@ export async function openCompletedRefund(id,{api,updated,returnFocus=document.a
   await recalculate();reason.focus({preventScroll:true});
  }catch(e){if(alive)error.textContent=e.message||'Qaytarma məlumatı alınmadı.';}
  form.onsubmit=async e=>{e.preventDefault();if(busy||!quote||submit.disabled||!form.reportValidity())return;busy=true;submit.disabled=true;close.disabled=true;error.textContent='';const token=quote.previewToken;
-  confirmedPayload??={previewToken:token,reason:reason.value,lines:selection.map(l=>({...l}))};
+  confirmedPayload??={previewToken:token,reason:reason.value,shortReason:short.value,reasonType:type.value,nextSteps:steps.value,lines:selection.map(l=>({...l}))};
+  short.readOnly=true;type.disabled=true;steps.readOnly=true;
   list.querySelectorAll('input').forEach(n=>n.disabled=true);reason.readOnly=true;
   try{await api('/api/admin/payment-orders/'+id+'/completed-refund',{method:'POST',body:JSON.stringify(confirmedPayload)});busy=false;dialog.close();await updated();}
   catch(e){if(alive){error.textContent=(e.message||'Sorğunun nəticəsi alınmadı.')+' Nəticə qeyri-müəyyəndirsə, eyni təsdiqlə yenidən cəhd edin; ikinci qaytarma yaradılmayacaq.';submit.disabled=false;}}

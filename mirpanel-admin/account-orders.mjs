@@ -14,6 +14,7 @@ import {orderGuideFor} from './order-guide.mjs';
 import {renewalProductAllowed} from './community/renewal-product.mjs';
 import {orderCancellationInfo,publicCancellationReason} from './order-cancellation-info.mjs';
 import {orderRefundView} from './order-refund-view.mjs';
+import {customerCancellationPresentation,cancellationNoticeReason} from './cancellation-presentation.mjs';
 import {deliveryContent} from './community/voucher-content.mjs';
 const denied=()=>Object.assign(Error('Sifarişlərinizi görmək üçün hesabınıza daxil olun.'),{status:401});
 const planLabel=p=>p.label||p.name||(p.months?p.months+' aylıq':'Plan');
@@ -79,6 +80,7 @@ export function createAccountOrders({security,store,resolve}){
     const original=page.find(o=>o.id===order.id);order.documentAvailable=!!original&&documentPaid(original)&&['preparing','completed'].includes(order.status);
     order.paymentConfirmed=customerOrderConfirmed(original);
     order.cancellationInfo=original?orderCancellationInfo(original,order.status):null;
+    if(order.cancellation)Object.assign(order.cancellation,customerCancellationPresentation(original),{noticeReason:cancellationNoticeReason(original)});
     if(order.cancellationInfo&&s.refundEvidence){order.refund=orderRefundView(original,refundEvidence?.get(order.id));if(original.fulfillment_cancellation)order.statusMessage=(original.fulfillment_cancellation.full?'Sifarişiniz ləğv edildi.':'Təhvil verilməyən məhsullar ləğv edildi.')+' '+order.refund.message;}
      if(order.cancellation)order.cancellation.reason=publicCancellationReason(order.cancellation.reason);
      if(original?.fulfillment_cancellation?.mode==='completed_refund'){
