@@ -897,7 +897,7 @@ ${(order.renewals||[order.renewal]).filter(Boolean).map(r=>`<div class="paymentR
   function paymentActionDialog({ title, message, confirmText = "Təsdiqlə", danger = false, cancellationReason = false }) {
     return new Promise((resolve) => {
       const dialog = document.createElement("dialog"); dialog.className = "paymentActionDialog";
-      dialog.innerHTML = `<form method="dialog" class="paymentActionDialogCard"><div class="sectionHead"><div><h3>${escp(title)}</h3><p>${escp(message)}</p></div><button class="btn" type="button" data-payment-dialog-close aria-label="Bağla">×</button></div>${cancellationReason?'<label>Qısa ləğv səbəbi<input name="shortReason" required maxlength="160"></label><label>Növbəti addımların növü<select name="reasonType"><option value="general">Ümumi</option><option value="spotify_password_wrong">Spotify — şifrə yanlışdır</option></select></label><label>Növbəti addımlar (istəyə bağlı)<textarea name="nextSteps" maxlength="1000"></textarea></label><label>Ətraflı izah<textarea name="reason" required maxlength="1000"></textarea></label>':''}<div class="paymentOrderActions"><button class="btn" type="button" data-payment-dialog-close>${cancellationReason?'Geri':'Ləğv et'}</button><button class="btn ${danger ? "danger" : "primary"}" type="submit">${escp(confirmText)}</button></div></form>`;
+      dialog.innerHTML = `<form method="dialog" class="paymentActionDialogCard"><div class="sectionHead"><div><h3>${escp(title)}</h3><p>${escp(message)}</p></div><button class="btn" type="button" data-payment-dialog-close aria-label="Bağla">×</button></div>${cancellationReason?'<label>Ləğv səbəbi və müştəriyə mesaj<textarea name="reason" required maxlength="1000"></textarea></label>':''}<div class="paymentOrderActions"><button class="btn" type="button" data-payment-dialog-close>${cancellationReason?'Geri':'Ləğv et'}</button><button class="btn ${danger ? "danger" : "primary"}" type="submit">${escp(confirmText)}</button></div></form>`;
       document.body.appendChild(dialog);
       const finish = (result) => { dialog.close(); dialog.remove(); resolve(result); };
       dialog.querySelectorAll("[data-payment-dialog-close]").forEach((button) => button.addEventListener("click", () => finish(false)));
@@ -909,7 +909,7 @@ ${(order.renewals||[order.renewal]).filter(Boolean).map(r=>`<div class="paymentR
         if(!reason){finish(true);return;}
         const value=reason.value.trim();
         if(!value){reason.setCustomValidity("Ləğv səbəbini yazın.");reason.reportValidity();return;}
-        finish({reason:value,shortReason:dialog.querySelector('[name=shortReason]').value,reasonType:dialog.querySelector('[name=reasonType]').value,nextSteps:dialog.querySelector('[name=nextSteps]').value});
+        finish({reason:value});
       });
       dialog.showModal(); (reason||dialog.querySelector('button[type="submit"]'))?.focus();
     });
