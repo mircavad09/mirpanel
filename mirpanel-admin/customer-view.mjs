@@ -3,7 +3,7 @@ const fail=(status,message)=>Object.assign(Error(message),{status});
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const CUSTOMER_VIEW_TTL=30*60*1000;
 export function previewMutationBlocked(req){const p=new URL(req.url,'http://admin.invalid').pathname;const isolated=/\bmirpanel_preview=1(?:;|$)/.test(req.headers.cookie||'')&&/^\/api\/(payments|community)(\/|$)/.test(p);return isolated||!!(req.headers['x-mirpanel-preview']||/\/admin\/customer-view\/[a-f0-9-]{36}/.test(req.headers.referer||''))&&!['GET','HEAD','OPTIONS'].includes(req.method)&&!/^\/api\/admin\/customer-view\/[a-f0-9-]{36}$/.test(p);}
-export function createCustomerView({authorize,mutation,sessionBinding,open,read,manage,end=async()=>{},store,json,now=Date.now,staff=false}){
+export function createCustomerView({authorize,mutation,sessionBinding,open,read,manage,end=async()=>{},store,json,now=Date.now,staff=false,storefront=false}){
  const grants=new Map();
  const hash=value=>value?crypto.createHash('sha256').update(value).digest('hex'):null;
  const list=async binding=>store?await store('list',binding):[...grants].filter(([,g])=>g.binding===binding);
@@ -26,15 +26,16 @@ export function createCustomerView({authorize,mutation,sessionBinding,open,read,
     let value;try{value=JSON.parse(body);}catch{throw fail(400,'Sorğu düzgün deyil.');}
     if(typeof value.userId!=='string'||value.userId.length>200)throw fail(400,'Müştəri düzgün deyil.');
     const mode=value.mode??'preview';if(staff&&mode!=='preview')throw fail(403,'Dəstək önbaxışı yalnız oxuma üçündür.');if(!['preview','manage'].includes(mode)||mode==='manage'&&value.confirmReal!==true)throw fail(400,'Real idarəetmə rejimini ayrıca təsdiqləyin.');if(mode==='manage'&&!manage)throw fail(503,'Real idarəetmə hazır deyil.');const identity={...await open(owner,value.userId,mode),mode},id=crypto.randomUUID(),expires=now()+CUSTOMER_VIEW_TTL;
-    // A selector, not a bearer token: the original live admin session and owner
-    // authority are required on EVERY request. A new customer revokes old views.
-    for(const [key,g]of await list(binding))await revoke(key,g,'replaced');
-    if(grants.size>=500)throw fail(429,'Çox sayda baxış açılıb.');
+    const handoff=storefront&&value.surface==='storefront'?crypto.randomBytes(32).toString('hex'):null;
+    if(handoff)Object.assign(identity,{surface:'storefront',handoffHash:hash(handoff),handoffExpires:now()+90000});
+    for(const [key,g]of await list(binding))if(!handoff&&g.identity.surface!=='storefront')await revoke(key,g,'replaced');
+    if(grants.size>=500||handoff&&(await list(binding)).length>=12)throw fail(429,'Çox sayda baxış açılıb.');
     const grant={binding,owner,userId:value.userId,identity,expires};if(store)await store('save',id,grant);grants.set(id,grant);grant.timer=setTimeout(()=>void revoke(id,grant,'expired').catch(()=>{}),CUSTOMER_VIEW_TTL);grant.timer.unref?.();
+    if(handoff){json(res,200,{url:'https://mirpanel.com/#customer-view='+id+'.'+handoff,expiresAt:new Date(expires).toISOString()});return true;}
     json(res,200,{url:(staff?'/isci-baxis/':'/admin/customer-view/')+id,expiresAt:new Date(expires).toISOString()});return true;
    }
    const g=store?await store('load',match[2]):grants.get(match[2]);
-   if(!g||g.expires<=now()||g.binding!==binding||g.owner!==owner)throw Object.assign(fail(403,'Baxış icazəsi bitib. Admin panelindən yenidən açın.'),{code:'CUSTOMER_VIEW_EXPIRED'});
+   if(!g||g.identity.surface==='storefront'||g.expires<=now()||g.binding!==binding||g.owner!==owner)throw Object.assign(fail(403,'Baxış icazəsi bitib. Admin panelindən yenidən açın.'),{code:'CUSTOMER_VIEW_EXPIRED'});
    if(match[1].startsWith('api/')){
     const target=u.searchParams.get('path');
     if(!target?.startsWith('/api/'))throw fail(403,'Bu keçid baxış üçün açıq deyil.');

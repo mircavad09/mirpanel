@@ -33,16 +33,23 @@ export async function renderControlsTab({content,tab,selected,call,valid,initial
   const grid=el('div');grid.className='uc-grid';for(const label of ['Dəvət olunanlar','Aylıq qazanc','Ümumi qazanc']){const card=el('article');card.className='panel';card.append(el('h4',label),el('strong','—'));grid.append(card);}content.append(grid,el('p','Referal mexanizmi hələ aktiv deyil. Faiz ayarı saxlanılır, komissiya və balans ödənişi hesablanmır.'),el('h3','Referallar'),el('p','Referal məlumatı yoxdur.'),error);return;
  }
  const identity=data.identity,profile=selected.profile||{};
+ const activeView=el('p');activeView.setAttribute('role','status');
+ function launch(tab,result,mode){
+  const url=new URL(result.url);
+  if(url.origin!=='https://mirpanel.com'||url.pathname!=='/'||!url.hash.startsWith('#customer-view='))throw Error('Mağaza keçidi düzgün deyil.');
+  activeView.textContent=mode+' · '+selected.user.name+' · #'+(selected.user.memberNumber||identity.id);
+  tab.location.replace(url.href);
+ }
  const view=button('Sınaq önbaxışı',safe(async()=>{
   if(view.disabled)return;const tab=window.open('about:blank','_blank');
   if(!tab)throw Error('Yeni tab açıla bilmədi. Brauzerdə yeni pəncərələrə icazə verin.');
   tab.opener=null;view.disabled=true;
-  try{const r=await call('/customer-view',{userId:identity.id});tab.location.replace(r.url);}
+  try{const r=await call('/customer-view',{userId:identity.id,surface:'storefront'});launch(tab,r,'Sınaq önbaxışı');}
   catch(e){tab.close();throw e;}finally{view.disabled=false;}
  }));
  const manage=button('Müştərinin adından idarə et',safe(async()=>{
   if(!confirm(selected.user.name+' · #'+(selected.user.memberNumber||identity.id)+' adından REAL əməliyyat rejimini açmaq istəyirsiniz? Alış və ödənişlər bu müştəriyə aid olacaq.'))return;
-  const next=window.open('about:blank','_blank');if(!next)throw Error('Yeni tab açıla bilmədi.');next.opener=null;manage.disabled=true;try{const r=await call('/customer-view',{userId:identity.id,mode:'manage',confirmReal:true});next.location.replace(r.url);}catch(e){next.close();throw e;}finally{manage.disabled=false;}
+  const next=window.open('about:blank','_blank');if(!next)throw Error('Yeni tab açıla bilmədi.');next.opener=null;manage.disabled=true;try{const r=await call('/customer-view',{userId:identity.id,mode:'manage',confirmReal:true,surface:'storefront'});launch(next,r,'Müştərinin adından idarəetmə');}catch(e){next.close();throw e;}finally{manage.disabled=false;}
  }));
  const banned=selected.user.blocked&&(!selected.user.banUntil||Date.parse(selected.user.banUntil)>Date.now()),ban=button(banned?'Banı aç':'Ban et',safe(async()=>{if(!banned&&!confirm(selected.user.name+' hesabının sayta girişini bağlamaq istəyirsiniz?'))return;await call('/moderate',{action:banned?'unban':'ban',targetId:identity.id,minutes:null,confirmed:!banned,requestId:crypto.randomUUID()});Object.assign(selected,await call('/users/'+encodeURIComponent(identity.id)));await renderControlsTab({content,tab,selected,call,valid});}));
  const other=el('div');other.className='uc-other';
@@ -51,7 +58,7 @@ export async function renderControlsTab({content,tab,selected,call,valid,initial
  const addIcon=(node,path)=>{const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),p=document.createElementNS(svg.namespaceURI,'path');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');p.setAttribute('d',path);svg.append(p);node.prepend(svg);};
  addIcon(view,'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0');
  addIcon(ban,'M5 5l14 14 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0');ban.classList.add('uc-ban');
- const management=card('İdarəetmə'),actions=el('div');actions.className='uc-other-actions';const influencer=button(data.influencer?'Influencer statusunu götür':'Influencer et',safe(async()=>{influencer.disabled=true;try{await call('/influencer',{userId:identity.id,enabled:!data.influencer});await renderControlsTab({content,tab,selected,call,valid});}finally{influencer.disabled=false;}}));actions.append(view,manage,influencer);if(data.influencer)actions.append(button('İnfluencer gözündən bax',safe(async()=>{const {openInfluencerView}=await import('/influencer-live-admin.js?v=1');if(valid())await openInfluencerView({call,userId:identity.id,alive:valid});})));actions.append(ban);management.append(actions);
+ const management=card('İdarəetmə'),actions=el('div');actions.className='uc-other-actions';const influencer=button(data.influencer?'Influencer statusunu götür':'Influencer et',safe(async()=>{influencer.disabled=true;try{await call('/influencer',{userId:identity.id,enabled:!data.influencer});await renderControlsTab({content,tab,selected,call,valid});}finally{influencer.disabled=false;}}));actions.append(view,manage,influencer);if(data.influencer)actions.append(button('İnfluencer gözündən bax',safe(async()=>{const {openInfluencerView}=await import('/influencer-live-admin.js?v=1');if(valid())await openInfluencerView({call,userId:identity.id,alive:valid});})));actions.append(ban);management.append(actions,activeView);
  const login=card('Giriş məlumatları');field(login,'Giriş üsulu',identity.password_login?'E-poçt və şifrə':'Google ilə giriş edir');field(login,'Giriş ünvanı',identity.email);
  const email=field(login,'E-poçt',identity.email),copy=button('Kopyala',safe(async()=>{await navigator.clipboard.writeText(identity.email);copy.textContent='Kopyalandı';}));copy.classList.add('uc-copy');copy.disabled=!identity.email;copy.setAttribute('aria-label','E-poçtu kopyala');email.append(copy);login.append(el('p','E-poçt hazırda dəyişdirilə bilmir'));
  if(identity.password_login&&identity.emailVerified){const reset=button('Şifrəni sıfırla',safe(async()=>{const r=await call('/reset-user-password',{userId:identity.id});error.textContent=r.sent?'Bərpa məktubu göndərildi.':r.message;}));login.append(reset);}else login.append(el('p',identity.password_login?'Şifrə bərpası üçün təsdiqlənmiş e-poçt tələb olunur.':'Şifrə Google hesabınızdan idarə olunur'));

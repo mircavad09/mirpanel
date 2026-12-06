@@ -5,14 +5,15 @@
  const cartNotice=(id,idx,kind)=>void notices.then(m=>m?.cartNotice(id,idx,kind)).catch(()=>{});
  const sources=x=>[...new Set([x.draftId,...(x.draftIds||[])].filter(v=>typeof v==='string'&&/^[a-f0-9-]{36}$/i.test(v)))];
  const clean=x=>({...(/^[a-f0-9-]{36}$/i.test(x.renewalSourceId||'')?{renewalSourceId:x.renewalSourceId,renewalExpiresOn:x.renewalExpiresOn}:{}),productId:x.productId,planIndex:x.planIndex,quantity:x.quantity,...(isToken(x)&&validToken(x.tokenCount)?{tokenCount:x.tokenCount}:{}),...(x.draftId?{draftId:x.draftId,lineId:x.lineId||x.draftId,draftIds:sources(x)}:{}),...(x.termsVersion?{termsVersion:x.termsVersion}:{}),...(/^[a-f0-9]{64}$/.test(x.mergeKey||'')?{mergeKey:x.mergeKey}:{})});
- const read=()=>{try{const a=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(a)?a.filter(x=>typeof x.productId==='string'&&Number.isInteger(x.planIndex)&&x.planIndex>=0&&Number.isInteger(x.quantity)&&x.quantity>0&&x.quantity<=20&&(!isToken(x)||x.planIndex===0&&x.quantity===1&&validToken(x.tokenCount))).slice(0,20).map(clean):[];}catch{return[];}};
- function save(items){localStorage.setItem(key,JSON.stringify(items.map(clean)));window.dispatchEvent(new Event('mirpanel:cart'));}
+ const cartStorage=window.MirpanelStorefrontView?.storage||localStorage;
+ const read=()=>{try{const a=JSON.parse(cartStorage.getItem(key)||'[]');return Array.isArray(a)?a.filter(x=>typeof x.productId==='string'&&Number.isInteger(x.planIndex)&&x.planIndex>=0&&Number.isInteger(x.quantity)&&x.quantity>0&&x.quantity<=20&&(!isToken(x)||x.planIndex===0&&x.quantity===1&&validToken(x.tokenCount))).slice(0,20).map(clean):[];}catch{return[];}};
+ function save(items){cartStorage.setItem(key,JSON.stringify(items.map(clean)));window.dispatchEvent(new Event('mirpanel:cart'));}
  const line=(id,idx)=>JSON.stringify([id,idx]);
  sessionStorage.removeItem('mirpanel.cart.details.v1');
  const draftPost=(path,body)=>fetch('/api/payments/shop/'+path,{method:'POST',credentials:'same-origin',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'}).then(async r=>{if(!r.ok)throw Error('Qaralama yenilənmədi.');return r.json();});
  const removedKey='mirpanel.cart.removed.v2';
- const removed=()=>{try{return JSON.parse(localStorage.getItem(removedKey)||'[]');}catch{return[];}};
- function retire(ids,onRemoved){localStorage.setItem(removedKey,JSON.stringify([...new Set([...removed(),...ids])].slice(-200)));const requests=[];for(let i=0;i<ids.length;i+=40)requests.push(draftPost('draft/remove',{ids:ids.slice(i,i+40)}));void Promise.all(requests).then(results=>{if(results.every(r=>r.removed===true))onRemoved?.();}).catch(()=>{});}
+ const removed=()=>{try{return JSON.parse(cartStorage.getItem(removedKey)||'[]');}catch{return[];}};
+ function retire(ids,onRemoved){cartStorage.setItem(removedKey,JSON.stringify([...new Set([...removed(),...ids])].slice(-200)));const requests=[];for(let i=0;i<ids.length;i+=40)requests.push(draftPost('draft/remove',{ids:ids.slice(i,i+40)}));void Promise.all(requests).then(results=>{if(results.every(r=>r.removed===true))onRemoved?.();}).catch(()=>{});}
  function combine(a,x,matches=[]){
   if(isToken(x))return [...a.filter(n=>!isToken(n)),x];
   if(x.renewalSourceId)return [...a.filter(n=>n.renewalSourceId!==x.renewalSourceId&&!sources(n).includes(x.draftId)),{...x,quantity:1}];
@@ -69,8 +70,8 @@
   const old=Number(plan.regularPrice),oldUnitCents=Number.isFinite(old)&&old>0?Math.round(old*100):null;
   return {title:p.title,planName:plan.label||plan.name||(plan.months?plan.months+' aylıq':'Paket'),image:p.image||'',oldUnitCents,unitCents:Number.isSafeInteger(cents)&&cents>0?cents:null};
  }
- let preview={};try{preview=JSON.parse(localStorage.getItem(previewKey)||'{}')||{};}catch{}
- function savePreview(next){preview=next;try{const json=JSON.stringify(next);if(localStorage.getItem(previewKey)!==json)localStorage.setItem(previewKey,json);}catch{}}
+ let preview={};try{preview=JSON.parse(cartStorage.getItem(previewKey)||'{}')||{};}catch{}
+ function savePreview(next){preview=next;try{const json=JSON.stringify(next);if(cartStorage.getItem(previewKey)!==json)cartStorage.setItem(previewKey,json);}catch{}}
  let priceEpoch=0,quoteLife=new AbortController();
  window.addEventListener('mirpanel:prices',()=>{priceEpoch++;quoteLife.abort();quoteLife=new AbortController();seen.clear();pending.clear();window.dispatchEvent(new Event('mirpanel:cart'));prefetch();});
  window.addEventListener('pagehide',()=>{priceEpoch++;quoteLife.abort();pending.clear();});

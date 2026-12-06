@@ -34,6 +34,11 @@ export function mountProfile(app,verifiedState){
   }finally{clearTimeout(timer);signal.removeEventListener('abort',abort);}
  }
  function goLogin(){
+  if(window.MirpanelStorefrontView){
+   const content=app.querySelector('.account-tab-content');
+   content?.replaceChildren(el('p',{role:'alert'},'Müştəri sessiyası bitib. Admin panelindən yenidən açın.'));
+   return;
+  }
   const next=profileReturn(location.search);
   const href='/hesab'+(next?'?next='+encodeURIComponent(next):'');
   if(window.MirpanelNavigation)void window.MirpanelNavigation.go(href);else location.replace(href);
