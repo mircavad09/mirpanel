@@ -6,6 +6,7 @@ const unavailable=()=>Response.json({error:'Hesab xidməti müvəqqəti açıla 
 export async function proxyCommunity({request}){
  const u=new URL(request.url);const allowed=allowedPath(u.pathname);
  if(u.hostname!=='mirpanel.com'){if(request.method==='GET')return Response.redirect('https://mirpanel.com'+u.pathname+u.search,302);return new Response('Forbidden',{status:403});}
+ if(u.pathname==='/api/community/storefront-view'&&(request.method!=='POST'||request.headers.get('Origin')!==u.origin))return new Response(null,{status:403});
  if(request.method==='POST'&&/^\/api\/community\/(?:support-workspace|support-view)\//.test(u.pathname)&&request.headers.get('Origin')!==u.origin)return Response.json({error:'Sorğunun mənbəyi uyğun deyil.'},{status:403});
  if(!allowed)return new Response('Not found',{status:404});if(emojiAsset(u.pathname)&&!['GET','HEAD'].includes(request.method))return new Response('Method not allowed',{status:405});if(!['GET','POST','HEAD','OPTIONS'].includes(request.method))return new Response('Method not allowed',{status:405});
  if(request.headers.has('Origin')&&request.headers.get('Origin')!==u.origin)return new Response('Forbidden',{status:403});
@@ -13,14 +14,14 @@ export async function proxyCommunity({request}){
  if(u.pathname==='/api/community/order-mail-webhook'&&request.method==='POST'){
   for(const key of ['svix-id','svix-timestamp','svix-signature'])if(request.headers.has(key))headers.set(key,request.headers.get(key));
  }else{
-  const cookie=(request.headers.get('Cookie')||'').split(';').map(s=>s.trim()).filter(s=>/^(?:__Secure-|__Host-)?mirpanel_owner[._]/.test(s)||u.pathname.startsWith('/api/community/support/')&&/^__Host-mirpanel_support=[a-f0-9]{64}$/.test(s)).join('; ');if(cookie)headers.set('Cookie',cookie);
+  const cookie=(request.headers.get('Cookie')||'').split(';').map(s=>s.trim()).filter(s=>/^(?:__Secure-|__Host-)?mirpanel_owner[._]/.test(s)||u.pathname.startsWith('/api/community/support/')&&/^__Host-mirpanel_support=[a-f0-9]{64}$/.test(s)).join('; ');if(cookie&&u.pathname!=='/api/community/storefront-view')headers.set('Cookie',cookie);
   if(u.pathname.startsWith('/api/community/support/')&&request.headers.has('CF-Connecting-IP'))headers.set('CF-Connecting-IP',request.headers.get('CF-Connecting-IP'));
  }
  const stream=['/api/community/events','/api/community/support/events','/api/community/support/staff/events'].includes(u.pathname)&&request.method==='GET',controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),30000);let streaming=false;request.signal?.addEventListener('abort',()=>controller.abort(),{once:true});
  try{const r=await fetch(UPSTREAM+u.pathname+u.search,{method:request.method,headers,body:request.method==='POST'?request.body:undefined,redirect:'manual',signal:controller.signal});const out=new Headers(r.headers),redirect=r.status>=300&&r.status<400;
   if(redirect&&out.has('Location')){const target=new URL(out.get('Location'),UPSTREAM);if(target.origin===UPSTREAM){if(!allowedPath(target.pathname))return unavailable();out.set('Location',u.origin+target.pathname+target.search+target.hash);}}
   if(!redirect&&r.status!==204&&request.method!=='HEAD'){
-   const type=(r.headers.get('Content-Type')||'').split(';')[0].trim().toLowerCase(),asset=u.pathname.startsWith('/community-assets/'),media=u.pathname.startsWith('/api/community/media/');
+   const type=(r.headers.get('Content-Type')||'').split(';')[0].trim().toLowerCase(),asset=u.pathname.startsWith('/community-assets/'),media=u.pathname.startsWith('/api/community/media/')||u.pathname==='/api/community/storefront-view'&&type==='image/webp';
    const expected=stream?(r.ok?'text/event-stream':'json'):media?'image/webp':asset?(u.pathname.endsWith('.css')?'text/css':u.pathname.endsWith('.js')?'javascript':u.pathname.endsWith('.json')?'json':emojiAsset(u.pathname)&&!u.pathname.endsWith('.svg')?'application/octet-stream':u.pathname.endsWith('.png')?'image/png':u.pathname.endsWith('.svg')?'image/svg+xml':/^\/community-assets\/avatar-(?:robot|pisik|bayqus|ayi|pinqvin)\.webp$/.test(u.pathname)?'image/webp':null):u.pathname.startsWith('/api/')?'json':'text/html';
    const matches=expected==='javascript'?/^(?:text|application)\/(?:java|ecma)script$/.test(type):expected==='json'?/^application\/(?:[\w.-]+\+)?json$/.test(type):type===expected;
    if(!matches)return unavailable();

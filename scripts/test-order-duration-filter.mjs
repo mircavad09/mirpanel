@@ -47,6 +47,19 @@ rows.push(makeRow(101, "1 aylıq PRO", "completed", { product_id: "spotify", pro
 rows.push(makeRow(102, "1 aylıq", "reviewing", { product_id: "spotify", product_title: "Spotify", duration_months: 3 }));
 rows.push(makeRow(103, "2 aylıq", "rejected"));
 rows.push(makeRow(104, "4 aylıq", "cancelled"));
+const financeRows = [
+  makeRow(201, "1 aylıq", "completed", {payment_fee_snapshot:"0.18"}),
+  makeRow(202, "3 aylıq", "completed", {cost_price_snapshot:null}),
+  makeRow(203, "1 aylıq", "cancelled", {sale_price_snapshot:"0.00",cost_price_snapshot:"0.00",refund_snapshot:"5.99",payment_fee_snapshot:"0.18"})
+];
+const breakdown = durationStatistics(financeRows, {completeCosts:true,includeMethods:true});
+const summary = durationStatistics(financeRows, {completeCosts:true,includeBreakdown:false});
+for (const key of ["count","revenue","cost","paymentFee","refund","profit","missingCostCount","days"]) {
+  assert.deepEqual(summary[key], breakdown[key], key);
+}
+assert.deepEqual([summary.count,summary.revenue,summary.cost,summary.paymentFee,summary.refund,summary.profit], [2,"11.98","2.00","0.36","5.99",null]);
+assert.deepEqual([summary.products,summary.plans,summary.paymentMethods], [[],[],[]]);
+assert.ok(breakdown.products.length && breakdown.plans.length && breakdown.paymentMethods.length);
 const original = JSON.stringify(rows);
 const requests = [];
 const apiCalls = [];

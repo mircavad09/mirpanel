@@ -894,6 +894,7 @@ export function createPaymentSystem(options) {
       const started = performance.now();
       const query=Object.fromEntries(url.searchParams), canDeliver=options.readyStockAllowed?.(request);
       const deliveryQueue=query.tab==='pending'&&query.pendingStage==='delivery';
+      if(query.reportOnly==='true'&&!canDeliver)throw Object.assign(new Error('Maliyyə hesabatı yalnız adminə açıqdır.'),{status:403});
       if(deliveryQueue&&!canDeliver)throw Object.assign(new Error('Təhvil yalnız adminə açıqdır.'),{status:403});
       const catalogRequest = query.countsOnly==='true' ? Promise.resolve(null) : loadCatalog();
       void catalogRequest.catch(()=>{});
@@ -957,6 +958,7 @@ export function createPaymentSystem(options) {
       json(response, 200, await store.contactExpiringOrders(ids, actorName)); return true;
     }
     if (request.method === "GET" && url.pathname === "/api/admin/payment-monthly-reports") {
+      if (!options.readyStockAllowed?.(request)) throw Object.assign(new Error("Maliyyə hesabatı yalnız adminə açıqdır."), {status:403});
       json(response, 200, await store.monthlyReports()); return true;
     }
     if (request.method === "GET" && url.pathname === "/api/admin/payment-emails") {

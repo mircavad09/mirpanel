@@ -13,7 +13,7 @@
     orderActions: new Set(), methodActions: new Set(), orderQuery: emptyQuery(),
     selectedOrderIds: new Set(), batchBusy: false,
     costs: [], costDirty: new Set(), costSaving: false, costBackfillPreview: null, costBackfillBusy: false,
-    orderMeta: { counts: { pending: 0, today: 0, all: 0, expiring: 0 }, statistics: {}, pagination: { page: 1, pageSize: 20, total: 0, totalPages: 1 }, filters: { products: [], plans: [], methods: [] }, appliedFilters: {}, selection: { ids: [], total: 0 } },
+    orderMeta: { counts: { pending: 0, today: 0, all: 0, expiring: 0 }, statistics: null, pagination: { page: 1, pageSize: 20, total: 0, totalPages: 1 }, filters: { products: [], plans: [], methods: [] }, appliedFilters: {}, selection: { ids: [], total: 0 } },
     monthlyReports: { current: null, archives: [], selectedMonth: "", archiveOpen: false },
     orderRequestSequence: 0
   };
@@ -351,12 +351,12 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
   }
 
   function reportCostLabel(report) {
-    if (report.missingCostCount && !Number(report.cost)) return "Maya məlum deyil";
+    if (report.missingCostCount && !Number(report.cost)) return "Maya dəqiqləşdirilməlidir";
     return money(report.cost) + (report.missingCostCount ? " · məlum hissə" : report.estimatedCostCount ? " · təxmini" : "");
   }
 
   function reportProfitLabel(report) {
-    return report.missingCostCount ? "Maya məlum deyil" : money(report.profit) + (report.estimatedCostCount ? " · təxmini" : "");
+    return report.missingCostCount ? "Maya dəqiqləşdirilməlidir" : money(report.profit) + (report.estimatedCostCount ? " · təxmini" : "");
   }
 
   function reportPrimaryMarkup(report, emptyText = "Bu dövr üçün tamamlanmış sifariş yoxdur.") {
@@ -476,7 +476,6 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
     if($p('scheduledRenewals'))$p('scheduledRenewals').hidden=safeTab!=='expiring';
     clearOrderSelection();
     renderOrderContext();
-    if (safeTab==="all"&&!paymentState.monthlyReports.archives.length) void loadMonthlyReports().catch(() => {});
     await loadOrders();
   }
 
@@ -492,36 +491,90 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
     await loadOrders();
   }
 
-  async function loadFilteredOrderReport(){
-    const key=visibleOrderPage,seq=paymentState.orderRequestSequence;
-    if(!key)return;
-    const query=new URLSearchParams(key);query.delete("listOnly");query.set("reportOnly","true");
-    if(!["all","today"].includes(query.get("tab"))||paymentState.orderMeta.appliedFilters?.exactSearch)return;
-    const button=$p("paymentMonthlyReportsRefresh");if(button)button.disabled=true;
-    try{
-      const result=await paymentApi("/api/admin/payment-orders?"+query);
-      if(key!==visibleOrderPage||seq!==paymentState.orderRequestSequence)return;
-      paymentState.reportKey=key;paymentState.reportError=false;
-      Object.assign(paymentState.orderMeta,{statistics:result.statistics,missingCosts:result.missingCosts,reportScope:result.reportScope});
-      renderStatistics();
-    }catch(error){if(key===visibleOrderPage&&seq===paymentState.orderRequestSequence){paymentState.reportError=true;renderStatistics();}throw error;}
-    finally{if(button)button.disabled=false;}
+  // List pagination and sorting do not change the financial scope.
+  function financeQuery(listQuery) {
+    const query = new URLSearchParams(listQuery);
+    for (const key of ["listOnly","includeCustomer","page","pageSize","sort","anchorId","anchorIndex"]) query.delete(key);
+    query.set("reportOnly","true");
+    query.set("summaryOnly","true");
+    return query;
   }
+
+  let financeBreakdown = null;
+
+  async function loadFinanceBreakdown() {
+    const state = financeBreakdown;
+    const host = $p("paymentCurrentMonthBreakdown");
+    if (!state || !host || !$p("paymentCurrentMonthDetails")?.open || state.requested) return;
+    state.requested = true;
+    host.textContent = "Hesabat yüklənir…";
+    try {
+      const query = new URLSearchParams(state.query);
+      query.delete("summaryOnly");
+      const result = await paymentApi("/api/admin/payment-orders?" + query);
+      if (state !== financeBreakdown) return;
+      if (!result.statistics || !result.reportScope) throw Error("Hesabat alınmadı");
+      host.innerHTML = reportBreakdownMarkup(result.statistics);
+    } catch {
+      if (state !== financeBreakdown) return;
+      state.requested = false;
+      host.innerHTML = '<p role="alert">Hesabat alınmadı. <button type="button" class="btn compact" data-retry-finance-breakdown>Yenidən cəhd et</button></p>';
+      host.querySelector("button").onclick = loadFinanceBreakdown;
+    }
+  }
+
+  function renderFinanceTotals() {
+    renderStatistics();
+    for (const group of $p("paymentOrdersList")?.querySelectorAll("[data-finance-day]") || []) {
+      group.textContent = dayFinanceLabel(group.dataset.financeDay, Number(group.dataset.visibleCount));
+    }
+  }
+
+  async function loadFilteredOrderReport(query, sequence, revision, listReady) {
+    const current = () => sequence === paymentState.orderRequestSequence && revision === orderRevision;
+    const request = paymentApi("/api/admin/payment-orders?" + query).then(result => ({result}), error => ({error}));
+    try {
+      const list = await listReady;
+      if (!current() || list.appliedFilters?.exactSearch) return;
+      let result;
+      if (query.get("durationMonths") && !list.appliedFilters?.durationMonths) {
+        query.delete("durationMonths");
+        result = await paymentApi("/api/admin/payment-orders?" + query);
+      } else {
+        const response = await request;
+        if (response.error) throw response.error;
+        result = response.result;
+      }
+      if (!current()) return;
+      if (!result.statistics || !result.reportScope) throw Error("Hesabat alınmadı");
+      paymentState.reportError = false;
+      Object.assign(paymentState.orderMeta, {statistics:result.statistics,missingCosts:result.missingCosts,reportScope:result.reportScope});
+      financeBreakdown = {query, requested:false};
+      renderFinanceTotals();
+      void loadFinanceBreakdown();
+    } catch {
+      if (!current()) return;
+      paymentState.reportError = true;
+      renderFinanceTotals();
+    }
+  }
+
   function renderStatistics() {
     const host = $p("paymentCurrentMonthReport"); const breakdown = $p("paymentCurrentMonthBreakdown");
     const label = $p("paymentCurrentMonthLabel"); const title = $p("paymentReportTitle");
     if (!host) return;
+    const today = paymentState.orderQuery.tab === "today" && paymentState.orderQuery.period === "today";
+    if (title) title.textContent = today ? "Bu günün hesabatı" : "Filtr üzrə maliyyə hesabatı";
+    if (label) label.textContent = today ? "Bakı vaxtı ilə bu gün tamamlanan sifarişlər" : "Bakı vaxtı ilə tamamlanmış sifarişlər";
     const stats = paymentState.orderMeta.statistics;
-    if(!stats&&!paymentState.reportError){host.textContent="Filtr üzrə maliyyə hesabatını ayrıca aça bilərsiniz.";if(breakdown)breakdown.replaceChildren();return;}
-    if(!stats||paymentState.reportError){host.innerHTML='<div class="warningBox" role="alert">Hesabat yüklənmədi. Göstərilən köhnə siyahı cari filtrin nəticəsi deyil.</div>';if(breakdown)breakdown.innerHTML="";return;}
+    if(!stats&&!paymentState.reportError){host.textContent="Hesabat yüklənir…";if(breakdown)breakdown.replaceChildren();return;}
+    if(!stats||paymentState.reportError){host.innerHTML='<div class="warningBox" role="alert">Hesabat alınmadı. <button type="button" class="btn compact" data-retry-finance-report>Yenidən cəhd et</button></div>';if(breakdown)breakdown.innerHTML="";return;}
     if (!["today", "all"].includes(paymentState.orderQuery.tab)) { host.innerHTML = ""; if (breakdown) breakdown.innerHTML = ""; return; }
     host.innerHTML = reportPrimaryMarkup({ ...stats, completedCount: stats.count }) +
-      (stats.missingCostCount ? `<div class="warningBox">Maya məlum deyil: ${Number(stats.missingCostCount)} sifariş. Göstərilən maya yalnız məlum xərclərdir; çatışmayan alış xərci sıfır sayılmır və tam xalis mənfəət hesablanmır.${paymentState.orderMeta.missingCosts?.length?`<ul>${paymentState.orderMeta.missingCosts.map(row=>`<li>№ ${escp(row.orderCode)} — ${escp(row.reasons.join(' ')||'Sifarişin başqa paketinin maya qeydi yoxdur.')}</li>`).join('')}</ul></details>`:''}</div>` : "") +
+      (stats.missingCostCount ? `<div class="warningBox">Maya dəqiqləşdirilməlidir: ${Number(stats.missingCostCount)} sifariş. Göstərilən maya yalnız məlum xərclərdir; çatışmayan alış xərci sıfır sayılmır və tam xalis mənfəət hesablanmır.${paymentState.orderMeta.missingCosts?.length?`<ul>${paymentState.orderMeta.missingCosts.map(row=>`<li>№ ${escp(row.orderCode)} — ${escp(row.reasons.join(' ')||'Sifarişin başqa paketinin maya qeydi yoxdur.')}</li>`).join('')}</ul>`:''}</div>` : "") +
       (stats.estimatedCostCount ? `<p class="warningBox">Cari maya ilə təxmini hesablanıb: ${Number(stats.estimatedCostCount)} sifariş.</p>` : "");
-    if (breakdown) breakdown.innerHTML = reportBreakdownMarkup(stats);
-    const today = paymentState.orderMeta.appliedFilters?.period === "today";
-    if (title) title.textContent = today ? "Bu günün hesabatı" : "Filtr üzrə maliyyə hesabatı";
-    if (label) label.textContent = today ? "Bakı vaxtı ilə bu gün tamamlanan sifarişlər" : `${fullDateLabel(paymentState.orderMeta.appliedFilters?.dateFrom)} – ${fullDateLabel(paymentState.orderMeta.appliedFilters?.dateTo)} · Bakı vaxtı`;
+    const {dateFrom, dateTo} = paymentState.orderMeta.appliedFilters || {};
+    if (label && !today && dateFrom && dateTo) label.textContent = `${fullDateLabel(dateFrom)} – ${fullDateLabel(dateTo)} · Bakı vaxtı`;
     const scope=paymentState.orderMeta.reportScope;
     if(label&&scope)label.textContent+=(scope.listedCount!==scope.completedCount?` · Hesabat əhatəsi ${scope.listedCount}: ${scope.completedCount} tamamlanmış, ${scope.cancelledCount} ləğv, ${scope.pendingCount} təhvil gözləyən.`:'')+' Satış qaytarmalar çıxıldıqdan sonradır; ləğv üzrə saxlanmış komissiya xərcdə qalır.';
   }
@@ -532,8 +585,17 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
     return `${parts.year}-${parts.month}-${parts.day}`;
   }
 
+  function dayFinanceLabel(day,visibleCount) {
+    const stats = paymentState.orderMeta.statistics;
+    const stat = stats?.days?.find(item=>String(item.date)===day);
+    const count = (stat?.count ?? visibleCount) + " sifariş";
+    if (paymentState.reportError) return count + " · Hesabat alınmadı";
+    if (!stats) return count + " · Yüklənir…";
+    if (!stat) return count;
+    return count + " · Satış " + money(stat.revenue) + " · Maya " + reportCostLabel(stat) + " · Xalis mənfəət " + reportProfitLabel(stat);
+  }
+
   function completedOrderGroups() {
-    const statsByDay = new Map((paymentState.orderMeta.statistics?.days || []).map((item) => [String(item.date), item]));
     const groups = new Map();
     for (const order of paymentState.orders) {
       const day = bakuOrderDay(order.completedAt);
@@ -541,9 +603,8 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
       groups.get(day).push(order);
     }
     return [...groups].map(([day, orders]) => {
-      const stat = statsByDay.get(day) || {};
       const label = fullDateLabel(day);
-      return `<details class="paymentOrderDay" data-live-group="day-${escp(day)}" open><summary><strong>${escp(label)}</strong><span>${paymentState.orderQuery.tab==='renewals'?Number(stat.count||orders.length)+' yeniləmə':Number(stat.count || orders.length)+' sifariş · Satış '+money(stat.revenue || 0)+' · Maya '+reportCostLabel(stat)+' · Xalis mənfəət '+reportProfitLabel(stat)}</span></summary><div class="paymentOrderDayList">${orders.map(orderCard).join("")}</div></details>`;
+      return `<details class="paymentOrderDay" data-live-group="day-${escp(day)}" open><summary><strong>${escp(label)}</strong><span data-finance-day="${escp(day)}" data-visible-count="${orders.length}">${escp(paymentState.orderQuery.tab==='renewals'?orders.length+' yeniləmə':dayFinanceLabel(day,orders.length))}</span></summary><div class="paymentOrderDayList">${orders.map(orderCard).join("")}</div></details>`;
     }).join("");
   }
 
@@ -573,7 +634,7 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
     if ($p("paymentOrdersPageInfo")) $p("paymentOrdersPageInfo").textContent = `Səhifə ${pagination.page} / ${pagination.totalPages} · ${pagination.total} sifariş`;
     if ($p("paymentOrdersPrevious")) $p("paymentOrdersPrevious").disabled = pagination.page <= 1;
     if ($p("paymentOrdersNext")) $p("paymentOrdersNext").disabled = pagination.page >= pagination.totalPages;
-    updateOrderCounts(); if(!automatic){if(!lookup)populateOrderFilters();renderOrderContext();} renderStatistics(); renderBatchControls();
+    updateOrderCounts(); if(!automatic){if(!lookup)populateOrderFilters();renderOrderContext();} renderFinanceTotals(); renderBatchControls();
   }
 
   async function confirmSelectedExpiringOrders() {
@@ -648,7 +709,7 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
         return `<div class="paymentCostRow${dirty ? " isDirty" : ""}${negative ? " hasLoss" : ""}" data-payment-cost-key="${escp(key)}" data-product-id="${escp(row.productId)}" data-plan-id="${escp(row.planId)}">
           <span><b>Plan</b><em>${escp(row.planName)}${row.durationMonths ? ` · ${Number(row.durationMonths)} ay` : ""}</em></span>
           <span><b>Satış qiyməti</b><em>${money(row.salePrice)}</em></span>
-          ${row.costEvidence?`<span><b>Maya dəyəri</b><em>${row.costAmount===null?'Maya məlum deyil':money(row.costAmount)}</em><small>${escp(supplierEvidence(row.costEvidence))} · #${escp(row.costEvidence.productId)}</small></span>`:`<label><b>Maya dəyəri</b><input data-payment-cost-input inputmode="decimal" autocomplete="off" placeholder="Qeyd edilməyib" value="${row.costAmount === null ? "" : escp(row.costAmount)}"></label>`}
+          ${row.costEvidence?`<span><b>Maya dəyəri</b><em>${row.costAmount===null?'Maya dəqiqləşdirilməlidir':money(row.costAmount)}</em><small>${escp(supplierEvidence(row.costEvidence))} · #${escp(row.costEvidence.productId)}</small></span>`:`<label><b>Maya dəyəri</b><input data-payment-cost-input inputmode="decimal" autocomplete="off" placeholder="Qeyd edilməyib" value="${row.costAmount === null ? "" : escp(row.costAmount)}"></label>`}
           <span><b>Bir satışdan mənfəət</b><em data-cost-profit class="${negative ? "bad" : ""}">${metrics.invalid ? "Yanlış məbləğ" : metrics.profit === null ? "Qeyd edilməyib" : money(metrics.profit)}</em></span>
           <span><b>Mənfəət faizi</b><em data-cost-margin class="${negative ? "bad" : ""}">${metrics.invalid ? "—" : metrics.margin === null ? "Qeyd edilməyib" : `${metrics.margin.toFixed(2)}%`}</em></span>
           <span><b>Son yenilənmə</b><em>${row.updatedAt ? dateTime(row.updatedAt) : "Qeyd edilməyib"}</em></span>
@@ -739,7 +800,7 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
     orderPages.clear();
     orderRequests.clear();
     orderCountRequest = undefined;
-    paymentState.countsAt=0;paymentState.reportKey=null;
+    paymentState.countsAt=0;financeBreakdown=null;
   }
 
   function requestOrderPage(query,key=query.toString()){
@@ -767,7 +828,11 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
     const revision = orderRevision;
     const cached = orderPages.get(key);
     const pageChanged = visibleOrderPage !== key;
-    const apply = (result, background, fromCache = false) => {
+    financeBreakdown=null;
+    paymentState.orderMeta.statistics=null;
+    paymentState.reportError=false;
+    renderStatistics();
+    const apply = (result, background) => {
       if(result.permissions?.fields)for(const order of result.orders||[]){
         if(Array.isArray(order.fieldLines))fieldCache.set(order.id,{lines:order.fieldLines});
       }
@@ -775,14 +840,14 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
       paymentState.reportError=false;
       paymentState.orders = result.orders;
       paymentState.permissions = result.permissions || {};
-      paymentState.orderMeta = { counts: result.counts || paymentState.orderMeta.counts, statistics: paymentState.reportKey===key?paymentState.orderMeta.statistics:null, missingCosts:result.missingCosts||[],reportScope:result.reportScope,pagination: result.pagination || {}, filters: result.filters || {}, appliedFilters: result.appliedFilters || {}, selection: result.selection || { ids: [], total: 0 } };
+      paymentState.orderMeta = { counts: result.counts || paymentState.orderMeta.counts, statistics: null, missingCosts:result.missingCosts||[],reportScope:result.reportScope,pagination: result.pagination || {}, filters: result.filters || {}, appliedFilters: result.appliedFilters || {}, selection: result.selection || { ids: [], total: 0 } };
       renderOrders(background);
       visibleOrderPage = key;
       list?.setAttribute("data-order-page", key);
       if (status) status.textContent = `${result.appliedFilters?.exactSearch?'Bütün tarixçə üzrə ID axtarışı · ':''}${paymentState.orderMeta.pagination.total || 0} nəticə göstərilir.`;
     };
     if (pageChanged) {
-      if (cached) apply(cached, false, true);
+      if (cached) apply(cached, false);
       else {
         for(const card of list?.querySelectorAll('[data-payment-order-id]')||[])fieldsObserver.unobserve(card);
         lastOrderMarkup=null;
@@ -802,7 +867,11 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
     const anchor=automatic&&list&&!pageChanged?(window.AdminLive?.anchor(list)||(paymentState.orders[0]?{id:paymentState.orders[0].id}:null)):null;
     if(anchor){query.set('anchorId',anchor.id);query.set('anchorIndex',String(paymentState.orders.findIndex(o=>o.id===anchor.id)));}
     try {
-      const result = await requestOrderPage(query,key);
+      const listReady = requestOrderPage(query,key);
+      if (["today","all"].includes(query.get("tab"))) {
+        void loadFilteredOrderReport(financeQuery(query),requestSequence,revision,listReady);
+      }
+      const result = await listReady;
       if (revision !== orderRevision) return;
       orderPages.set(key,result);
       if (orderPages.size > 16) orderPages.delete(orderPages.keys().next().value);
@@ -1180,7 +1249,6 @@ const rows=data.rows||[];list.innerHTML=`<div class="warningBox">Bu qeydlər avt
         if (viewButton?.dataset.view === "paymentCosts") await loadCosts();
         if (viewButton?.dataset.view === "paymentOrders") {
           renderOrderContext();
-          if (["today", "all"].includes(paymentState.orderQuery.tab)) void loadMonthlyReports().catch(() => {});
           await loadOrders();
         }
         if (viewButton?.dataset.view === "paymentReviews") await loadEmails();
@@ -1235,9 +1303,9 @@ const rows=data.rows||[];list.innerHTML=`<div class="warningBox">Bu qeydlər avt
             if (deleteMethodButton.isConnected) deleteMethodButton.disabled = false;
           }
         }
-        if (event.target.closest("#paymentOrdersRefresh")) await Promise.all([loadOrders(), loadMonthlyReports()]);
+        if (event.target.closest("#paymentOrdersRefresh")) await loadOrders();
         if (event.target.closest("[data-retry-payment-orders]")) await loadOrders();
-        if (event.target.closest("#paymentMonthlyReportsRefresh")) await loadFilteredOrderReport();
+        if (event.target.closest("[data-retry-finance-report]")) await loadOrders();
         if (event.target.closest("#paymentReviewsRefresh")) await loadEmails();
         if (event.target.closest("#paymentCostsSaveAll")) await saveCosts([...paymentState.costDirty]);
         if (event.target.closest("#paymentCostBackfillPreview")) await loadCostBackfillPreview();
@@ -1352,6 +1420,14 @@ const rows=data.rows||[];list.innerHTML=`<div class="warningBox">Bu qeydlər avt
       paymentState.orderQuery={...emptyQuery('all'),period:'all',search:reportOrder};paymentState.openOrders.set(reportId,true);renderOrderContext();
       try{await loadOrders();document.querySelector('[data-payment-order-id="'+CSS.escape(reportId)+'"]')?.scrollIntoView({block:'center'});}catch(e){toast(e.message||'Sifariş açılmadı.');}
     },400);
+    document.addEventListener("toggle",event=>{
+      if(!event.target.open)return;
+      if(event.target.id==="paymentCurrentMonthDetails")void loadFinanceBreakdown();
+      if(event.target.id==="paymentMonthlyArchivePanel"&&!paymentState.monthlyReports.loaded){
+        paymentState.monthlyReports.loaded=true;
+        void loadMonthlyReports().catch(()=>{paymentState.monthlyReports.loaded=false;});
+      }
+    },true);
     const refreshCostReport=()=>{invalidateOrders();if(!$p('paymentOrdersView')?.classList.contains('hidden'))loadOrders({automatic:true}).catch(()=>{});};
     window.addEventListener('storage',e=>{if(e.key==='mirpanel.costs-saved')refreshCostReport();});
     const refreshVisibleOrders=()=>{if(!$p('paymentOrdersView')?.classList.contains('hidden'))void loadOrders({automatic:true});};

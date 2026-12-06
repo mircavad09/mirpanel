@@ -214,18 +214,19 @@ function injectScript(html, needle, scriptTag) {
 function withSeoScripts(html,earlyProductLinks=false) {
   html=html.replace(/(src=["'])\/?page-navigation\.js(?:\?[^"']*)?(["'])/g,'$1/page-navigation.js?v=top-notice-1$2');
   let next = withSiteIdentity(withStorefrontHead(html));
+  next = storefrontViewHTML(next);
   if(!next.includes('src="/request-recovery.js'))next=next.replace(/<head\b[^>]*>/i,'$&<script src="/request-recovery.js?v=bounded-1"></script>');
   next=next.replace(/(src=["'])\/?account-header\.js(?:\?[^"']*)?(["'])/g,'$1/account-header.js?v=mobile-wallet-compact-2$2');
   next=next.replace(/(src=["'])\/?(order-confirmation|browser-nav)\.js(?:\?[^"']*)?(["'])/g,'$1/$2.js?v=cart-signup-20261107$3');
   next=next.replace(/(src=["'])\/?browser-orders\.js(?:\?[^"']*)?(["'])/g,'$1/browser-orders.js?v=top-notice-1$2');
   next=next.replace(/(src=["'])\/?order-confirmation\.js(?:\?[^"']*)?(["'])/g,'$1/order-confirmation.js?v=top-notice-1$2');
-  next=next.replace(/(src=["'])\/?cart-store\.js(?:\?[^"']*)?(["'])/g,'$1/cart-store.js?v=top-notice-1$2');
+  next=next.replace(/(src=["'])\/?cart-store\.js(?:\?[^"']*)?(["'])/g,'$1/cart-store.js?v=storefront-view-1$2');
   next=next.replace(/(src=["'])\/?browser-nav\.js(?:\?[^"']*)?(["'])/g,'$1/browser-nav.js?v=token-cart-1$2');
   next=next.replace(/(src=["'])\/?(seo-router|frontend-routing-detail-fix)\.js(?:\?[^"']*)?(["'])/g,'$1/$2.js?v=product-transition-1$3');
   next=next.replace(/(src=["'])\/?app\.js\?v=([^"']+)(["'])/g,'$1/app.js?v=$2&route=category-storefront-1$3');
   next=next.replace(/(src=["'])\/?catalog-card\.js(?:\?[^"']*)?(["'])/g,'$1/catalog-card.js?v=token-cart-1$2');
   next=next.replace(/(src=["'])\/?catalog-listing\.js(?:\?[^"']*)?(["'])/g,'$1/catalog-listing.js?v=sales-threshold-20261129-v1$2');
-  next=next.replace(/(src=["'])\/?page-navigation\.js(?:\?[^"']*)?(["'])/g,'$1/page-navigation.js?v=bounded-recovery-1$2');
+  next=next.replace(/(src=["'])\/?page-navigation\.js(?:\?[^"']*)?(["'])/g,'$1/page-navigation.js?v=storefront-view-1$2');
   next=next.replace(/(src=["'])\/?stock-display-fix\.js(?:\?[^"']*)?(["'])/g,'$1/stock-display-fix.js?v=sales-threshold-20261129-v1$2');
   next=next.replace(/(src=["'])\/?payment-flow\.js(?:\?[^"']*)?(["'])/g,'$1/payment-flow.js?v=order-delivery-20261108$2');
   next=next.replace(/(src=["'])\/?(home-loading|stories)\.js(?:\?[^"']*)?(["'])/g,'$1/$2.js?v=home-recovery-1$3');
@@ -285,6 +286,18 @@ function injectMeta(html, route, product) {
   return next.replace(/<\/head>/i, `${extras}\n</head>`);
 }
 
+function storefrontViewHTML(html){
+  const script='<script charset="utf-8" src="/storefront-view.js?v=tab-1"></script>';
+  html=html.replace(/((?:cart-store|cart-ready|shop-ui|page-navigation|profile-entry)\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=storefront-view-1');
+  if(html.includes(script))return html;
+  return /<head(?:\s[^>]*)?>/i.test(html)?html.replace(/<head(?:\s[^>]*)?>/i,tag=>tag+script):html.replace(/<html(?:\s[^>]*)?>/i,tag=>tag+script);
+}
+async function storefrontShell(response){
+  if(!response.ok||!/^text\/html\b/i.test(response.headers.get('Content-Type')||''))return response;
+  const headers=new Headers(response.headers);
+  for(const header of ['Content-Length','Content-Encoding','ETag'])headers.delete(header);
+  return new Response(storefrontViewHTML(await response.text()),{status:response.status,headers});
+}
 import {adminUsersBoundary} from './_admin-users-boundary.js';
 export async function onRequest(context) {
   const { request } = context;
@@ -302,6 +315,7 @@ export async function onRequest(context) {
     const target=new URL(url);target.pathname=pathname==='/index.html'?'/':pathname.replace(/\.page$/,'');
     return Response.redirect(target.href,301);
   }
+  if(request.method==='GET'&&(['/hesab','/profil','/sebet','/balans','/odenis','/qrup'].includes(pathname)||pathname.startsWith('/odenis/epoint/')))return storefrontShell(await context.next());
   if(['/qrup','/hesab','/profil','/owner-login','/sebet','/balans','/odenis','/isci','/satici'].includes(pathname)||/^\/(?:api\/(?:auth|community)\/|community-assets\/)/.test(pathname))return context.next();
   if(url.hostname==='www.mirpanel.com'&&['GET','HEAD'].includes(request.method)&&!pathname.startsWith('/api/')){const canonical=new URL(url);canonical.hostname='mirpanel.com';return Response.redirect(canonical.href,308);}
   if(pathname.startsWith('/api/payments/')||pathname.startsWith('/odenis/epoint/'))return context.next();
