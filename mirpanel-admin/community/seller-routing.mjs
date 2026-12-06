@@ -18,7 +18,8 @@ export async function ensureSellerRouting(pool){
  const dependencies=(await pool.query("select to_regclass('mirpanel_community.customer_order_deliveries')::oid as deliveries,to_regclass('mirpanel_community.api_dispatches')::oid as dispatches,to_regclass('mirpanel_community.api_mappings')::oid as mappings,to_regclass('mirpanel_community.ready_stock_plans')::oid as stock,to_regclass('public.employee_order_assignments')::oid as employees")).rows[0];
  const source=await fs.readFile(new URL('./seller-routing.sql',import.meta.url),'utf8');
  // A newly installed target table also needs its existing safety trigger.
- return ensureSchema(pool,'seller-routing',source+'\n-- trigger dependencies: '+JSON.stringify(dependencies));
+ await ensureSchema(pool,'seller-routing',source+'\n-- trigger dependencies: '+JSON.stringify(dependencies));
+ return ensureSchema(pool,'seller-workspace-v1',await fs.readFile(new URL('./seller-workspace.sql',import.meta.url),'utf8'));
 }
 export function createSellerRouting({pool,security,loadCatalog,send,origin,roomStockSecret,onDelivered=()=>{},pollMs=15000,idempotentMail=false,mailProvider='resend',onStockAdded=()=>{}}){
  let timer,running,stopped=false;
