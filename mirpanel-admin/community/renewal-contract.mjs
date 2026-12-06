@@ -1,0 +1,37 @@
+import crypto from 'node:crypto';
+import {checkoutFields} from './public/checkout-fields.js';
+
+// Only the renewal flow uses this schema. New purchases keep their own contract.
+export function renewalTerms(product,plan,standard){
+ let fields=standard.fields;
+ if(product.id==='spotify')fields=checkoutFields(product,{formFields:[
+  {key:'email',label:'Spotify e-poçtu',type:'email',required:true},
+  {key:'password',label:'Cari Spotify şifrəsi',type:'password',required:true}
+ ]});
+ if(product.id==='netflix')fields=checkoutFields({...product,id:'netflix-renewal'},{formFields:[
+  {key:'roomName',label:'Otağın adı',required:true,maxLength:400},
+  {key:'roomCode',label:'Otaq kodu',digits:4,required:true}
+ ]});
+ const hash=v=>crypto.createHash('sha256').update(JSON.stringify(v)).digest('hex');
+ const version=hash(['extend-existing-v1',standard.termsVersion,fields]);
+ return {...standard,fields,schemaHash:hash(fields),termsVersion:version,legacyTermsVersion:version};
+}
+export function renewalDueAt(expiresOn){
+ return /^\d{4}-\d{2}-\d{2}$/.test(expiresOn||'')?new Date(Date.parse(expiresOn+'T00:00:00+04:00')+86400000).toISOString():null;
+}
+export function renewalPresentation(snapshot,now=Date.now()){
+ const line=snapshot?.items?.find(x=>x.renewalKind==='existing');
+ if(!line)return null;
+ const time=Date.parse(line.renewalDueAt),known=Number.isFinite(time);
+ return {sourceId:line.renewalSourceId,sourceOrderCode:line.renewalOrderCode,expiresOn:line.renewalBaseExpiresOn,
+  dueAt:known?line.renewalDueAt:null,needsReview:!known,due:!known||time-now<=86400000};
+}
+
+export async function renewalAccountEmail(pool,security,source,user){
+ const old=(await pool.query('select o.checkout_snapshot from public.payment_orders o join mirpanel_community.community_order_owners u on u.order_id=o.id where o.order_code=$1 and u.user_id=$2',[source.orderCode,user])).rows[0];
+ const item=old?.checkout_snapshot?.items?.[(source.sourceLine||1)-1]||old?.checkout_snapshot;
+ if(item?.detailsCipher)try{const v=JSON.parse(security.decryptSecret(item.detailsCipher));if(typeof v.email==='string'&&v.email)return v.email;}catch{}
+ const d=(await pool.query('select d.message_cipher from mirpanel_community.customer_order_deliveries d join public.payment_orders o on o.id=d.order_id join mirpanel_community.community_order_owners u on u.order_id=o.id where o.order_code=$1 and u.user_id=$2 and d.line_index=$3 order by d.delivered_at desc limit 1',[source.orderCode,user,(source.sourceLine||1)-1])).rows[0];
+ if(d)try{const v=JSON.parse(security.decryptSecret(d.message_cipher));if(typeof v.email==='string'&&v.email)return v.email;}catch{}
+ return null;
+}

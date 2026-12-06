@@ -1,4 +1,4 @@
-import {openSubscriptionPicker} from './subscription-picker.js?v=renew-picker-20261202';
+import {openSubscriptionPicker} from './subscription-picker.js?v=extend-existing-20261206';
 const svgPaths={
  calendar:'M4 5h16v16H4z M8 3v4m8-4v4M4 10h16M8 15h2m4 0h2',
  wallet:'M20 8V6a2 2 0 0 0-2-2H6a3 3 0 0 0 0 6h14v10H6a3 3 0 0 1-3-3V7m17 5h-4v4h4m-3-2h.01',
@@ -26,7 +26,7 @@ export function summarize(rows){
 }
 export function mountSubscriptions({content,el,button,link,api,validate,initial,initialRequest,onData,onUnauthorized,spinner,readOnly=false}){
  const life=new AbortController(),root=el('div',{class:'account-subscriptions'}),count=el('span',{class:'subs-count',hidden:''}),body=el('div',{class:'subs-body'}),notice=el('p',{class:'subs-notice',role:'status'});
- const css='/community-assets/account-subscriptions.css?v=renew-picker-20261202';
+ const css='/community-assets/account-subscriptions.css?v=extend-existing-20261206';
  if(!document.head.querySelector('link[data-subscriptions]'))document.head.append(el('link',{rel:'stylesheet',href:css,'data-subscriptions':'','data-shell-persistent':''}));
  const heading=el('header',{class:'subs-panel'},el('div',{class:'subs-heading'},el('span',{class:'subs-icon'},icon('calendar')),el('h1',{},'Abunəliklərim'),count),el('p',{},'Abunəliklərinizin nə vaxt bitdiyini bir baxışda görün'));
  root.append(heading,notice,body);content.replaceChildren(root);
@@ -49,7 +49,7 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
   if(knownPrice(row.renewalCents))item.append(el('dl',{class:'subs-prices'},el('div',{},el('dt',{title:'Cari yeniləmə qiyməti'},'Yeniləmə'),el('dd',{},azMoney(row.renewalCents)))));
   if(rowStatus)item.append(el('p',{class:'subs-renew-status'},rowStatus));
   if(known||row.renewUrl){
-   const available=row.renewUrl||row.options?.some(o=>o.canRenew),renew=button(blocked?'Yenilənmə qeydə alınıb':'Yenilə',()=>{if(!readOnly&&!blocked&&available)picker(row);});if(!available||blocked)renew.disabled=true;if(readOnly)renew.setAttribute('data-view-disabled','');renew.prepend(icon('refresh'));renew.className='subs-renew';
+   const available=row.renewUrl||row.options?.some(o=>o.canRenew),renew=button(blocked?'Yenilənmə qeydə alınıb':'Yenilə',()=>{if(!readOnly&&available)picker(row);});if(!available)renew.disabled=true;if(readOnly)renew.setAttribute('data-view-disabled','');renew.prepend(icon('refresh'));renew.className='subs-renew';
    if(row.days<=6)renew.dataset.urgent='true';
    const bar=row.progress==null?el('div',{class:'subs-progress subs-progress-unknown','data-tone':urgency(row.days),'aria-hidden':'true'}):el('progress',{class:'subs-progress','aria-label':'Qalan müddət','data-tone':urgency(row.days),max:100,value:row.progress});
    item.append(el('div',{class:'subs-actions'},...(!ended?[bar]:[]),renew));

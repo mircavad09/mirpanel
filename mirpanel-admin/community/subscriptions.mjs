@@ -1,3 +1,4 @@
+import {renewalDueAt} from './renewal-contract.mjs';
 import {readyDeliverySnapshot} from './ready-stock-availability.mjs';
 import {bakuDate,safeCalendarDate,shiftCalendarDays,addCalendarMonthsMinusDay,structuredDurationMonths} from '../payment-order-lifecycle.mjs';
 import {parseMoneyCents,planKey} from '../payment-profit.mjs';
@@ -56,7 +57,7 @@ async function readBases(pool,users,source=null,today=bakuDate(),history=false){
  const entries=rows.flatMap(r=>{
   const items=r.checkout_snapshot?.items;
   const line=Array.isArray(items)?items[r.line_index??0]:null;
-  if(Array.isArray(items)&&!line)return [];
+  if(Array.isArray(items)&&!line||line?.renewalKind==='existing')return [];
   const productId=line?.productId??r.product_id;
   if(!productId||productId==='__cart__')return [];
   const label=line?.planName??r.plan_name;
@@ -76,7 +77,7 @@ async function readBases(pool,users,source=null,today=bakuDate(),history=false){
  const events=(await pool.query(`
   select r.user_id,r.source_id,r.base_expires_on::text,r.expires_on::text,
    (o.checkout_snapshot->'items'->r.line_index) as plan, g.state,g.expires_at,o.status,o.payment_confirmed,
-   g.created_at
+   g.created_at,r.checkout_id,o.order_code
   from ${R} r join mirpanel_community.shop_checkouts g on g.id=r.checkout_id
   left join public.payment_orders o on o.id=r.order_id
   where r.user_id=any($1::text[]) and r.source_id=any($2::uuid[])
@@ -95,14 +96,15 @@ async function readBases(pool,users,source=null,today=bakuDate(),history=false){
  return entries.map(entry=>{
   const attempts=bySource.get(entry.userId+':'+entry.id)||[];
   const applied=attempts.filter(e=>e.expires_on&&!['cancelled','rejected','expired'].includes(e.status)).sort((a,b)=>b.expires_on.localeCompare(a.expires_on))[0];
-  if(applied&&!history){
+  if(applied&&(!history||applied.plan?.renewalKind==='existing')){
    entry.expiresOn=applied.expires_on;entry.estimated=false;
    if(applied.plan){entry.plan=applied.plan.planName??entry.plan;entry.planKey=applied.plan.sourcePlanKey??null;entry.lastPurchaseCents=savedUnitCents(applied.plan);}
   }
   const current=attempts.filter(e=>e.base_expires_on===entry.expiresOn&&!e.expires_on);
   const pending=current.find(e=>e.state==='reserved'&&Date.parse(e.expires_at)>Date.now()||e.state==='submitted'&&!['cancelled','rejected','expired'].includes(e.status));
   const failed=current.find(e=>['cancelled','rejected','expired'].includes(e.status)||e.state==='cancelled'||e.state==='expired'||e.state==='reserved'&&Date.parse(e.expires_at)<=Date.now());
-  entry.renewalStatus=pending?(pending.state==='reserved'?'reserved':pending.payment_confirmed||['approved','completed'].includes(pending.status)?'preparing':'pending'):history&&applied?'renewed':failed?'failed':null;
+  if(pending)entry.openRenewal={id:pending.checkout_id,orderCode:pending.order_code,paid:pending.payment_confirmed||['approved','completed'].includes(pending.status)};
+  entry.renewalStatus=pending?(pending.state==='reserved'?'reserved':pending.payment_confirmed||['approved','completed'].includes(pending.status)?'preparing':'pending'):history&&applied&&applied.plan?.renewalKind!=='existing'?'renewed':failed?'failed':null;
   const purchase=purchases.find(p=>p.source_id===entry.id&&(p.state==='reserved'&&Date.parse(p.expires_at)>Date.now()||p.state==='submitted'&&!['cancelled','rejected','expired'].includes(p.status)));if(purchase)entry.renewalStatus=purchase.delivered?'renewed':purchase.payment_confirmed?'preparing':purchase.state==='reserved'?'reserved':'pending';
   entry.days=entry.expiresOn?dayDiff(today,entry.expiresOn):null;
   entry.progress=entry.startsOn&&entry.days!==null?Math.min(100,Math.max(0,(entry.days+1)*100/Math.max(1,dayDiff(entry.startsOn,entry.expiresOn)+1))):null;
@@ -116,14 +118,15 @@ async function bases(pool,user,source=null,history=false){
 // The reminder worker uses the same saved dates, duration fallback and
 // fulfilled renewals as the profile, without loading prices or inventory.
 export const subscriptionReminderEntries=readBases;
-export async function verifyRenewal(pool,user,id,productId,expected){
+export async function verifyRenewal(pool,user,id,productId,expected,{existing=false,lock=false}={}){
  if(!user||!draftUuid(id))throw fail(404,'Abunəlik tapılmadı.');
+ if(lock)await pool.query('select pg_advisory_xact_lock(hashtextextended($1,0))',['renew-existing:'+user+':'+id]);
  const x=(await bases(pool,user,id))[0];
  if(!x||x.productId!==productId)throw fail(404,'Abunəlik tapılmadı.');
- if(x.days===null||x.days<0||expected&&x.expiresOn!==expected)throw fail(409,'Abunəliyin müddəti dəyişib. Siyahını yeniləyin.');
+ if(x.days===null||!existing&&x.days<0||expected&&x.expiresOn!==expected)throw fail(409,'Abunəliyin müddəti dəyişib. Siyahını yeniləyin.');
  if(['preparing','pending','reserved'].includes(x.renewalStatus))throw fail(409,'Bu abunəlik üçün yeniləmə artıq davam edir.');
  if((await pool.query("select to_regclass('mirpanel_community.scheduled_renewals') present")).rows[0].present&&(await pool.query("select 1 from mirpanel_community.scheduled_renewals where source_id=$1 and base_expires_on=$2 and state<>'cancelled'",[id,x.expiresOn])).rowCount)throw fail(409,'Bu müddət üçün yenilənmə artıq planlaşdırılıb.');
- return {id:x.id,expiresOn:x.expiresOn,orderCode:x.orderCode,sourceLine:x.sourceLine,sourceUnit:x.sourceUnit};
+ return {id:x.id,expiresOn:x.expiresOn,orderCode:x.orderCode,sourceLine:x.sourceLine,sourceUnit:x.sourceUnit,...(existing?{kind:'existing',dueAt:renewalDueAt(x.expiresOn)}:{})};
 }
 // Optional current sales information must never hold saved service history hostage.
 const optionalSource=(read,timeoutMs)=>new Promise(resolve=>{

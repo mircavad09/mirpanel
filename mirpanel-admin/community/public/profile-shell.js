@@ -17,6 +17,8 @@ export function accountTab(search){
 export const accountSlugs={profile:'profilim',orders:'sifarislerim',codes:'kodlarim',subscriptions:'abuneliklerim',payments:'odenislerim',expenses:'xerclerim',tokens:'tokenlerim'};
 export const accountTabPath=tab=>'/profil?tab='+accountSlugs[tab];
 export function profileReturn(search){
+ const renewal=new URLSearchParams(search).get('renewSource');if(accountTab(search)==='subscriptions'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(renewal||''))return accountTabPath('subscriptions')+'&renewSource='+renewal;
+
  const topup=new URLSearchParams(search).get('topup');
  if(accountTab(search)==='payments'&&/^[a-f0-9-]{36}$/i.test(topup||''))return accountTabPath('payments')+'&topup='+topup;
  const tab=accountTab(search),code=new URLSearchParams(search).get('order');

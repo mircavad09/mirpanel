@@ -326,7 +326,7 @@ async function paymentGroup(clearCart=true){
 async function restorePaymentSelection(id){
  const state=await readSession();if(!state.ok){await checkoutLogin();return;}profile=state.data.profile;
  await api('/payment-abandon',{id});
- const d=await api('/payment-selection?id='+encodeURIComponent(id));if(closed)return;void fetch('/api/payments/epoint/status?ref='+encodeURIComponent(id),{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(8000)}).then(r=>r.ok?r.json():null).then(data=>{if(data&&!closed)paymentNotice(data,{id});}).catch(()=>{});
+ const d=await api('/payment-selection?id='+encodeURIComponent(id));if(closed)return;if(d.renewalContext?.sourceId){location.replace('/profil?tab=abuneliklerim&renewSource='+encodeURIComponent(d.renewalContext.sourceId));return;}void fetch('/api/payments/epoint/status?ref='+encodeURIComponent(id),{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(8000)}).then(r=>r.ok?r.json():null).then(data=>{if(data&&!closed)paymentNotice(data,{id});}).catch(()=>{});
  if(d.status==='success'){group=await api('/checkout?id='+encodeURIComponent(d.id||id));await paymentGroup();return;}
  const same=returnSelection?.id===id;returnSelection={id,status:d.status,canSwitch:d.canSwitch===true};returnedItems=d.items;const previous=d.quote?.items?.find(x=>x.previousSubscriptionId);if(previous){renewalSource={id:previous.previousSubscriptionId};renewalDraft=d.items?.[0]?.draftId||renewalDraft;}group=null;if(!same)chosenPaymentMethod=d.method;
  const quoteKey=JSON.stringify([d.items,d.quote.totalCents,d.quote.documentPolicyVersion,checkoutConsentVersion]);if(consentQuote!==quoteKey){consentAccepted=d.consentAccepted===true&&d.checkoutConsentVersion===checkoutConsentVersion;consentQuote=quoteKey;}

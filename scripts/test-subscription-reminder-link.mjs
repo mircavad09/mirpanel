@@ -7,7 +7,7 @@ import {authFormPolicy} from '../mirpanel-admin/community/auth-form-policy.mjs';
 
 const {chromium}=await import(process.env.MIRPANEL_PLAYWRIGHT||
  'file:///C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs');
-const name='Sınaq abunəliyi',path='/profil?tab=subscriptions',email='reminder@example.test';
+const name='Sınaq abunəliyi',path='/profil?tab=abuneliklerim&renewSource=11111111-1111-4111-8111-111111111111',email='reminder@example.test';
 const entry={id:'11111111-1111-4111-8111-111111111111',title:name,productId:'synthetic',plan:'1 ay',
  days:5,expiresOn:'2026-11-15',progress:25,renewalCents:500,options:[{index:0,key:'month',label:'1 ay',cents:500,canRenew:true}]};
 const profile={user_id:'test-account',display_name:'Sınaq hesabı',email,member_number:1,balanceCents:500,avatar:0,emailVerified:true};
@@ -30,6 +30,7 @@ const server=http.createServer((request,response)=>{
  }
  if(p==='/api/community/state')return json({profile:request.headers.cookie?.includes('signed=1')?profile:null,authFormPolicy,googleEnabled:false,publicCommunity:true});
  if(p==='/api/payments/shop/subscriptions')return json({accountId:profile.user_id,subscriptions:[entry]});
+ if(p==='/api/payments/shop/renewal')return json(entry);
  if(p.startsWith('/api/'))return json({});
  const file=p.startsWith('/community-assets/')?base+p.slice(18):p.slice(1);
  if(/\.(js|css|svg|png)$/.test(file)&&!file.includes('..')&&fs.existsSync(file)&&fs.statSync(file).isFile()){
@@ -48,18 +49,17 @@ try{
   await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
   const page=await context.newPage();page.setDefaultTimeout(8000);
   await page.goto(origin+'/mail');
-  await page.getByRole('link',{name:'Abunəliklərimə bax',exact:true}).click();
+  await page.getByRole('link',{name:'Yenilə',exact:true}).click();
   await page.waitForURL(url=>url.pathname==='/hesab'&&url.searchParams.get('next')===path);
   await page.locator('input[name=email]').fill(email);
   await page.locator('input[name=password]').fill('Synthetic-only-123');
   await page.locator('button[type=submit]').click();
   await page.waitForURL(origin+path);
-  await page.getByText(name,{exact:true}).waitFor();
-  await page.getByRole('button',{name:'Yenilə',exact:true}).waitFor();
+  await page.getByRole('dialog',{name:'Abunəliyi yenilə'}).waitFor();
   await page.goto(origin+'/mail');
-  await page.getByRole('link',{name:'Abunəliklərimə bax',exact:true}).click();
+  await page.getByRole('link',{name:'Yenilə',exact:true}).click();
   await page.waitForURL(origin+path);
-  await page.getByText(name,{exact:true}).waitFor();
+  await page.getByRole('dialog',{name:'Abunəliyi yenilə'}).waitFor();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   console.log('PASS '+width+'px: mail opens subscriptions directly and returns there after sign-in');
   await context.close();

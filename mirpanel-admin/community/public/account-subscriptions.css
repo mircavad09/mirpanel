@@ -145,3 +145,5 @@ body.profile-screen:has(#communityApp .account-subscriptions){background:#0c0c0c
 .account-subscriptions .subs-card:not([data-expired=true]):has(.subs-prices) .subs-prices>div{justify-content:flex-end}
 .account-subscriptions .subs-card:not([data-expired=true]):has(.subs-prices) :is(.subs-actions,.subs-renew-status){grid-column:1 / -1}
 @media(max-width:600px){.account-subscriptions .subs-card:not([data-expired=true]):has(.subs-prices){grid-template-columns:44px minmax(0,1fr) auto;gap:4px 8px}.account-subscriptions .subs-card:not([data-expired=true]):has(.subs-prices) .subs-prices{max-width:88px}}
+
+.subs-renew-methods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.subs-renew-methods button{min-height:44px;white-space:normal;overflow-wrap:anywhere}.subs-renew-methods [aria-pressed=true]{border-color:#ffd400;background:#382d0a;color:#ffde45}.subs-fields label{min-width:0}.subs-fields input{max-width:100%;box-sizing:border-box}

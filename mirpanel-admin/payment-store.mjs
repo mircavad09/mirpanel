@@ -1,3 +1,4 @@
+import {renewalPresentation} from './community/renewal-contract.mjs';
 import {orderLines} from './order-lines.mjs';
 import {orderArtwork} from './order-artwork.mjs';
 import {orderFinance} from './admin-order-presentation.mjs';
@@ -438,7 +439,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
     async listOrders(input = {}, catalog = [], { pendingDeliveries, pendingDeliveryProgress, deliveryCompletions, orderRefunds, onPageRows } = {}) {
       const filters = normalizeOrderListParams(input);
       const todayBounds = bakuDayBounds(filters.today);
-      const exactSearch = filters.exactSearch;
+      const exactSearch = filters.exactSearch,renewalView=!filters.exactSearch&&filters.tab==='renewals';
       const financeView = !exactSearch && ['today','all'].includes(filters.tab) && Boolean(orderRefunds);
       const select = "id,checkout_snapshot,payment_source,payment_confirmed,fulfillment_cancellation,order_code,product_id,product_title,plan_id,plan_name,quantity,amount,currency,status,created_at,updated_at,approved_at,completed_at,duration_months,service_expires_on,expiry_notification_on,contacted_at,method_name_snapshot,method_last4_snapshot,sale_price_snapshot,cost_price_snapshot,profit_snapshot,profit_margin_snapshot,cost_source,cost_lines_snapshot,cost_backfilled_at,receipt_path,receipt_deleted_at,payment_methods(display_name,last4,provider_name),payment_reservations(status,expires_at)";
 
@@ -525,7 +526,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       if (deliveryQueue && !pendingDeliveries) throw Object.assign(new Error("Təhvil siyahısı yalnız adminə açıqdır."), { status: 403 });
       const paidView = !exactSearch && (completedView || (filters.tab === "all" && Boolean(deliveryCompletions)));
       const includeCancelled=filters.tab==="all"&&paidView;
-      const statuses = deliveryQueue ? ["approved", "reviewing", "new_receipt_requested"]
+      const statuses = renewalView?["approved","reviewing","completed","new_receipt_requested"]:deliveryQueue ? ["approved", "reviewing", "new_receipt_requested"]
         : paidView ? ["approved", "completed", "reviewing", "new_receipt_requested", ...(includeCancelled?["cancelled"]:[])] : orderDatabaseStatuses(filters);
       const deliveryProgress = await deliveryProgressRequest;
       const dateColumn = exactSearch || ['pending','cancelled'].includes(filters.tab) ? "created_at" : "completed_at";
@@ -534,7 +535,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
         if (!exactSearch) query = query.in("status", statuses);
         if (reviewQueue) query = query.eq("payment_source", "card").not("payment_confirmed", "is", true);
         if (deliveryQueue && completionIds.length) query = query.in("id", completionIds);
-        if (deliveryQueue || paidView) query = query.or(includeCancelled?"status.in.(approved,completed,cancelled),payment_confirmed.is.true":"status.in.(approved,completed),payment_confirmed.is.true");
+        if (deliveryQueue || paidView || renewalView) query = query.or(includeCancelled?"status.in.(approved,completed,cancelled),payment_confirmed.is.true":"status.in.(approved,completed),payment_confirmed.is.true");
         if (paidView && rangeStart) {
           const lower = `completed_at.gte.${rangeStart},and(completed_at.is.null,created_at.gte.${rangeStart})`;
           query = completionIds.length ? query.in("id", completionIds) : query.or(lower);
@@ -552,7 +553,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       const loadQueueInOnePass=deliveryQueue&&deliveryProgress&&deliveryProgress.size<=filters.pageSize&&!matchProduct&&!filters.durationMonths;
       const detailedRows=new Map();
       const facetColumns = loadQueueInOnePass ? select : "id,order_code,product_id,product_title,plan_id,plan_name,duration_months,status,completed_at,created_at,payment_confirmed,amount,sale_price_snapshot,cost_price_snapshot,profit_snapshot" +
-        (financeView ? ",quantity,currency,payment_source,cost_source,cost_lines_snapshot,fulfillment_cancellation,checkout_snapshot" : "") +
+        (financeView || renewalView ? ",quantity,currency,payment_source,cost_source,cost_lines_snapshot,fulfillment_cancellation,checkout_snapshot" : "") +
         (matchProduct || financeView ? ",method_id,method_name_snapshot,method_last4_snapshot,cart_items:checkout_snapshot->items,snapshot_product:checkout_snapshot->>productId" : "");
       const facetRows = [];
       const seenOrders = new Set();
@@ -577,9 +578,10 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
           const candidates = (result.data || []).filter(row => !seenOrders.has(row.id) && (!matchProduct || matchProduct(row)));
           const pending = (deliveryQueue || completedView || (paidView && pendingDeliveries)) && candidates.length
             ? deliveryProgress || new Set(await pendingDeliveries(candidates.map(row => row.id))) : null;
-          const completions = paidView && (rangeStart || financeView) && deliveryCompletions && candidates.length
+          const completions = (paidView && (rangeStart || financeView) || renewalView) && deliveryCompletions && candidates.length
             ? new Map((await deliveryCompletions({ids:candidates.map(row=>row.id)})).map(o=>[o.id,o.completedAt])) : recent;
-          for (const row of candidates) if ((!deliveryQueue && !completedView) || !pending || pending.has(row.id) === deliveryQueue) {
+          for (const row of candidates) if ((!renewalView||renewalPresentation(row.checkout_snapshot))&&((!deliveryQueue && !completedView) || !pending || pending.has(row.id) === deliveryQueue)) {
+            const renewal=renewalPresentation(row.checkout_snapshot);if(renewalView&&input.renewalStage&&input.renewalStage!=='all'){const done=!!(row.completed_at&&row.status==='completed'||completions.has(row.id));if(input.renewalStage==='completed'?!done:input.renewalStage==='due'?done||!renewal.due:done||renewal.due)continue;}
             const completedAt = row.status==='cancelled' ? row.fulfillment_cancellation?.at || row.completed_at || row.created_at : completions.get(row.id) || row.completed_at || row.created_at;
             if (paidView && rangeStart && Date.parse(completedAt)<Date.parse(rangeStart)) continue;
             const rangeEnd = completedView && !financeView ? todayBounds.endExclusive : filters.dateTo && bakuDayBounds(filters.dateTo).endExclusive;
@@ -664,6 +666,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
           return {
             id: order.id,
             orderCode: order.order_code,
+            renewal:renewalPresentation(order.checkout_snapshot),
             rawStatus: order.status,
             historySection: order.status==='cancelled'?'cancelled':displayedCompletions.has(order.id)||['approved','completed'].includes(order.status)?'all':order.checkout_snapshot?.epointPayment?.providerStatus==='returned'?'returned':'pending',
             ...(exactSearch || filters.tab==='cancelled' ? {archiveInfo:orderCancellationInfo(order,order.status),refundState:order.fulfillment_cancellation?.refundStatus||null,refundCents:order.fulfillment_cancellation?.refundCents??null,cancelledAt:order.fulfillment_cancellation?.at||order.checkout_snapshot?.epointPayment?.cancellationInfo?.at||null} : {}),
@@ -685,7 +688,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
             ...(report?{reportCost:report.cost_price_snapshot,reportProfit:report.profit_snapshot,reportFee:report.payment_fee_snapshot??'0.00',reportRevenue:report.sale_price_snapshot,reportRefund:report.refund_snapshot,reportGross:report.gross_sale_snapshot,reportEstimated:report.estimated_cost,costEvidence:report.costEvidence}:{}),
             costBackfilledAt: order.cost_backfilled_at || null,
             currency: order.currency,
-            status: order.payment_source==='epoint'&&!order.payment_confirmed&&['failed','error','returned'].includes(order.checkout_snapshot?.epointPayment?.providerStatus)?order.checkout_snapshot.epointPayment.cancelled?'cancelled':'rejected':order.status==='cancelled' ? 'cancelled' : order.fulfillment_cancellation ? 'partial_cancelled'
+            status: renewalPresentation(order.checkout_snapshot)&&order.payment_confirmed&&!displayedCompletions.has(order.id)&&!['cancelled','rejected','expired'].includes(order.status)?'preparing':order.payment_source==='epoint'&&!order.payment_confirmed&&['failed','error','returned'].includes(order.checkout_snapshot?.epointPayment?.providerStatus)?order.checkout_snapshot.epointPayment.cancelled?'cancelled':'rejected':order.status==='cancelled' ? 'cancelled' : order.fulfillment_cancellation ? 'partial_cancelled'
               : completedView||report||displayedCompletions.has(order.id) ? 'completed' : adminOrderStatus(order.status, reservation.status),
             ...(order.fulfillment_cancellation ? {cancellation:{mode:order.fulfillment_cancellation.mode,full:order.fulfillment_cancellation.full,lines:order.fulfillment_cancellation.lines,refundStatus:order.fulfillment_cancellation.refundStatus,refundCents:order.fulfillment_cancellation.refundCents,reason:order.fulfillment_cancellation.reason}} : {}),
             reservationStatus: reservation.status || "",

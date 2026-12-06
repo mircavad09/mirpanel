@@ -209,14 +209,14 @@
     createView("paymentOrders", panel("Sifarişlər", "Gözləyən sifarişləri yoxlayın, tamamlanmış satış tarixçəsini və müddəti bitən məhsulları izləyin.", `<div class="paymentOrderToolbar">
       <div class="paymentOrderTabs" role="tablist" aria-label="Sifariş statusları">
         <button class="paymentOrderTab active" type="button" role="tab" aria-selected="true" data-payment-order-tab="pending">Gözləyən sifarişlər</button>
-        <button class="paymentOrderTab" type="button" role="tab" aria-selected="false" data-payment-order-tab="today">Bu gün tamamlananlar (<span id="paymentTodayCount">0</span>)</button>
+        <button class="paymentOrderTab" type="button" role="tab" aria-selected="false" data-payment-order-tab="renewals">Yenilənənlər</button><button class="paymentOrderTab" type="button" role="tab" aria-selected="false" data-payment-order-tab="today">Bu gün tamamlananlar (<span id="paymentTodayCount">0</span>)</button>
         <button class="paymentOrderTab" type="button" role="tab" aria-selected="false" data-payment-order-tab="all">Ümumi sifarişlər (<span id="paymentAllCount">0</span>)</button>
         <button class="paymentOrderTab" type="button" role="tab" aria-selected="false" data-payment-order-tab="cancelled">Ləğv edilənlər (<span id="paymentCancelledCount">0</span>)</button>
         <button class="paymentOrderTab" type="button" role="tab" aria-selected="false" data-payment-order-tab="expiring">Bitən məhsullar (<span id="paymentExpiringCount">0</span>)</button>
       </div>
       <button class="btn" type="button" id="paymentOrdersRefresh">Yenilə</button>
     </div>
-    <div id="paymentPendingStages" class="paymentPendingStages" role="group" aria-label="Gözləyən sifarişin mərhələsi">
+    <div id="paymentRenewalStages" hidden class="paymentPendingStages"><button class="btn" data-renewal-stage="waiting">Ödənilib — icra gözləyir</button><button class="btn" data-renewal-stage="due">Son gün / gecikib</button><button class="btn" data-renewal-stage="completed">Tamamlanmış yeniləmələr</button><button class="btn" data-renewal-stage="all">Hamısı</button></div><div id="paymentPendingStages" class="paymentPendingStages" role="group" aria-label="Gözləyən sifarişin mərhələsi">
       <button type="button" class="btn" data-payment-pending-stage="payment" aria-pressed="true">Ödəniş yoxlanılır (<span id="paymentPendingCount">0</span>)</button>
       <button type="button" class="btn" data-payment-pending-stage="delivery" aria-pressed="false">Təhvil gözlənilir (<span id="paymentDeliveryCount">0</span>)</button>
     </div>

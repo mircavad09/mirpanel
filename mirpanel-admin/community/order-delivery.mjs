@@ -1,3 +1,4 @@
+import {renewalPresentation} from './renewal-contract.mjs';
 import {manualCostEvidence,sameManualCost} from './manual-cost-evidence.mjs';
 import {validVoucherCodes,voucherInstructions} from './voucher-content.mjs';
 import {customerOrderConfirmed} from '../customer-order-eligibility.mjs';
@@ -65,7 +66,7 @@ export async function adminPendingDeliveries(pool,ids,{progress=false}={}){
  // Legacy card approval filled completed_at without tracking customer delivery.
  // A payment email alone cannot put those historical orders back in the queue.
  // Explicit payment confirmation or delivery records opt the order into tracking.
- const orders=(await pool.query(`select o.id,o.status,o.payment_source,o.currency,o.payment_confirmed,o.product_title,o.plan_name,o.product_id,o.checkout_snapshot,o.amount,o.quantity,
+ let orders=(await pool.query(`select o.id,o.status,o.payment_source,o.currency,o.payment_confirmed,o.product_title,o.plan_name,o.product_id,o.checkout_snapshot,o.amount,o.quantity,
    (select jsonb_object_agg(units.line_index,units.delivered) from (
      select line_index,sum(quantity) as delivered from ${D} where order_id=o.id group by line_index
    ) units) as delivered_units
@@ -77,6 +78,7 @@ export async function adminPendingDeliveries(pool,ids,{progress=false}={}){
    and (o.payment_confirmed is true
      or (o.completed_at is null and exists(select 1 from ${M} m where m.event_key='payment:'||o.id::text))
      or exists(select 1 from ${D} d where d.order_id=o.id))`,ids?[ids]:[])).rows;
+ orders=orders.filter(o=>{const r=renewalPresentation(o.checkout_snapshot);return !r||r.due;});
  const supplierProgress=progress?await epinbyProgress(pool,orders.map(o=>o.id),{admin:true}):new Map();
  const remaining=(await Promise.all(orders.map(async o=>{
   const done=o.delivered_units||{};
@@ -132,6 +134,12 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
   if(!o)throw fail(404,'Hesaba bağlı sifariş tapılmadı.');
   if(!paid(o))throw fail(409,'Əvvəl ödəniş təsdiqlənməlidir.');
   const lines=deliveryLines(o),records=o.delivery_records,done=totals(records);
+  if(input?.completeRenewal===true){
+   const item=o.checkout_snapshot?.items?.[input.line];
+   if(item?.renewalKind!=='existing'||!item.renewalOrderCode||input.renewalApplied!==true)throw fail(400,'Mövcud abunəliyin faktiki uzadılmasını təsdiqləyin.');
+   manualOverride=false;productMessage=false;input={requestId:input.requestId,line:input.line,quantity:1,renewalApplied:true,message:'Mövcud abunəliyin uzadılması admin tərəfindən təsdiqləndi.'};
+  }
+  if(input&&o.checkout_snapshot?.items?.[input.line]?.renewalKind==='existing'&&input.renewalApplied!==true)throw fail(400,'Yeniləməni ayrıca təsdiqləyin.');
   const deliveryAccess=await epointDeliveryAccess(db,o,{actor,done,externalManual:manualOverride});
   if(deliveryAccess&&!deliveryAccess.allowed&&!o.previous_delivery&&(!manualOverride||input))throw fail(409,deliveryAccess.reason);
   const manualLines=lines.map((x,i)=>({...x,...(o.checkout_snapshot?.items?.[i]||{}),requiresStock:deliveryAccess?.lines?.find(l=>l.index===i)?.requiresStock}));
@@ -325,7 +333,7 @@ export function subscriptionReminderMail(job,{entry,account},origin){
  };
  const v=variants[days];if(!v)throw Error('INVALID_REMINDER_DAYS');
  const greeting=account.name?'Salam, '+account.name+'!':'Salam!';
- const url=new URL('/profil?tab=abuneliklerim',origin).href,label='Abunəliklərimə bax';
+ const url=new URL('/profil?tab=abuneliklerim'+(uuid(entry.id)?'&renewSource='+encodeURIComponent(entry.id):''),origin).href,label='Yenilə';
  const warning='Müddət bitdikdən sonra xidmətə girişiniz dayana bilər. Yeniləməni son ana saxlamayın.';
  // Escape catalog text before adding the fixed emphasis markup.
  const intro=v.intro.replace(title,()=>esc(title));

@@ -7,7 +7,7 @@
     search: "", productId: "", durationMonths: "", methodId: "", dateFrom: "", dateTo: "", sort: "newest", page: 1
   });
   const paymentState = {
-    pendingStage: "payment",
+    pendingStage: "payment",renewalStage:"all",
     openOrders: new Map(), permissions: {},
     methods: [], orders: [], emails: [], selectedMethodId: "", knownPendingCount: null,
     orderActions: new Set(), methodActions: new Set(), orderQuery: emptyQuery(),
@@ -224,7 +224,7 @@
       ${order.externalPayment?.providerStatus==='returned'?'<p class="paymentFieldHelp">Provayder statusu: qaytarılmış (returned). Sifarişin ləğvi və geri qaytarılan dəqiq məbləğ ayrıca təsdiqlənir.</p>':''}
       ${idLookup?`<p class="paymentFieldHelp">Bütün tarixçədə ID axtarışı · Bölmə: ${escp(({all:'Ümumi sifarişlər',cancelled:'Ləğv edilənlər',returned:'Qaytarılmış',pending:'Gözləyən sifarişlər'})[order.historySection]||order.rawStatus||'Tarixçə')} · Faktiki qeyd: ${escp(statusLabel[order.status]||order.rawStatus)}</p>`:''}
       ${tab==='cancelled'||idLookup&&order.rawStatus==='cancelled'?`<dl class="paymentCancellationArchive"><div><dt>Yaranma tarixi</dt><dd>${escp(dateTime(order.createdAt))}</dd></div><div><dt>Ləğv tarixi</dt><dd>${escp(dateTime(order.cancelledAt||order.archiveInfo?.at))}</dd></div><div><dt>Ləğv səbəbi</dt><dd>${escp(order.archiveInfo?.reason||'Ləğv səbəbi qeydə alınmayıb.')}</dd></div>${order.archiveInfo?.code&&order.archiveInfo.code!=='reason_not_recorded'?`<div><dt>Səbəb / xəta kodu</dt><dd>${escp(order.archiveInfo.code)}</dd></div>`:''}<div><dt>Mənbə</dt><dd>${escp(order.archiveInfo?.source==='admin'?'Admin tərəfindən':order.archiveInfo?.source==='verified-provider-status'?'Provayderin təsdiqlənmiş nəticəsi':order.archiveInfo?.source==='system'?'Avtomatik proses':'Mənbə qeydə alınmayıb')}</dd></div><div><dt>Ödəniş</dt><dd>${order.paymentConfirmed?'Təsdiqlənib':'Ödəniş təsdiqlənməyib'}</dd></div><div><dt>Qaytarma</dt><dd>${escp(order.refundState==='wallet_refunded'?'MirPanel balansına qaytarılıb'+(Number.isSafeInteger(order.refundCents)?': '+money(order.refundCents/100,order.currency):''):['manual_required','card_pending'].includes(order.refundState)?'Əl ilə qaytarma tələb olunur — bank qaytarması təsdiqlənməyib':'Təsdiqlənmiş qaytarma məlumatı göstərilməyib')}</dd></div></dl>`:''}
-      <dl>${order.externalPayment?`<div><dt>Elektron ödəniş</dt><dd>${escp(order.externalPayment.hold?'Ləğv müraciəti — təhvil dayandırılıb, geri ödəniş təsdiqlənməyib':order.externalPayment.issue?order.externalPayment.issue:order.externalPayment.state==='awaiting_stock'?'Ödənilib — stok və təhvil yoxlaması gözlənilir':order.paymentConfirmed?'Ödəniş təsdiqlənib':displayStatus==='rejected'?'Ödəniş uğursuz olub':displayStatus==='cancelled'?'Ödəniş ləğv edilib':'Gözləyir — provayder nəticəsi gözlənilir')}${order.paymentConfirmed&&order.externalPayment.feeCents!=null?` · Komissiya: ${escp(order.externalPayment.feeBasisPoints!=null?String(order.externalPayment.feeBasisPoints/100).replace('.',',')+'% · '+money(order.externalPayment.feeCents/100):order.externalPayment.feeBasis==='actual'?money(order.externalPayment.feeCents/100)+' · faktiki':'Tarif təsdiqlənməyib')}`:''}</dd></div>`:''}${order.supplierProgress?.reason?`<div><dt>Epinby</dt><dd>${escp(order.supplierProgress.reason)}</dd></div>`:""}<div><dt><span>Məhsul</span>${artworkMarkup(order)}</dt><dd><ul>${lines.map((line,index)=>`<li><strong class="paymentOrderProductName">${escp(order.items?.[index]?.title||order.productTitle)}</strong><span class="paymentOrderPackage">${escp(order.items?.[index]?.planName||order.planName)} · ${Number(order.items?.[index]?.quantity||order.quantity||1)} ədəd</span>${order.remainingDelivery?.[index]!=null?` <small>· ${Number(order.remainingDelivery[index])} ədəd qalıb</small>`:''}${fields?`<div class="paymentOrderLineFields" data-order-line-fields="${index}"></div>`:''}</li>`).join('')}</ul></dd></div><div><dt>Ödəniş üsulu</dt><dd>${escp(method)}</dd></div><div><dt>Müştəri</dt><dd>${order.customerId?`<a class="paymentOrderCustomer" data-order-customer href="/admin.html?topupUser=${encodeURIComponent(order.customerId)}#communityUsers" target="_blank" rel="noopener" title="Müştəri profilini yeni tabda aç">${escp(customer)}</a>`:escp(customer)}</dd></div>${order.cancellation?.reason?'<div><dt>Ləğv səbəbi</dt><dd style="white-space:pre-wrap">'+escp(order.cancellation.reason)+'</dd></div>':''}</dl>
+      ${order.renewal?`<div class="paymentRenewalInfo"><strong>Yeniləmə · ${fullyDelivered?'Tamamlanıb':order.renewal.needsReview?'Tarix yoxlanmalıdır':order.renewal.due?'Son gün / gecikib':'Ödənilib — icra gözləyir'}</strong><p>Əvvəlki sifariş № ${escp(order.renewal.sourceOrderCode)} · Cari bitmə: ${escp(order.renewal.expiresOn||'Məlum deyil')}</p></div>`:''}<dl>${order.externalPayment?`<div><dt>Elektron ödəniş</dt><dd>${escp(order.externalPayment.hold?'Ləğv müraciəti — təhvil dayandırılıb, geri ödəniş təsdiqlənməyib':order.externalPayment.issue?order.externalPayment.issue:order.externalPayment.state==='awaiting_stock'?'Ödənilib — stok və təhvil yoxlaması gözlənilir':order.paymentConfirmed?'Ödəniş təsdiqlənib':displayStatus==='rejected'?'Ödəniş uğursuz olub':displayStatus==='cancelled'?'Ödəniş ləğv edilib':'Gözləyir — provayder nəticəsi gözlənilir')}${order.paymentConfirmed&&order.externalPayment.feeCents!=null?` · Komissiya: ${escp(order.externalPayment.feeBasisPoints!=null?String(order.externalPayment.feeBasisPoints/100).replace('.',',')+'% · '+money(order.externalPayment.feeCents/100):order.externalPayment.feeBasis==='actual'?money(order.externalPayment.feeCents/100)+' · faktiki':'Tarif təsdiqlənməyib')}`:''}</dd></div>`:''}${order.supplierProgress?.reason?`<div><dt>Epinby</dt><dd>${escp(order.supplierProgress.reason)}</dd></div>`:""}<div><dt><span>Məhsul</span>${artworkMarkup(order)}</dt><dd><ul>${lines.map((line,index)=>`<li><strong class="paymentOrderProductName">${escp(order.items?.[index]?.title||order.productTitle)}</strong><span class="paymentOrderPackage">${escp(order.items?.[index]?.planName||order.planName)} · ${Number(order.items?.[index]?.quantity||order.quantity||1)} ədəd</span>${order.remainingDelivery?.[index]!=null?` <small>· ${Number(order.remainingDelivery[index])} ədəd qalıb</small>`:''}${fields?`<div class="paymentOrderLineFields" data-order-line-fields="${index}"></div>`:''}</li>`).join('')}</ul></dd></div><div><dt>Ödəniş üsulu</dt><dd>${escp(method)}</dd></div><div><dt>Müştəri</dt><dd>${order.customerId?`<a class="paymentOrderCustomer" data-order-customer href="/admin.html?topupUser=${encodeURIComponent(order.customerId)}#communityUsers" target="_blank" rel="noopener" title="Müştəri profilini yeni tabda aç">${escp(customer)}</a>`:escp(customer)}</dd></div>${order.cancellation?.reason?'<div><dt>Ləğv səbəbi</dt><dd style="white-space:pre-wrap">'+escp(order.cancellation.reason)+'</dd></div>':''}</dl>
       <section class="paymentOrderFinance" aria-label="Sifariş maliyyəsi"><dl class="paymentOrderMoney">${[
        ['Ödənilən məbləğ',cash(finance.saleCents),'sale',finance.saleCents==null?'Ödəniş hələ təsdiqlənməyib':''],
        ['Alış mayası',cash(finance.costCents),'cost',finance.costReason],
@@ -237,7 +237,8 @@
         ${manage&&(fullyDelivered||order.cancellation?.mode==='completed_refund')&&(order.paymentConfirmed||['approved','completed'].includes(order.status))&&!['cancelled','rejected','expired'].includes(order.status)&&!order.cancellation?.full?'<button class="btn danger" type="button" data-completed-refund>Ləğv et</button>':''}
         ${order.costEvidence?.length?`<details class="paymentOrderCostEvidence"><summary>Maya mənbəyi</summary><ul aria-label="Alış mayası qeydləri">${order.costEvidence.flatMap(line=>line.costs.map(cost=>`<li>${escp(lines[line.lineIndex]||'Məhsul paketi')} · ${escp(supplierEvidence(cost))}</li>`)).join('')}</ul></details>`:''}
         <div class="paymentFulfillmentActions" style="display:grid;gap:8px">
-        ${manage&&!fullyDelivered?'<button class="btn primary" type="button" data-order-delivery'+(deliveryEnabled?'':' disabled')+'>'+(fullyDelivered?'Tamamlanıb':'Təhvil et')+'</button>':''}
+        ${manage&&order.renewal&&!fullyDelivered&&order.paymentConfirmed?'<button class="btn primary" type="button" data-renewal-complete>Yeniləməni tamamla</button>':''}
+        ${manage&&!fullyDelivered&&!order.renewal?'<button class="btn primary" type="button" data-order-delivery'+(deliveryEnabled?'':' disabled')+'>'+(fullyDelivered?'Tamamlanıb':'Təhvil et')+'</button>':''}
 
         ${manage && displayStatus==='preparing' && (order.deliveryAccess?.reason||order.externalPayment?.hold)?'<small role="status">'+escp(order.externalPayment?.hold?'Ləğv müraciətinə görə təhvil qəsdən dayandırılıb.':order.supplierProgress?.waitingBalance?'Avtomatik alış balans gözləyir. Başqa mənbədən təhvil üçün “Təhvil et” seçin.':order.deliveryAccess?.reason)+'</small>':''}
         ${manage && deliveryQueue && (order.paymentSource!=='epoint'||order.paymentConfirmed)?'<button class="btn danger" type="button" data-cancel-fulfillment>Ləğv et</button>':''}
@@ -426,6 +427,8 @@
 
   function renderOrderContext() {
     const tab = paymentState.orderQuery.tab;
+    document.querySelectorAll("[data-renewal-stage]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.renewalStage===paymentState.renewalStage)));
+    $p("paymentRenewalStages")?.toggleAttribute("hidden",tab!=="renewals");
     $p("paymentPendingStages")?.toggleAttribute("hidden",tab!=="pending");
     document.querySelectorAll("[data-payment-pending-stage]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.paymentPendingStage===paymentState.pendingStage)));
     $p("paymentMonthlyReports")?.toggleAttribute("hidden", paymentState.orderMeta.appliedFilters?.exactSearch===true || !["today", "all"].includes(tab));
@@ -466,7 +469,7 @@
   }
 
   async function setOrderTab(tab) {
-    const safeTab = ["pending", "today", "all", "cancelled", "expiring"].includes(tab) ? tab : "pending";
+    const safeTab = ["pending", "today", "all", "cancelled", "expiring", "renewals"].includes(tab) ? tab : "pending";
     paymentState.orderQuery = emptyQuery(safeTab);
     if($p('scheduledRenewals'))$p('scheduledRenewals').hidden=safeTab!=='expiring';
     clearOrderSelection();
@@ -736,6 +739,7 @@
     const status = $p("paymentOrdersStatus"); const list = $p("paymentOrdersList");
     const requestSequence = ++paymentState.orderRequestSequence;
     const query = new URLSearchParams(Object.entries(paymentState.orderQuery).filter(([, value]) => value !== ""));
+    if(paymentState.orderQuery.tab==='renewals')query.set('renewalStage',paymentState.renewalStage);
     if(paymentState.orderQuery.tab==="pending")query.set("pendingStage",paymentState.pendingStage);
     else query.set("includeCustomer","true");
     const key = query.toString();
@@ -1209,6 +1213,7 @@
         if (costRow && event.target.closest("[data-save-payment-cost]")) await saveCosts([costRow.dataset.paymentCostKey]);
         const orderTab = event.target.closest("[data-payment-order-tab]");
         if (orderTab) await setOrderTab(orderTab.dataset.paymentOrderTab);
+        const renewalStage=event.target.closest('[data-renewal-stage]');if(renewalStage){paymentState.renewalStage=renewalStage.dataset.renewalStage;paymentState.orderQuery.page=1;invalidateOrders();await loadOrders();return;}
         const stage = event.target.closest("[data-payment-pending-stage]");
         if(stage&&stage.dataset.paymentPendingStage!==paymentState.pendingStage){
           paymentState.pendingStage=stage.dataset.paymentPendingStage;
@@ -1250,6 +1255,11 @@
           const trigger=event.target.closest('[data-order-status-share]');trigger.disabled=true;
           try{const m=await import('/order-status-share.js?v=order-card-20261203');await m.openStatusShare({id:card.dataset.paymentOrderId,api:paymentApi,trigger});}
           finally{trigger.disabled=false;}
+        }
+        if(card&&event.target.closest('[data-renewal-complete]')){
+          const trigger=event.target.closest('[data-renewal-complete]');if(trigger.disabled)return;
+          if(!confirm('Məhz mövcud hesabın / otağın faktiki uzadıldığını təsdiqləyirsiniz? Yeni hesab ayrılmayacaq.'))return;
+          trigger.disabled=true;try{await paymentApi('/api/admin/payment-orders/'+card.dataset.paymentOrderId+'/delivery',{method:'POST',body:JSON.stringify({requestId:trigger.dataset.requestId||(trigger.dataset.requestId=crypto.randomUUID()),line:0,quantity:1,completeRenewal:true,renewalApplied:true})});invalidateOrders();await loadOrders();}finally{trigger.disabled=false;}
         }
         if (card && event.target.closest("[data-cancel-fulfillment]")) await handleOrderAction(card, "cancel-fulfillment");
         if (card && event.target.closest('[data-completed-refund]')) {

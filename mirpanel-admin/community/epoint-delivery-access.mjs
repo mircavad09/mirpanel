@@ -20,7 +20,7 @@ export async function epointDeliveryAccess(c,o,{actor='admin',done={},externalMa
  const sellers=found.sellers?(await c.query(`select line_index,state,seller_id from ${S}seller_tasks where order_id=$1 and state in('claimed','needs_review')`,[o.id])).rows:[];
  const dispatches=found.dispatches?(await c.query(`select line_index,state,settings->>'provider' provider from ${S}api_dispatches where order_id=$1 and (state in('checking','succeeded','waiting_balance') or state='queued' and settings->>'provider'='epinby')`,[o.id])).rows:[];
  const lines=items.map((x,index)=>{
-  const requiresStock=x.roomStock===true||x.readyStock===true||x.deliveryType==='ready_account'||x.productId==='netflix'||stock.some(s=>s.product_id===x.productId&&s.plan_key===String(x.sourcePlanKey??x.planIndex??snap.sourcePlanKey??''));
+  const requiresStock=!(x.renewalKind==='existing'&&x.renewalOrderCode)&&(x.roomStock===true||x.readyStock===true||x.deliveryType==='ready_account'||x.productId==='netflix'||stock.some(s=>s.product_id===x.productId&&s.plan_key===String(x.sourcePlanKey??x.planIndex??snap.sourcePlanKey??'')));
   const assigned=sellers.find(s=>Number(s.line_index)===index),dispatch=dispatches.find(s=>Number(s.line_index)===index);
   let reason=null;
   if(assigned&&(assigned.state!=='claimed'||actor!=='seller:'+assigned.seller_id))reason='Məhsul satıcının icrasındadır. Əvvəl Satıcılar bölməsində yoxlayın.';

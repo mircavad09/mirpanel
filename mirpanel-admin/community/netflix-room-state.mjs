@@ -12,11 +12,11 @@ export async function roomStates(db,{groupId=null,roomId=null,deliveryId=null,lo
   (o.status not in ('cancelled','rejected','expired') and
    (o.payment_confirmed or o.status in ('approved','completed'))) purchase_paid,
   coalesce((select jsonb_agg(jsonb_build_object('base',v.base_expires_on,'orderId',v.order_id,
-   'paidOn',(coalesce(ro.completed_at,ro.created_at) at time zone 'Asia/Baku')::date,
+   'paidOn',(case when exists(select 1 from jsonb_array_elements(coalesce(ro.checkout_snapshot->'items','[]'::jsonb)) item where item->>'renewalKind'='existing') then (select max(rd.delivered_at) from mirpanel_community.customer_order_deliveries rd where rd.order_id=ro.id) else coalesce(ro.completed_at,ro.created_at) end at time zone 'Asia/Baku')::date,
    'months',case when v.period_unit='months' then v.period_count end,'confirmed',true)
    order by v.base_expires_on,v.order_id)
    from mirpanel_community.subscription_renewals v join public.payment_orders ro on ro.id=v.order_id
-   where v.source_id=r.delivery_id and v.user_id=l.user_id and ro.status not in ('cancelled','rejected','expired')
+   where (not exists(select 1 from jsonb_array_elements(coalesce(ro.checkout_snapshot->'items','[]'::jsonb)) item where item->>'renewalKind'='existing') or v.expires_on is not null) and v.source_id=r.delivery_id and v.user_id=l.user_id and ro.status not in ('cancelled','rejected','expired')
     and (ro.payment_confirmed or ro.status in ('approved','completed'))),'[]') renewals
   from mirpanel_community.netflix_room_units r join mirpanel_community.netflix_room_groups g on g.id=r.group_id
   left join mirpanel_community.customer_order_deliveries d on d.id=r.delivery_id
