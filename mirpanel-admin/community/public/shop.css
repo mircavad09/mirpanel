@@ -339,3 +339,20 @@ html body .checkout-choices .checkout-cancel-secondary{background:transparent;bo
 .checkout-renewal-fields{padding:12px 0;border-bottom:1px solid #ffffff1c}.checkout-renewal-fields p{margin:6px 0;color:#bbc3cb}.cart-renewal-badge{color:#ffda45;font-size:12px}
 
 .shop-page .cart-upper-info .cart-renewal-badge{display:block;margin-top:4px}.shop-page .cart-upper-info .cart-renewal-badge+small{display:block}
+/* Final checkout action: scoped SVG geometry, readable gold finish, distinct states. */
+html body .shop-page .checkout-final-submit{background:linear-gradient(105deg,#fff071 0%,#ffdb27 32%,#ffbc13 65%,#ff9b00 100%);color:#090909;font-weight:800;border-color:#ffcf45;box-shadow:inset 0 1px 1px #fff8,inset 0 -1px 1px #a65c0040,0 5px 22px #ffd00028;grid-template-columns:20px minmax(0,1fr) 36px}
+html body .shop-page .checkout-final-submit::before{display:block;animation:none;transform:none;background:linear-gradient(165deg,#ffffff30 0%,#ffffff08 36%,transparent 48%,#ffffff18 51%,transparent 64%);z-index:-1;pointer-events:none}
+html body .shop-page .checkout-final-submit>.checkout-icon{display:grid;place-items:center;width:20px;height:22px;color:#090909;margin:0;padding:0}
+html body .shop-page .checkout-final-submit>.checkout-icon svg{display:block;width:20px;height:22px;fill:none;stroke:currentColor}
+html body .shop-page .checkout-submit-arrow{display:grid;place-items:center;justify-self:end;width:36px;height:36px;min-width:36px;min-height:36px;padding:0;margin:0;border-radius:50%;background:#101010;color:#ffe044;line-height:1}
+html body .shop-page .checkout-submit-arrow>.checkout-icon{display:grid;place-items:center;width:20px;height:20px;margin:0;padding:0;color:inherit}
+html body .shop-page .checkout-submit-arrow svg{display:block;width:20px;height:20px;max-width:none;margin:0;padding:0;fill:none;stroke:currentColor;stroke-width:2}
+html body .shop-page .checkout-final-submit:disabled{background:#3c3829;border-color:#5d5540;color:#b3ab96;box-shadow:none;cursor:not-allowed}
+html body .shop-page .checkout-final-submit:disabled .checkout-icon{color:inherit}
+html body .shop-page .checkout-final-submit:disabled .checkout-submit-arrow{background:#24231e;color:#b9ac70}
+html body .shop-page .checkout-final-submit[aria-busy=true]{background:linear-gradient(105deg,#e6c44b,#c88c1d);border-color:#d8ac42;color:#302508;cursor:wait;box-shadow:inset 0 1px 1px #fff3}
+html body .shop-page .checkout-final-submit:disabled::before{display:none}
+html body .shop-page .checkout-method-explanation{margin:9px 0 0}
+html body .shop-page .checkout-selected-method{display:flex;align-items:center;justify-content:center;gap:7px;min-height:22px}
+html body .shop-page .checkout-selected-method img{width:36px;height:22px;object-fit:contain}
+html body .shop-page .checkout-footer-fee{margin:6px 0 14px;text-align:center;color:#aaa;font-size:12px;line-height:1.5}

@@ -1,3 +1,4 @@
+import {checkoutConsentVersion} from '../mirpanel-admin/community/public/checkout-consent.js';
 import fs from 'node:fs';import http from 'node:http';import assert from 'node:assert/strict';
 import {chromium,webkit} from 'file:///C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
 import {onRequest as paymentPage} from '../functions/odenis/epoint/[[path]].js';
@@ -27,7 +28,7 @@ const server=http.createServer(async(req,res)=>{try{const u=new URL(req.url,'htt
   const row=records.get(u.searchParams.get('ref'));assert.ok(row);return json({...row,...(row.method.endsWith('-pay')?{widget:'https://epoint.az/isolated-widget'}:{redirect:'https://epoint.az/isolated-wallet'})});
  }
  if(p==='/api/payments/storefront')return json({completedOrders:1624});
- if(p==='/api/payments/shop/payment-selection')return json({id:'90000000-0000-4000-8000-000000000001',status:'failed',method:'card',items:[item],quote:{items:[item],totalCents:599,balanceCents:0},consentAccepted:true,checkoutConsentVersion:req.headers['x-current-consent']==='yes'?'mirpanel-checkout-20261126-v1':null});
+ if(p==='/api/payments/shop/payment-selection')return json({id:'90000000-0000-4000-8000-000000000001',status:'failed',method:'card',items:[item],quote:{items:[item],totalCents:599,balanceCents:0},consentAccepted:true,checkoutConsentVersion:req.headers['x-current-consent']==='yes'?checkoutConsentVersion:null});
  if(p.startsWith('/api/'))return json({});
  if(p==='/cart-ready.js'){res.setHeader('Content-Type','text/javascript');return res.end('export async function ensureCart(){}');}
  if(p==='/odenis'){
@@ -45,7 +46,8 @@ try{for(const engine of ['chrome','webkit']){
  const browser=await(engine==='chrome'?chromium:webkit).launch({headless:true,executablePath:engine==='chrome'?'C:/Program Files/Google/Chrome/Application/chrome.exe':'C:/Users/user/AppData/Local/ms-playwright/webkit-2336/Playwright.exe'});
  try{for(const width of [320,390,430,1440]){
  const ctx=await browser.newContext({viewport:{width,height:850}}),page=await ctx.newPage();page.setDefaultTimeout(10000);
- await ctx.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.fulfill({contentType:'text/html',body:'<h1>Isolated provider</h1>'}));
+ await ctx.route('https://mirpanel-frankfurt.onrender.com/api/completed-orders',r=>r.fulfill({contentType:'application/json',body:JSON.stringify({completedOrders:1624})}));
+ await ctx.route('**/*',r=>new URL(r.request().url()).pathname==='/api/completed-orders'?r.fallback():new URL(r.request().url()).origin===origin?r.continue():r.fulfill({contentType:'text/html',body:'<h1>Isolated provider</h1>'}));
  page.on('pageerror',e=>console.log('PAGE_ERROR',e.message));const before=posts;await page.goto(origin+'/odenis');await page.locator('input[value=card]').waitFor();await page.locator('input[value=card]').check();
  const accept=page.locator('.checkout-consent input'),go=page.locator('.checkout-final-submit'),warning=page.locator('.checkout-consent-warning');
  await page.locator('.checkout-trust p').filter({hasText:'tamamlanmış sifariş'}).waitFor();assert.match(await page.locator('.checkout-trust').innerText(),/1[.,\s]?624 tamamlanmış sifariş/);checks++;assert.equal(await accept.isChecked(),false);assert.equal(await go.isEnabled(),true);assert.equal(await warning.isVisible(),false);checks+=3;
@@ -56,7 +58,7 @@ try{for(const engine of ['chrome','webkit']){
  for(const [title,anchor]of [['Ödəniş qaydalarını','4'],['geri qaytarma şərtlərini','6'],['məsuliyyət hədlərini','8']]){const link=page.getByRole('link',{name:title,exact:true});assert.equal(await link.getAttribute('href'),'/sertler#sertler-'+anchor);const popup=page.waitForEvent('popup');await link.click();const opened=await popup;await opened.close();assert.equal(await accept.isChecked(),false);checks+=2;}
  await accept.check();assert.equal(await warning.isVisible(),false);assert.doesNotMatch(await page.locator('.checkout-consent').getAttribute('class'),/required/);assert.equal(posts,before);checks+=3;
  if(engine==='chrome'&&width===390)await page.screenshot({path:output+'/accepted-390.png',fullPage:true});
- await page.locator('.checkout-other-toggle').click();await page.locator('input[value=birbank]').check();assert.doesNotMatch(await page.locator('.checkout-method-explanation').innerText(),/Visa|Mastercard/);assert.match(await page.locator('.checkout-method-explanation').innerText(),/Birbank/);checks+=2;await page.locator('input[value=card]').check();
+ if(await page.locator('.checkout-other-toggle').isVisible())await page.locator('.checkout-other-toggle').click();await page.locator('input[value=birbank]').check();assert.doesNotMatch(await page.locator('.checkout-method-explanation').innerText(),/Visa|Mastercard/);assert.match(await page.locator('.checkout-method-explanation').innerText(),/Birbank/);checks+=2;await page.locator('input[value=card]').check();
  await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await go.evaluate(n=>getComputedStyle(n,'::before').animationName),'none');checks++;await page.emulateMedia({reducedMotion:'no-preference'});
  await page.route('**/api/payments/shop/epoint',r=>r.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Synthetic server failure'})}),{times:1});
  await go.evaluate(b=>{b.click();b.click();});await page.getByText('Synthetic server failure',{exact:true}).waitFor();assert.equal(await go.isEnabled(),true);assert.equal(await accept.isChecked(),true);assert.equal(posts,before);checks+=3;

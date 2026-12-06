@@ -45,8 +45,7 @@ export async function productPaymentChoices({host,el,select,signal,getSelected=(
  host.append(other);
  // Resolve the default only after availability is known; never override a customer choice.
  if(getSelected()==null&&available.has('card'))select('card');
- const selectedMethod=getSelected(),selected=host.querySelector('input[value="'+selectedMethod+'"]');if(selected&&!selected.disabled){selected.checked=true;if(grid.contains(selected)){expansion.open=true;summary.hidden=true;grid.hidden=false;summary.setAttribute('aria-expanded','true');}}else if(selectedMethod!=null&&selectedMethod!=='wallet'){select(null);host.append(el('small','Seçilmiş ödəniş üsulu bu brauzerdə açılmır. Safari-də açın və ya bank kartını özünüz seçin.','shop-muted checkout-method-hint'));}
+ const selectedMethod=getSelected(),selected=host.querySelector('input[value="'+selectedMethod+'"]');if(selected&&!selected.disabled){selected.checked=true;if(grid.contains(selected)){expansion.open=true;summary.hidden=true;grid.hidden=false;summary.setAttribute('aria-expanded','true');}}else if(selectedMethod!=null&&selectedMethod!=='wallet'){select(null);host.append(el('small','Seçilmiş ödəniş üsulu bu brauzerdə açılmır. Başqa uyğun üsul seçin.','shop-muted checkout-method-hint'));}
  const ua=navigator.userAgent||'';
- if(/iPhone/i.test(ua)&&!available.has('apple-pay'))host.append(el('small','Apple Pay üçün Safari-də açın və ya bank kartını seçin.','shop-muted checkout-method-hint'));
  if(/Android/i.test(ua)&&!available.has('google-pay'))host.append(el('small','Google Pay açılmırsa, bank kartını seçin.','shop-muted checkout-method-hint'));
 }
