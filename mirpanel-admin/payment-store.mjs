@@ -1,4 +1,4 @@
-import {renewalPresentation} from './community/renewal-contract.mjs';
+import {renewalPresentation,renewalPresentations} from './community/renewal-contract.mjs';
 import {orderLines} from './order-lines.mjs';
 import {orderArtwork} from './order-artwork.mjs';
 import {orderFinance} from './admin-order-presentation.mjs';
@@ -436,7 +436,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       const rows=await rpc('employee_order_workflow',{p_ids:ids});
       return new Map(rows.map(({id,...workflow})=>[id,workflow]));
     },
-    async listOrders(input = {}, catalog = [], { pendingDeliveries, pendingDeliveryProgress, deliveryCompletions, orderRefunds, onPageRows } = {}) {
+    async listOrders(input = {}, catalog = [], { renewalProgress, pendingDeliveries, pendingDeliveryProgress, deliveryCompletions, orderRefunds, onPageRows } = {}) {
       const filters = normalizeOrderListParams(input);
       const todayBounds = bakuDayBounds(filters.today);
       const exactSearch = filters.exactSearch,renewalView=!filters.exactSearch&&filters.tab==='renewals';
@@ -488,7 +488,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
           const {data,error}=await client.from('payment_orders').select('id,status,completed_at').in('status',['approved','completed','reviewing','new_receipt_requested']).or('status.in.(approved,completed),payment_confirmed.is.true').order('id').range(offset,offset+499);
           if(error)throw paymentError(error);
           const ids=(data||[]).map(r=>r.id),done=new Set((ids.length?await deliveryCompletions({ids}):[]).map(r=>r.id));
-          const waiting=progress||new Set(ids.length&&pendingDeliveries?await pendingDeliveries(ids):[]);
+          const waiting=pendingDeliveries?new Set(ids.length?await pendingDeliveries(ids):[]):progress||new Set();
           count+=(data||[]).filter(r=>!waiting.has(r.id)&&(done.has(r.id)||['approved','completed'].includes(r.status)&&r.completed_at)).length;
           if(data.length<500)return count;
         }
@@ -576,12 +576,14 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
           if (!result.data?.length && offset < facetTotal) throw paymentError(null, "Sifariş filtri tam yüklənmədi. Yenidən cəhd edin.");
           offset += result.data?.length || 0;
           const candidates = (result.data || []).filter(row => !seenOrders.has(row.id) && (!matchProduct || matchProduct(row)));
+          const renewalStates=renewalProgress?await renewalProgress(candidates.filter(x=>renewalPresentation(x.checkout_snapshot)).map(x=>x.id)):[];
+          for(const row of candidates)row.renewalLines=renewalPresentations(row.checkout_snapshot).map(r=>({...r,completed:renewalStates.some(x=>x.id===row.id&&x.line===r.line&&x.expiresOn)}));
           const pending = (deliveryQueue || completedView || (paidView && pendingDeliveries)) && candidates.length
-            ? deliveryProgress || new Set(await pendingDeliveries(candidates.map(row => row.id))) : null;
+            ? deliveryQueue&&deliveryProgress?deliveryProgress:new Set(await pendingDeliveries(candidates.map(row => row.id))) : null;
           const completions = (paidView && (rangeStart || financeView) || renewalView) && deliveryCompletions && candidates.length
             ? new Map((await deliveryCompletions({ids:candidates.map(row=>row.id)})).map(o=>[o.id,o.completedAt])) : recent;
           for (const row of candidates) if ((!renewalView||renewalPresentation(row.checkout_snapshot))&&((!deliveryQueue && !completedView) || !pending || pending.has(row.id) === deliveryQueue)) {
-            const renewal=renewalPresentation(row.checkout_snapshot);if(renewalView&&input.renewalStage&&input.renewalStage!=='all'){const done=!!(row.completed_at&&row.status==='completed'||completions.has(row.id));if(input.renewalStage==='completed'?!done:input.renewalStage==='due'?done||!renewal.due:done)continue;}
+            if(renewalView&&input.renewalStage&&input.renewalStage!=='all'){const fallback=!!(row.completed_at&&row.status==='completed'||completions.has(row.id));if(!row.renewalLines.some(r=>input.renewalStage==='completed'?r.completed||fallback:input.renewalStage==='due'?!(r.completed||fallback)&&r.due:!(r.completed||fallback)))continue;}
             const completedAt = row.status==='cancelled' ? row.fulfillment_cancellation?.at || row.completed_at || row.created_at : completions.get(row.id) || row.completed_at || row.created_at;
             if (paidView && rangeStart && Date.parse(completedAt)<Date.parse(rangeStart)) continue;
             const rangeEnd = completedView && !financeView ? todayBounds.endExclusive : filters.dateTo && bakuDayBounds(filters.dateTo).endExclusive;
@@ -652,6 +654,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       const orders = data || [];
       onPageRows?.(orders);
       if(paidView){const positions=new Map(pageIds.map((id,index)=>[id,index]));orders.sort((a,b)=>positions.get(a.id)-positions.get(b.id));}
+      const pageRenewalStates=renewalProgress?await renewalProgress(orders.filter(o=>renewalPresentation(o.checkout_snapshot)).map(o=>o.id)):[];
       const displayedCompletions = new Map((deliveryCompletions && !deliveryQueue && !financeView ? await deliveryCompletions({ids:orders.map(o=>o.id)}) : []).map(o=>[o.id,o.completedAt]));
       const products = new Map();
       for (const row of facetRows) {
@@ -666,13 +669,13 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
           return {
             id: order.id,
             orderCode: order.order_code,
-            renewal:renewalPresentation(order.checkout_snapshot),
+            renewal:renewalPresentation(order.checkout_snapshot),renewals:renewalPresentations(order.checkout_snapshot).map(r=>({...r,completed:pageRenewalStates.some(x=>x.id===order.id&&x.line===r.line&&x.expiresOn)})),
             rawStatus: order.status,
             historySection: order.status==='cancelled'?'cancelled':displayedCompletions.has(order.id)||['approved','completed'].includes(order.status)?'all':order.checkout_snapshot?.epointPayment?.providerStatus==='returned'?'returned':'pending',
             ...(exactSearch || filters.tab==='cancelled' ? {archiveInfo:orderCancellationInfo(order,order.status),refundState:order.fulfillment_cancellation?.refundStatus||null,refundCents:order.fulfillment_cancellation?.refundCents??null,cancelledAt:order.fulfillment_cancellation?.at||order.checkout_snapshot?.epointPayment?.cancellationInfo?.at||null} : {}),
             productId: order.product_id,
             productTitle: order.product_title,
-            items:orderLines(order.checkout_snapshot),
+            items:orderLines(order.checkout_snapshot).map((x,i)=>({...x,...(order.checkout_snapshot?.items?.[i]?.renewalKind==='existing'?{renewalKind:'existing'}:{})})),
             artwork:orderArtwork(order,catalog),
             ...(deliveryQueue && deliveryProgress ? {remainingDelivery:deliveryProgress.get(order.id),supplierProgress:deliveryProgress.get(order.id)?.supplierProgress} : {}),
             planId: order.plan_id,

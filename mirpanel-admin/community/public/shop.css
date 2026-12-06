@@ -335,3 +335,7 @@ html body .checkout-choices .checkout-cancel-secondary{background:transparent;bo
 .checkout-trust .checkout-icon{flex:none;color:#28d9a0}
 .checkout-trust .checkout-icon svg{width:17px;height:17px}
 @media(prefers-reduced-motion:reduce){html body .checkout-final-submit{transition:none}}
+
+.checkout-renewal-fields{padding:12px 0;border-bottom:1px solid #ffffff1c}.checkout-renewal-fields p{margin:6px 0;color:#bbc3cb}.cart-renewal-badge{color:#ffda45;font-size:12px}
+
+.shop-page .cart-upper-info .cart-renewal-badge{display:block;margin-top:4px}.shop-page .cart-upper-info .cart-renewal-badge+small{display:block}

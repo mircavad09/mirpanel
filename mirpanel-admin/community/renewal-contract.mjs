@@ -19,13 +19,12 @@ export function renewalTerms(product,plan,standard){
 export function renewalDueAt(expiresOn){
  return /^\d{4}-\d{2}-\d{2}$/.test(expiresOn||'')?new Date(Date.parse(expiresOn+'T00:00:00+04:00')+86400000).toISOString():null;
 }
-export function renewalPresentation(snapshot,now=Date.now()){
- const line=snapshot?.items?.find(x=>x.renewalKind==='existing');
- if(!line){const r=snapshot?.recoveredRenewal;if(r?.version!==1||!r.sourceId)return null;const time=Date.parse(r.dueAt);return {sourceId:r.sourceId,sourceOrderCode:r.sourceOrderCode,expiresOn:r.expiresOn,dueAt:r.dueAt,needsReview:r.historicalDelivery===true,due:!Number.isFinite(time)||time-now<=86400000,historicalDelivery:r.historicalDelivery===true};}
- const time=Date.parse(line.renewalDueAt),known=Number.isFinite(time);
- return {sourceId:line.renewalSourceId,sourceOrderCode:line.renewalOrderCode,expiresOn:line.renewalBaseExpiresOn,
-  dueAt:known?line.renewalDueAt:null,needsReview:!known,due:!known||time-now<=86400000};
+export function renewalPresentations(snapshot,now=Date.now()){
+ const lines=(snapshot?.items||[]).flatMap((line,index)=>{if(line.renewalKind!=='existing')return [];const time=Date.parse(line.renewalDueAt),known=Number.isFinite(time);return [{line:index,title:line.title,planName:line.planName,sourceId:line.renewalSourceId,sourceOrderCode:line.renewalOrderCode,expiresOn:line.renewalBaseExpiresOn,dueAt:known?line.renewalDueAt:null,needsReview:!known,due:!known||time-now<=86400000}];});
+ if(lines.length)return lines;const r=snapshot?.recoveredRenewal;if(r?.version!==1||!r.sourceId)return [];const time=Date.parse(r.dueAt);return [{line:0,sourceId:r.sourceId,sourceOrderCode:r.sourceOrderCode,expiresOn:r.expiresOn,dueAt:r.dueAt,needsReview:r.historicalDelivery===true,due:!Number.isFinite(time)||time-now<=86400000,historicalDelivery:r.historicalDelivery===true}];
 }
+export const renewalPresentation=(snapshot,now)=>renewalPresentations(snapshot,now)[0]||null;
+export async function renewalProgress(pool,ids){if(!ids.length)return [];return (await pool.query('select order_id as id,line_index as line,expires_on::text as "expiresOn" from mirpanel_community.subscription_renewals where order_id=any($1::uuid[])',[ids])).rows;}
 
 export async function renewalAccountEmail(pool,security,source,user){
  const old=(await pool.query('select o.checkout_snapshot from public.payment_orders o join mirpanel_community.community_order_owners u on u.order_id=o.id where o.order_code=$1 and u.user_id=$2',[source.orderCode,user])).rows[0];

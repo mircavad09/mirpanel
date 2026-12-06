@@ -21,6 +21,7 @@ export function renderCartUpper(quote,{confirmed=true,onQuantity,onRemove,onPaym
   image.src=x.image||'/favicon.ico?v=full-original-20261129';image.alt=x.title||x.productId;image.width=88;image.height=62;
   const name=node('h3',x.title||x.productId);name.title=x.title||x.productId;
   info.append(name,node('p',x.planName||x.plan_name||'Seçilmiş paket','cart-upper-plan'));
+  if(x.renewalKind==='existing')info.append(node('strong','Yeniləmə','cart-renewal-badge'),node('small','Mövcud bitmə: '+x.renewalExpiresOn));
   const warranty=cartWarranty(x);if(warranty){const w=node('small',null,'cart-upper-warranty');w.append(svg('<path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/>'),node('span',warranty));info.append(w);}
   price.append(node('strong',money(Number.isSafeInteger(x.unitCents)?x.unitCents*x.quantity:null)));
   const discounted=confirmed&&Number.isSafeInteger(x.oldUnitCents)&&Number.isSafeInteger(x.unitCents)&&x.oldUnitCents>x.unitCents;

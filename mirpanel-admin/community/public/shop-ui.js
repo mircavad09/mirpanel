@@ -1,8 +1,8 @@
 import {notify,paymentNotice} from '/top-notifications.js?v=1';
 import {checkoutConsentVersion,checkoutConsentExecution} from './checkout-consent.js?v=consent-20261126';
 import {paymentTileIcon} from './payment-tile-icon.js?v=bank-first-20261204';
-import {renderCheckoutSummary,scrollCheckoutTarget} from './checkout-summary.js?v=compact-scroll-3';
-import {renderCartUpper} from './cart-upper.js?v=design-20261126';
+import {renderCheckoutSummary,scrollCheckoutTarget} from './checkout-summary.js?v=renewal-cart-20261206';
+import {renderCartUpper} from './cart-upper.js?v=renewal-cart-20261206';
 import {productPaymentChoices} from './product-payment.js?v=bank-first-20261204';
 import '/request-recovery.js?v=bounded-1';
 const {ensureCart}=await window.MirpanelRecovery.module('/cart-ready.js?v=bounded-recovery-1');
@@ -193,11 +193,12 @@ function renderPayment(q,items,{pending=false,failure=false,reveal=false}={}){
   tile.append(radio,paymentTileIcon('wallet',el),el('strong',title),detail,el('span','✓','checkout-check'));
   primary.append(tile);
  }
- if(confirmed&&q.totalCents>=100&&q.totalCents<=50000&&!readyForTokens&&!q.items.some(x=>x.renewalOnly))void productPaymentChoices({host:options,el,signal:life.signal,getSelected:()=>chosenPaymentMethod,expansion:paymentExpansion,select:method=>{chosenPaymentMethod=selectedMethod=method;updateChoice();}}).catch(()=>{});
+ if(confirmed&&q.totalCents>=100&&q.totalCents<=50000&&!readyForTokens&&!q.items.some(x=>x.renewalOnly&&x.renewalKind!=='existing'))void productPaymentChoices({host:options,el,signal:life.signal,getSelected:()=>chosenPaymentMethod,expansion:paymentExpansion,select:method=>{chosenPaymentMethod=selectedMethod=method;updateChoice();}}).catch(()=>{});
+ if(confirmed)for(const item of q.items.filter(x=>x.renewalKind==='existing')){const fields=el('section',null,'checkout-renewal-fields');fields.append(el('strong','Yeniləmə · '+item.title),el('p',(item.planName||'')+' · Mövcud bitmə: '+item.renewalExpiresOn),el('p','Mövcud hesab / otaq uzadılacaq. Yeni hesab ayrılmır.'));fields.append(button(item.detailsMissing?'Yeniləmə məlumatlarını daxil et':'Yeniləmə məlumatlarını redaktə et',()=>void run(async()=>{const m=await import('./cart-entry.js?v=renewal-cart-20261206');await m.editCartLine(items.find(x=>x.lineId===item.lineId||x.draftId===item.draftId),{onSaved:()=>void run(refreshBasket)});})));fields.lastChild.classList.add('shop-link');choices.append(fields);}
  choices.append(options);const walletStatus=el('div',null,'checkout-warning');choices.append(walletStatus);
  const stockOk=q.items.every(x=>!x.salesDisabled&&(x.available==null||x.available>=x.quantity));if(confirmed&&!stockOk)choices.append(el('p','Səbətdəki bəzi məhsullar seçdiyiniz sayda stokda yoxdur.','shop-error'),link('Səbətə qayıt','/sebet'));
- const detailsOk=q.items.every(x=>!x.detailsMissing);if(confirmed&&!detailsOk)choices.append(el('p','Sifariş məlumatları natamamdır. Paketi məhsul səhifəsində yenidən seçib məlumatları daxil edin.','shop-error'),link('Məhsullara bax','/mehsul'));
- const termsOk=q.items.every(x=>!x.termsMissing);if(confirmed&&!termsOk)choices.append(el('p','Məhsul və paket şərtlərini səbətə əlavə etməzdən əvvəl təsdiqləyin.','shop-error'),link('Məhsullara qayıt','/mehsul'));
+ const detailsOk=q.items.every(x=>!x.detailsMissing);if(confirmed&&!detailsOk&&q.items.some(x=>x.detailsMissing&&x.renewalKind!=='existing'))choices.append(el('p','Sifariş məlumatları natamamdır. Paketi məhsul səhifəsində yenidən seçib məlumatları daxil edin.','shop-error'),link('Məhsullara bax','/mehsul'));
+ const termsOk=q.items.every(x=>!x.termsMissing);if(confirmed&&!termsOk&&q.items.some(x=>x.termsMissing&&x.renewalKind!=='existing'))choices.append(el('p','Məhsul və paket şərtlərini səbətə əlavə etməzdən əvvəl təsdiqləyin.','shop-error'),link('Məhsullara qayıt','/mehsul'));
  const consent=el('label',null,'shop-consent checkout-consent'),accept=el('input'),legal=el('span');accept.type='checkbox';accept.checked=consentAccepted;accept.disabled=!confirmed;
  const legalLink=(title,id)=>{const a=link(title,'/sertler#sertler-'+id);a.target='_blank';a.rel='noopener';a.addEventListener('click',event=>event.stopPropagation());return a;};
  legal.append(legalLink('Ödəniş qaydalarını',4),', ',legalLink('geri qaytarma şərtlərini',6),' və ',legalLink('məsuliyyət hədlərini',8),' oxudum və qəbul edirəm. ',checkoutConsentExecution);

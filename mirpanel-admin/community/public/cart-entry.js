@@ -63,10 +63,10 @@ function loading(body){
  const status=el('div',null,'cart-entry-skeleton');status.setAttribute('role','status');status.setAttribute('aria-label','Qaydalar hazırlanır');status.setAttribute('aria-busy','true');
  body.replaceChildren(status);
 }
-export async function startCartEntry(product,plan,{editLine=null,loadingDialog=null,onReady,repeatPlanName=null,repeatPlanKey=null,renewal=null,reviewBeforeCommit=false}={}){
+export async function startCartEntry(product,plan,{editLine=null,loadingDialog=null,onReady,repeatPlanName=null,repeatPlanKey=null,renewal=null,reviewBeforeCommit=false,renewalSource=null,onSaved=null,initialQuote=null}={}){
  if(current){current.focus();return;}
  const index=product.plans.indexOf(plan);if(index<0)return;
- const initial=preparedQuote(product.id,index,{edit:!!editLine,fresh:repeatPlanName!==null,full:repeatPlanName!==null});void initial.request.catch(()=>{});
+ const initial=initialQuote?{readyAt:Date.now(),request:Promise.resolve({items:[initialQuote]})}:preparedQuote(product.id,index,{edit:!!editLine,fresh:repeatPlanName!==null,full:repeatPlanName!==null});void initial.request.catch(()=>{});
  // The warning is read-only. Cart initialization must not gate its display.
  // The existing commit path still awaits and capability-checks the cart.
  void ensureCart().catch(()=>{});await ensureEntryStyles();if(current){current.focus();return;}
@@ -91,7 +91,7 @@ export async function startCartEntry(product,plan,{editLine=null,loadingDialog=n
  async function commit(v){
   if(working)return;working=true;error.textContent='';const enabled=[...body.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled)')];enabled.forEach(control=>control.disabled=true);
   let ready;
-  try{ready=await ensureCart();if(life.signal.aborted)return;if(editLine?.missingDraft&&ready.draftReplacementVersion!==1)throw Error('Səbət yenilənib. Səhifəni yeniləyib yenidən cəhd edin; səbətiniz saxlanılıb.');const saved=await api('/draft',{id:draftId,productId:product.id,planIndex:index,values:v,termsVersion:activeQuote.termsVersion,...(renewal?{renewalId:renewal.id,renewalExpiresOn:renewal.expiresOn}:{})});if(life.signal.aborted)return;ready.commitDraft({...saved,termsVersion:saved.termsVersion||activeQuote.termsVersion},{productId:product.id,planIndex:index,quantity:editLine?.quantity||1,...(editLine?.missingDraft?{replaceLineId:editLine.lineId||editLine.draftId}:{}),edit:!!editLine||!!renewal&&ready.read().some(x=>x.draftId===saved.draftId)});}
+  try{ready=await ensureCart();if(life.signal.aborted)return;if(editLine?.missingDraft&&ready.draftReplacementVersion!==1)throw Error('Səbət yenilənib. Səhifəni yeniləyib yenidən cəhd edin; səbətiniz saxlanılıb.');const saved=await api('/draft',{id:draftId,productId:product.id,planIndex:index,values:v,termsVersion:activeQuote.termsVersion,...(renewalSource?{renewalKind:'existing',renewalId:renewalSource.id,renewalExpiresOn:renewalSource.expiresOn}:renewal?{renewalId:renewal.id,renewalExpiresOn:renewal.expiresOn}:{})});if(life.signal.aborted)return;ready.commitDraft({...saved,termsVersion:saved.termsVersion||activeQuote.termsVersion},{productId:product.id,planIndex:index,quantity:editLine?.quantity||1,...(renewalSource?{renewalSourceId:renewalSource.id,renewalExpiresOn:renewalSource.expiresOn}:{}),...(editLine?.missingDraft?{replaceLineId:editLine.lineId||editLine.draftId}:{}),edit:!!editLine||!!renewal&&ready.read().some(x=>x.draftId===saved.draftId)});}
   catch(e){if(!life.signal.aborted){
    if(e.code==='CART_TERMS_CHANGED'||(e.status===409&&e.message==='Paketin şərtləri dəyişib. Yenidən təsdiqləyin.')){
     values=v;activeQuote=null;working=false;await loadTerms(null,true);return;
@@ -101,7 +101,7 @@ export async function startCartEntry(product,plan,{editLine=null,loadingDialog=n
   }return;}
   finally{working=false;}
   if(dialog.open)dialog.close();else cleanup();
-  ready.open();
+  if(onSaved)onSaved();else ready.open();
  }
  function fields(){
   const fs=activeQuote.fields||[];
@@ -119,7 +119,7 @@ export async function startCartEntry(product,plan,{editLine=null,loadingDialog=n
    image.src=product.image||'/assets/spotify.png';image.alt='';image.width=image.height=28;
    heading.append(title,intro);head.replaceChildren(image,heading,close);
    form.append(el('p','Spotify hesab məlumatlarınızı daxil edin','spotify-entry-intro'));
-  }else form.append(intro);
+  }else form.append(intro);if(renewalSource){form.append(el('p','Yeniləmə · Mövcud bitmə: '+renewalSource.expiresOn,'cart-entry-note'));if(quote.terms)form.append(el('p',quote.terms,'cart-entry-note'));}
   let indicator,checkInput;
   const identifier=fs.find(f=>['player_id','telegram_username'].includes(f.key))?.key||fs[0]?.key;
   for(const f of fs){
@@ -130,7 +130,7 @@ export async function startCartEntry(product,plan,{editLine=null,loadingDialog=n
     for(const option of f.options){const x=el('option',option);x.value=option;input.append(x);}
    }else input=el(f.type==='textarea'?'textarea':'input');
    if(input.tagName==='INPUT')input.type=['password','email','tel'].includes(f.type)?f.type:'text';
-   input.value=values[f.key]||'';input.required=f.required;input.autocomplete='off';input.spellcheck=false;
+   input.value=values[f.key]||'';if(renewalSource&&spotify&&f.key==='email'&&values.email)input.readOnly=true;input.required=f.required;input.autocomplete='off';input.spellcheck=false;
    input.maxLength=f.digits||f.maxLength;input.minLength=f.minLength;input.placeholder=f.placeholder||f.label;input.setAttribute('aria-label',f.label);
    if(f.digits){input.inputMode='numeric';input.pattern='[0-9]{'+f.digits+'}';input.addEventListener('input',()=>input.value=input.value.replace(/\D/g,'').slice(0,f.digits));}
    controls.set(f.key,input);label.append(caption);
@@ -264,7 +264,7 @@ export async function startCartEntry(product,plan,{editLine=null,loadingDialog=n
  }
  async function loadTerms(prepared,reaccept=false){
   error.textContent='';
-  const quote=prepared||preparedQuote(product.id,index,{fresh:true,edit:!!editLine,full:repeatPlanName!==null});
+  const quote=prepared||(renewalSource?{request:api('/quote',{items:[editLine]})}:preparedQuote(product.id,index,{fresh:true,edit:!!editLine,full:repeatPlanName!==null}));
   if(!quote.readyAt||reaccept||editLine)loading(body);
   try{const d=await quote.request,q=d.items[0];if(life.signal.aborted)return;
    const soldOut=q.available===0&&!(renewal&&product.id==='netflix'&&!q.salesDisabled);
@@ -273,7 +273,7 @@ export async function startCartEntry(product,plan,{editLine=null,loadingDialog=n
     error.textContent=q.available===0?'Bu paket hazırda stokda yoxdur.':'Paket dəyişib. Sifarişlərim səhifəsini yenidən açın və təkrar yoxlayın.';
     body.replaceChildren(button('Yenidən cəhd et',()=>loadTerms(null,reaccept)));return;
    }
-   if(editLine?.draftId&&!reaccept){const saved=await api('/draft?id='+encodeURIComponent(editLine.draftId));if(life.signal.aborted)return;values=saved.values;activeQuote=q;if(saved.termsVersion===q.termsVersion){title.id='cartEntryTitle';dialog.setAttribute('aria-labelledby',title.id);fields();return;}}
+   if(editLine?.draftId&&!reaccept){const saved=await api('/draft?id='+encodeURIComponent(editLine.draftId));if(life.signal.aborted)return;values=saved.values;activeQuote=q;if(renewalSource||saved.termsVersion===q.termsVersion){title.id='cartEntryTitle';dialog.setAttribute('aria-labelledby',title.id);fields();return;}}
    if(!editLine?.missingDraft&&(q.confirmationEnabled??(product.confirmationModal||product.orderConfirmation||{}).enabled)!==true){activeQuote=q;await fields();return;}
    if(!q.terms.trim()&&!q.gameTerms&&!editLine?.missingDraft)throw Error('Şərt mətni hazır deyil.');
    terms(q);
@@ -283,7 +283,7 @@ export async function startCartEntry(product,plan,{editLine=null,loadingDialog=n
  }
  await loadTerms(initial);
 }
-export async function editCartLine(line){
+export async function editCartLine(line,{onSaved=null}={}){
  const response=await fetch('/api/payments/shop/draft?id='+encodeURIComponent(line.draftId),{credentials:'same-origin',cache:'no-store'});
  if(!/^application\/json\b/i.test(response.headers.get('Content-Type')||''))throw Error('Qaralama xidməti düzgün cavab vermədi. Yenidən yoxlayın.');
  const saved=await response.json(),missing=[404,410].includes(response.status);
@@ -294,5 +294,5 @@ export async function editCartLine(line){
  const q=await read.json(),x=q.items?.[0];if(!read.ok)throw Error(q.error||'Məhsul məlumatı yüklənmədi.');
  if(!x||x.productId!==line.productId||x.planIndex!==line.planIndex||!Number.isInteger(line.planIndex)||line.planIndex<0)throw Error('Məhsul məlumatı bu paketə uyğun deyil.');
  const plans=Array.from({length:line.planIndex+1},()=>({}));plans[line.planIndex]={terms:x.terms};
- return startCartEntry({id:line.productId,title:x.title,note:x.note,plans},plans[line.planIndex],{editLine:missing?{...line,draftId:null,missingDraft:true}:line});
+ return startCartEntry({id:line.productId,title:x.title,note:x.note,plans},plans[line.planIndex],{editLine:missing?{...line,draftId:null,missingDraft:true}:line,...(saved.renewalSource?{renewalSource:saved.renewalSource,initialQuote:x}:{}),onSaved});
 }

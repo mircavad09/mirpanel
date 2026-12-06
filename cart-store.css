@@ -316,3 +316,5 @@ html body .mir-cart-page .mir-cart-item-bottom .mir-cart-remove{width:40px;min-w
 @media(prefers-reduced-motion:reduce){.mir-cart-notice.is-checking::before{animation:none}}
 @keyframes mir-cart-side-out{from{transform:translateX(0)}to{transform:translateX(100%)}}
 @media(min-width:1000px) and (prefers-reduced-motion:reduce){html body .mir-cart-modal-layer>dialog.mir-cart-drawer:not(.mir-cart-page)[data-cart-window][open]{animation:none}}
+
+.mir-cart-info .mir-cart-renewal-badge{display:inline-block;width:fit-content;padding:2px 7px;border-radius:5px;background:#342d0c;color:#ffdc48;font-size:12px}

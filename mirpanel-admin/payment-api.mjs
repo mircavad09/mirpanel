@@ -900,7 +900,7 @@ export function createPaymentSystem(options) {
       const matchingProducts=query.productId?(await catalogRequest)?.products:[];
       const pageRows=new Map();
       const listingStarted = performance.now();
-      const orders = await store.listOrders(query, matchingProducts || [], {pendingDeliveries:canDeliver?options.pendingDeliveries:undefined,pendingDeliveryProgress:canDeliver?options.pendingDeliveryProgress:undefined,deliveryCompletions:canDeliver?options.deliveryCompletions:undefined,orderRefunds:canDeliver?options.orderRefunds:undefined,onPageRows:canDeliver?rows=>{for(const row of rows)pageRows.set(row.id,row);}:undefined});
+      const orders = await store.listOrders(query, matchingProducts || [], {renewalProgress:canDeliver?options.renewalProgress:undefined,pendingDeliveries:canDeliver?options.pendingDeliveries:undefined,pendingDeliveryProgress:canDeliver?options.pendingDeliveryProgress:undefined,deliveryCompletions:canDeliver?options.deliveryCompletions:undefined,orderRefunds:canDeliver?options.orderRefunds:undefined,onPageRows:canDeliver?rows=>{for(const row of rows)pageRows.set(row.id,row);}:undefined});
       const listingMs = performance.now()-listingStarted;
       if(query.countsOnly==='true'){json(response,200,orders);return true;}
       const pendingCustomerView=query.tab==='pending'&&Boolean(query.pendingStage);

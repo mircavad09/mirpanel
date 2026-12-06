@@ -32,6 +32,7 @@ export function renderCheckoutSummary(quote,{onEdit,confirmed=true}={}){
  const list=node('div',null,'order-summary-items');
  for(const item of quote.items){const row=node('article',null,'order-summary-item'),info=node('div',null,'order-summary-info');
   info.append(node('strong',item.title||item.productId),node('small',(item.planName||item.plan_name||'')+(item.quantity>1?' · '+item.quantity+' ədəd':'')));
+  if(item.renewalKind==='existing')info.append(node('strong','Yeniləmə','cart-renewal-badge'),node('small','Mövcud bitmə: '+item.renewalExpiresOn));
   const guarantee=warranty(item);if(guarantee)info.append(node('small',guarantee+' · təhvildən sonra','order-summary-warranty'));
   row.append(artwork(item),info,node('strong',Number.isSafeInteger(item.unitCents)?money(item.unitCents*item.quantity):'—','order-summary-price'));list.append(row);
  }

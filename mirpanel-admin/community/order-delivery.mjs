@@ -1,4 +1,4 @@
-import {renewalPresentation,finalizeExistingRenewal} from './renewal-contract.mjs';
+import {renewalPresentation,renewalPresentations,finalizeExistingRenewal} from './renewal-contract.mjs';
 import {manualCostEvidence,sameManualCost} from './manual-cost-evidence.mjs';
 import {validVoucherCodes,voucherInstructions} from './voucher-content.mjs';
 import {customerOrderConfirmed} from '../customer-order-eligibility.mjs';
@@ -62,7 +62,7 @@ export async function recordDelivery(c,security,actor,orderId,id,line,quantity,m
  select id,line_index,quantity from delivered`,[id,orderId,line,quantity,cipher,actor])).rows[0];
  return record;
 }
-export async function adminPendingDeliveries(pool,ids,{progress=false}={}){
+export async function adminPendingDeliveries(pool,ids,{progress=false,allPending=false}={}){
  if(ids && !ids.length)return [];
  if(!(await pool.query("select to_regclass('mirpanel_community.customer_order_deliveries') as name")).rows[0]?.name)throw fail(503,'Təhvil məlumatı hazırda əlçatan deyil.');
  // Legacy card approval filled completed_at without tracking customer delivery.
@@ -80,12 +80,12 @@ export async function adminPendingDeliveries(pool,ids,{progress=false}={}){
    and (o.payment_confirmed is true
      or (o.completed_at is null and exists(select 1 from ${M} m where m.event_key='payment:'||o.id::text))
      or exists(select 1 from ${D} d where d.order_id=o.id))`,ids?[ids]:[])).rows;
- orders=orders.filter(o=>{const r=renewalPresentation(o.checkout_snapshot);return !r||r.due;});
+ if(!allPending)orders=orders.filter(o=>deliveryLines(o).some((line,i)=>{const r=renewalPresentations(o.checkout_snapshot).find(x=>x.line===i);return (!r||r.due)&&line.quantity>Number(o.delivered_units?.[i]||0);}));
  const supplierProgress=progress?await epinbyProgress(pool,orders.map(o=>o.id),{admin:true}):new Map();
  const remaining=(await Promise.all(orders.map(async o=>{
   const done=o.delivered_units||{};
   const deliveryAccess=progress?await epointDeliveryAccess(pool,o,{done}):null;
-  return {id:o.id,supplierProgress:supplierProgress.get(o.id),...(deliveryAccess?{deliveryAccess}:{}),remaining:deliveryLines(o).map((line,i)=>Math.max(0,line.quantity-(done[i]||0)))};
+  return {id:o.id,supplierProgress:supplierProgress.get(o.id),...(deliveryAccess?{deliveryAccess}:{}),remaining:deliveryLines(o).map((line,i)=>{const r=renewalPresentations(o.checkout_snapshot).find(x=>x.line===i);return !allPending&&r&&!r.due?0:Math.max(0,line.quantity-(done[i]||0));})};
  }))).filter(o=>o.remaining.some(n=>n>0));
  return progress?remaining:remaining.map(o=>o.id);
 }
@@ -137,6 +137,7 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
   if(!paid(o))throw fail(409,'Əvvəl ödəniş təsdiqlənməlidir.');
   const lines=deliveryLines(o),records=o.delivery_records,done=totals(records);
   if(input&&o.checkout_snapshot?.items?.[input.line]?.previousSubscriptionId&&o.checkout_snapshot.items[input.line].renewalKind!=='existing'&&!o.previous_delivery)throw fail(409,'Köhnə Yenilə əlaqəsi yoxlanmalıdır. Yeni hesab/otaq ayırmayın.');
+  if(input&&o.checkout_snapshot?.items?.[input.line]?.renewalKind==='existing'&&input.completeRenewal!==true)throw fail(400,'Yeniləməni ayrıca tamamlayın.');
   if(input?.completeRenewal===true){
    const item=o.checkout_snapshot?.items?.[input.line];
    if(item?.renewalKind!=='existing'||!item.renewalOrderCode||input.renewalApplied!==true)throw fail(400,'Mövcud abunəliyin faktiki uzadılmasını təsdiqləyin.');
