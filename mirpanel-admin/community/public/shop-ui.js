@@ -84,7 +84,7 @@ function refreshBasket(){
 if(route==='/odenis')on(window,'mirpanel:cart',()=>{
  if(!renewalSource&&viewCartKey&&viewCartKey!==JSON.stringify(cart.read())&&!group&&!working)void run(refreshBasket);
 });
-function editRenewalSummary(item){return run(async()=>{const m=await import('./cart-entry.js?v=renewal-cart-20261206');await m.editCartLine(cart.read().find(x=>x.lineId===item.lineId||x.draftId===item.draftId),{onSaved:()=>void run(refreshBasket)});});}
+function editRenewalSummary(item){return run(async()=>{const m=await import('./cart-entry.js?v=product-credentials-1');await m.editCartLine(cart.read().find(x=>x.lineId===item.lineId||x.draftId===item.draftId),{onSaved:()=>void run(refreshBasket)});});}
 on(root,'mirpanel:renewal-edit',e=>{if(paymentReady&&!group)void editRenewalSummary(e.detail);});
 function checkoutLayout(q,panel){
  if(!document.querySelector('link[data-checkout-desktop-style]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/checkout-desktop.css?v=1';css.dataset.checkoutDesktopStyle='';css.dataset.shellPersistent='';document.head.append(css);}

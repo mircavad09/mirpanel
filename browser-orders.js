@@ -610,9 +610,27 @@ function netflixScreen(animation,create){
     const heading=document.createElement('h3');heading.textContent='Sifarişdə təqdim etdiyiniz məlumatlar';
     const list=document.createElement('dl');
     for(const field of line.fields){
-     if(typeof field.label!=='string'||typeof field.value!=='string'||!field.value)continue;
+     if(typeof field.label!=='string'||(!field.sensitive&&(typeof field.value!=='string'||!field.value)))continue;
      const row=document.createElement('div'),label=document.createElement('dt'),value=document.createElement('dd');
-     label.textContent=field.label;value.textContent=field.sensitive?'••••••••':field.value;
+     label.textContent=field.label;
+     if(field.sensitive&&field.kind&&field.key){
+      const toggle=document.createElement('button'),shown=document.createElement('span');
+      toggle.type='button';toggle.textContent=field.kind==='pin'?'PIN-i göstər':'Şifrəni göstər';
+      toggle.setAttribute('aria-expanded','false');shown.hidden=true;
+      toggle.onclick=async()=>{
+       if(!shown.hidden){shown.hidden=true;shown.textContent='';toggle.setAttribute('aria-expanded','false');toggle.textContent=field.kind==='pin'?'PIN-i göstər':'Şifrəni göstər';return;}
+       toggle.disabled=true;toggle.removeAttribute('title');
+       try{
+        const result=await api('my-orders/'+encodeURIComponent(order.dataset.orderId)+'/inputs?line='+line.index+'&field='+encodeURIComponent(field.key));
+        if(!active()||result.orderId!==order.dataset.orderId||result.accountId!==accountId)return;
+        const reveal=result.lines?.find(x=>x.index===line.index)?.fields?.find(x=>x.key===field.key);
+        if(typeof reveal?.value!=='string'||!reveal.value)throw Error();
+        shown.textContent=reveal.value;shown.hidden=false;toggle.setAttribute('aria-expanded','true');toggle.textContent=field.kind==='pin'?'PIN-i gizlət':'Şifrəni gizlət';
+       }catch{if(active())toggle.title='Məlumat alınmadı. Yenidən cəhd edin.';}
+       finally{if(active())toggle.disabled=false;}
+      };
+      value.append(toggle,shown);
+     }else value.textContent=field.sensitive?'Saxlanılıb':field.value;
      row.append(label,value);list.append(row);
     }
     if(list.childElementCount){box.replaceChildren(heading,list);box.hidden=false;}
@@ -645,13 +663,28 @@ function netflixScreen(animation,create){
  root.addEventListener('toggle',e=>{
   if(!e.target.matches?.('[data-order-id]')||!e.target.isConnected)return;
   if(e.target.open){for(const other of root.querySelectorAll('[data-order-id][open]'))if(other!==e.target)other.open=false;expandedOrders.clear();expandedOrders.add(e.target.dataset.orderId);showAccounts(e.target);}
-  else{expandedOrders.delete(e.target.dataset.orderId);clearCustomerInputs(e.target);}
+  else{expandedOrders.delete(e.target.dataset.orderId);clearCustomerInputs(e.target);
+   for(const toggle of e.target.querySelectorAll('[data-secret-reveal][aria-expanded="true"]'))toggle.click();
+  }
  },{capture:true,signal:life.signal});
  function renderDelivery(box,d){
   const status=box.querySelector('[data-delivery-status]');
   if(JSON.stringify(deliveryData.get(box)?.d)===JSON.stringify(d)){status.replaceChildren();return;}
   const rows=[['email','E-poçt'],['password','Şifrə']].filter(([key])=>typeof d[key]==='string'&&d[key]);
-   box.querySelector('.browser-delivery-credentials').innerHTML=rows.map(([key,label])=>'<div><span>'+label+'</span><strong>'+esc(d[key])+'</strong><button type="button" data-copy-delivery-field="'+key+'" aria-label="'+label+' kopyala">'+copyIcon+'</button></div>').join('');
+   const inputs=box.querySelector('.browser-delivery-credentials');
+   function revealValue(target,key,label){
+    const toggle=document.createElement('button'),shown=document.createElement('strong');
+    toggle.type='button';toggle.dataset.secretReveal='';toggle.textContent=label;toggle.setAttribute('aria-expanded','false');shown.hidden=true;
+    toggle.onclick=()=>{const open=shown.hidden;shown.hidden=!open;shown.textContent=open?key:'';toggle.setAttribute('aria-expanded',String(open));};
+    target.append(toggle,shown);
+   }
+   inputs.replaceChildren();
+   for(const [key,label] of rows){
+    const row=document.createElement('div'),title=document.createElement('span');title.textContent=label;row.append(title);
+    if(key==='password'){const cell=document.createElement('div');revealValue(cell,d[key],'Şifrəni göstər');row.append(cell);}
+    else{const email=document.createElement('strong');email.textContent=d[key];row.append(email);}
+    const copy=document.createElement('button');copy.type='button';copy.dataset.copyDeliveryField=key;copy.setAttribute('aria-label',label+' kopyala');copy.innerHTML=copyIcon;row.append(copy);inputs.append(row);
+   }
    const voucher=d.kind==='voucher',structured=voucher&&Array.isArray(d.codes)&&d.codes.length>0;
    box.classList.toggle('browser-voucher-delivery',voucher);
    const heading=box.closest('.browser-order-instructions')?.querySelector('h3');if(heading){
@@ -663,11 +696,21 @@ function netflixScreen(animation,create){
     const room=document.createElement('div');room.className='browser-netflix-room';
     for(const [label,value] of [['Otaq adı',d.netflixRoom.name],['Otaq kodu',d.netflixRoom.code]]){
      const cell=document.createElement('div'),title=document.createElement('span'),text=document.createElement('strong');
-     title.textContent=label;text.textContent=value;cell.append(title,text);room.append(cell);
+     title.textContent=label;cell.append(title);
+     if(label==='Otaq kodu')revealValue(cell,value,'PIN-i göstər');
+     else{text.textContent=value;cell.append(text);}
+     room.append(cell);
     }
     box.querySelector('.browser-delivery-credentials').append(room);
    }
-   const pre=box.querySelector('pre');renderDeliveryMessage(pre,structured?d.instructions||'':d.text);pre.hidden=structured&&!d.instructions;pre.setAttribute('aria-label',structured?'Təlimat':'Təhvil məlumatları');
+   const pre=box.querySelector('pre');
+   const message=d.text.split(/\r?\n/).filter(line=>{
+    const field=/^\s*(şifrə|password|parol|otaq kodu|pin)\s*:\s*(.*?)\s*$/iu.exec(line);
+    if(!field)return true;
+    const stored=/^(otaq kodu|pin)$/iu.test(field[1])?d.netflixRoom?.code:d.password;
+    return !stored||stored!==field[2];
+   }).join('\n');
+   renderDeliveryMessage(pre,structured?d.instructions||'':message);pre.hidden=structured&&!d.instructions;pre.setAttribute('aria-label',structured?'Təlimat':'Təhvil məlumatları');
    box.querySelector('[data-copy-delivery]').hidden=structured;
    deliveryData.set(box,{d,rows});box.querySelector('[data-copy-delivery]').disabled=false;status.replaceChildren();box.classList.remove('browser-delivery-pending');box.removeAttribute('aria-busy');
  }

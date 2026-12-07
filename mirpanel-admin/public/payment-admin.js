@@ -256,7 +256,22 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
     for(const host of card.querySelectorAll('[data-order-line-fields]')){
       const fields=lines.find(x=>x.index===Number(host.dataset.orderLineFields))?.fields||[];
       const filled=fields.filter(f=>typeof f.value==='string'&&f.value.trim());
-      host.innerHTML=filled.length?`<button class="btn compact paymentOrderFieldsCopy" type="button" data-copy-order-fields aria-label="Müştəri məlumatlarını kopyala" title="Müştəri məlumatlarını kopyala"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button><div class="paymentOrderFieldValues">`+filled.map(f=>`<div><strong data-order-field-label>${escp(f.label)}</strong>: <span data-order-field-value>${escp(f.value)}</span></div>`).join('')+'</div>':'';
+      host.innerHTML=filled.length?`<button class="btn compact paymentOrderFieldsCopy" type="button" data-copy-order-fields aria-label="Müştəri məlumatlarını kopyala" title="Müştəri məlumatlarını kopyala"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button><div class="paymentOrderFieldValues">`+filled.map(f=>`<div><strong data-order-field-label>${escp(f.label)}</strong>: <span data-order-field-value></span></div>`).join('')+'</div>':'';
+      host.querySelectorAll('[data-order-field-value]').forEach((slot,index)=>{
+        const {label,value}=filled[index];
+        const name=String(label);
+        const pin=/\bpin\b|otaq.{0,8}kod/iu.test(name),password=/şifr|password|parol/iu.test(name);
+        if(!(pin||password)||/mirpanel|kart|otp|cvv|cvc/i.test(name)){slot.textContent=value;return;}
+        const toggle=document.createElement('button'),text=document.createElement('span');
+        toggle.type='button';toggle.className='btn compact';toggle.textContent=pin?'PIN-i göstər':'Şifrəni göstər';
+        toggle.setAttribute('aria-expanded','false');text.hidden=true;
+        toggle.onclick=()=>{
+          if(!paymentState.permissions.fields||!card.isConnected||card.querySelector('.paymentOrderCardDetails')?.hidden)return;
+          text.hidden=!text.hidden;text.textContent=text.hidden?'':value;
+          toggle.setAttribute('aria-expanded',String(!text.hidden));
+        };
+        slot.removeAttribute('data-order-field-value');text.dataset.orderFieldValue='';slot.append(toggle,text);
+      });
     }
   }
 
@@ -1335,14 +1350,14 @@ const rows=data.rows||[];list.innerHTML=`<div class="warningBox">Bu qeydlər avt
           const open=orderToggle.getAttribute("aria-expanded")!=="true",id=card.dataset.paymentOrderId;
           paymentState.openOrders.set(id,open);
           orderToggle.setAttribute("aria-expanded",String(open));card.querySelector('.paymentOrderCardDetails').hidden=!open;
-          if(open)void loadCardFields(card);return;
+          if(open)void loadCardFields(card);else clearCardFields(card);return;
         }
         if (card && event.target.closest("[data-copy-order-id]")) { await navigator.clipboard.writeText(card.dataset.orderCode); toast("Sifariş ID-si kopyalandı."); }
         if (card && event.target.closest("[data-retry-order-fields]")) { await loadCardFields(card,{retry:true});return; }
         const copyFields=event.target.closest('[data-copy-order-fields]');
         if(card&&copyFields&&paymentState.permissions.fields){
           const block=copyFields.closest('[data-order-line-fields]');
-          const rows=[...block.querySelectorAll('[data-order-field-label]')].map(label=>
+          const rows=[...block.querySelectorAll('[data-order-field-label]')].filter(label=>!label.parentElement.querySelector('[data-order-field-value]')?.hidden).map(label=>
             label.textContent+': '+label.parentElement.querySelector('[data-order-field-value]').textContent);
           await navigator.clipboard.writeText(rows.join('\n'));
           toast('Müştəri məlumatları kopyalandı.');
