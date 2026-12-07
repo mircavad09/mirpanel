@@ -8,15 +8,17 @@ function cents(value){
  const s=String(value??'');if(!/^\d{1,8}(?:\.\d{1,2})?$/.test(s))throw fail(409,'Epoint məbləği uyğun deyil.');
  const [a,b='']=s.split('.');return Number(a)*100+Number(b.padEnd(2,'0'));
 }
-export async function reconcileEpoint(pool,id,{env=process.env,send=fetch,user=null,force=false}={}){
+export async function reconcileEpoint(pool,id,{env=process.env,send=fetch,user=null,force=false,interactive=false}={}){
  const exists=(await pool.query("select exists(select 1 from information_schema.columns where table_schema='mirpanel_community' and table_name='epoint_checkout_requests' and column_name='candidate_transaction') present")).rows[0].present;
  if(!exists)return;
  await ensureEpointCheckout(pool);
  // Claim a bounded lease in the database. No external call is held inside a transaction.
- const row=(await pool.query(`update mirpanel_community.epoint_checkout_requests set next_check_at=clock_timestamp()+interval '30 seconds'
+ const row=(await pool.query(`update mirpanel_community.epoint_checkout_requests set check_started_at=clock_timestamp(),next_check_at=clock_timestamp()+interval '30 seconds'
   where id=$1  and (state='ready' or state='creating' and (candidate_transaction is not null or abandoned_at is not null)) and (candidate_transaction is not null or method in ('apple-pay','google-pay') or state='creating' and abandoned_at is not null)
    and ($2::text is null or user_id=$2) and result_status<>'success' and not recovery_hold and ($3 or next_check_at<=clock_timestamp())
-  returning user_id,cents,candidate_transaction,method`,[id,user,force])).rows[0];
+   and (not $4 or result_status not in ('failed','error','returned') and
+        (check_started_at is null or check_started_at<clock_timestamp()-interval '15 seconds'))
+  returning user_id,cents,candidate_transaction,method`,[id,user,force||interactive,interactive])).rows[0];
  if(!row)return;
  try{
   const result=await epointPost('get-status',row.candidate_transaction?{transaction:row.candidate_transaction}:{order_id:'mp_ep_'+id},{env,send});
@@ -47,7 +49,12 @@ export async function reconcileEpoint(pool,id,{env=process.env,send=fetch,user=n
   const projected=await pool.query("update mirpanel_community.epoint_checkout_requests set result_status=$2,result_code=$3,result_checked_at=clock_timestamp(),check_failures=0,status_checks=least(status_checks+1,20),next_check_at=clock_timestamp()+interval '30 seconds',provider_issue=case when abandoned_at is null and $2='new' and status_checks+1>=20 then 'Ödəniş nəticəsi hələ yekun deyil — yoxlama arxa planda davam edir; admin yoxlaması tələb olunur' when state='creating' and redirect_url is null then coalesce(provider_issue,'Ödəniş keçidi alınmayıb; mövcud əməliyyat izlənilir') else null end where id=$1 and result_status<>'success' and not ($2='new' and result_status in ('failed','error','returned')) returning id",[id,result.status,code]);
   if(result.status!=='success'&&!projected.rowCount)return;
   await recordPurchaseStatus(pool,id,result.status,code);
-  if(result.status==='new')await pool.query("update mirpanel_community.epoint_checkout_requests set next_check_at=now()+case when abandoned_at is not null or status_checks>=20 then interval '15 minutes' else interval '2 minutes' end where id=$1",[id]);
+  if(result.status==='new')await pool.query(`update mirpanel_community.epoint_checkout_requests
+   set next_check_at=now()+case
+    when purpose='purchase' and coalesce(customer_left_at,abandoned_at)>now()-interval '2 minutes' then interval '30 seconds'
+    when abandoned_at is not null or status_checks>=20 then interval '15 minutes'
+    else interval '2 minutes' end
+   where id=$1 and result_status='new'`,[id]);
  }catch(error){
   await pool.query("update mirpanel_community.epoint_checkout_requests set check_failures=least(check_failures+1,10),provider_issue=case when abandoned_at is null and check_failures+1>=10 then $2||' — yoxlama arxa planda davam edir; admin yoxlaması tələb olunur' else $2 end,next_check_at=clock_timestamp()+make_interval(secs=>least(900,30*(2^least(check_failures,5))::int)) where id=$1 and result_status<>'success'",[id,error.code==='EPOINT_NOT_FOUND'?'Epoint status sorğusunda əməliyyat tapılmadı; yekun bank nəticəsi yoxdur':error.status===409?'Provayder məlumatı uyğun deyil — operator yoxlaması tələb olunur':'Provayder nəticəsi alınmadı; bank uğursuzluğu təsdiqlənməyib']);
   await pool.query("update public.payment_orders set checkout_snapshot=jsonb_set(checkout_snapshot,'{epointPayment}',coalesce(checkout_snapshot->'epointPayment','{}')||jsonb_build_object('recoveryIssue',$2::text)) where id=(select order_id from mirpanel_community.epoint_purchases where id=$1)",[id,'Provayder statusu təsdiqlənmədi — server təkrar yoxlayır; 10 uğursuz cəhddən sonra operator yoxlaması tələb olunur']).catch(()=>{});

@@ -347,7 +347,7 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
   const {pool,user}=await account(req,{verified:false});if(!user)throw fail(401,'Hesabınıza daxil olun.');await ready(pool);
   const g=await owned(pool,id,owner,user);if(g.mode!=='epoint')throw fail(400,'Elektron ödəniş tapılmadı.');
   const wallet=await walletWinner(pool,user,id);if(wallet)return {id:wallet.id,status:'success'};
-  await reconcileEpoint(pool,id,{user,force,...(epointTransport?{send:epointTransport}:{})}).catch(()=>{});
+  const checkFailed=await reconcileEpoint(pool,id,{user,interactive:force,...(epointTransport?{send:epointTransport}:{})}).then(()=>false,()=>true);
   const payment=await readEpointCheckout(pool,user,id);
   const renewalLine=(await pool.query("select snapshot->'renewal' as renewal from mirpanel_community.shop_lines where checkout_id=$1 and snapshot->'renewal'->>'kind'='existing' and snapshot->'renewal'->>'flow' is distinct from 'cart' order by position limit 1",[g.id])).rows[0]?.renewal;
   const renewalContext=renewalLine?{sourceId:renewalLine.id}:null;
@@ -358,7 +358,7 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
   const items=cartInput(g.input.items).map(({details,...x})=>x);
   const q=await this.quote(req,items,owner);
   const unchanged=q.totalCents===Number(g.total_cents)&&q.items.every(x=>!x.termsMissing&&!x.detailsMissing);
-  return {id,status:payment.status,attemptAbandoned:payment.attemptAbandoned===true,attemptClosed:payment.attemptClosed===true,canSwitch:payment.status==='failed',method:g.input.epointMethod,items,quote:q,checkoutConsentVersion:g.input.orderConsent?.statementVersion||null,consentAccepted:unchanged};
+  return {id,status:payment.status,attemptAbandoned:payment.attemptAbandoned===true,attemptClosed:payment.attemptClosed===true,canSwitch:payment.status==='failed',cancelled:payment.cancelled===true,openingExpired:payment.openingExpired===true,verificationUnavailable:payment.status==='pending'&&(checkFailed||payment.verificationUnavailable),method:g.input.epointMethod,items,quote:q,checkoutConsentVersion:g.input.orderConsent?.statementVersion||null,consentAccepted:unchanged};
  },
  async get(req,owner,id){
   const {pool,user}=await account(req,{verified:false});

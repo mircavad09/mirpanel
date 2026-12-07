@@ -126,7 +126,7 @@ async function payment(reveal=false,preview=null){
  paymentReady=false;
  error.textContent='';
  const completed=new URLSearchParams(location.search).get('completed'),pending=savedCheckout();
- const returned=new URLSearchParams(location.search).get('paymentReturn');if(/^[a-f0-9-]{36}$/i.test(returned||'')){await restorePaymentSelection(returned);return;}
+ const returned=new URLSearchParams(location.search).get('paymentReturn');if(/^[a-f0-9-]{36}$/i.test(returned||'')){await restorePaymentSelection(returned,true);return;}
  const recovering=/^[0-9a-f-]{36}$/i.test(completed||'')||!!pending?.id;
  const items=checkoutItems();
  if(!items.length&&!recovering){location.replace('/sebet');return;}
@@ -234,7 +234,7 @@ function renderPayment(q,items,{pending=false,failure=false,reveal=false}={}){
   go.replaceChildren();
   go.append(checkoutIcon('<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/>'));
   go.append(el('span',sending?'Ödəniş açılır…':'Sifarişi tamamla'+(q.totalCents==null?'':' · '+checkoutMoney(q.totalCents)),'checkout-submit-label'));const arrow=el('span',null,'checkout-submit-arrow');arrow.append(checkoutIcon('<path d="M5 12h14m-5-5 5 5-5 5"/>'));arrow.setAttribute('aria-hidden','true');go.append(arrow);go.setAttribute('aria-busy',String(sending));
-  if(returnSelection?.status==='pending'){go.disabled=true;go.textContent='Əvvəlki ödəniş yoxlanılır';}
+  if(returnSelection?.status==='pending'){go.disabled=true;go.textContent='Ödənişin nəticəsi gözlənilir';}
  }
  function showSimulation(result){
    checkoutStorage.removeItem(pendingKey);
@@ -255,7 +255,7 @@ function renderPayment(q,items,{pending=false,failure=false,reveal=false}={}){
 async function paymentGroup(clearCart=true){
  clearTimeout(confirmationTimer);confirmationRefresh=null;
  if(closed)return;
- if(group.mode==='epoint'&&!group.paymentConfirmed){await restorePaymentSelection(group.id);return;}
+ if(group.mode==='epoint'&&!group.paymentConfirmed){await restorePaymentSelection(group.id,true);return;}
  const rejected=group.items.some(x=>['rejected','expired','cancelled'].includes(x.status));
  if(group.state==='submitted'){
   if(clearCart&&(group.mode!=='epoint'||group.paymentConfirmed===true)){
@@ -337,30 +337,45 @@ let checkingPrevious=false;
 async function restorePaymentSelection(id,force=false){
  if(checkingPrevious)return;checkingPrevious=true;const epoch=accountEpoch;let d;
  try{
- const state=await readSession();if(!state.ok){await checkoutLogin();return;}profile=state.data.profile;
  const previousSaved=savedCheckout();
- try{d=await api('/payment-selection?id='+encodeURIComponent(id)+(force?'&check=1':''));if(!['pending','failed','success'].includes(d?.status))throw Error('Ödəniş nəticəsi təsdiqlənmədi.');}catch(e){
+ try{
+  const state=await readSession();
+  if([401,403].includes(state.status)){await checkoutLogin();return;}
+  if(!state.ok)throw Error('Hesab məlumatı alınmadı.');
+  profile=state.data.profile;
+  d=await api('/payment-selection?id='+encodeURIComponent(id)+(force?'&check=1':''));if(!['pending','failed','success'].includes(d?.status))throw Error('Ödəniş nəticəsi təsdiqlənmədi.');}catch(e){
   if(e.code==='ACCOUNT_CHANGED'||closed||accountEpoch!==epoch)return;
   const items=returnedItems||checkoutItems();returnSelection={id,status:'pending'};paymentReady=false;
-  basketURL('/odenis?paymentReturn='+encodeURIComponent(id)+(renewalDraft?'&renewDraft='+encodeURIComponent(renewalDraft):''));renderPayment(basketPreview(items),items,{pending:true});appendPaymentRecovery(id);return;
- }if(closed||accountEpoch!==epoch)return;if(d.renewalContext?.sourceId){location.replace('/profil?tab=abuneliklerim&renewSource='+encodeURIComponent(d.renewalContext.sourceId));return;}void fetch('/api/payments/epoint/status?ref='+encodeURIComponent(id),{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(8000)}).then(r=>r.ok?r.json():null).then(data=>{if(data&&!closed)paymentNotice(data,{id});}).catch(()=>{});
+  basketURL('/odenis?paymentReturn='+encodeURIComponent(id)+(renewalDraft?'&renewDraft='+encodeURIComponent(renewalDraft):''));
+  renderPayment(basketPreview(items),items,{pending:true});appendPaymentRecovery(id,{unavailable:true});schedulePaymentCheck(id);return;
+ }if(closed||accountEpoch!==epoch)return;if(d.renewalContext?.sourceId){location.replace('/profil?tab=abuneliklerim&renewSource='+encodeURIComponent(d.renewalContext.sourceId));return;}
  if(d.status==='success'){group=await api('/checkout?id='+encodeURIComponent(d.id||id));await paymentGroup();return;}
  if(d.status==='failed'&&previousSaved?.id===id)checkoutStorage.removeItem(pendingKey);
  const same=returnSelection?.id===id;returnSelection={id,status:d.status,canSwitch:d.canSwitch===true};returnedItems=d.items;const previous=d.quote?.items?.find(x=>x.previousSubscriptionId);if(previous){renewalSource={id:previous.previousSubscriptionId};renewalDraft=d.items?.[0]?.draftId||renewalDraft;}group=null;if(!same||!chosenPaymentMethod){let stored;try{stored=sessionStorage.getItem(returnChoiceKey(id));}catch{}chosenPaymentMethod=['wallet','card','apple-pay','google-pay','birbank','m10'].includes(stored)?stored:chosenPaymentMethod||d.method;}
  const quoteKey=JSON.stringify([d.items,d.quote.totalCents,d.quote.documentPolicyVersion,checkoutConsentVersion]);if(consentQuote!==quoteKey){consentAccepted=d.consentAccepted===true&&d.checkoutConsentVersion===checkoutConsentVersion;consentQuote=quoteKey;}
  paymentReady=true;viewCartKey=JSON.stringify(cart.read());basketURL('/odenis?paymentReturn='+encodeURIComponent(id)+(renewalDraft?'&renewDraft='+encodeURIComponent(renewalDraft):''));renderPayment(d.quote,d.items);
- if(d.status==='pending')appendPaymentRecovery(id,!d.attemptAbandoned);
- else{const note=el('p','Əvvəlki ödəniş cəhdi bağlandı. Başqa ödəniş üsulu seçə bilərsiniz.','checkout-return-note');note.setAttribute('role','status');app.querySelector('.checkout-choices')?.prepend(note);}
-
-
- const poll=()=>{if(!closed&&!document.hidden&&returnSelection?.id===id)void restorePaymentSelection(id).catch(()=>{});};
- clearTimeout(confirmationTimer);confirmationRefresh=poll;const budget=resultChecks.get(id)||{attempts:0};resultChecks.set(id,budget);if(d.status==='pending'&&budget.attempts++<8)confirmationTimer=setTimeout(poll,15000);
+ if(d.status==='pending'){
+  appendPaymentRecovery(id,{resumable:!d.attemptAbandoned,unavailable:d.verificationUnavailable});
+  schedulePaymentCheck(id);
+ }else{
+  clearTimeout(confirmationTimer);confirmationRefresh=null;
+  const text=d.cancelled?'Ödəniş ləğv edildi':d.openingExpired?'Ödəniş keçidinin müddəti bitib':'Ödəniş uğursuz oldu';
+  const note=el('p',text+'. Eyni üsulla yenidən ödəyə və ya başqa üsul seçə bilərsiniz.','checkout-return-note');
+  note.setAttribute('role','status');app.querySelector('.checkout-choices')?.prepend(note);
+ }
  }finally{checkingPrevious=false;}
 }
-function appendPaymentRecovery(id,resumable=false){
+function schedulePaymentCheck(id){
+ clearTimeout(confirmationTimer);
+ confirmationRefresh=()=>{if(!closed&&!document.hidden&&returnSelection?.id===id)void restorePaymentSelection(id).catch(()=>{});};
+ confirmationTimer=setTimeout(confirmationRefresh,15000);
+}
+function appendPaymentRecovery(id,{resumable=false,unavailable=false}={}){
  const choices=app.querySelector('.checkout-choices');if(!choices)return;
- const note=el('div',null,'checkout-return-note'),status=el('p','Əvvəlki ödəniş yoxlanılır');status.setAttribute('role','status');
- note.append(status,button('Vəziyyəti yoxla',()=>void run(()=>restorePaymentSelection(id,true))));
+ const text=unavailable?'Vəziyyəti yoxlayarkən bağlantı xətası oldu. Yenidən yoxlaya bilərsiniz.':'Ödənişin nəticəsi bankdan gözlənilir';
+ const note=el('div',null,'checkout-return-note'),status=el('p',text);status.setAttribute('role','status');
+ const check=button('Vəziyyəti yoxla',async()=>{if(check.disabled)return;check.disabled=true;try{await run(()=>restorePaymentSelection(id,true));}finally{check.disabled=false;}});
+ note.append(status,check);
  if(resumable)note.append(link('Mövcud ödənişə davam et','/odenis/epoint/odeme?ref='+encodeURIComponent(id)));
  choices.prepend(note);
 }
