@@ -884,3 +884,26 @@ details.browser-order .browser-order-footer>button[data-receipt]{margin-inline-s
 .browser-order .browser-order-status[data-status=preparing]{display:inline-flex;align-items:center;gap:5px;background:#61470970;color:#ffe08a;animation:none;transform:none}
 .browser-order-cancellation-info{margin-bottom:12px;overflow-wrap:anywhere;scroll-margin-top:110px}.browser-order-cancellation-info h3{display:flex;align-items:center;gap:8px;color:#ff8e98;line-height:1.4}.browser-order-cancellation-info h3 svg{flex:none}.browser-order-cancellation-info h4{font-size:14px;font-weight:750;margin:12px 0 5px;color:#fff}.browser-order-cancellation-info>h4+.browser-order-cancellation-reason{font-weight:650;color:#fff;margin-top:4px}.browser-cancel-steps{padding-left:22px;margin:6px 0;line-height:1.6}.browser-cancel-steps li{padding:3px 0}.browser-cancel-detail,.browser-cancel-inputs{margin:10px 0;border-top:1px solid #563a38;padding-top:9px}.browser-cancel-detail summary,.browser-cancel-inputs summary{cursor:pointer;color:#c7cbd0}.browser-cancel-refund{padding:10px;border:1px solid #405044;background:#14251c;border-radius:9px;margin:10px 0;line-height:1.5}.browser-cancel-refund p{margin:5px 0}.browser-cancel-actions{display:flex;flex-wrap:wrap;gap:8px}.browser-cancel-actions button{max-width:100%;white-space:normal;line-height:1.4;min-height:44px}.browser-cancel-actions small{flex-basis:100%}.browser-order-cancellation-info:focus-visible{outline:2px solid #ffd400;outline-offset:3px}@media(max-width:430px){.browser-cancel-actions button{width:100%}.browser-order-cancellation-info{padding:12px 10px}}
 .account-panel .browser-cancel-actions button{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:10px 14px;border:1px solid #e3bd28;border-radius:10px;background:#ffd400;color:#191919;font:650 13px/1.4 system-ui;cursor:pointer}.account-panel .browser-cancel-actions button svg{width:17px;height:17px;flex:none}.account-panel .browser-cancel-actions button:disabled{background:#292b2e;color:#aeb1b6;border-color:#474a50;cursor:not-allowed}.account-panel .browser-cancel-actions button:focus-visible{outline:2px solid #ffe79a;outline-offset:3px}
+
+.account-panel .browser-order-heading.is-completed {
+ align-self:center;
+}
+.account-panel .browser-order-heading.is-completed .browser-order-code {
+ color:#f1f2f4;
+ font-size:15px;
+ font-weight:750;
+}
+.account-panel .browser-order-heading.is-completed time { white-space:nowrap; }
+.browser-order-instructions .browser-order-delivery-heading {
+ display:flex;
+ align-items:center;
+ gap:8px;
+}
+.browser-order-delivery-heading::after {
+ content:"";
+ width:6px;
+ height:6px;
+ border:solid currentColor;
+ border-width:0 1.5px 1.5px 0;
+ transform:translateY(-2px) rotate(45deg);
+}
