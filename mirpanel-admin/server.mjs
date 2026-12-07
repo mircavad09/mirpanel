@@ -1771,7 +1771,7 @@ const server = http.createServer(async (request, response) => {
     if(await customerView(request,response))return;
     // The isolated customer preview runs on the admin origin too. Serve the
     // same checked-in presentation assets, without starting the customer shell.
-    if(['/cart-ready.js','/request-lifecycle.mjs','/request-recovery.js','/browser-orders.js','/browser-orders.css','/checkout-sounds.js','/top-notifications.js','/top-notifications.css','/zoom-guide.mjs','/zoom-guide.css'].includes(pathname)){
+    if(['/cart-ready.js','/request-lifecycle.mjs','/request-recovery.js','/browser-orders.js','/browser-orders.css','/order-card-presentation.mjs','/checkout-sounds.js','/top-notifications.js','/top-notifications.css','/zoom-guide.mjs','/zoom-guide.css'].includes(pathname)){
       const file=path.join(root,'..',pathname.slice(1));
       response.writeHead(200,{'Content-Type':pathname.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8','Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'});
       response.end(fs.readFileSync(file));return;

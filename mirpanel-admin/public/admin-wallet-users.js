@@ -1,5 +1,5 @@
 const el=(t,text)=>{const n=document.createElement(t);if(text!=null)n.textContent=text;return n;},money=v=>(Number(v)/100).toFixed(2)+' AZN',button=(t,fn)=>{const n=el('button',t);n.type='button';n.className='btn';n.onclick=fn;return n;};
-import {renderUserOrders} from '/admin-user-orders.js?v=unified-delivery-20261130-1';
+import {renderUserOrders} from '/admin-user-orders.js?v=profile-cards-1';
 import {staffSupportSettings,mountSupportInvite} from '/admin-staff-support.js?v=staff-profile-scope-1';
 import {renderControlsTab} from '/admin-user-controls.js?v=storefront-view-1';
 const ledgerDate=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -37,7 +37,7 @@ function activity(u,full=false,now=Date.now()){const seen=Date.parse(u.lastSeen)
 function avatar(u){const n=el('span');n.className='wu-avatar';if(u.avatarUrl){const img=el('img');img.src=u.avatarUrl;img.alt='';n.append(img);}else n.textContent=['🌙','🌟','🌿','🦁','💎','🦉','🚀','🌊'][u.avatar]||'🌙';return n;}
 function icon(kind){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');const p=document.createElementNS(svg.namespaceURI,'path');p.setAttribute('d',kind==='cart'?'M3 3h2l3 12h11l2-8H6 M9 20h.01 M18 20h.01':'M10 3h4l1 3 3 1 3 3v4l-3 1-1 3-3 3h-4l-1-3-3-1-3-3v-4l3-1 1-3 3-3Z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0');svg.append(p);return svg;}
 export async function mountUsers({root,call,alive,userFilter='all'}){
- const css=document.createElement('link');css.rel='stylesheet';css.href='/admin-wallet-users.css?v=user-orders-1';document.head.append(css);
+ const css=document.createElement('link');css.rel='stylesheet';css.href='/admin-wallet-users.css?v=profile-cards-1';document.head.append(css);
  let closed=false,page=1,q='',selected,historyPage=1,historyQ='',historyView='history';const valid=()=>!closed&&alive(),errors=el('p'),wrap=el('div'),detail=el('section'),list=el('div'),query=el('input'),pager=el('span');detail.hidden=true;query.placeholder='Ad, e-poçt və üzv ID-si';const safe=fn=>async(...a)=>{try{await fn(...a);}catch(e){errors.textContent=e.message;}};
  const prev=button('Əvvəlki',()=>{page--;load();}),next=button('Növbəti',()=>{page++;load();});
  function userRow(u,now){
