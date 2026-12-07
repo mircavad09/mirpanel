@@ -7,7 +7,7 @@ for(const engine of[chromium,webkit]){const browser=await engine.launch(engine==
  page.setDefaultTimeout(10000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));let details=0,deny=false;
  const user={id:'synthetic',name:'Sınaq Müştərisi',memberNumber:'1234',orderCount:5};
- const orders=['completed','preparing','cancelled','renewal_waiting','cancelled'].map((status,n)=>({id:'00000000-0000-4000-8000-00000000000'+n,order_code:String(1001+n),product_title:'Uzun məhsul adı — sınaq',plan_name:'3 ay',amount:10,currency:'AZN',quantity:2,status,created_at:'2026-11-22T12:00:00Z',items:[{index:0,product:'Uzun məhsul adı — sınaq',package:'3 ay',quantity:2,unitCents:500}]}));
+ const orders=['completed','preparing','cancelled','renewal_waiting','cancelled'].map((status,n)=>({id:'00000000-0000-4000-8000-00000000000'+n,order_code:String(1001+n),product_title:'Spotify Premium · Sınaq məhsulu',plan_name:'3 ay',amount:10,currency:'AZN',quantity:2,status,created_at:'2026-11-22T12:00:00Z',items:[{index:0,product:'Spotify Premium · Sınaq məhsulu',package:'3 ay',quantity:2,unitCents:500}]}));
  const customerOrders=orders.map((o,i)=>({
   id:o.id,orderCode:o.order_code,product:o.product_title,amount:o.amount,currency:o.currency,createdAt:o.created_at,status:o.status,
   paymentConfirmed:true,items:[{title:o.product_title,planName:o.plan_name,quantity:2,unitCents:500}],
@@ -17,7 +17,8 @@ for(const engine of[chromium,webkit]){const browser=await engine.launch(engine==
  for(const [i,o] of orders.entries()){
   o.presentation=orderPresentation(customerOrders[i],customerOrders[i].items);
   o.items[0].delivered=i===0?2:0;
-  o.items[0].image='/assets/logo.png';
+  o.items[0].image='/assets/spotify.png';
+  if(i===1){o.amount=customerOrders[i].amount=12;}
   if(i===1)o.items.push({product:'İkinci sınaq məhsulu',package:'1 ay',quantity:1,unitCents:200,delivered:0});
  }
  const result=o=>({...o,statusLabel:{completed:'Tamamlandı',preparing:'Təhvil gözlənilir',cancelled:'Ləğv edildi'}[o.status],customer:user,payment:{method:'MirPanel balansı',status:'Ödəniş təsdiqlənib',confirmed:true},dates:{created:o.created_at,confirmed:o.created_at,delivered:o.created_at,completed:o.status==='completed'?o.created_at:null,cancelled:o.status==='cancelled'?o.created_at:null},items:o.items.map(x=>({...x,delivered:o.status==='completed'?2:1,cancelled:o.status==='cancelled'?1:0})),customerFields:[{index:0,fields:[{label:'E-poçt',value:'buyer@example.test',sensitive:false},{label:'Məhsul şifrəsi',value:'BUYER-SECRET',sensitive:true},{label:'Oyunçu ID-si',value:'0012',sensitive:false}]}],deliveries:[{id:'delivery',line:0,quantity:1,at:o.created_at,message:'Tarixi təlimat: [https://example.test/help].\nİkinci keçid http://example.test/code, <script>window.xss=true</script>',fields:[{label:'Təhvil e-poçtu',value:'delivered@example.test',sensitive:false},{label:'Təhvil şifrəsi',value:'DELIVERED-SECRET',sensitive:true}]}],cancellation:o.status==='cancelled'?{reason:'Sınaq ləğvi [https://example.test/reset].',refundStatus:'card_pending'}:null,refundedCents:0});
@@ -27,7 +28,7 @@ for(const engine of[chromium,webkit]){const browser=await engine.launch(engine==
   if(p==='/api/payments/my-orders')return route.fulfill({json:{orders:customerOrders,accountId:user.id}});
   if(p.endsWith('/inputs'))return route.fulfill({json:{orderId:p.split('/').at(-2),accountId:user.id,lines:[]}});
   if(p.startsWith('/api/')){if(!p.startsWith('/api/admin/community/'))return route.fulfill({json:{}});}
-  if(p==='/assets/logo.png')return route.fulfill({path:'assets/logo.png'});
+  if(p==='/assets/spotify.png')return route.fulfill({path:'assets/spotify.png'});
   if(['/browser-orders.js','/order-card-presentation.mjs','/top-notifications.js','/top-notifications.css','/checkout-sounds.js'].includes(p))return route.fulfill({path:p.slice(1),contentType:p.endsWith('.css')?'text/css':'text/javascript'});
   if(p.startsWith('/api/admin/community/')){
    if(p.endsWith('/users'))return route.fulfill({json:{users:[{...user,balanceCents:100,spentCents:500}],total:1}});
@@ -38,6 +39,7 @@ for(const engine of[chromium,webkit]){const browser=await engine.launch(engine==
   return route.fulfill({path:p.startsWith('/community-assets/')?'mirpanel-admin/community/public/'+p.slice(18):'mirpanel-admin/public'+p,contentType:p.endsWith('.css')?'text/css':'text/javascript'});
  };
  await page.route(base+'/**',fixture);
+ await page.route('https://mirpanel.com/assets/spotify.png',r=>r.fulfill({path:'assets/spotify.png'}));
  await page.goto(base);await page.locator('.wu-identity').click();await page.locator('[data-user-tab=orders]').click();
  const comparison=await browser.newPage({viewport:{width,height:900}});
  await comparison.route(base+'/**',fixture);
@@ -71,7 +73,7 @@ for(const engine of[chromium,webkit]){const browser=await engine.launch(engine==
   await d.getByRole('button',{name:'← Sifarişlərə qayıt'}).click();await page.locator('dialog').waitFor({state:'detached'});assert.equal(await page.locator('dialog').count(),0,'dialog closes');
   await card.locator('summary').click();assert.equal(await card.getAttribute('open'),null);
  }
- await page.locator('[data-order-search]').fill('Uzun məhsul');assert.equal(await page.locator('.wu-profile-order').count(),5);
+ await page.locator('[data-order-search]').fill('Spotify');assert.equal(await page.locator('.wu-profile-order').count(),5);
  await page.locator('[data-order-search]').fill('1002');
  await page.locator('[data-order-status]').selectOption('Tamamlanıb');assert.equal(await page.locator('.wu-profile-order').count(),0);
  await page.locator('[data-order-status]').selectOption('Hazırlanır');await page.locator('.wu-profile-order-head').click();await page.getByRole('button',{name:'Sifariş detalları'}).click();await page.getByRole('dialog').getByRole('heading',{name:'Sifariş və ödəniş',exact:true}).waitFor();await page.keyboard.press('Escape');await page.locator('dialog').waitFor({state:'detached'});assert.equal(await page.locator('[data-order-search]').inputValue(),'1002');assert.equal(await page.locator('[data-order-status]').inputValue(),'Hazırlanır');

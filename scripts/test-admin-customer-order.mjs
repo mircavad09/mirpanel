@@ -31,6 +31,11 @@ try{
  eq((await adminCustomerOrder(pool,security,'a',cancelled)).refundedCents,0);eq((await adminCustomerOrder(pool,security,'a',partialCancel)).refundedCents,500);
  const multiple=await adminCustomerOrder(pool,security,'a',multi);eq(multiple.items.map(x=>[x.package,x.quantity,x.delivered]),[['Tarixi paket',2,2],['3 ay',1,1]]);
  const directory=await adminDirectory(pool,{total:async()=>0,config:async()=>({tiers:[]})},{id:'a'});assert(!JSON.stringify(directory).includes('SYNTHETIC'));checks++;assert(!JSON.stringify(directory).includes('detailsCipher'));checks++;
+ const cards=new Map(directory.orders.map(order=>[order.id,order]));
+ eq(cards.get(waiting).presentation.label,'Hazırlanır');
+ eq(cards.get(completed).presentation.label,'Tamamlanıb');
+ eq(cards.get(cancelled).presentation.label,'Ləğv edildi');
+ eq(cards.get(multi).items.map(line=>line.delivered),[2,1]);
  // Changing current catalogue/stock must not modify any old snapshot output.
  f.catalog.products[0].title='Yeni məhsul adı';f.catalog.products[0].plans[0].label='Yeni paket';eq((await adminCustomerOrder(pool,security,'a',completed)).items[0].product,'Tarixi məhsul');
  await assert.rejects(adminCustomerOrder(pool,security,'b',completed),{status:404});checks++;

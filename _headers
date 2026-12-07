@@ -207,3 +207,7 @@
 
 /customer-footer.css
   Cache-Control: no-cache, must-revalidate
+
+/order-card-presentation.mjs
+  Content-Type: text/javascript; charset=utf-8
+  Cache-Control: no-cache, must-revalidate
