@@ -96,7 +96,7 @@ try{
  eq((await readEpointPayment(pool,'a',held.id)).status,'success');eq((await pool.query('select count(*)::int n from customer_order_deliveries where order_id=$1',[held.orderId])).rows[0].n,0);eq(await balance(),1500);
  await assert.rejects(pool.query("insert into customer_order_deliveries(id,order_id,line_index,quantity,message_cipher,actor) values($1,$2,0,1,'synthetic','test:auto')",[id(),held.orderId]),/FULFILLMENT_ON_HOLD/);checks++;
  await assert.rejects(shop.checkout(req,owner,{items:[{...ordinary,productId:'zero'}],mode:'epoint',epointMethod:'birbank',requestId:id(),consentAccepted:true}),{status:409});checks++;
- await pool.query("update shop_checkouts set created_at=now()-interval '1 minute'");
+ await pool.query("update shop_checkouts set created_at=now()-interval '1 minute',submitted_at=case when submitted_at is not null then now()-interval '1 minute' end");
  const count=Number((await pool.query('select count(*) n from epoint_purchases')).rows[0].n);
  let starts=0,startId,apiStatus='new',apiCode=null;const apiShop=createShop({context:async r=>({pool,user:r.user}),catalog:async()=>f.catalog,snapshot:()=>f.rpc('inventory_snapshot'),store:f.store,config,epointTransport:async url=>{
   if(url.endsWith('/wallet/status'))return Response.json({'10':'Birbank'});if(url.endsWith('/get-status'))return Response.json({status:apiStatus,code:apiCode||(apiStatus==='error'?'canceled':apiStatus==='success'?'succeeded':null),amount:5,transaction:'synthetic_api_tx',order_id:'mp_ep_'+startId});starts++;

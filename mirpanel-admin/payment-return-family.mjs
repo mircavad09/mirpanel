@@ -1,0 +1,36 @@
+// Call the write guards while holding the same transaction lock as settlement.
+export function previousPaymentPending(id){
+ return Object.assign(Error('Əvvəlki ödəniş yoxlanılır. İkinci ödəniş yaradılmadı.'),{status:409,code:'PAYMENT_PREVIOUS_PENDING',paymentRef:id});
+}
+
+export async function walletWinner(c,user,id){
+ return (await c.query(`select w.* from mirpanel_community.shop_checkouts w
+  join mirpanel_community.epoint_checkout_requests previous on previous.id::text=w.input->>'previousPayment'
+  join mirpanel_community.epoint_checkout_requests current on coalesce(current.attempt_family,current.id)=coalesce(previous.attempt_family,previous.id)
+  join public.payment_orders o on o.id=w.order_id and o.payment_confirmed is true
+  where current.id=$2 and previous.user_id=$1 and current.user_id=$1 and w.user_id=$1 and w.mode='wallet' and w.state='submitted'
+  order by w.created_at limit 1`,[user,id])).rows[0];
+}
+
+export async function bankAttempts(c,user,items,previous){
+ const installed=(await c.query("select to_regclass('mirpanel_community.epoint_purchases') present")).rows[0].present;
+ if(!installed)return [];
+ return (await c.query(`select g.*,p.paid_at,q.state bank_state,q.result_status,q.candidate_transaction
+  from mirpanel_community.shop_checkouts g join mirpanel_community.epoint_purchases p on p.id=g.id
+  left join mirpanel_community.epoint_checkout_requests q on q.id=g.id
+  where g.user_id=$1 and g.input->'items'=$2::jsonb
+  and (g.id=$3 or p.paid_at>now()-interval '10 minutes'
+   or p.paid_at is null and (q.result_status is null or q.result_status not in ('failed','error','returned'))
+   or g.created_at>now()-interval '10 minutes')
+  order by (g.id=$3) desc nulls last,g.created_at desc`,[user,JSON.stringify(items),previous||null])).rows;
+}
+
+export const bankAttemptTerminal=row=>['failed','error','returned'].includes(row.result_status)||
+ row.bank_state==='declined'&&!row.candidate_transaction;
+
+export async function recentWalletWinner(c,user,items){
+ return (await c.query(`select w.* from mirpanel_community.shop_checkouts w join public.payment_orders o on o.id=w.order_id
+  where w.user_id=$1 and w.input->'items'=$2::jsonb and w.mode='wallet' and w.state='submitted'
+  and not (w.input ? 'giftRecipient' or w.input ? 'tokenCount') and o.payment_confirmed is true
+  and w.submitted_at>clock_timestamp()-interval '10 seconds' order by w.submitted_at desc limit 1`,[user,JSON.stringify(items)])).rows[0];
+}

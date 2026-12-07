@@ -1,6 +1,7 @@
 import {requireCheckoutAccount} from './checkout-account.mjs';
 import {deliveryLines,deliveryRecords} from './community/order-delivery.mjs';
 import {ensureBalanceNumbers} from './balance-operation-numbers.mjs';
+import {walletWinner} from './payment-return-family.mjs';
 import {createHash} from 'node:crypto';
 import {registerEpointWalletIntent} from './epoint-result.mjs';
 import {parseTopupCents,topupAmountText,TOPUP_MIN_CENTS,TOPUP_MAX_CENTS} from './community/public/topup-amount.js';
@@ -192,6 +193,9 @@ export async function readEpointCheckout(pool,user,id){
  if(row.purpose==='purchase'){
   const p=(await pool.query(`select p.*,o.order_code,o.payment_confirmed,coalesce((o.checkout_snapshot->'epointPayment'->>'fulfillmentHold')::boolean,false) fulfillment_hold from mirpanel_community.epoint_purchases p join public.payment_orders o on o.id=p.order_id where p.id=$1 and p.user_id=$2`,[id,user])).rows[0];
   if(!p)throw fail(503,'Sifariş ödənişi yoxlanmadı.');
+  const wallet=await walletWinner(pool,user,p.id);
+  if(wallet){const winner=(await pool.query('select order_code from public.payment_orders where id=$1',[wallet.order_id])).rows[0];
+   return {status:'success',purpose:'purchase',checkoutId:id,walletCheckoutId:wallet.id,cents:Number(wallet.total_cents),orderId:wallet.order_id,orderCode:winner.order_code,deliveryStatus:'preparing'};}
   if(!p.paid_at){const winner=(await pool.query('select p.id from mirpanel_community.epoint_purchases p join mirpanel_community.epoint_checkout_requests q on q.id=p.id where coalesce(q.attempt_family,q.id)=(select coalesce(attempt_family,id) from mirpanel_community.epoint_checkout_requests where id=$1) and p.paid_at is not null and p.user_id=$2 order by p.paid_at,p.id limit 1',[id,user])).rows[0];if(winner)return {...await readEpointCheckout(pool,user,winner.id),settledCheckoutId:winner.id};}
 
   const records=await deliveryRecords(pool,[p.order_id]);
