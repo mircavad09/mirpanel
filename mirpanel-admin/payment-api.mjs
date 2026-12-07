@@ -365,7 +365,9 @@ export function createPaymentSystem(options) {
       if(!safeUuid(orderInputs[1]))throw Object.assign(Error('Sifariş tapılmadı.'),{status:404});
       if(request.headers['sec-fetch-site']==='cross-site')throw Object.assign(Error('Sorğunun mənbəyi icazəli deyil.'),{status:403});
       await publicRate(request,'account-order-inputs',60,30);
-      publicJson(request,response,200,await accountOrders.inputs(request,orderInputs[1]));return true;
+      const key=url.searchParams.get('field'),line=url.searchParams.get('line');
+      if((key!==null||line!==null)&&(!/^\d{1,2}$/.test(line||'')||!/^[-_A-Za-z0-9]{1,100}$/.test(key||'')))throw Object.assign(Error('Sahə düzgün deyil.'),{status:400});
+      publicJson(request,response,200,await accountOrders.inputs(request,orderInputs[1],key?{line:Number(line),key}:null));return true;
     }
     const codes=url.pathname.match(/^\/api\/payments\/my-orders\/codes(?:\/([0-9a-f-]{36}))?$/);
     if(request.method==='GET'&&codes){publicJson(request,response,200,await accountOrders.codes(request,codes[1]));return true;}

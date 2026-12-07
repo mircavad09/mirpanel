@@ -115,7 +115,7 @@ try{
    await card.getByText('Yoxlanılır',{exact:true}).waitFor();assert.equal(await card.getAttribute('open'),'');
    const expiry=card.locator('.browser-order-expiry');
    assert.equal(await expiry.count(),0);
-   assert.equal(await card.getByText('Alınmış hesablar',{exact:true}).count(),0);
+   assert.equal(await card.getByText('Hesab məlumatlarınız',{exact:true}).count(),0);
    await card.locator('summary').click();assert.equal(await card.getAttribute('open'),null);
    assert.equal(await page.evaluate(()=>Number(sessionStorage.getItem('played'))),0);
    status='preparing';await card.locator('[data-status="preparing"]').waitFor();
@@ -156,7 +156,7 @@ try{
    const out=path.resolve('../../outputs/order-guide');fs.mkdirSync(out,{recursive:true});
    if(width!==320)await page.screenshot({path:path.join(out,width<600?'telimat-mobil.png':'telimat-desktop.png')});
    await guide.getByRole('button',{name:'Bağla',exact:true}).click();await guide.waitFor({state:'hidden'});
-   await card.getByRole('heading',{name:'Alınmış hesablar'}).first().waitFor();
+   await card.getByRole('heading',{name:'Hesab məlumatlarınız'}).first().waitFor();
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
    const fresh=card.locator('[data-delivery="'+delivery+'"]'),legacyCard=card.locator('[data-delivery="'+legacy+'"]');
    assert.equal(await card.getByRole('button',{name:'Gizlət',exact:true}).count(),0);
@@ -177,7 +177,7 @@ try{
     if(label)await expiry.getByText(label,{exact:true}).waitFor();else assert.equal(await expiry.count(),0);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
    }
-   expiresOn='2026-12-09';status='rejected';await page.reload();await card.locator('[data-status="rejected"]').waitFor();assert.equal(await card.getByText('Alınmış hesablar',{exact:true}).count(),0);assert.equal(await expiry.count(),0);
+   expiresOn='2026-12-09';status='rejected';await page.reload();await card.locator('[data-status="rejected"]').waitFor();assert.equal(await card.getByText('Hesab məlumatlarınız',{exact:true}).count(),0);assert.equal(await expiry.count(),0);
    await page.goto(origin+'/profil?tab=codes');await page.getByRole('heading',{name:'CapCut Pro'}).waitFor();
    const cap=page.locator('.codes-card').filter({hasText:'CapCut Pro'}),netflix=page.locator('.codes-card').filter({hasText:'Netflix Şəxsi'}),search=page.getByRole('searchbox');
    assert.equal(await page.locator('.codes-count').textContent(),'2 ədəd');
@@ -199,7 +199,7 @@ try{
    if(process.env.MIRPANEL_ORDER_SCREENSHOTS&&width!==320){
     preview=true;status='completed';
     await page.goto(origin+'/profil?tab=orders');
-    await card.getByRole('heading',{name:'Alınmış hesablar'}).first().waitFor();
+    await card.getByRole('heading',{name:'Hesab məlumatlarınız'}).first().waitFor();
     await card.locator('pre').first().waitFor();
     await card.locator('summary img').evaluate(async img=>img.decode());
     const output=process.env.MIRPANEL_ORDER_SCREENSHOTS;fs.mkdirSync(output,{recursive:true});
@@ -208,12 +208,12 @@ try{
    }
    autoDelivered=true;status='completed';
    await page.goto(origin+'/profil?tab=orders&order=9180');
-   await card.getByRole('heading',{name:'Alınmış hesablar'}).first().waitFor();
+   await card.getByRole('heading',{name:'Hesab məlumatlarınız'}).first().waitFor();
    await card.locator('pre').first().waitFor();
    status='preparing';
    await page.goto(origin+'/profil?tab=orders&order=9180');
    await card.locator('pre:visible').first().waitFor();
-   assert.equal(await card.locator('.browser-order-line').first().getByRole('heading',{name:'Alınmış hesablar'}).isVisible(),true);
+   assert.equal(await card.locator('.browser-order-line').first().getByRole('heading',{name:'Hesab məlumatlarınız'}).isVisible(),true);
    assert.equal(await card.locator('.browser-order-line').nth(1).locator('pre').count(),0);
    status='completed';
    newerStatus='preparing';

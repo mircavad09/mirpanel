@@ -1,7 +1,7 @@
-const mask='••••••••';
 const secret=/pass(word|code)?|şifrə|sifr[eə]|parol|pin|code|kod|secret|token|otp|cvv|cvc|credential/i;
+const unsafe=/otp|cvv|cvc|token|kart|card|secret|credential|mirpanel/i;
 // Only the schema and values saved together on this order line are evidence.
-export function customerOrderInputs(order,security){
+export function customerOrderInputs(order,security,reveal=null){
  const snapshot=order.checkout_snapshot||{};
  const items=snapshot.cartVersion===2&&Array.isArray(snapshot.items)?snapshot.items:[snapshot];
  return items.map((item,index)=>{
@@ -16,7 +16,11 @@ export function customerOrderInputs(order,security){
     seen.add(def.key);
     const label=typeof def.label==='string'&&def.label.trim()?def.label:def.key;
     const sensitive=!!(def.sensitive||Number(def.digits)>0||['password','pin','secret'].includes(String(def.type).toLowerCase())||secret.test(def.key+' '+label));
-    fields.push({label,sensitive,value:sensitive?mask:value});
+    const name=def.key+' '+label;
+    const kind=!unsafe.test(name)&&!(/email|e-poçt/i.test(name))?(def.type==='password'||/password|şifrə|parol/i.test(name)?'password':/pin|room.code|otaq.{0,8}kod/i.test(name)?'pin':null):null;
+    if(reveal){
+     if(reveal.line===index&&reveal.key===def.key&&kind&&sensitive)fields.push({label,key:def.key,kind,sensitive,value});
+    }else fields.push(sensitive?{label,sensitive,...(kind?{kind,key:def.key}:{})}:{label,sensitive,value});
    }
    return {index,fields,unavailable:false};
   }catch{return {index,fields:[],unavailable:true};}

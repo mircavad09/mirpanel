@@ -488,12 +488,12 @@ function netflixScreen(animation,create){
    const fullyCancelled=o.cancellation?.full===true||['cancelled','rejected'].includes(o.status);
    const cancelledNote=cancelled&&!(fullyCancelled&&items.length===1)?'<p>'+esc(cancelled)+' ədəd ləğv edildi.</p>':'';
    const emptyMessage=presentation.simple?'Təhvil məlumatı hazır olduqda burada görünəcək.':(o.payment?.preventRepeat||['failed','cancelled','returned','abandoned'].includes(o.payment?.state))?esc(o.payment.label):fullyCancelled?'Sifarişiniz ləğv edildi.':cancelled?'Bu məhsulun təhvil verilməyən hissəsi ləğv edildi.':'Təhvil məlumatı hazır olduqda burada görünəcək.';
-   return '<section class="browser-order-line" data-order-line="'+i+'"><div class="browser-order-line-main"><div class="browser-order-item-info"><h2>'+esc(x.title)+'</h2>'+progress+'<div class="browser-order-line-meta"><span>'+esc(x.planName)+esc(extraDuration)+'</span>'+(x.warranty?'<small class="browser-order-warranty">'+esc(x.warranty)+'</small>':'')+'<strong class="browser-order-unit">'+esc(qty)+' × '+(unit==null?'—':esc(money(unit)))+'</strong></div>'+playerInfo(x.player)+'</div><div class="browser-order-line-buttons"><button type="button" data-order-info="'+i+'" aria-haspopup="dialog" aria-expanded="false" class="order-guide-button">'+docIcon+'<span>Təlimat</span></button>'+(o.status==='renewal_waiting'?'':x.openRenewalOrderCode?'<a data-native-navigation href="'+esc((window.MirpanelPreview?location.pathname:'/profil')+'?tab=sifarislerim&order='+encodeURIComponent(x.openRenewalOrderCode))+'">Müraciətə bax</a>':o.payment?.preventRepeat?(o.payment.resumeUrl?'<a data-native-navigation href="'+esc(o.payment.resumeUrl)+'">Ödənişə davam et</a>':'<button type="button" data-check-payment>Vəziyyəti yoxla</button>'):'<button type="button" data-buy-again="'+i+'"'+(!x.repeat?' disabled title="Bu paket hazırda satışda deyil"':'')+'>'+repeatIcon+'Yenidən al</button>')+'</div></div>'+cancelledNote+'<section class="browser-order-submitted" data-customer-inputs hidden></section>'+(delivered?expiryBar(x.expiresOn):'')+'<div class="browser-order-instructions" hidden>'+(delivered?'<h3>Alınmış hesablar</h3>'+delivered:fullyCancelled?'':'<p>'+emptyMessage+'</p>')+'<span role="status" data-line-feedback></span></div></section>';
+   return '<section class="browser-order-line" data-order-line="'+i+'"><div class="browser-order-line-main"><div class="browser-order-item-info"><h2>'+esc(x.title)+'</h2>'+progress+'<div class="browser-order-line-meta"><span>'+esc(x.planName)+esc(extraDuration)+'</span>'+(x.warranty?'<small class="browser-order-warranty">'+esc(x.warranty)+'</small>':'')+'<strong class="browser-order-unit">'+esc(qty)+' × '+(unit==null?'—':esc(money(unit)))+'</strong></div>'+playerInfo(x.player)+'</div><div class="browser-order-line-buttons"><button type="button" data-order-info="'+i+'" aria-haspopup="dialog" aria-expanded="false" class="order-guide-button">'+docIcon+'<span>Təlimat</span></button>'+(o.status==='renewal_waiting'?'':x.openRenewalOrderCode?'<a data-native-navigation href="'+esc((window.MirpanelPreview?location.pathname:'/profil')+'?tab=sifarislerim&order='+encodeURIComponent(x.openRenewalOrderCode))+'">Müraciətə bax</a>':o.payment?.preventRepeat?(o.payment.resumeUrl?'<a data-native-navigation href="'+esc(o.payment.resumeUrl)+'">Ödənişə davam et</a>':'<button type="button" data-check-payment>Vəziyyəti yoxla</button>'):'<button type="button" data-buy-again="'+i+'"'+(!x.repeat?' disabled title="Bu paket hazırda satışda deyil"':'')+'>'+repeatIcon+'Yenidən al</button>')+'</div></div>'+cancelledNote+'<section class="browser-order-submitted" data-customer-inputs hidden></section>'+(delivered?expiryBar(x.expiresOn):'')+'<div class="browser-order-instructions" hidden>'+(delivered?'<h3 class="browser-order-delivery-heading">Hesab məlumatlarınız</h3>'+delivered:fullyCancelled?'':'<p>'+emptyMessage+'</p>')+'<span role="status" data-line-feedback></span></div></section>';
   }).join('');
   const total=o.amount==null?'—':esc(money(o.amount));
   const documentSection=o.documentAvailable?'<section class="order-document-section" data-order-document><div class="order-document-actions"><a data-native-navigation class="order-document-download" href="/api/payments/my-orders/'+encodeURIComponent(o.id)+'/document.pdf" download="MirPanel-sifaris-'+String(o.orderCode).replace(/[^a-zA-Z0-9-]/g,'')+'.pdf">'+downloadIcon+'<span>Sənəd (PDF)</span></a></div><details class="order-document-accepted"><summary>'+docIcon+'<span>Sifarişdən əvvəl qəbul etdiklərim</span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><div class="order-document-content" aria-live="polite"></div></details></section>':'';
   const summaryStatus=presentation.state,summaryLabel=presentation.label;
-  return '<details class="browser-order" data-order-id="'+esc(o.id)+'" data-order-code="'+esc(o.orderCode)+'"><summary class="browser-order-header">'+photos(o,items)+'<div class="browser-order-heading"><div class="browser-order-meta"><span class="browser-order-status" data-status="'+esc(summaryStatus)+'">'+(summaryStatus==='completed'?completedIcon:presentation.simple?'<span class="order-preparing-icon" aria-hidden="true">⏳</span> ':'')+esc(summaryLabel)+'</span><span class="browser-order-code">№ '+esc(o.orderCode)+'</span><time>'+esc(date(o.createdAt))+'</time></div><strong>'+esc(o.product)+'</strong></div><strong class="browser-order-price">'+total+'</strong><svg class="browser-order-arrow" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary><div class="browser-order-items">'+cancellationInfo(o)+(o.status==='renewal_waiting'?'<div class="browser-renewal-waiting" role="status">'+esc('Yeniləmə ödənişi qəbul edilib. Mövcud abunəliyiniz bitəndə icraya yönləndiriləcək')+'</div>':'')+rows+'</div><div class="browser-order-actions browser-order-footer"><div class="browser-order-total"><span>Cəmi</span><strong class="browser-order-price">'+total+'</strong></div>'+(o.receiptAvailable?'<button type="button" data-receipt="'+esc(o.id)+'">Qəbzə bax</button>':'')+'</div>'+documentSection+'</details>';
+  return '<details class="browser-order" data-order-id="'+esc(o.id)+'" data-order-code="'+esc(o.orderCode)+'"><summary class="browser-order-header">'+photos(o,items)+'<div class="browser-order-heading'+(summaryStatus==='completed'?' is-completed':'')+'"><div class="browser-order-meta"><span class="browser-order-status" data-status="'+esc(summaryStatus)+'">'+(summaryStatus==='completed'?completedIcon:presentation.simple?'<span class="order-preparing-icon" aria-hidden="true">⏳</span> ':'')+esc(summaryLabel)+'</span><span class="browser-order-code">'+(summaryStatus==='completed'?'Sifariş №':'№ ')+esc(o.orderCode)+'</span><time>'+esc(date(o.createdAt))+'</time></div>'+(summaryStatus==='completed'?'':'<strong>'+esc(o.product)+'</strong>')+'</div><strong class="browser-order-price">'+total+'</strong><svg class="browser-order-arrow" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary><div class="browser-order-items">'+cancellationInfo(o)+(o.status==='renewal_waiting'?'<div class="browser-renewal-waiting" role="status">'+esc('Yeniləmə ödənişi qəbul edilib. Mövcud abunəliyiniz bitəndə icraya yönləndiriləcək')+'</div>':'')+rows+'</div><div class="browser-order-actions browser-order-footer"><div class="browser-order-total"><span>Cəmi</span><strong class="browser-order-price">'+total+'</strong></div>'+(o.receiptAvailable?'<button type="button" data-receipt="'+esc(o.id)+'">Qəbzə bax</button>':'')+'</div>'+documentSection+'</details>';
  }
 
  root.addEventListener('error',e=>{const img=e.target;if(!img.matches?.('.browser-order-image img'))return;const fallback=img.dataset.imageFallback;delete img.dataset.imageFallback;if(fallback)img.src=fallback;else img.remove();},{capture:true,signal:life.signal});
@@ -610,9 +610,27 @@ function netflixScreen(animation,create){
     const heading=document.createElement('h3');heading.textContent='Sifarişdə təqdim etdiyiniz məlumatlar';
     const list=document.createElement('dl');
     for(const field of line.fields){
-     if(typeof field.label!=='string'||typeof field.value!=='string'||!field.value)continue;
+     if(typeof field.label!=='string'||(!field.sensitive&&(typeof field.value!=='string'||!field.value)))continue;
      const row=document.createElement('div'),label=document.createElement('dt'),value=document.createElement('dd');
-     label.textContent=field.label;value.textContent=field.sensitive?'••••••••':field.value;
+     label.textContent=field.label;
+     if(field.sensitive&&field.kind&&field.key){
+      const toggle=document.createElement('button'),shown=document.createElement('span');
+      toggle.type='button';toggle.textContent=field.kind==='pin'?'PIN-i göstər':'Şifrəni göstər';
+      toggle.setAttribute('aria-expanded','false');shown.hidden=true;
+      toggle.onclick=async()=>{
+       if(!shown.hidden){shown.hidden=true;shown.textContent='';toggle.setAttribute('aria-expanded','false');toggle.textContent=field.kind==='pin'?'PIN-i göstər':'Şifrəni göstər';return;}
+       toggle.disabled=true;toggle.removeAttribute('title');
+       try{
+        const result=await api('my-orders/'+encodeURIComponent(order.dataset.orderId)+'/inputs?line='+line.index+'&field='+encodeURIComponent(field.key));
+        if(!active()||result.orderId!==order.dataset.orderId||result.accountId!==accountId)return;
+        const reveal=result.lines?.find(x=>x.index===line.index)?.fields?.find(x=>x.key===field.key);
+        if(typeof reveal?.value!=='string'||!reveal.value)throw Error();
+        shown.textContent=reveal.value;shown.hidden=false;toggle.setAttribute('aria-expanded','true');toggle.textContent=field.kind==='pin'?'PIN-i gizlət':'Şifrəni gizlət';
+       }catch{if(active())toggle.title='Məlumat alınmadı. Yenidən cəhd edin.';}
+       finally{if(active())toggle.disabled=false;}
+      };
+      value.append(toggle,shown);
+     }else value.textContent=field.sensitive?'Saxlanılıb':field.value;
      row.append(label,value);list.append(row);
     }
     if(list.childElementCount){box.replaceChildren(heading,list);box.hidden=false;}
@@ -645,26 +663,54 @@ function netflixScreen(animation,create){
  root.addEventListener('toggle',e=>{
   if(!e.target.matches?.('[data-order-id]')||!e.target.isConnected)return;
   if(e.target.open){for(const other of root.querySelectorAll('[data-order-id][open]'))if(other!==e.target)other.open=false;expandedOrders.clear();expandedOrders.add(e.target.dataset.orderId);showAccounts(e.target);}
-  else{expandedOrders.delete(e.target.dataset.orderId);clearCustomerInputs(e.target);}
+  else{expandedOrders.delete(e.target.dataset.orderId);clearCustomerInputs(e.target);
+   for(const toggle of e.target.querySelectorAll('[data-secret-reveal][aria-expanded="true"]'))toggle.click();
+  }
  },{capture:true,signal:life.signal});
  function renderDelivery(box,d){
   const status=box.querySelector('[data-delivery-status]');
   if(JSON.stringify(deliveryData.get(box)?.d)===JSON.stringify(d)){status.replaceChildren();return;}
   const rows=[['email','E-poçt'],['password','Şifrə']].filter(([key])=>typeof d[key]==='string'&&d[key]);
-   box.querySelector('.browser-delivery-credentials').innerHTML=rows.map(([key,label])=>'<div><span>'+label+'</span><strong>'+esc(d[key])+'</strong><button type="button" data-copy-delivery-field="'+key+'" aria-label="'+label+' kopyala">'+copyIcon+'</button></div>').join('');
+   const inputs=box.querySelector('.browser-delivery-credentials');
+   function revealValue(target,key,label){
+    const toggle=document.createElement('button'),shown=document.createElement('strong');
+    toggle.type='button';toggle.dataset.secretReveal='';toggle.textContent=label;toggle.setAttribute('aria-expanded','false');shown.hidden=true;
+    toggle.onclick=()=>{const open=shown.hidden;shown.hidden=!open;shown.textContent=open?key:'';toggle.setAttribute('aria-expanded',String(open));};
+    target.append(toggle,shown);
+   }
+   inputs.replaceChildren();
+   for(const [key,label] of rows){
+    const row=document.createElement('div'),title=document.createElement('span');title.textContent=label;row.append(title);
+    if(key==='password'){const cell=document.createElement('div');revealValue(cell,d[key],'Şifrəni göstər');row.append(cell);}
+    else{const email=document.createElement('strong');email.textContent=d[key];row.append(email);}
+    const copy=document.createElement('button');copy.type='button';copy.dataset.copyDeliveryField=key;copy.setAttribute('aria-label',label+' kopyala');copy.innerHTML=copyIcon;row.append(copy);inputs.append(row);
+   }
    const voucher=d.kind==='voucher',structured=voucher&&Array.isArray(d.codes)&&d.codes.length>0;
    box.classList.toggle('browser-voucher-delivery',voucher);
-   const heading=box.closest('.browser-order-instructions')?.querySelector('h3');if(heading)heading.textContent=voucher?'Alınmış kodlar':'Alınmış hesablar';
+   const heading=box.closest('.browser-order-instructions')?.querySelector('h3');if(heading){
+    heading.textContent=voucher?'Alınmış kodlar':'Hesab məlumatlarınız';
+    heading.classList.toggle('browser-order-delivery-heading',!voucher);
+   }
    if(structured)box.querySelector('.browser-delivery-credentials').innerHTML=d.codes.map((code,i)=>'<div class="browser-voucher-code"><span>Kod</span><strong>'+esc(code)+'</strong><button type="button" data-copy-delivery-code="'+i+'" aria-label="Kod '+(i+1)+' kopyala">'+copyIcon+'</button></div>').join('');
    if(d.netflixRoom){
     const room=document.createElement('div');room.className='browser-netflix-room';
     for(const [label,value] of [['Otaq adı',d.netflixRoom.name],['Otaq kodu',d.netflixRoom.code]]){
      const cell=document.createElement('div'),title=document.createElement('span'),text=document.createElement('strong');
-     title.textContent=label;text.textContent=value;cell.append(title,text);room.append(cell);
+     title.textContent=label;cell.append(title);
+     if(label==='Otaq kodu')revealValue(cell,value,'PIN-i göstər');
+     else{text.textContent=value;cell.append(text);}
+     room.append(cell);
     }
     box.querySelector('.browser-delivery-credentials').append(room);
    }
-   const pre=box.querySelector('pre');renderDeliveryMessage(pre,structured?d.instructions||'':d.text);pre.hidden=structured&&!d.instructions;pre.setAttribute('aria-label',structured?'Təlimat':'Təhvil məlumatları');
+   const pre=box.querySelector('pre');
+   const message=d.text.split(/\r?\n/).filter(line=>{
+    const field=/^\s*(şifrə|password|parol|otaq kodu|pin)\s*:\s*(.*?)\s*$/iu.exec(line);
+    if(!field)return true;
+    const stored=/^(otaq kodu|pin)$/iu.test(field[1])?d.netflixRoom?.code:d.password;
+    return !stored||stored!==field[2];
+   }).join('\n');
+   renderDeliveryMessage(pre,structured?d.instructions||'':message);pre.hidden=structured&&!d.instructions;pre.setAttribute('aria-label',structured?'Təlimat':'Təhvil məlumatları');
    box.querySelector('[data-copy-delivery]').hidden=structured;
    deliveryData.set(box,{d,rows});box.querySelector('[data-copy-delivery]').disabled=false;status.replaceChildren();box.classList.remove('browser-delivery-pending');box.removeAttribute('aria-busy');
  }

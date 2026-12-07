@@ -98,12 +98,12 @@ try {
    await choose.click();
    await modal.getByRole('heading',{name:'Netflix Şəxsi · Yeniləmə'}).waitFor();
    assert.equal((await shop.listDrafts(account,owner)).items.length,0);
-   const form=modal.locator('form'),pin=form.locator('input[type="password"]');
+   const form=modal.locator('form'),pin=form.locator('input[inputmode="numeric"]');
    await form.getByRole('button',{name:'Davam et',exact:true}).click();
    assert.equal((await shop.listDrafts(account,owner)).items.length,0);
    await form.getByRole('textbox',{name:'Otağın adı'}).fill('Sınaq otağı');
    await pin.fill('0012');
-   await photo('2-maska-forma',modal);
+   assert.equal(await pin.inputValue(),'0012');assert.equal(await pin.getAttribute('type'),'text');await photo('2-forma',modal);
    await form.getByRole('button',{name:'Davam et',exact:true}).evaluate(n=>{n.click();n.click();});
    const drawer=page.locator('.mir-cart-drawer');
    await drawer.getByText('Yeniləmə',{exact:true}).waitFor();await photo('3-sebet',drawer);

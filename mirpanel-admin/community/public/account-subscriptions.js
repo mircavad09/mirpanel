@@ -1,4 +1,4 @@
-import {openSubscriptionPicker} from './subscription-picker.js?v=netflix-renewal-20261207';
+import {openSubscriptionPicker} from './subscription-picker.js?v=product-credentials-1';
 const svgPaths={
  calendar:'M4 5h16v16H4z M8 3v4m8-4v4M4 10h16M8 15h2m4 0h2',
  wallet:'M20 8V6a2 2 0 0 0-2-2H6a3 3 0 0 0 0 6h14v10H6a3 3 0 0 1-3-3V7m17 5h-4v4h4m-3-2h.01',

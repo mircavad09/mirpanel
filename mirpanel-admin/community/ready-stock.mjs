@@ -1,6 +1,7 @@
 import {epinbyPlan} from '../../epinby-product.mjs';
 import {saveReadyDeliverySettings} from './ready-stock-availability.mjs';
 import {readyAccountList,manageReadyAccount,freeManagementClause} from './ready-stock-management.mjs';
+import {retryRenewalSheet} from './netflix-renewal-sheet.mjs';
 import {sheetCustomerIdStates,retrySheetCustomerId,retrySheetRoom} from './netflix-sheet-customer-id.mjs';
 import {updateRoomPassword} from './netflix-room-password.mjs';
 import {assignedStock} from './assigned-stock.mjs';
@@ -72,7 +73,8 @@ export async function saveReadyStock(pool,security,secret,catalog,actor,input){
  if(input?.netflixRoomCards)return saveNetflixRoomCards(pool,security,secret,actor,input.netflixRoomCards);
  if(input?.netflixRoomDelete)return deleteNetflixRoom(pool,actor,input.netflixRoomDelete.id);
  if(input?.netflixSheetIdRetry){
-  const {deliveryId,roomId}=input.netflixSheetIdRetry;
+  const {deliveryId,roomId,renewalOrderId,renewalLine}=input.netflixSheetIdRetry;
+  if(renewalOrderId){await retryRenewalSheet(pool,renewalOrderId,renewalLine);return {queued:true};}
   if(!deliveryId&&!roomId)throw fail(400,'Təkrar yoxlama üçün qeyd seçilməyib.');
   if(deliveryId)await retrySheetCustomerId(pool,deliveryId);
   if(roomId)await retrySheetRoom(pool,roomId);

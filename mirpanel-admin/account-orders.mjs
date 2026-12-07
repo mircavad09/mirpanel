@@ -104,10 +104,10 @@ export function createAccountOrders({security,store,resolve}){
    }
    return result;
   },
-  async inputs(request,id){
+  async inputs(request,id,reveal=null){
    const s=await scope(request),o=await s.owned(id);
    if(!o||(!customerOrderConfirmed(o)&&!['cancelled','rejected','expired'].includes(customerStatus(o,[]))&&!o.fulfillment_cancellation))throw Object.assign(Error('Sifariş tapılmadı.'),{status:404});
-   return {accountId:s.userId,orderId:o.id,lines:customerOrderInputs(o,security)};
+   return {accountId:s.userId,orderId:o.id,lines:customerOrderInputs(o,security,reveal)};
   },
   async document(request,id){const s=await scope(request),o=await s.owned(id);if(!o)throw Object.assign(Error('Sifariş tapılmadı.'),{status:404});return {accountId:s.userId,...buildOrderDocument(o,{customer:await s.documentCustomer?.(id),paymentMethod:o.document_payment_method})};},
   async codes(request,id){
