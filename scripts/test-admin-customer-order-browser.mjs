@@ -47,7 +47,9 @@ for(const engine of[chromium,webkit]){const browser=await engine.launch(engine==
   const staffCard=page.locator('.wu-profile-order-head').filter({hasText:'№ '+o.order_code});
   assert.equal((await publicCard.locator('.browser-order-status').textContent()).trim(),(await staffCard.locator('.wu-profile-order-badge').textContent()).trim());
   assert.equal(await staffCard.locator('.wu-profile-order-price').innerText(),await publicCard.locator('.browser-order-price').innerText());
-  assert.equal(await staffCard.locator('.wu-profile-order-heading>strong').innerText(),await publicCard.locator('.browser-order-heading>strong').innerText());
+  const product=publicCard.locator('.browser-order-heading>strong');
+  const clientTitle=await product.count()?await product.textContent():await publicCard.locator('..').locator('.browser-order-line h2').first().textContent();
+  assert.equal(await staffCard.locator('.wu-profile-order-heading>strong').innerText(),clientTitle);
  }
  await comparison.close();
  assert.equal(details,0);assert.equal(await page.locator('.wu-profile-order').count(),5);assert(!(await page.locator('.wu-order-list').innerText()).match(/reviewing|cancelled|preparing/));

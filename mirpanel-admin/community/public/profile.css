@@ -68,3 +68,21 @@ body.profile-screen .account-panel .profile-hero .profile-heading-group h1,.prof
   .profile-editor[open] .profile-edit-form input,
   .profile-editor[open] .profile-form-actions button { min-height: 42px; }
 }
+
+.account-panel .account-sidebar-topup,
+.profile-balance > .profile-topup {
+ display:inline-flex;
+ align-items:center;
+ justify-content:center;
+ gap:6px;
+ background:linear-gradient(180deg,#ffe888,#e8af42);
+ color:#161106;
+}
+:is(.account-sidebar-topup,.profile-topup)::before {
+ content:"";
+ flex:0 0 16px;
+ width:16px;
+ height:16px;
+ background:currentColor;
+ mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8V6a2 2 0 0 1 2-2h12v4M4 8h15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8Zm12 3v6m-3-3h6'/%3E%3C/svg%3E") center / contain no-repeat;
+}

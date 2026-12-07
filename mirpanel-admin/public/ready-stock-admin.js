@@ -265,13 +265,13 @@ export function mountReadyStock(host,api){
   reason.textContent=sync.message||'İlkin yoxlama gözlənilir.';fix.textContent=sync.fix||'';
   reason.style.margin=fix.style.margin='0';entry.append(title,state,reason,fix);
   if(sync.nextAt&&Number.isFinite(Date.parse(sync.nextAt))){const next=document.createElement('small');next.textContent='Növbəti yoxlama: '+roomTime.format(new Date(sync.nextAt));entry.append(next);}
-  if(sync.state!=='done'&&(sync.deliveryId||sync.roomRetryId)){
+  if(sync.state!=='done'&&(sync.deliveryId||sync.roomRetryId||sync.renewalOrderId)){
    const retry=document.createElement('button');retry.type='button';retry.className='btn';retry.style.cssText='justify-self:start;max-width:100%;white-space:normal';
    retry.textContent=sync.needsReview?'Düzəliş etdim — yenidən yoxla':'İndi yenidən cəhd et';
    retry.onclick=async()=>{
     retry.disabled=true;
     try{
-     const action={...(sync.retryDelivery!==false&&sync.deliveryId?{deliveryId:sync.deliveryId}:{}),...(sync.roomRetryId?{roomId:sync.roomRetryId}:{})};
+     const action={...(sync.renewalOrderId?{renewalOrderId:sync.renewalOrderId,renewalLine:sync.renewalLine}:{}),...(sync.retryDelivery!==false&&sync.deliveryId?{deliveryId:sync.deliveryId}:{}),...(sync.roomRetryId?{roomId:sync.roomRetryId}:{})};
      await api(endpoint,{method:'POST',body:JSON.stringify({netflixSheetIdRetry:action})});
      await refresh();roomStatus.textContent='Mövcud sinxronizasiya yenidən yoxlanacaq. Yeni təhvil və ya ödəniş yaradılmadı.';
     }catch(e){roomStatus.textContent=e.message;retry.disabled=false;}

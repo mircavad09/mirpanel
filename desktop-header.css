@@ -53,3 +53,19 @@ html body .account-header-controls .desktop-balance,html body .account-header-co
 }
 @media(min-width:1000px) and (max-width:1279px){.desktop-category-grid{grid-template-columns:repeat(3,minmax(0,1fr))}html body .site-header .site-header-nav a,html body .site-header .site-header-nav button{font-size:11px!important;padding-inline:7px!important;gap:4px!important}html body .site-header .site-header-nav .desktop-category-toggle{padding-inline:10px!important}}
 @media(prefers-reduced-motion:reduce){.desktop-category-toggle svg,.desktop-apps-toggle svg{transition:none!important}}
+
+/* The form supplies the only search border, including on community pages. */
+html body .site-header .site-header-search input,
+html body .site-header .site-header-search input:focus-visible {
+ box-sizing:border-box; min-height:0; height:100%; padding:0; margin:0;
+ border:0; border-radius:0; outline:none; box-shadow:none; background:transparent;
+}
+html body .site-header .site-header-search:focus-within {
+ border-color:#b9a13d; box-shadow:0 0 0 2px #ffd40020;
+}
+.site-header :is(.site-header-nav,.site-header-drawer-nav) [data-browser-nav=orders] svg {
+ flex:none; color:#ffd400;
+}
+.site-header :is(.site-header-nav,.site-header-drawer-nav) [data-browser-nav=orders][aria-current=page] svg {
+ color:#141414;
+}
