@@ -1,0 +1,130 @@
+import fs from 'node:fs';
+import http from 'node:http';
+import assert from 'node:assert/strict';
+import {randomBytes} from 'node:crypto';
+import {chromium,webkit} from 'file:///C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+import {shopFixture} from './shop-test-fixture.mjs';
+import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';
+import {adminDelivery} from '../mirpanel-admin/community/order-delivery.mjs';
+import {bakuDate,shiftCalendarDays} from '../mirpanel-admin/payment-order-lifecycle.mjs';
+
+const out='outputs/netflix-renewal-picker-20261207';
+fs.mkdirSync(out,{recursive:true});
+process.env.MIRPANEL_CART_V2_TEST='1';
+const config={allowLegacyRenewalCheckout:false,encryptionKey:randomBytes(32).toString('base64'),tokenSecret:randomBytes(32).toString('base64')};
+const f=await shopFixture({paymentConfig:config}),{pool,shop,id,catalog,db}=f,security=createPaymentSecurity(config);
+const account={user:'a'},owner='a'.repeat(64),product='netflix',sourceDates=[],attempts=[];
+let server,checkoutCalls=0,origin;
+const amount=()=>shop.wallet(account,{summary:'1'});
+try {
+ for(const file of ['ready-stock-migration.sql','subscriptions-migration.sql'])await db.exec(db.read('mirpanel-admin/community/'+file));
+ await pool.query("insert into wallet_accounts(user_id,cents) values('a',10000)");
+ catalog.products.push({id:product,title:'Netflix Şəxsi',image:'/assets/netflix.png',active:true,
+  plans:[[1,5.99],[3,16.49],[6,29.99],[12,99]].map(([months,price])=>({months,price,label:months+' aylıq'}))});
+ for(const days of [5,15]){
+  const item={productId:product,planIndex:0,quantity:1},q=await shop.quote(account,[item],owner);
+  const first=await shop.checkout(account,owner,{items:[{...item,termsVersion:q.items[0].termsVersion}],mode:'wallet',requestId:id(),consentAccepted:true});
+  await adminDelivery(pool,security,'fixture',first.orderId,{requestId:id(),line:0,quantity:1,message:'Sınaq abunəliyi'});
+  const end=shiftCalendarDays(bakuDate(),days);
+  await pool.query('update payment_orders set service_expires_on=$2 where id=$1',[first.orderId,end]);
+  sourceDates.push(end);
+ }
+ server=http.createServer(async(req,res)=>{
+  const u=new URL(req.url,'http://fixture'),p=u.pathname,json=d=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(d));};
+  try {
+   let b;if(req.method==='POST'){let raw='';for await(const z of req)raw+=z;b=JSON.parse(raw||'{}');}
+   if(p==='/api/payments/shop/subscriptions')return json(await shop.subscriptions(account));
+   if(p==='/api/payments/shop/renewal'){
+    attempts.push({action:b.action,id:b.sourceId,fields:!!b.roomChanges});
+    if(b.action==='cart-select')assert.equal(b.roomChanges.roomCode,'0012');
+    return json(await shop.renewal(account,b,owner));
+   }
+   if(p==='/api/payments/shop/quote')return json(await shop.quote(account,b.items,owner));
+   if(p==='/api/payments/shop/drafts')return json(await shop.listDrafts(account,owner));
+   if(p==='/api/payments/shop/draft/remove')return json(await shop.removeDrafts(account,owner,b.ids));
+   if(p==='/api/payments/shop/wallet')return json(await amount());
+   if(p==='/api/payments/shop/checkout'){
+    if(!b)return json(await shop.get(account,owner,u.searchParams.get('id')));
+    checkoutCalls++;assert.equal(b.mode,'wallet');return json(await shop.checkout(account,owner,b));
+   }
+   if(p==='/api/community/state')return json({profile:{user_id:'a',emailVerified:true},authFormPolicy:{}});
+   if(p==='/api/payments/storefront')return json({products:[],completedOrders:0});
+   if(p==='/api/payments/epoint/status')return json({purchaseMethods:{card:true}});
+   if(p.startsWith('/api/'))return json({});
+   const file=p.startsWith('/community-assets/')?'mirpanel-admin/community/public/'+p.slice(18):p.slice(1);
+   if(file&&!file.includes('..')&&fs.existsSync(file)&&fs.statSync(file).isFile()){
+    res.setHeader('content-type',/\.m?js$/.test(file)?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.svg')?'image/svg+xml':'image/png');return res.end(fs.readFileSync(file));
+   }
+   res.setHeader('content-type','text/html; charset=utf-8');
+   const module=['/odenis','/sebet'].includes(p)?'import"/community-assets/shop-ui.js";':`
+    import {mountSubscriptions} from '/community-assets/account-subscriptions.js';
+    const el=(t,a={},...c)=>{const n=document.createElement(t);for(const[k,v]of Object.entries(a))if(v!=null)n.setAttribute(k,v);n.append(...c.filter(x=>x!=null));return n;};
+    const button=(s,f)=>{const n=el('button',{type:'button'},s);n.onclick=f;return n;};
+    const link=(s,href)=>el('a',{href},s), api=async(u,b)=>{const r=await fetch(u,{method:b?'POST':'GET',headers:{'content-type':'application/json'},body:b?JSON.stringify(b):undefined});const d=await r.json();if(!r.ok)throw Error(d.error);return d;};
+    mountSubscriptions({content:document.querySelector('#subs'),el,button,link,api,validate:()=>true});
+   `;
+   res.end(`<!doctype html><html lang="az"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/cart-store.css"><link rel="stylesheet" href="/community-assets/community.css"><link rel="stylesheet" href="/community-assets/shop.css"><body style="margin:12px;background:#101010;color:white;font:14px system-ui"><main id="shopApp" class="shop-page"></main><div id="subs"></div><script>window.DATA=${JSON.stringify(catalog)};</script><script src="/request-recovery.js"></script><script type="module">${module}</script></body></html>`);
+  }catch(e){console.error('Fixture route:',p,e.message);res.statusCode=e.status||500;json({error:e.message});}
+ });
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));origin='http://127.0.0.1:'+server.address().port;
+ const dates=[...sourceDates].reverse();
+ for(const [engine,width,end] of [[chromium,1440,dates[0]],[webkit,390,dates[1]]]){
+  const browser=await engine.launch(engine===chromium?{executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'}:{});
+  try{
+   const context=await browser.newContext({viewport:{width,height:900}});
+   await context.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
+   const page=await context.newPage(),tail=engine.name()+'-'+width,photo=(name,target)=>target.screenshot({path:out+'/'+name+'-'+tail+'.png'});
+   page.setDefaultTimeout(12000);
+   const source=(await shop.subscriptions(account)).subscriptions.find(s=>s.expiresOn===end);
+   assert(source);assert.equal(source.openRenewal,undefined);
+   const selection={action:'cart-select',productId:product,sourceId:source.id,expiresOn:end,planIndex:0};
+   await assert.rejects(shop.renewal(account,{...selection,roomChanges:{roomName:'',roomCode:'0012'}},owner),{status:400});
+   await assert.rejects(shop.renewal(account,{...selection,roomChanges:{roomName:'Sınaq',roomCode:'12'}},owner),{status:400});
+   await assert.rejects(shop.renewal(account,{...selection,planIndex:3,roomChanges:{roomName:'Sınaq',roomCode:'0012'}},owner),{status:409});
+   await page.goto(origin+'/profil?tab=abuneliklerim');
+   const entry=page.locator('.subs-card').filter({has:page.locator('time[datetime="'+end+'"]')});
+   assert.equal(await entry.getByText('Yenilənəcək',{exact:true}).count(),0);
+   await entry.getByRole('button',{name:'Yenilə',exact:true}).click();
+   const modal=page.locator('dialog.subs-picker[open]'),choose=modal.getByRole('button',{name:'Davam et',exact:true});
+   await choose.waitFor();assert.equal(await choose.isEnabled(),false);
+   await modal.locator('.subs-picker-icon img').waitFor();assert.match(await modal.innerText(),new RegExp(end.split('-').reverse().join('\\.')));
+   const plans=modal.locator('[data-plan-index]');
+   assert.equal(await plans.count(),3);
+   for(const [i,price] of ['5,99 ₼','16,49 ₼','29,99 ₼'].entries())assert((await plans.nth(i).innerText()).includes(price));
+   await plans.first().click();assert.equal(await plans.first().getAttribute('aria-pressed'),'true');assert.equal(await choose.isEnabled(),true);
+   assert.equal(await page.locator('.mir-cart-drawer').count(),0);
+   assert.equal((await shop.listDrafts(account,owner)).items.length,0);
+   await photo('1-paket',modal);
+   await choose.click();
+   await modal.getByRole('heading',{name:'Netflix Şəxsi · Yeniləmə'}).waitFor();
+   assert.equal((await shop.listDrafts(account,owner)).items.length,0);
+   const form=modal.locator('form'),pin=form.locator('input[type="password"]');
+   await form.getByRole('button',{name:'Davam et',exact:true}).click();
+   assert.equal((await shop.listDrafts(account,owner)).items.length,0);
+   await form.getByRole('textbox',{name:'Otağın adı'}).fill('Sınaq otağı');
+   await pin.fill('0012');
+   await photo('2-maska-forma',modal);
+   await form.getByRole('button',{name:'Davam et',exact:true}).evaluate(n=>{n.click();n.click();});
+   const drawer=page.locator('.mir-cart-drawer');
+   await drawer.getByText('Yeniləmə',{exact:true}).waitFor();await photo('3-sebet',drawer);
+   const drafts=(await shop.listDrafts(account,owner)).items;
+   assert.equal(drafts.length,1);assert.equal(drafts[0].renewalSourceId,source.id);
+   assert.equal(attempts.filter(x=>x.id===source.id&&x.action==='cart-select').length,1);
+   assert(!(await page.evaluate(()=>localStorage.getItem('mirpanel.cart.v1'))).includes('0012'));
+   await drawer.locator('.mir-cart-next').click();await page.waitForURL(origin+'/odenis');
+   const balance=page.locator('input[name=paymentMode][value=wallet]');await balance.check();
+   await page.locator('.checkout-consent input').check();
+   const finish=page.getByRole('button',{name:'Sifarişi tamamla · 5,99 ₼'});await finish.waitFor();
+   assert.equal(await page.locator('.order-summary-renewal-edit, dialog.cart-entry[open]').count(),0);
+   assert.equal(await finish.isEnabled(),true);await page.screenshot({path:out+'/4-odenis-'+tail+'.png',fullPage:true});
+   assert.equal((await shop.subscriptions(account)).subscriptions.find(x=>x.id===source.id).openRenewal,undefined);
+   await finish.click();await page.locator('.shop-result').waitFor();
+   await page.goto(origin+'/profil?tab=abuneliklerim');
+   await entry.getByText(/Yenilənəcək/).waitFor();await photo('5-sinaq-yenilenecek',entry);
+   const renewed=(await shop.subscriptions(account)).subscriptions.find(x=>x.id===source.id);
+   assert.equal(renewed.openRenewal.paid,true);assert.equal(renewed.expiresOn,end);
+   console.log('PASS '+tail+': bound source/expiry; 1/3/6 and exact prices; no draft on first two stages; required room and zero PIN; one cart line; checkout no room editor; paid-only status and immutability');
+  }finally{await browser.close();}
+ }
+ assert.equal(checkoutCalls,2);
+}finally{if(server){server.closeAllConnections();await new Promise(r=>server.close(r));}await f.close();}

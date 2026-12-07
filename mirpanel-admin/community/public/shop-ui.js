@@ -1,8 +1,8 @@
 import {notify,paymentNotice} from '/top-notifications.js?v=1';
 import {checkoutConsentVersion,checkoutConsentExecution} from './checkout-consent.js?v=compact-consent-v3-20261206';
 import {paymentTileIcon} from './payment-tile-icon.js?v=bank-first-20261204';
-import {renderCheckoutSummary,scrollCheckoutTarget} from './checkout-summary.js?v=renewal-summary-20261206';
-import {renderCartUpper} from './cart-upper.js?v=renewal-summary-20261206';
+import {renderCheckoutSummary,scrollCheckoutTarget} from './checkout-summary.js?v=netflix-renewal-20261207';
+import {renderCartUpper} from './cart-upper.js?v=netflix-renewal-20261207';
 import {productPaymentChoices} from './product-payment.js?v=compact-disclosure-20261206';
 import '/request-recovery.js?v=bounded-1';
 const {ensureCart}=await window.MirpanelRecovery.module('/cart-ready.js?v=renewal-summary-20261206');

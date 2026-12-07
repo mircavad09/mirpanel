@@ -23,7 +23,7 @@ export function renderCartUpper(quote,{confirmed=true,onQuantity,onRemove,onPaym
   info.append(name,node('p',x.planName||x.plan_name||'Seçilmiş paket','cart-upper-plan'));
   if(x.renewalKind==='existing'){
    const date=/^(\d{4})-(\d{2})-(\d{2})$/.exec(x.renewalExpiresOn||'');info.append(node('strong','Yeniləmə','cart-renewal-badge'),node('small','Mövcud bitmə: '+(date?date[3]+'.'+date[2]+'.'+date[1]:'Məlum deyil')));
-   if(onRenewalEdit){card.classList.add('checkout-renewal-item');if(confirmed){const edit=node('button','Redaktə et','order-summary-renewal-edit checkout-renewal-desktop-edit');edit.type='button';edit.setAttribute('aria-label',(x.title||x.productId)+' — yeniləmə məlumatlarını '+(x.detailsMissing?'daxil et':'redaktə et'));edit.onclick=()=>onRenewalEdit(x);info.append(edit);}}
+   if(onRenewalEdit){card.classList.add('checkout-renewal-item');if(confirmed&&(x.productId!=='netflix'||x.detailsMissing||x.termsMissing)){const edit=node('button','Redaktə et','order-summary-renewal-edit checkout-renewal-desktop-edit');edit.type='button';edit.setAttribute('aria-label',(x.title||x.productId)+' — yeniləmə məlumatlarını '+(x.detailsMissing?'daxil et':'redaktə et'));edit.onclick=()=>onRenewalEdit(x);info.append(edit);}}
   }
   const warranty=cartWarranty(x);if(warranty){const w=node('small',null,'cart-upper-warranty');w.append(svg('<path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/>'),node('span',warranty));info.append(w);}
   price.append(node('strong',money(Number.isSafeInteger(x.unitCents)?x.unitCents*x.quantity:null)));

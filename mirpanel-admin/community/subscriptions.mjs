@@ -170,7 +170,7 @@ export async function customerSubscriptions(pool,user,catalog,snapshot,sources=n
     if(cents<=0)return [];
     const period=subscriptionPeriod(plan);
     const supply=availability.plans[index],ready=instant.get(p.id)?.[index];let oldCents=null;try{oldCents=parseMoneyCents(plan.regularPrice);}catch{}
-    return [{index,key,label:plan.label||plan.name||(plan.months?plan.months+' aylıq':'Plan'),cents,oldCents:oldCents>cents?oldCents:null,bestValue:plan.bestValue===true,instant:ready?.automatic===true&&ready.ready>0&&supply.canOrder,available:supply.available,canOrder:supply.canOrder,canRenew:!!period}];
+    return [{index,key,label:plan.label||plan.name||(plan.months?plan.months+' aylıq':'Plan'),cents,oldCents:oldCents>cents?oldCents:null,bestValue:plan.bestValue===true,instant:ready?.automatic===true&&ready.ready>0&&supply.canOrder,available:supply.available,canOrder:supply.canOrder,canRenew:!!period,...(p.id==='netflix'&&period?.unit==='months'?{renewalMonths:period.count}:{})}];
    }):[]);
   }
   x.optionsUnavailable=!data||!stock||!special;x.options=options.get(x.productId);x.currentTitle=p?.title||x.title;x.currentImage=p?.image||x.image||'';x.image||=p?.image||'';
