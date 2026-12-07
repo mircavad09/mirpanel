@@ -20,7 +20,7 @@ export function customerOrderInputs(order,security,reveal=null){
     const kind=!unsafe.test(name)&&!(/email|e-poçt/i.test(name))?(def.type==='password'||/password|şifrə|parol/i.test(name)?'password':/pin|room.code|otaq.{0,8}kod/i.test(name)?'pin':null):null;
     if(reveal){
      if(reveal.line===index&&reveal.key===def.key&&kind&&sensitive)fields.push({label,key:def.key,kind,sensitive,value});
-    }else fields.push(sensitive?{label,sensitive,...(kind?{kind,key:def.key}:{})}:{label,sensitive,value});
+    }else fields.push(sensitive&&!kind?{label,sensitive}:{label,sensitive,value});
    }
    return {index,fields,unavailable:false};
   }catch{return {index,fields:[],unavailable:true};}

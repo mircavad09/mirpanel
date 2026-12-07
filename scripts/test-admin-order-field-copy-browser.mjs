@@ -65,12 +65,8 @@ try {
         const block=blocks.nth(j);
         const button=block.getByRole('button',{name:'Müştəri məlumatlarını kopyala'});
         await button.waitFor();
-        assert.equal(await block.getByRole('button').count(),1+fields.filter(f=>f.sensitive).length);
-        for(const f of fields.filter(f=>f.sensitive)){
-          assert(!(await block.innerText()).includes(f.value));
-          await block.getByRole('button',{name:f.label==='Otaq kodu'?'PIN-i göstər':'Şifrəni göstər',exact:true}).click();
-          assert((await block.innerText()).includes(f.value));
-        }
+        assert.equal(await block.getByRole('button').count(),1);
+        for(const f of fields.filter(f=>f.sensitive))assert((await block.innerText()).includes(f.value));
         if(i===0)await block.screenshot({path:'outputs/product-credentials/admin-'+width+'.png'});
         assert.deepEqual(await block.locator('[data-order-field-value]').allTextContents(),fields.map(f=>f.value));
         const icon=await button.boundingBox(),bounds=await block.locator('.paymentOrderFieldValues').boundingBox();

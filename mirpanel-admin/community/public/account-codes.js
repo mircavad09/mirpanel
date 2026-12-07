@@ -102,13 +102,7 @@ export function mountCodes({content,el,button,initial,initialRequest,validate,on
     }
    }
    linkDeliveryMessage(text);
-   credentials.replaceChildren(...credentialRows(delivery).map(([label,value])=>{
-    if(!['Şifrə','Otaq kodu'].includes(label))return el('div',{class:'codes-credential'},el('span',{},label),el('strong',{},value));
-    const shown=el('strong',{hidden:''}),toggle=button(label==='Şifrə'?'Şifrəni göstər':'PIN-i göstər',()=>{
-     const open=shown.hidden;shown.hidden=!open;shown.textContent=open?value:'';toggle.setAttribute('aria-expanded',String(open));
-    });toggle.setAttribute('aria-expanded','false');
-    return el('div',{class:'codes-credential'},el('span',{},label),toggle,shown);
-   }));
+   credentials.replaceChildren(...credentialRows(delivery).map(([label,value])=>el('div',{class:'codes-credential'},el('span',{},label),el('strong',{},value))));
    details.hidden=false;toggleLabel(true);
    if(matchMedia('(max-width: 600px)').matches)details.scrollIntoView({block:'nearest'});
   };

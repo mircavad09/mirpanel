@@ -44,8 +44,6 @@
 .browser-voucher-delivery [data-copy-delivery][hidden],.browser-voucher-delivery>pre[hidden]{display:none!important}
 .browser-delivery-credentials>div{display:grid;grid-template-columns:clamp(53px,12%,100px) minmax(0,1fr) auto;align-items:center;gap:7px;padding:3px 6px 3px 9px;border:1px solid #3C5870;border-radius:8px;background:#000000;color:#ffffff;overflow-wrap:anywhere}
 .browser-delivery-credentials>div>span{color:#d1d5db}
-.account-panel [data-customer-inputs] dd>button,.account-panel .browser-delivery-credentials button[data-secret-reveal]{font:inherit;color:#ffdc68;background:#262116;border:1px solid #66532c;border-radius:6px;padding:4px 7px;min-height:30px;text-align:left;display:inline-block;max-width:100%;white-space:normal}
-.account-panel [data-customer-inputs] dd>span:not([hidden]),.account-panel .browser-delivery-credentials button[data-secret-reveal]+strong:not([hidden]){display:block;overflow-wrap:anywhere}
 .account-panel .browser-delivery-credentials button{color:#ffffff;border-color:transparent;background:#000000;display:grid;place-items:center;min-width:40px}
 .account-panel .browser-order-delivery>pre:not([hidden]){background:#000000;border-color:#3C5870}
 .account-panel .browser-order-delivery a[data-delivery-guide]{color:#2583FF;text-decoration:underline;text-underline-offset:.16em}

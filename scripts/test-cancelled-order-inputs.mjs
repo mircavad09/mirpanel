@@ -18,12 +18,12 @@ const data=await api.inputs({user:'owner'},id);
 assert.equal(data.lines[0].fields[0].value,values.old_email);
 assert.equal(data.lines[0].fields[0].label,'Hesabın e-poçtu');
 assert.equal(data.lines[0].fields[1].sensitive,true);
-assert.equal(data.lines[0].fields[1].value,undefined);
+assert.equal(data.lines[0].fields[1].value,values.legacy_pass);
 const reveal={line:0,key:'legacy_pass'};
 assert.equal((await api.inputs({user:'owner'},id,reveal)).lines[0].fields[0].value,values.legacy_pass);
 await assert.rejects(()=>api.inputs({user:'other'},id,reveal),{status:404});
 await assert.rejects(()=>api.inputs({},id,reveal),{status:401});
-assert(!JSON.stringify(data).includes(values.legacy_pass));
+
 assert(!JSON.stringify(data).includes(order.email));
 const list=await api.list({user:'owner'});
 assert.equal(list.orders[0].cancellation.full,true);
@@ -39,8 +39,8 @@ const mix={...order,checkout_snapshot:{cartVersion:2,items:[item,{productId:'net
  detailsCipher:security.encryptSecret(JSON.stringify({roomName:'Otaq 2',roomCode:'9475',unknown:'skip-me'}))
 }]}};
 const lines=customerOrderInputs(mix,security);
-assert.deepEqual(lines.map(l=>l.fields.map(f=>f.value)),[[values.old_email,undefined],[],['Otaq 2',undefined]]);
-assert(!JSON.stringify(lines).includes('9475'));
+assert.deepEqual(lines.map(l=>l.fields.map(f=>f.value)),[[values.old_email,values.legacy_pass],[],['Otaq 2','9475']]);
+
 assert.equal(customerOrderInputs(mix,security,{line:2,key:'roomCode'})[2].fields[0].value,'9475');
 assert.equal(customerOrderInputs(mix,security,{line:0,key:'old_email'})[0].fields.length,0);
 Object.assign(order,{status:'reviewing',payment_confirmed:true,fulfillment_cancellation:null});
