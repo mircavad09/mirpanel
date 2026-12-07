@@ -38,7 +38,8 @@ import {adminDirectory} from './admin-directory.mjs';
 import {adminDashboard} from './admin-dashboard.mjs';
 import {CommunityLive} from './live.mjs';
 import {counts} from './public-service.mjs';
-import {walletHistory,creditWallet,debitWallet} from './wallet.mjs';
+import {adminWalletHistory} from './admin-wallet-history.mjs';
+import {creditWallet,debitWallet} from './wallet.mjs';
 import {userStatistics} from './user-statistics.mjs';
 import {userControls,saveUserControls} from './user-controls.mjs';
 import {createWelcomeDelivery} from './welcome-delivery.mjs';
@@ -110,7 +111,8 @@ return {async readyDeliverySnapshot(catalog){if(deliveryPending)return deliveryP
    if(part==='/user-statistics')return json(res,200,await userStatistics(r.pool,u.searchParams.get('userId'),Object.fromEntries(u.searchParams)));
    if(part==='/shop'){const only=u.searchParams.get('only');res.setHeader('Cache-Control','private, no-store');return json(res,200,await options.shopAdmin(r.pool,owner,{...Object.fromEntries(u.searchParams),action:only==='topup-drafts'?'topup-drafts':only==='topup-count'?'topup-count':only==='topups'?'topups':only==='receipt'?'receipt':'list',id:['topups','receipt'].includes(only)?u.searchParams.get('id'):null}));}
    if(part==='/wallet'){
-    const history=await walletHistory(r.pool,u.searchParams.get('userId'),Object.fromEntries(u.searchParams));
+    res.setHeader('Cache-Control','private, no-store');
+    const history=await adminWalletHistory(r.pool,u.searchParams.get('userId'),u.searchParams);
     const {rows:[{available}]}=await r.pool.query("select coalesce(has_function_privilege(to_regprocedure('mirpanel_community.wallet_debit(text,text,bigint,text,uuid,bigint)'), 'EXECUTE'),false) available");
     return json(res,200,{...history,debitAvailable:available});
    }
