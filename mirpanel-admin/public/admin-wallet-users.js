@@ -1,4 +1,4 @@
-const el=(t,text)=>{const n=document.createElement(t);if(text!=null)n.textContent=text;return n;},money=v=>(Number(v)/100).toFixed(2)+' AZN',button=(t,fn)=>{const n=el('button',t);n.type='button';n.className='btn';n.onclick=fn;return n;};
+const el=(t,text,cls)=>{const n=document.createElement(t);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;},money=v=>(Number(v)/100).toFixed(2)+' AZN',button=(t,fn)=>{const n=el('button',t);n.type='button';n.className='btn';n.onclick=fn;return n;};
 import {renderUserOrders} from '/admin-user-orders.js?v=unified-delivery-20261130-1';
 import {staffSupportSettings,mountSupportInvite} from '/admin-staff-support.js?v=staff-profile-scope-1';
 import {renderControlsTab} from '/admin-user-controls.js?v=storefront-view-1';
@@ -6,39 +6,43 @@ const ledgerDate=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',year:'num
 const ledgerMoney=cents=>cents==null?'—':(Number(cents)/100).toFixed(2).replace('.',',')+' ₼';
 const pendingWallet=new Map();
 function walletCard(entry,memberNumber){
- const card=el('article'),top=el('div'),meta=el('div'),change=el('div');
- const kind=entry.kind,manual=kind==='admin_credit'||kind==='admin_debit',delta=Number(entry.cents);
- const title={admin_credit:'İnzibati əlavə',admin_debit:'İnzibati çıxılma',topup_credit:'Balans artırma',purchase_debit:'Alış',purchase_refund:'Geri ödəniş'}[kind]||'Əməliyyat';
- const amount=el('strong',(delta>0?'+':'')+ledgerMoney(entry.cents));
- card.className='wu-ledger-card';top.className='wu-ledger-top';meta.className='wu-ledger-meta';change.className='wu-ledger-change';
- amount.className='wu-ledger-amount';amount.dataset.sign=delta>0?'positive':delta<0?'negative':'neutral';
- top.append(el('strong',title),amount);card.append(top);
- const defaultReason=kind==='admin_debit'?'Admin tərəfindən balansdan çıxıldı':'Admin tərəfindən balans əlavə edildi',reason=entry.reason?.trim();
- const description=manual?defaultReason:reason;
- if(description){const p=el('p',description);p.className='wu-ledger-description';card.append(p);}
- if(manual&&reason&&reason!==defaultReason){const note=el('p',reason);note.className='wu-ledger-note';card.append(note);}
- const adminName=(manual||kind==='topup_credit')?entry.actor_name?.trim():null;
- if(adminName)meta.append(el('span','Admin · '+adminName));
- if(memberNumber!=null){const badge=el('span','Üzv #'+memberNumber);badge.className='wu-ledger-member';meta.append(badge);}
+ const card=el('article'),top=el('div'),body=el('div'),value=el('div'),meta=el('div');
+ const delta=entry.cents==null?null:Number(entry.cents),unit=entry.currency&&entry.currency!=='AZN'?entry.currency:'₼';
+ const formatted=c=>(Math.abs(c)/100).toFixed(2).replace('.',',')+' '+unit;
+ const labels={pending:'Gözləyir',failed:'Uğursuz',cancelled:'Ləğv edildi'};
+ card.className='wu-ledger-card';top.className='wu-ledger-top';value.className='wu-ledger-value';meta.className='wu-ledger-meta';
+ body.append(el('strong',entry.title));
+ const subtitle=[entry.method,entry.product,entry.orderCode?'Sifariş №'+entry.orderCode:'',entry.number?'Əməliyyat №'+entry.number:''].filter(Boolean);
+ if(subtitle.length)body.append(el('p',subtitle.join(' · ')));
+ if(labels[entry.status])meta.append(el('span',labels[entry.status],'wu-ledger-status'));
+ if(entry.actor_name&&['admin_credit','admin_debit','topup_credit'].includes(entry.kind))meta.append(el('span','Admin · '+entry.actor_name));
+ if(memberNumber!=null)meta.append(el('span','Üzv #'+memberNumber,'wu-ledger-member'));
+ if(meta.childNodes.length)body.append(meta);
+ const amount=el('strong',delta==null?(entry.attemptCents==null?'—':'Cəhd: '+formatted(entry.attemptCents)):(delta>0?'+':delta<0?'−':'')+formatted(delta),'wu-ledger-amount');
+ amount.dataset.sign=delta>0?'positive':delta<0?'negative':'neutral';value.append(amount);
  const when=Date.parse(entry.created_at);
  if(Number.isFinite(when)){
   const parts=Object.fromEntries(ledgerDate.formatToParts(when).map(({type,value})=>[type,value]));
   const time=el('time',parts.day+'.'+parts.month+'.'+parts.year+' · '+parts.hour+':'+parts.minute);
-  time.dateTime=new Date(when).toISOString();time.title='Bakı vaxtı';meta.append(time);
+  time.dateTime=new Date(when).toISOString();time.title='Bakı vaxtı';value.append(time);
  }
- if(meta.childNodes.length)card.append(meta);
- const balance=(label,cents)=>{const n=el('span');n.append(el('span',label),el('strong',ledgerMoney(cents)));return n;};
- const arrow=el('span','→');arrow.className='wu-ledger-arrow';arrow.setAttribute('aria-hidden','true');
- change.append(balance('Əvvəlki balans',entry.before_cents),arrow,balance('Yeni balans',entry.after_cents));card.append(change);
+ top.append(body,value);card.append(top);
+ if(entry.reason&&['admin_credit','admin_debit'].includes(entry.kind))card.append(el('p',entry.reason,'wu-ledger-note'));
+ if(entry.before_cents!=null&&entry.after_cents!=null&&Number(entry.before_cents)!==Number(entry.after_cents)){
+  const change=el('div',null,'wu-ledger-change');
+  const balance=(label,cents)=>{const n=el('span');n.append(el('span',label),el('strong',ledgerMoney(cents)));return n;};
+  change.append(balance('Əvvəlki balans',entry.before_cents),el('span','→','wu-ledger-arrow'),balance('Yeni balans',entry.after_cents));card.append(change);
+ }
  return card;
 }
+
 const activityDate=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
 function activity(u,full=false,now=Date.now()){const seen=Date.parse(u.lastSeen);if(!Number.isFinite(seen))return'Aktivlik qeydə alınmayıb';const m=Math.max(1,Math.floor((now-seen)/60000));return 'Son aktivlik · '+(full?activityDate.format(seen)+' (Bakı vaxtı)':(m<60?m+' dəqiqə':Math.floor(m/60)+' saat')+' əvvəl');}
 function avatar(u){const n=el('span');n.className='wu-avatar';if(u.avatarUrl){const img=el('img');img.src=u.avatarUrl;img.alt='';n.append(img);}else n.textContent=['🌙','🌟','🌿','🦁','💎','🦉','🚀','🌊'][u.avatar]||'🌙';return n;}
 function icon(kind){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');const p=document.createElementNS(svg.namespaceURI,'path');p.setAttribute('d',kind==='cart'?'M3 3h2l3 12h11l2-8H6 M9 20h.01 M18 20h.01':'M10 3h4l1 3 3 1 3 3v4l-3 1-1 3-3 3h-4l-1-3-3-1-3-3v-4l3-1 1-3 3-3Z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0');svg.append(p);return svg;}
 export async function mountUsers({root,call,alive,userFilter='all'}){
- const css=document.createElement('link');css.rel='stylesheet';css.href='/admin-wallet-users.css?v=user-orders-1';document.head.append(css);
- let closed=false,page=1,q='',selected,historyPage=1,historyQ='',historyView='history';const valid=()=>!closed&&alive(),errors=el('p'),wrap=el('div'),detail=el('section'),list=el('div'),query=el('input'),pager=el('span');detail.hidden=true;query.placeholder='Ad, e-poçt və üzv ID-si';const safe=fn=>async(...a)=>{try{await fn(...a);}catch(e){errors.textContent=e.message;}};
+ const css=document.createElement('link');css.rel='stylesheet';css.href='/admin-wallet-users.css?v=balance-activity-1';document.head.append(css);
+ let closed=false,page=1,q='',selected,historyPage=1,historyQ='',historyView='history',historyKind='all',historyFrom='',historyTo='';const valid=()=>!closed&&alive(),errors=el('p'),wrap=el('div'),detail=el('section'),list=el('div'),query=el('input'),pager=el('span');detail.hidden=true;query.placeholder='Ad, e-poçt və üzv ID-si';const safe=fn=>async(...a)=>{try{await fn(...a);}catch(e){errors.textContent=e.message;}};
  const prev=button('Əvvəlki',()=>{page--;load();}),next=button('Növbəti',()=>{page++;load();});
  function userRow(u,now){
   const tr=el('tr'),identity=el('td'),open=button('',safe(()=>show(u.id)));
@@ -92,7 +96,7 @@ export async function mountUsers({root,call,alive,userFilter='all'}){
  async function show(id,tab='balance'){
   if(selected?.user.id===id&&!detail.hidden)return renderTab(tab);
   const run=++showRequest;if(detail.hidden)returnY=window.scrollY;const r=await coalesced('/users/'+encodeURIComponent(id));if(!valid()||run!==showRequest)return;
-  for(const entry of tabsCache.values())entry.lease.active=false;tabsCache.clear();selected=r;activeTab=tab;wrap.hidden=true;detail.hidden=false;detail.replaceChildren();content.replaceChildren();
+  for(const entry of tabsCache.values())entry.lease.active=false;tabsCache.clear();selected=r;activeTab=tab;historyQ=historyFrom=historyTo='';historyView='history';historyKind='all';wrap.hidden=true;detail.hidden=false;detail.replaceChildren();content.replaceChildren();
   const header=el('header'),back=button('← Geri',()=>{++showRequest;detail.hidden=true;wrap.hidden=false;window.scrollTo(0,returnY);}),identity=el('div'),stats=el('div');header.className='wu-detail-head';identity.className='wu-detail-identity';identity.append(el('h2',r.user.name),el('small',activity(r.user,true)));stats.className='wu-detail-stats';stats.append(el('strong',money(r.totalCents)),el('small','Ümumi xərclənib'),el('span',String(r.user.orderCount)),el('small','Sifarişlər'));header.append(back,avatar(r.user),identity,stats,button('Yenilə',safe(()=>refreshProfile())));detail.append(header);
   const rolePanel=el('section');detail.append(rolePanel);
   void staffSupportSettings(rolePanel,call,id,()=>valid()&&showRequest===run);
@@ -123,7 +127,7 @@ export async function mountUsers({root,call,alive,userFilter='all'}){
    // Fetch while editing, but never replace a form or an open operation dialog.
    if(entry.loaded&&!force&&editing(entry)){lease.active=false;preservePosition(()=>{errors.textContent='Məlumat arxa planda alındı. Formadakı dəyişiklikləriniz qorunur.';});return;}
    preservePosition(()=>{entry.lease.active=false;entry.lease=lease;stage.hidden=tab!==activeTab;entry.panel.replaceWith(stage);entry.panel=stage;entry.responses=responses;entry.signature=signature(tab,responses);entry.loaded=true;});
-   for(const name of ['input','change'])stage.addEventListener(name,()=>{entry.dirty=true;entry.editVersion++;});
+   for(const name of ['input','change'])stage.addEventListener(name,()=>{if(tab!=='balance'){entry.dirty=true;entry.editVersion++;}});
   }catch(e){lease.active=false;if(valid()&&selected?.user.id===userId){preservePosition(()=>{errors.textContent=e.message;});if(!entry.loaded)entry.panel.replaceChildren(el('p',e.message),button('Yenidən cəhd et',safe(()=>refreshTab(tab))));}}
   finally{if(entry.pending===run)entry.pending=null;}});entry.pending=run;return run;
  }
@@ -133,7 +137,34 @@ export async function mountUsers({root,call,alive,userFilter='all'}){
   const userId=selected.user.id,runId=showRequest;
   const run=Promise.resolve().then(async()=>{try{const r=await coalesced('/users/'+encodeURIComponent(userId));if(!valid()||selected?.user.id!==userId||runId!==showRequest)return;Object.assign(selected,r);preservePosition(updateIdentity);await Promise.all([...tabsCache.keys()].map(tab=>refreshTab(tab,{automatic})));}catch(e){if(valid())preservePosition(()=>{errors.textContent=e.message;});}finally{if(profileRead===run)profileRead=null;}});profileRead=run;return run;
  }
- async function drawHistory(target,read){const r=await read('/wallet?'+new URLSearchParams({userId:selected.user.id,page:historyPage,q:historyQ,view:historyView}));if(!valid())return;const summary=el('div');summary.className='wu-balance';summary.append(el('strong',money(r.cents)),button('Balansı idarə et',safe(()=>manage(r.cents,r.debitAvailable))));const search=el('input');search.placeholder='Əməliyyat və ya səbəb axtar';search.value=historyQ;const filter=el('select');filter.append(el('option','Hamısı'));const tools=el('div');tools.append(button('Tarix',()=>{historyView='history';historyPage=1;safe(history)();}),button('Ödənişlər',()=>{historyView='payments';historyPage=1;safe(history)();}),search,button('Axtar',()=>{historyQ=search.value;historyPage=1;safe(history)();}),filter);const rows=el('div');rows.className='wu-ledger';for(const x of r.items){rows.append(walletCard(x,selected.user.memberNumber));}if(!r.items.length)rows.append(el('p','Əməliyyat yoxdur.'));const previous=button('Əvvəlki',()=>{historyPage--;safe(history)();}),more=button('Növbəti',()=>{historyPage++;safe(history)();});previous.disabled=historyPage===1;more.disabled=!r.more;target.replaceChildren(summary,tools,rows,previous,more);}
+ async function drawHistory(target,read){
+  const r=await read('/wallet?'+new URLSearchParams({userId:selected.user.id,page:historyPage,q:historyQ,view:historyView,kind:historyKind,from:historyFrom,to:historyTo}));
+  if(!valid())return;
+  const summary=el('div');summary.className='wu-balance';
+  summary.append(el('strong',money(r.cents)),button('Balansı idarə et',safe(()=>manage(r.cents,r.debitAvailable))));
+  const search=el('input'),from=el('input'),to=el('input'),filter=el('select'),tools=el('form',null,'wu-history-filters');
+  search.placeholder='Əməliyyat və ya səbəb axtar';search.setAttribute('aria-label',search.placeholder);search.value=historyQ;
+  from.type=to.type='date';from.setAttribute('aria-label','Başlanğıc tarix');to.setAttribute('aria-label','Son tarix');from.value=historyFrom;to.value=historyTo;
+  filter.setAttribute('aria-label','Əməliyyat növü');
+  for(const [value,name] of [['all','Hamısı'],['topup_credit','Balans artırma'],['purchase_debit','Alış'],['purchase_refund','Geri ödəniş'],['admin_credit','Admin əlavəsi'],['admin_debit','Admin çıxarışı']]){
+   const option=el('option',name);option.value=value;filter.append(option);
+  }
+  filter.value=historyKind;
+  const refresh=(view=historyView)=>{
+   if(from.value&&to.value&&from.value>to.value){to.setCustomValidity('Son tarix başlanğıc tarixdən əvvəl ola bilməz.');to.reportValidity();return;}
+   to.setCustomValidity('');historyView=view;historyQ=search.value.trim();historyFrom=from.value;historyTo=to.value;historyKind=filter.value;historyPage=1;void safe(history)();
+  };
+  const mode=(label,key)=>{const n=button(label,()=>refresh(key));n.setAttribute('aria-pressed',String(historyView===key));return n;};
+  const submit=button('Axtar');submit.type='submit';
+  tools.onsubmit=event=>{event.preventDefault();refresh();};filter.onchange=()=>refresh();for(const input of [from,to])input.oninput=()=>to.setCustomValidity('');
+  const dateField=(name,input)=>{const label=el('label',name,'wu-history-date');label.append(input);return label;};
+  tools.append(mode('Tarix','history'),mode('Ödənişlər','payments'),search,dateField('Başlanğıc tarix',from),dateField('Son tarix',to),filter,submit);
+  const rows=el('div',null,'wu-ledger');for(const item of r.items)rows.append(walletCard(item,selected.user.memberNumber));
+  if(!r.items.length)rows.append(el('p',r.total>0?'Bu səhifədə əməliyyat yoxdur.':'Əməliyyat yoxdur.'));
+  const previous=button('Əvvəlki',()=>{historyPage--;void safe(history)();}),more=button('Növbəti',()=>{historyPage++;void safe(history)();});
+  previous.disabled=historyPage===1;more.disabled=!r.more;target.replaceChildren(summary,tools,rows,previous,more);
+ }
+
  function manage(cents,debitAvailable){
   const user=selected.user,storageKey='mirpanel.wallet.pending.v1:'+user.id;
   const dialog=el('dialog');dialog.className='wu-dialog';dialog.setAttribute('aria-label','Balansı idarə et');
@@ -201,10 +232,20 @@ export async function mountUsers({root,call,alive,userFilter='all'}){
  search.onsubmit=event=>{event.preventDefault();searchUsers();};
  toolbar.append(filters,search);wrap.append(el('h1','İstifadəçilər'),mountSupportInvite(call),toolbar,list,prev,pager,next);
  root.classList.add('wallet-users');root.replaceChildren(errors,wrap,detail);await load();
- const refreshActive=()=>{if(valid()&&detail.hidden&&userFilter==='active30'&&!list.hasAttribute('aria-busy'))void load();};
+ const refreshBalance=()=>{
+  if(!valid()||document.hidden||detail.hidden||activeTab!=='balance')return;
+  const form=detail.querySelector('.wu-history-filters');
+  if(form){
+   const [search,from,to]=form.querySelectorAll('input');
+   if(search.value.trim()!==historyQ||from.value!==historyFrom||to.value!==historyTo)return;
+  }
+  void refreshTab('balance',{automatic:true});
+ };
+ const balanceTimer=setInterval(refreshBalance,10000);
+ const refreshActive=()=>{refreshBalance();if(valid()&&detail.hidden&&userFilter==='active30'&&!list.hasAttribute('aria-busy'))void load();};
  refreshTimer=setInterval(()=>{if(valid()&&!document.hidden&&!detail.hidden)void refreshProfile({automatic:true});},600000);
  const refreshButton=document.getElementById('refreshBtn'),manualRefresh=event=>{if(!valid()||root.closest('.hidden'))return;event.stopImmediatePropagation();void safe(()=>detail.hidden?load():refreshProfile())();};refreshButton?.addEventListener('click',manualRefresh,true);
  if(valid())window.addEventListener('admin-topup-poll',refreshActive);
  const target=new URL(location.href).searchParams.get('topupUser');if(userFilter==='all'&&target&&target.length<=160)await safe(()=>show(target))();
- return()=>{closed=true;++showRequest;clearInterval(refreshTimer);refreshButton?.removeEventListener('click',manualRefresh,true);for(const entry of tabsCache.values())entry.lease.active=false;tabsCache.clear();reads.clear();window.removeEventListener('admin-topup-poll',refreshActive);clearTimeout(searchTimer);root.classList.remove('wallet-users');for(const d of document.querySelectorAll('.wu-dialog'))d.remove();};
+ return()=>{closed=true;++showRequest;clearInterval(refreshTimer);clearInterval(balanceTimer);refreshButton?.removeEventListener('click',manualRefresh,true);for(const entry of tabsCache.values())entry.lease.active=false;tabsCache.clear();reads.clear();window.removeEventListener('admin-topup-poll',refreshActive);clearTimeout(searchTimer);root.classList.remove('wallet-users');for(const d of document.querySelectorAll('.wu-dialog'))d.remove();};
 }
