@@ -30,7 +30,7 @@ export function openSubscriptionPicker({root,row,api:request,el,button,onDone,on
    if(!alive())return;
    title.replaceChildren('Netflix Şəxsi · ',el('span',{class:'subs-renewal-green'},'Yeniləmə'));productName.hidden=true;
    expiry.textContent='Mövcud bitmə: '+expiryLabel(source.expiresOn);expiry.classList.add('subs-netflix-expiry');
-   const name=el('input',{type:'text',maxlength:400,autocomplete:'off',required:''}),pin=el('input',{type:'password',inputmode:'numeric',maxlength:4,pattern:'[0-9]{4}',autocomplete:'off',required:''}),form=el('form',{class:'subs-netflix-fields'});
+   const name=el('input',{type:'text',maxlength:400,autocomplete:'off',required:''}),pin=el('input',{type:'text',autocapitalize:'off',spellcheck:'false',inputmode:'numeric',maxlength:4,pattern:'[0-9]{4}',autocomplete:'off',required:''}),form=el('form',{class:'subs-netflix-fields'});
    form.append(el('strong',{class:'subs-renewal-green'},quote.plan||selected.label),
     el('p',{},'Otağınızın adını və kodunu qeyd edin. Məlumatları dəyişmisinizsə, hazırda istifadə etdiyiniz adı və kodu yazın.'),
     el('label',{},'Otağın adı',name),el('label',{},'Otaq kodu (4 rəqəm)',pin));

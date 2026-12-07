@@ -129,8 +129,8 @@ export async function startCartEntry(product,plan,{editLine=null,loadingDialog=n
     input=el('select');input.append(el('option',''));
     for(const option of f.options){const x=el('option',option);x.value=option;input.append(x);}
    }else input=el(f.type==='textarea'?'textarea':'input');
-   if(input.tagName==='INPUT')input.type=['password','email','tel'].includes(f.type)?f.type:'text';
-   input.value=values[f.key]||'';if(renewalSource&&spotify&&f.key==='email'&&values.email)input.readOnly=true;input.required=f.required;input.autocomplete='off';input.spellcheck=false;
+   if(input.tagName==='INPUT')input.type=['email','tel'].includes(f.type)?f.type:'text';
+   input.value=values[f.key]||'';if(renewalSource&&spotify&&f.key==='email'&&values.email)input.readOnly=true;input.required=f.required;input.autocomplete='off';input.spellcheck=false;input.autocapitalize='off';
    input.maxLength=f.digits||f.maxLength;input.minLength=f.minLength;input.placeholder=f.placeholder||f.label;input.setAttribute('aria-label',f.label);
    if(f.digits){input.inputMode='numeric';input.pattern='[0-9]{'+f.digits+'}';input.addEventListener('input',()=>input.value=input.value.replace(/\D/g,'').slice(0,f.digits));}
    controls.set(f.key,input);label.append(caption);
@@ -145,7 +145,7 @@ export async function startCartEntry(product,plan,{editLine=null,loadingDialog=n
     const field=el('span',null,'spotify-entry-input');field.append(spotifyIcon(password?'password':'email'),input);
     if(password){
      const toggle=el('button',null,'spotify-password-toggle');toggle.type='button';
-     toggle.setAttribute('aria-label','Şifrəni göstər');toggle.setAttribute('aria-pressed','false');toggle.append(spotifyIcon('hidden'));
+     toggle.setAttribute('aria-label','Şifrəni gizlət');toggle.setAttribute('aria-pressed','true');toggle.append(spotifyIcon('eye'));
      toggle.onclick=()=>{
       const shown=input.type==='password';input.type=shown?'text':'password';
       toggle.setAttribute('aria-label',shown?'Şifrəni gizlət':'Şifrəni göstər');toggle.setAttribute('aria-pressed',String(shown));

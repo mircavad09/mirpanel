@@ -18,14 +18,14 @@ function icon(name){
 function credentialRows(delivery){
  const rows=new Map();
  for(const line of delivery.text.split(/\r?\n/)){
-  const m=line.match(/^\s*(e[ -]?poçt|e[ -]?mail|mail|şifrə|parol|password)\s*:\s*(\S+.*?)\s*$/iu);
-  if(m){const key=/^(e|m)/i.test(m[1])?'E-poçt':'Şifrə';if(!rows.has(key))rows.set(key,m[2]);}
+  const m=line.match(/^\s*(e[ -]?poçt|e[ -]?mail|mail|şifrə|parol|password|otaq kodu|pin)\s*:\s*(\S+.*?)\s*$/iu);
+  if(m){const key=/^(e|m)/i.test(m[1])?'E-poçt':/^(otaq kodu|pin)$/iu.test(m[1])?'Otaq kodu':'Şifrə';if(!rows.has(key))rows.set(key,m[2]);}
  }
  const fields=[
   ['E-poçt',delivery.email||rows.get('E-poçt')],
   ['Şifrə',delivery.password||rows.get('Şifrə')],
   ['Otaq adı',delivery.netflixRoom?.name],
-  ['Otaq kodu',delivery.netflixRoom?.code]
+  ['Otaq kodu',delivery.netflixRoom?.code||rows.get('Otaq kodu')]
  ];
  return fields.filter(([,value])=>typeof value==='string'&&value.trim());
 }
@@ -91,17 +91,24 @@ export function mountCodes({content,el,button,initial,initialRequest,validate,on
    }
    text.hidden=false;
    const message=delivery.text.replace(/\r\n?/g,'\n');
-   text.textContent=message;
+   const clean=message.split('\n').filter(line=>!/^\s*(?:şifrə|password|parol|otaq kodu|pin)\s*:/iu.test(line)).join('\n');
+   text.textContent=clean;
    if(row.orderCode&&Number.isSafeInteger(row.lineIndex)&&row.lineIndex>=0){
-    const caption='Məlumat və təlimat',at=message.lastIndexOf(caption);
+    const caption='Məlumat və təlimat',at=clean.lastIndexOf(caption);
     if(at>=0){
      const guide=el('a',{href:'/profil?tab=sifarislerim&order='+encodeURIComponent(row.orderCode)+'&guide='+row.lineIndex},caption);
      guide.style.cssText='color:#2583FF;text-decoration:underline';
-     text.replaceChildren(message.slice(0,at),guide,message.slice(at+caption.length));
+     text.replaceChildren(clean.slice(0,at),guide,clean.slice(at+caption.length));
     }
    }
    linkDeliveryMessage(text);
-   credentials.replaceChildren(...credentialRows(delivery).map(([label,value])=>el('div',{class:'codes-credential'},el('span',{},label),el('strong',{},value))));
+   credentials.replaceChildren(...credentialRows(delivery).map(([label,value])=>{
+    if(!['Şifrə','Otaq kodu'].includes(label))return el('div',{class:'codes-credential'},el('span',{},label),el('strong',{},value));
+    const shown=el('strong',{hidden:''}),toggle=button(label==='Şifrə'?'Şifrəni göstər':'PIN-i göstər',()=>{
+     const open=shown.hidden;shown.hidden=!open;shown.textContent=open?value:'';toggle.setAttribute('aria-expanded',String(open));
+    });toggle.setAttribute('aria-expanded','false');
+    return el('div',{class:'codes-credential'},el('span',{},label),toggle,shown);
+   }));
    details.hidden=false;toggleLabel(true);
    if(matchMedia('(max-width: 600px)').matches)details.scrollIntoView({block:'nearest'});
   };
