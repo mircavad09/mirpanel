@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {createAccountOrders} from '../mirpanel-admin/account-orders.mjs';
+const saved='uploads/products/old.png',current='uploads/products/current.png',spotify={id:'spotify',title:'Spotify',image:current};
+const order=(id,status,checkout_snapshot,product_id='spotify')=>({id,product_id,order_code:id,product_title:'Spotify',plan_name:'1 ay',status,payment_confirmed:true,checkout_snapshot,amount:5,currency:'AZN'});
+const orders=[order('14359','reviewing',{cartVersion:2,items:[{productId:'spotify',title:'Spotify',quantity:1,image:saved},{productId:'canva',title:'Canva',quantity:1}]}),order('14264','cancelled',{productId:'spotify',image:''}),order('old','approved',{image:'javascript:alert(1)'}),order('no-img','completed',{},'removed')];
+const api=createAccountOrders({security:{},store:{},resolve:async()=>({userId:'test',page:async()=>orders,catalog:async()=>({products:[spotify,{id:'canva',image:'/assets/canva.png'}]}),deliveries:async()=>[]})});
+const result=(await api.list(null)).orders;
+assert.deepEqual(result[0].items.map(x=>[x.image,x.imageFallback]),[['https://mirpanel.com/'+saved,'https://mirpanel.com/'+current],['https://mirpanel.com/assets/canva.png','']]);
+assert.equal(result[0].status,'preparing');
+assert.equal(result[1].status,'cancelled');
+assert.equal(result[1].image,'https://mirpanel.com/'+current);
+assert.equal(result[2].image,'https://mirpanel.com/'+current);
+assert.equal(result[3].image,'');
+console.log('PASS projection: per-line and legacy ID, snapshot priority, invalid URL, empty fallback and unchanged status');
