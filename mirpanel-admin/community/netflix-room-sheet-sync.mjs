@@ -5,6 +5,8 @@ import {createHash} from 'node:crypto';
 import {legacyInstalled} from './netflix-room-legacy.mjs';
 import {roomSalesInstalled} from './netflix-room-sale.mjs';
 
+import {paidRoomRenewalExists} from './netflix-renewal-sheet.mjs';
+
 const sync='mirpanel_community.netflix_room_sheet_sync';
 export function roomSheetState(room){
  const renewed=(room.renewals||[]).some(event=>event.confirmed&&event.orderId);
@@ -39,6 +41,7 @@ export async function syncRoomSheetBatch(pool,security,target,client,cursor=null
     case when s.target=$1 then coalesce(s.failures,0) else 0 end failures,
     case when s.target=$1 then s.retry_at>clock_timestamp() else false end deferred,
     ${history?'released.id release_id,released.previous_member,':''}
+    ${paidRoomRenewalExists(legacy?'coalesce(r.delivery_id,a.id)':'r.delivery_id',legacy?'coalesce(a.user_id,l.user_id)':'l.user_id')} preserve_renewal,
     coalesce(renewals.events,'[]') renewals
    from mirpanel_community.netflix_room_units r
    join mirpanel_community.netflix_room_groups g on g.id=r.group_id
@@ -84,7 +87,7 @@ export async function syncRoomSheetBatch(pool,security,target,client,cursor=null
     if(pin.id!==room.id||account.id!==room.group_id||!/^\d{4}$/.test(pin.pin))throw Error('ROOM_SHEET_DATA');
     const [member,end,status]=state;
     if((room.delivery_id||room.legacy_paid_until)&&(!/^\d+$/.test(member)||room.purchase_paid===false))throw Error('ROOM_SHEET_DATA');
-    const writeResult=await sheet.upsert([member,room.room_name+' · '+pin.pin,account.email,account.password,end,status,room.id,room.group_id],{release:room.release_id?{roomId:room.id,eventId:room.release_id,previousMember:room.previous_member}:null});
+    const writeResult=await sheet.upsert([member,room.room_name+' · '+pin.pin,account.email,account.password,end,status,room.id,room.group_id],{preserveRenewal:room.preserve_renewal===true,release:room.release_id?{roomId:room.id,eventId:room.release_id,previousMember:room.previous_member}:null});
     if(writeResult?.dateKnown)delete checkpoint.warning;
     await c.query(`insert into ${sync}(room_id,target,sent,retry_at) values($1,$2,$3,clock_timestamp()+interval '15 minutes')
      on conflict(room_id) do update set target=excluded.target,sent=excluded.sent,retry_at=excluded.retry_at,failures=0`,

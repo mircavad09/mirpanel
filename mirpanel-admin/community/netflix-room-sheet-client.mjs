@@ -156,6 +156,21 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch){
    throw Error('ROOM_SHEET_HEADERS');
   await applyStyle(stockSheet,sheetId,range);
  },
+ async writeRenewalRoom(identity, changes){
+  const {metadata,sheetId,stockSheet}=await stockDestination();
+  if(metadata.properties?.title!==sheetTitle)throw Error('ROOM_SHEET_DESTINATION');
+  const read=async()=>locateRenewalRoom(await readStockRows(sheetId,stockSheet,'I'),identity,changes);
+  const first=await read();
+  if(first.done)return {changed:false};
+  const current=await read();
+  if(current.done)return {changed:false};
+  const requests=[];
+  if(current.room!==current.desired)requests.push(cellWrite(sheetId,current.rowIndex,1,current.desired));
+  if(current.status!==current.sold)requests.push(cellWrite(sheetId,current.rowIndex,5,current.sold));
+  await request(endpoint+':batchUpdate',{requests});
+  if(!(await read()).done)throw Error('ROOM_SHEET_WRITE_NOT_CONFIRMED');
+  return {changed:true};
+ },
  async writeCustomerId(delivery,memberNumber,{status='✓ Satılıb',customerName}={}){
   const {sheetId,stockSheet}=await stockDestination();
   const read=async()=>{
@@ -206,17 +221,18 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch){
    await request(endpoint+':batchUpdate',{requests});
   }else if(JSON.stringify(existing)!==JSON.stringify(header))throw Error('ROOM_SHEET_HEADERS');
   await applyStyle(stockSheet,sheetId,range);
-  return {async group(){return {skipped:true,reason:'manual_sort_only'};},async upsert(values,{release=null}={}){
+  return {async group(){return {skipped:true,reason:'manual_sort_only'};},async upsert(values,{release=null,preserveRenewal=false}={}){
    const read=async()=>{
     const q=new URLSearchParams({ranges:"'"+stockSheet.properties.title.replaceAll("'","''")+"'!A1:"+(release?"I":"H"),fields:'sheets(properties(sheetId),data(startRow,startColumn,rowData(values(userEnteredValue,effectiveValue,formattedValue))))'});
     const response=await request(endpoint+'?'+q),grid=response.sheets?.find(s=>s.properties.sheetId===sheetId)?.data?.[0];
     if(!grid||grid.startRow||grid.startColumn)throw Error('ROOM_SHEET_DESTINATION');
     const rows=(grid.rowData||[]).map(({values=[]})=>Array.from({length:release?9:8},(_,i)=>i===1&&values[i]?.userEnteredValue?.numberValue!==undefined?values[i].formattedValue:enteredCell(values[i])));
-    const resolved=protectedRoomUpsert(rows,values,{release});
+    const resolved=protectedRoomUpsert(rows,values,{release,preserveRenewal});
     return {...resolved,actual:resolved.rowIndex===null?null:rows[resolved.rowIndex],hasNameColumn:rows[0]?.[8]===customerNameHeader};
    };
    const needsNameClear=current=>current.released&&current.hasNameColumn&&current.actual?.[8]&&String(current.actual[0]??'')!==String(current.values[0]??'');
    const equal=current=>current.actual&&!needsNameClear(current)&&current.values.every((value,i)=>{
+    if(preserveRenewal&&(i===1||i===5))return true;
     if(i===4){const date=roomDateCell(values[4]);return !date||Number(current.actual[4])===date.userEnteredValue.numberValue;}
     const desired=i===5?roomSheetCells(current.values)[i].userEnteredValue.stringValue:String(value??'');
     return String(current.actual[i]??'')===desired;
@@ -227,6 +243,7 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch){
    const row={values:roomSheetCells(safeValues)},ops=[];
    if(rowIndex===null)ops.push({appendCells:{sheetId,rows:[row],fields:'userEnteredValue,userEnteredFormat'}});
    else for(let columnIndex=0;columnIndex<safeValues.length;columnIndex++){
+    if(preserveRenewal&&(columnIndex===1||columnIndex===5))continue;
     // Unknown ownership and date are never sent as clearing writes.
     if(columnIndex===0&&!String(values[0]??'').trim()&&!release||columnIndex===4&&!roomDateCell(values[4]))continue;
     ops.push({updateCells:{start:{sheetId,rowIndex,columnIndex},rows:[{values:[row.values[columnIndex]]}],fields:'userEnteredValue,userEnteredFormat.numberFormat,userEnteredFormat.textFormat.fontSize'}});
@@ -245,7 +262,7 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch){
    }
    const saved=await read(),actual=saved.actual;
    if(!actual||String(actual[0]??'')!==String(safeValues[0])||actual[3]!==safeValues[3]||
-    actual[5]!==row.values[5].userEnteredValue.stringValue||needsNameClear(current)&&String(actual[8]??'')!==''||actual[6]!==safeValues[6]||
+    (!preserveRenewal&&actual[5]!==row.values[5].userEnteredValue.stringValue)||needsNameClear(current)&&String(actual[8]??'')!==''||actual[6]!==safeValues[6]||
     roomDateCell(values[4])&&Number(actual[4])!==roomDateCell(values[4]).userEnteredValue.numberValue)throw Error('ROOM_SHEET_WRITE_NOT_CONFIRMED');
    return {changed:true,dateKnown:!!roomDateCell(actual[4])};
   }};
@@ -282,33 +299,76 @@ export function groupRoomRows(rows){
 
 
 function matchText(value){return String(value??'').normalize('NFC').trim().toLowerCase();}
+const roomCellPattern=/^(.+?)\s*(?:[·•|:–—-]|\s+)\s*(\d(?:[\s-]*\d){0,3})\s*$/u;
 export function roomIdentityMatches(row,delivery){
  if(matchText(row[2])!==matchText(delivery.email)||!matchText(delivery.email)||!/^\d{4}$/.test(delivery.roomCode??''))return false;
  const raw=row[1];if(raw==null||String(raw).startsWith('='))return false;
  if(/^\d+$/.test(String(raw))&&/^\d+$/.test(delivery.roomName??'')&&String(raw)===delivery.roomName+delivery.roomCode)return true;
- const parts=String(raw).trim().match(/^(.+?)\s*(?:[·•|:–—-]|\s+)\s*(\d(?:[\s-]*\d){0,3})\s*$/u);
+ const parts=String(raw).trim().match(roomCellPattern);
  return !!parts&&matchText(parts[1])===matchText(delivery.roomName)&&parts[2].replace(/[\s-]/g,'').padStart(4,'0')===delivery.roomCode;
+}
+
+function renewalOwnerRows(rows, identity){
+ return rows.flatMap((row,i)=>i>0&&String(row[0]??'').trim()===identity.memberNumber&&
+  matchText(row[2])===matchText(identity.email)&&(!row[6]||row[6]===identity.roomId)&&
+  (!row[7]||row[7]===identity.groupId)?[i]:[]);
+}
+
+export function locateRenewalRoom(rows, identity, changes){
+ if(JSON.stringify(rows[0]?.slice(0,6))!==JSON.stringify(sheetHeaders))throw Error('ROOM_SHEET_HEADERS');
+ const {memberNumber,roomId,groupId,customerName}=identity;
+ const {roomName,roomCode}=changes;
+ if(!/^\d+$/.test(memberNumber??'')||!matchText(identity.email)||typeof roomName!=='string'||
+    !roomName.trim()||roomName.length>400||/[\x00-\x1f\x7f]/.test(roomName)||!/^\d{4}$/.test(roomCode??''))
+  throw Error('ROOM_SHEET_DATA');
+ const desired=roomName+' · '+roomCode;
+ const keyed=roomId?locateRoomRow(rows.slice(1).map(row=>[row[6]]),roomId):null;
+ const replacement={...identity,roomName,roomCode};
+ const candidates=renewalOwnerRows(rows,identity);
+ if(keyed===null&&candidates.length>1)throw Error('ROOM_SHEET_DUPLICATE');
+ const matches=candidates.filter(i=>roomIdentityMatches(rows[i],identity)||
+  (identity.previous&&roomIdentityMatches(rows[i],{...identity,...identity.previous}))||
+  roomIdentityMatches(rows[i],replacement));
+ const rowIndex=keyed??matches[0];
+ if(rowIndex==null)throw Error('ROOM_SHEET_MISSING');
+ const row=rows[rowIndex];
+ if(String(row[0]??'').trim()!==memberNumber)throw Error('ROOM_SHEET_OWNER_CONFLICT');
+ if(matchText(row[2])!==matchText(identity.email)||(row[7]&&row[7]!==groupId))throw Error('ROOM_SHEET_IDENTITY_CONFLICT');
+ if(rows[0]?.[8]===customerNameHeader&&row[8]&&customerName&&matchText(row[8])!==matchText(customerName))
+  throw Error('ROOM_SHEET_CUSTOMER_NAME_CONFLICT');
+ const status=String(row[5]??'');
+ if(!/^(?:(?:✅|✓|✔️?)\s*)?(?:Satılıb|Yenilənib)(?=\r?\n|$)/u.test(status))
+  throw Error('ROOM_SHEET_IDENTITY_CONFLICT');
+ const sold=status.replace(/^[^\r\n]*/u,'✅ Satılıb');
+ const room=row[1];
+ const sameName=String(room??'').normalize('NFC').trim().match(roomCellPattern)?.[1]?.trim()===roomName.normalize('NFC');
+ const sameRoom=roomIdentityMatches(row,replacement)&&(sameName||roomName===identity.roomName&&roomCode===identity.roomCode);
+ return {rowIndex,room,desired:sameRoom?room:desired,status,sold,done:sameRoom&&status===sold};
 }
 
 // All whole-row writers share this ownership guard. Unknown ownership must
 // never erase the proven owner written by a delivery job.
-export function protectedRoomUpsert(rows,incoming,{release=null}={}){
+export function protectedRoomUpsert(rows,incoming,{release=null,preserveRenewal=false}={}){
  if(JSON.stringify(rows[0]?.slice(0,6))!==JSON.stringify(sheetHeaders))throw Error('ROOM_SHEET_HEADERS');
  const value=[...incoming],parsed=String(value[1]).match(/^(.+) · (\d{4})$/u);
  if(!parsed)throw Error('ROOM_SHEET_DATA');
  const identity={email:value[2],roomName:parsed[1],roomCode:parsed[2]};
- const matches=rows.flatMap((row,i)=>i>0&&roomIdentityMatches(row,identity)?[i]:[]);
- if(matches.length>1)throw Error('ROOM_SHEET_DUPLICATE');
+ const matches=preserveRenewal?renewalOwnerRows(rows,{...identity,roomId:value[6],groupId:value[7],memberNumber:value[0]}):
+  rows.flatMap((row,i)=>i>0&&roomIdentityMatches(row,identity)?[i]:[]);
  const keyed=locateRoomRow(rows.slice(1).map(row=>[row[6]]),value[6]);
- if(keyed!==null&&!roomIdentityMatches(rows[keyed],identity))throw Error('ROOM_SHEET_IDENTITY_CONFLICT');
+ if(matches.length>1&&(!preserveRenewal||keyed===null))throw Error('ROOM_SHEET_DUPLICATE');
+ const mayRelease=old=>old&&release?.roomId===value[6]&&/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(release.eventId??'')&&
+  String(release.previousMember)===String(old[0])&&matchText(old[2])===matchText(value[2])&&(!old[7]||old[7]===value[7]);
+ if(keyed!==null&&!(preserveRenewal?matches.includes(keyed):roomIdentityMatches(rows[keyed],identity)||mayRelease(rows[keyed])))throw Error('ROOM_SHEET_IDENTITY_CONFLICT');
  const rowIndex=keyed??matches[0]??null;
- if(rowIndex===null&&value[0]!=='')throw Error('ROOM_SHEET_MISSING');
+ if(rowIndex===null&&(value[0]!==''||preserveRenewal))throw Error('ROOM_SHEET_MISSING');
  let released=false;
  if(rowIndex!==null){
   const old=rows[rowIndex];
   if(!roomDateCell(value[4]))value[4]=roomDateCell(old[4])?old[4]:null;
-  released=release?.roomId===value[6]&&/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(release.eventId??'')&&String(release.previousMember)===String(old[0]);
-  if(!released)value[5]=mergeRoomStatus(old[5],value[5]);
+  released=!!mayRelease(old);
+  if(preserveRenewal)value[5]=old[5];
+  else if(!released)value[5]=mergeRoomStatus(old[5],value[5]);
   if(old[6]&&old[6]!==value[6])throw Error('ROOM_SHEET_IDENTITY_CONFLICT');
   if(old[7]&&old[7]!==value[7])throw Error('ROOM_SHEET_IDENTITY_CONFLICT');
   if(old[0]!==''&&old[0]!=null){

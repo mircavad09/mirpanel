@@ -2,8 +2,13 @@ import {sheetReason,sheetIssue,retryableSheetReason} from './netflix-sheet-error
 import {roomSheetClient} from './netflix-room-sheet-client.mjs';
 import {syncRoomSheetBatch} from './netflix-room-sheet-sync.mjs';
 
+import {ensureRenewalSheetSync,paidRoomRenewalExists,renewalSheetIssues,writeNextRenewalRoom} from './netflix-renewal-sheet.mjs';
+
 const queue='mirpanel_community.netflix_sheet_customer_ids';
 const running=new WeakMap();
+const supersededDelivery=delivery=>`exists(select 1 from mirpanel_community.community_order_owners owner
+ join mirpanel_community.customer_order_deliveries source on source.order_id=owner.order_id
+ where source.id=${delivery} and ${paidRoomRenewalExists('source.id','owner.user_id')})`;
 
 
 async function sheetQueueInstalled(db){
@@ -43,7 +48,7 @@ export async function sheetCustomerIdStates(db){
  const {rows}=await db.query(`select j.delivery_id,j.room_id,j.state,j.reason,j.attempts,j.next_at,o.order_code::text,r.room_name
   from ${queue} j left join mirpanel_community.netflix_room_units r on r.id=j.room_id
   join mirpanel_community.customer_order_deliveries d on d.id=j.delivery_id join public.payment_orders o on o.id=d.order_id
-  where j.state<>'done' and (r.delivery_id=j.delivery_id or j.room_id is null)
+  where j.state<>'done' and (r.delivery_id=j.delivery_id or j.room_id is null) and not ${supersededDelivery('j.delivery_id')}
   order by j.created_at desc,j.delivery_id`);
  const entries=rows.map(present),rooms=new Map(),manual=[];
  for(const r of entries){if(r.roomId)rooms.set(r.roomId,r);else manual.push(r);}
@@ -61,6 +66,7 @@ export async function sheetCustomerIdStates(db){
    rooms.set(r.room_id,value);
   }
  }
+ entries.push(...await renewalSheetIssues(db));
  return {rooms,manual,entries};
 }
 
@@ -90,6 +96,7 @@ export async function writeNextSheetCustomerId(pool,security,client){
   // Serialize Sheets reads and writes even across Render instances.
   if(!(await c.query('select pg_try_advisory_xact_lock(926110213) locked')).rows[0].locked){await c.query('commit');return false;}
   const {rows:[job]}=await c.query(`select * from ${queue} where state in ('pending','blocked','done') and reason is distinct from 'released' and next_at<=now()
+   and not ${supersededDelivery(queue+'.delivery_id')}
    order by case state when 'pending' then 0 when 'blocked' then 1 else 2 end,next_at,created_at limit 1 for update skip locked`);
   if(!job){await c.query('commit');return false;}
   const current=job.room_id&&(await c.query('select delivery_id from mirpanel_community.netflix_room_units where id=$1 for share',[job.room_id])).rows[0];
@@ -132,9 +139,13 @@ export function startSheetCustomerIdSync(pool,security,env){
  if(running.get(pool)===target)return;
  const client=roomSheetClient(target,JSON.parse(env.NETFLIX_ROOM_SHEET_SERVICE_ACCOUNT||'{}'),env.NETFLIX_ROOM_SHEET_OWNER_EMAIL);
  running.set(pool,target);
- let cursor=null,backfilled=false;
+ let cursor=null,backfilled=false,renewalReady=false;
  async function tick(){
   try{
+   try{
+    if(!renewalReady){await ensureRenewalSheetSync(pool);renewalReady=true;}
+    for(let i=0;i<5&&await writeNextRenewalRoom(pool,security,target,client);i++);
+   }catch{console.warn('NETFLIX_RENEWAL_SHEET_UNAVAILABLE');}
    if(!backfilled){await reconcileSheetDeliveryQueue(pool);backfilled=true;}
    for(let i=0;i<5&&await writeNextSheetCustomerId(pool,security,client);i++);
    if((await pool.query("select to_regclass('mirpanel_community.netflix_room_sheet_sync') present")).rows[0].present)
