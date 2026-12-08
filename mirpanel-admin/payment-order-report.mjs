@@ -65,8 +65,8 @@ export function aggregateSnapshotRows(rows = []) {
   };
 }
 
-export function reportOrderFinance(order,refundCents=0,supplierLines){
- const result={...productFinance(order,refundCents,supplierLines),refund_snapshot:centsToMoney(BigInt(refundCents||0)),gross_sale_snapshot:centsToMoney(decimalToCents(order.sale_price_snapshot??order.amount))},payment=order.checkout_snapshot?.epointPayment;
+export function reportOrderFinance(order,refundCents=0,supplierLines,currentCosts){
+ const result={...productFinance(order,refundCents,supplierLines,currentCosts),refund_snapshot:centsToMoney(BigInt(refundCents||0)),gross_sale_snapshot:centsToMoney(decimalToCents(order.sale_price_snapshot??order.amount))},payment=order.checkout_snapshot?.epointPayment;
  if(result.financeLines?.length){
   const original=order.cart_items||[];
   const grossTotal=original.reduce((n,line)=>n+BigInt(line.unitCents||0)*BigInt(line.quantity||0),0n);
@@ -91,10 +91,11 @@ export function reportOrderFinance(order,refundCents=0,supplierLines){
  }
  return output;
 }
-function productFinance(order, refundCents = 0, supplierLines) {
+function productFinance(order, refundCents = 0, supplierLines,currentCosts) {
+  const current=(product,plan)=>product&&plan!=null?currentCosts?.get(JSON.stringify([product,String(plan)])):null;
   if(order.fulfillment_cancellation?.retainDeliveredCost===true){
     const historical={...order,fulfillment_cancellation:null};
-    const base=productFinance(historical,0,supplierLines),net=productFinance(historical,refundCents,supplierLines);
+    const base=productFinance(historical,0,supplierLines,currentCosts),net=productFinance(historical,refundCents,supplierLines,currentCosts);
     const lines=base.financeLines?.map((line,index)=>{
       const refunded=BigInt(order.fulfillment_cancellation.lines?.find(l=>l.index===index)?.cents||0),gross=decimalToCents(line.sale_price_snapshot),sale=gross>refunded?gross-refunded:0n;
       const cost=line.cost_price_snapshot==null?null:decimalToCents(line.cost_price_snapshot);
@@ -140,6 +141,9 @@ function productFinance(order, refundCents = 0, supplierLines) {
         lineEstimated=line.source==='estimate';
       }else if(length===1&&order.cost_price_snapshot!=null){
         lineCost=exactMoney(order.cost_price_snapshot)*BigInt(retained)/BigInt(quantity);lineEstimated=order.cost_source==='backfilled_current_cost';
+      }else if(current(detailsLine?.productId??order.product_id,detailsLine?.sourcePlanKey??order.checkout_snapshot?.sourcePlanKey??order.canonical_plan_id)!=null){
+        lineCost=exactMoney(current(detailsLine?.productId??order.product_id,detailsLine?.sourcePlanKey??order.checkout_snapshot?.sourcePlanKey??order.canonical_plan_id))*BigInt(retained);
+        lineEstimated=true;
       }else {unknown=true;evidence.push({lineIndex:index,costs:[{reason:'Faktiki alışın mayası və sifariş vaxtının maya nüsxəsi yoxdur.'}]});}
       knownExact+=lineCost;missing||=unknown;estimated||=lineEstimated;
       lineResults.push({line:detailsLine,retained,cost:lineCost,missing:unknown,estimated:lineEstimated});
@@ -156,13 +160,30 @@ function productFinance(order, refundCents = 0, supplierLines) {
     })):null;
     return {...order,sale_price_snapshot:centsToMoney(revenue),cost_price_snapshot:missing?null:displayMoney(knownExact),
       known_cost_snapshot:displayMoney(knownExact),profit_snapshot:missing?null:displayMoney(profit),
-      exactKnownCost:knownExact,estimated_cost:estimated,costEvidence:evidence,financeLines};
+      exactKnownCost:knownExact,estimated_cost:estimated,costEvidence:evidence,financeLines,
+      costDetails:lineResults.filter(x=>x.retained>0).map(x=>({
+        product:x.line?.title??order.product_title,plan:x.line?.planName??order.plan_name,
+        quantity:x.retained,cost:x.missing?null:displayMoney(x.cost),estimated:x.estimated,
+        estimatedCost:x.estimated?displayMoney(x.cost):null
+      }))};
   }
-  if (Array.isArray(order.cost_lines_snapshot)) {
+  const details=order.cart_items||[];
+  const hadOrderCost=cost!==null;
+  const explicitLineCosts=Array.isArray(order.cost_lines_snapshot);
+  const effectiveLines=explicitLineCosts||(!hadOrderCost&&currentCosts)
+    ? Array.from({length:Math.max(details.length,order.cost_lines_snapshot?.length||0,1)},(_,index)=>{
+      const line=details[index], snapshot=order.cost_lines_snapshot?.[index];
+      const quantity=Number(snapshot?.quantity??line?.quantity??order.quantity??1);
+      if(snapshot?.unitCost!=null)return {...snapshot,quantity};
+      const candidate=!hadOrderCost?current(line?.productId??order.product_id,
+        line?.sourcePlanKey??(details.length<=1?(order.checkout_snapshot?.sourcePlanKey??order.canonical_plan_id):null)):null;
+      return {quantity,unitCost:candidate,source:candidate!=null?"estimate":null};
+    }) : null;
+  if (effectiveLines) {
     knownCost = 0n;
     estimated = false;
     let missing = false;
-    for (const [index,line] of order.cost_lines_snapshot.entries()) {
+    for (const [index,line] of effectiveLines.entries()) {
       const retained = line.quantity - (cancelled.get(index) || 0);
       if (retained <= 0) continue;
       if (line.unitCost == null) missing = true;
@@ -180,13 +201,21 @@ function productFinance(order, refundCents = 0, supplierLines) {
   // A proven full product cancellation retains no product units. This is not
   // a missing historical cost being replaced with zero; payment fees remain.
   if(order.fulfillment_cancellation?.full===true&&refunded>=sale){cost=0n;knownCost=0n;estimated=false;}
-  const details=order.cart_items||[],lines=details.map((line,index)=>{
-    const retained=Number(line.quantity)-(cancelled.get(index)||0),saved=order.cost_lines_snapshot?.[index];
+  const lines=details.map((line,index)=>{
+    const retained=Number(line.quantity)-(cancelled.get(index)||0),saved=effectiveLines?.[index];
     const lineCost=retained<=0?0n:saved?.unitCost!=null?decimalToCents(saved.unitCost)*BigInt(Math.max(0,retained)):details.length===1?cost:null;
     const lineSale=BigInt(line.unitCents||0)*BigInt(Math.max(0,retained));
     return {...order,product_id:line.productId,product_title:line.title,plan_id:line.sourcePlanKey??line.planIndex,plan_name:line.planName,
       sale_price_snapshot:centsToMoney(lineSale),cost_price_snapshot:lineCost===null?null:centsToMoney(lineCost),
-      known_cost_snapshot:centsToMoney(lineCost??0n),profit_snapshot:lineCost===null?null:centsToMoney(lineSale-lineCost),estimated_cost:saved?.source==='estimate'||estimated};
+      known_cost_snapshot:centsToMoney(lineCost??0n),profit_snapshot:lineCost===null?null:centsToMoney(lineSale-lineCost),estimated_cost:retained>0&&(saved?.source==='estimate'||!effectiveLines&&estimated)};
+  });
+  const costDetails=(details.length&&!(estimated&&!effectiveLines&&details.length>1)?details:[{title:order.product_title,planName:order.plan_name,quantity:order.quantity??1}]).flatMap((line,index)=>{
+    const quantity=order.fulfillment_cancellation?.full&&refunded>=sale?0:Number(line.quantity)-(cancelled.get(index)||0);
+    if(quantity<=0)return [];
+    const computed=details.length>1&&estimated&&!effectiveLines?null:lines[index];
+    const amount=computed?computed.cost_price_snapshot:cost===null?null:centsToMoney(cost);
+    const estimate=computed?computed.estimated_cost:estimated;
+    return [{product:line.title,plan:line.planName,quantity,cost:amount,estimated:estimate,estimatedCost:estimate?amount:null}];
   });
   const reconciles=lines.length&&lines.reduce((n,line)=>n+decimalToCents(line.sale_price_snapshot),0n)===revenue&&
     lines.reduce((n,line)=>n+decimalToCents(line.known_cost_snapshot),0n)===knownCost;
@@ -196,7 +225,7 @@ function productFinance(order, refundCents = 0, supplierLines) {
     cost_price_snapshot: cost === null ? null : centsToMoney(cost),
     known_cost_snapshot: centsToMoney(knownCost),
     profit_snapshot: cost === null ? null : centsToMoney(revenue - cost),
-    estimated_cost: estimated,
+    estimated_cost: estimated, costDetails,
     ...(reconciles?{financeLines:lines}:{})
   };
 }

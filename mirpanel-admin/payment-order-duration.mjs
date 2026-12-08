@@ -63,6 +63,8 @@ export function durationStatistics(rows = [], { includeMethods = false, complete
   days.sort((a, b) => b.date.localeCompare(a.date));
   const totals = { ...metric(completed), days };
   if (!includeBreakdown) return normalizeFinancialStatistics(totals);
+  totals.estimatedCost=centsToMoney(completed.reduce((sum,row)=>sum+(row.costDetails||[])
+    .reduce((amount,line)=>amount+decimalToCents(line.estimatedCost),0n),0n));
   const reportLines=completed.flatMap(row=>row.financeLines??[row]);
   const products = group((row) => JSON.stringify([row.product_id, row.product_title]),
     (row) => ({ productId: row.product_id, title: row.product_title }),reportLines);
