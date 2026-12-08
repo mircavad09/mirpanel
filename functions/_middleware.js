@@ -226,7 +226,7 @@ function withSeoScripts(html,earlyProductLinks=false) {
   next=next.replace(/(src=["'])\/?app\.js\?v=([^"']+)(["'])/g,'$1/app.js?v=$2&route=category-storefront-1$3');
   next=next.replace(/(src=["'])\/?catalog-card\.js(?:\?[^"']*)?(["'])/g,'$1/catalog-card.js?v=token-cart-1$2');
   next=next.replace(/(src=["'])\/?catalog-listing\.js(?:\?[^"']*)?(["'])/g,'$1/catalog-listing.js?v=sales-threshold-20261129-v1$2');
-  next=next.replace(/(src=["'])\/?page-navigation\.js(?:\?[^"']*)?(["'])/g,'$1/page-navigation.js?v=wallet-return-recovery-1$2');
+  next=next.replace(/(src=["'])\/?page-navigation\.js(?:\?[^"']*)?(["'])/g,'$1/page-navigation.js?v=visa-return-status-1$2');
   next=next.replace(/(src=["'])\/?stock-display-fix\.js(?:\?[^"']*)?(["'])/g,'$1/stock-display-fix.js?v=sales-threshold-20261129-v1$2');
   next=next.replace(/(src=["'])\/?payment-flow\.js(?:\?[^"']*)?(["'])/g,'$1/payment-flow.js?v=order-delivery-20261108$2');
   next=next.replace(/(src=["'])\/?(home-loading|stories)\.js(?:\?[^"']*)?(["'])/g,'$1/$2.js?v=home-recovery-1$3');
@@ -290,8 +290,8 @@ function storefrontViewHTML(html){
   const script='<script charset="utf-8" src="/storefront-view.js?v=tab-1"></script>';
   html=html.replace(/(profile-entry\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=profile-visuals-20261207');
   html=html.replace(/((?:cart-store|cart-ready)\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=storefront-view-1');
-  html=html.replace(/(shop-ui\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=wallet-return-recovery-1');
-  html=html.replace(/(page-navigation\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=wallet-return-recovery-1');
+  html=html.replace(/(shop-ui\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=visa-return-status-1');
+  html=html.replace(/(page-navigation\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=visa-return-status-1');
   if(html.includes(script))return html;
   return /<head(?:\s[^>]*)?>/i.test(html)?html.replace(/<head(?:\s[^>]*)?>/i,tag=>tag+script):html.replace(/<html(?:\s[^>]*)?>/i,tag=>tag+script);
 }

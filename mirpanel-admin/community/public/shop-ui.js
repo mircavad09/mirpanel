@@ -346,7 +346,7 @@ async function restorePaymentSelection(id,force=false){
   if([401,403].includes(state.status)){await checkoutLogin();return;}
   if(!state.ok)throw Error('Hesab məlumatı alınmadı.');
   profile=state.data.profile;
-  d=await api('/payment-selection?id='+encodeURIComponent(id)+(force?'&check=1':''));if(!['pending','failed','success'].includes(d?.status))throw Error('Ödəniş nəticəsi təsdiqlənmədi.');}catch(e){
+  d=await api('/payment-selection?id='+encodeURIComponent(id)+(force==='auto'?'&check=auto':force?'&check=1':''));if(!['pending','failed','success'].includes(d?.status))throw Error('Ödəniş nəticəsi təsdiqlənmədi.');}catch(e){
   if(e.code==='ACCOUNT_CHANGED'||closed||accountEpoch!==epoch)return;
   if(e.status===404){
    // The server found no bank attempt for this account. Clear only its stale reference.
@@ -383,7 +383,7 @@ async function restorePaymentSelection(id,force=false){
 }
 function schedulePaymentCheck(id){
  clearTimeout(confirmationTimer);
- confirmationRefresh=()=>{if(!closed&&!document.hidden&&returnSelection?.id===id)void restorePaymentSelection(id).catch(()=>{});};
+ confirmationRefresh=()=>{if(!closed&&!document.hidden&&returnSelection?.id===id)void restorePaymentSelection(id,'auto').catch(()=>{});};
  confirmationTimer=setTimeout(confirmationRefresh,15000);
 }
 function appendPaymentRecovery(id,{resumable=false,unavailable=false,method,orderCode,quoteUnavailable=false}={}){
@@ -393,8 +393,9 @@ function appendPaymentRecovery(id,{resumable=false,unavailable=false,method,orde
  const check=button('Vəziyyəti yoxla',async()=>{if(check.disabled)return;check.disabled=true;try{await run(()=>restorePaymentSelection(id,true));}finally{check.disabled=false;}});
  const methods={card:'Bank kartı',birbank:'Birbank','apple-pay':'Apple Pay','google-pay':'Google Pay',m10:'m10'};
  const name=methods[method]||'Bank ödənişi';
- note.append(status,el('p',name+' · '+(orderCode?'Sifariş №'+orderCode:'İstinad '+id.slice(-8))),check);
- if(resumable)note.append(link('Mövcud ödənişə davam et','/odenis/epoint/odeme?ref='+encodeURIComponent(id)));
+ const actions=el('div',null,'checkout-return-actions');actions.append(check);
+ if(resumable)actions.append(link('Mövcud ödənişə davam et','/odenis/epoint/odeme?ref='+encodeURIComponent(id)));
+ note.append(status,el('p',name+' · '+(orderCode?'Sifariş №'+orderCode:'İstinad '+id.slice(-8))),actions);
  choices.prepend(note);
 }
 function showTopupResult(saved){

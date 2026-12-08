@@ -60,8 +60,12 @@ try{
    await elapsed(ref);
    await pool.query("update epoint_checkout_requests set next_check_at=now()+interval '15 minutes' where id=$1",[ref]);
    assert.equal((await shop.paymentSelection(req,owner,ref)).status,'pending','baseline: normal read waits for the worker even after provider cancellation');
+   const beforeBackoff=lookups;
+   assert.equal((await shop.paymentSelection(req,owner,ref,{automatic:true})).status,'pending');
+   assert.equal(lookups,beforeBackoff,'automatic polling respects provider failure backoff');
+   await pool.query('update epoint_checkout_requests set check_failures=0 where id=$1',[ref]);
    const beforeLookup=lookups;
-   const [a,b]=await Promise.all([shop.paymentSelection(req,owner,ref,{force:true}),shop.paymentSelection(req,owner,ref,{force:true})]);
+   const [a,b]=await Promise.all([shop.paymentSelection(req,owner,ref,{automatic:true}),shop.paymentSelection(req,owner,ref,{automatic:true})]);
    assert.equal(lookups,beforeLookup+1,'shared database lease coalesces two return tabs');
    assert.ok([a,b].some(response=>response.status==='failed'));
    const resolved=await shop.paymentSelection(req,owner,ref,{force:true});

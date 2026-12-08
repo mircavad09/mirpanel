@@ -8,17 +8,17 @@ function cents(value){
  const s=String(value??'');if(!/^\d{1,8}(?:\.\d{1,2})?$/.test(s))throw fail(409,'Epoint məbləği uyğun deyil.');
  const [a,b='']=s.split('.');return Number(a)*100+Number(b.padEnd(2,'0'));
 }
-export async function reconcileEpoint(pool,id,{env=process.env,send=fetch,user=null,force=false,interactive=false}={}){
+export async function reconcileEpoint(pool,id,{env=process.env,send=fetch,user=null,force=false,interactive=false,automatic=false}={}){
  const exists=(await pool.query("select exists(select 1 from information_schema.columns where table_schema='mirpanel_community' and table_name='epoint_checkout_requests' and column_name='candidate_transaction') present")).rows[0].present;
  if(!exists)return;
  await ensureEpointCheckout(pool);
  // Claim a bounded lease in the database. No external call is held inside a transaction.
  const row=(await pool.query(`update mirpanel_community.epoint_checkout_requests set check_started_at=clock_timestamp(),next_check_at=clock_timestamp()+interval '30 seconds'
   where id=$1  and (state='ready' or state='creating' and (candidate_transaction is not null or abandoned_at is not null)) and (candidate_transaction is not null or method in ('apple-pay','google-pay') or state='creating' and abandoned_at is not null)
-   and ($2::text is null or user_id=$2) and result_status<>'success' and not recovery_hold and ($3 or next_check_at<=clock_timestamp())
+   and ($2::text is null or user_id=$2) and result_status<>'success' and not recovery_hold and (next_check_at<=clock_timestamp() or ($3 and (not $5 or check_failures=0 and status_checks<20)))
    and (not $4 or result_status not in ('failed','error','returned') and
         (check_started_at is null or check_started_at<clock_timestamp()-interval '15 seconds'))
-  returning user_id,cents,candidate_transaction,method`,[id,user,force||interactive,interactive])).rows[0];
+  returning user_id,cents,candidate_transaction,method`,[id,user,force||interactive,interactive,automatic])).rows[0];
  if(!row)return;
  try{
   const result=await epointPost('get-status',row.candidate_transaction?{transaction:row.candidate_transaction}:{order_id:'mp_ep_'+id},{env,send});

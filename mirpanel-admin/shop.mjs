@@ -351,7 +351,7 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
  async tokenStatus(req,requestId){const {pool,user}=await account(req,{verified:false});if(!user)throw fail(401,'Hesabınıza daxil olun.');if(!uuid(requestId))throw fail(400,'Alış identifikatoru düzgün deyil.');const owner=crypto.createHmac('sha256',config.tokenSecret).update('token-purchase:'+user).digest('hex'),g=(await pool.query('select * from mirpanel_community.shop_checkouts where owner_hash=$1 and request_id=$2 and user_id=$3 and input ? \'tokenCount\'',[owner,requestId,user])).rows[0];return g?group(pool,g):{paymentConfirmed:false};},
  async giftStatus(req,requestId){const {pool,user}=await account(req,{verified:false});if(!user)throw fail(401,'Hesabınıza daxil olun.');if(!uuid(requestId))throw fail(400,'Hədiyyə identifikatoru düzgün deyil.');const owner=crypto.createHmac('sha256',config.tokenSecret).update('influencer-gift:'+user).digest('hex'),g=(await pool.query('select * from mirpanel_community.shop_checkouts where owner_hash=$1 and request_id=$2 and user_id=$3 and input ? \'giftRecipient\'',[owner,requestId,user])).rows[0];return g?group(pool,g):{paymentConfirmed:false};},
  async abandonPayment(req,owner,id){const {pool,user}=await account(req,{verified:false});if(!user)throw fail(401,'Hesabınıza daxil olun.');if(!uuid(id))throw fail(400,'Ödəniş istinadı düzgün deyil.');await owned(pool,id,owner,user);return abandonPurchaseAttempt(pool,user,id,{...(epointTransport?{send:epointTransport}:{})});},
- async paymentSelection(req,owner,id,{force=false}={}){
+ async paymentSelection(req,owner,id,{force=false,automatic=false}={}){
   const {pool,user,managedCustomer}=await account(req,{verified:false});if(!user)throw fail(401,'Hesabınıza daxil olun.');await ready(pool);
   if(!uuid(id))throw fail(400,'Ödəniş istinadı düzgün deyil.');
   const g=(await pool.query("select * from mirpanel_community.shop_checkouts where id=$1 and user_id=$2 and mode='epoint'",[id,user])).rows[0];
@@ -361,7 +361,7 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
    await abandonPurchaseAttempt(pool,user,id,{onlyUnissued:true});
   }
   const wallet=await walletWinner(pool,user,id);if(wallet)return {id:wallet.id,status:'success'};
-  const checkFailed=await reconcileEpoint(pool,id,{user,interactive:force,...(epointTransport?{send:epointTransport}:{})}).then(()=>false,()=>true);
+  const checkFailed=await reconcileEpoint(pool,id,{user,interactive:force||automatic,automatic,...(epointTransport?{send:epointTransport}:{})}).then(()=>false,()=>true);
   const payment=await readEpointCheckout(pool,user,id);
   const renewalLine=(await pool.query("select snapshot->'renewal' as renewal from mirpanel_community.shop_lines where checkout_id=$1 and snapshot->'renewal'->>'kind'='existing' and snapshot->'renewal'->>'flow' is distinct from 'cart' and not (product_id='netflix' and $2::text='apple-pay' and snapshot->'renewal'->>'roomSheet' is not distinct from 'true') order by position limit 1",[g.id,g.input.epointMethod||''])).rows[0]?.renewal;
   const renewalContext=renewalLine?{sourceId:renewalLine.id}:null;

@@ -111,6 +111,8 @@
 .shop-page.shop-wallet-page .wallet-receipt-actions button{min-height:38px;padding:6px 10px;font-size:13px}
 @media(min-width:700px){.wallet-bank-grid{gap:12px}.wallet-bank-choice-info{font-size:14px}.wallet-bank-fields strong{font-size:18px}.wallet-bank-head{min-height:75px}}
 .shop-page .shop-return{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:8px 14px;border-radius:10px;position:relative}.shop-page .shop-return.shop-primary{background:#ffd400;color:#171407;text-decoration:none}
+.checkout-return-actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.checkout-return-actions :is(button,a){display:inline-flex;align-items:center;justify-content:center;max-width:100%;min-width:0;min-height:42px;text-align:center;white-space:normal;overflow-wrap:anywhere}
 .shop-page .checkout-choices{background:#171714;border-color:#3c392e;max-width:620px;margin-inline:auto}
 .checkout-amount{display:grid;gap:2px;color:#cbc8be}.checkout-amount strong{font-size:27px;color:#ffd400}
 .checkout-methods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:16px 0;padding:0;border:0;min-width:0}.checkout-methods legend{font-weight:650;padding:0}
