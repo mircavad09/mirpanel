@@ -13,14 +13,16 @@ export async function walletWinner(c,user,id){
 }
 
 export async function bankAttempts(c,user,items,previous){
- const installed=(await c.query("select to_regclass('mirpanel_community.epoint_purchases') present")).rows[0].present;
- if(!installed)return [];
- return (await c.query(`select g.*,p.paid_at,q.state bank_state,q.result_status,q.candidate_transaction
+ const tables=(await c.query("select to_regclass('mirpanel_community.epoint_purchases') purchases,to_regclass('mirpanel_community.epoint_checkout_requests') requests")).rows[0];
+ if(!tables.purchases)return [];
+ const providerFields=tables.requests?'q.id bank_request_id,q.state bank_state,q.result_status,q.candidate_transaction':'null bank_request_id,null bank_state,null result_status,null candidate_transaction';
+ const possiblyOpen=tables.requests?"(q.result_status is null or q.result_status not in ('failed','error','returned'))":'true';
+ return (await c.query(`select g.*,p.paid_at,${providerFields}
   from mirpanel_community.shop_checkouts g join mirpanel_community.epoint_purchases p on p.id=g.id
-  left join mirpanel_community.epoint_checkout_requests q on q.id=g.id
+  ${tables.requests?'left join mirpanel_community.epoint_checkout_requests q on q.id=g.id':''}
   where g.user_id=$1 and g.input->'items'=$2::jsonb
   and (g.id=$3 or p.paid_at>now()-interval '10 minutes'
-   or p.paid_at is null and (q.result_status is null or q.result_status not in ('failed','error','returned'))
+   or p.paid_at is null and ${possiblyOpen}
    or g.created_at>now()-interval '10 minutes')
   order by (g.id=$3) desc nulls last,g.created_at desc`,[user,JSON.stringify(items),previous||null])).rows;
 }

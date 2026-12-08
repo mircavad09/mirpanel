@@ -7,15 +7,19 @@ export async function abandonPurchaseAttempt(pool,user,id,options={}){
  await ensureEpointCheckout(pool);
  const owned=(await pool.query('select p.* from mirpanel_community.epoint_purchases p where p.id=$1 and p.user_id=$2',[id,user])).rows[0];
  if(!owned)throw fail(404,'Sifariş ödənişi tapılmadı.');
- await reconcileEpoint(pool,id,{...options,user,force:true}).catch(()=>{});
+ if(!options.onlyUnissued)await reconcileEpoint(pool,id,{...options,user,force:true}).catch(()=>{});
  const c=await pool.connect();try{
   await c.query('begin');
-  if(!(await c.query("select pg_try_advisory_xact_lock(hashtextextended($1,0)) acquired",['product-payment:'+user])).rows[0].acquired)throw fail(409,'Ödəniş hələ hazırlanır. Bir az sonra yenidən yoxlayın.');
+  const lock='product-payment:'+user;
+  if(options.onlyUnissued)await c.query('select pg_advisory_xact_lock(hashtextextended($1,0))',[lock]);
+  else if(!(await c.query('select pg_try_advisory_xact_lock(hashtextextended($1,0)) acquired',[lock])).rows[0].acquired)
+   throw fail(409,'Ödəniş hələ hazırlanır. Bir az sonra yenidən yoxlayın.');
   await c.query('select pg_advisory_xact_lock(714025001)');
   const p=(await c.query('select * from mirpanel_community.epoint_purchases where id=$1 for update',[id])).rows[0];
   const o=(await c.query('select * from public.payment_orders where id=$1 for update',[p.order_id])).rows[0];
   if(p.paid_at||o.payment_confirmed){await c.query('commit');return {id,status:'success',closed:false};}
   let q=(await c.query('select * from mirpanel_community.epoint_checkout_requests where id=$1 for update',[id])).rows[0];
+  if(q&&options.onlyUnissued){await c.query('commit');return;}
   // No request row means startEpointCheckout never claimed/sent the API request.
   // A claimed `creating` row is NOT such evidence: its transport may be unknown.
   if(!q){q=(await c.query("insert into mirpanel_community.epoint_checkout_requests(id,user_id,cents,method,purpose,state) values($1,$2,$3,$4,'purchase','declined') returning *",[id,user,p.cents,p.method])).rows[0];}

@@ -345,6 +345,13 @@ async function restorePaymentSelection(id,force=false){
   profile=state.data.profile;
   d=await api('/payment-selection?id='+encodeURIComponent(id)+(force?'&check=1':''));if(!['pending','failed','success'].includes(d?.status))throw Error('Ödəniş nəticəsi təsdiqlənmədi.');}catch(e){
   if(e.code==='ACCOUNT_CHANGED'||closed||accountEpoch!==epoch)return;
+  if(e.status===404){
+   // The server found no bank attempt for this account. Clear only its stale reference.
+   if(previousSaved?.id===id&&savedCheckout()?.id===id)checkoutStorage.removeItem(pendingKey);
+   returnSelection=returnedItems=null;clearTimeout(confirmationTimer);confirmationRefresh=null;
+   basketURL('/odenis'+(renewalDraft?'?renewDraft='+encodeURIComponent(renewalDraft):''));
+   await payment();return;
+  }
   const items=returnedItems||checkoutItems();returnSelection={id,status:'pending'};paymentReady=false;
   basketURL('/odenis?paymentReturn='+encodeURIComponent(id)+(renewalDraft?'&renewDraft='+encodeURIComponent(renewalDraft):''));
   renderPayment(basketPreview(items),items,{pending:true});appendPaymentRecovery(id,{unavailable:true});schedulePaymentCheck(id);return;
@@ -352,14 +359,20 @@ async function restorePaymentSelection(id,force=false){
  if(d.status==='success'){group=await api('/checkout?id='+encodeURIComponent(d.id||id));await paymentGroup();return;}
  if(d.status==='failed'&&previousSaved?.id===id)checkoutStorage.removeItem(pendingKey);
  const same=returnSelection?.id===id;returnSelection={id,status:d.status,canSwitch:d.canSwitch===true};returnedItems=d.items;const previous=d.quote?.items?.find(x=>x.previousSubscriptionId);if(previous){renewalSource={id:previous.previousSubscriptionId};renewalDraft=d.items?.[0]?.draftId||renewalDraft;}group=null;if(!same||!chosenPaymentMethod){let stored;try{stored=sessionStorage.getItem(returnChoiceKey(id));}catch{}chosenPaymentMethod=['wallet','card','apple-pay','google-pay','birbank','m10'].includes(stored)?stored:chosenPaymentMethod||d.method;}
+ if(!d.quote){
+  paymentReady=false;const items=d.items||checkoutItems();
+  renderPayment(basketPreview(items),items,{pending:true});
+  appendPaymentRecovery(id,{unavailable:d.verificationUnavailable,method:d.method,orderCode:d.orderCode,quoteUnavailable:d.status==='failed'});
+  schedulePaymentCheck(id);return;
+ }
  const quoteKey=JSON.stringify([d.items,d.quote.totalCents,d.quote.documentPolicyVersion,checkoutConsentVersion]);if(consentQuote!==quoteKey){consentAccepted=d.consentAccepted===true&&d.checkoutConsentVersion===checkoutConsentVersion;consentQuote=quoteKey;}
  paymentReady=true;viewCartKey=JSON.stringify(cart.read());basketURL('/odenis?paymentReturn='+encodeURIComponent(id)+(renewalDraft?'&renewDraft='+encodeURIComponent(renewalDraft):''));renderPayment(d.quote,d.items);
  if(d.status==='pending'){
-  appendPaymentRecovery(id,{resumable:!d.attemptAbandoned,unavailable:d.verificationUnavailable});
+  appendPaymentRecovery(id,{resumable:!d.attemptAbandoned,unavailable:d.verificationUnavailable,method:d.method,orderCode:d.orderCode});
   schedulePaymentCheck(id);
  }else{
   clearTimeout(confirmationTimer);confirmationRefresh=null;
-  const text=d.cancelled?'Ödəniş ləğv edildi':d.openingExpired?'Ödəniş keçidinin müddəti bitib':'Ödəniş uğursuz oldu';
+  const text=d.cancelled?'Ödəniş ləğv edildi':d.openingExpired?'Ödəniş keçidinin müddəti bitib':d.openingFailed?'Bank ödənişi başlamayıb':'Ödəniş uğursuz oldu';
   const note=el('p',text+'. Eyni üsulla yenidən ödəyə və ya başqa üsul seçə bilərsiniz.','checkout-return-note');
   note.setAttribute('role','status');app.querySelector('.checkout-choices')?.prepend(note);
  }
@@ -370,12 +383,14 @@ function schedulePaymentCheck(id){
  confirmationRefresh=()=>{if(!closed&&!document.hidden&&returnSelection?.id===id)void restorePaymentSelection(id).catch(()=>{});};
  confirmationTimer=setTimeout(confirmationRefresh,15000);
 }
-function appendPaymentRecovery(id,{resumable=false,unavailable=false}={}){
+function appendPaymentRecovery(id,{resumable=false,unavailable=false,method,orderCode,quoteUnavailable=false}={}){
  const choices=app.querySelector('.checkout-choices');if(!choices)return;
- const text=unavailable?'Vəziyyəti yoxlayarkən bağlantı xətası oldu. Yenidən yoxlaya bilərsiniz.':'Ödənişin nəticəsi bankdan gözlənilir';
+ const text=unavailable?'Vəziyyəti yoxlayarkən bağlantı xətası oldu. Yenidən yoxlaya bilərsiniz.':quoteUnavailable?'Əvvəlki ödəniş bitib. Səbət məlumatı alınmadı.':'Ödənişin nəticəsi bankdan gözlənilir';
  const note=el('div',null,'checkout-return-note'),status=el('p',text);status.setAttribute('role','status');
  const check=button('Vəziyyəti yoxla',async()=>{if(check.disabled)return;check.disabled=true;try{await run(()=>restorePaymentSelection(id,true));}finally{check.disabled=false;}});
- note.append(status,check);
+ const methods={card:'Bank kartı',birbank:'Birbank','apple-pay':'Apple Pay','google-pay':'Google Pay',m10:'m10'};
+ const name=methods[method]||'Bank ödənişi';
+ note.append(status,el('p',name+' · '+(orderCode?'Sifariş №'+orderCode:'İstinad '+id.slice(-8))),check);
  if(resumable)note.append(link('Mövcud ödənişə davam et','/odenis/epoint/odeme?ref='+encodeURIComponent(id)));
  choices.prepend(note);
 }

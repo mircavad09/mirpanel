@@ -104,5 +104,26 @@ try{
  assert.equal(await paidCount(),beforePaid+1);
  assert.equal((await shop.paymentSelection(req,owner,winner.id)).status,'success');
  assert.equal((await shop.paymentSelection(req,owner,original.id)).id,winner.id);
+ for(const [price,scenario] of [[5.49,'direct'],[5.50,'direct'],[5.49,'unissued'],[5.50,'unissued']]){
+  const sku='wallet-'+scenario+'-'+price;
+  f.catalog.products.push({id:sku,title:sku,active:true,plans:[{label:'Test',price}]});
+  await pool.query("update wallet_accounts set cents=550 where user_id='a'");
+  const original={productId:sku,planIndex:0,quantity:1},quote=await shop.quote(req,[original],owner);
+  const checkout={items:[{...original,termsVersion:quote.items[0].termsVersion}],consentAccepted:true,expectedTotalCents:Math.round(price*100)};
+  if(scenario==='unissued'){
+   const interrupted=await shop.checkout(req,owner,{...checkout,mode:'epoint',epointMethod:'birbank',requestId:id()});
+   assert.equal((await pool.query('select 1 from epoint_checkout_requests where id=$1',[interrupted.id])).rowCount,0);
+   if(price===5.49){
+    const result=await shop.paymentSelection(req,'b'.repeat(64),interrupted.id,{force:true});
+    assert.equal(result.status,'failed');assert.equal(result.openingFailed,true);
+    await assert.rejects(shop.paymentSelection({user:'b'},owner,interrupted.id),{status:404});
+   }
+  }
+  const beforeOpen=opens,beforeDebit=await debitCount(),beforePaid=await paidCount();
+  const orders=await Promise.all(['a','b'].map(key=>shop.checkout(req,key.repeat(64),{...checkout,mode:'wallet',requestId:id()})));
+  assert.equal(orders[0].id,orders[1].id);
+  assert.equal(await balance(),550-checkout.expectedTotalCents);
+  assert.equal(opens,beforeOpen);assert.equal(await debitCount(),beforeDebit+1);assert.equal(await paidCount(),beforePaid+1);
+ }
  console.log('PASS: 5.49 AZN balance/basket; Card cancellation/failure, Apple Pay open/unknown/late verified success, tab without a reference, repeated clicks/callbacks; one confirmed order and at most one wallet debit, plus one Birbank retry across two tabs');
 }finally{await f.close();}

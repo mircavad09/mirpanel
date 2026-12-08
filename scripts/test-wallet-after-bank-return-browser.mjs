@@ -4,11 +4,12 @@ import http from 'node:http';
 import {chromium,webkit} from 'file:///C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
 import {checkoutConsentVersion} from '../mirpanel-admin/community/public/checkout-consent.js';
 
+const stale='90000000-0000-4000-8000-000000000009';
 const ref='90000000-0000-4000-8000-000000000001',wallet='90000000-0000-4000-8000-000000000002';
 const item={productId:'ordinary',planIndex:0,quantity:1,title:'Sınaq məhsulu',planName:'Sınaq paket',unitCents:549,available:null,fields:[],termsVersion:'a'.repeat(64)};
-const quote={items:[item],totalCents:549,balanceCents:549};
+const quote={items:[item],totalCents:549,balanceCents:550};
 let state='pending',starts=0,debits=0,checks=0,method='card';
-const out='outputs/bank-final-return';fs.mkdirSync(out,{recursive:true});
+const out='outputs/wallet-return-recovery';fs.mkdirSync(out,{recursive:true});
 const restarted='90000000-0000-4000-8000-000000000003';
 const order=(id,method='wallet')=>({id,orderId:id,mode:method,state:'submitted',orderCode:'SINAQ-549',totalCents:549,paidCents:549,paymentConfirmed:true,items:[item],payment:{state:'paid'}});
 const server=http.createServer(async(req,res)=>{
@@ -21,6 +22,7 @@ const server=http.createServer(async(req,res)=>{
  if(p==='/api/payments/epoint/status')return json({purchaseMethods:{card:true,birbank:true,'apple-pay':true},methods:{'apple-pay':true},limits:{minCents:100,maxCents:50000}});
  if(p==='/api/payments/shop/epoint'&&body){assert.equal(body.expectedTotalCents,549);starts++;assert.equal(body.epointMethod,method);const id=body.previousPayment?restarted:ref;if(body.previousPayment){assert.equal(state,'cancelled');assert.equal(body.previousPayment,ref);}return json({id,method:body.epointMethod,paymentUrl:'/odenis/epoint/odeme?ref='+id});}
  if(p==='/api/payments/shop/payment-selection'){
+  if(url.searchParams.get('id')===stale)return json({},404);
   assert.equal(url.searchParams.get('id'),ref);
   if(url.searchParams.get('check')==='1')checks++;
   if(state==='offline')return json({error:'Isolated provider unavailable'},503);
@@ -29,7 +31,7 @@ const server=http.createServer(async(req,res)=>{
  }
  if(p==='/api/payments/shop/checkout'){
   if(!body)return json(order(url.searchParams.get('id'),'epoint'));
-  assert.equal(state,'failed');assert.equal(body.mode,'wallet');assert.equal(body.previousPayment,ref);assert.equal(body.expectedTotalCents,549);assert.equal(body.consentAccepted,true);
+  assert.equal(body.mode,'wallet');assert.equal(body.previousPayment||null,['failed','cancelled'].includes(state)?ref:null);assert.equal(body.expectedTotalCents,quote.totalCents);assert.equal(body.consentAccepted,true);
   debits++;return json(order(wallet));
  }
  if(p==='/odenis/epoint/odeme'){
@@ -45,7 +47,7 @@ const server=http.createServer(async(req,res)=>{
  if(p.startsWith('/api/'))return json({});
  const path=p.startsWith('/community-assets/')?'mirpanel-admin/community/public/'+p.slice(18):p.slice(1);
  if(!path||path.includes('..')||!fs.existsSync(path)||!fs.statSync(path).isFile()){res.writeHead(404);return res.end();}
- res.setHeader('Content-Type',/\.m?js$/.test(path)?'text/javascript':path.endsWith('.css')?'text/css':'application/octet-stream');res.end(fs.readFileSync(path));
+ res.setHeader('Content-Type',/\.m?js$/.test(path)?'text/javascript':path.endsWith('.css')?'text/css':path.endsWith('.svg')?'image/svg+xml':'application/octet-stream');res.end(fs.readFileSync(path));
  }catch(e){res.writeHead(500,{'Content-Type':'application/json'});res.end(JSON.stringify({error:e.message}));}
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -62,6 +64,28 @@ try {
     const set=window.setTimeout;window.setTimeout=(fn,ms,...args)=>set(fn,ms===15000?1000:ms,...args);
    });
    const page=await ctx.newPage(),other=await ctx.newPage(),go=page.locator('.checkout-final-submit'),check=page.getByRole('button',{name:'Vəziyyəti yoxla',exact:true});
+   for(const [cents,url] of [[549,'/odenis'],[550,'/odenis?paymentReturn='+stale]]){
+    state='pending';item.unitCents=quote.totalCents=cents;
+    await page.goto(origin+url);
+    await page.locator('input[value="wallet"]').check();
+    await page.locator('.checkout-consent input').check();
+    assert.equal(await go.isEnabled(),true);
+    assert.equal(new URL(page.url()).searchParams.has('paymentReturn'),false);
+    if(width===390&&cents===550){
+     const dismiss=page.getByRole('button',{name:'Bildirişi bağla'});
+     if(await dismiss.isVisible()){await dismiss.click();await dismiss.waitFor({state:'hidden'});}
+     await go.scrollIntoViewIfNeeded();
+     await page.screenshot({path:out+'/wallet-550-mobile.png'});
+    }
+    const before=debits;await go.evaluate(btn=>{btn.click();btn.click();});
+    await page.locator('.shop-result').waitFor();assert.equal(debits,before+1);
+   }
+   item.unitCents=quote.totalCents=551;
+   await page.goto(origin+'/odenis');
+   await page.locator('input[value="wallet"]').check();await page.locator('.checkout-consent input').check();
+   await page.getByText('0,01 ₼ çatmır',{exact:true}).waitFor();assert.equal(await go.isEnabled(),false);
+   item.unitCents=quote.totalCents=549;
+   const beforeMethods=debits;
    for(const selected of ['birbank','card','apple-pay']){
     method=selected;state='pending';
     await page.goto(origin+'/odenis');await page.evaluate(()=>localStorage.clear());await page.reload();
@@ -76,9 +100,10 @@ try {
     state='offline';await check.click();await page.getByText(/bağlantı xətası oldu/).waitFor();assert.equal(await go.isEnabled(),false);
     state='success';await other.getByRole('heading',{name:/Ödənişiniz uğurla tamamlandı/}).waitFor();
     await page.getByRole('heading',{name:/Ödənişiniz uğurla tamamlandı/}).waitFor();
-    assert.equal(debits,0);
+    assert.equal(debits,beforeMethods);
     state='failed';await page.goto(origin+'/odenis?paymentReturn='+ref);
     await page.getByText(/^Ödəniş uğursuz oldu/).waitFor();assert.equal(await go.isEnabled(),true);
+    await page.locator('input[value="wallet"]').check();assert.equal(await go.isEnabled(),true);
     state='cancelled';await page.reload();await page.getByText(/^Ödəniş ləğv edildi/).waitFor();
     await page.locator('input[value="'+selected+'"]').check();
     if(selected==='birbank'){
@@ -92,5 +117,5 @@ try {
    }
   }finally{await browser.close();}
  }
- assert.equal(debits,0);assert.equal(starts,12);
+ assert.equal(debits,4);assert.equal(starts,12);
 }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}

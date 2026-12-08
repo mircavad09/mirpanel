@@ -307,6 +307,13 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
  },
  async quote(req,items,owner=null,giftRecipient=null,tokenQuantity=null){const {pool,user}=await account(req,{verified:false});await ready(pool);const tokenItem=cartInput(items).some(x=>x.productId===TOKEN_PRODUCT);if(tokenItem){validateTokenCount(tokenQuantity);if(giftRecipient||items.length!==1||items[0].quantity!==1||items[0].draftId||items[0].details)throw fail(400,'Token alışı ayrıca aparılmalıdır.');}else if(tokenQuantity!==null)throw fail(400,'Token məhsulunu seçin.');if(giftRecipient){await ensureInfluencers(pool);await influencerRecipient(pool,giftRecipient,{donor:user});if(cartInput(items).length!==1||items[0].quantity!==1||items[0].draftId||items[0].details)throw fail(400,'Bir hədiyyə paketi seçin.');}const [result,balance]=await Promise.all([quote(pool,items,user,false,owner,giftRecipient,tokenQuantity),user?pool.query('select cents from mirpanel_community.wallet_accounts where user_id=$1',[user]):null]);return{...result,items:result.items.map(({panelService,...item})=>item),documentPolicyVersion:currentDocumentPolicy().version,checkoutConsentVersion,...(tokenQuantity?{tokenCount:tokenQuantity}:{}),balanceCents:user?Number(balance.rows[0]?.cents||0):null,...(giftRecipient||tokenQuantity?{buyerKey:user?crypto.createHmac('sha256',config.tokenSecret).update('gift-buyer:'+user).digest('hex'):null}:{})};},
  async checkout(req,owner,b){const {pool,user,managedCustomer,delegation}=await account(req);if(b.mode==='epoint'&&(!(config.epointProductPaymentsEnabled??(process.env.EPOINT_PRODUCT_PURCHASES_ENABLED==='true'))||!epointPurchaseMethods(process.env)[b.epointMethod]))throw fail(503,'Bu elektron alış üsulu aktiv deyil.');if(b.mode==='epoint')await ensureEpointPurchases(pool);if(config.productCardPaymentsPaused&&b.mode==='card')throw productCardPaymentUnavailable();if(b.previousPayment&&!uuid(b.previousPayment))throw fail(400,'Əvvəlki ödəniş istinadı düzgün deyil.');await ready(pool);if(b.consentAccepted!==true)throw fail(400,'Sifariş şərtlərini qəbul edin.');if(b.checkoutConsentVersion!==undefined&&(b.checkoutConsentVersion!==checkoutConsentVersion||b.documentPolicyVersion!==currentDocumentPolicy().version))throw fail(409,'Razılıq mətni dəyişib. Səhifəni yeniləyib şərtləri yenidən qəbul edin.');if(!uuid(b.requestId)||!['card','wallet','epoint'].includes(b.mode)||b.mode==='card'&&!uuid(b.methodId))throw fail(400,'Ödəniş seçimi düzgün deyil.');if(b.mode==='wallet'&&!user)throw fail(401,'Balansla ödəniş üçün daxil olun.');const giftRecipient=b.giftRecipient??null;if(giftRecipient){await ensureInfluencers(pool);if(b.mode!=='wallet'||!Number.isSafeInteger(b.expectedTotalCents))throw fail(400,'Hədiyyənin məbləğini təsdiqləyin.');owner=crypto.createHmac('sha256',config.tokenSecret).update('influencer-gift:'+user).digest('hex');}const requested=cartInput(b.items),tokenQuantity=requested.some(x=>x.productId===TOKEN_PRODUCT)?validateTokenCount(b.tokenCount):null;if(tokenQuantity){if(giftRecipient||requested.length!==1||requested[0].quantity!==1||requested[0].draftId||requested[0].details||b.mode!=='wallet'||!Number.isSafeInteger(b.expectedTotalCents))throw fail(400,'Token alışını və məbləğini təsdiqləyin.');await ensureTokens(pool);owner=crypto.createHmac('sha256',config.tokenSecret).update('token-purchase:'+user).digest('hex');}else if(b.tokenCount!=null)throw fail(400,'Token məhsulunu seçin.');if(giftRecipient&&(requested.length!==1||requested[0].quantity!==1||requested[0].draftId||requested[0].details))throw fail(400,'Bir hədiyyə paketi seçin.');const input={...(b.previousPayment?{previousPayment:b.previousPayment}:{}),items:requested.map(({details,...x})=>({...x,...(details?{detailsTag:crypto.createHmac('sha256',config.tokenSecret).update(JSON.stringify(details)).digest('hex')}:{} )})),mode:b.mode,methodId:b.mode==='epoint'?externalMethod[b.epointMethod].id:b.mode==='wallet'?BALANCE_METHOD:b.methodId,...(b.mode==='epoint'?{epointMethod:b.epointMethod}:{}),...(giftRecipient?{giftRecipient}:{}),...(tokenQuantity?{tokenCount:tokenQuantity}:{})};
+ if(b.mode==='wallet'&&!giftRecipient&&!tokenQuantity){
+  const attempts=await bankAttempts(pool,user,input.items,b.previousPayment);
+  for(const attempt of attempts)if(!attempt.paid_at&&!attempt.bank_request_id){
+   // The provider call can start only after its request row is claimed.
+   await abandonPurchaseAttempt(pool,user,attempt.id,{onlyUnissued:true});
+  }
+ }
  return tx(pool,async c=>{if(b.mode==='wallet'&&!giftRecipient&&!tokenQuantity)await c.query('select pg_advisory_xact_lock(hashtextextended($1,0))',['product-payment:'+user]);await requireCheckoutAccount(c,user,{lock:true});await c.query('select pg_advisory_xact_lock(714025001)');await c.query('select pg_advisory_xact_lock(hashtextextended($1,0))',[owner+b.requestId]);const old=(await c.query('select * from mirpanel_community.shop_checkouts where owner_hash=$1 and request_id=$2',[owner,b.requestId])).rows[0];if(old){if(JSON.stringify(old.input)!==JSON.stringify(input)){// jsonb key order is not a request identity
  const comparable=o=>[o.items.map(x=>[x.productId,x.planIndex,x.quantity,x.detailsTag||null,x.termsVersion||null,x.draftId||null,x.lineId||null]),o.mode,o.methodId,o.giftRecipient||null,o.tokenCount||null,o.epointMethod||null];if(JSON.stringify(comparable(old.input))!==JSON.stringify(comparable(input)))throw fail(409,'Təkrar sorğu əvvəlki səbətlə uyğun deyil.');}if(old.user_id&&old.user_id!==user)throw fail(403,'Sifariş hesabı uyğun deyil.');return group(c,old);}
   if(b.previousPayment){const next=(await c.query("select * from mirpanel_community.shop_checkouts where user_id=$1 and input->>'previousPayment'=$2 order by created_at limit 1",[user,b.previousPayment])).rows[0];if(next){if(next.mode!==b.mode||next.input.epointMethod!==b.epointMethod)throw previousPaymentPending(next.id);return group(c,next);}}
@@ -315,6 +322,7 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
   if(b.previousPayment&&!attempts.some(a=>a.id===b.previousPayment))throw fail(409,'Əvvəlki ödəniş bu səbətə aid deyil.');
   for(const a of attempts){const winner=await walletWinner(c,user,a.id);if(winner)return group(c,winner);}
   const paid=attempts.find(a=>a.paid_at);if(paid)return group(c,paid);
+  const recent=await recentWalletWinner(c,user,input.items);if(recent&&(b.expectedTotalCents===undefined||Number(recent.total_cents)===b.expectedTotalCents))return group(c,recent);
   const unresolved=attempts.find(a=>!bankAttemptTerminal(a));if(unresolved)throw previousPaymentPending(unresolved.id);
   if(attempts[0])b={...b,previousPayment:attempts[0].id};
   if(b.previousPayment)input.previousPayment=b.previousPayment;
@@ -344,8 +352,14 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
  async giftStatus(req,requestId){const {pool,user}=await account(req,{verified:false});if(!user)throw fail(401,'Hesabınıza daxil olun.');if(!uuid(requestId))throw fail(400,'Hədiyyə identifikatoru düzgün deyil.');const owner=crypto.createHmac('sha256',config.tokenSecret).update('influencer-gift:'+user).digest('hex'),g=(await pool.query('select * from mirpanel_community.shop_checkouts where owner_hash=$1 and request_id=$2 and user_id=$3 and input ? \'giftRecipient\'',[owner,requestId,user])).rows[0];return g?group(pool,g):{paymentConfirmed:false};},
  async abandonPayment(req,owner,id){const {pool,user}=await account(req,{verified:false});if(!user)throw fail(401,'Hesabınıza daxil olun.');if(!uuid(id))throw fail(400,'Ödəniş istinadı düzgün deyil.');await owned(pool,id,owner,user);return abandonPurchaseAttempt(pool,user,id,{...(epointTransport?{send:epointTransport}:{})});},
  async paymentSelection(req,owner,id,{force=false}={}){
-  const {pool,user}=await account(req,{verified:false});if(!user)throw fail(401,'Hesabınıza daxil olun.');await ready(pool);
-  const g=await owned(pool,id,owner,user);if(g.mode!=='epoint')throw fail(400,'Elektron ödəniş tapılmadı.');
+  const {pool,user,managedCustomer}=await account(req,{verified:false});if(!user)throw fail(401,'Hesabınıza daxil olun.');await ready(pool);
+  if(!uuid(id))throw fail(400,'Ödəniş istinadı düzgün deyil.');
+  const g=(await pool.query("select * from mirpanel_community.shop_checkouts where id=$1 and user_id=$2 and mode='epoint'",[id,user])).rows[0];
+  if(!g||managedCustomer&&g.owner_hash!==owner)throw fail(404,'Elektron ödəniş tapılmadı.');
+  if(!(await pool.query('select to_regclass($1) present',['mirpanel_community.epoint_checkout_requests'])).rows[0].present||
+     !(await pool.query('select 1 from mirpanel_community.epoint_checkout_requests where id=$1',[id])).rowCount){
+   await abandonPurchaseAttempt(pool,user,id,{onlyUnissued:true});
+  }
   const wallet=await walletWinner(pool,user,id);if(wallet)return {id:wallet.id,status:'success'};
   const checkFailed=await reconcileEpoint(pool,id,{user,interactive:force,...(epointTransport?{send:epointTransport}:{})}).then(()=>false,()=>true);
   const payment=await readEpointCheckout(pool,user,id);
@@ -356,15 +370,20 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
   // Only opaque draft references leave the server. Account credentials remain
   // encrypted in the existing owner-scoped drafts, never in URLs/localStorage.
   const items=cartInput(g.input.items).map(({details,...x})=>x);
-  const q=await this.quote(req,items,owner);
-  const unchanged=q.totalCents===Number(g.total_cents)&&q.items.every(x=>!x.termsMissing&&!x.detailsMissing);
-  return {id,status:payment.status,attemptAbandoned:payment.attemptAbandoned===true,attemptClosed:payment.attemptClosed===true,canSwitch:payment.status==='failed',cancelled:payment.cancelled===true,openingExpired:payment.openingExpired===true,verificationUnavailable:payment.status==='pending'&&(checkFailed||payment.verificationUnavailable),method:g.input.epointMethod,items,quote:q,checkoutConsentVersion:g.input.orderConsent?.statementVersion||null,consentAccepted:unchanged};
+  const q=await this.quote(req,items,g.owner_hash).catch(error=>{
+   if(error.status===400||error.status===409||error.status>=500||!error.status)return null;
+   throw error;
+  });
+  const unchanged=q&&q.totalCents===Number(g.total_cents)&&q.items.every(x=>!x.termsMissing&&!x.detailsMissing);
+  return {id,status:payment.status,attemptAbandoned:payment.attemptAbandoned===true,attemptClosed:payment.attemptClosed===true,canSwitch:payment.status==='failed',cancelled:payment.cancelled===true,openingExpired:payment.openingExpired===true,verificationUnavailable:payment.status==='pending'&&(checkFailed||payment.verificationUnavailable),method:g.input.epointMethod,orderCode:payment.orderCode,openingFailed:payment.openingFailed===true,items,quote:q,checkoutConsentVersion:g.input.orderConsent?.statementVersion||null,consentAccepted:unchanged};
  },
  async get(req,owner,id){
-  const {pool,user}=await account(req,{verified:false});
+  const {pool,user,managedCustomer}=await account(req,{verified:false});
   try{return await group(pool,await owned(pool,id,owner,user));}
   catch(e){
    if(!user||!uuid(id)||e.status!==404)throw e;
+   const prior=!managedCustomer&&(await pool.query("select * from mirpanel_community.shop_checkouts where id=$1 and user_id=$2 and state='submitted' and (mode='epoint' or mode='wallet' and input ? 'previousPayment')",[id,user])).rows[0];
+   if(prior)return group(pool,prior);
    const hash=crypto.createHmac('sha256',config.tokenSecret).update('token-purchase:'+user).digest('hex');
    const saved=(await pool.query("select * from mirpanel_community.shop_checkouts where id=$1 and owner_hash=$2 and user_id=$3 and input ? 'tokenCount'",[id,hash,user])).rows[0];
    if(!saved)throw e;
