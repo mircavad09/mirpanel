@@ -18,6 +18,7 @@
   const resolveView = value => viewLabels.find(([id,label])=>id===value||slug(label)===value)?.[0];
   let dashboardRead = 0;
   let dashboardSummaryRead = 0;
+  let notificationUsers = null;
   let deployRead = false;
   let publishBusy = false;
   let latestPublication = null;
@@ -154,7 +155,7 @@
   function createStaticViews() {
     createView("orderGuide", panel("Məlumat və təlimat", "Müştərinin sifariş pəncərəsində görünən məhsul və paket məzmununu idarə edin.", '<div id="orderGuideHost"></div>'));
     createView("decorations",panel("Şəkillər və fonlar","Bank kartı və balans kartı kimi konkret sahələrə təyin olunan fonları idarə edin.",'<section id="paymentBankBackgrounds" class="paymentBankBackgrounds"></section>'));
-    createView("dashboard", panel("İdarə paneli", "Saytın ümumi göstəriciləri", '<div class="cmsCards" id="cmsDashboardCards"></div>'));
+    createView("dashboard", panel("İdarə paneli", "Saytın ümumi göstəriciləri", '<div class="cmsCards" id="cmsDashboardCards"></div><section class="hidden" id="cmsDashboardNotificationUsers" aria-label="Bildirişləri aktiv edənlər"></section>'));
     createView("homepage", panel("Ana səhifə", "Mövcud dizaynı dəyişmədən ana səhifə mətnlərini idarə et", `<div class="sectionHead"><h3>Ümumi sayt məlumatları</h3></div><div class="formGrid">
       ${field("Brend adı", "site.brandName")}${field("Loqo yolu", "site.logo")}
       ${field("Brend alt yazısı", "site.brandSubtitle", { full: true })}
@@ -955,6 +956,7 @@
     if (!host) return;
     const cards = [
       ["users", "Ümumi istifadəçilər", counts.users, "communityUsers"],
+      ["notificationUsers", "Bildirişləri aktiv edənlər", Array.isArray(notificationUsers) ? notificationUsers.length : notificationUsers],
       ["active30", "Son 30 dəqiqədə aktiv", counts.active30, "communityUsers"],
       ["totalOrders", "Cəmi sifarişlər", counts.totalOrders],
       ["wallet", "İstifadə olunmamış müştəri balansı", counts.wallet],
@@ -971,14 +973,28 @@
         card.dataset.state = tone(count);
         card.querySelector("strong").textContent = present(count);
       }
+      renderDashboardNotificationUsers();
       return;
     }
     host.innerHTML = cards.map(([key, label, count, view]) => {
-      const tag = view ? "button" : "article";
-      const action = view ? ` type="button" data-dashboard-view="${view}"` : "";
+      const notifications = key === "notificationUsers";
+      const tag = view || notifications ? "button" : "article";
+      const action = notifications ? ' type="button" aria-controls="cmsDashboardNotificationUsers" aria-expanded="false"' : view ? ` type="button" data-dashboard-view="${view}"` : "";
       return `<${tag}${action} class="stat dashboardCard" data-dashboard-card="${key}" data-state="${tone(count)}"><strong>${esc(present(count))}</strong><span>${esc(label)}</span></${tag}>`;
     }).join("")
       + '<div class="wide"><button class="btn" type="button" data-dashboard-refresh>Göstəriciləri yenidən yoxla</button></div>';
+  }
+  function renderDashboardNotificationUsers() {
+    const section = el("cmsDashboardNotificationUsers");
+    if (section.classList.contains("hidden")) return;
+    const message = notificationUsers === false ? "Məlumat alınmadı"
+      : notificationUsers === null ? "Yoxlanılır…"
+      : "Aktiv bildiriş abunəliyi olan müştəri yoxdur.";
+    section.innerHTML = notificationUsers?.length
+      ? '<ul class="dashboardNotificationList">' + notificationUsers.map(user =>
+        `<li><strong>${esc(user.name)}</strong><span>ID #${esc(user.id)}</span></li>`
+      ).join("") + '</ul>'
+      : `<p role="status">${message}</p>`;
   }
   async function loadDashboardSummary() {
     const read = ++dashboardSummaryRead;
@@ -986,6 +1002,9 @@
     try {
       const result = await api("/api/admin/community/dashboard");
       if (read !== dashboardSummaryRead) return;
+      notificationUsers = Array.isArray(result.notificationUsers) &&
+        result.notificationUsers.every(user => typeof user?.id === "string" && typeof user.name === "string")
+        ? result.notificationUsers : false;
       const cents = /^\d+$/.test(result.walletCents) ? BigInt(result.walletCents) : null;
       Object.assign(counts, {
         users: count(result.users),
@@ -996,6 +1015,7 @@
       });
     } catch {
       if (read !== dashboardSummaryRead) return;
+      notificationUsers = false;
       Object.assign(counts, { users: false, active30: false, totalOrders: false, orders: false, wallet: false });
     }
     renderDashboard();
@@ -1500,6 +1520,13 @@
         if (event.target.closest("#modal")) el("modalCancel").click();
         if (card.dataset.dashboardCard === "active30") activateView(view, "active30");
         else document.querySelector(`.navBtn[data-view="${view}"]`)?.click();
+      }
+      const notifications = event.target.closest('[data-dashboard-card="notificationUsers"]');
+      if (notifications) {
+        const section = el("cmsDashboardNotificationUsers");
+        const closed = section.classList.toggle("hidden");
+        notifications.setAttribute("aria-expanded", String(!closed));
+        if (!closed) renderDashboardNotificationUsers();
       }
       if (event.target.closest("[data-dashboard-refresh]")) void loadDashboard();
     });

@@ -106,7 +106,7 @@ return {async readyDeliverySnapshot(catalog){if(deliveryPending)return deliveryP
    if(part==='/influencer-view'){const recipient=await influencerRecipient(r.pool,u.searchParams.get('userId'));return json(res,200,{recipient,...await r.repo.messages(Object.fromEntries(u.searchParams))});}
    if(part==='/staff-role')return json(res,200,await staffPermissions(r.pool,u.searchParams.get('userId')));
    if(part==='/staff-policy'){await ensureStaffReaders(r.pool);return json(res,200,await replacementPolicies(r.pool,await options.loadCatalog(),owner.id));}
-   if(part==='/dashboard')return json(res,200,await adminDashboard(r.pool));
+   if(part==='/dashboard'){res.setHeader('Cache-Control','private, no-store');return json(res,200,await adminDashboard(r.pool));}
    if(part==='/user-controls')return json(res,200,await userControls(r.pool,r.repo,u.searchParams.get('userId'),await options.loadCatalog()));
    if(part==='/user-statistics')return json(res,200,await userStatistics(r.pool,u.searchParams.get('userId'),Object.fromEntries(u.searchParams)));
    if(part==='/shop'){const only=u.searchParams.get('only');res.setHeader('Cache-Control','private, no-store');return json(res,200,await options.shopAdmin(r.pool,owner,{...Object.fromEntries(u.searchParams),action:only==='topup-drafts'?'topup-drafts':only==='topup-count'?'topup-count':only==='topups'?'topups':only==='receipt'?'receipt':'list',id:['topups','receipt'].includes(only)?u.searchParams.get('id'):null}));}

@@ -146,6 +146,22 @@ button.dashboardCard:hover { border-color: #ffd400; }
 .dashboardCard[data-dashboard-card="online"] strong { color: #62e69b; }
 .dashboardCard[data-state="verified"] strong { color: #62e69b; }
 .dashboardCard[data-state="failed"] strong { color: #ff8e98; }
+.dashboardNotificationList {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: 20rem;
+  overflow: auto;
+}
+.dashboardNotificationList li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
 .changeStatus[data-status="failed"] { color: #ff8e98; }
 .navBtn[data-view="communityShop"][data-pending-count]::after { content:attr(data-pending-count); float:right; margin-inline-start:6px; padding:1px 6px; border-radius:999px; background:#ffd400; color:#111; font-size:12px; font-weight:700; }
 #communityShopView { max-width: 920px; }

@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import {createSupportPush,ensureSupportPush} from '../mirpanel-admin/community/support-push.mjs';
+import {supportCustomer,newSupportGuest} from '../mirpanel-admin/community/private-support.mjs';
+import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';
 import {shopFixture} from './shop-test-fixture.mjs';
 import {adminDirectory} from '../mirpanel-admin/community/admin-directory.mjs';
 import {adminDashboard} from '../mirpanel-admin/community/admin-dashboard.mjs';
@@ -11,6 +15,29 @@ try{
  const initial=await adminDashboard(pool);
  assert.deepEqual([initial.active30,initial.orders,initial.pendingOrders,initial.walletCents],[0,0,0,'0']);
  await pool.query(`update "user" set email=id||'@dashboard.example' where id in ('a','b')`);
+ assert.equal(initial.notificationUsers,null,'An unavailable subscription table must not be a zero');
+ const security=createPaymentSecurity({encryptionKey:crypto.randomBytes(32).toString('base64'),tokenSecret:crypto.randomBytes(32).toString('base64')});
+ const push=createSupportPush({pool,security,send:async()=>assert.fail('No notification should be sent')});
+ const customer={userId:'a',guestHash:null}, guest=newSupportGuest().identity;
+ const customerThread=(await supportCustomer(pool,customer,'start')).thread.id;
+ const guestThread=(await supportCustomer(pool,guest,'start')).thread.id;
+ await ensureSupportPush(pool);
+ assert.deepEqual((await adminDashboard(pool)).notificationUsers,[]);
+ const key=crypto.createECDH('prime256v1');key.generateKeys();
+ const device=label=>({endpoint:'https://fcm.googleapis.com/fcm/send/dashboard-'+label,keys:{p256dh:key.getPublicKey().toString('base64url'),auth:crypto.randomBytes(16).toString('base64url')}});
+ const desktop=device('desktop'),mobile=device('mobile');
+ await push.handle(guest,'subscribe',{threadId:guestThread,subscription:device('guest')});
+ assert.deepEqual((await adminDashboard(pool)).notificationUsers,[],'Guests are excluded');
+ await push.handle(customer,'subscribe',{threadId:customerThread,subscription:desktop});
+ const subscribers=(await adminDashboard(pool)).notificationUsers;
+ assert.equal(subscribers.length,1);
+ assert.deepEqual(Object.keys(subscribers[0]).sort(),['id','name']);
+ await push.handle(customer,'subscribe',{threadId:customerThread,subscription:mobile});
+ assert.deepEqual((await adminDashboard(pool)).notificationUsers,subscribers);
+ await push.handle(customer,'disable',{endpoint:desktop.endpoint});
+ assert.deepEqual((await adminDashboard(pool)).notificationUsers,subscribers);
+ await push.handle(customer,'disable',{endpoint:mobile.endpoint});
+ assert.deepEqual((await adminDashboard(pool)).notificationUsers,[]);
  const start=await adminDashboard(pool);
  assert.equal(start.users,initial.users+2);
  for(const [session,user] of [['dashboard-1','a'],['dashboard-2','a'],['dashboard-3','b'],['dashboard-4','owner']]){
@@ -50,6 +77,6 @@ try{
  assert.equal(order.checkout_snapshot.items.length,2);
  assert.equal(String(order.order_code),String(paid.orderCode));
  // The order is still preparing, so the existing pending admin filter includes it.
- assert.deepEqual(await adminDashboard(pool),{users:initial.users+2,online:1,active30:25,orders:1,pendingOrders:1,walletCents:'501'});
- console.log('Dashboard: 30-minute activity deduplicated, sorted and paginated; 2 lines counted as one order; pending top-up excluded; 5.01 AZN exact.');
+ assert.deepEqual(await adminDashboard(pool),{users:initial.users+2,online:1,active30:25,notificationUsers:[],orders:1,pendingOrders:1,walletCents:'501'});
+ console.log('Dashboard: device subscription deduplication and removal, 30-minute activity deduplicated, sorted and paginated; 2 lines counted as one order; pending top-up excluded; 5.01 AZN exact.');
 }finally{await f.close();}
