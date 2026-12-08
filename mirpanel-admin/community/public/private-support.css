@@ -43,3 +43,41 @@
 @media(max-width:430px){.ps-orders-dialog{max-height:calc(100dvh - 20px);width:calc(100vw - 16px);border-radius:13px}.ps-orders-body{padding:0 10px 12px}.ps-orders-dialog>header{padding:9px 10px}.ps-orders-dialog h2{font-size:15px}}
 .private-support-desk .ps-layout{height:clamp(440px,calc(100dvh - 245px),850px);grid-template-columns:minmax(240px,30%) minmax(0,1fr);gap:0;border:1px solid #343739;border-radius:14px;overflow:hidden}.private-support-desk .ps-queue{max-height:none;height:100%;border:0;border-right:1px solid #343739;border-radius:0;padding:6px;overflow-y:auto}.private-support-desk .ps-thread{position:relative;grid-template-columns:38px minmax(0,1fr) auto;grid-template-rows:auto auto;gap:3px 8px;border:0;border-bottom:1px solid #2c2f31;border-radius:8px;padding:10px 8px;margin:0;background:transparent}.ps-thread .ps-avatar{grid-row:1/3;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#4a4125;color:#ffe18b;font-style:normal}.ps-thread strong{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ps-thread>span{grid-column:2;grid-row:2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ps-thread>small{grid-column:3;grid-row:1;font-size:10px}.ps-thread>b{grid-column:3;grid-row:2;font-size:10px}.private-support-desk .ps-thread.is-selected{background:#3c3522;box-shadow:inset 3px 0 #ffd400}.private-support-desk .ps-detail{height:100%;min-height:0;display:flex;flex-direction:column;border:0;border-radius:0;padding:0;overflow:hidden}.ps-chat-title{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 14px;background:#1a1d1e}.ps-chat-title h3{margin:0;flex:1;font-size:16px}.ps-chat-title small{color:#b9bcb9}.private-support-desk .ps-actions{margin:0;padding:7px 10px;gap:5px}.private-support-desk .ps-actions :is(button,select){min-height:34px;font-size:11px;padding:6px 8px}.private-support-desk .ps-detail>small{font-size:10px;padding:4px 12px}.private-support-desk .ps-log{flex:1;min-height:80px;height:auto;max-height:none;margin:0;padding:12px 18px;border-block:1px solid #303336;overflow:auto}.private-support-desk .ps-message{padding:8px 10px;max-width:78%;font-size:13px}.private-support-desk .ps-compose{flex:none;margin:0;padding:8px 12px;background:#1b1e20;gap:4px 8px}.private-support-desk .ps-compose textarea{min-height:44px;height:44px;background:#101214}.private-support-desk .ps-compose .sc-hint{font-size:9px;margin:0}.private-support-desk .ps-compose>button[type=submit]::after{content:none}.private-support-desk .ps-back{display:none}.private-support-desk .ps-status:empty{display:none}
 @media(max-width:720px){.private-support-desk .ps-layout{grid-template-columns:minmax(0,1fr);height:calc(100dvh - 225px);min-height:380px}.private-support-desk .ps-queue{border:0}.private-support-desk .ps-detail{display:none}.private-support-desk.ps-chat-open .ps-queue{display:none}.private-support-desk.ps-chat-open .ps-detail{display:flex}.private-support-desk .ps-back{display:block;min-height:36px;font-size:11px;padding:6px}.ps-chat-title{padding:7px}.private-support-desk .ps-message{max-width:88%}.private-support-desk .ps-compose{grid-template-columns:auto minmax(0,1fr) auto}.private-support-desk .ps-filters{display:flex;flex-wrap:nowrap;overflow:auto}.private-support-desk .ps-filters button{white-space:nowrap;min-height:36px;font-size:11px;padding:6px 9px}}
+
+/* The owner admin uses a list and conversation on desktop and a full-height
+   conversation on phones. The staff workspace keeps its existing controls. */
+.ps-admin-desk.ps-chat-open>header>:is(button,a){display:none}
+.ps-admin-desk .ps-chat-title{position:relative;flex:none;flex-wrap:nowrap;gap:8px;min-width:0}
+.ps-admin-desk .ps-customer-profile{display:flex;align-items:center;gap:7px;flex:1;min-width:0;color:#f5f5f4;text-decoration:none;margin:0}
+.ps-admin-desk .ps-customer-profile:hover h3{text-decoration:underline}
+.ps-admin-desk .ps-chat-title h3{font-size:15px;line-height:1.22;overflow-wrap:anywhere;min-width:0;flex:1}
+.ps-admin-desk .ps-chat-title .ps-avatar{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#4a4125;color:#ffe18b;font:600 11px system-ui;flex:none}
+.ps-admin-desk .ps-chat-state{flex:none;border-radius:7px;background:#292e31;color:#e2e5e7;padding:4px 7px;font-size:11px;line-height:1.2;text-align:center}
+.ps-admin-desk .ps-chat-state:is([data-state="waiting"],[data-state="new"]){background:#3b3015;color:#ffe086}
+.ps-admin-desk .ps-more{flex:none;margin:0;border:0;padding:0}
+.ps-admin-desk .ps-more>summary{list-style:none;display:grid;place-items:center;width:44px;height:44px;border-radius:9px;background:#24272a;color:#f3f3f4;font:700 24px system-ui}
+.ps-admin-desk .ps-more>summary::-webkit-details-marker{display:none}
+.ps-admin-desk .ps-more>summary:focus-visible,.ps-admin-desk .ps-customer-profile:focus-visible{outline:2px solid #ffda00;outline-offset:2px}
+.ps-admin-desk .ps-menu-items{position:absolute;z-index:3;inset-inline-end:8px;top:calc(100% - 2px);display:grid;width:min(270px,calc(100% - 16px));border:1px solid #494b4d;border-radius:12px;padding:5px;background:#202325;box-shadow:0 12px 26px #0009}
+.ps-admin-desk .ps-menu-items button{background:transparent;text-align:start;border:0;font-weight:550;line-height:1.35;white-space:normal}
+.ps-admin-desk .ps-menu-items button:hover{background:#333639}
+.ps-admin-desk .ps-detail>.ps-status{margin:0;padding:5px 12px}
+.ps-admin-action-dialog{width:min(420px,calc(100vw - 24px));max-height:calc(100dvh - 26px)}
+.ps-admin-action-dialog form{padding:16px}
+.ps-admin-action-dialog .ps-agent-options{display:grid;gap:6px;margin-top:12px}
+.ps-admin-action-dialog .ps-agent-options button{min-height:44px;white-space:normal;overflow-wrap:anywhere}
+.ps-admin-action-dialog .ps-primary{color:#17130a;background:#ffd400;border-color:#ffd400}
+@media(max-width:720px){
+ html:has(.ps-admin-desk.ps-chat-open:not(.hidden):not([hidden])){overflow:hidden}
+ .ps-admin-desk .ps-layout{min-height:220px}
+ .ps-admin-desk.ps-chat-open:not(.hidden):not([hidden])> :is(header,.ps-filters,details){display:none}
+ .private-support-desk.ps-admin-desk.ps-chat-open .ps-layout{position:fixed;inset-inline:0;top:var(--ps-visible-top,0px);height:var(--ps-visible-height,100dvh);min-height:0;z-index:10100;border:0;border-radius:0;background:#101214;padding-top:env(safe-area-inset-top,0px)}
+ .ps-admin-desk .ps-chat-title{gap:6px;padding:5px 7px}
+ .private-support-desk.ps-admin-desk .ps-back{display:grid;place-items:center;width:44px;height:44px;padding:0;font-size:23px;flex:none}
+ .ps-admin-desk .ps-chat-title h3{font-size:14px}
+ .ps-admin-desk .ps-chat-state{max-width:76px}
+ .private-support-desk.ps-admin-desk .ps-log{min-height:0;padding:8px 10px}
+ .private-support-desk.ps-admin-desk .ps-compose{padding:6px 8px max(6px,env(safe-area-inset-bottom));gap:3px 5px}
+ .private-support-desk.ps-admin-desk .ps-compose textarea{font-size:16px}
+ .ps-admin-desk>header{gap:5px 8px}
+}
