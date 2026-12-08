@@ -31,7 +31,7 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
  const heading=el('header',{class:'subs-panel'},el('div',{class:'subs-heading'},el('span',{class:'subs-icon'},icon('calendar')),el('h1',{},'Abunəliklərim'),count),el('p',{},'Abunəliklərinizin nə vaxt bitdiyini bir baxışda görün'));
  root.append(heading,notice,body);content.replaceChildren(root);
  const loading=()=>spinner?.()||el('div',{class:'account-skeleton','aria-label':'Abunəliklər yoxlanılır','aria-busy':'true'});
- let running=false,dialog=null,soonOnly=false,deepLinkHandled=false,hasData=!!initial,lastData=null,refreshFailed=false;
+ let running=false,dialog=null,soonOnly=false,deepLinkHandled=false,hasData=!!initial,lastData=null,refreshFailed=false,applePending=false,checkingApple=false;
  const alive=()=>!life.signal.aborted&&root.isConnected;
  function picker(row,resumeDraft){if(row.openRenewal?.paid){location.href=(window.MirpanelPreview?location.pathname:'/profil')+'?tab=sifarislerim&order='+encodeURIComponent(row.openRenewal.orderCode);return;}if(dialog?.open)return;dialog=openSubscriptionPicker({root,row,api,el,button,resumeDraft,onClose:()=>dialog=null,onDone:()=>void load(true)});}
  function card(row){
@@ -39,17 +39,27 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
   try{const url=new URL(row.image,location.origin);if(row.image&&['https:','http:'].includes(url.protocol)){const img=el('img',{src:url.href,alt:'',loading:'lazy'});img.onerror=()=>img.remove();photo.append(img);}}catch{}
   const known=Number.isInteger(row.days),endingSoon=known&&row.days>=1&&row.days<=7;
   const ended=expired(row),blocked=row.renewalBlocked||['reserved','pending','preparing','renewal_waiting','renewed'].includes(row.renewalStatus);
+  const apple=!readOnly&&row.productId==='netflix'&&!row.renewalBlocked?row.appleRenewalPayment:null;
   const remaining=el('strong',{class:'subs-days','data-tone':ended?'expired':known?urgency(row.days):'unknown'},ended?'Bitdi':known?dayLabel(row.days):'Müddət məlum deyil');
   if(ended)remaining.prepend(icon('calendar'));
   const time=row.expiresOn?el('time',{datetime:row.expiresOn,title:'Bakı vaxtı'},row.expiresOn.split('-').reverse().join('.')):null;
-  const rowStatus=row.renewalMessage||{reserved:'Ödəniş gözlənilir',pending:'Ödəniş yoxlanılır',renewal_waiting:'Yenilənəcək',preparing:'Hazırlanır',renewed:'Yenilənib — yeni alış tarixçədə saxlanılıb',failed:'Son yeniləmə tamamlanmadı'}[row.renewalStatus];
+  const rowStatus=apple?.state==='pending'?'Ödənişin nəticəsi bankdan gözlənilir':row.renewalMessage||{reserved:'Ödəniş gözlənilir',pending:'Ödəniş yoxlanılır',renewal_waiting:'Yenilənəcək',preparing:'Hazırlanır',renewed:'Yenilənib — yeni alış tarixçədə saxlanılıb',failed:'Son yeniləmə tamamlanmadı'}[row.renewalStatus];
   const expiry=time?el('span',{class:'subs-expiry'},ended?'Bitdi: ':'Bitir: ',time):null;
   const item=el('article',{class:'subs-card','data-expired':String(ended),'data-ending-soon':endingSoon?'true':undefined},
    el('div',{class:'subs-card-head'},photo,el('div',{class:'subs-product'},el('h2',{},row.title),el('p',{},el('span',{class:'subs-plan'},row.plan),expiry)),remaining));
   if(knownPrice(row.renewalCents))item.append(el('dl',{class:'subs-prices'},el('div',{},el('dt',{title:'Cari yeniləmə qiyməti'},'Yeniləmə'),el('dd',{},azMoney(row.renewalCents)))));
   if(row.renewalStatus==='renewal_waiting'){expiry?.append(el('strong',{class:'subs-renew-status'},' · Yenilənəcək'));item.append(el('p',{class:'subs-renew-status'},'Yeniləmə ödənişi qəbul edilib. Mövcud abunəliyiniz bitəndə icraya yönləndiriləcək'));}
+  if(apple?.state==='paid'&&row.renewalStatus!=='renewal_waiting')expiry?.append(el('strong',{class:'subs-renew-status'},' · Yenilənəcək'));
   if(rowStatus&&row.renewalStatus!=='renewal_waiting')item.append(el('p',{class:'subs-renew-status'},rowStatus));
-  if(known||row.renewUrl){
+  if(apple&&['retry','pending'].includes(apple.state)){
+   const retry=apple.state==='retry',action=button(retry?'Yenidən ödə':'Vəziyyəti yoxla',async()=>{
+    if(retry){location.assign('/odenis?paymentReturn='+encodeURIComponent(apple.id));return;}
+    if(checkingApple)return;checkingApple=true;action.disabled=true;
+    try{const outcome=await api('/api/payments/epoint/checkout?ref='+encodeURIComponent(apple.id));if(outcome.verificationUnavailable)throw Error();await load(true);}
+    catch{await load(true);if(alive())notice.textContent='Bank nəticəsini yoxlamaq mümkün olmadı. Bir az sonra yenidən yoxlayın.';}
+    finally{checkingApple=false;action.disabled=false;}
+   });action.className='subs-renew';action.prepend(icon('refresh'));item.append(el('div',{class:'subs-actions'},action));
+  }else if(known||row.renewUrl||row.openRenewal?.paid){
    const available=row.renewUrl||row.options?.some(o=>o.canRenew),renew=button(row.openRenewal?.paid?'Müraciətə bax':blocked?'Yenilənmə qeydə alınıb':'Yenilə',()=>{if(row.openRenewal?.paid){location.href=((window.MirpanelPreview||window.MirpanelManagement)?location.pathname:'/profil')+'?tab=sifarislerim&order='+encodeURIComponent(row.openRenewal.orderCode);return;}if(!blocked&&(!readOnly||window.MirpanelPreview||window.MirpanelManagement)&&available)picker(row);});if((!available||blocked)&&!row.openRenewal?.paid)renew.disabled=true;if(readOnly&&!window.MirpanelPreview&&!window.MirpanelManagement)renew.setAttribute('data-view-disabled','');renew.prepend(icon('refresh'));renew.className='subs-renew';
    if(row.days<=6)renew.dataset.urgent='true';
    const bar=row.progress==null?el('div',{class:'subs-progress subs-progress-unknown','data-tone':urgency(row.days),'aria-hidden':'true'}):el('progress',{class:'subs-progress','aria-label':'Qalan müddət','data-tone':urgency(row.days),max:100,value:row.progress});
@@ -59,6 +69,7 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
   return item;
  }
  function render(rows,renewals=[]){
+  applePending=!readOnly&&rows.some(x=>x.productId==='netflix'&&x.appleRenewalPayment?.state==='pending'&&!x.renewalBlocked);
   const x=summarize(rows);
   count.hidden=false;const endedCount=rows.filter(expired).length;count.textContent=x.active+' aktiv'+(endedCount?' · '+endedCount+' bitmiş':'');
   const list=el('div',{class:'subs-list'}),filterStatus=el('p',{class:'subs-filter-status',role:'status'});
@@ -97,7 +108,10 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
   }
   finally{running=false;}
  }
- const timer=setInterval(()=>{if(!document.hidden&&!dialog?.open&&!refreshFailed)void load(true);},30000);
+ let elapsed=0;
+ const timer=setInterval(()=>{elapsed+=5000;if(!document.hidden&&!dialog?.open&&(applePending||!refreshFailed&&elapsed>=30000)){elapsed=0;void load(true);}},5000);
+ const focus=()=>{if(applePending&&!document.hidden&&!dialog?.open)void load(true);};
+ window.addEventListener('focus',focus,{signal:life.signal});document.addEventListener('visibilitychange',focus,{signal:life.signal});
  if(initial){validate(initial);render(initial.subscriptions,initial.renewals);lastData=JSON.stringify(initial);}
  void load(!!initial,initialRequest);
  return()=>{life.abort();clearInterval(timer);if(dialog?.open)dialog.close();root.remove();};

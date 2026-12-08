@@ -95,7 +95,7 @@ export function createShop({context,catalog,checkoutCatalog=catalog,snapshot,sto
   if(final&&(x.quantity!==1||renewing.has(draftRenewal.id)))throw fail(409,'Hər abunəlik bir dəfə yenilənə bilər. Səbətdə sayı 1 seçin.');
   renewing.add(draftRenewal.id);
   const period=subscriptionPeriod(plan);if(!period)throw fail(409,'Bu paketin yeniləmə müddəti müəyyən edilməyib.');
-  if(final)renewal={...await verifyRenewal(c,user,draftRenewal.id,p.id,draftRenewal.expiresOn,{existing:draftRenewal.kind==='existing',lock:true}),period,roomSheet:p.id==='netflix'&&draftRenewal.flow==='cart'&&draftRenewal.kind==='existing'};
+  if(final){const netflixCart=p.id==='netflix'&&draftRenewal.flow==='cart'&&draftRenewal.kind==='existing';renewal={...await verifyRenewal(c,user,draftRenewal.id,p.id,draftRenewal.expiresOn,{existing:draftRenewal.kind==='existing',lock:true}),period,roomSheet:netflixCart,...(netflixCart?{flow:'cart'}:{})};}
   if(final&&renewal.kind==='existing'){if(!renewalProductAllowed(p,plan)||await renewalMethod(c,p,plan,x.planIndex)==='disabled')throw fail(409,'Bu paket yenilənmə üçün uyğun deyil.');if(p.id==='spotify'){const email=await renewalAccountEmail(c,createPaymentSecurity(config),renewal,user);if(email&&String(values.email||'').trim().toLowerCase()!==email.trim().toLowerCase())throw fail(409,'Mövcud Spotify hesabının e-poçtunu təsdiqləyin.');}}
  }
  const period=subscriptionPeriod(plan);
@@ -363,7 +363,7 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
   const wallet=await walletWinner(pool,user,id);if(wallet)return {id:wallet.id,status:'success'};
   const checkFailed=await reconcileEpoint(pool,id,{user,interactive:force,...(epointTransport?{send:epointTransport}:{})}).then(()=>false,()=>true);
   const payment=await readEpointCheckout(pool,user,id);
-  const renewalLine=(await pool.query("select snapshot->'renewal' as renewal from mirpanel_community.shop_lines where checkout_id=$1 and snapshot->'renewal'->>'kind'='existing' and snapshot->'renewal'->>'flow' is distinct from 'cart' order by position limit 1",[g.id])).rows[0]?.renewal;
+  const renewalLine=(await pool.query("select snapshot->'renewal' as renewal from mirpanel_community.shop_lines where checkout_id=$1 and snapshot->'renewal'->>'kind'='existing' and snapshot->'renewal'->>'flow' is distinct from 'cart' and not (product_id='netflix' and $2::text='apple-pay' and snapshot->'renewal'->>'roomSheet' is not distinct from 'true') order by position limit 1",[g.id,g.input.epointMethod||''])).rows[0]?.renewal;
   const renewalContext=renewalLine?{sourceId:renewalLine.id}:null;
   if(payment.status==='success')return {id:payment.walletCheckoutId||payment.settledCheckoutId||id,status:'success',...(renewalContext?{renewalContext}:{})};
   if(renewalContext)return {id,status:payment.status,renewalContext};
