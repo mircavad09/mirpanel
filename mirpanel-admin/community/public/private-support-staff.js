@@ -7,10 +7,19 @@ import {createSupportNotifier} from './support-notifications.js?v=support-admin-
 const el=(t,text,cls)=>{const n=document.createElement(t);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const filterLabels={all:'Hamısı',buyers:'Alıcılar',unanswered:'Cavabsız'};
 const avatar=(name,url)=>{const n=el('i',name.startsWith('Qonaq')?'Q':name.split(/\s+/).filter(Boolean).map(s=>s[0]).slice(0,2).join(''),'ps-avatar');if(/^\/api\/community\/media\/[a-f0-9-]{36}\.webp$/i.test(url||'')||/^\/community-assets\/avatar-[a-z]+\.webp$/.test(url||'')){const img=el('img');img.src=url;img.alt='';img.onerror=()=>{img.remove();n.textContent=name.split(/\s+/).filter(Boolean).map(s=>s[0]).slice(0,2).join('');};n.replaceChildren(img);}return n;};
+const listTime=new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+function listAvatar(url){
+ const icon=el('i',null,'ps-avatar ps-list-avatar');icon.setAttribute('aria-hidden','true');
+ icon.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><circle cx="12" cy="8" r="4"/><path d="M4 20v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2z"/></svg>';
+ if(/^\/api\/admin\/community\/support\/avatar\?id=[a-f0-9-]{36}$/i.test(url||'')){
+  const img=el('img');img.alt='';img.addEventListener('error',()=>img.remove(),{once:true});img.src=url;icon.append(img);
+ }
+ return icon;
+}
 const states={new:'Yeni',waiting:'Cavab gözləyir',in_progress:'İcrada',closed:'Bağlanmış'};
 export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilter='all',onOrders}={}){
  if(root.dataset.supportDesk)return;root.dataset.supportDesk='true';root.classList.add('private-support-desk');if(admin)root.classList.add('ps-admin-desk');
- if(!document.querySelector('link[data-private-support]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=admin-support-mobile-1';css.dataset.privateSupport='';document.head.append(css);}
+ if(!document.querySelector('link[data-private-support]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=admin-list-avatars-1';css.dataset.privateSupport='';document.head.append(css);}
  const status=el('p','','ps-status'),head=el('header'),filters=el('nav',null,'ps-filters'),layout=el('div',null,'ps-layout'),queue=el('section',null,'ps-queue'),detail=el('section',null,'ps-detail'),settings=el('details'),cfgSummary=el('summary','Bot cavablarını redaktə et');head.append(el('h2','Canlı dəstək'));root.replaceChildren(head,status,filters,layout);layout.append(queue,detail);settings.append(cfgSummary);if(admin)root.append(settings);
  status.setAttribute('role','status');detail.setAttribute('aria-label','Şəxsi yazışma');
  const extraStates=new Map(),chatPositions=new Map();let composer;
@@ -41,7 +50,14 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
  const refresh=btn('Siyahını yenilə',load);head.append(refresh);if(admin){const profile=el('a','Profil şəklimi dəyiş');profile.href='https://mirpanel.com/profil?tab=profile';profile.target='_blank';profile.rel='noopener';head.append(profile);}
  let queueFingerprint='',detailFingerprint='';
  function queueView(){const fingerprint=JSON.stringify([data.threads,data.more,data.counts,selected,filter,page]);if(fingerprint===queueFingerprint)return;queueFingerprint=fingerprint;const previousScroll=queue.scrollTop;queue.replaceChildren();for(const b of filters.children){b.setAttribute('aria-pressed',String(b.dataset.supportFilter===filter));b.textContent=filterLabels[b.dataset.supportFilter]+' · '+(data.counts?.[b.dataset.supportFilter]??0);}
-  for(const t of data.threads||[]){const b=btn('',()=>open(t.id));b.dataset.threadId=t.id;b.className='ps-thread'+(t.id===selected?' is-selected':'');const name=t.customer==='Qonaq'?'Qonaq · '+t.id.slice(0,8):t.customer;b.append(avatar(name,t.avatarUrl),el('strong',name),el('span',t.last_message||'Yeni yazışma'),el('small',new Date(t.updated_at).toLocaleTimeString('az-AZ',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit'})));if(scoped&&t.assigned_to&&t.assigned_to!==data.actor){b.append(el('small','Söhbəti götürüb: '+t.assignee));b.disabled=true;}if(t.unread)b.append(el('b',t.unread+' yeni'));queue.append(b);}
+  for(const t of data.threads||[]){const b=btn('',()=>open(t.id));b.dataset.threadId=t.id;b.className='ps-thread'+(t.id===selected?' is-selected':'');const name=t.customer==='Qonaq'?'Qonaq · '+t.id.slice(0,8):t.customer;const stamp=admin?t.last_message_at:t.updated_at,time=el('small',stamp?listTime.format(new Date(stamp)):'');
+   b.append(admin?listAvatar(t.listAvatarUrl):avatar(name,t.avatarUrl),el('strong',name),el('span',t.last_message||'Yeni yazışma'),time);if(scoped&&t.assigned_to&&t.assigned_to!==data.actor){b.append(el('small','Söhbəti götürüb: '+t.assignee));b.disabled=true;}if(t.unread){
+    const count=el('b',admin?t.unread:t.unread+' yeni',admin?'ps-unread-count':null);
+    if(admin)count.setAttribute('aria-label',t.unread+' oxunmamış mesaj');
+    b.append(count);
+   }
+   if(admin)b.classList.add('ps-admin-thread');
+   queue.append(b);}
   if(!data.threads?.length)queue.append(el('p','Bu bölmədə yazışma yoxdur.'));const pager=el('div',null,'ps-actions'),prev=btn('Əvvəlki',async()=>{page--;await load();}),next=btn('Növbəti',async()=>{page++;await load();});prev.disabled=page<=1;next.disabled=!data.more;pager.append(prev,next);queue.append(pager);if(admin&&!root.classList.contains('ps-chat-open'))queue.scrollTop=previousScroll;
  }
  let reloadQueued=false;

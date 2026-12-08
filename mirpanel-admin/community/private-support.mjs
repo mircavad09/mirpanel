@@ -133,6 +133,15 @@ export async function supportCustomer(pool,identity,action,b={},q={}){
  }catch(e){await c.query('rollback');throw e;}finally{c.release();}
 }
 async function permission(c,actor){if(!actor)throw fail(401,'Əməkdaş hesabı ilə daxil olun.');const user=(await c.query(`select id,email,"emailVerified" from ${S}"user" where id=$1`,[actor])).rows[0];if(await isOwner(c,user))return {owner:true};const r=(await c.query(`select active,support,coalesce((to_jsonb(s)->>'credentials')::boolean,false) credentials,to_jsonb(s)->'workspace' workspace from ${S}customer_read_staff s where user_id=$1 for share`,[actor])).rows[0];if(!r?.active||!r.support||r.workspace&&!user?.emailVerified)throw fail(403,'Canlı dəstək icazəniz yoxdur və ya ləğv edilib.');return {owner:false,scoped:!!r.workspace,orders:!r.workspace||r.workspace.orders===true,credentials:!r.workspace&&!!r.credentials};}
+
+export async function supportListAvatar(pool,id){
+ if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id||''))return null;
+ const {rows:[avatar]}=await pool.query(`select m.bytes from ${S}support_threads t
+  join ${S}community_profiles p on p.user_id=t.user_id and p.blocked=false
+  join ${S}profile_media m on m.user_id=p.user_id and m.kind='avatar' and m.id::text||'.webp'=p.avatar_path
+  where t.id=$1`,[id]);
+ return avatar||null;
+}
 export async function supportStaff(pool,actor,action,b={},q={}, {adminTimeline=false}={}){
  await ensurePrivateSupport(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='8s'");const role=await permission(c,actor);let result;
  if(action==='events'){result={ok:true};}
@@ -158,24 +167,31 @@ export async function supportStaff(pool,actor,action,b={},q={}, {adminTimeline=f
     with matching as materialized (
      select t.*,${identity} customer_identity,coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name,'Qonaq · '||left(t.id::text,8)) customer,
       case when p.blocked=false then p.avatar_path end avatar_path,coalesce(a.name,'—') assignee,${unread}::int unread,
-      last_customer.seq customer_seq,case when ${visibility} then last_customer.body end last_message,
+      last_customer.seq customer_seq,case when ${visibility} then case when $7 then latest.body else last_customer.body end end last_message,
+      latest.created_at last_message_at,
       (not $6::boolean or t.status<>'closed') and coalesce(last_staff.seq,0)<last_customer.seq unanswered,
       exists(select 1 from ${S}community_order_owners l join public.payment_orders o on o.id=l.order_id where l.user_id=t.user_id and o.status not in ('rejected','expired','cancelled','canceled')
        and (o.status in ('approved','completed') or o.payment_confirmed=true) and coalesce(o.checkout_snapshot->'epointPayment'->>'state','')<>'awaiting_payment') buyer
      from ${S}support_threads t left join ${S}"user" u on u.id=t.user_id left join ${S}community_profiles p on p.user_id=u.id
      left join ${S}"user" a on a.id=t.assigned_to left join ${S}support_staff_reads r on r.thread_id=t.id and r.actor_id=$2
      join lateral(select seq,left(body,240) body from ${S}support_messages where thread_id=t.id and sender='customer' order by seq desc limit 1) last_customer on true
+     left join lateral(select created_at,left(body,240) body from ${S}support_messages where thread_id=t.id and $7 order by seq desc limit 1) latest on true
      left join lateral(select seq from ${S}support_messages where thread_id=t.id and sender='staff' order by seq desc limit 1) last_staff on true where (${visibility} or $6::boolean)
-    ), paged as(select id,status,mode,user_id,assigned_to,updated_at,customer,avatar_path,assignee,unread,last_message from matching
+    ), paged as(select id,status,mode,user_id,assigned_to,updated_at,customer,avatar_path,assignee,unread,last_message,last_message_at from matching
      where ($3='all' or status=$3) and ($5='all' or ($5='buyers' and buyer) or ($5='unanswered' and unanswered))
      order by (unread>0) desc,updated_at desc,id limit 21 offset $4)
     select (select jsonb_agg(paged) from paged) threads,
      jsonb_build_object('all',count(distinct customer_identity),'buyers',count(distinct customer_identity) filter(where buyer),'unanswered',count(distinct customer_identity) filter(where unanswered)) counts from matching where ($3='all' or status=$3)
-   `,[role.owner,actor,status,(page-1)*20,filter,!!role.scoped]);
+   `,[role.owner,actor,status,(page-1)*20,filter,!!role.scoped,adminTimeline&&role.owner]);
    const threads=(matched.rows[0].threads||[]).map(({avatar_path,...thread})=>{
     if(role.scoped&&thread.assigned_to&&thread.assigned_to!==actor){
      return {id:thread.id,status:thread.status,assigned_to:thread.assigned_to,assignee:thread.assignee,
       updated_at:thread.updated_at,customer:'Yazışma · '+thread.id.slice(0,8)};
+    }
+    if(adminTimeline&&role.owner){
+     const listAvatarUrl=thread.user_id&&/^[a-f0-9-]{36}\.webp$/.test(avatar_path||'')
+      ? '/api/admin/community/support/avatar?id='+thread.id : null;
+     return {...thread,listAvatarUrl};
     }
     return {...thread,avatarUrl:avatar_path?avatarSource({avatar_path}):null};
    });
