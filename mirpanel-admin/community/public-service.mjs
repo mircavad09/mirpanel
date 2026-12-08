@@ -1,5 +1,6 @@
 import {expenseReport} from './expense-report.mjs';
 import {customerOrderSummary} from '../customer-order-eligibility.mjs';
+import {orderChatHistory,claimOrderChatEvent} from './order-chat.mjs';
 import {tokenWallet,sendTokenGift} from './tokens.mjs';
 import {googlePreviewHTML} from '../epoint-preview.mjs';
 import {influencerCatalog} from './influencers.mjs';
@@ -75,6 +76,17 @@ export async function handlePublicCommunity({req,res,u,origin,runtime,json,html:
  if(route==='/api/community/profile-avatar'&&req.method==='POST'){need();const value=await body(req);await repo.ensure(user);await saveProfileSticker(pool,user,value);json(res,200,await repo.profile(user));return true;}
  if(route==='/api/community/profile-media'&&req.method==='POST'){need();let size=0,chunks=[];for await(const c of req){size+=c.length;if(size>5242880)throw fail(413,'Şəkil maksimum 5 MB ola bilər.');chunks.push(c);}await repo.ensure(user);await uploadProfile(pool,user,u.searchParams.get('kind'),Buffer.concat(chunks));json(res,200,await repo.profile(user));return true;}
  const b=req.method==='POST'?await body(req):null;
+ if(route==='/api/community/order-chat'&&req.method==='GET'){
+  const page=Number(u.searchParams.get('page')||0);
+  if(!Number.isSafeInteger(page)||page<0||page>500)throw fail(400,'Səhifə düzgün deyil.');
+  res.setHeader('Cache-Control','private, no-store');
+  json(res,200,await orderChatHistory(pool,need().id,{page,focus:u.searchParams.get('focus')}));return true;
+ }
+ if(route==='/api/community/order-chat/shown'&&req.method==='POST'){
+  if(req.headers.origin!==origin)throw fail(403,'Sorğu mənbəyinə icazə verilmir.');
+  res.setHeader('Cache-Control','private, no-store');
+  json(res,200,await claimOrderChatEvent(pool,need().id,b?.id));return true;
+ }
  if(route==='/api/community/tokens'&&req.method==='GET'){need();json(res,200,await tokenWallet(pool,user.id,Object.fromEntries(u.searchParams)));return true;}
  if(route==='/api/community/token-gifts'&&req.method==='POST'){need();json(res,200,await sendTokenGift(repo,user,b));return true;}
  if(route==='/api/community/state'&&req.method==='GET'){

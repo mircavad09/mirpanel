@@ -20,7 +20,7 @@ try{for(const engine of [chromium,webkit]){const b=await engine.launch(engine===
  state='success';purpose='purchase';delivered=false;fault=false;
  const url=base+'/odenis/epoint/ugurlu?ref='+ref;await p.goto(url);await p.locator('[data-result=paid]').waitFor();
  assert.equal(await p.locator('[data-epoint-check]').count(),0);assert.equal(await p.getByRole('link',{name:'Kodlarım',exact:true}).isVisible(),false);
- for(const [label,href] of [['Sifarişlərimə bax','/profil?tab=sifarislerim&order=DEMO-9001'],['Məhsullara bax','/mehsul'],['Ana səhifə','/']]){
+ for(const [label,href] of [['Sifarişlərimə qayıt','/profil?tab=sifarislerim&order=DEMO-9001&chatOrder=DEMO-9001'],['Məhsullara bax','/mehsul?chatOrder=DEMO-9001'],['Ana səhifə','/?chatOrder=DEMO-9001']]){
   const a=p.getByRole('link',{name:label,exact:true});assert.equal(await a.getAttribute('href'),href);assert.equal(await a.locator('svg').count(),1);
   const box=await a.boundingBox();assert(box.height>=44);assert(await a.evaluate(n=>getComputedStyle(n).display==='flex'&&getComputedStyle(n).alignItems==='center'));
  }
@@ -32,9 +32,9 @@ try{for(const engine of [chromium,webkit]){const b=await engine.launch(engine===
  fault=false;delivered=true;await p.getByRole('link',{name:'Kodlarım',exact:true}).waitFor();assert.match(await p.locator('[data-epoint-message]').innerText(),/hazırdır.*Kodlarım/);
  const codes=p.getByRole('link',{name:'Kodlarım',exact:true});assert.equal(await codes.getAttribute('href'),'/profil?tab=kodlarim&order=DEMO-9001');assert.equal(await codes.locator('svg').count(),1);
  if(engine===chromium&&[390,1440].includes(width))await p.screenshot({path:out+'/'+(live?'live-assets-':'')+'ready-'+width+'.png',fullPage:true});
- for(const label of ['Kodlarım','Sifarişlərimə bax']){await p.getByRole('link',{name:label,exact:true}).click();assert.match(p.url(),new RegExp(label==='Kodlarım'?'tab=kodlarim&order=DEMO-9001':'tab=sifarislerim&order=DEMO-9001'));await p.goto(url);await p.locator('[data-result=paid]').waitFor();}
+ for(const label of ['Kodlarım','Sifarişlərimə qayıt']){await p.getByRole('link',{name:label,exact:true}).click();assert.match(p.url(),new RegExp(label==='Kodlarım'?'tab=kodlarim&order=DEMO-9001':'tab=sifarislerim&order=DEMO-9001&chatOrder=DEMO-9001'));await p.goto(url);await p.locator('[data-result=paid]').waitFor();}
  // Products/home clicks navigate to the actual intended paths, isolated from account APIs.
- for(const [label,pathname]of [['Məhsullara bax','/mehsul'],['Ana səhifə','/']]){await p.route(base+pathname,r=>r.fulfill({contentType:'text/html',body:'<h1>İzolə edilmiş keçid yoxlaması</h1>'}),{times:1});await p.getByRole('link',{name:label,exact:true}).click();await p.waitForURL(base+pathname);await p.goto(url);await p.locator('[data-result=paid]').waitFor();}
+ for(const [label,pathname]of [['Məhsullara bax','/mehsul'],['Ana səhifə','/']]){const destination=base+pathname+'?chatOrder=DEMO-9001';await p.route(destination,r=>r.fulfill({contentType:'text/html',body:'<h1>İzolə edilmiş keçid yoxlaması</h1>'}),{times:1});await p.getByRole('link',{name:label,exact:true}).click();await p.waitForURL(destination);await p.goto(url);await p.locator('[data-result=paid]').waitFor();}
  if(width===390){delivered=false;const start=reads;await p.goto(url);await p.locator('[data-result=paid]').waitFor();await p.waitForTimeout(3100);assert(reads-start>9,'confirmed delivery polling continues slowly after initial budget');delivered=true;await codes.waitFor();assert.equal(await p.locator('[data-epoint-check]').count(),0);}
  purpose='wallet';await p.reload();await p.getByRole('heading',{name:'Balansınız uğurla artırıldı'}).waitFor();assert.equal(await codes.isVisible(),false);assert.equal(await p.getByRole('link',{name:'Ödənişlərimə bax'}).getAttribute('href'),'/profil?tab=odenislerim');
  state='failed';await p.goto(url);await p.waitForURL(base+'/balans?paymentReturn='+ref);assert.equal(await p.locator('[data-result=paid]').count(),0);

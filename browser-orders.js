@@ -528,6 +528,7 @@ function netflixScreen(animation,create){
    node.open=expandedOrders.has(o.id);
    if(!focused&&target===String(o.orderCode)){
     focused=true;node.scrollIntoView({block:'nearest'});
+    if(params.get('accepted')==='1'){node.open=true;expandedOrders.add(o.id);requestAnimationFrame(()=>{const section=node.querySelector('.order-document-accepted');if(section?.isConnected){section.open=true;section.scrollIntoView({block:'nearest'});}});}
     if(params.get('reason')==='1')requestAnimationFrame(()=>{const block=node.querySelector('[data-cancellation-reason]');if(block?.isConnected){block.scrollIntoView({block:'start'});block.focus({preventScroll:true});}});
    }
    if(node.open)showAccounts(node);

@@ -1,4 +1,5 @@
 import {notify,paymentNotice} from '/top-notifications.js?v=1';
+import {orderChatDestination} from './order-chat-cards.js?v=1';
 import {checkoutConsentVersion,checkoutConsentExecution} from './checkout-consent.js?v=compact-consent-v3-20261206';
 import {paymentTileIcon} from './payment-tile-icon.js?v=bank-first-20261204';
 import {renderCheckoutSummary,scrollCheckoutTarget} from './checkout-summary.js?v=netflix-renewal-20261207';
@@ -276,11 +277,11 @@ async function paymentGroup(clearCart=true){
   actions.setAttribute('aria-label','Sifarişdən sonra keçidlər');
   if(delivered&&!group.tokenCount){const codes=link('','/profil?tab=kodlarim&order='+encodeURIComponent(group.orderCode));codes.classList.add('shop-result-action--codes','shop-result-primary');codes.append(checkoutIcon('<path d="M14.5 3a5.5 5.5 0 0 0-5.1 7.6L3 17v4h4v-3h3v-3l2.4-2.4A5.5 5.5 0 1 0 14.5 3Z"/><path d="M16 8h.01"/>'),el('span','Kodlarım'));actions.append(codes);}
   for(const [variant,label,url,icon] of [
-   ['orders',group.tokenCount?'Tokenlərim':'Sifarişlərimə bax',group.tokenCount?'/profil?tab=tokenlerim':group.orderCode?'/profil?tab=sifarislerim&order='+encodeURIComponent(group.orderCode):'/profil?tab=sifarislerim','<path d="m12 3 9 5v8l-9 5-9-5V8l9-5Z M3 8l9 5 9-5m-9 5v8M7.5 5.5l9 5"/>'],
+   ['orders',paid?'Sifarişlərimə qayıt':group.tokenCount?'Tokenlərim':'Sifarişlərimə bax',!paid&&group.tokenCount?'/profil?tab=tokenlerim':group.orderCode?'/profil?tab=sifarislerim&order='+encodeURIComponent(group.orderCode):'/profil?tab=sifarislerim','<path d="m12 3 9 5v8l-9 5-9-5V8l9-5Z M3 8l9 5 9-5m-9 5v8M7.5 5.5l9 5"/>'],
    ['products','Məhsullara bax','/mehsul','<path d="m3 8 3-4h12l3 4v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8Zm0 0h18m-6 4a3 3 0 0 1-6 0"/>'],
    ['home','Ana səhifə','/','<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V10Zm6 11v-8h6v8"/>']
   ]){
-   const a=link('',url);a.classList.add('shop-result-action--'+variant);
+   const a=link('',paid?orderChatDestination(url,group.orderCode):url);a.classList.add('shop-result-action--'+variant);
    if(variant==='orders'&&!group.tokenCount){if(delivered)a.classList.add('shop-result-secondary');else a.classList.add('shop-result-primary');}
    a.append(checkoutIcon(icon),el('span',label));actions.append(a);
   }
@@ -296,7 +297,7 @@ async function paymentGroup(clearCart=true){
   const existing=app.querySelector('.shop-result');
   if(existing){const changed=existing.dataset.result!==summary.dataset.result;existing.dataset.result=summary.dataset.result;existing.classList.toggle('product-payment-result',!group.tokenCount);if(changed)existing.querySelector('.shop-result-badge').replaceWith(badge);existing.querySelector('.shop-result-message').replaceChildren(...message.childNodes);const prior=existing.querySelector('.shop-result-actions');if(prior.innerHTML!==actions.innerHTML)prior.replaceChildren(...actions.childNodes);}
   else{summary.append(badge,message,actions);app.replaceChildren(summary,error);if(clearCart)window.scrollTo({top:0,behavior:'instant'});}
-  paymentNotice({...group,paymentConfirmed:paid},{id:group.id,purpose:group.tokenCount?'topup':'purchase'});
+  paymentNotice({...group,paymentConfirmed:paid},{id:group.id,purpose:'purchase'});
   refreshAccount();
   if(['card','epoint','wallet'].includes(group.mode)&&(!paid||!delivered)&&!rejectedPayment&&!group.tokenCount){
    const initial=group;

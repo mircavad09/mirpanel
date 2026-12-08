@@ -21,7 +21,12 @@ export function createSupportNotifier(button,status,testButton){
  if(testButton){testButton.type='button';testButton.onclick=async()=>{if(await unlock()){ding();status.textContent='Sınaq səsi çalındı. Mesaj bildirişi seçimi dəyişməyib.';}};}
  const gesture=event=>{if(event.target===button||event.target===testButton)return;if(!enabled&&actor&&stored())void unlock().then(ok=>{if(ok&&!stopped){enabled=true;label();status.textContent='Yadda saxlanmış səs seçimi aktivdir.';}});};
  window.addEventListener('pointerdown',gesture,{passive:true});window.addEventListener('keydown',gesture);
- return {get cursor(){return cursor.ready?cursor.last:null;},async update(snapshot){
+ return {async playOrder(){
+  if(stopped||document.hidden||!enabled&&!stored())return;
+  if(audio?.state==='running')return ding();
+  const unlocked=await Promise.race([unlock(),new Promise(resolve=>setTimeout(()=>resolve(false),600))]);
+  if(unlocked&&!stopped&&!document.hidden)ding();
+ },get cursor(){return cursor.ready?cursor.last:null;},async update(snapshot){
   if(stopped)return;
   if(status.textContent.startsWith('Bağlantı kəsilib;'))status.textContent=enabled?'Bildiriş səsi aktivdir.':'Bağlantı bərpa olundu. Görünən bildirişlər işləyir.';
   if(actor!==snapshot.actor){const known=!!actor;actor=snapshot.actor;cursor.ready=false;if(known)enabled=false;else if(enabled)try{localStorage.setItem(preference(),'on');}catch{}label();if(stored()&&!enabled)status.textContent='Səs seçiminiz yadda saxlanıb. Aktivləşdirmək üçün panelə bir dəfə toxunun.';}

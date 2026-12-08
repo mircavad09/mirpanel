@@ -1891,15 +1891,15 @@
         if(busy||session!==modalSession||!root.isConnected||(recover?retry.hidden:pay.disabled))return;
           const pending=recover?pendingPayment():{identity,requestId:crypto.randomUUID(),total:data.totalCents};if(!pending)return;
         try{sessionStorage.setItem(directPaymentKey,JSON.stringify(pending));}catch{}
-        busy=directPaying=true;error.textContent='';update();
+        busy=directPaying=true;root.dataset.orderChatPending='';error.textContent='';update();
         try{const order=await directApi('checkout',{items:items.map((x,i)=>({...x,termsVersion:data.items?.[i]?.termsVersion})),mode:'wallet',requestId:pending.requestId,consentAccepted:true,expectedTotalCents:pending.total});if(!order.paymentConfirmed)throw Error('Ödəniş təsdiqlənmədi.');
           clearPending();
           window.refreshCommunityNav?.();if(!root.isConnected||session!==modalSession)return;
-          const url=order.orderCode?'/profil?tab=sifarislerim&amp;order='+encodeURIComponent(order.orderCode):'/profil?tab=sifarislerim';
-          renderModalContent('<section class="direct-pay-options direct-pay-chooser"><h2 id="directPaymentTitle">Ödəniş təsdiqləndi</h2><p>Balansdan ödəniş edildi. Məhsulun hazırlanması gözlənilir.</p><a href="'+url+'">Sifarişlərimə bax</a> · <a href="/mehsul">Məhsullara bax</a> · <a href="/">Ana səhifə</a></section>');
-          if(order.orderCreated===true&&order.orderCode)void import('/checkout-sounds.js?v=1').then(m=>m.playCheckoutSound('order',order.orderCode)).catch(()=>{});
+          const code=/^[A-Za-z0-9-]{1,40}$/.test(order.orderCode||'')?encodeURIComponent(order.orderCode):'';
+          const url='/profil?tab=sifarislerim'+(code?'&amp;order='+code+'&amp;chatOrder='+code:''),suffix=code?'?chatOrder='+code:'';
+          renderModalContent('<section class="direct-pay-options direct-pay-chooser" data-order-chat-success><h2 id="directPaymentTitle">Ödənişiniz uğurla tamamlandı!</h2><p>Balansdan ödəniş edildi. Məhsulun hazırlanması gözlənilir.</p><a href="'+url+'">Sifarişlərimə qayıt</a> · <a href="/mehsul'+suffix+'">Məhsullara bax</a> · <a href="/'+suffix+'">Ana səhifə</a></section>');
         }catch(e){error.textContent=e.status?e.message:'Cavab alınmadı. Eyni ödənişi yenidən yoxlayın.';if([400,401,403,409].includes(e.status)){clearPending();await quote();}}
-        finally{busy=directPaying=false;update();}
+        finally{delete root.dataset.orderChatPending;busy=directPaying=false;update();}
     }
     pay.onclick=()=>{if(session!==modalSession||busy||pay.disabled)return;if(mode==='card'){modal?.removeAttribute('aria-labelledby');cardFlow();}else void submitWallet();};
     retry.onclick=()=>void submitWallet(true);

@@ -54,7 +54,7 @@ main[data-method="apple-pay"] [data-payment-method-row],main[data-method="apple-
 <a class="shop-result-action--products" href="/mehsul" data-epoint-products hidden>${icon('<path d="M5 7h14l1 14H4L5 7Z M9 7V5a3 3 0 0 1 6 0v2"/>')}<span>Məhsullara bax</span></a>
 <a class="shop-result-action--products" href="/profil?tab=odenislerim" data-epoint-history hidden>Ödənişlərimə bax</a>
 <a class="shop-result-action--home" href="/balans" data-epoint-back hidden>Balansa qayıt</a>
-<a class="shop-result-action--home" href="/">${icon('<path d="m3 10 9-7 9 7v10H4V10 M9 21v-8h6v8"/>')}<span>Ana səhifə</span></a></nav></section></main>
-<script type="module" src="/community-assets/epoint-return.js?v=top-notice-1"></script></body></html>`;
+<a class="shop-result-action--home" href="/" data-epoint-home>${icon('<path d="m3 10 9-7 9 7v10H4V10 M9 21v-8h6v8"/>')}<span>Ana səhifə</span></a></nav></section></main>
+<script type="module" src="/community-assets/epoint-return.js?v=order-chat-1"></script></body></html>`;
  return new Response(request.method==='HEAD'?null:page,{headers});
 }
