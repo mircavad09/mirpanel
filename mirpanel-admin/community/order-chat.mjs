@@ -36,6 +36,39 @@ export function orderChatCards(order){
  if(completedAt)cards.push({...common,kind:'completed',at:completedAt});
  return cards;
 }
+function cancellationCard(order){
+ const orderCode=String(order.order_code),cancellation=order.fulfillment_cancellation;
+ if(!orderCodePattern.test(orderCode)||order.checkout_snapshot?.epointPayment?.excessPayment||
+    !cancellation&&!['cancelled','canceled'].includes(order.status))return null;
+ const info=orderCancellationInfo(order,'cancelled');
+ const at=iso(cancellation?.at||info?.at||order.rejected_at);
+ if(!at)return null;
+ const reason=cancellation?cancellationNoticeReason(order):info?.source==='recorded-order-reason'?info.reason:null;
+ return {kind:'cancelled',at,orderCode,partial:cancellation?.full===false,reason,
+  lines:deliveryLines(order).map(x=>({title:label(x.title),plan:label(x.planName),quantity:x.quantity}))};
+}
+const cancelledOrders="(o.status in ('cancelled','canceled') or o.fulfillment_cancellation is not null)";
+async function customerCancellations(db,user,{orderId=null,page=0}={}){
+ const {rows}=await db.query(`select o.id,o.order_code,o.product_id,o.product_title,o.plan_name,o.quantity,o.amount,o.currency,o.status,o.checkout_snapshot,
+  o.fulfillment_cancellation,to_jsonb(o)->>'rejected_at' rejected_at,to_jsonb(o)->>'rejection_reason' rejection_reason
+  from mirpanel_community.community_order_owners l join public.payment_orders o on o.id=l.order_id
+  where l.user_id=$1 and ${cancelledOrders} and ($2::uuid is null or o.id=$2)
+  order by o.updated_at desc,o.id limit 26 offset $3`,[user,orderId,page*25]);
+ return {items:rows.slice(0,25).flatMap(order=>{
+  const card=cancellationCard(order);
+  return card?[{...card,reason:cancellationNoticeReason(order),id:order.id+':cancelled'}]:[];
+ }),more:rows.length>25};
+}
+export async function resolveOrderChatReply(db,user,id){
+ const [order,kind,...extra]=typeof id==='string'?id.split(':'):[];
+ if(extra.length||!uuid.test(order||'')||!['paid','completed','cancelled'].includes(kind))return null;
+ if(kind==='cancelled')return (await customerCancellations(db,user,{orderId:order})).items[0]||null;
+ const {rows:[{events}]}=await db.query("select to_regclass('mirpanel_community.order_chat_events') events");
+ if(!events)return null;
+ const {rows:[row]}=await db.query(`select order_id,kind,card,opened_at from ${table} e
+  where order_id=$1 and kind=$2 and user_id=$3 and ${stillOwned}`,[order,kind,user]);
+ return row?publicEvent(row):null;
+}
 // Admin reads the existing notification stream without claiming or creating events.
 export async function adminOrderChatTimeline(client,user){
  const {rows:[tables]}=await client.query(`select to_regclass('${table}') events,
@@ -67,15 +100,7 @@ export async function adminOrderChatTimeline(client,user){
   if(payment&&!order.checkout_snapshot?.epointPayment?.fulfillmentHold&&customerStatus(order,records)==='preparing'){
    add({...payment,kind:'preparing',hasTerms:false,warranties:[]});
   }
-  const cancellation=order.fulfillment_cancellation;
-  if(cancellation||['cancelled','canceled'].includes(order.status)){
-   const info=orderCancellationInfo(order,'cancelled');
-   const at=iso(cancellation?.at || info?.at || order.rejected_at);
-   if(!at)continue;
-   const reason=cancellation?cancellationNoticeReason(order):info?.source==='recorded-order-reason'?info.reason:null;
-   add({kind:'cancelled',at,orderCode,partial:cancellation?.full===false,reason,
-    lines:deliveryLines(order).map(x=>({title:label(x.title),plan:label(x.planName),quantity:x.quantity}))});
-  }
+  const cancellation=cancellationCard(order);if(cancellation)add(cancellation);
  }
  // A stored card is exactly the snapshot the buyer sees, even after later edits.
  for(const row of saved){const event=publicEvent(row);cards.set(event.id,{...event,orderId:row.order_id});}
@@ -83,7 +108,7 @@ export async function adminOrderChatTimeline(client,user){
  return [...cards.values()].sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)||rank[a.kind]-rank[b.kind]);
 }
 function publicEvent(row){return {...row.card,id:row.order_id+':'+row.kind,opened:!!row.opened_at};}
-export async function orderChatHistory(pool,user,{page=0,focus=null}={}){
+export async function orderChatHistory(pool,user,{page=0,focus=null,includeCancellations=false}={}){
  await ensure(pool);
  if(page===0){
   const {rows:[schema]}=await pool.query("select to_regclass('mirpanel_community.epoint_purchases') purchases");
@@ -111,7 +136,8 @@ export async function orderChatHistory(pool,user,{page=0,focus=null}={}){
   order by event_at desc,kind desc,order_id desc limit 26 offset $2`,[user,page*25]);
  const pending=page===0?(await pool.query(`select order_id,kind,card,opened_at from ${table} e where user_id=$1 and opened_at is null and event_at>=$2 and ${stillOwned}
   order by (card->>'orderCode'=$3) desc nulls last,event_at asc,kind desc,order_id limit 12`,[user,autoOpenSince,orderCodePattern.test(focus||'')?focus:null])).rows:[];
- return {items:rows.slice(0,25).map(publicEvent).reverse(),pending:pending.map(publicEvent),nextPage:rows.length>25?page+1:null};
+ const cancelled=includeCancellations?await customerCancellations(pool,user,{page}):{items:[],more:false};
+ return {items:[...rows.slice(0,25).map(publicEvent).reverse(),...cancelled.items],pending:pending.map(publicEvent),nextPage:rows.length>25||cancelled.more?page+1:null};
 }
 export async function claimOrderChatEvent(pool,user,id){
  const [order,kind,...extra]=typeof id==='string'?id.split(':'):[];

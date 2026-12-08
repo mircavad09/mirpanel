@@ -7,6 +7,11 @@
 .mp-chat-order a{color:#ffb354}.mp-chat-order-link{display:block;text-align:center;border-top:1px solid #3b3c40;padding:10px;font-weight:750}.mp-chat-order a:focus-visible{outline:2px solid #ffb354;outline-offset:-2px}
 .mp-chat-order-sender{grid-column:2;grid-row:1;font:600 11px/1.4 system-ui;color:#aaaeb3}
 .mp-chat-order-bell{grid-column:1;grid-row:2;align-self:end;margin-bottom:2px;display:grid;place-items:center;border-radius:50%;width:25px;height:25px;background:#ff9d30;color:#221407}
+.mp-chat-order-with-reply{grid-template-columns:25px minmax(0,1fr) 44px;width:min(100%,411px)}
+.mp-chat-order-reply{grid-column:3;grid-row:2;align-self:end;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:transparent;color:#c4c6cc;cursor:pointer;border-radius:50%}
+.mp-chat-order-reply svg{width:28px;height:28px;padding:6px;box-sizing:border-box;background:#28292b;border:1px solid #3b3c40;border-radius:50%}
+.mp-chat-order-reply:focus-visible{outline:2px solid #ffb354;outline-offset:-2px}
+.mp-chat-order-reply:hover svg,.mp-chat-order-reply:active svg{color:white;background:#38393d}
 .mp-chat-order-message[data-chat-revealed]>.mp-chat-order{border-color:#ab8b3e}
 
 .private-support-desk .ps-customer-profile {

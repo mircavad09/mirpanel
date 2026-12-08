@@ -1,4 +1,4 @@
-import {mountSupportDesk} from './private-support-staff.js?v=workspace-1';
+import {mountSupportDesk} from './private-support-staff.js?v=order-reply-1';
 
 const $=id=>document.getElementById(id);
 const nav=$('workspaceNav'),content=$('workspaceContent'),chat=$('workspaceChat'),status=$('workspaceStatus');

@@ -19,7 +19,7 @@ for(const [engine,width] of [[webkit,320],[webkit,390],[chromium,1440]]){
     log.append(orderChatCard({...event,id:'completed',kind:'completed'}));
    </script></html>`});
    if(path==='/checkout-sounds.js')return route.fulfill({contentType:'text/javascript',body:'export function playCheckoutSound(){}'});
-   if(['/order-chat-cards.js','/order-chat-cards.css'].includes(path))return route.fulfill({path:assets+path.slice(1),contentType:path.endsWith('.css')?'text/css':'text/javascript'});
+   if(['/order-chat-cards.js','/order-chat-cards.css','/order-notice-title.js'].includes(path))return route.fulfill({path:assets+path.slice(1),contentType:path.endsWith('.css')?'text/css':'text/javascript'});
    return route.abort();
   });
   await page.goto('https://chat-layout.test/');

@@ -82,7 +82,7 @@ export async function handlePublicCommunity({req,res,u,origin,runtime,json,html:
   const page=Number(u.searchParams.get('page')||0);
   if(!Number.isSafeInteger(page)||page<0||page>500)throw fail(400,'Səhifə düzgün deyil.');
   res.setHeader('Cache-Control','private, no-store');
-  json(res,200,await orderChatHistory(pool,need().id,{page,focus:u.searchParams.get('focus')}));return true;
+  json(res,200,{...await orderChatHistory(pool,need().id,{page,focus:u.searchParams.get('focus'),includeCancellations:true}),accountId:need().id});return true;
  }
  if(route==='/api/community/order-chat/shown'&&req.method==='POST'){
   if(req.headers.origin!==origin)throw fail(403,'Sorğu mənbəyinə icazə verilmir.');

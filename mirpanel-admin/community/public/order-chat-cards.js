@@ -1,4 +1,5 @@
 import {playCheckoutSound} from '/checkout-sounds.js?v=bell-939-1';
+import {orderNoticeTitle,orderNoticeQuote} from './order-notice-title.js';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const code=/^[A-Za-z0-9-]{1,40}$/;
 const bDate=new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',dateStyle:'short',timeStyle:'short'});
@@ -12,7 +13,7 @@ export function readChatBell(id){
  if(!id)return;
  void fetch('/api/community/notifications/read',{method:'POST',credentials:'same-origin',keepalive:true,headers:{'content-type':'application/json'},body:JSON.stringify({messageId:'order:'+id})}).then(r=>{if(r.ok)document.dispatchEvent(new Event('community-tag-read'));}).catch(()=>{});
 }
-export function orderChatCard(event,{admin=false}={}){
+export function orderChatCard(event,{admin=false,reply}={}){
  const paid=event.kind==='paid',cancelled=event.kind==='cancelled';
  const message=el('div',null,'mp-chat-order-message');message.dataset.orderChat=event.id;
  const card=el('article',null,'mp-chat-order');
@@ -21,10 +22,18 @@ export function orderChatCard(event,{admin=false}={}){
  badge.setAttribute('aria-hidden','true');
  badge.innerHTML='<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 5-2 6-2 8h16c0-2-2-3-2-8m-8 11a2 2 0 0 0 4 0"/></svg>';
  message.append(sender,badge,card);
+ if(reply){
+  message.classList.add('mp-chat-order-with-reply');
+  const button=el('button',null,'mp-chat-order-reply');
+  button.type='button';button.title='Cavab ver';
+  button.setAttribute('aria-label','Cavab ver: '+orderNoticeQuote(event));
+  button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 7-5 5 5 5M5 12h9a5 5 0 0 1 5 5v2"/></svg>';
+  button.onclick=()=>reply({id:event.id,body:orderNoticeQuote(event),order:true});message.append(button);
+ }
  const head=el('div',null,'mp-chat-order-head'),icon=el('span',null,'mp-chat-order-icon');
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','2');path.setAttribute('d',({paid:'M4 6h16v12H4zM4 10h16m-13 4h3',preparing:'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',completed:'m5 12 4 4 10-10',cancelled:'m6 6 12 12M18 6 6 18'})[event.kind]);svg.append(path);icon.append(svg);
- const title=el('div');title.append(el('strong',({paid:'Ödəniş qəbul edildi',preparing:'Sifariş hazırlanır',completed:'Sifariş tamamlandı',cancelled:event.partial?'Sifariş qismən ləğv edildi':'Sifariş ləğv edildi'})[event.kind]),el('time',bDate.format(new Date(event.at))));
+ const title=el('div');title.append(el('strong',orderNoticeTitle(event)),el('time',bDate.format(new Date(event.at))));
  head.append(icon,title,el('small','№'+event.orderCode));card.append(head);
  const lines=el('ul');for(const x of event.lines){const line=el('li');line.append(el('strong',x.title));if(x.plan)line.append(el('span',x.plan+(x.quantity>1?' · '+x.quantity+' ədəd':'')));lines.append(line);}card.append(lines);
  const total=el('div',null,'mp-chat-order-total');total.append(el('span',paid?'Ödənildi':'Cəmi'),el('strong',(event.amount/100).toFixed(2).replace('.',',')+' '+(event.currency==='AZN'?'₼':event.currency)));if(Number.isSafeInteger(event.amount))card.append(total);
@@ -41,7 +50,7 @@ export function orderChatCard(event,{admin=false}={}){
  const action=link('Sifarişə bax →',admin?adminHref:href);action.className='mp-chat-order-link';card.append(action);return message;
 }
 
-export function orderChatFeed({changed,present,active}){
+export function orderChatFeed({changed,present,active,account}){
  let items=new Map(),pending=[],nextPage=null,running=false,generation=0,paused=false,routing=false,holdUntil=0;
  const path='/api/community/order-chat';
  const afterCheckout=()=>location.pathname==='/odenis'||location.pathname.startsWith('/odenis/epoint/')||
@@ -58,7 +67,7 @@ export function orderChatFeed({changed,present,active}){
   running=true;const gen=generation;
   try{
    const focus=focusOrder(),params=new URLSearchParams({page:String(page)});if(focus)params.set('focus',focus);
-   const d=await req(path+'?'+params);if(gen!==generation||paused||!active())return;
+   const d=await req(path+'?'+params);if(gen!==generation||paused||!active()||(account&&d.accountId!==account()))return;
    if(!page){pending=d.pending||[];if(!items.size)nextPage=d.nextPage;}
    else nextPage=d.nextPage;
    let altered=false;
@@ -86,5 +95,6 @@ export function orderChatFeed({changed,present,active}){
  window.addEventListener('mirpanel:route-leave',()=>{routing=true;});
  for(const event of ['mirpanel:route-ready','mirpanel:navigated'])window.addEventListener(event,()=>{routing=false;wake();});
  window.addEventListener('pagehide',()=>paused=true);window.addEventListener('pageshow',()=>{paused=false;routing=false;wake();});
- return {refresh:wake,older:()=>{if(nextPage!==null)void refresh(nextPage);},reset(){generation++;items=new Map();pending=[];nextPage=null;holdUntil=0;update();wake();},stop(){paused=true;clearInterval(timer);}};
+ return {refresh:wake,restore(cards,page){items=new Map(cards.map(event=>[event.id,event]));nextPage=page;update();},
+  snapshot:()=>({cards:[...items.values()],page:nextPage}),older:()=>{if(nextPage!==null)void refresh(nextPage);},reset(){generation++;items=new Map();pending=[];nextPage=null;holdUntil=0;update();wake();},stop(){paused=true;clearInterval(timer);}};
 }
