@@ -194,7 +194,7 @@ export async function customerSubscriptions(pool,user,catalog,snapshot,sources=n
   const stable=x.planKey!=null&&!/^\d+$/.test(String(x.planKey));
   const matched=stable?x.options.find(a=>a.canRenew&&a.key===String(x.planKey)):exact.find(a=>a.key===String(x.planKey))||(exact.length===1?exact[0]:null);
   x.renewalCents=matched?.cents??null;
-  x.expired=Number.isInteger(x.days)&&x.days<0;
+  x.expired=Number.isInteger(x.days)&&x.days<0||!!x.expiresAt&&Date.parse(x.expiresAt)<=Date.now();
   if(x.expired)x.days=0;
   x.renewUrl=p?.active!==false&&x.options.some(o=>o.canRenew)?'/mehsul/'+encodeURIComponent(productSeoSlug(p)||p.id):null;
   x.renewalUnavailable=x.renewUrl?null:data&&stock&&special?'Məhsulun satışı hazırda bağlıdır.':'Satış məlumatı hazırda alınmır. Yenidən yoxlayın.';

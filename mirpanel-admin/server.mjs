@@ -61,6 +61,7 @@ import {
   removedInfoPagePaths,
   removedProductPagePaths
 } from "./product-pages.mjs";
+import {publicationNews} from "./publication-news.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(root, "public");
@@ -1395,6 +1396,8 @@ async function handleApi(request, response) {
     for (const [filePath, buffer] of session.pendingUploads || []) {
       files.set(filePath, buffer);
     }
+    const oldNews=await getRepoFile("publication-news.json",parent.commitSha).then(f=>JSON.parse(f.source)).catch(error=>{if(error.status===404)return [];throw error;});
+    files.set("publication-news.json",JSON.stringify(publicationNews(previousData,adminData,oldNews,new Date().toISOString()),null,2)+"\n");
     validateGeneratedOutput(patched, files);
     if ((session.draft?.savedAt || 0) !== (body.draftRevision || 0)) return json(response, 409, { error: "Qaralama başqa pəncərədə dəyişib." });
     let result;

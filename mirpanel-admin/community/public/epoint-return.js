@@ -1,6 +1,7 @@
 import {paymentNotice} from '/top-notifications.js?v=1';
 import {paymentSelectionURL} from './payment-return-selection.js?v=1';
 import {orderChatDestination} from './order-chat-cards.js?v=1';
+import {paidCartReminder} from '/bell-cart.js?v=1';
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(v);
 const money=c=>(c/100).toFixed(2).replace('.',',')+' ₼';
 const attempts=[1000,2000,3000,5000,8000,13000,20000,30000];
@@ -57,7 +58,8 @@ async function mount(main,doc){
     stopped=!purchase||d.deliveryStatus==='completed';check.hidden=true;check.remove();
     if(codes){codes.hidden=!purchase||!stopped;codes.href='/profil?tab=kodlarim&order='+encodeURIComponent(d.orderCode||'');}
     finish(purchase?'Ödənişiniz uğurla tamamlandı!':'Balansınız uğurla artırıldı',purchase?(d.deliveryStatus==='completed'?'Hesab məlumatlarınız hazırdır — Kodlarım bölməsində görə bilərsiniz.':'Sifarişiniz qəbul edildi. Təhvil vəziyyətini Sifarişlərim bölməsində izləyə bilərsiniz.'):money(d.cents)+' balansınıza əlavə edildi.','paid');
-    if(purchase){orders.href=orderChatDestination(orderURL,d.orderCode);const caption=orders.querySelector('span:last-child');if(caption)caption.textContent='Sifarişlərimə qayıt';products.href=orderChatDestination('/mehsul',d.orderCode);const home=find('[data-epoint-home]');if(home)home.href=orderChatDestination('/',d.orderCode);}
+    if(purchase){for(const key of ['mirpanel.cart.checkout.v1','mirpanel.cart.token-checkout.v1']){const saved=read(localStorage,key);if(saved?.id===ref)paidCartReminder(saved.cartFingerprint,read(localStorage,'mirpanel.cart.v1')||[],localStorage);}
+     orders.href=orderChatDestination(orderURL,d.orderCode);const caption=orders.querySelector('span:last-child');if(caption)caption.textContent='Sifarişlərimə qayıt';products.href=orderChatDestination('/mehsul',d.orderCode);const home=find('[data-epoint-home]');if(home)home.href=orderChatDestination('/',d.orderCode);}
     paymentNotice(d,{id:ref});if(purchase&&!stopped)schedule();
     if(!purchase){balance.textContent='Cari balans: '+money(d.balanceCents);balance.hidden=false;reference.textContent='Əlavə olunan: '+money(d.cents);}
     try{sessionStorage.removeItem('mirpanel.epoint.return.v1');for(const key of ['mirpanel.epoint.wallet.v1','mirpanel.epoint.wallet.v1.apple'])if(read(sessionStorage,key)?.ref===ref)sessionStorage.removeItem(key);}catch{}
