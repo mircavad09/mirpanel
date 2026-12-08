@@ -2,7 +2,7 @@ import {supportLiveFeed} from './support-live-client.js?v=customer-chat-20261206
 import {supportComposer,supportMessage,supportPendingMessage} from './support-chat-ui.js?v=support-outbox-20261201';
 import {supportOutbox} from './support-outbox.js?v=customer-chat-20261206';
 import {customerNotifications} from './support-customer-notify.js?v=order-chat-1';
-import {orderChatCard,orderChatFeed} from './order-chat-cards.js?v=1';
+import {orderChatCard,orderChatFeed} from './order-chat-cards.js?v=sender-layout-1';
 import {playCheckoutSound} from '/checkout-sounds.js?v=bell-939-1';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const welcome='Salam! MirPanel dəstəyinə xoş gəlmisiniz 👋 Sizə hansı mövzuda kömək edək?';
@@ -28,7 +28,7 @@ export function mountPrivateSupport(host){
  const paymentReference=new URLSearchParams(location.search).get('paymentReference'),paymentHelp=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(paymentReference||'');
  if(paymentHelp&&!text.value){text.value='Ödəniş üzrə kömək lazımdır. Əməliyyat istinadı: '+paymentReference;syncSend();}
  const notifications=customerNotifications(host,{call,start,getData:()=>data,open:()=>{if(toggle.getAttribute('aria-expanded')!=='true')toggle.click();}});
- const cardStyles=el('link');cardStyles.rel='stylesheet';cardStyles.href='/community-assets/order-chat-cards.css?v=1';document.head.append(cardStyles);
+ const cardStyles=el('link');cardStyles.rel='stylesheet';cardStyles.href='/community-assets/order-chat-cards.css?v=sender-layout-1';document.head.append(cardStyles);
  let orderCards=[];
  const orderHistory=el('button','Əvvəlki sifariş bildirişləri');orderHistory.type='button';orderHistory.hidden=true;area.insertBefore(orderHistory,list);
  const orderFeed=orderChatFeed({
