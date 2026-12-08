@@ -33,7 +33,7 @@ try{
  await Promise.all([readOrderBell(pool,'db','order:'+events[0].id),readOrderBell(pool,'db','order:'+events[0].id)]);
  assert.equal((await orderBellItems(pool,'db')).unread,1);
  const sub={id:wallet.id,startsOn:'2026-11-10',expiresOn:'2026-12-12',title:'Amazon Prime'};
- for(const [day,days] of [['2026-12-09',[3]],['2026-12-10',[3,2]],['2026-12-11',[3,2,1]],['2026-12-12',[]]])assert.deepEqual(subscriptionBellSeeds([sub],day).map(x=>x.days),days);
+ for(const [day,days] of [['2026-12-09',[3]],['2026-12-10',[3,2]],['2026-12-11',[3,2,1]],['2026-12-12',[3,2,1]],['2026-12-13',[0]]])assert.deepEqual(subscriptionBellSeeds([sub],day).map(x=>x.days),days);
  await pool.query('update payment_orders set payment_confirmed=true where id=$1',[pending.id]);await pool.query('update mirpanel_community.epoint_purchases set paid_at=$2 where order_id=$1',[pending.id,at]);
  assert.equal((await orderChatHistory(pool,'db')).items.length,3);
  assert.equal(orderChatCards({payment_confirmed:true,created_at:at,payment_source:'wallet',order_code:'P',amount:5,status:'completed',quantity:2,delivery_records:[{line:0,quantity:1,at}]}).length,1);

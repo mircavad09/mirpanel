@@ -900,13 +900,13 @@ export function createPaymentSystem(options) {
       if(deliveryQueue&&!canDeliver)throw Object.assign(new Error('Təhvil yalnız adminə açıqdır.'),{status:403});
       const catalogRequest = query.countsOnly==='true' ? Promise.resolve(null) : loadCatalog();
       void catalogRequest.catch(()=>{});
-      const matchingProducts=query.productId?(await catalogRequest)?.products:[];
+      const matchingProducts=query.productId||query.reportOnly==='true'&&query.tab==='all'?(await catalogRequest)?.products:[];
       const pageRows=new Map();
       const listingStarted = performance.now();
       const orders = await store.listOrders(query, matchingProducts || [], {firstPageSelector:canDeliver?options.firstPageSelector:undefined,renewalProgress:canDeliver?options.renewalProgress:undefined,pendingDeliveries:canDeliver?options.pendingDeliveries:undefined,pendingDeliveryProgress:canDeliver?options.pendingDeliveryProgress:undefined,deliveryCompletions:canDeliver?options.deliveryCompletions:undefined,orderRefunds:canDeliver?options.orderRefunds:undefined,onPageRows:canDeliver?rows=>{for(const row of rows)pageRows.set(row.id,row);}:undefined});
       const listingMs = performance.now()-listingStarted;
       if(query.countsOnly==='true'){json(response,200,orders);return true;}
-      if(query.reportOnly==='true'){json(response,200,{statistics:orders.statistics,missingCosts:orders.missingCosts,reportScope:orders.reportScope,filters:orders.filters,appliedFilters:orders.appliedFilters});return true;}
+      if(query.reportOnly==='true'){json(response,200,{statistics:orders.statistics,missingCosts:orders.missingCosts,costReview:orders.costReview,reportScope:orders.reportScope,filters:orders.filters,appliedFilters:orders.appliedFilters});return true;}
       const pendingCustomerView=query.tab==='pending'&&Boolean(query.pendingStage);
       const customersTask=(async()=>{
       if(canDeliver&&options.orderCustomers&&orders.orders.length&&(pendingCustomerView||query.includeCustomer==='true')){

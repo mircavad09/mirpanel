@@ -26,7 +26,7 @@ export function summarize(rows){
 }
 export function mountSubscriptions({content,el,button,link,api,validate,initial,initialRequest,onData,onUnauthorized,spinner,readOnly=false}){
  const life=new AbortController(),root=el('div',{class:'account-subscriptions'}),count=el('span',{class:'subs-count',hidden:''}),body=el('div',{class:'subs-body'}),notice=el('p',{class:'subs-notice',role:'status'});
- const css='/community-assets/account-subscriptions.css?v=netflix-renewal-20261207';
+ const css='/community-assets/account-subscriptions.css?v=bell-menu-2';
  if(!document.head.querySelector('link[data-subscriptions]'))document.head.append(el('link',{rel:'stylesheet',href:css,'data-subscriptions':'','data-shell-persistent':''}));
  const heading=el('header',{class:'subs-panel'},el('div',{class:'subs-heading'},el('span',{class:'subs-icon'},icon('calendar')),el('h1',{},'Abunəliklərim'),count),el('p',{},'Abunəliklərinizin nə vaxt bitdiyini bir baxışda görün'));
  root.append(heading,notice,body);content.replaceChildren(root);
@@ -72,7 +72,10 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
   applePending=!readOnly&&rows.some(x=>x.productId==='netflix'&&x.appleRenewalPayment?.state==='pending'&&!x.renewalBlocked);
   const x=summarize(rows);
   count.hidden=false;const endedCount=rows.filter(expired).length;count.textContent=x.active+' aktiv'+(endedCount?' · '+endedCount+' bitmiş':'');
-  const list=el('div',{class:'subs-list'}),filterStatus=el('p',{class:'subs-filter-status',role:'status'});
+  const list=el('div',{class:'subs-list'}),endList=el('div',{class:'subs-list'}),filterStatus=el('p',{class:'subs-filter-status',role:'status'});
+  const endedGroup=el('details',{class:'subs-panel subs-ended','data-expired-group':''},el('summary',{},'Bitənlər · '+endedCount),endList);
+  const target=new URLSearchParams(location.search).get('subscription');
+  if(rows.some(x=>expired(x)&&x.id===target))endedGroup.open=true;
   const toggle=button('Balansı hazırla',()=>{soonOnly=!soonOnly;showRows();});toggle.className='subs-balance';
   function showRows(){
    toggle.setAttribute('aria-pressed',String(soonOnly));
@@ -80,17 +83,17 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
    toggle.title='30 gün ərzində bitəcək abunəlikləri göstərir; balans əməliyyatı yaratmır.';
    filterStatus.textContent=soonOnly?'30 gün ərzində bitəcək abunəliklər göstərilir.':'';
    const ordered=[...rows].sort((a,b)=>Number(expired(a))-Number(expired(b))||(expired(a)?String(b.expiresOn).localeCompare(String(a.expiresOn)):(a.days??Infinity)-(b.days??Infinity)));
-   const shown=soonOnly?ordered.filter(row=>!expired(row)&&Number.isInteger(row.days)&&row.days>=0&&row.days<=30):ordered;
+   const shown=ordered.filter(row=>!expired(row)&&(!soonOnly||Number.isInteger(row.days)&&row.days>=0&&row.days<=30));
    list.replaceChildren(...(shown.length?shown.map(card):[el('p',{class:'subs-panel subs-empty'},soonOnly?'30 gün ərzində bitəcək abunəlik yoxdur.':'Aktiv abunəliyiniz yoxdur.')]));
+   endList.replaceChildren(...ordered.filter(expired).map(card));endedGroup.hidden=soonOnly;
   }
   showRows();
-  const target=new URLSearchParams(location.search).get('subscription');
-  if(!deepLinkHandled&&target){const match=[...list.children].find(n=>n.dataset.subscriptionId===target);if(match){deepLinkHandled=true;requestAnimationFrame(()=>{match.scrollIntoView({block:'nearest'});match.focus({preventScroll:true});});}}
+  if(!deepLinkHandled&&target){const match=[...list.children,...endList.children].find(n=>n.dataset.subscriptionId===target);if(match){deepLinkHandled=true;requestAnimationFrame(()=>{match.scrollIntoView({block:'nearest'});match.focus({preventScroll:true});});}}
   const summary=el('div',{class:'subs-panel subs-summary'},el('span',{class:'subs-icon'},icon('wallet')),el('div',{},
    el('p',{},'30 gündə yenilənəcək'),el('div',{},el('strong',{},x.total===null?'Qiymət məlum deyil':azMoney(x.total)),el('small',{},' · '+x.soon+' abunəlik')),
    x.unpriced?el('p',{},x.unpriced+' abunəliyin qiyməti məlum deyil; cəmə daxil edilməyib.'):null),toggle);
   const warning=x.week?el('p',{class:'subs-warning'},icon('warning'),x.week+' abunəliyin müddəti bu həftə bitir. Kəsilməməsi üçün indidən yeniləyə bilərsiniz.'):null;
-  body.replaceChildren(summary,...(warning?[warning]:[]),filterStatus,list,
+  body.replaceChildren(summary,...(warning?[warning]:[]),filterStatus,list,...(endedCount?[endedGroup]:[]),
    ...(rows.some(row=>row.estimated)?[el('p',{class:'subs-footnote'},'Ayrıca bitmə tarixi saxlanmayıbsa, tarix faktiki təhvil günü və məlum paket müddətindən hesablanır.')]:[]));
   if(renewals.length){const history=el('section',{class:'subs-panel'},el('h2',{},'Yenilənmələr'));for(const r of renewals){const card=el('article',{class:'subs-renewal-history'},el('h3',{},r.title+' · '+r.plan),el('p',{},r.status),el('p',{},'Əvvəlki sifariş № '+r.sourceOrderCode+' · '+azMoney(r.cents)),el('p',{},'Başlanğıc: '+new Date(r.dueAt).toLocaleString('az-AZ',{timeZone:'Asia/Baku'})));if(r.reason)card.append(el('p',{},r.reason));if(r.orderCode)card.append(link('Yeni sifariş № '+r.orderCode,'/profil?tab=sifarislerim&order='+encodeURIComponent(r.orderCode)));if(!readOnly&&!r.orderId&&r.state!=='cancelled'){const cancel=button('Yenilənməni ləğv et',async()=>{if(!confirm('Yenilənmə ləğv edilsin? Ödənilmiş məbləğ balansa qaytarılacaq.'))return;cancel.disabled=true;try{await api('/api/payments/shop/renewal',{action:'cancel',id:r.id});void load(true);}catch(e){notice.textContent=e.message;cancel.disabled=false;}});card.append(cancel);}history.append(card);}body.append(history);}
   const params=new URLSearchParams(location.search),source=params.get('renewSource'),order=params.get('renewOrder');if(!readOnly&&!deepLinkHandled&&source){deepLinkHandled=true;const row=rows.find(x=>x.id===source);if(row)picker(row,params.get('renewDraft'));}if(!readOnly&&!deepLinkHandled&&order){deepLinkHandled=true;const row=rows.find(r=>r.orderCode===order&&(!params.has('renewLine')||r.sourceLine===Number(params.get('renewLine'))));if(row&&!renewals.some(r=>r.sourceId===row.id&&r.state!=='cancelled'))picker(row);else notice.textContent='Uyğun aktiv abunəlik tapılmadı və ya yenilənmə artıq qeydə alınıb.';}

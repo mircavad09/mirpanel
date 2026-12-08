@@ -225,7 +225,7 @@
       <div class="sectionHead"><div><h3 id="paymentReportTitle">Filtr üzrə maliyyə hesabatı</h3><p id="paymentCurrentMonthLabel">Bakı vaxtı ilə tamamlanmış sifarişlər</p></div></div>
       <div id="paymentCurrentMonthReport" class="paymentMonthlyReportCards" aria-live="polite"></div>
       <details id="paymentCurrentMonthDetails" class="paymentReportDetails"><summary>Məhsul və plan üzrə ətraflı hesabat</summary><div id="paymentCurrentMonthBreakdown"></div></details>
-      <details id="paymentMonthlyArchivePanel" class="paymentReportDetails paymentMonthlyArchivePanel"><summary>Aylıq arxiv</summary><div class="paymentArchiveBody"><label class="paymentArchiveSelect">Ay<select id="paymentMonthlyArchiveMonth" aria-label="Arxiv ayı"></select></label><p>Ay seçildikdə siyahı və bütün maliyyə göstəriciləri həmin ayın filtrinə keçirilir.</p></div></details>
+      <details id="paymentMonthlyArchivePanel" class="paymentReportDetails paymentMonthlyArchivePanel"><summary>Aylıq arxiv</summary><div class="paymentArchiveBody"><label class="paymentArchiveSelect">Ay<select id="paymentMonthlyArchiveMonth" aria-label="Arxiv ayı"></select></label><p>Ay seçildikdə maliyyə xülasəsi və məhsul-plan hesabatı həmin ayı göstərir.</p></div></details>
     </section>
     <form id="paymentOrderFilters" class="paymentOrderFilters" role="search">
       <label>Sifariş ID-si<input id="paymentOrderSearch" type="search" placeholder="971 və ya MP-XXXXXX" autocomplete="off"></label>

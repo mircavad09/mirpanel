@@ -557,7 +557,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       // to load the same rows. Large/filtered queues still use bounded facets.
       const loadQueueInOnePass=deliveryQueue&&deliveryProgress&&deliveryProgress.size<=filters.pageSize&&!matchProduct&&!filters.durationMonths;
       const detailedRows=new Map();
-      const facetColumns = loadQueueInOnePass ? select : "id,order_code,product_id,product_title,plan_id,plan_name,duration_months,status,completed_at,created_at,payment_confirmed,amount,sale_price_snapshot,cost_price_snapshot,profit_snapshot" +
+      const facetColumns = loadQueueInOnePass ? select : "id,order_code,product_id,product_title,plan_id,canonical_plan_id,plan_name,duration_months,status,completed_at,created_at,payment_confirmed,amount,sale_price_snapshot,cost_price_snapshot,profit_snapshot" +
         (financeScope || renewalView ? ",quantity,currency,payment_source,cost_source,cost_lines_snapshot,fulfillment_cancellation,checkout_snapshot" : "") +
         (matchProduct || financeScope ? ",method_id,method_name_snapshot,method_last4_snapshot,cart_items:checkout_snapshot->items,snapshot_product:checkout_snapshot->>productId" : "");
       const facetRows = [];
@@ -639,11 +639,17 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
         : loadQueueInOnePass ? Promise.resolve({data:pageIds.map(id=>detailedRows.get(id)),error:null})
         : pageIds.length ? matchingQuery(select, {}, pageIds).in("id", pageIds) : Promise.resolve({ data: [], error: null });
 
+      const detailedFinance = input.reportOnly==='true' && filters.tab==='all';
       const financeForRows = async completed => {
         const ids=completed.map(row=>row.id);
-        const [refundRows,supplierCosts]=await Promise.all([ids.length?orderRefunds(ids):[],ids.length&&epinbyOrderCosts?epinbyOrderCosts(ids):null]);
+        const [refundRows,supplierCosts,costRows]=await Promise.all([
+          ids.length?orderRefunds(ids):[],ids.length&&epinbyOrderCosts?epinbyOrderCosts(ids):null,
+          detailedFinance&&completed.some(row=>row.cost_price_snapshot==null||row.cost_lines_snapshot?.some(line=>line.unitCost==null))
+            ? this.planCosts({products:catalog}) : []
+        ]);
+        const currentCosts=detailedFinance?new Map(costRows.filter(row=>row.costAmount!=null).map(row=>[JSON.stringify([row.productId,String(row.planId)]),row.costAmount])):undefined;
         const refunds=new Map(refundRows.map(row=>[row.order_id,row.cents])),feeFacts=new Map(refundRows.map(row=>[row.order_id,row]));
-        return new Map(completed.map(row=>[row.id,reportOrderFinance({...row,fee_refund_cents:feeFacts.get(row.id)?.fee_refund_cents,...(feeFacts.get(row.id)?.actual_fee_cents!=null?{checkout_snapshot:{...row.checkout_snapshot,epointPayment:{...row.checkout_snapshot?.epointPayment,feeCents:Number(feeFacts.get(row.id).actual_fee_cents),feeBasisPoints:null,feeBasis:'actual',feeSource:'provider_confirmed',paid:true}}}:{})},refunds.get(row.id),supplierCosts?.get(row.id))]));
+        return new Map(completed.map(row=>[row.id,reportOrderFinance({...row,fee_refund_cents:feeFacts.get(row.id)?.fee_refund_cents,...(feeFacts.get(row.id)?.actual_fee_cents!=null?{checkout_snapshot:{...row.checkout_snapshot,epointPayment:{...row.checkout_snapshot?.epointPayment,feeCents:Number(feeFacts.get(row.id).actual_fee_cents),feeBasisPoints:null,feeBasis:'actual',feeSource:'provider_confirmed',paid:true}}}:{})},refunds.get(row.id),supplierCosts?.get(row.id),currentCosts)]));
       };
       const financeRequest = financeView ? financeForRows(matchedRows.filter(row=>row.completed_at && ['completed','cancelled'].includes(row.status) && row.currency==='AZN')) : Promise.resolve(null);
       const [{ data, error }, [pendingCount, todayCount, completedCount, expiringCount, cancelledCount], methodRows, statistics, reportOrders] = await Promise.all([
@@ -742,6 +748,8 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
         },
         statistics: normalizeFinancialStatistics(statistics || { count: 0, revenue: 0, cost: 0, profit: 0, missingCostCount: 0, topProduct: "—", products: [], plans: [], days: [] }),
         reportScope:financeView?{listedCount:matchedRows.length,completedCount:statistics?.count||0,cancelledCount:statistics?.cancelledCount||0,pendingCount:matchedRows.filter(r=>!r.completed_at).length,dateField:'completion_or_cancellation',timeZone:'Asia/Baku'}:null,
+        costReview: detailedFinance && reportOrders ? [...reportOrders.values()].flatMap(row=>
+          row.costDetails.filter(line=>line.estimated||line.cost==null).map(line=>({orderCode:row.order_code,...line}))) : undefined,
         missingCosts: reportOrders?[...reportOrders.values()].filter(r=>r.cost_price_snapshot==null).slice(0,100).map(r=>({
           orderCode:r.order_code,reasons:[...new Set(r.costEvidence?.flatMap(line=>line.costs.map(cost=>cost.reason).filter(Boolean))||['Sifariş vaxtının maya sübutu saxlanmayıb: '+r.product_title+' / '+r.plan_name])],
         })):[],

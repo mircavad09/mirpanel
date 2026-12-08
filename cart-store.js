@@ -7,7 +7,10 @@
  const clean=x=>({...(/^[a-f0-9-]{36}$/i.test(x.renewalSourceId||'')?{renewalSourceId:x.renewalSourceId,renewalExpiresOn:x.renewalExpiresOn}:{}),productId:x.productId,planIndex:x.planIndex,quantity:x.quantity,...(isToken(x)&&validToken(x.tokenCount)?{tokenCount:x.tokenCount}:{}),...(x.draftId?{draftId:x.draftId,lineId:x.lineId||x.draftId,draftIds:sources(x)}:{}),...(x.termsVersion?{termsVersion:x.termsVersion}:{}),...(/^[a-f0-9]{64}$/.test(x.mergeKey||'')?{mergeKey:x.mergeKey}:{})});
  const cartStorage=window.MirpanelStorefrontView?.storage||localStorage;
  const read=()=>{try{const a=JSON.parse(cartStorage.getItem(key)||'[]');return Array.isArray(a)?a.filter(x=>typeof x.productId==='string'&&Number.isInteger(x.planIndex)&&x.planIndex>=0&&Number.isInteger(x.quantity)&&x.quantity>0&&x.quantity<=20&&(!isToken(x)||x.planIndex===0&&x.quantity===1&&validToken(x.tokenCount))).slice(0,20).map(clean):[];}catch{return[];}};
- function save(items){cartStorage.setItem(key,JSON.stringify(items.map(clean)));window.dispatchEvent(new Event('mirpanel:cart'));}
+ function save(items){const hadItems=read().length>0;cartStorage.setItem(key,JSON.stringify(items.map(clean)));try{
+  if(!items.length){cartStorage.removeItem('mirpanel.bell-cart-start');cartStorage.removeItem('mirpanel.bell-cart.v1');}
+  else if(!hadItems)cartStorage.setItem('mirpanel.bell-cart-start',String(Date.now()));
+ }catch{}window.dispatchEvent(new Event('mirpanel:cart'));}
  const line=(id,idx)=>JSON.stringify([id,idx]);
  sessionStorage.removeItem('mirpanel.cart.details.v1');
  const draftPost=(path,body)=>fetch('/api/payments/shop/'+path,{method:'POST',credentials:'same-origin',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'}).then(async r=>{if(!r.ok)throw Error('Qaralama yenilənmədi.');return r.json();});
