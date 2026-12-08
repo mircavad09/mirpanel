@@ -13,10 +13,13 @@ export function readChatBell(id){
  void fetch('/api/community/notifications/read',{method:'POST',credentials:'same-origin',keepalive:true,headers:{'content-type':'application/json'},body:JSON.stringify({messageId:'order:'+id})}).then(r=>{if(r.ok)document.dispatchEvent(new Event('community-tag-read'));}).catch(()=>{});
 }
 export function orderChatCard(event){
- const paid=event.kind==='paid',card=el('article',null,'mp-chat-order');card.dataset.orderChat=event.id;
- const sender=el('div',null,'mp-chat-order-sender'),badge=el('span',null,'mp-chat-order-bell');
+ const paid=event.kind==='paid';
+ const message=el('div',null,'mp-chat-order-message');message.dataset.orderChat=event.id;
+ const card=el('article',null,'mp-chat-order');
+ const sender=el('div','Bildiriş','mp-chat-order-sender'),badge=el('span',null,'mp-chat-order-bell');
+ badge.setAttribute('aria-hidden','true');
  badge.innerHTML='<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 5-2 6-2 8h16c0-2-2-3-2-8m-8 11a2 2 0 0 0 4 0"/></svg>';
- sender.append(badge,el('span','Bildiriş'));card.append(sender);
+ message.append(sender,badge,card);
  const head=el('div',null,'mp-chat-order-head'),icon=el('span',null,'mp-chat-order-icon');
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','2');path.setAttribute('d',paid?'M4 6h16v12H4zM4 10h16m-13 4h3':'m5 12 4 4 10-10');svg.append(path);icon.append(svg);
@@ -32,7 +35,7 @@ export function orderChatCard(event){
   if(event.hasTerms)terms.append(el('div','Ödəniş qaydaları və şərtlər qəbul edilib.'),link('Tam mətnə bax',href+'&accepted=1'));
   card.append(terms);
  }
- const action=link('Sifarişə bax →',href);action.className='mp-chat-order-link';card.append(action);return card;
+ const action=link('Sifarişə bax →',href);action.className='mp-chat-order-link';card.append(action);return message;
 }
 
 export function orderChatFeed({changed,present,active}){

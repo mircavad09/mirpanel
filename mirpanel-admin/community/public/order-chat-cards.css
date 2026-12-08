@@ -1,9 +1,10 @@
-.mp-chat-order{box-sizing:border-box;width:min(100%,330px);max-width:100%;min-width:0;align-self:flex-start;margin:5px 0;background:#232426;border:1px solid #393a3c;border-radius:18px;color:#f8f8f8;overflow-wrap:anywhere;font:500 .87rem/1.4 system-ui,sans-serif}
+.mp-chat-order-message{display:grid;grid-template-columns:25px minmax(0,1fr);column-gap:6px;row-gap:4px;width:min(100%,361px);min-width:0;align-self:flex-start;margin:5px 0}
+.mp-chat-order{grid-column:2;grid-row:2;box-sizing:border-box;width:100%;min-width:0;background:#232426;border:1px solid #393a3c;border-radius:18px;color:#f8f8f8;overflow-wrap:anywhere;font:500 .87rem/1.4 system-ui,sans-serif}
 .mp-chat-order-head{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:8px;align-items:start;padding:11px}
 .mp-chat-order-head time,.mp-chat-order-head small{display:block;color:#c4c6cc;font-size:.73rem}.mp-chat-order-icon{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#163f33;color:#65edae}.mp-chat-order-icon svg{width:17px;height:17px}
 .mp-chat-order ul{display:grid;gap:6px;list-style:none;margin:0 11px 9px;padding:0}.mp-chat-order li span{display:block;color:#c8c9ce}
 .mp-chat-order-total,.mp-chat-order-terms{padding:8px 0;margin:0 11px;border-top:1px dashed #535354}.mp-chat-order-total{display:flex;justify-content:space-between;gap:8px}.mp-chat-order-total strong{white-space:nowrap}
 .mp-chat-order a{color:#ffb354}.mp-chat-order-link{display:block;text-align:center;border-top:1px solid #3b3c40;padding:10px;font-weight:750}.mp-chat-order a:focus-visible{outline:2px solid #ffb354;outline-offset:-2px}
-.mp-chat-order-sender{display:flex;align-items:center;gap:7px;padding:8px 11px 0;font-size:.75rem;color:#d2d3d7}
-.mp-chat-order-bell{display:grid;place-items:center;border-radius:50%;width:20px;height:20px;background:#ff9d30;color:#221407}
-.mp-chat-order[data-chat-revealed]{border-color:#ab8b3e}
+.mp-chat-order-sender{grid-column:2;grid-row:1;font:600 11px/1.4 system-ui;color:#aaaeb3}
+.mp-chat-order-bell{grid-column:1;grid-row:2;align-self:end;margin-bottom:2px;display:grid;place-items:center;border-radius:50%;width:25px;height:25px;background:#ff9d30;color:#221407}
+.mp-chat-order-message[data-chat-revealed]>.mp-chat-order{border-color:#ab8b3e}
