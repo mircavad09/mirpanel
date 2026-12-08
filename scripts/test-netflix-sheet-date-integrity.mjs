@@ -3,10 +3,11 @@ import {protectedRoomUpsert,mergeRoomStatus,sheetHeaders} from '../mirpanel-admi
 import {roomDateCell,roomSheetCells} from '../mirpanel-admin/community/netflix-room-sheet-style.mjs';
 import {roomSheetState} from '../mirpanel-admin/community/netflix-room-sheet-sync.mjs';
 const row=['1234','4 · 0012','synthetic@example.test','synthetic','2026-12-09','✓ Yenilənib\nÖdənilmiş müddətin sonu: 20 dekabr','room','group'];
+const renewed=row[5].replace('✓ Yenilənib','✅ Satılıb');
 for(const date of ['infinity','-infinity','',null,undefined,'2026-02-30','not-a-date',Infinity,-Infinity,NaN]){
  const next=['',...row.slice(1)];next[4]=date;next[5]='✓ Satılıb';
  const result=protectedRoomUpsert([sheetHeaders,row],next);
- assert.equal(result.values[0],'1234');assert.equal(result.values[4],'2026-12-09');assert.equal(result.values[5],row[5]);
+ assert.equal(result.values[0],'1234');assert.equal(result.values[4],'2026-12-09');assert.equal(result.values[5],renewed);
  assert.equal(roomDateCell(date),null);
  if(date!==''&&date!=null)assert.throws(()=>roomSheetCells(next),/DATE_INVALID/);
 }
@@ -20,7 +21,10 @@ assert.equal(protectedRoomUpsert([sheetHeaders,row],['5678',...row.slice(1)],{re
 const clear=['',...row.slice(1)];clear[5]='✕ Satılmayıb';
 assert.equal(protectedRoomUpsert([sheetHeaders,row],clear,{release}).values[0],'');
 assert.equal(protectedRoomUpsert([sheetHeaders,row],clear,{release:{...release,previousMember:'0000'}}).values[0],'1234');
-assert.equal(mergeRoomStatus(row[5],'✓ Satılıb'),row[5]);
+assert.equal(mergeRoomStatus(row[5],'✓ Satılıb'),renewed);
+assert.equal(mergeRoomStatus(renewed,'✓ Satılıb'),renewed);
+assert.equal(mergeRoomStatus(row[5],'✅ Satılıb\nBaşqa məlumat'),renewed);
+assert.equal(mergeRoomStatus('',''),'');
 const legacy={legacy_assignment_id:'link',legacy_paid_until:'2027-01-09',member_number:'1234',group_end:'2026-12-09'};
 assert.equal(roomSheetState(legacy)[1],'2026-12-09');assert(roomSheetState(legacy)[2].includes('9 yanvar'));
 assert.equal(roomSheetState({delivery_id:'id',purchase_paid:null})[2].split('\n')[0],'Yoxlama tələb olunur');
@@ -48,6 +52,6 @@ const client=roomSheetClient('synthetic-spreadsheet-id',account,'owner@example.t
  throw Error('Unexpected synthetic request');
 });
 const sheet=await client.open();const next=['',...row.slice(1)];next[3]='Synthetic-new-password';next[4]='infinity';next[5]='✓ Satılıb';
-await sheet.upsert(next);assert(!columns.includes(0));assert(!columns.includes(4));assert.equal(grid[2][0],'1234');assert.equal(grid[2][4],owned[4]);assert.equal(grid[2][5],row[5]);
+await sheet.upsert(next);assert(!columns.includes(0));assert(!columns.includes(4));assert.equal(grid[2][0],'1234');assert.equal(grid[2][4],owned[4]);assert.equal(grid[2][5],renewed);
 const writes=columns.length;await sheet.upsert(next);assert.equal(columns.length,writes,'no-op does not rewrite');await sheet.group();assert.equal(columns.length,writes,'automatic full-grid rewrite is disabled');
 console.log('PASS: actual API payload omits unknown A/E, preserves renewal detail, follows sorted identity, readback/no-op and no full-grid rewriting');

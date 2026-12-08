@@ -2,6 +2,12 @@ import {safeCalendarDate} from '../payment-order-lifecycle.mjs';
 
 export const roomSheetStyleVersion='4';
 export const roomSheetStyleKey='mirpanel.netflix-room-style';
+export const soldRoomStatus='✓ Satılıb';
+export const renewedRoomStatus='✅ Satılıb';
+export function normalizeRoomRenewalStatus(status){
+ return status.replace(/^(?:[✓✅]\s*)?Yenilənib(?=\r?\n|$)/u,renewedRoomStatus);
+}
+
 const months='yanvar fevral mart aprel may iyun iyul avqust sentyabr oktyabr noyabr dekabr'.split(' ');
 const epoch=Date.UTC(1899,11,30);
 const dayMilliseconds=86400000;
@@ -14,15 +20,15 @@ function color(hex){
 export const roomStatusStyles=[
  {name:'Yoxlama tələb olunur',caption:'⚠ Yoxlama tələb olunur'},
  {name:'Satılmayıb',caption:'✕ Satılmayıb'},
- {name:'Satılıb',caption:'✓ Satılıb'},
- {name:'Yenilənib',caption:'✓ Yenilənib'},
+ {name:'Satılıb',caption:soldRoomStatus},
+ {name:'Yenilənib',caption:renewedRoomStatus},
  {name:'Yenilənmə gözlənilir',caption:'◷ Yenilənmə gözlənilir'},
  {name:'Ödəniş edib',caption:'✓ Ödəniş edib'},
  {name:'Yenilənməyib',caption:'✕ Yenilənməyib'}
 ];
 
 export function roomStatusCaption(value){
- const [text,...details]=String(value??'').trim().split('\n');
+ const [text,...details]=normalizeRoomRenewalStatus(String(value??'').trim()).split('\n');
  const name=text.replace(/^(?:[✕✓◷✔✗×]\s*)+/u,'');
  return [roomStatusStyles.find(status=>status.name===name)?.caption??text,...details].join('\n');
 }

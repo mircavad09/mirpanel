@@ -111,10 +111,10 @@ try{
  const draft=await shop.saveDraft(user,owner,{id:id(),productId,planIndex:0,values:items[0].details,termsVersion,renewalId:sub.id,renewalExpiresOn:sub.expiresOn});
  const renewal=await checkout([{...items[0],termsVersion,draftId:draft.draftId,lineId:draft.lineId}]);
  await sync();
- assert.equal(row()[5].split('\n')[0],'✓ Yenilənib');
+ assert.equal(row()[5].split('\n')[0],'✅ Satılıb');
  await deliver(renewal.orderId,{renewalApplied:true});
  await sync();
- assert.equal(row()[5].split('\n')[0],'✓ Yenilənib');
+ assert.equal(row()[5].split('\n')[0],'✅ Satılıb');
  const assignment=(await pool.query('select delivery_id from mirpanel_community.netflix_room_units where id=$1',[roomId])).rows[0].delivery_id;
  await assert.rejects(restockNetflixRoom(pool,{id:roomId,deliveryId:assignment,endsOn:day(45),confirmedEmpty:true}),{status:409});
  await pool.query("update customer_order_deliveries set delivered_at=clock_timestamp()-interval '200 days' where id=$1",[assignment]);

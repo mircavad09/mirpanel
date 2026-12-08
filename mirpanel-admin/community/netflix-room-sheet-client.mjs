@@ -1,5 +1,5 @@
 import {createSign} from 'node:crypto';
-import {roomDateCell,roomSheetCells,roomSheetStyleKey,roomSheetStyleVersion,roomSheetStyleRequests,roomPresentationUpdates,roomStatusStyles,roomStripeFormula} from './netflix-room-sheet-style.mjs';
+import {normalizeRoomRenewalStatus,renewedRoomStatus,soldRoomStatus,roomDateCell,roomSheetCells,roomSheetStyleKey,roomSheetStyleVersion,roomSheetStyleRequests,roomPresentationUpdates,roomStatusStyles,roomStripeFormula} from './netflix-room-sheet-style.mjs';
 
 export const sheetTitle='Netflix Şəxsi — Otaq stoku';
 export const sheetHeaders=['Müştəri ID-si','Otaq adı və PIN','Gmail','Şifrə','Bitmə tarixi','Status'];
@@ -171,7 +171,7 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch){
   if(!(await read()).done)throw Error('ROOM_SHEET_WRITE_NOT_CONFIRMED');
   return {changed:true};
  },
- async writeCustomerId(delivery,memberNumber,{status='✓ Satılıb',customerName}={}){
+ async writeCustomerId(delivery,memberNumber,{status=soldRoomStatus,customerName}={}){
   const {sheetId,stockSheet}=await stockDestination();
   const read=async()=>{
    const rows=await readStockRows(sheetId,stockSheet,customerName?'I':'F');
@@ -339,7 +339,7 @@ export function locateRenewalRoom(rows, identity, changes){
  const status=String(row[5]??'');
  if(!/^(?:(?:✅|✓|✔️?)\s*)?(?:Satılıb|Yenilənib)(?=\r?\n|$)/u.test(status))
   throw Error('ROOM_SHEET_IDENTITY_CONFLICT');
- const sold=status.replace(/^[^\r\n]*/u,'✅ Satılıb');
+ const sold=status.replace(/^[^\r\n]*/u,renewedRoomStatus);
  const room=row[1];
  const sameName=String(room??'').normalize('NFC').trim().match(roomCellPattern)?.[1]?.trim()===roomName.normalize('NFC');
  const sameRoom=roomIdentityMatches(row,replacement)&&(sameName||roomName===identity.roomName&&roomCode===identity.roomCode);
@@ -367,14 +367,14 @@ export function protectedRoomUpsert(rows,incoming,{release=null,preserveRenewal=
   const old=rows[rowIndex];
   if(!roomDateCell(value[4]))value[4]=roomDateCell(old[4])?old[4]:null;
   released=!!mayRelease(old);
-  if(preserveRenewal)value[5]=old[5];
+  if(preserveRenewal)value[5]=normalizeRoomRenewalStatus(String(old[5]??''));
   else if(!released)value[5]=mergeRoomStatus(old[5],value[5]);
   if(old[6]&&old[6]!==value[6])throw Error('ROOM_SHEET_IDENTITY_CONFLICT');
   if(old[7]&&old[7]!==value[7])throw Error('ROOM_SHEET_IDENTITY_CONFLICT');
   if(old[0]!==''&&old[0]!=null){
    if(!/^\d+$/.test(String(old[0])))throw Error('ROOM_SHEET_OWNER_CONFLICT');
    if(!released&&value[0]!==''&&String(value[0])!==String(old[0]))throw Error('ROOM_SHEET_OWNER_CONFLICT');
-   if(!released&&value[0]===''){value[0]=old[0];value[5]=old[5];}
+   if(!released&&value[0]===''){value[0]=old[0];value[5]=normalizeRoomRenewalStatus(String(old[5]??''));}
   }
  }
  if(!roomDateCell(value[4]))value[4]=null;
@@ -418,8 +418,13 @@ export function locateCustomerNameCell(rows,delivery,memberNumber,name){
 
 // A delayed sold-only writer cannot downgrade a confirmed renewal or erase detail.
 export function mergeRoomStatus(previous,incoming){
- const old=String(previous??''),next=String(incoming??'');
- if(old.startsWith('✓ Yenilənib')&&next.startsWith('✓ Satılıb'))return old;
- if(next.split('\n')[0]===old.split('\n')[0]&&!next.includes('\n')&&old.includes('\n'))return old;
+ const original=String(previous??'');
+ const old=normalizeRoomRenewalStatus(original),next=normalizeRoomRenewalStatus(String(incoming??''));
+ const oldLabel=old.split(/\r?\n/u,1)[0],nextLabel=next.split(/\r?\n/u,1)[0];
+ if(oldLabel===renewedRoomStatus&&(nextLabel===soldRoomStatus||old!==original&&nextLabel===renewedRoomStatus))return old;
+ if(!next.includes('\n')&&old.includes('\n')){
+  if(oldLabel===nextLabel)return old;
+  if(oldLabel===soldRoomStatus&&nextLabel===renewedRoomStatus)return old.replace(/^[^\r\n]*/u,renewedRoomStatus);
+ }
  return next;
 }

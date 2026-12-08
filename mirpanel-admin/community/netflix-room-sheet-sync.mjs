@@ -1,3 +1,4 @@
+import {renewedRoomStatus,soldRoomStatus} from './netflix-room-sheet-style.mjs';
 import {sheetReason} from './netflix-sheet-errors.mjs';
 import {safeCalendarDate} from '../payment-order-lifecycle.mjs';
 import {roomPaidPeriod,shortRoomDate} from './netflix-room-paid-period.mjs';
@@ -13,7 +14,7 @@ export function roomSheetState(room){
  const linked=!!room.legacy_assignment_id||!!room.legacy_paid_until;
  const delivered=!!room.delivery_id&&room.purchase_paid===true;
  const end=safeCalendarDate(room.stock_end)||safeCalendarDate(room.group_end)||null;
- let status=linked||delivered?(renewed?'✓ Yenilənib':'✓ Satılıb'):
+ let status=linked||delivered?(renewed?renewedRoomStatus:soldRoomStatus):
   room.synthetic?'Sınaq — satışdan kənar':room.held?'Rezerv edilib':
   !room.delivery_id&&(room.sale_managed?room.sellable:room.availability==='available')?'✕ Satılmayıb':'Yoxlama tələb olunur';
  const period=linked?{expiresOn:safeCalendarDate(room.legacy_paid_until)}:delivered?roomPaidPeriod(room):null;

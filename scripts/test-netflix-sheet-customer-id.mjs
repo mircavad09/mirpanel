@@ -126,6 +126,8 @@ try{
  await run();assert.equal(writes,1);
  assert.deepEqual([row1.slice(1,5),row2.slice(1,5)],otherCells);
  assert.equal(row1[5],'✓ Satılıb');
+ // The next purchase is intentional and starts outside the duplicate-click window.
+ await pool.query("update shop_checkouts set submitted_at=clock_timestamp()-interval '11 seconds' where id=$1",[first.id]);
  const second=await shop.checkout(buyer,owner,{...request,requestId:id()});
  assert.equal(second.deliveryStatus,'completed');
  const secondCode=(await orders.codes(buyer)).codes.find(c=>c.id!==code.id);

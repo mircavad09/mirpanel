@@ -1,3 +1,4 @@
+import {renewedRoomStatus,soldRoomStatus} from './netflix-room-sheet-style.mjs';
 import {sheetReason,sheetIssue,retryableSheetReason} from './netflix-sheet-errors.mjs';
 import {roomSheetClient} from './netflix-room-sheet-client.mjs';
 import {syncRoomSheetBatch} from './netflix-room-sheet-sync.mjs';
@@ -120,7 +121,7 @@ export async function writeNextSheetCustomerId(pool,security,client){
    try{snapshot=JSON.parse(security.decryptSecret(delivery.message_cipher));}catch{}
    if(snapshot?.id===job.delivery_id&&snapshot.order===delivery.order_id&&snapshot.line===delivery.line_index){
     try{
-     const result=await client.writeCustomerId(snapshot,delivery.member_number,{status:delivery.renewed?'✓ Yenilənib':'✓ Satılıb',customerName:delivery.customer_name});
+     const result=await client.writeCustomerId(snapshot,delivery.member_number,{status:delivery.renewed?renewedRoomStatus:soldRoomStatus,customerName:delivery.customer_name});
      if(!result.done&&!result.reason)throw Error('ROOM_SHEET_WRITE_NOT_CONFIRMED');
      state=result.done?'done':'blocked';reason=result.reason??null;
     }catch(error){reason=sheetReason(error);state=retryableSheetReason(reason)?'pending':'blocked';}
