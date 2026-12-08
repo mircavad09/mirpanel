@@ -649,7 +649,7 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
     const heading=stats.estimatedCostCount
       ? `Cari maya ilə təxmini hesablanıb · ${Number(stats.estimatedCostCount)} sifariş · ${money(stats.estimatedCost)}`
       : "Maya məlum deyil · sifarişlər";
-    return `<details class="warningBox" data-cost-review${open?" open":""}><summary>${heading}</summary>
+    return `<details class="warningBox" style="grid-column:1/-1" data-cost-review${open?" open":""}><summary style="cursor:pointer">${heading}</summary>
       <ul>${rows.map(row=>`<li>№ ${escp(row.orderCode)} · ${escp(row.product)} · ${escp(row.plan)} · ${Number(row.quantity)} ədəd · ${
         row.cost==null?"Maya məlum deyil":money(row.cost)+(row.estimated?" · Təxmini":"")}</li>`).join("")}</ul></details>`;
   }
