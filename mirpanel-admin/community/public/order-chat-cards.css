@@ -17,7 +17,8 @@
  min-width:0;
 }
 .private-support-desk .ps-customer-profile:hover h3 {text-decoration:underline}
-.private-support-desk .ps-log .mp-chat-order {width:min(100%,360px);align-self:flex-start}
+.private-support-desk .ps-log {overflow-anchor:none}
+.private-support-desk .ps-log .mp-chat-order {width:min(100%,360px);align-self:flex-start;flex:none}
 .private-support-desk .mp-chat-order-reason {white-space:pre-wrap;overflow-wrap:anywhere}
 .private-support-desk [data-order-stage=preparing] .mp-chat-order-icon {background:#443715;color:#ffe08a}
 .private-support-desk [data-order-stage=cancelled] .mp-chat-order-icon {background:#512b2b;color:#ffb5ad}
