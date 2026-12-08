@@ -7,3 +7,18 @@
 .mp-chat-order-sender{display:flex;align-items:center;gap:7px;padding:8px 11px 0;font-size:.75rem;color:#d2d3d7}
 .mp-chat-order-bell{display:grid;place-items:center;border-radius:50%;width:20px;height:20px;background:#ff9d30;color:#221407}
 .mp-chat-order[data-chat-revealed]{border-color:#ab8b3e}
+
+.private-support-desk .ps-customer-profile {
+ display:inline-flex;
+ align-items:center;
+ gap:8px;
+ color:inherit;
+ text-decoration:none;
+ min-width:0;
+}
+.private-support-desk .ps-customer-profile:hover h3 {text-decoration:underline}
+.private-support-desk .ps-log .mp-chat-order {width:min(100%,360px);align-self:flex-start}
+.private-support-desk .mp-chat-order-reason {white-space:pre-wrap;overflow-wrap:anywhere}
+.private-support-desk [data-order-stage=preparing] .mp-chat-order-icon {background:#443715;color:#ffe08a}
+.private-support-desk [data-order-stage=cancelled] .mp-chat-order-icon {background:#512b2b;color:#ffb5ad}
+.private-support-desk .mp-chat-order-reason {padding:0 11px}

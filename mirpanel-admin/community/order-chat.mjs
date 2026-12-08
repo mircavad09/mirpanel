@@ -1,5 +1,7 @@
 import {customerOrderConfirmed} from '../customer-order-eligibility.mjs';
-import {deliveryLines} from './order-delivery.mjs';
+import {cancellationNoticeReason} from '../cancellation-presentation.mjs';
+import {orderCancellationInfo} from '../order-cancellation-info.mjs';
+import {customerStatus,deliveryLines} from './order-delivery.mjs';
 
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const orderCodePattern=/^[A-Z0-9-]{1,40}$/i;
@@ -33,6 +35,52 @@ export function orderChatCards(order){
  const completedAt=fullyDelivered?records.map(x=>iso(x.at)).filter(Boolean).sort().at(-1):snapshot.tokenPurchaseCount?iso(order.completed_at):null;
  if(completedAt)cards.push({...common,kind:'completed',at:completedAt});
  return cards;
+}
+// Admin reads the existing notification stream without claiming or creating events.
+export async function adminOrderChatTimeline(client,user){
+ const {rows:[tables]}=await client.query(`select to_regclass('${table}') events,
+  to_regclass('mirpanel_community.epoint_purchases') purchases`);
+ const saved=tables.events?(await client.query(`select e.order_id,e.kind,e.card,e.opened_at from ${table} e
+  where e.user_id=$1 and ${stillOwned} order by e.event_at desc,e.order_id,e.kind limit 100`,[user])).rows:[];
+ const paidAt=tables.purchases?`(select min(p.paid_at) from mirpanel_community.epoint_purchases p
+  where p.order_id=o.id and p.user_id=$1)`:'null::timestamptz';
+ const {rows}=await client.query(`with recent as (
+  select o.id,o.order_code,o.product_id,o.product_title,o.plan_name,o.quantity,o.amount,o.currency,o.status,
+   o.created_at,o.approved_at,o.completed_at,o.payment_source,o.payment_confirmed,o.checkout_snapshot,
+   o.fulfillment_cancellation,to_jsonb(o)->>'rejected_at' rejected_at,to_jsonb(o)->>'rejection_reason' rejection_reason
+  from mirpanel_community.community_order_owners l join public.payment_orders o on o.id=l.order_id
+  where l.user_id=$1 and (o.payment_confirmed or o.status in ('approved','completed','cancelled','canceled') or o.fulfillment_cancellation is not null)
+  order by o.updated_at desc,o.id limit 50
+ )
+ select o.*, ${paidAt} provider_paid_at, coalesce(del.records,'[]'::jsonb) delivery_records from recent o
+ left join lateral (select jsonb_agg(jsonb_build_object('line',d.line_index,'quantity',d.quantity,'at',d.delivered_at)) records
+  from mirpanel_community.customer_order_deliveries d where d.order_id=o.id) del on true`,[user]);
+ const cards=new Map();
+ for(const order of rows){
+  const add=card=>{const id=order.id+':'+card.kind;cards.set(id,{...card,id,orderId:order.id});};
+  const shared=orderChatCards(order);
+  for(const card of shared)add(card);
+  const orderCode=String(order.order_code);
+  if(!orderCodePattern.test(orderCode)||order.checkout_snapshot?.epointPayment?.excessPayment)continue;
+  const records=order.delivery_records.map(({line,quantity})=>({line_index:line,quantity}));
+  const payment=shared.find(card=>card.kind==='paid');
+  if(payment&&!order.checkout_snapshot?.epointPayment?.fulfillmentHold&&customerStatus(order,records)==='preparing'){
+   add({...payment,kind:'preparing',hasTerms:false,warranties:[]});
+  }
+  const cancellation=order.fulfillment_cancellation;
+  if(cancellation||['cancelled','canceled'].includes(order.status)){
+   const info=orderCancellationInfo(order,'cancelled');
+   const at=iso(cancellation?.at || info?.at || order.rejected_at);
+   if(!at)continue;
+   const reason=cancellation?cancellationNoticeReason(order):info?.source==='recorded-order-reason'?info.reason:null;
+   add({kind:'cancelled',at,orderCode,partial:cancellation?.full===false,reason,
+    lines:deliveryLines(order).map(x=>({title:label(x.title),plan:label(x.planName),quantity:x.quantity}))});
+  }
+ }
+ // A stored card is exactly the snapshot the buyer sees, even after later edits.
+ for(const row of saved){const event=publicEvent(row);cards.set(event.id,{...event,orderId:row.order_id});}
+ const rank={paid:0,preparing:1,completed:2,cancelled:3};
+ return [...cards.values()].sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)||rank[a.kind]-rank[b.kind]);
 }
 function publicEvent(row){return {...row.card,id:row.order_id+':'+row.kind,opened:!!row.opened_at};}
 export async function orderChatHistory(pool,user,{page=0,focus=null}={}){
