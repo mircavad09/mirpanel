@@ -45,7 +45,7 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
   const time=row.expiresOn?el('time',{datetime:row.expiresOn,title:'Bakı vaxtı'},row.expiresOn.split('-').reverse().join('.')):null;
   const rowStatus=apple?.state==='pending'?'Ödənişin nəticəsi bankdan gözlənilir':row.renewalMessage||{reserved:'Ödəniş gözlənilir',pending:'Ödəniş yoxlanılır',renewal_waiting:'Yenilənəcək',preparing:'Hazırlanır',renewed:'Yenilənib — yeni alış tarixçədə saxlanılıb',failed:'Son yeniləmə tamamlanmadı'}[row.renewalStatus];
   const expiry=time?el('span',{class:'subs-expiry'},ended?'Bitdi: ':'Bitir: ',time):null;
-  const item=el('article',{class:'subs-card','data-expired':String(ended),'data-ending-soon':endingSoon?'true':undefined},
+  const item=el('article',{class:'subs-card','data-subscription-id':row.id,tabindex:'-1','data-expired':String(ended),'data-ending-soon':endingSoon?'true':undefined},
    el('div',{class:'subs-card-head'},photo,el('div',{class:'subs-product'},el('h2',{},row.title),el('p',{},el('span',{class:'subs-plan'},row.plan),expiry)),remaining));
   if(knownPrice(row.renewalCents))item.append(el('dl',{class:'subs-prices'},el('div',{},el('dt',{title:'Cari yeniləmə qiyməti'},'Yeniləmə'),el('dd',{},azMoney(row.renewalCents)))));
   if(row.renewalStatus==='renewal_waiting'){expiry?.append(el('strong',{class:'subs-renew-status'},' · Yenilənəcək'));item.append(el('p',{class:'subs-renew-status'},'Yeniləmə ödənişi qəbul edilib. Mövcud abunəliyiniz bitəndə icraya yönləndiriləcək'));}
@@ -84,6 +84,8 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
    list.replaceChildren(...(shown.length?shown.map(card):[el('p',{class:'subs-panel subs-empty'},soonOnly?'30 gün ərzində bitəcək abunəlik yoxdur.':'Aktiv abunəliyiniz yoxdur.')]));
   }
   showRows();
+  const target=new URLSearchParams(location.search).get('subscription');
+  if(!deepLinkHandled&&target){const match=[...list.children].find(n=>n.dataset.subscriptionId===target);if(match){deepLinkHandled=true;requestAnimationFrame(()=>{match.scrollIntoView({block:'nearest'});match.focus({preventScroll:true});});}}
   const summary=el('div',{class:'subs-panel subs-summary'},el('span',{class:'subs-icon'},icon('wallet')),el('div',{},
    el('p',{},'30 gündə yenilənəcək'),el('div',{},el('strong',{},x.total===null?'Qiymət məlum deyil':azMoney(x.total)),el('small',{},' · '+x.soon+' abunəlik')),
    x.unpriced?el('p',{},x.unpriced+' abunəliyin qiyməti məlum deyil; cəmə daxil edilməyib.'):null),toggle);

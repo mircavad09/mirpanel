@@ -1,58 +1,49 @@
-const files={add:'06-sebete-elave',remove:'07-sil-ve-legv',order:'08-sifaris-ugurlu'};
-const buffers=new Map(),seen=new Set();
-let context,activation,player;
-const silence='data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQQAAACAgICA';
-function load(kind){
- if(!buffers.has(kind))buffers.set(kind,fetch('/sounds/'+files[kind]+'.wav').then(r=>{
-  if(!r.ok)throw Error('Sound unavailable');
-  return r.arrayBuffer();
- }).then(bytes=>context.decodeAudioData(bytes)).catch(()=>null));
- return buffers.get(kind);
+const wav='/sounds/mixkit-christmas-magic-bell-hit-939.wav';
+const preference='mirpanel.checkout.sound';
+const queue=new Set(),scheduled=new Set(),buffers=new Map();let audio,db,running=false,resumeAt=0,nextStart=0;
+export function checkoutSoundEnabled(){try{return window.MirpanelSoundEnabled!==false&&localStorage.getItem(preference)!=='false';}catch{return false;}}
+export function setCheckoutSound(enabled){
+ try{localStorage.setItem(preference,String(!!enabled));}catch{}
+ if(!enabled)mute();
 }
-function activate(event){
- if(!event.isTrusted)return;
+function mute(){queue.clear();for(const source of scheduled)try{source.stop();}catch{}scheduled.clear();nextStart=0;}
+async function once(key){
  try{
-  const Audio=window.AudioContext||window.webkitAudioContext;
-  if(!Audio){
-   // Reuse the same media element after unlocking it with a silent sample.
-   if(event.type!=='pointerup'&&!player){player=new window.Audio(silence);void player.play().catch(()=>{});}
-   return;
-  }
-  context??=new Audio();
-  // Safari needs resume inside the actual gesture, not after the order request.
-  if(context.state!=='running'&&!activation)activation=context.resume().catch(()=>{}).finally(()=>{activation=null;});
-  for(const kind of Object.keys(files))void load(kind);
+  db??=new Promise((resolve,reject)=>{const open=indexedDB.open('mirpanel-bell-events',1);open.onupgradeneeded=()=>open.result.createObjectStore('played');open.onsuccess=()=>resolve(open.result);open.onerror=()=>reject(open.error);});
+  const database=await db;return await new Promise(resolve=>{const tx=database.transaction('played','readwrite');tx.objectStore('played').add(Date.now(),key);tx.oncomplete=()=>resolve(true);tx.onabort=()=>resolve(false);});
+ }catch{return false;}
+}
+function resume(){
+ try{const Context=window.AudioContext||window.webkitAudioContext;if(!Context)return;audio??=new Context();
+  // A real gesture calls resume synchronously; no gesture is fabricated.
+  if(audio.state!=='running')void audio.resume().then(()=>flush()).catch(()=>{});
  }catch{}
 }
-for(const type of ['pointerup','click','keydown'])window.addEventListener(type,activate,{capture:true,passive:true});
-
-// Only called by successful mutation handlers; never by rendering or recovery.
-// Resolve after playback so an immediate WhatsApp redirect cannot cut it off.
+async function flush(){
+ if(running||!queue.size||!checkoutSoundEnabled()||document.hidden||audio?.state!=='running')return;
+ running=true;
+ try{
+  for(const key of queue){
+   if(!checkoutSoundEnabled()||document.hidden||audio.state!=='running')break;
+   const file=key.startsWith('remove:')?'/sounds/07-sil-ve-legv.wav':wav;
+   if(!buffers.has(file))buffers.set(file,fetch(file,{cache:'force-cache'}).then(r=>{if(!r.ok)throw Error();return r.arrayBuffer();}).then(data=>audio.decodeAudioData(data)).catch(()=>null));
+   const buffer=await buffers.get(file);if(!buffer){buffers.delete(file);break;}
+   queue.delete(key);if(!key.startsWith('preview:')&&!await once(key))continue;
+   if(!checkoutSoundEnabled()||document.hidden)break;
+   const source=audio.createBufferSource(),gain=audio.createGain();source.buffer=buffer;gain.gain.value=.40;
+   source.connect(gain);gain.connect(audio.destination);source.onended=()=>{scheduled.delete(source);source.disconnect();gain.disconnect();};
+   const at=Math.max(audio.currentTime,nextStart);scheduled.add(source);source.start(at);nextStart=at+buffer.duration+.08;
+  }
+ }catch{}finally{running=false;}
+}
+function gesture(e){if(!e.isTrusted||!checkoutSoundEnabled())return;resume();void flush();}
+for(const type of ['pointerup','keydown','click'])window.addEventListener(type,gesture,{capture:true,passive:true});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void flush();});
+window.addEventListener('mirpanel:account',e=>{if(e.detail===null)mute();});
+window.addEventListener('storage',e=>{if(e.key===preference&&e.newValue==='false')mute();});
 export async function playCheckoutSound(kind,id){
- try{
-  if(!files[kind]||!id||window.MirpanelSoundEnabled===false||localStorage.getItem('mirpanel.checkout.sound')==='false')return;
-  const key=kind+':'+id;
-  if(seen.has(key))return;
-  seen.add(key);if(seen.size>80)seen.delete(seen.values().next().value);
-  try{const store='mirpanel.checkout-sounds',played=JSON.parse(sessionStorage.getItem(store)||'[]');if(played.includes(key))return;sessionStorage.setItem(store,JSON.stringify([...played,key].slice(-80)));}catch{}
-  if(player){
-   player.volume=.22;player.src='/sounds/'+files[kind]+'.wav';
-   await new Promise(resolve=>{
-    const done=()=>{clearTimeout(timer);player.removeEventListener('ended',done);resolve();};
-    const timer=setTimeout(done,850);
-    player.addEventListener('ended',done,{once:true});
-    player.play().catch(done);
-   });
-   return;
-  }
-  if(!context)return;
-  const buffer=await Promise.race([Promise.all([load(kind),activation]).then(([data])=>data),new Promise(resolve=>setTimeout(resolve,250))]);
-  if(!buffer||context.state!=='running')return;
-  const source=context.createBufferSource();source.buffer=buffer;const gain=context.createGain();gain.gain.value=.22;source.connect(gain);gain.connect(context.destination);
-  await new Promise(resolve=>{
-   const stop=setTimeout(resolve,Math.min(900,buffer.duration*1000+100));
-   source.onended=()=>{clearTimeout(stop);source.disconnect();gain.disconnect();resolve();};
-   source.start();
-  });
- }catch{}
+ if(!id||!checkoutSoundEnabled())return;
+ queue.add(kind+':'+id);if(queue.size>30)queue.delete(queue.values().next().value);
+ if(Date.now()-resumeAt>500){resumeAt=Date.now();resume();}
+ void flush();
 }

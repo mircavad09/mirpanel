@@ -1,3 +1,4 @@
+import {playCheckoutSound} from '/checkout-sounds.js?v=bell-939-1';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const code=/^[A-Za-z0-9-]{1,40}$/;
 const bDate=new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',dateStyle:'short',timeStyle:'short'});
@@ -5,10 +6,17 @@ export function orderChatDestination(path,orderCode){
  if(!code.test(orderCode||''))return path;
  const target=new URL(path,location.origin);
  if(target.origin!==location.origin||!['/','/mehsul','/profil'].includes(target.pathname))return path;
- target.searchParams.set('chatOrder',orderCode);return target.pathname+target.search;
+ target.searchParams.set('chatOrder',orderCode);if(target.pathname==='/')target.searchParams.set('chatHome','1');return target.pathname+target.search;
+}
+export function readChatBell(id){
+ if(!id)return;
+ void fetch('/api/community/notifications/read',{method:'POST',credentials:'same-origin',keepalive:true,headers:{'content-type':'application/json'},body:JSON.stringify({messageId:'order:'+id})}).then(r=>{if(r.ok)document.dispatchEvent(new Event('community-tag-read'));}).catch(()=>{});
 }
 export function orderChatCard(event){
  const paid=event.kind==='paid',card=el('article',null,'mp-chat-order');card.dataset.orderChat=event.id;
+ const sender=el('div',null,'mp-chat-order-sender'),badge=el('span',null,'mp-chat-order-bell');
+ badge.innerHTML='<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 5-2 6-2 8h16c0-2-2-3-2-8m-8 11a2 2 0 0 0 4 0"/></svg>';
+ sender.append(badge,el('span','Bildiriş'));card.append(sender);
  const head=el('div',null,'mp-chat-order-head'),icon=el('span',null,'mp-chat-order-icon');
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','2');path.setAttribute('d',paid?'M4 6h16v12H4zM4 10h16m-13 4h3':'m5 12 4 4 10-10');svg.append(path);icon.append(svg);
@@ -17,7 +25,7 @@ export function orderChatCard(event){
  const lines=el('ul');for(const x of event.lines){const line=el('li');line.append(el('strong',x.title));if(x.plan)line.append(el('span',x.plan+(x.quantity>1?' · '+x.quantity+' ədəd':'')));lines.append(line);}card.append(lines);
  const total=el('div',null,'mp-chat-order-total');total.append(el('span',paid?'Ödənildi':'Cəmi'),el('strong',(event.amount/100).toFixed(2).replace('.',',')+' '+(event.currency==='AZN'?'₼':event.currency)));card.append(total);
  const href='/profil?tab=sifarislerim&order='+encodeURIComponent(event.orderCode);
- const link=(text,url)=>{const node=el('a',text);node.href=url;node.dataset.nativeNavigation='';return node;};
+ const link=(text,url)=>{const node=el('a',text);node.href=url;node.dataset.nativeNavigation='';node.addEventListener('click',()=>readChatBell(event.id));return node;};
  if(paid&&(event.hasTerms||event.warranties?.length)){
   const terms=el('section',null,'mp-chat-order-terms');terms.append(el('strong','Qəbul etdikləriniz'));
   if(event.warranties?.length)terms.append(el('div','Zəmanət: '+event.warranties.join(' · ')));
@@ -49,6 +57,7 @@ export function orderChatFeed({changed,present,active}){
    else nextPage=d.nextPage;
    let altered=false;
    for(const event of [...(d.items||[]),...pending])if(!items.has(event.id)){items.set(event.id,event);altered=true;}
+   if(!page&&permitted()&&location.pathname==='/'&&new URLSearchParams(location.search).get('chatHome')==='1'&&focus&&[...items.values()].some(e=>e.kind==='paid'&&e.orderCode===focus))void playCheckoutSound('order-home',focus);
    if(altered||page)update();
    if(!page&&permitted()&&pending.length){
     // Two tabs can see the same candidate; only the server's winning claim

@@ -12,6 +12,7 @@ function ensure(pool){
   order_id uuid not null, kind text not null check(kind in('paid','completed')),user_id text not null,
   event_at timestamptz not null,card jsonb not null,opened_at timestamptz,
   primary key(order_id,kind));
+  alter table ${table} add column if not exists read_at timestamptz;
   create index if not exists order_chat_customer_history on ${table}(user_id,event_at desc,order_id,kind);
   create index if not exists order_chat_customer_new on ${table}(user_id,event_at,order_id,kind) where opened_at is null`).catch(e=>{ready.delete(pool);throw e;}));
  return ready.get(pool);
@@ -71,4 +72,23 @@ export async function claimOrderChatEvent(pool,user,id){
  const {rows}=await pool.query(`update ${table} e set opened_at=clock_timestamp() where order_id=$1 and kind=$2 and user_id=$3 and opened_at is null and event_at>=$4 and ${stillOwned}
  returning order_id,kind,card,opened_at`,[order,kind,user,autoOpenSince]);
  return {event:rows[0]?publicEvent(rows[0]):null};
+}
+export async function orderBellItems(pool,user){
+ await orderChatHistory(pool,user);
+ const {rows}=await pool.query(`select e.order_id,e.kind,e.event_at,e.read_at,e.card,o.status,
+  exists(select 1 from ${table} c where c.order_id=e.order_id and c.kind='completed') completed,
+  o.checkout_snapshot->'epointPayment'->>'fulfillmentHold' hold,
+  count(*) filter(where e.read_at is null) over() unread
+  from ${table} e join public.payment_orders o on o.id=e.order_id
+  where e.user_id=$1 and ${stillOwned} order by e.event_at desc,e.kind asc limit 50`,[user]);
+ return {unread:Number(rows[0]?.unread||0),items:rows.map(r=>({messageId:'order:'+r.order_id+':'+r.kind,createdAt:r.event_at,readAt:r.read_at,
+  text:r.kind==='completed'?'Sifariş tamamlandı':r.status==='cancelled'?'Sifariş ləğv edildi':r.completed||r.hold==='true'?'Ödəniş qəbul edildi':'Sifarişiniz hazırlanır',
+  product:r.card.lines.map(x=>x.title).join(' · '),href:'/profil?tab=sifarislerim&order='+encodeURIComponent(r.card.orderCode)}))};
+}
+export async function readOrderBell(pool,user,id){
+ const [prefix,order,kind,...extra]=String(id).split(':');
+ if(prefix!=='order'||extra.length||!uuid.test(order||'')||!['paid','completed'].includes(kind))return;
+ await ensure(pool);
+ await pool.query(`update ${table} e set read_at=coalesce(read_at,clock_timestamp())
+  where order_id=$1 and kind=$2 and user_id=$3 and ${stillOwned}`,[order,kind,user]);
 }

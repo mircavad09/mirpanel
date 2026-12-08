@@ -3,5 +3,7 @@
 .mp-chat-order-head time,.mp-chat-order-head small{display:block;color:#c4c6cc;font-size:.73rem}.mp-chat-order-icon{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#163f33;color:#65edae}.mp-chat-order-icon svg{width:17px;height:17px}
 .mp-chat-order ul{display:grid;gap:6px;list-style:none;margin:0 11px 9px;padding:0}.mp-chat-order li span{display:block;color:#c8c9ce}
 .mp-chat-order-total,.mp-chat-order-terms{padding:8px 0;margin:0 11px;border-top:1px dashed #535354}.mp-chat-order-total{display:flex;justify-content:space-between;gap:8px}.mp-chat-order-total strong{white-space:nowrap}
-.mp-chat-order a{color:#ffdc54}.mp-chat-order-link{display:block;text-align:center;border-top:1px solid #3b3c40;padding:10px;font-weight:750}.mp-chat-order a:focus-visible{outline:2px solid #ffdc54;outline-offset:-2px}
+.mp-chat-order a{color:#ffb354}.mp-chat-order-link{display:block;text-align:center;border-top:1px solid #3b3c40;padding:10px;font-weight:750}.mp-chat-order a:focus-visible{outline:2px solid #ffb354;outline-offset:-2px}
+.mp-chat-order-sender{display:flex;align-items:center;gap:7px;padding:8px 11px 0;font-size:.75rem;color:#d2d3d7}
+.mp-chat-order-bell{display:grid;place-items:center;border-radius:50%;width:20px;height:20px;background:#ff9d30;color:#221407}
 .mp-chat-order[data-chat-revealed]{border-color:#ab8b3e}

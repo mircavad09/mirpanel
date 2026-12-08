@@ -1897,7 +1897,8 @@
           window.refreshCommunityNav?.();if(!root.isConnected||session!==modalSession)return;
           const code=/^[A-Za-z0-9-]{1,40}$/.test(order.orderCode||'')?encodeURIComponent(order.orderCode):'';
           const url='/profil?tab=sifarislerim'+(code?'&amp;order='+code+'&amp;chatOrder='+code:''),suffix=code?'?chatOrder='+code:'';
-          renderModalContent('<section class="direct-pay-options direct-pay-chooser" data-order-chat-success><h2 id="directPaymentTitle">Ödənişiniz uğurla tamamlandı!</h2><p>Balansdan ödəniş edildi. Məhsulun hazırlanması gözlənilir.</p><a href="'+url+'">Sifarişlərimə qayıt</a> · <a href="/mehsul'+suffix+'">Məhsullara bax</a> · <a href="/'+suffix+'">Ana səhifə</a></section>');
+          renderModalContent('<section class="direct-pay-options direct-pay-chooser" data-order-chat-success><h2 id="directPaymentTitle">Ödənişiniz uğurla tamamlandı!</h2><p>Balansdan ödəniş edildi. Məhsulun hazırlanması gözlənilir.</p><a href="'+url+'">Sifarişlərimə qayıt</a> · <a href="/mehsul'+suffix+'">Məhsullara bax</a> · <a href="/'+suffix+(code?'&amp;chatHome=1':'')+'">Ana səhifə</a></section>');
+          if(code)void import('/checkout-sounds.js?v=bell-939-1').then(m=>m.playCheckoutSound('order-paid',order.orderCode)).catch(()=>{});
         }catch(e){error.textContent=e.status?e.message:'Cavab alınmadı. Eyni ödənişi yenidən yoxlayın.';if([400,401,403,409].includes(e.status)){clearPending();await quote();}}
         finally{delete root.dataset.orderChatPending;busy=directPaying=false;update();}
     }

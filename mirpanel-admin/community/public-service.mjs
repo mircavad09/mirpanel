@@ -1,6 +1,8 @@
 import {expenseReport} from './expense-report.mjs';
 import {customerOrderSummary} from '../customer-order-eligibility.mjs';
-import {orderChatHistory,claimOrderChatEvent} from './order-chat.mjs';
+import {orderChatHistory,claimOrderChatEvent,orderBellItems,readOrderBell} from './order-chat.mjs';
+import {subscriptionBellItems,readSubscriptionBell} from './subscription-bell.mjs';
+import {createHash} from 'node:crypto';
 import {tokenWallet,sendTokenGift} from './tokens.mjs';
 import {googlePreviewHTML} from '../epoint-preview.mjs';
 import {influencerCatalog} from './influencers.mjs';
@@ -114,8 +116,16 @@ export async function handlePublicCommunity({req,res,u,origin,runtime,json,html:
   json(res,200,{ok:true});
  }
  else if(route==='/api/community/presence'&&b){need();if(!/^[a-f0-9-]{36}$/i.test(b.tabId||''))throw fail(400,'Səhifə identifikatoru düzgün deyil.');if(b.leave===true)await pool.query('delete from community_presence where user_id=$1 and session_id=$2 and tab_id=$3',[user.id,session.session.id,b.tabId]);else await pool.query('insert into community_presence(user_id,session_id,tab_id) values($1,$2,$3) on conflict(session_id,tab_id) do update set last_seen=clock_timestamp()',[user.id,session.session.id,b.tabId]);json(res,200,await counts(pool));}
- else if(route==='/api/community/notifications'&&req.method==='GET'){need();const base=groupOpen?await notifications(pool,user.id):{unread:0,items:[]},replacements=await replacementNotices(pool,user.id);json(res,200,{unread:base.unread+replacements.unread,items:[...base.items,...replacements.items].sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt)).slice(0,50)});}
- else if(route==='/api/community/notifications/read'&&b){const id=need().id;if(typeof b.messageId==='string'&&b.messageId.startsWith('replacement:')){await markReplacementNotice(pool,id,b.messageId);json(res,200,{ok:true,unread:(await replacementNotices(pool,id)).unread+await tagCount(pool,id)});}else json(res,200,await markTag(pool,id,b.messageId));}
+ else if(route==='/api/community/notifications'&&req.method==='GET'){
+  const id=need().id,empty={unread:0,items:[]};
+  const [base,replacements,orders,subs]=await Promise.all([groupOpen?notifications(pool,id):empty,replacementNotices(pool,id),orderBellItems(pool,id).catch(()=>empty),subscriptionBellItems(pool,id).catch(()=>empty)]);
+  const created=Date.parse(session?.session?.createdAt),sessionId=session?.session?.id;
+  const loginSound=typeof sessionId==='string'&&created<=Date.now()&&created>Date.now()-300000?createHash('sha256').update('notification-login:'+sessionId).digest('hex'):null;
+  json(res,200,{loginSound,unread:base.unread+replacements.unread+orders.unread+subs.unread,items:[...base.items,...replacements.items,...orders.items,...subs.items].sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt)).slice(0,50)});
+ }
+ else if(route==='/api/community/notifications/read'&&b){const id=need().id,msg=typeof b.messageId==='string'?b.messageId:'';
+  if(msg.startsWith('order:')||msg.startsWith('subscription:')){if(msg.startsWith('order:'))await readOrderBell(pool,id,msg);else await readSubscriptionBell(pool,id,msg);json(res,200,{ok:true});}
+  else if(msg.startsWith('replacement:')){await markReplacementNotice(pool,id,msg);json(res,200,{ok:true,unread:(await replacementNotices(pool,id)).unread+await tagCount(pool,id)});}else json(res,200,await markTag(pool,id,b.messageId));}
  else if(route==='/api/community/tag-message'&&req.method==='GET')json(res,200,await tagMessage(repo,need().id,u.searchParams.get('messageId')));
  else if(route==='/api/community/moderate'&&b)json(res,200,await group.act(need(),b));
  else if(['/api/community/manage','/api/community/audit'].includes(route)&&req.method==='GET')json(res,200,await group.review(need(),{kind:u.searchParams.get('kind')||'audit',page:u.searchParams.get('page')||1}));

@@ -3,6 +3,7 @@ import {supportComposer,supportMessage,supportPendingMessage} from './support-ch
 import {supportOutbox} from './support-outbox.js?v=customer-chat-20261206';
 import {customerNotifications} from './support-customer-notify.js?v=order-chat-1';
 import {orderChatCard,orderChatFeed} from './order-chat-cards.js?v=1';
+import {playCheckoutSound} from '/checkout-sounds.js?v=bell-939-1';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const welcome='Salam! MirPanel dəstəyinə xoş gəlmisiniz 👋 Sizə hansı mövzuda kömək edək?';
 const labels=[['payment','Ödəniş problemi'],['order','Sifarişim və təhvil'],['registration','Qeydiyyat kodu gəlmir'],['replacement','Hesabda problem / əvəzləmə'],['other','Digər sual']];
@@ -15,7 +16,7 @@ export function mountPrivateSupport(host){
  const history=el('select');history.setAttribute('aria-label','Əvvəlki dəstək müraciətləri');history.hidden=true;area.append(history,older,list);form.append(text,send);panel.insertBefore(state,panel.querySelector('.support-operator'));panel.insertBefore(form,panel.querySelector('.support-operator'));panel.insertBefore(topics,form);
  let data={thread:null,messages:[]},messages=new Map(),pending=new Map(),opened=toggle.getAttribute('aria-expanded')==='true',busy=false,reading=false,timer,epoch=0,life=new AbortController(),stopped=false,startTask,acked='',acking=false,jumpToLatest=false,chosenThread='';
  const extras=supportComposer(form,text,{upload:async b=>{await start();return call('upload',{...b,threadId:data.thread.id});},error:m=>state.textContent=m,changed:()=>syncSend()});
- const outbox=supportOutbox({strictOrder:true,changed:()=>{if(!stopped)render();},transmit:async p=>{p.threadId||=await start();if(!p.payload)p.payload=await extras.payload(p.draft,b=>call('upload',{...b,threadId:p.threadId}));const d=await call('send',{threadId:p.threadId,clientId:p.id,body:p.body,...p.extra,...p.payload});if(d.acceptedClientId!==p.id&&!d.messages?.some(m=>m.sender==='customer'&&m.client_id===p.id))throw Error('Server mesajın saxlanmasını təsdiqləmədi.');return d;},accepted:async(p,d)=>{if(data.thread?.id===p.threadId){absorb(d);state.textContent='';void mark();}}});pending=outbox.items;
+ const outbox=supportOutbox({strictOrder:true,changed:()=>{if(!stopped)render();},transmit:async p=>{p.threadId||=await start();if(!p.payload)p.payload=await extras.payload(p.draft,b=>call('upload',{...b,threadId:p.threadId}));const d=await call('send',{threadId:p.threadId,clientId:p.id,body:p.body,...p.extra,...p.payload});if(d.acceptedClientId!==p.id&&!d.messages?.some(m=>m.sender==='customer'&&m.client_id===p.id))throw Error('Server mesajın saxlanmasını təsdiqləmədi.');return d;},accepted:async(p,d)=>{void playCheckoutSound('chat-sent',p.id);if(data.thread?.id===p.threadId){absorb(d);state.textContent='';void mark();}}});pending=outbox.items;
  // Customer-only controls; the shared staff composer retains its existing icons.
  const svg=path=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg>';
  send.innerHTML=svg('M12 19V5m-6 6 6-6 6 6');
@@ -36,7 +37,7 @@ export function mountPrivateSupport(host){
   present:event=>{
    if(toggle.getAttribute('aria-expanded')!=='true')toggle.click();
    const showTime=()=>{const node=[...list.querySelectorAll('[data-order-chat]')].find(n=>n.dataset.orderChat===event.id);if(node&&toggle.getAttribute('aria-expanded')==='true'){node.dataset.chatRevealed='';node.scrollIntoView({block:'nearest'});}};
-   requestAnimationFrame(showTime);void notifications.playOrder();
+   requestAnimationFrame(showTime);void playCheckoutSound('order-'+event.kind,event.orderCode);window.dispatchEvent(new Event('mirpanel:notification-refresh'));
   }
  });
  orderHistory.onclick=()=>orderFeed.older();

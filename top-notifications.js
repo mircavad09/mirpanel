@@ -1,4 +1,4 @@
-import {playCheckoutSound} from './checkout-sounds.js?v=top-notice-1';
+import {playCheckoutSound} from './checkout-sounds.js?v=bell-939-1';
 const memory=new Map(),storage='mirpanel.notices.transitions.v1';
 let row,stack,timer,observer;
 const batches=new Map();
@@ -12,6 +12,7 @@ export function notify(text,{type='info',eventId,sound,rank=0,href}={}){if(!text
 export function cartNotice(productId,planIndex,kind){const key=productId+':'+planIndex,prior=batches.get(key);clearTimeout(prior?.timer);const entry={timer:setTimeout(()=>{batches.delete(key);const texts={add:'Məhsul səbətə əlavə edildi.',increase:'Məhsul miqdarı artırıldı.',decrease:'Məhsul miqdarı azaldıldı.',remove:'Məhsul səbətdən çıxarıldı.'};notify(texts[kind],{type:'success',sound:kind==='remove'?'remove':'add'});},180)};batches.set(key,entry);}
 // Call only with an authenticated API response, never a URL, widget message or history list.
 export function paymentNotice(data,{id,purpose='purchase'}={}){if(!data||!id)return;const purchase=(data.purpose||purpose)==='purchase',paid=data.status==='success'||data.paymentConfirmed===true;const delivered=purchase&&paid&&(data.deliveryStatus==='completed'||data.deliverySummary?.ready===true&&data.deliverySummary?.deliveryIds?.length>0);if(!paid){let settled;try{settled=JSON.parse(localStorage.getItem(storage)||'{}')['settled:'+id];}catch{}if(settled||memory.has('settled:'+id))return;}else claim('settled:'+id,3);const key=paid&&purchase&&data.orderCode?'order:'+data.orderCode:'payment:'+id;
+ if(paid&&purchase&&data.orderCode)void playCheckoutSound('order-paid',String(data.orderCode));
  if(delivered)return notify('Sifarişiniz tamamlandı.',{type:'success',eventId:key,rank:4,sound:data.orderCode?null:'order'});
  if(paid)return notify(purchase?'Ödənişiniz təsdiqləndi. Sifarişiniz hazırlanır.':'Ödənişiniz uğurla tamamlandı.',{type:'success',eventId:key,rank:3,sound:purchase&&data.orderCode?null:'order'});
  if(data.orderCancelled===true)return notify('Sifarişiniz ləğv edildi.',{type:'error',eventId:key,rank:2,sound:'remove'});
