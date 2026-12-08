@@ -906,7 +906,7 @@ export function createPaymentSystem(options) {
       const orders = await store.listOrders(query, matchingProducts || [], {firstPageSelector:canDeliver?options.firstPageSelector:undefined,renewalProgress:canDeliver?options.renewalProgress:undefined,pendingDeliveries:canDeliver?options.pendingDeliveries:undefined,pendingDeliveryProgress:canDeliver?options.pendingDeliveryProgress:undefined,deliveryCompletions:canDeliver?options.deliveryCompletions:undefined,orderRefunds:canDeliver?options.orderRefunds:undefined,onPageRows:canDeliver?rows=>{for(const row of rows)pageRows.set(row.id,row);}:undefined});
       const listingMs = performance.now()-listingStarted;
       if(query.countsOnly==='true'){json(response,200,orders);return true;}
-      if(query.reportOnly==='true'){json(response,200,{statistics:orders.statistics,missingCosts:orders.missingCosts,reportScope:orders.reportScope,filters:orders.filters});return true;}
+      if(query.reportOnly==='true'){json(response,200,{statistics:orders.statistics,missingCosts:orders.missingCosts,reportScope:orders.reportScope,filters:orders.filters,appliedFilters:orders.appliedFilters});return true;}
       const pendingCustomerView=query.tab==='pending'&&Boolean(query.pendingStage);
       const customersTask=(async()=>{
       if(canDeliver&&options.orderCustomers&&orders.orders.length&&(pendingCustomerView||query.includeCustomer==='true')){

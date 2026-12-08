@@ -572,7 +572,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
         const ids = [...recent.keys()];
         for (let i=0;i<ids.length;i+=100) candidateBatches.push(ids.slice(i,i+100));
       }
-      for (const ids of candidateBatches) {
+      const scanFacetBatch = async (ids) => {
         let facetTotal, offset = 0;
         do {
           const result = await matchingQuery(facetColumns, { count: "exact" }, ids).range(offset, offset + 999);
@@ -581,12 +581,15 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
           if (!result.data?.length && offset < facetTotal) throw paymentError(null, "Sifariş filtri tam yüklənmədi. Yenidən cəhd edin.");
           offset += result.data?.length || 0;
           const candidates = (result.data || []).filter(row => !seenOrders.has(row.id) && (!matchProduct || matchProduct(row)));
-          const renewalStates=renewalProgress?await renewalProgress(candidates.filter(x=>renewalPresentation(x.checkout_snapshot)).map(x=>x.id)):[];
+          const loadPending = () => (deliveryQueue || completedView || (paidView && pendingDeliveries)) && candidates.length
+            ? deliveryQueue&&deliveryProgress?deliveryProgress:Promise.resolve(pendingDeliveries(candidates.map(row => row.id))).then(rows=>new Set(rows)) : null;
+          const loadCompletions = () => (paidView && (rangeStart || financeScope) || renewalView) && deliveryCompletions && candidates.length
+            ? Promise.resolve(deliveryCompletions({ids:candidates.map(row=>row.id)})).then(rows=>new Map(rows.map(o=>[o.id,o.completedAt]))) : recent;
+          const loadRenewals = () => renewalProgress?renewalProgress(candidates.filter(x=>renewalPresentation(x.checkout_snapshot)).map(x=>x.id)):[];
+          const [renewalStates,pending,completions] = input.reportOnly==='true' && filters.tab==='all'
+            ? await Promise.all([loadRenewals(),loadPending(),loadCompletions()])
+            : [await loadRenewals(),await loadPending(),await loadCompletions()];
           for(const row of candidates)row.renewalLines=renewalPresentations(row.checkout_snapshot).map(r=>({...r,completed:renewalStates.some(x=>x.id===row.id&&x.line===r.line&&x.expiresOn)}));
-          const pending = (deliveryQueue || completedView || (paidView && pendingDeliveries)) && candidates.length
-            ? deliveryQueue&&deliveryProgress?deliveryProgress:new Set(await pendingDeliveries(candidates.map(row => row.id))) : null;
-          const completions = (paidView && (rangeStart || financeScope) || renewalView) && deliveryCompletions && candidates.length
-            ? new Map((await deliveryCompletions({ids:candidates.map(row=>row.id)})).map(o=>[o.id,o.completedAt])) : recent;
           for (const row of candidates) if ((!renewalView||renewalPresentation(row.checkout_snapshot))&&((!deliveryQueue && !completedView) || !pending || pending.has(row.id) === deliveryQueue)) {
             if(paidView&&row.renewalLines.some(r=>!r.completed)&&!completions.has(row.id))continue;
             if(renewalView&&input.renewalStage&&input.renewalStage!=='all'){const fallback=!!(row.completed_at&&row.status==='completed'||completions.has(row.id));if(!row.renewalLines.some(r=>input.renewalStage==='completed'?r.completed||fallback:input.renewalStage==='due'?!(r.completed||fallback)&&r.due:input.renewalStage==='time_review'?!(r.completed||fallback)&&r.needsReview:!(r.completed||fallback)&&!r.due))continue;}
@@ -597,6 +600,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
             const completed = row.status !== 'cancelled' && (completions.has(row.id) ||
               (['approved','completed'].includes(row.status) && row.completed_at && !pending?.has(row.id)));
             if (financeScope && completedView && !completed) continue;
+            if(seenOrders.has(row.id))continue;
             seenOrders.add(row.id);
             if(loadQueueInOnePass)detailedRows.set(row.id,row);
             const {cart_items, snapshot_product, ...summary} = row;
@@ -606,6 +610,10 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
               : completedView||completions.has(row.id)?{...summary,status:'completed',completed_at:completedAt}:summary);
           }
         } while (offset < facetTotal);
+      };
+      const facetConcurrency=input.reportOnly==='true' && filters.tab==='all' ? 3 : 1;
+      for(let offset=0;offset<candidateBatches.length;offset+=facetConcurrency){
+        await Promise.all(candidateBatches.slice(offset,offset+facetConcurrency).map(scanFacetBatch));
       }
       if(deliveryQueue && candidateBatches.length>1){
         const direction=filters.sort==="oldest"?1:-1;
