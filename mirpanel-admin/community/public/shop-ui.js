@@ -1,5 +1,6 @@
 import {notify,paymentNotice} from '/top-notifications.js?v=1';
 import {orderChatDestination} from './order-chat-cards.js?v=1';
+import {cartIdentity,paidCartReminder} from '/bell-cart.js?v=1';
 import {checkoutConsentVersion,checkoutConsentExecution} from './checkout-consent.js?v=compact-consent-v3-20261206';
 import {paymentTileIcon} from './payment-tile-icon.js?v=bank-first-20261204';
 import {renderCheckoutSummary,scrollCheckoutTarget} from './checkout-summary.js?v=netflix-renewal-20261207';
@@ -116,7 +117,7 @@ const returnChoiceKey=id=>'mirpanel.cart.return-choice.'+id;
 function rememberPaymentMethod(method){if(returnSelection&&method)try{sessionStorage.setItem(returnChoiceKey(returnSelection.id),method);}catch{}}
 const pendingKey=/^[a-f0-9-]{36}$/i.test(renewalDraft||'')?'mirpanel.subscription.checkout.'+renewalDraft:readyForTokens?'mirpanel.cart.token-checkout.v1':'mirpanel.cart.checkout.v1';
 function savedCheckout(){try{return JSON.parse(checkoutStorage.getItem(pendingKey)||'null');}catch{return null;}}
-async function requestKey(items,mode,methodId){const bytes=new TextEncoder().encode(JSON.stringify({items,mode,methodId})),digest=await crypto.subtle.digest('SHA-256',bytes),input=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join(''),old=savedCheckout();if(old?.input===input&&(!returnSelection||old?.id!==returnSelection.id))return old;const value={input,requestId:crypto.randomUUID()};checkoutStorage.setItem(pendingKey,JSON.stringify(value));return value;}
+async function requestKey(items,mode,methodId){const bytes=new TextEncoder().encode(JSON.stringify({items,mode,methodId})),digest=await crypto.subtle.digest('SHA-256',bytes),input=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join(''),old=savedCheckout();if(old?.input===input&&(!returnSelection||old?.id!==returnSelection.id))return old;const value={input,requestId:crypto.randomUUID(),cartFingerprint:cartIdentity(items)};checkoutStorage.setItem(pendingKey,JSON.stringify(value));return value;}
 const checkoutMoney=c=>money(c).replace('.',',');
 function checkoutIcon(path){const span=el('span',null,'checkout-icon');span.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';return span;}
 const cardIcon=()=>checkoutIcon('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18m-14 5h4"/>'),walletIcon=()=>checkoutIcon('<path d="M20 8V6a2 2 0 0 0-2-2H6a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h12a2 2 0 0 0 2-2v-2M3 8h15"/><rect x="13" y="9" width="9" height="7" rx="2"/>');
@@ -267,6 +268,7 @@ async function paymentGroup(clearCart=true){
   }
   const rejectedPayment=rejected||['failed','cancelled','expired','rejected','returned','held'].includes(group.payment?.state);
   const paid=group.paymentConfirmed===true&&!rejectedPayment, delivered=paid&&group.deliverySummary?.ready===true&&group.deliverySummary?.deliveryIds?.length>0;
+  if(paid){const saved=savedCheckout();if(saved?.id===group.id)paidCartReminder(saved.cartFingerprint,cart.read(),checkoutStorage);}
   const heading=paid?'Ödənişiniz uğurla tamamlandı!':rejectedPayment?'Ödəniş təsdiqlənmədi':group.payment?.label||'Ödəniş yoxlanılır';
   const detail=paid?(group.tokenCount?group.tokenCount+' token hesabınıza əlavə edildi.':delivered?'Hesab məlumatlarınız hazırdır — Kodlarım bölməsində görə bilərsiniz.':group.deliverySummary?.delivered>0?'Sifarişiniz qismən təhvil verilib. Qalan hesab məlumatlarınız hazırlanır. Vəziyyəti Sifarişlərim bölməsində izləyə bilərsiniz.':'Hesab məlumatlarınız hazırlanır. Vəziyyəti Sifarişlərim bölməsində izləyə bilərsiniz.'):rejectedPayment?'Sifarişinizin cari statusuna Sifarişlərim bölməsində baxa bilərsiniz.':'Ödəniş təsdiqi gözlənilir. Nəticə serverdə yoxlanılır.';
   const summary=el('section',null,'shop-result'),message=el('div',null,'shop-result-message'),actions=el('nav',null,'shop-result-actions');

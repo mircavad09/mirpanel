@@ -82,6 +82,7 @@ export async function orderBellItems(pool,user){
   from ${table} e join public.payment_orders o on o.id=e.order_id
   where e.user_id=$1 and ${stillOwned} order by e.event_at desc,e.kind asc limit 50`,[user]);
  return {unread:Number(rows[0]?.unread||0),items:rows.map(r=>({messageId:'order:'+r.order_id+':'+r.kind,createdAt:r.event_at,readAt:r.read_at,
+  kind:r.kind==='completed'?'completed':r.status==='cancelled'?'cancelled':r.completed||r.hold==='true'?'payment':'preparing',
   text:r.kind==='completed'?'Sifariş tamamlandı':r.status==='cancelled'?'Sifariş ləğv edildi':r.completed||r.hold==='true'?'Ödəniş qəbul edildi':'Sifarişiniz hazırlanır',
   product:r.card.lines.map(x=>x.title).join(' · '),href:'/profil?tab=sifarislerim&order='+encodeURIComponent(r.card.orderCode)}))};
 }
