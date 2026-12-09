@@ -233,13 +233,13 @@ function withSeoScripts(html,earlyProductLinks=false) {
   next=next.replace(/(src=["'])\/?cms-site\.js(?:\?[^"']*)?(["'])/g,'$1/cms-site.js?v=image-alt-20261117$2');
   next=next.replace(/(href=["'])\/?home-loading\.css(?:\?[^"']*)?(["'])/g,'$1/home-loading.css?v=home-recovery-1$2');
 
-  next=next.replace(/(src=["'])\/?site-header\.js(?:\?[^"']*)?(["'])/g,'$1/site-header.js?v=profile-visuals-20261207$2');
+  next=next.replace(/(src=["'])\/?site-header\.js(?:\?[^"']*)?(["'])/g,'$1/site-header.js?v=category-directory-1$2');
   next=next.replace(/(src=["'])\/?splash\.js(?:\?[^"']*)?(["'])/g,'$1/splash.js?v=home-first-paint-1$2');
   next=next.replace(/(href=["'])\/?catalog-card\.css(?:\?[^"']*)?(["'])/g,'$1/catalog-card.css?v=sales-threshold-20261129-v1$2');
   if(!next.includes('data-page-navigation-loader'))next=next.replace(/<\/head>/i,'<script defer src="/page-navigation.js?v=balance-device-1" data-page-navigation-loader></script></head>');
   if(earlyProductLinks)next=next.replace(/(<head\b[^>]*>)/i,`$1<script>(()=>{let pending,timer;function click(e){if(window.MirpanelNavigation||e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.altKey||e.shiftKey)return;const a=e.target.closest?.('a[href]');if(!a||a.target&&a.target!=='_self'||a.hasAttribute('download')||a.hasAttribute('data-native-navigation'))return;const u=new URL(a.href);if(u.origin!==location.origin||!/^\\/mehsul\\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(u.pathname))return;e.preventDefault();pending=u.href;clearTimeout(timer);timer=setTimeout(()=>{if(pending)location.assign(pending);},2500);}document.addEventListener('click',click,true);window.addEventListener('mirpanel:navigation-ready',()=>{document.removeEventListener('click',click,true);clearTimeout(timer);if(pending)void window.MirpanelNavigation.go(pending);},{once:true});})();</script>`);
-  next=next.replace(/(href=["'])\/?desktop-header\.css(?:\?[^"']*)?(["'])/g,'$1/desktop-header.css?v=profile-visuals-20261207$2');
-  if(!next.includes('/desktop-header.css?v=profile-visuals-20261207'))next=next.replace(/<\/head>/i,'<link rel="stylesheet" href="/desktop-header.css?v=profile-visuals-20261207"></head>');
+  next=next.replace(/(href=["'])\/?desktop-header\.css(?:\?[^"']*)?(["'])/g,'$1/desktop-header.css?v=category-directory-1$2');
+  if(!next.includes('/desktop-header.css?v=category-directory-1'))next=next.replace(/<\/head>/i,'<link rel="stylesheet" href="/desktop-header.css?v=category-directory-1"></head>');
   if (!next.includes("site-sections-render.js?v=20260728-info-pages-1")) {
     next = next.replace(/<script (defer )?src="\/?app\.js[^>]*><\/script>/i, (tag,defer)=>tag+'\n  <script '+(defer||'')+'src="/site-sections-render.js?v=20260728-info-pages-1"></script>');
   }
@@ -332,6 +332,28 @@ export async function onRequest(context) {
     headers.set("Cache-Control", "private, no-cache, no-store, must-revalidate");
     headers.set("Cloudflare-CDN-Cache-Control", "no-store");
     return new Response(response.body, { status: response.status, headers });
+  }
+
+  if(route==='/kateqoriyalar'){
+    if(pathname!==route){const target=new URL(url);target.pathname=route;return Response.redirect(target.href,301);}
+    const asset=new URL(url);asset.pathname='/mehsul.page';
+    const response=await context.next(new Request(asset,request));if(!response.ok)return response;
+    const catalog=await response.text();
+    const links=catalog.match(/<nav aria-label="Məhsul kateqoriyaları"[^>]*>[\s\S]*?<\/nav>/i)?.[0]||'';
+    const title='Bütün kateqoriyalar | MirPanel';
+    const html=catalog
+      .replace(/<title>[^<]*<\/title>/i,`<title>${title}</title>`)
+      .replace(/<meta name="description"[^>]*>/i,'<meta name="description" content="MirPanel məhsul kateqoriyaları və satışda olan paketlərin başlanğıc qiymətləri.">')
+      .replace(/<link rel="canonical"[^>]*>/i,'<link rel="canonical" href="https://mirpanel.com/kateqoriyalar">')
+      .replace(/<meta name="robots"[^>]*>/i,'<meta name="robots" content="noindex, follow">')
+      .replace(/<meta property="og:(?:title|description|url)"[^>]*>/gi,'')
+      .replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/gi,'')
+      .replace(/<main\b[^>]*>[\s\S]*?<\/main>/i,`<main class="wrap category-directory" data-category-directory><h1>Bütün kateqoriyalar</h1><p data-category-status role="status">Kateqoriyalar yüklənir…</p><div class="category-directory-grid" data-category-cards></div><div hidden>${links}</div></main>`)
+      .replace(/<script src="\/catalog-listing\.js[^"]*"><\/script>/i,'');
+    const headers=new Headers(response.headers);
+    for(const header of ['Content-Length','Content-Encoding','ETag'])headers.delete(header);
+    headers.set('Content-Type','text/html; charset=utf-8');
+    return new Response(withSeoScripts(html),{status:response.status,headers});
   }
 
   const sectionRoute = pathname.match(/^\/(mehsul|haqqimizda|sertler|elaqe)\/?$/);
