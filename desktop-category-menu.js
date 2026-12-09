@@ -47,7 +47,7 @@ export function mountDesktopMenu(header,nav){
  for(const link of nav.querySelectorAll('[data-header-key=home],[data-header-key=products]'))groupLabel(link);
  groupLabel(category);for(const b of [category,apps]){const arrow=icon('chevron');arrow.classList.add('mirpanel-category-arrow');b.append(arrow);b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls','desktopCategoryPanel');}
  const panel=make('section','desktop-category-panel');panel.id='desktopCategoryPanel';panel.setAttribute('aria-label','Məhsul kateqoriyaları');panel.hidden=true;
- const hover=matchMedia('(hover:hover) and (pointer:fine)');
+ const hover=matchMedia('(hover:hover) and (pointer:fine)'),desktop=matchMedia('(min-width:1000px)');
  let current,opener,pinned=false,leaveTimer,revision=0;
  const productsLink=nav.querySelector('[data-header-key=products]');
  if(productsLink)productsLink.after(category);else nav.prepend(category);
@@ -58,6 +58,7 @@ export function mountDesktopMenu(header,nav){
   if(focus)opener?.focus();current=null;pinned=false;
  }
  async function open(type,b,lock){
+  if(!desktop.matches)return;
   clearTimeout(leaveTimer);
   if(current===type&&!panel.hidden){pinned||=lock;return;}
   const turn=++revision;current=type;opener=b;pinned=lock;panel.hidden=false;
@@ -102,6 +103,7 @@ export function mountDesktopMenu(header,nav){
   category.toggleAttribute('data-current-category',location.pathname===categoryPage||location.pathname.startsWith('/kateqoriya/'));
  };
  window.addEventListener('mirpanel:route-leave',()=>close());window.addEventListener('mirpanel:route-change',applyRoute);
+ desktop.addEventListener('change',()=>{if(!desktop.matches)close();});
  applyRoute();
  support.onclick=()=>{close();const toggle=document.getElementById('aiSupportToggle');if(toggle?.getAttribute('aria-expanded')!=='true')toggle?.click();};
 }

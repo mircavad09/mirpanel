@@ -22,18 +22,20 @@ if(live){
  const r=await fetch(origin+'/kateqoriyalar');assert.equal(r.status,200);
  assert.match(await r.text(),/data-category-directory/);
  for(const file of ['desktop-category-menu.js','desktop-header.css','desktop-header.js']){
-  const r=await fetch(origin+'/'+file+'?v=category-directory-2');assert.equal(r.status,200,file);
+  const r=await fetch(origin+'/'+file+'?v=desktop-nav-only-1');assert.equal(r.status,200,file);
   assert.equal((await r.text()).replaceAll('\r\n','\n'),(await fs.readFile(file,'utf8')).replaceAll('\r\n','\n'),file);
  }
 }
 await fs.mkdir(out,{recursive:true});
-for(const [engine,width] of [[chromium,1440],[chromium,1024],[chromium,820],[webkit,390]]){
+for(const [engine,width] of [[chromium,1440],[chromium,1000],[chromium,999],[chromium,390],[webkit,390]].filter(([,width])=>!process.env.MIRPANEL_CATEGORY_WIDTH||width===+process.env.MIRPANEL_CATEGORY_WIDTH)){
  const browser=await engine.launch(engine===chromium?{executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'}:{});
  try{
-  const page=await browser.newPage({viewport:{width,height:width===390?540:960},isMobile:width===390,hasTouch:width===390});
+  const page=await browser.newPage({viewport:{width,height:width===390?844:960},isMobile:width===390,hasTouch:width===390,reducedMotion:'reduce'});
+  page.setDefaultTimeout(15000);
   const mobile=width===390;let observedInventory;
   if(live)page.on('response',async r=>{if(r.url().includes('/api/payments/inventory')&&r.ok())observedInventory=await r.json().catch(()=>null);});
-  else await page.route(origin+'/**',async route=>{
+  else await page.route('**/*',async route=>{
+   if(new URL(route.request().url()).origin!==origin)return route.abort();
    const request=new Request(route.request().url(),{headers:route.request().headers()});
    const response=await onRequest({request,env:{},next:(r=request)=>next(r),waitUntil:()=>{}});
    await route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())});
@@ -43,13 +45,40 @@ for(const [engine,width] of [[chromium,1440],[chromium,1024],[chromium,820],[web
   const underline=async node=>node.locator('.mirpanel-primary-label').evaluate(el=>{const s=getComputedStyle(el,'::after');return [s.backgroundColor,s.height,s.bottom,s.width===getComputedStyle(el).width];});
   const columns=(selector)=>page.locator(selector).evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
   await page.goto(origin+'/',{waitUntil:'domcontentloaded'});
+  if(width<1000){
+   await header.locator('.desktop-category-toggle').waitFor({state:'attached'});
+   await page.locator('link[href*="desktop-header.css?v=desktop-nav-only-1"]').waitFor({state:'attached'});
+   await nav.waitFor({state:'hidden'});
+   await header.locator('.site-header-search:visible').waitFor();
+   const layout=await header.evaluate(n=>{const rect=n.getBoundingClientRect(),search=n.querySelector('.site-header-search').getBoundingClientRect(),below=document.querySelector('#homeQuickLinks').getBoundingClientRect();return {gap:rect.bottom-search.bottom,content:below.top-rect.bottom,border:getComputedStyle(n).borderBottomWidth,row:n.querySelector('.site-header-nav').getBoundingClientRect().height};});
+   assert.equal(layout.row,0);assert.equal(layout.border,'0px');assert(layout.gap>=0&&layout.gap<=18,JSON.stringify(layout));assert(layout.content>=-1&&layout.content<=24,JSON.stringify(layout));
+   assert(await panel.isHidden());
+   if(mobile){
+    const bottom=page.getByRole('navigation',{name:'Aşağı menyu'}),drawer=page.locator('.mm-drawer');
+    await bottom.waitFor();assert.equal(await bottom.locator('a').count(),7);
+    await page.screenshot({path:out+'/'+engine.name()+'-mobile.png'});
+    await page.waitForFunction(()=>document.querySelector('.site-header')?.dataset.mobileDrawerMounted==='true');
+    await header.getByRole('button',{name:'Menyunu aç'}).tap();
+    await drawer.getByRole('link',{name:'Daxil ol / Qeydiyyat'}).waitFor();
+    await drawer.getByRole('button',{name:'Kateqoriyalar'}).click();
+    const first=drawer.locator('.mm-categories a').first();
+    await first.waitFor();
+    const target=await first.getAttribute('href');
+    await page.screenshot({path:out+'/'+engine.name()+'-drawer.png'});
+    await first.click();await page.waitForURL(origin+target,{waitUntil:'commit'});await drawer.waitFor({state:'hidden'});assert(await nav.isHidden());
+    await bottom.getByRole('link',{name:'Ana səhifə'}).click();await page.waitForURL(origin+'/',{waitUntil:'commit'});
+    await bottom.getByRole('link',{name:'Məhsullar'}).click();await page.waitForURL(origin+'/mehsul',{waitUntil:'commit'});
+   }
+   console.log(engine.name(),width,live?'live':'isolated','no top row or divider; mobile navigation preserved');
+   continue;
+  }
   await category.waitFor();
   const home=nav.locator('[data-header-key=home]'),browse=nav.locator('[data-header-key=products]');
   await home.and(nav.locator('[aria-current=page]')).waitFor();
   assert.equal(Math.round((await nav.boundingBox()).height),48);
   assert.deepEqual(await underline(home),['rgb(255, 210, 0)','2px','4px',true]);
   for(const button of [home,browse,category])assert.deepEqual(await button.evaluate(el=>{const s=getComputedStyle(el);return [s.backgroundColor,s.fontSize,s.fontWeight,s.paddingLeft];}),['rgba(0, 0, 0, 0)','14px','600','12px']);
-  if(mobile)await category.tap();else await category.hover();
+  await category.hover();
   await panel.locator('.desktop-category-item').first().waitFor();
   assert.equal(await columns('.desktop-category-grid'),width>=1024?3:width>=768?2:1);
   assert.deepEqual(await underline(category),['rgb(255, 210, 0)','2px','4px',true]);
@@ -58,10 +87,7 @@ for(const [engine,width] of [[chromium,1440],[chromium,1024],[chromium,820],[web
   assert(Math.abs(inner.x-box.x)<1);assert(box.width<=1120);
   const headerBox=await header.boundingBox(),navBox=await nav.boundingBox();assert(navBox.y+navBox.height<=headerBox.y+headerBox.height);assert(box.y>=navBox.y+navBox.height-1);
   assert.equal(await panel.evaluate(el=>getComputedStyle(el).padding),'16px');
-  if(mobile){
-   assert(await panel.evaluate(el=>el.scrollHeight>el.clientHeight));
-   await category.tap();await panel.waitFor({state:'hidden'});
-  }else{
+  {
    await panel.locator('.desktop-category-item').first().hover();
    await page.waitForTimeout(190);assert(await panel.isVisible());
    await page.mouse.move(width-4,350);await panel.waitFor({state:'hidden'});
@@ -71,6 +97,11 @@ for(const [engine,width] of [[chromium,1440],[chromium,1024],[chromium,820],[web
   }
   await category.click();await panel.locator('.desktop-category-item').first().waitFor();
   await page.keyboard.press('Escape');await panel.waitFor({state:'hidden'});
+  if(width===1000){
+   await category.click();await panel.waitFor();await page.mouse.move(995,400);await page.setViewportSize({width:999,height:960});await nav.waitFor({state:'hidden'});
+   await panel.locator('xpath=self::*[@hidden]').waitFor({state:'attached'});
+   await page.setViewportSize({width:1000,height:960});await category.waitFor();assert(await panel.isHidden());
+  }
   await browse.click();await page.waitForURL('**/mehsul');
   await browse.and(nav.locator('[aria-current=page]')).waitFor();
   const productsHeader=await header.boundingBox(),productsNav=await nav.boundingBox();

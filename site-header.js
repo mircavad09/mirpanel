@@ -3,7 +3,7 @@
   if(!window.MirpanelMarketingLoader){window.MirpanelMarketingLoader=true;import('/community-assets/marketing-preferences.js?v=consent-1').then(m=>m.initMarketingPreferences()).catch(()=>{window.MirpanelMarketingLoader=false;});}
   // Desktop header is a shell dependency, independent of account/bottom navigation.
   if(!window.MirpanelDesktopBootstrap){
-    const version='category-directory-2';let pending,attempts=0;
+    const version='desktop-nav-only-1';let pending,attempts=0;
     const start=()=>{
       if(window.MirpanelDesktopHeader?.version===version){window.MirpanelDesktopHeader.refresh();return;}
       if(pending||attempts>=2)return;

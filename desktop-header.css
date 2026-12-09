@@ -89,14 +89,9 @@ html body .site-header.has-desktop-categories .site-header-nav :is([data-header-
  }
 }
 @media(max-width:999px){
- html body #mainHeader.site-header.has-desktop-categories{height:auto;max-height:none}
- html body .site-header.has-desktop-categories .site-header-nav.site-header-nav{display:flex;grid-column:1/-1;grid-row:auto;justify-self:stretch;width:100%;overflow-x:auto;scrollbar-width:none}
-
- .site-header .desktop-category-panel:not([hidden]){max-height:calc(100dvh - 215px - env(safe-area-inset-bottom,0px))}
-}
-@media(max-width:900px){
- html body .site-header.has-desktop-categories .site-header-nav.site-header-nav{margin-inline:-8px;width:calc(100% + 16px)}
- html body .site-header.has-desktop-categories .site-header-nav>:not([data-header-key=home],[data-header-key=products],.desktop-category-toggle){display:none}
+ html body #mainHeader.site-header{border-bottom:0}
+ html body .site-header .site-header-nav.site-header-nav,
+ html body .site-header .desktop-category-panel:not([hidden]){display:none}
 }
 @media(prefers-reduced-motion:reduce){.mirpanel-category-arrow{transition:none!important}}
 .category-directory{width:min(1120px,calc(100% - 32px));box-sizing:border-box;margin:28px auto 48px;font-family:system-ui,sans-serif}
