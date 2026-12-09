@@ -55,7 +55,7 @@ export function mountNetflixAccountRestock(row,{send,afterSave}){
    const draft=drafts.get(r.id);
    name.value=draft?.name??r.name??'';name.maxLength=50;name.autocomplete='off';
    pin.value=draft?.pin??r.pin??'';pin.type='text';pin.maxLength=4;pin.inputMode='numeric';pin.autocomplete='off';pin.spellcheck=false;
-   const editable=['ready','release'].includes(r.state);
+   const editable=['ready','release'].includes(r.state)||r.empty===true;
    name.readOnly=pin.readOnly=!editable&&!r.roomIssue;
    fields.append(field('Otaq adı',name),field('Otaq kodu (PIN)',pin));
    if(editable)roomFields.set(r.id,{name,pin,room:r});

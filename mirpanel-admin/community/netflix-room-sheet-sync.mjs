@@ -5,19 +5,59 @@ import {roomPaidPeriod,shortRoomDate} from './netflix-room-paid-period.mjs';
 import {createHash} from 'node:crypto';
 import {legacyInstalled} from './netflix-room-legacy.mjs';
 import {roomSalesInstalled} from './netflix-room-sale.mjs';
+import {roomStates} from './netflix-room-state.mjs';
 
 import {paidRoomRenewalExists} from './netflix-renewal-sheet.mjs';
 
 const sync='mirpanel_community.netflix_room_sheet_sync';
+// Remove only verified expired assignments. The room stays in review until
+// an administrator closes the old Netflix access and releases it for sale.
+export async function detachExpiredNetflixRooms(pool){
+ const c=await pool.connect();
+ try{
+  await c.query('begin');
+  if(!(await c.query('select pg_try_advisory_xact_lock(714025001) locked')).rows[0].locked||!await roomSalesInstalled(c)){await c.query('commit');return 0;}
+  const hasScheduled=(await c.query("select to_regclass('mirpanel_community.scheduled_renewals') present")).rows[0].present;
+  const candidates=(await c.query(`select r.id from mirpanel_community.netflix_room_units r
+    join mirpanel_community.customer_order_deliveries d on d.id=r.delivery_id
+    where to_jsonb(r)->>'deleted_at' is null and d.delivered_at<clock_timestamp()-interval '25 days'
+    order by d.delivered_at,r.id`)).rows;
+  let changed=0;
+  for(const {id} of candidates){
+   const [room]=await roomStates(c,{roomId:id,lock:true});
+   if(!room?.period?.expiresOn||room.active||room.held||room.synthetic||!room.user_id||!room.member_number||!room.delivery_id)continue;
+   const source=room.historical_source_id||room.delivery_id;
+   const open=(await c.query(`select 1 from mirpanel_community.subscription_renewals v
+     left join public.payment_orders o on o.id=v.order_id
+     join mirpanel_community.shop_checkouts g on g.id=v.checkout_id
+     where v.source_id=$1 and v.expires_on is null and (g.state='reserved' and g.expires_at>clock_timestamp() or
+       g.state='submitted' and o.status not in ('cancelled','canceled','rejected','failed','expired','refunded','returned'))
+     union all
+     select 1 from mirpanel_community.shop_lines l join mirpanel_community.shop_checkouts g on g.id=l.checkout_id
+     left join public.payment_orders o on o.id=g.order_id
+     where (l.snapshot->'renewal'->>'id'=$1::text or l.snapshot->'renewal'->>'roomId'=$2)
+     and (g.state='reserved' and g.expires_at>clock_timestamp() or g.mode='epoint' and g.state='submitted' and o.payment_confirmed is false
+       and o.status not in ('cancelled','canceled','rejected','failed','expired','refunded','returned'))
+     ${hasScheduled?"union all select 1 from mirpanel_community.scheduled_renewals where source_id=$1 and state not in ('cancelled','delivered')":''} limit 1`,[source,id])).rowCount;
+   if(open)continue;
+   await c.query(`insert into mirpanel_community.netflix_room_assignment_history(id,room_id,delivery_id,actor,ends_on)
+    values(gen_random_uuid(),$1,$2,'system:expired-netflix',$3)`,[id,room.delivery_id,room.period.expiresOn]);
+   await c.query(`update mirpanel_community.netflix_room_units set delivery_id=null,sale_reservation_id=null,availability='review' where id=$1`,[id]);
+   if(++changed>=15)break;
+  }
+  await c.query('commit');return changed;
+ }catch(error){await c.query('rollback');throw error;}finally{c.release();}
+}
 export function roomSheetState(room){
  const historicalEnd=safeCalendarDate(room.historical_paid_until);
- const renewed=!!historicalEnd||(room.renewals||[]).some(event=>event.confirmed&&event.orderId);
+ const renewed=!!historicalEnd||!!room.restock_previous_cipher||(room.renewals||[]).some(event=>event.confirmed&&event.orderId);
  const linked=!!room.legacy_assignment_id||!!room.legacy_paid_until;
  const delivered=!!room.delivery_id&&room.purchase_paid===true;
  const end=safeCalendarDate(room.stock_end)||safeCalendarDate(room.group_end)||null;
  let status=linked||delivered?(renewed?renewedRoomStatus:soldRoomStatus):
   room.synthetic?'Sınaq — satışdan kənar':room.held?'Rezerv edilib':
   !room.delivery_id&&(room.sale_managed?room.sellable:room.availability==='available')?'✕ Satılmayıb':'Yoxlama tələb olunur';
+ if(room.release_id&&!linked&&!delivered&&room.availability==='review')status='';
  const period=linked||historicalEnd?{expiresOn:historicalEnd||safeCalendarDate(room.legacy_paid_until)}:delivered?roomPaidPeriod(room):null;
  if(period?.expiresOn)status+='\nÖdənilmiş müddətin sonu: '+shortRoomDate(period.expiresOn);
  if(!end)status+='\nHesabın bitmə tarixi yoxlanılır';
@@ -50,7 +90,9 @@ export async function syncRoomSheetBatch(pool,security,target,client,cursor=null
     case when s.target=$1 then s.retry_at>clock_timestamp() else false end deferred,
     ${history?'released.id release_id,released.previous_member,released.previous_cipher,released.delivery_id previous_delivery_id,':''}
     ${paidRoomRenewalExists(legacy?'coalesce(r.delivery_id,a.id)':'r.delivery_id',legacy?'coalesce(a.user_id,l.user_id)':'l.user_id')} preserve_renewal,
-    coalesce(renewals.events,'[]') renewals
+    coalesce(renewals.events,'[]') renewals,restocked.previous_cipher restock_previous_cipher,
+    (select a.metadata->'sheetPrevious'->>r.id::text from public.payment_audit_log a
+      where a.action='netflix.account_restock_confirmed' and a.metadata->'sheetPrevious' ? r.id::text order by a.id desc limit 1) edited_previous_cipher
    from mirpanel_community.netflix_room_units r
    join mirpanel_community.netflix_room_groups g on g.id=r.group_id
    left join ${sync} s on s.room_id=r.id
@@ -66,7 +108,7 @@ export async function syncRoomSheetBatch(pool,security,target,client,cursor=null
     join mirpanel_community.customer_order_deliveries old_delivery on old_delivery.id=h.delivery_id
     join mirpanel_community.community_order_owners old_owner on old_owner.order_id=old_delivery.order_id
     join mirpanel_community.community_member_numbers prev on prev.user_id=old_owner.user_id
-    where h.room_id=r.id and h.actor not like 'supplier:%'
+    where h.room_id=r.id and r.delivery_id is null and h.actor not like 'supplier:%'
     order by h.created_at desc,h.id desc limit 1
    ) released on true`:''}
    left join lateral (
@@ -79,6 +121,18 @@ export async function syncRoomSheetBatch(pool,security,target,client,cursor=null
      and ro.status not in ('cancelled','rejected','expired')
      and (ro.payment_confirmed or ro.status in ('approved','completed'))
    ) renewals on true
+   left join lateral (
+    select item->>'restockPreviousRoomCipher' previous_cipher
+    from mirpanel_community.subscription_renewals v
+    join public.payment_orders p on p.id=v.order_id
+    cross join lateral (select p.checkout_snapshot->'items'->v.line_index item) payload
+    where v.user_id=l.user_id and v.expires_on is not null and p.payment_confirmed
+     and v.source_id=coalesce(nullif(o.checkout_snapshot->'items'->d.line_index->>'restockHistoricalSourceId','')::uuid,r.delivery_id)
+     and p.status not in ('cancelled','canceled','rejected','expired','returned','refunded','failed')
+     and to_jsonb(p)->>'fulfillment_cancellation' is null and item->>'renewalRoomId'=r.id::text
+     and item->>'restockPreviousRoomCipher' is not null
+    order by v.expires_on desc,p.created_at desc limit 1
+   ) restocked on true
    where to_jsonb(r)->>'deleted_at' is null and (s.room_id is null or $2::uuid is null or (r.group_id,r.room_key,r.id)>($2,$3,$4::uuid))
    order by (s.room_id is not null),r.group_id,r.room_key,r.id limit 25 for share of r,g`,[target,...(cursor??[null,null,null])]);
   const position=room=>[room.group_id,room.room_key,room.id];
@@ -101,7 +155,10 @@ export async function syncRoomSheetBatch(pool,security,target,client,cursor=null
      const previous=JSON.parse(security.decryptSecret(room.previous_cipher));
      if(previous.id===room.previous_delivery_id)previousRoom={email:previous.email,roomName:previous.roomName,roomCode:previous.roomCode};
     }
-    const writeResult=await sheet.upsert([member,room.room_name+' · '+pin.pin,account.email,account.password,end,status,room.id,room.group_id],{preserveRenewal:room.preserve_renewal===true,release:room.release_id?{roomId:room.id,eventId:room.release_id,previousMember:room.previous_member,previousRoom}:null});
+    const previousIdentity=room.restock_previous_cipher?{...JSON.parse(security.decryptSecret(room.restock_previous_cipher)),memberNumber:member}:
+     room.edited_previous_cipher?JSON.parse(security.decryptSecret(room.edited_previous_cipher)):null;
+    const writeResult=await sheet.upsert([member,room.room_name+' · '+pin.pin,account.email,account.password,end,status,room.id,room.group_id],
+     {preserveRenewal:!previousIdentity&&room.preserve_renewal===true,previousIdentity,release:room.release_id?{roomId:room.id,eventId:room.release_id,previousMember:room.previous_member,previousRoom}:null});
     if(writeResult?.dateKnown)delete checkpoint.warning;
     await c.query(`insert into ${sync}(room_id,target,sent,retry_at) values($1,$2,$3,clock_timestamp()+interval '15 minutes')
      on conflict(room_id) do update set target=excluded.target,sent=excluded.sent,retry_at=excluded.retry_at,failures=0`,

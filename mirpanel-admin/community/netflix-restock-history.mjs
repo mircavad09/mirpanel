@@ -2,11 +2,13 @@ import {createHmac} from 'node:crypto';
 import {bakuDate} from '../payment-order-lifecycle.mjs';
 import {roomPaidPeriod} from './netflix-room-paid-period.mjs';
 import {roomIdentityMatches,roomSheetClient} from './netflix-room-sheet-client.mjs';
+import {roomDateCell} from './netflix-room-sheet-style.mjs';
 
 const schema='mirpanel_community.';
 const normalize=value=>String(value??'').trim().normalize('NFC').toLowerCase();
 const validEmail=value=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 const fail=(status,message)=>Object.assign(Error(message),{status});
+const sheetDate=value=>{const serial=roomDateCell(value)?.userEnteredValue.numberValue;return serial==null?null:new Date(Date.UTC(1899,11,30)+serial*86400000).toISOString().slice(0,10);};
 let reader,cached,pending;
 
 export async function restockSheetRows({fresh=false}={}){
@@ -34,8 +36,9 @@ export function sheetRooms(rows,email){
   const name=(fields?.[1]??raw.replace(/\s*[·•|:–—-]\s*.*$/u,'')).trim();
   const issue=!name||name.length>50||/[\x00-\x1f\x7f]/.test(name)?'Otaq adı tapılmadı.':
    !fields?'PIN 4 rəqəm olmalıdır.':customer&&!/^\d{1,12}$/.test(customer)?'Müştəri ID-si dəqiqləşdirilməlidir.':null;
-  return {number:i+1,row:[customer,fields?name+' · '+fields[2]:raw,row[2]],memberNumber:/^[1-9]\d{0,11}$/.test(customer)?customer:null,
-   name:name.length<=50?name:'',pin:fields?.[2]??'',issue};
+  const status=String(row[5]??'').trim(),blank=(!customer||customer==='0')&&(!status||/^(?:✕\s*)?Satılmayıb$/iu.test(status));
+  return {number:Number(/^(?:(?:otaq|profil)\s+)?([1-5])$/iu.exec(name)?.[1])||i+1,row:[customer,fields?name+' · '+fields[2]:raw,row[2]],memberNumber:/^[1-9]\d{0,11}$/.test(customer)?customer:null,
+   name:name.length<=50?name:'',pin:fields?.[2]??'',issue,blank,stockEnd:sheetDate(row[4]),roomId:row[6],groupId:row[7]};
  });
  for(const room of rooms)if(room.name&&rooms.some(other=>other!==room&&normalize(other.name)===normalize(room.name)))room.issue='Cədvəldə eyni adlı otaq təkrarlanır.';
  return rooms;
@@ -67,7 +70,7 @@ export async function historicalRestock(c,security,secret,email,key,rows){
  const members=sheet.map(r=>r.memberNumber).filter(Boolean);
  // Match the owner's saved delivery. Sheets contributes a candidate and a display
  // position. It contributes neither payment confirmation nor an expiry date.
- const {rows:deliveries}=await c.query(`select d.id delivery_id,d.message_cipher,d.order_id,d.line_index,d.delivered_at,
+ const {rows:deliveries}=members.length?await c.query(`select d.id delivery_id,d.message_cipher,d.order_id,d.line_index,d.delivered_at,
   o.order_code::text,o.checkout_snapshot,o.product_id,o.duration_months,o.plan_name,n.member_number::text,u.user_id,
   case when coalesce(o.quantity,1)=1 and (jsonb_typeof(o.checkout_snapshot->'items') is distinct from 'array' or jsonb_array_length(o.checkout_snapshot->'items')=1)
    then o.service_expires_on::text end saved_paid_until,
@@ -93,7 +96,7 @@ export async function historicalRestock(c,security,secret,email,key,rows){
   where n.member_number::text=any($1::text[]) and (o.payment_confirmed or o.status in ('approved','completed'))
   and o.status not in ('cancelled','rejected','expired','refunded','returned') and to_jsonb(o)->>'fulfillment_cancellation' is null
   and coalesce(o.checkout_snapshot->'items'->d.line_index->>'productId',o.product_id)='netflix'
-  order by d.id for share of o,d`,[members]);
+  order by d.id for share of o,d`,[members]):{rows:[]};
  const credentials=deliveries.flatMap(d=>{
   let saved;
   try{saved=JSON.parse(security.decryptSecret(d.message_cipher));}catch{return [];}
@@ -112,7 +115,7 @@ export async function historicalRestock(c,security,secret,email,key,rows){
  // Older subscriptions use the completed original order ID itself as their
  // source when there is no separate delivery. Require the persisted owner,
  // source, order number, expiry and exact room identity, not a recent purchase.
- const legacy=(await c.query(`select old.id source_order_id,old.order_code::text,old.checkout_snapshot,
+ const legacy=members.length?(await c.query(`select old.id source_order_id,old.order_code::text,old.checkout_snapshot,
    v.base_expires_on::text paid_until,n.member_number::text,n.user_id,person.name customer_name,
    line.item->>'detailsCipher' renewal_cipher,renewal.id renewal_id,renewal.order_code::text renewal_code
   from ${schema}community_member_numbers n
@@ -135,7 +138,7 @@ export async function historicalRestock(c,security,secret,email,key,rows){
    and line.item->>'productId'='netflix' and line.item->>'renewalKind'='existing'
    and line.item->>'renewalSourceId'=old.id::text and line.item->>'renewalOrderCode'=old.order_code::text
    and coalesce(line.item->>'renewalSourceLine','1')='1' and coalesce(line.item->>'renewalSourceUnit','1')='1'
-  order by old.id,renewal.id for share of old`,[members])).rows;
+  order by old.id,renewal.id for share of old`,[members])).rows:[];
  const today=bakuDate();
  const states=sheet.map(row=>{
   const matches=row.issue?[]:credentials.filter(d=>d.member_number===row.memberNumber&&[d.saved,...d.renewedRooms].some(identity=>roomIdentityMatches(row.row,identity)));
@@ -155,14 +158,15 @@ export async function historicalRestock(c,security,secret,email,key,rows){
   const savedEnd=found?.paid_until||found?.saved_paid_until;
   const period=found&&(/^\d{4}-\d{2}-\d{2}$/.test(savedEnd||'')?{expiresOn:savedEnd}:roomPaidPeriod(found));
   if(period&&found.renewed_until>period.expiresOn)period.expiresOn=found.renewed_until;
-  const reason=row.issue||(matches.length>1||prior.length>1?'Otaq və müştəriyə bir neçə əvvəlki sifariş və ya yeniləmə uyğundur.':
+  const reason=row.issue||(row.blank&&(row.roomId||row.groupId)?'Cədvəldəki stok identifikatoru sistemdəki hesaba uyğun gəlmir.':
+   row.blank?null:matches.length>1||prior.length>1?'Otaq və müştəriyə bir neçə əvvəlki sifariş və ya yeniləmə uyğundur.':
    !found?'Bu otaq üçün sifariş, müştəri və otaq əlaqəsi təsdiqlənmədi.':
    found?.already_linked||found?.previously_released?'Əvvəlki təhvil artıq başqa stok əməliyyatına bağlıdır.':
    found&&!period?'Əvvəlki ödənilmiş müddət təsdiqlənmədi.':null);
-  return {...found,id:historicalRoomId(secret,email,row.issue?'#review:'+row.number:row.name),group_id:accountId,
+  return {...found,id:historicalRoomId(secret,email,row.issue?'#review:'+row.number:row.blank?'#slot:'+row.number:row.name),group_id:accountId,
    account_key:key,room_name:row.name,room_key:normalize(row.name),sheetPin:row.pin,sheetNumber:row.number,
    member_number:row.memberNumber,today,period,active:!!period&&today<=period.expiresOn,
-   blockedHistory:reason,roomIssue:row.issue,availability:'review'};
+   blockedHistory:reason,roomIssue:row.issue,availability:'review',sheetBlank:row.blank,stock_end:row.stockEnd};
  });
  const source=r=>r.delivery_id||r.source_order_id;
  const repeated=new Set(states.filter((r,i)=>source(r)&&states.some((other,j)=>i!==j&&source(r)===source(other))).map(source));

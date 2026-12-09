@@ -1,7 +1,7 @@
 import {renewedRoomStatus,soldRoomStatus} from './netflix-room-sheet-style.mjs';
 import {sheetReason,sheetIssue,retryableSheetReason} from './netflix-sheet-errors.mjs';
 import {roomSheetClient} from './netflix-room-sheet-client.mjs';
-import {syncRoomSheetBatch} from './netflix-room-sheet-sync.mjs';
+import {detachExpiredNetflixRooms,syncRoomSheetBatch} from './netflix-room-sheet-sync.mjs';
 
 import {ensureRenewalSheetSync,paidRoomRenewalExists,renewalSheetIssues,writeNextRenewalRoom} from './netflix-renewal-sheet.mjs';
 
@@ -140,7 +140,7 @@ export function startSheetCustomerIdSync(pool,security,env){
  if(running.get(pool)===target)return;
  const client=roomSheetClient(target,JSON.parse(env.NETFLIX_ROOM_SHEET_SERVICE_ACCOUNT||'{}'),env.NETFLIX_ROOM_SHEET_OWNER_EMAIL);
  running.set(pool,target);
- let cursor=null,backfilled=false,renewalReady=false;
+ let cursor=null,backfilled=false,renewalReady=false,expiryCheck=0;
  async function tick(){
   try{
    try{
@@ -149,6 +149,10 @@ export function startSheetCustomerIdSync(pool,security,env){
    }catch{console.warn('NETFLIX_RENEWAL_SHEET_UNAVAILABLE');}
    if(!backfilled){await reconcileSheetDeliveryQueue(pool);backfilled=true;}
    for(let i=0;i<5&&await writeNextSheetCustomerId(pool,security,client);i++);
+   if(Date.now()>=expiryCheck){
+    try{await detachExpiredNetflixRooms(pool);}catch{console.warn('NETFLIX_ROOM_EXPIRY_CHECK_UNAVAILABLE');}
+    expiryCheck=Date.now()+300000;
+   }
    if((await pool.query("select to_regclass('mirpanel_community.netflix_room_sheet_sync') present")).rows[0].present)
     cursor=await syncRoomSheetBatch(pool,security,target,client,cursor);
   }

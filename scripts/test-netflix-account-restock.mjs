@@ -11,6 +11,8 @@ import {sheetRooms} from '../mirpanel-admin/community/netflix-restock-history.mj
 import {netflixAccountRestock} from '../mirpanel-admin/community/netflix-account-restock.mjs';
 import {saveProductMessage} from '../mirpanel-admin/community/ready-stock-product-messages.mjs';
 import {roomStates} from '../mirpanel-admin/community/netflix-room-state.mjs';
+import {detachExpiredNetflixRooms} from '../mirpanel-admin/community/netflix-room-sheet-sync.mjs';
+import {protectedRoomUpsert,sheetHeaders} from '../mirpanel-admin/community/netflix-room-sheet-client.mjs';
 import {ownerCodes, createCustomerOrderMailer} from '../mirpanel-admin/community/order-delivery.mjs';
 import {chromium,webkit} from 'file:///C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
 
@@ -40,6 +42,19 @@ try{
  const fBuy=async (who,item=q,key=who.user.repeat(64))=>shop.checkout(who,key,{mode:'wallet',consentAccepted:true,requestId:id(),items:[{...item,termsVersion:item.termsVersion||(await shop.quote(who,[item],key)).items[0].termsVersion}]});
  await fBuy(a,{...q,quantity:3});await fBuy(b,{...q,quantity:2});
  const lookup=async(e=email,options={})=>run({action:'preview',email:e,...options});
+ const emptyEmail='empty-five@example.test';
+ const emptySheet=[5,3,1,2,4].map((n,i)=>[i%2?'0':'',n+' 0012',emptyEmail,'',day(30),'']);
+ const emptyRun=data=>netflixAccountRestock(pool,security,secret,'owner',{email:emptyEmail,...data},async()=>emptySheet);
+ const emptyPreview=await emptyRun({action:'preview'});
+ assert.equal(emptyPreview.completeNumbers,true);
+ assert.deepEqual(emptyPreview.rooms.map(r=>r.number).sort(),[1,2,3,4,5]);
+ assert(emptyPreview.rooms.every(r=>r.state==='ready'&&r.customer===null&&r.renewal===null));
+ const emptyCommand={action:'confirm',accountId:emptyPreview.accountId,revision:emptyPreview.revision,requestId:id(),password,passwordVerified:true};
+ const emptyResult=await emptyRun(emptyCommand);
+ assert.equal(emptyResult.sellable,5);assert.equal(emptyResult.renewed,0);assert.equal((await emptyRun(emptyCommand)).replayed,true);
+ assert.equal((await roomStates(pool,{groupId:emptyPreview.accountId})).length,5);
+ console.log('PASS five ownerless Sheet rooms: stable numbering, five sellable, zero deliveries and replay safe');
+ await pool.query("update netflix_room_units set availability='review' where group_id=$1",[emptyPreview.accountId]);
  const initial=await lookup();assert.equal(initial.rooms.length,5);assert.equal(initial.password,oldPassword);assert(initial.rooms.every(r=>r.state==='blocked'),JSON.stringify(initial.rooms.map(({number,state,reason})=>[number,state,reason])));
  await add(other,['1']);
  const otherPreview=await lookup(other);assert.equal(otherPreview.rooms.length,1);assert.notEqual(initial.accountId,otherPreview.accountId);
@@ -50,19 +65,20 @@ try{
  assert.equal(new Set(split.rooms.map(r=>r.groupId)).size,5);
  assert.deepEqual(split.rooms.map(r=>r.number).sort(),[1,2,3,4,5]);
  const roomList=await roomStates(pool,{groupId:initial.accountId}),originals=new Map(roomList.map(r=>[r.room_name,r]));
- const renew=async(n,pending=false)=>{
+ const renew=async(n,pending=false,changed=null)=>{
   const room=originals.get(n),who={user:room.user_id},key=who.user.repeat(64);
   const source=(await shop.subscriptions(who)).subscriptions.find(x=>x.id===room.delivery_id);
   assert.ok(source);
   const next=await shop.renewal(who,{action:'existing-quote',sourceId:source.id,productId:'netflix',expiresOn:source.expiresOn,planIndex:0});
-  const draft=await shop.saveDraft(who,key,{id:id(),productId:'netflix',planIndex:0,values:{roomName:n,roomCode:'0012'},termsVersion:next.termsVersion,renewalId:source.id,renewalExpiresOn:source.expiresOn,renewalKind:'existing'});
+  const draft=await shop.saveDraft(who,key,{id:id(),productId:'netflix',planIndex:0,values:changed||{roomName:n,roomCode:'0012'},termsVersion:next.termsVersion,renewalId:source.id,renewalExpiresOn:source.expiresOn,renewalKind:'existing'});
   const item={...q,draftId:draft.draftId,lineId:draft.lineId,termsVersion:draft.termsVersion};
   return pending?shop.checkout(who,key,{mode:'epoint',epointMethod:'card',consentAccepted:true,requestId:id(),expectedTotalCents:599,items:[item]}):fBuy(who,item);
  };
- const renewals=[await renew('2'),await renew('5'),await renew('3',true)];
+ const renewals=[await renew('2',false,{roomName:'Yeni profil',roomCode:'0412'}),await renew('5'),await renew('3',true)];
  await pool.query("update customer_order_deliveries set delivered_at=clock_timestamp()-interval '55 days' where id=any($1::uuid[])",[roomList.filter(r=>r.room_name!=='1').map(r=>r.delivery_id)]);
  const guards=await lookup();assert.equal(guards.rooms.find(r=>r.number===1).displayState,'sold');assert.equal(guards.rooms.find(r=>r.number===3).displayState,'pending');
  assert.deepEqual(guards.rooms.filter(r=>r.state==='renew').map(r=>r.number),[2,5]);assert.equal(guards.rooms.find(r=>r.number===1).state,'blocked');assert.match(guards.rooms.find(r=>r.number===3).reason,/Bank/);
+ assert.deepEqual(guards.rooms.filter(r=>r.state==='renew').map(r=>[r.name,r.pin]),[['Yeni profil','0412'],['5','0012']]);
  assert.ok(!guards.rooms.filter(r=>[1,3].includes(r.number)).some(r=>r.state==='ready'||r.state==='release'));
  assert.ok(!guards.rooms.filter(r=>[2,5].includes(r.number)).some(r=>r.state==='ready'||r.state==='release'));
 
@@ -92,7 +108,8 @@ try{
   assert.equal(d.length,1);
   assert.equal((await roomStates(pool,{roomId:original.id}))[0].delivery_id,original.delivery_id);
   const available=await credentials.codes({user:original.user_id},d[0].id);
-  assert.equal(available.password,password);assert.equal(available.netflixRoom.code,'0012');
+  assert.equal(available.password,password);assert.equal(available.netflixRoom.code,i?'0012':'0412');
+  assert.equal(available.netflixRoom.name,i?'5':'Yeni profil');
  }
  assert.equal((await credentials.codes({user:originals.get('1').user_id},originals.get('1').delivery_id)).password,password);
  assert.equal(security.decryptSecret((await pool.query('select account_cipher from netflix_room_groups where id=$1',[otherPreview.accountId])).rows[0].account_cipher).includes(password),false);
@@ -110,6 +127,10 @@ try{
  await pool.query("update customer_order_mail set state='accepted',provider_id='synthetic' where not(order_id=any($1::uuid[]) and delivery_id is not null)",[renewals.slice(0,2).map(o=>o.orderId)]);
  const mails=[];const worker=createCustomerOrderMailer(pool,async(_,message)=>{mails.push(message);return {id:id()};},'https://mirpanel.com');await worker.wake();await worker.wake();
  assert.equal(mails.length,2);assert(mails.every(m=>m.subject.includes('Netflix giriş məlumatlarınız yeniləndi')&&/order=/.test(m.textBody)&&!/0012|synthetic-replacement/.test(m.textBody)));
+ const sheetUpdate=protectedRoomUpsert([sheetHeaders,['341','2 · 0012',email,'','', '✓ Satılıb']],
+  ['341','Yeni profil · 0412',email,password,day(90),'✅ Satılıb',originals.get('2').id,initial.accountId],
+  {previousIdentity:{roomName:'2',roomCode:'0012',memberNumber:'341'}});
+ assert.equal(sheetUpdate.rowIndex,1);assert.equal(sheetUpdate.values[1],'Yeni profil · 0412');assert.match(sheetUpdate.values[5],/✅ Satılıb/);
  console.log('PASS database: two same-room renewals, active owner receives new credential, two releases, bank-pending held, account isolation, parallel replay, no extra financial record, exactly two secret-free mail jobs');
 
  // Reproduce an older delivery that exists in customer orders and Sheets
@@ -137,7 +158,7 @@ try{
  const review=await previewHistory(incomplete);
  assert.equal(review.found,true);
  assert.deepEqual(review.rooms.slice(0,3).map(r=>[r.name,r.pin]),[['Mövcud otaq','0012'],['','0012'],['Otaq','']]);
- assert.match(review.rooms.slice(0,3).map(r=>r.reason).join(' '),/əlaqəsi təsdiqlənmədi.*Otaq adı tapılmadı.*PIN 4 rəqəm olmalıdır/);
+ assert.match(review.rooms.slice(0,3).map(r=>r.reason).join(' '),/Boş otaq.*Otaq adı tapılmadı.*PIN 4 rəqəm olmalıdır/);
  const activeHistory=await previewHistory();
  await assert.rejects(useHistory({action:'confirm',accountId:activeHistory.accountId,requestId:id(),revision:activeHistory.revision,password,passwordVerified:true},incomplete),{status:409});
  assert.equal(activeHistory.historical,true);assert.equal(activeHistory.password,oldPassword);
@@ -192,6 +213,14 @@ try{
  }
  assert.equal((await pool.query('select 1 from customer_order_deliveries where order_id=$1',[legacyOriginal])).rowCount,0);
  assert.equal((await pool.query('select count(*)::int n from customer_order_mail where order_id=any($1::uuid[]) and delivery_id is not null',[legacyRenewals.slice(0,2).map(r=>r.orderId)])).rows[0].n,2);
+ const expiring=originals.get('1');
+ await pool.query("update customer_order_deliveries set delivered_at=clock_timestamp()-interval '55 days' where id=$1",[expiring.delivery_id]);
+ assert.ok(await detachExpiredNetflixRooms(pool)>0);
+ const [detached]=await roomStates(pool,{roomId:expiring.id});
+ assert.equal(detached.delivery_id,null);assert.equal(detached.sellable,false);
+ assert.equal((await pool.query('select 1 from customer_order_deliveries where id=$1',[expiring.delivery_id])).rowCount,1);
+ const release=(await lookup()).rooms.find(r=>r.id===expiring.id);
+ assert.equal(release.state,'release');
  console.log('PASS Sheets history: labeled manual delivery and completed order without a delivery; two renewed, one mismatched room held, no duplicate delivery or notification');
 }finally{await f.close();}
 
