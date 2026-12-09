@@ -122,22 +122,22 @@
       <div class="product-page-similar-category">subscriptions</div>
       <div class="product-page-similar-price">5.99 ₼</div>
     </a><a class="product-page-similar-card" href="/mehsul/spotify-premium" aria-label="Spotify Premium (Öz hesabınız) — 5.49 ₼" title="Spotify Premium (Öz hesabınız)">
-      <img src="/uploads/products/spotify-1792446476574-ac5a1948.png?v=1792446476574" class="product-page-similar-image" alt="Spotify Premium — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
+      <img src="/uploads/products/spotify-1796818597320-8b3d8e90.png?v=1796818597320" class="product-page-similar-image" alt="Spotify Premium — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
       <div class="product-page-similar-title" title="Spotify Premium (Öz hesabınız)">Spotify Premium (Öz hesabınız)</div>
       <div class="product-page-similar-category">subscriptions</div>
       <div class="product-page-similar-price">5.49 ₼</div>
     </a><a class="product-page-similar-card" href="/mehsul/youtube-premium" aria-label="YouTube Premium (Öz hesabınız) — 5.99 ₼" title="YouTube Premium (Öz hesabınız)">
-      <img src="/uploads/products/youtube-1792448135653-d84f34dc.png?v=1792448135653" class="product-page-similar-image" alt="YouTube Premium — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
+      <img src="/uploads/products/youtube-1796818642585-24326914.png?v=1796818642585" class="product-page-similar-image" alt="YouTube Premium — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
       <div class="product-page-similar-title" title="YouTube Premium (Öz hesabınız)">YouTube Premium (Öz hesabınız)</div>
       <div class="product-page-similar-category">subscriptions</div>
       <div class="product-page-similar-price">5.99 ₼</div>
     </a><a class="product-page-similar-card" href="/mehsul/netflix-umumi" aria-label="Netflix Ümumi — 3.99 ₼" title="Netflix Ümumi">
-      <img src="/uploads/products/netflix_umumi-1792446909068-646ca735.png?v=1792446909068" class="product-page-similar-image" alt="Netflix Ümumi — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
+      <img src="/uploads/products/netflix_umumi-1796818862792-32874cf9.png?v=1796818862792" class="product-page-similar-image" alt="Netflix Ümumi — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
       <div class="product-page-similar-title" title="Netflix Ümumi">Netflix Ümumi</div>
       <div class="product-page-similar-category">subscriptions</div>
       <div class="product-page-similar-price">3.99 ₼</div>
     </a><a class="product-page-similar-card" href="/mehsul/surfshark-vpn" aria-label="Surfshark VPN — 4.99 ₼" title="Surfshark VPN">
-      <img src="/uploads/products/surfshark-1792448333121-dcfb98b1.png?v=1792448333121" class="product-page-similar-image" alt="Surfshark VPN — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
+      <img src="/uploads/products/surfshark-1796818899891-49adec98.png?v=1796818899891" class="product-page-similar-image" alt="Surfshark VPN — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
       <div class="product-page-similar-title" title="Surfshark VPN">Surfshark VPN</div>
       <div class="product-page-similar-category">subscriptions</div>
       <div class="product-page-similar-price">4.99 ₼</div>
@@ -157,7 +157,7 @@
       <div class="product-page-similar-category">design</div>
       <div class="product-page-similar-price">4.99 ₼</div>
     </a><a class="product-page-similar-card" href="/mehsul/chatgpt-plus" aria-label="ChatGPT Plus (Hazır Şəxsi hesab) — 16.75 ₼" title="ChatGPT Plus (Hazır Şəxsi hesab)">
-      <img src="/uploads/products/chatgpt-1792447571091-e78cfb71.png?v=1792447571091" class="product-page-similar-image" alt="ChatGPT Plus şəxsi hesab — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
+      <img src="/uploads/products/chatgpt-1796818618395-213a674c.png?v=1796818618395" class="product-page-similar-image" alt="ChatGPT Plus şəxsi hesab — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
       <div class="product-page-similar-title" title="ChatGPT Plus (Hazır Şəxsi hesab)">ChatGPT Plus (Hazır Şəxsi hesab)</div>
       <div class="product-page-similar-category">ai</div>
       <div class="product-page-similar-price">16.75 ₼</div>
@@ -223,7 +223,7 @@
   </div>
 
   <script src="/display-labels.js?v=20261021"></script>
-  <script src="/app.js?v=image-alt-20261117-ea1fde66da58169e"></script>
+  <script src="/app.js?v=image-alt-20261117-8af9944eb6a931bf"></script>
   <script src="/payment-flow.js?v=order-delivery-20261108"></script>
   <script src="/order-confirmation.js?v=phone-20261203"></script>
   <script src="/stock-display-fix.js?v=availability-20261203"></script>
