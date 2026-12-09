@@ -104,6 +104,13 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch){
    i===1&&values[i]?.userEnteredValue?.numberValue!==undefined?values[i].formattedValue:enteredCell(values[i],i!==1&&i!==2)));
  }
  return {
+ async restockRows(){
+  const {metadata,sheetId,stockSheet}=await stockDestination();
+  const rows=await readStockRows(sheetId,stockSheet,'C');
+  if(metadata.properties?.title!==sheetTitle||JSON.stringify(rows[0])!==JSON.stringify(sheetHeaders.slice(0,3)))
+   throw Error('ROOM_SHEET_HEADERS');
+  return rows.slice(1);
+ },
  async prepareCustomerNameColumn(){
   const {metadata,stockSheet,sheetId,range}=await stockDestination();
   const headers=(await request(range('A1:I1'))).values?.[0]||[];
@@ -353,12 +360,13 @@ export function protectedRoomUpsert(rows,incoming,{release=null,preserveRenewal=
  const value=[...incoming],parsed=String(value[1]).match(/^(.+) · (\d{4})$/u);
  if(!parsed)throw Error('ROOM_SHEET_DATA');
  const identity={email:value[2],roomName:parsed[1],roomCode:parsed[2]};
- const matches=preserveRenewal?renewalOwnerRows(rows,{...identity,roomId:value[6],groupId:value[7],memberNumber:value[0]}):
-  rows.flatMap((row,i)=>i>0&&roomIdentityMatches(row,identity)?[i]:[]);
- const keyed=locateRoomRow(rows.slice(1).map(row=>[row[6]]),value[6]);
- if(matches.length>1&&(!preserveRenewal||keyed===null))throw Error('ROOM_SHEET_DUPLICATE');
  const mayRelease=old=>old&&release?.roomId===value[6]&&/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(release.eventId??'')&&
   String(release.previousMember)===String(old[0])&&matchText(old[2])===matchText(value[2])&&(!old[7]||old[7]===value[7]);
+ const previousMatches=row=>mayRelease(row)&&release.previousRoom&&roomIdentityMatches(row,release.previousRoom);
+ const matches=preserveRenewal?renewalOwnerRows(rows,{...identity,roomId:value[6],groupId:value[7],memberNumber:value[0]}):
+  rows.flatMap((row,i)=>i>0&&(roomIdentityMatches(row,identity)||previousMatches(row))?[i]:[]);
+ const keyed=locateRoomRow(rows.slice(1).map(row=>[row[6]]),value[6]);
+ if(matches.length>1&&(!preserveRenewal||keyed===null))throw Error('ROOM_SHEET_DUPLICATE');
  if(keyed!==null&&!(preserveRenewal?matches.includes(keyed):roomIdentityMatches(rows[keyed],identity)||mayRelease(rows[keyed])))throw Error('ROOM_SHEET_IDENTITY_CONFLICT');
  const rowIndex=keyed??matches[0]??null;
  if(rowIndex===null&&(value[0]!==''||preserveRenewal))throw Error('ROOM_SHEET_MISSING');

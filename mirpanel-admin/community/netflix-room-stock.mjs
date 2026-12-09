@@ -2,6 +2,7 @@ import {roomStates,roomStateLabels} from './netflix-room-state.mjs';
 import {roomSalesInstalled} from './netflix-room-sale.mjs';
 import crypto from 'node:crypto';
 import {bakuDate} from '../payment-order-lifecycle.mjs';
+import {restockSheetRows} from './netflix-restock-history.mjs';
 const G='mirpanel_community.netflix_room_groups', U='mirpanel_community.netflix_room_units';
 const fail=(status,message)=>Object.assign(Error(message),{status});
 const digest=(secret,value)=>crypto.createHmac('sha256',secret).update(JSON.stringify(value)).digest('hex');
@@ -181,7 +182,15 @@ export async function saveNetflixRoomCards(pool,security,secret,actor,cards){
   }
   batch.existingAccountGuard=true;byEmail.set(key,batch);return batch;
  });
- return saveRoomBatches(pool,security,secret,actor,batches.filter(Boolean));
+ const stockBatches=batches.filter(Boolean);
+ if(process.env.NETFLIX_ROOM_SHEET_ID){
+  const saved=await pool.query(`select id from ${G} where id=any($1::uuid[])`,[stockBatches.map(b=>b.requestId)]);
+  const known=new Set(saved.rows.map(r=>r.id.toLowerCase()));
+  const newEmails=new Set(stockBatches.filter(b=>!known.has(b.requestId.toLowerCase())).map(b=>b.email.toLowerCase()));
+  if(newEmails.size&&(await restockSheetRows({fresh:true})).some(row=>newEmails.has(String(row[2]??'').trim().toLowerCase())))
+   throw fail(409,'Hesab Netflix stok cədvəlində mövcuddur. Otaqların önbaxışı ilə davam edin.');
+ }
+ return saveRoomBatches(pool,security,secret,actor,stockBatches);
 }
 export async function deleteNetflixRoom(pool,actor,id){
  if(!roomId(id))throw fail(400,'Otaq sorğusu düzgün deyil.');

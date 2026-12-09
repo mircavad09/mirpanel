@@ -1,5 +1,5 @@
 import {createStockBrowser} from './ready-stock-browser.js?v=stock-added-date-1';
-import {mountNetflixAccountRestock} from './netflix-account-restock.js?v=1';
+import {mountNetflixAccountRestock} from './netflix-account-restock.js?v=2';
 const mounts=new WeakMap();
 const endpoint='/api/admin/payment-ready-stock';
 const guideText='Girişdə çətinlik yaşayırsınızsa, zəhmət olmasa, Məlumat və təlimat keçidinə klikləyin.';
@@ -533,7 +533,7 @@ export function mountReadyStock(host,api){
   const remove=document.createElement('button');remove.type='button';remove.className='btn';remove.textContent='Hesabı sil';
   remove.onclick=()=>{
    const nearby=row.nextElementSibling||row.previousElementSibling;
-   row.remove();numberAccounts();controls();
+   row.remove();numberAccounts();row.dispatchEvent(new Event('netflix-restock-remove'));controls();
    (nearby?.querySelector('button')||add).focus();
   };
   header.append(heading,remove);row.append(header);
@@ -545,7 +545,7 @@ export function mountReadyStock(host,api){
   }
   for(const [name,field,type,max] of fields){
    const label=document.createElement('label'),box=document.createElement('input');
-   label.textContent=name;box.name=field;box.type=type;box.maxLength=max;box.autocomplete=field==='password'?'new-password':'off';box.value=value[field]||'';
+   label.textContent=name;box.name=field;box.type=row.dataset.roomRequest&&['password','pin'].includes(field)?'password':type;box.maxLength=max;box.autocomplete=field==='password'?'new-password':'off';box.value=value[field]||'';
    if(field==='password'||field==='pin'){box.spellcheck=false;box.autocapitalize='off';}
    if(field==='pin'){box.inputMode='numeric';box.pattern='[0-9]{4}';}
    label.append(box);row.append(label);

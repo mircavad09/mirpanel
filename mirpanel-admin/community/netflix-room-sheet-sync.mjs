@@ -41,7 +41,7 @@ export async function syncRoomSheetBatch(pool,security,target,client,cursor=null
     case when s.target=$1 then s.sent end sent,
     case when s.target=$1 then coalesce(s.failures,0) else 0 end failures,
     case when s.target=$1 then s.retry_at>clock_timestamp() else false end deferred,
-    ${history?'released.id release_id,released.previous_member,':''}
+    ${history?'released.id release_id,released.previous_member,released.previous_cipher,released.delivery_id previous_delivery_id,':''}
     ${paidRoomRenewalExists(legacy?'coalesce(r.delivery_id,a.id)':'r.delivery_id',legacy?'coalesce(a.user_id,l.user_id)':'l.user_id')} preserve_renewal,
     coalesce(renewals.events,'[]') renewals
    from mirpanel_community.netflix_room_units r
@@ -54,9 +54,10 @@ export async function syncRoomSheetBatch(pool,security,target,client,cursor=null
    left join mirpanel_community.community_member_numbers n on n.user_id=${legacy?'coalesce(a.user_id,l.user_id)':'l.user_id'}
    ${managed?'join mirpanel_community.netflix_room_sale_state rs on rs.id=r.id left join mirpanel_community.netflix_room_sellable sv on sv.id=r.id':''}
    ${history?`left join lateral (
-    select h.id,prev.member_number::text previous_member
+    select h.id,h.delivery_id,prev.member_number::text previous_member,old_delivery.message_cipher previous_cipher
     from mirpanel_community.netflix_room_assignment_history h
-    join mirpanel_community.community_order_owners old_owner on old_owner.order_id=(select order_id from mirpanel_community.customer_order_deliveries where id=h.delivery_id)
+    join mirpanel_community.customer_order_deliveries old_delivery on old_delivery.id=h.delivery_id
+    join mirpanel_community.community_order_owners old_owner on old_owner.order_id=old_delivery.order_id
     join mirpanel_community.community_member_numbers prev on prev.user_id=old_owner.user_id
     where h.room_id=r.id and h.actor not like 'supplier:%'
     order by h.created_at desc,h.id desc limit 1
@@ -88,7 +89,12 @@ export async function syncRoomSheetBatch(pool,security,target,client,cursor=null
     if(pin.id!==room.id||account.id!==room.group_id||!/^\d{4}$/.test(pin.pin))throw Error('ROOM_SHEET_DATA');
     const [member,end,status]=state;
     if((room.delivery_id||room.legacy_paid_until)&&(!/^\d+$/.test(member)||room.purchase_paid===false))throw Error('ROOM_SHEET_DATA');
-    const writeResult=await sheet.upsert([member,room.room_name+' · '+pin.pin,account.email,account.password,end,status,room.id,room.group_id],{preserveRenewal:room.preserve_renewal===true,release:room.release_id?{roomId:room.id,eventId:room.release_id,previousMember:room.previous_member}:null});
+    let previousRoom;
+    if(room.previous_cipher){
+     const previous=JSON.parse(security.decryptSecret(room.previous_cipher));
+     if(previous.id===room.previous_delivery_id)previousRoom={email:previous.email,roomName:previous.roomName,roomCode:previous.roomCode};
+    }
+    const writeResult=await sheet.upsert([member,room.room_name+' · '+pin.pin,account.email,account.password,end,status,room.id,room.group_id],{preserveRenewal:room.preserve_renewal===true,release:room.release_id?{roomId:room.id,eventId:room.release_id,previousMember:room.previous_member,previousRoom}:null});
     if(writeResult?.dateKnown)delete checkpoint.warning;
     await c.query(`insert into ${sync}(room_id,target,sent,retry_at) values($1,$2,$3,clock_timestamp()+interval '15 minutes')
      on conflict(room_id) do update set target=excluded.target,sent=excluded.sent,retry_at=excluded.retry_at,failures=0`,

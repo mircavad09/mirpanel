@@ -18,6 +18,7 @@ Object.assign(process.env,{EPOINT_PUBLIC_KEY:'synthetic',EPOINT_PRIVATE_KEY:'syn
 const config={allowLegacyRenewalCheckout:false,epointProductPaymentsEnabled:true,encryptionKey:crypto.randomBytes(32).toString('base64'),tokenSecret:crypto.randomBytes(32).toString('base64')};
 const f=await shopFixture({paymentConfig:config}),{pool,shop,id,catalog,db}=f,secret=config.tokenSecret,security=createPaymentSecurity(config),a={user:'a'},b={user:'b'};
 const email='five-rooms@example.test',other='other-account@example.test',oldPassword='synthetic-original',password='synthetic-replacement';
+const historyEmail='historical-five@example.test';
 const day=n=>shiftCalendarDays(bakuDate(),n),run=input=>netflixAccountRestock(pool,security,secret,'owner',input);
 const add=(email,names)=>saveNetflixRooms(pool,security,secret,'owner',{requestId:id(),email,password:oldPassword,endsOn:day(180),saleMode:'ready',rooms:names.map(name=>({name,pin:'0012'}))});
 let fixturePreview,fixtureResult;
@@ -30,7 +31,7 @@ try{
  await pool.query("insert into wallet_accounts(user_id,cents) values('a',50000),('b',50000)");
  await add(email,['1','2','3','4','5']);
  const q={productId:'netflix',planIndex:0,quantity:1};
- const fBuy=async (who,item=q)=>shop.checkout(who,who.user.repeat(64),{mode:'wallet',consentAccepted:true,requestId:id(),items:[{...item,termsVersion:item.termsVersion||(await shop.quote(who,[item],who.user.repeat(64))).items[0].termsVersion}]});
+ const fBuy=async (who,item=q,key=who.user.repeat(64))=>shop.checkout(who,key,{mode:'wallet',consentAccepted:true,requestId:id(),items:[{...item,termsVersion:item.termsVersion||(await shop.quote(who,[item],key)).items[0].termsVersion}]});
  await fBuy(a,{...q,quantity:3});await fBuy(b,{...q,quantity:2});
  const lookup=async(e=email,options={})=>run({action:'preview',email:e,...options});
  const initial=await lookup();assert.equal(initial.rooms.length,5);assert(initial.rooms.every(r=>r.state==='blocked'),JSON.stringify(initial.rooms.map(({number,state,reason})=>[number,state,reason])));
@@ -94,6 +95,62 @@ try{
  const mails=[];const worker=createCustomerOrderMailer(pool,async(_,message)=>{mails.push(message);return {id:id()};},'https://mirpanel.com');await worker.wake();await worker.wake();
  assert.equal(mails.length,2);assert(mails.every(m=>m.subject.includes('Netflix giriş məlumatlarınız yeniləndi')&&/order=/.test(m.textBody)&&!/0012|synthetic-replacement/.test(m.textBody)));
  console.log('PASS database: two same-room renewals, three releases, active and bank-pending held, account isolation, parallel replay, no extra financial record, exactly two secret-free mail jobs');
+
+ // Reproduce an older delivery that exists in customer orders and Sheets
+ // but was never represented in the managed room tables.
+ await pool.query("update netflix_room_units set availability='review' where delivery_id is null");
+ const historicNames=['Arzu','Bahar','Cavid','Deniz','Emin'];
+ const created=await add(historyEmail,[...historicNames].reverse());
+ const historicGroup=created.netflixBatch.groupIds[0];
+ await pool.query(`insert into "user"(id,name,email,"emailVerified") values ('c','Sınaq 1138','c@example.test',true),('d','Sınaq 1175','d@example.test',true)`);
+ await pool.query("insert into wallet_accounts(user_id,cents) values ('c',50000),('d',50000)");
+ const historyPurchases=[await fBuy({user:'c'},{...q,quantity:3}),await fBuy({user:'d'},{...q,quantity:2})];
+ const legacyRooms=await roomStates(pool,{groupId:historicGroup});
+ assert.equal(legacyRooms.filter(r=>r.delivery_id).length,5,JSON.stringify({stock:legacyRooms.map(r=>[r.room_name,r.state]),purchases:historyPurchases.map(r=>[r.orderId,r.status,r.orderCode])}));
+ await pool.query("update community_member_numbers set member_number=case user_id when 'c' then 1138 else 1175 end where user_id in ('c','d')");
+ for(const room of legacyRooms)originals.set(room.room_name,room);
+ const legacyRenewals=[await renew('Cavid'),await renew('Deniz'),await renew('Emin',true)];
+ for(const o of legacyRenewals)await pool.query("update public.payment_orders set checkout_snapshot=checkout_snapshot #- '{items,0,renewalRoomId}' where id=$1",[o.orderId]);
+ for(const o of legacyRenewals.slice(0,2))await pool.query(`update public.payment_orders set checkout_snapshot=jsonb_set(jsonb_set(checkout_snapshot,'{items,0,renewalTimingVersion}','1'),'{items,0,renewalDueAt}',to_jsonb($2::text)) where id=$1`,[o.orderId,new Date(Date.now()-86400000).toISOString()]);
+ await pool.query('delete from netflix_room_units where group_id=$1',[historicGroup]);
+ await pool.query('delete from netflix_room_groups where id=$1',[historicGroup]);
+ const sheetRows=historicNames.map(name=>[originals.get(name).user_id==='c'?'1138':'1175',name+' · 0012',historyEmail.toUpperCase()]);
+ const useHistory=(input,rows=sheetRows)=>netflixAccountRestock(pool,security,secret,'owner',{email:historyEmail,...input},async()=>rows);
+ const previewHistory=rows=>useHistory({action:'preview',stockEndsOn:day(30)},rows);
+ const activeHistory=await previewHistory();
+ assert.equal(activeHistory.historical,true);
+ assert.match(activeHistory.rooms.find(r=>r.number===1).reason,/ödənilmiş müddəti davam edir/);
+ assert.match(activeHistory.rooms.find(r=>r.number===5).reason,/Bank/);
+ const shuffled=await previewHistory([sheetRows[3],sheetRows[4],sheetRows[2],sheetRows[0],sheetRows[1]]);
+ assert.deepEqual(shuffled.rooms.filter(r=>r.state==='renew').map(r=>[r.number,r.customer.number,r.name]),[[1,'1175','Deniz'],[3,'1138','Cavid']]);
+ const inconsistent=sheetRows.map((row,i)=>i===2?['1175',row[1],row[2]]:row);
+ assert.match((await previewHistory(inconsistent)).rooms.find(r=>r.number===3).reason,/saxlanmış təhvil tapılmadı/);
+ await pool.query("update customer_order_deliveries set delivered_at=clock_timestamp()-interval '55 days' where id=any($1::uuid[])",[legacyRooms.map(r=>r.delivery_id)]);
+ await pool.query("update public.payment_orders set status='rejected' where id=$1",[legacyRenewals[2].orderId]);
+ fixturePreview=await previewHistory();
+ assert.deepEqual(fixturePreview.rooms.map(r=>[r.number,r.state]),[[1,'release'],[2,'release'],[3,'renew'],[4,'renew'],[5,'release']]);
+ assert.deepEqual(fixturePreview.rooms.filter(r=>r.state==='renew').map(r=>[r.number,r.customer.number,r.pin]),[[3,'1138','0012'],[4,'1175','0012']]);
+ const historyCommand={...command,email:historyEmail,accountId:fixturePreview.accountId,revision:fixturePreview.revision,requestId:id(),stockEndsOn:day(30),
+  rooms:{[fixturePreview.rooms[4].id]:{name:'Yeni otaq',pin:'0408'}}};
+ await assert.rejects(useHistory(historyCommand,inconsistent),{status:409});
+ const double=await Promise.all([useHistory(historyCommand),useHistory(historyCommand)]);
+ fixtureResult=double.find(r=>!r.replayed);
+ assert.equal(double.filter(r=>r.replayed).length,1);
+ assert.deepEqual(fixtureResult.rooms.map(r=>[r.number,r.state]),[[1,'ready'],[2,'ready'],[3,'renewed'],[4,'renewed'],[5,'ready']]);
+ const imported=await roomStates(pool,{groupId:fixturePreview.accountId});
+ assert.equal(imported.filter(r=>r.sellable).length,3);
+ assert.equal(JSON.parse(security.decryptSecret(imported.find(r=>r.room_name==='Yeni otaq').pin_cipher)).pin,'0408');
+ for(const [i,name] of ['Cavid','Deniz'].entries()){
+  const room=originals.get(name);
+  const rows=(await pool.query('select id from customer_order_deliveries where order_id=$1',[legacyRenewals[i].orderId])).rows;
+  assert.equal(rows.length,1);
+  assert.equal(imported.find(r=>r.room_name===name).delivery_id,room.delivery_id);
+  const owned=await credentials.codes({user:room.user_id},rows[0].id);
+  assert.equal(owned.password,password);
+  assert.equal(owned.netflixRoom.name,name);
+  await assert.rejects(credentials.codes({user:room.user_id==='c'?'d':'c'},rows[0].id),{status:404});
+ }
+ console.log('PASS Sheets history: #1138 and #1175 receive rooms 3/4, 1/2/5 enter stock, shuffled rows preserve ownership, active/pending/conflicting rows held, replay creates no extra delivery');
 }finally{await f.close();}
 
 const dir=process.env.MIRPANEL_VISUAL_DIR;
@@ -109,11 +166,12 @@ if(dir){
     if(url.pathname==='/')return route.fulfill({contentType:'text/html; charset=utf-8',body:`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>body{background:#121416;color:#eee;font:14px system-ui;padding:12px;margin:0}main{max-width:900px;margin:auto}input,select,button{background:#222;color:#eee;border:1px solid #777;border-radius:5px;padding:5px;margin:3px}label{display:block;margin:8px 0}button.primary{background:#ffd300;color:#151515}</style><link rel="stylesheet" href="/ready-stock-admin.css"><main><h1>Netflix Şəxsi · Sınaq məlumatı</h1><section id="row"><label>E-poçt<input type="email" name="email"></label><label>Yeni şifrə<input type="password" name="password"></label><label>Otaq adı<input name="name"></label><label>PIN<input name="pin"></label></section></main><script type="module">import {mountNetflixAccountRestock} from '/netflix-account-restock.js';mountNetflixAccountRestock(document.querySelector('#row'),{send:async input=>input.action==='preview'?${JSON.stringify({...fixturePreview,rooms:fixturePreview.rooms.map(r=>({...r,pin:'••••'}))})}:${JSON.stringify(fixtureResult)}});</script>`});
     return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':'text/javascript',body:await fs.readFile('mirpanel-admin/public'+url.pathname)});
    });
-   await page.goto(origin);await page.getByRole('textbox',{name:'E-poçt'}).fill(email);await page.getByRole('table').waitFor();
+   await page.goto(origin);await page.getByRole('textbox',{name:'E-poçt'}).fill(historyEmail);await page.getByRole('table').waitFor();
    assert.equal(await page.locator('[data-room-state=renew]').count(),2);
+   assert(await page.locator('td input').evaluateAll(fields=>fields.every(field=>field.getBoundingClientRect().right<=field.closest('td').getBoundingClientRect().right)));
    await page.screenshot({path:path.join(dir,engine.name()+'-before.png'),fullPage:true});
    await page.locator('[name=password]').fill(password);for(const name of [/Yeni şifrənin/,/göstərilən yeniləmələri/i,/Satışa açılacaq/])await page.getByRole('checkbox',{name}).check();
-   await page.getByRole('button',{name:'Şifrəni saxla və tətbiq et'}).click();await page.getByRole('heading',{name:'Yekun stok nəticəsi'}).waitFor();
+   await page.getByRole('button',{name:'Təhvil et',exact:true}).click();await page.getByRole('heading',{name:'Yekun stok nəticəsi'}).waitFor();
    await page.screenshot({path:path.join(dir,engine.name()+'-after.png'),fullPage:true});
    console.log('PASS',engine.name(),width,'preview, masked PIN evidence, confirmed result');
   }finally{await browser.close();}
