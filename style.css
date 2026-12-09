@@ -256,11 +256,20 @@ body.hide-top-panel .top {
 .home-discovery-search-icon { color:#ffd400; font-size:26px; line-height:1; }
 .home-discovery-search input { min-width:0; width:100%; border:0; outline:0; background:transparent; color:#fff; font:inherit; font-size:16px; }
 .home-discovery-search input::placeholder { color:rgba(255,255,255,.58); }
-.home-quick-links { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
-.home-quick-link { min-width:0; display:flex; align-items:center; justify-content:center; gap:6px; min-height:42px; padding:7px 8px; border:1px solid rgba(255,255,255,.10); border-radius:12px; background:rgba(255,255,255,.035); color:rgba(255,255,255,.9); text-decoration:none; font-size:12px; font-weight:650; }
-.home-quick-link:hover,.home-quick-link:focus-visible { border-color:rgba(255,212,0,.52); color:#ffd400; }
-.home-quick-label { min-width:0; white-space:nowrap; }
-.home-quick-link img { width:24px; height:24px; flex:0 0 24px; object-fit:cover; border-radius:50%; background:#161616; }
+.home-page .home-quick-links { display:flex; gap:6px; overflow-x:auto; padding-bottom:3px; scrollbar-width:none; }
+.home-page .home-quick-links[hidden], .home-page .home-quick-links::-webkit-scrollbar { display:none; }
+.home-page .home-quick-link { box-sizing:border-box; flex:0 0 calc((100% - 12px) / 3); min-width:0; display:flex; align-items:center; justify-content:center; gap:5px; min-height:44px; padding:5px; border:1px solid #29292b; border-radius:10px; background:linear-gradient(145deg,#141416,#19191b); color:#f6f6f6; text-decoration:none; font-size:12px; font-weight:700; }
+.home-page .home-quick-link:hover, .home-page .home-quick-link:focus-visible { border-color:#d8aa28; color:#ffe080; }
+.home-page .home-quick-link:focus-visible { outline:1px solid #ffe080; outline-offset:-3px; }
+.home-page .home-quick-label { white-space:nowrap; }
+.home-page .home-quick-logo { display:grid; place-items:center; width:22px; height:22px; flex:none; border-radius:5px; background:#0c0c0e; }
+.home-page .home-quick-logo img { width:18px; height:18px; display:block; object-fit:contain; }
+@media (max-width:359px) {
+  .home-page .home-quick-link { gap:4px; font-size:11px; padding-inline:3px; }
+}
+@media (min-width:769px) {
+  .home-page .home-quick-link { flex:1 0 calc((100% - 30px) / 6); font-size:13px; }
+}
 .hero-slider-box[hidden],
 .slider-arrow[hidden] {
   display: none !important;
@@ -810,8 +819,6 @@ a.support-box-img:hover { transform: translateY(-4px); box-shadow: 0 15px 35px r
   .home-discovery { margin-top:8px; gap:8px; }
   .home-discovery-search { min-height:50px; border-radius:14px; padding:0 13px; }
   .home-discovery-search input { font-size:15px; }
-  .home-quick-links { gap:6px; }
-  .home-quick-link { min-height:40px; font-size:11px; }
   .home-filter-tabs { gap:6px; }
   .home-filter-tab { min-height:34px; padding:6px 10px; font-size:12px; }
   .banner-box { padding: 8px 12px; border-radius: 10px; }
@@ -929,7 +936,6 @@ a.support-box-img:hover { transform: translateY(-4px); box-shadow: 0 15px 35px r
 .home-secondary-banners #homeSupportCard { display:block; }
 
 @keyframes homeTickerFlow { to { transform:translateX(-50%); } }
-@keyframes homeProductFlow { to { transform:translateX(-50%); } }
 
 @media (max-width: 768px) {
   .home-page .site-header .site-header-inner { grid-template-columns:auto minmax(0,1fr); gap:8px 10px; }
@@ -943,23 +949,6 @@ a.support-box-img:hover { transform: translateY(-4px); box-shadow: 0 15px 35px r
   .home-page .site-header .site-header-tools > .site-header-search { display:flex; order:2; flex:1 1 auto; width:auto; height:42px; }
   .home-page .site-header .site-header-nav.product-page-nav { display:none; }
   .home-page .home-discovery { display:block; margin-top:0; padding-top:8px; padding-bottom:4px; }
-  .home-page .home-quick-links { display:block; overflow-x:auto; overflow-y:hidden; padding:0 1px 3px; scrollbar-width:none; touch-action:pan-x; }
-  .home-page .home-quick-links::-webkit-scrollbar { display:none; }
-  .home-page .home-quick-track { width:max-content; display:flex; animation:homeProductFlow 30s linear infinite; will-change:transform; }
-  .home-page .home-quick-group { display:flex; gap:10px; padding-right:10px; }
-  .home-page .home-quick-link { flex:0 0 auto; min-width:126px; height:60px; min-height:60px; padding:8px 14px 8px 10px; gap:9px; border:0; border-radius:14px; background:radial-gradient(circle at 50% 15%,rgba(255,255,255,.055),transparent 56%),linear-gradient(145deg,#050505,#111); font-size:12px; box-shadow:inset 0 1px 0 rgba(255,255,255,.045),inset 0 -1px 0 rgba(255,212,0,.035),0 9px 21px rgba(0,0,0,.34); }
-  .home-page .home-quick-link:hover,
-  .home-page .home-quick-link:focus-visible { color:#fff; box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 0 20px rgba(255,212,0,.08),0 9px 21px rgba(0,0,0,.38); }
-  .home-page .home-quick-logo { position:relative; width:42px; height:42px; flex:0 0 42px; display:block; overflow:hidden; border-radius:11px; background:transparent; }
-  .home-page .home-quick-logo img { width:100%; height:100%; max-width:none; display:block; object-fit:contain; border:0; border-radius:0; background:transparent; }
-  .home-page .home-quick-label { overflow:visible; text-overflow:clip; color:rgba(255,255,255,.94); font-size:12px; font-weight:650; line-height:1; }
-  .home-page .home-quick-link[data-quick-brand="capcut"] .home-quick-logo img,
-  .home-page .home-quick-link[data-quick-brand="spotify"] .home-quick-logo img { transform:scale(1.8) translateY(16%); }
-  .home-page .home-quick-link[data-quick-brand="capcut"] .home-quick-logo img { filter:invert(1); mix-blend-mode:screen; }
-  .home-page .home-quick-link[data-quick-brand="google-ai"] .home-quick-logo img { transform:scale(2.5) translateX(24%); }
-  .home-page .home-quick-links.is-interacting .home-quick-track,
-  .home-page .home-quick-links:hover .home-quick-track,
-  .home-page .home-quick-links:focus-within .home-quick-track { animation-play-state:paused; }
   .home-page .banner-wrap { display:none; }
   .home-page .hero-section { margin-top:0; padding-top:6px; gap:7px; }
   .home-page .hero-slider-box { min-height:0; height:auto; aspect-ratio:1600 / 670; border-radius:16px; }
@@ -982,21 +971,6 @@ a.support-box-img:hover { transform: translateY(-4px); box-shadow: 0 15px 35px r
 @media (min-width: 769px) {
   .home-page .banner-wrap { display:none; }
   .home-page .home-discovery { display:block; margin-top:8px; padding-top:4px; padding-bottom:6px; }
-  .home-page .home-quick-links { display:block; overflow:hidden; padding:0 1px 4px; }
-  .home-page .home-quick-track { width:max-content; display:flex; animation:homeProductFlow 34s linear infinite; will-change:transform; }
-  .home-page .home-quick-group { display:flex; gap:10px; padding-right:10px; }
-  .home-page .home-quick-link { flex:0 0 auto; min-width:126px; height:60px; min-height:60px; padding:8px 14px 8px 10px; gap:9px; border:0; border-radius:14px; background:radial-gradient(circle at 50% 15%,rgba(255,255,255,.055),transparent 56%),linear-gradient(145deg,#050505,#111); font-size:12px; box-shadow:inset 0 1px 0 rgba(255,255,255,.045),inset 0 -1px 0 rgba(255,212,0,.035),0 9px 21px rgba(0,0,0,.34); }
-  .home-page .home-quick-link:hover,
-  .home-page .home-quick-link:focus-visible { color:#fff; box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 0 20px rgba(255,212,0,.08),0 9px 21px rgba(0,0,0,.38); }
-  .home-page .home-quick-logo { position:relative; width:42px; height:42px; flex:0 0 42px; display:block; overflow:hidden; border-radius:11px; background:transparent; }
-  .home-page .home-quick-logo img { width:100%; height:100%; max-width:none; display:block; object-fit:contain; border:0; border-radius:0; background:transparent; }
-  .home-page .home-quick-label { overflow:visible; text-overflow:clip; color:rgba(255,255,255,.94); font-size:12px; font-weight:650; line-height:1; }
-  .home-page .home-quick-link[data-quick-brand="capcut"] .home-quick-logo img,
-  .home-page .home-quick-link[data-quick-brand="spotify"] .home-quick-logo img { transform:scale(1.8) translateY(16%); }
-  .home-page .home-quick-link[data-quick-brand="capcut"] .home-quick-logo img { filter:invert(1); mix-blend-mode:screen; }
-  .home-page .home-quick-link[data-quick-brand="google-ai"] .home-quick-logo img { transform:scale(2.5) translateX(24%); }
-  .home-page .home-quick-links:hover .home-quick-track,
-  .home-page .home-quick-links:focus-within .home-quick-track { animation-play-state:paused; }
 
   .home-page .home-banner-layout { width:min(calc(100% - 32px),1000px); padding:8px 0 0; gap:10px; }
   .home-page .home-banner-layout .hero-slider-box { max-height:340px; }
@@ -1064,8 +1038,7 @@ a.support-box-img:hover { transform: translateY(-4px); box-shadow: 0 15px 35px r
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .home-page .home-announcement-track,
-  .home-page .home-quick-track { animation:none; transform:none; }
+  .home-page .home-announcement-track { animation:none; transform:none; }
 }
 
 .side-menu {

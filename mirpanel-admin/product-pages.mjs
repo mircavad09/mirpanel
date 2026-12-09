@@ -334,15 +334,14 @@ function renderCatalogCards(active) {
 export function patchHomeCatalog(source,products,categories=[]) {
   const active=activeProductsWithSlugs(products);
   const best=active.filter(({product})=>product.bestSeller===true);
-  const priority=['youtube','netflix','capcut','spotify'];
-  const quick=[...priority.map(id=>active.find(({product})=>product.id===id)).filter(Boolean),...active.filter(({product})=>!priority.includes(product.id))].slice(0,6);
-  const shortcuts=duplicate=>quick.map(({product,slug})=>{
+  const quick=homeShortcuts.select(active,({product})=>product);
+  const shortcuts=quick.map(({product,slug})=>{
     const item=homeShortcuts.presentation(product),title=escapeHtml(item.title),image=escapeHtml(item.logo);
-    return `<a class="home-quick-link" data-quick-product="${escapeAttribute(product.id)}" data-quick-brand="${item.brand}" href="${productCanonicalPath(slug)}"${duplicate?' tabindex="-1" aria-hidden="true"':' tabindex="0"'}><span class="home-quick-logo" aria-hidden="true"><img src="${image}" loading="lazy" decoding="async" alt="" role="presentation"></span><span class="home-quick-label">${title}</span></a>`;
+    return `<a class="home-quick-link" data-quick-product="${escapeAttribute(product.id)}" data-quick-brand="${item.brand}" href="${productCanonicalPath(slug)}"><span class="home-quick-logo" aria-hidden="true"><img src="${image}" loading="lazy" decoding="async" alt="" role="presentation"></span><span class="home-quick-label">${title}</span></a>`;
   }).join('');
   return source
     .replace(/(<nav class="home-quick-links" id="homeQuickLinks" aria-label="Tez keçidlər")(?: hidden)?>([\s\S]*?)<\/nav>/,(_,tag)=>tag+(quick.length?'':' hidden')+'>'
-      + (quick.length?'<div class="home-quick-track"><div class="home-quick-group">'+shortcuts(false)+'</div><div class="home-quick-group" aria-hidden="true">'+shortcuts(true)+'</div></div>':'')+'</nav>')
+      + shortcuts+'</nav>')
     .replace(/(<div class="grid" id="grid" aria-live="polite")[^>]*>[\s\S]*?(?=<\/div>\s*<\/main>)/,(_,tag)=>tag+' aria-busy="true" data-home-static="1">'+homeSections.render(active.map(item=>item.product),categories,(product)=>renderCatalogCards(active.filter(item=>item.product.id===product.id)))
       + '<div class="home-catalog-status" data-home-catalog-status><span role="status">Məhsullar yüklənir…</span><button type="button" hidden>Yenidən cəhd et</button></div>');
 }

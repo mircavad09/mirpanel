@@ -25804,9 +25804,8 @@ function renderHomeDiscovery() {
   const activeProducts = DATA.products.filter((product) => product.active !== false);
   const quickLinks = document.getElementById("homeQuickLinks");
   if (quickLinks && window.MirpanelHomeShortcuts) {
-    const preferred = ["youtube", "netflix", "capcut", "spotify"];
-    const chosen = [...preferred.map((id) => activeProducts.find((product) => product.id === id)).filter(Boolean), ...activeProducts.filter((product) => !preferred.includes(product.id))].slice(0, 6);
-    const buildLink = (product, duplicate = false) => {
+    const chosen = window.MirpanelHomeShortcuts.select(activeProducts);
+    const buildLink = (product) => {
       const presentation = window.MirpanelHomeShortcuts.presentation(product);
       const link = document.createElement("a");
       link.className = "home-quick-link";
@@ -25814,35 +25813,17 @@ function renderHomeDiscovery() {
       link.dataset.quickProduct = product.id;
       link.href = `/mehsul/${productSlugForHome(product)}`;
       // The visible product name is also the accessible name; do not announce the logo twice.
-      link.tabIndex = duplicate ? -1 : 0;
-      if (duplicate) link.setAttribute('aria-hidden','true');
       const logo = document.createElement("span"); logo.className = "home-quick-logo"; logo.setAttribute("aria-hidden", "true");
-      const image = document.createElement("img"); image.src = presentation.logo; image.alt = ""; image.setAttribute('role','presentation'); image.loading = "lazy"; image.addEventListener("error", () => logo.remove(), { once: true });
+      const image = document.createElement("img"); image.src = presentation.logo; image.alt = ""; image.setAttribute('role','presentation'); image.loading = "lazy"; image.decoding = "async"; image.addEventListener("error", () => image.remove(), { once: true });
       const label = document.createElement("span"); label.className = "home-quick-label"; label.textContent = presentation.title;
       logo.appendChild(image); link.append(logo, label); return link;
     };
-    const track = document.createElement("div");
-    track.className = "home-quick-track";
-    const primary = document.createElement("div");
-    primary.className = "home-quick-group";
-    primary.append(...chosen.map((product) => buildLink(product)));
-    const duplicate = document.createElement("div");
-    duplicate.className = "home-quick-group";
-    duplicate.setAttribute("aria-hidden", "true");
-    duplicate.append(...chosen.map((product) => buildLink(product, true)));
-    track.append(primary, duplicate);
-    quickLinks.replaceChildren(track);
+    const desired = chosen.map(buildLink);
+    const existing = [...quickLinks.children];
+    if (desired.length !== existing.length || desired.some((link, i) => !link.isEqualNode(existing[i]))) {
+      quickLinks.replaceChildren(...desired);
+    }
     quickLinks.hidden = !chosen.length;
-    quickLinks.onpointerdown = () => {
-      quickLinks.classList.add("is-interacting");
-      clearTimeout(quickLinks._resumeTimer);
-    };
-    const resume = () => {
-      clearTimeout(quickLinks._resumeTimer);
-      quickLinks._resumeTimer = setTimeout(() => quickLinks.classList.remove("is-interacting"), 3200);
-    };
-    quickLinks.onpointerup = resume;
-    quickLinks.onpointercancel = resume;
   }
 }
 
