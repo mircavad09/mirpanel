@@ -288,7 +288,7 @@ function injectMeta(html, route, product) {
 
 function storefrontViewHTML(html){
   const script='<script charset="utf-8" src="/storefront-view.js?v=tab-1"></script>';
-  html=html.replace(/(profile-entry\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=payment-netflix-recovery-1');
+  html=html.replace(/(profile-entry\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=expired-netflix-purchase-1');
   html=html.replace(/((?:cart-store|cart-ready)\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=storefront-view-1');
   html=html.replace(/(shop-ui\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=balance-device-1');
   html=html.replace(/(page-navigation\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=balance-device-1');
@@ -399,8 +399,8 @@ export async function onRequest(context) {
     const response = await context.next(new Request(assetUrl, request));
     if (!response.ok) return response;
     let html = withSeoScripts(await response.text());
-    html = html.replace(/(src=["'])\/?product-page\.js(?:\?[^"']*)?(["'])/g,'$1/product-page.js?v=sales-threshold-20261129-v1$2');
-    html = html.replace(/(href=["'])\/?product-page\.css(?:\?[^"']*)?(["'])/g,'$1/product-page.css?v=gta-platform-left-20261202$2');
+    html = html.replace(/(src=["'])\/?product-page\.js(?:\?[^"']*)?(["'])/g,'$1/product-page.js?v=expired-netflix-purchase-1$2');
+    html = html.replace(/(href=["'])\/?product-page\.css(?:\?[^"']*)?(["'])/g,'$1/product-page.css?v=expired-netflix-purchase-1$2');
     html = html.replace(/(<head\b[^>]*>)/i,'$1'+inventoryPrefetchScript);
     html=stableProductActionsHTML(html);
     // The static order button must not accept an early click before the

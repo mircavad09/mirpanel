@@ -189,6 +189,34 @@
     });
   }
 
+  function openNewNetflixPackages(product,signal){
+    if(product?.id!=='netflix'||new URLSearchParams(location.search).get('choosePackage')!=='1')return;
+    const dialog=document.createElement('dialog'),heading=document.createElement('h2'),hint=document.createElement('p'),close=document.createElement('button');
+    dialog.className='netflix-purchase-packages';heading.id='netflixPurchaseTitle';heading.textContent='Netflix Şəxsi · Paket seç';
+    dialog.setAttribute('aria-labelledby',heading.id);hint.setAttribute('role','status');dialog.append(heading,hint);
+    const choices=[];
+    for(const plan of product.plans||[]){
+      if(plan.active===false||!Number.isFinite(Number(plan.price))||Number(plan.price)<=0)continue;
+      const pick=document.createElement('button'),title=document.createElement('span'),price=document.createElement('strong');
+      title.textContent=plan.label||plan.name||plan.months+' ay';price.textContent=Number(plan.price).toFixed(2).replace('.',',')+' ₼';
+      pick.type='button';pick.append(title,price);dialog.append(pick);choices.push(pick);
+      pick.onclick=async()=>{
+        choices.forEach(b=>b.disabled=true);hint.textContent='Paket yoxlanılır…';
+        try{
+          const {startCartEntry}=await import('/community-assets/cart-entry.js?v=epinby-recipient-20261203');
+          if(signal.aborted||!dialog.open)return;
+          dialog.close();
+          await startCartEntry(product,plan);
+        }catch{if(dialog.open){hint.textContent='Paket açıla bilmədi. Yenidən cəhd edin.';choices.forEach(b=>b.disabled=false);}}
+      };
+    }
+    if(!choices.length)hint.textContent='Hazırda satış üçün uyğun paket yoxdur.';
+    close.textContent='Bağla';close.type='button';close.onclick=()=>dialog.close();dialog.append(close);
+    const dispose=()=>{dialog.remove();signal.removeEventListener('abort',dispose);};
+    dialog.addEventListener('close',dispose,{once:true});signal.addEventListener('abort',dispose,{once:true});
+    document.body.append(dialog);dialog.showModal();
+  }
+
   async function initializeProductPage() {
     const productId = document.body?.dataset?.productId;
     const root=document.querySelector('main#productPageView.product-page-root');
@@ -210,6 +238,7 @@
         product = DATA.products.find((item) => item.id === productId) || null;
       }
     } catch {}
+    openNewNetflixPackages(product,signal);
     document.querySelectorAll("#pp-plans-container .pp-plan-label").forEach((row, index) => {
       const plan = product?.plans?.[index] || {};
       const price = Number(plan.price) || 0;

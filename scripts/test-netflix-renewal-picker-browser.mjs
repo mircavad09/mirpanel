@@ -8,12 +8,14 @@ import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';
 import {adminDelivery} from '../mirpanel-admin/community/order-delivery.mjs';
 import {bakuDate,shiftCalendarDays} from '../mirpanel-admin/payment-order-lifecycle.mjs';
 
-const out='outputs/netflix-renewal-picker-20261207';
+const out=process.env.MIRPANEL_VISUAL_DIR||'outputs/netflix-renewal-picker-20261207';
 fs.mkdirSync(out,{recursive:true});
 process.env.MIRPANEL_CART_V2_TEST='1';
 const config={allowLegacyRenewalCheckout:false,encryptionKey:randomBytes(32).toString('base64'),tokenSecret:randomBytes(32).toString('base64')};
 const f=await shopFixture({paymentConfig:config}),{pool,shop,id,catalog,db}=f,security=createPaymentSecurity(config);
 const account={user:'a'},owner='a'.repeat(64),product='netflix',sourceDates=[],attempts=[];
+const expiredCases=[{id:'expired-new',productId:product,title:'Netflix Şəxsi',plan:'1 aylıq',expired:true,days:0,expiresOn:'2026-12-09',renewalCents:599,renewUrl:'/mehsul/netflix-sexsi'},
+ {id:'expired-pending',productId:product,title:'Netflix Şəxsi',plan:'1 aylıq',expired:true,days:0,expiresOn:'2026-12-09',renewalCents:599,renewalStatus:'renewal_waiting',openRenewal:{paid:true,orderCode:'12345'}}];
 let server,checkoutCalls=0,origin;
 const amount=()=>shop.wallet(account,{summary:'1'});
 try {
@@ -21,8 +23,8 @@ try {
  await pool.query("insert into wallet_accounts(user_id,cents) values('a',10000)");
  catalog.products.push({id:product,title:'Netflix Şəxsi',image:'/assets/netflix.png',active:true,
   plans:[[1,5.99],[3,16.49],[6,29.99],[12,99]].map(([months,price])=>({months,price,label:months+' aylıq'}))});
- for(const days of [5,15]){
-  const item={productId:product,planIndex:0,quantity:1},q=await shop.quote(account,[item],owner);
+ for(const [planIndex,days] of [5,15].entries()){
+  const item={productId:product,planIndex,quantity:1},q=await shop.quote(account,[item],owner);
   const first=await shop.checkout(account,owner,{items:[{...item,termsVersion:q.items[0].termsVersion}],mode:'wallet',requestId:id(),consentAccepted:true});
   await adminDelivery(pool,security,'fixture',first.orderId,{requestId:id(),line:0,quantity:1,message:'Sınaq abunəliyi'});
   const end=shiftCalendarDays(bakuDate(),days);
@@ -33,14 +35,19 @@ try {
   const u=new URL(req.url,'http://fixture'),p=u.pathname,json=d=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(d));};
   try {
    let b;if(req.method==='POST'){let raw='';for await(const z of req)raw+=z;b=JSON.parse(raw||'{}');}
-   if(p==='/api/payments/shop/subscriptions')return json(await shop.subscriptions(account));
+   if(p==='/api/payments/shop/subscriptions'){const data=await shop.subscriptions(account);return json({...data,subscriptions:[...data.subscriptions,...expiredCases]});}
    if(p==='/api/payments/shop/renewal'){
     attempts.push({action:b.action,id:b.sourceId,fields:!!b.roomChanges});
     if(b.action==='cart-select')assert.equal(b.roomChanges.roomCode,'0012');
     return json(await shop.renewal(account,b,owner));
    }
    if(p==='/api/payments/shop/quote')return json(await shop.quote(account,b.items,owner));
+   if(p==='/api/payments/shop/terms')return json(await shop.quote(account,[{productId:u.searchParams.get('productId'),planIndex:Number(u.searchParams.get('planIndex')),quantity:1}],owner));
    if(p==='/api/payments/shop/drafts')return json(await shop.listDrafts(account,owner));
+   if(p==='/api/payments/shop/draft'&&b){
+    assert.deepEqual(b.values,{});assert.equal(b.renewalId,undefined);assert.equal(b.renewalKind,undefined);
+    return json(await shop.saveDraft(account,owner,b));
+   }
    if(p==='/api/payments/shop/draft/remove')return json(await shop.removeDrafts(account,owner,b.ids));
    if(p==='/api/payments/shop/wallet')return json(await amount());
    if(p==='/api/payments/shop/checkout'){
@@ -56,6 +63,7 @@ try {
     res.setHeader('content-type',/\.m?js$/.test(file)?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.svg')?'image/svg+xml':'image/png');return res.end(fs.readFileSync(file));
    }
    res.setHeader('content-type','text/html; charset=utf-8');
+   if(p==='/mehsul/netflix-sexsi')return res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/product-page.css"><body data-product-id="netflix"><main class="product-page-root" id="productPageView"><h1 id="pp-main-title">Netflix Şəxsi</h1><div id="pp-plans-container"></div></main><script>window.DATA=${JSON.stringify(catalog)};window.openProductPage=()=>{};</script><script src="/request-recovery.js"></script><script src="/product-page.js"></script>`);
    const module=['/odenis','/sebet'].includes(p)?'import"/community-assets/shop-ui.js";':`
     import {mountSubscriptions} from '/community-assets/account-subscriptions.js';
     const el=(t,a={},...c)=>{const n=document.createElement(t);for(const[k,v]of Object.entries(a))if(v!=null)n.setAttribute(k,v);n.append(...c.filter(x=>x!=null));return n;};
@@ -81,6 +89,25 @@ try {
    await assert.rejects(shop.renewal(account,{...selection,roomChanges:{roomName:'',roomCode:'0012'}},owner),{status:400});
    await assert.rejects(shop.renewal(account,{...selection,roomChanges:{roomName:'Sınaq',roomCode:'12'}},owner),{status:400});
    await assert.rejects(shop.renewal(account,{...selection,planIndex:3,roomChanges:{roomName:'Sınaq',roomCode:'0012'}},owner),{status:409});
+   await page.goto(origin+'/profil?tab=abuneliklerim');
+   await page.locator('[data-expired-group] summary').click();
+   const expiredRow=page.locator('[data-subscription-id="expired-new"]'),pendingRow=page.locator('[data-subscription-id="expired-pending"]');
+   assert.equal(await expiredRow.locator('.subs-prices').count(),0);
+   assert.equal(await pendingRow.getByRole('link',{name:'Yenidən al'}).count(),0);
+   await pendingRow.getByRole('button',{name:'Müraciətə bax'}).waitFor();
+   const attemptCount=attempts.length,paidCount=checkoutCalls;
+   await expiredRow.getByRole('link',{name:'Yenidən al',exact:true}).click();
+   const chooser=page.getByRole('dialog',{name:'Netflix Şəxsi · Paket seç'});
+   await chooser.getByRole('button',{name:/^1 aylıq/}).click();
+   const newDrawer=page.locator('.mir-cart-drawer');
+   await newDrawer.waitFor().catch(async e=>{throw Error(e.message+'\n'+await page.locator('body').innerText());});
+   assert.equal(await page.locator('dialog.cart-entry[open]').count(),0);
+   assert.equal(await newDrawer.getByText('Yeniləmə',{exact:true}).count(),0);
+   const fresh=(await shop.listDrafts(account,owner)).items;
+   assert.equal(fresh.length,1);assert.equal(fresh[0].renewalSourceId,undefined);
+   assert.equal(attempts.length,attemptCount);assert.equal(checkoutCalls,paidCount);
+   await shop.removeDrafts(account,owner,fresh.map(x=>x.draftId));
+   await page.evaluate(()=>localStorage.removeItem('mirpanel.cart.v1'));
    await page.goto(origin+'/profil?tab=abuneliklerim');
    const entry=page.locator('.subs-card').filter({has:page.locator('time[datetime="'+end+'"]')});
    assert.equal(await entry.getByText('Yenilənəcək',{exact:true}).count(),0);

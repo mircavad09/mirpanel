@@ -1,4 +1,4 @@
-import {renderAccountPanel} from './account-panel.js?v=order-image-fallback-1';
+import {renderAccountPanel} from './account-panel.js?v=expired-netflix-purchase-1';
 import {renderViewCatalog} from './customer-view-catalog.js?v=read-navigation-2';
 import {installPreview} from './customer-view-preview.js?v=1';
 const managed=document.querySelector('meta[name="customer-view-mode"]')?.content==='manage';

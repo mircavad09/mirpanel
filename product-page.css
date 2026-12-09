@@ -1949,3 +1949,9 @@ html body.product-page-document #productPageView.product-page-root.detail-v2 .pr
 html body.product-page-document #productPageView.product-page-root.detail-v2 .product-page-info:has(>.product-platform-selector)>.product-detail-summary{border-radius:14px}
 @media(prefers-reduced-motion:reduce){.product-page-root .product-platform-choice{transition:none}}
 @media(pointer:coarse){.product-page-root .product-platform-choice{min-height:44px}}
+.netflix-purchase-packages{width:min(420px,calc(100% - 24px));max-height:85dvh;padding:16px;border:1px solid #514324;border-radius:14px;background:#17181b;color:#f4f4f5}
+.netflix-purchase-packages::backdrop{background:#000b}
+.netflix-purchase-packages h2{margin:0 0 10px;font-size:18px}
+.netflix-purchase-packages button{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;margin:6px 0;padding:8px 10px;border:1px solid #49453a;border-radius:9px;background:#222;color:inherit;text-align:left;font:inherit}
+.netflix-purchase-packages strong{color:#ffd43c;white-space:nowrap}
+.netflix-purchase-packages button:disabled{opacity:.55}
