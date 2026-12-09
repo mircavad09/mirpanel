@@ -35,9 +35,17 @@ try{
  const distinct=await Promise.allSettled([run({requestId:randomUUID(),amount:'0.50',expectedCents:3840}),run({requestId:randomUUID(),amount:'0.50',expectedCents:3840})]);
  assert.equal(distinct.filter(x=>x.status==='fulfilled').length,1);
  assert.match(distinct.find(x=>x.status==='rejected').reason.message,/Balans dəyişib/);
+ await assert.rejects(run({userId:''}),{status:400,message:/müştəri seçin/});
+ await assert.rejects(run({amount:''}),{status:400,message:/məbləği yazın/});
+ await assert.rejects(run({confirmed:false}),{status:400,message:/təsdiqləyin/});
+ await assert.rejects(run({expectedCents:null}),{status:400,message:/cari balans/});
+ const exact={requestId:randomUUID(),amount:'37.90',expectedCents:'3790'};
+ const exactResult=await run(exact);
+ assert.equal(Number(exactResult.after_cents),0);
+ assert.equal((await run({...exact,amount:'37,90',expectedCents:3790})).idempotent,true);
  const history=await walletHistory(pool,'target',{kind:'admin_debit'});
- assert.equal(history.cents,3790);
- assert.deepEqual(history.items.map(({cents,before_cents,after_cents})=>[cents,before_cents,after_cents]),[['-50','3840','3790'],['-1050','4890','3840']]);
+ assert.equal(history.cents,0);
+ assert.deepEqual(history.items.map(({cents,before_cents,after_cents})=>[cents,before_cents,after_cents]),[['-3790','3790','0'],['-50','3840','3790'],['-1050','4890','3840']]);
  assert.equal((await creditWallet(pool,owner,credit)).idempotent,true);
  console.log('Isolated PostgreSQL: credit, comma and dot amounts, replay, concurrency, insufficient funds, role, capability and ledger passed.');
 }finally{await sql.end({timeout:3});await db.close();}

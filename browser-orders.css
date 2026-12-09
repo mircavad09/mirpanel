@@ -733,7 +733,7 @@ details.browser-order .browser-order-footer>button[data-receipt]{margin-inline-s
  .capcut-pc-scanner{animation:capcut-pc-show 0s 2.6s both!important}
 }
 
-.browser-order-delivery{min-block-size:300px}
+.browser-order-delivery.browser-delivery-pending{min-block-size:300px}
 .browser-delivery-pending [data-copy-delivery]{visibility:hidden}
 
 .chatgpt-handset .browser-guide-handset-screen{aspect-ratio:738/1500;background:#141414}
@@ -894,16 +894,27 @@ details.browser-order .browser-order-footer>button[data-receipt]{margin-inline-s
  font-weight:750;
 }
 .account-panel .browser-order-heading.is-completed time { white-space:nowrap; }
+.browser-order-instructions.browser-order-accounts {
+ padding:0;
+ border:0;
+ background:transparent;
+}
 .browser-order-instructions .browser-order-delivery-heading {
  display:flex;
  align-items:center;
- gap:8px;
+ gap:6px;
+ margin:0 0 8px;
+ color:#bbc0c8;
+ font-weight:600;
 }
-.browser-order-delivery-heading::after {
- content:"";
- width:6px;
- height:6px;
- border:solid currentColor;
- border-width:0 1.5px 1.5px 0;
- transform:translateY(-2px) rotate(45deg);
+.browser-order-line-meta del { color:#afb4bc; }
+.browser-order-line-meta .browser-order-saving { color:#54ddb1; }
+.browser-order-item-info .browser-order-warranty {
+ display:flex;
+ align-items:center;
+ gap:5px;
+ margin:4px 0 0;
+ color:#bac2cc;
 }
+.browser-order-warranty svg { flex:none; }
+.browser-order-item-info .browser-order-warranty[data-expired] { color:#ffb14f; }

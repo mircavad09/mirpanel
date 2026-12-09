@@ -33,6 +33,26 @@ const elapsed=ref=>pool.query("update epoint_checkout_requests set check_started
 const callback=ref=>acceptEpointResult(pool,{id:ref,status:'success',transaction:'tx_'+ref,cents:549,operationCode:'100'},{env,send});
 try{
  await pool.query("insert into wallet_accounts(user_id,cents) values('a',549)");
+ for(const method of ['birbank','apple-pay']){
+  const sku='old-interrupted-'+method;
+  f.catalog.products.push({id:sku,title:sku,active:true,plans:[{label:'Test',price:5.49}]});
+  const item={productId:sku,planIndex:0,quantity:1},q=await shop.quote(req,[item],owner);
+  const buy={items:[{...item,termsVersion:q.items[0].termsVersion}],epointMethod:method,consentAccepted:true,expectedTotalCents:549};
+  let ref;opening='lost-response';
+  await assert.rejects(shop.startProductPayment(req,owner,{...buy,requestId:id()}),err=>!!(ref=err.paymentRef)&&err.code==='PAYMENT_OPENING_UNKNOWN');
+  const beforeLookup=lookups,beforeDebit=await debitCount(),beforePaid=await paidCount();
+  states.set(ref,'unavailable');
+  assert.equal((await shop.paymentSelection(req,owner,ref,{force:true})).verificationUnavailable,true);
+  assert.equal(lookups,beforeLookup+1);
+  await assert.rejects(shop.checkout(req,owner,{...buy,mode:'wallet',requestId:id()}),{code:'PAYMENT_PREVIOUS_PENDING'});
+  await elapsed(ref);states.set(ref,'canceled');
+  assert.equal((await shop.paymentSelection(req,owner,ref,{force:true})).cancelled,true);
+  assert.equal(await balance(),549);
+  const wallet={...buy,mode:'wallet',requestId:id(),previousPayment:ref};
+  const [a,b]=await Promise.all([shop.checkout(req,owner,wallet),shop.checkout(req,owner,{...wallet,requestId:id()})]);
+  assert.equal(a.id,b.id);assert.equal(await debitCount(),beforeDebit+1);assert.equal(await paidCount(),beforePaid+1);assert.equal(await balance(),0);
+  await pool.query("update wallet_accounts set cents=549 where user_id='a'");
+ }
  for(const scenario of ['declined','missing-link','lost-response']){
   const sku='card-opening-'+scenario;
   f.catalog.products.push({id:sku,title:sku,active:true,plans:[{label:'Test',price:5.49}]});
@@ -134,18 +154,27 @@ try{
  assert.ok(winner);assert.equal(opens,beforeRetry+1);
  const recovered=await shop.startProductPayment(req,owner,{...next,requestId:id()});
  assert.equal(recovered.id,winner.id);assert.equal(opens,beforeRetry+1);
+ const current=await shop.paymentSelection(req,owner,original.id,{force:true});
+ assert.equal(current.id,winner.id);assert.equal(current.status,'pending');
  const beforePaid=await paidCount();
  states.set(winner.id,'success');
  await Promise.all([callback(winner.id),callback(winner.id)]);
  assert.equal(await paidCount(),beforePaid+1);
  assert.equal((await shop.paymentSelection(req,owner,winner.id)).status,'success');
  assert.equal((await shop.paymentSelection(req,owner,original.id)).id,winner.id);
- for(const [price,scenario] of [[5.49,'direct'],[5.50,'direct'],[5.49,'unissued'],[5.50,'unissued']]){
+ for(const [price,scenario] of [[5.49,'direct'],[5.50,'direct'],[5.49,'unissued'],[5.50,'unissued'],[5.49,'stale-ancestor']]){
   const sku='wallet-'+scenario+'-'+price;
   f.catalog.products.push({id:sku,title:sku,active:true,plans:[{label:'Test',price}]});
-  await pool.query("update wallet_accounts set cents=550 where user_id='a'");
+  await pool.query("update wallet_accounts set cents=600 where user_id='a'");
   const original={productId:sku,planIndex:0,quantity:1},quote=await shop.quote(req,[original],owner);
   const checkout={items:[{...original,termsVersion:quote.items[0].termsVersion}],consentAccepted:true,expectedTotalCents:Math.round(price*100)};
+  let oldRef;
+  if(scenario==='stale-ancestor'){
+   const start=await shop.startProductPayment(req,owner,{...checkout,requestId:id(),epointMethod:'birbank'});oldRef=start.id;
+   states.set(oldRef,'canceled');assert.equal((await shop.paymentSelection(req,owner,oldRef,{force:true})).status,'failed');
+   const newer=await shop.startProductPayment(req,owner,{...checkout,requestId:id(),epointMethod:'card',previousPayment:oldRef});
+   states.set(newer.id,'canceled');assert.equal((await shop.paymentSelection(req,owner,oldRef,{force:true})).id,newer.id);
+  }
   if(scenario==='unissued'){
    const interrupted=await shop.checkout(req,owner,{...checkout,mode:'epoint',epointMethod:'birbank',requestId:id()});
    assert.equal((await pool.query('select 1 from epoint_checkout_requests where id=$1',[interrupted.id])).rowCount,0);
@@ -156,9 +185,9 @@ try{
    }
   }
   const beforeOpen=opens,beforeDebit=await debitCount(),beforePaid=await paidCount();
-  const orders=await Promise.all(['a','b'].map(key=>shop.checkout(req,key.repeat(64),{...checkout,mode:'wallet',requestId:id()})));
+  const orders=await Promise.all(['a','b'].map(key=>shop.checkout(req,key.repeat(64),{...checkout,mode:'wallet',requestId:id(),previousPayment:key==='a'?oldRef:undefined})));
   assert.equal(orders[0].id,orders[1].id);
-  assert.equal(await balance(),550-checkout.expectedTotalCents);
+  assert.equal(await balance(),600-checkout.expectedTotalCents);
   assert.equal(opens,beforeOpen);assert.equal(await debitCount(),beforeDebit+1);assert.equal(await paidCount(),beforePaid+1);
  }
  console.log('PASS: 5.49 AZN balance/basket; Card cancellation/failure, Apple Pay open/unknown/late verified success, tab without a reference, repeated clicks/callbacks; one confirmed order and at most one wallet debit, plus one Birbank retry across two tabs');
