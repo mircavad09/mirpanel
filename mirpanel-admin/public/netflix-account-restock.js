@@ -45,11 +45,11 @@ export function mountNetflixAccountRestock(row,{send,afterSave}){
    pin.type='password';pin.value=r.pin;pin.maxLength=4;pin.inputMode='numeric';pin.autocomplete='off';
    if(['ready','release'].includes(r.state)){
     credentials.append(field('Otaq adı',name),field('PIN',pin));roomFields.set(r.id,{name,pin,room:r});
-   }else if(['renew','reserved'].includes(r.state)){
+   }else if(r.customer?.name){
     name.readOnly=pin.readOnly=true;credentials.append(field('Otaq adı',name),field('PIN',pin));
    }else credentials.append(el('strong',r.name),el('small','PIN: ••••'));
    decision.append(el('strong',states[r.state]),el('small',r.reason+(r.paidUntil?' · Ödənilib: '+r.paidUntil:'')));
-   if(r.customer&&['renew','reserved'].includes(r.state))decision.append(el('small',[r.customer.name,'#'+r.customer.number].filter(Boolean).join(' · ')));
+   if(r.customer?.name)decision.append(el('small',r.customer.name+' · #'+r.customer.number));
    tr.dataset.roomState=r.state;tr.append(slot,credentials,decision);tbody.append(tr);
   }
   table.append(tbody);
