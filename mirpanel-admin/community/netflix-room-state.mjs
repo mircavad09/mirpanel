@@ -8,6 +8,7 @@ export async function roomStates(db,{groupId=null,roomId=null,deliveryId=null,lo
   ${legacy?'a.paid_until::text legacy_paid_until,a.created_at bound_at,':''}
   ${managed?'s.unexpired,s.synthetic,s.held,s.assigned,(v.id is not null) sellable,':''}
   d.line_index,d.delivered_at,d.message_cipher,o.product_id,o.checkout_snapshot,o.duration_months,o.plan_name,o.order_code::text order_code,
+  hist.source_id::text historical_source_id,hist.expires_on::text historical_paid_until,origin.order_code::text historical_order_code,
   ${legacy?'coalesce(a.user_id,l.user_id)':'l.user_id'} user_id,n.member_number::text,customer.name customer_name,public.payment_baku_date()::text today,
   (o.status not in ('cancelled','rejected','expired') and
    (o.payment_confirmed or o.status in ('approved','completed'))) purchase_paid,
@@ -22,6 +23,16 @@ export async function roomStates(db,{groupId=null,roomId=null,deliveryId=null,lo
   left join mirpanel_community.customer_order_deliveries d on d.id=r.delivery_id
   left join public.payment_orders o on o.id=d.order_id
   left join mirpanel_community.community_order_owners l on l.order_id=o.id
+  left join lateral (select v.source_id,max(v.expires_on)::date expires_on
+    from mirpanel_community.subscription_renewals v
+    join public.payment_orders p on p.id=v.order_id
+    join mirpanel_community.community_order_owners po on po.order_id=p.id and po.user_id=v.user_id
+    where v.source_id::text=o.checkout_snapshot->'items'->d.line_index->>'restockHistoricalSourceId'
+     and o.payment_confirmed and to_jsonb(o)->>'fulfillment_cancellation' is null
+     and v.user_id=l.user_id and v.expires_on is not null and p.payment_confirmed
+     and p.status not in ('cancelled','canceled','expired','returned','refunded','failed','rejected')
+     and to_jsonb(p)->>'fulfillment_cancellation' is null group by v.source_id) hist on true
+  left join public.payment_orders origin on origin.id=hist.source_id
   ${legacy?'left join mirpanel_community.netflix_room_legacy a on a.id=r.legacy_assignment_id':''}
   left join mirpanel_community.community_member_numbers n on n.user_id=${legacy?'coalesce(a.user_id,l.user_id)':'l.user_id'}
   left join mirpanel_community."user" customer on customer.id=${legacy?'coalesce(a.user_id,l.user_id)':'l.user_id'}
@@ -30,7 +41,8 @@ export async function roomStates(db,{groupId=null,roomId=null,deliveryId=null,lo
    and ($3::uuid is null or r.delivery_id=$3)
   order by r.group_id,r.room_key,r.id ${lock?'for update of r':''}`,[groupId,roomId,deliveryId]);
  return rows.map(room=>{
-  const period=room.legacy_paid_until?{expiresOn:room.legacy_paid_until}:room.purchase_paid&&room.user_id?roomPaidPeriod(room):null;
+  if(room.historical_source_id)room.order_code=room.historical_order_code;
+  const period=room.legacy_paid_until||room.historical_paid_until?{expiresOn:room.legacy_paid_until||room.historical_paid_until,renewed:!!room.historical_paid_until}:room.purchase_paid&&room.user_id?roomPaidPeriod(room):null;
   const active=!!period&&room.today<=period.expiresOn;
   if(room.legacy_paid_until)return {...room,period,active,state:active?'paid':'expired'};
   if(managed&&!room.assigned){

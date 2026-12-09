@@ -47,6 +47,18 @@ function stableId(secret,...value){
 }
 
 export const historicalRoomId=(secret,email,name)=>stableId(secret,'netflix-sheet-room',email,normalize(name));
+const readCipher=(security,cipher)=>{try{return JSON.parse(security.decryptSecret(cipher));}catch{return null;}};
+function savedIdentity(value){
+ const pick=pattern=>{
+  const hits=String(value?.message??'').split(/\r?\n/).flatMap(line=>{
+   const matched=line.trim().match(pattern);return matched?[matched[1].trim()]:[];
+  });
+  return new Set(hits).size===1?hits[0]:'';
+ };
+ return {email:value?.email||pick(/^(?:netflix\s+)?(?:e[- ]?poçt|e[- ]?mail|gmail)\s*[:：=]\s*([^\s]+)$/iu),
+  roomName:value?.roomName||value?.name||pick(/^(?:(?:otağın|otaq|profil)\s+ad[ıi]|otaq|profil)\s*[:：=]\s*(.+)$/iu),
+  roomCode:value?.roomCode||value?.code_4||pick(/^(?:otaq\s+(?:kodu|pin)|pin)\s*[:：=]\s*(\d{4})$/iu)};
+}
 
 export async function historicalRestock(c,security,secret,email,key,rows){
  const sheet=sheetRooms(rows,email);
@@ -57,6 +69,8 @@ export async function historicalRestock(c,security,secret,email,key,rows){
  // position. It contributes neither payment confirmation nor an expiry date.
  const {rows:deliveries}=await c.query(`select d.id delivery_id,d.message_cipher,d.order_id,d.line_index,d.delivered_at,
   o.order_code::text,o.checkout_snapshot,o.product_id,o.duration_months,o.plan_name,n.member_number::text,u.user_id,
+  case when coalesce(o.quantity,1)=1 and (jsonb_typeof(o.checkout_snapshot->'items') is distinct from 'array' or jsonb_array_length(o.checkout_snapshot->'items')=1)
+   then o.service_expires_on::text end saved_paid_until,
   person.name customer_name,true purchase_paid,
   exists(select 1 from ${schema}netflix_room_units r where r.delivery_id=d.id) already_linked,
   exists(select 1 from ${schema}netflix_room_assignment_history h where h.delivery_id=d.id) previously_released,
@@ -83,7 +97,8 @@ export async function historicalRestock(c,security,secret,email,key,rows){
  const credentials=deliveries.flatMap(d=>{
   let saved;
   try{saved=JSON.parse(security.decryptSecret(d.message_cipher));}catch{return [];}
-  if(saved.id!==d.delivery_id||saved.order!==d.order_id||saved.line!==d.line_index||normalize(saved.email)!==email||!validEmail(email))
+  const identity=savedIdentity(saved);
+  if(saved.id!==d.delivery_id||saved.order!==d.order_id||saved.line!==d.line_index||normalize(identity.email)!==email||!validEmail(email))
    return [];
   const renewedRooms=d.matching_renewals.flatMap(cipher=>{
    if(!cipher)return [];
@@ -92,16 +107,56 @@ export async function historicalRestock(c,security,secret,email,key,rows){
     return [{email,roomName:next.roomName,roomCode:next.roomCode}];
    }catch{return [];}
   });
-  return [{...d,saved,renewedRooms}];
+  return [{...d,saved:{...saved,...identity},renewedRooms}];
  });
+ // Older subscriptions use the completed original order ID itself as their
+ // source when there is no separate delivery. Require the persisted owner,
+ // source, order number, expiry and exact room identity, not a recent purchase.
+ const legacy=(await c.query(`select old.id source_order_id,old.order_code::text,old.checkout_snapshot,
+   v.base_expires_on::text paid_until,n.member_number::text,n.user_id,person.name customer_name,
+   line.item->>'detailsCipher' renewal_cipher,renewal.id renewal_id,renewal.order_code::text renewal_code
+  from ${schema}community_member_numbers n
+  join ${schema}"user" person on person.id=n.user_id
+  join ${schema}subscription_renewals v on v.user_id=n.user_id
+  join public.payment_orders old on old.id=v.source_id
+  join ${schema}community_order_owners ow on ow.user_id=n.user_id and ow.order_id=old.id
+  join public.payment_orders renewal on renewal.id=v.order_id
+  join ${schema}community_order_owners rw on rw.user_id=n.user_id and rw.order_id=renewal.id
+  cross join lateral (select renewal.checkout_snapshot->'items'->v.line_index item) line
+  where n.member_number::text=any($1::text[]) and (old.status='completed' or
+   old.status='approved' and old.completed_at is not null and old.checkout_snapshot->'epointPayment' is null)
+   and old.service_expires_on=v.base_expires_on and coalesce(old.quantity,1)=1
+   and to_jsonb(old)->>'fulfillment_cancellation' is null
+   and coalesce(old.checkout_snapshot->'items'->0->>'productId',old.product_id)='netflix'
+   and (jsonb_typeof(old.checkout_snapshot->'items') is distinct from 'array' or jsonb_array_length(old.checkout_snapshot->'items')=1)
+   and not exists(select 1 from ${schema}customer_order_deliveries d where d.order_id=old.id)
+   and v.expires_on is null and renewal.status not in ('cancelled','canceled','rejected','expired','refunded','returned','failed')
+   and to_jsonb(renewal)->>'fulfillment_cancellation' is null
+   and line.item->>'productId'='netflix' and line.item->>'renewalKind'='existing'
+   and line.item->>'renewalSourceId'=old.id::text and line.item->>'renewalOrderCode'=old.order_code::text
+   and coalesce(line.item->>'renewalSourceLine','1')='1' and coalesce(line.item->>'renewalSourceUnit','1')='1'
+  order by old.id,renewal.id for share of old`,[members])).rows;
  const today=bakuDate();
  const states=sheet.map(row=>{
   const matches=row.issue?[]:credentials.filter(d=>d.member_number===row.memberNumber&&[d.saved,...d.renewedRooms].some(identity=>roomIdentityMatches(row.row,identity)));
-  const found=matches.length===1?matches[0]:null;
-  const period=found&&roomPaidPeriod(found);
+  const prior=matches.length||row.issue||!row.memberNumber?[]:legacy.filter(candidate=>{
+   if(candidate.member_number!==row.memberNumber)return false;
+   const past=candidate.checkout_snapshot?.items?.[0]??candidate.checkout_snapshot;
+   const original=savedIdentity(readCipher(security,past?.detailsCipher));
+   if(original.email&&normalize(original.email)!==email)return false;
+   if(original.email&&original.roomName&&original.roomCode&&!roomIdentityMatches(row.row,original))return false;
+   const renewal=savedIdentity(readCipher(security,candidate.renewal_cipher));
+   const identity={email,roomName:renewal.roomName,roomCode:renewal.roomCode};
+   if(!roomIdentityMatches(row.row,identity))return false;
+   return (original.email&&roomIdentityMatches(row.row,original))||
+    rows.filter(raw=>String(raw[0]??'').trim()===row.memberNumber&&roomIdentityMatches(raw,{...identity,email:raw[2]})).length===1;
+  });
+  const found=matches.length===1?matches[0]:prior.length===1?prior[0]:null;
+  const savedEnd=found?.paid_until||found?.saved_paid_until;
+  const period=found&&(/^\d{4}-\d{2}-\d{2}$/.test(savedEnd||'')?{expiresOn:savedEnd}:roomPaidPeriod(found));
   if(period&&found.renewed_until>period.expiresOn)period.expiresOn=found.renewed_until;
-  const reason=row.issue||(matches.length>1?'Otaq və müştəriyə bir neçə təhvil qeydi uyğundur.':
-   !found?'Hesab, otaq və müştəri üzrə saxlanmış təhvil tapılmadı.':
+  const reason=row.issue||(matches.length>1||prior.length>1?'Otaq və müştəriyə bir neçə əvvəlki sifariş və ya yeniləmə uyğundur.':
+   !found?'Bu otaq üçün sifariş, müştəri və otaq əlaqəsi təsdiqlənmədi.':
    found?.already_linked||found?.previously_released?'Əvvəlki təhvil artıq başqa stok əməliyyatına bağlıdır.':
    found&&!period?'Əvvəlki ödənilmiş müddət təsdiqlənmədi.':null);
   return {...found,id:historicalRoomId(secret,email,row.issue?'#review:'+row.number:row.name),group_id:accountId,
@@ -109,7 +164,8 @@ export async function historicalRestock(c,security,secret,email,key,rows){
    member_number:row.memberNumber,today,period,active:!!period&&today<=period.expiresOn,
    blockedHistory:reason,roomIssue:row.issue,availability:'review'};
  });
- const repeated=new Set(states.filter((r,i)=>r.delivery_id&&states.some((other,j)=>i!==j&&r.delivery_id===other.delivery_id)).map(r=>r.delivery_id));
- for(const room of states)if(repeated.has(room.delivery_id))room.blockedHistory='Eyni təhvil bir neçə otağa uyğun gəlir.';
+ const source=r=>r.delivery_id||r.source_order_id;
+ const repeated=new Set(states.filter((r,i)=>source(r)&&states.some((other,j)=>i!==j&&source(r)===source(other))).map(source));
+ for(const room of states)if(repeated.has(source(room)))room.blockedHistory='Eyni sifariş bir neçə otağa uyğun gəlir.';
  return {accountId,states};
 }

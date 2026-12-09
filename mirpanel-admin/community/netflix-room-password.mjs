@@ -70,7 +70,7 @@ export async function roomCredentialData(pool,deliveryId,userId){
   if(renewal){
    if(!uuid(renewal.room_id))return {room_access_ended:true};
    [room]=await roomStates(pool,{roomId:renewal.room_id});
-   if(!room||room.deleted_at||(room.legacy_assignment_id??room.delivery_id)!==renewal.source_id)return {room_access_ended:true};
+   if(!room||room.deleted_at||(room.legacy_assignment_id??room.historical_source_id??room.delivery_id)!==renewal.source_id)return {room_access_ended:true};
   }
  }
  if(!room?.active||room.user_id!==userId){

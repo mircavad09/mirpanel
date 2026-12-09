@@ -10,14 +10,15 @@ import {paidRoomRenewalExists} from './netflix-renewal-sheet.mjs';
 
 const sync='mirpanel_community.netflix_room_sheet_sync';
 export function roomSheetState(room){
- const renewed=(room.renewals||[]).some(event=>event.confirmed&&event.orderId);
+ const historicalEnd=safeCalendarDate(room.historical_paid_until);
+ const renewed=!!historicalEnd||(room.renewals||[]).some(event=>event.confirmed&&event.orderId);
  const linked=!!room.legacy_assignment_id||!!room.legacy_paid_until;
  const delivered=!!room.delivery_id&&room.purchase_paid===true;
  const end=safeCalendarDate(room.stock_end)||safeCalendarDate(room.group_end)||null;
  let status=linked||delivered?(renewed?renewedRoomStatus:soldRoomStatus):
   room.synthetic?'Sınaq — satışdan kənar':room.held?'Rezerv edilib':
   !room.delivery_id&&(room.sale_managed?room.sellable:room.availability==='available')?'✕ Satılmayıb':'Yoxlama tələb olunur';
- const period=linked?{expiresOn:safeCalendarDate(room.legacy_paid_until)}:delivered?roomPaidPeriod(room):null;
+ const period=linked||historicalEnd?{expiresOn:historicalEnd||safeCalendarDate(room.legacy_paid_until)}:delivered?roomPaidPeriod(room):null;
  if(period?.expiresOn)status+='\nÖdənilmiş müddətin sonu: '+shortRoomDate(period.expiresOn);
  if(!end)status+='\nHesabın bitmə tarixi yoxlanılır';
  return [linked||delivered?room.member_number??'':'',end,status];
@@ -38,6 +39,12 @@ export async function syncRoomSheetBatch(pool,security,target,client,cursor=null
     ${managed?'true sale_managed,rs.synthetic,rs.held,rs.unexpired,(sv.id is not null) sellable,':''}
     n.member_number::text,d.line_index,d.delivered_at,o.checkout_snapshot,o.duration_months,o.plan_name,
     o.quantity order_quantity,o.service_expires_on::text,public.payment_baku_date()::text today,
+    (select max(v.expires_on)::text from mirpanel_community.subscription_renewals v
+      join public.payment_orders p on p.id=v.order_id
+      join mirpanel_community.community_order_owners ow on ow.order_id=p.id and ow.user_id=v.user_id
+      where v.source_id::text=o.checkout_snapshot->'items'->d.line_index->>'restockHistoricalSourceId'
+       and v.user_id=l.user_id and p.payment_confirmed and p.status not in ('cancelled','canceled','expired','returned','refunded','failed','rejected')
+       and to_jsonb(p)->>'fulfillment_cancellation' is null) historical_paid_until,
     case when s.target=$1 then s.sent end sent,
     case when s.target=$1 then coalesce(s.failures,0) else 0 end failures,
     case when s.target=$1 then s.retry_at>clock_timestamp() else false end deferred,

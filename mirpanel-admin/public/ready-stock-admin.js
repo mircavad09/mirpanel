@@ -1,5 +1,5 @@
 import {createStockBrowser} from './ready-stock-browser.js?v=stock-added-date-1';
-import {mountNetflixAccountRestock} from './netflix-account-restock.js?v=five-room-form-1';
+import {mountNetflixAccountRestock} from './netflix-account-restock.js?v=restock-history-1';
 const mounts=new WeakMap();
 const endpoint='/api/admin/payment-ready-stock';
 const guideText='Girişdə çətinlik yaşayırsınızsa, zəhmət olmasa, Məlumat və təlimat keçidinə klikləyin.';

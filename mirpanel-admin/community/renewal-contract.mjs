@@ -55,7 +55,16 @@ export async function finalizeExistingRenewal(db,order,line,actor){
  const item=order.checkout_snapshot?.items?.[line];if(item?.renewalKind!=='existing')return;
  const fail=()=>Object.assign(Error('Mövcud hesab / otaq əlaqəsi və ya müddəti dəyişib. Admin yoxlaması tələb olunur.'),{status:409});
  const r=(await db.query('select source_id,user_id,base_expires_on::text,expires_on::text from mirpanel_community.subscription_renewals where order_id=$1 and line_index=$2 for update',[order.id,line])).rows[0];if(!r?.expires_on||r.source_id!==item.renewalSourceId)throw fail();
- if(item.renewalRoomId&&!(await db.query('select 1 from mirpanel_community.netflix_room_units where id=$1 and '+(/^LEG[a-f0-9]{32}$/i.test(item.renewalOrderCode)?'legacy_assignment_id':'delivery_id')+'=$2 for update',[item.renewalRoomId,r.source_id])).rowCount)throw fail();
+ if(item.renewalRoomId){
+  const legacy=/^LEG[a-f0-9]{32}$/i.test(item.renewalOrderCode);
+  const bound=await db.query(`select 1 from mirpanel_community.netflix_room_units u
+   where u.id=$1 and to_jsonb(u)->>'deleted_at' is null and (${legacy?'u.legacy_assignment_id=$2':`u.delivery_id=$2 or exists(
+    select 1 from mirpanel_community.customer_order_deliveries hd join public.payment_orders ho on ho.id=hd.order_id
+    join mirpanel_community.community_order_owners owner on owner.order_id=ho.id and owner.user_id=$3
+    where hd.id=u.delivery_id and ho.payment_confirmed and to_jsonb(ho)->>'fulfillment_cancellation' is null
+     and ho.checkout_snapshot->'items'->hd.line_index->>'restockHistoricalSourceId'=($2::uuid)::text)`}) for update of u`,legacy?[item.renewalRoomId,r.source_id]:[item.renewalRoomId,r.source_id,r.user_id]);
+  if(!bound.rowCount)throw fail();
+ }
  if(/^LEG[a-f0-9]{32}$/i.test(item.renewalOrderCode)){
   if(!(await db.query('update mirpanel_community.netflix_room_legacy set paid_until=$4 where id=$1 and user_id=$2 and paid_until=$3 returning id',[r.source_id,r.user_id,r.base_expires_on,r.expires_on])).rowCount)throw fail();
  }

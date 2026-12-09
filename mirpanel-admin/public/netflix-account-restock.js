@@ -60,9 +60,11 @@ export function mountNetflixAccountRestock(row,{send,afterSave}){
    fields.append(field('Otaq adı',name),field('Otaq kodu (PIN)',pin));
    if(editable)roomFields.set(r.id,{name,pin,room:r});
    if(data.completeNumbers)head.replaceChildren(el('strong','Otaq '+r.number));
-   card.append(head,fields,el('strong',states[displayState]||states.blocked));
+   card.append(head,fields);
+   if(displayState!=='blocked')card.append(el('strong',states[displayState]||''));
    if(r.customer?.number)card.append(el('small',[r.customer.name,'#'+r.customer.number].filter(Boolean).join(' · ')));
    if(r.renewal?.orderCode)card.append(el('small','Yeniləmə №'+r.renewal.orderCode));
+   else if(r.orderCode)card.append(el('small','Sifariş №'+r.orderCode));
    if(r.roomIssue||['blocked','pending','release','stockDateRequired'].includes(displayState))card.append(el('small',r.roomIssue||r.reason));
    if(r.roomIssue&&!editable)card.append(el('small','Düzəliş bu sahədə qala bilər. Otaq əlaqəsi təsdiqlənənədək tətbiq edilmir.'));
    list.append(card);
@@ -105,9 +107,12 @@ export function mountNetflixAccountRestock(row,{send,afterSave}){
    try{
     const result=await send(payload);
     if(!row.isConnected||turn!==revision)return;
-    password.value='';drafts.clear();preview=null;delete row.saveNetflixAccount;status.textContent=result.renewed+' yeniləmə təhvil verildi · '+result.sellable+' otaq satışa hazırdır.';
+    password.value='';drafts.clear();preview=null;delete row.saveNetflixAccount;
+    const remaining=new Set(result.rooms.filter(r=>r.state!=='renewed'&&r.orderCode).map(r=>r.orderCode)).size;
+    status.textContent=result.renewed+' sifariş təhvil verildi · '+remaining+' sifariş qaldı · '+result.sellable+' otaq satışa hazırdır.';
     const head=el('h4','Yekun stok nəticəsi'),list=el('ol');
-    for(const r of result.rooms)list.append(el('li','Otaq '+r.number+' — '+(states[r.displayState||r.state]||states.blocked)));
+    for(const r of result.rooms)list.append(el('li','Otaq '+r.number+(r.orderCode?' · Sifariş №'+r.orderCode:'')+' — '+
+     (r.state==='renewed'?'Təhvil verildi':r.state==='ready'?'Satışa hazırdır':r.reason||states[r.displayState||r.state]||'Dəqiqləşdirilməlidir.')));
     content.replaceChildren(head,list);await afterSave?.(result);
    }catch(error){status.textContent=error.message;if(error.status===409){preview=null;verify.checked=false;}}
    finally{saving=false;for(const n of locked)n.disabled=false;update();}

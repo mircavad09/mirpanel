@@ -137,7 +137,7 @@ try{
  const review=await previewHistory(incomplete);
  assert.equal(review.found,true);
  assert.deepEqual(review.rooms.slice(0,3).map(r=>[r.name,r.pin]),[['Mövcud otaq','0012'],['','0012'],['Otaq','']]);
- assert.match(review.rooms.slice(0,3).map(r=>r.reason).join(' '),/saxlanmış təhvil tapılmadı.*Otaq adı tapılmadı.*PIN 4 rəqəm olmalıdır/);
+ assert.match(review.rooms.slice(0,3).map(r=>r.reason).join(' '),/əlaqəsi təsdiqlənmədi.*Otaq adı tapılmadı.*PIN 4 rəqəm olmalıdır/);
  const activeHistory=await previewHistory();
  await assert.rejects(useHistory({action:'confirm',accountId:activeHistory.accountId,requestId:id(),revision:activeHistory.revision,password,passwordVerified:true},incomplete),{status:409});
  assert.equal(activeHistory.historical,true);assert.equal(activeHistory.password,oldPassword);
@@ -146,33 +146,53 @@ try{
  const shuffled=await previewHistory([sheetRows[3],sheetRows[4],sheetRows[2],sheetRows[0],sheetRows[1]]);
  assert.deepEqual(shuffled.rooms.filter(r=>r.state==='renew').map(r=>[r.number,r.customer.number,r.name]),[[1,'1175','Deniz'],[3,'1138','Cavid']]);
  const inconsistent=sheetRows.map((row,i)=>i===2?['1175',row[1],row[2]]:row);
- assert.match((await previewHistory(inconsistent)).rooms.find(r=>r.number===3).reason,/saxlanmış təhvil tapılmadı/);
+ assert.match((await previewHistory(inconsistent)).rooms.find(r=>r.number===3).reason,/əlaqəsi təsdiqlənmədi/);
+ // One renewal points to a completed legacy order with no delivery row at all.
+ const legacyOriginal=id(),legacyReservation=id(),oldCode='99881';
+ const originalEnd=(await pool.query('select base_expires_on::text expires from subscription_renewals where order_id=$1',[legacyRenewals[1].orderId])).rows[0].expires;
+ await pool.query(`insert into public.payment_reservations(id,method_id,product_id,plan_id,amount,idempotency_key,expires_at)
+  values($1,$2,'ordinary','one',5.99,$3,clock_timestamp()+interval '10 minutes')`,[legacyReservation,f.method,id()]);
+ await pool.query(`insert into public.payment_orders(id,order_code,product_id,product_title,plan_name,quantity,amount,currency,status,payment_source,payment_confirmed,checkout_snapshot,receipt_bucket,receipt_path,receipt_mime,receipt_size,receipt_sha256,reservation_id,method_id,plan_id,consent_accepted,service_expires_on,completed_at)
+  values($1,$2,'netflix','Netflix Şəxsi','1 aylıq',1,5.99,'AZN','approved','card',true,'{}','synthetic','legacy-fixture','image/png',3,$3,$4,$5,'one',true,$6,now())`,[legacyOriginal,oldCode,'a'.repeat(64),legacyReservation,f.method,originalEnd]);
+ await pool.query("insert into community_order_owners(order_id,user_id) values($1,'d')",[legacyOriginal]);
+ await pool.query('update subscription_renewals set source_id=$2 where order_id=$1',[legacyRenewals[1].orderId,legacyOriginal]);
+ await pool.query(`update public.payment_orders set checkout_snapshot=jsonb_set(checkout_snapshot,'{items,0}',(checkout_snapshot->'items'->0)||$2::jsonb) where id=$1`,
+  [legacyRenewals[1].orderId,{renewalSourceId:legacyOriginal,renewalOrderCode:oldCode,renewalSourceLine:1,renewalSourceUnit:1}]);
+ // Remove the alternative saved room match; keep the delivery itself intact.
+ const former=originals.get('Deniz');
+ await pool.query('update customer_order_deliveries set message_cipher=$2 where id=$1',[former.delivery_id,security.encryptSecret(JSON.stringify({id:former.delivery_id,order:former.order_id,line:former.line_index,message:'Old external fulfillment marker'}))]);
+ // Test an old manual delivery whose structured credentials are in labeled lines.
+ const manual=originals.get('Cavid'),manualSaved=JSON.parse(security.decryptSecret(manual.message_cipher));
+ await pool.query('update customer_order_deliveries set message_cipher=$2 where id=$1',[manual.delivery_id,security.encryptSecret(JSON.stringify({id:manualSaved.id,order:manualSaved.order,line:manualSaved.line,message:'E-poçt: '+historyEmail+'\nOtağın adı: Cavid\nPIN: 0012'}))]);
  await pool.query("update customer_order_deliveries set delivered_at=clock_timestamp()-interval '55 days' where id=any($1::uuid[])",[legacyRooms.map(r=>r.delivery_id)]);
  await pool.query("update public.payment_orders set status='rejected' where id=$1",[legacyRenewals[2].orderId]);
- fixturePreview=await previewHistory();
- assert.deepEqual(fixturePreview.rooms.map(r=>[r.number,r.state]),[[1,'release'],[2,'release'],[3,'renew'],[4,'renew'],[5,'release']]);
+ const mixed=sheetRows.map((row,i)=>i===1?['999999',row[1],row[2]]:row);
+ fixturePreview=await previewHistory(mixed);
+ assert.deepEqual(fixturePreview.rooms.map(r=>[r.number,r.state]),[[1,'release'],[2,'blocked'],[3,'renew'],[4,'renew'],[5,'release']]);
  assert.deepEqual(fixturePreview.rooms.filter(r=>r.state==='renew').map(r=>[r.number,r.customer.number,r.pin]),[[3,'1138','0012'],[4,'1175','0012']]);
  const historyCommand={...command,email:historyEmail,accountId:fixturePreview.accountId,revision:fixturePreview.revision,requestId:id(),stockEndsOn:day(30),
   rooms:{[fixturePreview.rooms[4].id]:{name:'Yeni otaq',pin:'0408'}}};
  await assert.rejects(useHistory(historyCommand,inconsistent),{status:409});
- const double=await Promise.all([useHistory(historyCommand),useHistory(historyCommand)]);
+ const double=await Promise.all([useHistory(historyCommand,mixed),useHistory(historyCommand,mixed)]);
  fixtureResult=double.find(r=>!r.replayed);
  assert.equal(double.filter(r=>r.replayed).length,1);
- assert.deepEqual(fixtureResult.rooms.map(r=>[r.number,r.state]),[[1,'ready'],[2,'ready'],[3,'renewed'],[4,'renewed'],[5,'ready']]);
+ assert.deepEqual(fixtureResult.rooms.map(r=>[r.number,r.state]),[[1,'ready'],[2,'blocked'],[3,'renewed'],[4,'renewed'],[5,'ready']]);
  const imported=await roomStates(pool,{groupId:fixturePreview.accountId});
- assert.equal(imported.filter(r=>r.sellable).length,3);
+ assert.equal(imported.filter(r=>r.sellable).length,2);
  assert.equal(JSON.parse(security.decryptSecret(imported.find(r=>r.room_name==='Yeni otaq').pin_cipher)).pin,'0408');
  for(const [i,name] of ['Cavid','Deniz'].entries()){
   const room=originals.get(name);
   const rows=(await pool.query('select id from customer_order_deliveries where order_id=$1',[legacyRenewals[i].orderId])).rows;
   assert.equal(rows.length,1);
-  assert.equal(imported.find(r=>r.room_name===name).delivery_id,room.delivery_id);
+  assert.equal(imported.find(r=>r.room_name===name).delivery_id,i?rows[0].id:room.delivery_id);
   const owned=await credentials.codes({user:room.user_id},rows[0].id);
   assert.equal(owned.password,password);
   assert.equal(owned.netflixRoom.name,name);
   await assert.rejects(credentials.codes({user:room.user_id==='c'?'d':'c'},rows[0].id),{status:404});
  }
- console.log('PASS Sheets history: #1138 and #1175 receive rooms 3/4, 1/2/5 enter stock, shuffled rows preserve ownership, active/pending/conflicting rows held, replay creates no extra delivery');
+ assert.equal((await pool.query('select 1 from customer_order_deliveries where order_id=$1',[legacyOriginal])).rowCount,0);
+ assert.equal((await pool.query('select count(*)::int n from customer_order_mail where order_id=any($1::uuid[]) and delivery_id is not null',[legacyRenewals.slice(0,2).map(r=>r.orderId)])).rows[0].n,2);
+ console.log('PASS Sheets history: labeled manual delivery and completed order without a delivery; two renewed, one mismatched room held, no duplicate delivery or notification');
 }finally{await f.close();}
 
 const dir=process.env.MIRPANEL_VISUAL_DIR;
@@ -201,6 +221,7 @@ if(dir){
    await page.screenshot({path:path.join(dir,engine.name()+'-before.png'),fullPage:true,mask:[page.locator('.netflixRestockFields input[inputmode=numeric]'),page.locator('[name=password]'),page.locator('[name=email]')]});
    await page.locator('[name=password]').fill(password);await page.getByText('Stok seçimləri',{exact:true}).click();for(const name of [/Yeni şifrənin/,/göstərilən yeniləmələri/i,/Satışa açılacaq/])await page.getByRole('checkbox',{name}).check();
    await page.getByRole('button',{name:'Hesabları və təhvil ayarını saxla',exact:true}).click();await page.getByRole('heading',{name:'Yekun stok nəticəsi'}).waitFor();
+   await page.getByText(/2 sifariş təhvil verildi/).waitFor();
    await page.screenshot({path:path.join(dir,engine.name()+'-after.png'),fullPage:true,mask:[page.locator('.netflixRestockFields input[inputmode=numeric]'),page.locator('[name=password]'),page.locator('[name=email]')]});
    console.log('PASS',engine.name(),width,'preview, masked PIN evidence, confirmed result');
   }finally{await browser.close();}

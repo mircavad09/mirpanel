@@ -116,7 +116,7 @@ export async function adminOrderCustomers(pool,ids){
    left join mirpanel_community.customer_order_contacts ct on ct.order_id=o.id
    where o.id=any($1::uuid[])`,[ids])).rows;
 }
-export async function adminDelivery(pool,security,actor,id,input,{productMessage=false,roomStockSecret,onTiming,transaction,manualOverride=false,confirmedNetflixRestock=false}={}){
+export async function adminDelivery(pool,security,actor,id,input,{productMessage=false,roomStockSecret,onTiming,transaction,manualOverride=false,confirmedNetflixRestock=false,adoptNetflixRoom=null}={}){
  const started=performance.now(),timing={};let mark=started,queries=0;
  const stage=name=>{const now=performance.now();timing[name]=now-mark;mark=now;};
  const c=transaction||await pool.connect();
@@ -237,6 +237,15 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
   }
   stage('validation');
   const record=await recordDelivery(db,security,actor,id,requestId,line,quantity,message,{email,password,roomName,roomCode,codes,instructions:input.instructions});
+  if(adoptNetflixRoom){
+   const item=o.checkout_snapshot?.items?.[line];
+   if(!transaction||!confirmedNetflixRestock||!o.payment_confirmed||item?.productId!=='netflix'||item.renewalKind!=='existing'||item.renewalRoomId!==adoptNetflixRoom||
+    !item.restockHistoricalSourceId||item.restockHistoricalSourceId!==item.renewalSourceId||
+    !(await db.query(`update mirpanel_community.netflix_room_units set delivery_id=$2
+      where id=$1 and availability='review' and delivery_id is null and legacy_assignment_id is null and sale_reservation_id is null
+      and to_jsonb(netflix_room_units)->>'deleted_at' is null returning id`,[adoptNetflixRoom,record.id])).rowCount)
+    throw fail(409,'Tarixi sifarişin otaq əlaqəsi dəyişib.');
+  }
   await finalizeExistingRenewal(db,o,line,actor);
   if(cost)await db.query(`update ${D} set cost_evidence=$2 where id=$1 and cost_evidence is null`,[record.id,cost]);
   if(manualOverride)await db.query("insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('admin',$1,'order.manual_delivery','order',$2,$3)",[actor,id,{requestId,line,productId:lines[line].productId,quantity,mode:input.mode,supplierStopped:!!manual[line].supplier?.willStop,costKnown:!!cost,...(cost?{costEvidence:cost}:{})}]);
