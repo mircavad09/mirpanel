@@ -46,6 +46,8 @@ function stableId(secret,...value){
  return [hex.slice(0,8),hex.slice(8,12),'4'+hex.slice(13,16),'8'+hex.slice(17,20),hex.slice(20,32)].join('-');
 }
 
+export const historicalRoomId=(secret,email,name)=>stableId(secret,'netflix-sheet-room',email,normalize(name));
+
 export async function historicalRestock(c,security,secret,email,key,rows){
  const sheet=sheetRooms(rows,email);
  if(!sheet.length)return null;
@@ -102,7 +104,7 @@ export async function historicalRestock(c,security,secret,email,key,rows){
    !found?'Hesab, otaq və müştəri üzrə saxlanmış təhvil tapılmadı.':
    found?.already_linked||found?.previously_released?'Əvvəlki təhvil artıq başqa stok əməliyyatına bağlıdır.':
    found&&!period?'Əvvəlki ödənilmiş müddət təsdiqlənmədi.':null;
-  return {...found,id:stableId(secret,'netflix-sheet-room',email,normalize(row.name)),group_id:accountId,
+  return {...found,id:historicalRoomId(secret,email,row.name),group_id:accountId,
    account_key:key,room_name:row.name,room_key:normalize(row.name),sheetPin:row.pin,sheetNumber:row.number,
    member_number:row.memberNumber,today,period,active:!!period&&today<=period.expiresOn,
    blockedHistory:reason,availability:'review'};

@@ -7,6 +7,22 @@ async function audit(c,actor,action,id,metadata){
  await c.query(`insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata)
  values('admin',$1,$2,'netflix_account',$3,$4)`,[actor,action,id,metadata]);
 }
+export async function queueNetflixPasswordNotices(c,security,eventId,rooms,previousPassword,alreadyNotified=new Set()){
+ const recipients=new Set(alreadyNotified);
+ for(const room of rooms){
+  if(room.legacy_assignment_id||!room.delivery_id)continue;
+  const value=JSON.parse(security.decryptSecret(room.message_cipher));
+  if(value.id!==room.delivery_id)throw Error('DELIVERY_REFERENCE_MISMATCH');
+  const suppress=!!value.message&&(!!previousPassword&&value.message.includes(previousPassword)||!!value.password&&value.message.includes(value.password));
+  await c.query(`insert into mirpanel_community.netflix_room_delivery_credentials(delivery_id,suppress_message) values($1,$2)
+   on conflict(delivery_id) do update set suppress_message=netflix_room_delivery_credentials.suppress_message or excluded.suppress_message`,[room.delivery_id,suppress]);
+  if(recipients.has(room.user_id))continue;
+  recipients.add(room.user_id);
+  await c.query(`insert into mirpanel_community.customer_order_mail(event_key,order_id) values($1,$2) on conflict do nothing`,
+   ['netflix-password:'+eventId+':'+crypto.createHash('sha256').update(room.user_id).digest('hex'),value.order]);
+ }
+ return recipients.size-alreadyNotified.size;
+}
 export async function updateRoomPassword(pool,security,actor,input){
  const {groupId,action,password,expectedRevision}=input||{};
  if(!uuid(groupId)||!['preview','rotate'].includes(action))throw fail(400,'Netflix hesabını seçin.');
@@ -31,23 +47,9 @@ export async function updateRoomPassword(pool,security,actor,input){
   await c.query('update mirpanel_community.netflix_room_groups set account_cipher=$2 where id=$1',
    [groupId,security.encryptSecret(JSON.stringify({...account,password}))]);
   await c.query('insert into mirpanel_community.netflix_room_password_events(id,group_id,actor) values($1,$2,$3)',[eventId,groupId,actor]);
-  const recipients=new Set();
-  for(const room of active){
-   // Legacy entitlements read the current group cipher directly and have no payment order.
-   if(room.legacy_assignment_id)continue;
-   const value=JSON.parse(security.decryptSecret(room.message_cipher));
-   if(value.id!==room.delivery_id)throw Error('DELIVERY_REFERENCE_MISMATCH');
-   const suppress=!!value.message&&(value.message.includes(account.password)||!!value.password&&value.message.includes(value.password));
-   await c.query(`insert into mirpanel_community.netflix_room_delivery_credentials(delivery_id,suppress_message) values($1,$2)
-    on conflict(delivery_id) do update set suppress_message=netflix_room_delivery_credentials.suppress_message or excluded.suppress_message`,[room.delivery_id,suppress]);
-   if(!recipients.has(room.user_id)){
-    recipients.add(room.user_id);
-    await c.query(`insert into mirpanel_community.customer_order_mail(event_key,order_id) values($1,$2) on conflict do nothing`,
-     ['netflix-password:'+eventId+':'+crypto.createHash('sha256').update(room.user_id).digest('hex'),value.order]);
-   }
-  }
-  await audit(c,actor,'netflix.password_updated',groupId,{eventId,activeRooms:active.length,customers:recipients.size});
-  await c.query('commit');return {changed:true,activeRooms:active.length,notifiedCustomers:recipients.size};
+  const notifiedCustomers=await queueNetflixPasswordNotices(c,security,eventId,active,account.password);
+  await audit(c,actor,'netflix.password_updated',groupId,{eventId,activeRooms:active.length,customers:notifiedCustomers});
+  await c.query('commit');return {changed:true,activeRooms:active.length,notifiedCustomers};
  }catch(e){await c.query('rollback');throw e;}finally{c.release();}
 }
 export async function roomCredentialData(pool,deliveryId,userId){

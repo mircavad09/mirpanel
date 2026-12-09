@@ -116,7 +116,7 @@ export async function adminOrderCustomers(pool,ids){
    left join mirpanel_community.customer_order_contacts ct on ct.order_id=o.id
    where o.id=any($1::uuid[])`,[ids])).rows;
 }
-export async function adminDelivery(pool,security,actor,id,input,{productMessage=false,roomStockSecret,onTiming,transaction,manualOverride=false}={}){
+export async function adminDelivery(pool,security,actor,id,input,{productMessage=false,roomStockSecret,onTiming,transaction,manualOverride=false,confirmedNetflixRestock=false}={}){
  const started=performance.now(),timing={};let mark=started,queries=0;
  const stage=name=>{const now=performance.now();timing[name]=now-mark;mark=now;};
  const c=transaction||await pool.connect();
@@ -140,7 +140,7 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
   const lines=deliveryLines(o),records=o.delivery_records,done=totals(records);
   if(input&&o.checkout_snapshot?.items?.[input.line]?.previousSubscriptionId&&o.checkout_snapshot.items[input.line].renewalKind!=='existing'&&!o.previous_delivery)throw fail(409,'Köhnə Yenilə əlaqəsi yoxlanmalıdır. Yeni hesab/otaq ayırmayın.');
   if(input&&o.checkout_snapshot?.items?.[input.line]?.renewalKind==='existing'&&input.completeRenewal!==true)throw fail(400,'Yeniləməni ayrıca tamamlayın.');
-  if(input&&o.checkout_snapshot?.items?.[input.line]?.renewalKind==='existing'&&!o.previous_delivery){const r=renewalPresentations(o.checkout_snapshot).find(r=>r.line===input.line);if(!r?.due)throw fail(409,r?.needsReview?'Bitmə saatı dəqiqləşdirilməlidir':'Yeniləmənin icra vaxtı hələ çatmayıb.');}
+  if(input&&o.checkout_snapshot?.items?.[input.line]?.renewalKind==='existing'&&!o.previous_delivery){const r=renewalPresentations(o.checkout_snapshot).find(r=>r.line===input.line);if(!r?.due&&!(confirmedNetflixRestock&&transaction&&input.completeRenewal===true&&o.payment_confirmed===true&&lines[input.line]?.productId==='netflix'&&o.checkout_snapshot.items[input.line].renewalRoomId))throw fail(409,r?.needsReview?'Bitmə saatı dəqiqləşdirilməlidir':'Yeniləmənin icra vaxtı hələ çatmayıb.');}
   if(input?.completeRenewal===true){
    const item=o.checkout_snapshot?.items?.[input.line];
    if(item?.renewalKind!=='existing'||!item.renewalOrderCode||input.renewalApplied!==true)throw fail(400,'Mövcud abunəliyin faktiki uzadılmasını təsdiqləyin.');
