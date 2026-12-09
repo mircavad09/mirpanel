@@ -61,7 +61,7 @@ try{
   await submit.click();
   await first.getByText(/Cari şifrə üçün/).first().waitFor();
   await email.fill('matched@example.test');
-  await room(1).getByText('Satışda').waitFor();
+  await room(1).getByText('Satışa hazır',{exact:true}).waitFor();
   assert.equal(await room(1).getByLabel('Otaq adı').inputValue(),'Otaq 1');
   const pin=room(1).getByLabel('Otaq kodu (PIN)');
   await pin.fill('012');
@@ -73,7 +73,7 @@ try{
   await first.getByText('Təsdiqləndi',{exact:true}).waitFor();
   await submit.click();await first.getByText('Yekun stok nəticəsi').waitFor();
   await first.getByRole('button',{name:'Hesabı yenidən yoxla'}).click();
-  await room(1).getByText('Satışda').waitFor();
+  await room(1).getByText('Satışa hazır',{exact:true}).waitFor();
   assert.equal(await formPassword.inputValue(),'Synthetic-new');
   await first.getByRole('button',{name:'Saxlanmış şifrəni kopyala'}).click();
   assert.equal(await page.evaluate(()=>window.lastStockCopy),'Synthetic-new');

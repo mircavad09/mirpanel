@@ -2,7 +2,7 @@ const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textCo
 const button=(text)=>{const n=el('button',text);n.type='button';n.className='btn';return n;};
 const field=(text,input)=>{const label=el('label',text);label.append(input);return label;};
 const checkbox=text=>{const input=el('input');input.type='checkbox';const label=field(' '+text,input);label.prepend(input);label.className='readyStockCheck';return [label,input];};
-const states={ready:'Satışda',sold:'Satılıb',renew:'Ödənilib · yeniləmə gözləyir',renewed:'Yenilənib',pending:'Bank təsdiqi gözlənilir',release:'Boşluq təsdiqi gözlənilir',stockDateRequired:'Stok tarixi tələb olunur',blocked:'Yoxlama tələb olunur'};
+const states={ready:'Satışa hazır',sold:'Satılıb',renew:'Ödənilib · yeniləmə gözləyir',renewed:'Yenilənib',pending:'Bank təsdiqi gözlənilir',release:'Boşluq təsdiqi gözlənilir',stockDateRequired:'Stok tarixi tələb olunur',blocked:'Yoxlama tələb olunur'};
 const grouping=new WeakMap();
 const displayDate=value=>value?value.split('-').reverse().join('.'):'Təsdiqlənməyib';
 
@@ -159,7 +159,7 @@ export function mountNetflixAccountRestock(row,{send,afterSave,initialDate=''}){
   row.saveNetflixAccount=save;
   const stockOptions=el('details'),actions=el('div');
   stockOptions.className='netflixRestockOptions';
-  const dateNote=data.stockDateIssue||({sheet:'Mənbə: Google Sheets',suggested:'Təklif: əlavə olunduğu gündən 30 gün sonra',manual:'Adminin seçdiyi tarix',stored:'Saxlanmış stok tarixi'}[data.stockDateSource]);
+  const dateNote=data.stockDateIssue||({sheet:'Mənbə: Google Sheets',suggested:'Təklif: Bakı vaxtı ilə bu gündən 30 gün sonra',manual:'Adminin seçdiyi tarix',stored:'Saxlanmış stok tarixi'}[data.stockDateSource]);
   stockOptions.append(el('summary','Stok seçimləri'),field('Yeni stok tarixi',expiry));
   if(dateNote)stockOptions.append(el('small',dateNote));
   stockOptions.append(emptyLabel);

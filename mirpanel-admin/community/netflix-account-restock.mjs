@@ -83,7 +83,8 @@ async function plan(c,security,secret,email,input,sheet,lock){
    and (l.snapshot->'renewal'->>'id'=any($1::text[]) or l.snapshot->'renewal'->>'roomId'=any($2::text[]))`,[sources,ids])).rows;
  const today=states[0]?.today??bakuDate();
  if(input.stockEndsOn!=null&&(!date(input.stockEndsOn)||input.stockEndsOn<=today))throw fail(400,'Hesabın gələcək stok tarixini seçin.');
- const sheetDates=(historical?.sheet??sheetSlots).filter(r=>String(r.stockDateCell).trim()!=='');
+ const accountSheet=historical?.sheet??sheetSlots;
+ const sheetDates=accountSheet.filter(r=>String(r.stockDateCell).trim()!=='');
  const sheetKey=hmac(secret,sheetDates.map(r=>String(r.stockDateCell).trim()).sort());
  const conflicting=new Set(sheetDates.map(r=>r.stockEnd)).size>1;
  const invalid=sheetDates.some(r=>!r.stockEnd);
@@ -91,14 +92,15 @@ async function plan(c,security,secret,email,input,sheet,lock){
  const storedDates=states.map(r=>[r.stock_end,r.group_end].find(date)).filter(Boolean);
  const storedEnd=historical?null:consensus(storedDates);
  const retained=!historical&&previous.stockDateChoice?.sheetKey===sheetKey&&previous.stockDateChoice?.endsOn===storedEnd?storedEnd:null;
- const suggested=historical&&!sheetDates.length?shiftCalendarDays(today,30):null;
- const defaultEnd=retained??sheetEnd??(!sheetDates.length?storedEnd??suggested:null);
+ const savedWithoutSheet=!accountSheet.length&&storedEnd>today?storedEnd:null;
+ const suggested=!invalid&&!conflicting&&!savedWithoutSheet&&!(sheetEnd>today)?shiftCalendarDays(today,30):null;
+ // A confirmed manual choice stays linked to the unchanged source. Never
+ // rewrite an expired Sheet value: this is the next stock date to propose.
+ const defaultEnd=retained>today?retained:sheetEnd>today?sheetEnd:savedWithoutSheet??suggested;
  const stockEndsOn=input.stockEndsOn??defaultEnd;
- const stockDateSource=input.stockEndsOn&&input.stockEndsOn!==defaultEnd||retained?'manual':sheetEnd?'sheet':suggested?'suggested':storedEnd?'stored':null;
- const stockDateIssue=input.stockEndsOn||retained?null:conflicting?'Sheets-də hesab üzrə fərqli bitmə tarixləri var. Bir tarix seçin.':
-  invalid?'Sheets-də hesabın bitmə tarixi oxunmadı. Bir tarix seçin.':
-  sheetEnd&&sheetEnd<=today?'Sheets-dəki hesab tarixi bitib. Gələcək tarix seçin.':
-  !sheetDates.length&&new Set(storedDates).size>1?'Otaqlarda müxtəlif stok tarixləri var. Hesab üçün bir tarix seçin.':null;
+ const stockDateSource=(input.stockEndsOn&&input.stockEndsOn!==defaultEnd)||retained>today?'manual':sheetEnd>today?'sheet':savedWithoutSheet?'stored':suggested?'suggested':null;
+ const stockDateIssue=input.stockEndsOn||retained>today?null:conflicting?'Sheets-də hesab üzrə fərqli bitmə tarixləri var. Bir tarix seçin.':
+  invalid?'Sheets-də hesabın bitmə tarixi oxunmadı. Bir tarix seçin.':null;
  const sheetNumber=r=>{
   if(!sheetSlots.length||!r.member_number)return null;
   const pin=JSON.parse(security.decryptSecret(r.pin_cipher));

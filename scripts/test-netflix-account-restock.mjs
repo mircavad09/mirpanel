@@ -81,6 +81,50 @@ try{
  const undatedEmail='undated-five@example.test';
  const undated=await netflixAccountRestock(pool,security,secret,'owner',{action:'preview',email:undatedEmail},async()=>emptySheet.map(row=>row.map((v,j)=>j===2?undatedEmail:j===4?'':v)));
  assert.equal(undated.stockDateSource,'suggested');assert.equal(undated.stockEndsOn,day(30));
+ const expiredEmail='expired-sheet-five@example.test',expiredDate=day(-40);
+ const expiredSheet=emptySheet.map(row=>row.map((v,j)=>j===2?expiredEmail:j===4?expiredDate:v));
+ const expiredRun=input=>netflixAccountRestock(pool,security,secret,'owner',input,async()=>expiredSheet);
+ const expiredPreview=await expiredRun({action:'preview',email:expiredEmail});
+ assert.equal(expiredPreview.stockEndsOn,day(30));
+ assert.equal(expiredPreview.stockDateIssue,null);
+ assert(expiredPreview.rooms.every(r=>r.state==='ready'&&r.customer===null));
+ const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});
+ try{
+  const origin='https://netflix-restock-buttons.test',page=await browser.newPage();
+  await page.route(origin+'/**',async route=>{
+   const path=new URL(route.request().url()).pathname;
+   if(path==='/')return route.fulfill({contentType:'text/html; charset=utf-8',body:`<meta charset="utf-8"><section id="card"><label>E-poçt<input name="email" type="email"></label><label>Şifrə<input name="password"></label><label>Ad<input name="name"></label><label>PIN<input name="pin"></label></section><button id="save">Hesabları və təhvil ayarını saxla</button><section id="stock" aria-label="Satışa hazır stok"></section><script type="module">
+    import {mountNetflixAccountRestock} from '/netflix-account-restock.js';
+    const card=document.querySelector('#card');
+    mountNetflixAccountRestock(card,{send:async input=>{const r=await fetch('/restock',{method:'POST',body:JSON.stringify(input)});const data=await r.json();if(!r.ok)throw Error(data.error);return data;},afterSave:async()=>{const {rooms}=await (await fetch('/stock')).json();document.querySelector('#stock').textContent=rooms.map(r=>'Otaq '+r.room_key).join(' · ');}});
+    document.querySelector('#save').onclick=()=>card.saveNetflixAccount();
+    </script>`});
+   if(path==='/netflix-account-restock.js')return route.fulfill({contentType:'text/javascript',body:await fs.readFile('mirpanel-admin/public/netflix-account-restock.js')});
+   if(path==='/stock'){
+    const {rows}=await pool.query('select room_key from netflix_room_sellable where group_id=$1 order by room_key',[expiredPreview.accountId]);
+    return route.fulfill({json:{rooms:rows}});
+   }
+   if(path==='/restock'){
+    try{return route.fulfill({json:await expiredRun(route.request().postDataJSON())});}
+    catch(error){return route.fulfill({status:error.status||500,json:{error:error.message}});}
+   }
+   return route.abort();
+  });
+  await page.goto(origin);
+  await page.getByLabel('E-poçt',{exact:true}).fill(expiredEmail);
+  const expiry=page.getByLabel('Yeni stok tarixi',{exact:true});await expiry.waitFor();
+  assert.equal(await expiry.inputValue(),day(30));
+  assert.equal(await page.getByLabel('Şifrə',{exact:true}).inputValue(),oldPassword);
+  assert.equal(await page.locator('[data-room-state=ready]').count(),5);
+  await page.getByRole('button',{name:'Təsdiq et',exact:true}).click();
+  await page.getByText('Təsdiqləndi',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Hesabları və təhvil ayarını saxla',exact:true}).click();
+  await page.getByText(/5 otaq satışa hazırdır/).waitFor();
+  await page.getByLabel('Satışa hazır stok').getByText('Otaq 1 · Otaq 2 · Otaq 3 · Otaq 4 · Otaq 5',{exact:true}).waitFor();
+  assert((await roomStates(pool,{groupId:expiredPreview.accountId})).every(r=>r.sellable&&r.stock_end===day(30)));
+  assert(expiredSheet.every(r=>r[4]===expiredDate));
+  console.log('PASS live-code browser buttons: expired Sheet date replaced by a 30-day suggestion; five unassigned rooms persisted and appeared in sellable stock');
+ }finally{await browser.close();}
  const newAccount=await lookup('not-in-sheets@example.test');
  assert.equal(newAccount.found,false);assert.equal(newAccount.stockEndsOn,day(30));
  console.log('PASS Sheets date, five room persistence, explicit date, conflict, 30-day suggestion and Baku year boundary');
