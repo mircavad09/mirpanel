@@ -5,7 +5,7 @@ const checkbox=text=>{const input=el('input');input.type='checkbox';const label=
 const states={ready:'Satışda',sold:'Satılıb',renew:'Ödənilib · yeniləmə gözləyir',renewed:'Yenilənib',pending:'Bank təsdiqi gözlənilir',release:'Boşluq təsdiqi gözlənilir',stockDateRequired:'Stok tarixi tələb olunur',blocked:'Yoxlama tələb olunur'};
 const grouping=new WeakMap();
 
-export function mountNetflixAccountRestock(row,{send,afterSave}){
+export function mountNetflixAccountRestock(row,{send,afterSave,initialDate=''}){
  const email=row.querySelector('[name=email]'),password=row.querySelector('[name=password]'),oldFields=[...row.querySelectorAll('[name=name],[name=pin]')].map(x=>x.closest('label'));
  row.dataset.netflixRestockRow='';password.type='text';
  const area=el('div'),status=el('p');area.dataset.netflixRestockControls='';status.setAttribute('role','status');area.append(status);
@@ -61,15 +61,15 @@ export function mountNetflixAccountRestock(row,{send,afterSave}){
    if(editable)roomFields.set(r.id,{name,pin,room:r});
    if(data.completeNumbers)head.replaceChildren(el('strong','Otaq '+r.number));
    card.append(head,fields);
-   if(displayState!=='blocked')card.append(el('strong',states[displayState]||''));
+   if(displayState!=='blocked'&&!(data.stockDateIssue&&displayState==='stockDateRequired'))card.append(el('strong',states[displayState]||''));
    if(r.customer?.number)card.append(el('small',[r.customer.name,'#'+r.customer.number].filter(Boolean).join(' · ')));
    if(r.renewal?.orderCode)card.append(el('small','Yeniləmə №'+r.renewal.orderCode));
    else if(r.orderCode)card.append(el('small','Sifariş №'+r.orderCode));
-   if(r.roomIssue||['blocked','pending','release','stockDateRequired'].includes(displayState))card.append(el('small',r.roomIssue||r.reason));
+   if(r.roomIssue||['blocked','pending','release','stockDateRequired'].includes(displayState)&&!(data.stockDateIssue&&displayState==='stockDateRequired'))card.append(el('small',r.roomIssue||r.reason));
    if(r.roomIssue&&!editable)card.append(el('small','Düzəliş bu sahədə qala bilər. Otaq əlaqəsi təsdiqlənənədək tətbiq edilmir.'));
    list.append(card);
   }
-  const expiry=el('input');expiry.type='date';expiry.value=options.stockEndsOn||'';
+  const expiry=el('input');expiry.type='date';expiry.value=data.stockEndsOn||'';
   const recalc=button('Bölgünü yenilə');
   let canSave=false;
   const [verifyLabel,verify]=checkbox('Yeni şifrənin Netflix-də işlədiyini yoxladım.');
@@ -77,29 +77,31 @@ export function mountNetflixAccountRestock(row,{send,afterSave}){
   const [emptyLabel,empty]=checkbox('Satışa açılacaq otaqları Netflix-də boşaltdım və köhnə girişi bağladım.');
   const renews=data.rooms.some(r=>r.state==='renew');renewLabel.hidden=!renews;
   emptyLabel.hidden=!data.rooms.some(r=>r.state==='release');
-  const dirty=()=>[...inputs].some(([id,input])=>input.value!==String(data.rooms.find(r=>r.id===id).number??''))||expiry.value!==(options.stockEndsOn||'');
+  const dirty=()=>[...inputs].some(([id,input])=>input.value!==String(data.rooms.find(r=>r.id===id).number??''))||expiry.value!==(data.stockEndsOn||'');
   const changed=()=>[...roomFields].filter(([,x])=>x.name.value!==x.room.name||x.pin.value!==x.room.pin);
   const validation=el('p');validation.setAttribute('role','status');
   const update=()=>{
    const invalid=changed().find(([,x])=>!x.name.value.trim()||!/^\d{4}$/.test(x.pin.value)||x.room.state==='release'&&!empty.checked);
    validation.textContent=invalid?'Otaq '+invalid[1].room.number+' · Otaq adı, dörd rəqəmli PIN və boşluq təsdiqini yoxlayın.':'';
    for(const {name,pin} of roomFields.values())name.disabled=pin.disabled=saving;
-   canSave=!saving&&!!preview&&data.completeNumbers&&!dirty()&&verify.checked&&(!renews||renew.checked)&&!!password.value.trim()&&!invalid;
+   canSave=!saving&&!!preview&&data.completeNumbers&&!data.stockDateIssue&&!dirty()&&verify.checked&&(!renews||renew.checked)&&!!password.value.trim()&&!invalid;
   };
-  password.oninput=update;verify.onchange=renew.onchange=empty.onchange=expiry.onchange=update;
+  password.oninput=update;verify.onchange=renew.onchange=empty.onchange=update;
   for(const i of inputs.values())i.onchange=update;
   for(const card of list.children){
    const room=data.rooms.find(r=>r.id===card.dataset.roomId);
    const [name,pin]=card.querySelectorAll('.netflixRestockFields input');
    name.oninput=pin.oninput=()=>{drafts.set(room.id,{name:name.value,pin:pin.value});update();};
   }
-  recalc.onclick=()=>{
+  const recheck=()=>{
    options={numbers:Object.fromEntries([...inputs].filter(([,n])=>n.value).map(([id,n])=>[id,Number(n.value)])),...(expiry.value?{stockEndsOn:expiry.value}:{})};void load();
   };
+  recalc.onclick=recheck;
+  expiry.onchange=recheck;
   async function save(){
    if(saving)return true;
    update();if(!canSave){status.textContent='Saxlamazdan əvvəl şifrəni, yeniləmə təsdiqini və otaq bölgüsünü yoxlayın.';return true;}
-   const turn=revision;const payload={...options,action:'confirm',email:email.value,accountId:data.accountId,revision:data.revision,requestId,password:password.value,passwordVerified:true,renewalsApplied:renew.checked,releaseEmpty:empty.checked,
+   const turn=revision;const payload={...options,...(expiry.value?{stockEndsOn:expiry.value}:{}),action:'confirm',email:email.value,accountId:data.accountId,revision:data.revision,requestId,password:password.value,passwordVerified:true,renewalsApplied:renew.checked,releaseEmpty:empty.checked,
     rooms:Object.fromEntries(changed().map(([id,x])=>[id,{name:x.name.value,pin:x.pin.value}]))};
    const locked=[email,password,lookup,recalc,verify,renew,empty,expiry,...inputs.values()];
    saving=true;for(const n of locked)n.disabled=true;status.textContent='Tətbiq edilir…';
@@ -123,8 +125,12 @@ export function mountNetflixAccountRestock(row,{send,afterSave}){
   row.saveNetflixAccount=save;
   const stockOptions=el('details'),actions=el('div');
   stockOptions.className='netflixRestockOptions';
-  stockOptions.append(el('summary','Stok seçimləri'),field('Yeni stok tarixi',expiry),emptyLabel,recalc);
-  if(!data.completeNumbers)stockOptions.open=true;
+  const dateNote=data.stockDateIssue||({sheet:'Mənbə: Google Sheets',suggested:'Təklif: əlavə olunduğu gündən 30 gün sonra',manual:'Adminin seçdiyi tarix',stored:'Saxlanmış stok tarixi'}[data.stockDateSource]);
+  stockOptions.append(el('summary','Stok seçimləri'),field('Yeni stok tarixi',expiry));
+  if(dateNote)stockOptions.append(el('small',dateNote));
+  stockOptions.append(emptyLabel);
+  if(!data.completeNumbers)stockOptions.append(recalc);
+  stockOptions.open=true;
   actions.className='netflixRestockActions';actions.append(verifyLabel,renewLabel,stockOptions);
   const accountEnd=el('p','Hesabın bitmə tarixi: '+(data.accountEndsOn?data.accountEndsOn.split('-').reverse().join('.'):'Təsdiqlənməyib'));
   content.replaceChildren(accountEnd,heading,list,validation,actions);
@@ -141,13 +147,18 @@ export function mountNetflixAccountRestock(row,{send,afterSave}){
    if(!row.isConnected||turn!==revision)return;
    existing(data.found===true);
    if(data.found){row.dataset.netflixAccount=data.accountId;draw(data);}
-   else{content.replaceChildren();delete row.dataset.netflixAccount;status.textContent='Yeni Netflix hesabı — otaq məlumatını daxil edin.';}
+   else{
+    const expiry=el('input');expiry.type='date';expiry.name='stockEndsOn';
+    expiry.value=content.querySelector('[name=stockEndsOn]')?.value||initialDate||data.stockEndsOn||'';
+    content.replaceChildren(field('Yeni stok tarixi',expiry),el('small','Təklif: əlavə olunduğu gündən 30 gün sonra'));
+    delete row.dataset.netflixAccount;status.textContent='Yeni Netflix hesabı — otaq məlumatını daxil edin.';
+   }
    redrawGroup();
   }catch(error){if(turn===revision&&row.isConnected){lookupFailed=true;status.textContent=error.name==='AbortError'?'Hesab yoxlaması vaxtında tamamlanmadı. Yenidən yoxlayın.':error.message||'Hesab yoxlanılmadı. Yenidən yoxlayın.';}}
  }
  email.addEventListener('input',()=>{
   if(saving)return;
-  revision++;clearTimeout(timer);clear();lookup.hidden=!email.value||!email.validity.valid;existing(!lookup.hidden);
+  revision++;clearTimeout(timer);initialDate='';clear();lookup.hidden=!email.value||!email.validity.valid;existing(!lookup.hidden);
   timer=setTimeout(()=>void load(),220);
  });
  lookup.onclick=()=>{clearTimeout(timer);if(!saving)void load();};

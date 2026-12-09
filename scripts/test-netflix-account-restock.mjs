@@ -7,7 +7,7 @@ import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';
 import {createAccountOrders} from '../mirpanel-admin/account-orders.mjs';
 import {bakuDate,shiftCalendarDays} from '../mirpanel-admin/payment-order-lifecycle.mjs';
 import {saveNetflixRooms,saveNetflixRoomCards} from '../mirpanel-admin/community/netflix-room-stock.mjs';
-import {sheetRooms} from '../mirpanel-admin/community/netflix-restock-history.mjs';
+import {netflixSheetStockDate,sheetRooms} from '../mirpanel-admin/community/netflix-restock-history.mjs';
 import {netflixAccountRestock} from '../mirpanel-admin/community/netflix-account-restock.mjs';
 import {saveProductMessage} from '../mirpanel-admin/community/ready-stock-product-messages.mjs';
 import {roomStates} from '../mirpanel-admin/community/netflix-room-state.mjs';
@@ -24,7 +24,12 @@ const email='five-rooms@example.test',other='other-account@example.test',oldPass
 const historyEmail='historical-five@example.test';
 const day=n=>shiftCalendarDays(bakuDate(),n),run=input=>netflixAccountRestock(pool,security,secret,'owner',input);
 const add=(email,names)=>saveNetflixRooms(pool,security,secret,'owner',{requestId:id(),email,password:oldPassword,endsOn:day(180),saleMode:'ready',rooms:names.map(name=>({name,pin:'0012'}))});
-let fixturePreview,fixtureResult;
+let fixturePreview,fixtureResult,datePreview;
+assert.equal(netflixSheetStockDate('8 yanvar',bakuDate('2026-12-31T20:00:00Z')),'2027-01-08');
+assert.equal(netflixSheetStockDate('8 yanvar','2026-12-09'),'2027-01-08');
+assert.equal(netflixSheetStockDate('8 yanvar','2027-01-09'),'2027-01-08');
+assert.equal(netflixSheetStockDate('8 yanvar 2026','2026-12-09'),'2026-01-08');
+assert.equal(netflixSheetStockDate('31 fevral','2026-12-09'),null);
 const sampleEmail='fixture@example.test';
 const sheet=sheetRooms(['1 · 7153','2 0012','3 · 3003','4 · 09','5 · 3267'].map(value=>['',value,sampleEmail]),sampleEmail);
 assert.deepEqual(sheet.map(r=>[r.name,r.pin,r.issue]),[
@@ -43,18 +48,38 @@ try{
  await fBuy(a,{...q,quantity:3});await fBuy(b,{...q,quantity:2});
  const lookup=async(e=email,options={})=>run({action:'preview',email:e,...options});
  const emptyEmail='empty-five@example.test';
- const emptySheet=[5,3,1,2,4].map((n,i)=>[i%2?'0':'',n+' 0012',emptyEmail,i?'':oldPassword,day(30),'']);
+ const emptySheet=[5,3,1,2,4].map((n,i)=>[i%2?'0':'',n+' 0012',emptyEmail,i?'':oldPassword,
+  bakuDate().startsWith('2026-12')?'8 yanvar':day(30),'']);
+ const emptyEnd=bakuDate().startsWith('2026-12')?'2027-01-08':day(30);
  const emptyRun=data=>netflixAccountRestock(pool,security,secret,'owner',{email:emptyEmail,...data},async()=>emptySheet);
- const emptyPreview=await emptyRun({action:'preview'});
+ const emptyPreview=datePreview=await emptyRun({action:'preview'});
  assert.equal(emptyPreview.password,oldPassword);
- assert.equal(emptyPreview.accountEndsOn,day(30));
+ assert.equal(emptyPreview.accountEndsOn,emptyEnd);
+ assert.equal(emptyPreview.stockEndsOn,emptyEnd);
+ assert.equal(emptyPreview.stockDateSource,'sheet');
  assert.equal(emptyPreview.completeNumbers,true);
  assert.deepEqual(emptyPreview.rooms.map(r=>r.number).sort(),[1,2,3,4,5]);
  assert(emptyPreview.rooms.every(r=>r.state==='ready'&&r.customer===null&&r.renewal===null));
- const emptyCommand={action:'confirm',accountId:emptyPreview.accountId,revision:emptyPreview.revision,requestId:id(),password,passwordVerified:true};
+ const emptyCommand={action:'confirm',accountId:emptyPreview.accountId,revision:emptyPreview.revision,requestId:id(),password,passwordVerified:true,stockEndsOn:emptyEnd};
  const emptyResult=await emptyRun(emptyCommand);
  assert.equal(emptyResult.sellable,5);assert.equal(emptyResult.renewed,0);assert.equal((await emptyRun(emptyCommand)).replayed,true);
- assert.equal((await roomStates(pool,{groupId:emptyPreview.accountId})).length,5);
+ const savedRooms=await roomStates(pool,{groupId:emptyPreview.accountId});
+ assert.equal(savedRooms.length,5);
+ assert(savedRooms.every(r=>r.stock_end===emptyEnd&&r.group_end===emptyEnd));
+ const manualDatePreview=await emptyRun({action:'preview',stockEndsOn:day(42)});
+ await emptyRun({...emptyCommand,revision:manualDatePreview.revision,requestId:id(),stockEndsOn:day(42)});
+ const reopened=await emptyRun({action:'preview'});
+ assert.equal(reopened.stockEndsOn,day(42));assert.equal(reopened.stockDateSource,'manual');
+ assert((await roomStates(pool,{groupId:emptyPreview.accountId})).every(r=>r.stock_end===day(42)&&r.group_end===day(42)&&r.period===null));
+ const dateConflict=await netflixAccountRestock(pool,security,secret,'owner',{action:'preview',email:emptyEmail},async()=>emptySheet.map((row,i)=>i?[...row]:row.map((v,j)=>j===4?day(55):v)));
+ assert.match(dateConflict.stockDateIssue,/fərqli bitmə tarixləri/);
+ assert(dateConflict.rooms.every(r=>r.state!=='ready'));
+ const undatedEmail='undated-five@example.test';
+ const undated=await netflixAccountRestock(pool,security,secret,'owner',{action:'preview',email:undatedEmail},async()=>emptySheet.map(row=>row.map((v,j)=>j===2?undatedEmail:j===4?'':v)));
+ assert.equal(undated.stockDateSource,'suggested');assert.equal(undated.stockEndsOn,day(30));
+ const newAccount=await lookup('not-in-sheets@example.test');
+ assert.equal(newAccount.found,false);assert.equal(newAccount.stockEndsOn,day(30));
+ console.log('PASS Sheets date, five room persistence, explicit date, conflict, 30-day suggestion and Baku year boundary');
  console.log('PASS five ownerless Sheet rooms: stable numbering, five sellable, zero deliveries and replay safe');
  await pool.query("update netflix_room_units set availability='review' where group_id=$1",[emptyPreview.accountId]);
  const initial=await lookup();assert.equal(initial.rooms.length,5);assert.equal(initial.password,oldPassword);assert(initial.rooms.every(r=>r.state==='blocked'),JSON.stringify(initial.rooms.map(({number,state,reason})=>[number,state,reason])));
@@ -119,7 +144,7 @@ try{
  assert.equal((await pool.query('select count(*)::int n from wallet_ledger')).rows[0].n,beforeLedger);
  await assert.rejects(saveNetflixRoomCards(pool,security,secret,'owner',[{requestId:id(),email,password,name:'Duplicate',pin:'0012'}]),{status:409});
  const freshCard={requestId:id(),email:'new-stock@example.test',password:'Example.password!#',name:'Yeni otaq',pin:'0012'};
- assert.deepEqual(await lookup(freshCard.email),{found:false});
+ assert.deepEqual(await lookup(freshCard.email),{found:false,stockEndsOn:day(30),stockDateSource:'suggested'});
  assert.equal((await saveNetflixRoomCards(pool,security,secret,'owner',[freshCard])).added,1);
  const freshRoom=(await roomStates(pool,{groupId:freshCard.requestId}))[0];
  assert.equal(freshRoom.delivery_id,null);
@@ -236,7 +261,7 @@ if(dir){
    const page=await browser.newPage({viewport:{width,height:920}});
    await page.route(origin+'/**',async route=>{
     const url=new URL(route.request().url());
-    if(url.pathname==='/')return route.fulfill({contentType:'text/html; charset=utf-8',body:`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>body{background:#121416;color:#eee;font:14px system-ui;padding:12px;margin:0}main{max-width:900px;margin:auto}input,select,button{background:#222;color:#eee;border:1px solid #777;border-radius:5px;padding:5px;margin:3px}label{display:block;margin:8px 0}button.primary{background:#ffd300;color:#151515}</style><link rel="stylesheet" href="/ready-stock-admin.css"><main><h1>Netflix Şəxsi · Sınaq məlumatı</h1><section id="row"><label>E-poçt<input type="email" name="email"></label><label>Yeni şifrə<input type="password" name="password"></label><label>Otaq adı<input name="name"></label><label>PIN<input name="pin"></label></section><button id="save">Hesabları və təhvil ayarını saxla</button></main><script type="module">document.querySelector('#save').onclick=()=>document.querySelector('#row').saveNetflixAccount();import {mountNetflixAccountRestock} from '/netflix-account-restock.js';mountNetflixAccountRestock(document.querySelector('#row'),{send:async input=>input.action==='preview'?${JSON.stringify({...fixturePreview,rooms:fixturePreview.rooms.map(r=>({...r}))})}:${JSON.stringify(fixtureResult)}});</script>`});
+    if(url.pathname==='/')return route.fulfill({contentType:'text/html; charset=utf-8',body:`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>body{background:#121416;color:#eee;font:14px system-ui;padding:12px;margin:0}main{max-width:900px;margin:auto}input,select,button{background:#222;color:#eee;border:1px solid #777;border-radius:5px;padding:5px;margin:3px}label{display:block;margin:8px 0}button.primary{background:#ffd300;color:#151515}</style><link rel="stylesheet" href="/ready-stock-admin.css"><main><h1>Netflix Şəxsi · Sınaq məlumatı</h1><section id="row"><label>E-poçt<input type="email" name="email"></label><label>Yeni şifrə<input type="password" name="password"></label><label>Otaq adı<input name="name"></label><label>PIN<input name="pin"></label></section><button id="save">Hesabları və təhvil ayarını saxla</button></main><script type="module">document.querySelector('#save').onclick=()=>document.querySelector('#row').saveNetflixAccount();import {mountNetflixAccountRestock} from '/netflix-account-restock.js';mountNetflixAccountRestock(document.querySelector('#row'),{send:async input=>{window.lastRestockRequest=input;if(input.action==='confirm')return ${JSON.stringify(fixtureResult)};const data=input.email===${JSON.stringify(historyEmail)}?${JSON.stringify(fixturePreview)}:${JSON.stringify(datePreview)};return input.stockEndsOn?{...data,stockEndsOn:input.stockEndsOn,accountEndsOn:input.stockEndsOn}:data;}});</script>`});
     return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':'text/javascript',body:await fs.readFile('mirpanel-admin/public'+url.pathname)});
    });
    await page.goto(origin);await page.getByRole('textbox',{name:'E-poçt'}).fill(historyEmail);await page.locator('.netflixRestockGrid').waitFor();
@@ -250,11 +275,23 @@ if(dir){
    assert(layout.every((r,i)=>r.left===layout[0].left&&(!i||r.top>layout[i-1].top)));
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
    await page.screenshot({path:path.join(dir,engine.name()+'-before.png'),fullPage:true,mask:[page.locator('.netflixRestockFields input[inputmode=numeric]'),page.locator('[name=password]'),page.locator('[name=email]')]});
-   await page.locator('[name=password]').fill(password);await page.getByText('Stok seçimləri',{exact:true}).click();for(const name of [/Yeni şifrənin/,/göstərilən yeniləmələri/i,/Satışa açılacaq/])await page.getByRole('checkbox',{name}).check();
+   await page.locator('[name=password]').fill(password);for(const name of [/Yeni şifrənin/,/göstərilən yeniləmələri/i,/Satışa açılacaq/])await page.getByRole('checkbox',{name}).check();
    await page.getByRole('button',{name:'Hesabları və təhvil ayarını saxla',exact:true}).click();await page.getByRole('heading',{name:'Yekun stok nəticəsi'}).waitFor();
    await page.getByText(/2 sifariş təhvil verildi/).waitFor();
    await page.getByText(/1 otağın əlaqəsi dəqiqləşdirilməlidir/).waitFor();
    await page.screenshot({path:path.join(dir,engine.name()+'-after.png'),fullPage:true,mask:[page.locator('.netflixRestockFields input[inputmode=numeric]'),page.locator('[name=password]'),page.locator('[name=email]')]});
+   await page.reload();await page.locator('[name=email]').fill('empty-five@example.test');
+   const expiry=page.getByLabel('Yeni stok tarixi',{exact:true});await expiry.waitFor();
+   assert.equal(await expiry.inputValue(),datePreview.stockEndsOn);
+   assert.equal(await page.locator('[data-room-state=ready]').count(),5);
+   await page.screenshot({path:path.join(dir,engine.name()+'-automatic-date.png'),fullPage:true,mask:[page.locator('.netflixRestockFields input[inputmode=numeric]'),page.locator('[name=password]'),page.locator('[name=email]')]});
+   await expiry.fill(day(42));
+    // Commit the date picker value (headless WebKit fill alone may not blur).
+    await expiry.dispatchEvent('change');
+   await page.waitForFunction(date=>window.lastRestockRequest?.stockEndsOn===date&&document.querySelector('.netflixRestockOptions input[type=date]')?.value===date,day(42));
+   await page.getByRole('checkbox',{name:/Yeni şifrənin/}).check();
+   await page.locator('#save').click();
+   await page.waitForFunction(date=>window.lastRestockRequest?.action==='confirm'&&window.lastRestockRequest.stockEndsOn===date,day(42));
    console.log('PASS',engine.name(),width,'preview, masked PIN evidence, confirmed result');
   }finally{await browser.close();}
  }

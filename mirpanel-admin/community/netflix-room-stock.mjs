@@ -169,15 +169,13 @@ export async function saveNetflixRoomCards(pool,security,secret,actor,cards){
  if(!Array.isArray(cards)||!cards.length||cards.length>20)throw fail(400,'1–20 otaq əlavə edin.');
  const requestIds=new Set(),byEmail=new Map();
  const batches=cards.map(card=>{
-  // The stock card has no account expiration input. Existing dated accounts
-  // keep their dates, and the account date can still be managed separately.
   const batch=parseRoomBatch({requestId:card?.requestId,email:card?.email,password:card?.password,
-   saleMode:'ready',rooms:[{name:card?.name,pin:card?.pin}]},{undated:true});
+   endsOn:card?.endsOn,saleMode:'ready',rooms:[{name:card?.name,pin:card?.pin}]},{undated:card?.endsOn==null});
   if(requestIds.has(batch.requestId.toLowerCase()))throw fail(400,'Təkrar hesab kartı göndərilib.');
   requestIds.add(batch.requestId.toLowerCase());
   const key=batch.email.toLowerCase(),existing=byEmail.get(key);
   if(existing){
-   if(existing.password!==batch.password||existing.rooms.some(r=>r.key===batch.rooms[0].key))throw fail(409,'Eyni Netflix hesabı üçün şifrə və otaq qeydləri ziddiyyətlidir.');
+   if(existing.endsOn!==batch.endsOn||existing.password!==batch.password||existing.rooms.some(r=>r.key===batch.rooms[0].key))throw fail(409,'Eyni Netflix hesabı üçün stok tarixi, şifrə və ya otaq qeydləri ziddiyyətlidir.');
    existing.rooms.push(...batch.rooms);return null;
   }
   batch.existingAccountGuard=true;byEmail.set(key,batch);return batch;

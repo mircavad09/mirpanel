@@ -1,5 +1,5 @@
 import {createHmac} from 'node:crypto';
-import {bakuDate} from '../payment-order-lifecycle.mjs';
+import {bakuDate,safeCalendarDate} from '../payment-order-lifecycle.mjs';
 import {roomPaidPeriod} from './netflix-room-paid-period.mjs';
 import {roomIdentityMatches,roomSheetClient} from './netflix-room-sheet-client.mjs';
 import {roomDateCell} from './netflix-room-sheet-style.mjs';
@@ -8,7 +8,23 @@ const schema='mirpanel_community.';
 const normalize=value=>String(value??'').trim().normalize('NFC').toLowerCase();
 const validEmail=value=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 const fail=(status,message)=>Object.assign(Error(message),{status});
-const sheetDate=value=>{const serial=roomDateCell(value)?.userEnteredValue.numberValue;return serial==null?null:new Date(Date.UTC(1899,11,30)+serial*86400000).toISOString().slice(0,10);};
+const months='yanvar fevral mart aprel may iyun iyul avqust sentyabr oktyabr noyabr dekabr'.split(' ');
+export function netflixSheetStockDate(value,today=bakuDate()){
+ const serial=roomDateCell(value)?.userEnteredValue.numberValue;
+ if(serial!=null)return new Date(Date.UTC(1899,11,30)+serial*86400000).toISOString().slice(0,10);
+ const match=String(value??'').trim().toLocaleLowerCase('az').match(/^(\d{1,2})\s+(\p{L}+)(?:\s+(\d{4}))?$/u);
+ if(!match)return null;
+ const [,day,month,year]=match,index=months.indexOf(month);
+ if(index<0)return null;
+ const at=y=>safeCalendarDate(y+'-'+String(index+1).padStart(2,'0')+'-'+day.padStart(2,'0'));
+ if(year)return at(year)||null;
+ // A yearless, recently expired date must not silently become next year's
+ // sellable stock. Use the nearest occurrence around the Baku calendar date.
+ const base=Number(today.slice(0,4)),anchor=Date.parse(today);
+ const candidates=[base-1,base,base+1].map(at).filter(Boolean)
+  .sort((a,b)=>Math.abs(Date.parse(a)-anchor)-Math.abs(Date.parse(b)-anchor)||a.localeCompare(b));
+ return candidates[0]??null;
+}
 let reader,cached,pending;
 
 export async function restockSheetRows({fresh=false}={}){
@@ -30,7 +46,7 @@ export async function restockSheetRows({fresh=false}={}){
  return pending;
 }
 
-export function sheetRooms(rows,email){
+export function sheetRooms(rows,email,today=bakuDate()){
  const matches=rows.filter(row=>normalize(row[2])===email);
  if(matches.length&&matches.length!==5)throw fail(409,'Cədvəldə bu hesabın beş otağı bir qrup kimi müəyyən edilmədi.');
  const rooms=matches.map((row,i)=>{
@@ -42,7 +58,7 @@ export function sheetRooms(rows,email){
    !fields?'PIN 4 rəqəm olmalıdır.':customer&&!/^\d{1,12}$/.test(customer)?'Müştəri ID-si dəqiqləşdirilməlidir.':null;
   const status=String(row[5]??'').trim(),blank=(!customer||customer==='0')&&(!status||/^(?:✕\s*)?Satılmayıb$/iu.test(status));
   return {number:Number(/^(?:(?:otaq|profil)\s+)?([1-5])$/iu.exec(name)?.[1])||i+1,row:[customer,fields?name+' · '+fields[2]:raw,row[2]],memberNumber:/^[1-9]\d{0,11}$/.test(customer)?customer:null,
-   name:name.length<=50?name:'',pin:fields?.[2]??'',issue,blank,stockEnd:sheetDate(row[4]),
+   name:name.length<=50?name:'',pin:fields?.[2]??'',issue,blank,stockEnd:netflixSheetStockDate(row[4],today),stockDateCell:row[4]??'',
    sheetPassword:typeof row[3]==='string'&&row[3].trim()&&row[3].length<=512&&!/[\r\n\0]/.test(row[3])?row[3]:null,roomId:row[6],groupId:row[7]};
  });
  for(const room of rooms)if(room.name&&rooms.some(other=>other!==room&&normalize(other.name)===normalize(room.name)))room.issue='Cədvəldə eyni adlı otaq təkrarlanır.';
