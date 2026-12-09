@@ -428,6 +428,9 @@ export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCat
    const receipt=job.event_key.startsWith('receipt:');
    const cancellation=job.event_key.startsWith('cancellation:');
    const passwordNotice=job.event_key.startsWith('netflix-password:');
+   const renewalItem=o?.checkout_snapshot?.items?.[o.line_index];
+   const netflixRenewalNotice=!!job.delivery_id&&renewalItem?.productId==='netflix'&&
+    renewalItem.renewalKind==='existing'&&!!renewalItem.renewalRoomId;
    if(reminder&&!active)reason='SUBSCRIPTION_REMINDER_STALE';
    if(adminTopup||active||o?.emailVerified&&(cancellation?!!o.fulfillment_cancellation?.reason:job.topup_id||receipt||customerOrderConfirmed(o)&&paid(o))){
     try{
@@ -448,7 +451,7 @@ export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCat
      }
      const replacementNotice=job.event_key.startsWith('replacement:');
      const replacementMessage=replacementNotice?{user:{email:o.email},subject:'Hesabınız əvəzləndi — Sifariş № '+o.order_code,textBody:'Hesabınız əvəzləndi. Yeni hesab və əvəzləmə tarixi Sifarişlərim bölməsində göstərilir. Mövcud xidmət müddəti və zəmanət dəyişməyib. '+origin+'/profil?tab=sifarislerim&order='+encodeURIComponent(o.order_code)}:null;
-     const message=replacementMessage??adminMessage??(active?subscriptionReminderMail(job,active,origin):job.topup_id?topupMail(job,o,origin):cancellation?await cancellationMail(job,o,origin,pool):receipt?receiptReviewMail(o,origin):passwordNotice?roomPasswordMail(job,o,origin):orderMail(o,origin,{records,catalog}));
+     const message=replacementMessage??adminMessage??(active?subscriptionReminderMail(job,active,origin):job.topup_id?topupMail(job,o,origin):cancellation?await cancellationMail(job,o,origin,pool):receipt?receiptReviewMail(o,origin):passwordNotice||netflixRenewalNotice?roomPasswordMail(job,o,origin):orderMail(o,origin,{records,catalog}));
      const result=await send('order',{...message,idempotencyKey:job.event_key});
      if(typeof result?.id!=='string'||!result.id)throw Error('Missing provider receipt');
      state='accepted';reason=requireDeliveryNotice&&!reminder&&(job.topup_id||!receipt&&!cancellation&&!passwordNotice&&!job.delivery_id)?'RESEND_AWAITING_DELIVERY':null;provider=result.id;

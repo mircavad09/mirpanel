@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import {adminUnifiedDelivery,createCustomerOrderMailer,ownerCodes} from '../mirpanel-admin/community/order-delivery.mjs';
+import {updateRoomPassword} from '../mirpanel-admin/community/netflix-room-password.mjs';
+import {createAccountOrders} from '../mirpanel-admin/account-orders.mjs';
 import {shopFixture} from './shop-test-fixture.mjs';
 import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';
 import {saveNetflixRooms} from '../mirpanel-admin/community/netflix-room-stock.mjs';
@@ -48,6 +51,7 @@ const client=roomSheetClient(target,account,'owner@example.test',async(url,optio
 try{
  for(const file of ['ready-stock-migration.sql','ready-stock-product-messages-migration.sql','netflix-room-stock.sql','netflix-room-restock.sql','netflix-room-sheets.sql','subscriptions-migration.sql','netflix-room-renewal.sql','netflix-room-legacy.sql'])
   await db.exec(db.read('mirpanel-admin/community/'+file));
+ await db.exec(db.read('supabase/migrations/202611090904_topup_emails.sql'));
  await ensureRenewalSheetSync(pool);
  catalog.products.push({id:'netflix',title:'Netflix synthetic',plans:[{months:1,label:'1 ay',price:5},{months:3,label:'3 ay',price:12}]});
  await saveProductMessage(pool,security,catalog,{productId:'netflix',message:'Synthetic original room'});
@@ -115,6 +119,37 @@ try{
  sheet.push([...result]);
  await assert.rejects(client.writeRenewalRoom(identity,{roomName:'Fərqli otaq',roomCode:'0044'}),/DUPLICATE_ID/);
  sheet.pop();
+ const access=createAccountOrders({security,store:f.store,resolve:async req=>({userId:req.user,codes:id=>ownerCodes(pool,req.user,id)})});
+ // A paid checkout is still waiting until the existing room is actually extended.
+ assert.equal((await pool.query('select count(*)::int n from customer_order_deliveries where order_id=$1',[paid.orderId])).rows[0].n,0);
+ const due={renewalDueAt:new Date(Date.now()-60000).toISOString(),renewalTimingVersion:1};
+ await pool.query("update payment_orders set checkout_snapshot=jsonb_set(checkout_snapshot,'{items,0}',(checkout_snapshot#>'{items,0}')||$2::jsonb) where id=$1",[paid.orderId,due]);
+ const complete={requestId:id(),line:0,quantity:1,completeRenewal:true,renewalApplied:true};
+ await Promise.all([adminUnifiedDelivery(pool,security,'synthetic-admin',paid.orderId,complete),adminUnifiedDelivery(pool,security,'synthetic-admin',paid.orderId,complete)]);
+ const {rows:[delivery]}=await pool.query('select id from customer_order_deliveries where order_id=$1',[paid.orderId]);
+ assert.equal((await roomStates(pool,{roomId:room.id}))[0].delivery_id,source.id);
+ const originalCodes=await access.codes(buyer,source.id);
+ const renewedCodes=await access.codes(buyer,delivery.id);
+ assert.deepEqual(renewedCodes.netflixRoom,originalCodes.netflixRoom);
+ assert.equal(renewedCodes.password,password);
+ await assert.rejects(access.codes({user:'b'},delivery.id),{status:404});
+ const {rows:queue}=await pool.query("select event_key from customer_order_mail where delivery_id=$1",[delivery.id]);
+ assert.equal(queue.length,1);
+ await pool.query("update customer_order_mail set state='accepted',provider_id='synthetic' where event_key<>$1",[queue[0].event_key]);
+ const sent=[];
+ const mailer=createCustomerOrderMailer(pool,async(_kind,message)=>{sent.push(message);return {id:id()};},'https://mirpanel.com');
+ await mailer.wake();await mailer.wake();
+ assert.equal(sent.length,1);
+ assert.match(sent[0].subject,/Netflix giriş məlumatlarınız yeniləndi/);
+ assert.ok(sent[0].textBody.includes('order='+paid.orderCode));
+ assert.ok(!JSON.stringify(sent[0]).includes(password));
+ const preview=await updateRoomPassword(pool,security,'synthetic-admin',{action:'preview',groupId:group});
+ await updateRoomPassword(pool,security,'synthetic-admin',{action:'rotate',groupId:group,password:'SYNTHETIC-ROTATED',expectedRevision:preview.revision});
+ assert.equal((await access.codes(buyer,delivery.id)).password,'SYNTHETIC-ROTATED');
+ const expired=shiftCalendarDays(bakuDate(),365);
+ await pool.query(`create or replace function public.payment_baku_date(at_time timestamptz default now()) returns date language sql stable as $$select '${expired}'::date$$`);
+ assert.equal((await access.codes(buyer,delivery.id)).password,undefined);
+ assert.equal((await access.codes(buyer,delivery.id)).netflixRoom,undefined);
  const redact=rows=>rows.map((row,i)=>i===0?row.slice(0,6):[row[0],row[1].replace(/\d{4}$/,'••••'),'••••••','••••••',row[4],row[5]]);
  if(process.env.MIRPANEL_RENEWAL_PROOF)fs.writeFileSync(process.env.MIRPANEL_RENEWAL_PROOF,JSON.stringify({before:redact(before),after:redact(sheet)}));
  console.log('PASS: scoped checkout, explicit payment confirmation, isolated sheet sort and same Gmail, only B/F, leading zero, missing row, verified retry, background protection');

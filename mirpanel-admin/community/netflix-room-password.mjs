@@ -52,7 +52,25 @@ export async function updateRoomPassword(pool,security,actor,input){
 }
 export async function roomCredentialData(pool,deliveryId,userId){
  if(!(await pool.query("select to_regclass('mirpanel_community.netflix_room_password_events') installed")).rows[0].installed)return {};
- const [room]=await roomStates(pool,{deliveryId});
+ let [room]=await roomStates(pool,{deliveryId});
+ if(!room){
+  const renewal=(await pool.query(`select r.source_id,item->>'renewalRoomId' as room_id
+   from mirpanel_community.customer_order_deliveries d
+   join mirpanel_community.subscription_renewals r on r.order_id=d.order_id and r.line_index=d.line_index
+   join public.payment_orders o on o.id=d.order_id
+   join mirpanel_community.community_order_owners owner on owner.order_id=o.id and owner.user_id=r.user_id
+   cross join lateral (select o.checkout_snapshot->'items'->d.line_index item) i
+   where d.id=$1 and r.user_id=$2 and r.expires_on is not null
+    and item->>'productId'='netflix' and item->>'renewalKind'='existing'
+    and item->>'renewalSourceId'=r.source_id::text and item->>'renewalRoomId' is not null
+    and o.payment_confirmed and o.status not in ('cancelled','rejected','expired')
+    and to_jsonb(o)->>'fulfillment_cancellation' is null`,[deliveryId,userId])).rows[0];
+  if(renewal){
+   if(!uuid(renewal.room_id))return {room_access_ended:true};
+   [room]=await roomStates(pool,{roomId:renewal.room_id});
+   if(!room||room.deleted_at||(room.legacy_assignment_id??room.delivery_id)!==renewal.source_id)return {room_access_ended:true};
+  }
+ }
  if(!room?.active||room.user_id!==userId){
   const released=(await pool.query('select 1 from mirpanel_community.netflix_room_assignment_history where delivery_id=$1 limit 1',[deliveryId])).rowCount>0;
   return room||released?{room_access_ended:true}:{};
@@ -85,8 +103,9 @@ export function projectRoomCredentials(security,row,value){
 }
 export function roomPasswordMail(job,o,origin){
  const url=origin+'/profil?tab=sifarislerim&order='+encodeURIComponent(o.order_code);
- const text='Hesabınızın şifrəsi yeniləndi. Yeni şifrəni MirPanel-də Sifarişlərim bölməsindən görə bilərsiniz.';
- return {user:{email:o.email},subject:'MirPanel — Hesabınızın şifrəsi yeniləndi',idempotencyKey:job.event_key,
-  textBody:text+'\n\nSifarişlərimə bax: '+url,
-  htmlBody:'<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:24px"><h2>Hesabınızın şifrəsi yeniləndi</h2><p>'+text+'</p><a style="display:inline-block;padding:14px;background:#ffcc00;color:#0a0805;font-weight:bold" href="'+url+'">Sifarişlərimə bax</a></div>'};
+ const title='Netflix giriş məlumatlarınız yeniləndi';
+ const text='Cari giriş məlumatlarını MirPanel-də sifarişinizdən görə bilərsiniz.';
+ return {user:{email:o.email},subject:'MirPanel — '+title,idempotencyKey:job.event_key,
+  textBody:text+'\n\nSifarişə bax: '+url,
+  htmlBody:'<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:24px"><h2>'+title+'</h2><p>'+text+'</p><a style="display:inline-block;padding:14px;background:#ffcc00;color:#0a0805;font-weight:bold" href="'+url+'">Sifarişə bax</a></div>'};
 }
