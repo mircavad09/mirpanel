@@ -40,7 +40,7 @@ export function createWalletTopup({el,button,api,run,money,methods,profile,getCe
   return title;
  }
  paymentMethods.forEach((method,i)=>{
-  if(i===1||i===2||i===3)return; // Digital wallets require a confirmed server capability.
+  if(i>0&&i<5)return; // Digital wallets require a confirmed server capability.
   const [label,description]=method,tile=i?button('',null):open;
   makeTile(method,tile);
   if(!i)tile.classList.add('wallet-payment-method');
@@ -159,9 +159,10 @@ export function createWalletTopup({el,button,api,run,money,methods,profile,getCe
   }finally{if(alive()){open.disabled=false;onBusy(false);if(root.isConnected)await refreshCards();}}
  }
  const digital=el('div');root.insertBefore(digital,selection);
- function walletTile(method,onClick){
-  const model=method==='apple-pay'?['Apple Pay','',paymentMethods[1][2]]:method==='google-pay'?paymentMethods[2]:method==='m10'?['m10','',paymentMethods[3][2]]:['Birbank','Elektron pulqabı','<path d="M7 3h6a5 5 0 0 1 0 10H7m0-2h7a5 5 0 0 1 0 10H7V3Z"/>'];
+ function walletTile(method,onClick,unavailable=''){
+  const model=method==='card'?paymentMethods[4]:method==='apple-pay'?['Apple Pay','',paymentMethods[1][2]]:method==='google-pay'?paymentMethods[2]:method==='m10'?['m10','',paymentMethods[3][2]]:['Birbank','Elektron pulqabı','<path d="M7 3h6a5 5 0 0 1 0 10H7m0-2h7a5 5 0 0 1 0 10H7V3Z"/>'];
   const tile=button('',()=>{selectDigital(method);onClick();}),label=makeTile(model,tile);
+  if(unavailable){tile.disabled=true;tile.append(el('small',unavailable,'wallet-method-unavailable'));}
   if(['apple-pay','birbank','m10'].includes(method)){
    const logos={'apple-pay':'apple-pay-mark.svg',birbank:'birbank-symbol.svg',m10:'m10-logo.svg'};
    const image=el('img');image.src='/assets/wallet/methods/'+logos[method];image.alt='';image.width=64;image.height=40;image.decoding='async';image.className='wallet-method-logo wallet-method-logo--'+method;tile.querySelector('.checkout-icon').replaceWith(image);tile.classList.add('has-method-logo');

@@ -33,7 +33,7 @@ main[data-method="apple-pay"] [data-payment-method-row],main[data-method="apple-
 <div data-payment-info><p data-apple-amount>Məbləğ yoxlanılır…</p><p data-payment-fee hidden>Əlavə komissiya: 0,00 AZN</p></div><img data-payment-mark src="/assets/wallet/methods/apple-pay-mark.svg" alt="Apple Pay" hidden>
 <div data-apple-widget></div><p role="status" data-apple-status>Ödəniş məlumatı yüklənir…</p><button type="button" data-apple-retry hidden>Yenidən cəhd et</button>
 <a href="/balans" data-payment-back><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m14 6-6 6 6 6M8 12h13"/></svg><span>Geri</span></a><a data-apple-result hidden>Ödənişin vəziyyəti</a><a data-apple-login hidden>Daxil ol</a>
-</main><script type="module" src="/community-assets/epoint-payment.js?v=visa-opening-recovery-1"></script></html>`;
+</main><script type="module" src="/community-assets/epoint-payment.js?v=balance-methods-1"></script></html>`;
 
   return new Response(request.method==='HEAD'?null:html,{headers:h});
  }
@@ -55,6 +55,6 @@ main[data-method="apple-pay"] [data-payment-method-row],main[data-method="apple-
 <a class="shop-result-action--products" href="/profil?tab=odenislerim" data-epoint-history hidden>Ödənişlərimə bax</a>
 <a class="shop-result-action--home" href="/balans" data-epoint-back hidden>Balansa qayıt</a>
 <a class="shop-result-action--home" href="/" data-epoint-home>${icon('<path d="m3 10 9-7 9 7v10H4V10 M9 21v-8h6v8"/>')}<span>Ana səhifə</span></a></nav></section></main>
-<script type="module" src="/community-assets/epoint-return.js?v=order-chat-1"></script></body></html>`;
+<script type="module" src="/community-assets/epoint-return.js?v=balance-methods-1"></script></body></html>`;
  return new Response(request.method==='HEAD'?null:page,{headers});
 }

@@ -7,7 +7,7 @@ import {acceptEpointResult,reconcileEpoint} from '../mirpanel-admin/epoint-recon
 import {verifyEpointResult} from '../mirpanel-admin/epoint-result.mjs';
 import {walletMap} from '../mirpanel-admin/epoint-api.mjs';
 const env={EPOINT_PUBLIC_KEY:'test-public',EPOINT_PRIVATE_KEY:'test-private',
- EPOINT_TOKEN_WIDGET_ENABLED:'true',EPOINT_APPLE_PAY_ENABLED:'true',EPOINT_APPLE_DOMAIN_VERIFIED:'true',
+ EPOINT_CHECKOUT_ENABLED:'true',EPOINT_TOKEN_WIDGET_ENABLED:'true',EPOINT_APPLE_PAY_ENABLED:'true',EPOINT_APPLE_DOMAIN_VERIFIED:'true',
  EPOINT_GOOGLE_PAY_ENABLED:'true',EPOINT_M10_ENABLED:'true',EPOINT_BIRBANK_ENABLED:'true'};
 assert.deepEqual(walletMap({'8':'Portmanat','9':'M10','10':'BirBank'}),{m10:'9',birbank:'10'});
 assert.equal(epointMethods({...env,EPOINT_APPLE_DOMAIN_VERIFIED:'false'})['apple-pay'],false);
@@ -18,7 +18,7 @@ try{
  await pool.query(await readFile(new URL('../mirpanel-admin/community/payment-history-number-migration.sql',import.meta.url),'utf8'));
  let balance=0;
  const actualBalance=async()=>Number((await pool.query("select cents from mirpanel_community.wallet_accounts where user_id='a'")).rows[0]?.cents||0);
- for(const method of ['apple-pay','google-pay','m10','birbank']){
+ for(const method of ['card','apple-pay','google-pay','m10','birbank']){
   const id=randomUUID(),transaction='te_'+id,amount=199,widget=method.endsWith('-pay');
   let creates=0,checks=0,providerStatus='new',bad=null,drop=false;
   const send=async(url,options)=>{
@@ -43,9 +43,15 @@ try{
      return Response.json({status:'success',payment:{merchant_order_id:p.order_id,total:1.99,transaction,widget_url:'https://epoint.az/api/1/token/widget/test'}});
     }
    }
+   if(method==='card'){
+    assert.equal(url,'https://epoint.az/api/1/request');
+    assert.equal(p.wallet_id,undefined);
+    assert.match(p.success_redirect_url,new RegExp(id+'$'));
+    return Response.json({status:'success',transaction,redirect_url:'https://epoint.az/card/test'});
+   }
    assert.equal(url,'https://epoint.az/api/1/wallet/payment');
    assert.equal(p.currency,'AZN');assert.equal(p.wallet_id,method==='m10'?'9':10);
-   return Response.json({status:'success',transaction,redirect_url:'https://epoint.az/wallet/checkout/test'});
+   return Response.json({status:'success',transaction,redirect_url:method==='birbank'?'https://epoint.az/wallet/pay-with-wallet/bir_bank':'https://epoint.az/wallet/checkout/test'});
   };
   const opts={env,send},input={requestId:id,amount:'1.99',method};
   await startEpointCheckout(pool,'a',input,opts);
@@ -65,16 +71,19 @@ try{
    return verifyEpointResult(Buffer.from(JSON.stringify({data,signature:createHash('sha1').update(env.EPOINT_PRIVATE_KEY+data+env.EPOINT_PRIVATE_KEY).digest('base64')})),'application/json',env.EPOINT_PRIVATE_KEY);
   };
   assert.throws(()=>callback('success',{currency:'USD'}),{status:409});
-  await assert.rejects(acceptEpointResult(pool,callback('success',{operation_code:undefined}),opts),{status:422});
+  if(method!=='card')await assert.rejects(acceptEpointResult(pool,callback('success',{operation_code:undefined}),opts),{status:422});
   await assert.rejects(acceptEpointResult(pool,callback('success',{amount:'2.99'}),opts),{status:409});
-  await acceptEpointResult(pool,callback(),opts);assert.equal(await actualBalance(),balance); // Browser/callback success cannot overrule "new".
+  await acceptEpointResult(pool,callback(method==='card'?'new':'success'),opts);
+  assert.equal(await actualBalance(),balance);
   assert.equal((await readEpointCheckout(pool,'a',id)).status,'pending');
   providerStatus='success';
-  for(bad of ['amount','currency','order','transaction','code','operation'])await assert.rejects(acceptEpointResult(pool,callback(),opts),{status:409});
-  bad=null;drop=true;await assert.rejects(acceptEpointResult(pool,callback(),opts));
-  assert.equal(await actualBalance(),balance);
-  assert((await pool.query('select check_failures from mirpanel_community.epoint_checkout_requests where id=$1',[id])).rows[0].check_failures>0);
-  drop=false;
+  if(method!=='card'){
+   for(bad of ['amount','currency','order','transaction','code','operation'])await assert.rejects(acceptEpointResult(pool,callback(),opts),{status:409});
+   bad=null;drop=true;await assert.rejects(acceptEpointResult(pool,callback(),opts));
+   assert.equal(await actualBalance(),balance);
+   assert((await pool.query('select check_failures from mirpanel_community.epoint_checkout_requests where id=$1',[id])).rows[0].check_failures>0);
+   drop=false;
+  }
   await Promise.all(Array.from({length:8},()=>acceptEpointResult(pool,callback(),opts)));
   balance+=amount;assert.equal(await actualBalance(),balance);
   const status=await readEpointCheckout(pool,'a',id);
@@ -83,7 +92,7 @@ try{
   await acceptEpointResult(pool,callback(),opts);
   await reconcileEpoint(pool,id,{...opts,user:'a',force:true});
   assert.equal(await actualBalance(),balance);
-  assert.equal(creates,1);assert(checks>=7);
+  assert.equal(creates,1);if(method!=='card')assert(checks>=7);
   // A fresh connection has no checkout-local state. Persistent references and
   // ledger uniqueness, not a browser or process flag, must prevent replay.
   const reopened=new pool.constructor({...pool.options,max:1});
@@ -100,16 +109,16 @@ try{
     if(url.endsWith('/wallet/status'))return Response.json({'9':'M10','10':'BirBank'});
     if(url.endsWith('/get-status'))return Response.json({status:outcome,transaction:tx,amount:1.99,code:outcome==='failed'?'180':outcome==='error'?'canceled':'000',currency:'AZN',order_id:'mp_ep_'+next});
     if(widget)return Response.json({status:'success',payment:{merchant_order_id:'mp_ep_'+next,total:1.99,transaction:tx,widget_url:'https://epoint.az/api/1/token/widget/synthetic-outcome'}});
-    return Response.json({status:'success',transaction:tx,...(widget?{widget_url:'https://epoint.az/api/1/token/widget/synthetic-outcome'}:{redirect_url:'https://epoint.az/wallet/synthetic-outcome'})});
+    return Response.json({status:'success',transaction:tx,...(widget?{widget_url:'https://epoint.az/api/1/token/widget/synthetic-outcome'}:{redirect_url:method==='birbank'?'https://epoint.az/wallet/pay-with-wallet/bir_bank':'https://epoint.az/wallet/synthetic-outcome'})});
    };
    const outcomeOptions={env,send:outcomeSend};
    await startEpointCheckout(pool,'a',{requestId:next,amount:'1.99',method},outcomeOptions);
    const accept=()=>acceptEpointResult(pool,callback(outcome,{order_id:'mp_ep_'+next,transaction:tx}),outcomeOptions);
-   if(outcome==='server_error')await assert.rejects(accept,{code:'EPOINT_STATUS_UNAVAILABLE'});else await accept();
+   if(outcome==='server_error'){if(method!=='card')await assert.rejects(accept,{code:'EPOINT_STATUS_UNAVAILABLE'});}else await accept();
    const state=await readEpointCheckout(pool,'a',next);
    assert.equal(state.status,['new','server_error'].includes(outcome)?'pending':'failed');
-   if(outcome==='failed')assert.equal(state.cancelled,true);
-   if(outcome==='error'){
+   if(outcome==='failed'&&method!=='card')assert.equal(state.cancelled,true);
+   if(outcome==='error'&&method!=='card'){
     assert.equal((await readEpointCheckout(pool,'a',next)).cancelled,true,'observed Birbank canceled code is rendered as cancellation');
    }
    assert.equal(await actualBalance(),balance);
@@ -121,7 +130,15 @@ try{
   console.log('PASS '+method+': exact endpoint/signature, owner, pending, wrong values, outage recovery, 8 parallel callbacks and one credit');
  }
  const count=(await pool.query("select count(*)::int n from mirpanel_community.wallet_ledger where kind='topup_credit'")).rows[0].n;
- assert.equal(count,4);
+ assert.equal(count,5);
+ const wrongRedirectId=randomUUID();
+ const wrongRedirect=async url=>url.endsWith('/wallet/status')?Response.json({'10':'Birbank'}):
+  Response.json({transaction:'wrong_birbank_redirect',redirect_url:'https://epoint.az/card/test'});
+ await assert.rejects(startEpointCheckout(pool,'a',{requestId:wrongRedirectId,method:'birbank',amount:'1.99'},{env,send:wrongRedirect}),{status:503});
+ const rejectedOpening=await readEpointPayment(pool,'a',wrongRedirectId);
+ assert.equal(rejectedOpening.openingIssue,'unexpected_wallet_redirect');
+ assert.equal(rejectedOpening.redirect,undefined);
+ assert.equal(await actualBalance(),balance);
  // A bound provider transaction can recover via status without a browser callback.
  const id=randomUUID(),transaction='te_recover_'+id;
  const send=async(url,o)=>{

@@ -1,6 +1,10 @@
 // Provider creation acknowledgements are not payment confirmations.
 const ref=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v);
-export function inspectWalletOpening(answer){
+export function isBirbankRedirect(url){
+ return url.protocol==='https:'&&!url.port&&!url.username&&!url.password&&(
+  url.hostname==='epoint.az'&&url.pathname==='/wallet/pay-with-wallet/bir_bank'||url.hostname==='app.birbank.az');
+}
+export function inspectWalletOpening(answer,{requireBirbank=false}={}){
  const transaction=ref(answer?.transaction)?answer.transaction:null;
  const trace=ref(answer?.trace_id)?answer.trace_id:null;
  const url=typeof answer?.redirect_url==='string'?answer.redirect_url:null;
@@ -10,6 +14,7 @@ export function inspectWalletOpening(answer){
  else{
   try{
    const parsed=new URL(url);
+   if(requireBirbank&&!isBirbankRedirect(parsed))issue='unexpected_wallet_redirect';
    // Birbank currently wraps a bank rejection in a navigable Epoint URL.
    if(parsed.hostname==='epoint.az'&&parsed.pathname==='/wallet/pay-with-wallet/bir_bank'){
     const payload=parsed.searchParams.get('payload');

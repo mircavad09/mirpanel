@@ -4,7 +4,7 @@ import {orderChatDestination} from './order-chat-cards.js?v=1';
 import {paidCartReminder} from '/bell-cart.js?v=1';
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(v);
 const money=c=>(c/100).toFixed(2).replace('.',',')+' ₼';
-const attempts=[1000,2000,3000,5000,8000,13000,20000,30000];
+const attempts=[1000,2000,3000,5000,8000,13000,20000,30000,45000,60000];
 const mounted=new WeakMap();
 export function showEpointReturn(doc=document){
  const main=doc.querySelector('[data-epoint-return]');if(!main)return;
@@ -35,7 +35,7 @@ async function mount(main,doc){
   for(const row of rows){const b=doc.createElement('button');b.type='button';const date=new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',dateStyle:'short',timeStyle:'short'}).format(new Date(row.createdAt));b.textContent=(row.purpose==='purchase'?'Sifariş':'Balans artırma')+' · '+money(row.cents)+' · '+date;b.onclick=()=>{choices.replaceChildren();setRef(row.ref);void refresh();};choices.append(b);}
   return false;
  }
- function schedule(){if(stopped||paused||doc.hidden)return;if(count<attempts.length)timer=setTimeout(()=>void refresh(),attempts[count++]);else if(main.dataset.result==='paid')timer=setTimeout(()=>void refresh(),60000);else{message.textContent='Yoxlama uzanır. Yenidən ödəniş etməyin. Nəticəni uyğun tarixçədə izləyin; serverdə bərpa yoxlaması davam edir.';history.hidden=!orders.hidden;}}
+ function schedule(){if(stopped||paused||doc.hidden)return;if(count<attempts.length)timer=setTimeout(()=>void refresh(),attempts[count++]);else if(main.dataset.result==='paid')timer=setTimeout(()=>void refresh(),60000);else{message.textContent='Bank təsdiqi hələ alınmayıb. Nəticəni yenidən yoxlaya və ya ödəniş tarixçəsinə baxa bilərsiniz.';history.hidden=!orders.hidden;}}
  function error(e){
   // A delivery refresh failure does not undo an already confirmed payment.
   if(main.dataset.result==='paid'&&![400,401,404].includes(e.status)){schedule();return;}
@@ -48,7 +48,14 @@ async function mount(main,doc){
   try{
    if(!ref&&!await resolve())return;
    const d=await get('status?ref='+encodeURIComponent(ref));if(paused)return;
-   if(d.status!=='success'){stopped=true;location.replace(paymentSelectionURL(ref,d.purpose));return;}
+   if(d.status!=='success'&&(d.purpose!=='topup'||d.status==='failed')){
+    stopped=true;location.replace(paymentSelectionURL(ref,d.purpose));return;
+   }
+   if(d.status==='pending'){
+    history.hidden=false;back.hidden=false;back.href=paymentSelectionURL(ref,d.purpose);
+    finish('Ödənişin nəticəsi yoxlanılır…','Bankın cavabı hələ təsdiqlənməyib. Nəticəni bu səhifədə və ya ödəniş tarixçəsində izləyə bilərsiniz.');
+    schedule();return;
+   }
    const purchase=d.purpose==='purchase',orderURL='/profil?tab=sifarislerim'+(d.orderCode?'&order='+encodeURIComponent(d.orderCode):'');
    main.classList.toggle('product-payment-result',purchase);
    orders.hidden=!purchase;orders.href=orderURL;history.hidden=purchase;back.hidden=purchase;products.hidden=false;

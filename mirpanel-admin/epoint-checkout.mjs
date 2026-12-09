@@ -102,8 +102,8 @@ function publicResult(row){
  return {state:row.state,...(row.state==='ready'?{[key]:row.redirect_url}:{})};
 }
 function openingInfo(row){
- if(row.method!=='m10'||!row.provider_issue)return {};
- return {openingIssue:row.provider_issue,providerTransaction:row.candidate_transaction||null,providerTrace:row.provider_trace||null,openingMessage:'m10 ödəniş keçidi alınmadı. Yeni ödəniş yaratmadan dəstəyə müraciət edin.'};
+ if(!['m10','birbank'].includes(row.method)||!row.provider_issue)return {};
+ return {openingIssue:row.provider_issue,providerTransaction:row.candidate_transaction||null,providerTrace:row.provider_trace||null,openingMessage:(row.method==='birbank'?'Birbank':'m10')+' ödəniş keçidi alınmadı. Mövcud əməliyyatı yoxlayın.'};
 }
 
 // send is injected only by isolated tests. Production always uses the fixed HTTPS endpoint.
@@ -139,6 +139,8 @@ export async function startEpointCheckout(pool,user,body,{env=process.env,send=f
    const result=await readEpointCheckout(pool,user,id);
    if(result.status==='success')return {state:'credited'};
    if(result.status==='failed')return {state:'declined'};
+   if(!purchase&&method==='birbank'&&!inspectWalletOpening({transaction:'checked',redirect_url:old.redirect_url},{requireBirbank:true}).ready)
+    return {state:'creating'};
   }
   return publicResult(old);
  }
@@ -168,13 +170,13 @@ export async function startEpointCheckout(pool,user,body,{env=process.env,send=f
   return {state:'declined'};
  }
  if(wallet){
-  const opening=inspectWalletOpening(answer);
+  const opening=inspectWalletOpening(answer,{requireBirbank:!purchase&&method==='birbank'});
   // Persist safe diagnostics even for null/invalid links. Never resend this UUID.
   await pool.query('update mirpanel_community.epoint_checkout_requests set candidate_transaction=$2,provider_trace=$3,provider_issue=$4 where id=$1',[id,opening.transaction,opening.trace,opening.issue]);
   if(!opening.ready)throw fail(503,opening.issue==='missing_redirect_url'?'Epoint ödəniş keçidini qaytarmadı. Təkrar ödəniş yaratmadan dəstəyə müraciət edin.':pendingMessage);
  }else if(answer?.status!=='success'||(!widget&&typeof answer.transaction!=='string'))throw fail(503,pendingMessage);
  // The documented widget response may contain only a URL. Its signed callback binds the transaction.
- const redirect=redirectUrl(widget?answer.widget_url:answer.redirect_url,env);
+ const redirect=method==='birbank'&&!purchase?new URL(answer.redirect_url).href:redirectUrl(widget?answer.widget_url:answer.redirect_url,env);
  if(widget){
   const parsed=new URL(redirect);
   if(parsed.hostname!=='epoint.az'&&!parsed.hostname.endsWith('.epoint.az'))throw fail(503,pendingMessage);
@@ -221,7 +223,10 @@ export async function readEpointCheckout(pool,user,id){
   const balance=(await pool.query('select cents from mirpanel_community.wallet_accounts where user_id=$1',[user])).rows[0];
   return {purpose:'topup',status:'success',cents:row.cents,balanceCents:Number(balance?.cents??credit.after_cents)};
  }
- return {status:['failed','error','returned'].includes(row.result_status||intent?.status)?'failed':'pending',...providerStatus};
+ const terminal=['failed','error','returned'];
+ // A signed hosted-card callback can update the intent before the background lookup updates the request.
+ const finalStatus=terminal.includes(row.result_status)?row.result_status:terminal.includes(intent?.status)?intent.status:null;
+ return {status:finalStatus?'failed':'pending',...providerStatus,...(finalStatus?{providerStatus:finalStatus}:{})};
 }
 
 export async function readEpointPayment(pool,user,id,{env=process.env}={}){
@@ -233,7 +238,14 @@ export async function readEpointPayment(pool,user,id,{env=process.env}={}){
  const widget=['apple-pay','google-pay'].includes(row.method);
  if(row.state==='ready'&&status.status==='pending'&&!status.attemptAbandoned)await requireCheckoutAccount(pool,user);
  const failureCode=row.result_code;
- return {...status,...(status.status!=='success'&&failureCode==='3DS_AUTH_FAIL'?{failureReason:'authentication_failed'}:{}),method:row.method,state:row.state,cents:Number(row.cents),...(row.state==='ready'&&status.status==='pending'&&!status.attemptAbandoned?{[widget?'widget':'redirect']:redirectUrl(row.redirect_url,env)}:{})};
+ const pending= row.state==='ready'&&status.status==='pending'&&!status.attemptAbandoned;
+ let redirect;
+ if(pending&&status.purpose==='topup'&&row.method==='birbank'){
+  const opening=inspectWalletOpening({transaction:'checked',redirect_url:row.redirect_url},{requireBirbank:true});
+  if(!opening.ready)return {...status,method:row.method,state:row.state,cents:Number(row.cents),canResume:false,openingIssue:opening.issue,openingMessage:'Birbank ödəniş keçidi alınmadı. Mövcud əməliyyatı yoxlayın.'};
+  redirect=new URL(opening.url).href;
+ }else if(pending)redirect=redirectUrl(row.redirect_url,env);
+ return {...status,...(status.status!=='success'&&failureCode==='3DS_AUTH_FAIL'?{failureReason:'authentication_failed'}:{}),method:row.method,state:row.state,cents:Number(row.cents),...(redirect?{[widget?'widget':'redirect']:redirect,canResume:true}:{})};
 }
 export async function requireResolvedEpoint(pool,user,id,{env=process.env,send=fetch,purpose='purchase',allowSwitch=false}={}){
  if(!uuid.test(id||''))throw fail(400,'Əvvəlki ödəniş istinadı düzgün deyil.');

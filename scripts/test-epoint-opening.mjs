@@ -10,4 +10,9 @@ assert.equal(inspect({transaction,redirect_url}).issue,'provider_rejected_redire
 assert.equal(inspect({transaction,redirect_url:'not a url'}).ready,false);
 assert.equal(inspect({status:'error',transaction,redirect_url:'https://epoint.az/pay'}).ready,false);
 assert.equal(inspect({redirect_url:'https://epoint.az/pay'}).ready,false);
+const birbank={requireBirbank:true};
+assert.equal(inspect({transaction,redirect_url:'https://epoint.az/wallet/pay-with-wallet/bir_bank'},birbank).ready,true);
+assert.equal(inspect({transaction,redirect_url:'https://app.birbank.az/qr-pay'},birbank).ready,true);
+assert.equal(inspect({transaction,redirect_url:'https://epoint.az/pay-card'},birbank).issue,'unexpected_wallet_redirect');
+assert.equal(inspect({transaction,redirect_url:'https://app.birbank.az.example.invalid/qr-pay'},birbank).ready,false);
 console.log('PASS wallet opening: documented response, observed missing status, null link, embedded bank rejection, invalid URL and absent transaction. No provider calls.');
