@@ -1,5 +1,7 @@
 import {notify,paymentNotice} from '/top-notifications.js?v=1';
 import {widgetIssue,widgetIssueText} from './epoint-widget-issue.js?v=1';
+import {walletDeviceSupports} from './wallet-device.js?v=balance-device-1';
+export {walletDeviceSupports};
 const base='/api/payments/epoint/';
 const storeKey='mirpanel.epoint.wallet.v1';
 const appleStoreKey=storeKey+'.apple';
@@ -14,29 +16,6 @@ const resultPath=ref=>'/odenis/epoint/ugurlu?ref='+encodeURIComponent(ref);
 const money=c=>new Intl.NumberFormat('az-AZ',{style:'currency',currency:'AZN'}).format(c/100);
 export const appleMoney=c=>(c/100).toFixed(2).replace('.',',')+' ₼';
 const walletNames={'apple-pay':'Apple Pay','google-pay':'Google Pay',m10:'m10',birbank:'Birbank'};
-export async function walletDeviceSupports(method,device=globalThis){
- try{
-  if(method==='card')return true;
-  if(method==='m10'||method==='birbank')return true;
-  if(/WhatsApp|FBAN|FBAV|Instagram|\bwv\b/i.test(device.navigator?.userAgent||''))return false;
-  // Owner policy is iPhone-only, AND Apple capability must be available.
-  // The Epoint widget still performs the final active-Wallet check.
-  if(method==='apple-pay')return /\biPhone\b/i.test(device.navigator?.userAgent||'')&&device.ApplePaySession?.canMakePayments()===true;
-  if(method!=='google-pay'||!device.PaymentRequest)return false;
-  // Epoint accepts device tokens only. Google documents CRYPTOGRAM_3DS as
-  // Android-only; desktop canMakePayment() may still return a false positive.
-  if(!/Android/i.test(device.navigator?.userAgent||'')&&device.navigator?.userAgentData?.platform!=='Android')return false;
-  // Capability probe only; the Epoint iframe owns the payment sheet.
-  const request=new device.PaymentRequest([{supportedMethods:'https://google.com/pay',data:{apiVersion:2,apiVersionMinor:0,
-   allowedPaymentMethods:[{type:'CARD',parameters:{allowedAuthMethods:['CRYPTOGRAM_3DS'],allowedCardNetworks:['VISA','MASTERCARD']}}]}}],
-   {total:{label:'MirPanel',amount:{currency:'AZN',value:'1.00'}}});
-  // Match Epoint's widget: PAN_ONLY readiness must not advertise a token-only flow.
-  // A stalled capability probe must not hide unrelated wallet/card methods.
-  let timer;
-  try{return await Promise.race([request.canMakePayment(),new Promise(resolve=>{timer=setTimeout(()=>resolve(false),2500);})])===true;}
-  finally{clearTimeout(timer);}
- }catch{return false;}
-}
 async function api(route,options={}){
  const r=await fetch(base+route,{cache:'no-store',credentials:'same-origin',...options});
  const data=await r.json().catch(()=>({}));
@@ -46,7 +25,7 @@ async function api(route,options={}){
 export async function mountEpointWallet(options){
  // Public balance cards are selectors only. Keep the existing owner-only
  // diagnostic preview and non-card checkout controls on their legacy path.
- if(options.walletTile&&!options.preview){const m=await import('./wallet-selection.js?v=balance-methods-1');return m.mountWalletSelection({...options,request:api,deviceSupports:walletDeviceSupports});}
+ if(options.walletTile&&!options.preview){const m=await import('./wallet-selection.js?v=balance-device-1');return m.mountWalletSelection({...options,request:api,deviceSupports:method=>walletDeviceSupports(method,globalThis,{allowIPad:true})});}
  return mountLegacyEpoint(options);
 }
 async function mountLegacyEpoint({form,accountId,getCents,signal,back,el,button,link,walletOnly=false,walletTile,showDigital,amountHint,preview=false,fixedRequestId,appleFlow}){

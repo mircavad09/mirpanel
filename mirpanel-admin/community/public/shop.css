@@ -60,6 +60,12 @@
 /* This page states its top-up review hours in the FAQ. Keep the shared operator links. */
 .wallet-page-active #customerFooter .customer-footer-support p,.wallet-page-active #customerFooter .customer-footer-columns p:has(>a[href^="tel:"])+p{display:none}
 .wallet-method-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.shop-page.shop-wallet-page .wallet-method-tiles{display:flex;flex-wrap:wrap}
+.shop-page.shop-wallet-page .wallet-method-tiles>.wallet-method-tile{flex:1 0 calc((100% - 16px)/3)}
+.shop-page.shop-wallet-page .wallet-method-tiles:has(>.wallet-method-tile:nth-child(4):last-child)>.wallet-method-tile{flex-basis:calc((100% - 8px)/2)}
+@media(min-width:761px){
+ .shop-page.shop-wallet-page .wallet-method-tiles:has(>.wallet-method-tile:nth-child(4):last-child)>.wallet-method-tile{flex-basis:calc((100% - 24px)/4)}
+}
 .shop-page.shop-wallet-page .wallet-method-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;position:relative;min-width:0;min-height:125px;padding:9px 5px;border:1px solid #3f4650;background:#15191e;color:#f4f5f7;text-align:center}
 .wallet-method-tile .checkout-icon{padding:6px;border-radius:10px;background:#ffffff0d;color:#d2d7df}
 .wallet-method-tile strong{line-height:1.2;overflow-wrap:anywhere}

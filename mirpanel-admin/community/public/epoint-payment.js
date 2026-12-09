@@ -1,6 +1,6 @@
 import {notify,paymentNotice} from '/top-notifications.js?v=1';
 import {widgetIssue,widgetIssueText} from './epoint-widget-issue.js?v=1';
-import {walletDeviceSupports,appleMoney as money} from './epoint-wallet.js?v=top-notice-1';
+import {walletDeviceSupports,appleMoney as money} from './epoint-wallet.js?v=balance-device-1';
 import {paymentSelectionURL} from './payment-return-selection.js?v=1';
 const names={card:'Bank kartı — Visa / Mastercard','apple-pay':'Apple Pay','google-pay':'Google Pay',birbank:'Birbank',m10:'m10'};
 const validRef=value=>typeof value==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(value);
@@ -43,7 +43,7 @@ export async function showEpointPayment(doc=document){
    if(purchase){const back=main.querySelector('a[href="/balans"]');if(back){back.href='/odenis?completed='+encodeURIComponent(data.checkoutId);back.textContent='Geri — Sifarişə qayıt';}}
    if(data.openingExpired||data.openingFailed){paymentNotice(data,{id:ref});status.textContent=data.openingExpired?'Ödəniş səhifəsi açıla bilmədi: keçidin müddəti bitib. Bank təsdiqi alınmayıb.':'Ödəniş səhifəsi açıla bilmədi. Provayder ödəniş səhifəsini yaratmadı; bank təsdiqi alınmayıb.';host.replaceChildren();const back=main.querySelector('a[href^="/odenis?completed="]');if(back){back.href='/odenis';back.textContent='Sifarişə qayıt';}try{const key='mirpanel.cart.checkout.v1';if(JSON.parse(localStorage.getItem(key)||'null')?.id===ref)localStorage.removeItem(key);}catch{}stopped=true;return;}
    if(data.openingIssue){widgetNeedsReload=apple;notify('Ödəniş səhifəsi açıla bilmədi.',{type:'error',sound:'remove',eventId:'opening:'+ref});status.textContent=data.openingMessage||'Bu üsulla ödəniş səhifəsi açılmadı. Əvvəlki cəhdin vəziyyətini yoxlayın.';retry.hidden=false;return;}
-   if(!await walletDeviceSupports(data.method)){status.textContent=data.method==='apple-pay'?'Apple Pay üçün Safari-də açın. Ödənişə başlamazdan əvvəl bank kartını da seçə bilərsiniz.':'Google Pay üçün uyğun Android telefonda Chrome-da açın. Ödənişə başlamazdan əvvəl bank kartını da seçə bilərsiniz.';return;}
+   if(!await walletDeviceSupports(data.method,globalThis,{allowIPad:data.purpose==='topup'})){status.textContent=data.method==='apple-pay'?'Apple Pay üçün uyğun cihaz və brauzerdə açın. Ödənişə başlamazdan əvvəl bank kartını da seçə bilərsiniz.':'Google Pay üçün uyğun Android telefonda Chrome-da açın. Ödənişə başlamazdan əvvəl bank kartını da seçə bilərsiniz.';return;}
    if(apple&&data.widget){showExternal(data.widget);const legacy=/\biPhone\b.*\bOS (\d+)[_\d]*/i.exec(navigator.userAgent||'');if(legacy&&Number(legacy[1])<17){status.textContent='Bu iPhone-da Apple Pay-i ayrıca Epoint pəncərəsində açın. Mövcud əməliyyat istifadə olunur; yeni ödəniş yaradılmır. Sonra nəticəni burada yoxlaya bilərsiniz.';retry.hidden=false;widgetNeedsReload=true;return;}}
    if(['card','birbank','m10'].includes(data.method)&&data.redirect&&!walletOpened){walletOpened=true;
     const target=new URL(data.redirect);if(target.protocol!=='https:'||target.username||target.password||target.port)throw Error('Ödəniş keçidi düzgün deyil.');

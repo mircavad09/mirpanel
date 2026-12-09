@@ -6,7 +6,7 @@ const records=new Map(),out=process.env.MIRPANEL_WALLET_SCREENSHOTS||'payment-te
 const names={card:'Bank kartı','apple-pay':'Apple Pay','google-pay':'Google Pay',birbank:'Birbank',m10:'m10'},header=fs.readFileSync('customer-header.html','utf8'),id='11111111-1111-4111-8111-111111111111';
 const liveAssets=new Map();
 if(process.argv.includes('--live-assets')){
- for(const name of ['shop-ui.js','wallet-topup.js','epoint-wallet.js','wallet-selection.js','epoint-payment.js','topup-amount.js','shop.css']){
+ for(const name of ['shop-ui.js','wallet-topup.js','epoint-wallet.js','wallet-device.js','wallet-selection.js','epoint-payment.js','topup-amount.js','shop.css']){
   const p='/community-assets/'+name,r=await fetch('https://mirpanel.com'+p+'?verify='+Date.now(),{cache:'no-store'});assert.equal(r.status,200,p);const bytes=Buffer.from(await r.arrayBuffer());assert.equal(bytes.toString().replaceAll('\r\n','\n'),fs.readFileSync('mirpanel-admin/community/public/'+name,'utf8').replaceAll('\r\n','\n'),p+' deployed source');liveAssets.set(p,bytes);
  }
  for(const name of ['apple-pay-mark','birbank-symbol','m10-logo']){const p='/assets/wallet/methods/'+name+'.svg',r=await fetch('https://mirpanel.com'+p+'?verify='+Date.now(),{cache:'no-store'});assert.equal(r.status,200);const bytes=Buffer.from(await r.arrayBuffer());assert.equal(bytes.toString().replaceAll('\r\n','\n'),fs.readFileSync(p.slice(1),'utf8').replaceAll('\r\n','\n'));liveAssets.set(p,bytes);}
@@ -38,37 +38,65 @@ const server=http.createServer(async(req,res)=>{
 try{
  for(const engine of ['chrome','webkit']){
   const b=await(engine==='chrome'?chromium:webkit).launch({headless:true,executablePath:engine==='chrome'?'C:/Program Files/Google/Chrome/Application/chrome.exe':'C:/Users/user/AppData/Local/ms-playwright/webkit-2336/Playwright.exe'});
-  try{for(const width of [320,390,430,1440])for(const method of ['card','apple-pay','google-pay','birbank']){
+  try{for(const [device,width,method,ua,touch,capable,visibleWallet] of [
+   ['iphone',390,'apple-pay','iPhone; CPU iPhone OS 18_0 like Mac OS X',5,true,'apple-pay'],
+   ['ipad',820,'apple-pay','iPad; CPU OS 18_0 like Mac OS X',5,true,'apple-pay'],
+   ['ipad-desktop',1024,'apple-pay','Macintosh; Intel Mac OS X 10_15_7',5,true,'apple-pay'],
+   ['android',390,'google-pay','Linux; Android 14',5,true,'google-pay'],
+   ['mac',1440,'card','Macintosh; Intel Mac OS X 10_15_7',0,true,null],
+   ['windows',1440,'birbank','Windows NT 10.0',0,true,null],
+   ['unsupported-ios',320,'card','iPhone; CPU iPhone OS 18_0 like Mac OS X',5,false,null],
+   ['unsupported-android',390,'card','Linux; Android 14',5,false,null],
+  ]){
    // m10 is enabled only in this isolated fixture to exercise the shared code.
-   m10=method==='m10';const c=await b.newContext({viewport:{width,height:850},userAgent:method==='apple-pay'?'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/605.1':method==='google-pay'?'Mozilla/5.0 (Linux; Android 14) Chrome/140.0':'Mozilla/5.0 (Windows NT 10.0) Chrome/140.0'}),p=await c.newPage(),errors=[];
-   p.on('pageerror',e=>errors.push(e.message));await c.addInitScript(()=>{Object.defineProperty(window,'ApplePaySession',{value:{canMakePayments:()=>true}});Object.defineProperty(window,'PaymentRequest',{value:class{canMakePayment(){return Promise.resolve(true);}}});});
+   m10=false;const c=await b.newContext({viewport:{width,height:850},userAgent:'Mozilla/5.0 ('+ua+') Safari/605.1',hasTouch:touch>0}),p=await c.newPage(),errors=[];
+   p.on('pageerror',e=>errors.push(e.message));await c.addInitScript(({touch,capable,previousMethod})=>{
+    Object.defineProperty(navigator,'maxTouchPoints',{value:touch});
+    Object.defineProperty(window,'ApplePaySession',{value:{canMakePayments:()=>capable}});
+    Object.defineProperty(window,'PaymentRequest',{value:class{canMakePayment(){return Promise.resolve(capable);}}});
+    if(previousMethod&&!sessionStorage.getItem('mirpanel.epoint.wallet.v1.selection'))sessionStorage.setItem('mirpanel.epoint.wallet.v1.selection',JSON.stringify({accountId:'isolated-wallet',method:previousMethod,cents:700,attempts:{}}));
+   },{touch,capable,previousMethod:method==='card'?(device.includes('android')?'google-pay':'apple-pay'):null});
    await c.route('**/*',route=>{
     const u=new URL(route.request().url());if(u.origin===origin)return route.continue();
-    if(u.origin==='https://epoint.az'&&u.pathname.startsWith('/api/1/token/widget/'))return route.fulfill({contentType:'text/html; charset=utf-8',body:'<meta charset="utf-8"><p>İzolə edilmiş Google Pay sahəsi — real ödəniş yoxdur</p>'});
+    if(u.origin==='https://epoint.az'&&u.pathname.startsWith('/api/1/token/widget/'))return route.fulfill({contentType:'text/html; charset=utf-8',body:'<meta charset="utf-8"><h2>'+names[method]+' — sınaq pəncərəsi</h2><p>Real ödəniş yoxdur</p>'});
     if(u.origin==='https://epoint.az'&&u.pathname==='/wallet/isolated'){const ref=u.searchParams.get('ref'),row=records.get(ref);return route.fulfill({contentType:'text/html; charset=utf-8',body:'<meta charset="utf-8"><h1>'+names[row.method]+' — yalnız sınaq</h1><p>'+row.cents+' qəpik</p><a href="'+origin+'/odenis/epoint/ugurlu?ref='+ref+'">Nəticəyə qayıt</a>'});}
     return route.abort();
    });
    const size=records.size,writes=posts;await p.goto(origin+'/balans');const tile=p.locator('[data-digital-wallet="'+method+'"]'),next=p.locator('.wallet-topup-continue');await tile.waitFor();
    assert(await p.locator('.wallet-topup').evaluate(n=>n.getBoundingClientRect().top>document.querySelector('#balansi-artir').getBoundingClientRect().bottom));
-   assert.equal(await p.getByText(/Google Pay üçün Google Cüzdanı|Epoint ödənişinin vəziyyəti/).count(),0);assert.equal(await p.locator('[data-digital-wallet="apple-pay"]').isDisabled(),method!=='apple-pay');
-   assert.equal(await p.locator('[data-digital-wallet="google-pay"]').isDisabled(),method!=='google-pay');
+   assert.equal(await p.getByText(/Google Pay üçün Google Cüzdanı|Epoint ödənişinin vəziyyəti/).count(),0);
+   for(const wallet of ['apple-pay','google-pay'])assert.equal(await p.locator('[data-digital-wallet="'+wallet+'"]').count(),Number(visibleWallet===wallet));
+   assert.equal(await p.locator('.wallet-method-tiles > button').count(),visibleWallet?5:4);
+   if(method==='card'){
+    assert.equal(await tile.getAttribute('aria-pressed'),'true','a previously selected invisible wallet falls back to bank card');
+    assert.equal(await p.getByRole('textbox',{name:'Başqa məbləğ'}).inputValue(),'7.00');
+   }
    assert.equal(await p.getByText('Tezliklə',{exact:true}).count(),1);
    assert.equal(await p.getByRole('button',{name:'Epoint ilə ödə',exact:true}).count(),0);
    if(!m10)assert.equal(await p.locator('[data-digital-wallet="m10"]').count(),0);
+   if(device==='windows'){
+    await p.getByRole('button',{name:'Kartdan karta',exact:true}).click();
+    await p.getByRole('button',{name:/Sintetik bank/}).waitFor();
+    assert.equal(await p.getByRole('button',{name:'Kartdan karta',exact:true}).getAttribute('aria-pressed'),'true');
+    assert.equal(posts,writes);
+   }
    await tile.click();await p.getByRole('button',{name:'10 ₼',exact:true}).click();await p.getByRole('button',{name:'5 ₼',exact:true}).click();await tile.click();
    assert.equal(posts,writes);assert.equal(records.size,size);assert.equal(new URL(p.url()).pathname,'/balans');assert.equal(await tile.getAttribute('aria-pressed'),'true');assert.equal(await next.textContent(),'Balans əlavə et');
    assert.equal(await p.locator('.wallet-method-art').count(),0,'no banner artwork');
    await p.locator('.wallet-method-logo').evaluateAll(async nodes=>{await Promise.all(nodes.map(n=>n.decode()));});assert(await p.locator('.wallet-method-logo').evaluateAll(nodes=>nodes.length>0&&nodes.every(n=>n.naturalWidth>0&&getComputedStyle(n).objectFit==='contain'&&n.src.endsWith('.svg'))));
-   assert.equal(await p.locator('.wallet-method-tiles').evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(' ').length),3);
+   assert(await p.locator('.wallet-method-tiles').evaluate(n=>{const edges=[...n.children].map(t=>t.getBoundingClientRect()),last=edges.at(-1),r=n.getBoundingClientRect();return Math.abs(last.right-r.right)<2&&Math.abs(edges.find(e=>Math.abs(e.top-last.top)<2).left-r.left)<2;}),'last row fills the available width');
    for(const label of await p.locator('[data-digital-wallet] strong').allTextContents())assert(!/davam|AZN|\d+[.,]\d{2}/.test(label),'static method names only');
    const heights=await p.locator('.wallet-method-tile').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().height));assert(Math.max(...heights)-Math.min(...heights)<2,'equal card heights');
-   await next.evaluate(n=>n.scrollIntoView({block:'center',behavior:'instant'}));assert(await next.evaluate(n=>{const r=n.getBoundingClientRect();return n.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}));assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-   if(width===390||width===1440)await p.screenshot({path:out+'/'+engine+'-'+method+(width===390?'-mobile':'-desktop')+'.jpg',fullPage:true});
+   await next.evaluate(n=>n.scrollIntoView({block:'center',behavior:'instant'}));assert(await next.evaluate(n=>{const r=n.getBoundingClientRect();return n.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}));
+   assert(await p.locator('.wallet-method-tiles').evaluate(n=>{const r=n.getBoundingClientRect();return n.scrollWidth<=n.clientWidth&&r.left>=0&&r.right<=innerWidth;}),'the wallet grid fits the viewport');
+   await p.locator('.wallet-topup').screenshot({path:out+'/'+engine+'-'+device+'.png'});
    await next.click();let dialog=p.getByRole('dialog');await dialog.waitFor();assert.match(await dialog.textContent(),/Balansınıza 5,00/);assert.match(await dialog.textContent(),new RegExp(names[method]));await dialog.getByRole('button',{name:'Geri',exact:true}).click();assert.equal(posts,writes);assert.equal(records.size,size);assert.equal(await tile.getAttribute('aria-pressed'),'true');
    await next.click();await p.getByRole('button',{name:'Təsdiq et',exact:true}).evaluate(n=>{n.click();n.click();});
    let ref;
    if(method.endsWith('-pay')){
     await p.waitForURL('**/odenis/epoint/odeme?ref=*');ref=new URL(p.url()).searchParams.get('ref');await p.locator('iframe[title="'+names[method]+' — Epoint təhlükəsiz ödəniş"]').waitFor();assert.match(await p.locator('[data-apple-amount]').textContent(),/5,00/);assert.equal(await p.locator('[data-payment-method]').textContent(),names[method]);await p.reload();await p.locator('iframe').waitFor();
+    await p.frameLocator('iframe').getByRole('heading',{name:names[method]+' — sınaq pəncərəsi'}).waitFor();
+    await p.locator('main').screenshot({path:out+'/'+engine+'-'+device+'-window.png'});
     await p.goto(origin+'/odenis/epoint/ugurlu?ref='+ref);await p.getByRole('heading',{name:/Ödənişin nəticəsi yoxlanılır/}).waitFor();records.get(ref).status='success';await p.waitForURL('**/odenis/epoint/ugurlu?ref=*');await p.getByRole('heading',{name:'Balansınız uğurla artırıldı',exact:true}).waitFor();
    }else{
     await p.waitForURL('https://epoint.az/wallet/isolated?ref=*');ref=new URL(p.url()).searchParams.get('ref');await p.getByRole('heading',{name:names[method]+' — yalnız sınaq',exact:true}).waitFor();await p.reload();

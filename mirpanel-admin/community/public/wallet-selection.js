@@ -1,6 +1,6 @@
 const key='mirpanel.epoint.wallet.v1.selection',legacyKey='mirpanel.epoint.wallet.v1';
 const names={birbank:'Birbank',card:'Bank kartı','apple-pay':'Apple Pay','google-pay':'Google Pay',m10:'m10'};
-const deviceHelp={'apple-pay':'Uyğun iPhone və Apple Wallet tələb olunur','google-pay':'Uyğun Android və Google Wallet tələb olunur'};
+const deviceWallet=method=>method==='apple-pay'||method==='google-pay';
 const paymentPage=ref=>'/odenis/epoint/odeme?ref='+encodeURIComponent(ref);
 const resultPage=ref=>'/odenis/epoint/ugurlu?ref='+encodeURIComponent(ref);
 const validRef=value=>typeof value==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(value);
@@ -41,17 +41,19 @@ export async function mountWalletSelection({form,accountId,getCents,signal,back,
    }
    const methods=await Promise.all(Object.keys(names).map(async method=>{
     const enabled=config?.methods?.[method]===true||(method==='card'&&config?.methods?.card==null&&config?.enabled===true);
-    const unavailable=!enabled?'Hazırda əlçatan deyil':await deviceSupports(method)?'':deviceHelp[method]||'Bu cihazda əlçatan deyil';
-    return {method,enabled,unavailable};
+    const supported=enabled&&await deviceSupports(method);
+    return {method,enabled,supported};
    }));
    if(signal.aborted)return;
-   for(const {method,enabled,unavailable} of methods){
-    if(method==='m10'&&!enabled)continue;
+   for(const {method,enabled,supported} of methods){
+    if(deviceWallet(method)&&!supported||method==='m10'&&!enabled)continue;
+    const unavailable=supported?'':'Hazırda əlçatan deyil';
     tiles.set(method,{...walletTile(method,()=>select(method),unavailable),unavailable});
    }
    const priorMethod=choice.method,priorCents=choice.cents;
-   if(tiles.has(priorMethod)&&!tiles.get(priorMethod).unavailable){selected=priorMethod;if(Number.isSafeInteger(priorCents))flow?.restoreCents?.(priorCents);flow?.select?.(selected);}
-   else if(Number.isSafeInteger(priorCents))flow?.restoreCents?.(priorCents);
+   if(Number.isSafeInteger(priorCents))flow?.restoreCents?.(priorCents);
+   const restored=deviceWallet(priorMethod)&&!tiles.has(priorMethod)?'card':priorMethod;
+   if(tiles.has(restored)&&!tiles.get(restored).unavailable){selected=restored;flow?.select?.(selected);}
    update();
   }catch{say('Ödəniş üsulları alınmadı.');const retry=button('Yenidən cəhd et',()=>{retry.disabled=true;retry.remove();void load();});form.append(retry);}
  }

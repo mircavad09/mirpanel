@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {walletDeviceSupports} from '../mirpanel-admin/community/public/epoint-wallet.js';
+import {walletDeviceSupports} from '../mirpanel-admin/community/public/wallet-device.js';
 assert.equal(await walletDeviceSupports('m10',{}),true);
 assert.equal(await walletDeviceSupports('birbank',{}),true);
 assert.equal(await walletDeviceSupports('apple-pay',{}),false);
@@ -9,6 +9,15 @@ for(const userAgent of ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) 
 }
 for(const userAgent of ['Mozilla/5.0 (Macintosh; Intel Mac OS X) Safari/605.1.15','Mozilla/5.0 (iPad) Safari/605.1.15']){
  assert.equal(await walletDeviceSupports('apple-pay',{navigator:{userAgent},ApplePaySession:{canMakePayments:()=>true}}),false,'owner policy excludes iPad and Mac even with Apple capability');
+}
+for(const [userAgent,maxTouchPoints,expected] of [
+ ['Mozilla/5.0 (iPad) Safari/605.1.15',5,true],
+ ['Mozilla/5.0 (Macintosh; Intel Mac OS X) Safari/605.1.15',5,true],
+ ['Mozilla/5.0 (Macintosh; Intel Mac OS X) Safari/605.1.15',0,false]
+]){
+ const device={navigator:{userAgent,maxTouchPoints},ApplePaySession:{canMakePayments:()=>true}};
+ assert.equal(await walletDeviceSupports('apple-pay',device,{allowIPad:true}),expected);
+ assert.equal(await walletDeviceSupports('apple-pay',device),false,'product checkout policy unchanged');
 }
 assert.equal(await walletDeviceSupports('apple-pay',{navigator:{userAgent:'Mozilla/5.0 (Linux; Android 14)'},ApplePaySession:{canMakePayments:()=>true}}),false);
 assert.equal(await walletDeviceSupports('apple-pay',{navigator:{userAgent:'iPhone'},ApplePaySession:{canMakePayments:()=>false}}),false,'iPhone name alone is insufficient');
