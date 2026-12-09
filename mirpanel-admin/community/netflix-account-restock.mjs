@@ -3,7 +3,7 @@ import {adminDelivery} from './order-delivery.mjs';
 import {roomSalesInstalled} from './netflix-room-sale.mjs';
 import {roomStates} from './netflix-room-state.mjs';
 import {queueNetflixPasswordNotices} from './netflix-room-password.mjs';
-import {historicalRestock,historicalRoomId,inspectSheetRooms,restockSheetRows,sheetRooms} from './netflix-restock-history.mjs';
+import {historicalRestock,historicalRoomId,restockSheetRows,sheetRooms} from './netflix-restock-history.mjs';
 import {roomIdentityMatches} from './netflix-room-sheet-client.mjs';
 
 const S='mirpanel_community.';
@@ -74,20 +74,21 @@ async function plan(c,security,secret,email,input,sheet){
  const numbers=Object.fromEntries(states.map(r=>[r.id,overrides[r.id]??previous.numbers?.[r.id]??roomNumber(r.room_name)??r.sheetNumber??sheetNumber(r)]));
  const completeNumbers=states.length===5&&Object.values(numbers).every(n=>Number.isInteger(n)&&n>=1&&n<=5)&&new Set(Object.values(numbers)).size===5;
  const rows=states.map(r=>{
-  const pin=r.sheetPin?{id:r.id,pin:r.sheetPin}:JSON.parse(security.decryptSecret(r.pin_cipher));
-  if(pin.id!==r.id||!/^\d{4}$/.test(pin.pin))throw fail(409,'Otaq PIN qeydi təsdiqlənmədi.');
+  const pin=r.sheetPin!=null?{id:r.id,pin:r.sheetPin}:JSON.parse(security.decryptSecret(r.pin_cipher));
+  const pinValid=pin.id===r.id&&/^\d{4}$/.test(pin.pin);
   const source=r.legacy_assignment_id||r.delivery_id;
   const related=attempts.filter(a=>[a.item.renewalRoomId===r.id,source&&[a.source_id,a.item.renewalSourceId,a.item.previousSubscriptionId,a.checkout_snapshot?.recoveredRenewal?.sourceId].includes(source)].some(Boolean))
    .filter(a=>!a.cancellation?.lines?.some(x=>x.index===a.line&&x.quantity>=1));
   const open=related.filter(a=>!(a.expires_on&&a.delivered));
   const future=(input.stockEndsOn||r.stock_end||r.group_end)>r.today;
-  const info={id:r.id,groupId:r.group_id,number:numbers[r.id],name:r.room_name,pin:pin.pin,paidUntil:r.period?.expiresOn??null,orderCode:r.order_code||null,
+  const info={id:r.id,groupId:r.group_id,number:numbers[r.id],name:r.room_name,pin:pinValid?pin.pin:'',roomIssue:r.roomIssue||(!pinValid?'PIN qeydi təsdiqlənmədi.':null),paidUntil:r.period?.expiresOn??null,orderCode:r.order_code||null,
    customer:r.member_number?{number:r.member_number,name:r.customer_name??null}:null};
   const validRenewal=a=>!!source&&!!r.user_id&&a.source_id===source&&a.user_id===r.user_id&&a.renewal_user===r.user_id&&
    (a.item.renewalRoomId===r.id||(!a.item.renewalRoomId&&String(a.item.renewalOrderCode)===r.order_code))&&
    a.item.renewalSourceId===source&&a.item.productId==='netflix'&&a.item.renewalKind==='existing';
   const completed=related.some(a=>validRenewal(a)&&a.payment_confirmed&&a.delivered&&a.expires_on&&!a.cancellation);
   const result=(state,reason,renewal=null,displayState=state)=>({...info,state,displayState,reason,renewal});
+  if(!pinValid)return result('blocked',info.roomIssue);
   if(r.blockedHistory||(!source&&previous.heldHistory?.[r.id]))return result('blocked',r.blockedHistory||previous.heldHistory[r.id]);
   if(r.held)return result('blocked','Aktiv stok rezervi var.');
   if(checkoutHolds.some(a=>a.room_id===r.id||source&&a.source_id===source))return result('blocked','Bu otaq üzrə açıq ödəniş rezervi var.');
@@ -141,23 +142,17 @@ export async function netflixAccountRestock(pool,security,secret,actor,input,rea
     await c.query('commit');return {...old.result,replayed:true};
    }
   }
-  if(!stored.length&&!committing){
-   const {rooms,issues}=inspectSheetRooms(sheet,email);
-   if(issues.length){
-    await c.query('commit');
-    return {found:true,reviewRequired:true,issues,rooms:rooms.map(({number,name,pin})=>({number,name:name.length<=50?name:'',pin}))};
-   }
-  }
   const p=await plan(c,security,secret,email,input,sheet);
-  if(!committing){await c.query('commit');return p.found?{found:true,accountId:p.accountId,rooms:p.rows,revision:p.revision,completeNumbers:p.completeNumbers,historical:!!p.historical}:p;}
+  if(!committing){await c.query('commit');return p.found?{found:true,accountId:p.accountId,rooms:p.rows,revision:p.revision,completeNumbers:p.completeNumbers,historical:!!p.historical,password:p.accounts[0]?.password??
+    (()=>{const values=new Set(p.states.filter(r=>!r.blockedHistory).map(r=>r.saved?.password).filter(v=>typeof v==='string'&&v));return values.size===1?[...values][0]:null;})()}:p;}
   if(!p.found||p.accountId!==input.accountId||p.revision!==input.revision)throw fail(409,'Otaqların vəziyyəti dəyişib. Təsdiqdən əvvəl yenidən yoxlayın.');
   if(!p.completeNumbers)throw fail(409,'Beş otağın 1–5 nömrəsini dəqiq təsdiqləyin.');
   if(p.rows.some(r=>r.state==='renew')&&input.renewalsApplied!==true)throw fail(400,'Yeniləmələrin Netflix-də faktiki icra olunduğunu təsdiqləyin.');
-  if(p.accounts[0]?.password===input.password||p.states.some(r=>r.saved?.password===input.password))throw fail(409,'Yeni şifrəni daxil edin. Mövcud şifrə ilə giriş təhlükəsizliyi yenilənmir.');
+  if(p.accounts[0]?.password===input.password||p.states.some(r=>!r.blockedHistory&&r.saved?.password===input.password))throw fail(409,'Yeni şifrəni daxil edin. Mövcud şifrə ilə giriş təhlükəsizliyi yenilənmir.');
   if(Object.keys(edits).some(id=>!p.rows.some(r=>r.id===id&&(r.state==='ready'||r.state==='release'&&input.releaseEmpty===true))))
    throw fail(409,'Yalnız satışa hazır və ya boşluğu təsdiqlənmiş otaqları redaktə edin.');
   const keyFor=r=>normalizedName(edits[r.id]?.name??r.name);
-  if(new Set(p.rows.map(keyFor)).size!==p.rows.length)throw fail(409,'Bu hesabda eyni adlı otaq artıq mövcuddur.');
+  if(new Set(p.rows.filter(r=>r.name).map(keyFor)).size!==p.rows.filter(r=>r.name).length&&Object.keys(edits).length)throw fail(409,'Bu hesabda eyni adlı otaq artıq mövcuddur.');
   if(p.rows.some(r=>keyFor(r)!==normalizedName(r.name)&&p.rows.some(other=>other.id!==r.id&&normalizedName(other.name)===keyFor(r))))
    throw fail(409,'Mövcud otağın adını başqa otağa verməyin.');
   const heldHistory={};

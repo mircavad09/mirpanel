@@ -17,12 +17,17 @@ try{
    const input=route.request().method()==='POST'?route.request().postDataJSON():null;
    if(input?.netflixAccountRestock){
     const request=input.netflixAccountRestock;
+    if(request.action==='confirm'){
+     assert.equal(request.password,'Synthetic-new');assert.deepEqual(request.rooms,{'room-1':{name:'Otaq 1',pin:'0007'}});
+     return route.fulfill({json:{rooms:[{number:1,state:'ready'}],renewed:0,sellable:1}});
+    }
     assert.equal(request.action,'preview');
-    if(request.email==='incomplete@example.test')return route.fulfill({json:{found:true,reviewRequired:true,
-     issues:['Otaq sətri 1 · Otaq adı tapılmadı.','Otaq sətri 2 · PIN 4 rəqəm olmalıdır.'],
-     rooms:[{number:1,name:'',pin:'0012'},{number:2,name:'Sınaq otağı',pin:''}]}});
-    if(request.email==='matched@example.test')return route.fulfill({json:{found:true,accountId:'matched',completeNumbers:true,revision:'test',
-     rooms:[{id:'room-1',number:1,name:'Təsdiqlənmiş otaq',pin:'0012',state:'ready'}]}});
+    if(['incomplete@example.test','matched@example.test'].includes(request.email)){
+     const incomplete=request.email.startsWith('incomplete');
+     return route.fulfill({json:{found:true,accountId:request.email,password:'Synthetic-saved',completeNumbers:true,revision:'test',
+      rooms:Array.from({length:5},(_,i)=>({id:'room-'+(i+1),number:i+1,name:incomplete&&!i?'':'Otaq '+(i+1),
+       pin:incomplete&&i===1?'':'0012',state:incomplete?'blocked':'ready',roomIssue:incomplete&&!i?'Otaq adı tapılmadı.':incomplete&&i===1?'PIN 4 rəqəm olmalıdır.':null}))}});
+    }
     return route.fulfill({json:{found:false}});
    }
    if(input?.netflixRoomCards){
@@ -37,34 +42,29 @@ try{
   });
   await page.goto('http://127.0.0.1:'+server.address().port);
   const formCards=page.locator('[data-messages] .readyStockAccount');
-  const first=formCards.first(),formPassword=first.getByLabel('Hesabın şifrəsi'),formPin=first.getByLabel('Otaq kodu (PIN)');
-  await formPassword.fill('Example.password!#');
-  await first.getByLabel('Hesabın e-poçtu').fill('incomplete@example.test');
-  await first.getByText(/Otaq adı tapılmadı/).waitFor();
-  assert.equal(await formPassword.inputValue(),'Example.password!#');
+  const first=formCards.first(),formPassword=first.getByLabel('Hesabın şifrəsi');
+  const email=first.getByLabel('Hesabın e-poçtu');
+  const room=n=>first.locator('[data-room-number="'+n+'"]');
+  const submit=page.getByRole('button',{name:'Hesabları və təhvil ayarını saxla',exact:true});
+  await email.fill('incomplete@example.test');
+  await room(1).getByText('Otaq adı tapılmadı.').waitFor();
+  assert.equal(await formPassword.inputValue(),'Synthetic-saved');
   assert.equal(await formPassword.getAttribute('type'),'text');
-  await first.getByLabel('Hesabdakı otaq').selectOption('1');
-  assert.equal(await formPin.inputValue(),'0012');
-  assert.equal(await formPin.getAttribute('type'),'text');
-  await first.getByLabel('Otaq adı').fill('Əllə daxil edilən otaq');
-  await first.getByRole('button',{name:'Hesabı yenidən yoxla'}).click();
-  await first.getByText(/Otaq adı tapılmadı/).waitFor();
-  assert.equal(await first.getByLabel('Otaq adı').inputValue(),'Əllə daxil edilən otaq');
-  await page.getByRole('button',{name:'Hesabları və təhvil ayarını saxla',exact:true}).click();
-  await page.getByText(/Yalnız yeni hesabları bu düymə ilə saxlamaq olar/).waitFor();
-  if(process.env.MIRPANEL_VISUAL_DIR){
-   fs.mkdirSync(process.env.MIRPANEL_VISUAL_DIR,{recursive:true});
-   await first.screenshot({path:process.env.MIRPANEL_VISUAL_DIR+'/netflix-'+width+'.png',mask:[formPassword,formPin],maskColor:'#343a40'});
-  }
-  await first.getByLabel('Otaq adı').fill('');
-  await formPin.fill('');
-  await first.getByLabel('Hesabın e-poçtu').fill('matched@example.test');
-  await first.getByText(/Mövcud hesab tapıldı/).waitFor();
-  assert.equal(await first.getByLabel('Otaq adı').inputValue(),'Təsdiqlənmiş otaq');
-  assert.equal(await formPin.inputValue(),'0012');
-  await formPin.fill('012');
-  await first.getByText('PIN 4 rəqəm olmalıdır.',{exact:true}).waitFor();
-  assert.equal(await first.getByRole('button',{name:'Saxla',exact:true}).isDisabled(),true);
+  assert.equal(await first.locator('[data-room-number]').count(),5);
+  assert.equal(await room(1).getByLabel('Otaq kodu (PIN)').inputValue(),'0012');
+  assert.equal(await room(2).getByLabel('Otaq kodu (PIN)').inputValue(),'');
+  await room(1).getByLabel('Otaq adı').fill('Əllə daxil edilən otaq');
+  await submit.click();
+  await first.getByText(/Saxlamazdan əvvəl/).waitFor();
+  await email.fill('matched@example.test');
+  await room(1).getByText('Satışda').waitFor();
+  assert.equal(await room(1).getByLabel('Otaq adı').inputValue(),'Otaq 1');
+  const pin=room(1).getByLabel('Otaq kodu (PIN)');
+  await pin.fill('012');
+  await first.getByLabel(/Yeni şifrənin Netflix-də/).check();
+  await submit.click();await first.getByText(/dörd rəqəmli PIN/).waitFor();
+  await pin.fill('0007');await formPassword.fill('Synthetic-new');
+  await submit.click();await first.getByText('Yekun stok nəticəsi').waitFor();
   await page.getByRole('button',{name:'+ Yeni hesab əlavə et',exact:true}).click();
   assert.deepEqual(await formCards.locator('header h4').allTextContents(),['Hesab 1','Hesab 2']);
   for(const [index,card] of (await formCards.all()).entries()){

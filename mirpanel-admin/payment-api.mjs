@@ -781,6 +781,7 @@ export function createPaymentSystem(options) {
         const body=await readBody(request,700000);
         if((body?.netflixRoomEdit?.action==='password'||body?.netflixAccountPassword||body?.netflixAccountRestock||body?.netflixRoomAssign||body?.accountManage||body?.assignedStock)&&!await options.readyStockOwnerAllowed?.(request))
           throw Object.assign(Error('Saxlanmış hesabların idarəetməsi yalnız sahib-adminə açıqdır.'),{status:403});
+        if(body?.netflixAccountRestock)response.setHeader('Cache-Control','private, no-store');
         const result=await options.saveReadyStock(security,config.tokenSecret,catalog,actorName,body);
         if(body?.netflixRoomCards||body?.netflixRoomDelete||body?.accountManage||body?.assignedStock||body?.netflixAccountRestock?.action==='confirm'){readInventory.invalidate();storefront=undefined;}
         json(response,200,result);return true;

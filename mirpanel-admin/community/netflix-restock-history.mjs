@@ -24,31 +24,20 @@ export async function restockSheetRows({fresh=false}={}){
  return pending;
 }
 
-export function inspectSheetRooms(rows,email){
+export function sheetRooms(rows,email){
  const matches=rows.filter(row=>normalize(row[2])===email);
- const issues=[];
- if(matches.length&&matches.length!==5)issues.push('Cədvəldə bu hesabın beş otağı bir qrup kimi müəyyən edilmədi.');
+ if(matches.length&&matches.length!==5)throw fail(409,'Cədvəldə bu hesabın beş otağı bir qrup kimi müəyyən edilmədi.');
  const rooms=matches.map((row,i)=>{
   const raw=String(row[1]??'').trim();
-  const fields=raw.match(/^(.*?)\s*[·•|:–—-]\s*([^·•|:–—-]*)$/u);
+  const fields=raw.match(/^(.*?)(?:\s*[·•|:–—-]\s*|\s+)(\d{4})$/u);
   const customer=String(row[0]??'').trim();
-  const name=(fields?.[1]??raw).trim(),pin=fields?.[2]?.trim()??'';
-  const validName=name.length>0&&name.length<=400&&!/[\x00-\x1f\x7f]/.test(name);
-  const validPin=/^\d{4}$/.test(pin);
-  const prefix='Otaq sətri '+(i+1)+' · ';
-  if(!validName)issues.push(prefix+'Otaq adı tapılmadı.');
-  if(!validPin)issues.push(prefix+'PIN 4 rəqəm olmalıdır.');
-  if(!/^\d{1,12}$/.test(customer))issues.push(prefix+'Mövcud müştəri–otaq əlaqəsi təsdiqlənmədi.');
-  return {number:i+1,row:[customer,row[1],row[2]],memberNumber:customer==='0'?null:customer,name:validName?name:'',pin:validPin?pin:''};
+  const name=(fields?.[1]??raw.replace(/\s*[·•|:–—-]\s*.*$/u,'')).trim();
+  const issue=!name||name.length>50||/[\x00-\x1f\x7f]/.test(name)?'Otaq adı tapılmadı.':
+   !fields?'PIN 4 rəqəm olmalıdır.':customer&&!/^\d{1,12}$/.test(customer)?'Müştəri ID-si dəqiqləşdirilməlidir.':null;
+  return {number:i+1,row:[customer,fields?name+' · '+fields[2]:raw,row[2]],memberNumber:/^[1-9]\d{0,11}$/.test(customer)?customer:null,
+   name:name.length<=50?name:'',pin:fields?.[2]??'',issue};
  });
- if(new Set(rooms.map(room=>normalize(room.name))).size!==rooms.length)
-  issues.push('Cədvəldə eyni adlı otaq təkrarlanır.');
- return {rooms,issues};
-}
-
-export function sheetRooms(rows,email){
- const {rooms,issues}=inspectSheetRooms(rows,email);
- if(issues.length)throw fail(409,issues.join(' '));
+ for(const room of rooms)if(room.name&&rooms.some(other=>other!==room&&normalize(other.name)===normalize(room.name)))room.issue='Cədvəldə eyni adlı otaq təkrarlanır.';
  return rooms;
 }
 
@@ -107,18 +96,18 @@ export async function historicalRestock(c,security,secret,email,key,rows){
  });
  const today=bakuDate();
  const states=sheet.map(row=>{
-  const matches=credentials.filter(d=>d.member_number===row.memberNumber&&[d.saved,...d.renewedRooms].some(identity=>roomIdentityMatches(row.row,identity)));
+  const matches=row.issue?[]:credentials.filter(d=>d.member_number===row.memberNumber&&[d.saved,...d.renewedRooms].some(identity=>roomIdentityMatches(row.row,identity)));
   const found=matches.length===1?matches[0]:null;
   const period=found&&roomPaidPeriod(found);
   if(period&&found.renewed_until>period.expiresOn)period.expiresOn=found.renewed_until;
-  const reason=matches.length>1?'Otaq və müştəriyə bir neçə təhvil qeydi uyğundur.':
+  const reason=row.issue||(matches.length>1?'Otaq və müştəriyə bir neçə təhvil qeydi uyğundur.':
    !found?'Hesab, otaq və müştəri üzrə saxlanmış təhvil tapılmadı.':
    found?.already_linked||found?.previously_released?'Əvvəlki təhvil artıq başqa stok əməliyyatına bağlıdır.':
-   found&&!period?'Əvvəlki ödənilmiş müddət təsdiqlənmədi.':null;
-  return {...found,id:historicalRoomId(secret,email,row.name),group_id:accountId,
+   found&&!period?'Əvvəlki ödənilmiş müddət təsdiqlənmədi.':null);
+  return {...found,id:historicalRoomId(secret,email,row.issue?'#review:'+row.number:row.name),group_id:accountId,
    account_key:key,room_name:row.name,room_key:normalize(row.name),sheetPin:row.pin,sheetNumber:row.number,
    member_number:row.memberNumber,today,period,active:!!period&&today<=period.expiresOn,
-   blockedHistory:reason,availability:'review'};
+   blockedHistory:reason,roomIssue:row.issue,availability:'review'};
  });
  const repeated=new Set(states.filter((r,i)=>r.delivery_id&&states.some((other,j)=>i!==j&&r.delivery_id===other.delivery_id)).map(r=>r.delivery_id));
  for(const room of states)if(repeated.has(room.delivery_id))room.blockedHistory='Eyni təhvil bir neçə otağa uyğun gəlir.';

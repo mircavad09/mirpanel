@@ -1,5 +1,5 @@
 import {createStockBrowser} from './ready-stock-browser.js?v=stock-added-date-1';
-import {mountNetflixAccountRestock} from './netflix-account-restock.js?v=netflix-stock-fields-1';
+import {mountNetflixAccountRestock} from './netflix-account-restock.js?v=five-room-form-1';
 const mounts=new WeakMap();
 const endpoint='/api/admin/payment-ready-stock';
 const guideText='Girişdə çətinlik yaşayırsınızsa, zəhmət olmasa, Məlumat və təlimat keçidinə klikləyin.';
@@ -501,7 +501,7 @@ export function mountReadyStock(host,api){
  const selected=()=>{const p=products.find(x=>x.id===product.value);return {p,item:p?.plans.find(x=>String(x.index)===plan.value)};};
  const accounts=()=>[...messageList.children].map(row=>{
   const value=name=>row.querySelector('[name='+name+']')?.value??'';
-  const account={email:value('email').trim(),password:value('password')};
+  const account={email:value('email').trim(),password:row.dataset.existingNetflix==='true'?'':value('password')};
   if(row.dataset.roomRequest)return {...account,requestId:row.dataset.roomRequest,name:value('name').trim(),pin:value('pin').trim()};
   return account;
  });
@@ -635,7 +635,13 @@ export function mountReadyStock(host,api){
    }else{
     const values=accounts().filter(x=>x.email||x.password||x.name||x.pin);
     if(p.id==='netflix'){
-     if([...messageList.children].some(row=>row.netflixRestock?.()))return say('Hesab yoxlamasının nəticəsinə baxın. Yalnız yeni hesabları bu düymə ilə saxlamaq olar.',true);
+     const rows=[...messageList.children].filter(row=>row.netflixRestock?.());
+     if(rows.length){
+      if(rows.length!==1||values.length!==1)return say('Mövcud Netflix hesabını ayrıca saxlayın.',true);
+      if(!rows[0].saveNetflixAccount)return say('Əvvəl Netflix hesabının otaq bölgüsünü yoxlayın.',true);
+      await rows[0].saveNetflixAccount();
+      return;
+     }
      if(!values.length||values.some(x=>!x.email))return say('Hesabın e-poçtunu yazın.',true);
      if(values.some(x=>!x.password.trim()))return say('Hesabın şifrəsini yazın.',true);
      if(values.some(x=>!x.name))return say('Otaq adı tapılmadı. Otaq adını yazın.',true);
