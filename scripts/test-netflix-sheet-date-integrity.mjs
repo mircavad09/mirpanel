@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {protectedRoomUpsert,mergeRoomStatus,sheetHeaders} from '../mirpanel-admin/community/netflix-room-sheet-client.mjs';
 import {roomDateCell,roomSheetCells} from '../mirpanel-admin/community/netflix-room-sheet-style.mjs';
 import {roomSheetState} from '../mirpanel-admin/community/netflix-room-sheet-sync.mjs';
+import {netflixSheetStockDate} from '../mirpanel-admin/community/netflix-restock-history.mjs';
 const row=['1234','4 · 0012','synthetic@example.test','synthetic','2026-12-09','✓ Yenilənib\nÖdənilmiş müddətin sonu: 20 dekabr','room','group'];
 const renewed=row[5].replace('✓ Yenilənib','✅ Satılıb');
 for(const date of ['infinity','-infinity','',null,undefined,'2026-02-30','not-a-date',Infinity,-Infinity,NaN]){
@@ -46,7 +47,7 @@ const client=roomSheetClient('synthetic-spreadsheet-id',account,'owner@example.t
  if(decodeURIComponent(url).endsWith('A1:H1'))return Response.json({values:[header]});
  if(new URL(url).searchParams.get('ranges')==="'Stock'!A1:H"){
   if(++reads===2)grid=[header,grid[2],grid[1]];
-  return Response.json({sheets:[{properties:{sheetId:7},data:[{rowData:grid.map(r=>({values:r.map(v=>({userEnteredValue:typeof v==='number'?{numberValue:v}:{stringValue:v}}))}))}]}]});
+  return Response.json({sheets:[{properties:{sheetId:7},data:[{rowData:grid.map(r=>({values:r.map(v=>typeof v==='object'?v:{userEnteredValue:typeof v==='number'?{numberValue:v}:{stringValue:v}})}))}]}]});
  }
  if(url.endsWith(':batchUpdate')){for(const r of JSON.parse(options.body).requests){const op=r.updateCells;if(!op)continue;columns.push(op.start.columnIndex);for(const [i,c]of op.rows[0].values.entries()){assert(!/infinity/.test(JSON.stringify(c)));grid[op.start.rowIndex][op.start.columnIndex+i]=c.userEnteredValue.stringValue??c.userEnteredValue.numberValue;}}return Response.json({});}
  throw Error('Unexpected synthetic request');
@@ -54,4 +55,18 @@ const client=roomSheetClient('synthetic-spreadsheet-id',account,'owner@example.t
 const sheet=await client.open();const next=['',...row.slice(1)];next[3]='Synthetic-new-password';next[4]='infinity';next[5]='✓ Satılıb';
 await sheet.upsert(next);assert(!columns.includes(0));assert(!columns.includes(4));assert.equal(grid[2][0],'1234');assert.equal(grid[2][4],owned[4]);assert.equal(grid[2][5],renewed);
 const writes=columns.length;await sheet.upsert(next);assert.equal(columns.length,writes,'no-op does not rewrite');await sheet.group();assert.equal(columns.length,writes,'automatic full-grid rewrite is disabled');
+for(const [typed,iso] of [['07.01.2027','2027-01-07'],['12.01.2027','2027-01-12'],['08.02.2027','2027-02-08'],['09.12.2026','2026-12-09']]){
+ grid[2][4]=typed;
+ await (await client.open()).upsert([...next.slice(0,4),'2030-01-01',...next.slice(5)]);
+ assert.equal(netflixSheetStockDate(grid[2][4]),iso);
+ assert.equal(grid[2][5],renewed);
+ const saved=grid[2][4];
+ await (await client.open()).upsert([...next.slice(0,4),'2030-01-01',...next.slice(5)]);
+ assert.equal(grid[2][4],saved,'reopen and sync preserve an edited date serial');
+}
+const formula={userEnteredValue:{formulaValue:'=DATE(2027,1,12)'},effectiveValue:{numberValue:roomDateCell('2027-01-12').userEnteredValue.numberValue}};
+grid[2][4]=formula;
+assert.equal((await (await client.open()).upsert([...next.slice(0,4),'2030-01-01',...next.slice(5)])).dateKnown,true);
+assert.deepEqual(grid[2][4],formula,'background synchronization must not replace a date formula');
+assert.equal(netflixSheetStockDate((await client.restockRows())[1][4]),'2027-01-12');
 console.log('PASS: actual API payload omits unknown A/E, preserves renewal detail, follows sorted identity, readback/no-op and no full-grid rewriting');

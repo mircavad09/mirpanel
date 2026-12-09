@@ -1,5 +1,5 @@
 import {createSign} from 'node:crypto';
-import {normalizeRoomRenewalStatus,renewedRoomStatus,soldRoomStatus,roomDateCell,roomSheetCells,roomSheetStyleKey,roomSheetStyleVersion,roomSheetStyleRequests,roomPresentationUpdates,roomStatusStyles,roomStripeFormula} from './netflix-room-sheet-style.mjs';
+import {normalizeRoomRenewalStatus,renewedRoomStatus,soldRoomStatus,roomDateCell,roomSheetCells,roomSheetStyleKey,roomSheetStyleVersion,roomSheetStyleRequests,roomDateStyleKey,roomDateLocale,roomCalendarRequests,roomStatusStyles,roomStripeFormula} from './netflix-room-sheet-style.mjs';
 
 export const sheetTitle='Netflix Şəxsi — Otaq stoku';
 export const sheetHeaders=['Müştəri ID-si','Otaq adı və PIN','Gmail','Şifrə','Bitmə tarixi','Status'];
@@ -58,7 +58,7 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch){
      !entries.some(p=>p.type==='user'&&p.role==='owner'&&!p.deleted&&p.emailAddress?.toLowerCase()===ownerEmail.toLowerCase())||
      !entries.some(p=>p.type==='user'&&p.role==='writer'&&!p.deleted&&p.emailAddress===account.client_email))
    throw Error('ROOM_SHEET_ACCESS');
-  const metadata=await request(endpoint+'?fields=properties(title),sheets(properties(sheetId,title,gridProperties(columnCount,rowCount)),developerMetadata,conditionalFormats,basicFilter,filterViews,bandedRanges)',undefined,signal);
+  const metadata=await request(endpoint+'?fields=properties(title,locale),sheets(properties(sheetId,title,gridProperties(columnCount,rowCount)),developerMetadata,conditionalFormats,basicFilter,filterViews,bandedRanges)',undefined,signal);
   const stockSheets=metadata.sheets?.filter(sheet=>sheet.properties.title!==examplesTitle)??[];
   if(stockSheets.length!==1||metadata.sheets.length>2)throw Error('ROOM_SHEET_DESTINATION');
   const stockSheet=stockSheets[0];
@@ -66,11 +66,9 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch){
   const range=name=>endpoint+'/values/'+encodeURIComponent("'"+title.replaceAll("'","''")+"'!"+name);
   return {metadata,stockSheet,sheetId,range};
  }
- async function applyStyle(stockSheet,sheetId,range){
+ async function applyStyle(stockSheet,sheetId){
   if(stockSheet.developerMetadata?.some(item=>
    item.metadataKey===roomSheetStyleKey&&item.metadataValue===roomSheetStyleVersion))return;
-  const dates=(await request(range('E2:E')+'?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER')).values||[];
-  const updates=roomPresentationUpdates(sheetId,dates);
   const captions=new Set(roomStatusStyles.map(status=>status.caption));
   const rules=stockSheet.conditionalFormats||[];
   const cleanup=rules.flatMap((rule,index)=>{
@@ -85,12 +83,14 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch){
    return (owned||stripe)?[{deleteConditionalFormatRule:{sheetId,index}}]:[];
   }).reverse();
   await request(endpoint+':batchUpdate',{requests:[...cleanup,...roomSheetStyleRequests(sheetId)]});
-  for(let offset=0;offset<updates.length;offset+=200){
-   await request(endpoint+':batchUpdate',{requests:updates.slice(offset,offset+200)});
-  }
   await request(endpoint+':batchUpdate',{requests:[{createDeveloperMetadata:{developerMetadata:{
    metadataKey:roomSheetStyleKey,metadataValue:roomSheetStyleVersion,visibility:'DOCUMENT',location:{sheetId}
   }}}]});
+ }
+ async function applyCalendar(metadata,stockSheet,sheetId){
+  const locale=metadata.properties?.locale;
+  if(locale?.replace('-','_')===roomDateLocale&&stockSheet.developerMetadata?.some(item=>item.metadataKey===roomDateStyleKey))return;
+  await request(endpoint+':batchUpdate',{requests:roomCalendarRequests(sheetId,locale)});
  }
  function cellWrite(sheetId,rowIndex,columnIndex,stringValue){
   return {updateCells:{start:{sheetId,rowIndex,columnIndex},
@@ -103,7 +103,9 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch){
   const grid=sheets?.find(sheet=>sheet.properties.sheetId===sheetId)?.data?.[0];
   if(!grid||grid.startRow||grid.startColumn)throw Error('ROOM_SHEET_DESTINATION');
   return (grid.rowData||[]).map(({values=[]})=>Array.from({length:lastColumn.charCodeAt(0)-64},(_,i)=>
-   i===1&&values[i]?.userEnteredValue?.numberValue!==undefined?values[i].formattedValue:enteredCell(values[i],i!==1&&i!==2)));
+   i===1&&values[i]?.userEnteredValue?.numberValue!==undefined?values[i].formattedValue:
+   i===4&&values[i]?.effectiveValue?.numberValue!==undefined?values[i].effectiveValue.numberValue:
+   enteredCell(values[i],i!==1&&i!==2)));
  }
  return {
  async restockRows(){
@@ -164,7 +166,8 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch){
   const headers=(await request(range('A1:F1'))).values?.[0];
   if(metadata.properties?.title!==sheetTitle||JSON.stringify(headers)!==JSON.stringify(sheetHeaders))
    throw Error('ROOM_SHEET_HEADERS');
-  await applyStyle(stockSheet,sheetId,range);
+  await applyStyle(stockSheet,sheetId);
+  await applyCalendar(metadata,stockSheet,sheetId);
  },
  async writeRenewalRoom(identity, changes){
   const {metadata,sheetId,stockSheet}=await stockDestination();
@@ -230,7 +233,8 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch){
    if(columns<8)requests.unshift({appendDimension:{sheetId,dimension:'COLUMNS',length:8-columns}});
    await request(endpoint+':batchUpdate',{requests});
   }else if(JSON.stringify(existing)!==JSON.stringify(header))throw Error('ROOM_SHEET_HEADERS');
-  await applyStyle(stockSheet,sheetId,range);
+  await applyStyle(stockSheet,sheetId);
+  await applyCalendar(metadata,stockSheet,sheetId);
   return {async group(){return {skipped:true,reason:'manual_sort_only'};},async upsert(values,{release=null,preserveRenewal=false,previousIdentity=null}={}){
    const read=async()=>{
     const q=new URLSearchParams({ranges:"'"+stockSheet.properties.title.replaceAll("'","''")+"'!A1:"+(release?"I":"H"),fields:'sheets(properties(sheetId),data(startRow,startColumn,rowData(values(userEnteredValue,effectiveValue,formattedValue))))'});
@@ -238,26 +242,34 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch){
     if(!grid||grid.startRow||grid.startColumn)throw Error('ROOM_SHEET_DESTINATION');
     const rows=(grid.rowData||[]).map(({values=[]})=>Array.from({length:release?9:8},(_,i)=>i===1&&values[i]?.userEnteredValue?.numberValue!==undefined?values[i].formattedValue:enteredCell(values[i])));
     const resolved=protectedRoomUpsert(rows,values,{release,preserveRenewal,previousIdentity});
-    return {...resolved,actual:resolved.rowIndex===null?null:rows[resolved.rowIndex],hasNameColumn:rows[0]?.[8]===customerNameHeader};
+    const date=resolved.rowIndex===null?null:grid.rowData[resolved.rowIndex]?.values?.[4];
+    const actual=resolved.rowIndex===null?null:rows[resolved.rowIndex];
+    // Sheet input/formulas own populated E cells. A background write for
+    // password, renewal, or status must not restore yesterday's database date.
+    const keepDate=actual?.[4]!=null&&actual[4]!=='';
+    const input=date?.userEnteredValue?.stringValue;
+    const normalizeDate=typeof input==='string'&&/^\d{2}\.\d{2}\.\d{4}$/.test(input.trim())?roomDateCell(input):null;
+    return {...resolved,actual,keepDate,normalizeDate,dateKnown:!!roomDateCell(date?.effectiveValue?.numberValue??actual?.[4]),hasNameColumn:rows[0]?.[8]===customerNameHeader};
    };
    const needsNameClear=current=>current.released&&current.hasNameColumn&&current.actual?.[8]&&String(current.actual[0]??'')!==String(current.values[0]??'');
    const equal=current=>current.actual&&!needsNameClear(current)&&current.values.every((value,i)=>{
     if(release?.expiryCleanup&&![0,5].includes(i))return true;
     if(preserveRenewal&&(i===1||i===5))return true;
-    if(i===4){const date=roomDateCell(values[4]);return !date||Number(current.actual[4])===date.userEnteredValue.numberValue;}
+    if(i===4)return !current.normalizeDate&&(current.keepDate||!roomDateCell(values[4]));
     const desired=i===5?roomSheetCells(current.values)[i].userEnteredValue.stringValue:String(value??'');
     return String(current.actual[i]??'')===desired;
    });
-   const first=await read();if(equal(first))return {changed:false,dateKnown:!!roomDateCell(first.actual?.[4])};
-   const current=await read();if(equal(current))return {changed:false,dateKnown:!!roomDateCell(current.actual?.[4])};
+   const first=await read();if(equal(first))return {changed:false,dateKnown:first.dateKnown};
+   const current=await read();if(equal(current))return {changed:false,dateKnown:current.dateKnown};
    const {rowIndex,values:safeValues}=current;
    const row={values:roomSheetCells(safeValues)},ops=[];
+   if(current.normalizeDate)row.values[4]=current.normalizeDate;
    if(rowIndex===null)ops.push({appendCells:{sheetId,rows:[row],fields:'userEnteredValue,userEnteredFormat'}});
    else for(let columnIndex=0;columnIndex<safeValues.length;columnIndex++){
     if(release?.expiryCleanup&&![0,5].includes(columnIndex))continue;
     if(preserveRenewal&&(columnIndex===1||columnIndex===5))continue;
     // Unknown ownership and date are never sent as clearing writes.
-    if(columnIndex===0&&!String(values[0]??'').trim()&&!release||columnIndex===4&&!roomDateCell(values[4]))continue;
+    if(columnIndex===0&&!String(values[0]??'').trim()&&!release||columnIndex===4&&!current.normalizeDate&&(current.keepDate||!roomDateCell(values[4])))continue;
     ops.push({updateCells:{start:{sheetId,rowIndex,columnIndex},rows:[{values:[row.values[columnIndex]]}],fields:'userEnteredValue,userEnteredFormat.numberFormat,userEnteredFormat.textFormat.fontSize'}});
    }
    if(needsNameClear(current))ops.push(cellWrite(sheetId,rowIndex,8,''));
@@ -276,12 +288,13 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch){
    if(release?.expiryCleanup){
     if(!actual||String(actual[0]??'')!==''||String(actual[5]??'')!==''||needsNameClear(current)&&String(actual[8]??'')!=='')
      throw Error('ROOM_SHEET_WRITE_NOT_CONFIRMED');
-    return {changed:true,dateKnown:!!roomDateCell(actual[4])};
+    return {changed:true,dateKnown:saved.dateKnown};
    }
    if(!actual||String(actual[0]??'')!==String(safeValues[0])||actual[3]!==safeValues[3]||
     (!preserveRenewal&&actual[5]!==row.values[5].userEnteredValue.stringValue)||needsNameClear(current)&&String(actual[8]??'')!==''||actual[6]!==safeValues[6]||
-    roomDateCell(values[4])&&Number(actual[4])!==roomDateCell(values[4]).userEnteredValue.numberValue)throw Error('ROOM_SHEET_WRITE_NOT_CONFIRMED');
-   return {changed:true,dateKnown:!!roomDateCell(actual[4])};
+    current.normalizeDate&&Number(actual[4])!==current.normalizeDate.userEnteredValue.numberValue||
+    !current.keepDate&&roomDateCell(values[4])&&Number(actual[4])!==roomDateCell(values[4]).userEnteredValue.numberValue)throw Error('ROOM_SHEET_WRITE_NOT_CONFIRMED');
+   return {changed:true,dateKnown:saved.dateKnown};
   }};
  }};
 }

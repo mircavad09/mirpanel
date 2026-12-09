@@ -2,13 +2,15 @@ import {safeCalendarDate} from '../payment-order-lifecycle.mjs';
 
 export const roomSheetStyleVersion='4';
 export const roomSheetStyleKey='mirpanel.netflix-room-style';
+export const roomDateStyleKey='mirpanel.netflix-room-calendar';
+export const roomDateLocale='az_AZ';
+export const roomDateFormat={type:'DATE',pattern:'d mmmm yyyy'};
 export const soldRoomStatus='✓ Satılıb';
 export const renewedRoomStatus='✅ Satılıb';
 export function normalizeRoomRenewalStatus(status){
  return status.replace(/^(?:[✓✅]\s*)?Yenilənib(?=\r?\n|$)/u,renewedRoomStatus);
 }
 
-const months='yanvar fevral mart aprel may iyun iyul avqust sentyabr oktyabr noyabr dekabr'.split(' ');
 const epoch=Date.UTC(1899,11,30);
 const dayMilliseconds=86400000;
 
@@ -33,20 +35,20 @@ export function roomStatusCaption(value){
  return [roomStatusStyles.find(status=>status.name===name)?.caption??text,...details].join('\n');
 }
 
-// Numeric dates retain the original calendar year. Month names are explicit so
-// the Azerbaijani display does not depend on the spreadsheet owner's locale.
+// A calendar serial is independent of its display. Never use a quoted
+// month here: replacing a value would leave the old month on screen.
 export function roomDateCell(value){
- let serial,iso;
+ let serial;
  if(typeof value==='number'&&Number.isInteger(value)&&value>=2&&value<2958466){
   serial=value;
-  iso=new Date(epoch+serial*dayMilliseconds).toISOString().slice(0,10);
  }else{
-  iso=safeCalendarDate(value);
+  const dotted=typeof value==='string'&&/^(\d{2})\.(\d{2})\.(\d{4})$/.exec(value.trim());
+  const iso=safeCalendarDate(dotted?dotted[3]+'-'+dotted[2]+'-'+dotted[1]:value);
   if(!iso)return null;
   serial=(Date.parse(iso+'T00:00:00Z')-epoch)/dayMilliseconds;
  }
  return {userEnteredValue:{numberValue:serial},
-  userEnteredFormat:{numberFormat:{type:'DATE',pattern:'d "'+months[Number(iso.slice(5,7))-1]+'"'}}};
+  userEnteredFormat:{numberFormat:roomDateFormat}};
 }
 
 export function roomCellFormat(index){
@@ -96,13 +98,13 @@ export function roomSheetStyleRequests(sheetId){
  return requests;
 }
 
-export function roomPresentationUpdates(sheetId,dates){
- return dates.flatMap(([value],index)=>{
-  // Existing text remains as entered. Format only numeric dates so the year,
-  // formula, and underlying serial stay intact.
-  const date=typeof value==='number'?roomDateCell(value):null;
-  return date?[{updateCells:{start:{sheetId,rowIndex:index+1,columnIndex:4},
-   rows:[{values:[{userEnteredFormat:date.userEnteredFormat}]}],
-   fields:'userEnteredFormat.numberFormat'}}]:[];
- });
+export function roomCalendarRequests(sheetId,locale){
+ return [
+  ...(locale?.replace('-','_')===roomDateLocale?[]:[{updateSpreadsheetProperties:{
+   properties:{locale:roomDateLocale},fields:'locale'}}]),
+  {repeatCell:{range:{sheetId,startRowIndex:1,startColumnIndex:4,endColumnIndex:5},
+   cell:{userEnteredFormat:{numberFormat:roomDateFormat}},fields:'userEnteredFormat.numberFormat'}},
+  {createDeveloperMetadata:{developerMetadata:{metadataKey:roomDateStyleKey,metadataValue:'1',
+   visibility:'DOCUMENT',location:{sheetId}}}}
+ ];
 }

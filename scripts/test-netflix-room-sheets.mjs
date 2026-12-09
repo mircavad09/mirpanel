@@ -50,7 +50,7 @@ async function checkGooglePayload(){
   if(url.endsWith(':batchUpdate')){
    const operations=JSON.parse(options.body).requests;
    batches.push(...operations);
-   if(operations[0].updateSpreadsheetProperties){header=operations[1].updateCells.rows[0].values.map(v=>v.userEnteredValue.stringValue);}
+   if(operations[0].updateSpreadsheetProperties?.fields==='title'){header=operations[1].updateCells.rows[0].values.map(v=>v.userEnteredValue.stringValue);}
    for(const operation of operations){const op=operation.updateCells;if(!op?.start||!op.rows?.[0]?.values||!googleRows)continue;write=operation;for(const [i,cell]of op.rows[0].values.entries())if(cell.userEnteredValue)googleRows[op.start.rowIndex][op.start.columnIndex+i]=cell.userEnteredValue.stringValue??cell.userEnteredValue.numberValue??'';}
    return Response.json({});
   }
@@ -63,18 +63,18 @@ async function checkGooglePayload(){
  assert.equal(write.updateCells.start.rowIndex,2);
  assert.equal(googleRows[2][3],'=1+1');
  assert.equal(googleRows[2][5],paidStatus);
- assert.equal(batches.find(op=>op.updateCells?.start?.rowIndex===2&&op.updateCells.start.columnIndex===4).updateCells.rows[0].values[0].userEnteredFormat.numberFormat.pattern,'d \"yanvar\"');
+ assert.equal(batches.find(op=>op.updateCells?.start?.rowIndex===2&&op.updateCells.start.columnIndex===4).updateCells.rows[0].values[0].userEnteredFormat.numberFormat.pattern,'d mmmm yyyy');
  batches.length=0;
  await api.applyLightStyle();
  assert.ok(batches.every(operation=>!operation.setBasicFilter&&!operation.updateBorders&&!operation.clearBasicFilter));
  const stripe=batches.find(operation=>operation.addConditionalFormatRule).addConditionalFormatRule.rule;
  assert.deepEqual(stripe.ranges,[{sheetId:7,startRowIndex:1,endColumnIndex:6}]);
  assert.equal(stripe.booleanRule.condition.values[0].userEnteredValue,'=ISEVEN(ROW())');
- const formats=batches.filter(operation=>operation.updateCells).map(operation=>operation.updateCells);
+ const formats=batches.filter(operation=>operation.repeatCell?.range.startColumnIndex===4).map(operation=>operation.repeatCell);
  assert.equal(formats.length,1);
- assert.equal(formats[0].start.columnIndex,4);
+ assert.equal(formats[0].range.startColumnIndex,4);
  assert.equal(formats[0].fields,'userEnteredFormat.numberFormat');
- assert.equal(formats[0].rows[0].values[0].userEnteredValue,undefined);
+ assert.equal(formats[0].cell.userEnteredValue,undefined);
 
 }
 try{
