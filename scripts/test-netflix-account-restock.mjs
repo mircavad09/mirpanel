@@ -222,6 +222,7 @@ if(dir){
    await page.locator('[name=password]').fill(password);await page.getByText('Stok seçimləri',{exact:true}).click();for(const name of [/Yeni şifrənin/,/göstərilən yeniləmələri/i,/Satışa açılacaq/])await page.getByRole('checkbox',{name}).check();
    await page.getByRole('button',{name:'Hesabları və təhvil ayarını saxla',exact:true}).click();await page.getByRole('heading',{name:'Yekun stok nəticəsi'}).waitFor();
    await page.getByText(/2 sifariş təhvil verildi/).waitFor();
+   await page.getByText(/1 otağın əlaqəsi dəqiqləşdirilməlidir/).waitFor();
    await page.screenshot({path:path.join(dir,engine.name()+'-after.png'),fullPage:true,mask:[page.locator('.netflixRestockFields input[inputmode=numeric]'),page.locator('[name=password]'),page.locator('[name=email]')]});
    console.log('PASS',engine.name(),width,'preview, masked PIN evidence, confirmed result');
   }finally{await browser.close();}

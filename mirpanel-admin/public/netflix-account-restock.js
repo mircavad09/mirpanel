@@ -109,7 +109,9 @@ export function mountNetflixAccountRestock(row,{send,afterSave}){
     if(!row.isConnected||turn!==revision)return;
     password.value='';drafts.clear();preview=null;delete row.saveNetflixAccount;
     const remaining=new Set(result.rooms.filter(r=>r.state!=='renewed'&&r.orderCode).map(r=>r.orderCode)).size;
-    status.textContent=result.renewed+' sifariş təhvil verildi · '+remaining+' sifariş qaldı · '+result.sellable+' otaq satışa hazırdır.';
+    const unresolved=result.rooms.filter(r=>r.state==='blocked'&&!r.orderCode&&r.displayState==='blocked').length;
+    status.textContent=result.renewed+' sifariş təhvil verildi · '+remaining+' müəyyən edilmiş sifariş qaldı · '+result.sellable+' otaq satışa hazırdır'+
+     (unresolved?' · '+unresolved+' otağın əlaqəsi dəqiqləşdirilməlidir.':'.');
     const head=el('h4','Yekun stok nəticəsi'),list=el('ol');
     for(const r of result.rooms)list.append(el('li','Otaq '+r.number+(r.orderCode?' · Sifariş №'+r.orderCode:'')+' — '+
      (r.state==='renewed'?'Təhvil verildi':r.state==='ready'?'Satışa hazırdır':r.reason||states[r.displayState||r.state]||'Dəqiqləşdirilməlidir.')));
