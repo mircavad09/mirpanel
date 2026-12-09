@@ -1,5 +1,5 @@
 import {createStockBrowser} from './ready-stock-browser.js?v=stock-added-date-1';
-import {mountNetflixAccountRestock} from './netflix-account-restock.js?v=compact-rooms-1';
+import {mountNetflixAccountRestock} from './netflix-account-restock.js?v=netflix-stock-fields-1';
 const mounts=new WeakMap();
 const endpoint='/api/admin/payment-ready-stock';
 const guideText='Girişdə çətinlik yaşayırsınızsa, zəhmət olmasa, Məlumat və təlimat keçidinə klikləyin.';
@@ -545,7 +545,7 @@ export function mountReadyStock(host,api){
   }
   for(const [name,field,type,max] of fields){
    const label=document.createElement('label'),box=document.createElement('input');
-   label.textContent=name;box.name=field;box.type=row.dataset.roomRequest&&['password','pin'].includes(field)?'password':type;box.maxLength=max;box.autocomplete=field==='password'?'new-password':'off';box.value=value[field]||'';
+   label.textContent=name;box.name=field;box.type=type;box.maxLength=max;box.autocomplete=field==='password'?'new-password':'off';box.value=value[field]||'';
    if(field==='password'||field==='pin'){box.spellcheck=false;box.autocapitalize='off';}
    if(field==='pin'){box.inputMode='numeric';box.pattern='[0-9]{4}';}
    label.append(box);row.append(label);
@@ -635,9 +635,11 @@ export function mountReadyStock(host,api){
    }else{
     const values=accounts().filter(x=>x.email||x.password||x.name||x.pin);
     if(p.id==='netflix'){
-     if([...messageList.children].some(row=>row.netflixRestock?.()))return say('Mövcud Netflix hesabı üçün otaq bölgüsündəki təsdiq düyməsindən istifadə edin.',true);
-     if(!values.length||values.some(x=>!x.email||!x.password.trim()||!x.name||!/^\d{4}$/.test(x.pin)))
-      return say('Hər doldurulmuş kart üçün e-poçt, şifrə, otaq adı və dörd rəqəmli PIN yazın.',true);
+     if([...messageList.children].some(row=>row.netflixRestock?.()))return say('Hesab yoxlamasının nəticəsinə baxın. Yalnız yeni hesabları bu düymə ilə saxlamaq olar.',true);
+     if(!values.length||values.some(x=>!x.email))return say('Hesabın e-poçtunu yazın.',true);
+     if(values.some(x=>!x.password.trim()))return say('Hesabın şifrəsini yazın.',true);
+     if(values.some(x=>!x.name))return say('Otaq adı tapılmadı. Otaq adını yazın.',true);
+     if(values.some(x=>!/^\d{4}$/.test(x.pin)))return say('PIN 4 rəqəm olmalıdır.',true);
      pending={type,data:{netflixRoomCards:values}};
     }else{
     if(values.some(x=>!x.email||!x.password.trim()))return say('Hər hesab üçün e-poçt və şifrə yazın.',true);

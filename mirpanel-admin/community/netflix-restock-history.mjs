@@ -24,20 +24,31 @@ export async function restockSheetRows({fresh=false}={}){
  return pending;
 }
 
-export function sheetRooms(rows,email){
+export function inspectSheetRooms(rows,email){
  const matches=rows.filter(row=>normalize(row[2])===email);
- if(!matches.length)return [];
- if(matches.length!==5)
-  throw fail(409,'Cədvəldə bu hesabın beş otağı bir qrup kimi müəyyən edilmədi.');
+ const issues=[];
+ if(matches.length&&matches.length!==5)issues.push('Cədvəldə bu hesabın beş otağı bir qrup kimi müəyyən edilmədi.');
  const rooms=matches.map((row,i)=>{
-  const fields=String(row[1]??'').trim().match(/^(.+?)\s*[·•|:–—-]\s*(\d{4})$/u);
+  const raw=String(row[1]??'').trim();
+  const fields=raw.match(/^(.*?)\s*[·•|:–—-]\s*([^·•|:–—-]*)$/u);
   const customer=String(row[0]??'').trim();
-  if(!fields||fields[1].length>400||/[\x00-\x1f\x7f]/.test(fields[1])||!/^\d{1,12}$/.test(customer))
-   throw fail(409,'Cədvəldə otaq adı, dörd rəqəmli PIN və ya müştəri ID-si aydın deyil.');
-  return {number:i+1,row:[customer,row[1],row[2]],memberNumber:customer==='0'?null:customer,name:fields[1],pin:fields[2]};
+  const name=(fields?.[1]??raw).trim(),pin=fields?.[2]?.trim()??'';
+  const validName=name.length>0&&name.length<=400&&!/[\x00-\x1f\x7f]/.test(name);
+  const validPin=/^\d{4}$/.test(pin);
+  const prefix='Otaq sətri '+(i+1)+' · ';
+  if(!validName)issues.push(prefix+'Otaq adı tapılmadı.');
+  if(!validPin)issues.push(prefix+'PIN 4 rəqəm olmalıdır.');
+  if(!/^\d{1,12}$/.test(customer))issues.push(prefix+'Mövcud müştəri–otaq əlaqəsi təsdiqlənmədi.');
+  return {number:i+1,row:[customer,row[1],row[2]],memberNumber:customer==='0'?null:customer,name:validName?name:'',pin:validPin?pin:''};
  });
  if(new Set(rooms.map(room=>normalize(room.name))).size!==rooms.length)
-  throw fail(409,'Cədvəldə eyni adlı otaq təkrarlanır.');
+  issues.push('Cədvəldə eyni adlı otaq təkrarlanır.');
+ return {rooms,issues};
+}
+
+export function sheetRooms(rows,email){
+ const {rooms,issues}=inspectSheetRooms(rows,email);
+ if(issues.length)throw fail(409,issues.join(' '));
  return rooms;
 }
 

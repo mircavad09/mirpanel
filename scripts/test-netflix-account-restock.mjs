@@ -93,6 +93,14 @@ try{
  assert.equal((await pool.query('select count(*)::int n from public.payment_orders')).rows[0].n,beforeOrderCount);
  assert.equal((await pool.query('select count(*)::int n from wallet_ledger')).rows[0].n,beforeLedger);
  await assert.rejects(saveNetflixRoomCards(pool,security,secret,'owner',[{requestId:id(),email,password,name:'Duplicate',pin:'0012'}]),{status:409});
+ const freshCard={requestId:id(),email:'new-stock@example.test',password:'Example.password!#',name:'Yeni otaq',pin:'0012'};
+ assert.deepEqual(await lookup(freshCard.email),{found:false});
+ assert.equal((await saveNetflixRoomCards(pool,security,secret,'owner',[freshCard])).added,1);
+ const freshRoom=(await roomStates(pool,{groupId:freshCard.requestId}))[0];
+ assert.equal(freshRoom.delivery_id,null);
+ assert.equal(JSON.parse(security.decryptSecret(freshRoom.pin_cipher)).pin,'0012');
+ const savedAccount=await pool.query('select account_cipher from netflix_room_groups where id=$1',[freshCard.requestId]);
+ assert.equal(JSON.parse(security.decryptSecret(savedAccount.rows[0].account_cipher)).password,freshCard.password);
  await pool.query("update customer_order_mail set state='accepted',provider_id='synthetic' where not(order_id=any($1::uuid[]) and delivery_id is not null)",[renewals.slice(0,2).map(o=>o.orderId)]);
  const mails=[];const worker=createCustomerOrderMailer(pool,async(_,message)=>{mails.push(message);return {id:id()};},'https://mirpanel.com');await worker.wake();await worker.wake();
  assert.equal(mails.length,2);assert(mails.every(m=>m.subject.includes('Netflix giriş məlumatlarınız yeniləndi')&&/order=/.test(m.textBody)&&!/0012|synthetic-replacement/.test(m.textBody)));
@@ -119,7 +127,13 @@ try{
  const sheetRows=historicNames.map(name=>[originals.get(name).user_id==='c'?'1138':'1175',name+' · 0012',historyEmail.toUpperCase()]);
  const useHistory=(input,rows=sheetRows)=>netflixAccountRestock(pool,security,secret,'owner',{email:historyEmail,...input},async()=>rows);
  const previewHistory=rows=>useHistory({action:'preview',stockEndsOn:day(30)},rows);
+ const incomplete=sheetRows.map((row,i)=>i===0?['','Mövcud otaq · 0012',row[2]]:i===1?[row[0],' · 0012',row[2]]:i===2?[row[0],'Otaq · 123',row[2]]:row);
+ const review=await previewHistory(incomplete);
+ assert.equal(review.reviewRequired,true);
+ assert.deepEqual(review.rooms.slice(0,3).map(r=>[r.name,r.pin]),[['Mövcud otaq','0012'],['','0012'],['Otaq','']]);
+ assert.match(review.issues.join(' '),/Mövcud müştəri–otaq əlaqəsi təsdiqlənmədi.*Otaq adı tapılmadı.*PIN 4 rəqəm olmalıdır/);
  const activeHistory=await previewHistory();
+ await assert.rejects(useHistory({action:'confirm',accountId:activeHistory.accountId,requestId:id(),revision:activeHistory.revision,password,passwordVerified:true},incomplete),{status:409});
  assert.equal(activeHistory.historical,true);
  assert.match(activeHistory.rooms.find(r=>r.number===1).reason,/ödənilmiş müddəti davam edir/);
  assert.match(activeHistory.rooms.find(r=>r.number===5).reason,/Bank/);

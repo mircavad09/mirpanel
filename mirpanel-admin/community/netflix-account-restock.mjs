@@ -3,7 +3,7 @@ import {adminDelivery} from './order-delivery.mjs';
 import {roomSalesInstalled} from './netflix-room-sale.mjs';
 import {roomStates} from './netflix-room-state.mjs';
 import {queueNetflixPasswordNotices} from './netflix-room-password.mjs';
-import {historicalRestock,historicalRoomId,restockSheetRows,sheetRooms} from './netflix-restock-history.mjs';
+import {historicalRestock,historicalRoomId,inspectSheetRooms,restockSheetRows,sheetRooms} from './netflix-restock-history.mjs';
 import {roomIdentityMatches} from './netflix-room-sheet-client.mjs';
 
 const S='mirpanel_community.';
@@ -139,6 +139,13 @@ export async function netflixAccountRestock(pool,security,secret,actor,input,rea
    if(old){
     if(old.fingerprint!==requestFingerprint)throw fail(409,'Bu təsdiq sorğusu fərqli məlumatla artıq istifadə olunub.');
     await c.query('commit');return {...old.result,replayed:true};
+   }
+  }
+  if(!stored.length&&!committing){
+   const {rooms,issues}=inspectSheetRooms(sheet,email);
+   if(issues.length){
+    await c.query('commit');
+    return {found:true,reviewRequired:true,issues,rooms:rooms.map(({number,name,pin})=>({number,name:name.length<=50?name:'',pin}))};
    }
   }
   const p=await plan(c,security,secret,email,input,sheet);
