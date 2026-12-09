@@ -19,7 +19,7 @@ export async function abandonPurchaseAttempt(pool,user,id,options={}){
   const o=(await c.query('select * from public.payment_orders where id=$1 for update',[p.order_id])).rows[0];
   if(p.paid_at||o.payment_confirmed){await c.query('commit');return {id,status:'success',closed:false};}
   let q=(await c.query('select * from mirpanel_community.epoint_checkout_requests where id=$1 for update',[id])).rows[0];
-  if(q&&options.onlyUnissued){await c.query('commit');return;}
+  if(q&&options.onlyUnissued&&!(options.allowDeclined&&q.state==='declined'&&!q.candidate_transaction)){await c.query('commit');return;}
   // No request row means startEpointCheckout never claimed/sent the API request.
   // A claimed `creating` row is NOT such evidence: its transport may be unknown.
   if(!q){q=(await c.query("insert into mirpanel_community.epoint_checkout_requests(id,user_id,cents,method,purpose,state) values($1,$2,$3,$4,'purchase','declined') returning *",[id,user,p.cents,p.method])).rows[0];}

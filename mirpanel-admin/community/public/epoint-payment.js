@@ -27,6 +27,12 @@ export async function showEpointPayment(doc=document){
    lastPurpose=data.purpose;apple=data.method==='apple-pay';main.dataset.method=data.method;const mark=main.querySelector('[data-payment-mark]'),fee=main.querySelector('[data-payment-fee]');if(mark)mark.hidden=!apple;if(fee)fee.hidden=!apple;result.hidden=apple;
    const backLink=main.querySelector('a[href="/balans"],[data-payment-back]');if(backLink){backLink.dataset.paymentBack='';backLink.href=paymentSelectionURL(ref,data.purpose);if(!apple)backLink.textContent='Geri — Ödəniş üsulunu seç';}
    if(data.status==='success'){stopped=true;location.replace('/odenis/epoint/ugurlu?ref='+encodeURIComponent(data.settledCheckoutId||ref));return;}
+   if(purchase&&data.method==='card'&&data.status==='failed'&&data.openingFailed){
+    stopped=true;host.replaceChildren();status.textContent='Ödəniş səhifəsi açıla bilmədi.';
+    retry.hidden=false;retry.textContent='Yenidən cəhd et';
+    retry.addEventListener('click',()=>location.assign(paymentSelectionURL(ref,data.purpose)),{once:true});
+    return;
+   }
    if(data.status==='failed'||data.attemptAbandoned){clearTimeout(frameTimer);frame?.remove();frame=null;host.replaceChildren();if(external)external.hidden=true;
     status.textContent=data.failureReason==='authentication_failed'?'3D Secure təsdiqi tamamlanmadı. Məbləğ çıxılıbsa, əməliyyat istinadı ilə dəstəyə yazın.':data.openingExpired?'Ödəniş keçidinin müddəti bitib. Bu, bankın imtinasını və ya pul tutulmamasını təsdiqləmir.':data.attemptAbandoned&&data.status!=='failed'?'Bu ödənişdən geri qayıtmısınız. Provayderin yekun nəticəsi hələ təsdiqlənməyib. Yeni ödəniş yaratmadan nəticəni yoxlayın.':'Ödəniş tamamlanmadı. Məbləğ çıxılıbsa, əməliyyat istinadı ilə dəstəyə yazın.';
     result.hidden=false;retry.hidden=false;retry.textContent='Mövcud nəticəni yenidən yoxla';widgetNeedsReload=true;return;

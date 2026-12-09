@@ -250,7 +250,7 @@ function renderPayment(q,items,{pending=false,failure=false,reveal=false}={}){
   try{
    notify('Ödəniş səhifəsi hazırlanır…',{type:'loading'});const next=await api('/epoint',{items,mode:'epoint',epointMethod:method,requestId:key.requestId,consentAccepted:true,documentPolicyVersion:q.documentPolicyVersion,checkoutConsentVersion,expectedTotalCents:q.totalCents,...(returnSelection?{previousPayment:returnSelection.id}:{})});
    if(next.preview){showSimulation(next);return;}if(next.settled===true&&next.paymentUrl==='/odenis?completed='+next.id&&/^[a-f0-9-]{36}$/.test(next.id)){location.assign(next.paymentUrl);return;}if(next.method&&next.method!==method&&!next.paymentUrl?.includes('/ugurlu?'))throw Error('Ödəniş üsulu uyğun gəlmədi. Vəziyyəti yoxlayın.');if(typeof next.paymentUrl!=='string'||!/^\/odenis\/epoint\/(?:odeme|ugurlu)\?ref=[a-f0-9-]{36}$/.test(next.paymentUrl))throw Error('Ödəniş səhifəsi açıla bilmədi. Eyni əməliyyatın vəziyyətini yenidən yoxlayın.');checkoutStorage.setItem(pendingKey,JSON.stringify({...key,id:next.id}));notify('Ödəniş səhifəsinə yönləndirilirsiniz…',{type:'info',sound:'add',eventId:'redirect:'+next.id});location.assign(next.paymentUrl);
-   }catch(e){if(['PAYMENT_ALREADY_PAID','PAYMENT_PREVIOUS_PENDING','PAYMENT_METHOD_PENDING'].includes(e.code)&&(e.paymentRef||returnSelection?.id)){await restorePaymentSelection(e.paymentRef||returnSelection.id);return;}if(e.code==='PAYMENT_LINK_EXPIRED')paymentNotice({code:e.code},{id:returnSelection?.id||key.requestId});else if(e.code!=='PAYMENT_ALREADY_PAID')notify('Ödəniş səhifəsi açıla bilmədi.',{type:'error',sound:'remove'});if(e.code==='PAYMENT_ALREADY_PAID'&&returnSelection){location.assign('/odenis/epoint/ugurlu?ref='+encodeURIComponent(returnSelection.id));return;}if(e.code==='PAYMENT_LINK_EXPIRED')checkoutStorage.removeItem(pendingKey);updateChoice();throw e;}
+   }catch(e){if(['PAYMENT_ALREADY_PAID','PAYMENT_PREVIOUS_PENDING','PAYMENT_METHOD_PENDING','PAYMENT_OPENING_DECLINED','PAYMENT_OPENING_UNKNOWN'].includes(e.code)&&(e.paymentRef||returnSelection?.id)){const ref=e.paymentRef||returnSelection.id;if(e.paymentRef)checkoutStorage.setItem(pendingKey,JSON.stringify({...key,id:ref}));await restorePaymentSelection(ref,true);return;}if(e.code==='PAYMENT_LINK_EXPIRED')paymentNotice({code:e.code},{id:returnSelection?.id||key.requestId});else if(e.code!=='PAYMENT_ALREADY_PAID')notify('Ödəniş səhifəsi açıla bilmədi.',{type:'error',sound:'remove'});if(e.code==='PAYMENT_ALREADY_PAID'&&returnSelection){location.assign('/odenis/epoint/ugurlu?ref='+encodeURIComponent(returnSelection.id));return;}if(e.code==='PAYMENT_LINK_EXPIRED')checkoutStorage.removeItem(pendingKey);updateChoice();throw e;}
  }
  updateChoice();checkoutLayout(q,choices);if(reveal)revealPayment(choices);
 }
@@ -360,7 +360,7 @@ async function restorePaymentSelection(id,force=false){
   renderPayment(basketPreview(items),items,{pending:true});appendPaymentRecovery(id,{unavailable:true});schedulePaymentCheck(id);return;
  }if(closed||accountEpoch!==epoch)return;if(d.renewalContext?.sourceId){location.replace('/profil?tab=abuneliklerim&renewSource='+encodeURIComponent(d.renewalContext.sourceId));return;}
  if(d.status==='success'){group=await api('/checkout?id='+encodeURIComponent(d.id||id));await paymentGroup();return;}
- if(d.status==='failed'&&previousSaved?.id===id)checkoutStorage.removeItem(pendingKey);
+ if(d.status==='failed'&&previousSaved?.id===id&&savedCheckout()?.id===id)checkoutStorage.removeItem(pendingKey);
  const same=returnSelection?.id===id;returnSelection={id,status:d.status,canSwitch:d.canSwitch===true};returnedItems=d.items;const previous=d.quote?.items?.find(x=>x.previousSubscriptionId);if(previous){renewalSource={id:previous.previousSubscriptionId};renewalDraft=d.items?.[0]?.draftId||renewalDraft;}group=null;if(!same||!chosenPaymentMethod){let stored;try{stored=sessionStorage.getItem(returnChoiceKey(id));}catch{}chosenPaymentMethod=['wallet','card','apple-pay','google-pay','birbank','m10'].includes(stored)?stored:chosenPaymentMethod||d.method;}
  if(!d.quote){
   paymentReady=false;const items=d.items||checkoutItems();
@@ -371,13 +371,20 @@ async function restorePaymentSelection(id,force=false){
  const quoteKey=JSON.stringify([d.items,d.quote.totalCents,d.quote.documentPolicyVersion,checkoutConsentVersion]);if(consentQuote!==quoteKey){consentAccepted=d.consentAccepted===true&&d.checkoutConsentVersion===checkoutConsentVersion;consentQuote=quoteKey;}
  paymentReady=true;viewCartKey=JSON.stringify(cart.read());basketURL('/odenis?paymentReturn='+encodeURIComponent(id)+(renewalDraft?'&renewDraft='+encodeURIComponent(renewalDraft):''));renderPayment(d.quote,d.items);
  if(d.status==='pending'){
-  appendPaymentRecovery(id,{resumable:!d.attemptAbandoned,unavailable:d.verificationUnavailable,method:d.method,orderCode:d.orderCode});
+  appendPaymentRecovery(id,{resumable:d.method==='card'?d.canResume===true:!d.attemptAbandoned,unavailable:d.verificationUnavailable,method:d.method,orderCode:d.orderCode});
   schedulePaymentCheck(id);
  }else{
   clearTimeout(confirmationTimer);confirmationRefresh=null;
-  const text=d.cancelled?'Ödəniş ləğv edildi':d.openingExpired?'Ödəniş keçidinin müddəti bitib':d.openingFailed?'Bank ödənişi başlamayıb':'Ödəniş uğursuz oldu';
+  const text=d.cancelled?'Ödəniş ləğv edildi':d.openingExpired?'Ödəniş keçidinin müddəti bitib':d.openingFailed?'Ödəniş səhifəsi açıla bilmədi':'Ödəniş uğursuz oldu';
   const note=el('p',text+'. Eyni üsulla yenidən ödəyə və ya başqa üsul seçə bilərsiniz.','checkout-return-note');
   note.setAttribute('role','status');app.querySelector('.checkout-choices')?.prepend(note);
+  if(d.method==='card'&&d.openingFailed&&d.canSwitch){
+   note.append(' ',button('Yenidən cəhd et',()=>{
+    const card=app.querySelector('input[name="paymentMode"][value="card"]');
+    if(!card||card.disabled)return;
+    card.click();app.querySelector('.checkout-final-submit')?.click();
+   }));
+  }
  }
  }finally{checkingPrevious=false;}
 }

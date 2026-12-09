@@ -3,13 +3,14 @@ import fs from 'node:fs';
 import http from 'node:http';
 import {chromium,webkit} from 'file:///C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
 import {checkoutConsentVersion} from '../mirpanel-admin/community/public/checkout-consent.js';
+import {onRequest as epointPage} from '../functions/odenis/epoint/[[path]].js';
 
 const stale='90000000-0000-4000-8000-000000000009';
 const ref='90000000-0000-4000-8000-000000000001',wallet='90000000-0000-4000-8000-000000000002';
 const item={productId:'ordinary',planIndex:0,quantity:1,title:'Sınaq məhsulu',planName:'Sınaq paket',unitCents:549,available:null,fields:[],termsVersion:'a'.repeat(64)};
 const quote={items:[item],totalCents:549,balanceCents:550};
-let state='pending',starts=0,debits=0,checks=0,automaticChecks=0,method='card';
-const out='outputs/wallet-return-recovery';fs.mkdirSync(out,{recursive:true});
+let state='pending',starts=0,debits=0,checks=0,automaticChecks=0,method='card',opening='ready';
+const out=process.env.MIRPANEL_VISUAL_DIR||'outputs/wallet-return-recovery';fs.mkdirSync(out,{recursive:true});
 const restarted='90000000-0000-4000-8000-000000000003';
 const order=(id,method='wallet')=>({id,orderId:id,mode:method,state:'submitted',orderCode:'SINAQ-549',totalCents:549,paidCents:549,paymentConfirmed:true,items:[item],payment:{state:'paid'}});
 const server=http.createServer(async(req,res)=>{
@@ -20,7 +21,11 @@ const server=http.createServer(async(req,res)=>{
  if(p==='/api/community/state')return json({profile:{id:'test-basket',emailVerified:true}});
  if(p==='/api/payments/shop/quote')return json(quote);
  if(p==='/api/payments/epoint/status')return json({purchaseMethods:{card:true,birbank:true,'apple-pay':true},methods:{'apple-pay':true},limits:{minCents:100,maxCents:50000}});
- if(p==='/api/payments/shop/epoint'&&body){assert.equal(body.expectedTotalCents,quote.totalCents);starts++;assert.equal(body.epointMethod,method);const id=body.previousPayment?restarted:ref;if(body.previousPayment){assert.equal(state,'cancelled');assert.equal(body.previousPayment,ref);}return json({id,method:body.epointMethod,paymentUrl:'/odenis/epoint/odeme?ref='+id});}
+ if(p==='/api/payments/epoint/checkout')return json({method:'card',purpose:'purchase',cents:549,status:'pending',redirect:'https://epoint.az/test-isolated-bank'});
+ if(p==='/api/payments/shop/epoint'&&body){assert.equal(body.expectedTotalCents,quote.totalCents);starts++;assert.equal(body.epointMethod,method);
+  if(opening==='declined'){opening='ready';state='not-issued';return json({code:'PAYMENT_OPENING_DECLINED',paymentRef:ref},409);}
+  if(opening==='unknown'){opening='ready';state='missing-link';return json({code:'PAYMENT_OPENING_UNKNOWN',paymentRef:ref},503);}
+  const id=body.previousPayment?restarted:ref;if(body.previousPayment){assert.ok(['cancelled','not-issued'].includes(state));assert.equal(body.previousPayment,ref);}return json({id,method:body.epointMethod,paymentUrl:'/odenis/epoint/odeme?ref='+id});}
  if(p==='/api/payments/shop/payment-selection'){
   if(url.searchParams.get('id')===stale)return json({},404);
   assert.equal(url.searchParams.get('id'),ref);
@@ -28,7 +33,8 @@ const server=http.createServer(async(req,res)=>{
   if(url.searchParams.get('check')==='auto'){automaticChecks++;if(state==='cancel-on-auto')state='cancelled';}
   if(state==='offline')return json({error:'Isolated provider unavailable'},503);
   if(state==='success')return json({id:ref,status:'success'});
-  return json({id:ref,status:state==='cancelled'?'failed':state==='cancel-on-auto'?'pending':state,cancelled:state==='cancelled',attemptAbandoned:method!=='card',orderCode:'SINAQ',attemptClosed:['failed','cancelled'].includes(state),canSwitch:['failed','cancelled'].includes(state),method,items:[item],quote,consentAccepted:true,checkoutConsentVersion});
+  const failed=['failed','cancelled','not-issued'].includes(state);
+  return json({id:ref,status:failed?'failed':'pending',cancelled:state==='cancelled',openingFailed:state==='not-issued',canResume:state!=='missing-link'&&method==='card',attemptAbandoned:method!=='card',orderCode:'SINAQ',attemptClosed:failed,canSwitch:failed,method,items:[item],quote,consentAccepted:true,checkoutConsentVersion});
  }
  if(p==='/api/payments/shop/checkout'){
   if(!body)return json(order(url.searchParams.get('id'),'epoint'));
@@ -36,6 +42,7 @@ const server=http.createServer(async(req,res)=>{
   debits++;return json(order(wallet));
  }
  if(p==='/odenis/epoint/odeme'){
+  if(url.searchParams.has('verifyHop')){const response=epointPage({request:new Request(url)});res.writeHead(response.status,Object.fromEntries(response.headers));return res.end(await response.text());}
   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end('<h1>Sınaq bank pəncərəsi</h1><button onclick="location.href=\'/odenis?paymentReturn='+ref+'\'">Ləğv et</button>');
  }
  if(p==='/odenis'){
@@ -55,16 +62,36 @@ await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const origin='http://127.0.0.1:'+server.address().port;
 try {
  for(const [engine,width] of [[chromium,1440],[webkit,390]]){
-  state='pending';const browser=await engine.launch(engine===chromium?{executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'}:{});
+  state='pending';method='card';opening='ready';const browser=await engine.launch(engine===chromium?{executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'}:{});
   try{
    const ctx=await browser.newContext({viewport:{width,height:900}});
-   await ctx.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
+   await ctx.route('**/*',r=>r.request().url()==='https://epoint.az/test-isolated-bank'?r.fulfill({contentType:'text/html',body:'<h1>Sintetik Visa / Mastercard</h1>'}):new URL(r.request().url()).origin===origin?r.continue():r.abort());
    await ctx.addInitScript(()=>{
     Object.defineProperty(navigator,'userAgent',{value:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'});
     Object.defineProperty(window,'ApplePaySession',{value:{canMakePayments:()=>true}});
     const set=window.setTimeout;window.setTimeout=(fn,ms,...args)=>set(fn,ms===15000?3000:ms,...args);
    });
    const page=await ctx.newPage(),other=await ctx.newPage(),go=page.locator('.checkout-final-submit'),check=page.getByRole('button',{name:'Vəziyyəti yoxla',exact:true});
+   await page.goto(origin+'/odenis/epoint/odeme?verifyHop=1&ref='+ref);
+   await page.getByRole('heading',{name:'Sintetik Visa / Mastercard'}).waitFor();
+   assert.equal(page.url(),'https://epoint.az/test-isolated-bank');
+   for(const failure of ['declined','unknown']){
+    await page.goto(origin+'/odenis');await page.evaluate(()=>localStorage.clear());await page.reload();
+    await page.locator('input[value="card"]').check();await page.locator('.checkout-consent input').check();
+    const before=starts;opening=failure;await go.click();
+    if(failure==='unknown'){
+     await check.waitFor();assert.equal(await go.isEnabled(),false);
+     assert.equal(await page.getByRole('link',{name:'Mövcud ödənişə davam et'}).count(),0);
+     assert.equal(starts,before+1);
+    }else{
+     const retry=page.getByRole('button',{name:'Yenidən cəhd et',exact:true});
+     await page.getByText(/Ödəniş səhifəsi açıla bilmədi\./).first().waitFor();await retry.waitFor();
+     if(width===390)await page.locator('.checkout-choices').screenshot({path:out+'/visa-opening-retry-mobile.png'});
+     await retry.click();await page.waitForURL('**/odenis/epoint/odeme?ref='+restarted);
+     assert.equal(starts,before+2);
+    }
+   }
+   await page.evaluate(()=>localStorage.clear());
    for(const [cents,url] of [[549,'/odenis'],[550,'/odenis?paymentReturn='+stale]]){
     state='pending';item.unitCents=quote.totalCents=cents;
     await page.goto(origin+url);
@@ -137,5 +164,5 @@ try {
    }
   }finally{await browser.close();}
  }
- assert.equal(debits,6);assert.equal(starts,14);
+ assert.equal(debits,6);assert.equal(starts,20);
 }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}

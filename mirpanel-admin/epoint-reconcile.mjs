@@ -14,7 +14,7 @@ export async function reconcileEpoint(pool,id,{env=process.env,send=fetch,user=n
  await ensureEpointCheckout(pool);
  // Claim a bounded lease in the database. No external call is held inside a transaction.
  const row=(await pool.query(`update mirpanel_community.epoint_checkout_requests set check_started_at=clock_timestamp(),next_check_at=clock_timestamp()+interval '30 seconds'
-  where id=$1  and (state='ready' or state='creating' and (candidate_transaction is not null or abandoned_at is not null)) and (candidate_transaction is not null or method in ('apple-pay','google-pay') or state='creating' and abandoned_at is not null)
+  where id=$1  and (state='ready' or state='creating' and (candidate_transaction is not null or abandoned_at is not null or method='card' and purpose='purchase')) and (candidate_transaction is not null or method in ('apple-pay','google-pay') or state='creating' and (abandoned_at is not null or method='card' and purpose='purchase'))
    and ($2::text is null or user_id=$2) and result_status<>'success' and not recovery_hold and (next_check_at<=clock_timestamp() or ($3 and (not $5 or check_failures=0 and status_checks<20)))
    and (not $4 or result_status not in ('failed','error','returned') and
         (check_started_at is null or check_started_at<clock_timestamp()-interval '15 seconds'))
@@ -91,7 +91,7 @@ export function startEpointReconciliation(getPool,{env=process.env}={}){
    if(!(await pool.query("select exists(select 1 from information_schema.columns where table_schema='mirpanel_community' and table_name='epoint_checkout_requests' and column_name='candidate_transaction') present")).rows[0].present)return;
    await ensureEpointCheckout(pool);
    await repairEpointPurchaseStatuses(pool);
-   const rows=(await pool.query("select id from mirpanel_community.epoint_checkout_requests where (state='ready' or state='creating' and (candidate_transaction is not null or abandoned_at is not null)) and (candidate_transaction is not null or method in ('apple-pay','google-pay') or state='creating' and abandoned_at is not null) and result_status not in ('success','failed','error','returned') and not recovery_hold and next_check_at<=clock_timestamp() order by next_check_at limit 10")).rows;
+   const rows=(await pool.query("select id from mirpanel_community.epoint_checkout_requests where (state='ready' or state='creating' and (candidate_transaction is not null or abandoned_at is not null or method='card' and purpose='purchase')) and (candidate_transaction is not null or method in ('apple-pay','google-pay') or state='creating' and (abandoned_at is not null or method='card' and purpose='purchase')) and result_status not in ('success','failed','error','returned') and not recovery_hold and next_check_at<=clock_timestamp() order by next_check_at limit 10")).rows;
    for(const {id} of rows)await reconcileEpoint(pool,id,{env}).catch(()=>{});
   }catch{}finally{running=false;}
  };

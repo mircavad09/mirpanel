@@ -180,6 +180,14 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
   if(!externalMethod[method]||!epointPurchaseMethods(process.env)[method])throw fail(503,'Bu ödəniş üsulu aktiv deyil.');
   const {pool,user}=await account(req);await ensureEpointPurchases(pool);
   if(!user)throw fail(401,'Hesabınıza daxil olun.');
+  const openCheckout=async(id,selected,previous=null)=>{
+   try{return await startEpointCheckout(pool,user,{requestId:id,method:selected,...(previous?{previousPayment:previous}:{})},{purchaseId:id,...(epointTransport?{send:epointTransport}:{})});}
+   catch(error){if(selected==='card'&&error.status===503)throw Object.assign(error,{paymentRef:id,code:'PAYMENT_OPENING_UNKNOWN'});throw error;}
+  };
+  const cardOpening=(id,result)=>{
+   if(result.state==='declined')throw Object.assign(fail(409,'Ödəniş səhifəsi açıla bilmədi.'),{code:'PAYMENT_OPENING_DECLINED',paymentRef:id});
+   if(result.state!=='credited'&&(result.state!=='ready'||!result.redirect))throw Object.assign(fail(503,'Ödəniş səhifəsi açıla bilmədi. Bankın nəticəsi yoxlanılır.'),{code:'PAYMENT_OPENING_UNKNOWN',paymentRef:id});
+  };
   const attemptItems=xs=>JSON.stringify(xs.map(x=>[x.productId,x.planIndex,x.quantity,x.detailsTag||(x.details?crypto.createHmac('sha256',config.tokenSecret).update(JSON.stringify(x.details)).digest('hex'):null),x.termsVersion||null,x.draftId||null,x.lineId||null]));
   b={...b};
   // A deliberate new method on the same immutable basket is a return/switch,
@@ -205,7 +213,7 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
    if(!acquired)throw fail(409,'Ödəniş keçidi artıq hazırlanır. Eyni ödənişlə yenidən davam edin.');
    if(b.previousPayment){
     const next=(await guard.query("select id,method from mirpanel_community.epoint_checkout_requests where previous_attempt=$1 and user_id=$2",[b.previousPayment,user])).rows[0];
-    if(next){const s=await readEpointCheckout(pool,user,next.id);if(next.method!==method&&s.status!=='success')throw Object.assign(fail(409,'Bu alışın növbəti ödənişi artıq yaradılıb. Mövcud əməliyyatla davam edin.'),{code:'PAYMENT_PREVIOUS_PENDING'});await guard.query('commit');return {id:next.id,method:next.method,reused:true,paymentUrl:'/odenis/epoint/'+(s.status==='success'?'ugurlu':'odeme')+'?ref='+next.id};}
+    if(next){const s=await readEpointCheckout(pool,user,next.id);if(s.status!=='success'&&(next.method!==method||method==='card'&&(s.status!=='pending'||!s.canResume)))throw previousPaymentPending(next.id);await guard.query('commit');return {id:next.id,method:next.method,reused:true,paymentUrl:'/odenis/epoint/'+(s.status==='success'?'ugurlu':'odeme')+'?ref='+next.id};}
    }
    const comparable=items=>JSON.stringify(items.map(x=>[x.productId,x.planIndex,x.quantity,x.detailsTag||null,x.termsVersion||null,x.draftId||null,x.lineId||null]));
    const requested=cartInput(b.items).map(({details,...x})=>({...x,...(details?{detailsTag:crypto.createHmac('sha256',config.tokenSecret).update(JSON.stringify(details)).digest('hex')}:{})}));
@@ -223,11 +231,13 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
     // result is unknown. Only a definite bank cancellation/no-issued rejection
     // permits a fresh attempt. Refresh always keeps its original request key.
     const cancelled=status?.status==='failed';
-    if(cancelled&&same&&status.openingExpired)throw Object.assign(fail(409,'Ödəniş səhifəsi açıla bilmədi: əvvəlki keçidin müddəti bitib. Seçilmiş üsulla yenidən davam edin.'),{code:'PAYMENT_LINK_EXPIRED'});
-    if(cancelled&&!same)continue;
+    if(cancelled&&same&&status.openingExpired&&method!=='card')throw Object.assign(fail(409,'Ödəniş səhifəsi açıla bilmədi: əvvəlki keçidin müddəti bitib. Seçilmiş üsulla yenidən davam edin.'),{code:'PAYMENT_LINK_EXPIRED'});
+    if(cancelled&&!same){if(method==='card'&&!b.previousPayment)b.previousPayment=old.id;continue;}
+    if(cancelled&&same&&method==='card')throw Object.assign(fail(409,'Ödəniş səhifəsi açıla bilmədi.'),{code:'PAYMENT_OPENING_DECLINED',paymentRef:old.id});
     if(old.abandoned_at&&!old.paid_at&&!cancelled)throw previousPaymentPending(old.id);
     if(old.method!==method&&!old.paid_at){console.info('PRODUCT_PAYMENT_OPENING',JSON.stringify({requestId:b.requestId,checkoutId:old.id,requestedMethod:method,effectiveMethod:old.method,phase:'blocked_method_mismatch'}));throw Object.assign(fail(409,'Əvvəlki '+({card:'bank kartı','apple-pay':'Apple Pay','google-pay':'Google Pay',birbank:'Birbank',m10:'m10'}[old.method]||'elektron')+' əməliyyatının nəticəsi yoxlanılır. Seçdiyiniz üsulla yeni ödəniş başlanmadı.'),{code:'PAYMENT_METHOD_PENDING',paymentRef:old.id});}
-    if(!old.request_state){await startEpointCheckout(pool,user,{requestId:old.id,method:old.method},{purchaseId:old.id,...(epointTransport?{send:epointTransport}:{})});}
+    if(!old.request_state){const opening=await openCheckout(old.id,old.method);if(method==='card')cardOpening(old.id,opening);}
+    else if(method==='card'&&status.status==='pending'&&!status.canResume)throw previousPaymentPending(old.id);
     await guard.query("insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('customer',$1,'payment.opening_reused','order',$2,$3)",[user,old.order_id,{requestedMethod:method,effectiveMethod:old.method,checkoutId:old.id,providerState:status?.status||'pending'}]);
     await guard.query('commit');
     return {id:old.id,method:old.method,reused:true,paymentUrl:status?.status==='success'?'/odenis/epoint/ugurlu?ref='+old.id:'/odenis/epoint/odeme?ref='+old.id};
@@ -235,7 +245,8 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
    const unresolved=(await bankAttempts(guard,user,requested,b.previousPayment)).find(a=>!a.paid_at&&!bankAttemptTerminal(a));
    if(unresolved)throw previousPaymentPending(unresolved.id);
    const g=await this.checkout(req,owner,{...b,mode:'epoint',methodId:BALANCE_METHOD});
-   await startEpointCheckout(pool,user,{requestId:g.id,method,...(b.previousPayment?{previousPayment:b.previousPayment}:{})},{purchaseId:g.id,...(epointTransport?{send:epointTransport}:{})});
+   const opening=await openCheckout(g.id,method,b.previousPayment);
+   if(method==='card')cardOpening(g.id,opening);
    await guard.query("insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('customer',$1,'payment.opening_ready','order',$2,$3)",[user,g.orderId,{requestedMethod:method,effectiveMethod:method,checkoutId:g.id}]);
    await guard.query('commit');
    return {id:g.id,method,paymentUrl:'/odenis/epoint/odeme?ref='+g.id};
@@ -363,6 +374,9 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
   const wallet=await walletWinner(pool,user,id);if(wallet)return {id:wallet.id,status:'success'};
   const checkFailed=await reconcileEpoint(pool,id,{user,interactive:force||automatic,automatic,...(epointTransport?{send:epointTransport}:{})}).then(()=>false,()=>true);
   const payment=await readEpointCheckout(pool,user,id);
+  if(payment.status==='failed'&&payment.openingFailed&&g.input.epointMethod==='card'){
+   await abandonPurchaseAttempt(pool,user,id,{onlyUnissued:true,allowDeclined:true});
+  }
   const renewalLine=(await pool.query("select snapshot->'renewal' as renewal from mirpanel_community.shop_lines where checkout_id=$1 and snapshot->'renewal'->>'kind'='existing' and snapshot->'renewal'->>'flow' is distinct from 'cart' and not (product_id='netflix' and $2::text='apple-pay' and snapshot->'renewal'->>'roomSheet' is not distinct from 'true') order by position limit 1",[g.id,g.input.epointMethod||''])).rows[0]?.renewal;
   const renewalContext=renewalLine?{sourceId:renewalLine.id}:null;
   if(payment.status==='success')return {id:payment.walletCheckoutId||payment.settledCheckoutId||id,status:'success',...(renewalContext?{renewalContext}:{})};
@@ -375,7 +389,7 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
    throw error;
   });
   const unchanged=q&&q.totalCents===Number(g.total_cents)&&q.items.every(x=>!x.termsMissing&&!x.detailsMissing);
-  return {id,status:payment.status,attemptAbandoned:payment.attemptAbandoned===true,attemptClosed:payment.attemptClosed===true,canSwitch:payment.status==='failed',cancelled:payment.cancelled===true,openingExpired:payment.openingExpired===true,verificationUnavailable:payment.status==='pending'&&(checkFailed||payment.verificationUnavailable),method:g.input.epointMethod,orderCode:payment.orderCode,openingFailed:payment.openingFailed===true,items,quote:q,checkoutConsentVersion:g.input.orderConsent?.statementVersion||null,consentAccepted:unchanged};
+  return {id,status:payment.status,canResume:payment.canResume===true,attemptAbandoned:payment.attemptAbandoned===true,attemptClosed:payment.attemptClosed===true,canSwitch:payment.status==='failed',cancelled:payment.cancelled===true,openingExpired:payment.openingExpired===true,verificationUnavailable:payment.status==='pending'&&(checkFailed||payment.verificationUnavailable),method:g.input.epointMethod,orderCode:payment.orderCode,openingFailed:payment.openingFailed===true,items,quote:q,checkoutConsentVersion:g.input.orderConsent?.statementVersion||null,consentAccepted:unchanged};
  },
  async get(req,owner,id){
   const {pool,user,managedCustomer}=await account(req,{verified:false});

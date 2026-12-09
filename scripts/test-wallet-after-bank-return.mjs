@@ -10,7 +10,7 @@ const env={EPOINT_PRODUCT_CARD_ENABLED:'true',EPOINT_CHECKOUT_ENABLED:'true',EPO
 Object.assign(process.env,env);
 const config={epointProductPaymentsEnabled:true,encryptionKey:randomBytes(32).toString('base64'),tokenSecret:randomBytes(32).toString('base64')};
 const f=await shopFixture({paymentConfig:config}),{pool,id}=f,owner='a'.repeat(64),req={user:'a'};
-const states=new Map();let opens=0,lookups=0;
+const states=new Map();let opens=0,lookups=0,opening='ready';
 const send=async(url,options)=>{
  const payload=JSON.parse(Buffer.from(options.body.get('data'),'base64'));
  if(url.endsWith('wallet/status'))return Response.json({'10':'Birbank'});
@@ -20,6 +20,9 @@ const send=async(url,options)=>{
   return Response.json({transaction,order_id:'mp_ep_'+ref,status,code:status==='success'?'000':status==='canceled'?'180':null,amount:'5.49',currency:'AZN'});
  }
  assert.equal(Number(payload.amount??payload.total),5.49);opens++;
+ if(opening==='declined')return Response.json({status:'error',code:'TEST_DECLINE'});
+ if(opening==='missing-link')return Response.json({status:'success',transaction,redirect_url:null});
+ if(opening==='lost-response')throw Error('Synthetic opening transport failure');
  return Response.json({status:'success',transaction,redirect_url:'https://epoint.az/test',payment:{merchant_order_id:payload.order_id,total:5.49,transaction,widget_url:'https://epoint.az/test'}});
 };
 const shop=createShop({context:async r=>({pool,user:r.user}),catalog:async()=>f.catalog,snapshot:()=>f.rpc('inventory_snapshot'),store:f.store,config,epointTransport:send});
@@ -30,6 +33,35 @@ const elapsed=ref=>pool.query("update epoint_checkout_requests set check_started
 const callback=ref=>acceptEpointResult(pool,{id:ref,status:'success',transaction:'tx_'+ref,cents:549,operationCode:'100'},{env,send});
 try{
  await pool.query("insert into wallet_accounts(user_id,cents) values('a',549)");
+ for(const scenario of ['declined','missing-link','lost-response']){
+  const sku='card-opening-'+scenario;
+  f.catalog.products.push({id:sku,title:sku,active:true,plans:[{label:'Test',price:5.49}]});
+  const item={productId:sku,planIndex:0,quantity:1},quote=await shop.quote(req,[item],owner);
+  const buy={items:[{...item,termsVersion:quote.items[0].termsVersion}],epointMethod:'card',consentAccepted:true,expectedTotalCents:549};
+  const requestId=id(),before=opens;let ref;
+  opening=scenario;
+  await assert.rejects(shop.startProductPayment(req,owner,{...buy,requestId}),error=>{
+   ref=error.paymentRef;return !!ref&&error.code===(scenario==='declined'?'PAYMENT_OPENING_DECLINED':'PAYMENT_OPENING_UNKNOWN');
+  });
+  const saved=(await pool.query('select state,redirect_url,candidate_transaction from epoint_checkout_requests where id=$1',[ref])).rows[0];
+  assert.equal(saved.redirect_url,null);
+  assert.equal(saved.candidate_transaction,scenario==='missing-link'?'tx_'+ref:null);
+  assert.equal(saved.state,scenario==='declined'?'declined':'creating');
+  const projected=await shop.paymentSelection(req,owner,ref,{force:true});
+  assert.equal(projected.canResume,false);
+  assert.equal(projected.canSwitch,scenario==='declined');
+  if(scenario!=='declined'){
+   await assert.rejects(shop.startProductPayment(req,owner,{...buy,requestId:id(),previousPayment:ref}),{code:'PAYMENT_PREVIOUS_PENDING'});
+   await assert.rejects(shop.checkout(req,owner,{...buy,requestId:id(),mode:'wallet'}),{code:'PAYMENT_PREVIOUS_PENDING'});
+   assert.equal(opens,before+1);
+   states.set(ref,'canceled');await elapsed(ref);
+   assert.equal((await shop.paymentSelection(req,owner,ref,{force:true})).status,'failed');
+  }
+  opening='ready';
+  const next=await shop.startProductPayment(req,owner,{...buy,requestId:id(),previousPayment:ref});
+  assert.notEqual(next.id,ref);assert.equal(opens,before+2);
+  assert.equal((await shop.paymentSelection(req,owner,next.id)).canResume,true);
+ }
  for(const [sku,method,final] of [['return-cancel','birbank','canceled'],['return-fail','card','failed'],['return-late','apple-pay','success']]){
   f.catalog.products.push({id:sku,title:'Test product '+sku,active:true,plans:[{label:'Test',price:5.49}]});
   const original={productId:sku,planIndex:0,quantity:1},q=await shop.quote(req,[original],owner);
