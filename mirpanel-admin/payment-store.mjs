@@ -3,6 +3,7 @@ import {orderLines} from './order-lines.mjs';
 import {orderArtwork} from './order-artwork.mjs';
 import {orderFinance} from './admin-order-presentation.mjs';
 import {orderCancellationInfo} from './order-cancellation-info.mjs';
+import {epointConfirmationBaku} from './order-payment-view.mjs';
 import crypto from "node:crypto";
 import {adminListWindow} from './admin-list-window.mjs';
 import { createClient } from "@supabase/supabase-js";
@@ -718,6 +719,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
             ...(order.fulfillment_cancellation ? {cancellation:{mode:order.fulfillment_cancellation.mode,full:order.fulfillment_cancellation.full,lines:order.fulfillment_cancellation.lines,refundStatus:order.fulfillment_cancellation.refundStatus,refundCents:order.fulfillment_cancellation.refundCents,reason:order.fulfillment_cancellation.reason}} : {}),
             reservationStatus: reservation.status || "",
             createdAt: order.created_at,
+            paymentConfirmedAtBaku:order.payment_confirmed===true?epointConfirmationBaku(order.checkout_snapshot?.epointPayment?.confirmedAt):null,
             completedAt: report?.completed_at || order.fulfillment_cancellation?.at || displayedCompletions.get(order.id) || order.completed_at || order.approved_at || (completedView&&order.payment_confirmed ? order.created_at : adminOrderStatus(order.status, reservation.status) === "completed" ? order.updated_at : null),
             durationMonths: order.duration_months,
             expiresOn: order.service_expires_on,

@@ -17,17 +17,18 @@ const roomNumber=name=>Number(/^(?:(?:otaq|profil)\s+)?([1-5])$/iu.exec(name.tri
 const date=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
 const sourceFor=r=>r.legacy_assignment_id||r.historical_source_id||r.delivery_id||r.source_order_id;
 
-async function plan(c,security,secret,email,input,sheet){
+const consensus=values=>{const distinct=new Set(values.filter(Boolean));return distinct.size===1?[...distinct][0]:null;};
+async function plan(c,security,secret,email,input,sheet,lock){
  const key=hmac(secret,['netflix-room-account',email]);
- const groups=(await c.query(`select id,account_cipher,created_by from ${S}netflix_room_groups where account_key=$1 order by created_at,id for update`,[key])).rows;
- const historical=groups.length?null:await historicalRestock(c,security,secret,email,key,sheet);
+ const groups=(await c.query(`select id,account_cipher,created_by from ${S}netflix_room_groups where account_key=$1 order by created_at,id ${lock?'for update':''}`,[key])).rows;
+ const historical=groups.length?null:await historicalRestock(c,security,secret,email,key,sheet,{lock});
  if(!groups.length&&!historical)return {found:false};
  const accounts=groups.map(g=>JSON.parse(security.decryptSecret(g.account_cipher)));
  if(groups.length&&(accounts.some((v,i)=>v.id!==groups[i].id||emailKey(v.email)!==email||typeof v.password!=='string')||new Set(accounts.map(v=>v.password)).size!==1||groups.some(x=>x.created_by.startsWith('synthetic:'))))
   throw fail(409,'Eyni e-poçt üzrə hesab qeydləri ziddiyyətlidir. Heç bir otaq dəyişdirilmədi.');
  const accountId=groups[0]?.id??historical.accountId;
  const states=historical?.states??[];
- for(const g of groups)states.push(...await roomStates(c,{groupId:g.id,lock:true}));
+ for(const g of groups)states.push(...await roomStates(c,{groupId:g.id,lock}));
  if(states.some(r=>r.account_key!==key))throw fail(409,'Otağın hesab əlaqəsi düzgün deyil.');
  const previous=(await c.query(`select metadata from public.payment_audit_log where action=$1 and entity_id=$2 order by id desc limit 1`,[action,accountId])).rows[0]?.metadata||{};
  for(const r of states)if(!sourceFor(r)&&!r.sale_reservation_id&&r.availability==='review'&&previous.emptyRoomIds?.includes(r.id))r.sheetBlank=true;
@@ -36,7 +37,7 @@ async function plan(c,security,secret,email,input,sheet){
   try{sheetSlots=sheetRooms(sheet,email);}catch{} // Stored room numbering still works when the sheet needs review.
  }
  const missing=groups.length&&states.length<5&&sheetSlots.length&&Object.keys(previous.heldHistory||{}).length
-  ?await historicalRestock(c,security,secret,email,key,sheet):null;
+  ?await historicalRestock(c,security,secret,email,key,sheet,{lock}):null;
  for(const slot of missing?.states??[]){
   if(!previous.heldHistory?.[slot.id]||states.some(r=>r.id===slot.id))continue;
   states.push({...slot,group_id:accountId,restockMissing:true});
@@ -52,7 +53,7 @@ async function plan(c,security,secret,email,input,sheet){
  if(!overrides||typeof overrides!=='object'||Array.isArray(overrides)||Object.entries(overrides).some(([id,n])=>!ids.includes(id)||!Number.isInteger(n)||n<1||n>5))
   throw fail(400,'Yalnız bu hesaba aid otaqlara 1–5 nömrəsi verin.');
  // Search saved identifiers, not email, display names or the current catalog.
- const attempts=(await c.query(`select o.id,o.order_code::text,o.status,o.payment_confirmed,o.checkout_snapshot,
+ const attempts=states.some(r=>!r.sheetBlank||sourceFor(r))?(await c.query(`select o.id,o.order_code::text,o.status,o.payment_confirmed,o.checkout_snapshot,
   to_jsonb(o)->'fulfillment_cancellation' cancellation,ow.user_id,part.item,part.pos::int-1 line,
   r.source_id,r.user_id renewal_user,r.expires_on::text,n.member_number::text renewal_member,exists(select 1 from ${S}customer_order_deliveries d
     where d.order_id=o.id and d.line_index=part.pos-1) delivered
@@ -65,7 +66,7 @@ async function plan(c,security,secret,email,input,sheet){
     or part.item->>'previousSubscriptionId'=any($2::text[]) or o.checkout_snapshot->'recoveredRenewal'->>'sourceId'=any($2::text[]) or r.source_id::text=any($2::text[]))
    and o.status not in ('cancelled','canceled','rejected','expired','refunded','returned','failed')
    and not coalesce((to_jsonb(o)->'fulfillment_cancellation'->>'full')::boolean,false)
-  order by o.id,part.pos for update of o`,[ids,sources])).rows;
+  order by o.id,part.pos ${lock?'for update of o':''}`,[ids,sources])).rows:[];
  const scheduled=(await c.query("select to_regclass('mirpanel_community.scheduled_renewals') present")).rows[0].present
   ?(await c.query(`select source_id,user_id,state from ${S}scheduled_renewals where source_id=any($1::uuid[]) and state not in ('cancelled','delivered') order by id`,[sources])).rows:[];
  const checkoutHolds=(await c.query(`select l.snapshot->'renewal'->>'id' source_id,l.snapshot->'renewal'->>'roomId' room_id
@@ -105,9 +106,9 @@ async function plan(c,security,secret,email,input,sheet){
   if(scheduled.some(a=>a.source_id===source))return result('blocked','Açıq planlaşdırılmış yeniləmə ayrıca yoxlanmalıdır.');
   if(open.length){
    const a=open[0],payment=a.checkout_snapshot?.epointPayment||{};
+   if(open.some(x=>!x.payment_confirmed))return result('blocked','Bankın yekun təsdiqi gözlənilir.',null,'pending');
    if(open.length!==1||!validRenewal(a)||a.delivered||a.expires_on)
     return result('blocked','Yeniləmə, müştəri və otaq əlaqəsi dəqiq təsdiqlənmədi.');
-   if(!a.payment_confirmed)return result('blocked','Bankın yekun təsdiqi gözlənilir.',null,'pending');
    if(a.cancellation||payment.fulfillmentHold||payment.excessPayment||payment.providerStatus==='returned')
     return result('blocked','Ödəniş və ya ləğv qeydi yoxlanmalıdır.');
    let supplied;
@@ -127,7 +128,9 @@ async function plan(c,security,secret,email,input,sheet){
   return result(r.sellable?'ready':'release',r.sellable?'Artıq satışa hazırdır.':'Netflix-də boş və təhlükəsiz olduğu təsdiqlənərsə, satışa hazır.',null,r.sellable?'ready':completed?'renewed':source?'sold':'release');
  });
  const revision=hmac(secret,[groups,states.map(r=>[r.id,r.group_id,r.pin_cipher,r.sheetPin,r.room_name,r.availability,r.delivery_id,r.legacy_assignment_id,r.sale_reservation_id,r.stock_end,r.group_end,r.held,r.user_id,r.period?.expiresOn,r.blockedHistory,sourceFor(r)]),rows.map(r=>[r.id,r.number,r.name,r.pin,r.state,r.renewal]),attempts.map(a=>[a.id,a.line,a.status,a.payment_confirmed]),input.stockEndsOn??null]);
- return {found:true,accountId,groups,accounts,states,rows,numbers,completeNumbers,revision,historical,previous};
+ return {found:true,accountId,groups,accounts,states,rows,numbers,completeNumbers,revision,historical,previous,
+  sheetAccountEnd:consensus((historical?.sheet??sheetSlots).map(r=>r.stockEnd)),
+  sheetPassword:consensus((historical?.sheet??sheetSlots).map(r=>r.sheetPassword))};
 }
 
 export async function netflixAccountRestock(pool,security,secret,actor,input,readSheet=restockSheetRows){
@@ -147,11 +150,13 @@ export async function netflixAccountRestock(pool,security,secret,actor,input,rea
   where g.account_key=$1`,[key]);
  // Keep external I/O outside the checkout lock. Confirmation still rechecks
  // room and order identity under that lock.
- const sheet=stored.length?stored.filter(r=>r.room_name).length<5||stored.some(r=>r.room_name&&!roomNumber(r.room_name))
-  ?await readSheet({fresh:committing}).catch(()=>[]):[]:await readSheet({fresh:committing});
+ const sheet=await readSheet({fresh:committing}).catch(error=>{if(!committing||!stored.length)throw error;return [];});
  const c=await pool.connect();
  try{
-  await c.query('begin');await c.query('select pg_advisory_xact_lock(714025001)');
+  await c.query(committing?'begin':'begin isolation level repeatable read read only');
+  await c.query("set local lock_timeout='5s'");
+  if(committing)await c.query('select pg_advisory_xact_lock(714025001)');
+  else await c.query("set local statement_timeout='6s'");
   if(!await roomSalesInstalled(c))throw fail(503,'Netflix otaq stoku aktiv deyil.');
   if(committing){
    const old=(await c.query(`select metadata from public.payment_audit_log where action=$1 and entity_id=$2 and metadata->>'requestId'=$3 limit 1`,[action,input.accountId,input.requestId])).rows[0]?.metadata;
@@ -160,8 +165,8 @@ export async function netflixAccountRestock(pool,security,secret,actor,input,rea
     await c.query('commit');return {...old.result,replayed:true};
    }
   }
-  const p=await plan(c,security,secret,email,input,sheet);
-  if(!committing){await c.query('commit');return p.found?{found:true,accountId:p.accountId,rooms:p.rows,revision:p.revision,completeNumbers:p.completeNumbers,historical:!!p.historical,password:p.accounts[0]?.password??
+  const p=await plan(c,security,secret,email,input,sheet,committing);
+  if(!committing){await c.query('commit');return p.found?{found:true,accountId:p.accountId,rooms:p.rows,revision:p.revision,completeNumbers:p.completeNumbers,historical:!!p.historical,accountEndsOn:p.sheetAccountEnd??consensus(p.states.map(r=>r.group_end).filter(date)),password:p.sheetPassword??p.accounts[0]?.password??
     (()=>{const values=new Set(p.states.filter(r=>!r.blockedHistory).map(r=>r.saved?.password).filter(v=>typeof v==='string'&&v));return values.size===1?[...values][0]:null;})()}:p;}
   if(!p.found||p.accountId!==input.accountId||p.revision!==input.revision)throw fail(409,'Otaqların vəziyyəti dəyişib. Təsdiqdən əvvəl yenidən yoxlayın.');
   if(!p.completeNumbers)throw fail(409,'Beş otağın 1–5 nömrəsini dəqiq təsdiqləyin.');

@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import {randomBytes} from 'node:crypto';
+import {randomBytes,createHash} from 'node:crypto';
 import {shopFixture} from './shop-test-fixture.mjs';
 import {createShop} from '../mirpanel-admin/shop.mjs';
 import {acceptEpointResult} from '../mirpanel-admin/epoint-reconcile.mjs';
+import {verifyEpointResult} from '../mirpanel-admin/epoint-result.mjs';
+import {orderPaymentView} from '../mirpanel-admin/order-payment-view.mjs';
 
 process.env.MIRPANEL_CART_V2_TEST='1';
 const env={EPOINT_PRODUCT_CARD_ENABLED:'true',EPOINT_CHECKOUT_ENABLED:'true',EPOINT_PUBLIC_KEY:'synthetic',EPOINT_PRIVATE_KEY:'synthetic',
@@ -16,7 +18,8 @@ const send=async(url,options)=>{
  if(url.endsWith('wallet/status'))return Response.json({'10':'Birbank'});
  const ref=payload.order_id?.slice(6)||payload.transaction?.slice(3),transaction='tx_'+ref;
  if(url.endsWith('get-status')){
-  lookups++;const status=states.get(ref)||'new';if(status==='unavailable')throw Error('Isolated transport failure');
+  lookups++;let status=states.get(ref)||'new';if(status==='unavailable')throw Error('Isolated transport failure');
+  if(status==='merchant-only'){if(payload.transaction)return Response.json({status:'server_error',message:'record not found'});status='success';}
   return Response.json({transaction,order_id:'mp_ep_'+ref,status,code:status==='success'?'000':status==='canceled'?'180':null,amount:'5.49',currency:'AZN'});
  }
  assert.equal(Number(payload.amount??payload.total),5.49);opens++;
@@ -33,6 +36,33 @@ const elapsed=ref=>pool.query("update epoint_checkout_requests set check_started
 const callback=ref=>acceptEpointResult(pool,{id:ref,status:'success',transaction:'tx_'+ref,cents:549,operationCode:'100'},{env,send});
 try{
  await pool.query("insert into wallet_accounts(user_id,cents) values('a',549)");
+ for(const scenario of ['signed-callback','missing-transaction-index']){
+  f.catalog.products.push({id:scenario,title:scenario,active:true,plans:[{label:'Test',price:5.49}]});
+  const item={productId:scenario,planIndex:0,quantity:1},q=await shop.quote(req,[item],owner);
+  const before=await paidCount(),debits=await debitCount();
+  const purchase={items:[{...item,termsVersion:q.items[0].termsVersion}],epointMethod:'card',consentAccepted:true,expectedTotalCents:549};
+  const {id:ref}=await shop.startProductPayment(req,owner,{...purchase,requestId:id()});
+  if(scenario==='signed-callback'){
+   states.set(ref,'unavailable');
+   const data=Buffer.from(JSON.stringify({order_id:'mp_ep_'+ref,status:'success',transaction:'tx_'+ref,code:'000',operation_code:100,amount:'5.49'})).toString('base64');
+   const signature=createHash('sha1').update(env.EPOINT_PRIVATE_KEY).update(data).update(env.EPOINT_PRIVATE_KEY).digest('base64');
+   const result=verifyEpointResult(Buffer.from(JSON.stringify({data,signature})),'application/json',env.EPOINT_PRIVATE_KEY);
+   const precedingLookups=lookups;
+   await Promise.all([acceptEpointResult(pool,result,{env,send}),acceptEpointResult(pool,result,{env,send})]);
+   assert.equal(lookups,precedingLookups);
+  }else{
+   await pool.query("update epoint_checkout_requests set result_status='success' where id=$1",[ref]);
+   states.set(ref,'merchant-only');
+   const beforeLookup=lookups;
+   assert.equal((await shop.paymentSelection(req,owner,ref,{force:true})).status,'success');
+   assert.equal(lookups,beforeLookup+2);
+  }
+  const {rows:[row]}=await pool.query('select o.*, p.paid_at from public.payment_orders o join epoint_purchases p on p.order_id=o.id where p.id=$1',[ref]);
+  assert(row.payment_confirmed);assert.equal(row.checkout_snapshot.epointPayment.confirmedAt,new Date(row.paid_at).toISOString());
+  assert.match(orderPaymentView(row).confirmedAtBaku,/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}:\d{2}$/);
+  assert.equal(await paidCount(),before+1);assert.equal(await debitCount(),debits);
+ }
+ console.log('PASS: signed callback outage, merchant-ID recovery, duplicate confirmation, persisted Baku time');
  for(const method of ['birbank','apple-pay']){
   const sku='old-interrupted-'+method;
   f.catalog.products.push({id:sku,title:sku,active:true,plans:[{label:'Test',price:5.49}]});

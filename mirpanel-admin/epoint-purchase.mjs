@@ -38,8 +38,8 @@ export async function settlePurchase(c,result){
  const winner=balance||(await c.query('select p.order_id from mirpanel_community.epoint_purchases p join mirpanel_community.epoint_checkout_requests q on q.id=p.id where coalesce(q.attempt_family,q.id)=$1 and p.id<>$2 and p.paid_at is not null order by p.paid_at,p.id limit 1',[family,p.id])).rows[0];
  const state=winner?'awaiting_stock':p.reservation_released_at?'awaiting_stock':'queued';
  const fee=feeCents(Number(p.cents),p.fee_basis_points);
- await c.query('update mirpanel_community.epoint_purchases set transaction=$2,paid_at=clock_timestamp(),state=$3,fee_cents=$4 where id=$1',[p.id,result.transaction,state,fee]);
- await c.query("update public.payment_orders set payment_confirmed=$3,checkout_snapshot=jsonb_set(checkout_snapshot,'{epointPayment}',(checkout_snapshot->'epointPayment')||$2::jsonb) where id=$1",[p.order_id,JSON.stringify({state,providerStatus:'success',recoveryIssue:null,cancelled:false,feeCents:fee,feeSource:p.fee_source,feeBasisPoints:p.fee_basis_points,paid:true}),!balance]);
+ const {rows:[{paid_at:confirmedAt}]}=await c.query('update mirpanel_community.epoint_purchases set transaction=$2,paid_at=clock_timestamp(),state=$3,fee_cents=$4 where id=$1 returning paid_at',[p.id,result.transaction,state,fee]);
+ await c.query("update public.payment_orders set payment_confirmed=$3,checkout_snapshot=jsonb_set(checkout_snapshot,'{epointPayment}',(checkout_snapshot->'epointPayment')||$2::jsonb) where id=$1",[p.order_id,JSON.stringify({state,providerStatus:'success',recoveryIssue:null,cancelled:false,feeCents:fee,feeSource:p.fee_source,feeBasisPoints:p.fee_basis_points,paid:true,confirmedAt}),!balance]);
  await capturePaymentFee(c,p.id);
  if(!winner){
   const unused=(await c.query('select p.id,o.id order_id,o.reservation_id from mirpanel_community.epoint_purchases p join mirpanel_community.epoint_checkout_requests q on q.id=p.id join public.payment_orders o on o.id=p.order_id where coalesce(q.attempt_family,q.id)=$1 and p.id<>$2 and p.paid_at is null and p.reservation_released_at is null for update of p,o',[family,p.id])).rows;

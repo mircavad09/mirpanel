@@ -43,9 +43,11 @@ try{
  await fBuy(a,{...q,quantity:3});await fBuy(b,{...q,quantity:2});
  const lookup=async(e=email,options={})=>run({action:'preview',email:e,...options});
  const emptyEmail='empty-five@example.test';
- const emptySheet=[5,3,1,2,4].map((n,i)=>[i%2?'0':'',n+' 0012',emptyEmail,'',day(30),'']);
+ const emptySheet=[5,3,1,2,4].map((n,i)=>[i%2?'0':'',n+' 0012',emptyEmail,i?'':oldPassword,day(30),'']);
  const emptyRun=data=>netflixAccountRestock(pool,security,secret,'owner',{email:emptyEmail,...data},async()=>emptySheet);
  const emptyPreview=await emptyRun({action:'preview'});
+ assert.equal(emptyPreview.password,oldPassword);
+ assert.equal(emptyPreview.accountEndsOn,day(30));
  assert.equal(emptyPreview.completeNumbers,true);
  assert.deepEqual(emptyPreview.rooms.map(r=>r.number).sort(),[1,2,3,4,5]);
  assert(emptyPreview.rooms.every(r=>r.state==='ready'&&r.customer===null&&r.renewal===null));

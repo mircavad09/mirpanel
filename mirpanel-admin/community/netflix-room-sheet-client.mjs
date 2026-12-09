@@ -16,13 +16,14 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch){
   throw Error('ROOM_SHEET_CONFIG');
  const endpoint='https://sheets.googleapis.com/v4/spreadsheets/'+id;
  let token,validUntil=0;
- async function access(){
+ const deadline=signal=>signal?AbortSignal.any([signal,AbortSignal.timeout(10000)]):AbortSignal.timeout(10000);
+ async function access(signal){
   const now=Math.floor(Date.now()/1000);
   if(token&&now<validUntil)return token;
   const claims=b64({alg:'RS256',typ:'JWT'})+'.'+b64({iss:account.client_email,aud:tokenURL,iat:now,exp:now+300,
    scope:'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.metadata.readonly'});
   const signature=createSign('RSA-SHA256').update(claims).sign(account.private_key,'base64url');
-  const response=await http(tokenURL,{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),
+  const response=await http(tokenURL,{method:'POST',redirect:'error',signal:deadline(signal),
    body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion:claims+'.'+signature})});
   if(!response.ok){token=null;validUntil=0;throw Object.assign(Error('ROOM_SHEET_AUTH'),{sheetReason:response.status===429?'quota':response.status>=500?'connection':'auth'});}
   const data=await response.json();
@@ -30,12 +31,13 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch){
   if(!token)throw Error('ROOM_SHEET_AUTH');
   return token;
  }
- async function request(url,body){
-  const authorization='Bearer '+await access();
+ async function request(url,body,signal){
+  const authorization='Bearer '+await access(signal);
   // Keep automatic recovery below Google's per-user request quota. The DB
   // advisory lock serializes workers; test transports remain instantaneous.
   if(http===fetch){const wait=Math.max(0,lastRoomSheetRequest+1150-Date.now());if(wait)await new Promise(r=>setTimeout(r,wait));lastRoomSheetRequest=Date.now();}
-  const response=await http(url,{method:body?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(10000),
+  signal?.throwIfAborted();
+  const response=await http(url,{method:body?'POST':'GET',redirect:'error',signal:deadline(signal),
    headers:{Authorization:authorization,...(body?{'Content-Type':'application/json'}:{})},
    ...(body?{body:JSON.stringify(body)}:{})});
   if(!response.ok){
@@ -46,17 +48,17 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch){
   }
   return response.json();
  }
- async function stockDestination(){
+ async function stockDestination(signal){
   // Verify the destination before sending any account data. Reject shared drives,
   // groups, domains, public links and additional editors.
   const drive='https://www.googleapis.com/drive/v3/files/'+id;
-  const permissions=await request(drive+'/permissions?fields=nextPageToken,permissions(type,role,emailAddress,deleted)&pageSize=100');
+  const permissions=await request(drive+'/permissions?fields=nextPageToken,permissions(type,role,emailAddress,deleted)&pageSize=100',undefined,signal);
   const entries=permissions.permissions||[];
   if(permissions.nextPageToken||entries.length!==2||
      !entries.some(p=>p.type==='user'&&p.role==='owner'&&!p.deleted&&p.emailAddress?.toLowerCase()===ownerEmail.toLowerCase())||
      !entries.some(p=>p.type==='user'&&p.role==='writer'&&!p.deleted&&p.emailAddress===account.client_email))
    throw Error('ROOM_SHEET_ACCESS');
-  const metadata=await request(endpoint+'?fields=properties(title),sheets(properties(sheetId,title,gridProperties(columnCount,rowCount)),developerMetadata,conditionalFormats,basicFilter,filterViews,bandedRanges)');
+  const metadata=await request(endpoint+'?fields=properties(title),sheets(properties(sheetId,title,gridProperties(columnCount,rowCount)),developerMetadata,conditionalFormats,basicFilter,filterViews,bandedRanges)',undefined,signal);
   const stockSheets=metadata.sheets?.filter(sheet=>sheet.properties.title!==examplesTitle)??[];
   if(stockSheets.length!==1||metadata.sheets.length>2)throw Error('ROOM_SHEET_DESTINATION');
   const stockSheet=stockSheets[0];
@@ -94,10 +96,10 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch){
   return {updateCells:{start:{sheetId,rowIndex,columnIndex},
    rows:[{values:[{userEnteredValue:{stringValue}}]}],fields:'userEnteredValue'}};
  }
- async function readStockRows(sheetId,stockSheet,lastColumn){
+ async function readStockRows(sheetId,stockSheet,lastColumn,signal){
   const range="'"+stockSheet.properties.title.replaceAll("'","''")+"'!A1:"+lastColumn;
   const query=new URLSearchParams({ranges:range,fields:'sheets(properties(sheetId),data(startRow,startColumn,rowData(values(userEnteredValue,effectiveValue,formattedValue))))'});
-  const {sheets}=await request(endpoint+'?'+query);
+  const {sheets}=await request(endpoint+'?'+query,undefined,signal);
   const grid=sheets?.find(sheet=>sheet.properties.sheetId===sheetId)?.data?.[0];
   if(!grid||grid.startRow||grid.startColumn)throw Error('ROOM_SHEET_DESTINATION');
   return (grid.rowData||[]).map(({values=[]})=>Array.from({length:lastColumn.charCodeAt(0)-64},(_,i)=>
@@ -105,8 +107,9 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch){
  }
  return {
  async restockRows(){
-  const {metadata,sheetId,stockSheet}=await stockDestination();
-  const rows=await readStockRows(sheetId,stockSheet,'H');
+  const signal=AbortSignal.timeout(15000);
+  const {metadata,sheetId,stockSheet}=await stockDestination(signal);
+  const rows=await readStockRows(sheetId,stockSheet,'H',signal);
   if(metadata.properties?.title!==sheetTitle||JSON.stringify(rows[0]?.slice(0,6))!==JSON.stringify(sheetHeaders))
    throw Error('ROOM_SHEET_HEADERS');
   return rows.slice(1);

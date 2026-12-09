@@ -126,13 +126,14 @@ export function mountNetflixAccountRestock(row,{send,afterSave}){
   stockOptions.append(el('summary','Stok seçimləri'),field('Yeni stok tarixi',expiry),emptyLabel,recalc);
   if(!data.completeNumbers)stockOptions.open=true;
   actions.className='netflixRestockActions';actions.append(verifyLabel,renewLabel,stockOptions);
-  content.replaceChildren(heading,list,validation,actions);
+  const accountEnd=el('p','Hesabın bitmə tarixi: '+(data.accountEndsOn?data.accountEndsOn.split('-').reverse().join('.'):'Təsdiqlənməyib'));
+  content.replaceChildren(accountEnd,heading,list,validation,actions);
   status.textContent=data.password==null?'Saxlanmış hesab şifrəsi təsdiqlənmədi. Cari şifrəni daxil edin.':data.completeNumbers?'Mövcud hesab tapıldı. Təhvildən əvvəl aşağıdakı otaq bölgüsünü yoxlayın.':'Beş otağın 1–5 nömrəsini təsdiqləyib bölgünü yeniləyin.';
   update();
  }
  async function load(){
   delete row.saveNetflixAccount;
-  const turn=++revision;preview=null;content.replaceChildren();lookupFailed=false;
+  const turn=++revision;preview=null;lookupFailed=false;
   if(!email.value||!email.validity.valid){existing(false);status.textContent='';return;}
   existing(true);status.textContent='Netflix hesabı yoxlanılır…';
   try{
@@ -140,9 +141,9 @@ export function mountNetflixAccountRestock(row,{send,afterSave}){
    if(!row.isConnected||turn!==revision)return;
    existing(data.found===true);
    if(data.found){row.dataset.netflixAccount=data.accountId;draw(data);}
-   else{delete row.dataset.netflixAccount;status.textContent='Yeni Netflix hesabı — otaq məlumatını daxil edin.';}
+   else{content.replaceChildren();delete row.dataset.netflixAccount;status.textContent='Yeni Netflix hesabı — otaq məlumatını daxil edin.';}
    redrawGroup();
-  }catch(error){if(turn===revision&&row.isConnected){lookupFailed=true;status.textContent=error.message||'Hesab yoxlanılmadı.';}}
+  }catch(error){if(turn===revision&&row.isConnected){lookupFailed=true;status.textContent=error.name==='AbortError'?'Hesab yoxlaması vaxtında tamamlanmadı. Yenidən yoxlayın.':error.message||'Hesab yoxlanılmadı. Yenidən yoxlayın.';}}
  }
  email.addEventListener('input',()=>{
   if(saving)return;

@@ -82,8 +82,10 @@ export async function syncRoomSheetBatch(pool,security,target,client,cursor=null
     (select max(v.expires_on)::text from mirpanel_community.subscription_renewals v
       join public.payment_orders p on p.id=v.order_id
       join mirpanel_community.community_order_owners ow on ow.order_id=p.id and ow.user_id=v.user_id
-      where v.source_id::text=o.checkout_snapshot->'items'->d.line_index->>'restockHistoricalSourceId'
-       and v.user_id=l.user_id and p.payment_confirmed and p.status not in ('cancelled','canceled','expired','returned','refunded','failed','rejected')
+      where (v.source_id::text=o.checkout_snapshot->'items'->d.line_index->>'restockHistoricalSourceId'
+        or v.source_id=${legacy?'coalesce(r.delivery_id,a.id)':'r.delivery_id'}
+        or (p.id=d.order_id and v.line_index=d.line_index and p.checkout_snapshot->'items'->v.line_index->>'renewalRoomId'=r.id::text))
+       and v.user_id=${legacy?'coalesce(a.user_id,l.user_id)':'l.user_id'} and p.payment_confirmed and p.status not in ('cancelled','canceled','expired','returned','refunded','failed','rejected')
        and to_jsonb(p)->>'fulfillment_cancellation' is null) historical_paid_until,
     case when s.target=$1 then s.sent end sent,
     case when s.target=$1 then coalesce(s.failures,0) else 0 end failures,

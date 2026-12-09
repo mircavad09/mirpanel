@@ -19,8 +19,12 @@ export async function restockSheetRows({fresh=false}={}){
   pending=Promise.resolve().then(()=>{
    reader??=roomSheetClient(target,JSON.parse(process.env.NETFLIX_ROOM_SHEET_SERVICE_ACCOUNT||'{}'),process.env.NETFLIX_ROOM_SHEET_OWNER_EMAIL);
    return reader.restockRows();
-  }).then(rows=>{cached={rows,until:Date.now()+30_000};return rows;}).catch(()=>{
-   throw fail(503,'Netflix stok cədvəli yoxlanılmadı. Hesabı yenidən yoxlayın.');
+  }).then(rows=>{cached={rows,until:Date.now()+30_000};return rows;}).catch(error=>{
+   const reason=error.name==='TimeoutError'||error.name==='AbortError'?'Google Sheets vaxtında cavab vermədi':
+    ['ROOM_SHEET_ACCESS','ROOM_SHEET_CONFIG'].includes(error.message)||['permission','auth'].includes(error.sheetReason)?'Stok cədvəlinin giriş ayarları təsdiqlənmədi':
+    ['ROOM_SHEET_HEADERS','ROOM_SHEET_DESTINATION'].includes(error.message)||error.sheetReason==='destination'?'Stok cədvəli və ya sütunları uyğun deyil':
+    error.sheetReason==='quota'?'Google Sheets sorğu həddi dolub':'Netflix stok cədvəli yoxlanılmadı';
+   throw fail(503,reason+'. Hesabı yenidən yoxlayın.');
   }).finally(()=>{pending=null;});
  }
  return pending;
@@ -38,7 +42,8 @@ export function sheetRooms(rows,email){
    !fields?'PIN 4 rəqəm olmalıdır.':customer&&!/^\d{1,12}$/.test(customer)?'Müştəri ID-si dəqiqləşdirilməlidir.':null;
   const status=String(row[5]??'').trim(),blank=(!customer||customer==='0')&&(!status||/^(?:✕\s*)?Satılmayıb$/iu.test(status));
   return {number:Number(/^(?:(?:otaq|profil)\s+)?([1-5])$/iu.exec(name)?.[1])||i+1,row:[customer,fields?name+' · '+fields[2]:raw,row[2]],memberNumber:/^[1-9]\d{0,11}$/.test(customer)?customer:null,
-   name:name.length<=50?name:'',pin:fields?.[2]??'',issue,blank,stockEnd:sheetDate(row[4]),roomId:row[6],groupId:row[7]};
+   name:name.length<=50?name:'',pin:fields?.[2]??'',issue,blank,stockEnd:sheetDate(row[4]),
+   sheetPassword:typeof row[3]==='string'&&row[3].trim()&&row[3].length<=512&&!/[\r\n\0]/.test(row[3])?row[3]:null,roomId:row[6],groupId:row[7]};
  });
  for(const room of rooms)if(room.name&&rooms.some(other=>other!==room&&normalize(other.name)===normalize(room.name)))room.issue='Cədvəldə eyni adlı otaq təkrarlanır.';
  return rooms;
@@ -63,7 +68,7 @@ function savedIdentity(value){
   roomCode:value?.roomCode||value?.code_4||pick(/^(?:otaq\s+(?:kodu|pin)|pin)\s*[:：=]\s*(\d{4})$/iu)};
 }
 
-export async function historicalRestock(c,security,secret,email,key,rows){
+export async function historicalRestock(c,security,secret,email,key,rows,{lock=true}={}){
  const sheet=sheetRooms(rows,email);
  if(!sheet.length)return null;
  const accountId=stableId(secret,'netflix-sheet-account',email);
@@ -96,7 +101,7 @@ export async function historicalRestock(c,security,secret,email,key,rows){
   where n.member_number::text=any($1::text[]) and (o.payment_confirmed or o.status in ('approved','completed'))
   and o.status not in ('cancelled','rejected','expired','refunded','returned') and to_jsonb(o)->>'fulfillment_cancellation' is null
   and coalesce(o.checkout_snapshot->'items'->d.line_index->>'productId',o.product_id)='netflix'
-  order by d.id for share of o,d`,[members]):{rows:[]};
+  order by d.id ${lock?'for share of o,d':''}`,[members]):{rows:[]};
  const credentials=deliveries.flatMap(d=>{
   let saved;
   try{saved=JSON.parse(security.decryptSecret(d.message_cipher));}catch{return [];}
@@ -133,12 +138,12 @@ export async function historicalRestock(c,security,secret,email,key,rows){
    and coalesce(old.checkout_snapshot->'items'->0->>'productId',old.product_id)='netflix'
    and (jsonb_typeof(old.checkout_snapshot->'items') is distinct from 'array' or jsonb_array_length(old.checkout_snapshot->'items')=1)
    and not exists(select 1 from ${schema}customer_order_deliveries d where d.order_id=old.id)
-   and v.expires_on is null and renewal.status not in ('cancelled','canceled','rejected','expired','refunded','returned','failed')
+   and v.expires_on is null and renewal.payment_confirmed and renewal.status not in ('cancelled','canceled','rejected','expired','refunded','returned','failed')
    and to_jsonb(renewal)->>'fulfillment_cancellation' is null
    and line.item->>'productId'='netflix' and line.item->>'renewalKind'='existing'
    and line.item->>'renewalSourceId'=old.id::text and line.item->>'renewalOrderCode'=old.order_code::text
    and coalesce(line.item->>'renewalSourceLine','1')='1' and coalesce(line.item->>'renewalSourceUnit','1')='1'
-  order by old.id,renewal.id for share of old`,[members])).rows:[];
+  order by old.id,renewal.id ${lock?'for share of old':''}`,[members])).rows:[];
  const today=bakuDate();
  const states=sheet.map(row=>{
   const matches=row.issue?[]:credentials.filter(d=>d.member_number===row.memberNumber&&[d.saved,...d.renewedRooms].some(identity=>roomIdentityMatches(row.row,identity)));
@@ -171,5 +176,5 @@ export async function historicalRestock(c,security,secret,email,key,rows){
  const source=r=>r.delivery_id||r.source_order_id;
  const repeated=new Set(states.filter((r,i)=>source(r)&&states.some((other,j)=>i!==j&&source(r)===source(other))).map(source));
  for(const room of states)if(repeated.has(source(room)))room.blockedHistory='Eyni sifariş bir neçə otağa uyğun gəlir.';
- return {accountId,states};
+ return {accountId,states,sheet};
 }

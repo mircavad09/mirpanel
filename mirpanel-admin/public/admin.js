@@ -366,10 +366,11 @@ function selectedProduct() {
 
 async function api(path, options = {}) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), !options.method || options.method === "GET" ? 25000 : 120000);
+  const {timeoutMs,...requestOptions}=options;
+  const timer = setTimeout(() => controller.abort(), timeoutMs ?? (!options.method || options.method === "GET" ? 25000 : 120000));
   try {
   const response = await fetch(path, {
-    ...options,
+    ...requestOptions,
     signal: controller.signal,
     credentials: "same-origin",
     cache: "no-store",
