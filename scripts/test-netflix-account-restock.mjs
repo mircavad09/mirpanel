@@ -157,6 +157,7 @@ try{
  assert.ok(!guards.rooms.filter(r=>[1,3].includes(r.number)).some(r=>r.state==='ready'||r.state==='release'));
  assert.ok(!guards.rooms.filter(r=>[2,5].includes(r.number)).some(r=>r.state==='ready'||r.state==='release'));
 
+ const pendingStatus=(await pool.query('select status from payment_orders where id=$1',[renewals[2].orderId])).rows[0].status;
  await pool.query("update public.payment_orders set status='rejected' where id=$1",[renewals[2].orderId]);
  fixturePreview=await lookup(email.toUpperCase());assert.deepEqual(fixturePreview.rooms.map(r=>[r.number,r.state]).sort((a,b)=>a[0]-b[0]),[[1,'blocked'],[2,'renew'],[3,'release'],[4,'release'],[5,'renew']]);
  const command=await prove(run,{action:'confirm',email,accountId:fixturePreview.accountId,revision:fixturePreview.revision,requestId:id(),password,passwordVerified:true,renewalsApplied:true,releaseEmpty:true});
@@ -290,10 +291,35 @@ try{
  assert.equal((await pool.query('select count(*)::int n from customer_order_mail where order_id=any($1::uuid[]) and delivery_id is not null',[legacyRenewals.slice(0,2).map(r=>r.orderId)])).rows[0].n,2);
  const expiring=originals.get('1');
  await pool.query("update customer_order_deliveries set delivered_at=clock_timestamp()-interval '55 days' where id=$1",[expiring.delivery_id]);
+ // A historical order can still contain the only durable renewal reference.
+ const oldSnapshot=(await pool.query('select checkout_snapshot from payment_orders where id=$1',[renewals[2].orderId])).rows[0].checkout_snapshot;
+ await pool.query('update payment_orders set status=$3,checkout_snapshot=$2 where id=$1',
+  [renewals[2].orderId,{items:[{productId:'netflix',renewalKind:'existing',renewalSourceId:expiring.delivery_id}]},pendingStatus]);
+ await detachExpiredNetflixRooms(pool);
+ assert.equal((await roomStates(pool,{roomId:expiring.id}))[0].delivery_id,expiring.delivery_id);
+ await pool.query("update payment_orders set status='rejected',checkout_snapshot=$2 where id=$1",[renewals[2].orderId,oldSnapshot]);
+ await pool.query("update payment_orders set checkout_snapshot=jsonb_set(checkout_snapshot,'{items,0,renewalRoomId}',to_jsonb($2::text)) where id=$1",
+  [renewals[0].orderId,expiring.id]);
+ await detachExpiredNetflixRooms(pool);
+ assert.equal((await roomStates(pool,{roomId:expiring.id}))[0].delivery_id,expiring.delivery_id);
+ await pool.query("update payment_orders set checkout_snapshot=jsonb_set(checkout_snapshot,'{items,0,renewalRoomId}',to_jsonb($2::text)) where id=$1",
+  [renewals[0].orderId,originals.get('2').id]);
  assert.ok(await detachExpiredNetflixRooms(pool)>0);
  const [detached]=await roomStates(pool,{roomId:expiring.id});
  assert.equal(detached.delivery_id,null);assert.equal(detached.sellable,false);
  assert.equal((await pool.query('select 1 from customer_order_deliveries where id=$1',[expiring.delivery_id])).rowCount,1);
+ assert.equal((await pool.query("select 1 from netflix_room_assignment_history where room_id=$1 and actor='system:expired-netflix'",[expiring.id])).rowCount,1);
+ await detachExpiredNetflixRooms(pool);
+ assert.equal((await pool.query("select 1 from netflix_room_assignment_history where room_id=$1 and actor='system:expired-netflix'",[expiring.id])).rowCount,1);
+ const releaseEvent=(await pool.query("select id from netflix_room_assignment_history where room_id=$1 and actor='system:expired-netflix'",[expiring.id])).rows[0].id;
+ const cleanup={roomId:expiring.id,eventId:releaseEvent,previousMember:expiring.member_number,expiryCleanup:true,previousRoom:{email,roomName:'1',roomCode:'0012'}};
+ const target=['','1 · 0012',email,password,day(30),'',expiring.id,expiring.group_id];
+ const oldRow=[expiring.member_number,'1 · 0012',email,'synthetic-sheet-password','9 dekabr','✓ Satılıb',expiring.id,expiring.group_id];
+ assert.deepEqual(protectedRoomUpsert([sheetHeaders,oldRow],target,{release:cleanup}),
+  {rowIndex:1,values:['',...oldRow.slice(1,5),''],released:true});
+ assert.throws(()=>protectedRoomUpsert([sheetHeaders],target,{release:cleanup}),/ROOM_SHEET_MISSING/);
+ assert.throws(()=>protectedRoomUpsert([sheetHeaders,['99999',...oldRow.slice(1)]],target,{release:cleanup}),/ROOM_SHEET_OWNER_CONFLICT/);
+ console.log('PASS expiry: historical pending and paid renewal references protected; terminal attempt cleared once without opening stock');
  const release=(await lookup()).rooms.find(r=>r.id===expiring.id);
  assert.equal(release.state,'release');
  console.log('PASS Sheets history: labeled manual delivery and completed order without a delivery; two renewed, one mismatched room held, no duplicate delivery or notification');
