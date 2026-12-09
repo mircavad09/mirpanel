@@ -95,7 +95,12 @@ export function mountDesktopMenu(header,nav){
  panel.addEventListener('click',e=>{if(e.target.closest('a'))close();});
  document.addEventListener('pointerdown',e=>{if(!panel.hidden&&!panel.contains(e.target)&&!category.contains(e.target)&&!apps.contains(e.target))close();});
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden){e.preventDefault();close(panel.contains(document.activeElement)||pinned);}});
- const applyRoute=()=>{close();category.toggleAttribute('data-current-category',location.pathname===categoryPage||location.pathname.startsWith('/kateqoriya/'));};
+ let routeAddress=location.pathname+location.search;
+ const applyRoute=()=>{
+  const address=location.pathname+location.search;
+  if(address!==routeAddress){routeAddress=address;close();}
+  category.toggleAttribute('data-current-category',location.pathname===categoryPage||location.pathname.startsWith('/kateqoriya/'));
+ };
  window.addEventListener('mirpanel:route-leave',()=>close());window.addEventListener('mirpanel:route-change',applyRoute);
  applyRoute();
  support.onclick=()=>{close();const toggle=document.getElementById('aiSupportToggle');if(toggle?.getAttribute('aria-expanded')!=='true')toggle?.click();};

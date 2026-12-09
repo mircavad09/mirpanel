@@ -22,7 +22,7 @@ if(live){
  const r=await fetch(origin+'/kateqoriyalar');assert.equal(r.status,200);
  assert.match(await r.text(),/data-category-directory/);
  for(const file of ['desktop-category-menu.js','desktop-header.css','desktop-header.js']){
-  const r=await fetch(origin+'/'+file+'?v=category-directory-1');assert.equal(r.status,200,file);
+  const r=await fetch(origin+'/'+file+'?v=category-directory-2');assert.equal(r.status,200,file);
   assert.equal((await r.text()).replaceAll('\r\n','\n'),(await fs.readFile(file,'utf8')).replaceAll('\r\n','\n'),file);
  }
 }
@@ -77,6 +77,8 @@ for(const [engine,width] of [[chromium,1440],[chromium,1024],[chromium,820],[web
   assert(productsNav.y+productsNav.height<=productsHeader.y+productsHeader.height);
   assert.deepEqual(await underline(browse),['rgb(255, 210, 0)','2px','4px',true]);
   await category.click();await panel.locator('.desktop-category-item').first().waitFor();
+  await page.evaluate(()=>window.dispatchEvent(new Event('mirpanel:route-change')));
+  assert(await panel.isVisible());
   const catalog=await page.evaluate(()=>JSON.parse(document.querySelector('#catalogCartProducts').textContent));
   const items=await panel.locator('.desktop-category-item').evaluateAll(nodes=>nodes.map(n=>[n.getAttribute('href'),n.querySelector('.desktop-category-name').textContent,+n.querySelector('small').textContent]));
   const links=await page.locator('[data-catalog-category]').evaluateAll(nodes=>nodes.map(n=>[n.dataset.catalogCategory,n.getAttribute('href'),n.textContent.trim()]));
