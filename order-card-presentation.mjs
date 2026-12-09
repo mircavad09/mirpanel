@@ -16,5 +16,8 @@ export function orderPresentation(o,items){
   if(o.status==='renewal_waiting')return {state:'renewal_waiting',label:'Yenilənəcək',simple:false};
   const full=items.length>0&&items.every((x,i)=>Number(x.quantity)>0&&(o.deliveries||[]).filter(d=>d.line===i).reduce((n,d)=>n+Math.max(0,Number(d.quantity)||0),0)>=Number(x.quantity));
   if(o.cancellation?.lines?.some(x=>x.quantity>0)||o.refund?.cents>0)return {state:'partial',label:o.refund?.cents>0?'Qismən geri qaytarılıb':'Qismən təhvil · Ləğv edilmiş məhsul var'};
-  return {state:full?'completed':'preparing',label:full?'Tamamlanıb':'Hazırlanır',simple:true};
+  // The server's completion projection can be authoritative even when there
+  // are no saved credentials to render. An explicit partial state still wins.
+  const completed=o.fulfillmentStatus!=='partial'&&(full||o.fulfillmentStatus==='completed'||o.status==='completed');
+  return {state:completed?'completed':'preparing',label:completed?'Tamamlanıb':'Hazırlanır',simple:true};
  }
