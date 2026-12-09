@@ -13,28 +13,32 @@ const browser=await chromium.launch({headless:true,executablePath:'C:/Program Fi
 try{
  for(const width of [390,1360]){
   const page=await browser.newPage({viewport:{width,height:900}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  let savedPassword='Synthetic-saved';
+  await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.lastStockCopy=text;}}}));
   await page.route('**/api/admin/payment-ready-stock',async route=>{
    const input=route.request().method()==='POST'?route.request().postDataJSON():null;
    if(input?.netflixAccountRestock){
     const request=input.netflixAccountRestock;
+    if(request.action==='verifyPassword')return route.fulfill({json:{verified:true,passwordProof:'proof:'+request.password}});
     if(request.action==='confirm'){
-     assert.equal(request.password,'Synthetic-new');assert.deepEqual(request.rooms,{'room-1':{name:'Otaq 1',pin:'0007'}});
+     assert.equal(request.password,'Synthetic-new');assert.equal(request.passwordProof,'proof:Synthetic-new');assert.deepEqual(request.rooms,{'room-1':{name:'Otaq 1',pin:'0007'}});
+     savedPassword=request.password;
      return route.fulfill({json:{rooms:[{number:1,state:'ready'}],renewed:0,sellable:1}});
     }
     assert.equal(request.action,'preview');
     if(['incomplete@example.test','matched@example.test'].includes(request.email)){
      const incomplete=request.email.startsWith('incomplete');
-     return route.fulfill({json:{found:true,accountId:request.email,password:'Synthetic-saved',completeNumbers:true,revision:'test',
+     return route.fulfill({json:{found:true,accountId:request.email,password:savedPassword,completeNumbers:true,revision:'test',
       rooms:Array.from({length:5},(_,i)=>({id:'room-'+(i+1),number:i+1,name:incomplete&&!i?'':'Otaq '+(i+1),
-       pin:incomplete&&i===1?'':'0012',state:incomplete?'blocked':'ready',roomIssue:incomplete&&!i?'Otaq adı tapılmadı.':incomplete&&i===1?'PIN 4 rəqəm olmalıdır.':null}))}});
+       pin:incomplete&&i===1?'':'0012',stockEndsOn:'2027-01-08',state:incomplete?'blocked':'ready',roomIssue:incomplete&&!i?'Otaq adı tapılmadı.':incomplete&&i===1?'PIN 4 rəqəm olmalıdır.':null}))}});
     }
-    return route.fulfill({json:{found:false}});
+    return route.fulfill({json:{found:false,stockEndsOn:'2027-01-08'}});
    }
    if(input?.netflixRoomCards){
     assert.equal(input.netflixRoomCards.length,2);
     for(const [index,card] of input.netflixRoomCards.entries()){
      assert.equal(card.name,'Synthetic '+(index+1));assert.equal(card.pin,'0012');assert.equal(card.password,'Example.password!#');
-     assert.deepEqual(Object.keys(card).sort(),['email','name','password','pin','requestId']);
+     assert.deepEqual(Object.keys(card).sort(),['email','endsOn','name','password','pin','requestId']);
     }
     return route.fulfill({json:{added:2}});
    }
@@ -53,27 +57,35 @@ try{
   assert.equal(await first.locator('[data-room-number]').count(),5);
   assert.equal(await room(1).getByLabel('Otaq kodu (PIN)').inputValue(),'0012');
   assert.equal(await room(2).getByLabel('Otaq kodu (PIN)').inputValue(),'');
-  await room(1).getByLabel('Otaq adı').fill('Əllə daxil edilən otaq');
+  await room(1).getByText('Stok tarixi: 08.01.2027').waitFor();
   await submit.click();
-  await first.getByText(/Saxlamazdan əvvəl/).waitFor();
+  await first.getByText(/Cari şifrə üçün/).first().waitFor();
   await email.fill('matched@example.test');
   await room(1).getByText('Satışda').waitFor();
   assert.equal(await room(1).getByLabel('Otaq adı').inputValue(),'Otaq 1');
   const pin=room(1).getByLabel('Otaq kodu (PIN)');
   await pin.fill('012');
-  await first.getByLabel(/Yeni şifrənin Netflix-də/).check();
-  await submit.click();await first.getByText(/dörd rəqəmli PIN/).waitFor();
+  await first.getByRole('button',{name:'Təsdiq et',exact:true}).click();
+  await submit.click();await first.getByText(/PIN dörd rəqəm/).first().waitFor();
   await pin.fill('0007');await formPassword.fill('Synthetic-new');
+  assert.equal(await first.getByRole('button',{name:'Saxlanmış şifrəni kopyala'}).isDisabled(),true);
+  await first.getByRole('button',{name:'Təsdiq et',exact:true}).click();
+  await first.getByText('Təsdiqləndi',{exact:true}).waitFor();
   await submit.click();await first.getByText('Yekun stok nəticəsi').waitFor();
+  await first.getByRole('button',{name:'Hesabı yenidən yoxla'}).click();
+  await room(1).getByText('Satışda').waitFor();
+  assert.equal(await formPassword.inputValue(),'Synthetic-new');
+  await first.getByRole('button',{name:'Saxlanmış şifrəni kopyala'}).click();
+  assert.equal(await page.evaluate(()=>window.lastStockCopy),'Synthetic-new');
   await page.getByRole('button',{name:'+ Yeni hesab əlavə et',exact:true}).click();
   assert.deepEqual(await formCards.locator('header h4').allTextContents(),['Hesab 1','Hesab 2']);
   for(const [index,card] of (await formCards.all()).entries()){
    await card.getByLabel('Hesabın e-poçtu').fill('form@example.test');
-   assert.equal(await card.locator('input').count(),4);
    await card.getByLabel('Hesabın şifrəsi').fill('Example.password!#');
    await card.getByLabel('Otaq adı').fill('Synthetic '+(index+1));
    await card.getByLabel('Otaq kodu (PIN)').fill('0012');
    await card.getByText(/Yeni Netflix hesabı/).waitFor();
+   assert.equal(await card.getByLabel('Yeni stok tarixi').inputValue(),'2027-01-08');
   }
   await page.getByRole('button',{name:'Hesabları və təhvil ayarını saxla',exact:true}).click();
   await page.getByText('2 hazır hesab saxlanıldı.',{exact:true}).waitFor();

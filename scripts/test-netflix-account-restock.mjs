@@ -23,6 +23,7 @@ const f=await shopFixture({paymentConfig:config}),{pool,shop,id,catalog,db}=f,se
 const email='five-rooms@example.test',other='other-account@example.test',oldPassword='synthetic-original',password='synthetic-replacement';
 const historyEmail='historical-five@example.test';
 const day=n=>shiftCalendarDays(bakuDate(),n),run=input=>netflixAccountRestock(pool,security,secret,'owner',input);
+const prove=async(call,input)=>({...input,passwordProof:(await call({...input,action:'verifyPassword'})).passwordProof});
 const add=(email,names)=>saveNetflixRooms(pool,security,secret,'owner',{requestId:id(),email,password:oldPassword,endsOn:day(180),saleMode:'ready',rooms:names.map(name=>({name,pin:'0012'}))});
 let fixturePreview,fixtureResult,datePreview;
 assert.equal(netflixSheetStockDate('8 yanvar',bakuDate('2026-12-31T20:00:00Z')),'2027-01-08');
@@ -60,16 +61,19 @@ try{
  assert.equal(emptyPreview.completeNumbers,true);
  assert.deepEqual(emptyPreview.rooms.map(r=>r.number).sort(),[1,2,3,4,5]);
  assert(emptyPreview.rooms.every(r=>r.state==='ready'&&r.customer===null&&r.renewal===null));
- const emptyCommand={action:'confirm',accountId:emptyPreview.accountId,revision:emptyPreview.revision,requestId:id(),password,passwordVerified:true,stockEndsOn:emptyEnd};
+ const emptyCommand=await prove(emptyRun,{action:'confirm',accountId:emptyPreview.accountId,revision:emptyPreview.revision,requestId:id(),password,passwordVerified:true,stockEndsOn:emptyEnd});
+ await assert.rejects(emptyRun({...emptyCommand,passwordProof:null}),{status:400});
+ await assert.rejects(emptyRun({...emptyCommand,password:'changed-after-verification'}),{status:400});
  const emptyResult=await emptyRun(emptyCommand);
  assert.equal(emptyResult.sellable,5);assert.equal(emptyResult.renewed,0);assert.equal((await emptyRun(emptyCommand)).replayed,true);
  const savedRooms=await roomStates(pool,{groupId:emptyPreview.accountId});
  assert.equal(savedRooms.length,5);
  assert(savedRooms.every(r=>r.stock_end===emptyEnd&&r.group_end===emptyEnd));
  const manualDatePreview=await emptyRun({action:'preview',stockEndsOn:day(42)});
- await emptyRun({...emptyCommand,revision:manualDatePreview.revision,requestId:id(),stockEndsOn:day(42)});
+ await emptyRun(await prove(emptyRun,{...emptyCommand,revision:manualDatePreview.revision,requestId:id(),stockEndsOn:day(42)}));
  const reopened=await emptyRun({action:'preview'});
  assert.equal(reopened.stockEndsOn,day(42));assert.equal(reopened.stockDateSource,'manual');
+ assert.equal(reopened.password,password); // The sheet still contains the old synthetic value.
  assert((await roomStates(pool,{groupId:emptyPreview.accountId})).every(r=>r.stock_end===day(42)&&r.group_end===day(42)&&r.period===null));
  const dateConflict=await netflixAccountRestock(pool,security,secret,'owner',{action:'preview',email:emptyEmail},async()=>emptySheet.map((row,i)=>i?[...row]:row.map((v,j)=>j===4?day(55):v)));
  assert.match(dateConflict.stockDateIssue,/fərqli bitmə tarixləri/);
@@ -111,7 +115,7 @@ try{
 
  await pool.query("update public.payment_orders set status='rejected' where id=$1",[renewals[2].orderId]);
  fixturePreview=await lookup(email.toUpperCase());assert.deepEqual(fixturePreview.rooms.map(r=>[r.number,r.state]).sort((a,b)=>a[0]-b[0]),[[1,'blocked'],[2,'renew'],[3,'release'],[4,'release'],[5,'renew']]);
- const command={action:'confirm',email,accountId:fixturePreview.accountId,revision:fixturePreview.revision,requestId:id(),password,passwordVerified:true,renewalsApplied:true,releaseEmpty:true};
+ const command=await prove(run,{action:'confirm',email,accountId:fixturePreview.accountId,revision:fixturePreview.revision,requestId:id(),password,passwordVerified:true,renewalsApplied:true,releaseEmpty:true});
  await assert.rejects(run({...command,renewalsApplied:false}),{status:400});
  const conflict=await pool.connect();
  try{
@@ -218,8 +222,8 @@ try{
  fixturePreview=await previewHistory(mixed);
  assert.deepEqual(fixturePreview.rooms.map(r=>[r.number,r.state]),[[1,'release'],[2,'blocked'],[3,'renew'],[4,'renew'],[5,'release']]);
  assert.deepEqual(fixturePreview.rooms.filter(r=>r.state==='renew').map(r=>[r.number,r.customer.number,r.pin]),[[3,'1138','0012'],[4,'1175','0012']]);
- const historyCommand={...command,email:historyEmail,accountId:fixturePreview.accountId,revision:fixturePreview.revision,requestId:id(),stockEndsOn:day(30),
-  rooms:{[fixturePreview.rooms[4].id]:{name:'Yeni otaq',pin:'0408'}}};
+ const historyCommand=await prove(input=>useHistory(input,mixed),{...command,email:historyEmail,accountId:fixturePreview.accountId,revision:fixturePreview.revision,requestId:id(),stockEndsOn:day(30),
+  rooms:{[fixturePreview.rooms[4].id]:{name:'Yeni otaq',pin:'0408'}}});
  await assert.rejects(useHistory(historyCommand,inconsistent),{status:409});
  const double=await Promise.all([useHistory(historyCommand,mixed),useHistory(historyCommand,mixed)]);
  fixtureResult=double.find(r=>!r.replayed);
@@ -249,6 +253,22 @@ try{
  const release=(await lookup()).rooms.find(r=>r.id===expiring.id);
  assert.equal(release.state,'release');
  console.log('PASS Sheets history: labeled manual delivery and completed order without a delivery; two renewed, one mismatched room held, no duplicate delivery or notification');
+ const failingOrder=await renew('2',false,{roomName:'4',roomCode:'0012'});
+ const failurePlan=await lookup();
+ const failedCommand=await prove(run,{...command,revision:failurePlan.revision,requestId:id(),releaseEmpty:false});
+ const failedResult=await run(failedCommand);
+ assert.match(failedResult.rooms.find(r=>r.number===2).reason,/başqa otağa aiddir/);
+ assert.equal((await roomStates(pool,{roomId:originals.get('2').id}))[0].sellable,false);
+ assert.equal((await pool.query('select count(*)::int n from customer_order_deliveries where order_id=$1',[failingOrder.orderId])).rows[0].n,0);
+ const fixedCipher=security.encryptSecret(JSON.stringify({roomName:'Yeni profil',roomCode:'0412'}));
+ await pool.query("update public.payment_orders set checkout_snapshot=jsonb_set(checkout_snapshot,'{items,0,detailsCipher}',to_jsonb($2::text)) where id=$1",[failingOrder.orderId,fixedCipher]);
+ const retryPlan=await lookup();
+ const retryCommand=await prove(run,{...failedCommand,revision:retryPlan.revision,requestId:id()});
+ assert.equal((await run(retryCommand)).renewed,1);
+ assert.equal((await run(retryCommand)).replayed,true);
+ assert.equal((await pool.query('select count(*)::int n from customer_order_deliveries where order_id=$1',[failingOrder.orderId])).rows[0].n,1);
+ assert.equal((await roomStates(pool,{roomId:originals.get('2').id}))[0].sellable,false);
+ console.log('PASS failed renewal room withheld, retry completed once, and ready rooms remained independent');
 }finally{await f.close();}
 
 const dir=process.env.MIRPANEL_VISUAL_DIR;
@@ -261,7 +281,7 @@ if(dir){
    const page=await browser.newPage({viewport:{width,height:920}});
    await page.route(origin+'/**',async route=>{
     const url=new URL(route.request().url());
-    if(url.pathname==='/')return route.fulfill({contentType:'text/html; charset=utf-8',body:`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>body{background:#121416;color:#eee;font:14px system-ui;padding:12px;margin:0}main{max-width:900px;margin:auto}input,select,button{background:#222;color:#eee;border:1px solid #777;border-radius:5px;padding:5px;margin:3px}label{display:block;margin:8px 0}button.primary{background:#ffd300;color:#151515}</style><link rel="stylesheet" href="/ready-stock-admin.css"><main><h1>Netflix Şəxsi · Sınaq məlumatı</h1><section id="row"><label>E-poçt<input type="email" name="email"></label><label>Yeni şifrə<input type="password" name="password"></label><label>Otaq adı<input name="name"></label><label>PIN<input name="pin"></label></section><button id="save">Hesabları və təhvil ayarını saxla</button></main><script type="module">document.querySelector('#save').onclick=()=>document.querySelector('#row').saveNetflixAccount();import {mountNetflixAccountRestock} from '/netflix-account-restock.js';mountNetflixAccountRestock(document.querySelector('#row'),{send:async input=>{window.lastRestockRequest=input;if(input.action==='confirm')return ${JSON.stringify(fixtureResult)};const data=input.email===${JSON.stringify(historyEmail)}?${JSON.stringify(fixturePreview)}:${JSON.stringify(datePreview)};return input.stockEndsOn?{...data,stockEndsOn:input.stockEndsOn,accountEndsOn:input.stockEndsOn}:data;}});</script>`});
+    if(url.pathname==='/')return route.fulfill({contentType:'text/html; charset=utf-8',body:`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>body{background:#121416;color:#eee;font:14px system-ui;padding:12px;margin:0}main{max-width:900px;margin:auto}input,select,button{background:#222;color:#eee;border:1px solid #777;border-radius:5px;padding:5px;margin:3px}label{display:block;margin:8px 0}button.primary{background:#ffd300;color:#151515}</style><link rel="stylesheet" href="/ready-stock-admin.css"><main><h1>Netflix Şəxsi · Sınaq məlumatı</h1><section id="row"><label>E-poçt<input type="email" name="email"></label><label>Yeni şifrə<input type="password" name="password"></label><label>Otaq adı<input name="name"></label><label>PIN<input name="pin"></label></section><button id="save">Hesabları və təhvil ayarını saxla</button></main><script type="module">document.querySelector('#save').onclick=()=>document.querySelector('#row').saveNetflixAccount();import {mountNetflixAccountRestock} from '/netflix-account-restock.js';mountNetflixAccountRestock(document.querySelector('#row'),{send:async input=>{window.lastRestockRequest=input;if(input.action==='verifyPassword')return {verified:true,passwordProof:'test-proof'};if(input.action==='confirm')return ${JSON.stringify(fixtureResult)};const data=input.email===${JSON.stringify(historyEmail)}?${JSON.stringify(fixturePreview)}:${JSON.stringify(datePreview)};return input.stockEndsOn?{...data,stockEndsOn:input.stockEndsOn,accountEndsOn:input.stockEndsOn}:data;}});</script>`});
     return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':'text/javascript',body:await fs.readFile('mirpanel-admin/public'+url.pathname)});
    });
    await page.goto(origin);await page.getByRole('textbox',{name:'E-poçt'}).fill(historyEmail);await page.locator('.netflixRestockGrid').waitFor();
@@ -275,7 +295,14 @@ if(dir){
    assert(layout.every((r,i)=>r.left===layout[0].left&&(!i||r.top>layout[i-1].top)));
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
    await page.screenshot({path:path.join(dir,engine.name()+'-before.png'),fullPage:true,mask:[page.locator('.netflixRestockFields input[inputmode=numeric]'),page.locator('[name=password]'),page.locator('[name=email]')]});
-   await page.locator('[name=password]').fill(password);for(const name of [/Yeni şifrənin/,/göstərilən yeniləmələri/i,/Satışa açılacaq/])await page.getByRole('checkbox',{name}).check();
+   await page.getByRole('button',{name:'Təsdiq et',exact:true}).click();
+   await page.getByText('Təsdiqləndi',{exact:true}).waitFor();
+   await page.locator('[name=password]').fill(password);
+   await page.getByRole('button',{name:'Hesabları və təhvil ayarını saxla',exact:true}).click();
+   await page.getByText(/Cari şifrə üçün/).first().waitFor();
+   await page.getByRole('button',{name:'Təsdiq et',exact:true}).click();
+   await page.getByText('Təsdiqləndi',{exact:true}).waitFor();
+   for(const name of [/göstərilən yeniləmələri/i,/Satışa açılacaq/])await page.getByRole('checkbox',{name}).check();
    await page.getByRole('button',{name:'Hesabları və təhvil ayarını saxla',exact:true}).click();await page.getByRole('heading',{name:'Yekun stok nəticəsi'}).waitFor();
    await page.getByText(/2 sifariş təhvil verildi/).waitFor();
    await page.getByText(/1 otağın əlaqəsi dəqiqləşdirilməlidir/).waitFor();
@@ -289,7 +316,8 @@ if(dir){
     // Commit the date picker value (headless WebKit fill alone may not blur).
     await expiry.dispatchEvent('change');
    await page.waitForFunction(date=>window.lastRestockRequest?.stockEndsOn===date&&document.querySelector('.netflixRestockOptions input[type=date]')?.value===date,day(42));
-   await page.getByRole('checkbox',{name:/Yeni şifrənin/}).check();
+   await page.getByRole('button',{name:'Təsdiq et',exact:true}).click();
+   await page.getByText('Təsdiqləndi',{exact:true}).waitFor();
    await page.locator('#save').click();
    await page.waitForFunction(date=>window.lastRestockRequest?.action==='confirm'&&window.lastRestockRequest.stockEndsOn===date,day(42));
    console.log('PASS',engine.name(),width,'preview, masked PIN evidence, confirmed result');

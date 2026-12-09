@@ -17,6 +17,13 @@ const normalizedName=name=>name.trim().normalize('NFC').toLowerCase();
 const roomNumber=name=>Number(/^(?:(?:otaq|profil)\s+)?([1-5])$/iu.exec(name.trim())?.[1])||null;
 const date=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
 const sourceFor=r=>r.legacy_assignment_id||r.historical_source_id||r.delivery_id||r.source_order_id;
+const validPassword=p=>typeof p==='string'&&!!p.trim()&&p.length<=512&&!/[\r\n\0]/.test(p);
+const verification=(secret,actor,email,input,expires)=>hmac(secret,['netflix-password-verification',actor,email,input.accountId,input.revision,input.password,expires]);
+function verified(secret,actor,email,input){
+ const match=typeof input.passwordProof==='string'&&/^(\d{13})\.([\da-f]{64})$/.exec(input.passwordProof);
+ if(!match||Number(match[1])<=Date.now())return false;
+ return crypto.timingSafeEqual(Buffer.from(match[2],'hex'),Buffer.from(verification(secret,actor,email,input,Number(match[1])),'hex'));
+}
 
 const consensus=values=>{const distinct=new Set(values.filter(Boolean));return distinct.size===1?[...distinct][0]:null;};
 async function plan(c,security,secret,email,input,sheet,lock){
@@ -110,7 +117,7 @@ async function plan(c,security,secret,email,input,sheet,lock){
   const open=related.filter(a=>!(a.expires_on&&a.delivered));
   const roomEnd=stockEndsOn??(!stockDateIssue?r.stock_end||r.group_end:null);
   const future=roomEnd>r.today;
-  const info={id:r.id,groupId:r.group_id,number:numbers[r.id],name:r.room_name,pin:pinValid?pin.pin:'',roomIssue:r.roomIssue||(!pinValid?'PIN qeydi təsdiqlənmədi.':null),paidUntil:r.period?.expiresOn??null,orderCode:open.length===1?open[0].order_code:r.renewal_code||null,
+  const info={id:r.id,groupId:r.group_id,number:numbers[r.id],name:r.room_name,pin:pinValid?pin.pin:'',roomIssue:r.roomIssue||(!pinValid?'PIN qeydi təsdiqlənmədi.':null),stockEndsOn:date(roomEnd)?roomEnd:null,paidUntil:r.period?.expiresOn??null,orderCode:open.length===1?open[0].order_code:r.renewal_code||null,
    customer:r.member_number?{number:r.member_number,name:r.customer_name??null}:null};
   const validRenewal=a=>!!source&&!!r.user_id&&(!r.source_order_id||a.id===r.renewal_id)&&a.source_id===source&&a.user_id===r.user_id&&a.renewal_user===r.user_id&&
    (a.item.renewalRoomId===r.id||(!a.item.renewalRoomId&&String(a.item.renewalOrderCode)===r.order_code))&&
@@ -154,9 +161,9 @@ async function plan(c,security,secret,email,input,sheet,lock){
 
 export async function netflixAccountRestock(pool,security,secret,actor,input,readSheet=restockSheetRows){
  const email=emailKey(input?.email);
- if(!secret||!['preview','confirm'].includes(input?.action)||email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw fail(400,'Etibarlı Netflix hesab e-poçtu yazın.');
- const committing=input.action==='confirm';
- if(committing&&(!uuid(input.requestId)||!uuid(input.accountId)||typeof input.password!=='string'||!input.password.trim()||input.password.length>512||/[\r\n\0]/.test(input.password)||input.passwordVerified!==true))
+ if(!secret||!['preview','verifyPassword','confirm'].includes(input?.action)||email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw fail(400,'Etibarlı Netflix hesab e-poçtu yazın.');
+ const committing=input.action==='confirm',verifying=input.action==='verifyPassword';
+ if((committing||verifying)&&(!uuid(input.accountId)||!validPassword(input.password)||input.passwordVerified!==true||committing&&!uuid(input.requestId)))
   throw fail(400,'Yeni şifrənin Netflix-də işlədiyini təsdiqləyin.');
  const edits=input.rooms??{};
  if(!edits||typeof edits!=='object'||Array.isArray(edits)||Object.entries(edits).some(([id,r])=>!uuid(id)||typeof r?.name!=='string'||!r.name.trim()||r.name.trim().length>50||/[\x00-\x1f\x7f]/.test(r.name)||typeof r.pin!=='string'||!/^\d{4}$/.test(r.pin)))
@@ -185,9 +192,14 @@ export async function netflixAccountRestock(pool,security,secret,actor,input,rea
    }
   }
   const p=await plan(c,security,secret,email,input,sheet,committing);
-  if(!committing){await c.query('commit');return p.found?{found:true,accountId:p.accountId,rooms:p.rows,revision:p.revision,completeNumbers:p.completeNumbers,historical:!!p.historical,accountEndsOn:p.stockEndsOn,stockEndsOn:p.stockEndsOn> (p.states[0]?.today??bakuDate())?p.stockEndsOn:null,stockDateSource:p.stockDateSource,stockDateIssue:p.stockDateIssue,password:p.sheetPassword??p.accounts[0]?.password??
+  if(!committing&&!verifying){await c.query('commit');return p.found?{found:true,accountId:p.accountId,rooms:p.rows,revision:p.revision,completeNumbers:p.completeNumbers,historical:!!p.historical,accountEndsOn:p.stockEndsOn,stockEndsOn:p.stockEndsOn> (p.states[0]?.today??bakuDate())?p.stockEndsOn:null,stockDateSource:p.stockDateSource,stockDateIssue:p.stockDateIssue,password:p.accounts[0]?.password??p.sheetPassword??
     (()=>{const values=new Set(p.states.filter(r=>!r.blockedHistory).map(r=>r.saved?.password).filter(v=>typeof v==='string'&&v));return values.size===1?[...values][0]:null;})()}:p;}
   if(!p.found||p.accountId!==input.accountId||p.revision!==input.revision)throw fail(409,'Otaqların vəziyyəti dəyişib. Təsdiqdən əvvəl yenidən yoxlayın.');
+  if(verifying){
+   const expires=Date.now()+10*60_000;
+   await c.query('commit');return {verified:true,passwordProof:expires+'.'+verification(secret,actor,email,input,expires)};
+  }
+  if(!verified(secret,actor,email,input))throw fail(400,'Cari şifrə üçün “Təsdiq et” düyməsinə yenidən basın.');
   if(p.stockDateIssue)throw fail(400,p.stockDateIssue);
   if(!p.completeNumbers)throw fail(409,'Beş otağın 1–5 nömrəsini dəqiq təsdiqləyin.');
   if(p.rows.some(r=>r.state==='renew')&&input.renewalsApplied!==true)throw fail(400,'Yeniləmələrin Netflix-də faktiki icra olunduğunu təsdiqləyin.');
@@ -212,7 +224,7 @@ export async function netflixAccountRestock(pool,security,secret,actor,input,rea
     await c.query(`insert into ${S}netflix_room_units(id,group_id,account_key,room_name,room_key,pin_cipher,delivery_id,availability,stock_ends_on)
      values($1,$2,$3,$4,$5,$6,$7,$8,coalesce($9::date,public.payment_baku_date()))`,[r.id,p.accountId,key,old.room_name,normalizedName(old.room_name),
       security.encryptSecret(JSON.stringify({id:r.id,pin:old.sheetPin??r.pin})),old.delivery_id??null,
-      r.state==='ready'?'available':'review',p.stockEndsOn??old.stock_end??null]);
+      'review',p.stockEndsOn??old.stock_end??null]);
     delete heldHistory[r.id];
   }
   for(const [i,group] of p.groups.entries()){
@@ -222,10 +234,9 @@ export async function netflixAccountRestock(pool,security,secret,actor,input,rea
   const renewedOwners=new Set(p.rows.filter(r=>r.state==='renew').map(r=>p.states.find(x=>x.id===r.id).user_id));
   const activeRooms=p.states.filter(r=>r.active&&!r.blockedHistory&&!p.previous?.heldHistory?.[r.id]);
   const oldPassword=p.accounts[0]?.password;
-  await queueNetflixPasswordNotices(c,security,input.requestId,activeRooms,oldPassword,renewedOwners);
+  if(oldPassword!==input.password)await queueNetflixPasswordNotices(c,security,input.requestId,activeRooms,oldPassword,renewedOwners);
   const results=[];
-  for(const r of p.rows){
-   if(r.state==='renew'){
+  for(const r of p.rows.filter(r=>r.state==='renew')){
     await c.query('savepoint netflix_restock_room');
     try{
      const a=r.renewal,deliveryId=crypto.randomUUID(),source=p.states.find(x=>x.id===r.id);
@@ -246,9 +257,14 @@ export async function netflixAccountRestock(pool,security,secret,actor,input,rea
      await c.query('rollback to savepoint netflix_restock_room');await c.query('release savepoint netflix_restock_room');
      const held=p.states.find(x=>x.id===r.id);
      if(held.source_order_id){await c.query(`delete from ${S}netflix_room_units where id=$1 and delivery_id is null`,[r.id]);heldHistory[r.id]=error.message;}
+     else await c.query(`update ${S}netflix_room_units set availability='review' where id=$1`,[r.id]);
      results.push({id:r.id,number:r.number,state:'blocked',orderCode:r.renewal.orderCode,reason:error.message});continue;
     }
-   }
+  }
+  // Process all linked renewals before promoting any independent empty room.
+  for(const r of p.rows.filter(r=>r.state!=='renew')){
+   if(r.state==='blocked'&&r.orderCode)await c.query(
+    `update ${S}netflix_room_units set availability='review' where id=$1 and delivery_id is null and legacy_assignment_id is null`,[r.id]);
    if(edits[r.id]){
     const {name,pin}=edits[r.id];
     const old=p.states.find(x=>x.id===r.id),previousPin=old.sheetPin??JSON.parse(security.decryptSecret(old.pin_cipher)).pin;

@@ -150,6 +150,9 @@
 .netflixRestockRoom[data-room-state=renewed]>strong,.netflixRestockRoom[data-room-state=ready]>strong{color:#84e0a0}
 .netflixRestockRoom summary,.netflixRestockOptions summary{cursor:pointer;color:#c9d2db}
 .netflixRestockActions{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-block-start:8px}
+.netflixRestockActions .netflixRestockVerify{background:#fff;color:#111;border-color:#fff;min-height:36px}
+.netflixRestockActions .netflixRestockVerify:disabled{opacity:.65}
+.netflixRestockActions .netflixRestockVerify+span{margin-inline:8px}
 .netflixRestockOptions[open]{flex-basis:100%}
 @container (max-width:420px){.netflixRestockGrid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:520px){.netflixRestockGrid{grid-template-columns:minmax(0,1fr)}.netflixRestockRefresh{min-width:44px;min-height:44px}}

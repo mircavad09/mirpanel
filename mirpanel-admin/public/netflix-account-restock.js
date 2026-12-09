@@ -4,16 +4,19 @@ const field=(text,input)=>{const label=el('label',text);label.append(input);retu
 const checkbox=text=>{const input=el('input');input.type='checkbox';const label=field(' '+text,input);label.prepend(input);label.className='readyStockCheck';return [label,input];};
 const states={ready:'Satışda',sold:'Satılıb',renew:'Ödənilib · yeniləmə gözləyir',renewed:'Yenilənib',pending:'Bank təsdiqi gözlənilir',release:'Boşluq təsdiqi gözlənilir',stockDateRequired:'Stok tarixi tələb olunur',blocked:'Yoxlama tələb olunur'};
 const grouping=new WeakMap();
+const displayDate=value=>value?value.split('-').reverse().join('.'):'Təsdiqlənməyib';
 
 export function mountNetflixAccountRestock(row,{send,afterSave,initialDate=''}){
  const email=row.querySelector('[name=email]'),password=row.querySelector('[name=password]'),oldFields=[...row.querySelectorAll('[name=name],[name=pin]')].map(x=>x.closest('label'));
  row.dataset.netflixRestockRow='';password.type='text';
  const area=el('div'),status=el('p');area.dataset.netflixRestockControls='';status.setAttribute('role','status');area.append(status);
  const content=el('div'),lookup=button(''),toolbar=el('div');
+ const copy=button('Kopyala'),copyStatus=el('small');
+ copy.hidden=true;copy.setAttribute('aria-label','Saxlanmış şifrəni kopyala');copyStatus.setAttribute('role','status');
  lookup.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 7v5h-5M20 12a8 8 0 1 0-2.3 5.7"/></svg>';
  lookup.classList.add('netflixRestockRefresh');lookup.setAttribute('aria-label','Hesabı yenidən yoxla');lookup.title='Hesabı yenidən yoxla';
  lookup.hidden=!email.value||!email.validity.valid;
- toolbar.className='netflixRestockToolbar';toolbar.append(status,lookup);area.replaceChildren(toolbar,content);row.append(area);
+ toolbar.className='netflixRestockToolbar';toolbar.append(status,copy,copyStatus,lookup);area.replaceChildren(toolbar,content);row.append(area);
  const parent=row.parentElement;
  const redrawGroup=()=>{
   const shown=new Map();
@@ -32,12 +35,20 @@ export function mountNetflixAccountRestock(row,{send,afterSave,initialDate=''}){
  const note=el('p');note.hidden=true;area.append(note);grouping.set(row,{content,status,note});
  row.addEventListener('netflix-restock-remove',redrawGroup);
  const drafts=new Map();
- let revision=0,timer,requestId=null,preview=null,options={},saving=false,lookupFailed=false;
+ let revision=0,timer,requestId=null,preview=null,options={},saving=false,lookupFailed=false,savedPassword=null,passwordEdited=false;
+ const syncCopy=()=>{copy.hidden=savedPassword==null;copy.disabled=saving||password.value!==savedPassword;copy.title=copy.disabled?'Yeni şifrəni əvvəl saxlayın.':'';};
+ copy.onclick=async()=>{
+  if(savedPassword==null||password.value!==savedPassword||saving)return;
+  try{await navigator.clipboard.writeText(savedPassword);copyStatus.textContent='Şifrə kopyalandı.';}
+  catch{copyStatus.textContent='Kopyalama alınmadı. Saxlanmış şifrəni sahədən kopyalayın.';}
+ };
  const existing=value=>{row.dataset.existingNetflix=value?'true':'false';for(const label of oldFields){label.hidden=value;label.querySelector('input').disabled=value;}};
  const clear=()=>{drafts.clear();delete row.saveNetflixAccount;delete row.dataset.netflixAccount;content.replaceChildren();status.textContent='';preview=null;requestId=null;options={};lookupFailed=false;redrawGroup();};
  function draw(data){
   preview=data;requestId=crypto.randomUUID();
-  if(!password.value&&data.password)password.value=data.password;
+  savedPassword=data.password??null;
+  if(!passwordEdited)password.value=savedPassword??'';
+  syncCopy();
   const heading=el('h4','Otaq bölgüsü'),list=el('div');list.className='netflixRestockGrid';
   const inputs=new Map(),roomFields=new Map();
   for(const r of [...data.rooms].sort((a,b)=>(a.number??99)-(b.number??99))){
@@ -56,23 +67,26 @@ export function mountNetflixAccountRestock(row,{send,afterSave,initialDate=''}){
    name.value=draft?.name??r.name??'';name.maxLength=50;name.autocomplete='off';
    pin.value=draft?.pin??r.pin??'';pin.type='text';pin.maxLength=4;pin.inputMode='numeric';pin.autocomplete='off';pin.spellcheck=false;
    const editable=['ready','release'].includes(r.state)||r.empty===true;
-   name.readOnly=pin.readOnly=!editable&&!r.roomIssue;
+   name.readOnly=pin.readOnly=!editable;
    fields.append(field('Otaq adı',name),field('Otaq kodu (PIN)',pin));
    if(editable)roomFields.set(r.id,{name,pin,room:r});
    if(data.completeNumbers)head.replaceChildren(el('strong','Otaq '+r.number));
    card.append(head,fields);
+   card.append(el('small','Stok tarixi: '+displayDate(r.stockEndsOn)));
+   if(r.paidUntil)card.append(el('small','Ödənilmiş müddətin sonu: '+displayDate(r.paidUntil)));
    if(displayState!=='blocked'&&!(data.stockDateIssue&&displayState==='stockDateRequired'))card.append(el('strong',states[displayState]||''));
    if(r.customer?.number)card.append(el('small',[r.customer.name,'#'+r.customer.number].filter(Boolean).join(' · ')));
    if(r.renewal?.orderCode)card.append(el('small','Yeniləmə №'+r.renewal.orderCode));
    else if(r.orderCode)card.append(el('small','Sifariş №'+r.orderCode));
    if(r.roomIssue||['blocked','pending','release','stockDateRequired'].includes(displayState)&&!(data.stockDateIssue&&displayState==='stockDateRequired'))card.append(el('small',r.roomIssue||r.reason));
-   if(r.roomIssue&&!editable)card.append(el('small','Düzəliş bu sahədə qala bilər. Otaq əlaqəsi təsdiqlənənədək tətbiq edilmir.'));
    list.append(card);
   }
   const expiry=el('input');expiry.type='date';expiry.value=data.stockEndsOn||'';
   const recalc=button('Bölgünü yenilə');
-  let canSave=false;
-  const [verifyLabel,verify]=checkbox('Yeni şifrənin Netflix-də işlədiyini yoxladım.');
+  let canSave=false,proof=null,verifyTurn=0,verifying=false;
+  const verify=button('Təsdiq et'),verifyLabel=el('div'),verifyStatus=el('small');
+  verify.classList.add('netflixRestockVerify');verifyStatus.setAttribute('role','status');
+  verifyLabel.append(verify,el('span','Yeni şifrənin Netflix-də işlədiyini yoxladım'),verifyStatus);
   const [renewLabel,renew]=checkbox('Göstərilən yeniləmələri Netflix-də faktiki icra etdim.');
   const [emptyLabel,empty]=checkbox('Satışa açılacaq otaqları Netflix-də boşaltdım və köhnə girişi bağladım.');
   const renews=data.rooms.some(r=>r.state==='renew');renewLabel.hidden=!renews;
@@ -81,12 +95,32 @@ export function mountNetflixAccountRestock(row,{send,afterSave,initialDate=''}){
   const changed=()=>[...roomFields].filter(([,x])=>x.name.value!==x.room.name||x.pin.value!==x.room.pin);
   const validation=el('p');validation.setAttribute('role','status');
   const update=()=>{
-   const invalid=changed().find(([,x])=>!x.name.value.trim()||!/^\d{4}$/.test(x.pin.value)||x.room.state==='release'&&!empty.checked);
-   validation.textContent=invalid?'Otaq '+invalid[1].room.number+' · Otaq adı, dörd rəqəmli PIN və boşluq təsdiqini yoxlayın.':'';
+   const invalid=changed().map(([,x])=>!x.name.value.trim()?'Otaq '+x.room.number+' · Otağın adını yazın.':
+    !/^\d{4}$/.test(x.pin.value)?'Otaq '+x.room.number+' · PIN dörd rəqəm olmalıdır.':
+    x.room.state==='release'&&!empty.checked?'Otaq '+x.room.number+' · Boşaldıldığını təsdiqləyin.':null).find(Boolean);
+   const blocked=invalid||data.stockDateIssue||(!data.completeNumbers?'Otaqların 1–5 nömrəsini tamamlayın.':
+    dirty()?'Dəyişdirilmiş tarix və ya otaq düzülüşü yenidən yoxlanmalıdır.':!proof?'Cari şifrə üçün “Təsdiq et” düyməsinə basın.':
+    renews&&!renew.checked?'Ödənilmiş yeniləmələrin Netflix-də icra olunduğunu təsdiqləyin.':'');
+   validation.textContent=blocked||'';
    for(const {name,pin} of roomFields.values())name.disabled=pin.disabled=saving;
-   canSave=!saving&&!!preview&&data.completeNumbers&&!data.stockDateIssue&&!dirty()&&verify.checked&&(!renews||renew.checked)&&!!password.value.trim()&&!invalid;
+   verify.disabled=saving||verifying||!preview||!!proof||!password.value.trim()||dirty();
+   canSave=!saving&&!!preview&&!blocked;
+   syncCopy();
   };
-  password.oninput=update;verify.onchange=renew.onchange=empty.onchange=update;
+  password.oninput=()=>{passwordEdited=true;verifyTurn++;verifying=false;proof=null;verifyStatus.textContent='';copyStatus.textContent='';update();};
+  renew.onchange=empty.onchange=update;
+  verify.onclick=async()=>{
+   if(verify.disabled)return;
+   const turn=revision,attempt=++verifyTurn,candidate=password.value;
+   verifying=true;verifyStatus.textContent='Yoxlama qeyd olunur…';update();
+   try{
+    const result=await send({...options,...(expiry.value?{stockEndsOn:expiry.value}:{}),action:'verifyPassword',accountId:data.accountId,revision:data.revision,email:email.value,password:candidate,passwordVerified:true});
+    if(turn!==revision||attempt!==verifyTurn||candidate!==password.value||!row.isConnected)return;
+    if(!result.verified||!result.passwordProof)throw Error('Təsdiq qeydə alınmadı.');
+    proof=result.passwordProof;verifyStatus.textContent='Təsdiqləndi';
+   }catch(error){if(turn===revision&&attempt===verifyTurn)verifyStatus.textContent=error.message||'Təsdiq qeydə alınmadı.';}
+   finally{if(attempt===verifyTurn){verifying=false;update();}}
+  };
   for(const i of inputs.values())i.onchange=update;
   for(const card of list.children){
    const room=data.rooms.find(r=>r.id===card.dataset.roomId);
@@ -100,8 +134,8 @@ export function mountNetflixAccountRestock(row,{send,afterSave,initialDate=''}){
   expiry.onchange=recheck;
   async function save(){
    if(saving)return true;
-   update();if(!canSave){status.textContent='Saxlamazdan əvvəl şifrəni, yeniləmə təsdiqini və otaq bölgüsünü yoxlayın.';return true;}
-   const turn=revision;const payload={...options,...(expiry.value?{stockEndsOn:expiry.value}:{}),action:'confirm',email:email.value,accountId:data.accountId,revision:data.revision,requestId,password:password.value,passwordVerified:true,renewalsApplied:renew.checked,releaseEmpty:empty.checked,
+   update();if(!canSave){status.textContent=validation.textContent||'Hesabı yenidən yoxlayın.';return true;}
+   const turn=revision;const payload={...options,...(expiry.value?{stockEndsOn:expiry.value}:{}),action:'confirm',email:email.value,accountId:data.accountId,revision:data.revision,requestId,password:password.value,passwordVerified:true,passwordProof:proof,renewalsApplied:renew.checked,releaseEmpty:empty.checked,
     rooms:Object.fromEntries(changed().map(([id,x])=>[id,{name:x.name.value,pin:x.pin.value}]))};
    const locked=[email,password,lookup,recalc,verify,renew,empty,expiry,...inputs.values()];
    saving=true;for(const n of locked)n.disabled=true;status.textContent='Tətbiq edilir…';
@@ -109,7 +143,7 @@ export function mountNetflixAccountRestock(row,{send,afterSave,initialDate=''}){
    try{
     const result=await send(payload);
     if(!row.isConnected||turn!==revision)return;
-    password.value='';drafts.clear();preview=null;delete row.saveNetflixAccount;
+    savedPassword=payload.password;passwordEdited=false;drafts.clear();preview=null;delete row.saveNetflixAccount;
     const remaining=new Set(result.rooms.filter(r=>r.state!=='renewed'&&r.orderCode).map(r=>r.orderCode)).size;
     const unresolved=result.rooms.filter(r=>r.state==='blocked'&&!r.orderCode&&r.displayState==='blocked').length;
     status.textContent=result.renewed+' sifariş təhvil verildi · '+remaining+' müəyyən edilmiş sifariş qaldı · '+result.sellable+' otaq satışa hazırdır'+
@@ -118,7 +152,7 @@ export function mountNetflixAccountRestock(row,{send,afterSave,initialDate=''}){
     for(const r of result.rooms)list.append(el('li','Otaq '+r.number+(r.orderCode?' · Sifariş №'+r.orderCode:'')+' — '+
      (r.state==='renewed'?'Təhvil verildi':r.state==='ready'?'Satışa hazırdır':r.reason||states[r.displayState||r.state]||'Dəqiqləşdirilməlidir.')));
     content.replaceChildren(head,list);await afterSave?.(result);
-   }catch(error){status.textContent=error.message;if(error.status===409){preview=null;verify.checked=false;}}
+   }catch(error){status.textContent=error.message;if(error.status===409||error.status===400){proof=null;verifyStatus.textContent='';}if(error.status===409)preview=null;}
    finally{saving=false;for(const n of locked)n.disabled=false;update();}
    return true;
   }
@@ -132,7 +166,7 @@ export function mountNetflixAccountRestock(row,{send,afterSave,initialDate=''}){
   if(!data.completeNumbers)stockOptions.append(recalc);
   stockOptions.open=true;
   actions.className='netflixRestockActions';actions.append(verifyLabel,renewLabel,stockOptions);
-  const accountEnd=el('p','Hesabın bitmə tarixi: '+(data.accountEndsOn?data.accountEndsOn.split('-').reverse().join('.'):'Təsdiqlənməyib'));
+  const accountEnd=el('p','Hesabın bitmə tarixi: '+displayDate(data.accountEndsOn));
   content.replaceChildren(accountEnd,heading,list,validation,actions);
   status.textContent=data.password==null?'Saxlanmış hesab şifrəsi təsdiqlənmədi. Cari şifrəni daxil edin.':data.completeNumbers?'Mövcud hesab tapıldı. Təhvildən əvvəl aşağıdakı otaq bölgüsünü yoxlayın.':'Beş otağın 1–5 nömrəsini təsdiqləyib bölgünü yeniləyin.';
   update();
@@ -158,6 +192,8 @@ export function mountNetflixAccountRestock(row,{send,afterSave,initialDate=''}){
  }
  email.addEventListener('input',()=>{
   if(saving)return;
+  if(savedPassword!=null||row.dataset.netflixAccount)password.value='';
+  passwordEdited=false;savedPassword=null;copyStatus.textContent='';syncCopy();
   revision++;clearTimeout(timer);initialDate='';clear();lookup.hidden=!email.value||!email.validity.valid;existing(!lookup.hidden);
   timer=setTimeout(()=>void load(),220);
  });

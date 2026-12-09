@@ -1,5 +1,5 @@
 import {createStockBrowser} from './ready-stock-browser.js?v=stock-added-date-1';
-import {mountNetflixAccountRestock} from './netflix-account-restock.js?v=netflix-stock-date-1';
+import {mountNetflixAccountRestock} from './netflix-account-restock.js?v=netflix-stock-confirm-1';
 const mounts=new WeakMap();
 const endpoint='/api/admin/payment-ready-stock';
 const guideText='Girişdə çətinlik yaşayırsınızsa, zəhmət olmasa, Məlumat və təlimat keçidinə klikləyin.';
@@ -553,7 +553,7 @@ export function mountReadyStock(host,api){
   messageList.append(row);numberAccounts();controls();
   if(row.dataset.roomRequest)row.netflixRestock=mountNetflixAccountRestock(row,{
    initialDate:value.endsOn,
-   send:data=>api(endpoint,{method:'POST',...(data.action==='preview'?{timeoutMs:24000}:{}),body:JSON.stringify({netflixAccountRestock:data})}),
+   send:data=>api(endpoint,{method:'POST',...(data.action!=='confirm'?{timeoutMs:24000}:{}),body:JSON.stringify({netflixAccountRestock:data})}),
    afterSave:async()=>{const next=await api(endpoint);showRooms(next.netflixRooms,next.netflixSheetManual??[],true,next.netflixSheetQueue);const p=next.products.find(p=>p.id==='netflix');if(p){products=products.map(x=>x.id===p.id?p:x);renderCounts(selected().item);renderProducts();}}
   });
  }
