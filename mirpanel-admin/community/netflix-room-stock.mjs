@@ -117,6 +117,8 @@ async function insertRoomBatch(c,security,secret,actor,b){
   if(existing.fingerprint!==fingerprint)throw fail(409,'Bu sorğu fərqli məlumatla artıq istifadə olunub.');
   return {added:b.rooms.length,replayed:true};
  }
+ if(b.existingAccountGuard&&(await c.query(`select 1 from ${G} where account_key=$1 limit 1`,[accountKey])).rowCount)
+  throw fail(409,'Bu Netflix hesabı artıq mövcuddur. Otaqların önbaxışı ilə davam edin.');
  const startsOn=b.startsOn??bakuDate();
  if(b.endsOn!=='infinity'&&startsOn>=b.endsOn)throw fail(400,'Bitmə tarixi Bakı vaxtı ilə bu gündən sonra olmalıdır.');
  const inserted=await c.query(`insert into ${G}(id,fingerprint,account_key,account_cipher,starts_on,ends_on,created_by)
@@ -164,7 +166,7 @@ export async function saveNetflixRooms(pool,security,secret,actor,input){
 }
 export async function saveNetflixRoomCards(pool,security,secret,actor,cards){
  if(!Array.isArray(cards)||!cards.length||cards.length>20)throw fail(400,'1–20 otaq əlavə edin.');
- const requestIds=new Set();
+ const requestIds=new Set(),byEmail=new Map();
  const batches=cards.map(card=>{
   // The stock card has no account expiration input. Existing dated accounts
   // keep their dates, and the account date can still be managed separately.
@@ -172,9 +174,14 @@ export async function saveNetflixRoomCards(pool,security,secret,actor,cards){
    saleMode:'ready',rooms:[{name:card?.name,pin:card?.pin}]},{undated:true});
   if(requestIds.has(batch.requestId.toLowerCase()))throw fail(400,'Təkrar hesab kartı göndərilib.');
   requestIds.add(batch.requestId.toLowerCase());
-  return batch;
+  const key=batch.email.toLowerCase(),existing=byEmail.get(key);
+  if(existing){
+   if(existing.password!==batch.password||existing.rooms.some(r=>r.key===batch.rooms[0].key))throw fail(409,'Eyni Netflix hesabı üçün şifrə və otaq qeydləri ziddiyyətlidir.');
+   existing.rooms.push(...batch.rooms);return null;
+  }
+  batch.existingAccountGuard=true;byEmail.set(key,batch);return batch;
  });
- return saveRoomBatches(pool,security,secret,actor,batches);
+ return saveRoomBatches(pool,security,secret,actor,batches.filter(Boolean));
 }
 export async function deleteNetflixRoom(pool,actor,id){
  if(!roomId(id))throw fail(400,'Otaq sorğusu düzgün deyil.');

@@ -1,4 +1,5 @@
 import {createStockBrowser} from './ready-stock-browser.js?v=stock-added-date-1';
+import {mountNetflixAccountRestock} from './netflix-account-restock.js?v=1';
 const mounts=new WeakMap();
 const endpoint='/api/admin/payment-ready-stock';
 const guideText='Girişdə çətinlik yaşayırsınızsa, zəhmət olmasa, Məlumat və təlimat keçidinə klikləyin.';
@@ -510,7 +511,7 @@ export function mountReadyStock(host,api){
   product.disabled=locked||!loaded;plan.disabled=locked||!loaded;auto.disabled=locked||absent;
   allowWaiting.disabled=locked||absent;saveDelivery.disabled=locked||absent;
   sales.disabled=locked||absent;editSales.disabled=locked||absent;
-  for(const node of messageList.querySelectorAll('input,button'))node.disabled=locked||absent;
+  for(const node of messageList.querySelectorAll('input,button'))if(!node.closest('[data-netflix-restock-controls]'))node.disabled=locked||absent||node.closest('label[hidden]')!==null;
   template.disabled=locked||!selected().p;
   addGuide.disabled=template.disabled||template.value.trimEnd().split(/\r?\n/).at(-1)===guideText;
   saveMessage.disabled=busy||!selected().p||(pending&&pending.type!=='message')||(!pending&&template.value===selected().p?.message);
@@ -550,6 +551,10 @@ export function mountReadyStock(host,api){
    label.append(box);row.append(label);
   }
   messageList.append(row);numberAccounts();controls();
+  if(row.dataset.roomRequest)row.netflixRestock=mountNetflixAccountRestock(row,{
+   send:data=>api(endpoint,{method:'POST',body:JSON.stringify({netflixAccountRestock:data})}),
+   afterSave:async()=>{const next=await api(endpoint);showRooms(next.netflixRooms,next.netflixSheetManual??[],true,next.netflixSheetQueue);const p=next.products.find(p=>p.id==='netflix');if(p){products=products.map(x=>x.id===p.id?p:x);renderCounts(selected().item);renderProducts();}}
+  });
  }
  function fillPlans(wanted){
   plan.replaceChildren();for(const x of products.find(x=>x.id===product.value)?.plans||[])plan.add(new Option(x.title,String(x.index)));
@@ -630,6 +635,7 @@ export function mountReadyStock(host,api){
    }else{
     const values=accounts().filter(x=>x.email||x.password||x.name||x.pin);
     if(p.id==='netflix'){
+     if([...messageList.children].some(row=>row.netflixRestock?.()))return say('Mövcud Netflix hesabı üçün otaq bölgüsündəki təsdiq düyməsindən istifadə edin.',true);
      if(!values.length||values.some(x=>!x.email||!x.password.trim()||!x.name||!/^\d{4}$/.test(x.pin)))
       return say('Hər doldurulmuş kart üçün e-poçt, şifrə, otaq adı və dörd rəqəmli PIN yazın.',true);
      pending={type,data:{netflixRoomCards:values}};

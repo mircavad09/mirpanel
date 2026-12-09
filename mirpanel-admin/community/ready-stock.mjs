@@ -4,6 +4,7 @@ import {readyAccountList,manageReadyAccount,freeManagementClause} from './ready-
 import {retryRenewalSheet} from './netflix-renewal-sheet.mjs';
 import {sheetCustomerIdStates,retrySheetCustomerId,retrySheetRoom} from './netflix-sheet-customer-id.mjs';
 import {updateRoomPassword} from './netflix-room-password.mjs';
+import {netflixAccountRestock} from './netflix-account-restock.mjs';
 import {assignedStock} from './assigned-stock.mjs';
 import crypto from 'node:crypto';
 import {signature} from '../employee-security.mjs';
@@ -67,6 +68,7 @@ export async function readyStockView(pool,catalog,inventory,security){
  }catch(e){await c.query('rollback');throw e;}finally{c.release();}
 }
 export async function saveReadyStock(pool,security,secret,catalog,actor,input){
+ if(input?.netflixAccountRestock)return netflixAccountRestock(pool,security,secret,actor,input.netflixAccountRestock);
  if(input?.assignedStock)return assignedStock(pool,security,catalog,actor,input.assignedStock);
  if(input?.readyDeliverySettings)return saveReadyDeliverySettings(pool,catalog,actor,input.readyDeliverySettings);
  if(input?.accountManage)return manageReadyAccount(pool,security,catalog,actor,input.accountManage);

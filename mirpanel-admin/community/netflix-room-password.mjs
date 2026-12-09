@@ -104,8 +104,7 @@ export function projectRoomCredentials(security,row,value){
 export function roomPasswordMail(job,o,origin){
  const url=origin+'/profil?tab=sifarislerim&order='+encodeURIComponent(o.order_code);
  const title='Netflix giriş məlumatlarınız yeniləndi';
- const text='Cari giriş məlumatlarını MirPanel-də sifarişinizdən görə bilərsiniz.';
  return {user:{email:o.email},subject:'MirPanel — '+title,idempotencyKey:job.event_key,
-  textBody:text+'\n\nSifarişə bax: '+url,
-  htmlBody:'<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:24px"><h2>'+title+'</h2><p>'+text+'</p><a style="display:inline-block;padding:14px;background:#ffcc00;color:#0a0805;font-weight:bold" href="'+url+'">Sifarişə bax</a></div>'};
+  textBody:title+'\n\nSifarişə bax: '+url,
+  htmlBody:'<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:24px"><h2>'+title+'</h2><a style="display:inline-block;padding:14px;background:#ffcc00;color:#0a0805;font-weight:bold" href="'+url+'">Sifarişə bax</a></div>'};
 }
