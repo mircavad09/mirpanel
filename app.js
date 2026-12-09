@@ -837,7 +837,7 @@ const DATA = {
       "stock": null,
       "stockEnabled": true,
       "seller": "",
-      "bestSeller": true,
+      "bestSeller": false,
       "orderFlow": "direct_whatsapp",
       "formFields": [
         {
