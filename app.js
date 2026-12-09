@@ -439,7 +439,7 @@ const DATA = {
       "seoRelatedKeywords": " Netflix Premium Azərbaycan, Netflix hesabı, Netflix qiyməti",
       "seoKeywords": "Netflix almaq, Netflix Premium Azərbaycan, Netflix hesabı, Netflix qiyməti",
       "seoContent": "Netflix Şəxsi film və serial izləmək üçün ayrılan otaq/profil təklifidir. Bu məhsulu ümumi hesabdan fərqləndirən hissə sifarişinizə aid otaq və PIN məlumatıdır.",
-      "seoUpdatedAt": "2026-12-09T00:13:29.940Z",
+      "seoUpdatedAt": "2026-12-09T20:59:30.777Z",
       "seoIndex": true,
       "includeInSitemap": true,
       "seoOgTitle": "Netflix Şəxsi almaq | Qiymət və paketlər — MirPanel",
@@ -520,6 +520,7 @@ const DATA = {
           "stockSignature": "be6c1277e7e29010d7b003e0d41272847365ca1372ccc7791a6de60445bd05d4",
           "stockContract": "[null,3,null]",
           "id": "1",
+          "active": false,
           "stockIdentityId": null,
           "months": 3,
           "price": 16.49
@@ -528,6 +529,7 @@ const DATA = {
           "stockSignature": "6ba9a2b7ac0962c00573a86023d4eb50f8566376ac3bada7d5762216c6351acd",
           "stockContract": "[null,6,null]",
           "id": "2",
+          "active": false,
           "stockIdentityId": null,
           "months": 6,
           "price": 29.99
