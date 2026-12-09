@@ -14,7 +14,7 @@ export function mountProfile(app,verifiedState){
  style('/community-assets/community.css');
  style(profileCSS);
  style('/community-assets/profile.css?v=profile-visuals-20261207');
- style('/browser-orders.css?v=profile-visuals-20261207');
+ style('/browser-orders.css?v=saved-warranty-1');
  if(!app.querySelector('.account-panel'))app.innerHTML=profileShell(location.search);
  const el=(tag,attrs={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(attrs)){if(k.startsWith('on'))n.addEventListener(k.slice(2),v);else if(v!==undefined)n.setAttribute(k,String(v));}for(const c of children.flat())if(c!=null)n.append(c);return n;};
  const button=(text,fn,primary=false)=>el('button',{type:'button',class:primary?'primary':'',onclick:fn},text);
@@ -58,7 +58,7 @@ export function mountProfile(app,verifiedState){
  void initialOrdersRequest?.promise.catch(()=>{});
  const firstSession=verifiedState?.profile?Promise.resolve(verifiedState.profile):session();void firstSession.catch(()=>{});
  const bootOnce=async()=>{app.querySelector('[data-profile-retry]')?.remove();try{
-  const {renderAccountPanel}=await window.MirpanelRecovery.module('/community-assets/account-panel.js?v=profile-visuals-20261207',{signal});
+  const {renderAccountPanel}=await window.MirpanelRecovery.module('/community-assets/account-panel.js?v=saved-warranty-1',{signal});
   if(stopped||!app.isConnected)return;
   cleanup=renderAccountPanel({app,state,api,el,button,link,alert,avatars,money,firstSession,session,goLogin,initialOrdersRequest});
  }catch(error){

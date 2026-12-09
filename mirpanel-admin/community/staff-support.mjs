@@ -4,7 +4,8 @@ import {paid,deliveryLines,customerStatus} from './order-delivery.mjs';
 import {signature} from '../employee-security.mjs';
 import {planKey} from '../payment-profit.mjs';
 import {subscriptionPeriod,subscriptionReminderEntries} from './subscriptions.mjs';
-import {bakuDate,shiftCalendarDays,addCalendarMonthsMinusDay} from '../payment-order-lifecycle.mjs';
+import {bakuDate} from '../payment-order-lifecycle.mjs';
+import {orderWarrantyEnd} from '../order-warranty.mjs';
 import {warrantyText} from '../public/product-plan-utils.mjs';
 import {freeManagementClause} from './ready-stock-management.mjs';
 const S='mirpanel_community.',fail=(status,message)=>Object.assign(Error(message),{status});
@@ -17,13 +18,6 @@ export async function requireSupport(c,actor,permission='support'){
  // A row share lock serializes revocation with an in-flight replacement.
  const r=(await c.query(`select active,support,replacement,credentials,workspace from ${S}customer_read_staff where user_id=$1 for share`,[actor])).rows[0];
  if(!r?.active||r.workspace||!r.support||!r[permission])throw fail(403,'Bu əməliyyat üçün işçi icazəniz yoxdur və ya ləğv edilib.');return r;
-}
-function warrantyEnd(plan,start){
- const text=warrantyText(plan);if(!start||!text||text==='Zəmanətsiz')return null;
- const match=/^(\d+)\s*(gün|ay)\s*zəmanət/iu.exec(text);
- if(!match)return null;
- const count=Number(match[1]);if(!Number.isSafeInteger(count)||count<1||count>3650)return null;
- return match[2]==='gün'?shiftCalendarDays(start,count-1):addCalendarMonthsMinusDay(start,count);
 }
 function catalogMatch(catalog,unit){
  const product=catalog.products.find(p=>p.id===unit?.product_id);
@@ -40,7 +34,7 @@ async function eligibility(c,security,catalog,o,d,subscriptions){
  const unit=(await c.query(`select * from ${S}ready_stock_units where delivery_id=$1`,[d.id])).rows[0];
  const result={deliveryId:d.id,line:d.line_index,quantity:d.quantity,product:item?.title,package:item?.planName,deliveredAt:d.delivered_at,unitId:unit?.id||null,
   warranty:warrantyText({...saved,label:item?.planName}),serviceUntil:subscriptions.find(x=>x.id===d.id)?.expiresOn||null};
- result.warrantyUntil=warrantyEnd({...saved,label:item?.planName},bakuDate(d.delivered_at));
+ result.warrantyUntil=orderWarrantyEnd({...saved,label:item?.planName},d.delivered_at);
  const previous=(await c.query(`select id,state,completed_at,created_at from ${S}staff_replacements where delivery_id=$1`,[d.id])).rows[0];
  result.previous=previous||null;
  const {product,plan}=catalogMatch(catalog,unit);

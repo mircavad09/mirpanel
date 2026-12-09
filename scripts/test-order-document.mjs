@@ -6,6 +6,7 @@ import {onRequest as paymentProxy} from '../functions/api/payments/[[path]].js';
 process.env.MIRPANEL_CART_V2_TEST='1';const f=await shopFixture(),{pool,shop,id,catalog}=f,out=path.resolve('../../outputs/order-document-20261126');fs.mkdirSync(out,{recursive:true});
 try{
  await pool.query('update cart_v2_release set enabled=true');await pool.query("insert into wallet_accounts(user_id,cents) values('a',10000) on conflict(user_id) do update set cents=10000");
+ catalog.products[0].plans[0].regularPrice=6;
  catalog.products[0].plans[0].terms='Bu sınaq paketinin qəbul edilmiş şərtləridir. Ə, ə, Ğ, ğ, İ, ı, Ö, ö, Ş, ş, Ü, ü.';catalog.products[0].plans[0].warrantyDuration=28;catalog.products[0].plans[0].warrantyUnit='day';catalog.products[0].plans[0].warrantyMode='guaranteed';
  const owner='a'.repeat(64),policy=currentDocumentPolicy();
  const q=await shop.quote({user:'a'},[{productId:'ordinary',planIndex:0,quantity:3}],owner),item={productId:'ordinary',planIndex:0,quantity:3,termsVersion:q.items[0].termsVersion};
@@ -19,6 +20,22 @@ try{
  const api=createAccountOrders({resolve,security:{},store:{}}),data=await api.document({user:'a'},order.id);
  assert.equal(data.totalCents,1500);assert.equal(data.paymentMethod,'MirPanel balansı');assert.equal(data.lines[0].totalCents,1500);assert(data.historyAvailable);assert(!data.lines[0].startAt);assert(!JSON.stringify(data).includes('detailsCipher'));
  assert.equal(data.lines[0].warranty,'28 gün zəmanət');
+ assert.equal(order.checkout_snapshot.items[0].oldUnitCents,600);
+ assert.equal(order.checkout_snapshot.items[0].warrantyDuration,28);
+ await pool.query(f.db.read('mirpanel-admin/community/subscriptions-migration.sql'));
+ await pool.query(f.db.read('supabase/migrations/202611090911_fulfillment_cancellation.sql'));
+ const orderList=createAccountOrders({store:{},security:{},resolve:async()=>({
+  userId:'a',page:async()=>[(await pool.query('select * from public.payment_orders where id=$1',[order.id])).rows[0]],
+  deliveries:async()=>[{order_id:order.id,line_index:0,quantity:1,delivered_at:'2026-11-01T10:00:00Z'}],
+  catalog:async()=>catalog,deliveryDatabase:pool
+ })});
+ await pool.query("update public.payment_orders set checkout_snapshot=checkout_snapshot #- '{items,0,oldUnitCents}' where id=$1",[order.id]);
+ catalog.products[0].plans[0].regularPrice=80;
+ const [historicalLine]=(await orderList.list({})).orders[0].items;
+ assert.equal(historicalLine.oldUnitCents,600,'older cart uses saved shop_lines price');
+ assert.equal(historicalLine.unitCents,500);
+ assert.deepEqual(historicalLine.warranties,[{until:'2026-11-28',quantity:1}]);
+
  await assert.rejects(()=>api.document({user:'b'},order.id),e=>e.status===404);await assert.rejects(()=>createAccountOrders({resolve:async()=>null}).document({},order.id),e=>e.status===401);
  const http=await receiptFixture({createSystem:opts=>{opts.config.allowedOrigins.push('https://mirpanel.com');return createPaymentSystem({...opts,requireAuth:(req,res)=>{if(req.headers['x-synthetic-role'])return true;res.writeHead(401);res.end();return false;},readyStockAllowed:req=>req.headers['x-synthetic-role']==='admin',accountHistory:async req=>{const user=req.headers['x-synthetic-user']||(/mirpanel_owner.session_token=synthetic-a/.test(req.headers.cookie||'')?'a':null);return user?resolve({user}):null;}});}});
  http.store.getOrder=async key=>(await pool.query('select * from public.payment_orders where id=$1',[key])).rows[0];
