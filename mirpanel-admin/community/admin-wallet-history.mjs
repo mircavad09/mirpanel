@@ -1,7 +1,7 @@
 import {readPaymentHistoryItems} from '../customer-payment-history.mjs';
 import {paymentStatusLabel} from '../payment-status.mjs';
 
-const titles={topup_credit:'Balans artırıldı',purchase_debit:'Məhsul alındı',purchase_refund:'Geri ödəniş',admin_credit:'Balans düzəlişi',admin_debit:'Balans düzəlişi'};
+const titles={topup_credit:'Balans artırıldı',purchase_debit:'Məhsul alındı',purchase_refund:'Geri ödəniş',admin_credit:'Balans düzəlişi',admin_debit:'Admin balans düzəlişi'};
 const digital={'apple-pay':'Apple Pay','google-pay':'Google Pay',birbank:'Birbank',card:'Bank kartı',m10:'m10'};
 const dateKey=value=>value?new Date(Date.parse(value)+14400000).toISOString().slice(0,10):'';
 const fail=()=>Object.assign(Error('Əməliyyat filtri düzgün deyil.'),{status:400});

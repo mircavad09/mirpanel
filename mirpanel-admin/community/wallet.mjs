@@ -1,14 +1,22 @@
 const fail=(status,message)=>Object.assign(Error(message),{status});
 export async function debitWallet(pool,actor,b){
- if(!b||Object.keys(b).some(k=>!['userId','amount','requestId','confirmed','expectedCents'].includes(k))
-    ||typeof b.userId!=='string'||!b.userId||b.userId.length>128
-    ||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(b.requestId||'')
-    ||b.confirmed!==true||!Number.isSafeInteger(b.expectedCents)||b.expectedCents<0)
-   throw fail(400,'İstifadəçi, məbləğ və təsdiq tələb olunur.');
+ if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).some(k=>!['userId','amount','requestId','confirmed','expectedCents'].includes(k)))
+  throw fail(400,'Balansdan çıxma sorğusunun məlumatları düzgün deyil.');
+ if(typeof b.userId!=='string'||!b.userId.trim()||b.userId.length>128)
+  throw fail(400,'Balansdan çıxmaq üçün müştəri seçin.');
+ if(b.amount==null||b.amount==='')throw fail(400,'Balansdan çıxılacaq məbləği yazın.');
+ if(b.confirmed!==true)throw fail(400,'Balansdan çıxma əməliyyatını təsdiqləyin.');
+ if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(b.requestId||''))
+  throw fail(400,'Əməliyyat açarı düzgün deyil. Balans pəncərəsini yenidən açın.');
+ // Older admin pages sent the bigint amount from history as a JSON string.
+ const expectedCents=typeof b.expectedCents==='string'&&/^\d+$/.test(b.expectedCents)
+  ? Number(b.expectedCents):b.expectedCents;
+ if(!Number.isSafeInteger(expectedCents)||expectedCents<0)
+  throw fail(400,'Təsdiqlənmiş cari balans göstərilməyib. Balansı yeniləyin.');
  const cents=amountCents(typeof b.amount==='string'?b.amount.trim().replace(',','.'):b.amount);
  try{
   return (await pool.query('select mirpanel_community.wallet_debit($1,$2,$3,$4,$5,$6) entry',
-    [actor.id,b.userId,cents,'Admin tərəfindən balansdan çıxıldı',b.requestId,b.expectedCents])).rows[0].entry;
+    [actor.id,b.userId,cents,'Admin tərəfindən balansdan çıxıldı',b.requestId,expectedCents])).rows[0].entry;
  }catch(e){
   if(e.message?.includes('WALLET_OWNER_REQUIRED'))throw fail(403,'Yalnız təsdiqlənmiş sahib-admin üçün.');
   if(e.message?.includes('WALLET_INSUFFICIENT'))throw fail(409,'Balans kifayət etmir. Cari balansı yeniləyin.');

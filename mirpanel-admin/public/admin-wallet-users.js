@@ -5,6 +5,10 @@ import {renderControlsTab} from '/admin-user-controls.js?v=storefront-view-1';
 const ledgerDate=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const ledgerMoney=cents=>cents==null?'—':(Number(cents)/100).toFixed(2).replace('.',',')+' ₼';
 const pendingWallet=new Map();
+const balanceCents=value=>{
+ const cents=typeof value==='string'&&/^\d+$/.test(value)?Number(value):value;
+ return Number.isSafeInteger(cents)&&cents>=0?cents:null;
+};
 function walletCard(entry,memberNumber){
  const card=el('article'),top=el('div'),body=el('div'),value=el('div'),meta=el('div');
  const delta=entry.cents==null?null:Number(entry.cents),unit=entry.currency&&entry.currency!=='AZN'?entry.currency:'₼';
@@ -141,7 +145,10 @@ export async function mountUsers({root,call,alive,userFilter='all'}){
   const r=await read('/wallet?'+new URLSearchParams({userId:selected.user.id,page:historyPage,q:historyQ,view:historyView,kind:historyKind,from:historyFrom,to:historyTo}));
   if(!valid())return;
   const summary=el('div');summary.className='wu-balance';
-  summary.append(el('strong',money(r.cents)),button('Balansı idarə et',safe(()=>manage(r.cents,r.debitAvailable))));
+  const cents=balanceCents(r.cents);
+  const manageButton=button('Balansı idarə et',safe(()=>manage(cents,r.debitAvailable)));
+  manageButton.disabled=cents===null;
+  summary.append(el('strong',cents===null?'Balans məlum deyil':money(cents)),manageButton);
   const search=el('input'),from=el('input'),to=el('input'),filter=el('select'),tools=el('form',null,'wu-history-filters');
   search.placeholder='Əməliyyat və ya səbəb axtar';search.setAttribute('aria-label',search.placeholder);search.value=historyQ;
   from.type=to.type='date';from.setAttribute('aria-label','Başlanğıc tarix');to.setAttribute('aria-label','Son tarix');from.value=historyFrom;to.value=historyTo;
@@ -188,19 +195,29 @@ export async function mountUsers({root,call,alive,userFilter='all'}){
     else{submit.textContent='Eyni əməliyyatı təkrar yoxla';error.append(' Eyni əməliyyat açarı saxlanılıb.');}
     return;
    }finally{busy=false;submit.disabled=false;}
-   savePending(null);dialog.close();if(valid()){await safe(history)();await load();}
+   savePending(null);dialog.close();
+   if(valid()&&selected?.user.id===user.id){
+    if(op.kind==='debit'){historyPage=1;historyView='history';historyKind='all';historyQ=historyFrom=historyTo='';}
+    await safe(history)();
+    await load();
+   }
   });
   function preview(value,retry=false){
-   op=value;amount.value=value.payload.amount;amount.readOnly=true;actions.hidden=true;confirm.hidden=false;
-   const debit=value.kind==='debit',before=value.before,delta=Math.round(Number(value.payload.amount)*100);
-   submit.textContent=retry?'Eyni əməliyyatı təkrar yoxla':debit?'Təsdiqlə və çıx':'Təsdiqlə və əlavə et';
+   const debit=value.kind==='debit',before=balanceCents(value.before),delta=Math.round(Number(value.payload.amount)*100);
+   if(before===null||!Number.isSafeInteger(delta)||delta<=0)return;
+   op={...value,before,payload:{...value.payload,...(debit?{expectedCents:before}:{})}};
+   amount.value=op.payload.amount;amount.readOnly=true;actions.hidden=true;confirm.hidden=false;
+   submit.textContent=retry?'Eyni əməliyyatı təkrar yoxla':debit?'Balansdan çıx':'Təsdiqlə və əlavə et';
    submit.classList.toggle('wu-danger',debit);submit.classList.toggle('wu-primary',!debit);
    description.textContent=(debit?'Çıxılacaq: ':'Əlavə olunacaq: ')+ledgerMoney(delta)+' · '+ledgerMoney(before)+(debit?' − ':' + ')+ledgerMoney(delta)+' = '+ledgerMoney(before+(debit?-delta:delta));
   }
   function prepare(kind){
    const raw=amount.value.trim();
-   const value=/^\d{1,7}(?:[.,]\d{1,2})?$/.test(raw)?Math.round(Number(raw.replace(',','.'))*100):0;
+   const validAmount=/^\d{1,7}(?:[.,]\d{1,2})?$/.test(raw);
+   const [whole,fraction='']=raw.split(/[.,]/);
+   const value=validAmount?Number(whole)*100+Number(fraction.padEnd(2,'0')):0;
    error.textContent='';
+   if(!raw){error.textContent='Məbləği yazın.';amount.focus();return;}
    if(value<=0||value>100000000){error.textContent='0-dan böyük, ən çox 1 000 000 ₼ və iki qəpik rəqəmli məbləğ yazın.';amount.focus();return;}
    if(kind==='debit'&&value>cents){error.textContent='Balans kifayət etmir. Cari balans: '+ledgerMoney(cents)+'.';amount.focus();return;}
    preview({kind,before:cents,payload:{userId:user.id,amount:(value/100).toFixed(2),requestId:crypto.randomUUID(),confirmed:true,...(kind==='debit'?{expectedCents:cents}:{})}});
@@ -215,7 +232,7 @@ export async function mountUsers({root,call,alive,userFilter='all'}){
   dialog.append(close,el('h2','Balansı idarə et'),who,el('small','Cari balans'),el('strong',money(cents)),field,actions,error,confirm);
   try{
    const stored=pendingWallet.get(storageKey)||JSON.parse(sessionStorage.getItem(storageKey)||'null');
-   if(stored?.payload?.userId===user.id&&['credit','debit'].includes(stored.kind)){
+   if(stored?.payload?.userId===user.id&&['credit','debit'].includes(stored.kind)&&balanceCents(stored.before)!==null){
     preview(stored,true);error.textContent='Əvvəlki əməliyyatın nəticəsi yoxlanılmayıb. Eyni sorğu ilə yoxlayın.';
    }
   }catch{}
