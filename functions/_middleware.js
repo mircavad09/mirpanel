@@ -290,7 +290,7 @@ function storefrontViewHTML(html){
   const script='<script charset="utf-8" src="/storefront-view.js?v=tab-1"></script>';
   html=html.replace(/(profile-entry\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=terminal-history-1');
   html=html.replace(/((?:cart-store|cart-ready)\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=storefront-view-1');
-  html=html.replace(/(shop-ui\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=balance-device-1');
+  html=html.replace(/(shop-ui\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=terminal-history-1');
   html=html.replace(/(page-navigation\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=balance-device-1');
   if(html.includes(script))return html;
   return /<head(?:\s[^>]*)?>/i.test(html)?html.replace(/<head(?:\s[^>]*)?>/i,tag=>tag+script):html.replace(/<html(?:\s[^>]*)?>/i,tag=>tag+script);
