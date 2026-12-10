@@ -499,10 +499,10 @@ export function mountReadyStock(host,api){
  function renderSavedAccounts(){updateStockBrowser();}
 
  const selected=()=>{const p=products.find(x=>x.id===product.value);return {p,item:p?.plans.find(x=>String(x.index)===plan.value)};};
- const accounts=()=>[...messageList.children].map(row=>{
+ const accounts=(draft=false)=>[...messageList.children].map(row=>{
   const value=name=>row.querySelector('[name='+name+']')?.value??'';
   const account={email:value('email').trim(),password:row.dataset.existingNetflix==='true'?'':value('password')};
-  if(row.dataset.roomRequest)return {...account,requestId:row.dataset.roomRequest,name:value('name').trim(),pin:value('pin').trim()};
+  if(row.dataset.roomRequest)return {...account,requestId:row.dataset.roomRequest,name:value('name').trim(),pin:value('pin').trim(),...(row.querySelector('[name=confirmedEmpty]')?.checked?{confirmedEmpty:true}:{}),...(draft&&row.netflixBlocked?{blocked:row.netflixBlocked}:{})};
   return account;
  });
  const say=(text,error=false)=>{report.textContent=text;report.dataset.error=String(error);};
@@ -557,6 +557,16 @@ export function mountReadyStock(host,api){
    hint.textContent='Satışda olan boş otağın məlumatını burada yeniləyə və həmin hesaba yeni boş otaq əlavə edə bilərsiniz.';
    lookup.type='button';lookup.className='btn';lookup.textContent='Mövcud hesabı aç';
    manual.append(hint,lookup);row.append(manual);
+   if(value.blocked){
+    row.netflixBlocked=value.blocked;
+    const reason=document.createElement('p');reason.setAttribute('role','status');reason.className='warningBox';reason.textContent=value.blocked.reason;manual.append(reason);
+    const clear=()=>{delete row.netflixBlocked;reason.remove();manual.querySelector('[name=confirmedEmpty]')?.closest('label')?.remove();};
+    for(const input of [email,row.querySelector('[name=name]')])input.addEventListener('input',clear,{once:true});
+    if(value.blocked.canRelease){
+     const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.name='confirmedEmpty';
+     label.append(check,' Otağı Netflix-də boşaltdım və əvvəlki girişi bağladım.');manual.append(label);
+    }
+   }
    lookup.onclick=()=>{
     if(!email.value||!email.reportValidity()){email.focus();return;}
     manual.remove();
@@ -578,7 +588,7 @@ export function mountReadyStock(host,api){
    if(template.value!==saved)messageDrafts.set(activeProduct,template.value);
    else messageDrafts.delete(activeProduct);
   }
-  if(activeDraft)drafts.set(activeDraft.key,{accounts:accounts(),allowWaiting:allowWaiting.checked,auto:activeDraft.originalAuto===auto.checked?undefined:auto.checked});
+  if(activeDraft)drafts.set(activeDraft.key,{accounts:accounts(true),allowWaiting:allowWaiting.checked,auto:activeDraft.originalAuto===auto.checked?undefined:auto.checked});
  }
  function setEditor(open){editor.hidden=!open;editSales.setAttribute('aria-expanded',String(open));}
  function renderSwitch(){const badge=q('[data-auto]');badge.textContent=auto.checked?'Aktiv':'Bağlı';badge.dataset.active=String(auto.checked);}
@@ -671,7 +681,15 @@ export function mountReadyStock(host,api){
   busy=true;controls();say('Saxlanılır…');
   try{
    const result=await api(endpoint+(type==='accounts'?'':'/'+type),{method:'POST',body:JSON.stringify(pending.data)});
-   pending=null;if(type==='accounts'){drafts.delete(activeDraft?.key);activeDraft=null;messageList.replaceChildren();addAccount();}
+   const submitted=pending.data.netflixRoomCards;
+   pending=null;if(type==='accounts'){
+    drafts.delete(activeDraft?.key);messageList.replaceChildren();
+    for(const row of submitted??[]){
+     const blocked=result.blocked?.find(r=>r.email===row.email.toLowerCase()&&r.roomKey===row.name.normalize('NFC').toLowerCase());
+     if(blocked)addAccount({...row,requestId:undefined,blocked});
+    }
+    if(!messageList.children.length)addAccount();
+   }
    if(type==='message'){p.message=result.message;messageDrafts.delete(p.id);template.value=result.message;}
    const fulfillment=result.fulfillment;
    const notice=fulfillment?.orders?' '+fulfillment.orders+' sifarişə '+fulfillment.units+' hesab təhvil verildi.':fulfillment?.pending?' Gözləyən sifarişlərin təhvili arxa planda yenidən yoxlanacaq.':'';
@@ -686,7 +704,9 @@ export function mountReadyStock(host,api){
      const notes=[];
      if(result.added)notes.push(result.added+' otaq stoka əlavə edildi.');
      if(result.updated)notes.push(result.updated+' otağın məlumatı yeniləndi.');
+     if(result.released)notes.push(result.released+' otaq satışa qaytarıldı.');
      if(result.unchanged)notes.push('Eyni məlumatlar artıq stokdadır.');
+     if(result.blocked?.length)notes.push(result.blocked.length+' otaq saxlanmadı. Səbəbi otağın yanında göstərilib.');
      say(notes.join(' ')+notice);
      return;
     }

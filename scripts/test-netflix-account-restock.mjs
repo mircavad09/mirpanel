@@ -195,7 +195,7 @@ try{
  assert.equal(security.decryptSecret((await pool.query('select account_cipher from netflix_room_groups where id=$1',[otherPreview.accountId])).rows[0].account_cipher).includes(password),false);
  assert.equal((await pool.query('select count(*)::int n from public.payment_orders')).rows[0].n,beforeOrderCount);
  assert.equal((await pool.query('select count(*)::int n from wallet_ledger')).rows[0].n,beforeLedger);
- await assert.rejects(saveNetflixRoomCards(pool,security,secret,'owner',[{requestId:id(),email,password,name:'Yeni profil',pin:'0012'}]),{status:409});
+ assert.equal((await saveNetflixRoomCards(pool,security,secret,'owner',[{requestId:id(),email,password,name:'Yeni profil',pin:'0012'}])).blocked.length,1);
  const freshCard={requestId:id(),email:'new-stock@example.test',password:'Example.password!#',name:'Yeni otaq',pin:'0012'};
  assert.deepEqual(await lookup(freshCard.email),{found:false,stockEndsOn:day(30),stockDateSource:'suggested'});
  assert.equal((await saveNetflixRoomCards(pool,security,secret,'owner',[freshCard])).added,1);

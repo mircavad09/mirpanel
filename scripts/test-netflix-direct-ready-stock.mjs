@@ -64,7 +64,7 @@ try{
  const online=createShop({context:async r=>({pool,user:r.user}),catalog:async()=>catalog,snapshot:()=>f.rpc('inventory_snapshot'),store,config:paymentConfig,epointTransport:provider});
  const quote=await online.quote(buyer,[item],owner);
  const opened=await online.startProductPayment(buyer,owner,{items:[{...item,termsVersion:quote.items[0].termsVersion}],requestId:id(),epointMethod:'card',consentAccepted:true,expectedTotalCents:quote.totalCents});
- await assert.rejects(saveAgain({password:newPassword,pin:'0056'}),{status:409});
+ assert.match((await saveAgain({password:newPassword,pin:'0056'})).blocked[0].reason,/rezervdədir/);
  const {rows:[purchase]}=await pool.query('select order_id from epoint_purchases where id=$1',[opened.id]);
  const deliveredCount=async()=> (await deliveryRecords(pool,[purchase.order_id])).length;
  assert.equal(await deliveredCount(),0,'opening the bank page must not deliver');
@@ -87,14 +87,34 @@ try{
  assert.match(JSON.stringify(credentials),/sheet-off@example\.test/);
  assert.equal((await pool.query('select delivery_id from netflix_room_units where id=$1',[empty.id])).rows[0].delivery_id,order.deliveries[0].id);
  await assert.rejects(customerOrders.codes({user:'b'},order.deliveries[0].id),{status:404});
- await assert.rejects(saveAgain({password:newPassword,pin:'0056'}),{status:409});
- const addedWhileAssigned=await saveAgain({password:newPassword,name:'Third room'});
- assert.equal(addedWhileAssigned.added,1);
+ const cards=[direct.name,'2','3','4','5'].map(name=>({...direct,requestId:id(),name,password:newPassword,pin:'0056'}));
+ const saveBatch=cards=>saveReadyStock(pool,security,paymentConfig.tokenSecret,catalog,'admin',{netflixRoomCards:cards});
+ const addedWhileAssigned=await saveBatch(cards);
+ assert.equal(addedWhileAssigned.added,4);
+ assert.equal(addedWhileAssigned.netflixBatch.sellable,4);
+ assert.match(addedWhileAssigned.blocked[0].reason,/müddəti davam edir/);
+ assert.equal((await saveBatch(cards)).replayed,true);
+ const retry=await saveBatch(cards.map(card=>({...card,requestId:id()})));
+ assert.equal(retry.unchanged,4);assert.equal(retry.added,0);
  assert.equal((await pool.query('select delivery_id from netflix_room_units where id=$1',[empty.id])).rows[0].delivery_id,order.deliveries[0].id);
- assert.equal((await pool.query('select count(*)::int n from netflix_room_units where group_id=$1',[direct.requestId])).rows[0].n,3);
+ assert.equal((await pool.query('select count(*)::int n from netflix_room_units where group_id=$1',[direct.requestId])).rows[0].n,6);
  const delivered=(await deliveryRecords(pool,[purchase.order_id]))[0];
  const subscription=(await online.subscriptions(buyer)).subscriptions.find(s=>s.id===delivered.id);
  assert.ok(subscription,'delivery creates a subscription for its owner');
  assert.equal(subscription.expiresOn,addCalendarMonthsMinusDay(bakuDate(new Date(delivered.delivered_at)),1));
+ await pool.query("update payment_orders set service_expires_on=public.payment_baku_date()-1 where id=$1",[purchase.order_id]);
+ await pool.query(`insert into subscription_renewals(checkout_id,source_id,user_id,order_id,line_index,base_expires_on,period_unit,period_count)
+  values($1,$2,'a',$3,0,public.payment_baku_date()-1,'months',1)`,[opened.id,delivered.id,purchase.order_id]);
+ const pendingRenewal=await saveAgain({password:newPassword,pin:'0056',confirmedEmpty:true});
+ assert.match(pendingRenewal.blocked[0].reason,/açıq yeniləmə və ya ödəniş/);
+ assert.equal(pendingRenewal.released,0);
+ await pool.query('delete from subscription_renewals where checkout_id=$1 and source_id=$2',[opened.id,delivered.id]);
+ const releaseCheck=await saveAgain({password:newPassword,pin:'0056'});
+ assert.equal(releaseCheck.blocked[0].canRelease,true);
+ const release=await saveAgain({password:newPassword,pin:'0056',confirmedEmpty:true});
+ assert.equal(release.released,1);assert.equal(release.netflixBatch.sellable,1);
+ assert.equal((await pool.query('select delivery_id from netflix_room_units where id=$1',[empty.id])).rows[0].delivery_id,null);
+ assert.equal((await pool.query('select count(*)::int n from netflix_room_assignment_history where room_id=$1 and delivery_id=$2',[empty.id,delivered.id])).rows[0].n,1);
+ console.log('PASS: 4 of 5 rooms saved, active room and reservation protected, replay safe, expired room released only with confirmation');
  console.log('PASS: signed Epoint fixture delivers the same room once to the matching customer order with Sheets disabled; no manual confirmation or real charge');
 }finally{await f.close();}
