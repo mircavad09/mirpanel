@@ -8,7 +8,17 @@ import {captureOrderConsent,currentDocumentPolicy} from './order-document.mjs';
 import {ensureBalanceNumbers} from './balance-operation-numbers.mjs';
 import {topupConfirmation} from './topup-confirmation.mjs';
 import {adminTopupReport} from './admin-topup-report.mjs';
-import {ensureEpointPurchases,recordPurchaseStatus} from './epoint-purchase.mjs';
+import {ensureEpointPurchases,recordPurchaseStatus,closeReturnedPurchase} from './epoint-purchase.mjs';
+// The customer is on the cart: every unpaid bank attempt in this checkout scope
+// is checked with Epoint once and closed unless it is a confirmed success.
+async function closeOpenCartAttempts(pool,user,separateFrom,send){
+ if(!(await pool.query("select to_regclass('mirpanel_community.epoint_purchases') p,to_regclass('mirpanel_community.epoint_checkout_requests') q")).rows[0].q)return;
+ const open=(await pool.query(`select q.id from mirpanel_community.epoint_checkout_requests q join mirpanel_community.epoint_purchases p on p.id=q.id
+  join mirpanel_community.shop_checkouts g on g.id=q.id where q.user_id=$1 and q.purpose='purchase' and p.paid_at is null
+  and q.result_status not in ('success','failed','error','returned') and not q.recovery_hold and not (q.state='declined' and q.candidate_transaction is null)
+  and (g.input->>'separateFrom') is not distinct from $2::text and q.created_at>now()-interval '2 days' order by q.created_at limit 10`,[user,separateFrom??null])).rows;
+ for(const {id} of open)await closeReturnedPurchase(pool,user,id,send?{send}:{}).catch(e=>console.error('Payment attempt close',e.code||'CLOSE_FAILED'));
+}
 import {epointPurchaseMethods,startEpointCheckout,readEpointCheckout,readEpointPayment,requireResolvedEpoint,ensureEpointCheckout} from './epoint-checkout.mjs';
 import {birbankQRRedirect} from './epoint-opening.mjs';
 import {bankAttempts,bankAttemptTerminal,previousPaymentPending,walletWinner,recentWalletWinner} from './payment-return-family.mjs';
@@ -238,6 +248,8 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
   const attemptItems=xs=>JSON.stringify(xs.map(x=>[x.productId,x.planIndex,x.quantity,x.detailsTag||(x.details?crypto.createHmac('sha256',config.tokenSecret).update(JSON.stringify(x.details)).digest('hex'):null),x.termsVersion||null,x.draftId||null,x.lineId||null]));
   const separateFrom=await separateOrderSource(pool,user,owner,b.separateFrom,managedCustomer);
   b={...b,separateFrom};
+  // A new attempt never waits on an old one: close it first (success wins).
+  await closeOpenCartAttempts(pool,user,separateFrom,epointTransport);
   if(b.previousPayment){
    if(!uuid(b.previousPayment))throw fail(400,'Əvvəlki ödəniş istinadı düzgün deyil.');
    const prior=(await pool.query("select input from mirpanel_community.shop_checkouts where id=$1 and user_id=$2 and mode='epoint' and (not $3 or owner_hash=$4)",[b.previousPayment,user,Boolean(managedCustomer),owner])).rows[0];
@@ -426,6 +438,7 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
  async quote(req,items,owner=null,giftRecipient=null,tokenQuantity=null){const {pool,user}=await account(req,{verified:false});await ready(pool);const tokenItem=cartInput(items).some(x=>x.productId===TOKEN_PRODUCT);if(tokenItem){validateTokenCount(tokenQuantity);if(giftRecipient||items.length!==1||items[0].quantity!==1||items[0].draftId||items[0].details)throw fail(400,'Token alışı ayrıca aparılmalıdır.');}else if(tokenQuantity!==null)throw fail(400,'Token məhsulunu seçin.');if(giftRecipient){await ensureInfluencers(pool);await influencerRecipient(pool,giftRecipient,{donor:user});if(cartInput(items).length!==1||items[0].quantity!==1||items[0].draftId||items[0].details)throw fail(400,'Bir hədiyyə paketi seçin.');}const [result,balanceCents]=await Promise.all([quote(pool,items,user,false,owner,giftRecipient,tokenQuantity),user?displayBalance(pool,user):null]);return{...result,items:result.items.map(({panelService,...item})=>item),documentPolicyVersion:currentDocumentPolicy().version,checkoutConsentVersion,...(tokenQuantity?{tokenCount:tokenQuantity}:{}),balanceCents,...(user&&balanceCents===null?{balanceUnavailable:true}:{}),...(giftRecipient||tokenQuantity?{buyerKey:user?crypto.createHmac('sha256',config.tokenSecret).update('gift-buyer:'+user).digest('hex'):null}:{})};},
  async checkout(req,owner,b){const {pool,user,managedCustomer,delegation}=await account(req);if(b.mode==='epoint'&&(!(config.epointProductPaymentsEnabled??(process.env.EPOINT_PRODUCT_PURCHASES_ENABLED==='true'))||!epointPurchaseMethods(process.env)[b.epointMethod]))throw fail(503,'Bu elektron alış üsulu aktiv deyil.');if(b.mode==='epoint')await ensureEpointPurchases(pool);if(config.productCardPaymentsPaused&&b.mode==='card')throw productCardPaymentUnavailable();if(b.previousPayment&&!uuid(b.previousPayment))throw fail(400,'Əvvəlki ödəniş istinadı düzgün deyil.');await ready(pool);if(b.consentAccepted!==true)throw fail(400,'Sifariş şərtlərini qəbul edin.');if(b.checkoutConsentVersion!==undefined&&(b.checkoutConsentVersion!==checkoutConsentVersion||b.documentPolicyVersion!==currentDocumentPolicy().version))throw fail(409,'Razılıq mətni dəyişib. Səhifəni yeniləyib şərtləri yenidən qəbul edin.');if(!uuid(b.requestId)||!['card','wallet','epoint'].includes(b.mode)||b.mode==='card'&&!uuid(b.methodId))throw fail(400,'Ödəniş seçimi düzgün deyil.');if(b.mode==='wallet'&&!user)throw fail(401,'Balansla ödəniş üçün daxil olun.');const giftRecipient=b.giftRecipient??null;if(giftRecipient){await ensureInfluencers(pool);if(b.mode!=='wallet'||!Number.isSafeInteger(b.expectedTotalCents))throw fail(400,'Hədiyyənin məbləğini təsdiqləyin.');owner=crypto.createHmac('sha256',config.tokenSecret).update('influencer-gift:'+user).digest('hex');}const separateFrom=await separateOrderSource(pool,user,owner,b.separateFrom,managedCustomer);const requested=cartInput(b.items),tokenQuantity=requested.some(x=>x.productId===TOKEN_PRODUCT)?validateTokenCount(b.tokenCount):null;if(tokenQuantity){if(giftRecipient||requested.length!==1||requested[0].quantity!==1||requested[0].draftId||requested[0].details||b.mode!=='wallet'||!Number.isSafeInteger(b.expectedTotalCents))throw fail(400,'Token alışını və məbləğini təsdiqləyin.');await ensureTokens(pool);owner=crypto.createHmac('sha256',config.tokenSecret).update('token-purchase:'+user).digest('hex');}else if(b.tokenCount!=null)throw fail(400,'Token məhsulunu seçin.');if(giftRecipient&&(requested.length!==1||requested[0].quantity!==1||requested[0].draftId||requested[0].details))throw fail(400,'Bir hədiyyə paketi seçin.');if(separateFrom&&(giftRecipient||tokenQuantity||b.mode==='card'))throw fail(400,'Bu sifariş ayrıca alış üçün uyğun deyil.');const input={...(separateFrom?{separateFrom}:{}),...(b.previousPayment?{previousPayment:b.previousPayment}:{}),items:requested.map(({details,...x})=>({...x,...(details?{detailsTag:crypto.createHmac('sha256',config.tokenSecret).update(JSON.stringify(details)).digest('hex')}:{} )})),mode:b.mode,methodId:b.mode==='epoint'?externalMethod[b.epointMethod].id:b.mode==='wallet'?BALANCE_METHOD:b.methodId,...(b.mode==='epoint'?{epointMethod:b.epointMethod}:{}),...(giftRecipient?{giftRecipient}:{}),...(tokenQuantity?{tokenCount:tokenQuantity}:{})};
  if(b.mode==='wallet'&&!giftRecipient&&!tokenQuantity){
+  await closeOpenCartAttempts(pool,user,separateFrom,epointTransport);
   const attempts=await bankAttempts(pool,user,input.items,b.previousPayment,separateFrom);
   for(const attempt of attempts)if(!attempt.paid_at&&!attempt.bank_request_id){
    // The provider call can start only after its request row is claimed.
@@ -505,6 +518,8 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
     next_check_at=least(next_check_at,clock_timestamp())
     where id=$1 and user_id=$2 and purpose='purchase' and result_status='new'
       and (cart_return_check_until is null or $3 and cart_return_check_until<clock_timestamp()-interval '15 seconds') and not recovery_hold`,[id,user,force]);
+   // Back on the cart: confirm with Epoint now and close anything unpaid.
+   await closeOpenCartAttempts(pool,user,g.input.separateFrom??null,epointTransport);
   }
   const checkFailed=!observe&&await reconcileEpoint(pool,id,{user,interactive:force||automatic,automatic:force||automatic,...(epointTransport?{send:epointTransport}:{})}).then(()=>false,()=>true);
   let payment=await readEpointCheckout(pool,user,id);
