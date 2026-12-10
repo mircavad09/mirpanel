@@ -4,6 +4,13 @@ export function isBirbankRedirect(url){
  return url.protocol==='https:'&&!url.port&&!url.username&&!url.password&&(
   url.hostname==='epoint.az'&&url.pathname==='/wallet/pay-with-wallet/bir_bank'||url.hostname==='app.birbank.az');
 }
+export function birbankQRRedirect(value){
+ try{
+  const url=new URL(value);
+  if(url.hostname!=='epoint.az'||url.pathname!=='/wallet/pay-with-wallet/bir_bank'||url.hash)return null;
+  return inspectWalletOpening({transaction:'checked',redirect_url:url.href},{requireBirbank:true}).ready?url.href:null;
+ }catch{return null;}
+}
 export function inspectWalletOpening(answer,{requireBirbank=false}={}){
  const transaction=ref(answer?.transaction)?answer.transaction:null;
  const trace=ref(answer?.trace_id)?answer.trace_id:null;

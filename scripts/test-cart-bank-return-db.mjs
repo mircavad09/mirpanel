@@ -57,15 +57,26 @@ try{
   const item={productId,planIndex:0,quantity:1},q=await shop.quote(req,[item],owner);
   const data={items:[{...item,termsVersion:q.items[0].termsVersion}],consentAccepted:true,expectedTotalCents:500,checkoutConsentVersion,documentPolicyVersion:q.documentPolicyVersion};
   const attempt=await shop.startProductPayment(req,owner,{...data,requestId:id(),epointMethod:method});
+  if(method==='birbank'){
+   assert.equal(attempt.providerRedirect,'https://epoint.az/wallet/pay-with-wallet/bir_bank');
+   const repeat=await shop.startProductPayment(req,owner,{...data,requestId:id(),epointMethod:method});
+   assert.equal(repeat.id,attempt.id);assert.equal(repeat.providerRedirect,attempt.providerRedirect);
+  }else assert.equal(attempt.providerRedirect,undefined);
   const start={...data,requestId:id(),epointMethod:method==='card'?'birbank':'card',previousPayment:attempt.id};
   const before=issued,orders=await countOrders();
   // Reproduce an existing stuck cart whose old retry schedule is far out
   // and whose previous return was already recorded.
-  await pool.query("update epoint_checkout_requests set customer_left_at=now()-interval '1 day',check_failures=10,next_check_at=now()+interval '15 minutes' where id=$1",[attempt.id]);
+  await pool.query("update epoint_checkout_requests set customer_left_at=now()-interval '1 day',check_failures=10,check_started_at=null,next_check_at=now()+interval '15 minutes' where id=$1",[attempt.id]);
   const initialChecks=lookups;assert.equal((await select(attempt.id)).status,'pending');assert.equal(lookups,initialChecks+1);
+  // Browser Back has no provider outcome. An authenticated status read that
+  // still returns "new" must not make the old payment unpayable locally.
+  assert.equal((await pool.query('select result_status from epoint_checkout_requests where id=$1',[attempt.id])).rows[0].result_status,'new');
+  assert.equal((await history(attempt.id)).statusLabel,'Bank nəticəsi təsdiqlənməyib');
   const firstDeadline=(await pool.query('select cart_return_check_until from epoint_checkout_requests where id=$1',[attempt.id])).rows[0].cart_return_check_until;
   const again=await select(attempt.id);assert.equal(again.recovery,'checking');assert.equal(lookups,initialChecks+1);
   assert.deepEqual((await pool.query('select cart_return_check_until from epoint_checkout_requests where id=$1',[attempt.id])).rows[0].cart_return_check_until,firstDeadline);
+  await assert.rejects(shop.startProductPayment(req,owner,start),{code:'PAYMENT_PREVIOUS_PENDING'});
+  assert.equal(issued,before);assert.equal(await countOrders(),orders);
   outage=true;await due(attempt.id);
   const beforeObserve=lookups;
   assert.equal((await shop.paymentSelection(req,owner,attempt.id,{observe:true})).status,'pending');
