@@ -1736,7 +1736,7 @@ const server = http.createServer(async (request, response) => {
       if(request.method!=='POST')return json(response,405,{error:'POST tələb olunur.'},{Allow:'POST'});
       try{
         const result=verifyEpointResult(await readRawBody(request,65536),request.headers['content-type'],process.env.EPOINT_PRIVATE_KEY?.trim());
-        verifiedResult={ref:result.id,transaction:result.transaction,providerStatus:result.status};
+        verifiedResult={ref:result.id,transaction:result.transaction,providerStatus:result.status,...(result.status==='success'?{}:result.diagnostics)};
         const {pool}=await ownerCommunity.shopContext({headers:{}});
         await acceptEpointResult(pool,result);
         console.info('EPOINT_RESULT',JSON.stringify({...verifiedResult,signatureVerified:true,httpStatus:200}));

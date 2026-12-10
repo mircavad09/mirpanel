@@ -1,6 +1,18 @@
 import {readFile} from 'node:fs/promises';
 const installed=new WeakMap();
-export function ensureManualTopupReservations(pool){if(!installed.has(pool)){const task=(async()=>{const c=await pool.connect();try{await c.query(await readFile(new URL('./community/manual-topup-reservation.sql',import.meta.url),'utf8'));}catch(e){await c.query('rollback');throw e;}finally{c.release();}})();installed.set(pool,task);task.catch(()=>installed.delete(pool));}return installed.get(pool);}
+// The migration takes ACCESS EXCLUSIVE on wallet_topups and replaces
+// payment_card_usage(). Running it when already applied queued that lock behind
+// live payments (55P03 / INVENTORY_UNAVAILABLE), so check with plain reads first.
+const applied=async c=>(await c.query(`select exists(select 1 from information_schema.columns where table_schema='mirpanel_community' and table_name='wallet_topups' and column_name='reservation_close_reason')
+ and strpos(pg_get_functiondef('public.payment_card_usage(uuid,date,uuid)'::regprocedure),'t.reservation_closed_at is null')>0 ok`)).rows[0].ok;
+export function ensureManualTopupReservations(pool){if(!installed.has(pool)){const task=(async()=>{const c=await pool.connect();try{
+ if(await applied(c))return;
+ await c.query("begin;set local lock_timeout='1s'");
+ // Never wait behind payment settlement, which uses the same advisory key.
+ if(!(await c.query('select pg_try_advisory_xact_lock(714025001) ok')).rows[0].ok)throw Object.assign(Error('Migration busy'),{code:'MIGRATION_BUSY'});
+ const sql=(await readFile(new URL('./community/manual-topup-reservation.sql',import.meta.url),'utf8')).replace(/^begin;\s*set local lock_timeout='5s';\s*select pg_advisory_xact_lock\(714025001\);/,'');
+ await c.query(sql);
+}catch(e){await c.query('rollback').catch(()=>{});throw e;}finally{c.release();}})();installed.set(pool,task);task.catch(()=>installed.delete(pool));}return installed.get(pool);}
 export const closedTopup=()=>Object.assign(Error('Bu kart seçimi bağlanıb. Yeni müraciət üçün kartı yenidən seçin.'),{status:409,code:'TOPUP_RESERVATION_CLOSED'});
 export function requireOpenTopup(t){if(t.reservation_closed_at)throw closedTopup();}
 export async function topupTransferCard(db,t){

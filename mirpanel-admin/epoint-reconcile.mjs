@@ -96,14 +96,19 @@ export async function acceptEpointResult(pool,result,options={}){
   await pool.query("update mirpanel_community.epoint_checkout_requests set result_status='success',result_code='000',result_checked_at=clock_timestamp(),check_failures=0,provider_issue=null where id=$1",[result.id]);
   return;
  }
- if(boundPurchase&&['failed','error'].includes(result.status)&&['180','canceled','cancelled','TIMEOUT'].includes(result.verifiedTerminalCode)){
+ // A signed bank decline ("failed", any bank code) is final as well: no money
+ // was taken, so the reservation is released at once instead of waiting for
+ // get-status, which can lag or be unavailable.
+ const terminalCode=['180','canceled','cancelled','TIMEOUT'].includes(result.verifiedTerminalCode)?result.verifiedTerminalCode:
+  result.status==='failed'?(result.diagnostics?.providerCode||'failed'):null;
+ if(boundPurchase&&['failed','error'].includes(result.status)&&terminalCode){
   // The signed order, amount and operation identify the purchase, including
   // when this callback binds the provider transaction before the opening reply.
   const changed=await pool.query(`update ${requests} set result_status=$2,result_code=$3,
    result_checked_at=clock_timestamp(),check_failures=0,provider_issue=null
    where id=$1 and candidate_transaction=$4 and not recovery_hold and result_status='new' returning id`,
-   [result.id,result.status,result.verifiedTerminalCode,result.transaction]);
-  if(changed.rowCount)await recordPurchaseStatus(pool,result.id,result.status,result.verifiedTerminalCode);
+   [result.id,result.status,terminalCode,result.transaction]);
+  if(changed.rowCount)await recordPurchaseStatus(pool,result.id,result.status,terminalCode);
   return;
  }
  await reconcileEpoint(pool,result.id,{...options,force:true});
