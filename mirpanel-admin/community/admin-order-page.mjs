@@ -12,6 +12,7 @@ export async function adminOrderPage(pool,filters){
    where o.payment_confirmed is true and o.status in('approved','reviewing','completed','new_receipt_requested')
    and coalesce(o.checkout_snapshot#>>'{epointPayment,providerStatus}','')<>'returned'
    and (o.checkout_snapshot @> '{"items":[{"renewalKind":"existing"}]}' or
+     o.checkout_snapshot @> '{"items":[{"renewalKind":"netflix-new","netflixPurchase":true}]}' or
      (o.checkout_snapshot @> '{"recoveredRenewal":{"version":1}}' and nullif(o.checkout_snapshot#>>'{recoveredRenewal,sourceId}','') is not null))
  `:`
    with units as (

@@ -116,10 +116,17 @@ async function readBases(pool,users,source=null,today=bakuDate(),history=false){
   const startsOn=(r.delivered_at||r.completed_at)?bakuDate(r.delivered_at||r.completed_at):null;
   const stored=(!items||items.length===1)&&Number(line?.quantity??1)===1?safeCalendarDate(r.service_expires_on):'';
   const lastPurchaseCents=r.currency==='AZN'?savedUnitCents(line??r.checkout_snapshot,line&&items.length!==1?null:r.amount,line?.quantity??r.quantity??1):null;
-  const expiresOn=stored||expiration(startsOn,period),timing=exactExpiry({expiresOn,explicitAt:r.exact_expiry||saved?.serviceExpiresAt,deliveredAt:r.delivered_at?.toISOString?.()||r.delivered_at,period});
+  const expiresOn=stored||expiration(startsOn,period),explicitAt=r.exact_expiry||saved?.serviceExpiresAt;
+  const deliveredAt=r.delivered_at?.toISOString?.()||r.delivered_at;
+  const timing=exactExpiry({expiresOn,explicitAt,deliveredAt,period});
+  // The ordinary Netflix calendar rule stores the last covered day, while
+  // the full paid interval from delivery ends on the following date.
+  const netflixDueAt=productId==='netflix'&&(timing.at||!explicitAt&&deliveredAt&&period?.unit==='months'&&
+   expiresOn===expiration(bakuDate(deliveredAt),period)&&
+   exactExpiry({expiresOn:shiftCalendarDays(expiresOn,1),deliveredAt,period}).at)||null;
   return [{id:r.id,userId:r.user_id,orderId:r.order_id,orderCode:String(r.order_code),sourceLine:(r.line_index??0)+1,sourceUnit:r.unit,productId,title:line?.title??r.product_title,plan:label,
    roomStock:saved?.roomStock===true,image:line?.image??r.checkout_snapshot?.image??'',planKey:line?.sourcePlanKey??r.checkout_snapshot?.sourcePlanKey??null,lastPurchaseCents,
-   expiresOn,expiresAt:timing.at,expiryTimeSource:timing.source,estimated:!stored&&!!period&&!!startsOn,startsOn}];
+   expiresOn,expiresAt:timing.at,netflixDueAt,expiryTimeSource:timing.source,estimated:!stored&&!!period&&!!startsOn,startsOn}];
  });
  entries.push(...await legacySubscriptions(pool,users,source),...await readyAssignmentSubscriptions(pool,users,source));
  if(!entries.length)return entries;
@@ -143,7 +150,12 @@ async function readBases(pool,users,source=null,today=bakuDate(),history=false){
   const evidence=new Map(rows.map(x=>[x.user_id+':'+x.purchase_id,x]));
   for(const e of bankRenewals)Object.assign(e,evidence.get(e.user_id+':'+e.checkout_id));
  }
- const purchases=(await pool.query(`select l.snapshot->>'previousSubscriptionId' source_id,g.state,g.expires_at,o.status,o.payment_confirmed,
+ const purchases=(await pool.query(`select l.snapshot->>'previousSubscriptionId' source_id,g.id checkout_id,g.mode,g.state,g.expires_at,o.order_code,o.status,o.payment_confirmed,
+  o.checkout_snapshot->'epointPayment'->>'providerStatus' provider_status,
+  case when l.snapshot->'netflixPurchase'->>'dueAt' is not null then
+   coalesce((select item->>'renewalDueAt' from jsonb_array_elements(coalesce(o.checkout_snapshot->'items','[]'::jsonb)) item
+    where item->>'lineId'=l.snapshot->>'lineId' limit 1),'review') end due_at,
+  to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation,
   exists(select 1 from mirpanel_community.customer_order_deliveries d where d.order_id=o.id) delivered
   from mirpanel_community.shop_lines l join mirpanel_community.shop_checkouts g on g.id=l.checkout_id left join public.payment_orders o on o.id=g.order_id
   where g.user_id=any($1::text[]) and l.snapshot->>'previousSubscriptionId'=any($2::text[]) order by g.created_at desc`,[users,entries.map(x=>x.id)])).rows;
@@ -157,11 +169,11 @@ async function readBases(pool,users,source=null,today=bakuDate(),history=false){
   const attempts=bySource.get(entry.userId+':'+entry.id)||[];
   const applied=attempts.filter(e=>e.expires_on&&!['cancelled','rejected','expired'].includes(e.status)).sort((a,b)=>b.expires_on.localeCompare(a.expires_on))[0];
   if(applied&&(!history||applied.plan?.renewalKind==='existing')){
-   entry.expiresOn=applied.expires_on;entry.expiresAt=null;entry.expiryTimeSource='renewed-date-only';entry.estimated=false;
+   entry.expiresOn=applied.expires_on;entry.expiresAt=null;entry.netflixDueAt=null;entry.expiryTimeSource='renewed-date-only';entry.estimated=false;
    if(applied.plan){entry.plan=applied.plan.planName??entry.plan;entry.planKey=applied.plan.sourcePlanKey??null;entry.lastPurchaseCents=savedUnitCents(applied.plan);}
   }
   const current=attempts.filter(e=>e.base_expires_on===entry.expiresOn&&!e.expires_on);
-  const expired=!!entry.expiresOn&&entry.expiresOn<today||!!entry.expiresAt&&Date.parse(entry.expiresAt)<=Date.now();
+  const expired=entry.netflixDueAt?Date.parse(entry.netflixDueAt)<=Date.now():!!entry.expiresOn&&entry.expiresOn<today||!!entry.expiresAt&&Date.parse(entry.expiresAt)<=Date.now();
   const recovery=e=>netflixAppleRenewal(entry.productId,e,{expired});
   const pending=(expired&&current.find(e=>recovery(e)==='paid'))||current.find(e=>recovery(e)?recovery(e)!=='retry':e.state==='reserved'&&Date.parse(e.expires_at)>Date.now()||e.state==='submitted'&&!['cancelled','rejected','expired'].includes(e.status));
   const failed=current.find(e=>['cancelled','rejected','expired'].includes(e.status)||e.state==='cancelled'||e.state==='expired'||e.state==='reserved'&&Date.parse(e.expires_at)<=Date.now());
@@ -174,7 +186,16 @@ async function readBases(pool,users,source=null,today=bakuDate(),history=false){
   }
   if(pending)entry.openRenewal={id:pending.checkout_id,orderCode:pending.order_code,paid:!!settled};
   entry.renewalStatus=pending?(pending.state==='reserved'?'reserved':settled?entry.expiresAt&&Date.parse(entry.expiresAt)<=Date.now()?'preparing':'renewal_waiting':'pending'):history&&applied&&applied.plan?.renewalKind!=='existing'?'renewed':failed||latestBank?'failed':null;
-  const purchase=purchases.find(p=>p.source_id===entry.id&&(p.state==='reserved'&&Date.parse(p.expires_at)>Date.now()||p.state==='submitted'&&!['cancelled','rejected','expired'].includes(p.status)));if(purchase&&!pending)entry.renewalStatus=purchase.delivered?'renewed':purchase.payment_confirmed?'preparing':purchase.state==='reserved'?'reserved':'pending';
+  const purchase=purchases.find(p=>p.source_id===entry.id&&!p.fulfillment_cancellation&&
+   (p.state==='reserved'&&Date.parse(p.expires_at)>Date.now()||p.state==='submitted'&&
+    !['cancelled','rejected','expired'].includes(p.status)&&(p.payment_confirmed||!['failed','error','returned'].includes(p.provider_status))));
+  if(purchase?.payment_confirmed||purchase&&!pending){
+   entry.openRenewal={id:purchase.checkout_id,orderCode:purchase.order_code,paid:!!purchase.payment_confirmed};
+   entry.renewalStatus=purchase.delivered?'renewed':purchase.payment_confirmed?
+    (purchase.due_at==='review'||purchase.due_at&&Date.parse(purchase.due_at)>Date.now()?'renewal_waiting':'preparing'):
+    purchase.state==='reserved'?'reserved':'pending';
+   if(!purchase.payment_confirmed&&purchase.state==='submitted'&&purchase.mode==='epoint')entry.expiredRenewalPaymentId=purchase.checkout_id;
+  }
   entry.days=entry.expiresOn?dayDiff(today,entry.expiresOn):null;
   entry.progress=entry.startsOn&&entry.days!==null?Math.min(100,Math.max(0,(entry.days+1)*100/Math.max(1,dayDiff(entry.startsOn,entry.expiresOn)+1))):null;
   return entry;
@@ -225,10 +246,9 @@ export async function customerSubscriptions(pool,user,catalog,snapshot,sources=n
  const scheduled=(await pool.query("select to_regclass('mirpanel_community.scheduled_renewals') present")).rows[0].present?
   (await pool.query("select source_id,state from mirpanel_community.scheduled_renewals where user_id=$1 and source_id=any($2::uuid[]) and state<>'cancelled' order by created_at desc",[user,visible.map(x=>x.id)])).rows:[];
  // Expiry data remains useful if catalog or inventory is temporarily unavailable.
- const [{data,stock},special,assignments]=await Promise.all([
+ const [{data,stock},special]=await Promise.all([
   sources||subscriptionSources(catalog,snapshot),
-  pool.query('select product_id,plan_key,plan_signature,cents from mirpanel_community.user_special_prices where user_id=$1 and exists(select 1 from mirpanel_community.user_controls_release where id and enabled) and exists(select 1 from mirpanel_community.user_seller_settings where user_id=$1 and enabled)',[user]).catch(()=>null),
-  netflixAssignments(pool,user,visible)
+  pool.query('select product_id,plan_key,plan_signature,cents from mirpanel_community.user_special_prices where user_id=$1 and exists(select 1 from mirpanel_community.user_controls_release where id and enabled) and exists(select 1 from mirpanel_community.user_seller_settings where user_id=$1 and enabled)',[user]).catch(()=>null)
  ]);
  const products=new Map((data?.products||[]).map(p=>[p.id,p])),inventory=new Map((stock||[]).map(r=>[r.productId,r]));
  const prices=new Map((special?.rows||[]).map(p=>[JSON.stringify([p.product_id,p.plan_key,p.plan_signature]),Number(p.cents)]));
@@ -255,16 +275,10 @@ export async function customerSubscriptions(pool,user,catalog,snapshot,sources=n
   const stable=x.planKey!=null&&!/^\d+$/.test(String(x.planKey));
   const matched=stable?x.options.find(a=>a.canRenew&&a.key===String(x.planKey)):exact.find(a=>a.key===String(x.planKey))||(exact.length===1?exact[0]:null);
   x.renewalCents=matched?.cents??null;
-  x.expired=Number.isInteger(x.days)&&x.days<0||!!x.expiresAt&&Date.parse(x.expiresAt)<=Date.now();
+  x.expired=x.netflixDueAt?Date.parse(x.netflixDueAt)<=Date.now():Number.isInteger(x.days)&&x.days<0||!!x.expiresAt&&Date.parse(x.expiresAt)<=Date.now();
+  if(!x.expired&&x.netflixDueAt&&x.days<0)x.days=0;
   if(x.expired)x.days=0;
   x.renewUrl=p?.active!==false&&x.options.some(o=>o.canRenew)?'/mehsul/'+encodeURIComponent(productSeoSlug(p)||p.id):null;
-  if(x.productId==='netflix'&&netflixRoomState(x,assignments).detached){
-   x.roomDetached=true;
-   x.repurchaseUrl='/mehsul/'+encodeURIComponent(p?productSeoSlug(p)||'netflix-sexsi':'netflix-sexsi')+'?choosePackage=1';
-   x.renewUrl=null;
-   x.renewalCents=null;
-   x.options=[];
-  }
   x.renewalUnavailable=x.renewUrl?null:data&&stock&&special?'Məhsulun satışı hazırda bağlıdır.':'Satış məlumatı hazırda alınmır. Yenidən yoxlayın.';
   const renewal=scheduled.find(r=>r.source_id===x.id);if(renewal){x.renewalBlocked=true;x.renewalMessage=({paid_waiting:'Ödənilib — yenilənmə gözlənilir',awaiting_delivery:'Ödənilib — təhvil gözlənilir',delivered:'Yenilənib',needs_funds:'Yenilənmə qeydə alınıb — balans çatmır',blocked:'Yenilənmə yoxlanılır',authorized:'Yenilənmə planlaşdırılıb'})[renewal.state]||'Yenilənmə qeydə alınıb';}
  }
@@ -291,4 +305,23 @@ export async function verifySubscriptionPurchase(c,user,id,productId,expected,{l
   where g.user_id=$1 and l.snapshot->>'previousSubscriptionId'=$2 and not(g.id::text=coalesce($3,'') and g.mode='epoint' and o.payment_confirmed=false and o.checkout_snapshot->'epointPayment'->>'attemptAbandoned'='true') and (g.state='reserved' and g.expires_at>now() or g.state='submitted' and coalesce(o.status,'reviewing') not in('cancelled','rejected','expired')) limit 1`,[user,id,previousPayment])).rowCount;
  if(existing&&!allowPending)throw fail(409,'Bu abunəlik üçün alış artıq davam edir və ya tamamlanıb. Sifarişlərim bölməsini yoxlayın.');
  return {kind:'repurchase',id:x.id,expiresOn:x.expiresOn,orderCode:x.orderCode,sourceLine:x.sourceLine,sourceUnit:x.sourceUnit};
+}
+
+// Source identity guards payment deduplication. It never assigns the old room
+// or changes the prior subscription's period.
+export async function verifyNetflixPurchase(c,user,id,expected,{previousPayment=null}={}){
+ if(!user||!draftUuid(id))throw fail(404,'Abunəlik tapılmadı.');
+ await c.query('select pg_advisory_xact_lock(714025001)');
+ const x=(await bases(c,user,id,true))[0];
+ if(x?.productId!=='netflix'||!x.expiresOn)throw fail(404,'Netflix Şəxsi abunəliyi tapılmadı.');
+ if(expected!==x.expiresOn)throw fail(409,'Abunəliyin müddəti dəyişib. Paketləri yenidən açın.');
+ const replacedAttempt=x.openRenewal?.id===previousPayment&&!x.openRenewal?.paid;
+ if(!replacedAttempt&&(x.openRenewal||['pending','reserved','preparing','renewal_waiting','renewed'].includes(x.renewalStatus)))
+  throw fail(409,'Bu abunəlik üçün sifariş artıq mövcuddur. Sifarişlərim bölməsində vəziyyətə baxın.');
+ if((await c.query("select 1 from mirpanel_community.scheduled_renewals where user_id=$1 and source_id=$2 and state<>'cancelled'",[user,id])).rowCount)
+  throw fail(409,'Bu abunəlik üçün planlaşdırılmış yeniləmə mövcuddur.');
+ const dueAt=renewalDueAt(x.netflixDueAt||x.expiresAt);
+ const expired=dueAt?Date.parse(dueAt)<=Date.now():x.days<0;
+ return {kind:'netflix-new',id,expiresOn:x.expiresOn,orderCode:x.orderCode,sourceLine:x.sourceLine,sourceUnit:x.sourceUnit,
+  dueAt:expired?null:dueAt||'review'};
 }

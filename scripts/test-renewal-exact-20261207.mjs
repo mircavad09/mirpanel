@@ -23,7 +23,7 @@ try{
  catalog.products.push({id:'capcut',title:'SINAQ Spotify',active:true,plans:[{id:'month',label:'1 ay',price:5,months:1}]});
  await pool.query("insert into wallet_accounts(user_id,cents) values('a',100000)");
  const member=(await pool.query("select member_number from community_member_numbers where user_id='a'")).rows[0]?.member_number;
- async function buy(){const q=(await shop.quote(a,[{productId:'capcut',planIndex:0,quantity:1}],hash)).items[0];return shop.checkout(a,hash,{requestId:id(),mode:'wallet',consentAccepted:true,items:[{productId:'capcut',planIndex:0,quantity:1,termsVersion:q.termsVersion}]});}
+ async function buy(){await pool.query("update shop_checkouts set submitted_at=clock_timestamp()-interval '1 minute' where mode='wallet'");const q=(await shop.quote(a,[{productId:'capcut',planIndex:0,quantity:1}],hash)).items[0];return shop.checkout(a,hash,{requestId:id(),mode:'wallet',consentAccepted:true,items:[{productId:'capcut',planIndex:0,quantity:1,termsVersion:q.termsVersion}]});}
  const old=await buy();await adminDelivery(pool,security,'fixture',old.orderId,{requestId:id(),line:0,quantity:1,message:'Synthetic account'});
  await pool.query("update payment_orders set service_expires_on='2026-12-11' where id=$1",[old.orderId]);
  await pool.query("update payment_orders set checkout_snapshot=jsonb_set(checkout_snapshot,'{items,0,serviceExpiresAt}',to_jsonb($2::text)) where id=$1",[old.orderId,at]);

@@ -43,13 +43,26 @@ export async function reconcileRenewalTiming(pool,{now=Date.now()}={}){
    where o.checkout_snapshot->'items'->r.line_index->>'renewalKind'='existing'
    and (r.expires_on is null or exists(select 1 from mirpanel_community.renewal_execution_timing t where t.order_id=r.order_id and t.line_index=r.line_index and t.state<>'closed'))
    order by o.id for update of o`)).rows;
+  const fresh=(await c.query(`select o.id order_id,(line.n-1)::int line_index,(line.item->>'previousSubscriptionId')::uuid source_id,
+   u.user_id,o.status,o.payment_confirmed,o.checkout_snapshot,
+   to_jsonb(o)->'fulfillment_cancellation' cancellation,
+   exists(select 1 from mirpanel_community.customer_order_deliveries d where d.order_id=o.id and d.line_index=line.n-1) delivered
+   from public.payment_orders o join mirpanel_community.community_order_owners u on u.order_id=o.id
+   cross join lateral jsonb_array_elements(case when jsonb_typeof(o.checkout_snapshot->'items')='array'
+    then o.checkout_snapshot->'items' else '[]'::jsonb end) with ordinality line(item,n)
+   where o.checkout_snapshot @> '{"items":[{"renewalKind":"netflix-new","netflixPurchase":true}]}'
+   and line.item->>'renewalKind'='netflix-new' and line.item->>'netflixPurchase'='true'
+   and o.payment_confirmed and (o.status in ('approved','reviewing','new_receipt_requested')
+    or exists(select 1 from mirpanel_community.renewal_execution_timing t where t.order_id=o.id and t.line_index=line.n-1 and t.state<>'closed'))
+   order by o.id for update of o`)).rows;
+  rows.push(...fresh);
   const users=[...new Set(rows.map(r=>r.user_id))],sources=[];
   for(let i=0;i<users.length;i+=50)sources.push(...await subscriptionReminderEntries(c,users.slice(i,i+50),null,undefined,true));
   let changed=0;
   for(const r of rows){
    const item=r.checkout_snapshot.items[r.line_index],source=sources.find(s=>s.id===r.source_id&&s.userId===r.user_id&&s.productId===item.productId);
-   let timing=source?.expiresOn===item.renewalBaseExpiresOn?{at:source.expiresAt||null,source:source.expiryTimeSource||'date-only-expiry'}:{at:null,source:'source-expiry-changed'};
-   const closed=!!r.completed_expiry||!!r.cancellation||['cancelled','rejected','expired'].includes(r.status)||!r.payment_confirmed;
+   let timing=source?.expiresOn===item.renewalBaseExpiresOn?{at:(item.renewalKind==='netflix-new'?source.netflixDueAt:null)||source.expiresAt||null,source:item.renewalKind==='netflix-new'&&source.netflixDueAt&&!source.expiresAt?'netflix-delivery+saved-period':source.expiryTimeSource||'date-only-expiry'}:{at:null,source:'source-expiry-changed'};
+   const closed=r.delivered||!!r.completed_expiry||!!r.cancellation||['cancelled','rejected','expired'].includes(r.status)||!r.payment_confirmed;
    const prior=(await c.query('select * from mirpanel_community.renewal_execution_timing where order_id=$1 and line_index=$2',[r.order_id,r.line_index])).rows[0];
    if(closed&&prior)timing={at:prior.expires_at?.toISOString()||null,source:prior.evidence};
    const state=closed?'closed':!timing.at?'review':Date.parse(timing.at)<=now?'due':'waiting';
