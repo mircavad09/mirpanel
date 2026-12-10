@@ -3,7 +3,8 @@ import fs from 'node:fs';import http from 'node:http';import assert from 'node:a
 import {chromium,webkit} from 'file:///C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
 import {onRequest as paymentPage} from '../functions/odenis/epoint/[[path]].js';
 const records=new Map(),out=process.env.MIRPANEL_WALLET_SCREENSHOTS||'payment-test-artifacts/wallet-selection';fs.mkdirSync(out,{recursive:true});let posts=0,m10=false;
-const names={card:'Bank kartı','apple-pay':'Apple Pay','google-pay':'Google Pay',birbank:'Birbank',m10:'m10'},header=fs.readFileSync('customer-header.html','utf8'),id='11111111-1111-4111-8111-111111111111';
+const names={card:'Bank kartı','apple-pay':'Apple Pay','google-pay':'Google Pay',birbank:'Birbank',m10:'m10'},header=fs.readFileSync('customer-header.html','utf8'),id='11111111-1111-4111-8111-111111111111',stale='22222222-2222-4222-8222-222222222222';
+let staleResponse;
 const liveAssets=new Map();
 if(process.argv.includes('--live-assets')){
  for(const name of ['shop-ui.js','wallet-topup.js','epoint-wallet.js','wallet-device.js','wallet-selection.js','epoint-payment.js','topup-amount.js','shop.css']){
@@ -26,7 +27,7 @@ const server=http.createServer(async(req,res)=>{
   return json({state:'ready',...(body.method.endsWith('-pay')?{widget:'https://epoint.az/api/1/token/widget/isolated'}:{redirect:'https://epoint.az/wallet/isolated?ref='+body.requestId})});
  }
  if(['/api/payments/epoint/status','/api/payments/epoint/checkout'].includes(p)){
-  const ref=u.searchParams.get('ref'),row=records.get(ref);if(!row)return json({error:'Tapılmadı'},404);
+  const ref=u.searchParams.get('ref'),row=records.get(ref);if(ref===stale){await staleResponse;return json({error:'Sınaq status xətası'},503);}if(!row)return json({error:'Tapılmadı'},404);
   return json({...row,state:'ready',...(row.method.endsWith('-pay')?{widget:'https://epoint.az/api/1/token/widget/isolated'}:{redirect:'https://epoint.az/wallet/isolated?ref='+ref}),...(row.status==='success'?{balanceCents:1200+row.cents}:{})});
  }
  if(p.startsWith('/api/'))return json({});
@@ -62,7 +63,26 @@ try{
     if(u.origin==='https://epoint.az'&&u.pathname==='/wallet/isolated'){const ref=u.searchParams.get('ref'),row=records.get(ref);return route.fulfill({contentType:'text/html; charset=utf-8',body:'<meta charset="utf-8"><h1>'+names[row.method]+' — yalnız sınaq</h1><p>'+row.cents+' qəpik</p><a href="'+origin+'/odenis/epoint/ugurlu?ref='+ref+'">Nəticəyə qayıt</a>'});}
     return route.abort();
    });
-   const size=records.size,writes=posts;await p.goto(origin+'/balans');const tile=p.locator('[data-digital-wallet="'+method+'"]'),next=p.locator('.wallet-topup-continue');await tile.waitFor();
+   const size=records.size,writes=posts;
+   if(device==='windows'||device==='iphone'){
+    let answer;staleResponse=new Promise(resolve=>{answer=resolve;});
+    const lookup=p.waitForRequest(req=>req.url()===origin+'/api/payments/epoint/checkout?ref='+stale);
+    try{
+     await p.goto(origin+'/balans?paymentReturn='+stale);
+     await lookup;
+     await p.locator('[data-digital-wallet="'+method+'"]').click({timeout:5000});
+    }finally{answer();}
+    const staleNotice=p.getByRole('status').filter({hasText:'Əvvəlki ödənişin nəticəsi alınmadı'});
+    await staleNotice.waitFor();
+    await p.getByRole('button',{name:'5 ₼',exact:true}).click();
+    await p.getByRole('button',{name:'Balans əlavə et',exact:true}).click();
+    await p.getByRole('button',{name:'Təsdiq et',exact:true}).click();
+    await p.getByRole('status').filter({hasText:'Sınaq status xətası'}).waitFor();
+    assert.equal(await p.getByRole('button',{name:'Balans əlavə et',exact:true}).isEnabled(),true);
+    assert.equal(posts,writes);
+    console.log('PASS '+engine+' '+device+' digital methods appear before a failing prior payment lookup; failed verification prevents a new payment');
+   }
+   await p.goto(origin+'/balans');const tile=p.locator('[data-digital-wallet="'+method+'"]'),next=p.locator('.wallet-topup-continue');await tile.waitFor();
    assert(await p.locator('.wallet-topup').evaluate(n=>n.getBoundingClientRect().top>document.querySelector('#balansi-artir').getBoundingClientRect().bottom));
    assert.equal(await p.getByText(/Google Pay üçün Google Cüzdanı|Epoint ödənişinin vəziyyəti/).count(),0);
    for(const wallet of ['apple-pay','google-pay'])assert.equal(await p.locator('[data-digital-wallet="'+wallet+'"]').count(),Number(visibleWallet===wallet));
