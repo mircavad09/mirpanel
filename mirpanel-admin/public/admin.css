@@ -1711,7 +1711,8 @@ th {
 .paymentOrderCardDetails>dl>div:has(.paymentOrderArtwork) dt>span{display:none}
 .paymentOrderCardDetails .paymentOrderArtwork{max-width:76px;margin:0}.paymentOrderCardDetails .paymentOrderArtworkUnit{max-width:76px;flex-basis:76px}
 .paymentOrderCustomer{font-size:17px;line-height:1.45;font-weight:750;color:#75baff;text-decoration:none}.paymentOrderCustomer:hover{text-decoration:underline}.paymentOrderCustomer:focus-visible{outline:2px solid #ffd400;outline-offset:3px}
-.paymentOrderCardDetails>.paymentCancellationArchive{grid-column:1/-1}
+.paymentOrderCardDetails>:is(.paymentFieldHelp,.paymentCancellationArchive){grid-column:1/-1}
+.paymentOrderCardDetails>.paymentFieldHelp{margin:0}
 .paymentOrderFinance{min-width:0;max-width:100%;padding:0;border:0;border-radius:0;background:transparent}
 .paymentOrderFinance dl.paymentOrderMoney{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;font-size:14px}
 .paymentOrderFinance dl.paymentOrderMoney>div{display:flex;flex-direction:column;gap:3px;min-width:0}.paymentOrderMoney dt{word-break:normal;overflow-wrap:normal;line-height:1.4}.paymentOrderMoney dd{font-size:16px;font-weight:750;font-variant-numeric:tabular-nums}.paymentOrderMoney>div:first-child dd{color:#ffda37}
@@ -1773,7 +1774,6 @@ th {
  column-gap:20px;
  row-gap:8px;
 }
-.isCompactCompleted > :is(.paymentFieldHelp,.paymentRenewalInfo,.paymentCancellationArchive) {grid-column:1/-1}
 .isCompactCompleted > dl:not(.paymentCancellationArchive) {grid-column:1}
 .isCompactCompleted > .paymentOrderFinance {grid-column:2}
 .isCompactCompleted .paymentOrderActions .paymentOrderCostButton {margin-top:0!important}
