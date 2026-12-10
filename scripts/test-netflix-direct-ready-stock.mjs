@@ -35,7 +35,18 @@ try{
  assert.equal(added.netflixBatch.sellable,1);
  assert.equal((await inventory()).available,1);
  assert.equal((await saveDirect(direct)).replayed,true);
- await assert.rejects(saveDirect({...direct,requestId:id(),name:'Duplicate account'}),{status:409});
+ const saveAgain=changes=>saveDirect({...direct,requestId:id(),...changes});
+ const duplicate=await saveAgain({email:direct.email.toUpperCase(),name:direct.name.toUpperCase()});
+ assert.equal(duplicate.unchanged,1);assert.equal(duplicate.added,0);
+ const newPassword='Synthetic-updated-password',newPin='0034';
+ const password=await saveAgain({password:newPassword});
+ assert.equal(password.updated,1);assert.equal(password.netflixBatch.sellable,1);
+ const pin=await saveAgain({password:newPassword,pin:newPin});
+ assert.equal(pin.updated,1);assert.deepEqual(pin.netflixBatch.roomIds,duplicate.netflixBatch.roomIds);
+ const spare=await saveAgain({password:newPassword,name:'Extra room'});
+ assert.equal(spare.added,1);assert.deepEqual(spare.netflixBatch.groupIds,[direct.requestId]);
+ assert.equal((await inventory()).available,2);
+ assert.equal((await saveDirect(direct)).replayed,true,'stale retry must not restore old credentials');
  const ready=await readyStockView(pool,catalog,[inventoryAvailability(product,await inventory())],security);
  const empty=ready.netflixRooms.find(r=>r.groupId===direct.requestId);
  assert.equal(empty.sellable,true);assert.equal(empty.deliveryId,null);assert.equal(empty.endsOn,null);
@@ -53,6 +64,7 @@ try{
  const online=createShop({context:async r=>({pool,user:r.user}),catalog:async()=>catalog,snapshot:()=>f.rpc('inventory_snapshot'),store,config:paymentConfig,epointTransport:provider});
  const quote=await online.quote(buyer,[item],owner);
  const opened=await online.startProductPayment(buyer,owner,{items:[{...item,termsVersion:quote.items[0].termsVersion}],requestId:id(),epointMethod:'card',consentAccepted:true,expectedTotalCents:quote.totalCents});
+ await assert.rejects(saveAgain({password:newPassword,pin:'0056'}),{status:409});
  const {rows:[purchase]}=await pool.query('select order_id from epoint_purchases where id=$1',[opened.id]);
  const deliveredCount=async()=> (await deliveryRecords(pool,[purchase.order_id])).length;
  assert.equal(await deliveredCount(),0,'opening the bank page must not deliver');
@@ -62,7 +74,7 @@ try{
  await Promise.all([acceptEpointResult(pool,confirmation,{env,send:provider}),acceptEpointResult(pool,confirmation,{env,send:provider})]);
  await Promise.all([drainEpointPurchases(pool,paymentConfig),drainEpointPurchases(pool,paymentConfig)]);
  assert.equal(await deliveredCount(),1);
- assert.equal((await inventory()).available,0);
+ assert.equal((await inventory()).available,1);
  const customerOrders=createAccountOrders({security,store,resolve:async r=>({userId:r.user,catalog:async()=>catalog,
   page:async()=> (await pool.query('select o.* from payment_orders o join community_order_owners a on a.order_id=o.id where a.user_id=$1 order by o.created_at desc',[r.user])).rows,
   deliveries:ids=>deliveryRecords(pool,ids),codes:d=>ownerCodes(pool,r.user,d)})});
@@ -70,10 +82,16 @@ try{
  assert.equal(order.status,'completed');
  assert.equal(order.deliveries.length,1);
  const credentials=await customerOrders.codes(buyer,order.deliveries[0].id);
- assert.deepEqual(credentials.netflixRoom,{name:direct.name,code:direct.pin});
+ assert.deepEqual(credentials.netflixRoom,{name:direct.name,code:newPin});
+ assert.equal(credentials.password,newPassword);
  assert.match(JSON.stringify(credentials),/sheet-off@example\.test/);
  assert.equal((await pool.query('select delivery_id from netflix_room_units where id=$1',[empty.id])).rows[0].delivery_id,order.deliveries[0].id);
  await assert.rejects(customerOrders.codes({user:'b'},order.deliveries[0].id),{status:404});
+ await assert.rejects(saveAgain({password:newPassword,pin:'0056'}),{status:409});
+ const addedWhileAssigned=await saveAgain({password:newPassword,name:'Third room'});
+ assert.equal(addedWhileAssigned.added,1);
+ assert.equal((await pool.query('select delivery_id from netflix_room_units where id=$1',[empty.id])).rows[0].delivery_id,order.deliveries[0].id);
+ assert.equal((await pool.query('select count(*)::int n from netflix_room_units where group_id=$1',[direct.requestId])).rows[0].n,3);
  const delivered=(await deliveryRecords(pool,[purchase.order_id]))[0];
  const subscription=(await online.subscriptions(buyer)).subscriptions.find(s=>s.id===delivered.id);
  assert.ok(subscription,'delivery creates a subscription for its owner');

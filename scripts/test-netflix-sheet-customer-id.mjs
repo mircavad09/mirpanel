@@ -73,7 +73,9 @@ try{
  assert.equal(await inventory(),2);
  let saved=(await stock()).netflixRooms;
  assert.equal(saved.length,2);assert.ok(saved.every(r=>r.endsOn===null&&r.canDelete));
- await assert.rejects(save({netflixRoomCards:[{...cards[0],requestId:id(),name:'3'},{...cards[1],requestId:id()}]}),{status:409});
+ const same=await save({netflixRoomCards:cards.map(card=>({...card,requestId:id()}))});
+ assert.equal(same.unchanged,2);
+ assert.equal(same.added,0);
  assert.equal(await inventory(),2);
  const removed=saved.find(r=>r.name==='2');
  await save({netflixRoomDelete:{id:removed.id}});

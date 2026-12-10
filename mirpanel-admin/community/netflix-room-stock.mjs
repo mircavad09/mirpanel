@@ -117,8 +117,6 @@ async function insertRoomBatch(c,security,secret,actor,b){
   if(existing.fingerprint!==fingerprint)throw fail(409,'Bu sorğu fərqli məlumatla artıq istifadə olunub.');
   return {added:b.rooms.length,replayed:true};
  }
- if(b.existingAccountGuard&&(await c.query(`select 1 from ${G} where account_key=$1 limit 1`,[accountKey])).rowCount)
-  throw fail(409,'Bu Netflix hesabı artıq mövcuddur. Otaqların önbaxışı ilə davam edin.');
  const startsOn=b.startsOn??bakuDate();
  if(b.endsOn!=='infinity'&&startsOn>=b.endsOn)throw fail(400,'Bitmə tarixi Bakı vaxtı ilə bu gündən sonra olmalıdır.');
  const inserted=await c.query(`insert into ${G}(id,fingerprint,account_key,account_cipher,starts_on,ends_on,created_by)
@@ -164,6 +162,71 @@ async function saveRoomBatches(pool,security,secret,actor,batches){
 export async function saveNetflixRooms(pool,security,secret,actor,input){
  return saveRoomBatches(pool,security,secret,actor,[parseRoomBatch(input)]);
 }
+async function upsertDirectRooms(c,security,secret,actor,b){
+ const key=digest(secret,['netflix-room-account',b.email.toLowerCase()]);
+ const fingerprint=digest(secret,['netflix-direct-stock',b]);
+ const action='netflix.direct_stock_saved';
+ const {rows:[previous]}=await c.query("select metadata from public.payment_audit_log where action=$1 and entity_id=$2 order by created_at desc limit 1",[action,b.requestId]);
+ if(previous){
+  if(previous.metadata.fingerprint!==fingerprint)throw fail(409,'Bu sorğu fərqli məlumatla artıq istifadə olunub.');
+  return {...previous.metadata.result,replayed:true};
+ }
+ const {rows:[oldRequest]}=await c.query(`select fingerprint from ${G} where id=$1`,[b.requestId]);
+ if(oldRequest){
+  if(oldRequest.fingerprint!==digest(secret,['netflix-room-batch',{...b,existingAccountGuard:true}]))throw fail(409,'Bu sorğu fərqli məlumatla artıq istifadə olunub.');
+  const {rows}=await c.query(`select id from ${U} where group_id=$1 and room_key=any($2::text[])`,[b.requestId,b.rooms.map(r=>r.key)]);
+  return {added:b.rooms.length,updated:0,unchanged:0,groupIds:[b.requestId],roomIds:rows.map(r=>r.id),replayed:true};
+ }
+ const {rows:groups}=await c.query(`select id,account_cipher,created_by from ${G} where account_key=$1 order by created_at,id for update`,[key]);
+ const result={added:0,updated:0,unchanged:0,groupIds:[],roomIds:[],replayed:false};
+ if(!groups.length){
+  await insertRoomBatch(c,security,secret,actor,b);
+  const {rows}=await c.query(`select id from ${U} where group_id=$1`,[b.requestId]);
+  result.added=rows.length;result.groupIds.push(b.requestId);result.roomIds.push(...rows.map(r=>r.id));
+ }else{
+  const candidates=groups.filter(g=>!g.created_by.startsWith('synthetic:'));
+  const {rows:current}=await c.query(`select r.id,r.group_id,r.room_key,r.pin_cipher,s.id is not null as sellable
+   from ${U} r left join mirpanel_community.netflix_room_sellable s on s.id=r.id
+   where r.account_key=$1 and to_jsonb(r)->>'deleted_at' is null for update of r`,[key]);
+  const accounts=new Map(candidates.map(g=>{
+   const account=JSON.parse(security.decryptSecret(g.account_cipher));
+   if(account.id!==g.id)throw Error('ROOM_ACCOUNT_REFERENCE_MISMATCH');
+   return [g.id,account];
+  }));
+  const targetGroups=new Set();
+  for(const room of b.rooms){
+   const saved=current.find(r=>r.room_key===room.key);
+   if(saved&&!saved.sellable)throw fail(409,'“'+room.name+'” satışda olan boş otaq deyil. Mövcud təyinat və rezerv qorundu.');
+   const groupId=saved?.group_id??candidates.find(g=>accounts.get(g.id).password===b.password)?.id??(candidates.length===1?candidates[0].id:null);
+   if(!groupId||!accounts.has(groupId))throw fail(409,'Bu e-poçt üçün stok qrupu dəqiqləşdirilməlidir.');
+   targetGroups.add(groupId);
+   const account=accounts.get(groupId);
+   if(saved){
+    const credentials=JSON.parse(security.decryptSecret(saved.pin_cipher));
+    if(credentials.id!==saved.id)throw Error('ROOM_REFERENCE_MISMATCH');
+    if(credentials.pin===room.pin&&account.password===b.password)result.unchanged++;
+    else{
+     if(credentials.pin!==room.pin)await c.query(`update ${U} set pin_cipher=$2 where id=$1`,[saved.id,security.encryptSecret(JSON.stringify({id:saved.id,pin:room.pin}))]);
+     result.updated++;
+    }
+    result.roomIds.push(saved.id);
+   }else{
+    const id=crypto.randomUUID();
+    await c.query(`insert into ${U}(id,group_id,account_key,room_name,room_key,pin_cipher,stock_ends_on,availability)
+     values($1,$2,$3,$4,$5,$6,$7,'available')`,[id,groupId,key,room.name,room.key,security.encryptSecret(JSON.stringify({id,pin:room.pin})),b.endsOn]);
+    result.roomIds.push(id);result.added++;
+   }
+  }
+  for(const groupId of targetGroups){
+   const account=accounts.get(groupId);
+   if(account.password!==b.password)await c.query(`update ${G} set account_cipher=$2 where id=$1`,[groupId,security.encryptSecret(JSON.stringify({...account,password:b.password}))]);
+   result.groupIds.push(groupId);
+  }
+ }
+ await c.query(`insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata)
+  values('admin',$1,$2,'netflix_stock_request',$3,$4)`,[actor,action,b.requestId,{fingerprint,result}]);
+ return result;
+}
 export async function saveNetflixRoomCards(pool,security,secret,actor,cards){
  if(!Array.isArray(cards)||!cards.length||cards.length>20)throw fail(400,'1–20 otaq əlavə edin.');
  const requestIds=new Set(),byEmail=new Map();
@@ -177,11 +240,28 @@ export async function saveNetflixRoomCards(pool,security,secret,actor,cards){
    if(existing.endsOn!==batch.endsOn||existing.password!==batch.password||existing.rooms.some(r=>r.key===batch.rooms[0].key))throw fail(409,'Eyni Netflix hesabı üçün stok tarixi, şifrə və ya otaq qeydləri ziddiyyətlidir.');
    existing.rooms.push(...batch.rooms);return null;
   }
-  batch.existingAccountGuard=true;byEmail.set(key,batch);return batch;
+  byEmail.set(key,batch);return batch;
  });
- // A new, empty room is independent of the optional Sheets integration.
- // Existing accounts in MirPanel are still rejected atomically by insertRoomBatch.
- return saveRoomBatches(pool,security,secret,actor,batches.filter(Boolean));
+ const c=await pool.connect();
+ try{
+  await c.query('begin');await c.query('select pg_advisory_xact_lock(714025001)');
+  if(!await roomSalesInstalled(c))throw fail(503,'Otaq stoku hazırda yenilənir.');
+  const totals={added:0,updated:0,unchanged:0,replayed:true},groupIds=new Set(),roomIds=[];
+  for(const batch of batches.filter(Boolean)){
+   if(batch.endsOn!=='infinity'&&batch.endsOn<=bakuDate())throw fail(400,'Bitmə tarixi Bakı vaxtı ilə bu gündən sonra olmalıdır.');
+   // Checkout, delivery and these updates share the same database lock.
+   const result=await upsertDirectRooms(c,security,secret,actor,batch);
+   for(const key of ['added','updated','unchanged'])totals[key]+=result[key];
+   totals.replayed&&=result.replayed;result.groupIds.forEach(id=>groupIds.add(id));roomIds.push(...result.roomIds);
+  }
+  const {rows:[summary]}=await c.query(`select count(*)::int total,
+   count(*) filter(where s.assigned)::int delivered,count(*) filter(where s.held and not s.assigned)::int reserved,
+   count(*) filter(where v.id is not null)::int sellable,
+   count(*) filter(where not s.assigned and not s.held and v.id is null)::int review
+   from mirpanel_community.netflix_room_sale_state s left join mirpanel_community.netflix_room_sellable v on v.id=s.id
+   where s.id=any($1::uuid[])`,[roomIds]);
+  await c.query('commit');return {...totals,netflixBatch:{groupIds:[...groupIds],roomIds,...summary}};
+ }catch(e){await c.query('rollback');throw e;}finally{c.release();}
 }
 export async function deleteNetflixRoom(pool,actor,id){
  if(!roomId(id))throw fail(400,'Otaq sorğusu düzgün deyil.');

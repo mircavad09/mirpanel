@@ -42,7 +42,7 @@ try{
      assert.equal(card.name,'Synthetic '+(index+1));assert.equal(card.pin,'0012');assert.equal(card.password,'Example.password!#');
      assert.deepEqual(Object.keys(card).sort(),['email','name','password','pin','requestId']);
     }
-    return route.fulfill({json:{added:2}});
+    return route.fulfill({json:{added:0,updated:0,unchanged:2,netflixBatch:{roomIds:['room-1','room-2']}}});
    }
    return route.fulfill({json:{products:[{id:'netflix',title:'Netflix Şəxsi',message:'',plans:[{index:0,title:'1 ay',signature:'test',sales:10,ready:0}]}],netflixRooms:[]}});
   });
@@ -96,7 +96,7 @@ try{
    assert.equal(await card.getByRole('button',{name:'Təsdiq et',exact:true}).count(),0);
   }
   await page.getByRole('button',{name:'Hesabları və təhvil ayarını saxla',exact:true}).click();
-  await page.getByText('2 hazır hesab saxlanıldı.',{exact:true}).waitFor();
+  await page.getByText('Eyni məlumatlar artıq stokdadır.',{exact:true}).waitFor();
   assert.deepEqual(errors,[]);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   console.log('PASS '+width+'px — missing Sheet fields, preserved drafts, blocked existing room, and new stock');await page.close();

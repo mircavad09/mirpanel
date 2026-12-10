@@ -554,7 +554,7 @@ export function mountReadyStock(host,api){
   if(row.dataset.roomRequest){
    const manual=document.createElement('div'),hint=document.createElement('small'),lookup=document.createElement('button'),email=row.querySelector('[name=email]');
    manual.className='netflixDirectStock';
-   hint.textContent='Burada yalnız yeni və boş otaq əlavə edin. Əvvəl istifadə olunmuş hesab üçün mövcud hesabı açın.';
+   hint.textContent='Satışda olan boş otağın məlumatını burada yeniləyə və həmin hesaba yeni boş otaq əlavə edə bilərsiniz.';
    lookup.type='button';lookup.className='btn';lookup.textContent='Mövcud hesabı aç';
    manual.append(hint,lookup);row.append(manual);
    lookup.onclick=()=>{
@@ -682,6 +682,14 @@ export function mountReadyStock(host,api){
    }
    await refresh();
    if(result.netflixBatch){
+    if(Array.isArray(result.netflixBatch.roomIds)){
+     const notes=[];
+     if(result.added)notes.push(result.added+' otaq stoka əlavə edildi.');
+     if(result.updated)notes.push(result.updated+' otağın məlumatı yeniləndi.');
+     if(result.unchanged)notes.push('Eyni məlumatlar artıq stokdadır.');
+     say(notes.join(' ')+notice);
+     return;
+    }
     const rooms=currentRooms.filter(r=>result.netflixBatch.groupIds.includes(r.groupId));
     if(rooms.length===result.netflixBatch.total){const assigned=rooms.filter(r=>r.deliveryId||r.legacyAssignmentId).length,reserved=rooms.filter(r=>r.status==='reserved').length,free=rooms.filter(r=>r.sellable).length,review=rooms.length-assigned-reserved-free;
      say(result.added+' yer əlavə edildi: '+assigned+' təhvil verildi, '+reserved+' rezervdə, '+free+' satışa açıqdır.'+(review?' '+review+' yoxlama tələb edir.':'')+' Satış limiti hazır yer sayından ayrıdır.');}
