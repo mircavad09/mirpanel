@@ -5,7 +5,7 @@ const uuid=v=>typeof v==='string'&&/^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/i.t
 const fail=message=>Object.assign(Error(message),{status:409});
 export function assessRenewal(row,sources){
  const hints=[row.saved,row.shop_renewal,row.draft_renewal].filter(Boolean),ids=[...new Set(hints.flatMap(h=>[h.id,h.sourceId,h.previousSubscriptionId]).filter(Boolean))];
- if(row.saved?.kind==='existing')return {decision:'already_linked'};
+ if(row.saved?.kind==='existing'||row.saved?.kind==='netflix-new'||row.shop_renewal?.kind==='netflix-new'||row.draft_renewal?.kind==='netflix-new')return {decision:'already_linked'};
  if(ids.length!==1||!uuid(ids[0]))return {decision:'review',reason:ids.length?'Abunəlik istinadları ziddiyyətlidir.':'Yenilə keçidinə aid abunəlik istinadı saxlanmayıb; adi yeni alış da ola bilər.'};
  const source=sources.find(s=>s.id===ids[0]&&s.userId===row.user_id&&s.productId===row.product_id);
  if(!source)return {decision:'review',reason:'Əvvəlki abunəliyin sahibi və məhsul əlaqəsi təsdiqlənmədi.'};
@@ -23,7 +23,7 @@ export async function renewalRecoveryReport(db,catalog){
  coalesce(i.v->>'productId',o.product_id) product_id,coalesce(i.v->>'title',o.product_title) title,coalesce(i.v->>'planName',o.plan_name) plan,
  coalesce((i.v->>'quantity')::int,o.quantity,1) quantity,coalesce(i.v->>'durationMonths',o.duration_months::text) duration_months,i.v->>'durationDays' duration_days,
  (select coalesce(sum(d.quantity),0)::int from mirpanel_community.customer_order_deliveries d where d.order_id=o.id and d.line_index=i.ordinality-1) delivered_quantity,
- jsonb_strip_nulls(jsonb_build_object('kind',i.v->>'renewalKind','sourceId',i.v->>'renewalSourceId','previousSubscriptionId',i.v->>'previousSubscriptionId','orderCode',i.v->>'renewalOrderCode','previousOrderCode',i.v->>'previousOrderCode','expiresOn',i.v->>'renewalBaseExpiresOn')) saved,
+ jsonb_strip_nulls(jsonb_build_object('kind',case when i.v->>'netflixPurchase'='true' then 'netflix-new' else i.v->>'renewalKind' end,'sourceId',i.v->>'renewalSourceId','previousSubscriptionId',i.v->>'previousSubscriptionId','orderCode',i.v->>'renewalOrderCode','previousOrderCode',i.v->>'previousOrderCode','expiresOn',i.v->>'renewalBaseExpiresOn')) saved,
  s.checkout_id,s.snapshot->'renewal' shop_renewal,d.renewal draft_renewal,o.checkout_snapshot->'recoveredRenewal' recovered
  from public.payment_orders o join mirpanel_community.community_order_owners u on u.order_id=o.id
  left join mirpanel_community.community_member_numbers n on n.user_id=u.user_id
@@ -82,6 +82,7 @@ export async function linkOwnerConfirmedRenewal(pool,{orderCode,sourceOrderCode,
  const source=(await subscriptionReminderEntries(c,[o.user_id],null,undefined,true)).find(s=>String(s.orderCode)===String(sourceOrderCode)&&s.productId===items[0].productId);
  const period=subscriptionPeriod(items[0]);
  if(!source?.expiresOn||!period||!o.checkout_snapshot.cartGroupId)throw fail('Tarixi abunəlik və müddət təsdiqlənmədi.');
+ if(items[0].netflixPurchase===true)throw fail('Bu sifariş yeni Netflix hesabının təhvili üçündür.');
  if(items[0].renewalKind==='existing'){
   if(items[0].renewalSourceId!==source.id)throw fail('Mövcud yeniləmə başqa abunəliyə bağlıdır.');
   await c.query('commit');return {changed:false,orderCode,sourceOrderCode};

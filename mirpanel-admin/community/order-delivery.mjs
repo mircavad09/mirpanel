@@ -1,3 +1,4 @@
+import {createHmac} from 'node:crypto';
 import {renewalPresentation,renewalPresentations,finalizeExistingRenewal} from './renewal-contract.mjs';
 import {manualCostEvidence,sameManualCost} from './manual-cost-evidence.mjs';
 import {validVoucherCodes,voucherInstructions} from './voucher-content.mjs';
@@ -21,6 +22,7 @@ import {readOrderRefundEvidence,orderRefundView} from '../order-refund-view.mjs'
 const D='mirpanel_community.customer_order_deliveries', M='mirpanel_community.customer_order_mail';
 const O='mirpanel_community.community_order_owners';
 const fail=(status,msg)=>Object.assign(Error(msg),{status});
+const securityForRoomKey=(secret,email)=>createHmac('sha256',secret).update(JSON.stringify(['netflix-room-account',email])).digest('hex');
 const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v);
 export const orderCodeValid=v=>typeof v==='string'&&/^[A-Za-z0-9-]{1,40}$/.test(v);
 export const paid=o=>o.checkout_snapshot?.epointPayment?.state!=='awaiting_payment'&&!['rejected','cancelled','expired'].includes(o.status)&&(o.payment_confirmed===true||['approved','completed'].includes(o.status));
@@ -138,7 +140,9 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
   if(!o)throw fail(404,'Hesaba bağlı sifariş tapılmadı.');
   if(!paid(o))throw fail(409,'Əvvəl ödəniş təsdiqlənməlidir.');
   const lines=deliveryLines(o),records=o.delivery_records,done=totals(records);
-  if(input&&o.checkout_snapshot?.items?.[input.line]?.previousSubscriptionId&&o.checkout_snapshot.items[input.line].renewalKind!=='existing'&&!o.previous_delivery)throw fail(409,'Köhnə Yenilə əlaqəsi yoxlanmalıdır. Yeni hesab/otaq ayırmayın.');
+  const freshNetflix=i=>o.checkout_snapshot?.items?.[i]?.netflixPurchase===true&&lines[i]?.productId==='netflix';
+  const waiting=renewalPresentations(o.checkout_snapshot);
+  if(input&&o.checkout_snapshot?.items?.[input.line]?.previousSubscriptionId&&!freshNetflix(input.line)&&o.checkout_snapshot.items[input.line].renewalKind!=='existing'&&!o.previous_delivery)throw fail(409,'Köhnə Yenilə əlaqəsi yoxlanmalıdır. Yeni hesab/otaq ayırmayın.');
   if(input&&o.checkout_snapshot?.items?.[input.line]?.renewalKind==='existing'&&input.completeRenewal!==true)throw fail(400,'Yeniləməni ayrıca tamamlayın.');
   if(input&&o.checkout_snapshot?.items?.[input.line]?.renewalKind==='existing'&&!o.previous_delivery){const r=renewalPresentations(o.checkout_snapshot).find(r=>r.line===input.line);if(!r?.due&&!(confirmedNetflixRestock&&transaction&&input.completeRenewal===true&&o.payment_confirmed===true&&lines[input.line]?.productId==='netflix'&&o.checkout_snapshot.items[input.line].renewalRoomId))throw fail(409,r?.needsReview?'Bitmə saatı dəqiqləşdirilməlidir':'Yeniləmənin icra vaxtı hələ çatmayıb.');}
   if(input?.completeRenewal===true){
@@ -156,7 +160,7 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
   const renewalCode=i=>o.checkout_snapshot?.items?.[i]?.renewalOrderCode;
   const templates=productMessage&&!input?await readProductMessages(c,security,[...new Set(lines.map(x=>x.productId).filter(Boolean))]):new Map();
   const netflixRoom=i=>{
-   if(input||lines[i].productId!=='netflix')return {};
+   if(input||freshNetflix(i)||lines[i].productId!=='netflix')return {};
    const snapshot=o.checkout_snapshot||{};
    const item=snapshot.cartVersion===2?snapshot.items?.[i]:snapshot;
    const values=item?.detailsCipher?JSON.parse(security.decryptSecret(item.detailsCipher)):{};
@@ -164,9 +168,52 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
     code:typeof values.code_4==='string'?values.code_4:''}};
   };
   const prefill=i=>{if(input)return {};const value=spotifyDeliveryPrefill(o,lines[i],i,security);return value?{customerAccount:value}:{};};
-  const view=()=>({lines:lines.map((x,i)=>({index:i,title:x.title,plan:x.planName,...(deliveryAccess?{deliveryAllowed:deliveryAccess.lines.find(l=>l.index===i)?.allowed===true,deliveryReason:deliveryAccess.lines.find(l=>l.index===i)?.reason||deliveryAccess.reason}:{}),...(manual?{deliveryAllowed:manual[i].allowed&&(!deliveryAccess||deliveryAccess.lines.find(l=>l.index===i)?.allowed===true),deliveryReason:manual[i].reason||deliveryAccess?.lines.find(l=>l.index===i)?.reason||(!deliveryAccess?.allowed?deliveryAccess?.reason:null),mode:manual[i].mode,supplier:manual[i].supplier,costPolicy:manual[i].costPolicy,serviceAllowed:!manualLines[i].requiresStock&&!manualLines[i].readyStock&&!manualLines[i].roomStock&&manualLines[i].deliveryType!=='ready_account'&&x.productId!=='netflix'}:{}),remaining:o.fulfillment_cancellation?0:Math.max(0,x.quantity-(done[i]||0)),...netflixRoom(i),...prefill(i),...(productMessage&&!input?{message:templates.get(x.productId)??''}:{}),...(renewalCode(i)?{renewalOrderCode:renewalCode(i),renewalSourceLine:o.checkout_snapshot.items[i].renewalSourceLine,renewalSourceUnit:o.checkout_snapshot.items[i].renewalSourceUnit}:{})})),status:customerStatus(o,records)});
+  const view=()=>({lines:lines.map((x,i)=>({index:i,title:x.title,plan:x.planName,...(deliveryAccess?{deliveryAllowed:deliveryAccess.lines.find(l=>l.index===i)?.allowed===true,deliveryReason:deliveryAccess.lines.find(l=>l.index===i)?.reason||deliveryAccess.reason}:{}),...(manual?{deliveryAllowed:manual[i].allowed&&(!deliveryAccess||deliveryAccess.lines.find(l=>l.index===i)?.allowed===true),deliveryReason:manual[i].reason||deliveryAccess?.lines.find(l=>l.index===i)?.reason||(!deliveryAccess?.allowed?deliveryAccess?.reason:null),mode:manual[i].mode,supplier:manual[i].supplier,costPolicy:manual[i].costPolicy,serviceAllowed:!manualLines[i].requiresStock&&!manualLines[i].readyStock&&!manualLines[i].roomStock&&manualLines[i].deliveryType!=='ready_account'&&x.productId!=='netflix'}:{}),remaining:o.fulfillment_cancellation?0:Math.max(0,x.quantity-(done[i]||0)),...netflixRoom(i),...prefill(i),...(productMessage&&!input?{message:templates.get(x.productId)??''}:{}),...(freshNetflix(i)?{netflixStockDelivery:true,...(waiting.some(r=>r.line===i&&!r.due)?{deliveryAllowed:false,deliveryReason:'Mövcud abunəliyin bitməsi gözlənilir.'}:{})}:{}),...(renewalCode(i)?{renewalOrderCode:renewalCode(i),renewalSourceLine:o.checkout_snapshot.items[i].renewalSourceLine,renewalSourceUnit:o.checkout_snapshot.items[i].renewalSourceUnit}:{})})),status:customerStatus(o,records)});
   if(!input){const result=view();stage('validation');if(!transaction)await db.query('commit');stage('commit');return result;}
   const {requestId,line,quantity}=input;
+  if(freshNetflix(line)){
+   if(!manualOverride||input.mode!=='netflix-stock'||!uuid(requestId)||quantity!==1)
+    throw fail(400,'Netflix hesabını hazır stokdan təhvil verin.');
+   if(o.previous_delivery){
+    if(o.previous_delivery.order_id!==id||o.previous_delivery.line_index!==line||o.previous_delivery.quantity!==1)
+     throw fail(409,'Əvvəlki təhvil sorğusu uyğun deyil.');
+    if(!transaction)await db.query('commit');
+    return {...view(),replayed:true};
+   }
+   if(waiting.some(r=>r.line===line&&!r.due))throw fail(409,'Mövcud abunəliyin bitməsi gözlənilir.');
+   if(o.fulfillment_cancellation||done[line]||!manual[line]?.allowed||deliveryAccess?.lines.find(x=>x.index===line)?.allowed===false)
+    throw fail(409,'Sifariş hazırda təhvil üçün açıq deyil.');
+   if(manual[line].supplier)throw fail(409,'Təchizatçı əməliyyatı yoxlanmalıdır.');
+   const item=o.checkout_snapshot.items[line],source=item.previousSubscriptionId;
+   const old=(await db.query(`select coalesce(d.message_cipher,a.message_cipher) cipher,
+    array(select distinct r.account_key from mirpanel_community.netflix_room_units r
+     where r.delivery_id=$1 or to_jsonb(r)->>'legacy_assignment_id'=($1::uuid)::text
+     or exists(select 1 from mirpanel_community.netflix_room_assignment_history h where h.room_id=r.id and h.delivery_id=$1)) account_keys
+    from (select $1::uuid id) identity
+    left join ${D} d on d.id=identity.id
+    left join mirpanel_community.netflix_room_legacy a on a.id=identity.id`,[source])).rows[0];
+   const oldValues=old?.cipher?JSON.parse(security.decryptSecret(old.cipher)):{};
+   const oldEmail=String(oldValues.email||String(oldValues.message||'').match(/(?:^|\n)(?:e[- ]?poçt|email|gmail)\s*:\s*([^\s]+)/iu)?.[1]||'').trim().toLowerCase();
+   const oldKey=oldEmail&&roomStockSecret?securityForRoomKey(roomStockSecret,oldEmail):null;
+   const excluded=[...(old?.account_keys||[]),...(oldKey?[oldKey]:[])];
+   const stock=(await db.query(`select r.id,r.room_name,r.pin_cipher,g.id group_id,g.account_cipher
+    from mirpanel_community.netflix_room_sellable v
+    join mirpanel_community.netflix_room_units r on r.id=v.id
+    join mirpanel_community.netflix_room_groups g on g.id=r.group_id
+    where not(r.account_key=any($1::text[])) order by g.created_at,r.room_key,r.id limit 1 for update of r`,[excluded])).rows[0];
+   if(!stock)throw fail(409,'Fərqli Netflix hesabında təhvilə hazır otaq yoxdur.');
+   const account=JSON.parse(security.decryptSecret(stock.account_cipher)),pin=JSON.parse(security.decryptSecret(stock.pin_cipher));
+   if(account.id!==stock.group_id||pin.id!==stock.id||!account.email||!/^[0-9]{4}$/.test(pin.pin)||oldEmail===account.email.trim().toLowerCase())
+    throw fail(409,'Stok hesabının təhvil məlumatı təsdiqlənmədi.');
+   const message=(await readProductMessages(db,security,['netflix'])).get('netflix')||'Netflix giriş məlumatlarınız hazırdır.';
+   const record=await recordDelivery(db,security,actor,id,requestId,line,1,message,
+    {email:account.email,password:account.password,roomName:stock.room_name,roomCode:pin.pin});
+   await db.query('update mirpanel_community.netflix_room_units set delivery_id=$2,sale_reservation_id=null where id=$1',[stock.id,record.id]);
+   await queueManualSheetCustomerId(db,record.id,{installed:o.sheet_queue});
+   records.push(record);done[line]=1;
+   if(!transaction)await db.query('commit');
+   return view();
+  }
   if(lines[line]?.productId?.startsWith('panel_')&&actor!=='supplier:auto')throw fail(409,'Panel xidmətinin nəticəsi provayder statusu ilə təsdiqlənməlidir.');
   let {message}=input;
   const codes=input.codes;
