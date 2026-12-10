@@ -11,6 +11,8 @@ import {netflixSheetStockDate,sheetRooms} from '../mirpanel-admin/community/netf
 import {netflixAccountRestock} from '../mirpanel-admin/community/netflix-account-restock.mjs';
 import {saveProductMessage} from '../mirpanel-admin/community/ready-stock-product-messages.mjs';
 import {roomStates} from '../mirpanel-admin/community/netflix-room-state.mjs';
+import {assignLegacyRoom} from '../mirpanel-admin/community/netflix-room-legacy.mjs';
+import {adminCustomerOrder} from '../mirpanel-admin/community/admin-customer-order.mjs';
 import {detachExpiredNetflixRooms,syncRoomSheetBatch} from '../mirpanel-admin/community/netflix-room-sheet-sync.mjs';
 import {protectedRoomUpsert,sheetHeaders} from '../mirpanel-admin/community/netflix-room-sheet-client.mjs';
 import {ownerCodes, createCustomerOrderMailer} from '../mirpanel-admin/community/order-delivery.mjs';
@@ -371,6 +373,14 @@ try{
  console.log('PASS replaced Sheet rooms: four cleared slots refreshed, room 4 delivered once, and next buyer obtained a different slot');
  const paidEnd=day(90),beforeRotation=(await pool.query('select count(*)::int n from payment_orders')).rows[0].n;
  await pool.query('update payment_orders set service_expires_on=$2 where id=$1',[sold.orderId,paidEnd]);
+ const beforeLink=(await pool.query('select count(*)::int n from netflix_room_legacy')).rows[0].n;
+ await pool.query('update netflix_room_units set delivery_id=null,availability=$2 where id=$1',[assigned.id,'review']);
+ const savedLink={action:'confirm',id:assigned.id,userId:'b',paidUntil:paidEnd};
+ const linked=await assignLegacyRoom(pool,security,catalog,savedLink);
+ assert.equal(linked.orderCode,String(sold.orderCode));
+ assert.deepEqual(await assignLegacyRoom(pool,security,catalog,savedLink),linked);
+ assert.equal((await pool.query('select count(*)::int n from netflix_room_legacy')).rows[0].n,beforeLink);
+ assert.equal((await adminCustomerOrder(pool,security,'b',sold.orderId)).expiresOn,paidEnd);
  const currentSubscription=async()=>(await shop.subscriptions(b)).subscriptions.find(s=>s.id===assigned.delivery_id);
  assert.equal((await currentSubscription()).expiresOn,paidEnd);
  const change=async(nextPassword)=>{
@@ -384,6 +394,8 @@ try{
   const event=await change(p);
   const v=await credentials.codes(b,assigned.delivery_id);
   assert.equal(v.password,p);assert.equal(v.netflixRoom.name,assigned.room_name);assert.equal(v.netflixRoom.code,'0999');
+  const admin=await adminCustomerOrder(pool,security,'b',sold.orderId);
+  assert.equal(admin.deliveries[0].fields.find(f=>f.label==='Şifrə').value,p);
   assert.equal((await currentSubscription()).expiresOn,paidEnd);
   assert.equal((await pool.query("select count(*)::int n from customer_order_mail where order_id=$1 and event_key like $2",[sold.orderId,'netflix-password:'+event+':%'])).rows[0].n,1);
  }

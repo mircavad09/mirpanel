@@ -1,8 +1,11 @@
 import {adminOrderFields} from '../admin-order-fields.mjs';
 import {deliveryContent} from './voucher-content.mjs';
 import {orderPlayer} from '../order-player.mjs';
-import {deliveryRecords,customerStatus,paid} from './order-delivery.mjs';
+import {deliveryLines,deliveryRecords,customerStatus,paid} from './order-delivery.mjs';
 import {avatarSource} from './public/avatar-stickers.js';
+import {legacyOrders,withLegacyHistory} from './netflix-room-legacy.mjs';
+import {roomCredentialData,projectRoomCredentials} from './netflix-room-password.mjs';
+import {safeCalendarDate} from '../payment-order-lifecycle.mjs';
 const fail=(status,message)=>Object.assign(Error(message),{status});
 const uuid=id=>typeof id==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id);
 export const statusLabels={completed:'Tamamlandı',preparing:'Təhvil gözlənilir',reviewing:'Ödəniş yoxlanılır',cancelled:'Ləğv edildi',canceled:'Ləğv edildi',rejected:'Rədd edildi',expired:'Vaxtı bitdi',new_receipt_requested:'Yeni çek gözlənilir',pending:'Ödəniş gözlənilir',approved:'Ödəniş təsdiqləndi'};
@@ -13,25 +16,54 @@ export function historicalLines(o){
 }
 export function adminOrderSummary(o,records=[]){
  const items=historicalLines(o),cancel=o.fulfillment_cancellation;
+ const expiresOn=safeCalendarDate(o.saved_expiry??o.service_expires_on);
  const status=paid(o)&&!o.payment_confirmed&&!records.length&&o.completed_at?'completed':customerStatus(o,records);
  return {id:o.id,order_code:String(o.order_code),product_title:o.product_title,plan_name:o.plan_name,amount:o.amount==null?null:Number(o.amount),currency:o.currency,created_at:o.created_at,
+  ...(o.legacy?{legacy:true}:{}),...(items.length===1&&expiresOn?{expiresOn}:{}),
  status,statusLabel:cancel&&!cancel.full?'Qismən təhvil / qismən ləğv':statusLabels[status]||'Vəziyyət qeydə alınmayıb',items,
  quantity:items.every(x=>Number.isFinite(Number(x.quantity))&&x.quantity!=null)?items.reduce((n,x)=>n+Number(x.quantity),0):null};
 }
-// Read the immutable order and delivery snapshots only. Never join current stock
-// credentials, customer login credentials or current product form definitions.
+const fieldsForDelivery=[['email','E-poçt',false],['password','Şifrə',true],['roomName','Otaq adı',false],['roomCode','Otaq kodu (PIN)',true]];
+const stockFields=(value,limited=false)=>fieldsForDelivery.filter(([key])=>(!limited||['email','password'].includes(key))&&typeof value[key]==='string'&&value[key]).map(([key,label,sensitive])=>({label,sensitive,value:value[key]}));
+async function adminLegacyOrder(c,security,userId,orderId){
+ const [o]=await legacyOrders(c,userId,{ids:[orderId]});
+ if(!o)return null;
+ const [r]=await withLegacyHistory(c,userId,{codes:async()=>[]}).codes(orderId);
+ const customer=(await c.query(`select u.name,n.member_number::text as "memberNumber" from mirpanel_community."user" u
+  left join mirpanel_community.community_member_numbers n on n.user_id=u.id where u.id=$1`,[userId])).rows[0];
+ const records=[{id:o.id,order_id:o.id,line_index:0,quantity:1}];
+ const summary=adminOrderSummary(o,records);
+ let deliveries=[];
+ if(r){
+  const value=JSON.parse(security.decryptSecret(r.message_cipher));
+  if(value.id!==r.id||value.order!==o.id||value.line!==0)throw Error('DELIVERY_REFERENCE_MISMATCH');
+  const live=projectRoomCredentials(security,{room_access_ended:r.room_access_ended,room_current_cipher:r.account_cipher,
+   room_group_id:r.group_id,room_pin_cipher:r.pin_cipher,room_id:r.room_id,room_name:r.room_name},value);
+  deliveries=[{id:r.id,line:0,quantity:1,message:live.message,fields:stockFields(live)}];
+ }
+ return {...summary,customer,items:summary.items.map(x=>({...x,delivered:1})),
+  payment:{confirmed:false,status:'Əvvəlki satış · yeni ödəniş yoxdur'},dates:{created:o.created_at},
+  customerFields:[],deliveries,cancellation:null,refundedCents:null};
+}
+// Ordinary fulfillment snapshots remain immutable; only project the current
+// room credentials where the existing owner and active assignment agree.
 export async function adminCustomerOrder(pool,security,userId,orderId,{client=null,limitedCredentials=false}={}){
  if(typeof userId!=='string'||!userId||userId.length>128||!uuid(orderId))throw fail(400,'Müştəri və sifariş düzgün seçilməyib.');
  const c=client||await pool.connect();
  try{
   if(!client)await c.query('begin isolation level repeatable read read only');
-  const o=(await c.query(`select o.*,coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),nullif(trim(ct.name),''),nullif(trim(o.customer_name),''),u.name) as order_customer_name,case when p.blocked=false then p.avatar_path end as customer_avatar_path,n.member_number::text as member_number
+  const o=(await c.query(`select o.*,to_jsonb(o)->>'service_expires_on' saved_expiry,coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),nullif(trim(ct.name),''),nullif(trim(o.customer_name),''),u.name) as order_customer_name,case when p.blocked=false then p.avatar_path end as customer_avatar_path,n.member_number::text as member_number
    from public.payment_orders o join mirpanel_community.community_order_owners l on l.order_id=o.id
    join mirpanel_community."user" u on u.id=l.user_id left join mirpanel_community.community_member_numbers n on n.user_id=u.id
    left join mirpanel_community.community_profiles p on p.user_id=u.id
    left join mirpanel_community.customer_order_contacts ct on ct.order_id=o.id
    where l.user_id=$1 and o.id=$2`,[userId,orderId])).rows[0];
-  if(!o)throw fail(404,'Bu müştəriyə aid sifariş tapılmadı.');
+  if(!o){
+   const legacy=!limitedCredentials&&await adminLegacyOrder(c,security,userId,orderId);
+   if(!legacy)throw fail(404,'Bu müştəriyə aid sifariş tapılmadı.');
+   if(!client)await c.query('commit');
+   return legacy;
+  }
   // Keep uploaded avatars behind the same authorized order read; the public
   // customer-media URL intentionally cannot expose another customer's photo.
   let avatarUrl=o.customer_avatar_path?.startsWith('sticker:')?avatarSource({avatar_path:o.customer_avatar_path}):null;
@@ -49,8 +81,10 @@ export async function adminCustomerOrder(pool,security,userId,orderId,{client=nu
   for(const row of (await c.query('select id,order_id,line_index,quantity,delivered_at,message_cipher from mirpanel_community.customer_order_deliveries where order_id=$1 order by delivered_at,id',[o.id])).rows){
    let value;try{value=JSON.parse(security.decryptSecret(row.message_cipher));if(value.id!==row.id||value.order!==o.id||value.line!==row.line_index)throw Error();}catch{deliveries.push({id:row.id,line:row.line_index,quantity:row.quantity,at:row.delivered_at,unavailable:true});continue;}
    const voucher=!limitedCredentials?await deliveryContent(c,security,row,value):null;
+   if(!limitedCredentials&&deliveryLines(o)[row.line_index]?.productId==='netflix')
+    value=projectRoomCredentials(security,await roomCredentialData(c,row.id,userId),value);
    deliveries.push({id:row.id,line:row.line_index,quantity:row.quantity,at:row.delivered_at,message:!limitedCredentials?(voucher?.codes?.length?voucher.instructions:typeof value.message==='string'?value.message:null):null,
-    fields:voucher?.codes?.length?voucher.codes.map(code=>({label:'Kod',sensitive:false,value:code})):[['email','E-poçt',false],['password','Şifrə',true],['roomName','Otaq adı',false],['roomCode','Otaq kodu (PIN)',true]].filter(([key])=>(!limitedCredentials||['email','password'].includes(key))&&typeof value[key]==='string'&&value[key]).map(([key,label,sensitive])=>({label,sensitive,value:value[key]}))});
+    fields:voucher?.codes?.length?voucher.codes.map(code=>({label:'Kod',sensitive:false,value:code})):stockFields(value,limitedCredentials)});
   }
   const refund=(await c.query('select cents::text from mirpanel_community.community_refunds where order_id=$1',[o.id])).rows[0];
   const cancellation=o.fulfillment_cancellation;

@@ -7,6 +7,7 @@ import {customerOrderImage} from '../customer-order-image.mjs';
 import {customerStatus,deliveryLines} from './order-delivery.mjs';
 // Explicit projections only: never expose credentials, sessions or OAuth tokens.
 import {adminOrderSummary} from './admin-customer-order.mjs';
+import {legacyOrders} from './netflix-room-legacy.mjs';
 import {deliveryRecords} from './order-delivery.mjs';
 import {tierFor} from './repository.mjs';
 import {avatarSource} from './public/avatar-stickers.js';
@@ -54,15 +55,18 @@ export async function adminDirectory(pool,repo,{q='',page='1',id,filter='all',lo
  if(!id)return{users:rows,total,page:Number(page),hasMore:Number(page)*20<total,asOf};
  if(!rows[0])throw Object.assign(Error('İstifadəçi tapılmadı.'),{status:404});
  const profile=(await pool.query(`select display_name,avatar,avatar_path,first_name,last_name,phone,whatsapp,social_links from community_profiles where user_id=$1`,[id])).rows[0]||null;
- const rawOrders=(await pool.query(`select o.id,to_jsonb(o)->>'payment_source' payment_source,to_jsonb(o)->>'product_id' product_id,o.order_code,o.product_title,o.plan_name,o.amount,o.currency,o.status,o.created_at,to_jsonb(o)->'checkout_snapshot' as checkout_snapshot,(to_jsonb(o)->>'quantity')::int as quantity,(to_jsonb(o)->>'payment_confirmed')::boolean as payment_confirmed,to_jsonb(o)->>'completed_at' as completed_at,to_jsonb(o)->'fulfillment_cancellation' as fulfillment_cancellation from community_order_owners l join public.payment_orders o on o.id=l.order_id where l.user_id=$1 order by o.created_at desc limit 50`,[id])).rows;
+ const rawOrders=(await pool.query(`select o.id,to_jsonb(o)->>'payment_source' payment_source,to_jsonb(o)->>'product_id' product_id,o.order_code,o.product_title,o.plan_name,o.amount,o.currency,o.status,o.created_at,to_jsonb(o)->>'service_expires_on' service_expires_on,to_jsonb(o)->'checkout_snapshot' as checkout_snapshot,(to_jsonb(o)->>'quantity')::int as quantity,(to_jsonb(o)->>'payment_confirmed')::boolean as payment_confirmed,to_jsonb(o)->>'completed_at' as completed_at,to_jsonb(o)->'fulfillment_cancellation' as fulfillment_cancellation from community_order_owners l join public.payment_orders o on o.id=l.order_id where l.user_id=$1 order by o.created_at desc,o.id desc limit 50`,[id])).rows;
  const deliveryTable=(await pool.query("select to_regclass('mirpanel_community.customer_order_deliveries') present")).rows[0].present;
+ const legacy=await legacyOrders(pool,id,{limit:50});
+ const combined=[...rawOrders,...legacy].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)||String(b.id).localeCompare(String(a.id))).slice(0,50);
  const records=deliveryTable?await deliveryRecords(pool,rawOrders.map(o=>o.id)):[];
+ records.push(...legacy.map(o=>({id:o.id,order_id:o.id,line_index:0,quantity:1})));
  const [catalog,refunds]=await Promise.all([
   Promise.resolve().then(()=>loadCatalog?.()).catch(()=>null),
   readOrderRefundEvidence(pool,id,rawOrders.filter(o=>o.fulfillment_cancellation).map(o=>o.id)).catch(()=>new Map())
  ]);
  const products=new Map((catalog?.products||[]).map(p=>[p.id,p]));
- const orders=rawOrders.map(o=>{
+ const orders=combined.map(o=>{
   const delivered=records.filter(d=>d.order_id===o.id),status=customerStatus(o,delivered);
   const lines=deliveryLines(o);
   const items=lines.map((line,index)=>{

@@ -1,5 +1,5 @@
 import {orderBadgeIcon} from '/order-card-presentation.mjs?v=1';
-import {renderOrderDetail} from '/community-assets/order-detail-view.js?v=compact-order-20261128';
+import {renderOrderDetail} from '/community-assets/order-detail-view.js?v=netflix-manual-history-1';
 const node=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
 const missing='Məlumat saxlanmayıb';
 const date=value=>{const n=Date.parse(value);return Number.isFinite(n)?new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',dateStyle:'short',timeStyle:'short'}).format(n)+' (Bakı vaxtı)':missing;};
@@ -56,7 +56,9 @@ export function renderUserOrders({target,orders,user,call,valid,initialState={}}
      ['cancelled','canceled','rejected','expired','failed','returned','abandoned'].includes(badge.state)?
       'Bu məhsul üzrə təhvil qeydi yoxdur.':'Təhvil məlumatı hazır olduqda burada görünəcək';
     const state=node('p',progress);state.className='wu-profile-order-delivery';
-    row.append(node('strong',line.product||missing),facts,state);body.append(row);
+    row.append(node('strong',line.product||missing),facts);
+    if(o.expiresOn)row.append(node('p','Ödənilmiş müddətin sonu: '+o.expiresOn.split('-').reverse().join('.')));
+    row.append(state);body.append(row);
    }
    const foot=node('div');foot.className='wu-profile-order-total';
    foot.append(node('span','Cəmi'),node('strong',money(o.amount,o.currency)));
@@ -78,7 +80,7 @@ export function renderUserOrders({target,orders,user,call,valid,initialState={}}
   const current=()=>active&&dialog.isConnected&&valid();dialog.showModal();
   async function read(){body.replaceChildren(node('p','Yüklənir…'));try{const data=await call('/users/'+encodeURIComponent(user.id)+'/orders/'+encodeURIComponent(order.id));if(!current())return;body.replaceChildren();
    renderOrderDetail(data,body,notice);
-   if(window.MirpanelUnifiedDelivery&&typeof window.api==='function'){
+   if(!data.legacy&&window.MirpanelUnifiedDelivery&&typeof window.api==='function'){
     const session=await window.api('/api/session').catch(()=>null);if(!current()||session?.role!=='admin')return;
     const complete=data.status==='completed',deliver=btn(complete?'Tamamlanıb':'Təhvil et',()=>window.MirpanelUnifiedDelivery.open(order.id,{api:window.api,apply:()=>void read(),toast:message=>{notice.textContent=message;}}));
     deliver.className='btn primary';deliver.disabled=complete||!data.payment?.confirmed||['cancelled','rejected','expired'].includes(data.status);body.prepend(deliver);

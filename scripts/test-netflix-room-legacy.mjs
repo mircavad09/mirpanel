@@ -11,6 +11,8 @@ import {createAccountOrders} from '../mirpanel-admin/account-orders.mjs';
 import {syncRoomSheetBatch} from '../mirpanel-admin/community/netflix-room-sheet-sync.mjs';
 import {locateRoomRow} from '../mirpanel-admin/community/netflix-room-sheet-client.mjs';
 import {updateRoomPassword} from '../mirpanel-admin/community/netflix-room-password.mjs';
+import {adminCustomerOrder} from '../mirpanel-admin/community/admin-customer-order.mjs';
+import {adminDirectory} from '../mirpanel-admin/community/admin-directory.mjs';
 
 process.env.MIRPANEL_CART_V2_TEST='1';
 const f=await shopFixture();
@@ -60,6 +62,21 @@ try{
  assert.equal(preview.activeRooms,4);
  await updateRoomPassword(pool,security,'owner',{groupId:group.id,action:'rotate',password:'synthetic-rotated',expectedRevision:preview.revision});
  assert.equal((await a.codes(null,entry.id)).password,'synthetic-rotated');
+ const old=await adminCustomerOrder(pool,security,'a',entry.id);
+ assert.equal(old.legacy,true);assert.equal(old.expiresOn,date(31));assert.equal(old.payment.confirmed,false);
+ assert.equal(old.deliveries[0].fields.find(f=>f.label==='Şifrə').value,'synthetic-rotated');
+ await assert.rejects(adminCustomerOrder(pool,security,'b',entry.id),{status:404});
+ await assert.rejects(adminCustomerOrder(pool,security,'a',entry.id,{limitedCredentials:true}),{status:404});
+ await pool.query("create table if not exists community_customer_activity(user_id text primary key,last_seen timestamptz)");
+ await pool.query("create table if not exists community_presence(session_id text, user_id text, tab_id text,last_seen timestamptz)");
+ const repo={total:async()=>0,config:async()=>({tiers:[]})};
+ const admin=(await adminDirectory(pool,repo,{id:'a',loadCatalog:async()=>catalog})).orders;
+ const customer=(await a.list(null,null,null)).orders;
+ assert.equal(admin.filter(o=>o.id===entry.id).length,1);
+ const newEntry=customer.find(o=>o.expiresOn===date(184));
+ assert.equal(admin.filter(o=>o.id===newEntry.id&&o.expiresOn===date(184)).length,1);
+ assert.ok(!(await adminDirectory(pool,repo,{id:'b'})).orders.some(o=>o.id===entry.id||o.id===newEntry.id));
+ assert.doesNotMatch(JSON.stringify(admin),/synthetic-rotated|0408/);
  const sheet=[['0'],['existing-room','','','','','',rooms[0].id]];
  const client={async open(){return {async upsert(values){
   const row=locateRoomRow(sheet.map(r=>[r[6]]),values[6]);
