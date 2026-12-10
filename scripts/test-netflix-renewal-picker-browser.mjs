@@ -7,6 +7,7 @@ import {shopFixture} from './shop-test-fixture.mjs';
 import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';
 import {adminDelivery} from '../mirpanel-admin/community/order-delivery.mjs';
 import {bakuDate,shiftCalendarDays} from '../mirpanel-admin/payment-order-lifecycle.mjs';
+import {saveNetflixRooms} from '../mirpanel-admin/community/netflix-room-stock.mjs';
 
 const out=process.env.MIRPANEL_VISUAL_DIR||'outputs/netflix-renewal-picker-20261207';
 fs.mkdirSync(out,{recursive:true});
@@ -73,11 +74,11 @@ try {
     import {mountSubscriptions} from '/community-assets/account-subscriptions.js';
     const el=(t,a={},...c)=>{const n=document.createElement(t);for(const[k,v]of Object.entries(a))if(v!=null)n.setAttribute(k,v);n.append(...c.filter(x=>x!=null));return n;};
     const button=(s,f)=>{const n=el('button',{type:'button'},s);n.onclick=f;return n;};
-    const link=(s,href)=>el('a',{href},s), api=async(u,b)=>{const r=await fetch(u,{method:b?'POST':'GET',headers:{'content-type':'application/json'},body:b?JSON.stringify(b):undefined});const d=await r.json();if(!r.ok)throw Error(d.error);return d;};
+   const link=(s,href)=>el('a',{href},s), api=async(u,b)=>{const r=await fetch(u,{method:b?'POST':'GET',headers:{'content-type':'application/json'},body:b?JSON.stringify(b):undefined});const d=await r.json();if(!r.ok)throw Object.assign(Error(d.error),{code:d.code});return d;};
     mountSubscriptions({content:document.querySelector('#subs'),el,button,link,api,validate:()=>true});
    `;
    res.end(`<!doctype html><html lang="az"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/cart-store.css"><link rel="stylesheet" href="/community-assets/community.css"><link rel="stylesheet" href="/community-assets/shop.css"><body style="margin:12px;background:#101010;color:white;font:14px system-ui"><main id="shopApp" class="shop-page"></main><div id="subs"></div><script>window.DATA=${JSON.stringify(catalog)};</script><script src="/request-recovery.js"></script><script type="module">${module}</script></body></html>`);
-  }catch(e){console.error('Fixture route:',p,e.message);res.statusCode=e.status||500;json({error:e.message});}
+  }catch(e){console.error('Fixture route:',p,e.message);res.statusCode=e.status||500;json({error:e.message,code:e.code});}
  });
  await new Promise(r=>server.listen(0,'127.0.0.1',r));origin='http://127.0.0.1:'+server.address().port;
  const dates=[...sourceDates].reverse();
@@ -177,4 +178,76 @@ try {
   }finally{await browser.close();}
  }
  assert.equal(checkoutCalls,2);
+ for(const file of ['ready-stock-product-messages-migration.sql','netflix-room-stock.sql','netflix-room-restock.sql','netflix-room-renewal.sql','netflix-room-legacy.sql','netflix-room-sale.sql'])
+  await db.exec(db.read('mirpanel-admin/community/'+file));
+ await pool.query("insert into wallet_accounts(user_id,cents) values('b',10000)");
+ const day=days=>shiftCalendarDays(bakuDate(),days);
+ const batch={requestId:id(),email:'fixture-rooms@example.test',password:'Synthetic.Test!',endsOn:day(90),saleMode:'ready',
+  rooms:['1','2'].map(name=>({name,pin:'0012'}))};
+ await saveNetflixRooms(pool,security,config.tokenSecret,'owner',batch);
+ const oneMonth={productId:product,planIndex:0,quantity:1};
+ async function buy(who,planIndex=0){
+  const item={...oneMonth,planIndex},q=await shop.quote(who,[item],owner);
+  return shop.checkout(who,owner,{mode:'wallet',items:[{...item,termsVersion:q.items[0].termsVersion}],requestId:id(),consentAccepted:true});
+ }
+ const original=await buy(account),other=await buy(account,1);
+ assert.notEqual(original.orderId,other.orderId);
+ await pool.query('update payment_orders set service_expires_on=$2 where id=$1',[original.orderId,day(1)]);
+ const assigned=(await pool.query(`select r.id,d.id delivery_id from netflix_room_units r
+  join customer_order_deliveries d on d.id=r.delivery_id where d.order_id=$1`,[original.orderId])).rows[0];
+ const stillActive=(await pool.query('select id from customer_order_deliveries where order_id=$1',[other.orderId])).rows[0].id;
+ const source=assigned.delivery_id;
+ const quote={action:'existing-quote',sourceId:source,productId:product,planIndex:0,expiresOn:day(1)};
+ const existingQuote=await shop.renewal(account,quote,owner);
+ assert.equal(existingQuote.source.roomId,assigned.id);
+ const draft=await shop.renewal(account,{...quote,action:'cart-select',roomChanges:{roomName:'1',roomCode:'0012'}},owner);
+ const read=async who=>(await shop.subscriptions(who)).subscriptions;
+ const orderCount=async()=>(await pool.query('select count(*)::int n from payment_orders')).rows[0].n;
+ const count=await orderCount();
+ const browser=await webkit.launch();
+ try{
+  const page=await browser.newPage({viewport:{width:390,height:900}});
+  await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
+  await page.goto(origin+'/profil?tab=abuneliklerim');
+  const originalCard=page.locator('[data-subscription-id="'+source+'"]');
+  await originalCard.getByRole('button',{name:'Yenilə',exact:true}).waitFor();
+  await originalCard.getByText(/1 gün qaldı/).waitFor();
+  // The admin restock operation records the old assignment before clearing it.
+  await pool.query(`with released as (
+   update netflix_room_units set delivery_id=null,sale_reservation_id=null,availability='available'
+   where id=$1 returning id
+  ) insert into netflix_room_assignment_history(id,room_id,delivery_id,actor,ends_on)
+   select $2,id,$3,'owner',$4 from released`,[assigned.id,id(),source,day(1)]);
+  assert.equal((await read(account)).find(x=>x.id===source).roomDetached,true);
+  assert.equal((await read(account)).find(x=>x.id===stillActive).roomDetached,undefined);
+  const detached={status:409,code:'NETFLIX_ROOM_DETACHED'};
+  await assert.rejects(shop.renewal(account,quote,owner),detached);
+  await assert.rejects(shop.renewal(account,{...quote,action:'cart-select',roomChanges:{roomName:'1',roomCode:'0012'}},owner),detached);
+  await assert.rejects(shop.checkout(account,owner,{mode:'wallet',items:[{...oneMonth,draftId:draft.draftId,termsVersion:draft.termsVersion}],requestId:id(),consentAccepted:true}),detached);
+  assert.equal(await orderCount(),count);
+  await shop.removeDrafts(account,owner,[draft.draftId]);
+  await originalCard.getByRole('button',{name:'Yenilə',exact:true}).click();
+  const modal=page.locator('dialog.subs-picker[open]');
+  await modal.getByRole('link',{name:'Yenidən al'}).waitFor();
+  assert.equal(await modal.locator('input').count(),0);
+  await modal.getByRole('button',{name:'Bağla',exact:true}).last().click();
+  await originalCard.getByRole('link',{name:'Yenidən al'}).waitFor();
+  const buyer={user:'b'},resold=await buy(buyer);
+  const resale=(await pool.query(`select r.id,d.id delivery_id from netflix_room_units r join customer_order_deliveries d on d.id=r.delivery_id
+   where d.order_id=$1`,[resold.orderId])).rows[0];
+  assert.equal(resale.id,assigned.id);
+  assert.equal((await read(buyer)).find(x=>x.id===resale.delivery_id).roomDetached,undefined);
+  await page.reload();
+  await originalCard.getByText(/1 gün qaldı/).waitFor();
+  await page.locator('[data-subscription-id="'+stillActive+'"]').getByRole('button',{name:'Yenilə',exact:true}).waitFor();
+  await originalCard.getByRole('link',{name:'Yenidən al'}).click();
+  const chooser=page.getByRole('dialog',{name:'Netflix Şəxsi · Paket seç'});
+  await chooser.getByRole('button',{name:/^1 aylıq/}).click();
+  await page.locator('.mir-cart-drawer').waitFor();
+  assert.equal(await page.locator('dialog.cart-entry[open] input').count(),0);
+  const fresh=(await shop.listDrafts(account,owner)).items;
+  assert.equal(fresh.length,1);assert.equal(fresh[0].renewalSourceId,undefined);
+  assert.equal(await orderCount(),count+1);
+  console.log('PASS detached one-day room, stale picker and checkout, resale, independent active room and ordinary repurchase');
+ }finally{await browser.close();}
 }finally{if(server){server.closeAllConnections();await new Promise(r=>server.close(r));}await f.close();}

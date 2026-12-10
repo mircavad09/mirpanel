@@ -1,4 +1,4 @@
-import {openSubscriptionPicker} from './subscription-picker.js?v=product-credentials-1';
+import {openSubscriptionPicker} from './subscription-picker.js?v=netflix-detached-1';
 const svgPaths={
  calendar:'M4 5h16v16H4z M8 3v4m8-4v4M4 10h16M8 15h2m4 0h2',
  wallet:'M20 8V6a2 2 0 0 0-2-2H6a3 3 0 0 0 0 6h14v10H6a3 3 0 0 1-3-3V7m17 5h-4v4h4m-3-2h.01',
@@ -17,14 +17,14 @@ const expiredNetflix=row=>row.productId==='netflix'&&expired(row);
 const dayLabel=days=>days===0?'Bu gün bitir':Math.max(0,days)+' gün qaldı';
 export function summarize(rows){
  const active=rows.filter(x=>!expired(x)&&Number.isInteger(x.days)&&x.days>=0);
- const soon=active.filter(x=>x.days<=30&&!x.openRenewal?.paid);
+ const soon=active.filter(x=>x.days<=30&&!x.roomDetached&&!x.openRenewal?.paid);
  let total=0,unpriced=0,estimated=0;
  for(const row of soon){
   if(knownPrice(row.renewalCents))total+=row.renewalCents;
   else if(knownPrice(row.lastPurchaseCents)){total+=row.lastPurchaseCents;estimated++;}
   else unpriced++;
  }
- return {active:active.length,soon:soon.length,week:active.filter(x=>x.days<=7&&!x.openRenewal?.paid).length,unpriced,estimated,total:soon.length&&unpriced===soon.length?null:total};
+ return {active:active.length,soon:soon.length,week:soon.filter(x=>x.days<=7).length,unpriced,estimated,total:soon.length&&unpriced===soon.length?null:total};
 }
 export function mountSubscriptions({content,el,button,link,api,validate,initial,initialRequest,onData,onUnauthorized,spinner,readOnly=false}){
  const life=new AbortController(),root=el('div',{class:'account-subscriptions'}),count=el('span',{class:'subs-count',hidden:''}),body=el('div',{class:'subs-body'}),notice=el('p',{class:'subs-notice',role:'status'});
@@ -36,15 +36,15 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
  let running=false,dialog=null,soonOnly=false,deepLinkHandled=false,hasData=!!initial,lastData=null,refreshFailed=false,applePending=false,checkingApple=false;
  const alive=()=>!life.signal.aborted&&root.isConnected;
  const repurchase=row=>{
-  const url=new URL(row.renewUrl||'/mehsul/netflix-sexsi',location.origin);
+  const url=new URL(row.repurchaseUrl||row.renewUrl||'/mehsul/netflix-sexsi',location.origin);
   url.search='?choosePackage=1';url.hash='';return url.pathname+url.search;
  };
- function picker(row,resumeDraft){if(row.openRenewal?.paid){location.href=(window.MirpanelPreview?location.pathname:'/profil')+'?tab=sifarislerim&order='+encodeURIComponent(row.openRenewal.orderCode);return;}if(expiredNetflix(row)){if(!pendingRenewal(row))location.assign(repurchase(row));return;}if(dialog?.open)return;dialog=openSubscriptionPicker({root,row,api,el,button,resumeDraft,onClose:()=>dialog=null,onDone:()=>void load(true)});}
+ function picker(row,resumeDraft){if(row.roomDetached){if(!readOnly)location.assign(repurchase(row));return;}if(row.openRenewal?.paid){location.href=(window.MirpanelPreview?location.pathname:'/profil')+'?tab=sifarislerim&order='+encodeURIComponent(row.openRenewal.orderCode);return;}if(expiredNetflix(row)){if(!pendingRenewal(row))location.assign(repurchase(row));return;}if(dialog?.open)return;dialog=openSubscriptionPicker({root,row,api,el,button,resumeDraft,onClose:()=>dialog=null,onDone:()=>void load(true)});}
  function card(row){
   const photo=el('span',{class:'subs-image'},icon('box'));
   try{const url=new URL(row.image,location.origin);if(row.image&&['https:','http:'].includes(url.protocol)){const img=el('img',{src:url.href,alt:'',loading:'lazy'});img.onerror=()=>img.remove();photo.append(img);}}catch{}
   const known=Number.isInteger(row.days),endingSoon=known&&row.days>=1&&row.days<=7;
-  const ended=expired(row),newPurchase=expiredNetflix(row)&&!pendingRenewal(row),blocked=row.renewalBlocked||['reserved','pending','preparing','renewal_waiting','renewed'].includes(row.renewalStatus);
+  const ended=expired(row),newPurchase=row.roomDetached||expiredNetflix(row)&&!pendingRenewal(row),blocked=row.renewalBlocked||['reserved','pending','preparing','renewal_waiting','renewed'].includes(row.renewalStatus);
   const apple=!expiredNetflix(row)&&!readOnly&&row.productId==='netflix'&&!row.renewalBlocked?row.appleRenewalPayment:null;
   const remaining=el('strong',{class:'subs-days','data-tone':ended?'expired':known?urgency(row.days):'unknown'},ended?'Bitdi':known?dayLabel(row.days):'Müddət məlum deyil');
   if(ended)remaining.prepend(icon('calendar'));
@@ -53,27 +53,29 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
   const expiry=time?el('span',{class:'subs-expiry'},ended?'Bitdi: ':'Bitir: ',time):null;
   const item=el('article',{class:'subs-card','data-subscription-id':row.id,tabindex:'-1','data-expired':String(ended),'data-ending-soon':endingSoon?'true':undefined},
    el('div',{class:'subs-card-head'},photo,el('div',{class:'subs-product'},el('h2',{},row.title),el('p',{},el('span',{class:'subs-plan'},row.plan),expiry)),remaining));
-  if(!expiredNetflix(row)&&knownPrice(row.renewalCents))item.append(el('dl',{class:'subs-prices'},el('div',{},el('dt',{title:'Cari yeniləmə qiyməti'},'Yeniləmə'),el('dd',{},azMoney(row.renewalCents)))));
-  if(row.renewalStatus==='renewal_waiting'){expiry?.append(el('strong',{class:'subs-renew-status'},' · Yenilənəcək'));item.append(el('p',{class:'subs-renew-status'},'Yeniləmə ödənişi qəbul edilib. Mövcud abunəliyiniz bitəndə icraya yönləndiriləcək'));}
+  if(!newPurchase&&!expiredNetflix(row)&&knownPrice(row.renewalCents))item.append(el('dl',{class:'subs-prices'},el('div',{},el('dt',{title:'Cari yeniləmə qiyməti'},'Yeniləmə'),el('dd',{},azMoney(row.renewalCents)))));
+  if(!row.roomDetached&&row.renewalStatus==='renewal_waiting'){expiry?.append(el('strong',{class:'subs-renew-status'},' · Yenilənəcək'));item.append(el('p',{class:'subs-renew-status'},'Yeniləmə ödənişi qəbul edilib. Mövcud abunəliyiniz bitəndə icraya yönləndiriləcək'));}
   if(apple?.state==='paid'&&row.renewalStatus!=='renewal_waiting')expiry?.append(el('strong',{class:'subs-renew-status'},' · Yenilənəcək'));
   if(rowStatus&&row.renewalStatus!=='renewal_waiting')item.append(el('p',{class:'subs-renew-status'},rowStatus));
   if(newPurchase){
    if(!readOnly){
     const purchase=el('a',{class:'subs-renew',href:repurchase(row)},icon('refresh'),'Yenidən al');
-    purchase.onclick=async event=>{
+    if(!row.roomDetached)purchase.onclick=async event=>{
      event.preventDefault();
      if(purchase.hasAttribute('aria-busy'))return;
      purchase.setAttribute('aria-busy','true');
      try{
       const result=await api('/api/payments/shop/subscriptions');if(!alive())return;validate(result);
       const latest=result.subscriptions.find(x=>x.id===row.id);
-      if(latest&&expiredNetflix(latest)&&!pendingRenewal(latest)){location.assign(repurchase(latest));return;}
+      if(latest&&(latest.roomDetached||expiredNetflix(latest)&&!pendingRenewal(latest))){location.assign(repurchase(latest));return;}
       if(latest?.openRenewal?.paid){picker(latest);return;}
       render(result.subscriptions,result.renewals);lastData=JSON.stringify(result);
      }catch{if(alive())notice.textContent='Əvvəlki ödənişin vəziyyəti yoxlanmadı. Yenidən cəhd edin.';}
      finally{purchase.removeAttribute('aria-busy');}
     };
     item.append(el('div',{class:'subs-actions'},purchase));
+    if(row.roomDetached&&row.openRenewal?.paid&&row.openRenewal.orderCode)
+     item.append(link('Ödənilmiş müraciətə bax','/profil?tab=sifarislerim&order='+encodeURIComponent(row.openRenewal.orderCode)));
    }
   }else if(apple&&['retry','pending'].includes(apple.state)){
    const retry=apple.state==='retry',action=button(retry?'Yenidən ödə':'Vəziyyəti yoxla',async()=>{
