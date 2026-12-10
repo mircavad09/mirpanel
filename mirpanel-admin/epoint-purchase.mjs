@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {installPaymentFees,capturePaymentFee,feeCents} from './payment-fees.mjs';
 import {ensureBalanceNumbers} from './balance-operation-numbers.mjs';
 import {providerCancellationInfo} from './order-cancellation-info.mjs';
@@ -21,6 +22,8 @@ export function ensureEpointPurchases(pool){
 }
 // Called on the same transaction/row lock as the verified provider settlement.
 // Returning true means this purpose must NEVER fall through to a wallet credit.
+// Deterministic ledger key: one late credit per closed attempt, ever.
+export const lateCreditKey=id=>{const h=createHash('md5').update('late-epoint:'+id).digest('hex');return h.slice(0,8)+'-'+h.slice(8,12)+'-4'+h.slice(13,16)+'-8'+h.slice(17,20)+'-'+h.slice(20,32);};
 export async function settlePurchase(c,result){
  if(!(await c.query("select to_regclass('mirpanel_community.epoint_purchases') present")).rows[0].present)return false;
  const p=(await c.query('select * from mirpanel_community.epoint_purchases where id=$1 for update',[result.id])).rows[0];
@@ -29,6 +32,17 @@ export async function settlePurchase(c,result){
  if(result.status!=='success')return true;
  if(Number(p.cents)!==result.cents||!result.transaction||p.transaction&&p.transaction!==result.transaction)throw fail(409,'Sifariş ödənişi uyğun deyil.');
  const request=(await c.query("select * from mirpanel_community.epoint_checkout_requests where id=$1 for update",[p.id])).rows[0];
+ // The customer came back and this attempt was closed (reservation released).
+ // A late bank success is never delivered; it goes to the MirPanel balance once.
+ if(request&&request.abandon_reason==='customer_returned'&&!p.paid_at){
+  if(request.user_id!==p.user_id||Number(request.cents)!==Number(p.cents))throw fail(409,'Sifariş ödənişinin əlaqəsi təsdiqlənmədi.');
+  const {postLedger}=await import('./shop.mjs');
+  const entry=await postLedger(c,{actor:p.user_id,user:p.user_id,key:lateCreditKey(p.id),cents:Number(p.cents),kind:'purchase_refund',reason:'Bağlanmış ödəniş cəhdi bankda sonradan təsdiqləndi — məbləğ MirPanel balansına yazıldı'});
+  await c.query("update mirpanel_community.epoint_checkout_requests set candidate_transaction=coalesce(candidate_transaction,$2),recovery_hold=true,provider_issue='Gec təsdiq — məbləğ balansa yazılıb, sifariş təhvil verilmir' where id=$1",[p.id,result.transaction]);
+  await c.query("insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('system','epoint','payment.late_success_credited','order',$1,$2)",[p.order_id,{paymentId:p.id,cents:Number(p.cents),transaction:result.transaction}]);
+  console.info('LATE_SUCCESS_CREDITED',JSON.stringify({ref:p.id,cents:Number(p.cents),transaction:result.transaction,ledger:!!entry}));
+  return true;
+ }
  if(!request||request.purpose!=='purchase'||request.user_id!==p.user_id||request.method!==p.method||Number(request.cents)!==Number(p.cents)||request.candidate_transaction!==result.transaction||!['ready','creating'].includes(request.state))throw fail(409,'Sifariş ödənişinin əlaqəsi təsdiqlənmədi.');
  if(p.paid_at)return true;
  const order=(await c.query('select * from public.payment_orders where id=$1 for update',[p.order_id])).rows[0];
@@ -78,6 +92,26 @@ export async function recordPurchaseStatus(pool,id,status,code){
   }
  }
  await c.query('commit');}catch(e){await c.query('rollback');throw e;}finally{c.release();}
+}
+// The customer is back on the cart. Ask Epoint once; anything but a confirmed
+// success closes the attempt now, releases stock and unblocks checkout. A
+// later signed success is credited to the balance (see settlePurchase).
+export async function closeReturnedPurchase(pool,user,id,{env=process.env,send}={}){
+ const row=(await pool.query(`select q.result_status,p.paid_at from mirpanel_community.epoint_checkout_requests q
+  join mirpanel_community.epoint_purchases p on p.id=q.id and p.user_id=q.user_id where q.id=$1 and q.user_id=$2 and q.purpose='purchase'`,[id,user])).rows[0];
+ if(!row||row.paid_at)return;
+ const {reconcileEpoint}=await import('./epoint-reconcile.mjs');
+ await pool.query('update mirpanel_community.epoint_checkout_requests set next_check_at=clock_timestamp(),check_started_at=null where id=$1 and user_id=$2',[id,user]);
+ await reconcileEpoint(pool,id,{env,user,force:true,...(send?{send}:{})}).catch(()=>{});
+ const after=(await pool.query('select p.paid_at,q.result_status from mirpanel_community.epoint_purchases p join mirpanel_community.epoint_checkout_requests q on q.id=p.id where p.id=$1',[id])).rows[0];
+ if(after?.paid_at)return;
+ const closed=await pool.query(`update mirpanel_community.epoint_checkout_requests set
+  result_status=case when result_status in ('failed','error','returned') then result_status else 'failed' end,
+  result_code=case when result_status in ('failed','error','returned') then result_code else 'customer_returned' end,
+  abandoned_at=coalesce(abandoned_at,clock_timestamp()),abandon_reason='customer_returned',result_checked_at=clock_timestamp(),provider_issue=null
+  where id=$1 and user_id=$2 and result_status<>'success' and not recovery_hold
+   and not exists(select 1 from mirpanel_community.epoint_purchases p where p.id=$1 and p.paid_at is not null) returning result_status,result_code`,[id,user]);
+ if(closed.rowCount)await recordPurchaseStatus(pool,id,closed.rows[0].result_status,closed.rows[0].result_code);
 }
 export async function drainEpointPurchases(pool,config){
  if(!(await pool.query("select to_regclass('mirpanel_community.epoint_purchases') present")).rows[0].present)return;

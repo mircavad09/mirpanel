@@ -290,7 +290,7 @@ function renderPayment(q,items,{pending=false,failure=false,reveal=false}={}){
   const checking=returnSelection?.status==='pending';
   go.disabled=go.disabled||checking;
   if(!progressNote.classList.contains('checkout-bank-status')){
-   if(checking){progressNote.textContent='Bankın yekun cavabı gözlənilir.';progressNote.dataset.paymentState='pending';progressNote.hidden=false;}
+   if(checking){progressNote.hidden=true;}
    else if(pending){progressNote.textContent='Məbləğ və stok yoxlanılır…';progressNote.hidden=false;}
    else if(failure){progressNote.textContent='Məbləğ və stok təsdiqlənmədi.';progressNote.hidden=false;}
    else if(selectedMethod==='wallet'&&!balanceKnown){progressNote.textContent='Balans təsdiqlənmədi. Başqa üsul seçə və ya balansı yenidən yoxlaya bilərsiniz.';progressNote.hidden=false;}
@@ -514,9 +514,7 @@ async function restorePaymentSelection(id,force=false){
   schedulePaymentCheck(id,d.recovery);
  }else{
   clearTimeout(confirmationTimer);confirmationRefresh=null;
-  const text=d.openingFailed&&!d.openingExpired?'Ödəniş səhifəsi açıla bilmədi. ':'';
-  const declined=!text&&!d.cancelled&&d.providerStatus==='failed';
-  const note=el('p',declined?'Ödəniş bank tərəfindən təsdiqlənmədi, kartdan pul tutulmayıb, yenidən cəhd edin.':'Ödəniş uğursuz oldu. '+text+'Eyni üsulla yenidən ödəyə və ya başqa üsul seçə bilərsiniz.','checkout-return-note');
+  const note=el('p',failedPaymentText,'checkout-return-note');
   note.setAttribute('role','status');app.querySelector('.checkout-final-submit')?.before(note);
   if(d.method==='card'&&d.openingFailed&&d.canSwitch){
    note.append(' ',button('Yenidən cəhd et',()=>{
@@ -528,6 +526,7 @@ async function restorePaymentSelection(id,force=false){
  }
  }finally{checkingPrevious=false;refreshTerminal();}
 }
+const failedPaymentText='Ödəniş tamamlanmadı. Kartdan pul tutulmayıb. Yenidən cəhd edə bilərsiniz.';
 function announceBankOutcome(id){
  // Signal an invalidation only; history always reads the server's outcome.
  try{localStorage.setItem('mirpanel.payment-history.refresh',JSON.stringify([id,Date.now()]));}catch{}
@@ -540,16 +539,11 @@ function schedulePaymentCheck(id,recovery){
  confirmationTimer=setTimeout(confirmationRefresh,recovery==='review'?15000:recovery==='bank_pending'?8000:3000);
 }
 function appendPaymentRecovery({unavailable=false,quoteUnavailable=false,recovery}={}){
+ // The server closes an unpaid attempt when the customer is back, so there is
+ // no "waiting for the bank" state or parallel-order offer to show here.
  const choices=app.querySelector('.checkout-choices');if(!choices)return;
- const text=quoteUnavailable?'Ödəniş uğursuz oldu. Səbət məlumatı yenidən yüklənir.':recovery==='review'?'Bankın yekun cavabı dəstək yoxlaması tələb edir.':unavailable?'Bankdan cavab alınmadı.':'Bankın yekun cavabı gözlənilir.';
  const status=choices.querySelector('.checkout-submit-status');
- if(status){if(status.textContent!==text)status.textContent=text;status.classList.add('checkout-bank-status');status.dataset.paymentState=quoteUnavailable?'failed':'pending';status.hidden=false;}
- if(returnSelection?.canStartSeparate&&!renewalDraft&&!readyForTokens&&activeCartItems().length&&!choices.querySelector('.checkout-separate-order')){
-  const row=el('div',null,'checkout-separate-order');
-  const start=link('Ayrıca yeni sifariş başlat',paymentPath+'?separateFrom='+encodeURIComponent(returnSelection.id));start.dataset.nativeNavigation='';start.addEventListener('click',()=>cart.prepareSeparateOrder?.(returnSelection.id));
-  row.append(el('p','Ayrıca sifariş seçsəniz, əvvəlki ödəniş bankda açıq qalacaq. Hər iki ödəniş təsdiqlənərsə, iki ayrı alış olacaq.','shop-muted'),start);
-  status?.after(row);
- }
+ if(status){status.textContent=quoteUnavailable?failedPaymentText:'';status.hidden=!quoteUnavailable;}
 }
 function showTopupResult(saved){
  const result=el('section',null,'shop-result wallet-topup-result');result.dataset.result='paid';result.setAttribute('aria-labelledby','topupResultTitle');
