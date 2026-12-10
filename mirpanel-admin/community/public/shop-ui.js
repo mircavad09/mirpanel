@@ -515,7 +515,8 @@ async function restorePaymentSelection(id,force=false){
  }else{
   clearTimeout(confirmationTimer);confirmationRefresh=null;
   const text=d.openingFailed&&!d.openingExpired?'Ödəniş səhifəsi açıla bilmədi. ':'';
-  const note=el('p','Ödəniş uğursuz oldu. '+text+'Eyni üsulla yenidən ödəyə və ya başqa üsul seçə bilərsiniz.','checkout-return-note');
+  const declined=!text&&!d.cancelled&&d.providerStatus==='failed';
+  const note=el('p',declined?'Ödəniş bank tərəfindən təsdiqlənmədi, kartdan pul tutulmayıb, yenidən cəhd edin.':'Ödəniş uğursuz oldu. '+text+'Eyni üsulla yenidən ödəyə və ya başqa üsul seçə bilərsiniz.','checkout-return-note');
   note.setAttribute('role','status');app.querySelector('.checkout-final-submit')?.before(note);
   if(d.method==='card'&&d.openingFailed&&d.canSwitch){
    note.append(' ',button('Yenidən cəhd et',()=>{

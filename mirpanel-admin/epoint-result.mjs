@@ -73,7 +73,13 @@ export function verifyEpointResult(raw,contentType,privateKey){
  if(value.status==='success'&&(!reference(value.transaction)||String(value.operation_code??'100')!=='100'))throw fail(400,'Əməliyyat identifikatoru düzgün deyil.');
  const rawCode=String(value.code??''),code=/^0{1,3}$/.test(rawCode)?'000':null;
  const terminalCode=['error','failed'].includes(value.status)&&['180','canceled','cancelled','TIMEOUT'].includes(rawCode)?rawCode:null;
- return {id:value.order_id.slice(prefix.length),status:value.status,transaction:reference(value.transaction)?value.transaction:null,cents:value.amount!=null?parseCents(value.amount):null,...(code?{verifiedSuccessCode:code}:{}),...(terminalCode?{verifiedTerminalCode:terminalCode}:{}),...(value.operation_code!=null?{operationCode:String(value.operation_code)}:{})};
+ return {id:value.order_id.slice(prefix.length),status:value.status,transaction:reference(value.transaction)?value.transaction:null,cents:value.amount!=null?parseCents(value.amount):null,...(code?{verifiedSuccessCode:code}:{}),...(terminalCode?{verifiedTerminalCode:terminalCode}:{}),...(value.operation_code!=null?{operationCode:String(value.operation_code)}:{}),diagnostics:epointDiagnostics(value)};
+}
+// Log-safe provider reason only: bank code and short bank message. Never card
+// mask, card name, RRN or any key material.
+export function epointDiagnostics(value){
+ const code=String(value?.code??'').trim(),message=String(value?.message??'').replace(/[\u0000-\u001f\u007f]+/g,' ').replace(/\d{6,}/g,'#').trim().slice(0,160);
+ return {providerCode:/^[A-Za-z0-9_.-]{1,40}$/.test(code)?code:null,providerMessage:message||null};
 }
 
 // Server-only handoff from a future payment-creation flow. The provider ID must
