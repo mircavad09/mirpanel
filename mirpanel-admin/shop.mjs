@@ -227,13 +227,13 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
    const requested=cartInput(b.items).map(({details,...x})=>({...x,...(details?{detailsTag:crypto.createHmac('sha256',config.tokenSecret).update(JSON.stringify(details)).digest('hex')}:{})}));
    const recentWallet=await recentWalletWinner(guard,user,requested);
    if(recentWallet){await guard.query('commit');return {id:recentWallet.id,settled:true,paymentUrl:'/odenis?completed='+recentWallet.id};}
-   const recent=(await guard.query(`select g.*,p.order_id,p.method,p.paid_at,q.state request_state,q.result_status,q.result_code,q.abandoned_at from mirpanel_community.shop_checkouts g join mirpanel_community.epoint_purchases p on p.id=g.id left join mirpanel_community.epoint_checkout_requests q on q.id=g.id where g.user_id=$1 and g.mode='epoint' and g.state='submitted' and g.created_at>now()-interval '1 day' order by g.created_at desc limit 30`,[user])).rows;
+   const recent=(await guard.query(`select g.*,p.order_id,p.method,p.paid_at,q.state request_state,q.result_status,q.result_code,q.abandoned_at,q.candidate_transaction from mirpanel_community.shop_checkouts g join mirpanel_community.epoint_purchases p on p.id=g.id left join mirpanel_community.epoint_checkout_requests q on q.id=g.id where g.user_id=$1 and g.mode='epoint' and g.state='submitted' and g.created_at>now()-interval '1 day' order by g.created_at desc limit 30`,[user])).rows;
    for(const old of recent){
     if(comparable(old.input.items)!==comparable(requested)||Number(old.total_cents)!==b.expectedTotalCents)continue;
     const wallet=await walletWinner(guard,user,old.id);if(wallet){await guard.query('commit');return {id:wallet.id,settled:true,paymentUrl:'/odenis?completed='+wallet.id};}
     const same=old.request_id===b.requestId;
     if(old.paid_at&&!same&&Date.now()-Date.parse(old.created_at)>10000)continue;
-    if(!old.paid_at)await reconcileEpoint(pool,old.id,{user,force:true,...(epointTransport?{send:epointTransport}:{})}).catch(()=>{});
+    if(!old.paid_at&&!['failed','error','returned'].includes(old.result_status)&&!(old.request_state==='declined'&&!old.candidate_transaction))await reconcileEpoint(pool,old.id,{user,force:true,...(epointTransport?{send:epointTransport}:{})}).catch(()=>{});
     const status=old.request_state?await readEpointCheckout(pool,user,old.id):null;
     // A different method never creates another payable attempt while the old
     // result is unknown. Only a definite bank cancellation/no-issued rejection
@@ -379,7 +379,7 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
  async tokenStatus(req,requestId){const {pool,user}=await account(req,{verified:false});if(!user)throw fail(401,'Hesabınıza daxil olun.');if(!uuid(requestId))throw fail(400,'Alış identifikatoru düzgün deyil.');const owner=crypto.createHmac('sha256',config.tokenSecret).update('token-purchase:'+user).digest('hex'),g=(await pool.query('select * from mirpanel_community.shop_checkouts where owner_hash=$1 and request_id=$2 and user_id=$3 and input ? \'tokenCount\'',[owner,requestId,user])).rows[0];return g?group(pool,g):{paymentConfirmed:false};},
  async giftStatus(req,requestId){const {pool,user}=await account(req,{verified:false});if(!user)throw fail(401,'Hesabınıza daxil olun.');if(!uuid(requestId))throw fail(400,'Hədiyyə identifikatoru düzgün deyil.');const owner=crypto.createHmac('sha256',config.tokenSecret).update('influencer-gift:'+user).digest('hex'),g=(await pool.query('select * from mirpanel_community.shop_checkouts where owner_hash=$1 and request_id=$2 and user_id=$3 and input ? \'giftRecipient\'',[owner,requestId,user])).rows[0];return g?group(pool,g):{paymentConfirmed:false};},
  async abandonPayment(req,owner,id){const {pool,user}=await account(req,{verified:false});if(!user)throw fail(401,'Hesabınıza daxil olun.');if(!uuid(id))throw fail(400,'Ödəniş istinadı düzgün deyil.');await owned(pool,id,owner,user);return abandonPurchaseAttempt(pool,user,id,{...(epointTransport?{send:epointTransport}:{})});},
- async paymentSelection(req,owner,id,{force=false,automatic=false}={}){
+ async paymentSelection(req,owner,id,{force=false,automatic=false,observe=false}={}){
   const {pool,user,managedCustomer}=await account(req,{verified:false});if(!user)throw fail(401,'Hesabınıza daxil olun.');await ready(pool);
   if(!uuid(id))throw fail(400,'Ödəniş istinadı düzgün deyil.');
   let g=(await pool.query("select * from mirpanel_community.shop_checkouts where id=$1 and user_id=$2 and mode='epoint'",[id,user])).rows[0];
@@ -410,7 +410,7 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
     where id=$1 and user_id=$2 and purpose='purchase' and result_status='new'
       and cart_return_check_until is null and not recovery_hold`,[id,user]);
   }
-  const checkFailed=await reconcileEpoint(pool,id,{user,interactive:force||automatic,automatic:force||automatic,...(epointTransport?{send:epointTransport}:{})}).then(()=>false,()=>true);
+  const checkFailed=!observe&&await reconcileEpoint(pool,id,{user,interactive:force||automatic,automatic:force||automatic,...(epointTransport?{send:epointTransport}:{})}).then(()=>false,()=>true);
   const payment=await readEpointCheckout(pool,user,id);
   if(payment.status==='failed'&&payment.openingFailed&&Object.hasOwn(externalMethod,g.input.epointMethod)){
    await abandonPurchaseAttempt(pool,user,id,{onlyUnissued:true,allowDeclined:true});
@@ -423,7 +423,7 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
   // encrypted in the existing owner-scoped drafts, never in URLs/localStorage.
   // Pending attempts cannot submit with any method. Report the bank result
   // without waiting for a second session check, stock quote or display balance.
-  const q=payment.status==='pending'&&(force||automatic)?null:await this.quote(req,items,g.owner_hash).catch(error=>{
+  const q=payment.status==='pending'&&(force||automatic||observe)?null:await this.quote(req,items,g.owner_hash).catch(error=>{
    if(error.status===400||error.status===409||error.status>=500||!error.status)return null;
    throw error;
   });

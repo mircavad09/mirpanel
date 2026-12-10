@@ -252,9 +252,14 @@ export async function requireResolvedEpoint(pool,user,id,{env=process.env,send=f
  if(!uuid.test(id||''))throw fail(400,'Əvvəlki ödəniş istinadı düzgün deyil.');
  const old=(await pool.query('select purpose,abandoned_at from mirpanel_community.epoint_checkout_requests where id=$1 and user_id=$2',[id,user])).rows[0];
  if(!old||old.purpose!==purpose)throw fail(404,'Əvvəlki ödəniş bu hesaba aid deyil.');
- const {reconcileEpoint}=await import('./epoint-reconcile.mjs');
- await reconcileEpoint(pool,id,{env,send,user,force:true}).catch(()=>{});
- const s=await readEpointCheckout(pool,user,id);
+ let s=await readEpointCheckout(pool,user,id);
+ // Already-verified outcomes must not wait on another network round trip.
+ // The purchase write guard still re-checks settlement under its lock.
+ if(s.status!=='success'&&!s.attemptClosed){
+  const {reconcileEpoint}=await import('./epoint-reconcile.mjs');
+  await reconcileEpoint(pool,id,{env,send,user,force:true}).catch(()=>{});
+  s=await readEpointCheckout(pool,user,id);
+ }
  if(s.status==='success')throw Object.assign(fail(409,'Bu ödəniş artıq təsdiqlənib. Yeni ödəniş yaradılmadı.'),{code:'PAYMENT_ALREADY_PAID'});
  if(allowSwitch&&old.abandoned_at)return s;
  if(s.status!=='failed')throw Object.assign(fail(409,'Əvvəlki ödənişin nəticəsi hələ yoxlanılır. İkinci ödəniş yaradılmadı. Mövcud ödənişlə davam edə bilərsiniz.'),{code:'PAYMENT_PREVIOUS_PENDING'});

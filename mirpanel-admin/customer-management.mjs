@@ -31,7 +31,7 @@ export function createCustomerManagement({pool: getPool,shop,withCustomer,read,s
     if(n==='/api/payments/shop/draft/remove')return shop.removeDrafts(req,owner,b.ids);
     if(n==='/api/payments/shop/checkout')return b?shop.checkout(req,owner,b):shop.get(req,owner,q.get('id'));
     if(n==='/api/payments/shop/epoint')return shop.startProductPayment(req,owner,b);
-    if(n==='/api/payments/shop/payment-selection'&&!b)return shop.paymentSelection(req,owner,q.get('id'),{force:q.get('check')==='1',automatic:q.get('check')==='auto'});
+    if(n==='/api/payments/shop/payment-selection'&&!b)return shop.paymentSelection(req,owner,q.get('id'),{force:q.get('check')==='1',automatic:q.get('check')==='auto',observe:q.get('check')==='observe'});
     if(n==='/api/payments/shop/payment-abandon'&&b)return shop.abandonPayment(req,owner,b.id);
     if(n==='/api/payments/shop/wallet'&&!b)return shop.wallet(req,Object.fromEntries(q));
     if(n==='/api/payments/shop/prices'&&!b)return shop.prices(req);

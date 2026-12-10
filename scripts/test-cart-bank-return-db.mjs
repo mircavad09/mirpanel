@@ -67,6 +67,9 @@ try{
   const again=await select(attempt.id);assert.equal(again.recovery,'checking');assert.equal(lookups,initialChecks+1);
   assert.deepEqual((await pool.query('select cart_return_check_until from epoint_checkout_requests where id=$1',[attempt.id])).rows[0].cart_return_check_until,firstDeadline);
   outage=true;await due(attempt.id);
+  const beforeObserve=lookups;
+  assert.equal((await shop.paymentSelection(req,owner,attempt.id,{observe:true})).status,'pending');
+  assert.equal(lookups,beforeObserve);
   const uncertain=await select(attempt.id);
   assert.equal(uncertain.status,'pending');assert.equal(uncertain.verificationUnavailable,true);
   assert.equal((await history(attempt.id)).statusLabel,'Bank nəticəsi təsdiqlənməyib');
@@ -99,20 +102,20 @@ try{
    const failed=await shop.paymentSelection(req,owner,attempt.id,{automatic:true});
    assert.equal(failed.status,'failed');assert.equal(failed.canSwitch,true);assert.equal(failed.consentAccepted,true);
    assert.equal((await history(attempt.id)).statusLabel,'Uğursuz');
+   const beforeReplacement=lookups;
    const results=await Promise.allSettled([shop.startProductPayment(req,owner,start),shop.startProductPayment(req,owner,start)]);
    assert(results.some(r=>r.status==='fulfilled'));assert.equal(issued,before+1);
+   assert.equal(lookups,beforeReplacement,'no provider status call for a verified closed predecessor');
    assert.equal((await pool.query('select count(*)::int n from epoint_checkout_requests where previous_attempt=$1',[attempt.id])).rows[0].n,1);
-   if(method==='birbank'){
-    const next=results.find(r=>r.status==='fulfilled').value;
-    states.set(next.id,'success');await acceptEpointResult(pool,bankCallback(next.id,'success','000'),{env,send});
-    const first=await history(attempt.id),second=await history(next.id);
-    assert.equal(first.method,'birbank');assert.equal(first.statusLabel,'Uğursuz');
-    assert.equal(second.method,'card');assert.equal(second.statusLabel,'Ödəniş tamamlandı');
-   }
+   const next=results.find(r=>r.status==='fulfilled').value;
+   states.set(next.id,'success');await acceptEpointResult(pool,bankCallback(next.id,'success','000'),{env,send});
+   const first=await history(attempt.id),second=await history(next.id);
+   assert.equal(first.method,method);assert.equal(first.statusLabel,'Uğursuz');
+   assert.equal(second.method,start.epointMethod);assert.equal(second.statusLabel,'Ödəniş tamamlandı');
   }
   console.log('PASS '+method+': authoritative return, provider outage, no parallel charge; '+(method==='apple-pay'?'late success reuses the only order':'confirmed cancellation enables one replacement'));
  }
- assert.equal((await pool.query('select count(*)::int n from payment_orders where payment_confirmed')).rows[0].n,2);
+ assert.equal((await pool.query('select count(*)::int n from payment_orders where payment_confirmed')).rows[0].n,5);
  {
   const productId='apple-cancel-then-card';f.catalog.products.push({...f.catalog.products[0],id:productId});
   const item={productId,planIndex:0,quantity:1},q=await shop.quote(req,[item],owner);

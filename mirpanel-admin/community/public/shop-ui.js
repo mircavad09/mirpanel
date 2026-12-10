@@ -377,14 +377,23 @@ async function paymentGroup(clearCart=true){
  })));
  app.replaceChildren(panel,error);
 }
-let checkingPrevious=false;
+let checkingPrevious=false,providerCheck=null,lastProviderCheck=0;
 async function restorePaymentSelection(id,force=false){
  if(checkingPrevious)return;checkingPrevious=true;const epoch=accountEpoch;let d;
  try{
  const previousSaved=savedCheckout();
  const previousOutcome=returnSelection?.status;
  try{
-  d=await api('/payment-selection?id='+encodeURIComponent(id)+(force==='auto'?'&check=auto':force?'&check=1':''),undefined,{timeout:15000,attempts:0,signal:AbortSignal.timeout(15000)});if(!['pending','failed','success'].includes(d?.status))throw Error('Ödəniş nəticəsi təsdiqlənmədi.');}catch(e){
+  const path='/payment-selection?id='+encodeURIComponent(id);
+  // A signed bank callback may settle while get-status itself is slow. Observe
+  // the persisted result separately; don't make the UI wait for that request.
+  if(force&&!providerCheck&&(force===true||Date.now()-lastProviderCheck>=15000)){
+   lastProviderCheck=Date.now();
+   const task=api(path+(force===true?'&check=1':'&check=auto'),undefined,{timeout:15000,attempts:0,signal:AbortSignal.timeout(15000)}).catch(()=>null);
+   providerCheck=task;
+   void task.finally(()=>{if(providerCheck===task)providerCheck=null;});
+  }
+  d=await api(path+'&check=observe',undefined,{timeout:6000,attempts:0,signal:AbortSignal.timeout(6000)});if(!['pending','failed','success'].includes(d?.status))throw Error('Ödəniş nəticəsi təsdiqlənmədi.');}catch(e){
   if(e.code==='ACCOUNT_CHANGED'||closed||accountEpoch!==epoch)return;
   if([401,403].includes(e.status)){await checkoutLogin();return;}
   if(e.status===404){
@@ -420,7 +429,11 @@ async function restorePaymentSelection(id,force=false){
  if(d.status==='failed'&&(!same||previousOutcome!=='failed'))announceBankOutcome(id);
  if(!d.quote){
   paymentReady=false;const items=d.items||checkoutItems();
-  renderPayment(basketPreview(items),items,{pending:true});
+  const submit=app.querySelector('.checkout-final-submit');
+  // Keep the payment radio nodes in place while automatic checks run.
+  // Replacing them mid-tap (especially on mobile) loses the customer's choice.
+  if(same&&submit)submit.disabled=true;
+  else renderPayment(basketPreview(items),items,{pending:true});
   appendPaymentRecovery({unavailable:d.verificationUnavailable,recovery:d.recovery,quoteUnavailable:d.status==='failed'});
   schedulePaymentCheck(id,d.recovery);return;
  }
@@ -453,7 +466,7 @@ function schedulePaymentCheck(id,recovery){
  confirmationRefresh=()=>{if(!closed&&!document.hidden&&returnSelection?.id===id)void restorePaymentSelection(id,'auto').catch(()=>{if(!closed&&returnSelection?.id===id)schedulePaymentCheck(id,recovery);});};
  // Once the bank check window closes, only observe the stored result at a
  // slower pace. A signed callback or the worker may still resolve the order.
- confirmationTimer=setTimeout(confirmationRefresh,recovery==='bank_pending'||recovery==='review'?60000:15000);
+ confirmationTimer=setTimeout(confirmationRefresh,recovery==='review'?15000:recovery==='bank_pending'?8000:3000);
 }
 function appendPaymentRecovery({unavailable=false,quoteUnavailable=false,recovery}={}){
  const choices=app.querySelector('.checkout-choices');if(!choices)return;

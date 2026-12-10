@@ -7,7 +7,7 @@ export async function abandonPurchaseAttempt(pool,user,id,options={}){
  await ensureEpointCheckout(pool);
  const owned=(await pool.query('select p.* from mirpanel_community.epoint_purchases p where p.id=$1 and p.user_id=$2',[id,user])).rows[0];
  if(!owned)throw fail(404,'Sifariş ödənişi tapılmadı.');
- if(!options.onlyUnissued)await reconcileEpoint(pool,id,{...options,user,force:true}).catch(()=>{});
+ if(!options.onlyUnissued)await reconcileEpoint(pool,id,{...options,user,force:true,interactive:true}).catch(()=>{});
  const c=await pool.connect();try{
   await c.query('begin');
   const lock='product-payment:'+user;

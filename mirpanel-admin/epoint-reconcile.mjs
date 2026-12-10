@@ -8,7 +8,7 @@ function cents(value){
  const s=String(value??'');if(!/^\d{1,8}(?:\.\d{1,2})?$/.test(s))throw fail(409,'Epoint məbləği uyğun deyil.');
  const [a,b='']=s.split('.');return Number(a)*100+Number(b.padEnd(2,'0'));
 }
-const checkableOpening="(state='ready' or state='creating' and (candidate_transaction is not null or abandoned_at is not null or purpose='purchase' and method in ('card','birbank','apple-pay','google-pay'))) and (candidate_transaction is not null or method in ('apple-pay','google-pay') or purpose='purchase' and method in ('card','birbank') or state='creating' and abandoned_at is not null)";
+const checkableOpening="(state='ready' or state='creating' and (candidate_transaction is not null or abandoned_at is not null or purpose='purchase' and method in ('card','birbank','apple-pay','google-pay','m10'))) and (candidate_transaction is not null or method in ('apple-pay','google-pay') or purpose='purchase' and method in ('card','birbank','m10') or state='creating' and abandoned_at is not null)";
 const requests='mirpanel_community.epoint_checkout_requests';
 async function orphanedSuccess(pool){
  const {rows:[{present}]}=await pool.query("select to_regclass('mirpanel_community.epoint_purchases') present");
