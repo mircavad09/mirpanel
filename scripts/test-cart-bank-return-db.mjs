@@ -5,7 +5,7 @@ import {createShop} from '../mirpanel-admin/shop.mjs';
 import {handleShop} from '../mirpanel-admin/shop-http.mjs';
 import {acceptEpointResult} from '../mirpanel-admin/epoint-reconcile.mjs';
 import {checkoutConsentVersion} from '../mirpanel-admin/community/public/checkout-consent.js';
-import {readEpointPayment} from '../mirpanel-admin/epoint-checkout.mjs';
+import {readEpointPayment,startEpointCheckout} from '../mirpanel-admin/epoint-checkout.mjs';
 import {verifyEpointResult} from '../mirpanel-admin/epoint-result.mjs';
 import {paymentHistory} from '../mirpanel-admin/community/account-panel.mjs';
 
@@ -14,7 +14,7 @@ const env={EPOINT_PRODUCT_CARD_ENABLED:'true',EPOINT_CHECKOUT_ENABLED:'true',EPO
 Object.assign(process.env,env);
 const config={epointProductPaymentsEnabled:true,encryptionKey:randomBytes(32).toString('base64'),tokenSecret:randomBytes(32).toString('base64')};
 const f=await shopFixture({paymentConfig:config}),{pool,id}=f,req={user:'a'},owner='a'.repeat(64);
-const states=new Map(),amounts=new Map();let issued=0,lookups=0,outage=false,wrongBirbankLink=false,delayNextOpen=false;
+const states=new Map(),amounts=new Map();let issued=0,lookups=0,outage=false,wrongBirbankLink=false,delayNextOpen=false,finishBeforeOpening=null;
 const send=async(url,{body})=>{
  const p=JSON.parse(Buffer.from(body.get('data'),'base64')),ref=p.order_id?.slice(6)||p.transaction?.slice(3);
  if(url.endsWith('wallet/status'))return Response.json({'10':'Birbank','9':'m10'});
@@ -29,6 +29,7 @@ const send=async(url,{body})=>{
  if(delayNextOpen){delayNextOpen=false;await new Promise(resolve=>setTimeout(resolve,900));}
  assert.equal(p.wallet_id==null,url.endsWith('/wallet/payment')===false);
  const amount=Number(p.amount);amounts.set(ref,amount);
+ if(finishBeforeOpening){const finish=finishBeforeOpening;finishBeforeOpening=null;await finish(ref);}
  return Response.json({status:'success',transaction:'tx_'+ref,redirect_url:p.wallet_id===10?(wrongBirbankLink?'https://epoint.az/api/1/token/widget/wrong-method':'https://epoint.az/wallet/pay-with-wallet/bir_bank'):'https://epoint.az/test',payment:{merchant_order_id:p.order_id,total:amount,transaction:'tx_'+ref,widget_url:'https://epoint.az/test'}});
 };
 const shop=createShop({context:async r=>({pool,user:r.user}),catalog:async()=>f.catalog,snapshot:()=>f.rpc('inventory_snapshot'),store:f.store,config,epointTransport:send});
@@ -115,7 +116,7 @@ try{
     await Promise.all([acceptEpointResult(pool,terminal,{env,send}),acceptEpointResult(pool,terminal,{env,send})]);
     assert.equal(lookups,beforeCallback);assert.equal((await history(attempt.id)).statusLabel,'Uğursuz');
     outage=false;
-   }else{states.set(attempt.id,'canceled');await due(attempt.id);}
+   }else{states.set(attempt.id,'Canceled');await due(attempt.id);}
    const failed=await shop.paymentSelection(req,owner,attempt.id,{automatic:true});
    assert.equal(failed.status,'failed');assert.equal(failed.canSwitch,true);assert.equal(failed.consentAccepted,true);
    assert.equal((await history(attempt.id)).statusLabel,'Uğursuz');
@@ -177,6 +178,113 @@ try{
   assert.equal(old.method,'apple-pay');assert.equal(old.statusLabel,'Uğursuz');
   assert.equal(paid.method,'card');assert.equal(paid.statusLabel,'Ödənilib');
   console.log('PASS Apple Pay confirmed cancellation requires no provider lookup; replacement card succeeds and history keeps both methods');
+ }
+ {
+  const productId='stale-birbank-card-return';f.catalog.products.push({...f.catalog.products[0],id:productId});
+  const item={productId,planIndex:0,quantity:1},q=await shop.quote(req,[item],owner);
+  const payload={items:[{...item,termsVersion:q.items[0].termsVersion}],consentAccepted:true,expectedTotalCents:500,checkoutConsentVersion,documentPolicyVersion:q.documentPolicyVersion};
+  const birbank=await shop.startProductPayment(req,owner,{...payload,requestId:id(),epointMethod:'birbank'});
+  await acceptEpointResult(pool,bankCallback(birbank.id,'error','180'),{env,send});
+  const card=await shop.startProductPayment(req,owner,{...payload,requestId:id(),epointMethod:'card',previousPayment:birbank.id});
+  await acceptEpointResult(pool,bankCallback(card.id,'error','180'),{env,send});
+  const before=issued;
+  const retry=await shop.startProductPayment(req,owner,{...payload,requestId:id(),epointMethod:'card',previousPayment:birbank.id});
+  assert.equal(retry.method,'card');assert.notEqual(retry.id,card.id);assert.equal(issued,before+1);
+  assert.equal((await readEpointPayment(pool,'a',retry.id,{env})).redirect,'https://epoint.az/test');
+  assert.equal((await finalHistory(birbank.id)).statusLabel,'Uğursuz');
+  assert.equal((await finalHistory(card.id)).statusLabel,'Uğursuz');
+  assert.equal((await pool.query('select previous_attempt from epoint_checkout_requests where id=$1',[retry.id])).rows[0].previous_attempt,card.id);
+  console.log('PASS stale Birbank return skips a closed replacement card and receives a fresh card URL');
+ }
+ {
+  const productId='unresolved-birbank-provider-opening';
+  f.catalog.products.push({...f.catalog.products[0],id:productId});
+  const item={productId,planIndex:0,quantity:1},q=await shop.quote(req,[item],owner);
+  const payload={items:[{...item,termsVersion:q.items[0].termsVersion}],consentAccepted:true,expectedTotalCents:500};
+  const bank=await shop.startProductPayment(req,owner,{...payload,requestId:id(),epointMethod:'birbank'});
+  await shop.abandonPayment(req,owner,bank.id);
+  await pool.query("update epoint_checkout_requests set state='declined',redirect_url=null where id=$1",[bank.id]);
+  assert.equal((await shop.paymentSelection(req,owner,bank.id,{observe:true})).status,'pending');
+  const next=await shop.checkout(req,owner,{...payload,requestId:id(),mode:'epoint',epointMethod:'card',previousPayment:bank.id});
+  const before=issued;
+  const open=()=>startEpointCheckout(pool,'a',{requestId:next.id,method:'card',previousPayment:bank.id},{purchaseId:next.id,env,send});
+  await assert.rejects(open(),{code:'PAYMENT_PREVIOUS_PENDING'});
+  assert.equal(issued,before);
+  assert.equal(await finalHistory(bank.id),undefined);
+  await acceptEpointResult(pool,bankCallback(bank.id,'error','180'),{env,send});
+  assert.equal((await open()).state,'ready');
+  assert.equal(issued,before+1);
+  assert.equal((await finalHistory(bank.id)).statusLabel,'Uğursuz');
+  console.log('PASS card provider opening independently requires a closed Birbank attempt');
+ }
+ {
+  const productId='two-birbank-then-visa';
+  f.catalog.products.push({...f.catalog.products[0],id:productId});
+  const item={productId,planIndex:0,quantity:1},quote=await shop.quote(req,[item],owner);
+  const payload={items:[{...item,termsVersion:quote.items[0].termsVersion}],consentAccepted:true,expectedTotalCents:500};
+  const first=await shop.startProductPayment(req,owner,{...payload,requestId:id(),epointMethod:'birbank'});
+  await acceptEpointResult(pool,bankCallback(first.id,'error','180'),{env,send});
+  const second=await shop.startProductPayment(req,owner,{...payload,requestId:id(),epointMethod:'birbank',previousPayment:first.id});
+  const active=await shop.paymentSelection(req,owner,first.id,{observe:true});
+  assert.equal(active.id,second.id);assert.equal(active.canSwitch,false);
+  assert.equal((await finalHistory(first.id)).statusLabel,'Uğursuz');
+  assert.equal(await finalHistory(second.id),undefined);
+  const card={...payload,requestId:id(),epointMethod:'card',previousPayment:active.id};
+  const before=issued;
+  await assert.rejects(shop.startProductPayment(req,owner,card),{code:'PAYMENT_PREVIOUS_PENDING',paymentRef:second.id});
+  assert.equal(issued,before);
+  await pool.query("update epoint_checkout_requests set candidate_transaction=null where id=$1",[second.id]);
+  outage=true;
+  const beforeCallback=lookups;
+  await acceptEpointResult(pool,bankCallback(second.id,'Canceled',null),{env,send});
+  assert.equal(lookups,beforeCallback,'signed cancellation binds the transaction without an unavailable status lookup');
+  outage=false;
+  const closed=await shop.paymentSelection(req,owner,second.id,{observe:true});
+  assert.equal(closed.id,second.id);assert.equal(closed.canSwitch,true);
+  assert.equal((await finalHistory(second.id)).statusLabel,'Uğursuz');
+  const opened=await Promise.allSettled([shop.startProductPayment(req,owner,card),shop.startProductPayment(req,owner,card)]);
+  const latest=opened.find(result=>result.status==='fulfilled')?.value;
+  assert.equal(latest?.method,'card');assert.equal(issued,before+1);
+  assert.equal((await readEpointPayment(pool,'a',latest.id,{env})).redirect,'https://epoint.az/test');
+  console.log('PASS two Birbank attempts: checkout and final history agree on the second attempt before one Visa opening');
+ }
+ {
+  const productId='birbank-cancel-during-open';
+  f.catalog.products.push({...f.catalog.products[0],id:productId});
+  const item={productId,planIndex:0,quantity:1},q=await shop.quote(req,[item],owner);
+  finishBeforeOpening=ref=>acceptEpointResult(pool,bankCallback(ref,'Canceled',null),{env,send});
+  let cancelled;
+  await assert.rejects(shop.startProductPayment(req,owner,{items:[{...item,termsVersion:q.items[0].termsVersion}],consentAccepted:true,requestId:id(),expectedTotalCents:500,epointMethod:'birbank'}),error=>error.code==='PAYMENT_OPENING_DECLINED'&&!!(cancelled=error.paymentRef));
+  const payment=await readEpointPayment(pool,'a',cancelled,{env});
+  assert.equal(payment.status,'failed');assert.equal(payment.redirect,undefined);
+  assert.equal((await finalHistory(cancelled)).statusLabel,'Uğursuz');
+  console.log('PASS a signed cancellation during opening keeps the returned Birbank link closed');
+ }
+ {
+  const productId='legacy-independent-birbank-attempts';
+  f.catalog.products.push({...f.catalog.products[0],id:productId});
+  const item={productId,planIndex:0,quantity:1},q=await shop.quote(req,[item],owner);
+  const payload={items:[{...item,termsVersion:q.items[0].termsVersion}],consentAccepted:true,expectedTotalCents:500};
+  const openLegacy=async()=>{
+   const checkout=await shop.checkout(req,owner,{...payload,requestId:id(),mode:'epoint',epointMethod:'birbank'});
+   await startEpointCheckout(pool,'a',{requestId:checkout.id,method:'birbank'},{purchaseId:checkout.id,env,send});
+   return checkout;
+  };
+  const closed=await openLegacy(),active=await openLegacy();
+  await acceptEpointResult(pool,bankCallback(closed.id,'Canceled',null),{env,send});
+  let result=await shop.paymentSelection(req,owner,closed.id,{observe:true});
+  assert.equal(result.id,active.id);assert.equal(result.status,'pending');assert.equal(result.canSwitch,false);
+  assert.equal((await finalHistory(closed.id)).statusLabel,'Uğursuz');assert.equal(await finalHistory(active.id),undefined);
+  const card={...payload,requestId:id(),epointMethod:'card',previousPayment:result.id};
+  const before=issued;
+  await assert.rejects(shop.startProductPayment(req,owner,card),{code:'PAYMENT_PREVIOUS_PENDING',paymentRef:active.id});
+  await acceptEpointResult(pool,bankCallback(active.id,'Canceled',null),{env,send});
+  result=await shop.paymentSelection(req,owner,active.id,{observe:true});
+  assert.equal(result.id,active.id);assert.equal(result.canSwitch,true);
+  assert.equal((await finalHistory(active.id)).statusLabel,'Uğursuz');
+  const replacement=await shop.startProductPayment(req,owner,card);
+  assert.equal(replacement.method,'card');assert.equal(issued,before+1);
+  console.log('PASS legacy independent Birbank links: checkout observes the same attempt that blocks the Visa retry');
  }
  const productId='signed-birbank-success';f.catalog.products.push({...f.catalog.products[0],id:productId});
  const line={productId,planIndex:0,quantity:1},q=await shop.quote(req,[line],owner);

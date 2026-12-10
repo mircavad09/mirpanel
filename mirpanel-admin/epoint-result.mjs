@@ -10,6 +10,12 @@ const prefix='mp_ep_';
 const orderIdPattern=/^mp_ep_[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const statuses=new Set(['new','success','failed','error','server_error','returned']);
 const installed=new WeakMap();
+export function normalizeEpointOutcome(outcome){
+ const status=typeof outcome.status==='string'?outcome.status.trim().toLowerCase():'';
+ if(status==='canceled'||status==='cancelled')return {...outcome,status:'error',code:'canceled'};
+ if(status==='expired')return {...outcome,status:'error',code:'TIMEOUT'};
+ return {...outcome,status};
+}
 function ensure(pool){
  if(!installed.has(pool)){
   const pending=(async()=>{
@@ -58,7 +64,9 @@ export function verifyEpointResult(raw,contentType,privateKey){
  let value;
  const decoded=decode64(data);
  try{value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(decoded));}catch{throw fail(400,'Bildiriş formatı düzgün deyil.');}
- if(!value||!reference(value.order_id)||!statuses.has(value.status))throw fail(400,'Bildiriş məlumatı düzgün deyil.');
+ if(!value||!reference(value.order_id))throw fail(400,'Bildiriş məlumatı düzgün deyil.');
+ value=normalizeEpointOutcome(value);
+ if(!statuses.has(value.status))throw fail(400,'Bildiriş məlumatı düzgün deyil.');
  if(!orderIdPattern.test(value.order_id))throw fail(404,'Ödəniş qeydi tapılmadı.');
  if(value.operation_code!=null&&String(value.operation_code)!=='100')throw fail(422,'Bu əməliyyat dəstəklənmir.');
  if(value.currency!=null&&value.currency!=='AZN')throw fail(409,'Ödəniş valyutası uyğun deyil.');

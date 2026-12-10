@@ -234,7 +234,20 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
    const old=rows.find(x=>Number(x.total_cents)===b.expectedTotalCents&&key(x.input.items)===key(cartInput(b.items)));
    if(old&&(old.abandoned_at||old.method!==method)){const result=await abandonPurchaseAttempt(pool,user,old.id,{...(epointTransport?{send:epointTransport}:{})});if(result.status==='success')return {id:old.id,method:old.method,reused:true,paymentUrl:'/odenis/epoint/ugurlu?ref='+old.id};b.previousPayment=old.id;}
   }
-  if(b.previousPayment){for(let step=0;step<20;step++){const next=(await pool.query('select id,method,abandoned_at from mirpanel_community.epoint_checkout_requests where previous_attempt=$1 and user_id=$2',[b.previousPayment,user])).rows[0];if(!next||next.method===method&&!next.abandoned_at)break;const r=await abandonPurchaseAttempt(pool,user,next.id,{...(epointTransport?{send:epointTransport}:{})});if(r.status==='success')return {id:next.id,method:next.method,reused:true,paymentUrl:'/odenis/epoint/ugurlu?ref='+next.id};b.previousPayment=next.id;}}
+  if(b.previousPayment){
+   for(let step=0;step<20;step++){
+    const next=(await pool.query(`select id,method,abandoned_at,state bank_state,result_status,candidate_transaction
+     from mirpanel_community.epoint_checkout_requests where previous_attempt=$1 and user_id=$2`,[b.previousPayment,user])).rows[0];
+    if(!next)break;
+    // Another tab can still point to Birbank after its replacement card has
+    // itself closed. Advance past that card instead of reusing its dead link.
+    if(bankAttemptTerminal(next)){b.previousPayment=next.id;continue;}
+    if(next.method===method&&!next.abandoned_at)break;
+    const result=await abandonPurchaseAttempt(pool,user,next.id,{...(epointTransport?{send:epointTransport}:{})});
+    if(result.status==='success')return {id:next.id,method:next.method,reused:true,paymentUrl:'/odenis/epoint/ugurlu?ref='+next.id};
+    b.previousPayment=next.id;
+   }
+  }
   if(b.previousPayment){const prior=(await pool.query("select input from mirpanel_community.shop_checkouts where id=$1 and user_id=$2 and mode='epoint'",[b.previousPayment,user])).rows[0];if(!prior||attemptItems(prior.input.items)!==attemptItems(cartInput(b.items)))throw fail(409,'Əvvəlki cəhd bu səbətlə uyğun deyil. Səbəti yenidən yoxlayın.');}
   if(b.previousPayment){
    const wallet=await walletWinner(pool,user,b.previousPayment);if(wallet)return {id:wallet.id,settled:true,paymentUrl:'/odenis?completed='+wallet.id};
@@ -456,6 +469,12 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
    and s.input->'items'=$3::jsonb and (not $4 or s.owner_hash=$5)
    order by n.created_at desc,n.id desc limit 1`,[id,user,JSON.stringify(g.input.items),Boolean(managedCustomer),owner])).rows[0];
   if(newest){g=newest;id=g.id;}
+  // Legacy carts can have multiple independently issued links. While another
+  // matching link is payable, observe the same blocker that checkout enforces.
+  const matching=await bankAttempts(pool,user,g.input.items,id);
+  const blocking=matching.find(attempt=>attempt.bank_request_id&&!attempt.paid_at&&
+   !bankAttemptTerminal(attempt)&&(!managedCustomer||attempt.owner_hash===owner));
+  if(blocking&&!matching.some(attempt=>attempt.id===id&&attempt.paid_at)){g=blocking;id=g.id;}
   // Give older abandoned attempts the same one-time fast recovery as new
   // returns. Reloads and other tabs must not restart the window.
   if(force||automatic){

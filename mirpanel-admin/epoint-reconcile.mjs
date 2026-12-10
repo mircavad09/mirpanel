@@ -1,5 +1,5 @@
 import {epointPost} from './epoint-api.mjs';
-import {settleEpointResult} from './epoint-result.mjs';
+import {normalizeEpointOutcome,settleEpointResult} from './epoint-result.mjs';
 import {ensureEpointCheckout} from './epoint-checkout.mjs';
 import {recordPurchaseStatus} from './epoint-purchase.mjs';
 const fail=(status,message)=>Object.assign(Error(message),{status});
@@ -8,7 +8,7 @@ function cents(value){
  const s=String(value??'');if(!/^\d{1,8}(?:\.\d{1,2})?$/.test(s))throw fail(409,'Epoint məbləği uyğun deyil.');
  const [a,b='']=s.split('.');return Number(a)*100+Number(b.padEnd(2,'0'));
 }
-const checkableOpening="(state='ready' or state='creating' and (candidate_transaction is not null or abandoned_at is not null or purpose='purchase' and method in ('card','birbank','apple-pay','google-pay','m10'))) and (candidate_transaction is not null or method in ('apple-pay','google-pay') or purpose='purchase' and method in ('card','birbank','m10') or state='creating' and abandoned_at is not null)";
+const checkableOpening="(state='ready' or state='declined' and purpose='purchase' and candidate_transaction is not null or state='creating' and (candidate_transaction is not null or abandoned_at is not null or purpose='purchase' and method in ('card','birbank','apple-pay','google-pay','m10'))) and (candidate_transaction is not null or method in ('apple-pay','google-pay') or purpose='purchase' and method in ('card','birbank','m10') or state='creating' and abandoned_at is not null)";
 const requests='mirpanel_community.epoint_checkout_requests';
 async function orphanedSuccess(pool){
  const {rows:[{present}]}=await pool.query("select to_regclass('mirpanel_community.epoint_purchases') present");
@@ -48,7 +48,7 @@ export async function reconcileEpoint(pool,id,{env=process.env,send=fetch,user=n
   // only in AZN. Explicit currency values from either channel must match.
   if(result.currency!=null&&result.currency!=='AZN')throw fail(409,'Epoint valyutası uyğun deyil.');
   if(cents(result.amount)!==Number(row.cents))throw fail(409,'Epoint məbləği uyğun deyil.');
-  if(['canceled','cancelled','expired'].includes(result.status)){result.code=result.status==='expired'?'TIMEOUT':'canceled';result.status='error';}
+  result=normalizeEpointOutcome(result);
   if(!['new','success','failed','error','server_error','returned'].includes(result.status))throw fail(503,'Epoint yekun vəziyyəti təsdiqləmədi.');
   const rawCode=String(result.code??'');
   const code=/^\d{1,3}$/.test(rawCode)?rawCode.padStart(3,'0'):['canceled','cancelled','succeeded','TIMEOUT','3DS_AUTH_FAIL'].includes(rawCode)?rawCode:null;
@@ -81,7 +81,7 @@ export async function acceptEpointResult(pool,result,options={}){
  const row=exists?(await pool.query('select method,cents,state,candidate_transaction,result_status,purpose,abandoned_at,recovery_hold from mirpanel_community.epoint_checkout_requests where id=$1',[result.id])).rows[0]:null;
  if(!row||row.method==='card'&&row.purpose!=='purchase'&&row.state!=='creating')return settleEpointResult(pool,result); // Existing hosted card contract is unchanged.
  if(result.status==='success'&&result.operationCode!=='100'&&!(row.method==='card'&&result.operationCode==null))throw fail(422,'Ödəniş əməliyyatının növü təsdiqlənmədi.');
- if(!['ready','creating'].includes(row.state)&&row.abandoned_at==null)throw fail(409,'Ödəniş hələ hazır deyil.');
+ if(!['ready','creating'].includes(row.state)&&!(row.state==='declined'&&row.purpose==='purchase'&&row.candidate_transaction)&&row.abandoned_at==null)throw fail(409,'Ödəniş hələ hazır deyil.');
  if(result.cents!=null&&Number(row.cents)!==result.cents)throw fail(409,'Ödəniş məbləği uyğun deyil.');
  if(!ref(result.transaction))throw fail(400,'Epoint əməliyyat nömrəsi çatışmır.');
  if(row.candidate_transaction&&row.candidate_transaction!==result.transaction)throw fail(409,'Epoint əməliyyat nömrəsi uyğun deyil.');
@@ -96,7 +96,9 @@ export async function acceptEpointResult(pool,result,options={}){
   await pool.query("update mirpanel_community.epoint_checkout_requests set result_status='success',result_code='000',result_checked_at=clock_timestamp(),check_failures=0,provider_issue=null where id=$1",[result.id]);
   return;
  }
- if(boundPurchase&&row.candidate_transaction===result.transaction&&['failed','error'].includes(result.status)&&['180','canceled','cancelled','TIMEOUT'].includes(result.verifiedTerminalCode)){
+ if(boundPurchase&&['failed','error'].includes(result.status)&&['180','canceled','cancelled','TIMEOUT'].includes(result.verifiedTerminalCode)){
+  // The signed order, amount and operation identify the purchase, including
+  // when this callback binds the provider transaction before the opening reply.
   const changed=await pool.query(`update ${requests} set result_status=$2,result_code=$3,
    result_checked_at=clock_timestamp(),check_failures=0,provider_issue=null
    where id=$1 and candidate_transaction=$4 and not recovery_hold and result_status='new' returning id`,
