@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import {shopFixture} from './shop-test-fixture.mjs';
 import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';
 import {createAccountOrders} from '../mirpanel-admin/account-orders.mjs';
-import {bakuDate,shiftCalendarDays} from '../mirpanel-admin/payment-order-lifecycle.mjs';
+import {addCalendarMonthsMinusDay,bakuDate} from '../mirpanel-admin/payment-order-lifecycle.mjs';
 import {readyStockView,saveReadyStock} from '../mirpanel-admin/community/ready-stock.mjs';
 import {deliveryRecords,ownerCodes} from '../mirpanel-admin/community/order-delivery.mjs';
 import {createShop} from '../mirpanel-admin/shop.mjs';
@@ -23,10 +23,10 @@ try{
  for(const file of ['netflix-room-sale.sql','ready-stock-sales.sql','netflix-room-form.sql'])await db.exec(db.read('mirpanel-admin/community/'+file));
  const product={id:'netflix',title:'Netflix Şəxsi',stockEnabled:true,formFields:[],plans:[{months:1,label:'1 ay',price:5}]};
  catalog.products.push(product);
- const date=shiftCalendarDays(bakuDate(),30),item={productId:'netflix',planIndex:0,quantity:1};
+ const item={productId:'netflix',planIndex:0,quantity:1};
  const inventory=async()=> (await f.rpc('inventory_snapshot')).find(x=>x.productId==='netflix');
  const saveDirect=card=>saveReadyStock(pool,security,paymentConfig.tokenSecret,catalog,'admin',{netflixRoomCards:[card]});
- const direct={requestId:id(),email:'sheet-off@example.test',password:'Synthetic-password',name:'Empty room',pin:'0012',endsOn:date};
+ const direct={requestId:id(),email:'sheet-off@example.test',password:'Synthetic-password',name:'Empty room',pin:'0012'};
  // A configured but disconnected Sheets integration must not be called.
  // Invalid config deliberately makes the old Sheets preflight fail immediately.
  process.env.NETFLIX_ROOM_SHEET_ID='isolated-disconnected';
@@ -38,7 +38,7 @@ try{
  await assert.rejects(saveDirect({...direct,requestId:id(),name:'Duplicate account'}),{status:409});
  const ready=await readyStockView(pool,catalog,[inventoryAvailability(product,await inventory())],security);
  const empty=ready.netflixRooms.find(r=>r.groupId===direct.requestId);
- assert.equal(empty.sellable,true);assert.equal(empty.deliveryId,null);
+ assert.equal(empty.sellable,true);assert.equal(empty.deliveryId,null);assert.equal(empty.endsOn,null);
  delete process.env.NETFLIX_ROOM_SHEET_ID;
  delete process.env.NETFLIX_ROOM_SHEET_SERVICE_ACCOUNT;
  console.log('PASS: configured-but-unreachable Sheets did not block save; first DB/admin read shows stock immediately, replay and duplicate guard verified');
@@ -74,5 +74,9 @@ try{
  assert.match(JSON.stringify(credentials),/sheet-off@example\.test/);
  assert.equal((await pool.query('select delivery_id from netflix_room_units where id=$1',[empty.id])).rows[0].delivery_id,order.deliveries[0].id);
  await assert.rejects(customerOrders.codes({user:'b'},order.deliveries[0].id),{status:404});
+ const delivered=(await deliveryRecords(pool,[purchase.order_id]))[0];
+ const subscription=(await online.subscriptions(buyer)).subscriptions.find(s=>s.id===delivered.id);
+ assert.ok(subscription,'delivery creates a subscription for its owner');
+ assert.equal(subscription.expiresOn,addCalendarMonthsMinusDay(bakuDate(new Date(delivered.delivered_at)),1));
  console.log('PASS: signed Epoint fixture delivers the same room once to the matching customer order with Sheets disabled; no manual confirmation or real charge');
 }finally{await f.close();}

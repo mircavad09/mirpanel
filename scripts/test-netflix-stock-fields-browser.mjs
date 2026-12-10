@@ -40,7 +40,7 @@ try{
     assert.equal(input.netflixRoomCards.length,2);
     for(const [index,card] of input.netflixRoomCards.entries()){
      assert.equal(card.name,'Synthetic '+(index+1));assert.equal(card.pin,'0012');assert.equal(card.password,'Example.password!#');
-     assert.deepEqual(Object.keys(card).sort(),['email','endsOn','name','password','pin','requestId']);
+     assert.deepEqual(Object.keys(card).sort(),['email','name','password','pin','requestId']);
     }
     return route.fulfill({json:{added:2}});
    }
@@ -91,9 +91,8 @@ try{
    await card.getByLabel('Hesabın şifrəsi').fill('Example.password!#');
    await card.getByLabel('Otaq adı').fill('Synthetic '+(index+1));
    await card.getByLabel('Otaq kodu (PIN)').fill('0012');
-   const expiry=card.getByLabel('Yeni stok tarixi');
-   assert.match(await expiry.inputValue(),/^\d{4}-\d{2}-\d{2}$/);
-   await expiry.fill('2099-01-08');
+   assert.deepEqual(await card.locator('input').evaluateAll(inputs=>inputs.map(i=>i.name)),['email','password','name','pin']);
+   assert.equal(await card.locator('input[type=date]').count(),0);
    assert.equal(await card.getByRole('button',{name:'Təsdiq et',exact:true}).count(),0);
   }
   await page.getByRole('button',{name:'Hesabları və təhvil ayarını saxla',exact:true}).click();

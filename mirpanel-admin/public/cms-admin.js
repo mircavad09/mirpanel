@@ -142,7 +142,7 @@
     if (view === "history") { void loadHistory(); void verifyPublication(); }
     if (view === "dashboard") { renderDashboard(); void loadDashboard(); }
     if (view === "netflixAccounts") loadNetflixAccounts();
-    if (view === "readyStock") import('/ready-stock-admin.js?v=netflix-direct-ready-stock-1').then(m=>m.mountReadyStock(el('readyStockHost'),api)).catch(()=>{el('readyStockHost').textContent='Stok yüklənmədi. Yenidən cəhd edin.';});
+    if (view === "readyStock") import('/ready-stock-admin.js?v=netflix-undated-stock-1').then(m=>m.mountReadyStock(el('readyStockHost'),api)).catch(()=>{el('readyStockHost').textContent='Stok yüklənmədi. Yenidən cəhd edin.';});
   }
   async function loadNetflixAccounts() {
     const list = el("netflixAccountsList"); if (!list) return;
