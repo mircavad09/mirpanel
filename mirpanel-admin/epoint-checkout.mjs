@@ -108,7 +108,7 @@ function openingInfo(row){
 }
 
 // send is injected only by isolated tests. Production always uses the fixed HTTPS endpoint.
-export async function startEpointCheckout(pool,user,body,{env=process.env,send=fetch,purchaseId=null}={}){
+export async function startEpointCheckout(pool,user,body,{env=process.env,send=fetch,purchaseId=null,onTiming=()=>{}}={}){
  await requireCheckoutAccount(pool,user);
  const method=body?.method??'card';
  if(!['card','apple-pay','google-pay','m10','birbank'].includes(method))throw fail(400,'Ödəniş üsulu düzgün deyil.');
@@ -129,7 +129,7 @@ export async function startEpointCheckout(pool,user,body,{env=process.env,send=f
  if(previous!=null){if(!uuid.test(previous)||previous===id)throw fail(400,'Əvvəlki ödəniş istinadı düzgün deyil.');await requireResolvedEpoint(pool,user,previous,{env,send,purpose,allowSwitch:true});}
  await ensureBalanceNumbers(pool);
  let walletId=null;
- if(wallet){walletId=(await epointWallets({env,send}))[method];if(!walletId||!/^\d+$/.test(walletId)||!Number.isSafeInteger(Number(walletId))||Number(walletId)<=0)throw fail(503,'Bu cüzdan Epoint hesabında əlçatan deyil.');}
+ if(wallet){const t=performance.now();try{walletId=(await epointWallets({env,send}))[method];}finally{onTiming('epoint-wallets',performance.now()-t);}if(!walletId||!/^\d+$/.test(walletId)||!Number.isSafeInteger(Number(walletId))||Number(walletId)<=0)throw fail(503,'Bu cüzdan Epoint hesabında əlçatan deyil.');}
  const inserted=await pool.query('insert into mirpanel_community.epoint_checkout_requests(id,user_id,cents,method,wallet_id,purpose,previous_attempt) values($1,$2,$3,$4,$5,$6,$7) on conflict do nothing returning id',[id,user,cents,method,walletId,purpose,previous||null]);
  if(!inserted.rowCount){
   const old=(await pool.query('select user_id,cents,state,method,redirect_url,purpose,abandoned_at from mirpanel_community.epoint_checkout_requests where id=$1',[id])).rows[0];
@@ -155,8 +155,11 @@ export async function startEpointCheckout(pool,user,body,{env=process.env,send=f
  try{
   if(boundWidget)Object.assign(payload,{currency:'AZN',language:'az'});
   const requestData=Buffer.from(JSON.stringify(payload)).toString('base64'),requestSignature=createHash('sha1').update(key).update(requestData).update(key).digest('base64');
-  const r=await send(widget?(boundWidget?'https://epoint.az/api/1/token/payment':'https://epoint.az/api/1/token/widget'):wallet?'https://epoint.az/api/1/wallet/payment':endpoint,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({data:requestData,signature:requestSignature}),redirect:'error',signal:AbortSignal.timeout(12000)});
-  answer=await r.json();
+  const t=performance.now();let r;
+  try{
+   r=await send(widget?(boundWidget?'https://epoint.az/api/1/token/payment':'https://epoint.az/api/1/token/widget'):wallet?'https://epoint.az/api/1/wallet/payment':endpoint,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({data:requestData,signature:requestSignature}),redirect:'error',signal:AbortSignal.timeout(12000)});
+   answer=await r.json();
+  }finally{onTiming('epoint-open',performance.now()-t);}
   if(!r.ok&&!wallet&&!(['error','failed'].includes(answer?.status)&&!answer.transaction&&!answer.payment?.transaction))throw Error('Provider transport');
   if(widget){const trace=providerRef(answer?.trace_id)?answer.trace_id:null;const code=/^[A-Za-z0-9_-]{1,50}$/.test(String(answer?.code??''))?String(answer.code):null;await pool.query('update mirpanel_community.epoint_checkout_requests set provider_trace=$2,provider_issue=$3 where id=$1',[id,trace,!r.ok?'Ödəniş pəncərəsi yaradılmadı · HTTP '+r.status+(code?' · kod '+code:'')+'; bank tutulması təsdiqlənməyib':null]);}
   if(boundWidget&&answer?.payment){const payment=answer.payment;if(payment.merchant_order_id!==orderId||Math.round(Number(payment.total)*100)!==cents)throw Error('Provider payment mismatch');answer={...answer,widget_url:payment.widget_url,transaction:payment.transaction};}

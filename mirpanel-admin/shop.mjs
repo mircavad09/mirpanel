@@ -8,7 +8,7 @@ import {captureOrderConsent,currentDocumentPolicy} from './order-document.mjs';
 import {ensureBalanceNumbers} from './balance-operation-numbers.mjs';
 import {topupConfirmation} from './topup-confirmation.mjs';
 import {adminTopupReport} from './admin-topup-report.mjs';
-import {ensureEpointPurchases} from './epoint-purchase.mjs';
+import {ensureEpointPurchases,recordPurchaseStatus} from './epoint-purchase.mjs';
 import {epointPurchaseMethods,startEpointCheckout,readEpointCheckout,readEpointPayment,requireResolvedEpoint,ensureEpointCheckout} from './epoint-checkout.mjs';
 import {birbankQRRedirect} from './epoint-opening.mjs';
 import {bankAttempts,bankAttemptTerminal,previousPaymentPending,walletWinner,recentWalletWinner} from './payment-return-family.mjs';
@@ -197,7 +197,7 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
  if(g.mode==='wallet')await postLedger(c,{actor:g.user_id,user:g.user_id,key:g.id,cents:-Number(g.total_cents),kind:'purchase_debit',reason:'Səbət sifarişinin balansla ödənişi'});
  await c.query("update mirpanel_community.shop_checkouts set state='submitted',submitted_at=clock_timestamp() where id=$1",[g.id]);g.state='submitted';return group(c,g,true);}
  return{
- async startProductPayment(req,owner,b){
+ async startProductPayment(req,owner,b,{onTiming}={}){
   if(!(config.epointProductPaymentsEnabled??(process.env.EPOINT_PRODUCT_PURCHASES_ENABLED==='true')))throw fail(503,'Məhsul üçün elektron ödəniş yoxlamadadır.');
   const method=b?.epointMethod;
   if(uuid(b?.requestId))console.info('PRODUCT_PAYMENT_OPENING',JSON.stringify({requestId:b.requestId,requestedMethod:externalMethod[method]?method:'invalid',phase:'requested'}));
@@ -208,7 +208,7 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
   if(!user)throw fail(401,'Hesabınıza daxil olun.');
   const recoveryMethod=method=>Object.hasOwn(externalMethod,method);
   const openCheckout=async(id,selected,previous=null)=>{
-   try{return await startEpointCheckout(pool,user,{requestId:id,method:selected,...(previous?{previousPayment:previous}:{})},{purchaseId:id,...(epointTransport?{send:epointTransport}:{})});}
+   try{return await startEpointCheckout(pool,user,{requestId:id,method:selected,...(previous?{previousPayment:previous}:{})},{purchaseId:id,onTiming,...(epointTransport?{send:epointTransport}:{})});}
    catch(error){if(recoveryMethod(selected)&&error.status===503)throw Object.assign(error,{paymentRef:id,code:'PAYMENT_OPENING_UNKNOWN'});throw error;}
   };
   const validateOpening=(id,result)=>{
@@ -261,7 +261,10 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
     const wallet=await walletWinner(guard,user,old.id);if(wallet){await guard.query('commit');return {id:wallet.id,settled:true,paymentUrl:'/odenis?completed='+wallet.id};}
     const same=old.request_id===b.requestId;
     if(old.paid_at&&!same&&Date.now()-Date.parse(old.created_at)>10000)continue;
-    if(!old.paid_at&&!['failed','error','returned'].includes(old.result_status)&&!(old.request_state==='declined'&&!old.candidate_transaction))await reconcileEpoint(pool,old.id,{user,force:true,...(epointTransport?{send:epointTransport}:{})}).catch(()=>{});
+    // A retry of the exact same request can use its already-issued link; a
+    // second round trip to Epoint is not needed to return that same attempt.
+    const readyRetry=same&&old.method===method&&old.request_state==='ready'&&old.result_status==='new'&&!old.abandoned_at;
+    if(!readyRetry&&!old.paid_at&&!['failed','error','returned'].includes(old.result_status)&&!(old.request_state==='declined'&&!old.candidate_transaction))await reconcileEpoint(pool,old.id,{user,force:true,...(epointTransport?{send:epointTransport}:{})}).catch(()=>{});
     const status=old.request_state?await readEpointCheckout(pool,user,old.id):null;
     // A different method never creates another payable attempt while the old
     // result is unknown. Only a definite bank cancellation/no-issued rejection
@@ -462,12 +465,21 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
     cart_return_check_until=clock_timestamp()+interval '90 seconds',
     next_check_at=least(next_check_at,clock_timestamp())
     where id=$1 and user_id=$2 and purpose='purchase' and result_status='new'
-      and cart_return_check_until is null and not recovery_hold`,[id,user]);
+      and (cart_return_check_until is null or $3 and cart_return_check_until<clock_timestamp()-interval '15 seconds') and not recovery_hold`,[id,user,force]);
   }
   const checkFailed=!observe&&await reconcileEpoint(pool,id,{user,interactive:force||automatic,automatic:force||automatic,...(epointTransport?{send:epointTransport}:{})}).then(()=>false,()=>true);
-  const payment=await readEpointCheckout(pool,user,id);
+  let payment=await readEpointCheckout(pool,user,id);
   if(payment.status==='failed'&&payment.openingFailed&&Object.hasOwn(externalMethod,g.input.epointMethod)){
    await abandonPurchaseAttempt(pool,user,id,{onlyUnissued:true,allowDeclined:true});
+  }else if(payment.status==='failed'&&payment.attemptClosed){
+   // A status observer can see the verified terminal row just before its
+   // callback projects it and releases stock. Complete that step before
+   // quoting again so the old reservation cannot block the replacement.
+   const terminal=(await pool.query(`select q.result_status,q.result_code from mirpanel_community.epoint_checkout_requests q
+    join mirpanel_community.epoint_purchases p on p.id=q.id and p.user_id=q.user_id
+    where q.id=$1 and q.user_id=$2 and p.paid_at is null and p.reservation_released_at is null
+    and q.result_status in ('failed','error','returned')`,[id,user])).rows[0];
+   if(terminal){await recordPurchaseStatus(pool,id,terminal.result_status,terminal.result_code);payment=await readEpointCheckout(pool,user,id);}
   }
   const renewalLine=(await pool.query("select snapshot->'renewal' as renewal from mirpanel_community.shop_lines where checkout_id=$1 and snapshot->'renewal'->>'kind'='existing' and snapshot->'renewal'->>'flow' is distinct from 'cart' and not (product_id='netflix' and $2::text='apple-pay' and snapshot->'renewal'->>'roomSheet' is not distinct from 'true') order by position limit 1",[g.id,g.input.epointMethod||''])).rows[0]?.renewal;
   const renewalContext=renewalLine?{sourceId:renewalLine.id}:null;

@@ -40,8 +40,17 @@ export async function readPaymentHistoryItems(pool,userId,{numbered=false,financ
  if(tables.intents){const legacy=(await pool.query(`select i.id::text,i.cents,i.credited_at,to_jsonb(i)->>'created_at' created_at,${numbered?'n.number::text':'null::text'} number from ${S}epoint_wallet_intents i ${numbered?`left join ${S}balance_operation_numbers n on n.source='epoint' and n.operation_id=i.id`:''} where i.user_id=$1 and i.credited_at is not null ${tables.requests?`and not exists(select 1 from ${S}epoint_checkout_requests q where q.id=i.id)`:''} and exists(select 1 from ${S}wallet_ledger l where l.request_id=i.id and l.user_id=$1 and l.kind='topup_credit' and l.cents=i.cents)`,[userId])).rows;for(const r of legacy)items.push({kind:'topup',id:r.id,number:r.number,purpose:'topup',method:'unknown',title:'Balans artırma',cents:r.cents,status:'success',submitted_at:r.created_at,operation_at:r.credited_at,by_receipt:false,mime:'application/vnd.mirpanel.confirmation'});}
  // Presentation never changes a financial outcome. Link expiry is only taken
  // from a provider-confirmed TIMEOUT, not from age or a failed status request.
- const outcomes=tables.requests?(await pool.query(`select id::text,result_status,result_code from ${S}epoint_checkout_requests where user_id=$1`,[userId])).rows:[],byId=new Map(outcomes.map(x=>[x.id,x]));
- for(const item of items){const r=byId.get(item.id),expired=item.status!=='success'&&r?.result_status==='error'&&r?.result_code==='TIMEOUT';if(expired){item.linkExpired=true;delete item.continueUrl;}if(item.status!=='success'){item.statusLabel=r&&item.purpose==='purchase'&&!financialStatus?(item.status==='pending'?'Bank nəticəsi təsdiqlənməyib':'Uğursuz'):expired?'Ödəniş keçidinin müddəti bitib':item.status==='pending'?'Ödəniş gözlənilir':'Ödəniş tamamlanmadı';item.supportUrl='/?paymentReference='+encodeURIComponent(item.id);delete item.orderUrl;}else if(r&&item.purpose==='purchase'&&!financialStatus)item.statusLabel='Ödəniş tamamlandı';}
+ const outcomes=tables.requests?(await pool.query(`select id::text,result_status,result_code,to_jsonb(r)->>'customer_left_at' customer_left_at from ${S}epoint_checkout_requests r where user_id=$1`,[userId])).rows:[],byId=new Map(outcomes.map(x=>[x.id,x]));
+ for(const item of items){
+  const r=byId.get(item.id),purchase=r&&item.purpose==='purchase'&&!financialStatus;
+  const expired=item.status!=='success'&&r?.result_status==='error'&&r?.result_code==='TIMEOUT';
+  if(expired){item.linkExpired=true;delete item.continueUrl;}
+  if(item.status!=='success'){
+   item.statusLabel=purchase?(item.status==='pending'?'Ödəniş yoxlanılır':'Uğursuz'):expired?'Ödəniş keçidinin müddəti bitib':item.status==='pending'?'Ödəniş gözlənilir':'Ödəniş tamamlanmadı';
+   if(purchase&&r.customer_left_at&&['failed','error'].includes(r.result_status)&&['180','canceled','cancelled'].includes(r.result_code))item.statusDetail='Ödəniş tamamlanmadan geri qayıdıldı';
+   item.supportUrl='/?paymentReference='+encodeURIComponent(item.id);delete item.orderUrl;
+  }else if(purchase)item.statusLabel='Ödənilib';
+ }
  return items;
 }
 export function projectPaymentHistory(items,userId,query,balance='0'){

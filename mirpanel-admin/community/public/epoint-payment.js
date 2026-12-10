@@ -14,7 +14,9 @@ export async function showEpointPayment(doc=document){
  const showExternal=value=>{const url=new URL(value);if(url.protocol!=='https:'||url.port||url.username||url.password||!(url.hostname==='epoint.az'||url.hostname.endsWith('.epoint.az')))throw Error('Ödəniş keçidi düzgün deyil.');if(!external){external=doc.createElement('a');external.target='_blank';external.rel='noopener noreferrer';external.textContent='Apple Pay-i ayrıca pəncərədə aç';external.setAttribute('data-payment-external','');host.after(external);}external.href=url.href;external.hidden=false;};
  const copy=(normal,compact)=>apple?compact:normal;
  const back=main.querySelector('[data-payment-back]');
- back?.addEventListener('click',async event=>{event.preventDefault();if(leaving)return;leaving=true;back.setAttribute('aria-disabled','true');stopped=true;clearTimeout(timer);clearTimeout(frameTimer);try{await fetch('/api/payments/epoint/leave',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({ref}),signal:AbortSignal.timeout(8000)});}catch{}location.assign(paymentSelectionURL(ref,lastPurpose));});
+ back?.addEventListener('click',async event=>{event.preventDefault();if(leaving)return;leaving=true;back.setAttribute('aria-disabled','true');stopped=true;clearTimeout(timer);clearTimeout(frameTimer);
+  if(lastPurpose==='purchase'){location.assign(paymentSelectionURL(ref,lastPurpose));return;}
+  try{await fetch('/api/payments/epoint/leave',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({ref}),signal:AbortSignal.timeout(8000)});}catch{}location.assign(paymentSelectionURL(ref,lastPurpose));});
  async function refresh(){
   if(running||stopped||paused)return;clearTimeout(timer);running=true;retry.disabled=true;retry.hidden=true;login.hidden=true;
   try{

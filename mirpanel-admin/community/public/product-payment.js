@@ -19,7 +19,7 @@ export async function readProductPaymentMethods(signal){
  try{sessionStorage.setItem('mirpanel.cart.methods.v2',JSON.stringify({at:Date.now(),values:[...available]}));}catch{}
  return available;
 }
-export async function productPaymentChoices({host,el,select,signal,initial,getSelected=()=>null,expansion={open:false},availability=()=>readProductPaymentMethods(signal)}){
+export async function productPaymentChoices({host,el,select,signal,initial,autoSelect=true,getSelected=()=>null,expansion={open:false},availability=()=>readProductPaymentMethods(signal)}){
  const primary=host.querySelector('.checkout-primary-methods')||host;
  function tile(method,{title,detail,logo},disabled=false){
   const card=el('label',null,'checkout-tile'+(disabled?' checkout-tile-disabled':'')),radio=el('input');
@@ -52,7 +52,7 @@ export async function productPaymentChoices({host,el,select,signal,initial,getSe
  grid.append(tile('bank-account',{title:'Hesaba köçürmə',detail:'Tezliklə',logo:'bank-card.svg'},true));
  host.append(other);extra.push(other);
  // Resolve the default only after availability is known; never override a customer choice.
- if(getSelected()==null&&available.has('card'))select('card');
+ if(autoSelect&&getSelected()==null&&available.has('card'))select('card');
  const selectedMethod=getSelected(),selected=host.querySelector('input[value="'+selectedMethod+'"]');if(selected&&!selected.disabled){selected.checked=true;if(grid.contains(selected)){expansion.open=true;grid.hidden=false;summary.setAttribute('aria-expanded','true');}}else if(selectedMethod!=null&&selectedMethod!=='wallet'){select(null);const hint=el('small','Seçilmiş ödəniş üsulu bu brauzerdə açılmır. Başqa uyğun üsul seçin.','shop-muted checkout-method-hint');host.append(hint);extra.push(hint);}
  const ua=navigator.userAgent||'';
  if(/Android/i.test(ua)&&!available.has('google-pay')){const hint=el('small','Google Pay açılmırsa, bank kartını seçin.','shop-muted checkout-method-hint');host.append(hint);extra.push(hint);}

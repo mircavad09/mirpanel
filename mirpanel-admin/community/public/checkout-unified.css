@@ -45,3 +45,4 @@ html body .checkout-unified-card .checkout-secondary-methods[hidden]{display:non
 @media(max-width:350px){html body .checkout-unified-card .checkout-payment-groups .checkout-tile{min-height:120px}}
 
 html body .checkout-unified-card .checkout-final-submit,html body .checkout-unified-card .checkout-consent{scroll-margin-bottom:calc(90px + env(safe-area-inset-bottom))}
+html body .checkout-unified-card .checkout-submit-status[data-payment-state=pending]{color:#ffda66}

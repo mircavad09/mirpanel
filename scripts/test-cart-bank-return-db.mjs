@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {createHash,randomBytes} from 'node:crypto';
 import {shopFixture} from './shop-test-fixture.mjs';
 import {createShop} from '../mirpanel-admin/shop.mjs';
+import {handleShop} from '../mirpanel-admin/shop-http.mjs';
 import {acceptEpointResult} from '../mirpanel-admin/epoint-reconcile.mjs';
 import {checkoutConsentVersion} from '../mirpanel-admin/community/public/checkout-consent.js';
 import {readEpointPayment} from '../mirpanel-admin/epoint-checkout.mjs';
@@ -13,7 +14,7 @@ const env={EPOINT_PRODUCT_CARD_ENABLED:'true',EPOINT_CHECKOUT_ENABLED:'true',EPO
 Object.assign(process.env,env);
 const config={epointProductPaymentsEnabled:true,encryptionKey:randomBytes(32).toString('base64'),tokenSecret:randomBytes(32).toString('base64')};
 const f=await shopFixture({paymentConfig:config}),{pool,id}=f,req={user:'a'},owner='a'.repeat(64);
-const states=new Map();let issued=0,lookups=0,outage=false,wrongBirbankLink=false;
+const states=new Map(),amounts=new Map();let issued=0,lookups=0,outage=false,wrongBirbankLink=false,delayNextOpen=false;
 const send=async(url,{body})=>{
  const p=JSON.parse(Buffer.from(body.get('data'),'base64')),ref=p.order_id?.slice(6)||p.transaction?.slice(3);
  if(url.endsWith('wallet/status'))return Response.json({'10':'Birbank','9':'m10'});
@@ -21,12 +22,14 @@ const send=async(url,{body})=>{
   lookups++;
   if(outage)throw Error('Synthetic transport loss');
   const status=states.get(ref)||'new';
-  return Response.json({transaction:'tx_'+ref,order_id:'mp_ep_'+ref,status,code:status==='success'?'000':null,amount:5,currency:'AZN'});
+  return Response.json({transaction:'tx_'+ref,order_id:'mp_ep_'+ref,status,code:status==='success'?'000':null,amount:amounts.get(ref)??5,currency:'AZN'});
  }
  assert.match(url,/\/(?:request|wallet\/payment|token\/payment)$/);
  issued++;
+ if(delayNextOpen){delayNextOpen=false;await new Promise(resolve=>setTimeout(resolve,900));}
  assert.equal(p.wallet_id==null,url.endsWith('/wallet/payment')===false);
- return Response.json({status:'success',transaction:'tx_'+ref,redirect_url:p.wallet_id===10?(wrongBirbankLink?'https://epoint.az/api/1/token/widget/wrong-method':'https://epoint.az/wallet/pay-with-wallet/bir_bank'):'https://epoint.az/test',payment:{merchant_order_id:p.order_id,total:5,transaction:'tx_'+ref,widget_url:'https://epoint.az/test'}});
+ const amount=Number(p.amount);amounts.set(ref,amount);
+ return Response.json({status:'success',transaction:'tx_'+ref,redirect_url:p.wallet_id===10?(wrongBirbankLink?'https://epoint.az/api/1/token/widget/wrong-method':'https://epoint.az/wallet/pay-with-wallet/bir_bank'):'https://epoint.az/test',payment:{merchant_order_id:p.order_id,total:amount,transaction:'tx_'+ref,widget_url:'https://epoint.az/test'}});
 };
 const shop=createShop({context:async r=>({pool,user:r.user}),catalog:async()=>f.catalog,snapshot:()=>f.rpc('inventory_snapshot'),store:f.store,config,epointTransport:send});
 const select=ref=>shop.paymentSelection(req,owner,ref,{force:true});
@@ -71,7 +74,8 @@ try{
   // Browser Back has no provider outcome. An authenticated status read that
   // still returns "new" must not make the old payment unpayable locally.
   assert.equal((await pool.query('select result_status from epoint_checkout_requests where id=$1',[attempt.id])).rows[0].result_status,'new');
-  assert.equal((await history(attempt.id)).statusLabel,'Bank nəticəsi təsdiqlənməyib');
+  assert.equal((await history(attempt.id)).statusLabel,'Ödəniş yoxlanılır');
+  assert.equal((await history(attempt.id)).statusDetail,undefined);
   const firstDeadline=(await pool.query('select cart_return_check_until from epoint_checkout_requests where id=$1',[attempt.id])).rows[0].cart_return_check_until;
   const again=await select(attempt.id);assert.equal(again.recovery,'checking');assert.equal(lookups,initialChecks+1);
   assert.deepEqual((await pool.query('select cart_return_check_until from epoint_checkout_requests where id=$1',[attempt.id])).rows[0].cart_return_check_until,firstDeadline);
@@ -83,7 +87,7 @@ try{
   assert.equal(lookups,beforeObserve);
   const uncertain=await select(attempt.id);
   assert.equal(uncertain.status,'pending');assert.equal(uncertain.verificationUnavailable,true);
-  assert.equal((await history(attempt.id)).statusLabel,'Bank nəticəsi təsdiqlənməyib');
+  assert.equal((await history(attempt.id)).statusLabel,'Ödəniş yoxlanılır');
   await assert.rejects(shop.startProductPayment(req,owner,start),{code:'PAYMENT_PREVIOUS_PENDING'});
   assert.equal(issued,before);assert.equal(await countOrders(),orders);
   await pool.query("update epoint_checkout_requests set cart_return_check_until=now()-interval '1 second',next_check_at=now() where id=$1",[attempt.id]);
@@ -113,6 +117,7 @@ try{
    const failed=await shop.paymentSelection(req,owner,attempt.id,{automatic:true});
    assert.equal(failed.status,'failed');assert.equal(failed.canSwitch,true);assert.equal(failed.consentAccepted,true);
    assert.equal((await history(attempt.id)).statusLabel,'Uğursuz');
+   assert.equal((await history(attempt.id)).statusDetail,'Ödəniş tamamlanmadan geri qayıdıldı');
    const beforeReplacement=lookups;
    const results=await Promise.allSettled([shop.startProductPayment(req,owner,start),shop.startProductPayment(req,owner,start)]);
    assert(results.some(r=>r.status==='fulfilled'));assert.equal(issued,before+1);
@@ -122,11 +127,35 @@ try{
    states.set(next.id,'success');await acceptEpointResult(pool,bankCallback(next.id,'success','000'),{env,send});
    const first=await history(attempt.id),second=await history(next.id);
    assert.equal(first.method,method);assert.equal(first.statusLabel,'Uğursuz');
-   assert.equal(second.method,start.epointMethod);assert.equal(second.statusLabel,'Ödəniş tamamlandı');
+   assert.equal(second.method,start.epointMethod);assert.equal(second.statusLabel,'Ödənilib');
   }
   console.log('PASS '+method+': authoritative return, provider outage, no parallel charge; '+(method==='apple-pay'?'late success reuses the only order':'confirmed cancellation enables one replacement'));
  }
  assert.equal((await pool.query('select count(*)::int n from payment_orders where payment_confirmed')).rows[0].n,5);
+ {
+  const item={productId:'finite',planIndex:0,quantity:1},q=await shop.quote(req,[item],owner);
+  const payload={items:[{...item,termsVersion:q.items[0].termsVersion}],consentAccepted:true,expectedTotalCents:600,checkoutConsentVersion,documentPolicyVersion:q.documentPolicyVersion};
+  const headers=new Map();let first;
+  delayNextOpen=true;
+  await handleShop({req:{...req,method:'POST'},res:{setHeader:(k,v)=>headers.set(k,v)},url:new URL('http://fixture/api/payments/shop/epoint'),shop,
+   browserOrders:{ensure:()=>owner},rate:async()=>{},readBody:async()=>({...payload,requestId:id(),epointMethod:'birbank'}),json:(_req,_res,status,data)=>{assert.equal(status,200);first=data;}});
+  const metrics=Object.fromEntries(headers.get('Server-Timing').split(', ').map(entry=>{const [phase,ms]=entry.split(';dur=');return [phase,Number(ms)];}));
+  assert.ok(metrics['epoint-open']>=890&&metrics['epoint-wallets']>=0&&metrics.checkout>=metrics['epoint-open']+metrics['epoint-wallets']-0.2);
+  console.log('TIMING HTTP Server-Timing: '+headers.get('Server-Timing')+'; MirPanel excluding provider '+(metrics.checkout-metrics['epoint-open']-metrics['epoint-wallets']).toFixed(1)+'ms');
+  // Simulate the short interval after the verified terminal result was stored
+  // but before the status worker released the only stock unit.
+  await pool.query("update epoint_checkout_requests set result_status='error',result_code='180',customer_left_at=clock_timestamp() where id=$1",[first.id]);
+  const reservation=()=>pool.query('select reservation_released_at from epoint_purchases where id=$1',[first.id]).then(r=>r.rows[0].reservation_released_at);
+  assert.equal(await reservation(),null);
+  const reads=lookups;
+  const returned=await shop.paymentSelection(req,owner,first.id,{observe:true});
+  assert.equal(returned.canSwitch,true);assert.equal(returned.quote.items[0].available,1);assert.equal(lookups,reads);
+  assert(await reservation());
+  assert.equal((await history(first.id)).statusDetail,'Ödəniş tamamlanmadan geri qayıdıldı');
+  const next=await shop.startProductPayment(req,owner,{...payload,requestId:id(),epointMethod:'apple-pay',previousPayment:first.id});
+  assert.equal(next.method,'apple-pay');assert.notEqual(next.id,first.id);
+  console.log('PASS terminal observer releases the only stock unit before a Birbank → Apple Pay retry; provider and total timings are separable');
+ }
  {
   const productId='apple-cancel-then-card';f.catalog.products.push({...f.catalog.products[0],id:productId});
   const item={productId,planIndex:0,quantity:1},q=await shop.quote(req,[item],owner);
@@ -140,7 +169,7 @@ try{
   await acceptEpointResult(pool,bankCallback(next.id,'success','000'),{env,send});
   const old=await history(first.id),paid=await history(next.id);
   assert.equal(old.method,'apple-pay');assert.equal(old.statusLabel,'Uğursuz');
-  assert.equal(paid.method,'card');assert.equal(paid.statusLabel,'Ödəniş tamamlandı');
+  assert.equal(paid.method,'card');assert.equal(paid.statusLabel,'Ödənilib');
   console.log('PASS Apple Pay confirmed cancellation requires no provider lookup; replacement card succeeds and history keeps both methods');
  }
  const productId='signed-birbank-success';f.catalog.products.push({...f.catalog.products[0],id:productId});
@@ -151,7 +180,7 @@ try{
  const callback=bankCallback(winner.id,'success','000');
  await Promise.all([acceptEpointResult(pool,callback,{env,send}),acceptEpointResult(pool,callback,{env,send})]);
  assert.equal(lookups,beforeSigned);assert.equal((await select(winner.id)).status,'success');
- const row=await history(winner.id);assert.equal(row.statusLabel,'Ödəniş tamamlandı');assert.match(row.orderUrl,/order=/);
+ const row=await history(winner.id);assert.equal(row.statusLabel,'Ödənilib');assert.match(row.orderUrl,/order=/);
  await acceptEpointResult(pool,bankCallback(winner.id,'error','180'),{env,send});
  assert.equal((await history(winner.id)).status,'success');assert.equal(await countOrders(),orders);
  console.log('PASS Birbank signed success with lookup outage; stale cancellation cannot overwrite it');

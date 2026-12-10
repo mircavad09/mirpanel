@@ -47,7 +47,11 @@ export async function handleShop({req,res,url,shop,browserOrders,security,readBo
  else if(path==='/token-status'&&req.method==='GET')value=await shop.tokenStatus(req,url.searchParams.get('requestId'));
  else if(path==='/gift-status'&&req.method==='GET')value=await shop.giftStatus(req,url.searchParams.get('requestId'));
  else if(path==='/checkout'&&post)value=await shop.checkout(req,owner,await readBody(req,40000));
- else if(path==='/epoint'&&post)value=await shop.startProductPayment(req,owner,await readBody(req,40000));
+ else if(path==='/epoint'&&post){
+  const started=performance.now(),timings=[];
+  try{value=await shop.startProductPayment(req,owner,await readBody(req,40000),{onTiming:(key,ms)=>timings.push(key+';dur='+ms.toFixed(1))});}
+  finally{res.setHeader('Server-Timing',[...timings,'checkout;dur='+(performance.now()-started).toFixed(1)].join(', '));}
+ }
  else if(path==='/checkout'&&req.method==='GET')value=await shop.get(req,owner,url.searchParams.get('id'));
  else if(path==='/payment-abandon'&&post)value=await shop.abandonPayment(req,owner,(await readBody(req,2000)).id);
  else if(path==='/payment-selection'&&req.method==='GET')value=await shop.paymentSelection(req,owner,url.searchParams.get('id'),{force:url.searchParams.get('check')==='1',automatic:url.searchParams.get('check')==='auto',observe:url.searchParams.get('check')==='observe'});

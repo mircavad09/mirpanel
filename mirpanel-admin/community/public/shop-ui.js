@@ -5,7 +5,7 @@ import {checkoutConsentVersion,checkoutConsentExecution} from './checkout-consen
 import {paymentTileIcon} from './payment-tile-icon.js?v=bank-first-20261204';
 import {renderCheckoutSummary,scrollCheckoutTarget} from './checkout-summary.js?v=netflix-purchase-flows-1';
 import {renderCartUpper} from './cart-upper.js?v=netflix-renewal-20261207';
-import {productPaymentChoices,readProductPaymentMethods} from './product-payment.js?v=checkout-return-2';
+import {productPaymentChoices,readProductPaymentMethods} from './product-payment.js?v=checkout-return-3';
 import '/request-recovery.js?v=bounded-1';
 const {ensureCart}=await window.MirpanelRecovery.module('/cart-ready.js?v=renewal-summary-20261206');
 
@@ -23,6 +23,7 @@ try{
 }catch{}
 const checkoutStorage=window.MirpanelStorefrontView?.storage||localStorage;
 const cartPage=location.pathname==='/sebet';
+const paymentPath=cartPage?'/sebet':'/odenis';
 const root=document.getElementById('shopApp'),app=cartPage?document.createElement('div'):root,cart=window.MirpanelCart,route=location.pathname,base='/api/payments/shop',money=c=>(Number(c)/100).toFixed(2)+' ₼';
 if(route==='/odenis')app.dataset.shopCheckout='';
 if(route==='/balans'){app.classList.add('shop-wallet-page');document.body.classList.add('wallet-page-active');}
@@ -98,7 +99,7 @@ on(root,'mirpanel:renewal-edit',e=>{if(paymentReady&&!group)void editRenewalSumm
 function checkoutLayout(q,panel){
  if(!document.querySelector('link[data-checkout-desktop-style]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/checkout-desktop.css?v=1';css.dataset.checkoutDesktopStyle='';css.dataset.shellPersistent='';document.head.append(css);}
 
- if(!document.querySelector('link[data-checkout-unified-style]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/checkout-unified.css?v=compact-tiles-1';css.dataset.checkoutUnifiedStyle='';css.dataset.shellPersistent='';document.head.append(css);}
+ if(!document.querySelector('link[data-checkout-unified-style]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/checkout-unified.css?v=bank-return-2';css.dataset.checkoutUnifiedStyle='';css.dataset.shellPersistent='';document.head.append(css);}
  const unified=el('section',null,'checkout-unified-card');unified.setAttribute('aria-label','Sifariş xülasəsi və ödəniş');unified.append(renderCheckoutSummary(q,{confirmed:paymentReady,onRenewalEdit:item=>void editRenewalSummary(item)}),panel);
 
  if(cartPage){const foot=root.querySelector('[data-cart-summary]');if(!foot)return;foot.removeAttribute('id');app.className='shop-page shop-checkout-grid cart-checkout-summary';app.replaceChildren(unified,error);foot.replaceChildren(...foot.querySelectorAll(':scope>.mir-cart-notice,:scope>.mir-cart-retry'),app);return;}
@@ -121,6 +122,7 @@ function topupLink(){
 function backFromWallet(){const value=new URLSearchParams(location.search).get('returnTo')||'';return /^\/(?:mehsul(?:\/[a-z0-9-]+\/?)?|odenis\?mode=wallet(?:&token=1)?|sebet|qrup)?$/.test(value)?value:'';}
 function giftReturn(){return backFromWallet()==='/qrup'&&new URLSearchParams(location.search).get('flow')==='gift';}
 const returnChoiceKey=id=>'mirpanel.cart.return-choice.'+id;
+const knownPaymentMethod=method=>['wallet','card','apple-pay','google-pay','birbank','m10'].includes(method);
 const consentKey=(items,q)=>JSON.stringify([cartIdentity(items),q.totalCents,q.documentPolicyVersion,checkoutConsentVersion]);
 function returnConsent(id,items){
  try{const value=sessionStorage.getItem('mirpanel.cart.consent.'+id),key=JSON.parse(value);if(Array.isArray(key)&&key[0]===cartIdentity(items)&&key[3]===checkoutConsentVersion)return value;}catch{}
@@ -152,7 +154,15 @@ async function payment(reveal=false,preview=null){
   if(returned===pending.id)returned=null;
   forgetCheckoutReturn(pending.id);pending=null;
  }
- if(/^[a-f0-9-]{36}$/i.test(returned||'')){if(current.length){returnSelection={id:returned,status:'pending'};const accepted=returnConsent(returned,current);if(accepted){consentQuote=accepted;consentAccepted=true;}renderPayment(preview||basketPreview(current),current,{pending:true,reveal});}await restorePaymentSelection(returned,true);return;}
+ if(/^[a-f0-9-]{36}$/i.test(returned||'')){
+  if(current.length){
+   returnSelection={id:returned,status:'pending'};
+   try{const value=sessionStorage.getItem(returnChoiceKey(returned))||(pending?.id===returned?pending.method:null);if(knownPaymentMethod(value))chosenPaymentMethod=value;}catch{}
+   const accepted=returnConsent(returned,current);if(accepted){consentQuote=accepted;consentAccepted=true;}
+   renderPayment(preview||basketPreview(current),current,{pending:true,reveal});
+  }
+  await restorePaymentSelection(returned,true);return;
+ }
  const recovering=/^[0-9a-f-]{36}$/i.test(completed||'')||!!pending?.id;
  const items=checkoutItems();
  if(!items.length&&!recovering){location.replace('/sebet');return;}
@@ -224,7 +234,7 @@ function renderPayment(q,items,{pending=false,failure=false,reveal=false}={}){
   tile.append(radio,paymentTileIcon('wallet',el),el('strong',title),detail,el('span','✓','checkout-check'));
   primary.append(tile);
  }
- if((!confirmed||q.totalCents>=100&&q.totalCents<=50000)&&!readyForTokens&&!q.items.some(x=>x.renewalOnly&&x.renewalKind!=='existing'))void productPaymentChoices({host:options,el,signal:life.signal,initial:knownMethods,availability:paymentMethods,getSelected:()=>chosenPaymentMethod,expansion:paymentExpansion,select:method=>{chosenPaymentMethod=selectedMethod=method;rememberPaymentMethod(method);updateChoice();}}).catch(()=>{if(options.isConnected)options.append(el('p','Bank üsulları alınmadı.','shop-muted'),button('Yenidən yüklə',()=>void run(()=>payment(true,q))));});
+ if((!confirmed||q.totalCents>=100&&q.totalCents<=50000)&&!readyForTokens&&!q.items.some(x=>x.renewalOnly&&x.renewalKind!=='existing'))void productPaymentChoices({host:options,el,signal:life.signal,initial:knownMethods,autoSelect:!returnSelection,availability:paymentMethods,getSelected:()=>chosenPaymentMethod,expansion:paymentExpansion,select:method=>{chosenPaymentMethod=selectedMethod=method;rememberPaymentMethod(method);updateChoice();}}).catch(()=>{if(options.isConnected)options.append(el('p','Bank üsulları alınmadı.','shop-muted'),button('Yenidən yüklə',()=>void run(()=>payment(true,q))));});
  choices.append(options,el('p','Komissiya yoxdur — hansı üsulu seçsəniz, gördüyünüz qiyməti ödəyirsiniz. Ödəniş rüsumunu MirPanel qarşılayır.','checkout-fee-note'));const walletStatus=el('div',null,'checkout-warning');choices.append(walletStatus);
  const stockOk=q.items.every(x=>!x.salesDisabled&&(x.available==null||x.available>=x.quantity));if(confirmed&&!stockOk)choices.append(el('p','Səbətdəki bəzi məhsullar seçdiyiniz sayda stokda yoxdur.','shop-error'),link('Səbətə qayıt','/sebet'));
  const detailsOk=q.items.every(x=>!x.detailsMissing);if(confirmed&&!detailsOk&&q.items.some(x=>x.detailsMissing&&x.renewalKind!=='existing'))choices.append(el('p','Sifariş məlumatları natamamdır. Paketi məhsul səhifəsində yenidən seçib məlumatları daxil edin.','shop-error'),link('Məhsullara bax','/mehsul'));
@@ -262,11 +272,11 @@ function renderPayment(q,items,{pending=false,failure=false,reveal=false}={}){
   go.disabled=sending||!selectedMethod||!confirmed||!paymentReady||!stockOk||!detailsOk||!termsOk||(selectedMethod==='wallet'&&(!balanceKnown||short>0));
   go.replaceChildren();
   go.append(checkoutIcon('<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/>'));
-  go.append(el('span',sending?'Ödəniş açılır…':'Sifarişi tamamla'+(q.totalCents==null?'':' · '+checkoutMoney(q.totalCents)),'checkout-submit-label'));const arrow=el('span',null,'checkout-submit-arrow');arrow.append(checkoutIcon('<path d="M5 12h14m-5-5 5 5-5 5"/>'));arrow.setAttribute('aria-hidden','true');go.append(arrow);go.setAttribute('aria-busy',String(sending));
+  go.append(el('span',sending?'Ödəniş səhifəsi açılır…':'Sifarişi tamamla'+(q.totalCents==null?'':' · '+checkoutMoney(q.totalCents)),'checkout-submit-label'));const arrow=el('span',null,'checkout-submit-arrow');arrow.append(checkoutIcon('<path d="M5 12h14m-5-5 5 5-5 5"/>'));arrow.setAttribute('aria-hidden','true');go.append(arrow);go.setAttribute('aria-busy',String(sending));
   const checking=returnSelection?.status==='pending';
   go.disabled=go.disabled||checking;
   if(!progressNote.classList.contains('checkout-bank-status')){
-   if(checking){progressNote.textContent='Bank cəhdinin nəticəsi alınır…';progressNote.hidden=false;}
+   if(checking){progressNote.textContent='Ödəniş yoxlanılır';progressNote.dataset.paymentState='pending';progressNote.hidden=false;}
    else if(pending){progressNote.textContent='Məbləğ və stok yoxlanılır…';progressNote.hidden=false;}
    else if(failure){progressNote.textContent='Məbləğ və stok təsdiqlənmədi.';progressNote.hidden=false;}
    else if(selectedMethod==='wallet'&&!balanceKnown){progressNote.textContent='Balans təsdiqlənmədi. Başqa üsul seçə və ya balansı yenidən yoxlaya bilərsiniz.';progressNote.hidden=false;}
@@ -287,7 +297,7 @@ function renderPayment(q,items,{pending=false,failure=false,reveal=false}={}){
    if(next.preview){showSimulation(next);return;}if(next.settled===true&&next.paymentUrl==='/odenis?completed='+next.id&&/^[a-f0-9-]{36}$/.test(next.id)){location.assign(next.paymentUrl);return;}
    if(!/^[a-f0-9-]{36}$/.test(next.id||'')||![`/odenis/epoint/odeme?ref=${next.id}`,`/odenis/epoint/ugurlu?ref=${next.id}`].includes(next.paymentUrl))throw Error('Ödəniş səhifəsi açıla bilmədi. Səbətiniz saxlanılıb.');
    const opening=next.paymentUrl.includes('/odeme?');
-   checkoutStorage.setItem(pendingKey,JSON.stringify({...key,id:next.id,bankAttempt:true}));
+   checkoutStorage.setItem(pendingKey,JSON.stringify({...key,id:next.id,bankAttempt:true,method:next.method}));
    try{sessionStorage.setItem('mirpanel.cart.consent.'+next.id,consentKey(items,q));if(opening)sessionStorage.setItem('mirpanel.checkout.expected-method',JSON.stringify({id:next.id,method}));}catch{}
    if(opening&&next.method!==method){await restorePaymentSelection(next.id,true);return;}
    let target=next.paymentUrl;
@@ -416,7 +426,10 @@ async function restorePaymentSelection(id,force=false){
    lastProviderCheck=Date.now();
    const task=api(path+(force===true?'&check=1':'&check=auto'),undefined,{timeout:15000,attempts:0,signal:AbortSignal.timeout(15000)}).catch(()=>null);
    providerCheck=task;
-   void task.finally(()=>{if(providerCheck===task)providerCheck=null;});
+   void task.then(outcome=>{
+    if(providerCheck===task)providerCheck=null;
+    if(!checkingPrevious&&returnSelection?.id===id&&returnSelection.status==='pending'&&['failed','success'].includes(outcome?.status))void confirmationRefresh?.();
+   });
   }
   d=await api(path+'&check=observe',undefined,{timeout:6000,attempts:0,signal:AbortSignal.timeout(6000)});if(!['pending','failed','success'].includes(d?.status))throw Error('Ödəniş nəticəsi təsdiqlənmədi.');}catch(e){
   if(e.code==='ACCOUNT_CHANGED'||closed||accountEpoch!==epoch)return;
@@ -428,11 +441,11 @@ async function restorePaymentSelection(id,force=false){
    if(['wallet','card','apple-pay','google-pay','birbank','m10'].includes(stored))chosenPaymentMethod=stored;
    missingAttempt={consent:accepted};
    returnSelection=returnedItems=null;clearTimeout(confirmationTimer);confirmationRefresh=null;
-   basketURL('/odenis'+(renewalDraft?'?renewDraft='+encodeURIComponent(renewalDraft):''));
+   basketURL(paymentPath+(renewalDraft?'?renewDraft='+encodeURIComponent(renewalDraft):''));
    await payment();return;
   }
   const items=returnedItems||checkoutItems();returnSelection={id,status:'pending'};paymentReady=false;viewCartKey=JSON.stringify(cart.read());
-  basketURL('/odenis?paymentReturn='+encodeURIComponent(id)+(renewalDraft?'&renewDraft='+encodeURIComponent(renewalDraft):''));
+  basketURL(paymentPath+'?paymentReturn='+encodeURIComponent(id)+(renewalDraft?'&renewDraft='+encodeURIComponent(renewalDraft):''));
   if(!navigator.onLine){renderPayment(basketPreview(items),items,{pending:true});appendPaymentRecovery({unavailable:true});schedulePaymentCheck(id);return;}
   if(!app.querySelector('.checkout-choices'))renderPayment(basketPreview(items),items,{pending:true});
   appendPaymentRecovery({unavailable:true});schedulePaymentCheck(id);return;
@@ -463,7 +476,7 @@ async function restorePaymentSelection(id,force=false){
   schedulePaymentCheck(id,d.recovery);return;
  }
  const quoteKey=consentKey(d.items,d.quote);if(consentQuote!==quoteKey){consentAccepted=d.consentAccepted===true&&d.checkoutConsentVersion===checkoutConsentVersion;consentQuote=quoteKey;}
- paymentReady=true;viewCartKey=JSON.stringify(cart.read());basketURL('/odenis?paymentReturn='+encodeURIComponent(id)+(renewalDraft?'&renewDraft='+encodeURIComponent(renewalDraft):''));renderPayment(d.quote,d.items);
+ paymentReady=true;viewCartKey=JSON.stringify(cart.read());basketURL(paymentPath+'?paymentReturn='+encodeURIComponent(id)+(renewalDraft?'&renewDraft='+encodeURIComponent(renewalDraft):''));renderPayment(d.quote,d.items);
  if(d.status==='pending'){
   appendPaymentRecovery({unavailable:d.verificationUnavailable,recovery:d.recovery});
   schedulePaymentCheck(id,d.recovery);
@@ -495,9 +508,9 @@ function schedulePaymentCheck(id,recovery){
 }
 function appendPaymentRecovery({unavailable=false,quoteUnavailable=false,recovery}={}){
  const choices=app.querySelector('.checkout-choices');if(!choices)return;
- const text=quoteUnavailable?'Ödəniş uğursuz oldu. Səbət məlumatı yenidən yüklənir.':recovery==='review'?'Bank nəticəsi dəstək yoxlaması tələb edir. İkinci tutulmanın qarşısını almaq üçün yeni ödəniş açılmayıb.':recovery==='bank_pending'?(unavailable?'Bank yekun cavab vermədi.':'Bank cəhdi hələ açıq göstərir.')+' İkinci tutulmanın qarşısını almaq üçün yeni ödəniş açılmayıb.':unavailable?'Bankla əlaqə alınmadı. Yekun nəticə təsdiqlənənədək yeni ödəniş açılmır.':'Bank cəhdi hələ açıqdır. Başqa üsul seçə bilərsiniz; bank yekun cavabı verəndə davam düyməsi açılacaq.';
+ const text=quoteUnavailable?'Ödəniş uğursuz oldu. Səbət məlumatı yenidən yüklənir.':recovery==='review'?'Ödəniş yoxlanılır · bank nəticəsi dəstək yoxlaması tələb edir.':unavailable?'Ödəniş yoxlanılır · bankdan cavab alınmadı.':'Ödəniş yoxlanılır · başqa üsul seçə bilərsiniz. Bank cavabı təsdiqlənənədək yeni tutulma açılmır.';
  const status=choices.querySelector('.checkout-submit-status');
- if(status){status.textContent=text;status.classList.add('checkout-bank-status');status.hidden=false;}
+ if(status){status.textContent=text;status.classList.add('checkout-bank-status');status.dataset.paymentState=quoteUnavailable?'failed':'pending';status.hidden=false;}
 }
 function showTopupResult(saved){
  const result=el('section',null,'shop-result wallet-topup-result');result.dataset.result='paid';result.setAttribute('aria-labelledby','topupResultTitle');
@@ -593,7 +606,16 @@ async function start(){
   const preview=event=>{if(working||group||returnSelection||paymentReady)return;const items=event.detail?.items;if(items?.length)renderPayment(basketPreview(items),items,{pending:true});};
   const show=event=>{if(working||group||returnSelection)return;const value=event.detail||root.querySelector('.mir-cart-drawer')?.cartQuote;if(!value||!value.items?.length)return;const {quote:q,items}=value;const stamp=JSON.stringify(value);if(stamp===lastQuote&&paymentReady&&app.isConnected)return;lastQuote=stamp;const key=consentKey(items,q);if(consentQuote!==key){consentAccepted=false;consentQuote=key;}paymentReady=Number.isSafeInteger(q.totalCents)&&(q.balanceUnavailable===true||Number.isSafeInteger(q.balanceCents));viewCartKey=JSON.stringify(cart.read());renderPayment(q,items,{pending:!paymentReady});if(q.balanceCents===null&&!q.balanceUnavailable)app.append(link('Daxil ol və sifarişi tamamla','/hesab?next=%2Fsebet&from=cart'));};
   on(root,'mirpanel:cart-preview',preview);
-  on(root,'mirpanel:cart-quote',show);on(window,'mirpanel:cart',()=>{if(group)return;paymentReady=false;const submit=app.querySelector('.checkout-final-submit');if(submit)submit.disabled=true;if(!cart.read().length)app.replaceChildren();});cart.open();show({});return;
+  on(root,'mirpanel:cart-quote',show);on(window,'mirpanel:cart',()=>{
+   if(group||returnSelection&&viewCartKey===JSON.stringify(cart.read()))return;
+   paymentReady=false;const submit=app.querySelector('.checkout-final-submit');if(submit)submit.disabled=true;
+   if(!cart.read().length)app.replaceChildren();
+   else if(returnSelection&&!checkingPrevious)void payment();
+  });
+  const saved=savedCheckout(),ref=new URLSearchParams(location.search).get('paymentReturn')||(saved?.bankAttempt===true?saved.id:null);
+  cart.open();
+  if(/^[a-f0-9-]{36}$/i.test(ref||'')){await payment();return;}
+  show({});return;
  }
  if(/^[a-f0-9-]{36}$/i.test(renewalDraft||'')){const draft=await api('/draft?id='+encodeURIComponent(renewalDraft));if(!draft.subscriptionSource)throw Error('Abunəlik alışı tapılmadı.');renewalSource=draft.subscriptionSource;returnedItems=[{productId:draft.productId,planIndex:draft.planIndex,quantity:1,draftId:draft.id,lineId:draft.id,termsVersion:draft.termsVersion}];}
  await payment();
@@ -610,7 +632,7 @@ on(window,'pagehide',e=>{if(e.persisted)clearTimeout(confirmationTimer);else dis
  if(prior===next)return;
  // The header can publish the first authenticated profile after checkout has
  // started restoring. The owner-scoped return response validates that session.
- if(!prior&&next&&route==='/odenis'&&returnSelection)return;
+ if(!prior&&next&&(checkoutView||cartPage)&&returnSelection)return;
  ++accountEpoch;++basketEpoch;for(const request of requests)request.abort();
  group=null;missingAttempt=null;consentAccepted=false;paymentReady=false;working=false;walletFlow?.abort();
  checkoutStorage.removeItem(pendingKey);clearTimeout(confirmationTimer);

@@ -1,1 +1,1 @@
-export {mountPayments} from './payment-operations.js?v=bank-outcome-20261210';
+export {mountPayments} from './payment-operations.js?v=bank-return-detail-2';
