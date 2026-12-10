@@ -7,7 +7,7 @@ export function stableProductActionsHTML(html){
  .replace(/product-page\.css\?v=[^"']+/g,'product-page.css?v=gta-platform-left-20261202')
  .replace(/i18n\.js\?v=[^"']+/g,'i18n.js?v=phone-20261203')
  .replace(/stock-display-fix\.js\?v=[^"']+/g,'stock-display-fix.js?v=availability-20261203')
- .replace(/product-page\.js\?v=[^"']+/g,'product-page.js?v=checkpoint-14390-1')
- .replace(/order-confirmation\.js\?v=[^"']+/g,'order-confirmation.js?v=phone-20261203')
+ .replace(/product-page\.js\?v=[^"']+/g,'product-page.js?v=draft-recovery-20261210')
+ .replace(/order-confirmation\.js\?v=[^"']+/g,'order-confirmation.js?v=draft-recovery-20261210')
  .replace(/cart-ready\.js\?v=[^"']+/g,'cart-ready.js?v=stable-actions-20261127');
 }

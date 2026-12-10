@@ -57,9 +57,9 @@ const supportMetadata=plan=>Object.fromEntries(['warrantyMode','warrantyDuration
 export function productCardPaymentUnavailable(){
  return Object.assign(Error('Məhsul sifarişləri üçün kartdan karta ödəniş hazırda əlçatan deyil. Balansla ödəyə bilərsiniz.'),{status:409,code:'PRODUCT_CARD_PAYMENT_UNAVAILABLE'});
 }
-export function createShop({context,catalog,checkoutCatalog=catalog,snapshot,store,config,adminTopupNotifications=false,epinbyTransport,epointTransport,panelServices}){
+export function createShop({context,catalog,draftCatalog=catalog,checkoutCatalog=catalog,snapshot,store,config,adminTopupNotifications=false,epinbyTransport,epointTransport,panelServices}){
  let epinby;const epinbyService=()=>epinby??=createEpinbyOrders({security:createPaymentSecurity(config),loadCatalog:catalog,transport:epinbyTransport});
- let drafts;const draftService=()=>drafts??=createDrafts({catalog,security:createPaymentSecurity(config)});
+ let drafts;const draftService=()=>drafts??=createDrafts({catalog:draftCatalog,security:createPaymentSecurity(config)});
  async function account(req,{verified=true}={}){const value=await context(req);if(verified)await requireCheckoutAccount(value.pool,value.user);if(value.user){const u=(await value.pool.query('select u."emailVerified",p.blocked,p.ban_until from mirpanel_community."user" u left join mirpanel_community.community_profiles p on p.user_id=u.id where u.id=$1',[value.user])).rows[0];if(!u)throw fail(401,'Hesabınıza daxil olun.');if(u.blocked&&(!u.ban_until||Date.parse(u.ban_until)>Date.now()))throw fail(403,'Hesabınıza giriş bağlanıb.');}return value;}
  async function ready(pool){if(!(await pool.query('select enabled from mirpanel_community.shop_release where id')).rows[0]?.enabled)throw fail(503,'Səbət və balans xidməti hazırda əlçatan deyil.');}
  async function topupReady(pool){await ready(pool);await ensureManualTopupReservations(pool);}
@@ -309,6 +309,7 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
   });
  },
  async getDraft(req,owner,id){return draftService().get(await account(req,{verified:false}),owner,id);},
+ async draftReceipt(req,owner,id){return draftService().receipt(await account(req,{verified:false}),owner,id);},
  async listDrafts(req,owner){return draftService().list(await account(req,{verified:false}),owner);},
  async removeDrafts(req,owner,ids){return draftService().remove(await account(req,{verified:false}),owner,ids);},
  async prices(req){const {pool,user}=await account(req,{verified:false});return customerPrices(pool,user,await catalog());},

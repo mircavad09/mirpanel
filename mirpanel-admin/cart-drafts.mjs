@@ -25,17 +25,18 @@ export function termsInfo(p,plan,index){
 export const acceptsTerms=(terms,version)=>!!version&&(version===terms.termsVersion||version===terms.legacyTermsVersion);
 export function createDrafts({catalog,security}){
  const mergeKey=d=>security.hashToken('cart-line:'+JSON.stringify([d.product_id,d.plan_index,d.terms_version,d.details_tag]));
- async function selection(productId,planIndex,renewal){const data=await catalog(),p=data.products.find(p=>p.id===productId&&p.active!==false),plan=p?.plans?.[planIndex];if(!p||!plan)throw fail(404,'Məhsul və ya paket tapılmadı.');const standard=termsInfo(p,plan,planIndex);return{p,plan,...(renewal?.kind==='existing'?renewalTerms(p,plan,standard):standard)};}
+ async function selection(productId,planIndex,renewal){const data=await catalog(productId),p=data.products.find(p=>p.id===productId&&p.active!==false),plan=p?.plans?.[planIndex];if(!p||!plan)throw fail(404,'Məhsul və ya paket tapılmadı.');const standard=termsInfo(p,plan,planIndex);return{p,plan,...(renewal?.kind==='existing'?renewalTerms(p,plan,standard):standard)};}
  async function owned(pool,user,owner,id){if(!draftUuid(id))throw fail(400,'Qaralama düzgün deyil.');const d=(await pool.query('update mirpanel_community.shop_drafts set user_id=coalesce(user_id,$3) where id=$1 and owner_hash=$2 and (user_id is null or user_id=$3) and removed_at is null and expires_at>clock_timestamp() returning *',[id,owner,user])).rows[0];if(!d)throw fail(404,'Sifariş qaralaması tapılmadı.');return d;}
  return{
-  async save({pool,user},owner,b,renewal=null,{partial=false}={}){if(!owner||!b||!draftUuid(b.id)||!Number.isInteger(b.planIndex)||Object.keys(b).some(k=>!['id','productId','planIndex','values','termsVersion','renewalId','renewalExpiresOn','subscriptionSourceId','subscriptionExpiresOn','renewalKind'].includes(k)))throw fail(400,'Qaralama məlumatı düzgün deyil.');
-   const previous=(await pool.query("select id,product_id,plan_index,terms_version,details_tag,to_jsonb(d)->'renewal' as renewal,removed_at is null and expires_at>clock_timestamp() as active from mirpanel_community.shop_drafts d where id=$1 and owner_hash=$2 and (user_id is null or user_id=$3)",[b.id,owner,user])).rows[0];
-   const existing=previous?.renewal;
-   // The same validated payload and opaque draft ID already committed. Avoid
-   // reloading the catalog or rewriting the encrypted details on a lost reply.
-   if(!renewal&&!existing&&previous?.active&&previous.product_id===b.productId&&previous.plan_index===b.planIndex&&previous.terms_version===b.termsVersion&&previous.details_tag===security.hashToken('draft:'+JSON.stringify(b.values))){
-    return {mergeKey:mergeKey(previous),matchingDraftIds:[previous.id],draftId:previous.id,lineId:previous.id,termsVersion:previous.terms_version};
-   }
+  async receipt({pool,user},owner,id){
+   if(!draftUuid(id))throw fail(400,'Qaralama düzgün deyil.');
+   const {rows:[d]}=await pool.query(`select id,product_id,plan_index,terms_version,details_tag
+    from mirpanel_community.shop_drafts where id=$1 and owner_hash=$2 and (user_id is null or user_id=$3)
+    and removed_at is null and expires_at>clock_timestamp() and to_jsonb(shop_drafts)->>'renewal' is null`,[id,owner,user]);
+   if(!d)throw fail(404,'Sifariş qaralaması tapılmadı.');
+   return {draftId:d.id,lineId:d.id,productId:d.product_id,planIndex:d.plan_index,termsVersion:d.terms_version,mergeKey:mergeKey(d)};
+  },
+  async save({pool,user},owner,b,renewal=null,{partial=false}={}){if(!owner||!draftUuid(b.id)||!Number.isInteger(b.planIndex)||Object.keys(b).some(k=>!['id','productId','planIndex','values','termsVersion','renewalId','renewalExpiresOn','subscriptionSourceId','subscriptionExpiresOn','renewalKind'].includes(k)))throw fail(400,'Qaralama məlumatı düzgün deyil.');const existing=(await pool.query("select to_jsonb(d)->'renewal' as renewal from mirpanel_community.shop_drafts d where id=$1 and owner_hash=$2 and user_id=$3",[b.id,owner,user])).rows[0]?.renewal;
    renewal??=existing||null;
    if(existing&&JSON.stringify([existing.id,existing.expiresOn])!==JSON.stringify([renewal.id,renewal.expiresOn]))throw fail(409,'Qaralama başqa abunəliyə aiddir.');
    const s=await selection(b.productId,b.planIndex,renewal);if(!acceptsTerms(s,b.termsVersion))throw fail(409,'Paketin şərtləri dəyişib. Yenidən təsdiqləyin.','CART_TERMS_CHANGED');let values;try{values=validateDetails(partial?s.fields.map(f=>({...f,required:false})):s.fields,b.productId==='netflix'&&!s.fields.length?{}:b.values);}catch(e){throw fail(400,e.message);}if(Buffer.byteLength(JSON.stringify(values))>3500)throw fail(400,'Sifariş məlumatı çox uzundur.');const cipher=security.encryptSecret(JSON.stringify(values)),tag=security.hashToken('draft:'+JSON.stringify(renewal?[renewal.id,renewal.expiresOn,values]:values));

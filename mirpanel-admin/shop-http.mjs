@@ -3,7 +3,10 @@ import {checkoutConsentVersion} from './community/public/checkout-consent.js';
 import {currentDocumentPolicy} from './order-document.mjs';
 import {topupReceiptUpload,topupRatePolicy} from './topup-receipt-upload.mjs';
 export async function handleShop({req,res,url,shop,browserOrders,security,readBody,readRawBody,validateFile,store,config,json,rate,withBackground}){
- const path=url.pathname.slice('/api/payments/shop'.length),owner=browserOrders.ensure(req,res),post=req.method==='POST';
+ const path=url.pathname.slice('/api/payments/shop'.length),post=req.method==='POST';
+ const recoveringDraft=path==='/draft'&&url.searchParams.get('recoverable')==='1';
+ const previousOwner=recoveringDraft?browserOrders.read(req):null;
+ const owner=previousOwner||browserOrders.ensure(req,res);
  try{
  const policy=topupRatePolicy(path,req.method,url.searchParams.has('topup')?'topup':url.searchParams.get('kind'));
  if(policy){
@@ -31,11 +34,14 @@ export async function handleShop({req,res,url,shop,browserOrders,security,readBo
   await rate(req,'shop-player-name',60,12);
   value=await shop.checkEpinbyAccount(req,await readBody(req,8000));
  }
- else if(path==='/draft'&&post)value=await shop.saveDraft(req,owner,await readBody(req,8000));
+ else if(path==='/draft'&&post){
+  if(recoveringDraft&&!previousOwner)throw Object.assign(Error('Səbət sessiyası hazırlanır. Yenidən cəhd edin.'),{status:428,code:'CART_OWNER_REQUIRED'});
+  value=await shop.saveDraft(req,owner,await readBody(req,8000));
+ }
  else if(path==='/prices'&&req.method==='GET')value=await shop.prices(req);
  else if(path==='/subscriptions'&&req.method==='GET')value=await shop.subscriptions(req);
  else if(path==='/renewal'&&post)value=await shop.renewal(req,await readBody(req,8000),owner);
- else if(path==='/draft'&&req.method==='GET')value=await shop.getDraft(req,owner,url.searchParams.get('id'));
+ else if(path==='/draft'&&req.method==='GET')value=recoveringDraft?await shop.draftReceipt(req,owner,url.searchParams.get('id')):await shop.getDraft(req,owner,url.searchParams.get('id'));
  else if(path==='/drafts'&&req.method==='GET')value=await shop.listDrafts(req,owner);
  else if(path==='/draft/remove'&&post)value=await shop.removeDrafts(req,owner,(await readBody(req,4000)).ids);
  else if(path==='/token-status'&&req.method==='GET')value=await shop.tokenStatus(req,url.searchParams.get('requestId'));
