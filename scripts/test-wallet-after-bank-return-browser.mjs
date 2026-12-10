@@ -10,7 +10,7 @@ const unrelated='90000000-0000-4000-8000-000000000008';
 const ref='90000000-0000-4000-8000-000000000001',wallet='90000000-0000-4000-8000-000000000002';
 const item={productId:'ordinary',planIndex:0,quantity:1,title:'Sınaq məhsulu',planName:'Sınaq paket',unitCents:549,available:null,fields:[],termsVersion:'a'.repeat(64)};
 const quote={items:[item],totalCents:549,balanceCents:550};
-let state='pending',starts=0,debits=0,checks=0,automaticChecks=0,method='card',opening='ready';
+let state='pending',starts=0,debits=0,checks=0,automaticChecks=0,method='card',opening='ready',delayQuote=false;
 const out=process.env.MIRPANEL_VISUAL_DIR||'outputs/wallet-return-recovery';fs.mkdirSync(out,{recursive:true});
 const restarted='90000000-0000-4000-8000-000000000003';
 const order=(id,method='wallet')=>({id,orderId:id,mode:method,state:'submitted',orderCode:'SINAQ-549',totalCents:549,paidCents:549,paymentConfirmed:true,items:[item],payment:{state:'paid'}});
@@ -25,8 +25,8 @@ const server=http.createServer(async(req,res)=>{
   return json({totalCount:1,pending:Number(status==='pending'),summary:{totalCents:0,success:0,failed:1,pending:0},
     items:[{id:ref,title:'Sınaq məhsulu',purpose:'purchase',cents:549,method:'birbank',status,statusLabel:status==='cancelled'?'Uğursuz':status==='success'?'Ödəniş tamamlandı':'Bank nəticəsi təsdiqlənməyib',...(status==='success'?{orderUrl:'/profil?order=SINAQ'}:{})}]});
  }
- if(p==='/api/payments/shop/quote')return json(quote);
- if(p==='/api/payments/epoint/status')return json({purchaseMethods:{card:true,birbank:true,'apple-pay':true,'google-pay':true},methods:{'apple-pay':true,'google-pay':true},limits:{minCents:100,maxCents:50000}});
+ if(p==='/api/payments/shop/quote'){if(delayQuote)await new Promise(r=>setTimeout(r,3000));return json(quote);}
+ if(p==='/api/payments/epoint/status')return json({purchaseMethods:{card:true,birbank:true,'apple-pay':true,'google-pay':true,m10:true},methods:{'apple-pay':true,'google-pay':true,m10:true},limits:{minCents:100,maxCents:50000}});
  if(p==='/api/payments/epoint/checkout')return json({method:'card',purpose:'purchase',cents:549,status:'pending',redirect:'https://epoint.az/test-isolated-bank'});
  if(p==='/api/payments/shop/epoint'&&body){assert.equal(body.expectedTotalCents,quote.totalCents);starts++;assert.equal(body.epointMethod,method);
   if(opening==='declined'){opening='ready';state='not-issued';return json({code:'PAYMENT_OPENING_DECLINED',paymentRef:ref},409);}
@@ -50,7 +50,7 @@ const server=http.createServer(async(req,res)=>{
  }
  if(p==='/odenis/epoint/odeme'){
   if(url.searchParams.has('verifyHop')){const response=epointPage({request:new Request(url)});res.writeHead(response.status,Object.fromEntries(response.headers));return res.end(await response.text());}
-  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end('<h1>Sınaq bank pəncərəsi</h1><button onclick="location.href=\'/odenis?paymentReturn='+ref+'\'">Ləğv et</button>');
+  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end('<h1>Sınaq bank pəncərəsi</h1><p data-bank-method>'+method+'</p><button onclick="location.href=\'/odenis?paymentReturn='+ref+'\'">Ləğv et</button>');
  }
  if(p==='/odenis'){
   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(`<!doctype html><html lang="az"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link href="/community-assets/community.css" rel="stylesheet"><link href="/community-assets/shop.css" rel="stylesheet"><body class="community-page"><main id="shopApp" class="shop-page"></main><script>
@@ -89,6 +89,11 @@ try {
     const set=window.setTimeout;window.setTimeout=(fn,ms,...args)=>set(fn,ms===15000?3000:ms,...args);
    });
    const page=await ctx.newPage(),other=await ctx.newPage(),go=page.locator('.checkout-final-submit'),check=page.getByRole('button',{name:'Vəziyyəti yoxla',exact:true}),pending=page.getByText(/^Bank cəhdi hələ açıqdır/);
+   delayQuote=true;const start=Date.now();await page.goto(origin+'/odenis',{waitUntil:'domcontentloaded'});
+   await page.locator('#mirpanel-order-summary').waitFor({timeout:2000});await page.getByText('Məbləğ və stok yoxlanılır…',{exact:true}).waitFor({timeout:2000});
+   await page.locator('.checkout-choices input[value="birbank"]').waitFor({state:'attached',timeout:2000});
+   console.log('Initial summary and methods while quote delayed: '+engine.name()+' '+width+' '+(Date.now()-start)+' ms');
+   assert.equal(await go.isEnabled(),false);delayQuote=false;
    await page.goto(origin+'/odenis/epoint/odeme?verifyHop=1&ref='+ref);
    await page.getByRole('heading',{name:'Sintetik Visa / Mastercard'}).waitFor();
    assert.equal(page.url(),'https://epoint.az/test-isolated-bank');
@@ -97,7 +102,7 @@ try {
     await page.locator('input[value="card"]').check();await page.locator('.checkout-consent input').check();
     const before=starts;opening=failure;await go.click();
     if(failure==='unknown'){
-     await pending.waitFor();assert.equal(await go.isVisible(),false);assert.equal(await check.count(),0);
+     await pending.waitFor();assert.equal(await go.isVisible(),true);assert.equal(await go.isEnabled(),false);assert.equal(await check.count(),0);
      assert.equal(await page.getByRole('link',{name:'Mövcud ödənişə davam et'}).count(),0);
      assert.equal(starts,before+1);
     }else{
@@ -152,12 +157,14 @@ try {
    console.log('PASS '+engine.name()+' '+width+' Visa 2.99/3.60: bank cancellation verified automatically, consent/cart preserved, one wallet submission');
    item.unitCents=quote.totalCents=549;quote.balanceCents=600;
    const beforeMethods=debits;
-   for(const selected of ['birbank','card','apple-pay','google-pay']){
+   for(const selected of ['birbank','card','apple-pay','google-pay','m10']){
     method=selected;state='pending';
     await page.goto(origin+'/odenis');await page.evaluate(()=>localStorage.clear());await page.reload();
     if(selected==='google-pay'){await page.evaluate(()=>sessionStorage.setItem('test-android','1'));await page.reload();await page.getByRole('button',{name:'Digər ödəniş üsulları'}).click();}
+    if(selected==='m10')await page.getByRole('button',{name:'Digər ödəniş üsulları'}).click();
     await page.locator('input[value="'+selected+'"]').check();await page.locator('.checkout-consent input').check();await go.click();
     await page.getByRole('heading',{name:'Sınaq bank pəncərəsi'}).waitFor();
+    assert.equal(await page.locator('[data-bank-method]').textContent(),selected);
     await page.goBack();
     await pending.waitFor();
     await page.locator('input[value="wallet"]').check();
@@ -166,7 +173,7 @@ try {
      if(await close.isVisible())await close.click();
      await page.locator('.checkout-choices').screenshot({path:out+'/wallet-600-pending-mobile.png'});
     }
-    assert.equal(await go.isVisible(),false);assert.equal(await check.count(),0);assert.equal(await page.getByText(/Sifariş №SINAQ/).count(),0);
+    assert.equal(await go.isVisible(),true);assert.equal(await go.isEnabled(),false);assert.equal(await check.count(),0);assert.equal(await page.getByText(/Sifariş №SINAQ/).count(),0);
     const beforeReload=checks;await page.reload();await pending.waitFor();assert.ok(checks>beforeReload,'reload asks server to check now');
     await other.goto(origin+'/odenis?paymentReturn='+ref);await other.getByText(/^Bank cəhdi hələ açıqdır/).waitFor();
     assert.equal(await other.locator('.checkout-final-submit').isEnabled(),false);
@@ -198,5 +205,5 @@ try {
    }
   }finally{await browser.close();}
  }
- assert.equal(debits,10);assert.equal(starts,24);
+ assert.equal(debits,10);assert.equal(starts,28);
 }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}

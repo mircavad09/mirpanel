@@ -183,7 +183,7 @@
   const body=node('div',null,'mir-cart-body'),foot=node('footer'),life=new AbortController(),notice=node('p',null,'mir-cart-notice'),total=node('strong','—'),sum=node('div',null,'mir-cart-sum'),next=action('Ödənişə keç',()=>location.assign(tokenPresent?'/odenis?mode=wallet&token=1':requiresLogin?'/hesab?next=%2Fsebet&from=cart':'/odenis'),'mir-cart-next'),other=action('Digər məhsullar üçün ödənişə keç',()=>location.assign('/odenis'),'mir-cart-retry'),retry=action('Yenidən yoxla',()=>void draw(),'mir-cart-retry');
   if(!pageCart){const leave=()=>{leavingRoute=true;if(d.open)d.close();};window.addEventListener('mirpanel:route-leave',leave,{signal:life.signal});window.addEventListener('pagehide',leave,{signal:life.signal});}
   if(layer)layer.addEventListener('keydown',e=>{if(e.key!=='Tab')return;const controls=[...d.querySelectorAll('a[href],button,input,select,textarea,[tabindex]')].filter(n=>!n.disabled&&n.tabIndex>=0&&n.getClientRects().length);if(!controls.length)return;const first=controls[0],last=controls.at(-1);if(!d.contains(document.activeElement)||e.shiftKey&&document.activeElement===first||!e.shiftKey&&document.activeElement===last){e.preventDefault();(e.shiftKey?last:first).focus({preventScroll:true});}},{signal:life.signal});
-  const jump=action('Ödənişə keç · —',()=>{void import('/community-assets/checkout-summary.js?v=compact-scroll-3').then(m=>m.scrollCheckoutTarget('mirpanel-order-summary'));},'mir-cart-jump');
+  const jump=action('Ödənişə keç · —',()=>{const target=document.getElementById('mirpanel-order-summary')||foot;const header=document.querySelector('.site-header');const offset=header&&['fixed','sticky'].includes(getComputedStyle(header).position)?Math.ceil(header.getBoundingClientRect().height)+12:12;window.scrollTo({top:Math.max(0,scrollY+target.getBoundingClientRect().top-offset),behavior:'instant'});},'mir-cart-jump');
   if(pageCart){heading.insertBefore(jump,close);foot.dataset.cartSummary='';foot.id='mirpanel-cart-summary-mount';body.id='mirpanel-cart-edit';foot.prepend(node('h2','Sifarişiniz'));}
   if(pageCart){const down=node('span',null,'mir-cart-jump-down');down.innerHTML=svg('<path d="M12 5v14m-6-6 6 6 6-6"/>');down.setAttribute('aria-hidden','true');jump.append(down);}
   const nextArrow=node('span',null,'mir-cart-arrow');nextArrow.innerHTML=arrow;next.append(nextArrow);
@@ -274,6 +274,8 @@
     retry.hidden=!stockUnknown;
    }
    render(items,rows);
+   if(pageCart&&items.length)d.dispatchEvent(new CustomEvent('mirpanel:cart-preview',{bubbles:true,detail:{items}}));
+   else if(items.length&&!tokenPresent)next.disabled=false; // Final checkout still validates the price and stock.
    notice.textContent=items.length?'Yoxlanılır…':'';
    notice.classList.toggle('is-checking',!!items.length);
    if(!items.length)return;

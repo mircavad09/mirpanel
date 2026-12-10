@@ -180,7 +180,7 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
   if(!externalMethod[method]||!epointPurchaseMethods(process.env)[method])throw fail(503,'Bu ödəniş üsulu aktiv deyil.');
   const {pool,user}=await account(req);await ensureEpointPurchases(pool);
   if(!user)throw fail(401,'Hesabınıza daxil olun.');
-  const recoveryMethod=method=>['card','birbank','apple-pay','google-pay'].includes(method);
+  const recoveryMethod=method=>Object.hasOwn(externalMethod,method);
   const openCheckout=async(id,selected,previous=null)=>{
    try{return await startEpointCheckout(pool,user,{requestId:id,method:selected,...(previous?{previousPayment:previous}:{})},{purchaseId:id,...(epointTransport?{send:epointTransport}:{})});}
    catch(error){if(recoveryMethod(selected)&&error.status===503)throw Object.assign(error,{paymentRef:id,code:'PAYMENT_OPENING_UNKNOWN'});throw error;}
@@ -250,7 +250,7 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
    if(recoveryMethod(method))validateOpening(g.id,opening);
    await guard.query("insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('customer',$1,'payment.opening_ready','order',$2,$3)",[user,g.orderId,{requestedMethod:method,effectiveMethod:method,checkoutId:g.id}]);
    await guard.query('commit');
-   return {id:g.id,method,paymentUrl:'/odenis/epoint/odeme?ref='+g.id};
+   return {id:g.id,method,paymentUrl:'/odenis/epoint/'+(opening.state==='credited'?'ugurlu':'odeme')+'?ref='+g.id};
   }finally{try{await guard.query('rollback');}finally{guard.release();}}
  },
  async playerName(req,{productId,planIndex,values,termsVersion}){
@@ -405,7 +405,7 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
   }
   const checkFailed=await reconcileEpoint(pool,id,{user,interactive:force||automatic,automatic:force||automatic,...(epointTransport?{send:epointTransport}:{})}).then(()=>false,()=>true);
   const payment=await readEpointCheckout(pool,user,id);
-  if(payment.status==='failed'&&payment.openingFailed&&['card','birbank','apple-pay','google-pay'].includes(g.input.epointMethod)){
+  if(payment.status==='failed'&&payment.openingFailed&&Object.hasOwn(externalMethod,g.input.epointMethod)){
    await abandonPurchaseAttempt(pool,user,id,{onlyUnissued:true,allowDeclined:true});
   }
   const renewalLine=(await pool.query("select snapshot->'renewal' as renewal from mirpanel_community.shop_lines where checkout_id=$1 and snapshot->'renewal'->>'kind'='existing' and snapshot->'renewal'->>'flow' is distinct from 'cart' and not (product_id='netflix' and $2::text='apple-pay' and snapshot->'renewal'->>'roomSheet' is not distinct from 'true') order by position limit 1",[g.id,g.input.epointMethod||''])).rows[0]?.renewal;

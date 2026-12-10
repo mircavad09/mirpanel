@@ -22,6 +22,10 @@ export async function showEpointPayment(doc=document){
    if(!r.ok)throw Object.assign(Error(data.error||'Ödəniş məlumatı alınmadı.'),{status:r.status,code:data.code});
    const name=names[data.method];if(!name||!Number.isSafeInteger(data.cents)||data.cents<=0)throw Error('Ödəniş məlumatı uyğun deyil.');
    const purchase=data.purpose==='purchase';
+   let expected;try{expected=JSON.parse(sessionStorage.getItem('mirpanel.checkout.expected-method')||'null');}catch{}
+   if(purchase&&data.status==='pending'&&expected?.id===ref&&expected.method!==data.method){
+    stopped=true;location.replace(paymentSelectionURL(ref,'purchase'));return;
+   }
    main.querySelector('h1').textContent=name+(purchase?' ilə sifariş ödənişi':' ilə balans artırma');doc.title=name+' — MirPanel';const methodLabel=main.querySelector('[data-payment-method]');if(methodLabel)methodLabel.textContent=name;
 
    lastPurpose=data.purpose;apple=data.method==='apple-pay';main.dataset.method=data.method;const mark=main.querySelector('[data-payment-mark]'),fee=main.querySelector('[data-payment-fee]');if(mark)mark.hidden=!apple;if(fee)fee.hidden=!apple;result.hidden=apple;

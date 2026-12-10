@@ -4,18 +4,19 @@ import {shopFixture} from './shop-test-fixture.mjs';
 import {createShop} from '../mirpanel-admin/shop.mjs';
 import {acceptEpointResult} from '../mirpanel-admin/epoint-reconcile.mjs';
 import {checkoutConsentVersion} from '../mirpanel-admin/community/public/checkout-consent.js';
+import {readEpointPayment} from '../mirpanel-admin/epoint-checkout.mjs';
 import {verifyEpointResult} from '../mirpanel-admin/epoint-result.mjs';
 import {paymentHistory} from '../mirpanel-admin/community/account-panel.mjs';
 
 process.env.MIRPANEL_CART_V2_TEST='1';
-const env={EPOINT_PRODUCT_CARD_ENABLED:'true',EPOINT_CHECKOUT_ENABLED:'true',EPOINT_PUBLIC_KEY:'synthetic',EPOINT_PRIVATE_KEY:'synthetic',EPOINT_TOKEN_WIDGET_ENABLED:'true',EPOINT_APPLE_DOMAIN_VERIFIED:'true',EPOINT_APPLE_PAY_ENABLED:'true',EPOINT_GOOGLE_PAY_ENABLED:'true',EPOINT_BIRBANK_ENABLED:'true',EPOINT_PRODUCT_PURCHASES_ENABLED:'true'};
+const env={EPOINT_PRODUCT_CARD_ENABLED:'true',EPOINT_CHECKOUT_ENABLED:'true',EPOINT_PUBLIC_KEY:'synthetic',EPOINT_PRIVATE_KEY:'synthetic',EPOINT_TOKEN_WIDGET_ENABLED:'true',EPOINT_APPLE_DOMAIN_VERIFIED:'true',EPOINT_APPLE_PAY_ENABLED:'true',EPOINT_GOOGLE_PAY_ENABLED:'true',EPOINT_BIRBANK_ENABLED:'true',EPOINT_M10_ENABLED:'true',EPOINT_PRODUCT_PURCHASES_ENABLED:'true'};
 Object.assign(process.env,env);
 const config={epointProductPaymentsEnabled:true,encryptionKey:randomBytes(32).toString('base64'),tokenSecret:randomBytes(32).toString('base64')};
 const f=await shopFixture({paymentConfig:config}),{pool,id}=f,req={user:'a'},owner='a'.repeat(64);
-const states=new Map();let issued=0,lookups=0,outage=false;
+const states=new Map();let issued=0,lookups=0,outage=false,wrongBirbankLink=false;
 const send=async(url,{body})=>{
  const p=JSON.parse(Buffer.from(body.get('data'),'base64')),ref=p.order_id?.slice(6)||p.transaction?.slice(3);
- if(url.endsWith('wallet/status'))return Response.json({'10':'Birbank'});
+ if(url.endsWith('wallet/status'))return Response.json({'10':'Birbank','9':'m10'});
  if(url.endsWith('get-status')){
   lookups++;
   if(outage)throw Error('Synthetic transport loss');
@@ -24,7 +25,8 @@ const send=async(url,{body})=>{
  }
  assert.match(url,/\/(?:request|wallet\/payment|token\/payment)$/);
  issued++;
- return Response.json({status:'success',transaction:'tx_'+ref,redirect_url:'https://epoint.az/test',payment:{merchant_order_id:p.order_id,total:5,transaction:'tx_'+ref,widget_url:'https://epoint.az/test'}});
+ assert.equal(p.wallet_id==null,url.endsWith('/wallet/payment')===false);
+ return Response.json({status:'success',transaction:'tx_'+ref,redirect_url:p.wallet_id===10?(wrongBirbankLink?'https://epoint.az/api/1/token/widget/wrong-method':'https://epoint.az/wallet/pay-with-wallet/bir_bank'):'https://epoint.az/test',payment:{merchant_order_id:p.order_id,total:5,transaction:'tx_'+ref,widget_url:'https://epoint.az/test'}});
 };
 const shop=createShop({context:async r=>({pool,user:r.user}),catalog:async()=>f.catalog,snapshot:()=>f.rpc('inventory_snapshot'),store:f.store,config,epointTransport:send});
 const select=ref=>shop.paymentSelection(req,owner,ref,{force:true});
@@ -37,7 +39,7 @@ function bankCallback(ref,status,code,amount='5.00'){
  return verifyEpointResult(Buffer.from(JSON.stringify({data,signature})),'application/json',env.EPOINT_PRIVATE_KEY);
 }
 try{
- for(const method of ['card','birbank','apple-pay','google-pay']){
+ for(const method of ['card','birbank','apple-pay','google-pay','m10']){
   const productId='synthetic-'+method;
   f.catalog.products.push({...f.catalog.products[0],id:productId});
   const item={productId,planIndex:0,quantity:1},q=await shop.quote(req,[item],owner);
@@ -88,10 +90,17 @@ try{
    const results=await Promise.allSettled([shop.startProductPayment(req,owner,start),shop.startProductPayment(req,owner,start)]);
    assert(results.some(r=>r.status==='fulfilled'));assert.equal(issued,before+1);
    assert.equal((await pool.query('select count(*)::int n from epoint_checkout_requests where previous_attempt=$1',[attempt.id])).rows[0].n,1);
+   if(method==='birbank'){
+    const next=results.find(r=>r.status==='fulfilled').value;
+    states.set(next.id,'success');await acceptEpointResult(pool,bankCallback(next.id,'success','000'),{env,send});
+    const first=await history(attempt.id),second=await history(next.id);
+    assert.equal(first.method,'birbank');assert.equal(first.statusLabel,'Uğursuz');
+    assert.equal(second.method,'card');assert.equal(second.statusLabel,'Ödəniş tamamlandı');
+   }
   }
   console.log('PASS '+method+': authoritative return, provider outage, no parallel charge; '+(method==='apple-pay'?'late success reuses the only order':'confirmed cancellation enables one replacement'));
  }
- assert.equal((await pool.query('select count(*)::int n from payment_orders where payment_confirmed')).rows[0].n,1);
+ assert.equal((await pool.query('select count(*)::int n from payment_orders where payment_confirmed')).rows[0].n,2);
  const productId='signed-birbank-success';f.catalog.products.push({...f.catalog.products[0],id:productId});
  const line={productId,planIndex:0,quantity:1},q=await shop.quote(req,[line],owner);
  const purchase={items:[{...line,termsVersion:q.items[0].termsVersion}],consentAccepted:true,expectedTotalCents:500};
@@ -104,4 +113,12 @@ try{
  await acceptEpointResult(pool,bankCallback(winner.id,'error','180'),{env,send});
  assert.equal((await history(winner.id)).status,'success');assert.equal(await countOrders(),orders);
  console.log('PASS Birbank signed success with lookup outage; stale cancellation cannot overwrite it');
+ outage=false;wrongBirbankLink=true;
+ const badProduct='birbank-wrong-provider-url';f.catalog.products.push({...f.catalog.products[0],id:badProduct});
+ const badItem={productId:badProduct,planIndex:0,quantity:1},badQuote=await shop.quote(req,[badItem],owner);
+ let badRef;
+ await assert.rejects(shop.startProductPayment(req,owner,{...purchase,items:[{...badItem,termsVersion:badQuote.items[0].termsVersion}],requestId:id(),epointMethod:'birbank'}),e=>e.code==='PAYMENT_OPENING_UNKNOWN'&&!!(badRef=e.paymentRef));
+ const bad=await readEpointPayment(pool,'a',badRef,{env});
+ assert.equal(bad.method,'birbank');assert.equal(bad.redirect,undefined);assert.equal(bad.widget,undefined);
+ console.log('PASS Birbank rejects a provider wallet URL of the wrong method');
 }finally{await f.close();}

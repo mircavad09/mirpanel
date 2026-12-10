@@ -26,7 +26,7 @@ const send=async(url,options)=>{
  if(opening==='declined')return Response.json({status:'error',code:'TEST_DECLINE'});
  if(opening==='missing-link')return Response.json({status:'success',transaction,redirect_url:null});
  if(opening==='lost-response')throw Error('Synthetic opening transport failure');
- return Response.json({status:'success',transaction,redirect_url:'https://epoint.az/test',payment:{merchant_order_id:payload.order_id,total:5.49,transaction,widget_url:'https://epoint.az/test'}});
+ return Response.json({status:'success',transaction,redirect_url:payload.wallet_id===10?'https://epoint.az/wallet/pay-with-wallet/bir_bank':'https://epoint.az/test',payment:{merchant_order_id:payload.order_id,total:5.49,transaction,widget_url:'https://epoint.az/test'}});
 };
 const shop=createShop({context:async r=>({pool,user:r.user}),catalog:async()=>f.catalog,snapshot:()=>f.rpc('inventory_snapshot'),store:f.store,config,epointTransport:send});
 const balance=async()=>Number((await pool.query("select cents from wallet_accounts where user_id='a'")).rows[0].cents);

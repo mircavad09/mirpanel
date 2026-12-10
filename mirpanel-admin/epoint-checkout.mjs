@@ -171,13 +171,13 @@ export async function startEpointCheckout(pool,user,body,{env=process.env,send=f
   return {state:'declined'};
  }
  if(wallet){
-  const opening=inspectWalletOpening(answer,{requireBirbank:!purchase&&method==='birbank'});
+  const opening=inspectWalletOpening(answer,{requireBirbank:method==='birbank'});
   // Persist safe diagnostics even for null/invalid links. Never resend this UUID.
   await pool.query('update mirpanel_community.epoint_checkout_requests set candidate_transaction=$2,provider_trace=$3,provider_issue=$4 where id=$1',[id,opening.transaction,opening.trace,opening.issue]);
   if(!opening.ready)throw fail(503,opening.issue==='missing_redirect_url'?'Epoint ödəniş keçidini qaytarmadı. Təkrar ödəniş yaratmadan dəstəyə müraciət edin.':pendingMessage);
  }else if(answer?.status!=='success'||(!widget&&typeof answer.transaction!=='string'))throw fail(503,pendingMessage);
  // The documented widget response may contain only a URL. Its signed callback binds the transaction.
- const redirect=method==='birbank'&&!purchase?new URL(answer.redirect_url).href:redirectUrl(widget?answer.widget_url:answer.redirect_url,env);
+ const redirect=method==='birbank'?new URL(answer.redirect_url).href:redirectUrl(widget?answer.widget_url:answer.redirect_url,env);
  if(widget){
   const parsed=new URL(redirect);
   if(parsed.hostname!=='epoint.az'&&!parsed.hostname.endsWith('.epoint.az'))throw fail(503,pendingMessage);
@@ -241,7 +241,7 @@ export async function readEpointPayment(pool,user,id,{env=process.env}={}){
  const failureCode=row.result_code;
  const pending= row.state==='ready'&&status.status==='pending'&&!status.attemptAbandoned;
  let redirect;
- if(pending&&status.purpose==='topup'&&row.method==='birbank'){
+ if(pending&&row.method==='birbank'){
   const opening=inspectWalletOpening({transaction:'checked',redirect_url:row.redirect_url},{requireBirbank:true});
   if(!opening.ready)return {...status,method:row.method,state:row.state,cents:Number(row.cents),canResume:false,openingIssue:opening.issue,openingMessage:'Birbank ödəniş keçidi alınmadı. Mövcud əməliyyatı yoxlayın.'};
   redirect=new URL(opening.url).href;

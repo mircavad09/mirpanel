@@ -7,12 +7,13 @@ const methods={
  birbank:{title:'Birbank',logo:'birbank-symbol.svg'},
  m10:{title:'m10',logo:'m10-logo.svg'}
 };
-export async function productPaymentChoices({host,el,select,signal,getSelected=()=>null,expansion={open:false}}){
+export async function readProductPaymentMethods(signal){
  const response=await fetch('/api/payments/epoint/status',{credentials:'same-origin',cache:'no-store',signal});
  if(!response.ok)throw Error('Ödəniş üsulları alınmadı.');
  const config=await response.json();
- const available=new Set((await Promise.all(Object.keys(methods).map(async method=>config.purchaseMethods?.[method]===true&&(method==='card'||await walletDeviceSupports(method))?method:null))).filter(Boolean));
- if(signal.aborted||!host.isConnected)return;
+ return new Set((await Promise.all(Object.keys(methods).map(async method=>config.purchaseMethods?.[method]===true&&(method==='card'||await walletDeviceSupports(method))?method:null))).filter(Boolean));
+}
+export async function productPaymentChoices({host,el,select,signal,getSelected=()=>null,expansion={open:false},availability=()=>readProductPaymentMethods(signal)}){
  const primary=host.querySelector('.checkout-primary-methods')||host;
  function tile(method,{title,detail,logo},disabled=false){
   const card=el('label',null,'checkout-tile'+(disabled?' checkout-tile-disabled':'')),radio=el('input');
@@ -22,8 +23,10 @@ export async function productPaymentChoices({host,el,select,signal,getSelected=(
   card.append(radio,['card','transfer','bank-account'].includes(method)?paymentTileIcon(method,el):image,el('strong',title));if(detail)card.append(el('small',detail));
   card.append(el('span','✓','checkout-check'));return card;
  }
- const card=tile('card',{...methods.card,...(!available.has('card')?{detail:'Hazırda mövcud deyil'}:{})},!available.has('card'));
- primary.prepend(card,tile('birbank',{...methods.birbank,...(!available.has('birbank')?{detail:'Hazırda mövcud deyil'}:{})},!available.has('birbank')));
+ const waiting=['card','birbank'].map(method=>tile(method,methods[method],true));primary.prepend(...waiting);
+ const available=await availability();
+ if(signal.aborted||!host.isConnected)return;
+ for(const [i,method] of ['card','birbank'].entries())waiting[i].replaceWith(tile(method,{...methods[method],...(!available.has(method)?{detail:'Hazırda mövcud deyil'}:{})},!available.has(method)));
  if(available.has('apple-pay'))primary.append(tile('apple-pay',methods['apple-pay']));
  const other=el('div',null,'checkout-other-methods'),summary=el('button','Digər ödəniş üsulları','checkout-other-toggle'),grid=el('div',null,'checkout-secondary-methods');
  summary.type='button';grid.id='checkout-extra-'+crypto.randomUUID();grid.tabIndex=-1;
