@@ -1,5 +1,6 @@
 import {createStockBrowser} from './ready-stock-browser.js?v=stock-added-date-1';
 import {mountNetflixAccountRestock} from './netflix-account-restock.js?v=netflix-prepared-rooms-1';
+import {parseNetflixStockText,stockCards,netflixStockSummary} from './netflix-stock-paste.js?v=netflix-paste-1';
 const mounts=new WeakMap();
 const endpoint='/api/admin/payment-ready-stock';
 const guideText='Girişdə çətinlik yaşayırsınızsa, zəhmət olmasa, Məlumat və təlimat keçidinə klikləyin.';
@@ -41,6 +42,7 @@ export function mountReadyStock(host,api){
     <small>Seçilmiş paketə aiddir. Mövcud satış limitini və satışın bağlı olmasını dəyişmir.</small>
     <label>Müştəriyə təqdim ediləcək hazır mesaj<textarea name="template" rows="4" maxlength="8000" spellcheck="false"></textarea></label>
     <div class="readyStockActions"><button class="btn" type="button" data-add-guide>Məlumat və təlimat keçidini əlavə et</button><button class="btn" type="button" data-save-message>Hazır mesajı saxla</button></div>
+    <div data-netflix-paste hidden><label>Netflix hesablarını mətn kimi yapışdırın<textarea name="netflixPaste" rows="7" spellcheck="false" autocomplete="off" placeholder="email, şifrə&#10;1 1234&#10;2 2345&#10;3 3456&#10;4 4567&#10;5 5678"></textarea></label><div class="readyStockActions"><button class="btn" type="button" data-netflix-fill>Mətndən otaqları doldur</button></div></div>
     <div data-messages></div>
     <div class="readyStockActions"><button class="btn" type="button" data-add-unit>+ Yeni hesab əlavə et</button><button class="btn primary" type="submit">Hesabları və təhvil ayarını saxla</button></div>
    </form>
@@ -55,6 +57,16 @@ export function mountReadyStock(host,api){
  const saveDelivery=q('[data-save-delivery]');
  const deliveryProgress=document.createElement('p');deliveryProgress.dataset.deliveryProgress='';deliveryProgress.setAttribute('role','status');saveDelivery.after(deliveryProgress);
  const saveMessage=q('[data-save-message]'),addGuide=q('[data-add-guide]');
+ const pasteBox=q('[data-netflix-paste]');
+ q('[data-netflix-fill]').onclick=()=>{
+  const {accounts:parsed,errors}=parseNetflixStockText(form.elements.netflixPaste.value);
+  if(errors.length)return say(errors.slice(0,5).map(e=>e.message).join(' ')+(errors.length>5?' (+'+(errors.length-5)+' xəta)':''),true);
+  const cards=stockCards(parsed);
+  if(cards.length>20)return say('Bir dəfəyə ən çox 20 otaq (4 hesab) saxlamaq olar.',true);
+  messageList.replaceChildren();for(const card of cards)addAccount(card);
+  form.elements.netflixPaste.value='';
+  say(parsed.length+' hesab, '+cards.length+' otaq forma köçürüldü. Yoxlayıb saxlayın.');
+ };
  const drafts=new Map(),lastPlan=new Map(),messageDrafts=new Map();
  let activeDraft=null,activeProduct;
  let products=[],pending=null,busy=false,loaded=false,read=null,currentRooms=[];
@@ -597,7 +609,7 @@ export function mountReadyStock(host,api){
   const netflix=p?.id==='netflix';
   allowWaiting.closest('label').hidden=item?.readyManaged===false;saveDelivery.hidden=item?.readyManaged===false;
   editSales.hidden=false;auto.closest('label').hidden=netflix;
-  roomHost.hidden=!netflix;renderSavedAccounts();
+  roomHost.hidden=!netflix;pasteBox.hidden=!netflix;renderSavedAccounts();
   activeProduct=p?.id;template.value=messageDrafts.get(activeProduct)??p?.message??'';
   renderCounts(item);
   q('[data-scope]').textContent=p?.scope==='plan'?'Satış stoku bu paketə aiddir.':'Satış stoku məhsul üzrə ortaqdır.';
@@ -701,13 +713,7 @@ export function mountReadyStock(host,api){
    await refresh();
    if(result.netflixBatch){
     if(Array.isArray(result.netflixBatch.roomIds)){
-     const notes=[];
-     if(result.added)notes.push(result.added+' otaq stoka əlavə edildi.');
-     if(result.updated)notes.push(result.updated+' otağın məlumatı yeniləndi.');
-     if(result.released)notes.push(result.released+' otaq satışa qaytarıldı.');
-     if(result.unchanged)notes.push('Eyni məlumatlar artıq stokdadır.');
-     if(result.blocked?.length)notes.push(result.blocked.length+' otaq saxlanmadı. Səbəbi otağın yanında göstərilib.');
-     say(notes.join(' ')+notice);
+     say(netflixStockSummary(result)+notice);
      return;
     }
     const rooms=currentRooms.filter(r=>result.netflixBatch.groupIds.includes(r.groupId));
