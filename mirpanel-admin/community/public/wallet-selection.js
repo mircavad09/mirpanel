@@ -64,9 +64,10 @@ export async function mountWalletSelection({form,accountId,getCents,signal,back,
     tiles.set(method,{...walletTile(method,()=>select(method),unavailable),unavailable});
    }
    const priorMethod=choice.method,priorCents=choice.cents;
-   if(Number.isSafeInteger(priorCents))flow?.restoreCents?.(priorCents);
+   const transferSelected=flow?.transferSelected?.()===true;
+   if(!transferSelected&&Number.isSafeInteger(priorCents))flow?.restoreCents?.(priorCents);
    const restored=deviceWallet(priorMethod)&&!tiles.has(priorMethod)?'card':priorMethod;
-   if(tiles.has(restored)&&!tiles.get(restored).unavailable){selected=restored;flow?.select?.(selected);}
+   if(!transferSelected&&tiles.has(restored)&&!tiles.get(restored).unavailable){selected=restored;flow?.select?.(selected);}
    update();
   }catch{if(!signal.aborted){say('Ödəniş üsulları alınmadı.');const retry=button('Yenidən cəhd et',()=>{retry.disabled=true;retry.remove();void load();});form.append(retry);}}
  }

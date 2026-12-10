@@ -2,7 +2,7 @@
 import fs from 'node:fs';import http from 'node:http';import assert from 'node:assert/strict';
 import {chromium,webkit} from 'file:///C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
 import {onRequest as paymentPage} from '../functions/odenis/epoint/[[path]].js';
-const records=new Map(),out=process.env.MIRPANEL_WALLET_SCREENSHOTS||'payment-test-artifacts/wallet-selection';fs.mkdirSync(out,{recursive:true});let posts=0,m10=false;
+const records=new Map(),out=process.env.MIRPANEL_WALLET_SCREENSHOTS||'payment-test-artifacts/wallet-selection';fs.mkdirSync(out,{recursive:true});let posts=0,receiptRequests=0,m10=false;
 const names={card:'Bank kartı','apple-pay':'Apple Pay','google-pay':'Google Pay',birbank:'Birbank',m10:'m10'},header=fs.readFileSync('customer-header.html','utf8'),id='11111111-1111-4111-8111-111111111111',stale='22222222-2222-4222-8222-222222222222';
 let staleResponse;
 const liveAssets=new Map();
@@ -20,6 +20,7 @@ const server=http.createServer(async(req,res)=>{
  if(p==='/api/community/notifications')return json({items:[],unread:0});
  if(p==='/api/payments/shop/wallet')return json({cents:1200,items:[],topups:[],more:false});
  if(['/api/payments/shop/topup/methods','/api/payments/methods'].includes(p))return json({methods:[{id,available:true,displayName:'Sintetik bank',maskedNumber:'****0000'}]});
+ if(p==='/api/payments/shop/topup'){receiptRequests++;return json({error:'Bu sınaqda çek sorğusu göndərilməməlidir.'},409);}
  if(p==='/api/payments/epoint/status'&&!u.searchParams.has('ref'))return json({enabled:true,methods:{card:true,'apple-pay':true,'google-pay':true,birbank:true,m10},limits:{minCents:100,maxCents:50000}});
  if(p==='/api/payments/epoint/start'){
   let text='';for await(const chunk of req)text+=chunk;const body=JSON.parse(text);assert.ok(names[body.method]);assert.equal(req.method,'POST');posts++;
@@ -63,7 +64,10 @@ try{
     if(u.origin==='https://epoint.az'&&u.pathname==='/wallet/isolated'){const ref=u.searchParams.get('ref'),row=records.get(ref);return route.fulfill({contentType:'text/html; charset=utf-8',body:'<meta charset="utf-8"><h1>'+names[row.method]+' — yalnız sınaq</h1><p>'+row.cents+' qəpik</p><a href="'+origin+'/odenis/epoint/ugurlu?ref='+ref+'">Nəticəyə qayıt</a>'});}
     return route.abort();
    });
-   const size=records.size,writes=posts;
+   const size=records.size,writes=posts,initialReceiptRequests=receiptRequests;
+   await c.addInitScript(id=>{
+    if(!localStorage.getItem('mirpanel.topup.v2.isolated-wallet'))localStorage.setItem('mirpanel.topup.v2.isolated-wallet',JSON.stringify({requestId:id,cents:700,methodId:id}));
+   },id);
    if(device==='windows'||device==='iphone'){
     let answer;staleResponse=new Promise(resolve=>{answer=resolve;});
     const lookup=p.waitForRequest(req=>req.url()===origin+'/api/payments/epoint/checkout?ref='+stale);
@@ -83,6 +87,10 @@ try{
     console.log('PASS '+engine+' '+device+' digital methods appear before a failing prior payment lookup; failed verification prevents a new payment');
    }
    await p.goto(origin+'/balans');const tile=p.locator('[data-digital-wallet="'+method+'"]'),next=p.locator('.wallet-topup-continue');await tile.waitFor();
+   const transfer=p.getByRole('button',{name:'Kartdan karta',exact:true});
+   assert.equal(await transfer.getAttribute('aria-pressed'),'false');
+   assert.equal(await p.locator('.wallet-bank-selection').isVisible(),false);
+   assert.equal(receiptRequests,initialReceiptRequests,'a saved receipt draft must not open or send a request automatically');
    assert(await p.locator('.wallet-topup').evaluate(n=>n.getBoundingClientRect().top>document.querySelector('#balansi-artir').getBoundingClientRect().bottom));
    assert.equal(await p.getByText(/Google Pay üçün Google Cüzdanı|Epoint ödənişinin vəziyyəti/).count(),0);
    for(const wallet of ['apple-pay','google-pay'])assert.equal(await p.locator('[data-digital-wallet="'+wallet+'"]').count(),Number(visibleWallet===wallet));
@@ -95,9 +103,12 @@ try{
    assert.equal(await p.getByRole('button',{name:'Epoint ilə ödə',exact:true}).count(),0);
    if(!m10)assert.equal(await p.locator('[data-digital-wallet="m10"]').count(),0);
    if(device==='windows'){
-    await p.getByRole('button',{name:'Kartdan karta',exact:true}).click();
+    await transfer.click();
     await p.getByRole('button',{name:/Sintetik bank/}).waitFor();
-    assert.equal(await p.getByRole('button',{name:'Kartdan karta',exact:true}).getAttribute('aria-pressed'),'true');
+    assert.equal(await transfer.getAttribute('aria-pressed'),'true');
+    assert.equal(await p.getByRole('button',{name:'Əvvəlki çek müraciətinə davam et'}).isVisible(),true);
+    assert.equal(await p.getByRole('button',{name:/Bu kartla davam et/}).isDisabled(),true);
+    assert.equal(receiptRequests,initialReceiptRequests);
     assert.equal(posts,writes);
    }
    await tile.click();await p.getByRole('button',{name:'10 ₼',exact:true}).click();await p.getByRole('button',{name:'5 ₼',exact:true}).click();await tile.click();
