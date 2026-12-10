@@ -12,7 +12,7 @@ import {paidRoomRenewalExists} from './netflix-renewal-sheet.mjs';
 const sync='mirpanel_community.netflix_room_sheet_sync';
 // Old checkouts can outlive a missing subscription_renewals row. Match saved
 // identifiers, not customer/product similarity or the Sheet's sold marker.
-async function hasOpenRoomPayment(c,room,hasScheduled){
+export async function hasOpenRoomPayment(c,room,hasScheduled){
  const sources=[...new Set([room.delivery_id,room.historical_source_id,room.legacy_assignment_id,
   ...(room.source_order_id?[room.source_order_id]:[])].filter(Boolean))];
  const terminal="('cancelled','canceled','rejected','failed','expired','refunded','returned')";

@@ -29,7 +29,7 @@ export function mountProfile(app,verifiedState){
    const r=await (data===undefined?window.MirpanelRecovery.read:fetch)(url,{method:data===undefined?'GET':method,credentials:'same-origin',headers:data===undefined?{}:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data),cache:'no-store',signal:controller.signal});
    if(r.status===401)throw Object.assign(Error('Sessiya bitib.'),{status:401});
    const value=await communityJson(r);
-   if(!r.ok)throw Object.assign(Error(value.error||'Məlumat alınmadı.'),{status:r.status});
+   if(!r.ok)throw Object.assign(Error(value.error||'Məlumat alınmadı.'),{status:r.status,code:value.code});
    return value;
   }finally{clearTimeout(timer);signal.removeEventListener('abort',abort);}
  }
@@ -58,7 +58,7 @@ export function mountProfile(app,verifiedState){
  void initialOrdersRequest?.promise.catch(()=>{});
  const firstSession=verifiedState?.profile?Promise.resolve(verifiedState.profile):session();void firstSession.catch(()=>{});
  const bootOnce=async()=>{app.querySelector('[data-profile-retry]')?.remove();try{
-  const {renderAccountPanel}=await window.MirpanelRecovery.module('/community-assets/account-panel.js?v=netflix-repurchase-status-2',{signal});
+  const {renderAccountPanel}=await window.MirpanelRecovery.module('/community-assets/account-panel.js?v=netflix-detached-1',{signal});
   if(stopped||!app.isConnected)return;
   cleanup=renderAccountPanel({app,state,api,el,button,link,alert,avatars,money,firstSession,session,goLogin,initialOrdersRequest});
  }catch(error){

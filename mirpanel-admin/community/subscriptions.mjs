@@ -16,6 +16,51 @@ const fail=(status,message)=>Object.assign(Error(message),{status});
 const whole=(value,max)=>Number.isInteger(Number(value))&&Number(value)>=1&&Number(value)<=max?Number(value):null;
 const same=(a,b)=>String(a??'').normalize('NFC').trim().toLocaleLowerCase('az')===String(b??'').normalize('NFC').trim().toLocaleLowerCase('az');
 const dayDiff=(start,end)=>Math.round((Date.parse(end)-Date.parse(start))/86400000);
+const legacyOrder=code=>/^LEG[a-f0-9]{32}$/i.test(code);
+const detachedRoom=()=>Object.assign(fail(409,'Bu otaq artıq abunəliyə bağlı deyil. Netflix Şəxsi paketini yenidən alın.'),{code:'NETFLIX_ROOM_DETACHED'});
+
+async function netflixAssignments(pool,user,entries){
+ const ids=entries.filter(x=>x.productId==='netflix').map(x=>x.id);
+ if(!ids.length)return new Map();
+ const {rows:[schema]}=await pool.query(`select to_regclass('mirpanel_community.netflix_room_units') units,
+  to_regclass('mirpanel_community.netflix_room_assignment_history') history`);
+ if(!schema.units)return new Map();
+ const {rows}=await pool.query(`
+  with sources as (
+   select unnest($1::uuid[]) id
+  ), deliveries as (
+   select d.id,s.id source_id
+   from sources s
+   join mirpanel_community.community_order_owners ow on ow.user_id=$2
+   join public.payment_orders o on o.id=ow.order_id
+   join mirpanel_community.customer_order_deliveries d on d.order_id=o.id
+   where o.payment_confirmed and to_jsonb(o)->>'fulfillment_cancellation' is null
+    and o.status not in ('cancelled','canceled','rejected','expired','failed','refunded','returned')
+    and o.checkout_snapshot->'items'->d.line_index->>'restockHistoricalSourceId'=s.id::text
+   union
+   select id,id from sources
+  ), current_rooms as (
+   select d.source_id,r.id room_id,to_jsonb(r)->>'deleted_at' is not null closed
+   from deliveries d join mirpanel_community.netflix_room_units r on r.delivery_id=d.id
+   union
+   select s.id,r.id,to_jsonb(r)->>'deleted_at' is not null
+   from sources s join mirpanel_community.netflix_room_units r on to_jsonb(r)->>'legacy_assignment_id'=s.id::text
+  ), previous_rooms as (
+   ${schema.history?`select distinct d.source_id from deliveries d
+    join mirpanel_community.netflix_room_assignment_history h on h.delivery_id=d.id`:'select id source_id from sources where false'}
+  )
+  select s.id,coalesce(array_agg(distinct r.room_id) filter(where not r.closed), '{}') rooms,
+   bool_or(r.closed) is true or p.source_id is not null detached
+  from sources s left join current_rooms r on r.source_id=s.id
+  left join previous_rooms p on p.source_id=s.id group by s.id,p.source_id
+ `,[ids,user]);
+ return new Map(rows.map(r=>[r.id,r]));
+}
+function netflixRoomState(entry,assignments){
+ const state=assignments.get(entry.id);
+ if(state?.rooms.length===1)return {roomId:state.rooms[0],detached:false};
+ return {roomId:null,detached:!!(state?.detached||state?.rooms.length||entry.roomStock||legacyOrder(entry.orderCode))};
+}
 export function subscriptionPeriod(plan){
  const days=whole(plan?.durationDays??plan?.days,3650);
  if(days)return {unit:'days',count:days};
@@ -138,24 +183,29 @@ async function readBases(pool,users,source=null,today=bakuDate(),history=false){
 async function bases(pool,user,source=null,history=false){
  return (await readBases(pool,[user],source,bakuDate(),history)).map(({userId,orderId,...entry})=>entry);
 }
+export async function assertNetflixRenewalRoom(pool,user,id){
+ const x=(await bases(pool,user,id,true))[0];
+ if(!x||x.productId!=='netflix'||netflixRoomState(x,await netflixAssignments(pool,user,[x])).detached)throw detachedRoom();
+}
 
 // The reminder worker uses the same saved dates, duration fallback and
 // fulfilled renewals as the profile, without loading prices or inventory.
 export const subscriptionReminderEntries=readBases;
 export async function verifyRenewal(pool,user,id,productId,expected,{existing=false,lock=false}={}){
  if(!user||!draftUuid(id))throw fail(404,'Abunəlik tapılmadı.');
+ if(lock&&productId==='netflix')await pool.query('select pg_advisory_xact_lock(714025001)');
  if(lock)await pool.query('select pg_advisory_xact_lock(hashtextextended($1,0))',['renew-existing:'+user+':'+id]);
  const x=(await bases(pool,user,id))[0];
  if(!x||x.productId!==productId)throw fail(404,'Abunəlik tapılmadı.');
+ let roomId=null;
+ if(productId==='netflix'){
+  const state=netflixRoomState(x,await netflixAssignments(pool,user,[x]));
+  if(state.detached)throw detachedRoom();
+  if(existing)roomId=state.roomId;
+ }
  if(x.days===null||!existing&&x.days<0||expected&&x.expiresOn!==expected)throw fail(409,'Abunəliyin müddəti dəyişib. Siyahını yeniləyin.');
  if(['preparing','renewal_waiting','pending','reserved'].includes(x.renewalStatus))throw fail(409,'Bu abunəlik üçün yeniləmə artıq davam edir.');
  if((await pool.query("select to_regclass('mirpanel_community.scheduled_renewals') present")).rows[0].present&&(await pool.query("select 1 from mirpanel_community.scheduled_renewals where source_id=$1 and base_expires_on=$2 and state<>'cancelled'",[id,x.expiresOn])).rowCount)throw fail(409,'Bu müddət üçün yenilənmə artıq planlaşdırılıb.');
- let roomId=null;if(existing&&productId==='netflix'&&(await pool.query("select to_regclass('mirpanel_community.netflix_room_units') present")).rows[0].present){const legacy=/^LEG[a-f0-9]{32}$/i.test(x.orderCode);roomId=(await pool.query('select id from mirpanel_community.netflix_room_units where '+(legacy?'legacy_assignment_id':'delivery_id')+'=$1',[x.id])).rows[0]?.id||null;if(!roomId&&!legacy)roomId=(await pool.query(`select r.id from mirpanel_community.netflix_room_units r
-  join mirpanel_community.customer_order_deliveries d on d.id=r.delivery_id
-  join public.payment_orders o on o.id=d.order_id
-  join mirpanel_community.community_order_owners ow on ow.order_id=o.id and ow.user_id=$2
-  where to_jsonb(r)->>'deleted_at' is null and o.payment_confirmed and to_jsonb(o)->>'fulfillment_cancellation' is null
-  and o.checkout_snapshot->'items'->d.line_index->>'restockHistoricalSourceId'=$1 limit 1`,[x.id,user])).rows[0]?.id||null;if((x.roomStock||legacy)&&!roomId)throw fail(409,'Mövcud otağın əlaqəsi dəyişib. Admin yoxlaması tələb olunur.');}
  return {...(roomId?{roomId}:{}),id:x.id,expiresOn:x.expiresOn,orderCode:x.orderCode,sourceLine:x.sourceLine,sourceUnit:x.sourceUnit,...(existing?{kind:'existing',dueAt:renewalDueAt(x.expiresAt),timingVersion:1,timeSource:x.expiryTimeSource||'date-only-expiry'}:{})};
 }
 // Optional current sales information must never hold saved service history hostage.
@@ -175,9 +225,10 @@ export async function customerSubscriptions(pool,user,catalog,snapshot,sources=n
  const scheduled=(await pool.query("select to_regclass('mirpanel_community.scheduled_renewals') present")).rows[0].present?
   (await pool.query("select source_id,state from mirpanel_community.scheduled_renewals where user_id=$1 and source_id=any($2::uuid[]) and state<>'cancelled' order by created_at desc",[user,visible.map(x=>x.id)])).rows:[];
  // Expiry data remains useful if catalog or inventory is temporarily unavailable.
- const [{data,stock},special]=await Promise.all([
+ const [{data,stock},special,assignments]=await Promise.all([
   sources||subscriptionSources(catalog,snapshot),
-  pool.query('select product_id,plan_key,plan_signature,cents from mirpanel_community.user_special_prices where user_id=$1 and exists(select 1 from mirpanel_community.user_controls_release where id and enabled) and exists(select 1 from mirpanel_community.user_seller_settings where user_id=$1 and enabled)',[user]).catch(()=>null)
+  pool.query('select product_id,plan_key,plan_signature,cents from mirpanel_community.user_special_prices where user_id=$1 and exists(select 1 from mirpanel_community.user_controls_release where id and enabled) and exists(select 1 from mirpanel_community.user_seller_settings where user_id=$1 and enabled)',[user]).catch(()=>null),
+  netflixAssignments(pool,user,visible)
  ]);
  const products=new Map((data?.products||[]).map(p=>[p.id,p])),inventory=new Map((stock||[]).map(r=>[r.productId,r]));
  const prices=new Map((special?.rows||[]).map(p=>[JSON.stringify([p.product_id,p.plan_key,p.plan_signature]),Number(p.cents)]));
@@ -207,6 +258,13 @@ export async function customerSubscriptions(pool,user,catalog,snapshot,sources=n
   x.expired=Number.isInteger(x.days)&&x.days<0||!!x.expiresAt&&Date.parse(x.expiresAt)<=Date.now();
   if(x.expired)x.days=0;
   x.renewUrl=p?.active!==false&&x.options.some(o=>o.canRenew)?'/mehsul/'+encodeURIComponent(productSeoSlug(p)||p.id):null;
+  if(x.productId==='netflix'&&netflixRoomState(x,assignments).detached){
+   x.roomDetached=true;
+   x.repurchaseUrl='/mehsul/'+encodeURIComponent(p?productSeoSlug(p)||'netflix-sexsi':'netflix-sexsi')+'?choosePackage=1';
+   x.renewUrl=null;
+   x.renewalCents=null;
+   x.options=[];
+  }
   x.renewalUnavailable=x.renewUrl?null:data&&stock&&special?'Məhsulun satışı hazırda bağlıdır.':'Satış məlumatı hazırda alınmır. Yenidən yoxlayın.';
   const renewal=scheduled.find(r=>r.source_id===x.id);if(renewal){x.renewalBlocked=true;x.renewalMessage=({paid_waiting:'Ödənilib — yenilənmə gözlənilir',awaiting_delivery:'Ödənilib — təhvil gözlənilir',delivered:'Yenilənib',needs_funds:'Yenilənmə qeydə alınıb — balans çatmır',blocked:'Yenilənmə yoxlanılır',authorized:'Yenilənmə planlaşdırılıb'})[renewal.state]||'Yenilənmə qeydə alınıb';}
  }

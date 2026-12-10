@@ -58,7 +58,7 @@ export function sheetRooms(rows,email,today=bakuDate()){
   const status=String(row[5]??'').trim(),blank=(!customer||customer==='0')&&(!status||/^(?:✕\s*)?Satılmayıb$/iu.test(status));
   const explicitNumber=Number(/^(?:(?:otaq|profil)\s+)?([1-5])$/iu.exec(name)?.[1])||null;
   return {number:explicitNumber||i+1,explicitNumber,row:[customer,fields?name+' · '+fields[2]:raw,row[2]],memberNumber:/^[1-9]\d{0,11}$/.test(customer)?customer:null,
-   name:name.length<=50?name:'',pin:fields?.[2]??'',issue,blank,stockEnd:netflixSheetStockDate(row[4],today),stockDateCell:row[4]??'',
+   name:name.length<=50?name:'',pin:fields?.[2]??'',issue,blank,cleared:!customer&&!status,stockEnd:netflixSheetStockDate(row[4],today),stockDateCell:row[4]??'',
    sheetPassword:typeof row[3]==='string'&&row[3].trim()&&row[3].length<=512&&!/[\r\n\0]/.test(row[3])?row[3]:null,roomId:row[6],groupId:row[7]};
  });
  const unnumbered=rooms.filter(r=>!r.explicitNumber);

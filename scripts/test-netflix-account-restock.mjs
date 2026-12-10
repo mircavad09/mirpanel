@@ -406,11 +406,65 @@ try{
  }
  assert(sheetOutput.get(assigned.id)?.[5]?.includes('Ödənilmiş müddətin sonu:'));
  assert(sheetOutput.get(assigned.id)?.[5]?.endsWith(paidEnd.slice(0,4)));
+ const preparedEmail='prepared-five@example.test';
+ await pool.query("update netflix_room_units set availability='review' where delivery_id is null and legacy_assignment_id is null");
+ const preparedGroup=(await add(preparedEmail,['1','2','3','4','5'])).netflixBatch.groupIds[0];
+ const sales=[];
+ for(let n=1;n<=5;n++){
+  await pool.query("update shop_checkouts set submitted_at=clock_timestamp()-interval '1 minute' where mode='wallet'");
+  sales.push(await fBuy(n===1||n===3?a:b));
+ }
+ const originalPrepared=await roomStates(pool,{groupId:preparedGroup});
+ assert(originalPrepared.every(r=>r.delivery_id));
+ const orderByRoom=new Map(sales.map((sale,i)=>[i+1,sale.orderId]));
+ assert.deepEqual(originalPrepared.map(r=>r.order_code),sales.map(sale=>String(sale.orderCode)));
+ for(const [n,order] of orderByRoom)await pool.query('update payment_orders set service_expires_on=$2 where id=$1',[order,n===1?day(40):n===3?day(0):day(-5)]);
+ const sheetForPrepared=originalPrepared.map((r,i)=>[i?'':r.member_number,r.room_name+' · '+(i?'0042':'0012'),preparedEmail,password,i?'10 yanvar 2020':day(40),i?'':'✓ Satılıb',r.id,preparedGroup]);
+ const preparedRun=input=>netflixAccountRestock(pool,security,secret,'owner',{email:preparedEmail,...input},async()=>sheetForPrepared);
+ const blockedDate=await preparedRun({action:'preview'});
+ assert.equal(blockedDate.rooms[0].displayState,'sold');
+ assert.equal(blockedDate.rooms[2].displayState,'sold');
+ assert.match(blockedDate.rooms[2].reason,/dəqiq bitmə saatı/);
+ for(const index of [1,3,4]){
+  const r=blockedDate.rooms[index];assert.equal(r.displayState,'empty');assert.equal(r.pin,'0042');assert.equal(r.state,'stockDateRequired');
+  assert.equal(r.customer,null);assert.match(r.roomIssue,/10.01.2020/);
+ }
+ assert((await roomStates(pool,{groupId:preparedGroup})).every(r=>r.delivery_id));
+ const expiryAt=new Date(day(0)+'T00:00:00+04:00').toISOString();
+ await pool.query("update payment_orders set checkout_snapshot=jsonb_set(checkout_snapshot,'{items,0,serviceExpiresAt}',to_jsonb($2::text)) where id=$1",[orderByRoom.get(3),expiryAt]);
+ for(const row of sheetForPrepared)row[4]=day(40);
+ const preparedPreview=await preparedRun({action:'preview'});
+ assert.deepEqual(preparedPreview.rooms.map(r=>[r.number,r.displayState]),[[1,'sold'],[2,'empty'],[3,'empty'],[4,'empty'],[5,'empty']]);
+ const preparedCommand=await prove(preparedRun,{action:'confirm',accountId:preparedGroup,revision:preparedPreview.revision,requestId:id(),password,passwordVerified:true});
+ assert.equal((await preparedRun(preparedCommand)).sellable,4);
+ assert.equal((await preparedRun(preparedCommand)).replayed,true);
+ const preparedSaved=await roomStates(pool,{groupId:preparedGroup});
+ assert.equal(preparedSaved[0].delivery_id,originalPrepared[0].delivery_id);
+ assert.equal((await credentials.codes(a,preparedSaved[0].delivery_id)).password,password);
+ for(const [index,r] of preparedSaved.entries())if(index){
+  assert.equal(r.delivery_id,null);assert.equal(r.sellable,true);
+  assert.equal(JSON.parse(security.decryptSecret(r.pin_cipher)).pin,'0042');
+  assert.equal((await pool.query('select count(*)::int n from netflix_room_assignment_history where room_id=$1 and delivery_id=$2',[r.id,originalPrepared[index].delivery_id])).rows[0].n,1);
+ }
+ const syncedPrepared=new Map();
+ let position=null;
+ for(let pass=0;pass<2;pass++)for(let pageNo=0;pageNo<10;pageNo++){
+  position=await syncRoomSheetBatch(pool,security,'synthetic-sheet-prepared',{open:async()=>({upsert:async row=>syncedPrepared.set(row[6],row)})},position);
+  if(!position)break;
+ }
+ for(const r of preparedSaved.slice(1)){
+  assert.equal(syncedPrepared.get(r.id)?.[0],'');
+  assert.match(syncedPrepared.get(r.id)?.[1]??'',/ · 0042$/);
+  assert.doesNotMatch(syncedPrepared.get(r.id)?.[5]??'',/Satılıb/);
+ }
+ const preparedAgain=await preparedRun({action:'preview'});
+ assert(preparedAgain.rooms.slice(1).every(r=>r.pin==='0042'&&r.customer===null));
+ console.log('PASS four cleared assigned Sheet rooms, same-day guard, past date, active owner, stable PIN, history and replay');
  await pool.query(`create or replace function public.payment_baku_date(at_time timestamptz default now()) returns date language sql stable as $$select '${day(91)}'::date$$`);
  const noNotice=await change('synthetic-after-expiry');
  assert.equal((await credentials.codes(b,assigned.delivery_id)).password,undefined);
  assert.equal((await pool.query("select count(*)::int n from customer_order_mail where order_id=$1 and event_key like $2",[sold.orderId,'netflix-password:'+noNotice+':%'])).rows[0].n,0);
- assert.equal((await pool.query('select count(*)::int n from payment_orders')).rows[0].n,beforeRotation);
+ assert.equal((await pool.query('select count(*)::int n from payment_orders')).rows[0].n,beforeRotation+sales.length);
  console.log('PASS saved Netflix expiry stays fixed through two restocks, replay, Sheets projection and expiry blocks new credentials');
 }finally{await f.close();}
 
