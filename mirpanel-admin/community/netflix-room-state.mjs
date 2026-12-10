@@ -1,3 +1,4 @@
+import {exactExpiry} from './renewal-timing.mjs';
 import {roomPaidPeriod} from './netflix-room-paid-period.mjs';
 import {legacyInstalled} from './netflix-room-legacy.mjs';
 import {roomSalesInstalled} from './netflix-room-sale.mjs';
@@ -8,6 +9,9 @@ export async function roomStates(db,{groupId=null,roomId=null,deliveryId=null,lo
   ${legacy?'a.paid_until::text legacy_paid_until,a.created_at bound_at,':''}
   ${managed?'s.unexpired,s.synthetic,s.held,s.assigned,(v.id is not null) sellable,':''}
   d.line_index,d.delivered_at,d.message_cipher,d.quantity delivery_quantity,o.quantity order_quantity,o.service_expires_on::text,
+  coalesce(to_jsonb(d)->>'service_expires_at',case when o.quantity=1 and
+   (jsonb_typeof(o.checkout_snapshot->'items') is distinct from 'array' or jsonb_array_length(o.checkout_snapshot->'items')=1)
+   then to_jsonb(o)->>'service_expires_at' end) exact_expiry,
   o.product_id,o.checkout_snapshot,o.duration_months,o.plan_name,o.order_code::text order_code,
   hist.source_id::text historical_source_id,hist.expires_on::text historical_paid_until,origin.order_code::text historical_order_code,
   ${legacy?'coalesce(a.user_id,l.user_id)':'l.user_id'} user_id,n.member_number::text,customer.name customer_name,public.payment_baku_date()::text today,
@@ -45,7 +49,12 @@ export async function roomStates(db,{groupId=null,roomId=null,deliveryId=null,lo
  return rows.map(room=>{
   if(room.historical_source_id)room.order_code=room.historical_order_code;
   const period=room.legacy_paid_until||room.historical_paid_until?{expiresOn:room.legacy_paid_until||room.historical_paid_until,renewed:!!room.historical_paid_until}:room.purchase_paid&&room.user_id?roomPaidPeriod(room):null;
-  const active=!!period&&room.today<=period.expiresOn;
+  const line=room.checkout_snapshot?.items?.[room.line_index];
+  const paidUntilAt=period&&!room.legacy_paid_until
+   ?exactExpiry({expiresOn:period.expiresOn,explicitAt:room.exact_expiry||line?.serviceExpiresAt}).at:null;
+  const active=!!period&&(room.today<period.expiresOn||room.today===period.expiresOn&&
+   (!paidUntilAt||Date.parse(paidUntilAt)>Date.now()));
+  room.paidUntilAt=paidUntilAt;
   if(room.legacy_paid_until)return {...room,period,active,state:active?'paid':'expired'};
   if(managed&&!room.assigned){
    const state=room.synthetic?'synthetic':room.held?'reserved':!room.unexpired?'expired':room.sellable?'free':'review';

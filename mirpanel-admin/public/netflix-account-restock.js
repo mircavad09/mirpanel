@@ -2,7 +2,7 @@ const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textCo
 const button=(text)=>{const n=el('button',text);n.type='button';n.className='btn';return n;};
 const field=(text,input)=>{const label=el('label',text);label.append(input);return label;};
 const checkbox=text=>{const input=el('input');input.type='checkbox';const label=field(' '+text,input);label.prepend(input);label.className='readyStockCheck';return [label,input];};
-const states={ready:'Satışa hazır',sold:'Satılıb',renew:'Ödənilib · yeniləmə gözləyir',renewed:'Yenilənib',pending:'Bank təsdiqi gözlənilir',release:'Boşluq təsdiqi gözlənilir',stockDateRequired:'Stok tarixi tələb olunur',blocked:'Yoxlama tələb olunur'};
+const states={empty:'Boş',ready:'Satışa hazır',sold:'Satılıb',renew:'Ödənilib · yeniləmə gözləyir',renewed:'Yenilənib',pending:'Bank təsdiqi gözlənilir',release:'Boşluq təsdiqi gözlənilir',stockDateRequired:'Stok tarixi tələb olunur',blocked:'Yoxlama tələb olunur'};
 const grouping=new WeakMap();
 const displayDate=value=>value?value.split('-').reverse().join('.'):'Təsdiqlənməyib';
 
@@ -73,12 +73,15 @@ export function mountNetflixAccountRestock(row,{send,afterSave,initialDate=''}){
    if(data.completeNumbers)head.replaceChildren(el('strong','Otaq '+r.number));
    card.append(head,fields);
    card.append(el('small','Stok tarixi: '+displayDate(r.stockEndsOn)));
-   if(r.paidUntil)card.append(el('small','Ödənilmiş müddətin sonu: '+displayDate(r.paidUntil)));
+   if(r.paidUntil){
+    const clock=r.paidUntilAt?new Date(r.paidUntilAt).toLocaleTimeString('az-AZ',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit'}):null;
+    card.append(el('small','Ödənilmiş müddətin sonu: '+displayDate(r.paidUntil)+(clock?' · '+clock+' (Bakı)':'')));
+   }
    if(displayState!=='blocked'&&!(data.stockDateIssue&&displayState==='stockDateRequired'))card.append(el('strong',states[displayState]||''));
    if(r.customer?.number)card.append(el('small',[r.customer.name,'#'+r.customer.number].filter(Boolean).join(' · ')));
    if(r.renewal?.orderCode)card.append(el('small','Yeniləmə №'+r.renewal.orderCode));
    else if(r.orderCode)card.append(el('small','Sifariş №'+r.orderCode));
-   if(r.roomIssue||['blocked','pending','release','stockDateRequired'].includes(displayState)&&!(data.stockDateIssue&&displayState==='stockDateRequired'))card.append(el('small',r.roomIssue||r.reason));
+   if(r.roomIssue||r.displayState==='sold'&&r.state==='blocked'&&r.reason?.startsWith('Bu gün bitir')||['blocked','pending','release','stockDateRequired'].includes(displayState)&&!(data.stockDateIssue&&displayState==='stockDateRequired'))card.append(el('small',r.roomIssue||r.reason));
    list.append(card);
   }
   const expiry=el('input');expiry.type='date';expiry.value=data.stockEndsOn||'';
