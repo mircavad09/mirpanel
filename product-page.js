@@ -203,7 +203,7 @@
       pick.onclick=async()=>{
         choices.forEach(b=>b.disabled=true);hint.textContent='Paket yoxlanılır…';
         try{
-          const {startCartEntry}=await import('/community-assets/cart-entry.js?v=epinby-recipient-20261203');
+          const {startCartEntry}=await import('/community-assets/cart-entry.js?v=draft-recovery-20261210');
           if(signal.aborted||!dialog.open)return;
           dialog.close();
           await startCartEntry(product,plan);
