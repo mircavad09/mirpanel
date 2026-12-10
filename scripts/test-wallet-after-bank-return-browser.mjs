@@ -10,7 +10,7 @@ const unrelated='90000000-0000-4000-8000-000000000008';
 const ref='90000000-0000-4000-8000-000000000001',wallet='90000000-0000-4000-8000-000000000002';
 const item={productId:'ordinary',planIndex:0,quantity:1,title:'Sınaq məhsulu',planName:'Sınaq paket',unitCents:549,available:null,fields:[],termsVersion:'a'.repeat(64)};
 const quote={items:[item],totalCents:549,balanceCents:550};
-let state='pending',starts=0,debits=0,checks=0,automaticChecks=0,method='card',opening='ready',delayQuote=false;
+let state='pending',starts=0,debits=0,checks=0,automaticChecks=0,method='card',opening='ready',delayQuote=false,stallSession=false,stallSelection=false;
 const out=process.env.MIRPANEL_VISUAL_DIR||'outputs/wallet-return-recovery';fs.mkdirSync(out,{recursive:true});
 const restarted='90000000-0000-4000-8000-000000000003';
 const order=(id,method='wallet')=>({id,orderId:id,mode:method,state:'submitted',orderCode:'SINAQ-549',totalCents:549,paidCents:549,paymentConfirmed:true,items:[item],payment:{state:'paid'}});
@@ -19,7 +19,7 @@ const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,'http://fixture'),p=url.pathname;
  const json=(d,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(d));};
  let body;if(req.method==='POST'){let raw='';for await(const c of req)raw+=c;body=JSON.parse(raw||'{}');}
- if(p==='/api/community/state')return json({profile:{id:'test-basket',emailVerified:true}});
+ if(p==='/api/community/state'){if(stallSession)return res.on('close',()=>{});return json({profile:{id:'test-basket',emailVerified:true}});}
  if(p==='/api/community/payment-history'){
   const status=state==='success'?'success':['failed','cancelled'].includes(state)?'cancelled':'pending';
   return json({totalCount:1,pending:Number(status==='pending'),summary:{totalCents:0,success:0,failed:1,pending:0},
@@ -37,6 +37,7 @@ const server=http.createServer(async(req,res)=>{
   if(url.searchParams.get('id')===unrelated)return json({id:unrelated,status:'pending',method:'card',items:[{...item,productId:'old-basket'}],quote});
   assert.equal(url.searchParams.get('id'),ref);
   if(url.searchParams.get('check')==='1')checks++;
+  if(stallSelection&&url.searchParams.get('check')==='1')await new Promise(r=>setTimeout(r,1600));
   if(url.searchParams.get('check')==='auto'){automaticChecks++;if(state==='cancel-on-auto')state='cancelled';}
   if(state==='offline')return json({error:'Isolated provider unavailable'},503);
   if(state==='success')return json({id:ref,status:'success',items:[item]});
@@ -165,8 +166,17 @@ try {
     await page.locator('input[value="'+selected+'"]').check();await page.locator('.checkout-consent input').check();await go.click();
     await page.getByRole('heading',{name:'Sınaq bank pəncərəsi'}).waitFor();
     assert.equal(await page.locator('[data-bank-method]').textContent(),selected);
+    const safariReturn=width===390&&['birbank','apple-pay'].includes(selected);
+    if(safariReturn){stallSession=true;stallSelection=true;quote.balanceCents=null;quote.balanceUnavailable=true;}
     await page.goBack();
+    if(safariReturn){
+     await page.locator('input[value="card"]').check({timeout:1300});
+     assert.equal(await page.locator('.checkout-consent input').isChecked(),true);
+     assert.equal(await go.isEnabled(),false);
+     await page.evaluate(()=>window.dispatchEvent(new CustomEvent('mirpanel:account',{detail:{id:'test-basket',emailVerified:true}})));
+    }
     await pending.waitFor();
+    if(safariReturn){stallSession=stallSelection=false;quote.balanceCents=600;delete quote.balanceUnavailable;}
     await page.locator('input[value="wallet"]').check();
     if(width===390&&selected==='apple-pay'){
      const close=page.getByRole('button',{name:'Bildirişi bağla'});

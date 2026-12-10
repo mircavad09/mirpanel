@@ -281,7 +281,7 @@
    if(!items.length)return;
    try{
     const q=await verify(items);if(run!==generation||life.signal.aborted)return;
-    requiresLogin=q.balanceCents===null;show(q.items);if(pageCart){d.cartQuote={quote:q,items};d.dispatchEvent(new CustomEvent('mirpanel:cart-quote',{bubbles:true,detail:d.cartQuote}));}total.textContent=azMoney(q.totalCents);if(pageCart)jump.firstChild.textContent='Ödənişə keç · '+azMoney(q.totalCents).replace(' ₼','\u00a0₼');
+    requiresLogin=q.balanceCents===null&&!q.balanceUnavailable;show(q.items);if(pageCart){d.cartQuote={quote:q,items};d.dispatchEvent(new CustomEvent('mirpanel:cart-quote',{bubbles:true,detail:d.cartQuote}));}total.textContent=azMoney(q.totalCents);if(pageCart)jump.firstChild.textContent='Ödənişə keç · '+azMoney(q.totalCents).replace(' ₼','\u00a0₼');
    }catch(error){if(run===generation&&!life.signal.aborted&&error?.name!=='AbortError'){readFailed=true;notice.textContent=error?.name==='TimeoutError'?'Sorğu vaxtında tamamlanmadı. Səbətiniz saxlanılıb. Yenidən yoxlayın.':'Qiymət və stoku yoxlamaq mümkün olmadı. Yenidən yoxlayın.';retry.hidden=false;if(tokenPresent){next.firstChild.textContent='Token üçün ödənişə keç';next.disabled=false;}}}finally{if(run===generation&&!life.signal.aborted)notice.classList.remove('is-checking');}
   }
   window.addEventListener('mirpanel:cart',draw,{signal:life.signal});window.addEventListener('storage',e=>{if(e.key===key)void draw();},{signal:life.signal});

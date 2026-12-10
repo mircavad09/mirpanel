@@ -8,12 +8,18 @@ const methods={
  m10:{title:'m10',logo:'m10-logo.svg'}
 };
 export async function readProductPaymentMethods(signal){
- const response=await fetch('/api/payments/epoint/status',{credentials:'same-origin',cache:'no-store',signal});
+ const timer=new AbortController(),abort=()=>timer.abort(),deadline=setTimeout(abort,4500);
+ if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});
+ let config;try{
+ const response=await fetch('/api/payments/epoint/status',{credentials:'same-origin',cache:'no-store',signal:timer.signal});
  if(!response.ok)throw Error('Ödəniş üsulları alınmadı.');
- const config=await response.json();
- return new Set((await Promise.all(Object.keys(methods).map(async method=>config.purchaseMethods?.[method]===true&&(method==='card'||await walletDeviceSupports(method))?method:null))).filter(Boolean));
+ config=await response.json();
+ }finally{clearTimeout(deadline);signal?.removeEventListener('abort',abort);}
+ const available=new Set((await Promise.all(Object.keys(methods).map(async method=>config.purchaseMethods?.[method]===true&&(method==='card'||await walletDeviceSupports(method))?method:null))).filter(Boolean));
+ try{sessionStorage.setItem('mirpanel.cart.methods.v2',JSON.stringify({at:Date.now(),values:[...available]}));}catch{}
+ return available;
 }
-export async function productPaymentChoices({host,el,select,signal,getSelected=()=>null,expansion={open:false},availability=()=>readProductPaymentMethods(signal)}){
+export async function productPaymentChoices({host,el,select,signal,initial,getSelected=()=>null,expansion={open:false},availability=()=>readProductPaymentMethods(signal)}){
  const primary=host.querySelector('.checkout-primary-methods')||host;
  function tile(method,{title,detail,logo},disabled=false){
   const card=el('label',null,'checkout-tile'+(disabled?' checkout-tile-disabled':'')),radio=el('input');
@@ -23,11 +29,12 @@ export async function productPaymentChoices({host,el,select,signal,getSelected=(
   card.append(radio,['card','transfer','bank-account'].includes(method)?paymentTileIcon(method,el):image,el('strong',title));if(detail)card.append(el('small',detail));
   card.append(el('span','✓','checkout-check'));return card;
  }
- const waiting=['card','birbank'].map(method=>tile(method,methods[method],true));primary.prepend(...waiting);
- const available=await availability();
- if(signal.aborted||!host.isConnected)return;
- for(const [i,method] of ['card','birbank'].entries())waiting[i].replaceWith(tile(method,{...methods[method],...(!available.has(method)?{detail:'Hazırda mövcud deyil'}:{})},!available.has(method)));
- if(available.has('apple-pay'))primary.append(tile('apple-pay',methods['apple-pay']));
+ let tiles=['card','birbank'].map(method=>tile(method,methods[method],true)),extra=[];primary.prepend(...tiles);
+ function render(available){
+ for(const n of extra)n.remove();
+ for(const [i,method] of ['card','birbank'].entries()){const next=tile(method,{...methods[method],...(!available.has(method)?{detail:'Hazırda mövcud deyil'}:{})},!available.has(method));tiles[i].replaceWith(next);tiles[i]=next;}
+ extra=[];
+ if(available.has('apple-pay')){const apple=tile('apple-pay',methods['apple-pay']);primary.append(apple);extra.push(apple);}
  const other=el('div',null,'checkout-other-methods'),summary=el('button','Digər ödəniş üsulları','checkout-other-toggle'),grid=el('div',null,'checkout-secondary-methods');
  summary.type='button';grid.id='checkout-extra-'+crypto.randomUUID();grid.tabIndex=-1;
  summary.setAttribute('aria-controls',grid.id);summary.setAttribute('aria-expanded',String(expansion.open));
@@ -43,10 +50,19 @@ export async function productPaymentChoices({host,el,select,signal,getSelected=(
  grid.append(tile('m10',{...methods.m10,...(!available.has('m10')?{detail:'Hazırda mövcud deyil'}:{})},!available.has('m10')));
  grid.append(tile('transfer',{title:'Kartdan karta',detail:'Hazırda mövcud deyil',logo:'bank-card.svg'},true));
  grid.append(tile('bank-account',{title:'Hesaba köçürmə',detail:'Tezliklə',logo:'bank-card.svg'},true));
- host.append(other);
+ host.append(other);extra.push(other);
  // Resolve the default only after availability is known; never override a customer choice.
  if(getSelected()==null&&available.has('card'))select('card');
- const selectedMethod=getSelected(),selected=host.querySelector('input[value="'+selectedMethod+'"]');if(selected&&!selected.disabled){selected.checked=true;if(grid.contains(selected)){expansion.open=true;grid.hidden=false;summary.setAttribute('aria-expanded','true');}}else if(selectedMethod!=null&&selectedMethod!=='wallet'){select(null);host.append(el('small','Seçilmiş ödəniş üsulu bu brauzerdə açılmır. Başqa uyğun üsul seçin.','shop-muted checkout-method-hint'));}
+ const selectedMethod=getSelected(),selected=host.querySelector('input[value="'+selectedMethod+'"]');if(selected&&!selected.disabled){selected.checked=true;if(grid.contains(selected)){expansion.open=true;grid.hidden=false;summary.setAttribute('aria-expanded','true');}}else if(selectedMethod!=null&&selectedMethod!=='wallet'){select(null);const hint=el('small','Seçilmiş ödəniş üsulu bu brauzerdə açılmır. Başqa uyğun üsul seçin.','shop-muted checkout-method-hint');host.append(hint);extra.push(hint);}
  const ua=navigator.userAgent||'';
- if(/Android/i.test(ua)&&!available.has('google-pay'))host.append(el('small','Google Pay açılmırsa, bank kartını seçin.','shop-muted checkout-method-hint'));
+ if(/Android/i.test(ua)&&!available.has('google-pay')){const hint=el('small','Google Pay açılmırsa, bank kartını seçin.','shop-muted checkout-method-hint');host.append(hint);extra.push(hint);}
+ }
+ // Run after the parent has initialized its submit/consent controls, without
+ // waiting for any network response or device probe on a bank return.
+ await Promise.resolve();
+ if(signal.aborted||!host.isConnected)return;
+ if(initial)render(initial);
+ const available=await availability();
+ if(signal.aborted||!host.isConnected)return;
+ if(!initial||initial.size!==available.size||[...available].some(method=>!initial.has(method)))render(available);
 }

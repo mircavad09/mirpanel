@@ -39,6 +39,18 @@ function bankCallback(ref,status,code,amount='5.00'){
  return verifyEpointResult(Buffer.from(JSON.stringify({data,signature})),'application/json',env.EPOINT_PRIVATE_KEY);
 }
 try{
+ {
+  const query=pool.query;
+  pool.query=function(statement,...args){
+   if(typeof statement==='object'&&statement.text.includes('select cents from mirpanel_community.wallet_accounts'))return new Promise(()=>{});
+   return query.call(this,statement,...args);
+  };
+  try{
+   const q=await shop.quote(req,[{productId:'ordinary',planIndex:0,quantity:1}],owner);
+   assert.equal(q.totalCents,500);assert.equal(q.balanceCents,null);assert.equal(q.balanceUnavailable,true);
+   console.log('PASS a stalled balance read does not block an authoritative card quote');
+  }finally{pool.query=query;}
+ }
  for(const method of ['card','birbank','apple-pay','google-pay','m10']){
   const productId='synthetic-'+method;
   f.catalog.products.push({...f.catalog.products[0],id:productId});
@@ -101,6 +113,22 @@ try{
   console.log('PASS '+method+': authoritative return, provider outage, no parallel charge; '+(method==='apple-pay'?'late success reuses the only order':'confirmed cancellation enables one replacement'));
  }
  assert.equal((await pool.query('select count(*)::int n from payment_orders where payment_confirmed')).rows[0].n,2);
+ {
+  const productId='apple-cancel-then-card';f.catalog.products.push({...f.catalog.products[0],id:productId});
+  const item={productId,planIndex:0,quantity:1},q=await shop.quote(req,[item],owner);
+  const payload={items:[{...item,termsVersion:q.items[0].termsVersion}],consentAccepted:true,expectedTotalCents:500,checkoutConsentVersion,documentPolicyVersion:q.documentPolicyVersion};
+  const first=await shop.startProductPayment(req,owner,{...payload,requestId:id(),epointMethod:'apple-pay'});
+  const reads=lookups;
+  await acceptEpointResult(pool,bankCallback(first.id,'error','180'),{env,send});
+  const terminal=await select(first.id);
+  assert.equal(lookups,reads);assert.equal(terminal.canSwitch,true);assert.equal(terminal.consentAccepted,true);
+  const next=await shop.startProductPayment(req,owner,{...payload,requestId:id(),epointMethod:'card',previousPayment:first.id});
+  await acceptEpointResult(pool,bankCallback(next.id,'success','000'),{env,send});
+  const old=await history(first.id),paid=await history(next.id);
+  assert.equal(old.method,'apple-pay');assert.equal(old.statusLabel,'Uğursuz');
+  assert.equal(paid.method,'card');assert.equal(paid.statusLabel,'Ödəniş tamamlandı');
+  console.log('PASS Apple Pay confirmed cancellation requires no provider lookup; replacement card succeeds and history keeps both methods');
+ }
  const productId='signed-birbank-success';f.catalog.products.push({...f.catalog.products[0],id:productId});
  const line={productId,planIndex:0,quantity:1},q=await shop.quote(req,[line],owner);
  const purchase={items:[{...line,termsVersion:q.items[0].termsVersion}],consentAccepted:true,expectedTotalCents:500};
