@@ -220,7 +220,7 @@ function withSeoScripts(html,earlyProductLinks=false) {
   next=next.replace(/(src=["'])\/?(order-confirmation|browser-nav)\.js(?:\?[^"']*)?(["'])/g,'$1/$2.js?v=cart-signup-20261107$3');
   next=next.replace(/(src=["'])\/?browser-orders\.js(?:\?[^"']*)?(["'])/g,'$1/browser-orders.js?v=payment-netflix-recovery-1$2');
   next=next.replace(/(src=["'])\/?order-confirmation\.js(?:\?[^"']*)?(["'])/g,'$1/order-confirmation.js?v=draft-recovery-20261210$2');
-  next=next.replace(/(src=["'])\/?cart-store\.js(?:\?[^"']*)?(["'])/g,'$1/cart-store.js?v=storefront-view-1$2');
+  next=next.replace(/(src=["'])\/?cart-store\.js(?:\?[^"']*)?(["'])/g,'$1/cart-store.js?v=separate-checkout-20261211$2');
   next=next.replace(/(src=["'])\/?browser-nav\.js(?:\?[^"']*)?(["'])/g,'$1/browser-nav.js?v=token-cart-1$2');
   next=next.replace(/(src=["'])\/?(seo-router|frontend-routing-detail-fix)\.js(?:\?[^"']*)?(["'])/g,'$1/$2.js?v=product-transition-1$3');
   next=next.replace(/(src=["'])\/?app\.js\?v=([^"']+)(["'])/g,'$1/app.js?v=$2&route=category-storefront-1$3');
@@ -289,8 +289,8 @@ function injectMeta(html, route, product) {
 function storefrontViewHTML(html){
   const script='<script charset="utf-8" src="/storefront-view.js?v=tab-1"></script>';
   html=html.replace(/(profile-entry\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=terminal-history-1');
-  html=html.replace(/((?:cart-store|cart-ready)\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=storefront-view-1');
-  html=html.replace(/(shop-ui\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=epoint-canceled-20261211');
+  html=html.replace(/((?:cart-store|cart-ready)\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=separate-checkout-20261211');
+  html=html.replace(/(shop-ui\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=separate-checkout-20261211');
   html=html.replace(/(page-navigation\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=balance-device-1');
   if(html.includes(script))return html;
   return /<head(?:\s[^>]*)?>/i.test(html)?html.replace(/<head(?:\s[^>]*)?>/i,tag=>tag+script):html.replace(/<html(?:\s[^>]*)?>/i,tag=>tag+script);

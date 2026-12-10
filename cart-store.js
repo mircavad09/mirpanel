@@ -1,4 +1,4 @@
-(()=>{'use strict';const previous=window.MirpanelCart;if(previous?.apiVersion>=9&&typeof previous.commitDraft==='function'&&typeof previous.checkout==='function')return;const key='mirpanel.cart.v1',tokenId='mirpanel-token';
+(()=>{'use strict';const previous=window.MirpanelCart;if(previous?.apiVersion>=10&&typeof previous.commitDraft==='function'&&typeof previous.checkout==='function')return;const mainKey='mirpanel.cart.v1';let key=mainKey;const tokenId='mirpanel-token';
  const isToken=x=>x.productId===tokenId;
  const validToken=n=>Number.isInteger(n)&&n>=50&&n<=5000;
  const notices=import('/top-notifications.js?v=1').catch(()=>null);
@@ -6,17 +6,30 @@
  const sources=x=>[...new Set([x.draftId,...(x.draftIds||[])].filter(v=>typeof v==='string'&&/^[a-f0-9-]{36}$/i.test(v)))];
  const clean=x=>({...(/^[a-f0-9-]{36}$/i.test(x.renewalSourceId||'')?{renewalSourceId:x.renewalSourceId,renewalExpiresOn:x.renewalExpiresOn}:{}),productId:x.productId,planIndex:x.planIndex,quantity:x.quantity,...(isToken(x)&&validToken(x.tokenCount)?{tokenCount:x.tokenCount}:{}),...(x.draftId?{draftId:x.draftId,lineId:x.lineId||x.draftId,draftIds:sources(x)}:{}),...(x.termsVersion?{termsVersion:x.termsVersion}:{}),...(/^[a-f0-9]{64}$/.test(x.mergeKey||'')?{mergeKey:x.mergeKey}:{})});
  const cartStorage=window.MirpanelStorefrontView?.storage||localStorage;
- const read=()=>{try{const a=JSON.parse(cartStorage.getItem(key)||'[]');return Array.isArray(a)?a.filter(x=>typeof x.productId==='string'&&Number.isInteger(x.planIndex)&&x.planIndex>=0&&Number.isInteger(x.quantity)&&x.quantity>0&&x.quantity<=20&&(!isToken(x)||x.planIndex===0&&x.quantity===1&&validToken(x.tokenCount))).slice(0,20).map(clean):[];}catch{return[];}};
+ const read=(storageKey=key)=>{try{const a=JSON.parse(cartStorage.getItem(storageKey)||'[]');return Array.isArray(a)?a.filter(x=>typeof x.productId==='string'&&Number.isInteger(x.planIndex)&&x.planIndex>=0&&Number.isInteger(x.quantity)&&x.quantity>0&&x.quantity<=20&&(!isToken(x)||x.planIndex===0&&x.quantity===1&&validToken(x.tokenCount))).slice(0,20).map(clean):[];}catch{return[];}};
+ const separateKey=id=>mainKey+'.separate.'+id, registryKey=mainKey+'.separate';
+ function separateKeys(){try{const rows=JSON.parse(cartStorage.getItem(registryKey)||'[]');return Array.isArray(rows)?rows.filter(x=>typeof x==='string'&&x.startsWith(separateKey(''))):[];}catch{return[];}}
+ function prepareSeparateOrder(id){
+  if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id||''))return mainKey;
+  const target=separateKey(id);
+  if(cartStorage.getItem(target)===null)cartStorage.setItem(target,JSON.stringify(read().filter(x=>!x.renewalSourceId&&!isToken(x))));
+  const keys=separateKeys();if(!keys.includes(target))cartStorage.setItem(registryKey,JSON.stringify([...keys.filter(x=>read(x).length),target]));
+  return target;
+ }
+ function useSeparateOrder(id){key=prepareSeparateOrder(id);}
+ const scopeFromURL=()=>['/sebet','/odenis'].includes(location.pathname)?new URLSearchParams(location.search).get('separateFrom'):null;
+ useSeparateOrder(scopeFromURL());
+ const otherDrafts=()=>new Set([mainKey,...separateKeys()].filter(k=>k!==key).flatMap(k=>read(k).flatMap(sources)));
  function save(items){const hadItems=read().length>0;cartStorage.setItem(key,JSON.stringify(items.map(clean)));try{
-  if(!items.length){cartStorage.removeItem('mirpanel.bell-cart-start');cartStorage.removeItem('mirpanel.bell-cart.v1');}
-  else if(!hadItems)cartStorage.setItem('mirpanel.bell-cart-start',String(Date.now()));
+  if(key===mainKey&&!items.length){cartStorage.removeItem('mirpanel.bell-cart-start');cartStorage.removeItem('mirpanel.bell-cart.v1');}
+  else if(key===mainKey&&!hadItems)cartStorage.setItem('mirpanel.bell-cart-start',String(Date.now()));
  }catch{}window.dispatchEvent(new Event('mirpanel:cart'));}
  const line=(id,idx)=>JSON.stringify([id,idx]);
  sessionStorage.removeItem('mirpanel.cart.details.v1');
  const draftPost=(path,body)=>fetch('/api/payments/shop/'+path,{method:'POST',credentials:'same-origin',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'}).then(async r=>{if(!r.ok)throw Error('Qaralama yenilənmədi.');return r.json();});
  const removedKey='mirpanel.cart.removed.v2';
  const removed=()=>{try{return JSON.parse(cartStorage.getItem(removedKey)||'[]');}catch{return[];}};
- function retire(ids,onRemoved){cartStorage.setItem(removedKey,JSON.stringify([...new Set([...removed(),...ids])].slice(-200)));const requests=[];for(let i=0;i<ids.length;i+=40)requests.push(draftPost('draft/remove',{ids:ids.slice(i,i+40)}));void Promise.all(requests).then(results=>{if(results.every(r=>r.removed===true))onRemoved?.();}).catch(()=>{});}
+ function retire(ids,onRemoved){const referenced=otherDrafts();ids=ids.filter(id=>!referenced.has(id));cartStorage.setItem(removedKey,JSON.stringify([...new Set([...removed(),...ids])].slice(-200)));const requests=[];for(let i=0;i<ids.length;i+=40)requests.push(draftPost('draft/remove',{ids:ids.slice(i,i+40)}));void Promise.all(requests).then(results=>{if(results.every(r=>r.removed===true))onRemoved?.();}).catch(()=>{});}
  function combine(a,x,matches=[]){
   if(isToken(x))return [...a.filter(n=>!isToken(n)),x];
   if(x.renewalSourceId)return [...a.filter(n=>n.renewalSourceId!==x.renewalSourceId&&!sources(n).includes(x.draftId)),{...x,quantity:1}];
@@ -28,7 +41,7 @@
   const first=peers[0],merged={...first,mergeKey:x.mergeKey,quantity,draftIds:[...new Set([...peers.flatMap(sources),...sources(x)])]};
   return a.flatMap(n=>n===first?[merged]:same(n)?[]:[n]);
  }
- const cart=Object.assign(previous||{},{apiVersion:9,draftReplacementVersion:1,read,checkout:read,
+ const cart=Object.assign(previous||{},{apiVersion:10,draftReplacementVersion:1,read,checkout:read,prepareSeparateOrder,useSeparateOrder,isSeparateOrder:()=>key!==mainKey,
  addToken(tokenCount,termsVersion){
   if(!validToken(tokenCount)||!termsVersion)throw Error('Token sayını və şərtləri təsdiqləyin.');
   if(read().some(x=>isToken(x)&&x.tokenCount===tokenCount&&x.termsVersion===termsVersion))return;
@@ -50,7 +63,7 @@
  // A legacy tab already owns the drawer, badge listeners and observer. Upgrade
  // its public API in place, retaining references and installing no second UI.
  if(previous){window.dispatchEvent(new Event('mirpanel:cart'));return;}
- async function restore(){const before=JSON.stringify(read()),epoch=priceEpoch;try{const r=await (window.MirpanelRecovery?.read||fetch)('/api/payments/shop/drafts',{credentials:'same-origin',cache:'no-store'});if(!r.ok)return;const d=await r.json();if(epoch!==priceEpoch||JSON.stringify(read())!==before)return;const gone=new Set(removed()),fresh=new Map((d.items||[]).map(x=>[x.draftId,x]));let a=[];for(const old of read())a=combine(a,clean({...old,...(fresh.get(old.draftId)?.renewalSourceId?fresh.get(old.draftId):{}),termsVersion:fresh.get(old.draftId)?.renewalSourceId?fresh.get(old.draftId).termsVersion:old.termsVersion||fresh.get(old.draftId)?.termsVersion,mergeKey:fresh.get(old.draftId)?.mergeKey||old.mergeKey}));for(const x of d.items||[])if(!gone.has(x.draftId)&&a.length<20)a=combine(a,clean(x));save(a);}catch{}}
+ async function restore(){if(key!==mainKey)return;const before=JSON.stringify(read()),epoch=priceEpoch;try{const r=await (window.MirpanelRecovery?.read||fetch)('/api/payments/shop/drafts',{credentials:'same-origin',cache:'no-store'});if(!r.ok)return;const d=await r.json();if(key!==mainKey||epoch!==priceEpoch||JSON.stringify(read())!==before)return;const gone=new Set([...removed(),...otherDrafts()]),fresh=new Map((d.items||[]).map(x=>[x.draftId,x]));let a=[];for(const old of read())a=combine(a,clean({...old,...(fresh.get(old.draftId)?.renewalSourceId?fresh.get(old.draftId):{}),termsVersion:fresh.get(old.draftId)?.renewalSourceId?fresh.get(old.draftId).termsVersion:old.termsVersion||fresh.get(old.draftId)?.termsVersion,mergeKey:fresh.get(old.draftId)?.mergeKey||old.mergeKey}));for(const x of d.items||[])if(!gone.has(x.draftId)&&a.length<20)a=combine(a,clean(x));save(a);}catch{}}
  const azMoney=c=>(c/100).toFixed(2).replace('.',',')+' ₼';
  function node(tag,value,cls){const n=document.createElement(tag);if(value!=null)n.textContent=value;if(cls)n.className=cls;return n;}
  function action(label,fn,cls){const b=node('button',label,cls);b.type='button';b.onclick=fn;return b;}
@@ -227,7 +240,7 @@
     else if(p.available!=null&&p.available<x.quantity)info.append(node('small',p.supplierStock&&p.supplierStock.count===null?'Bu paket seçilmiş sayda əlçatan deyil.':'Stokda '+p.available+' ədəd var.'));
     for(const field of p.renewalKind==='existing'?[]:p.maskedDetails||[])info.append(node('small',field.label+': '+(field.sensitive||/^[•*]+$/.test(field.value)?'Saxlanılıb':field.value)));
     if(x.draftId&&!x.renewalSourceId&&(p.termsMissing||p.fields?.length))info.append(action(p.termsMissing?'Şərtləri təsdiqlə':'Məlumatları redaktə et',()=>{
-     void (window.MirpanelRecovery?window.MirpanelRecovery.module('/community-assets/cart-entry.js?v=product-credentials-1'):import('/community-assets/cart-entry.js?v=product-credentials-1')).then(m=>m.editCartLine(x)).catch(e=>{notice.textContent=e.message;});
+     void (window.MirpanelRecovery?window.MirpanelRecovery.module('/community-assets/cart-entry.js?v=separate-checkout-20261211'):import('/community-assets/cart-entry.js?v=separate-checkout-20261211')).then(m=>m.editCartLine(x)).catch(e=>{notice.textContent=e.message;});
     }));
     const controls=node('div',null,'mir-cart-controls'),qty=node('div',null,'mir-cart-qty'),change=n=>{try{cart.set(x.productId,x.planIndex,n,undefined,undefined,x.lineId);}catch(e){notice.textContent=e.message;}};
     const minus=action('−',()=>change(x.quantity-1)),plus=action('+',()=>change(x.quantity+1)),del=action('',()=>change(0),'mir-cart-remove');del.innerHTML=trash;
@@ -309,7 +322,7 @@
   void import('/community-assets/token-ui.js?v=token-cart-1').then(m=>m.confirmTokenPurchase(read().find(isToken)?.tokenCount??50,true)).catch(()=>location.assign('/mehsul/mirpanel-token'));
  },true);
  window.addEventListener('mirpanel:cart',()=>{if(!drawer?.open)prefetch();});
- window.addEventListener('mirpanel:route-ready',()=>remember(read()));
+ window.addEventListener('mirpanel:route-ready',()=>{const previousKey=key;useSeparateOrder(scopeFromURL());if(key!==previousKey)window.dispatchEvent(new Event('mirpanel:cart'));remember(read());});
  let accountId;
  window.addEventListener('mirpanel:account',event=>{
   const nextId=event.detail?.user_id??event.detail?.id??null;

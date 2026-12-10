@@ -286,6 +286,35 @@ try{
   assert.equal(replacement.method,'card');assert.equal(issued,before+1);
   console.log('PASS legacy independent Birbank links: checkout observes the same attempt that blocks the Visa retry');
  }
+ {
+  const productId='explicit-separate-order';f.catalog.products.push({...f.catalog.products[0],id:productId});
+  const item={productId,planIndex:0,quantity:1},q=await shop.quote(req,[item],owner);
+  const payload={items:[{...item,termsVersion:q.items[0].termsVersion}],consentAccepted:true,expectedTotalCents:500};
+  const old=await shop.startProductPayment(req,owner,{...payload,epointMethod:'birbank',requestId:id()});
+  assert.equal((await shop.paymentSelection(req,owner,old.id,{observe:true})).canStartSeparate,true);
+  const started=issued;
+  await assert.rejects(shop.startProductPayment(req,owner,{...payload,epointMethod:'card',requestId:id(),previousPayment:old.id}),{code:'PAYMENT_PREVIOUS_PENDING'});
+  await assert.rejects(shop.startProductPayment({user:'b'},'b'.repeat(64),{...payload,epointMethod:'card',requestId:id(),separateFrom:old.id}),{status:404});
+  const separate={...payload,epointMethod:'card',separateFrom:old.id};
+  const parallel=await Promise.allSettled([shop.startProductPayment(req,owner,{...separate,requestId:id()}),shop.startProductPayment(req,owner,{...separate,requestId:id()})]);
+  const fresh=parallel.find(x=>x.status==='fulfilled').value;
+  assert.notEqual(old.id,fresh.id);assert.equal(fresh.method,'card');assert.equal(issued,started+1);
+  const retry=await shop.startProductPayment(req,owner,{...separate,requestId:id()});assert.equal(retry.id,fresh.id);
+  assert.equal((await shop.paymentSelection(req,owner,old.id,{observe:true})).id,old.id);
+  const observation=await shop.paymentSelection(req,owner,fresh.id,{observe:true});
+  assert.equal(observation.id,fresh.id);assert.equal(observation.separateFrom,old.id);
+  assert.equal(observation.status,'pending');assert.equal((await readEpointPayment(pool,'a',fresh.id,{env})).redirect,'https://epoint.az/test');
+  await assert.rejects(shop.startProductPayment(req,owner,{...separate,requestId:id(),previousPayment:old.id}),{status:409});
+  await assert.rejects(shop.startProductPayment(req,owner,{...separate,requestId:id(),epointMethod:'birbank',previousPayment:fresh.id}),{code:'PAYMENT_PREVIOUS_PENDING'});
+  await assert.rejects(shop.checkout(req,owner,{...payload,mode:'wallet',separateFrom:old.id,requestId:id()}),{code:'PAYMENT_PREVIOUS_PENDING'});
+  const beforeSettlement=await countOrders();
+  for(const ref of [old.id,fresh.id,old.id,fresh.id])await acceptEpointResult(pool,bankCallback(ref,'success','000'),{env,send});
+  const results=await Promise.all([shop.paymentSelection(req,owner,old.id,{observe:true}),shop.paymentSelection(req,owner,fresh.id,{observe:true})]);
+  assert.deepEqual(results.map(x=>[x.id,x.status]),[[old.id,'success'],[fresh.id,'success']]);
+  const again=await shop.startProductPayment(req,owner,{...separate,requestId:id()});assert.equal(again.id,fresh.id);
+  assert.equal(await countOrders(),beforeSettlement);assert.equal(issued,started+1);
+  console.log('PASS separate purchase: original stays independent, two tabs open one Visa, and delayed success settles each order once');
+ }
  const productId='signed-birbank-success';f.catalog.products.push({...f.catalog.products[0],id:productId});
  const line={productId,planIndex:0,quantity:1},q=await shop.quote(req,[line],owner);
  const purchase={items:[{...line,termsVersion:q.items[0].termsVersion}],consentAccepted:true,expectedTotalCents:500};

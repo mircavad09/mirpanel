@@ -46,7 +46,7 @@ export async function handleShop({req,res,url,shop,browserOrders,security,readBo
  else if(path==='/draft/remove'&&post)value=await shop.removeDrafts(req,owner,(await readBody(req,4000)).ids);
  else if(path==='/token-status'&&req.method==='GET')value=await shop.tokenStatus(req,url.searchParams.get('requestId'));
  else if(path==='/gift-status'&&req.method==='GET')value=await shop.giftStatus(req,url.searchParams.get('requestId'));
- else if(path==='/checkout'&&post)value=await shop.checkout(req,owner,await readBody(req,40000));
+ else if(path==='/checkout'&&post){const b=await readBody(req,40000);if(b.separateFrom!=null&&b.mode!=='wallet')throw Object.assign(Error('Ayrıca sifariş üçün ödəniş üsulunu seçin.'),{status:400});value=await shop.checkout(req,owner,b);}
  else if(path==='/epoint'&&post){
   const started=performance.now(),timings=[];
   try{value=await shop.startProductPayment(req,owner,await readBody(req,40000),{onTiming:(key,ms)=>timings.push(key+';dur='+ms.toFixed(1))});}

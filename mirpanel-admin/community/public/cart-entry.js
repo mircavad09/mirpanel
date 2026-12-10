@@ -77,7 +77,7 @@ export async function startCartEntry(product,plan,{editLine=null,loadingDialog=n
  const reveal=()=>{if(!dialog.open)dialog.showModal();document.body.classList.add('orderConfirmationActive');};
  if(loadingDialog)reveal();
  const before=e=>{if(dialog.open||working){e.preventDefault();error.textContent='Məlumatları tamamlayın və ya pəncərəni bağlayın.';}else cleanup();};window.addEventListener('mirpanel:before-navigate',before,{signal:life.signal});
- let working=false,activeQuote=null,values={...(initialValues||{})},draftId=editLine?.draftId||crypto.randomUUID();
+ let working=false,activeQuote=null,values={...(initialValues||{})},draftId=editLine?.draftId&&!window.MirpanelCart?.isSeparateOrder?.()?editLine.draftId:crypto.randomUUID();
  const recoverable=!editLine&&!renewal&&!renewalSource;
  const draftPath='/draft?recoverable=1';
  let pendingDraft=null,lockedDraftFields=[];
@@ -122,7 +122,7 @@ export async function startCartEntry(product,plan,{editLine=null,loadingDialog=n
  async function commit(v){
   if(working)return;working=true;error.textContent='';const enabled=[...body.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled)')];enabled.forEach(control=>control.disabled=true);
   let ready;
-  try{ready=await ensureCart();if(life.signal.aborted)return;if(editLine?.missingDraft&&ready.draftReplacementVersion!==1)throw Error('Səbət yenilənib. Səhifəni yeniləyib yenidən cəhd edin; səbətiniz saxlanılıb.');const saved=await saveDraft({id:draftId,productId:product.id,planIndex:index,values:v,termsVersion:activeQuote.termsVersion,...(renewalSource?{renewalKind:'existing',renewalId:renewalSource.id,renewalExpiresOn:renewalSource.expiresOn}:renewal?{renewalId:renewal.id,renewalExpiresOn:renewal.expiresOn}:{})});if(life.signal.aborted)return;ready.commitDraft({...saved,termsVersion:saved.termsVersion||activeQuote.termsVersion},{productId:product.id,planIndex:index,quantity:editLine?.quantity||1,...(renewalSource?{renewalSourceId:renewalSource.id,renewalExpiresOn:renewalSource.expiresOn}:{}),...(editLine?.missingDraft?{replaceLineId:editLine.lineId||editLine.draftId}:{}),edit:!!editLine||!!renewal&&ready.read().some(x=>x.draftId===saved.draftId)});}
+  try{ready=await ensureCart();if(life.signal.aborted)return;if(editLine?.missingDraft&&ready.draftReplacementVersion!==1)throw Error('Səbət yenilənib. Səhifəni yeniləyib yenidən cəhd edin; səbətiniz saxlanılıb.');const saved=await saveDraft({id:draftId,productId:product.id,planIndex:index,values:v,termsVersion:activeQuote.termsVersion,...(renewalSource?{renewalKind:'existing',renewalId:renewalSource.id,renewalExpiresOn:renewalSource.expiresOn}:renewal?{renewalId:renewal.id,renewalExpiresOn:renewal.expiresOn}:{})});if(life.signal.aborted)return;ready.commitDraft({...saved,termsVersion:saved.termsVersion||activeQuote.termsVersion},{productId:product.id,planIndex:index,quantity:editLine?.quantity||1,...(renewalSource?{renewalSourceId:renewalSource.id,renewalExpiresOn:renewalSource.expiresOn}:{}),...(editLine&&draftId!==editLine.draftId?{replaceLineId:editLine.lineId||editLine.draftId}:{}),edit:!!editLine||!!renewal&&ready.read().some(x=>x.draftId===saved.draftId)});}
   catch(e){if(!life.signal.aborted){
    if(e.code==='CART_TERMS_CHANGED'||(e.status===409&&e.message==='Paketin şərtləri dəyişib. Yenidən təsdiqləyin.')){
     lockedDraftFields=[];values=v;activeQuote=null;working=false;await loadTerms(null,true);return;

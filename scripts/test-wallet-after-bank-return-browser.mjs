@@ -45,6 +45,7 @@ const server=http.createServer(async(req,res)=>{
  }
  if(p==='/api/payments/epoint/checkout')return json({method:'card',purpose:'purchase',cents:549,status:'pending',redirect:'https://epoint.az/test-isolated-bank'});
  if(p==='/api/payments/shop/epoint'&&body){assert.equal(body.expectedTotalCents,quote.totalCents);starts++;assert.equal(body.epointMethod,method);
+  if(body.separateFrom){assert.equal(body.separateFrom,ref);assert.equal(body.previousPayment,undefined);return json({id:restarted,method:body.epointMethod,paymentUrl:'/odenis/epoint/odeme?ref='+restarted});}
   if(delayOpen)await new Promise(r=>setTimeout(r,900));
   if(!body.previousPayment)previousMethod=body.epointMethod;
   if(opening==='declined'){opening='ready';state='not-issued';return json({code:'PAYMENT_OPENING_DECLINED',paymentRef:ref},409);}
@@ -63,7 +64,7 @@ const server=http.createServer(async(req,res)=>{
   if(state==='offline')return json({error:'Isolated provider unavailable'},503);
   if(state==='success')return json({id:ref,status:'success',items:[item]});
   const failed=['failed','cancelled','not-issued'].includes(state);
-  return json({id:ref,status:failed?'failed':'pending',cancelled:state==='cancelled',openingFailed:state==='not-issued',canResume:state!=='missing-link'&&method==='card',attemptAbandoned:method!=='card',orderCode:'SINAQ',attemptClosed:failed,canSwitch:failed,method,items:[item],quote:failed?quote:null,consentAccepted:true,checkoutConsentVersion});
+  return json({id:ref,status:failed?'failed':'pending',cancelled:state==='cancelled',openingFailed:state==='not-issued',canResume:state!=='missing-link'&&method==='card',attemptAbandoned:method!=='card',orderCode:'SINAQ',attemptClosed:failed,canSwitch:failed,canStartSeparate:!failed,method,items:[item],quote:failed?quote:null,consentAccepted:true,checkoutConsentVersion});
  }
  if(p==='/api/payments/shop/checkout'){
   if(!body)return json(order(url.searchParams.get('id'),'epoint'));
@@ -121,7 +122,7 @@ try {
     const set=window.setTimeout;window.setTimeout=(fn,ms,...args)=>set(fn,ms===15000?3000:ms,...args);
     const now=Date.now,started=now();Date.now=()=>started+(now()-started)*5;
    },device);
-   const page=await ctx.newPage(),other=await ctx.newPage(),go=page.locator('.checkout-final-submit'),check=page.getByRole('button',{name:'Vəziyyəti yoxla',exact:true}),pending=page.getByText(/^Bankın yekun cavabı gözlənilir. Başqa ödəniş üsulu/);
+   const page=await ctx.newPage(),other=await ctx.newPage(),go=page.locator('.checkout-final-submit'),check=page.getByRole('button',{name:'Vəziyyəti yoxla',exact:true}),pending=page.getByText(/^Bankın yekun cavabı gözlənilir/);
    delayQuote=true;const start=Date.now();await page.goto(origin+'/odenis',{waitUntil:'domcontentloaded'});
    await page.locator('#mirpanel-order-summary').waitFor({timeout:2000});await page.getByText('Məbləğ və stok yoxlanılır…',{exact:true}).waitFor({timeout:2000});
    await page.locator('.checkout-choices input[value="birbank"]').waitFor({state:'attached',timeout:2000});
@@ -189,7 +190,36 @@ try {
    await page.locator('.shop-result').waitFor();assert.equal(debits,beforeVisaDebit+1);
    console.log('PASS '+engine.name()+' '+width+' Visa 2.99/3.60: bank cancellation verified automatically, consent/cart preserved, one wallet submission');
    item.unitCents=quote.totalCents=549;quote.balanceCents=600;
+   const cartTab=await ctx.newPage();
+   await cartTab.goto(origin+'/sebet');
+   await cartTab.evaluate(async ({item,ref})=>{
+    localStorage.setItem('mirpanel.cart.v1',JSON.stringify([item]));
+    await import('/cart-store.js');
+    window.MirpanelCart.useSeparateOrder(ref);
+    if(window.MirpanelCart.read().length!==1)throw Error('separate basket was not copied');
+    window.MirpanelCart.clearPaid();
+    if(window.MirpanelCart.read().length)throw Error('paid separate basket was not cleared');
+    window.MirpanelCart.useSeparateOrder(null);
+    if(window.MirpanelCart.read().length!==1)throw Error('main basket was cleared by a separate payment');
+    localStorage.removeItem('mirpanel.cart.v1');
+   },{item,ref});
+   await cartTab.close();
    const beforeMethods=debits;
+   {
+    method='card';state='pending';
+    await page.goto(origin+'/sebet?paymentReturn='+ref);
+    const newOrder=page.getByRole('link',{name:'Ayrıca yeni sifariş başlat'});
+    await newOrder.waitFor();assert.equal(await go.isEnabled(),false);
+    await page.locator('.checkout-consent input').check();
+    await newOrder.click();await page.waitForURL(url=>url.searchParams.get('separateFrom')===ref);
+    await page.locator('input[value="card"]').check();
+    const consent=page.locator('.checkout-consent input');assert.equal(await consent.isChecked(),false);await consent.check();
+    const before=starts;externalBack=true;await go.evaluate(btn=>{btn.click();btn.click();});
+    await page.waitForURL(bankOrigin+'/test-isolated-back?method=card');
+    await page.getByRole('textbox',{name:'Sınaq kartı'}).waitFor();
+    assert.equal(starts,before+1);externalBack=false;
+    console.log('PASS '+device+' separate cart opens a real fixture card form while the old Birbank status remains pending');
+   }
    for(const selected of deviceMethods){
     method=selected;state='pending';
     twoBirbankAttempts=selected==='birbank';
@@ -246,7 +276,7 @@ try {
     }
     assert.equal(await go.isVisible(),true);assert.equal(await go.isEnabled(),false);assert.equal(await check.count(),0);assert.equal(await page.getByText(/Sifariş №SINAQ/).count(),0);
     const beforeReload=checks;await page.reload();await pending.waitFor();await page.waitForFunction(()=>document.querySelector('.checkout-final-submit'));assert.ok(checks>beforeReload,'reload asks server to check now');
-    await other.goto(origin+'/odenis?paymentReturn='+ref);await other.getByText(/^Bankın yekun cavabı gözlənilir. Başqa ödəniş üsulu/).waitFor();
+    await other.goto(origin+'/odenis?paymentReturn='+ref);await other.getByText(/^Bankın yekun cavabı gözlənilir/).waitFor();
     assert.equal(await other.locator('.checkout-final-submit').isEnabled(),false);
     state='offline';await page.getByText(/bankdan cavab alınmadı/i).waitFor();assert.equal(await go.isEnabled(),false);
     state='success';await other.getByRole('heading',{name:/Ödənişiniz uğurla tamamlandı/}).waitFor();
