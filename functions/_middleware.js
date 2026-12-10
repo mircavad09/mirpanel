@@ -288,7 +288,7 @@ function injectMeta(html, route, product) {
 
 function storefrontViewHTML(html){
   const script='<script charset="utf-8" src="/storefront-view.js?v=tab-1"></script>';
-  html=html.replace(/(profile-entry\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=expired-netflix-purchase-1');
+  html=html.replace(/(profile-entry\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=netflix-repurchase-status-2');
   html=html.replace(/((?:cart-store|cart-ready)\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=storefront-view-1');
   html=html.replace(/(shop-ui\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=balance-device-1');
   html=html.replace(/(page-navigation\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=balance-device-1');

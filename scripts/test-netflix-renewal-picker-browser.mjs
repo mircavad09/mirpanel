@@ -14,6 +14,7 @@ process.env.MIRPANEL_CART_V2_TEST='1';
 const config={allowLegacyRenewalCheckout:false,encryptionKey:randomBytes(32).toString('base64'),tokenSecret:randomBytes(32).toString('base64')};
 const f=await shopFixture({paymentConfig:config}),{pool,shop,id,catalog,db}=f,security=createPaymentSecurity(config);
 const account={user:'a'},owner='a'.repeat(64),product='netflix',sourceDates=[],attempts=[];
+let expiredBankResult='pending';
 const expiredCases=[{id:'expired-new',productId:product,title:'Netflix Şəxsi',plan:'1 aylıq',expired:true,days:0,expiresOn:'2026-12-09',renewalCents:599,renewUrl:'/mehsul/netflix-sexsi'},
  {id:'expired-pending',productId:product,title:'Netflix Şəxsi',plan:'1 aylıq',expired:true,days:0,expiresOn:'2026-12-09',renewalCents:599,renewalStatus:'renewal_waiting',openRenewal:{paid:true,orderCode:'12345'}}];
 let server,checkoutCalls=0,origin;
@@ -35,7 +36,11 @@ try {
   const u=new URL(req.url,'http://fixture'),p=u.pathname,json=d=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(d));};
   try {
    let b;if(req.method==='POST'){let raw='';for await(const z of req)raw+=z;b=JSON.parse(raw||'{}');}
-   if(p==='/api/payments/shop/subscriptions'){const data=await shop.subscriptions(account);return json({...data,subscriptions:[...data.subscriptions,...expiredCases]});}
+   if(p==='/api/payments/shop/subscriptions'){
+    const data=await shop.subscriptions(account);
+    const first=expiredCases[0],state=expiredBankResult==='pending'?{renewalStatus:'pending',expiredRenewalPaymentId:first.id,appleRenewalPayment:{state:'pending'}}:{renewalStatus:'failed',appleRenewalPayment:{state:'retry'}};
+    return json({...data,subscriptions:[...data.subscriptions,{...first,...state},expiredCases[1]]});
+   }
    if(p==='/api/payments/shop/renewal'){
     attempts.push({action:b.action,id:b.sourceId,fields:!!b.roomChanges});
     if(b.action==='cart-select')assert.equal(b.roomChanges.roomCode,'0012');
@@ -96,9 +101,27 @@ try {
    assert.equal(await pendingRow.getByRole('link',{name:'Yenidən al'}).count(),0);
    await pendingRow.getByRole('button',{name:'Müraciətə bax'}).waitFor();
    const attemptCount=attempts.length,paidCount=checkoutCalls;
-   await expiredRow.getByRole('link',{name:'Yenidən al',exact:true}).click();
+   await expiredRow.getByText('Əvvəlki ödəniş avtomatik yoxlanılır.').waitFor();
+   assert.equal(await expiredRow.getByRole('button',{name:'Vəziyyəti yoxla'}).count(),0);
+   assert.equal(await expiredRow.getByRole('link',{name:'Yenidən al'}).count(),0);
+   expiredBankResult='failed';
+   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+   const buyAgain=expiredRow.getByRole('link',{name:'Yenidən al',exact:true});
+   await buyAgain.waitFor();
+   assert.equal(await expiredRow.getByText('Ödənişin nəticəsi bankdan gözlənilir').count(),0);
+   assert.equal(await expiredRow.getByText('Əvvəlki ödəniş avtomatik yoxlanılır.').count(),0);
+   expiredBankResult='pending';
+   await buyAgain.click();
+   await expiredRow.locator('.subs-renew-status').waitFor();
+   assert.match(page.url(),/profil/);
+   expiredBankResult='failed';
+   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+   await buyAgain.waitFor();
+   await photo('expired-netflix-repurchase',expiredRow);
+   await buyAgain.click();
    const chooser=page.getByRole('dialog',{name:'Netflix Şəxsi · Paket seç'});
    await chooser.getByRole('button',{name:/^1 aylıq/}).click();
+   expiredBankResult='pending';
    const newDrawer=page.locator('.mir-cart-drawer');
    await newDrawer.waitFor().catch(async e=>{throw Error(e.message+'\n'+await page.locator('body').innerText());});
    assert.equal(await page.locator('dialog.cart-entry[open]').count(),0);

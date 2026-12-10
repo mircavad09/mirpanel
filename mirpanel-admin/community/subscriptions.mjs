@@ -88,15 +88,15 @@ async function readBases(pool,users,source=null,today=bakuDate(),history=false){
   order by g.created_at desc
  `,[users,entries.map(x=>x.id)])).rows;
  const netflixSources=new Set(entries.filter(x=>x.productId==='netflix').map(x=>x.userId+':'+x.id));
- const apple=events.filter(e=>e.method==='apple-pay'&&e.state==='submitted'&&netflixSources.has(e.user_id+':'+e.source_id));
- if(apple.length){
+ const bankRenewals=events.filter(e=>e.method&&e.state==='submitted'&&netflixSources.has(e.user_id+':'+e.source_id));
+ if(bankRenewals.length){
   const {rows}=await pool.query(`select p.id purchase_id,p.user_id,p.paid_at bank_paid_at,
    q.id bank_request_id,q.state bank_state,q.result_status bank_result,q.candidate_transaction bank_transaction
    from mirpanel_community.epoint_purchases p left join mirpanel_community.epoint_checkout_requests q
    on q.id=p.id and q.user_id=p.user_id and q.purpose='purchase'
-   where p.id=any($1::uuid[]) and p.user_id=any($2::text[])`,[[...new Set(apple.map(e=>e.checkout_id))],users]);
+   where p.id=any($1::uuid[]) and p.user_id=any($2::text[])`,[[...new Set(bankRenewals.map(e=>e.checkout_id))],users]);
   const evidence=new Map(rows.map(x=>[x.user_id+':'+x.purchase_id,x]));
-  for(const e of apple)Object.assign(e,evidence.get(e.user_id+':'+e.checkout_id));
+  for(const e of bankRenewals)Object.assign(e,evidence.get(e.user_id+':'+e.checkout_id));
  }
  const purchases=(await pool.query(`select l.snapshot->>'previousSubscriptionId' source_id,g.state,g.expires_at,o.status,o.payment_confirmed,
   exists(select 1 from mirpanel_community.customer_order_deliveries d where d.order_id=o.id) delivered
@@ -116,14 +116,19 @@ async function readBases(pool,users,source=null,today=bakuDate(),history=false){
    if(applied.plan){entry.plan=applied.plan.planName??entry.plan;entry.planKey=applied.plan.sourcePlanKey??null;entry.lastPurchaseCents=savedUnitCents(applied.plan);}
   }
   const current=attempts.filter(e=>e.base_expires_on===entry.expiresOn&&!e.expires_on);
-  const recovery=e=>netflixAppleRenewal(entry.productId,e);
-  const pending=current.find(e=>recovery(e)?recovery(e)!=='retry':e.state==='reserved'&&Date.parse(e.expires_at)>Date.now()||e.state==='submitted'&&!['cancelled','rejected','expired'].includes(e.status));
+  const expired=!!entry.expiresOn&&entry.expiresOn<today||!!entry.expiresAt&&Date.parse(entry.expiresAt)<=Date.now();
+  const recovery=e=>netflixAppleRenewal(entry.productId,e,{expired});
+  const pending=(expired&&current.find(e=>recovery(e)==='paid'))||current.find(e=>recovery(e)?recovery(e)!=='retry':e.state==='reserved'&&Date.parse(e.expires_at)>Date.now()||e.state==='submitted'&&!['cancelled','rejected','expired'].includes(e.status));
   const failed=current.find(e=>['cancelled','rejected','expired'].includes(e.status)||e.state==='cancelled'||e.state==='expired'||e.state==='reserved'&&Date.parse(e.expires_at)<=Date.now());
   const settled=pending&&(recovery(pending)?recovery(pending)==='paid':pending.payment_confirmed||['approved','completed'].includes(pending.status));
-  const latestApple=pending?recovery(pending)&&pending:current.find(e=>recovery(e)==='retry');
-  if(latestApple)entry.appleRenewalPayment={id:latestApple.checkout_id,state:recovery(latestApple)};
+  const latestBank=pending?recovery(pending)&&pending:current.find(e=>recovery(e)==='retry');
+  if(latestBank){
+   const state=recovery(latestBank);
+   if(latestBank.method==='apple-pay')entry.appleRenewalPayment={id:latestBank.checkout_id,state};
+   if(expired&&state==='pending')entry.expiredRenewalPaymentId=latestBank.checkout_id;
+  }
   if(pending)entry.openRenewal={id:pending.checkout_id,orderCode:pending.order_code,paid:!!settled};
-  entry.renewalStatus=pending?(pending.state==='reserved'?'reserved':settled?entry.expiresAt&&Date.parse(entry.expiresAt)<=Date.now()?'preparing':'renewal_waiting':'pending'):history&&applied&&applied.plan?.renewalKind!=='existing'?'renewed':failed||latestApple?'failed':null;
+  entry.renewalStatus=pending?(pending.state==='reserved'?'reserved':settled?entry.expiresAt&&Date.parse(entry.expiresAt)<=Date.now()?'preparing':'renewal_waiting':'pending'):history&&applied&&applied.plan?.renewalKind!=='existing'?'renewed':failed||latestBank?'failed':null;
   const purchase=purchases.find(p=>p.source_id===entry.id&&(p.state==='reserved'&&Date.parse(p.expires_at)>Date.now()||p.state==='submitted'&&!['cancelled','rejected','expired'].includes(p.status)));if(purchase&&!pending)entry.renewalStatus=purchase.delivered?'renewed':purchase.payment_confirmed?'preparing':purchase.state==='reserved'?'reserved':'pending';
   entry.days=entry.expiresOn?dayDiff(today,entry.expiresOn):null;
   entry.progress=entry.startsOn&&entry.days!==null?Math.min(100,Math.max(0,(entry.days+1)*100/Math.max(1,dayDiff(entry.startsOn,entry.expiresOn)+1))):null;

@@ -12,7 +12,7 @@ export const urgency=days=>days>=11?'green':days>=8?'orange':days>=4?'amber':'re
 const azMoney=cents=>(cents/100).toFixed(2).replace('.',',')+' ₼';
 const knownPrice=cents=>Number.isSafeInteger(cents)&&cents>=0;
 const expired=row=>row.expired===true||Number.isInteger(row.days)&&row.days<0;
-const pendingRenewal=row=>!!row.openRenewal||row.renewalBlocked||['reserved','pending','preparing','renewal_waiting'].includes(row.renewalStatus)||['pending','paid'].includes(row.appleRenewalPayment?.state);
+const pendingRenewal=row=>!!row.openRenewal||row.renewalBlocked||['reserved','pending','preparing','renewal_waiting','renewed'].includes(row.renewalStatus)||['pending','paid'].includes(row.appleRenewalPayment?.state);
 const expiredNetflix=row=>row.productId==='netflix'&&expired(row);
 const dayLabel=days=>days===0?'Bu gün bitir':Math.max(0,days)+' gün qaldı';
 export function summarize(rows){
@@ -45,11 +45,11 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
   try{const url=new URL(row.image,location.origin);if(row.image&&['https:','http:'].includes(url.protocol)){const img=el('img',{src:url.href,alt:'',loading:'lazy'});img.onerror=()=>img.remove();photo.append(img);}}catch{}
   const known=Number.isInteger(row.days),endingSoon=known&&row.days>=1&&row.days<=7;
   const ended=expired(row),newPurchase=expiredNetflix(row)&&!pendingRenewal(row),blocked=row.renewalBlocked||['reserved','pending','preparing','renewal_waiting','renewed'].includes(row.renewalStatus);
-  const apple=!readOnly&&row.productId==='netflix'&&!row.renewalBlocked?row.appleRenewalPayment:null;
+  const apple=!expiredNetflix(row)&&!readOnly&&row.productId==='netflix'&&!row.renewalBlocked?row.appleRenewalPayment:null;
   const remaining=el('strong',{class:'subs-days','data-tone':ended?'expired':known?urgency(row.days):'unknown'},ended?'Bitdi':known?dayLabel(row.days):'Müddət məlum deyil');
   if(ended)remaining.prepend(icon('calendar'));
   const time=row.expiresOn?el('time',{datetime:row.expiresOn,title:'Bakı vaxtı'},row.expiresOn.split('-').reverse().join('.')):null;
-  const rowStatus=apple?.state==='pending'?'Ödənişin nəticəsi bankdan gözlənilir':row.renewalMessage||{reserved:'Ödəniş gözlənilir',pending:'Ödəniş yoxlanılır',renewal_waiting:'Yenilənəcək',preparing:'Hazırlanır',renewed:'Yenilənib — yeni alış tarixçədə saxlanılıb',failed:'Son yeniləmə tamamlanmadı'}[row.renewalStatus];
+  const rowStatus=newPurchase?null:expiredNetflix(row)&&row.expiredRenewalPaymentId?'Əvvəlki ödəniş avtomatik yoxlanılır.':apple?.state==='pending'?'Ödənişin nəticəsi bankdan gözlənilir':row.renewalMessage||{reserved:'Ödəniş gözlənilir',pending:'Ödəniş yoxlanılır',renewal_waiting:'Yenilənəcək',preparing:'Hazırlanır',renewed:'Yenilənib — yeni alış tarixçədə saxlanılıb',failed:'Son yeniləmə tamamlanmadı'}[row.renewalStatus];
   const expiry=time?el('span',{class:'subs-expiry'},ended?'Bitdi: ':'Bitir: ',time):null;
   const item=el('article',{class:'subs-card','data-subscription-id':row.id,tabindex:'-1','data-expired':String(ended),'data-ending-soon':endingSoon?'true':undefined},
    el('div',{class:'subs-card-head'},photo,el('div',{class:'subs-product'},el('h2',{},row.title),el('p',{},el('span',{class:'subs-plan'},row.plan),expiry)),remaining));
@@ -58,7 +58,23 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
   if(apple?.state==='paid'&&row.renewalStatus!=='renewal_waiting')expiry?.append(el('strong',{class:'subs-renew-status'},' · Yenilənəcək'));
   if(rowStatus&&row.renewalStatus!=='renewal_waiting')item.append(el('p',{class:'subs-renew-status'},rowStatus));
   if(newPurchase){
-   if(!readOnly)item.append(el('div',{class:'subs-actions'},el('a',{class:'subs-renew',href:repurchase(row)},icon('refresh'),'Yenidən al')));
+   if(!readOnly){
+    const purchase=el('a',{class:'subs-renew',href:repurchase(row)},icon('refresh'),'Yenidən al');
+    purchase.onclick=async event=>{
+     event.preventDefault();
+     if(purchase.hasAttribute('aria-busy'))return;
+     purchase.setAttribute('aria-busy','true');
+     try{
+      const result=await api('/api/payments/shop/subscriptions');if(!alive())return;validate(result);
+      const latest=result.subscriptions.find(x=>x.id===row.id);
+      if(latest&&expiredNetflix(latest)&&!pendingRenewal(latest)){location.assign(repurchase(latest));return;}
+      if(latest?.openRenewal?.paid){picker(latest);return;}
+      render(result.subscriptions,result.renewals);lastData=JSON.stringify(result);
+     }catch{if(alive())notice.textContent='Əvvəlki ödənişin vəziyyəti yoxlanmadı. Yenidən cəhd edin.';}
+     finally{purchase.removeAttribute('aria-busy');}
+    };
+    item.append(el('div',{class:'subs-actions'},purchase));
+   }
   }else if(apple&&['retry','pending'].includes(apple.state)){
    const retry=apple.state==='retry',action=button(retry?'Yenidən ödə':'Vəziyyəti yoxla',async()=>{
     if(retry){location.assign('/odenis?paymentReturn='+encodeURIComponent(apple.id));return;}
@@ -67,7 +83,7 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
     catch{await load(true);if(alive())notice.textContent='Bank nəticəsini yoxlamaq mümkün olmadı. Bir az sonra yenidən yoxlayın.';}
     finally{checkingApple=false;action.disabled=false;}
    });action.className='subs-renew';action.prepend(icon('refresh'));item.append(el('div',{class:'subs-actions'},action));
-  }else if(known||row.renewUrl||row.openRenewal?.paid){
+  }else if((!expiredNetflix(row)||row.openRenewal?.paid)&&(known||row.renewUrl||row.openRenewal?.paid)){
    const locked=blocked||expiredNetflix(row)&&pendingRenewal(row);
    const available=row.renewUrl||row.options?.some(o=>o.canRenew),renew=button(row.openRenewal?.paid?'Müraciətə bax':locked?'Yenilənmə qeydə alınıb':'Yenilə',()=>{if(row.openRenewal?.paid){location.href=((window.MirpanelPreview||window.MirpanelManagement)?location.pathname:'/profil')+'?tab=sifarislerim&order='+encodeURIComponent(row.openRenewal.orderCode);return;}if(!locked&&(!readOnly||window.MirpanelPreview||window.MirpanelManagement)&&available)picker(row);});if((!available||locked)&&!row.openRenewal?.paid)renew.disabled=true;if(readOnly&&!window.MirpanelPreview&&!window.MirpanelManagement)renew.setAttribute('data-view-disabled','');renew.prepend(icon('refresh'));renew.className='subs-renew';
    if(row.days<=6)renew.dataset.urgent='true';
@@ -78,13 +94,14 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
   return item;
  }
  function render(rows,renewals=[]){
-  applePending=!readOnly&&rows.some(x=>x.productId==='netflix'&&x.appleRenewalPayment?.state==='pending'&&!x.renewalBlocked);
+  applePending=!readOnly&&rows.some(x=>x.expiredRenewalPaymentId||x.productId==='netflix'&&x.appleRenewalPayment?.state==='pending'&&!x.renewalBlocked);
   const x=summarize(rows);
   count.hidden=false;const endedCount=rows.filter(expired).length;count.textContent=x.active+' aktiv'+(endedCount?' · '+endedCount+' bitmiş':'');
   const list=el('div',{class:'subs-list'}),endList=el('div',{class:'subs-list'}),filterStatus=el('p',{class:'subs-filter-status',role:'status'});
   const endedGroup=el('details',{class:'subs-panel subs-ended','data-expired-group':''},el('summary',{},'Bitənlər · '+endedCount),endList);
   const target=new URLSearchParams(location.search).get('subscription');
-  if(rows.some(x=>expired(x)&&x.id===target))endedGroup.open=true;
+  const previousGroup=body.querySelector('[data-expired-group]');
+  endedGroup.open=previousGroup?previousGroup.open:rows.some(x=>expired(x)&&x.id===target);
   const toggle=button('Balansı hazırla',()=>{soonOnly=!soonOnly;showRows();});toggle.className='subs-balance';
   function showRows(){
    toggle.setAttribute('aria-pressed',String(soonOnly));

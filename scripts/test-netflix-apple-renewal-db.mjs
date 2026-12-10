@@ -47,7 +47,26 @@ try{
  await assert.rejects(attempt(),e=>e.code==='PAYMENT_PREVIOUS_PENDING');
  outage=true;await assert.rejects(attempt(),e=>e.code==='PAYMENT_PREVIOUS_PENDING');outage=false;
  assert.equal(launches,1);
- results.set(ongoing.id,'error');await settle(ongoing.id);
+ const past=shiftCalendarDays(bakuDate(),-1);
+ async function moveExpiry(date){
+  await pool.query('update payment_orders set service_expires_on=$2 where id=$1',[origin.orderId,date]);
+  await pool.query('update subscription_renewals set base_expires_on=$2 where source_id=$1',[source,date]);
+ }
+ async function checkDue(ref){await pool.query('update epoint_checkout_requests set next_check_at=now() where id=$1',[ref]);}
+ await moveExpiry(past);
+ await checkDue(ongoing.id);
+ outage=true;
+ assert.equal((await subscription(source)).expiredRenewalPaymentId,ongoing.id);
+ outage=false;
+ results.set(ongoing.id,'canceled');
+ await checkDue(ongoing.id);
+ const beforeChecks=bankCalls;
+ const afterCancel=await Promise.all([subscription(source),subscription(source)]);
+ assert.equal(bankCalls,beforeChecks+1);
+ const cancelled=afterCancel.find(row=>row.renewalStatus==='failed');
+ assert(cancelled?.expired);assert.equal(cancelled.openRenewal,undefined);
+ assert.equal((await subscription(source)).expiredRenewalPaymentId,undefined);
+ await moveExpiry(expiresOn);
  assert.equal((await subscription(source)).appleRenewalPayment.state,'retry');
  const selection=await shop.paymentSelection(req,owner,ongoing.id,{force:true});
  assert.equal(selection.status,'failed');assert.equal(selection.quote.balanceCents,0);
@@ -55,7 +74,11 @@ try{
  const parallel=await Promise.allSettled([attempt(),attempt()]);const replacement=parallel.find(r=>r.status==='fulfilled')?.value;
  assert(replacement);assert.equal(launches,2);
  assert.equal((await pool.query('select count(*)::int n from epoint_checkout_requests where previous_attempt=$1',[ongoing.id])).rows[0].n,1);
- results.set(replacement.id,'success');await settle(replacement.id);await settle(replacement.id);
+ await moveExpiry(past);
+ results.set(replacement.id,'success');await checkDue(replacement.id);
+ const paidExpired=await subscription(source);
+ assert.equal(paidExpired.openRenewal.paid,true);assert.equal(paidExpired.expiredRenewalPaymentId,undefined);
+ await settle(replacement.id);await moveExpiry(expiresOn);
  const after=await subscription(source);assert.equal(after.renewalStatus,'renewal_waiting');assert.equal(after.expiresOn,expiresOn);assert.equal(after.openRenewal.paid,true);
  assert.equal((await pool.query('select count(*)::int n from subscription_renewals r join payment_orders o on o.id=r.order_id where r.source_id=$1 and o.payment_confirmed',[source])).rows[0].n,1);
  assert.equal((await pool.query('select cents::int from wallet_accounts where user_id=$1',['a'])).rows[0].cents,0);

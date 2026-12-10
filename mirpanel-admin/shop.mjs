@@ -268,7 +268,15 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
  async subscriptions(req){
   const {pool,user}=await account(req,{verified:false});if(!user)throw fail(401,'Hesabınıza daxil olun.');await ensureScheduledRenewals(pool);
   const sources=await subscriptionSources(catalog,snapshot);
-  const result=await customerSubscriptions(pool,user,catalog,snapshot,sources),data=sources.data,renewals=await listScheduledRenewals(pool,user);
+  const [initial,renewals]=await Promise.all([customerSubscriptions(pool,user,catalog,snapshot,sources),listScheduledRenewals(pool,user)]);
+  const pending=[...new Set(initial.subscriptions.map(row=>row.expiredRenewalPaymentId).filter(Boolean))].slice(0,3);
+  let result=initial;
+  if(pending.length){
+   // The shared reconciliation lease applies across profile tabs and the background worker.
+   await Promise.allSettled(pending.map(id=>reconcileEpoint(pool,id,{user,...(epointTransport?{send:epointTransport}:{})})));
+   result=await customerSubscriptions(pool,user,catalog,snapshot,sources);
+  }
+  const data=sources.data;
   const methods=new Map();
   for(const row of result.subscriptions){const p=data?.products?.find(p=>p.id===row.productId);for(const o of row.options)if(p?.plans?.[o.index]){const key=JSON.stringify([p.id,o.index]);if(!methods.has(key))methods.set(key,await renewalMethod(pool,p,p.plans[o.index],o.index));if(methods.get(key)==='disabled')o.canRenew=false;}
    if(!row.options.some(o=>o.canRenew)){row.renewUrl=null;row.renewalUnavailable||=data&&sources.stock?'Məhsulun satışı və ya yenilənməsi hazırda bağlıdır.':'Satış məlumatı hazırda alınmır. Yenidən yoxlayın.';}
