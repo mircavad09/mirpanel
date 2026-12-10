@@ -4,7 +4,7 @@ const fail=(status,message)=>Object.assign(Error(message),{status});
 export async function paymentHistory(pool,userId,query,{readOnly=false}={}){
  if(!readOnly)await ensurePaymentNumbers(pool);
  const numbered=(await pool.query("select to_regclass('mirpanel_community.balance_operation_numbers') n")).rows[0].n;
- return customerPaymentHistory(pool,userId,query,{numbered});
+ return customerPaymentHistory(pool,userId,query,{numbered,finalOnly:query.get('view')==='final'});
 }
 export async function accountPanel(pool,userId,catalog,body){
  const data=await catalog(),products=(data.products||[]).filter(p=>p.active!==false).map(p=>({id:p.id,title:p.title||p.name,image:p.image||p.img||'',price:p.plans?.map(x=>Number(String(x.price).replace(',','.'))).filter(x=>Number.isFinite(x)&&x>=0).sort((a,b)=>a-b)[0]??null}));

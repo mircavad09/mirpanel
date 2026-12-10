@@ -1,10 +1,28 @@
 import {paymentStatus} from './payment-status.mjs';
 import {manualPaymentMethod} from './manual-payment-method.mjs';
 const S='mirpanel_community.';
-export async function customerPaymentHistory(pool,userId,query,{numbered}={}){
+export async function customerPaymentHistory(pool,userId,query,{numbered,finalOnly=false}={}){
  const aliases={approved:'success',reviewing:'pending',rejected:'failed'},status=aliases[query.get('status')]||query.get('status')||'all',purpose=query.get('purpose')||'all',q=(query.get('q')||'').trim().toLocaleLowerCase('az-AZ'),page=Number(query.get('page')||1),target=query.get('topup')||'';
  if(!['all','success','pending','failed','cancelled'].includes(status)||!['all','topup','purchase'].includes(purpose)||q.length>120||!Number.isSafeInteger(page)||page<1||page>10000||target&&!/^[a-f0-9-]{36}$/i.test(target))throw Object.assign(Error('Ödəniş filtri düzgün deyil.'),{status:400});
- return projectPaymentHistory(await readPaymentHistoryItems(pool,userId,{numbered}),userId,query,(await pool.query(`select cents::text from ${S}wallet_accounts where user_id=$1`,[userId])).rows[0]?.cents||'0');
+ const items=await readPaymentHistoryItems(pool,userId,{numbered,financialStatus:finalOnly});
+ if(finalOnly){
+  const {rows}=await pool.query(`select g.id::text,o.order_code::text,o.product_title,g.total_cents,g.created_at,l.created_at paid_at
+   from ${S}shop_checkouts g join public.payment_orders o on o.id=g.order_id
+   join ${S}wallet_ledger l on l.request_id=g.id and l.user_id=g.user_id and l.kind='purchase_debit' and l.cents=-g.total_cents
+   where g.user_id=$1 and g.mode='wallet' and g.state='submitted' and o.payment_confirmed`,[userId]);
+  for(const row of rows)items.push({kind:'order',purpose:'purchase',id:row.id,orderCode:row.order_code,title:row.product_title,
+   method:'wallet',cents:row.total_cents,status:'success',submitted_at:row.created_at,operation_at:row.paid_at,
+   orderUrl:'/profil?tab=sifarislerim&order='+encodeURIComponent(row.order_code)});
+ }
+ return projectPaymentHistory(finalOnly?finalPaymentHistory(items):items,userId,query,(await pool.query(`select cents::text from ${S}wallet_accounts where user_id=$1`,[userId])).rows[0]?.cents||'0');
+}
+export function finalPaymentHistory(items){
+ return items.flatMap(item=>{
+  if(!['success','failed','cancelled'].includes(item.status))return [];
+  const {statusDetail,statusLabel,...row}=item;
+  const status=row.status==='success'?'success':'failed';
+  return [{...row,status,statusLabel:status==='success'?'Uğurlu':'Uğursuz'}];
+ });
 }
 export async function readPaymentHistoryItems(pool,userId,{numbered=false,financialStatus=false}={}){
  const tables=(await pool.query(`select to_regclass('${S}epoint_checkout_requests') requests,to_regclass('${S}epoint_wallet_intents') intents,to_regclass('${S}epoint_purchases') purchases,to_regclass('public.payment_methods') methods`)).rows[0];

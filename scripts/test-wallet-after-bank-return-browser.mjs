@@ -4,6 +4,7 @@ import http from 'node:http';
 import {chromium,webkit} from 'file:///C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
 import {checkoutConsentVersion} from '../mirpanel-admin/community/public/checkout-consent.js';
 import {onRequest as epointPage} from '../functions/odenis/epoint/[[path]].js';
+import {finalPaymentHistory,projectPaymentHistory} from '../mirpanel-admin/customer-payment-history.mjs';
 
 const stale='90000000-0000-4000-8000-000000000009';
 const unrelated='90000000-0000-4000-8000-000000000008';
@@ -26,8 +27,8 @@ const server=http.createServer(async(req,res)=>{
  if(p==='/api/community/state'){if(stallSession)return res.on('close',()=>{});return json({profile:{id:'test-basket',emailVerified:true}});}
  if(p==='/api/community/payment-history'){
   const status=state==='success'?'success':['failed','cancelled'].includes(state)?'cancelled':'pending';
-  return json({totalCount:1,pending:Number(status==='pending'),summary:{totalCents:0,success:0,failed:1,pending:0},
-    items:[{id:ref,title:'Sınaq məhsulu',purpose:'purchase',cents:549,method:previousMethod,status,statusLabel:status==='cancelled'?'Uğursuz':status==='success'?'Ödənilib':'Ödəniş yoxlanılır',...(status==='success'?{orderUrl:'/profil?order=SINAQ'}:status==='cancelled'?{statusDetail:'Ödəniş tamamlanmadan geri qayıdıldı'}:{})}]});
+  const rows=[{id:ref,title:'Sınaq məhsulu',purpose:'purchase',cents:549,method:previousMethod,status}];
+  return json(projectPaymentHistory(finalPaymentHistory(rows),'test-basket',url.searchParams));
  }
  if(p==='/api/payments/shop/quote'){if(delayQuote)await new Promise(r=>setTimeout(r,3000));return json(quote);}
  if(p==='/api/payments/epoint/status'){
@@ -211,8 +212,10 @@ try {
     assert.equal(starts,beforeBack,'Back with unchanged provider status must not create a payable retry');
     assert.equal(new URL(page.url()).origin,origin);
     await other.goto(origin+'/profil');
-    await other.locator('.paymentOperationRow').getByText('Ödəniş yoxlanılır',{exact:true}).waitFor();
-    console.log('BLOCKED '+device+' '+selected+': browser Back only, provider still pending, other method selectable, no replacement window, history pending');
+    await other.getByRole('heading',{name:'Ödənişlərim'}).waitFor();
+    await other.getByText('Bu seçimə uyğun əməliyyat yoxdur.').waitFor();
+    assert.equal(await other.locator('[data-stat=pending]').count(),0);
+    console.log('BLOCKED '+device+' '+selected+': browser Back only, unresolved attempt stays off the final history; no replacement window');
     if(width===390&&selected==='apple-pay'){
      const close=page.getByRole('button',{name:'Bildirişi bağla'});
      if(await close.isVisible())await close.click();
@@ -239,7 +242,7 @@ try {
     {
      await other.goto(origin+'/profil');
      await other.locator('.paymentOperationRow').getByText('Uğursuz',{exact:true}).waitFor();
-     await other.locator('.paymentOperationRow').getByText('Ödəniş tamamlanmadan geri qayıdıldı',{exact:true}).waitFor();
+     assert.equal(await other.locator('.paymentStatusCell').textContent(),'Uğursuz');
      await other.reload();
      await other.locator('.paymentOperationRow').getByText('Uğursuz',{exact:true}).waitFor();
      const close=page.getByRole('button',{name:'Bildirişi bağla'});

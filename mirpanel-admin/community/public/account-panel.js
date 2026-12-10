@@ -78,12 +78,12 @@ export function renderAccountPanel(ctx){
  const code=new URLSearchParams(location.search).get('order'),suffix=/^[A-Za-z0-9-]{1,40}$/.test(code||'')?'?order='+encodeURIComponent(code):'';
  const viewKey=id+(id==='orders'?suffix:'');
  const prior=verified&&sessionLists.uid===verified?sessionLists.views.get(viewKey):null;
- const paymentPath=(status='all',page=1)=>'/api/community/payment-history?status='+status+'&page='+page;
+ const paymentPath=(status='all',page=1)=>'/api/community/payment-history?view=final&status='+status+'&page='+page;
  const listPath=id==='orders'?'/api/payments/my-orders'+suffix:id==='codes'?'/api/payments/my-orders/codes':id==='payments'?paymentPath(prior?.status,prior?.page):id==='subscriptions'?'/api/payments/shop/subscriptions':null;
  const readList=async()=>{const data=await api(listPath);return data;};
  const pending=listPath?(ctx.initialOrdersRequest?.path===listPath?ctx.initialOrdersRequest.promise:readList()):null;
  if(ctx.initialOrdersRequest?.path===listPath)ctx.initialOrdersRequest=null;void pending?.catch(()=>{});
- const url={profile:'./profile.js?v=profile-visuals-20261207',orders:'/browser-orders.js?v=payment-netflix-recovery-1',codes:'./account-codes.js?v=product-credentials-2',payments:'./account-payments.js?v=bank-return-detail-2',subscriptions:'./account-subscriptions.js?v=netflix-purchase-flows-1',expenses:'./account-expenses.js?v=expenses-report-20261127'}[id];
+ const url={profile:'./profile.js?v=profile-visuals-20261207',orders:'/browser-orders.js?v=payment-netflix-recovery-1',codes:'./account-codes.js?v=product-credentials-2',payments:'./account-payments.js?v=terminal-history-1',subscriptions:'./account-subscriptions.js?v=netflix-purchase-flows-1',expenses:'./account-expenses.js?v=expenses-report-20261127'}[id];
  const tabModule=url?(tabModules.get(id)||window.MirpanelRecovery.module(new URL(url,import.meta.url).href,{signal:life.signal}).then(m=>{tabModules.set(id,m);return m;})):null;
  void tabModule?.catch?.(()=>{});
  try{

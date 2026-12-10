@@ -36,6 +36,7 @@ const select=ref=>shop.paymentSelection(req,owner,ref,{force:true});
 const due=ref=>pool.query("update epoint_checkout_requests set check_started_at=null,next_check_at=now() where id=$1",[ref]);
 const countOrders=async()=>(await pool.query('select count(*)::int n from payment_orders')).rows[0].n;
 const history=async ref=>(await paymentHistory(pool,'a',new URLSearchParams())).items.find(row=>row.id===ref);
+const finalHistory=async ref=>(await paymentHistory(pool,'a',new URLSearchParams({view:'final'}))).items.find(row=>row.id===ref);
 function bankCallback(ref,status,code,amount='5.00'){
  const data=Buffer.from(JSON.stringify({order_id:'mp_ep_'+ref,transaction:'tx_'+ref,status,code,amount,operation_code:'100'})).toString('base64');
  const signature=createHash('sha1').update(env.EPOINT_PRIVATE_KEY+data+env.EPOINT_PRIVATE_KEY).digest('base64');
@@ -75,6 +76,7 @@ try{
   // still returns "new" must not make the old payment unpayable locally.
   assert.equal((await pool.query('select result_status from epoint_checkout_requests where id=$1',[attempt.id])).rows[0].result_status,'new');
   assert.equal((await history(attempt.id)).statusLabel,'Ödəniş yoxlanılır');
+  assert.equal(await finalHistory(attempt.id),undefined);
   assert.equal((await history(attempt.id)).statusDetail,undefined);
   const firstDeadline=(await pool.query('select cart_return_check_until from epoint_checkout_requests where id=$1',[attempt.id])).rows[0].cart_return_check_until;
   const again=await select(attempt.id);assert.equal(again.recovery,'checking');assert.equal(lookups,initialChecks+1);
@@ -118,6 +120,8 @@ try{
    assert.equal(failed.status,'failed');assert.equal(failed.canSwitch,true);assert.equal(failed.consentAccepted,true);
    assert.equal((await history(attempt.id)).statusLabel,'Uğursuz');
    assert.equal((await history(attempt.id)).statusDetail,'Ödəniş tamamlanmadan geri qayıdıldı');
+   const failedRow=await finalHistory(attempt.id);
+   assert.equal(failedRow.statusLabel,'Uğursuz');assert.equal(failedRow.statusDetail,undefined);
    const beforeReplacement=lookups;
    const results=await Promise.allSettled([shop.startProductPayment(req,owner,start),shop.startProductPayment(req,owner,start)]);
    assert(results.some(r=>r.status==='fulfilled'));assert.equal(issued,before+1);
@@ -128,6 +132,8 @@ try{
    const first=await history(attempt.id),second=await history(next.id);
    assert.equal(first.method,method);assert.equal(first.statusLabel,'Uğursuz');
    assert.equal(second.method,start.epointMethod);assert.equal(second.statusLabel,'Ödənilib');
+   const newRow=await finalHistory(next.id);
+   assert.equal(newRow.method,start.epointMethod);assert.equal(newRow.statusLabel,'Uğurlu');
   }
   console.log('PASS '+method+': authoritative return, provider outage, no parallel charge; '+(method==='apple-pay'?'late success reuses the only order':'confirmed cancellation enables one replacement'));
  }

@@ -5,6 +5,7 @@ import {createShop} from '../mirpanel-admin/shop.mjs';
 import {acceptEpointResult} from '../mirpanel-admin/epoint-reconcile.mjs';
 import {verifyEpointResult} from '../mirpanel-admin/epoint-result.mjs';
 import {orderPaymentView} from '../mirpanel-admin/order-payment-view.mjs';
+import {paymentHistory} from '../mirpanel-admin/community/account-panel.mjs';
 
 process.env.MIRPANEL_CART_V2_TEST='1';
 const env={EPOINT_PRODUCT_CARD_ENABLED:'true',EPOINT_CHECKOUT_ENABLED:'true',EPOINT_PUBLIC_KEY:'synthetic',EPOINT_PRIVATE_KEY:'synthetic',
@@ -217,6 +218,10 @@ try{
   const beforeOpen=opens,beforeDebit=await debitCount(),beforePaid=await paidCount();
   const orders=await Promise.all(['a','b'].map(key=>shop.checkout(req,key.repeat(64),{...checkout,mode:'wallet',requestId:id(),previousPayment:key==='a'?oldRef:undefined})));
   assert.equal(orders[0].id,orders[1].id);
+  const {items}=await paymentHistory(pool,'a',new URLSearchParams({view:'final'}));
+  const walletPayment=items.find(row=>row.id===orders[0].id);
+  assert.equal(walletPayment.method,'wallet');
+  assert.equal(walletPayment.statusLabel,'Uğurlu');
   assert.equal(await balance(),600-checkout.expectedTotalCents);
   assert.equal(opens,beforeOpen);assert.equal(await debitCount(),beforeDebit+1);assert.equal(await paidCount(),beforePaid+1);
  }

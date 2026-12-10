@@ -414,7 +414,13 @@ async function paymentGroup(clearCart=true){
 }
 let checkingPrevious=false,providerCheck=null,lastProviderCheck=0;
 async function restorePaymentSelection(id,force=false){
- if(checkingPrevious)return;checkingPrevious=true;const epoch=accountEpoch;let d;
+ if(checkingPrevious)return;checkingPrevious=true;const epoch=accountEpoch;let d,terminalObserved=false;
+ const refreshTerminal=()=>{
+  if(terminalObserved&&!checkingPrevious&&!closed&&accountEpoch===epoch&&returnSelection?.id===id&&returnSelection.status==='pending'){
+   clearTimeout(confirmationTimer);
+   void restorePaymentSelection(id).catch(()=>schedulePaymentCheck(id));
+  }
+ };
  try{
  const previousSaved=savedCheckout();
  const previousOutcome=returnSelection?.status;
@@ -428,7 +434,8 @@ async function restorePaymentSelection(id,force=false){
    providerCheck=task;
    void task.then(outcome=>{
     if(providerCheck===task)providerCheck=null;
-    if(!checkingPrevious&&returnSelection?.id===id&&returnSelection.status==='pending'&&['failed','success'].includes(outcome?.status))void confirmationRefresh?.();
+    terminalObserved=['failed','success'].includes(outcome?.status);
+    refreshTerminal();
    });
   }
   d=await api(path+'&check=observe',undefined,{timeout:6000,attempts:0,signal:AbortSignal.timeout(6000)});if(!['pending','failed','success'].includes(d?.status))throw Error('Ödəniş nəticəsi təsdiqlənmədi.');}catch(e){
@@ -493,7 +500,7 @@ async function restorePaymentSelection(id,force=false){
    }));
   }
  }
- }finally{checkingPrevious=false;}
+ }finally{checkingPrevious=false;refreshTerminal();}
 }
 function announceBankOutcome(id){
  // Signal an invalidation only; history always reads the server's outcome.
