@@ -263,7 +263,7 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch,{staffEmail}={}
    const needsNameClear=current=>current.released&&current.hasNameColumn&&current.actual?.[8]&&String(current.actual[0]??'')!==String(current.values[0]??'');
    const equal=current=>current.actual&&!needsNameClear(current)&&current.values.every((value,i)=>{
     if(release?.expiryCleanup&&![0,5].includes(i))return true;
-    if(preserveRenewal&&(i===1||i===5&&current.actual?.[5]))return true;
+    if(preserveRenewal&&i===1)return true;
     if(i===3&&preservePassword&&current.actual?.[3])return true;
     if(i===4)return !current.normalizeDate&&(current.keepDate||!roomDateCell(values[4]));
     const desired=i===5?roomSheetCells(current.values)[i].userEnteredValue.stringValue:String(value??'');
@@ -277,7 +277,7 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch,{staffEmail}={}
    if(rowIndex===null)ops.push({appendCells:{sheetId,rows:[row],fields:'userEnteredValue,userEnteredFormat'}});
    else for(let columnIndex=0;columnIndex<safeValues.length;columnIndex++){
     if(release?.expiryCleanup&&![0,5].includes(columnIndex))continue;
-    if(preserveRenewal&&(columnIndex===1||columnIndex===5&&current.actual?.[5]))continue;
+    if(preserveRenewal&&(columnIndex===1||columnIndex===5&&String(current.actual?.[5]??'')===row.values[5].userEnteredValue.stringValue))continue;
     if(columnIndex===3&&preservePassword&&current.actual?.[3])continue;
     // Unknown ownership and date are never sent as clearing writes.
     if(columnIndex===0&&!String(values[0]??'').trim()&&!release||columnIndex===4&&!current.normalizeDate&&(current.keepDate||!roomDateCell(values[4])))continue;
@@ -302,7 +302,7 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch,{staffEmail}={}
     return {changed:true,dateKnown:saved.dateKnown};
    }
    if(!actual||String(actual[0]??'')!==String(safeValues[0])||!(preservePassword&&current.actual?.[3])&&actual[3]!==safeValues[3]||
-    ((!preserveRenewal||!current.actual?.[5])&&actual[5]!==row.values[5].userEnteredValue.stringValue)||needsNameClear(current)&&String(actual[8]??'')!==''||actual[6]!==safeValues[6]||
+    actual[5]!==row.values[5].userEnteredValue.stringValue||needsNameClear(current)&&String(actual[8]??'')!==''||actual[6]!==safeValues[6]||
     current.normalizeDate&&Number(actual[4])!==current.normalizeDate.userEnteredValue.numberValue||
     !current.keepDate&&roomDateCell(values[4])&&Number(actual[4])!==roomDateCell(values[4]).userEnteredValue.numberValue)throw Error('ROOM_SHEET_WRITE_NOT_CONFIRMED');
    return {changed:true,dateKnown:saved.dateKnown};
@@ -420,6 +420,7 @@ export function protectedRoomUpsert(rows,incoming,{release=null,preserveRenewal=
  let released=false;
  if(rowIndex!==null){
   const old=rows[rowIndex];
+  const paidEndLine=String(value[5]??'').split('\n').find(line=>line.startsWith('Ödənilmiş müddətin sonu: '));
   if(!roomDateCell(value[4]))value[4]=roomDateCell(old[4])?old[4]:null;
   released=!!mayRelease(old);
   if(preserveRenewal&&old[5])value[5]=normalizeRoomRenewalStatus(String(old[5]));
@@ -430,6 +431,12 @@ export function protectedRoomUpsert(rows,incoming,{release=null,preserveRenewal=
    if(!/^\d+$/.test(String(old[0])))throw Error('ROOM_SHEET_OWNER_CONFLICT');
    if(!released&&value[0]!==''&&String(value[0])!==String(old[0]))throw Error('ROOM_SHEET_OWNER_CONFLICT');
    if(!released&&value[0]===''){value[0]=old[0];value[5]=normalizeRoomRenewalStatus(String(old[5]??''));}
+  }
+  if(!released&&incoming[0]&&String(incoming[0])===String(old[0])&&paidEndLine){
+   const lines=String(value[5]??'').split('\n');
+   const index=lines.findIndex(line=>line.startsWith('Ödənilmiş müddətin sonu: '));
+   if(index<0)lines.push(paidEndLine);else lines[index]=paidEndLine;
+   value[5]=lines.join('\n');
   }
  }
  if(!roomDateCell(value[4]))value[4]=null;

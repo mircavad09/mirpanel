@@ -94,7 +94,7 @@ export function roomSheetState(room){
   !room.delivery_id&&(room.sale_managed?room.sellable:room.availability==='available')?'✕ Satılmayıb':'Yoxlama tələb olunur';
  if(room.release_id&&!linked&&!delivered&&room.availability==='review')status='';
  const period=linked||historicalEnd?{expiresOn:historicalEnd||safeCalendarDate(room.legacy_paid_until)}:delivered?roomPaidPeriod(room):null;
- if(period?.expiresOn)status+='\nÖdənilmiş müddətin sonu: '+shortRoomDate(period.expiresOn);
+ if(period?.expiresOn)status+='\nÖdənilmiş müddətin sonu: '+shortRoomDate(period.expiresOn,{year:true});
  if(!end)status+='\nHesabın bitmə tarixi yoxlanılır';
  return [linked||delivered?room.member_number??'':'',end,status];
 }
@@ -109,10 +109,10 @@ export async function syncRoomSheetBatch(pool,security,target,client,cursor=null
   const managed=await roomSalesInstalled(c);
   const history=!!(await c.query("select to_regclass('mirpanel_community.netflix_room_assignment_history') installed")).rows[0].installed;
   const {rows}=await c.query(`select r.*,r.stock_ends_on::text stock_end,g.account_cipher,g.ends_on::text group_end,
-    ${legacy?'coalesce(a.user_id,l.user_id)':'l.user_id'} user_id,(o.status not in ('cancelled','rejected','expired') and (o.payment_confirmed or o.status in ('approved','completed'))) purchase_paid,
+    ${legacy?'coalesce(a.user_id,l.user_id)':'l.user_id'} user_id,(o.status not in ('cancelled','canceled','rejected','expired','refunded','returned','failed') and to_jsonb(o)->>'fulfillment_cancellation' is null and (o.payment_confirmed or o.status in ('approved','completed'))) purchase_paid,
     ${legacy?'a.paid_until::text legacy_paid_until,':''}
     ${managed?'true sale_managed,rs.synthetic,rs.held,rs.unexpired,(sv.id is not null) sellable,':''}
-    n.member_number::text,d.line_index,d.delivered_at,o.checkout_snapshot,o.duration_months,o.plan_name,
+    n.member_number::text,d.line_index,d.delivered_at,d.quantity delivery_quantity,o.product_id,o.checkout_snapshot,o.duration_months,o.plan_name,
     o.quantity order_quantity,o.service_expires_on::text,public.payment_baku_date()::text today,
     (select max(v.expires_on)::text from mirpanel_community.subscription_renewals v
       join public.payment_orders p on p.id=v.order_id
@@ -149,13 +149,13 @@ export async function syncRoomSheetBatch(pool,security,target,client,cursor=null
     order by h.created_at desc,h.id desc limit 1
    ) released on true`:''}
    left join lateral (
-    select jsonb_agg(jsonb_build_object('base',v.base_expires_on,'orderId',v.order_id,
+    select jsonb_agg(jsonb_build_object('base',v.base_expires_on,'orderId',v.order_id,'expiresOn',v.expires_on,
       'paidOn',(case when exists(select 1 from jsonb_array_elements(coalesce(ro.checkout_snapshot->'items','[]'::jsonb)) item where item->>'renewalKind'='existing') then (select max(rd.delivered_at) from mirpanel_community.customer_order_deliveries rd where rd.order_id=ro.id) else coalesce(ro.completed_at,ro.created_at) end at time zone 'Asia/Baku')::date,
       'months',case when v.period_unit='months' then v.period_count end,'confirmed',true)
       order by v.base_expires_on,v.order_id) events
     from mirpanel_community.subscription_renewals v join public.payment_orders ro on ro.id=v.order_id
     where (not exists(select 1 from jsonb_array_elements(coalesce(ro.checkout_snapshot->'items','[]'::jsonb)) item where item->>'renewalKind'='existing') or v.expires_on is not null) and v.source_id=${legacy?'coalesce(r.delivery_id,a.id)':'r.delivery_id'} and v.user_id=${legacy?'coalesce(a.user_id,l.user_id)':'l.user_id'}
-     and ro.status not in ('cancelled','rejected','expired')
+     and ro.status not in ('cancelled','canceled','rejected','expired','refunded','returned','failed') and to_jsonb(ro)->>'fulfillment_cancellation' is null
      and (ro.payment_confirmed or ro.status in ('approved','completed'))
    ) renewals on true
    left join lateral (

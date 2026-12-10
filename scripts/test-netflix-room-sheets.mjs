@@ -134,6 +134,9 @@ try{
  await assert.rejects(restockNetflixRoom(pool,{id:roomId,deliveryId:assignment,endsOn:day(45),confirmedEmpty:true}),{status:409});
  await pool.query("update customer_order_deliveries set delivered_at=clock_timestamp()-interval '200 days' where id=$1",[assignment]);
  await pool.query("update public.payment_orders set completed_at=clock_timestamp()-interval '100 days' where id=$1",[renewal.orderId]);
+ await assert.rejects(restockNetflixRoom(pool,{id:roomId,deliveryId:assignment,endsOn:day(45),confirmedEmpty:true}),{status:409});
+ await pool.query('update payment_orders set service_expires_on=$2 where id=$1',[first.orderId,day(-100)]);
+ await pool.query('update subscription_renewals set expires_on=$2 where order_id=$1',[renewal.orderId,day(-60)]);
  await restockNetflixRoom(pool,{id:roomId,deliveryId:assignment,endsOn:day(45),confirmedEmpty:true});
  await sync();
  assert.deepEqual(safeColumns(row()),['','1 · 0408',day(45),'✕ Satılmayıb']);

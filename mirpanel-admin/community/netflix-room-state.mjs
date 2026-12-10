@@ -7,17 +7,19 @@ export async function roomStates(db,{groupId=null,roomId=null,deliveryId=null,lo
  const {rows}=await db.query(`select r.*,r.stock_ends_on::text stock_end,g.account_cipher,g.ends_on::text group_end,g.created_at stock_created_at,
   ${legacy?'a.paid_until::text legacy_paid_until,a.created_at bound_at,':''}
   ${managed?'s.unexpired,s.synthetic,s.held,s.assigned,(v.id is not null) sellable,':''}
-  d.line_index,d.delivered_at,d.message_cipher,o.product_id,o.checkout_snapshot,o.duration_months,o.plan_name,o.order_code::text order_code,
+  d.line_index,d.delivered_at,d.message_cipher,d.quantity delivery_quantity,o.quantity order_quantity,o.service_expires_on::text,
+  o.product_id,o.checkout_snapshot,o.duration_months,o.plan_name,o.order_code::text order_code,
   hist.source_id::text historical_source_id,hist.expires_on::text historical_paid_until,origin.order_code::text historical_order_code,
   ${legacy?'coalesce(a.user_id,l.user_id)':'l.user_id'} user_id,n.member_number::text,customer.name customer_name,public.payment_baku_date()::text today,
-  (o.status not in ('cancelled','rejected','expired') and
+  (o.status not in ('cancelled','canceled','rejected','expired','refunded','returned','failed') and to_jsonb(o)->>'fulfillment_cancellation' is null and
    (o.payment_confirmed or o.status in ('approved','completed'))) purchase_paid,
-  coalesce((select jsonb_agg(jsonb_build_object('base',v.base_expires_on,'orderId',v.order_id,
+  coalesce((select jsonb_agg(jsonb_build_object('base',v.base_expires_on,'orderId',v.order_id,'expiresOn',v.expires_on,
    'paidOn',(case when exists(select 1 from jsonb_array_elements(coalesce(ro.checkout_snapshot->'items','[]'::jsonb)) item where item->>'renewalKind'='existing') then (select max(rd.delivered_at) from mirpanel_community.customer_order_deliveries rd where rd.order_id=ro.id) else coalesce(ro.completed_at,ro.created_at) end at time zone 'Asia/Baku')::date,
    'months',case when v.period_unit='months' then v.period_count end,'confirmed',true)
    order by v.base_expires_on,v.order_id)
    from mirpanel_community.subscription_renewals v join public.payment_orders ro on ro.id=v.order_id
-   where (not exists(select 1 from jsonb_array_elements(coalesce(ro.checkout_snapshot->'items','[]'::jsonb)) item where item->>'renewalKind'='existing') or v.expires_on is not null) and v.source_id=r.delivery_id and v.user_id=l.user_id and ro.status not in ('cancelled','rejected','expired')
+   where (not exists(select 1 from jsonb_array_elements(coalesce(ro.checkout_snapshot->'items','[]'::jsonb)) item where item->>'renewalKind'='existing') or v.expires_on is not null) and v.source_id=r.delivery_id and v.user_id=l.user_id and ro.status not in ('cancelled','canceled','rejected','expired','refunded','returned','failed')
+    and to_jsonb(ro)->>'fulfillment_cancellation' is null
     and (ro.payment_confirmed or ro.status in ('approved','completed'))),'[]') renewals
   from mirpanel_community.netflix_room_units r join mirpanel_community.netflix_room_groups g on g.id=r.group_id
   left join mirpanel_community.customer_order_deliveries d on d.id=r.delivery_id

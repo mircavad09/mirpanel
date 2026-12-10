@@ -3,9 +3,9 @@ import {subscriptionPeriod} from './subscriptions.mjs';
 
 const months='yanvar fevral mart aprel may iyun iyul avqust sentyabr oktyabr noyabr dekabr'.split(' ');
 
-export function shortRoomDate(date){
+export function shortRoomDate(date,{year=false}={}){
  const value=safeCalendarDate(date);
- return value?Number(value.slice(8))+' '+months[Number(value.slice(5,7))-1]:'';
+ return value?Number(value.slice(8))+' '+months[Number(value.slice(5,7))-1]+(year?' '+value.slice(0,4):''):'';
 }
 
 // Coverage is reconstructed from immutable purchase snapshots. The account's
@@ -19,16 +19,25 @@ export function roomPaidPeriod(room){
   durationDays:plan?.durationDays,durationMonths:plan?.durationMonths??room.duration_months,
   label:plan?.planName??room.plan_name
  });
- if(period?.unit!=='months'||![1,3,6].includes(period.count)||!room.delivered_at)return null;
+ const items=room.checkout_snapshot?.items;
+ const saved=(!Array.isArray(items)||items.length===1)&&Number(room.order_quantity??plan?.quantity??1)===1&&
+  Number(room.delivery_quantity??1)===1?safeCalendarDate(room.service_expires_on):'';
+ const months=period?.unit==='months'&&[1,3,6].includes(period.count)?period.count:null;
+ if(!room.delivered_at||(!saved&&!months))return null;
  const startsOn=bakuDate(room.delivered_at);
- let expiresOn=addCalendarMonthsMinusDay(startsOn,period.count);
+ let expiresOn=saved||addCalendarMonthsMinusDay(startsOn,months);
  let renewed=false;
  const seen=new Set();
  const renewals=[...(room.renewals||[])].sort((a,b)=>
   String(a.base).localeCompare(String(b.base))||String(a.paidOn).localeCompare(String(b.paidOn))||
   String(a.orderId).localeCompare(String(b.orderId)));
  for(const renewal of renewals){
-  if(!renewal.confirmed||!renewal.orderId||seen.has(renewal.orderId)||![1,3,6].includes(renewal.months))continue;
+  if(!renewal.confirmed||!renewal.orderId||seen.has(renewal.orderId))continue;
+  const fulfilled=safeCalendarDate(renewal.expiresOn);
+  if(fulfilled){seen.add(renewal.orderId);if(fulfilled>expiresOn){expiresOn=fulfilled;renewed=true;}continue;}
+  // With a saved expiry, only an independently fulfilled renewal may extend
+  // it. Never infer extra coverage from a payment, balance credit or rotation.
+  if(saved||![1,3,6].includes(renewal.months))continue;
   const paidOn=safeCalendarDate(renewal.paidOn);
   if(!paidOn)continue;
   seen.add(renewal.orderId);
@@ -37,7 +46,7 @@ export function roomPaidPeriod(room){
   expiresOn=addCalendarMonthsMinusDay(nextStart,renewal.months);
   renewed=true;
  }
- return {startsOn,expiresOn,endsBefore:shiftCalendarDays(expiresOn,1),months:period.count,renewed};
+ return {startsOn,expiresOn,endsBefore:shiftCalendarDays(expiresOn,1),months,renewed};
 }
 
 export function roomPaymentStatus(room){

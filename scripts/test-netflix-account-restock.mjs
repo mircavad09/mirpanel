@@ -11,7 +11,7 @@ import {netflixSheetStockDate,sheetRooms} from '../mirpanel-admin/community/netf
 import {netflixAccountRestock} from '../mirpanel-admin/community/netflix-account-restock.mjs';
 import {saveProductMessage} from '../mirpanel-admin/community/ready-stock-product-messages.mjs';
 import {roomStates} from '../mirpanel-admin/community/netflix-room-state.mjs';
-import {detachExpiredNetflixRooms} from '../mirpanel-admin/community/netflix-room-sheet-sync.mjs';
+import {detachExpiredNetflixRooms,syncRoomSheetBatch} from '../mirpanel-admin/community/netflix-room-sheet-sync.mjs';
 import {protectedRoomUpsert,sheetHeaders} from '../mirpanel-admin/community/netflix-room-sheet-client.mjs';
 import {ownerCodes, createCustomerOrderMailer} from '../mirpanel-admin/community/order-delivery.mjs';
 import {chromium,webkit} from 'file:///C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
@@ -369,6 +369,37 @@ try{
  assert(assigned&&assigned.room_name!=='4');
  assert.equal((await pool.query('select count(*)::int n from customer_order_deliveries where order_id=$1',[sold.orderId])).rows[0].n,1);
  console.log('PASS replaced Sheet rooms: four cleared slots refreshed, room 4 delivered once, and next buyer obtained a different slot');
+ const paidEnd=day(90),beforeRotation=(await pool.query('select count(*)::int n from payment_orders')).rows[0].n;
+ await pool.query('update payment_orders set service_expires_on=$2 where id=$1',[sold.orderId,paidEnd]);
+ const currentSubscription=async()=>(await shop.subscriptions(b)).subscriptions.find(s=>s.id===assigned.delivery_id);
+ assert.equal((await currentSubscription()).expiresOn,paidEnd);
+ const change=async(nextPassword)=>{
+  const p=await lookup(replacementEmail,{stockEndsOn:day(120)});
+  const cmd=await prove(run,{action:'confirm',email:replacementEmail,accountId:p.accountId,revision:p.revision,requestId:id(),
+   password:nextPassword,passwordVerified:true,stockEndsOn:day(120)});
+  await run(cmd);assert.equal((await run(cmd)).replayed,true);
+  return cmd.requestId;
+ };
+ for(const p of ['synthetic-month-one','synthetic-month-two']){
+  const event=await change(p);
+  const v=await credentials.codes(b,assigned.delivery_id);
+  assert.equal(v.password,p);assert.equal(v.netflixRoom.name,assigned.room_name);assert.equal(v.netflixRoom.code,'0999');
+  assert.equal((await currentSubscription()).expiresOn,paidEnd);
+  assert.equal((await pool.query("select count(*)::int n from customer_order_mail where order_id=$1 and event_key like $2",[sold.orderId,'netflix-password:'+event+':%'])).rows[0].n,1);
+ }
+ const sheetOutput=new Map();let page=null;
+ for(let i=0;i<10;i++){
+  page=await syncRoomSheetBatch(pool,security,'synthetic-paid-end',{open:async()=>({upsert:async row=>sheetOutput.set(row[6],row)})},page);
+  if(!page)break;
+ }
+ assert(sheetOutput.get(assigned.id)?.[5]?.includes('Ödənilmiş müddətin sonu:'));
+ assert(sheetOutput.get(assigned.id)?.[5]?.endsWith(paidEnd.slice(0,4)));
+ await pool.query(`create or replace function public.payment_baku_date(at_time timestamptz default now()) returns date language sql stable as $$select '${day(91)}'::date$$`);
+ const noNotice=await change('synthetic-after-expiry');
+ assert.equal((await credentials.codes(b,assigned.delivery_id)).password,undefined);
+ assert.equal((await pool.query("select count(*)::int n from customer_order_mail where order_id=$1 and event_key like $2",[sold.orderId,'netflix-password:'+noNotice+':%'])).rows[0].n,0);
+ assert.equal((await pool.query('select count(*)::int n from payment_orders')).rows[0].n,beforeRotation);
+ console.log('PASS saved Netflix expiry stays fixed through two restocks, replay, Sheets projection and expiry blocks new credentials');
 }finally{await f.close();}
 
 const dir=process.env.MIRPANEL_VISUAL_DIR;
