@@ -34,7 +34,8 @@ export async function restockSheetRows({fresh=false}={}){
  if(!fresh&&cached?.until>Date.now())return cached.rows;
  if(!pending){
   pending=Promise.resolve().then(()=>{
-   reader??=roomSheetClient(target,JSON.parse(process.env.NETFLIX_ROOM_SHEET_SERVICE_ACCOUNT||'{}'),process.env.NETFLIX_ROOM_SHEET_OWNER_EMAIL);
+   reader??=roomSheetClient(target,JSON.parse(process.env.NETFLIX_ROOM_SHEET_SERVICE_ACCOUNT||'{}'),process.env.NETFLIX_ROOM_SHEET_OWNER_EMAIL,fetch,
+    {staffEmail:process.env.NETFLIX_ROOM_SHEET_STAFF_EMAIL});
    return reader.restockRows();
   }).then(rows=>{cached={rows,until:Date.now()+30_000};return rows;}).catch(error=>{
    const issue=sheetIssue(sheetReason(error));

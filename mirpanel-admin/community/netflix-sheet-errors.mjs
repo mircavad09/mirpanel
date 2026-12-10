@@ -10,7 +10,7 @@ const descriptions={
  released:['Bu təhvil artıq otağın cari təhvili deyil.','Cari otaq ayrılmasını yoxlayın; köhnə müştərinin ID-si yazılmayacaq.'],
  permission:['Google Sheets üçün oxuma və ya yazma icazəsi rədd edildi.','Xidmət hesabının bu cədvəldə Redaktor icazəsini və API aktivliyini yoxlayın.'],
  access:['Cədvəlin məhdud giriş qaydası uyğun deyil.','Girişi yalnız şəxsi sahib hesabı və qoşulmuş xidmət hesabı üçün saxlayın.'],
- extraAccess:['Stok cədvəlində əlavə paylaşım girişi var.','Paylaşımı Məhdud saxlayın. Yalnız sahib və MirPanel xidmət hesabı qalmalıdır; əlavə izləyici də oxumanı bloklayır.'],
+ extraAccess:['Stok cədvəlində təsdiqlənməmiş paylaşım girişi var.','Paylaşımı Məhdud saxlayın. Yalnız sahib, MirPanel xidmət hesabı və serverdə təsdiqlənmiş işçi hesabı qala bilər.'],
  ownerAccess:['Stok cədvəlinin sahibi serverdəki sahib hesabı ilə uyğun gəlmir.','Cədvəlin sahibini və serverin stok cədvəli ayarını yoxlayın.'],
  writerAccess:['MirPanel xidmət hesabının stok cədvəlində Redaktor icazəsi yoxdur.','Qoşulmuş xidmət hesabının rolunu yoxlayın.'],
  auth:['Google xidmət hesabının girişi təsdiqlənmədi.','Xidmət hesabının açarını və serverin qorunan sazlamasını yoxlayın.'],

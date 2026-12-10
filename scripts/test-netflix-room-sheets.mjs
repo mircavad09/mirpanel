@@ -31,13 +31,13 @@ const safeColumns=row=>[row[0],row[1],row[4],String(row[5]).split('\n')[0]];
 async function checkGooglePayload(){
  const {privateKey}=crypto.generateKeyPairSync('rsa',{modulusLength:2048});
  const account={client_email:'synthetic@test.iam.gserviceaccount.com',private_key:privateKey.export({type:'pkcs8',format:'pem'})};
- let publicLink=true,viewer=false,write,header,googleRows;
+ let publicLink=true,viewer=null,otherShare=null,write,header,googleRows;
  const batches=[];
- const api=roomSheetClient('synthetic-spreadsheet-id',account,'owner@example.test',async(url,options)=>{
+ const transport=async(url,options)=>{
   if(url.includes('/token'))return Response.json({access_token:'synthetic',expires_in:3600});
   if(url.includes('/permissions'))return Response.json({permissions:[{type:'user',role:'owner',emailAddress:'owner@example.test'},
    {type:'user',role:'writer',emailAddress:account.client_email},...(publicLink?[{type:'anyone',role:'reader'}]:[]),
-   ...(viewer?[{type:'user',role:'reader',emailAddress:'viewer@example.test'}]:[])]});
+   ...(viewer?[{type:'user',role:viewer,emailAddress:'viewer@example.test'}]:[]),...(otherShare?[otherShare]:[])]});
   if(url.includes('fields=properties'))return Response.json({properties:{title:sheetTitle},sheets:[{properties:{title:examplesTitle,sheetId:8}},{properties:{title:'Otaqlar',sheetId:7}}]});
   if(new URL(url).searchParams.get('ranges')==="'Otaqlar'!A1:H"){
    googleRows??=[header,['','2 · 0002','other@example.test','','','','other-room'],['','1 · 0408','synthetic@example.test','','','','test-room']];
@@ -56,12 +56,23 @@ async function checkGooglePayload(){
    return Response.json({});
   }
   throw Error('UNEXPECTED_SYNTHETIC_REQUEST');
- });
+ };
+ const api=roomSheetClient('synthetic-spreadsheet-id',account,'owner@example.test',transport);
  await assert.rejects(api.open(),{message:'ROOM_SHEET_ACCESS',sheetReason:'extraAccess'});
  publicLink=false;
- viewer=true;
+ viewer='reader';
  await assert.rejects(api.restockRows(),{message:'ROOM_SHEET_ACCESS',sheetReason:'extraAccess'});
- viewer=false;
+ const staffApi=roomSheetClient('synthetic-spreadsheet-id',account,'owner@example.test',transport,{staffEmail:' VIEWER@example.test '});
+ for(const role of ['reader','writer']){viewer=role;await staffApi.open();}
+ viewer='commenter';
+ await assert.rejects(staffApi.open(),{sheetReason:'extraAccess'});
+ viewer='writer';
+ for(const type of ['user','group','domain','anyone']){
+  otherShare={type,role:'reader',emailAddress:'someone-else@example.test'};
+  await assert.rejects(staffApi.open(),{sheetReason:'extraAccess'});
+ }
+ otherShare=null;
+ viewer=null;
  await (await api.open()).upsert(['','1 · 0408','synthetic@example.test','=1+1','2030-01-01',paidStatus,'test-room']);
  assert.deepEqual(header.slice(0,6),sheetHeaders);
  assert.equal(write.updateCells.start.rowIndex,2);

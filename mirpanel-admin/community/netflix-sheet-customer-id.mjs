@@ -138,7 +138,8 @@ export function startSheetCustomerIdSync(pool,security,env){
  const target=env.NETFLIX_ROOM_SHEET_ID;
  if(!target)return;
  if(running.get(pool)===target)return;
- const client=roomSheetClient(target,JSON.parse(env.NETFLIX_ROOM_SHEET_SERVICE_ACCOUNT||'{}'),env.NETFLIX_ROOM_SHEET_OWNER_EMAIL);
+ const client=roomSheetClient(target,JSON.parse(env.NETFLIX_ROOM_SHEET_SERVICE_ACCOUNT||'{}'),env.NETFLIX_ROOM_SHEET_OWNER_EMAIL,fetch,
+  {staffEmail:env.NETFLIX_ROOM_SHEET_STAFF_EMAIL});
  running.set(pool,target);
  let cursor=null,backfilled=false,renewalReady=false,expiryCheck=0;
  async function tick(){

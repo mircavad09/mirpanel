@@ -155,7 +155,8 @@ try{
     await new Promise(r=>setTimeout(r,Math.min(30000,Math.max(2000,Number(response.headers.get('retry-after')||0)*1000,2000*2**attempt))));
    }
   };
-  const client=roomSheetClient(expectedSheet,account,env.NETFLIX_ROOM_SHEET_OWNER_EMAIL,quotaFetch);
+ const client=roomSheetClient(expectedSheet,account,env.NETFLIX_ROOM_SHEET_OWNER_EMAIL,quotaFetch,
+  {staffEmail:env.NETFLIX_ROOM_SHEET_STAFF_EMAIL});
   let count=0;
   for(const claim of proposed.values()){
    if(String(rows[claim.index][0]??'')===claim.member&&rows[claim.index][5]===claim.status)continue;

@@ -10,9 +10,12 @@ const b64=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
 const tokenURL='https://oauth2.googleapis.com/token';
 let lastRoomSheetRequest=0;
 
-export function roomSheetClient(id,account,ownerEmail,http=fetch){
+export function roomSheetClient(id,account,ownerEmail,http=fetch,{staffEmail}={}){
+ const normalizedEmail=value=>typeof value==='string'?value.trim().toLowerCase():'';
+ const staff=normalizedEmail(staffEmail);
  if(!/^[\w-]{20,}$/.test(id)||!account.client_email?.endsWith('.gserviceaccount.com')||!account.private_key||
-    !ownerEmail||ownerEmail.toLowerCase()===account.client_email.toLowerCase())
+    !ownerEmail||ownerEmail.toLowerCase()===account.client_email.toLowerCase()||
+    staff&&(!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(staff)||[normalizedEmail(ownerEmail),normalizedEmail(account.client_email)].includes(staff)))
   throw Error('ROOM_SHEET_CONFIG');
  const endpoint='https://sheets.googleapis.com/v4/spreadsheets/'+id;
  let token,validUntil=0;
@@ -49,17 +52,21 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch){
   return response.json();
  }
  async function stockDestination(signal){
-  // Verify the destination before sending any account data. Reject shared drives,
-  // groups, domains, public links and additional editors.
+  // Verify the destination before sending any account data. Only the single
+  // configured staff account may be added as a direct reader or writer.
   const drive='https://www.googleapis.com/drive/v3/files/'+id;
   const permissions=await request(drive+'/permissions?fields=nextPageToken,permissions(type,role,emailAddress,deleted)&pageSize=100',undefined,signal);
   const entries=permissions.permissions||[];
   const owner=entries.find(p=>p.type==='user'&&p.role==='owner'&&!p.deleted&&p.emailAddress?.toLowerCase()===ownerEmail.toLowerCase());
   const writer=entries.find(p=>p.type==='user'&&p.role==='writer'&&!p.deleted&&p.emailAddress===account.client_email);
-  if(permissions.nextPageToken||entries.length>2)
+  const employee=staff&&entries.find(p=>p.type==='user'&&['reader','writer'].includes(p.role)&&
+   !p.deleted&&normalizedEmail(p.emailAddress)===staff);
+  if(permissions.nextPageToken||entries.length>(employee?3:2))
    throw Object.assign(Error('ROOM_SHEET_ACCESS'),{sheetReason:'extraAccess'});
   if(!owner)throw Object.assign(Error('ROOM_SHEET_ACCESS'),{sheetReason:'ownerAccess'});
   if(!writer)throw Object.assign(Error('ROOM_SHEET_ACCESS'),{sheetReason:'writerAccess'});
+  if(entries.some(p=>p!==owner&&p!==writer&&p!==employee))
+   throw Object.assign(Error('ROOM_SHEET_ACCESS'),{sheetReason:'extraAccess'});
   const metadata=await request(endpoint+'?fields=properties(title,locale),sheets(properties(sheetId,title,gridProperties(columnCount,rowCount)),developerMetadata,conditionalFormats,basicFilter,filterViews,bandedRanges)',undefined,signal);
   const stockSheets=metadata.sheets?.filter(sheet=>sheet.properties.title!==examplesTitle)??[];
   if(stockSheets.length!==1||metadata.sheets.length>2)throw Error('ROOM_SHEET_DESTINATION');

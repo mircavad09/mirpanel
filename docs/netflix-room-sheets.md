@@ -23,6 +23,13 @@ migration. The worker starts only when `NETFLIX_ROOM_SHEET_ID` is set.
    environment variable `NETFLIX_ROOM_SHEET_SERVICE_ACCOUNT`. Keep the
    JSON out of chat, source code and logs.
 
+To retain access for one employee, set `NETFLIX_ROOM_SHEET_STAFF_EMAIL` to
+their exact Google account in the active Render service. The file must still
+be **Restricted**, and the owner and service account must retain their
+existing roles. The configured employee can have either Viewer or Editor
+access; the setting does not grant or change their Google permissions.
+Any other individual, group, domain or public link still blocks the sync.
+
 The writer validates sharing, title and headers before sending room data.
 The workbook contains account secrets after activation. Use filter views for
 sorting while the worker runs, or pause the worker before physically moving rows.
