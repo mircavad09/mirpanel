@@ -85,13 +85,22 @@ export async function startCartEntry(product,plan,{editLine=null,loadingDialog=n
   if(!r.ok)throw Object.assign(Error(d.error||'Saxlama təsdiqlənmədi. Yenidən cəhd edin.'),{status:r.status,code:d.code});
   return d;
  });
+ async function saveDraft(data){
+  try{return await api('/draft',data);}
+  catch(error){
+   if(life.signal.aborted||!(error.name==='TimeoutError'||error.name==='TypeError'||[502,503,504].includes(error.status)))throw error;
+   // Transport failure is ambiguous. Replay the exact write once; the server
+   // returns the existing draft if the first request already committed.
+   return api('/draft',data);
+  }
+ }
  const cleanup=()=>{life.abort();document.body.classList.remove('orderConfirmationActive');body.replaceChildren();values={};dialog.remove();if(current===dialog)current=null;};
  close.onclick=()=>{if(!working)dialog.close();};dialog.addEventListener('cancel',e=>{if(working)e.preventDefault();});dialog.addEventListener('close',cleanup,{once:true});
  const button=(text,fn,primary=false)=>{const b=el('button',text,primary?'cart-entry-primary':'');b.type='button';b.onclick=fn;return b;};
  async function commit(v){
   if(working)return;working=true;error.textContent='';const enabled=[...body.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled)')];enabled.forEach(control=>control.disabled=true);
   let ready;
-  try{ready=await ensureCart();if(life.signal.aborted)return;if(editLine?.missingDraft&&ready.draftReplacementVersion!==1)throw Error('Səbət yenilənib. Səhifəni yeniləyib yenidən cəhd edin; səbətiniz saxlanılıb.');const saved=await api('/draft',{id:draftId,productId:product.id,planIndex:index,values:v,termsVersion:activeQuote.termsVersion,...(renewalSource?{renewalKind:'existing',renewalId:renewalSource.id,renewalExpiresOn:renewalSource.expiresOn}:renewal?{renewalId:renewal.id,renewalExpiresOn:renewal.expiresOn}:{})});if(life.signal.aborted)return;ready.commitDraft({...saved,termsVersion:saved.termsVersion||activeQuote.termsVersion},{productId:product.id,planIndex:index,quantity:editLine?.quantity||1,...(renewalSource?{renewalSourceId:renewalSource.id,renewalExpiresOn:renewalSource.expiresOn}:{}),...(editLine?.missingDraft?{replaceLineId:editLine.lineId||editLine.draftId}:{}),edit:!!editLine||!!renewal&&ready.read().some(x=>x.draftId===saved.draftId)});}
+  try{ready=await ensureCart();if(life.signal.aborted)return;if(editLine?.missingDraft&&ready.draftReplacementVersion!==1)throw Error('Səbət yenilənib. Səhifəni yeniləyib yenidən cəhd edin; səbətiniz saxlanılıb.');const saved=await saveDraft({id:draftId,productId:product.id,planIndex:index,values:v,termsVersion:activeQuote.termsVersion,...(renewalSource?{renewalKind:'existing',renewalId:renewalSource.id,renewalExpiresOn:renewalSource.expiresOn}:renewal?{renewalId:renewal.id,renewalExpiresOn:renewal.expiresOn}:{})});if(life.signal.aborted)return;ready.commitDraft({...saved,termsVersion:saved.termsVersion||activeQuote.termsVersion},{productId:product.id,planIndex:index,quantity:editLine?.quantity||1,...(renewalSource?{renewalSourceId:renewalSource.id,renewalExpiresOn:renewalSource.expiresOn}:{}),...(editLine?.missingDraft?{replaceLineId:editLine.lineId||editLine.draftId}:{}),edit:!!editLine||!!renewal&&ready.read().some(x=>x.draftId===saved.draftId)});}
   catch(e){if(!life.signal.aborted){
    if(e.code==='CART_TERMS_CHANGED'||(e.status===409&&e.message==='Paketin şərtləri dəyişib. Yenidən təsdiqləyin.')){
     values=v;activeQuote=null;working=false;await loadTerms(null,true);return;

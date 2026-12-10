@@ -180,7 +180,7 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
   if(!externalMethod[method]||!epointPurchaseMethods(process.env)[method])throw fail(503,'Bu ödəniş üsulu aktiv deyil.');
   const {pool,user}=await account(req);await ensureEpointPurchases(pool);
   if(!user)throw fail(401,'Hesabınıza daxil olun.');
-  const recoveryMethod=method=>['card','birbank','apple-pay'].includes(method);
+  const recoveryMethod=method=>['card','birbank','apple-pay','google-pay'].includes(method);
   const openCheckout=async(id,selected,previous=null)=>{
    try{return await startEpointCheckout(pool,user,{requestId:id,method:selected,...(previous?{previousPayment:previous}:{})},{purchaseId:id,...(epointTransport?{send:epointTransport}:{})});}
    catch(error){if(recoveryMethod(selected)&&error.status===503)throw Object.assign(error,{paymentRef:id,code:'PAYMENT_OPENING_UNKNOWN'});throw error;}
@@ -391,9 +391,12 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
    and s.input->'items'=$3::jsonb and (not $4 or s.owner_hash=$5)
    order by n.created_at desc,n.id desc limit 1`,[id,user,JSON.stringify(g.input.items),Boolean(managedCustomer),owner])).rows[0];
   if(newest){g=newest;id=g.id;}
+  // A return is a request to recheck, not evidence of a decline. Give the
+  // worker an immediate first check even when browser Back skipped the widget.
+  if(force)await pool.query("update mirpanel_community.epoint_checkout_requests set customer_left_at=clock_timestamp(),next_check_at=least(next_check_at,clock_timestamp()) where id=$1 and user_id=$2 and customer_left_at is null and result_status='new'",[id,user]);
   const checkFailed=await reconcileEpoint(pool,id,{user,interactive:force||automatic,automatic,...(epointTransport?{send:epointTransport}:{})}).then(()=>false,()=>true);
   const payment=await readEpointCheckout(pool,user,id);
-  if(payment.status==='failed'&&payment.openingFailed&&['card','birbank','apple-pay'].includes(g.input.epointMethod)){
+  if(payment.status==='failed'&&payment.openingFailed&&['card','birbank','apple-pay','google-pay'].includes(g.input.epointMethod)){
    await abandonPurchaseAttempt(pool,user,id,{onlyUnissued:true,allowDeclined:true});
   }
   const renewalLine=(await pool.query("select snapshot->'renewal' as renewal from mirpanel_community.shop_lines where checkout_id=$1 and snapshot->'renewal'->>'kind'='existing' and snapshot->'renewal'->>'flow' is distinct from 'cart' and not (product_id='netflix' and $2::text='apple-pay' and snapshot->'renewal'->>'roomSheet' is not distinct from 'true') order by position limit 1",[g.id,g.input.epointMethod||''])).rows[0]?.renewal;

@@ -21,7 +21,7 @@ const server=http.createServer(async(req,res)=>{
  let body;if(req.method==='POST'){let raw='';for await(const c of req)raw+=c;body=JSON.parse(raw||'{}');}
  if(p==='/api/community/state')return json({profile:{id:'test-basket',emailVerified:true}});
  if(p==='/api/payments/shop/quote')return json(quote);
- if(p==='/api/payments/epoint/status')return json({purchaseMethods:{card:true,birbank:true,'apple-pay':true},methods:{'apple-pay':true},limits:{minCents:100,maxCents:50000}});
+ if(p==='/api/payments/epoint/status')return json({purchaseMethods:{card:true,birbank:true,'apple-pay':true,'google-pay':true},methods:{'apple-pay':true,'google-pay':true},limits:{minCents:100,maxCents:50000}});
  if(p==='/api/payments/epoint/checkout')return json({method:'card',purpose:'purchase',cents:549,status:'pending',redirect:'https://epoint.az/test-isolated-bank'});
  if(p==='/api/payments/shop/epoint'&&body){assert.equal(body.expectedTotalCents,quote.totalCents);starts++;assert.equal(body.epointMethod,method);
   if(opening==='declined'){opening='ready';state='not-issued';return json({code:'PAYMENT_OPENING_DECLINED',paymentRef:ref},409);}
@@ -69,11 +69,12 @@ try {
    const ctx=await browser.newContext({viewport:{width,height:900}});
    await ctx.route('**/*',r=>r.request().url()==='https://epoint.az/test-isolated-bank'?r.fulfill({contentType:'text/html',body:'<h1>Sintetik Visa / Mastercard</h1>'}):new URL(r.request().url()).origin===origin?r.continue():r.abort());
    await ctx.addInitScript(()=>{
-    Object.defineProperty(navigator,'userAgent',{value:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'});
+    Object.defineProperty(navigator,'userAgent',{get:()=>location.search.includes('device=android')||sessionStorage.getItem('test-android')?'Mozilla/5.0 Android Chrome':'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'});
     Object.defineProperty(window,'ApplePaySession',{value:{canMakePayments:()=>true}});
+    Object.defineProperty(window,'PaymentRequest',{value:class{async canMakePayment(){return true;}}});
     const set=window.setTimeout;window.setTimeout=(fn,ms,...args)=>set(fn,ms===15000?3000:ms,...args);
    });
-   const page=await ctx.newPage(),other=await ctx.newPage(),go=page.locator('.checkout-final-submit'),check=page.getByRole('button',{name:'Vəziyyəti yoxla',exact:true});
+   const page=await ctx.newPage(),other=await ctx.newPage(),go=page.locator('.checkout-final-submit'),check=page.getByRole('button',{name:'Vəziyyəti yoxla',exact:true}),pending=page.getByText(/^Əvvəlki ödəniş yoxlanılır/);
    await page.goto(origin+'/odenis/epoint/odeme?verifyHop=1&ref='+ref);
    await page.getByRole('heading',{name:'Sintetik Visa / Mastercard'}).waitFor();
    assert.equal(page.url(),'https://epoint.az/test-isolated-bank');
@@ -82,7 +83,7 @@ try {
     await page.locator('input[value="card"]').check();await page.locator('.checkout-consent input').check();
     const before=starts;opening=failure;await go.click();
     if(failure==='unknown'){
-     await check.waitFor();assert.equal(await go.isEnabled(),false);
+     await pending.waitFor();assert.equal(await go.isVisible(),false);assert.equal(await check.count(),0);
      assert.equal(await page.getByRole('link',{name:'Mövcud ödənişə davam et'}).count(),0);
      assert.equal(starts,before+1);
     }else{
@@ -123,13 +124,12 @@ try {
    await page.locator('input[value="card"]').check();await page.locator('.checkout-consent input').check();await go.click();
    await page.getByRole('heading',{name:'Sınaq bank pəncərəsi'}).waitFor();
    await page.getByRole('button',{name:'Ləğv et',exact:true}).click();
-   const resume=page.getByRole('link',{name:'Mövcud ödənişə davam et',exact:true});await resume.waitFor();
-   assert.equal(await resume.evaluate(e=>{const r=e.getBoundingClientRect(),c=e.closest('.checkout-choices').getBoundingClientRect();return r.left>=c.left&&r.right<=c.right&&e.scrollWidth<=e.clientWidth;}),true);
+   await pending.waitFor();
    await page.locator('input[value="wallet"]').check();
    await page.locator('.checkout-consent input').check();assert.equal(await go.isEnabled(),false);
    const beforeAuto=automaticChecks;
    state='cancel-on-auto';
-   await page.getByText(/^Ödəniş ləğv edildi/).waitFor();
+   await page.getByText(/^Ödəniş uğursuz oldu/).waitFor();
    assert.ok(automaticChecks>beforeAuto);assert.equal(await go.isEnabled(),true);
    assert.match(await go.innerText(),/2,99 ₼/);assert.equal(await page.locator('.checkout-consent input').isChecked(),true);
    if(width===390){ const choices=page.locator('.checkout-choices'); await choices.screenshot({path:out+'/visa-299-wallet-360-mobile.png'}); }
@@ -138,32 +138,34 @@ try {
    console.log('PASS '+engine.name()+' '+width+' Visa 2.99/3.60: bank cancellation verified automatically, consent/cart preserved, one wallet submission');
    item.unitCents=quote.totalCents=549;quote.balanceCents=600;
    const beforeMethods=debits;
-   for(const selected of ['birbank','card','apple-pay']){
+   for(const selected of ['birbank','card','apple-pay','google-pay']){
     method=selected;state='pending';
     await page.goto(origin+'/odenis');await page.evaluate(()=>localStorage.clear());await page.reload();
+    if(selected==='google-pay'){await page.evaluate(()=>sessionStorage.setItem('test-android','1'));await page.reload();await page.getByRole('button',{name:'Digər ödəniş üsulları'}).click();}
     await page.locator('input[value="'+selected+'"]').check();await page.locator('.checkout-consent input').check();await go.click();
     await page.getByRole('heading',{name:'Sınaq bank pəncərəsi'}).waitFor();
     await page.getByRole('button',{name:'Ləğv et',exact:true}).click();
-    await page.getByText('Ödənişin nəticəsi bankdan gözlənilir',{exact:true}).waitFor();
+    await pending.waitFor();
     await page.locator('input[value="wallet"]').check();
     if(width===390&&selected==='apple-pay'){
      const close=page.getByRole('button',{name:'Bildirişi bağla'});
      if(await close.isVisible())await close.click();
-     await go.scrollIntoViewIfNeeded();await page.screenshot({path:out+'/wallet-600-pending-mobile.png'});
+     await page.locator('.checkout-choices').screenshot({path:out+'/wallet-600-pending-mobile.png'});
     }
-    assert.equal(await go.isEnabled(),false);assert.equal(await check.isEnabled(),true);
-    const beforeReload=checks;await page.reload();await check.waitFor();assert.ok(checks>beforeReload,'reload asks server to check now');
-    await other.goto(origin+'/odenis?paymentReturn='+ref);await other.getByRole('button',{name:'Vəziyyəti yoxla',exact:true}).waitFor();
+    assert.equal(await go.isVisible(),false);assert.equal(await check.count(),0);assert.equal(await page.getByText(/Sifariş №SINAQ/).count(),0);
+    const beforeReload=checks;await page.reload();await pending.waitFor();assert.ok(checks>beforeReload,'reload asks server to check now');
+    await other.goto(origin+'/odenis?paymentReturn='+ref);await other.getByText(/^Əvvəlki ödəniş yoxlanılır/).waitFor();
     assert.equal(await other.locator('.checkout-final-submit').isEnabled(),false);
-    state='offline';await check.click();await page.getByText(/bağlantı xətası oldu/).waitFor();assert.equal(await go.isEnabled(),false);
+    state='offline';await page.getByText(/Bankla əlaqə alınmadı/).waitFor();assert.equal(await go.isEnabled(),false);
     state='success';await other.getByRole('heading',{name:/Ödənişiniz uğurla tamamlandı/}).waitFor();
     await page.getByRole('heading',{name:/Ödənişiniz uğurla tamamlandı/}).waitFor();
     assert.equal(debits,beforeMethods);
     state='failed';await page.goto(origin+'/odenis?paymentReturn='+ref);
     await page.getByText(/^Ödəniş uğursuz oldu/).waitFor();assert.equal(await go.isEnabled(),true);
     await page.locator('input[value="wallet"]').check();assert.equal(await go.isEnabled(),true);
-    state='cancelled';await page.reload();await page.getByText(/^Ödəniş ləğv edildi/).waitFor();
-    await page.locator('input[value="'+selected+'"]').check();
+    state='cancelled';await page.reload();await page.getByText(/^Ödəniş uğursuz oldu/).waitFor();
+    method=selected==='card'?'birbank':'card';
+    await page.locator('input[value="'+method+'"]').check();
     if(selected==='birbank'){
      const close=page.getByRole('button',{name:'Bildirişi bağla'});
      if(await close.isVisible())await close.click();
@@ -171,9 +173,9 @@ try {
     }
     const before=starts;await go.evaluate(btn=>{btn.click();btn.click();});
     await page.waitForURL('**/odenis/epoint/odeme?ref='+restarted);assert.equal(starts,before+1);
-    console.log('PASS '+engine.name()+' '+width+' '+selected+': pending, reload, manual check, connection error, late success in two tabs, failure, confirmed cancellation and one correct retry');
+    console.log('PASS '+engine.name()+' '+width+' '+selected+': pending, reload, automatic check, connection error, late success in two tabs, failure, confirmed cancellation and one correct retry');
    }
   }finally{await browser.close();}
  }
- assert.equal(debits,10);assert.equal(starts,20);
+ assert.equal(debits,10);assert.equal(starts,24);
 }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
