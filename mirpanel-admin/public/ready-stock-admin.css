@@ -16,6 +16,7 @@
 .readyStockAccount{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 10px;min-width:0;padding:9px 10px;border:1px solid #41464b;border-radius:10px;background:#191c1e}
 .readyStockAccount header{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:6px;border-bottom:1px solid #34393d}
 .readyStockAccount h4{margin:0;font-size:14px}
+.netflixDirectStock{grid-column:1/-1;display:grid;gap:6px;justify-items:start;min-width:0}
 .readyStockAccount header .btn{min-height:32px;padding:4px 9px;font-size:12px}
 @media(max-width:760px){.readyStockAccount{grid-template-columns:minmax(0,1fr)}.readyStockAccount header .btn{min-height:44px}}
 .readyStockCard [data-product-list]{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,130px),1fr));gap:9px}

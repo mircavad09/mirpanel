@@ -551,11 +551,28 @@ export function mountReadyStock(host,api){
    label.append(box);row.append(label);
   }
   messageList.append(row);numberAccounts();controls();
-  if(row.dataset.roomRequest)row.netflixRestock=mountNetflixAccountRestock(row,{
-   initialDate:value.endsOn,
-   send:data=>api(endpoint,{method:'POST',...(data.action!=='confirm'?{timeoutMs:24000}:{}),body:JSON.stringify({netflixAccountRestock:data})}),
-   afterSave:async()=>{const next=await api(endpoint);showRooms(next.netflixRooms,next.netflixSheetManual??[],true,next.netflixSheetQueue);const p=next.products.find(p=>p.id==='netflix');if(p){products=products.map(x=>x.id===p.id?p:x);renderCounts(selected().item);renderProducts();}}
-  });
+  if(row.dataset.roomRequest){
+   const manual=document.createElement('div'),dateLabel=document.createElement('label'),date=document.createElement('input'),
+    hint=document.createElement('small'),lookup=document.createElement('button'),email=row.querySelector('[name=email]');
+   const today=Object.fromEntries(dateParts.formatToParts(new Date()).map(x=>[x.type,x.value]));
+   const defaultDate=new Date(Date.UTC(Number(today.year),Number(today.month)-1,Number(today.day)+30)).toISOString().slice(0,10);
+   manual.className='netflixDirectStock';
+   dateLabel.textContent='Yeni stok tarixi (istəyə bağlı)';date.type='date';date.name='stockEndsOn';date.value=value.endsOn||defaultDate;dateLabel.append(date);
+   hint.textContent='Burada yalnız yeni və boş otaq əlavə edin. Əvvəl istifadə olunmuş hesab üçün mövcud hesabı açın.';
+   lookup.type='button';lookup.className='btn';lookup.textContent='Mövcud hesabı aç';
+   manual.append(dateLabel,hint,lookup);row.append(manual);
+   lookup.onclick=()=>{
+    if(!email.value||!email.reportValidity()){email.focus();return;}
+    const initialDate=date.value;
+    manual.remove();
+    row.netflixRestock=mountNetflixAccountRestock(row,{
+     initialDate,
+     send:data=>api(endpoint,{method:'POST',...(data.action!=='confirm'?{timeoutMs:24000}:{}),body:JSON.stringify({netflixAccountRestock:data})}),
+     afterSave:async()=>{const next=await api(endpoint);showRooms(next.netflixRooms,next.netflixSheetManual??[],true,next.netflixSheetQueue);const p=next.products.find(p=>p.id==='netflix');if(p){products=products.map(x=>x.id===p.id?p:x);renderCounts(selected().item);renderProducts();}}
+    });
+   };
+   controls();
+  }
  }
  function fillPlans(wanted){
   plan.replaceChildren();for(const x of products.find(x=>x.id===product.value)?.plans||[])plan.add(new Option(x.title,String(x.index)));

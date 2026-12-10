@@ -13,11 +13,12 @@ const browser=await chromium.launch({headless:true,executablePath:'C:/Program Fi
 try{
  for(const width of [390,1360]){
   const page=await browser.newPage({viewport:{width,height:900}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  let savedPassword='Synthetic-saved';
+  let savedPassword='Synthetic-saved',previews=0,direct=false;
   await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.lastStockCopy=text;}}}));
   await page.route('**/api/admin/payment-ready-stock',async route=>{
    const input=route.request().method()==='POST'?route.request().postDataJSON():null;
    if(input?.netflixAccountRestock){
+    assert.equal(direct,false,'new stock must not call the existing-account or Sheets flow');
     const request=input.netflixAccountRestock;
     if(request.action==='verifyPassword')return route.fulfill({json:{verified:true,passwordProof:'proof:'+request.password}});
     if(request.action==='confirm'){
@@ -26,6 +27,7 @@ try{
      return route.fulfill({json:{rooms:[{number:1,state:'ready'}],renewed:0,sellable:1}});
     }
     assert.equal(request.action,'preview');
+    previews++;
     if(['incomplete@example.test','matched@example.test'].includes(request.email)){
      const incomplete=request.email.startsWith('incomplete');
      return route.fulfill({json:{found:true,accountId:request.email,password:savedPassword,completeNumbers:true,revision:'test',
@@ -51,6 +53,7 @@ try{
   const room=n=>first.locator('[data-room-number="'+n+'"]');
   const submit=page.getByRole('button',{name:'Hesabları və təhvil ayarını saxla',exact:true});
   await email.fill('incomplete@example.test');
+  await first.getByRole('button',{name:'Mövcud hesabı aç'}).click();
   await room(1).getByText('Otaq adı tapılmadı.').waitFor();
   assert.equal(await formPassword.inputValue(),'Synthetic-saved');
   assert.equal(await formPassword.getAttribute('type'),'text');
@@ -77,6 +80,10 @@ try{
   assert.equal(await formPassword.inputValue(),'Synthetic-new');
   await first.getByRole('button',{name:'Saxlanmış şifrəni kopyala'}).click();
   assert.equal(await page.evaluate(()=>window.lastStockCopy),'Synthetic-new');
+  assert.ok(previews>0);
+  direct=true;
+  await first.getByRole('button',{name:'Hesabı sil'}).click();
+  await page.getByRole('button',{name:'+ Yeni hesab əlavə et',exact:true}).click();
   await page.getByRole('button',{name:'+ Yeni hesab əlavə et',exact:true}).click();
   assert.deepEqual(await formCards.locator('header h4').allTextContents(),['Hesab 1','Hesab 2']);
   for(const [index,card] of (await formCards.all()).entries()){
@@ -84,8 +91,10 @@ try{
    await card.getByLabel('Hesabın şifrəsi').fill('Example.password!#');
    await card.getByLabel('Otaq adı').fill('Synthetic '+(index+1));
    await card.getByLabel('Otaq kodu (PIN)').fill('0012');
-   await card.getByText(/Yeni Netflix hesabı/).waitFor();
-   assert.equal(await card.getByLabel('Yeni stok tarixi').inputValue(),'2027-01-08');
+   const expiry=card.getByLabel('Yeni stok tarixi');
+   assert.match(await expiry.inputValue(),/^\d{4}-\d{2}-\d{2}$/);
+   await expiry.fill('2099-01-08');
+   assert.equal(await card.getByRole('button',{name:'Təsdiq et',exact:true}).count(),0);
   }
   await page.getByRole('button',{name:'Hesabları və təhvil ayarını saxla',exact:true}).click();
   await page.getByText('2 hazır hesab saxlanıldı.',{exact:true}).waitFor();
