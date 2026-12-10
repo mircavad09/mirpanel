@@ -360,6 +360,7 @@ async function restorePaymentSelection(id,force=false){
  if(checkingPrevious)return;checkingPrevious=true;const epoch=accountEpoch;let d;
  try{
  const previousSaved=savedCheckout();
+ const previousOutcome=returnSelection?.status;
  try{
   const state=await readSession();
   if([401,403].includes(state.status)){await checkoutLogin();return;}
@@ -395,7 +396,7 @@ async function restorePaymentSelection(id,force=false){
   checkoutStorage.setItem(pendingKey,JSON.stringify({...previousSaved,id}));
  }
  if(d.renewalContext?.sourceId){location.replace('/profil?tab=abuneliklerim&renewSource='+encodeURIComponent(d.renewalContext.sourceId));return;}
- if(d.status==='success'){group=await api('/checkout?id='+encodeURIComponent(d.id||id));await paymentGroup();return;}
+ if(d.status==='success'){announceBankOutcome(id);group=await api('/checkout?id='+encodeURIComponent(d.id||id));await paymentGroup();return;}
  if(d.status==='failed'&&savedCheckout()?.id===id)checkoutStorage.removeItem(pendingKey);
  const same=returnSelection?.id===id;returnSelection={id,status:d.status,canSwitch:d.canSwitch===true};returnedItems=d.items;const previous=d.quote?.items?.find(x=>x.previousSubscriptionId);if(previous){renewalSource={id:previous.previousSubscriptionId};renewalDraft=d.items?.[0]?.draftId||renewalDraft;}group=null;if(!same||!chosenPaymentMethod){let stored;try{stored=sessionStorage.getItem(returnChoiceKey(id))||sessionStorage.getItem(returnChoiceKey(requestedId));}catch{}chosenPaymentMethod=['wallet','card','apple-pay','google-pay','birbank','m10'].includes(stored)?stored:chosenPaymentMethod||d.method;rememberPaymentMethod(chosenPaymentMethod);}
  if(!d.quote){
@@ -411,6 +412,7 @@ async function restorePaymentSelection(id,force=false){
   schedulePaymentCheck(id,d.recovery);
  }else{
   clearTimeout(confirmationTimer);confirmationRefresh=null;
+  if(!same||previousOutcome!=='failed')announceBankOutcome(id);
   const text=d.openingFailed&&!d.openingExpired?'Ödəniş səhifəsi açıla bilmədi. ':'';
   const note=el('p','Ödəniş uğursuz oldu. '+text+'Eyni üsulla yenidən ödəyə və ya başqa üsul seçə bilərsiniz.','checkout-return-note');
   note.setAttribute('role','status');app.querySelector('.checkout-final-submit')?.before(note);
@@ -424,6 +426,10 @@ async function restorePaymentSelection(id,force=false){
  }
  }finally{checkingPrevious=false;}
 }
+function announceBankOutcome(id){
+ // Signal an invalidation only; history always reads the server's outcome.
+ try{localStorage.setItem('mirpanel.payment-history.refresh',JSON.stringify([id,Date.now()]));}catch{}
+}
 function schedulePaymentCheck(id,recovery){
  clearTimeout(confirmationTimer);
  confirmationRefresh=()=>{if(!closed&&!document.hidden&&returnSelection?.id===id)void restorePaymentSelection(id,'auto').catch(()=>{if(!closed&&returnSelection?.id===id)schedulePaymentCheck(id,recovery);});};
@@ -433,10 +439,9 @@ function schedulePaymentCheck(id,recovery){
 }
 function appendPaymentRecovery({unavailable=false,quoteUnavailable=false,recovery}={}){
  const choices=app.querySelector('.checkout-choices');if(!choices)return;
- const text=quoteUnavailable?'Əvvəlki ödəniş bitib. Səbət məlumatı yenidən yüklənir.':recovery==='review'?'Əvvəlki ödəniş dəstək yoxlaması tələb edir. İkinci tutulmanın qarşısını almaq üçün yeni ödəniş açılmayıb.':recovery==='bank_pending'?(unavailable?'Bank yekun cavab vermədi.':'Bank əvvəlki cəhdi hələ açıq göstərir.')+' İkinci tutulmanın qarşısını almaq üçün yeni ödəniş açılmayıb. Yekun cavab gələndə səbət avtomatik yenilənəcək.':unavailable?'Bankla əlaqə alınmadı. Avtomatik yoxlama davam edir.':'Əvvəlki ödəniş yoxlanılır. Başqa üsul seçə bilərsiniz; bank nəticəsi gələndə davam düyməsi açılacaq.';
- const note=el('div',null,'checkout-return-note'),status=el('p',text);status.setAttribute('role','status');
- note.append(status);
- choices.querySelector('.checkout-final-submit')?.before(note);
+ const text=quoteUnavailable?'Ödəniş uğursuz oldu. Səbət məlumatı yenidən yüklənir.':recovery==='review'?'Bank nəticəsi dəstək yoxlaması tələb edir. İkinci tutulmanın qarşısını almaq üçün yeni ödəniş açılmayıb.':recovery==='bank_pending'?(unavailable?'Bank yekun cavab vermədi.':'Bank cəhdi hələ açıq göstərir.')+' İkinci tutulmanın qarşısını almaq üçün yeni ödəniş açılmayıb.':unavailable?'Bankla əlaqə alınmadı. Yekun nəticə təsdiqlənənədək yeni ödəniş açılmır.':'Bank cəhdi hələ açıqdır. Başqa üsul seçə bilərsiniz; bank yekun cavabı verəndə davam düyməsi açılacaq.';
+ const status=el('p',text,'shop-muted checkout-bank-status');status.setAttribute('role','status');
+ choices.querySelector('.checkout-final-submit')?.before(status);
 }
 function showTopupResult(saved){
  const result=el('section',null,'shop-result wallet-topup-result');result.dataset.result='paid';result.setAttribute('aria-labelledby','topupResultTitle');

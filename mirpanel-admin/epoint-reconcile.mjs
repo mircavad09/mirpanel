@@ -87,12 +87,21 @@ export async function acceptEpointResult(pool,result,options={}){
  if(row.candidate_transaction&&row.candidate_transaction!==result.transaction)throw fail(409,'Epoint əməliyyat nömrəsi uyğun deyil.');
  const bound=await pool.query("update mirpanel_community.epoint_checkout_requests set candidate_transaction=$2 where id=$1 and (candidate_transaction is null or candidate_transaction=$2) returning id",[result.id,result.transaction]);
  if(!bound.rowCount)throw fail(409,'Epoint əməliyyat nömrəsi uyğun deyil.');
- // A signed, amount-bound success for an existing hosted card attempt does
- // not need a second provider response before settlement. Other callbacks
- // still require reconciliation, including callbacks without a success code.
- if(!row.recovery_hold&&row.method==='card'&&row.purpose==='purchase'&&result.status==='success'&&result.verifiedSuccessCode==='000'&&result.cents===Number(row.cents)){
+ // A signed, bound, terminal payment callback is already provider evidence.
+ // GET status can lag behind the callback or be temporarily unavailable.
+ const boundPurchase=!row.recovery_hold&&row.purpose==='purchase'&&result.cents===Number(row.cents)&&
+  (result.operationCode==='100'||row.method==='card'&&result.operationCode==null);
+ if(boundPurchase&&['card','birbank'].includes(row.method)&&result.status==='success'&&result.verifiedSuccessCode==='000'){
   await settleEpointResult(pool,result);
   await pool.query("update mirpanel_community.epoint_checkout_requests set result_status='success',result_code='000',result_checked_at=clock_timestamp(),check_failures=0,provider_issue=null where id=$1",[result.id]);
+  return;
+ }
+ if(boundPurchase&&row.candidate_transaction===result.transaction&&['failed','error'].includes(result.status)&&['180','canceled','cancelled','TIMEOUT'].includes(result.verifiedTerminalCode)){
+  const changed=await pool.query(`update ${requests} set result_status=$2,result_code=$3,
+   result_checked_at=clock_timestamp(),check_failures=0,provider_issue=null
+   where id=$1 and candidate_transaction=$4 and not recovery_hold and result_status='new' returning id`,
+   [result.id,result.status,result.verifiedTerminalCode,result.transaction]);
+  if(changed.rowCount)await recordPurchaseStatus(pool,result.id,result.status,result.verifiedTerminalCode);
   return;
  }
  await reconcileEpoint(pool,result.id,{...options,force:true});

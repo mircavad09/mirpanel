@@ -63,8 +63,9 @@ export function verifyEpointResult(raw,contentType,privateKey){
  if(value.operation_code!=null&&String(value.operation_code)!=='100')throw fail(422,'Bu əməliyyat dəstəklənmir.');
  if(value.currency!=null&&value.currency!=='AZN')throw fail(409,'Ödəniş valyutası uyğun deyil.');
  if(value.status==='success'&&(!reference(value.transaction)||String(value.operation_code??'100')!=='100'))throw fail(400,'Əməliyyat identifikatoru düzgün deyil.');
- const code=/^0{1,3}$/.test(String(value.code??''))?'000':null;
- return {id:value.order_id.slice(prefix.length),status:value.status,transaction:reference(value.transaction)?value.transaction:null,cents:value.amount!=null?parseCents(value.amount):null,...(code?{verifiedSuccessCode:code}:{}),...(value.operation_code!=null?{operationCode:String(value.operation_code)}:{})};
+ const rawCode=String(value.code??''),code=/^0{1,3}$/.test(rawCode)?'000':null;
+ const terminalCode=['error','failed'].includes(value.status)&&['180','canceled','cancelled','TIMEOUT'].includes(rawCode)?rawCode:null;
+ return {id:value.order_id.slice(prefix.length),status:value.status,transaction:reference(value.transaction)?value.transaction:null,cents:value.amount!=null?parseCents(value.amount):null,...(code?{verifiedSuccessCode:code}:{}),...(terminalCode?{verifiedTerminalCode:terminalCode}:{}),...(value.operation_code!=null?{operationCode:String(value.operation_code)}:{})};
 }
 
 // Server-only handoff from a future payment-creation flow. The provider ID must

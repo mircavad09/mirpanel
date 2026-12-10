@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
-import {randomBytes} from 'node:crypto';
+import {createHash,randomBytes} from 'node:crypto';
 import {shopFixture} from './shop-test-fixture.mjs';
 import {createShop} from '../mirpanel-admin/shop.mjs';
 import {acceptEpointResult} from '../mirpanel-admin/epoint-reconcile.mjs';
 import {checkoutConsentVersion} from '../mirpanel-admin/community/public/checkout-consent.js';
+import {verifyEpointResult} from '../mirpanel-admin/epoint-result.mjs';
+import {paymentHistory} from '../mirpanel-admin/community/account-panel.mjs';
 
 process.env.MIRPANEL_CART_V2_TEST='1';
 const env={EPOINT_PRODUCT_CARD_ENABLED:'true',EPOINT_CHECKOUT_ENABLED:'true',EPOINT_PUBLIC_KEY:'synthetic',EPOINT_PRIVATE_KEY:'synthetic',EPOINT_TOKEN_WIDGET_ENABLED:'true',EPOINT_APPLE_DOMAIN_VERIFIED:'true',EPOINT_APPLE_PAY_ENABLED:'true',EPOINT_GOOGLE_PAY_ENABLED:'true',EPOINT_BIRBANK_ENABLED:'true',EPOINT_PRODUCT_PURCHASES_ENABLED:'true'};
@@ -28,6 +30,12 @@ const shop=createShop({context:async r=>({pool,user:r.user}),catalog:async()=>f.
 const select=ref=>shop.paymentSelection(req,owner,ref,{force:true});
 const due=ref=>pool.query("update epoint_checkout_requests set check_started_at=null,next_check_at=now() where id=$1",[ref]);
 const countOrders=async()=>(await pool.query('select count(*)::int n from payment_orders')).rows[0].n;
+const history=async ref=>(await paymentHistory(pool,'a',new URLSearchParams())).items.find(row=>row.id===ref);
+function bankCallback(ref,status,code,amount='5.00'){
+ const data=Buffer.from(JSON.stringify({order_id:'mp_ep_'+ref,transaction:'tx_'+ref,status,code,amount,operation_code:'100'})).toString('base64');
+ const signature=createHash('sha1').update(env.EPOINT_PRIVATE_KEY+data+env.EPOINT_PRIVATE_KEY).digest('base64');
+ return verifyEpointResult(Buffer.from(JSON.stringify({data,signature})),'application/json',env.EPOINT_PRIVATE_KEY);
+}
 try{
  for(const method of ['card','birbank','apple-pay','google-pay']){
   const productId='synthetic-'+method;
@@ -47,6 +55,7 @@ try{
   outage=true;await due(attempt.id);
   const uncertain=await select(attempt.id);
   assert.equal(uncertain.status,'pending');assert.equal(uncertain.verificationUnavailable,true);
+  assert.equal((await history(attempt.id)).statusLabel,'Bank nəticəsi təsdiqlənməyib');
   await assert.rejects(shop.startProductPayment(req,owner,start),{code:'PAYMENT_PREVIOUS_PENDING'});
   assert.equal(issued,before);assert.equal(await countOrders(),orders);
   await pool.query("update epoint_checkout_requests set cart_return_check_until=now()-interval '1 second',next_check_at=now() where id=$1",[attempt.id]);
@@ -61,9 +70,21 @@ try{
    await assert.rejects(shop.startProductPayment(req,owner,start),{code:'PAYMENT_ALREADY_PAID'});
    assert.equal(issued,before);assert.equal(await countOrders(),orders);
   }else{
-   states.set(attempt.id,'canceled');await due(attempt.id);
+   if(method==='birbank'){
+    // Status read keeps returning new; only the signed final callback can
+    // resolve it immediately. A wrong amount and generic failure cannot.
+    await assert.rejects(acceptEpointResult(pool,bankCallback(attempt.id,'error','180','5.01'),{env,send}),{status:409});
+    await acceptEpointResult(pool,bankCallback(attempt.id,'error','005'),{env,send});
+    assert.equal((await history(attempt.id)).status,'pending');
+    outage=true;const beforeCallback=lookups;
+    const terminal=bankCallback(attempt.id,'error','180');
+    await Promise.all([acceptEpointResult(pool,terminal,{env,send}),acceptEpointResult(pool,terminal,{env,send})]);
+    assert.equal(lookups,beforeCallback);assert.equal((await history(attempt.id)).statusLabel,'Uğursuz');
+    outage=false;
+   }else{states.set(attempt.id,'canceled');await due(attempt.id);}
    const failed=await shop.paymentSelection(req,owner,attempt.id,{automatic:true});
    assert.equal(failed.status,'failed');assert.equal(failed.canSwitch,true);assert.equal(failed.consentAccepted,true);
+   assert.equal((await history(attempt.id)).statusLabel,'Uğursuz');
    const results=await Promise.allSettled([shop.startProductPayment(req,owner,start),shop.startProductPayment(req,owner,start)]);
    assert(results.some(r=>r.status==='fulfilled'));assert.equal(issued,before+1);
    assert.equal((await pool.query('select count(*)::int n from epoint_checkout_requests where previous_attempt=$1',[attempt.id])).rows[0].n,1);
@@ -71,4 +92,16 @@ try{
   console.log('PASS '+method+': authoritative return, provider outage, no parallel charge; '+(method==='apple-pay'?'late success reuses the only order':'confirmed cancellation enables one replacement'));
  }
  assert.equal((await pool.query('select count(*)::int n from payment_orders where payment_confirmed')).rows[0].n,1);
+ const productId='signed-birbank-success';f.catalog.products.push({...f.catalog.products[0],id:productId});
+ const line={productId,planIndex:0,quantity:1},q=await shop.quote(req,[line],owner);
+ const purchase={items:[{...line,termsVersion:q.items[0].termsVersion}],consentAccepted:true,expectedTotalCents:500};
+ const winner=await shop.startProductPayment(req,owner,{...purchase,requestId:id(),epointMethod:'birbank'});
+ outage=true;const beforeSigned=lookups,orders=await countOrders();
+ const callback=bankCallback(winner.id,'success','000');
+ await Promise.all([acceptEpointResult(pool,callback,{env,send}),acceptEpointResult(pool,callback,{env,send})]);
+ assert.equal(lookups,beforeSigned);assert.equal((await select(winner.id)).status,'success');
+ const row=await history(winner.id);assert.equal(row.statusLabel,'Ödəniş tamamlandı');assert.match(row.orderUrl,/order=/);
+ await acceptEpointResult(pool,bankCallback(winner.id,'error','180'),{env,send});
+ assert.equal((await history(winner.id)).status,'success');assert.equal(await countOrders(),orders);
+ console.log('PASS Birbank signed success with lookup outage; stale cancellation cannot overwrite it');
 }finally{await f.close();}
