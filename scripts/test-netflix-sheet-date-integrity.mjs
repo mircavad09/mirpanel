@@ -34,7 +34,7 @@ console.log('PASS: finite account dates only; unknown dates/IDs preserve cells; 
 
 // Exercise the real Google transport builder with narrow cell writes and a row sort.
 const {generateKeyPairSync}=await import('node:crypto');
-const {roomSheetClient,sheetTitle}=await import('../mirpanel-admin/community/netflix-room-sheet-client.mjs');
+const {roomSheetClient,sheetTitle,customerNameHeader}=await import('../mirpanel-admin/community/netflix-room-sheet-client.mjs');
 const {roomSheetStyleKey,roomSheetStyleVersion}=await import('../mirpanel-admin/community/netflix-room-sheet-style.mjs');
 const {privateKey}=generateKeyPairSync('rsa',{modulusLength:2048});
 const account={client_email:'synthetic@test.iam.gserviceaccount.com',private_key:privateKey.export({type:'pkcs8',format:'pem'})};
@@ -45,7 +45,7 @@ const client=roomSheetClient('synthetic-spreadsheet-id',account,'owner@example.t
  if(url.includes('/permissions'))return Response.json({permissions:[{type:'user',role:'owner',emailAddress:'owner@example.test'},{type:'user',role:'writer',emailAddress:account.client_email}]});
  if(url.includes('?fields=properties'))return Response.json({properties:{title:sheetTitle},sheets:[{properties:{sheetId:7,title:'Stock',gridProperties:{columnCount:8}},developerMetadata:[{metadataKey:roomSheetStyleKey,metadataValue:roomSheetStyleVersion}]}]});
  if(decodeURIComponent(url).endsWith('A1:H1'))return Response.json({values:[header]});
- if(new URL(url).searchParams.get('ranges')==="'Stock'!A1:H"){
+ if(["'Stock'!A1:H","'Stock'!A1:I"].includes(new URL(url).searchParams.get('ranges'))){
   if(++reads===2)grid=[header,grid[2],grid[1]];
   return Response.json({sheets:[{properties:{sheetId:7},data:[{rowData:grid.map(r=>({values:r.map(v=>typeof v==='object'?v:{userEnteredValue:typeof v==='number'?{numberValue:v}:{stringValue:v}})}))}]}]});
  }
@@ -69,4 +69,13 @@ grid[2][4]=formula;
 assert.equal((await (await client.open()).upsert([...next.slice(0,4),'2030-01-01',...next.slice(5)])).dateKnown,true);
 assert.deepEqual(grid[2][4],formula,'background synchronization must not replace a date formula');
 assert.equal(netflixSheetStockDate((await client.restockRows())[1][4]),'2027-01-12');
+grid[2][5]='';
+grid[2][3]='manually-updated-synthetic-password';
+const ownedRenewal=['1234',...next.slice(1)];ownedRenewal[5]=renewed;
+await (await client.open()).upsert(ownedRenewal,{preserveRenewal:true,preservePassword:true});
+assert.equal(grid[2][5],renewed,'restore blank completed renewal status');
+assert.equal(grid[2][3],'manually-updated-synthetic-password');
+header[8]=customerNameHeader;
+assert.equal((await client.writeCustomerId({email:'other@example.test',roomName:'2',roomCode:'0408'},'5678',{customerName:'Synthetic new buyer'})).done,true);
+assert.equal(grid[1][0],'5678');assert.equal(grid[1][5],'✓ Satılıb');assert.equal(grid[1][8],'Synthetic new buyer');
 console.log('PASS: actual API payload omits unknown A/E, preserves renewal detail, follows sorted identity, readback/no-op and no full-grid rewriting');

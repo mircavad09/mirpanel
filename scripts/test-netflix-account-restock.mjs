@@ -36,6 +36,8 @@ const sheet=sheetRooms(['1 · 7153','2 0012','3 · 3003','4 · 09','5 · 3267'].
 assert.deepEqual(sheet.map(r=>[r.name,r.pin,r.issue]),[
  ['1','7153',null],['2','0012',null],['3','3003',null],['4','','PIN 4 rəqəm olmalıdır.'],['5','3267',null]
 ]);
+assert.equal(sheetRooms(['5','3','Müştəri','2','1'].map(n=>['',n+' · 0012',sampleEmail]),sampleEmail)
+ .find(r=>r.name==='Müştəri').number,4);
 try{
  for(const file of ['ready-stock-migration.sql','ready-stock-product-messages-migration.sql','netflix-room-stock.sql','netflix-room-restock.sql','netflix-room-sheets.sql','subscriptions-migration.sql','netflix-room-renewal.sql','netflix-room-legacy.sql','netflix-room-sale.sql'])await db.exec(db.read('mirpanel-admin/community/'+file));
  await pool.query(db.read('supabase/migrations/202611090904_topup_emails.sql'));
@@ -140,8 +142,8 @@ try{
  assert.equal(new Set(split.rooms.map(r=>r.groupId)).size,5);
  assert.deepEqual(split.rooms.map(r=>r.number).sort(),[1,2,3,4,5]);
  const roomList=await roomStates(pool,{groupId:initial.accountId}),originals=new Map(roomList.map(r=>[r.room_name,r]));
- const renew=async(n,pending=false,changed=null)=>{
-  const room=originals.get(n),who={user:room.user_id},key=who.user.repeat(64);
+ const renew=async(n,pending=false,changed=null,room=originals.get(n))=>{
+  const who={user:room.user_id},key=who.user.repeat(64);
   const source=(await shop.subscriptions(who)).subscriptions.find(x=>x.id===room.delivery_id);
   assert.ok(source);
   const next=await shop.renewal(who,{action:'existing-quote',sourceId:source.id,productId:'netflix',expiresOn:source.expiresOn,planIndex:0});
@@ -339,6 +341,34 @@ try{
  assert.equal((await pool.query('select count(*)::int n from customer_order_deliveries where order_id=$1',[failingOrder.orderId])).rows[0].n,1);
  assert.equal((await roomStates(pool,{roomId:originals.get('2').id}))[0].sellable,false);
  console.log('PASS failed renewal room withheld, retry completed once, and ready rooms remained independent');
+ const replacementEmail='replaced-five@example.test';
+ await pool.query("update netflix_room_units set availability='review' where delivery_id is null and legacy_assignment_id is null");
+ await add(replacementEmail,['1','2','3','4','5']);
+ const replacementAccount=await lookup(replacementEmail);
+ const replacementGroup=await roomStates(pool,{groupId:replacementAccount.accountId});
+ await pool.query("update netflix_room_units set availability='review' where group_id=$1 and room_name<>'4'",[replacementAccount.accountId]);
+ await fBuy(a);
+ const kept=(await roomStates(pool,{groupId:replacementAccount.accountId})).find(r=>r.delivery_id);
+ assert.equal(kept.room_name,'4');
+ const onlyRenewal=await renew('4',false,null,kept);
+ await pool.query("update customer_order_deliveries set delivered_at=clock_timestamp()-interval '55 days' where id=$1",[kept.delivery_id]);
+ const replacedSheet=replacementGroup.map(r=>[r.id===kept.id?kept.member_number:'',r.room_name+' · '+(r.id===kept.id?'0012':'0999'),replacementEmail,password,day(30),'']);
+ const replacementRun=input=>netflixAccountRestock(pool,security,secret,'owner',{email:replacementEmail,...input},async()=>replacedSheet);
+ const replacementPreview=await replacementRun({action:'preview'});
+ assert.equal(replacementPreview.password,password);
+ assert.deepEqual(replacementPreview.rooms.map(r=>[r.number,r.state]),[[1,'ready'],[2,'ready'],[3,'ready'],[4,'renew'],[5,'ready']]);
+ assert(replacementPreview.rooms.filter(r=>r.number!==4).every(r=>r.pin==='0999'));
+ const replacementCommand=await prove(replacementRun,{action:'confirm',accountId:replacementPreview.accountId,revision:replacementPreview.revision,requestId:id(),password,passwordVerified:true,renewalsApplied:true,releaseEmpty:true});
+ const replacementResult=await replacementRun(replacementCommand);
+ assert.equal(replacementResult.renewed,1);assert.equal(replacementResult.sellable,4);
+ assert.equal((await replacementRun(replacementCommand)).replayed,true);
+ assert.deepEqual((await roomStates(pool,{groupId:replacementAccount.accountId})).filter(r=>r.sellable).map(r=>r.room_name),['1','2','3','5']);
+ assert.equal((await pool.query('select count(*)::int n from customer_order_deliveries where order_id=$1',[onlyRenewal.orderId])).rows[0].n,1);
+ const sold=await fBuy(b);
+ const assigned=(await roomStates(pool,{groupId:replacementAccount.accountId})).find(r=>r.user_id==='b');
+ assert(assigned&&assigned.room_name!=='4');
+ assert.equal((await pool.query('select count(*)::int n from customer_order_deliveries where order_id=$1',[sold.orderId])).rows[0].n,1);
+ console.log('PASS replaced Sheet rooms: four cleared slots refreshed, room 4 delivered once, and next buyer obtained a different slot');
 }finally{await f.close();}
 
 const dir=process.env.MIRPANEL_VISUAL_DIR;

@@ -3,6 +3,7 @@ import {bakuDate,safeCalendarDate} from '../payment-order-lifecycle.mjs';
 import {roomPaidPeriod} from './netflix-room-paid-period.mjs';
 import {roomIdentityMatches,roomSheetClient} from './netflix-room-sheet-client.mjs';
 import {roomDateCell} from './netflix-room-sheet-style.mjs';
+import {sheetIssue,sheetReason} from './netflix-sheet-errors.mjs';
 
 const schema='mirpanel_community.';
 const normalize=value=>String(value??'').trim().normalize('NFC').toLowerCase();
@@ -36,11 +37,8 @@ export async function restockSheetRows({fresh=false}={}){
    reader??=roomSheetClient(target,JSON.parse(process.env.NETFLIX_ROOM_SHEET_SERVICE_ACCOUNT||'{}'),process.env.NETFLIX_ROOM_SHEET_OWNER_EMAIL);
    return reader.restockRows();
   }).then(rows=>{cached={rows,until:Date.now()+30_000};return rows;}).catch(error=>{
-   const reason=error.name==='TimeoutError'||error.name==='AbortError'?'Google Sheets vaxtında cavab vermədi':
-    ['ROOM_SHEET_ACCESS','ROOM_SHEET_CONFIG'].includes(error.message)||['permission','auth'].includes(error.sheetReason)?'Stok cədvəlinin giriş ayarları təsdiqlənmədi':
-    ['ROOM_SHEET_HEADERS','ROOM_SHEET_DESTINATION'].includes(error.message)||error.sheetReason==='destination'?'Stok cədvəli və ya sütunları uyğun deyil':
-    error.sheetReason==='quota'?'Google Sheets sorğu həddi dolub':'Netflix stok cədvəli yoxlanılmadı';
-   throw fail(503,reason+'. Hesabı yenidən yoxlayın.');
+   const issue=sheetIssue(sheetReason(error));
+   throw fail(503,issue.message+' '+issue.fix);
   }).finally(()=>{pending=null;});
  }
  return pending;
@@ -57,10 +55,15 @@ export function sheetRooms(rows,email,today=bakuDate()){
   const issue=!name||name.length>50||/[\x00-\x1f\x7f]/.test(name)?'Otaq adı tapılmadı.':
    !fields?'PIN 4 rəqəm olmalıdır.':customer&&!/^\d{1,12}$/.test(customer)?'Müştəri ID-si dəqiqləşdirilməlidir.':null;
   const status=String(row[5]??'').trim(),blank=(!customer||customer==='0')&&(!status||/^(?:✕\s*)?Satılmayıb$/iu.test(status));
-  return {number:Number(/^(?:(?:otaq|profil)\s+)?([1-5])$/iu.exec(name)?.[1])||i+1,row:[customer,fields?name+' · '+fields[2]:raw,row[2]],memberNumber:/^[1-9]\d{0,11}$/.test(customer)?customer:null,
+  const explicitNumber=Number(/^(?:(?:otaq|profil)\s+)?([1-5])$/iu.exec(name)?.[1])||null;
+  return {number:explicitNumber||i+1,explicitNumber,row:[customer,fields?name+' · '+fields[2]:raw,row[2]],memberNumber:/^[1-9]\d{0,11}$/.test(customer)?customer:null,
    name:name.length<=50?name:'',pin:fields?.[2]??'',issue,blank,stockEnd:netflixSheetStockDate(row[4],today),stockDateCell:row[4]??'',
    sheetPassword:typeof row[3]==='string'&&row[3].trim()&&row[3].length<=512&&!/[\r\n\0]/.test(row[3])?row[3]:null,roomId:row[6],groupId:row[7]};
  });
+ const unnumbered=rooms.filter(r=>!r.explicitNumber);
+ const explicit=new Set(rooms.map(r=>r.explicitNumber).filter(Boolean));
+ if(unnumbered.length===1&&explicit.size===4)
+  unnumbered[0].number=[1,2,3,4,5].find(n=>!explicit.has(n));
  for(const room of rooms)if(room.name&&rooms.some(other=>other!==room&&normalize(other.name)===normalize(room.name)))room.issue='Cədvəldə eyni adlı otaq təkrarlanır.';
  return rooms;
 }

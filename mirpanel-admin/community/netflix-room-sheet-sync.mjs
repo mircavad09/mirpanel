@@ -195,7 +195,7 @@ export async function syncRoomSheetBatch(pool,security,target,client,cursor=null
     const previousIdentity=room.restock_previous_cipher?{...JSON.parse(security.decryptSecret(room.restock_previous_cipher)),memberNumber:member}:
      room.edited_previous_cipher?JSON.parse(security.decryptSecret(room.edited_previous_cipher)):null;
     const writeResult=await sheet.upsert([member,room.room_name+' · '+pin.pin,account.email,account.password,end,status,room.id,room.group_id],
-     {preserveRenewal:!previousIdentity&&room.preserve_renewal===true,previousIdentity,release:room.release_id?{roomId:room.id,eventId:room.release_id,previousMember:room.previous_member,previousRoom,
+     {preserveRenewal:!previousIdentity&&room.preserve_renewal===true,previousIdentity,preservePassword:room.sent?.revision===revision,release:room.release_id?{roomId:room.id,eventId:room.release_id,previousMember:room.previous_member,previousRoom,
       expiryCleanup:room.release_actor==='system:expired-netflix'&&room.availability==='review'}:null});
     if(writeResult?.dateKnown)delete checkpoint.warning;
     await c.query(`insert into ${sync}(room_id,target,sent,retry_at) values($1,$2,$3,clock_timestamp()+interval '15 minutes')

@@ -54,10 +54,12 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch){
   const drive='https://www.googleapis.com/drive/v3/files/'+id;
   const permissions=await request(drive+'/permissions?fields=nextPageToken,permissions(type,role,emailAddress,deleted)&pageSize=100',undefined,signal);
   const entries=permissions.permissions||[];
-  if(permissions.nextPageToken||entries.length!==2||
-     !entries.some(p=>p.type==='user'&&p.role==='owner'&&!p.deleted&&p.emailAddress?.toLowerCase()===ownerEmail.toLowerCase())||
-     !entries.some(p=>p.type==='user'&&p.role==='writer'&&!p.deleted&&p.emailAddress===account.client_email))
-   throw Error('ROOM_SHEET_ACCESS');
+  const owner=entries.find(p=>p.type==='user'&&p.role==='owner'&&!p.deleted&&p.emailAddress?.toLowerCase()===ownerEmail.toLowerCase());
+  const writer=entries.find(p=>p.type==='user'&&p.role==='writer'&&!p.deleted&&p.emailAddress===account.client_email);
+  if(permissions.nextPageToken||entries.length>2)
+   throw Object.assign(Error('ROOM_SHEET_ACCESS'),{sheetReason:'extraAccess'});
+  if(!owner)throw Object.assign(Error('ROOM_SHEET_ACCESS'),{sheetReason:'ownerAccess'});
+  if(!writer)throw Object.assign(Error('ROOM_SHEET_ACCESS'),{sheetReason:'writerAccess'});
   const metadata=await request(endpoint+'?fields=properties(title,locale),sheets(properties(sheetId,title,gridProperties(columnCount,rowCount)),developerMetadata,conditionalFormats,basicFilter,filterViews,bandedRanges)',undefined,signal);
   const stockSheets=metadata.sheets?.filter(sheet=>sheet.properties.title!==examplesTitle)??[];
   if(stockSheets.length!==1||metadata.sheets.length>2)throw Error('ROOM_SHEET_DESTINATION');
@@ -235,7 +237,7 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch){
   }else if(JSON.stringify(existing)!==JSON.stringify(header))throw Error('ROOM_SHEET_HEADERS');
   await applyStyle(stockSheet,sheetId);
   await applyCalendar(metadata,stockSheet,sheetId);
-  return {async group(){return {skipped:true,reason:'manual_sort_only'};},async upsert(values,{release=null,preserveRenewal=false,previousIdentity=null}={}){
+  return {async group(){return {skipped:true,reason:'manual_sort_only'};},async upsert(values,{release=null,preserveRenewal=false,previousIdentity=null,preservePassword=false}={}){
    const read=async()=>{
     const q=new URLSearchParams({ranges:"'"+stockSheet.properties.title.replaceAll("'","''")+"'!A1:"+(release?"I":"H"),fields:'sheets(properties(sheetId),data(startRow,startColumn,rowData(values(userEnteredValue,effectiveValue,formattedValue))))'});
     const response=await request(endpoint+'?'+q),grid=response.sheets?.find(s=>s.properties.sheetId===sheetId)?.data?.[0];
@@ -254,7 +256,8 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch){
    const needsNameClear=current=>current.released&&current.hasNameColumn&&current.actual?.[8]&&String(current.actual[0]??'')!==String(current.values[0]??'');
    const equal=current=>current.actual&&!needsNameClear(current)&&current.values.every((value,i)=>{
     if(release?.expiryCleanup&&![0,5].includes(i))return true;
-    if(preserveRenewal&&(i===1||i===5))return true;
+    if(preserveRenewal&&(i===1||i===5&&current.actual?.[5]))return true;
+    if(i===3&&preservePassword&&current.actual?.[3])return true;
     if(i===4)return !current.normalizeDate&&(current.keepDate||!roomDateCell(values[4]));
     const desired=i===5?roomSheetCells(current.values)[i].userEnteredValue.stringValue:String(value??'');
     return String(current.actual[i]??'')===desired;
@@ -267,7 +270,8 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch){
    if(rowIndex===null)ops.push({appendCells:{sheetId,rows:[row],fields:'userEnteredValue,userEnteredFormat'}});
    else for(let columnIndex=0;columnIndex<safeValues.length;columnIndex++){
     if(release?.expiryCleanup&&![0,5].includes(columnIndex))continue;
-    if(preserveRenewal&&(columnIndex===1||columnIndex===5))continue;
+    if(preserveRenewal&&(columnIndex===1||columnIndex===5&&current.actual?.[5]))continue;
+    if(columnIndex===3&&preservePassword&&current.actual?.[3])continue;
     // Unknown ownership and date are never sent as clearing writes.
     if(columnIndex===0&&!String(values[0]??'').trim()&&!release||columnIndex===4&&!current.normalizeDate&&(current.keepDate||!roomDateCell(values[4])))continue;
     ops.push({updateCells:{start:{sheetId,rowIndex,columnIndex},rows:[{values:[row.values[columnIndex]]}],fields:'userEnteredValue,userEnteredFormat.numberFormat,userEnteredFormat.textFormat.fontSize'}});
@@ -290,8 +294,8 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch){
      throw Error('ROOM_SHEET_WRITE_NOT_CONFIRMED');
     return {changed:true,dateKnown:saved.dateKnown};
    }
-   if(!actual||String(actual[0]??'')!==String(safeValues[0])||actual[3]!==safeValues[3]||
-    (!preserveRenewal&&actual[5]!==row.values[5].userEnteredValue.stringValue)||needsNameClear(current)&&String(actual[8]??'')!==''||actual[6]!==safeValues[6]||
+   if(!actual||String(actual[0]??'')!==String(safeValues[0])||!(preservePassword&&current.actual?.[3])&&actual[3]!==safeValues[3]||
+    ((!preserveRenewal||!current.actual?.[5])&&actual[5]!==row.values[5].userEnteredValue.stringValue)||needsNameClear(current)&&String(actual[8]??'')!==''||actual[6]!==safeValues[6]||
     current.normalizeDate&&Number(actual[4])!==current.normalizeDate.userEnteredValue.numberValue||
     !current.keepDate&&roomDateCell(values[4])&&Number(actual[4])!==roomDateCell(values[4]).userEnteredValue.numberValue)throw Error('ROOM_SHEET_WRITE_NOT_CONFIRMED');
    return {changed:true,dateKnown:saved.dateKnown};
@@ -411,7 +415,7 @@ export function protectedRoomUpsert(rows,incoming,{release=null,preserveRenewal=
   const old=rows[rowIndex];
   if(!roomDateCell(value[4]))value[4]=roomDateCell(old[4])?old[4]:null;
   released=!!mayRelease(old);
-  if(preserveRenewal)value[5]=normalizeRoomRenewalStatus(String(old[5]??''));
+  if(preserveRenewal&&old[5])value[5]=normalizeRoomRenewalStatus(String(old[5]));
   else if(!released)value[5]=mergeRoomStatus(old[5],value[5]);
   if(old[6]&&old[6]!==value[6])throw Error('ROOM_SHEET_IDENTITY_CONFLICT');
   if(old[7]&&old[7]!==value[7])throw Error('ROOM_SHEET_IDENTITY_CONFLICT');
