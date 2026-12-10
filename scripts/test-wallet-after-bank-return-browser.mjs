@@ -174,7 +174,7 @@ try {
    const beforeMethods=debits;
    for(const selected of deviceMethods){
     method=selected;state='pending';
-    await page.goto(origin+(selected==='birbank'?'/sebet':'/odenis'));await page.evaluate(()=>localStorage.clear());await page.reload();
+    await page.goto(origin+'/odenis');await page.evaluate(()=>localStorage.clear());await page.reload();
     if(selected==='google-pay')await page.getByRole('button',{name:'Digər ödəniş üsulları'}).click();
     await page.locator('input[value="'+selected+'"]').check();await page.locator('.checkout-consent input').check();
     externalBack=true;
@@ -196,7 +196,6 @@ try {
      await page.evaluate(()=>window.dispatchEvent(new CustomEvent('mirpanel:account',{detail:{id:'test-basket',emailVerified:true}})));
     }
     await pending.waitFor();
-    if(selected==='birbank')assert.equal(new URL(page.url()).pathname,'/sebet');
     if(safariReturn){stallSession=stallSelection=false;quote.balanceCents=600;delete quote.balanceUnavailable;}
     const replacement=selected==='card'?'birbank':'card';
     await page.locator('input[value="'+replacement+'"]').check();
