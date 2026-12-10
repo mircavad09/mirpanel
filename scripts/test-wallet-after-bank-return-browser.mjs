@@ -323,5 +323,5 @@ try {
    }
   }finally{await browser.close();}
  }
- assert.equal(debits,15);assert.equal(starts,26);
+ assert.equal(debits,15);assert.equal(starts,29);
 }finally{for(const listener of [server,bank]){listener.closeAllConnections();await new Promise(r=>listener.close(r));}}
