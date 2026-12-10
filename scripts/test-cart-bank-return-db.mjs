@@ -3,17 +3,19 @@ import {randomBytes} from 'node:crypto';
 import {shopFixture} from './shop-test-fixture.mjs';
 import {createShop} from '../mirpanel-admin/shop.mjs';
 import {acceptEpointResult} from '../mirpanel-admin/epoint-reconcile.mjs';
+import {checkoutConsentVersion} from '../mirpanel-admin/community/public/checkout-consent.js';
 
 process.env.MIRPANEL_CART_V2_TEST='1';
 const env={EPOINT_PRODUCT_CARD_ENABLED:'true',EPOINT_CHECKOUT_ENABLED:'true',EPOINT_PUBLIC_KEY:'synthetic',EPOINT_PRIVATE_KEY:'synthetic',EPOINT_TOKEN_WIDGET_ENABLED:'true',EPOINT_APPLE_DOMAIN_VERIFIED:'true',EPOINT_APPLE_PAY_ENABLED:'true',EPOINT_GOOGLE_PAY_ENABLED:'true',EPOINT_BIRBANK_ENABLED:'true',EPOINT_PRODUCT_PURCHASES_ENABLED:'true'};
 Object.assign(process.env,env);
 const config={epointProductPaymentsEnabled:true,encryptionKey:randomBytes(32).toString('base64'),tokenSecret:randomBytes(32).toString('base64')};
 const f=await shopFixture({paymentConfig:config}),{pool,id}=f,req={user:'a'},owner='a'.repeat(64);
-const states=new Map();let issued=0,outage=false;
+const states=new Map();let issued=0,lookups=0,outage=false;
 const send=async(url,{body})=>{
  const p=JSON.parse(Buffer.from(body.get('data'),'base64')),ref=p.order_id?.slice(6)||p.transaction?.slice(3);
  if(url.endsWith('wallet/status'))return Response.json({'10':'Birbank'});
  if(url.endsWith('get-status')){
+  lookups++;
   if(outage)throw Error('Synthetic transport loss');
   const status=states.get(ref)||'new';
   return Response.json({transaction:'tx_'+ref,order_id:'mp_ep_'+ref,status,code:status==='success'?'000':null,amount:5,currency:'AZN'});
@@ -31,17 +33,25 @@ try{
   const productId='synthetic-'+method;
   f.catalog.products.push({...f.catalog.products[0],id:productId});
   const item={productId,planIndex:0,quantity:1},q=await shop.quote(req,[item],owner);
-  const data={items:[{...item,termsVersion:q.items[0].termsVersion}],consentAccepted:true,expectedTotalCents:500};
+  const data={items:[{...item,termsVersion:q.items[0].termsVersion}],consentAccepted:true,expectedTotalCents:500,checkoutConsentVersion,documentPolicyVersion:q.documentPolicyVersion};
   const attempt=await shop.startProductPayment(req,owner,{...data,requestId:id(),epointMethod:method});
   const start={...data,requestId:id(),epointMethod:method==='card'?'birbank':'card',previousPayment:attempt.id};
   const before=issued,orders=await countOrders();
-  assert.equal((await select(attempt.id)).status,'pending');
-  assert((await pool.query('select customer_left_at from epoint_checkout_requests where id=$1',[attempt.id])).rows[0].customer_left_at);
+  // Reproduce an existing stuck cart whose old retry schedule is far out
+  // and whose previous return was already recorded.
+  await pool.query("update epoint_checkout_requests set customer_left_at=now()-interval '1 day',check_failures=10,next_check_at=now()+interval '15 minutes' where id=$1",[attempt.id]);
+  const initialChecks=lookups;assert.equal((await select(attempt.id)).status,'pending');assert.equal(lookups,initialChecks+1);
+  const firstDeadline=(await pool.query('select cart_return_check_until from epoint_checkout_requests where id=$1',[attempt.id])).rows[0].cart_return_check_until;
+  const again=await select(attempt.id);assert.equal(again.recovery,'checking');assert.equal(lookups,initialChecks+1);
+  assert.deepEqual((await pool.query('select cart_return_check_until from epoint_checkout_requests where id=$1',[attempt.id])).rows[0].cart_return_check_until,firstDeadline);
   outage=true;await due(attempt.id);
   const uncertain=await select(attempt.id);
   assert.equal(uncertain.status,'pending');assert.equal(uncertain.verificationUnavailable,true);
   await assert.rejects(shop.startProductPayment(req,owner,start),{code:'PAYMENT_PREVIOUS_PENDING'});
   assert.equal(issued,before);assert.equal(await countOrders(),orders);
+  await pool.query("update epoint_checkout_requests set cart_return_check_until=now()-interval '1 second',next_check_at=now() where id=$1",[attempt.id]);
+  const afterBudget=lookups;assert.equal((await select(attempt.id)).recovery,'bank_pending');assert.equal(lookups,afterBudget);
+  await pool.query("update epoint_checkout_requests set cart_return_check_until=now()+interval '90 seconds' where id=$1",[attempt.id]);
   outage=false;
   if(method==='apple-pay'){
    states.set(attempt.id,'success');await due(attempt.id);

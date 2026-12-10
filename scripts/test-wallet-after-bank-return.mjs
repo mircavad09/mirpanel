@@ -32,7 +32,7 @@ const shop=createShop({context:async r=>({pool,user:r.user}),catalog:async()=>f.
 const balance=async()=>Number((await pool.query("select cents from wallet_accounts where user_id='a'")).rows[0].cents);
 const debitCount=async()=>Number((await pool.query("select count(*) from wallet_ledger where kind='purchase_debit'")).rows[0].count);
 const paidCount=async()=>Number((await pool.query("select count(*) from public.payment_orders where payment_confirmed is true")).rows[0].count);
-const elapsed=ref=>pool.query("update epoint_checkout_requests set check_started_at=now()-interval '20 seconds' where id=$1",[ref]);
+const elapsed=ref=>pool.query("update epoint_checkout_requests set check_started_at=now()-interval '20 seconds',next_check_at=clock_timestamp() where id=$1",[ref]);
 const callback=ref=>acceptEpointResult(pool,{id:ref,status:'success',transaction:'tx_'+ref,cents:549,operationCode:'100'},{env,send});
 try{
  await pool.query("insert into wallet_accounts(user_id,cents) values('a',549)");
@@ -145,7 +145,7 @@ try{
    const beforeBackoff=lookups;
    assert.equal((await shop.paymentSelection(req,owner,ref,{automatic:true})).status,'pending');
    assert.equal(lookups,beforeBackoff,'automatic polling respects provider failure backoff');
-   await pool.query('update epoint_checkout_requests set check_failures=0 where id=$1',[ref]);
+   await pool.query('update epoint_checkout_requests set next_check_at=clock_timestamp() where id=$1',[ref]);
    const beforeLookup=lookups;
    const [a,b]=await Promise.all([shop.paymentSelection(req,owner,ref,{automatic:true}),shop.paymentSelection(req,owner,ref,{automatic:true})]);
    assert.equal(lookups,beforeLookup+1,'shared database lease coalesces two return tabs');

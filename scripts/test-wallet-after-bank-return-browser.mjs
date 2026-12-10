@@ -144,7 +144,7 @@ try {
     if(selected==='google-pay'){await page.evaluate(()=>sessionStorage.setItem('test-android','1'));await page.reload();await page.getByRole('button',{name:'Digər ödəniş üsulları'}).click();}
     await page.locator('input[value="'+selected+'"]').check();await page.locator('.checkout-consent input').check();await go.click();
     await page.getByRole('heading',{name:'Sınaq bank pəncərəsi'}).waitFor();
-    await page.getByRole('button',{name:'Ləğv et',exact:true}).click();
+    await page.goBack();
     await pending.waitFor();
     await page.locator('input[value="wallet"]').check();
     if(width===390&&selected==='apple-pay'){
@@ -163,9 +163,12 @@ try {
     state='failed';await page.goto(origin+'/odenis?paymentReturn='+ref);
     await page.getByText(/^Ödəniş uğursuz oldu/).waitFor();assert.equal(await go.isEnabled(),true);
     await page.locator('input[value="wallet"]').check();assert.equal(await go.isEnabled(),true);
-    state='cancelled';await page.reload();await page.getByText(/^Ödəniş uğursuz oldu/).waitFor();
+    state='pending';await page.reload();await pending.waitFor();
     method=selected==='card'?'birbank':'card';
     await page.locator('input[value="'+method+'"]').check();
+    state='cancel-on-auto';await page.getByText(/^Ödəniş uğursuz oldu/).waitFor();
+    assert.equal(await page.locator('input[value="'+method+'"]').isChecked(),true);
+    assert.equal(await page.locator('.checkout-consent input').isChecked(),true);
     if(selected==='birbank'){
      const close=page.getByRole('button',{name:'Bildirişi bağla'});
      if(await close.isVisible())await close.click();

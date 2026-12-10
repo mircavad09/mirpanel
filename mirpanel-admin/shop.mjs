@@ -9,7 +9,7 @@ import {ensureBalanceNumbers} from './balance-operation-numbers.mjs';
 import {topupConfirmation} from './topup-confirmation.mjs';
 import {adminTopupReport} from './admin-topup-report.mjs';
 import {ensureEpointPurchases} from './epoint-purchase.mjs';
-import {epointPurchaseMethods,startEpointCheckout,readEpointCheckout,requireResolvedEpoint} from './epoint-checkout.mjs';
+import {epointPurchaseMethods,startEpointCheckout,readEpointCheckout,requireResolvedEpoint,ensureEpointCheckout} from './epoint-checkout.mjs';
 import {bankAttempts,bankAttemptTerminal,previousPaymentPending,walletWinner,recentWalletWinner} from './payment-return-family.mjs';
 import {reconcileEpoint} from './epoint-reconcile.mjs';
 const externalMethod={
@@ -392,10 +392,18 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
    and s.input->'items'=$3::jsonb and (not $4 or s.owner_hash=$5)
    order by n.created_at desc,n.id desc limit 1`,[id,user,JSON.stringify(g.input.items),Boolean(managedCustomer),owner])).rows[0];
   if(newest){g=newest;id=g.id;}
-  // A return is a request to recheck, not evidence of a decline. Give the
-  // worker an immediate first check even when browser Back skipped the widget.
-  if(force)await pool.query("update mirpanel_community.epoint_checkout_requests set customer_left_at=clock_timestamp(),next_check_at=least(next_check_at,clock_timestamp()) where id=$1 and user_id=$2 and customer_left_at is null and result_status='new'",[id,user]);
-  const checkFailed=await reconcileEpoint(pool,id,{user,interactive:force||automatic,automatic,...(epointTransport?{send:epointTransport}:{})}).then(()=>false,()=>true);
+  // Give older abandoned attempts the same one-time fast recovery as new
+  // returns. Reloads and other tabs must not restart the window.
+  if(force||automatic){
+   await ensureEpointCheckout(pool);
+   await pool.query(`update mirpanel_community.epoint_checkout_requests set
+    customer_left_at=coalesce(customer_left_at,clock_timestamp()),
+    cart_return_check_until=clock_timestamp()+interval '90 seconds',
+    next_check_at=least(next_check_at,clock_timestamp())
+    where id=$1 and user_id=$2 and purpose='purchase' and result_status='new'
+      and cart_return_check_until is null and not recovery_hold`,[id,user]);
+  }
+  const checkFailed=await reconcileEpoint(pool,id,{user,interactive:force||automatic,automatic:force||automatic,...(epointTransport?{send:epointTransport}:{})}).then(()=>false,()=>true);
   const payment=await readEpointCheckout(pool,user,id);
   if(payment.status==='failed'&&payment.openingFailed&&['card','birbank','apple-pay','google-pay'].includes(g.input.epointMethod)){
    await abandonPurchaseAttempt(pool,user,id,{onlyUnissued:true,allowDeclined:true});
@@ -411,7 +419,12 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
    throw error;
   });
   const unchanged=q&&q.totalCents===Number(g.total_cents)&&q.items.every(x=>!x.termsMissing&&!x.detailsMissing);
-  return {id,status:payment.status,canResume:payment.canResume===true,attemptAbandoned:payment.attemptAbandoned===true,attemptClosed:payment.attemptClosed===true,canSwitch:payment.status==='failed',cancelled:payment.cancelled===true,openingExpired:payment.openingExpired===true,verificationUnavailable:payment.status==='pending'&&(checkFailed||payment.verificationUnavailable),method:g.input.epointMethod,orderCode:payment.orderCode,openingFailed:payment.openingFailed===true,items,quote:q,checkoutConsentVersion:g.input.orderConsent?.statementVersion||null,consentAccepted:unchanged};
+  const recovery=payment.status==='pending'?(await pool.query(`select case
+   when coalesce(to_jsonb(r)->>'recovery_hold','false')='true' then 'review'
+   when coalesce((to_jsonb(r)->>'cart_return_check_until')::timestamptz>clock_timestamp(),false) then 'checking'
+   else 'bank_pending' end as state
+   from mirpanel_community.epoint_checkout_requests r where id=$1 and user_id=$2`,[id,user])).rows[0]?.state:null;
+  return {id,status:payment.status,recovery,canResume:payment.canResume===true,attemptAbandoned:payment.attemptAbandoned===true,attemptClosed:payment.attemptClosed===true,canSwitch:payment.status==='failed',cancelled:payment.cancelled===true,openingExpired:payment.openingExpired===true,verificationUnavailable:payment.status==='pending'&&(checkFailed||payment.verificationUnavailable),method:g.input.epointMethod,orderCode:payment.orderCode,openingFailed:payment.openingFailed===true,items,quote:q,checkoutConsentVersion:g.input.orderConsent?.statementVersion||null,consentAccepted:unchanged&&(!q.documentPolicyVersion||g.input.orderConsent?.policy?.version===q.documentPolicyVersion)};
  },
  async get(req,owner,id){
   const {pool,user,managedCustomer}=await account(req,{verified:false});

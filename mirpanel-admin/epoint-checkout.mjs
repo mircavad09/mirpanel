@@ -41,6 +41,7 @@ export function ensureEpointCheckout(pool){
      alter table mirpanel_community.epoint_checkout_requests add column if not exists result_code text;
      alter table mirpanel_community.epoint_checkout_requests add column if not exists result_checked_at timestamptz;
      alter table mirpanel_community.epoint_checkout_requests add column if not exists customer_left_at timestamptz;
+     alter table mirpanel_community.epoint_checkout_requests add column if not exists cart_return_check_until timestamptz;
      alter table mirpanel_community.epoint_checkout_requests add column if not exists previous_attempt uuid;
      alter table mirpanel_community.epoint_checkout_requests add column if not exists abandoned_at timestamptz;
      alter table mirpanel_community.epoint_checkout_requests add column if not exists abandon_reason text;
