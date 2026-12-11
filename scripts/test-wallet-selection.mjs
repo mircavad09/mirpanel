@@ -86,7 +86,8 @@ try{
     assert.equal(posts,writes);
     console.log('PASS '+engine+' '+device+' digital methods appear before a failing prior payment lookup; failed verification prevents a new payment');
    }
-   await p.goto(origin+'/balans');const tile=p.locator('[data-digital-wallet="'+method+'"]'),next=p.locator('.wallet-topup-continue');await tile.waitFor();
+   await p.goto(origin+'/balans');const tile=p.locator('[data-digital-wallet="'+method+'"]'),next=p.locator('.wallet-topup-continue');await tile.waitFor({state:'attached'});if(!(await tile.isVisible()))await p.locator('.wallet-method-more-toggle').click(); // google-pay is under "Daha çox göstər"
+   await tile.waitFor();
    const transfer=p.getByRole('button',{name:'Kartdan karta',exact:true});
    assert.equal(await transfer.getAttribute('aria-pressed'),'false');
    assert.equal(await p.locator('.wallet-bank-selection').isVisible(),false);
@@ -94,12 +95,12 @@ try{
    assert(await p.locator('.wallet-topup').evaluate(n=>n.getBoundingClientRect().top>document.querySelector('#balansi-artir').getBoundingClientRect().bottom));
    assert.equal(await p.getByText(/Google Pay üçün Google Cüzdanı|Epoint ödənişinin vəziyyəti/).count(),0);
    for(const wallet of ['apple-pay','google-pay'])assert.equal(await p.locator('[data-digital-wallet="'+wallet+'"]').count(),Number(visibleWallet===wallet));
-   assert.equal(await p.locator('.wallet-method-tiles > button').count(),visibleWallet?5:4);
+   assert.equal(await p.locator('.wallet-topup > .wallet-method-tiles > button').count(),4,'top-up primary grid is 2×2'); // others live under "Daha çox göstər"
    if(method==='card'){
     assert.equal(await tile.getAttribute('aria-pressed'),'true','a previously selected invisible wallet falls back to bank card');
     assert.equal(await p.getByRole('textbox',{name:'Başqa məbləğ'}).inputValue(),'7.00');
    }
-   assert.equal(await p.getByText('Tezliklə',{exact:true}).count(),1);
+   assert.equal(await p.getByText('Tezliklə',{exact:true}).count(),m10?1:2,'M10 + IBAN are Tezliklə');
    assert.equal(await p.getByRole('button',{name:'Epoint ilə ödə',exact:true}).count(),0);
    if(!m10)assert.equal(await p.locator('[data-digital-wallet="m10"]').count(),0);
    if(device==='windows'){
@@ -115,11 +116,11 @@ try{
    assert.equal(posts,writes);assert.equal(records.size,size);assert.equal(new URL(p.url()).pathname,'/balans');assert.equal(await tile.getAttribute('aria-pressed'),'true');assert.equal(await next.textContent(),'Balans əlavə et');
    assert.equal(await p.locator('.wallet-method-art').count(),0,'no banner artwork');
    await p.locator('.wallet-method-logo').evaluateAll(async nodes=>{await Promise.all(nodes.map(n=>n.decode()));});assert(await p.locator('.wallet-method-logo').evaluateAll(nodes=>nodes.length>0&&nodes.every(n=>n.naturalWidth>0&&getComputedStyle(n).objectFit==='contain'&&n.src.endsWith('.svg'))));
-   assert(await p.locator('.wallet-method-tiles').evaluate(n=>{const edges=[...n.children].map(t=>t.getBoundingClientRect()),last=edges.at(-1),r=n.getBoundingClientRect();return Math.abs(last.right-r.right)<2&&Math.abs(edges.find(e=>Math.abs(e.top-last.top)<2).left-r.left)<2;}),'last row fills the available width');
+   assert(await p.locator('.wallet-topup > .wallet-method-tiles').evaluate(n=>{const edges=[...n.children].map(t=>t.getBoundingClientRect()),last=edges.at(-1),r=n.getBoundingClientRect();return Math.abs(last.right-r.right)<2&&Math.abs(edges.find(e=>Math.abs(e.top-last.top)<2).left-r.left)<2;}),'last row fills the available width');
    for(const label of await p.locator('[data-digital-wallet] strong').allTextContents())assert(!/davam|AZN|\d+[.,]\d{2}/.test(label),'static method names only');
-   const heights=await p.locator('.wallet-method-tile').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().height));assert(Math.max(...heights)-Math.min(...heights)<2,'equal card heights');
+   const heights=await p.locator('.wallet-method-tile').evaluateAll(nodes=>nodes.filter(n=>n.offsetParent).map(n=>n.getBoundingClientRect().height));assert(Math.max(...heights)-Math.min(...heights)<2,'equal card heights');
    await next.evaluate(n=>n.scrollIntoView({block:'center',behavior:'instant'}));assert(await next.evaluate(n=>{const r=n.getBoundingClientRect();return n.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}));
-   assert(await p.locator('.wallet-method-tiles').evaluate(n=>{const r=n.getBoundingClientRect();return n.scrollWidth<=n.clientWidth&&r.left>=0&&r.right<=innerWidth;}),'the wallet grid fits the viewport');
+   assert(await p.locator('.wallet-topup > .wallet-method-tiles').evaluate(n=>{const r=n.getBoundingClientRect();return n.scrollWidth<=n.clientWidth&&r.left>=0&&r.right<=innerWidth;}),'the wallet grid fits the viewport');
    await p.locator('.wallet-topup').screenshot({path:out+'/'+engine+'-'+device+'.png'});
    await next.click();let dialog=p.getByRole('dialog');await dialog.waitFor();assert.match(await dialog.textContent(),/Balansınıza 5,00/);assert.match(await dialog.textContent(),new RegExp(names[method]));await dialog.getByRole('button',{name:'Geri',exact:true}).click();assert.equal(posts,writes);assert.equal(records.size,size);assert.equal(await tile.getAttribute('aria-pressed'),'true');
    await next.click();await p.getByRole('button',{name:'Təsdiq et',exact:true}).evaluate(n=>{n.click();n.click();});

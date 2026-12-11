@@ -39,17 +39,20 @@ export function createWalletTopup({el,button,api,run,money,methods,profile,getCe
   const title=el('strong',label);tile.append(icon,title,el('small',description));
   return title;
  }
- paymentMethods.forEach((method,i)=>{
-  if(i>0&&i<5)return; // Digital wallets require a confirmed server capability.
-  const [label,description]=method,tile=i?button('',null):open;
-  makeTile(method,tile);
-  if(i){tile.disabled=true;tile.append(el('span','Tezliklə','wallet-method-badge'));}
-  else{
-   tile.setAttribute('aria-label',label);tile.setAttribute('aria-description',description);
-   const check=el('span','✓','wallet-method-check');check.setAttribute('aria-hidden','true');tile.append(check);
-  }
-  tiles.append(tile);
- });
+ // 2×2: Kartdan karta · Bank kartı · Apple Pay · Birbank. Digital tiles replace their placeholder once the
+ // server confirms the capability (wallet-selection.js). "Daha çox göstər": other live wallets, then
+ // M10 and IBAN as "Tezliklə".
+ const PRIMARY=['card','apple-pay','birbank'];
+ {const [label,description]=paymentMethods[0];makeTile(paymentMethods[0],open);open.setAttribute('aria-label',label);open.setAttribute('aria-description',description);
+  const check=el('span','✓','wallet-method-check');check.setAttribute('aria-hidden','true');open.append(check);tiles.append(open);}
+ const placeholderModel={card:paymentMethods[4],'apple-pay':['Apple Pay','',paymentMethods[1][2]],birbank:['Birbank','','<path d="M7 3h6a5 5 0 0 1 0 10H7m0-2h7a5 5 0 0 1 0 10H7V3Z"/>']};
+ for(const method of PRIMARY){const tile=button('',null);makeTile(placeholderModel[method],tile);tile.disabled=true;tile.dataset.placeholder=method;tile.append(el('small','Hazırda mövcud deyil','wallet-method-unavailable'));tiles.append(tile);}
+ const more=el('div',null,'wallet-method-more'),moreGrid=el('div',null,'wallet-method-tiles wallet-method-more-grid'),moreToggle=button('Daha çox göstər',()=>{const open=moreGrid.hidden;moreGrid.hidden=!open;moreToggle.setAttribute('aria-expanded',String(open));});
+ moreToggle.className='checkout-other-toggle wallet-method-more-toggle';moreGrid.id='wallet-more-'+crypto.randomUUID();moreGrid.hidden=true;moreToggle.setAttribute('aria-controls',moreGrid.id);moreToggle.setAttribute('aria-expanded','false');
+ {const chevron=el('span',null,'checkout-other-chevron');chevron.setAttribute('aria-hidden','true');moreToggle.append(chevron);}
+ const soon=(model,key)=>{const tile=button('',null);makeTile(model,tile);tile.disabled=true;tile.dataset.soon=key;tile.classList.add('wallet-method-soon');tile.append(el('span','Tezliklə','wallet-method-badge'));moreGrid.append(tile);};
+ soon(['M10 hesaba köçürmə','',paymentMethods[3][2]],'m10');soon(['IBAN köçürmə','',paymentMethods[5][2]],'iban');
+ more.append(moreToggle,moreGrid);
  let selected='',draft=null,preparing=false,uploading=false,sending=false,file=null,attempt=null,objectUrl=null,receiptReady=false,releasePhoto=()=>{}; let available=methods,loadingCards=false;
  const transferSelected=()=>open.getAttribute('aria-pressed')==='true';
  const uid=profile?.user_id||profile?.id,key='mirpanel.topup.v2.'+uid;
@@ -68,7 +71,7 @@ export function createWalletTopup({el,button,api,run,money,methods,profile,getCe
  }
  const resumeDraft=button('Əvvəlki çek müraciətinə davam et',()=>run(resume));
  open.setAttribute('aria-expanded','false');open.setAttribute('aria-pressed','false');selection.hidden=true;stage.hidden=true;
- selection.append(grid,proceed,resumeDraft);root.append(title,tiles,selection,stage,notice);updateAmount();
+ selection.append(grid,proceed,resumeDraft);root.append(title,tiles,more,selection,stage,notice);updateAmount();
  async function completed(d){const saved=await api('/topup?id='+encodeURIComponent(d.id));if(!saved.receiptUploaded)throw Error('Çekin saxlanması təsdiqlənmədi. Yenidən cəhd edin.');if(!['reviewing','approved'].includes(saved.status))throw Error('Bu müraciətin vəziyyəti dəyişib. Tarixçəni yoxlayın.');await onComplete(saved);forget();releasePhoto();file=null;attempt=null;document.body.classList.remove('wallet-topup-active');}
  async function cancelSelection(){if(!draft||uploading||sending||preparing)return;if(!window.confirm('Bu kart seçimi bağlanacaq. Artıq köçürmüsünüzsə, ləğv etməyin; çeki təqdim edin. Davam edilsin?'))return;await api('/topup/cancel',{id:draft.id});forget();releasePhoto();draft=null;file=null;attempt=null;receiptReady=false;selected='';stage.replaceChildren();stage.hidden=true;selection.hidden=false;tiles.hidden=false;open.setAttribute('aria-expanded','true');await refreshCards();}
  async function detail(){const id=draft.id,cents=draft.cents,d=await api('/method?'+new URLSearchParams({id:draft.methodId,topup:id})).catch(e=>{if(e.code!=='TOPUP_CARD_DISABLED')throw e;return {transferBlocked:true,warning:e.message};}),listed=available.find(x=>x.id===draft.methodId),m={...listed,...d,backgroundUrl:d.backgroundUrl||listed?.backgroundUrl};if(!alive())return;releasePhoto();document.body.classList.add('wallet-topup-active');selection.hidden=true;tiles.hidden=true;stage.replaceChildren();
@@ -170,14 +173,15 @@ export function createWalletTopup({el,button,api,run,money,methods,profile,getCe
    const logos={'apple-pay':'apple-pay-mark.svg',birbank:'birbank-symbol.svg',m10:'m10-logo.svg'};
    const image=el('img');image.src='/assets/wallet/methods/'+logos[method];image.alt='';image.width=64;image.height=40;image.decoding='async';image.className='wallet-method-logo wallet-method-logo--'+method;tile.querySelector('.checkout-icon').replaceWith(image);tile.classList.add('has-method-logo');
   }
-  const last=Array.from(tiles.querySelectorAll('[data-digital-wallet]')).at(-1)||open;
-  tile.dataset.digitalWallet=method;last.after(tile);
+  tile.dataset.digitalWallet=method;
+  if(PRIMARY.includes(method)){const holder=tiles.querySelector('[data-placeholder="'+method+'"]');if(holder)holder.replaceWith(tile);else tiles.append(tile);}
+  else{if(method==='m10')moreGrid.querySelector('[data-soon="m10"]')?.remove();moreGrid.prepend(tile);}
   tile.setAttribute('aria-pressed','false');const check=el('span','✓','wallet-method-check');check.setAttribute('aria-hidden','true');tile.append(check);
   return {tile,label};
  }
  function showDigital(active){selection.hidden=active;open.disabled=active;open.setAttribute('aria-expanded',String(!active));}
  function selectDigital(method){
-  for(const tile of tiles.children){const selected=method?tile.dataset.digitalWallet===method:tile===open;tile.classList.toggle('wallet-payment-method',selected);tile.setAttribute('aria-pressed',String(selected));}
+  for(const tile of [...tiles.children,...moreGrid.children]){const selected=method?tile.dataset.digitalWallet===method:tile===open;tile.classList.toggle('wallet-payment-method',selected);tile.setAttribute('aria-pressed',String(selected));}
   selection.hidden=!!method;stage.hidden=!!method;open.setAttribute('aria-expanded',String(!method));
   const old=read();resumeDraft.hidden=!(old?.id||old?.requestId);
   if(method)document.body.classList.remove('wallet-topup-active');
