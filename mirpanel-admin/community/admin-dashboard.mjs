@@ -84,13 +84,22 @@ async function expiringSoon(pool,today){
 export async function adminDashboard(pool,{security,loadCatalog,today=bakuDate()}={}) {
  void ensureDashboardIndexes(pool);
  const catalog=loadCatalog?await Promise.resolve().then(loadCatalog).catch(()=>null):null;
- const [users,orders,wallet,active30,consents,paidWaiting,daily,payments,stock,waitingScopes,expiring,recent]=await Promise.all([
+ const [users,orders,wallet,active30,pushUsers,consents,paidWaiting,daily,payments,stock,waitingScopes,expiring,recent]=await Promise.all([
   counts(pool,{website:true}),
   pool.query(`select count(*)::int as total,
     count(*) filter (where o.status in ('reviewing','new_receipt_requested') and not (${confirmed}))::int as unpaid
     from public.payment_orders o`),
   pool.query("select coalesce(sum(cents),0)::text as cents from wallet_accounts"),
   countActive30(pool),
+  pool.query(`select coalesce(n.member_number::text,u.id) as id,
+    coalesce(nullif(btrim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(btrim(u.name),''),'Ad göstərilməyib') as name
+    from mirpanel_community."user" u
+    left join mirpanel_community.community_member_numbers n on n.user_id=u.id
+    left join mirpanel_community.community_profiles p on p.user_id=u.id
+    join (select distinct t.user_id from mirpanel_community.support_push_devices d
+      join mirpanel_community.support_threads t on t.id=d.thread_id and d.owner_key='u:'||t.user_id) subscribed
+      on subscribed.user_id=u.id
+    order by name,u.id`).then(result=>result.rows,()=>null),
   security?optional(notificationConsents(pool,security,{today})):null,
   optional(adminPendingDeliveries(pool)),
   optional(sales(pool,today)),
@@ -108,8 +117,8 @@ export async function adminDashboard(pool,{security,loadCatalog,today=bakuDate()
  return {
   users:users.members,online:users.online,active30,
   notifications:consents,
-  // Kept for older admin pages: the same consenting customers.
-  notificationUsers:consents?consents.recent.map(({id,name})=>({id,name})):null,
+  // Support-chat push subscribers (unchanged); the dashboard counter uses `notifications`.
+  notificationUsers:pushUsers,
   orders:orders.rows[0].total,
   pendingOrders:paidWaiting?paidWaiting.length:null,
   unpaidAttempts:orders.rows[0].unpaid,
