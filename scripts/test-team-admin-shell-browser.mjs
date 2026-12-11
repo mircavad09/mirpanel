@@ -45,7 +45,7 @@ try{
  ok((await s.page.locator('.desktopAdminName').first().textContent()).includes('qa.staff · İşçi'),'header shows name · role');
  for(const label of ['İstifadəçilər','Sifarişlər','Balans müraciətləri']){await s.page.locator('.nav .navBtn',{hasText:label}).click();await s.page.waitForTimeout(1500);await s.page.screenshot({path:shot('staff-'+label.replace(/\s+/g,'-'))});}
  await s.page.locator('.nav .navBtn',{hasText:'Canlı dəstək'}).click();await s.page.waitForTimeout(1500);
- await s.page.screenshot({path:shot('staff-live-support-list')});console.log('SKIPPED',JSON.stringify(await s.page.evaluate(()=>[...new Set(window.__teamSkipped||[])])));console.log('BAD',JSON.stringify([...new Set(s.bad)]));await s.page.getByText('Sintetik məhsul').first().click({timeout:15000});await s.page.waitForTimeout(800);
+ await s.page.screenshot({path:shot('staff-live-support-list')});await s.page.getByText('Sintetik məhsul').first().click({timeout:15000});await s.page.waitForTimeout(800);
  const reply='Sintetik cavab '+crypto.randomBytes(3).toString('hex');
  const box=s.page.locator('textarea:visible').last();await box.fill(reply);await box.press('Enter');await s.page.waitForTimeout(1500);
  const sent=(await pool.query("select count(*)::int n from mirpanel_community.support_messages where body=$1",[reply])).rows[0].n;
@@ -72,6 +72,51 @@ try{
  await a.page.locator('.nav .navBtn',{hasText:'Hazır hesab stoku'}).click();await a.page.waitForTimeout(1500);await a.page.screenshot({path:shot('seller-stock')});
  ok((await a.page.evaluate(()=>window.__badToasts)).length===0,'seller: no error banners');
  const sellerErrors=[...a.errors];console.log('SELLER_BAD',JSON.stringify(a.bad));await a.ctx.close();
+
+ // Finance (fix/team-hide-finance): server strips it, team API refuses report / cost / cancel calls, UI never renders it.
+ const FIN=/cost|fee|profit|commission|^net|_net|Net[A-Z]|gross|refund|revenue|margin|^report[A-Z]|maya|qazanc/i;
+ const finKeys=(v,p='',out=[])=>{if(Array.isArray(v))v.forEach((x,i)=>finKeys(x,p+'['+i+']',out));else if(v&&typeof v==='object')for(const [k,x] of Object.entries(v)){if(FIN.test(k))out.push(p+'.'+k);finKeys(x,p+'.'+k,out);}return out;};
+ const teamCookie=async(login,password)=>(await fetch(base+'/api/team/login',{method:'POST',headers:{'content-type':'application/json',origin:base},body:JSON.stringify({login,password})})).headers.get('set-cookie').split(';')[0];
+ const own=await open();
+ await own.page.goto(base+'/');await own.page.fill('#username',h.ownerLogin.username);await own.page.fill('#password',h.ownerLogin.password);await own.page.click('#loginBtn');
+ await own.page.locator('.nav .navBtn[data-view="dashboard"]').waitFor({timeout:20000});
+ const ownerList=await own.page.evaluate(async()=>(await fetch('/api/admin/payment-orders?tab=all&page=1')).json());
+ ok(ownerList.orders.length>0&&ownerList.orders[0].finance&&ownerList.statistics?.profit!==undefined,'(d) owner list keeps finance');
+ // A pending-queue copy of the owner's data, finance included, to prove the UI itself never renders it.
+ const injected={...ownerList,orders:ownerList.orders.map(x=>({...x,deliveryPending:true,paymentConfirmed:true,status:'approved',historySection:'pending'})),permissions:{...ownerList.permissions,manage:true}};
+ for(const [role,login,password] of [['staff','qa.staff','Synthetic-staff-1'],['seller','qa.seller.a','Synthetic-seller-1']]){
+  const cookie=await teamCookie(login,password),get=p=>fetch(base+p,{headers:{cookie}});
+  const list=await get('/api/admin/payment-orders?tab=pending&page=1');ok(list.status===200,role+' pending list 200');
+  const body=await list.json();ok(finKeys(body).length===0,'(a) '+role+' list has no finance keys '+finKeys(body).slice(0,5));
+  ok(JSON.stringify(body.statistics)==='{}','(a) '+role+' statistics empty');
+  const prev=await get('/api/admin/payment-orders/'+h.orders.ordinary+'/delivery');const pb=await prev.json();
+  ok(prev.status===200&&finKeys(pb).length===0,'(a) '+role+' delivery preview has no finance keys '+prev.status+' '+finKeys(pb));
+  const det=await get('/api/admin/payment-orders/'+h.orders.ordinary+'/details');ok(finKeys(await det.json()).length===0,'(a) '+role+' details has no finance keys');
+  for(const q of ['reportOnly=true','summaryOnly=true','tab=all','tab=today','tab=cancelled','tab=renewals','tab=expiring','tab=pending&month=2026-11'])ok((await get('/api/admin/payment-orders?'+q)).status===403,'(b) '+role+' '+q+' 403');
+  for(const [m,a] of [['GET','procurement-cost'],['POST','procurement-cost'],['POST','cancel-fulfillment'],['POST','completed-refund'],['POST','approve'],['POST','reject']])
+   ok((await fetch(base+'/api/admin/payment-orders/'+h.orders.ordinary+'/'+a,{method:m,headers:{cookie,origin:base,'content-type':'application/json'},body:m==='POST'?'{}':undefined})).status===403,'(b) '+role+' '+m+' '+a+' 403');
+  // (c) UI with finance-laden data injected client-side.
+  const t=await open();await teamLogin(t.page,login,password);
+  await t.page.route(url=>new URL(url).pathname==='/api/admin/payment-orders',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(injected)}));
+  await t.page.locator('.nav .navBtn',{hasText:'Sifarişlər'}).click();await t.page.waitForTimeout(2500);
+  const cards=await t.page.locator('.paymentOrderAdminCard').count();ok(cards>0,'(c) '+role+' order cards rendered: '+cards);
+  // Card texts are checked inside the order cards; the page-wide modal has a generic "Ləğv et" (close) button.
+  const html=await t.page.evaluate(()=>[...document.querySelectorAll('.paymentOrderAdminCard')].map(x=>x.outerHTML).join(''));
+  const page=await t.page.evaluate(()=>document.body.innerHTML);
+  for(const text of ['Mayanı düzəlt','Mayanı qeyd et','Ləğv et','Xalis qazanc','Təxmini qazanc','Komissiya','Alış mayası','Maya mənbəyi'])ok(!html.includes(text),'(c) '+role+' order cards have no "'+text+'"');
+  for(const text of ['Ümumi sifarişlər','Aylıq arxiv','Bu gün tamamlananlar','maliyyə hesabatı','Alış mayası','Xalis qazanc'])ok(!page.includes(text),'(c) '+role+' page has no "'+text+'"');
+  ok(await t.page.locator('[data-cancel-fulfillment],[data-completed-refund],[data-order-procurement-cost],[data-approve-payment],[data-reject-payment]').count()===0,'(c) '+role+' no cancel / refund / cost / approve buttons');
+  ok(html.includes('Ödənilən məbləğ'),'(c) '+role+' customer paid amount shown');
+  await t.page.screenshot({path:shot(role+'-orders-finance-hidden')});
+  ok((await t.page.evaluate(()=>window.__badToasts)).length===0,role+' finance view: no error banners');
+  assert.deepEqual(t.errors,[],role+' finance view console errors');await t.ctx.close();
+ }
+ // (d) owner UI with the same data still shows finance.
+ await own.page.route(url=>new URL(url).pathname==='/api/admin/payment-orders',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(injected)}));
+ await own.page.locator('.nav .navBtn[data-view="paymentOrders"]').click();await own.page.waitForTimeout(2500);
+ const ownerHtml=await own.page.evaluate(()=>document.body.innerHTML);
+ for(const text of ['Alış mayası','Komissiya','Ümumi sifarişlər','Aylıq arxiv'])ok(ownerHtml.includes(text),'(d) owner still sees "'+text+'"');
+ await own.page.screenshot({path:shot('owner-orders-finance')});await own.ctx.close();
 
  // (d) console errors per role
  // Owner page on this harness has the same failed loads as unmodified main (mocked upstream has no

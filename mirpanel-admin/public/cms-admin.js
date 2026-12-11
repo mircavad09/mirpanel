@@ -218,21 +218,23 @@
     createView("paymentOrders", panel('Sifarişlər', "Təhvil növbəsi, ödənilmiş yeniləmələr və sifariş tarixçəsi.", `<div class="paymentOrderToolbar">
       <div class="paymentOrderTabs" role="tablist" aria-label="Sifariş statusları">
         ${orderTab('pending','Gözləyən sifarişlər','M6 3h12 M6 21h12 M7 3v4l5 5-5 5v4 M17 3v4l-5 5 5 5v4','paymentPendingTabCount')}
-        ${orderTab('renewals','Yenilənənlər','M20 7v5h-5 M4 17v-5h5 M5 8a8 8 0 0 1 13-2l2 3 M19 16a8 8 0 0 1-13 2l-2-3')}
+        ${teamViews?'':`${orderTab('renewals','Yenilənənlər','M20 7v5h-5 M4 17v-5h5 M5 8a8 8 0 0 1 13-2l2 3 M19 16a8 8 0 0 1-13 2l-2-3')}
         ${orderTab('today','Bu gün tamamlananlar','M4 12l5 5L20 6','paymentTodayCount')}
         ${orderTab('all','Ümumi sifarişlər','M8 6h12 M8 12h12 M8 18h12 M4 6h.01 M4 12h.01 M4 18h.01','paymentAllCount')}
         ${orderTab('cancelled','Ləğv edilənlər','M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M9 9l6 6m0-6-6 6','paymentCancelledCount')}
-        ${orderTab('expiring','Bitən məhsullar','M4 5h16v15H4z M8 3v4m8-4v4M4 10h16','paymentExpiringCount')}
+        ${orderTab('expiring','Bitən məhsullar','M4 5h16v15H4z M8 3v4m8-4v4M4 10h16','paymentExpiringCount')}`}
       </div>
       <button class="btn" type="button" id="paymentOrdersRefresh">Yenilə</button>
     </div>
     <h3 id="paymentPendingStages" class="paymentQueueHeading">Təhvil gözlənilir · <span id="paymentDeliveryCount">—</span></h3>
+${teamViews?'':`
     <section id="paymentMonthlyReports" class="paymentMonthlyReports" aria-label="Aylıq maliyyə hesabatı" hidden>
       <div class="sectionHead"><div><h3 id="paymentReportTitle">Filtr üzrə maliyyə hesabatı</h3><p id="paymentCurrentMonthLabel">Bakı vaxtı ilə tamamlanmış sifarişlər</p></div></div>
       <div id="paymentCurrentMonthReport" class="paymentMonthlyReportCards" aria-live="polite"></div>
       <details id="paymentCurrentMonthDetails" class="paymentReportDetails"><summary>Məhsul və plan üzrə ətraflı hesabat</summary><div id="paymentCurrentMonthBreakdown"></div></details>
       <details id="paymentMonthlyArchivePanel" class="paymentReportDetails paymentMonthlyArchivePanel"><summary>Aylıq arxiv</summary><div class="paymentArchiveBody"><label class="paymentArchiveSelect">Ay<select id="paymentMonthlyArchiveMonth" aria-label="Arxiv ayı"></select></label><p>Ay seçildikdə maliyyə xülasəsi və məhsul-plan hesabatı həmin ayı göstərir.</p></div></details>
     </section>
+`}
     <form id="paymentOrderFilters" class="paymentOrderFilters" role="search">
       <label>Sifariş ID-si<input id="paymentOrderSearch" type="search" placeholder="971 və ya MP-XXXXXX" autocomplete="off"></label>
       <label>Məhsul<select id="paymentOrderProduct"><option value="">Bütün məhsullar</option></select></label>

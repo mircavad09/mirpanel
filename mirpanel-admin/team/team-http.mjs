@@ -1,7 +1,7 @@
 // Team panel HTTP layer: login/logout/me, owner-only "Komanda" API, and the central gate
 // (requireRole / requireProductAccess) in front of every admin API for team sessions.
 import crypto from 'node:crypto';
-import {teamRule,teamBodyRule,orderAllowed,filterOrders,filterStock,filterTopupFinance,maskContacts,VIEWS,CLIENT_ROUTES,AUDIT_LABELS} from './team-access.mjs';
+import {teamRule,teamBodyRule,orderAllowed,filterOrders,filterStock,filterTopupFinance,pickOrder,pickDelivery,maskContacts,VIEWS,CLIENT_ROUTES,AUDIT_LABELS} from './team-access.mjs';
 export const TEAM_COOKIE='mirpanel_team';
 const SHELL_ASSETS=new Set(['/package-sort.js','/unified-delivery-admin.js','/order-cost-editor.js','/admin-private-support.js','/admin-community-panel.js','/admin-community-panel.css','/admin-chat-view.js','/admin-wallet-users.js','/admin-wallet-users.css','/admin-staff-support.js','/admin-user-orders.js','/admin-user-controls.js','/admin-shop.js','/admin-topup-finance.css','/admin-users.js','/admin-users.css','/mail-monitor-admin.js']);
 const TTL_S=12*3600;
@@ -122,7 +122,9 @@ export function createTeamHttp({serve=()=>false,store,secret,secure,json,readRaw
     let order;try{order=await getOrder(rule.order);}catch{json(res,404,{error:'Sifariş tapılmadı.'});return {handled:true};}
     if(!orderAllowed(order,s.products)){json(res,403,{error:'Bu sifariş sizə təyin edilmiş məhsula aid deyil.',code:'TEAM_FORBIDDEN'});return {handled:true};}
    }
-   if(rule.filter==='orders')rewrite(res,d=>filterOrders(d,s.products));
+   if(rule.filter==='orders')rewrite(res,d=>filterOrders(d,s.role==='seller'?s.products:null));
+   else if(rule.filter==='orderOne')rewrite(res,d=>{const o=pickOrder(d?.order||d)||{};return s.role==='seller'?maskContacts(d?.order?{order:o}:o):(d?.order?{order:o}:o);});
+   else if(rule.filter==='delivery')rewrite(res,d=>s.role==='seller'?maskContacts(pickDelivery(d)||{}):(pickDelivery(d)||{}));
    else if(rule.filter==='stock')rewrite(res,d=>filterStock(d,s.products));
    else if(rule.filter==='mask')rewrite(res,d=>maskContacts(d));
    else if(rule.filter==='topupFinance')rewrite(res,d=>filterTopupFinance(d));
