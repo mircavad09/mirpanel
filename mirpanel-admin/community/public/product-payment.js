@@ -19,7 +19,7 @@ export async function readProductPaymentMethods(signal){
  try{sessionStorage.setItem('mirpanel.cart.methods.v2',JSON.stringify({at:Date.now(),values:[...available]}));}catch{}
  return available;
 }
-export async function productPaymentChoices({host,el,select,signal,initial,autoSelect=true,getSelected=()=>null,expansion={open:false},availability=()=>readProductPaymentMethods(signal)}){
+export async function productPaymentChoices({host,el,select,signal,initial,autoSelect=true,getSelected=()=>null,expansion={open:false},onRender=()=>{},availability=()=>readProductPaymentMethods(signal)}){
  const primary=host.querySelector('.checkout-primary-methods')||host;
  function tile(method,{title,detail,logo},disabled=false){
   const card=el('label',null,'checkout-tile'+(disabled?' checkout-tile-disabled':'')),radio=el('input');
@@ -29,13 +29,16 @@ export async function productPaymentChoices({host,el,select,signal,initial,autoS
   card.append(radio,['card','transfer','bank-account'].includes(method)?paymentTileIcon(method,el):image,el('strong',title));if(detail)card.append(el('small',detail));
   card.append(el('span','✓','checkout-check'));return card;
  }
- let tiles=['card','birbank'].map(method=>tile(method,methods[method],true)),extra=[];primary.prepend(...tiles);
+ // 2×2 layout: Balans · Bank kartı · Apple Pay · Birbank. "Daha çox göstər": Google Pay (when the
+ // device supports it), then m10 and IBAN as "Tezliklə". Kartdan karta is a top-up method only.
+ const PRIMARY=['card','apple-pay','birbank'];
+ const arrange=()=>{const wallet=primary.querySelector('input[value="wallet"]')?.closest('label');const order=[wallet,...PRIMARY.map(m=>primary.querySelector('input[value="'+m+'"]')?.closest('label'))].filter(Boolean);for(const n of order)primary.append(n);};
+ let tiles=PRIMARY.map(method=>tile(method,methods[method],true)),extra=[];primary.append(...tiles);arrange();
  function render(available){
  for(const n of extra)n.remove();
- for(const [i,method] of ['card','birbank'].entries()){const next=tile(method,{...methods[method],...(!available.has(method)?{detail:'Hazırda mövcud deyil'}:{})},!available.has(method));tiles[i].replaceWith(next);tiles[i]=next;}
- extra=[];
- if(available.has('apple-pay')){const apple=tile('apple-pay',methods['apple-pay']);primary.append(apple);extra.push(apple);}
- const other=el('div',null,'checkout-other-methods'),summary=el('button','Digər ödəniş üsulları','checkout-other-toggle'),grid=el('div',null,'checkout-secondary-methods');
+ for(const [i,method] of PRIMARY.entries()){const next=tile(method,{...methods[method],...(!available.has(method)?{detail:'Hazırda mövcud deyil'}:{})},!available.has(method));tiles[i].replaceWith(next);tiles[i]=next;}
+ arrange();extra=[];
+ const other=el('div',null,'checkout-other-methods'),summary=el('button','Daha çox göstər','checkout-other-toggle'),grid=el('div',null,'checkout-secondary-methods');
  summary.type='button';grid.id='checkout-extra-'+crypto.randomUUID();grid.tabIndex=-1;
  summary.setAttribute('aria-controls',grid.id);summary.setAttribute('aria-expanded',String(expansion.open));
  const chevron=el('span',null,'checkout-other-chevron');chevron.setAttribute('aria-hidden','true');summary.append(chevron);
@@ -47,13 +50,13 @@ export async function productPaymentChoices({host,el,select,signal,initial,autoS
   requestAnimationFrame(()=>{if(!signal.aborted&&grid.isConnected)window.scrollTo(position);});
  },{signal});other.append(summary,grid);
  if(available.has('google-pay'))grid.append(tile('google-pay',methods['google-pay']));
- grid.append(tile('m10',{...methods.m10,...(!available.has('m10')?{detail:'Hazırda mövcud deyil'}:{})},!available.has('m10')));
- grid.append(tile('transfer',{title:'Kartdan karta',detail:'Hazırda mövcud deyil',logo:'bank-card.svg'},true));
- grid.append(tile('bank-account',{title:'Hesaba köçürmə',detail:'Tezliklə',logo:'bank-card.svg'},true));
+ const soon=(method,model)=>{const t=tile(method,{...model,detail:'Tezliklə'},true);t.classList.add('checkout-tile-soon');return t;};
+ grid.append(soon('m10',{title:'M10 hesaba köçürmə',logo:methods.m10.logo}),soon('bank-account',{title:'IBAN köçürmə',logo:'bank-card.svg'}));
  host.append(other);extra.push(other);
  // Resolve the default only after availability is known; never override a customer choice.
  if(autoSelect&&getSelected()==null&&available.has('card'))select('card');
  const selectedMethod=getSelected(),selected=host.querySelector('input[value="'+selectedMethod+'"]');if(selected&&!selected.disabled){selected.checked=true;if(grid.contains(selected)){expansion.open=true;grid.hidden=false;summary.setAttribute('aria-expanded','true');}}else if(selectedMethod!=null&&selectedMethod!=='wallet'){select(null);const hint=el('small','Seçilmiş ödəniş üsulu bu brauzerdə açılmır. Başqa uyğun üsul seçin.','shop-muted checkout-method-hint');host.append(hint);extra.push(hint);}
+ queueMicrotask(()=>{if(!signal.aborted)onRender();});
  const ua=navigator.userAgent||'';
  if(/Android/i.test(ua)&&!available.has('google-pay')){const hint=el('small','Google Pay açılmırsa, bank kartını seçin.','shop-muted checkout-method-hint');host.append(hint);extra.push(hint);}
  }

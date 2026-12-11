@@ -376,3 +376,9 @@ html body .shop-page .checkout-method-explanation{margin:9px 0 0}
 html body .shop-page .checkout-selected-method{display:flex;align-items:center;justify-content:center;gap:7px;min-height:22px}
 html body .shop-page .checkout-selected-method img{width:36px;height:22px;object-fit:contain}
 html body .shop-page .checkout-footer-fee{margin:6px 0 14px;text-align:center;color:#aaa;font-size:12px;line-height:1.5}
+/* Payment methods: 2×2 on mobile and desktop, checkout and balance top-up. "Tezliklə" methods are grey and inert. */
+html body .shop-page .checkout-primary-methods{grid-template-columns:repeat(2,minmax(0,1fr))}
+html body .shop-page.shop-wallet-page .wallet-method-tiles>.wallet-method-tile,html body .shop-page.shop-wallet-page .wallet-method-tiles:has(>.wallet-method-tile:nth-child(4):last-child)>.wallet-method-tile{flex:1 0 calc((100% - 8px)/2);max-width:calc((100% - 8px)/2)}
+html body .shop-page .wallet-method-more{display:grid;gap:8px;margin-top:8px}
+html body .shop-page .wallet-method-more-grid[hidden]{display:none!important}
+html body .shop-page .checkout-tile-soon,html body .shop-page .wallet-method-soon,html body .shop-page.shop-wallet-page .wallet-method-tile.wallet-method-soon:disabled:not(.wallet-payment-method){opacity:.5;filter:grayscale(1);cursor:not-allowed;pointer-events:none}
