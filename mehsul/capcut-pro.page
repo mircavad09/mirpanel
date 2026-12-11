@@ -221,7 +221,7 @@
   </div>
 
   <script src="/display-labels.js?v=20261021"></script>
-  <script src="/app.js?v=image-alt-20261117-29a0c02434c53a4c"></script>
+  <script src="/app.js?v=image-alt-20261117-b4bc9d944b69a522"></script>
   <script src="/payment-flow.js?v=order-delivery-20261108"></script>
   <script src="/order-confirmation.js?v=draft-recovery-20261210"></script>
   <script src="/stock-display-fix.js?v=availability-20261203"></script>
