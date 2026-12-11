@@ -22,3 +22,8 @@ for(const path of ['/odenislerim','/odenis','/sifarislerim','/abuneliklerim','/k
 }
 console.log(JSON.stringify(result));
 console.log('PASS: all 12 short URLs resolve (200 or 301 to an existing page / real profile tab)');
+// Admin publish regenerates _redirects: the generator must keep the same rules.
+const {generateRedirects}=await import('../mirpanel-admin/product-pages.mjs');
+const generated=generateRedirects([],{},{});
+for(const [from,{to}] of rules)if(/^\/(?:odenislerim|abuneliklerim|kodlarim|xerclerim|tokenlerim|profilim|giris|qeydiyyat)\/?$/.test(from))assert.ok(generated.includes(`${from} ${to} 301`),'generator keeps '+from);
+console.log('PASS: admin publish keeps short URL redirects');

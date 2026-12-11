@@ -61,6 +61,9 @@ const infoPageMetadata = {
   }
 };
 
+// Short customer URLs → real pages (/profil sends logged-out visitors to /hesab?next=…).
+export const shortCustomerRedirects=[['/odenislerim','/profil?tab=odenislerim'],['/abuneliklerim','/profil?tab=abuneliklerim'],['/kodlarim','/profil?tab=kodlarim'],['/xerclerim','/profil?tab=xerclerim'],['/tokenlerim','/profil?tab=tokenlerim'],['/profilim','/profil?tab=profilim'],['/giris','/hesab?mode=login'],['/qeydiyyat','/hesab?mode=signup']]
+  .flatMap(([from,to])=>[from+' '+to+' 301',from+'/ '+to+' 301']).concat(['/odenis/ /odenis 301','/balans/ /balans 301','/profil/ /profil 301','/sebet/ /sebet 301']);
 const adminRedirects = [
   "/admin https://mirpanel-frankfurt.onrender.com/ 302",
   "/employee/login https://mirpanel-frankfurt.onrender.com/employee/login 302",
@@ -234,6 +237,7 @@ export function generateRedirects(products = [], siteSections = {}, previous = {
   );
 
   lines.push("/mehsul /mehsul.page 200", "/sifarislerim/ /sifarislerim 301", "/mehsul/ /mehsul 301");
+  lines.push(...shortCustomerRedirects);
   // Retired supplier cards may now be packages under a single game product.
   for(const retired of products.filter(p=>p.active===false&&/^epinby_\d+$/.test(p.id||''))){
     const matches=products.filter(p=>p.active!==false).flatMap(p=>(p.plans||[]).map((plan,index)=>({p,plan,index})).filter(x=>x.plan.active!==false&&x.plan.id===retired.id));
