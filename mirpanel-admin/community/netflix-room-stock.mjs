@@ -1,4 +1,5 @@
 import {roomStates,roomStateLabels} from './netflix-room-state.mjs';
+import {bindRoomExpiry} from './netflix-room-expiry.mjs';
 import {roomSalesInstalled} from './netflix-room-sale.mjs';
 import crypto from 'node:crypto';
 import {bakuDate} from '../payment-order-lifecycle.mjs';
@@ -352,5 +353,5 @@ export async function bindNetflixRoom(c,security,secret,deliveryId,{email,passwo
   throw fail(409,'Otaq aktiv sifariş üçün rezerv edilib.');
  if(room.delivery_id||room.legacy_assignment_id)throw fail(409,'Bu stok otağı artıq təhvil verilib.');
  if(room.expired)throw fail(409,'Bu stok otağının müddəti bitib.');
- await c.query(`update ${U} set delivery_id=$2 where id=$1`,[room.id,deliveryId]);
+ await c.query(`update ${U} set delivery_id=$2 where id=$1`,[room.id,deliveryId]);await bindRoomExpiry(c,deliveryId);
 }

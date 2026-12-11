@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import {bindRoomExpiry} from './netflix-room-expiry.mjs';
 import crypto from 'node:crypto';
 import {roomStates} from './netflix-room-state.mjs';
 import {safeCalendarDate,bakuDate} from '../payment-order-lifecycle.mjs';
@@ -101,7 +102,7 @@ export async function assignedStock(pool,security,catalog,actor,input){
     if(!t.r.sellable)throw fail(409,'Yeni otaq satışa yararlı deyil və ya rezervdədir.');
     await c.query(`insert into ${S}netflix_room_assignment_history(id,room_id,delivery_id,actor,ends_on) values($1,$2,$3,$4,$5)`,[input.requestId,id,s.r.delivery_id,actor,s.until]);
     await c.query(`update ${S}netflix_room_units set delivery_id=null,legacy_assignment_id=null,sale_reservation_id=null,availability=$2 where id=$1`,[id,input.disposition==='return'?'available':'review']);
-    await c.query(`update ${S}netflix_room_units set delivery_id=$2,legacy_assignment_id=$3,sale_reservation_id=null where id=$1`,[t.r.id,s.r.delivery_id,s.r.legacy_assignment_id]);
+    await c.query(`update ${S}netflix_room_units set delivery_id=$2,legacy_assignment_id=$3,sale_reservation_id=null where id=$1`,[t.r.id,s.r.delivery_id,s.r.legacy_assignment_id]);if(!s.r.legacy_assignment_id)await bindRoomExpiry(c,s.r.delivery_id);
     if(s.r.legacy_assignment_id)await c.query(`update ${S}netflix_room_legacy set room_id=$2 where id=$1`,[s.r.legacy_assignment_id,t.r.id]);
     if(s.r.delivery_id)await c.query(`insert into ${S}netflix_room_delivery_credentials(delivery_id,suppress_message) values($1,true) on conflict(delivery_id) do update set suppress_message=true`,[s.r.delivery_id]);
    }else{

@@ -1,4 +1,5 @@
 import {epinbyPlan} from '../../epinby-product.mjs';
+import {bindRoomExpiry} from './netflix-room-expiry.mjs';
 import {saveReadyDeliverySettings} from './ready-stock-availability.mjs';
 import {readyAccountList,manageReadyAccount,freeManagementClause} from './ready-stock-management.mjs';
 import {retryRenewalSheet} from './netflix-renewal-sheet.mjs';
@@ -178,7 +179,7 @@ export async function allocateReadyStock(c,securityFactory,orderId,items,actor='
     const id=crypto.randomUUID();
     await recordDelivery(c,security,actor,orderId,id,line,1,message,
      {email:account.email,password:account.password,roomName:room.room_name,roomCode:pin.pin});
-    await c.query('update mirpanel_community.netflix_room_units set delivery_id=$2'+(managed?',sale_reservation_id=null':'')+' where id=$1',[room.id,id]);
+    await c.query('update mirpanel_community.netflix_room_units set delivery_id=$2'+(managed?',sale_reservation_id=null':'')+' where id=$1',[room.id,id]);await bindRoomExpiry(c,id);
    }
    continue;
   }

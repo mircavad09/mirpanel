@@ -5,6 +5,7 @@ import {shopFixture} from './shop-test-fixture.mjs';
 import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';
 import {bakuDate,shiftCalendarDays} from '../mirpanel-admin/payment-order-lifecycle.mjs';
 import {saveNetflixRooms} from '../mirpanel-admin/community/netflix-room-stock.mjs';
+import {bindRoomExpiry} from '../mirpanel-admin/community/netflix-room-expiry.mjs';
 import {netflixRegistry,parseRegistryText,sendNetflixReminders,netflixReminderMail,ensureNetflixRegistry} from '../mirpanel-admin/community/netflix-registry.mjs';
 
 process.env.MIRPANEL_CART_V2_TEST='1';
@@ -16,7 +17,7 @@ try{
  const security=createPaymentSecurity({encryptionKey:crypto.randomBytes(32).toString('base64'),tokenSecret:crypto.randomBytes(32).toString('base64')});
  const secret=crypto.randomBytes(32),today=bakuDate(),day=n=>shiftCalendarDays(today,n),dmy=d=>d.slice(8)+'.'+d.slice(5,7)+'.'+d.slice(0,4);
  const call=input=>netflixRegistry(pool,security,secret,'test-admin',input);
- await ensureNetflixRegistry(pool);await ensureNetflixRegistry(pool);// idempotent
+ assert.equal(await ensureNetflixRegistry(pool),true);assert.equal(await ensureNetflixRegistry(pool),true);// idempotent
 
  // 1. Bulk add: duplicates collapse, bad lines reported by number, repeat updates instead of duplicating.
  assert.deepEqual(parseRegistryText('x@example.test, p,w, 01.02.2027').rows[0].password,'p,w');
@@ -52,7 +53,7 @@ try{
   }
  }finally{await c.query('set session_replication_role=origin');c.release();}
  const rooms=(await pool.query(`select id from mirpanel_community.netflix_room_units where deleted_at is null order by room_name`)).rows;
- for(const [i,o] of orders.entries())await pool.query('update mirpanel_community.netflix_room_units set delivery_id=$2 where id=$1',[rooms[i].id,o.delivery]);
+ for(const [i,o] of orders.entries()){await pool.query('update mirpanel_community.netflix_room_units set delivery_id=$2 where id=$1',[rooms[i].id,o.delivery]);await bindRoomExpiry(pool,o.delivery);}
  const expiry=async id=>(await pool.query('select service_expires_on::text d from public.payment_orders where id=$1',[id])).rows[0].d;
  assert.equal(await expiry(orders[0].id),day(21),'sold room ends on the Gmail date');
  assert.equal((await call({action:'list'})).accounts.find(a=>a.email==='acc1@example.test').sold,2);
