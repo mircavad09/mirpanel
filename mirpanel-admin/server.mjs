@@ -56,6 +56,7 @@ import {
   generateProductPageFiles,
   generateRedirects as buildRedirects,
   generateSitemap as buildSitemap,
+  generateLlmsTxt as buildLlmsTxt,
   patchHomeHeader,
   patchHomeCatalog,
   removedInfoPagePaths,
@@ -1388,6 +1389,7 @@ async function handleApi(request, response) {
       ["app.js", patched],
       ["index.html", patchedIndex],
       ["sitemap.xml", buildSitemap(adminData.products, adminData.siteSections, new Date(), adminData.cms, adminData.categories)],
+      ["llms.txt", buildLlmsTxt(adminData.products, adminData.categories)],
       ["_redirects", buildRedirects(adminData.products, adminData.siteSections, previousData)],
       ...productPages,
       ...productListing,
@@ -1873,6 +1875,15 @@ const server = http.createServer(async (request, response) => {
       return response.end();
     }
 
+    // SEO files belong to the public site (Cloudflare Pages). The admin origin is never indexed.
+    if (["/robots.txt", "/sitemap.xml", "/llms.txt"].includes(pathname)) {
+      if (pathname === "/robots.txt") {
+        response.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=3600", "X-Robots-Tag": "noindex" });
+        return response.end("User-agent: *\nDisallow: /\n\nSitemap: https://mirpanel.com/sitemap.xml\n");
+      }
+      response.writeHead(301, { Location: "https://mirpanel.com" + pathname, "Cache-Control": "public, max-age=3600" });
+      return response.end();
+    }
     if (["/admin-confirmation-editor.css", "/admin-confirmation-editor.js", "/sellers-admin.css", "/sellers-admin.js", "/package-cost-admin.js", "/api-integrations.js", "/admin-live-list.js", "/admin-session.js", "/admin-draft.js", "/admin.css", "/admin-mobile-menu.css", "/admin-mobile-menu.js", "/admin.js", "/admin-order-guide.js", "/product-sales-admin.js", "/product-plan-utils.mjs", "/login.js", "/admin-stock-save-fix.js", "/cms-admin.js", "/homepage-banners-admin.js", "/payment-admin.js", "/employee-review-admin.js", "/stories-admin.js", "/admin-mobile-menu.js", "/ready-stock-admin.js", "/netflix-account-restock.js", "/netflix-stock-paste.js", "/admin-dashboard.js", "/ready-stock-browser.js", "/ready-stock-admin.css", "/admin-topup-notification.js", "/10-mirpanel-imzasi.wav"].includes(pathname)) {
       return serveFile(response, pathname.slice(1));
     }

@@ -1,3 +1,6 @@
+# MirPanel — public catalogue pages are open to search and AI answer engines.
+# Private areas (admin, account, cart, payment, API) are closed and also send noindex.
+
 User-agent: *
 Allow: /
 Disallow: /admin
@@ -5,9 +8,41 @@ Disallow: /admin/
 Disallow: /api/
 Disallow: /preview/
 Disallow: /employee
+Disallow: /profil
+Disallow: /hesab
+Disallow: /sebet
+Disallow: /balans
+Disallow: /odenis
+Disallow: /sifarislerim
+Disallow: /isci
+Disallow: /satici
+Disallow: /owner-login
 
-# Public search and retrieval are allowed; training policy stays separate.
-# OAI-SearchBot and Bingbot inherit these public/private path rules.
-# Private pages also send noindex in the HTTP response.
+# Search and AI answer crawlers (same private-path rules).
+User-agent: Googlebot
+User-agent: Bingbot
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: ClaudeBot
+User-agent: Claude-User
+User-agent: PerplexityBot
+User-agent: Google-Extended
+Allow: /
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /admin/
+Disallow: /api/
+Disallow: /preview/
+Disallow: /employee
+Disallow: /profil
+Disallow: /hesab
+Disallow: /sebet
+Disallow: /balans
+Disallow: /odenis
+Disallow: /sifarislerim
+Disallow: /isci
+Disallow: /satici
+Disallow: /owner-login
 
 Sitemap: https://mirpanel.com/sitemap.xml

@@ -279,7 +279,9 @@
       const generic=!title || /^mirpanel(?: ana səhifə)? banneri$/i.test(title);
       const productTitle=String(banner.productTitle || banner.product?.title || '').trim();
       // An image-only link needs its destination described, not a repeated CMS placeholder.
-      const alternative=productTitle && generic ? `${productTitle} — paketlərə baxın`
+      // A stale CMS title (e.g. "YouTube Premium banneri" on a PlayStation link) must not describe another product.
+      const mismatch=productTitle&&!generic&&!title.toLocaleLowerCase('az').includes(productTitle.split(/[\s—–-]+/)[0].toLocaleLowerCase('az'));
+      const alternative=productTitle && (generic||mismatch) ? `${productTitle} — paketlərə baxın`
         : /^(?:canlı dəstək|operator)$/i.test(title) ? `${title} — operatorla əlaqə`
         : !generic ? title : href ? 'MirPanel təklifinə baxın' : '';
       if(alternative)link.setAttribute('aria-label',alternative);
