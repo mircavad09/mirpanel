@@ -5,6 +5,27 @@
 /admin/workforce https://mirpanel-frankfurt.onrender.com/admin/workforce 302
 /admin.html https://mirpanel-frankfurt.onrender.com/ 302
 /admin/* https://mirpanel-frankfurt.onrender.com/:splat 302
+# Short customer URLs → real pages (logged-out visitors are sent to /hesab?next=… by /profil).
+/odenislerim /profil?tab=odenislerim 301
+/odenislerim/ /profil?tab=odenislerim 301
+/abuneliklerim /profil?tab=abuneliklerim 301
+/abuneliklerim/ /profil?tab=abuneliklerim 301
+/kodlarim /profil?tab=kodlarim 301
+/kodlarim/ /profil?tab=kodlarim 301
+/xerclerim /profil?tab=xerclerim 301
+/xerclerim/ /profil?tab=xerclerim 301
+/tokenlerim /profil?tab=tokenlerim 301
+/tokenlerim/ /profil?tab=tokenlerim 301
+/profilim /profil?tab=profilim 301
+/profilim/ /profil?tab=profilim 301
+/giris /hesab?mode=login 301
+/giris/ /hesab?mode=login 301
+/qeydiyyat /hesab?mode=signup 301
+/qeydiyyat/ /hesab?mode=signup 301
+/odenis/ /odenis 301
+/balans/ /balans 301
+/profil/ /profil 301
+/sebet/ /sebet 301
 /mehsul /mehsul.page 200
 /sifarislerim/ /sifarislerim 301
 /mehsul/ /mehsul 301
