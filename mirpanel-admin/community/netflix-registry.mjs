@@ -1,0 +1,228 @@
+// "Netflix hesabları" registry: one Gmail = one stock group (latest group per account_key).
+// Rooms stay in the existing ready-stock tables; nothing here touches payments or the cart.
+import crypto from 'node:crypto';
+import {bakuDate,shiftCalendarDays} from '../payment-order-lifecycle.mjs';
+import {ensureSchema} from './schema-setup.mjs';
+
+const S='mirpanel_community.',G=S+'netflix_room_groups',U=S+'netflix_room_units',LOG=S+'netflix_reminder_log';
+const fail=(status,message)=>Object.assign(Error(message),{status});
+const digest=(secret,value)=>crypto.createHmac('sha256',secret).update(JSON.stringify(value)).digest('hex');
+const accountKey=(secret,email)=>digest(secret,['netflix-room-account',email.trim().toLowerCase()]);
+const emailPattern=/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
+const uuid=x=>typeof x==='string'&&/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(x);
+const isoDate=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
+export const NETFLIX_PRODUCT_URL='https://mirpanel.com/mehsul/netflix-sexsi';
+export const NETFLIX_WARRANTY_TEXT='Zəmanət: minimum 27 gün (hesablar 27–30 gün işləyir)';
+
+export const registrySchemaSql=`
+alter table ${U} add column if not exists deleted_at timestamptz;
+create index if not exists netflix_room_groups_account_key_ends on ${G}(account_key,ends_on desc);
+create table if not exists ${LOG}(
+ stage text not null check(stage in ('5d','3d','after')),
+ delivery_id uuid not null,
+ order_id uuid not null,
+ expires_on date not null,
+ sent_at timestamptz,
+ created_at timestamptz not null default clock_timestamp(),
+ primary key(stage,delivery_id)
+);
+alter table ${LOG} enable row level security;
+revoke all on ${LOG} from public,anon,authenticated;
+-- A sold room ends when its Gmail account ends: copy the account date onto the order when the room is bound.
+create or replace function ${S}netflix_room_bind_expiry() returns trigger language plpgsql as $f$
+begin
+ if new.delivery_id is not null and new.delivery_id is distinct from old.delivery_id then
+  update public.payment_orders o set service_expires_on=(select coalesce(new.stock_ends_on,g.ends_on) from ${G} g where g.id=new.group_id)
+  from ${S}customer_order_deliveries d
+  where d.id=new.delivery_id and o.id=d.order_id and coalesce(o.quantity,1)=1 and coalesce(d.quantity,1)=1
+   and (jsonb_typeof(o.checkout_snapshot->'items') is distinct from 'array' or jsonb_array_length(o.checkout_snapshot->'items')=1)
+   and coalesce(o.checkout_snapshot->'items'->0->>'renewalKind','')<>'existing';
+ end if;
+ return new;
+end $f$;
+drop trigger if exists netflix_room_bind_expiry on ${U};
+create trigger netflix_room_bind_expiry after update of delivery_id on ${U} for each row execute function ${S}netflix_room_bind_expiry();
+`;
+// Idempotent, versioned, lock_timeout 1.5s (ensureSchema).
+export function ensureNetflixRegistry(pool){
+ return ensureSchema(pool,'netflix-registry-v1',registrySchemaSql).catch(error=>{console.error('NETFLIX_REGISTRY_MIGRATION',error?.code||'',error?.message||String(error));throw error;});
+}
+
+// "gmail, şifrə, dd.mm.yyyy" per line. The password may contain commas: first field is the
+// e-mail, last field the date, everything between is the password.
+export function parseRegistryText(text){
+ const rows=new Map(),errors=[];
+ String(text??'').replace(/^﻿/,'').split(/\r\n|\r|\n/).forEach((raw,i)=>{
+  const line=raw.trim();if(!line)return;
+  const parts=line.split(/\s*[,;\t]\s*/);
+  const email=(parts.shift()||'').toLowerCase(),date=parts.pop()||'',password=parts.join(',').trim();
+  const m=/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(date);
+  const endsOn=m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:'';
+  const reason=!emailPattern.test(email)?'Gmail ünvanı düzgün deyil':!password?'Şifrə yazılmayıb':password.length>512?'Şifrə çox uzundur':!isoDate(endsOn)?'Bitmə tarixi dd.mm.yyyy formatında olmalıdır':null;
+  if(reason)errors.push({line:i+1,reason});else rows.set(email,{email,password,endsOn,line:i+1});
+ });
+ return {rows:[...rows.values()],errors};
+}
+
+async function tx(pool,fn){const c=await pool.connect();try{await c.query('begin');const r=await fn(c);await c.query('commit');return r;}catch(e){await c.query('rollback').catch(()=>{});throw e;}finally{c.release();}}
+const audit=(c,actor,action,entity,metadata)=>c.query(`insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('admin',$1,$2,'netflix_account',$3,$4)`,[actor,action,entity,metadata]);
+
+export async function saveRegistryAccounts(pool,security,secret,actor,input){
+ const {rows,errors}=typeof input?.text==='string'?parseRegistryText(input.text):parseRegistryText([input?.email,input?.password,input?.endsOn].join(', '));
+ if(!rows.length)return {added:0,updated:0,errors};
+ return tx(pool,async c=>{
+  let added=0,updated=0;
+  for(const row of rows){
+   const key=accountKey(secret,row.email);
+   const groups=(await c.query(`select id,account_cipher,starts_on::text,ends_on::text from ${G} where account_key=$1 order by ends_on desc,created_at desc,id for update`,[key])).rows;
+   if(!groups.length){
+    const id=crypto.randomUUID();
+    await c.query(`insert into ${G}(id,fingerprint,account_key,account_cipher,starts_on,ends_on,created_by) values($1,$2,$3,$4,$5,$6,$7)`,
+     [id,digest(secret,['netflix-registry',id]),key,security.encryptSecret(JSON.stringify({id,email:row.email,password:row.password})),shiftCalendarDays(row.endsOn,-30),row.endsOn,actor]);
+    added++;continue;
+   }
+   // Every group of one Gmail must carry the same password (restock checks this).
+   for(const g of groups){const a=JSON.parse(security.decryptSecret(g.account_cipher));if(a.id!==g.id)throw Error('ROOM_ACCOUNT_REFERENCE_MISMATCH');
+    if(a.password!==row.password)await c.query(`update ${G} set account_cipher=$2 where id=$1`,[g.id,security.encryptSecret(JSON.stringify({...a,password:row.password}))]);}
+   const latest=groups[0];
+   await c.query(`update ${G} set ends_on=$2::date,starts_on=least(starts_on,$2::date-1) where id=$1`,[latest.id,row.endsOn]);
+   await c.query(`update ${U} set stock_ends_on=$2 where group_id=$1 and deleted_at is null`,[latest.id,row.endsOn]);
+   updated++;
+  }
+  await audit(c,actor,'netflix.registry_saved','bulk',{added,updated,errors:errors.length});
+  return {added,updated,errors};
+ });
+}
+
+export async function registryAccounts(pool,security,{today=bakuDate()}={}){
+ const {rows}=await pool.query(`select distinct on (g.account_key) g.id,g.account_key,g.account_cipher,g.ends_on::text ends_on,
+   (select count(*) from ${U} r where r.account_key=g.account_key and r.deleted_at is null)::int rooms,
+   (select count(*) from ${U} r where r.account_key=g.account_key and r.deleted_at is null and (r.delivery_id is not null or r.legacy_assignment_id is not null))::int sold
+  from ${G} g where g.created_by not like 'synthetic:%' order by g.account_key,g.ends_on desc,g.created_at desc,g.id`);
+ const tomorrow=shiftCalendarDays(today,1);
+ const accounts=rows.map(r=>{const a=JSON.parse(security.decryptSecret(r.account_cipher));
+  return {id:r.id,email:a.email,endsOn:r.ends_on,rooms:r.rooms,sold:r.sold,status:r.ends_on<today?'expired':r.ends_on===today?'today':'active'};
+ }).sort((a,b)=>a.endsOn.localeCompare(b.endsOn)||a.email.localeCompare(b.email));
+ return {today,accounts,endingToday:accounts.filter(a=>a.endsOn===today).length,endingTomorrow:accounts.filter(a=>a.endsOn===tomorrow).length};
+}
+
+export async function registryPassword(pool,security,actor,id){
+ if(!uuid(id))throw fail(400,'Hesab seçin.');
+ const {rows:[g]}=await pool.query(`select id,account_cipher from ${G} where id=$1`,[id]);if(!g)throw fail(404,'Hesab tapılmadı.');
+ const a=JSON.parse(security.decryptSecret(g.account_cipher));if(a.id!==g.id)throw Error('ROOM_ACCOUNT_REFERENCE_MISMATCH');
+ await pool.query(`insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('admin',$1,'netflix.registry_password_viewed','netflix_account',$2,'{}')`,[actor,id]);
+ return {password:a.password};
+}
+
+// "Sıfırla və satışa çıxar": one transaction closes the old rooms and their customers,
+// sets the new password and date, and puts five new rooms on sale.
+export async function resetRegistryAccount(pool,security,secret,actor,input){
+ const {id,password}=input||{};const today=bakuDate(),endsOn=input?.endsOn||shiftCalendarDays(today,30);
+ if(!uuid(id))throw fail(400,'Hesab seçin.');
+ if(typeof password!=='string'||!password.trim()||password.length>512||/[\r\n\0]/.test(password))throw fail(400,'Yeni şifrəni yazın.');
+ if(!isoDate(endsOn)||endsOn<=today)throw fail(400,'Bitmə tarixi gələcək tarix olmalıdır.');
+ const rooms=Array.isArray(input?.rooms)?input.rooms.map(r=>({name:String(r?.name??'').trim().normalize('NFC'),pin:String(r?.pin??'')})):[];
+ if(rooms.length!==5||rooms.some(r=>!r.name||r.name.length>50||/[\x00-\x1f\x7f]/.test(r.name)||!/^\d{4}$/.test(r.pin))||new Set(rooms.map(r=>r.name.toLowerCase())).size!==5)
+  throw fail(400,'5 otaq yazın: hər birinin adı və 4 rəqəmli PIN-i.');
+ return tx(pool,async c=>{
+  await c.query('select pg_advisory_xact_lock(714025001)');
+  const {rows:[g]}=await c.query(`select id,account_key,account_cipher from ${G} where id=$1 for update`,[id]);
+  if(!g)throw fail(404,'Hesab tapılmadı.');
+  const a=JSON.parse(security.decryptSecret(g.account_cipher));if(a.id!==g.id)throw Error('ROOM_ACCOUNT_REFERENCE_MISMATCH');
+  const sale=(await c.query("select to_regclass('mirpanel_community.netflix_room_sale_state') present")).rows[0].present;
+  const old=(await c.query(`select r.id,r.delivery_id,r.legacy_assignment_id${sale?',coalesce(s.held,false) held':',false held'}
+   from ${U} r ${sale?'left join '+S+'netflix_room_sale_state s on s.id=r.id':''} where r.account_key=$1 and r.deleted_at is null for update of r`,[g.account_key])).rows;
+  if(old.some(r=>r.held))throw fail(409,'Bu hesabın otağı aktiv sifariş üçün rezervdədir. Sifariş bitəndən sonra sıfırlayın.');
+  const yesterday=shiftCalendarDays(today,-1);let closed=0;
+  for(const r of old){
+   if(r.delivery_id){
+    await c.query(`insert into ${S}netflix_room_assignment_history(id,room_id,delivery_id,actor,ends_on) values($1,$2,$3,$4,$5)`,[crypto.randomUUID(),r.id,r.delivery_id,actor,yesterday]);
+    await c.query(`update public.payment_orders o set service_expires_on=$2 from ${S}customer_order_deliveries d where d.id=$1 and o.id=d.order_id and (o.service_expires_on is null or o.service_expires_on>$2)`,[r.delivery_id,yesterday]);
+    closed++;
+   }
+   if(r.legacy_assignment_id){await c.query(`update ${S}netflix_room_legacy set paid_until=least(paid_until,$2::date) where id=$1`,[r.legacy_assignment_id,yesterday]);closed++;}
+   await c.query(`update ${U} set delivery_id=null,legacy_assignment_id=null,sale_reservation_id=null,deleted_at=now() where id=$1`,[r.id]);
+  }
+  for(const other of (await c.query(`select id,account_cipher from ${G} where account_key=$1 and id<>$2`,[g.account_key,g.id])).rows){
+   const x=JSON.parse(security.decryptSecret(other.account_cipher));
+   await c.query(`update ${G} set account_cipher=$2 where id=$1`,[other.id,security.encryptSecret(JSON.stringify({...x,password}))]);
+  }
+  await c.query(`update ${G} set account_cipher=$2,starts_on=$3,ends_on=$4 where id=$1`,[g.id,security.encryptSecret(JSON.stringify({...a,password})),today,endsOn]);
+  for(const room of rooms){const rid=crypto.randomUUID();
+   await c.query(`insert into ${U}(id,group_id,account_key,room_name,room_key,pin_cipher,stock_ends_on,availability) values($1,$2,$3,$4,$5,$6,$7,'available')`,
+    [rid,g.id,g.account_key,room.name,room.name.toLowerCase(),security.encryptSecret(JSON.stringify({id:rid,pin:room.pin})),endsOn]);}
+  await audit(c,actor,'netflix.registry_reset',g.id,{released:5,closed,endsOn});
+  return {released:5,closed,endsOn,message:`5 otaq satışa çıxdı, ${closed} köhnə abunəlik bağlandı`};
+ });
+}
+
+// ---- Customer reminders -------------------------------------------------------------
+const fmt=d=>d.slice(8)+'.'+d.slice(5,7)+'.'+d.slice(0,4);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+export const REMINDER_STAGES={
+ '5d':{offset:5,subject:'Netflix otağınızın vaxtı azalır ⏳',title:'Netflix otağınızın vaxtı azalır',button:'Yeni otaq al',
+  text:d=>['Salam! Netflix Şəxsi otağınızın vaxtı azalır. Hesabın bitmə tarixi: ',d,'. Kəsintisiz baxmaq istəyirsinizsə, yeni otağı indidən ala bilərsiniz.']},
+ '3d':{offset:3,subject:'Netflix otağınızın zəmanət müddəti bitdi',title:'Zəmanət müddəti bitdi',button:'Yeni otaq al',
+  text:d=>['Salam! Netflix otağınızın 27 günlük zəmanət müddəti başa çatdı. Hesab ',d,' tarixinədək işləməyə davam edə bilər, amma bu müddətdə bağlanarsa, zəmanət artıq qüvvədə deyil. Hesablar 27–30 gün işləyir.']},
+ 'after':{offset:-1,subject:'Netflix otağınızın vaxtı bitdi',title:'Netflix otağınızın vaxtı bitdi',button:'mirpanel.com-da yeni otaq al',
+  text:()=>['Salam! Netflix Şəxsi otağınızın vaxtı başa çatdı. Yenidən əldə etmək istəyirsinizsə, saytımıza daxil olun.']}
+};
+export function netflixReminderMail(stage,email,expiresOn){
+ const s=REMINDER_STAGES[stage],date=fmt(expiresOn),[a,b,c]=s.text(date),footer='MirPanel · WhatsApp: 051 524 35 45';
+ const textBody=[[a,b,c].filter(x=>x!==undefined).join(''),s.button+': '+NETFLIX_PRODUCT_URL,footer].join('\n\n');
+ const body=b===undefined?esc(a):esc(a)+'<strong style="color:#ffd400">'+esc(b)+'</strong>'+esc(c);
+ const htmlBody=`<div style="background:#0b0b0b;padding:24px 12px;font-family:Arial,sans-serif"><div style="max-width:520px;margin:0 auto;background:#161616;border-radius:14px;padding:28px;color:#eee">
+<div style="font-size:22px;font-weight:bold;color:#ffd400">MIRPANEL</div><h2 style="color:#fff">${esc(s.title)}</h2>
+<p style="line-height:1.55">${body}</p>
+<p><a href="${NETFLIX_PRODUCT_URL}" style="display:inline-block;background:#ffd400;color:#000;border-radius:10px;padding:12px 22px;font-weight:bold;text-decoration:none">${esc(s.button)}</a></p>
+<p style="font-size:12px;color:#888">${esc(footer)}</p></div></div>`;
+ return {user:{email},subject:s.subject,textBody,htmlBody};
+}
+
+// Sold Netflix rooms whose expiry (= Gmail date) is 5 days ahead, 3 days ahead or 1 day past.
+// The log row is the idempotency record: each stage goes once per customer room (delivery).
+export async function sendNetflixReminders(pool,send,today=bakuDate()){
+ const due=Object.entries(REMINDER_STAGES).map(([stage,s])=>[stage,shiftCalendarDays(today,s.offset)]);
+ const {rows}=await pool.query(`select x.stage,d.id delivery_id,o.id order_id,o.service_expires_on::text expires_on,u.email
+  from unnest($1::text[],$2::date[]) x(stage,day)
+  join public.payment_orders o on o.service_expires_on=x.day
+  join ${S}customer_order_deliveries d on d.order_id=o.id
+  join ${S}community_order_owners l on l.order_id=o.id
+  join ${S}"user" u on u.id=l.user_id and u."emailVerified" and u.email<>''
+  where coalesce(o.checkout_snapshot->'items'->d.line_index->>'productId',o.product_id)='netflix'
+   and (o.payment_confirmed or o.status in ('approved','completed'))
+   and o.status not in ('cancelled','canceled','rejected','expired','failed','refunded','returned')
+   and to_jsonb(o)->>'fulfillment_cancellation' is null
+   and not exists(select 1 from ${LOG} g where g.stage=x.stage and g.delivery_id=d.id)`,[due.map(x=>x[0]),due.map(x=>x[1])]);
+ let sent=0;
+ for(const r of rows){
+  const claimed=await pool.query(`insert into ${LOG}(stage,delivery_id,order_id,expires_on) values($1,$2,$3,$4) on conflict do nothing`,[r.stage,r.delivery_id,r.order_id,r.expires_on]);
+  if(!claimed.rowCount)continue;
+  try{
+   await send('order',{...netflixReminderMail(r.stage,r.email,r.expires_on),idempotencyKey:'netflix-reminder:'+r.stage+':'+r.delivery_id});
+   await pool.query(`update ${LOG} set sent_at=now() where stage=$1 and delivery_id=$2`,[r.stage,r.delivery_id]);
+   console.info('NETFLIX_REMINDER',JSON.stringify({stage:r.stage,orderId:r.order_id}));sent++;
+  }catch{
+   // Not sent: release the claim so the next hourly run retries.
+   await pool.query(`delete from ${LOG} where stage=$1 and delivery_id=$2 and sent_at is null`,[r.stage,r.delivery_id]);
+   console.warn('NETFLIX_REMINDER_FAILED',JSON.stringify({stage:r.stage,orderId:r.order_id}));
+  }
+ }
+ return {sent};
+}
+export function startNetflixReminders(pool,send,{intervalMs=3600000}={}){
+ const run=()=>ensureNetflixRegistry(pool).then(()=>sendNetflixReminders(pool,send)).catch(()=>console.warn('NETFLIX_REMINDER_RUN_FAILED'));
+ const first=setTimeout(run,60000),timer=setInterval(run,intervalMs);first.unref?.();timer.unref?.();
+ return {run,stop(){clearTimeout(first);clearInterval(timer);}};
+}
+
+export async function netflixRegistry(pool,security,secret,actor,input){
+ await ensureNetflixRegistry(pool);
+ switch(input?.action){
+  case 'list':return registryAccounts(pool,security);
+  case 'save':return saveRegistryAccounts(pool,security,secret,actor,input);
+  case 'password':return registryPassword(pool,security,actor,input.id);
+  case 'reset':return resetRegistryAccount(pool,security,secret,actor,input);
+  default:throw fail(400,'Əməliyyat seçin.');
+ }
+}

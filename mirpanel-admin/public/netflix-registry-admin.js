@@ -1,0 +1,73 @@
+// "Netflix hesabları": Gmail registry, daily expiries and "Sıfırla və satışa çıxar".
+// Passwords are fetched one at a time on "göstər" and never stored in the page state.
+import {parseNetflixStockText} from './netflix-stock-paste.js?v=netflix-paste-1';
+const endpoint='/api/admin/payment-ready-stock';
+const h=(tag,attrs={},...kids)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(attrs)){if(k==='class')n.className=v;else if(k.startsWith('on'))n.addEventListener(k.slice(2),v);else if(v!==false&&v!=null)n.setAttribute(k,v===true?'':v);}n.append(...kids.flat().filter(x=>x!=null&&x!==false));return n;};
+const fmt=d=>d?d.slice(8)+'.'+d.slice(5,7)+'.'+d.slice(0,4):'';
+const statusLabel={active:'Aktiv',today:'Bu gün bitir',expired:'Bitib'};
+const addDays=(d,n)=>{const x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10);};
+
+export function mountNetflixRegistry(host,api){
+ if(!host)return;
+ let data={accounts:[],today:''},filter='all';
+ const call=body=>api(endpoint,{method:'POST',body:JSON.stringify({netflixRegistry:body})});
+ const message=h('p',{class:'muted',role:'status'});
+ const summary=h('div',{class:'formGrid'});
+ const search=h('input',{type:'search',placeholder:'Gmail üzrə axtar','aria-label':'Gmail üzrə axtar',oninput:()=>render()});
+ const select=h('select',{'aria-label':'Filtr',onchange:e=>{filter=e.target.value;render();}},
+  ...[['all','Hamısı'],['today','Bu gün bitənlər'],['week','Bu həftə bitənlər'],['full','Tam satılıb'],['free','Boş otağı var']].map(([v,t])=>h('option',{value:v},t)));
+ const table=h('table',{class:'cmsTable netflix-registry-table'});
+ const bulk=h('textarea',{rows:5,spellcheck:'false',autocomplete:'off',placeholder:'gmail, şifrə, dd.mm.yyyy — hər sətirdə bir hesab'});
+ const one={email:h('input',{type:'email',autocomplete:'off',placeholder:'Gmail'}),password:h('input',{type:'text',autocomplete:'off',placeholder:'Şifrə'}),date:h('input',{type:'date'})};
+ const save=async body=>{message.textContent='Saxlanılır…';try{const r=await call({action:'save',...body});
+  message.textContent=`${r.added} hesab əlavə olundu, ${r.updated} yeniləndi`+(r.errors.length?'. Səhv sətirlər: '+r.errors.map(e=>e.line+'-ci sətir ('+e.reason+')').join('; '):'');
+  if(!r.errors.length)bulk.value='';await load();}catch(e){message.textContent=e.message||'Saxlanmadı.';}};
+ host.replaceChildren(
+  h('section',{class:'panel'},h('h3',{},'Hesab reyestri'),summary,
+   h('div',{class:'formGrid'},
+    h('label',{class:'wide'},'Toplu əlavə',bulk),
+    h('div',{},h('button',{class:'btn primary',type:'button',onclick:()=>save({text:bulk.value})},'Hamısını əlavə et')),
+    h('label',{},'Gmail',one.email),h('label',{},'Şifrə',one.password),h('label',{},'Bitmə tarixi',one.date),
+    h('div',{},h('button',{class:'btn',type:'button',onclick:()=>{const [y,m,d]=one.date.value.split('-');save({text:[one.email.value,one.password.value,d&&d+'.'+m+'.'+y].join(', ')});}},'Əlavə et')),
+    h('label',{},'Axtarış',search),h('label',{},'Filtr',select)),
+   message,table));
+ function visible(){
+  const q=search.value.trim().toLowerCase(),weekEnd=addDays(data.today,6);
+  return data.accounts.filter(a=>(!q||a.email.toLowerCase().includes(q))&&(filter==='all'||filter==='today'&&a.endsOn===data.today||
+   filter==='week'&&a.endsOn>=data.today&&a.endsOn<=weekEnd||filter==='full'&&a.rooms>0&&a.sold>=a.rooms||filter==='free'&&a.sold<a.rooms));
+ }
+ function render(){
+  summary.replaceChildren(h('div',{class:'cmsListItem compact'},h('strong',{},'Bu gün bitənlər ('+data.endingToday+')')),
+   h('div',{class:'cmsListItem compact'},h('strong',{},'Sabah bitənlər ('+data.endingTomorrow+')')));
+  const rows=visible();
+  table.replaceChildren(h('thead',{},h('tr',{},...['Gmail','Şifrə','Bitmə tarixi','Satılan otaq','Status',''].map(t=>h('th',{},t)))),
+   h('tbody',{},rows.length?rows.map(row):h('tr',{},h('td',{colspan:6},'Hesab tapılmadı.'))));
+ }
+ function row(a){
+  const secret=h('span',{},'••••••');
+  const show=h('button',{class:'btn small',type:'button',onclick:async()=>{if(secret.dataset.shown){secret.textContent='••••••';delete secret.dataset.shown;show.textContent='göstər';return;}
+   try{secret.textContent=(await call({action:'password',id:a.id})).password;secret.dataset.shown='1';show.textContent='gizlət';}catch(e){message.textContent=e.message;}}},'göstər');
+  return h('tr',{'data-status':a.status},h('td',{},a.email),h('td',{},secret,' ',show),h('td',{},fmt(a.endsOn)),h('td',{},a.sold+'/'+a.rooms),h('td',{},statusLabel[a.status]),
+   h('td',{},h('button',{class:'btn small',type:'button',onclick:()=>openReset(a)},'Sıfırla və satışa çıxar')));
+ }
+ function openReset(a){
+  const password=h('input',{type:'text',autocomplete:'off',required:true});
+  const rooms=h('textarea',{rows:6,spellcheck:'false',placeholder:'1 1234\n2 5678\n3 9012\n4 3456\n5 7890'});
+  const ends=h('input',{type:'date',value:addDays(data.today,30)});
+  const out=h('p',{class:'muted',role:'status'});
+  const dialog=h('dialog',{class:'netflix-registry-dialog'},h('form',{method:'dialog',onsubmit:async e=>{e.preventDefault();
+    // Reuse the stock paste parser: "email, password" header + five "N PIN" lines.
+    const parsed=parseNetflixStockText(a.email+', '+(password.value||'-')+'\n'+rooms.value);
+    if(parsed.errors.length){out.textContent=parsed.errors.map(x=>x.message).join(' ');return;}
+    const list=parsed.accounts[0].rooms;if(list.length!==5){out.textContent='5 otaq yazın.';return;}
+    out.textContent='Saxlanılır…';
+    try{const r=await call({action:'reset',id:a.id,password:password.value,rooms:list,endsOn:ends.value});message.textContent=r.message;dialog.close();dialog.remove();await load();}
+    catch(err){out.textContent=err.message||'Sıfırlanmadı.';}}},
+   h('h3',{},'Sıfırla və satışa çıxar'),h('p',{},a.email),
+   h('label',{},'Yeni şifrə',password),h('label',{},'5 otaq (ad PIN)',rooms),h('label',{},'Yeni bitmə tarixi',ends),out,
+   h('div',{},h('button',{class:'btn primary',type:'submit'},'Təsdiqlə'),' ',h('button',{class:'btn',type:'button',onclick:()=>{dialog.close();dialog.remove();}},'Ləğv et'))));
+  document.body.append(dialog);dialog.showModal();
+ }
+ async function load(){try{data=await call({action:'list'});render();}catch(e){message.textContent=e.message||'Hesablar yüklənmədi.';}}
+ load();
+}
