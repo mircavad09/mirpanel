@@ -1,6 +1,7 @@
 // "Netflix hesabları": Gmail registry, daily expiries and "Sıfırla və satışa çıxar".
 // Passwords are fetched one at a time on "göstər" and never stored in the page state.
 import {parseNetflixStockText} from './netflix-stock-paste.js?v=netflix-paste-1';
+import {mountSheetImport} from './netflix-sheet-import-admin.js?v=sheet-import-1';
 const endpoint='/api/admin/payment-ready-stock';
 const h=(tag,attrs={},...kids)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(attrs)){if(k==='class')n.className=v;else if(k.startsWith('on'))n.addEventListener(k.slice(2),v);else if(v!==false&&v!=null)n.setAttribute(k,v===true?'':v);}n.append(...kids.flat().filter(x=>x!=null&&x!==false));return n;};
 const fmt=d=>d?d.slice(8)+'.'+d.slice(5,7)+'.'+d.slice(0,4):'';
@@ -11,13 +12,14 @@ export function mountNetflixRegistry(host,api){
  if(!host)return;
  let data={accounts:[],today:''},filter='all';
  const call=body=>api(endpoint,{method:'POST',body:JSON.stringify({netflixRegistry:body})});
+ mountSheetImport(host,api,()=>load());
  const message=h('p',{class:'muted',role:'status'});
  const summary=h('div',{class:'formGrid'});
  const search=h('input',{type:'search',placeholder:'Gmail üzrə axtar','aria-label':'Gmail üzrə axtar',oninput:()=>render()});
  const select=h('select',{'aria-label':'Filtr',onchange:e=>{filter=e.target.value;render();}},
   ...[['all','Hamısı'],['today','Bu gün bitənlər'],['week','Bu həftə bitənlər'],['full','Tam satılıb'],['free','Boş otağı var']].map(([v,t])=>h('option',{value:v},t)));
  const table=h('table',{class:'cmsTable netflix-registry-table'});
- const bulk=h('textarea',{rows:5,spellcheck:'false',autocomplete:'off',placeholder:'gmail, şifrə, dd.mm.yyyy — hər sətirdə bir hesab'});
+ const bulk=h('textarea',{rows:5,spellcheck:'false',autocomplete:'off',placeholder:'Hər sətirdə bir hesab, məsələn:\ngmail@gmail.com, Şifrə123, 31.12.2026'});
  const one={email:h('input',{type:'email',autocomplete:'off',placeholder:'Gmail'}),password:h('input',{type:'text',autocomplete:'off',placeholder:'Şifrə'}),date:h('input',{type:'date'})};
  const save=async body=>{message.textContent='Saxlanılır…';try{const r=await call({action:'save',...body});
   message.textContent=`${r.added} hesab əlavə olundu, ${r.updated} yeniləndi`+(r.errors.length?'. Səhv sətirlər: '+r.errors.map(e=>e.line+'-ci sətir ('+e.reason+')').join('; '):'');
