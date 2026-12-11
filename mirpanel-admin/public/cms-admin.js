@@ -11,6 +11,10 @@
     ["Maliyyə nəzarəti", [["paymentReviews", "Ödəniş yoxlamaları"]]],
     ["Sistem", [["history", "Sayt yayımı tarixçəsi"], ["workforce", "İşçi, stok və maaş idarəsi", "/admin/isci-stok-maas"]]]
   ];
+  // Team session (staff / seller): only the views the server granted are rendered at all.
+  const teamViews = window.MirpanelTeam ? new Set(window.MirpanelTeam.views.map(([id]) => id)) : null;
+  const homeView = teamViews ? window.MirpanelTeam.views[0][0] : 'dashboard';
+  const visibleGroups = teamViews ? viewGroups.map(([group, items]) => [group, items.filter(([id, , href]) => !href && teamViews.has(id))]).filter(([, items]) => items.length) : viewGroups;
   const viewLabels = viewGroups.flatMap(([, items]) => items);
   viewLabels.push(["dashboard", "İdarə paneli"], ["stories", "Hekayələr"]);
   const slug = label => label.toLocaleLowerCase('az').replace(/[əıöüçşğ]/g,char=>({'ə':'e','ı':'i','ö':'o','ü':'u','ç':'c','ş':'s','ğ':'g'}[char])).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
@@ -112,7 +116,7 @@
   }
   function installNavigation() {
     const nav = document.querySelector(".nav");
-    nav.innerHTML = '<button class="navBtn active" type="button" data-view="dashboard">İdarə paneli</button>' + viewGroups.map(([group, items], index) => `<div class="navGroup"${index === 0 ? " data-primary-navigation" : ""}>
+    nav.innerHTML = (teamViews ? '' : '<button class="navBtn active" type="button" data-view="dashboard">İdarə paneli</button>') + visibleGroups.map(([group, items], index) => `<div class="navGroup"${index === 0 ? " data-primary-navigation" : ""}>
       <span class="navGroupTitle">${esc(group)}</span>
       ${items.map(([id, label, href]) => href ? `<a class="navBtn" href="${href}">${esc(label)}</a>` : `<button class="navBtn" type="button" data-view="${id}">${esc(label)}</button>`).join("")}
     </div>`).join("");
@@ -122,6 +126,7 @@
     });
   }
   function activateView(view, userFilter, restoring=false) {
+    if (teamViews && !teamViews.has(view)) view = homeView;
     const hash='#'+viewAddress(view);
     if(location.hash!==hash){
       const legacy=resolveView(location.hash.slice(1))===view;
@@ -1646,7 +1651,7 @@
     if (state.data) renderCms();
     const requested = resolveView(location.hash.slice(1)) || (new URLSearchParams(location.search).has('topup') ? 'communityShop' : '');
     const restore=()=>{
-      const view=resolveView(location.hash.slice(1))||'dashboard';
+      const view=resolveView(location.hash.slice(1))||homeView;
       if(document.querySelector('.navBtn.active[data-view]')?.dataset.view===view&&location.hash==='#'+viewAddress(view))return;
       activateView(view,undefined,true);
     };
@@ -1659,7 +1664,7 @@
     setTimeout(() => {
       const button = [...document.querySelectorAll(".navBtn[data-view]")].find(item => item.dataset.view === requested);
       if (button) { button.click(); if (requested !== "dashboard") void window.refreshAdminTopups(); }
-      else activateView("dashboard");
+      else activateView(homeView);
     }, 0);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);

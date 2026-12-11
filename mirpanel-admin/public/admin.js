@@ -1696,4 +1696,5 @@ $("logoutBtn").addEventListener("click", async () => {
 window.addEventListener('mirpanel:session-expired',()=>{void preserveEditor();toast('Sessiya bitib. Redaktə qaralaması qorunur; saxlamaq üçün yenidən daxil olun.','bad');});
 window.addEventListener('pagehide',()=>{void preserveEditor();});
 
-loadState();
+// Team sessions (staff/seller) use this shell without the owner catalogue state.
+if(!window.MirpanelTeam)loadState();
