@@ -1,8 +1,9 @@
 // Team panel HTTP layer: login/logout/me, owner-only "Komanda" API, and the central gate
 // (requireRole / requireProductAccess) in front of every admin API for team sessions.
 import crypto from 'node:crypto';
-import {teamRule,teamBodyRule,orderAllowed,filterOrders,filterStock,maskContacts,VIEWS} from './team-access.mjs';
+import {teamRule,teamBodyRule,orderAllowed,filterOrders,filterStock,filterTopupFinance,maskContacts,VIEWS,CLIENT_ROUTES,AUDIT_LABELS} from './team-access.mjs';
 export const TEAM_COOKIE='mirpanel_team';
+const SHELL_ASSETS=new Set(['/package-sort.js','/unified-delivery-admin.js','/order-cost-editor.js','/admin-private-support.js','/admin-community-panel.js','/admin-community-panel.css','/admin-chat-view.js','/admin-wallet-users.js','/admin-wallet-users.css','/admin-staff-support.js','/admin-user-orders.js','/admin-user-controls.js','/admin-shop.js','/admin-topup-finance.css','/admin-users.js','/admin-users.css','/mail-monitor-admin.js']);
 const TTL_S=12*3600;
 const b64=v=>Buffer.from(v).toString('base64url');
 
@@ -64,10 +65,15 @@ export function createTeamHttp({serve=()=>false,store,secret,secure,json,readRaw
   session,cookieName:TEAM_COOKIE,
   // Team pages and /api/team/*. Returns true when handled.
   async handle(req,res,pathname){
-   if(['/team.js','/team-login.js','/team-admin.js','/team-admin-link.js'].includes(pathname)&&req.method==='GET')return serve(res,pathname.slice(1)),true;
+   if(['/team-shell.js','/team-login.js','/team-admin.js','/team-admin-link.js'].includes(pathname)&&req.method==='GET')return serve(res,pathname.slice(1)),true;
+   // Admin shell code files (no data) for a valid team session; the owner path is untouched.
+   if(req.method==='GET'&&!req.adminSession&&SHELL_ASSETS.has(pathname)){const s=await session(req);if(s&&!s.invalid)return serve(res,pathname.slice(1)),true;}
    if(pathname==='/admin/komanda'&&req.method==='GET'){if(!await isOwnerSession(req)){res.writeHead(302,{Location:'/','Cache-Control':'no-store'});res.end();return true;}return serve(res,'team-admin.html'),true;}
    if(pathname==='/team/login'&&req.method==='GET')return serve(res,'team-login.html'),true;
-   if((pathname==='/team'||pathname==='/team/')&&req.method==='GET'){const s=await session(req);if(!s||s.invalid){res.writeHead(302,{Location:'/team/login','Cache-Control':'no-store'});res.end();return true;}return serve(res,'team.html'),true;}
+   if(pathname==='/team/'&&req.method==='GET'){res.writeHead(302,{Location:'/team','Cache-Control':'no-store'});res.end();return true;}
+   // Team members open the owner's admin shell; team-shell.js filters the menu and skips owner-only calls.
+   if(pathname==='/team'&&req.method==='GET'){const s=await session(req);if(!s||s.invalid){res.writeHead(302,{Location:'/team/login','Cache-Control':'no-store'});res.end();return true;}return serve(res,'admin.html','<script src="/api/team/shell.js"></script><script src="/team-shell.js?v=shell-1"></script>'),true;}
+   if(pathname==='/api/team/shell.js'&&req.method==='GET'){const s=await session(req);res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});return res.end(s&&!s.invalid?'window.MirpanelTeam='+JSON.stringify({login:s.login,role:s.role,views:VIEWS[s.role],routes:CLIENT_ROUTES[s.role]}).replace(/</g,'\\u003c')+';':'window.MirpanelTeam=null;'),true;}
    if(pathname==='/api/team/login'&&req.method==='POST'){
     if(!sameOrigin(req))return json(res,403,{error:'Sorğunun mənbəyi etibarlı deyil.'}),true;
     await rate(req);
@@ -86,7 +92,7 @@ export function createTeamHttp({serve=()=>false,store,secret,secure,json,readRaw
     res.setHeader('Cache-Control','private, no-store');
     const owner={id:null,login:'owner',role:'owner'};
     try{
-     if(pathname==='/api/team/audit'&&req.method==='GET'){const q=new URL(req.url,'http://x').searchParams;return json(res,200,await store.auditList({actor:q.get('actor')||null,from:q.get('from')||null,to:q.get('to')||null})),true;}
+     if(pathname==='/api/team/audit'&&req.method==='GET'){const q=new URL(req.url,'http://x').searchParams;const out=await store.auditList({actor:q.get('actor')||null,from:q.get('from')||null,to:q.get('to')||null});return json(res,200,{...out,entries:(out.entries||[]).map(e=>({...e,actionLabel:AUDIT_LABELS[e.action]||e.action}))}),true;}
      if(pathname==='/api/team/accounts'&&req.method==='GET')return json(res,200,{accounts:await store.list()}),true;
      if(req.method!=='GET'&&!ownerMutation(req,res))return true;
      if(pathname==='/api/team/accounts'&&req.method==='POST')return json(res,201,await store.create(owner,await body(req))),true;
@@ -119,9 +125,10 @@ export function createTeamHttp({serve=()=>false,store,secret,secure,json,readRaw
    if(rule.filter==='orders')rewrite(res,d=>filterOrders(d,s.products));
    else if(rule.filter==='stock')rewrite(res,d=>filterStock(d,s.products));
    else if(rule.filter==='mask')rewrite(res,d=>maskContacts(d));
+   else if(rule.filter==='topupFinance')rewrite(res,d=>filterTopupFinance(d));
    await auditAfter(req,res,s,rule,input);
    res.setHeader('Cache-Control','private, no-store');
-   return {session:{role:'admin',team:actorOf(s),csrfToken:s.csrfToken,preview:null,draft:null,pendingUploads:new Map()}};
+   return {session:{role:'admin',team:{...actorOf(s),products:s.products},csrfToken:s.csrfToken,preview:null,draft:null,pendingUploads:new Map()}};
   }
  };
 }

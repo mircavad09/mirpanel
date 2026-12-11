@@ -1468,6 +1468,7 @@ const paymentSystem = createPaymentSystem({
   cancelFulfillment: (...args)=>ownerCommunity.cancelFulfillment(...args),
   approveCardWithReadyStock: (...args)=>ownerCommunity.approveCardWithReadyStock(...args),
   readyStockAllowed: request=>getSession(request)?.role==='admin',
+  sellerProducts: request=>getSession(request)?.team?.role==='seller'?getSession(request).team.products:null,
   readyStockOwnerAllowed: async request=>getSession(request)?.role==='admin'&&!!await ownerCommunity.verifiedOwnerId(),
   readyDeliverySnapshot: catalog=>ownerCommunity.readyDeliverySnapshot(catalog),
   readyStock: (...args)=>ownerCommunity.readyStock(...args),
@@ -1624,7 +1625,7 @@ function teamHttp(){
  return teamHttpInstance;
 }
 
-function serveFile(response, name) {
+function serveFile(response, name, extraHead = '') {
   const file = path.join(publicDir, name);
 
   if (!file.startsWith(publicDir) || !fs.existsSync(file)) {
@@ -1644,7 +1645,9 @@ function serveFile(response, name) {
 
   if(['admin.html','admin-users.html','workforce-admin.html'].includes(name)){
     const notification = name === 'admin.html' ? '' : '<script defer src="/admin-topup-notification.js?v=push-restore-4" data-auto-start></script><script type="module" src="/admin-private-support.js?v=order-reply-1"></script>';
-    return response.end(fs.readFileSync(file,'utf8').replace('</head>','<script src="/admin-live-list.js?v=order-delivery-latency-1"></script><script src="/admin-draft.js?v=idle-20261027-1"></script><script defer src="/admin-session.js?v=order-fields-batch-1"></script>'+notification+'</head>'));
+    // extraHead is only passed for team sessions: they also skip the owner-only panel services frame.
+    const page=extraHead?fs.readFileSync(file,'utf8').replace(/<iframe title="Panel xidmətləri[^>]*><\/iframe>/,''):fs.readFileSync(file,'utf8');
+    return response.end(page.replace('<head>',()=>'<head>'+extraHead).replace('</head>','<script src="/admin-live-list.js?v=order-delivery-latency-1"></script><script src="/admin-draft.js?v=idle-20261027-1"></script><script defer src="/admin-session.js?v=order-fields-batch-1"></script>'+notification+'</head>'));
   }
   if (name === "manual-stock-admin.html") {
     return response.end(fs.readFileSync(file, "utf8").replace("</body>", '<script src="/admin-topup-notification.js?v=push-restore-4" data-auto-start></script></body>'));

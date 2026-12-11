@@ -52,7 +52,7 @@ try{
  // (a) staff: users / support / orders / topups 200; stock / settings / Komanda 403.
  const staff=await login('qa.staff','Synthetic-staff-1');ok(staff.status===200,'staff login');
  ok(/HttpOnly/.test(staff.setCookie)&&/SameSite=Lax/.test(staff.setCookie),'cookie flags');
- ok(JSON.stringify(staff.me.views.map(v=>v[0]))==='["users","support","orders","topups"]','staff menu');
+ ok(JSON.stringify(staff.me.views.map(v=>v[0]))==='["communityUsers","liveSupport","paymentOrders","communityShop"]','staff menu');
  for(const p of ['/api/admin/users?q=x','/api/admin/community/support/list','/api/admin/payment-orders','/api/admin/community/wallet?userId=a'])ok((await call(p,staff)).status===200,'staff 200 '+p);
  ok((await call('/api/admin/community/shop',{method:'POST',body:{action:'list'},...staff})).status===200,'staff topup list 200');
  for(const p of ['/api/admin/payment-ready-stock','/api/admin/payment-settings','/api/admin/state','/api/admin/netflix-accounts','/api/admin/community/dashboard','/api/team/accounts','/api/team/audit','/api/admin/payment-orders?reportOnly=true'])ok((await call(p,staff)).status===403,'staff 403 '+p);
@@ -62,7 +62,7 @@ try{
  ok((await call('/api/admin/community/user-controls',{method:'POST',body:{userId:'a'},cookie:staff.cookie})).status===403,'mutation needs CSRF');
 
  // (b) seller A: own product 200, seller B product 403, users 403; list filtered and masked.
- const sa=await login('qa.seller.a','Synthetic-seller-1');ok(JSON.stringify(sa.me.views.map(v=>v[0]))==='["orders","stock"]','seller menu');
+ const sa=await login('qa.seller.a','Synthetic-seller-1');ok(JSON.stringify(sa.me.views.map(v=>v[0]))==='["paymentOrders","readyStock"]','seller menu');
  ok((await call(`/api/admin/payment-orders/${orders.o1.id}/delivery`,sa)).status===200,'own order 200');
  ok((await call(`/api/admin/payment-orders/${orders.o2.id}/delivery`,sa)).status===403,'other seller order 403');
  ok((await call(`/api/admin/payment-orders/${orders.o2.id}`,sa)).status===403,'other order detail 403');
@@ -72,7 +72,7 @@ try{
  ok(list.orders.length===1&&list.orders[0].productId==='prodA','only own product orders');
  ok(list.orders[0].customerEmail==='b***@example.test'&&list.orders[0].customerPhone==='***01','contacts masked');
  ok(list.orders[0].fieldLines[0].value==='deliver@example.test','delivery fields stay readable');
- ok(list.statistics===undefined,'no finance in seller list');
+ ok(JSON.stringify(list.statistics||{})==='{}','no finance in seller list');ok(Object.values(list.counts||{}).every(v=>v===null),'no owner-wide counts in seller list');
  const stock=(await call('/api/admin/payment-ready-stock',sa)).data;ok(stock.products.length===1&&stock.products[0].id==='prodA'&&!stock.roomStock,'stock filtered');
  ok((await call('/api/admin/payment-ready-stock',{method:'POST',body:{productId:'prodB',index:0,planSignature:'x',requestId:crypto.randomUUID(),accounts:[]},...sa,csrf:sa.csrf})).status===403,'stock other product 403');
  ok((await call('/api/admin/payment-ready-stock',{method:'POST',body:{productId:'prodA',netflixRegistry:{action:'reset'}},...sa,csrf:sa.csrf})).status===403,'owner-only stock action 403');

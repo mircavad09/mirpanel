@@ -437,7 +437,11 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       const rows=await rpc('employee_order_workflow',{p_ids:ids});
       return new Map(rows.map(({id,...workflow})=>[id,workflow]));
     },
-    async listOrders(input = {}, catalog = [], { renewalProgress, pendingDeliveries, pendingDeliveryProgress, deliveryCompletions, orderRefunds, firstPageSelector, onPageRows } = {}) {
+    async listOrders(input = {}, catalog = [], { renewalProgress, pendingDeliveries, pendingDeliveryProgress, deliveryCompletions, orderRefunds, firstPageSelector, onPageRows, sellerProducts } = {}) {
+      // Team seller: only orders whose every line is an assigned product, filtered before paging.
+      const sellerSet = Array.isArray(sellerProducts) ? new Set(sellerProducts) : null;
+      const sellerMatch = row => { const ids = new Set([row.product_id, row.snapshot_product, ...(Array.isArray(row.cart_items) ? row.cart_items.map(line => line?.productId) : [])].filter(id => typeof id === 'string' && id && !id.startsWith('__'))); return ids.size > 0 && [...ids].every(id => sellerSet.has(id)); };
+      if (sellerSet) firstPageSelector = undefined;
       const filters = normalizeOrderListParams(input);
       const todayBounds = bakuDayBounds(filters.today);
       const exactSearch = filters.exactSearch,renewalView=!filters.exactSearch&&filters.tab==='renewals';
@@ -556,11 +560,11 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       const matchProduct = filters.productId ? orderProductMatcher(filters.productId, catalog) : null;
       // A delivery queue that fits one page does not need a second round trip
       // to load the same rows. Large/filtered queues still use bounded facets.
-      const loadQueueInOnePass=deliveryQueue&&deliveryProgress&&deliveryProgress.size<=filters.pageSize&&!matchProduct&&!filters.durationMonths;
+      const loadQueueInOnePass=deliveryQueue&&deliveryProgress&&deliveryProgress.size<=filters.pageSize&&!matchProduct&&!sellerSet&&!filters.durationMonths;
       const detailedRows=new Map();
       const facetColumns = loadQueueInOnePass ? select : "id,order_code,product_id,product_title,plan_id,canonical_plan_id,plan_name,duration_months,status,completed_at,created_at,payment_confirmed,amount,sale_price_snapshot,cost_price_snapshot,profit_snapshot" +
         (financeScope || renewalView ? ",quantity,currency,payment_source,cost_source,cost_lines_snapshot,fulfillment_cancellation,checkout_snapshot" : "") +
-        (matchProduct || financeScope ? ",method_id,method_name_snapshot,method_last4_snapshot,cart_items:checkout_snapshot->items,snapshot_product:checkout_snapshot->>productId" : "");
+        (matchProduct || financeScope || sellerSet ? ",method_id,method_name_snapshot,method_last4_snapshot,cart_items:checkout_snapshot->items,snapshot_product:checkout_snapshot->>productId" : "");
       const facetRows = [];
       const seenOrders = new Set();
       const candidateBatches = fast ? [] : [[]];
@@ -581,7 +585,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
           facetTotal = Number(result.count || 0);
           if (!result.data?.length && offset < facetTotal) throw paymentError(null, "Sifariş filtri tam yüklənmədi. Yenidən cəhd edin.");
           offset += result.data?.length || 0;
-          const candidates = (result.data || []).filter(row => !seenOrders.has(row.id) && (!matchProduct || matchProduct(row)));
+          const candidates = (result.data || []).filter(row => !seenOrders.has(row.id) && (!matchProduct || matchProduct(row)) && (!sellerSet || sellerMatch(row)));
           const loadPending = () => (deliveryQueue || completedView || (paidView && pendingDeliveries)) && candidates.length
             ? deliveryQueue&&deliveryProgress?deliveryProgress:Promise.resolve(pendingDeliveries(candidates.map(row => row.id))).then(rows=>new Set(rows)) : null;
           const loadCompletions = () => (paidView && (rangeStart || financeScope) || renewalView) && deliveryCompletions && candidates.length

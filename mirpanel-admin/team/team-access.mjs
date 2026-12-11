@@ -7,16 +7,40 @@ const SELLER_STOCK_KEYS=new Set(['productId','index','planSignature','requestId'
 // staff topup actions: view, receipt, decide. 'topups' (finance report) is not included.
 const STAFF_SHOP_ACTIONS=['list','receipt','approve','reject','topup-count'];
 
+// Admin shell views (cms-admin.js ids) per role. Adding a view here + its route rules puts it in the menu.
 export const VIEWS={
- staff:[['users','İstifadəçilər'],['support','Canlı dəstək'],['orders','Sifarişlər'],['topups','Balans müraciətləri']],
- seller:[['orders','Sifarişlər'],['stock','Hazır hesab stoku']]
+ staff:[['communityUsers','İstifadəçilər'],['liveSupport','Canlı dəstək'],['paymentOrders','Sifarişlər'],['communityShop','Balans müraciətləri']],
+ seller:[['paymentOrders','Sifarişlər'],['readyStock','Hazır hesab stoku']]
+};
+
+// Client copy of the route rules (methods, pathname regex). The admin shell skips calls outside
+// this list instead of letting them fail; the server rules below stay the authority.
+const S='^/api/admin/community/support/';
+export const CLIENT_ROUTES={
+ staff:[
+  ['GET','^/api/session$'],['POST','^/api/session/activity$'],
+  ['GET','^/api/admin/users(/[^/]+)?$'],['GET','^/api/admin/community/users(/[^/]+)?$'],['GET','^/api/admin/community/(user-controls|user-statistics|wallet)$'],['GET','^/api/admin/community/users/[^/]+/orders/'+ID+'$'],
+  ['POST','^/api/admin/community/(user-controls|reset-user-password|moderate|wallet/credit|wallet/debit)$'],
+  ['GET',S+'(avatar|events|summary|count|list|thread|config|orders|file)$'],['POST',S+'(send|read|claim|transfer|close|config|upload)$'],
+  ['GET','^/api/admin/payment-orders$'],['GET','^/api/admin/payment-orders/'+ID+'(/(details|receipt))?$'],['POST','^/api/admin/payment-orders/'+ID+'/(contacted|approve|reject|delivery|delivery-recheck)$'],
+  ['GET','^/api/admin/community/shop$'],['POST','^/api/admin/community/shop$']
+ ],
+ seller:[
+  ['GET','^/api/session$'],['POST','^/api/session/activity$'],
+  ['GET','^/api/admin/payment-orders$'],['GET','^/api/admin/payment-orders/'+ID+'(/(details|delivery|delivery-recheck))?$'],['POST','^/api/admin/payment-orders/'+ID+'/(delivery|delivery-recheck)$'],
+  ['GET','^/api/admin/payment-ready-stock$'],['POST','^/api/admin/payment-ready-stock$']
+ ]
 };
 
 // Returns {allow:false,status,reason} or {allow:true,kind,audit?,order?,productBody?,filter?}
 export function teamRule(role,method,path,query){
  const get=method==='GET',post=method==='POST';
+ // Shell bootstrap: this team session's csrf token, idle touch.
+ if((role==='staff'||role==='seller')&&((get&&path==='/api/session')||(post&&path==='/api/session/activity')))return {allow:true,kind:'session'};
  if(role==='staff'){
   if(get&&(path==='/api/admin/users'||/^\/api\/admin\/users\/[^/]+$/.test(path)))return {allow:true,kind:'users.read'};
+  // Admin shell users view reads the community directory directly.
+  if(get&&(path==='/api/admin/community/users'||/^\/api\/admin\/community\/users\/[^/]+$/.test(path)))return {allow:true,kind:'users.read'};
   if(get&&['/api/admin/community/user-controls','/api/admin/community/user-statistics','/api/admin/community/wallet'].includes(path))return {allow:true,kind:'users.read'};
   if(get&&new RegExp(`^/api/admin/community/users/[^/]+/orders/${ID}$`,'i').test(path))return {allow:true,kind:'users.read'};
   if(post&&path==='/api/admin/community/user-controls')return {allow:true,kind:'users.controls',audit:'user.controls'};
@@ -31,7 +55,8 @@ export function teamRule(role,method,path,query){
   if(get&&path==='/api/admin/payment-orders'){if(query?.reportOnly==='true')return deny('Maliyyə hesabatı işçiyə bağlıdır.');return {allow:true,kind:'orders.read'};}
   const o=path.match(ORDER);
   if(o){const action=o[2]||'';if(get&&['','details','receipt'].includes(action))return {allow:true,kind:'orders.read'};if(post&&['contacted','approve','reject'].includes(action))return {allow:true,kind:'orders.status',audit:'order.'+action,target:o[1]};if(post&&['delivery','delivery-recheck'].includes(action))return {allow:true,kind:'orders.delivery',audit:'order.delivery',target:o[1]};}
-  if(get&&path==='/api/admin/community/shop'){const only=query?.only||'';return ['', 'topup-count','topup-drafts'].includes(only)?{allow:true,kind:'topups.read'}:deny();}
+  // The balance requests list is the topup report; staff get it without fee / net / totals.
+  if(get&&path==='/api/admin/community/shop'){const only=query?.only||'';if(only==='topups')return {allow:true,kind:'topups.read',filter:'topupFinance'};return ['', 'topup-count','topup-drafts'].includes(only)?{allow:true,kind:'topups.read'}:deny();}
   if(post&&path==='/api/admin/community/shop')return {allow:true,kind:'topups',shopActions:STAFF_SHOP_ACTIONS,audit:'topup'};
   return deny();
  }
@@ -59,8 +84,10 @@ export function teamBodyRule(rule,body,products){
 }
 
 // Seller may only touch orders whose every line belongs to an assigned product.
+// Cart orders carry product_id '__cart__'; the real products are the snapshot lines.
+const realProduct=id=>typeof id==='string'&&id&&!id.startsWith('__');
 export function orderProducts(order){
- const ids=new Set();if(order?.product_id)ids.add(order.product_id);
+ const ids=new Set();if(realProduct(order?.product_id))ids.add(order.product_id);
  for(const x of order?.checkout_snapshot?.items||[])if(x?.productId)ids.add(x.productId);
  return [...ids];
 }
@@ -78,6 +105,25 @@ export function maskContacts(value,key=''){
  if(typeof value==='string'){if(CONTACT_KEY.test(key))return EMAIL.test(value)?maskEmail(value):maskPhone(value);if(EMAIL.test(value)&&/mail|customer|user|buyer/i.test(key))return maskEmail(value);}
  return value;
 }
+// Staff topup list: drop finance (fees, net, report totals); keep request, amount, status, receipt.
+const FINANCE_KEY=/fee|gross|profit|tariff|commission|^net$|^net_|_net_|_net$|netCents|NetCents|refund_cents|refundCents/i;
+export function filterTopupFinance(data){
+ const strip=v=>Array.isArray(v)?v.map(strip):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).filter(([k])=>!FINANCE_KEY.test(k)).map(([k,x])=>[k,strip(x)])):v;
+ const out=strip(data);delete out.report;return out;
+}
+// Audit action names shown to the owner (Komanda -> Jurnal). Unknown ids fall back to the raw id.
+export const AUDIT_LABELS={
+ 'topup.approve':'Çek təsdiqlədi','topup.reject':'Çeki rədd etdi',
+ 'balance.credit':'Balans artırdı','balance.debit':'Balans azaltdı',
+ 'user.ban':'İstifadəçini blokladı','user.unban':'Bloku açdı','user.mute':'Səsini bağladı','user.unmute':'Səsini açdı',
+ 'user.controls':'İstifadəçi ayarlarını dəyişdi','user.password-reset':'İstifadəçi şifrəsini sıfırladı',
+ 'order.delivery':'Sifarişi təhvil verdi','order.delivery-recheck':'Təhvili yenidən yoxladı','order.contacted':'Müştəri ilə əlaqə qeyd etdi','order.approve':'Sifarişi təsdiqlədi','order.reject':'Sifarişi rədd etdi',
+ 'stock.add':'Stok əlavə etdi',
+ 'support.send':'Dəstəkdə cavab yazdı','support.close':'Söhbəti bağladı','support.transfer':'Söhbəti ötürdü','support.claim':'Söhbəti götürdü',
+ 'team.create':'Komanda hesabı yaratdı','team.password':'Komanda şifrəsini dəyişdi','team.gmail':'Gmail dəyişdi','team.products':'Məhsul təyinatını dəyişdi','team.delete':'Komanda hesabını sildi',
+ 'team.block':'Komanda hesabını blokladı','team.unblock':'Komanda hesabının blokunu açdı','team.locked':'Hesab 15 dəqiqəlik kilidləndi',
+ 'login':'Daxil oldu','logout':'Çıxış etdi','login.failed':'Uğursuz giriş'
+};
 // Seller stock view: only assigned products, nothing else from the owner view.
 export function filterStock(data,products){return {products:(data?.products||[]).filter(p=>products.includes(p?.id)).map(p=>maskContacts(p))};}
 // Drop array entries that name a product outside the seller's list.
@@ -87,9 +133,12 @@ export function filterProducts(value,products){
  return value;
 }
 export function filterOrders(data,products){
- const orders=(data?.orders||[]).filter(o=>{const ids=new Set([o.productId,...(o.items||[]).map(x=>x?.productId),...(o.artwork||[]).map(x=>x?.productId)].filter(Boolean));return ids.size>0&&[...ids].every(id=>products.includes(id));});
+ const orders=(data?.orders||[]).filter(o=>{const ids=new Set([o.productId,...(o.items||[]).map(x=>x?.productId),...(o.artwork||[]).map(x=>x?.productId)].filter(realProduct));return ids.size>0&&[...ids].every(id=>products.includes(id));});
  const out=maskContacts({...data,orders});
- delete out.statistics;delete out.missingCosts;delete out.costReview;
+ // Owner-wide totals and finance never reach a seller. The client needs the keys to exist:
+ // empty statistics renders an empty report, null counts render as "—".
+ if('statistics' in out)out.statistics={};delete out.missingCosts;delete out.costReview;
+ if(out.counts)out.counts=Object.fromEntries(Object.keys(out.counts).map(k=>[k,null]));
  if(out.filters?.products)out.filters.products=out.filters.products.filter(p=>products.includes(p.id));
  return out;
 }

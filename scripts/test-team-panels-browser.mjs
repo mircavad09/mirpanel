@@ -1,4 +1,5 @@
-// Browser check: log in as staff / seller / owner (Komanda), menu per role, no console errors.
+// Browser check: owner Komanda page (create account, audit log in Azerbaijani), no console errors.
+// Staff / seller in the admin shell: test-team-admin-shell-browser.mjs (real server).
 // Real team pages, real admin.css, real team layer; existing admin handlers stubbed. Synthetic data.
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -37,22 +38,7 @@ await store.create({login:'owner',role:'owner'},{login:'qa.staff',password:'Synt
 await store.create({login:'owner',role:'owner'},{login:'qa.seller',password:'Synthetic-seller-1',role:'seller',products:['prodA']});
 const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});
 const shots=new URL('../outputs/',import.meta.url);fs.mkdirSync(shots,{recursive:true});
-async function as(login,password,expectMenu,name){
- const ctx=await browser.newContext({viewport:{width:1280,height:800}}),page=await ctx.newPage(),errors=[];
- page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
- await page.goto(base+'/team');assert.match(page.url(),/\/team\/login$/);
- await page.fill('#username',login);await page.fill('#password',password);await page.click('#loginBtn');
- await page.waitForURL(base+'/team');await page.locator('#teamNav .navBtn').first().waitFor();
- const menu=await page.locator('#teamNav .navBtn').allInnerTexts();assert.deepEqual(menu,expectMenu,name+' menu');
- for(const label of menu){await page.getByRole('button',{name:label,exact:true}).click();await page.waitForTimeout(250);}
- await page.getByRole('button',{name:menu[0],exact:true}).click();await page.waitForTimeout(250);
- await page.screenshot({path:new URL(name+'.png',shots).pathname.slice(1)});
- if(name==='seller'){await page.getByRole('button',{name:'Sifarişlər',exact:true}).click();await page.waitForTimeout(250);const t=await page.locator('main').innerText();assert.ok(!t.includes('buyer@example.test'));}
- assert.deepEqual(errors,[],name+' console errors');await ctx.close();
-}
 try{
- await as('qa.staff','Synthetic-staff-1',['İstifadəçilər','Canlı dəstək','Sifarişlər','Balans müraciətləri'],'staff');
- await as('qa.seller','Synthetic-seller-1',['Sifarişlər','Hazır hesab stoku'],'seller');
  // Owner Komanda page.
  const ctx=await browser.newContext({viewport:{width:1280,height:900}});await ctx.addCookies([{name:'mirpanel_session',value:'owner',url:base}]);
  const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
@@ -60,9 +46,8 @@ try{
  await page.locator('form input').nth(0).fill('qa.new');await page.locator('form input[type=password]').fill('Synthetic-new-1');await page.locator('form select').selectOption('seller');
  await page.getByLabel('Sintetik B').first().check();await page.getByRole('button',{name:'Yarat'}).click();
  await page.getByRole('cell',{name:'qa.new',exact:true}).first().waitFor();
- await page.waitForTimeout(400);const log=await page.locator('table').last().innerText();assert.match(log,/team\.create/);
+ await page.waitForTimeout(400);const log=await page.locator('table').last().innerText();assert.match(log,/Komanda hesabı yaratdı/);
  await page.screenshot({path:new URL('owner-komanda.png',shots).pathname.slice(1),fullPage:true});
  assert.deepEqual(errors,[],'owner console errors');await ctx.close();
- // Team cookie cannot open the owner page.
- console.log('PASS: staff/seller/owner pages, menus per role, no console errors');
+ console.log('PASS: owner Komanda page, audit labels, no console errors');
 }finally{await browser.close();server.close();await f.close();}

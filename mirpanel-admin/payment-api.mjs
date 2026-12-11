@@ -906,7 +906,8 @@ export function createPaymentSystem(options) {
       const matchingProducts=query.productId||query.reportOnly==='true'&&query.tab==='all'?(await catalogRequest)?.products:[];
       const pageRows=new Map();
       const listingStarted = performance.now();
-      const orders = await store.listOrders(query, matchingProducts || [], {firstPageSelector:canDeliver?options.firstPageSelector:undefined,renewalProgress:canDeliver?options.renewalProgress:undefined,pendingDeliveries:canDeliver?options.pendingDeliveries:undefined,pendingDeliveryProgress:canDeliver?options.pendingDeliveryProgress:undefined,deliveryCompletions:canDeliver?options.deliveryCompletions:undefined,orderRefunds:canDeliver?options.orderRefunds:undefined,onPageRows:canDeliver?rows=>{for(const row of rows)pageRows.set(row.id,row);}:undefined});
+      const sellerProducts=options.sellerProducts?.(request)||undefined;
+      const orders = await store.listOrders(query, matchingProducts || [], {sellerProducts,firstPageSelector:canDeliver&&!sellerProducts?options.firstPageSelector:undefined,renewalProgress:canDeliver?options.renewalProgress:undefined,pendingDeliveries:canDeliver?options.pendingDeliveries:undefined,pendingDeliveryProgress:canDeliver?options.pendingDeliveryProgress:undefined,deliveryCompletions:canDeliver?options.deliveryCompletions:undefined,orderRefunds:canDeliver?options.orderRefunds:undefined,onPageRows:canDeliver?rows=>{for(const row of rows)pageRows.set(row.id,row);}:undefined});
       const listingMs = performance.now()-listingStarted;
       if(query.countsOnly==='true'){json(response,200,orders);return true;}
       if(query.reportOnly==='true'){json(response,200,{statistics:orders.statistics,missingCosts:orders.missingCosts,costReview:orders.costReview,reportScope:orders.reportScope,filters:orders.filters,appliedFilters:orders.appliedFilters});return true;}

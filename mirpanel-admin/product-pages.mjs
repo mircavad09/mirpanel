@@ -70,6 +70,9 @@ const adminRedirects = [
   "/employee https://mirpanel-frankfurt.onrender.com/employee 302",
   "/employee/ https://mirpanel-frankfurt.onrender.com/employee 302",
   "/admin/workforce https://mirpanel-frankfurt.onrender.com/admin/workforce 302",
+  "/team https://mirpanel-frankfurt.onrender.com/team 302",
+  "/team/ https://mirpanel-frankfurt.onrender.com/team 302",
+  "/team/login https://mirpanel-frankfurt.onrender.com/team/login 302",
   "/admin.html https://mirpanel-frankfurt.onrender.com/ 302",
   "/admin/* https://mirpanel-frankfurt.onrender.com/:splat 302"
 ];

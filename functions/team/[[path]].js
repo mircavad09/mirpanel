@@ -1,0 +1,2 @@
+// mirpanel.com/team and /team/login live on the admin host, like /admin/* (see _redirects).
+export function onRequest({request}){const u=new URL(request.url);if(!['GET','HEAD'].includes(request.method))return new Response('Method not allowed',{status:405});const path=u.pathname.replace(/\/+$/,'')||'/team';if(!['/team','/team/login'].includes(path))return new Response('Not found',{status:404});return Response.redirect('https://mirpanel-frankfurt.onrender.com'+path,302);}
