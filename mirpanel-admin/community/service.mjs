@@ -35,7 +35,7 @@ import {makePublicAuth} from './public-auth.mjs';import {createAuthMailer} from 
 import {requireAllowed} from './group-control.mjs';
 import {adminCustomerOrder} from './admin-customer-order.mjs';
 import {adminDirectory} from './admin-directory.mjs';
-import {adminDashboard} from './admin-dashboard.mjs';
+import {adminDashboard,notificationConsents} from './admin-dashboard.mjs';
 import {CommunityLive} from './live.mjs';
 import {counts} from './public-service.mjs';
 import {adminWalletHistory} from './admin-wallet-history.mjs';
@@ -113,7 +113,7 @@ return {async readyDeliverySnapshot(catalog){if(deliveryPending)return deliveryP
    if(part==='/influencer-view'){const recipient=await influencerRecipient(r.pool,u.searchParams.get('userId'));return json(res,200,{recipient,...await r.repo.messages(Object.fromEntries(u.searchParams))});}
    if(part==='/staff-role')return json(res,200,await staffPermissions(r.pool,u.searchParams.get('userId')));
    if(part==='/staff-policy'){await ensureStaffReaders(r.pool);return json(res,200,await replacementPolicies(r.pool,await options.loadCatalog(),owner.id));}
-   if(part==='/dashboard'){res.setHeader('Cache-Control','private, no-store');return json(res,200,await adminDashboard(r.pool));}
+   if(part==='/dashboard'||part==='/dashboard/notifications'){res.setHeader('Cache-Control','private, no-store');const security=createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64});if(part==='/dashboard/notifications')return json(res,200,await notificationConsents(r.pool,security));const data=await adminDashboard(r.pool,{security,loadCatalog:options.loadCatalog});data.readyQueue=r.readyQueue?.status?.()?{remaining:r.readyQueue.status().remaining??null,checkedAt:r.readyQueue.status().checkedAt??null}:null;return json(res,200,data);}
    if(part==='/user-controls')return json(res,200,await userControls(r.pool,r.repo,u.searchParams.get('userId'),await options.loadCatalog()));
    if(part==='/user-statistics')return json(res,200,await userStatistics(r.pool,u.searchParams.get('userId'),Object.fromEntries(u.searchParams)));
    if(part==='/shop'){const only=u.searchParams.get('only');res.setHeader('Cache-Control','private, no-store');return json(res,200,await options.shopAdmin(r.pool,owner,{...Object.fromEntries(u.searchParams),action:only==='topup-drafts'?'topup-drafts':only==='topup-count'?'topup-count':only==='topups'?'topups':only==='receipt'?'receipt':'list',id:['topups','receipt'].includes(only)?u.searchParams.get('id'):null}));}
