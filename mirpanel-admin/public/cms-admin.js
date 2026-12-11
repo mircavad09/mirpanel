@@ -142,7 +142,7 @@
     if (view === "orderGuide") renderOrderGuide();
     if (view === "history") { void loadHistory(); void verifyPublication(); }
     if (view === "dashboard") { renderDashboard(); void loadDashboard(); startDashboardTimers(); } else stopDashboardTimers();
-    if (view === "netflixAccounts") { loadNetflixAccounts(); import('/netflix-registry-admin.js?v=registry-3').then(m=>m.mountNetflixRegistry(el('netflixRegistryHost'),api)).catch(e=>{console.error('NETFLIX_REGISTRY_LOAD',e);const host=el('netflixRegistryHost');if(host)host.textContent='Hesab reyestri yüklənmədi. Yenidən cəhd edin.';}); }
+    if (view === "netflixAccounts") { loadNetflixAccounts(); import('/netflix-registry-admin.js?v=registry-4').then(m=>m.mountNetflixRegistry(el('netflixRegistryHost'),api)).catch(e=>{console.error('NETFLIX_REGISTRY_LOAD',e);const host=el('netflixRegistryHost');if(host)host.textContent='Hesab reyestri yüklənmədi. Yenidən cəhd edin.';}); }
     if (view === "readyStock") import('/ready-stock-admin.js?v=legacy-order-1').then(m=>m.mountReadyStock(el('readyStockHost'),api)).catch(e=>{console.error('READY_STOCK_ADMIN_LOAD',e);el('readyStockHost').textContent='Stok yüklənmədi. Yenidən cəhd edin.';});
   }
   async function loadNetflixAccounts() {

@@ -60,12 +60,16 @@ import {ensureScheduledRenewals,renewalMethod,listScheduledRenewals,cancelSchedu
 import {renewalProductAllowed} from './community/renewal-product.mjs';
 const stockConflict=(title,available=0)=>Object.assign(Error(available>0?title+' — stokda '+available+' ədəd var.':title+' stokda yoxdur.'),{status:409,code:'CART_STOCK_CHANGED'});
 const fail=(status,message)=>Object.assign(Error(message),{status}),uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v),BALANCE_METHOD='635fc131-b9a4-4c93-9dc3-9fd25bfd25e0';
-async function displayBalance(pool,user){
- let timer;
- try{
-  const r=await Promise.race([pool.query({text:'select cents from mirpanel_community.wallet_accounts where user_id=$1',values:[user],query_timeout:1800}),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),1800);})]);
-  return r?Number(r.rows[0]?.cents||0):null;
- }catch{return null;}finally{clearTimeout(timer);}
+// Balance for checkout display. The old 1.8 s race (which also counted waiting for a pool
+// connection while quote() held others) made the card show "Balans təsdiqlənməyib" on slow
+// requests, which blocked wallet payment. A plain read with two attempts is enough: the debit
+// itself is still checked atomically by postLedger.
+export async function displayBalance(pool,user){
+ for(let attempt=0;attempt<2;attempt++){
+  try{const r=await pool.query({text:'select cents from mirpanel_community.wallet_accounts where user_id=$1',values:[user],query_timeout:8000});return Number(r.rows[0]?.cents||0);}
+  catch{}
+ }
+ return null;
 }
 export function cartInput(items){if(!Array.isArray(items)||!items.length||items.length>20)throw fail(400,'Səbətdə 1–20 məhsul olmalıdır.');const seen=new Set();let count=0;return items.map(x=>{if(!x||typeof x.productId!=='string'||x.productId.length>100||!Number.isInteger(x.planIndex)||x.planIndex<0||!Number.isInteger(x.quantity)||x.quantity<1||x.quantity>20||x.draftId&&!draftUuid(x.draftId)||x.lineId&&!draftUuid(x.lineId))throw fail(400,'Səbət məlumatı düzgün deyil.');const k=x.lineId||x.draftId||x.productId+':'+x.planIndex;if(seen.has(k))throw fail(400,'Təkrar məhsul sətri.');seen.add(k);count+=x.quantity;if(count>40)throw fail(400,'Bir sifarişdə ən çox 40 ədəd seçilə bilər.');return{productId:x.productId,planIndex:x.planIndex,quantity:x.quantity,...(x.draftId?{draftId:x.draftId,lineId:x.lineId||x.draftId}:{}),...(x.details?{details:x.details}:{}),...(/^[a-f0-9]{64}$/.test(x.termsVersion||'')?{termsVersion:x.termsVersion}:{})};}).sort((a,b)=>a.productId.localeCompare(b.productId)||a.planIndex-b.planIndex||String(a.lineId||'').localeCompare(String(b.lineId||'')));}
 async function tx(pool,fn){const c=await pool.connect();try{await c.query('begin');const r=await fn(c);await c.query('commit');return r;}catch(e){await c.query('rollback');throw e;}finally{c.release();}}

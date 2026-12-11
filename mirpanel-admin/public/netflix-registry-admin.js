@@ -6,6 +6,8 @@ const endpoint='/api/admin/payment-ready-stock';
 const h=(tag,attrs={},...kids)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(attrs)){if(k==='class')n.className=v;else if(k.startsWith('on'))n.addEventListener(k.slice(2),v);else if(v!==false&&v!=null)n.setAttribute(k,v===true?'':v);}n.append(...kids.flat().filter(x=>x!=null&&x!==false));return n;};
 const fmt=d=>d?d.slice(8)+'.'+d.slice(5,7)+'.'+d.slice(0,4):'';
 const statusLabel={active:'Aktiv',today:'Bu gün bitir',expired:'Bitib'};
+// Never show raw database errors (e.g. lock timeouts) to the admin.
+const safeError=(e,fallback)=>{const m=String(e?.message||'');return !m||/lock timeout|statement|relation|column|syntax|violat|deadlock|55P03/i.test(m)?fallback:m;};
 const addDays=(d,n)=>{const x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10);};
 
 export function mountNetflixRegistry(host,api){
@@ -23,7 +25,7 @@ export function mountNetflixRegistry(host,api){
  const one={email:h('input',{type:'email',autocomplete:'off',placeholder:'Gmail'}),password:h('input',{type:'text',autocomplete:'off',placeholder:'Şifrə'}),date:h('input',{type:'date'})};
  const save=async body=>{message.textContent='Saxlanılır…';try{const r=await call({action:'save',...body});
   message.textContent=`${r.added} hesab əlavə olundu, ${r.updated} yeniləndi`+(r.errors.length?'. Səhv sətirlər: '+r.errors.map(e=>e.line+'-ci sətir ('+e.reason+')').join('; '):'');
-  if(!r.errors.length)bulk.value='';await load();}catch(e){message.textContent=e.message||'Saxlanmadı.';}};
+  if(!r.errors.length)bulk.value='';await load();}catch(e){message.textContent=safeError(e,'Saxlanmadı. Bir az sonra yenidən cəhd edin.');}};
  host.replaceChildren(
   h('section',{class:'panel'},h('h3',{},'Hesab reyestri'),summary,
    h('div',{class:'formGrid'},
@@ -48,7 +50,7 @@ export function mountNetflixRegistry(host,api){
  function row(a){
   const secret=h('span',{},'••••••');
   const show=h('button',{class:'btn small',type:'button',onclick:async()=>{if(secret.dataset.shown){secret.textContent='••••••';delete secret.dataset.shown;show.textContent='göstər';return;}
-   try{secret.textContent=(await call({action:'password',id:a.id})).password;secret.dataset.shown='1';show.textContent='gizlət';}catch(e){message.textContent=e.message;}}},'göstər');
+   try{secret.textContent=(await call({action:'password',id:a.id})).password;secret.dataset.shown='1';show.textContent='gizlət';}catch(e){message.textContent=safeError(e,'Şifrə açılmadı.');}}},'göstər');
   return h('tr',{'data-status':a.status},h('td',{},a.email),h('td',{},secret,' ',show),h('td',{},fmt(a.endsOn)),h('td',{},a.sold+'/'+a.rooms),h('td',{},statusLabel[a.status]),
    h('td',{},h('button',{class:'btn small',type:'button',onclick:()=>openReset(a)},'Sıfırla və satışa çıxar')));
  }
@@ -64,12 +66,12 @@ export function mountNetflixRegistry(host,api){
     const list=parsed.accounts[0].rooms;if(list.length!==5){out.textContent='5 otaq yazın.';return;}
     out.textContent='Saxlanılır…';
     try{const r=await call({action:'reset',id:a.id,password:password.value,rooms:list,endsOn:ends.value});message.textContent=r.message;dialog.close();dialog.remove();await load();}
-    catch(err){out.textContent=err.message||'Sıfırlanmadı.';}}},
+    catch(err){out.textContent=safeError(err,'Sıfırlanmadı. Bir az sonra yenidən cəhd edin.');}}},
    h('h3',{},'Sıfırla və satışa çıxar'),h('p',{},a.email),
    h('label',{},'Yeni şifrə',password),h('label',{},'5 otaq (ad PIN)',rooms),h('label',{},'Yeni bitmə tarixi',ends),out,
    h('div',{},h('button',{class:'btn primary',type:'submit'},'Təsdiqlə'),' ',h('button',{class:'btn',type:'button',onclick:()=>{dialog.close();dialog.remove();}},'Ləğv et'))));
   document.body.append(dialog);dialog.showModal();
  }
- async function load(){try{data=await call({action:'list'});render();}catch(e){message.textContent=e.message||'Hesablar yüklənmədi.';}}
+ async function load(){try{data=await call({action:'list'});if(data.preparing){message.textContent='Hazırlanır… bir az sonra yenidən açın.';render();setTimeout(()=>{if(host.isConnected)void load();},30000);return;}message.textContent='';render();}catch(e){message.textContent=safeError(e,'Hazırlanır… bir az sonra yenidən açın.');setTimeout(()=>{if(host.isConnected)void load();},30000);}}
  load();
 }

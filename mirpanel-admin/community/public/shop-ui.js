@@ -241,7 +241,7 @@ function renderPayment(q,items,{pending=false,failure=false,reveal=false}={}){
   const detail=el('small',sub);
   if(value==='wallet'&&!balanceKnown){
    detail.setAttribute('role','status');
-   detail.textContent=pending&&!returnSelection?'Balans yoxlanılır…':'Balans təsdiqlənməyib';
+   detail.textContent=pending&&!returnSelection?'Balans yoxlanılır…':'Balans yüklənmədi';
    if(pending&&!returnSelection)detail.classList.add('checkout-balance-loading');
   }
   tile.append(radio,paymentTileIcon('wallet',el),el('strong',title),detail,el('span','✓','checkout-check'));
@@ -267,12 +267,12 @@ function renderPayment(q,items,{pending=false,failure=false,reveal=false}={}){
  if(failure){
   walletStatus.classList.add('checkout-retry');walletStatus.append(el('span','Ödəniş məlumatları alınmadı.'),button('Yenidən cəhd et',()=>void payment(true,q)));
  }else if(confirmed&&!balanceKnown){
-  walletStatus.classList.add('checkout-retry');walletStatus.append(el('span','Balans təsdiqlənmədi.'),button('Balansı yenilə',()=>void payment(true,q)));
+  walletStatus.classList.add('checkout-retry');walletStatus.append(el('span','Balans serverdən yüklənmədi.'),button('Balansı yenilə',()=>void payment(true,q)));
  }else if(short){
   walletStatus.classList.add('checkout-shortfall');
   const copy=el('div',null,'checkout-shortfall-copy'),amounts=el('p',checkoutMoney(q.balanceCents)+' var · ');
   amounts.append(el('strong',checkoutMoney(short)+' çatmır'));
-  copy.append(el('strong','Balans kifayət etmir'),amounts);
+  copy.append(el('strong','Balans çatmır: '+checkoutMoney(q.balanceCents)+' var, '+checkoutMoney(q.totalCents)+' lazımdır'),amounts);
   const progress=el('progress',null,'checkout-shortfall-progress');
   progress.max=q.totalCents;progress.value=q.balanceCents;
   progress.setAttribute('aria-label','Balansın qarşıladığı sifariş məbləği');
@@ -293,7 +293,7 @@ function renderPayment(q,items,{pending=false,failure=false,reveal=false}={}){
    if(checking){progressNote.hidden=true;}
    else if(pending){progressNote.textContent='Məbləğ və stok yoxlanılır…';progressNote.hidden=false;}
    else if(failure){progressNote.textContent='Məbləğ və stok təsdiqlənmədi.';progressNote.hidden=false;}
-   else if(selectedMethod==='wallet'&&!balanceKnown){progressNote.textContent='Balans təsdiqlənmədi. Başqa üsul seçə və ya balansı yenidən yoxlaya bilərsiniz.';progressNote.hidden=false;}
+   else if(selectedMethod==='wallet'&&!balanceKnown){progressNote.textContent='Balans serverdən yüklənmədi. «Balansı yenilə» düyməsini basın və ya başqa üsul seçin.';progressNote.hidden=false;}
    else progressNote.hidden=true;
   }
  }

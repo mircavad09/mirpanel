@@ -2,7 +2,6 @@
 // Rooms stay in the existing ready-stock tables; nothing here touches payments or the cart.
 import crypto from 'node:crypto';
 import {bakuDate,shiftCalendarDays} from '../payment-order-lifecycle.mjs';
-import {ensureSchema} from './schema-setup.mjs';
 
 const S='mirpanel_community.',G=S+'netflix_room_groups',U=S+'netflix_room_units',LOG=S+'netflix_reminder_log';
 const fail=(status,message)=>Object.assign(Error(message),{status});
@@ -14,10 +13,15 @@ const isoDate=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFi
 export const NETFLIX_PRODUCT_URL='https://mirpanel.com/mehsul/netflix-sexsi';
 export const NETFLIX_WARRANTY_TEXT='Zəmanət: minimum 27 gün (hesablar 27–30 gün işləyir)';
 
-export const registrySchemaSql=`
-alter table ${U} add column if not exists deleted_at timestamptz;
-create index if not exists netflix_room_groups_account_key_ends on ${G}(account_key,ends_on desc);
-create table if not exists ${LOG}(
+// Migration v2. v1 ran inside ensureSchema: it held the shared setup lock (92700991) while
+// waiting for ACCESS EXCLUSIVE on netflix_room_units (ALTER + CREATE TRIGGER), so other modules'
+// schema setup and payment queries hit 55P03. v2 never holds that shared lock, never alters the
+// hot tables, and builds its index CONCURRENTLY outside a transaction:
+//  - lock-free version check: an applied migration is skipped without taking any lock;
+//  - removes v1 leftovers (trigger, function, an invalid half-built index) if present;
+//  - at most 3 attempts per process (1, 5, 15 min apart); the failure is logged once.
+export const REGISTRY_MIGRATION='netflix-registry-v2';
+const logTableSql=`create table if not exists ${LOG}(
  stage text not null check(stage in ('5d','3d','after')),
  delivery_id uuid not null,
  order_id uuid not null,
@@ -25,27 +29,51 @@ create table if not exists ${LOG}(
  sent_at timestamptz,
  created_at timestamptz not null default clock_timestamp(),
  primary key(stage,delivery_id)
-);
-alter table ${LOG} enable row level security;
-revoke all on ${LOG} from public,anon,authenticated;
--- A sold room ends when its Gmail account ends: copy the account date onto the order when the room is bound.
-create or replace function ${S}netflix_room_bind_expiry() returns trigger language plpgsql as $f$
-begin
- if new.delivery_id is not null and new.delivery_id is distinct from old.delivery_id then
-  update public.payment_orders o set service_expires_on=(select coalesce(new.stock_ends_on,g.ends_on) from ${G} g where g.id=new.group_id)
-  from ${S}customer_order_deliveries d
-  where d.id=new.delivery_id and o.id=d.order_id and coalesce(o.quantity,1)=1 and coalesce(d.quantity,1)=1
-   and (jsonb_typeof(o.checkout_snapshot->'items') is distinct from 'array' or jsonb_array_length(o.checkout_snapshot->'items')=1)
-   and coalesce(o.checkout_snapshot->'items'->0->>'renewalKind','')<>'existing';
- end if;
- return new;
-end $f$;
-drop trigger if exists netflix_room_bind_expiry on ${U};
-create trigger netflix_room_bind_expiry after update of delivery_id on ${U} for each row execute function ${S}netflix_room_bind_expiry();
-`;
-// Idempotent, versioned, lock_timeout 1.5s (ensureSchema).
-export function ensureNetflixRegistry(pool){
- return ensureSchema(pool,'netflix-registry-v1',registrySchemaSql).catch(error=>{console.error('NETFLIX_REGISTRY_MIGRATION',error?.code||'',error?.message||String(error));throw error;});
+)`;
+const migrationStates=new WeakMap(),RETRY_MS=[60000,300000,900000],MAX_ATTEMPTS=3;
+export async function registryMigrated(pool){
+ // Two plain reads (a missing table cannot be referenced even inside CASE); no lock is requested.
+ if(!(await pool.query("select to_regclass('mirpanel_community.runtime_schema_versions') is not null as ok")).rows[0].ok)return false;
+ return (await pool.query('select version from mirpanel_community.runtime_schema_versions where name=$1',[REGISTRY_MIGRATION])).rows[0]?.version==='done';
+}
+async function migrateRegistry(pool){
+ const c=await pool.connect();let broken;
+ try{
+  await c.query("set lock_timeout='1500ms'");await c.query("set statement_timeout='60s'");
+  if(!(await c.query('select pg_try_advisory_lock(714025002) as ok')).rows[0].ok)throw Object.assign(Error('registry migration busy'),{code:'BUSY'});
+  try{
+   if((await c.query("select 1 from pg_trigger where tgname='netflix_room_bind_expiry' and tgrelid=to_regclass($1)",[U])).rowCount)
+    await c.query(`drop trigger if exists netflix_room_bind_expiry on ${U}`);
+   await c.query(`drop function if exists ${S}netflix_room_bind_expiry()`);
+   if((await c.query(`select 1 from pg_index i where i.indexrelid=to_regclass('${S}netflix_room_groups_account_key_ends') and not i.indisvalid`)).rowCount)
+    await c.query(`drop index concurrently if exists ${S}netflix_room_groups_account_key_ends`);
+   await c.query(`create index concurrently if not exists netflix_room_groups_account_key_ends on ${G}(account_key,ends_on desc)`);
+   if(!(await c.query('select to_regclass($1) is not null as ok',[LOG])).rows[0].ok){
+    await c.query('begin');
+    await c.query(logTableSql);await c.query(`alter table ${LOG} enable row level security`);await c.query(`revoke all on ${LOG} from public,anon,authenticated`);
+    await c.query('commit');
+   }
+   await c.query('create table if not exists mirpanel_community.runtime_schema_versions(name text primary key,version text not null,applied_at timestamptz not null default clock_timestamp())');
+   await c.query(`insert into mirpanel_community.runtime_schema_versions(name,version) values($1,'done') on conflict(name) do update set version='done',applied_at=clock_timestamp()`,[REGISTRY_MIGRATION]);
+  }finally{await c.query('select pg_advisory_unlock(714025002)').catch(()=>{});}
+ }catch(error){try{await c.query('rollback');}catch{}broken=error.code==='BUSY'?undefined:error;throw error;}
+ finally{try{await c.query('reset lock_timeout;reset statement_timeout');}catch{broken=broken||true;}c.release(broken?true:undefined);}
+}
+// Resolves true when the registry tables are ready, false otherwise. Never throws.
+export function ensureNetflixRegistry(pool,{now=Date.now}={}){
+ let st=migrationStates.get(pool);if(!st){st={done:false,attempts:0,retryAt:0,logged:false,promise:null};migrationStates.set(pool,st);}
+ if(st.done)return Promise.resolve(true);if(st.promise)return st.promise;
+ st.promise=(async()=>{
+  try{if(await registryMigrated(pool)){st.done=true;return true;}}catch{return false;}
+  if(st.attempts>=MAX_ATTEMPTS||now()<st.retryAt)return false;
+  st.attempts++;
+  try{await migrateRegistry(pool);st.done=true;return true;}
+  catch(error){
+   if(!st.logged){st.logged=true;console.error('NETFLIX_REGISTRY_MIGRATION',error?.code||'',String(error?.message||error).slice(0,120));}
+   st.retryAt=now()+RETRY_MS[Math.min(st.attempts,RETRY_MS.length)-1];return false;
+  }
+ })().finally(()=>{st.promise=null;});
+ return st.promise;
 }
 
 // "gmail, şifrə, dd.mm.yyyy" per line. The password may contain commas: first field is the
@@ -211,18 +239,28 @@ export async function sendNetflixReminders(pool,send,today=bakuDate()){
  return {sent};
 }
 export function startNetflixReminders(pool,send,{intervalMs=3600000}={}){
- const run=()=>ensureNetflixRegistry(pool).then(()=>sendNetflixReminders(pool,send)).catch(()=>console.warn('NETFLIX_REMINDER_RUN_FAILED'));
+ const run=()=>ensureNetflixRegistry(pool).then(ok=>ok?sendNetflixReminders(pool,send):null).catch(()=>console.warn('NETFLIX_REMINDER_RUN_FAILED'));
  const first=setTimeout(run,60000),timer=setInterval(run,intervalMs);first.unref?.();timer.unref?.();
  return {run,stop(){clearTimeout(first);clearInterval(timer);}};
 }
 
+// The admin screen does not depend on the migration (it only reads existing stock tables).
+// Database errors are never shown raw: the list answers {preparing:true}, actions a short notice.
+const PREPARING='Hazırlanır… bir az sonra yenidən cəhd edin.';
 export async function netflixRegistry(pool,security,secret,actor,input){
- await ensureNetflixRegistry(pool);
- switch(input?.action){
-  case 'list':return registryAccounts(pool,security);
-  case 'save':return saveRegistryAccounts(pool,security,secret,actor,input);
-  case 'password':return registryPassword(pool,security,actor,input.id);
-  case 'reset':return resetRegistryAccount(pool,security,secret,actor,input);
-  default:throw fail(400,'Əməliyyat seçin.');
+ void ensureNetflixRegistry(pool);
+ try{
+  switch(input?.action){
+   case 'list':return await registryAccounts(pool,security);
+   case 'save':return await saveRegistryAccounts(pool,security,secret,actor,input);
+   case 'password':return await registryPassword(pool,security,actor,input.id);
+   case 'reset':return await resetRegistryAccount(pool,security,secret,actor,input);
+   default:throw fail(400,'Əməliyyat seçin.');
+  }
+ }catch(error){
+  if(error?.status)throw error;
+  console.error('NETFLIX_REGISTRY_FAILED',input?.action||'',error?.code||'');
+  if(input?.action==='list')return {preparing:true,accounts:[],today:bakuDate(),endingToday:0,endingTomorrow:0};
+  throw fail(503,PREPARING);
  }
 }

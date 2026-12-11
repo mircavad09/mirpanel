@@ -1,4 +1,5 @@
 import {createHmac} from 'node:crypto';
+import {bindRoomExpiry} from './netflix-room-expiry.mjs';
 import {renewalPresentation,renewalPresentations,finalizeExistingRenewal} from './renewal-contract.mjs';
 import {manualCostEvidence,sameManualCost} from './manual-cost-evidence.mjs';
 import {validVoucherCodes,voucherInstructions} from './voucher-content.mjs';
@@ -209,7 +210,7 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
    const message=(await readProductMessages(db,security,['netflix'])).get('netflix')||'Netflix giriş məlumatlarınız hazırdır.';
    const record=await recordDelivery(db,security,actor,id,requestId,line,1,message,
     {email:account.email,password:account.password,roomName:stock.room_name,roomCode:pin.pin});
-   await db.query('update mirpanel_community.netflix_room_units set delivery_id=$2,sale_reservation_id=null where id=$1',[stock.id,record.id]);
+   await db.query('update mirpanel_community.netflix_room_units set delivery_id=$2,sale_reservation_id=null where id=$1',[stock.id,record.id]);await bindRoomExpiry(db,record.id);
    await queueManualSheetCustomerId(db,record.id,{installed:o.sheet_queue});
    records.push(record);done[line]=1;
    if(!transaction)await db.query('commit');
