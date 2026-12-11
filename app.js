@@ -1157,7 +1157,7 @@ const DATA = {
       "seoRelatedKeywords": " YouTube Premium qiyməti",
       "seoKeywords": "YouTube Premium almaq, YouTube Premium qiyməti",
       "seoContent": "YouTube-da video izləmək və musiqi dinləmək üçün öz Google hesabınızda aktivləşdirilən abunəlikdir. Hazır yeni hesab satışı ilə eyni deyil.",
-      "seoUpdatedAt": "2026-12-11T04:26:46.521Z",
+      "seoUpdatedAt": "2026-12-11T04:30:09.794Z",
       "seoIndex": true,
       "includeInSitemap": true,
       "seoOgTitle": "YouTube Premium almaq | Qiymət və paketlər — MirPanel",
@@ -1180,34 +1180,13 @@ const DATA = {
       "seller": "",
       "bestSeller": false,
       "orderFlow": "confirm_then_whatsapp",
-      "formFields": [
-        {
-          "key": "email",
-          "type": "email",
-          "label": "Email / Gmail",
-          "placeholder": "Gmail ünvanınızı yazın",
-          "description": "",
-          "required": true,
-          "enabled": true,
-          "order": 1
-        },
-        {
-          "key": "custom_6cd47184e15c44f6b78fbd1d0fb85073",
-          "type": "text",
-          "label": "Email / Gmail Şifrəsi",
-          "placeholder": "Şifrə",
-          "description": "",
-          "required": false,
-          "enabled": true,
-          "order": 2
-        }
-      ],
+      "formFields": [],
       "formTitle": "",
       "formDescription": "",
       "confirmationModal": {
         "enabled": true,
         "title": "Sifarişi təsdiqləyin",
-        "description": "YouTube Premium abunəliyini tam zəmanətli və problemsiz aktivləşdirmək üçün bizə yeni bir Google (Gmail) hesabı təqdim etməyiniz tövsiyə olunur.\n\nKöhnə Gmail hesabı üzərindən də aktivləşdirmək mümkündür, lakin hesabın əvvəlki bölgə tarixçəsindən asılı olaraq 50% ehtimalla aktivasiya alınmaya bilər.  ",
+        "description": "Sizə istifadəyə tam hazır, fərdi YouTube Premium Individual hesabı təqdim edilir.\n- Abunəliyə YouTube Music xidməti də tam şəkildə daxildir.\n- Təhvil-təslim hazır Gmail ünvanı və şifrə formatında həyata keçirilir.\n- Hesabın daxili qorunması və təhlükəsizlik yoxlamaları birbaşa Google sistemi tərəfindən tənzimlənir və bu prosesə MirPanel tərəfindən müdaxilə edilmir.\n💡 Tövsiyə: Abunəlikdən fasiləsiz və təhlükəsiz yararlanmaq üçün hesabı təhvil aldıqdan sonra bərpa emaili və ya telefon nömrəsi kimi təhlükəsizlik ayarlarını özünüzə uyğun yeniləyin.",
         "confirmText": "Təsdiq edirəm",
         "cancelText": "Ləğv et",
         "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
@@ -1227,13 +1206,14 @@ const DATA = {
           "stockSignature": "d93e40ae155d53635ab4545b35924c2da3a228c2a8d94b0613e5f9591e2490ea",
           "stockContract": "[null,1,null]",
           "id": "0",
+          "warrantyMode": "guaranteed",
           "warrantyUnit": "day",
-          "warrantyDuration": 30,
+          "warrantyDuration": 28,
           "stockIdentityId": null,
           "pricingId": "6b70f3f1-26b6-47f3-9b60-1ccf560aa27c",
           "label": "1 Ay",
           "months": 1,
-          "price": 5.99,
+          "price": 4.99,
           "regularPrice": 15
         },
         {
@@ -1256,7 +1236,7 @@ const DATA = {
       "orderConfirmation": {
         "enabled": true,
         "title": "Sifarişi təsdiqləyin",
-        "description": "YouTube Premium abunəliyini tam zəmanətli və problemsiz aktivləşdirmək üçün bizə yeni bir Google (Gmail) hesabı təqdim etməyiniz tövsiyə olunur.\n\nKöhnə Gmail hesabı üzərindən də aktivləşdirmək mümkündür, lakin hesabın əvvəlki bölgə tarixçəsindən asılı olaraq 50% ehtimalla aktivasiya alınmaya bilər.  ",
+        "description": "Sizə istifadəyə tam hazır, fərdi YouTube Premium Individual hesabı təqdim edilir.\n- Abunəliyə YouTube Music xidməti də tam şəkildə daxildir.\n- Təhvil-təslim hazır Gmail ünvanı və şifrə formatında həyata keçirilir.\n- Hesabın daxili qorunması və təhlükəsizlik yoxlamaları birbaşa Google sistemi tərəfindən tənzimlənir və bu prosesə MirPanel tərəfindən müdaxilə edilmir.\n💡 Tövsiyə: Abunəlikdən fasiləsiz və təhlükəsiz yararlanmaq üçün hesabı təhvil aldıqdan sonra bərpa emaili və ya telefon nömrəsi kimi təhlükəsizlik ayarlarını özünüzə uyğun yeniləyin.",
         "confirmText": "Təsdiq edirəm",
         "cancelText": "Ləğv et",
         "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
