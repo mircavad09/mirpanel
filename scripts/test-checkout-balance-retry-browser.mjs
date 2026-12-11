@@ -8,7 +8,8 @@ const files=new Map();for(const n of await readdir(dir))if(/\.(js|css)$/.test(n)
 for(const n of ['session-state.js','request-recovery.js','page-navigation.js','bell-cart.js','checkout-sounds.js','top-notifications.js','cart-ready.js','cart-store.js','site-header.js'])try{files.set(n,await readFile(new URL(n,root)));}catch{}
 const item={productId:'qa-netflix',planIndex:0,quantity:1,termsVersion:'qa'};
 const gate={open:false};
-const run=async({failReads,label})=>{
+let quoteCalls=0;
+const run=async({failReads,label,quote503=0})=>{quoteCalls=0;
  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});
  try{
   const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];let reads=0,writes=0;
@@ -17,7 +18,7 @@ const run=async({failReads,label})=>{
   await page.route('**/*',async r=>{
    const {origin:host,pathname:path,search}=new URL(r.request().url());
    if(host!==origin)return r.abort();
-   if(path==='/api/payments/shop/quote')return r.fulfill({json:{balanceCents:null,balanceUnavailable:true,totalCents:549,items:[{...item,title:'Sintetik Netflix',planName:'1 ay',unitCents:549}]}});
+   if(path==='/api/payments/shop/quote'){if(++quoteCalls<=quote503)return r.fulfill({status:503,json:{error:'Əməliyyatın tamamlanması təsdiqlənmədi.'}});return r.fulfill({json:{balanceCents:null,balanceUnavailable:true,totalCents:549,items:[{...item,title:'Sintetik Netflix',planName:'1 ay',unitCents:549}]}});}
    if(path==='/api/payments/shop/wallet'&&search.includes('summary=1')){reads++;return (failReads==='until-open'?!gate.open:reads<=failReads)?r.fulfill({status:500,json:{error:'synthetic'}}):r.fulfill({json:{accountId:'qa',cents:600}});}
    if(r.request().method()!=='GET'){writes++;return r.abort();}
    if(path==='/api/community/state')return r.fulfill({json:{profile:{id:'qa',emailVerified:true,balanceCents:600}}});
@@ -53,4 +54,10 @@ const run=async({failReads,label})=>{
  await new Promise(r=>setTimeout(r,4000));assert.equal(t.reads(),failed,'no more automatic reads after 5 attempts');
  gate.open=true;await again.click();await t.page.getByText('6,00 ₼').first().waitFor({timeout:10000});assert.deepEqual(t.errors,[]);
 }finally{await t.browser.close();}}
-console.log('PASS: balance re-read every 3 s (max 5), card activates on success, "Yenidən yoxla" after 5 failures, no console errors');
+// (quote) /quote 503 once -> quietly re-asked after 2 s, card active.
+{const t=await run({failReads:0,quote503:1});try{
+ await t.page.getByText('6,00 ₼').first().waitFor({timeout:12000});
+ await t.page.locator('input[name="paymentMode"][value="wallet"]').check();await t.page.getByRole('checkbox').check();
+ assert.equal(await t.submit.isDisabled(),false);assert.ok(quoteCalls>=2);assert.deepEqual(t.errors,[]);
+}finally{await t.browser.close();}}
+console.log('PASS: /quote 503 re-asked; balance re-read every 3 s (max 5), card activates on success, "Yenidən yoxla" after 5 failures, no console errors');
