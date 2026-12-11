@@ -381,4 +381,4 @@ html body .shop-page .checkout-primary-methods{grid-template-columns:repeat(2,mi
 html body .shop-page.shop-wallet-page .wallet-method-tiles>.wallet-method-tile,html body .shop-page.shop-wallet-page .wallet-method-tiles:has(>.wallet-method-tile:nth-child(4):last-child)>.wallet-method-tile{flex:1 0 calc((100% - 8px)/2);max-width:calc((100% - 8px)/2)}
 html body .shop-page .wallet-method-more{display:grid;gap:8px;margin-top:8px}
 html body .shop-page .wallet-method-more-grid[hidden]{display:none!important}
-html body .shop-page .checkout-tile-soon,html body .shop-page .wallet-method-soon,html body .shop-page.shop-wallet-page .wallet-method-tile.wallet-method-soon:disabled:not(.wallet-payment-method){opacity:.5;filter:grayscale(1);cursor:not-allowed;pointer-events:none}
+html body .checkout-unified-card .checkout-payment-groups .checkout-tile.checkout-tile-soon:has(input:disabled),html body .shop-page .checkout-tile-soon,html body .shop-page .wallet-method-soon,html body .shop-page.shop-wallet-page .wallet-method-tile.wallet-method-soon:disabled:not(.wallet-payment-method){opacity:.5;filter:grayscale(1);cursor:not-allowed;pointer-events:none}
