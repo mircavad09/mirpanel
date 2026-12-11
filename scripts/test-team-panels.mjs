@@ -27,7 +27,7 @@ const server=http.createServer(async(req,res)=>{
   if(!req.adminSession)return json(res,401,{error:'Sessiya bitib.'});
   downstream.push(path);
   if(path==='/api/admin/community/shop'&&req.method==='POST'){const b=JSON.parse((await readRawBody(req)).toString()||'{}');return json(res,200,await f.shop.admin(pool,{id:'owner'},b));}
-  if(path==='/api/admin/payment-orders')return json(res,200,{orders:[{id:orders.o1.id,productId:'prodA',customerEmail:'buyer@example.test',customerPhone:'994500000001',fieldLines:[{label:'Hesab',value:'deliver@example.test'}]},{id:orders.o2.id,productId:'prodB',customerEmail:'other@example.test'}],statistics:{revenue:1}});
+  if(path==='/api/admin/payment-orders')return json(res,200,{orders:[{id:orders.o1.id,deliveryPending:true,productId:'prodA',customerEmail:'buyer@example.test',customerPhone:'994500000001',fieldLines:[{label:'Hesab',value:'deliver@example.test'}]},{id:orders.o2.id,deliveryPending:true,productId:'prodB',customerEmail:'other@example.test'}],statistics:{revenue:1}});
   if(path==='/api/admin/payment-ready-stock'&&req.method==='GET')return json(res,200,{products:[{id:'prodA',title:'A',plans:[]},{id:'prodB',title:'B',plans:[]}],roomStock:{secret:true}});
   return json(res,200,{ok:true,path});
  }catch(e){json(res,e.status||500,{error:e.message});}

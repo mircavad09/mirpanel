@@ -1,7 +1,13 @@
 // Central role policy for team accounts. Default deny: a team session reaches an admin API only
 // when (role, method, path[, body]) matches a rule below. Owner (existing admin) is never routed here.
 const ID='[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
-const ORDER=new RegExp(`^/api/admin/payment-orders/(${ID})(?:/(details|delivery|delivery-recheck|receipt|contacted|approve|reject))?$`,'i');
+const ORDER=new RegExp(`^/api/admin/payment-orders/(${ID})(?:/(details|delivery|delivery-recheck|receipt|contacted|status-share|share-image|approve|reject))?$`,'i');
+// Team order list: only the pending (paid, waiting for delivery) queue. No reports, archive, summaries or other tabs.
+function pendingListOnly(query={}){
+ if(['reportOnly','summaryOnly'].some(k=>query[k]==='true'))return false;
+ if(['month','archive','scope','financeScope','period','dateFrom','dateTo'].some(k=>query[k]&&!(k==='period'&&query[k]==='all')))return false;
+ return (query.tab||'pending')==='pending';
+}
 // Seller stock writes: only the plain "add ready accounts to a plan" shape of saveReadyStock.
 const SELLER_STOCK_KEYS=new Set(['productId','index','planSignature','requestId','messages','accounts','autoWallet']);
 // staff topup actions: view, receipt, decide. 'topups' (finance report) is not included.
@@ -22,12 +28,12 @@ export const CLIENT_ROUTES={
   ['GET','^/api/admin/users(/[^/]+)?$'],['GET','^/api/admin/community/users(/[^/]+)?$'],['GET','^/api/admin/community/(user-controls|user-statistics|wallet)$'],['GET','^/api/admin/community/users/[^/]+/orders/'+ID+'$'],
   ['POST','^/api/admin/community/(user-controls|reset-user-password|moderate|wallet/credit|wallet/debit)$'],
   ['GET',S+'(avatar|events|summary|count|list|thread|config|orders|file)$'],['POST',S+'(send|read|claim|transfer|close|config|upload)$'],
-  ['GET','^/api/admin/payment-orders$'],['GET','^/api/admin/payment-orders/'+ID+'(/(details|receipt))?$'],['POST','^/api/admin/payment-orders/'+ID+'/(contacted|approve|reject|delivery|delivery-recheck)$'],
+  ['GET','^/api/admin/payment-orders$'],['GET','^/api/admin/payment-orders/'+ID+'(/(details|receipt|status-share|share-image|delivery|delivery-recheck))?$'],['POST','^/api/admin/payment-orders/'+ID+'/(contacted|delivery|delivery-recheck)$'],
   ['GET','^/api/admin/community/shop$'],['POST','^/api/admin/community/shop$']
  ],
  seller:[
   ['GET','^/api/session$'],['POST','^/api/session/activity$'],
-  ['GET','^/api/admin/payment-orders$'],['GET','^/api/admin/payment-orders/'+ID+'(/(details|delivery|delivery-recheck))?$'],['POST','^/api/admin/payment-orders/'+ID+'/(delivery|delivery-recheck)$'],
+  ['GET','^/api/admin/payment-orders$'],['GET','^/api/admin/payment-orders/'+ID+'(/(details|delivery|delivery-recheck|status-share|share-image))?$'],['POST','^/api/admin/payment-orders/'+ID+'/(delivery|delivery-recheck)$'],
   ['GET','^/api/admin/payment-ready-stock$'],['POST','^/api/admin/payment-ready-stock$']
  ]
 };
@@ -52,18 +58,18 @@ export function teamRule(role,method,path,query){
   // Same action lists as the existing support handler.
   if(sup&&get&&['avatar','events','summary','count','list','thread','config','orders','file'].includes(sup))return {allow:true,kind:'support'};
   if(sup&&post&&['send','read','claim','transfer','close','config','upload'].includes(sup))return {allow:true,kind:'support',audit:['send','close','transfer','claim'].includes(sup)?'support.'+sup:null};
-  if(get&&path==='/api/admin/payment-orders'){if(query?.reportOnly==='true')return deny('Maliyyə hesabatı işçiyə bağlıdır.');return {allow:true,kind:'orders.read'};}
+  if(get&&path==='/api/admin/payment-orders'){if(!pendingListOnly(query))return deny('Komanda yalnız gözləyən sifarişləri görür.');return {allow:true,kind:'orders.read',filter:'orders'};}
   const o=path.match(ORDER);
-  if(o){const action=o[2]||'';if(get&&['','details','receipt'].includes(action))return {allow:true,kind:'orders.read'};if(post&&['contacted','approve','reject'].includes(action))return {allow:true,kind:'orders.status',audit:'order.'+action,target:o[1]};if(post&&['delivery','delivery-recheck'].includes(action))return {allow:true,kind:'orders.delivery',audit:'order.delivery',target:o[1]};}
+  if(o){const action=o[2]||'';if(get&&['','details','receipt','status-share','share-image'].includes(action))return {allow:true,kind:'orders.read',filter:action?null:'orderOne'};if(post&&action==='contacted')return {allow:true,kind:'orders.status',audit:'order.contacted',target:o[1]};if(get&&['delivery','delivery-recheck'].includes(action))return {allow:true,kind:'orders.delivery',filter:'delivery'};if(post&&['delivery','delivery-recheck'].includes(action))return {allow:true,kind:'orders.delivery',audit:'order.delivery',target:o[1]};}
   // The balance requests list is the topup report; staff get it without fee / net / totals.
   if(get&&path==='/api/admin/community/shop'){const only=query?.only||'';if(only==='topups')return {allow:true,kind:'topups.read',filter:'topupFinance'};return ['', 'topup-count','topup-drafts'].includes(only)?{allow:true,kind:'topups.read'}:deny();}
   if(post&&path==='/api/admin/community/shop')return {allow:true,kind:'topups',shopActions:STAFF_SHOP_ACTIONS,audit:'topup'};
   return deny();
  }
  if(role==='seller'){
-  if(get&&path==='/api/admin/payment-orders'){if(query?.reportOnly==='true')return deny();return {allow:true,kind:'orders.read',filter:'orders'};}
+  if(get&&path==='/api/admin/payment-orders'){if(!pendingListOnly(query))return deny('Komanda yalnız gözləyən sifarişləri görür.');return {allow:true,kind:'orders.read',filter:'orders'};}
   const o=path.match(ORDER);
-  if(o){const action=o[2]||'';if(get&&['','details'].includes(action))return {allow:true,kind:'orders.read',order:o[1],filter:'mask'};if((get||post)&&['delivery','delivery-recheck'].includes(action))return {allow:true,kind:'orders.delivery',order:o[1],filter:'mask',audit:post?'order.delivery':null,target:o[1]};return deny();}
+  if(o){const action=o[2]||'';if(get&&['','details'].includes(action))return {allow:true,kind:'orders.read',order:o[1],filter:action?'mask':'orderOne'};if(get&&['status-share','share-image'].includes(action))return {allow:true,kind:'orders.read',order:o[1],filter:'mask'};if((get||post)&&['delivery','delivery-recheck'].includes(action))return {allow:true,kind:'orders.delivery',order:o[1],filter:get?'delivery':'mask',audit:post?'order.delivery':null,target:o[1]};return deny();}
   if(get&&path==='/api/admin/payment-ready-stock')return {allow:true,kind:'stock.read',filter:'stock'};
   if(post&&path==='/api/admin/payment-ready-stock')return {allow:true,kind:'stock.write',productBody:true,audit:'stock.add'};
   return deny();
@@ -132,13 +138,47 @@ export function filterProducts(value,products){
  if(value&&typeof value==='object'){const out={};for(const [k,v] of Object.entries(value))out[k]=filterProducts(v,products);return out;}
  return value;
 }
+// Allowlist of order fields a team session receives (staff and seller). Anything not named here is dropped:
+// cost, fee/commission, profit/net, gross, refund amounts, report fields, statistics, archives.
+const PICK=spec=>v=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(spec).filter(([k])=>k in v).map(([k,f])=>[k,f===true?v[k]:f(v[k])])):undefined;
+const LIST=f=>v=>Array.isArray(v)?v.map(f):undefined;
+const ANY=true;
+const ORDER_SPEC={
+ id:ANY,orderCode:ANY,rawStatus:ANY,historySection:ANY,status:ANY,reservationStatus:ANY,customerStatus:ANY,
+ productId:ANY,productTitle:ANY,planId:ANY,planName:ANY,quantity:ANY,durationMonths:ANY,
+ amount:ANY,currency:ANY,paymentSource:ANY,paymentConfirmed:ANY,paymentMethodLabel:ANY,
+ createdAt:ANY,paymentConfirmedAtBaku:ANY,completedAt:ANY,expiresOn:ANY,expiryNotificationOn:ANY,contactedAt:ANY,
+ customerName:ANY,customerNumber:ANY,customerEmail:ANY,customerPhone:ANY,userId:ANY,
+ receiptAvailable:ANY,deliveryPending:ANY,remainingDelivery:ANY,fieldLines:ANY,
+ deliveryAccess:PICK({reason:ANY,allowed:ANY}),
+ items:LIST(PICK({productId:ANY,title:ANY,planName:ANY,quantity:ANY,unitCents:ANY,renewalKind:ANY})),
+ artwork:LIST(PICK({productId:ANY,title:ANY,planName:ANY,quantity:ANY,image:ANY})),
+ expiry:PICK({due:ANY,code:ANY,label:ANY}),
+ renewal:PICK({title:ANY,line:ANY,completed:ANY,historicalDelivery:ANY,due:ANY,needsReview:ANY}),
+ renewals:LIST(PICK({title:ANY,line:ANY,completed:ANY,historicalDelivery:ANY,due:ANY,needsReview:ANY})),
+ externalPayment:PICK({providerStatus:ANY,hold:ANY}),
+ cancellation:PICK({mode:ANY,full:ANY}),
+ workforce:PICK({state:ANY,ownerRole:ANY,acceptedAt:ANY,deliveredAt:ANY,employeeName:ANY,paymentVerifiedAt:ANY})
+};
+export const pickOrder=PICK(ORDER_SPEC);
+const LIST_SPEC={
+ liveWindow:ANY,pagination:ANY,selection:ANY,permissions:PICK({fields:ANY,manage:ANY}),
+ appliedFilters:PICK({tab:ANY,search:ANY,exactSearch:ANY,productId:ANY,durationMonths:ANY,methodId:ANY,sort:ANY,page:ANY,pageSize:ANY}),
+ filters:PICK({products:ANY,durations:ANY,methods:ANY})
+};
+const PENDING_COUNTS=['pending','delivery','pendingTotal'];
+// Delivery preview: what the Təhvil dialog needs, no cost policy.
+export const pickDelivery=PICK({status:ANY,lines:LIST(PICK({index:ANY,title:ANY,plan:ANY,deliveryAllowed:ANY,mode:ANY,supplier:ANY,serviceAllowed:ANY,remaining:ANY,message:ANY}))});
+// products: seller's product ids, or null for staff (no product filter).
 export function filterOrders(data,products){
- const orders=(data?.orders||[]).filter(o=>{const ids=new Set([o.productId,...(o.items||[]).map(x=>x?.productId),...(o.artwork||[]).map(x=>x?.productId)].filter(realProduct));return ids.size>0&&[...ids].every(id=>products.includes(id));});
- const out=maskContacts({...data,orders});
- // Owner-wide totals and finance never reach a seller. The client needs the keys to exist:
- // empty statistics renders an empty report, null counts render as "—".
- if('statistics' in out)out.statistics={};delete out.missingCosts;delete out.costReview;
- if(out.counts)out.counts=Object.fromEntries(Object.keys(out.counts).map(k=>[k,null]));
- if(out.filters?.products)out.filters.products=out.filters.products.filter(p=>products.includes(p.id));
- return out;
+ const own=o=>{if(!products)return true;const ids=new Set([o.productId,...(o.items||[]).map(x=>x?.productId),...(o.artwork||[]).map(x=>x?.productId)].filter(realProduct));return ids.size>0&&[...ids].every(id=>products.includes(id));};
+ const out=PICK(LIST_SPEC)(data||{})||{};
+ // Only the pending queue: paid and waiting for delivery, or payment still under review (ID search reaches history).
+ const pending=o=>o.deliveryPending===true||o.historySection==='pending';
+ out.orders=(data?.orders||[]).filter(o=>o&&typeof o==='object'&&own(o)&&pending(o)).map(pickOrder);
+ // The client needs these keys: empty statistics renders no report; only pending-queue counts are kept.
+ out.statistics={};
+ if(data?.counts)out.counts=Object.fromEntries(Object.keys(data.counts).map(k=>[k,PENDING_COUNTS.includes(k)&&!products?data.counts[k]:null]));
+ if(products&&out.filters?.products)out.filters.products=out.filters.products.filter(p=>products.includes(p.id));
+ return products?maskContacts(out):out;
 }
