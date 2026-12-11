@@ -55,6 +55,7 @@ import {approveCardWithReadyStock,readyStockView,saveReadyStock} from './ready-s
 import {saveProductMessage} from './ready-stock-product-messages.mjs';
 import {ensureReadyStockSales,saveNetflixSales} from './ready-stock-sales.mjs';
 import {createReadyStockQueue} from './ready-stock-queue.mjs';
+import {startNetflixReminders} from './netflix-registry.mjs';
 import {createPaymentSecurity} from '../payment-security.mjs';
 import {cancelFulfillment} from './fulfillment-cancellation.mjs';
 import {readCustomerView} from './customer-view-data.mjs';
@@ -75,6 +76,8 @@ export function createOwnerCommunity(env=process.env,options={}){
   const send=publicEnabled&&(options.sendAuthEmail||createAuthMailer(env)),welcome=publicEnabled&&createWelcomeDelivery(pool,send);
   const orderSend=options.sendAuthEmail||(env.ORDER_MAIL_PROVIDER==='resend'?scheduleResendMail(pool,createOrderMailTransport(env,send)):createOrderMailTransport(env,send));
   const orderMailer=publicEnabled&&createCustomerOrderMailer(pool,orderSend,origin,{loadCatalog:options.loadCatalog,adminOrigin:options.adminOrigin,topupPreview:options.topupPreview,subscriptionReminders:true,historicalReview:env.ORDER_MAIL_HISTORICAL_REVIEW==='true',requireDeliveryNotice:env.ORDER_MAIL_PROVIDER==='resend'});
+  // Hourly Netflix room reminders (5 days, 3 days, 1 day after), Baku calendar.
+  if(publicEnabled)startNetflixReminders(pool,orderSend);
   const readyQueue=publicEnabled&&createReadyStockQueue(pool,()=>createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}),{onDelivered:()=>orderMailer?.wake()});
   if(publicEnabled)try{await ensurePublicGroup(pool);}catch{console.warn('PUBLIC_GROUP_SETUP_RETRY');}
   if(publicEnabled)try{await ensureScheduledRenewals(pool);}catch{console.warn('SCHEDULED_RENEWAL_SETUP_RETRY');}

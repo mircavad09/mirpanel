@@ -14,6 +14,7 @@ import {adminPendingDeliveries,deliveryRecords,recordDelivery,paid} from './orde
 import {readProductMessages} from './ready-stock-product-messages.mjs';
 import {assignLegacyRoom} from './netflix-room-legacy.mjs';
 import {roomSalesInstalled,independentNetflixSales,releaseNetflixReview} from './netflix-room-sale.mjs';
+import {netflixRegistry} from './netflix-registry.mjs';
 import {netflixRooms,restockNetflixRoom,saveNetflixRooms,saveNetflixRoomCards,deleteNetflixRoom,editNetflixRoom,netflixRoomPassword} from './netflix-room-stock.mjs';
 
 const S='mirpanel_community.ready_stock_';
@@ -68,6 +69,7 @@ export async function readyStockView(pool,catalog,inventory,security){
  }catch(e){await c.query('rollback');throw e;}finally{c.release();}
 }
 export async function saveReadyStock(pool,security,secret,catalog,actor,input){
+ if(input?.netflixRegistry)return netflixRegistry(pool,security,secret,actor,input.netflixRegistry);
  if(input?.netflixAccountRestock)return netflixAccountRestock(pool,security,secret,actor,input.netflixAccountRestock);
  if(input?.assignedStock)return assignedStock(pool,security,catalog,actor,input.assignedStock);
  if(input?.readyDeliverySettings)return saveReadyDeliverySettings(pool,catalog,actor,input.readyDeliverySettings);

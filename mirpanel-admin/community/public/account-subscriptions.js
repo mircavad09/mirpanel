@@ -66,6 +66,8 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
   }else if((!expiredNetflix(row)||row.openRenewal?.paid)&&(known||row.renewUrl||row.openRenewal?.paid)){
    const locked=blocked||expiredNetflix(row)&&pendingRenewal(row);
    const available=row.renewUrl||row.options?.some(o=>o.canRenew),renew=button(row.openRenewal?.paid?'Müraciətə bax':locked?'Yenilənmə qeydə alınıb':'Yenilə',()=>{if(row.openRenewal?.paid){location.href=((window.MirpanelPreview||window.MirpanelManagement)?location.pathname:'/profil')+'?tab=sifarislerim&order='+encodeURIComponent(row.openRenewal.orderCode);return;}if(!locked&&(!readOnly||window.MirpanelPreview||window.MirpanelManagement)&&available)picker(row);});if((!available||locked)&&!row.openRenewal?.paid)renew.disabled=true;if(readOnly&&!window.MirpanelPreview&&!window.MirpanelManagement)renew.setAttribute('data-view-disabled','');renew.prepend(icon('refresh'));renew.className='subs-renew';
+   // Netflix rooms are not extended: "Yenilə" opens the product page for a new room.
+   if(row.productId==='netflix'&&!row.openRenewal?.paid){renew.disabled=false;renew.removeAttribute('data-view-disabled');renew.addEventListener('click',e=>{e.stopImmediatePropagation();e.preventDefault();location.href='/mehsul/netflix-sexsi';},{capture:true});}
    if(row.days<=6)renew.dataset.urgent='true';
    const bar=row.progress==null?el('div',{class:'subs-progress subs-progress-unknown','data-tone':urgency(row.days),'aria-hidden':'true'}):el('progress',{class:'subs-progress','aria-label':'Qalan müddət','data-tone':urgency(row.days),max:100,value:row.progress});
    item.append(el('div',{class:'subs-actions'},...(!ended?[bar]:[]),renew));

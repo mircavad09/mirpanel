@@ -1247,7 +1247,7 @@ function renderProductFaq(product) {
 function renderPurchaseGuidance(product){
  const copy=productSeoCopy(product);
  const plans=(product.plans||[]).filter(p=>p.active!==false&&Number(p.price)>0);
- const warranties=plans.map(p=>[planName(p),planMetrics(p).warranty]).filter(([,w])=>w);
+ const warranties=product.id==='netflix'?[['Netflix Şəxsi','Zəmanət: minimum 27 gün (hesablar 27–30 gün işləyir)']]:plans.map(p=>[planName(p),planMetrics(p).warranty]).filter(([,w])=>w);
   const fields=[...new Set([...(product.formFields||[]),...plans.flatMap(p=>p.supplier?.fields||p.formFields||[])].filter(f=>f.enabled!==false&&f.active!==false).map(f=>cleanText(f.label)).filter(Boolean))];
  return `<h3>Giriş və təhvil qaydası</h3><p>${escapeHtml(copy.usage)}</p>
  <p>${fields.length?'Sifariş formasındakı məlumat sahələri: '+escapeHtml(fields.join(', '))+'.':'Əlavə məlumat tələb olunarsa seçilən paketin sifariş formasında göstərilir.'} Şəxsi giriş məlumatlarını yalnız sifariş formasında daxil edin, açıq qrup söhbətində paylaşmayın.</p>

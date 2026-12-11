@@ -2,6 +2,8 @@ const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.
 const money=c=>Number.isSafeInteger(c)?(c/100).toFixed(2).replace('.',',')+' ₼':'—';
 const svg=path=>{const n=node('span');n.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';return n;};
 export function cartWarranty(x){
+ // Netflix rooms follow the Gmail account date: 27–30 days.
+ if(x.productId==='netflix'&&x.renewalKind!=='existing')return 'Zəmanət: minimum 27 gün (hesablar 27–30 gün işləyir)';
  if(x.warrantyMode==='none')return '';
  if(x.warrantyMode==='guaranteed')return x.warrantyText||(Number.isSafeInteger(x.warrantyDuration)&&x.warrantyDuration>0?x.warrantyDuration+' '+(x.warrantyUnit==='day'?'gün':'ay')+' zəmanət':'');
  return /zəmanətsiz/iu.test(x.planName||'')?'':(/\d+\s*(?:gün|ay)\s*zəmanət(?:li)?/iu.exec(x.planName||'')?.[0]||'');
