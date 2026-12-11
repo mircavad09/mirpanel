@@ -15,7 +15,7 @@
  function render(products,categories,card,{query='',filtered=false,title='Məhsullar'}={}){
   const active=[...new Map(products.filter(p=>p.active!==false).map(p=>[p.id,p])).values()];
   const prices=p=>(p.plans||[]).filter(v=>v.active!==false).map(v=>Number(v.price)).filter(v=>Number.isFinite(v)&&v>0);
-  const mini=p=>{const values=prices(p),price=values.length?Math.min(...values):null;return '<a class="home-mini-card" data-product-id="'+esc(p.id)+'" href="'+url(p)+'"><span class="home-mini-image"><img src="'+esc(p.image||'')+'" alt="" loading="lazy" decoding="async"><span class="home-mini-fallback" aria-hidden="true">'+icons.image+'</span></span><span class="home-mini-name">'+esc(p.title)+'</span><strong>'+ (price===null?'—':price.toFixed(2).replace('.',',')+' '+esc(p.currency||'₼'))+'</strong></a>';};
+  const mini=p=>{const values=prices(p),price=values.length?Math.min(...values):null;return '<a class="home-mini-card" data-product-id="'+esc(p.id)+'" href="'+url(p)+'"><span class="home-mini-image">'+(p.image?'<img src="'+esc(p.image)+'" alt="'+esc(p.title)+'" width="160" height="90" loading="lazy" decoding="async">':'')+'<span class="home-mini-fallback" aria-hidden="true">'+icons.image+'</span></span><span class="home-mini-name">'+esc(p.title)+'</span><strong>'+ (price===null?'—':price.toFixed(2).replace('.',',')+' '+esc(p.currency||'₼'))+'</strong></a>';};
   const wrap=(key,title,items,icon,href,limited=true)=>{
    if(!items.length)return '';
    const id='home-section-'+encodeURIComponent(key);

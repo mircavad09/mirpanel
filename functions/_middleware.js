@@ -1,7 +1,7 @@
 import {stableProductActionsHTML} from '../product-actions.mjs';
 import {withModuleRecovery} from '../module-recovery.mjs';
 import {withStorefrontHead} from '../storefront-head.mjs';
-import {withSiteIdentity} from '../site-identity.mjs';
+import {withSiteIdentity,withSeoEnrichment} from '../site-identity.mjs';
 import {fastProductImage} from './_fast-product-images.js';
 import {inventoryPrefetchScript} from '../inventory-prefetch.mjs';
 const STATIC_ASSET_RE = /\.(?:mjs|js|css|png|jpe?g|webp|svg|ico|gif|avif|xml|txt|json|webmanifest|map|woff2?|ttf|eot|pdf)$/i;
@@ -213,7 +213,7 @@ function injectScript(html, needle, scriptTag) {
 
 function withSeoScripts(html,earlyProductLinks=false) {
   html=html.replace(/(src=["'])\/?page-navigation\.js(?:\?[^"']*)?(["'])/g,'$1/page-navigation.js?v=top-notice-1$2');
-  let next = withSiteIdentity(withStorefrontHead(html));
+  let next = withSeoEnrichment(withSiteIdentity(withStorefrontHead(html)));
   next = storefrontViewHTML(next);
   if(!next.includes('src="/request-recovery.js'))next=next.replace(/<head\b[^>]*>/i,'$&<script src="/request-recovery.js?v=bounded-1"></script>');
   next=next.replace(/(src=["'])\/?account-header\.js(?:\?[^"']*)?(["'])/g,'$1/account-header.js?v=mobile-wallet-compact-2$2');

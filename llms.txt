@@ -1,0 +1,57 @@
+# MirPanel
+
+> MirPanel (mirpanel.com) — Azərbaycanda rəqəmsal abunəliklər, oyun balans kodları və süni intellekt xidmətləri satan onlayn mağaza. Qiymətlər Azərbaycan manatı (AZN) ilə göstərilir.
+> MirPanel is an online store in Azerbaijan selling digital subscriptions, game top-up codes and AI service plans. Prices are in Azerbaijani manat (AZN).
+
+MirPanel bu xidmətlərin rəsmi saytı və ya rəsmi tərəfdaşı deyil. / MirPanel is not the official site or an official partner of these services.
+
+## Ödəniş / Payment
+- Bank kartı (Visa / Mastercard) ilə onlayn ödəniş / Online payment by bank card (Visa / Mastercard)
+- MirPanel balansı (hesabda əvvəlcədən artırılır) / MirPanel account balance (topped up in advance)
+
+## Təhvil / Delivery
+- Hazır stoku olan məhsullar ödənişdən sonra avtomatik təhvil verilir; digərləri operator tərəfindən iş saatlarında hazırlanır. Müddət məhsuldan asılıdır və sifarişin vəziyyəti "Sifarişlərim" bölməsində izlənilir.
+- Products with ready stock are delivered automatically after payment; others are prepared by an operator during working hours. Timing depends on the product; order status is shown under "Sifarişlərim" (My orders).
+
+## Dəstək / Support
+- WhatsApp: +994 51 524 35 45 (https://wa.me/994515243545)
+- İş saatları / Hours: hər gün 11:00–01:00, Bakı vaxtı / daily 11:00–01:00 Baku time
+- Dil / Language: Azərbaycan dili
+
+## Məhsullar və qiymət aralıqları / Products and price ranges (AZN)
+### Rəqəmsal abunəliklər
+- [Amazon Prime Video](https://mirpanel.com/mehsul/amazon-prime-video): 3.49–23.99 AZN
+- [HBO Max](https://mirpanel.com/mehsul/hbo-max): 3.99 AZN
+- [Netflix Şəxsi](https://mirpanel.com/mehsul/netflix-sexsi): 5.99 AZN
+- [Spotify Premium (Öz hesabınız)](https://mirpanel.com/mehsul/spotify-premium): 5.49–44.99 AZN
+- [YouTube Premium - Hazır şəxsi hesab](https://mirpanel.com/mehsul/youtube-premium): 4.99 AZN (hazırda stokda yoxdur / currently out of stock)
+- [Netflix Ümumi](https://mirpanel.com/mehsul/netflix-umumi): 3.99 AZN (hazırda stokda yoxdur / currently out of stock)
+- [Surfshark VPN](https://mirpanel.com/mehsul/surfshark-vpn): 4.99 AZN
+
+### Ofis və proqramlaşdırma
+- [Zoom Pro](https://mirpanel.com/mehsul/zoom-pro): 9.98 AZN
+
+### Dizayn proqramları
+- [CapCut Pro](https://mirpanel.com/mehsul/capcut-pro): 4.99 AZN
+- [Canva Premium](https://mirpanel.com/mehsul/canva-premium): 2.99–4.99 AZN
+
+### Süni intellekt
+- [ChatGPT Plus (Hazır Şəxsi hesab)](https://mirpanel.com/mehsul/chatgpt-plus): 16.75 AZN
+- [Claude AI Pro](https://mirpanel.com/mehsul/cloud-ai-pro): 37.40 AZN
+
+### Oyunlar və oyun balansları
+- [PUBG Mobile UC Kodu (Global)](https://mirpanel.com/mehsul/pubg-mobile): 0.45–169.99 AZN
+- [PUBG Mobile Elite Pass](https://mirpanel.com/mehsul/pubg-mobile-elite-pass): 1.79–50.99 AZN
+- [PUBG Mobile Prime](https://mirpanel.com/mehsul/pubg-mobile-prime): 0.77–197.98 AZN
+- [Free Fire](https://mirpanel.com/mehsul/free-fire): 1.67–74.99 AZN
+
+### Digər məhsullar
+- [Mirpanel Token](https://mirpanel.com/mehsul/mirpanel-token): 1 AZN
+
+## Əsas səhifələr / Key pages
+- [Ana səhifə / Home](https://mirpanel.com/)
+- [Bütün məhsullar / All products](https://mirpanel.com/mehsul)
+- [Haqqımızda / About](https://mirpanel.com/haqqimizda)
+- [Şərtlər / Terms](https://mirpanel.com/sertler)
+- [Əlaqə / Contact](https://mirpanel.com/elaqe)
+- [Sitemap](https://mirpanel.com/sitemap.xml)

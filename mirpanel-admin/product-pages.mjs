@@ -203,10 +203,13 @@ export function generateSitemap(products = [], siteSections = {}, date = new Dat
     if (!urls.has(url)) urls.set(url, { changefreq, priority,lastmod });
   };
 
+  // Listing pages change whenever a product does: use the newest product update as their lastmod.
+  const newest=list=>list.map(p=>p.seoUpdatedAt).filter(v=>typeof v==='string'&&Number.isFinite(Date.parse(v))&&Date.parse(v)<=+date).sort().at(-1);
+  const live=products.filter(p=>p.active!==false);
   if (cms?.seo?.home?.includeInSitemap !== false && cms?.seo?.home?.index !== false) {
-    add("/", "daily", "1.0");
+    add("/", "daily", "1.0", newest(live));
   }
-  add("/mehsul", "daily", "0.9");
+  add("/mehsul", "daily", "0.9", newest(live));
   for (const { slug, section } of activeSitePages(siteSections)) {
     if (section.includeInSitemap !== false && section.index !== false) {
       add(`/${slug}`, "monthly", "0.7",section.updatedAt);
@@ -218,7 +221,7 @@ export function generateSitemap(products = [], siteSections = {}, date = new Dat
     }
   }
 
-  for(const category of categories)if(category.active!==false&&category.seoSlug&&products.some(p=>p.active!==false&&p.category===category.key))add('/kateqoriya/'+category.seoSlug,'weekly','0.7');
+  for(const category of categories)if(category.active!==false&&category.seoSlug&&products.some(p=>p.active!==false&&p.category===category.key))add('/kateqoriya/'+category.seoSlug,'weekly','0.7',newest(live.filter(p=>p.category===category.key)));
   const entries = [...urls].map(([url, meta]) =>
     `  <url><loc>${escapeXml(url)}</loc>${meta.lastmod?`<lastmod>${meta.lastmod}</lastmod>`:''}<changefreq>${meta.changefreq}</changefreq><priority>${meta.priority}</priority></url>`
   );
@@ -1375,4 +1378,54 @@ function escapeXml(value) {
 
 function safeJson(value) {
   return JSON.stringify(value).replace(/</g, "\\u003c");
+}
+
+// /llms.txt: short factual summary for AI answer engines, regenerated on publish so prices stay current.
+export function generateLlmsTxt(products = [], categories = []) {
+  const names = new Map((categories || []).map(c => [c.key, cleanText(c.name)]));
+  const fmt = n => n.toFixed(2).replace(/\.00$/, "");
+  const groups = new Map();
+  for (const { product, slug } of activeProductsWithSlugs(products)) {
+    if (product.seoIndex === false || product.id === "mirpanel-token") continue;
+    const prices = (product.plans || []).filter(p => p.active !== false && Number(p.price) > 0).map(p => Number(p.price));
+    if (!prices.length) continue;
+    const min = Math.min(...prices), max = Math.max(...prices);
+    const out = product.soldOut === true || product.flow === "out_of_stock";
+    const line = `- [${publicProductTitle(product.title)}](${SITE_URL}${productCanonicalPath(slug)}): ${min === max ? fmt(min) : fmt(min) + "–" + fmt(max)} AZN${out ? " (hazırda stokda yoxdur / currently out of stock)" : ""}`;
+    const key = product.category || "other";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(line);
+  }
+  const sections = [...groups].map(([key, lines]) => `### ${names.get(key) || key}\n${lines.join("\n")}`).join("\n\n");
+  return `# MirPanel
+
+> MirPanel (mirpanel.com) — Azərbaycanda rəqəmsal abunəliklər, oyun balans kodları və süni intellekt xidmətləri satan onlayn mağaza. Qiymətlər Azərbaycan manatı (AZN) ilə göstərilir.
+> MirPanel is an online store in Azerbaijan selling digital subscriptions, game top-up codes and AI service plans. Prices are in Azerbaijani manat (AZN).
+
+MirPanel bu xidmətlərin rəsmi saytı və ya rəsmi tərəfdaşı deyil. / MirPanel is not the official site or an official partner of these services.
+
+## Ödəniş / Payment
+- Bank kartı (Visa / Mastercard) ilə onlayn ödəniş / Online payment by bank card (Visa / Mastercard)
+- MirPanel balansı (hesabda əvvəlcədən artırılır) / MirPanel account balance (topped up in advance)
+
+## Təhvil / Delivery
+- Hazır stoku olan məhsullar ödənişdən sonra avtomatik təhvil verilir; digərləri operator tərəfindən iş saatlarında hazırlanır. Müddət məhsuldan asılıdır və sifarişin vəziyyəti "Sifarişlərim" bölməsində izlənilir.
+- Products with ready stock are delivered automatically after payment; others are prepared by an operator during working hours. Timing depends on the product; order status is shown under "Sifarişlərim" (My orders).
+
+## Dəstək / Support
+- WhatsApp: ${"+994 51 524 35 45"} (${"https://wa.me/994515243545"})
+- İş saatları / Hours: hər gün 11:00–01:00, Bakı vaxtı / daily 11:00–01:00 Baku time
+- Dil / Language: Azərbaycan dili
+
+## Məhsullar və qiymət aralıqları / Products and price ranges (AZN)
+${sections}
+
+## Əsas səhifələr / Key pages
+- [Ana səhifə / Home](${SITE_URL}/)
+- [Bütün məhsullar / All products](${SITE_URL}/mehsul)
+- [Haqqımızda / About](${SITE_URL}/haqqimizda)
+- [Şərtlər / Terms](${SITE_URL}/sertler)
+- [Əlaqə / Contact](${SITE_URL}/elaqe)
+- [Sitemap](${SITE_URL}/sitemap.xml)
+`;
 }
