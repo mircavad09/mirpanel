@@ -1,0 +1,43 @@
+// Owner-only "Komanda": team accounts, seller products, activity log.
+const main=document.getElementById('teamMain');
+const h=(tag,attrs={},...kids)=>{const e=document.createElement(tag);for(const [k,v] of Object.entries(attrs)){if(k==='on')for(const [ev,fn] of Object.entries(v))e.addEventListener(ev,fn);else if(v===true)e.setAttribute(k,'');else if(v!==undefined&&v!==null&&v!==false)e.setAttribute(k,v);}for(const k of kids.flat())e.append(k?.nodeType?k:String(k??''));return e;};
+let csrf='',products=[];
+async function api(path,method='GET',body){
+ const r=await fetch(path,{method,credentials:'same-origin',cache:'no-store',headers:method==='GET'?{}:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:body===undefined?undefined:JSON.stringify(body)});
+ const d=await r.json().catch(()=>({}));if(r.status===401){location.replace('/');throw Error('Sessiya bitib.');}if(!r.ok)throw Error(d.error||'Əməliyyat alınmadı.');return d;
+}
+const guard=fn=>async(...a)=>{try{await fn(...a);}catch(e){alert(e.message);}};
+const field=(label,input)=>h('label',{},label,input);
+const productChecks=(selected=[])=>h('div',{class:'teamProducts'},...products.map(p=>h('label',{},h('input',{type:'checkbox',value:p.id,checked:selected.includes(p.id)}),' ',p.title)));
+const checked=box=>[...box.querySelectorAll('input:checked')].map(i=>i.value);
+const roleName=r=>r==='staff'?'İşçi':'Satıcı';
+
+async function render(){
+ const {accounts}=await api('/api/team/accounts');
+ const login=h('input',{autocomplete:'off'}),password=h('input',{type:'password',autocomplete:'new-password',minlength:8}),gmail=h('input',{type:'email'}),role=h('select',{},h('option',{value:'staff'},'İşçi'),h('option',{value:'seller'},'Satıcı')),prods=productChecks();
+ const prodWrap=h('div',{hidden:true},h('p',{},'Satıcının məhsulları:'),prods);role.addEventListener('change',()=>{prodWrap.hidden=role.value!=='seller';});
+ const create=h('form',{class:'panel',on:{submit:guard(async e=>{e.preventDefault();await api('/api/team/accounts','POST',{login:login.value,password:password.value,gmail:gmail.value,role:role.value,products:role.value==='seller'?checked(prods):[]});render();})}},
+  h('div',{class:'panelHead'},h('div',{},h('h2',{},'Hesab yarat'),h('p',{},'Gmail yalnız qeyd üçündür, girişdə işlənmir.'))),
+  field('Ad (login)',login),field('Şifrə (min 8)',password),field('Gmail',gmail),field('Rol',role),prodWrap,h('button',{class:'btn primary',type:'submit'},'Yarat'));
+ const rows=accounts.map(a=>{const box=productChecks(a.products);return h('tr',{},
+  h('td',{},a.login),h('td',{},roleName(a.role)),h('td',{},a.gmail||'—'),h('td',{},a.blocked?'Bloklanıb':'Aktiv'),
+  h('td',{},a.role==='seller'?h('div',{},box,h('button',{class:'btn',type:'button',on:{click:guard(async()=>{await api('/api/team/accounts/'+a.id,'PATCH',{products:checked(box)});render();})}},'Məhsulları saxla')):'—'),
+  h('td',{},
+   h('button',{class:'btn',type:'button',on:{click:guard(async()=>{const p=prompt('Yeni şifrə (min 8):');if(!p)return;await api('/api/team/accounts/'+a.id,'PATCH',{password:p});alert('Şifrə dəyişdi; köhnə sessiyalar bağlandı.');})}},'Şifrə'),' ',
+   h('button',{class:'btn',type:'button',on:{click:guard(async()=>{await api('/api/team/accounts/'+a.id,'PATCH',{blocked:!a.blocked});render();})}},a.blocked?'Blokdan çıxar':'Blokla'),' ',
+   h('button',{class:'btn',type:'button',on:{click:guard(async()=>{if(!confirm(a.login+' hesabı silinsin?'))return;await api('/api/team/accounts/'+a.id,'DELETE');render();})}},'Sil')));});
+ const who=h('select',{},h('option',{value:''},'Hamısı'),...accounts.map(a=>h('option',{value:a.login},a.login))),from=h('input',{type:'date'}),to=h('input',{type:'date'}),log=h('tbody');
+ const loadLog=guard(async()=>{const q=new URLSearchParams();if(who.value)q.set('actor',who.value);if(from.value)q.set('from',from.value);if(to.value){const d=new Date(to.value);d.setDate(d.getDate()+1);q.set('to',d.toISOString().slice(0,10));}
+  const {entries}=await api('/api/team/audit?'+q);log.replaceChildren(...entries.map(e=>h('tr',{},h('td',{},e.actor_login),h('td',{},new Date(e.created_at).toLocaleString('az')),h('td',{},e.action),h('td',{},e.target||''),h('td',{},describe(e.detail)))));});
+ main.replaceChildren(h('section',{class:'workspace'},create,
+  h('div',{class:'panel'},h('div',{class:'panelHead'},h('div',{},h('h2',{},'Komanda'))),h('table',{class:'dataTable'},h('thead',{},h('tr',{},...['Ad','Rol','Gmail','Status','Məhsullar',''].map(x=>h('th',{},x)))),h('tbody',{},...rows))),
+  h('div',{class:'panel'},h('div',{class:'panelHead'},h('div',{},h('h2',{},'Fəaliyyət'))),h('div',{class:'toolbar'},field('Şəxs',who),field('Başlanğıc',from),field('Son',to),h('button',{class:'btn',type:'button',on:{click:loadLog}},'Filtr')),h('table',{class:'dataTable'},h('thead',{},h('tr',{},...['Kim','Nə vaxt','Nə etdi','Hədəf','Təfərrüat'].map(x=>h('th',{},x)))),log))));
+ loadLog();
+}
+function describe(d={}){if(d.oldCents!=null||d.newCents!=null)return `${(Number(d.oldCents)/100).toFixed(2)} → ${(Number(d.newCents)/100).toFixed(2)} ₼`;return Object.entries(d).filter(([k])=>k!=='path').map(([k,v])=>k+': '+(Array.isArray(v)?v.join(', '):v)).join('; ');}
+try{
+ const s=await api('/api/session');csrf=s.csrfToken||'';
+ const state=await api('/api/admin/state').catch(()=>null);
+ products=(state?.data?.products||[]).filter(p=>p?.id).map(p=>({id:p.id,title:p.title||p.name||p.id}));
+ await render();
+}catch(e){main.replaceChildren(h('p',{class:'formError'},e.message));}

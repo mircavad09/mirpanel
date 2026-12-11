@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="az">
+<head>
+  <meta charset="utf-8">
+  <meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  >
+  <title>MirPanel komanda girişi</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/admin.css">
+</head>
+
+<body>
+  <main class="loginScreen">
+    <form class="loginCard" id="loginForm">
+      <div class="brandMark">M</div>
+
+      <h1>MirPanel idarə paneli</h1>
+      <p>İşçi və satıcı girişi</p>
+
+      <label>
+        Ad
+        <input
+          id="username"
+          autocomplete="username"
+          required
+        >
+      </label>
+
+      <label>
+        Şifrə
+        <input
+          id="password"
+          type="password"
+          autocomplete="current-password"
+          required
+        >
+      </label>
+
+      <button
+        class="btn primary wide"
+        id="loginBtn"
+        type="submit"
+      >
+        Daxil ol
+      </button>
+
+      <div class="formError" id="loginError" role="alert" aria-live="polite"></div>
+    </form>
+  </main>
+
+  <script src="/team-login.js?v=team-1"></script>
+</body>
+</html>
