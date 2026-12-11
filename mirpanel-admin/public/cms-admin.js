@@ -19,6 +19,7 @@
   let dashboardRead = 0;
   let dashboardSummaryRead = 0;
   let notificationUsers = null;
+  let notificationStats = null, dashboardData = null, dashboardTimers = null;
   let deployRead = false;
   let publishBusy = false;
   let latestPublication = null;
@@ -140,7 +141,7 @@
     el("crumb").textContent = viewLabels.find(([id]) => id === view)?.[1] || "İdarə paneli";
     if (view === "orderGuide") renderOrderGuide();
     if (view === "history") { void loadHistory(); void verifyPublication(); }
-    if (view === "dashboard") { renderDashboard(); void loadDashboard(); }
+    if (view === "dashboard") { renderDashboard(); void loadDashboard(); startDashboardTimers(); } else stopDashboardTimers();
     if (view === "netflixAccounts") loadNetflixAccounts();
     if (view === "readyStock") import('/ready-stock-admin.js?v=legacy-order-1').then(m=>m.mountReadyStock(el('readyStockHost'),api)).catch(e=>{console.error('READY_STOCK_ADMIN_LOAD',e);el('readyStockHost').textContent='Stok yüklənmədi. Yenidən cəhd edin.';});
   }
@@ -155,7 +156,7 @@
   function createStaticViews() {
     createView("orderGuide", panel("Məlumat və təlimat", "Müştərinin sifariş pəncərəsində görünən məhsul və paket məzmununu idarə edin.", '<div id="orderGuideHost"></div>'));
     createView("decorations",panel("Şəkillər və fonlar","Bank kartı və balans kartı kimi konkret sahələrə təyin olunan fonları idarə edin.",'<section id="paymentBankBackgrounds" class="paymentBankBackgrounds"></section>'));
-    createView("dashboard", panel("İdarə paneli", "Saytın ümumi göstəriciləri", '<div class="cmsCards" id="cmsDashboardCards"></div><section class="hidden" id="cmsDashboardNotificationUsers" aria-label="Bildirişləri aktiv edənlər"></section>'));
+    createView("dashboard", panel("İdarə paneli", "Saytın ümumi göstəriciləri", '<div class="cmsCards" id="cmsDashboardCards"></div><section class="hidden" id="cmsDashboardNotificationUsers" aria-label="Bildirişləri aktiv edənlər"></section><div id="cmsDashboardExtras"></div>'));
     createView("homepage", panel("Ana səhifə", "Mövcud dizaynı dəyişmədən ana səhifə mətnlərini idarə et", `<div class="sectionHead"><h3>Ümumi sayt məlumatları</h3></div><div class="formGrid">
       ${field("Brend adı", "site.brandName")}${field("Loqo yolu", "site.logo")}
       ${field("Brend alt yazısı", "site.brandSubtitle", { full: true })}
@@ -956,12 +957,13 @@
     if (!host) return;
     const cards = [
       ["users", "Ümumi istifadəçilər", counts.users, "communityUsers"],
-      ["notificationUsers", "Bildirişləri aktiv edənlər", Array.isArray(notificationUsers) ? notificationUsers.length : notificationUsers],
+      ["notificationUsers", "Bildirişləri aktiv edənlər", notificationStats === false ? false : notificationStats ? notificationStats.total : null],
       ["active30", "Son 30 dəqiqədə aktiv", counts.active30, "communityUsers"],
       ["totalOrders", "Cəmi sifarişlər", counts.totalOrders],
       ["wallet", "İstifadə olunmamış müştəri balansı", counts.wallet],
       ["banners", "Aktiv ana səhifə bannerləri", counts.banners, "banners"],
-      ["orders", "Gözləyən sifarişlər", counts.orders, "paymentOrders"],
+      ["orders", "Ödənilib, təhvil gözləyir", counts.orders, "paymentOrders"],
+      ["unpaid", "Ödənilməmiş cəhdlər", counts.unpaid],
       ["topups", "Gözləyən balans müraciətləri", counts.topups, "communityShop"],
       ["publication", "Son sayt məzmunu yayımı", latestStatus?.verified ? "Canlıda təsdiqləndi" : latestPublication ? "Canlı təsdiq gözlənilir" : latestStatus?.error ? "Məlumat alınmadı" : null, "history"]
     ];
@@ -973,6 +975,7 @@
         card.dataset.state = tone(count);
         card.querySelector("strong").textContent = present(count);
       }
+      renderNotificationExtra(host);
       renderDashboardNotificationUsers();
       return;
     }
@@ -983,16 +986,56 @@
       return `<${tag}${action} class="stat dashboardCard" data-dashboard-card="${key}" data-state="${tone(count)}"><strong>${esc(present(count))}</strong><span>${esc(label)}</span></${tag}>`;
     }).join("")
       + '<div class="wide"><button class="btn" type="button" data-dashboard-refresh>Göstəriciləri yenidən yoxla</button></div>';
+    renderNotificationExtra(host);
+  }
+  function renderNotificationExtra(host) {
+    const card = host.querySelector('[data-dashboard-card="notificationUsers"]');
+    if (!card) return;
+    let note = card.querySelector("[data-notification-today]");
+    if (!note) { note = document.createElement("small"); note.dataset.notificationToday = ""; card.append(note); }
+    note.textContent = notificationStats ? "Bu gün: +" + notificationStats.today : "";
+  }
+  function applyNotificationStats(next) {
+    const previous = notificationStats;
+    notificationStats = next;
+    renderDashboard();
+    renderDashboardNotificationUsers();
+    const card = el("cmsDashboardCards")?.querySelector('[data-dashboard-card="notificationUsers"]');
+    if (card && previous && next && next.total > previous.total) {
+      const flash = document.createElement("em");
+      flash.className = "dashboardFlash"; flash.textContent = "+" + (next.total - previous.total);
+      flash.style.cssText = "color:#3fb950;font-weight:700;margin-left:6px";
+      card.append(flash); setTimeout(() => flash.remove(), 2500);
+    }
+  }
+  async function loadNotificationStats() {
+    try {
+      const result = await api("/api/admin/community/dashboard/notifications");
+      if (Number.isSafeInteger(result?.total)) applyNotificationStats(result);
+    } catch {}
+  }
+  function startDashboardTimers() {
+    stopDashboardTimers();
+    dashboardTimers = [setInterval(() => { if (!document.hidden) void loadNotificationStats(); }, 5000),
+      setInterval(() => { if (!document.hidden) void loadDashboard(); }, 30000)];
+  }
+  function stopDashboardTimers() { for (const timer of dashboardTimers || []) clearInterval(timer); dashboardTimers = null; }
+  function renderDashboardExtras() {
+    const host = el("cmsDashboardExtras");
+    if (!host || !dashboardData) return;
+    import('/admin-dashboard.js?v=dashboard-1').then(m => m.renderDashboardExtras(host, dashboardData, { openStock: () => document.querySelector('.navBtn[data-view="readyStock"]')?.click() }))
+      .catch(error => { console.error("ADMIN_DASHBOARD_LOAD", error); host.textContent = "Əlavə göstəricilər yüklənmədi."; });
   }
   function renderDashboardNotificationUsers() {
     const section = el("cmsDashboardNotificationUsers");
     if (section.classList.contains("hidden")) return;
-    const message = notificationUsers === false ? "Məlumat alınmadı"
-      : notificationUsers === null ? "Yoxlanılır…"
-      : "Aktiv bildiriş abunəliyi olan müştəri yoxdur.";
-    section.innerHTML = notificationUsers?.length
-      ? '<ul class="dashboardNotificationList">' + notificationUsers.map(user =>
-        `<li><strong>${esc(user.name)}</strong><span>ID #${esc(user.id)}</span></li>`
+    const message = notificationStats === false ? "Məlumat alınmadı"
+      : notificationStats === null ? "Yoxlanılır…"
+      : "Bildirişləri aktiv edən müştəri yoxdur.";
+    const date = value => { const d = new Date(value); return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString("az-AZ", { timeZone: "Asia/Baku" }); };
+    section.innerHTML = notificationStats?.recent?.length
+      ? '<p>Son aktivləşdirənlər</p><ul class="dashboardNotificationList">' + notificationStats.recent.map(user =>
+        `<li><strong>${esc(user.name)}</strong><span>${esc(user.email)}</span><span>${esc(date(user.at))}</span><span>ID #${esc(user.id)}</span></li>`
       ).join("") + '</ul>'
       : `<p role="status">${message}</p>`;
   }
@@ -1002,6 +1045,9 @@
     try {
       const result = await api("/api/admin/community/dashboard");
       if (read !== dashboardSummaryRead) return;
+      dashboardData = result;
+      const stats = result.notifications;
+      if (stats && Number.isSafeInteger(stats.total) && Array.isArray(stats.recent)) applyNotificationStats(stats); else notificationStats = false;
       notificationUsers = Array.isArray(result.notificationUsers) &&
         result.notificationUsers.every(user => typeof user?.id === "string" && typeof user.name === "string")
         ? result.notificationUsers : false;
@@ -1011,14 +1057,17 @@
         active30: count(result.active30),
         totalOrders: count(result.orders),
         orders: count(result.pendingOrders),
+        unpaid: count(result.unpaidAttempts),
         wallet: cents === null ? false : `${(cents / 100n).toLocaleString("az-AZ")},${String(cents % 100n).padStart(2, "0")} ₼`
       });
     } catch {
       if (read !== dashboardSummaryRead) return;
-      notificationUsers = false;
-      Object.assign(counts, { users: false, active30: false, totalOrders: false, orders: false, wallet: false });
+      notificationUsers = false; notificationStats = false;
+      Object.assign(counts, { users: false, active30: false, totalOrders: false, orders: false, unpaid: false, wallet: false });
     }
     renderDashboard();
+    renderDashboardNotificationUsers();
+    renderDashboardExtras();
   }
   async function loadDashboard() {
     const read = ++dashboardRead;

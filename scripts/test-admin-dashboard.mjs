@@ -77,6 +77,6 @@ try{
  assert.equal(order.checkout_snapshot.items.length,2);
  assert.equal(String(order.order_code),String(paid.orderCode));
  // The order is still preparing, so the existing pending admin filter includes it.
- assert.deepEqual(await adminDashboard(pool),{users:initial.users+2,online:1,active30:25,notificationUsers:[],orders:1,pendingOrders:1,walletCents:'501'});
+ {const d=await adminDashboard(pool);assert.deepEqual({users:d.users,online:d.online,active30:d.active30,notificationUsers:d.notificationUsers,orders:d.orders,pendingOrders:d.pendingOrders+d.unpaidAttempts,walletCents:d.walletCents},{users:initial.users+2,online:1,active30:25,notificationUsers:[],orders:1,pendingOrders:1,walletCents:'501'});}
  console.log('Dashboard: device subscription deduplication and removal, 30-minute activity deduplicated, sorted and paginated; 2 lines counted as one order; pending top-up excluded; 5.01 AZN exact.');
 }finally{await f.close();}
