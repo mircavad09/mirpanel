@@ -212,7 +212,8 @@ async function payment(reveal=false,preview=null){
   if(profile.emailVerified!==true){await checkoutVerification();return;}
   if(!items.length){location.replace('/sebet');return;}
   const result=await quote;
-  if(result.error)throw result.error;
+  if(result.error&&result.error.status===503)result.data=await quoteAfter503(items,active);
+  else if(result.error)throw result.error;
   const q=result.data||await api('/quote',{items,...tokenPayload(items)});
   if(!active())return;
   if(!Number.isSafeInteger(q.totalCents)||!Array.isArray(q.items))throw Error('Ödəniş məlumatı alınmadı.');
@@ -228,6 +229,8 @@ async function payment(reveal=false,preview=null){
 }
 // Balance missing from the quote: re-read only the balance (same source as the header) every
 // 3 s, at most 5 times, then offer "Yenidən yoxla". The page and the cart are not reloaded.
+// /quote 503: quietly ask again every 2 s, at most 5 times (same pattern as the balance retry).
+async function quoteAfter503(items,active,{tries=5,delay=2000}={}){let last;for(let i=0;i<tries;i++){await new Promise(r=>setTimeout(r,delay));if(!active())return null;try{return await api('/quote',{items,...tokenPayload(items)});}catch(e){last=e;if(e.status!==503)throw e;}}throw last;}
 let balanceRetry=null;
 function balanceChecking(q){return balanceRetry?.q===q&&!balanceRetry.done;}
 function scheduleBalanceRetry(q,items){
