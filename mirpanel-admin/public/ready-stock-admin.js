@@ -153,26 +153,29 @@ export function mountReadyStock(host,api){
   const dialog=bindingDialog=document.createElement('dialog');
   dialog.className='readyStockCard netflixRoomBind';
   dialog.setAttribute('aria-label','Müştəriyə bağla');
-  dialog.innerHTML=`<h3>Müştəriyə bağla</h3><p>Əvvəlki satış — yeni ödəniş və ya məktub yaradılmır.</p>
+  dialog.innerHTML=`<h3>Müştəriyə bağla</h3><p>Əvvəlki satış — yeni ödəniş yaradılmır. Müştəri sifarişi dərhal görür və "Sifarişiniz hazırdır" məktubu alır.</p>
    <p data-preview>Otaq məlumatı yüklənir…</p>
    <form autocomplete="off">
     <label>Müştəri axtar<input name="customer" type="search" placeholder="Ad, e-poçt və ya MirPanel ID-si"></label>
     <div data-results aria-live="polite"></div><p data-selected aria-live="polite"></p>
-    <label>Ödənilmiş müddətin bitmə tarixi<input name="date" placeholder="məs. 1 may və ya 1 may 2027" maxlength="24" required></label>
+    <label>Paket<select name="plan"></select></label>
+    <label>Qiymət (boş = paketin qiyməti)<input name="price" inputmode="decimal" placeholder="məs. 7.99" maxlength="12"></label>
+    <label>Ödənilmiş müddətin bitmə tarixi (boş = paketin müddəti, bu gündən)<input name="date" placeholder="məs. 1 may və ya 1 may 2027" maxlength="24"></label>
     <p data-date aria-live="polite"></p><p role="status"></p>
     <div class="readyStockActions"><button type="submit" class="btn primary" disabled>Müştəriyə bağla</button><button type="button" class="btn">Bağla</button></div>
    </form>`;
-  const form=dialog.querySelector('form'),{customer,date}=form.elements;
+  const form=dialog.querySelector('form'),{customer,date,plan,price}=form.elements;
+  for(const item of products.find(p=>p.id==='netflix')?.plans||[])plan.append(new Option(item.title,String(item.index)));
   const preview=dialog.querySelector('[data-preview]'),results=dialog.querySelector('[data-results]'),selected=dialog.querySelector('[data-selected]'),status=dialog.querySelector('[role=status]');
   const save=form.querySelector('[type=submit]'),close=form.querySelector('[type=button]');
   let user=null,roomReady=false,busy=false,timer,revision=0;
   const update=()=>{
    const end=roomEndDate(date.value);
-   dialog.querySelector('[data-date]').textContent=end?end.label+' · '+Math.max(0,end.days)+' gün qalıb':date.value?'Tarixi “1 may” və ya “1 may 2027” kimi yazın.':'';
-   save.disabled=busy||!roomReady||!user||!end||end.days<0;
+   dialog.querySelector('[data-date]').textContent=end?end.label+' · '+Math.max(0,end.days)+' gün qalıb':date.value?'Tarixi “1 may” və ya “1 may 2027” kimi yazın.':plan.value?'Bitmə tarixi seçilmiş paketin müddətinə görə hesablanacaq.':'';
+   save.disabled=busy||!roomReady||!user||(date.value.trim()?!end||end.days<0:!plan.value);
    return end;
   };
-  date.oninput=update;
+  date.oninput=plan.onchange=update;
   customer.oninput=()=>{
    const q=customer.value.trim(),version=++revision;
    clearTimeout(timer);user=null;selected.textContent='';results.replaceChildren();update();
@@ -200,7 +203,7 @@ export function mountReadyStock(host,api){
    e.preventDefault();const end=update();if(save.disabled)return;
    busy=true;customer.disabled=date.disabled=close.disabled=true;update();status.textContent='Saxlanılır…';
    try{
-    const result=await assignRoom({action:'confirm',id:row.id,userId:user.id,paidUntil:end.iso});
+    const result=await assignRoom({action:'confirm',id:row.id,userId:user.id,planIndex:plan.value===''?null:Number(plan.value),price:price.value.trim().replace(',','.')||null,paidUntil:end?end.iso:null});
     dialog.close();
     await refresh();
     roomStatus.textContent=result.reused?'Mövcud təhvil qorundu; onun tarixi dəyişdirilmədi.':

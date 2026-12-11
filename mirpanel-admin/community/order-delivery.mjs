@@ -18,6 +18,7 @@ import {epointDeliveryAccess} from './epoint-delivery-access.mjs';
 import {manualDeliverySafety} from './manual-delivery.mjs';
 import {cancellationNoticeReason} from '../cancellation-presentation.mjs';
 import {readOrderRefundEvidence,orderRefundView} from '../order-refund-view.mjs';
+import {legacyCustomerOrder} from './netflix-room-legacy.mjs';
 
 const D='mirpanel_community.customer_order_deliveries', M='mirpanel_community.customer_order_mail';
 const O='mirpanel_community.community_order_owners';
@@ -423,6 +424,16 @@ export function subscriptionReminderMail(job,{entry,account},origin){
   </td></tr></table><p style="margin:20px 0 0;color:#50545B;font-size:13px">MirPanel komandası</p>
   </td></tr></table></td></tr></table></body></html>`};
 }
+// An admin-bound Netflix sale mails like a delivered single-item order.
+async function legacyMailOrder(pool,id,loadCatalog){
+ const row=(await pool.query(`select a.id,coalesce(to_jsonb(a)->>'order_number','LEG'||replace(a.id::text,'-','')) order_code,a.product_title,a.image,a.created_at,a.paid_until::text paid_until,
+  (to_jsonb(a)->>'plan_index')::int plan_index,to_jsonb(a)->>'plan_name' stored_plan_name,(to_jsonb(a)->>'duration_months')::int duration_months,(to_jsonb(a)->>'amount')::numeric stored_amount,
+  u.name,u.email,u."emailVerified" from mirpanel_community.netflix_room_legacy a join mirpanel_community."user" u on u.id=a.user_id where a.id=$1`,[id])).rows[0];
+ if(!row)return null;
+ const catalog=loadCatalog?await Promise.resolve().then(loadCatalog).catch(()=>null):null;
+ const o=legacyCustomerOrder(row,catalog?.products?.find(p=>p.id==='netflix'));
+ return {...o,product_id:'netflix',quantity:1,currency:'AZN',status:'completed',payment_confirmed:true,delivery_id:row.id,line_index:0,delivered_quantity:1};
+}
 export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCatalog,adminOrigin=origin,topupPreview,requireDeliveryNotice=false,subscriptionReminders=false,historicalReview=false,now=()=>new Date()}={}){
  let timer,running,nextReminderScan=0,recoveredRateLimits=false,lastRunAt=null,lastSuccessAt=null,lastErrorAt=null;
  const report=(id,state,reason)=>console.warn('CUSTOMER_ORDER_MAIL',id,state,reason);
@@ -477,7 +488,7 @@ export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCat
      continue;
     }
    }
-   const o=reminder||adminTopup?null:job.topup_id?(await pool.query(`select u.name,u.email,u."emailVerified"
+   const o=reminder||adminTopup?null:job.legacy_id?await legacyMailOrder(pool,job.legacy_id,loadCatalog):job.topup_id?(await pool.query(`select u.name,u.email,u."emailVerified"
     from mirpanel_community.wallet_topups t join mirpanel_community."user" u on u.id=t.user_id where t.id=$1`,[job.topup_id])).rows[0]:(await pool.query(`select o.*,l.user_id as owner_user_id,d.id as delivery_id,d.line_index,d.quantity as delivered_quantity,coalesce(ct.name,u.name) as name,u.name as account_name,u.email,u."emailVerified",ct.email as contact_email,ct.phone
    from public.payment_orders o join ${O} l on l.order_id=o.id join mirpanel_community."user" u on u.id=l.user_id left join mirpanel_community.customer_order_contacts ct on ct.order_id=o.id left join ${D} d on d.id=$2
    where o.id=$1`,[job.order_id,job.delivery_id])).rows[0];
@@ -490,7 +501,7 @@ export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCat
    if(reminder&&!active)reason='SUBSCRIPTION_REMINDER_STALE';
    if(adminTopup||active||o?.emailVerified&&(cancellation?!!o.fulfillment_cancellation?.reason:job.topup_id||receipt||customerOrderConfirmed(o)&&paid(o))){
     try{
-     const records=reminder||job.topup_id||receipt||cancellation||job.delivery_id?[]:await deliveryRecords(pool,[job.order_id]);
+     const records=reminder||job.topup_id||job.legacy_id||receipt||cancellation||job.delivery_id?[]:await deliveryRecords(pool,[job.order_id]);
      const catalog=!reminder&&!job.topup_id&&!receipt&&!cancellation&&loadCatalog&&deliveryLines(o).some(x=>!x.image)?await Promise.resolve().then(loadCatalog).catch(()=>null):null;
      let adminMessage;
      if(adminTopup){
@@ -510,7 +521,7 @@ export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCat
      const message=replacementMessage??adminMessage??(active?subscriptionReminderMail(job,active,origin):job.topup_id?topupMail(job,o,origin):cancellation?await cancellationMail(job,o,origin,pool):receipt?receiptReviewMail(o,origin):passwordNotice||netflixRenewalNotice?roomPasswordMail(job,o,origin):orderMail(o,origin,{records,catalog}));
      const result=await send('order',{...message,idempotencyKey:job.event_key});
      if(typeof result?.id!=='string'||!result.id)throw Error('Missing provider receipt');
-     state='accepted';reason=requireDeliveryNotice&&!reminder&&(job.topup_id||!receipt&&!cancellation&&!passwordNotice&&!job.delivery_id)?'RESEND_AWAITING_DELIVERY':null;provider=result.id;
+     state='accepted';reason=requireDeliveryNotice&&!reminder&&!job.legacy_id&&(job.topup_id||!receipt&&!cancellation&&!passwordNotice&&!job.delivery_id)?'RESEND_AWAITING_DELIVERY':null;provider=result.id;
     }catch(e){
      notSent=e.providerNotCalled===true;
      const providerPaused=e.deliveryDisposition==='retry'&&['SEND_RATE_LIMITED','SEND_DAILY_QUOTA','SEND_MONTHLY_QUOTA'].includes(e.deliveryCode);
