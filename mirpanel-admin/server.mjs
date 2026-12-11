@@ -42,6 +42,8 @@ import { createHomepageBannersRepository } from "./homepage-banners-repository.m
 import { createProductSalesRepository } from './product-sales-repository.mjs';
 import {completedCheckpointTotal} from './community/completed-checkpoint.mjs';
 import { createEmployeeSystem } from './employee-api.mjs';
+import {createTeamStore} from './team/team-store.mjs';
+import {createTeamHttp} from './team/team-http.mjs';
 import {editorIntent,rebaseEditorContent,editorPreviewSnapshot} from './editor-rebase.mjs';
 import {createAdminPush} from './admin-push.mjs';
 import {createAdminSessions,ADMIN_IDLE_MS} from './admin-sessions.mjs';
@@ -1612,6 +1614,16 @@ const customerView=createCustomerView({
  json
 });
 
+// Team (staff / seller) panels. Created lazily: owner admin keeps working if the secret is missing.
+let teamHttpInstance;
+function teamHttp(){
+ if(teamHttpInstance!==undefined)return teamHttpInstance;
+ const secret=process.env.TEAM_SESSION_SECRET||config.tokenSecret;
+ try{teamHttpInstance=createTeamHttp({serve:serveFile,store:createTeamStore(()=>ownerCommunity.integrationPool()),secret,secure:config.secureCookie||config.adminBaseUrl.startsWith('https://'),json,readRawBody,sameOrigin,safeEqual,getOrder:id=>paymentSystem.store.getOrder(id),isOwnerSession:async req=>getSession(req)?.role==='admin'&&!getSession(req).team&&!!await ownerCommunity.verifiedOwnerId(),ownerMutation:(req,res)=>!!requireMutationAuth(req,res),rate:req=>paymentSystem.guardLogin(req)});}
+ catch{console.warn('TEAM_PANEL_DISABLED');teamHttpInstance=null;}
+ return teamHttpInstance;
+}
+
 function serveFile(response, name) {
   const file = path.join(publicDir, name);
 
@@ -1770,6 +1782,12 @@ const server = http.createServer(async (request, response) => {
           else {Object.assign(local,renewed);response.setHeader('Set-Cookie',sessionCookie(adminId));}
         }
       }else sessions.delete(adminId);
+    }
+    const team=teamHttp();
+    if(team){
+      if(await team.handle(request,response,pathname))return;
+      // Central requireRole/requireProductAccess: a team cookie only ever yields a scoped session for allow-listed routes.
+      if(!request.adminSession){const g=await team.gate(request,response,pathname);if(g?.handled)return;if(g?.session)request.adminSession=g.session;}
     }
 
     if(await staffCustomerView(request,response))return;
