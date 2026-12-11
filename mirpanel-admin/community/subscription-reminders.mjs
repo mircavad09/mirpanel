@@ -4,7 +4,8 @@ import {subscriptionReminderEntries} from './subscriptions.mjs';
 const queue='mirpanel_community.customer_order_mail';
 const prefix='subscription-reminder:';
 const dueDays=new Set([5,2,1]);
-const isDue=(entry,today)=>dueDays.has(entry.days)&&(!entry.startsOn||entry.startsOn<=today);
+// Netflix rooms have their own reminders (netflix-registry.mjs).
+const isDue=(entry,today)=>entry.productId!=='netflix'&&dueDays.has(entry.days)&&(!entry.startsOn||entry.startsOn<=today);
 const keyFor=entry=>prefix+entry.id+':'+entry.expiresOn+':'+entry.days;
 
 export async function queueSubscriptionReminders(pool,today=bakuDate()){

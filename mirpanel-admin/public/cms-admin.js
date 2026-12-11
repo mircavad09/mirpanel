@@ -142,7 +142,7 @@
     if (view === "orderGuide") renderOrderGuide();
     if (view === "history") { void loadHistory(); void verifyPublication(); }
     if (view === "dashboard") { renderDashboard(); void loadDashboard(); startDashboardTimers(); } else stopDashboardTimers();
-    if (view === "netflixAccounts") loadNetflixAccounts();
+    if (view === "netflixAccounts") { loadNetflixAccounts(); import('/netflix-registry-admin.js?v=registry-1').then(m=>m.mountNetflixRegistry(el('netflixRegistryHost'),api)).catch(e=>{console.error('NETFLIX_REGISTRY_LOAD',e);const host=el('netflixRegistryHost');if(host)host.textContent='Hesab reyestri yüklənmədi. Yenidən cəhd edin.';}); }
     if (view === "readyStock") import('/ready-stock-admin.js?v=legacy-order-1').then(m=>m.mountReadyStock(el('readyStockHost'),api)).catch(e=>{console.error('READY_STOCK_ADMIN_LOAD',e);el('readyStockHost').textContent='Stok yüklənmədi. Yenidən cəhd edin.';});
   }
   async function loadNetflixAccounts() {
@@ -253,7 +253,10 @@
     <div id="paymentOrdersList" class="paymentOrdersAdminList" aria-live="polite"></div>
     <nav class="paymentOrderPagination" aria-label="Sifariş səhifələri"><button class="btn" type="button" id="paymentOrdersPrevious">Əvvəlki</button><span id="paymentOrdersPageInfo">Səhifə 1 / 1</span><button class="btn" type="button" id="paymentOrdersNext">Növbəti</button></nav>`,orderIcon("m3 7 9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5 M12 12v10")));
     createView("paymentReviews", panel("Ödəniş yoxlamaları", "Gmail bildirişlərinin göndərilmə vəziyyətini izləyin.", '<div class="sectionHead"><div><h3>Gmail bildirişləri</h3><p>Uğursuz bildirişləri təhlükəsiz şəkildə yenidən növbəyə ala bilərsiniz.</p></div><button class="btn" type="button" id="paymentReviewsRefresh">Yenilə</button></div><div id="paymentEmailsList" class="paymentEmailsAdminList"></div>'));
-    createView("netflixAccounts", panel("Netflix hesabları", "Ünvanı əlavə etmək yönləndirməni avtomatik qurmur. Mənbə Gmail-də yönləndirmə ayrıca təsdiqlənməlidir.", '<div class="formGrid"><label>Gmail ünvanı<input id="netflixAccountEmail" type="email" autocomplete="off"></label><div><button class="btn primary" type="button" id="netflixAccountAdd">Əlavə et</button></div><label class="wide">Axtarış<input id="netflixAccountSearch" type="search" placeholder="Gmail üzrə axtar"></label></div><div id="netflixAccountsList" class="cmsList"></div>'));
+    createView("netflixAccounts", panel("Netflix hesabları", "Ünvanı əlavə etmək yönləndirməni avtomatik qurmur. Mənbə Gmail-də yönləndirmə ayrıca təsdiqlənməlidir.", '<div class="netflix-tabs" role="tablist"><button class="btn primary" type="button" role="tab" aria-selected="true" data-netflix-tab="registry">Hesab reyestri</button> <button class="btn" type="button" role="tab" aria-selected="false" data-netflix-tab="forwarding">Gmail yönləndirmə</button></div><div id="netflixRegistryHost" data-netflix-pane="registry"></div><div data-netflix-pane="forwarding" hidden><h3>Gmail yönləndirmə</h3><div class="formGrid"><label>Gmail ünvanı<input id="netflixAccountEmail" type="email" autocomplete="off"></label><div><button class="btn primary" type="button" id="netflixAccountAdd">Əlavə et</button></div><label class="wide">Axtarış<input id="netflixAccountSearch" type="search" placeholder="Gmail üzrə axtar"></label></div><div id="netflixAccountsList" class="cmsList"></div></div>'));
+    document.addEventListener("click",(event)=>{const tab=event.target.closest?.("[data-netflix-tab]");if(!tab)return;const name=tab.dataset.netflixTab;
+     document.querySelectorAll("[data-netflix-tab]").forEach(b=>{const on=b.dataset.netflixTab===name;b.setAttribute("aria-selected",String(on));b.classList.toggle("primary",on);});
+     document.querySelectorAll("[data-netflix-pane]").forEach(p=>{p.hidden=p.dataset.netflixPane!==name;});});
     createView("about", pageForm("haqqimizda", "Haqqımızda"));
     createView("contact", contactForm());
     createView("terms", termsForm());
