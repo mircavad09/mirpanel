@@ -48,7 +48,7 @@ try{
  })});
  const a=orderAPI('a'),b=orderAPI('b'),code=results[0].orderCode;
  const entry=(await a.list(null,null,code)).orders.find(o=>o.orderCode===code);
- assert.equal(entry.status,'completed');assert.equal(entry.amount,null);assert.ok(entry.plan.includes(legacyRoomSource));
+ assert.equal(entry.status,'completed');assert.equal(entry.amount,null);assert.ok(!entry.plan.includes(legacyRoomSource));assert.match(code,/^\d+$/);
  assert.deepEqual(await a.codes(null,entry.id),{text:'Sintetik hazır mesaj',email:'netflix@example.test',password:'synthetic-original',netflixRoom:{name:'1',code:'0408'}});
  assert.ok((await a.guide(null,entry.id,0)).tracks.phone.length);
  await assert.rejects(b.codes(null,entry.id),{status:404});await assert.rejects(b.guide(null,entry.id,0),{status:404});
@@ -73,8 +73,8 @@ try{
  const admin=(await adminDirectory(pool,repo,{id:'a',loadCatalog:async()=>catalog})).orders;
  const customer=(await a.list(null,null,null)).orders;
  assert.equal(admin.filter(o=>o.id===entry.id).length,1);
- const newEntry=customer.find(o=>o.expiresOn===date(184));
- assert.equal(admin.filter(o=>o.id===newEntry.id&&o.expiresOn===date(184)).length,1);
+ const newEntry=admin.find(o=>o.expiresOn===date(184));
+ assert.ok(newEntry&&customer.some(o=>o.id===newEntry.id&&!o.expiresOn));
  assert.ok(!(await adminDirectory(pool,repo,{id:'b'})).orders.some(o=>o.id===entry.id||o.id===newEntry.id));
  assert.doesNotMatch(JSON.stringify(admin),/synthetic-rotated|0408/);
  const sheet=[['0'],['existing-room','','','','','',rooms[0].id]];
@@ -86,7 +86,9 @@ try{
  assert.equal(sheet[1][6],rooms[0].id);assert.equal(sheet[1][0],String(person.memberNumber));assert.equal(sheet[1][4],date(20));
  assert.equal(sheet[1][5].split('\n')[0],'✓ Satılıb');assert.equal(sheet[1][3],'synthetic-rotated');
  assert.equal((await pool.query('select count(*)::int n from public.payment_orders')).rows[0].n,0);
- assert.equal((await pool.query('select count(*)::int n from mirpanel_community.customer_order_mail')).rows[0].n,0);
+ // Only the "order ready" notice per bound room; no payment mail.
+ assert.equal((await pool.query("select count(*)::int n from mirpanel_community.customer_order_mail where event_key not like 'legacy-delivery:%'")).rows[0].n,0);
+ assert.equal((await pool.query("select count(*)::int n from mirpanel_community.customer_order_mail where legacy_id is not null")).rows[0].n,4);
  const audit=(await pool.query("select details from mirpanel_community.community_audit where action='netflix-room-legacy-bind'")).rows;
  assert.equal(audit.length,4);assert.doesNotMatch(JSON.stringify(audit),/0408|synthetic-rotated|netflix@example/);
  console.log('PASS: search, stable binding, replay/race, owner-only order/code/guide, paid dates, password rotation, Sheets row update, no order/mail');

@@ -7,7 +7,7 @@ import {userPriceSignature} from './user-price-key.mjs';
 import {inventoryAvailability} from '../../inventory-availability.mjs';
 import {draftUuid} from '../cart-drafts.mjs';
 import {readyAssignmentSubscriptions} from './ready-stock-management.mjs';
-import {legacySubscriptions} from './netflix-room-legacy.mjs';
+import {legacySubscriptions,presentLegacySubscription} from './netflix-room-legacy.mjs';
 import {productSeoSlug} from '../product-pages.mjs';
 import {netflixAppleRenewal} from './netflix-apple-renewal.mjs';
 
@@ -251,6 +251,7 @@ export async function customerSubscriptions(pool,user,catalog,snapshot,sources=n
   pool.query('select product_id,plan_key,plan_signature,cents from mirpanel_community.user_special_prices where user_id=$1 and exists(select 1 from mirpanel_community.user_controls_release where id and enabled) and exists(select 1 from mirpanel_community.user_seller_settings where user_id=$1 and enabled)',[user]).catch(()=>null)
  ]);
  const products=new Map((data?.products||[]).map(p=>[p.id,p])),inventory=new Map((stock||[]).map(r=>[r.productId,r]));
+ for(const x of visible)if(x.legacy)presentLegacySubscription(x,products.get('netflix'));
  const prices=new Map((special?.rows||[]).map(p=>[JSON.stringify([p.product_id,p.plan_key,p.plan_signature]),Number(p.cents)]));
  const instant=data?await readyDeliverySnapshot(pool,data).catch(()=>new Map()):new Map();
  const options=new Map();
