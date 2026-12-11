@@ -60,14 +60,13 @@ import {ensureScheduledRenewals,renewalMethod,listScheduledRenewals,cancelSchedu
 import {renewalProductAllowed} from './community/renewal-product.mjs';
 const stockConflict=(title,available=0)=>Object.assign(Error(available>0?title+' — stokda '+available+' ədəd var.':title+' stokda yoxdur.'),{status:409,code:'CART_STOCK_CHANGED'});
 const fail=(status,message)=>Object.assign(Error(message),{status}),uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v),BALANCE_METHOD='635fc131-b9a4-4c93-9dc3-9fd25bfd25e0';
-// Balance for checkout display. The old 1.8 s race (which also counted waiting for a pool
-// connection while quote() held others) made the card show "Balans təsdiqlənməyib" on slow
-// requests, which blocked wallet payment. A plain read with two attempts is enough: the debit
-// itself is still checked atomically by postLedger.
-export async function displayBalance(pool,user){
+// Balance for checkout display: the same read as the header balance (walletBalance, used by
+// /api/community/me and /wallet?summary=1). Failures are logged, never swallowed. Display only:
+// the debit is still checked atomically by postLedger at payment time.
+export async function displayBalance(pool,user,{read=walletBalance,log=console.error}={}){
  for(let attempt=0;attempt<2;attempt++){
-  try{const r=await pool.query({text:'select cents from mirpanel_community.wallet_accounts where user_id=$1',values:[user],query_timeout:8000});return Number(r.rows[0]?.cents||0);}
-  catch{}
+  try{return await read(pool,user);}
+  catch(error){log('CHECKOUT_BALANCE_FAILED',JSON.stringify({userId:user,attempt:attempt+1,code:error?.code||error?.status||null,message:String(error?.message||error).slice(0,160)}));}
  }
  return null;
 }

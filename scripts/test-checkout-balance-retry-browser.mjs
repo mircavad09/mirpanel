@@ -1,0 +1,56 @@
+// Checkout balance retry: quote arrives without a balance, the first balance re-read fails, the
+// second succeeds -> the wallet card becomes active and "Sifarişi tamamla" opens. Synthetic only.
+import assert from 'node:assert/strict';
+import {readdir,readFile} from 'node:fs/promises';
+import {chromium} from 'file:///C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+const origin='https://mirpanel.test',dir=new URL('../mirpanel-admin/community/public/',import.meta.url),root=new URL('../',import.meta.url);
+const files=new Map();for(const n of await readdir(dir))if(/\.(js|css)$/.test(n))files.set(n,await readFile(new URL(n,dir)));
+for(const n of ['session-state.js','request-recovery.js','page-navigation.js','bell-cart.js','checkout-sounds.js','top-notifications.js','cart-ready.js','cart-store.js','site-header.js'])try{files.set(n,await readFile(new URL(n,root)));}catch{}
+const item={productId:'qa-netflix',planIndex:0,quantity:1,termsVersion:'qa'};
+const gate={open:false};
+const run=async({failReads,label})=>{
+ const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});
+ try{
+  const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];let reads=0,writes=0;
+  page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error'&&!/Failed to load resource/.test(m.text()))errors.push(m.text());});
+  await page.addInitScript(line=>{if(!localStorage.getItem('qa-init')){localStorage.setItem('qa-init','1');localStorage.setItem('mirpanel.cart.v1',JSON.stringify([line]));}},item);
+  await page.route('**/*',async r=>{
+   const {origin:host,pathname:path,search}=new URL(r.request().url());
+   if(host!==origin)return r.abort();
+   if(path==='/api/payments/shop/quote')return r.fulfill({json:{balanceCents:null,balanceUnavailable:true,totalCents:549,items:[{...item,title:'Sintetik Netflix',planName:'1 ay',unitCents:549}]}});
+   if(path==='/api/payments/shop/wallet'&&search.includes('summary=1')){reads++;return (failReads==='until-open'?!gate.open:reads<=failReads)?r.fulfill({status:500,json:{error:'synthetic'}}):r.fulfill({json:{accountId:'qa',cents:600}});}
+   if(r.request().method()!=='GET'){writes++;return r.abort();}
+   if(path==='/api/community/state')return r.fulfill({json:{profile:{id:'qa',emailVerified:true,balanceCents:600}}});
+   if(path==='/api/payments/methods')return r.fulfill({json:{methods:[]}});
+   if(path==='/api/payments/storefront')return r.fulfill({json:{products:[]}});
+   if(path==='/odenis')return r.fulfill({contentType:'text/html; charset=utf-8',body:'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="/request-recovery.js"></script><link rel="stylesheet" href="/community-assets/shop.css"><main class="shop-page" id="shopApp"></main><script type="module" src="/community-assets/shop-ui.js"></script>'});
+   const name=path.split('/').at(-1);
+   if(files.has(name))return r.fulfill({contentType:name.endsWith('.css')?'text/css':'text/javascript',body:files.get(name)});
+   return r.fulfill({status:404,body:''});
+  });
+  await page.goto(origin+'/odenis?mode=wallet');
+  const submit=page.getByRole('button',{name:/Sifarişi tamamla/});
+  try{await submit.waitFor({timeout:20000});}catch(e){console.log('DEBUG',JSON.stringify({errors,text:(await page.locator('body').innerText()).slice(0,400)}));throw e;}
+  return {page,submit,errors,reads:()=>reads,writes:()=>writes,browser};
+ }catch(e){await browser.close();throw e;}
+};
+// (a) first read fails, second succeeds -> card active, button opens after consent.
+{const t=await run({failReads:1});try{
+ await t.page.getByText('Balans yoxlanılır…').first().waitFor({timeout:5000});
+ await t.page.getByText('6,00 ₼').first().waitFor({timeout:12000});
+ await t.page.locator('input[name="paymentMode"][value="wallet"]').check();await t.page.getByRole('checkbox').check();
+ const why=await t.page.evaluate(()=>({wallet:document.querySelector('input[value="wallet"]')?.checked,text:document.querySelector('.checkout-choices')?.innerText.slice(0,500)}));
+ assert.equal(await t.submit.isDisabled(),false,'Sifarişi tamamla opens once the balance arrives '+JSON.stringify(why));
+ assert.equal(t.reads(),2);assert.equal(t.writes(),0,'only the balance is re-read');
+ assert.deepEqual(t.errors,[],'no console errors');
+}finally{await t.browser.close();}}
+// All 5 retries fail -> "Balans yüklənmədi" + "Yenidən yoxla", which starts a new check.
+{const t=await run({failReads:'until-open'});try{
+ const again=t.page.getByRole('button',{name:'Yenidən yoxla'});
+ await t.page.locator('input[name="paymentMode"][value="wallet"]').check();
+ await again.waitFor({timeout:40000});const failed=t.reads();assert.equal(failed,5,'exactly 5 balance re-reads');
+ assert.ok(await t.page.getByText('Balans yüklənmədi').count()>0);
+ await new Promise(r=>setTimeout(r,4000));assert.equal(t.reads(),failed,'no more automatic reads after 5 attempts');
+ gate.open=true;await again.click();await t.page.getByText('6,00 ₼').first().waitFor({timeout:10000});assert.deepEqual(t.errors,[]);
+}finally{await t.browser.close();}}
+console.log('PASS: balance re-read every 3 s (max 5), card activates on success, "Yenidən yoxla" after 5 failures, no console errors');
