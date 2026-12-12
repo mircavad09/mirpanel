@@ -59,17 +59,23 @@ try{
  const th=await supportStaff(pool,'staff','thread',{},{id:f.ids.a});ok(th.assistAvailable===false,'thread says AI off');
  // (5) the AI answer is never sent: no new message rows, sent:false.
  process.env.ANTHROPIC_API_KEY='synthetic-test-key';let body=null;
- setAnthropicFetch(async(url,o)=>{body=JSON.parse(o.body);return new Response(JSON.stringify({stop_reason:'end_turn',content:[{type:'text',text:JSON.stringify({reason:'Müştəri sınaq mesajı yazıb.',reply:'Salam! Necə kömək edə bilərik?'})}]}),{status:200,headers:{'content-type':'application/json'}});});
+ let seenHeaders={};const usage=[];const log0=console.log;console.log=(...a)=>{if(String(a[0]).startsWith('AI_USAGE'))usage.push(a.join(' '));else log0(...a);};
+ setAnthropicFetch(async(url,o)=>{body=JSON.parse(o.body);seenHeaders=o.headers;return new Response(JSON.stringify({stop_reason:'end_turn',usage:{input_tokens:321,output_tokens:45},content:[{type:'text',text:JSON.stringify({reason:'Müştəri sınaq mesajı yazıb.',reply:'Salam! Necə kömək edə bilərik?'})}]}),{status:200,headers:{'content-type':'application/json'}});});
  const count=async()=>(await pool.query('select count(*)::int n from mirpanel_community.support_messages where thread_id=$1',[f.ids.a])).rows[0].n;
  const before=await count();
  const PNG='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
  const ans=await supportAssist(pool,'staff',{threadId:f.ids.a,question:'Nə cavab verim?',image:{mime:'image/png',base64:PNG}},{rateKey:'k1'});
  ok(ans.sent===false&&ans.reply==='Salam! Necə kömək edə bilərik?'&&ans.reason,'answer returned, sent:false');
  ok(await count()===before,'no message written to the customer');
- ok(body.model==='claude-sonnet-5-5'&&body.system===ASSIST_SYSTEM,'sonnet + exact system prompt');
- const content=body.messages[0].content;ok(content.some(b=>b.type==='image'&&b.source.type==='base64')&&content.at(-1).text.includes('Sınaq mesajı a'),'context: conversation + image');
+ ok(body.model==='claude-haiku-5-5'&&body.system===ASSIST_SYSTEM&&body.max_tokens===800&&!body.fallbacks&&!seenHeaders['anthropic-beta'],'haiku, short prompt, 800 tokens, no fallback');
+ const content=body.messages[0].content;ok(content.filter(b=>b.type==='image').length===1&&content.at(-1).text.includes('Sınaq mesajı a'),'staff image only; chat images not sent by default');
+ ok(usage.length&&usage.every(l=>/^AI_USAGE \{"model":"claude-haiku-5-5","input_tokens":\d+,"output_tokens":\d+\}$/.test(l)),'log: AI_USAGE only '+usage.at(-1));
+ await supportAssist(pool,'staff',{threadId:f.ids.a,question:'x',chatImage:{mime:'image/png',base64:PNG}},{rateKey:'k1b'});ok(body.messages[0].content.filter(b=>b.type==='image').length===1,'checkbox: exactly one chat image');
+ for(let i=0;i<20;i++)await pool.query("insert into mirpanel_community.support_messages(id,thread_id,client_id,sender,body) values($1,$2,$3,'customer',$4)",[f.id(),f.ids.a,f.id(),'Limit '+i+' '+'y'.repeat(700)]);
+ await supportAssist(pool,'staff',{threadId:f.ids.a,question:'x'},{rateKey:'k1c'});const conv=body.messages[0].content.at(-1).text.match(/<conversation>\n([\s\S]*)\n<\/conversation>/)[1].split('\n');
+ ok(conv.length===15&&conv[0].startsWith('Müştəri: Limit 5 ')&&conv.every(l=>l.length<=520)&&body.messages[0].content.every(b=>b.type!=='image'),'last 15 messages, 500 chars each, no image');
  await rejects(supportAssist(pool,'staff',{threadId:f.ids.a,image:{mime:'image/png',base64:'AAAA'}},{rateKey:'k1'}),400,'bad image refused');
- for(let i=1;i<=10;i++)await supportAssist(pool,'staff',{threadId:f.ids.a,question:'q'+i},{rateKey:'k2'});
+ console.log=log0;for(let i=1;i<=10;i++)await supportAssist(pool,'staff',{threadId:f.ids.a,question:'q'+i},{rateKey:'k2'});
  await rejects(supportAssist(pool,'staff',{threadId:f.ids.a,question:'q11'},{rateKey:'k2'}),429,'11th AI request per minute');
  await rejects(supportAssist(pool,'staff',{threadId:'11111111-1111-4111-8111-111111111111',question:'x'},{rateKey:'k3'}),404,'unknown thread 404');
  setAnthropicFetch(null);delete process.env.ANTHROPIC_API_KEY;

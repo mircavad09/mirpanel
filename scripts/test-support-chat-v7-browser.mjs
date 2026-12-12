@@ -61,6 +61,10 @@ try{
   ok(await page.locator('.ps-compose textarea').inputValue()==='Salam! Şəkli aldıq, yoxlayırıq.','Cavaba qoy fills the composer');
   await page.waitForTimeout(400);ok(sends.length===sentBefore&&assists.at(-1).threadId===thread,'AI answer not sent automatically');
   const pr=await page.locator('.ps-assist').boundingBox();ok(width===375?pr.width>=370&&pr.height>=height-2:pr.width<=390,width+' AI panel size '+JSON.stringify(pr));
+  ok(!assists.at(-1).chatImage&&!assists.at(-1).image,'chat images not sent by default');
+  const box=page.locator('.ps-assist input[type=checkbox]');ok(!(await box.isChecked()),'checkbox off by default');await box.check();
+  const n=assists.length;await page.locator('.ps-assist .ps-assist-form button[type=submit]').click();await page.waitForFunction(()=>!document.querySelector('.ps-assist-form button[type=submit]').disabled);
+  const ci=assists[n]?.chatImage;ok(ci&&ci.mime==='image/jpeg'&&ci.base64.length>100,'checkbox sends one resized chat image');
   await page.locator('.ps-assist-close').click();
   ok(!errs.length,'no page errors '+errs.join(';'));
   // Team chat: nav badge, translated text with "Orijinalı göstər", failed note.

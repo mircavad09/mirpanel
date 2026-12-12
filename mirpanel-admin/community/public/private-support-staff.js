@@ -42,6 +42,8 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
  if(admin){fitChat();viewport?.addEventListener('resize',fitChat);viewport?.addEventListener('scroll',fitChat);window.addEventListener('resize',fitChat);}
  let assist=null;
  const fileBase64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=()=>no(Error('Şəkil oxunmadı.'));r.readAsDataURL(f);});
+ // Longest side at most 1024 px, JPEG, before anything goes to the AI.
+ const shrink=async blob=>{const url=URL.createObjectURL(blob);try{const img=new Image();img.src=url;await img.decode();const k=Math.min(1,1024/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.naturalWidth*k));c.height=Math.max(1,Math.round(img.naturalHeight*k));const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);return {mime:'image/jpeg',base64:c.toDataURL('image/jpeg',0.85).split(',')[1]};}finally{URL.revokeObjectURL(url);}};
  function assistPanel(threadId){
   assist?.box.remove();
   const box=el('aside',null,'ps-assist'),head=el('header'),close=el('button','✕','ps-assist-close');box.dataset.threadId=threadId;box.dataset.teamNoTranslate='';box.setAttribute('aria-label','AI köməkçi');
@@ -49,10 +51,13 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
   const form=el('form',null,'ps-assist-form'),q=el('textarea'),file=el('input'),pick=el('label',null,'ps-assist-file'),go=el('button','Soruş','ps-primary'),state=el('p','','ps-assist-state'),out=el('div',null,'ps-assist-out');
   q.maxLength=2000;q.rows=3;q.placeholder='Sualınızı yazın (məs.: müştəriyə necə cavab verim?)';q.setAttribute('aria-label','AI-a sual');
   file.type='file';file.accept='image/png,image/jpeg';pick.append('📎 Şəkil əlavə et',file);go.type='submit';state.setAttribute('role','status');
-  form.append(q,pick,go);
+  const withChat=el('input'),withLabel=el('label',null,'ps-assist-file');withChat.type='checkbox';withChat.checked=false;withLabel.append(withChat,' Söhbətdəki şəkilləri də göndər');
+  form.append(q,pick,withLabel,go);
   form.onsubmit=async e=>{e.preventDefault();if(go.disabled)return;go.disabled=true;out.replaceChildren();state.textContent='AI düşünür…';
-   try{const f=file.files?.[0];let image=null;if(f){if(!['image/png','image/jpeg'].includes(f.type))throw Error('Yalnız JPG və ya PNG şəkil.');if(f.size>3*1024*1024)throw Error('Şəkil ən çox 3 MB ola bilər.');image={mime:f.type,base64:await fileBase64(f)};}
-    const d=await api('assist',{threadId,question:q.value.trim(),...(image?{image}:{})});if(!box.isConnected)return;state.textContent='';
+   try{const f=file.files?.[0];let image=null;if(f){if(!['image/png','image/jpeg'].includes(f.type))throw Error('Yalnız JPG və ya PNG şəkil.');if(f.size>3*1024*1024)throw Error('Şəkil ən çox 3 MB ola bilər.');image=await shrink(f);}
+    // Off by default; when ticked only the latest image of the conversation goes (resized).
+    let chatImage=null;if(withChat.checked){const last=[...messages.values()].filter(m=>m.attachment&&/^image\/(png|jpeg)$/.test(m.attachment.mime)).sort((a,b)=>Number(a.seq)-Number(b.seq)).at(-1);if(last){const x=await api('file',null,'?id='+threadId+'&fileId='+last.attachment.id);chatImage=await shrink(new Blob([Uint8Array.from(atob(x.base64),c=>c.charCodeAt(0))],{type:x.mime}));}}
+    const d=await api('assist',{threadId,question:q.value.trim(),...(image?{image}:{}),...(chatImage?{chatImage}:{})});if(!box.isConnected)return;state.textContent='';
     const why=el('section',null,'ps-assist-part'),reply=el('section',null,'ps-assist-part ps-assist-reply'),put=el('button','Cavaba qoy','ps-assist-put');
     why.append(el('h4','Səbəb'),el('p',d.reason||'—'));reply.append(el('h4','Müştəriyə cavab'),el('p',d.reply||''));put.type='button';
     // Only fills the composer; the staff member reads, edits and sends it.

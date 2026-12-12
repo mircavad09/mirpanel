@@ -2,7 +2,7 @@
 // leaves the server. Tests replace fetch; no real API call happens there.
 export const ANTHROPIC_URL='https://api.anthropic.com/v1/messages';
 export const TRANSLATE_MODEL='claude-haiku-5-5';
-export const ASSIST_MODEL='claude-sonnet-5-5';
+export const ASSIST_MODEL='claude-haiku-5-5';
 const fail=(message,code,status=503)=>Object.assign(Error(message),{code,status});
 let fetchImpl=(...a)=>globalThis.fetch(...a);
 // Tests only: swap the transport.
@@ -23,6 +23,8 @@ export async function claudeText({model,system,messages,maxTokens=2048,effort,fo
   const d=await r.json().catch(()=>null);
   if(!r.ok)throw fail('AI sorğusu alınmadı.','AI_FAILED',502);
   if(d?.stop_reason==='refusal')throw fail('AI bu sorğuya cavab vermədi.','AI_REFUSED',502);
+  // Usage only: model and token counts. Never the text, the key or customer data.
+  console.log('AI_USAGE '+JSON.stringify({model,input_tokens:Number(d?.usage?.input_tokens)||0,output_tokens:Number(d?.usage?.output_tokens)||0}));
   const text=(Array.isArray(d?.content)?d.content:[]).filter(b=>b?.type==='text').map(b=>b.text).join('').trim();
   if(!text)throw fail('AI boş cavab verdi.','AI_FAILED',502);
   return text;
