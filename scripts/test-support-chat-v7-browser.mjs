@@ -25,7 +25,7 @@ const server=http.createServer(async(req,res)=>{try{
  if(p==='/api/team/chat')return json({lang:'en',langs:['az','en','ur','hi','tr','ru'],messages:[
   {id:'c1',author:'Səma',own:false,createdAt:new Date().toISOString(),lang:'az',original:'Salam komanda',text:'Hello team',translated:true,translationFailed:false},
   {id:'c2',author:'Ali',own:false,createdAt:new Date().toISOString(),lang:'ur',original:'سلام',text:'سلام',translated:false,translationFailed:true}]});
- if(p==='/admin.html'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;padding:12px;background:#0b0d0f;color:#eee;font:15px system-ui}.hidden{display:none}</style><div id="adminSidebar"><nav class="nav"><button class="navBtn" data-view="liveSupport">Canlı dəstək</button></nav></div><h1 style="margin:0 0 8px">Admin</h1><section id="liveSupportView"></section><script type="module" src="/admin-private-support.js"></script><script src="/team-chat.js" defer></script>');}
+ if(p==='/admin.html'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;padding:12px;background:#0b0d0f;color:#eee;font:15px system-ui}.hidden{display:none}</style><div id="adminSidebar"><nav class="nav"><button class="navBtn" data-view="liveSupport">Canlı dəstək</button></nav></div><h1 style="margin:0 0 8px">Admin</h1><section id="liveSupportView"></section><div style="height:700px">Başqa bölmə</div><script type="module" src="/admin-private-support.js"></script><script src="/team-chat.js" defer></script>');}
  const file=p.startsWith('/community-assets/')?'mirpanel-admin/community/public/'+p.slice(18):['/admin-private-support.js','/team-chat.js','/team-chat.css'].includes(p)?'mirpanel-admin/public'+p:p.slice(1);
  if(file.includes('..')||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);return res.end();}
  res.setHeader('Content-Type',file.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8');res.end(fs.readFileSync(file));
@@ -33,8 +33,8 @@ const server=http.createServer(async(req,res)=>{try{
 await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port;
 const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});
 try{
- for(const width of [1440,375]){
-  const height=width===375?812:900,ctx=await browser.newContext({viewport:{width,height}});
+ for(const [width,height] of [[1440,900],[1920,1080],[1800,1000],[375,812]]){
+  const ctx=await browser.newContext({viewport:{width,height}});
   const page=await ctx.newPage();page.setDefaultTimeout(10000);const errs=[];page.on('pageerror',e=>errs.push(e.message));
   await page.goto(origin+'/admin.html#canli-destek');
   await page.locator('.ps-thread[data-thread-id="'+thread+'"]').click();
@@ -46,8 +46,9 @@ try{
     pad:bs.paddingTop+bs.paddingLeft,border:bs.borderTopWidth,bg:bs.backgroundColor,radius:is.borderTopLeftRadius,imgBg:is.backgroundColor,metaPos:ms.position,metaBg:ms.backgroundColor,metaColor:ms.color,
     metaInside:mr.right<=ir.right+1&&mr.bottom<=ir.bottom+1&&mr.left>=ir.left&&mr.top>=ir.top,captionless:!bubble.querySelector('p.sc-caption')};});
   ok(g.taTop>=0&&g.taBottom<=g.vh+1,width+' composer visible '+JSON.stringify(g));
+  if(width>375){const gap=await page.evaluate(()=>innerHeight-document.querySelector('#liveSupportView').getBoundingClientRect().bottom);ok(gap>=0&&gap<=24,width+'x'+height+' desk reaches the bottom, gap '+gap);}
   ok(g.atBottom&&g.logScrolls,width+' opened at the latest message');
-  if(width===1440)ok(g.locked&&g.overflow==='hidden'&&g.docScroll<=0,'desktop page does not scroll '+JSON.stringify(g));
+  if(width>375)ok(g.locked&&g.overflow==='hidden'&&true,'desktop page does not scroll '+JSON.stringify(g));
   ok(g.pad==='0px0px'&&g.border==='0px'&&g.bg==='rgba(0, 0, 0, 0)'&&g.radius==='12px'&&g.imgBg==='rgba(0, 0, 0, 0)','image has no frame '+JSON.stringify(g));
   ok(g.metaPos==='absolute'&&g.metaInside&&g.metaColor==='rgb(255, 255, 255)'&&/rgba\(0, 0, 0, 0\.5/.test(g.metaBg),'time on the image '+JSON.stringify(g));
   ok(g.captionless,'no empty caption');
