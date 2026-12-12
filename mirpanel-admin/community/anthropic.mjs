@@ -2,7 +2,7 @@
 // leaves the server. Tests replace fetch; no real API call happens there.
 export const ANTHROPIC_URL='https://api.anthropic.com/v1/messages';
 export const TRANSLATE_MODEL='claude-haiku-5-5';
-export const ASSIST_MODEL='claude-haiku-5-5';
+export const ASSIST_MODEL='claude-sonnet-5-5';
 const fail=(message,code,status=503)=>Object.assign(Error(message),{code,status});
 let fetchImpl=(...a)=>globalThis.fetch(...a);
 // Tests only: swap the transport.
@@ -10,10 +10,11 @@ export function setAnthropicFetch(fn){fetchImpl=fn||((...a)=>globalThis.fetch(..
 export const aiAvailable=(env=process.env)=>typeof env.ANTHROPIC_API_KEY==='string'&&env.ANTHROPIC_API_KEY.trim().length>0;
 
 // One request; returns the text blocks joined. Throws {code:'AI_UNAVAILABLE'|'AI_FAILED'|'AI_REFUSED'}.
-export async function claudeText({model,system,messages,maxTokens=2048,effort,format,fallback=false,timeout=30000},env=process.env){
+export async function claudeText({model,system,messages,maxTokens=2048,effort,format,thinking,fallback=false,timeout=30000},env=process.env){
  if(!aiAvailable(env))throw fail('AI hazırda əlçatan deyil.','AI_UNAVAILABLE');
  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),timeout);
  const body={model,max_tokens:maxTokens,messages,...(system?{system}:{})};
+ if(thinking)body.thinking=thinking;
  if(effort||format)body.output_config={...(effort?{effort}:{}),...(format?{format}:{})};
  const headers={'x-api-key':env.ANTHROPIC_API_KEY.trim(),'anthropic-version':'2023-06-01','content-type':'application/json'};
  // Sonnet 5.5: server-side fallback on a safety refusal.
