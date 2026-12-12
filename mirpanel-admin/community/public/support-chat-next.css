@@ -75,3 +75,16 @@ body.sc-lightbox-open{overflow:hidden}
 .sc-lightbox-bar>*{min-height:40px;padding:0 14px;display:inline-flex;align-items:center;border:0;border-radius:10px;background:rgba(255,255,255,.14);color:#fff;font:600 14px system-ui;text-decoration:none;cursor:pointer}
 .sc-lightbox-state{min-height:18px;color:#9be7b4;font:600 13px system-ui}.sc-lightbox-state:empty{visibility:hidden}
 .sc-lightbox img{-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}
+
+/* v7: frameless image messages — picture fills the bubble, time overlaid bottom-right, caption below. */
+:is(.support-private-message,.ps-message) .sc-bubble.sc-has-image,#supportWidget #aiSupportPanel .support-private-message>.sc-bubble.sc-has-image{padding:0!important;border:0!important;background:transparent!important;border-radius:12px!important;overflow:hidden;box-shadow:none!important}
+.sc-has-image>.sc-author{padding:0 2px 3px}.sc-has-image>.sc-message-quote{margin:0 0 4px}
+.sc-media{position:relative;display:block;width:fit-content;min-width:96px;max-width:100%;line-height:0;border-radius:12px;overflow:hidden}
+.sc-media .sc-image{margin:0!important;max-width:min(300px,100%);border-radius:12px;background:transparent!important;border:0!important;padding:0!important;box-shadow:none!important}
+.sc-media .sc-image:not(.is-ready):not(.is-failed){background:#ffffff0d!important}.sc-media .sc-image img{border-radius:12px;max-width:100%}
+.sc-media .sc-image.is-failed{background:#252628!important;padding:8px 10px!important}
+.sc-media>.sc-meta.sc-meta-overlay{position:absolute!important;right:6px;bottom:6px;margin:0!important;padding:2px 7px;border-radius:9px;background:#0000008c;color:#fff!important;line-height:1.3;pointer-events:none}
+.sc-meta-overlay .sc-receipt{color:#fff}.sc-meta-overlay .sc-receipt.is-read{color:#62c1ff}
+.sc-has-image>.sc-caption{padding:5px 3px 0}
+/* v7: WhatsApp-style overlapping double tick in the list. */
+.ps-list-tick{letter-spacing:-.42em!important;margin-right:.45em!important}

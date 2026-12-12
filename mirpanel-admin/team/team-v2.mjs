@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {ensureSchema} from '../community/schema-setup.mjs';
+import {createTeamChat} from './team-chat.mjs';
 
 const S='mirpanel_community.';
 const fail=(status,message,code)=>Object.assign(Error(message),{status,...(code?{code}:{})});
@@ -18,6 +19,12 @@ export const PROBLEM_REASONS={
  code:{az:'Təsdiq kodu tələb edir',en:'Verification code required',fields:['code']},
  other:{az:'Digər',en:'Other',fields:['password','email']}
 };
+// "Hesaba giriş yoxdur": a UI choice only. The DB keeps its reason list (CHECK) — stored as reason 'other'
+// with this fixed note, and shown with its own label everywhere (panel, customer mail, Sifarişlərim).
+export const NO_ACCESS_NOTE='Hesaba giriş yoxdur';
+export const NO_ACCESS={az:'Hesaba giriş yoxdur',en:'No access to the account',fields:['password','email']};
+export const isNoAccess=(reason,note)=>reason==='other'&&String(note||'').trim()===NO_ACCESS_NOTE;
+export const reasonLabels=(reason,note)=>isNoAccess(reason,note)?{az:NO_ACCESS.az,en:NO_ACCESS.en}:{az:PROBLEM_REASONS[reason]?.az||'',en:PROBLEM_REASONS[reason]?.en||''};
 // Customer notice text (Azerbaijani). resetLink: owner's per-product "Şifrə sıfırlama linki".
 export function problemNotice(reason,{orderCode,product,resetLink,note}={}){
  const head='⚠️ Sifariş №'+(orderCode||'')+': '+(product||'Sifariş');
@@ -25,6 +32,7 @@ export function problemNotice(reason,{orderCode,product,resetLink,note}={}){
  if(reason==='password')return head+' hesabınızın şifrəsi yanlışdır. Sifarişiniz ləğv olunmayıb — sizin təsdiqiniz gözlənilir.\nNecə düzəltmək olar:\n1) '+(resetLink?'Bu linkə daxil olun: '+resetLink:"Xidmətin saytında 'Şifrəni unutdum' bölməsinə daxil olun")+'\n2) E-poçt ünvanınızı yazın — e-poçtunuza şifrə sıfırlama məktubu gələcək.\n3) Məktubdakı linklə yeni şifrə təyin edin.\n4) MirPanel → Sifarişlərim bölməsinə daxil olun və həmin sifarişdə yeni şifrənizi qeyd edin.\nYeni şifrəni qeyd edən kimi sifarişiniz təhvil veriləcək.';
  if(reason==='email')return head+' üçün yazdığınız e-poçt ünvanı yanlışdır.'+tail+'\nMirPanel → Sifarişlərim bölməsində həmin sifarişdə düzgün e-poçt ünvanını qeyd edin. Qeyd edən kimi sifarişiniz təhvil veriləcək.';
  if(reason==='active')return head+' — hesabınızda Premium hələ aktivdir.'+tail+'\nPremium-un bitmə tarixindən sonra MirPanel → Sifarişlərim bölməsində həmin sifarişi yenidən təsdiq edin.';
+ if(isNoAccess(reason,note))return head+' — hesabınıza daxil olmaq mümkün olmadı (Hesaba giriş yoxdur).'+tail+'\nMirPanel → Sifarişlərim bölməsində həmin sifarişdə hesabın düzgün e-poçt ünvanını və şifrəsini qeyd edin.';
  if(reason==='code')return head+' — hesaba giriş təsdiq kodu tələb edir.'+tail+'\nZəhmət olmasa təsdiq kodunu canlı dəstəkdə bizə göndərin və ya Sifarişlərim bölməsində həmin sifarişdə qeyd edin.';
  return head+' üçün əlavə məlumat lazımdır.'+tail+(note?'\n'+note:'')+'\nMirPanel → Sifarişlərim bölməsində həmin sifarişdə yeni məlumatı qeyd edin.';
 }
@@ -168,7 +176,7 @@ const PERSONAL_SCHEMA=`create table if not exists ${S}team_personal_replies(
 create index if not exists team_personal_replies_account on ${S}team_personal_replies(account_id,created_at);
 revoke all on ${S}team_personal_replies from public;`;
 export const PERSONAL_MAX=50;
-export function createTeamV2(getPool,{security=null,encode=encodeAvatar}={}){
+export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=null}={}){
  let readyPromise=null;
  const ready=async()=>{const pool=await getPool();if(!readyPromise)readyPromise=(async()=>{
   await ensureSchema(pool,'team-panels-v2',schema);
@@ -181,6 +189,8 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar}={}){
  const audit=(q,actor,action,target,detail={})=>q.query(`insert into ${S}team_audit_log(actor_id,actor_login,actor_role,action,target,detail) values($1,$2,$3,$4,$5,$6)`,[actor.id||null,actor.login,actor.role,action,target||null,JSON.stringify(detail)]);
  const api={
   ready,
+  // "Komanda çatı" (own tables, own schema step).
+  chat:chat||createTeamChat(getPool),
   async profile(account){const pool=await ready();const r=(await pool.query(`select first_name,last_name,avatar_version,avatar is not null has_avatar,lang from ${S}team_profiles where account_id=$1`,[account.id])).rows[0];return publicProfile(r,account.login);},
   async saveProfile(account,b){
    const first=personName(b?.firstName,'Ad'),last=personName(b?.lastName,'Soyad');const pool=await ready();
@@ -248,24 +258,24 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar}={}){
 
   // "Problem bildir": the order is NOT cancelled and no money moves. Only a new info-request row is written.
   async report(actor,order,b){
-   const reason=b?.reason;if(!PROBLEM_REASONS[reason])throw fail(400,'Səbəb seçin.');
-   const note=reason==='other'?text(b?.note,500,'Qeyd'):(b?.note?String(b.note).trim().slice(0,500)||null:null);
+   const noAccess=b?.reason==='no_access',reason=noAccess?'other':b?.reason;if(!PROBLEM_REASONS[reason])throw fail(400,'Səbəb seçin.');
+   const note=noAccess?NO_ACCESS_NOTE:reason==='other'?text(b?.note,500,'Qeyd'):(b?.note?String(b.note).trim().slice(0,500)||null:null);
    const pool=await ready(),c=await pool.connect();
    const product=String(order.product_title||order.productTitle||'').trim()||null,orderCode=order.order_code||order.orderCode||'';
    try{
     await c.query('begin');
     await c.query('select pg_advisory_xact_lock(hashtextextended($1,927101))',[String(order.id)]);
-    const open=(await c.query(`select id,reason,status from ${S}order_info_requests where order_id=$1 and status<>'resolved'`,[order.id])).rows[0];
+    const open=(await c.query(`select id,reason,note,status from ${S}order_info_requests where order_id=$1 and status<>'resolved'`,[order.id])).rows[0];
     // Same reason still waiting for the customer: no second notice (repeat click, double submit).
-    if(open&&open.status==='waiting_customer'&&open.reason===reason){await c.query('commit');return {id:open.id,orderId:order.id,userId:null,status:'waiting_customer',statusLabel:INFO_STATUS.waiting_customer,reason,duplicate:true};}
+    if(open&&open.status==='waiting_customer'&&open.reason===reason&&(reason!=='other'||isNoAccess(open.reason,open.note)===noAccess)){await c.query('commit');return {id:open.id,orderId:order.id,userId:null,status:'waiting_customer',statusLabel:INFO_STATUS.waiting_customer,reason,duplicate:true};}
     const owner=(await c.query(`select user_id from ${S}community_order_owners where order_id=$1`,[order.id])).rows[0]?.user_id||null;
     await c.query(`update ${S}order_info_requests set status='resolved',updated_at=clock_timestamp() where order_id=$1 and status<>'resolved'`,[order.id]);
     const id=crypto.randomUUID();
     await c.query(`insert into ${S}order_info_requests(id,order_id,user_id,reason,note,requested_by,requested_role) values($1,$2,$3,$4,$5,$6,$7)`,[id,order.id,owner,reason,note,actor.login,actor.role]);
     const resetLink=reason==='password'?await api.resetLinkFor(product,c):null;
-    await audit(c,actor,'order.problem',order.id,{reason,reasonLabel:PROBLEM_REASONS[reason].az,orderCode:orderCode||null,customerLinked:!!owner});
+    await audit(c,actor,'order.problem',order.id,{reason,reasonLabel:reasonLabels(reason,note).az,orderCode:orderCode||null,customerLinked:!!owner});
     await c.query('commit');
-    return {id,orderId:order.id,userId:owner,status:'waiting_customer',statusLabel:INFO_STATUS.waiting_customer,reason,notice:problemNotice(reason,{orderCode,product,resetLink,note}),link:orderLink(orderCode)};
+    return {id,orderId:order.id,userId:owner,status:'waiting_customer',statusLabel:INFO_STATUS.waiting_customer,reason,reasonLabel:reasonLabels(reason,note).az,notice:problemNotice(reason,{orderCode,product,resetLink,note}),link:orderLink(orderCode)};
    }catch(e){await c.query('rollback').catch(()=>{});throw e;}finally{c.release();}
   },
   // Who completed / reported an order: newest team_audit_log entry per order. Owner actions show as "Admin".
@@ -302,13 +312,13 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar}={}){
    const ids=(orderIds||[]).filter(x=>UUID.test(x));if(!ids.length)return {};const pool=await ready();
    const {rows}=await pool.query(`select id,order_id,reason,note,status,requested_by,requested_role,update_cipher,updated_fields,created_at,updated_at from ${S}order_info_requests where order_id=any($1::uuid[]) and status<>'resolved'`,[ids]);
    const out={};for(const r of rows){let values=null;if(reveal&&r.update_cipher&&security){try{values=JSON.parse(security.decryptSecret(r.update_cipher));}catch{values=null;}}
-    out[r.order_id]={id:r.id,status:r.status,statusLabel:INFO_STATUS[r.status],reason:r.reason,reasonLabel:{az:PROBLEM_REASONS[r.reason].az,en:PROBLEM_REASONS[r.reason].en},note:r.note,requestedBy:r.requested_by,customerUpdated:r.status==='customer_updated',updatedFields:r.updated_fields,...(values?{values}:{}),createdAt:r.created_at,updatedAt:r.updated_at};}
+    out[r.order_id]={id:r.id,status:r.status,statusLabel:INFO_STATUS[r.status],reason:r.reason,reasonLabel:reasonLabels(r.reason,r.note),note:r.note,requestedBy:r.requested_by,customerUpdated:r.status==='customer_updated',updatedFields:r.updated_fields,...(values?{values}:{}),createdAt:r.created_at,updatedAt:r.updated_at};}
    return out;
   },
   // Customer side: own open requests, and sending the new details (encrypted, replaces the old values on delivery).
   async customerRequests(userId){if(!userId)return [];const pool=await ready();
    const {rows}=await pool.query(`select r.id,r.order_id,r.reason,r.note,r.status,o.order_code,o.product_title,(select l.url from ${S}product_reset_links l where position(lower(l.product_match) in lower(coalesce(o.product_title,'')))>0 order by char_length(l.product_match) desc limit 1) reset_link from ${S}order_info_requests r join public.payment_orders o on o.id=r.order_id where r.user_id=$1 and r.status<>'resolved' order by r.updated_at desc limit 20`,[userId]);
-   return rows.map(r=>({id:r.id,orderId:r.order_id,orderCode:r.order_code,status:r.status,statusLabel:INFO_STATUS[r.status].az,reason:r.reason,reasonLabel:PROBLEM_REASONS[r.reason].az,message:problemNotice(r.reason,{orderCode:r.order_code,product:r.product_title,resetLink:r.reset_link,note:r.note}),fields:PROBLEM_REASONS[r.reason].fields}));},
+   return rows.map(r=>({id:r.id,orderId:r.order_id,orderCode:r.order_code,status:r.status,statusLabel:INFO_STATUS[r.status].az,reason:r.reason,reasonLabel:reasonLabels(r.reason,r.note).az,reasonLabels:reasonLabels(r.reason,r.note),message:problemNotice(r.reason,{orderCode:r.order_code,product:r.product_title,resetLink:r.reset_link,note:r.note}),fields:isNoAccess(r.reason,r.note)?NO_ACCESS.fields:PROBLEM_REASONS[r.reason].fields}));},
   async customerUpdate(userId,orderId,b){
    if(!userId)throw fail(401,'Hesabınıza daxil olun.');if(!UUID.test(orderId||''))throw fail(404,'Sifariş tapılmadı.');if(!security)throw fail(503,'Məlumat hazırda qəbul edilmir.');
    const pool=await ready(),c=await pool.connect();
