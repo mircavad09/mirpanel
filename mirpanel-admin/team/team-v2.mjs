@@ -28,6 +28,17 @@ export function problemNotice(reason,{orderCode,product,resetLink,note}={}){
  if(reason==='code')return head+' — hesaba giriş təsdiq kodu tələb edir.'+tail+'\nZəhmət olmasa təsdiq kodunu canlı dəstəkdə bizə göndərin və ya Sifarişlərim bölməsində həmin sifarişdə qeyd edin.';
  return head+' üçün əlavə məlumat lazımdır.'+tail+(note?'\n'+note:'')+'\nMirPanel → Sifarişlərim bölməsində həmin sifarişdə yeni məlumatı qeyd edin.';
 }
+// Customer e-mail for "Problem bildir" (sent through the order mail transport, Resend).
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+export function problemMailMessage({orderCode,product,reason,notice,link}){
+ const subject='Sifariş №'+orderCode+': əlavə məlumat lazımdır';
+ const textBody=notice+'\n\nSəbəb: '+reason+'\nSifarişə keçid: '+link+'\n\nSifarişiniz ləğv olunmayıb.\nMirPanel';
+ const htmlBody='<!doctype html><html lang="az"><body style="margin:0;background:#f4f5f7;font-family:Arial,sans-serif;color:#1f2328"><div style="max-width:560px;margin:0 auto;padding:24px"><div style="background:#fff;border-radius:14px;padding:24px;border:1px solid #e5e7eb">'
+  +'<h1 style="font-size:20px;margin:0 0 12px">Sifariş №'+esc(orderCode)+'</h1><p style="margin:0 0 8px"><b>Məhsul:</b> '+esc(product)+'</p><p style="margin:0 0 16px"><b>Səbəb:</b> '+esc(reason)+'</p>'
+  +'<p style="white-space:pre-line;margin:0 0 20px">'+esc(notice)+'</p><a href="'+esc(link)+'" style="display:inline-block;background:#ffd84d;color:#111;text-decoration:none;font-weight:bold;padding:12px 18px;border-radius:10px">Sifarişə keç</a>'
+  +'<p style="color:#6b7280;font-size:12px;margin:20px 0 0">Sifarişiniz ləğv olunmayıb. MirPanel</p></div></div></body></html>';
+ return {subject,textBody,htmlBody};
+}
 export const orderLink=code=>'/sifarislerim?order='+encodeURIComponent(code||'');
 // One set of status names for customer, seller, staff and owner.
 export const INFO_STATUS={waiting_customer:{az:'Məlumat gözlənilir',en:'Waiting for customer'},customer_updated:{az:'Təsdiq gözlənilir',en:'Waiting for confirmation'},resolved:{az:'Həll edildi',en:'Resolved'}};
@@ -257,6 +268,23 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar}={}){
     return {id,orderId:order.id,userId:owner,status:'waiting_customer',statusLabel:INFO_STATUS.waiting_customer,reason,notice:problemNotice(reason,{orderCode,product,resetLink,note}),link:orderLink(orderCode)};
    }catch(e){await c.query('rollback').catch(()=>{});throw e;}finally{c.release();}
   },
+  // Who completed / reported an order: newest team_audit_log entry per order. Owner actions show as "Admin".
+  async orderActors(orderIds){
+   const ids=(orderIds||[]).filter(x=>UUID.test(x));if(!ids.length)return {};const pool=await ready();
+   const {rows}=await pool.query(`select distinct on (l.target,l.action) l.target,l.action,l.actor_role,l.actor_login,nullif(trim(concat_ws(' ',p.first_name,p.last_name)),'') name,l.created_at
+    from ${S}team_audit_log l left join ${S}team_profiles p on p.account_id=l.actor_id where l.target=any($1::text[]) and l.action in ('order.delivery','order.problem') order by l.target,l.action,l.created_at desc`,[ids]);
+   const out={};for(const r of rows){const who=r.actor_role==='owner'?'Admin':(r.name||r.actor_login);(out[r.target]??={})[r.action==='order.delivery'?'completedBy':'reportedBy']=who;}
+   // Delivered with no team audit entry: the owner delivered it (owner actions are not routed through the team audit).
+   if((await pool.query("select to_regclass('mirpanel_community.customer_order_deliveries') is not null ok")).rows[0].ok){
+    const {rows:delivered}=await pool.query('select distinct order_id::text id from mirpanel_community.customer_order_deliveries where order_id=any($1::uuid[])',[ids]);
+    for(const d of delivered)(out[d.id]??={}).completedBy??='Admin';
+   }
+   return out;
+  },
+  // Owner panel notice: problem reports newer than the given audit id (who, which order, which reason).
+  async problemFeed(after=0){const pool=await ready();const n=Number.isSafeInteger(Number(after))?Number(after):0;
+   const {rows}=await pool.query(`select l.id::text id,l.actor_role,l.actor_login,nullif(trim(concat_ws(' ',p.first_name,p.last_name)),'') name,l.detail->>'orderCode' order_code,l.detail->>'reasonLabel' reason,l.created_at from ${S}team_audit_log l left join ${S}team_profiles p on p.account_id=l.actor_id where l.action='order.problem' and l.id>$1 order by l.id desc limit 20`,[n]);
+   return rows.map(r=>({id:r.id,by:r.actor_role==='owner'?'Admin':(r.name||r.actor_login),orderCode:r.order_code,reason:r.reason,at:r.created_at}));},
   // Owner settings: password-reset link per product ("spotify" matches every product whose title contains it).
   async resetLinkFor(product,q=null){const pool=q||await ready();const title=String(product||'').toLowerCase();if(!title)return null;
    const {rows}=await pool.query(`select url from ${S}product_reset_links where position(lower(product_match) in $1)>0 order by char_length(product_match) desc limit 1`,[title]);return rows[0]?.url||null;},

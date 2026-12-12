@@ -1,7 +1,7 @@
 import {orderChatCard} from './order-chat-cards.js?v=admin-timeline-1';
 import {openSupportOrders} from './support-orders.js?v=admin-support-mobile-1';
 import {supportLiveFeed} from './support-live-client.js?v=support-admin-20261128';
-import {supportComposer,supportMessage,supportPendingMessage} from './support-chat-ui.js?v=chat-v5-1';
+import {supportComposer,supportMessage,supportPendingMessage} from './support-chat-ui.js?v=chat-v6-1';
 import {supportOutbox} from './support-outbox.js?v=support-outbox-20261201';
 import {createSupportNotifier} from './support-notifications.js?v=support-admin-20261128';
 import {supportListTime} from './support-list-time.js?v=list-time-1';
@@ -23,7 +23,7 @@ function listAvatar(url){
 const states={new:'Yeni',waiting:'Cavab gözləyir',in_progress:'İcrada',closed:'Bağlanmış'};
 export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilter='all',onOrders}={}){
  if(root.dataset.supportDesk)return;root.dataset.supportDesk='true';root.classList.add('private-support-desk');if(admin)root.classList.add('ps-admin-desk');
- if(!document.querySelector('link[data-private-support]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=support-v5-1';css.dataset.privateSupport='';document.head.append(css);}
+ if(!document.querySelector('link[data-private-support]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=support-v6-1';css.dataset.privateSupport='';document.head.append(css);}
  const status=el('p','','ps-status'),head=el('header'),filters=el('nav',null,'ps-filters'),layout=el('div',null,'ps-layout'),queue=el('section',null,'ps-queue'),detail=el('section',null,'ps-detail'),settings=el('details'),cfgSummary=el('summary','Bot cavablarını redaktə et');head.append(el('h2','Canlı dəstək'));const searchBox=el('div',null,'ps-search'),searchInput=el('input');searchInput.type='search';searchInput.maxLength=80;searchInput.placeholder=tr('support.search','Ad, e-poçt və ya sifariş nömrəsi');searchInput.setAttribute('aria-label',searchInput.placeholder);searchInput.autocomplete='off';searchBox.append(searchInput);root.replaceChildren(head,status,searchBox,filters,layout);layout.append(queue,detail);settings.append(cfgSummary);if(admin&&!window.MirpanelTeam)root.append(settings); // bot answers: owner only
  const say=(e,prefix='')=>{if(!aborted(e))status.textContent=prefix+(e?.message??e);};status.setAttribute('role','status');detail.setAttribute('aria-label','Şəxsi yazışma');
  const extraStates=new Map(),chatPositions=new Map();let composer;

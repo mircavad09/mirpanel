@@ -1,6 +1,6 @@
 import {messageEmoji} from './support-emoji-art.js?v=composer-20261127';
 import {mountSupportEmoji} from './support-emoji.js?v=emoji-14';
-if(!document.querySelector('link[data-support-chat-v3]')){const v3=document.createElement('link');v3.rel='stylesheet';v3.href='/community-assets/support-chat-next.css?v=chat-v5-1';v3.dataset.supportChatV3='';document.head.append(v3);}
+if(!document.querySelector('link[data-support-chat-v3]')){const v3=document.createElement('link');v3.rel='stylesheet';v3.href='/community-assets/support-chat-next.css?v=chat-v6-1';v3.dataset.supportChatV3='';document.head.append(v3);}
 if(!document.querySelector('link[data-support-messenger]')){const css=document.createElement('link');css.rel='stylesheet';css.href='/community-assets/support-messenger.css?v=messenger-20261128';css.dataset.supportMessenger='';document.head.append(css);}
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const ICONS={emoji:'M8.5 14.5s1.3 1.8 3.5 1.8 3.5-1.8 3.5-1.8M9 9.5h.01M15 9.5h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',attach:'m21 11.5-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9',bolt:'M13 2 4.5 13.5H12L11 22l8.5-11.5H12z',send:'M12 19V5m-6 6 6-6 6 6',reply:'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',close:'M6 6l12 12M18 6 6 18'};
@@ -85,14 +85,30 @@ function imagePreview(att,download){
  b.onclick=()=>void imageUrl(att,download).then(url=>openLightbox(url,att.name)).catch(()=>{});
  return b;
 }
+// Copy the picture itself: PNG through a canvas, then the async clipboard. No clipboard → long-press hint.
+export const COPY_TEXT={ok:'Şəkil kopyalandı',hint:'Şəkli saxlamaq üçün barmağınızı basıb saxlayın',fail:'Kopyalama alınmadı'};
+const copyText=k=>tr('chat.image'+k[0].toUpperCase()+k.slice(1),COPY_TEXT[k]);
+export async function copyImage(getUrl){
+ if(!navigator.clipboard?.write||typeof ClipboardItem!=='function')return {ok:false,text:copyText('hint')};
+ try{
+  // The blob is built inside the ClipboardItem promise so Safari keeps the user gesture.
+  const png=(async()=>{const url=await getUrl();const img=new Image();img.src=url;await img.decode();const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;c.getContext('2d').drawImage(img,0,0);return await new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(Error('png')),'image/png'));})();
+  await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);return {ok:true,text:copyText('ok')};
+ }catch{return {ok:false,text:copyText('fail')};}
+}
 export function openLightbox(url,name){
  document.querySelector('.sc-lightbox')?.remove();
  const box=el('div',null,'sc-lightbox'),img=el('img'),cap=el('div',name,'sc-lightbox-name'),close=el('button','✕','sc-lightbox-close');
  box.setAttribute('role','dialog');box.setAttribute('aria-modal','true');box.setAttribute('aria-label',name);box.dataset.teamNoTranslate='';
- img.src=url;img.alt=name;close.type='button';close.setAttribute('aria-label',tr('chat.imageClose','Bağla'));box.append(img,cap,close);
+ img.src=url;img.alt=name;close.type='button';close.setAttribute('aria-label',tr('chat.imageClose','Bağla'));
+ // Top bar: Kopyala / Yüklə, and a status line. The img stays a real element (right-click "Copy image", long-press menu).
+ const bar=el('div',null,'sc-lightbox-bar'),copyBtn=el('button',tr('chat.imageCopy','Kopyala'),'sc-lightbox-copy'),save=el('a',tr('chat.imageDownload','Yüklə'),'sc-lightbox-download'),state=el('div','','sc-lightbox-state');
+ copyBtn.type='button';save.href=url;save.download=name||'sekil.png';state.setAttribute('role','status');bar.append(copyBtn,save);
+ const doCopy=async()=>{const r=await copyImage(async()=>url);state.textContent=r.text;};copyBtn.onclick=e=>{e.stopPropagation();void doCopy();};
+ box.append(bar,img,cap,state,close);
  const html=document.documentElement,prev=html.style.overflow;html.style.overflow='hidden';document.body.classList.add('sc-lightbox-open');
  const done=()=>{box.remove();html.style.overflow=prev;document.body.classList.remove('sc-lightbox-open');document.removeEventListener('keydown',key,true);};
- const key=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();done();}};
+ const key=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();done();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='c'&&!String(getSelection()||'')){e.preventDefault();void doCopy();}};
  close.onclick=done;box.onclick=e=>{if(e.target===box)done();};document.addEventListener('keydown',key,true);
  document.body.append(box);close.focus({preventScroll:true});return box;
 }
@@ -111,7 +127,7 @@ export function supportMessage(m,{className,reply,download,jump,own=false,groupe
  if(m.attachment&&IMAGE_MIME.has(m.attachment.mime))bubble.append(imagePreview(m.attachment,download));
  else if(m.attachment){const a=el('button','📎 '+m.attachment.name,'sc-file');a.type='button';a.onclick=async()=>{a.disabled=true;try{const f=await download(m.attachment.id),bytes=Uint8Array.from(atob(f.base64),c=>c.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:f.mime})),link=el('a');link.href=url;link.download=f.name;link.rel='noopener';link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}catch(e){a.textContent='Yenidən aç: '+m.attachment.name;a.title=e.message;}finally{a.disabled=false;}};bubble.append(a);}
  const meta=el('small',null,'sc-meta');if(own&&!m.pending&&(m.sender==='customer'||m.sender==='staff')){const receipt=el('span',null,'sc-receipt'+(m.read?' is-read':''));receipt.setAttribute('aria-label',m.read?'Oxundu':'Göndərildi');receipt.title=m.read?'Oxundu':'Göndərildi';receipt.append(vector('m2 12 4 4L16 5m-5 10 2 2L23 6'));meta.append(receipt);}if(m.created_at)meta.append(el('time',new Date(m.created_at).toLocaleTimeString('az-AZ',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit'})));if(m.pending)meta.append(el('span','Göndərilir…','sc-pending'));bubble.append(meta);row.append(bubble);
- const actions=el('div',null,'sc-message-actions'),copy=el('button',null,'sc-copy');copy.type='button';copy.setAttribute('aria-label','Mesajı kopyala');copy.title='Mesajı kopyala';copy.append(vector('M8 8h12v13H8zM16 8V3H3v13h5'));for(const [id,s] of copyStates)if(s.until<Date.now())copyStates.delete(id);const feedback=el('span',copyStates.get(m.id)?.text||'','sc-copy-state');feedback.setAttribute('role','status');const showCopy=text=>{copyStates.set(m.id,{text,until:Date.now()+1800});if(copyStates.size>100)copyStates.delete(copyStates.keys().next().value);feedback.textContent=text;for(const node of document.querySelectorAll('[data-message-id]'))if(node.dataset.messageId===m.id)node.querySelector('.sc-copy-state')?.replaceChildren(document.createTextNode(text));setTimeout(()=>{if((copyStates.get(m.id)?.until||0)<=Date.now()){copyStates.delete(m.id);for(const node of document.querySelectorAll('[data-message-id]'))if(node.dataset.messageId===m.id)node.querySelector('.sc-copy-state')?.replaceChildren();}},1850);};copy.onclick=async()=>{try{await navigator.clipboard.writeText(m.attachment&&(!m.body||m.body==='Fayl')?m.attachment.name:m.body||'');showCopy('Kopyalandı');}catch{showCopy('Kopyalama alınmadı');}};actions.append(copy);
+ const actions=el('div',null,'sc-message-actions'),copy=el('button',null,'sc-copy');copy.type='button';copy.setAttribute('aria-label','Mesajı kopyala');copy.title='Mesajı kopyala';copy.append(vector('M8 8h12v13H8zM16 8V3H3v13h5'));for(const [id,s] of copyStates)if(s.until<Date.now())copyStates.delete(id);const feedback=el('span',copyStates.get(m.id)?.text||'','sc-copy-state');feedback.setAttribute('role','status');const showCopy=text=>{copyStates.set(m.id,{text,until:Date.now()+1800});if(copyStates.size>100)copyStates.delete(copyStates.keys().next().value);feedback.textContent=text;for(const node of document.querySelectorAll('[data-message-id]'))if(node.dataset.messageId===m.id)node.querySelector('.sc-copy-state')?.replaceChildren(document.createTextNode(text));setTimeout(()=>{if((copyStates.get(m.id)?.until||0)<=Date.now()){copyStates.delete(m.id);for(const node of document.querySelectorAll('[data-message-id]'))if(node.dataset.messageId===m.id)node.querySelector('.sc-copy-state')?.replaceChildren();}},1850);};copy.onclick=async()=>{if(m.attachment&&IMAGE_MIME.has(m.attachment.mime)){const r=await copyImage(()=>imageUrl(m.attachment,download));showCopy(r.text);return;}try{await navigator.clipboard.writeText(m.attachment&&(!m.body||m.body==='Fayl')?m.attachment.name:m.body||'');showCopy('Kopyalandı');}catch{showCopy('Kopyalama alınmadı');}};actions.append(copy);
  if(m.id!=='welcome'){const b=el('button',null,'sc-reply');b.innerHTML=icon('reply');b.title=tr('chat.reply','Cavab ver');b.type='button';b.setAttribute('aria-label','Mesaja cavab ver');b.onclick=()=>reply(m);actions.append(b);}row.append(actions,feedback);return row;
 }
 export function supportPendingMessage(p,sender,className,retry){

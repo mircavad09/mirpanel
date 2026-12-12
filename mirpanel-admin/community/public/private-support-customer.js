@@ -1,5 +1,5 @@
 import {supportLiveFeed} from './support-live-client.js?v=customer-chat-20261206';
-import {supportComposer,supportMessage,supportPendingMessage} from './support-chat-ui.js?v=chat-v5-1';
+import {supportComposer,supportMessage,supportPendingMessage} from './support-chat-ui.js?v=chat-v6-1';
 import {supportOutbox} from './support-outbox.js?v=customer-chat-20261206';
 import {customerNotifications} from './support-customer-notify.js?v=order-chat-1';
 import {orderChatCard,orderChatFeed} from './order-chat-cards.js?v=order-reply-1';
@@ -13,7 +13,7 @@ let quickQuestions=[];const quickLoad=fetch('/api/payments/support/quick-questio
 // The server records only signed-in customers and writes at most every 20 s; nothing is shown to other customers.
 let presenceTimer=0;
 export function supportPresenceHeartbeat(){
- if(presenceTimer)return;const ping=()=>{if(document.visibilityState!=='visible')return;fetch('/api/community/support/ping',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:'{}',keepalive:true}).catch(()=>{});};
+ if(presenceTimer||window.__mirpanelPresence)return;const ping=()=>{if(document.visibilityState!=='visible')return;fetch('/api/community/support/ping',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:'{}',keepalive:true}).catch(()=>{});};
  ping();presenceTimer=setInterval(ping,30000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')ping();});
 }
 export function mountPrivateSupport(host){
@@ -107,18 +107,24 @@ export function mountPrivateSupport(host){
   history.hidden=!(data.threads?.length>1);history.replaceChildren();for(const t of data.threads||[]){const o=el('option',new Date(t.createdAt).toLocaleDateString('az-AZ')+' · '+(t.status==='closed'?'Bağlanmış':'Açıq müraciət'));o.value=t.id;o.selected=t.id===data.thread?.id;history.append(o);}
   if(visible){if(atBottom){area.scrollTop=area.scrollHeight;fresh.hidden=true;}else area.scrollTop=top;placed=true;}
  }
+ const SUPPORT_IDLE_MS=30*60*1000;setInterval(()=>{try{paintHeader();}catch{}},60000);
  // Header: the team member who answers (photo + name + Onlayn/Oflayn with working hours); otherwise the bot.
  function paintHeader(){
   const title=panel.querySelector('#aiSupportTitle'),live=panel.querySelector('#supportLiveState'),heading=panel.querySelector('.support-heading');if(!title||!live)return;
-  const op=data.thread?.status!=='closed'&&data.thread?.mode==='agent'?data.thread.operator:null;let avatar=heading?.querySelector('.support-operator-photo');
+  // The team member is shown only while the conversation is live: not closed ("Bitir") and a message from either side in the last 30 min.
+  const lastAt=Math.max(0,...[...messages.values()].map(m=>Date.parse(m.created_at)||0));
+  const live30=lastAt>0&&Date.now()-lastAt<SUPPORT_IDLE_MS;
+  const op=data.thread?.status!=='closed'&&data.thread?.mode==='agent'&&live30?data.thread.operator:null;let avatar=heading?.querySelector('.support-operator-photo');
+  let logo=heading?.querySelector('.support-bot-logo');
+  if(op)logo?.remove();else if(heading&&!logo){logo=el('img',null,'support-bot-logo');logo.src='/assets/logo.png';logo.alt='';heading.prepend(logo);}
   title.textContent=op?.name||'MirPanel köməkçisi';live.replaceChildren();live.classList.toggle('is-operator',!!op);
   if(op){
    if(!avatar){avatar=el('span',null,'support-operator-photo');heading.prepend(avatar);}
    const initials=op.name.split(/\s+/).filter(Boolean).map(x=>x[0]).slice(0,2).join('').toUpperCase(),url=/^\/api\/team\/avatar\/(?:[a-f0-9-]{36}|owner)\?v=\d+$/i.test(op.avatarUrl||'')?op.avatarUrl:null;
    if(avatar.dataset.src!==String(url||initials)){avatar.dataset.src=String(url||initials);avatar.replaceChildren();if(url){const img=el('img');img.alt='';img.src=url;img.onerror=()=>{img.remove();avatar.prepend(document.createTextNode(initials));};avatar.append(img);}else avatar.append(document.createTextNode(initials));avatar.append(el('i',null,'support-operator-dot'));}
    avatar.classList.toggle('is-online',!!op.online);
-   live.append(el('span',op.online?'Onlayn':'Oflayn',op.online?'support-online':'support-offline'),document.createTextNode(' '),el('span','('+(op.hours||'10:00–00:00')+')','support-hours'));
-  }else{avatar?.remove();live.textContent=data.thread?.status==='closed'?'Yazışma bağlanıb':data.thread?.mode==='agent'?'Əməkdaş qoşuldu':data.thread?.mode==='waiting'?'Operatora yönləndirilir':'Avtomatik köməkçi';}
+   avatar.classList.add('is-online');live.append(el('span','Onlayn','support-online'));
+  }else{avatar?.remove();live.textContent=data.thread?.mode==='waiting'&&data.thread?.status!=='closed'?'Operatora yönləndirilir':'Dərhal cavab verir';}
  }
  function absorb(d,replace=false){if(d.thread?.id&&chosenThread&&d.thread.id!==chosenThread)return;if(!scroll()&&(d.messages||[]).some(m=>!messages.has(m.id)&&m.sender!=='customer'))fresh.hidden=false;if(d.thread?.id!==data.thread?.id)messages.clear();if(replace)messages.clear();
   const latest=rows=>rows.reduce((n,m)=>BigInt(m.seq||0)>n?BigInt(m.seq||0):n,0n),same=d.thread?.id===data.thread?.id;
