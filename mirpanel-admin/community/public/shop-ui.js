@@ -165,6 +165,8 @@ const checkoutMoney=c=>money(c).replace('.',',');
 function checkoutIcon(path){const span=el('span',null,'checkout-icon');span.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';return span;}
 const cardIcon=()=>checkoutIcon('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18m-14 5h4"/>'),walletIcon=()=>checkoutIcon('<path d="M20 8V6a2 2 0 0 0-2-2H6a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h12a2 2 0 0 0 2-2v-2M3 8h15"/><rect x="13" y="9" width="9" height="7" rx="2"/>');
 async function payment(reveal=false,preview=null){
+ // A fresh price check: the e-mail state comes from the server again.
+ emailBlocked=false;
  const turn=++basketEpoch;
  const active=()=>!closed&&turn===basketEpoch;
  paymentReady=false;
@@ -230,7 +232,7 @@ async function payment(reveal=false,preview=null){
   if(q.balanceCents===null&&!q.balanceUnavailable){await checkoutLogin();return;}
   const quoteKey=consentKey(items,q);
   if(consentQuote!==quoteKey){consentAccepted=missingAttempt?.consent===quoteKey;consentQuote=quoteKey;}
-  paymentReady=true;
+  paymentReady=true;quoteAutoRetries=0;clearTimeout(quoteRetryTimer);
   renderPayment(q,items);
   if(missingAttempt){missingAttempt=null;const note=el('p','Ödəniş uğursuz oldu. Seçdiyiniz üsulla yenidən ödəyə bilərsiniz.','checkout-return-note');note.setAttribute('role','status');app.querySelector('.checkout-final-submit')?.before(note);}
  }catch(e){
@@ -241,7 +243,8 @@ async function payment(reveal=false,preview=null){
 // 3 s, at most 5 times, then offer "Yenidən yoxla". The page and the cart are not reloaded.
 // /quote 503: quietly ask again every 2 s, at most 5 times (same pattern as the balance retry).
 async function quoteAfter503(items,active,{tries=5,delay=2000}={}){let last;for(let i=0;i<tries;i++){await new Promise(r=>setTimeout(r,delay));if(!active())return null;try{return await api('/quote',{items,...tokenPayload(items)});}catch(e){last=e;if(e.status!==503)throw e;}}throw last;}
-let balanceRetry=null,quoteRetryTimer=null;
+let balanceRetry=null,quoteRetryTimer=null,quoteAutoRetries=0;
+const QUOTE_AUTO_RETRIES=6;
 function balanceChecking(q){return balanceRetry?.q===q&&!balanceRetry.done;}
 function scheduleBalanceRetry(q,items){
  if(balanceRetry?.q===q)return;
@@ -301,8 +304,10 @@ function renderPayment(q,items,{pending=false,failure=false,transient=false,reve
  const short=confirmed&&balanceKnown?Math.max(0,q.totalCents-q.balanceCents):0;
  if(failure){
   // A failed price/stock check is not a payment: no "Kartdan pul tutulmayıb" here. Retry by itself every 5 s.
-  walletStatus.classList.add('checkout-retry');walletStatus.append(el('span',transient?'Bağlantı problemi, yenidən cəhd edilir…':'Ödəniş məlumatları alınmadı.',transient?'checkout-quote-retrying':null),button('Yenidən cəhd et',()=>void payment(true,q)));
-  clearTimeout(quoteRetryTimer);if(transient)quoteRetryTimer=setTimeout(()=>{if(!closed&&walletStatus.isConnected)void payment(true,q);},5000);
+  walletStatus.classList.add('checkout-retry');// At most QUOTE_AUTO_RETRIES automatic attempts (one every 5 s), then only the button: no endless load during an outage.
+  const auto=transient&&quoteAutoRetries<QUOTE_AUTO_RETRIES;
+  walletStatus.append(el('span',auto?'Bağlantı problemi, yenidən cəhd edilir…':transient?'Bağlantı bərpa olunmadı. Bir az sonra yenidən cəhd edin.':'Ödəniş məlumatları alınmadı.',auto?'checkout-quote-retrying':null),button('Yenidən cəhd et',()=>{quoteAutoRetries=0;void payment(true,q);}));
+  clearTimeout(quoteRetryTimer);if(auto)quoteRetryTimer=setTimeout(()=>{if(!closed&&walletStatus.isConnected){quoteAutoRetries++;void payment(true,q);}},5000);
  }else if(confirmed&&!balanceKnown){
   walletStatus.classList.add('checkout-retry');if(balanceChecking(q))walletStatus.append(el('span','Balans yoxlanılır…'));
   else walletStatus.append(el('span','Balans yüklənmədi.'),button('Yenidən yoxla',()=>{balanceRetry=null;renderPayment(q,items);}));
@@ -338,7 +343,7 @@ function renderPayment(q,items,{pending=false,failure=false,transient=false,reve
   if(!progressNote.classList.contains('checkout-bank-status')){
    if(checking){progressNote.hidden=true;}
    else if(pending){progressNote.textContent='Məbləğ və stok yoxlanılır…';progressNote.hidden=false;}
-   else if(failure){progressNote.textContent=transient?'Bağlantı problemi, yenidən cəhd edilir…':'Məbləğ və stok təsdiqlənmədi.';progressNote.hidden=false;}
+   else if(failure){progressNote.textContent=transient?(quoteAutoRetries<QUOTE_AUTO_RETRIES?'Bağlantı problemi, yenidən cəhd edilir…':'Bağlantı bərpa olunmadı. Bir az sonra yenidən cəhd edin.'):'Məbləğ və stok təsdiqlənmədi.';progressNote.hidden=false;}
    else if(selectedMethod==='wallet'&&!balanceKnown){progressNote.textContent=balanceChecking(q)?'Balans yoxlanılır…':'Balans yüklənmədi. «Yenidən yoxla» düyməsini basın və ya başqa üsul seçin.';progressNote.hidden=false;}
    else if(confirmed&&paymentReady&&!consentAccepted){progressNote.textContent='Davam etmək üçün şərtləri qəbul edin.';progressNote.hidden=false;}
    else progressNote.hidden=true;
