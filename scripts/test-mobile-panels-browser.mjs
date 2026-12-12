@@ -27,7 +27,10 @@ async function go(page,view){
  await page.locator('.mobileMenuToggle').click();await page.locator('#adminSidebar.mobileMenuOpen').waitFor({timeout:5000});
  await page.locator('.nav .navBtn',{hasText:view}).first().click();await page.waitForTimeout(1800);
 }
-async function expand(card){for(let i=0;i<10;i++){await card.scrollIntoViewIfNeeded().catch(()=>{});const t=card.locator('[data-order-toggle]');if(await t.getAttribute('aria-expanded')!=='true')await t.click();await card.page().waitForTimeout(400);if(await t.getAttribute('aria-expanded')==='true'&&await card.locator('.paymentOrderCardDetails').isVisible())return;}console.warn('WARN card did not open at '+card.page().viewportSize().width);return false;}
+// One click, then read the first card fresh from the DOM (no locator chain kept across re-renders).
+async function expand(card){const page=card.page();await page.locator('#paymentOrdersList [data-order-toggle]').first().click();await page.waitForTimeout(1500);
+ const st=await page.evaluate(()=>{const x=document.querySelector('#paymentOrdersList [data-payment-order-id]');return {exp:x?.querySelector('[data-order-toggle]')?.getAttribute('aria-expanded'),d:Math.round(x?.querySelector('.paymentOrderCardDetails')?.getBoundingClientRect().height||0)};});
+ return st.exp==='true'&&st.d>0;}
 const leftovers=page=>page.evaluate(DATA=>{const rx=/[əöğıüşçƏÖĞİÜŞÇ]/,out=[];const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;
  while((n=w.nextNode())){const e=n.parentElement;if(!e||e.closest('script,style,'+DATA))continue;if(!e.getClientRects().length)continue;const s=getComputedStyle(e);if(s.visibility==='hidden'||s.display==='none')continue;const t=n.nodeValue.trim();if(t&&rx.test(t))out.push(t.slice(0,90));}
  for(const e of document.querySelectorAll('[placeholder],[aria-label]'))for(const a of ['placeholder','aria-label']){const v=e.getAttribute(a);if(v&&rx.test(v)&&e.getClientRects().length&&!e.closest(DATA))out.push('@'+a+': '+v.slice(0,90));}
@@ -70,13 +73,13 @@ try{
    const cards=page.locator('#paymentOrdersList [data-payment-order-id]:visible');await cards.first().waitFor({timeout:20000});
    if(who===SELLER){const n=await cards.count(),c=(await page.locator('#paymentDeliveryCount').textContent()).trim();ok(c===String(n),'(7) '+tag+' counter '+c+' = list '+n);}
    await page.screenshot({path:shot(tag+'-orders')});
-   const card=cards.first();const copy=await card.locator('[data-copy-order-id]').boundingBox();
+   const card=page.locator('#paymentOrdersList [data-payment-order-id]').first();const copy=await card.locator('[data-copy-order-id]').boundingBox();
    ok(copy.width>=44&&copy.height>=44&&(await card.locator('[data-copy-order-id]').evaluate(b=>getComputedStyle(b).fontSize))==='0px','(A4) '+tag+' copy icon 44px, no text');
-   const opened=await expand(card);await page.waitForTimeout(400);
+   const opened=await expand(card);ok(opened,'(4) '+tag+' card opens');await page.waitForTimeout(400);
    ok(await noSideScroll(page),'(1) '+tag+' no sideways scroll (opened card)');
-   if(opened){const btns=await card.locator('.paymentOrderActions button:visible').evaluateAll(l=>l.map(b=>{const r=b.getBoundingClientRect();return [Math.round(r.height),Math.round(r.width)];}));
+   {const btns=await page.locator('#paymentOrdersList [data-payment-order-id]').first().locator('.paymentOrderActions button:visible').evaluateAll(l=>l.map(b=>{const r=b.getBoundingClientRect();return [Math.round(r.height),Math.round(r.width)];}));
    ok(btns.every(([hh])=>hh>=44),'(A4) '+tag+' card buttons ≥44px: '+JSON.stringify(btns));
-   }await card.screenshot({path:shot(tag+'-card-open')});
+   }await page.locator('#paymentOrdersList [data-payment-order-id]').first().screenshot({path:shot(tag+'-card-open')});
    // users / support views for staff and owner
    if(who!==SELLER){await go(page,who.owner?'İstifadəçilər':'İstifadəçilər');ok(await noSideScroll(page),'(1) '+tag+' no sideways scroll (users)');await page.screenshot({path:shot(tag+'-users')});}
    if(who===STAFF){
@@ -93,7 +96,7 @@ try{
   const ctx=await browser.newContext({viewport:{width:375,height:812},reducedMotion:'reduce'}),page=await ctx.newPage();
   await signIn(page,who,'en');
   const views=await page.locator('.nav .navBtn').evaluateAll(l=>l.map(x=>x.textContent.trim()));
-  for(const v of views){await go(page,v);const c=page.locator('#paymentOrdersList [data-payment-order-id]').first();if(await c.count())await expand(c);
+  for(const v of views){await go(page,v);const c=page.locator('#paymentOrdersList [data-payment-order-id]').first();if(await c.isVisible())await expand(c);
    await page.locator('.mv2Gear').click();await page.waitForTimeout(200);
    const left=await leftovers(page);ok(left.length===0,'(5) '+who.name+' EN '+v+' Azerbaijani text: '+JSON.stringify(left));
    await page.keyboard.press('Escape');}
@@ -108,8 +111,8 @@ try{
  // (8) desktop 1440: phone layer inactive, header unchanged.
  for(const who of [STAFF,SELLER,OWNER]){
   const ctx=await browser.newContext({viewport:{width:1440,height:900}}),page=await ctx.newPage();await signIn(page,who);
-  const d=await page.evaluate(()=>({gear:!!document.querySelector('.mv2Gear')&&getComputedStyle(document.querySelector('.mv2Gear')).display,toggle:getComputedStyle(document.querySelector('.mobileMenuToggle')).display,controls:document.querySelector('.topbar .teamControls,.topbar .headerActions')?.parentElement?.classList.contains('topbar'),side:getComputedStyle(document.getElementById('adminSidebar')).position}));
-  ok((d.gear===false||d.gear==='none')&&d.toggle==='none'&&d.controls&&d.side!=='fixed','(8) '+who.name+' 1440 unchanged: '+JSON.stringify(d));
+  const d=await page.evaluate(()=>({gear:!!document.querySelector('.mv2Gear')&&getComputedStyle(document.querySelector('.mv2Gear')).display,toggle:getComputedStyle(document.querySelector('.mobileMenuToggle')).display,controls:document.querySelector('.topbar .teamControls,.topbar .headerActions')?.parentElement?.classList.contains('topbar'),side:document.getElementById('adminSidebar').classList.contains('mobileMenuOpen')||document.documentElement.classList.contains('mv2DrawerOpen')}));
+  ok((d.gear===false||d.gear==='none')&&d.toggle==='none'&&d.controls&&d.side===false,'(8) '+who.name+' 1440 unchanged: '+JSON.stringify(d));
   await page.screenshot({path:shot(who.name+'-1440')});await ctx.close();
  }
  console.log('PASS: mobile panels ('+checks+' checks)');

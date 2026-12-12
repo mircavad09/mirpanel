@@ -47,7 +47,8 @@
  const defaults=new WeakMap();
  function filters(){
   for(const form of document.querySelectorAll('#paymentOrderFilters')){
-   if(!defaults.has(form))defaults.set(form,new Map([...form.querySelectorAll('select,input')].map(f=>[f,f.type==='checkbox'?f.checked:f.value])));
+   // Default = the value written in the markup (selected option / value attribute), not what a loader set later.
+   defaults.set(form,new Map([...form.querySelectorAll('select,input')].map(f=>[f,f.type==='checkbox'?f.defaultChecked:f.tagName==='SELECT'?([...f.options].find(o=>o.defaultSelected)||f.options[0])?.value??'':f.defaultValue])));
    let btn=form.previousElementSibling?.classList.contains('mv2FilterToggle')?form.previousElementSibling:null;
    if(!btn){btn=el('button',{type:'button',class:'btn mv2FilterToggle','aria-expanded':'false','aria-controls':form.id||''});form.before(btn);form.classList.add('mv2Filters','mv2Collapsed');
     btn.onclick=()=>{const open=form.classList.toggle('mv2Collapsed')===false;btn.setAttribute('aria-expanded',String(open));paintFilter(form,btn);};
