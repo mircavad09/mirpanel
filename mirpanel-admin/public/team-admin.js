@@ -33,6 +33,22 @@ async function render(){
   h('div',{class:'panel'},h('div',{class:'panelHead'},h('div',{},h('h2',{},'Komanda'))),h('table',{class:'dataTable'},h('thead',{},h('tr',{},...['Ad','Rol','Gmail','Status','Məhsullar',''].map(x=>h('th',{},x)))),h('tbody',{},...rows))),
   h('div',{class:'panel'},h('div',{class:'panelHead'},h('div',{},h('h2',{},'Fəaliyyət'))),h('div',{class:'toolbar'},field('Şəxs',who),field('Başlanğıc',from),field('Son',to),h('button',{class:'btn',type:'button',on:{click:loadLog}},'Filtr')),h('table',{class:'dataTable'},h('thead',{},h('tr',{},...['Kim','Nə vaxt','Nə etdi','Hədəf','Təfərrüat'].map(x=>h('th',{},x)))),log))));
  loadLog();
+ main.append(textList('templates','Hazır mesajlar','Komanda canlı dəstəkdə mesaj xanasının üstündə görür.',500),textList('quick-questions','Sürətli suallar','Müştəri dəstək vidcetində görür. "Operator" növü operatora qoşur.',160));
+}
+// Reply templates and widget quick questions: AZ + EN text, add / edit / delete.
+function textList(kind,title,hint,max){
+ const box=h('section',{class:'workspace teamTextList','data-team-list':kind}),list=h('div',{class:'teamTextRows'});
+ const az=h('textarea',{maxlength:max,rows:2,'aria-label':title+' · AZ',placeholder:'AZ mətn'}),en=h('textarea',{maxlength:max,rows:2,'aria-label':title+' · EN',placeholder:'EN text'});
+ const kindSelect=()=>kind==='quick-questions'?h('select',{'aria-label':'Növ'},h('option',{value:'question'},'Sual'),h('option',{value:'operator'},'Operator')):null;
+ const type=kindSelect(),key=kind==='templates'?'templates':'questions';
+ async function load(){const d=await api('/api/team/'+kind);list.replaceChildren(...(d[key]||[]).map(row));}
+ function row(x){const ra=h('textarea',{maxlength:max,rows:2,'aria-label':'AZ'}),re=h('textarea',{maxlength:max,rows:2,'aria-label':'EN'}),rk=kindSelect();ra.value=x.az;re.value=x.en;if(rk)rk.value=x.kind;
+  return h('div',{class:'teamTextRow','data-id':x.id},ra,re,rk||'',
+   h('button',{class:'btn',type:'button',on:{click:guard(async()=>{await api('/api/team/'+kind+'/'+x.id,'PATCH',{az:ra.value,en:re.value,...(rk?{kind:rk.value}:{})});await load();})}},'Saxla'),
+   h('button',{class:'btn danger',type:'button',on:{click:guard(async()=>{if(!confirm('Silinsin?'))return;await api('/api/team/'+kind+'/'+x.id,'DELETE');await load();})}},'Sil'));}
+ const add=h('button',{class:'btn primary',type:'button',on:{click:guard(async()=>{await api('/api/team/'+kind,'POST',{az:az.value,en:en.value,...(type?{kind:type.value}:{})});az.value='';en.value='';await load();})}},'Əlavə et');
+ box.append(h('h2',{},title),h('p',{class:'muted'},hint),list,h('div',{class:'teamTextRow teamTextNew'},az,en,type||'',add));
+ load().catch(e=>list.replaceChildren(h('p',{class:'formError'},e.message)));return box;
 }
 function describe(d={}){if(d.oldCents!=null||d.newCents!=null)return `${(Number(d.oldCents)/100).toFixed(2)} → ${(Number(d.newCents)/100).toFixed(2)} ₼`;return Object.entries(d).filter(([k])=>k!=='path').map(([k,v])=>k+': '+(Array.isArray(v)?v.join(', '):v)).join('; ');}
 try{

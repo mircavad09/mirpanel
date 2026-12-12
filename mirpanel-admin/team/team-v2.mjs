@@ -1,0 +1,213 @@
+// Team panels v2: profiles (display name, avatar, language), support message authors, reply templates,
+// customer quick questions and order information requests ("Problem bildir").
+// New tables only: no ALTER/TRIGGER on existing tables. Money, ledger and order status are never changed here.
+import crypto from 'node:crypto';
+import {spawn} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import {ensureSchema} from '../community/schema-setup.mjs';
+
+const S='mirpanel_community.';
+const fail=(status,message,code)=>Object.assign(Error(message),{status,...(code?{code}:{})});
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const LANGS=['az','en'];
+// Reasons for "Problem bildir". fields: what the customer is asked to send again.
+export const PROBLEM_REASONS={
+ password:{az:'Şifrəniz yanlışdır',en:'Your password is incorrect',fields:['password'],notice:{az:'Şifrəniz yanlışdır. Zəhmət olmasa linkə daxil olaraq şifrənizi sıfırlayın və yeni şifrənizi aşağıda qeyd edin.',en:'Your password is incorrect. Please reset your password and enter the new one below.'}},
+ email:{az:'E-poçt ünvanınız yanlışdır',en:'Your email address is incorrect',fields:['email'],notice:{az:'E-poçt ünvanınız yanlışdır. Zəhmət olmasa düzgün e-poçt ünvanını aşağıda qeyd edin.',en:'Your email address is incorrect. Please enter the correct email address below.'}},
+ active:{az:'Premium hələ aktivdir, vaxtı bitməyib',en:'Premium is still active, it has not expired',fields:[],notice:{az:'Hesabınızda Premium hələ aktivdir, vaxtı bitməyib. Vaxtı bitəndə bizə yazın və ya məlumatı yeniləyin.',en:'Premium is still active on your account. Contact us or update the details when it expires.'}},
+ code:{az:'Hesaba giriş təsdiq kodu tələb edir',en:'Account sign-in requires a verification code',fields:['password'],notice:{az:'Hesaba giriş təsdiq kodu tələb edir. Zəhmət olmasa iki addımlı təsdiqi söndürün və ya canlı dəstəkdə bizə yazın.',en:'Signing in requires a verification code. Please turn off two-step verification or message us in live support.'}},
+ other:{az:'Digər',en:'Other',fields:['password','email'],notice:{az:'Sifarişiniz üçün əlavə məlumat lazımdır.',en:'More information is needed for your order.'}}
+};
+// One set of status names for customer, seller, staff and owner.
+export const INFO_STATUS={waiting_customer:{az:'Məlumat gözlənilir',en:'Waiting for information'},customer_updated:{az:'Təsdiq gözlənilir',en:'Waiting for confirmation'},resolved:{az:'Həll edildi',en:'Resolved'}};
+const DEFAULT_TEMPLATES=[
+ ['Salam, buyurun, sizə necə kömək edə bilərəm?','Hello, how can I help you?'],
+ ['Sifarişiniz hazırlanır, qısa zamanda təhvil veriləcək.','Your order is being prepared and will be delivered shortly.'],
+ ['Sifariş nömrənizi yazın, zəhmət olmasa.','Please write your order number.'],
+ ['Sağ olun, xoş günlər!','Thank you, have a nice day!']
+];
+const DEFAULT_QUESTIONS=[
+ ['Sifarişi necə verə bilərəm?','How can I place an order?','question'],
+ ['Ödənişi hansı üsulla edə bilərəm?','Which payment methods can I use?','question'],
+ ['Sifarişim nə zaman veriləcək?','When will my order be delivered?','question'],
+ ['Operatorla danış','Talk to an operator','operator']
+];
+const schema=`
+create table if not exists ${S}team_profiles(
+ account_id uuid primary key references ${S}team_accounts(id) on delete cascade,
+ first_name text check(first_name is null or char_length(first_name) between 2 and 40),
+ last_name text check(last_name is null or char_length(last_name) between 2 and 40),
+ avatar bytea check(avatar is null or octet_length(avatar)<=2097152),
+ avatar_version integer not null default 0,
+ lang text not null default 'az' check(lang in ('az','en')),
+ updated_at timestamptz not null default clock_timestamp());
+create table if not exists ${S}team_support_authors(
+ message_id text primary key,
+ account_id uuid not null references ${S}team_accounts(id) on delete cascade,
+ created_at timestamptz not null default clock_timestamp());
+create table if not exists ${S}team_reply_templates(
+ id uuid primary key,
+ text_az text not null check(char_length(text_az) between 1 and 500),
+ text_en text not null check(char_length(text_en) between 1 and 500),
+ sort integer not null default 0,
+ created_at timestamptz not null default clock_timestamp());
+create table if not exists ${S}support_quick_questions(
+ id uuid primary key,
+ text_az text not null check(char_length(text_az) between 1 and 160),
+ text_en text not null check(char_length(text_en) between 1 and 160),
+ kind text not null default 'question' check(kind in ('question','operator')),
+ sort integer not null default 0,
+ created_at timestamptz not null default clock_timestamp());
+create table if not exists ${S}order_info_requests(
+ id uuid primary key,
+ order_id uuid not null,
+ user_id text,
+ reason text not null check(reason in ('password','email','active','code','other')),
+ note text check(note is null or char_length(note)<=500),
+ status text not null default 'waiting_customer' check(status in ('waiting_customer','customer_updated','resolved')),
+ requested_by text not null,
+ requested_role text not null check(requested_role in ('owner','staff','seller')),
+ update_cipher text,
+ updated_fields jsonb not null default '[]'::jsonb,
+ created_at timestamptz not null default clock_timestamp(),
+ updated_at timestamptz not null default clock_timestamp());
+create unique index if not exists order_info_requests_open on ${S}order_info_requests(order_id) where status<>'resolved';
+create index if not exists order_info_requests_user on ${S}order_info_requests(user_id,updated_at desc);
+alter table ${S}team_profiles enable row level security;
+alter table ${S}team_support_authors enable row level security;
+alter table ${S}team_reply_templates enable row level security;
+alter table ${S}support_quick_questions enable row level security;
+alter table ${S}order_info_requests enable row level security;
+revoke all on ${S}team_profiles,${S}team_support_authors,${S}team_reply_templates,${S}support_quick_questions,${S}order_info_requests from public;`;
+
+// Letters of any script (Azerbaijani, Latin, ...), spaces, apostrophe and hyphen. 2–40 characters.
+export function personName(v,label){
+ const s=String(v??'').normalize('NFC').trim().replace(/\s+/g,' ');
+ if(s.length<2||s.length>40||!/^[\p{L}\p{M}][\p{L}\p{M}' -]*$/u.test(s))throw fail(400,label+' 2–40 hərf olmalıdır.');
+ return s;
+}
+const text=(v,max,label)=>{const s=String(v??'').trim();if(!s||s.length>max||/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(s))throw fail(400,label+' 1–'+max+' simvol olmalıdır.');return s;};
+// Magic bytes, never the client's MIME header.
+export function imageKind(bytes){
+ if(bytes.length>3&&bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff)return 'jpeg';
+ if(bytes.length>8&&bytes.subarray(0,8).equals(Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a])))return 'png';
+ if(bytes.length>12&&bytes.subarray(0,4).toString('latin1')==='RIFF'&&bytes.subarray(8,12).toString('latin1')==='WEBP')return 'webp';
+ return null;
+}
+export const AVATAR_MAX=2*1024*1024;
+// Re-encode to a 320×320 webp in a bounded child process (same job as customer avatars).
+function encodeAvatar(bytes){
+ return new Promise((resolve,reject)=>{
+  const child=spawn(process.execPath,['--max-old-space-size=128',fileURLToPath(new URL('../community/media-job.mjs',import.meta.url))],{windowsHide:true,stdio:['pipe','pipe','ignore']});
+  let out='',done=false;const end=e=>{if(done)return;done=true;clearTimeout(timer);e?reject(e):resolve(Buffer.from(out,'base64'));};
+  const timer=setTimeout(()=>{child.kill();end(fail(503,'Şəkli emal etmək mümkün olmadı.'));},10000);
+  child.on('error',()=>end(fail(503,'Şəkil xidməti əlçatan deyil.')));child.stdin.on('error',()=>{});
+  child.stdout.on('data',c=>{out+=c;});child.on('close',code=>code===0&&out?end():end(fail(400,'Şəkil açılmadı. JPG, PNG və ya WEBP seçin.')));
+  child.stdin.end(JSON.stringify({base64:bytes.toString('base64'),kind:'avatar'}));
+ });
+}
+const initials=(first,last,login)=>((first?.[0]||login?.[0]||'M')+(last?.[0]||'')).toUpperCase();
+
+export function createTeamV2(getPool,{security=null,encode=encodeAvatar}={}){
+ let readyPromise=null;
+ const ready=async()=>{const pool=await getPool();if(!readyPromise)readyPromise=(async()=>{
+  await ensureSchema(pool,'team-panels-v2',schema);
+  await pool.query(`insert into ${S}team_reply_templates(id,text_az,text_en,sort) select gen_random_uuid(),x.a,x.e,x.n from unnest($1::text[],$2::text[]) with ordinality x(a,e,n) where not exists(select 1 from ${S}team_reply_templates)`,[DEFAULT_TEMPLATES.map(x=>x[0]),DEFAULT_TEMPLATES.map(x=>x[1])]);
+  await pool.query(`insert into ${S}support_quick_questions(id,text_az,text_en,kind,sort) select gen_random_uuid(),x.a,x.e,x.k,x.n from unnest($1::text[],$2::text[],$3::text[]) with ordinality x(a,e,k,n) where not exists(select 1 from ${S}support_quick_questions)`,[DEFAULT_QUESTIONS.map(x=>x[0]),DEFAULT_QUESTIONS.map(x=>x[1]),DEFAULT_QUESTIONS.map(x=>x[2])]);
+ })().catch(e=>{readyPromise=null;throw e;});await readyPromise;return pool;};
+ const publicProfile=(r,login)=>({firstName:r?.first_name||'',lastName:r?.last_name||'',displayName:[r?.first_name,r?.last_name].filter(Boolean).join(' ')||'',initials:initials(r?.first_name,r?.last_name,login),avatarVersion:r?.avatar_version||0,hasAvatar:!!r?.has_avatar,lang:r?.lang||null});
+ const audit=(q,actor,action,target,detail={})=>q.query(`insert into ${S}team_audit_log(actor_id,actor_login,actor_role,action,target,detail) values($1,$2,$3,$4,$5,$6)`,[actor.id||null,actor.login,actor.role,action,target||null,JSON.stringify(detail)]);
+ const api={
+  ready,
+  async profile(account){const pool=await ready();const r=(await pool.query(`select first_name,last_name,avatar_version,avatar is not null has_avatar,lang from ${S}team_profiles where account_id=$1`,[account.id])).rows[0];return publicProfile(r,account.login);},
+  async saveProfile(account,b){
+   const first=personName(b?.firstName,'Ad'),last=personName(b?.lastName,'Soyad');const pool=await ready();
+   await pool.query(`insert into ${S}team_profiles(account_id,first_name,last_name) values($1,$2,$3) on conflict(account_id) do update set first_name=excluded.first_name,last_name=excluded.last_name,updated_at=clock_timestamp()`,[account.id,first,last]);
+   return api.profile(account);
+  },
+  async saveLang(account,lang){if(!LANGS.includes(lang))throw fail(400,'Dil düzgün deyil.');const pool=await ready();await pool.query(`insert into ${S}team_profiles(account_id,lang) values($1,$2) on conflict(account_id) do update set lang=excluded.lang,updated_at=clock_timestamp()`,[account.id,lang]);return {lang};},
+  async saveAvatar(account,bytes){
+   if(!bytes?.length)throw fail(400,'Şəkil seçin.');if(bytes.length>AVATAR_MAX)throw fail(413,'Şəkil maksimum 2 MB ola bilər.');
+   if(!imageKind(bytes))throw fail(415,'Yalnız JPG, PNG və ya WEBP şəkil yükləyin.');
+   const out=await encode(bytes);if(!out?.length||out.length>AVATAR_MAX||imageKind(out)!=='webp')throw fail(400,'Şəkil emal olunmadı.');
+   const pool=await ready();
+   await pool.query(`insert into ${S}team_profiles(account_id,avatar,avatar_version) values($1,$2,1) on conflict(account_id) do update set avatar=excluded.avatar,avatar_version=${S}team_profiles.avatar_version+1,updated_at=clock_timestamp()`,[account.id,out]);
+   return api.profile(account);
+  },
+  async avatar(accountId){if(!UUID.test(accountId||''))return null;const pool=await ready();return (await pool.query(`select avatar from ${S}team_profiles where account_id=$1 and avatar is not null`,[accountId])).rows[0]?.avatar||null;},
+  // Support: remember which team member wrote a staff message (the message itself is stored by the support module).
+  async recordAuthor(threadId,clientId,accountId){
+   if(!UUID.test(threadId||'')||!UUID.test(clientId||''))return false;const pool=await ready();
+   const m=(await pool.query(`select id::text from ${S}support_messages where thread_id=$1 and client_id=$2 and sender='staff'`,[threadId,clientId])).rows[0];if(!m)return false;
+   await pool.query(`insert into ${S}team_support_authors(message_id,account_id) values($1,$2) on conflict(message_id) do nothing`,[m.id,accountId]);return true;
+  },
+  // Templates (team reads; owner manages).
+  async templates(){const pool=await ready();return (await pool.query(`select id,text_az "az",text_en "en",sort from ${S}team_reply_templates order by sort,created_at`)).rows;},
+  async saveTemplate(actor,id,b){const az=text(b?.az,500,'AZ mətn'),en=text(b?.en,500,'EN mətn'),sort=Number.isSafeInteger(b?.sort)?b.sort:0;const pool=await ready();
+   if(id){if(!UUID.test(id))throw fail(400,'Şablon ID-si düzgün deyil.');const r=await pool.query(`update ${S}team_reply_templates set text_az=$2,text_en=$3,sort=$4 where id=$1`,[id,az,en,sort]);if(!r.rowCount)throw fail(404,'Şablon tapılmadı.');await audit(pool,actor,'template.update',id);return {id};}
+   const nid=crypto.randomUUID();await pool.query(`insert into ${S}team_reply_templates(id,text_az,text_en,sort) values($1,$2,$3,coalesce($4,(select coalesce(max(sort),0)+1 from ${S}team_reply_templates)))`,[nid,az,en,Number.isSafeInteger(b?.sort)?b.sort:null]);await audit(pool,actor,'template.create',nid);return {id:nid};},
+  async removeTemplate(actor,id){if(!UUID.test(id||''))throw fail(400,'Şablon ID-si düzgün deyil.');const pool=await ready();const r=await pool.query(`delete from ${S}team_reply_templates where id=$1`,[id]);if(!r.rowCount)throw fail(404,'Şablon tapılmadı.');await audit(pool,actor,'template.delete',id);return {ok:true};},
+  // Customer widget quick questions (public read; owner manages).
+  async questions(){const pool=await ready();return (await pool.query(`select id,text_az "az",text_en "en",kind,sort from ${S}support_quick_questions order by sort,created_at`)).rows;},
+  async saveQuestion(actor,id,b){const az=text(b?.az,160,'AZ mətn'),en=text(b?.en,160,'EN mətn'),kind=b?.kind==='operator'?'operator':'question';const pool=await ready();
+   if(id){if(!UUID.test(id))throw fail(400,'Sual ID-si düzgün deyil.');const r=await pool.query(`update ${S}support_quick_questions set text_az=$2,text_en=$3,kind=$4 where id=$1`,[id,az,en,kind]);if(!r.rowCount)throw fail(404,'Sual tapılmadı.');await audit(pool,actor,'question.update',id);return {id};}
+   const nid=crypto.randomUUID();await pool.query(`insert into ${S}support_quick_questions(id,text_az,text_en,kind,sort) values($1,$2,$3,$4,(select coalesce(max(sort),0)+1 from ${S}support_quick_questions))`,[nid,az,en,kind]);await audit(pool,actor,'question.create',nid);return {id:nid};},
+  async removeQuestion(actor,id){if(!UUID.test(id||''))throw fail(400,'Sual ID-si düzgün deyil.');const pool=await ready();const r=await pool.query(`delete from ${S}support_quick_questions where id=$1`,[id]);if(!r.rowCount)throw fail(404,'Sual tapılmadı.');await audit(pool,actor,'question.delete',id);return {ok:true};},
+
+  // "Problem bildir": the order is NOT cancelled and no money moves. Only a new info-request row is written.
+  async report(actor,order,b){
+   const reason=b?.reason;if(!PROBLEM_REASONS[reason])throw fail(400,'Səbəb seçin.');
+   const note=reason==='other'?text(b?.note,500,'Qeyd'):(b?.note?String(b.note).trim().slice(0,500)||null:null);
+   const pool=await ready(),c=await pool.connect();
+   try{
+    await c.query('begin');
+    const owner=(await c.query(`select user_id from ${S}community_order_owners where order_id=$1`,[order.id])).rows[0]?.user_id||null;
+    await c.query(`update ${S}order_info_requests set status='resolved',updated_at=clock_timestamp() where order_id=$1 and status<>'resolved'`,[order.id]);
+    const id=crypto.randomUUID();
+    await c.query(`insert into ${S}order_info_requests(id,order_id,user_id,reason,note,requested_by,requested_role) values($1,$2,$3,$4,$5,$6,$7)`,[id,order.id,owner,reason,note,actor.login,actor.role]);
+    await audit(c,actor,'order.problem',order.id,{reason,reasonLabel:PROBLEM_REASONS[reason].az,orderCode:order.order_code||null});
+    await c.query('commit');
+    return {id,orderId:order.id,userId:owner,status:'waiting_customer',statusLabel:INFO_STATUS.waiting_customer.az,reason,notice:PROBLEM_REASONS[reason].notice.az+(note&&reason==='other'?' '+note:'')};
+   }catch(e){await c.query('rollback').catch(()=>{});throw e;}finally{c.release();}
+  },
+  // Open request for staff / seller / owner views. Updated values are decrypted only for delivery.
+  async states(orderIds,{reveal=false}={}){
+   const ids=(orderIds||[]).filter(x=>UUID.test(x));if(!ids.length)return {};const pool=await ready();
+   const {rows}=await pool.query(`select id,order_id,reason,note,status,requested_by,requested_role,update_cipher,updated_fields,created_at,updated_at from ${S}order_info_requests where order_id=any($1::uuid[]) and status<>'resolved'`,[ids]);
+   const out={};for(const r of rows){let values=null;if(reveal&&r.update_cipher&&security){try{values=JSON.parse(security.decryptSecret(r.update_cipher));}catch{values=null;}}
+    out[r.order_id]={id:r.id,status:r.status,statusLabel:INFO_STATUS[r.status],reason:r.reason,reasonLabel:{az:PROBLEM_REASONS[r.reason].az,en:PROBLEM_REASONS[r.reason].en},note:r.note,requestedBy:r.requested_by,customerUpdated:r.status==='customer_updated',updatedFields:r.updated_fields,...(values?{values}:{}),createdAt:r.created_at,updatedAt:r.updated_at};}
+   return out;
+  },
+  // Customer side: own open requests, and sending the new details (encrypted, replaces the old values on delivery).
+  async customerRequests(userId){if(!userId)return [];const pool=await ready();
+   const {rows}=await pool.query(`select r.id,r.order_id,r.reason,r.note,r.status,o.order_code from ${S}order_info_requests r join public.payment_orders o on o.id=r.order_id where r.user_id=$1 and r.status<>'resolved' order by r.updated_at desc limit 20`,[userId]);
+   return rows.map(r=>({id:r.id,orderId:r.order_id,orderCode:r.order_code,status:r.status,statusLabel:INFO_STATUS[r.status].az,reason:r.reason,reasonLabel:PROBLEM_REASONS[r.reason].az,message:PROBLEM_REASONS[r.reason].notice.az+(r.reason==='other'&&r.note?' '+r.note:''),fields:PROBLEM_REASONS[r.reason].fields}));},
+  async customerUpdate(userId,orderId,b){
+   if(!userId)throw fail(401,'Hesabınıza daxil olun.');if(!UUID.test(orderId||''))throw fail(404,'Sifariş tapılmadı.');if(!security)throw fail(503,'Məlumat hazırda qəbul edilmir.');
+   const pool=await ready(),c=await pool.connect();
+   try{
+    await c.query('begin');
+    const r=(await c.query(`select * from ${S}order_info_requests where order_id=$1 and user_id=$2 and status<>'resolved' for update`,[orderId,userId])).rows[0];
+    if(!r)throw fail(404,'Bu sifariş üçün məlumat sorğusu yoxdur.');
+    const fields=PROBLEM_REASONS[r.reason].fields,values={};
+    for(const f of fields){const v=b?.[f];if(v==null||v==='')continue;const s=String(v).trim();if(!s||s.length>200||/[\u0000-\u001f]/.test(s))throw fail(400,'Məlumat düzgün deyil.');if(f==='email'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s))throw fail(400,'E-poçt ünvanı düzgün deyil.');values[f]=s;}
+    if(!Object.keys(values).length&&fields.length)throw fail(400,'Yeni məlumatı yazın.');
+    const note=b?.note?String(b.note).trim().slice(0,500):'';if(note)values.note=note;
+    await c.query(`update ${S}order_info_requests set status='customer_updated',update_cipher=$2,updated_fields=$3,updated_at=clock_timestamp() where id=$1`,[r.id,security.encryptSecret(JSON.stringify(values)),JSON.stringify(Object.keys(values).filter(k=>k!=='note'))]);
+    await audit(c,{id:null,login:'müştəri',role:'customer'},'order.customer-update',orderId,{fields:Object.keys(values).filter(k=>k!=='note'),reason:r.reason});
+    await c.query('commit');
+    return {ok:true,status:'customer_updated',statusLabel:INFO_STATUS.customer_updated.az};
+   }catch(e){await c.query('rollback').catch(()=>{});throw e;}finally{c.release();}
+  },
+  async resolve(actor,orderId){if(!UUID.test(orderId||''))return;const pool=await ready();const r=await pool.query(`update ${S}order_info_requests set status='resolved',updated_at=clock_timestamp() where order_id=$1 and status<>'resolved'`,[orderId]);if(r.rowCount)await audit(pool,actor,'order.info-resolved',orderId);}
+ };
+ return api;
+}
+
+// Names and avatars of team members for staff messages in a transcript. Never returns login or Gmail.
+export async function teamAuthors(q,messageIds){
+ const ids=(messageIds||[]).map(String).filter(Boolean);if(!ids.length)return new Map();
+ if(!(await q.query(`select to_regclass('${S}team_support_authors') t`)).rows[0].t)return new Map();
+ const {rows}=await q.query(`select a.message_id,a.account_id::text,p.first_name,p.last_name,p.avatar_version,(p.avatar is not null) has_avatar,encode(p.avatar,'base64') avatar from ${S}team_support_authors a left join ${S}team_profiles p on p.account_id=a.account_id where a.message_id=any($1::text[])`,[ids]);
+ return new Map(rows.map(r=>[r.message_id,{key:r.account_id,name:[r.first_name,r.last_name].filter(Boolean).join(' ')||'MirPanel komandası',initials:initials(r.first_name,r.last_name,'M'),avatar:r.has_avatar?'data:image/webp;base64,'+r.avatar:null}]));
+}

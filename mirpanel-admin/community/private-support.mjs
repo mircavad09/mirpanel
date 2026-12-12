@@ -1,3 +1,4 @@
+import {teamAuthors} from '../team/team-v2.mjs';
 import {adminOrderChatTimeline,resolveOrderChatReply} from './order-chat.mjs';
 import {orderNoticeQuote} from './public/order-notice-title.js';
 import {avatarSource} from './public/avatar-stickers.js';
@@ -32,9 +33,14 @@ async function message(c,t,sender,body,clientId=randomUUID(),actor=null,hash=nul
 async function transcript(c,t,q={}){
  const before=seq(q.before),after=seq(q.after),forward=after!=='0';const rows=(await c.query(`select m.id,m.seq::text,m.client_id,m.sender,m.body,m.created_at,m.reply_to,m.order_chat_reply "orderReply",case when reply.id is not null then jsonb_build_object('id',reply.id,'body',left(reply.body,160),'sender',reply.sender) end reply,case when f.id is not null then jsonb_build_object('id',f.id,'name',f.name,'mime',f.mime,'size',octet_length(f.bytes)) end attachment,case when m.sender='customer' then exists(select 1 from ${S}support_staff_reads read where read.thread_id=m.thread_id and read.last_seq>=m.seq) when m.sender='staff' then m.seq<=$4::bigint else false end read,case when m.sender='staff' then coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name,'Əməkdaş') else null end name,case when m.sender='staff' and p.blocked=false then p.avatar_path when m.sender='customer' and cp.blocked=false then cp.avatar_path end avatar_path,case when m.sender='customer' then coalesce(nullif(trim(concat_ws(' ',cp.first_name,cp.last_name)),''),nullif(cp.display_name,''),cu.name,'Qonaq · '||left(t.id::text,8)) end customer_name from ${S}support_messages m left join ${S}"user" u on u.id=m.actor_id left join ${S}community_profiles p on p.user_id=m.actor_id join ${S}support_threads t on t.id=m.thread_id left join ${S}"user" cu on cu.id=t.user_id left join ${S}community_profiles cp on cp.user_id=cu.id left join ${S}support_messages reply on reply.id=m.reply_to and reply.thread_id=m.thread_id left join ${S}support_files f on f.id=m.attachment_id and f.thread_id=m.thread_id where m.thread_id=$1 and ($2::bigint=0 or m.seq<$2) and m.seq>$3::bigint order by m.seq ${forward?'asc':'desc'} limit 101`,[t.id,before,after,t.customer_read_seq])).rows;
  for(const m of rows){if(m.sender==='customer')m.name=m.customer_name;delete m.customer_name;m.avatarUrl=m.avatar_path?avatarSource({avatar_path:m.avatar_path}):null;delete m.avatar_path;}
+ // Team members write through the shared staff identity: show their own display name and photo (never login or Gmail).
+ const team=await teamAuthors(c,rows.filter(m=>m.sender==='staff').map(m=>m.id)),authors={};let lastTeam=null;
+ for(const m of rows){const a=team.get(String(m.id));if(!a)continue;m.name=a.name;m.avatarUrl=null;m.authorKey=a.key;
+  // The photo travels once per author per response; the renderer keeps it by authorKey.
+  if(!authors[a.key]&&a.avatar)m.authorAvatar=a.avatar;authors[a.key]={name:a.name,initials:a.initials};if(!lastTeam||BigInt(m.seq)>BigInt(lastTeam.seq))lastTeam={seq:m.seq,name:a.name};}
  const staffRead=(await c.query(`select coalesce(max(last_seq),0)::text seq from ${S}support_staff_reads where thread_id=$1`,[t.id])).rows[0].seq;
  const agent=t.assigned_to?(await c.query(`select coalesce(nullif(trim(concat_ws(\' \',p.first_name,p.last_name)),\'\'),nullif(p.display_name,\'\'),u.name) name from ${S}"user" u left join ${S}community_profiles p on p.user_id=u.id where u.id=$1`,[t.assigned_to])).rows[0]?.name:null;
- return {thread:{staffReadSeq:staffRead,customerReadSeq:String(t.customer_read_seq),operatorName:agent||null,id:t.id,status:t.status,mode:t.mode,assigned:!!t.assigned_to,userId:t.user_id||null},messages:forward?rows.slice(0,100):rows.slice(0,100).reverse(),more:rows.length>100};
+ return {authors,thread:{staffReadSeq:staffRead,customerReadSeq:String(t.customer_read_seq),operatorName:lastTeam?.name||agent||null,id:t.id,status:t.status,mode:t.mode,assigned:!!t.assigned_to,userId:t.user_id||null},messages:forward?rows.slice(0,100):rows.slice(0,100).reverse(),more:rows.length>100};
 }
 function bodyText(value){if(typeof value!=='string'||!value.trim()||value.trim().length>2000)throw fail(400,'1–2000 simvolluq mesaj yazın.');return value.trim();}
 async function readAck(c,t,value,actor=null){const n=seq(value);if(actor)await c.query(`insert into ${S}support_staff_reads(thread_id,actor_id,last_seq) values($1,$2,least($3::bigint,coalesce((select max(seq) from ${S}support_messages where thread_id=$1),0))) on conflict(thread_id,actor_id) do update set last_seq=greatest(${S}support_staff_reads.last_seq,excluded.last_seq)`,[t.id,actor,n]);else await c.query(`update ${S}support_threads set customer_read_seq=greatest(customer_read_seq,least($2::bigint,coalesce((select max(seq) from ${S}support_messages where thread_id=$1),0))) where id=$1`,[t.id,n]);await c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread:t.id})]);}
@@ -232,4 +238,17 @@ export async function supportStaff(pool,actor,action,b={},q={}, {adminTimeline=f
 // read and its audit. The customer is always resolved from the authorized thread.
 export async function supportOrderDetail(pool,actor,threadId,orderId,security){
  if(!uuid(orderId)||!uuid(threadId))throw fail(400,'Yazışma və sifariş seçin.');await ensurePrivateSupport(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='10s'");const role=await permission(c,actor);const t=(await c.query(`select user_id,assigned_to from ${S}support_threads where id=$1 for share`,[threadId])).rows[0];if(!t||!role.owner&&t.assigned_to&&t.assigned_to!==actor)throw fail(404,'İcazəli yazışma tapılmadı.');if(!role.owner&&!role.credentials)throw fail(403,'Sifarişin məxfi detallarına baxmaq icazəniz yoxdur.');if(!t.user_id)throw fail(403,'Qonağın sifariş sahibi təsdiqlənməyib.');const data=await adminCustomerOrder(pool,security,t.user_id,orderId,{client:c,limitedCredentials:!role.owner});if(!role.owner)await c.query(`insert into ${S}community_audit(actor_id,action,target_id,reason,details) values($1,'staff-credentials',$2,'Məhsul hesabına baxış',$3)`,[actor,t.user_id,{orderId,threadId}]);await c.query('commit');return data;}catch(e){await c.query('rollback');throw e;}finally{c.release();}
+}
+
+// Order notice in the customer's live support chat (team "Problem bildir"). A bot message, never a staff identity.
+export async function supportOrderNotice(pool,userId,body){
+ if(!userId||typeof body!=='string'||!body.trim()||body.length>2000)return null;
+ const c=await pool.connect();
+ try{
+  await c.query('begin');await c.query('select pg_advisory_xact_lock(hashtextextended($1,927001))',[userId]);
+  let t=(await c.query(`select * from ${S}support_threads where user_id=$1 and status<>'closed' order by updated_at desc limit 1 for update`,[userId])).rows[0];
+  if(!t)t=(await c.query(`insert into ${S}support_threads(id,user_id) values($1,$2) returning *`,[randomUUID(),userId])).rows[0];
+  const saved=await message(c,t,'bot',body.trim());await c.query(`update ${S}support_threads set updated_at=clock_timestamp() where id=$1`,[t.id]);
+  await c.query('commit');return {threadId:t.id,messageId:saved.id};
+ }catch(e){await c.query('rollback').catch(()=>{});throw e;}finally{c.release();}
 }

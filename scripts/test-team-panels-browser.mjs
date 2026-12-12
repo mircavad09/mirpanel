@@ -20,9 +20,14 @@ const team=createTeamHttp({serve,store,secret:'synthetic-team-secret-0123456789'
 const server=http.createServer(async(req,res)=>{try{
  const path=new URL(req.url,'http://x').pathname;
  if(String(req.headers.cookie||'').includes('mirpanel_session=owner'))req.adminSession={role:'admin',csrfToken:'owner'};
+ // v2 lists (the real server wires createTeamV2; this stub team has none).
+ if(req.adminSession&&path==='/api/team/info-requests')return json(res,200,{states:{}});
+ if(req.adminSession&&path==='/api/team/templates')return json(res,200,{templates:[]});
+ if(req.adminSession&&path==='/api/team/quick-questions')return json(res,200,{questions:[]});
  if(await team.handle(req,res,path))return;
  if(!req.adminSession){const g=await team.gate(req,res,path);if(g?.handled)return;if(g?.session)req.adminSession=g.session;}
  if(['/admin.css','/admin-mobile-menu.css'].includes(path))return serve(res,path.slice(1));
+ if(['/team-v2.css','/team-v2.js'].includes(path))return serve(res,path.slice(1));
  if(!req.adminSession)return json(res,401,{error:'Sessiya bitib.'});
  if(path==='/api/session')return json(res,200,{csrfToken:'owner'});
  if(path==='/api/admin/state')return json(res,200,{data:{products:[{id:'prodA',title:'Sintetik A'},{id:'prodB',title:'Sintetik B'}]}});

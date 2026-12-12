@@ -1,13 +1,14 @@
 // Team panel HTTP layer: login/logout/me, owner-only "Komanda" API, and the central gate
 // (requireRole / requireProductAccess) in front of every admin API for team sessions.
 import crypto from 'node:crypto';
-import {teamRule,teamBodyRule,orderAllowed,filterOrders,filterStock,filterTopupFinance,pickOrder,pickDelivery,maskContacts,VIEWS,CLIENT_ROUTES,AUDIT_LABELS} from './team-access.mjs';
+import {teamRule,teamBodyRule,orderAllowed,filterOrders,filterStock,filterTopupFinance,pickOrder,pickDelivery,maskContacts,sellerOrder,sellerStrip,VIEWS,CLIENT_ROUTES,AUDIT_LABELS} from './team-access.mjs';
+import {PROBLEM_REASONS,INFO_STATUS,AVATAR_MAX} from './team-v2.mjs';
 export const TEAM_COOKIE='mirpanel_team';
 const SHELL_ASSETS=new Set(['/package-sort.js','/unified-delivery-admin.js','/order-cost-editor.js','/admin-private-support.js','/admin-community-panel.js','/admin-community-panel.css','/admin-chat-view.js','/admin-wallet-users.js','/admin-wallet-users.css','/admin-staff-support.js','/admin-user-orders.js','/admin-user-controls.js','/admin-shop.js','/admin-topup-finance.css','/admin-users.js','/admin-users.css','/mail-monitor-admin.js']);
 const TTL_S=12*3600;
 const b64=v=>Buffer.from(v).toString('base64url');
 
-export function createTeamHttp({serve=()=>false,store,secret,secure,json,readRawBody,sameOrigin,safeEqual,getOrder,isOwnerSession,ownerMutation,rate=async()=>{},log=console.warn,now=Date.now}){
+export function createTeamHttp({serve=()=>false,store,v2=null,supportNotice=async()=>null,secret,secure,json,readRawBody,sameOrigin,safeEqual,getOrder,isOwnerSession,ownerMutation,rate=async()=>{},log=console.warn,now=Date.now}){
  if(!secret||secret.length<16)throw Error('TEAM_SECRET_MISSING');
  const sign=v=>crypto.createHmac('sha256',secret).update('team-session:'+v).digest('base64url');
  const csrfOf=token=>crypto.createHmac('sha256',secret).update('team-csrf:'+token).digest('hex');
@@ -53,6 +54,8 @@ export function createTeamHttp({serve=()=>false,store,secret,secure,json,readRaw
   if(rule.kind==='stock.write'){detail.productId=input?.productId;detail.count=(input?.accounts||input?.messages||[]).length;key=input?.requestId?`stock:${input.requestId}`:null;}
   res.on('finish',async()=>{
    if(res.statusCode>=400)return;
+   if(action==='support.send'&&v2&&input?.threadId&&input?.clientId)await v2.recordAuthor(input.threadId,input.clientId,s.id).catch(()=>log('TEAM_AUTHOR_FAILED'));
+   if(action==='order.delivery'&&v2&&target)await v2.resolve(actorOf(s),target).catch(()=>{});
    try{
     if(rule.kind==='wallet'&&input?.userId)detail.newCents=await store.walletCents(input.userId).catch(()=>null);
     await store.audit(actorOf(s),action,target,detail,key);
@@ -65,15 +68,16 @@ export function createTeamHttp({serve=()=>false,store,secret,secure,json,readRaw
   session,cookieName:TEAM_COOKIE,
   // Team pages and /api/team/*. Returns true when handled.
   async handle(req,res,pathname){
-   if(['/team-shell.js','/team-login.js','/team-admin.js','/team-admin-link.js'].includes(pathname)&&req.method==='GET')return serve(res,pathname.slice(1)),true;
+   // Code only (no data): the owner admin shell also loads team-v2 (Problem bildir, info-request badges, templates).
+   if(['/team-shell.js','/team-login.js','/team-admin.js','/team-admin-link.js','/team-i18n.js','/team-v2.js','/team-v2.css'].includes(pathname)&&req.method==='GET')return serve(res,pathname.slice(1)),true;
    // Admin shell code files (no data) for a valid team session; the owner path is untouched.
    if(req.method==='GET'&&!req.adminSession&&SHELL_ASSETS.has(pathname)){const s=await session(req);if(s&&!s.invalid)return serve(res,pathname.slice(1)),true;}
    if(pathname==='/admin/komanda'&&req.method==='GET'){if(!await isOwnerSession(req)){res.writeHead(302,{Location:'/','Cache-Control':'no-store'});res.end();return true;}return serve(res,'team-admin.html'),true;}
    if(pathname==='/team/login'&&req.method==='GET')return serve(res,'team-login.html'),true;
    if(pathname==='/team/'&&req.method==='GET'){res.writeHead(302,{Location:'/team','Cache-Control':'no-store'});res.end();return true;}
    // Team members open the owner's admin shell; team-shell.js filters the menu and skips owner-only calls.
-   if(pathname==='/team'&&req.method==='GET'){const s=await session(req);if(!s||s.invalid){res.writeHead(302,{Location:'/team/login','Cache-Control':'no-store'});res.end();return true;}return serve(res,'admin.html','<script src="/api/team/shell.js"></script><script src="/team-shell.js?v=shell-1"></script>'),true;}
-   if(pathname==='/api/team/shell.js'&&req.method==='GET'){const s=await session(req);res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});return res.end(s&&!s.invalid?'window.MirpanelTeam='+JSON.stringify({login:s.login,role:s.role,views:VIEWS[s.role],routes:CLIENT_ROUTES[s.role]}).replace(/</g,'\\u003c')+';':'window.MirpanelTeam=null;'),true;}
+   if(pathname==='/team'&&req.method==='GET'){const s=await session(req);if(!s||s.invalid){res.writeHead(302,{Location:'/team/login','Cache-Control':'no-store'});res.end();return true;}return serve(res,'admin.html','<script src="/api/team/shell.js"></script><script src="/team-i18n.js?v=team-v2-1"></script><script src="/team-shell.js?v=shell-2"></script>'),true;}
+   if(pathname==='/api/team/shell.js'&&req.method==='GET'){const s=await session(req);res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});let profile=null;if(s&&!s.invalid&&v2)profile=await v2.profile(s).catch(()=>null);return res.end(s&&!s.invalid?'window.MirpanelTeam='+JSON.stringify({id:s.id,login:s.login,role:s.role,views:VIEWS[s.role],routes:CLIENT_ROUTES[s.role],lang:profile?.lang||null,profile,csrfToken:s.csrfToken}).replace(/</g,'\\u003c')+';':'window.MirpanelTeam=null;'),true;}
    if(pathname==='/api/team/login'&&req.method==='POST'){
     if(!sameOrigin(req))return json(res,403,{error:'Sorğunun mənbəyi etibarlı deyil.'}),true;
     await rate(req);
@@ -85,6 +89,47 @@ export function createTeamHttp({serve=()=>false,store,secret,secure,json,readRaw
    if(pathname==='/api/team/me'&&req.method==='GET'){
     const s=await session(req);if(!s||s.invalid)return json(res,401,{error:'Sessiya bitib. Yenidən daxil ol.',code:'TEAM_SESSION_REQUIRED'},s?.invalid?{'Set-Cookie':cookie('',0)}:{}),true;
     return json(res,200,{login:s.login,role:s.role,products:s.products,views:VIEWS[s.role],csrfToken:s.csrfToken}),true;
+   }
+   // v2: profile, language, avatar, reply templates, quick questions, order info requests ("Problem bildir").
+   if(v2&&(pathname.startsWith('/api/team/profile')||pathname.startsWith('/api/team/avatar')||pathname==='/api/team/lang'||pathname.startsWith('/api/team/templates')||pathname.startsWith('/api/team/quick-questions')||pathname.startsWith('/api/team/info-requests')||/^\/api\/team\/orders\/[^/]+\/problem$/.test(pathname))){
+    res.setHeader('Cache-Control','private, no-store');
+    const s=await session(req),team=s&&!s.invalid?s:null,owner=team?false:await isOwnerSession(req);
+    if(!team&&!owner)return json(res,401,{error:'Sessiya bitib. Yenidən daxil ol.',code:'TEAM_SESSION_REQUIRED'}),true;
+    const actor=team?actorOf(team):{id:null,login:'owner',role:'owner'};
+    const mutating=req.method!=='GET';
+    if(mutating){if(team&&!mutationOk(req,team))return json(res,403,{error:'Təhlükəsizlik tokeni yanlışdır. Səhifəni yeniləyin.'}),true;if(owner&&!ownerMutation(req,res))return true;}
+    try{
+     const avatarId=pathname.match(/^\/api\/team\/avatar\/([0-9a-f-]{36})$/i)?.[1];
+     if(avatarId&&req.method==='GET'){const bytes=await v2.avatar(avatarId);if(!bytes)return json(res,404,{error:'Şəkil tapılmadı.'}),true;res.writeHead(200,{'Content-Type':'image/webp','Content-Length':bytes.length,'Cache-Control':'private, max-age=300','X-Content-Type-Options':'nosniff'});res.end(bytes);return true;}
+     if(pathname==='/api/team/profile'){if(!team)return json(res,403,{error:'Profil yalnız komanda hesabı üçündür.'}),true;if(req.method==='GET')return json(res,200,await v2.profile(team)),true;if(req.method==='POST')return json(res,200,await v2.saveProfile(team,await body(req))),true;}
+     if(pathname==='/api/team/lang'&&req.method==='POST'){if(!team)return json(res,403,{error:'Dil seçimi yalnız komanda hesabı üçündür.'}),true;return json(res,200,await v2.saveLang(team,(await body(req)).lang)),true;}
+     if(pathname==='/api/team/avatar'&&req.method==='POST'){if(!team)return json(res,403,{error:'Profil yalnız komanda hesabı üçündür.'}),true;let raw;try{raw=await readRawBody(req,AVATAR_MAX+1);}catch(e){return json(res,413,{error:'Şəkil maksimum 2 MB ola bilər.'}),true;}return json(res,200,await v2.saveAvatar(team,raw)),true;}
+     if(pathname==='/api/team/templates'&&req.method==='GET')return json(res,200,{templates:await v2.templates()}),true;
+     if(pathname==='/api/team/quick-questions'&&req.method==='GET')return json(res,200,{questions:await v2.questions()}),true;
+     const crud=pathname.match(/^\/api\/team\/(templates|quick-questions)(?:\/([0-9a-f-]{36}))?$/i);
+     if(crud){if(!owner)return json(res,403,{error:'Bu bölmə yalnız sahibə açıqdır.'}),true;const kind=crud[1]==='templates'?'Template':'Question';
+      if(req.method==='POST'&&!crud[2])return json(res,201,await v2['save'+kind](actor,null,await body(req))),true;
+      if(req.method==='PATCH'&&crud[2])return json(res,200,await v2['save'+kind](actor,crud[2],await body(req))),true;
+      if(req.method==='DELETE'&&crud[2])return json(res,200,await v2['remove'+kind](actor,crud[2])),true;
+      return json(res,405,{error:'Metod dəstəklənmir.'}),true;}
+     // Seller sees only orders of assigned products.
+     const visible=async id=>{let order;try{order=await getOrder(id);}catch{return null;}if(!order)return null;if(team?.role==='seller'&&!orderAllowed(order,team.products))return null;return order;};
+     if(pathname==='/api/team/info-requests'&&req.method==='GET'){
+      const ids=[...new Set(String(new URL(req.url,'http://x').searchParams.get('ids')||'').split(',').filter(Boolean))].slice(0,60);
+      const allowed=[];for(const id of ids)if(await visible(id))allowed.push(id);
+      return json(res,200,{requests:await v2.states(allowed,{reveal:true}),reasons:Object.fromEntries(Object.entries(PROBLEM_REASONS).map(([k,v])=>[k,{az:v.az,en:v.en}])),statuses:INFO_STATUS}),true;
+     }
+     const problem=pathname.match(/^\/api\/team\/orders\/([^/]+)\/problem$/)?.[1];
+     if(problem&&req.method==='POST'){
+      const order=await visible(problem);if(!order)return json(res,team?.role==='seller'?403:404,{error:team?.role==='seller'?'Bu sifariş sizə təyin edilmiş məhsula aid deyil.':'Sifariş tapılmadı.',code:'TEAM_FORBIDDEN'}),true;
+      if(['completed','cancelled','canceled','rejected','refunded','expired'].includes(String(order.status)))return json(res,409,{error:'Bu sifariş artıq bağlanıb.'}),true;
+      const out=await v2.report(actor,order,await body(req));
+      // Customer notice: live support message with a link to the order (site notification = order card state).
+      let noticed=false;if(out.userId){try{noticed=!!await supportNotice(out.userId,out.notice+'\nSifariş: '+(order.order_code||'')+' — https://mirpanel.com/sifarislerim?order='+encodeURIComponent(order.order_code||order.id));}catch{log('TEAM_NOTICE_FAILED');}}
+      return json(res,200,{ok:true,status:out.status,statusLabel:out.statusLabel,reason:out.reason,customerNotified:noticed}),true;
+     }
+     return json(res,404,{error:'Tapılmadı.'}),true;
+    }catch(e){return json(res,e.status||503,{error:e.status?e.message:'Əməliyyat saxlanılmadı.',code:e.code}),true;}
    }
    // Owner-only Komanda management.
    if(pathname==='/api/team/accounts'||pathname.startsWith('/api/team/accounts/')||pathname==='/api/team/audit'){
@@ -123,10 +168,10 @@ export function createTeamHttp({serve=()=>false,store,secret,secure,json,readRaw
     if(!orderAllowed(order,s.products)){json(res,403,{error:'Bu sifariş sizə təyin edilmiş məhsula aid deyil.',code:'TEAM_FORBIDDEN'});return {handled:true};}
    }
    if(rule.filter==='orders')rewrite(res,d=>filterOrders(d,s.role==='seller'?s.products:null));
-   else if(rule.filter==='orderOne')rewrite(res,d=>{const o=pickOrder(d?.order||d)||{};return s.role==='seller'?maskContacts(d?.order?{order:o}:o):(d?.order?{order:o}:o);});
+   else if(rule.filter==='orderOne')rewrite(res,d=>{const o=pickOrder(d?.order||d)||{};if(s.role==='seller'){const so=sellerOrder(o);return maskContacts(d?.order?{order:so}:so);}return d?.order?{order:o}:o;});
    else if(rule.filter==='delivery')rewrite(res,d=>s.role==='seller'?maskContacts(pickDelivery(d)||{}):(pickDelivery(d)||{}));
    else if(rule.filter==='stock')rewrite(res,d=>filterStock(d,s.products));
-   else if(rule.filter==='mask')rewrite(res,d=>maskContacts(d));
+   else if(rule.filter==='mask')rewrite(res,d=>s.role==='seller'?sellerStrip(maskContacts(d)):maskContacts(d));
    else if(rule.filter==='topupFinance')rewrite(res,d=>filterTopupFinance(d));
    await auditAfter(req,res,s,rule,input);
    res.setHeader('Cache-Control','private, no-store');
