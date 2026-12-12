@@ -166,7 +166,7 @@ export async function supportStaff(pool,actor,action,b={},q={}, {adminTimeline=f
     coalesce((select max(seq) from ${S}support_messages where thread_id=t.id and sender='staff'),0)`,[actor,role.owner])).rows[0];
  }
  else if(action==='summary'||action==='list'){
-  const status=q.status||'all',filter=q.filter||'all',page=Number(q.page||1);if(!['all','buyers','unanswered'].includes(filter))throw fail(400,'Filtr düzgün deyil.');if(!['all','new','waiting','in_progress','closed'].includes(status)||!Number.isSafeInteger(page)||page<1||page>10000)throw fail(400,'Filtr düzgün deyil.');
+  const status=q.status||'all',filter=q.filter||'all',page=Number(q.page||1);if(!['all','buyers','unanswered','unread','newcustomers','ordered'].includes(filter))throw fail(400,'Filtr düzgün deyil.');const rawSearch=typeof q.search==='string'?q.search.trim().slice(0,80):'';const search=rawSearch?'%'+rawSearch.replace(/[\\%_]/g,'\\$&')+'%':'';const size=search?50:20;if(!['all','new','waiting','in_progress','closed'].includes(status)||!Number.isSafeInteger(page)||page<1||page>10000)throw fail(400,'Filtr düzgün deyil.');
   const visibility='($1::boolean or t.assigned_to is null or t.assigned_to=$2)';
   const unread=`(select count(*) from ${S}support_messages m where m.thread_id=t.id and m.sender='customer' and m.seq>coalesce(r.last_seq,0))`;
   const identity="case when t.user_id is not null then 'user:'||t.user_id else 'guest:'||t.guest_hash end";
@@ -182,21 +182,24 @@ export async function supportStaff(pool,actor,action,b={},q={}, {adminTimeline=f
      select t.*,${identity} customer_identity,coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name,'Qonaq · '||left(t.id::text,8)) customer,
       case when p.blocked=false then p.avatar_path end avatar_path,coalesce(a.name,'—') assignee,${unread}::int unread,
       last_customer.seq customer_seq,case when ${visibility} then case when $7 then latest.body else last_customer.body end end last_message,
-      latest.created_at last_message_at,
+      coalesce(latest.created_at,newest.created_at) last_message_at,
       (not $6::boolean or t.status<>'closed') and coalesce(last_staff.seq,0)<last_customer.seq unanswered,
+      ($8='' or coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name,'') ilike $8 or u.email ilike $8
+       or exists(select 1 from ${S}community_order_owners so join public.payment_orders sorder on sorder.id=so.order_id where so.user_id=t.user_id and sorder.order_code ilike $8)) searched,
       exists(select 1 from ${S}community_order_owners l join public.payment_orders o on o.id=l.order_id where l.user_id=t.user_id and o.status not in ('rejected','expired','cancelled','canceled')
        and (o.status in ('approved','completed') or o.payment_confirmed=true) and coalesce(o.checkout_snapshot->'epointPayment'->>'state','')<>'awaiting_payment') buyer
      from ${S}support_threads t left join ${S}"user" u on u.id=t.user_id left join ${S}community_profiles p on p.user_id=u.id
      left join ${S}"user" a on a.id=t.assigned_to left join ${S}support_staff_reads r on r.thread_id=t.id and r.actor_id=$2
      join lateral(select seq,left(body,240) body from ${S}support_messages where thread_id=t.id and sender='customer' order by seq desc limit 1) last_customer on true
      left join lateral(select created_at,left(body,240) body from ${S}support_messages where thread_id=t.id and $7 order by seq desc limit 1) latest on true
+     left join lateral(select created_at from ${S}support_messages where thread_id=t.id order by seq desc limit 1) newest on true
      left join lateral(select seq from ${S}support_messages where thread_id=t.id and sender='staff' order by seq desc limit 1) last_staff on true where (${visibility} or $6::boolean)
     ), paged as(select id,status,mode,user_id,assigned_to,updated_at,customer,avatar_path,assignee,unread,last_message,last_message_at from matching
-     where ($3='all' or status=$3) and ($5='all' or ($5='buyers' and buyer) or ($5='unanswered' and unanswered))
-     order by (unread>0) desc,updated_at desc,id limit 21 offset $4)
+     where ($3='all' or status=$3) and searched and ($5='all' or ($5 in ('buyers','ordered') and buyer) or ($5='newcustomers' and not buyer) or ($5='unread' and unread>0) or ($5='unanswered' and unanswered))
+     order by last_message_at desc nulls last,updated_at desc,id limit $9 offset $4)
     select (select jsonb_agg(paged) from paged) threads,
-     jsonb_build_object('all',count(distinct customer_identity),'buyers',count(distinct customer_identity) filter(where buyer),'unanswered',count(distinct customer_identity) filter(where unanswered)) counts from matching where ($3='all' or status=$3)
-   `,[role.owner,actor,status,(page-1)*20,filter,!!role.scoped,adminTimeline&&role.owner]);
+     jsonb_build_object('all',count(distinct customer_identity),'buyers',count(distinct customer_identity) filter(where buyer),'unanswered',count(distinct customer_identity) filter(where unanswered),'unread',count(distinct customer_identity) filter(where unread>0),'newcustomers',count(distinct customer_identity) filter(where not buyer),'ordered',count(distinct customer_identity) filter(where buyer)) counts from matching where ($3='all' or status=$3) and searched
+   `,[role.owner,actor,status,(page-1)*size,filter,!!role.scoped,adminTimeline&&role.owner,search,size+1]);
    const threads=(matched.rows[0].threads||[]).map(({avatar_path,...thread})=>{
     if(role.scoped&&thread.assigned_to&&thread.assigned_to!==actor){
      return {id:thread.id,status:thread.status,assigned_to:thread.assigned_to,assignee:thread.assignee,
@@ -210,7 +213,7 @@ export async function supportStaff(pool,actor,action,b={},q={}, {adminTimeline=f
     return {...thread,avatarUrl:avatar_path?avatarSource({avatar_path}):null};
    });
    const agents=(await c.query(`select u.id,u.name from ${S}"user" u where u.id in(select user_id from ${S}owner_identity where id union select user_id from ${S}customer_read_staff where active and support) order by u.name,u.id`)).rows;
-   result={...result,threads:threads.slice(0,20),more:threads.length>20,agents,counts:matched.rows[0].counts};
+   result={...result,threads:threads.slice(0,size),more:threads.length>size,agents,counts:matched.rows[0].counts};
   }
  }else if(action==='config'){
   if(b.topics){if(!role.owner)throw fail(403,'Bot cavablarını yalnız sahib dəyişə bilər.');const cfg=await config(c);if(b.version!==cfg.version)throw fail(409,'Cavablar dəyişib. Son versiyanı yükləyin.');if(!Array.isArray(b.topics)||b.topics.length!==SUPPORT_TOPICS.length||new Set(b.topics.map(x=>x.id)).size!==SUPPORT_TOPICS.length)throw fail(400,'Bütün mövzuları saxlayın.');const topics=SUPPORT_TOPICS.map(base=>{const x=b.topics.find(x=>x.id===base.id);return {...base,answer:bodyText(x?.answer)};});await c.query(`update ${S}support_bot_config set topics=$1,version=version+1,updated_by=$2,updated_at=clock_timestamp() where id`,[JSON.stringify(topics),actor]);}

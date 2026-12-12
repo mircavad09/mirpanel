@@ -1,3 +1,4 @@
+import {supportListTime} from '../mirpanel-admin/community/public/support-list-time.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -64,7 +65,7 @@ try{
    assert.equal(await row('b').locator('.ps-list-avatar img').count(),0);
    await row('c').locator('.ps-list-avatar img').waitFor({state:'detached'});
    assert.equal(await row('c').locator('.ps-list-avatar svg').count(),1);
-   assert.equal(await a.locator('small').innerText(),'01:07');
+   assert.equal(await a.locator('small').innerText(),supportListTime('2026-12-08T21:07:00Z'));
    const before=Number(await badge.innerText());
    await supportCustomer(pool,identities.a,'send',{threadId:ids.a,clientId:id(),body:'Uzun sınaq mesajı '.repeat(12)});
    await badge.getByText(String(before+1),{exact:true}).waitFor();

@@ -14,6 +14,22 @@
   'chat.customer':['Müştəri','Customer'],
   'chat.staff':['Əməkdaş','Agent'],
   'chat.order':['Sifariş bildirişi','Order notice'],
+  // Support v4: personal quick replies, list search, tabs, list time stamps
+  'chat.personalAdd':['+ Əlavə et','+ Add'],
+  'chat.personalEdit':['Redaktə et','Edit'],
+  'chat.personalDelete':['Sil','Delete'],
+  'chat.personalSave':['Saxla','Save'],
+  'chat.personalCancel':['Ləğv et','Cancel'],
+  'chat.personalPlaceholder':['Şəxsi hazır cavab (maks. 500 simvol)','Personal quick reply (max 500 characters)'],
+  'support.search':['Ad, e-poçt və ya sifariş nömrəsi','Name, e-mail or order number'],
+  'support.searchNone':['Axtarışa uyğun yazışma tapılmadı.','No conversations match the search.'],
+  'support.tabAll':['Hamısı','All'],
+  'support.tabUnread':['Oxunmamışlar','Unread'],
+  'support.tabNew':['Yeni müştərilər','New customers'],
+  'support.tabOrdered':['Sifariş edənlər','Customers with orders'],
+  'time.yesterday':['Dünən','Yesterday'],
+  'time.daysAgo':['{n} gün əvvəl','{n} days ago'],
+  'time.weekAgo':['1 həftə əvvəl','1 week ago'],
   // Panel chrome
   'panel.title':['Komanda paneli','Team panel'],
   'role.staff':['İşçi','Staff'],
@@ -109,7 +125,7 @@
   ['Müştəriyə bildiriş göndərildi','Customer notified'],['Göndərilir…','Sending…'],['Təhvil et','Deliver'],['Provayder','Provider'],['Müştəri məlumatları','Customer details'],['Sifariş məlumatları','Order details']
  ];
  // Phrases with a number or a trailing value.
- const PATTERNS=[[/^Hamısı · (\d+)$/,'All · $1'],[/^Alıcılar · (\d+)$/,'Buyers · $1'],[/^Cavabsız · (\d+)$/,'Unanswered · $1'],[/^Təhvil gözlənilir · (\d+)$/,'Awaiting delivery · $1'],[/^Gözləyən sifarişlər (\d+)$/,'Pending orders $1'],[/^Satış stoku — (.+)$/,'Sales stock — $1'],[/^Admin təsdiqi gözlənilir — (.+)$/,'Waiting for admin approval — $1']];
+ const PATTERNS=[[/^Hamısı · (\d+)$/,'All · $1'],[/^Alıcılar · (\d+)$/,'Buyers · $1'],[/^Cavabsız · (\d+)$/,'Unanswered · $1'],[/^Oxunmamışlar · (\d+)$/,'Unread · $1'],[/^Yeni müştərilər · (\d+)$/,'New customers · $1'],[/^Sifariş edənlər · (\d+)$/,'Customers with orders · $1'],[/^Təhvil gözlənilir · (\d+)$/,'Awaiting delivery · $1'],[/^Gözləyən sifarişlər (\d+)$/,'Pending orders $1'],[/^Satış stoku — (.+)$/,'Sales stock — $1'],[/^Admin təsdiqi gözlənilir — (.+)$/,'Waiting for admin approval — $1']];
  // v3: counters, paging, labels with numbers (plural-aware).
  const pl=(n,one,many)=>n+' '+(Number(n)===1?one:many);
  PATTERNS.push(

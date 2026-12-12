@@ -52,10 +52,10 @@ try{
  // (a) staff: users / support / orders / topups 200; stock / settings / Komanda 403.
  const staff=await login('qa.staff','Synthetic-staff-1');ok(staff.status===200,'staff login');
  ok(/HttpOnly/.test(staff.setCookie)&&/SameSite=Lax/.test(staff.setCookie),'cookie flags');
- ok(JSON.stringify(staff.me.views.map(v=>v[0]))==='["communityUsers","liveSupport","paymentOrders","communityShop"]','staff menu');
+ ok(JSON.stringify(staff.me.views.map(v=>v[0]))==='["communityUsers","liveSupport","paymentOrders","communityShop","readyStock"]','staff menu');
  for(const p of ['/api/admin/users?q=x','/api/admin/community/support/list','/api/admin/payment-orders','/api/admin/community/wallet?userId=a'])ok((await call(p,staff)).status===200,'staff 200 '+p);
  ok((await call('/api/admin/community/shop',{method:'POST',body:{action:'list'},...staff})).status===200,'staff topup list 200');
- for(const p of ['/api/admin/payment-ready-stock','/api/admin/payment-settings','/api/admin/state','/api/admin/netflix-accounts','/api/admin/community/dashboard','/api/team/accounts','/api/team/audit','/api/admin/payment-orders?reportOnly=true'])ok((await call(p,staff)).status===403,'staff 403 '+p);
+ ok((await call('/api/admin/payment-ready-stock',staff)).status===200,'staff stock read 200');ok((await call('/api/admin/payment-ready-stock',{method:'POST',body:{},...staff,csrf:staff.csrf})).status===403,'staff stock write 403');for(const p of ['/api/admin/payment-settings','/api/admin/state','/api/admin/netflix-accounts','/api/admin/community/dashboard','/api/team/accounts','/api/team/audit','/api/admin/payment-orders?reportOnly=true'])ok((await call(p,staff)).status===403,'staff 403 '+p);
  ok((await call('/api/admin/save',{method:'POST',body:{},...staff})).status===403,'staff cannot save site');
  ok((await call('/api/admin/community/shop',{method:'POST',body:{action:'topups'},...staff})).status===403,'finance report blocked');
  ok((await call('/api/admin/community/moderate',{method:'POST',body:{action:'delete',targetId:'x'},...staff})).status===403,'only ban/unban');
