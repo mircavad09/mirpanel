@@ -40,7 +40,7 @@
  }
 
  // Order cards: info-request state badge and "Problem bildir".
- let states={},reasons={},loadingIds='';
+ let states={},reasons={},actors={},loadingIds='';
  const cards=()=>[...document.querySelectorAll('[data-payment-order-id]')];
  async function refreshStates(){
   const ids=[...new Set(cards().map(c=>c.dataset.paymentOrderId).filter(Boolean))].slice(0,60),key=ids.join(',');
@@ -49,6 +49,8 @@
    // Panel notice when a customer sent new details since the last check.
    for(const [id,x] of Object.entries(next))if(x.customerUpdated&&states[id]&&!states[id].customerUpdated)toast(t('problem.customerUpdated')+' · №'+(document.querySelector('[data-payment-order-id="'+CSS.escape(id)+'"] .paymentOrderCardNumber')?.textContent?.replace(/\D+/g,'')||''),'ok');
    states=next;reasons=d.reasons||{};}catch{}
+  // Who completed / reported (team_audit_log; owner = "Admin").
+  try{actors=(await api('/api/team/order-actors?ids='+encodeURIComponent(key))).actors||{};}catch{}
   paintCards();
  }
  function paintCards(){
@@ -59,6 +61,9 @@
     if(!badge){badge=el('p',{class:'teamInfoBadge','data-team-no-translate':''});(card.querySelector('.paymentOrderCardDetails')||card).prepend(badge);}
     badge.textContent=label;badge.classList.toggle('isUpdated',!!s.customerUpdated);}
    else badge?.remove();
+   const who=actors[id],meta=card.querySelector('.paymentOrderCardMeta')||card;let tag=card.querySelector('.teamOrderActor');
+   const label=who?[who.completedBy?t('actor.completed')+': '+who.completedBy:'',who.reportedBy?t('actor.reported')+': '+who.reportedBy:''].filter(Boolean).join(' · '):'';
+   if(label){if(!tag){tag=el('span',{class:'teamOrderActor','data-team-no-translate':''});meta.append(tag);}if(tag.textContent!==label)tag.textContent=label;}else tag?.remove();
    // Main status pill shows the info-request state; Təhvil et stays locked until the customer answers.
    const pill=card.querySelector('.paymentOrderCardMeta .statusPill');
    if(pill){if(s){if(pill.dataset.teamOrig==null)pill.dataset.teamOrig=pill.textContent;const want=s.statusLabel?.[lang()]||s.statusLabel?.az||'';if(pill.textContent!==want)pill.textContent=want;pill.classList.toggle('status-info-waiting',!s.customerUpdated);pill.classList.toggle('status-info-updated',!!s.customerUpdated);}
@@ -85,6 +90,12 @@
    catch(err){error.textContent=err.message;toast(err.message,'error');}finally{sending=false;send.disabled=false;cancel.disabled=false;send.textContent=label;}};
  }
 
+ // Owner: notice when a team member reports a problem (who, which order, which reason).
+ let feedAfter=null;
+ async function problemFeed(){if(team||document.visibilityState!=='visible')return;try{const items=(await api('/api/team/problem-feed?after='+(feedAfter??0))).items||[];
+  if(feedAfter!==null)for(const x of items.slice().reverse())toast(t('problem.ownerNotice')+': '+x.by+' · №'+(x.orderCode||'')+' · '+(x.reason||''),'ok');
+  if(items.length)feedAfter=Math.max(Number(feedAfter||0),...items.map(x=>Number(x.id)));else feedAfter??=0;}catch{}}
+ if(!team){void problemFeed();setInterval(()=>void problemFeed(),60000);}
  // Təhvil dialog: the customer's updated e-mail / password replace the old values (after the preview fills them).
  let deliveryOrder=null;
  document.addEventListener('click',e=>{const b=e.target.closest?.('[data-order-delivery]');if(b)deliveryOrder=b.closest('[data-payment-order-id]')?.dataset.paymentOrderId||null;},true);

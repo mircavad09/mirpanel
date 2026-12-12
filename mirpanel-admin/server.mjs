@@ -44,7 +44,8 @@ import {completedCheckpointTotal} from './community/completed-checkpoint.mjs';
 import { createEmployeeSystem } from './employee-api.mjs';
 import {createTeamStore} from './team/team-store.mjs';
 import {createTeamHttp} from './team/team-http.mjs';
-import {createTeamV2} from './team/team-v2.mjs';
+import {createTeamV2,problemMailMessage} from './team/team-v2.mjs';
+import {createOrderMailTransport} from './community/order-mail-transport.mjs';
 import {supportOrderNotice} from './community/private-support.mjs';
 import {editorIntent,rebaseEditorContent,editorPreviewSnapshot} from './editor-rebase.mjs';
 import {createAdminPush} from './admin-push.mjs';
@@ -1646,7 +1647,7 @@ let teamHttpInstance;
 function teamHttp(){
  if(teamHttpInstance!==undefined)return teamHttpInstance;
  const secret=process.env.TEAM_SESSION_SECRET||config.tokenSecret;
- try{teamHttpInstance=createTeamHttp({serve:serveFile,store:createTeamStore(()=>ownerCommunity.integrationPool()),v2:teamV2,supportNotice:async(userId,text)=>supportOrderNotice(await ownerCommunity.integrationPool(),userId,text),secret,secure:config.secureCookie||config.adminBaseUrl.startsWith('https://'),json,readRawBody,sameOrigin,safeEqual,getOrder:id=>paymentSystem.store.getOrder(id),isOwnerSession:async req=>getSession(req)?.role==='admin'&&!getSession(req).team&&!!await ownerCommunity.verifiedOwnerId(),ownerMutation:(req,res)=>!!requireMutationAuth(req,res),rate:req=>paymentSystem.guardLogin(req)});}
+ try{teamHttpInstance=createTeamHttp({serve:serveFile,store:createTeamStore(()=>ownerCommunity.integrationPool()),v2:teamV2,supportNotice:async(userId,text)=>supportOrderNotice(await ownerCommunity.integrationPool(),userId,text),problemMail:async(userId,m)=>{const send=createOrderMailTransport(process.env,null);if(!send)return false;const pool=await ownerCommunity.integrationPool();const email=(await pool.query('select email from mirpanel_community."user" where id=$1',[userId])).rows[0]?.email;if(!email)return false;await send('order',{user:{email},...problemMailMessage(m),idempotencyKey:'team-problem-'+m.requestId});return true;},secret,secure:config.secureCookie||config.adminBaseUrl.startsWith('https://'),json,readRawBody,sameOrigin,safeEqual,getOrder:id=>paymentSystem.store.getOrder(id),isOwnerSession:async req=>getSession(req)?.role==='admin'&&!getSession(req).team&&!!await ownerCommunity.verifiedOwnerId(),ownerMutation:(req,res)=>!!requireMutationAuth(req,res),rate:req=>paymentSystem.guardLogin(req)});}
  catch{console.warn('TEAM_PANEL_DISABLED');teamHttpInstance=null;}
  return teamHttpInstance;
 }
@@ -1670,7 +1671,7 @@ function serveFile(response, name, extraHead = '') {
   });
 
   if(['admin.html','admin-users.html','workforce-admin.html'].includes(name)){
-    const notification = name === 'admin.html' ? '' : '<script defer src="/admin-topup-notification.js?v=push-restore-4" data-auto-start></script><script type="module" src="/admin-private-support.js?v=chat-v5-1"></script>';
+    const notification = name === 'admin.html' ? '' : '<script defer src="/admin-topup-notification.js?v=push-restore-4" data-auto-start></script><script type="module" src="/admin-private-support.js?v=chat-v6-1"></script>';
     // extraHead is only passed for team sessions: they also skip the owner-only panel services frame.
     const page=extraHead?fs.readFileSync(file,'utf8').replace(/<iframe title="Panel xidmətləri[^>]*><\/iframe>/,''):fs.readFileSync(file,'utf8');
     return response.end(page.replace('<head>',()=>'<head>'+extraHead).replace('</head>','<script src="/admin-live-list.js?v=order-delivery-latency-1"></script><script src="/admin-draft.js?v=idle-20261027-1"></script><script defer src="/admin-session.js?v=order-fields-batch-1"></script>'+notification+'</head>'));

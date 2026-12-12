@@ -53,16 +53,19 @@ for (const engine of live ? [chromium] : [chromium, webkit]) {
    assert(expanded.x >= 0 && expanded.x >= whatsapp.x + whatsapp.width);
    assert.equal(await panel.isHidden(),true);
    if (!live) {
-    await toggle.getByText(online?'Operator onlayndır':'Mesaj buraxın',{exact:true}).waitFor();
+    await toggle.getByText(online?'Operator onlayndır':'Operator oflayndır',{exact:true}).waitFor();
     await page.waitForFunction(()=>document.querySelector('#aiSupportToggle')?.dataset.operatorOnline!==undefined);
     assert.equal(await toggle.getAttribute('data-operator-online'),String(online));
    }
    if(width<850)assert(expanded.y+expanded.height<=(await page.locator('.browser-bottom-nav').boundingBox()).y);
-   const duration=await toggle.evaluate(n=>n.getAnimations().find(anim=>anim.animationName==='support-launcher-intro').effect.getComputedTiming().duration);
-   assert.equal(duration,2500);
+   // v6: phones show the card ~3 s, then the round button; desktop (>=768px) keeps the card.
+   if(width<768){
+   const duration=await toggle.evaluate(n=>n.getAnimations().find(anim=>anim.animationName==='support-launcher-intro-v6').effect.getComputedTiming().duration);
+   assert.equal(duration,3400);
    await page.waitForFunction(()=>document.querySelector('#aiSupportToggle').getBoundingClientRect().width===48);
    const collapsed=await toggle.boundingBox();
    assert(Math.abs(expanded.x+expanded.width-collapsed.x-collapsed.width)<1);
+   }else{await page.waitForTimeout(3600);assert((await toggle.boundingBox()).width>200);}
    assert.equal(await panel.isHidden(),true);
    assert.equal(writes,0);
    if (!live) {
@@ -80,11 +83,11 @@ for (const engine of live ? [chromium] : [chromium, webkit]) {
     online=null;
     await page.reload({waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>document.querySelector('#aiSupportToggle')?.dataset.operatorOnline==='false');
-    await toggle.getByText('Mesaj buraxın',{exact:true}).waitFor({state:'attached'});
+    await toggle.getByText('Operator oflayndır',{exact:true}).waitFor({state:'attached'});
     assert.equal(await toggle.getAttribute('aria-label'),'Canlı dəstək');
-    assert.equal(await page.locator('#supportLauncherAvailability').textContent(),'Mesaj buraxın');
+    assert.equal(await page.locator('#supportLauncherAvailability').textContent(),'Operator oflayndır');
     assert.equal(await toggle.evaluate(n=>getComputedStyle(n).animationName),'none');
-    assert.equal((await toggle.boundingBox()).width,48);
+    assert.equal((await toggle.boundingBox()).width,width<768?48:236);
    }
    if(video)await page.waitForTimeout(600);
    await context.close();
