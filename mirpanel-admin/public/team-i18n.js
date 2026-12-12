@@ -30,6 +30,13 @@
   'time.yesterday':['Dünən','Yesterday'],
   'time.daysAgo':['{n} gün əvvəl','{n} days ago'],
   'time.weekAgo':['1 həftə əvvəl','1 week ago'],
+  // Support v5: images, list ticks, customer presence
+  'presence.online':['Onlayn','Online'],
+  'presence.lastSeen':['Son görülmə','Last seen'],
+  'chat.read':['Oxundu','Read'],
+  'chat.delivered':['Çatdırıldı','Delivered'],
+  'chat.imageOpen':['Şəkli aç','Open image'],
+  'chat.imageClose':['Bağla','Close'],
   // Panel chrome
   'panel.title':['Komanda paneli','Team panel'],
   'role.staff':['İşçi','Staff'],

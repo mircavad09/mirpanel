@@ -1,5 +1,5 @@
 import {supportLiveFeed} from './support-live-client.js?v=customer-chat-20261206';
-import {supportComposer,supportMessage,supportPendingMessage} from './support-chat-ui.js?v=chat-v4-1';
+import {supportComposer,supportMessage,supportPendingMessage} from './support-chat-ui.js?v=chat-v5-1';
 import {supportOutbox} from './support-outbox.js?v=customer-chat-20261206';
 import {customerNotifications} from './support-customer-notify.js?v=order-chat-1';
 import {orderChatCard,orderChatFeed} from './order-chat-cards.js?v=order-reply-1';
@@ -9,8 +9,15 @@ const welcome='Salam! MirPanel dəstəyinə xoş gəlmisiniz 👋 Sizə hansı m
 const labels=[['payment','Ödəniş problemi'],['order','Sifarişim və təhvil'],['registration','Qeydiyyat kodu gəlmir'],['replacement','Hesabda problem / əvəzləmə'],['other','Digər sual']];
 // Owner-editable quick questions (Komanda → Sürətli suallar). Failure keeps the built-in buttons.
 let quickQuestions=[];const quickLoad=fetch('/api/payments/support/quick-questions',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{if(Array.isArray(d?.questions))quickQuestions=d.questions.filter(q=>q&&typeof q.az==='string'&&q.az.length<=160).slice(0,8);}).catch(()=>{});
+// Presence for the team chat header: a light POST every 30 s while this page is open and visible.
+// The server records only signed-in customers and writes at most every 20 s; nothing is shown to other customers.
+let presenceTimer=0;
+export function supportPresenceHeartbeat(){
+ if(presenceTimer)return;const ping=()=>{if(document.visibilityState!=='visible')return;fetch('/api/community/support/ping',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:'{}',keepalive:true}).catch(()=>{});};
+ ping();presenceTimer=setInterval(ping,30000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')ping();});
+}
 export function mountPrivateSupport(host){
- if(host.dataset.privateSupport)return;host.dataset.privateSupport='true';if(!document.querySelector('link[data-customer-chat-style]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/customer-chat.css?v=customer-chat-20261206';css.dataset.customerChatStyle='';document.head.append(css);}
+ if(host.dataset.privateSupport)return;host.dataset.privateSupport='true';supportPresenceHeartbeat();if(!document.querySelector('link[data-customer-chat-style]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/customer-chat.css?v=customer-chat-20261206';css.dataset.customerChatStyle='';document.head.append(css);}
  const panel=host.querySelector('#aiSupportPanel'),toggle=host.querySelector('#aiSupportToggle'),area=panel.querySelector('.support-messages');area.replaceChildren();
  const list=el('div',null,'support-private-log'),topics=el('div',null,'support-private-topics'),state=el('p','','support-private-status'),form=el('form',null,'support-private-compose'),text=el('textarea'),send=el('button','Göndər'),handoff=el('button','Operatorla danış','support-private-handoff'),badge=el('span','','support-private-unread'),older=el('button','Əvvəlki mesajlar');
  list.setAttribute('role','log');list.setAttribute('aria-live','polite');state.setAttribute('role','status');text.setAttribute('aria-label','Dəstək mesajınız');text.placeholder='Mesajınızı yazın...';text.maxLength=2000;text.rows=2;send.type='submit';send.setAttribute('aria-label','Mesajı göndər');handoff.type='button';badge.hidden=true;older.type='button';older.hidden=true;toggle.append(badge);
