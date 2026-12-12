@@ -23,7 +23,7 @@ function listAvatar(url){
 const states={new:'Yeni',waiting:'Cavab gözləyir',in_progress:'İcrada',closed:'Bağlanmış'};
 export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilter='all',onOrders}={}){
  if(root.dataset.supportDesk)return;root.dataset.supportDesk='true';root.classList.add('private-support-desk');if(admin)root.classList.add('ps-admin-desk');
- if(!document.querySelector('link[data-private-support]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=support-v7-1';css.dataset.privateSupport='';document.head.append(css);}
+ if(!document.querySelector('link[data-private-support]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=support-v7-2';css.dataset.privateSupport='';document.head.append(css);}
  const status=el('p','','ps-status'),head=el('header'),filters=el('nav',null,'ps-filters'),layout=el('div',null,'ps-layout'),queue=el('section',null,'ps-queue'),detail=el('section',null,'ps-detail'),settings=el('details'),cfgSummary=el('summary','Bot cavablarını redaktə et');head.append(el('h2','Canlı dəstək'));const searchBox=el('div',null,'ps-search'),searchInput=el('input');searchInput.type='search';searchInput.maxLength=80;searchInput.placeholder=tr('support.search','Ad, e-poçt və ya sifariş nömrəsi');searchInput.setAttribute('aria-label',searchInput.placeholder);searchInput.autocomplete='off';searchBox.append(searchInput);root.replaceChildren(head,status,searchBox,filters,layout);layout.append(queue,detail);settings.append(cfgSummary);if(admin&&!window.MirpanelTeam)root.append(settings); // bot answers: owner only
  const say=(e,prefix='')=>{if(!aborted(e))status.textContent=prefix+(e?.message??e);};status.setAttribute('role','status');detail.setAttribute('aria-label','Şəxsi yazışma');
  const extraStates=new Map(),chatPositions=new Map();let composer;
@@ -35,9 +35,9 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
   layout.style.setProperty('--ps-visible-top',(viewport?.offsetTop||0)+'px');
  }
  // Desktop: the desk fills the window below its own top edge; the page stops scrolling, only the lists do.
- const deskFit=()=>{const html=document.documentElement,visible=root.isConnected&&root.offsetParent!==null&&!mobile.matches,was=html.classList.contains('ps-desk-lock');html.classList.toggle('ps-desk-lock',visible);if(!visible)return;if(!was)scrollTo(0,0);const se=document.scrollingElement||html,r=layout.getBoundingClientRect(),top=r.top+se.scrollTop,below=Math.max(0,se.scrollHeight-(r.bottom+se.scrollTop));
-  // Everything else on the page (header above, bot settings below) stays on screen; the desk takes the rest.
-  root.style.setProperty('--ps-desk-h',Math.max(320,Math.floor(innerHeight-top-below-12))+'px');};
+ const deskFit=()=>{const html=document.documentElement,visible=root.isConnected&&root.offsetParent!==null&&!mobile.matches,was=html.classList.contains('ps-desk-lock');html.classList.toggle('ps-desk-lock',visible);if(!visible)return;if(!was)scrollTo(0,0);const se=document.scrollingElement||html,top=root.getBoundingClientRect().top+se.scrollTop;
+  // The desk is a flex column from its real top edge to the bottom of the window; lists take the rest.
+  root.style.setProperty('--ps-desk-top',Math.max(0,Math.round(top))+'px');};
  const deskObserver=typeof ResizeObserver==='function'?new ResizeObserver(deskFit):null;deskObserver?.observe(document.documentElement);window.addEventListener('resize',deskFit);const deskTimer=setInterval(deskFit,800);deskFit();
  if(admin){fitChat();viewport?.addEventListener('resize',fitChat);viewport?.addEventListener('scroll',fitChat);window.addEventListener('resize',fitChat);}
  let assist=null;
