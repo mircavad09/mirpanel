@@ -1,6 +1,6 @@
 import {messageEmoji} from './support-emoji-art.js?v=composer-20261127';
 import {mountSupportEmoji} from './support-emoji.js?v=emoji-14';
-if(!document.querySelector('link[data-support-chat-v3]')){const v3=document.createElement('link');v3.rel='stylesheet';v3.href='/community-assets/support-chat-next.css?v=chat-v3-1';v3.dataset.supportChatV3='';document.head.append(v3);}
+if(!document.querySelector('link[data-support-chat-v3]')){const v3=document.createElement('link');v3.rel='stylesheet';v3.href='/community-assets/support-chat-next.css?v=chat-v4-1';v3.dataset.supportChatV3='';document.head.append(v3);}
 if(!document.querySelector('link[data-support-messenger]')){const css=document.createElement('link');css.rel='stylesheet';css.href='/community-assets/support-messenger.css?v=messenger-20261128';css.dataset.supportMessenger='';document.head.append(css);}
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const ICONS={emoji:'M8.5 14.5s1.3 1.8 3.5 1.8 3.5-1.8 3.5-1.8M9 9.5h.01M15 9.5h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',attach:'m21 11.5-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9',bolt:'M13 2 4.5 13.5H12L11 22l8.5-11.5H12z',send:'M12 19V5m-6 6 6-6 6 6',reply:'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',close:'M6 6l12 12M18 6 6 18'};
@@ -30,13 +30,29 @@ export function supportComposer(form,text,{state={},upload,error,changed=()=>{},
   if(!quick)return;slash=fromSlash;
   if(!sheet){sheet=el('div',null,'sc-template-sheet');sheet.setAttribute('role','dialog');sheet.setAttribute('aria-label',tr('chat.templates','Hazır mesajlar'));sheet.dataset.teamNoTranslate='';const search=el('input',null,'sc-template-search');search.type='search';search.placeholder=tr('chat.templateSearch','Axtar…');search.setAttribute('aria-label',tr('chat.templateSearch','Axtar…'));const items=el('div',null,'sc-template-list');items.setAttribute('role','listbox');sheet.append(search,items);search.oninput=()=>draw(search.value);search.onkeydown=e=>keys(e);form.append(sheet);}
   sheet.hidden=false;quick.setAttribute('aria-expanded','true');const search=sheet.querySelector('input');search.hidden=fromSlash;search.value=fromSlash?'':filter;
-  try{list=(await templates())||[];}catch{list=[];}
+  // The chat view may rebuild this composer (read receipts, polling): remember the open list so it survives.
+  if(!fromSlash)state.templatesOpen=true;
+  // Draw the prefetched list at once, then refresh it.
+  if(list.length)draw(slash?(/^\/(.*)$/s.exec(text.value)?.[1]||''):search.value);
+  try{list=(await templates())||[];}catch{list=list||[];}
+  if(sheet.hidden)return;if(sheet.querySelector('.sc-template-editor'))return;
   draw(slash?(/^\/(.*)$/s.exec(text.value)?.[1]||''):search.value);if(!fromSlash)search.focus({preventScroll:true});
  }
  function draw(filter){if(!sheet)return;const items=sheet.querySelector('.sc-template-list'),q=String(filter||'').toLocaleLowerCase();items.replaceChildren();const found=list.filter(x=>x.text.toLocaleLowerCase().includes(q));active=Math.min(active,Math.max(0,found.length-1));
-  found.forEach((x,i)=>{const b=el('button',x.text,'sc-template');b.type='button';b.setAttribute('role','option');b.setAttribute('aria-selected',String(i===active));b.onclick=()=>pick(x.text);items.append(b);});
-  if(!found.length)items.append(el('p',tr('chat.templateNone','Hazır mesaj tapılmadı'),'sc-template-empty'));}
- function closeSheet(){if(sheet)sheet.hidden=true;quick?.setAttribute('aria-expanded','false');slash=false;active=0;}
+  found.forEach((x,i)=>{const b=el('button',x.text,'sc-template');b.type='button';b.setAttribute('role','option');b.setAttribute('aria-selected',String(i===active));b.onclick=()=>pick(x.text);
+   if(x.personal&&personal()){const row=el('div',null,'sc-template-row');const edit=el('button','✎','sc-template-tool'),del=el('button','×','sc-template-tool');edit.type=del.type='button';edit.title=tr('chat.personalEdit','Redaktə et');del.title=tr('chat.personalDelete','Sil');edit.setAttribute('aria-label',edit.title);del.setAttribute('aria-label',del.title);
+    edit.onclick=()=>editor(x);del.onclick=async()=>{del.disabled=true;try{await personal().remove(x.id);await reloadList();}catch(e){error(e.message);del.disabled=false;}};row.append(b,edit,del);items.append(row);}
+   else items.append(b);});
+  if(!found.length)items.append(el('p',tr('chat.templateNone','Hazır mesaj tapılmadı'),'sc-template-empty'));
+  if(personal()?.editable){const add=el('button',tr('chat.personalAdd','+ Əlavə et'),'sc-template-add');add.type='button';add.onclick=()=>editor(null);items.append(add);}}
+ // Personal replies (team account): add / edit inside the sheet; the server keeps each list per account.
+ const personal=()=>window.MirpanelPersonalReplies||null;
+ async function reloadList(){try{list=(await templates({fresh:true}))||[];}catch{list=[];}draw(sheet?.querySelector('input')?.value||'');}
+ function editor(item){if(!sheet)return;const items=sheet.querySelector('.sc-template-list'),box=el('form',null,'sc-template-editor'),area=el('textarea'),save=el('button',tr('chat.personalSave','Saxla'),'sc-template-save'),cancel=el('button',tr('chat.personalCancel','Ləğv et'),'sc-template-cancel');
+  area.maxLength=500;area.rows=3;area.value=item?.text||'';area.placeholder=tr('chat.personalPlaceholder','Şəxsi hazır cavab (maks. 500 simvol)');save.type='submit';cancel.type='button';box.append(area,save,cancel);items.replaceChildren(box);area.focus({preventScroll:true});
+  cancel.onclick=()=>draw(sheet.querySelector('input')?.value||'');
+  box.onsubmit=async e=>{e.preventDefault();e.stopPropagation();const v=area.value.trim();if(!v)return;save.disabled=true;try{if(item)await personal().edit(item.id,v);else await personal().add(v);await reloadList();}catch(err){error(err.message);save.disabled=false;}};}
+ function closeSheet(){delete state.templatesOpen;if(sheet)sheet.hidden=true;quick?.setAttribute('aria-expanded','false');slash=false;active=0;}
  function pick(value){text.value=value;closeSheet();text.dispatchEvent(new Event('input',{bubbles:true}));text.focus({preventScroll:true});text.setSelectionRange(value.length,value.length);}
  function keys(e){if(!sheet||sheet.hidden)return false;const opts=[...sheet.querySelectorAll('.sc-template')];if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeSheet();text.focus({preventScroll:true});return true;}
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();active=(active+(e.key==='ArrowDown'?1:-1)+opts.length)%Math.max(1,opts.length);opts.forEach((b,i)=>b.setAttribute('aria-selected',String(i===active)));opts[active]?.scrollIntoView({block:'nearest'});return true;}
@@ -47,6 +63,7 @@ export function supportComposer(form,text,{state={},upload,error,changed=()=>{},
   if(quick){const m=/^\/(.{0,40})$/s.exec(text.value);if(m)void (sheet&&!sheet.hidden&&slash?draw(m[1]):openSheet(m[1],true));else if(slash)closeSheet();}});
  text.addEventListener('keydown',e=>{if(slash&&keys(e))return;if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&matchMedia('(pointer:fine)').matches){e.preventDefault();form.requestSubmit();}});
  form.addEventListener('submit',()=>setTimeout(fill),true);
+ if(quick){void Promise.resolve().then(()=>templates()).then(l=>{if(!list.length)list=l||[];}).catch(()=>{});if(state.templatesOpen)queueMicrotask(()=>void openSheet());}
  paint();fill();return {state,reply(m,{focus=true}={}){state.reply=m;changed();paint();if(focus)text.focus({preventScroll:true});},clear(){delete state.reply;delete state.file;delete state.uploadId;delete state.attachmentId;paint();changed();fill();},async payload(snapshot=state,sendFile=upload){if(snapshot.file&&!snapshot.attachmentId){const p=el('progress');p.setAttribute('aria-label','Fayl yüklənir');preview.append(p);try{const base64=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=()=>reject(Error('Fayl oxunmadı.'));r.readAsDataURL(snapshot.file);});const d=await sendFile({clientId:snapshot.uploadId,name:snapshot.file.name,mime:snapshot.file.type,base64});snapshot.attachmentId=d.id;}finally{p.remove();}}return {...(snapshot.reply?{[snapshot.reply.order?'orderEventId':'replyTo']:snapshot.reply.id}:{}),...(snapshot.attachmentId?{attachmentId:snapshot.attachmentId}:{})};}};
 }
 const vector=(path,cls='')=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','1.7');s.setAttribute('aria-hidden','true');if(cls)s.setAttribute('class',cls);const p=document.createElementNS(s.namespaceURI,'path');p.setAttribute('d',path);s.append(p);return s;};

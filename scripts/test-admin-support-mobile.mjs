@@ -56,7 +56,7 @@ try{
     const back=page.getByRole('button',{name:'Söhbət siyahısına qayıt'});
     const menu=page.locator('.ps-more summary');
     const action=async label=>{await menu.click();await page.getByRole('button',{name:label,exact:true}).click();};
-    await page.getByRole('button',{name:/Alıcılar/}).click();
+    await page.getByRole('button',{name:/Sifariş edənlər/}).click();
     await entry.waitFor();
     await list.evaluate(n=>n.scrollTop=190);
     await entry.click();await title.waitFor();
@@ -76,7 +76,7 @@ try{
      assert(slots.every(right=>right<=width));
      await page.locator('.ps-log').evaluate(n=>n.scrollTop=31);
      await back.click();
-     assert.equal(await page.getByRole('button',{name:/Alıcılar/}).getAttribute('aria-pressed'),'true');
+     assert.equal(await page.getByRole('button',{name:/Sifariş edənlər/}).getAttribute('aria-pressed'),'true');
      assert((await list.evaluate(n=>n.scrollTop))>=180);
      await entry.click();await title.waitFor();
      assert.equal(await composer.inputValue(),'Göndərilməmiş sınaq cavabı');

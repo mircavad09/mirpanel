@@ -148,10 +148,20 @@ function encodeAvatar(bytes){
 }
 const initials=(first,last,login)=>((first?.[0]||login?.[0]||'M')+(last?.[0]||'')).toUpperCase();
 
+// Personal quick replies: each team account keeps its own list (max 50, 500 chars). Create-only schema, no ALTER.
+const PERSONAL_SCHEMA=`create table if not exists ${S}team_personal_replies(
+ id uuid primary key,
+ account_id uuid not null references ${S}team_accounts(id) on delete cascade,
+ text text not null check(char_length(text) between 1 and 500),
+ created_at timestamptz not null default clock_timestamp());
+create index if not exists team_personal_replies_account on ${S}team_personal_replies(account_id,created_at);
+revoke all on ${S}team_personal_replies from public;`;
+export const PERSONAL_MAX=50;
 export function createTeamV2(getPool,{security=null,encode=encodeAvatar}={}){
  let readyPromise=null;
  const ready=async()=>{const pool=await getPool();if(!readyPromise)readyPromise=(async()=>{
   await ensureSchema(pool,'team-panels-v2',schema);
+  await ensureSchema(pool,'team-personal-replies',PERSONAL_SCHEMA);
   await pool.query(`insert into ${S}team_reply_templates(id,text_az,text_en,sort) select gen_random_uuid(),x.a,x.e,x.n from unnest($1::text[],$2::text[]) with ordinality x(a,e,n) where not exists(select 1 from ${S}team_reply_templates)`,[DEFAULT_TEMPLATES.map(x=>x[0]),DEFAULT_TEMPLATES.map(x=>x[1])]);
   await pool.query(`insert into ${S}product_reset_links(id,product_match,url) select gen_random_uuid(),'spotify','https://www.spotify.com/password-reset/' where not exists(select 1 from ${S}product_reset_links)`);
   await pool.query(`insert into ${S}support_quick_questions(id,text_az,text_en,kind,sort) select gen_random_uuid(),x.a,x.e,x.k,x.n from unnest($1::text[],$2::text[],$3::text[]) with ordinality x(a,e,k,n) where not exists(select 1 from ${S}support_quick_questions)`,[DEFAULT_QUESTIONS.map(x=>x[0]),DEFAULT_QUESTIONS.map(x=>x[1]),DEFAULT_QUESTIONS.map(x=>x[2])]);
@@ -198,6 +208,20 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar}={}){
    const m=(await pool.query(`select id::text from ${S}support_messages where thread_id=$1 and client_id=$2 and sender='staff'`,[threadId,clientId])).rows[0];if(!m)return false;
    await pool.query(`insert into ${S}team_support_authors(message_id,account_id) values($1,$2) on conflict(message_id) do nothing`,[m.id,accountId]);return true;
   },
+  // Personal quick replies: every query is scoped to the caller's own account id.
+  async personalReplies(accountId){if(!UUID.test(accountId||''))return [];const pool=await ready();return (await pool.query(`select id,text from ${S}team_personal_replies where account_id=$1 order by created_at,id`,[accountId])).rows;},
+  async savePersonalReply(actor,id,b){
+   if(!UUID.test(actor?.id||''))throw fail(403,'Şəxsi cavablar yalnız komanda hesabı üçündür.');
+   const value=text(b?.text,500,'Mesaj');const pool=await ready();
+   if(id){if(!UUID.test(id))throw fail(400,'Cavab ID-si düzgün deyil.');const r=await pool.query(`update ${S}team_personal_replies set text=$3 where id=$1 and account_id=$2`,[id,actor.id,value]);if(!r.rowCount)throw fail(404,'Cavab tapılmadı.');return {id,text:value};}
+   const c=await pool.connect();
+   try{await c.query('begin');await c.query("set local lock_timeout='3s'");await c.query('select pg_advisory_xact_lock(hashtext($1))',['team-personal-replies:'+actor.id]);
+    const n=(await c.query(`select count(*)::int n from ${S}team_personal_replies where account_id=$1`,[actor.id])).rows[0].n;
+    if(n>=PERSONAL_MAX)throw fail(400,'Ən çox '+PERSONAL_MAX+' şəxsi cavab saxlamaq olar.');
+    const nid=crypto.randomUUID();await c.query(`insert into ${S}team_personal_replies(id,account_id,text) values($1,$2,$3)`,[nid,actor.id,value]);await c.query('commit');return {id:nid,text:value};
+   }catch(e){await c.query('rollback').catch(()=>{});throw e;}finally{c.release();}
+  },
+  async removePersonalReply(actor,id){if(!UUID.test(actor?.id||''))throw fail(403,'Şəxsi cavablar yalnız komanda hesabı üçündür.');if(!UUID.test(id||''))throw fail(400,'Cavab ID-si düzgün deyil.');const pool=await ready();const r=await pool.query(`delete from ${S}team_personal_replies where id=$1 and account_id=$2`,[id,actor.id]);if(!r.rowCount)throw fail(404,'Cavab tapılmadı.');return {ok:true};},
   // Templates (team reads; owner manages).
   async templates(){const pool=await ready();return (await pool.query(`select id,text_az "az",text_en "en",sort from ${S}team_reply_templates order by sort,created_at`)).rows;},
   async saveTemplate(actor,id,b){const az=text(b?.az,500,'AZ mətn'),en=text(b?.en,500,'EN mətn'),sort=Number.isSafeInteger(b?.sort)?b.sort:0;const pool=await ready();

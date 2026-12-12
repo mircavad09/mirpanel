@@ -15,7 +15,7 @@ const STAFF_SHOP_ACTIONS=['list','receipt','approve','reject','topup-count'];
 
 // Admin shell views (cms-admin.js ids) per role. Adding a view here + its route rules puts it in the menu.
 export const VIEWS={
- staff:[['communityUsers','İstifadəçilər'],['liveSupport','Canlı dəstək'],['paymentOrders','Sifarişlər'],['communityShop','Balans müraciətləri']],
+ staff:[['communityUsers','İstifadəçilər'],['liveSupport','Canlı dəstək'],['paymentOrders','Sifarişlər'],['communityShop','Balans müraciətləri'],['readyStock','Hazır hesab stoku']],
  seller:[['paymentOrders','Sifarişlər'],['readyStock','Hazır hesab stoku']]
 };
 
@@ -29,7 +29,8 @@ export const CLIENT_ROUTES={
   ['POST','^/api/admin/community/(user-controls|reset-user-password|moderate|wallet/credit|wallet/debit)$'],
   ['GET',S+'(avatar|events|summary|count|list|thread|config|orders|file)$'],['POST',S+'(send|read|claim|transfer|close|upload)$'],
   ['GET','^/api/admin/payment-orders$'],['GET','^/api/admin/payment-orders/'+ID+'(/(details|receipt|status-share|share-image|delivery|delivery-recheck))?$'],['POST','^/api/admin/payment-orders/'+ID+'/(contacted|delivery|delivery-recheck)$'],
-  ['GET','^/api/admin/community/shop$'],['POST','^/api/admin/community/shop$']
+  ['GET','^/api/admin/community/shop$'],['POST','^/api/admin/community/shop$'],
+  ['GET','^/api/admin/payment-ready-stock$']
  ],
  seller:[
   ['GET','^/api/session$'],['POST','^/api/session/activity$'],
@@ -65,6 +66,8 @@ export function teamRule(role,method,path,query){
   // The balance requests list is the topup report; staff get it without fee / net / totals.
   if(get&&path==='/api/admin/community/shop'){const only=query?.only||'';if(only==='topups')return {allow:true,kind:'topups.read',filter:'topupFinance'};return ['', 'topup-count','topup-drafts'].includes(only)?{allow:true,kind:'topups.read'}:deny();}
   if(post&&path==='/api/admin/community/shop')return {allow:true,kind:'topups',shopActions:STAFF_SHOP_ACTIONS,audit:'topup'};
+  // Ready-account stock: read only (no POST), response passes the staff whitelist (no cost / profit / purchase price).
+  if(get&&path==='/api/admin/payment-ready-stock')return {allow:true,kind:'stock.read',filter:'staffStock'};
   return deny();
  }
  if(role==='seller'){
@@ -199,4 +202,18 @@ export function filterOrders(data,products){
  if(data?.counts)out.counts=Object.fromEntries(Object.keys(data.counts).map(k=>[k,PENDING_COUNTS.includes(k)&&!products?data.counts[k]:null]));
  if(products&&out.filters?.products)out.filters.products=out.filters.products.filter(p=>products.includes(p.id));
  return products?maskContacts(out):out;
+}
+// Staff stock view (read only): whitelist of fields per level. Cost (maya), profit (qazanc), purchase price
+// (alış qiyməti) and anything else not named here never leave the server.
+const STAFF_STOCK_PLAN=PICK({index:ANY,title:ANY,signature:ANY,sales:ANY,tracked:ANY,active:ANY,ready:ANY,readyManaged:ANY,waiting:ANY,autoWallet:ANY,allowWaiting:ANY});
+const STAFF_STOCK_PRODUCT=PICK({id:ANY,title:ANY,message:ANY,image:ANY,readyTotal:ANY,unmatchedReady:ANY,scope:ANY,version:ANY,plans:LIST(STAFF_STOCK_PLAN)});
+const STAFF_STOCK_ACCOUNT=PICK({id:ANY,productId:ANY,planKey:ANY,planSignature:ANY,productName:ANY,planName:ANY,planIndex:ANY,createdAt:ANY,orderCode:ANY,email:ANY,structured:ANY,status:ANY,revision:ANY,
+ customer:PICK({name:ANY,id:ANY,assignedAt:ANY}),paidUntil:ANY,assigned:ANY,reviewRequired:ANY,packageAvailable:ANY});
+const STOCK_MONEY_KEY=/cost|maya|profit|qazanc|purchase|alis|alış|margin|price|cents|amount|fee|supplier/i;
+const dropMoney=v=>Array.isArray(v)?v.map(dropMoney):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).filter(([k])=>!STOCK_MONEY_KEY.test(k)).map(([k,x])=>[k,dropMoney(x)])):v;
+export function filterStaffStock(data){
+ const out={products:(data?.products||[]).map(STAFF_STOCK_PRODUCT).filter(Boolean),accounts:(data?.accounts||[]).map(STAFF_STOCK_ACCOUNT).filter(Boolean)};
+ // Netflix room structures have no fixed schema here: same money-key drop, never passed raw.
+ for(const k of ['netflixRooms','netflixSheetQueue','netflixSheetManual'])if(k in (data||{}))out[k]=data[k]==null?null:dropMoney(data[k]);
+ return out;
 }

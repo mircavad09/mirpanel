@@ -58,3 +58,8 @@
 #supportLiveState .support-hours{color:#8a8f98}
 .sc-avatar img{width:100%;height:100%;border-radius:50%;object-fit:cover}
 @media(prefers-reduced-motion:reduce){.sc-compose .sc-bar .sc-send{transition:none}}
+.sc-template-row{display:flex;align-items:center;gap:2px}.sc-template-row>.sc-template{flex:1;min-width:0}
+.sc-template-tool{flex:none;width:34px;height:34px;border:0;border-radius:8px;background:transparent;color:#9aa0a8;font:16px/1 system-ui;cursor:pointer}.sc-template-tool:hover{background:#2a2d31;color:#eee}
+.sc-template-add{display:block;width:100%;box-sizing:border-box;text-align:left;padding:10px 12px;min-height:44px;border:0;border-top:1px solid #33363b;background:transparent;color:#ffd84d;font:600 14px/1.4 system-ui;cursor:pointer}
+.sc-template-editor{display:grid;gap:8px;padding:10px}.sc-template-editor textarea{box-sizing:border-box;width:100%;resize:vertical;padding:8px 10px;border:1px solid #414247;border-radius:10px;background:#0e1011;color:#eee;font:14px/1.4 system-ui}
+.sc-template-editor button{min-height:40px;border-radius:10px;border:1px solid #414247;background:#202225;color:#eee;font:600 14px system-ui;cursor:pointer}.sc-template-editor .sc-template-save{background:#ffd84d;color:#111;border-color:#ffd84d}
