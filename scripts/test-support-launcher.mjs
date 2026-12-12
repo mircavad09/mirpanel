@@ -35,7 +35,7 @@ for (const engine of live ? [chromium] : [chromium, webkit]) {
      return online === null ? json({},503) : json({online});
     }
     if (path.startsWith('/api/community/support/') && !live) {
-     if (req.method() !== 'GET' && !path.endsWith('/adopt')) writes++;
+     if (req.method() !== 'GET' && !path.endsWith('/adopt') && !path.endsWith('/support/ping')) writes++;
      if(path.endsWith('/events'))return route.fulfill({contentType:'text/event-stream',body:''});
      return json({thread:{id:'fixture',mode:'waiting',status:'open'},messages:[],threads:[],unread:0,authenticated:true});
     }

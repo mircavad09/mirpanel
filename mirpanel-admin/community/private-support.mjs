@@ -66,7 +66,26 @@ async function media(c,t,action,b,q,uploader){
  if(Number((await c.query(`select count(*) n from ${S}support_files where thread_id=$1 and created_at>now()-interval '1 hour'`,[t.id])).rows[0].n)>=20)throw fail(429,'Fayl limiti dolub. Bir qədər gözləyin.');
  const id=randomUUID();await c.query(`insert into ${S}support_files(id,thread_id,uploader,client_id,mime,name,sha,bytes) values($1,$2,$3,$4,$5,$6,$7,$8)`,[id,t.id,uploader,b.clientId,f.mime,f.name,f.sha,f.bytes]);return {id};
 }
+// Customer presence (team chat header only): signed-in customer pings every 30 s while the chat / site is open.
+// Create-only schema; a write at most every 20 s per customer.
+const PRESENCE_SQL=`create table if not exists mirpanel_community.support_customer_presence(
+ user_id text primary key,
+ seen_at timestamptz not null default clock_timestamp());
+revoke all on mirpanel_community.support_customer_presence from public;`;
+const ensurePresence=pool=>ensureSchema(pool,'support-customer-presence',PRESENCE_SQL);
+export const PRESENCE_ONLINE_MS=60000;
+async function supportPresence(c,userId){
+ if(!(await c.query("select to_regclass('mirpanel_community.support_customer_presence') is not null ok")).rows[0].ok)return {online:false,seenAt:null};
+ const row=(await c.query('select seen_at from mirpanel_community.support_customer_presence where user_id=$1',[userId])).rows[0];
+ return {online:!!row&&Date.now()-new Date(row.seen_at).getTime()<=PRESENCE_ONLINE_MS,seenAt:row?.seen_at||null};
+}
 export async function supportCustomer(pool,identity,action,b={},q={}){
+ if(action==='ping'){
+  if(!identity?.userId)return {ok:true,tracked:false};
+  await ensurePresence(pool);
+  await pool.query(`insert into mirpanel_community.support_customer_presence(user_id,seen_at) values($1,clock_timestamp()) on conflict(user_id) do update set seen_at=excluded.seen_at where mirpanel_community.support_customer_presence.seen_at<clock_timestamp()-interval '20 seconds'`,[identity.userId]);
+  return {ok:true,tracked:true};
+ }
  await ensurePrivateSupport(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='8s'");
  const cfg=await config(c);let result;if(identity.guestHash&&!identity.userId)await c.query('select pg_advisory_xact_lock(hashtextextended($1,927001))',[identity.guestHash]);
  if(action==='product-request'){
@@ -182,7 +201,7 @@ export async function supportStaff(pool,actor,action,b={},q={}, {adminTimeline=f
      select t.*,${identity} customer_identity,coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name,'Qonaq · '||left(t.id::text,8)) customer,
       case when p.blocked=false then p.avatar_path end avatar_path,coalesce(a.name,'—') assignee,${unread}::int unread,
       last_customer.seq customer_seq,case when ${visibility} then case when $7 then latest.body else last_customer.body end end last_message,
-      coalesce(latest.created_at,newest.created_at) last_message_at,
+      coalesce(latest.created_at,newest.created_at) last_message_at,case when $7 then newest.sender end last_sender,(newest.sender='staff' and newest.seq<=t.customer_read_seq) last_read,
       (not $6::boolean or t.status<>'closed') and coalesce(last_staff.seq,0)<last_customer.seq unanswered,
       ($8='' or coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name,'') ilike $8 or u.email ilike $8
        or exists(select 1 from ${S}community_order_owners so join public.payment_orders sorder on sorder.id=so.order_id where so.user_id=t.user_id and sorder.order_code ilike $8)) searched,
@@ -192,9 +211,9 @@ export async function supportStaff(pool,actor,action,b={},q={}, {adminTimeline=f
      left join ${S}"user" a on a.id=t.assigned_to left join ${S}support_staff_reads r on r.thread_id=t.id and r.actor_id=$2
      join lateral(select seq,left(body,240) body from ${S}support_messages where thread_id=t.id and sender='customer' order by seq desc limit 1) last_customer on true
      left join lateral(select created_at,left(body,240) body from ${S}support_messages where thread_id=t.id and $7 order by seq desc limit 1) latest on true
-     left join lateral(select created_at from ${S}support_messages where thread_id=t.id order by seq desc limit 1) newest on true
+     left join lateral(select created_at,sender,seq from ${S}support_messages where thread_id=t.id order by seq desc limit 1) newest on true
      left join lateral(select seq from ${S}support_messages where thread_id=t.id and sender='staff' order by seq desc limit 1) last_staff on true where (${visibility} or $6::boolean)
-    ), paged as(select id,status,mode,user_id,assigned_to,updated_at,customer,avatar_path,assignee,unread,last_message,last_message_at from matching
+    ), paged as(select id,status,mode,user_id,assigned_to,updated_at,customer,avatar_path,assignee,unread,last_message,last_message_at,last_sender,last_read from matching
      where ($3='all' or status=$3) and searched and ($5='all' or ($5 in ('buyers','ordered') and buyer) or ($5='newcustomers' and not buyer) or ($5='unread' and unread>0) or ($5='unanswered' and unanswered))
      order by last_message_at desc nulls last,updated_at desc,id limit $9 offset $4)
     select (select jsonb_agg(paged) from paged) threads,
@@ -242,6 +261,7 @@ export async function supportStaff(pool,actor,action,b={},q={}, {adminTimeline=f
    }result=await transcript(c,t);
   }else throw fail(404,'Əməliyyat tapılmadı.');
  }
+ if(action==='thread'&&result?.thread?.userId)result.customerPresence=await supportPresence(c,result.thread.userId);
  await c.query('commit');return result;
  }catch(e){await c.query('rollback');throw e;}finally{c.release();}
 }
