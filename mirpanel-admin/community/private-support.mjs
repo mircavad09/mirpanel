@@ -178,27 +178,25 @@ export async function supportListAvatar(pool,id){
 }
 // AI helper for staff ("✨ AI köməkçi"). Server-side only (claude-sonnet-5-5). It never writes to the
 // conversation: the answer goes back to the staff member, who may put it into the composer.
-export const ASSIST_SYSTEM='Sən MirPanel dəstək köməkçisisən. Qısa səbəb izahı ver, sonra müştəriyə göndəriləcək nəzakətli, qısa cavab yaz, müştərinin yazdığı dildə. Pul qaytarma, endirim, əvəzləmə və ya kredit vəd ETMƏ. Bilmirsənsə, bunu de, uydurma.';
+export const ASSIST_SYSTEM='MirPanel dəstək köməkçisi. Qısa səbəb + müştərinin dilində nəzakətli qısa cavab. Pul qaytarma, endirim, əvəzləmə, kredit vəd etmə. Bilmirsənsə de, uydurma.';
 const ASSIST_IMAGES=new Set(['image/jpeg','image/png']);
 async function assistContext(c,t){
- const rows=(await c.query(`select m.sender,m.body,m.created_at,f.id file_id,f.mime from ${S}support_messages m left join ${S}support_files f on f.id=m.attachment_id and f.thread_id=m.thread_id where m.thread_id=$1 and m.sender in('customer','staff','bot') order by m.seq desc limit 30`,[t.id])).rows.reverse();
- const ids=rows.filter(r=>r.file_id&&ASSIST_IMAGES.has(r.mime)).slice(-3).map(r=>r.file_id),images=[];
- for(const id of ids){const f=await media(c,t,'file',{},{fileId:id});images.push({mime:f.mime,base64:f.base64});}
- return {messages:rows.map(r=>({sender:r.sender,body:String(r.body||'').slice(0,2000),at:r.created_at,image:!!(r.file_id&&ASSIST_IMAGES.has(r.mime))})),images};
+ const rows=(await c.query(`select m.sender,m.body,m.created_at,f.id file_id,f.mime from ${S}support_messages m left join ${S}support_files f on f.id=m.attachment_id and f.thread_id=m.thread_id where m.thread_id=$1 and m.sender in('customer','staff','bot') order by m.seq desc limit 15`,[t.id])).rows.reverse();
+ return {images:[],messages:rows.map(r=>({sender:r.sender,body:String(r.body||'').slice(0,500),at:r.created_at,image:!!(r.file_id&&ASSIST_IMAGES.has(r.mime))}))};
 }
-export async function askAssistant({messages,images,question,image}){
+export async function askAssistant({messages,images=[],question,image}){
  const lines=messages.map(m=>(m.sender==='customer'?'Müştəri':m.sender==='staff'?'Əməkdaş':'Bot')+': '+(m.body||'')+(m.image?' [şəkil]':'')).join('\n');
  const content=[...images.map(x=>({type:'image',source:{type:'base64',media_type:x.mime,data:x.base64}})),
   ...(image?[{type:'image',source:{type:'base64',media_type:image.mime,data:image.base64}}]:[]),
-  {type:'text',text:'Yazışma (son 30 mesaj, köhnədən yeniyə; yuxarıdakı şəkillər yazışmanın son şəkilləri'+(image?', sonuncu şəkil əməkdaşın əlavə etdiyidir':'')+'):\n<conversation>\n'+lines+'\n</conversation>\n\nƏməkdaşın sualı: '+(question||'Bu yazışmaya necə cavab verim?')+'\n\nCavabı JSON kimi ver: reason — qısa səbəb izahı (əməkdaş üçün, Azərbaycan dilində), reply — müştəriyə göndəriləcək cavab.'}];
- const raw=await claudeText({model:ASSIST_MODEL,system:ASSIST_SYSTEM,maxTokens:8000,effort:'medium',fallback:true,timeout:60000,
+  {type:'text',text:'Yazışma (son 15 mesaj, köhnədən yeniyə'+(images.length?'; birinci şəkil yazışmanın son şəklidir':'')+(image?'; sonuncu şəkil əməkdaşın əlavə etdiyidir':'')+'):\n<conversation>\n'+lines+'\n</conversation>\n\nƏməkdaşın sualı: '+(question||'Bu yazışmaya necə cavab verim?')+'\n\nCavabı JSON kimi ver: reason — qısa səbəb izahı (əməkdaş üçün, Azərbaycan dilində), reply — müştəriyə göndəriləcək cavab.'}];
+ const raw=await claudeText({model:ASSIST_MODEL,system:ASSIST_SYSTEM,maxTokens:800,effort:'low',timeout:60000,
   format:{type:'json_schema',schema:{type:'object',properties:{reason:{type:'string'},reply:{type:'string'}},required:['reason','reply'],additionalProperties:false}},
   messages:[{role:'user',content}]});
  try{const d=JSON.parse(raw);return {reason:String(d.reason||'').trim(),reply:String(d.reply||'').trim()};}catch{return {reason:'',reply:raw};}
 }
 const assistLimit=rateLimiter(10,60000);
-function assistImage(b){
- if(b.image==null)return null;const m=String(b.image?.mime||''),data=String(b.image?.base64||'');
+function assistImage(b,key='image'){
+ if(b[key]==null)return null;const m=String(b[key]?.mime||''),data=String(b[key]?.base64||'');
  if(!ASSIST_IMAGES.has(m)||!/^[A-Za-z0-9+/=]+$/.test(data))throw fail(400,'Yalnız JPG və ya PNG şəkil əlavə edin.');
  const bytes=Buffer.from(data,'base64');if(!bytes.length||bytes.length>3*1024*1024)throw fail(413,'Şəkil ən çox 3 MB ola bilər.');
  const png=bytes[0]===0x89&&bytes[1]===0x50&&bytes[2]===0x4e&&bytes[3]===0x47,jpg=bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff;
@@ -206,11 +204,11 @@ function assistImage(b){
 }
 // Permission first (same thread rules as reading the conversation), then key, then the per-member limit.
 export async function supportAssist(pool,actor,b={},{rateKey=null,ask=askAssistant}={}){
- const question=typeof b.question==='string'?b.question.trim().slice(0,2000):'',image=assistImage(b);
+ const question=typeof b.question==='string'?b.question.trim().slice(0,2000):'',image=assistImage(b),chatImage=assistImage(b,'chatImage');
  const ctx=await supportStaff(pool,actor,'assist-context',{threadId:b.threadId});
  if(!aiAvailable())throw fail(503,'AI hazırda əlçatan deyil.');
  if(!assistLimit(String(rateKey||actor)))throw fail(429,'Bir dəqiqədə ən çox 10 AI sorğusu. Bir az gözləyin.');
- let out;try{out=await ask({...ctx,question,image});}catch(e){throw fail(e.code==='AI_UNAVAILABLE'?503:502,e.code==='AI_UNAVAILABLE'?'AI hazırda əlçatan deyil.':'AI cavabı alınmadı. Yenidən cəhd edin.');}
+ let out;try{out=await ask({...ctx,images:chatImage?[chatImage]:[],question,image});}catch(e){throw fail(e.code==='AI_UNAVAILABLE'?503:502,e.code==='AI_UNAVAILABLE'?'AI hazırda əlçatan deyil.':'AI cavabı alınmadı. Yenidən cəhd edin.');}
  return {ok:true,reason:out.reason,reply:out.reply,sent:false};
 }
 export async function supportStaff(pool,actor,action,b={},q={}, {adminTimeline=false}={}){
