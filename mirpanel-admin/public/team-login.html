@@ -6,22 +6,22 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   >
-  <title>MirPanel komanda girişi</title>
+  <title>MirPanel · Komanda girişi</title>
   <meta name="robots" content="noindex, nofollow">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/admin.css">
+  <link rel="stylesheet" href="/team-v2.css?v=team-v2-1">
 </head>
 
 <body>
   <main class="loginScreen">
     <form class="loginCard" id="loginForm">
-      <div class="brandMark">M</div>
+      <div class="teamLoginTop"><div class="brandMark">M</div><div class="teamLangSwitch" role="group" aria-label="Dil"><button type="button" data-lang="az">AZ</button><button type="button" data-lang="en">EN</button></div></div>
 
-      <h1>MirPanel idarə paneli</h1>
-      <p>İşçi və satıcı girişi</p>
+      <h1 data-i18n="login.title">MirPanel · Komanda girişi</h1>
+      <p data-i18n="login.subtitle">İşçi və satıcı girişi</p>
 
-      <label>
-        Ad
+      <label><span data-i18n="login.user">Ad</span>
         <input
           id="username"
           autocomplete="username"
@@ -29,8 +29,7 @@
         >
       </label>
 
-      <label>
-        Şifrə
+      <label><span data-i18n="login.password">Şifrə</span>
         <input
           id="password"
           type="password"
@@ -43,14 +42,15 @@
         class="btn primary wide"
         id="loginBtn"
         type="submit"
-      >
-        Daxil ol
-      </button>
+       data-i18n="login.submit">Daxil ol</button>
 
       <div class="formError" id="loginError" role="alert" aria-live="polite"></div>
+      <p class="teamWakeState" id="loginWake" role="status" hidden></p>
+      <p class="loginAltLink"><a href="/" data-i18n="login.owner">Sahib girişi →</a></p>
     </form>
   </main>
 
-  <script src="/team-login.js?v=team-1"></script>
+  <script src="/team-i18n.js?v=team-v2-1"></script>
+  <script src="/team-login.js?v=team-2"></script>
 </body>
 </html>

@@ -44,6 +44,8 @@ import {completedCheckpointTotal} from './community/completed-checkpoint.mjs';
 import { createEmployeeSystem } from './employee-api.mjs';
 import {createTeamStore} from './team/team-store.mjs';
 import {createTeamHttp} from './team/team-http.mjs';
+import {createTeamV2} from './team/team-v2.mjs';
+import {supportOrderNotice} from './community/private-support.mjs';
 import {editorIntent,rebaseEditorContent,editorPreviewSnapshot} from './editor-rebase.mjs';
 import {createAdminPush} from './admin-push.mjs';
 import {createAdminSessions,ADMIN_IDLE_MS} from './admin-sessions.mjs';
@@ -799,6 +801,7 @@ async function handleApi(request, response) {
     return json(response,200,await homepageBanners.list(),headers);
   }
   if (await netflixConfirmationEndpoint(request, response)) return;
+  if (await teamCustomerApi(request, response)) return;
   if (await paymentSystem.handle(request, response)) return;
 
   if ((request.method === "GET" || request.method === "OPTIONS") && request.url === "/api/stories") {
@@ -1615,12 +1618,35 @@ const customerView=createCustomerView({
  json
 });
 
+// Team panels v2 data (profiles, templates, quick questions, order info requests). New tables only.
+const teamV2=createTeamV2(()=>ownerCommunity.integrationPool(),{security:createPaymentSecurity(config)});
+// Customer side of "Problem bildir" and the support widget quick questions.
+async function teamCustomerApi(request,response){
+  const u=new URL(request.url,'http://local'),p=u.pathname;
+  const send=(status,data)=>{response.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});response.end(JSON.stringify(data));return true;};
+  const crossSite=request.headers['sec-fetch-site']==='cross-site';
+  try{
+    if(p==='/api/payments/support/quick-questions'&&request.method==='GET'){const q=await teamV2.questions();return send(200,{questions:q.map(x=>({id:x.id,az:x.az,en:x.en,kind:x.kind}))});}
+    const update=p.match(/^\/api\/payments\/my-orders\/([0-9a-f-]{36})\/info-request$/);
+    if(p!=='/api/payments/my-orders/info-requests'&&!update)return false;
+    if(crossSite)return send(403,{error:'Sorğunun mənbəyi icazəli deyil.'});
+    const who=await ownerCommunity.orderHistory(request).catch(()=>null);if(!who?.userId)return send(401,{error:'Hesabınıza daxil olun.'});
+    if(p==='/api/payments/my-orders/info-requests'&&request.method==='GET')return send(200,{requests:await teamV2.customerRequests(who.userId)});
+    if(update&&request.method==='POST'){
+      if(!/application\/json/i.test(request.headers['content-type']||''))return send(415,{error:'Sorğu düzgün deyil.'});
+      let b={};try{b=JSON.parse((await readRawBody(request,20000)).toString('utf8')||'{}');}catch{return send(400,{error:'Sorğu düzgün deyil.'});}
+      return send(200,await teamV2.customerUpdate(who.userId,update[1],b));
+    }
+    return send(405,{error:'Metod dəstəklənmir.'});
+  }catch(e){return send(e.status||503,{error:e.status?e.message:'Hazırda mümkün olmadı.'});}
+}
+
 // Team (staff / seller) panels. Created lazily: owner admin keeps working if the secret is missing.
 let teamHttpInstance;
 function teamHttp(){
  if(teamHttpInstance!==undefined)return teamHttpInstance;
  const secret=process.env.TEAM_SESSION_SECRET||config.tokenSecret;
- try{teamHttpInstance=createTeamHttp({serve:serveFile,store:createTeamStore(()=>ownerCommunity.integrationPool()),secret,secure:config.secureCookie||config.adminBaseUrl.startsWith('https://'),json,readRawBody,sameOrigin,safeEqual,getOrder:id=>paymentSystem.store.getOrder(id),isOwnerSession:async req=>getSession(req)?.role==='admin'&&!getSession(req).team&&!!await ownerCommunity.verifiedOwnerId(),ownerMutation:(req,res)=>!!requireMutationAuth(req,res),rate:req=>paymentSystem.guardLogin(req)});}
+ try{teamHttpInstance=createTeamHttp({serve:serveFile,store:createTeamStore(()=>ownerCommunity.integrationPool()),v2:teamV2,supportNotice:async(userId,text)=>supportOrderNotice(await ownerCommunity.integrationPool(),userId,text),secret,secure:config.secureCookie||config.adminBaseUrl.startsWith('https://'),json,readRawBody,sameOrigin,safeEqual,getOrder:id=>paymentSystem.store.getOrder(id),isOwnerSession:async req=>getSession(req)?.role==='admin'&&!getSession(req).team&&!!await ownerCommunity.verifiedOwnerId(),ownerMutation:(req,res)=>!!requireMutationAuth(req,res),rate:req=>paymentSystem.guardLogin(req)});}
  catch{console.warn('TEAM_PANEL_DISABLED');teamHttpInstance=null;}
  return teamHttpInstance;
 }

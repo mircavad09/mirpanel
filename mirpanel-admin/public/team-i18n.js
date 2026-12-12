@@ -1,0 +1,92 @@
+// Team panel dictionary (staff / seller only). One file, two languages: every key has az and en.
+// The customer site and the owner admin are not translated.
+(()=>{
+ const D={
+  // Panel chrome
+  'panel.title':['Komanda paneli','Team panel'],
+  'role.staff':['İşçi','Staff'],
+  'role.seller':['Satıcı','Seller'],
+  'lang.label':['Dil','Language'],
+  'settings.open':['Tənzimləmələr','Settings'],
+  'settings.title':['Profil tənzimləmələri','Profile settings'],
+  'settings.firstName':['Göstərilən ad','Display name'],
+  'settings.lastName':['Soyad','Last name'],
+  'settings.avatar':['Profil şəkli','Profile photo'],
+  'settings.avatarHint':['JPG, PNG və ya WEBP, maksimum 2 MB. Müştəri yalnız ad və şəkli görür.','JPG, PNG or WEBP, up to 2 MB. Customers see only your name and photo.'],
+  'settings.save':['Saxla','Save'],
+  'settings.saved':['Saxlanıldı.','Saved.'],
+  'settings.upload':['Şəkli yüklə','Upload photo'],
+  'settings.uploaded':['Şəkil yeniləndi.','Photo updated.'],
+  'settings.tooLarge':['Şəkil maksimum 2 MB ola bilər.','The photo can be up to 2 MB.'],
+  'settings.badType':['Yalnız JPG, PNG və ya WEBP şəkil yükləyin.','Upload a JPG, PNG or WEBP image only.'],
+  'common.close':['Bağla','Close'],
+  'common.cancel':['Ləğv et','Cancel'],
+  'common.send':['Göndər','Send'],
+  'common.error':['Əməliyyat alınmadı.','The action failed.'],
+  'common.loading':['Yüklənir…','Loading…'],
+  'server.waking':['Server oyanır…','Server is waking up…'],
+  'server.down':['Server hazırda cavab vermir. Bir az sonra yenidən cəhd edin.','The server is not responding. Please try again shortly.'],
+  // Login
+  'login.title':['MirPanel · Komanda girişi','MirPanel · Team sign-in'],
+  'login.subtitle':['İşçi və satıcı girişi','Staff and seller sign-in'],
+  'login.user':['Ad','Username'],
+  'login.password':['Şifrə','Password'],
+  'login.submit':['Daxil ol','Sign in'],
+  'login.checking':['Yoxlanılır...','Checking...'],
+  'login.failed':['Giriş alınmadı.','Sign-in failed.'],
+  'login.owner':['Sahib girişi →','Owner sign-in →'],
+  // Problem report
+  'problem.open':['Problem bildir','Report a problem'],
+  'problem.title':['Problem bildir','Report a problem'],
+  'problem.hint':['Sifariş ləğv olunmur və pul qaytarılmır. Müştəriyə bildiriş gedir, status “Məlumat gözlənilir” olur.','The order is not cancelled and no money is refunded. The customer is notified and the status becomes “Waiting for information”.'],
+  'problem.reason':['Səbəb','Reason'],
+  'problem.note':['Qeyd','Note'],
+  'problem.submit':['Bildir','Report'],
+  'problem.sent':['Müştəriyə bildirildi. Status: Məlumat gözlənilir.','Customer notified. Status: Waiting for information.'],
+  'reason.password':['Şifrəniz yanlışdır','Your password is incorrect'],
+  'reason.email':['E-poçt ünvanınız yanlışdır','Your email address is incorrect'],
+  'reason.active':['Premium hələ aktivdir, vaxtı bitməyib','Premium is still active, it has not expired'],
+  'reason.code':['Hesaba giriş təsdiq kodu tələb edir','Account sign-in requires a verification code'],
+  'reason.other':['Digər','Other'],
+  'status.waiting_customer':['Məlumat gözlənilir','Waiting for information'],
+  'status.customer_updated':['Təsdiq gözlənilir','Waiting for confirmation'],
+  'status.updatedBadge':['Müştəri məlumatı yenilədi','Customer updated the details'],
+  // Support
+  'support.templates':['Hazır mesajlar','Quick replies'],
+  'support.assistant':['MirPanel köməkçisi','MirPanel assistant']
+ };
+ // Admin shell phrases the team sees (menus, buttons, statuses, filters, empty states, notices).
+ const PHRASES=[
+  ['Sifarişlər','Orders'],['Canlı dəstək','Live support'],['İstifadəçilər','Users'],['Balans müraciətləri','Balance requests'],['Hazır hesab stoku','Ready account stock'],
+  ['Çıxış','Sign out'],['Çıxış et','Sign out'],['Menyu','Menu'],['Axtar','Search'],['Axtarış','Search'],['Yenilə','Refresh'],['Bağla','Close'],['Saxla','Save'],['Ləğv et','Cancel'],['Göndər','Send'],['Təsdiq et','Confirm'],['Rədd et','Reject'],['Bəli','Yes'],['Xeyr','No'],['Geri','Back'],['Növbəti','Next'],['Əvvəlki','Previous'],['Hamısı','All'],['Filtr','Filter'],['Filtrlər','Filters'],['Sıfırla','Reset'],
+  ['Gözləyən','Pending'],['Gözləyir','Pending'],['Hazırlanır','Preparing'],['Təhvil gözlənilir','Awaiting delivery'],['Tamamlandı','Completed'],['Tamamlanıb','Completed'],['Ləğv edilib','Cancelled'],['Rədd edilib','Rejected'],
+  ['Təhvil et','Deliver'],['Problem bildir','Report a problem'],['Ətraflı','Details'],['Müştəri','Customer'],['Məhsul','Product'],['Paket','Plan'],['Say','Quantity'],['Tarix','Date'],['Status','Status'],['Məbləğ','Amount'],['Ödənilən məbləğ','Amount paid'],
+  ['Məlumat gözlənilir','Waiting for information'],['Təsdiq gözlənilir','Waiting for confirmation'],['Müştəri məlumatı yenilədi','Customer updated the details'],
+  ['Sifariş tapılmadı.','No orders found.'],['Gözləyən sifariş yoxdur.','No pending orders.'],['Məlumat yoxdur','No data'],['Yüklənir…','Loading…'],['Yüklənir...','Loading...'],
+  ['Mesajınızı yazın...','Write your message...'],['Mesaj yazın...','Write a message...'],['Yazışma seçin','Select a conversation'],['Götür','Take'],['Ötür','Transfer'],['Bağlanıb','Closed'],['Açıq','Open'],
+  ['Hazır mesajlar','Quick replies'],['MirPanel köməkçisi','MirPanel assistant'],['Tənzimləmələr','Settings'],
+  ['Bildiriş səsini aktiv et','Enable notification sound'],['Səsi sına','Test sound'],['Dəstək işçisi dəvət et','Invite a support worker'],['İşçinin e-poçtu','Worker e-mail'],['İstifadəçinin gözündən bax','View as the user'],['Dəvət linki yarat','Create invite link'],
+  ['Son 30 dəqiqədə aktiv','Active in the last 30 minutes'],['Qadağan olunmuş','Banned'],['Ad, e-poçt və üzv ID-si','Name, e-mail or member ID'],['İstifadəçi','User'],['Endirim və qiymətlər','Discounts and prices'],['Xərclənib','Spent'],['Aktivlik qeydə alınmayıb','No activity recorded'],
+  ['Admin təsdiqi gözlənilir —','Waiting for admin approval —'],['Admin təsdiqi gözlənilir','Waiting for admin approval'],['Təhvil gözlənilir ·','Awaiting delivery ·'],['Gözləyən sifarişlər','Pending orders'],['Sifariş ID-si','Order ID'],['971 və ya MP-XXXXXX','971 or MP-XXXXXX'],
+  ['Bütün məhsullar','All products'],['Bütün müddətlər','All durations'],['Bütün banklar','All banks'],['Bu gün','Today'],['Dünən','Yesterday'],['Cari ay','This month'],['Keçən ay','Last month'],['Son 12 ay','Last 12 months'],['Xüsusi tarix','Custom date'],['Bütün tarixlər','All dates'],['Bütün vaxt','All time'],['Bütün dövr','All time'],
+  ['Müddət','Period'],['Sıralama','Sort'],['Ən yeni','Newest'],['Ən köhnə','Oldest'],['Məhsullar','Products'],['Tətbiq et','Apply'],['Status üçün paylaş','Share status'],
+  ['Satış stoku —','Sales stock —'],['Satış stoku','Sales stock'],['Satış miqdarı','Sales quantity'],['Satış stokunu saxla','Save sales stock'],['Ödəniş təsdiqlənəndə avtomatik təhvil','Automatic delivery after payment approval'],['Bağlı','Off'],['Açıq','On'],
+  ['Hazır hesab bitdikdə də sifariş qəbul et — 15–30 dəqiqə','Accept orders even when ready accounts run out — 15–30 minutes'],['Təhvil seçimini saxla','Save delivery option'],['Müştəriyə təqdim ediləcək hazır mesaj','Ready message for the customer'],['Məlumat və təlimat keçidini əlavə et','Add information and guide link'],['Hazır mesajı saxla','Save ready message'],
+  ['Hesabı sil','Delete account'],['Hesabın e-poçtu','Account e-mail'],['Hesabın şifrəsi','Account password'],['+ Yeni hesab əlavə et','+ Add new account'],['Hesabları və təhvil ayarını saxla','Save accounts and delivery setting'],['Məhsullar üzrə hazır stok','Ready stock by product'],['Təmizlə','Clear'],['Bu seçimə uyğun sifariş tapılmadı.','No orders match this selection.'],
+  ['Balans və elektron ödənişlər','Balance and electronic payments'],['Göndərilməmiş kart rezervləri','Unsent card reservations'],['Rezervləri yenilə','Refresh reservations'],['Üsul qeydə alınmayıb','Method not recorded'],['Ödəniş əməliyyatları','Payment transactions'],['Çek','Receipt'],['Təsdiqlənəcək məbləğ (₼)','Amount to approve (₼)'],['Təsdiqlə','Approve'],['E-poçt göndərişlərinə nəzarət','E-mail delivery monitor'],['Siyahını yenilə','Refresh list']
+ ];
+ // Phrases with a number or a trailing value.
+ const PATTERNS=[[/^Hamısı · (\d+)$/,'All · $1'],[/^Alıcılar · (\d+)$/,'Buyers · $1'],[/^Cavabsız · (\d+)$/,'Unanswered · $1'],[/^Təhvil gözlənilir · (\d+)$/,'Awaiting delivery · $1'],[/^Gözləyən sifarişlər (\d+)$/,'Pending orders $1'],[/^Satış stoku — (.+)$/,'Sales stock — $1'],[/^Admin təsdiqi gözlənilir — (.+)$/,'Waiting for admin approval — $1']];
+ const LANG_KEY='mirpanel.team.lang';
+ const dict={az:{},en:{}};for(const [k,[az,en]] of Object.entries(D)){dict.az[k]=az;dict.en[k]=en;}
+ const toEn=new Map(PHRASES);for(const [az,en] of Object.values(D))toEn.set(az,en);
+ const toAz=new Map([...toEn].map(([a,e])=>[e,a]));
+ window.MirpanelTeamI18n={
+  dict,phrases:PHRASES,
+  lang(){const v=window.MirpanelTeam?.lang||localStorage.getItem(LANG_KEY);return v==='en'?'en':'az';},
+  remember(v){try{localStorage.setItem(LANG_KEY,v==='en'?'en':'az');}catch{}},
+  t(key,lang=this.lang()){return dict[lang]?.[key]??dict.az[key]??key;},
+  // Exact-phrase translation of a UI string; unknown strings are returned unchanged.
+  phrase(text,lang=this.lang()){const s=String(text),trim=s.trim();if(!trim)return s;const map=lang==='en'?toEn:toAz,hit=map.get(trim);if(hit)return s.replace(trim,hit);if(lang==='en')for(const [re,to] of PATTERNS)if(re.test(trim))return s.replace(trim,trim.replace(re,to));return s;}
+ };
+})();

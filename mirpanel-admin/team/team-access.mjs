@@ -27,13 +27,13 @@ export const CLIENT_ROUTES={
   ['GET','^/api/session$'],['POST','^/api/session/activity$'],
   ['GET','^/api/admin/users(/[^/]+)?$'],['GET','^/api/admin/community/users(/[^/]+)?$'],['GET','^/api/admin/community/(user-controls|user-statistics|wallet)$'],['GET','^/api/admin/community/users/[^/]+/orders/'+ID+'$'],
   ['POST','^/api/admin/community/(user-controls|reset-user-password|moderate|wallet/credit|wallet/debit)$'],
-  ['GET',S+'(avatar|events|summary|count|list|thread|config|orders|file)$'],['POST',S+'(send|read|claim|transfer|close|config|upload)$'],
+  ['GET',S+'(avatar|events|summary|count|list|thread|config|orders|file)$'],['POST',S+'(send|read|claim|transfer|close|upload)$'],
   ['GET','^/api/admin/payment-orders$'],['GET','^/api/admin/payment-orders/'+ID+'(/(details|receipt|status-share|share-image|delivery|delivery-recheck))?$'],['POST','^/api/admin/payment-orders/'+ID+'/(contacted|delivery|delivery-recheck)$'],
   ['GET','^/api/admin/community/shop$'],['POST','^/api/admin/community/shop$']
  ],
  seller:[
   ['GET','^/api/session$'],['POST','^/api/session/activity$'],
-  ['GET','^/api/admin/payment-orders$'],['GET','^/api/admin/payment-orders/'+ID+'(/(details|delivery|delivery-recheck|status-share|share-image))?$'],['POST','^/api/admin/payment-orders/'+ID+'/(delivery|delivery-recheck)$'],
+  ['GET','^/api/admin/payment-orders$'],['GET','^/api/admin/payment-orders/'+ID+'(/(details|delivery|delivery-recheck))?$'],['POST','^/api/admin/payment-orders/'+ID+'/(delivery|delivery-recheck)$'],
   ['GET','^/api/admin/payment-ready-stock$'],['POST','^/api/admin/payment-ready-stock$']
  ]
 };
@@ -57,7 +57,8 @@ export function teamRule(role,method,path,query){
   const sup=path.match(/^\/api\/admin\/community\/support\/([a-z]+)$/)?.[1];
   // Same action lists as the existing support handler.
   if(sup&&get&&['avatar','events','summary','count','list','thread','config','orders','file'].includes(sup))return {allow:true,kind:'support'};
-  if(sup&&post&&['send','read','claim','transfer','close','config','upload'].includes(sup))return {allow:true,kind:'support',audit:['send','close','transfer','claim'].includes(sup)?'support.'+sup:null};
+  // Bot answers (POST config) stay owner-only: not in this list.
+  if(sup&&post&&['send','read','claim','transfer','close','upload'].includes(sup))return {allow:true,kind:'support',audit:['send','close','transfer','claim'].includes(sup)?'support.'+sup:null};
   if(get&&path==='/api/admin/payment-orders'){if(!pendingListOnly(query))return deny('Komanda yalnız gözləyən sifarişləri görür.');return {allow:true,kind:'orders.read',filter:'orders'};}
   const o=path.match(ORDER);
   if(o){const action=o[2]||'';if(get&&['','details','receipt','status-share','share-image'].includes(action))return {allow:true,kind:'orders.read',filter:action?null:'orderOne'};if(post&&action==='contacted')return {allow:true,kind:'orders.status',audit:'order.contacted',target:o[1]};if(get&&['delivery','delivery-recheck'].includes(action))return {allow:true,kind:'orders.delivery',filter:'delivery'};if(post&&['delivery','delivery-recheck'].includes(action))return {allow:true,kind:'orders.delivery',audit:'order.delivery',target:o[1]};}
@@ -69,7 +70,7 @@ export function teamRule(role,method,path,query){
  if(role==='seller'){
   if(get&&path==='/api/admin/payment-orders'){if(!pendingListOnly(query))return deny('Komanda yalnız gözləyən sifarişləri görür.');return {allow:true,kind:'orders.read',filter:'orders'};}
   const o=path.match(ORDER);
-  if(o){const action=o[2]||'';if(get&&['','details'].includes(action))return {allow:true,kind:'orders.read',order:o[1],filter:action?'mask':'orderOne'};if(get&&['status-share','share-image'].includes(action))return {allow:true,kind:'orders.read',order:o[1],filter:'mask'};if((get||post)&&['delivery','delivery-recheck'].includes(action))return {allow:true,kind:'orders.delivery',order:o[1],filter:get?'delivery':'mask',audit:post?'order.delivery':null,target:o[1]};return deny();}
+  if(o){const action=o[2]||'';if(get&&['','details'].includes(action))return {allow:true,kind:'orders.read',order:o[1],filter:action?'mask':'orderOne'};if((get||post)&&['delivery','delivery-recheck'].includes(action))return {allow:true,kind:'orders.delivery',order:o[1],filter:get?'delivery':'mask',audit:post?'order.delivery':null,target:o[1]};return deny();}
   if(get&&path==='/api/admin/payment-ready-stock')return {allow:true,kind:'stock.read',filter:'stock'};
   if(post&&path==='/api/admin/payment-ready-stock')return {allow:true,kind:'stock.write',productBody:true,audit:'stock.add'};
   return deny();
@@ -105,7 +106,8 @@ const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CONTACT_KEY=/^(customer)?(email|e-?mail|phone|whatsapp|contact|telefon|customerPhone|customerEmail)$/i;
 // Recursively mask customer contacts; delivery field lines (fieldLines) stay readable for delivery.
 export function maskContacts(value,key=''){
- if(key==='fieldLines')return value;
+ // Delivery inputs the customer typed for this order stay readable: they are needed to deliver.
+ if(key==='fieldLines'||key==='customerAccount')return value;
  if(Array.isArray(value))return value.map(v=>maskContacts(v));
  if(value&&typeof value==='object'){const out={};for(const [k,v] of Object.entries(value))out[k]=maskContacts(v,k);return out;}
  if(typeof value==='string'){if(CONTACT_KEY.test(key))return EMAIL.test(value)?maskEmail(value):maskPhone(value);if(EMAIL.test(value)&&/mail|customer|user|buyer/i.test(key))return maskEmail(value);}
@@ -125,6 +127,9 @@ export const AUDIT_LABELS={
  'user.controls':'İstifadəçi ayarlarını dəyişdi','user.password-reset':'İstifadəçi şifrəsini sıfırladı',
  'order.delivery':'Sifarişi təhvil verdi','order.delivery-recheck':'Təhvili yenidən yoxladı','order.contacted':'Müştəri ilə əlaqə qeyd etdi','order.approve':'Sifarişi təsdiqlədi','order.reject':'Sifarişi rədd etdi',
  'stock.add':'Stok əlavə etdi',
+ 'order.problem':'Problem bildirdi','order.customer-update':'Müştəri məlumatı yenilədi','order.info-resolved':'Məlumat sorğusunu bağladı',
+ 'template.create':'Hazır mesaj əlavə etdi','template.update':'Hazır mesajı dəyişdi','template.delete':'Hazır mesajı sildi',
+ 'question.create':'Sürətli sual əlavə etdi','question.update':'Sürətli sualı dəyişdi','question.delete':'Sürətli sualı sildi',
  'support.send':'Dəstəkdə cavab yazdı','support.close':'Söhbəti bağladı','support.transfer':'Söhbəti ötürdü','support.claim':'Söhbəti götürdü',
  'team.create':'Komanda hesabı yaratdı','team.password':'Komanda şifrəsini dəyişdi','team.gmail':'Gmail dəyişdi','team.products':'Məhsul təyinatını dəyişdi','team.delete':'Komanda hesabını sildi',
  'team.block':'Komanda hesabını blokladı','team.unblock':'Komanda hesabının blokunu açdı','team.locked':'Hesab 15 dəqiqəlik kilidləndi',
@@ -161,6 +166,18 @@ const ORDER_SPEC={
  workforce:PICK({state:ANY,ownerRole:ANY,acceptedAt:ANY,deliveredAt:ANY,employeeName:ANY,paymentVerifiedAt:ANY})
 };
 export const pickOrder=PICK(ORDER_SPEC);
+// Seller cards: drop payment method, electronic payment and payment confirmation (owner and staff keep them).
+// paymentConfirmed stays as a plain flag: the client needs it to enable "Təhvil et"; an on-hold electronic
+// payment turns it off, so a held order still cannot be delivered.
+const SELLER_DROP=['paymentSource','paymentMethodLabel','paymentConfirmedAtBaku','externalPayment','receiptAvailable'];
+export function sellerOrder(o){if(!o||typeof o!=='object')return o;const out={...o};if(out.externalPayment?.hold){out.paymentConfirmed=false;out.deliveryHold=true;}for(const k of SELLER_DROP)delete out[k];if(out.workforce){out.workforce={...out.workforce};delete out.workforce.paymentVerifiedAt;}return out;}
+const PAYMENT_TEXT=/epoint|birbank|elektron ödəniş|ödəniş təsdiq|mirpanel-də ödəniş/i;
+// Deep strip for detail responses: payment keys and payment-confirmation lines.
+export function sellerStrip(value,key=''){
+ if(Array.isArray(value))return value.filter(v=>!(typeof v==='string'&&PAYMENT_TEXT.test(v))&&!(v&&typeof v==='object'&&typeof v.label==='string'&&PAYMENT_TEXT.test(v.label+' '+(v.value||'')))).map(v=>sellerStrip(v));
+ if(value&&typeof value==='object'){const out={};for(const [k,v] of Object.entries(value)){if(SELLER_DROP.includes(k)||k!=='paymentConfirmed'&&/^payment(Method|Source|Provider|Label|Confirmed|Verified)/i.test(k)||k==='paymentVerifiedAt')continue;out[k]=sellerStrip(v,k);}return out;}
+ return value;
+}
 const LIST_SPEC={
  liveWindow:ANY,pagination:ANY,selection:ANY,permissions:PICK({fields:ANY,manage:ANY}),
  appliedFilters:PICK({tab:ANY,search:ANY,exactSearch:ANY,productId:ANY,durationMonths:ANY,methodId:ANY,sort:ANY,page:ANY,pageSize:ANY}),
@@ -168,14 +185,15 @@ const LIST_SPEC={
 };
 const PENDING_COUNTS=['pending','delivery','pendingTotal'];
 // Delivery preview: what the Təhvil dialog needs, no cost policy.
-export const pickDelivery=PICK({status:ANY,lines:LIST(PICK({index:ANY,title:ANY,plan:ANY,deliveryAllowed:ANY,mode:ANY,supplier:ANY,serviceAllowed:ANY,remaining:ANY,message:ANY}))});
+// customerAccount: the e-mail / password the customer entered at checkout, needed to fill the Təhvil dialog (as for the owner).
+export const pickDelivery=PICK({status:ANY,lines:LIST(PICK({index:ANY,title:ANY,plan:ANY,deliveryAllowed:ANY,mode:ANY,supplier:ANY,serviceAllowed:ANY,remaining:ANY,message:ANY,customerAccount:PICK({email:ANY,password:ANY})}))});
 // products: seller's product ids, or null for staff (no product filter).
 export function filterOrders(data,products){
  const own=o=>{if(!products)return true;const ids=new Set([o.productId,...(o.items||[]).map(x=>x?.productId),...(o.artwork||[]).map(x=>x?.productId)].filter(realProduct));return ids.size>0&&[...ids].every(id=>products.includes(id));};
  const out=PICK(LIST_SPEC)(data||{})||{};
  // Only the pending queue: paid and waiting for delivery, or payment still under review (ID search reaches history).
  const pending=o=>o.deliveryPending===true||o.historySection==='pending';
- out.orders=(data?.orders||[]).filter(o=>o&&typeof o==='object'&&own(o)&&pending(o)).map(pickOrder);
+ out.orders=(data?.orders||[]).filter(o=>o&&typeof o==='object'&&own(o)&&pending(o)).map(pickOrder).map(o=>products?sellerOrder(o):o);
  // The client needs these keys: empty statistics renders no report; only pending-queue counts are kept.
  out.statistics={};
  if(data?.counts)out.counts=Object.fromEntries(Object.keys(data.counts).map(k=>[k,PENDING_COUNTS.includes(k)&&!products?data.counts[k]:null]));

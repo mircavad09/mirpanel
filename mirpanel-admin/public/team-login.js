@@ -1,11 +1,31 @@
-const form=document.getElementById('loginForm'),errorBox=document.getElementById('loginError'),button=document.getElementById('loginBtn');
+// Team sign-in (staff / seller). Separate from the owner sign-in; does not need an owner session.
+const form=document.getElementById('loginForm'),errorBox=document.getElementById('loginError'),button=document.getElementById('loginBtn'),wake=document.getElementById('loginWake');
+const i18n=window.MirpanelTeamI18n,t=k=>i18n?.t(k)||k;
+function paint(){
+ const lang=i18n?.lang()||'az';document.documentElement.lang=lang;document.title=t('login.title');
+ for(const n of document.querySelectorAll('[data-i18n]'))n.textContent=t(n.dataset.i18n);
+ for(const b of document.querySelectorAll('.teamLangSwitch [data-lang]'))b.setAttribute('aria-pressed',String(b.dataset.lang===lang));
+}
+for(const b of document.querySelectorAll('.teamLangSwitch [data-lang]'))b.addEventListener('click',()=>{i18n?.remember(b.dataset.lang);paint();});
+paint();
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+// A sleeping or restarting server (503 / 502 / 504 / network error) gets up to 5 retries, 2 s apart.
+async function post(body){
+ for(let attempt=0;;attempt++){
+  let r=null;try{r=await fetch('/api/team/login',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body});}catch{r=null;}
+  if(r&&![502,503,504].includes(r.status)){wake.hidden=true;return r;}
+  if(attempt>=5){wake.hidden=true;throw Error(t('server.down'));}
+  wake.textContent=t('server.waking');wake.hidden=false;await sleep(2000);
+ }
+}
 form.addEventListener('submit',async e=>{
- e.preventDefault();if(button.disabled)return;errorBox.textContent='';button.disabled=true;button.textContent='Yoxlanılır...';
+ e.preventDefault();if(button.disabled)return;errorBox.textContent='';button.disabled=true;button.textContent=t('login.checking');
  try{
-  const r=await fetch('/api/team/login',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({login:document.getElementById('username').value,password:document.getElementById('password').value})});
+  // Login names are not case-sensitive: "Semaye" signs in as "semaye".
+  const r=await post(JSON.stringify({login:document.getElementById('username').value.trim().toLowerCase(),password:document.getElementById('password').value}));
   const d=await r.json().catch(()=>({}));
-  if(!r.ok)throw Error(d.error||'Giriş alınmadı.');
+  if(!r.ok)throw Error(d.error||t('login.failed'));
   location.replace('/team');
- }catch(err){errorBox.textContent=err.message||'Giriş alınmadı.';}
- finally{button.disabled=false;button.textContent='Daxil ol';}
+ }catch(err){errorBox.textContent=err.message||t('login.failed');}
+ finally{button.disabled=false;button.textContent=t('login.submit');}
 });

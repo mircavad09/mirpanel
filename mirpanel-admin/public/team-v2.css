@@ -1,0 +1,29 @@
+/* Team panels v2: header controls, dialogs, order badges, quick replies. Uses the admin shell palette. */
+.teamControls{display:flex;align-items:center;gap:8px;margin-left:auto}
+.teamLangSwitch{display:inline-flex;border:1px solid var(--line,#2c2f36);border-radius:999px;overflow:hidden}
+.teamLangSwitch button{border:0;background:transparent;color:inherit;font:inherit;font-weight:700;font-size:12px;padding:6px 10px;cursor:pointer;min-height:32px}
+.teamLangSwitch button[aria-pressed=true]{background:#ffd400;color:#111}
+.teamSettingsButton{min-height:32px}
+.teamDialog{border:1px solid #2c2f36;border-radius:16px;background:#15171b;color:#f2f3f5;padding:20px;width:min(440px,calc(100vw - 24px));box-shadow:0 20px 60px #0009}
+.teamDialog::backdrop{background:#0008}
+.teamDialog h2{margin:0 0 12px;font-size:18px}
+.teamDialog form{display:grid;gap:10px}
+.teamDialog label{display:grid;gap:4px;font-size:13px}
+.teamDialog input,.teamDialog select,.teamDialog textarea{font:inherit;padding:9px 10px;border-radius:10px;border:1px solid #2c2f36;background:#0e0f12;color:inherit}
+.teamDialogActions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.teamAvatarRow{display:flex;align-items:center;gap:12px}
+.teamAvatar{display:inline-grid;place-items:center;border-radius:50%;background:#ffd400;color:#111;font-weight:800;overflow:hidden;flex:none}
+.teamAvatarLarge{width:64px;height:64px;font-size:22px}
+.teamAvatar img{width:100%;height:100%;object-fit:cover}
+.teamToast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1f2228;color:#fff;border:1px solid #33363d;border-radius:12px;padding:10px 14px;z-index:10000;max-width:calc(100vw - 32px)}
+.teamWaking{position:fixed;top:12px;left:50%;transform:translateX(-50%);background:#ffd400;color:#111;font-weight:700;border-radius:999px;padding:6px 14px;z-index:10001}
+.teamInfoBadge{margin:0 0 8px;padding:6px 10px;border-radius:10px;background:#3a2f0a;color:#ffd866;font-size:13px;font-weight:600}
+.teamInfoBadge.isUpdated{background:#0f3324;color:#7ee2b0}
+.teamProblemButton{border-color:#7a5b00}
+.teamTemplates{display:flex;gap:6px;overflow-x:auto;padding:6px 2px;scrollbar-width:thin}
+.teamTemplate{flex:none;border:1px solid #33363d;background:#1b1d22;color:inherit;border-radius:999px;padding:6px 10px;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
+.teamTemplate:hover{border-color:#ffd400}
+.teamTextRows{display:grid;gap:8px;margin:8px 0}
+.teamTextRow{display:grid;grid-template-columns:1fr 1fr auto auto auto;gap:6px;align-items:start}
+.teamTextRow textarea{width:100%;font:inherit}
+@media (max-width:720px){.teamControls{gap:6px}.teamSettingsButton{padding:6px 8px;font-size:12px}.teamTextRow{grid-template-columns:1fr}}
