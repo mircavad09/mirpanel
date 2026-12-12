@@ -14,6 +14,6 @@ try{
  resetNext=1;
  const r=await retryRead('/quote',()=>pool.query('select 6 as v'),{log:(...a)=>logs.push(a.join(' '))});
  assert.equal(r.rows[0].v,6);assert.equal(conns,2,'retry used a fresh connection');
- assert.equal(logs.length,1);assert.match(logs[0],/^SHOP_UPSTREAM_RETRY \{"stage":"\/quote","attempt":1,"code":"(ECONNRESET|CONNECTION_TERMINATED)"\}$/);
+ assert.equal(logs.length,1);assert.match(logs[0],/^SHOP_UPSTREAM_RETRY \{"stage":"\/quote","attempt":1,"code":"(ECONNRESET|CONNECTION_TERMINATED)","causeCode":(null|"ECONNRESET")\}$/);
  console.log('PASS: real reset ->',logs[0]);
 }finally{await pool.end();proxy.close();}

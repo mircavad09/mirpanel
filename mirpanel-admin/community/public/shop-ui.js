@@ -88,6 +88,16 @@ async function checkoutVerification(){
  if(!closed)await requestEmailConfirmation({checkout:true,signal:life.signal,
   onVerified:()=>location.replace('/sebet'),onCancel:()=>location.replace('/sebet')});
 }
+// E-mail not verified (CHECKOUT_EMAIL_UNVERIFIED): say why payment is closed and offer the existing confirmation mail.
+let emailBlocked=false;
+function showEmailBlock(){
+ emailBlocked=true;
+ const choices=app.querySelector('.checkout-choices');for(const b of app.querySelectorAll('.checkout-final-submit,.checkout-final-submit button'))b.disabled=true;
+ let box=app.querySelector('.checkout-email-block');if(box)return;
+ box=el('div',null,'checkout-email-block shop-error');box.setAttribute('role','alert');box.append(el('p','Sifariş vermək üçün e-poçtunuzu təsdiqləyin. Təsdiqdən sonra ödəniş düyməsi açılacaq.'));
+ const send=el('button','Təsdiq məktubunu göndər','btn primary checkout-email-send');send.type='button';send.onclick=()=>void checkoutVerification().catch(err=>{error.textContent=err.message;});box.append(send);
+ (app.querySelector('.checkout-final-submit')||choices||app).before?.(box);
+}
 function paymentItem(item){
  const row=el('div',null,'shop-product'),img=el('img'),info=el('div');
  img.src=item.image||'/favicon.ico?v=full-original-20261129';img.alt='';
@@ -155,6 +165,8 @@ const checkoutMoney=c=>money(c).replace('.',',');
 function checkoutIcon(path){const span=el('span',null,'checkout-icon');span.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';return span;}
 const cardIcon=()=>checkoutIcon('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18m-14 5h4"/>'),walletIcon=()=>checkoutIcon('<path d="M20 8V6a2 2 0 0 0-2-2H6a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h12a2 2 0 0 0 2-2v-2M3 8h15"/><rect x="13" y="9" width="9" height="7" rx="2"/>');
 async function payment(reveal=false,preview=null){
+ // A fresh price check: the e-mail state comes from the server again.
+ emailBlocked=false;
  const turn=++basketEpoch;
  const active=()=>!closed&&turn===basketEpoch;
  paymentReady=false;
@@ -220,18 +232,19 @@ async function payment(reveal=false,preview=null){
   if(q.balanceCents===null&&!q.balanceUnavailable){await checkoutLogin();return;}
   const quoteKey=consentKey(items,q);
   if(consentQuote!==quoteKey){consentAccepted=missingAttempt?.consent===quoteKey;consentQuote=quoteKey;}
-  paymentReady=true;
+  paymentReady=true;quoteAutoRetries=0;clearTimeout(quoteRetryTimer);
   renderPayment(q,items);
   if(missingAttempt){missingAttempt=null;const note=el('p','Ödəniş uğursuz oldu. Seçdiyiniz üsulla yenidən ödəyə bilərsiniz.','checkout-return-note');note.setAttribute('role','status');app.querySelector('.checkout-final-submit')?.before(note);}
  }catch(e){
-  if(active()&&e.code!=='ACCOUNT_CHANGED')renderPayment(initial,items,{failure:true});
+  if(active()&&e.code!=='ACCOUNT_CHANGED')renderPayment(initial,items,{failure:true,transient:!e.status||e.status>=500||e.name==='TypeError'});
  }
 }
 // Balance missing from the quote: re-read only the balance (same source as the header) every
 // 3 s, at most 5 times, then offer "Yenidən yoxla". The page and the cart are not reloaded.
 // /quote 503: quietly ask again every 2 s, at most 5 times (same pattern as the balance retry).
 async function quoteAfter503(items,active,{tries=5,delay=2000}={}){let last;for(let i=0;i<tries;i++){await new Promise(r=>setTimeout(r,delay));if(!active())return null;try{return await api('/quote',{items,...tokenPayload(items)});}catch(e){last=e;if(e.status!==503)throw e;}}throw last;}
-let balanceRetry=null;
+let balanceRetry=null,quoteRetryTimer=null,quoteAutoRetries=0;
+const QUOTE_AUTO_RETRIES=6;
 function balanceChecking(q){return balanceRetry?.q===q&&!balanceRetry.done;}
 function scheduleBalanceRetry(q,items){
  if(balanceRetry?.q===q)return;
@@ -249,7 +262,7 @@ function scheduleBalanceRetry(q,items){
  };
  st.timer=setTimeout(tick,3000);
 }
-function renderPayment(q,items,{pending=false,failure=false,reveal=false}={}){
+function renderPayment(q,items,{pending=false,failure=false,transient=false,reveal=false}={}){
  const confirmed=!pending&&!failure,balanceKnown=Number.isSafeInteger(q.balanceCents)&&q.balanceCents>=0;
  if(confirmed&&!balanceKnown&&q.balanceUnavailable===true)scheduleBalanceRetry(q,items);let selectedMethod=chosenPaymentMethod,sending=false;
  const choices=card();choices.classList.add('checkout-choices');
@@ -290,7 +303,11 @@ function renderPayment(q,items,{pending=false,failure=false,reveal=false}={}){
  void fetch('https://mirpanel-frankfurt.onrender.com/api/completed-orders',{cache:'no-store',signal:life.signal}).then(r=>r.ok?r.json():null).then(data=>{if(!trust.isConnected||!Number.isSafeInteger(data?.completedOrders)||data.completedOrders<0)return;const row=el('p');row.append(checkoutIcon('<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>'),el('span',new Intl.NumberFormat('az-AZ').format(data.completedOrders)+' tamamlanmış sifariş'));trust.insertBefore(row,trust.lastChild);}).catch(()=>{});
  const short=confirmed&&balanceKnown?Math.max(0,q.totalCents-q.balanceCents):0;
  if(failure){
-  walletStatus.classList.add('checkout-retry');walletStatus.append(el('span','Ödəniş məlumatları alınmadı.'),button('Yenidən cəhd et',()=>void payment(true,q)));
+  // A failed price/stock check is not a payment: no "Kartdan pul tutulmayıb" here. Retry by itself every 5 s.
+  walletStatus.classList.add('checkout-retry');// At most QUOTE_AUTO_RETRIES automatic attempts (one every 5 s), then only the button: no endless load during an outage.
+  const auto=transient&&quoteAutoRetries<QUOTE_AUTO_RETRIES;
+  walletStatus.append(el('span',auto?'Bağlantı problemi, yenidən cəhd edilir…':transient?'Bağlantı bərpa olunmadı. Bir az sonra yenidən cəhd edin.':'Ödəniş məlumatları alınmadı.',auto?'checkout-quote-retrying':null),button('Yenidən cəhd et',()=>{quoteAutoRetries=0;void payment(true,q);}));
+  clearTimeout(quoteRetryTimer);if(auto)quoteRetryTimer=setTimeout(()=>{if(!closed&&walletStatus.isConnected){quoteAutoRetries++;void payment(true,q);}},5000);
  }else if(confirmed&&!balanceKnown){
   walletStatus.classList.add('checkout-retry');if(balanceChecking(q))walletStatus.append(el('span','Balans yoxlanılır…'));
   else walletStatus.append(el('span','Balans yüklənmədi.'),button('Yenidən yoxla',()=>{balanceRetry=null;renderPayment(q,items);}));
@@ -311,7 +328,7 @@ function renderPayment(q,items,{pending=false,failure=false,reveal=false}={}){
   const radio=options.querySelector('input[name="paymentMode"]:checked:not(:disabled)');
   const methodOk=!!selectedMethod&&radio?.value===selectedMethod;
   const walletOk=selectedMethod!=='wallet'||balanceKnown&&short===0;
-  return !sending&&confirmed&&paymentReady&&methodOk&&consentAccepted&&walletOk&&stockOk&&detailsOk&&termsOk&&returnSelection?.status!=='pending';
+  return !emailBlocked&&!sending&&confirmed&&paymentReady&&methodOk&&consentAccepted&&walletOk&&stockOk&&detailsOk&&termsOk&&returnSelection?.status!=='pending';
  }
  app.refreshCheckoutSubmit=()=>{if(go.isConnected)updateChoice();};
  function updateChoice(){
@@ -326,7 +343,7 @@ function renderPayment(q,items,{pending=false,failure=false,reveal=false}={}){
   if(!progressNote.classList.contains('checkout-bank-status')){
    if(checking){progressNote.hidden=true;}
    else if(pending){progressNote.textContent='Məbləğ və stok yoxlanılır…';progressNote.hidden=false;}
-   else if(failure){progressNote.textContent='Məbləğ və stok təsdiqlənmədi.';progressNote.hidden=false;}
+   else if(failure){progressNote.textContent=transient?(quoteAutoRetries<QUOTE_AUTO_RETRIES?'Bağlantı problemi, yenidən cəhd edilir…':'Bağlantı bərpa olunmadı. Bir az sonra yenidən cəhd edin.'):'Məbləğ və stok təsdiqlənmədi.';progressNote.hidden=false;}
    else if(selectedMethod==='wallet'&&!balanceKnown){progressNote.textContent=balanceChecking(q)?'Balans yoxlanılır…':'Balans yüklənmədi. «Yenidən yoxla» düyməsini basın və ya başqa üsul seçin.';progressNote.hidden=false;}
    else if(confirmed&&paymentReady&&!consentAccepted){progressNote.textContent='Davam etmək üçün şərtləri qəbul edin.';progressNote.hidden=false;}
    else progressNote.hidden=true;
@@ -336,7 +353,7 @@ function renderPayment(q,items,{pending=false,failure=false,reveal=false}={}){
    checkoutStorage.removeItem(pendingKey);
    notify(result.message,{type:'success'});
  }
- async function submit(){if(!consentAccepted||!paymentReady||JSON.stringify(checkoutItems())!==JSON.stringify(items))return refreshBasket();try{const key=await requestKey(items,'wallet','');group=await api('/checkout',{items,...tokenPayload(items),...paymentScope(),mode:'wallet',methodId:'',requestId:key.requestId,consentAccepted,documentPolicyVersion:q.documentPolicyVersion,checkoutConsentVersion,expectedTotalCents:q.totalCents,...(returnSelection?{previousPayment:returnSelection.id}:{})});if(group.preview){showSimulation(group);group=null;return;}checkoutStorage.setItem(pendingKey,JSON.stringify({...key,id:group.id,tokenCount:items[0]?.tokenCount,tokenTermsVersion:items[0]?.termsVersion}));await paymentGroup();}catch(e){if(e.code==='PAYMENT_PREVIOUS_PENDING'&&(e.paymentRef||returnSelection?.id)){await restorePaymentSelection(e.paymentRef||returnSelection.id);return;}if(e.status===409)await payment().catch(()=>{});throw e;}}
+ async function submit(){if(!consentAccepted||!paymentReady||JSON.stringify(checkoutItems())!==JSON.stringify(items))return refreshBasket();try{const key=await requestKey(items,'wallet','');group=await api('/checkout',{items,...tokenPayload(items),...paymentScope(),mode:'wallet',methodId:'',requestId:key.requestId,consentAccepted,documentPolicyVersion:q.documentPolicyVersion,checkoutConsentVersion,expectedTotalCents:q.totalCents,...(returnSelection?{previousPayment:returnSelection.id}:{})});if(group.preview){showSimulation(group);group=null;return;}checkoutStorage.setItem(pendingKey,JSON.stringify({...key,id:group.id,tokenCount:items[0]?.tokenCount,tokenTermsVersion:items[0]?.termsVersion}));await paymentGroup();}catch(e){if(e.code==='CHECKOUT_EMAIL_UNVERIFIED'){showEmailBlock();return;}if(e.code==='PAYMENT_PREVIOUS_PENDING'&&(e.paymentRef||returnSelection?.id)){await restorePaymentSelection(e.paymentRef||returnSelection.id);return;}if(e.status===409)await payment().catch(()=>{});throw e;}}
  async function submitElectronic(method){
   if(!consentAccepted||!paymentReady||JSON.stringify(checkoutItems())!==JSON.stringify(items))return refreshBasket();
   const key=await requestKey(items,'epoint',method);
@@ -359,6 +376,7 @@ function renderPayment(q,items,{pending=false,failure=false,reveal=false}={}){
    if(opening)paymentReturnURL(next.id);
    location.assign(target);
    }catch(e){
+    if(e.code==='CHECKOUT_EMAIL_UNVERIFIED'){showEmailBlock();return;}
     if(['PAYMENT_ALREADY_PAID','PAYMENT_PREVIOUS_PENDING','PAYMENT_METHOD_PENDING','PAYMENT_OPENING_DECLINED','PAYMENT_OPENING_UNKNOWN'].includes(e.code)&&(e.paymentRef||returnSelection?.id)){
      const ref=e.paymentRef||returnSelection.id;
      if(e.paymentRef){
