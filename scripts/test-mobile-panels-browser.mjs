@@ -95,7 +95,11 @@ try{
  for(const who of [STAFF,SELLER]){
   const ctx=await browser.newContext({viewport:{width:375,height:812},reducedMotion:'reduce'}),page=await ctx.newPage();
   await signIn(page,who,'en');
-  const views=await page.locator('.nav .navBtn').evaluateAll(l=>l.map(x=>x.textContent.trim()));
+  // Settings item sits right under Balance requests and opens the profile dialog (drawer closes).
+  const order=await page.locator('.nav .navBtn').evaluateAll(l=>l.map(x=>x.className.includes('teamSettingsNav')?'SETTINGS':x.dataset.view||''));
+  ok(order.includes('SETTINGS')&&(!order.includes('communityShop')||order.indexOf('SETTINGS')===order.indexOf('communityShop')+1),'(1) settings item under balance requests: '+order.join(','));
+  await page.locator('.mobileMenuToggle').click();await page.locator('.nav .teamSettingsNav').click();await page.locator('dialog.teamDialog[open]').waitFor({timeout:8000});ok(!(await page.locator('#adminSidebar.mobileMenuOpen').count()),'drawer closed for settings');await page.keyboard.press('Escape');await page.waitForTimeout(300);
+  const views=await page.locator('.nav .navBtn:not(.teamSettingsNav)').evaluateAll(l=>l.map(x=>x.textContent.trim()));
   for(const v of views){await go(page,v);const c=page.locator('#paymentOrdersList [data-payment-order-id]').first();if(await c.isVisible())await expand(c);
    await page.locator('.mv2Gear').click();await page.waitForTimeout(200);
    const left=await leftovers(page);ok(left.length===0,'(5) '+who.name+' EN '+v+' Azerbaijani text: '+JSON.stringify(left));

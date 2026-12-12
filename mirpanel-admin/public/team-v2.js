@@ -7,6 +7,7 @@
  const team=window.MirpanelTeam||null,i18n=window.MirpanelTeamI18n;
  const lang=()=>team&&i18n?i18n.lang():'az';
  const AZ={'problem.open':'Problem bildir','problem.title':'Problem bildir','problem.hint':'Sifariş ləğv olunmur və pul qaytarılmır. Müştəriyə bildiriş gedir, status “Məlumat gözlənilir” olur.','problem.reason':'Səbəb','problem.note':'Qeyd','problem.submit':'Bildir','problem.sent':'Müştəriyə bildiriş göndərildi','problem.sending':'Göndərilir…','problem.duplicate':'Bildiriş artıq göndərilib — müştərinin cavabı gözlənilir.','problem.noCustomer':'Status dəyişdi, amma sifariş müştəri hesabına bağlı deyil — bildiriş getmədi.','problem.customerUpdated':'Müştəri məlumatı yenilədi','problem.deliveryLocked':'Müştəri cavab verənə qədər təhvil bağlıdır.','common.cancel':'Ləğv et','common.close':'Bağla','common.error':'Əməliyyat alınmadı.','status.updatedBadge':'Müştəri məlumatı yenilədi','support.templates':'Hazır mesajlar'};
+ AZ['settings.nav']='Tənzimləmələr';AZ['settings.title']=AZ['settings.title']||'Profil tənzimləmələri';
  const t=k=>team&&i18n?i18n.t(k):(AZ[k]||k);
  const el=(tag,attrs={},...kids)=>{const e=document.createElement(tag);for(const [k,v] of Object.entries(attrs)){if(k==='on')for(const [ev,fn] of Object.entries(v))e.addEventListener(ev,fn);else if(v===true)e.setAttribute(k,'');else if(v!=null&&v!==false)e.setAttribute(k,v);}for(const k of kids.flat())e.append(k?.nodeType?k:String(k??''));return e;};
  let csrfCache=team?.csrfToken||'';
@@ -21,11 +22,11 @@
  const toast=(msg,kind='')=>{const n=el('div',{class:'teamToast'+(kind?' is-'+kind:''),role:kind==='error'?'alert':'status'},msg);document.body.append(n);setTimeout(()=>n.remove(),kind==='error'?6000:4000);};
  const dialog=(title,...body)=>{const d=el('dialog',{class:'teamDialog'});d.append(el('h2',{},title),...body);document.body.append(d);d.addEventListener('close',()=>d.remove());d.showModal();return d;};
 
- // Profile settings (team members only).
+ // Profile settings: team members and the owner (name + photo shown to customers in live support).
  async function openSettings(){
-  if(!team)return;const p=await api('/api/team/profile');
+  let p;try{p=await api('/api/team/profile');}catch(e){toast(e.message,'error');return;}const avatarKey=team?team.id:'owner';
   const first=el('input',{name:'firstName',maxlength:40,autocomplete:'given-name'}),last=el('input',{name:'lastName',maxlength:40,autocomplete:'family-name'});first.value=p.firstName;last.value=p.lastName;
-  const photo=el('span',{class:'teamAvatar teamAvatarLarge'});const paint=x=>{photo.replaceChildren(x.hasAvatar?el('img',{src:'/api/team/avatar/'+team.id+'?v='+x.avatarVersion,alt:''}):x.initials);};paint(p);
+  const photo=el('span',{class:'teamAvatar teamAvatarLarge'});const paint=x=>{photo.replaceChildren(x.hasAvatar?el('img',{src:'/api/team/avatar/'+avatarKey+'?v='+x.avatarVersion,alt:''}):x.initials);};paint(p);
   const file=el('input',{type:'file',accept:'image/jpeg,image/png,image/webp',name:'avatar'}),error=el('p',{class:'formError',role:'alert'});
   const save=el('button',{class:'btn primary',type:'submit'},i18n?.t('settings.save')||'Saxla'),close=el('button',{class:'btn',type:'button'},t('common.close'));
   const form=el('form',{class:'teamSettingsForm'},el('label',{},i18n?.t('settings.firstName')||'Göstərilən ad',first),el('label',{},i18n?.t('settings.lastName')||'Soyad',last),
@@ -34,8 +35,8 @@
   file.onchange=async()=>{error.textContent='';const f=file.files[0];if(!f)return;
    if(f.size>2*1024*1024){error.textContent=i18n?.t('settings.tooLarge');file.value='';return;}
    if(!['image/jpeg','image/png','image/webp'].includes(f.type)){error.textContent=i18n?.t('settings.badType');file.value='';return;}
-   try{const x=await api('/api/team/avatar',{method:'POST',raw:await f.arrayBuffer()});paint(x);team.profile=x;toast(i18n?.t('settings.uploaded'));}catch(e){error.textContent=e.message;}finally{file.value='';}};
-  form.onsubmit=async e=>{e.preventDefault();error.textContent='';save.disabled=true;try{const x=await api('/api/team/profile',{method:'POST',body:{firstName:first.value,lastName:last.value}});team.profile=x;toast(i18n?.t('settings.saved'));d.close();}catch(err){error.textContent=err.message;}finally{save.disabled=false;}};
+   try{const x=await api('/api/team/avatar',{method:'POST',raw:await f.arrayBuffer()});paint(x);if(team)team.profile=x;toast(i18n?.t('settings.uploaded'));}catch(e){error.textContent=e.message;}finally{file.value='';}};
+  form.onsubmit=async e=>{e.preventDefault();error.textContent='';save.disabled=true;try{const x=await api('/api/team/profile',{method:'POST',body:{firstName:first.value,lastName:last.value}});if(team)team.profile=x;toast(i18n?.t('settings.saved'));d.close();}catch(err){error.textContent=err.message;}finally{save.disabled=false;}};
  }
 
  // Order cards: info-request state badge and "Problem bildir".
@@ -98,19 +99,28 @@
    const lineSelect=form.querySelector('[name=line]');if(lineSelect&&!lineSelect.options.length)continue;setTimeout(()=>fillDelivery(form),250);form.dataset.teamFilled='pending';setTimeout(()=>{if(form.dataset.teamFilled==='pending'){delete form.dataset.teamFilled;fillDelivery(form);}},300);}
  }
 
- // Live support: quick-reply templates above the composer. Click puts the text into the box (editable), Enter sends.
- let templates=null;
- async function paintTemplates(){
-  const form=document.querySelector('#liveSupportView .ps-detail form');if(!form||form.previousElementSibling?.classList.contains('teamTemplates'))return;
-  if(!templates){templates=[];try{templates=(await api('/api/team/templates')).templates||[];}catch{templates=null;return;}}
-  if(!templates.length||form.previousElementSibling?.classList.contains('teamTemplates'))return;
-  const bar=el('div',{class:'teamTemplates',role:'group','aria-label':t('support.templates'),'data-team-no-translate':''});
-  for(const x of templates){const text=lang()==='en'?x.en:x.az,b=el('button',{type:'button',class:'teamTemplate'},text.length>48?text.slice(0,46)+'…':text);b.title=text;b.onclick=()=>{const area=form.querySelector('textarea');if(!area)return;area.value=text;area.dispatchEvent(new Event('input',{bubbles:true}));area.focus();area.setSelectionRange(text.length,text.length);};bar.append(b);}
-  form.before(bar);
+ // Live support: quick replies for the composer's ⚡ button and "/" shortcut (text in the panel language, editable).
+ let templates=null,templatesAt=0;
+ window.MirpanelSupportTemplates=async()=>{if(!templates||Date.now()-templatesAt>60000){try{templates=(await api('/api/team/templates')).templates||[];templatesAt=Date.now();}catch{templates=templates||[];}}return templates.map(x=>({id:x.id,text:lang()==='en'?x.en:x.az}));};
+ const paintTemplates=()=>{};
+
+ // Sidebar: "Tənzimləmələr" right under "Balans müraciətləri" (desktop and the phone drawer).
+ function settingsNav(){
+  const nav=document.querySelector('#adminSidebar .nav');if(!nav||nav.querySelector('.teamSettingsNav'))return;
+  const b=el('button',{type:'button',class:'navBtn teamSettingsNav'},t('settings.nav'));
+  b.onclick=()=>{document.querySelector('.mv2Backdrop.mv2Open')?.click();document.documentElement.classList.remove('mv2DrawerOpen');void openSettings();};
+  const after=nav.querySelector('[data-view="communityShop"]');if(after)after.after(b);else nav.append(b);
  }
+ // Presence for the customer widget header: ping while the panel is open and visible; online = last 2 minutes.
+ let presenceAt=0;
+ async function presence(leave=false){
+  if(!leave&&(document.visibilityState!=='visible'||Date.now()-presenceAt<55000))return;presenceAt=leave?0:Date.now();
+  try{const headers={'Content-Type':'application/json','X-CSRF-Token':await csrf()};await fetch('/api/team/presence',{method:'POST',credentials:'same-origin',keepalive:leave,headers,body:JSON.stringify({leave})});}catch{}
+ }
+ void presence();setInterval(()=>void presence(),60000);document.addEventListener('visibilitychange',()=>void presence());addEventListener('pagehide',()=>void presence(true));
 
  let queued=false;
- const tick=()=>{queued=false;refreshStates();watchDelivery();void paintTemplates();};
+ const tick=()=>{queued=false;settingsNav();refreshStates();watchDelivery();void paintTemplates();};
  // Re-check open requests so a customer's new details reach the panel without a reload.
  setInterval(()=>{if(document.visibilityState==='visible'&&cards().length){loadingIds='';refreshStates();}},30000);
  new MutationObserver(()=>{if(!queued){queued=true;setTimeout(tick,150);}}).observe(document.documentElement,{childList:true,subtree:true});

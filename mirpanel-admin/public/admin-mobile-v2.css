@@ -80,3 +80,8 @@
   .teamDialog .btn,.teamDialog select,.teamDialog input,.teamDialog textarea{min-height:44px;width:100%;font-size:16px;box-sizing:border-box}
 }
 @media (max-width:768px) and (prefers-reduced-motion:reduce){#adminSidebar.mobileMenuOpen{animation:none}}
+/* Phone: team live-support composer stays on screen (safe area + keyboard via --mv2-kb from visualViewport). */
+@media (max-width:768px){
+  #liveSupportView .ps-compose{position:sticky;bottom:var(--mv2-kb,0px);z-index:20;background:#0f1113;margin:0 -8px;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));box-sizing:border-box;max-width:100vw}
+  #liveSupportView .ps-compose .ps-send-state{white-space:normal}
+}

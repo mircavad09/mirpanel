@@ -1,7 +1,8 @@
 const UPSTREAM='https://mirpanel-frankfurt.onrender.com';
 const pagePaths=['/qrup','/hesab','/profil','/owner-login','/sebet','/balans','/odenis','/isci','/satici','/canli-destek','/destek-isci'];
 const emojiAsset=p=>/^\/community-assets\/vendor\/emoji\/(?:data\.json|(?:DATA-LICENSE|NOTO-GRAPHICS-LICENSE|SVGMOJI-LICENSE|OFL\.txt)|svg\/[a-f0-9-]+\.svg)$/.test(p);
-const allowedPath=p=>emojiAsset(p)||/^\/(?:isci-baxis|api\/community\/support-view)\/[a-f0-9-]{36}$/.test(p)||pagePaths.includes(p)||/^\/api\/(?:auth|community)\/[a-z/-]+$/.test(p)||/^\/api\/auth\/reset-password\/[A-Za-z0-9_-]{1,256}$/.test(p)||/^\/api\/community\/media\/[a-f0-9-]{36}\.webp$/.test(p)||/^\/community-assets\/[a-z.-]+$/.test(p);
+const teamAvatar=p=>/^\/api\/team\/avatar\/(?:[a-f0-9-]{36}|owner)$/.test(p);
+const allowedPath=p=>emojiAsset(p)||teamAvatar(p)||/^\/(?:isci-baxis|api\/community\/support-view)\/[a-f0-9-]{36}$/.test(p)||pagePaths.includes(p)||/^\/api\/(?:auth|community)\/[a-z/-]+$/.test(p)||/^\/api\/auth\/reset-password\/[A-Za-z0-9_-]{1,256}$/.test(p)||/^\/api\/community\/media\/[a-f0-9-]{36}\.webp$/.test(p)||/^\/community-assets\/[a-z.-]+$/.test(p);
 const jsonUnavailable=()=>Response.json({error:'Hesab xidməti müvəqqəti açıla bilmir. Yenidən cəhd edin.',code:'COMMUNITY_UPSTREAM_RESPONSE'},{status:503,headers:{'Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff'}});
 // Browser navigations get a page with a retry button; only API/asset requests get JSON.
 const wantsPage=(request,path)=>!path.startsWith('/api/')&&!path.startsWith('/community-assets/')&&(request.headers.get('Accept')||'').includes('text/html');
@@ -44,12 +45,12 @@ export async function proxyCommunity({request}){
  async function finish(r){const out=new Headers(r.headers),redirect=r.status>=300&&r.status<400;
   if(redirect&&out.has('Location')){const target=new URL(out.get('Location'),UPSTREAM);if(target.origin===UPSTREAM){if(!allowedPath(target.pathname)){lastReason='redirect';return null;}out.set('Location',u.origin+target.pathname+target.search+target.hash);}}
   if(!redirect&&r.status!==204&&request.method!=='HEAD'){
-   const type=(r.headers.get('Content-Type')||'').split(';')[0].trim().toLowerCase(),asset=u.pathname.startsWith('/community-assets/'),media=u.pathname.startsWith('/api/community/media/')||u.pathname==='/api/community/storefront-view'&&type==='image/webp';
+   const type=(r.headers.get('Content-Type')||'').split(';')[0].trim().toLowerCase(),asset=u.pathname.startsWith('/community-assets/'),media=u.pathname.startsWith('/api/community/media/')||teamAvatar(u.pathname)&&r.ok||u.pathname==='/api/community/storefront-view'&&type==='image/webp';
    const expected=stream?(r.ok?'text/event-stream':'json'):media?'image/webp':asset?(u.pathname.endsWith('.css')?'text/css':u.pathname.endsWith('.js')?'javascript':u.pathname.endsWith('.json')?'json':emojiAsset(u.pathname)&&!u.pathname.endsWith('.svg')?'application/octet-stream':u.pathname.endsWith('.png')?'image/png':u.pathname.endsWith('.svg')?'image/svg+xml':/^\/community-assets\/avatar-(?:robot|pisik|bayqus|ayi|pinqvin)\.webp$/.test(u.pathname)?'image/webp':null):u.pathname.startsWith('/api/')?'json':'text/html';
    const matches=expected==='javascript'?/^(?:text|application)\/(?:java|ecma)script$/.test(type):expected==='json'?/^application\/(?:[\w.-]+\+)?json$/.test(type):type===expected;
    if(!matches){lastReason='content-type';return null;}
    if(expected==='text/html'&&r.status>=500){lastReason='status';return null;}
    if(r.ok&&pagePaths.includes(u.pathname)&&!/<main\b[^>]*\bid=["'](?:communityApp|shopApp)["']/i.test(await r.clone().text())){lastReason='page-shell';return null;}
   }
-  if(stream){clearTimeout(timeout);streaming=true;}out.set('Cache-Control',stream?'private,no-store,no-transform':'private,no-store');out.set('Vary','Cookie, Origin');out.set('X-Robots-Tag','noindex,nofollow');return new Response(r.body,{status:r.status,headers:out});}
+  if(stream){clearTimeout(timeout);streaming=true;}out.set('Cache-Control',stream?'private,no-store,no-transform':teamAvatar(u.pathname)&&r.ok&&/[?&]v=\d+/.test(u.search)?'public, max-age=31536000, immutable':'private,no-store');out.set('Vary','Cookie, Origin');out.set('X-Robots-Tag','noindex,nofollow');return new Response(r.body,{status:r.status,headers:out});}
 }

@@ -29,24 +29,39 @@ async function render(){
  const who=h('select',{},h('option',{value:''},'Hamısı'),...accounts.map(a=>h('option',{value:a.login},a.login))),from=h('input',{type:'date'}),to=h('input',{type:'date'}),log=h('tbody');
  const loadLog=guard(async()=>{const q=new URLSearchParams();if(who.value)q.set('actor',who.value);if(from.value)q.set('from',from.value);if(to.value){const d=new Date(to.value);d.setDate(d.getDate()+1);q.set('to',d.toISOString().slice(0,10));}
   const {entries}=await api('/api/team/audit?'+q);log.replaceChildren(...entries.map(e=>h('tr',{},h('td',{},e.actor_login),h('td',{},new Date(e.created_at).toLocaleString('az')),h('td',{title:e.action},e.actionLabel||e.action),h('td',{},e.target||''),h('td',{},describe(e.detail)))));});
- main.replaceChildren(h('section',{class:'workspace'},create,
+ const teamPane=h('div',{class:'teamTabPane','data-team-tab':'team'}),textPane=h('div',{class:'teamTabPane','data-team-tab':'texts',hidden:true});
+ const tabs=h('div',{class:'teamTabs',role:'tablist'},...[['team','Komanda'],['texts','Hazır mesajlar']].map(([id,label],i)=>h('button',{class:'btn'+(i?'':' primary'),type:'button',role:'tab','aria-selected':String(!i),'data-tab':id,on:{click:()=>{for(const b of tabs.children){const on=b.dataset.tab===id;b.classList.toggle('primary',on);b.setAttribute('aria-selected',String(on));}teamPane.hidden=id!=='team';textPane.hidden=id!=='texts';}}},label)));
+ main.replaceChildren(tabs,teamPane,textPane);
+ teamPane.append(h('section',{class:'workspace'},create,
   h('div',{class:'panel'},h('div',{class:'panelHead'},h('div',{},h('h2',{},'Komanda'))),h('table',{class:'dataTable'},h('thead',{},h('tr',{},...['Ad','Rol','Gmail','Status','Məhsullar',''].map(x=>h('th',{},x)))),h('tbody',{},...rows))),
   h('div',{class:'panel'},h('div',{class:'panelHead'},h('div',{},h('h2',{},'Fəaliyyət'))),h('div',{class:'toolbar'},field('Şəxs',who),field('Başlanğıc',from),field('Son',to),h('button',{class:'btn',type:'button',on:{click:loadLog}},'Filtr')),h('table',{class:'dataTable'},h('thead',{},h('tr',{},...['Kim','Nə vaxt','Nə etdi','Hədəf','Təfərrüat'].map(x=>h('th',{},x)))),log))));
  loadLog();
- main.append(textList('templates','Hazır mesajlar','Komanda canlı dəstəkdə mesaj xanasının üstündə görür.',500),textList('quick-questions','Sürətli suallar','Müştəri dəstək vidcetində görür. "Operator" növü operatora qoşur.',160));
+ textPane.append(hoursForm(),textList('templates','Hazır mesajlar','Komanda canlı dəstəkdə ⚡ düyməsi və ya “/” yazmaqla seçir. Sıra burada dəyişir.',500),textList('quick-questions','Sürətli suallar','Müştəri dəstək vidcetində görür. "Operator" növü operatora qoşur.',160));
 }
 // Reply templates and widget quick questions: AZ + EN text, add / edit / delete.
+// Working hours of live support (Baku time): the customer widget shows Onlayn only inside them.
+function hoursForm(){
+ const from=h('input',{type:'time',required:true,'aria-label':'Başlanğıc'}),to=h('input',{type:'time',required:true,'aria-label':'Son'}),state=h('span',{class:'muted',role:'status'});
+ api('/api/team/hours').then(d=>{from.value=d.from;to.value=d.to;}).catch(e=>{state.textContent=e.message;});
+ return h('form',{class:'workspace teamHours',on:{submit:guard(async e=>{e.preventDefault();const d=await api('/api/team/hours','POST',{from:from.value,to:to.value});from.value=d.from;to.value=d.to;state.textContent='Saxlanıldı: '+d.from+'–'+d.to;})}},
+  h('h2',{},'İş saatı'),h('p',{class:'muted'},'Bakı vaxtı. Əməkdaş panel açıq olanda və bu saatlarda müştəri “Onlayn” görür, əks halda “Oflayn”.'),
+  h('div',{class:'toolbar'},field('Başlanğıc',from),field('Son',to),h('button',{class:'btn primary',type:'submit'},'Saxla')),state);
+}
 function textList(kind,title,hint,max){
  const box=h('section',{class:'workspace teamTextList','data-team-list':kind}),list=h('div',{class:'teamTextRows'});
  const az=h('textarea',{maxlength:max,rows:2,'aria-label':title+' · AZ',placeholder:'AZ mətn'}),en=h('textarea',{maxlength:max,rows:2,'aria-label':title+' · EN',placeholder:'EN text'});
  const kindSelect=()=>kind==='quick-questions'?h('select',{'aria-label':'Növ'},h('option',{value:'question'},'Sual'),h('option',{value:'operator'},'Operator')):null;
  const type=kindSelect(),key=kind==='templates'?'templates':'questions';
- async function load(){const d=await api('/api/team/'+kind);list.replaceChildren(...(d[key]||[]).map(row));}
+ let items=[];
+ async function load(){const d=await api('/api/team/'+kind);items=d[key]||[];list.replaceChildren(...items.map(row));}
+ // Order (templates): move one row up/down, then store the new positions.
+ const move=(x,step)=>guard(async()=>{const i=items.findIndex(y=>y.id===x.id),j=i+step;if(i<0||j<0||j>=items.length)return;const next=[...items];[next[i],next[j]]=[next[j],next[i]];for(const [n,y] of next.entries())await api('/api/team/'+kind+'/'+y.id,'PATCH',{az:y.az,en:y.en,sort:n,...(y.kind?{kind:y.kind}:{})});await load();});
  function row(x){const ra=h('textarea',{maxlength:max,rows:2,'aria-label':'AZ'}),re=h('textarea',{maxlength:max,rows:2,'aria-label':'EN'}),rk=kindSelect();ra.value=x.az;re.value=x.en;if(rk)rk.value=x.kind;
   return h('div',{class:'teamTextRow','data-id':x.id},ra,re,rk||'',
-   h('button',{class:'btn',type:'button',on:{click:guard(async()=>{await api('/api/team/'+kind+'/'+x.id,'PATCH',{az:ra.value,en:re.value,...(rk?{kind:rk.value}:{})});await load();})}},'Saxla'),
+   kind==='templates'?h('button',{class:'btn',type:'button','aria-label':'Yuxarı',title:'Yuxarı',on:{click:move(x,-1)}},'↑'):'',kind==='templates'?h('button',{class:'btn',type:'button','aria-label':'Aşağı',title:'Aşağı',on:{click:move(x,1)}},'↓'):'',
+   h('button',{class:'btn',type:'button',on:{click:guard(async()=>{await api('/api/team/'+kind+'/'+x.id,'PATCH',{az:ra.value,en:re.value,...(kind==='templates'?{sort:x.sort??0}:{}),...(rk?{kind:rk.value}:{})});await load();})}},'Saxla'),
    h('button',{class:'btn danger',type:'button',on:{click:guard(async()=>{if(!confirm('Silinsin?'))return;await api('/api/team/'+kind+'/'+x.id,'DELETE');await load();})}},'Sil'));}
- const add=h('button',{class:'btn primary',type:'button',on:{click:guard(async()=>{await api('/api/team/'+kind,'POST',{az:az.value,en:en.value,...(type?{kind:type.value}:{})});az.value='';en.value='';await load();})}},'Əlavə et');
+ const add=h('button',{class:'btn primary',type:'button',on:{click:guard(async()=>{await api('/api/team/'+kind,'POST',{az:az.value,en:en.value,...(kind==='templates'?{sort:items.length}:{}),...(type?{kind:type.value}:{})});az.value='';en.value='';await load();})}},'Əlavə et');
  box.append(h('h2',{},title),h('p',{class:'muted'},hint),list,h('div',{class:'teamTextRow teamTextNew'},az,en,type||'',add));
  load().catch(e=>list.replaceChildren(h('p',{class:'formError'},e.message)));return box;
 }

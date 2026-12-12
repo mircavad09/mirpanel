@@ -1,7 +1,7 @@
 import {orderChatCard} from './order-chat-cards.js?v=admin-timeline-1';
 import {openSupportOrders} from './support-orders.js?v=admin-support-mobile-1';
 import {supportLiveFeed} from './support-live-client.js?v=support-admin-20261128';
-import {supportComposer,supportMessage,supportPendingMessage} from './support-chat-ui.js?v=order-reply-1';
+import {supportComposer,supportMessage,supportPendingMessage} from './support-chat-ui.js?v=chat-v3-1';
 import {supportOutbox} from './support-outbox.js?v=support-outbox-20261201';
 import {createSupportNotifier} from './support-notifications.js?v=support-admin-20261128';
 const el=(t,text,cls)=>{const n=document.createElement(t);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
@@ -165,10 +165,10 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
     log.append(supportPendingMessage(p,'staff','ps-message is-staff',id=>outbox.retry(id)));};
   if(retainedForm){renderPending();restorePosition();retainedForm.dispatchEvent(new Event('support-idle'));return;}
   const form=el('form',null,'ps-compose'),text=el('textarea');text.setAttribute('aria-label','Əməkdaş cavabı');text.maxLength=2000;text.placeholder='Cavabınızı yazın…';text.value=drafts.get(selected)||'';
-  const send=el('button','Cavabı göndər','ps-primary'),sendState=el('span',sendStates.get(selected)||(thread.needsClaim?'Göndərərkən söhbət üzərinizə götürüləcək.':thread.canReply===false?'Bu söhbət bağlıdır və ya başqa əməkdaşdadır.':''));sendState.setAttribute('role','status');send.type='submit';send.setAttribute('aria-label','Cavabı göndər');form.append(text,send,sendState);detail.append(form);
+  const send=el('button','Cavabı göndər','ps-primary'),sendState=el('span',sendStates.get(selected)||(thread.needsClaim?'Göndərəndə söhbət sizə keçəcək':thread.canReply===false?'Bu söhbət bağlıdır və ya başqa əməkdaşdadır.':''));sendState.setAttribute('role','status');sendState.className='ps-send-state';send.type='submit';send.setAttribute('aria-label','Cavabı göndər');form.append(text,send,sendState);detail.append(form);
   if(!extraStates.has(selected))extraStates.set(selected,{});const composerId=selected,claimKeys=new Map();
   const composerThreadData=thread;const claimIfNeeded=async()=>{if(composerThreadData.thread.assigned)return;if(!claimKeys.has(composerId))claimKeys.set(composerId,crypto.randomUUID());await api('claim',{threadId:composerId,requestId:claimKeys.get(composerId)});composerThreadData.thread.assigned=true;composerThreadData.needsClaim=false;};
-  composer=supportComposer(form,text,{state:extraStates.get(selected),upload:async b=>{await claimIfNeeded();return api('upload',{...b,threadId:composerId});},error:m=>{sendState.textContent=m;status.textContent=m;},changed:()=>{sendKeys.delete(composerId);syncSend();}});const currentComposer=composer;
+  composer=supportComposer(form,text,{state:extraStates.get(selected),upload:async b=>{await claimIfNeeded();return api('upload',{...b,threadId:composerId});},error:m=>{sendState.textContent=m;status.textContent=m;},changed:()=>{sendKeys.delete(composerId);syncSend();},templates:async()=>(await window.MirpanelSupportTemplates?.())||[]});const currentComposer=composer;
   function syncSend(){send.disabled=busy||(scoped&&thread.needsClaim)||thread.canReply===false||thread.thread.status==='closed'||(!text.value.trim()&&!currentComposer.state.file);}
   form.addEventListener('support-idle',syncSend);text.oninput=()=>{drafts.set(composerId,text.value);sendKeys.delete(composerId);sendStates.delete(composerId);syncSend();};syncSend();
   renderPending();

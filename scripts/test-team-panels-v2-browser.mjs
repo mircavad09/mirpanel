@@ -79,9 +79,9 @@ try{
  // (4) template click -> text box (editable) -> Enter sends.
  await s.page.reload();await s.page.locator('.nav .navBtn').first().waitFor({state:'attached',timeout:20000});
  await s.page.locator('.nav .navBtn',{hasText:'Canlı dəstək'}).click();await s.page.waitForTimeout(1200);
- await s.page.getByText('Sintetik sual').first().click({timeout:15000});await s.page.locator('.teamTemplates .teamTemplate').first().waitFor({timeout:10000});
+ await s.page.getByText('Sintetik sual').first().click({timeout:15000});await s.page.locator('#liveSupportView .sc-templates-button').click({timeout:10000});await s.page.locator('.sc-template-sheet:not([hidden]) .sc-template').first().waitFor({timeout:10000});
  const tpl='Salam, buyurun, sizə necə kömək edə bilərəm?';
- await s.page.locator('.teamTemplates .teamTemplate',{hasText:'Salam, buyurun'}).click();
+ await s.page.locator('.sc-template-sheet .sc-template',{hasText:'Salam, buyurun'}).click();
  const box=s.page.locator('#liveSupportView .ps-detail form textarea');ok(await box.inputValue()===tpl,'(4) template text placed in the box');
  await box.press('End');await box.type(' 🙂');await box.press('Enter');await s.page.waitForTimeout(1500);
  const sentRow=(await pool.query("select id::text from mirpanel_community.support_messages where body=$1 and sender='staff'",[tpl+' 🙂'])).rows[0];ok(!!sentRow,'(4) edited template sent with Enter');
@@ -91,7 +91,7 @@ try{
  const transcript=await supportCustomer(pool,{userId:'a'},'session',{},{});
  const msg=transcript.messages.find(m=>m.body===tpl+' 🙂');
  ok(msg&&msg.name==='Şəbnəm Əliyeva','(2) customer sees worker display name: '+msg?.name);
- ok(/^data:image\/webp;base64,/.test(msg?.authorAvatar||''),'(2) customer gets worker photo');
+ ok(/^\/api\/team\/avatar\/[0-9a-f-]{36}\?v=\d+$/.test(msg?.avatarUrl||''),'(2) customer gets worker photo URL');
  const raw=JSON.stringify(transcript);ok(!raw.includes('qa.staff')&&!/gmail/i.test(raw),'(2) no login / Gmail in customer data');
  ok(transcript.thread.operatorName==='Şəbnəm Əliyeva','(2) operator name is the worker');
 

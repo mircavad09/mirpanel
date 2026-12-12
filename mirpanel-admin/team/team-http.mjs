@@ -76,7 +76,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,supportNotice=asyn
    if(pathname==='/team/login'&&req.method==='GET')return serve(res,'team-login.html'),true;
    if(pathname==='/team/'&&req.method==='GET'){res.writeHead(302,{Location:'/team','Cache-Control':'no-store'});res.end();return true;}
    // Team members open the owner's admin shell; team-shell.js filters the menu and skips owner-only calls.
-   if(pathname==='/team'&&req.method==='GET'){const s=await session(req);if(!s||s.invalid){res.writeHead(302,{Location:'/team/login','Cache-Control':'no-store'});res.end();return true;}return serve(res,'admin.html','<script src="/api/team/shell.js"></script><script src="/team-i18n.js?v=team-v2-2"></script><script src="/team-shell.js?v=shell-3"></script>'),true;}
+   if(pathname==='/team'&&req.method==='GET'){const s=await session(req);if(!s||s.invalid){res.writeHead(302,{Location:'/team/login','Cache-Control':'no-store'});res.end();return true;}return serve(res,'admin.html','<script src="/api/team/shell.js"></script><script src="/team-i18n.js?v=team-v2-3"></script><script src="/team-shell.js?v=shell-3"></script>'),true;}
    if(pathname==='/api/team/shell.js'&&req.method==='GET'){const s=await session(req);res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});let profile=null;if(s&&!s.invalid&&v2)profile=await v2.profile(s).catch(()=>null);return res.end(s&&!s.invalid?'window.MirpanelTeam='+JSON.stringify({id:s.id,login:s.login,role:s.role,views:VIEWS[s.role],routes:CLIENT_ROUTES[s.role],lang:profile?.lang||null,profile,csrfToken:s.csrfToken}).replace(/</g,'\\u003c')+';':'window.MirpanelTeam=null;'),true;}
    if(pathname==='/api/team/login'&&req.method==='POST'){
     if(!sameOrigin(req))return json(res,403,{error:'Sorğunun mənbəyi etibarlı deyil.'}),true;
@@ -93,8 +93,13 @@ export function createTeamHttp({serve=()=>false,store,v2=null,supportNotice=asyn
     const s=await session(req);if(!s||s.invalid)return json(res,401,{error:'Sessiya bitib. Yenidən daxil ol.',code:'TEAM_SESSION_REQUIRED'},s?.invalid?{'Set-Cookie':cookie('',0)}:{}),true;
     return json(res,200,{login:s.login,role:s.role,products:s.products,views:VIEWS[s.role],csrfToken:s.csrfToken}),true;
    }
+   // Public: a team member's (or the owner's) support photo, image bytes only. ?v= changes when the photo changes.
+   const publicAvatar=v2&&req.method==='GET'&&pathname.match(/^\/api\/team\/avatar\/([0-9a-f-]{36}|owner)$/i)?.[1];
+   if(publicAvatar){let bytes=null;try{bytes=await v2.avatar(publicAvatar.toLowerCase());}catch{}
+    if(!bytes){res.writeHead(404,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'public, max-age=60','X-Content-Type-Options':'nosniff'});res.end('{"error":"Şəkil tapılmadı."}');return true;}
+    const versioned=/[?&]v=\d+/.test(req.url||'');res.writeHead(200,{'Content-Type':'image/webp','Content-Length':bytes.length,'Cache-Control':versioned?'public, max-age=31536000, immutable':'public, max-age=300','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'cross-origin','Content-Security-Policy':"default-src 'none'"});res.end(bytes);return true;}
    // v2: profile, language, avatar, reply templates, quick questions, order info requests ("Problem bildir").
-   if(v2&&(pathname.startsWith('/api/team/profile')||pathname.startsWith('/api/team/avatar')||pathname==='/api/team/lang'||pathname.startsWith('/api/team/templates')||pathname.startsWith('/api/team/quick-questions')||pathname.startsWith('/api/team/info-requests')||pathname.startsWith('/api/team/reset-links')||/^\/api\/team\/orders\/[^/]+\/problem$/.test(pathname))){
+   if(v2&&(pathname.startsWith('/api/team/profile')||pathname.startsWith('/api/team/avatar')||pathname==='/api/team/lang'||pathname==='/api/team/presence'||pathname==='/api/team/hours'||pathname.startsWith('/api/team/templates')||pathname.startsWith('/api/team/quick-questions')||pathname.startsWith('/api/team/info-requests')||pathname.startsWith('/api/team/reset-links')||/^\/api\/team\/orders\/[^/]+\/problem$/.test(pathname))){
     res.setHeader('Cache-Control','private, no-store');
     const s=await session(req),team=s&&!s.invalid?s:null,owner=team?false:await isOwnerSession(req);
     if(!team&&!owner)return json(res,401,{error:'Sessiya bitib. Yenidən daxil ol.',code:'TEAM_SESSION_REQUIRED'}),true;
@@ -102,11 +107,11 @@ export function createTeamHttp({serve=()=>false,store,v2=null,supportNotice=asyn
     const mutating=req.method!=='GET';
     if(mutating){if(team&&!mutationOk(req,team))return json(res,403,{error:'Təhlükəsizlik tokeni yanlışdır. Səhifəni yeniləyin.'}),true;if(owner&&!ownerMutation(req,res))return true;}
     try{
-     const avatarId=pathname.match(/^\/api\/team\/avatar\/([0-9a-f-]{36})$/i)?.[1];
-     if(avatarId&&req.method==='GET'){const bytes=await v2.avatar(avatarId);if(!bytes)return json(res,404,{error:'Şəkil tapılmadı.'}),true;res.writeHead(200,{'Content-Type':'image/webp','Content-Length':bytes.length,'Cache-Control':'private, max-age=300','X-Content-Type-Options':'nosniff'});res.end(bytes);return true;}
-     if(pathname==='/api/team/profile'){if(!team)return json(res,403,{error:'Profil yalnız komanda hesabı üçündür.'}),true;if(req.method==='GET')return json(res,200,await v2.profile(team)),true;if(req.method==='POST')return json(res,200,await v2.saveProfile(team,await body(req))),true;}
+     if(pathname==='/api/team/profile'){if(!team){if(req.method==='GET')return json(res,200,await v2.ownerProfile()),true;if(req.method==='POST')return json(res,200,await v2.saveOwnerProfile(await body(req))),true;return json(res,405,{error:'Metod dəstəklənmir.'}),true;}if(req.method==='GET')return json(res,200,await v2.profile(team)),true;if(req.method==='POST')return json(res,200,await v2.saveProfile(team,await body(req))),true;}
      if(pathname==='/api/team/lang'&&req.method==='POST'){if(!team)return json(res,403,{error:'Dil seçimi yalnız komanda hesabı üçündür.'}),true;return json(res,200,await v2.saveLang(team,(await body(req)).lang)),true;}
-     if(pathname==='/api/team/avatar'&&req.method==='POST'){if(!team)return json(res,403,{error:'Profil yalnız komanda hesabı üçündür.'}),true;let raw;try{raw=await readRawBody(req,AVATAR_MAX+1);}catch(e){return json(res,413,{error:'Şəkil maksimum 2 MB ola bilər.'}),true;}return json(res,200,await v2.saveAvatar(team,raw)),true;}
+     if(pathname==='/api/team/avatar'&&req.method==='POST'){let raw;try{raw=await readRawBody(req,AVATAR_MAX+1);}catch(e){return json(res,413,{error:'Şəkil maksimum 2 MB ola bilər.'}),true;}return json(res,200,team?await v2.saveAvatar(team,raw):await v2.saveOwnerAvatar(raw)),true;}
+     if(pathname==='/api/team/presence'&&req.method==='POST'){const b=await body(req);return json(res,200,await v2.presence(team?team.id:'owner',b?.leave===true)),true;}
+     if(pathname==='/api/team/hours'){if(req.method==='GET')return json(res,200,await v2.hours()),true;if(req.method==='POST'){if(!owner)return json(res,403,{error:'Bu bölmə yalnız sahibə açıqdır.'}),true;return json(res,200,await v2.saveHours(actor,await body(req))),true;}return json(res,405,{error:'Metod dəstəklənmir.'}),true;}
      if(pathname==='/api/team/templates'&&req.method==='GET')return json(res,200,{templates:await v2.templates()}),true;
      if(pathname==='/api/team/quick-questions'&&req.method==='GET')return json(res,200,{questions:await v2.questions()}),true;
      const crud=pathname.match(/^\/api\/team\/(templates|quick-questions)(?:\/([0-9a-f-]{36}))?$/i);

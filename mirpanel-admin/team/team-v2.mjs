@@ -100,6 +100,24 @@ create table if not exists ${S}order_info_reads(
 alter table ${S}product_reset_links enable row level security;
 alter table ${S}order_info_reads enable row level security;
 revoke all on ${S}product_reset_links,${S}order_info_reads from public;
+create table if not exists ${S}team_presence(
+ member_key text primary key check(member_key ~ '^(owner|[0-9a-f-]{36})$'),
+ seen_at timestamptz not null default clock_timestamp());
+create table if not exists ${S}team_settings(
+ key text primary key check(char_length(key) between 1 and 40),
+ value jsonb not null,
+ updated_at timestamptz not null default clock_timestamp());
+create table if not exists ${S}owner_support_profile(
+ id boolean primary key default true check(id),
+ first_name text check(first_name is null or char_length(first_name) between 2 and 40),
+ last_name text check(last_name is null or char_length(last_name) between 2 and 40),
+ avatar bytea check(avatar is null or octet_length(avatar)<=2097152),
+ avatar_version integer not null default 0,
+ updated_at timestamptz not null default clock_timestamp());
+alter table ${S}team_presence enable row level security;
+alter table ${S}team_settings enable row level security;
+alter table ${S}owner_support_profile enable row level security;
+revoke all on ${S}team_presence,${S}team_settings,${S}owner_support_profile from public;
 revoke all on ${S}team_profiles,${S}team_support_authors,${S}team_reply_templates,${S}support_quick_questions,${S}order_info_requests from public;`;
 
 // Letters of any script (Azerbaijani, Latin, ...), spaces, apostrophe and hyphen. 2–40 characters.
@@ -157,7 +175,23 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar}={}){
    await pool.query(`insert into ${S}team_profiles(account_id,avatar,avatar_version) values($1,$2,1) on conflict(account_id) do update set avatar=excluded.avatar,avatar_version=${S}team_profiles.avatar_version+1,updated_at=clock_timestamp()`,[account.id,out]);
    return api.profile(account);
   },
-  async avatar(accountId){if(!UUID.test(accountId||''))return null;const pool=await ready();return (await pool.query(`select avatar from ${S}team_profiles where account_id=$1 and avatar is not null`,[accountId])).rows[0]?.avatar||null;},
+  async avatar(accountId){if(accountId==='owner'){const pool=await ready();return (await pool.query(`select avatar from ${S}owner_support_profile where id and avatar is not null`)).rows[0]?.avatar||null;}if(!UUID.test(accountId||''))return null;const pool=await ready();return (await pool.query(`select avatar from ${S}team_profiles where account_id=$1 and avatar is not null`,[accountId])).rows[0]?.avatar||null;},
+  // Owner: own display name and photo for support messages (Tənzimləmələr), separate table.
+  async ownerProfile(){const pool=await ready();const r=(await pool.query(`select first_name,last_name,avatar_version,avatar is not null has_avatar from ${S}owner_support_profile where id`)).rows[0];return {...publicProfile(r,'MirPanel'),owner:true};},
+  async saveOwnerProfile(b){const first=personName(b?.firstName,'Ad'),last=personName(b?.lastName,'Soyad');const pool=await ready();
+   await pool.query(`insert into ${S}owner_support_profile(id,first_name,last_name) values(true,$1,$2) on conflict(id) do update set first_name=excluded.first_name,last_name=excluded.last_name,updated_at=clock_timestamp()`,[first,last]);return api.ownerProfile();},
+  async saveOwnerAvatar(bytes){
+   if(!bytes?.length)throw fail(400,'Şəkil seçin.');if(bytes.length>AVATAR_MAX)throw fail(413,'Şəkil maksimum 2 MB ola bilər.');
+   if(!imageKind(bytes))throw fail(415,'Yalnız JPG, PNG və ya WEBP şəkil yükləyin.');
+   const out=await encode(bytes);if(!out?.length||out.length>AVATAR_MAX||imageKind(out)!=='webp')throw fail(400,'Şəkil emal olunmadı.');
+   const pool=await ready();await pool.query(`insert into ${S}owner_support_profile(id,avatar,avatar_version) values(true,$1,1) on conflict(id) do update set avatar=excluded.avatar,avatar_version=${S}owner_support_profile.avatar_version+1,updated_at=clock_timestamp()`,[out]);return api.ownerProfile();},
+  // Presence: the open panel pings every minute; online = seen within 2 minutes.
+  async presence(key,leave=false){if(key!=='owner'&&!UUID.test(key||''))return {ok:false};const pool=await ready();
+   if(leave)await pool.query(`delete from ${S}team_presence where member_key=$1`,[key]);
+   else await pool.query(`insert into ${S}team_presence(member_key) values($1) on conflict(member_key) do update set seen_at=clock_timestamp()`,[key]);return {ok:true};},
+  async hours(){const pool=await ready();return readHours(pool);},
+  async saveHours(actor,b){const from=hhmm(b?.from),to=hhmm(b?.to);if(!from||!to)throw fail(400,'İş saatını SS:DD formatında yazın.');const pool=await ready();
+   await pool.query(`insert into ${S}team_settings(key,value) values('support_hours',$1) on conflict(key) do update set value=excluded.value,updated_at=clock_timestamp()`,[JSON.stringify({from,to})]);await audit(pool,actor,'hours.update',null,{from,to});return {from,to};},
   // Support: remember which team member wrote a staff message (the message itself is stored by the support module).
   async recordAuthor(threadId,clientId,accountId){
    if(!UUID.test(threadId||'')||!UUID.test(clientId||''))return false;const pool=await ready();
@@ -245,12 +279,30 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar}={}){
  return api;
 }
 
+const hhmm=v=>{const m=/^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(v||'').trim());return m?m[0]:null;};
+export const DEFAULT_HOURS={from:'10:00',to:'00:00'};
+async function readHours(q){if(!(await q.query(`select to_regclass('${S}team_settings') t`)).rows[0].t)return {...DEFAULT_HOURS};const v=(await q.query(`select value from ${S}team_settings where key='support_hours'`)).rows[0]?.value;return hhmm(v?.from)&&hhmm(v?.to)?{from:v.from,to:v.to}:{...DEFAULT_HOURS};}
+// Baku time (UTC+4, no DST). "to" 00:00 means midnight; a window may cross midnight.
+export function withinHours(h,now=Date.now()){const d=new Date(now+4*3600000),m=d.getUTCHours()*60+d.getUTCMinutes(),n=x=>{const [a,b]=x.split(':').map(Number);return a*60+b;};const f=n(h.from),t=n(h.to);if(f===t)return true;return f<t?m>=f&&m<t:m>=f||m<t;}
+// Header of the customer widget: who answers, their photo and whether they are online now.
+export async function supportOperator(q,key,now=Date.now()){
+ const hours=await readHours(q);let seen=false;
+ if(key&&(await q.query(`select to_regclass('${S}team_presence') t`)).rows[0].t)seen=!!(await q.query(`select 1 from ${S}team_presence where member_key=$1 and seen_at>clock_timestamp()-interval '2 minutes'`,[key])).rowCount;
+ return {hours:hours.from+'–'+hours.to,online:seen&&withinHours(hours,now)};
+}
+// Owner messages (staff messages by the owner's own account): owner name/photo from Tənzimləmələr.
+export async function ownerAuthor(q){
+ if(!(await q.query(`select to_regclass('${S}owner_support_profile') t`)).rows[0].t)return null;
+ const r=(await q.query(`select first_name,last_name,avatar_version,(avatar is not null) has_avatar from ${S}owner_support_profile where id`)).rows[0];if(!r)return null;
+ const name=[r.first_name,r.last_name].filter(Boolean).join(' ');if(!name&&!r.has_avatar)return null;
+ return {key:'owner',name:name||'MirPanel komandası',initials:initials(r.first_name,r.last_name,'M'),avatar:r.has_avatar?'/api/team/avatar/owner?v='+r.avatar_version:null};
+}
 // Names and avatars of team members for staff messages in a transcript. Never returns login or Gmail.
 export async function teamAuthors(q,messageIds){
  const ids=(messageIds||[]).map(String).filter(Boolean);if(!ids.length)return new Map();
  if(!(await q.query(`select to_regclass('${S}team_support_authors') t`)).rows[0].t)return new Map();
- const {rows}=await q.query(`select a.message_id,a.account_id::text,p.first_name,p.last_name,p.avatar_version,(p.avatar is not null) has_avatar,encode(p.avatar,'base64') avatar from ${S}team_support_authors a left join ${S}team_profiles p on p.account_id=a.account_id where a.message_id=any($1::text[])`,[ids]);
- return new Map(rows.map(r=>[r.message_id,{key:r.account_id,name:[r.first_name,r.last_name].filter(Boolean).join(' ')||'MirPanel komandası',initials:initials(r.first_name,r.last_name,'M'),avatar:r.has_avatar?'data:image/webp;base64,'+r.avatar:null}]));
+ const {rows}=await q.query(`select a.message_id,a.account_id::text,p.first_name,p.last_name,p.avatar_version,(p.avatar is not null) has_avatar,null avatar from ${S}team_support_authors a left join ${S}team_profiles p on p.account_id=a.account_id where a.message_id=any($1::text[])`,[ids]);
+ return new Map(rows.map(r=>[r.message_id,{key:r.account_id,name:[r.first_name,r.last_name].filter(Boolean).join(' ')||'MirPanel komandası',initials:initials(r.first_name,r.last_name,'M'),avatar:r.has_avatar?'/api/team/avatar/'+r.account_id+'?v='+r.avatar_version:null}]));
 }
 
 // Customer bell (/api/community/notifications): open requests that wait for the customer.

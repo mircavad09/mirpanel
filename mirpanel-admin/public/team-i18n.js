@@ -2,6 +2,18 @@
 // The customer site and the owner admin are not translated.
 (()=>{
  const D={
+  // Support chat v3 (composer, reply, quick replies) and the sidebar settings item
+  'settings.nav':['Tənzimləmələr','Settings'],
+  'chat.emoji':['Emoji','Emoji'],
+  'chat.attach':['Fayl əlavə et','Attach file'],
+  'chat.templates':['Hazır mesajlar','Quick replies'],
+  'chat.templateSearch':['Axtar…','Search…'],
+  'chat.templateNone':['Hazır mesaj tapılmadı','No quick replies found'],
+  'chat.replyTo':['Cavab','Reply to'],
+  'chat.reply':['Cavab ver','Reply'],
+  'chat.customer':['Müştəri','Customer'],
+  'chat.staff':['Əməkdaş','Agent'],
+  'chat.order':['Sifariş bildirişi','Order notice'],
   // Panel chrome
   'panel.title':['Komanda paneli','Team panel'],
   'role.staff':['İşçi','Staff'],
@@ -62,6 +74,7 @@
  };
  // Admin shell phrases the team sees (menus, buttons, statuses, filters, empty states, notices).
  const PHRASES=[
+  ['Göndərəndə söhbət sizə keçəcək','Sending assigns the chat to you'],['Cavabı ləğv et','Cancel reply'],['Mesaja cavab ver','Reply to message'],['Emoji seç','Choose emoji'],['Hazır mesajlar','Quick replies'],['İş saatı','Working hours'],['Onlayn','Online'],['Oflayn','Offline'],
   ['Sifarişlər','Orders'],['Canlı dəstək','Live support'],['İstifadəçilər','Users'],['Balans müraciətləri','Balance requests'],['Hazır hesab stoku','Ready account stock'],
   ['Çıxış','Sign out'],['Çıxış et','Sign out'],['Menyu','Menu'],['Axtar','Search'],['Axtarış','Search'],['Yenilə','Refresh'],['Bağla','Close'],['Saxla','Save'],['Ləğv et','Cancel'],['Göndər','Send'],['Təsdiq et','Confirm'],['Rədd et','Reject'],['Bəli','Yes'],['Xeyr','No'],['Geri','Back'],['Növbəti','Next'],['Əvvəlki','Previous'],['Hamısı','All'],['Filtr','Filter'],['Filtrlər','Filters'],['Sıfırla','Reset'],
   ['Gözləyən','Pending'],['Gözləyir','Pending'],['Hazırlanır','Preparing'],['Təhvil gözlənilir','Awaiting delivery'],['Tamamlandı','Completed'],['Tamamlanıb','Completed'],['Ləğv edilib','Cancelled'],['Rədd edilib','Rejected'],

@@ -90,4 +90,6 @@
  document.addEventListener('change',e=>{const f=e.target.closest?.('.mv2Filters');if(f){const b=f.previousElementSibling;if(b?.classList.contains('mv2FilterToggle'))paintFilter(f,b);}});
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',apply);else apply();
  window.MirpanelMobileV2={apply};
+ // Keyboard: lift the sticky support composer by the part of the screen the keyboard covers.
+ const vv=window.visualViewport;if(vv){const kb=()=>{const h=mq.matches?Math.max(0,Math.round(innerHeight-vv.height-vv.offsetTop)):0;document.documentElement.style.setProperty('--mv2-kb',h+'px');};vv.addEventListener('resize',kb);vv.addEventListener('scroll',kb);kb();}
 })();

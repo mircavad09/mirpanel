@@ -127,7 +127,7 @@ export const AUDIT_LABELS={
  'user.controls':'İstifadəçi ayarlarını dəyişdi','user.password-reset':'İstifadəçi şifrəsini sıfırladı',
  'order.delivery':'Sifarişi təhvil verdi','order.delivery-recheck':'Təhvili yenidən yoxladı','order.contacted':'Müştəri ilə əlaqə qeyd etdi','order.approve':'Sifarişi təsdiqlədi','order.reject':'Sifarişi rədd etdi',
  'stock.add':'Stok əlavə etdi',
- 'order.problem':'Problem bildirdi','order.customer-update':'Müştəri məlumatı yenilədi','order.info-resolved':'Məlumat sorğusunu bağladı','reset-link.create':'Şifrə sıfırlama linki əlavə etdi','reset-link.update':'Şifrə sıfırlama linkini dəyişdi','reset-link.delete':'Şifrə sıfırlama linkini sildi',
+ 'order.problem':'Problem bildirdi','order.customer-update':'Müştəri məlumatı yenilədi','order.info-resolved':'Məlumat sorğusunu bağladı','reset-link.create':'Şifrə sıfırlama linki əlavə etdi','reset-link.update':'Şifrə sıfırlama linkini dəyişdi','reset-link.delete':'Şifrə sıfırlama linkini sildi','hours.update':'Dəstək iş saatını dəyişdi',
  'template.create':'Hazır mesaj əlavə etdi','template.update':'Hazır mesajı dəyişdi','template.delete':'Hazır mesajı sildi',
  'question.create':'Sürətli sual əlavə etdi','question.update':'Sürətli sualı dəyişdi','question.delete':'Sürətli sualı sildi',
  'support.send':'Dəstəkdə cavab yazdı','support.close':'Söhbəti bağladı','support.transfer':'Söhbəti ötürdü','support.claim':'Söhbəti götürdü',

@@ -1,0 +1,60 @@
+/* Support chat v3: shared composer (customer widget + team chat), reply, quick replies, operator header. */
+.sc-compose{position:relative;display:flex!important;flex-direction:column;gap:6px;min-width:0;box-sizing:border-box}
+.sc-compose>*{min-width:0}
+#supportWidget .support-private-compose.sc-compose{background:transparent;border:0;padding:0;margin:4px 10px calc(8px + env(safe-area-inset-bottom,0px));border-radius:0}
+.sc-compose .sc-bar{display:flex;align-items:flex-end;gap:2px;width:100%;box-sizing:border-box;padding:4px;background:#24262a;border:1px solid #3a3d42;border-radius:24px;grid-column:1/-1}
+.sc-compose .sc-bar:focus-within{border-color:#62666e}
+.sc-compose .sc-bar .sc-tools{display:flex;flex:none;gap:0;align-self:flex-end;grid-column:auto!important}
+.sc-compose .sc-bar .sc-tool{display:grid!important;place-items:center;flex:none;width:36px!important;min-width:36px!important;height:36px!important;min-height:36px!important;padding:0!important;margin:0;border:0!important;border-radius:50%!important;background:transparent!important;color:#aeb3bc!important;cursor:pointer;font-size:0!important}
+.sc-compose .sc-bar .sc-tool:hover,.sc-compose .sc-bar .sc-tool[aria-expanded=true]{color:#fff!important;background:#ffffff14!important}
+.sc-compose .sc-bar .sc-tool svg{width:22px;height:22px;display:block}
+.sc-compose .sc-bar textarea{flex:1 1 auto;min-width:0;width:auto!important;margin:0;border:0!important;outline:0!important;background:transparent!important;color:#f2f3f5;resize:none;font:16px/1.4 system-ui,"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif!important;padding:7px 6px!important;min-height:36px!important;height:36px;max-height:112px;box-shadow:none!important;grid-column:auto!important}
+.sc-compose .sc-bar .sc-send{flex:none;display:grid!important;place-items:center;width:36px!important;min-width:36px!important;height:36px!important;min-height:36px!important;padding:0!important;margin:0 0 0 2px!important;border:0!important;border-radius:50%!important;background:#FFD43B!important;color:#1b1b1d!important;opacity:.45;transition:opacity .15s;font-size:0!important;grid-column:auto!important;align-self:flex-end}
+.sc-compose.sc-has-text .sc-bar .sc-send{opacity:1}
+.sc-compose .sc-bar .sc-send svg{width:20px!important;height:20px!important;transform:none!important;display:block}
+.sc-compose .sc-bar .sc-send::after{content:none!important}
+@media(pointer:coarse){.sc-compose .sc-bar .sc-tool,.sc-compose .sc-bar .sc-send{width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important}.sc-compose .sc-bar textarea{min-height:44px!important;height:44px;padding:11px 4px!important}.sc-compose .sc-bar{padding:2px}}
+/* Reply bar above the box */
+.sc-compose .sc-quote{display:flex;align-items:center;gap:8px;padding:6px 4px 6px 10px;border-left:3px solid #FFD43B;background:#1f2125;border-radius:10px;color:#d7dae0}
+.sc-compose .sc-quote[hidden]{display:none!important}
+.sc-quote-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.sc-quote-text strong{font:600 12px/1.3 system-ui;color:#FFD43B}
+.sc-quote-text span{font:13px/1.35 system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc-compose .sc-quote .sc-quote-close{flex:none;display:grid;place-items:center;width:32px;min-width:32px;height:32px;min-height:32px;padding:0;border:0;border-radius:50%;background:transparent;color:#aeb3bc;font-size:0}
+.sc-quote-close svg{width:16px;height:16px}
+@media(pointer:coarse){.sc-compose .sc-quote .sc-quote-close{width:44px;min-width:44px;height:44px;min-height:44px}}
+/* Quote inside a sent message */
+.sc-message-quote{display:flex!important;flex-direction:column;align-items:flex-start;gap:1px;max-width:100%;box-sizing:border-box;text-align:left;border:0;border-left:3px solid #FFD43B!important;border-radius:8px;background:#0000002e;padding:4px 8px;margin:0 0 4px;color:inherit;font:13px/1.35 system-ui;cursor:pointer}
+.sc-message-quote strong{font-size:12px;opacity:.85}
+.sc-message-quote span{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Small reply / copy icons next to a message (desktop: on hover; touch: always, small) */
+.sc-message-actions button,.ps-message .sc-message-actions .sc-reply{display:grid!important;place-items:center!important;width:26px!important;height:26px!important;min-width:26px!important;min-height:26px!important;padding:4px!important;border:0!important;border-radius:6px!important;background:transparent!important;color:#9aa0a8!important;box-shadow:none!important}
+.sc-message-actions button:hover{color:#fff!important;background:#ffffff14!important}
+.sc-message-actions svg{width:16px!important;height:16px!important}
+/* Quick replies (team): popover above the box, bottom sheet on phones */
+.sc-template-sheet{position:absolute;left:0;right:0;bottom:calc(100% + 6px);max-height:min(320px,50vh);display:flex;flex-direction:column;background:#1f2125;border:1px solid #3a3d42;border-radius:14px;box-shadow:0 12px 32px #0009;z-index:40;overflow:hidden}
+.sc-template-sheet[hidden]{display:none}
+.sc-template-search{margin:8px 8px 4px;padding:8px 10px;min-height:40px;box-sizing:border-box;border:1px solid #3a3d42;border-radius:10px;background:#15171a;color:#f2f3f5;font:16px system-ui}
+.sc-template-search[hidden]{display:none}
+.sc-template-list{overflow:auto;padding:4px;overscroll-behavior:contain}
+.sc-template{display:block;width:100%;box-sizing:border-box;text-align:left;padding:10px 12px;min-height:44px;border:0;background:transparent;color:#e8eaed;border-radius:10px;font:14px/1.4 system-ui;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
+.sc-template[aria-selected=true],.sc-template:hover{background:#2d3036}
+.sc-template-empty{margin:10px 12px;color:#9aa0a8;font:14px system-ui}
+@media(max-width:768px){.sc-template-sheet{position:fixed;left:0;right:0;bottom:0;max-height:60vh;border-radius:16px 16px 0 0;padding-bottom:env(safe-area-inset-bottom,0px)}}
+/* Team chat: short claim hint */
+.ps-compose .ps-send-state{display:block;font-size:12px;line-height:1.3;color:#d8c67a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 12px}
+.ps-compose .ps-send-state:empty{display:none}
+/* Customer quick questions: one row, scroll sideways instead of cutting */
+#supportWidget .support-private-topics{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto;overflow-y:hidden;gap:6px;-webkit-overflow-scrolling:touch;max-width:100%;box-sizing:border-box}
+#supportWidget .support-private-topics>button{flex:none!important;white-space:nowrap!important;max-width:none!important}
+/* Customer header: who answers */
+.support-operator-photo{position:relative;flex:none;width:38px;height:38px;border-radius:50%;background:#3a3d42;color:#fff;display:grid;place-items:center;font:600 14px system-ui}
+.support-operator-photo img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
+.support-operator-dot{position:absolute;right:-1px;bottom:-1px;width:11px;height:11px;border-radius:50%;background:#8a8f98;border:2px solid #1a1b19}
+.support-operator-photo.is-online .support-operator-dot{background:#22c55e}
+#supportLiveState.is-operator{display:block;font-size:13px}
+#supportLiveState .support-online{color:#22c55e;font-weight:600}
+#supportLiveState .support-offline{color:#9aa0a8;font-weight:600}
+#supportLiveState .support-hours{color:#8a8f98}
+.sc-avatar img{width:100%;height:100%;border-radius:50%;object-fit:cover}
+@media(prefers-reduced-motion:reduce){.sc-compose .sc-bar .sc-send{transition:none}}

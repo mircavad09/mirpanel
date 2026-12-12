@@ -1,4 +1,4 @@
-import {teamAuthors} from '../team/team-v2.mjs';
+import {teamAuthors,ownerAuthor,supportOperator} from '../team/team-v2.mjs';
 import {adminOrderChatTimeline,resolveOrderChatReply} from './order-chat.mjs';
 import {orderNoticeQuote} from './public/order-notice-title.js';
 import {avatarSource} from './public/avatar-stickers.js';
@@ -35,12 +35,20 @@ async function transcript(c,t,q={}){
  for(const m of rows){if(m.sender==='customer')m.name=m.customer_name;delete m.customer_name;m.avatarUrl=m.avatar_path?avatarSource({avatar_path:m.avatar_path}):null;delete m.avatar_path;}
  // Team members write through the shared staff identity: show their own display name and photo (never login or Gmail).
  const team=await teamAuthors(c,rows.filter(m=>m.sender==='staff').map(m=>m.id)),authors={};let lastTeam=null;
- for(const m of rows){const a=team.get(String(m.id));if(!a)continue;m.name=a.name;m.avatarUrl=null;m.authorKey=a.key;
+ // Staff messages written by the owner's own account carry the owner's support profile (Tənzimləmələr).
+ const ownerIds=new Set(rows.some(m=>m.sender==='staff'&&!team.has(String(m.id)))?(await c.query(`select m.id::text from ${S}support_messages m where m.id=any($1::uuid[]) and m.actor_id is not null and exists(select 1 from ${S}owner_identity o where o.user_id=m.actor_id)`,[rows.filter(m=>m.sender==='staff'&&!team.has(String(m.id))).map(m=>m.id)])).rows.map(r=>r.id):[]);
+ const owner=ownerIds.size?await ownerAuthor(c):null;if(owner)for(const id of ownerIds)team.set(id,owner);
+ for(const m of rows){const a=team.get(String(m.id));if(!a)continue;m.name=a.name;m.avatarUrl=a.avatar||null;m.authorKey=a.key;
   // The photo travels once per author per response; the renderer keeps it by authorKey.
-  if(!authors[a.key]&&a.avatar)m.authorAvatar=a.avatar;authors[a.key]={name:a.name,initials:a.initials};if(!lastTeam||BigInt(m.seq)>BigInt(lastTeam.seq))lastTeam={seq:m.seq,name:a.name};}
+  if(!authors[a.key]&&a.avatar)m.authorAvatar=a.avatar;authors[a.key]={name:a.name,initials:a.initials};if(!lastTeam||BigInt(m.seq)>BigInt(lastTeam.seq))lastTeam={seq:m.seq,name:a.name,key:a.key,avatar:a.avatar||null};}
  const staffRead=(await c.query(`select coalesce(max(last_seq),0)::text seq from ${S}support_staff_reads where thread_id=$1`,[t.id])).rows[0].seq;
  const agent=t.assigned_to?(await c.query(`select coalesce(nullif(trim(concat_ws(\' \',p.first_name,p.last_name)),\'\'),nullif(p.display_name,\'\'),u.name) name from ${S}"user" u left join ${S}community_profiles p on p.user_id=u.id where u.id=$1`,[t.assigned_to])).rows[0]?.name:null;
- return {authors,thread:{staffReadSeq:staffRead,customerReadSeq:String(t.customer_read_seq),operatorName:lastTeam?.name||agent||null,id:t.id,status:t.status,mode:t.mode,assigned:!!t.assigned_to,userId:t.user_id||null},messages:forward?rows.slice(0,100):rows.slice(0,100).reverse(),more:rows.length>100};
+ // Header: the team member who answers (photo, name, online within working hours). Not for the bot.
+ // A partial page (after=seq) may hold no staff message: take the author of the thread's latest staff message.
+ let head=lastTeam;if(t.mode==='agent'&&!head){const last=(await c.query(`select m.id::text,exists(select 1 from ${S}owner_identity o where o.user_id=m.actor_id) owner from ${S}support_messages m where m.thread_id=$1 and m.sender='staff' order by m.seq desc limit 1`,[t.id])).rows[0];
+  if(last){const a=(await teamAuthors(c,[last.id])).get(last.id)||(last.owner?await ownerAuthor(c):null);if(a)head={name:a.name,key:a.key,avatar:a.avatar||null};}}
+ let operator=null;if(t.mode==='agent'&&head){operator={name:head.name,avatarUrl:head.avatar,...await supportOperator(c,head.key)};}
+ return {authors,thread:{operator,staffReadSeq:staffRead,customerReadSeq:String(t.customer_read_seq),operatorName:head?.name||agent||null,id:t.id,status:t.status,mode:t.mode,assigned:!!t.assigned_to,userId:t.user_id||null},messages:forward?rows.slice(0,100):rows.slice(0,100).reverse(),more:rows.length>100};
 }
 function bodyText(value){if(typeof value!=='string'||!value.trim()||value.trim().length>2000)throw fail(400,'1–2000 simvolluq mesaj yazın.');return value.trim();}
 async function readAck(c,t,value,actor=null){const n=seq(value);if(actor)await c.query(`insert into ${S}support_staff_reads(thread_id,actor_id,last_seq) values($1,$2,least($3::bigint,coalesce((select max(seq) from ${S}support_messages where thread_id=$1),0))) on conflict(thread_id,actor_id) do update set last_seq=greatest(${S}support_staff_reads.last_seq,excluded.last_seq)`,[t.id,actor,n]);else await c.query(`update ${S}support_threads set customer_read_seq=greatest(customer_read_seq,least($2::bigint,coalesce((select max(seq) from ${S}support_messages where thread_id=$1),0))) where id=$1`,[t.id,n]);await c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread:t.id})]);}
