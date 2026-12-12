@@ -42,6 +42,8 @@ function mountReplacementPolicies(panel,call,el,valid){
 }
 
 export function mountSupportInvite(call){
+ // Owner-only: team members (staff / seller) never get the invite form.
+ if(window.MirpanelTeam)return document.createComment('owner-only');
  const make=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n;};
  const panel=make('details');panel.append(make('summary','Dəstək işçisi dəvət et'));
  const form=make('form'),email=make('input'),emailLabel=make('label','İşçinin e-poçtu');

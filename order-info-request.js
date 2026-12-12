@@ -2,21 +2,23 @@
 // Shows the request on the order card and sends the new details. The order is not cancelled.
 (()=>{
  if(window.mirpanelOrderInfoRequest)return;window.mirpanelOrderInfoRequest=true;
- const LABELS={password:['Yeni şifrə','password','new-password'],email:['Yeni e-poçt ünvanı','email','email']};
+ const LABELS={password:['Yeni şifrə','password','new-password'],email:['Yeni e-poçt ünvanı','email','email'],code:['Təsdiq kodu','code','one-time-code']};
  let requests=[],loaded=false,busy=false;
  const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
  async function load(){
   try{const r=await fetch('/api/payments/my-orders/info-requests',{credentials:'same-origin',cache:'no-store'});if(!r.ok)return;const d=await r.json();requests=Array.isArray(d.requests)?d.requests:[];loaded=true;paint();}catch{}
  }
+ // URLs in the notice (password-reset link) become links; the rest stays plain text.
+ const linked=(p,text)=>{for(const part of String(text||'').split(/(https:\/\/[^\s]+)/)){if(/^https:\/\//.test(part)){const a=el('a',null,part);a.href=part;a.target='_blank';a.rel='noopener noreferrer';p.append(a);}else p.append(part);}return p;};
  function box(req){
   const wrap=el('section','order-info-request');wrap.dataset.infoRequest=req.orderId;wrap.setAttribute('aria-live','polite');
-  wrap.append(el('strong','order-info-request-status',req.statusLabel),el('p','order-info-request-message',req.message));
+  wrap.append(el('strong','order-info-request-status',req.statusLabel),linked(el('p','order-info-request-message'),req.message));
   if(req.status==='customer_updated'){wrap.append(el('p','order-info-request-done','Məlumatınız göndərildi. Satıcı yoxlayıb təhvil verəcək.'));return wrap;}
   const form=el('form','order-info-request-form'),error=el('p','order-info-request-error');error.setAttribute('role','alert');
   form.append(el('b',null,'Yeni məlumatı qeyd et'));
   for(const f of req.fields||[]){const [label,name,auto]=LABELS[f]||[f,f,'off'];const l=el('label',null,label),i=el('input');i.name=name;i.type=name==='email'?'email':'text';i.autocomplete=auto;i.maxLength=200;i.required=true;i.spellcheck=false;i.autocapitalize='off';l.append(i);form.append(l);}
   const note=el('textarea');note.name='note';note.maxLength=500;note.rows=2;note.placeholder='Qeyd (istəyə bağlı)';form.append(note);
-  const send=el('button','order-info-request-send','Göndər');send.type='submit';form.append(error,send);
+  const send=el('button','order-info-request-send',(req.fields||[]).length?'Göndər':'Yenidən təsdiq et');send.type='submit';form.append(error,send);
   form.onsubmit=async e=>{
    e.preventDefault();if(busy)return;busy=true;send.disabled=true;error.textContent='';
    const body={};for(const i of form.querySelectorAll('input,textarea'))if(i.value.trim())body[i.name]=i.value.trim();

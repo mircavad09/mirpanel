@@ -27,3 +27,7 @@
 .teamTextRow{display:grid;grid-template-columns:1fr 1fr auto auto auto;gap:6px;align-items:start}
 .teamTextRow textarea{width:100%;font:inherit}
 @media (max-width:720px){.teamControls{gap:6px}.teamSettingsButton{padding:6px 8px;font-size:12px}.teamTextRow{grid-template-columns:1fr}}
+.teamToast.is-ok{background:#0f3324;border-color:#1f6b47;color:#c8f5dd}
+.teamToast.is-error{background:#3d1416;border-color:#7a2a2e;color:#ffd2d4}
+.statusPill.status-info-waiting{background:#3a2f0a;color:#ffd866}
+.statusPill.status-info-updated{background:#0f3324;color:#7ee2b0}

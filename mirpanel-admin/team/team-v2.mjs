@@ -12,14 +12,25 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const LANGS=['az','en'];
 // Reasons for "Problem bildir". fields: what the customer is asked to send again.
 export const PROBLEM_REASONS={
- password:{az:'Şifrəniz yanlışdır',en:'Your password is incorrect',fields:['password'],notice:{az:'Şifrəniz yanlışdır. Zəhmət olmasa linkə daxil olaraq şifrənizi sıfırlayın və yeni şifrənizi aşağıda qeyd edin.',en:'Your password is incorrect. Please reset your password and enter the new one below.'}},
- email:{az:'E-poçt ünvanınız yanlışdır',en:'Your email address is incorrect',fields:['email'],notice:{az:'E-poçt ünvanınız yanlışdır. Zəhmət olmasa düzgün e-poçt ünvanını aşağıda qeyd edin.',en:'Your email address is incorrect. Please enter the correct email address below.'}},
- active:{az:'Premium hələ aktivdir, vaxtı bitməyib',en:'Premium is still active, it has not expired',fields:[],notice:{az:'Hesabınızda Premium hələ aktivdir, vaxtı bitməyib. Vaxtı bitəndə bizə yazın və ya məlumatı yeniləyin.',en:'Premium is still active on your account. Contact us or update the details when it expires.'}},
- code:{az:'Hesaba giriş təsdiq kodu tələb edir',en:'Account sign-in requires a verification code',fields:['password'],notice:{az:'Hesaba giriş təsdiq kodu tələb edir. Zəhmət olmasa iki addımlı təsdiqi söndürün və ya canlı dəstəkdə bizə yazın.',en:'Signing in requires a verification code. Please turn off two-step verification or message us in live support.'}},
- other:{az:'Digər',en:'Other',fields:['password','email'],notice:{az:'Sifarişiniz üçün əlavə məlumat lazımdır.',en:'More information is needed for your order.'}}
+ password:{az:'Şifrəniz yanlışdır',en:'Your password is incorrect',fields:['password']},
+ email:{az:'E-poçt yanlışdır',en:'Email is incorrect',fields:['email']},
+ active:{az:'Premium hələ aktivdir',en:'Premium is still active',fields:[]},
+ code:{az:'Təsdiq kodu tələb edir',en:'Verification code required',fields:['code']},
+ other:{az:'Digər',en:'Other',fields:['password','email']}
 };
+// Customer notice text (Azerbaijani). resetLink: owner's per-product "Şifrə sıfırlama linki".
+export function problemNotice(reason,{orderCode,product,resetLink,note}={}){
+ const head='⚠️ Sifariş №'+(orderCode||'')+': '+(product||'Sifariş');
+ const tail='\nSifarişiniz ləğv olunmayıb — sizin təsdiqiniz gözlənilir.';
+ if(reason==='password')return head+' hesabınızın şifrəsi yanlışdır. Sifarişiniz ləğv olunmayıb — sizin təsdiqiniz gözlənilir.\nNecə düzəltmək olar:\n1) '+(resetLink?'Bu linkə daxil olun: '+resetLink:"Xidmətin saytında 'Şifrəni unutdum' bölməsinə daxil olun")+'\n2) E-poçt ünvanınızı yazın — e-poçtunuza şifrə sıfırlama məktubu gələcək.\n3) Məktubdakı linklə yeni şifrə təyin edin.\n4) MirPanel → Sifarişlərim bölməsinə daxil olun və həmin sifarişdə yeni şifrənizi qeyd edin.\nYeni şifrəni qeyd edən kimi sifarişiniz təhvil veriləcək.';
+ if(reason==='email')return head+' üçün yazdığınız e-poçt ünvanı yanlışdır.'+tail+'\nMirPanel → Sifarişlərim bölməsində həmin sifarişdə düzgün e-poçt ünvanını qeyd edin. Qeyd edən kimi sifarişiniz təhvil veriləcək.';
+ if(reason==='active')return head+' — hesabınızda Premium hələ aktivdir.'+tail+'\nPremium-un bitmə tarixindən sonra MirPanel → Sifarişlərim bölməsində həmin sifarişi yenidən təsdiq edin.';
+ if(reason==='code')return head+' — hesaba giriş təsdiq kodu tələb edir.'+tail+'\nZəhmət olmasa təsdiq kodunu canlı dəstəkdə bizə göndərin və ya Sifarişlərim bölməsində həmin sifarişdə qeyd edin.';
+ return head+' üçün əlavə məlumat lazımdır.'+tail+(note?'\n'+note:'')+'\nMirPanel → Sifarişlərim bölməsində həmin sifarişdə yeni məlumatı qeyd edin.';
+}
+export const orderLink=code=>'/sifarislerim?order='+encodeURIComponent(code||'');
 // One set of status names for customer, seller, staff and owner.
-export const INFO_STATUS={waiting_customer:{az:'Məlumat gözlənilir',en:'Waiting for information'},customer_updated:{az:'Təsdiq gözlənilir',en:'Waiting for confirmation'},resolved:{az:'Həll edildi',en:'Resolved'}};
+export const INFO_STATUS={waiting_customer:{az:'Məlumat gözlənilir',en:'Waiting for customer'},customer_updated:{az:'Təsdiq gözlənilir',en:'Waiting for confirmation'},resolved:{az:'Həll edildi',en:'Resolved'}};
 const DEFAULT_TEMPLATES=[
  ['Salam, buyurun, sizə necə kömək edə bilərəm?','Hello, how can I help you?'],
  ['Sifarişiniz hazırlanır, qısa zamanda təhvil veriləcək.','Your order is being prepared and will be delivered shortly.'],
@@ -78,6 +89,17 @@ alter table ${S}team_support_authors enable row level security;
 alter table ${S}team_reply_templates enable row level security;
 alter table ${S}support_quick_questions enable row level security;
 alter table ${S}order_info_requests enable row level security;
+create table if not exists ${S}product_reset_links(
+ id uuid primary key,
+ product_match text not null unique check(char_length(product_match) between 2 and 80),
+ url text not null check(url ~ '^https://' and char_length(url)<=400),
+ updated_at timestamptz not null default clock_timestamp());
+create table if not exists ${S}order_info_reads(
+ request_id uuid primary key references ${S}order_info_requests(id) on delete cascade,
+ read_at timestamptz not null default clock_timestamp());
+alter table ${S}product_reset_links enable row level security;
+alter table ${S}order_info_reads enable row level security;
+revoke all on ${S}product_reset_links,${S}order_info_reads from public;
 revoke all on ${S}team_profiles,${S}team_support_authors,${S}team_reply_templates,${S}support_quick_questions,${S}order_info_requests from public;`;
 
 // Letters of any script (Azerbaijani, Latin, ...), spaces, apostrophe and hyphen. 2–40 characters.
@@ -113,6 +135,7 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar}={}){
  const ready=async()=>{const pool=await getPool();if(!readyPromise)readyPromise=(async()=>{
   await ensureSchema(pool,'team-panels-v2',schema);
   await pool.query(`insert into ${S}team_reply_templates(id,text_az,text_en,sort) select gen_random_uuid(),x.a,x.e,x.n from unnest($1::text[],$2::text[]) with ordinality x(a,e,n) where not exists(select 1 from ${S}team_reply_templates)`,[DEFAULT_TEMPLATES.map(x=>x[0]),DEFAULT_TEMPLATES.map(x=>x[1])]);
+  await pool.query(`insert into ${S}product_reset_links(id,product_match,url) select gen_random_uuid(),'spotify','https://www.spotify.com/password-reset/' where not exists(select 1 from ${S}product_reset_links)`);
   await pool.query(`insert into ${S}support_quick_questions(id,text_az,text_en,kind,sort) select gen_random_uuid(),x.a,x.e,x.k,x.n from unnest($1::text[],$2::text[],$3::text[]) with ordinality x(a,e,k,n) where not exists(select 1 from ${S}support_quick_questions)`,[DEFAULT_QUESTIONS.map(x=>x[0]),DEFAULT_QUESTIONS.map(x=>x[1]),DEFAULT_QUESTIONS.map(x=>x[2])]);
  })().catch(e=>{readyPromise=null;throw e;});await readyPromise;return pool;};
  const publicProfile=(r,login)=>({firstName:r?.first_name||'',lastName:r?.last_name||'',displayName:[r?.first_name,r?.last_name].filter(Boolean).join(' ')||'',initials:initials(r?.first_name,r?.last_name,login),avatarVersion:r?.avatar_version||0,hasAvatar:!!r?.has_avatar,lang:r?.lang||null});
@@ -159,17 +182,35 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar}={}){
    const reason=b?.reason;if(!PROBLEM_REASONS[reason])throw fail(400,'Səbəb seçin.');
    const note=reason==='other'?text(b?.note,500,'Qeyd'):(b?.note?String(b.note).trim().slice(0,500)||null:null);
    const pool=await ready(),c=await pool.connect();
+   const product=String(order.product_title||order.productTitle||'').trim()||null,orderCode=order.order_code||order.orderCode||'';
    try{
     await c.query('begin');
+    await c.query('select pg_advisory_xact_lock(hashtextextended($1,927101))',[String(order.id)]);
+    const open=(await c.query(`select id,reason,status from ${S}order_info_requests where order_id=$1 and status<>'resolved'`,[order.id])).rows[0];
+    // Same reason still waiting for the customer: no second notice (repeat click, double submit).
+    if(open&&open.status==='waiting_customer'&&open.reason===reason){await c.query('commit');return {id:open.id,orderId:order.id,userId:null,status:'waiting_customer',statusLabel:INFO_STATUS.waiting_customer,reason,duplicate:true};}
     const owner=(await c.query(`select user_id from ${S}community_order_owners where order_id=$1`,[order.id])).rows[0]?.user_id||null;
     await c.query(`update ${S}order_info_requests set status='resolved',updated_at=clock_timestamp() where order_id=$1 and status<>'resolved'`,[order.id]);
     const id=crypto.randomUUID();
     await c.query(`insert into ${S}order_info_requests(id,order_id,user_id,reason,note,requested_by,requested_role) values($1,$2,$3,$4,$5,$6,$7)`,[id,order.id,owner,reason,note,actor.login,actor.role]);
-    await audit(c,actor,'order.problem',order.id,{reason,reasonLabel:PROBLEM_REASONS[reason].az,orderCode:order.order_code||null});
+    const resetLink=reason==='password'?await api.resetLinkFor(product,c):null;
+    await audit(c,actor,'order.problem',order.id,{reason,reasonLabel:PROBLEM_REASONS[reason].az,orderCode:orderCode||null,customerLinked:!!owner});
     await c.query('commit');
-    return {id,orderId:order.id,userId:owner,status:'waiting_customer',statusLabel:INFO_STATUS.waiting_customer.az,reason,notice:PROBLEM_REASONS[reason].notice.az+(note&&reason==='other'?' '+note:'')};
+    return {id,orderId:order.id,userId:owner,status:'waiting_customer',statusLabel:INFO_STATUS.waiting_customer,reason,notice:problemNotice(reason,{orderCode,product,resetLink,note}),link:orderLink(orderCode)};
    }catch(e){await c.query('rollback').catch(()=>{});throw e;}finally{c.release();}
   },
+  // Owner settings: password-reset link per product ("spotify" matches every product whose title contains it).
+  async resetLinkFor(product,q=null){const pool=q||await ready();const title=String(product||'').toLowerCase();if(!title)return null;
+   const {rows}=await pool.query(`select url from ${S}product_reset_links where position(lower(product_match) in $1)>0 order by char_length(product_match) desc limit 1`,[title]);return rows[0]?.url||null;},
+  async resetLinks(){const pool=await ready();return (await pool.query(`select id,product_match "product",url from ${S}product_reset_links order by product_match`)).rows;},
+  async saveResetLink(actor,id,b){const product=text(b?.product,80,'Məhsul').toLowerCase();const url=String(b?.url||'').trim();
+   if(!/^https:\/\/[^\s<>"']{4,390}$/.test(url))throw fail(400,'Link https:// ilə başlamalıdır.');if(product.length<2)throw fail(400,'Məhsul adı ən azı 2 simvol olmalıdır.');const pool=await ready();
+   try{if(id){if(!UUID.test(id))throw fail(400,'ID düzgün deyil.');const r=await pool.query(`update ${S}product_reset_links set product_match=$2,url=$3,updated_at=clock_timestamp() where id=$1`,[id,product,url]);if(!r.rowCount)throw fail(404,'Link tapılmadı.');await audit(pool,actor,'reset-link.update',id,{product});return {id};}
+    const nid=crypto.randomUUID();await pool.query(`insert into ${S}product_reset_links(id,product_match,url) values($1,$2,$3)`,[nid,product,url]);await audit(pool,actor,'reset-link.create',nid,{product});return {id:nid};}
+   catch(e){if(e.code==='23505')throw fail(409,'Bu məhsul üçün link artıq var.');throw e;}},
+  async removeResetLink(actor,id){if(!UUID.test(id||''))throw fail(400,'ID düzgün deyil.');const pool=await ready();const r=await pool.query(`delete from ${S}product_reset_links where id=$1`,[id]);if(!r.rowCount)throw fail(404,'Link tapılmadı.');await audit(pool,actor,'reset-link.delete',id);return {ok:true};},
+  bellItems:async userId=>infoBellItems(await ready(),userId),
+  readBell:async(userId,id)=>readInfoBell(await ready(),userId,id),
   // Open request for staff / seller / owner views. Updated values are decrypted only for delivery.
   async states(orderIds,{reveal=false}={}){
    const ids=(orderIds||[]).filter(x=>UUID.test(x));if(!ids.length)return {};const pool=await ready();
@@ -180,8 +221,8 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar}={}){
   },
   // Customer side: own open requests, and sending the new details (encrypted, replaces the old values on delivery).
   async customerRequests(userId){if(!userId)return [];const pool=await ready();
-   const {rows}=await pool.query(`select r.id,r.order_id,r.reason,r.note,r.status,o.order_code from ${S}order_info_requests r join public.payment_orders o on o.id=r.order_id where r.user_id=$1 and r.status<>'resolved' order by r.updated_at desc limit 20`,[userId]);
-   return rows.map(r=>({id:r.id,orderId:r.order_id,orderCode:r.order_code,status:r.status,statusLabel:INFO_STATUS[r.status].az,reason:r.reason,reasonLabel:PROBLEM_REASONS[r.reason].az,message:PROBLEM_REASONS[r.reason].notice.az+(r.reason==='other'&&r.note?' '+r.note:''),fields:PROBLEM_REASONS[r.reason].fields}));},
+   const {rows}=await pool.query(`select r.id,r.order_id,r.reason,r.note,r.status,o.order_code,o.product_title,(select l.url from ${S}product_reset_links l where position(lower(l.product_match) in lower(coalesce(o.product_title,'')))>0 order by char_length(l.product_match) desc limit 1) reset_link from ${S}order_info_requests r join public.payment_orders o on o.id=r.order_id where r.user_id=$1 and r.status<>'resolved' order by r.updated_at desc limit 20`,[userId]);
+   return rows.map(r=>({id:r.id,orderId:r.order_id,orderCode:r.order_code,status:r.status,statusLabel:INFO_STATUS[r.status].az,reason:r.reason,reasonLabel:PROBLEM_REASONS[r.reason].az,message:problemNotice(r.reason,{orderCode:r.order_code,product:r.product_title,resetLink:r.reset_link,note:r.note}),fields:PROBLEM_REASONS[r.reason].fields}));},
   async customerUpdate(userId,orderId,b){
    if(!userId)throw fail(401,'Hesabınıza daxil olun.');if(!UUID.test(orderId||''))throw fail(404,'Sifariş tapılmadı.');if(!security)throw fail(503,'Məlumat hazırda qəbul edilmir.');
    const pool=await ready(),c=await pool.connect();
@@ -210,4 +251,16 @@ export async function teamAuthors(q,messageIds){
  if(!(await q.query(`select to_regclass('${S}team_support_authors') t`)).rows[0].t)return new Map();
  const {rows}=await q.query(`select a.message_id,a.account_id::text,p.first_name,p.last_name,p.avatar_version,(p.avatar is not null) has_avatar,encode(p.avatar,'base64') avatar from ${S}team_support_authors a left join ${S}team_profiles p on p.account_id=a.account_id where a.message_id=any($1::text[])`,[ids]);
  return new Map(rows.map(r=>[r.message_id,{key:r.account_id,name:[r.first_name,r.last_name].filter(Boolean).join(' ')||'MirPanel komandası',initials:initials(r.first_name,r.last_name,'M'),avatar:r.has_avatar?'data:image/webp;base64,'+r.avatar:null}]));
+}
+
+// Customer bell (/api/community/notifications): open requests that wait for the customer.
+const infoReady=async q=>!!(await q.query(`select to_regclass('${S}order_info_reads') t`)).rows[0].t;
+export async function infoBellItems(q,userId){
+ if(!userId||!await infoReady(q))return {unread:0,items:[]};
+ const {rows}=await q.query(`select r.id,r.reason,r.created_at,x.read_at,o.order_code,o.product_title from ${S}order_info_requests r join public.payment_orders o on o.id=r.order_id left join ${S}order_info_reads x on x.request_id=r.id where r.user_id=$1 and r.status='waiting_customer' order by r.created_at desc limit 20`,[userId]);
+ return {unread:rows.filter(r=>!r.read_at).length,items:rows.map(r=>({messageId:'info:'+r.id,createdAt:r.created_at,readAt:r.read_at,kind:'info',text:'Sifariş №'+r.order_code+': '+PROBLEM_REASONS[r.reason].az+' — təsdiqiniz gözlənilir',product:r.product_title||'',href:orderLink(r.order_code)}))};
+}
+export async function readInfoBell(q,userId,messageId){
+ const id=String(messageId||'').slice(5);if(!userId||!UUID.test(id)||!await infoReady(q))return;
+ await q.query(`insert into ${S}order_info_reads(request_id) select id from ${S}order_info_requests where id=$1 and user_id=$2 on conflict do nothing`,[id,userId]);
 }

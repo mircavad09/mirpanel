@@ -38,17 +38,22 @@
   // Problem report
   'problem.open':['Problem bildir','Report a problem'],
   'problem.title':['Problem bildir','Report a problem'],
-  'problem.hint':['Sifariş ləğv olunmur və pul qaytarılmır. Müştəriyə bildiriş gedir, status “Məlumat gözlənilir” olur.','The order is not cancelled and no money is refunded. The customer is notified and the status becomes “Waiting for information”.'],
+  'problem.hint':['Sifariş ləğv olunmur və pul qaytarılmır. Müştəriyə bildiriş gedir, status “Məlumat gözlənilir” olur.','The order is not cancelled and no money is refunded. The customer is notified and the status becomes “Waiting for customer”.'],
   'problem.reason':['Səbəb','Reason'],
   'problem.note':['Qeyd','Note'],
   'problem.submit':['Bildir','Report'],
-  'problem.sent':['Müştəriyə bildirildi. Status: Məlumat gözlənilir.','Customer notified. Status: Waiting for information.'],
+  'problem.sent':['Müştəriyə bildiriş göndərildi','Customer notified'],
+  'problem.sending':['Göndərilir…','Sending…'],
+  'problem.duplicate':['Bildiriş artıq göndərilib — müştərinin cavabı gözlənilir.','Already sent — waiting for the customer.'],
+  'problem.noCustomer':['Status dəyişdi, amma sifariş müştəri hesabına bağlı deyil — bildiriş getmədi.','Status changed, but the order is not linked to a customer account — no notice was sent.'],
+  'problem.customerUpdated':['Müştəri məlumatı yenilədi','Customer updated the details'],
+  'problem.deliveryLocked':['Müştəri cavab verənə qədər təhvil bağlıdır.','Delivery is locked until the customer answers.'],
   'reason.password':['Şifrəniz yanlışdır','Your password is incorrect'],
-  'reason.email':['E-poçt ünvanınız yanlışdır','Your email address is incorrect'],
-  'reason.active':['Premium hələ aktivdir, vaxtı bitməyib','Premium is still active, it has not expired'],
-  'reason.code':['Hesaba giriş təsdiq kodu tələb edir','Account sign-in requires a verification code'],
+  'reason.email':['E-poçt yanlışdır','Email is incorrect'],
+  'reason.active':['Premium hələ aktivdir','Premium is still active'],
+  'reason.code':['Təsdiq kodu tələb edir','Verification code required'],
   'reason.other':['Digər','Other'],
-  'status.waiting_customer':['Məlumat gözlənilir','Waiting for information'],
+  'status.waiting_customer':['Məlumat gözlənilir','Waiting for customer'],
   'status.customer_updated':['Təsdiq gözlənilir','Waiting for confirmation'],
   'status.updatedBadge':['Müştəri məlumatı yenilədi','Customer updated the details'],
   // Support
@@ -61,7 +66,7 @@
   ['Çıxış','Sign out'],['Çıxış et','Sign out'],['Menyu','Menu'],['Axtar','Search'],['Axtarış','Search'],['Yenilə','Refresh'],['Bağla','Close'],['Saxla','Save'],['Ləğv et','Cancel'],['Göndər','Send'],['Təsdiq et','Confirm'],['Rədd et','Reject'],['Bəli','Yes'],['Xeyr','No'],['Geri','Back'],['Növbəti','Next'],['Əvvəlki','Previous'],['Hamısı','All'],['Filtr','Filter'],['Filtrlər','Filters'],['Sıfırla','Reset'],
   ['Gözləyən','Pending'],['Gözləyir','Pending'],['Hazırlanır','Preparing'],['Təhvil gözlənilir','Awaiting delivery'],['Tamamlandı','Completed'],['Tamamlanıb','Completed'],['Ləğv edilib','Cancelled'],['Rədd edilib','Rejected'],
   ['Təhvil et','Deliver'],['Problem bildir','Report a problem'],['Ətraflı','Details'],['Müştəri','Customer'],['Məhsul','Product'],['Paket','Plan'],['Say','Quantity'],['Tarix','Date'],['Status','Status'],['Məbləğ','Amount'],['Ödənilən məbləğ','Amount paid'],
-  ['Məlumat gözlənilir','Waiting for information'],['Təsdiq gözlənilir','Waiting for confirmation'],['Müştəri məlumatı yenilədi','Customer updated the details'],
+  ['Məlumat gözlənilir','Waiting for customer'],['Təsdiq gözlənilir','Waiting for confirmation'],['Müştəri məlumatı yenilədi','Customer updated the details'],
   ['Sifariş tapılmadı.','No orders found.'],['Gözləyən sifariş yoxdur.','No pending orders.'],['Məlumat yoxdur','No data'],['Yüklənir…','Loading…'],['Yüklənir...','Loading...'],
   ['Mesajınızı yazın...','Write your message...'],['Mesaj yazın...','Write a message...'],['Yazışma seçin','Select a conversation'],['Götür','Take'],['Ötür','Transfer'],['Bağlanıb','Closed'],['Açıq','Open'],
   ['Hazır mesajlar','Quick replies'],['MirPanel köməkçisi','MirPanel assistant'],['Tənzimləmələr','Settings'],
@@ -74,9 +79,42 @@
   ['Hazır hesab bitdikdə də sifariş qəbul et — 15–30 dəqiqə','Accept orders even when ready accounts run out — 15–30 minutes'],['Təhvil seçimini saxla','Save delivery option'],['Müştəriyə təqdim ediləcək hazır mesaj','Ready message for the customer'],['Məlumat və təlimat keçidini əlavə et','Add information and guide link'],['Hazır mesajı saxla','Save ready message'],
   ['Hesabı sil','Delete account'],['Hesabın e-poçtu','Account e-mail'],['Hesabın şifrəsi','Account password'],['+ Yeni hesab əlavə et','+ Add new account'],['Hesabları və təhvil ayarını saxla','Save accounts and delivery setting'],['Məhsullar üzrə hazır stok','Ready stock by product'],['Təmizlə','Clear'],['Bu seçimə uyğun sifariş tapılmadı.','No orders match this selection.'],
   ['Balans və elektron ödənişlər','Balance and electronic payments'],['Göndərilməmiş kart rezervləri','Unsent card reservations'],['Rezervləri yenilə','Refresh reservations'],['Üsul qeydə alınmayıb','Method not recorded'],['Ödəniş əməliyyatları','Payment transactions'],['Çek','Receipt'],['Təsdiqlənəcək məbləğ (₼)','Amount to approve (₼)'],['Təsdiqlə','Approve'],['E-poçt göndərişlərinə nəzarət','E-mail delivery monitor'],['Siyahını yenilə','Refresh list']
+,
+  // v3: order list / card, users, balance requests, stock, live support (phone + desktop)
+  ['Təhvil növbəsi, ödənilmiş yeniləmələr və sifariş tarixçəsi.','Delivery queue, paid renewals and order history.'],['Ödəniş üsulu','Payment method'],['Elektron ödəniş','Electronic payment'],['Ödəniş təsdiqlənib','Payment confirmed'],
+  ['Ödənilib — təhvil gözlənilir','Paid — awaiting delivery'],['Ödənilib — stok və təhvil yoxlaması gözlənilir','Paid — stock and delivery check pending'],['Epinby balansı gözlənilir','Waiting for Epinby balance'],['Gözləyir — provayder nəticəsi gözlənilir','Pending — waiting for the provider'],['İcra olunur','Processing'],['Ödənilib','Paid'],['Yoxlanılır','Checking'],
+  ['Bu paket hazır hesab tələb edir; uyğun stok və etibarlı rezerv üzrə təhvil gözlənilir.','This plan needs a ready account; delivery waits for matching stock and a valid reservation.'],
+  ['Kopyala','Copy'],['Kopyalandı','Copied'],['Ətraflı və əməliyyatlar','Details and actions'],['Onlayn','Online'],['Profilə bax','View profile'],['Profil şəklimi dəyiş','Change my profile photo'],['Tez istifadə olunanlar','Frequently used'],
+  ['Səs açıq paneldə işləyir; gizli tabda brauzer məhdudlaşdıra bilər. Bağlı panel və sönülü cihaz üçün ayrıca Push/OS mexanizmi qoşulmayıb.','Sound works while the panel is open; a hidden tab may be limited by the browser. There is no separate push/OS alert for a closed panel or a switched-off device.'],
+  ['Bağlantı kəsilib; əvvəlki göstəricilər saxlanır, bərpa gözlənilir.','Connection lost; previous figures are kept, waiting to reconnect.'],['Canlı dəstək · səs','Live support · sound'],
+  ['Sifariş statusları','Order statuses'],['Sifariş məhsulları','Order products'],['Sifariş maliyyəsi','Order finances'],['Sifariş səhifələri','Order pages'],['Şəxsi yazışma','Private conversation'],
+  ['Bu seçimlər ödəniş təsdiqi deyil. Müddətə görə bağlanmır; yalnız lazım olmayan seçimi bağlayın.','These options are not a payment approval. They do not close by time; close only the option you do not need.'],
+  ['Balans artımı','Balance top-up'],['Əl ilə köçürmə — admin təsdiqi','Manual transfer — admin approval'],['Yaradılıb:','Created:'],['Komissiya tarifi qeyd edilməyib','Commission rate not recorded'],['Ödəniş məqsədi','Payment purpose'],['Dövr','Period'],['Tamamlanmış ödəniş sənədi yoxdur','No completed payment document'],['Mədaxil səhifələri','Income pages'],['Məktub vəziyyəti','Letter status'],['Məktub əməliyyatları','Letter actions'],
+  ['Müştəri sifarişləri üçün hazır təhvil mətnlərini və satış stokunu idarə edin.','Manage ready delivery texts and sales stock for customer orders.'],['Hazır mesaj məhsulun bütün paketləri üçün istifadə olunur.','The ready message is used for every plan of the product.'],['Seçilmiş paketin hazır hesabları','Ready accounts of the selected plan'],
+  ['Boş = limitsiz; 0 = stokda yoxdur; 1–10000 = həmin say qədər stok.','Empty = unlimited; 0 = out of stock; 1–10000 = that much stock.'],['Satış stoku məhsul üzrə ortaqdır.','Sales stock is shared across the product.'],['Seçilmiş paketə aiddir. Mövcud satış limitini və satışın bağlı olmasını dəyişmir.','Applies to the selected plan. Does not change the current sales limit or a closed sale.'],['Bütün paketlər üzrə sifarişə ayrılmamış hazır hesablar.','Ready accounts not reserved for an order, across all plans.'],
+  ['Filtrlər','Filters'],['Menyunu bağla','Close menu'],['Balans və mühasibatlıq','Balance and accounting'],['Məhsul idarəetməsi','Product management'],['Sayt məzmunu','Site content'],['Sistem','System'],
+  ['Müştəriyə bildiriş göndərildi','Customer notified'],['Göndərilir…','Sending…'],['Təhvil et','Deliver'],['Provayder','Provider'],['Müştəri məlumatları','Customer details'],['Sifariş məlumatları','Order details']
  ];
  // Phrases with a number or a trailing value.
  const PATTERNS=[[/^Hamısı · (\d+)$/,'All · $1'],[/^Alıcılar · (\d+)$/,'Buyers · $1'],[/^Cavabsız · (\d+)$/,'Unanswered · $1'],[/^Təhvil gözlənilir · (\d+)$/,'Awaiting delivery · $1'],[/^Gözləyən sifarişlər (\d+)$/,'Pending orders $1'],[/^Satış stoku — (.+)$/,'Sales stock — $1'],[/^Admin təsdiqi gözlənilir — (.+)$/,'Waiting for admin approval — $1']];
+ // v3: counters, paging, labels with numbers (plural-aware).
+ const pl=(n,one,many)=>n+' '+(Number(n)===1?one:many);
+ PATTERNS.push(
+  [/^(\d+) nəticə göstərilir\.?$/,(m,n)=>pl(n,'result','results')+' shown.'],
+  [/^Bütün tarixçə üzrə ID axtarışı · (\d+) nəticə göstərilir\.?$/,(m,n)=>'ID search in the full history · '+pl(n,'result','results')+' shown.'],
+  [/^Səhifə (\d+) \/ (\d+) · (\d+) sifariş$/,(m,a,b,n)=>'Page '+a+' / '+b+' · '+pl(n,'order','orders')],
+  [/^Səhifə (\d+) \/ (\d+)$/,'Page $1 / $2'],[/^Səhifə (\d+) · (\d+)$/,'Page $1 · $2'],
+  [/^(·\s*)?(\d+) ədəd qalıb$/,(m,d,n)=>(d||'')+n+' left'],
+  [/^Üzv ID-si · (#?\d+)$/,'Member ID · $1'],[/^Son aktivlik · (.+)$/,'Last activity · $1'],[/^Son aktivlik$/,'Last activity'],
+  [/^(.+) sifariş nömrəsini kopyala$/,'Copy order number $1'],[/^Sifariş № ?(.+)$/,'Order № $1'],[/^(.+) sifarişini seç$/,'Select order $1'],
+  [/^Sifarişlər, (\d+) gözləyən sifariş$/,(m,n)=>'Orders, '+pl(n,'pending order','pending orders')],[/^(.+) — sifarişlər$/,'$1 — orders'],
+  [/^Əməliyyat №(\d+)$/,'Transaction №$1'],[/^(\d+) əməliyyat$/,(m,n)=>pl(n,'transaction','transactions')],[/^Tamamlanıb: (.+)$/,'Completed: $1'],[/^Yaradılıb: (.+)$/,'Created: $1'],
+  [/^MirPanel-də ödəniş təsdiqi · (.+) \(Bakı vaxtı\)$/,'Payment confirmed in MirPanel · $1 (Baku time)'],[/^(.+) \(Bakı vaxtı\)$/,'$1 (Baku time)'],
+  [/^(\d+) ödənilmiş sifariş təhvil gözləyir\.$/,(m,n)=>pl(n,'paid order','paid orders')+' awaiting delivery.'],
+  [/^Filtrlər ([▾▴])$/,'Filters $1'],[/^(\d+) aktiv filtr$/,(m,n)=>pl(n,'active filter','active filters')],
+  [/^Müştəri məlumatı yenilədi · №(\d*)$/,'Customer updated the details · №$1'],
+  [/^Ödənilən məbləğ:? ?(.*)$/,(m,v)=>'Amount paid'+(v?': '+v:'')]
+ );
  const LANG_KEY='mirpanel.team.lang';
  const dict={az:{},en:{}};for(const [k,[az,en]] of Object.entries(D)){dict.az[k]=az;dict.en[k]=en;}
  const toEn=new Map(PHRASES);for(const [az,en] of Object.values(D))toEn.set(az,en);

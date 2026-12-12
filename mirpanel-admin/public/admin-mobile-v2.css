@@ -1,0 +1,82 @@
+/* Phone layout for the admin shell (owner, staff, seller). Every rule is inside the ≤768px query:
+   the desktop layout (1440px) is unchanged. JS part: admin-mobile-v2.js. */
+.mv2Gear,.mv2Bell,.mv2Menu,.mv2Backdrop,.mv2FilterToggle{display:none}
+
+@media (max-width:768px){
+  html,body{max-width:100%;overflow-x:hidden}
+  html.mv2DrawerOpen,html.mv2DrawerOpen body{overflow:hidden;touch-action:none}
+  body{font-size:15px}
+
+  /* A1 — one 56px row: ☰ · section name · (🔔) ⚙ */
+  .adminMenuHeader.topbar{display:flex!important;flex-wrap:nowrap;align-items:center;gap:6px;min-height:56px;height:56px;padding:6px 8px!important;position:sticky;top:0;z-index:900;background:#0b0b0d;border-bottom:1px solid #26262c;box-sizing:border-box}
+  .adminMenuHeader .mobileMenuToggle{flex:0 0 44px;width:44px;height:44px;min-height:44px;padding:0!important;justify-content:center;font-size:0!important;gap:0}
+  .adminMenuHeader .mobileMenuToggle span{font-size:22px;line-height:1}
+  .adminMenuHeader>div:not(.headerActions):not(.teamControls){flex:1 1 auto;min-width:0;text-align:center}
+  .adminMenuHeader .mobileTitle{display:none}
+  .adminMenuHeader .crumb{display:block;font-size:16px!important;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .adminMenuHeader>.headerActions,.adminMenuHeader>.teamControls,.adminMenuHeader>.ps-notifications{display:none!important}
+  .mv2Gear,.mv2Bell{display:inline-grid;place-items:center;flex:0 0 44px;width:44px;height:44px;border-radius:12px;border:1px solid #2c2c33;background:#16161a;color:#fff;font-size:20px;padding:0;cursor:pointer}
+  .mv2Bell[aria-pressed=true]{border-color:#f5c518;color:#f5c518}
+  .mv2Bell[hidden]{display:none}
+
+  /* ⚙ / 🔔 popovers */
+  .mv2Menu{position:fixed;top:60px;right:8px;left:auto;width:min(320px,calc(100vw - 16px));max-height:calc(100dvh - 72px);overflow:auto;z-index:1100;background:#141418;border:1px solid #2c2c33;border-radius:14px;padding:12px;box-shadow:0 18px 40px #0009;box-sizing:border-box}
+  .mv2Menu.mv2Open{display:grid;gap:10px}
+  .mv2Menu .teamControls{display:grid!important;gap:10px;margin:0}
+  .mv2Menu .teamLangSwitch{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .mv2Menu .teamLangSwitch button,.mv2Menu .teamSettingsButton,.mv2Menu .headerActions .btn,.mv2Menu .ps-notifications button{min-height:44px;width:100%;font-size:15px}
+  .mv2Menu .headerActions{display:grid!important;gap:8px;grid-template-columns:1fr}
+  .mv2Menu .changeStatus,.mv2Menu .commitInfo{font-size:14px;text-align:left}
+  .mv2Menu .ps-notifications{display:grid!important;gap:8px;position:static;width:auto;margin:0;padding:0;border:0;background:none}
+  .mv2Menu .ps-notifications small{font-size:14px}
+
+  /* A2 — drawer from the left over a dimmed page */
+  .mv2Backdrop.mv2Open{display:block;position:fixed;inset:0;background:#000a;z-index:1190}
+  #adminSidebar.mobileMenuOpen{display:flex!important;flex-direction:column;position:fixed!important;top:0;left:0;bottom:0;height:100dvh;width:min(86vw,320px);max-width:320px;overflow-y:auto;overscroll-behavior:contain;z-index:1200;background:#101014;border-right:1px solid #26262c;padding:10px 12px 24px;box-sizing:border-box;animation:mv2Slide .18s ease-out}
+  @keyframes mv2Slide{from{transform:translateX(-100%)}to{transform:none}}
+  #adminSidebar.mobileMenuOpen .navBtn,#adminSidebar.mobileMenuOpen summary,#adminSidebar.mobileMenuOpen .logout{min-height:44px;font-size:15px}
+
+  /* A3 — filters collapse behind one button */
+  .mv2FilterToggle{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;font-size:15px;margin:8px 0}
+  .mv2FilterToggle b{background:#f5c518;color:#111;border-radius:999px;padding:0 8px;font-size:14px}
+  .mv2Filters.mv2Collapsed{display:none!important}
+  #paymentOrderFilters.mv2Filters:not(.mv2Collapsed){display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:10px}
+  #paymentOrderFilters.mv2Filters>*{grid-column:1/-1!important;width:100%!important;max-width:100%!important}
+  .mv2Filters label{display:grid;gap:4px;font-size:14px;min-width:0}
+  .mv2Filters input,.mv2Filters select{width:100%!important;min-height:44px;font-size:16px;box-sizing:border-box;text-overflow:ellipsis}
+  .mv2Filters .paymentOrderFilterActions{display:grid!important;grid-template-columns:1fr 1fr;gap:8px}
+  .mv2Filters .paymentOrderFilterActions .btn{min-height:44px;width:100%}
+
+  /* A4 — order card */
+  .paymentOrderAdminCard{position:relative;min-width:0;overflow-wrap:anywhere}
+  .paymentOrderCardHeader{display:grid!important;grid-template-columns:auto 44px 1fr;align-items:center;gap:6px 8px;padding-right:48px}
+  .paymentOrderCardHeader .paymentOrderSelect{grid-column:1/-1}
+  .paymentOrderCardNumber{grid-column:1;font-size:16px;white-space:nowrap}
+  .paymentOrderCardHeader [data-copy-order-id]{grid-column:2;width:44px;height:44px;min-height:44px;padding:0!important;font-size:0!important;display:grid;place-items:center}
+  .paymentOrderCardHeader [data-copy-order-id]::before{content:"⧉";font-size:18px;line-height:1}
+  .paymentOrderCardToggle{grid-column:1/-1;display:grid!important;grid-template-columns:1fr auto;gap:6px 10px;width:100%;text-align:left;min-height:44px;padding:0!important;background:none;border:0}
+  .paymentOrderCardToggle .paymentOrderCardMeta{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:14px}
+  .paymentOrderCardToggle .paymentOrderCardPreview{min-width:0;font-size:15px;overflow-wrap:anywhere}
+  .paymentOrderCardToggle span.paymentOrderCardPreview{grid-column:1}
+  .paymentOrderCardToggle b.paymentOrderCardPreview{grid-column:2;white-space:nowrap}
+  .paymentOrderCardArrow{position:absolute;top:12px;right:10px;width:44px;height:44px;display:grid;place-items:center;pointer-events:none}
+  .paymentOrderCardDetails{display:block;min-width:0}
+  .paymentOrderCardDetails[hidden]{display:none}
+  .paymentOrderCardDetails *{min-width:0;max-width:100%;overflow-wrap:anywhere;word-break:break-word}
+  .paymentOrderCardDetails dl,.paymentOrderCardDetails .paymentOrderFieldValues,.paymentOrderCardDetails .paymentOrderLineFields,.paymentOrderCardDetails .paymentOrderCustomer,.paymentOrderCardDetails .paymentOrderMoney{display:grid!important;grid-template-columns:1fr!important;gap:6px}
+  .paymentOrderCardDetails .paymentOrderActions{display:grid!important;grid-template-columns:1fr!important;gap:8px}
+  .paymentOrderCardDetails .paymentOrderActions .btn,.paymentOrderCardDetails .paymentOrderActions button{width:100%;min-height:44px;font-size:15px}
+  .paymentFieldHelp,.paymentOrderCardDetails small{font-size:14px}
+
+  /* A7 — no sideways scroll: wide tables scroll inside their own box, long names are cut */
+  .mobileAdminName,.desktopAdminName{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  main table,.workspace table,.panel table{display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .workspace,.panel,main,section{min-width:0;max-width:100%;box-sizing:border-box}
+  main img,main video,main iframe,main pre{max-width:100%}
+  main pre{white-space:pre-wrap;overflow-wrap:anywhere}
+  .btn,button.btn,main select,main input:not([type=checkbox]):not([type=radio]){min-height:44px}
+  .teamDialog{width:calc(100vw - 16px);max-width:calc(100vw - 16px);box-sizing:border-box}
+  .teamDialog .teamDialogActions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .teamDialog .btn,.teamDialog select,.teamDialog input,.teamDialog textarea{min-height:44px;width:100%;font-size:16px;box-sizing:border-box}
+}
+@media (max-width:768px) and (prefers-reduced-motion:reduce){#adminSidebar.mobileMenuOpen{animation:none}}
