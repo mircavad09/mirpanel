@@ -1670,7 +1670,7 @@ function serveFile(response, name, extraHead = '') {
   });
 
   if(['admin.html','admin-users.html','workforce-admin.html'].includes(name)){
-    const notification = name === 'admin.html' ? '' : '<script defer src="/admin-topup-notification.js?v=push-restore-4" data-auto-start></script><script type="module" src="/admin-private-support.js?v=order-reply-1"></script>';
+    const notification = name === 'admin.html' ? '' : '<script defer src="/admin-topup-notification.js?v=push-restore-4" data-auto-start></script><script type="module" src="/admin-private-support.js?v=chat-v3-1"></script>';
     // extraHead is only passed for team sessions: they also skip the owner-only panel services frame.
     const page=extraHead?fs.readFileSync(file,'utf8').replace(/<iframe title="Panel xidmətləri[^>]*><\/iframe>/,''):fs.readFileSync(file,'utf8');
     return response.end(page.replace('<head>',()=>'<head>'+extraHead).replace('</head>','<script src="/admin-live-list.js?v=order-delivery-latency-1"></script><script src="/admin-draft.js?v=idle-20261027-1"></script><script defer src="/admin-session.js?v=order-fields-batch-1"></script>'+notification+'</head>'));
