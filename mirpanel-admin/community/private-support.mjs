@@ -9,6 +9,7 @@ import {supportFile} from './support-media.mjs';
 import {readFile} from 'node:fs/promises';
 import {randomUUID,createHash,randomBytes} from 'node:crypto';
 import {isOwner} from './owner-auth.mjs';
+import {aiAvailable,claudeText,ASSIST_MODEL,rateLimiter} from './anthropic.mjs';
 import {requireAllowed} from './group-control.mjs';
 const S='mirpanel_community.',fail=(status,message)=>Object.assign(Error(message),{status});
 const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(x);
@@ -175,6 +176,43 @@ export async function supportListAvatar(pool,id){
   where t.id=$1`,[id]);
  return avatar||null;
 }
+// AI helper for staff ("✨ AI köməkçi"). Server-side only (claude-sonnet-5-5). It never writes to the
+// conversation: the answer goes back to the staff member, who may put it into the composer.
+export const ASSIST_SYSTEM='Sən MirPanel dəstək köməkçisisən. Qısa səbəb izahı ver, sonra müştəriyə göndəriləcək nəzakətli, qısa cavab yaz, müştərinin yazdığı dildə. Pul qaytarma, endirim, əvəzləmə və ya kredit vəd ETMƏ. Bilmirsənsə, bunu de, uydurma.';
+const ASSIST_IMAGES=new Set(['image/jpeg','image/png']);
+async function assistContext(c,t){
+ const rows=(await c.query(`select m.sender,m.body,m.created_at,f.id file_id,f.mime from ${S}support_messages m left join ${S}support_files f on f.id=m.attachment_id and f.thread_id=m.thread_id where m.thread_id=$1 and m.sender in('customer','staff','bot') order by m.seq desc limit 30`,[t.id])).rows.reverse();
+ const ids=rows.filter(r=>r.file_id&&ASSIST_IMAGES.has(r.mime)).slice(-3).map(r=>r.file_id),images=[];
+ for(const id of ids){const f=await media(c,t,'file',{},{fileId:id});images.push({mime:f.mime,base64:f.base64});}
+ return {messages:rows.map(r=>({sender:r.sender,body:String(r.body||'').slice(0,2000),at:r.created_at,image:!!(r.file_id&&ASSIST_IMAGES.has(r.mime))})),images};
+}
+export async function askAssistant({messages,images,question,image}){
+ const lines=messages.map(m=>(m.sender==='customer'?'Müştəri':m.sender==='staff'?'Əməkdaş':'Bot')+': '+(m.body||'')+(m.image?' [şəkil]':'')).join('\n');
+ const content=[...images.map(x=>({type:'image',source:{type:'base64',media_type:x.mime,data:x.base64}})),
+  ...(image?[{type:'image',source:{type:'base64',media_type:image.mime,data:image.base64}}]:[]),
+  {type:'text',text:'Yazışma (son 30 mesaj, köhnədən yeniyə; yuxarıdakı şəkillər yazışmanın son şəkilləri'+(image?', sonuncu şəkil əməkdaşın əlavə etdiyidir':'')+'):\n<conversation>\n'+lines+'\n</conversation>\n\nƏməkdaşın sualı: '+(question||'Bu yazışmaya necə cavab verim?')+'\n\nCavabı JSON kimi ver: reason — qısa səbəb izahı (əməkdaş üçün, Azərbaycan dilində), reply — müştəriyə göndəriləcək cavab.'}];
+ const raw=await claudeText({model:ASSIST_MODEL,system:ASSIST_SYSTEM,maxTokens:8000,effort:'medium',fallback:true,timeout:60000,
+  format:{type:'json_schema',schema:{type:'object',properties:{reason:{type:'string'},reply:{type:'string'}},required:['reason','reply'],additionalProperties:false}},
+  messages:[{role:'user',content}]});
+ try{const d=JSON.parse(raw);return {reason:String(d.reason||'').trim(),reply:String(d.reply||'').trim()};}catch{return {reason:'',reply:raw};}
+}
+const assistLimit=rateLimiter(10,60000);
+function assistImage(b){
+ if(b.image==null)return null;const m=String(b.image?.mime||''),data=String(b.image?.base64||'');
+ if(!ASSIST_IMAGES.has(m)||!/^[A-Za-z0-9+/=]+$/.test(data))throw fail(400,'Yalnız JPG və ya PNG şəkil əlavə edin.');
+ const bytes=Buffer.from(data,'base64');if(!bytes.length||bytes.length>3*1024*1024)throw fail(413,'Şəkil ən çox 3 MB ola bilər.');
+ const png=bytes[0]===0x89&&bytes[1]===0x50&&bytes[2]===0x4e&&bytes[3]===0x47,jpg=bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff;
+ if(m==='image/png'&&!png||m==='image/jpeg'&&!jpg)throw fail(400,'Şəkil faylı düzgün deyil.');return {mime:m,base64:data};
+}
+// Permission first (same thread rules as reading the conversation), then key, then the per-member limit.
+export async function supportAssist(pool,actor,b={},{rateKey=null,ask=askAssistant}={}){
+ const question=typeof b.question==='string'?b.question.trim().slice(0,2000):'',image=assistImage(b);
+ const ctx=await supportStaff(pool,actor,'assist-context',{threadId:b.threadId});
+ if(!aiAvailable())throw fail(503,'AI hazırda əlçatan deyil.');
+ if(!assistLimit(String(rateKey||actor)))throw fail(429,'Bir dəqiqədə ən çox 10 AI sorğusu. Bir az gözləyin.');
+ let out;try{out=await ask({...ctx,question,image});}catch(e){throw fail(e.code==='AI_UNAVAILABLE'?503:502,e.code==='AI_UNAVAILABLE'?'AI hazırda əlçatan deyil.':'AI cavabı alınmadı. Yenidən cəhd edin.');}
+ return {ok:true,reason:out.reason,reply:out.reply,sent:false};
+}
 export async function supportStaff(pool,actor,action,b={},q={}, {adminTimeline=false}={}){
  await ensurePrivateSupport(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='8s'");const role=await permission(c,actor);let result;
  if(action==='events'){result={ok:true};}
@@ -241,11 +279,12 @@ export async function supportStaff(pool,actor,action,b={},q={}, {adminTimeline=f
   if(!uuid(b.threadId||q.id))throw fail(400,'Yazışma seçin.');const t=(await c.query(`select * from ${S}support_threads where id=$1 for update`,[b.threadId||q.id])).rows[0];if(!t||!role.owner&&t.assigned_to&&t.assigned_to!==actor)throw fail(404,'İcazəli yazışma tapılmadı.');
   if(['upload','file'].includes(action)){if(action==='upload'&&(t.status==='closed'||t.assigned_to!==actor))throw fail(409,'Əvvəl yazışmanı üzərinizə götürün.');result=await media(c,t,action,b,q,actor);}
   else if(action==='thread'){const profile=t.user_id?(await c.query(`select coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name) name,case when p.blocked=false then p.avatar_path end avatar_path from ${S}"user" u left join ${S}community_profiles p on p.user_id=u.id where u.id=$1`,[t.user_id])).rows[0]:null;
-   result={...await transcript(c,t,q),...(adminTimeline&&role.owner&&t.user_id?{orderEvents:await adminOrderChatTimeline(c,t.user_id)}:{}),customerId:t.user_id,canViewOrders:!!t.user_id&&(role.owner||role.orders),canViewOrderDetails:role.owner||role.credentials,canReply:t.status!=='closed'&&(!t.assigned_to||t.assigned_to===actor),needsClaim:!t.assigned_to,customerName:profile?.name||'Qonaq · '+t.id.slice(0,8),customerAvatarUrl:profile?.avatar_path?avatarSource({avatar_path:profile.avatar_path}):null};}
+   result={...await transcript(c,t,q),...(adminTimeline&&role.owner&&t.user_id?{orderEvents:await adminOrderChatTimeline(c,t.user_id)}:{}),customerId:t.user_id,canViewOrders:!!t.user_id&&(role.owner||role.orders),canViewOrderDetails:role.owner||role.credentials,assistAvailable:aiAvailable(),canReply:t.status!=='closed'&&(!t.assigned_to||t.assigned_to===actor),needsClaim:!t.assigned_to,customerName:profile?.name||'Qonaq · '+t.id.slice(0,8),customerAvatarUrl:profile?.avatar_path?avatarSource({avatar_path:profile.avatar_path}):null};}
   else if(action==='orders'){if(!role.owner&&!role.orders)throw fail(403,'Sifariş icazəsi bağlıdır.');if(!t.user_id)throw fail(403,'Qonaq müraciətində sifariş sahibi təsdiqlənməyib. Müştəri öz hesabına daxil olmalıdır.');const page=Number(q.page||1);if(!Number.isSafeInteger(page)||page<1||page>10000)throw fail(400,'Səhifə düzgün deyil.');
    const orders=(await c.query(`select o.id,o.order_code,o.product_id,o.product_title,o.plan_name,o.amount,o.currency,o.status,o.created_at,o.checkout_snapshot,o.quantity,o.payment_confirmed,to_jsonb(o)->>'completed_at' completed_at,to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation from public.payment_orders o join ${S}community_order_owners l on l.order_id=o.id where l.user_id=$1 order by o.created_at desc,o.id desc limit 21 offset $2`,[t.user_id,(page-1)*20])).rows;
    const records=await deliveryRecords(c,orders.slice(0,20).map(x=>x.id));result={readOnly:true,canViewDetails:role.owner||role.credentials,page,more:orders.length>20,orders:orders.slice(0,20).map(o=>({...adminOrderSummary(o,records.filter(r=>r.order_id===o.id)),items:adminOrderSummary(o).items.map((x,i)=>({...x,image:deliveryLines(o)[i]?.image||''})),canViewDetails:role.owner||!!role.credentials&&paid(o),paymentConfirmed:paid(o),paymentLabel:paid(o)?'Ödəniş təsdiqlənib':'Ödəniş təsdiqlənməyib'}))};}
   else if(action==='read'){await readAck(c,t,b.seq,actor);result={ok:true};}
+  else if(action==='assist-context'){result=await assistContext(c,t);}
   else if(action==='send'){
    if(!uuid(b.clientId))throw fail(400,'Mesaj açarı düzgün deyil.');const extra=await extras(c,t,b,actor),text=bodyText(b.body||(extra.attachment?'Fayl':''));const old=(await c.query(`select actor_id,body,reply_to,attachment_id from ${S}support_messages where thread_id=$1 and client_id=$2 and sender='staff'`,[t.id,b.clientId])).rows[0];
    if(old){if(old.actor_id!==actor||old.body!==text||old.reply_to!==extra.reply||old.attachment_id!==extra.attachment)throw fail(409,'Mesaj açarı artıq istifadə olunub.');}

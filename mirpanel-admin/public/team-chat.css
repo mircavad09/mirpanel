@@ -1,0 +1,23 @@
+/* "Komanda çatı": right-side panel on desktop, full screen on phones. */
+.teamChatNav{display:flex!important;align-items:center;justify-content:space-between;gap:8px}
+.teamChatBadge{min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#158449;color:#fff;font:700 11px/20px system-ui;text-align:center}.teamChatBadge[hidden]{display:none}
+.teamChatPanel{position:fixed;top:0;right:0;bottom:0;z-index:10050;width:min(460px,100vw);display:flex;flex-direction:column;background:#121416;color:#eee;border-left:1px solid #34373b;box-shadow:-14px 0 40px #000a;font:14px/1.45 system-ui,sans-serif}
+.teamChatPanel *{box-sizing:border-box}
+.teamChatPanel>header{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #2c2f33;flex:none}
+.teamChatPanel h2{flex:1;margin:0;font-size:17px}
+.teamChatLang{display:flex;align-items:center;gap:6px;font-size:11px;color:#aeb2b8}
+.teamChatLang select{min-height:36px;border:1px solid #414247;border-radius:9px;background:#1d1f22;color:#eee;padding:4px 8px;font:13px system-ui}
+.teamChatClose{width:40px;height:40px;border:1px solid #414247;border-radius:10px;background:#1d1f22;color:#eee;font-size:16px;cursor:pointer}
+.teamChatList{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:12px;display:flex;flex-direction:column;gap:8px}
+.teamChatEmpty{color:#9ea2a8;text-align:center;margin:auto}
+.teamChatMsg{align-self:flex-start;max-width:86%;background:#202326;border:1px solid #2f3236;border-radius:16px 16px 16px 5px;padding:7px 11px}
+.teamChatMsg.is-own{align-self:flex-end;background:#2f2a18;border-color:#5b4f25;border-radius:16px 16px 5px 16px}
+.teamChatMsg header{display:flex;gap:8px;align-items:baseline;justify-content:space-between;font-size:11px;color:#aeb2b8}.teamChatMsg strong{color:#e7d9a6;font-weight:600}
+.teamChatText{margin:3px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.teamChatFailed{display:block;margin-top:3px;font-size:10px;color:#e7a3a3}
+.teamChatToggle{margin-top:4px;padding:2px 0;border:0;background:none;color:#8fc8ff;font:12px system-ui;cursor:pointer}
+.teamChatState{margin:0 12px;font-size:12px;color:#f0b5b5}.teamChatState:empty{display:none}
+.teamChatForm{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:9px 12px calc(9px + env(safe-area-inset-bottom,0px));border-top:1px solid #2c2f33;flex:none}
+.teamChatForm textarea{resize:none;min-height:44px;max-height:120px;border:1px solid #414247;border-radius:12px;background:#0d0f10;color:#eee;padding:9px 10px;font:14px/1.4 system-ui}
+.teamChatForm button{min-height:44px;padding:0 16px;border:0;border-radius:12px;background:#ffd400;color:#17130a;font:700 14px system-ui;cursor:pointer}.teamChatForm button:disabled{opacity:.55}
+@media(max-width:720px){.teamChatPanel{width:100vw;border:0;padding-top:env(safe-area-inset-top,0px)}html.teamChatOpen{overflow:hidden}}

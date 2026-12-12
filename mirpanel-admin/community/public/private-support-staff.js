@@ -1,7 +1,7 @@
 import {orderChatCard} from './order-chat-cards.js?v=admin-timeline-1';
 import {openSupportOrders} from './support-orders.js?v=admin-support-mobile-1';
 import {supportLiveFeed} from './support-live-client.js?v=support-admin-20261128';
-import {supportComposer,supportMessage,supportPendingMessage} from './support-chat-ui.js?v=chat-v6-1';
+import {supportComposer,supportMessage,supportPendingMessage} from './support-chat-ui.js?v=chat-v7-1';
 import {supportOutbox} from './support-outbox.js?v=support-outbox-20261201';
 import {createSupportNotifier} from './support-notifications.js?v=support-admin-20261128';
 import {supportListTime} from './support-list-time.js?v=list-time-1';
@@ -23,7 +23,7 @@ function listAvatar(url){
 const states={new:'Yeni',waiting:'Cavab gözləyir',in_progress:'İcrada',closed:'Bağlanmış'};
 export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilter='all',onOrders}={}){
  if(root.dataset.supportDesk)return;root.dataset.supportDesk='true';root.classList.add('private-support-desk');if(admin)root.classList.add('ps-admin-desk');
- if(!document.querySelector('link[data-private-support]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=support-v6-1';css.dataset.privateSupport='';document.head.append(css);}
+ if(!document.querySelector('link[data-private-support]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=support-v7-1';css.dataset.privateSupport='';document.head.append(css);}
  const status=el('p','','ps-status'),head=el('header'),filters=el('nav',null,'ps-filters'),layout=el('div',null,'ps-layout'),queue=el('section',null,'ps-queue'),detail=el('section',null,'ps-detail'),settings=el('details'),cfgSummary=el('summary','Bot cavablarını redaktə et');head.append(el('h2','Canlı dəstək'));const searchBox=el('div',null,'ps-search'),searchInput=el('input');searchInput.type='search';searchInput.maxLength=80;searchInput.placeholder=tr('support.search','Ad, e-poçt və ya sifariş nömrəsi');searchInput.setAttribute('aria-label',searchInput.placeholder);searchInput.autocomplete='off';searchBox.append(searchInput);root.replaceChildren(head,status,searchBox,filters,layout);layout.append(queue,detail);settings.append(cfgSummary);if(admin&&!window.MirpanelTeam)root.append(settings); // bot answers: owner only
  const say=(e,prefix='')=>{if(!aborted(e))status.textContent=prefix+(e?.message??e);};status.setAttribute('role','status');detail.setAttribute('aria-label','Şəxsi yazışma');
  const extraStates=new Map(),chatPositions=new Map();let composer;
@@ -34,8 +34,35 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
   layout.style.setProperty('--ps-visible-height',(viewport?.height||innerHeight)+'px');
   layout.style.setProperty('--ps-visible-top',(viewport?.offsetTop||0)+'px');
  }
+ // Desktop: the desk fills the window below its own top edge; the page stops scrolling, only the lists do.
+ const deskFit=()=>{const html=document.documentElement,visible=root.isConnected&&root.offsetParent!==null&&!mobile.matches,was=html.classList.contains('ps-desk-lock');html.classList.toggle('ps-desk-lock',visible);if(!visible)return;if(!was)scrollTo(0,0);const se=document.scrollingElement||html,r=layout.getBoundingClientRect(),top=r.top+se.scrollTop,below=Math.max(0,se.scrollHeight-(r.bottom+se.scrollTop));
+  // Everything else on the page (header above, bot settings below) stays on screen; the desk takes the rest.
+  root.style.setProperty('--ps-desk-h',Math.max(320,Math.floor(innerHeight-top-below-12))+'px');};
+ const deskObserver=typeof ResizeObserver==='function'?new ResizeObserver(deskFit):null;deskObserver?.observe(document.documentElement);window.addEventListener('resize',deskFit);const deskTimer=setInterval(deskFit,800);deskFit();
  if(admin){fitChat();viewport?.addEventListener('resize',fitChat);viewport?.addEventListener('scroll',fitChat);window.addEventListener('resize',fitChat);}
+ let assist=null;
+ const fileBase64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=()=>no(Error('Şəkil oxunmadı.'));r.readAsDataURL(f);});
+ function assistPanel(threadId){
+  assist?.box.remove();
+  const box=el('aside',null,'ps-assist'),head=el('header'),close=el('button','✕','ps-assist-close');box.dataset.threadId=threadId;box.dataset.teamNoTranslate='';box.setAttribute('aria-label','AI köməkçi');
+  close.type='button';close.setAttribute('aria-label','Bağla');close.onclick=()=>{box.remove();assist=null;};head.append(el('strong','✨ AI köməkçi'),close);
+  const form=el('form',null,'ps-assist-form'),q=el('textarea'),file=el('input'),pick=el('label',null,'ps-assist-file'),go=el('button','Soruş','ps-primary'),state=el('p','','ps-assist-state'),out=el('div',null,'ps-assist-out');
+  q.maxLength=2000;q.rows=3;q.placeholder='Sualınızı yazın (məs.: müştəriyə necə cavab verim?)';q.setAttribute('aria-label','AI-a sual');
+  file.type='file';file.accept='image/png,image/jpeg';pick.append('📎 Şəkil əlavə et',file);go.type='submit';state.setAttribute('role','status');
+  form.append(q,pick,go);
+  form.onsubmit=async e=>{e.preventDefault();if(go.disabled)return;go.disabled=true;out.replaceChildren();state.textContent='AI düşünür…';
+   try{const f=file.files?.[0];let image=null;if(f){if(!['image/png','image/jpeg'].includes(f.type))throw Error('Yalnız JPG və ya PNG şəkil.');if(f.size>3*1024*1024)throw Error('Şəkil ən çox 3 MB ola bilər.');image={mime:f.type,base64:await fileBase64(f)};}
+    const d=await api('assist',{threadId,question:q.value.trim(),...(image?{image}:{})});if(!box.isConnected)return;state.textContent='';
+    const why=el('section',null,'ps-assist-part'),reply=el('section',null,'ps-assist-part ps-assist-reply'),put=el('button','Cavaba qoy','ps-assist-put');
+    why.append(el('h4','Səbəb'),el('p',d.reason||'—'));reply.append(el('h4','Müştəriyə cavab'),el('p',d.reply||''));put.type='button';
+    // Only fills the composer; the staff member reads, edits and sends it.
+    put.onclick=()=>{const t=selected===threadId&&detail.querySelector('form textarea');if(!t){state.textContent='Əvvəl həmin yazışmanı açın.';return;}t.value=d.reply||'';t.dispatchEvent(new Event('input',{bubbles:true}));t.focus();state.textContent='Cavab yazı sahəsinə qoyuldu — yoxlayıb göndərin.';};
+    out.append(why,reply,put);
+   }catch(err){if(box.isConnected)state.textContent=aborted(err)?'AI cavabı gecikdi. Yenidən cəhd edin.':(err?.message||'AI cavabı alınmadı.');}finally{go.disabled=false;}};
+  box.append(head,el('p','AI müştəriyə heç nə göndərmir. Cavabı oxuyub özünüz göndərin.','ps-assist-note'),form,state,out);layout.append(box);assist={box,threadId};q.focus({preventScroll:true});
+ }
  function returnToQueue(){
+  if(assist){assist.box.remove();assist=null;}
   const log=detail.querySelector('.ps-log');
   if(admin&&selected&&log)chatPositions.set(selected,log.scrollTop);
   viewEpoch++;selected=null;thread=null;
@@ -145,6 +172,10 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
    profile.href='/admin.html?'+new URLSearchParams({topupUser:thread.customerId})+'#communityUsers';
    profile.target='_blank';profile.rel='noopener';profile.append(photo,heading);title.append(profile);
   }else title.append(photo,heading);
+  // "✨ AI köməkçi": suggestions for the staff member only. Nothing is sent to the customer from here.
+  const aiOn=thread.assistAvailable!==false,ai=el('button',aiOn?'✨ AI köməkçi':'✨ AI hazırda əlçatan deyil','ps-assist-open');ai.type='button';ai.disabled=!aiOn;ai.dataset.teamNoTranslate='';
+  if(aiOn)ai.onclick=()=>assistPanel(selected);title.append(ai);
+  if(assist&&assist.threadId!==selected){assist.box.remove();assist=null;}
   const badge=el('small',states[thread.thread.status],'ps-chat-state');badge.dataset.state=thread.thread.status;
   title.append(badge);
   if(admin)title.append(adminThreadMenu(selected));
@@ -166,10 +197,10 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
    log.append(supportMessage(m,{grouped:i>0&&ordered[i-1].sender===m.sender&&ordered[i-1].name===m.name,own:m.sender==='staff',className:'ps-message is-'+m.sender,reply:m=>composer.reply(m),download:id=>api('file',null,'?id='+selected+'&fileId='+id),jump}));
   }
   while(eventIndex<events.length)log.append(orderChatCard(events[eventIndex++],{admin:true}));
-  append(log);log.addEventListener('scroll',()=>{if(log.scrollHeight-log.scrollTop-log.clientHeight<60)void acknowledge();});if(!near){const latest=btn('Yeni mesaj ↓',async()=>{log.scrollTop=log.scrollHeight;latest.remove();await acknowledge();});append(latest);}
+  append(log);log.addEventListener('load',()=>{if(log.dataset.pinned!=='0')log.scrollTop=log.scrollHeight;},true);log.addEventListener('scroll',()=>{log.dataset.pinned=log.scrollHeight-log.scrollTop-log.clientHeight<60?'1':'0';});log.addEventListener('scroll',()=>{if(log.scrollHeight-log.scrollTop-log.clientHeight<60)void acknowledge();});if(!near){const latest=btn('Yeni mesaj ↓',async()=>{log.scrollTop=log.scrollHeight;latest.remove();await acknowledge();});append(latest);}
   const restorePosition=()=>{
-   if(admin&&!sameThread&&chatPositions.has(selected))log.scrollTop=chatPositions.get(selected);
-   else if(near)log.scrollTop=log.scrollHeight;
+   // Opening a conversation always lands on its latest message.
+   if(!sameThread||near)log.scrollTop=log.scrollHeight;
    else log.scrollTop=scrollTop;
   };
   const renderPending=()=>{for(const p of outbox.items.values())
@@ -196,7 +227,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
  const orderTimer=admin?setInterval(()=>{if(selected)resume();},15000):null;
  const dismissMenu=e=>{const menu=detail.querySelector('.ps-more[open]');if(menu&&!menu.contains(e.target))menu.open=false;};
  if(admin)document.addEventListener('pointerdown',dismissMenu);
- const stop=()=>{if(admin){viewport?.removeEventListener('resize',fitChat);viewport?.removeEventListener('scroll',fitChat);window.removeEventListener('resize',fitChat);document.removeEventListener('pointerdown',dismissMenu);}alive=false;outbox.clear();clearInterval(orderTimer);clearInterval(timer);viewEpoch++;drafts.clear();extraStates.clear();sendKeys.clear();sendStates.clear();messages.clear();window.removeEventListener('online',resume);window.removeEventListener('focus',resume);window.removeEventListener('mirpanel:support-update',resume);document.removeEventListener('visibilitychange',resume);};
+ const stop=()=>{clearInterval(deskTimer);deskObserver?.disconnect();window.removeEventListener('resize',deskFit);document.documentElement.classList.remove('ps-desk-lock');if(admin){viewport?.removeEventListener('resize',fitChat);viewport?.removeEventListener('scroll',fitChat);window.removeEventListener('resize',fitChat);document.removeEventListener('pointerdown',dismissMenu);}alive=false;outbox.clear();clearInterval(orderTimer);clearInterval(timer);viewEpoch++;drafts.clear();extraStates.clear();sendKeys.clear();sendStates.clear();messages.clear();window.removeEventListener('online',resume);window.removeEventListener('focus',resume);window.removeEventListener('mirpanel:support-update',resume);document.removeEventListener('visibilitychange',resume);};
  window.addEventListener('pagehide',stop,{once:true});window.addEventListener('mirpanel:admin-logout',()=>{stop();root.replaceChildren();delete root.dataset.supportDesk;},{once:true});window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
  window.addEventListener('mirpanel:support-modal-closed',()=>void acknowledge().catch(()=>{}));
  window.addEventListener('scroll',()=>{void acknowledge().catch(()=>{});},{passive:true});

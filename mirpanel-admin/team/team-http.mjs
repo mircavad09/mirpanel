@@ -69,14 +69,14 @@ export function createTeamHttp({serve=()=>false,store,v2=null,supportNotice=asyn
   // Team pages and /api/team/*. Returns true when handled.
   async handle(req,res,pathname){
    // Code only (no data): the owner admin shell also loads team-v2 (Problem bildir, info-request badges, templates).
-   if(['/team-shell.js','/team-login.js','/team-admin.js','/team-admin-link.js','/team-i18n.js','/team-v2.js','/team-v2.css','/admin-mobile-v2.js','/admin-mobile-v2.css'].includes(pathname)&&req.method==='GET')return serve(res,pathname.slice(1)),true;
+   if(['/team-shell.js','/team-login.js','/team-admin.js','/team-admin-link.js','/team-i18n.js','/team-v2.js','/team-v2.css','/team-chat.js','/team-chat.css','/admin-mobile-v2.js','/admin-mobile-v2.css'].includes(pathname)&&req.method==='GET')return serve(res,pathname.slice(1)),true;
    // Admin shell code files (no data) for a valid team session; the owner path is untouched.
    if(req.method==='GET'&&!req.adminSession&&SHELL_ASSETS.has(pathname)){const s=await session(req);if(s&&!s.invalid)return serve(res,pathname.slice(1)),true;}
    if(pathname==='/admin/komanda'&&req.method==='GET'){if(!await isOwnerSession(req)){res.writeHead(302,{Location:'/','Cache-Control':'no-store'});res.end();return true;}return serve(res,'team-admin.html'),true;}
    if(pathname==='/team/login'&&req.method==='GET')return serve(res,'team-login.html'),true;
    if(pathname==='/team/'&&req.method==='GET'){res.writeHead(302,{Location:'/team','Cache-Control':'no-store'});res.end();return true;}
    // Team members open the owner's admin shell; team-shell.js filters the menu and skips owner-only calls.
-   if(pathname==='/team'&&req.method==='GET'){const s=await session(req);if(!s||s.invalid){res.writeHead(302,{Location:'/team/login','Cache-Control':'no-store'});res.end();return true;}return serve(res,'admin.html','<script src="/api/team/shell.js"></script><script src="/team-i18n.js?v=team-v6-1"></script><script src="/team-shell.js?v=shell-3"></script>'),true;}
+   if(pathname==='/team'&&req.method==='GET'){const s=await session(req);if(!s||s.invalid){res.writeHead(302,{Location:'/team/login','Cache-Control':'no-store'});res.end();return true;}return serve(res,'admin.html','<script src="/api/team/shell.js"></script><script src="/team-i18n.js?v=team-v7-1"></script><script src="/team-shell.js?v=shell-3"></script>'),true;}
    if(pathname==='/api/team/shell.js'&&req.method==='GET'){const s=await session(req);res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});let profile=null;if(s&&!s.invalid&&v2)profile=await v2.profile(s).catch(()=>null);return res.end(s&&!s.invalid?'window.MirpanelTeam='+JSON.stringify({id:s.id,login:s.login,role:s.role,views:VIEWS[s.role],routes:CLIENT_ROUTES[s.role],lang:profile?.lang||null,profile,csrfToken:s.csrfToken}).replace(/</g,'\\u003c')+';':'window.MirpanelTeam=null;'),true;}
    if(pathname==='/api/team/login'&&req.method==='POST'){
     if(!sameOrigin(req))return json(res,403,{error:'Sorğunun mənbəyi etibarlı deyil.'}),true;
@@ -99,7 +99,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,supportNotice=asyn
     if(!bytes){res.writeHead(404,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'public, max-age=60','X-Content-Type-Options':'nosniff'});res.end('{"error":"Şəkil tapılmadı."}');return true;}
     const versioned=/[?&]v=\d+/.test(req.url||'');res.writeHead(200,{'Content-Type':'image/webp','Content-Length':bytes.length,'Cache-Control':versioned?'public, max-age=31536000, immutable':'public, max-age=300','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'cross-origin','Content-Security-Policy':"default-src 'none'"});res.end(bytes);return true;}
    // v2: profile, language, avatar, reply templates, quick questions, order info requests ("Problem bildir").
-   if(v2&&(pathname.startsWith('/api/team/profile')||pathname.startsWith('/api/team/avatar')||pathname==='/api/team/lang'||pathname==='/api/team/presence'||pathname==='/api/team/hours'||pathname.startsWith('/api/team/templates')||pathname.startsWith('/api/team/personal-replies')||pathname.startsWith('/api/team/quick-questions')||pathname.startsWith('/api/team/info-requests')||pathname==='/api/team/order-actors'||pathname==='/api/team/problem-feed'||pathname.startsWith('/api/team/reset-links')||/^\/api\/team\/orders\/[^/]+\/problem$/.test(pathname))){
+   if(v2&&(pathname.startsWith('/api/team/profile')||pathname.startsWith('/api/team/avatar')||pathname==='/api/team/lang'||pathname==='/api/team/presence'||pathname==='/api/team/hours'||pathname.startsWith('/api/team/templates')||pathname.startsWith('/api/team/personal-replies')||pathname.startsWith('/api/team/quick-questions')||pathname.startsWith('/api/team/info-requests')||pathname==='/api/team/chat'||pathname.startsWith('/api/team/chat/')||pathname==='/api/team/order-actors'||pathname==='/api/team/problem-feed'||pathname.startsWith('/api/team/reset-links')||/^\/api\/team\/orders\/[^/]+\/problem$/.test(pathname))){
     res.setHeader('Cache-Control','private, no-store');
     const s=await session(req),team=s&&!s.invalid?s:null,owner=team?false:await isOwnerSession(req);
     if(!team&&!owner)return json(res,401,{error:'Sessiya bitib. Yenidən daxil ol.',code:'TEAM_SESSION_REQUIRED'}),true;
@@ -136,6 +136,16 @@ export function createTeamHttp({serve=()=>false,store,v2=null,supportNotice=asyn
       if(req.method==='PATCH'&&reset[1])return json(res,200,await v2.saveResetLink(actor,reset[1],await body(req))),true;
       if(req.method==='DELETE'&&reset[1])return json(res,200,await v2.removeResetLink(actor,reset[1])),true;
       return json(res,405,{error:'Metod dəstəklənmir.'}),true;}
+     // "Komanda çatı": owner + staff + seller (default deny for any other role). Deactivated accounts are refused in v2.chat.
+     if(pathname==='/api/team/chat'||pathname.startsWith('/api/team/chat/')){
+      if(!v2.chat||team&&!['staff','seller'].includes(team.role))return json(res,403,{error:'Komanda çatı sizə açıq deyil.',code:'TEAM_FORBIDDEN'}),true;
+      const who=team?actorOf(team):{id:null,login:'owner',role:'owner'};
+      if(pathname==='/api/team/chat'&&req.method==='GET')return json(res,200,await v2.chat.messages(who)),true;
+      if(pathname==='/api/team/chat'&&req.method==='POST')return json(res,201,await v2.chat.send(who,await body(req))),true;
+      if(pathname==='/api/team/chat/unread'&&req.method==='GET')return json(res,200,await v2.chat.unread(who)),true;
+      if(pathname==='/api/team/chat/read'&&req.method==='POST')return json(res,200,await v2.chat.read(who)),true;
+      if(pathname==='/api/team/chat/lang'&&req.method==='POST')return json(res,200,await v2.chat.setLang(who,(await body(req))?.lang)),true;
+      return json(res,405,{error:'Metod dəstəklənmir.'}),true;}
      // Seller sees only orders of assigned products.
      const visible=async id=>{let order;try{order=await getOrder(id);}catch{return null;}if(!order)return null;if(team?.role==='seller'&&!orderAllowed(order,team.products))return null;return order;};
      if(pathname==='/api/team/info-requests'&&req.method==='GET'){
@@ -159,7 +169,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,supportNotice=asyn
       if(out.duplicate)return json(res,200,{ok:true,duplicate:true,status:out.status,statusLabel:out.statusLabel,reason:out.reason,customerNotified:true}),true;
       if(out.userId){try{noticed=!!await supportNotice(out.userId,out.notice+'\n\nSifarişlərimə keç → https://mirpanel.com'+out.link);}catch{log('TEAM_NOTICE_FAILED');}
        // E-mail (Resend) with order number, product, reason and the order link. Failure never blocks the report.
-       try{await problemMail(out.userId,{orderId:out.orderId,orderCode:order.order_code||order.orderCode||'',product:order.product_title||order.productTitle||'',reason:PROBLEM_REASONS[out.reason]?.az||'',notice:out.notice,link:'https://mirpanel.com'+out.link,requestId:out.id});}catch{log('TEAM_PROBLEM_MAIL_FAILED');}}
+       try{await problemMail(out.userId,{orderId:out.orderId,orderCode:order.order_code||order.orderCode||'',product:order.product_title||order.productTitle||'',reason:out.reasonLabel||PROBLEM_REASONS[out.reason]?.az||'',notice:out.notice,link:'https://mirpanel.com'+out.link,requestId:out.id});}catch{log('TEAM_PROBLEM_MAIL_FAILED');}}
       else log('TEAM_NOTICE_NO_CUSTOMER');
       return json(res,200,{ok:true,status:out.status,statusLabel:out.statusLabel,reason:out.reason,customerNotified:noticed,customerLinked:!!out.userId}),true;
      }

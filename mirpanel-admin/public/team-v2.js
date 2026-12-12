@@ -77,7 +77,9 @@
  }
  function openProblem(id){
   const select=el('select',{name:'reason',required:true}),note=el('textarea',{name:'note',maxlength:500,rows:3}),noteLabel=el('label',{},t('problem.note'),note),error=el('p',{class:'formError',role:'alert'});
-  for(const k of ['password','email','active','code','other'])select.append(el('option',{value:k},team&&i18n?i18n.t('reason.'+k):(reasons[k]?.az||k)));
+  // no_access: stored by the server as reason 'other' + the fixed note "Hesaba giriş yoxdur".
+  const noAccess=team&&i18n&&i18n.t('reason.noAccess')!=='reason.noAccess'?i18n.t('reason.noAccess'):'Hesaba giriş yoxdur';
+  for(const k of ['password','email','active','code','no_access','other'])select.append(el('option',{value:k},k==='no_access'?noAccess:team&&i18n?i18n.t('reason.'+k):(reasons[k]?.az||k)));
   const sync=()=>{note.required=select.value==='other';};select.onchange=sync;sync();
   const send=el('button',{class:'btn primary',type:'submit'},t('problem.submit')),cancel=el('button',{class:'btn',type:'button'},t('common.cancel'));
   const form=el('form',{class:'teamProblemForm'},el('p',{class:'muted'},t('problem.hint')),el('label',{},t('problem.reason'),select),noteLabel,error,el('div',{class:'teamDialogActions'},cancel,send));
@@ -86,7 +88,7 @@
   form.onsubmit=async e=>{e.preventDefault();if(sending)return;sending=true;send.disabled=true;cancel.disabled=true;const label=send.textContent;send.textContent=t('problem.sending');error.textContent='';
    try{const r=await api('/api/team/orders/'+id+'/problem',{method:'POST',body:{reason:select.value,note:note.value}});d.close();
     toast(r.duplicate?t('problem.duplicate'):r.customerLinked===false?t('problem.noCustomer'):t('problem.sent'),r.customerLinked===false?'error':'ok');
-    states[id]={...(states[id]||{}),status:'waiting_customer',statusLabel:r.statusLabel,customerUpdated:false,reasonLabel:reasons[r.reason]||states[id]?.reasonLabel};paintCards();loadingIds='';await refreshStates();}
+    states[id]={...(states[id]||{}),status:'waiting_customer',statusLabel:r.statusLabel,customerUpdated:false,reasonLabel:select.value==='no_access'?{az:'Hesaba giriş yoxdur',en:'No access to the account'}:reasons[r.reason]||states[id]?.reasonLabel};paintCards();loadingIds='';await refreshStates();}
    catch(err){error.textContent=err.message;toast(err.message,'error');}finally{sending=false;send.disabled=false;cancel.disabled=false;send.textContent=label;}};
  }
 

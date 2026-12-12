@@ -1,0 +1,37 @@
+// Server-side Claude calls (Messages API). The key comes only from env ANTHROPIC_API_KEY and never
+// leaves the server. Tests replace fetch; no real API call happens there.
+export const ANTHROPIC_URL='https://api.anthropic.com/v1/messages';
+export const TRANSLATE_MODEL='claude-haiku-5-5';
+export const ASSIST_MODEL='claude-sonnet-5-5';
+const fail=(message,code,status=503)=>Object.assign(Error(message),{code,status});
+let fetchImpl=(...a)=>globalThis.fetch(...a);
+// Tests only: swap the transport.
+export function setAnthropicFetch(fn){fetchImpl=fn||((...a)=>globalThis.fetch(...a));}
+export const aiAvailable=(env=process.env)=>typeof env.ANTHROPIC_API_KEY==='string'&&env.ANTHROPIC_API_KEY.trim().length>0;
+
+// One request; returns the text blocks joined. Throws {code:'AI_UNAVAILABLE'|'AI_FAILED'|'AI_REFUSED'}.
+export async function claudeText({model,system,messages,maxTokens=2048,effort,format,fallback=false,timeout=30000},env=process.env){
+ if(!aiAvailable(env))throw fail('AI hazırda əlçatan deyil.','AI_UNAVAILABLE');
+ const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),timeout);
+ const body={model,max_tokens:maxTokens,messages,...(system?{system}:{})};
+ if(effort||format)body.output_config={...(effort?{effort}:{}),...(format?{format}:{})};
+ const headers={'x-api-key':env.ANTHROPIC_API_KEY.trim(),'anthropic-version':'2023-06-01','content-type':'application/json'};
+ // Sonnet 5.5: server-side fallback on a safety refusal.
+ if(fallback){headers['anthropic-beta']='server-side-fallback-2026-07-01';body.fallbacks='default';}
+ try{
+  const r=await fetchImpl(ANTHROPIC_URL,{method:'POST',headers,body:JSON.stringify(body),signal:ctl.signal});
+  const d=await r.json().catch(()=>null);
+  if(!r.ok)throw fail('AI sorğusu alınmadı.','AI_FAILED',502);
+  if(d?.stop_reason==='refusal')throw fail('AI bu sorğuya cavab vermədi.','AI_REFUSED',502);
+  const text=(Array.isArray(d?.content)?d.content:[]).filter(b=>b?.type==='text').map(b=>b.text).join('').trim();
+  if(!text)throw fail('AI boş cavab verdi.','AI_FAILED',502);
+  return text;
+ }catch(e){if(e.code)throw e;throw fail('AI sorğusu alınmadı.','AI_FAILED',502);}
+ finally{clearTimeout(timer);}
+}
+
+// Simple fixed-window limiter in memory: n requests per window per key.
+export function rateLimiter(n,windowMs,now=()=>Date.now()){
+ const hits=new Map();
+ return key=>{const t=now(),list=(hits.get(key)||[]).filter(x=>t-x<windowMs);if(list.length>=n){hits.set(key,list);return false;}list.push(t);hits.set(key,list);if(hits.size>5000)hits.delete(hits.keys().next().value);return true;};
+}
