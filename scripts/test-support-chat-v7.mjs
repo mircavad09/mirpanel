@@ -67,9 +67,9 @@ try{
  const ans=await supportAssist(pool,'staff',{threadId:f.ids.a,question:'Nə cavab verim?',image:{mime:'image/png',base64:PNG}},{rateKey:'k1'});
  ok(ans.sent===false&&ans.reply==='Salam! Necə kömək edə bilərik?'&&ans.reason,'answer returned, sent:false');
  ok(await count()===before,'no message written to the customer');
- ok(body.model==='claude-haiku-5-5'&&body.system===ASSIST_SYSTEM&&body.max_tokens===800&&!body.fallbacks&&!seenHeaders['anthropic-beta'],'haiku, short prompt, 800 tokens, no fallback');
+ ok(body.model==='claude-sonnet-5-5'&&body.system===ASSIST_SYSTEM&&ASSIST_SYSTEM.includes('ən çox 3 qısa cümlə')&&body.max_tokens===400&&body.thinking?.type==='between_tools','sonnet, short prompt, 400 tokens');
  const content=body.messages[0].content;ok(content.filter(b=>b.type==='image').length===1&&content.at(-1).text.includes('Sınaq mesajı a'),'staff image only; chat images not sent by default');
- ok(usage.length&&usage.every(l=>/^AI_USAGE \{"model":"claude-haiku-5-5","input_tokens":\d+,"output_tokens":\d+\}$/.test(l)),'log: AI_USAGE only '+usage.at(-1));
+ ok(usage.length&&usage.every(l=>/^AI_USAGE \{"model":"claude-sonnet-5-5","input_tokens":\d+,"output_tokens":\d+\}$/.test(l)),'log: AI_USAGE only '+usage.at(-1));
  await supportAssist(pool,'staff',{threadId:f.ids.a,question:'x',chatImage:{mime:'image/png',base64:PNG}},{rateKey:'k1b'});ok(body.messages[0].content.filter(b=>b.type==='image').length===1,'checkbox: exactly one chat image');
  for(let i=0;i<20;i++)await pool.query("insert into mirpanel_community.support_messages(id,thread_id,client_id,sender,body) values($1,$2,$3,'customer',$4)",[f.id(),f.ids.a,f.id(),'Limit '+i+' '+'y'.repeat(700)]);
  await supportAssist(pool,'staff',{threadId:f.ids.a,question:'x'},{rateKey:'k1c'});const conv=body.messages[0].content.at(-1).text.match(/<conversation>\n([\s\S]*)\n<\/conversation>/)[1].split('\n');

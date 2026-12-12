@@ -51,7 +51,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
   const form=el('form',null,'ps-assist-form'),q=el('textarea'),file=el('input'),pick=el('label',null,'ps-assist-file'),go=el('button','Soruş','ps-primary'),state=el('p','','ps-assist-state'),out=el('div',null,'ps-assist-out');
   q.maxLength=2000;q.rows=3;q.placeholder='Sualınızı yazın (məs.: müştəriyə necə cavab verim?)';q.setAttribute('aria-label','AI-a sual');
   file.type='file';file.accept='image/png,image/jpeg';pick.append('📎 Şəkil əlavə et',file);go.type='submit';state.setAttribute('role','status');
-  const withChat=el('input'),withLabel=el('label',null,'ps-assist-file');withChat.type='checkbox';withChat.checked=false;withLabel.append(withChat,' Söhbətdəki şəkilləri də göndər');
+  const withChat=el('input'),withLabel=el('label',null,'ps-assist-file');withChat.type='checkbox';withChat.checked=false;withLabel.append(withChat,' Söhbətdəki şəkli də göndər');
   form.append(q,pick,withLabel,go);
   form.onsubmit=async e=>{e.preventDefault();if(go.disabled)return;go.disabled=true;out.replaceChildren();state.textContent='AI düşünür…';
    try{const f=file.files?.[0];let image=null;if(f){if(!['image/png','image/jpeg'].includes(f.type))throw Error('Yalnız JPG və ya PNG şəkil.');if(f.size>3*1024*1024)throw Error('Şəkil ən çox 3 MB ola bilər.');image=await shrink(f);}

@@ -178,7 +178,7 @@ export async function supportListAvatar(pool,id){
 }
 // AI helper for staff ("✨ AI köməkçi"). Server-side only (claude-sonnet-5-5). It never writes to the
 // conversation: the answer goes back to the staff member, who may put it into the composer.
-export const ASSIST_SYSTEM='MirPanel dəstək köməkçisi. Qısa səbəb + müştərinin dilində nəzakətli qısa cavab. Pul qaytarma, endirim, əvəzləmə, kredit vəd etmə. Bilmirsənsə de, uydurma.';
+export const ASSIST_SYSTEM='Sən MirPanel dəstək köməkçisisən. Cavabı 2 hissədə ver:\nSəbəb: 1-2 cümlə, işçi üçün.\nMüştəriyə cavab: ən çox 3 qısa cümlə, nəzakətli, konkret, müştərinin yazdığı dildə; lazım olsa addımlar 1-2-3 şəklində.\nUzun izah, təkrar və ümumi sözlər YAZMA. Pul qaytarma, endirim, əvəzləmə və ya kredit vəd ETMƏ. Bilmirsənsə, qısa de, uydurma.';
 const ASSIST_IMAGES=new Set(['image/jpeg','image/png']);
 async function assistContext(c,t){
  const rows=(await c.query(`select m.sender,m.body,m.created_at,f.id file_id,f.mime from ${S}support_messages m left join ${S}support_files f on f.id=m.attachment_id and f.thread_id=m.thread_id where m.thread_id=$1 and m.sender in('customer','staff','bot') order by m.seq desc limit 15`,[t.id])).rows.reverse();
@@ -188,8 +188,8 @@ export async function askAssistant({messages,images=[],question,image}){
  const lines=messages.map(m=>(m.sender==='customer'?'Müştəri':m.sender==='staff'?'Əməkdaş':'Bot')+': '+(m.body||'')+(m.image?' [şəkil]':'')).join('\n');
  const content=[...images.map(x=>({type:'image',source:{type:'base64',media_type:x.mime,data:x.base64}})),
   ...(image?[{type:'image',source:{type:'base64',media_type:image.mime,data:image.base64}}]:[]),
-  {type:'text',text:'Yazışma (son 15 mesaj, köhnədən yeniyə'+(images.length?'; birinci şəkil yazışmanın son şəklidir':'')+(image?'; sonuncu şəkil əməkdaşın əlavə etdiyidir':'')+'):\n<conversation>\n'+lines+'\n</conversation>\n\nƏməkdaşın sualı: '+(question||'Bu yazışmaya necə cavab verim?')+'\n\nCavabı JSON kimi ver: reason — qısa səbəb izahı (əməkdaş üçün, Azərbaycan dilində), reply — müştəriyə göndəriləcək cavab.'}];
- const raw=await claudeText({model:ASSIST_MODEL,system:ASSIST_SYSTEM,maxTokens:800,effort:'low',timeout:60000,
+  {type:'text',text:'Yazışma (son 15 mesaj, köhnədən yeniyə'+(images.length?'; birinci şəkil yazışmanın son şəklidir':'')+(image?'; sonuncu şəkil əməkdaşın əlavə etdiyidir':'')+'):\n<conversation>\n'+lines+'\n</conversation>\n\nƏməkdaşın sualı: '+(question||'Bu yazışmaya necə cavab verim?')+'\n\nCavabı JSON kimi ver: reason — Səbəb (1-2 cümlə, əməkdaş üçün, Azərbaycan dilində), reply — Müştəriyə cavab (ən çox 3 qısa cümlə).'}];
+ const raw=await claudeText({model:ASSIST_MODEL,system:ASSIST_SYSTEM,maxTokens:400,effort:'low',thinking:{type:'between_tools'},timeout:60000,
   format:{type:'json_schema',schema:{type:'object',properties:{reason:{type:'string'},reply:{type:'string'}},required:['reason','reply'],additionalProperties:false}},
   messages:[{role:'user',content}]});
  try{const d=JSON.parse(raw);return {reason:String(d.reason||'').trim(),reply:String(d.reply||'').trim()};}catch{return {reason:'',reply:raw};}
