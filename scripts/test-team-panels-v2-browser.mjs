@@ -112,7 +112,7 @@ try{
  await s.ctx.close();
  const s2=await open({width:375,height:812});await teamLogin(s2.page,'qa.staff','Synthetic-staff-1');
  ok((await s2.page.locator('.nav .navBtn').evaluateAll(l=>l.map(x=>x.textContent.trim()))).includes('Orders'),'(5) next sign-in opens in EN');
- await s2.page.locator('.teamLangSwitch [data-lang=az]').click();await s2.page.waitForLoadState('load');await s2.page.locator('.nav .navBtn').first().waitFor({state:'attached',timeout:20000});await s2.page.waitForTimeout(800);
+ await s2.page.locator('.mv2Gear').waitFor({timeout:10000});await s2.page.locator('.mv2Gear').click();await s2.page.locator('.teamLangSwitch [data-lang=az]').click();await s2.page.waitForLoadState('load');await s2.page.locator('.nav .navBtn').first().waitFor({state:'attached',timeout:20000});await s2.page.waitForTimeout(800);
  await s2.page.screenshot({path:shot('staff-az-375')});await s2.page.setViewportSize({width:1366,height:860});await s2.page.waitForTimeout(500);await s2.page.screenshot({path:shot('staff-az-desktop')});
  await s2.ctx.close();
 
@@ -142,19 +142,35 @@ try{
  // (8) Problem bildir.
  await card.locator('[data-team-problem]').waitFor({timeout:10000});await card.locator('[data-team-problem]').click();
  await a.page.locator('.teamProblemForm select').selectOption('password');await a.page.screenshot({path:shot('seller-problem-az')});
- await a.page.locator('.teamProblemForm [type=submit]').click();await a.page.waitForTimeout(1500);
+ await a.page.locator('.teamProblemForm [type=submit]').click();
+ // (10) success toast, main status "Məlumat gözlənilir", Təhvil et locked.
+ await a.page.locator('.teamToast.is-ok').waitFor({timeout:10000});ok((await a.page.locator('.teamToast.is-ok').first().textContent()).includes('Müştəriyə bildiriş göndərildi'),'(10) green toast "Müştəriyə bildiriş göndərildi"');
+ await a.page.waitForTimeout(800);
+ ok((await card.locator('.paymentOrderCardMeta .statusPill').textContent()).trim()==='Məlumat gözlənilir','(10) main status "Məlumat gözlənilir"');
+ ok(await card.locator('[data-order-delivery]').first().isDisabled(),'(10) Təhvil et disabled while waiting');
  await card.locator('.teamInfoBadge').waitFor({timeout:10000});ok((await card.locator('.teamInfoBadge').textContent()).includes('Məlumat gözlənilir'),'(8) status "Məlumat gözlənilir" on the card');
  const walletAfter=(await pool.query("select coalesce((select cents from mirpanel_community.wallet_accounts where user_id='a'),0)::text c")).rows[0].c;
  const statusAfter=(await pool.query('select status from public.payment_orders where id=$1',[order])).rows[0].status;
  ok(walletAfter===walletBefore&&statusAfter===statusBefore,'(8) no money / order status change: '+walletBefore+'→'+walletAfter+' '+statusBefore+'→'+statusAfter);
  const notice=(await pool.query("select m.body from mirpanel_community.support_messages m join mirpanel_community.support_threads t on t.id=m.thread_id where t.user_id='a' and m.sender='bot' order by m.seq desc limit 1")).rows[0]?.body||'';
- ok(notice.includes('Şifrəniz yanlışdır')&&notice.includes('sifarislerim'),'(8) customer live-support notice with order link');
+ ok(notice.includes('şifrəsi yanlışdır')&&notice.includes('sifarislerim?order='),'(8) customer live-support notice with order link');
+ // (11) four steps + Spotify reset link (owner default for "spotify" titles) + "Sifarişlərimə keç".
+ const steps=['1) ','2) ','3) ','4) '].every(x=>notice.includes(x));
+ await pool.query("update public.payment_orders set product_title='Spotify Premium (sintetik)' where id=$1",[order]);
+ const req2=await (await fetch(base+'/api/payments/my-orders/info-requests',{headers:{Cookie:(globalThis.__cookie||'')}})).json().catch(()=>({}));void req2;
+ ok(steps&&notice.includes('Sifarişlərimə keç →')&&notice.includes('Sifarişiniz ləğv olunmayıb'),'(11) notice has 4 steps + order button: '+notice.slice(0,120));
+ const resetUrl=(await pool.query("select url from mirpanel_community.product_reset_links where product_match='spotify'")).rows[0]?.url;ok(resetUrl==='https://www.spotify.com/password-reset/','(11) Spotify reset link seeded');
+ // (12) repeat report: no second notice.
+ const noticeCount=async()=>(await pool.query("select count(*)::int n from mirpanel_community.support_messages m join mirpanel_community.support_threads t on t.id=m.thread_id where t.user_id='a' and m.sender='bot'")).rows[0].n;
+ const before12=await noticeCount();const again=await post(a.page,'/api/team/orders/'+order+'/problem',{reason:'password'});const againBody=await again.json();
+ ok(again.status()===200&&againBody.duplicate===true&&await noticeCount()===before12,'(12) repeat click creates no second notice');
+ const bell=(await pool.query("select count(*)::int n from mirpanel_community.order_info_requests where order_id=$1 and status='waiting_customer'",[order])).rows[0].n;ok(bell===1,'(12) one open request');
  // Customer sends the new password through the public endpoint (signed synthetic session).
  const token=crypto.randomBytes(16).toString('hex');await pool.query('insert into session(id,"userId",token,"expiresAt","createdAt","updatedAt") values($1,$2,$3,clock_timestamp()+interval \'1 day\',clock_timestamp(),clock_timestamp())',[crypto.randomUUID(),'a',token]);
  const cookie='mirpanel_owner.session_token='+encodeURIComponent(token+'.'+crypto.createHmac('sha256',h.authSecret).update(token).digest('base64'));
  const guest=await fetch(base+'/api/payments/my-orders/info-requests');ok(guest.status===401,'(8) customer endpoint needs a session');
  const reqs=await (await fetch(base+'/api/payments/my-orders/info-requests',{headers:{Cookie:cookie}})).json();
- const open1=(reqs.requests||[]).find(r=>r.orderId===order);ok(open1&&open1.statusLabel==='Məlumat gözlənilir'&&open1.fields.includes('password'),'(8) customer sees the request: '+JSON.stringify(reqs).slice(0,200));
+ const open1=(reqs.requests||[]).find(r=>r.orderId===order);ok(open1&&open1.statusLabel==='Məlumat gözlənilir'&&open1.fields.includes('password')&&open1.message.includes('https://www.spotify.com/password-reset/'),'(8) customer sees the request: '+JSON.stringify(reqs).slice(0,200));
  const newPass='Synthetic-New-'+crypto.randomBytes(3).toString('hex');
  const upd=await fetch(base+'/api/payments/my-orders/'+order+'/info-request',{method:'POST',headers:{Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify({password:newPass})});
  ok(upd.status===200&&(await upd.json()).statusLabel==='Təsdiq gözlənilir','(8) customer update -> "Təsdiq gözlənilir"');
@@ -164,6 +180,9 @@ try{
  await a.page.reload();await a.page.locator('.nav .navBtn').first().waitFor({state:'attached',timeout:20000});await a.page.locator('.nav .navBtn',{hasText:'Sifarişlər'}).click();
  await card.waitFor({timeout:20000});await card.locator('.teamInfoBadge.isUpdated').waitFor({timeout:10000});
  ok((await card.locator('.teamInfoBadge').textContent()).includes('Müştəri məlumatı yenilədi'),'(8) "Müştəri məlumatı yenilədi" badge in seller queue');
+ await a.page.waitForTimeout(600);ok((await card.locator('.paymentOrderCardMeta .statusPill').textContent()).trim()==='Təsdiq gözlənilir','(13) status "Təsdiq gözlənilir"');
+ ok(!(await card.locator('[data-order-delivery]').first().isDisabled()),'(13) Təhvil et enabled again');
+ const w14=(await pool.query("select coalesce((select cents from mirpanel_community.wallet_accounts where user_id='a'),0)::text c")).rows[0].c;ok(w14===walletBefore,'(14) wallet unchanged after customer update');
  await expand(card);await a.page.waitForTimeout(400);
  await card.locator('[data-order-delivery]').click();const pass=a.page.locator('dialog[open] [name=password]');await pass.waitFor({timeout:15000});
  await a.page.waitForFunction(v=>document.querySelector('dialog[open] [name=password]')?.value===v,newPass,{timeout:8000}).catch(()=>{});

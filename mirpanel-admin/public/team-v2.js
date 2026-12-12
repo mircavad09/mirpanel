@@ -6,7 +6,7 @@
  if(window.MirpanelTeamV2)return;
  const team=window.MirpanelTeam||null,i18n=window.MirpanelTeamI18n;
  const lang=()=>team&&i18n?i18n.lang():'az';
- const AZ={'problem.open':'Problem bildir','problem.title':'Problem bildir','problem.hint':'Sifariş ləğv olunmur və pul qaytarılmır. Müştəriyə bildiriş gedir, status “Məlumat gözlənilir” olur.','problem.reason':'Səbəb','problem.note':'Qeyd','problem.submit':'Bildir','problem.sent':'Müştəriyə bildirildi. Status: Məlumat gözlənilir.','common.cancel':'Ləğv et','common.close':'Bağla','common.error':'Əməliyyat alınmadı.','status.updatedBadge':'Müştəri məlumatı yenilədi','support.templates':'Hazır mesajlar'};
+ const AZ={'problem.open':'Problem bildir','problem.title':'Problem bildir','problem.hint':'Sifariş ləğv olunmur və pul qaytarılmır. Müştəriyə bildiriş gedir, status “Məlumat gözlənilir” olur.','problem.reason':'Səbəb','problem.note':'Qeyd','problem.submit':'Bildir','problem.sent':'Müştəriyə bildiriş göndərildi','problem.sending':'Göndərilir…','problem.duplicate':'Bildiriş artıq göndərilib — müştərinin cavabı gözlənilir.','problem.noCustomer':'Status dəyişdi, amma sifariş müştəri hesabına bağlı deyil — bildiriş getmədi.','problem.customerUpdated':'Müştəri məlumatı yenilədi','problem.deliveryLocked':'Müştəri cavab verənə qədər təhvil bağlıdır.','common.cancel':'Ləğv et','common.close':'Bağla','common.error':'Əməliyyat alınmadı.','status.updatedBadge':'Müştəri məlumatı yenilədi','support.templates':'Hazır mesajlar'};
  const t=k=>team&&i18n?i18n.t(k):(AZ[k]||k);
  const el=(tag,attrs={},...kids)=>{const e=document.createElement(tag);for(const [k,v] of Object.entries(attrs)){if(k==='on')for(const [ev,fn] of Object.entries(v))e.addEventListener(ev,fn);else if(v===true)e.setAttribute(k,'');else if(v!=null&&v!==false)e.setAttribute(k,v);}for(const k of kids.flat())e.append(k?.nodeType?k:String(k??''));return e;};
  let csrfCache=team?.csrfToken||'';
@@ -18,7 +18,7 @@
   if(r.status===403&&method!=='GET'&&!retried)return api(path,{method,body,raw},true);
   const d=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error(d.error||t('common.error')),{status:r.status});return d;
  }
- const toast=msg=>{const n=el('div',{class:'teamToast',role:'status'},msg);document.body.append(n);setTimeout(()=>n.remove(),3500);};
+ const toast=(msg,kind='')=>{const n=el('div',{class:'teamToast'+(kind?' is-'+kind:''),role:kind==='error'?'alert':'status'},msg);document.body.append(n);setTimeout(()=>n.remove(),kind==='error'?6000:4000);};
  const dialog=(title,...body)=>{const d=el('dialog',{class:'teamDialog'});d.append(el('h2',{},title),...body);document.body.append(d);d.addEventListener('close',()=>d.remove());d.showModal();return d;};
 
  // Profile settings (team members only).
@@ -44,7 +44,10 @@
  async function refreshStates(){
   const ids=[...new Set(cards().map(c=>c.dataset.paymentOrderId).filter(Boolean))].slice(0,60),key=ids.join(',');
   if(!ids.length||key===loadingIds)return paintCards();loadingIds=key;
-  try{const d=await api('/api/team/info-requests?ids='+encodeURIComponent(key));states=d.requests||{};reasons=d.reasons||{};}catch{}
+  try{const d=await api('/api/team/info-requests?ids='+encodeURIComponent(key));const next=d.requests||{};
+   // Panel notice when a customer sent new details since the last check.
+   for(const [id,x] of Object.entries(next))if(x.customerUpdated&&states[id]&&!states[id].customerUpdated)toast(t('problem.customerUpdated')+' · №'+(document.querySelector('[data-payment-order-id="'+CSS.escape(id)+'"] .paymentOrderCardNumber')?.textContent?.replace(/\D+/g,'')||''),'ok');
+   states=next;reasons=d.reasons||{};}catch{}
   paintCards();
  }
  function paintCards(){
@@ -55,6 +58,11 @@
     if(!badge){badge=el('p',{class:'teamInfoBadge','data-team-no-translate':''});(card.querySelector('.paymentOrderCardDetails')||card).prepend(badge);}
     badge.textContent=label;badge.classList.toggle('isUpdated',!!s.customerUpdated);}
    else badge?.remove();
+   // Main status pill shows the info-request state; Təhvil et stays locked until the customer answers.
+   const pill=card.querySelector('.paymentOrderCardMeta .statusPill');
+   if(pill){if(s){if(pill.dataset.teamOrig==null)pill.dataset.teamOrig=pill.textContent;const want=s.statusLabel?.[lang()]||s.statusLabel?.az||'';if(pill.textContent!==want)pill.textContent=want;pill.classList.toggle('status-info-waiting',!s.customerUpdated);pill.classList.toggle('status-info-updated',!!s.customerUpdated);}
+    else if(pill.dataset.teamOrig!=null){pill.textContent=pill.dataset.teamOrig;delete pill.dataset.teamOrig;pill.classList.remove('status-info-waiting','status-info-updated');}}
+   for(const d of card.querySelectorAll('[data-order-delivery]')){const lock=!!s&&!s.customerUpdated;if(d.disabled!==lock){d.disabled=lock;}if(lock)d.title=t('problem.deliveryLocked');else if(d.title===t('problem.deliveryLocked'))d.removeAttribute('title');}
    // Problem bildir next to "Təhvil et" (pending orders only).
    if(actions&&card.querySelector('[data-order-delivery]')&&!actions.querySelector('[data-team-problem]')){
     const b=el('button',{class:'btn teamProblemButton',type:'button','data-team-problem':''},t('problem.open'));b.onclick=()=>openProblem(id,card);actions.prepend(b);
@@ -68,7 +76,12 @@
   const send=el('button',{class:'btn primary',type:'submit'},t('problem.submit')),cancel=el('button',{class:'btn',type:'button'},t('common.cancel'));
   const form=el('form',{class:'teamProblemForm'},el('p',{class:'muted'},t('problem.hint')),el('label',{},t('problem.reason'),select),noteLabel,error,el('div',{class:'teamDialogActions'},cancel,send));
   const d=dialog(t('problem.title'),form);cancel.onclick=()=>d.close();
-  form.onsubmit=async e=>{e.preventDefault();send.disabled=true;error.textContent='';try{await api('/api/team/orders/'+id+'/problem',{method:'POST',body:{reason:select.value,note:note.value}});d.close();toast(t('problem.sent'));loadingIds='';await refreshStates();}catch(err){error.textContent=err.message;}finally{send.disabled=false;}};
+  let sending=false;
+  form.onsubmit=async e=>{e.preventDefault();if(sending)return;sending=true;send.disabled=true;cancel.disabled=true;const label=send.textContent;send.textContent=t('problem.sending');error.textContent='';
+   try{const r=await api('/api/team/orders/'+id+'/problem',{method:'POST',body:{reason:select.value,note:note.value}});d.close();
+    toast(r.duplicate?t('problem.duplicate'):r.customerLinked===false?t('problem.noCustomer'):t('problem.sent'),r.customerLinked===false?'error':'ok');
+    states[id]={...(states[id]||{}),status:'waiting_customer',statusLabel:r.statusLabel,customerUpdated:false,reasonLabel:reasons[r.reason]||states[id]?.reasonLabel};paintCards();loadingIds='';await refreshStates();}
+   catch(err){error.textContent=err.message;toast(err.message,'error');}finally{sending=false;send.disabled=false;cancel.disabled=false;send.textContent=label;}};
  }
 
  // Təhvil dialog: the customer's updated e-mail / password replace the old values (after the preview fills them).
@@ -98,6 +111,8 @@
 
  let queued=false;
  const tick=()=>{queued=false;refreshStates();watchDelivery();void paintTemplates();};
+ // Re-check open requests so a customer's new details reach the panel without a reload.
+ setInterval(()=>{if(document.visibilityState==='visible'&&cards().length){loadingIds='';refreshStates();}},30000);
  new MutationObserver(()=>{if(!queued){queued=true;setTimeout(tick,150);}}).observe(document.documentElement,{childList:true,subtree:true});
  window.MirpanelTeamV2={openSettings,refreshStates};
 })();

@@ -6,7 +6,7 @@ function paint(){
  for(const n of document.querySelectorAll('[data-i18n]'))n.textContent=t(n.dataset.i18n);
  for(const b of document.querySelectorAll('.teamLangSwitch [data-lang]'))b.setAttribute('aria-pressed',String(b.dataset.lang===lang));
 }
-for(const b of document.querySelectorAll('.teamLangSwitch [data-lang]'))b.addEventListener('click',()=>{i18n?.remember(b.dataset.lang);paint();});
+for(const b of document.querySelectorAll('.teamLangSwitch [data-lang]'))b.addEventListener('click',()=>{i18n?.remember(b.dataset.lang);window.__teamLangPicked=b.dataset.lang;paint();});
 paint();
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 // A sleeping or restarting server (503 / 502 / 504 / network error) gets up to 5 retries, 2 s apart.
@@ -22,7 +22,7 @@ form.addEventListener('submit',async e=>{
  e.preventDefault();if(button.disabled)return;errorBox.textContent='';button.disabled=true;button.textContent=t('login.checking');
  try{
   // Login names are not case-sensitive: "Semaye" signs in as "semaye".
-  const r=await post(JSON.stringify({login:document.getElementById('username').value.trim().toLowerCase(),password:document.getElementById('password').value}));
+  const r=await post(JSON.stringify({login:document.getElementById('username').value.trim().toLowerCase(),password:document.getElementById('password').value,lang:window.__teamLangPicked||undefined}));
   const d=await r.json().catch(()=>({}));
   if(!r.ok)throw Error(d.error||t('login.failed'));
   location.replace('/team');

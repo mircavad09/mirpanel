@@ -37,6 +37,8 @@
  document.documentElement.dataset.teamRole=team.role;
  const lang=()=>i18n?.lang()||'az',t=k=>i18n?.t(k)||k;
  document.documentElement.lang=lang();
+ // EN: the page stays hidden until the first translation sweep (no AZ→EN flash). Safety timeout 2 s.
+ if(lang()==='en'){document.documentElement.classList.add('teamI18nPending');const st=document.createElement('style');st.textContent='html.teamI18nPending body{visibility:hidden}';document.head.append(st);setTimeout(()=>document.documentElement.classList.remove('teamI18nPending'),2000);}
  const roleLabel=()=>t('role.'+team.role);
  const who=()=>team.profile?.displayName||team.login;
  // "Komanda paneli · İşçi" / "Komanda paneli · Satıcı": clearly not the owner panel.
@@ -57,11 +59,11 @@
   const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT);let n;while((n=walker.nextNode())){if(n.nodeType===3)translateNode(n);else for(const a of ATTRS){const v=n.getAttribute(a);if(v){const next=i18n.phrase(v,'en');if(next!==v)n.setAttribute(a,next);}}}
  };
  let pending=false;
- const sweep=()=>{pending=false;decorate();addControls();translateNode(document.body);};
+ const sweep=()=>{pending=false;decorate();addControls();translateNode(document.body);if(document.readyState!=='loading')requestAnimationFrame(()=>document.documentElement.classList.remove('teamI18nPending'));};
  const schedule=()=>{if(!pending){pending=true;requestAnimationFrame(sweep);}};
  // Header: AZ / EN switch (saved on the account, used at the next sign-in) and Tənzimləmələr.
  function addControls(){
-  const host=document.querySelector('.topbar')||document.querySelector('header');if(!host||host.querySelector('.teamControls'))return;
+  const host=document.querySelector('.topbar')||document.querySelector('header');if(!host||document.querySelector('.teamControls'))return;
   const box=document.createElement('div');box.className='teamControls';box.dataset.teamNoTranslate='';
   const sw=document.createElement('div');sw.className='teamLangSwitch';sw.setAttribute('role','group');sw.setAttribute('aria-label',t('lang.label'));
   for(const code of ['az','en']){const b=document.createElement('button');b.type='button';b.textContent=code.toUpperCase();b.dataset.lang=code;b.setAttribute('aria-pressed',String(lang()===code));b.onclick=()=>setLang(code);sw.append(b);}
@@ -71,8 +73,11 @@
  async function setLang(code){
   if(code===lang())return;i18n?.remember(code);
   const save=token=>nativeFetch('/api/team/lang',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':token||''},body:JSON.stringify({lang:code})});
-  try{let r=await save(team.csrfToken);if(r.status===403){const me=await nativeFetch('/api/team/me',{credentials:'same-origin',cache:'no-store'}).then(x=>x.json());team.csrfToken=me.csrfToken;await save(me.csrfToken);}}catch{}
-  location.reload();
+  // Saved on the account first, so the next sign-in opens in the same language.
+  let saved=false;
+  try{let r=await save(team.csrfToken);if(r.status===403){const me=await nativeFetch('/api/team/me',{credentials:'same-origin',cache:'no-store'}).then(x=>x.json());team.csrfToken=me.csrfToken;r=await save(me.csrfToken);}saved=r.ok;}catch{}
+  if(!saved){const n=document.createElement('div');n.className='teamToast is-error';n.setAttribute('role','alert');n.textContent=code==='en'?'Language was not saved on the account. Try again.':'Dil hesabda saxlanılmadı. Yenidən cəhd edin.';document.body.append(n);setTimeout(()=>n.remove(),5000);i18n?.remember(lang());return;}
+  team.lang=code;location.reload();
  }
  // First panel visit: keep the language picked on the sign-in page on the account.
  if(!team.lang&&i18n){const picked=i18n.lang();nativeFetch('/api/team/lang',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':team.csrfToken||''},body:JSON.stringify({lang:picked})}).catch(()=>{});}

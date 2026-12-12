@@ -69,20 +69,23 @@ export function createTeamHttp({serve=()=>false,store,v2=null,supportNotice=asyn
   // Team pages and /api/team/*. Returns true when handled.
   async handle(req,res,pathname){
    // Code only (no data): the owner admin shell also loads team-v2 (Problem bildir, info-request badges, templates).
-   if(['/team-shell.js','/team-login.js','/team-admin.js','/team-admin-link.js','/team-i18n.js','/team-v2.js','/team-v2.css'].includes(pathname)&&req.method==='GET')return serve(res,pathname.slice(1)),true;
+   if(['/team-shell.js','/team-login.js','/team-admin.js','/team-admin-link.js','/team-i18n.js','/team-v2.js','/team-v2.css','/admin-mobile-v2.js','/admin-mobile-v2.css'].includes(pathname)&&req.method==='GET')return serve(res,pathname.slice(1)),true;
    // Admin shell code files (no data) for a valid team session; the owner path is untouched.
    if(req.method==='GET'&&!req.adminSession&&SHELL_ASSETS.has(pathname)){const s=await session(req);if(s&&!s.invalid)return serve(res,pathname.slice(1)),true;}
    if(pathname==='/admin/komanda'&&req.method==='GET'){if(!await isOwnerSession(req)){res.writeHead(302,{Location:'/','Cache-Control':'no-store'});res.end();return true;}return serve(res,'team-admin.html'),true;}
    if(pathname==='/team/login'&&req.method==='GET')return serve(res,'team-login.html'),true;
    if(pathname==='/team/'&&req.method==='GET'){res.writeHead(302,{Location:'/team','Cache-Control':'no-store'});res.end();return true;}
    // Team members open the owner's admin shell; team-shell.js filters the menu and skips owner-only calls.
-   if(pathname==='/team'&&req.method==='GET'){const s=await session(req);if(!s||s.invalid){res.writeHead(302,{Location:'/team/login','Cache-Control':'no-store'});res.end();return true;}return serve(res,'admin.html','<script src="/api/team/shell.js"></script><script src="/team-i18n.js?v=team-v2-1"></script><script src="/team-shell.js?v=shell-2"></script>'),true;}
+   if(pathname==='/team'&&req.method==='GET'){const s=await session(req);if(!s||s.invalid){res.writeHead(302,{Location:'/team/login','Cache-Control':'no-store'});res.end();return true;}return serve(res,'admin.html','<script src="/api/team/shell.js"></script><script src="/team-i18n.js?v=team-v2-2"></script><script src="/team-shell.js?v=shell-3"></script>'),true;}
    if(pathname==='/api/team/shell.js'&&req.method==='GET'){const s=await session(req);res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});let profile=null;if(s&&!s.invalid&&v2)profile=await v2.profile(s).catch(()=>null);return res.end(s&&!s.invalid?'window.MirpanelTeam='+JSON.stringify({id:s.id,login:s.login,role:s.role,views:VIEWS[s.role],routes:CLIENT_ROUTES[s.role],lang:profile?.lang||null,profile,csrfToken:s.csrfToken}).replace(/</g,'\\u003c')+';':'window.MirpanelTeam=null;'),true;}
    if(pathname==='/api/team/login'&&req.method==='POST'){
     if(!sameOrigin(req))return json(res,403,{error:'Sorğunun mənbəyi etibarlı deyil.'}),true;
     await rate(req);
     const b=await body(req);
-    try{const a=await store.authenticate(b.login,b.password);return json(res,200,{ok:true,role:a.role},{'Set-Cookie':cookie(issue(a),TTL_S)}),true;}
+    try{const a=await store.authenticate(b.login,b.password);
+     // Language picked on the sign-in page is saved on the account before the panel's first render.
+     if(v2&&(b.lang==='az'||b.lang==='en'))await v2.saveLang(a,b.lang).catch(()=>log('TEAM_LANG_SAVE_FAILED'));
+     return json(res,200,{ok:true,role:a.role},{'Set-Cookie':cookie(issue(a),TTL_S)}),true;}
     catch(e){return json(res,e.status||503,{error:e.status?e.message:'Giriş hazırda mümkün deyil.',code:e.code}),true;}
    }
    if(pathname==='/api/team/logout'&&req.method==='POST'){return json(res,200,{ok:true},{'Set-Cookie':cookie('',0)}),true;}
@@ -91,7 +94,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,supportNotice=asyn
     return json(res,200,{login:s.login,role:s.role,products:s.products,views:VIEWS[s.role],csrfToken:s.csrfToken}),true;
    }
    // v2: profile, language, avatar, reply templates, quick questions, order info requests ("Problem bildir").
-   if(v2&&(pathname.startsWith('/api/team/profile')||pathname.startsWith('/api/team/avatar')||pathname==='/api/team/lang'||pathname.startsWith('/api/team/templates')||pathname.startsWith('/api/team/quick-questions')||pathname.startsWith('/api/team/info-requests')||/^\/api\/team\/orders\/[^/]+\/problem$/.test(pathname))){
+   if(v2&&(pathname.startsWith('/api/team/profile')||pathname.startsWith('/api/team/avatar')||pathname==='/api/team/lang'||pathname.startsWith('/api/team/templates')||pathname.startsWith('/api/team/quick-questions')||pathname.startsWith('/api/team/info-requests')||pathname.startsWith('/api/team/reset-links')||/^\/api\/team\/orders\/[^/]+\/problem$/.test(pathname))){
     res.setHeader('Cache-Control','private, no-store');
     const s=await session(req),team=s&&!s.invalid?s:null,owner=team?false:await isOwnerSession(req);
     if(!team&&!owner)return json(res,401,{error:'Sessiya bitib. Yenidən daxil ol.',code:'TEAM_SESSION_REQUIRED'}),true;
@@ -112,6 +115,14 @@ export function createTeamHttp({serve=()=>false,store,v2=null,supportNotice=asyn
       if(req.method==='PATCH'&&crud[2])return json(res,200,await v2['save'+kind](actor,crud[2],await body(req))),true;
       if(req.method==='DELETE'&&crud[2])return json(res,200,await v2['remove'+kind](actor,crud[2])),true;
       return json(res,405,{error:'Metod dəstəklənmir.'}),true;}
+     // Owner settings: password-reset link per product.
+     const reset=pathname.match(/^\/api\/team\/reset-links(?:\/([0-9a-f-]{36}))?$/i);
+     if(reset){if(!owner)return json(res,403,{error:'Bu bölmə yalnız sahibə açıqdır.'}),true;
+      if(req.method==='GET'&&!reset[1])return json(res,200,{links:await v2.resetLinks()}),true;
+      if(req.method==='POST'&&!reset[1])return json(res,201,await v2.saveResetLink(actor,null,await body(req))),true;
+      if(req.method==='PATCH'&&reset[1])return json(res,200,await v2.saveResetLink(actor,reset[1],await body(req))),true;
+      if(req.method==='DELETE'&&reset[1])return json(res,200,await v2.removeResetLink(actor,reset[1])),true;
+      return json(res,405,{error:'Metod dəstəklənmir.'}),true;}
      // Seller sees only orders of assigned products.
      const visible=async id=>{let order;try{order=await getOrder(id);}catch{return null;}if(!order)return null;if(team?.role==='seller'&&!orderAllowed(order,team.products))return null;return order;};
      if(pathname==='/api/team/info-requests'&&req.method==='GET'){
@@ -124,9 +135,12 @@ export function createTeamHttp({serve=()=>false,store,v2=null,supportNotice=asyn
       const order=await visible(problem);if(!order)return json(res,team?.role==='seller'?403:404,{error:team?.role==='seller'?'Bu sifariş sizə təyin edilmiş məhsula aid deyil.':'Sifariş tapılmadı.',code:'TEAM_FORBIDDEN'}),true;
       if(['completed','cancelled','canceled','rejected','refunded','expired'].includes(String(order.status)))return json(res,409,{error:'Bu sifariş artıq bağlanıb.'}),true;
       const out=await v2.report(actor,order,await body(req));
-      // Customer notice: live support message with a link to the order (site notification = order card state).
-      let noticed=false;if(out.userId){try{noticed=!!await supportNotice(out.userId,out.notice+'\nSifariş: '+(order.order_code||'')+' — https://mirpanel.com/sifarislerim?order='+encodeURIComponent(order.order_code||order.id));}catch{log('TEAM_NOTICE_FAILED');}}
-      return json(res,200,{ok:true,status:out.status,statusLabel:out.statusLabel,reason:out.reason,customerNotified:noticed}),true;
+      // Customer notice: live support message with the steps and a link to the order. The bell reads the request row.
+      let noticed=false;
+      if(out.duplicate)return json(res,200,{ok:true,duplicate:true,status:out.status,statusLabel:out.statusLabel,reason:out.reason,customerNotified:true}),true;
+      if(out.userId){try{noticed=!!await supportNotice(out.userId,out.notice+'\n\nSifarişlərimə keç → https://mirpanel.com'+out.link);}catch{log('TEAM_NOTICE_FAILED');}}
+      else log('TEAM_NOTICE_NO_CUSTOMER');
+      return json(res,200,{ok:true,status:out.status,statusLabel:out.statusLabel,reason:out.reason,customerNotified:noticed,customerLinked:!!out.userId}),true;
      }
      return json(res,404,{error:'Tapılmadı.'}),true;
     }catch(e){return json(res,e.status||503,{error:e.status?e.message:'Əməliyyat saxlanılmadı.',code:e.code}),true;}

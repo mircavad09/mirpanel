@@ -6,3 +6,4 @@
 .order-info-request-form input,.order-info-request-form textarea{font:inherit;padding:9px 10px;border-radius:10px;border:1px solid #4a4a4a;background:#111;color:#fff}
 .order-info-request-send{justify-self:start;background:#ffd400;color:#111;border:0;border-radius:10px;padding:9px 16px;font-weight:700;cursor:pointer}
 .order-info-request-error{color:#ff8a8a;min-height:0}
+.order-info-request-message{white-space:pre-line;overflow-wrap:anywhere}
