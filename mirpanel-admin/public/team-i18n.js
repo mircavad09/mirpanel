@@ -34,7 +34,7 @@
   'presence.online':['Onlayn','Online'],
   'presence.lastSeen':['Son görülmə','Last seen'],
   'chat.read':['Oxundu','Read'],
-  'tchat.nav':['Komanda çatı','Team chat'],'tchat.title':['Komanda çatı','Team chat'],'tchat.lang':['Mənim dilim','My language'],'tchat.placeholder':['Komandaya yazın…','Write to the team…'],'tchat.send':['Göndər','Send'],'tchat.original':['Orijinalı göstər','Show original'],'tchat.translation':['Tərcüməni göstər','Show translation'],'tchat.failed':['tərcümə alınmadı','translation failed'],'tchat.empty':['Hələ mesaj yoxdur. İlk mesajı siz yazın.','No messages yet. Write the first one.'],'tchat.close':['Bağla','Close'],'tchat.error':['Mesaj göndərilmədi.','Message not sent.'],'tchat.you':['Siz','You'],'reason.noAccess':['Hesaba giriş yoxdur','No access to the account'],
+  'tchat.nav':['Komanda çatı','Team chat'],'tchat.title':['Komanda çatı','Team chat'],'tchat.lang':['Mənim dilim','My language'],'tchat.placeholder':['Komandaya yazın…','Write to the team…'],'tchat.send':['Göndər','Send'],'tchat.today':['Bu gün','Today'],'tchat.yesterday':['Dünən','Yesterday'],'tchat.pick':['Çat dilinizi seçin (sonra yalnız sahib dəyişə bilər)','Choose your chat language (later only the owner can change it)'],'tchat.failed':['tərcümə alınmadı','translation failed'],'tchat.empty':['Hələ mesaj yoxdur. İlk mesajı siz yazın.','No messages yet. Write the first one.'],'tchat.close':['Bağla','Close'],'tchat.error':['Mesaj göndərilmədi.','Message not sent.'],'tchat.you':['Siz','You'],'reason.noAccess':['Hesaba giriş yoxdur','No access to the account'],
   'chat.delivered':['Çatdırıldı','Delivered'],
   'chat.imageOpen':['Şəkli aç','Open image'],
   'chat.imageClose':['Bağla','Close'],

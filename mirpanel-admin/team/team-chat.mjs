@@ -10,7 +10,7 @@ import {claudeText,TRANSLATE_MODEL,rateLimiter} from '../community/anthropic.mjs
 const S='mirpanel_community.';
 const fail=(status,message,code)=>Object.assign(Error(message),{status,...(code?{code}:{})});
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const CHAT_LANGS={az:'Azerbaijani',en:'English',ur:'Urdu',hi:'Hindi',tr:'Turkish',ru:'Russian'};
+export const CHAT_LANGS={az:'Azerbaijani',en:'English',hi:'Hindi',ur:'Urdu'};
 export const CHAT_MAX=2000,CHAT_PAGE=80;
 export const TEAM_CHAT_SCHEMA=`
 create table if not exists ${S}team_chat_messages(
@@ -58,7 +58,8 @@ export function createTeamChat(getPool,{translate=translateText,now=()=>Date.now
   if(!r||r.blocked)throw fail(403,'Hesabınız deaktivdir — komanda çatına yaza bilməzsiniz.','TEAM_CHAT_INACTIVE');
   return key;
  }
- async function langOf(q,key){return (await q.query(`select lang from ${S}team_chat_prefs where account_id=$1`,[key])).rows[0]?.lang||'az';}
+ async function chosenLang(q,key){const v=(await q.query(`select lang from ${S}team_chat_prefs where account_id=$1`,[key])).rows[0]?.lang;return Object.hasOwn(CHAT_LANGS,v||'')?v:null;}
+ async function langOf(q,key){return await chosenLang(q,key)||'az';}
  async function translated(pool,m,lang){
   const id=m.id+':'+lang;if((failedUntil.get(id)||0)>now())return null;
   if(!inflight.has(id))inflight.set(id,(async()=>{
@@ -94,7 +95,7 @@ export function createTeamChat(getPool,{translate=translateText,now=()=>Date.now
     return {id:r.id,authorKey:r.author_id,author:r.author_id==='owner'?(r.owner_name||'Sahib'):(r.member_name||'Komanda üzvü'),authorRole:r.author_id==='owner'?'owner':(r.member_role||'staff'),own:r.author_id===me,avatar:(r.author_id==='owner'?r.owner_av:r.member_av)!=null?'/api/team/avatar/'+r.author_id+'?v='+(r.author_id==='owner'?r.owner_av:r.member_av):null,
      createdAt:r.created_at,lang:r.lang,original:r.text,text,translated:isTranslated,translationFailed,translationPending};
    }));
-   return {messages:out,lang,langs:api.langs,canWrite:true};
+   return {messages:out,lang,langChosen:me==='owner'||!!await chosenLang(pool,me),langs:api.langs,canWrite:true};
   },
   async send(actor,b={}){
    const pool=await ready(),me=await member(pool,actor);
@@ -107,9 +108,14 @@ export function createTeamChat(getPool,{translate=translateText,now=()=>Date.now
    return {ok:true,id,lang};
   },
   async read(actor){const pool=await ready(),me=await member(pool,actor);await pool.query(`insert into ${S}team_chat_reads(account_id) values($1) on conflict(account_id) do update set last_read_at=clock_timestamp()`,[me]);return {ok:true,unread:0};},
+  async memberLangs(){const pool=await ready();const out={};for(const r of (await pool.query(`select account_id,lang from ${S}team_chat_prefs`)).rows)if(Object.hasOwn(CHAT_LANGS,r.lang))out[r.account_id]=r.lang;return out;},
+  async setMemberLang(id,lang){const pool=await ready();if(!UUID.test(id||''))throw fail(400,'Üzv seçin.');if(!Object.hasOwn(CHAT_LANGS,lang||''))throw fail(400,'Dil düzgün deyil.');
+   await pool.query(`insert into ${S}team_chat_prefs(account_id,lang) values($1,$2) on conflict(account_id) do update set lang=excluded.lang,updated_at=clock_timestamp()`,[id,lang]);return {ok:true,lang};},
   async unread(actor){const pool=await ready(),me=await member(pool,actor);
    return {unread:(await pool.query(`select count(*)::int n from ${S}team_chat_messages m where room_id='main' and author_id<>$1 and created_at>coalesce((select last_read_at from ${S}team_chat_reads where account_id=$1),'-infinity'::timestamptz)`,[me])).rows[0].n};},
+  // Members choose once; after that only the owner changes it (Komanda → member card).
   async setLang(actor,lang){const pool=await ready(),me=await member(pool,actor);if(!Object.hasOwn(CHAT_LANGS,lang||''))throw fail(400,'Dil düzgün deyil.');
+   if(me!=='owner'&&await chosenLang(pool,me))throw fail(403,'Dil artıq seçilib. Dəyişmək üçün sahibə yazın.','TEAM_CHAT_LANG_LOCKED');
    await pool.query(`insert into ${S}team_chat_prefs(account_id,lang) values($1,$2) on conflict(account_id) do update set lang=excluded.lang,updated_at=clock_timestamp()`,[me,lang]);return {ok:true,lang};}
  };
  return api;

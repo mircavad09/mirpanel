@@ -186,6 +186,8 @@ export function createTeamHttp({serve=()=>false,store,v2=null,supportNotice=asyn
      if(pathname==='/api/team/accounts'&&req.method==='GET')return json(res,200,{accounts:await store.list()}),true;
      if(req.method!=='GET'&&!ownerMutation(req,res))return true;
      if(pathname==='/api/team/accounts'&&req.method==='POST')return json(res,201,await store.create(owner,await body(req))),true;
+     if(pathname==='/api/team/accounts/chat-langs'&&req.method==='GET')return json(res,200,{langs:v2?.chat?await v2.chat.memberLangs():{}}),true;
+     const lm=pathname.match(/^\/api\/team\/accounts\/([0-9a-f-]{36})\/chat-lang$/i);if(lm&&req.method==='POST'){if(!v2?.chat)return json(res,404,{error:'Tapılmadı.'}),true;return json(res,200,await v2.chat.setMemberLang(lm[1].toLowerCase(),(await body(req))?.lang)),true;}
      const id=pathname.slice('/api/team/accounts/'.length);
      if(req.method==='PATCH')return json(res,200,await store.update(owner,id,await body(req))),true;
      if(req.method==='DELETE')return json(res,200,await store.remove(owner,id)),true;

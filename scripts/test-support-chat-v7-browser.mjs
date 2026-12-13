@@ -22,7 +22,7 @@ const server=http.createServer(async(req,res)=>{try{
  if(p.startsWith('/api/admin/community/support/')){const a=p.split('/').pop();if(a==='send')sends.push(body);return json(await supportStaff(f.pool,'owner',a,body,Object.fromEntries(u.searchParams),{adminTimeline:true}));}
  if(p==='/api/team/chat/unread')return json({unread:2});
  if(p==='/api/team/chat/read'||p==='/api/team/chat/lang')return json({ok:true});
- if(p==='/api/team/chat')return json({lang:'en',langs:['az','en','ur','hi','tr','ru'],messages:[
+ if(p==='/api/team/chat')return json({lang:'en',langChosen:true,langs:['az','en','hi','ur'],messages:[
   {id:'c1',author:'Səma',own:false,createdAt:new Date().toISOString(),lang:'az',original:'Salam komanda',text:'Hello team',translated:true,translationFailed:false},
   {id:'c2',author:'Ali',own:false,createdAt:new Date().toISOString(),lang:'ur',original:'سلام',text:'سلام',translated:false,translationFailed:true}]});
  if(p==='/admin.html'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;padding:12px;background:#0b0d0f;color:#eee;font:15px system-ui}.hidden{display:none}</style><div id="adminSidebar"><nav class="nav"><button class="navBtn" data-view="liveSupport">Canlı dəstək</button></nav></div><h1 style="margin:0 0 8px">Admin</h1><section id="liveSupportView"></section><div style="height:700px">Başqa bölmə</div><script type="module" src="/admin-private-support.js"></script><script src="/team-chat.js" defer></script>');}
@@ -72,9 +72,9 @@ try{
    await page.locator('.teamChatNav .teamChatBadge:not([hidden])').waitFor();ok((await page.locator('.teamChatBadge').textContent())==='2','team chat unread badge');
    await page.locator('.teamChatNav').click();await page.locator('.teamChatMsg').first().waitFor();
    ok((await page.locator('.teamChatMsg .teamChatText').first().textContent())==='Hello team','translated text shown');
-   await page.locator('.teamChatToggle').click();ok((await page.locator('.teamChatMsg .teamChatText').first().textContent())==='Salam komanda','Orijinalı göstər');
+   ok(await page.locator('.teamChatToggle').count()===0,'no Orijinalı göstər');
    ok((await page.locator('.teamChatFailed').textContent())==='tərcümə alınmadı','tərcümə alınmadı note');
-   ok((await page.locator('.teamChatLang select option').count())===6,'six chat languages');
+   ok((await page.locator('.teamChatLang select option').count())===4,'four chat languages');
   }
   await ctx.close();
  }

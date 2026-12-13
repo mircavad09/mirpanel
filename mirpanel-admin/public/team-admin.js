@@ -13,7 +13,7 @@ const checked=box=>[...box.querySelectorAll('input:checked')].map(i=>i.value);
 const roleName=r=>r==='staff'?'İşçi':'Satıcı';
 
 async function render(){
- const {accounts}=await api('/api/team/accounts');
+ const {accounts}=await api('/api/team/accounts');const chatLangs=(await api('/api/team/accounts/chat-langs').catch(()=>({langs:{}}))).langs||{};
  const login=h('input',{autocomplete:'off'}),password=h('input',{type:'password',autocomplete:'new-password',minlength:8}),gmail=h('input',{type:'email'}),role=h('select',{},h('option',{value:'staff'},'İşçi'),h('option',{value:'seller'},'Satıcı')),prods=productChecks();
  const prodWrap=h('div',{hidden:true},h('p',{},'Satıcının məhsulları:'),prods);role.addEventListener('change',()=>{prodWrap.hidden=role.value!=='seller';});
  const create=h('form',{class:'panel',on:{submit:guard(async e=>{e.preventDefault();await api('/api/team/accounts','POST',{login:login.value,password:password.value,gmail:gmail.value,role:role.value,products:role.value==='seller'?checked(prods):[]});render();})}},
@@ -23,6 +23,7 @@ async function render(){
   h('td',{},a.login),h('td',{},roleName(a.role)),h('td',{},a.gmail||'—'),h('td',{},a.blocked?'Bloklanıb':'Aktiv'),
   h('td',{},a.role==='seller'?h('div',{},box,h('button',{class:'btn',type:'button',on:{click:guard(async()=>{await api('/api/team/accounts/'+a.id,'PATCH',{products:checked(box)});render();})}},'Məhsulları saxla')):'—'),
   h('td',{},
+   (()=>{const s=h('select',{'aria-label':'Çat dili','data-chat-lang':a.id},h('option',{value:''},'Dil seçilməyib'),...[['az','Azərbaycanca'],['en','English'],['hi','हिन्दी'],['ur','اردو']].map(([v,n])=>h('option',{value:v},n)));s.value=chatLangs[a.id]||'';s.addEventListener('change',guard(async()=>{if(s.value)await api('/api/team/accounts/'+a.id+'/chat-lang','POST',{lang:s.value});}));return s;})(),' ',
    h('button',{class:'btn',type:'button',on:{click:guard(async()=>{const p=prompt('Yeni şifrə (min 8):');if(!p)return;await api('/api/team/accounts/'+a.id,'PATCH',{password:p});alert('Şifrə dəyişdi; köhnə sessiyalar bağlandı.');})}},'Şifrə'),' ',
    h('button',{class:'btn',type:'button',on:{click:guard(async()=>{await api('/api/team/accounts/'+a.id,'PATCH',{blocked:!a.blocked});render();})}},a.blocked?'Blokdan çıxar':'Blokla'),' ',
    h('button',{class:'btn',type:'button',on:{click:guard(async()=>{if(!confirm(a.login+' hesabı silinsin?'))return;await api('/api/team/accounts/'+a.id,'DELETE');render();})}},'Sil')));});

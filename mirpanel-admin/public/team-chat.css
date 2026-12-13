@@ -26,3 +26,16 @@
 .teamChatMsg{position:relative;padding-left:42px!important}.teamChatAvatar{position:absolute;left:0;top:2px;width:32px;height:32px;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#e8eefc;color:#2c3e75;font:600 12px/1 system-ui,sans-serif}.teamChatAvatar img{width:100%;height:100%;object-fit:cover}.teamChatMsg.is-cont .teamChatAvatar{visibility:hidden}.teamChatMsg.is-cont{margin-top:-4px}
 /* Sidebar header photo */
 .sidebarBrand .brandAvatar{flex:none;width:40px;height:40px;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#e8eefc;color:#2c3e75;font-weight:700;font-size:14px}.sidebarBrand .brandAvatar img{width:100%;height:100%;object-fit:cover}
+
+/* WhatsApp-style rows: others left with avatar and name above the bubble, own right; time inside. */
+.teamChatMsg{display:flex!important;align-items:flex-start;gap:8px;padding:0!important;margin:6px 0!important;background:none!important;border:0!important;position:static!important}
+.teamChatMsg.is-cont{margin-top:2px!important}.teamChatMsg .teamChatAvatar{position:static!important;flex:none}
+.teamChatMsg.is-own{justify-content:flex-end}.teamChatCol{max-width:78%;display:flex;flex-direction:column;min-width:0}
+.teamChatName{font-size:12px;font-weight:600;color:#53bdeb;margin:0 0 2px 4px}
+.teamChatBubble{position:relative;background:#202c33;color:#e9edef;border:0;border-radius:10px;padding:6px 52px 6px 10px;box-shadow:0 1px 1px rgba(0,0,0,.04)}
+.teamChatMsg.is-own .teamChatBubble{background:#005c4b}
+.teamChatBubble .teamChatText{margin:0;white-space:pre-wrap;word-break:break-word}
+.teamChatTime{position:absolute;right:8px;bottom:4px;font-size:11px;color:#aebac1}
+.teamChatDay{align-self:center;margin:10px auto 4px;padding:2px 10px;border-radius:8px;background:#1f2c34;color:#aebac1;font-size:12px;text-align:center;width:max-content}
+.teamChatList{display:flex;flex-direction:column}
+.teamChatPick{position:absolute;inset:56px 12px auto;background:#1f2328;color:#eee;border:1px solid #3a3f45;border-radius:12px;padding:14px;box-shadow:0 8px 24px rgba(0,0,0,.15);display:flex;flex-wrap:wrap;gap:8px;z-index:5}.teamChatPick p{flex-basis:100%;margin:0 0 4px;font-weight:600}.teamChatPick button{padding:8px 12px;border:1px solid #3a3f45;border-radius:8px;background:#2a2f35;color:#eee;cursor:pointer}

@@ -30,17 +30,17 @@ try{
  view=await chat.messages(owner);ok(calls===1&&view.messages.find(x=>x.id===sent.id).text.startsWith('[en]'),'second read from cache');
  ok((await pool.query('select count(*)::int n from mirpanel_community.team_chat_translations where message_id=$1 and lang=$2',[sent.id,'en'])).rows[0].n===1,'cache row stored');
  ok(!(await chat.messages(staff)).messages.find(x=>x.id===sent.id).translated&&calls===1,'author language: no translation');
- await chat.setLang(seller,'ru');ok((await chat.messages(seller)).messages.find(x=>x.id===sent.id).text.startsWith('[ru]')&&calls===2,'other language: new cached pair');
+ await chat.setLang(seller,'ur');ok((await chat.messages(seller)).messages.find(x=>x.id===sent.id).text.startsWith('[ur]')&&calls===2,'other language: new cached pair');
  ok((await chat.unread(owner)).unread===1,'unread counter');await chat.read(owner);ok((await chat.unread(owner)).unread===0,'read resets counter');
  await rejects(chat.setLang(owner,'de'),400,'unknown language');
  // (2) no key -> original + translationFailed, chat keeps working (real translate path, key unset).
- const plain=createTeamChat(async()=>pool);await plain.setLang(owner,'tr');
+ const plain=createTeamChat(async()=>pool);await plain.setLang(owner,'hi');
  const v2view=await plain.messages(owner);m=v2view.messages.find(x=>x.id===sent.id);
  ok(m.text===m.original&&m.translationFailed===true&&!m.translated,'no key: original + tərcümə alınmadı');
  ok((await plain.send(owner,{text:'Sahib yazır'})).ok,'no key: sending still works');
  // API error (mocked HTTP 500) -> original.
  process.env.ANTHROPIC_API_KEY='synthetic-test-key';let seen=null;setAnthropicFetch(async(url,o)=>{seen={url,o:{...o,body:JSON.parse(o.body)}};return new Response('{"error":{}}',{status:500});});
- await plain.setLang(owner,'hi');m=(await plain.messages(owner)).messages.find(x=>x.id===sent.id);
+ const plain2=createTeamChat(async()=>pool);m=(await plain2.messages(owner)).messages.find(x=>x.id===sent.id);
  ok(m.translationFailed&&m.text===m.original,'API error: original shown');
  ok(seen.url===ANTHROPIC_URL&&seen.o.body.model==='claude-haiku-5-5'&&seen.o.headers['x-api-key']==='synthetic-test-key'&&seen.o.headers['anthropic-version'],'haiku request shape');
  // (3) deactivated member cannot write; rate limit 20/min.
