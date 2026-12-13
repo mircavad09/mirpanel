@@ -10,6 +10,35 @@ const accountKey=(secret,email)=>digest(secret,['netflix-room-account',email.tri
 const emailPattern=/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
 const uuid=x=>typeof x==='string'&&/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(x);
 const isoDate=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
+const R=S+'netflix_account_renewals';
+export async function renewRegistryFromStock(c,key,actor,requestId){
+ const schema=await c.query(`select to_regclass('${R}') renewals,to_regclass('${S}team_accounts') accounts,to_regclass('${S}team_profiles') profiles`);
+ const tables=schema.rows[0];
+ if(!tables.renewals)await c.query(`create table if not exists ${R}(
+  id uuid primary key,account_key text not null,renewed_on date not null,new_end_on date not null,
+  actor_label text not null,actor_role text not null,source text not null check(source='stock'),
+  created_at timestamptz not null default clock_timestamp()
+ )`);
+ const member=/^team-(seller|staff):([a-f0-9-]{36})$/i.exec(actor);
+ const role=member?.[1]??'owner';
+ let label=role==='owner'?'Admin':role==='staff'?'İşçi':'Satıcı';
+ if(member&&tables.accounts){
+  const {rows:[account]}=await c.query(`select ${tables.profiles?"nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),":''} a.login from ${S}team_accounts a
+   ${tables.profiles?`left join ${S}team_profiles p on p.account_id=a.id`:''} where a.id=$1`,[member[2]]);
+  if(account)label=Object.values(account).find(Boolean)??label;
+ }
+ const {rows:[event]}=await c.query(`insert into ${R}(id,account_key,renewed_on,new_end_on,actor_label,actor_role,source)
+  select $1,$2,public.payment_baku_date(),public.payment_baku_date()+30,$3,$4,'stock'
+  where exists(select 1 from ${G} where account_key=$2 and created_by not like 'synthetic:%')
+  on conflict(id) do nothing returning new_end_on::text`,[requestId,key,label,role]);
+ if(!event)return;
+ await c.query(`update ${G} set starts_on=least(starts_on,public.payment_baku_date()),ends_on=$2 where account_key=$1 and created_by not like 'synthetic:%'`,[key,event.new_end_on]);
+ // Only dates used to offer free stock are moved. Bound subscriptions and their
+ // reminders keep the original service_expires_on; do not call bindRoomExpiry.
+ await c.query(`update ${U} r set stock_ends_on=$2 from ${G} g where r.group_id=g.id and r.account_key=$1
+  and g.created_by not like 'synthetic:%' and r.deleted_at is null and r.delivery_id is null
+  and r.legacy_assignment_id is null and r.sale_reservation_id is null`,[key,event.new_end_on]);
+}
 export const NETFLIX_PRODUCT_URL='https://mirpanel.com/mehsul/netflix-sexsi';
 export const NETFLIX_WARRANTY_TEXT='Zəmanət: minimum 27 gün (hesablar 27–30 gün işləyir)';
 
@@ -144,21 +173,31 @@ export async function registryAccounts(pool,security,{today=bakuDate()}={}){
  return {today,accounts,endingToday:accounts.filter(a=>a.endsOn===today).length,endingTomorrow:accounts.filter(a=>a.endsOn===tomorrow).length};
 }
 
-// Owner-only table: every room of every registry Gmail, with PIN, password and the bound customer
-// (deliveries and legacy bindings, via the room state view when it is installed).
+// Authorized read-only registry with room credentials and current assignment.
 export async function registryTable(pool,security,{today=bakuDate()}={}){
  const base=await registryAccounts(pool,security,{today}),ids=base.accounts.map(a=>a.id);
  const groups=(await pool.query(`select id,account_key,account_cipher from ${G} where id=any($1::uuid[])`,[ids])).rows,byKey=new Map(groups.map(g=>[g.account_key,g]));
- const units=(await pool.query(`select r.id,r.room_name,r.pin_cipher,r.account_key from ${U} r where r.deleted_at is null and r.account_key=any($1::text[])`,[[...byKey.keys()]])).rows;
- const states=new Map();
- try{if((await pool.query("select to_regclass('mirpanel_community.netflix_room_password_events') t")).rows[0].t){const {roomStates}=await import('./netflix-room-state.mjs');for(const s of await roomStates(pool))states.set(String(s.id),s);}}catch{}
+ const {rows:[rel]}=await pool.query(`select to_regclass('${R}') renewals,to_regclass('${S}netflix_room_sellable') sellable,
+  to_regclass('${S}netflix_room_legacy') legacy,to_regclass('${S}community_member_numbers') numbers`);
+ const latest=rel.renewals?(await pool.query(`select distinct on(account_key) account_key,renewed_on::text "renewedOn",actor_label "actorLabel",actor_role "actorRole"
+  from ${R} where account_key=any($1::text[]) order by account_key,created_at desc,id desc`,[[...byKey.keys()]])).rows:[];
+ const renewals=new Map(latest.map(x=>[x.account_key,{renewedOn:x.renewedOn,actorLabel:x.actorLabel,actorRole:x.actorRole}]));
+ const userKey=rel.legacy?'coalesce(a.user_id,l.user_id)':'l.user_id';
+ const units=(await pool.query(`select r.id,r.room_name,r.pin_cipher,r.account_key,${rel.sellable?'s.id is not null':'false'} sellable,
+  ${rel.numbers?`coalesce(n.member_number::text,${userKey})`:userKey} customer_id,u.name customer_name
+  from ${U} r ${rel.sellable?`left join ${S}netflix_room_sellable s on s.id=r.id`:''}
+  left join ${S}customer_order_deliveries d on d.id=r.delivery_id
+  left join ${S}community_order_owners l on l.order_id=d.order_id
+  ${rel.legacy?`left join ${S}netflix_room_legacy a on a.id=r.legacy_assignment_id`:''}
+  ${rel.numbers?`left join ${S}community_member_numbers n on n.user_id=${userKey}`:''}
+  left join ${S}"user" u on u.id=${userKey}
+  where r.deleted_at is null and r.account_key=any($1::text[])`,[[...byKey.keys()]])).rows;
  const rooms=new Map();
  for(const u of units){let pin='';try{const v=JSON.parse(security.decryptSecret(u.pin_cipher));if(/^\d{4}$/.test(v.pin))pin=v.pin;}catch{}
-  const s=states.get(String(u.id)),bound=s&&s.customer_name!=null;
-  const list=rooms.get(u.account_key)||[];list.push({id:u.id,name:u.room_name,pin,customerId:bound?String(s.member_number??s.user_id??''):null,customerName:bound?s.customer_name:null});rooms.set(u.account_key,list);}
+  const list=rooms.get(u.account_key)||[];list.push({id:u.id,name:u.room_name,pin,sellable:u.sellable,customerId:u.customer_id??null,customerName:u.customer_name??null});rooms.set(u.account_key,list);}
  const order=new Intl.Collator('az',{numeric:true});
  const accounts=base.accounts.map(a=>{const g=groups.find(x=>x.id===a.id);let password='';try{password=String(JSON.parse(security.decryptSecret(g.account_cipher)).password||'');}catch{}
-  return {...a,password,roomList:(rooms.get(g?.account_key)||[]).sort((x,y)=>order.compare(x.name,y.name))};});
+  return {...a,password,lastRenewal:renewals.get(g?.account_key)??null,roomList:(rooms.get(g?.account_key)||[]).sort((x,y)=>order.compare(x.name,y.name))};});
  return {...base,accounts};
 }
 export async function registryPassword(pool,security,actor,id){

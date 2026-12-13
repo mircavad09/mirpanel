@@ -59,6 +59,11 @@
  // "Komanda paneli · İşçi" / "Komanda paneli · Satıcı": clearly not the owner panel.
  const decorate=()=>{
   const panel=t('panel.title')+' · '+roleLabel(),name=who()+' · '+roleLabel();
+  for(const node of document.querySelectorAll('.navBtn[data-view="netflixAccounts"]')){
+   const caption=[...node.childNodes].find(n=>n.nodeType===3&&n.nodeValue.trim());
+   const translated=i18n?.registry?.('Netflix hesabları');
+   if(caption&&translated&&caption.nodeValue!==translated)caption.nodeValue=translated;
+  }
   for(const el of document.querySelectorAll('.desktopAdminName,.mobileAdminName'))if(el.textContent!==name)el.textContent=name;
   // Label span only: never the avatar wrap / photo / online dot (writing there replaced the photo).
   const brand=document.querySelector('.sidebarBrand span:not(.brandAvatarWrap):not(.brandAvatar):not(.brandOnline)');

@@ -2,7 +2,8 @@ import {roomStates,roomStateLabels} from './netflix-room-state.mjs';
 import {bindRoomExpiry} from './netflix-room-expiry.mjs';
 import {roomSalesInstalled} from './netflix-room-sale.mjs';
 import crypto from 'node:crypto';
-import {bakuDate} from '../payment-order-lifecycle.mjs';
+import {bakuDate,shiftCalendarDays} from '../payment-order-lifecycle.mjs';
+import {renewRegistryFromStock} from './netflix-registry.mjs';
 const G='mirpanel_community.netflix_room_groups', U='mirpanel_community.netflix_room_units';
 const fail=(status,message)=>Object.assign(Error(message),{status});
 const digest=(secret,value)=>crypto.createHmac('sha256',secret).update(JSON.stringify(value)).digest('hex');
@@ -235,13 +236,16 @@ async function upsertDirectRooms(c,security,secret,actor,b){
  const {rows:groups}=await c.query(`select id,account_cipher,created_by from ${G} where account_key=$1 order by created_at,id for update`,[key]);
  const result={added:0,updated:0,unchanged:0,released:0,blocked:[],groupIds:[],roomIds:[],replayed:false};
  if(!groups.length){
-  await insertRoomBatch(c,security,secret,actor,b);
+  await insertRoomBatch(c,security,secret,actor,{...b,endsOn:shiftCalendarDays(bakuDate(),30)});
+  await renewRegistryFromStock(c,key,actor,b.requestId);
   const {rows}=await c.query(`select id from ${U} where group_id=$1`,[b.requestId]);
   result.added=rows.length;result.groupIds.push(b.requestId);result.roomIds.push(...rows.map(r=>r.id));
  }else{
+  const stockEnd=shiftCalendarDays(bakuDate(),30);
   const candidates=groups.filter(g=>!g.created_by.startsWith('synthetic:'));
-  const {rows:current}=await c.query(`select r.id,r.group_id,r.room_key,r.pin_cipher,s.id is not null as sellable
-   from ${U} r left join mirpanel_community.netflix_room_sellable s on s.id=r.id
+  const {rows:current}=await c.query(`select r.id,r.group_id,r.room_key,r.pin_cipher,
+   (not s.synthetic and not s.held and not s.assigned and s.availability='available' and (s.unexpired or r.sale_reservation_id is null)) as sellable
+   from ${U} r join mirpanel_community.netflix_room_sale_state s on s.id=r.id
    where r.account_key=$1 and to_jsonb(r)->>'deleted_at' is null for update of r`,[key]);
   const accounts=new Map(candidates.map(g=>{
    const account=JSON.parse(security.decryptSecret(g.account_cipher));
@@ -270,7 +274,7 @@ async function upsertDirectRooms(c,security,secret,actor,b){
      if(released.delivery_id||released.legacy_assignment_id)await c.query(`insert into mirpanel_community.netflix_room_assignment_history(id,room_id,delivery_id,actor,ends_on) values($1,$2,$3,$4,$5)`,
       [crypto.randomUUID(),saved.id,released.delivery_id,actor,released.period.expiresOn]);
      await c.query(`update ${U} set delivery_id=null,legacy_assignment_id=null,sale_reservation_id=null,availability='available',stock_ends_on=$2,pin_cipher=$3 where id=$1`,
-      [saved.id,b.endsOn,security.encryptSecret(JSON.stringify({id:saved.id,pin:room.pin}))]);
+      [saved.id,stockEnd,security.encryptSecret(JSON.stringify({id:saved.id,pin:room.pin}))]);
      result.released++;
     }else if(credentials.pin===room.pin&&account.password===b.password)result.unchanged++;
     else{
@@ -281,7 +285,7 @@ async function upsertDirectRooms(c,security,secret,actor,b){
    }else{
     const id=crypto.randomUUID();
     await c.query(`insert into ${U}(id,group_id,account_key,room_name,room_key,pin_cipher,stock_ends_on,availability)
-     values($1,$2,$3,$4,$5,$6,$7,'available')`,[id,groupId,key,room.name,room.key,security.encryptSecret(JSON.stringify({id,pin:room.pin})),b.endsOn]);
+     values($1,$2,$3,$4,$5,$6,$7,'available')`,[id,groupId,key,room.name,room.key,security.encryptSecret(JSON.stringify({id,pin:room.pin})),stockEnd]);
     result.roomIds.push(id);result.added++;
    }
   }
@@ -290,6 +294,7 @@ async function upsertDirectRooms(c,security,secret,actor,b){
    if(account.password!==b.password)await c.query(`update ${G} set account_cipher=$2 where id=$1`,[groupId,security.encryptSecret(JSON.stringify({...account,password:b.password}))]);
    result.groupIds.push(groupId);
   }
+  if(result.roomIds.length)await renewRegistryFromStock(c,key,actor,b.requestId);
  }
  await c.query(`insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata)
   values('admin',$1,$2,'netflix_stock_request',$3,$4)`,[actor,action,b.requestId,{fingerprint,result}]);

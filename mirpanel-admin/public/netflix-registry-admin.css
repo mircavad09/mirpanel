@@ -1,0 +1,33 @@
+.netflixRegistry{--nr-bg:#141619;--nr-border:#262a30;--nr-yellow:#ffd84d;--nr-red:#f87171;--nr-green:#4ade80;display:grid;min-width:0;gap:12px;padding-block:12px;color:#eff0f2}
+.netflixRegistry :is(h3,p){margin:0}
+.nrNotice,.nrStat,.nrAccount{background:var(--nr-bg);border:1px solid var(--nr-border);border-radius:14px;min-width:0}
+.nrNotice{padding:14px;border-inline-start:3px solid var(--nr-yellow)}
+.nrNotice p,.nrRenewal,.nrMessage{color:#a7abb3;font-size:13px;margin-block-start:5px}
+.nrMessage:empty{display:none}
+.nrStats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.nrStat{display:grid;gap:4px;padding:12px;color:#d0d2d7}
+.nrStat strong{font-size:23px}
+.nrStat[data-state=expired] strong{color:var(--nr-red)}
+.nrStat[data-state=soon] strong{color:var(--nr-yellow)}
+.nrStat:is([data-state=active],[data-state=free]) strong,.nrFree{color:var(--nr-green)}
+.nrFilters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,210px);gap:8px}
+.nrFilters :is(input,select){min-width:0;width:100%;box-sizing:border-box}
+.nrList{display:grid;gap:12px;min-width:0}
+.nrAccount{padding:12px;overflow-wrap:anywhere}
+.nrAccount[data-state=expired]{border-color:#673438}
+.nrAccountHeader,.nrCredentials>div{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap}
+.nrAccountHeader{justify-content:space-between;margin-block-end:10px}
+.nrCredentials,.nrDates{display:grid;gap:3px;min-width:0}
+.nrCredentials code,.nrPin{font-family:ui-monospace,Consolas,monospace}
+.nrCopy,.nrPin,.nrBadge{border:1px solid var(--nr-border);background:#1b1e22;color:inherit;padding:3px 7px;border-radius:6px;font-size:12px}
+.nrCopy{cursor:pointer;min-height:28px}
+.nrBadge{justify-self:start;border-radius:20px}
+.nrAccount[data-state=expired] .nrBadge{color:var(--nr-red);background:#381c20}
+.nrAccount[data-state=soon] .nrBadge{color:var(--nr-yellow);background:#393017}
+.nrAccount[data-state=active] .nrBadge{color:var(--nr-green);background:#1a3024}
+.nrRooms{width:100%;table-layout:fixed;border-collapse:collapse}
+.nrRooms :is(th,td){text-align:start;padding:7px;border-block-start:1px solid var(--nr-border);overflow-wrap:anywhere}
+.nrRooms th{color:#a7abb3;font-size:12px}
+.nrRooms td:nth-child(3){width:4rem}
+@media(max-width:800px){.nrStats{grid-template-columns:repeat(2,minmax(0,1fr))}.nrRooms .nrCustomerId{display:none}.nrAccountHeader{align-items:flex-start}}
+@media(max-width:420px){.nrFilters{grid-template-columns:minmax(0,1fr)}}
