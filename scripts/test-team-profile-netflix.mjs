@@ -93,25 +93,7 @@ try{
   if(opened){const av=await page.$$eval('.teamChatMsg',ns=>ns.map(n=>({cont:n.classList.contains('is-cont'),img:!!n.querySelector('.teamChatAvatar img'),has:!!n.querySelector('.teamChatAvatar'),w:n.querySelector('.teamChatAvatar')?.getBoundingClientRect().width})));
    ok(av.length===3&&!av[0].cont&&av[1].cont&&!av[2].cont&&av[0].img&&!av[2].has&&Math.round(av[0].w)===32,r+' chat: 32px avatar once per author '+JSON.stringify(av));await page.keyboard.press('Escape');}
   else ok(false,r+' chat panel did not open');
-  // Netflix table
-  await page.waitForSelector('[data-nf-table] tbody tr',{timeout:8000});
-  const heads=await page.$$eval('[data-nf-table] thead th',t=>t.map(x=>x.textContent));
-  ok(JSON.stringify(heads)===JSON.stringify(r==='owner'?['Müştəri ID','Otaq və PIN','Gmail','Şifrə','Bitmə tarixi','Status','Müştəri adı']:['Müştəri ID','Otaq və PIN','Gmail','Bitmə tarixi','Status','Müştəri adı']),r+' columns '+heads);
-  const first=await page.$$eval('[data-nf-table] tr[data-nf-room]',rs=>rs.map(x=>[...x.cells].map(c=>c.textContent)));
-  const sold=first.find(c=>c[0]==='#4521');ok(sold,r+' sold row with customer id');
-  if(r==='owner')ok(sold[1]==='1 · 0154'&&sold[3].startsWith('Synthetic-')&&/Kopyala/.test(sold[3]),'owner: room · PIN and visible password + copy');
-  else ok(!JSON.stringify(first).includes('0154')&&!JSON.stringify(first).includes('Synthetic-'),r+': no PIN / password');
-  const endCell=sold[r==='owner'?4:3],statusCell=sold[r==='owner'?5:4];
-  ok(/^\d{1,2} [a-zə]+$/.test(endCell)&&!/\d{4}/.test(endCell),r+' yearless date '+endCell);
-  ok(statusCell==='✓ SatılıbÖdənilmiş müddətin sonu: 31 dekabr'&&first.some(c=>c.includes('Boş')),r+' status cells '+statusCell);
-  ok(first[0][2]==='qa.alpha@example.test'&&(await page.locator('[data-nf-table] tr.nfGap').count())===2,r+' grouped by Gmail, nearest first, gap rows');
-  const soon=await page.$$eval('[data-nf-soon] span',s=>s.map(x=>[x.dataset.nfLevel,x.textContent]));
-  ok(soon.length===2&&soon[0][0]==='red'&&soon[0][1].startsWith('qa.alpha')&&soon[1][0]==='yellow'&&soon[1][1].startsWith('qa.beta'),r+' red / yellow block '+JSON.stringify(soon));
-  await page.fill('[data-nf-search]','4521');await page.waitForFunction(()=>document.querySelectorAll('[data-nf-table] tr.nfHead').length===1);ok(true,r+' search by customer id');
-  await page.fill('[data-nf-search]','');await page.waitForFunction(()=>document.querySelectorAll('[data-nf-table] tr.nfHead').length===3);
-  const ext=await page.locator('[data-nf-table] .nfExtend').count();ok(r==='seller'?ext===0:ext===3,r+' +1 ay buttons '+ext);
-  if(r==='staff'){const before=uploads.extend||0;await page.locator('[data-nf-table] .nfExtend').first().click();await page.waitForFunction(()=>true);await new Promise(x=>setTimeout(x,400));ok((uploads.extend||0)===before+1,'staff +1 ay sends after confirm');}
-  ok(await page.locator('details[data-nf-edit] > summary').textContent()==='Redaktə','old forms kept under Redaktə');
+  ok(await page.locator('[data-nf-table]').count()===0,r+' stock page: no PR #31 table');
   await page.close();
  }
  console.log(JSON.stringify({ok:true,checks}));
