@@ -343,7 +343,7 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
     await c.query('begin');
     // Only the order's owner (user_id) can answer; another account gets 403.
     const r=(await c.query(`select * from ${S}order_info_requests where order_id=$1 and status<>'resolved' for update`,[orderId])).rows[0];
-    if(!r)throw fail(404,'Bu sifariş üçün məlumat sorğusu yoxdur.');
+    if(!r)throw fail(409,'Sorğu artıq bağlanıb.');
     if(r.user_id!==userId)throw fail(403,'Bu sifariş sizə aid deyil.');
     if(r.status!=='waiting_customer')throw fail(409,'Məlumatınız artıq göndərilib.');
     const fields=PROBLEM_REASONS[r.reason].fields,values={};

@@ -28,7 +28,8 @@ export function createTeamHttp({serve=()=>false,store,v2=null,supportNotice=asyn
  }
  const body=async req=>{const raw=await readRawBody(req,700000);let parsed={};try{parsed=JSON.parse(raw.toString('utf8')||'{}');}catch{throw Object.assign(Error('Sorğu düzgün deyil.'),{status:400});}
   // Downstream handlers read the stream again: replay the buffered bytes.
-  req[Symbol.asyncIterator]=async function*(){if(raw.length)yield raw;};return parsed;};
+  // Replays the parsed body as it is when read: teamBodyRule may have removed fields (staff stock money keys).
+  req[Symbol.asyncIterator]=async function*(){if(raw.length)yield Buffer.from(JSON.stringify(parsed));};return parsed;};
  const mutationOk=(req,s)=>sameOrigin(req)&&safeEqual(req.headers['x-csrf-token'],s.csrfToken);
  const actorOf=s=>({id:s.id,login:s.login,role:s.role});
 
