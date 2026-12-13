@@ -160,6 +160,42 @@
   [/^Müştəri məlumatı yenilədi · №(\d*)$/,'Customer updated the details · №$1'],
   [/^Ödənilən məbləğ:? ?(.*)$/,(m,v)=>'Amount paid'+(v?': '+v:'')]
  );
+ const STOCK_TEXT=new Map([
+  ['Məhsul və paket','Product and plan','پروڈکٹ اور پیکیج','उत्पाद और पैकेज'],
+  ['Məhsul','Product','پروڈکٹ','उत्पाद'],['Paket','Plan','پیکیج','पैकेज'],
+  ['Satışda:','On sale:','فروخت کے لیے:','बिक्री पर:'],['Hazır hesab:','Ready accounts:','تیار اکاؤنٹس:','तैयार खाते:'],['Satılıb:','Sold:','فروخت شدہ:','बेचे गए:'],
+  ['Limitsiz','Unlimited','لامحدود','असीमित'],
+  ['Neçə ədəd satılsın?','How many can be sold?','کتنے فروخت کیے جائیں؟','कितनी इकाइयाँ बेची जाएँ?'],
+  ['Boş = limitsiz · 0 = satış dayanır','Blank = unlimited · 0 = stop sales','خالی = لامحدود · 0 = فروخت بند','खाली = असीमित · 0 = बिक्री बंद'],
+  ['Saxla','Save','محفوظ کریں','सहेजें'],['Bağla','Close','بند کریں','बंद करें'],
+  ['Avtomatik təhvil','Automatic delivery','خودکار ترسیل','स्वचालित डिलीवरी'],
+  ['Ödəniş təsdiqlənən kimi hazır hesab müştəriyə göndərilir.','Send a ready account as soon as payment is confirmed.','ادائیگی کی تصدیق ہوتے ہی تیار اکاؤنٹ گاہک کو بھیجا جاتا ہے۔','भुगतान की पुष्टि होते ही तैयार खाता ग्राहक को भेजा जाता है।'],
+  ['Saxlanılır…','Saving…','محفوظ ہو رہا ہے…','सहेज रहे हैं…'],['✓ saxlandı','✓ Saved','✓ محفوظ ہو گیا','✓ सहेजा गया'],
+  ['Təhvil ayarı saxlanılmadı.','Delivery setting could not be saved.','ترسیل کی ترتیب محفوظ نہیں ہو سکی۔','डिलीवरी सेटिंग सहेजी नहीं जा सकी।'],
+  ['Müştəriyə göndəriləcək mesaj','Message to send to the customer','گاہک کو بھیجا جانے والا پیغام','ग्राहक को भेजा जाने वाला संदेश'],
+  ['bütün paketlər üçün','for all plans','تمام پیکیجز کے لیے','सभी पैकेज के लिए'],
+  ['🔗 Təlimat keçidi əlavə et','🔗 Add instructions link','🔗 ہدایات کا لنک شامل کریں','🔗 निर्देश का लिंक जोड़ें'],
+  ['Mesajı saxla','Save message','پیغام محفوظ کریں','संदेश सहेजें'],
+  ['Hesab əlavə et','Add account','اکاؤنٹ شامل کریں','खाता जोड़ें'],
+  ['📋 Çoxlu hesabı birdən yapışdır','📋 Paste multiple accounts','📋 کئی اکاؤنٹس ایک ساتھ پیسٹ کریں','📋 कई खाते एक साथ पेस्ट करें'],
+  ['Cədvələ doldur','Fill table','ٹیبل بھریں','तालिका भरें'],['E-poçt','Email','ای میل','ईमेल'],['Şifrə','Password','پاس ورڈ','पासवर्ड'],['Otaq','Room','روم','रूम'],['PIN','PIN','پن','पिन'],
+  ['E-poçt, şifrə','Email, password','ای میل، پاس ورڈ','ईमेल, पासवर्ड'],['E-poçt, şifrə, otaq, PIN','Email, password, room, PIN','ای میل، پاس ورڈ، روم، پن','ईमेल, पासवर्ड, रूम, पिन'],
+  ['Sil','Delete','حذف کریں','हटाएँ'],['Sətiri sil','Remove row','قطار حذف کریں','पंक्ति हटाएँ'],['+ Sətir əlavə et','+ Add row','+ قطار شامل کریں','+ पंक्ति जोड़ें'],
+  ['Hesabları stoka əlavə et','Add accounts to stock','اکاؤنٹس اسٹاک میں شامل کریں','खातों को स्टॉक में जोड़ें'],
+  ['Stokdakı hesablar','Accounts in stock','اسٹاک میں اکاؤنٹس','स्टॉक में खाते'],
+  ['Axtar: e-poçt, sifariş, otaq, PIN','Search: email, order, room, PIN','تلاش: ای میل، آرڈر، روم، پن','खोजें: ईमेल, ऑर्डर, रूम, पिन'],
+  ['Hazır və satılmış hesabları axtar','Search ready and sold accounts','تیار اور فروخت شدہ اکاؤنٹس تلاش کریں','तैयार और बेचे गए खाते खोजें'],
+  ['Təmizlə','Clear','صاف کریں','साफ़ करें'],['Satışa hazır','Ready for sale','فروخت کے لیے تیار','बिक्री के लिए तैयार'],
+  ['Satılan və müştəriyə bağlanan','Sold and assigned','فروخت شدہ اور منسلک','बेचे गए और ग्राहक से जुड़े'],
+  ['Satışa hazır olmayan','Not ready for sale','فروخت کے لیے تیار نہیں','बिक्री के लिए तैयार नहीं'],
+  ['Satışa hazır hesab yoxdur.','No accounts ready for sale.','فروخت کے لیے کوئی اکاؤنٹ تیار نہیں۔','बिक्री के लिए कोई खाता तैयार नहीं है।'],
+  ['Google Sheets sinxronizasiyası','Google Sheets sync','گوگل شیٹس ہم وقت سازی','Google Sheets सिंक'],
+  ['Gözləyən sinxronizasiya yoxdur.','No sync pending.','کوئی ہم وقت سازی زیر التوا نہیں۔','कोई सिंक लंबित नहीं है।'],
+  ['Redaktə et','Edit','ترمیم کریں','संपादित करें'],['Hesabı yenilə','Update account','اکاؤنٹ اپ ڈیٹ کریں','खाता अपडेट करें'],
+  ['İdarə et','Manage','انتظام کریں','प्रबंधित करें'],
+  ['Sətirlər cədvələ dolduruldu.','Rows filled into the table.','ٹیبل میں قطاریں بھر دی گئیں۔','तालिका में पंक्तियाँ भर दी गईं।'],
+  ['Bir dəfəyə ən çox 20 sətir əlavə edin.','Add at most 20 rows at a time.','ایک بار میں زیادہ سے زیادہ 20 قطاریں شامل کریں۔','एक बार में अधिकतम 20 पंक्तियाँ जोड़ें।']
+ ].map(([az,...translations])=>[az,translations]));
  const LANG_KEY='mirpanel.team.lang';
  const dict={az:{},en:{}};for(const [k,[az,en]] of Object.entries(D)){dict.az[k]=az;dict.en[k]=en;}
  const toEn=new Map(PHRASES);for(const [az,en] of Object.values(D))toEn.set(az,en);
@@ -169,6 +205,11 @@
   lang(){const v=window.MirpanelTeam?.lang||localStorage.getItem(LANG_KEY);return v==='en'?'en':'az';},
   remember(v){try{localStorage.setItem(LANG_KEY,v==='en'?'en':'az');}catch{}},
   t(key,lang=this.lang()){return dict[lang]?.[key]??dict.az[key]??key;},
+  stock(text){
+   const team=window.MirpanelTeam,preferred=String(navigator.language||'').split('-')[0];
+   const lang=team?.lang==='en'?'en':['hi','ur'].includes(team?.lang)?team.lang:['hi','ur'].includes(preferred)?preferred:this.lang();
+   return STOCK_TEXT.get(text)?.[{en:0,ur:1,hi:2}[lang]]??text;
+  },
   // Exact-phrase translation of a UI string; unknown strings are returned unchanged.
   phrase(text,lang=this.lang()){const s=String(text),trim=s.trim();if(!trim)return s;const map=lang==='en'?toEn:toAz,hit=map.get(trim);if(hit)return s.replace(trim,hit);if(lang==='en')for(const [re,to] of PATTERNS)if(re.test(trim))return s.replace(trim,trim.replace(re,to));return s;}
  };

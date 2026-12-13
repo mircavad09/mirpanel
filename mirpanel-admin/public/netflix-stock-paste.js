@@ -11,6 +11,21 @@ const suffix=n=>{
 };
 export const lineLabel=n=>n+'-'+suffix(n)+' sətir';
 const emailPattern=/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
+const parseHead=line=>line.match(/^([^\s,;:]+@[^\s,;:]+)\s*[,;:\t ]\s*(.*)$/);
+
+export function parseReadyAccountsText(text){
+ const accounts=[],errors=[];
+ String(text??'').replace(/^﻿/,'').split(/\r\n|\r|\n/).forEach((raw,index)=>{
+  const line=raw.trim();if(!line)return;
+  const head=parseHead(line),password=head?.[2].trim();
+  if(!head||!emailPattern.test(head[1])||!password||password.length>512){
+   errors.push({line:index+1,message:lineLabel(index+1)+': e-poçt və şifrə düzgün deyil.'});return;
+  }
+  accounts.push({email:head[1],password});
+ });
+ if(!accounts.length&&!errors.length)errors.push({line:0,message:'Mətn boşdur.'});
+ return {accounts:errors.length?[]:accounts,errors};
+}
 
 export function parseNetflixStockText(text){
  const accounts=[],errors=[];let current=null;
@@ -19,7 +34,16 @@ export function parseNetflixStockText(text){
  lines.forEach((raw,index)=>{
   const line=raw.replace(/[   ]/g,' ').trim();
   if(!line)return;
-  const head=line.match(/^([^\s,;:]+@[^\s,;:]+)\s*[,;:\t ]\s*(.*)$/);
+  const inline=line.match(/^([^\s,;:]+@[^\s,;:]+)\s*[,;\t]\s*(.+?)\s*[,;\t]\s*([^,;\t]+?)\s*[,;\t]\s*(\d{4})$/);
+  if(inline){
+   const [,email,password,name,pin]=inline;
+   if(!emailPattern.test(email)||!password.trim()||password.length>512||!name.trim()||name.trim().length>50)return error(index,'E-poçt, şifrə, otaq və PIN-i yoxlayın.');
+   current=accounts.find(a=>a.email.toLowerCase()===email.toLowerCase()&&a.password===password.trim());
+   if(!current){current={email,password:password.trim(),rooms:[],line:index+1};accounts.push(current);}
+   if(current.rooms.some(r=>r.name===name.trim()))return error(index,'Otaq bu hesabda təkrarlanır.');
+   current.rooms.push({name:name.trim(),pin,line:index+1});return;
+  }
+  const head=parseHead(line);
   if(head||line.includes('@')){
    if(!head||!emailPattern.test(head[1]))return error(index,'e-poçt düzgün deyil.');
    const password=head[2].trim();
