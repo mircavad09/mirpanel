@@ -1,5 +1,5 @@
 // "Netflix hesabları": Gmail registry, daily expiries and "Sıfırla və satışa çıxar".
-// Passwords are fetched one at a time on "göstər" and never stored in the page state.
+// The table (owner only) shows every room with PIN and the Gmail password in plain text.
 import {parseNetflixStockText} from './netflix-stock-paste.js?v=netflix-paste-1';
 import {mountSheetImport} from './netflix-sheet-import-admin.js?v=sheet-import-1';
 const endpoint='/api/admin/payment-ready-stock';
@@ -17,10 +17,11 @@ export function mountNetflixRegistry(host,api){
  mountSheetImport(host,api,()=>load());
  const message=h('p',{class:'muted',role:'status'});
  const summary=h('div',{class:'formGrid'});
- const search=h('input',{type:'search',placeholder:'Gmail üzrə axtar','aria-label':'Gmail üzrə axtar',oninput:()=>render()});
+ const search=h('input',{type:'search',placeholder:'Gmail, müştəri ID və ya ad','aria-label':'Axtarış',oninput:()=>render()});
  const select=h('select',{'aria-label':'Filtr',onchange:e=>{filter=e.target.value;render();}},
   ...[['all','Hamısı'],['today','Bu gün bitənlər'],['week','Bu həftə bitənlər'],['full','Tam satılıb'],['free','Boş otağı var']].map(([v,t])=>h('option',{value:v},t)));
  const table=h('table',{class:'cmsTable netflix-registry-table'});
+ if(!document.querySelector('style[data-nr-css]'))document.head.append(h('style',{'data-nr-css':''},'.netflix-registry-table tr.nrGap td{height:14px;background:#fff;border:0}.netflix-registry-table tr.nrHead td{background:#f6f8fb}.netflix-registry-table .nrFree{color:#11804a;font-weight:600}.nrCopy{border:0;background:none;cursor:pointer;font-size:13px;margin-left:4px;color:#5b6475}'));
  const bulk=h('textarea',{rows:5,spellcheck:'false',autocomplete:'off',placeholder:'Hər sətirdə bir hesab, məsələn:\ngmail@gmail.com, Şifrə123, 31.12.2026'});
  const one={email:h('input',{type:'email',autocomplete:'off',placeholder:'Gmail'}),password:h('input',{type:'text',autocomplete:'off',placeholder:'Şifrə'}),date:h('input',{type:'date'})};
  const save=async body=>{message.textContent='Saxlanılır…';try{const r=await call({action:'save',...body});
@@ -35,24 +36,26 @@ export function mountNetflixRegistry(host,api){
     h('div',{},h('button',{class:'btn',type:'button',onclick:()=>{const [y,m,d]=one.date.value.split('-');save({text:[one.email.value,one.password.value,d&&d+'.'+m+'.'+y].join(', ')});}},'Əlavə et')),
     h('label',{},'Axtarış',search),h('label',{},'Filtr',select)),
    message,table));
+ const months='yanvar fevral mart aprel may iyun iyul avqust sentyabr oktyabr noyabr dekabr'.split(' ');
+ const day=d=>/^\d{4}-\d{2}-\d{2}/.test(d||'')?Number(d.slice(8,10))+' '+months[Number(d.slice(5,7))-1]:'—';
  function visible(){
   const q=search.value.trim().toLowerCase(),weekEnd=addDays(data.today,6);
-  return data.accounts.filter(a=>(!q||a.email.toLowerCase().includes(q))&&(filter==='all'||filter==='today'&&a.endsOn===data.today||
-   filter==='week'&&a.endsOn>=data.today&&a.endsOn<=weekEnd||filter==='full'&&a.rooms>0&&a.sold>=a.rooms||filter==='free'&&a.sold<a.rooms));
+  return data.accounts.filter(a=>(!q||a.email.toLowerCase().includes(q)||(a.roomList||[]).some(r=>[r.customerId,r.customerName].some(v=>v&&String(v).toLowerCase().includes(q))))&&(filter==='all'||filter==='today'&&a.endsOn===data.today||
+   filter==='week'&&a.endsOn>=data.today&&a.endsOn<=weekEnd||filter==='full'&&a.rooms>0&&a.sold>=a.rooms||filter==='free'&&a.sold<a.rooms)).sort((x,y)=>String(x.endsOn).localeCompare(String(y.endsOn))||x.email.localeCompare(y.email));
  }
+ const COLS=['Müştəri ID','Otaq və PIN','Gmail','Şifrə','Bitmə tarixi','Müştəri adı'];
  function render(){
   summary.replaceChildren(h('div',{class:'cmsListItem compact'},h('strong',{},'Bu gün bitənlər ('+data.endingToday+')')),
    h('div',{class:'cmsListItem compact'},h('strong',{},'Sabah bitənlər ('+data.endingTomorrow+')')));
-  const rows=visible();
-  table.replaceChildren(h('thead',{},h('tr',{},...['Gmail','Şifrə','Bitmə tarixi','Satılan otaq','Status',''].map(t=>h('th',{},t)))),
-   h('tbody',{},rows.length?rows.map(row):h('tr',{},h('td',{colspan:6},'Hesab tapılmadı.'))));
- }
- function row(a){
-  const secret=h('span',{},'••••••');
-  const show=h('button',{class:'btn small',type:'button',onclick:async()=>{if(secret.dataset.shown){secret.textContent='••••••';delete secret.dataset.shown;show.textContent='göstər';return;}
-   try{secret.textContent=(await call({action:'password',id:a.id})).password;secret.dataset.shown='1';show.textContent='gizlət';}catch(e){message.textContent=safeError(e,'Şifrə açılmadı.');}}},'göstər');
-  return h('tr',{'data-status':a.status},h('td',{},a.email),h('td',{},secret,' ',show),h('td',{},fmt(a.endsOn)),h('td',{},a.sold+'/'+a.rooms),h('td',{},statusLabel[a.status]),
-   h('td',{},h('button',{class:'btn small',type:'button',onclick:()=>openReset(a)},'Sıfırla və satışa çıxar')));
+  const list=visible(),body=[];
+  list.forEach((a,i)=>{
+   if(i)body.push(h('tr',{class:'nrGap'},h('td',{colspan:6},'')));
+   body.push(h('tr',{class:'nrHead','data-account':a.id},h('td',{colspan:6},h('strong',{},a.email),' ',h('button',{class:'btn small',type:'button',onclick:()=>openReset(a)},'Sıfırla və satışa çıxar'))));
+   for(const r of a.roomList||[])body.push(h('tr',{'data-room':r.id},h('td',{},r.customerId||'—'),h('td',{},r.name+(r.pin?' · '+r.pin:'')),h('td',{},a.email),
+    h('td',{},h('code',{},a.password||'—'),a.password?h('button',{class:'nrCopy',type:'button',title:'Kopyala','aria-label':'Kopyala',onclick:async e=>{try{await navigator.clipboard.writeText(a.password);e.currentTarget.textContent='✓';}catch{}}},'⧉'):null),
+    h('td',{},day(a.endsOn)),r.customerName?h('td',{},r.customerName):h('td',{class:'nrFree'},'Boş')));
+  });
+  table.replaceChildren(h('thead',{},h('tr',{},...COLS.map(t=>h('th',{},t)))),h('tbody',{},body.length?body:h('tr',{},h('td',{colspan:6},'Hesab tapılmadı.'))));
  }
  function openReset(a){
   const password=h('input',{type:'text',autocomplete:'off',required:true});
@@ -72,6 +75,6 @@ export function mountNetflixRegistry(host,api){
    h('div',{},h('button',{class:'btn primary',type:'submit'},'Təsdiqlə'),' ',h('button',{class:'btn',type:'button',onclick:()=>{dialog.close();dialog.remove();}},'Ləğv et'))));
   document.body.append(dialog);dialog.showModal();
  }
- async function load(){try{data=await call({action:'list'});if(data.preparing){message.textContent='Hazırlanır… bir az sonra yenidən açın.';render();setTimeout(()=>{if(host.isConnected)void load();},30000);return;}message.textContent='';render();}catch(e){message.textContent=safeError(e,'Hazırlanır… bir az sonra yenidən açın.');setTimeout(()=>{if(host.isConnected)void load();},30000);}}
+ async function load(){try{data=await api(endpoint+'/netflix-table').then(x=>x.registry||{preparing:true}).catch(e=>{if(e.status===403)throw Object.assign(Error('Bu cədvəl yalnız sahibə açıqdır.'),{status:403});return call({action:'list'});});if(data.preparing){message.textContent='Hazırlanır… bir az sonra yenidən açın.';render();setTimeout(()=>{if(host.isConnected)void load();},30000);return;}message.textContent='';render();}catch(e){message.textContent=safeError(e,'Hazırlanır… bir az sonra yenidən açın.');setTimeout(()=>{if(host.isConnected)void load();},30000);}}
  load();
 }

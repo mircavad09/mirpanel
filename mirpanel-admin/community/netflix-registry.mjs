@@ -134,6 +134,23 @@ export async function registryAccounts(pool,security,{today=bakuDate()}={}){
  return {today,accounts,endingToday:accounts.filter(a=>a.endsOn===today).length,endingTomorrow:accounts.filter(a=>a.endsOn===tomorrow).length};
 }
 
+// Owner-only table: every room of every registry Gmail, with PIN, password and the bound customer
+// (deliveries and legacy bindings, via the room state view when it is installed).
+export async function registryTable(pool,security,{today=bakuDate()}={}){
+ const base=await registryAccounts(pool,security,{today}),ids=base.accounts.map(a=>a.id);
+ const groups=(await pool.query(`select id,account_key,account_cipher from ${G} where id=any($1::uuid[])`,[ids])).rows,byKey=new Map(groups.map(g=>[g.account_key,g]));
+ const units=(await pool.query(`select r.id,r.room_name,r.pin_cipher,r.account_key from ${U} r where r.deleted_at is null and r.account_key=any($1::text[])`,[[...byKey.keys()]])).rows;
+ const states=new Map();
+ try{if((await pool.query("select to_regclass('mirpanel_community.netflix_room_password_events') t")).rows[0].t){const {roomStates}=await import('./netflix-room-state.mjs');for(const s of await roomStates(pool))states.set(String(s.id),s);}}catch{}
+ const rooms=new Map();
+ for(const u of units){let pin='';try{const v=JSON.parse(security.decryptSecret(u.pin_cipher));if(/^\d{4}$/.test(v.pin))pin=v.pin;}catch{}
+  const s=states.get(String(u.id)),bound=s&&s.customer_name!=null;
+  const list=rooms.get(u.account_key)||[];list.push({id:u.id,name:u.room_name,pin,customerId:bound?String(s.member_number??s.user_id??''):null,customerName:bound?s.customer_name:null});rooms.set(u.account_key,list);}
+ const order=new Intl.Collator('az',{numeric:true});
+ const accounts=base.accounts.map(a=>{const g=groups.find(x=>x.id===a.id);let password='';try{password=String(JSON.parse(security.decryptSecret(g.account_cipher)).password||'');}catch{}
+  return {...a,password,roomList:(rooms.get(g?.account_key)||[]).sort((x,y)=>order.compare(x.name,y.name))};});
+ return {...base,accounts};
+}
 export async function registryPassword(pool,security,actor,id){
  if(!uuid(id))throw fail(400,'Hesab seçin.');
  const {rows:[g]}=await pool.query(`select id,account_cipher from ${G} where id=$1`,[id]);if(!g)throw fail(404,'Hesab tapılmadı.');

@@ -90,8 +90,8 @@ try{
   // team chat avatars
   await page.evaluate(()=>document.querySelector('.teamChatNav,[data-team-chat-open],.teamChatButton')?.click());
   const opened=await page.waitForSelector('.teamChatMsg',{timeout:6000}).then(()=>true,()=>false);
-  if(opened){const av=await page.$$eval('.teamChatMsg',ns=>ns.map(n=>({cont:n.classList.contains('is-cont'),img:!!n.querySelector('.teamChatAvatar img'),w:n.querySelector('.teamChatAvatar').getBoundingClientRect().width})));
-   ok(av.length===3&&!av[0].cont&&av[1].cont&&!av[2].cont&&av[0].img&&av[2].img&&Math.round(av[0].w)===32,r+' chat: 32px avatar once per author '+JSON.stringify(av));await page.keyboard.press('Escape');}
+  if(opened){const av=await page.$$eval('.teamChatMsg',ns=>ns.map(n=>({cont:n.classList.contains('is-cont'),img:!!n.querySelector('.teamChatAvatar img'),has:!!n.querySelector('.teamChatAvatar'),w:n.querySelector('.teamChatAvatar')?.getBoundingClientRect().width})));
+   ok(av.length===3&&!av[0].cont&&av[1].cont&&!av[2].cont&&av[0].img&&!av[2].has&&Math.round(av[0].w)===32,r+' chat: 32px avatar once per author '+JSON.stringify(av));await page.keyboard.press('Escape');}
   else ok(false,r+' chat panel did not open');
   // Netflix table
   await page.waitForSelector('[data-nf-table] tbody tr',{timeout:8000});

@@ -32,10 +32,12 @@
   const box=document.querySelector('#adminSidebar .sidebarBrand');if(!box||brandBusy||(!force&&box.dataset.brand))return;brandBusy=true;
   try{
    const p=await api('/api/team/profile'),key=team?team.id:'owner';box.dataset.brand='1';
-   const av=el('span',{class:'brandAvatar','data-brand-avatar':''});av.append(p.hasAvatar?el('img',{src:'/api/team/avatar/'+key+'?v='+p.avatarVersion,alt:''}):(p.initials||'M'));
-   box.querySelector('.brandMark,[data-brand-avatar]')?.replaceWith(av);
+   const av=el('span',{class:'brandAvatar','data-brand-avatar':''}),wrap=el('span',{class:'brandAvatarWrap','data-brand-wrap':''});
+   if(p.hasAvatar){const img=el('img',{src:'/api/team/avatar/'+key+'?v='+p.avatarVersion,alt:''});img.onerror=()=>{img.remove();av.textContent=p.initials||'M';};av.append(img);}else av.textContent=p.initials||'M';
+   wrap.append(av,el('span',{class:'brandOnline','aria-hidden':'true'}));
+   box.querySelector('.brandMark,[data-brand-wrap]')?.replaceWith(wrap);
    const role=!team?t('brand.admin'):team.role==='seller'?t('brand.seller'):t('brand.staff');
-   const sub=box.querySelector('strong')?.nextElementSibling;if(sub){sub.dataset.teamNoTranslate='';sub.textContent=(p.displayName||(team?team.login:'MirPanel'))+' · '+role;}
+   const sub=box.querySelector('strong')?.nextElementSibling;if(sub){sub.dataset.teamNoTranslate='';sub.classList.add('brandUser');sub.title=(p.displayName||(team?team.login:'MirPanel'))+' · '+role;sub.textContent=(p.displayName||(team?team.login:'MirPanel'))+' · '+role;}
   }catch{}finally{brandBusy=false;}
  }
  async function openSettings(){
@@ -143,7 +145,7 @@
  // Sidebar: "Tənzimləmələr" right under "Balans müraciətləri" (desktop and the phone drawer).
  function settingsNav(){
   const nav=document.querySelector('#adminSidebar .nav');if(!nav||nav.querySelector('.teamSettingsNav'))return;
-  const b=el('button',{type:'button',class:'navBtn teamSettingsNav'},t('settings.nav'));
+  const b=el('button',{type:'button',class:'navBtn teamSettingsNav'});b.append((()=>{const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('class','adminMenuIcon');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');const p=document.createElementNS(ns,'path');p.setAttribute('d','M9.5 3h5l.6 2.6 2 .9 2.3-1.2 2.3 4-2 1.7v2l2 1.7-2.3 4-2.3-1.2-2 .9-.6 2.6h-5l-.6-2.6-2-.9-2.3 1.2-2.3-4 2-1.7v-2l-2-1.7 2.3-4 2.3 1.2 2-.9z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z');svg.append(p);return svg;})(),el('span',{class:'adminMenuLabel'},t('settings.nav')));
   b.onclick=()=>{document.querySelector('.mv2Backdrop.mv2Open')?.click();document.documentElement.classList.remove('mv2DrawerOpen');void openSettings();};
   const after=nav.querySelector('[data-view="communityShop"]');if(after)after.after(b);else nav.append(b);
  }
