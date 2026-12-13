@@ -59,44 +59,15 @@ async function migrateRegistry(pool){
  }catch(error){try{await c.query('rollback');}catch{}broken=error.code==='BUSY'?undefined:error;throw error;}
  finally{try{await c.query('reset lock_timeout;reset statement_timeout');}catch{broken=broken||true;}c.release(broken?true:undefined);}
 }
-// One-time expiry backfill: groups saved with ends_on='infinity' showed "—" as the end date.
-// Only those rows change: ends_on = Baku date of created_at + 1 month (Postgres month
-// arithmetic, so 31 Jan -> 28/29 Feb); the group's rooms get the same stock_ends_on.
-// Idempotent: a second run finds no infinity rows and the version row marks it done.
-export const EXPIRY_BACKFILL='netflix-registry-expiry-backfill-v1';
-export const EXPIRY_BACKFILL_COUNT_SQL=`select count(*)::int as groups from ${G} where ends_on='infinity'`;
-export async function backfillRegistryExpiry(pool){
- const c=await pool.connect();
- try{
-  await c.query('begin');
-  await c.query("set local lock_timeout='1500ms'");await c.query("set local statement_timeout='60s'");
-  await c.query('create table if not exists mirpanel_community.runtime_schema_versions(name text primary key,version text not null,applied_at timestamptz not null default clock_timestamp())');
-  if((await c.query('select 1 from mirpanel_community.runtime_schema_versions where name=$1',[EXPIRY_BACKFILL])).rowCount){await c.query('commit');return 0;}
-  const groups=(await c.query(`update ${G} set ends_on=((created_at at time zone 'Asia/Baku')::date+interval '1 month')::date,
-   starts_on=least(starts_on,((created_at at time zone 'Asia/Baku')::date+interval '1 month')::date-1)
-   where ends_on='infinity' returning id,ends_on`)).rows;
-  let rooms=0;
-  if(groups.length)rooms=(await c.query(`update ${U} u set stock_ends_on=g.ends_on from ${G} g where g.id=u.group_id and g.id=any($1::uuid[])`,[groups.map(g=>g.id)])).rowCount;
-  await c.query(`insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('system','startup','netflix.registry_expiry_backfill','netflix_account','bulk',$1)`,[{groups:groups.length,rooms}]);
-  await c.query(`insert into mirpanel_community.runtime_schema_versions(name,version) values($1,'done') on conflict(name) do nothing`,[EXPIRY_BACKFILL]);
-  await c.query('commit');return groups.length;
- }catch(e){await c.query('rollback').catch(()=>{});throw e;}
- finally{c.release();}
-}
-const backfillStates=new WeakMap();
-function backfillOnce(pool){
- if(backfillStates.has(pool))return;backfillStates.set(pool,true);
- backfillRegistryExpiry(pool).catch(error=>{backfillStates.delete(pool);console.error('NETFLIX_EXPIRY_BACKFILL',error?.code||'',String(error?.message||error).slice(0,120));});
-}
 // Resolves true when the registry tables are ready, false otherwise. Never throws.
 export function ensureNetflixRegistry(pool,{now=Date.now}={}){
  let st=migrationStates.get(pool);if(!st){st={done:false,attempts:0,retryAt:0,logged:false,promise:null};migrationStates.set(pool,st);}
  if(st.done)return Promise.resolve(true);if(st.promise)return st.promise;
  st.promise=(async()=>{
-  try{if(await registryMigrated(pool)){st.done=true;backfillOnce(pool);return true;}}catch{return false;}
+  try{if(await registryMigrated(pool)){st.done=true;return true;}}catch{return false;}
   if(st.attempts>=MAX_ATTEMPTS||now()<st.retryAt)return false;
   st.attempts++;
-  try{await migrateRegistry(pool);st.done=true;backfillOnce(pool);return true;}
+  try{await migrateRegistry(pool);st.done=true;return true;}
   catch(error){
    if(!st.logged){st.logged=true;console.error('NETFLIX_REGISTRY_MIGRATION',error?.code||'',String(error?.message||error).slice(0,120));}
    st.retryAt=now()+RETRY_MS[Math.min(st.attempts,RETRY_MS.length)-1];return false;
@@ -161,12 +132,14 @@ export async function saveRegistryAccounts(pool,security,secret,actor,input){
 
 export async function registryAccounts(pool,security,{today=bakuDate()}={}){
  const {rows}=await pool.query(`select distinct on (g.account_key) g.id,g.account_key,g.account_cipher,g.ends_on::text ends_on,
+   case when g.ends_on='infinity' then ((g.created_at at time zone 'Asia/Baku')::date+interval '1 month')::date::text end display_ends_on,
    (select count(*) from ${U} r where r.account_key=g.account_key and r.deleted_at is null)::int rooms,
    (select count(*) from ${U} r where r.account_key=g.account_key and r.deleted_at is null and (r.delivery_id is not null or r.legacy_assignment_id is not null))::int sold
   from ${G} g where g.created_by not like 'synthetic:%' order by g.account_key,g.ends_on desc,g.created_at desc,g.id`);
  const tomorrow=shiftCalendarDays(today,1);
  const accounts=rows.map(r=>{const a=JSON.parse(security.decryptSecret(r.account_cipher));
-  return {id:r.id,email:a.email,endsOn:r.ends_on,rooms:r.rooms,sold:r.sold,status:r.ends_on<today?'expired':r.ends_on===today?'today':'active'};
+  // Display only: an open-ended (infinity) group shows created_at + 1 month; the row is never changed.
+  return {id:r.id,email:a.email,endsOn:r.ends_on,displayEndsOn:r.display_ends_on||r.ends_on,rooms:r.rooms,sold:r.sold,status:r.ends_on<today?'expired':r.ends_on===today?'today':'active'};
  }).sort((a,b)=>a.endsOn.localeCompare(b.endsOn)||a.email.localeCompare(b.email));
  return {today,accounts,endingToday:accounts.filter(a=>a.endsOn===today).length,endingTomorrow:accounts.filter(a=>a.endsOn===tomorrow).length};
 }

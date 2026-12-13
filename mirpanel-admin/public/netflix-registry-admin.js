@@ -52,7 +52,7 @@ export function mountNetflixRegistry(host,api){
    body.push(h('tr',{class:'nrHead','data-account':a.id},h('td',{colspan:6},h('div',{class:'nrHeadRow'},h('strong',{},a.email),h('button',{class:'btn small nrReset',type:'button',onclick:()=>openReset(a)},'Sıfırla və satışa çıxar')))));
    for(const r of a.roomList||[])body.push(h('tr',{'data-room':r.id},h('td',{},r.customerId||'—'),h('td',{},r.name+(r.pin?' · '+r.pin:'')),h('td',{},a.email),
     h('td',{},h('code',{},a.password||'—'),a.password?h('button',{class:'nrCopy',type:'button',title:'Kopyala','aria-label':'Kopyala',onclick:async e=>{try{await navigator.clipboard.writeText(a.password);e.currentTarget.textContent='✓';}catch{}}},'⧉'):null),
-    h('td',{},day(a.endsOn)),r.customerName?h('td',{},r.customerName):h('td',{class:'nrFree'},'Boş')));
+    h('td',{},day(a.displayEndsOn||a.endsOn)),r.customerName?h('td',{},r.customerName):h('td',{class:'nrFree'},'Boş')));
   });
   table.replaceChildren(h('thead',{},h('tr',{},...COLS.map(t=>h('th',{},t)))),h('tbody',{},body.length?body:h('tr',{},h('td',{colspan:6},'Hesab tapılmadı.'))));
  }

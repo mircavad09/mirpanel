@@ -11,7 +11,7 @@ import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';
 import {createTeamStore} from '../mirpanel-admin/team/team-store.mjs';
 import {createTeamChat,CHAT_LANGS} from '../mirpanel-admin/team/team-chat.mjs';
 import {saveNetflixRooms} from '../mirpanel-admin/community/netflix-room-stock.mjs';
-import {ensureNetflixRegistry,backfillRegistryExpiry,saveRegistryAccounts,parseRegistryText,EXPIRY_BACKFILL,EXPIRY_BACKFILL_COUNT_SQL} from '../mirpanel-admin/community/netflix-registry.mjs';
+import {ensureNetflixRegistry,registryAccounts,registryTable,saveRegistryAccounts,parseRegistryText} from '../mirpanel-admin/community/netflix-registry.mjs';
 const {chromium}=await import('file:///C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs');
 process.env.MIRPANEL_CART_V2_TEST='1';
 const timer=setTimeout(()=>{console.error('timeout 60s');process.exit(1);},60000);timer.unref();
@@ -24,20 +24,15 @@ try{
  await pool.query(f.db.read('supabase/migrations/202611090904_topup_emails.sql'));await pool.query(f.db.read('mirpanel-admin/community/netflix-room-renewal.sql'));
  for(const x of ['netflix-room-legacy.sql','netflix-room-sale.sql','netflix-room-form.sql'])await pool.query(f.db.read('mirpanel-admin/community/'+x));
  await ensureNetflixRegistry(pool);await new Promise(r=>setTimeout(r,800));
- // ---- 1) expiry backfill: infinity -> Baku date of created_at + 1 month; second run changes nothing
+ // ---- 1) display only: infinity group -> displayEndsOn = Baku date of created_at + 1 month; DB keeps infinity
  const security=createPaymentSecurity({encryptionKey:crypto.randomBytes(32).toString('base64'),tokenSecret:crypto.randomBytes(32).toString('base64')}),secret=crypto.randomBytes(32);
- const saved=await saveNetflixRooms(pool,security,secret,'owner',{requestId:crypto.randomUUID(),email:'qa.inf10@example.test',password:'Synthetic-pw-10',endsOn:'2026-12-31',rooms:[{name:'1',pin:'1111'}]});
+ await saveNetflixRooms(pool,security,secret,'owner',{requestId:crypto.randomUUID(),email:'qa.inf10@example.test',password:'Synthetic-pw-10',endsOn:'2026-12-31',rooms:[{name:'1',pin:'1111'}]});
  const gid=(await pool.query(`select g.id from mirpanel_community.netflix_room_groups g order by g.created_at desc limit 1`)).rows[0].id;
- await pool.query(`update mirpanel_community.netflix_room_groups set ends_on='infinity',created_at='2026-01-30 22:30:00+00' where id=$1`,[gid]);// = 31 Jan in Baku
- await pool.query(`delete from mirpanel_community.runtime_schema_versions where name=$1`,[EXPIRY_BACKFILL]);// test DB only
- const before=(await pool.query(EXPIRY_BACKFILL_COUNT_SQL)).rows[0].groups;
- const n=await backfillRegistryExpiry(pool);
- const g=(await pool.query(`select ends_on::text e from mirpanel_community.netflix_room_groups where id=$1`,[gid])).rows[0].e;
- const u=(await pool.query(`select distinct stock_ends_on::text e from mirpanel_community.netflix_room_units where group_id=$1`,[gid])).rows.map(r=>r.e);
- const auditRow=(await pool.query(`select metadata from public.payment_audit_log where action='netflix.registry_expiry_backfill' order by id desc limit 1`)).rows[0];
- ok(before>=1&&n===before&&g==='2026-02-28'&&u.join()==='2026-02-28'&&auditRow?.metadata?.groups===n,'1 backfill: 31 Jan (Baku) + 1 month = 28 Feb on group and rooms, audit count '+JSON.stringify({before,n,g,u}));
- const again=await backfillRegistryExpiry(pool);const g2=(await pool.query(`select ends_on::text e from mirpanel_community.netflix_room_groups where id=$1`,[gid])).rows[0].e;
- ok(again===0&&g2===g&&(await pool.query(EXPIRY_BACKFILL_COUNT_SQL)).rows[0].groups===0,'1 second run changes nothing');
+ await pool.query(`update mirpanel_community.netflix_room_groups set ends_on='infinity',starts_on='2026-01-01',created_at='2026-01-30 22:30:00+00' where id=$1`,[gid]);// test setup only; = 31 Jan in Baku
+ const list=await registryAccounts(pool,security),acc=list.accounts.find(x=>x.id===gid),tab=(await registryTable(pool,security)).accounts.find(x=>x.id===gid);
+ const db=(await pool.query(`select ends_on::text e from mirpanel_community.netflix_room_groups where id=$1`,[gid])).rows[0].e;
+ ok(acc.displayEndsOn==='2026-02-28'&&tab.displayEndsOn==='2026-02-28'&&acc.status==='active'&&acc.endsOn==='infinity'&&db==='infinity','1 infinity group: displayEndsOn = created_at + 1 month (28 Feb), status active, ends_on stays infinity in DB');
+ ok(!/update \$\{G\}[^\n]*infinity|EXPIRY_BACKFILL/.test(src('community/netflix-registry.mjs')),'1 no backfill code left');
  const p=parseRegistryText('qa.nodate10@example.test, Synthetic, pw\nqa.date10@example.test, Synthetic-pw, 09.12.2026');
  ok(p.errors.length===0&&p.rows[0].endsOn===null&&p.rows[0].password==='Synthetic,pw'&&p.rows[1].endsOn==='2026-12-09','1 date optional in registry text');
  await saveRegistryAccounts(pool,security,secret,'owner',{text:'qa.nodate10@example.test, Synthetic-pw-11'});
