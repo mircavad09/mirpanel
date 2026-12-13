@@ -17,7 +17,7 @@ eq(supportListTime('2026-12-10T08:00:00Z',now,{yesterday:'Yesterday',days:'{n} d
 // (1) Staff: ready stock view + GET only; seller unchanged; whitelist drops cost / profit / purchase price.
 eq(VIEWS.staff.some(([id])=>id==='readyStock'),true,'staff menu');
 eq(teamRule('staff','GET','/api/admin/payment-ready-stock',{}).filter,'staffStock','staff GET');
-eq(teamRule('staff','POST','/api/admin/payment-ready-stock',{}).allow,false,'staff POST denied');
+eq(teamRule('staff','POST','/api/admin/payment-ready-stock',{}).allow,true,'staff stock save allowed (PR #37, money keys stripped)');
 eq(teamRule('staff','GET','/api/admin/payment-ready-stock/sales',{}).allow,false,'staff sales denied');
 eq(teamRule('seller','GET','/api/admin/payment-ready-stock',{}).filter,'stock','seller unchanged');
 eq(teamRule('seller','POST','/api/admin/payment-ready-stock',{}).kind,'stock.write','seller write unchanged');
@@ -47,14 +47,15 @@ try{
  await p.query(`create table if not exists mirpanel_community.team_audit_log(id bigserial primary key,actor_id uuid,actor_login text not null,actor_role text not null,action text not null,target text,detail jsonb not null default '{}',created_at timestamptz not null default now())`).catch(()=>{});
  const v2=createTeamV2(async()=>p);const A={id:crypto.randomUUID(),login:'qa.one',role:'staff'},B={id:crypto.randomUUID(),login:'qa.two',role:'staff'};
  for(const x of [A,B])await p.query("insert into mirpanel_community.team_accounts(id,login,password_hash,role) values($1,$2,'x','staff')",[x.id,x.login]);
+ // Each account is seeded once with the 4 default replies, then edits only its own list.
  const r1=await v2.savePersonalReply(A,null,{text:'Şəxsi cavab bir'});await v2.savePersonalReply(A,r1.id,{text:'Şəxsi cavab bir!'});
- eq((await v2.personalReplies(A.id)).map(x=>x.text),['Şəxsi cavab bir!'],'own list');eq(await v2.personalReplies(B.id),[],'other list empty');
+ eq((await v2.personalReplies(A)).length,5,'own list: 4 defaults + 1');eq((await v2.personalReplies(A)).at(-1).text,'Şəxsi cavab bir!','own text');eq((await v2.personalReplies(B)).some(x=>x.id===r1.id),false,'other list has no foreign row');
  await assert.rejects(v2.savePersonalReply(B,r1.id,{text:'oğurluq'}),e=>e.status===404);await assert.rejects(v2.removePersonalReply(B,r1.id),e=>e.status===404);checks+=2;
  await assert.rejects(v2.savePersonalReply(A,null,{text:'x'.repeat(501)}),e=>e.status===400);checks++;
- for(let i=1;i<PERSONAL_MAX;i++)await v2.savePersonalReply(A,null,{text:'Cavab '+i});
+ for(let i=5;i<PERSONAL_MAX;i++)await v2.savePersonalReply(A,null,{text:'Cavab '+i});
  await assert.rejects(v2.savePersonalReply(A,null,{text:'artıq'}),e=>e.status===400);checks++;
- await v2.removePersonalReply(A,r1.id);eq((await v2.personalReplies(A.id)).length,PERSONAL_MAX-1,'deleted');
+ await v2.removePersonalReply(A,r1.id);eq((await v2.personalReplies(A)).length,PERSONAL_MAX-1,'deleted');
  // ensureSchema is create-only and idempotent: a second instance re-runs cleanly.
- await createTeamV2(async()=>p).personalReplies(A.id);checks++;
+ await createTeamV2(async()=>p).personalReplies(A);checks++;
  console.log(JSON.stringify({ok:true,checks}));
 }finally{await f.close();}

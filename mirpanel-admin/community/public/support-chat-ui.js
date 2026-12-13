@@ -36,22 +36,25 @@ export function supportComposer(form,text,{state={},upload,error,changed=()=>{},
   if(list.length)draw(slash?(/^\/(.*)$/s.exec(text.value)?.[1]||''):search.value);
   try{list=(await templates())||[];}catch{list=list||[];}
   if(sheet.hidden)return;if(sheet.querySelector('.sc-template-editor'))return;
+  if(state.templateDraft){editor(state.templateDraft.item);return;}
   draw(slash?(/^\/(.*)$/s.exec(text.value)?.[1]||''):search.value);if(!fromSlash)search.focus({preventScroll:true});
  }
  function draw(filter){if(!sheet)return;const items=sheet.querySelector('.sc-template-list'),q=String(filter||'').toLocaleLowerCase();items.replaceChildren();const found=list.filter(x=>x.text.toLocaleLowerCase().includes(q));active=Math.min(active,Math.max(0,found.length-1));
   found.forEach((x,i)=>{const b=el('button',x.text,'sc-template');b.type='button';b.setAttribute('role','option');b.setAttribute('aria-selected',String(i===active));b.onclick=()=>pick(x.text);
-   if(x.personal&&personal()){const row=el('div',null,'sc-template-row');const edit=el('button','✎','sc-template-tool'),del=el('button','×','sc-template-tool');edit.type=del.type='button';edit.title=tr('chat.personalEdit','Redaktə et');del.title=tr('chat.personalDelete','Sil');edit.setAttribute('aria-label',edit.title);del.setAttribute('aria-label',del.title);
+   if(x.personal&&personal()){const row=el('div',null,'sc-template-row');const edit=el('button','✏️','sc-template-tool'),del=el('button','🗑','sc-template-tool');edit.type=del.type='button';edit.title=tr('chat.personalEdit','Redaktə et');del.title=tr('chat.personalDelete','Sil');edit.setAttribute('aria-label',edit.title);del.setAttribute('aria-label',del.title);
     edit.onclick=()=>editor(x);del.onclick=async()=>{del.disabled=true;try{await personal().remove(x.id);await reloadList();}catch(e){error(e.message);del.disabled=false;}};row.append(b,edit,del);items.append(row);}
    else items.append(b);});
   if(!found.length)items.append(el('p',tr('chat.templateNone','Hazır mesaj tapılmadı'),'sc-template-empty'));
-  if(personal()?.editable){const add=el('button',tr('chat.personalAdd','+ Əlavə et'),'sc-template-add');add.type='button';add.onclick=()=>editor(null);items.append(add);}}
+  if(personal()?.editable){const add=el('button',tr('chat.personalAdd','+ Yeni mesaj'),'sc-template-add');add.type='button';add.onclick=()=>editor(null);items.append(add);}}
  // Personal replies (team account): add / edit inside the sheet; the server keeps each list per account.
  const personal=()=>window.MirpanelPersonalReplies||null;
  async function reloadList(){try{list=(await templates({fresh:true}))||[];}catch{list=[];}draw(sheet?.querySelector('input')?.value||'');}
  function editor(item){if(!sheet)return;const items=sheet.querySelector('.sc-template-list'),box=el('form',null,'sc-template-editor'),area=el('textarea'),save=el('button',tr('chat.personalSave','Saxla'),'sc-template-save'),cancel=el('button',tr('chat.personalCancel','Ləğv et'),'sc-template-cancel');
-  area.maxLength=500;area.rows=3;area.value=item?.text||'';area.placeholder=tr('chat.personalPlaceholder','Şəxsi hazır cavab (maks. 500 simvol)');save.type='submit';cancel.type='button';box.append(area,save,cancel);items.replaceChildren(box);area.focus({preventScroll:true});
-  cancel.onclick=()=>draw(sheet.querySelector('input')?.value||'');
-  box.onsubmit=async e=>{e.preventDefault();e.stopPropagation();const v=area.value.trim();if(!v)return;save.disabled=true;try{if(item)await personal().edit(item.id,v);else await personal().add(v);await reloadList();}catch(err){error(err.message);save.disabled=false;}};}
+  area.maxLength=500;area.rows=3;area.value=state.templateDraft?.id===(item?.id||null)?state.templateDraft.text:item?.text||'';state.templateDraft={id:item?.id||null,text:area.value,item:item||null};state.templatesOpen=true;area.oninput=()=>{state.templateDraft.text=area.value;};area.placeholder=tr('chat.personalPlaceholder','Şəxsi hazır cavab (maks. 500 simvol)');save.type='submit';cancel.type='button';box.append(area,save,cancel);items.replaceChildren(box);area.focus({preventScroll:true});
+  cancel.onclick=()=>{delete state.templateDraft;draw(sheet.querySelector('input')?.value||'');};
+  box.onsubmit=async e=>{e.preventDefault();e.stopPropagation();const v=area.value.trim();if(!v)return;save.disabled=true;try{const saved=item?await personal().edit(item.id,v):await personal().add(v);delete state.templateDraft;
+   // Show it at once (no wait for the reload), then confirm from the server.
+   if(saved?.id){list=item?list.map(x=>x.id===item.id?{...x,text:saved.text}:x):[...list,{id:saved.id,text:saved.text,personal:true}];draw('');}await reloadList();}catch(err){error(err.message);save.disabled=false;}};}
  function closeSheet(){delete state.templatesOpen;if(sheet)sheet.hidden=true;quick?.setAttribute('aria-expanded','false');slash=false;active=0;}
  function pick(value){text.value=value;closeSheet();text.dispatchEvent(new Event('input',{bubbles:true}));text.focus({preventScroll:true});text.setSelectionRange(value.length,value.length);}
  function keys(e){if(!sheet||sheet.hidden)return false;const opts=[...sheet.querySelectorAll('.sc-template')];if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeSheet();text.focus({preventScroll:true});return true;}
