@@ -20,13 +20,13 @@ try{
  await page.goto('https://shop.test/');
  const box=page.locator('[data-order-id="o1"] [data-info-request]');await box.waitFor();
  assert.equal(await page.locator('[data-order-id="o2"] [data-info-request]').count(),0,'only the requested order gets the box');
- assert.match(await box.innerText(),/Məlumat gözlənilir[\s\S]*Şifrəniz yanlışdır[\s\S]*Yeni məlumatı qeyd et/);
+ assert.match(await box.innerText(),/Şifrəniz yanlışdır[\s\S]*Yeni şifrə/);assert.equal(await box.locator('.order-info-request-send').textContent(),'Davam et');
  assert.equal(await box.locator('input[name=email]').count(),0,'only the requested field');
  await page.screenshot({path:new URL('../outputs/team-panels-v2/customer-info-request-375.png',import.meta.url).pathname.slice(1)});
  await box.locator('input[name=password]').fill('Synthetic-pass-1');await box.locator('.order-info-request-send').click();
  await page.locator('[data-order-id="o1"] .order-info-request-done').waitFor();
  assert.deepEqual(posted,{password:'Synthetic-pass-1'});assert.equal(headers['content-type'],'application/json');
- assert.equal(await page.locator('[data-order-id="o1"] .order-info-request-status').textContent(),'Təsdiq gözlənilir');
+ assert.match(await page.locator('[data-order-id="o1"] .order-info-request-done').textContent(),/təhvil gözləyir/);
  assert.equal(await page.locator('[data-order-id="o1"] input').count(),0,'value not kept in the page');
  assert.deepEqual(errors,[]);
  console.log('PASS: order info request (customer page)');
