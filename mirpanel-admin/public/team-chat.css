@@ -1,5 +1,5 @@
 /* "Komanda çatı": right-side panel on desktop, full screen on phones. */
-.teamChatNav{display:flex!important;align-items:center;justify-content:space-between;gap:8px}
+.teamChatNav{display:flex!important;align-items:center;justify-content:flex-start!important;text-align:left!important;gap:8px}.teamChatNav .adminMenuLabel{flex:0 1 auto;text-align:left}.teamChatNav .teamChatBadge{margin-left:auto}
 .teamChatBadge{min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#158449;color:#fff;font:700 11px/20px system-ui;text-align:center}.teamChatBadge[hidden]{display:none}
 .teamChatPanel{position:fixed;top:0;right:0;bottom:0;z-index:10050;width:min(460px,100vw);display:flex;flex-direction:column;background:#121416;color:#eee;border-left:1px solid #34373b;box-shadow:-14px 0 40px #000a;font:14px/1.45 system-ui,sans-serif}
 .teamChatPanel *{box-sizing:border-box}
@@ -13,7 +13,7 @@
 .teamChatMsg{align-self:flex-start;max-width:86%;background:#202326;border:1px solid #2f3236;border-radius:16px 16px 16px 5px;padding:7px 11px}
 .teamChatMsg.is-own{align-self:flex-end;background:#2f2a18;border-color:#5b4f25;border-radius:16px 16px 5px 16px}
 .teamChatMsg header{display:flex;gap:8px;align-items:baseline;justify-content:space-between;font-size:11px;color:#aeb2b8}.teamChatMsg strong{color:#e7d9a6;font-weight:600}
-.teamChatText{margin:3px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.teamChatText{margin:3px 0 0;white-space:pre-wrap;overflow-wrap:break-word}
 .teamChatFailed{display:block;margin-top:3px;font-size:10px;color:#e7a3a3}
 .teamChatToggle{margin-top:4px;padding:2px 0;border:0;background:none;color:#8fc8ff;font:12px system-ui;cursor:pointer}
 .teamChatState{margin:0 12px;font-size:12px;color:#f0b5b5}.teamChatState:empty{display:none}
@@ -34,8 +34,18 @@
 .teamChatName{font-size:12px;font-weight:600;color:#53bdeb;margin:0 0 2px 4px}
 .teamChatBubble{position:relative;background:#202c33;color:#e9edef;border:0;border-radius:10px;padding:6px 52px 6px 10px;box-shadow:0 1px 1px rgba(0,0,0,.04)}
 .teamChatMsg.is-own .teamChatBubble{background:#005c4b}
-.teamChatBubble .teamChatText{margin:0;white-space:pre-wrap;word-break:break-word}
+.teamChatBubble .teamChatText{margin:0;white-space:pre-wrap;word-break:normal;overflow-wrap:break-word}
 .teamChatTime{position:absolute;right:8px;bottom:4px;font-size:11px;color:#aebac1}
 .teamChatDay{align-self:center;margin:10px auto 4px;padding:2px 10px;border-radius:8px;background:#1f2c34;color:#aebac1;font-size:12px;text-align:center;width:max-content}
 .teamChatList{display:flex;flex-direction:column}
 .teamChatPick{position:absolute;inset:56px 12px auto;background:#1f2328;color:#eee;border:1px solid #3a3f45;border-radius:12px;padding:14px;box-shadow:0 8px 24px rgba(0,0,0,.15);display:flex;flex-wrap:wrap;gap:8px;z-index:5}.teamChatPick p{flex-basis:100%;margin:0 0 4px;font-weight:600}.teamChatPick button{padding:8px 12px;border:1px solid #3a3f45;border-radius:8px;background:#2a2f35;color:#eee;cursor:pointer}
+
+/* Bubbles hug their text ("salam" stays on one line); long words still wrap. */
+.teamChatCol{min-width:0;max-width:78%}.teamChatBubble{min-width:0;width:fit-content;max-width:100%}.teamChatMsg.is-own .teamChatCol{align-items:flex-end}
+/* Desktop: floating panel 12 px from the right edge, rounded, resizable from the left edge. */
+@media(min-width:721px){.teamChatPanel{box-sizing:border-box;top:12px;right:12px;bottom:12px;width:var(--team-chat-w,460px);min-width:360px;max-width:min(720px,calc(100vw - 24px));border:1px solid #34373b;border-radius:14px;overflow:hidden}
+ .teamChatResize{position:absolute;left:0;top:0;bottom:0;width:8px;cursor:ew-resize;z-index:6;touch-action:none}.teamChatResize:hover{background:#ffffff14}}
+@media(max-width:720px){.teamChatResize{display:none}}
+/* Language choice: full screen, four large buttons. */
+.teamChatPick{position:fixed!important;inset:0!important;z-index:10060!important;border:0!important;border-radius:0!important;background:#0e1012f2!important;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:12px!important;padding:24px!important}
+.teamChatPick p{flex-basis:auto!important;font-size:18px;text-align:center}.teamChatPick button{width:min(320px,90vw);min-height:56px;font-size:18px!important;border-radius:12px!important}

@@ -191,7 +191,7 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
   ready,
   // "Komanda çatı" (own tables, own schema step).
   chat:chat||createTeamChat(getPool),
-  async profile(account){const pool=await ready();const r=(await pool.query(`select first_name,last_name,avatar_version,avatar is not null has_avatar,lang from ${S}team_profiles where account_id=$1`,[account.id])).rows[0];return publicProfile(r,account.login);},
+  async profile(account){const pool=await ready();const r=(await pool.query(`select first_name,last_name,avatar_version,avatar is not null has_avatar,lang from ${S}team_profiles where account_id=$1`,[account.id])).rows[0];return {...publicProfile(r,account.login),key:account.id};},
   async saveProfile(account,b){
    const first=personName(b?.firstName,'Ad'),last=personName(b?.lastName,'Soyad');const pool=await ready();
    await pool.query(`insert into ${S}team_profiles(account_id,first_name,last_name) values($1,$2,$3) on conflict(account_id) do update set first_name=excluded.first_name,last_name=excluded.last_name,updated_at=clock_timestamp()`,[account.id,first,last]);
@@ -208,7 +208,7 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
   },
   async avatar(accountId){if(accountId==='owner'){const pool=await ready();return (await pool.query(`select avatar from ${S}owner_support_profile where id and avatar is not null`)).rows[0]?.avatar||null;}if(!UUID.test(accountId||''))return null;const pool=await ready();return (await pool.query(`select avatar from ${S}team_profiles where account_id=$1 and avatar is not null`,[accountId])).rows[0]?.avatar||null;},
   // Owner: own display name and photo for support messages (Tənzimləmələr), separate table.
-  async ownerProfile(){const pool=await ready();const r=(await pool.query(`select first_name,last_name,avatar_version,avatar is not null has_avatar from ${S}owner_support_profile where id`)).rows[0];return {...publicProfile(r,'MirPanel'),owner:true};},
+  async ownerProfile(){const pool=await ready();const r=(await pool.query(`select first_name,last_name,avatar_version,avatar is not null has_avatar from ${S}owner_support_profile where id`)).rows[0];return {...publicProfile(r,'MirPanel'),owner:true,key:'owner'};},
   async saveOwnerProfile(b){const first=personName(b?.firstName,'Ad'),last=personName(b?.lastName,'Soyad');const pool=await ready();
    await pool.query(`insert into ${S}owner_support_profile(id,first_name,last_name) values(true,$1,$2) on conflict(id) do update set first_name=excluded.first_name,last_name=excluded.last_name,updated_at=clock_timestamp()`,[first,last]);return api.ownerProfile();},
   async saveOwnerAvatar(bytes){

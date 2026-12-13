@@ -77,7 +77,7 @@ try{
    const bound=rows.find(c=>c[0]==='2273');ok(bound&&bound[1]==='1 · 4321'&&bound[3].startsWith('Synthetic-pw-1')&&bound[4]==='9 yanvar'&&bound[5]==='QA Müştəri','bound room row: '+bound);
    ok(!rows.some(c=>/\d{4}$/.test(c[4])),'no year in dates');
    ok(rows.filter(c=>c[5]==='Boş').length===2&&rows.find(c=>c[5]==='Boş')[0]==='—','empty rooms: "—" and green "Boş"');
-   ok(await page.locator('.netflix-registry-table tr.nrGap').count()===1&&await page.locator('.netflix-registry-table tr.nrHead button',{hasText:'Sıfırla və satışa çıxar'}).count()===2,'gap row between Gmails, reset button in the group header');
+   ok(await page.locator('.netflix-registry-table tr.nrGap').count()===0&&await page.locator('.netflix-registry-table tr.nrHead button',{hasText:'Sıfırla və satışa çıxar'}).count()===2,'no gap row, reset button in the group header');
    ok(await page.locator('.netflix-registry-table .nrCopy').count()===3,'copy icon next to each password');
    await page.fill('input[type=search]','2273');await page.waitForFunction(()=>document.querySelectorAll('.netflix-registry-table tr.nrHead').length===1);ok(true,'search by customer id');
    await page.fill('input[type=search]','QA Müştəri');await page.waitForFunction(()=>document.querySelectorAll('.netflix-registry-table tr.nrHead').length===1);ok(true,'search by customer name');
@@ -88,10 +88,10 @@ try{
   ok(menu.chat&&menu.set,r+' menu: svg icons on Komanda çatı and Tənzimləmələr');
   ok(menu.w===40&&menu.h===40&&menu.of==='hidden'&&menu.br==='50%'&&menu.dot&&menu.dotW===10,r+' avatar 40x40 round, overflow hidden, online dot '+JSON.stringify(menu));
   ok(menu.initials==='SC','image failed -> initials');
-  ok(menu.fs==='14px'&&Number(menu.fw)>=700&&menu.ws==='nowrap'&&menu.to==='ellipsis',r+' name line 14px bold one line ellipsis');
+  ok(menu.fs==='16px'&&Number(menu.fw)>=700&&menu.ws==='nowrap'&&menu.to==='ellipsis',r+' name line 16px bold one line ellipsis');
   // 2) chat UI
   await page.locator('.teamChatNav').click();
-  if(r==='staff'){await page.waitForSelector('.teamChatPick');const btns=await page.$$eval('.teamChatPick button',b=>b.map(x=>x.dataset.lang));ok(btns.join()==='az,en,hi,ur','first visit picker: 4 languages');
+  if(r==='staff'){await page.waitForSelector('.teamChatPick');const btns=await page.$$eval('.teamChatPick button',b=>b.map(x=>x.dataset.lang));ok(btns.join()==='az,en,ur,hi','first visit picker: 4 languages');
    ok(await page.locator('.teamChatPanel select').count()===0,'member: no "Mənim dilim" select');await page.locator('.teamChatPick button[data-lang=hi]').click();await page.waitForFunction(()=>!document.querySelector('.teamChatPick'));ok(langPosts.at(-1).lang==='hi','language saved once');}
   else{const opts=await page.$$eval('.teamChatPanel select option',o=>o.map(x=>x.value));ok(opts.join()==='az,en,hi,ur','owner select: 4 languages');}
   await page.waitForSelector('.teamChatMsg');

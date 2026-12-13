@@ -111,11 +111,15 @@ export function mountPrivateSupport(host){
  // Header: the team member who answers (photo + name + Onlayn/Oflayn with working hours); otherwise the bot.
  function paintHeader(){
   const title=panel.querySelector('#aiSupportTitle'),live=panel.querySelector('#supportLiveState'),heading=panel.querySelector('.support-heading');if(!title||!live)return;
-  // The team member is shown only while the conversation is live: not closed ("Bitir") and a message from either side in the last 30 min.
-  const lastAt=Math.max(0,...[...messages.values()].map(m=>Date.parse(m.created_at)||0));
-  const live30=lastAt>0&&Date.now()-lastAt<SUPPORT_IDLE_MS;
+  // The team member is shown only when a team member has written in this thread and their LAST
+  // message is under 30 min old (the customer's own messages do not count), and it is not closed.
+  const lastStaffAt=Math.max(0,...[...messages.values()].filter(m=>m.sender==='staff').map(m=>Date.parse(m.created_at)||0));
+  const live30=lastStaffAt>0&&Date.now()-lastStaffAt<SUPPORT_IDLE_MS;
   const op=data.thread?.status!=='closed'&&data.thread?.mode==='agent'&&live30?data.thread.operator:null;let avatar=heading?.querySelector('.support-operator-photo');
   let logo=heading?.querySelector('.support-bot-logo');
+  // Operator mode: no MirPanel logo (neither the bot logo nor the heading's ::before brand mark); the operator's photo instead.
+  if(!document.querySelector('style[data-support-op-css]')){const st=document.createElement('style');st.dataset.supportOpCss='';st.textContent='#aiSupportPanel .support-heading.has-operator::before{display:none!important;content:none!important}#aiSupportPanel .support-heading.has-operator .support-bot-logo{display:none!important}';document.head.append(st);}
+  heading?.classList.toggle('has-operator',!!op);
   if(op)logo?.remove();else if(heading&&!logo){logo=el('img',null,'support-bot-logo');logo.src='/assets/logo.png';logo.alt='';heading.prepend(logo);}
   title.textContent=op?.name||'MirPanel köməkçisi';live.replaceChildren();live.classList.toggle('is-operator',!!op);
   if(op){

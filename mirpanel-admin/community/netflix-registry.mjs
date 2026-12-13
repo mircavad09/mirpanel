@@ -59,15 +59,44 @@ async function migrateRegistry(pool){
  }catch(error){try{await c.query('rollback');}catch{}broken=error.code==='BUSY'?undefined:error;throw error;}
  finally{try{await c.query('reset lock_timeout;reset statement_timeout');}catch{broken=broken||true;}c.release(broken?true:undefined);}
 }
+// One-time expiry backfill: groups saved with ends_on='infinity' showed "—" as the end date.
+// Only those rows change: ends_on = Baku date of created_at + 1 month (Postgres month
+// arithmetic, so 31 Jan -> 28/29 Feb); the group's rooms get the same stock_ends_on.
+// Idempotent: a second run finds no infinity rows and the version row marks it done.
+export const EXPIRY_BACKFILL='netflix-registry-expiry-backfill-v1';
+export const EXPIRY_BACKFILL_COUNT_SQL=`select count(*)::int as groups from ${G} where ends_on='infinity'`;
+export async function backfillRegistryExpiry(pool){
+ const c=await pool.connect();
+ try{
+  await c.query('begin');
+  await c.query("set local lock_timeout='1500ms'");await c.query("set local statement_timeout='60s'");
+  await c.query('create table if not exists mirpanel_community.runtime_schema_versions(name text primary key,version text not null,applied_at timestamptz not null default clock_timestamp())');
+  if((await c.query('select 1 from mirpanel_community.runtime_schema_versions where name=$1',[EXPIRY_BACKFILL])).rowCount){await c.query('commit');return 0;}
+  const groups=(await c.query(`update ${G} set ends_on=((created_at at time zone 'Asia/Baku')::date+interval '1 month')::date,
+   starts_on=least(starts_on,((created_at at time zone 'Asia/Baku')::date+interval '1 month')::date-1)
+   where ends_on='infinity' returning id,ends_on`)).rows;
+  let rooms=0;
+  if(groups.length)rooms=(await c.query(`update ${U} u set stock_ends_on=g.ends_on from ${G} g where g.id=u.group_id and g.id=any($1::uuid[])`,[groups.map(g=>g.id)])).rowCount;
+  await c.query(`insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('system','startup','netflix.registry_expiry_backfill','netflix_account','bulk',$1)`,[{groups:groups.length,rooms}]);
+  await c.query(`insert into mirpanel_community.runtime_schema_versions(name,version) values($1,'done') on conflict(name) do nothing`,[EXPIRY_BACKFILL]);
+  await c.query('commit');return groups.length;
+ }catch(e){await c.query('rollback').catch(()=>{});throw e;}
+ finally{c.release();}
+}
+const backfillStates=new WeakMap();
+function backfillOnce(pool){
+ if(backfillStates.has(pool))return;backfillStates.set(pool,true);
+ backfillRegistryExpiry(pool).catch(error=>{backfillStates.delete(pool);console.error('NETFLIX_EXPIRY_BACKFILL',error?.code||'',String(error?.message||error).slice(0,120));});
+}
 // Resolves true when the registry tables are ready, false otherwise. Never throws.
 export function ensureNetflixRegistry(pool,{now=Date.now}={}){
  let st=migrationStates.get(pool);if(!st){st={done:false,attempts:0,retryAt:0,logged:false,promise:null};migrationStates.set(pool,st);}
  if(st.done)return Promise.resolve(true);if(st.promise)return st.promise;
  st.promise=(async()=>{
-  try{if(await registryMigrated(pool)){st.done=true;return true;}}catch{return false;}
+  try{if(await registryMigrated(pool)){st.done=true;backfillOnce(pool);return true;}}catch{return false;}
   if(st.attempts>=MAX_ATTEMPTS||now()<st.retryAt)return false;
   st.attempts++;
-  try{await migrateRegistry(pool);st.done=true;return true;}
+  try{await migrateRegistry(pool);st.done=true;backfillOnce(pool);return true;}
   catch(error){
    if(!st.logged){st.logged=true;console.error('NETFLIX_REGISTRY_MIGRATION',error?.code||'',String(error?.message||error).slice(0,120));}
    st.retryAt=now()+RETRY_MS[Math.min(st.attempts,RETRY_MS.length)-1];return false;
@@ -83,10 +112,15 @@ export function parseRegistryText(text){
  String(text??'').replace(/^﻿/,'').split(/\r\n|\r|\n/).forEach((raw,i)=>{
   const line=raw.trim();if(!line)return;
   const parts=line.split(/\s*[,;\t]\s*/);
-  const email=(parts.shift()||'').toLowerCase(),date=parts.pop()||'',password=parts.join(',').trim();
-  const m=/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(date);
-  const endsOn=m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:'';
-  const reason=!emailPattern.test(email)?'Gmail ünvanı düzgün deyil':!password?'Şifrə yazılmayıb':password.length>512?'Şifrə çox uzundur':!isoDate(endsOn)?'Bitmə tarixi dd.mm.yyyy formatında olmalıdır':null;
+  const email=(parts.shift()||'').toLowerCase();
+  // The date is optional: without one the account ends one month after the day it is added.
+  if(parts.length>1&&!parts[parts.length-1])parts.pop();
+  const last=parts[parts.length-1]||'',m=/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(last);
+  const dated=parts.length>1&&/^\d{1,2}\.\d{1,2}\.\d{2,4}$/.test(last);
+  if(dated)parts.pop();
+  const password=parts.join(',').trim();
+  const endsOn=m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:null;
+  const reason=!emailPattern.test(email)?'Gmail ünvanı düzgün deyil':!password?'Şifrə yazılmayıb':password.length>512?'Şifrə çox uzundur':dated&&!isoDate(endsOn)?'Bitmə tarixi dd.mm.yyyy formatında olmalıdır':null;
   if(reason)errors.push({line:i+1,reason});else rows.set(email,{email,password,endsOn,line:i+1});
  });
  return {rows:[...rows.values()],errors};
@@ -105,14 +139,17 @@ export async function saveRegistryAccounts(pool,security,secret,actor,input){
    const groups=(await c.query(`select id,account_cipher,starts_on::text,ends_on::text from ${G} where account_key=$1 order by ends_on desc,created_at desc,id for update`,[key])).rows;
    if(!groups.length){
     const id=crypto.randomUUID();
-    await c.query(`insert into ${G}(id,fingerprint,account_key,account_cipher,starts_on,ends_on,created_by) values($1,$2,$3,$4,$5,$6,$7)`,
-     [id,digest(secret,['netflix-registry',id]),key,security.encryptSecret(JSON.stringify({id,email:row.email,password:row.password})),shiftCalendarDays(row.endsOn,-30),row.endsOn,actor]);
+    // No end date given: the day it is added + 1 month (9 Dec -> 9 Jan, 31 Jan -> 28/29 Feb).
+    await c.query(`insert into ${G}(id,fingerprint,account_key,account_cipher,starts_on,ends_on,created_by)
+     values($1,$2,$3,$4,coalesce($5::date,public.payment_baku_date()),coalesce($6::date,(public.payment_baku_date()+interval '1 month')::date),$7)`,
+     [id,digest(secret,['netflix-registry',id]),key,security.encryptSecret(JSON.stringify({id,email:row.email,password:row.password})),row.endsOn?shiftCalendarDays(row.endsOn,-30):null,row.endsOn,actor]);
     added++;continue;
    }
    // Every group of one Gmail must carry the same password (restock checks this).
    for(const g of groups){const a=JSON.parse(security.decryptSecret(g.account_cipher));if(a.id!==g.id)throw Error('ROOM_ACCOUNT_REFERENCE_MISMATCH');
     if(a.password!==row.password)await c.query(`update ${G} set account_cipher=$2 where id=$1`,[g.id,security.encryptSecret(JSON.stringify({...a,password:row.password}))]);}
    const latest=groups[0];
+   if(!row.endsOn){updated++;continue;}
    await c.query(`update ${G} set ends_on=$2::date,starts_on=least(starts_on,$2::date-1) where id=$1`,[latest.id,row.endsOn]);
    await c.query(`update ${U} set stock_ends_on=$2 where group_id=$1 and deleted_at is null`,[latest.id,row.endsOn]);
    updated++;
