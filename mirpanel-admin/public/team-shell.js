@@ -45,7 +45,9 @@
  const decorate=()=>{
   const panel=t('panel.title')+' · '+roleLabel(),name=who()+' · '+roleLabel();
   for(const el of document.querySelectorAll('.desktopAdminName,.mobileAdminName'))if(el.textContent!==name)el.textContent=name;
-  const brand=document.querySelector('.sidebarBrand span');if(brand&&brand.textContent!==panel)brand.textContent=panel;
+  // Label span only: never the avatar wrap / photo / online dot (writing there replaced the photo).
+  const brand=document.querySelector('.sidebarBrand span:not(.brandAvatarWrap):not(.brandAvatar):not(.brandOnline)');
+  if(brand&&!brand.closest('.brandAvatarWrap')&&brand.textContent!==panel)brand.textContent=panel;
   if(document.title!==panel+' · MirPanel')document.title=panel+' · MirPanel';
  };
  // EN: translate UI text nodes and attributes through the team dictionary (exact phrases only).

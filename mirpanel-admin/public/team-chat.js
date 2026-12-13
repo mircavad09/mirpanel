@@ -8,9 +8,9 @@
  const t=k=>{const v=team&&i18n?i18n.t(k):null;return v&&v!==k?v:(AZ[k]||k);};
  const LANGS=[['az','Azərbaycanca'],['en','English'],['hi','हिन्दी'],['ur','اردو']];
  const PICK=[['az','Azərbaycan'],['en','English'],['ur','اردو (Urdu)'],['hi','हिन्दी (Hindi)']];
- const WIDTH_KEY='mirpanel.teamChat.width',clampW=w=>Math.min(720,Math.max(360,Math.round(w)||460));
+ const WIDTH_KEY='mirpanel.teamChat.width',clampW=w=>Math.min(760,Math.max(420,Math.round(w)||560));
  const el=(tag,attrs={},text)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(attrs||{}))if(v!=null)n.setAttribute(k,v);if(text!=null)n.textContent=text;return n;};
- if(!document.querySelector('link[data-team-chat]')){const l=el('link',{rel:'stylesheet',href:'/team-chat.css?v=team-chat-4','data-team-chat':''});document.head.append(l);}
+ if(!document.querySelector('link[data-team-chat]')){const l=el('link',{rel:'stylesheet',href:'/team-chat.css?v=team-chat-5','data-team-chat':''});document.head.append(l);}
  let csrfCache='';
  async function csrf(fresh=false){if(csrfCache&&!fresh)return csrfCache;const r=await fetch(team?'/api/team/me':'/api/session',{credentials:'same-origin',cache:'no-store'});const d=await r.json().catch(()=>({}));csrfCache=d.csrfToken||'';return csrfCache;}
  async function call(method,path,data){
@@ -79,7 +79,8 @@
   form.onsubmit=async e=>{e.preventDefault();const text=input.value.trim();if(!text||sendBtn.disabled)return;sendBtn.disabled=true;try{await call('POST','/api/team/chat',{text});input.value='';list.dataset.ready='';await load();}catch(err){state.textContent=err.message;}finally{sendBtn.disabled=false;input.focus();}};
   // Desktop: drag the left edge to resize (360–720 px); the width is remembered.
   const grip=el('div',{class:'teamChatResize',role:'separator','aria-orientation':'vertical','aria-label':'Eni dəyiş'});
-  let saved=460;try{saved=clampW(Number(localStorage.getItem(WIDTH_KEY))||460);}catch{}
+  // Default 560 px; an old saved width under 460 px is replaced by 560.
+  let saved=560;try{const v=Number(localStorage.getItem(WIDTH_KEY));saved=v>=460?clampW(v):560;}catch{}
   panel.style.setProperty('--team-chat-w',saved+'px');
   grip.addEventListener('pointerdown',e=>{e.preventDefault();grip.setPointerCapture?.(e.pointerId);const right=panel.getBoundingClientRect().right;
    const move=ev=>{saved=clampW(right-ev.clientX);panel.style.setProperty('--team-chat-w',saved+'px');};
