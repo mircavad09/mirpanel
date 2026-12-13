@@ -23,6 +23,12 @@ async function render(){
   h('td',{},a.login),h('td',{},roleName(a.role)),h('td',{},a.gmail||'—'),h('td',{},a.blocked?'Bloklanıb':'Aktiv'),
   h('td',{},a.role==='seller'?h('div',{},box,h('button',{class:'btn',type:'button',on:{click:guard(async()=>{await api('/api/team/accounts/'+a.id,'PATCH',{products:checked(box)});render();})}},'Məhsulları saxla')):'—'),
   h('td',{},
+   a.role==='seller'?h('button',{class:'btn',type:'button',on:{click:guard(async()=>{
+    const {mountSellerFinance}=await import('/team-seller-finance.js?v=1');
+    const content=h('div'),dialog=h('dialog',{class:'sellerFinanceDialog'},h('button',{class:'btn',type:'button',on:{click:()=>dialog.close()}},'Bağla'),content);
+    document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
+    mountSellerFinance(content,{owner:true,accountId:a.id,request:(path,body)=>api(path,body?'POST':'GET',body)});
+   })}},'Satıcı qiymətləri'):null,' ',
    (()=>{const s=h('select',{'aria-label':'Çat dili','data-chat-lang':a.id},h('option',{value:''},'Dil seçilməyib'),...[['az','Azərbaycanca'],['en','English'],['hi','हिन्दी'],['ur','اردو']].map(([v,n])=>h('option',{value:v},n)));s.value=chatLangs[a.id]||'';s.addEventListener('change',guard(async()=>{if(s.value)await api('/api/team/accounts/'+a.id+'/chat-lang','POST',{lang:s.value});}));return s;})(),' ',
    h('button',{class:'btn',type:'button',on:{click:guard(async()=>{const p=prompt('Yeni şifrə (min 8):');if(!p)return;await api('/api/team/accounts/'+a.id,'PATCH',{password:p});alert('Şifrə dəyişdi; köhnə sessiyalar bağlandı.');})}},'Şifrə'),' ',
    h('button',{class:'btn',type:'button',on:{click:guard(async()=>{await api('/api/team/accounts/'+a.id,'PATCH',{blocked:!a.blocked});render();})}},a.blocked?'Blokdan çıxar':'Blokla'),' ',

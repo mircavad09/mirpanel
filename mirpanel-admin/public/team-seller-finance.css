@@ -1,0 +1,23 @@
+.sellerFinance,.sellerFinanceDialog{min-width:0;color:#e8e8e8}
+.sellerFinanceDialog{width:min(1200px,95vw);max-height:90vh;background:#161616;border:1px solid #444;border-radius:12px;padding:14px}
+.sellerFinance img{object-fit:contain;flex:0 0 32px;border-radius:5px}
+.sellerFinance input,.sellerFinance select{width:100%;min-width:0}
+.sellerFinance input[type=checkbox]{width:auto;margin-inline:8px}
+.sellerReports,.sellerTotals,.sellerOrderSwitch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sellerTotals{grid-template-columns:repeat(3,minmax(0,1fr))}
+.sellerTotals span,.sellerTotals small{display:block;overflow-wrap:anywhere}
+.sellerReport{padding:10px;margin-bottom:8px}
+.sellerOrderSwitch{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:10px}
+.sellerOrderSwitch .btn{min-width:0;white-space:normal}
+.sellerOrderSwitch [aria-pressed=true]{border-color:#ffd400}
+.sellerOrderHistory> :not(.sellerOrderSwitch):not(.sellerOrderArchive){display:none!important}
+.sellerOrderArchive[hidden]{display:none}
+[data-team-role=seller] .paymentOrderTabs[hidden]{display:none!important}
+.sellerFinance .paymentCostRow{grid-template-columns:minmax(0,1.3fr) repeat(5,minmax(0,1fr)) auto}
+.sellerFinance .paymentCostFilters{grid-template-columns:repeat(4,minmax(0,1fr))}
+.sellerFinance .paymentCostRow small{overflow-wrap:anywhere}
+@media(max-width:600px){
+ .sellerFinance .paymentCostToolbar{display:grid;align-items:stretch}
+ .sellerReports{grid-template-columns:minmax(0,1fr)}
+ .sellerFinance .paymentCostRow,.sellerFinance .paymentCostFilters,.sellerOrderSwitch{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

@@ -8,7 +8,7 @@ const SHELL_ASSETS=new Set(['/package-sort.js','/unified-delivery-admin.js','/or
 const TTL_S=12*3600;
 const b64=v=>Buffer.from(v).toString('base64url');
 
-export function createTeamHttp({serve=()=>false,store,v2=null,supportNotice=async()=>null,problemMail=async()=>false,secret,secure,json,readRawBody,sameOrigin,safeEqual,getOrder,isOwnerSession,ownerMutation,rate=async()=>{},log=console.warn,now=Date.now}){
+export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,supportNotice=async()=>null,problemMail=async()=>false,secret,secure,json,readRawBody,sameOrigin,safeEqual,getOrder,isOwnerSession,ownerMutation,rate=async()=>{},log=console.warn,now=Date.now}){
  if(!secret||secret.length<16)throw Error('TEAM_SECRET_MISSING');
  const sign=v=>crypto.createHmac('sha256',secret).update('team-session:'+v).digest('base64url');
  const csrfOf=token=>crypto.createHmac('sha256',secret).update('team-csrf:'+token).digest('hex');
@@ -70,7 +70,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,supportNotice=asyn
   // Team pages and /api/team/*. Returns true when handled.
   async handle(req,res,pathname){
    // Code only (no data): the owner admin shell also loads team-v2 (Problem bildir, info-request badges, templates).
-   if(['/team-shell.js','/team-login.js','/team-admin.js','/team-admin-link.js','/team-i18n.js','/team-v2.js','/team-v2.css','/team-chat.js','/team-chat.css','/admin-mobile-v2.js','/admin-mobile-v2.css'].includes(pathname)&&req.method==='GET')return serve(res,pathname.slice(1)),true;
+   if(['/team-shell.js','/team-login.js','/team-admin.js','/team-admin-link.js','/team-i18n.js','/team-v2.js','/team-v2.css','/team-chat.js','/team-chat.css','/admin-mobile-v2.js','/admin-mobile-v2.css','/team-seller-finance.js','/team-seller-finance.css'].includes(pathname)&&req.method==='GET')return serve(res,pathname.slice(1)),true;
    // Admin shell code files (no data) for a valid team session; the owner path is untouched.
    if(req.method==='GET'&&!req.adminSession&&SHELL_ASSETS.has(pathname)){const s=await session(req);if(s&&!s.invalid)return serve(res,pathname.slice(1)),true;}
    if(pathname==='/admin/komanda'&&req.method==='GET'){if(!await isOwnerSession(req)){res.writeHead(302,{Location:'/','Cache-Control':'no-store'});res.end();return true;}return serve(res,'team-admin.html'),true;}
@@ -177,6 +177,19 @@ export function createTeamHttp({serve=()=>false,store,v2=null,supportNotice=asyn
      return json(res,404,{error:'Tapılmadı.'}),true;
     }catch(e){return json(res,e.status||503,{error:e.status?e.message:'Əməliyyat saxlanılmadı.',code:e.code}),true;}
    }
+   if(finance&&['/api/team/seller-finance','/api/team/seller-orders'].includes(pathname)){
+    const s=await session(req),owner=!s&&await isOwnerSession(req),actor=owner?{role:'owner'}:s;
+    res.setHeader('Cache-Control','private, no-store');
+    if(!['owner','seller'].includes(actor?.role))return json(res,403,{error:'Bu bölmə sizə açıq deyil.'}),true;
+    if(req.method==='POST'&&(owner?!ownerMutation(req,res):!mutationOk(req,s)))return owner?true:(json(res,403,{error:'Təhlükəsizlik tokeni yanlışdır.'}),true);
+    const q=new URL(req.url,'http://x').searchParams,target=q.get('accountId');
+    try{
+     if(pathname.endsWith('seller-orders')&&req.method==='GET')return json(res,200,await finance.orders(actor,q.get('tab')||'pending')),true;
+     if(pathname.endsWith('seller-finance')&&req.method==='GET')return json(res,200,await finance.view(actor,target,q.get('month'))),true;
+     if(pathname.endsWith('seller-finance')&&req.method==='POST')return json(res,200,await finance.save(actor,target,await body(req))),true;
+     return json(res,405,{error:'Metod dəstəklənmir.'}),true;
+    }catch(e){return json(res,e.status||503,{error:e.status?e.message:'Əməliyyat hazırda alınmadı.'}),true;}
+   }
    // Owner-only Komanda management.
    if(pathname==='/api/team/accounts'||pathname.startsWith('/api/team/accounts/')||pathname==='/api/team/audit'){
     if(!await isOwnerSession(req))return json(res,403,{error:'Komanda bölməsi yalnız sahibə açıqdır.'}),true;
@@ -214,6 +227,15 @@ export function createTeamHttp({serve=()=>false,store,v2=null,supportNotice=asyn
    if(rule.order){
     let order;try{order=await getOrder(rule.order);}catch{json(res,404,{error:'Sifariş tapılmadı.'});return {handled:true};}
     if(!orderAllowed(order,s.products)){json(res,403,{error:'Bu sifariş sizə təyin edilmiş məhsula aid deyil.',code:'TEAM_FORBIDDEN'});return {handled:true};}
+   }
+   if(finance&&s.role==='seller'&&req.method==='POST'&&(rule.kind==='stock.write'||rule.kind==='orders.delivery'&&pathname.endsWith('/delivery'))){
+    res.setHeader('Cache-Control','private, no-store');
+    try{
+     await auditAfter(req,res,s,rule,input);
+     const value=rule.kind==='stock.write'?await finance.stock(s,input):await finance.deliver(s,rule.order,input);
+     json(res,200,rule.kind==='stock.write'?value:sellerStrip(maskContacts(value)));
+    }catch(e){json(res,e.status||503,{error:e.status?e.message:'Əməliyyat hazırda alınmadı.'});}
+    return {handled:true};
    }
    if(rule.filter==='orders')rewrite(res,d=>filterOrders(d,s.role==='seller'?s.products:null));
    else if(rule.filter==='orderOne')rewrite(res,d=>{const o=pickOrder(d?.order||d)||{};if(s.role==='seller'){const so=sellerOrder(o);return maskContacts(d?.order?{order:so}:so);}return d?.order?{order:o}:o;});

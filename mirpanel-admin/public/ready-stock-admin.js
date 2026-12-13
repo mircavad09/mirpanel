@@ -683,7 +683,7 @@ export function mountReadyStock(host,api){
      if(values.some(x=>!x.password.trim()))return say('Hesabın şifrəsini yazın.',true);
      if(values.some(x=>!x.name))return say('Otaq adı tapılmadı. Otaq adını yazın.',true);
      if(values.some(x=>!/^\d{4}$/.test(x.pin)))return say('PIN 4 rəqəm olmalıdır.',true);
-     pending={type,data:{netflixRoomCards:values}};
+     pending={type,data:{netflixRoomCards:values,...(window.MirpanelTeam?.role==='seller'?{productId:p.id,index:item.index,planSignature:item.signature}:{})}};
     }else{
     if(values.some(x=>!x.email||!x.password.trim()))return say('Hər hesab üçün e-poçt və şifrə yazın.',true);
     Object.assign(data,{accounts:values});

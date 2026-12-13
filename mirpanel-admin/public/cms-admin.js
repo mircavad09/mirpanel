@@ -1,10 +1,11 @@
 (function () {
+  const sellerTeam=window.MirpanelTeam?.role==='seller';
   const viewGroups = [
     ["Tez istifadə olunanlar", [
       ["products", "Məhsullar"], ["liveSupport", "Canlı dəstək"], ["communityUsers", "İstifadəçilər"], ["communityGroup", "Qrup söhbəti"],
       ["paymentOrders", "Sifarişlər"], ["readyStock", "Hazır hesab stoku"], ["gameProducts", "Oyun məhsulları"],
       ["orderGuide", "Məlumat və təlimat"], ["communityShop", "Balans müraciətləri"],
-      ["paymentCosts", "Maya dəyəri və qazanc"], ["paymentMethods", "Ödəniş üsulları"]
+      [sellerTeam?"sellerFinance":"paymentCosts", "Maya dəyəri və qazanc"], ["paymentMethods", "Ödəniş üsulları"]
     ]],
     ["Məhsul idarəetməsi", [["categories", "Kateqoriyalar"], ["sellers", "Satıcılar"], ["apiIntegrations", "API inteqrasiyaları"], ["orders", "Sifariş parametrləri"], ["netflixAccounts", "Netflix hesabları"]]],
     ["Sayt məzmunu", [["homepage", "Ana səhifə"], ["navigation", "Naviqasiya və keçidlər"], ["banners", "Ana səhifə bannerləri"], ["decorations", "Şəkillər və fonlar"], ["media", "Şəkil kitabxanası"], ["about", "Haqqımızda"], ["contact", "Əlaqə"], ["terms", "Şərtlər"], ["seo", "SEO və sayt xəritəsi"]]],
@@ -147,8 +148,12 @@
     if (view === "orderGuide") renderOrderGuide();
     if (view === "history") { void loadHistory(); void verifyPublication(); }
     if (view === "dashboard") { renderDashboard(); void loadDashboard(); startDashboardTimers(); } else stopDashboardTimers();
+    if(sellerTeam&&['sellerFinance','paymentOrders'].includes(view))void import('/team-seller-finance.js?v=1').then(m=>{
+      if(view==='sellerFinance')m.mountSellerFinance(el('sellerFinanceView'));
+      else m.mountSellerOrderTabs(el('paymentOrdersView')?.querySelector('.cmsPanel'));
+    }).catch(()=>{if(view==='sellerFinance')el('sellerFinanceView').textContent='Hesabat yüklənmədi.';});
     if (view === "netflixAccounts") { loadNetflixAccounts(); import('/netflix-registry-admin.js?v=registry-7').then(m=>m.mountNetflixRegistry(el('netflixRegistryHost'),api)).catch(e=>{console.error('NETFLIX_REGISTRY_LOAD',e);const host=el('netflixRegistryHost');if(host)host.textContent='Hesab reyestri yüklənmədi. Yenidən cəhd edin.';}); }
-    if (view === "readyStock") import('/ready-stock-admin.js?v=stock-forms-2').then(m=>m.mountReadyStock(el('readyStockHost'),api)).catch(e=>{console.error('READY_STOCK_ADMIN_LOAD',e);el('readyStockHost').textContent='Stok yüklənmədi. Yenidən cəhd edin.';});
+    if (view === "readyStock") import('/ready-stock-admin.js?v='+(sellerTeam?'team-seller-finance-1':'stock-forms-2')).then(m=>m.mountReadyStock(el('readyStockHost'),api)).catch(e=>{console.error('READY_STOCK_ADMIN_LOAD',e);el('readyStockHost').textContent='Stok yüklənmədi. Yenidən cəhd edin.';});
   }
   async function loadNetflixAccounts() {
     const list = el("netflixAccountsList"); if (!list) return;
@@ -213,10 +218,11 @@
     <div id="paymentCostsList" class="paymentCostsList" aria-live="polite"></div>
     <details class="paymentBackfillPanel"><summary>Köhnə sifarişlərin maya snapshot-u</summary><p>Maya məhsul və plan üzrə bərpa edilir. Tarixi maya yoxdursa, cari dəyərlə hesablanan sifariş təxmini kimi işarələnir.</p><div class="paymentOrderActions"><button class="btn" type="button" id="paymentCostBackfillPreview">Preview yarat</button><button class="btn primary" type="button" id="paymentCostBackfillApply" disabled>Təsdiqlə və tətbiq et</button></div><div id="paymentCostBackfillResult" class="paymentOrdersStatus" aria-live="polite"></div></details>`));
     createView("readyStock", panel("Hazır hesab stoku", "Müştəri sifarişləri üçün hazır təhvil mətnlərini və satış stokunu idarə edin.", '<div id="readyStockHost"></div>'));
+    if(sellerTeam)createView('sellerFinance','');
     const orderIcon=path=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
     const orderTab=(key,name,path,count='')=>`<button class="paymentOrderTab${key==='pending'?' active':''}" type="button" role="tab" aria-selected="${key==='pending'}" data-payment-order-tab="${key}">${orderIcon(path)}<span>${name}</span>${count?`<span class="paymentOrderCount" id="${count}">—</span>`:''}</button>`;
     createView("paymentOrders", panel('Sifarişlər', "Təhvil növbəsi, ödənilmiş yeniləmələr və sifariş tarixçəsi.", `<div class="paymentOrderToolbar">
-      <div class="paymentOrderTabs" role="tablist" aria-label="Sifariş statusları">
+      <div class="paymentOrderTabs" role="tablist" aria-label="Sifariş statusları"${sellerTeam?' hidden':''}>
         ${orderTab('pending','Gözləyən sifarişlər','M6 3h12 M6 21h12 M7 3v4l5 5-5 5v4 M17 3v4l-5 5 5 5v4','paymentPendingTabCount')}
         ${teamViews?'':`${orderTab('renewals','Yenilənənlər','M20 7v5h-5 M4 17v-5h5 M5 8a8 8 0 0 1 13-2l2 3 M19 16a8 8 0 0 1-13 2l-2-3')}
         ${orderTab('today','Bu gün tamamlananlar','M4 12l5 5L20 6','paymentTodayCount')}
