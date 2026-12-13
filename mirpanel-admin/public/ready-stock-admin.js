@@ -71,7 +71,7 @@ export function mountReadyStock(host,api){
  let activeDraft=null,activeProduct;
  let products=[],pending=null,busy=false,loaded=false,read=null,currentRooms=[];
  const roomHost=q('[data-netflix-room-stock]');
- roomHost.innerHTML='<div data-nf-table></div><details data-nf-edit class="nfEdit"><summary>Redaktə</summary><p data-room-status role="status"></p><details data-sheet-manual class="readyStockSheetQueue"><summary></summary><div data-sheet-entries style="max-height:440px;overflow:auto"></div></details><div data-room-lists></div></details>';
+ roomHost.innerHTML='<p data-room-status role="status"></p><details data-sheet-manual class="readyStockSheetQueue"><summary></summary><div data-sheet-entries style="max-height:440px;overflow:auto"></div></details><div data-room-lists></div>';
  const roomStatus=roomHost.querySelector('[data-room-status]'),roomLists=roomHost.querySelector('[data-room-lists]');
  let savedAccounts=[],accountDialog;
  const accountHost=q('[data-saved-accounts]');
@@ -297,58 +297,6 @@ export function mountReadyStock(host,api){
   return entry;
  }
 
- // Netflix Şəxsi: table view (default open). Rooms of one Gmail are one group; nearest renewal first.
- const nfHost=roomHost.querySelector('[data-nf-table]'),nfTeam=window.MirpanelTeam||null,nfOwner=!nfTeam,nfCanExtend=nfOwner||nfTeam?.role==='staff';
- let nfSecrets=null,nfSecretsAt=0,nfPage=0,nfQuery='';
- const nfToday=()=>{const p=Object.fromEntries(dateParts.formatToParts(new Date()).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day;};
- const nfDay=iso=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(iso||'');return m?Number(m[3])+' '+months[Number(m[2])-1]:'—';};
- const nfLeft=(iso,today)=>{if(!/^\d{4}-\d{2}-\d{2}/.test(iso||''))return null;return Math.round((Date.parse(iso.slice(0,10)+'T00:00:00Z')-Date.parse(today+'T00:00:00Z'))/864e5);};
- const nfEl=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
- if(!document.querySelector('style[data-nf-table-css]')){const st=document.createElement('style');st.dataset.nfTableCss='';st.textContent='.nfTableWrap{overflow:auto;max-height:70vh;border:1px solid #e3e7ef;border-radius:10px}.nfTable{border-collapse:collapse;width:100%;font-size:13px}.nfTable th,.nfTable td{padding:6px 8px;border-bottom:1px solid #eef1f6;text-align:left;vertical-align:top;white-space:nowrap}.nfTable thead th{position:sticky;top:0;background:#f6f8fb;z-index:1}.nfTable tr.nfGap td{height:14px;border:0;background:#fff}.nfTable tr.nfHead td{background:#fafbfd;font-weight:600}.nfSold{color:#11804a;font-weight:600}.nfSold small{display:block;color:#5b6475;font-weight:400}.nfFree{color:#8a93a3}.nfSoon{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.nfSoon span{padding:3px 8px;border-radius:999px;font-size:12px}.nfRed{background:#fde8e8;color:#a61b1b}.nfYellow{background:#fff6d6;color:#7a5a00}.nfTools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}.nfTools input{min-width:240px}.nfEdit{margin-top:14px}.nfEdit>summary{cursor:pointer;font-weight:600}.nfCopy{margin-left:6px;padding:1px 6px;font-size:11px}';document.head.append(st);}
- async function nfRender(){
-  if(!nfHost)return;
-  if(nfOwner&&(!nfSecrets||Date.now()-nfSecretsAt>60000)){nfSecretsAt=Date.now();try{nfSecrets=await api(endpoint+'/netflix-table');}catch{nfSecrets={pins:{},passwords:{}};}}
-  const sec=nfSecrets||{pins:{},passwords:{}},today=nfToday(),groups=new Map();
-  for(const r of roomData||[]){const k=r.groupId||r.id;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r);}
-  let list=[...groups].map(([id,rows])=>({id,rows:rows.slice().sort((a,b)=>roomOrder.compare(a.name,b.name)),email:rows[0].accountEmail||'',end:rows.map(r=>r.endsOn).filter(Boolean).sort()[0]||null}));
-  const q=nfQuery.trim().toLowerCase();
-  if(q)list=list.filter(g=>g.email.toLowerCase().includes(q)||g.rows.some(r=>r.customer&&[r.customer.memberNumber,r.customer.id,r.customer.name].some(v=>v!=null&&String(v).toLowerCase().includes(q))));
-  list.sort((a,b)=>(a.end||'9999').localeCompare(b.end||'9999')||a.email.localeCompare(b.email));
-  const pages=Math.max(1,Math.ceil(list.length/50));if(nfPage>=pages)nfPage=pages-1;
-  const box=nfEl('div','nfTableBox'),title=nfEl('h3',null,'Cədvəl');
-  const soonAll=[...groups].map(([id,rows])=>({email:rows[0].accountEmail||'',d:nfLeft(rows.map(r=>r.endsOn).filter(Boolean).sort()[0],today)})).filter(x=>x.d!=null&&x.d<=7).sort((a,b)=>a.d-b.d);
-  const soon=nfEl('div','nfSoon');soon.dataset.nfSoon='';
-  const red=soonAll.filter(x=>x.d<=3),yellow=soonAll.filter(x=>x.d>3);
-  soon.append(nfEl('strong',null,'Bu həftə yenilənməli: '+soonAll.length));
-  for(const x of red){const s=nfEl('span','nfRed',x.email+' · '+(x.d<0?'keçib':x.d+' gün'));s.dataset.nfLevel='red';soon.append(s);}
-  for(const x of yellow){const s=nfEl('span','nfYellow',x.email+' · '+x.d+' gün');s.dataset.nfLevel='yellow';soon.append(s);}
-  const tools=nfEl('div','nfTools'),search=nfEl('input');search.type='search';search.placeholder='Axtar: Gmail, müştəri ID, müştəri adı';search.value=nfQuery;search.dataset.nfSearch='';
-  search.oninput=()=>{nfQuery=search.value;nfPage=0;clearTimeout(search._t);search._t=setTimeout(()=>void nfRender().then(()=>{const s=nfHost.querySelector('[data-nf-search]');if(s){s.focus();s.setSelectionRange(s.value.length,s.value.length);}}),250);};
-  const prev=nfEl('button','btn','‹'),next=nfEl('button','btn','›'),info=nfEl('span',null,(nfPage+1)+' / '+pages+' · '+list.length+' Gmail');prev.type=next.type='button';prev.disabled=nfPage===0;next.disabled=nfPage>=pages-1;
-  prev.onclick=()=>{nfPage--;void nfRender();};next.onclick=()=>{nfPage++;void nfRender();};
-  tools.append(search,prev,info,next);
-  const showPw=nfOwner,wrap=nfEl('div','nfTableWrap'),table=nfEl('table','nfTable'),head=nfEl('thead'),hr=nfEl('tr'),body=nfEl('tbody');table.dataset.nfTable='';
-  for(const h of ['Müştəri ID','Otaq və PIN','Gmail',...(showPw?['Şifrə']:[]),'Bitmə tarixi','Status','Müştəri adı'])hr.append(nfEl('th',null,h));
-  head.append(hr);table.append(head,body);
-  list.slice(nfPage*50,nfPage*50+50).forEach((g,i)=>{
-   if(i){const gap=nfEl('tr','nfGap');gap.append(nfEl('td'));gap.firstChild.colSpan=showPw?7:6;body.append(gap);}
-   const gh=nfEl('tr','nfHead'),cell=nfEl('td',null,g.email+' · '+g.rows.length+' otaq · bitmə '+nfDay(g.end));cell.colSpan=showPw?7:6;gh.dataset.nfGroup=g.id;
-   if(nfCanExtend){const b=nfEl('button','btn nfExtend','+1 ay');b.type='button';b.onclick=async()=>{if(!confirm(g.email+' — bitmə tarixi 1 ay irəli çəkilsin? ('+nfDay(g.end)+' → +1 ay)'))return;b.disabled=true;try{await api(endpoint+'/netflix-extend',{method:'POST',body:JSON.stringify({groupId:g.id})});await refresh();}catch(e){alert(e.message||'Alınmadı.');b.disabled=false;}};cell.append(' ',b);}
-   gh.append(cell);body.append(gh);
-   for(const r of g.rows){
-    const tr=nfEl('tr');tr.dataset.nfRoom=r.id;const c=r.customer,sold=assigned(r)||!!c;
-    tr.append(nfEl('td',null,c?(c.memberNumber!=null?'#'+c.memberNumber:String(c.id||'').slice(0,8)):'—'));
-    tr.append(nfEl('td',null,r.name+(sec.pins[r.id]?' · '+sec.pins[r.id]:'')));
-    tr.append(nfEl('td',null,g.email));
-    if(showPw){const td=nfEl('td'),pw=sec.passwords[g.id]||'';td.append(nfEl('code',null,pw||'—'));if(pw){const cp=nfEl('button','btn nfCopy','Kopyala');cp.type='button';cp.onclick=async()=>{try{await navigator.clipboard.writeText(pw);cp.textContent='✓';setTimeout(()=>cp.textContent='Kopyala',1200);}catch{}};td.append(cp);}tr.append(td);}
-    tr.append(nfEl('td',null,nfDay(r.endsOn||g.end)));
-    const st=nfEl('td',sold?'nfSold':'nfFree',sold?'✓ Satılıb':'Boş');if(sold)st.append(nfEl('small',null,'Ödənilmiş müddətin sonu: '+nfDay(r.paidUntil)));tr.append(st);
-    tr.append(nfEl('td',null,c?.name||''));
-    body.append(tr);
-   }
-  });
-  wrap.append(table);box.append(title,soon,tools,wrap);nfHost.replaceChildren(box);
- }
  function showRooms(rows,manual,force,queue){
   if(Array.isArray(rows))currentRooms=rows;
   const snapshot=JSON.stringify([rows,manual,queue]);
@@ -365,7 +313,7 @@ export function mountReadyStock(host,api){
    roomStatus.textContent='Otaq stoku bazada hələ aktiv deyil.';
    return;
   }
-  roomData=rows;updateStockBrowser();void nfRender();
+  roomData=rows;updateStockBrowser();
  }
  function roomSection(title,rows,empty,onlyRoomId){
   const section=document.createElement('section'),heading=document.createElement('h3'),roomList=document.createElement('ul');
