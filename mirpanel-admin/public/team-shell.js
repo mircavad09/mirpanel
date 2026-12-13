@@ -28,8 +28,23 @@
   const method=String(init.method||(typeof input==='object'&&input?.method)||'GET').toUpperCase();
   if(u.pathname==='/api/logout')return nativeFetch('/api/team/logout',{method:'POST',credentials:'same-origin'}).then(r=>{location.replace('/team/login');return r;});
   if(!allowed(method,u.pathname)){(window.__teamSkipped||=[]).push(method+' '+u.pathname);return Promise.resolve(quiet());}
-  return method==='GET'?withRetry(input,init):nativeFetch(input,init);
+  if(method==='GET')return withRetry(input,init);
+  return teamMutation(input,init);
  };
+ // Admin modules take X-CSRF-Token from the owner state, which a team session never loads (empty or
+ // stale token -> 403 "Təhlükəsizlik tokeni yanlışdır"). Mutations always carry the team session token.
+ // If the server still rejects the token (session renewed), refresh it from /api/team/me and retry ONCE:
+ // that 403 is returned before any handler runs, so nothing was executed. Other 403s are never retried.
+ const CSRF_ERROR='Təhlükəsizlik tokeni yanlışdır';
+ const withToken=(input,init,token)=>{const headers=new Headers(init.headers||(typeof input==='object'&&input?.headers)||undefined);headers.set('X-CSRF-Token',token||'');return {...init,headers,credentials:init.credentials||'same-origin'};};
+ async function teamMutation(input,init){
+  const r=await nativeFetch(input,withToken(input,init,team.csrfToken));
+  if(r.status!==403||typeof init.body!=='string'&&init.body!=null)return r;
+  let csrfFailed=false;try{const d=await r.clone().json();csrfFailed=!d?.code&&(String(d?.error||'').startsWith(CSRF_ERROR)||/^T\S*hl\S*k\S*sizlik tokeni/.test(String(d?.error||'')));}catch{}
+  if(!csrfFailed)return r;
+  try{const me=await nativeFetch('/api/team/me',{credentials:'same-origin',cache:'no-store'}).then(x=>x.json());if(!me?.csrfToken||me.csrfToken===team.csrfToken)return r;team.csrfToken=me.csrfToken;}catch{return r;}
+  return nativeFetch(input,withToken(input,init,team.csrfToken));
+ }
  const NativeES=window.EventSource;
  if(NativeES)window.EventSource=function(url,opts){const u=target(url);if(u&&u.pathname.startsWith('/api/')&&!allowed('GET',u.pathname))return Object.assign(new EventTarget(),{close(){},readyState:2,url:String(url)});return new NativeES(url,opts);};
  // Owner-only header controls (publish, save state, push settings) are not part of team views.

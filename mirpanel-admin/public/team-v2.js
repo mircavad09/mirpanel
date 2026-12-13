@@ -77,7 +77,10 @@
    const id=card.dataset.paymentOrderId,s=states[id],actions=card.querySelector('.paymentOrderActions');
    let badge=card.querySelector('.teamInfoBadge');
    if(s){const text=s.statusLabel?.[lang()]||s.statusLabel?.az||'';const label=s.customerUpdated?text+' · '+t('status.updatedBadge'):text+' · '+(s.reasonLabel?.[lang()]||'');
-    if(!badge){badge=el('p',{class:'teamInfoBadge','data-team-no-translate':''});(card.querySelector('.paymentOrderCardDetails')||card).prepend(badge);}
+    // Under the product info (first column), not as its own grid cell: the product stays left, money + buttons right.
+    if(!badge){badge=el('p',{class:'teamInfoBadge','data-team-no-translate':''});}
+    const details=card.querySelector('.paymentOrderCardDetails'),product=details&&[...details.children].find(x=>!x.matches('.paymentFieldHelp,.teamInfoBadge,.paymentOrderActions,.paymentOrderMoney'));
+    const host=product||details||card;if(badge.parentElement!==host||badge!==host.lastElementChild)host.append(badge);
     badge.textContent=label;badge.classList.toggle('isUpdated',!!s.customerUpdated);}
    else badge?.remove();
    const who=actors[id],meta=card.querySelector('.paymentOrderCardMeta')||card;let tag=card.querySelector('.teamOrderActor');
@@ -87,7 +90,8 @@
    const pill=card.querySelector('.paymentOrderCardMeta .statusPill');
    if(pill){if(s){if(pill.dataset.teamOrig==null)pill.dataset.teamOrig=pill.textContent;const want=s.statusLabel?.[lang()]||s.statusLabel?.az||'';if(pill.textContent!==want)pill.textContent=want;pill.classList.toggle('status-info-waiting',!s.customerUpdated);pill.classList.toggle('status-info-updated',!!s.customerUpdated);}
     else if(pill.dataset.teamOrig!=null){pill.textContent=pill.dataset.teamOrig;delete pill.dataset.teamOrig;pill.classList.remove('status-info-waiting','status-info-updated');}}
-   for(const d of card.querySelectorAll('[data-order-delivery]')){const lock=!!s&&!s.customerUpdated;if(d.disabled!==lock){d.disabled=lock;}if(lock)d.title=t('problem.deliveryLocked');else if(d.title===t('problem.deliveryLocked'))d.removeAttribute('title');}
+   // "Təhvil et" stays a normal, active button while the customer is asked for details.
+   for(const d of card.querySelectorAll('[data-order-delivery]')){if(d.disabled&&d.title===t('problem.deliveryLocked')){d.disabled=false;d.removeAttribute('title');}}
    // Problem bildir next to "Təhvil et" (pending orders only).
    if(actions&&card.querySelector('[data-order-delivery]')&&!actions.querySelector('[data-team-problem]')){
     const b=el('button',{class:'btn teamProblemButton',type:'button','data-team-problem':''},t('problem.open'));b.onclick=()=>openProblem(id,card);actions.prepend(b);
