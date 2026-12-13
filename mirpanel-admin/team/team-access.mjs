@@ -16,7 +16,7 @@ const STAFF_SHOP_ACTIONS=['list','receipt','approve','reject','topup-count'];
 // Admin shell views (cms-admin.js ids) per role. Adding a view here + its route rules puts it in the menu.
 export const VIEWS={
  staff:[['communityUsers','İstifadəçilər'],['liveSupport','Canlı dəstək'],['paymentOrders','Sifarişlər'],['communityShop','Balans müraciətləri'],['readyStock','Hazır hesab stoku']],
- seller:[['paymentOrders','Sifarişlər'],['readyStock','Hazır hesab stoku']]
+ seller:[['paymentOrders','Sifarişlər'],['readyStock','Hazır hesab stoku'],['sellerFinance','Maya dəyəri və qazanc']]
 };
 
 // Client copy of the route rules (methods, pathname regex). The admin shell skips calls outside
@@ -96,6 +96,8 @@ export function teamBodyRule(rule,body,products){
  }
  if(rule.productBody){
   if(!body||typeof body!=='object'||Array.isArray(body))return deny();
+  if(body.productId==='netflix'&&Array.isArray(body.netflixRoomCards)&&products.includes('netflix')&&
+     Object.keys(body).every(k=>['productId','index','planSignature','netflixRoomCards'].includes(k)))return {allow:true};
   if(Object.keys(body).some(k=>!SELLER_STOCK_KEYS.has(k)))return deny('Bu stok əməliyyatı yalnız sahibə açıqdır.');
   if(typeof body.productId!=='string'||!products.includes(body.productId))return deny('Bu məhsul sizə təyin edilməyib.');
  }
@@ -182,12 +184,12 @@ export const pickOrder=PICK(ORDER_SPEC);
 // Seller cards: drop payment method, electronic payment and payment confirmation (owner and staff keep them).
 // paymentConfirmed stays as a plain flag: the client needs it to enable "Təhvil et"; an on-hold electronic
 // payment turns it off, so a held order still cannot be delivered.
-const SELLER_DROP=['paymentSource','paymentMethodLabel','paymentConfirmedAtBaku','externalPayment','receiptAvailable'];
-export function sellerOrder(o){if(!o||typeof o!=='object')return o;const out={...o};if(out.externalPayment?.hold){out.paymentConfirmed=false;out.deliveryHold=true;}for(const k of SELLER_DROP)delete out[k];if(out.workforce){out.workforce={...out.workforce};delete out.workforce.paymentVerifiedAt;}return out;}
+const SELLER_DROP=['paymentSource','paymentMethodLabel','paymentConfirmedAtBaku','externalPayment','receiptAvailable','amount','currency','unitCents','totalCents','paidCents','profit','cost'];
+export function sellerOrder(o){if(!o||typeof o!=='object')return o;const out={...o};if(out.externalPayment?.hold){out.paymentConfirmed=false;out.deliveryHold=true;}return sellerStrip(out);}
 const PAYMENT_TEXT=/epoint|birbank|elektron ödəniş|ödəniş təsdiq|mirpanel-də ödəniş/i;
 // Deep strip for detail responses: payment keys and payment-confirmation lines.
 export function sellerStrip(value,key=''){
- if(Array.isArray(value))return value.filter(v=>!(typeof v==='string'&&PAYMENT_TEXT.test(v))&&!(v&&typeof v==='object'&&typeof v.label==='string'&&PAYMENT_TEXT.test(v.label+' '+(v.value||'')))).map(v=>sellerStrip(v));
+ if(Array.isArray(value))return value.filter(v=>!(typeof v==='string'&&PAYMENT_TEXT.test(v))&&!(v&&typeof v==='object'&&typeof v.label==='string'&&(PAYMENT_TEXT.test(v.label+' '+(v.value||''))||/qiymət|məbləğ|mənfəət|qazanc|maya/i.test(v.label)))).map(v=>sellerStrip(v));
  if(value&&typeof value==='object'){const out={};for(const [k,v] of Object.entries(value)){if(SELLER_DROP.includes(k)||k!=='paymentConfirmed'&&/^payment(Method|Source|Provider|Label|Confirmed|Verified)/i.test(k)||k==='paymentVerifiedAt')continue;out[k]=sellerStrip(v,k);}return out;}
  return value;
 }
