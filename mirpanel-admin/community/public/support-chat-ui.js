@@ -77,6 +77,16 @@ async function imageUrl(att,download){
  return imageUrls.get(att.id);
 }
 const lazy=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{for(const e of entries)if(e.isIntersecting){lazy.unobserve(e.target);e.target._load?.();}},{rootMargin:'200px'}):null;
+// Team side: the picture is a plain image URL (binary, cached, native lazy loading); the JSON/base64
+// download stays as the fallback. Click opens it full screen.
+function imageDirect(att,url,download){
+ const b=el('button',null,'sc-image');b.type='button';b.setAttribute('aria-label',tr('chat.imageOpen','Şəkli aç')+': '+att.name);
+ const img=el('img');img.alt=att.name;img.decoding='async';img.loading='lazy';img.src=url;b.append(img);
+ img.addEventListener('load',()=>b.classList.add('is-ready'),{once:true});
+ img.addEventListener('error',()=>{b.replaceWith(imagePreview(att,download));},{once:true});
+ b.onclick=()=>openLightbox(url,att.name);
+ return b;
+}
 function imagePreview(att,download){
  const b=el('button',null,'sc-image');b.type='button';b.setAttribute('aria-label',tr('chat.imageOpen','Şəkli aç')+': '+att.name);
  const img=el('img');img.alt=att.name;img.decoding='async';img.loading='lazy';b.append(img);
@@ -114,7 +124,7 @@ export function openLightbox(url,name){
 }
 // Team member photos: sent once per author (data:image/webp), reused for that author's later messages.
 const teamPhotos=new Map();
-export function supportMessage(m,{className,reply,download,jump,own=false,grouped=false}){
+export function supportMessage(m,{className,reply,download,mediaUrl,jump,own=false,grouped=false}){
  if(m.authorKey&&/^data:image\/webp;base64,[A-Za-z0-9+/=]+$/.test(m.authorAvatar||''))teamPhotos.set(m.authorKey,m.authorAvatar);
  const teamPhoto=m.authorKey?teamPhotos.get(m.authorKey):null;
  const row=el('article',null,className);row.dataset.messageId=m.id;if(m.client_id)row.dataset.clientId=m.client_id;
@@ -125,7 +135,7 @@ export function supportMessage(m,{className,reply,download,jump,own=false,groupe
  if(m.orderReply)bubble.append(el('div',m.orderReply.body,'sc-message-quote'));
  if(m.reply){const q=el('button',null,'sc-message-quote');q.append(el('strong',m.reply.sender==='customer'?tr('chat.customer','Müştəri'):m.reply.sender==='bot'?'MirPanel köməkçisi':tr('chat.staff','Əməkdaş')),el('span',firstLine(m.reply.body)));q.type='button';q.setAttribute('aria-label','İlkin mesaja keç');q.onclick=()=>jump(m.reply.id);bubble.append(q);}const isImage=!!(m.attachment&&IMAGE_MIME.has(m.attachment.mime)),caption=isImage?String(m.body||'').trim():'',body=el('p');
  // Image messages: no frame; the picture fills the bubble, the time sits on it, a real caption goes below.
- let media=null;if(isImage){bubble.classList.add('sc-has-image');media=el('div',null,'sc-media');media.append(imagePreview(m.attachment,download));bubble.append(media);if(caption&&caption!=='Fayl'&&caption!==m.attachment.name){messageEmoji(body,caption);body.classList.add('sc-caption');bubble.append(body);}}else{messageEmoji(body,m.body||'');bubble.append(body);}
+ let media=null;if(isImage){bubble.classList.add('sc-has-image');media=el('div',null,'sc-media');media.append(mediaUrl?imageDirect(m.attachment,mediaUrl(m.attachment.id),download):imagePreview(m.attachment,download));bubble.append(media);if(caption&&caption!=='Fayl'&&caption!==m.attachment.name){messageEmoji(body,caption);body.classList.add('sc-caption');bubble.append(body);}}else{messageEmoji(body,m.body||'');bubble.append(body);}
 
  if(m.attachment&&!isImage){const a=el('button','📎 '+m.attachment.name,'sc-file');a.type='button';a.onclick=async()=>{a.disabled=true;try{const f=await download(m.attachment.id),bytes=Uint8Array.from(atob(f.base64),c=>c.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:f.mime})),link=el('a');link.href=url;link.download=f.name;link.rel='noopener';link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}catch(e){a.textContent='Yenidən aç: '+m.attachment.name;a.title=e.message;}finally{a.disabled=false;}};bubble.append(a);}
  const meta=el('small',null,'sc-meta');if(own&&!m.pending&&(m.sender==='customer'||m.sender==='staff')){const receipt=el('span',null,'sc-receipt'+(m.read?' is-read':''));receipt.setAttribute('aria-label',m.read?'Oxundu':'Göndərildi');receipt.title=m.read?'Oxundu':'Göndərildi';receipt.append(vector('M1.5 12.5 5.5 16.5 14.5 6M8.5 13.5 11.5 16.5 20.5 6'));meta.append(receipt);}if(m.created_at)meta.append(el('time',new Date(m.created_at).toLocaleTimeString('az-AZ',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit'})));if(m.pending)meta.append(el('span','Göndərilir…','sc-pending'));if(media){meta.classList.add('sc-meta-overlay');media.append(meta);}else bubble.append(meta);row.append(bubble);

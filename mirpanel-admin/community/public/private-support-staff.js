@@ -1,7 +1,7 @@
 import {orderChatCard} from './order-chat-cards.js?v=admin-timeline-1';
 import {openSupportOrders} from './support-orders.js?v=admin-support-mobile-1';
 import {supportLiveFeed} from './support-live-client.js?v=support-admin-20261128';
-import {supportComposer,supportMessage,supportPendingMessage} from './support-chat-ui.js?v=chat-v7-1';
+import {supportComposer,supportMessage,supportPendingMessage} from './support-chat-ui.js?v=chat-v8-1';
 import {supportOutbox} from './support-outbox.js?v=support-outbox-20261201';
 import {createSupportNotifier} from './support-notifications.js?v=support-admin-20261128';
 import {supportListTime} from './support-list-time.js?v=list-time-1';
@@ -21,9 +21,9 @@ function listAvatar(url){
  return icon;
 }
 const states={new:'Yeni',waiting:'Cavab gözləyir',in_progress:'İcrada',closed:'Bağlanmış'};
-export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilter='all',onOrders}={}){
+export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilter='all',onOrders,mediaBase=''}={}){
  if(root.dataset.supportDesk)return;root.dataset.supportDesk='true';root.classList.add('private-support-desk');if(admin)root.classList.add('ps-admin-desk');
- if(!document.querySelector('link[data-private-support]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=support-v7-2';css.dataset.privateSupport='';document.head.append(css);}
+ if(!document.querySelector('link[data-private-support]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=support-v8-1';css.dataset.privateSupport='';document.head.append(css);}
  const status=el('p','','ps-status'),head=el('header'),filters=el('nav',null,'ps-filters'),layout=el('div',null,'ps-layout'),queue=el('section',null,'ps-queue'),detail=el('section',null,'ps-detail'),settings=el('details'),cfgSummary=el('summary','Bot cavablarını redaktə et');head.append(el('h2','Canlı dəstək'));const searchBox=el('div',null,'ps-search'),searchInput=el('input');searchInput.type='search';searchInput.maxLength=80;searchInput.placeholder=tr('support.search','Ad, e-poçt və ya sifariş nömrəsi');searchInput.setAttribute('aria-label',searchInput.placeholder);searchInput.autocomplete='off';searchBox.append(searchInput);root.replaceChildren(head,status,searchBox,filters,layout);layout.append(queue,detail);settings.append(cfgSummary);if(admin&&!window.MirpanelTeam)root.append(settings); // bot answers: owner only
  const say=(e,prefix='')=>{if(!aborted(e))status.textContent=prefix+(e?.message??e);};status.setAttribute('role','status');detail.setAttribute('aria-label','Şəxsi yazışma');
  const extraStates=new Map(),chatPositions=new Map();let composer;
@@ -78,7 +78,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
  }
  let lastThread='';
 
- let search='',searchTimer=0,selected=null,thread=null,messages=new Map(),filter=filterLabels[initialFilter]?initialFilter:'all',page=1,data={agents:[]},busy=false,loading=false,seqRead='',drafts=new Map(),sendKeys=new Map(),sendStates=new Map(),alive=true,viewEpoch=0;
+ let search='',searchTimer=0,selected=null,thread=null,messages=new Map(),filter=filterLabels[initialFilter]?initialFilter:'all',page=1,data={agents:[]},busy=false,loading=false,seqRead='',drafts=new Map(),sendKeys=new Map(),sendStates=new Map(),alive=true,viewEpoch=0,olderBusy=false,keepTop=false,loadedPrevious=new Set();
  const outbox=supportOutbox({changed:()=>{if(alive&&selected&&thread)detailView();},transmit:async p=>{await p.claim();p.payload??=await p.composer.payload(p.draft,b=>api('upload',{...b,threadId:p.threadId}));const d=await api('send',{threadId:p.threadId,clientId:p.id,body:p.body,...p.payload});if(d.acceptedClientId!==p.id&&!d.messages?.some(m=>m.sender==='staff'&&m.client_id===p.id))throw Error('Server cavabın saxlanmasını təsdiqləmədi.');return d;},accepted:async(p,d)=>{if(selected===p.threadId){thread={...thread,...d};for(const m of d.messages||[])messages.set(m.id,m);}void load().catch(e=>say(e));}});
  const btn=(label,fn,primary=false)=>{const b=el('button',label,primary?'ps-primary':'');b.type='button';b.onclick=()=>{if(!busy)void act(fn);};return b;};
  async function act(fn){if(busy)return;busy=true;status.textContent='';try{await fn();}catch(e){say(e);if([401,403].includes(e.status)){returnToQueue();messages.clear();drafts.clear();chatPositions.clear();extraStates.clear();sendKeys.clear();sendStates.clear();detail.replaceChildren();}}finally{busy=false;detail.querySelector('form')?.dispatchEvent(new Event('support-idle'));}}
@@ -87,10 +87,13 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
  const refresh=btn('Siyahını yenilə',load);head.append(refresh);if(admin){const profile=el('a','Profil şəklimi dəyiş');profile.href='https://mirpanel.com/profil?tab=profile';profile.target='_blank';profile.rel='noopener';head.append(profile);}
  let queueFingerprint='',detailFingerprint='';
  function queueView(){const fingerprint=JSON.stringify([data.threads,data.more,data.counts,selected,filter,page,search]);if(fingerprint===queueFingerprint)return;queueFingerprint=fingerprint;const previousScroll=queue.scrollTop;queue.replaceChildren();for(const b of filters.children){b.setAttribute('aria-pressed',String(b.dataset.supportFilter===filter));b.textContent=filterLabels[b.dataset.supportFilter]+' · '+(data.counts?.[b.dataset.supportFilter]??0);}
-  for(const t of data.threads||[]){const b=btn('',()=>open(t.id));b.dataset.threadId=t.id;b.className='ps-thread'+(t.id===selected?' is-selected':'');const name=t.customer==='Qonaq'?'Qonaq · '+t.id.slice(0,8):t.customer;const stamp=admin?t.last_message_at:t.updated_at,time=el('small',stamp?supportListTime(stamp,new Date(),stampLabels()):'');
-   const preview=el('span',t.last_message||'Yeni yazışma');
+  for(const t of data.threads||[]){const b=btn('',()=>open(t.id));b.dataset.threadId=t.id;b.className='ps-thread'+(t.id===selected?' is-selected':'');const name=t.customer==='Qonaq'?'Qonaq · '+t.id.slice(0,8):t.customer;const stamp=t.notice_at&&(!t.last_message_at||Date.parse(t.notice_at)>=Date.parse(t.last_message_at))?t.notice_at:admin?t.last_message_at:t.updated_at,time=el('small',stamp?supportListTime(stamp,new Date(),stampLabels()):'');
+   // A system notice (order completed, payment) newer than the last message is the row's preview, with its own ticks.
+   const notice=t.notice_body&&t.notice_at&&(!t.last_message_at||Date.parse(t.notice_at)>=Date.parse(t.last_message_at));
+   const preview=el('span',notice?'🔔 '+t.notice_body.replace(/^🔔\s*/,''):t.last_message||'Yeni yazışma');if(notice)preview.classList.add('ps-list-notice');
+   if(notice){const tick=el('i',t.notice_read?'✓✓':'✓','ps-list-tick'+(t.notice_read?' is-read':''));tick.setAttribute('aria-label',t.notice_read?tr('chat.read','Oxundu'):tr('chat.sent','Göndərildi'));preview.prepend(tick,' ');}
    // Our last message: ✓✓ grey until the customer reads it, blue after (same customer_read_seq as the chat ticks).
-   if(t.last_sender==='staff'&&t.last_message){const tick=el('i','✓✓','ps-list-tick'+(t.last_read?' is-read':''));tick.setAttribute('aria-label',t.last_read?tr('chat.read','Oxundu'):tr('chat.delivered','Çatdırıldı'));preview.prepend(tick,' ');}
+   if(!notice&&t.last_sender==='staff'&&t.last_message){const tick=el('i','✓✓','ps-list-tick'+(t.last_read?' is-read':''));tick.setAttribute('aria-label',t.last_read?tr('chat.read','Oxundu'):tr('chat.delivered','Çatdırıldı'));preview.prepend(tick,' ');}
    b.append(admin?listAvatar(t.listAvatarUrl):avatar(name,t.avatarUrl),el('strong',name),preview,time);if(scoped&&t.assigned_to&&t.assigned_to!==data.actor){b.append(el('small','Söhbəti götürüb: '+t.assignee));b.disabled=true;}if(t.unread){
     const count=el('b',admin?t.unread:t.unread+' yeni',admin?'ps-unread-count':null);
     if(admin)count.setAttribute('aria-label',t.unread+' oxunmamış mesaj');
@@ -107,7 +110,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
   if(!reset&&id===selected){let count=0;while(d.more&&d.messages.length&&count++<20){for(const m of d.messages)messages.set(m.id,m);d=await api('thread',null,'?id='+id+'&after='+d.messages.at(-1).seq);if(!alive||turn!==viewEpoch)return;}}
   if(!reset&&id===selected){for(const m of d.messages)messages.set(m.id,m);d.more=historyMore;}
   if(admin&&!selected){queuePosition=queue.scrollTop;lastThread=id;}
-  if(reset||id!==selected){messages.clear();seqRead='';}selected=id;thread=d;for(const m of d.messages)messages.set(m.id,m);for(const m of messages.values()){if(m.sender==='customer')m.read=BigInt(m.seq)<=BigInt(thread.thread.staffReadSeq||0);if(m.sender==='staff')m.read=BigInt(m.seq)<=BigInt(thread.thread.customerReadSeq||0);}const fingerprint=JSON.stringify([selected,thread.thread,thread.customerPresence?.online,thread.orderEvents,[...messages.values()]]);if(reset||(!detail.querySelector('.ps-more[open]')&&fingerprint!==detailFingerprint)||!detail.querySelector('textarea')){detailFingerprint=fingerprint;detailView();}queueView();await acknowledge();
+  if(reset||id!==selected){messages.clear();loadedPrevious.clear();seqRead='';}selected=id;thread=d;for(const m of d.messages)messages.set(m.id,m);for(const m of messages.values()){if(m.sender==='customer')m.read=BigInt(m.seq)<=BigInt(thread.thread.staffReadSeq||0);if(m.sender==='staff')m.read=BigInt(m.seq)<=BigInt(thread.thread.customerReadSeq||0);}const fingerprint=JSON.stringify([selected,thread.thread,thread.customerPresence?.online,thread.orderEvents,[...messages.values()]]);if(reset||(!detail.querySelector('.ps-more[open]')&&fingerprint!==detailFingerprint)||!detail.querySelector('textarea')){detailFingerprint=fingerprint;detailView();}queueView();await acknowledge();
  }
  async function acknowledge(){if(document.hidden||!selected||!messages.size||root.closest('.hidden')||document.querySelector('dialog[open]'))return;const log=detail.querySelector('.ps-log'),rect=log?.getBoundingClientRect();if(!rect||rect.height<=0||rect.bottom<=0||rect.top>=innerHeight||log.scrollHeight-log.scrollTop-log.clientHeight>60)return;const max=Math.max(...[...messages.values()].map(x=>Number(x.seq))),key=selected+':'+max;if(key===seqRead)return;await api('read',{threadId:selected,seq:String(max)});seqRead=key;}
  function actionDialog(label, description, agents=null){
@@ -159,7 +162,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
  }
 
  function detailView(){
-  const old=detail.querySelector('textarea'),sameThread=old?.dataset.threadId===selected,focused=old&&sameThread&&document.activeElement===old,selection=focused?[old.selectionStart,old.selectionEnd]:null;if(old?.dataset.threadId)drafts.set(old.dataset.threadId,old.value);const logOld=detail.querySelector('.ps-log'),near=!sameThread||!logOld||logOld.scrollHeight-logOld.scrollTop-logOld.clientHeight<60,scrollTop=logOld?.scrollTop||0;
+  const old=detail.querySelector('textarea'),sameThread=old?.dataset.threadId===selected,focused=old&&sameThread&&document.activeElement===old,selection=focused?[old.selectionStart,old.selectionEnd]:null;if(old?.dataset.threadId)drafts.set(old.dataset.threadId,old.value);const logOld=detail.querySelector('.ps-log'),near=!keepTop&&(!sameThread||!logOld||logOld.scrollHeight-logOld.scrollTop-logOld.clientHeight<60),scrollTop=logOld?.scrollTop||0,fromBottom=logOld?logOld.scrollHeight-logOld.scrollTop:0,prepended=keepTop;keepTop=false;
   const menuFocused=admin&&sameThread&&document.activeElement?.matches(".ps-more summary");
   const retainedForm=admin&&focused?old.closest('form'):null;
   root.classList.add('ps-chat-open');fitChat();
@@ -181,12 +184,15 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
   }else title.append(photo,heading);
   // "✨ AI köməkçi": suggestions for the staff member only. Nothing is sent to the customer from here.
   const aiOn=thread.assistAvailable!==false,ai=el('button',aiOn?'✨ AI köməkçi':'✨ AI hazırda əlçatan deyil','ps-assist-open');ai.type='button';ai.disabled=!aiOn;ai.dataset.teamNoTranslate='';
-  if(aiOn)ai.onclick=()=>assistPanel(selected);title.append(ai);
-  if(admin&&thread.thread.status!=='closed'){const id=selected,end=btn('Söhbəti bitir',()=>closeThread(id));end.classList.add('ps-end-chat');end.dataset.endChat='';end.setAttribute('style','font-size:12px;padding:4px 10px;margin-left:6px');title.append(end);}
+  // Row 2 on phones: small buttons in a horizontal strip (desktop: inline, display:contents); ⋯ stays outside so its menu is not clipped.
+  const toolRow=el('div',null,'ps-title-tools'),toolStrip=el('div',null,'ps-title-strip');toolRow.append(toolStrip);
+  if(aiOn)ai.onclick=()=>assistPanel(selected);toolStrip.append(ai);
+  if(admin&&thread.thread.status!=='closed'){const id=selected,end=btn('Söhbəti bitir',()=>closeThread(id));end.classList.add('ps-end-chat');end.dataset.endChat='';end.setAttribute('style','font-size:12px;padding:4px 10px;margin-left:6px');toolStrip.append(end);}
   if(assist&&assist.threadId!==selected){assist.box.remove();assist=null;}
   const badge=el('small',states[thread.thread.status],'ps-chat-state');badge.dataset.state=thread.thread.status;
-  title.append(badge);
-  if(admin)title.append(adminThreadMenu(selected));
+  toolStrip.append(badge);
+  if(admin)toolRow.append(adminThreadMenu(selected));
+  title.append(toolRow);
   append(title);
   if(admin)append(status);
   if(menuFocused)title.querySelector(".ps-more summary")?.focus({preventScroll:true});
@@ -196,20 +202,26 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
   const target=el('select');target.setAttribute('aria-label','Yazışmanı ötürəcəyiniz əməkdaş');for(const a of data.agents){const o=el('option',a.name);o.value=a.id;target.append(o);}if(!scoped)actions.append(target,btn('Digər əməkdaşa ötür',async()=>{await api('transfer',{threadId:selected,targetId:target.value,requestId:crypto.randomUUID()});selected=null;root.classList.remove('ps-chat-open');detail.replaceChildren();await load();}),btn('Bağla',async()=>{await api('close',{threadId:selected,requestId:crypto.randomUUID()});await open(selected);await load();}));
   if(thread.customerId&&(!scoped||thread.canViewOrders)){const orders=btn('Müştərinin sifarişlərinə bax',async()=>{if(onOrders)return onOrders(thread.customerId);openSupportOrders({api,threadId:selected,name:thread.customerName||'Müştəri',trigger:orders,valid:()=>alive&&selected===composerThread});});const composerThread=selected;actions.append(orders);}else detail.append(el('small','Qonaq müraciəti: sifariş sahibini hesab girişi təsdiqləmədən sifariş məlumatı açılmır.'));
   detail.append(actions);}
-  const log=el('div',null,'ps-log');log.setAttribute('role','log');log.setAttribute('aria-live','polite');if(thread.more)log.append(btn('Əvvəlki mesajlar',async()=>{const first=Math.min(...[...messages.values()].map(x=>Number(x.seq))),d=await api('thread',null,'?id='+selected+'&before='+first);for(const m of d.messages)messages.set(m.id,m);thread.more=d.more;detailView();}));
+  const log=el('div',null,'ps-log');log.setAttribute('role','log');log.setAttribute('aria-live','polite');const older=async()=>{if(olderBusy)return;olderBusy=true;try{if(thread.more){const first=Math.min(...[...messages.values()].filter(x=>!x.previousThread).map(x=>Number(x.seq))),d=await api('thread',null,'?id='+selected+'&before='+first);for(const m of d.messages)messages.set(m.id,m);thread.more=d.more;}
+   else{const prev=(thread.previousThreads||[]).find(p=>!loadedPrevious.has(p.id));if(!prev)return;loadedPrevious.add(prev.id);const d=await api('thread',null,'?id='+prev.id);for(const m of d.messages)messages.set(m.id,{...m,previousThread:prev.id,prevAt:prev.created_at});}
+   keepTop=true;detailView();}catch{}finally{olderBusy=false;}};
+  const hasOlder=thread.more||(thread.previousThreads||[]).some(p=>!loadedPrevious.has(p.id));
+  if(hasOlder)log.append(btn(thread.more?'Əvvəlki mesajlar':'Əvvəlki yazışma',older));
+  log.addEventListener('scroll',()=>{if(log.scrollTop<80&&hasOlder)void older();});
   const jump=async id=>{for(let i=0;i<30;i++){const n=[...detail.querySelectorAll('[data-message-id]')].find(x=>x.dataset.messageId===id);if(n){n.scrollIntoView({block:'center'});return;}if(!thread.more)return;const first=Math.min(...[...messages.values()].map(x=>Number(x.seq))),d=await api('thread',null,'?id='+selected+'&before='+first);for(const m of d.messages)messages.set(m.id,m);thread.more=d.more;detailView();}};
-  const ordered=[...messages.values()].sort((a,b)=>Number(a.seq)-Number(b.seq));const events=admin?thread.orderEvents||[]:[];
+  const ordered=[...messages.values()].sort((a,b)=>Number(a.seq)-Number(b.seq));let lastPrev=null;const events=admin?thread.orderEvents||[]:[];
   let eventIndex=0;
   for(const [i,m] of ordered.entries()){
    while(eventIndex<events.length&&Date.parse(events[eventIndex].at)<=Date.parse(m.created_at))log.append(orderChatCard(events[eventIndex++],{admin:true}));
-   log.append(supportMessage(m,{grouped:i>0&&ordered[i-1].sender===m.sender&&ordered[i-1].name===m.name,own:m.sender==='staff',className:'ps-message is-'+m.sender,reply:m=>composer.reply(m),download:id=>api('file',null,'?id='+selected+'&fileId='+id),jump}));
+   if(m.previousThread!==lastPrev){if(m.previousThread)log.append(el('div','Əvvəlki yazışma · '+new Date(m.prevAt).toLocaleDateString('az-AZ'),'ps-previous-divider'));else if(lastPrev)log.append(el('div','Cari yazışma','ps-previous-divider'));lastPrev=m.previousThread;}
+   log.append(supportMessage(m,{grouped:i>0&&ordered[i-1].sender===m.sender&&ordered[i-1].name===m.name,own:m.sender==='staff',className:'ps-message is-'+m.sender,reply:m=>composer.reply(m),download:id=>api('file',null,'?id='+selected+'&fileId='+id),mediaUrl:mediaBase&&(id=>mediaBase+'file?raw=1&id='+encodeURIComponent(selected)+'&fileId='+encodeURIComponent(id)),jump}));
   }
   while(eventIndex<events.length)log.append(orderChatCard(events[eventIndex++],{admin:true}));
   append(log);log.addEventListener('load',()=>{if(log.dataset.pinned!=='0')log.scrollTop=log.scrollHeight;},true);log.addEventListener('scroll',()=>{log.dataset.pinned=log.scrollHeight-log.scrollTop-log.clientHeight<60?'1':'0';});log.addEventListener('scroll',()=>{if(log.scrollHeight-log.scrollTop-log.clientHeight<60)void acknowledge();});if(!near){const latest=btn('Yeni mesaj ↓',async()=>{log.scrollTop=log.scrollHeight;latest.remove();await acknowledge();});append(latest);}
   const restorePosition=()=>{
    // Opening a conversation always lands on its latest message.
    if(!sameThread||near)log.scrollTop=log.scrollHeight;
-   else log.scrollTop=scrollTop;
+   else log.scrollTop=prepended?log.scrollHeight-fromBottom:scrollTop;
   };
   const renderPending=()=>{for(const p of outbox.items.values())
    if(p.threadId===selected&&![...messages.values()].some(m=>m.sender==='staff'&&m.client_id===p.id))
