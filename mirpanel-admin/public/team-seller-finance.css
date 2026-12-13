@@ -21,3 +21,26 @@
  .sellerReports{grid-template-columns:minmax(0,1fr)}
  .sellerFinance .paymentCostRow,.sellerFinance .paymentCostFilters,.sellerOrderSwitch{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+.sellerOrdersMounted > :not(.sellerOrders){display:none!important}
+.sellerOrders > .btn{margin-bottom:12px}
+.sellerOrderReport,.sellerOrderCard{padding:14px;border:1px solid #343840;border-radius:12px;background:#17191c;margin-bottom:10px}
+.sellerOrderReport h3,.sellerOrderPaid{color:#ffd400}
+.sellerOrderGain{color:#52d695}
+.sellerOrderMetrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.sellerOrderMetric{display:grid;gap:4px;padding:8px;overflow-wrap:anywhere}
+.sellerOrderCardMeta,.sellerOrderCard .paymentOrderCardMeta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sellerOrderBadge{border-radius:999px;padding:3px 8px;background:#453804;color:#ffdd6e}
+.sellerOrderBadge[data-state=completed]{background:#153928;color:#8ce4af}
+.sellerOrderBadge[data-state=info]{background:#4a2d18;color:#ffbe87}
+.sellerOrderBadge[data-state=cancelled]{background:#4b2229;color:#ffb5bc}
+.sellerOrderBody{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,360px);gap:24px;margin-top:8px}
+.sellerOrderBody .sellerOrderMetrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+.sellerOrderLine{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
+.sellerOrderLine img{width:48px;height:36px;border-radius:5px;object-fit:cover}
+.sellerOrderLine small{display:block}
+.sellerOrderDay{margin-top:16px}
+.sellerOrderDay h3,.sellerOrderDay p{margin:0 0 6px}
+@media(max-width:720px){
+ .sellerOrderSwitch,.sellerOrderMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .sellerOrderBody{grid-template-columns:minmax(0,1fr);gap:8px}
+}

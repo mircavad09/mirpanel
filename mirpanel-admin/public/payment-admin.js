@@ -926,6 +926,7 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
   }
 
   async function loadOrders({automatic=false}={}) {
+    if(window.MirpanelTeam?.role==='seller'){document.dispatchEvent(new Event('mirpanel:seller-order-change'));return;}
     // Renewal sub-states remain on the server; the tab has one paid list.
     if(paymentState.orderQuery.tab==='expiring')void renderScheduledRenewals().catch(()=>{});
     const status = $p("paymentOrdersStatus"); const list = $p("paymentOrdersList");
@@ -1067,6 +1068,7 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
 
   async function loadEmails() { const result = await paymentApi("/api/admin/payment-emails"); paymentState.emails = result.emails || []; renderEmails(); }
   async function refreshOrderCounts(force=false) {
+    if(window.MirpanelTeam?.role==='seller')return;
     if (orderCountRequest || (!force&&Date.now()-(paymentState.countsAt||0)<45000)) return orderCountRequest;
     const revision = orderRevision;
     const pending = paymentApi("/api/admin/payment-orders?tab=pending&countsOnly=true").then(result=>{
@@ -1076,6 +1078,7 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
   }
 
   function applyDeliveredOrder(id,result) {
+    if(window.MirpanelTeam?.role==='seller'){document.dispatchEvent(new Event('mirpanel:seller-order-change'));return;}
     const order=paymentState.orders.find(o=>o.id===id);
     // Supersede late pre-delivery list responses without requesting a full list.
     invalidateOrders();paymentState.orderRequestSequence++;
