@@ -48,6 +48,7 @@ try{
  for(const [tab,n] of Object.entries({pending:2,today:1,all:8,cancelled:3})){
   const result=await read(tab);assert.equal(result.counts[tab],n);assert.equal(result.items.length,n);
   assert.ok(result.items.every(x=>x.id!==line(19)));assert.doesNotMatch(JSON.stringify(result),/81234|491256|synthetic-secret-marker|cost_price_snapshot|profit_snapshot/i);
+  assert.doesNotMatch(JSON.stringify(result),/"(?:returnedCents|refundCents|amount|price)"\s*:/i);
  }
  assert.equal((await read('pending',{search:'12'})).items[0].state,'info');
  assert.equal((await read('pending')).items[0].reportedBy,'Sınaq əməkdaşı');
@@ -59,7 +60,7 @@ try{
  console.log('T2 PASS seller-orders: Baku rollover and exact USD/INR/PKR totals');
  console.log('T3 PASS seller-orders: owner-only fields absent');
  assert.deepEqual(new Set((await read('cancelled')).items.map(o=>o.cancellation.actor)),new Set(['admin','customer','system']));
- assert.ok((await read('cancelled')).items.every(o=>o.cancellation.returnedCents===125));
+
  const profile={id:account,role:'seller',version:1,login:'synthetic-seller',products:['one']};
  const res={status:0,headers:{},setHeader(k,v){this.headers[k]=v;}};
  const http=createTeamHttp({secret:'synthetic-local-session-secret',store:{authenticate:async()=>profile,resolve:async()=>profile},
@@ -69,5 +70,5 @@ try{
  const path='/api/admin/payment-orders/'+line(16)+'/cancel-fulfillment';
  const result=await http.gate({method:'POST',url:path,headers:{cookie:res.headers['Set-Cookie'].split(';')[0]}},res,path);
  assert.equal(result.handled,true);assert.equal(res.status,403);
- console.log('T4 PASS seller-orders: cancellation attribution, amount, and server denial');
+ console.log('T4 PASS seller-orders: cancellation attribution and server denial');
 }finally{await c.end();await control.end();}

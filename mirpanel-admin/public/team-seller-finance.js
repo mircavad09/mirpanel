@@ -175,7 +175,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
    const c=o.cancellation,labels={admin:'Admin ləğv etdi',customer:'Müştəri ləğv etdi',system:'Sistem ləğv etdi'};
    const cancellation=el('span',labels[c.actor]||'Ləğv edən qeydə alınmayıb','sellerOrderBadge');cancellation.dataset.state='cancelled';
    right.append(cancellation,el('p',c.reason||'Səbəb qeydə alınmayıb.'),el('p',date(c.at)));
-   if(c.returnedCents!=null)right.append(el('p','MirPanel balansına qaytarılıb: '+money(c.returnedCents/100,'AZN')));
+
   }
   content.append(products,right);box.append(header,content);return box;
  }

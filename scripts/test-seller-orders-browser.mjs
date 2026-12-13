@@ -16,7 +16,7 @@ const server=http.createServer(async(req,res)=>{
    const tab=new URL(path,location.href).searchParams.get('tab');
    const pending=tab==='pending',cancelled=tab==='cancelled';
    return {currency:'INR',month:'2026-12',counts:{pending:1,today:1,all:1,cancelled:1},options:{products:[{id:'sample',title:'Sınaq məhsulu'}],plans:['1 ay'],banks:['Sınaq bankı']},
-    items:[{...order,state:pending?'info':cancelled?'cancelled':'completed',canDeliver:pending,cancellation:cancelled?{actor:'customer',reason:'Sınaq səbəbi',at:order.createdAt,returnedCents:125}:null}],
+    items:[{...order,state:pending?'info':cancelled?'cancelled':'completed',canDeliver:pending,cancellation:cancelled?{actor:'customer',reason:'Sınaq səbəbi',at:order.createdAt}:null}],
     groups:[{...money,day:order.day,count:1}],report:pending||cancelled?null:{...money,count:1,breakdown:[],archive:[]}};
  };
  mountSellerOrderTabs(document.querySelector('#orders'),request);

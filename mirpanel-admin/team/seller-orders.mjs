@@ -87,7 +87,7 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
    canDeliver:['pending','info'].includes(state)&&!o.checkout_snapshot?.epointPayment?.hold,
    completedBy:actors.get(key(o.id,'order.delivery')),reportedBy:actors.get(key(o.id,'order.problem')),
    cancellation:state==='cancelled'?{actor:source==='admin'||source==='owner'?'admin':source==='customer'?'customer':source==='system'||source==='verified-provider-status'?'system':null,
-    reason:evidence?.reason,at:evidence?.at,returnedCents:cancellation?.refundStatus==='wallet_refunded'&&Number.isSafeInteger(cancellation.refundCents)?cancellation.refundCents:null}:null}];
+    reason:evidence?.reason,at:evidence?.at}:null}];
  });
  const month=today.slice(0,7),yesterday=day(new Date(today+'T12:00:00+04:00').getTime()-86400000);
  const lastMonth=yesterday.slice(0,7)===month?yesterday.slice(0,7):day(new Date(month+'-01T12:00:00+04:00').getTime()-86400000).slice(0,7);
