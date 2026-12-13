@@ -39,5 +39,5 @@
 .sidebarBrand .brandAvatar{display:flex!important;align-items:center;justify-content:center;width:40px!important;height:40px!important;border-radius:50%!important;overflow:hidden!important;background:#e8eefc;color:#2c3e75;font-weight:700;font-size:14px;line-height:1}
 .sidebarBrand .brandAvatar img{display:block;width:100%;height:100%;object-fit:cover}
 .sidebarBrand .brandOnline{position:absolute;right:0;bottom:0;width:10px;height:10px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 2px #fff}
-.sidebarBrand .brandUser{display:block;font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.sidebarBrand .brandUser{display:block;font-size:16px;font-weight:800;color:#22c55e!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 #adminSidebar .teamChatNav,#adminSidebar .teamSettingsNav{display:flex;align-items:center;gap:8px;min-width:0}

@@ -21,7 +21,7 @@ export function mountNetflixRegistry(host,api){
  const select=h('select',{'aria-label':'Filtr',onchange:e=>{filter=e.target.value;render();}},
   ...[['all','Hamısı'],['today','Bu gün bitənlər'],['week','Bu həftə bitənlər'],['full','Tam satılıb'],['free','Boş otağı var']].map(([v,t])=>h('option',{value:v},t)));
  const table=h('table',{class:'cmsTable netflix-registry-table'});
- if(!document.querySelector('style[data-nr-css]'))document.head.append(h('style',{'data-nr-css':''},'.netflix-registry-table tr.nrGap td{height:14px;background:#fff;border:0}.netflix-registry-table tr.nrHead td{background:#f6f8fb}.netflix-registry-table .nrFree{color:#11804a;font-weight:600}.nrCopy{border:0;background:none;cursor:pointer;font-size:13px;margin-left:4px;color:#5b6475}'));
+ if(!document.querySelector('style[data-nr-css]'))document.head.append(h('style',{'data-nr-css':''},'.netflix-registry-table tr.nrHead td{background:#1b1e21;color:#e8eaed;padding:4px 8px;height:24px;line-height:24px;border:0}.nrHeadRow{display:flex;align-items:center;justify-content:space-between;gap:8px}.nrHeadRow strong{color:#e8eaed;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nrHeadRow .nrReset{font-size:12px;padding:2px 8px;line-height:16px;min-height:0;height:auto;flex:none}.netflix-registry-table .nrFree{color:#11804a;font-weight:600}.nrCopy{border:0;background:none;cursor:pointer;font-size:13px;margin-left:4px;color:#5b6475}'));
  const bulk=h('textarea',{rows:5,spellcheck:'false',autocomplete:'off',placeholder:'Hər sətirdə bir hesab, məsələn:\ngmail@gmail.com, Şifrə123, 31.12.2026'});
  const one={email:h('input',{type:'email',autocomplete:'off',placeholder:'Gmail'}),password:h('input',{type:'text',autocomplete:'off',placeholder:'Şifrə'}),date:h('input',{type:'date'})};
  const save=async body=>{message.textContent='Saxlanılır…';try{const r=await call({action:'save',...body});
@@ -48,12 +48,11 @@ export function mountNetflixRegistry(host,api){
   summary.replaceChildren(h('div',{class:'cmsListItem compact'},h('strong',{},'Bu gün bitənlər ('+data.endingToday+')')),
    h('div',{class:'cmsListItem compact'},h('strong',{},'Sabah bitənlər ('+data.endingTomorrow+')')));
   const list=visible(),body=[];
-  list.forEach((a,i)=>{
-   if(i)body.push(h('tr',{class:'nrGap'},h('td',{colspan:6},'')));
-   body.push(h('tr',{class:'nrHead','data-account':a.id},h('td',{colspan:6},h('strong',{},a.email),' ',h('button',{class:'btn small',type:'button',onclick:()=>openReset(a)},'Sıfırla və satışa çıxar'))));
+  list.forEach(a=>{
+   body.push(h('tr',{class:'nrHead','data-account':a.id},h('td',{colspan:6},h('div',{class:'nrHeadRow'},h('strong',{},a.email),h('button',{class:'btn small nrReset',type:'button',onclick:()=>openReset(a)},'Sıfırla və satışa çıxar')))));
    for(const r of a.roomList||[])body.push(h('tr',{'data-room':r.id},h('td',{},r.customerId||'—'),h('td',{},r.name+(r.pin?' · '+r.pin:'')),h('td',{},a.email),
     h('td',{},h('code',{},a.password||'—'),a.password?h('button',{class:'nrCopy',type:'button',title:'Kopyala','aria-label':'Kopyala',onclick:async e=>{try{await navigator.clipboard.writeText(a.password);e.currentTarget.textContent='✓';}catch{}}},'⧉'):null),
-    h('td',{},day(a.endsOn)),r.customerName?h('td',{},r.customerName):h('td',{class:'nrFree'},'Boş')));
+    h('td',{},day(a.displayEndsOn||a.endsOn)),r.customerName?h('td',{},r.customerName):h('td',{class:'nrFree'},'Boş')));
   });
   table.replaceChildren(h('thead',{},h('tr',{},...COLS.map(t=>h('th',{},t)))),h('tbody',{},body.length?body:h('tr',{},h('td',{colspan:6},'Hesab tapılmadı.'))));
  }

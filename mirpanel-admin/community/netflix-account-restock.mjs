@@ -255,7 +255,7 @@ export async function netflixAccountRestock(pool,security,secret,actor,input,rea
   if(p.historical){
    if(p.states.every(r=>r.blockedHistory))throw fail(409,'Heç bir otağın məlumatı təhlükəsiz saxlanmağa uyğun deyil. Otaqların yanındakı səbəblərə baxın.');
    await c.query(`insert into ${S}netflix_room_groups(id,fingerprint,account_key,account_cipher,starts_on,ends_on,created_by)
-    values($1,$2,$3,$4,public.payment_baku_date(),coalesce($5::date,'infinity'),$6)`,[p.accountId,p.revision,key,
+    values($1,$2,$3,$4,public.payment_baku_date(),coalesce($5::date,(public.payment_baku_date()+interval '1 month')::date),$6)`,[p.accountId,p.revision,key,
     security.encryptSecret(JSON.stringify({id:p.accountId,email,password:input.password})),p.stockEndsOn??null,actor]);
   }
   for(const r of p.rows){
@@ -263,7 +263,7 @@ export async function netflixAccountRestock(pool,security,secret,actor,input,rea
     if(!p.historical&&!old.restockMissing)continue;
     if(old.blockedHistory||old.source_order_id&&r.state!=='renew'){heldHistory[r.id]=r.reason;continue;}
     await c.query(`insert into ${S}netflix_room_units(id,group_id,account_key,room_name,room_key,pin_cipher,delivery_id,availability,stock_ends_on)
-     values($1,$2,$3,$4,$5,$6,$7,$8,coalesce($9::date,public.payment_baku_date()))`,[r.id,p.accountId,key,old.room_name,normalizedName(old.room_name),
+     values($1,$2,$3,$4,$5,$6,$7,$8,coalesce($9::date,(select g.ends_on from ${S}netflix_room_groups g where g.id=$2 and g.ends_on<>'infinity'),public.payment_baku_date()))`,[r.id,p.accountId,key,old.room_name,normalizedName(old.room_name),
       security.encryptSecret(JSON.stringify({id:r.id,pin:old.sheetPin??r.pin})),old.delivery_id??null,
       'review',p.stockEndsOn??old.stock_end??null]);
     delete heldHistory[r.id];

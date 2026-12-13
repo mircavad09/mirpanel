@@ -31,7 +31,8 @@
  async function paintBrand(force=false){
   const box=document.querySelector('#adminSidebar .sidebarBrand');if(!box||brandBusy||(!force&&box.dataset.brand))return;brandBusy=true;
   try{
-   const p=await api('/api/team/profile'),key=team?team.id:'owner';box.dataset.brand='1';
+   // The photo key comes from the server (window.MirpanelTeam has no account id).
+   const p=await api('/api/team/profile'),key=p.key||(team?team.id:'owner');box.dataset.brand='1';
    const av=el('span',{class:'brandAvatar','data-brand-avatar':''}),wrap=el('span',{class:'brandAvatarWrap','data-brand-wrap':''});
    if(p.hasAvatar){const img=el('img',{src:'/api/team/avatar/'+key+'?v='+p.avatarVersion,alt:''});img.onerror=()=>{img.remove();av.textContent=p.initials||'M';};av.append(img);}else av.textContent=p.initials||'M';
    wrap.append(av,el('span',{class:'brandOnline','aria-hidden':'true'}));
@@ -41,7 +42,7 @@
   }catch{}finally{brandBusy=false;}
  }
  async function openSettings(){
-  let p;try{p=await api('/api/team/profile');}catch(e){toast(e.message,'error');return;}const avatarKey=team?team.id:'owner';
+  let p;try{p=await api('/api/team/profile');}catch(e){toast(e.message,'error');return;}const avatarKey=p.key||(team?team.id:'owner');
   const first=el('input',{name:'firstName',maxlength:40,autocomplete:'given-name'}),last=el('input',{name:'lastName',maxlength:40,autocomplete:'family-name'});first.value=p.firstName;last.value=p.lastName;
   const photo=el('span',{class:'teamAvatar teamAvatarLarge'});const paint=x=>{photo.replaceChildren(x.hasAvatar?el('img',{src:'/api/team/avatar/'+avatarKey+'?v='+x.avatarVersion,alt:''}):x.initials);};paint(p);
   const email=el('input',{name:'email',readonly:'',type:'email'});email.value=team?(team.login||''):(p.email||'');email.readOnly=true;

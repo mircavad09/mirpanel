@@ -128,6 +128,12 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
   });
  }
 
+ // "Söhbəti bağla" (⋯ menu) and the visible "Söhbəti bitir" button run this same close call.
+ async function closeThread(threadId){
+  const confirmed=await actionDialog('Söhbəti bağla','Bu söhbəti bağlamaq istəyirsiniz?');
+  if(confirmed!=='confirm'||selected!==threadId||!alive)return;
+  await api('close',{threadId,requestId:crypto.randomUUID()});await open(threadId,false);await load();
+ }
  function adminThreadMenu(threadId){
   const menu=el('details',null,'ps-more'),toggle=el('summary','⋯'),items=el('div',null,'ps-menu-items');
   toggle.setAttribute('aria-label','Söhbət əməliyyatları');
@@ -146,11 +152,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
    if(onOrders)return onOrders(thread.customerId);
    openSupportOrders({api,threadId,name:thread.customerName||'Müştəri',trigger:toggle,valid:()=>alive&&selected===threadId});
   }));
-  if(thread.thread.status!=='closed')items.append(item('Söhbəti bağla',async()=>{
-   const confirmed=await actionDialog('Söhbəti bağla','Bu söhbəti bağlamaq istəyirsiniz?');
-   if(confirmed!=='confirm'||selected!==threadId||!alive)return;
-   await api('close',{threadId,requestId:crypto.randomUUID()});await open(threadId,false);await load();
-  }));
+  if(thread.thread.status!=='closed')items.append(item('Söhbəti bağla',()=>closeThread(threadId)));
   menu.append(toggle,items);
   menu.onkeydown=e=>{if(e.key==='Escape'){menu.open=false;toggle.focus();}};
   return menu;
@@ -180,6 +182,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
   // "✨ AI köməkçi": suggestions for the staff member only. Nothing is sent to the customer from here.
   const aiOn=thread.assistAvailable!==false,ai=el('button',aiOn?'✨ AI köməkçi':'✨ AI hazırda əlçatan deyil','ps-assist-open');ai.type='button';ai.disabled=!aiOn;ai.dataset.teamNoTranslate='';
   if(aiOn)ai.onclick=()=>assistPanel(selected);title.append(ai);
+  if(admin&&thread.thread.status!=='closed'){const id=selected,end=btn('Söhbəti bitir',()=>closeThread(id));end.classList.add('ps-end-chat');end.dataset.endChat='';end.setAttribute('style','font-size:12px;padding:4px 10px;margin-left:6px');title.append(end);}
   if(assist&&assist.threadId!==selected){assist.box.remove();assist=null;}
   const badge=el('small',states[thread.thread.status],'ps-chat-state');badge.dataset.state=thread.thread.status;
   title.append(badge);

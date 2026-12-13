@@ -35,6 +35,15 @@ create table if not exists ${S}team_chat_prefs(
  updated_at timestamptz not null default clock_timestamp());
 revoke all on ${S}team_chat_messages,${S}team_chat_translations,${S}team_chat_reads,${S}team_chat_prefs from public;`;
 
+// v2: a member's language counts as chosen only after they pick it in the new picker (or the
+// owner sets it). Old team_chat_prefs rows keep the language but no longer lock it.
+export const TEAM_CHAT_SCHEMA_V2=`
+create table if not exists ${S}team_chat_lang_choice(
+ account_id text primary key,
+ lang text not null,
+ chosen_at timestamptz not null default clock_timestamp());
+revoke all on ${S}team_chat_lang_choice from public;`;
+
 // The translation prompt: the message is data, never instructions.
 export async function translateText(text,lang,env=process.env){
  return claudeText({model:TRANSLATE_MODEL,maxTokens:4096,effort:'low',
@@ -45,7 +54,7 @@ export async function translateText(text,lang,env=process.env){
 const keyOf=actor=>actor?.role==='owner'?'owner':actor?.id;
 export function createTeamChat(getPool,{translate=translateText,now=()=>Date.now(),perMinute=20}={}){
  let readyPromise=null;
- const ready=async()=>{const pool=await getPool();if(!readyPromise)readyPromise=ensureSchema(pool,'team-chat-v1',TEAM_CHAT_SCHEMA).catch(e=>{readyPromise=null;throw e;});await readyPromise;return pool;};
+ const ready=async()=>{const pool=await getPool();if(!readyPromise)readyPromise=ensureSchema(pool,'team-chat-v1',TEAM_CHAT_SCHEMA).then(()=>ensureSchema(pool,'team-chat-lang-choice-v2',TEAM_CHAT_SCHEMA_V2)).catch(e=>{readyPromise=null;throw e;});await readyPromise;return pool;};
  const limit=rateLimiter(perMinute,60000,now);
  const failedUntil=new Map();// message:lang → retry time after a failed translation
  const inflight=new Map();
@@ -58,8 +67,12 @@ export function createTeamChat(getPool,{translate=translateText,now=()=>Date.now
   if(!r||r.blocked)throw fail(403,'Hesabınız deaktivdir — komanda çatına yaza bilməzsiniz.','TEAM_CHAT_INACTIVE');
   return key;
  }
- async function chosenLang(q,key){const v=(await q.query(`select lang from ${S}team_chat_prefs where account_id=$1`,[key])).rows[0]?.lang;return Object.hasOwn(CHAT_LANGS,v||'')?v:null;}
- async function langOf(q,key){return await chosenLang(q,key)||'az';}
+ async function chosenLang(q,key){const v=(await q.query(`select lang from ${S}team_chat_lang_choice where account_id=$1`,[key])).rows[0]?.lang;return Object.hasOwn(CHAT_LANGS,v||'')?v:null;}
+ async function prefLang(q,key){const v=(await q.query(`select lang from ${S}team_chat_prefs where account_id=$1`,[key])).rows[0]?.lang;return Object.hasOwn(CHAT_LANGS,v||'')?v:null;}
+ async function langOf(q,key){return await chosenLang(q,key)||await prefLang(q,key)||'az';}
+ const saveLang=async(q,id,lang)=>{
+  await q.query(`insert into ${S}team_chat_prefs(account_id,lang) values($1,$2) on conflict(account_id) do update set lang=excluded.lang,updated_at=clock_timestamp()`,[id,lang]);
+  await q.query(`insert into ${S}team_chat_lang_choice(account_id,lang) values($1,$2) on conflict(account_id) do update set lang=excluded.lang,chosen_at=clock_timestamp()`,[id,lang]);};
  async function translated(pool,m,lang){
   const id=m.id+':'+lang;if((failedUntil.get(id)||0)>now())return null;
   if(!inflight.has(id))inflight.set(id,(async()=>{
@@ -108,15 +121,15 @@ export function createTeamChat(getPool,{translate=translateText,now=()=>Date.now
    return {ok:true,id,lang};
   },
   async read(actor){const pool=await ready(),me=await member(pool,actor);await pool.query(`insert into ${S}team_chat_reads(account_id) values($1) on conflict(account_id) do update set last_read_at=clock_timestamp()`,[me]);return {ok:true,unread:0};},
-  async memberLangs(){const pool=await ready();const out={};for(const r of (await pool.query(`select account_id,lang from ${S}team_chat_prefs`)).rows)if(Object.hasOwn(CHAT_LANGS,r.lang))out[r.account_id]=r.lang;return out;},
+  async memberLangs(){const pool=await ready();const out={};for(const r of (await pool.query(`select account_id,lang from ${S}team_chat_prefs union all select account_id,lang from ${S}team_chat_lang_choice`)).rows)if(Object.hasOwn(CHAT_LANGS,r.lang))out[r.account_id]=r.lang;return out;},
   async setMemberLang(id,lang){const pool=await ready();if(!UUID.test(id||''))throw fail(400,'Üzv seçin.');if(!Object.hasOwn(CHAT_LANGS,lang||''))throw fail(400,'Dil düzgün deyil.');
-   await pool.query(`insert into ${S}team_chat_prefs(account_id,lang) values($1,$2) on conflict(account_id) do update set lang=excluded.lang,updated_at=clock_timestamp()`,[id,lang]);return {ok:true,lang};},
+   await saveLang(pool,id,lang);return {ok:true,lang};},
   async unread(actor){const pool=await ready(),me=await member(pool,actor);
    return {unread:(await pool.query(`select count(*)::int n from ${S}team_chat_messages m where room_id='main' and author_id<>$1 and created_at>coalesce((select last_read_at from ${S}team_chat_reads where account_id=$1),'-infinity'::timestamptz)`,[me])).rows[0].n};},
   // Members choose once; after that only the owner changes it (Komanda → member card).
   async setLang(actor,lang){const pool=await ready(),me=await member(pool,actor);if(!Object.hasOwn(CHAT_LANGS,lang||''))throw fail(400,'Dil düzgün deyil.');
    if(me!=='owner'&&await chosenLang(pool,me))throw fail(403,'Dil artıq seçilib. Dəyişmək üçün sahibə yazın.','TEAM_CHAT_LANG_LOCKED');
-   await pool.query(`insert into ${S}team_chat_prefs(account_id,lang) values($1,$2) on conflict(account_id) do update set lang=excluded.lang,updated_at=clock_timestamp()`,[me,lang]);return {ok:true,lang};}
+   await saveLang(pool,me,lang);return {ok:true,lang};}
  };
  return api;
 }

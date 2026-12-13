@@ -83,10 +83,15 @@ export function parseRegistryText(text){
  String(text??'').replace(/^﻿/,'').split(/\r\n|\r|\n/).forEach((raw,i)=>{
   const line=raw.trim();if(!line)return;
   const parts=line.split(/\s*[,;\t]\s*/);
-  const email=(parts.shift()||'').toLowerCase(),date=parts.pop()||'',password=parts.join(',').trim();
-  const m=/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(date);
-  const endsOn=m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:'';
-  const reason=!emailPattern.test(email)?'Gmail ünvanı düzgün deyil':!password?'Şifrə yazılmayıb':password.length>512?'Şifrə çox uzundur':!isoDate(endsOn)?'Bitmə tarixi dd.mm.yyyy formatında olmalıdır':null;
+  const email=(parts.shift()||'').toLowerCase();
+  // The date is optional: without one the account ends one month after the day it is added.
+  if(parts.length>1&&!parts[parts.length-1])parts.pop();
+  const last=parts[parts.length-1]||'',m=/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(last);
+  const dated=parts.length>1&&/^\d{1,2}\.\d{1,2}\.\d{2,4}$/.test(last);
+  if(dated)parts.pop();
+  const password=parts.join(',').trim();
+  const endsOn=m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:null;
+  const reason=!emailPattern.test(email)?'Gmail ünvanı düzgün deyil':!password?'Şifrə yazılmayıb':password.length>512?'Şifrə çox uzundur':dated&&!isoDate(endsOn)?'Bitmə tarixi dd.mm.yyyy formatında olmalıdır':null;
   if(reason)errors.push({line:i+1,reason});else rows.set(email,{email,password,endsOn,line:i+1});
  });
  return {rows:[...rows.values()],errors};
@@ -105,14 +110,17 @@ export async function saveRegistryAccounts(pool,security,secret,actor,input){
    const groups=(await c.query(`select id,account_cipher,starts_on::text,ends_on::text from ${G} where account_key=$1 order by ends_on desc,created_at desc,id for update`,[key])).rows;
    if(!groups.length){
     const id=crypto.randomUUID();
-    await c.query(`insert into ${G}(id,fingerprint,account_key,account_cipher,starts_on,ends_on,created_by) values($1,$2,$3,$4,$5,$6,$7)`,
-     [id,digest(secret,['netflix-registry',id]),key,security.encryptSecret(JSON.stringify({id,email:row.email,password:row.password})),shiftCalendarDays(row.endsOn,-30),row.endsOn,actor]);
+    // No end date given: the day it is added + 1 month (9 Dec -> 9 Jan, 31 Jan -> 28/29 Feb).
+    await c.query(`insert into ${G}(id,fingerprint,account_key,account_cipher,starts_on,ends_on,created_by)
+     values($1,$2,$3,$4,coalesce($5::date,public.payment_baku_date()),coalesce($6::date,(public.payment_baku_date()+interval '1 month')::date),$7)`,
+     [id,digest(secret,['netflix-registry',id]),key,security.encryptSecret(JSON.stringify({id,email:row.email,password:row.password})),row.endsOn?shiftCalendarDays(row.endsOn,-30):null,row.endsOn,actor]);
     added++;continue;
    }
    // Every group of one Gmail must carry the same password (restock checks this).
    for(const g of groups){const a=JSON.parse(security.decryptSecret(g.account_cipher));if(a.id!==g.id)throw Error('ROOM_ACCOUNT_REFERENCE_MISMATCH');
     if(a.password!==row.password)await c.query(`update ${G} set account_cipher=$2 where id=$1`,[g.id,security.encryptSecret(JSON.stringify({...a,password:row.password}))]);}
    const latest=groups[0];
+   if(!row.endsOn){updated++;continue;}
    await c.query(`update ${G} set ends_on=$2::date,starts_on=least(starts_on,$2::date-1) where id=$1`,[latest.id,row.endsOn]);
    await c.query(`update ${U} set stock_ends_on=$2 where group_id=$1 and deleted_at is null`,[latest.id,row.endsOn]);
    updated++;
@@ -124,12 +132,14 @@ export async function saveRegistryAccounts(pool,security,secret,actor,input){
 
 export async function registryAccounts(pool,security,{today=bakuDate()}={}){
  const {rows}=await pool.query(`select distinct on (g.account_key) g.id,g.account_key,g.account_cipher,g.ends_on::text ends_on,
+   case when g.ends_on='infinity' then ((g.created_at at time zone 'Asia/Baku')::date+interval '1 month')::date::text end display_ends_on,
    (select count(*) from ${U} r where r.account_key=g.account_key and r.deleted_at is null)::int rooms,
    (select count(*) from ${U} r where r.account_key=g.account_key and r.deleted_at is null and (r.delivery_id is not null or r.legacy_assignment_id is not null))::int sold
   from ${G} g where g.created_by not like 'synthetic:%' order by g.account_key,g.ends_on desc,g.created_at desc,g.id`);
  const tomorrow=shiftCalendarDays(today,1);
  const accounts=rows.map(r=>{const a=JSON.parse(security.decryptSecret(r.account_cipher));
-  return {id:r.id,email:a.email,endsOn:r.ends_on,rooms:r.rooms,sold:r.sold,status:r.ends_on<today?'expired':r.ends_on===today?'today':'active'};
+  // Display only: an open-ended (infinity) group shows created_at + 1 month; the row is never changed.
+  return {id:r.id,email:a.email,endsOn:r.ends_on,displayEndsOn:r.display_ends_on||r.ends_on,rooms:r.rooms,sold:r.sold,status:r.ends_on<today?'expired':r.ends_on===today?'today':'active'};
  }).sort((a,b)=>a.endsOn.localeCompare(b.endsOn)||a.email.localeCompare(b.email));
  return {today,accounts,endingToday:accounts.filter(a=>a.endsOn===today).length,endingTomorrow:accounts.filter(a=>a.endsOn===tomorrow).length};
 }
