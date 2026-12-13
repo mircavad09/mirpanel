@@ -15,7 +15,7 @@ const server=http.createServer(async(req,res)=>{
  const key=owner?'owner':'seller';Object.assign(plan,JSON.parse(sessionStorage.getItem(key)||'{}'));
  const stats={count:1,unpriced:0,missingRates:0,USD:[9,7,2],INR:[720,560,160],PKR:[2520,1960,560]};
  const request=async (path,body)=>{
-  if(path.includes('seller-orders'))return {counts:{pending:3,today:2,all:7,cancelled:2},items:[{code:'SINAQ',lines:[{title:'Netflix',plan:'1 ay',quantity:1}]}]};
+  if(path.includes('seller-orders'))return {counts:{pending:1,today:0,all:1,cancelled:1},options:{products:[],plans:[],banks:[]},groups:[{day:'2026-12-10',count:1,USD:[0,0,0]}],items:[{id:'synthetic',code:'SINAQ',state:'cancelled',day:'2026-12-10',lines:[{title:'Netflix',plan:'1 ay',quantity:1,money:{USD:[0,0,0],INR:[0,0,0],PKR:[0,0,0]}}]}]};
   if(body){const {sellUsd,costUsd}=body.items[0];Object.assign(plan,owner?{sellUsd}:{costUsd});sessionStorage.setItem(key,JSON.stringify(owner?{sellUsd}:{costUsd}));return {ok:true};}
   return {products:[{id:'netflix',title:'Netflix',image:'/netflix.svg',active:true,category:'Abunəlik',plans:[plan]}],month:'2026-12',today:stats,monthly:stats,currencies:['INR','PKR'],exchange:{INR:80,PKR:280}};
  };
@@ -43,7 +43,7 @@ try{
    await page.getByText('Yadda saxlanıldı.',{exact:true}).waitFor();
    await page.reload();await input.waitFor();assert.equal(Number(await input.inputValue()),owner?10:6.5);
    if(!owner){
-    await page.getByRole('button',{name:'Ləğv edilənlər · 2'}).click();
+    await page.getByRole('button',{name:/Ləğv edilənlər · 1/}).click();
     assert.equal(await page.locator('[data-seller-tab]').count(),4);
     await page.getByText('№SINAQ',{exact:true}).waitFor();
     if(width===390)assert.equal(await page.locator('.sellerOrderSwitch').evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(' ').length),2);

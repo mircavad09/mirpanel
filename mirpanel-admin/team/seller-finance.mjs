@@ -3,6 +3,7 @@ import {signature} from '../employee-security.mjs';
 import {saveReadyStock,readyStockOrderItems} from '../community/ready-stock.mjs';
 import {adminDelivery,deliveryLines} from '../community/order-delivery.mjs';
 import {orderAllowed} from './team-access.mjs';
+import {readSellerOrders} from './seller-orders.mjs';
 
 const S='mirpanel_community.', bad=(status,message)=>Object.assign(Error(message),{status});
 const id=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(x);
@@ -165,24 +166,13 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
   },true);
   void Promise.resolve().then(wake).catch(()=>{});return result;
  }
- async function orders(actor,tab){
+ async function orders(actor,tab,filters={}){
   if(actor?.role!=='seller')throw denied();
-  const pool=await getPool();
+  if(!['pending','today','all','cancelled'].includes(tab))throw bad(400,'Sifariş bölməsini seçin.');
+  const pool=await ready();
   return tx(pool,async c=>{
-   const {grants}=await access(c,actor),today=date(now());
-   const {rows}=await c.query(`select id,order_code,status,completed_at,created_at,product_id,product_title,plan_name,quantity,payment_confirmed,checkout_snapshot,
-    to_jsonb(o)->'fulfillment_cancellation' cancellation from public.payment_orders o where
-    (o.product_id=any($1::text[]) or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(o.checkout_snapshot->'items')='array'
-     then o.checkout_snapshot->'items' else '[]'::jsonb end) x where x->>'productId'=any($1::text[])))
-    and (payment_confirmed or status in ('completed','cancelled','canceled','refunded','returned')) order by created_at desc`,[grants]);
-   const all=rows.filter(o=>orderAllowed(o,grants)).map(o=>{
-    const state=o.cancellation?.full||['cancelled','canceled','refunded','returned','rejected','expired','failed'].includes(o.status)?'cancelled':o.completed_at||o.status==='completed'?'completed':'pending';
-    return {id:o.id,code:o.order_code,state,today:state==='completed'&&o.completed_at&&date(o.completed_at)===today,
-     lines:deliveryLines(o).map(l=>({title:l.title,plan:l.planName,quantity:l.quantity}))};
-   });
-   const filters={pending:o=>o.state==='pending',today:o=>o.today,all:()=>true,cancelled:o=>o.state==='cancelled'};
-   if(!Object.hasOwn(filters,tab))throw bad(400,'Sifariş bölməsini seçin.');
-   return {counts:Object.fromEntries(Object.entries(filters).map(([k,f])=>[k,all.filter(f).length])),items:all.filter(filters[tab]).slice(0,200)};
+   const accessScope=await access(c,actor);
+   return readSellerOrders(c,{...accessScope,catalog:await loadCatalog(),exchange:await rates(pool),today:date(now()),tab,filters});
   });
  }
  return {view,save,stock,deliver,orders};

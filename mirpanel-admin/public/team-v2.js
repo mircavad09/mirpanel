@@ -111,7 +111,7 @@
   form.onsubmit=async e=>{e.preventDefault();if(sending)return;sending=true;send.disabled=true;cancel.disabled=true;const label=send.textContent;send.textContent=t('problem.sending');error.textContent='';
    try{const r=await api('/api/team/orders/'+id+'/problem',{method:'POST',body:{reason:select.value,note:note.value}});d.close();
     toast(r.duplicate?t('problem.duplicate'):r.customerLinked===false?t('problem.noCustomer'):t('problem.sent'),r.customerLinked===false?'error':'ok');
-    states[id]={...(states[id]||{}),status:'waiting_customer',statusLabel:r.statusLabel,customerUpdated:false,reasonLabel:select.value==='no_access'?{az:'Hesaba giriş yoxdur',en:'No access to the account'}:reasons[r.reason]||states[id]?.reasonLabel};paintCards();loadingIds='';await refreshStates();}
+    states[id]={...(states[id]||{}),status:'waiting_customer',statusLabel:r.statusLabel,customerUpdated:false,reasonLabel:select.value==='no_access'?{az:'Hesaba giriş yoxdur',en:'No access to the account'}:reasons[r.reason]||states[id]?.reasonLabel};paintCards();loadingIds='';await refreshStates();if(team?.role==='seller')document.dispatchEvent(new Event('mirpanel:seller-order-change'));}
    catch(err){error.textContent=err.message;toast(err.message,'error');}finally{sending=false;send.disabled=false;cancel.disabled=false;send.textContent=label;}};
  }
 

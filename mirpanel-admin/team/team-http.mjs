@@ -184,7 +184,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,suppo
     if(req.method==='POST'&&(owner?!ownerMutation(req,res):!mutationOk(req,s)))return owner?true:(json(res,403,{error:'Təhlükəsizlik tokeni yanlışdır.'}),true);
     const q=new URL(req.url,'http://x').searchParams,target=q.get('accountId');
     try{
-     if(pathname.endsWith('seller-orders')&&req.method==='GET')return json(res,200,await finance.orders(actor,q.get('tab')||'pending')),true;
+     if(pathname.endsWith('seller-orders')&&req.method==='GET')return json(res,200,await finance.orders(actor,q.get('tab')||'pending',Object.fromEntries(q))),true;
      if(pathname.endsWith('seller-finance')&&req.method==='GET')return json(res,200,await finance.view(actor,target,q.get('month'))),true;
      if(pathname.endsWith('seller-finance')&&req.method==='POST')return json(res,200,await finance.save(actor,target,await body(req))),true;
      return json(res,405,{error:'Metod dəstəklənmir.'}),true;
