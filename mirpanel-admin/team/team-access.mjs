@@ -30,7 +30,7 @@ export const CLIENT_ROUTES={
   ['GET',S+'(avatar|events|summary|count|list|thread|config|orders|file)$'],['POST',S+'(send|read|claim|transfer|close|upload|assist)$'],
   ['GET','^/api/admin/payment-orders$'],['GET','^/api/admin/payment-orders/'+ID+'(/(details|receipt|status-share|share-image|delivery|delivery-recheck))?$'],['POST','^/api/admin/payment-orders/'+ID+'/(contacted|delivery|delivery-recheck)$'],
   ['GET','^/api/admin/community/shop$'],['POST','^/api/admin/community/shop$'],
-  ['GET','^/api/admin/payment-ready-stock$']
+  ['GET','^/api/admin/payment-ready-stock$'],['POST','^/api/admin/payment-ready-stock/netflix-extend$']
  ],
  seller:[
   ['GET','^/api/session$'],['POST','^/api/session/activity$'],
@@ -68,6 +68,7 @@ export function teamRule(role,method,path,query){
   if(post&&path==='/api/admin/community/shop')return {allow:true,kind:'topups',shopActions:STAFF_SHOP_ACTIONS,audit:'topup'};
   // Ready-account stock: read only (no POST), response passes the staff whitelist (no cost / profit / purchase price).
   if(get&&path==='/api/admin/payment-ready-stock')return {allow:true,kind:'stock.read',filter:'staffStock'};
+  if(post&&path==='/api/admin/payment-ready-stock/netflix-extend')return {allow:true,kind:'stock.extend',audit:'stock.netflix-extend'};
   return deny();
  }
  if(role==='seller'){
@@ -124,6 +125,7 @@ export function filterTopupFinance(data){
 }
 // Audit action names shown to the owner (Komanda -> Jurnal). Unknown ids fall back to the raw id.
 export const AUDIT_LABELS={
+ 'stock.netflix-extend':'Netflix hesabını +1 ay uzatdı',
  'topup.approve':'Çek təsdiqlədi','topup.reject':'Çeki rədd etdi',
  'balance.credit':'Balans artırdı','balance.debit':'Balans azaltdı',
  'user.ban':'İstifadəçini blokladı','user.unban':'Bloku açdı','user.mute':'Səsini bağladı','user.unmute':'Səsini açdı',

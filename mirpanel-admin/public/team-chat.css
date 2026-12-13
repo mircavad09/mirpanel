@@ -21,3 +21,8 @@
 .teamChatForm textarea{resize:none;min-height:44px;max-height:120px;border:1px solid #414247;border-radius:12px;background:#0d0f10;color:#eee;padding:9px 10px;font:14px/1.4 system-ui}
 .teamChatForm button{min-height:44px;padding:0 16px;border:0;border-radius:12px;background:#ffd400;color:#17130a;font:700 14px system-ui;cursor:pointer}.teamChatForm button:disabled{opacity:.55}
 @media(max-width:720px){.teamChatPanel{width:100vw;border:0;padding-top:env(safe-area-inset-top,0px)}html.teamChatOpen{overflow:hidden}}
+
+/* Avatars: 32 px circle beside each message, once per run of the same author. */
+.teamChatMsg{position:relative;padding-left:42px!important}.teamChatAvatar{position:absolute;left:0;top:2px;width:32px;height:32px;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#e8eefc;color:#2c3e75;font:600 12px/1 system-ui,sans-serif}.teamChatAvatar img{width:100%;height:100%;object-fit:cover}.teamChatMsg.is-cont .teamChatAvatar{visibility:hidden}.teamChatMsg.is-cont{margin-top:-4px}
+/* Sidebar header photo */
+.sidebarBrand .brandAvatar{flex:none;width:40px;height:40px;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#e8eefc;color:#2c3e75;font-weight:700;font-size:14px}.sidebarBrand .brandAvatar img{width:100%;height:100%;object-fit:cover}

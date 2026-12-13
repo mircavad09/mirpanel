@@ -65,6 +65,30 @@ export function parseRoomBatch(b,{undated=false}={}){
   seen.add(key);return {name,key,pin};
  })};
 }
+// Table view (owner only): room PINs and account passwords, decrypted server-side.
+export async function netflixTableSecrets(pool,security){
+ const rows=(await pool.query(`select r.id,r.pin_cipher,g.id group_id,g.account_cipher from ${U} r join ${G} g on g.id=r.group_id where to_jsonb(r)->>'deleted_at' is null`)).rows,pins={},passwords={};
+ for(const r of rows){
+  try{const v=JSON.parse(security.decryptSecret(r.pin_cipher));if(String(v.id).toLowerCase()===String(r.id).toLowerCase()&&/^\d{4}$/.test(v.pin))pins[r.id]=v.pin;}catch{}
+  if(!(r.group_id in passwords)){try{passwords[r.group_id]=String(JSON.parse(security.decryptSecret(r.account_cipher)).password||'');}catch{passwords[r.group_id]='';}}
+ }
+ return {pins,passwords};
+}
+// "+1 ay": the Gmail account's renewal date moves one month forward (rooms with their own date too).
+export async function netflixExtendMonth(pool,groupId,actor){
+ if(typeof groupId!=='string'||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(groupId))throw fail(400,'Hesab seçilməyib.');
+ const c=await pool.connect();
+ try{
+  await c.query('begin');await c.query("set local lock_timeout='5s'");
+  const g=(await c.query(`update ${G} set ends_on=(ends_on+interval '1 month')::date where id=$1 and ends_on<>'infinity'::date returning ends_on::text ends_on`,[groupId])).rows[0];
+  if(!g)throw fail(404,'Hesab tapılmadı və ya müddətsizdir.');
+  if((await c.query("select 1 from information_schema.columns where table_schema='mirpanel_community' and table_name='netflix_room_units' and column_name='stock_ends_on'")).rowCount)
+  await c.query(`update ${U} set stock_ends_on=(stock_ends_on+interval '1 month')::date where group_id=$1 and stock_ends_on is not null and stock_ends_on<>'infinity'::date`,[groupId]);
+  if(actor&&(await c.query("select to_regclass('mirpanel_community.team_audit_log') t")).rows[0].t)
+   await c.query('insert into mirpanel_community.team_audit_log(actor_id,actor_login,actor_role,action,target,detail) values($1,$2,$3,$4,$5,$6)',[actor.id||null,actor.login,actor.role,'stock.netflix-extend',groupId,JSON.stringify({endsOn:g.ends_on})]);
+  await c.query('commit');return {groupId,endsOn:g.ends_on};
+ }catch(e){await c.query('rollback').catch(()=>{});throw e;}finally{c.release();}
+}
 export async function netflixRooms(pool,security){
  if((await pool.query("select to_regclass('mirpanel_community.netflix_room_password_events') installed")).rows[0].installed){
   const rows=await roomStates(pool);
