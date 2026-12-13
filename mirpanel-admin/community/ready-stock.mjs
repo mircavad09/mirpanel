@@ -11,6 +11,7 @@ import crypto from 'node:crypto';
 import {signature} from '../employee-security.mjs';
 import {planKey} from '../payment-profit.mjs';
 import {adminPendingDeliveries,deliveryRecords,recordDelivery,paid} from './order-delivery.mjs';
+import {recordCompletedSellerSale} from '../team/seller-sale-hook.mjs';
 
 import {readProductMessages} from './ready-stock-product-messages.mjs';
 import {assignLegacyRoom} from './netflix-room-legacy.mjs';
@@ -144,7 +145,7 @@ export async function allocateReadyStock(c,securityFactory,orderId,items,actor='
  if(backlog)await drainReadyStock(c,securityFactory,{before:order});
  const done=await deliveryRecords(c,[orderId]);
  const dispatches=(await c.query("select to_regclass('mirpanel_community.api_dispatches') as name")).rows[0]?.name;
- let security;
+ let security;const newlyDelivered=[];
  for(const [line,item] of items.entries()){
   if(item.renewal||item.previousSubscriptionId||order.checkout_snapshot?.items?.[line]?.previousSubscriptionId||order.checkout_snapshot?.items?.[line]?.renewalKind==='existing'||!item.sourcePlanKey||!item.signature||scope&&!matchesReadyScope(item,scope))continue;
   const quantity=item.quantity-done.filter(d=>d.line_index===line).reduce((n,d)=>n+d.quantity,0);
@@ -177,8 +178,8 @@ export async function allocateReadyStock(c,securityFactory,orderId,items,actor='
     const pin=JSON.parse(security.decryptSecret(room.pin_cipher));
     if(account.id!==room.group_id||pin.id!==room.id||!/^\d{4}$/.test(pin.pin))throw Error('ROOM_STOCK_REFERENCE_MISMATCH');
     const id=crypto.randomUUID();
-    await recordDelivery(c,security,actor,orderId,id,line,1,message,
-     {email:account.email,password:account.password,roomName:room.room_name,roomCode:pin.pin});
+    newlyDelivered.push(await recordDelivery(c,security,actor,orderId,id,line,1,message,
+     {email:account.email,password:account.password,roomName:room.room_name,roomCode:pin.pin}));
     await c.query('update mirpanel_community.netflix_room_units set delivery_id=$2'+(managed?',sale_reservation_id=null':'')+' where id=$1',[room.id,id]);await bindRoomExpiry(c,id);
    }
    continue;
@@ -201,10 +202,11 @@ export async function allocateReadyStock(c,securityFactory,orderId,items,actor='
    if(value.account&&productMessage===undefined)productMessage=(await readProductMessages(c,security,[item.productId])).get(item.productId)??null;
    if(value.account&&productMessage===null)break;
    const id=crypto.randomUUID();
-   await recordDelivery(c,security,actor,orderId,id,line,1,value.account?[productMessage,value.message].filter(Boolean).join('\n\n'):value.message,value.account);
+   newlyDelivered.push(await recordDelivery(c,security,actor,orderId,id,line,1,value.account?[productMessage,value.message].filter(Boolean).join('\n\n'):value.message,value.account));
    await c.query('update '+S+'units set delivery_id=$2 where id=$1',[unit.id,id]);
   }
  }
+ if(newlyDelivered.length)await recordCompletedSellerSale(c,order,[...done,...newlyDelivered]);
 }
 
 // Reconstruct package identity from the immutable checkout, never from today's
