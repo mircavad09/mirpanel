@@ -120,9 +120,6 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
     if(!Array.isArray(input.netflixRoomCards)||!input.netflixRoomCards.length)throw bad(400,'Netflix hesabı və otağı seçin.');
     const safe=input.netflixRoomCards.map(({requestId,email,password,name,pin})=>({requestId,email,password,name,pin}));
     if(safe.some(r=>!id(r.requestId)||typeof r.email!=='string'))throw bad(400,'Hesab məlumatları düzgün deyil.');
-    const keys=safe.map(r=>crypto.createHmac('sha256',secret).update(JSON.stringify(['netflix-room-account',r.email.trim().toLowerCase()])).digest('hex'));
-    const old=(await c.query(`select id,account_key,created_by from ${S}netflix_room_groups where account_key=any($1::text[])`,[keys])).rows;
-    if(old.some(g=>g.created_by!==label))throw denied();
     return saveReadyStock(scoped(c),security,secret,catalog,label,{netflixRoomCards:safe});
    }
    return saveReadyStock(scoped(c),security,secret,catalog,label,input);

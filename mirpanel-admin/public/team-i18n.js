@@ -197,6 +197,27 @@
   ['Sətirlər cədvələ dolduruldu.','Rows filled into the table.','ٹیبل میں قطاریں بھر دی گئیں۔','तालिका में पंक्तियाँ भर दी गईं।'],
   ['Bir dəfəyə ən çox 20 sətir əlavə edin.','Add at most 20 rows at a time.','ایک بار میں زیادہ سے زیادہ 20 قطاریں شامل کریں۔','एक बार में अधिकतम 20 पंक्तियाँ जोड़ें।']
  ].map(([az,...translations])=>[az,translations]));
+ const REGISTRY_TEXT=new Map([
+  ['Netflix hesabları','Netflix accounts','نیٹ فلکس اکاؤنٹس','नेटफ्लिक्स खाते'],
+  ['Hesab reyestri','Account registry','اکاؤنٹ رجسٹر','खाता रजिस्टर'],
+  ['🔄 Hesablar avtomatik yenilənir','🔄 Accounts renew automatically','🔄 اکاؤنٹس خودکار طور پر تجدید ہوتے ہیں','🔄 खाते अपने आप नवीनीकृत होते हैं'],
+  ['Netflix hesabını “Hazır hesab stoku”na əlavə edin. Bu Gmail siyahıda varsa, bitmə tarixi avtomatik bu gündən +30 gün olur.','Add the Netflix account to “Ready account stock”. If the Gmail is already listed, its expiry automatically moves to 30 days from today.','نیٹ فلکس اکاؤنٹ تیار اسٹاک میں شامل کریں۔ اگر جی میل پہلے سے درج ہے تو میعاد آج سے 30 دن بعد ہو جائے گی۔','नेटफ्लिक्स खाते को तैयार स्टॉक में जोड़ें। अगर जीमेल पहले से दर्ज है, तो उसकी समाप्ति आज से 30 दिन बाद हो जाएगी।'],
+  ['Gmail, müştəri ID və ya ad','Gmail, customer ID or name','جی میل، کسٹمر آئی ڈی یا نام','जीमेल, ग्राहक आईडी या नाम'],
+  ['Axtarış','Search','تلاش','खोज'],['Filtr','Filter','فلٹر','फ़िल्टर'],['Hamısı','All','سب','सभी'],
+  ['Bitənlər','Expired','میعاد ختم','समाप्त'],['Boş otağı olanlar','With rooms ready for sale','خالی روم والے','खाली कमरे वाले'],
+  ['Bitib','Expired','میعاد ختم','समाप्त'],['3 gün içində bitir','Expires within 3 days','3 دن میں ختم','3 दिनों में समाप्त'],
+  ['Aktiv hesab','Active accounts','فعال اکاؤنٹس','सक्रिय खाते'],['Boş otaq','Rooms ready for sale','خالی روم','खाली कमरे'],
+  ['Bitib · {date}','Expired · {date}','میعاد ختم · {date}','समाप्त · {date}'],
+  ['{days} gün qalıb · {date}','{days} days left · {date}','{days} دن باقی · {date}','{days} दिन बाकी · {date}'],
+  ['Tarix məlum deyil','Date unknown','تاریخ نامعلوم','तारीख अज्ञात'],
+  ['Son yenilənmə: {date} · {actor} (stokdan)','Last renewed: {date} · {actor} (from stock)','آخری تجدید: {date} · {actor} (اسٹاک سے)','अंतिम नवीनीकरण: {date} · {actor} (स्टॉक से)'],
+  ['Müştəri ID','Customer ID','کسٹمر آئی ڈی','ग्राहक आईडी'],['Otaq','Room','روم','कमरा'],['PIN','PIN','پن','पिन'],['Müştəri adı','Customer name','کسٹمر کا نام','ग्राहक का नाम'],
+  ['Boş — satışda','Available — on sale','خالی — فروخت کے لیے','खाली — बिक्री पर'],['Satışda deyil','Not on sale','فروخت کے لیے نہیں','बिक्री पर नहीं'],
+  ['Kopyala','Copy','کاپی کریں','कॉपी करें'],['Kopyalandı','Copied','کاپی ہو گیا','कॉपी हुआ'],['Admin','Admin','ایڈمن','एडमिन'],
+  ['Kopyalama alınmadı.','Could not copy.','کاپی نہیں ہو سکی۔','कॉपी नहीं हो सका।'],
+  ['Hesab tapılmadı.','No account found.','کوئی اکاؤنٹ نہیں ملا۔','कोई खाता नहीं मिला।'],
+  ['Hesab reyestri yüklənmədi. Yenidən cəhd edin.','Account registry could not load. Try again.','اکاؤنٹ رجسٹر لوڈ نہیں ہوا۔ دوبارہ کوشش کریں۔','खाता रजिस्टर लोड नहीं हुआ। फिर कोशिश करें।']
+ ].map(([az,...translations])=>[az,translations]));
  const LANG_KEY='mirpanel.team.lang';
  const dict={az:{},en:{}};for(const [k,[az,en]] of Object.entries(D)){dict.az[k]=az;dict.en[k]=en;}
  const toEn=new Map(PHRASES);for(const [az,en] of Object.values(D))toEn.set(az,en);
@@ -210,6 +231,14 @@
    const team=window.MirpanelTeam,preferred=String(navigator.language||'').split('-')[0];
    const lang=team?.lang==='en'?'en':['hi','ur'].includes(team?.lang)?team.lang:['hi','ur'].includes(preferred)?preferred:this.lang();
    return STOCK_TEXT.get(text)?.[{en:0,ur:1,hi:2}[lang]]??text;
+  },
+  registryLanguage(){
+   const team=window.MirpanelTeam,preferred=String(navigator.language||'').split('-')[0];
+   return team?.lang==='en'?'en':['hi','ur'].includes(team?.lang)?team.lang:team&&['hi','ur'].includes(preferred)?preferred:this.lang();
+  },
+  registry(key,args={}){
+   const lang=this.registryLanguage(),value=REGISTRY_TEXT.get(key)?.[{en:0,ur:1,hi:2}[lang]]??key;
+   return value.replace(/\{(\w+)\}/g,(_,name)=>args[name]??'');
   },
   // Exact-phrase translation of a UI string; unknown strings are returned unchanged.
   phrase(text,lang=this.lang()){const s=String(text),trim=s.trim();if(!trim)return s;const map=lang==='en'?toEn:toAz,hit=map.get(trim);if(hit)return s.replace(trim,hit);if(lang==='en')for(const [re,to] of PATTERNS)if(re.test(trim))return s.replace(trim,trim.replace(re,to));return s;}

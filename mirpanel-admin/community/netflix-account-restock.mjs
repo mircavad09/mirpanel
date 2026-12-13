@@ -7,6 +7,7 @@ import {historicalRestock,historicalRoomId,restockSheetRows,sheetRooms} from './
 import {hasOpenRoomPayment} from './netflix-room-sheet-sync.mjs';
 import {roomIdentityMatches} from './netflix-room-sheet-client.mjs';
 import {bakuDate,shiftCalendarDays} from '../payment-order-lifecycle.mjs';
+import {renewRegistryFromStock} from './netflix-registry.mjs';
 
 const S='mirpanel_community.';
 const fail=(status,message)=>Object.assign(Error(message),{status});
@@ -337,6 +338,7 @@ export async function netflixAccountRestock(pool,security,secret,actor,input,rea
   }
   const result={rooms:results.sort((a,b)=>a.number-b.number),renewed:new Set(results.filter(r=>r.state==='renewed').map(r=>r.orderCode)).size,sellable:results.filter(r=>r.state==='ready').length};
   await c.query(`insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('admin',$1,$2,'netflix_account',$3,$4)`,[actor,action,p.accountId,{requestId:input.requestId,fingerprint:requestFingerprint,numbers:p.numbers,heldHistory,sheetPrevious,sheetPasswordRevision:p.sheetPasswordRevision,stockDateChoice:p.stockDateSource==='manual'?{sheetKey:p.sheetKey,endsOn:p.stockEndsOn}:null,emptyRoomIds:p.rows.filter(r=>r.empty&&(r.prepared||!sourceFor(p.states.find(x=>x.id===r.id)))).map(r=>r.id),result}]);
+  await renewRegistryFromStock(c,key,actor,input.requestId);
   await c.query('commit');return result;
  }catch(error){await c.query('rollback');throw error;}finally{c.release();}
 }

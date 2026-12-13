@@ -18,6 +18,9 @@ export const VIEWS={
  staff:[['communityUsers','İstifadəçilər'],['liveSupport','Canlı dəstək'],['paymentOrders','Sifarişlər'],['communityShop','Balans müraciətləri'],['readyStock','Hazır hesab stoku']],
  seller:[['paymentOrders','Sifarişlər'],['readyStock','Hazır hesab stoku'],['sellerFinance','Maya dəyəri və qazanc']]
 };
+export const NETFLIX_REGISTRY_PATH='/api/team/netflix-registry';
+export const teamViewsFor=member=>[...(VIEWS[member.role]||[]),
+ ...(teamRule(member.role,'GET',NETFLIX_REGISTRY_PATH,{},member.products).allow?[['netflixAccounts','Netflix hesabları']]:[])];
 
 // Client copy of the route rules (methods, pathname regex). The admin shell skips calls outside
 // this list instead of letting them fail; the server rules below stay the authority.
@@ -40,8 +43,9 @@ export const CLIENT_ROUTES={
 };
 
 // Returns {allow:false,status,reason} or {allow:true,kind,audit?,order?,productBody?,filter?}
-export function teamRule(role,method,path,query){
+export function teamRule(role,method,path,query,products){
  const get=method==='GET',post=method==='POST';
+ if(path===NETFLIX_REGISTRY_PATH)return get&&(role==='owner'||role==='staff'||role==='seller'&&products?.includes('netflix'))?{allow:true,kind:'netflix.registry.read'}:deny();
  // Shell bootstrap: this team session's csrf token, idle touch.
  if((role==='staff'||role==='seller')&&((get&&path==='/api/session')||(post&&path==='/api/session/activity')))return {allow:true,kind:'session'};
  if(role==='staff'){
