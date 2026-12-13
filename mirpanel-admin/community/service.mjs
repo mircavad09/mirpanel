@@ -291,6 +291,6 @@ return {async netflixTable(security){const pool=(await init()).pool;return {...a
  else if(route==='/api/community/profile'&&b){await repo.ensure(user);await saveProfile(pool,user,b);json(res,200,await repo.profile(user));}
  else if(route==='/api/community/profile-summary'&&req.method==='GET')json(res,200,await customerOrderSummary(pool,user.id));
  else json(res,404,{error:'Tapılmadı.'});return true;
- }catch(e){console.error('OWNER_COMMUNITY_REQUEST_FAILED',e.code||e.status||e.name);if(!res.headersSent)json(res,e.status||503,{error:e.status?e.message:'Xidmət cavab vermədi. Yenidən cəhd edin.'});else res.end();return true;}}
+ }catch(e){console.error('OWNER_COMMUNITY_REQUEST_FAILED',e.code||e.status||e.name);if(!res.headersSent)json(res,e.status||503,{error:e.status?e.message:'Xidmət cavab vermədi. Yenidən cəhd edin.',...(e.status&&e.code==='SUPPORT_LOGIN_REQUIRED'?{code:e.code}:{})});else res.end();return true;}}
  };
 }

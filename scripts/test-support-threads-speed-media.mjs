@@ -21,10 +21,9 @@ try{
  // order notice on a closed thread also reopens, never inserts
  await supportStaff(pool,'a','claim',{threadId:id,requestId:randomUUID()});await supportStaff(pool,'a','close',{threadId:id,requestId:randomUUID()});
  eq((await supportOrderNotice(pool,'c1','Sifariş tamamlandı · №14831')).threadId,id);eq(await count('c1'),before);
- // guest: reopen only own guest_hash
- const g1={userId:null,guestHash:'a'.repeat(64)},g2={userId:null,guestHash:'b'.repeat(64)};const gid=(await supportCustomer(pool,g1,'start')).thread.id;
- await pool.query(`update ${S}support_threads set status='closed',mode='closed' where id=$1`,[gid]);
- eq((await supportCustomer(pool,g1,'start')).thread.id,gid);const g2id=(await supportCustomer(pool,g2,'start')).thread.id;assert.notEqual(g2id,gid);checks++;
+ // guest: cannot open a thread any more (SUPPORT_LOGIN_REQUIRED); an existing closed guest thread is left as it is
+ const g1={userId:null,guestHash:'a'.repeat(64)},gid=randomUUID();await pool.query(`insert into ${S}support_threads(id,guest_hash,status,mode) values($1,$2,'closed','closed')`,[gid,g1.guestHash]);
+ await assert.rejects(supportCustomer(pool,g1,'start'),e=>e.status===401&&e.code==='SUPPORT_LOGIN_REQUIRED');checks++;eq((await pool.query(`select status from ${S}support_threads where id=$1`,[gid])).rows[0].status,'closed');
  // existing duplicates stay; list shows only the newest per account; older one is offered as previous conversation
  const dup=randomUUID();await pool.query(`insert into ${S}support_threads(id,user_id,status,mode,created_at,updated_at) values($1,'c1','closed','closed',now()-interval '30 days',now()-interval '30 days')`,[dup]);
  await pool.query(`insert into ${S}support_messages(id,thread_id,client_id,sender,body) values($1,$2,$3,'customer','old synthetic')`,[randomUUID(),dup,randomUUID()]);

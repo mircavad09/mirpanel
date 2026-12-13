@@ -81,6 +81,9 @@ async function supportPresence(c,userId){
  return {online:!!row&&Date.now()-new Date(row.seen_at).getTime()<=PRESENCE_ONLINE_MS,seenAt:row?.seen_at||null};
 }
 export async function supportCustomer(pool,identity,action,b={},q={}){
+ // Owner decision: guests cannot write to live support (message, file, operator hand-off, topic, product request,
+ // new thread). Default-deny: only read-only actions stay open; existing guest threads are left as they are.
+ if(!identity?.userId&&!['ping','session','thread','file','read'].includes(action))throw Object.assign(fail(401,'Canlı dəstəyə yazmaq üçün hesabınıza daxil olun.'),{code:'SUPPORT_LOGIN_REQUIRED'});
  if(action==='ping'){
   if(!identity?.userId)return {ok:true,tracked:false};
   await ensurePresence(pool);

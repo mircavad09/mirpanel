@@ -60,3 +60,13 @@ body #supportWidget[data-support-open=true] .support-fab{display:none!important}
  #supportWidget #aiSupportPanel #aiSupportTitle{font-size:12px}
 }
 @media(hover:none),(pointer:coarse){#supportWidget #aiSupportPanel .sc-message-actions .sc-copy{display:grid!important}}
+
+/* Guest gate: no composer, topics, file or operator buttons for signed-out visitors. */
+.support-guest-gate{display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;padding:28px 20px}
+.support-guest-gate[hidden]{display:none}
+.support-guest-icon{display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:#1d6ff2;color:#fff;font-size:30px}
+.support-guest-gate h3{margin:4px 0 0;font-size:19px}.support-guest-gate p{margin:0;opacity:.85;line-height:1.45}
+.support-guest-login,.support-guest-signup{display:block;width:100%;box-sizing:border-box;padding:12px 16px;border-radius:12px;font-weight:700;text-decoration:none;text-align:center}
+.support-guest-login{background:#1d6ff2;color:#fff}.support-guest-signup{background:#1c2129;color:#fff;border:1px solid #39404a}
+.support-guest-back{background:none;border:0;color:inherit;opacity:.8;cursor:pointer;padding:6px;font:inherit}
+#supportWidget #aiSupportPanel.is-guest-gate .support-messages,#supportWidget #aiSupportPanel.is-guest-gate .support-private-compose,#supportWidget #aiSupportPanel.is-guest-gate .support-private-topics,#supportWidget #aiSupportPanel.is-guest-gate .support-private-handoff,#supportWidget #aiSupportPanel.is-guest-gate .support-login-required,#supportWidget #aiSupportPanel.is-guest-gate .sc-new,.is-guest-gate .support-private-topics,.is-guest-gate .support-private-compose{display:none!important}
