@@ -77,11 +77,11 @@ try{
  // 3/4 chat
  await page.locator('.teamChatNav').click();await page.waitForSelector('.teamChatBubble');
  const bub=await page.evaluate(()=>{const p=document.querySelector('.teamChatText'),s=getComputedStyle(p),b=document.querySelector('.teamChatBubble'),bs=getComputedStyle(b);return {wrap:s.overflowWrap,lines:Math.round(p.getBoundingClientRect().height/parseFloat(s.lineHeight||'20')),h:p.getBoundingClientRect().height,lh:s.lineHeight,w:bs.width,bw:b.getBoundingClientRect().width,colMin:getComputedStyle(b.parentElement).minWidth,bubMin:bs.minWidth};});
- ok(bub.wrap==='break-word'&&bub.h<30&&bub.bw<200&&bub.colMin==='0px'&&bub.bubMin==='0px','3 "salam" on one line, break-word, fit-content '+JSON.stringify(bub));
+ ok(bub.wrap==='break-word'&&bub.h<30&&bub.bw<200&&bub.colMin==='0px'&&bub.bubMin==='84px','3 "salam" on one line, break-word, max-content '+JSON.stringify(bub));
  const pan=await page.evaluate(()=>{const p=document.querySelector('.teamChatPanel'),r=p.getBoundingClientRect();return {right:innerWidth-r.right,top:r.top,radius:getComputedStyle(p).borderTopLeftRadius,w:r.width,grip:!!p.querySelector('.teamChatResize')};});
  const gb=await page.locator('.teamChatResize').boundingBox();await page.mouse.move(gb.x+3,gb.y+200);await page.mouse.down();await page.mouse.move(gb.x-400,gb.y+200);await page.mouse.up();
  const w2=await page.evaluate(()=>[document.querySelector('.teamChatPanel').getBoundingClientRect().width,localStorage.getItem('mirpanel.teamChat.width')]);
- ok(pan.right===12&&pan.top===12&&pan.radius==='14px'&&pan.grip&&w2[0]===720&&w2[1]==='720','4 desktop panel 12px from the edge, rounded, drag clamps to 720 and saves '+JSON.stringify({pan,w2}));
+ ok(pan.right===12&&pan.top===12&&pan.radius==='14px'&&pan.grip&&w2[0]===760&&w2[1]==='760','4 desktop panel 12px from the edge, rounded, drag clamps to 760 and saves '+JSON.stringify({pan,w2}));
  await page.close();page=await browser.newPage({viewport:{width:390,height:800}});await page.goto(base+'/page.html');await page.waitForSelector('.teamChatNav',{state:'attached'});
  await page.evaluate(()=>window.MirpanelTeamChat.open());await page.waitForSelector('.teamChatPanel');
  const mob=await page.evaluate(()=>{const r=document.querySelector('.teamChatPanel').getBoundingClientRect();return [r.width,r.top,getComputedStyle(document.querySelector('.teamChatResize')).display];});
