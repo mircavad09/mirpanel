@@ -187,13 +187,34 @@ const PERSONAL_SCHEMA=`create table if not exists ${S}team_personal_replies(
  created_at timestamptz not null default clock_timestamp());
 create index if not exists team_personal_replies_account on ${S}team_personal_replies(account_id,created_at);
 revoke all on ${S}team_personal_replies from public;`;
+// Owner + every team account: one list per account_key ('owner' or 'team:<uuid>'). Create-only, no ALTER.
+// The 4 default replies are copied once per account (seed mark); deleting them all never re-seeds.
+const QUICK_SCHEMA=`create table if not exists ${S}account_quick_replies(
+ id uuid primary key,
+ account_key text not null check(account_key='owner' or account_key ~ '^team:[0-9a-f-]{36}$'),
+ text text not null check(char_length(text) between 1 and 500),
+ created_at timestamptz not null default clock_timestamp());
+create index if not exists account_quick_replies_key on ${S}account_quick_replies(account_key,created_at);
+create table if not exists ${S}account_quick_reply_seeds(account_key text primary key,seeded_at timestamptz not null default clock_timestamp());
+revoke all on ${S}account_quick_replies from public;revoke all on ${S}account_quick_reply_seeds from public;`;
 export const PERSONAL_MAX=50;
+// Seed the 4 default texts (and earlier team personal replies) once per account; caller holds the account lock.
+async function seedQuickReplies(c,key){
+ const seeded=(await c.query(`insert into ${S}account_quick_reply_seeds(account_key) values($1) on conflict do nothing returning account_key`,[key])).rowCount;
+ if(seeded){// first open: 4 default texts once, then this account's earlier personal replies (team) — never again after
+  const base=Date.now();let i=0;for(const [az] of DEFAULT_TEMPLATES)await c.query(`insert into ${S}account_quick_replies(id,account_key,text,created_at) values($1,$2,$3,to_timestamp($4/1000.0))`,[crypto.randomUUID(),key,az,base+i++]);
+  if(key.startsWith('team:'))await c.query(`insert into ${S}account_quick_replies(id,account_key,text,created_at) select gen_random_uuid(),$1,text,clock_timestamp()+(row_number() over(order by created_at,id))*interval '1 millisecond' from ${S}team_personal_replies where account_id=$2::uuid`,[key,key.slice(5)]);}
+}
+// Server-side scope: the key comes from the session only (owner session → 'owner', team session → its own id).
+export const quickReplyKey=actor=>actor?.role==='owner'&&!actor.id?'owner':UUID_RE.test(actor?.id||'')?'team:'+actor.id.toLowerCase():null;
+const UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=null}={}){
  const customerHits=new Map();
  let readyPromise=null;
  const ready=async()=>{const pool=await getPool();if(!readyPromise)readyPromise=(async()=>{
   await ensureSchema(pool,'team-panels-v2',schema);
   await ensureSchema(pool,'team-personal-replies',PERSONAL_SCHEMA);
+  await ensureSchema(pool,'account-quick-replies',QUICK_SCHEMA);
   await pool.query(`insert into ${S}team_reply_templates(id,text_az,text_en,sort) select gen_random_uuid(),x.a,x.e,x.n from unnest($1::text[],$2::text[]) with ordinality x(a,e,n) where not exists(select 1 from ${S}team_reply_templates)`,[DEFAULT_TEMPLATES.map(x=>x[0]),DEFAULT_TEMPLATES.map(x=>x[1])]);
   await pool.query(`insert into ${S}product_reset_links(id,product_match,url) select gen_random_uuid(),'spotify','https://www.spotify.com/password-reset/' where not exists(select 1 from ${S}product_reset_links)`);
   await pool.query(`insert into ${S}support_quick_questions(id,text_az,text_en,kind,sort) select gen_random_uuid(),x.a,x.e,x.k,x.n from unnest($1::text[],$2::text[],$3::text[]) with ordinality x(a,e,k,n) where not exists(select 1 from ${S}support_quick_questions)`,[DEFAULT_QUESTIONS.map(x=>x[0]),DEFAULT_QUESTIONS.map(x=>x[1]),DEFAULT_QUESTIONS.map(x=>x[2])]);
@@ -243,19 +264,29 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
    await pool.query(`insert into ${S}team_support_authors(message_id,account_id) values($1,$2) on conflict(message_id) do nothing`,[m.id,accountId]);return true;
   },
   // Personal quick replies: every query is scoped to the caller's own account id.
-  async personalReplies(accountId){if(!UUID.test(accountId||''))return [];const pool=await ready();return (await pool.query(`select id,text from ${S}team_personal_replies where account_id=$1 order by created_at,id`,[accountId])).rows;},
-  async savePersonalReply(actor,id,b){
-   if(!UUID.test(actor?.id||''))throw fail(403,'Şəxsi cavablar yalnız komanda hesabı üçündür.');
-   const value=text(b?.text,500,'Mesaj');const pool=await ready();
-   if(id){if(!UUID.test(id))throw fail(400,'Cavab ID-si düzgün deyil.');const r=await pool.query(`update ${S}team_personal_replies set text=$3 where id=$1 and account_id=$2`,[id,actor.id,value]);if(!r.rowCount)throw fail(404,'Cavab tapılmadı.');return {id,text:value};}
+  // Quick replies: every query is scoped to the caller's own account_key (default deny).
+  async personalReplies(actor){const key=quickReplyKey(actor);if(!key)throw fail(403,'Hazır mesajlar üçün hesab təsdiqlənmədi.');const pool=await ready();
    const c=await pool.connect();
-   try{await c.query('begin');await c.query("set local lock_timeout='3s'");await c.query('select pg_advisory_xact_lock(hashtext($1))',['team-personal-replies:'+actor.id]);
-    const n=(await c.query(`select count(*)::int n from ${S}team_personal_replies where account_id=$1`,[actor.id])).rows[0].n;
-    if(n>=PERSONAL_MAX)throw fail(400,'Ən çox '+PERSONAL_MAX+' şəxsi cavab saxlamaq olar.');
-    const nid=crypto.randomUUID();await c.query(`insert into ${S}team_personal_replies(id,account_id,text) values($1,$2,$3)`,[nid,actor.id,value]);await c.query('commit');return {id:nid,text:value};
+   try{await c.query('begin');await c.query('select pg_advisory_xact_lock(hashtext($1))',['quick-replies:'+key]);
+    await seedQuickReplies(c,key);
+    const rows=(await c.query(`select id,text from ${S}account_quick_replies where account_key=$1 order by created_at,id limit ${PERSONAL_MAX+10}`,[key])).rows;
+    await c.query('commit');return rows;
    }catch(e){await c.query('rollback').catch(()=>{});throw e;}finally{c.release();}
   },
-  async removePersonalReply(actor,id){if(!UUID.test(actor?.id||''))throw fail(403,'Şəxsi cavablar yalnız komanda hesabı üçündür.');if(!UUID.test(id||''))throw fail(400,'Cavab ID-si düzgün deyil.');const pool=await ready();const r=await pool.query(`delete from ${S}team_personal_replies where id=$1 and account_id=$2`,[id,actor.id]);if(!r.rowCount)throw fail(404,'Cavab tapılmadı.');return {ok:true};},
+  async savePersonalReply(actor,id,b){
+   const key=quickReplyKey(actor);if(!key)throw fail(403,'Hazır mesajlar üçün hesab təsdiqlənmədi.');
+   if(typeof b?.text==='string'&&b.text.trim().length>500)throw fail(400,'Mesaj maksimum 500 simvol ola bilər.');
+   const value=text(b?.text,500,'Mesaj');const pool=await ready();
+   if(id){if(!UUID.test(id))throw fail(400,'Mesaj ID-si düzgün deyil.');const r=await pool.query(`update ${S}account_quick_replies set text=$3 where id=$1 and account_key=$2`,[id,key,value]);if(!r.rowCount)throw fail(404,'Mesaj tapılmadı.');return {id,text:value};}
+   const c=await pool.connect();
+   try{await c.query('begin');await c.query("set local lock_timeout='3s'");await c.query('select pg_advisory_xact_lock(hashtext($1))',['quick-replies:'+key]);
+    await seedQuickReplies(c,key);
+    const n=(await c.query(`select count(*)::int n from ${S}account_quick_replies where account_key=$1`,[key])).rows[0].n;
+    if(n>=PERSONAL_MAX)throw fail(400,'Ən çox '+PERSONAL_MAX+' hazır mesaj saxlamaq olar. Əvvəl birini silin.');
+    const nid=crypto.randomUUID();await c.query(`insert into ${S}account_quick_replies(id,account_key,text) values($1,$2,$3)`,[nid,key,value]);await c.query('commit');return {id:nid,text:value};
+   }catch(e){await c.query('rollback').catch(()=>{});throw e;}finally{c.release();}
+  },
+  async removePersonalReply(actor,id){const key=quickReplyKey(actor);if(!key)throw fail(403,'Hazır mesajlar üçün hesab təsdiqlənmədi.');if(!UUID.test(id||''))throw fail(400,'Mesaj ID-si düzgün deyil.');const pool=await ready();const r=await pool.query(`delete from ${S}account_quick_replies where id=$1 and account_key=$2`,[id,key]);if(!r.rowCount)throw fail(404,'Mesaj tapılmadı.');return {ok:true};},
   // Templates (team reads; owner manages).
   async templates(){const pool=await ready();return (await pool.query(`select id,text_az "az",text_en "en",sort from ${S}team_reply_templates order by sort,created_at`)).rows;},
   async saveTemplate(actor,id,b){const az=text(b?.az,500,'AZ mətn'),en=text(b?.en,500,'EN mətn'),sort=Number.isSafeInteger(b?.sort)?b.sort:0;const pool=await ready();

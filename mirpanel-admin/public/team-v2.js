@@ -142,8 +142,11 @@
  async function loadPersonal(fresh){if(fresh||!personalRows||Date.now()-personalAt>60000){try{const d=await api('/api/team/personal-replies');personalRows=d.replies||[];personalEditable=d.editable===true;personalAt=Date.now();}catch{personalRows=personalRows||[];}}return personalRows;}
  window.MirpanelSupportTemplates=async({fresh=false}={})=>{const [shared,own]=await Promise.all([(async()=>{if(!templates||Date.now()-templatesAt>60000){try{templates=(await api('/api/team/templates')).templates||[];templatesAt=Date.now();}catch{templates=templates||[];}}return templates;})(),loadPersonal(fresh)]);
   if(window.MirpanelPersonalReplies)window.MirpanelPersonalReplies.editable=personalEditable;
-  return [...shared.map(x=>({id:x.id,text:lang()==='en'?x.en:x.az})),...own.map(x=>({id:x.id,text:x.text,personal:true}))];};
- const personalCall=async(method,path,data)=>{const r=await fetch(path,{method,credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':await csrf()},body:data?JSON.stringify(data):undefined});const d=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error(d.error||'Saxlanmadı.'),{status:r.status});personalAt=0;return d;};
+  // Each account (owner, staff, seller) has its own editable list, seeded once on the server with the 4 defaults.
+  void shared;return own.map(x=>({id:x.id,text:x.text,personal:true}));};
+ const personalCall=async(method,path,data,retried=false)=>{const r=await fetch(path,{method,credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-CSRF-Token':await csrf(retried)},body:data?JSON.stringify(data):undefined});
+  // A stale CSRF token (session re-issued) used to fail silently: refresh it once and retry.
+  if(r.status===403&&!retried)return personalCall(method,path,data,true);const d=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error(d.error||'Saxlanmadı.'),{status:r.status});personalAt=0;return d;};
  window.MirpanelPersonalReplies={editable:false,add:text=>personalCall('POST','/api/team/personal-replies',{text}),edit:(id,text)=>personalCall('PATCH','/api/team/personal-replies/'+encodeURIComponent(id),{text}),remove:id=>personalCall('DELETE','/api/team/personal-replies/'+encodeURIComponent(id))};
  const paintTemplates=()=>{};
 

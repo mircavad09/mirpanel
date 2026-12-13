@@ -116,11 +116,11 @@ export function createTeamHttp({serve=()=>false,store,v2=null,supportNotice=asyn
      if(pathname==='/api/team/templates'&&req.method==='GET')return json(res,200,{templates:await v2.templates()}),true;
      const personal=pathname.match(/^\/api\/team\/personal-replies(?:\/([0-9a-f-]{36}))?$/i);
      if(personal){
-      if(req.method==='GET'&&!personal[1])return json(res,200,{replies:team?await v2.personalReplies(team.id):[],editable:!!team}),true;
-      if(!team)return json(res,403,{error:'Şəxsi cavablar yalnız komanda hesabı üçündür.'}),true;
-      if(req.method==='POST'&&!personal[1])return json(res,201,await v2.savePersonalReply(actorOf(team),null,await body(req))),true;
-      if(req.method==='PATCH'&&personal[1])return json(res,200,await v2.savePersonalReply(actorOf(team),personal[1],await body(req))),true;
-      if(req.method==='DELETE'&&personal[1])return json(res,200,await v2.removePersonalReply(actorOf(team),personal[1])),true;
+      // Owner and every team account (staff, seller, new ones): own list only; key from the session.
+      if(req.method==='GET'&&!personal[1])return json(res,200,{replies:await v2.personalReplies(actor),editable:true,max:50,maxLength:500}),true;
+      if(req.method==='POST'&&!personal[1])return json(res,201,await v2.savePersonalReply(actor,null,await body(req))),true;
+      if(req.method==='PATCH'&&personal[1])return json(res,200,await v2.savePersonalReply(actor,personal[1],await body(req))),true;
+      if(req.method==='DELETE'&&personal[1])return json(res,200,await v2.removePersonalReply(actor,personal[1])),true;
       return json(res,405,{error:'Metod dəstəklənmir.'}),true;}
      if(pathname==='/api/team/quick-questions'&&req.method==='GET')return json(res,200,{questions:await v2.questions()}),true;
      const crud=pathname.match(/^\/api\/team\/(templates|quick-questions)(?:\/([0-9a-f-]{36}))?$/i);
