@@ -1,4 +1,4 @@
-import {mountSupportDesk} from './private-support-staff.js?v=chat-v7-5';
+import {mountSupportDesk} from './private-support-staff.js?v=chat-v8-1';
 
 const $=id=>document.getElementById(id);
 const nav=$('workspaceNav'),content=$('workspaceContent'),chat=$('workspaceChat'),status=$('workspaceStatus');
@@ -35,7 +35,7 @@ async function view(key,{q='',user='',page=1,thread=''}={}){
  chat.hidden=key!=='support';
  content.replaceChildren();
  if(key==='support'){
-  desk??=mountSupportDesk(chat,{api:support,initialFilter:'unanswered',scoped:true,onOrders:user=>view('orders',{user})});
+  desk??=mountSupportDesk(chat,{api:support,mediaBase:'/api/community/support/staff/',initialFilter:'unanswered',scoped:true,onOrders:user=>view('orders',{user})});
   if(thread)await desk.openThread(thread);
   return;
  }
