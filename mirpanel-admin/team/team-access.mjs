@@ -30,7 +30,7 @@ export const CLIENT_ROUTES={
   ['GET',S+'(avatar|events|summary|count|list|thread|config|orders|file)$'],['POST',S+'(send|read|claim|transfer|close|upload|assist)$'],
   ['GET','^/api/admin/payment-orders$'],['GET','^/api/admin/payment-orders/'+ID+'(/(details|receipt|status-share|share-image|delivery|delivery-recheck))?$'],['POST','^/api/admin/payment-orders/'+ID+'/(contacted|delivery|delivery-recheck)$'],
   ['GET','^/api/admin/community/shop$'],['POST','^/api/admin/community/shop$'],
-  ['GET','^/api/admin/payment-ready-stock$'],['POST','^/api/admin/payment-ready-stock/netflix-extend$']
+  ['GET','^/api/admin/payment-ready-stock$'],['POST','^/api/admin/payment-ready-stock$'],['POST','^/api/admin/payment-ready-stock/netflix-extend$']
  ],
  seller:[
   ['GET','^/api/session$'],['POST','^/api/session/activity$'],
@@ -69,6 +69,9 @@ export function teamRule(role,method,path,query){
   // Ready-account stock: read only (no POST), response passes the staff whitelist (no cost / profit / purchase price).
   if(get&&path==='/api/admin/payment-ready-stock')return {allow:true,kind:'stock.read',filter:'staffStock'};
   if(post&&path==='/api/admin/payment-ready-stock/netflix-extend')return {allow:true,kind:'stock.extend',audit:'stock.netflix-extend'};
+  // Owner decision: staff may save ready-account stock (add / edit accounts, delivery setting). Same keys as the
+  // seller save; money fields (price, cost, profit, sales limit ...) are removed on the server before the save runs.
+  if(post&&path==='/api/admin/payment-ready-stock')return {allow:true,kind:'stock.write',staffStockBody:true,audit:'stock.add'};
   return deny();
  }
  if(role==='seller'){
@@ -86,6 +89,11 @@ function deny(reason='Bu bölmə sizin rolunuz üçün bağlıdır.'){return {al
 // Body checks run after the body is buffered.
 export function teamBodyRule(rule,body,products){
  if(rule.shopActions&&!rule.shopActions.includes(body?.action))return deny('Bu əməliyyat işçiyə bağlıdır.');
+ if(rule.staffStockBody){
+  if(!body||typeof body!=='object'||Array.isArray(body))return deny();
+  if(Object.keys(body).some(k=>!SELLER_STOCK_KEYS.has(k)))return deny('Bu stok əməliyyatı yalnız sahibə açıqdır.');
+  stripMoneyInPlace(body);
+ }
  if(rule.productBody){
   if(!body||typeof body!=='object'||Array.isArray(body))return deny();
   if(Object.keys(body).some(k=>!SELLER_STOCK_KEYS.has(k)))return deny('Bu stok əməliyyatı yalnız sahibə açıqdır.');
@@ -213,6 +221,13 @@ const STAFF_STOCK_ACCOUNT=PICK({id:ANY,productId:ANY,planKey:ANY,planSignature:A
  customer:PICK({name:ANY,id:ANY,assignedAt:ANY}),paidUntil:ANY,assigned:ANY,reviewRequired:ANY,packageAvailable:ANY});
 const STOCK_MONEY_KEY=/cost|maya|profit|qazanc|purchase|alis|alış|margin|price|cents|amount|fee|supplier/i;
 const dropMoney=v=>Array.isArray(v)?v.map(dropMoney):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).filter(([k])=>!STOCK_MONEY_KEY.test(k)).map(([k,x])=>[k,dropMoney(x)])):v;
+// In place: the team gate replays the cleaned body to the existing save handler.
+const STAFF_STOCK_LIMIT_KEY=/limit/i;
+function stripMoneyInPlace(v){
+ if(Array.isArray(v)){for(const x of v)stripMoneyInPlace(x);return v;}
+ if(v&&typeof v==='object')for(const k of Object.keys(v)){if(STOCK_MONEY_KEY.test(k)||STAFF_STOCK_LIMIT_KEY.test(k))delete v[k];else stripMoneyInPlace(v[k]);}
+ return v;
+}
 export function filterStaffStock(data){
  const out={products:(data?.products||[]).map(STAFF_STOCK_PRODUCT).filter(Boolean),accounts:(data?.accounts||[]).map(STAFF_STOCK_ACCOUNT).filter(Boolean)};
  // Netflix room structures have no fixed schema here: same money-key drop, never passed raw.
