@@ -77,7 +77,8 @@ export function createTeamChat(getPool,{translate=translateText,now=()=>Date.now
    // Names: team profile name or login; the owner's support profile name. Optional tables are joined only when present.
    const has=(await pool.query(`select to_regclass('${S}team_profiles') p,to_regclass('${S}owner_support_profile') o,to_regclass('${S}team_accounts') a`)).rows[0];
    const rows=(await pool.query(`select m.id,m.author_id,m.text,m.lang,m.created_at,t.text translated,
-     ${has.a?(has.p?"coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),a.login)":'a.login'):'null'} member_name,${has.a?'a.role':'null'} member_role,
+     ${has.a?(has.p?"coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),a.login)":'a.login'):'null'} member_name,${has.a?'a.role':'null'} member_role,${has.a&&has.p?'case when p.avatar is not null then p.avatar_version end':'null'} member_av,
+     ${has.o?`(select case when o.avatar is not null then o.avatar_version end from ${S}owner_support_profile o where o.id)`:'null'} owner_av,
      ${has.o?`(select nullif(trim(concat_ws(' ',o.first_name,o.last_name)),'') from ${S}owner_support_profile o where o.id)`:'null'} owner_name
     from (select * from ${S}team_chat_messages where room_id='main' order by created_at desc,id desc limit ${CHAT_PAGE}) m
     left join ${S}team_chat_translations t on t.message_id=m.id and t.lang=$1
@@ -90,7 +91,7 @@ export function createTeamChat(getPool,{translate=translateText,now=()=>Date.now
     let text=r.text,isTranslated=false,translationFailed=false,translationPending=false;
     if(r.lang!==lang&&r.translated==null&&!fresh.has(r.id))translationPending=true;
     else if(r.lang!==lang){const t=r.translated??await translated(pool,r,lang);if(t!=null){text=t;isTranslated=true;}else translationFailed=true;}
-    return {id:r.id,authorKey:r.author_id,author:r.author_id==='owner'?(r.owner_name||'Sahib'):(r.member_name||'Komanda üzvü'),authorRole:r.author_id==='owner'?'owner':(r.member_role||'staff'),own:r.author_id===me,
+    return {id:r.id,authorKey:r.author_id,author:r.author_id==='owner'?(r.owner_name||'Sahib'):(r.member_name||'Komanda üzvü'),authorRole:r.author_id==='owner'?'owner':(r.member_role||'staff'),own:r.author_id===me,avatar:(r.author_id==='owner'?r.owner_av:r.member_av)!=null?'/api/team/avatar/'+r.author_id+'?v='+(r.author_id==='owner'?r.owner_av:r.member_av):null,
      createdAt:r.created_at,lang:r.lang,original:r.text,text,translated:isTranslated,translationFailed,translationPending};
    }));
    return {messages:out,lang,langs:api.langs,canWrite:true};

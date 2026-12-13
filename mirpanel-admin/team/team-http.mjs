@@ -46,7 +46,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,supportNotice=asyn
  async function auditAfter(req,res,s,rule,input){
   let action=rule.audit;if(!action)return;
   const path=new URL(req.url,'http://x').pathname;
-  let target=rule.target||input?.userId||input?.id||input?.threadId||input?.productId||null,detail={path},key=null;
+  let target=rule.target||input?.groupId||input?.userId||input?.id||input?.threadId||input?.productId||null,detail={path},key=null;
   if(rule.kind==='wallet'&&input?.userId){detail.oldCents=await store.walletCents(input.userId).catch(()=>null);}
   if(rule.kind==='topups'){if(!['approve','reject'].includes(input?.action))return;action='topup.'+input.action;target=input.id;detail={decision:input.action};key=`topup:${input.action}:${input.id}`;}
   if(rule.kind==='users.moderate'){target=input?.targetId||null;action='user.'+input?.action;detail={};}
@@ -107,7 +107,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,supportNotice=asyn
     const mutating=req.method!=='GET';
     if(mutating){if(team&&!mutationOk(req,team))return json(res,403,{error:'Təhlükəsizlik tokeni yanlışdır. Səhifəni yeniləyin.'}),true;if(owner&&!ownerMutation(req,res))return true;}
     try{
-     if(pathname==='/api/team/profile'){if(!team){if(req.method==='GET')return json(res,200,await v2.ownerProfile()),true;if(req.method==='POST')return json(res,200,await v2.saveOwnerProfile(await body(req))),true;return json(res,405,{error:'Metod dəstəklənmir.'}),true;}if(req.method==='GET')return json(res,200,await v2.profile(team)),true;if(req.method==='POST')return json(res,200,await v2.saveProfile(team,await body(req))),true;}
+     if(pathname==='/api/team/profile'){if(!team){if(req.method==='GET')return json(res,200,{...await v2.ownerProfile(),email:/@/.test(process.env.ADMIN_USERNAME||'')?process.env.ADMIN_USERNAME:''}),true;if(req.method==='POST')return json(res,200,await v2.saveOwnerProfile(await body(req))),true;return json(res,405,{error:'Metod dəstəklənmir.'}),true;}if(req.method==='GET')return json(res,200,await v2.profile(team)),true;if(req.method==='POST')return json(res,200,await v2.saveProfile(team,await body(req))),true;}
      if(pathname==='/api/team/lang'&&req.method==='POST'){if(!team)return json(res,403,{error:'Dil seçimi yalnız komanda hesabı üçündür.'}),true;return json(res,200,await v2.saveLang(team,(await body(req)).lang)),true;}
      if(pathname==='/api/team/avatar'&&req.method==='POST'){let raw;try{raw=await readRawBody(req,AVATAR_MAX+1);}catch(e){return json(res,413,{error:'Şəkil maksimum 2 MB ola bilər.'}),true;}return json(res,200,team?await v2.saveAvatar(team,raw):await v2.saveOwnerAvatar(raw)),true;}
      if(pathname==='/api/team/presence'&&req.method==='POST'){const b=await body(req);return json(res,200,await v2.presence(team?team.id:'owner',b?.leave===true)),true;}

@@ -8,7 +8,7 @@
  const t=k=>{const v=team&&i18n?i18n.t(k):null;return v&&v!==k?v:(AZ[k]||k);};
  const LANGS=[['az','Azərbaycanca'],['en','English'],['ur','اردو'],['hi','हिन्दी'],['tr','Türkçe'],['ru','Русский']];
  const el=(tag,attrs={},text)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(attrs||{}))if(v!=null)n.setAttribute(k,v);if(text!=null)n.textContent=text;return n;};
- if(!document.querySelector('link[data-team-chat]')){const l=el('link',{rel:'stylesheet',href:'/team-chat.css?v=team-chat-1','data-team-chat':''});document.head.append(l);}
+ if(!document.querySelector('link[data-team-chat]')){const l=el('link',{rel:'stylesheet',href:'/team-chat.css?v=team-chat-2','data-team-chat':''});document.head.append(l);}
  let csrfCache='';
  async function csrf(fresh=false){if(csrfCache&&!fresh)return csrfCache;const r=await fetch(team?'/api/team/me':'/api/session',{credentials:'same-origin',cache:'no-store'});const d=await r.json().catch(()=>({}));csrfCache=d.csrfToken||'';return csrfCache;}
  async function call(method,path,data){
@@ -29,14 +29,17 @@
  }
  async function pollUnread(){if(denied||panel||document.visibilityState!=='visible')return;try{unreadCount=(await call('GET','/api/team/chat/unread')).unread||0;paintBadge();}catch(e){if(e.status===401||e.status===403){denied=true;navButton()?.remove();}}}
  function render(d){
-  const fp=JSON.stringify([d.messages.map(m=>[m.id,m.text,m.translationFailed,m.translationPending]),[...showOriginal],d.lang]);if(fp===fingerprint)return;fingerprint=fp;
+  const fp=JSON.stringify([d.messages.map(m=>[m.id,m.avatar,m.text,m.translationFailed,m.translationPending]),[...showOriginal],d.lang]);if(fp===fingerprint)return;fingerprint=fp;
   const near=list.scrollHeight-list.scrollTop-list.clientHeight<80;
   if(langSelect.value!==d.lang)langSelect.value=d.lang;
   list.replaceChildren();
   if(!d.messages.length)list.append(el('p',{class:'teamChatEmpty'},t('tchat.empty')));
+  let prev=null;
   for(const m of d.messages){
-   const row=el('article',{class:'teamChatMsg'+(m.own?' is-own':''),'data-message-id':m.id}),head=el('header');
-   head.append(el('strong',{'data-team-no-translate':''},m.own?t('tchat.you'):m.author),el('time',{datetime:m.createdAt},stamp(m.createdAt)));
+   const same=prev===m.authorKey;prev=m.authorKey;
+   const row=el('article',{class:'teamChatMsg'+(m.own?' is-own':'')+(same?' is-cont':''),'data-message-id':m.id}),head=el('header');
+   const av=el('span',{class:'teamChatAvatar','aria-hidden':'true'});if(!same){if(m.avatar)av.append(el('img',{src:m.avatar,alt:'',loading:'lazy'}));else av.textContent=String(m.author||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'?';}row.append(av);
+   if(!same)head.append(el('strong',{'data-team-no-translate':''},m.own?t('tchat.you'):m.author));head.append(el('time',{datetime:m.createdAt},stamp(m.createdAt)));
    const orig=showOriginal.has(m.id),body=el('p',{class:'teamChatText','data-team-no-translate':'',dir:'auto'},orig?m.original:m.text);
    row.append(head,body);
    if(m.translationFailed)row.append(el('small',{class:'teamChatFailed'},t('tchat.failed')));

@@ -748,6 +748,21 @@ export function createPaymentSystem(options) {
       if(request.method==='GET'){json(response,200,{products:await inventoryView()});return true;}
       if(request.method==='POST'){const b=await readBody(request,10000),key=safeUuid(request.headers['x-idempotency-key']);const c=await loadCatalog();if(!key||b.confirm!==true||!(b.available===null||(Number.isSafeInteger(b.available)&&b.available>=0&&b.available<=10000))||!Number.isSafeInteger(b.expectedVersion)||!c.products.some(p=>p.id===b.productId&&(b.planKey==null||(typeof b.planKey==='string'&&/^\d+$/.test(b.planKey)&&p.plans?.[Number(b.planKey)]))))throw Object.assign(new Error('Məhsul, stok miqdarı və təsdiq tələb olunur.'),{status:400});const saved=await store.setInventory(b.productId,b.available,actorName,key,b.expectedVersion,b.planKey??null);readInventory.invalidate();storefront=undefined;json(response,200,saved);return true;}
     }
+    if(['/api/admin/payment-ready-stock/netflix-table','/api/admin/payment-ready-stock/netflix-extend'].includes(url.pathname)&&options.netflixTable){
+      if(!options.readyStockAllowed?.(request))throw Object.assign(new Error('Bu bölmə yalnız adminə açıqdır.'),{status:403});
+      response.setHeader('Cache-Control','private, no-store');
+      const member=options.readyStockTeam?.(request)||null;
+      if(url.pathname.endsWith('/netflix-table')){
+        if(request.method!=='GET')throw Object.assign(Error('GET tələb olunur.'),{status:405});
+        if(member)throw Object.assign(Error('PIN və şifrə yalnız sahibə açıqdır.'),{status:403});
+        json(response,200,await options.netflixTable(security));return true;
+      }
+      if(request.method!=='POST')throw Object.assign(Error('POST tələb olunur.'),{status:405});
+      if(member&&member.role!=='staff')throw Object.assign(Error('Bu əməliyyat yalnız sahib və işçiyə açıqdır.'),{status:403});
+      let b;try{b=await readBody(request,2000);}catch{throw Object.assign(Error('Sorğu düzgün deyil.'),{status:400});}
+      // Team staff is audited by the team gateway; the owner here.
+      json(response,200,await options.netflixExtend(b?.groupId,member?null:{login:'owner',role:'owner'}));return true;
+    }
     if(['/api/admin/payment-ready-stock','/api/admin/payment-ready-stock/sales','/api/admin/payment-ready-stock/message','/api/admin/payment-ready-stock/search'].includes(url.pathname)&&options.readyStockAllowed){
       if(!options.readyStockAllowed(request))throw Object.assign(new Error('Bu bölmə yalnız adminə açıqdır.'),{status:403});
       response.setHeader('Cache-Control','private, no-store');
