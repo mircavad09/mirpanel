@@ -20,11 +20,12 @@ const old=['Hazır hesab bitdikdə də sifariş qəbul et','Təhvil seçimini sa
 let browser;
 try{
  browser=await chromium.launch({executablePath:process.env.MIRPANEL_CHROME||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
- for(const [role,width] of [['owner',1366],['owner',390],['seller',1366],['seller',390]]){
+ for(const [role,width] of [['owner',1366],['owner',390],['seller',1366],['seller',390],['staff',390]]){
   const page=await browser.newPage({viewport:{width,height:960}});page.setDefaultTimeout(2500);
-  if(role==='seller')await page.addInitScript(()=>{window.MirpanelTeam={role:'seller',lang:'az'};});
+  if(role!=='owner')await page.addInitScript(teamRole=>{window.MirpanelTeam={role:teamRole,lang:'az'};},role);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const data={products:[product('prime','Prime Video'),product('netflix','Netflix Şəxsi')],accounts:[],netflixRooms:[],netflixSheetManual:[]};
+  if(role!=='owner')data.products[1].plans[0].autoWallet=true;
   const writes=[];let fail=false;
   await page.route('https://mirpanel.com/synthetic-stock-logo.svg',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36"><rect width="36" height="36" rx="8" fill="#242b35"/><circle cx="18" cy="18" r="8" fill="#ffd84d"/></svg>'}));
   await page.route('**/api/admin/payment-ready-stock**',async route=>{
@@ -32,7 +33,8 @@ try{
    if(req.method()==='GET')return route.fulfill({json:role==='seller'?{products:data.products}:data});
    const input=req.postDataJSON();writes.push(input);
    if(input.readyDeliverySettings){
-    if(role==='seller'||fail){fail=false;return route.fulfill({status:role==='seller'?403:503,json:{error:'Sınaq: ayar saxlanılmadı.'}});}
+    assert.equal(role,'owner','A read-only role sent a settings request');
+    if(fail){fail=false;return route.fulfill({status:503,json:{error:'Sınaq: ayar saxlanılmadı.'}});}
     data.products.find(p=>p.id===input.readyDeliverySettings.productId).plans[0].autoWallet=input.readyDeliverySettings.autoWallet;
     return route.fulfill({json:{saved:true}});
    }
@@ -63,12 +65,14 @@ try{
    assert.equal(await page.locator('.readyStockLeft').evaluate((n,labels)=>labels.some(s=>n.textContent.includes(s)),old),false);
    assert.equal(await page.locator('[data-messages] [name=pin]').count(),id==='netflix'?1:0);
    assert.equal(await page.locator('[data-netflix-column]:not([hidden])').count(),id==='netflix'?2:0);
+   assert.equal(await auto.isDisabled(),role!=='owner');
+   assert.equal(await page.getByText('Bu ayarı yalnız admin dəyişir',{exact:true}).isVisible(),role!=='owner');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    await page.screenshot({path:path.join(shots,`${role}-${width}-${id}.png`),fullPage:true});
   }
   if(role==='owner'&&width===1366){
    fail=true;
-   await auto.check();await page.locator('[data-delivery-progress][data-error=true]').waitFor();assert.equal(await auto.isChecked(),false);
+   await auto.click();await page.locator('[data-delivery-progress][data-error=true]').waitFor();assert.equal(await auto.isChecked(),false);
    await auto.check();await page.getByText('✓ saxlandı',{exact:true}).waitFor();await page.reload();await choose('netflix');assert.equal(await auto.isChecked(),true);
    assert.ok(writes.filter(x=>x.readyDeliverySettings).every(x=>x.readyDeliverySettings.allowWaiting===true));assert.ok(data.products[1].plans[0].allowWaiting);
    const submit=page.getByRole('button',{name:'Hesabları stoka əlavə et',exact:true});
@@ -91,10 +95,14 @@ try{
    assert.equal(writes.at(-1).accountManage.action,'edit');assert.equal(writes.at(-1).accountManage.message,'Sınaq təlimatı · yeniləndi');
    console.log('T2–T5 PASS: settings rollback and persisted value, unchanged allowWaiting, matching payloads, paste and edit');
   }
-  if(role==='seller'&&width===1366){
-   await auto.check();await page.locator('[data-delivery-progress][data-error=true]').waitFor();assert.equal(await auto.isChecked(),false);
-   assert.equal(writes[0].readyDeliverySettings.allowWaiting,true);
-   console.log('Seller existing settings authorization: 403 and switch restored');
+  if(role!=='owner'){
+   const unexpected=page.waitForRequest(r=>r.method()==='POST'&&r.url().includes('/api/admin/payment-ready-stock'),{timeout:300}).catch(e=>{if(e.name!=='TimeoutError')throw e;return null;});
+   await page.getByText('Avtomatik təhvil',{exact:true}).click({force:true});
+   await auto.dispatchEvent('change');
+   assert.equal(await auto.isChecked(),true);
+   assert.equal(await unexpected,null);
+   assert.deepEqual(writes,[]);
+   console.log(`${role}: settings read-only, no requests`);
   }
   assert.deepEqual(errors,[]);await page.close();console.log(`T1 PASS: ${role}, ${width}px, Prime/Netflix`);
  }

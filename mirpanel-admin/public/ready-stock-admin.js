@@ -33,6 +33,7 @@ export function roomEndDate(value,now=new Date()){
 }
 export function mountReadyStock(host,api){
  if(mounts.has(host)){void mounts.get(host)();return;}
+ const deliveryReadOnly=['seller','staff'].includes(window.MirpanelTeam?.role);
  host.innerHTML=`<div class="readyStockLayout">
   <div class="readyStockLeft">
    <form autocomplete="off">
@@ -45,7 +46,8 @@ export function mountReadyStock(host,api){
      <div class="readyStockSale"><label>Neçə ədəd satılsın?<input name="sales" type="number" min="0" max="10000" step="1" inputmode="numeric" aria-describedby="readyStockSaleHelp"></label><button class="btn" type="button" data-save-sales>Saxla</button></div>
      <p id="readyStockSaleHelp">Boş = limitsiz · 0 = satış dayanır</p>
     </div>
-    <label class="readyStockCheck readyStockDelivery"><input name="auto" type="checkbox" role="switch" aria-describedby="ready-stock-auto-help"><span>Avtomatik təhvil</span></label>
+    <label class="readyStockCheck readyStockDelivery"><input name="auto" type="checkbox" role="switch" aria-describedby="ready-stock-auto-help${deliveryReadOnly?' ready-stock-auto-locked':''}" ${deliveryReadOnly?'disabled':''}><span>Avtomatik təhvil</span>${deliveryReadOnly?'<span aria-hidden="true">🔒</span>':''}</label>
+    ${deliveryReadOnly?'<small id="ready-stock-auto-locked">Bu ayarı yalnız admin dəyişir</small>':''}
     <p id="ready-stock-auto-help">Ödəniş təsdiqlənən kimi hazır hesab müştəriyə göndərilir.</p>
     <p data-delivery-progress role="status" aria-live="polite"></p>
     </section>
@@ -600,7 +602,7 @@ export function mountReadyStock(host,api){
  const say=(text,error=false)=>{report.textContent=ui(text);report.dataset.error=String(error);};
  function controls(){
   const locked=busy||!!pending,absent=!selected().item;
-  product.disabled=locked||!loaded;plan.disabled=locked||!loaded;auto.disabled=locked||absent||selected().item?.readyManaged===false;
+  product.disabled=locked||!loaded;plan.disabled=locked||!loaded;auto.disabled=deliveryReadOnly||locked||absent||selected().item?.readyManaged===false;
   sales.disabled=locked||absent;
   for(const node of messageList.querySelectorAll('input,button'))if(!node.closest('[data-netflix-restock-controls]'))node.disabled=locked||absent||node.closest('label[hidden]')!==null;
   template.disabled=locked||!selected().p;
@@ -795,7 +797,7 @@ export function mountReadyStock(host,api){
  }
  product.onchange=()=>{rememberDraft();fillPlans(lastPlan.get(product.value));renderPlan();};
  auto.onchange=async()=>{
-  if(busy||pending)return;const {p,item}=selected();if(!item)return;
+  if(deliveryReadOnly||busy||pending)return;const {p,item}=selected();if(!item)return;
   const enabled=auto.checked,previous=!!item.autoWallet,waiting=item.allowWaiting;
   if(typeof waiting!=='boolean'){auto.checked=previous;deliveryProgress.dataset.error='true';deliveryProgress.textContent=ui('Təhvil ayarı saxlanılmadı.');return;}
   busy=true;controls();deliveryProgress.dataset.error='false';deliveryProgress.textContent=ui('Saxlanılır…');

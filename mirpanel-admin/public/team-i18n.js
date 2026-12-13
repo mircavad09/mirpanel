@@ -169,6 +169,7 @@
   ['Boş = limitsiz · 0 = satış dayanır','Blank = unlimited · 0 = stop sales','خالی = لامحدود · 0 = فروخت بند','खाली = असीमित · 0 = बिक्री बंद'],
   ['Saxla','Save','محفوظ کریں','सहेजें'],['Bağla','Close','بند کریں','बंद करें'],
   ['Avtomatik təhvil','Automatic delivery','خودکار ترسیل','स्वचालित डिलीवरी'],
+  ['Bu ayarı yalnız admin dəyişir','Only an admin can change this setting','صرف ایڈمن یہ ترتیب تبدیل کر سکتا ہے','सिर्फ़ एडमिन यह सेटिंग बदल सकता है'],
   ['Ödəniş təsdiqlənən kimi hazır hesab müştəriyə göndərilir.','Send a ready account as soon as payment is confirmed.','ادائیگی کی تصدیق ہوتے ہی تیار اکاؤنٹ گاہک کو بھیجا جاتا ہے۔','भुगतान की पुष्टि होते ही तैयार खाता ग्राहक को भेजा जाता है।'],
   ['Saxlanılır…','Saving…','محفوظ ہو رہا ہے…','सहेज रहे हैं…'],['✓ saxlandı','✓ Saved','✓ محفوظ ہو گیا','✓ सहेजा गया'],
   ['Təhvil ayarı saxlanılmadı.','Delivery setting could not be saved.','ترسیل کی ترتیب محفوظ نہیں ہو سکی۔','डिलीवरी सेटिंग सहेजी नहीं जा सकी।'],
