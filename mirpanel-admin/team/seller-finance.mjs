@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import {signature} from '../employee-security.mjs';
-import {saveReadyStock,readyStockOrderItems} from '../community/ready-stock.mjs';
-import {adminDelivery,deliveryLines} from '../community/order-delivery.mjs';
+import {saveReadyStock} from '../community/ready-stock.mjs';
+import {adminDelivery} from '../community/order-delivery.mjs';
 import {orderAllowed} from './team-access.mjs';
 import {readSellerOrders} from './seller-orders.mjs';
 
@@ -26,13 +26,10 @@ create table if not exists ${S}seller_exchange_rates(
  id boolean primary key check(id), attempted_on date not null, rate_inr numeric, rate_pkr numeric);
 `;
 export async function reconcileSellerSales(c,account){
-  const relation=async name=>(await c.query('select to_regclass($1) present',[S+name])).rows[0].present;
-  const netflix=await relation('netflix_room_units'),generic=await relation('ready_stock_management');
   await c.query(`update ${S}seller_sales s set status='cancelled' where account_id=$1 and status='active' and (
    source='order' and exists(select 1 from public.payment_orders o where o.id=s.target_id and
     (o.status in ${cancelled} or to_jsonb(o)->'fulfillment_cancellation'->>'full'='true'))
-   ${netflix?`or source='stock' and product_id='netflix' and not exists(select 1 from ${S}netflix_room_units r where r.group_id=s.target_id and to_jsonb(r)->>'deleted_at' is null)`:''}
-   ${generic?`or source='stock' and product_id<>'netflix' and exists(select 1 from ${S}ready_stock_management m where m.unit_id=s.target_id and m.deleted_at is not null)`:''}
+   or source='stock'
    )`,[account]);
  }
 const scoped=c=>({connect:async()=>({query:(sql,args)=>/^(begin|commit|rollback)\b/i.test(sql.trim())?Promise.resolve({rows:[],rowCount:0}):c.query(sql,args),release(){}}),query:(...args)=>c.query(...args)});
@@ -45,7 +42,7 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
  }
  async function ready(){
   const pool=await getPool();
-  initialized??=tx(pool,async c=>{await c.query("set local lock_timeout='3s'");await c.query('select pg_advisory_xact_lock(92760713)');await c.query(sellerFinanceSchema);}).catch(e=>{initialized=null;throw e;});
+  initialized??=tx(pool,async c=>{await c.query("set local lock_timeout='3s'");await c.query('select pg_advisory_xact_lock(92760713)');await c.query(sellerFinanceSchema);await c.query(`update ${S}seller_sales set status='cancelled' where source='stock' and status='active'`);}).catch(e=>{initialized=null;throw e;});
   await initialized;return pool;
  }
  const rowRates=r=>r?.rate_inr!=null&&r?.rate_pkr!=null?{INR:Number(r.rate_inr),PKR:Number(r.rate_pkr)}:null;
@@ -73,12 +70,6 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
   const grants=(await c.query(`select product_id from ${S}team_product_access where account_id=$1 for share`,[account])).rows.map(r=>r.product_id);
   return {account,grants};
  }
- async function record(c,account,product,plan,source,ref,target,fx){
-  await c.query(`insert into ${S}seller_sales(id,account_id,product_id,plan_signature,source,ref_id,target_id,sell_usd,cost_usd,rate_inr,rate_pkr)
-   select $1,$2,$3,$4,$5,$6,$7,p.sell_usd,p.cost_usd,$8,$9 from (values(1)) x(n)
-   left join ${S}seller_plan_prices p on (p.account_id,p.product_id,p.plan_signature)=($2,$3,$4)
-   on conflict(ref_id) do nothing`,[crypto.randomUUID(),account,product,plan,source,ref,target,fx?.INR??null,fx?.PKR??null]);
- }
  async function view(actor,target,month){
   if(!['owner','seller'].includes(actor?.role)||actor.role==='seller'&&target&&target!==actor.id)throw denied();
   const today=date(now());month=month||today.slice(0,7);if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||month.startsWith('0000'))throw bad(400,'Ayı seçin.');
@@ -91,7 +82,7 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
      return {signature:key,name:pl.label||pl.name||'Paket',active:pl.active!==false,sellUsd:amount(cents(v?.sell_usd)),costUsd:amount(cents(v?.cost_usd)),updatedAt:[v?.sell_updated_at,v?.cost_updated_at].filter(Boolean).sort((a,b)=>b-a)[0]??null};})}));
    await reconcileSellerSales(c,account);
    const sales=(await c.query(`select product_id,sell_usd,cost_usd,rate_inr,rate_pkr,(created_at at time zone 'Asia/Baku')::date::text as sale_day from ${S}seller_sales
-    where account_id=$1 and status='active' and product_id=any($4::text[]) and ((created_at at time zone 'Asia/Baku')::date=$2::date or (created_at at time zone 'Asia/Baku')::date >= $3::date and (created_at at time zone 'Asia/Baku')::date < ($3::date+interval '1 month'))`,[account,today,month+'-01',grants])).rows;
+    where account_id=$1 and source='order' and status='active' and product_id=any($4::text[]) and ((created_at at time zone 'Asia/Baku')::date=$2::date or (created_at at time zone 'Asia/Baku')::date >= $3::date and (created_at at time zone 'Asia/Baku')::date < ($3::date+interval '1 month'))`,[account,today,month+'-01',grants])).rows;
    const lang=(await c.query("select to_regclass('mirpanel_community.team_chat_lang_choice') present")).rows[0].present?(await c.query(`select lang from ${S}team_chat_lang_choice where account_id=$1`,[account])).rows[0]?.lang:null;
    return {products,month,today:summarize(sales.filter(s=>s.sale_day===today)),monthly:summarize(sales.filter(s=>s.sale_day.startsWith(month))),currencies:lang==='hi'?['INR']:lang==='ur'?['PKR']:['INR','PKR']};
   });
@@ -119,7 +110,7 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
   });
  }
  async function stock(actor,input){
-  const pool=await ready(),fx=await rates(pool),catalog=await loadCatalog();
+  const pool=await ready(),catalog=await loadCatalog();
   const result=await tx(pool,async c=>{
    const {account,grants}=await access(c,actor),p=catalog.products.find(x=>x.id===input.productId),pl=p?.plans?.[input.index];
    if(!grants.includes(input.productId))throw denied();
@@ -132,37 +123,19 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
     const keys=safe.map(r=>crypto.createHmac('sha256',secret).update(JSON.stringify(['netflix-room-account',r.email.trim().toLowerCase()])).digest('hex'));
     const old=(await c.query(`select id,account_key,created_by from ${S}netflix_room_groups where account_key=any($1::text[])`,[keys])).rows;
     if(old.some(g=>g.created_by!==label))throw denied();
-    const saved=await saveReadyStock(scoped(c),security,secret,catalog,label,{netflixRoomCards:safe});
-    for(const group of saved.netflixBatch?.groupIds||[]){
-     const g=(await c.query(`select account_key,created_by from ${S}netflix_room_groups where id=$1`,[group])).rows[0];
-     if(g?.created_by===label)await record(c,account,p.id,input.planSignature,'stock','netflix:'+g.account_key,group,fx);
-    }
-    return saved;
+    return saveReadyStock(scoped(c),security,secret,catalog,label,{netflixRoomCards:safe});
    }
-   const saved=await saveReadyStock(scoped(c),security,secret,catalog,label,input);
-   const {rows}=await c.query(`select u.id from ${S}ready_stock_units u join ${S}ready_stock_batches b on b.id=u.batch_id where b.id=$1 and b.actor=$2`,[input.requestId,label]);
-   for(const unit of rows)await record(c,account,p.id,input.planSignature,'stock','stock:'+unit.id,unit.id,fx);
-   return saved;
+   return saveReadyStock(scoped(c),security,secret,catalog,label,input);
   },true);
   void Promise.resolve().then(wake).catch(()=>{});return result;
  }
  async function deliver(actor,orderId,input){
-  const pool=await ready(),fx=await rates(pool),catalog=await loadCatalog();
+  const pool=await ready(),catalog=await loadCatalog();await rates(pool).catch(()=>null);
   const result=await tx(pool,async c=>{
    const {account,grants}=await access(c,actor);
    const order=(await c.query('select * from public.payment_orders where id=$1 for update',[orderId])).rows[0];
    if(!order||!orderAllowed(order,grants))throw denied();
-   const line=deliveryLines(order)[input.line],items=await readyStockOrderItems(c,order),snapshot=items[input.line]??order.checkout_snapshot?.items?.[input.line]??order.checkout_snapshot;
-   const product=catalog.products.find(x=>x.id===line?.productId);
-   const plan=snapshot?.signature??snapshot?.planSignature;
-   const match=product?.plans?.filter(p=>(p.label||p.name)===line?.planName);
-   const planKey=typeof plan==='string'?plan:match?.length===1?signature(match[0]):'unpriced';
-   const result=await adminDelivery(pool,security,'team-seller:'+account,orderId,input,{productMessage:true,roomStockSecret:secret,transaction:c});
-   if(!result.replayed&&line){
-    const stock=(await c.query(`select 1 from ${S}ready_stock_units where delivery_id=$1 union all select 1 from ${S}netflix_room_units where delivery_id=$1 limit 1`,[input.requestId])).rowCount;
-    if(!stock)await record(c,account,line.productId,planKey,'order','order:'+orderId,orderId,fx);
-   }
-   return result;
+   return adminDelivery(pool,security,'team-seller:'+account,orderId,input,{productMessage:true,roomStockSecret:secret,transaction:c,sellerCatalog:catalog});
   },true);
   void Promise.resolve().then(wake).catch(()=>{});return result;
  }
@@ -172,6 +145,7 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
   const pool=await ready();
   return tx(pool,async c=>{
    const accessScope=await access(c,actor);
+   await reconcileSellerSales(c,accessScope.account);
    return readSellerOrders(c,{...accessScope,catalog:await loadCatalog(),exchange:await rates(pool),today:date(now()),tab,filters});
   });
  }

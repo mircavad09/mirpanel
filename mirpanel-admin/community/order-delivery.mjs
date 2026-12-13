@@ -20,6 +20,7 @@ import {manualDeliverySafety} from './manual-delivery.mjs';
 import {cancellationNoticeReason} from '../cancellation-presentation.mjs';
 import {readOrderRefundEvidence,orderRefundView} from '../order-refund-view.mjs';
 import {legacyCustomerOrder} from './netflix-room-legacy.mjs';
+import {recordCompletedSellerSale} from '../team/seller-sale-hook.mjs';
 
 const D='mirpanel_community.customer_order_deliveries', M='mirpanel_community.customer_order_mail';
 const O='mirpanel_community.community_order_owners';
@@ -120,7 +121,7 @@ export async function adminOrderCustomers(pool,ids){
    left join mirpanel_community.customer_order_contacts ct on ct.order_id=o.id
    where o.id=any($1::uuid[])`,[ids])).rows;
 }
-export async function adminDelivery(pool,security,actor,id,input,{productMessage=false,roomStockSecret,onTiming,transaction,manualOverride=false,confirmedNetflixRestock=false,adoptNetflixRoom=null}={}){
+export async function adminDelivery(pool,security,actor,id,input,{productMessage=false,roomStockSecret,onTiming,transaction,manualOverride=false,confirmedNetflixRestock=false,adoptNetflixRoom=null,sellerCatalog}={}){
  const started=performance.now(),timing={};let mark=started,queries=0;
  const stage=name=>{const now=performance.now();timing[name]=now-mark;mark=now;};
  const c=transaction||await pool.connect();
@@ -213,6 +214,7 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
    await db.query('update mirpanel_community.netflix_room_units set delivery_id=$2,sale_reservation_id=null where id=$1',[stock.id,record.id]);await bindRoomExpiry(db,record.id);
    await queueManualSheetCustomerId(db,record.id,{installed:o.sheet_queue});
    records.push(record);done[line]=1;
+   await recordCompletedSellerSale(db,o,records,sellerCatalog);
    if(!transaction)await db.query('commit');
    return view();
   }
@@ -303,6 +305,7 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
    await queueManualSheetCustomerId(db,record.id,{installed:o.sheet_queue});
   }
   records.push(record);done[line]=(done[line]||0)+quantity;
+  await recordCompletedSellerSale(db,o,records,sellerCatalog);
   stage('persist');if(!transaction)await db.query('commit');stage('commit');return view();
  }catch(e){if(!transaction)await db.query('rollback');throw e;}finally{if(!transaction)c.release();onTiming?.({...timing,total:performance.now()-started,queries});}
 }

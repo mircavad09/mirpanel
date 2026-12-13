@@ -29,6 +29,8 @@
 .sellerOrderMetrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .sellerOrderMetric{display:grid;gap:4px;padding:8px;overflow-wrap:anywhere}
 .sellerOrderCardMeta,.sellerOrderCard .paymentOrderCardMeta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sellerOrders .sellerOrderCard{display:block}
+.sellerOrders .sellerOrderCard .paymentOrderHead{justify-content:flex-start}
 .sellerOrderBadge{border-radius:999px;padding:3px 8px;background:#453804;color:#ffdd6e}
 .sellerOrderBadge[data-state=completed]{background:#153928;color:#8ce4af}
 .sellerOrderBadge[data-state=info]{background:#4a2d18;color:#ffbe87}
@@ -40,7 +42,15 @@
 .sellerOrderLine small{display:block}
 .sellerOrderDay{margin-top:16px}
 .sellerOrderDay h3,.sellerOrderDay p{margin:0 0 6px}
+.sellerReportTable{width:100%;border-collapse:collapse;table-layout:fixed;text-align:start}
+.sellerReportTable :is(th,td){padding:8px;text-align:start;overflow-wrap:anywhere;border-bottom:1px solid #343840}
+.sellerReportTable small{display:block;color:#a9adb2}
 @media(max-width:720px){
  .sellerOrderSwitch,.sellerOrderMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}
  .sellerOrderBody{grid-template-columns:minmax(0,1fr);gap:8px}
+ .sellerReportTable,.sellerReportTable tbody{display:block}
+ .sellerReportTable thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .sellerReportTable tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .sellerReportTable th{grid-column:1/-1}
+ .sellerReportTable td::before{content:attr(data-label);display:block;color:#a9adb2;font-size:12px}
 }

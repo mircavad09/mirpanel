@@ -6,7 +6,7 @@ import {createTeamHttp} from '../mirpanel-admin/team/team-http.mjs';
 import {signature} from '../mirpanel-admin/employee-security.mjs';
 
 const port=Number(process.env.MIRPANEL_SHOP_TEST_PORT);
-assert.ok(port>=55000&&port<=55999,'Use isolated local PostgreSQL');
+assert.ok(Number.isInteger(port)&&port>=1024&&port<=65535,'Use isolated loopback PostgreSQL');
 const db={host:'127.0.0.1',port,user:'shop_test',statement_timeout:5000};
 const control=new pg.Client({...db,database:'postgres'});
 await control.connect();
@@ -38,6 +38,9 @@ try{
  await add(13,'completed','2026-12-13T19:00:00Z','2026-12-13T20:01:00Z');
  await add(14,'completed','2026-12-13T17:00:00Z','2026-12-13T19:59:00Z');
  await add(15,'completed','2026-11-18T19:00:00Z','2026-11-18T20:01:00Z');
+ for(const i of [13,14,15])await c.query(`insert into mirpanel_community.seller_sales
+  (id,account_id,product_id,plan_signature,source,ref_id,target_id,sell_usd,cost_usd,rate_inr,rate_pkr)
+  values($1,$2,'one',$3,'order',$4,$1,9,7,80,280)`,[line(i),account,sig,'completed-order:'+line(i)]);
  for(const [i,source] of [[16,'admin'],[17,'customer'],[18,'system']])await add(i,'cancelled','2026-12-13T20:10:00Z',null,'one',{full:true,source,reason:'Sınaq səbəbi',at:'2026-12-13T21:00:00Z',refundStatus:'wallet_refunded',refundCents:125});
  await add(19,'approved','2026-12-13T23:00:00Z',null,'other');
  await c.query("insert into mirpanel_community.order_info_requests values($1,'waiting_customer')",[line(12)]);
@@ -54,7 +57,7 @@ try{
  assert.equal((await read('pending')).items[0].reportedBy,'Sınaq əməkdaşı');
  console.log('T1 PASS seller-orders: same scoped lists and counts');
  const today=(await read('today')).report;assert.equal(today.count,1);
- assert.deepEqual(today.USD,[18,14,4]);assert.deepEqual(today.INR,[1440,1120,320]);assert.deepEqual(today.PKR,[5040,3920,1120]);
+ assert.deepEqual(today.USD,[9,7,2]);assert.deepEqual(today.INR,[720,560,160]);assert.deepEqual(today.PKR,[2520,1960,560]);
  const monthly=(await read('all')).report;assert.equal(monthly.count,2);assert.equal(monthly.archive[0].count,1);
  assert.equal(monthly.archive[0].month,'2026-11');assert.equal(monthly.breakdown[0].count,2);
  console.log('T2 PASS seller-orders: Baku rollover and exact USD/INR/PKR totals');
