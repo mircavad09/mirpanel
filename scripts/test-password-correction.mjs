@@ -14,7 +14,23 @@ import {createTeamStore} from '../mirpanel-admin/team/team-store.mjs';
 import {createTeamV2} from '../mirpanel-admin/team/team-v2.mjs';
 import {createCustomerOrderMailer} from '../mirpanel-admin/community/order-delivery.mjs';
 import {createOrderMailTransport} from '../mirpanel-admin/community/order-mail-transport.mjs';
-import {SPOTIFY_RESET,passwordNoticeParts} from '../mirpanel-admin/community/password-correction.mjs';
+import {SPOTIFY_RESET,passwordCorrectionMail,passwordNoticeParts} from '../mirpanel-admin/community/password-correction.mjs';
+
+const netflixReset='https://www.netflix.com/LoginHelp';
+const netflixMail=passwordCorrectionMail(
+ {order_code:'9001',product_title:'Netflix',email:'numune@example.com',name:'Sintetik Müştəri'},
+ 'https://mirpanel.com',
+ {note:netflixReset}
+);
+assert.equal(netflixMail.subject,'MirPanel · Sifariş № 9001 — şifrəniz yanlışdır');
+for(const body of [netflixMail.htmlBody,netflixMail.textBody]){
+ assert(body.includes('Daxil etdiyiniz Netflix şifrəsi yanlışdır.'));
+ assert(!body.includes('Daxil etdiyiniz şifrəsi'));
+ assert(body.includes(netflixReset));
+ assert(!body.includes(SPOTIFY_RESET));
+}
+assert(netflixMail.htmlBody.includes('href="'+netflixReset+'"'));
+console.log('Netflix email PASS');
 
 const fixture=await supportAdminFixture(),{pool,security}=fixture;
 const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});

@@ -62,7 +62,9 @@ export function passwordCorrectionMail(o,origin,{note,security}={}){
  const first=String(o.name||'').trim();
  const hello=first?'Salam, '+first+'! 👋':'Salam!';
  const header='Sifariş №: '+code+' · Məhsul: '+o.product_title;
- const wrong='Daxil etdiyiniz şifrəsi yanlışdır.';
+ const product=String(o.product_title||'').trim();
+ const service=product?product+' ':'';
+ const wrong=service?'Daxil etdiyiniz '+service+'şifrəsi yanlışdır.':'Daxil etdiyiniz şifrə yanlışdır.';
  const reset=passwordNoticeParts(note).find(x=>x.href)?.href;
  const orderUrl=origin+'/sifarislerim?order='+encodeURIComponent(code);
  const footer='Bu e-poçtda şifrəniz göstərilmir.';
