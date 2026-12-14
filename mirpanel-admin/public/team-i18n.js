@@ -1,4 +1,4 @@
-// Team panel dictionary (staff / seller only). One file, two languages: every key has az and en.
+// Team panel dictionary. Urdu and Hindi use English where a translation is unavailable.
 // The customer site and the owner admin are not translated.
 (()=>{
  const D={
@@ -218,29 +218,125 @@
   ['Hesab tapılmadı.','No account found.','کوئی اکاؤنٹ نہیں ملا۔','कोई खाता नहीं मिला।'],
   ['Hesab reyestri yüklənmədi. Yenidən cəhd edin.','Account registry could not load. Try again.','اکاؤنٹ رجسٹر لوڈ نہیں ہوا۔ دوبارہ کوشش کریں۔','खाता रजिस्टर लोड नहीं हुआ। फिर कोशिश करें।']
  ].map(([az,...translations])=>[az,translations]));
+ const EXTRA=[
+  ['Maya dəyəri və qazanc','Cost & profit'],['Netflix hesabları','Netflix accounts'],
+  ['Hesabat ayı (Bakı vaxtı)','Report month (Baku time)'],['Bu ay','This month'],['Satış sayı','Sales count'],['Ümumi dövriyyə','Total revenue'],['Maya','Cost'],['Xalis mənfəət','Net profit'],
+  ['Məhsul axtarışı','Search products'],['Vəziyyət','Status'],['Kateqoriya','Category'],['Yalnız maya dəyəri qeyd edilməyənlər','Only plans without a cost'],
+  ['Plan','Plan'],['Satış qiyməti ($)','Sale price ($)'],['Admin qiyməti yazmayıb','Admin has not set a price'],['Maya dəyəri ($)','Cost ($)'],['Bir satışdan mənfəət','Profit per sale'],['Mənfəət faizi','Profit margin'],['Son yenilənmə','Last updated'],
+  ['Yadda saxla','Save'],['Hamısını yadda saxla','Save all'],['Yadda saxlanıldı.','Saved.'],['Aktiv','Active'],['Deaktiv','Inactive'],
+  ['Məzənnə yüklənmədi','Exchange rate unavailable'],['USD dəyərini düzgün yazın.','Enter a valid USD amount.'],
+  ['⏳ Gözləyən sifarişlər','⏳ Pending orders'],['✓ Bu gün tamamlananlar','✓ Completed today'],['☰ Ümumi sifarişlər','☰ All orders'],['⊗ Ləğv edilənlər','⊗ Cancelled orders'],
+  ['Sifariş ID-si','Order ID'],['Bank','Bank'],['Müddət','Period'],['Bütün tarixlər','All dates'],['Cari ay','This month'],['Keçən ay','Last month'],['Sıralama','Sort'],['Ən yeni','Newest'],['Ən köhnə','Oldest'],['Tətbiq et','Apply'],
+  ['Dövriyyə','Revenue'],['Mənfəət','Profit'],['Bu günün hesabatı','Today’s report'],['Məhsul və plan üzrə ətraflı hesabat','Report by product and plan'],['Aylıq arxiv','Monthly archive'],['Məlumat yoxdur.','No data.'],['Ay','Month'],['Ləğv edildi','Cancelled'],
+  ['Satış qiymətim','My sale price'],['Mayam','My cost'],['Mayanı yazın','Enter your cost'],['Qiymətsiz','Unpriced'],['Ləğv edən qeydə alınmayıb','Cancellation initiator not recorded'],['Səbəb qeydə alınmayıb.','No reason recorded.'],
+  ['Bütün məhsullar','All products'],['Bütün planlar','All plans'],['Bütün banklar','All banks'],['Bu seçimə uyğun sifariş tapılmadı.','No orders match these filters.'],
+  ['Admin ləğv etdi','Cancelled by admin'],['Müştəri ləğv etdi','Cancelled by customer'],['Sistem ləğv etdi','Cancelled by system'],
+  ['Sifariş ID-si kopyalandı.','Order ID copied.'],['Sifariş ID-si kopyalanmadı.','Could not copy order ID.'],
+  ['Bütün paketlər üzrə sifarişə ayrılmamış hazır hesablar.','Unassigned ready accounts across all plans.'],['Məhsullar üzrə hazır stok','Ready stock by product'],['Satışa hazır hesab yoxdur.','No accounts ready for sale.'],
+  ['Saxlanılır…','Saving…'],['Hazır mesaj saxlanıldı.','Quick reply saved.'],['Satış stoku saxlanıldı.','Sales stock saved.'],['Təhvil ayarı saxlanıldı.','Delivery setting saved.'],
+  ['Hesabın e-poçtunu yazın.','Enter the account email.'],['Hesabın şifrəsini yazın.','Enter the account password.'],['PIN 4 rəqəm olmalıdır.','PIN must contain four digits.'],['Hər hesab üçün e-poçt və şifrə yazın.','Enter an email and password for every account.'],
+  ['Otaq stoku bazada hələ aktiv deyil.','Room stock is not yet available.'],['Eni dəyiş','Resize'],
+  ['Bitmə tarixi','Expiry date'],['Bitmə tarixini saxla','Save expiry date'],['Netflix hesabının bitmə tarixi','Netflix account expiry date'],['Dəyişikliyi saxla','Save changes'],['Hesabı redaktə et','Edit account'],['Müştəriyə bağla','Assign to customer'],
+  ['Faylı sil','Remove file'],['Fayl yüklənir','Uploading file'],['Göndərildi','Sent'],['İlkin mesaja keç','Go to original message'],['Əməkdaş qoşuldu','Agent joined'],
+  ['E-poçt','Email'],['Soyad','Last name'],['Ad','Name'],['Son yenilənmə','Last updated'],
+  ['Gözləyən sifarişlər','Pending orders'],['Bu gün tamamlananlar','Completed today'],['Ümumi sifarişlər','All orders'],['Ləğv edilənlər','Cancelled orders'],
+  ['Tamamlanmış sifariş','Completed order'],['Məhsul mayası','Product cost'],['Ödənilən','Paid'],['Mənim mayam','My cost'],['Təxmini mənfəət','Estimated profit'],
+  ['Gmail yönləndirmə','Gmail forwarding'],['Gözləyənlər','Pending'],['Paket adı tapılmadı','Plan name not found'],
+  ['Şifrəni göstər','Show password'],['Hesabı sil','Remove account'],['Hesab yeniləndi.','Account updated.'],['Seçin…','Select…'],
+  ['Əlavə edilmə tarixi məlum deyil','Date added unknown'],['Əlavə edilib:','Added:'],['E-poçtsuz hesablar','Accounts without email'],['Hesab siyahısının səhifələri','Account list pages'],
+  ['Satılıb / müştəriyə bağlı','Sold / assigned to a customer'],['Satışa hazır deyil','Not ready for sale'],['Hazır','Ready'],['Hesab','Account'],
+  ['Hesabat cavabı natamamdır. Yenidən cəhd edin.','The report response was incomplete. Try again.'],['Yenidən cəhd et','Try again'],
+  ['İşçi siyahısı yüklənmədi.','Could not load the staff list.'],
+  ['Balans və elektron ödənişlər','Balance and electronic payments'],['Göndərilməmiş kart rezervləri','Unsubmitted card reservations'],
+  ['Rezervləri yenilə','Refresh reservations'],['Üsul qeydə alınmayıb','Method not recorded'],['E-poçt göndərişlərinə nəzarət','Email delivery monitor'],['Siyahını yenilə','Refresh list'],
+  ['Ödəniş hesabatı yüklənmədi. Köhnə məbləğlər cari nəticə kimi göstərilmir.','The payment report could not load. Previous amounts are not shown as current results.'],
+  ['✨ AI köməkçi','✨ AI assistant'],['✨ AI hazırda əlçatan deyil','✨ AI is unavailable'],['Söhbəti bitir','End chat'],['Söhbət siyahısına qayıt','Back to conversations'],
+  ['Müştərinin sifarişlərinə bax','View customer orders'],['Qonaq müraciəti: sifariş sahibini hesab girişi təsdiqləmədən sifariş məlumatı açılmır.','Guest conversation: the customer must sign in to access order details.'],
+  ['Mesajı kopyala','Copy message'],['Kopyalama alınmadı','Could not copy'],['Söhbəti götür','Take conversation'],['Üzərimə götür','Assign to me']
+ ];
+ Object.assign(D,{
+  'error.forbidden':['Bu bölmə sizə açıq deyil.',"You don't have access to this section."],
+  'error.session':['Sessiya bitib. Yenidən daxil olun.','Session expired. Sign in again.'],
+  'error.validation':['Daxil etdiyiniz məlumatları yoxlayın.','Check the information you entered.'],
+  'error.conflict':['Məlumat dəyişib. Yenidən cəhd edin.','The information changed. Try again.'],
+  'error.notFound':['Məlumat tapılmadı.','Not found.'],
+  'lang.failed':['Dil hesabda saxlanılmadı. Yenidən cəhd edin.','Language was not saved. Try again.']
+  ,'settings.email':['E-poçt','Email']
+ });
  const LANG_KEY='mirpanel.team.lang';
- const dict={az:{},en:{}};for(const [k,[az,en]] of Object.entries(D)){dict.az[k]=az;dict.en[k]=en;}
- const toEn=new Map(PHRASES);for(const [az,en] of Object.values(D))toEn.set(az,en);
- const toAz=new Map([...toEn].map(([a,e])=>[e,a]));
+ const codes=['az','en','ur','hi'],languageIndex={en:0,ur:1,hi:2};
+ const dict={az:{},en:{},ur:{},hi:{}};for(const [k,[az,en]] of Object.entries(D)){dict.az[k]=az;dict.en[k]=dict.ur[k]=dict.hi[k]=en;}
+ const toEn=new Map([...PHRASES,...EXTRA]);for(const [az,en] of Object.values(D))toEn.set(az,en);
+ for(const [az,[en]] of [...STOCK_TEXT,...REGISTRY_TEXT])toEn.set(az,en);
+ const reverse=new Map([...toEn].filter(([az,en])=>az!==en).map(([az,en])=>[en,az]));
+ PATTERNS.push(
+  [/^(\d+) qiymətsiz$/,'$1 unpriced'],[/^Qiymətsiz: (\d+)$/,'Unpriced: $1'],[/^Qiymət yazılmayıb: (\d+)$/,'Price not set: $1'],
+  [/^(\d+) sifariş · Satış (.*?) · Maya (.*?) · Mənfəət (.*?)(?: · (\d+) qiymətsiz)?$/,(m,n,s,c,p,u)=>n+' '+(n==='1'?'order':'orders')+' · Sales '+s+' · Cost '+c+' · Profit '+p+(u?' · '+u+' unpriced':'')],
+  [/^(.*?) · Bu günədək$/,'$1 · Through today'],[/^(\d+) qeyd$/,'$1 records'],[/^(\d+) hesab tapıldı$/,'$1 accounts found'],
+  [/^(\d+) hazır hesab saxlanıldı\.$/,'$1 ready accounts saved.']
+ );
  window.MirpanelTeamI18n={
-  dict,phrases:PHRASES,
-  lang(){const v=window.MirpanelTeam?.lang||localStorage.getItem(LANG_KEY);return v==='en'?'en':'az';},
-  remember(v){try{localStorage.setItem(LANG_KEY,v==='en'?'en':'az');}catch{}},
-  t(key,lang=this.lang()){return dict[lang]?.[key]??dict.az[key]??key;},
+  dict,phrases:toEn,languages:codes,
+  lang(){
+   let local;try{local=localStorage.getItem(LANG_KEY);}catch{}
+   const remote=window.MirpanelTeam?.lang;
+   if(codes.includes(remote)&&remote!=='en')return remote;
+   if((remote==='en'||!remote)&&['ur','hi'].includes(local))return local;
+   return codes.includes(remote)?remote:codes.includes(local)?local:'az';
+  },
+  remember(v){try{localStorage.setItem(LANG_KEY,codes.includes(v)?v:'az');}catch{}},
+  t(key,lang=this.lang()){return dict[lang]?.[key]??dict.en[key]??key;},
+  display(value,lang=this.lang()){
+   const s=String(value??'');if(lang==='az')return s;
+   return s.replace(/Şəxsi/giu,'Private').replace(/Ümumi/giu,'Shared')
+    .replace(/(\d+)\s*(aylıq|ay|illik|il)(?![\p{L}])/giu,(_,n,unit)=>n+' '+(/^a/i.test(unit)?'month':'year')+(Number(n)===1?'':'s'))
+    .replace(/hazır hesab/giu,'ready accounts').replace(/hazır yer/giu,'ready slots').replace(/ədəd/giu,'pcs');
+  },
+  error(message,status,code){
+   if(this.lang()==='az')return message||this.t('common.error');
+   const key=({TEAM_FORBIDDEN:'error.forbidden',TEAM_SESSION_REQUIRED:'error.session',ADMIN_SESSION_REQUIRED:'error.session'})[code]
+    ||({401:'error.session',403:'error.forbidden',404:'error.notFound',409:'error.conflict',422:'error.validation',400:'error.validation',502:'server.down',503:'server.down',504:'server.down'})[status];
+   const translated=this.phrase(message||'');
+   return key?this.t(key):translated&&translated!==message?translated:this.t('common.error');
+  },
+  date(value,options={day:'numeric',month:'long',year:'numeric'}){
+   const lang=this.lang(),date=new Date(value);
+   if(!Number.isFinite(+date))return '—';
+   return new Intl.DateTimeFormat(lang==='en'?'en-GB':lang,{timeZone:'Asia/Baku',...options}).format(date);
+  },
+  money(value,currency='USD'){
+   if(value==null)return '—';
+   const lang=this.lang(),locale=lang==='en'?'en-US':lang;
+   if(currency==='PKR'&&lang==='en')return 'Rs '+new Intl.NumberFormat(locale,{maximumFractionDigits:2}).format(value);
+   return new Intl.NumberFormat(locale,{style:'currency',currency}).format(value);
+  },
   stock(text){
-   const team=window.MirpanelTeam,preferred=String(navigator.language||'').split('-')[0];
-   const lang=team?.lang==='en'?'en':['hi','ur'].includes(team?.lang)?team.lang:['hi','ur'].includes(preferred)?preferred:this.lang();
-   return STOCK_TEXT.get(text)?.[{en:0,ur:1,hi:2}[lang]]??text;
+   return this.lookup(STOCK_TEXT,text);
   },
   registryLanguage(){
-   const team=window.MirpanelTeam,preferred=String(navigator.language||'').split('-')[0];
-   return team?.lang==='en'?'en':['hi','ur'].includes(team?.lang)?team.lang:team&&['hi','ur'].includes(preferred)?preferred:this.lang();
+   return this.lang();
+  },
+  lookup(map,key,lang=this.lang()){
+   const entry=map.get(key);return lang==='az'||!entry?key:entry[languageIndex[lang]]??entry[0]??key;
+  },
+  source(text){
+   const trimmed=text.trim(),az=reverse.get(trimmed);return az?text.replace(trimmed,az):text;
   },
   registry(key,args={}){
-   const lang=this.registryLanguage(),value=REGISTRY_TEXT.get(key)?.[{en:0,ur:1,hi:2}[lang]]??key;
+   const value=this.lookup(REGISTRY_TEXT,key);
    return value.replace(/\{(\w+)\}/g,(_,name)=>args[name]??'');
   },
   // Exact-phrase translation of a UI string; unknown strings are returned unchanged.
-  phrase(text,lang=this.lang()){const s=String(text),trim=s.trim();if(!trim)return s;const map=lang==='en'?toEn:toAz,hit=map.get(trim);if(hit)return s.replace(trim,hit);if(lang==='en')for(const [re,to] of PATTERNS)if(re.test(trim))return s.replace(trim,trim.replace(re,to));return s;}
+  phrase(text,lang=this.lang()){
+   const s=String(text),trim=s.trim();if(!trim||lang==='az')return s;
+   const hit=REGISTRY_TEXT.has(trim)?this.lookup(REGISTRY_TEXT,trim,lang):STOCK_TEXT.has(trim)?this.lookup(STOCK_TEXT,trim,lang):toEn.get(trim);
+   if(hit)return s.replace(trim,hit);
+   for(const [re,to] of PATTERNS)if(re.test(trim))return s.replace(trim,trim.replace(re,to));
+   const count=/^(.+?)(\s*(?:·|:)\s*)(\d+)$/.exec(trim);
+   if(count&&toEn.has(count[1]))return s.replace(trim,this.phrase(count[1],lang)+count[2]+count[3]);
+   const label=/^(Tamamladı|Problem bildirdi|Bitmə tarixi|Son yenilənmə):\s*(.+)$/.exec(trim);
+   if(label)return s.replace(trim,this.phrase(label[1],lang)+': '+label[2]);
+   return s;
+  }
  };
 })();

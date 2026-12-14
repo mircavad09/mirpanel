@@ -48,11 +48,11 @@ export function mountNetflixRegistry(host,api){
    const status=text(state==='unknown'?'Tarix məlum deyil':state==='expired'?'Bitib · {date}':'{days} gün qalıb · {date}',{days:a.days,date:dateLabel(a.end,today)});
    const renewal=observation?h('small',{class:'nrRenewal'},text('Son yenilənmə: {date} · {actor} (stokdan)',{date:dateLabel(dateValue(observation.renewedOn),today),actor:observation.actorRole==='owner'?text('Admin'):observation.actorLabel})):null;
    return h('article',{class:'nrAccount','data-state':state},
-    h('header',{class:'nrAccountHeader'},h('div',{class:'nrCredentials'},h('div',{},h('strong',{},a.email),copy(a.email)),h('div',{},h('code',{},a.password||'—'),a.password?copy(a.password):null)),
+    h('header',{class:'nrAccountHeader'},h('div',{class:'nrCredentials'},h('div',{},h('strong',{'data-i18n-skip':true},a.email),copy(a.email)),h('div',{},h('code',{'data-i18n-skip':true},a.password||'—'),a.password?copy(a.password):null)),
      h('div',{class:'nrDates'},h('span',{class:'nrBadge'},status),renewal)),
     h('table',{class:'nrRooms'},h('thead',{},h('tr',{},...['Müştəri ID','Otaq','PIN','Müştəri adı'].map((key,i)=>h('th',{scope:'col',class:i===0?'nrCustomerId':''},text(key))))),
-     h('tbody',{},...(a.roomList??[]).map(r=>h('tr',{},h('td',{class:'nrCustomerId'},r.customerId||'—'),h('td',{},r.name),
-      h('td',{},h('code',{class:'nrPin'},r.pin||'—')),h('td',{},r.customerName||(r.sellable?h('span',{class:'nrFree'},text('Boş — satışda')):text('Satışda deyil'))))))));
+     h('tbody',{},...(a.roomList??[]).map(r=>h('tr',{},h('td',{class:'nrCustomerId','data-i18n-skip':true},r.customerId||'—'),h('td',{'data-i18n-skip':true},r.name),
+      h('td',{},h('code',{class:'nrPin','data-i18n-skip':true},r.pin||'—')),h('td',{},r.customerName?h('span',{'data-i18n-skip':true},r.customerName):(r.sellable?h('span',{class:'nrFree'},text('Boş — satışda')):text('Satışda deyil'))))))));
   }));
   if(!shown.length)list.append(h('p',{class:'nrMessage'},text('Hesab tapılmadı.')));
  }
@@ -64,5 +64,12 @@ export function mountNetflixRegistry(host,api){
    data=d;message.textContent='';render();
   }catch{if(revision===turn)message.textContent=text('Hesab reyestri yüklənmədi. Yenidən cəhd edin.');}
  }
+ if(window.MirpanelTeam)document.addEventListener('mirpanel:team-language',()=>{
+  if(!host.isConnected)return;
+  const previous=filter.value,query=search.value;
+  mounted.delete(host);mountNetflixRegistry(host,api);
+  const searchNew=host.querySelector('input[type=search]'),filterNew=host.querySelector('select');
+  if(searchNew&&filterNew){searchNew.value=query;filterNew.value=previous;}
+ },{once:true});
  mounted.set(host,load);void load();
 }

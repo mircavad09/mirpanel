@@ -17,12 +17,12 @@
   const opt={method,credentials:'same-origin',cache:'no-store',headers:{}};
   if(method!=='GET'){opt.headers['Content-Type']='application/json';opt.headers['X-CSRF-Token']=await csrf();opt.body=JSON.stringify(data||{});}
   const r=await fetch(path,opt),d=await r.json().catch(()=>({}));
-  if(!r.ok)throw Object.assign(Error(d.error||t('tchat.error')),{status:r.status});return d;
+  if(!r.ok)throw Object.assign(Error((team&&i18n?.error(d.error,r.status,d.code))||d.error||t('tchat.error')),{status:r.status});return d;
  }
  const stamp=v=>{try{return new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(v));}catch{return '';}};
  const bakuDay=v=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Baku',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(v));
  const MONTHS='yanvar fevral mart aprel may iyun iyul avqust sentyabr oktyabr noyabr dekabr'.split(' ');
- const dayLabel=d=>{const today=bakuDay(Date.now()),y=bakuDay(Date.now()-864e5);if(d===today)return t('tchat.today');if(d===y)return t('tchat.yesterday');return Number(d.slice(8,10))+' '+MONTHS[Number(d.slice(5,7))-1];};
+ const dayLabel=d=>{const today=bakuDay(Date.now()),y=bakuDay(Date.now()-864e5);if(d===today)return t('tchat.today');if(d===y)return t('tchat.yesterday');return team&&i18n?i18n.date(d+'T12:00:00+04:00',{day:'numeric',month:'long'}):Number(d.slice(8,10))+' '+MONTHS[Number(d.slice(5,7))-1];};
  let panel=null,list=null,langSelect=null,input=null,sendBtn=null,state=null,timer=null,badgeTimer=null,denied=false,fingerprint='',unreadCount=0,langLocked=!!team;
  const navButton=()=>document.querySelector('.teamChatNav');
  function paintBadge(){const b=navButton();if(!b)return;const badge=b.querySelector('.teamChatBadge');badge.textContent=unreadCount>99?'99+':String(unreadCount);badge.hidden=!unreadCount;b.setAttribute('aria-label',t('tchat.nav')+(unreadCount?' · '+unreadCount:''));}
@@ -45,11 +45,11 @@
    const dd=bakuDay(m.createdAt);if(dd!==prevDay){list.append(el('div',{class:'teamChatDay','data-day':dd},dayLabel(dd)));prevDay=dd;prev=null;}
    const same=prev===m.authorKey;prev=m.authorKey;
    const row=el('article',{class:'teamChatMsg'+(m.own?' is-own':'')+(same?' is-cont':''),'data-message-id':m.id});
-   if(!m.own){const av=el('span',{class:'teamChatAvatar','aria-hidden':'true'});if(!same){if(m.avatar)av.append(el('img',{src:m.avatar,alt:'',loading:'lazy'}));else av.textContent=String(m.author||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'?';}row.append(av);}
+   if(!m.own){const av=el('span',{class:'teamChatAvatar','aria-hidden':'true','data-i18n-skip':''});if(!same){if(m.avatar)av.append(el('img',{src:m.avatar,alt:'',loading:'lazy'}));else av.textContent=String(m.author||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'?';}row.append(av);}
    const col=el('div',{class:'teamChatCol'});
-   if(!m.own&&!same)col.append(el('div',{class:'teamChatName','data-team-no-translate':''},m.author));
+   if(!m.own&&!same)col.append(el('div',{class:'teamChatName','data-i18n-skip':''},m.author));
    const bubble=el('div',{class:'teamChatBubble'});
-   bubble.append(el('p',{class:'teamChatText','data-team-no-translate':'',dir:'auto'},m.text),el('time',{class:'teamChatTime',datetime:m.createdAt},stamp(m.createdAt)));
+   bubble.append(el('p',{class:'teamChatText','data-i18n-skip':'',dir:'auto'},m.text),el('time',{class:'teamChatTime',datetime:m.createdAt},stamp(m.createdAt)));
    if(m.translationFailed)bubble.append(el('small',{class:'teamChatFailed'},t('tchat.failed')));
    col.append(bubble);row.append(col);list.append(row);
   }
@@ -93,5 +93,12 @@
  let queued=false;
  new MutationObserver(()=>{if(!queued){queued=true;setTimeout(()=>{queued=false;nav();},200);}}).observe(document.documentElement,{childList:true,subtree:true});
  nav();void pollUnread();badgeTimer=setInterval(()=>void pollUnread(),20000);document.addEventListener('visibilitychange',()=>void pollUnread());
+ if(team)document.addEventListener('mirpanel:team-language',()=>{
+  const label=navButton()?.querySelector('.adminMenuLabel');if(label)label.textContent=t('tchat.nav');paintBadge();
+  if(!panel)return;
+  panel.setAttribute('aria-label',t('tchat.title'));panel.querySelector('h2').textContent=t('tchat.title');
+  input.placeholder=t('tchat.placeholder');input.setAttribute('aria-label',input.placeholder);sendBtn.textContent=t('tchat.send');
+  fingerprint='';if(last)render(last);
+ });
  window.MirpanelTeamChat={open,close};
 })();

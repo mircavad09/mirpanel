@@ -4,6 +4,8 @@ const addedMonths=['yanvar','fevral','mart','aprel','may','iyun','iyul','avqust'
 export function stockAddedLabel(value){
  const date=typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(value)?new Date(value):null;
  if(!date||!Number.isFinite(date.getTime()))return 'Əlavə edilmə tarixi məlum deyil';
+ const locale=typeof window!=='undefined'&&window.MirpanelTeam&&window.MirpanelTeamI18n;
+ if(locale&&locale.lang()!=='az')return locale.phrase('Əlavə edilib:')+' '+locale.date(date,{day:'numeric',month:'long'});
  const parts=Object.fromEntries(addedDate.formatToParts(date).map(p=>[p.type,p.value]));
  return 'Əlavə edilib: '+Number(parts.day)+' '+addedMonths[Number(parts.month)-1];
 }
@@ -24,7 +26,19 @@ export function createStockBrowser({search,renderRow}){
   if(old?.node.querySelector('form,dialog[open]'))return old.node;
   const node=el('article','readyStockRecord'+(compact?' is-archive':''));node.dataset.stockRecord=id;
   const heading=el('div','readyStockRecordHeading'),name=el('strong','',row.room?'Otaq '+row.room:row.email||'Hesab'),badge=el('span','readyStockRecordState',row.data?.statusLabel||(row.bucket==='sold'?'Satılıb / müştəriyə bağlı':row.bucket==='ready'?'Hazır':'Satışa hazır deyil'));
-  heading.append(name,badge);const meta=el('p','readyStockRecordMeta',[row.plan,row.customerLabel,row.orderCode&&'Sifariş №'+row.orderCode].filter(Boolean).join(' · '));meta.append(el('small','readyStockAddedAt',stockAddedLabel(row.data?.createdAt)));node.append(heading,meta);
+  heading.append(name,badge);const meta=el('p','readyStockRecordMeta');
+  if(window.MirpanelTeam){
+   if(row.room||row.email){
+    const identity=el('span','',row.room||row.email);identity.dataset.i18nSkip='';
+    name.replaceChildren(...(row.room?['Otaq',' ']:[]),identity);
+   }
+   const bits=[row.plan&&el('span','',row.plan),row.customerLabel&&el('span','',row.customerLabel),row.orderCode&&el('span','',row.orderCode)];
+   if(bits[0])bits[0].dataset.i18nDisplay='';if(bits[1])bits[1].dataset.i18nSkip='';if(bits[2])bits[2].dataset.i18nSkip='';
+   for(const bit of bits.filter(Boolean)){if(meta.childNodes.length)meta.append(' · ');meta.append(bit);}
+  }else meta.textContent=[row.plan,row.customerLabel,row.orderCode&&'Sifariş №'+row.orderCode].filter(Boolean).join(' · ');
+  const added=el('small','readyStockAddedAt',stockAddedLabel(row.data?.createdAt));meta.append(added);
+  if(window.MirpanelTeam)added.dataset.stockAddedSource=row.data?.createdAt||'';
+  node.append(heading,meta);
   if(compact){const details=el('details','readyStockRecordOperations'),summary=el('summary','', 'İdarə et');details.append(summary);details.addEventListener('toggle',()=>{if(details.open&&!details.dataset.loaded){details.dataset.loaded='true';details.append(renderRow(row));}});node.append(details);}
   else node.append(renderRow(row));
   old?.node.remove();state.cache.set(id,{node,snapshot});return node;
@@ -33,7 +47,8 @@ export function createStockBrowser({search,renderRow}){
   const host=el('div','readyStockEmailGroups'),map=new Map();for(const row of sortStockRows(rows)){const email=(row.email||'E-poçtsuz hesablar').trim().toLowerCase();if(!map.has(email))map.set(email,[]);map.get(email).push(row);}
   let first=true;
   for(const [email,items]of map){const details=el('details','readyStockEmailGroup'),summary=el('summary'),body=el('div','readyStockEmailRows'),groupKey=(compact?'archive:':'ready:')+email;
-   summary.append(el('strong','',items[0].email||'E-poçtsuz hesablar'),el('span','',items.length+' qeyd'));details.append(summary,body);
+   const name=el('strong','',items[0].email||'E-poçtsuz hesablar');if(window.MirpanelTeam&&items[0].email)name.dataset.i18nSkip='';
+   summary.append(name,el('span','',items.length+' qeyd'));details.append(summary,body);
    details.open=state.q?true:state.open.has(groupKey)?state.open.get(groupKey):compact||first;first=false;
    const fill=()=>{if(details.open){body.replaceChildren(...items.map(row=>record(row,true)));}if(!state.q)state.open.set(groupKey,details.open);};
    details.addEventListener('toggle',()=>{if(details.isConnected)fill();});if(details.open)fill();host.append(details);
@@ -73,5 +88,9 @@ export function createStockBrowser({search,renderRow}){
  clear.onclick=()=>{clearTimeout(timer);state.q='';state.matches=null;state.loading=false;state.error=false;++state.revision;draw();input.focus();};
  function reset(){expired=true;clearTimeout(timer);for(const s of states.values()){s.q='';s.matches=null;s.cache.clear();++s.revision;}inflight.clear();states.clear();root.replaceChildren();}
  for(const name of ['mirpanel:session-expired','mirpanel:admin-logout'])window.addEventListener(name,reset,{once:true});
+ if(window.MirpanelTeam)document.addEventListener('mirpanel:team-language',()=>{
+  if(!root.isConnected)return;
+  for(const element of root.querySelectorAll('[data-stock-added-source]'))element.textContent=stockAddedLabel(element.dataset.stockAddedSource);
+ });
  return {element:root,update(productId,rows){if(expired)return;let next=states.get(productId);if(!next){next={productId,q:'',rows:[],cache:new Map(),open:new Map(),archiveOpen:false,page:1,searchPage:1,matches:null,revision:0};states.set(productId,next);}const changed=JSON.stringify(next.rows)!==JSON.stringify(rows);if(state===next&&!changed)return;if(state)park();state=next;state.rows=rows;draw();if(changed&&state.q)void run(state);},clear:reset};
 }
