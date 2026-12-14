@@ -185,6 +185,7 @@
   let leavingRoute=false;
   const unlockScroll=()=>{const owned={position:'fixed',top:-scrollPosition.y+'px',width:'100%',overflow:'hidden'};for(const [key,value]of Object.entries(owned))if(document.body.style[key]===value)document.body.style[key]=oldBodyStyle[key];document.documentElement.classList.remove('mir-cart-open');if(!leavingRoute)window.scrollTo(scrollPosition.x,scrollPosition.y);};
   const heading=node('header'),title=node('strong','Səbət'),badge=node('span',null,'mir-cart-heading'),close=action('×',requestClose);
+  if(pageCart){title.setAttribute('role','heading');title.setAttribute('aria-level','1');}
   badge.innerHTML=icon;badge.append(title);close.setAttribute('aria-label','Səbəti bağla');close.autofocus=true;heading.append(badge,close);
   const festive=node('span',null,'mir-cart-festive');festive.setAttribute('aria-hidden','true');festive.inert=true;
   for(const edge of ['top','right','bottom','left']){
