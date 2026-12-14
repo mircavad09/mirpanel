@@ -60,4 +60,19 @@ create table if not exists mirpanel_community.support_product_requests(
  created_at timestamptz not null default now(),unique(user_id,client_id));
 alter table mirpanel_community.support_product_requests enable row level security;
 revoke all on mirpanel_community.support_product_requests from public,anon,authenticated;
+
+alter table mirpanel_community.support_messages add column if not exists team_author_id text;
+alter table mirpanel_community.support_messages add column if not exists edited_at timestamptz;
+alter table mirpanel_community.support_messages add column if not exists deleted_at timestamptz;
+create table if not exists mirpanel_community.support_message_reactions(
+ message_id uuid not null references mirpanel_community.support_messages(id),
+ actor_key text not null, emoji text not null check(emoji in ('👍','💛')),
+ primary key(message_id,actor_key));
+create table if not exists mirpanel_community.support_message_audit(
+ revision bigserial primary key,
+ thread_id uuid not null references mirpanel_community.support_threads(id),
+ message_id uuid not null references mirpanel_community.support_messages(id),
+ actor_key text not null, action text not null check(action in ('react','edit','delete')),
+ previous_body text, removed_file uuid, created_at timestamptz not null default clock_timestamp(),
+ unique(thread_id,revision));
 commit;

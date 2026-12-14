@@ -30,18 +30,64 @@ export function newSupportGuest(){const token=randomBytes(32).toString('hex');re
 export async function adoptSupportGuest(pool,userId,guestHash){if(!userId||!guestHash)return;await ensurePrivateSupport(pool);const c=await pool.connect();try{await c.query('begin');await c.query('select pg_advisory_xact_lock(hashtextextended($1,927001))',[guestHash]);await c.query(`insert into ${S}support_guest_usage(guest_hash) values($1) on conflict do nothing`,[guestHash]);const g=(await c.query(`select user_id from ${S}support_guest_usage where guest_hash=$1 for update`,[guestHash])).rows[0];if(g.user_id&&g.user_id!==userId)throw fail(403,'Qonaq yazışması başqa hesaba bağlanıb.');await c.query(`update ${S}support_threads set user_id=$1,guest_hash=null where guest_hash=$2 and user_id is null`,[userId,guestHash]);await c.query(`update ${S}support_guest_usage set user_id=$1 where guest_hash=$2`,[userId,guestHash]);await c.query('commit');}catch(e){await c.query('rollback');throw e;}finally{c.release();}}
 async function config(c){const r=(await c.query(`select version,topics from ${S}support_bot_config where id`)).rows[0];return {...r,welcome:SUPPORT_WELCOME,botName:'MirPanel köməkçisi'};}
 async function owned(c,identity,id,lock=false){if(!uuid(id))throw fail(400,'Yazışma seçin.');const row=(await c.query(`select * from ${S}support_threads where id=$1 and (user_id=$2 or (user_id is null and guest_hash=$3))${lock?' for update':''}`,[id,identity.userId,identity.guestHash])).rows[0];if(!row)throw fail(404,'Yazışma tapılmadı.');return row;}
-async function message(c,t,sender,body,clientId=randomUUID(),actor=null,hash=null,reply=null,attachment=null){const saved=(await c.query(`insert into ${S}support_messages(id,thread_id,client_id,sender,body,actor_id,request_hash) values($1,$2,$3,$4,$5,$6,$7) returning id,seq::text,client_id,sender,body,created_at`,[randomUUID(),t.id,clientId,sender,body,actor,hash])).rows[0];if(reply||attachment)await c.query(`update ${S}support_messages set reply_to=$2,attachment_id=$3 where id=$1`,[saved.id,reply,attachment]);await c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread:t.id})]);return saved;}
-async function transcript(c,t,q={}){
- const before=seq(q.before),after=seq(q.after),forward=after!=='0',page=before==='0'&&!forward?50:100;const rows=(await c.query(`select m.id,m.seq::text,m.client_id,m.sender,m.body,m.created_at,m.reply_to,m.order_chat_reply "orderReply",case when reply.id is not null then jsonb_build_object('id',reply.id,'body',left(reply.body,160),'sender',reply.sender) end reply,case when f.id is not null then jsonb_build_object('id',f.id,'name',f.name,'mime',f.mime,'size',octet_length(f.bytes)) end attachment,case when m.sender='customer' then exists(select 1 from ${S}support_staff_reads read where read.thread_id=m.thread_id and read.last_seq>=m.seq) when m.sender='staff' then m.seq<=$4::bigint else false end read,case when m.sender='staff' then coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name,'Əməkdaş') else null end name,case when m.sender='staff' and p.blocked=false then p.avatar_path when m.sender='customer' and cp.blocked=false then cp.avatar_path end avatar_path,case when m.sender='customer' then coalesce(nullif(trim(concat_ws(' ',cp.first_name,cp.last_name)),''),nullif(cp.display_name,''),cu.name,'Qonaq · '||left(t.id::text,8)) end customer_name from ${S}support_messages m left join ${S}"user" u on u.id=m.actor_id left join ${S}community_profiles p on p.user_id=m.actor_id join ${S}support_threads t on t.id=m.thread_id left join ${S}"user" cu on cu.id=t.user_id left join ${S}community_profiles cp on cp.user_id=cu.id left join ${S}support_messages reply on reply.id=m.reply_to and reply.thread_id=m.thread_id left join ${S}support_files f on f.id=m.attachment_id and f.thread_id=m.thread_id where m.thread_id=$1 and ($2::bigint=0 or m.seq<$2) and m.seq>$3::bigint order by m.seq ${forward?'asc':'desc'} limit ${page+1}`,[t.id,before,after,t.customer_read_seq])).rows;
+async function message(c,t,sender,body,clientId=randomUUID(),actor=null,hash=null,reply=null,attachment=null,teamId=null){const saved=(await c.query(`insert into ${S}support_messages(id,thread_id,client_id,sender,body,actor_id,request_hash,team_author_id) values($1,$2,$3,$4,$5,$6,$7,$8) returning id,seq::text,client_id,sender,body,created_at`,[randomUUID(),t.id,clientId,sender,body,actor,hash,teamId])).rows[0];if(reply||attachment)await c.query(`update ${S}support_messages set reply_to=$2,attachment_id=$3 where id=$1`,[saved.id,reply,attachment]);await c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread:t.id})]);return saved;}
+const viewerKey=v=>v.staff ? (v.teamId?'team:'+v.teamId:'staff:'+v.staff) : v.customer?'customer:'+v.customer:null;
+function owns(m,t,v,team){
+ if(!v.staff)return !!v.customer&&m.sender==='customer'&&t.user_id===v.customer;
+ const teamAuthor=m.team_author_id||team.get(m.id)?.key;
+ return m.sender==='staff'&&(v.teamId?teamAuthor===v.teamId:!teamAuthor&&m.actor_id===v.staff);
+}
+async function messageAction(c,t,b,v){
+ const action=b.messageAction,key=viewerKey(v);
+ if(!key)throw fail(403,'Bu əməliyyata icazə yoxdur.');
+ if(!['react','edit','delete'].includes(action)||!uuid(b.messageId)||action==='react'&&!['👍','💛'].includes(b.emoji))throw fail(400,'Mesaj əməliyyatı düzgün deyil.');
+ const m=(await c.query(`select id,sender,actor_id,team_author_id,body,attachment_id,deleted_at,created_at>=clock_timestamp()-interval '10 minutes' editable from ${S}support_messages where thread_id=$1 and id=$2 for update`,[t.id,b.messageId])).rows[0];
+ if(!m)throw fail(404,'Mesaj tapılmadı.');
+ if(action!=='react'&&(!owns(m,t,v,m.sender==='staff'?await teamAuthors(c,[m.id]):new Map())||action==='edit'&&(!m.editable||m.attachment_id||m.deleted_at)))throw fail(403,'Bu mesajı dəyişmək mümkün deyil.');
+ if(m.deleted_at){if(action==='delete')return {ok:true};throw fail(403,'Mesaj silinib.');}
+ if(action==='react'){
+  const prior=await c.query(`delete from ${S}support_message_reactions where message_id=$1 and actor_key=$2 and emoji=$3`,[m.id,key,b.emoji]);
+  if(!prior.rowCount)await c.query(`insert into ${S}support_message_reactions(message_id,actor_key,emoji) values($1,$2,$3) on conflict(message_id,actor_key) do update set emoji=excluded.emoji`,[m.id,key,b.emoji]);
+ }else if(action==='edit'){
+  const next=bodyText(b.body);if(next===m.body)return {ok:true};
+  await c.query(`update ${S}support_messages set body=$2,edited_at=clock_timestamp() where id=$1`,[m.id,next]);
+ }else{
+  await c.query(`update ${S}support_messages set body='🚫 Bu mesaj silindi',deleted_at=clock_timestamp(),attachment_id=null,order_chat_reply=null where id=$1`,[m.id]);
+  await c.query(`delete from ${S}support_message_reactions where message_id=$1`,[m.id]);
+ }
+ await c.query(`insert into ${S}support_message_audit(thread_id,message_id,actor_key,action,previous_body,removed_file) values($1,$2,$3,$4,$5,$6)`,[t.id,m.id,key,action,action==='edit'?m.body:null,action==='delete'?m.attachment_id:null]);
+ await c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread:t.id})]);
+ return {ok:true};
+}
+async function transcript(c,t,q={},v={},targets=null){
+ const key=viewerKey(v);
+ let revision,changes=[];
+ if(!targets){
+  if(q.revision!==undefined){
+   const revisions=(await c.query(`select revision::text,message_id from ${S}support_message_audit where thread_id=$1 and revision>$2 order by revision limit 100`,[t.id,seq(q.revision)])).rows;
+   revision=revisions.at(-1)?.revision||seq(q.revision);
+   if(revisions.length)changes=(await transcript(c,t,{from:q.from},v,[...new Set(revisions.map(row=>row.message_id))])).messages;
+  }else revision=(await c.query(`select coalesce(max(revision),0)::text revision from ${S}support_message_audit where thread_id=$1`,[t.id])).rows[0].revision;
+ }
+
+ const before=seq(q.before),after=seq(q.after),forward=after!=='0',page=before==='0'&&!forward?50:100;const rows=(await c.query(`select m.id,m.seq::text,m.client_id,m.sender,m.body,m.created_at,m.edited_at,m.deleted_at,m.actor_id,m.team_author_id,m.reply_to,m.order_chat_reply "orderReply",case when reply.id is not null then jsonb_build_object('id',reply.id,'body',left(reply.body,160),'sender',reply.sender,'created_at',reply.created_at,'deleted_at',reply.deleted_at,'name',case when reply.sender='customer' then coalesce(nullif(cp.display_name,''),cu.name) when reply.sender='staff' then ru.name end) end reply,case when f.id is not null then jsonb_build_object('id',f.id,'name',f.name,'mime',f.mime,'size',octet_length(f.bytes)) end attachment,case when m.sender='customer' then exists(select 1 from ${S}support_staff_reads read where read.thread_id=m.thread_id and read.last_seq>=m.seq) when m.sender='staff' then m.seq<=$4::bigint else false end read,case when m.sender='staff' then coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name,'Əməkdaş') else null end name,case when m.sender='staff' and p.blocked=false then p.avatar_path when m.sender='customer' and cp.blocked=false then cp.avatar_path end avatar_path,case when m.sender='customer' then coalesce(nullif(trim(concat_ws(' ',cp.first_name,cp.last_name)),''),nullif(cp.display_name,''),cu.name,'Qonaq · '||left(t.id::text,8)) end customer_name,coalesce((select jsonb_agg(r.emoji order by r.emoji) from ${S}support_message_reactions r where r.message_id=m.id),'[]'::jsonb) reactions,(select emoji from ${S}support_message_reactions r where r.message_id=m.id and r.actor_key=$5) "myReaction" from ${S}support_messages m left join ${S}"user" u on u.id=m.actor_id left join ${S}community_profiles p on p.user_id=m.actor_id join ${S}support_threads t on t.id=m.thread_id left join ${S}"user" cu on cu.id=t.user_id left join ${S}community_profiles cp on cp.user_id=cu.id left join ${S}support_messages reply on reply.id=m.reply_to and reply.thread_id=m.thread_id left join ${S}"user" ru on ru.id=reply.actor_id left join ${S}support_files f on f.id=m.attachment_id and f.thread_id=m.thread_id where m.thread_id=$1 and ($6::uuid[] is null and ($2::bigint=0 or m.seq<$2) and m.seq>$3::bigint or $6::uuid[] is not null and m.seq >= $7 and (m.id=any($6) or m.reply_to=any($6))) order by m.seq ${forward?'asc':'desc'} limit ${targets?'all':page+1}`,[t.id,before,after,t.customer_read_seq,key,targets,seq(q.from)])).rows;
  for(const m of rows){if(m.sender==='customer')m.name=m.customer_name;delete m.customer_name;m.avatarUrl=m.avatar_path?avatarSource({avatar_path:m.avatar_path}):null;delete m.avatar_path;}
  // Team members write through the shared staff identity: show their own display name and photo (never login or Gmail).
- const team=await teamAuthors(c,rows.filter(m=>m.sender==='staff').map(m=>m.id)),authors={};let lastTeam=null;
+ const team=await teamAuthors(c,rows.flatMap(m=>[...(m.sender==='staff'?[m.id]:[]),...(m.reply?.sender==='staff'?[m.reply.id]:[])])),authors={};let lastTeam=null;
+ for(const m of rows){
+  m.own=owns(m,t,v,team);
+  if(m.reply?.sender==='staff'&&!team.has(m.reply.id)&&m.reply.name===null)m.reply.name='Əməkdaş';
+  if(m.reply&&team.has(m.reply.id))m.reply.name=team.get(m.reply.id).name;
+  delete m.actor_id;delete m.team_author_id;
+ }
+
  // Staff messages written by the owner's own account carry the owner's support profile (Tənzimləmələr).
  const ownerIds=new Set(rows.some(m=>m.sender==='staff'&&!team.has(String(m.id)))?(await c.query(`select m.id::text from ${S}support_messages m where m.id=any($1::uuid[]) and m.actor_id is not null and exists(select 1 from ${S}owner_identity o where o.user_id=m.actor_id)`,[rows.filter(m=>m.sender==='staff'&&!team.has(String(m.id))).map(m=>m.id)])).rows.map(r=>r.id):[]);
  const owner=ownerIds.size?await ownerAuthor(c):null;if(owner)for(const id of ownerIds)team.set(id,owner);
  for(const m of rows){const a=team.get(String(m.id));if(!a)continue;m.name=a.name;m.avatarUrl=a.avatar||null;m.authorKey=a.key;
   // The photo travels once per author per response; the renderer keeps it by authorKey.
   if(!authors[a.key]&&a.avatar)m.authorAvatar=a.avatar;authors[a.key]={name:a.name,initials:a.initials};if(!lastTeam||BigInt(m.seq)>BigInt(lastTeam.seq))lastTeam={seq:m.seq,name:a.name,key:a.key,avatar:a.avatar||null};}
+ if(targets)return {messages:rows};
  const staffRead=(await c.query(`select coalesce(max(last_seq),0)::text seq from ${S}support_staff_reads where thread_id=$1`,[t.id])).rows[0].seq;
  const agent=t.assigned_to?(await c.query(`select coalesce(nullif(trim(concat_ws(\' \',p.first_name,p.last_name)),\'\'),nullif(p.display_name,\'\'),u.name) name from ${S}"user" u left join ${S}community_profiles p on p.user_id=u.id where u.id=$1`,[t.assigned_to])).rows[0]?.name:null;
  // Header: the team member who answers (photo, name, online within working hours). Not for the bot.
@@ -49,18 +95,18 @@ async function transcript(c,t,q={}){
  let head=lastTeam;if(t.mode==='agent'&&!head){const last=(await c.query(`select m.id::text,exists(select 1 from ${S}owner_identity o where o.user_id=m.actor_id) owner from ${S}support_messages m where m.thread_id=$1 and m.sender='staff' order by m.seq desc limit 1`,[t.id])).rows[0];
   if(last){const a=(await teamAuthors(c,[last.id])).get(last.id)||(last.owner?await ownerAuthor(c):null);if(a)head={name:a.name,key:a.key,avatar:a.avatar||null};}}
  let operator=null;if(t.mode==='agent'&&head){operator={name:head.name,avatarUrl:head.avatar,...await supportOperator(c,head.key)};}
- return {authors,thread:{operator,staffReadSeq:staffRead,customerReadSeq:String(t.customer_read_seq),operatorName:head?.name||agent||null,id:t.id,status:t.status,mode:t.mode,assigned:!!t.assigned_to,userId:t.user_id||null},messages:forward?rows.slice(0,page):rows.slice(0,page).reverse(),more:rows.length>page};
+ return {authors,revision,changes,thread:{operator,staffReadSeq:staffRead,customerReadSeq:String(t.customer_read_seq),operatorName:head?.name||agent||null,id:t.id,status:t.status,mode:t.mode,assigned:!!t.assigned_to,userId:t.user_id||null},messages:forward?rows.slice(0,page):rows.slice(0,page).reverse(),more:rows.length>page};
 }
 function bodyText(value){if(typeof value!=='string'||!value.trim()||value.trim().length>2000)throw fail(400,'1–2000 simvolluq mesaj yazın.');return value.trim();}
 async function readAck(c,t,value,actor=null){const n=seq(value);if(actor)await c.query(`insert into ${S}support_staff_reads(thread_id,actor_id,last_seq) values($1,$2,least($3::bigint,coalesce((select max(seq) from ${S}support_messages where thread_id=$1),0))) on conflict(thread_id,actor_id) do update set last_seq=greatest(${S}support_staff_reads.last_seq,excluded.last_seq)`,[t.id,actor,n]);else await c.query(`update ${S}support_threads set customer_read_seq=greatest(customer_read_seq,least($2::bigint,coalesce((select max(seq) from ${S}support_messages where thread_id=$1),0))) where id=$1`,[t.id,n]);await c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread:t.id})]);}
 async function extras(c,t,b,uploader){
  if(b.replyTo&&!uuid(b.replyTo)||b.attachmentId&&!uuid(b.attachmentId))throw fail(400,'Mesaj istinadı düzgün deyil.');
  if(b.replyTo&&!(await c.query(`select 1 from ${S}support_messages where id=$1 and thread_id=$2`,[b.replyTo,t.id])).rowCount)throw fail(404,'Bu yazışmada cavablandırılan mesaj tapılmadı.');
- if(b.attachmentId&&!(await c.query(`select 1 from ${S}support_files where id=$1 and thread_id=$2 and uploader=$3`,[b.attachmentId,t.id,uploader])).rowCount)throw fail(404,'İcazəli fayl tapılmadı.');
+ if(b.attachmentId&&!(await c.query(`select 1 from ${S}support_files where id=$1 and thread_id=$2 and uploader=$3 and not exists(select 1 from ${S}support_message_audit where thread_id=$2 and removed_file=$1)`,[b.attachmentId,t.id,uploader])).rowCount)throw fail(404,'İcazəli fayl tapılmadı.');
  return {reply:b.replyTo||null,attachment:b.attachmentId||null};
 }
 async function media(c,t,action,b,q,uploader){
- if(action==='file'){if(!uuid(q.fileId))throw fail(400,'Fayl seçin.');const f=(await c.query(`select * from ${S}support_files where id=$1 and thread_id=$2`,[q.fileId,t.id])).rows[0];if(!f)throw fail(404,'Fayl tapılmadı.');if(q.raw==='1'){if(!/^image\/(png|jpeg|webp|gif)$/.test(f.mime))throw fail(415,'Bu fayl şəkil deyil.');return {mime:f.mime,rawBytes:f.bytes};}return {name:f.name,mime:f.mime,base64:f.bytes.toString('base64')};}
+ if(action==='file'){if(!uuid(q.fileId))throw fail(400,'Fayl seçin.');const f=(await c.query(`select * from ${S}support_files where id=$1 and thread_id=$2 and not exists(select 1 from ${S}support_message_audit where thread_id=$2 and removed_file=$1)`,[q.fileId,t.id])).rows[0];if(!f)throw fail(404,'Fayl tapılmadı.');if(q.raw==='1'){if(!/^image\/(png|jpeg|webp|gif)$/.test(f.mime))throw fail(415,'Bu fayl şəkil deyil.');return {mime:f.mime,rawBytes:f.bytes};}return {name:f.name,mime:f.mime,base64:f.bytes.toString('base64')};}
  if(!uuid(b.clientId)||t.status==='closed')throw fail(400,'Açıq yazışma və fayl açarı tələb olunur.');const f=supportFile(b);
  const old=(await c.query(`select id,sha from ${S}support_files where thread_id=$1 and uploader=$2 and client_id=$3`,[t.id,uploader,b.clientId])).rows[0];
  if(old){if(old.sha!==f.sha)throw fail(409,'Fayl açarı artıq istifadə olunub.');return {id:old.id};}
@@ -91,7 +137,7 @@ export async function supportCustomer(pool,identity,action,b={},q={}){
   return {ok:true,tracked:true};
  }
  await ensurePrivateSupport(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='8s'");
- const cfg=await config(c);let result;if(identity.guestHash&&!identity.userId)await c.query('select pg_advisory_xact_lock(hashtextextended($1,927001))',[identity.guestHash]);
+ const cfg=await config(c),viewer={customer:identity.userId};let result;if(identity.guestHash&&!identity.userId)await c.query('select pg_advisory_xact_lock(hashtextextended($1,927001))',[identity.guestHash]);
  if(action==='product-request'){
   if(!identity.userId)throw fail(401,'Sorğu göndərmək üçün daxil olun və ya qeydiyyatdan keçin.');
   await requireAllowed(c,identity.userId);
@@ -101,7 +147,7 @@ export async function supportCustomer(pool,identity,action,b={},q={}){
   const hash=createHash('sha256').update(JSON.stringify(['product_request',name,note])).digest('hex');
   await c.query('select pg_advisory_xact_lock(hashtextextended($1,927001))',[identity.userId]);
   const old=(await c.query(`select * from ${S}support_product_requests where user_id=$1 and client_id=$2`,[identity.userId,b.clientId])).rows[0];
-  if(old){if(old.request_hash!==hash)throw fail(409,'Sorğu açarı başqa məlumat üçün istifadə edilib.');result={...await transcript(c,await owned(c,identity,old.thread_id)),acceptedClientId:b.clientId,productRequestId:old.id,replayed:true};}
+  if(old){if(old.request_hash!==hash)throw fail(409,'Sorğu açarı başqa məlumat üçün istifadə edilib.');result={...await transcript(c,await owned(c,identity,old.thread_id),{},viewer),acceptedClientId:b.clientId,productRequestId:old.id,replayed:true};}
   else{
    let t=(await c.query(`select * from ${S}support_threads where user_id=$1 and status<>'closed' order by updated_at desc limit 1 for update`,[identity.userId])).rows[0];
    if(!t)t=await reopenOrCreate(c,{userId:identity.userId},{welcome:true});
@@ -111,25 +157,26 @@ export async function supportCustomer(pool,identity,action,b={},q={}){
    await c.query(`insert into ${S}support_product_requests(id,user_id,client_id,thread_id,message_id,product_name,note,request_hash) values($1,$2,$3,$4,$5,$6,$7,$8)`,[id,identity.userId,b.clientId,t.id,saved.id,name,note,hash]);
    if(t.mode==='bot'){t.mode='waiting';t.status='waiting';}
    await c.query(`update ${S}support_threads set mode=$2,status=$3,updated_at=clock_timestamp() where id=$1`,[t.id,t.mode,t.status]);
-   result={...await transcript(c,t),acceptedClientId:b.clientId,productRequestId:id};
+   result={...await transcript(c,t,{},viewer),acceptedClientId:b.clientId,productRequestId:id};
   }
  }else if(action==='session'){
   const threads=(await c.query(`select * from ${S}support_threads where (user_id=$1 or (user_id is null and guest_hash=$2)) order by (status<>'closed') desc,updated_at desc limit 30`,[identity.userId,identity.guestHash])).rows;
-  const t=q.id?await owned(c,identity,q.id):threads[0];
+  const t=q.id?await owned(c,identity,q.id, q.revision!==undefined):threads[0];
   const unread=Number((await c.query(`select count(*) n from ${S}support_messages m join ${S}support_threads t on t.id=m.thread_id where (t.user_id=$1 or (t.user_id is null and t.guest_hash=$2)) and m.sender='staff' and m.seq>t.customer_read_seq`,[identity.userId,identity.guestHash])).rows[0].n);
   const guestUsed=!identity.userId&&identity.guestHash?!!(await c.query(`select 1 from ${S}support_guest_usage where guest_hash=$1 and first_message is not null`,[identity.guestHash])).rowCount:false;
-  result={config:cfg,...(t?await transcript(c,t,q):{thread:null,messages:[]}),threads:threads.map(t=>({id:t.id,status:t.status,createdAt:t.created_at})),unread,authenticated:!!identity.userId,accountId:identity.userId,guestView:guestViewKey(identity),guestLimitReached:guestUsed};
+  result={config:cfg,...(t?await transcript(c,t,q,viewer):{thread:null,messages:[]}),threads:threads.map(t=>({id:t.id,status:t.status,createdAt:t.created_at})),unread,authenticated:!!identity.userId,accountId:identity.userId,guestView:guestViewKey(identity),guestLimitReached:guestUsed};
  }else if(action==='start'){
   if(!identity.userId&&!identity.guestHash)throw fail(401,'Dəstək sessiyası alınmadı.');
   await c.query('select pg_advisory_xact_lock(hashtextextended($1,927001))',[identity.userId||identity.guestHash]);
   let t=(await c.query(`select * from ${S}support_threads where status<>'closed' and (user_id=$1 or (user_id is null and guest_hash=$2)) order by updated_at desc limit 1`,[identity.userId,identity.guestHash])).rows[0];
   if(!t)t=await reopenOrCreate(c,{userId:identity.userId,guestHash:identity.guestHash},{welcome:true});
-  result={config:cfg,...await transcript(c,t),guestView:guestViewKey(identity)};
+  result={config:cfg,...await transcript(c,t,{},viewer),guestView:guestViewKey(identity)};
  }else{
   const t=await owned(c,identity,b.threadId||q.id,true);
   if(['upload','file'].includes(action))result=await media(c,t,action,b,q,'customer');
-  else if(action==='thread')result=await transcript(c,t,q);
+  else if(action==='thread')result=await transcript(c,t,q,viewer);
   else if(action==='read'){await readAck(c,t,b.seq);result={ok:true,unread:Number((await c.query(`select count(*) n from ${S}support_messages m join ${S}support_threads t on t.id=m.thread_id where (t.user_id=$1 or (t.user_id is null and t.guest_hash=$2)) and m.sender='staff' and m.seq>t.customer_read_seq`,[identity.userId,identity.guestHash])).rows[0].n)};}
+  else if(action==='send'&&b.messageAction!==undefined){await requireAllowed(c,identity.userId);result=await messageAction(c,t,b,viewer);}
   else if(action==='send'){
    if(!uuid(b.clientId))throw fail(400,'Mesaj açarı düzgün deyil.');
    const topic=b.topic?cfg.topics.find(x=>x.id===b.topic):null;if(b.topic&&!topic)throw fail(400,'Mövzu seçimi düzgün deyil.');
@@ -139,7 +186,7 @@ export async function supportCustomer(pool,identity,action,b={},q={}){
    const extra=await extras(c,t,b,'customer');
    const text=b.handoff===true?'Canlı əməkdaşa qoşulmaq istəyirəm.':topic?topic.label:bodyText(b.body|| (extra.attachment?'Fayl':'')),hash=createHash('sha256').update(JSON.stringify([text,b.topic||'',b.handoff===true,...(extra.reply||extra.attachment?[extra.reply,extra.attachment]:[]),...(orderEvent?[orderEvent]:[])])).digest('hex');
    const old=(await c.query(`select request_hash from ${S}support_messages where thread_id=$1 and client_id=$2 and sender='customer'`,[t.id,b.clientId])).rows[0];
-   if(old){if(old.request_hash!==hash)throw fail(409,'Bu mesaj açarı artıq istifadə olunub.');result={...await transcript(c,t),replayed:true};}
+   if(old){if(old.request_hash!==hash)throw fail(409,'Bu mesaj açarı artıq istifadə olunub.');result={...await transcript(c,t,{},viewer),replayed:true};}
    else{
     if(t.status==='closed')throw fail(409,'Yazışma bağlanıb. Yeni müraciət açın.');
     if(!identity.userId&&!b.topic&&b.handoff!==true){await c.query('select pg_advisory_xact_lock(hashtextextended($1,927001))',[identity.guestHash]);await c.query(`insert into ${S}support_guest_usage(guest_hash) values($1) on conflict do nothing`,[identity.guestHash]);const g=(await c.query(`select first_message,user_id from ${S}support_guest_usage where guest_hash=$1 for update`,[identity.guestHash])).rows[0];if(g.first_message||g.user_id)throw fail(403,'Yazışmaya davam etmək üçün daxil olun və ya qeydiyyatdan keçin');await c.query(`update ${S}support_guest_usage set first_message=$2 where guest_hash=$1`,[identity.guestHash,b.clientId]);}
@@ -161,7 +208,7 @@ export async function supportCustomer(pool,identity,action,b={},q={}){
     if(handoff&&t.mode==='bot'){t.mode='waiting';t.status='waiting';await message(c,t,'system',waiting);}
     else if(t.mode==='waiting')t.status='waiting';
     // Once assigned, neither topic clicks nor free text invoke the bot.
-    await c.query(`update ${S}support_threads set mode=$2,status=$3,used_topics=$4,updated_at=clock_timestamp() where id=$1`,[t.id,t.mode,t.status,t.used_topics]);result=await transcript(c,t);
+    await c.query(`update ${S}support_threads set mode=$2,status=$3,used_topics=$4,updated_at=clock_timestamp() where id=$1`,[t.id,t.mode,t.status,t.used_topics]);result=await transcript(c,t,{},viewer);
    }
    result.acceptedClientId=b.clientId;
   }else throw fail(404,'Əməliyyat tapılmadı.');
@@ -214,8 +261,8 @@ export async function supportAssist(pool,actor,b={},{rateKey=null,ask=askAssista
  let out;try{out=await ask({...ctx,images:chatImage?[chatImage]:[],question,image});}catch(e){throw fail(e.code==='AI_UNAVAILABLE'?503:502,e.code==='AI_UNAVAILABLE'?'AI hazırda əlçatan deyil.':'AI cavabı alınmadı. Yenidən cəhd edin.');}
  return {ok:true,reason:out.reason,reply:out.reply,sent:false};
 }
-export async function supportStaff(pool,actor,action,b={},q={}, {adminTimeline=false}={}){
- await ensurePrivateSupport(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='8s'");const role=await permission(c,actor);let result;
+export async function supportStaff(pool,actor,action,b={},q={}, {adminTimeline=false,teamId=null}={}){
+ await ensurePrivateSupport(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='8s'");const role=await permission(c,actor),viewer={staff:actor,teamId};let result;
  if(action==='events'){result={ok:true};}
  else if(action==='count'){
   result=(await c.query(`select count(*)::int unanswered from ${S}support_threads t
@@ -231,7 +278,7 @@ export async function supportStaff(pool,actor,action,b={},q={}, {adminTimeline=f
   const summary=(await c.query(`select count(distinct ${identity}) filter(where ${unread}>0)::text unread,coalesce(max((select max(seq) from ${S}support_messages m where m.thread_id=t.id and m.sender='customer')),0)::text event_seq from ${S}support_threads t left join ${S}support_staff_reads r on r.thread_id=t.id and r.actor_id=$2 where ${visibility}`,[role.owner,actor])).rows[0];
   result={...summary,actor,owner:role.owner};
   if(action==='summary'&&q.after!==undefined){
-   const events=(await c.query(`select m.id,m.seq::text,m.thread_id,left(m.body,160) body,m.created_at,coalesce(u.name,'Qonaq · '||left(t.id::text,8)) customer from ${S}support_messages m join ${S}support_threads t on t.id=m.thread_id left join ${S}"user" u on u.id=t.user_id where m.sender='customer' and m.seq>$3::bigint and ${visibility} order by m.seq asc limit 101`,[role.owner,actor,seq(q.after)])).rows;
+   const events=(await c.query(`select m.id,m.seq::text,m.thread_id,left(m.body,160) body,m.created_at,coalesce(u.name,'Qonaq · '||left(t.id::text,8)) customer from ${S}support_messages m join ${S}support_threads t on t.id=m.thread_id left join ${S}"user" u on u.id=t.user_id where m.sender='customer' and m.deleted_at is null and m.seq>$3::bigint and ${visibility} order by m.seq asc limit 101`,[role.owner,actor,seq(q.after)])).rows;
    result.events=events.slice(0,100);result.moreEvents=events.length>100;
   }
   if(action==='list'){
@@ -283,16 +330,17 @@ export async function supportStaff(pool,actor,action,b={},q={}, {adminTimeline=f
   if(!uuid(b.threadId||q.id))throw fail(400,'Yazışma seçin.');const t=(await c.query(`select * from ${S}support_threads where id=$1 for update`,[b.threadId||q.id])).rows[0];if(!t||!role.owner&&t.assigned_to&&t.assigned_to!==actor)throw fail(404,'İcazəli yazışma tapılmadı.');
   if(['upload','file'].includes(action)){if(action==='upload'&&(t.status==='closed'||t.assigned_to!==actor))throw fail(409,'Əvvəl yazışmanı üzərinizə götürün.');result=await media(c,t,action,b,q,actor);}
   else if(action==='thread'){const profile=t.user_id?(await c.query(`select coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name) name,case when p.blocked=false then p.avatar_path end avatar_path from ${S}"user" u left join ${S}community_profiles p on p.user_id=u.id where u.id=$1`,[t.user_id])).rows[0]:null;
-   result={...await transcript(c,t,q),...(adminTimeline&&role.owner&&t.user_id?{orderEvents:await adminOrderChatTimeline(c,t.user_id)}:{}),customerId:t.user_id,canViewOrders:!!t.user_id&&(role.owner||role.orders),canViewOrderDetails:role.owner||role.credentials,assistAvailable:aiAvailable(),canReply:t.status!=='closed'&&(!t.assigned_to||t.assigned_to===actor),needsClaim:!t.assigned_to,previousThreads:t.user_id?(await c.query(`select id,created_at from ${S}support_threads where user_id=$1 and id<>$2 and created_at<$3 order by created_at desc limit 20`,[t.user_id,t.id,t.created_at])).rows:[],customerName:profile?.name||'Qonaq · '+t.id.slice(0,8),customerAvatarUrl:profile?.avatar_path?avatarSource({avatar_path:profile.avatar_path}):null};}
+   result={...await transcript(c,t,q,viewer),...(adminTimeline&&role.owner&&t.user_id?{orderEvents:await adminOrderChatTimeline(c,t.user_id)}:{}),customerId:t.user_id,canViewOrders:!!t.user_id&&(role.owner||role.orders),canViewOrderDetails:role.owner||role.credentials,assistAvailable:aiAvailable(),canReply:t.status!=='closed'&&(!t.assigned_to||t.assigned_to===actor),needsClaim:!t.assigned_to,previousThreads:t.user_id?(await c.query(`select id,created_at from ${S}support_threads where user_id=$1 and id<>$2 and created_at<$3 order by created_at desc limit 20`,[t.user_id,t.id,t.created_at])).rows:[],customerName:profile?.name||'Qonaq · '+t.id.slice(0,8),customerAvatarUrl:profile?.avatar_path?avatarSource({avatar_path:profile.avatar_path}):null};}
   else if(action==='orders'){if(!role.owner&&!role.orders)throw fail(403,'Sifariş icazəsi bağlıdır.');if(!t.user_id)throw fail(403,'Qonaq müraciətində sifariş sahibi təsdiqlənməyib. Müştəri öz hesabına daxil olmalıdır.');const page=Number(q.page||1);if(!Number.isSafeInteger(page)||page<1||page>10000)throw fail(400,'Səhifə düzgün deyil.');
    const orders=(await c.query(`select o.id,o.order_code,o.product_id,o.product_title,o.plan_name,o.amount,o.currency,o.status,o.created_at,o.checkout_snapshot,o.quantity,o.payment_confirmed,to_jsonb(o)->>'completed_at' completed_at,to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation from public.payment_orders o join ${S}community_order_owners l on l.order_id=o.id where l.user_id=$1 order by o.created_at desc,o.id desc limit 21 offset $2`,[t.user_id,(page-1)*20])).rows;
    const records=await deliveryRecords(c,orders.slice(0,20).map(x=>x.id));result={readOnly:true,canViewDetails:role.owner||role.credentials,page,more:orders.length>20,orders:orders.slice(0,20).map(o=>({...adminOrderSummary(o,records.filter(r=>r.order_id===o.id)),items:adminOrderSummary(o).items.map((x,i)=>({...x,image:deliveryLines(o)[i]?.image||''})),canViewDetails:role.owner||!!role.credentials&&paid(o),paymentConfirmed:paid(o),paymentLabel:paid(o)?'Ödəniş təsdiqlənib':'Ödəniş təsdiqlənməyib'}))};}
   else if(action==='read'){await readAck(c,t,b.seq,actor);result={ok:true};}
   else if(action==='assist-context'){result=await assistContext(c,t);}
+  else if(action==='send'&&b.messageAction!==undefined){result=await messageAction(c,t,b,viewer);}
   else if(action==='send'){
    if(!uuid(b.clientId))throw fail(400,'Mesaj açarı düzgün deyil.');const extra=await extras(c,t,b,actor),text=bodyText(b.body||(extra.attachment?'Fayl':''));const old=(await c.query(`select actor_id,body,reply_to,attachment_id from ${S}support_messages where thread_id=$1 and client_id=$2 and sender='staff'`,[t.id,b.clientId])).rows[0];
    if(old){if(old.actor_id!==actor||old.body!==text||old.reply_to!==extra.reply||old.attachment_id!==extra.attachment)throw fail(409,'Mesaj açarı artıq istifadə olunub.');}
-   else{if(t.status==='closed'||t.assigned_to!==actor)throw fail(409,'Əvvəl yazışmanı üzərinizə götürün.');await message(c,t,'staff',text,b.clientId,actor,null,extra.reply,extra.attachment);await c.query(`update ${S}support_threads set updated_at=clock_timestamp() where id=$1`,[t.id]);}result=await transcript(c,t);result.acceptedClientId=b.clientId;
+   else{if(t.status==='closed'||t.assigned_to!==actor)throw fail(409,'Əvvəl yazışmanı üzərinizə götürün.');await message(c,t,'staff',text,b.clientId,actor,null,extra.reply,extra.attachment,teamId);await c.query(`update ${S}support_threads set updated_at=clock_timestamp() where id=$1`,[t.id]);}result=await transcript(c,t,{},viewer);result.acceptedClientId=b.clientId;
   }else if(['claim','transfer','close'].includes(action)){
    if(!uuid(b.requestId))throw fail(400,'Əməliyyat açarı tələb olunur.');const old=(await c.query(`select * from ${S}support_actions where id=$1`,[b.requestId])).rows[0];
    if(old){if(old.actor_id!==actor||old.thread_id!==t.id||old.kind!==action||(old.target_id||null)!==(b.targetId||null))throw fail(409,'Əməliyyat açarı artıq istifadə olunub.');}
@@ -301,7 +349,7 @@ export async function supportStaff(pool,actor,action,b={},q={}, {adminTimeline=f
     if(action==='claim'){if(t.assigned_to&&t.assigned_to!==actor)throw fail(409,'Yazışmanı başqa əməkdaş götürüb.');if(t.assigned_to!==actor)await message(c,t,'system','Əməkdaş yazışmaya qoşuldu.');t.assigned_to=actor;t.status='in_progress';t.mode='agent';}
     else{if(!role.owner&&t.assigned_to!==actor)throw fail(403,'Bu yazışmanın icraçısı deyilsiniz.');if(action==='close'){t.status='closed';t.mode='closed';await message(c,t,'system','Yazışma bağlandı. Yeni sualınız varsa yeni müraciət aça bilərsiniz.');}else{if(role.scoped&&!role.owner)throw fail(403,'Söhbəti yalnız sahib ötürə bilər.');await permission(c,b.targetId);t.assigned_to=b.targetId;t.mode='agent';t.status='in_progress';await message(c,t,'system','Yazışma digər əməkdaşa ötürüldü.');}}
     await c.query(`update ${S}support_threads set assigned_to=$2,status=$3,mode=$4,updated_at=clock_timestamp() where id=$1`,[t.id,t.assigned_to,t.status,t.mode]);await c.query(`insert into ${S}support_actions(id,thread_id,actor_id,kind,target_id) values($1,$2,$3,$4,$5)`,[b.requestId,t.id,actor,action,b.targetId||null]);
-   }result=await transcript(c,t);
+   }result=await transcript(c,t,{},viewer);
   }else throw fail(404,'Əməliyyat tapılmadı.');
  }
  if(action==='thread'&&result?.thread?.userId)result.customerPresence=await supportPresence(c,result.thread.userId);

@@ -88,3 +88,27 @@ body.sc-lightbox-open{overflow:hidden}
 .sc-has-image>.sc-caption{padding:5px 3px 0}
 /* v7: WhatsApp-style overlapping double tick in the list. */
 .ps-list-tick{letter-spacing:-.42em!important;margin-right:.45em!important}
+
+/* Shared customer and staff reply strip and message menu. */
+.sc-compose.sc-compose>.sc-quote{grid-column:1/-1;align-self:stretch;justify-self:stretch;width:auto;max-width:none;box-sizing:border-box;margin-inline:0;border-left:4px solid #06cf9c}
+.sc-compose .sc-quote-text strong,.sc-message-quote strong{color:#06cf9c}
+.sc-message-quote.sc-message-quote{border-left:4px solid #06cf9c!important}
+.sc-message-quote span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow:hidden}
+.sc-message-highlight .sc-bubble{animation:sc-highlight 1.6s ease-out}
+@keyframes sc-highlight{0%,30%{outline:2px solid #06cf9c;outline-offset:2px}100%{outline:2px solid transparent;outline-offset:2px}}
+.sc-preview .sc-file-chip{display:flex;align-items:center;gap:4px;min-width:0}
+.sc-preview:has(.sc-file-chip){flex-wrap:wrap}
+.sc-file-chip span{max-width:10ch;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.sc-edited{margin-inline:4px;color:#aab1bb}
+.sc-reactions{display:block;width:max-content;margin-left:auto;border-radius:20px;background:#1d2024;border:1px solid #2b3038;padding:1px 5px}
+.sc-message-menu,.sc-delete-dialog{background:#1d2024;color:#edf0f5;border:1px solid #2b3038;border-radius:12px;padding:6px;box-shadow:0 6px 24px #0006}
+.sc-message-menu{position:fixed;inset:auto;margin:0;min-width:150px;max-width:calc(100vw - 16px)}
+.sc-message-menu button,.sc-delete-dialog button{display:block;width:100%;text-align:left;background:transparent;color:inherit;border:0;border-radius:6px;padding:7px 10px;cursor:pointer}
+.sc-message-menu button:hover,.sc-delete-dialog button:hover{background:#ffffff1a}
+.sc-message-menu button:disabled{opacity:.5;cursor:default}
+.sc-menu-reactions{display:flex}
+.sc-menu-reactions button{text-align:center;font-size:19px}
+.sc-menu-reactions button[aria-pressed=true]{background:#ffd84d25}
+.sc-delete-dialog button{width:auto;display:inline-block}
+.sc-copy-state:not(:empty){opacity:1;visibility:visible}
+.sc-message-actions button.sc-copy-in-menu{display:none!important}
