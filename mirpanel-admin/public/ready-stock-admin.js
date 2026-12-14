@@ -53,7 +53,7 @@ export function mountReadyStock(host,api){
     </section>
     <section class="readyStockCard readyStockStep">
     <h3><b aria-hidden="true">2</b><label for="ready-stock-message">Müştəriyə göndəriləcək mesaj</label><small>bütün paketlər üçün</small></h3>
-    <textarea id="ready-stock-message" name="template" rows="4" maxlength="8000" spellcheck="false"></textarea>
+    <textarea id="ready-stock-message" name="template" rows="4" maxlength="8000" spellcheck="false" data-i18n-skip></textarea>
     <div class="readyStockActions readyStockSplit"><button class="btn" type="button" data-add-guide>🔗 Təlimat keçidi əlavə et</button><button class="btn" type="button" data-save-message>Mesajı saxla</button></div>
     </section>
     <section class="readyStockCard readyStockStep">
@@ -74,6 +74,7 @@ export function mountReadyStock(host,api){
  </div>`;
  translateStock(host.querySelector('.readyStockLeft'));
  const form=host.querySelector('form'),{product,plan,sales,auto,template}=form.elements;
+ if(window.MirpanelTeam){product.dataset.i18nDisplay='';plan.dataset.i18nDisplay='';}
  const q=s=>host.querySelector(s),messageList=q('[data-messages]'),report=q('[data-submit-status]'),list=q('[data-product-list]');
  const submit=form.querySelector('[type=submit]'),saveSales=q('[data-save-sales]'),add=q('[data-add-unit]');
  const deliveryProgress=q('[data-delivery-progress]');
@@ -719,7 +720,8 @@ export function mountReadyStock(host,api){
     }
    }catch{}
    const title=document.createElement('strong'),numbers=document.createElement('span');
-   title.textContent=x.title;numbers.dataset.productReady='';numbers.textContent=x.readyTotal+(x.id==='netflix'?' hazır yer':' hazır hesab')+(x.unmatchedReady?' · '+x.unmatchedReady+' köhnə paketdə — yoxlama tələb olunur':'');
+   title.textContent=x.title;numbers.dataset.productReady='';if(window.MirpanelTeam){title.dataset.i18nDisplay='';numbers.dataset.i18nDisplay='';if(x.titleEn)title.dataset.i18nEn=x.titleEn;}
+   numbers.textContent=x.readyTotal+(x.id==='netflix'?' hazır yer':' hazır hesab')+(x.unmatchedReady?' · '+x.unmatchedReady+' köhnə paketdə — yoxlama tələb olunur':'');
    b.append(image,title,numbers);b.onclick=()=>{if(product.value!==x.id){rememberDraft();product.value=x.id;fillPlans(lastPlan.get(x.id));renderPlan();}};list.append(b);
   }
  }
@@ -846,5 +848,6 @@ export function mountReadyStock(host,api){
   finally{read=null;}
  }
  const timer=setInterval(()=>{if(host.isConnected)void pollRooms();else clearInterval(timer);},5000);
+ if(window.MirpanelTeam)document.addEventListener('mirpanel:team-language',()=>{if(host.isConnected&&!pending&&!busy)void refresh();});
  addAccount();mounts.set(host,refresh);void refresh();
 }

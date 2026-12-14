@@ -172,6 +172,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
   const title=el('header',null,'ps-chat-title'),back=btn(admin?'←':'← Söhbətlər',async()=>returnToQueue());
   back.className='ps-back';back.setAttribute('aria-label','Söhbət siyahısına qayıt');const name=thread.customerName||data.threads?.find(t=>t.id===selected)?.customer||'Şəxsi yazışma';
   const photo=avatar(name,thread.customerAvatarUrl),heading=el('h3',name);
+  if(window.MirpanelTeam&&name!=='Şəxsi yazışma'){const identity=el('span',name);identity.dataset.i18nSkip='';heading.replaceChildren(identity);}
   title.append(back);
   // Customer presence under the name: green "Onlayn" (heartbeat in the last 60 s) or grey "Son görülmə: …".
   if(thread.customerPresence){const p=thread.customerPresence,line=el('small',null,'ps-presence'+(p.online?' is-online':''));line.dataset.teamNoTranslate='';
@@ -183,7 +184,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
    profile.target='_blank';profile.rel='noopener';profile.append(photo,heading);title.append(profile);
   }else title.append(photo,heading);
   // "✨ AI köməkçi": suggestions for the staff member only. Nothing is sent to the customer from here.
-  const aiOn=thread.assistAvailable!==false,ai=el('button',aiOn?'✨ AI köməkçi':'✨ AI hazırda əlçatan deyil','ps-assist-open');ai.type='button';ai.disabled=!aiOn;ai.dataset.teamNoTranslate='';
+  const aiOn=thread.assistAvailable!==false,ai=el('button',aiOn?'✨ AI köməkçi':'✨ AI hazırda əlçatan deyil','ps-assist-open');ai.type='button';ai.disabled=!aiOn;if(!window.MirpanelTeam)ai.dataset.teamNoTranslate='';
   // Row 2 on phones: small buttons in a horizontal strip (desktop: inline, display:contents); ⋯ stays outside so its menu is not clipped.
   const toolRow=el('div',null,'ps-title-tools'),toolStrip=el('div',null,'ps-title-strip');toolRow.append(toolStrip);
   if(aiOn)ai.onclick=()=>assistPanel(selected);toolStrip.append(ai);

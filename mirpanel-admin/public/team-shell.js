@@ -52,57 +52,77 @@
  document.documentElement.dataset.teamRole=team.role;
  const lang=()=>i18n?.lang()||'az',t=k=>i18n?.t(k)||k;
  document.documentElement.lang=lang();
- // EN: the page stays hidden until the first translation sweep (no AZ→EN flash). Safety timeout 2 s.
- if(lang()==='en'){document.documentElement.classList.add('teamI18nPending');const st=document.createElement('style');st.textContent='html.teamI18nPending body{visibility:hidden}';document.head.append(st);setTimeout(()=>document.documentElement.classList.remove('teamI18nPending'),2000);}
+ // Wait for the first translation sweep before showing a non-Azerbaijani shell.
+ if(lang()!=='az'){document.documentElement.classList.add('teamI18nPending');const st=document.createElement('style');st.textContent='html.teamI18nPending body{visibility:hidden}';document.head.append(st);setTimeout(()=>document.documentElement.classList.remove('teamI18nPending'),2000);}
  const roleLabel=()=>t('role.'+team.role);
  const who=()=>team.profile?.displayName||team.login;
  // "Komanda paneli · İşçi" / "Komanda paneli · Satıcı": clearly not the owner panel.
  const decorate=()=>{
   const panel=t('panel.title')+' · '+roleLabel(),name=who()+' · '+roleLabel();
-  for(const node of document.querySelectorAll('.navBtn[data-view="netflixAccounts"]')){
-   const caption=[...node.childNodes].find(n=>n.nodeType===3&&n.nodeValue.trim());
-   const translated=i18n?.registry?.('Netflix hesabları');
-   if(caption&&translated&&caption.nodeValue!==translated)caption.nodeValue=translated;
-  }
   for(const el of document.querySelectorAll('.desktopAdminName,.mobileAdminName'))if(el.textContent!==name)el.textContent=name;
   // Label span only: never the avatar wrap / photo / online dot (writing there replaced the photo).
   const brand=document.querySelector('.sidebarBrand span:not(.brandAvatarWrap):not(.brandAvatar):not(.brandOnline)');
   if(brand&&!brand.closest('.brandAvatarWrap')&&brand.textContent!==panel)brand.textContent=panel;
   if(document.title!==panel+' · MirPanel')document.title=panel+' · MirPanel';
  };
- // EN: translate UI text nodes and attributes through the team dictionary (exact phrases only).
  const ATTRS=['placeholder','title','aria-label'];
- const translateNode=node=>{
-  if(lang()==='az'||!i18n)return;
-  if(node.nodeType===3){const p=node.parentElement;if(!p||p.closest('script,style,textarea,[data-team-no-translate],.sc-bubble p,.ps-log p'))return;const next=i18n.phrase(node.nodeValue,'en');if(next!==node.nodeValue)node.nodeValue=next;return;}
-  if(node.nodeType!==1)return;
-  for(const a of ATTRS){const v=node.getAttribute?.(a);if(v){const next=i18n.phrase(v,'en');if(next!==v)node.setAttribute(a,next);}}
-  if(node.tagName==='INPUT'&&['button','submit'].includes(node.type)&&node.value){const next=i18n.phrase(node.value,'en');if(next!==node.value)node.value=next;}
-  const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT);let n;while((n=walker.nextNode())){if(n.nodeType===3)translateNode(n);else for(const a of ATTRS){const v=n.getAttribute(a);if(v){const next=i18n.phrase(v,'en');if(next!==v)n.setAttribute(a,next);}}}
- };
+ const data='[data-i18n-skip],[data-team-no-translate],.teamChatText,.teamChatName';
+ const excluded='script,style,textarea,'+data;
+ const sources=new WeakMap();
+ function translate(node,property,current,write,display=false){
+  if(!current)return;
+  let fields=sources.get(node);if(!fields)sources.set(node,fields={});
+  const prev=fields[property],original=prev&&prev.output===current?prev.original:node.parentElement?.closest('.teamDialog,.teamChatPanel,.sc-template-sheet')?i18n.source(current):current;
+  const generic=display?i18n.display(original,lang()):i18n.phrase(original,lang());
+  const next=display&&lang()!=='az'?node.parentElement?.dataset.i18nEn||generic:generic;
+  fields[property]={original,output:next};
+  if(next!==current)write(next);
+ }
+ function translateNode(root){
+  if(!i18n||!root)return;
+  for(const n of root.querySelectorAll('.teamChatText,.teamChatName'))if(!n.hasAttribute('data-i18n-skip'))n.setAttribute('data-i18n-skip','');
+  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT);let n;
+  while((n=walker.nextNode())){
+   if(n.nodeType===3){
+    if(!n.parentElement?.closest(excluded))translate(n,'text',n.nodeValue,v=>{n.nodeValue=v;},!!n.parentElement?.closest('[data-i18n-display]'));
+   }else if(!n.closest(data))for(const a of ATTRS)translate(n,a,n.getAttribute(a),v=>n.setAttribute(a,v));
+  }
+ }
  let pending=false;
  const sweep=()=>{pending=false;decorate();addControls();translateNode(document.body);if(document.readyState!=='loading')requestAnimationFrame(()=>document.documentElement.classList.remove('teamI18nPending'));};
  const schedule=()=>{if(!pending){pending=true;requestAnimationFrame(sweep);}};
  // Header: AZ / EN switch (saved on the account, used at the next sign-in) and Tənzimləmələr.
  function addControls(){
-  const host=document.querySelector('.topbar')||document.querySelector('header');if(!host||document.querySelector('.teamControls'))return;
+  const host=document.querySelector('.topbar')||document.querySelector('header');if(!host)return;
+  const existing=host.querySelector('.teamControls');
+  if(existing){
+   for(const button of existing.querySelectorAll('[data-lang]'))button.setAttribute('aria-pressed',String(button.dataset.lang===lang()));
+   existing.querySelector('.teamLangSwitch').setAttribute('aria-label',t('lang.label'));
+   const settings=existing.querySelector('.teamSettingsButton');if(settings.textContent!==t('settings.open'))settings.textContent=t('settings.open');return;
+  }
   const box=document.createElement('div');box.className='teamControls';box.dataset.teamNoTranslate='';
   const sw=document.createElement('div');sw.className='teamLangSwitch';sw.setAttribute('role','group');sw.setAttribute('aria-label',t('lang.label'));
-  for(const code of ['az','en']){const b=document.createElement('button');b.type='button';b.textContent=code.toUpperCase();b.dataset.lang=code;b.setAttribute('aria-pressed',String(lang()===code));b.onclick=()=>setLang(code);sw.append(b);}
+  for(const code of i18n?.languages||['az','en']){const b=document.createElement('button');b.type='button';b.textContent=code.toUpperCase();b.dataset.lang=code;b.setAttribute('aria-pressed',String(lang()===code));b.onclick=()=>setLang(code);sw.append(b);}
   const settings=document.createElement('button');settings.type='button';settings.className='btn teamSettingsButton';settings.textContent=t('settings.open');settings.onclick=()=>window.MirpanelTeamV2?.openSettings();
   box.append(sw,settings);host.append(box);
  }
+ let changingLanguage=false;
  async function setLang(code){
-  if(code===lang())return;i18n?.remember(code);
-  const save=token=>nativeFetch('/api/team/lang',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':token||''},body:JSON.stringify({lang:code})});
+  if(code===lang()||changingLanguage)return;
+  changingLanguage=true;
+  // The unchanged account endpoint accepts AZ and EN; UR/HI are a browser
+  // preference over the persisted EN baseline.
+  const save=token=>nativeFetch('/api/team/lang',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':token||''},body:JSON.stringify({lang:code==='az'?'az':'en'})});
   // Saved on the account first, so the next sign-in opens in the same language.
   let saved=false;
   try{let r=await save(team.csrfToken);if(r.status===403){const me=await nativeFetch('/api/team/me',{credentials:'same-origin',cache:'no-store'}).then(x=>x.json());team.csrfToken=me.csrfToken;r=await save(me.csrfToken);}saved=r.ok;}catch{}
-  if(!saved){const n=document.createElement('div');n.className='teamToast is-error';n.setAttribute('role','alert');n.textContent=code==='en'?'Language was not saved on the account. Try again.':'Dil hesabda saxlanılmadı. Yenidən cəhd edin.';document.body.append(n);setTimeout(()=>n.remove(),5000);i18n?.remember(lang());return;}
-  team.lang=code;location.reload();
+  changingLanguage=false;
+  if(!saved){const n=document.createElement('div');n.className='teamToast is-error';n.setAttribute('role','alert');n.textContent=t('lang.failed');document.body.append(n);setTimeout(()=>n.remove(),5000);return;}
+  team.lang=code;i18n?.remember(code);document.documentElement.lang=code;sweep();
+  document.dispatchEvent(new CustomEvent('mirpanel:team-language',{detail:{lang:code}}));
  }
  // First panel visit: keep the language picked on the sign-in page on the account.
- if(!team.lang&&i18n){const picked=i18n.lang();nativeFetch('/api/team/lang',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':team.csrfToken||''},body:JSON.stringify({lang:picked})}).catch(()=>{});}
+ if(!team.lang&&i18n){const picked=i18n.lang();nativeFetch('/api/team/lang',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':team.csrfToken||''},body:JSON.stringify({lang:picked==='az'?'az':'en'})}).catch(()=>{});}
  else i18n?.remember(lang());
  document.addEventListener('DOMContentLoaded',sweep);new MutationObserver(schedule).observe(document.documentElement,{childList:true,subtree:true,characterData:true});
  document.addEventListener('click',e=>{if(e.target.closest?.('#logoutBtn')){e.preventDefault();e.stopImmediatePropagation();nativeFetch('/api/team/logout',{method:'POST',credentials:'same-origin'}).finally(()=>location.replace('/team/login'));}},true);

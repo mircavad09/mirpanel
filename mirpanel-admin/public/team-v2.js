@@ -6,10 +6,11 @@
  if(window.MirpanelTeamV2)return;
  const team=window.MirpanelTeam||null,i18n=window.MirpanelTeamI18n;
  const lang=()=>team&&i18n?i18n.lang():'az';
+ const statusText=labels=>lang()==='az'?labels?.az||'':labels?.[lang()]||labels?.en||'';
  const AZ={'problem.open':'Problem bildir','problem.title':'Problem bildir','problem.hint':'Sifariş ləğv olunmur və pul qaytarılmır. Müştəriyə bildiriş gedir, status “Məlumat gözlənilir” olur.','problem.reason':'Səbəb','problem.note':'Qeyd','problem.submit':'Bildir','problem.sent':'Müştəriyə bildiriş göndərildi','problem.sending':'Göndərilir…','problem.duplicate':'Bildiriş artıq göndərilib — müştərinin cavabı gözlənilir.','problem.noCustomer':'Status dəyişdi, amma sifariş müştəri hesabına bağlı deyil — bildiriş getmədi.','problem.customerUpdated':'Müştəri məlumatı yenilədi','problem.deliveryLocked':'Müştəri cavab verənə qədər təhvil bağlıdır.','common.cancel':'Ləğv et','common.close':'Bağla','common.error':'Əməliyyat alınmadı.','status.updatedBadge':'Müştəri məlumatı yenilədi','support.templates':'Hazır mesajlar'};
  AZ['settings.nav']='Tənzimləmələr';AZ['brand.staff']='İşçi';AZ['brand.seller']='Satıcı';AZ['brand.admin']='Admin';AZ['settings.email']='E-poçt';AZ['settings.title']=AZ['settings.title']||'Profil tənzimləmələri';
  const EN={'brand.staff':'Staff','brand.seller':'Seller','brand.admin':'Admin','settings.email':'E-mail'};
- const t=k=>{if(team&&i18n){const v=i18n.t(k);if(v!==k)return v;return lang()==='en'?(EN[k]||AZ[k]||k):(AZ[k]||k);}return AZ[k]||k;};
+ const t=k=>{if(team&&i18n){const v=i18n.t(k);if(v!==k)return v;return lang()!=='az'?(EN[k]||i18n.phrase(AZ[k]||k)):(AZ[k]||k);}return AZ[k]||k;};
  const el=(tag,attrs={},...kids)=>{const e=document.createElement(tag);for(const [k,v] of Object.entries(attrs)){if(k==='on')for(const [ev,fn] of Object.entries(v))e.addEventListener(ev,fn);else if(v===true)e.setAttribute(k,'');else if(v!=null&&v!==false)e.setAttribute(k,v);}for(const k of kids.flat())e.append(k?.nodeType?k:String(k??''));return e;};
  let csrfCache=team?.csrfToken||'';
  async function csrf(fresh=false){if(csrfCache&&!fresh)return csrfCache;const r=await fetch(team?'/api/team/me':'/api/session',{credentials:'same-origin',cache:'no-store'});const d=await r.json().catch(()=>({}));csrfCache=d.csrfToken||'';if(team)team.csrfToken=csrfCache;return csrfCache;}
@@ -18,7 +19,7 @@
   const r=await fetch(path,{method,credentials:'same-origin',cache:'no-store',headers,body:raw||(body===undefined?undefined:JSON.stringify(body))});
   // The session cookie may have been re-issued (another tab signed in): refresh the token once.
   if(r.status===403&&method!=='GET'&&!retried)return api(path,{method,body,raw},true);
-  const d=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error(d.error||t('common.error')),{status:r.status});return d;
+  const d=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error((team&&i18n?.error(d.error,r.status,d.code))||d.error||t('common.error')),{status:r.status});return d;
  }
  const toast=(msg,kind='')=>{const n=el('div',{class:'teamToast'+(kind?' is-'+kind:''),role:kind==='error'?'alert':'status'},msg);document.body.append(n);setTimeout(()=>n.remove(),kind==='error'?6000:4000);};
  const dialog=(title,...body)=>{const d=el('dialog',{class:'teamDialog'});d.append(el('h2',{},title),...body);document.body.append(d);d.addEventListener('close',()=>d.remove());d.showModal();return d;};
@@ -76,19 +77,19 @@
   for(const card of cards()){
    const id=card.dataset.paymentOrderId,s=states[id],actions=card.querySelector('.paymentOrderActions');
    let badge=card.querySelector('.teamInfoBadge');
-   if(s){const text=s.statusLabel?.[lang()]||s.statusLabel?.az||'';const label=s.customerUpdated?text+' · '+t('status.updatedBadge'):text+' · '+(s.reasonLabel?.[lang()]||'');
+   if(s){const text=statusText(s.statusLabel);const label=s.customerUpdated?text+' · '+t('status.updatedBadge'):[text,statusText(s.reasonLabel)].filter(Boolean).join(' · ');
     // Under the product info (first column), not as its own grid cell: the product stays left, money + buttons right.
     if(!badge){badge=el('p',{class:'teamInfoBadge','data-team-no-translate':''});}
     const details=card.querySelector('.paymentOrderCardDetails'),product=details&&[...details.children].find(x=>!x.matches('.paymentFieldHelp,.teamInfoBadge,.paymentOrderActions,.paymentOrderMoney'));
     const host=product||details||card;if(badge.parentElement!==host||badge!==host.lastElementChild)host.append(badge);
-    badge.textContent=label;badge.classList.toggle('isUpdated',!!s.customerUpdated);}
+    if(badge.textContent!==label)badge.textContent=label;badge.classList.toggle('isUpdated',!!s.customerUpdated);}
    else badge?.remove();
    const who=actors[id],meta=card.querySelector('.paymentOrderCardMeta')||card;let tag=card.querySelector('.teamOrderActor');
    const label=who?[who.completedBy?t('actor.completed')+': '+who.completedBy:'',who.reportedBy?t('actor.reported')+': '+who.reportedBy:''].filter(Boolean).join(' · '):'';
    if(label){if(!tag){tag=el('span',{class:'teamOrderActor','data-team-no-translate':''});meta.append(tag);}if(tag.textContent!==label)tag.textContent=label;}else tag?.remove();
    // Main status pill shows the info-request state; Təhvil et stays locked until the customer answers.
    const pill=card.querySelector('.paymentOrderCardMeta .statusPill');
-   if(pill){if(s){if(pill.dataset.teamOrig==null)pill.dataset.teamOrig=pill.textContent;const want=s.statusLabel?.[lang()]||s.statusLabel?.az||'';if(pill.textContent!==want)pill.textContent=want;pill.classList.toggle('status-info-waiting',!s.customerUpdated);pill.classList.toggle('status-info-updated',!!s.customerUpdated);}
+   if(pill){if(s){if(pill.dataset.teamOrig==null)pill.dataset.teamOrig=pill.textContent;const want=statusText(s.statusLabel);if(pill.textContent!==want)pill.textContent=want;pill.classList.toggle('status-info-waiting',!s.customerUpdated);pill.classList.toggle('status-info-updated',!!s.customerUpdated);}
     else if(pill.dataset.teamOrig!=null){pill.textContent=pill.dataset.teamOrig;delete pill.dataset.teamOrig;pill.classList.remove('status-info-waiting','status-info-updated');}}
    // "Təhvil et" stays a normal, active button while the customer is asked for details.
    for(const d of card.querySelectorAll('[data-order-delivery]')){if(d.disabled&&d.title===t('problem.deliveryLocked')){d.disabled=false;d.removeAttribute('title');}}
@@ -171,4 +172,8 @@
  setInterval(()=>{if(document.visibilityState==='visible'&&cards().length){loadingIds='';refreshStates();}},30000);
  new MutationObserver(()=>{if(!queued){queued=true;setTimeout(tick,150);}}).observe(document.documentElement,{childList:true,subtree:true});
  window.MirpanelTeamV2={openSettings,refreshStates};
+ if(team)document.addEventListener('mirpanel:team-language',()=>{
+  const caption=document.querySelector('.teamSettingsNav .adminMenuLabel');if(caption)caption.textContent=t('settings.nav');
+  paintCards();void paintBrand(true);
+ });
 })();

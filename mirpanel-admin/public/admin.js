@@ -384,7 +384,7 @@ async function api(path, options = {}) {
   const payload = await response.json();
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("Server məlumatı düzgün deyil. Yenidən cəhd edin.");
   if (!response.ok) {
-    const error = new Error(payload.error || `Server xətası: ${response.status}`);
+    const error = new Error((window.MirpanelTeam&&window.MirpanelTeamI18n?.error(payload.error,response.status,payload.code))||payload.error||`Server xətası: ${response.status}`);
     error.status = response.status;
     error.code = payload.code;
     error.conflicts = payload.conflicts;
@@ -396,7 +396,7 @@ async function api(path, options = {}) {
   return payload;
   } catch (error) {
     if (error.name === "AbortError" || error instanceof TypeError || error instanceof SyntaxError) {
-      throw new Error("Admin xidməti hazırda cavab vermir. Yenidən cəhd edin; daxil etdiyiniz dəyişikliklər qorunub.");
+      throw new Error((window.MirpanelTeam&&window.MirpanelTeamI18n?.error(null,503))||"Admin xidməti hazırda cavab vermir. Yenidən cəhd edin; daxil etdiyiniz dəyişikliklər qorunub.");
     }
     throw error;
   } finally {
