@@ -1,16 +1,15 @@
 // "Komanda çatı" in the admin shell (owner and team members). One room; each reader sees messages in
-// their own chat language (translated on the server). Members pick their language once; then only the owner changes it.
+// their own chat language (translated on the server).
 // Everything goes through /api/team/chat*; the server decides who may read and write.
 (()=>{
  if(window.MirpanelTeamChat)return;
  const team=window.MirpanelTeam||null,i18n=window.MirpanelTeamI18n;
  const AZ={'tchat.nav':'Komanda çatı','tchat.title':'Komanda çatı','tchat.lang':'Mənim dilim','tchat.placeholder':'Komandaya yazın…','tchat.send':'Göndər','tchat.today':'Bu gün','tchat.yesterday':'Dünən','tchat.pick':'Çat dilinizi seçin (sonra yalnız sahib dəyişə bilər)','tchat.failed':'tərcümə alınmadı','tchat.empty':'Hələ mesaj yoxdur. İlk mesajı siz yazın.','tchat.close':'Bağla','tchat.error':'Mesaj göndərilmədi.','tchat.you':'Siz'};
  const t=k=>{const v=team&&i18n?i18n.t(k):null;return v&&v!==k?v:(AZ[k]||k);};
- const LANGS=[['az','Azərbaycanca'],['en','English'],['hi','हिन्दी'],['ur','اردو']];
- const PICK=[['az','Azərbaycan'],['en','English'],['ur','اردو (Urdu)'],['hi','हिन्दी (Hindi)']];
+ const LANGS=[['az','Azərbaycanca'],['hi','हिन्दी'],['ur','اردو']];
  const WIDTH_KEY='mirpanel.teamChat.width',clampW=w=>Math.min(760,Math.max(420,Math.round(w)||560));
  const el=(tag,attrs={},text)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(attrs||{}))if(v!=null)n.setAttribute(k,v);if(text!=null)n.textContent=text;return n;};
- if(!document.querySelector('link[data-team-chat]')){const l=el('link',{rel:'stylesheet',href:'/team-chat.css?v=team-chat-5','data-team-chat':''});document.head.append(l);}
+ if(!document.querySelector('link[data-team-chat]')){const l=el('link',{rel:'stylesheet',href:'/team-chat.css?v=chat-translation-1','data-team-chat':''});document.head.append(l);}
  let csrfCache='';
  async function csrf(fresh=false){if(csrfCache&&!fresh)return csrfCache;const r=await fetch(team?'/api/team/me':'/api/session',{credentials:'same-origin',cache:'no-store'});const d=await r.json().catch(()=>({}));csrfCache=d.csrfToken||'';return csrfCache;}
  async function call(method,path,data){
@@ -23,7 +22,7 @@
  const bakuDay=v=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Baku',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(v));
  const MONTHS='yanvar fevral mart aprel may iyun iyul avqust sentyabr oktyabr noyabr dekabr'.split(' ');
  const dayLabel=d=>{const today=bakuDay(Date.now()),y=bakuDay(Date.now()-864e5);if(d===today)return t('tchat.today');if(d===y)return t('tchat.yesterday');return team&&i18n?i18n.date(d+'T12:00:00+04:00',{day:'numeric',month:'long'}):Number(d.slice(8,10))+' '+MONTHS[Number(d.slice(5,7))-1];};
- let panel=null,list=null,langSelect=null,input=null,sendBtn=null,state=null,timer=null,badgeTimer=null,denied=false,fingerprint='',unreadCount=0,langLocked=!!team;
+ let panel=null,list=null,langSelect=null,input=null,sendBtn=null,state=null,timer=null,badgeTimer=null,denied=false,fingerprint='',unreadCount=0,loadTurn=0;
  const navButton=()=>document.querySelector('.teamChatNav');
  function paintBadge(){const b=navButton();if(!b)return;const badge=b.querySelector('.teamChatBadge');badge.textContent=unreadCount>99?'99+':String(unreadCount);badge.hidden=!unreadCount;b.setAttribute('aria-label',t('tchat.nav')+(unreadCount?' · '+unreadCount:''));}
  function nav(){
@@ -37,10 +36,10 @@
  }
  async function pollUnread(){if(denied||panel||document.visibilityState!=='visible')return;try{unreadCount=(await call('GET','/api/team/chat/unread')).unread||0;paintBadge();}catch(e){if(e.status===401||e.status===403){denied=true;navButton()?.remove();}}}
  function render(d){
-  const fp=JSON.stringify([d.messages.map(m=>[m.id,m.avatar,m.text,m.translationFailed,m.translationPending]),d.lang,d.langChosen,dayLabel(bakuDay(Date.now()))]);if(fp===fingerprint)return;fingerprint=fp;
+  const fp=JSON.stringify([d.messages.map(m=>[m.id,m.avatar,m.text,m.translated,m.translationFailed,m.translationPending]),d.lang,dayLabel(bakuDay(Date.now()))]);if(fp===fingerprint)return;fingerprint=fp;
   const near=list.scrollHeight-list.scrollTop-list.clientHeight<80;
   if(langSelect&&langSelect.value!==d.lang)langSelect.value=d.lang;
-  if(team&&!d.langChosen)pickLang();
+  const expanded=new Set([...list.querySelectorAll('details[open]')].map(item=>item.closest('[data-message-id]').dataset.messageId));
   list.replaceChildren();
   if(!d.messages.length)list.append(el('p',{class:'teamChatEmpty'},t('tchat.empty')));
   let prev=null,prevDay=null;
@@ -52,18 +51,17 @@
    const col=el('div',{class:'teamChatCol'});
    if(!m.own&&!same)col.append(el('div',{class:'teamChatName','data-i18n-skip':''},m.author));
    const bubble=el('div',{class:'teamChatBubble'});
-   bubble.append(el('p',{class:'teamChatText','data-i18n-skip':'',dir:'auto'},m.text),el('time',{class:'teamChatTime',datetime:m.createdAt},stamp(m.createdAt)));
+   bubble.append(el('p',{class:'teamChatText','data-i18n-skip':'',dir:'auto',lang:m.translated?d.lang:null},m.text),el('time',{class:'teamChatTime',datetime:m.createdAt},stamp(m.createdAt)));
+   if(m.translated&&!m.own){
+    const original=el('details',{class:'teamChatOriginal',open:expanded.has(m.id)?'':null});
+    original.append(el('summary',{'data-i18n-skip':''},'🌐 Original'),
+     el('p',{class:'teamChatText',dir:'auto','data-i18n-skip':''},m.original));
+    bubble.append(original);
+   }
    if(m.translationFailed)bubble.append(el('small',{class:'teamChatFailed'},t('tchat.failed')));
    col.append(bubble);row.append(col);list.append(row);
   }
   if(near||!list.dataset.ready){list.scrollTop=list.scrollHeight;list.dataset.ready='1';}
- }
- // First visit of a member: full-screen choice of the chat language, once.
- function pickLang(){
-  if(!panel||document.querySelector('.teamChatPick'))return;
-  const box=el('div',{class:'teamChatPick',role:'dialog','aria-modal':'true','aria-label':t('tchat.pick')});box.append(el('p',{},t('tchat.pick')));
-  for(const [v,n] of PICK){const b=el('button',{type:'button','data-lang':v},n);b.onclick=async()=>{try{await call('POST','/api/team/chat/lang',{lang:v});box.remove();fingerprint='';await load();}catch(e){if(e.status===403)box.remove();state.textContent=e.message;}};box.append(b);}
-  document.body.append(box);
  }
  let last=null;
  let statuses={};
@@ -78,22 +76,29 @@
    if(!existing)item.append(dot);
   }
  }
- async function load(){if(!panel)return;try{
+ async function load(){if(!panel)return;const turn=++loadTurn;try{
   const [d,work]=await Promise.all([call('GET','/api/team/chat'),call('GET','/api/team/work-status').catch(()=>null)]);
-  if(!panel)return;
+  if(!panel||turn!==loadTurn)return;
   const previous=last?.messages?.at(-1)?.id,next=d.messages.at(-1);
   if(previous&&next?.id&&previous!==next.id&&!next.own)window.MirpanelTeamPreferences?.sound?.('chat');
   statuses=work?.statuses??{};last=d;render(d);paintStatuses();state.textContent='';if(document.visibilityState==='visible'){await call('POST','/api/team/chat/read');unreadCount=0;paintBadge();}
- }catch(e){if(panel){state.textContent=e.message;if(e.status===401||e.status===403){sendBtn.disabled=true;input.disabled=true;}}}}
- function close(){document.querySelector('.teamChatPick')?.remove();panel?.remove();panel=null;clearInterval(timer);timer=null;fingerprint='';document.documentElement.classList.remove('teamChatOpen');}
+ }catch(e){if(panel&&turn===loadTurn){state.textContent=e.message;if(e.status===401||e.status===403){sendBtn.disabled=true;input.disabled=true;}}}}
+ function close(){++loadTurn;panel?.remove();panel=null;clearInterval(timer);timer=null;fingerprint='';document.documentElement.classList.remove('teamChatOpen');}
  function open(){
   if(panel){input.focus();return;}
   panel=el('section',{class:'teamChatPanel',role:'dialog','aria-label':t('tchat.title')});
   const head=el('header'),title=el('h2',{},t('tchat.title')),x=el('button',{type:'button',class:'teamChatClose','aria-label':t('tchat.close')},'✕');x.onclick=close;
-  // Only the owner sees "Mənim dilim"; members keep the language they chose.
-  langSelect=null;
-  if(!langLocked){const langLabel=el('label',{class:'teamChatLang'});langSelect=el('select',{'aria-label':t('tchat.lang')});for(const [v,n] of LANGS)langSelect.append(el('option',{value:v},n));langLabel.append(el('span',{},t('tchat.lang')),langSelect);
-   langSelect.onchange=async()=>{try{await call('POST','/api/team/chat/lang',{lang:langSelect.value});fingerprint='';await load();}catch(e){state.textContent=e.message;}};head.append(title,langLabel,x);}else head.append(title,x);
+  const langLabel=el('label',{class:'teamChatLang'});
+  const choice=el('select',{'aria-label':t('tchat.lang')});langSelect=choice;
+  for(const [v,n] of LANGS)choice.append(el('option',{value:v},n));
+  langLabel.append(el('span',{},t('tchat.lang')),choice);
+  choice.onchange=async()=>{
+   choice.disabled=true;
+   try{await call('POST','/api/team/chat/lang',{lang:choice.value});if(choice.isConnected)await load();}
+   catch(e){if(choice.isConnected){choice.value=last?.lang??'az';state.textContent=e.message;}}
+   finally{choice.disabled=false;}
+  };
+  head.append(title,langLabel,x);
   list=el('div',{class:'teamChatList','aria-live':'polite'});state=el('p',{class:'teamChatState',role:'status'});
   const form=el('form',{class:'teamChatForm'});input=el('textarea',{maxlength:'2000',rows:'2',placeholder:t('tchat.placeholder'),'aria-label':t('tchat.placeholder')});sendBtn=el('button',{type:'submit'},t('tchat.send'));form.append(input,sendBtn);
   input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit();}});
@@ -114,6 +119,7 @@
  let queued=false;
  new MutationObserver(()=>{if(!queued){queued=true;setTimeout(()=>{queued=false;nav();},200);}}).observe(document.documentElement,{childList:true,subtree:true});
  nav();void pollUnread();badgeTimer=setInterval(()=>void pollUnread(),20000);document.addEventListener('visibilitychange',()=>void pollUnread());
+ document.addEventListener('mirpanel:team-chat-language',()=>void load());
  if(team)document.addEventListener('mirpanel:team-language',()=>{
   const label=navButton()?.querySelector('.adminMenuLabel');if(label)label.textContent=t('tchat.nav');paintBadge();
   if(!panel)return;

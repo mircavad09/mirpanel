@@ -44,9 +44,9 @@ try{
  const a1=await store.create(owner,{login:'qa.t10.staff',password:'Synthetic-staff-10',role:'staff'});const m1={id:a1.id,login:'qa.t10.staff',role:'staff'};
  const chat=createTeamChat(async()=>pool,{translate:async x=>x});
  await chat.ready();await pool.query(`insert into mirpanel_community.team_chat_prefs(account_id,lang) values($1,'en')`,[a1.id]);
- ok((await chat.messages(m1)).langChosen===false,'5 old prefs row: langChosen=false (picker shows)');
- await chat.setLang(m1,'ur');const second=await chat.setLang(m1,'az').then(()=>0,e=>e.status);
- ok(second===403&&(await chat.messages(m1)).lang==='ur','5 member 2nd POST /api/team/chat/lang -> 403');
+ ok((await chat.getLang(m1)).lang==='az','5 old English preference falls back to Azerbaijani');
+ await chat.setLang(m1,'ur');await chat.setLang(m1,'az');
+ ok((await chat.getLang(m1)).lang==='az','5 member can change their own chat language');
  await chat.setMemberLang(a1.id,'hi');ok((await chat.messages(m1)).lang==='hi','5 owner still changes it');
  // ---- browser checks (2, 3, 4, 5 UI, 6, 7)
  const registry={today:'2026-12-13',endingToday:0,endingTomorrow:0,accounts:['a','b'].map((k,i)=>({id:'00000000-0000-4000-8000-00000000000'+i,email:'qa.'+k+'10@example.test',endsOn:'2027-01-0'+(i+1),rooms:1,sold:0,status:'active',password:'Synthetic-'+k,roomList:[{id:'r'+i,name:'1',pin:'1234',customerId:null,customerName:null}]}))};
@@ -91,9 +91,9 @@ try{
  await page.waitForSelector('[data-brand-avatar] img');
  const av=await page.evaluate(()=>{const u=getComputedStyle(document.querySelector('.brandUser'));return {src:document.querySelector('[data-brand-avatar] img').getAttribute('src'),color:u.color,fs:u.fontSize};});
  ok(av.src==='/api/team/avatar/'+a1.id+'?v=3'&&av.color==='rgb(34, 197, 94)'&&parseFloat(av.fs)>=16,'7 staff sees own photo (key from /api/team/profile), name green and large '+JSON.stringify(av));
- await page.locator('.teamChatNav').click();await page.waitForSelector('.teamChatPick');
- const pick=await page.evaluate(()=>{const b=document.querySelector('.teamChatPick'),r=b.getBoundingClientRect();return {full:r.width===innerWidth&&r.height===innerHeight,labels:[...b.querySelectorAll('button')].map(x=>x.textContent)};});
- ok(pick.full&&pick.labels.join('|')==='Azərbaycan|English|اردو (Urdu)|हिन्दी (Hindi)','5 picker full screen with 4 buttons '+pick.labels.join('|'));
+ await page.locator('.teamChatNav').click();await page.waitForSelector('.teamChatLang select');
+ const languages=await page.locator('.teamChatLang option').evaluateAll(options=>options.map(x=>x.value));
+ ok(languages.join()==='az,hi,ur','5 picker offers three chat languages');
  await page.close();
  // ---- 8, 9, 10: customer header / staff end button (source checks)
  const cust=src('community/public/private-support-customer.js'),staff=src('community/public/private-support-staff.js');
