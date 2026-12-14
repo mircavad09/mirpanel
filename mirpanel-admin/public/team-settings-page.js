@@ -6,20 +6,40 @@ const button=(text,run,primary=false)=>{const n=node('button',text,{class:'btn'+
 const field=(label,input)=>{const l=node('label',label);l.append(input);return l;};
 const input=(type,attributes={})=>node('input',null,{type,...attributes});
 const select=choices=>{const n=node('select');for(const [value,label] of choices)n.append(new Option(label,value));return n;};
-const tabs=[['profile','👤'],['email','📧'],['sounds','🔔'],['status','🟢'],['language','🌐'],['security','🔒']];
+const tabs=[['profile','👤'],['alerts','🔔'],['security','🔒']];
+const storageKey='mirpanel.team.settings-tab';
+const copy={
+ alerts:['Bildirişlər','Alerts'],emailCard:['E-poçt','Email'],test:['Sınaq göndər','Send test'],
+ statusLanguage:['Vəziyyət və dil','Status & language'],languageLabel:['Dil','Language'],
+ verifiedBadge:['✓ təsdiqlənib','✓ verified'],stockAlert:['📦 Stok bitib','📦 Out of stock'],
+ chatAlert:['Yeni çat mesajı','New chat message'],devices:['Cihazlar','Devices']
+};
+const title=key=>copy[key]?.[labels().lang()==='az'?0:1]??t(key);
+function section(heading,...children){
+ const box=node('section',null,{class:'teamSettingsCard'});
+ if(heading)box.append(node('h4',heading));
+ box.append(...children);
+ return box;
+}
+function savedTab(){
+ try{return localStorage.getItem(storageKey);}catch{return null;}
+}
 let page,dispose;
-export function openTeamSettings({api,profile,tab='profile',toast,token,onClose}){
+export function openTeamSettings({api,profile,tab,toast,token,onClose}){
  if(!team())return;
+ tab=token||tab==='email'?'alerts':tab??savedTab();
  if(!tabs.some(([k])=>k===tab))tab='profile';
  dispose?.();
- if(!document.getElementById('team-settings-page-style'))document.head.append(node('link',null,{id:'team-settings-page-style',rel:'stylesheet',href:'/team-settings-page.css?v=1'}));
+ if(!document.getElementById('team-settings-page-style'))document.head.append(node('link',null,{id:'team-settings-page-style',rel:'stylesheet',href:'/team-settings-page.css?v=compact-settings-1'}));
  const shell=document.querySelector('.main')??document.querySelector('main')??document.body;
  page=node('section',null,{class:'teamSettingsPage','data-team-no-translate':''});
  const activePage=page;
- const nav=node('nav',null,{'aria-label':t('title')}),body=node('div'),header=node('h2',t('title')),content=node('section'),status=node('p',null,{role:'status'});
- const close=button(t('close'),()=>onClose?onClose():dispose?.());
- page.append(nav,body);body.append(header,close,content,status);shell.append(page);document.documentElement.classList.add('teamSettingsOpen');
- let current=tab,local=null,turn=0;
+ const nav=node('nav',null,{'aria-label':t('title')}),header=node('header',null,{class:'teamSettingsHeader'}),
+  heading=node('h2','⚙ '+t('title')),content=node('div',null,{class:'teamSettingsContent'}),status=node('p',null,{role:'status'});
+ const close=button('✕',()=>onClose?onClose():dispose?.());
+ header.append(heading,close);page.append(header,nav,content,status);
+ shell.append(page);document.documentElement.classList.add('teamSettingsOpen');
+ let current=tab,local=null;
  const codeText=e=>t(e.code||'TEAM_SETTINGS_UNAVAILABLE');
  const send=(path,data)=>api('/api/team/settings'+path,{method:'POST',body:data});
  const refresh=async()=>{
@@ -32,56 +52,82 @@ export function openTeamSettings({api,profile,tab='profile',toast,token,onClose}
   catch(e){status.textContent=codeText(e);}
  }
  const patch=async(data)=>{const result=await send('',data);local={...local,...result};window.MirpanelTeamPreferences?.apply(result);};
- function toggle(key,label){
-  const box=input('checkbox',{role:'switch'});box.checked=!!local[key];
+ function toggle(key,label,control){
+  const box=input('checkbox',{role:'switch','aria-label':label});box.checked=!!local[key];
   box.onchange=()=>void perform(async()=>{box.disabled=true;try{await patch({[key]:box.checked});}catch(e){box.checked=!!local[key];throw e;}finally{box.disabled=false;}});
-  return field(t(label),box);
+  const row=node('div',null,{class:'teamSettingsRow'});
+  const switchLabel=node('label',label,{class:'teamSettingsToggle'});
+  switchLabel.append(box);
+  row.append(switchLabel);
+  if(control)row.append(control);
+  return row;
  }
  function labelledSelect(key,label,values){
   const n=select(values);n.value=local[key]??(key==='second_currency'?'none':'online');
   n.onchange=()=>void perform(async()=>{n.disabled=true;try{await patch({[key]:n.value});}catch(e){n.value=local[key]??'none';throw e;}finally{n.disabled=false;}});
-  return field(t(label),n);
+  const row=field(title(label),n);row.className='teamSettingsRow';return row;
  }
  async function draw(){
   if(!activePage.isConnected)return;
-  const revision=++turn;
-  header.textContent=t('title');close.textContent=t('close');
+  heading.textContent='⚙ '+t('title');close.setAttribute('aria-label',t('close'));
+  nav.setAttribute('aria-label',t('title'));
   nav.replaceChildren(...tabs.map(([k,icon])=>{
-   const b=button(icon+' '+t(k),()=>{current=k;status.textContent='';void draw();});b.setAttribute('aria-current',String(k===current));return b;
+   const b=button(icon+' '+title(k),()=>{
+    current=k;status.textContent='';
+    try{localStorage.setItem(storageKey,k);}catch{}
+    void draw();
+    nav.querySelector('[aria-current=true]')?.focus({preventScroll:true});
+   });
+   b.setAttribute('aria-current',String(k===current));return b;
   }));
-  content.replaceChildren(node('h3',t(current)));
+  content.replaceChildren();
   if(!local)return;
   if(current==='profile'){
-   const p=node('div');content.append(p);
-   const role=team().role==='seller'?labels().t('role.seller'):labels().t('role.staff');
+   const p=section();
+   const role=labels().t(team().role==='seller'?'role.seller':'role.staff');
    const values=team().role==='seller'?[role,...(local.products??[]).map(x=>labels().display(x))].join(' · '):role;
-   const roleInput=input('text',{readonly:'',value:values});content.append(field(t('role'),roleInput));await profile(p);
-  }else if(current==='email'){
+   const work=node('div',null,{class:'teamSettingsWork',role:'group','aria-label':t('status')});
+   for(const [key,icon] of [['online','●'],['busy','◐'],['offline','○']]){
+    const option=button(icon+' '+t(key),()=>void perform(async()=>{
+     for(const item of work.children)item.disabled=true;
+     try{await patch({status:key});}
+     finally{for(const item of work.children){item.disabled=false;item.setAttribute('aria-pressed',String(item.dataset.value===(local.status??'online')));}}
+    }));
+    option.dataset.value=key;option.setAttribute('aria-pressed',String(key===(local.status??'online')));work.append(option);
+   }
+   const lang=select([['az','AZ'],['en','EN']]);lang.value=labels().lang();lang.setAttribute('aria-label',title('languageLabel'));
+   lang.onchange=()=>document.querySelector('.teamLangSwitch [data-lang="'+lang.value+'"]')?.click();
+   const language=field(title('languageLabel'),lang);language.className='teamSettingsRow';
+   content.append(p,section(title('statusLanguage'),work,language,labelledSelect('second_currency','currency',[['none',t('none')],['INR','INR'],['PKR','PKR']])));
+   await profile(p,undefined,values);
+  }else if(current==='alerts'){
    const mail=input('email',{autocomplete:'email',maxlength:200});mail.value=local.email??'';
    const form=node('form');const save=button(t('verify'),()=>{},true);save.type='submit';
-   form.append(field(t('gmail'),mail),save);form.onsubmit=e=>{e.preventDefault();void perform(async()=>{save.disabled=true;try{await send('/send-verification',{email:mail.value});await refresh();await draw();}finally{save.disabled=false;}},'verificationSent');};
-   const test=button(t('testEmail'),()=>void perform(async()=>{test.disabled=true;try{await send('/test-email',{});}finally{test.disabled=false;}},'testSent'));
+   const gmail=node('label'),caption=node('span',t('gmail'));
+   if(local.email_verified_at){caption.append(' ',node('span',title('verifiedBadge'),{class:'teamSettingsVerified'}));}
+   gmail.append(caption,mail);
+   form.onsubmit=e=>{e.preventDefault();void perform(async()=>{save.disabled=true;try{await send('/send-verification',{email:mail.value});await refresh();await draw();}finally{save.disabled=false;}},'verificationSent');};
+   const test=button(title('test'),()=>void perform(async()=>{test.disabled=true;try{await send('/test-email',{});}finally{test.disabled=false;}},'testSent'));
    test.disabled=!local.email_verified_at;
-   const threshold=input('number',{min:1,max:100});threshold.value=local.stock_threshold;
+   const actions=node('div',null,{class:'teamSettingsSplit'});actions.append(save,test);form.append(gmail,actions);
+   const threshold=input('number',{min:1,max:100,'aria-label':t('threshold'),title:t('threshold'),class:'teamSettingsThreshold'});threshold.value=local.stock_threshold;
    threshold.onchange=()=>void perform(()=>patch({stock_threshold:Number(threshold.value)}));
-   content.append(form,node('p',t(local.email_verified_at?'verified':'unverified')),test,toggle('notify_order','newOrder'),toggle('notify_stock','stock'),
-    field(t('threshold'),threshold),toggle('notify_expiry','expiry'),toggle('notify_daily','daily'));
-  }else if(current==='sounds')content.append(toggle('sound_order','orderSound'),toggle('sound_chat','chatSound'));
-  else if(current==='status')content.append(labelledSelect('status','status',['online','busy','offline'].map(k=>[k,t(k)])));
-  else if(current==='language'){
-   const lang=select([['az','AZ'],['en','EN']]);lang.value=labels().lang();
-   lang.onchange=()=>document.querySelector('.teamLangSwitch [data-lang="'+lang.value+'"]')?.click();
-   content.append(field(t('language'),lang),labelledSelect('second_currency','currency',[['none',t('none')],['INR','INR'],['PKR','PKR']]));
+   const rows=[['notify_order',t('newOrder')],['notify_stock',title('stockAlert'),Object.hasOwn(local,'stock_threshold')?threshold:null],
+    ['notify_expiry',t('expiry')],['notify_daily',t('daily')]];
+   const sounds=[['sound_order',t('orderSound')]];
+   if(team().role==='staff')sounds.push(['sound_chat',title('chatAlert')]);
+   const allowed=entries=>entries.filter(([key])=>Object.hasOwn(local,key)).map(args=>toggle(...args));
+   content.append(section(title('emailCard'),form,...allowed(rows)));
+   const soundRows=allowed(sounds);if(soundRows.length)content.append(section(t('sounds'),...soundRows));
   }else{
    const form=node('form'),old=input('password',{autocomplete:'current-password',required:''}),next=input('password',{autocomplete:'new-password',required:'',minlength:10,maxlength:200});
    const save=button(t('changePassword'),()=>{},true);save.type='submit';
    async function change(path,payload){const r=await send(path,payload);team().csrfToken=r.csrfToken;document.dispatchEvent(new Event('mirpanel:team-session-renewed'));}
    form.append(field(t('currentPassword'),old),field(t('newPassword'),next),save);
    form.onsubmit=e=>{e.preventDefault();void perform(async()=>{save.disabled=true;try{await change('/password',{currentPassword:old.value,newPassword:next.value});form.reset();}finally{save.disabled=false;}});};
-   const others=button(t('signout'),()=>void perform(async()=>{others.disabled=true;try{await change('/signout-others',{});}finally{others.disabled=false;}}));
-   content.append(form,others);
+   const others=button('🚪 '+t('signout'),()=>void perform(async()=>{others.disabled=true;try{await change('/signout-others',{});}finally{others.disabled=false;}}));
+   content.append(section(t('changePassword'),form),section(title('devices'),others));
   }
-  if(revision!==turn)return;
  }
  const change=()=>void draw();
  const leave=e=>{if(e.target.closest('.navBtn:not(.teamSettingsNav)'))dispose?.();};
@@ -90,7 +136,7 @@ export function openTeamSettings({api,profile,tab='profile',toast,token,onClose}
  void draw();
  void (async()=>{
   try{await refresh();await draw();
-   if(current==='email'&&token&&activePage.isConnected){
+   if(token&&activePage.isConnected){
     delete window.MirpanelTeamVerificationToken;
     await perform(async()=>{await send('/verify',{token});await refresh();await draw();},'verified');
    }

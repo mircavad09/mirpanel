@@ -1,14 +1,103 @@
-.teamSettingsPage{display:grid;grid-template-columns:minmax(160px,220px) minmax(0,1fr);gap:14px;margin:16px;color:#eee}
-.teamSettingsPage>nav,.teamSettingsPage>div{background:#141619;border:1px solid #262a30;border-radius:14px;padding:14px;min-width:0}
-.teamSettingsPage>nav{display:grid;align-content:start;gap:7px}
-.teamSettingsPage>nav button{text-align:start;white-space:normal}
-.teamSettingsPage>nav [aria-current=true]{color:#ffd84d;border-color:#ffd84d}
-.teamSettingsPage h2{margin:0 0 10px}
-.teamSettingsPage section,.teamSettingsPage form{display:grid;gap:10px;max-width:620px}
-.teamSettingsPage label{display:grid;gap:5px}
-.teamSettingsPage input:not([type=checkbox]),.teamSettingsPage select{min-width:0;width:100%;box-sizing:border-box}
-.teamSettingsPage input[type=checkbox]{accent-color:#ffd84d}
-.teamSettingsPage button{width:fit-content;max-width:100%}
-.teamSettingsPage [role=status]{color:#4ade80}
-.teamSettingsOpen .main > .workspace{display:none!important}
-@media(max-width:700px){.teamSettingsPage{grid-template-columns:minmax(0,1fr);margin:10px}.teamSettingsPage>nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.teamSettingsPage {
+  box-sizing: border-box;
+  display: grid;
+  gap: 10px;
+  width: min(100% - 20px, 560px);
+  min-width: 0;
+  margin: 12px auto;
+  color: #eee;
+}
+.teamSettingsPage .teamSettingsHeader { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.teamSettingsPage h2 { margin:0; font-size:16px; font-weight:700; }
+.teamSettingsPage .teamSettingsHeader button { width:32px; height:32px; padding:0; }
+.teamSettingsPage nav {
+  display:flex;
+  gap:4px;
+  border:1px solid #2a2f37;
+  border-radius:12px;
+  padding:4px;
+  background:#15181d;
+}
+.teamSettingsPage .btn {
+  min-width:0;
+  min-height:0;
+  max-width:100%;
+  white-space:normal;
+  background:#1b1f25;
+  border:1px solid #2b313a;
+  border-radius:9px;
+  padding:9px;
+  font-weight:700;
+}
+.teamSettingsPage nav .btn { flex:1; padding:7px 2px; font-size:12.5px; color:#9aa0a6; background:transparent; border-color:transparent; }
+.teamSettingsPage nav [aria-current=true],.teamSettingsPage .btn.primary { background:#f5c400; border-color:#f5c400; color:#000; }
+.teamSettingsPage .btn.primary { width:100%; padding:11px; }
+.teamSettingsPage :is(.teamSettingsContent,form) { display:grid; gap:10px; min-width:0; margin:0; }
+.teamSettingsPage .teamSettingsCard { display:grid; gap:8px; min-width:0; border:1px solid #2a2f37; border-radius:12px; padding:12px; background:#15181d; }
+.teamSettingsPage h4 { margin:0; font-size:12px; text-transform:uppercase; color:#9aa0a6; }
+.teamSettingsPage label { display:grid; gap:4px; min-width:0; color:#9aa0a6; font-size:11px; }
+.teamSettingsPage :where(input:not([type=checkbox]):not([type=file]),select) {
+  width:100%;
+  min-width:0;
+  box-sizing:border-box;
+  border:1px solid #2f353e;
+  border-radius:8px;
+  padding:9px;
+  background:#0f1216;
+  color:#eee;
+  font-size:13px;
+}
+.teamSettingsPage .teamSettingsProfileHeader { display:flex; align-items:center; gap:10px; min-width:0; overflow-wrap:anywhere; }
+.teamSettingsPage .teamSettingsProfileHeader strong { font-size:15px; }
+.teamSettingsPage .teamAvatarLarge { box-sizing:border-box; flex:0 0 54px; width:54px; height:54px; border:2px solid #f5c400; border-radius:50%; overflow:hidden; }
+.teamSettingsPage .teamSettingsRole { color:#9aa0a6; font-size:12px; }
+.teamSettingsPage .teamSettingsPhotoLink {
+  padding:2px 0;
+  border:0;
+  background:transparent;
+  color:#4ea1ff;
+  font-size:12px;
+  cursor:pointer;
+}
+.teamSettingsPage small { font-size:11px; color:#9aa0a6; }
+.teamSettingsPage .teamSettingsSplit,.teamSettingsPage .teamSettingsWork { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; min-width:0; }
+.teamSettingsPage .teamSettingsWork { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.teamSettingsPage .teamSettingsWork button { padding:7px 2px; font-size:12px; }
+.teamSettingsPage .teamSettingsWork [aria-pressed=true] { border-color:#3ddc84; color:#3ddc84; }
+.teamSettingsPage .teamSettingsRow { position:relative; display:flex; align-items:center; justify-content:space-between; gap:6px; min-width:0; min-height:32px; font-size:13px; color:#eee; }
+.teamSettingsPage .teamSettingsRow+.teamSettingsRow { border-top:1px solid #22272e; padding-top:5px; }
+.teamSettingsPage .teamSettingsRow select { width:auto; max-width:50%; padding:4px 7px; }
+.teamSettingsPage .teamSettingsToggle { display:flex; align-items:center; justify-content:space-between; gap:8px; flex:1; min-height:29px; color:inherit; font-size:inherit; cursor:pointer; }
+.teamSettingsPage .teamSettingsRow:has(.teamSettingsThreshold) .teamSettingsToggle { gap:64px; }
+.teamSettingsPage .teamSettingsRow .teamSettingsThreshold { position:absolute; inset-inline-end:45px; width:52px; padding:4px 5px; }
+.teamSettingsPage input[type=checkbox] {
+  box-sizing:border-box;
+  position:relative;
+  appearance:none;
+  flex:0 0 38px;
+  width:38px;
+  height:22px;
+  margin:0;
+  border:0;
+  border-radius:999px;
+  background:#3a414c;
+  cursor:pointer;
+}
+.teamSettingsPage input[type=checkbox]::before {
+  position:absolute;
+  inset-block-start:3px;
+  inset-inline-start:3px;
+  width:16px;
+  height:16px;
+  border-radius:50%;
+  background:#9aa0a6;
+  content:'';
+}
+.teamSettingsPage input[type=checkbox]:checked { background:#f5c400; }
+.teamSettingsPage input[type=checkbox]:checked::before { inset-inline-start:19px; background:#000; }
+.teamSettingsPage input[type=checkbox]:disabled { opacity:.65; cursor:wait; }
+.teamSettingsPage :focus-visible { outline:2px solid #4ea1ff; outline-offset:2px; }
+.teamSettingsPage .teamSettingsVerified { color:#3ddc84; font-size:11.5px; }
+.teamSettingsPage [role=status] { margin:0; color:#4ade80; }
+.teamSettingsPage :is([role=status],.formError):empty { display:none; }
+.teamSettingsOpen .main > .workspace { display:none!important; }

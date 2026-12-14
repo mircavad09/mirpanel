@@ -59,7 +59,7 @@ try{
    }
    await page.evaluate(()=>window.openFixture());
    await page.getByText('Your Gmail',{exact:true}).waitFor();
-   assert.equal(await page.locator('.teamSettingsPage nav button').count(),6);
+   assert.equal(await page.locator('.teamSettingsPage nav button').count(),3);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
    await page.screenshot({path:out+'/'+role+'-settings-'+width+'.png',fullPage:true});
    await page.close();
