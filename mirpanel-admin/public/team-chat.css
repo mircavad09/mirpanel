@@ -7,6 +7,10 @@
 .teamChatPanel h2{flex:1;margin:0;font-size:17px}
 .teamChatLang{display:flex;align-items:center;gap:6px;font-size:11px;color:#aeb2b8}
 .teamChatLang select{min-height:36px;border:1px solid #414247;border-radius:9px;background:#1d1f22;color:#eee;padding:4px 8px;font:13px system-ui}
+.teamChatOriginal{margin-top:4px;color:#b3b8bf;font-size:11px}
+.teamChatOriginal summary{width:fit-content;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.teamChatOriginal .teamChatText{margin-top:5px;font-size:12px}
+.teamChatText[lang=ur]{font-family:"Noto Nastaliq Urdu","Urdu Typesetting",system-ui,sans-serif}
 .teamChatClose{width:40px;height:40px;border:1px solid #414247;border-radius:10px;background:#1d1f22;color:#eee;font-size:16px;cursor:pointer}
 .teamChatList{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:12px;display:flex;flex-direction:column;gap:8px}
 .teamChatEmpty{color:#9ea2a8;text-align:center;margin:auto}

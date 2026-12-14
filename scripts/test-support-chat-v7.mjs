@@ -21,26 +21,28 @@ try{
  const sellerAcc=await store.create(owner,{login:'qa.chat.seller',password:'Synthetic-seller-7',role:'seller',products:['ordinary']});
  const staff={id:staffAcc.id,login:'qa.chat.staff',role:'staff'},seller={id:sellerAcc.id,login:'qa.chat.seller',role:'seller'};
  // (1) translation cache: one API call per (message, language).
- let calls=0;const chat=createTeamChat(async()=>pool,{translate:async(text,lang)=>{calls++;return '['+lang+'] '+text;}});
- await chat.setLang(owner,'en');
+ const hindi='नमस्ते, ऑर्डर 8001 तैयार है',urdu='سلام، آرڈر 8001 تیار ہے';
+ let calls=0;const chat=createTeamChat(async()=>pool,{translate:async(_text,lang)=>{calls++;return lang==='hi'?hindi:urdu;}});
+ await chat.setLang(owner,'hi');
  const sent=await chat.send(staff,{text:'Salam, sifariş 8001 hazırdır'});ok(sent.lang==='az','sender language az');
  let view=await chat.messages(owner);let m=view.messages.find(x=>x.id===sent.id);
- ok(m.translated&&m.text==='[en] Salam, sifariş 8001 hazırdır'&&m.original==='Salam, sifariş 8001 hazırdır','owner reads English + original kept');
+ ok(m.translated&&m.text===hindi&&m.original==='Salam, sifariş 8001 hazırdır','owner reads Hindi + original kept');
  ok(calls===1,'one translation call');
- view=await chat.messages(owner);ok(calls===1&&view.messages.find(x=>x.id===sent.id).text.startsWith('[en]'),'second read from cache');
- ok((await pool.query('select count(*)::int n from mirpanel_community.team_chat_translations where message_id=$1 and lang=$2',[sent.id,'en'])).rows[0].n===1,'cache row stored');
+ view=await chat.messages(owner);ok(calls===1&&view.messages.find(x=>x.id===sent.id).text===hindi,'second read from cache');
+ ok((await pool.query('select count(*)::int n from mirpanel_community.team_chat_translations_v2 where message_id=$1 and lang=$2',[sent.id,'hi'])).rows[0].n===1,'cache row stored');
  ok(!(await chat.messages(staff)).messages.find(x=>x.id===sent.id).translated&&calls===1,'author language: no translation');
- await chat.setLang(seller,'ur');ok((await chat.messages(seller)).messages.find(x=>x.id===sent.id).text.startsWith('[ur]')&&calls===2,'other language: new cached pair');
+ await chat.setLang(seller,'ur');ok((await chat.messages(seller)).messages.find(x=>x.id===sent.id).text===urdu&&calls===2,'other language: new cached pair');
  ok((await chat.unread(owner)).unread===1,'unread counter');await chat.read(owner);ok((await chat.unread(owner)).unread===0,'read resets counter');
  await rejects(chat.setLang(owner,'de'),400,'unknown language');
  // (2) no key -> original + translationFailed, chat keeps working (real translate path, key unset).
- const plain=createTeamChat(async()=>pool);await plain.setLang(owner,'hi');
+ const plain=createTeamChat(async()=>pool);await plain.setLang(owner,'az');
  const v2view=await plain.messages(owner);m=v2view.messages.find(x=>x.id===sent.id);
  ok(m.text===m.original&&m.translationFailed===true&&!m.translated,'no key: original + tərcümə alınmadı');
  ok((await plain.send(owner,{text:'Sahib yazır'})).ok,'no key: sending still works');
  // API error (mocked HTTP 500) -> original.
  process.env.ANTHROPIC_API_KEY='synthetic-test-key';let seen=null;setAnthropicFetch(async(url,o)=>{seen={url,o:{...o,body:JSON.parse(o.body)}};return new Response('{"error":{}}',{status:500});});
- const plain2=createTeamChat(async()=>pool);m=(await plain2.messages(owner)).messages.find(x=>x.id===sent.id);
+ const newMessage=await plain.send(staff,{text:'Synthetic provider failure'});
+ const plain2=createTeamChat(async()=>pool);m=(await plain2.messages(owner)).messages.find(x=>x.id===newMessage.id);
  ok(m.translationFailed&&m.text===m.original,'API error: original shown');
  ok(seen.url===ANTHROPIC_URL&&seen.o.body.model==='claude-haiku-5-5'&&seen.o.headers['x-api-key']==='synthetic-test-key'&&seen.o.headers['anthropic-version'],'haiku request shape');
  // (3) deactivated member cannot write; rate limit 20/min.

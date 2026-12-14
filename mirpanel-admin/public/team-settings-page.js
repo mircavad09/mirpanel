@@ -24,6 +24,27 @@ function section(heading,...children){
 function savedTab(){
  try{return localStorage.getItem(storageKey);}catch{return null;}
 }
+export function chatLanguageField(api,onError){
+ const path='/api/team/chat/lang';
+ const control=select([['az','Azərbaycanca'],['hi','हिन्दी'],['ur','اردو']]);
+ const caption=labels()?.lang()==='en'?'Chat language':'Çat dili';
+ control.setAttribute('aria-label',caption);
+ const row=field(caption,control);row.className='teamSettingsRow';
+ control.disabled=true;
+ let current='az';
+ void api(path).then(({lang})=>{
+  current=lang;control.value=lang;control.disabled=false;
+ }).catch(onError);
+ control.onchange=async()=>{
+  control.disabled=true;
+  try{
+   const {lang}=await api(path,{method:'POST',body:{lang:control.value}});
+   current=lang;document.dispatchEvent(new Event('mirpanel:team-chat-language'));
+  }catch(e){control.value=current;onError(e);}
+  finally{control.disabled=false;}
+ };
+ return row;
+}
 let page,dispose;
 export function openTeamSettings({api,profile,tab,toast,token,onClose}){
  if(!team())return;
@@ -98,7 +119,8 @@ export function openTeamSettings({api,profile,tab,toast,token,onClose}){
    const lang=select([['az','AZ'],['en','EN']]);lang.value=labels().lang();lang.setAttribute('aria-label',title('languageLabel'));
    lang.onchange=()=>document.querySelector('.teamLangSwitch [data-lang="'+lang.value+'"]')?.click();
    const language=field(title('languageLabel'),lang);language.className='teamSettingsRow';
-   content.append(p,section(title('statusLanguage'),work,language,labelledSelect('second_currency','currency',[['none',t('none')],['INR','INR'],['PKR','PKR']])));
+   const chatLanguage=chatLanguageField(api,e=>{status.textContent=codeText(e);});
+   content.append(p,section(title('statusLanguage'),work,language,chatLanguage,labelledSelect('second_currency','currency',[['none',t('none')],['INR','INR'],['PKR','PKR']])));
    await profile(p,undefined,values);
   }else if(current==='alerts'){
    const mail=input('email',{autocomplete:'email',maxlength:200});mail.value=local.email??'';

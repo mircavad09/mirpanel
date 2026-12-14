@@ -12,6 +12,7 @@ try{
   const page=await browser.newPage({viewport:{width:375,height:812}});
   page.setDefaultTimeout(3500);
   let lang=locale;
+  let chatLang='az';
   const profile={firstName:'Test',lastName:'Account',displayName:'Test Account',initials:'TA',hasAvatar:false};
   const settings={status:'online',second_currency:null,email,email_verified_at:'2026-12-15T00:00:00Z',
    products:['Netflix','Prime'],notify_order:false,notify_stock:false,notify_expiry:false,notify_daily:false,
@@ -31,10 +32,12 @@ try{
     const body=request.postDataJSON();posts.push([url.pathname,body]);
     if(url.pathname==='/api/team/settings')Object.assign(settings,body);
     if(url.pathname==='/api/team/lang')lang=body.lang;
+    if(url.pathname==='/api/team/chat/lang')chatLang=body.lang;
     if(url.pathname==='/api/team/profile')Object.assign(profile,body,{displayName:body.firstName+' '+body.lastName});
     if(url.pathname==='/api/team/settings/password'||url.pathname==='/api/team/settings/signout-others')result={csrfToken:'renewed'};
    }
    if(url.pathname==='/api/team/settings')result=settings;
+   if(url.pathname==='/api/team/chat/lang')result={lang:chatLang};
    if(url.pathname==='/api/team/profile')result=profile;
    return route.fulfill({json:result});
   });
@@ -78,8 +81,9 @@ try{
    await expectPost('/api/team/profile',{firstName:'Example',lastName:'Account'},()=>panel.getByRole('button',{name:'Save',exact:true}).click());
    await expectPost('/api/team/settings',{status:'busy'},()=>panel.getByRole('button',{name:/Busy/}).click());
    await expectPost('/api/team/settings',{second_currency:'INR'},()=>panel.getByLabel('Second currency').selectOption('INR'));
-   await expectPost('/api/team/lang',{lang:'az'},()=>panel.getByLabel('Language').selectOption('az'));
-   await expectPost('/api/team/lang',{lang:'en'},()=>panel.getByLabel('Dil').selectOption('en'));
+   await expectPost('/api/team/lang',{lang:'az'},()=>panel.getByLabel('Language',{exact:true}).selectOption('az'));
+   await expectPost('/api/team/lang',{lang:'en'},()=>panel.getByLabel('Dil',{exact:true}).selectOption('en'));
+   await expectPost('/api/team/chat/lang',{lang:'ur'},()=>panel.getByLabel('Chat language',{exact:true}).selectOption('ur'));
    await tabs.nth(1).click();
    await expectPost('/api/team/settings/send-verification',{email},()=>panel.getByRole('button',{name:'Save & verify'}).click());
    await expectPost('/api/team/settings/test-email',{},()=>panel.getByRole('button',{name:'Send test',exact:true}).click());

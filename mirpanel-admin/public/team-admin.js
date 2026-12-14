@@ -129,12 +129,12 @@ export function mountOwnerTeam(main,request,getProducts){
   active.append(h('progress',{value:Math.min(seconds,43200),max:43200,'aria-label':label('12 saat üzrə aktivlik','Activity out of 12 hours')}));
   const presence=available?label('Onlayn','Online'):relative(activity.lastSeen,now);
   const title=h('header',{},avatar,h('div',{class:'ownerTeamIdentity'},h('h2',{},name),h('span',{class:'ownerTeamRole '+account.role},roleName(account.role)),h('p',{},'@'+account.login+' · '+(account.gmail||'—'))),h('span',{class:'ownerTeamPresence'+(available?' online':'')},(available?'● ':'○ ')+presence));
-  const lang=h('select',{'aria-label':label('Dil','Language')},h('option',{value:'az'},'Azərbaycanca'),h('option',{value:'en'},'English'));
-  const current=langs[account.id]||activity.lang;
-  lang.value=['en','ur','hi'].includes(current)?'en':'az';
+  const lang=h('select',{'aria-label':label('Çat dili','Chat language')},h('option',{value:'az'},'Azərbaycanca'),h('option',{value:'hi'},'हिन्दी'),h('option',{value:'ur'},'اردو'));
+  const current=langs[account.id];
+  lang.value=['ur','hi'].includes(current)?current:'az';
   lang.onchange=async()=>{
    try{await api('/api/admin/team/accounts/'+account.id+'/chat-lang','POST',{lang:lang.value});langs[account.id]=lang.value;}
-   catch(e){lang.value=['en','ur','hi'].includes(langs[account.id]||current)?'en':'az';error.textContent=e.message;error.hidden=false;}
+   catch(e){lang.value=langs[account.id]||(['ur','hi'].includes(current)?current:'az');error.textContent=e.message;error.hidden=false;}
   };
   const labels=new Map(products().map(p=>[p.id,p.title||p.name||p.id]));
   const details=h('dl',{class:'ownerTeamDetails'});

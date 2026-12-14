@@ -232,6 +232,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
       if(pathname==='/api/team/chat'&&req.method==='POST')return json(res,201,await v2.chat.send(who,await body(req))),true;
       if(pathname==='/api/team/chat/unread'&&req.method==='GET')return json(res,200,await v2.chat.unread(who)),true;
       if(pathname==='/api/team/chat/read'&&req.method==='POST')return json(res,200,await v2.chat.read(who)),true;
+      if(pathname==='/api/team/chat/lang'&&req.method==='GET')return json(res,200,await v2.chat.getLang(who)),true;
       if(pathname==='/api/team/chat/lang'&&req.method==='POST')return json(res,200,await v2.chat.setLang(who,(await body(req))?.lang)),true;
       return json(res,405,{error:'Metod dəstəklənmir.'}),true;}
      // Seller sees only orders of assigned products.

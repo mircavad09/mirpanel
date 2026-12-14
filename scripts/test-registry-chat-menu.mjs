@@ -29,19 +29,19 @@ try{
  ok(acc&&acc.password==='Synthetic-pw-1'&&acc.roomList.map(r=>r.name+' · '+r.pin).join('|')==='1 · 4321|2 · 2222'&&acc.roomList.every(r=>r.customerName===null),'registry table: rooms with PIN, password, empty rooms');
  ok(teamRule('staff','GET','/api/admin/payment-ready-stock/netflix-table',{}).allow===false&&teamRule('seller','GET','/api/admin/payment-ready-stock/netflix-table',{}).allow===false,'team session: registry table API 403');
  // ---- 2) chat languages (server)
- ok(JSON.stringify(Object.keys(CHAT_LANGS))==='["az","en","hi","ur"]','chat: only az, en, hi, ur');
+ ok(JSON.stringify(Object.keys(CHAT_LANGS))==='["az","hi","ur"]','chat: only az, hi, ur');
  const store=createTeamStore(async()=>pool),owner={id:null,login:'owner',role:'owner'};
  const a1=await store.create(owner,{login:'qa.rc.staff',password:'Synthetic-staff-9',role:'staff'}),a2=await store.create(owner,{login:'qa.rc.old',password:'Synthetic-staff-9',role:'staff'});
  const m1={id:a1.id,login:'qa.rc.staff',role:'staff'},m2={id:a2.id,login:'qa.rc.old',role:'staff'};
  const chat=createTeamChat(async()=>pool,{translate:async x=>x});
  ok((await chat.messages(m1)).langChosen===false,'new member: language not chosen');
- await chat.setLang(m1,'hi');ok((await chat.messages(m1)).langChosen===true,'member chose once');
- await chat.setLang(m1,'en').then(()=>assert.fail('x'),e=>ok(e.status===403,'member changing language: 403'));
+ await chat.setLang(m1,'hi');ok((await chat.getLang(m1)).lang==='hi','member selected Hindi');
+ await chat.setLang(m1,'az');ok((await chat.getLang(m1)).lang==='az','member changes own language');
  await chat.setLang(m1,'tr').then(()=>assert.fail('x'),e=>ok(e.status===400,'tr rejected'));
  await pool.query("insert into mirpanel_community.team_chat_prefs(account_id,lang) values($1,'ru')",[a2.id]);
  ok((await chat.messages(m2)).langChosen===false,'old ru choice counts as not chosen');await chat.setLang(m2,'ur');ok(true,'old ru member can choose again');
- await chat.setMemberLang(a1.id,'en');ok((await chat.messages(m1)).lang==='en','owner changes member language');
- await chat.setLang({id:'owner',login:'owner',role:'owner'},'az');await chat.setLang({id:'owner',login:'owner',role:'owner'},'en');ok(true,'owner changes own language');
+ await chat.setMemberLang(a1.id,'ur');ok((await chat.messages(m1)).lang==='ur','owner changes member language');
+ await chat.setLang(owner,'az');await chat.setLang(owner,'hi');ok((await chat.getLang(owner)).lang==='hi','owner changes own language');
  // ---- browser
  const now=Date.now(),msgs=[
   {id:'1',authorKey:a1.id,author:'Aysel Test',authorRole:'staff',own:false,avatar:null,createdAt:new Date(now-864e5*2).toISOString(),lang:'az',original:'Salam',text:'Salam'},
@@ -91,9 +91,14 @@ try{
   ok(menu.fs==='16px'&&Number(menu.fw)>=700&&menu.ws==='nowrap'&&menu.to==='ellipsis',r+' name line 16px bold one line ellipsis');
   // 2) chat UI
   await page.locator('.teamChatNav').click();
-  if(r==='staff'){await page.waitForSelector('.teamChatPick');const btns=await page.$$eval('.teamChatPick button',b=>b.map(x=>x.dataset.lang));ok(btns.join()==='az,en,ur,hi','first visit picker: 4 languages');
-   ok(await page.locator('.teamChatPanel select').count()===0,'member: no "Mənim dilim" select');await page.locator('.teamChatPick button[data-lang=hi]').click();await page.waitForFunction(()=>!document.querySelector('.teamChatPick'));ok(langPosts.at(-1).lang==='hi','language saved once');}
-  else{const opts=await page.$$eval('.teamChatPanel select option',o=>o.map(x=>x.value));ok(opts.join()==='az,en,hi,ur','owner select: 4 languages');}
+  const choice=page.locator('.teamChatPanel select');
+  await choice.waitFor();
+  const opts=await choice.locator('option').evaluateAll(o=>o.map(x=>x.value));
+  ok(opts.join()==='az,hi,ur',r+' select: three chat languages');
+  if(r==='staff'){
+   await Promise.all([page.waitForResponse(res=>res.url().endsWith('/api/team/chat/lang')),choice.selectOption('hi')]);
+   ok(langPosts.at(-1).lang==='hi','member language saved');
+  }
   await page.waitForSelector('.teamChatMsg');
   const html=await page.locator('.teamChatPanel').innerHTML();ok(!/Orijinalı göstər|Show original|Tərcüməni göstər/.test(html),r+' no "Orijinalı göstər" in DOM');
   const g=await page.evaluate(()=>{const ms=[...document.querySelectorAll('.teamChatMsg')];const first=ms.find(m=>!m.classList.contains('is-own'));const n=first.querySelector('.teamChatName'),b=first.querySelector('.teamChatBubble');
