@@ -54,3 +54,28 @@
  .sellerReportTable th{grid-column:1/-1}
  .sellerReportTable td::before{content:attr(data-label);display:block;color:#a9adb2;font-size:12px}
 }
+.sellerOrders .sellerOrderCard{background:#141619;border-color:#262a30;border-radius:14px}
+.sellerOrders .sellerOrderCard[data-state=pending]{border-inline-start:4px solid #ffd84d}
+.sellerOrders .sellerOrderBody{grid-template-columns:64px minmax(0,1fr) minmax(190px,295px);gap:12px;align-items:start;margin-top:0}
+.teamOrderArt{width:64px;height:64px;border-radius:12px;overflow:hidden;background:#262a30;display:grid;place-items:center;font-size:25px}
+.teamOrderArt img{width:100%;height:100%;object-fit:cover}
+.teamOrderTitle,.teamOrderDayHead,.teamOrderDayPills{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+.teamOrderDayHead{justify-content:space-between;margin-block:10px}
+.teamOrderDayPills span{border:1px solid #262a30;background:#141619;border-radius:999px;padding:4px 8px}
+.sellerOrders .sellerCompactMeta{color:#aeb3ba;font-size:12px;min-width:0;gap:5px;white-space:nowrap;flex-wrap:nowrap;overflow:auto;scrollbar-width:thin}
+.sellerCompactMeta> *{flex-shrink:0}
+.sellerOrders .sellerOrderMetrics{background:#101215;border:1px solid #262a30;border-radius:12px}
+.sellerOrders .sellerOrderGain{color:#4ade80}
+.sellerOrders .paymentOrderActions{margin-block-start:6px}
+html[data-team-role=staff] #paymentOrdersView .paymentOrderAdminCard{border-radius:14px;background:#141619;border-color:#262a30}
+html[data-team-role=staff] #paymentOrdersView .paymentOrderAdminCard:has(.status-preparing){border-inline-start:4px solid #ffd84d}
+html[data-team-role=staff] #paymentOrdersView .paymentOrderCardDetails img{width:64px;height:64px;object-fit:cover;border-radius:12px}
+@media(max-width:720px){
+ .sellerOrders .sellerOrderBody{grid-template-columns:64px minmax(0,1fr)}
+ .sellerOrders .sellerOrderBody>div:last-child{grid-column:1/-1}
+}
+html[data-team-role=staff] .paymentOrderAdminCard[data-team-compact] .paymentOrderCardToggle{display:grid;grid-template-columns:64px minmax(0,1fr) auto;align-items:center;gap:10px}
+html[data-team-role=staff] .paymentOrderAdminCard[data-team-compact] .paymentOrderCardToggle>b.paymentOrderCardPreview,
+html[data-team-role=staff] .paymentOrderAdminCard[data-team-compact] .paymentOrderMoney{display:none}
+.teamStaffOrderIdentity{display:grid;min-width:0;gap:4px;text-align:start}
+.teamStaffOrderIdentity .paymentOrderCardMeta{justify-content:start}

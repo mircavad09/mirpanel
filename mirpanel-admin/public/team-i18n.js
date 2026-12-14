@@ -263,8 +263,35 @@
   'lang.failed':['Dil hesabda saxlanılmadı. Yenidən cəhd edin.','Language was not saved. Try again.']
   ,'settings.email':['E-poçt','Email']
  });
+ for(const [k,az,en] of [
+  ['title','Tənzimləmələr','Settings'],['profile','Profil','Profile'],['email','E-poçt bildirişləri','Email notifications'],
+  ['sounds','Panel səsləri','Panel sounds'],['status','İş vəziyyəti','Work status'],['language','Dil və valyuta','Language & currency'],
+  ['security','Təhlükəsizlik','Security'],['close','Bağla','Close'],['firstName','Ad','First name'],['login','Giriş adı','Login'],['role','Rol','Role'],
+  ['gmail','Gmail ünvanınız','Your Gmail'],['verify','Saxla və təsdiqlə','Save & verify'],
+  ['testEmail','Sınaq məktubu göndər','Send test email'],['newOrder','🛒 Yeni sifariş','🛒 New order'],['stock','📦 Hesab / stok','📦 Account / stock'],
+  ['expiry','⏰ Hesabın bitməsi','⏰ Account expiry'],['daily','📊 Gündəlik xülasə','📊 Daily summary'],['threshold','Stok həddi','Stock threshold'],
+  ['orderSound','Yeni sifariş səsi','New order sound'],['chatSound','Yeni çat mesajı səsi','New chat message sound'],
+  ['online','Onlayn','Online'],['busy','Məşğul','Busy'],['offline','Oflayn','Offline'],['currency','İkinci valyuta','Second currency'],['none','Yoxdur','None'],
+  ['currentPassword','Cari şifrə','Current password'],['newPassword','Yeni şifrə','New password'],
+  ['changePassword','Şifrəni dəyiş','Change password'],['signout','Digər bütün cihazlardan çıx','Sign out on all other devices'],
+  ['verified','Ünvan təsdiqlənib.','Address verified.'],['unverified','Bildirişlər üçün ünvanı təsdiqləyin.','Verify the address before receiving notifications.'],
+  ['verificationSent','Təsdiq məktubu göndərildi.','Verification email sent.'],['testSent','Sınaq məktubu göndərildi.','Test email sent.'],['saved','Saxlanıldı.','Saved.'],
+  ['TEAM_SETTINGS_FORBIDDEN','Bu ayara girişiniz yoxdur.','You cannot access this setting.'],['TEAM_SETTINGS_INVALID','Dəyərləri yoxlayın.','Check the settings.'],
+  ['TEAM_SETTINGS_INVALID_EMAIL','E-poçt ünvanını yoxlayın.','Enter a valid email address.'],
+  ['TEAM_SETTINGS_INVALID_PASSWORD','Yeni şifrə 10–200 simvol olmalıdır.','Use a new password of 10–200 characters.'],
+  ['TEAM_SETTINGS_WRONG_PASSWORD','Cari şifrə yanlışdır.','The current password is incorrect.'],
+  ['TEAM_SETTINGS_VERIFY_INVALID','Təsdiq keçidi yanlışdır, işlədilib və ya müddəti bitib.','The verification link is invalid, used, or expired.'],
+  ['TEAM_SETTINGS_NOT_VERIFIED','Əvvəl ünvanı təsdiqləyin.','Verify your email address first.'],
+  ['TEAM_SETTINGS_RATE_LIMIT','Cəhd limiti dolub. Sonra yenidən cəhd edin.','Too many attempts. Try again later.'],
+  ['TEAM_SETTINGS_MAIL_FAILED','Məktub göndərilmədi.','Could not send the email.'],
+  ['TEAM_SETTINGS_UNAVAILABLE','Ayarlar hazırda əlçatan deyil.','Settings are currently unavailable.'],
+  ['TEAM_SESSION_REQUIRED','Sessiya bitib. Yenidən daxil olun.','Your session expired. Sign in again.'],
+  ['pending','⏳ Gözləyən','⏳ Pending'],['completedToday','✓ Bu gün tamamlanan','✓ Completed today'],['allOrders','☰ Bütün sifarişlər','☰ All orders'],['cancelled','✕ Ləğv edilən','✕ Cancelled'],
+  ['awaiting','⏳ Təhvil gözlənilir','⏳ Awaiting delivery'],['delivered','✓ Təhvil verildi','✓ Delivered'],['info','Məlumat gözlənilir','Waiting for customer'],['cancelledBadge','Ləğv edildi','Cancelled'],
+  ['sales','Satış','Sales'],['cost','Maya','Cost'],['profit','Mənfəət','Profit'],['by','Təhvil etdi:','by'],['order','sifariş','order'],['orders','sifariş','orders']
+ ])D['team.settings.'+k]=[az,en];
  const LANG_KEY='mirpanel.team.lang';
- const codes=['az','en','ur','hi'],languageIndex={en:0,ur:1,hi:2};
+ const codes=['az','en'],languageIndex={en:0,ur:1,hi:2};
  const dict={az:{},en:{},ur:{},hi:{}};for(const [k,[az,en]] of Object.entries(D)){dict.az[k]=az;dict.en[k]=dict.ur[k]=dict.hi[k]=en;}
  const toEn=new Map([...PHRASES,...EXTRA]);for(const [az,en] of Object.values(D))toEn.set(az,en);
  for(const [az,[en]] of [...STOCK_TEXT,...REGISTRY_TEXT])toEn.set(az,en);
@@ -280,8 +307,7 @@
   lang(){
    let local;try{local=localStorage.getItem(LANG_KEY);}catch{}
    const remote=window.MirpanelTeam?.lang;
-   if(codes.includes(remote)&&remote!=='en')return remote;
-   if((remote==='en'||!remote)&&['ur','hi'].includes(local))return local;
+   if(['ur','hi'].includes(local)||['ur','hi'].includes(remote))return 'en';
    return codes.includes(remote)?remote:codes.includes(local)?local:'az';
   },
   remember(v){try{localStorage.setItem(LANG_KEY,codes.includes(v)?v:'az');}catch{}},
@@ -304,6 +330,7 @@
    if(!Number.isFinite(+date))return '—';
    return new Intl.DateTimeFormat(lang==='en'?'en-GB':lang,{timeZone:'Asia/Baku',...options}).format(date);
   },
+  settings(key){return this.t('team.settings.'+key);},
   money(value,currency='USD'){
    if(value==null)return '—';
    const lang=this.lang(),locale=lang==='en'?'en-US':lang;

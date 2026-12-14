@@ -25,7 +25,8 @@ form.addEventListener('submit',async e=>{
   const r=await post(JSON.stringify({login:document.getElementById('username').value.trim().toLowerCase(),password:document.getElementById('password').value,lang:window.__teamLangPicked||undefined}));
   const d=await r.json().catch(()=>({}));
   if(!r.ok)throw Error(d.error||t('login.failed'));
-  location.replace('/team');
+  const verification=/^#verify-email=[a-z0-9_-]{43}$/i.test(location.hash)?location.hash:'';
+  location.replace('/team'+verification);
  }catch(err){errorBox.textContent=err.message||t('login.failed');}
  finally{button.disabled=false;button.textContent=t('login.submit');}
 });

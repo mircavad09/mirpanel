@@ -45,7 +45,7 @@
    const dd=bakuDay(m.createdAt);if(dd!==prevDay){list.append(el('div',{class:'teamChatDay','data-day':dd},dayLabel(dd)));prevDay=dd;prev=null;}
    const same=prev===m.authorKey;prev=m.authorKey;
    const row=el('article',{class:'teamChatMsg'+(m.own?' is-own':'')+(same?' is-cont':''),'data-message-id':m.id});
-   if(!m.own){const av=el('span',{class:'teamChatAvatar','aria-hidden':'true','data-i18n-skip':''});if(!same){if(m.avatar)av.append(el('img',{src:m.avatar,alt:'',loading:'lazy'}));else av.textContent=String(m.author||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'?';}row.append(av);}
+   if(!m.own){const av=el('span',{class:'teamChatAvatar','aria-hidden':'true','data-i18n-skip':''});if(!same){if(m.avatar)av.append(el('img',{src:m.avatar,alt:'',loading:'lazy'}));else av.textContent=String(m.author||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'?';}if(!same&&m.authorKey)av.dataset.workMember=m.authorKey;row.append(av);}
    const col=el('div',{class:'teamChatCol'});
    if(!m.own&&!same)col.append(el('div',{class:'teamChatName','data-i18n-skip':''},m.author));
    const bubble=el('div',{class:'teamChatBubble'});
@@ -63,7 +63,25 @@
   document.body.append(box);
  }
  let last=null;
- async function load(){if(!panel)return;try{const d=await call('GET','/api/team/chat');last=d;render(d);state.textContent='';if(document.visibilityState==='visible'){await call('POST','/api/team/chat/read');unreadCount=0;paintBadge();}}catch(e){state.textContent=e.message;if(e.status===401||e.status===403){sendBtn.disabled=true;input.disabled=true;}}}
+ let statuses={};
+ function paintStatuses(){
+  for(const item of list?.querySelectorAll('[data-work-member]')??[]){
+   const key=item.dataset.workMember,value=statuses[key]||'';
+   const existing=item.querySelector('.teamWorkStatus');
+   if(!value){existing?.remove();continue;}
+   const title=i18n?.settings?.(value)??value;
+   const dot=existing??el('span',{class:'teamWorkStatus'});
+   dot.dataset.state=value;dot.title=title;dot.setAttribute('aria-label',title);
+   if(!existing)item.append(dot);
+  }
+ }
+ async function load(){if(!panel)return;try{
+  const [d,work]=await Promise.all([call('GET','/api/team/chat'),call('GET','/api/team/work-status').catch(()=>null)]);
+  if(!panel)return;
+  const previous=last?.messages?.at(-1)?.id,next=d.messages.at(-1);
+  if(previous&&next?.id&&previous!==next.id&&!next.own)window.MirpanelTeamPreferences?.sound?.('chat');
+  statuses=work?.statuses??{};last=d;render(d);paintStatuses();state.textContent='';if(document.visibilityState==='visible'){await call('POST','/api/team/chat/read');unreadCount=0;paintBadge();}
+ }catch(e){if(panel){state.textContent=e.message;if(e.status===401||e.status===403){sendBtn.disabled=true;input.disabled=true;}}}}
  function close(){document.querySelector('.teamChatPick')?.remove();panel?.remove();panel=null;clearInterval(timer);timer=null;fingerprint='';document.documentElement.classList.remove('teamChatOpen');}
  function open(){
   if(panel){input.focus();return;}

@@ -5,6 +5,10 @@
  const team=window.MirpanelTeam;
  if(!team){location.replace('/team/login');return;}
  const i18n=window.MirpanelTeamI18n;
+ if(!window.MirpanelTeamPreferences)window.MirpanelTeamPreferences={value:null,async load(){
+  try{const r=await fetch('/api/team/settings',{cache:'no-store'});if(r.ok)this.apply(await r.json());}catch{}
+ },apply(value){this.value={...this.value,...value};document.dispatchEvent(new Event('mirpanel:team-preferences'));},
+ sound(kind){if(!this.value?.['sound_'+kind])return;try{void new Audio('/10-mirpanel-imzasi.wav').play().catch(()=>{});}catch{}}};
  const rules=team.routes.map(([method,source])=>[method,new RegExp(source)]);
  const allowed=(method,path)=>path.startsWith('/api/team/')||rules.some(([m,r])=>m===method&&r.test(path));
  const target=input=>{try{const u=new URL(typeof input==='string'?input:input?.url||String(input),location.href);return u.origin===location.origin?u:null;}catch{return null;}};
@@ -50,6 +54,9 @@
  // Owner-only header controls (publish, save state, push settings) are not part of team views.
  const style=document.createElement('style');style.textContent='.headerActions,.admin-notification-settings,.stats{display:none!important}';document.head.append(style);
  document.documentElement.dataset.teamRole=team.role;
+ if(team.role==='staff'){
+  const styles=document.createElement('link');styles.rel='stylesheet';styles.href='/team-seller-finance.css?v=team-orders-1';document.head.append(styles);
+ }
  const lang=()=>i18n?.lang()||'az',t=k=>i18n?.t(k)||k;
  document.documentElement.lang=lang();
  // Wait for the first translation sweep before showing a non-Azerbaijani shell.
@@ -89,7 +96,27 @@
   }
  }
  let pending=false;
- const sweep=()=>{pending=false;decorate();addControls();translateNode(document.body);if(document.readyState!=='loading')requestAnimationFrame(()=>document.documentElement.classList.remove('teamI18nPending'));};
+ function styleStaffOrders(){
+  if(team.role!=='staff')return;
+  for(const card of document.querySelectorAll('#paymentOrdersView .paymentOrderAdminCard[data-payment-order-id]:not([data-team-compact])')){
+   const toggle=card.querySelector('.paymentOrderCardToggle'),title=toggle?.querySelector('span.paymentOrderCardPreview');
+   if(!title)continue;
+   card.dataset.teamCompact='';
+   const art=document.createElement('span');art.className='teamOrderArt';
+   const source=card.querySelector('.paymentOrderCardDetails dt img');
+   if(source){const img=source.cloneNode();img.alt='';img.onerror=()=>art.replaceChildren(title.textContent.trim()[0]||'?');art.append(img);}
+   else art.textContent=title.textContent.trim()[0]||'?';
+   const meta=toggle.querySelector('.paymentOrderCardMeta'),identity=document.createElement('span');
+   identity.className='teamStaffOrderIdentity';identity.append(title);if(meta)identity.append(meta);
+   const strip=document.createElement('span');strip.className='sellerCompactMeta';
+   const plan=card.querySelector('.paymentOrderPackage'),customer=card.querySelector('.paymentOrderCustomer');
+   if(plan){const label=plan.cloneNode(true);label.dataset.teamDisplay='';strip.append(label);}
+   if(customer){const label=document.createElement('span');label.dataset.i18nSkip='';label.textContent=' · 👤 '+customer.textContent;strip.append(label);}
+   if(strip.childNodes.length)identity.append(strip);
+   toggle.prepend(art,identity);
+  }
+ }
+ const sweep=()=>{pending=false;decorate();addControls();styleStaffOrders();translateNode(document.body);if(document.readyState!=='loading')requestAnimationFrame(()=>document.documentElement.classList.remove('teamI18nPending'));};
  const schedule=()=>{if(!pending){pending=true;requestAnimationFrame(sweep);}};
  // Header: AZ / EN switch (saved on the account, used at the next sign-in) and Tənzimləmələr.
  function addControls(){
@@ -110,9 +137,7 @@
  async function setLang(code){
   if(code===lang()||changingLanguage)return;
   changingLanguage=true;
-  // The unchanged account endpoint accepts AZ and EN; UR/HI are a browser
-  // preference over the persisted EN baseline.
-  const save=token=>nativeFetch('/api/team/lang',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':token||''},body:JSON.stringify({lang:code==='az'?'az':'en'})});
+  const save=token=>nativeFetch('/api/team/lang',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':token||''},body:JSON.stringify({lang:code})});
   // Saved on the account first, so the next sign-in opens in the same language.
   let saved=false;
   try{let r=await save(team.csrfToken);if(r.status===403){const me=await nativeFetch('/api/team/me',{credentials:'same-origin',cache:'no-store'}).then(x=>x.json());team.csrfToken=me.csrfToken;r=await save(me.csrfToken);}saved=r.ok;}catch{}
@@ -124,6 +149,13 @@
  // First panel visit: keep the language picked on the sign-in page on the account.
  if(!team.lang&&i18n){const picked=i18n.lang();nativeFetch('/api/team/lang',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':team.csrfToken||''},body:JSON.stringify({lang:picked==='az'?'az':'en'})}).catch(()=>{});}
  else i18n?.remember(lang());
+ void window.MirpanelTeamPreferences.load();
+ const verification=location.hash.match(/^#verify-email=([\w-]{43})$/);
+ if(verification){
+  window.MirpanelTeamVerificationToken=verification[1];
+  history.replaceState(history.state,'',location.pathname+location.search);
+  document.addEventListener('DOMContentLoaded',()=>window.MirpanelTeamV2?.openSettings?.('email'),{once:true});
+ }
  document.addEventListener('DOMContentLoaded',sweep);new MutationObserver(schedule).observe(document.documentElement,{childList:true,subtree:true,characterData:true});
  document.addEventListener('click',e=>{if(e.target.closest?.('#logoutBtn')){e.preventDefault();e.stopImmediatePropagation();nativeFetch('/api/team/logout',{method:'POST',credentials:'same-origin'}).finally(()=>location.replace('/team/login'));}},true);
 })();
