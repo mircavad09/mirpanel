@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import {shopFixture} from './shop-test-fixture.mjs';
 import {createTeamStore} from '../mirpanel-admin/team/team-store.mjs';
 import {createOrderMailTransport} from '../mirpanel-admin/community/order-mail-transport.mjs';
-import {createSellerNotifications,sellerStockObservations} from '../mirpanel-admin/team/seller-notifications.mjs';
+import {createSellerNotifications,readSellerStockSnapshot,sellerStockInterval,sellerStockObservations} from '../mirpanel-admin/team/seller-notifications.mjs';
+import {sellerStockChanged} from '../mirpanel-admin/community/seller-stock-events.mjs';
 
 const f=await shopFixture();
 const {pool}=f;
@@ -12,8 +13,8 @@ const store=createTeamStore(async()=>pool);
 const account=async(login,role,products=[],gmail=null)=>store.create(actor,{login,gmail,role,products,password:'synthetic-test'});
 const logs=[], requests=[];
 let now=Date.parse('2026-12-15T05:59:00Z'),rooms=2,registry=[],fail=false;
-const readStock=async()=>{
- const inventory=await f.rpc('inventory_snapshot');
+const readStock=async(db=pool)=>{
+ const {rows:[{inventory}]}=await db.query('select public.inventory_snapshot() inventory');
  return {observedAt:new Date(now).toISOString(),items:sellerStockObservations(f.catalog,inventory,new Map(),rooms)};
 };
 const env={ORDER_MAIL_PROVIDER:'resend',ORDER_MAIL_FROM:'support@mirpanel.com',ORDER_MAIL_RESEND_API_KEY:'synthetic'};
@@ -25,15 +26,19 @@ const send=createOrderMailTransport(env,null,{fetcher:async(url,options)=>{
  requests.push({message,key:options.headers['Idempotency-Key']});
  return fail?Response.json({}, {status:503}):Response.json({id:'synthetic-'+requests.length});
 }});
-const make=()=>createSellerNotifications({pool,send,readStock,readRegistry:async()=>({accounts:registry}),now:()=>new Date(now),log:(...args)=>logs.push(args)});
+const make=options=>createSellerNotifications({pool,send,readStock,readRegistry:async()=>({accounts:registry}),now:()=>new Date(now),log:(...args)=>logs.push(args),...options});
 let worker=make();
-const tick=async()=>{now+=1000;await worker.observe();await worker.dispatch();};
+const tick=async()=>{now+=1000;await worker.observe();await worker.expiry();await worker.dispatch();};
 const stock=async(product,quantity)=>{
  const row=(await f.rpc('inventory_snapshot')).find(item=>item.productId===product);
  return f.rpc('inventory_set_nullable_quantity',[product,quantity,actor.login,f.id(),row?.version||0,null]);
 };
 const audit=async where=>(await pool.query('select seller_id,kind,status,reason from mirpanel_community.seller_notifications where '+where)).rows;
 try{
+ await pool.query('create table if not exists mirpanel_community.netflix_room_sellable(id uuid primary key)');
+ await pool.query('create table if not exists mirpanel_community.team_profiles(account_id uuid primary key,first_name text,last_name text,avatar bytea)');
+ await pool.query('create table if not exists mirpanel_community.ready_stock_plans(product_id text,plan_key text,plan_signature text,auto_wallet boolean)');
+ await pool.query('create table if not exists mirpanel_community.ready_stock_units(product_id text,plan_key text,plan_signature text,delivery_id uuid)');
  const seller=await account('synthetic.seller','seller',['finite','netflix'],address);
  const staff=await account('synthetic.staff','staff');
  const other=await account('synthetic.other','seller',['zero']);
@@ -105,7 +110,6 @@ try{
  console.log('T5 passed: queued balance templates with and without receipt, staff skipped');
  assert(requests.every(({message})=>!/\burgent(?:ly)?\b|private-fixture|private-pin|<img[^>]+https?:/i.test(message.subject+message.html+message.text)));
  assert.match(requests[0].message.html,/>S<\/div>/);
- await pool.query(`create table if not exists mirpanel_community.team_profiles(account_id uuid primary key,first_name text,last_name text,avatar bytea)`);
  await pool.query('insert into mirpanel_community.team_profiles(account_id,first_name,last_name,avatar) values($1,$2,$3,$4)',[seller.id,'Sample','Seller',receipt]);
  await worker.sendSellerBalanceTopUp({sellerId:seller.id,amount:1,newBalance:2});await worker.dispatch();
  assert.match(requests[6].message.html,/Hi, Sample Seller/);
@@ -121,4 +125,80 @@ try{
  assert.equal((await audit("status='uncertain' and kind='stock'")).length,1);
  const sentAttempts=requests.length;await tick();assert.equal(requests.length,sentAttempts);
  console.log('T7 passed: provider failure logged and stock change remains committed');
+
+ fail=false;now=Date.parse('2026-12-15T08:00:00Z');
+ const meter={queries:[],connections:0,active:0,peak:0};
+ const meteredPool={
+  query:(sql,...args)=>{meter.queries.push(sql);return pool.query(sql,...args);},
+  async connect(){
+   const db=await pool.connect();
+   meter.connections++;meter.active++;meter.peak=Math.max(meter.peak,meter.active);
+   return {query:(sql,...args)=>{meter.queries.push(sql);return db.query(sql,...args);},
+    release:error=>{meter.active--;db.release(error);}};
+  }
+ };
+ const timers=new Map();
+ let timerId=0;
+ function timer(fn,delay,repeat){const id=++timerId;timers.set(id,{id,fn,at:now+delay,repeat});return id;}
+ const clock={setTimeout:(fn,delay)=>timer(fn,delay,0),setInterval:(fn,delay)=>timer(fn,delay,delay),
+  clearTimeout:id=>timers.delete(id),clearInterval:id=>timers.delete(id)};
+ async function advance(ms){
+  const end=now+ms;
+  for(;;){
+   const next=[...timers.values()].filter(t=>t.at<=end).sort((a,b)=>a.at-b.at||a.id-b.id)[0];
+   if(!next)break;
+   now=next.at;
+   if(next.repeat)next.at+=next.repeat;else timers.delete(next.id);
+   await next.fn();
+  }
+  now=end;
+ }
+ let observations=0,hydrations=0,decorations=0;
+ const supplier={hydrate:()=>{hydrations++;throw Error('UNEXPECTED_HYDRATE');},decorate:(_catalog,rows)=>{decorations++;return rows;}};
+ worker=make({pool:meteredPool,clock,loadCatalog:()=>f.catalog,readStock:async(db,relations,catalog)=>{
+  observations++;
+  return readSellerStockSnapshot(db,relations,catalog,{supplierStock:supplier,now:()=>new Date(now)});
+ }});
+ await worker.initialize();
+ assert.equal(meter.queries.filter(sql=>sql.includes('to_regclass')).filter(sql=>sql.includes('team_profiles')).length,1);
+ await stock('finite',1);
+ meter.queries.length=0;meter.connections=0;meter.peak=0;
+ await worker.observe();
+ assert.equal(meter.queries.length,7);
+ assert.equal(meter.connections,1);
+ assert.equal(meter.peak,1);
+ assert(!meter.queries.some(sql=>sql.includes('to_regclass')));
+ meter.queries.length=0;meter.connections=0;
+ await advance(1000);
+ await worker.observe();
+ assert.equal(meter.queries.length,6);
+ assert.equal(meter.connections,1);
+ assert(!meter.queries.some(sql=>sql.includes('jsonb_array_elements')));
+ console.log('SQL stock state: 6 queries unchanged, 7 on new baseline; pool peak:',meter.peak);
+ observations=0;decorations=0;
+ await worker.start();
+ assert.equal(sellerStockInterval(''),300000);
+ assert.equal(sellerStockInterval('999'),120000);
+ assert.equal(sellerStockInterval('450000'),450000);
+ await advance(60000);
+ await stock('finite',0);
+ const beforeBurst=requests.length;
+ for(let i=0;i<5;i++){sellerStockChanged();if(i<4)await advance(100);}
+ await advance(9999);
+ assert.equal(observations,0);assert.equal(requests.length,beforeBurst);
+ await advance(1);
+ assert.equal(observations,1);assert.equal(requests.length,beforeBurst+1);
+ console.log('T9 passed: five sale signals, ten-second debounce, one observation and one email');
+ await advance(529600);
+ assert.equal(observations,3);assert.equal(hydrations,0);assert.equal(decorations,3);
+ assert(!meter.queries.some(sql=>sql.includes('to_regclass')));
+ console.log('T8 passed: 10 virtual minutes, two interval checks plus one event; zero hydrations');
+ await pool.query("delete from mirpanel_community.team_accounts where role='seller'");
+ await worker.sellerAccountsChanged();
+ meter.queries.length=0;meter.connections=0;
+ await worker.observe();await worker.expiry();await worker.dispatch();
+ sellerStockChanged();await advance(600000);
+ assert.equal(meter.queries.length,0);assert.equal(meter.connections,0);
+ console.log('T10 passed: zero SQL and zero connections without sellers; idle dispatch issues zero SQL');
+ worker.stop();
 }finally{await f.close();}

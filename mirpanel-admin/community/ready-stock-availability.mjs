@@ -11,9 +11,9 @@ export async function ensureReadyDeliverySettings(db){
 
 // Public counts only: never read/decrypt credentials. Match the allocator's exact
 // SKU and exclude deleted, assigned and reserved units from instant availability.
-export async function readyDeliverySnapshot(db,catalog,{includeNetflix=true}={}){
- if(!(await db.query("select to_regclass('mirpanel_community.ready_stock_plans') present")).rows[0].present)return new Map();
- const free=await freeManagementClause(db);
+export async function readyDeliverySnapshot(db,catalog,{includeNetflix=true,notificationRelations}={}){
+ if(!(notificationRelations?notificationRelations.ready_plans:(await db.query("select to_regclass('mirpanel_community.ready_stock_plans') present")).rows[0].present))return new Map();
+ const free=await freeManagementClause(db,'u',notificationRelations?!!notificationRelations.management:undefined);
  const rows=(await db.query(`select p.product_id,p.plan_key,p.plan_signature,p.auto_wallet,
   coalesce((to_jsonb(p)->>'allow_waiting')::boolean,false) allow_waiting,
   greatest(0,(select count(*) from mirpanel_community.ready_stock_units u
@@ -23,8 +23,10 @@ export async function readyDeliverySnapshot(db,catalog,{includeNetflix=true}={})
    where l.product_id=p.product_id and l.snapshot->>'sourcePlanKey'=p.plan_key
    and l.snapshot->>'signature'=p.plan_signature and r.status='reserved'
    and r.expires_at>clock_timestamp()))::int ready
-  from mirpanel_community.ready_stock_plans p`)).rows;
- const enabled=(await db.query('select enabled from mirpanel_community.ready_stock_release where id')).rows[0]?.enabled===true;
+  from mirpanel_community.ready_stock_plans p${notificationRelations?` where exists(
+   select 1 from mirpanel_community.team_product_access a join mirpanel_community.team_accounts t on t.id=a.account_id
+   where a.product_id=p.product_id and t.role='seller')`:''}`)).rows;
+ const enabled=!notificationRelations&&(await db.query('select enabled from mirpanel_community.ready_stock_release where id')).rows[0]?.enabled===true;
  const rooms=includeNetflix&&(await db.query("select to_regclass('mirpanel_community.netflix_room_sellable') present")).rows[0].present;
  const roomCount=rooms?(await db.query('select count(*)::int n from mirpanel_community.netflix_room_sellable')).rows[0].n:null;
  const map=new Map();

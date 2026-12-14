@@ -13,8 +13,8 @@ export async function ensureReadyStockManagement(pool){
  if(!(await pool.query('select to_regclass($1) present',[U])).rows[0].present)return;
  await pool.query(await fs.readFile(new URL('./ready-stock-management.sql',import.meta.url),'utf8'));
 }
-export async function freeManagementClause(db,alias='u'){
- return await managementInstalled(db)?` and not exists(select 1 from ${T} m where m.unit_id=${alias}.id and (m.deleted_at is not null or m.assignment_id is not null))`:'';
+export async function freeManagementClause(db,alias='u',installed){
+ return (installed??await managementInstalled(db))?` and not exists(select 1 from ${T} m where m.unit_id=${alias}.id and (m.deleted_at is not null or m.assignment_id is not null))`:'';
 }
 function decode(security,row){
  const data=JSON.parse(security.decryptSecret(row.message_cipher));

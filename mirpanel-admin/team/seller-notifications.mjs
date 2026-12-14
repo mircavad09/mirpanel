@@ -5,6 +5,8 @@ import {planKey} from '../payment-profit.mjs';
 import {signature} from '../employee-security.mjs';
 import {bakuDate} from '../payment-order-lifecycle.mjs';
 import {ensureSchema} from '../community/schema-setup.mjs';
+import {subscribeSellerStock} from '../community/seller-stock-events.mjs';
+import {readyDeliverySnapshot} from '../community/ready-stock-availability.mjs';
 import {cleanSellerLabel,sellerEmailPattern,sellerImage,sellerNoticeMail} from './seller-notice-email.mjs';
 
 const S='mirpanel_community.', table=S+'seller_notifications';
@@ -52,23 +54,99 @@ export function sellerStockObservations(catalog,inventory,ready,netflixRooms){
  });
 }
 
-export function createSellerNotifications({pool,send,readStock,readRegistry,now=()=>new Date(),log=console.warn}){
- let timer,running,delivering,observing;
+export function sellerStockInterval(value){
+ const parsed=Number(value);
+ return Number.isSafeInteger(parsed)&&parsed>0?Math.min(2147483647,Math.max(120000,parsed)):300000;
+}
+export async function readSellerStockSnapshot(db,relations,catalog,{supplierStock,now=()=>new Date()}={}){
+ const observedAt=now().toISOString();
+ const {rows:[snapshot]}=await db.query(`select public.inventory_snapshot() inventory,
+  ${relations.netflix&&relations.independent_netflix?`case when exists(select 1 from mirpanel_community.ready_stock_sales_products where product_id='netflix')
+   then (select count(*)::int from mirpanel_community.netflix_room_sellable) end`:'null'} netflix_count`);
+ const inventory=snapshot.inventory;
+ const ready=await readyDeliverySnapshot(db,catalog,{includeNetflix:false,notificationRelations:relations});
+ const decorated=supplierStock?.decorate(catalog,inventory)??inventory;
+ const rooms=relations.netflix?snapshot.netflix_count??inventory.find(row=>row.productId==='netflix')?.available??null:null;
+ return {observedAt,items:sellerStockObservations(catalog,decorated,ready,rooms)};
+}
+export function createSellerNotifications({pool,send,loadCatalog,readStock,readRegistry,now=()=>new Date(),log=console.warn,
+ stockCheckMs,clock={setTimeout,clearTimeout,setInterval,clearInterval}}){
+ let started=false,observing,delivering,expiryRun,initializing,metadata,hasSellers=false,expiryDay;
+ let stockTimer,eventTimer,expiryTimer,dispatchTimer,dispatchAt=Infinity,unsubscribe,dirtyQueue=false;
+ let databaseTail=Promise.resolve();
  const ready=()=>ensureSchema(pool,'seller-notifications-v1',schema);
+ function withClient(work){
+  const result=databaseTail.then(async()=>{
+   const db=await pool.connect();let discard;
+   try{return await work(db,()=>{discard=true;});}
+   catch(e){if(e.discardClient)discard=e;throw e;}
+   finally{db.release(discard);}
+  });
+  databaseTail=result.catch(()=>{});
+  return result;
+ }
+ const refreshPresence=async db=>{
+  hasSellers=metadata.accounts&&(await db.query(`select exists(select 1 from ${S}team_accounts where role='seller') present`)).rows[0].present;
+ };
+ const initialize=()=>initializing??=(async()=>{
+  await ready();
+  await withClient(async db=>{
+   metadata??=(await db.query(`select to_regclass('${S}team_accounts') accounts,to_regclass('${S}team_profiles') profiles,
+     to_regclass('${S}netflix_room_sellable') netflix,to_regclass('${S}ready_stock_plans') ready_plans,
+     to_regclass('${S}ready_stock_management') management,to_regclass('${S}ready_stock_sales_products') independent_netflix`)).rows[0];
+   await refreshPresence(db);
+   const {rows:[queue]}=await db.query(`with stale as (
+    update ${table} set status='uncertain',reason='STALE_SENDING',payload='{}'
+    where status='sending' and claimed_at<now()-interval '2 minutes')
+    select min(next_at) filter(where status='queued') due,
+     min(claimed_at+interval '2 minutes') filter(where status='sending' and claimed_at>=now()-interval '2 minutes') recovery
+    from ${table} where status in ('queued','sending')`);
+   if(queue.due)requestDispatch(Math.max(0,Date.parse(queue.due)-Date.now()));
+   if(queue.recovery){
+    const handle=clock.setTimeout(()=>void recoverSending(),Math.max(0,Date.parse(queue.recovery)-Date.now()));
+    handle?.unref?.();
+   }
+  });
+ })().catch(e=>{initializing=null;throw e;});
+ async function recoverSending(){
+  if(!started)return;
+  try{await withClient(db=>db.query(`update ${table} set status='uncertain',reason='STALE_SENDING',payload='{}'
+   where status='sending' and claimed_at<=now()-interval '2 minutes'`));}
+  catch{log('SELLER_NOTIFICATION_RECOVERY_FAILED');}
+ }
+ function requestDispatch(delay=0){
+  dirtyQueue=true;
+  if(!started)return;
+  const at=now().getTime()+delay;
+  if(at>=dispatchAt)return;
+  if(dispatchTimer)clock.clearTimeout(dispatchTimer);
+  dispatchAt=at;
+  dispatchTimer=clock.setTimeout(()=>{
+   dispatchAt=Infinity;dispatchTimer=null;
+   if(delivering){void delivering.finally(()=>{if(dirtyQueue)requestDispatch();}).catch(()=>{});return;}
+   return dispatch()?.catch(()=>{log('SELLER_NOTIFICATION_WORKER_FAILED');requestDispatch(30000);});
+  },delay);
+  dispatchTimer?.unref?.();
+ }
  async function enqueue(db,seller,kind,key,payload,reason=sellerSkip(seller)){
-  await db.query(`insert into ${table}(seller_id,kind,key,status,reason,payload)
+  const result=await db.query(`insert into ${table}(seller_id,kind,key,status,reason,payload)
    values($1,$2,$3,$4,$5,$6) on conflict(key) do nothing`,[seller.id,kind,key,reason?'skipped':'queued',reason,reason?{}:payload]);
+  return !reason&&result.rowCount>0;
  }
  async function recipients(db,productId){
   return (await db.query(`select ${sellerFields} from ${S}team_accounts a
     join ${S}team_product_access p on p.account_id=a.id where a.role='seller' and p.product_id=$1`,[productId])).rows;
  }
  async function observeStock(){
-  const data=await readStock();
-  const db=await pool.connect();
+  if(!hasSellers)return;
+  const catalog=await loadCatalog?.();
+  await withClient(async(db,discard)=>{
+  if(!hasSellers)return;
+  let queued=false;
   try{
    await db.query('begin');
    if(!(await db.query('select pg_try_advisory_xact_lock(715321,202612) locked')).rows[0].locked){await db.query('rollback');return;}
+   const data=await readStock(db,metadata,catalog);
    const sampledAt=data.observedAt||now().toISOString();
    const items=new Map(data.items.map(item=>['stock-state:'+item.stockKey,item]));
    const rows=(await db.query(`select key,payload from ${table} where key=any($1::text[])`,[[...items.keys()]])).rows;
@@ -76,33 +154,39 @@ export function createSellerNotifications({pool,send,readStock,readRegistry,now=
    const changes=[];
    for(const [key,item] of items){
     const prior=previous.get(key);
-    if(prior?.sampledAt>=sampledAt)continue;
+    if(prior?.sampledAt>=sampledAt||prior?.count===item.count)continue;
     changes.push({key,count:item.count,sampledAt});
     if(!(prior?.count>0&&item.count===0))continue;
     const event={productId:item.productId,product:item.product,plan:item.plan};
     for(const seller of await recipients(db,item.productId)){
-     await enqueue(db,seller,'stock','stock:'+hash([seller.id,item.stockKey,sampledAt]),event);
+     queued=await enqueue(db,seller,'stock','stock:'+hash([seller.id,item.stockKey,sampledAt]),event)||queued;
     }
    }
    if(changes.length)await db.query(`insert into ${table}(kind,key,status,payload)
      select 'stock-state',x->>'key','observed',x-'key' from jsonb_array_elements($1::jsonb) x
      on conflict(key) do update set payload=excluded.payload`,[JSON.stringify(changes)]);
    await db.query('commit');
-  }catch(e){await db.query('rollback').catch(()=>{});throw e;}
-  finally{db.release();}
+   if(queued)requestDispatch();
+  }catch(e){await db.query('rollback').catch(discard);throw e;}
+  });
  }
  async function queueExpiring(){
   const date=now(),day=bakuDate(date);
   const hour=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',hour:'2-digit',hourCycle:'h23'}).format(date);
-  if(hour!=='10')return;
-  const sellers=await recipients(pool,'netflix');
+  if(!hasSellers||!metadata.netflix||hour!=='10'||expiryDay===day)return;
+  let queued=false;
+  await withClient(async db=>{
+  const sellers=await recipients(db,'netflix');
   if(!sellers.length)return;
-  const pending=await pool.query(`select seller_id from ${table} where key=any($1::text[])`,[sellers.map(a=>'expiry:'+a.id+':'+day)]);
+  const pending=await db.query(`select seller_id from ${table} where key=any($1::text[])`,[sellers.map(a=>'expiry:'+a.id+':'+day)]);
   const existing=new Set(pending.rows.map(row=>row.seller_id));
   if(sellers.every(s=>existing.has(s.id)))return;
-  const {accounts}=await readRegistry(day);
+  const {accounts}=await readRegistry(day,db);
   if(!accounts.some(a=>a.endsOn===day&&sellerEmailPattern.test(a.email||'')))return;
-  for(const seller of sellers)if(!existing.has(seller.id))await enqueue(pool,seller,'expiry','expiry:'+seller.id+':'+day,{productId:'netflix',day});
+  for(const seller of sellers)if(!existing.has(seller.id))queued=await enqueue(db,seller,'expiry','expiry:'+seller.id+':'+day,{productId:'netflix',day})||queued;
+  });
+  expiryDay=day;
+  if(queued)requestDispatch();
  }
  async function sendSellerBalanceTopUp({sellerId,amount,newBalance,receiptImage}){
   if(!/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(sellerId||''))throw Error('SELLER_NOTICE_ACCOUNT');
@@ -116,66 +200,112 @@ export function createSellerNotifications({pool,send,readStock,readRegistry,now=
   // The future caller supplies an already-redacted receipt, never a bank URL.
   const receipt=receiptImage==null?null:sellerImage(receiptImage,'seller-receipt',3*1024*1024);
   if(receiptImage!=null&&!receipt)throw Error('SELLER_NOTICE_RECEIPT');
-  await ready();
-  const seller=(await pool.query(`select ${sellerFields} from ${S}team_accounts a where a.id=$1`,[sellerId])).rows[0];
+  await initialize();
   const key='balance:'+randomUUID();
-  const reason=sellerSkip(seller);
-  await enqueue(pool,seller||{id:sellerId},'balance',key,{amount:added,newBalance:balance,receipt},reason);
-  return {key,status:reason?'skipped':'queued'};
+  return withClient(async db=>{
+   const seller=metadata.accounts&&(await db.query(`select ${sellerFields} from ${S}team_accounts a where a.id=$1`,[sellerId])).rows[0];
+   const reason=sellerSkip(seller);
+   if(await enqueue(db,seller||{id:sellerId},'balance',key,{amount:added,newBalance:balance,receipt},reason))requestDispatch();
+   return {key,status:reason?'skipped':'queued'};
+  });
  }
- const close=(key,status,reason=null)=>pool.query(`update ${table} set status=$2,reason=$3,
+ const close=(db,key,status,reason=null)=>db.query(`update ${table} set status=$2,reason=$3,
   sent_at=case when $2='sent' then now() else null end,payload='{}' where key=$1`,[key,status,reason]);
- async function delivery(){
-  await pool.query(`update ${table} set status='uncertain',reason='STALE_SENDING',payload='{}'
-    where status='sending' and claimed_at<now()-interval '2 minutes'`);
-  const profiles=(await pool.query(`select to_regclass('${S}team_profiles') present`)).rows[0].present;
+ async function delivery(db){
+  const profiles=metadata.profiles;
   let registry;
   for(let i=0;i<10;i++){
-   const job=(await pool.query(`with due as(select key from ${table} where status='queued' and next_at<=now()
+   const {rows:[{job,next}]}=await db.query(`with due as(select key from ${table} where status='queued' and next_at<=now()
     order by created_at,key for update skip locked limit 1)
+    , claimed as (
     update ${table} q set status='sending',claimed_at=now(),attempts=attempts+1
-    from due where due.key=q.key returning q.*`)).rows[0];
-   if(!job)return;
+    from due where due.key=q.key returning q.*)
+    select (select to_jsonb(c) from claimed c) job,
+     (select min(next_at) from ${table} where status='queued' and key not in(select key from claimed)) next`);
+   if(!job){if(next)requestDispatch(Math.max(250,Date.parse(next)-Date.now()));return;}
    try{
     const event=job.payload;
-    const seller=(await pool.query(`select ${sellerFields},${profiles?'p.first_name,p.last_name,p.avatar':'null first_name,null last_name,null avatar'},
+    const seller=metadata.accounts&&(await db.query(`select ${sellerFields},${profiles?'p.first_name,p.last_name,p.avatar':'null first_name,null last_name,null avatar'},
       ($2::text is null or exists(select 1 from ${S}team_product_access access where access.account_id=a.id and access.product_id=$2)) allowed
       from ${S}team_accounts a ${profiles?`left join ${S}team_profiles p on p.account_id=a.id`:''} where a.id=$1`,
      [job.seller_id,event.productId||null])).rows[0];
     const reason=sellerSkip(seller)||(!seller?.allowed?'PRODUCT_ACCESS_REVOKED':null);
-    if(reason){await close(job.key,'skipped',reason);continue;}
+    if(reason){await close(db,job.key,'skipped',reason);if(!next)return;continue;}
     if(job.kind==='expiry'){
-     if(bakuDate(now())!==event.day){await close(job.key,'skipped','EXPIRY_DAY_PASSED');continue;}
-     registry??=await readRegistry(event.day);
+     if(bakuDate(now())!==event.day){await close(db,job.key,'skipped','EXPIRY_DAY_PASSED');if(!next)return;continue;}
+     registry??=await readRegistry(event.day,db);
      const {accounts}=registry;
      event.accounts=accounts.filter(a=>a.endsOn===event.day&&sellerEmailPattern.test(a.email||'')).map(a=>({account:a.email,rooms:Number(a.rooms)||0}));
-     if(!event.accounts.length){await close(job.key,'skipped','NO_EXPIRING_ACCOUNTS');continue;}
+     if(!event.accounts.length){await close(db,job.key,'skipped','NO_EXPIRING_ACCOUNTS');if(!next)return;continue;}
     }
     const message=sellerNoticeMail(job.kind,event,seller);
-    const result=await send('order',{...message,idempotencyKey:'seller-notification:'+job.key});
+    const result=await send('order',{...message,idempotencyKey:'seller-notification:'+job.key},{client:db});
     if(!result?.id)throw Object.assign(Error('SELLER_NOTICE_NO_ACCEPTANCE'),{deliveryDisposition:'uncertain'});
-    await close(job.key,'sent');
+    await close(db,job.key,'sent');
    }catch(e){
     const code=/^[A-Z_]{1,50}$/.test(e.deliveryCode||'')?e.deliveryCode:'SELLER_NOTICE_FAILED';
     log('SELLER_NOTIFICATION_SEND_FAILED',job.kind,code);
+    if(e.discardClient){
+     const handle=clock.setTimeout(()=>void recoverSending(),121000);
+     handle?.unref?.();
+     throw e;
+    }
     if(e.deliveryDisposition==='retry'&&job.attempts<6){
      const delay=Math.max(1000,Number(e.retryAfterMs)||2000);
-     await pool.query(`update ${table} set status='queued',reason=$2,next_at=now()+$3::bigint*interval '1 millisecond',
+     await db.query(`update ${table} set status='queued',reason=$2,next_at=now()+$3::bigint*interval '1 millisecond',
       attempts=attempts-case when $4 then 1 else 0 end where key=$1`,[job.key,code,delay,e.providerNotCalled===true]);
+     requestDispatch(next?Math.min(delay,Math.max(0,Date.parse(next)-Date.now())):delay);
      return;
     }
-    await close(job.key,e.deliveryDisposition==='uncertain'?'uncertain':'failed',code);
+    await close(db,job.key,e.deliveryDisposition==='uncertain'?'uncertain':'failed',code);
    }
+   if(!next)return;
+   if(Date.parse(next)>Date.now()){requestDispatch(Date.parse(next)-Date.now());return;}
   }
+  requestDispatch();
  }
- const dispatch=()=>delivering??=ready().then(delivery).finally(()=>{delivering=null;});
- const observe=()=>observing??=ready().then(async()=>{
-  const {rows:[enabled]}=await pool.query(`select to_regclass('${S}team_accounts') accounts,to_regclass('${S}team_product_access') access`);
-  if(!enabled.accounts||!enabled.access)return;
-  for(const [kind,work] of [['stock',observeStock],['expiry',queueExpiring]]){
-   try{await work();}catch{log('SELLER_NOTIFICATION_OBSERVE_FAILED',kind);}
+ function dispatch(){
+  if(delivering)return delivering;
+  if(!dirtyQueue)return;
+  dirtyQueue=false;
+  delivering=withClient(delivery).finally(()=>{delivering=null;});
+  return delivering;
+ }
+ const observe=()=>observing??=initialize().then(observeStock).catch(()=>log('SELLER_NOTIFICATION_OBSERVE_FAILED','stock')).finally(()=>{observing=null;});
+ const expiry=()=>expiryRun??=initialize().then(queueExpiring).catch(()=>log('SELLER_NOTIFICATION_OBSERVE_FAILED','expiry')).finally(()=>{expiryRun=null;});
+ const notifyStockChanged=()=>{
+  if(!hasSellers||!started)return;
+  if(eventTimer)clock.clearTimeout(eventTimer);
+  eventTimer=clock.setTimeout(()=>{
+   eventTimer=null;
+   return observing?observing.then(()=>observe()):observe();
+  },10000);
+  eventTimer?.unref?.();
+ };
+ return {initialize,observe,expiry,dispatch,notifyStockChanged,sendSellerBalanceTopUp,
+  async sellerAccountsChanged(){
+   await initialize();
+   metadata.accounts=true;
+   await withClient(refreshPresence);
+   expiryDay=undefined;
+   notifyStockChanged();
+   if(started)void expiry();
+  },
+  async start(){
+   if(started)return;
+   await initialize();
+   if(started)return;
+   started=true;unsubscribe=subscribeSellerStock(notifyStockChanged);
+   stockTimer=clock.setInterval(observe,sellerStockInterval(stockCheckMs));
+   expiryTimer=clock.setInterval(expiry,60000);
+   stockTimer?.unref?.();expiryTimer?.unref?.();
+   if(dirtyQueue)requestDispatch();
+   void expiry();
+  },
+  stop(){
+   started=false;unsubscribe?.();
+   clock.clearInterval(stockTimer);clock.clearInterval(expiryTimer);
+   clock.clearTimeout(eventTimer);clock.clearTimeout(dispatchTimer);
   }
- }).finally(()=>{observing=null;});
- const wake=()=>running??=observe().then(dispatch).catch(()=>log('SELLER_NOTIFICATION_WORKER_FAILED')).finally(()=>{running=null;});
- return {observe,dispatch,wake,sendSellerBalanceTopUp,start(){if(timer)return;timer=setInterval(wake,30000);timer.unref?.();void wake();}};
+ };
 }
