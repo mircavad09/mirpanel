@@ -3,12 +3,20 @@ import {createHash} from 'node:crypto';
 // Never return an aborted BEGIN to a pool. No immediate retry after a lock error.
 const states=new WeakMap();
 export function ensureSchema(pool,name,source,{seed,now=Date.now,cooldownMs=30000}={}){
- const sql=source.replace(/^\s*begin\s*;/i,'').replace(/commit\s*;\s*$/i,'');
- const version=createHash('sha256').update(source).digest('hex'),key=name+':'+version;
- let entries=states.get(pool);if(!entries){entries=new Map();states.set(pool,entries);}const old=entries.get(key);
+ let entries=states.get(pool);if(!entries){entries=new Map();states.set(pool,entries);}
+ let versions=entries.get(name);if(!versions){versions=new Map();entries.set(name,versions);}
+ const old=versions.get(source);
  if(old?.promise)return old.promise;if(old?.retryAt>now())return Promise.reject(old.error);
- const entry={};entries.set(key,entry);
- entry.promise=(async()=>{const c=await pool.connect();let failed;
+ const entry={};versions.set(source,entry);
+ entry.promise=(async()=>{
+  const version=createHash('sha256').update(source).digest('hex');
+  const sql=source.replace(/^\s*begin\s*;/i,'').replace(/commit\s*;\s*$/i,'');
+  const table=(await pool.query("select to_regclass('mirpanel_community.runtime_schema_versions') is not null as installed")).rows[0].installed;
+  if(table){
+   const current=await pool.query('select version from mirpanel_community.runtime_schema_versions where name=$1',[name]);
+   if(current.rows[0]?.version===version)return;
+  }
+  const c=await pool.connect();let failed;
   try{await c.query('begin');await c.query("set local lock_timeout='1500ms';set local statement_timeout='12s';set local idle_in_transaction_session_timeout='15s'");
    // One bounded setup lock across processes, separate from financial locks.
    await c.query('select pg_advisory_xact_lock(92700991)');

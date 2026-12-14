@@ -49,18 +49,23 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
  const rowRates=r=>r?.rate_inr!=null&&r?.rate_pkr!=null?{INR:Number(r.rate_inr),PKR:Number(r.rate_pkr)}:null;
  async function rates(pool){
   if(pendingRates)return pendingRates;
-  pendingRates=tx(pool,async c=>{
-   await c.query('select pg_advisory_xact_lock(92760714)');
-   const day=date(now()),old=(await c.query(`select attempted_on::text,rate_inr,rate_pkr from ${S}seller_exchange_rates where id`)).rows[0];
+  pendingRates=(async()=>{
+   const day=date(now()),snapshot=`select attempted_on::text,rate_inr,rate_pkr from ${S}seller_exchange_rates where id`;
+   const old=(await pool.query(snapshot)).rows[0];
    if(old?.attempted_on===day)return rowRates(old);
    let next=null;
    try{const r=await fetchRates('https://open.er-api.com/v6/latest/USD',{signal:AbortSignal.timeout(2500),redirect:'error'}),d=await r.json();
     if(r.ok&&d.result==='success'&&d.base_code==='USD'&&['INR','PKR'].every(k=>Number.isFinite(d.rates?.[k])&&d.rates[k]>0))next={INR:d.rates.INR,PKR:d.rates.PKR};
    }catch{}
+   return tx(pool,async c=>{
+   await c.query('select pg_advisory_xact_lock(92760714)');
+   const latest=(await c.query(snapshot)).rows[0];
+   if(latest?.attempted_on>=day)return rowRates(latest);
    await c.query(`insert into ${S}seller_exchange_rates values(true,$1,$2,$3) on conflict(id) do update set attempted_on=excluded.attempted_on,
     rate_inr=coalesce(excluded.rate_inr,seller_exchange_rates.rate_inr),rate_pkr=coalesce(excluded.rate_pkr,seller_exchange_rates.rate_pkr)`,[day,next?.INR??null,next?.PKR??null]);
-   return next??rowRates(old);
-  }).finally(()=>{pendingRates=null;});
+   return next??rowRates(latest);
+   });
+  })().finally(()=>{pendingRates=null;});
   return pendingRates;
  }
  async function access(c,actor,target){
@@ -153,13 +158,16 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
   if(actor?.role!=='seller')throw denied();
   if(!['pending','today','all','cancelled'].includes(tab))throw bad(400,'Sifariş bölməsini seçin.');
   const pool=await ready();
+  // Both helpers can acquire a pool client. Do not retain a client while
+  // waiting for either: concurrent seller requests can otherwise fill the pool.
+  const catalog=await loadCatalog(),exchange=await rates(pool);
   return tx(pool,async c=>{
    const accessScope=await access(c,actor);
    await reconcileSellerSales(c,accessScope.account);
    // Only the authenticated seller HTTP session can receive checkout secrets.
    // Reports and the notification worker use in-process actors without a session token.
    const mayReadAccount=actor.role==='seller'&&typeof actor.token==='string'&&Number.isSafeInteger(actor.version);
-   return readSellerOrders(c,{...accessScope,catalog:await loadCatalog(),exchange:await rates(pool),today:date(now()),tab,filters,security:mayReadAccount?security:null});
+   return readSellerOrders(c,{...accessScope,catalog,exchange,today:date(now()),tab,filters,security:mayReadAccount?security:null});
   });
  }
  return {view,save,stock,deliver,orders};

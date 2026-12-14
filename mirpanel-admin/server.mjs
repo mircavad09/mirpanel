@@ -1982,6 +1982,7 @@ async function registryAccountsForNotifications(){
 }
 server.listen(config.port, () => {
   if(!deployment.workers){console.log('DEPLOYMENT_STANDBY_READ_ONLY');return;}
+  if(process.env.COMMUNITY_OWNER_ENABLED==='true')void teamHttp()?.warm().catch(()=>console.warn('TEAM_SCHEMA_WARMUP_FAILED'));
   if(process.env.COMMUNITY_PUBLIC_ENABLED==='true'&&process.env.ORDER_MAIL_PROVIDER==='resend')teamNotify.start();
   startEpointReconciliation(()=>ownerCommunity.integrationPool());
   startEpointPurchaseWorker(()=>ownerCommunity.integrationPool(),config);

@@ -38,4 +38,4 @@ try{for(const engine of [chromium,webkit]){const browser=await engine.launch(eng
  await c.close();await a.close();console.log('PASS',engine.name(),width,'unclaimed -> send/Enter -> atomic claim, guest limit/adopt, both notifications, reply failure/replay, mobile back');
  }}finally{await browser.close();}}
  fs.writeFileSync(out+'/timings.json',JSON.stringify(timings,null,2));console.log(JSON.stringify({checks,timings,realMessages:0,realPush:0}));
-}finally{for(const x of events.clients)x.res.end();if(events.listener)events.listener.release(true);server.closeAllConnections();await new Promise(r=>server.close(r));await f.close();}
+}finally{await events.close();server.closeAllConnections();await new Promise(r=>server.close(r));await f.close();}
