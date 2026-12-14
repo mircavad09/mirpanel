@@ -45,13 +45,21 @@ if(process.argv[2]==='server'){
  const {chromium}=await import(process.env.MIRPANEL_PLAYWRIGHT_MODULE||'playwright');
  const browser=await chromium.launch(process.env.MIRPANEL_TEST_CHROME?{executablePath:process.env.MIRPANEL_TEST_CHROME}:{});
  const sample={authenticated:true,thread:{id:'fixture-thread',status:'in_progress',mode:'agent'},messages:[{
-  id:'fixture-reaction',seq:'1',sender:'staff',body:'Synthetic widget reply',name:'Synthetic Staff',created_at:new Date().toISOString(),
+  id:'fixture-reaction',seq:'1',sender:'staff',body:'https://a.com www.a.com spotify.com/x. javascript:alert(1) <script> numune@example.com ftp://a.com',name:'Synthetic Staff',
+  reply:{id:'fixture-prior',sender:'customer',body:'accounts.spotify.com/en/password-reset'},edited_at:new Date().toISOString(),created_at:new Date().toISOString(),
   reactions:['👍'],reactionPeople:[{name:'Synthetic Customer',emoji:'👍'}]
  }]};
  const server=http.createServer(async(req,res)=>{
   try{
    const path=new URL(req.url,'http://fixture').pathname;
    if(path==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end('<!doctype html><meta name="viewport" content="width=device-width"><body><script src="/support-widget.js"></script>');}
+   if(path==='/desk'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(`<!doctype html><meta name="viewport" content="width=device-width"><main id="desk"></main>
+    <script type="module">import {mountSupportDesk} from '/community-assets/private-support-staff.js';
+    const d=${JSON.stringify({...sample,canReply:true,customerName:'Synthetic',thread:{...sample.thread,assigned:true},messages:sample.messages.map(m=>({...m,authorName:'Synthetic Staff',team_author_id:'fixture'}))}).replaceAll('<','\\u003c')};
+    const role=new URLSearchParams(location.search).get('role');
+    if(role==='staff')window.MirpanelTeam={role};
+    const api=async a=>a==='list'?{actor:'fixture',threads:[{id:d.thread.id,customer:'Synthetic',status:'in_progress',assigned_to:'fixture'}]}:a==='thread'?d:{ok:true};
+    mountSupportDesk(document.querySelector('#desk'),{api,admin:true});</script>`);}
    if(path==='/api/community/support/events'){res.setHeader('Content-Type','text/event-stream');return res.end('event: ready\ndata: {}\n\n');}
    if(path.startsWith('/api/')){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify(/\/(session|thread)$/.test(path)?sample:{ok:true}));}
    const file=path.startsWith('/community-assets/')&&/^\/community-assets\/[a-z0-9.-]+$/.test(path)?'mirpanel-admin/community/public/'+path.split('/').at(-1):
@@ -69,8 +77,24 @@ if(process.argv[2]==='server'){
   const row=page.locator('#aiSupportPanel [data-message-id="fixture-reaction"]'),badge=row.locator('.sc-reactions'),bubble=row.locator('.sc-bubble');
   await badge.waitFor();assert.equal(await badge.innerText(),'👍');assert.equal(await bubble.locator('.sc-reactions').count(),0);
   const b=await bubble.boundingBox(),r=await badge.boundingBox();assert(r.y>b.y+b.height-16);
+  const verifyLinks=async (bubble,color)=>{
+   const links=bubble.locator('p a.sc-safe-link');
+   await links.first().waitFor();
+   assert.deepEqual(await links.evaluateAll(nodes=>nodes.map(a=>[a.textContent,a.getAttribute('href')])),[['https://a.com','https://a.com'],['www.a.com','https://www.a.com'],['spotify.com/x','https://spotify.com/x']]);
+   assert.equal(await links.first().getAttribute('target'),'_blank');assert.equal(await links.first().getAttribute('rel'),'noopener noreferrer nofollow');
+   assert.equal(await links.first().evaluate(a=>getComputedStyle(a).color),color);
+   assert.equal(await bubble.locator('script').count(),0);assert.match(await bubble.innerText(),/javascript:alert\(1\) <script>/);
+   assert.equal(await bubble.locator('.sc-message-quote a').getAttribute('href'),'https://accounts.spotify.com/en/password-reset');
+  };
+  await verifyLinks(bubble,'rgb(78, 161, 255)');
+  for(const role of ['owner','staff']){
+   await page.goto('http://127.0.0.1:'+server.address().port+'/desk?role='+role);
+   await page.locator('.ps-thread[data-thread-id]').click();
+   await verifyLinks(page.locator('[data-message-id="fixture-reaction"] .sc-bubble'),'rgb(11, 99, 197)');
+  }
   if(process.env.MIRPANEL_SUPPORT_SCREENSHOTS)await page.screenshot({path:process.env.MIRPANEL_SUPPORT_SCREENSHOTS+'/support-widget-reaction-390.png'});
   console.log('T4 PASS: real customer widget, reaction badge outside the bubble');
+  console.log('T1–T2 PASS: sanitized links, edited/reply content and link colors in customer widget and both operator roles');
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 }else{
  const {chromium}=await import(process.env.MIRPANEL_PLAYWRIGHT_MODULE||'playwright');
