@@ -306,7 +306,7 @@
   ['close','Bağla','Close'],['confirm','✓ Təhvili təsdiqlə','✓ Confirm delivery'],['product','Məhsul','Product'],
   ['deliveryMessage','Müştəriyə gedəcək təhvil mesajı','Delivery message for the customer'],['deliverySuccess','№ {n} təhvil verildi','№ {n} delivered'],
   ['stockDelivery','Hazır stokdan otaq ayrılacaq.','A room will be assigned from ready stock.'],['loading','Yüklənir…','Loading…'],
-  ['wrongPassword','🔑 Şifrə yanlışdır','🔑 Incorrect password'],['reportTitle','Problem bildir','Report a problem'],
+  ['passwordUpdated','🔄 Müştəri şifrəni yenilədi','🔄 Customer updated the password'],['problemAgain','⚠ Yenə problem','⚠ Report again'],['wrongPassword','🔑 Şifrə yanlışdır','🔑 Incorrect password'],['reportTitle','Problem bildir','Report a problem'],
   ['note','Qeyd (istəyə görə)','Note (optional)'],['cancelAction','Ləğv','Cancel'],['reportSubmit','Bildir','Report']
  ])D['seller.orders.'+k]=[az,en];
  const LANG_KEY='mirpanel.team.lang';

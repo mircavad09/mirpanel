@@ -41,3 +41,8 @@
 .sidebarBrand .brandOnline{position:absolute;right:0;bottom:0;width:10px;height:10px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 2px #fff}
 .sidebarBrand .brandUser{display:block;font-size:16px;font-weight:800;color:#22c55e!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 #adminSidebar .teamChatNav,#adminSidebar .teamSettingsNav{display:flex;align-items:center;gap:8px;min-width:0}
+
+.teamPasswordReview{margin-block:5px;font-size:13px;overflow-wrap:anywhere}
+.teamPasswordReview strong{color:#4ade80;font-weight:750}
+.teamPasswordReview s{color:#a8abb2}
+.teamPasswordReview button{margin-inline-start:.4rem;padding:2px 6px}

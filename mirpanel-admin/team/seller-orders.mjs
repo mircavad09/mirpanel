@@ -40,7 +40,8 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
  const {rows}=await c.query(`select o.id,o.order_code,o.status,o.completed_at,o.created_at,o.product_id,o.product_title,o.plan_name,o.quantity,o.payment_confirmed,o.checkout_snapshot,
   to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation,to_jsonb(o)->>'rejected_at' rejected_at,to_jsonb(o)->>'rejection_reason' rejection_reason,
   coalesce(u.name,to_jsonb(o)->>'customer_name') customer, ${relations.numbers?'n.member_number::text':'null'} customer_number,
-  ${relations.info?`exists(select 1 from ${S}order_info_requests i where i.order_id=o.id and i.status='waiting_customer')`:'false'} needs_info
+  ${relations.info?`exists(select 1 from ${S}order_info_requests i where i.order_id=o.id and i.status='waiting_customer')`:'false'} needs_info,
+  ${relations.info?`(select i.updated_at from ${S}order_info_requests i where i.order_id=o.id and i.status='customer_updated' and i.reason='password')`:'null'} password_updated_at
   from public.payment_orders o
   left join ${S}community_order_owners link on link.order_id=o.id
   left join ${S}"user" u on u.id=link.user_id
@@ -101,6 +102,7 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
   const source=cancellation?.source??evidence?.source;
   return [{id:o.id,code:o.order_code,state,createdAt:o.created_at,day:completedDay??day(o.created_at),completedDay,lines,
    customer:{name:safeName(o.customer),id:o.customer_number},
+   passwordUpdatedAt:o.password_updated_at,
    canDeliver:['pending','info'].includes(state)&&!o.checkout_snapshot?.epointPayment?.hold,
    completedBy:state==='completed'?(actors.get(key(o.id,'order.delivery'))??(last?.actor&&/^team-seller:/.test(last.actor)?'Satıcı':last?.actor&&/^(?:stock|card|wallet):auto$/.test(last.actor)?'Avtomatik':'Admin')):null,
    reportedBy:actors.get(key(o.id,'order.problem')),
@@ -120,6 +122,7 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
  const breakdown=Array.from(new Map(reportOrders.flatMap(o=>o.lines).filter(l=>l.sale).map(l=>[key(l.id,l.plan),l])).values(),l=>({productId:l.id,title:l.title,plan:l.plan,...sellerOrderReport(reportOrders,x=>x.id===l.id&&x.plan===l.plan)}));
  const archive=[...new Set(completed.map(o=>o.completedDay.slice(0,7)))].filter(m=>m<month).sort().reverse().map(m=>({month:m,...sellerOrderReport(completed.filter(o=>o.completedDay.startsWith(m)))}));
  const items=lists[tab];
+ if(tab==='pending')items.sort((a,b)=>(Date.parse(b.passwordUpdatedAt)||0)-(Date.parse(a.passwordUpdatedAt)||0));
  const originals=new Map(scoped.map(o=>[o.id,o]));
  const awaiting=items.some(o=>['pending','info'].includes(o.state));
  const templates=awaiting&&security&&relations.templates?await readProductMessages(c,security,grants):new Map();
