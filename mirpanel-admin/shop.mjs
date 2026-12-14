@@ -488,7 +488,7 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
  }catch(e){if(String(e.message).includes('INVENTORY_EMPTY')||roomStock&&e.status===409)throw stockConflict(x.title);throw e;}
  await c.query('insert into mirpanel_community.shop_lines(checkout_id,position,reservation_id,checkout_key,product_id,plan_id,title,plan_name,image,unit_cents,snapshot) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',[id,position++,rid,ck,x.productId,String(x.planIndex),x.title,x.planName,x.image,x.unitCents,netflixRooms&&x.productId==='netflix'?{...x,tracked:netflixSales&&!x.renewal&&!x.netflixPurchase&&x.tracked,...(roomStock?{roomStock:true}:{})}:x]);}
  return b.mode!=='card'?{...await finish(c,g,null),orderCreated:true}:group(c,g);});
- if(b.mode==='wallet'&&result.orderCreated&&result.orderId)await sellerOrderCommitted(pool,{orderId:result.orderId});
+ if(b.mode==='wallet'&&result.orderCreated&&result.orderId)void sellerOrderCommitted(pool,{orderId:result.orderId});
  return result;
  },
  async tokenStatus(req,requestId){const {pool,user}=await account(req,{verified:false});if(!user)throw fail(401,'Hesabınıza daxil olun.');if(!uuid(requestId))throw fail(400,'Alış identifikatoru düzgün deyil.');const owner=crypto.createHmac('sha256',config.tokenSecret).update('token-purchase:'+user).digest('hex'),g=(await pool.query('select * from mirpanel_community.shop_checkouts where owner_hash=$1 and request_id=$2 and user_id=$3 and input ? \'tokenCount\'',[owner,requestId,user])).rows[0];return g?group(pool,g):{paymentConfirmed:false};},

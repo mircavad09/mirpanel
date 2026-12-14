@@ -37,7 +37,14 @@ const send=createOrderMailTransport({
  return transportFails?Response.json({}, {status:503}):Response.json({id:'synthetic-'+requests.length});
 }});
 const worker=createSellerNotifications({pool,send,log:(...args)=>logs.push(args)});
-subscribeSellerOrders(pool,worker.enqueueNewOrder);
+const firstNotification=Promise.withResolvers();
+const notifications=[];
+subscribeSellerOrders(pool,reference=>{
+ const notification=(notifications.length===0?firstNotification.promise:Promise.resolve())
+  .then(()=>worker.enqueueNewOrder(reference));
+ notifications.push(notification);
+ return notification;
+});
 const team=createTeamStore(async()=>pool),actor={login:'synthetic-owner',role:'owner'};
 const job=async(seller,order)=>(await pool.query(
  'select status,reason,payload from seller_notifications where key=$1',['order:'+seller+':'+order]
@@ -58,8 +65,13 @@ try{
  await pool.query("insert into team_profiles values($1,'Test','Seller',decode('89504e470d0a1a0a','hex'))",[seller.id]);
  await pool.query("insert into wallet_accounts(user_id,cents) values('a',3500)");
  await pool.query('update "user" set email=$1,name=$2 where id=$3',['buyer@example.test','Synthetic Buyer','a']);
+ await worker.initialize();
  const first=await checkout('ordinary');
  assert.equal(first.paymentConfirmed,true);
+ assert.equal(notifications.length,1);
+ assert.equal(await job(seller.id,first.orderId),undefined);
+ firstNotification.resolve();
+ await notifications[0];
  assert.equal((await job(seller.id,first.orderId)).status,'queued');
  const {rows:[{n}]}=await pool.query("select count(*)::int n from seller_notifications where kind='order'");
  assert.equal(n,1);
@@ -75,6 +87,7 @@ try{
 
  await pool.query('update owner_identity set verified_email=$1 where id=true',[address]);
  const second=await checkout('finite');
+ await notifications.at(-1);
  await worker.dispatch();
  assert.deepEqual(await job(seller.id,second.orderId),{status:'skipped',reason:'OWNER_ADDRESS',payload:{}});
  assert.equal(requests.length,1);
@@ -98,6 +111,7 @@ try{
  transportFails=true;
  const third=await checkout('unlimited');
  assert.equal(third.paymentConfirmed,true);
+ await notifications.at(-1);
  await worker.dispatch();
  assert.equal(requests.length,2);
  assert(logs.some(([event,kind])=>event==='SELLER_NOTIFICATION_SEND_FAILED'&&kind==='order'));
@@ -131,6 +145,7 @@ try{
  const result=verifyEpointResult(Buffer.from(JSON.stringify({data,signature})),'application/json',key);
  await Promise.all([acceptEpointResult(pool,result,{env:epointEnv,send:bank}),
   acceptEpointResult(pool,result,{env:epointEnv,send:bank})]);
+ await Promise.all(notifications);
  assert.equal((await job(seller.id,payment.order_id)).status,'queued');
  const bankSent=requests.length;
  await worker.dispatch();

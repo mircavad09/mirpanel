@@ -160,6 +160,6 @@ export async function settleEpointResult(pool,result){
   await c.query('commit');
  }catch(e){await c.query('rollback');throw e;}finally{
   c.release();
-  if(purchaseCommitted)await sellerOrderCommitted(pool,{epointId:result.id});
+  if(purchaseCommitted)void sellerOrderCommitted(pool,{epointId:result.id});
  }
 }

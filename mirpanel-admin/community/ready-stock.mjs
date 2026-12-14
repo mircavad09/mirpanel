@@ -335,6 +335,6 @@ export async function approveCardWithReadyStock(pool,security,orderId,duration,a
   deliveryPending=result.status==='approved'&&(await adminPendingDeliveries(c,[orderId])).length>0;
   await c.query('commit');
  }catch(error){await c.query('rollback');throw error;}finally{c.release();}
- if(deliveryPending&&!result.idempotent)await sellerOrderCommitted(pool,{orderId});
+ if(deliveryPending&&!result.idempotent)void sellerOrderCommitted(pool,{orderId});
  return {...result,deliveryPending};
 }
