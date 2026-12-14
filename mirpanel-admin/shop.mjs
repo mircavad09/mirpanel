@@ -1,4 +1,5 @@
 import {renewalTerms,renewalAccountEmail} from './community/renewal-contract.mjs';
+import {sellerOrderCommitted} from './team/seller-order-event.mjs';
 import {requireCheckoutAccount} from './checkout-account.mjs';
 import {FEE_SOURCE} from './payment-fees.mjs';
 import {checkoutConsentVersion,checkoutConsentStatement} from './community/public/checkout-consent.js';
@@ -451,7 +452,7 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
   const open=attempts.filter(a=>!a.paid_at&&a.bank_request_id&&!bankAttemptTerminal(a)).map(a=>a.id);
   walletClose=await verifyAttemptsForWallet(pool,user,open,epointTransport?{send:epointTransport}:{});
  }
- return tx(pool,async c=>{if(b.mode==='wallet'&&!giftRecipient&&!tokenQuantity)await c.query('select pg_advisory_xact_lock(hashtextextended($1,0))',['product-payment:'+user]);await requireCheckoutAccount(c,user,{lock:true});await c.query('select pg_advisory_xact_lock(714025001)');await c.query('select pg_advisory_xact_lock(hashtextextended($1,0))',[owner+b.requestId]);const old=(await c.query('select * from mirpanel_community.shop_checkouts where owner_hash=$1 and request_id=$2',[owner,b.requestId])).rows[0];if(old){if(JSON.stringify(old.input)!==JSON.stringify(input)){// jsonb key order is not a request identity
+ const result=await tx(pool,async c=>{if(b.mode==='wallet'&&!giftRecipient&&!tokenQuantity)await c.query('select pg_advisory_xact_lock(hashtextextended($1,0))',['product-payment:'+user]);await requireCheckoutAccount(c,user,{lock:true});await c.query('select pg_advisory_xact_lock(714025001)');await c.query('select pg_advisory_xact_lock(hashtextextended($1,0))',[owner+b.requestId]);const old=(await c.query('select * from mirpanel_community.shop_checkouts where owner_hash=$1 and request_id=$2',[owner,b.requestId])).rows[0];if(old){if(JSON.stringify(old.input)!==JSON.stringify(input)){// jsonb key order is not a request identity
  const comparable=o=>[o.items.map(x=>[x.productId,x.planIndex,x.quantity,x.detailsTag||null,x.termsVersion||null,x.draftId||null,x.lineId||null]),o.mode,o.methodId,o.giftRecipient||null,o.tokenCount||null,o.epointMethod||null,o.separateFrom||null];if(JSON.stringify(comparable(old.input))!==JSON.stringify(comparable(input)))throw fail(409,'Təkrar sorğu əvvəlki səbətlə uyğun deyil.');}if(old.user_id&&old.user_id!==user)throw fail(403,'Sifariş hesabı uyğun deyil.');return group(c,old);}
   if(b.previousPayment&&b.mode!=='wallet'){const next=(await c.query("select * from mirpanel_community.shop_checkouts where user_id=$1 and input->>'previousPayment'=$2 order by created_at limit 1",[user,b.previousPayment])).rows[0];if(next){if(next.mode!==b.mode||next.input.epointMethod!==b.epointMethod)throw previousPaymentPending(next.id);return group(c,next);}}
  if(b.mode==='wallet'&&!giftRecipient&&!tokenQuantity){
@@ -486,7 +487,10 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
  if(roomStock)await reserveNetflixRoom(c,rid,{allowWaiting:netflixSales});
  }catch(e){if(String(e.message).includes('INVENTORY_EMPTY')||roomStock&&e.status===409)throw stockConflict(x.title);throw e;}
  await c.query('insert into mirpanel_community.shop_lines(checkout_id,position,reservation_id,checkout_key,product_id,plan_id,title,plan_name,image,unit_cents,snapshot) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',[id,position++,rid,ck,x.productId,String(x.planIndex),x.title,x.planName,x.image,x.unitCents,netflixRooms&&x.productId==='netflix'?{...x,tracked:netflixSales&&!x.renewal&&!x.netflixPurchase&&x.tracked,...(roomStock?{roomStock:true}:{})}:x]);}
- return b.mode!=='card'?{...await finish(c,g,null),orderCreated:true}:group(c,g);});},
+ return b.mode!=='card'?{...await finish(c,g,null),orderCreated:true}:group(c,g);});
+ if(b.mode==='wallet'&&result.orderCreated&&result.orderId)void sellerOrderCommitted(pool,{orderId:result.orderId});
+ return result;
+ },
  async tokenStatus(req,requestId){const {pool,user}=await account(req,{verified:false});if(!user)throw fail(401,'Hesabınıza daxil olun.');if(!uuid(requestId))throw fail(400,'Alış identifikatoru düzgün deyil.');const owner=crypto.createHmac('sha256',config.tokenSecret).update('token-purchase:'+user).digest('hex'),g=(await pool.query('select * from mirpanel_community.shop_checkouts where owner_hash=$1 and request_id=$2 and user_id=$3 and input ? \'tokenCount\'',[owner,requestId,user])).rows[0];return g?group(pool,g):{paymentConfirmed:false};},
  async giftStatus(req,requestId){const {pool,user}=await account(req,{verified:false});if(!user)throw fail(401,'Hesabınıza daxil olun.');if(!uuid(requestId))throw fail(400,'Hədiyyə identifikatoru düzgün deyil.');const owner=crypto.createHmac('sha256',config.tokenSecret).update('influencer-gift:'+user).digest('hex'),g=(await pool.query('select * from mirpanel_community.shop_checkouts where owner_hash=$1 and request_id=$2 and user_id=$3 and input ? \'giftRecipient\'',[owner,requestId,user])).rows[0];return g?group(pool,g):{paymentConfirmed:false};},
  async abandonPayment(req,owner,id){const {pool,user}=await account(req,{verified:false});if(!user)throw fail(401,'Hesabınıza daxil olun.');if(!uuid(id))throw fail(400,'Ödəniş istinadı düzgün deyil.');await owned(pool,id,owner,user);return abandonPurchaseAttempt(pool,user,id,{...(epointTransport?{send:epointTransport}:{})});},

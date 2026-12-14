@@ -12,6 +12,7 @@ import {signature} from '../employee-security.mjs';
 import {planKey} from '../payment-profit.mjs';
 import {adminPendingDeliveries,deliveryRecords,recordDelivery,paid} from './order-delivery.mjs';
 import {recordCompletedSellerSale} from '../team/seller-sale-hook.mjs';
+import {sellerOrderCommitted} from '../team/seller-order-event.mjs';
 import {sellerStockChanged} from './seller-stock-events.mjs';
 
 import {readProductMessages} from './ready-stock-product-messages.mjs';
@@ -306,13 +307,14 @@ export async function drainReadyStock(c,securityFactory,{before,scope}={}){
 
 export async function approveCardWithReadyStock(pool,security,orderId,duration,actor,employeeEnabled){
  const c=await pool.connect();
+ let deliveryPending, result;
  try{
   await c.query('begin');
   await c.query('select pg_advisory_xact_lock(714025001)');
   // Call the same approval RPC as before. It owns the existing card/stock locks
   // and rechecks receipt/approval constraints before anything is allocated.
   const rpc=employeeEnabled?'employee_approve_direct':'approve_payment_order_v7';
-  const result=(await c.query('select public.'+rpc+'($1,$2,$3) value',[orderId,duration,actor])).rows[0].value;
+  result=(await c.query('select public.'+rpc+'($1,$2,$3) value',[orderId,duration,actor])).rows[0].value;
   if(!result.idempotent&&result.status==='approved'){
    const order=(await c.query(`select o.checkout_snapshot,o.quantity from public.payment_orders o
      where o.id=$1 and o.payment_source='card'
@@ -330,8 +332,9 @@ export async function approveCardWithReadyStock(pool,security,orderId,duration,a
     await allocateReadyStock(c,()=>security,orderId,items,'card:auto');
    }
   }
-  const deliveryPending=result.status==='approved'&&(await adminPendingDeliveries(c,[orderId])).length>0;
+  deliveryPending=result.status==='approved'&&(await adminPendingDeliveries(c,[orderId])).length>0;
   await c.query('commit');
-  return {...result,deliveryPending};
  }catch(error){await c.query('rollback');throw error;}finally{c.release();}
+ if(deliveryPending&&!result.idempotent)void sellerOrderCommitted(pool,{orderId});
+ return {...result,deliveryPending};
 }
