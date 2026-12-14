@@ -68,7 +68,7 @@
   if(settingsClose)return;
   try{
    if(team){
-    const module=await import('/team-settings-page.js?v=message-actions-1');
+    const module=await import('/team-settings-page.js?v=compact-settings-1');
     if(turn!==settingsTurn||location.hash!==settingsHash)return;
     settingsClose=module.openTeamSettings({api,profile:openProfile,tab,toast,token:window.MirpanelTeamVerificationToken,onClose:goBackFromSettings});
    }else{
@@ -85,12 +85,13 @@
  addEventListener('popstate',()=>void syncSettings());
  addEventListener('hashchange',()=>void syncSettings());
  addEventListener('admin-community-view',()=>queueMicrotask(()=>{if(location.hash!==settingsHash&&settingsClose)void syncSettings();}));
- async function openProfile(host,onClose){
+ async function openProfile(host,onClose,roleLabel){
   let p;try{p=await api('/api/team/profile');}catch(e){toast(e.message,'error');return;}const avatarKey=p.key||(team?team.id:'owner');
   const first=el('input',{name:'firstName',maxlength:40,autocomplete:'given-name'}),last=el('input',{name:'lastName',maxlength:40,autocomplete:'family-name'});first.value=p.firstName;last.value=p.lastName;
   const photo=el('span',{class:'teamAvatar teamAvatarLarge'});const paint=x=>{photo.replaceChildren(x.hasAvatar?el('img',{src:'/api/team/avatar/'+avatarKey+'?v='+x.avatarVersion,alt:''}):x.initials);};paint(p);
   const email=el('input',{name:'email',readonly:'',type:'email'});email.value=team?(team.login||''):(p.email||'');email.readOnly=true;
-  const file=el('input',{type:'file',accept:'image/jpeg,image/png',name:'avatar'}),error=el('p',{class:'formError',role:'alert'});
+  const photoTypes=host?['image/jpeg','image/png','image/webp']:['image/jpeg','image/png'];
+  const file=el('input',{type:'file',accept:photoTypes.join(','),name:'avatar'}),error=el('p',{class:'formError',role:'alert'});
   const save=el('button',{class:'btn primary',type:'submit'},i18n?.t('settings.save')||'Saxla'),close=el('button',{class:'btn',type:'button'},t('common.close'));
   const form=el('form',{class:'teamSettingsForm'},el('label',{},host?i18n.settings('firstName'):i18n?.t('settings.firstName')||'Göstərilən ad',first),el('label',{},i18n?.t('settings.lastName')||'Soyad',last),el('label',{},host?i18n.settings('login'):t('settings.email'),email),
    el('div',{class:'teamAvatarRow'},photo,el('label',{},i18n?.t('settings.avatar')||'Profil şəkli',file)),el('small',{},i18n?.t('settings.avatarHint')||''),error,el('div',{class:'teamDialogActions'},close,save));
@@ -121,12 +122,24 @@
    config.addEventListener('toggle',()=>{if(config.open&&!rows.childElementCount)void draw().catch(e=>status.textContent=e.message);});
    d.addEventListener('close',()=>{if(location.hash===settingsHash&&d.dataset.routeClose!=='1')onClose();});
   }
-  if(host){close.remove();host.replaceChildren(form);}else close.onclick=()=>d.close();
+  if(host){
+   const name=el('strong',{},p.displayName||[p.firstName,p.lastName].filter(Boolean).join(' ')||team.login);
+   const changePhoto=el('button',{type:'button',class:'teamSettingsPhotoLink'},lang()==='az'?'📷 Şəkli dəyiş':'📷 Change photo');
+   changePhoto.onclick=()=>file.click();
+   file.hidden=true;
+   form.replaceChildren(
+    el('div',{class:'teamSettingsProfileHeader'},photo,el('div',{},name,el('div',{class:'teamSettingsRole'},roleLabel),changePhoto)),
+    file,el('small',{},i18n.t('settings.avatarHint')),
+    el('div',{class:'teamSettingsSplit'},el('label',{},i18n.settings('firstName'),first),el('label',{},i18n.t('settings.lastName'),last)),
+    el('label',{},i18n.settings('login'),email),error,save);
+   host.replaceChildren(form);
+   form.addEventListener('team-profile-saved',e=>{name.textContent=e.detail.displayName||[first.value,last.value].filter(Boolean).join(' ')||team.login;});
+  }else close.onclick=()=>d.close();
   file.onchange=async()=>{error.textContent='';const f=file.files[0];if(!f)return;
    if(f.size>2*1024*1024){error.textContent=i18n?.t('settings.tooLarge');file.value='';return;}
-   if(!['image/jpeg','image/png'].includes(f.type)){error.textContent=i18n?.t('settings.badType');file.value='';return;}
+   if(!photoTypes.includes(f.type)){error.textContent=i18n?.t('settings.badType');file.value='';return;}
    try{const x=await api('/api/team/avatar',{method:'POST',raw:await small256(f)});paint(x);if(team)team.profile=x;void paintBrand(true);toast(i18n?.t('settings.uploaded'));}catch(e){error.textContent=e.message;}finally{file.value='';}};
-  form.onsubmit=async e=>{e.preventDefault();error.textContent='';save.disabled=true;try{const x=await api('/api/team/profile',{method:'POST',body:{firstName:first.value,lastName:last.value}});if(team)team.profile=x;void paintBrand(true);toast(i18n?.t('settings.saved'));d?.close();}catch(err){error.textContent=err.message;}finally{save.disabled=false;}};
+  form.onsubmit=async e=>{e.preventDefault();error.textContent='';save.disabled=true;try{const x=await api('/api/team/profile',{method:'POST',body:{firstName:first.value,lastName:last.value}});if(team)team.profile=x;if(host)form.dispatchEvent(new CustomEvent('team-profile-saved',{detail:x}));void paintBrand(true);toast(i18n?.t('settings.saved'));d?.close();}catch(err){error.textContent=err.message;}finally{save.disabled=false;}};
   return d?()=>{d.dataset.routeClose='1';d.close();}:null;
  }
 
