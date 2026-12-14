@@ -28,6 +28,20 @@ export function mountNetflixRegistry(host,api){
   const button=e.currentTarget;
   try{await navigator.clipboard.writeText(value);button.textContent=text('Kopyalandı');}catch{message.textContent=text('Kopyalama alınmadı.');}
  }},text('Kopyala'));
+ const canRenew=!window.MirpanelTeam;
+ function renewalDialog(account){
+  const date=h('input',{name:'renewedOn',type:'date',max:data.today,value:data.today,required:true});
+  const error=h('p',{role:'alert'}),save=h('button',{class:'btn primary',type:'submit'},'Yadda saxla');
+  const dialog=h('dialog',{class:'nrRenewDialog','aria-label':'Yenilənmə tarixi'});
+  const close=h('button',{class:'btn',type:'button',onclick:()=>dialog.close()},'Bağla');
+  const form=h('form',{onsubmit:async e=>{
+   e.preventDefault();if(save.disabled||!date.value)return;save.disabled=true;error.textContent='';
+   try{await api(endpoint,{method:'POST',body:JSON.stringify({id:account.id,renewedOn:date.value,expectedEndsOn:account.endsOn})});dialog.close();await load();}
+   catch(e){error.textContent=e.message||'Yenilənmə saxlanılmadı.';}
+   finally{save.disabled=false;}
+  }},h('label',{},'Yenilənmə tarixi',date),error,h('div',{},close,save));
+  dialog.append(form);dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
+ }
  function render(){
   const today=dateValue(data.today);
   const accounts=(data.accounts??[]).map(account=>({...account,end:dateValue(account.displayEndsOn||account.endsOn)})).map(a=>({...a,days:age(a.end,today)}))
@@ -46,10 +60,12 @@ export function mountNetflixRegistry(host,api){
    const state=a.days==null?'unknown':a.days<=0?'expired':a.days<=3?'soon':'active';
    const observation=a.lastRenewal;
    const status=text(state==='unknown'?'Tarix məlum deyil':state==='expired'?'Bitib · {date}':'{days} gün qalıb · {date}',{days:a.days,date:dateLabel(a.end,today)});
-   const renewal=observation?h('small',{class:'nrRenewal'},text('Son yenilənmə: {date} · {actor} (stokdan)',{date:dateLabel(dateValue(observation.renewedOn),today),actor:observation.actorRole==='owner'?text('Admin'):observation.actorLabel})):null;
+   const renewal=observation?h('small',{class:'nrRenewal'},observation.source==='owner_manual_backfill'?
+    text('Son yenilənmə: {date} · Admin (əl ilə)',{date:dateLabel(dateValue(observation.renewedOn),today)}):
+    text('Son yenilənmə: {date} · {actor} (stokdan)',{date:dateLabel(dateValue(observation.renewedOn),today),actor:observation.actorRole==='owner'?text('Admin'):observation.actorLabel})):null;
    return h('article',{class:'nrAccount','data-state':state},
     h('header',{class:'nrAccountHeader'},h('div',{class:'nrCredentials'},h('div',{},h('strong',{'data-i18n-skip':true},a.email),copy(a.email)),h('div',{},h('code',{'data-i18n-skip':true},a.password||'—'),a.password?copy(a.password):null)),
-     h('div',{class:'nrDates'},h('span',{class:'nrBadge'},status),renewal)),
+     h('div',{class:'nrDates'},h('span',{class:'nrBadge'},status),renewal,canRenew?h('button',{class:'nrCopy',type:'button',onclick:()=>renewalDialog(a)},'↻ Yenilənib (tarix)'):null)),
     h('table',{class:'nrRooms'},h('thead',{},h('tr',{},...['Müştəri ID','Otaq','PIN','Müştəri adı'].map((key,i)=>h('th',{scope:'col',class:i===0?'nrCustomerId':''},text(key))))),
      h('tbody',{},...(a.roomList??[]).map(r=>h('tr',{},h('td',{class:'nrCustomerId','data-i18n-skip':true},r.customerId||'—'),h('td',{'data-i18n-skip':true},r.name),
       h('td',{},h('code',{class:'nrPin','data-i18n-skip':true},r.pin||'—')),h('td',{},r.customerName?h('span',{'data-i18n-skip':true},r.customerName):(r.sellable?h('span',{class:'nrFree'},text('Boş — satışda')):text('Satışda deyil'))))))));

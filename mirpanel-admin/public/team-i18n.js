@@ -215,6 +215,7 @@
   ['{days} gün qalıb · {date}','{days} days left · {date}','{days} دن باقی · {date}','{days} दिन बाकी · {date}'],
   ['Tarix məlum deyil','Date unknown','تاریخ نامعلوم','तारीख अज्ञात'],
   ['Son yenilənmə: {date} · {actor} (stokdan)','Last renewed: {date} · {actor} (from stock)','آخری تجدید: {date} · {actor} (اسٹاک سے)','अंतिम नवीनीकरण: {date} · {actor} (स्टॉक से)'],
+  ['Son yenilənmə: {date} · Admin (əl ilə)','Last renewed: {date} · Admin (manual)'],
   ['Müştəri ID','Customer ID','کسٹمر آئی ڈی','ग्राहक आईडी'],['Otaq','Room','روم','कमरा'],['PIN','PIN','پن','पिन'],['Müştəri adı','Customer name','کسٹمر کا نام','ग्राहक का नाम'],
   ['Boş — satışda','Available — on sale','خالی — فروخت کے لیے','खाली — बिक्री पर'],['Satışda deyil','Not on sale','فروخت کے لیے نہیں','बिक्री पर नहीं'],
   ['Kopyala','Copy','کاپی کریں','कॉपी करें'],['Kopyalandı','Copied','کاپی ہو گیا','कॉपी हुआ'],['Admin','Admin','ایڈمن','एडमिन'],

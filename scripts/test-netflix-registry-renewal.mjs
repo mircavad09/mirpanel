@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import {shopFixture} from './shop-test-fixture.mjs';
 import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';
 import {bakuDate,shiftCalendarDays} from '../mirpanel-admin/payment-order-lifecycle.mjs';
-import {netflixRegistry,registryTable} from '../mirpanel-admin/community/netflix-registry.mjs';
+import {netflixRegistry,registryTable,renewRegistryManually} from '../mirpanel-admin/community/netflix-registry.mjs';
 import {saveReadyStock} from '../mirpanel-admin/community/ready-stock.mjs';
 import {createTeamStore} from '../mirpanel-admin/team/team-store.mjs';
 import {createTeamHttp} from '../mirpanel-admin/team/team-http.mjs';
@@ -79,8 +79,9 @@ try{
 
  const reply=()=>({status:0,headers:{},value:null,setHeader(key,value){this.headers[key]=value;},writeHead(status,headers){this.status=status;Object.assign(this.headers,headers);},end(value){this.value=value;}});
  const json=(res,status,value,headers)=>{res.status=status;res.value=value;Object.assign(res.headers,headers);};
- const http=createTeamHttp({store,registry:()=>registryTable(pool,security),secret:'synthetic-local-session-secret',json,sameOrigin:()=>true,isOwnerSession:req=>req.owner===true,readRawBody:async req=>Buffer.from(JSON.stringify(req.payload??{}))});
- const url='/api/team/netflix-registry',open=async(headers,owner=false,method='GET')=>{const res=reply();assert.ok(await http.handle({method,url,headers,owner},res,url));return res;};
+ const http=createTeamHttp({store,registry:()=>registryTable(pool,security),registryRenew:input=>renewRegistryManually(pool,input),secret:'synthetic-local-session-secret',json,sameOrigin:()=>true,isOwnerSession:req=>req.owner===true,
+  ownerMutation:(req,res)=>{if(req.headers['x-csrf-token']==='fixture')return true;json(res,403,{});return false;},readRawBody:async req=>Buffer.from(JSON.stringify(req.payload??{}))});
+ const url='/api/team/netflix-registry',open=async(headers,owner=false,method='GET')=>{const res=reply(),route=owner?'/api/admin/team/netflix-registry':url;assert.ok(await http.handle({method,url:route,headers,owner},res,route));return res;};
  assert.equal((await open({},true)).status,200);assert.equal((await open({})).status,403);
  for(const [login,allowed] of [['test-staff',true],['test-supplier',true],['test-no-netflix',false]]){
   const res=reply();await http.handle({method:'POST',url:'/api/team/login',headers:{},payload:{login,password:'Test-Pass-123'}},res,'/api/team/login');
@@ -88,8 +89,26 @@ try{
   const read=await open(headers);assert.equal(read.status,allowed?200:403);
   if(allowed){assert.equal(read.headers['Cache-Control'],'private, no-store');assert.equal(read.value.accounts.find(a=>a.id===original).password,'Test-Pass-123');}
   assert.equal((await open(headers,false,'POST')).status,403);
+  const denied=reply(),ownerUrl='/api/admin/team/netflix-registry';
+  await http.handle({method:'POST',url:ownerUrl,headers},denied,ownerUrl);assert.equal(denied.status,403);
   const shell=reply();await http.handle({method:'GET',headers},shell,'/api/team/shell.js');
   assert.equal(shell.value.includes('["netflixAccounts","Netflix hesabları"]'),allowed);
  }
  console.log('T6 PASS authorized GET and scoped menu; mutations denied');
+ await pool.query('update netflix_room_groups set starts_on=$2::date-30,ends_on=$2 where id=$1',[original,past]);
+ const before=await registryTable(pool,security),expired=d=>d.accounts.filter(a=>a.endsOn<=today).length;
+ assert.equal(before.accounts.find(a=>a.id===original).status,'expired');
+ const renewedOn=shiftCalendarDays(today,-1),newEnd=shiftCalendarDays(renewedOn,30);
+ const payloadManual={id:original,renewedOn,expectedEndsOn:past},ownerUrl='/api/admin/team/netflix-registry';
+ const post=async csrf=>{const res=reply();await http.handle({method:'POST',url:ownerUrl,owner:true,headers:csrf?{'x-csrf-token':'fixture'}:{},payload:payloadManual},res,ownerUrl);return res;};
+ assert.equal((await post(false)).status,403);
+ const saved=await post(true);assert.equal(saved.status,200);assert.equal(saved.value.endsOn,newEnd);
+ assert.equal((await post(true)).value.replayed,true);
+ const after=await registryTable(pool,security),manual=after.accounts.find(a=>a.id===original);
+ assert.equal(manual.status,'active');assert.equal(manual.endsOn,newEnd);assert.equal(manual.lastRenewal.source,'owner_manual_backfill');
+ assert.equal(expired(after),expired(before)-1);
+ assert.equal(await count(original),3);
+ assert.equal((await pool.query('select service_expires_on::text d from public.payment_orders where id=$1',[orderId])).rows[0].d,baseline);
+ assert.equal((await pool.query("select count(*)::int n from team_audit_log where action='netflix.registry_manual_renewal' and target=$1 and detail->>'source'='owner_manual_backfill'",[original])).rows[0].n,1);
+ console.log('Manual renewal PASS: owner+CSRF, +30 days, one audit and renewal, expired counter reduced, customer expiry unchanged');
 }finally{await fixture.close();}
