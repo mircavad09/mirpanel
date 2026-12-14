@@ -40,8 +40,8 @@ form.addEventListener('submit',async e=>{
    }
    throw Error(d.error||t('login.failed'));
   }
-  const verification=/^#verify-email=[a-z0-9_-]{43}$/i.test(location.hash)?location.hash:'';
-  location.replace('/team'+verification);
+  const destination=/^#(?:verify-email=[a-z0-9_-]{43}|hazir-hesab-stoku|netflix-hesablari|maya-deyeri-ve-qazanc)$/i.test(location.hash)?location.hash:'';
+  location.replace('/team'+destination);
  }catch(err){errorBox.textContent=err.message||t('login.failed');}
  finally{button.disabled=false;button.textContent=t('login.submit');}
 });

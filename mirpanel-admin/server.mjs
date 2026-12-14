@@ -58,7 +58,7 @@ import {createOwnerCommunity} from './community/service.mjs';
 import {createStorefrontView} from './storefront-view.mjs';
 import {createCustomerManagement} from './customer-management.mjs';
 import {createCustomerView,previewMutationBlocked} from './customer-view.mjs';
-const ownerCommunity=createOwnerCommunity(process.env,{inventory:()=>paymentSystem.store.inventorySnapshot(),loadCheckoutCatalog,loadCatalog:async()=>extractAdminState((await getAppFile()).source),adminOrigin:process.env.RENDER_EXTERNAL_URL||'https://mirpanel-frankfurt.onrender.com',topupPreview:(path,mime)=>paymentSystem.store.receiptThumbnail(path,mime),shopAdmin:(pool,owner,b)=>paymentSystem.shop.admin(pool,owner,b)});
+const ownerCommunity=createOwnerCommunity(process.env,{inventory:()=>paymentSystem.store.inventorySnapshot(),decorateSellerInventory:async(catalog,rows)=>{const stock=paymentSystem.supplierStock;if(!stock)return rows;await stock.hydrate();return stock.decorate(catalog,rows);},loadCheckoutCatalog,loadCatalog:async()=>extractAdminState((await getAppFile()).source),adminOrigin:process.env.RENDER_EXTERNAL_URL||'https://mirpanel-frankfurt.onrender.com',topupPreview:(path,mime)=>paymentSystem.store.receiptThumbnail(path,mime),shopAdmin:(pool,owner,b)=>paymentSystem.shop.admin(pool,owner,b)});
 import {
   generateInfoPageFiles,
   generateProductListingPageFiles,
@@ -1974,6 +1974,7 @@ const server = http.createServer(async (request, response) => {
 
 const teamSettings=createTeamSettings({getPool:()=>ownerCommunity.integrationPool(),send:createOrderMailTransport(process.env,null),origin:config.adminBaseUrl});
 const teamNotify=createTeamNotifyWorker({settings:teamSettings,finance:teamSellerFinance,
+ dedicatedSellerNotices:process.env.ORDER_MAIL_PROVIDER==='resend',
  readRegistry:()=>registryAccountsForNotifications(),
  readStock:async()=>ownerCommunity.readyStock(extractAdminState((await getAppFile()).source),[],createPaymentSecurity(config))});
 async function registryAccountsForNotifications(){

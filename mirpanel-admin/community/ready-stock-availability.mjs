@@ -11,7 +11,7 @@ export async function ensureReadyDeliverySettings(db){
 
 // Public counts only: never read/decrypt credentials. Match the allocator's exact
 // SKU and exclude deleted, assigned and reserved units from instant availability.
-export async function readyDeliverySnapshot(db,catalog){
+export async function readyDeliverySnapshot(db,catalog,{includeNetflix=true}={}){
  if(!(await db.query("select to_regclass('mirpanel_community.ready_stock_plans') present")).rows[0].present)return new Map();
  const free=await freeManagementClause(db);
  const rows=(await db.query(`select p.product_id,p.plan_key,p.plan_signature,p.auto_wallet,
@@ -25,7 +25,7 @@ export async function readyDeliverySnapshot(db,catalog){
    and r.expires_at>clock_timestamp()))::int ready
   from mirpanel_community.ready_stock_plans p`)).rows;
  const enabled=(await db.query('select enabled from mirpanel_community.ready_stock_release where id')).rows[0]?.enabled===true;
- const rooms=(await db.query("select to_regclass('mirpanel_community.netflix_room_sellable') present")).rows[0].present;
+ const rooms=includeNetflix&&(await db.query("select to_regclass('mirpanel_community.netflix_room_sellable') present")).rows[0].present;
  const roomCount=rooms?(await db.query('select count(*)::int n from mirpanel_community.netflix_room_sellable')).rows[0].n:null;
  const map=new Map();
  for(const p of catalog.products){
