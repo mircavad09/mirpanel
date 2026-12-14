@@ -97,7 +97,7 @@
    const label=who?[who.completedBy?t('actor.completed')+': '+who.completedBy:'',who.reportedBy?t('actor.reported')+': '+who.reportedBy:''].filter(Boolean).join(' · '):'';
    if(label){if(!tag){tag=el('span',{class:'teamOrderActor','data-team-no-translate':''});meta.append(tag);}if(tag.textContent!==label)tag.textContent=label;}else tag?.remove();
    // Main status pill shows the info-request state; Təhvil et stays locked until the customer answers.
-   const pill=card.querySelector('.paymentOrderCardMeta .statusPill');
+   const pill=card.querySelector('.paymentOrderCardMeta .statusPill, .teamOrderTitle .sellerOrderBadge');
    if(pill){if(s){if(pill.dataset.teamOrig==null)pill.dataset.teamOrig=pill.textContent;const want=statusText(s.statusLabel);if(pill.textContent!==want)pill.textContent=want;pill.classList.toggle('status-info-waiting',!s.customerUpdated);pill.classList.toggle('status-info-updated',!!s.customerUpdated);}
     else if(pill.dataset.teamOrig!=null){pill.textContent=pill.dataset.teamOrig;delete pill.dataset.teamOrig;pill.classList.remove('status-info-waiting','status-info-updated');}}
    // "Təhvil et" stays a normal, active button while the customer is asked for details.

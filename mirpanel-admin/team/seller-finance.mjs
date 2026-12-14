@@ -132,7 +132,7 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
    const {account,grants}=await access(c,actor);
    const order=(await c.query('select * from public.payment_orders where id=$1 for update',[orderId])).rows[0];
    if(!order||!orderAllowed(order,grants))throw denied();
-   return adminDelivery(pool,security,'team-seller:'+account,orderId,input,{productMessage:true,roomStockSecret:secret,transaction:c,sellerCatalog:catalog});
+   return adminDelivery(pool,security,'team-seller:'+account,orderId,input,{productMessage:true,roomStockSecret:secret,transaction:c,sellerCatalog:catalog,manualOverride:input.mode==='netflix-stock'});
   },true);
   void Promise.resolve().then(wake).catch(()=>{});return result;
  }
