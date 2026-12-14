@@ -1,11 +1,15 @@
 import {adminOrderFields} from '../admin-order-fields.mjs';
 import {spotifyDeliveryPrefill} from '../community/spotify-delivery-prefill.mjs';
+import {readProductMessages} from '../community/ready-stock-product-messages.mjs';
 
 const email=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const maskedSellerAccount=()=>({email:'••••',password:'••••'});
 export const closedSellerOrder=o=>!!(o?.completed_at||o?.completedAt||o?.fulfillment_cancellation||o?.cancellation?.full||
  [o?.status,o?.customerStatus,o?.rawStatus].some(s=>['completed','cancelled','canceled','refunded','returned','rejected','expired','failed'].includes(s)));
-export const sellerActivationMessage=title=>'✅ Aktiv edildi — '+String(title).replace(/\s*\((?:öz hesab[^)]*|your own account[^)]*)\)\s*$/iu,'')+' aktivdir. Qeyd etdiyiniz Gmail və şifrə ilə daxil ola bilərsiniz. '+(/spotify/i.test(title)?'Xoş dinləmələr':'Xoş istifadələr')+' 💛';
+export const sellerDeliveryText=(message,netflixStock=false)=>message||(netflixStock?'Netflix giriş məlumatlarınız hazırdır.':'Təhvil məlumatları sifarişə əlavə edildi.');
+export async function sellerDeliveryMessage(db,security,productId){
+ return sellerDeliveryText((await readProductMessages(db,security,[productId])).get(productId));
+}
 export function sellerOrderSnapshot(o,index){const s=o.checkout_snapshot;return s?.cartVersion===2?s.items?.[index]:index===0?s:null;}
 export function sellerAccountFields(o,line,index,catalog,security,updated){
  const snapshot=sellerOrderSnapshot(o,index);

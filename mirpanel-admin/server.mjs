@@ -1630,7 +1630,7 @@ const customerView=createCustomerView({
 const teamV2=createTeamV2(()=>ownerCommunity.integrationPool(),{security:createPaymentSecurity(config)});
 const teamSellerFinance=createSellerFinance({getPool:()=>ownerCommunity.integrationPool(),
  loadCatalog:async()=>extractAdminState((await getAppFile()).source),
- security:createPaymentSecurity(config),secret:config.tokenSecret});
+ security:createPaymentSecurity(config),secret:config.tokenSecret,onDelivered:()=>ownerCommunity.wakeOrderMail()});
 // Customer side of "Problem bildir" and the support widget quick questions.
 async function teamCustomerApi(request,response){
   const u=new URL(request.url,'http://local'),p=u.pathname;

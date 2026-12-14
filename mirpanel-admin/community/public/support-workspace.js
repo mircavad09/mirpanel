@@ -1,5 +1,5 @@
-import '/team-i18n.js?v=staff-keyboard-1';
-import {mountSupportDesk} from './private-support-staff.js?v=staff-keyboard-1';
+import '/team-i18n.js?v=message-actions-1';
+import {mountSupportDesk,supportSummaryPolling} from './private-support-staff.js?v=message-actions-1';
 
 const $=id=>document.getElementById(id);
 const nav=$('workspaceNav'),content=$('workspaceContent'),chat=$('workspaceChat'),status=$('workspaceStatus');
@@ -9,7 +9,7 @@ const button=(text,click)=>{const node=element('button',text);node.type='button'
 const money=cents=>(Number(cents)/100).toLocaleString('az-AZ',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₼';
 const date=new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',dateStyle:'medium',timeStyle:'short'});
 const state={completed:'Tamamlandı',approved:'Təsdiqlənib',reviewing:'Yoxlanılır',pending:'Gözləyir',preparing:'Hazırlanır',rejected:'Rədd edilib',cancelled:'Ləğv edilib',expired:'Müddəti bitib',partial:'Qismən təhvil verilib'};
-let permissions={},current=null,desk,requestVersion=0,checking=false,sessionActive=false;
+let permissions={},current=null,desk,stopNotices,requestVersion=0,checking=false,sessionActive=false;
 let invite=new URLSearchParams(location.hash.slice(1)).get('invite');
 if(invite&&/^[a-f0-9]{64}$/.test(invite))sessionStorage.setItem('mirpanel-support-invite',invite);
 if(invite)history.replaceState(null,'',location.pathname+location.search);
@@ -25,7 +25,7 @@ const api=(path,body)=>request('/api/community/support-workspace'+path,body);
 const support=(action,body,query='')=>request('/api/community/support/staff/'+action+query,body);
 async function run(fn){status.textContent='';try{await fn();}catch(error){status.textContent=error.message;}}
 function clear(){
- current=null;requestVersion++;nav.replaceChildren();content.replaceChildren();desk?.destroy?.();desk=null;chat.replaceChildren();chat.hidden=true;sessionActive=false;$('workspaceLogout').hidden=true;
+ current=null;requestVersion++;nav.replaceChildren();content.replaceChildren();desk?.destroy?.();desk=null;stopNotices?.();stopNotices=null;chat.replaceChildren();chat.hidden=true;sessionActive=false;$('workspaceLogout').hidden=true;
 }
 
 async function view(key,{q='',user='',page=1,thread=''}={}){
@@ -37,6 +37,10 @@ async function view(key,{q='',user='',page=1,thread=''}={}){
  content.replaceChildren();
  if(key==='support'){
   desk??=mountSupportDesk(chat,{api:support,mediaBase:'/api/community/support/staff/',initialFilter:'unanswered',scoped:true});
+  if(!stopNotices){
+   const bar=element('aside'),link=element('a','Canlı dəstək');link.href='#support';chat.before(bar);
+   stopNotices=supportSummaryPolling({api:support,container:bar,link,publicStaff:true,onThread:id=>void run(()=>view('support',{thread:id}))});
+  }
   if(thread)await desk.openThread(thread);
   return;
  }
@@ -76,7 +80,7 @@ async function refresh(){
   permissions=data.permissions;
   $('workspaceLogin').hidden=true;$('workspaceLogout').hidden=false;sessionActive=true;
   if(changed){
-   desk?.destroy?.();desk=null;chat.replaceChildren();chat.hidden=true;
+   desk?.destroy?.();desk=null;stopNotices?.();stopNotices=null;chat.replaceChildren();chat.hidden=true;
    nav.replaceChildren(...Object.entries(definitions).filter(([key])=>permissions[key]).map(([key,label])=>{
     const item=button(label,()=>view(key));item.dataset.section=key;return item;
    }));

@@ -43,14 +43,47 @@
    const sub=box.querySelector('strong')?.nextElementSibling;if(sub){sub.dataset.teamNoTranslate='';sub.classList.add('brandUser');sub.title=(p.displayName||(team?team.login:'MirPanel'))+' · '+role;sub.textContent=(p.displayName||(team?team.login:'MirPanel'))+' · '+role;}
   }catch{}finally{brandBusy=false;}
  }
- async function openSettings(tab){
-  if(team&&typeof tab!=='object'){
-   return import('/team-settings-page.js?v=1').then(m=>m.openTeamSettings({api,profile:openProfile,tab,toast,token:window.MirpanelTeamVerificationToken})).catch(()=>toast(t('common.error'),'error'));
+ const settingsHash='#team-settings';
+ let settingsClose=null,settingsTurn=0;
+ function settingsHighlight(active){
+  const button=document.querySelector('.teamSettingsNav');
+  if(!button)return;
+  if(active)for(const other of document.querySelectorAll('#adminSidebar .navBtn.active:not(.teamSettingsNav)')){
+   other.classList.remove('active');
+   other.removeAttribute('aria-current');
   }
-  if(team)return import('/team-settings-page.js?v=1').then(m=>m.openTeamSettings({api,profile:openProfile,toast})).catch(()=>toast(t('common.error'),'error'));
-  return openProfile();
+  button.classList.toggle('active',active);
+  if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
  }
- async function openProfile(host){
+ function goBackFromSettings(){
+  if(history.state?.mirpanelSettingsPrevious){history.back();return;}
+  location.hash=document.querySelector('#adminSidebar .navBtn[data-view]')?.dataset.view||'dashboard';
+ }
+ async function syncSettings(tab){
+  const turn=++settingsTurn,active=location.hash===settingsHash;
+  settingsHighlight(active);
+  if(!active){const close=settingsClose;settingsClose=null;close?.();return;}
+  if(settingsClose)return;
+  try{
+   if(team){
+    const module=await import('/team-settings-page.js?v=message-actions-1');
+    if(turn!==settingsTurn||location.hash!==settingsHash)return;
+    settingsClose=module.openTeamSettings({api,profile:openProfile,tab,toast,token:window.MirpanelTeamVerificationToken,onClose:goBackFromSettings});
+   }else{
+    const panel=await openProfile(null,goBackFromSettings);
+    if(turn!==settingsTurn||location.hash!==settingsHash){panel?.();return;}
+    settingsClose=panel;
+   }
+  }catch{toast(t('common.error'),'error');}
+ }
+ function openSettings(tab){
+  if(location.hash!==settingsHash)history.pushState({...history.state,mirpanelSettingsPrevious:location.hash||'#dashboard'},'',settingsHash);
+  return syncSettings(typeof tab==='string'?tab:undefined);
+ }
+ addEventListener('popstate',()=>void syncSettings());
+ addEventListener('hashchange',()=>void syncSettings());
+ addEventListener('admin-community-view',()=>queueMicrotask(()=>{if(location.hash!==settingsHash&&settingsClose)void syncSettings();}));
+ async function openProfile(host,onClose){
   let p;try{p=await api('/api/team/profile');}catch(e){toast(e.message,'error');return;}const avatarKey=p.key||(team?team.id:'owner');
   const first=el('input',{name:'firstName',maxlength:40,autocomplete:'given-name'}),last=el('input',{name:'lastName',maxlength:40,autocomplete:'family-name'});first.value=p.firstName;last.value=p.lastName;
   const photo=el('span',{class:'teamAvatar teamAvatarLarge'});const paint=x=>{photo.replaceChildren(x.hasAvatar?el('img',{src:'/api/team/avatar/'+avatarKey+'?v='+x.avatarVersion,alt:''}):x.initials);};paint(p);
@@ -60,12 +93,19 @@
   const form=el('form',{class:'teamSettingsForm'},el('label',{},host?i18n.settings('firstName'):i18n?.t('settings.firstName')||'Göstərilən ad',first),el('label',{},i18n?.t('settings.lastName')||'Soyad',last),el('label',{},host?i18n.settings('login'):t('settings.email'),email),
    el('div',{class:'teamAvatarRow'},photo,el('label',{},i18n?.t('settings.avatar')||'Profil şəkli',file)),el('small',{},i18n?.t('settings.avatarHint')||''),error,el('div',{class:'teamDialogActions'},close,save));
   const d=host?null:dialog(i18n?.t('settings.title')||'Profil tənzimləmələri',form);
+  if(d&&onClose){
+   const sound=el('input',{type:'checkbox',role:'switch'});try{sound.checked=localStorage.getItem('mirpanel.support.panel-sound')==='on';}catch{}
+   sound.onchange=()=>{try{localStorage.setItem('mirpanel.support.panel-sound',sound.checked?'on':'off');}catch{}document.dispatchEvent(new Event('mirpanel:team-preferences'));};
+   form.prepend(el('label',{},i18n?.settings('chatSound')||'Panel səsləri',sound));
+   d.addEventListener('close',()=>{if(location.hash===settingsHash&&d.dataset.routeClose!=='1')onClose();});
+  }
   if(host){close.remove();host.replaceChildren(form);}else close.onclick=()=>d.close();
   file.onchange=async()=>{error.textContent='';const f=file.files[0];if(!f)return;
    if(f.size>2*1024*1024){error.textContent=i18n?.t('settings.tooLarge');file.value='';return;}
    if(!['image/jpeg','image/png'].includes(f.type)){error.textContent=i18n?.t('settings.badType');file.value='';return;}
    try{const x=await api('/api/team/avatar',{method:'POST',raw:await small256(f)});paint(x);if(team)team.profile=x;void paintBrand(true);toast(i18n?.t('settings.uploaded'));}catch(e){error.textContent=e.message;}finally{file.value='';}};
   form.onsubmit=async e=>{e.preventDefault();error.textContent='';save.disabled=true;try{const x=await api('/api/team/profile',{method:'POST',body:{firstName:first.value,lastName:last.value}});if(team)team.profile=x;void paintBrand(true);toast(i18n?.t('settings.saved'));d?.close();}catch(err){error.textContent=err.message;}finally{save.disabled=false;}};
+  return d?()=>{d.dataset.routeClose='1';d.close();}:null;
  }
 
  // Order cards: info-request state badge and "Problem bildir".
@@ -188,6 +228,7 @@
   const after=nav.querySelector('[data-view="communityShop"]');
   if(slot){b.querySelector('.adminMenuLabel').textContent=t('settings.title');slot.hidden=false;slot.append(b);}
   else if(after)after.after(b);else nav.append(b);
+  settingsHighlight(location.hash===settingsHash);
  }
  // Presence for the customer widget header: ping while the panel is open and visible; online = last 2 minutes.
  let presenceAt=0;
@@ -214,6 +255,8 @@
  // Re-check open requests so a customer's new details reach the panel without a reload.
  setInterval(()=>{if(document.visibilityState==='visible'&&cards().length){loadingIds='';refreshStates();}},30000);
  new MutationObserver(()=>{if(!queued){queued=true;setTimeout(tick,150);}}).observe(document.documentElement,{childList:true,subtree:true});
+ settingsNav();
+ if(location.hash===settingsHash)void syncSettings();
  window.MirpanelTeamV2={openSettings,refreshStates,openSellerProblem:id=>{if(team?.role==='seller')openProblem(id);}};
  if(team)document.addEventListener('mirpanel:team-language',()=>{
   const caption=document.querySelector('.teamSettingsNav .adminMenuLabel');if(caption)caption.textContent=t('settings.nav');
