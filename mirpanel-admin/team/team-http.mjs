@@ -10,7 +10,7 @@ const SHELL_ASSETS=new Set(['/package-sort.js','/unified-delivery-admin.js','/or
 const TTL_S=12*3600;
 const b64=v=>Buffer.from(v).toString('base64url');
 
-export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,registry=null,registryRenew=null,registryHistory=null,registryDecember=null,settings=null,supportNotice=async()=>null,wakeProblemMail=async()=>null,problemMail=async()=>false,sellerAccountsChanged=()=>{},secret,secure,json,readRawBody,sameOrigin,safeEqual,getOrder,isOwnerSession,ownerMutation,rate=async()=>{},log=console.warn,now=Date.now}){
+export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,sellerBalance=null,registry=null,registryRenew=null,registryHistory=null,registryDecember=null,settings=null,supportNotice=async()=>null,wakeProblemMail=async()=>null,problemMail=async()=>false,sellerAccountsChanged=()=>{},secret,secure,json,readRawBody,sameOrigin,safeEqual,getOrder,isOwnerSession,ownerMutation,rate=async()=>{},log=console.warn,now=Date.now}){
  if(!secret||secret.length<16)throw Error('TEAM_SECRET_MISSING');
  const sign=v=>crypto.createHmac('sha256',secret).update('team-session:'+v).digest('base64url');
  const csrfOf=token=>crypto.createHmac('sha256',secret).update('team-csrf:'+token).digest('hex');
@@ -68,7 +68,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,regis
 
 
  return {
-  session,cookieName:TEAM_COOKIE,warm:()=>store.ready(),
+  session,cookieName:TEAM_COOKIE,warm:async()=>{await store.ready();await sellerBalance?.ready();},
   // Team pages and /api/team/*. Returns true when handled.
   async handle(req,res,pathname){
    const ownerSurface=pathname.startsWith('/api/admin/team/');
@@ -78,7 +78,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,regis
     if(/^\/api\/team\/(?:login|logout|me|settings|shell\.js|activity\/heartbeat)(?:\/|$)/.test(pathname))return json(res,404,{error:'Tapılmadı.'}),true;
    }
    // Code only (no data): the owner admin shell also loads team-v2 (Problem bildir, info-request badges, templates).
-   if(['/team-shell.js','/team-login.js','/team-admin.js','/team-i18n.js','/team-v2.js','/team-v2.css','/team-chat.js','/team-chat.css','/admin-mobile-v2.js','/admin-mobile-v2.css','/team-seller-finance.js','/team-seller-finance.css','/netflix-registry-admin.js','/netflix-registry-admin.css','/team-settings-page.js','/team-settings-page.css'].includes(pathname)&&req.method==='GET')return serve(res,pathname.slice(1)),true;
+   if(['/team-shell.js','/team-login.js','/team-admin.js','/team-i18n.js','/team-v2.js','/team-v2.css','/team-chat.js','/team-chat.css','/admin-mobile-v2.js','/admin-mobile-v2.css','/team-seller-finance.js','/team-seller-finance.css','/team-seller-balance.js','/team-seller-balance.css','/netflix-registry-admin.js','/netflix-registry-admin.css','/team-settings-page.js','/team-settings-page.css'].includes(pathname)&&req.method==='GET')return serve(res,pathname.slice(1)),true;
    // Admin shell code files (no data) for a valid team session; the owner path is untouched.
    if(req.method==='GET'&&!req.adminSession&&SHELL_ASSETS.has(pathname)){const s=await session(req);if(s&&!s.invalid)return serve(res,pathname.slice(1)),true;}
    if(pathname==='/admin/komanda'&&req.method==='GET'){res.writeHead(302,{Location:await isOwnerSession(req)?'/admin.html#komanda':'/','Cache-Control':'no-store'});res.end();return true;}
@@ -270,6 +270,35 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,regis
      }
      return json(res,404,{error:'Tapılmadı.'}),true;
     }catch(e){return json(res,e.status||503,{error:e.status?e.message:'Əməliyyat saxlanılmadı.',code:e.code}),true;}
+   }
+   if(sellerBalance&&/^\/api\/team\/seller-balance(?:\/|$)/.test(pathname)){
+    res.setHeader('Cache-Control','private, no-store');
+    const member=ownerSurface?null:await session(req);
+    if(!ownerSurface&&member?.role!=='seller')return json(res,403,{code:'TEAM_FORBIDDEN'}),true;
+    try{
+     const q=new URL(req.url,'http://x').searchParams;
+     const id=ownerSurface?q.get('sellerId'):member.id;
+     if(req.method==='POST'&&pathname==='/api/team/seller-balance/topup'){
+      if(!ownerSurface)return json(res,403,{code:'TEAM_FORBIDDEN'}),true;
+      if(!ownerMutation(req,res))return true;
+      let input;
+      try{input=JSON.parse((await readRawBody(req,7000000)).toString('utf8'));}catch(e){return json(res,e.status===413?413:400,{error:'Qəbzi və məlumatları yoxlayın.'}),true;}
+      return json(res,200,await sellerBalance.topup(id,input)),true;
+     }
+     if(req.method==='GET'&&pathname==='/api/team/seller-balance')return json(res,200,await sellerBalance.history(id,Object.fromEntries(q))),true;
+     if(req.method==='GET'&&pathname==='/api/team/seller-balance/summary'){
+      if(!ownerSurface)return json(res,403,{code:'TEAM_FORBIDDEN'}),true;
+      return json(res,200,await sellerBalance.ownerSummary()),true;
+     }
+     const receipt=pathname.match(/^\/api\/team\/seller-balance\/receipt\/(\d{1,18})$/);
+     if(req.method==='GET'&&receipt){
+      const bytes=await sellerBalance.receipt(receipt[1],ownerSurface?{role:'owner'}:member);
+      res.setHeader('Content-Type','image/webp');res.setHeader('X-Content-Type-Options','nosniff');
+      res.setHeader('Content-Disposition',(q.has('download')?'attachment':'inline')+'; filename="qebz.webp"');
+      res.end(bytes);return true;
+     }
+     return json(res,405,{code:'TEAM_METHOD'}),true;
+    }catch(e){return json(res,e.status||503,{error:e.status?e.message:'Satıcı balansı hazırda əlçatan deyil.'}),true;}
    }
    if(finance&&['/api/team/seller-finance','/api/team/seller-orders'].includes(pathname)){
     const s=ownerSurface?null:await session(req),owner=ownerSurface,actor=owner?{role:'owner'}:s;

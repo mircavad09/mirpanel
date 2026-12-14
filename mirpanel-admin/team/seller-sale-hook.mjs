@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {signature} from '../employee-security.mjs';
 import {orderLines} from '../order-lines.mjs';
+import {recordSellerBalanceDebits} from './seller-balance.mjs';
 
 const S='mirpanel_community.';
 const table=name=>S+name;
@@ -25,6 +26,12 @@ export async function recordCompletedSellerSale(c,order,records,catalog){
    to_regclass('${table('ready_stock_units')}') generic,to_regclass('${table('netflix_room_units')}') netflix,
    to_regclass('${table('shop_lines')}') shop`);
   if(rel.sales){
+   await recordSellerBalanceDebits(c,order,lines,rel,async(line,index)=>{
+    const snap=order.checkout_snapshot?.items?.[index]??order.checkout_snapshot;
+    const saved=rel.shop?(await c.query(`select distinct snapshot->>'signature' signature from ${table('shop_lines')}
+      where order_id=$1 and product_id=$2 and ($3::text is null or snapshot->>'lineId'=$3)`,[order.id,line.productId,snap?.lineId??null])).rows:[];
+    return (saved.length===1?saved[0].signature:null)??sellerPlanSignature(order,line,index,catalog);
+   });
    const {rows:[source]}=await c.query(`select d.line_index,${rel.generic?'u.plan_signature':'null'} stock_signature,
     substring(a.actor from '^(?:team-seller|seller):([0-9a-f-]{36})$') account
     from ${table('customer_order_deliveries')} d
