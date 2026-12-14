@@ -3,6 +3,7 @@ import {createHash,timingSafeEqual,randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {postLedger} from './shop.mjs';
 import {settlePurchase} from './epoint-purchase.mjs';
+import {sellerOrderCommitted} from './team/seller-order-event.mjs';
 
 const fail=(status,message)=>Object.assign(Error(message),{status});
 const reference=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v);
@@ -97,10 +98,15 @@ export async function registerEpointWalletIntent(pool,{orderId,userId,cents,tran
 export async function settleEpointResult(pool,result){
  await ensure(pool);
  const c=await pool.connect();
+ let purchaseCommitted=false;
  try{
   await c.query('begin');
   await c.query('select pg_advisory_xact_lock(714025001)');
-  if(await settlePurchase(c,result)){await c.query('commit');return;}
+  if(await settlePurchase(c,result)){
+   await c.query('commit');
+   purchaseCommitted=result.status==='success';
+   return;
+  }
   if(result.transaction&&(await c.query("select to_regclass('mirpanel_community.epoint_purchases') present")).rows[0].present&&
     (await c.query('select 1 from mirpanel_community.epoint_purchases where transaction=$1',[result.transaction])).rowCount)throw fail(409,'Əməliyyat məhsul alışına bağlıdır.');
   // A purchase may never fall back to the balance-credit path, even if its
@@ -152,5 +158,8 @@ export async function settleEpointResult(pool,result){
   }
   if(result.status==='success')await capturePaymentFee(c,result.id);
   await c.query('commit');
- }catch(e){await c.query('rollback');throw e;}finally{c.release();}
+ }catch(e){await c.query('rollback');throw e;}finally{
+  c.release();
+  if(purchaseCommitted)await sellerOrderCommitted(pool,{epointId:result.id});
+ }
 }
