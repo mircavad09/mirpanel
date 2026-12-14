@@ -1,3 +1,4 @@
+import {mountSellerBalance} from './team-seller-balance.js?v=1';
 const h=(tag,attrs={},...kids)=>{
  const node=document.createElement(tag);
  for(const [key,value] of Object.entries(attrs)){
@@ -37,7 +38,7 @@ export function mountOwnerTeam(main,request,getProducts){
  const cards=h('div',{class:'ownerTeamGrid'}),overview=h('div',{class:'ownerTeamOverview'});
  const search=input('team-search',{type:'search',placeholder:label('Ad və ya Gmail axtar…','Search name or Gmail…'),'aria-label':label('Ad və ya Gmail axtar','Search name or Gmail')});
  const roster=h('div',{}),texts=h('div',{hidden:true}),status=h('p',{role:'status'});
- let accounts=[],langs={},stats=null,filter='all',read=null;
+ let accounts=[],langs={},stats=null,balances={},filter='all',read=null;
  const products=()=>getProducts()?.filter(p=>p?.id)||[];
  const roleName=role=>role==='staff'?label('İşçi','Staff'):label('Satıcı','Seller');
  const filters=[['all',label('Hamısı','All')],['staff',roleName('staff')],['seller',roleName('seller')],['online',label('Onlayn','Online')]];
@@ -161,7 +162,9 @@ export function mountOwnerTeam(main,request,getProducts){
    btn('🔓 '+label('Bloku aç','Unlock sign-in'),guarded(async()=>{await api('/api/admin/team/accounts/'+account.id+'/unlock','POST',{});await load();})),
    btn('⏸ '+(account.blocked?label('Aktivləşdir','Unblock'):label('Blokla','Block')),guarded(async()=>{await update(account,{blocked:!account.blocked});await load();})),
    btn('🗑 '+label('Sil','Delete'),()=>form(label('Hesabı sil','Delete account'),h('p',{},'@'+account.login),()=>api('/api/admin/team/accounts/'+account.id,'DELETE'),label('Sil','Delete')),'danger'));
-  return h('article',{class:'ownerTeamCard'},title,h('div',{class:'ownerTeamStats'},active,metrics(label('Bu gün giriş','Logins today'),(activity.loginCount||0)+label(' dəfə',' times')),metrics(label('Son aktivlik','Last activity'),available?label('İndi','Now'):presence),),details,productLine,action);
+  const wallet=account.role==='seller'?h('div'):null;
+  if(wallet)mountSellerBalance(wallet,{owner:true,sellerId:account.id,initialBalance:balances[account.id],onBalance:cents=>{balances[account.id]=cents;},request:(path,data)=>api(path,data?'POST':'GET',data)});
+  return h('article',{class:'ownerTeamCard'},title,h('div',{class:'ownerTeamStats'},active,metrics(label('Bu gün giriş','Logins today'),(activity.loginCount||0)+label(' dəfə',' times')),metrics(label('Son aktivlik','Last activity'),available?label('İndi','Now'):presence),),details,productLine,wallet,action);
  }
  function draw(){
   const now=Date.parse(stats?.asOf)||Date.now(),members=stats?.members||{};
@@ -177,8 +180,8 @@ export function mountOwnerTeam(main,request,getProducts){
   status.textContent=results.length?'':label('Uyğun hesab yoxdur.','No matching accounts.');
  }
  function load(){
-  read??=Promise.allSettled([api('/api/admin/team/accounts'),api('/api/admin/team/accounts/chat-langs'),api('/api/admin/team/activity')])
-    .then(([list,languages,activity])=>{
+  read??=Promise.allSettled([api('/api/admin/team/accounts'),api('/api/admin/team/accounts/chat-langs'),api('/api/admin/team/activity'),api('/api/admin/team/seller-balance/summary')])
+    .then(([list,languages,activity,wallet])=>{
      if(list.status==='rejected')throw list.reason;
      accounts=list.value.accounts;
      const selectedActor=actor.value;
@@ -186,6 +189,7 @@ export function mountOwnerTeam(main,request,getProducts){
      actor.value=accounts.some(a=>a.login===selectedActor)?selectedActor:'';
      if(languages.status==='fulfilled')langs=languages.value.langs||{};
      if(activity.status==='fulfilled')stats=activity.value;
+     if(wallet.status==='fulfilled')balances=wallet.value.balances||{};
      draw();
      if(activity.status==='rejected')status.textContent=label('Aktivlik statistikası yüklənmədi.','Activity statistics could not load.');
     }).finally(()=>{read=null;});
@@ -193,8 +197,12 @@ export function mountOwnerTeam(main,request,getProducts){
  }
  window.addEventListener('mirpanel:product-catalog-loaded',()=>{if(!read&&accounts.length)draw();});
  setInterval(()=>{
-  if(read||document.visibilityState!=='visible'||main.classList.contains('hidden')||roster.hidden||main.querySelector('dialog[open]'))return;
-  void api('/api/admin/team/activity').then(data=>{stats=data;draw();}).catch(()=>{status.textContent=label('Aktivlik statistikası yenilənmədi.','Activity statistics could not refresh.');});
+  if(read||document.visibilityState!=='visible'||main.classList.contains('hidden')||roster.hidden||document.querySelector('dialog[open]'))return;
+  void Promise.allSettled([api('/api/admin/team/activity'),api('/api/admin/team/seller-balance/summary')]).then(([activity,wallet])=>{
+   if(activity.status==='fulfilled')stats=activity.value;
+   if(wallet.status==='fulfilled')balances=wallet.value.balances||{};
+   draw();
+  });
  },60000);
  status.textContent=label('Komanda yüklənir…','Loading team…');
  void guarded(load)();

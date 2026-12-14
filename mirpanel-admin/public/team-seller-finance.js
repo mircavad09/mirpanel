@@ -1,3 +1,4 @@
+import {mountSellerBalance} from './team-seller-balance.js?v=1';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const b=(text,action)=>{const n=el('button',text,'btn');n.type='button';n.onclick=action;return n;};
 const teamLocale=()=>window.MirpanelTeam&&window.MirpanelTeamI18n;
@@ -30,6 +31,7 @@ export function mountSellerFinance(host,{owner=false,accountId,request=financeAp
  const all=b('Hamısını yadda saxla',()=>void save());all.disabled=true;toolbar.append(filters,all);
  const rateSource=el('a','Rates By Exchange Rate API');rateSource.href='https://www.exchangerate-api.com/';rateSource.rel='noopener noreferrer';
  host.replaceChildren(title,label('Hesabat ayı (Bakı vaxtı)',month),reports,status,toolbar,list,rateSource);
+ if(!owner){const wallet=el('div');title.after(wallet);mountSellerBalance(wallet,{request});}
  const box=(heading,r)=>{
   const block=el('section',null,'paymentCostProduct sellerReport');block.append(el('h3',heading),el('p','Satış sayı: '+r.count));
   const grid=el('div',null,'sellerTotals');
