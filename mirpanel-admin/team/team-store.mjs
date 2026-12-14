@@ -6,6 +6,7 @@ import {readTeamActivity,recordTeamActivity} from './team-activity.mjs';
 const scrypt=promisify(crypto.scrypt);
 export const ROLES=['staff','seller'];
 export const MAX_FAILED=5,LOCK_MS=15*60000;
+const ACCOUNT_MAX_FAILED=20,ACCOUNT_LOCK_MS=60*60000;
 const fail=(status,message,code)=>Object.assign(Error(message),{status,...(code?{code}:{})});
 const schema=`
 create table if not exists mirpanel_community.team_accounts(
@@ -46,6 +47,12 @@ create table if not exists mirpanel_community.team_login_attempts(
  expires_at timestamptz not null, locked_until timestamptz,
  primary key(account_id,ip_key));
 revoke all on mirpanel_community.team_login_attempts from public;`;
+const accountLoginLimits=`
+create table if not exists mirpanel_community.team_account_login_limits(
+ account_id uuid primary key references mirpanel_community.team_accounts(id) on delete cascade,
+ failed_at timestamptz[] not null,
+ locked_until timestamptz);
+revoke all on mirpanel_community.team_account_login_limits from public;`;
 const loginLocked=minutes=>Object.assign(fail(429,'Çox sayda səhv cəhd. '+minutes+' dəqiqə sonra yenidən yoxlayın və ya rəhbərə müraciət edin.','TEAM_LOCKED'),{retryMinutes:minutes});
 
 export async function hashTeamPassword(password){
@@ -67,17 +74,23 @@ const products=v=>{if(!Array.isArray(v))return [];const out=[...new Set(v.map(St
 const publicAccount=(a,access=[])=>({id:a.id,login:a.login,gmail:a.gmail,role:a.role,blocked:a.blocked,lockedUntil:a.locked_until,createdAt:a.created_at,products:access});
 
 export function createTeamStore(getPool,{now=Date.now}={}){
- const ready=async()=>{const pool=await getPool();await ensureSchema(pool,'team-panels-v1',schema);await ensureSchema(pool,'team-login-attempts-v1',loginLimits);return pool;};
+ const ready=async()=>{const pool=await getPool();await ensureSchema(pool,'team-panels-v1',schema);await ensureSchema(pool,'team-login-attempts-v1',loginLimits);await ensureSchema(pool,'team-account-login-limits-v1',accountLoginLimits);return pool;};
  async function tx(fn){const pool=await ready(),c=await pool.connect();try{await c.query('begin');await c.query("set local lock_timeout='3s'");const r=await fn(c);await c.query('commit');return r;}catch(e){await c.query('rollback').catch(()=>{});throw e;}finally{c.release();}}
  async function accessOf(q,ids){if(!ids.length)return new Map();const {rows}=await q.query('select account_id,product_id from mirpanel_community.team_product_access where account_id=any($1::uuid[]) order by product_id',[ids]);const m=new Map();for(const r of rows){if(!m.has(r.account_id))m.set(r.account_id,[]);m.get(r.account_id).push(r.product_id);}return m;}
  const audit=(q,actor,action,target,detail={},key=null)=>q.query('insert into mirpanel_community.team_audit_log(actor_id,actor_login,actor_role,action,target,detail,idempotency_key) values($1,$2,$3,$4,$5,$6,$7) on conflict(idempotency_key) do nothing returning id',[actor.id||null,actor.login,actor.role,action,target||null,JSON.stringify(detail),key]);
+ async function clearLoginLimits(c,id){
+  await c.query('delete from mirpanel_community.team_login_attempts where account_id=$1',[id]);
+  await c.query('delete from mirpanel_community.team_account_login_limits where account_id=$1',[id]);
+ }
  return {
   ready,
   async recordLogin(id){return recordTeamActivity(await ready(),id,now());},
   async heartbeat(id,seconds){return recordTeamActivity(await ready(),id,now(),seconds);},
   async activity(){return readTeamActivity(await ready(),now());},
-  async list(){const pool=await ready();const {rows}=await pool.query(`select a.*, (select max(t.locked_until) from mirpanel_community.team_login_attempts t
-   where t.account_id=a.id and t.locked_until>clock_timestamp()) as login_lock from mirpanel_community.team_accounts a order by a.created_at`);const acc=await accessOf(pool,rows.map(r=>r.id));return rows.map(r=>publicAccount({...r,locked_until:r.login_lock},acc.get(r.id)||[]));},
+  async list(){const pool=await ready();const {rows}=await pool.query(`select a.*, greatest((select max(t.locked_until) from mirpanel_community.team_login_attempts t
+   where t.account_id=a.id and t.locked_until>clock_timestamp()),g.locked_until) as login_lock from mirpanel_community.team_accounts a
+   left join mirpanel_community.team_account_login_limits g on g.account_id=a.id and g.locked_until>clock_timestamp()
+   order by a.created_at`);const acc=await accessOf(pool,rows.map(r=>r.id));return rows.map(r=>publicAccount({...r,locked_until:r.login_lock},acc.get(r.id)||[]));},
   async create(actor,input){
    const a={id:crypto.randomUUID(),login:login(input.login),role:role(input.role),gmail:gmail(input.gmail),hash:await hashTeamPassword(input.password)},list=a.role==='seller'?products(input.products):[];
    return tx(async c=>{
@@ -94,7 +107,7 @@ export function createTeamStore(getPool,{now=Date.now}={}){
    uuid(id);
    return tx(async c=>{
     const a=(await c.query('select * from mirpanel_community.team_accounts where id=$1 for update',[id])).rows[0];if(!a)throw fail(404,'Hesab tapılmadı.');
-    if(input.password!==undefined){await c.query('update mirpanel_community.team_accounts set password_hash=$2,session_version=session_version+1,failed_attempts=0,locked_until=null,updated_at=clock_timestamp() where id=$1',[id,await hashTeamPassword(input.password)]);await c.query('delete from mirpanel_community.team_login_attempts where account_id=$1',[id]);await audit(c,actor,'team.password',a.login);}
+    if(input.password!==undefined){await c.query('update mirpanel_community.team_accounts set password_hash=$2,session_version=session_version+1,failed_attempts=0,locked_until=null,updated_at=clock_timestamp() where id=$1',[id,await hashTeamPassword(input.password)]);await clearLoginLimits(c,id);await audit(c,actor,'team.password',a.login);}
     if(input.blocked!==undefined){const b=input.blocked===true;await c.query('update mirpanel_community.team_accounts set blocked=$2,session_version=session_version+1,updated_at=clock_timestamp() where id=$1',[id,b]);await audit(c,actor,b?'team.block':'team.unblock',a.login);}
     if(input.gmail!==undefined){await c.query('update mirpanel_community.team_accounts set gmail=$2,updated_at=clock_timestamp() where id=$1',[id,gmail(input.gmail)]);await audit(c,actor,'team.gmail',a.login);}
     if(input.products!==undefined){if(a.role!=='seller')throw fail(400,'Məhsul yalnız satıcıya təyin edilir.');const list=products(input.products);await c.query('delete from mirpanel_community.team_product_access where account_id=$1',[id]);for(const p of list)await c.query('insert into mirpanel_community.team_product_access(account_id,product_id) values($1,$2)',[id,p]);await c.query('update mirpanel_community.team_accounts set session_version=session_version+1 where id=$1',[id]);await audit(c,actor,'team.products',a.login,{products:list});}
@@ -107,7 +120,7 @@ export function createTeamStore(getPool,{now=Date.now}={}){
    return tx(async c=>{
     const a=(await c.query('select id from mirpanel_community.team_accounts where id=$1 for update',[uuid(id)])).rows[0];
     if(!a)throw fail(404,'Hesab tapılmadı.');
-    await c.query('delete from mirpanel_community.team_login_attempts where account_id=$1',[id]);
+    await clearLoginLimits(c,id);
     await c.query('update mirpanel_community.team_accounts set failed_attempts=0,locked_until=null where id=$1',[id]);
     await audit(c,actor,'team.login_unlocked',id);return {ok:true};
    });
@@ -120,6 +133,8 @@ export function createTeamStore(getPool,{now=Date.now}={}){
     const a=matches.length===1?matches[0]:null;
     if(!a){await verifyTeamPassword(String(password),'scrypt:'+'0'.repeat(32)+':'+'0'.repeat(128));throw fail(401,'Ad və ya şifrə yanlışdır.','INVALID_CREDENTIALS');}
     const timestamp=now(),key=[a.id,ipKey],expiry=new Date(timestamp+LOCK_MS);
+    const accountLimit=(await c.query('select failed_at,locked_until from mirpanel_community.team_account_login_limits where account_id=$1',[a.id])).rows[0];
+    if(accountLimit?.locked_until&&Date.parse(accountLimit.locked_until)>timestamp)throw loginLocked(Math.ceil((Date.parse(accountLimit.locked_until)-timestamp)/60000));
     await c.query('delete from mirpanel_community.team_login_attempts where account_id=$1 and expires_at<=$2',[a.id,new Date(timestamp)]);
     const t=(await c.query('select failures,locked_until from mirpanel_community.team_login_attempts where account_id=$1 and ip_key=$2',key)).rows[0];
     if(t?.locked_until&&Date.parse(t.locked_until)>timestamp)throw loginLocked(Math.ceil((Date.parse(t.locked_until)-timestamp)/60000));
@@ -127,13 +142,18 @@ export function createTeamStore(getPool,{now=Date.now}={}){
      const n=(t?.failures||0)+1,lock=n>=MAX_FAILED;
      await c.query(`insert into mirpanel_community.team_login_attempts(account_id,ip_key,failures,expires_at,locked_until) values($1,$2,$3,$4,$5)
       on conflict(account_id,ip_key) do update set failures=excluded.failures,expires_at=excluded.expires_at,locked_until=excluded.locked_until`,[...key,n,expiry,lock?expiry:null]);
-     if(lock){await audit(c,{id:a.id,login:'team-account',role:a.role},'team.locked',a.id);return {lockedNow:true};}
+     const recent=(accountLimit?.failed_at||[]).filter(at=>+new Date(at)>timestamp-ACCOUNT_LOCK_MS);
+     recent.push(new Date(timestamp));
+     const accountLocked=recent.length>=ACCOUNT_MAX_FAILED;
+     await c.query(`insert into mirpanel_community.team_account_login_limits(account_id,failed_at,locked_until) values($1,$2,$3)
+      on conflict(account_id) do update set failed_at=excluded.failed_at,locked_until=excluded.locked_until`,[a.id,recent,accountLocked?new Date(timestamp+ACCOUNT_LOCK_MS):null]);
+     if(accountLocked||lock){await audit(c,{id:a.id,login:'team-account',role:a.role},accountLocked?'team.account_login_locked':'team.locked',a.id);return {lockedMinutes:accountLocked?60:15};}
      return {invalid:true};
     }
     if(a.blocked)throw fail(403,'Hesab bloklanıb.','TEAM_BLOCKED');
     await c.query('delete from mirpanel_community.team_login_attempts where account_id=$1 and ip_key=$2',key);
     return {account:{id:a.id,login:a.login,role:a.role,version:a.session_version}};
-   }).then(r=>{if(r.lockedNow)throw loginLocked(15);if(r.invalid)throw fail(401,'Ad və ya şifrə yanlışdır.','INVALID_CREDENTIALS');return r.account;});
+   }).then(r=>{if(r.lockedMinutes)throw loginLocked(r.lockedMinutes);if(r.invalid)throw fail(401,'Ad və ya şifrə yanlışdır.','INVALID_CREDENTIALS');return r.account;});
   },
   // Every request re-reads the account: blocked / password change / version bump kills old cookies.
   async resolve(id,version){
