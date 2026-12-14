@@ -1,5 +1,5 @@
 import {supportLiveFeed} from './support-live-client.js?v=customer-chat-20261206';
-import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage} from './support-chat-ui.js?v=message-actions-1';
+import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage} from './support-chat-ui.js?v=message-author-reactions-2';
 import {supportOutbox} from './support-outbox.js?v=customer-chat-20261206';
 import {customerNotifications} from './support-customer-notify.js?v=order-chat-1';
 import {orderChatCard,orderChatFeed} from './order-chat-cards.js?v=order-reply-1';

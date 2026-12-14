@@ -100,15 +100,24 @@ body.sc-lightbox-open{overflow:hidden}
 .sc-preview:has(.sc-file-chip){flex-wrap:wrap}
 .sc-file-chip span{max-width:10ch;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
 .sc-edited{margin-inline:4px;color:#aab1bb}
-.sc-reactions{display:block;width:max-content;margin-left:auto;border-radius:20px;background:#1d2024;border:1px solid #2b3038;padding:1px 5px}
-.sc-message-menu,.sc-delete-dialog{background:#1d2024;color:#edf0f5;border:1px solid #2b3038;border-radius:12px;padding:6px;box-shadow:0 6px 24px #0006}
-.sc-message-menu{position:fixed;inset:auto;margin:0;min-width:150px;max-width:calc(100vw - 16px)}
-.sc-message-menu button,.sc-delete-dialog button{display:block;width:100%;text-align:left;background:transparent;color:inherit;border:0;border-radius:6px;padding:7px 10px;cursor:pointer}
-.sc-message-menu button:hover,.sc-delete-dialog button:hover{background:#ffffff1a}
-.sc-message-menu button:disabled{opacity:.5;cursor:default}
-.sc-menu-reactions{display:flex}
-.sc-menu-reactions button{text-align:center;font-size:19px}
-.sc-menu-reactions button[aria-pressed=true]{background:#ffd84d25}
+.sc-reaction-anchor{position:relative;min-width:0;max-width:100%;width:fit-content}
+.sc-has-reactions{margin-bottom:10px!important}
+.sc-reaction-anchor>.sc-reactions{position:absolute;left:4px;bottom:-14px;z-index:1;display:block;width:max-content;border-radius:999px;background:#2a3942;color:#fff;border:1.5px solid var(--sc-chat-bg,#141619);padding:1px 5px;font:13px/1.2 "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;box-shadow:0 1px 3px #0005;cursor:pointer}
+.ps-operator-message .sc-reaction-anchor>.sc-reactions,.sc-own:not(.ps-message) .sc-reaction-anchor>.sc-reactions{background:white;color:#111b21}
+.sc-reaction-people,.sc-delete-dialog,.sc-menu-items,.sc-menu-reactions{background:#2a2d33;color:#edf0f5;border:0;border-radius:12px;box-shadow:0 6px 24px #0006}
+.sc-reaction-people{position:fixed;inset:auto;margin:0;padding:8px 12px;max-width:calc(100vw - 16px);max-height:160px;overflow:auto;overflow-wrap:anywhere;font-size:13px}
+.sc-message-menu{position:fixed;inset:auto;margin:0;padding:0 0 4px;border:0;background:transparent;width:178px;max-width:calc(100vw - 16px);overflow:visible;color:#e6e6e6}
+.sc-menu-items{overflow:hidden}
+.sc-menu-items button,.sc-delete-dialog button{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;background:transparent;color:inherit;border:0;padding:9px 12px;cursor:pointer;font-size:13.5px}
+.sc-menu-items button[hidden]{display:none}
+.sc-menu-items button:not(:first-child){border-top:1px solid #363a41}
+.sc-menu-items button:hover,.sc-delete-dialog button:hover{background:#ffffff1a}
+.sc-menu-items button.sc-menu-delete{color:#ff6b6b}
+.sc-menu-items svg{width:17px;height:17px;flex:none;stroke-linecap:round;stroke-linejoin:round}
+.sc-menu-items small{color:#b6bcc6;margin-inline-start:5px;font-size:10px}
+.sc-menu-reactions{display:flex;width:max-content;gap:3px;padding:4px 8px;margin-bottom:6px;border-radius:999px}
+.sc-menu-reactions button{display:grid;place-items:center;width:34px;height:34px;border:0;padding:0;background:transparent;border-radius:50%;cursor:pointer;font:22px/1 "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
+.sc-menu-reactions button[aria-pressed=true],.sc-menu-reactions button:hover{background:#3d4148}
 .sc-delete-dialog button{width:auto;display:inline-block}
 .sc-copy-state:not(:empty){opacity:1;visibility:visible}
 .sc-message-actions button.sc-copy-in-menu{display:none!important}
