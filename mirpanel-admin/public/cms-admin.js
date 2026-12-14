@@ -15,9 +15,16 @@
   // Team session (staff / seller): only the views the server granted are rendered at all.
   const teamViews = window.MirpanelTeam ? new Set(window.MirpanelTeam.views.map(([id]) => id)) : null;
   const homeView = teamViews ? window.MirpanelTeam.views[0][0] : 'dashboard';
-  const visibleGroups = teamViews ? viewGroups.map(([group, items]) => [group, items.filter(([id, , href]) => !href && teamViews.has(id))]).filter(([, items]) => items.length) : viewGroups;
+  const ownerPrimary = ["products","liveSupport","teamChat","ownerTeam","communityUsers","paymentOrders","readyStock",
+    "netflixAccounts","communityShop","settings","paymentCosts","orderGuide"];
   const viewLabels = viewGroups.flatMap(([, items]) => items);
-  viewLabels.push(["dashboard", "İdarə paneli"], ["stories", "Hekayələr"]);
+  viewLabels.push(["dashboard", "İdarə paneli"], ["stories", "Hekayələr"], ["ownerTeam","Komanda"], ["settings","Tənzimləmələr"]);
+  const ownerLabels = new Map([...viewLabels,["paymentCosts","Maya və qazanc"]].map(item=>[item[0],item]));
+  const visibleGroups = teamViews ? viewGroups.map(([group, items]) => [group, items.filter(([id, , href]) => !href && teamViews.has(id))]).filter(([, items]) => items.length) : [
+    ["",ownerPrimary.map(id=>id==="teamChat"?[id,"Komanda çatı"]:ownerLabels.get(id))],
+    ["Digər",viewLabels.filter(([id])=>!ownerPrimary.includes(id)&&id!=="communityGroup"&&id!=="stories")],
+    ["",[ownerLabels.get("communityGroup")]]
+  ];
   const slug = label => label.toLocaleLowerCase('az').replace(/[əıöüçşğ]/g,char=>({'ə':'e','ı':'i','ö':'o','ü':'u','ç':'c','ş':'s','ğ':'g'}[char])).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
   const viewAddress = view => slug(viewLabels.find(([id])=>id===view)?.[1]||'İdarə paneli');
   const resolveView = value => viewLabels.find(([id,label])=>id===value||slug(label)===value)?.[0];
@@ -117,9 +124,10 @@
   }
   function installNavigation() {
     const nav = document.querySelector(".nav");
-    nav.innerHTML = (teamViews ? '' : '<button class="navBtn active" type="button" data-view="dashboard">İdarə paneli</button>') + visibleGroups.map(([group, items], index) => `<div class="navGroup"${index === 0 ? " data-primary-navigation" : ""}>
-      <span class="navGroupTitle">${esc(group)}</span>
-      ${items.map(([id, label, href]) => href ? `<a class="navBtn" href="${href}">${esc(label)}</a>` : `<button class="navBtn" type="button" data-view="${id}">${esc(label)}</button>`).join("")}
+    nav.innerHTML = visibleGroups.map(([group, items], index) => `<div class="navGroup"${index === 0 ? " data-primary-navigation" : ""}${!teamViews&&index===1?' data-owner-other':''}${!teamViews&&index===2?' data-owner-group-chat':''}>
+      ${group?`<span class="navGroupTitle">${esc(group)}</span>`:''}
+      ${items.map(([id, label, href]) => id==='teamChat'?'<span data-team-chat-slot hidden></span>':href ? `<a class="navBtn" href="${href}">${esc(label)}</a>` : `<button class="navBtn" type="button" data-view="${id}">${esc(label)}</button>`).join("")}
+      ${!teamViews&&index===1?'<span data-owner-profile-slot hidden></span>':''}
     </div>`).join("");
     nav.addEventListener("click", (event) => {
       const button = event.target.closest("[data-view]");
@@ -135,6 +143,11 @@
     }
     document.title=(viewLabels.find(([id])=>id===view)?.[1]||'İdarə paneli')+' | MirPanel idarə paneli';
     window.dispatchEvent(new CustomEvent('admin-community-view',{detail:view}));
+    if(view==='ownerTeam'&&!teamViews){
+      if(!el('ownerTeamView'))createView('ownerTeam','<p role="status">Komanda yüklənir…</p>');
+      import('/team-admin.js?v=owner-team-1').then(m=>m.mountOwnerTeam(el('ownerTeamView'),api,()=>state.data?.products))
+        .catch(()=>{el('ownerTeamView').textContent='Komanda yüklənmədi. Yenidən açın.';});
+    }
     if(['communityUsers','communityGroup','communityShop'].includes(view)){
       if(!el(`${view}View`))createView(view,'');
       import('/admin-community-panel.js?v=admin-wallet-debit-1').then(m=>{const target=el(`${view}View`);if(target&&!target.classList.contains('hidden'))m.mount(target,view,userFilter);}).catch(()=>{el(`${view}View`).textContent='Bölmə yüklənmədi. Yenidən açın.';});
@@ -142,7 +155,11 @@
     document.querySelectorAll(".workspace, .singlePanel, .cmsWorkspace").forEach((section) => section.classList.add("hidden"));
     const target = el(`${view}View`);
     if (target) target.classList.remove("hidden");
-    document.querySelectorAll(".navBtn[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
+    document.querySelectorAll(".navBtn[data-view]").forEach((button) => {
+      const active=button.dataset.view===view;
+      button.classList.toggle("active",active);
+      if(!teamViews){if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');}
+    });
     document.querySelector(".stats").hidden = view !== "dashboard";
     el("crumb").textContent = viewLabels.find(([id]) => id === view)?.[1] || "İdarə paneli";
     if (view === "orderGuide") renderOrderGuide();
