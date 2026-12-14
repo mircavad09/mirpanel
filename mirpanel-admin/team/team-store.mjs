@@ -2,7 +2,8 @@
 import crypto from 'node:crypto';
 import {promisify} from 'node:util';
 import {ensureSchema} from '../community/schema-setup.mjs';
-import {readTeamActivity,recordTeamActivity} from './team-activity.mjs';
+import {readTeamActivity,recordTeamActivity,ensureTeamActivity} from './team-activity.mjs';
+import {withDatabaseTransaction} from '../database-pool.mjs';
 const scrypt=promisify(crypto.scrypt);
 export const ROLES=['staff','seller'];
 export const MAX_FAILED=5,LOCK_MS=15*60000;
@@ -74,8 +75,11 @@ const products=v=>{if(!Array.isArray(v))return [];const out=[...new Set(v.map(St
 const publicAccount=(a,access=[])=>({id:a.id,login:a.login,gmail:a.gmail,role:a.role,blocked:a.blocked,lockedUntil:a.locked_until,createdAt:a.created_at,products:access});
 
 export function createTeamStore(getPool,{now=Date.now}={}){
- const ready=async()=>{const pool=await getPool();await ensureSchema(pool,'team-panels-v1',schema);await ensureSchema(pool,'team-login-attempts-v1',loginLimits);await ensureSchema(pool,'team-account-login-limits-v1',accountLoginLimits);return pool;};
- async function tx(fn){const pool=await ready(),c=await pool.connect();try{await c.query('begin');await c.query("set local lock_timeout='3s'");const r=await fn(c);await c.query('commit');return r;}catch(e){await c.query('rollback').catch(()=>{});throw e;}finally{c.release();}}
+ let initializing;
+ const ready=()=>initializing??=(async()=>{
+  const pool=await getPool();await ensureSchema(pool,'team-panels-v1',schema);await ensureSchema(pool,'team-login-attempts-v1',loginLimits);await ensureSchema(pool,'team-account-login-limits-v1',accountLoginLimits);await ensureTeamActivity(pool);return pool;
+ })().catch(error=>{initializing=null;throw error;});
+ async function tx(fn){return withDatabaseTransaction(await ready(),fn,{settings:"set local lock_timeout='3s'"});}
  async function accessOf(q,ids){if(!ids.length)return new Map();const {rows}=await q.query('select account_id,product_id from mirpanel_community.team_product_access where account_id=any($1::uuid[]) order by product_id',[ids]);const m=new Map();for(const r of rows){if(!m.has(r.account_id))m.set(r.account_id,[]);m.get(r.account_id).push(r.product_id);}return m;}
  const audit=(q,actor,action,target,detail={},key=null)=>q.query('insert into mirpanel_community.team_audit_log(actor_id,actor_login,actor_role,action,target,detail,idempotency_key) values($1,$2,$3,$4,$5,$6,$7) on conflict(idempotency_key) do nothing returning id',[actor.id||null,actor.login,actor.role,action,target||null,JSON.stringify(detail),key]);
  async function clearLoginLimits(c,id){

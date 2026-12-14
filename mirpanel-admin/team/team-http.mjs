@@ -68,7 +68,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,regis
 
 
  return {
-  session,cookieName:TEAM_COOKIE,
+  session,cookieName:TEAM_COOKIE,warm:()=>store.ready(),
   // Team pages and /api/team/*. Returns true when handled.
   async handle(req,res,pathname){
    const ownerSurface=pathname.startsWith('/api/admin/team/');

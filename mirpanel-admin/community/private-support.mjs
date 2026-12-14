@@ -24,7 +24,8 @@ export const SUPPORT_TOPICS=[
  {id:'replacement',label:'Hesabda problem / əvəzləmə',answer:'Sifariş nömrəsini və qarşılaşdığınız problemi yazın. Əməkdaş sifarişə aid zəmanət və əvəzləmə qaydasını yoxlayacaq. Əvəzləmə və geri ödəniş bot tərəfindən edilmir. Hesab şifrəsini göndərməyin.'},
  {id:'other',label:'Digər sual',answer:'Sualınızı qısa yazın. Hazır cavab uyğun deyilsə “Canlı əməkdaşa qoşul” seçimini istifadə edin. WhatsApp dəstəyi də əvvəlki kimi işləyir.'}
 ];
-export async function ensurePrivateSupport(pool){const source=await readFile(new URL('./private-support.sql',import.meta.url),'utf8');return ensureSchema(pool,'private-support',source,{seed:c=>c.query(`insert into ${S}support_bot_config(id,topics) values(true,$1) on conflict do nothing`,[JSON.stringify(SUPPORT_TOPICS)])});}
+let supportSchemaSource;
+export async function ensurePrivateSupport(pool){const source=await (supportSchemaSource??=readFile(new URL('./private-support.sql',import.meta.url),'utf8').catch(error=>{supportSchemaSource=null;throw error;}));return ensureSchema(pool,'private-support',source,{seed:c=>c.query(`insert into ${S}support_bot_config(id,topics) values(true,$1) on conflict do nothing`,[JSON.stringify(SUPPORT_TOPICS)])});}
 export function supportIdentity(user,cookie){if(user)return {userId:user,guestHash:null};const token=String(cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('__Host-mirpanel_support='))?.slice('__Host-mirpanel_support='.length);return {userId:null,guestHash:/^[a-f0-9]{64}$/.test(token||'')?createHash('sha256').update(token).digest('hex'):null};}
 export function newSupportGuest(){const token=randomBytes(32).toString('hex');return {cookie:'__Host-mirpanel_support='+token+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=7776000',identity:supportIdentity(null,'__Host-mirpanel_support='+token)};}
 export async function adoptSupportGuest(pool,userId,guestHash){if(!userId||!guestHash)return;await ensurePrivateSupport(pool);const c=await pool.connect();try{await c.query('begin');await c.query('select pg_advisory_xact_lock(hashtextextended($1,927001))',[guestHash]);await c.query(`insert into ${S}support_guest_usage(guest_hash) values($1) on conflict do nothing`,[guestHash]);const g=(await c.query(`select user_id from ${S}support_guest_usage where guest_hash=$1 for update`,[guestHash])).rows[0];if(g.user_id&&g.user_id!==userId)throw fail(403,'Qonaq yazışması başqa hesaba bağlanıb.');await c.query(`update ${S}support_threads set user_id=$1,guest_hash=null where guest_hash=$2 and user_id is null`,[userId,guestHash]);await c.query(`update ${S}support_guest_usage set user_id=$1 where guest_hash=$2`,[userId,guestHash]);await c.query('commit');}catch(e){await c.query('rollback');throw e;}finally{c.release();}}
@@ -284,7 +285,17 @@ export async function supportAssist(pool,actor,b={},{rateKey=null,ask=askAssista
  let out;try{out=await ask({...ctx,images:chatImage?[chatImage]:[],question,image});}catch(e){throw fail(e.code==='AI_UNAVAILABLE'?503:502,e.code==='AI_UNAVAILABLE'?'AI hazırda əlçatan deyil.':'AI cavabı alınmadı. Yenidən cəhd edin.');}
  return {ok:true,reason:out.reason,reply:out.reply,sent:false};
 }
-export async function supportStaff(pool,actor,action,b={},q={}, {adminTimeline=false,teamId=null}={}){
+const pendingSupportLists=new WeakMap();
+export function supportStaff(pool,actor,action,b={},q={},options={}){
+ if(action!=='list'&&action!=='summary')return readSupportStaff(pool,actor,action,b,q,options);
+ let pending=pendingSupportLists.get(pool);
+ if(!pending){pending=new Map();pendingSupportLists.set(pool,pending);}
+ const key=JSON.stringify([actor,action,options.teamId??null,!!options.adminTimeline,q.status,q.filter,q.page,q.search,q.after]);
+ if(pending.has(key))return pending.get(key);
+ const read=readSupportStaff(pool,actor,action,b,q,options).finally(()=>pending.delete(key));
+ pending.set(key,read);return read;
+}
+async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=false,teamId=null}={}){
  await ensurePrivateSupport(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='8s'");const role=await permission(c,actor),viewer={staff:actor,teamId,owner:role.owner&&!teamId};let result;
  if(action==='events'){result={ok:true};}
  else if(action==='count'){
