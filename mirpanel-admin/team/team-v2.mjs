@@ -43,6 +43,18 @@ export function customerNotice(reason,{product,resetLink,note,requestedRole}={})
  if(reason==='password')return note||passwordNote(isSpotify(product)?SPOTIFY_RESET:resetLink);
  return 'Məlumat tələb olunur: '+(reasonLabels(reason,note).az||'Digər')+(reason==='other'&&note&&!isNoAccess(reason,note)?' — '+note:'');
 }
+function customerPasswordAccount(r,security){
+ const account=passwordAccount(r,security);
+ if(!account||!isSpotify(r.product_title))return r.status==='waiting_customer'?account:null;
+ const cipher=r.status==='customer_updated'?r.update_cipher:r.previous_cipher;
+ if(cipher){
+  try{
+   const {password}=JSON.parse(security.decryptSecret(cipher));
+   return {...account,password:typeof password==='string'?password:null};
+  }catch{return {...account,password:null};}
+ }
+ return r.status==='waiting_customer'?account:{...account,password:null};
+}
 export const customerStatus=(status,reason)=>status==='waiting_customer'?{status:'needs_info',label:reason==='password'?'⚠ Şifrə yanlışdır':'Məlumat tələb olunur'}:{status:'delivery_waiting',label:reason==='password'?'Hazırlanır':'Təhvil gözlənilir'};
 
 // Customer e-mail for "Problem bildir" (sent through the order mail transport, Resend).
@@ -382,8 +394,11 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
    return {spotify:isSpotify(o.product_title),previous:password(prior)||passwordAccount(o,security)?.password||null,current:password(o)};
   },
   async customerRequests(userId){if(!userId)return [];const pool=await ready();
-   const {rows}=await pool.query(`select r.id,r.order_id,r.reason,r.note,r.status,r.requested_role,o.order_code,o.product_title,o.product_id,o.plan_name,o.checkout_snapshot,o.status order_status,o.completed_at,to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation,(select l.url from ${S}product_reset_links l where position(lower(l.product_match) in lower(coalesce(o.product_title,'')))>0 order by char_length(l.product_match) desc limit 1) reset_link from ${S}order_info_requests r join public.payment_orders o on o.id=r.order_id where r.user_id=$1 and exists(select 1 from ${S}community_order_owners l where l.order_id=o.id and l.user_id=$1) and r.status<>'resolved' order by r.updated_at desc limit 20`,[userId]);
-   return rows.filter(r=>!isClosedPasswordOrder({...r,status:r.order_status})).map(r=>({id:r.id,orderId:r.order_id,orderCode:r.order_code,status:r.status,customerStatus:customerStatus(r.status,r.reason).status,statusLabel:customerStatus(r.status,r.reason).label,product:r.product_title,reason:r.reason,...(r.reason==='password'?{spotify:isSpotify(r.product_title),account:r.status==='waiting_customer'?passwordAccount(r,security):null,parts:passwordNoticeParts(customerNotice('password',{product:r.product_title,resetLink:r.reset_link,note:r.note}))}:{}),reasonLabel:reasonLabels(r.reason,r.note).az,reasonLabels:reasonLabels(r.reason,r.note),message:customerNotice(r.reason,{product:r.product_title,resetLink:r.reset_link,note:r.note,requestedRole:r.requested_role}),fields:isNoAccess(r.reason,r.note)?NO_ACCESS.fields:PROBLEM_REASONS[r.reason].fields}));},
+   const {rows}=await pool.query(`select r.id,r.order_id,r.reason,r.note,r.status,r.requested_role,r.update_cipher,
+    (select p.update_cipher from ${S}order_info_requests p where p.order_id=r.order_id and p.user_id=r.user_id and p.reason='password' and p.id<>r.id
+     and p.update_cipher is not null and r.reason='password' and r.status='waiting_customer' and o.product_title ilike '%spotify%'
+     order by p.created_at desc limit 1) previous_cipher,o.order_code,o.product_title,o.product_id,o.plan_name,o.checkout_snapshot,o.status order_status,o.completed_at,to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation,(select l.url from ${S}product_reset_links l where position(lower(l.product_match) in lower(coalesce(o.product_title,'')))>0 order by char_length(l.product_match) desc limit 1) reset_link from ${S}order_info_requests r join public.payment_orders o on o.id=r.order_id where r.user_id=$1 and exists(select 1 from ${S}community_order_owners l where l.order_id=o.id and l.user_id=$1) and r.status<>'resolved' order by r.updated_at desc limit 20`,[userId]);
+   return rows.filter(r=>!isClosedPasswordOrder({...r,status:r.order_status})).map(r=>({id:r.id,orderId:r.order_id,orderCode:r.order_code,status:r.status,customerStatus:customerStatus(r.status,r.reason).status,statusLabel:customerStatus(r.status,r.reason).label,product:r.product_title,reason:r.reason,...(r.reason==='password'?{spotify:isSpotify(r.product_title),account:customerPasswordAccount(r,security),parts:passwordNoticeParts(customerNotice('password',{product:r.product_title,resetLink:r.reset_link,note:r.note}))}:{}),reasonLabel:reasonLabels(r.reason,r.note).az,reasonLabels:reasonLabels(r.reason,r.note),message:customerNotice(r.reason,{product:r.product_title,resetLink:r.reset_link,note:r.note,requestedRole:r.requested_role}),fields:isNoAccess(r.reason,r.note)?NO_ACCESS.fields:PROBLEM_REASONS[r.reason].fields}));},
   async customerUpdate(userId,orderId,b){
    if(!userId)throw fail(401,'Hesabınıza daxil olun.');if(!UUID.test(orderId||''))throw fail(404,'Sifariş tapılmadı.');if(!security)throw fail(503,'Məlumat hazırda qəbul edilmir.');
    // At most 5 answers per customer per hour.

@@ -22,3 +22,18 @@
 .order-info-account dd{margin:0;font-weight:600}
 .order-info-password-eye{width:max-content;margin-top:3px}
 .order-info-password-control{display:flex;align-items:center;gap:6px}.order-info-password-control input{flex:1;min-width:0}.order-info-password-control button{flex:none;padding:6px 9px;border:1px solid #554d38;border-radius:8px;background:#1a1b1d;color:inherit;cursor:pointer}
+
+[data-spotify-correction] .spotify-correction-warning,
+[data-spotify-correction] .spotify-correction-sent{padding:12px;margin:8px 0;border:1px solid;border-radius:10px;overflow-wrap:anywhere}
+[data-spotify-correction] .spotify-correction-warning{background:#2a1416;border-color:#6b2a2e;color:#ffdbde}
+[data-spotify-correction] .spotify-correction-warning p{margin:4px 0}
+[data-spotify-correction] .spotify-correction-warning a{color:#4ea1ff;text-decoration:underline}
+[data-spotify-correction] .spotify-correction-form{grid-template-columns:minmax(0,1fr) auto;align-items:center;margin-top:10px}
+[data-spotify-correction] .spotify-correction-form input{min-width:0;min-height:44px;box-sizing:border-box}
+[data-spotify-correction] .spotify-correction-form .order-info-request-send{white-space:nowrap}
+[data-spotify-correction] .order-info-request-error{grid-column:1/-1;margin:0}
+[data-spotify-correction] .order-info-request-error:empty{display:none}
+[data-spotify-correction] .spotify-correction-wait{margin:8px 0 0;color:#ffe4a0;font-size:.875em}
+[data-spotify-correction="waiting"] dl .spotify-correction-password{color:#8a8f96;text-decoration:line-through}
+[data-spotify-correction="updated"] dl .spotify-correction-password{color:#3ddc84}
+[data-spotify-correction] .spotify-correction-sent{background:#10283a;border-color:#1f4d6e;color:#d0ebff}
