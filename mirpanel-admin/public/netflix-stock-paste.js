@@ -66,15 +66,14 @@ export function parseNetflixStockText(text){
  return {accounts:errors.length?[]:accounts.map(({line,...a})=>({...a,rooms:a.rooms.map(({line,...r})=>r)})),errors};
 }
 
-// "X otaq əlavə olundu, Y otaq ötürüldü (səbəb)" for the admin.
 export function netflixStockSummary(result){
- const added=(result.added||0)+(result.released||0),skipped=(result.unchanged||0)+(result.blocked?.length||0);
+ const created=result.added||0,released=result.released||0,added=created+released;
  const reasons=[];
  if(result.unchanged)reasons.push(result.unchanged+' otaq eyni məlumatla artıq stokdadır');
- for(const b of result.blocked||[])reasons.push('"'+b.name+'" ('+b.email+'): '+String(b.reason).replace(/\.$/,''));
- let text=added+' otaq əlavə olundu, '+skipped+' otaq ötürüldü'+(reasons.length?' ('+reasons.join('; ')+')':'')+'.';
+ for(const b of result.blocked||[])reasons.push('"'+b.name+'": '+String(b.reason).replace(/\.$/,''));
+ let text=(added?'✓ ':'')+added+' otaq stoka əlavə olundu — '+created+' yeni, '+released+' yenidən satışa.';
+ if(reasons.length)text+=' '+reasons.join('; ')+'.';
  if(result.updated)text+=' '+result.updated+' otağın PIN-i və ya hesab şifrəsi yeniləndi.';
- if(result.released)text+=' Əlavə olunanlardan '+result.released+' otaq müddəti bitdiyi üçün satışa qaytarıldı.';
  return text;
 }
 // The rows the admin form already sends: one card per room.

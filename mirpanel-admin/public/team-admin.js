@@ -158,6 +158,7 @@ export function mountOwnerTeam(main,request,getProducts){
   })));
   const password=()=>{const value=input('password',{type:'password',required:true,minlength:8,autocomplete:'new-password'});form(label('Şifrə','Password'),field(label('Yeni şifrə (min 8)','New password (min 8)'),value),()=>update(account,{password:value.value}));};
   const action=h('footer',{},btn('🔑 '+label('Şifrə','Password'),password),
+   btn('🔓 '+label('Bloku aç','Unlock sign-in'),guarded(async()=>{await api('/api/admin/team/accounts/'+account.id+'/unlock','POST',{});await load();})),
    btn('⏸ '+(account.blocked?label('Aktivləşdir','Unblock'):label('Blokla','Block')),guarded(async()=>{await update(account,{blocked:!account.blocked});await load();})),
    btn('🗑 '+label('Sil','Delete'),()=>form(label('Hesabı sil','Delete account'),h('p',{},'@'+account.login),()=>api('/api/admin/team/accounts/'+account.id,'DELETE'),label('Sil','Delete')),'danger'));
   return h('article',{class:'ownerTeamCard'},title,h('div',{class:'ownerTeamStats'},active,metrics(label('Bu gün giriş','Logins today'),(activity.loginCount||0)+label(' dəfə',' times')),metrics(label('Son aktivlik','Last activity'),available?label('İndi','Now'):presence),),details,productLine,action);

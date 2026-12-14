@@ -13,7 +13,7 @@
 
 <body>
   <main class="loginScreen">
-    <form class="loginCard" id="loginForm">
+    <form class="loginCard" id="loginForm" method="post">
       <div class="brandMark">M</div>
 
       <h1>MirPanel idarə paneli</h1>
@@ -32,11 +32,14 @@
         Şifrə
         <input
           id="password"
-          type="password"
+          type="text"
           autocomplete="current-password"
+          autocapitalize="off"
+          spellcheck="false"
           required
         >
       </label>
+      <button type="button" class="btn" id="togglePassword" aria-controls="password" aria-label="Şifrəni gizlət" aria-pressed="false">👁</button>
 
       <button
         class="btn primary wide"
@@ -51,6 +54,6 @@
     <p class="loginAltLink"><a href="/team/login">İşçi / satıcı girişi →</a></p>
   </main>
 
-  <script src="login.js?v=admin-return-1"></script>
+  <script src="login.js?v=visible-password-1"></script>
 </body>
 </html>

@@ -145,7 +145,7 @@
     window.dispatchEvent(new CustomEvent('admin-community-view',{detail:view}));
     if(view==='ownerTeam'&&!teamViews){
       if(!el('ownerTeamView'))createView('ownerTeam','<p role="status">Komanda yüklənir…</p>');
-      import('/team-admin.js?v=owner-identity-1').then(m=>m.mountOwnerTeam(el('ownerTeamView'),api,()=>state.data?.products))
+      import('/team-admin.js?v=team-login-unlock-1').then(m=>m.mountOwnerTeam(el('ownerTeamView'),api,()=>state.data?.products))
         .catch(()=>{el('ownerTeamView').textContent='Komanda yüklənmədi. Yenidən açın.';});
     }
     if(['communityUsers','communityGroup','communityShop'].includes(view)){
@@ -170,7 +170,7 @@
       else m.mountSellerOrderTabs(el('paymentOrdersView')?.querySelector('.cmsPanel'));
     }).catch(()=>{if(view==='sellerFinance')el('sellerFinanceView').textContent='Hesabat yüklənmədi.';});
     if (view === "netflixAccounts") { if(!teamViews)loadNetflixAccounts(); import('/netflix-registry-admin.js?v=owner-identity-1').then(m=>m.mountNetflixRegistry(el('netflixRegistryHost'),api)).catch(e=>{console.error('NETFLIX_REGISTRY_LOAD',e);const host=el('netflixRegistryHost');if(host)host.textContent='Hesab reyestri yüklənmədi. Yenidən cəhd edin.';}); }
-    if (view === "readyStock") import('/ready-stock-admin.js?v='+(sellerTeam?'team-seller-finance-1':'stock-forms-2')).then(m=>m.mountReadyStock(el('readyStockHost'),api)).catch(e=>{console.error('READY_STOCK_ADMIN_LOAD',e);el('readyStockHost').textContent='Stok yüklənmədi. Yenidən cəhd edin.';});
+    if (view === "readyStock") import('/ready-stock-admin.js?v=room-outcome-1').then(m=>m.mountReadyStock(el('readyStockHost'),api)).catch(e=>{console.error('READY_STOCK_ADMIN_LOAD',e);el('readyStockHost').textContent='Stok yüklənmədi. Yenidən cəhd edin.';});
   }
   async function loadNetflixAccounts() {
     const list = el("netflixAccountsList"); if (!list) return;

@@ -234,12 +234,13 @@ async function upsertDirectRooms(c,security,secret,actor,b){
   return {added:b.rooms.length,updated:0,unchanged:0,groupIds:[b.requestId],roomIds:rows.map(r=>r.id),replayed:true};
  }
  const {rows:groups}=await c.query(`select id,account_cipher,created_by from ${G} where account_key=$1 order by created_at,id for update`,[key]);
- const result={added:0,updated:0,unchanged:0,released:0,blocked:[],groupIds:[],roomIds:[],replayed:false};
+ const result={added:0,updated:0,unchanged:0,released:0,blocked:[],roomOutcomes:[],groupIds:[],roomIds:[],replayed:false};
  if(!groups.length){
   await insertRoomBatch(c,security,secret,actor,{...b,endsOn:shiftCalendarDays(bakuDate(),30)});
   await renewRegistryFromStock(c,key,actor,b.requestId);
   const {rows}=await c.query(`select id from ${U} where group_id=$1`,[b.requestId]);
   result.added=rows.length;result.groupIds.push(b.requestId);result.roomIds.push(...rows.map(r=>r.id));
+  result.roomOutcomes.push(...b.rooms.map(r=>({name:r.name,kind:'new'})));
  }else{
   const stockEnd=shiftCalendarDays(bakuDate(),30);
   const candidates=groups.filter(g=>!g.created_by.startsWith('synthetic:'));
@@ -254,13 +255,12 @@ async function upsertDirectRooms(c,security,secret,actor,b){
   }));
   const targetGroups=new Set();
   for(const room of b.rooms){
-   const block=(reason,canRelease=false)=>result.blocked.push({roomIndex:b.rooms.indexOf(room),reason,canRelease});
+   const block=reason=>result.blocked.push({roomIndex:b.rooms.indexOf(room),reason});
    const saved=current.find(r=>r.room_key===room.key);
    let released=null;
    if(saved&&!saved.sellable){
     const state=await checkDirectRelease(c,saved.id);
     if(!state.room){block(state.reason);continue;}
-    if(!room.confirmedEmpty){block('Otağın müddəti bitib. Netflix-də boşaldıldığını təsdiqləyin.',true);continue;}
     released=state.room;
    }
    const groupId=saved?.group_id??candidates.find(g=>accounts.get(g.id).password===b.password)?.id??(candidates.length===1?candidates[0].id:null);
@@ -276,6 +276,7 @@ async function upsertDirectRooms(c,security,secret,actor,b){
      await c.query(`update ${U} set delivery_id=null,legacy_assignment_id=null,sale_reservation_id=null,availability='available',stock_ends_on=$2,pin_cipher=$3 where id=$1`,
       [saved.id,stockEnd,security.encryptSecret(JSON.stringify({id:saved.id,pin:room.pin}))]);
      result.released++;
+     result.roomOutcomes.push({name:room.name,kind:'released'});
     }else if(credentials.pin===room.pin&&account.password===b.password)result.unchanged++;
     else{
      if(credentials.pin!==room.pin)await c.query(`update ${U} set pin_cipher=$2 where id=$1`,[saved.id,security.encryptSecret(JSON.stringify({id:saved.id,pin:room.pin}))]);
@@ -287,6 +288,7 @@ async function upsertDirectRooms(c,security,secret,actor,b){
     await c.query(`insert into ${U}(id,group_id,account_key,room_name,room_key,pin_cipher,stock_ends_on,availability)
      values($1,$2,$3,$4,$5,$6,$7,'available')`,[id,groupId,key,room.name,room.key,security.encryptSecret(JSON.stringify({id,pin:room.pin})),stockEnd]);
     result.roomIds.push(id);result.added++;
+    result.roomOutcomes.push({name:room.name,kind:'new'});
    }
   }
   for(const groupId of targetGroups){
@@ -320,12 +322,13 @@ export async function saveNetflixRoomCards(pool,security,secret,actor,cards){
  try{
   await c.query('begin');await c.query('select pg_advisory_xact_lock(714025001)');
   if(!await roomSalesInstalled(c))throw fail(503,'Otaq stoku hazırda yenilənir.');
- const totals={added:0,updated:0,unchanged:0,released:0,blocked:[],replayed:true},groupIds=new Set(),roomIds=[];
+ const totals={added:0,updated:0,unchanged:0,released:0,blocked:[],roomOutcomes:[],replayed:true},groupIds=new Set(),roomIds=[];
   for(const batch of batches.filter(Boolean)){
    if(batch.endsOn!=='infinity'&&batch.endsOn<=bakuDate())throw fail(400,'Bitmə tarixi Bakı vaxtı ilə bu gündən sonra olmalıdır.');
    // Checkout, delivery and these updates share the same database lock.
    const result=await upsertDirectRooms(c,security,secret,actor,batch);
    for(const key of ['added','updated','unchanged','released'])totals[key]+=result[key]??0;
+   totals.roomOutcomes.push(...(result.roomOutcomes||[]));
    totals.blocked.push(...(result.blocked??[]).map(({roomIndex,...block})=>({
     ...block,email:batch.email.toLowerCase(),roomKey:batch.rooms[roomIndex].key,name:batch.rooms[roomIndex].name
    })));

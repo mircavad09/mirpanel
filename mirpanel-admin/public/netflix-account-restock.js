@@ -8,7 +8,7 @@ const displayDate=value=>value?value.split('-').reverse().join('.'):'Təsdiqlən
 
 export function mountNetflixAccountRestock(row,{send,afterSave,initialDate=''}){
  const email=row.querySelector('[name=email]'),password=row.querySelector('[name=password]'),oldFields=[...row.querySelectorAll('[name=name],[name=pin]')].map(x=>x.closest('label'));
- row.dataset.netflixRestockRow='';password.type='text';
+ row.dataset.netflixRestockRow='';attachPasswordVisibility(password);
  const area=el('div'),status=el('p');area.dataset.netflixRestockControls='';status.setAttribute('role','status');area.append(status);
  const content=el('div'),lookup=button(''),toolbar=el('div');
  const copy=button('Kopyala'),copyStatus=el('small');
@@ -203,4 +203,16 @@ export function mountNetflixAccountRestock(row,{send,afterSave,initialDate=''}){
  lookup.onclick=()=>{clearTimeout(timer);if(!saving)void load();};
  if(email.value&&email.validity.valid)void load();
  return ()=>saving||!!preview||lookupFailed||row.dataset.existingNetflix==='true';
+}
+export function attachPasswordVisibility(field){
+ if(!field||field.nextElementSibling?.hasAttribute('data-password-visibility'))return;
+ field.type='text';
+ const button=document.createElement('button');button.type='button';button.className='btn';button.dataset.passwordVisibility='';button.textContent='👁';
+ const update=()=>{
+  const mask=field.type==='password',key=mask?'login.showPassword':'login.hidePassword';
+  button.setAttribute('aria-pressed',String(mask));
+  button.setAttribute('aria-label',window.MirpanelTeamI18n?.t?.(key)||(mask?'Şifrəni göstər':'Şifrəni gizlət'));
+ };
+ button.onclick=()=>{field.type=field.type==='text'?'password':'text';update();};
+ update();field.after(button);
 }
