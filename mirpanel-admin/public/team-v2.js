@@ -99,6 +99,26 @@
    const sound=el('input',{type:'checkbox',role:'switch'});try{sound.checked=localStorage.getItem('mirpanel.support.panel-sound')==='on';}catch{}
    sound.onchange=()=>{try{localStorage.setItem('mirpanel.support.panel-sound',sound.checked?'on':'off');}catch{}document.dispatchEvent(new Event('mirpanel:team-preferences'));};
    form.prepend(el('label',{},i18n?.settings('chatSound')||'Panel səsləri',sound));
+   const config=el('details',{},el('summary',{},'Şifrə yanlışdır · Məhsul mesajları'));
+   const rows=el('div',{}),status=el('p',{role:'status'});config.append(rows,status);form.prepend(config);
+   const draw=async()=>{
+    rows.replaceChildren();
+    const {links}=await api('/api/team/reset-links');
+    for(const entry of [...links,{}]){
+     const product=el('input',{placeholder:'Məhsul',maxlength:80}),url=el('input',{type:'url',placeholder:'https://…'}),notice=el('textarea',{placeholder:'Qeyd',maxlength:500,rows:4});
+     product.value=entry.product||'';url.value=entry.url||'';notice.value=entry.notice_text||'';
+     if(entry.product==='spotify'&&!notice.value){
+      notice.value='Daxil etdiyiniz şifrə yanlışdır. Zəhmət olmasa, aşağıdakı linkə keçid edərək şifrənizi sıfırlayın:\n🔗 https://accounts.spotify.com/en/password-reset';
+     }
+     const save=el('button',{type:'button',class:'btn'},'Mesajı saxla');
+     save.onclick=async()=>{save.disabled=true;try{
+      await api('/api/team/reset-links'+(entry.id?'/'+encodeURIComponent(entry.id):''),{method:entry.id?'PATCH':'POST',body:{product:product.value,url:url.value,notice:notice.value||null}});
+      status.textContent='Mesaj saxlanıldı.';await draw();
+     }catch(e){status.textContent=e.message;}finally{save.disabled=false;}};
+     rows.append(el('div',{},el('label',{},'Məhsul',product),el('label',{},'Şifrə sıfırlama linki',url),el('label',{},'Müştəriyə göndərilən mətn',notice),save));
+    }
+   };
+   config.addEventListener('toggle',()=>{if(config.open&&!rows.childElementCount)void draw().catch(e=>status.textContent=e.message);});
    d.addEventListener('close',()=>{if(location.hash===settingsHash&&d.dataset.routeClose!=='1')onClose();});
   }
   if(host){close.remove();host.replaceChildren(form);}else close.onclick=()=>d.close();
@@ -111,81 +131,98 @@
  }
 
  // Order cards: info-request state badge and "Problem bildir".
- let states={},reasons={},actors={},loadingIds='';
+ let states={},actors={},loadingIds='';
  const cards=()=>[...document.querySelectorAll('[data-payment-order-id]')];
  async function refreshStates(){
   const ids=[...new Set(cards().map(c=>c.dataset.paymentOrderId).filter(Boolean))].slice(0,60),key=ids.join(',');
   if(!ids.length||key===loadingIds)return paintCards();loadingIds=key;
   try{const d=await api('/api/team/info-requests?ids='+encodeURIComponent(key));const next=d.requests||{};
    // Panel notice when a customer sent new details since the last check.
-   for(const [id,x] of Object.entries(next))if(x.customerUpdated&&states[id]&&!states[id].customerUpdated)toast(t('problem.customerUpdated')+' · №'+(document.querySelector('[data-payment-order-id="'+CSS.escape(id)+'"] .paymentOrderCardNumber')?.textContent?.replace(/\D+/g,'')||''),'ok');
-   states=next;reasons=d.reasons||{};}catch{}
+   for(const [id,x] of Object.entries(next))if(x.reason!=='password'&&x.customerUpdated&&states[id]&&!states[id].customerUpdated)toast(t('problem.customerUpdated')+' · №'+(document.querySelector('[data-payment-order-id="'+CSS.escape(id)+'"] .paymentOrderCardNumber')?.textContent?.replace(/\D+/g,'')||''),'ok');
+   states=next;}catch{}
   // Who completed / reported (team_audit_log; owner = "Admin").
   try{actors=(await api('/api/team/order-actors?ids='+encodeURIComponent(key))).actors||{};}catch{}
   paintCards();
  }
  function paintCards(){
   for(const card of cards()){
-   if(team?.role==='seller'&&card.classList.contains('sellerOrderCard'))continue; // Seller cards use server state from their own list.
+   if(team?.role==='seller'&&card.classList.contains('sellerOrderCard')){paintPasswordReview(card,card.dataset.paymentOrderId,states[card.dataset.paymentOrderId]);continue;}
    const id=card.dataset.paymentOrderId,s=states[id],actions=card.querySelector('.paymentOrderActions');
    let badge=card.querySelector('.teamInfoBadge');
-   if(s){const text=statusText(s.statusLabel);const label=s.customerUpdated?text+' · '+t('status.updatedBadge'):[text,statusText(s.reasonLabel)].filter(Boolean).join(' · ');
+   if(s){const text=statusText(s.statusLabel);const label=s.reason==='password'?text:s.customerUpdated?text+' · '+t('status.updatedBadge'):[text,statusText(s.reasonLabel)].filter(Boolean).join(' · ');
     // Under the product info (first column), not as its own grid cell: the product stays left, money + buttons right.
     if(!badge){badge=el('p',{class:'teamInfoBadge','data-team-no-translate':''});}
     const details=card.querySelector('.paymentOrderCardDetails'),product=details&&[...details.children].find(x=>!x.matches('.paymentFieldHelp,.teamInfoBadge,.paymentOrderActions,.paymentOrderMoney'));
-    const host=product||details||card;if(badge.parentElement!==host||badge!==host.lastElementChild)host.append(badge);
+    const host=product||details||card;if(badge.parentElement!==host)host.append(badge);
     if(badge.textContent!==label)badge.textContent=label;badge.classList.toggle('isUpdated',!!s.customerUpdated);}
    else badge?.remove();
    const who=actors[id],meta=card.querySelector('.paymentOrderCardMeta')||card;let tag=card.querySelector('.teamOrderActor');
-   const label=who?[who.completedBy?t('actor.completed')+': '+who.completedBy:'',who.reportedBy?t('actor.reported')+': '+who.reportedBy:''].filter(Boolean).join(' · '):'';
+   const label=who?[who.completedBy?t('actor.completed')+': '+who.completedBy:'',who.reportedBy&&!s?t('actor.reported')+': '+who.reportedBy:''].filter(Boolean).join(' · '):'';
    if(label){if(!tag){tag=el('span',{class:'teamOrderActor','data-team-no-translate':''});meta.append(tag);}if(tag.textContent!==label)tag.textContent=label;}else tag?.remove();
    // Main status pill shows the info-request state; Təhvil et stays locked until the customer answers.
    const pill=card.querySelector('.paymentOrderCardMeta .statusPill, .teamOrderTitle .sellerOrderBadge');
-   if(pill){if(s){if(pill.dataset.teamOrig==null)pill.dataset.teamOrig=pill.textContent;const want=statusText(s.statusLabel);if(pill.textContent!==want)pill.textContent=want;pill.classList.toggle('status-info-waiting',!s.customerUpdated);pill.classList.toggle('status-info-updated',!!s.customerUpdated);}
+   if(pill){if(s){if(pill.dataset.teamOrig==null)pill.dataset.teamOrig=pill.textContent;const want=s.reason==='password'&&s.customerUpdated?problemText('Hazırlanır','Preparing'):statusText(s.statusLabel);if(pill.textContent!==want)pill.textContent=want;pill.classList.toggle('status-info-waiting',!s.customerUpdated);pill.classList.toggle('status-info-updated',!!s.customerUpdated);}
     else if(pill.dataset.teamOrig!=null){pill.textContent=pill.dataset.teamOrig;delete pill.dataset.teamOrig;pill.classList.remove('status-info-waiting','status-info-updated');}}
    // "Təhvil et" stays a normal, active button while the customer is asked for details.
    for(const d of card.querySelectorAll('[data-order-delivery]')){if(d.disabled&&d.title===t('problem.deliveryLocked')){d.disabled=false;d.removeAttribute('title');}}
-   // Problem bildir next to "Təhvil et" (pending orders only).
-   if(actions&&card.querySelector('[data-order-delivery]')&&!actions.querySelector('[data-team-problem]')){
-    const b=el('button',{class:'btn teamProblemButton',type:'button','data-team-problem':''},t('problem.open'));b.onclick=()=>openProblem(id,card);actions.prepend(b);
+   if(actions&&card.querySelector('[data-order-delivery]')){
+    let b=actions.querySelector('[data-team-problem]');
+    if(!b){b=el('button',{class:'btn teamProblemButton',type:'button','data-team-problem':''});b.onclick=()=>void openProblem(id);actions.prepend(b);}
+    const label=s?.reason==='password'&&s.customerUpdated?problemText('⚠ Yenə problem','⚠ Report again'):t('problem.open');
+    if(b.textContent!==label)b.textContent=label;
    }
+   paintPasswordReview(card,id,s);
+  }
+  const touched=cards().filter(card=>!card.classList.contains('sellerOrderCard')&&card.querySelector('[data-order-delivery]')&&states[card.dataset.paymentOrderId]?.reason==='password'&&states[card.dataset.paymentOrderId].customerUpdated);
+  touched.sort((a,b)=>Date.parse(states[a.dataset.paymentOrderId].updatedAt)-Date.parse(states[b.dataset.paymentOrderId].updatedAt));
+  for(const [parent,list] of Map.groupBy(touched,card=>card.parentElement)){
+   const front=list.slice().reverse();
+   if(front.some((card,i)=>parent.children[i]!==card))parent.prepend(...front);
   }
  }
- function openProblem(id){
-  if(team?.role==='seller'){
-   const tx=k=>i18n.sellerOrders(k);
-   const reason=el('button',{class:'btn sellerProblemReason',type:'button','aria-pressed':'true'},tx('wrongPassword'));
-   const note=el('textarea',{name:'note',maxlength:500,rows:3});
-   const error=el('p',{role:'alert'}),cancel=el('button',{type:'button',class:'btn'},tx('cancelAction'));
-   const send=el('button',{type:'submit',class:'btn primary'},tx('reportSubmit'));
-   const form=el('form',{class:'teamProblemForm'},reason,el('label',{},tx('note'),note),error,el('div',{class:'teamDialogActions'},cancel,send));
-   const d=dialog(tx('reportTitle'),form);d.classList.add('sellerOrderSheet');cancel.onclick=()=>d.close();
-   let sending=false;
-   d.addEventListener('cancel',e=>{if(sending)e.preventDefault();});
-   d.addEventListener('click',e=>{if(e.target===d&&!sending)d.close();});
-   form.onsubmit=async e=>{e.preventDefault();if(sending)return;sending=true;send.disabled=cancel.disabled=true;error.textContent='';
-    try{const r=await api('/api/team/orders/'+id+'/problem',{method:'POST',body:{reason:'password',note:note.value}});d.close();
-     toast(r.duplicate?t('problem.duplicate'):t('problem.sent'),'ok');
-     document.dispatchEvent(new Event('mirpanel:seller-order-change'));
-    }catch(err){error.textContent=err.message;}finally{sending=false;send.disabled=cancel.disabled=false;}};
-   return;
-  }
-  const select=el('select',{name:'reason',required:true}),note=el('textarea',{name:'note',maxlength:500,rows:3}),noteLabel=el('label',{},t('problem.note'),note),error=el('p',{class:'formError',role:'alert'});
-  // no_access: stored by the server as reason 'other' + the fixed note "Hesaba giriş yoxdur".
-  const noAccess=team&&i18n&&i18n.t('reason.noAccess')!=='reason.noAccess'?i18n.t('reason.noAccess'):'Hesaba giriş yoxdur';
-  for(const k of ['password','email','active','code','no_access','other'])select.append(el('option',{value:k},k==='no_access'?noAccess:team&&i18n?i18n.t('reason.'+k):(reasons[k]?.az||k)));
-  const sync=()=>{note.required=select.value==='other';};select.onchange=sync;sync();
-  const send=el('button',{class:'btn primary',type:'submit'},t('problem.submit')),cancel=el('button',{class:'btn',type:'button'},t('common.cancel'));
-  const form=el('form',{class:'teamProblemForm'},el('p',{class:'muted'},t('problem.hint')),el('label',{},t('problem.reason'),select),noteLabel,error,el('div',{class:'teamDialogActions'},cancel,send));
-  const d=dialog(t('problem.title'),form);cancel.onclick=()=>d.close();
+ const problemText=(az,en)=>lang()==='az'?az:en;
+ async function openProblem(id){
+  const reason=el('span',{class:'sellerProblemReason','aria-label':problemText('Seçili səbəb','Selected reason')},problemText('🔑 Şifrə yanlışdır','🔑 Incorrect password'));
+  const note=el('textarea',{name:'note',maxlength:500,rows:5,required:true});
+  const error=el('p',{class:'formError',role:'alert'}),cancel=el('button',{type:'button',class:'btn'},t('common.cancel'));
+  const send=el('button',{type:'submit',class:'btn primary',disabled:true},t('problem.submit'));
+  const form=el('form',{class:'teamProblemForm'},reason,el('label',{},t('problem.note'),note),error,el('div',{class:'teamDialogActions'},cancel,send));
+  const d=dialog(t('problem.title'),form);d.classList.add('sellerOrderSheet');cancel.onclick=()=>d.close();
+  const path='/api/team/orders/'+encodeURIComponent(id)+'/problem';
   let sending=false;
-  form.onsubmit=async e=>{e.preventDefault();if(sending)return;sending=true;send.disabled=true;cancel.disabled=true;const label=send.textContent;send.textContent=t('problem.sending');error.textContent='';
-   try{const r=await api('/api/team/orders/'+id+'/problem',{method:'POST',body:{reason:select.value,note:note.value}});d.close();
-    toast(r.duplicate?t('problem.duplicate'):r.customerLinked===false?t('problem.noCustomer'):t('problem.sent'),r.customerLinked===false?'error':'ok');
-    states[id]={...(states[id]||{}),status:'waiting_customer',statusLabel:r.statusLabel,customerUpdated:false,reasonLabel:select.value==='no_access'?{az:'Hesaba giriş yoxdur',en:'No access to the account'}:reasons[r.reason]||states[id]?.reasonLabel};paintCards();loadingIds='';await refreshStates();if(team?.role==='seller')document.dispatchEvent(new Event('mirpanel:seller-order-change'));}
-   catch(err){error.textContent=err.message;toast(err.message,'error');}finally{sending=false;send.disabled=false;cancel.disabled=false;send.textContent=label;}};
+  d.addEventListener('cancel',e=>{if(sending)e.preventDefault();});
+  try{const defaults=await api(path);note.value=defaults.note;send.disabled=false;}catch(e){error.textContent=e.message;}
+  form.onsubmit=async e=>{
+   e.preventDefault();if(sending||!note.value.trim())return;
+   sending=true;send.disabled=cancel.disabled=true;error.textContent='';
+   try{
+    const r=await api(path,{method:'POST',body:{reason:'password',note:note.value.trim()}});
+    d.close();toast(r.duplicate?t('problem.duplicate'):t('problem.sent'),'ok');
+    states[id]={status:'waiting_customer',statusLabel:r.statusLabel,reason:'password',customerUpdated:false};paintCards();
+    loadingIds='';void refreshStates();
+    if(team?.role==='seller')document.dispatchEvent(new Event('mirpanel:seller-order-change'));
+   }catch(err){error.textContent=err.message;}finally{sending=false;send.disabled=cancel.disabled=false;}
+  };
  }
-
+ function paintPasswordReview(card,id,s){
+  const existing=card.querySelector('.teamPasswordReview');
+  if(s?.reason!=='password'||!s.customerUpdated){existing?.remove();return;}
+  if(existing?.dataset.request===s.id)return;
+  existing?.remove();
+  const parent=card.querySelector('.sellerOrderDetails,.paymentOrderCardDetails');
+  if(!parent)return;
+  const row=el('p',{class:'teamPasswordReview','data-request':s.id,'data-team-no-translate':''});
+  (card.querySelector('.teamInfoBadge')?.parentElement||parent).append(row);
+  void api('/api/team/orders/'+encodeURIComponent(id)+'/problem?review=1').then(({review})=>{
+   if(!row.isConnected)return;if(!review){row.remove();return;}
+   row.append(review.spotify?problemText('Spotify şifrəsi: ','Spotify password: '):problemText('Şifrə: ','Password: '),el('s',{},review.previous||'—'),' → ',el('strong',{},review.current||'—'));
+   if(!review.masked&&review.current){
+    const copy=el('button',{type:'button',class:'btn','aria-label':problemText('Şifrəni kopyala','Copy password')},'⧉');
+    copy.onclick=()=>void navigator.clipboard.writeText(review.current).then(()=>toast(problemText('Kopyalandı','Copied'))).catch(()=>toast(t('common.error'),'error'));
+    row.append(copy);
+   }
+  }).catch(()=>row.remove());
+ }
  // Owner: notice when a team member reports a problem (who, which order, which reason).
  let feedAfter=null;
  async function problemFeed(){if(team||document.visibilityState!=='visible')return;try{const items=(await api('/api/team/problem-feed?after='+(feedAfter??0))).items||[];
@@ -257,9 +294,9 @@
  // Re-check open requests so a customer's new details reach the panel without a reload.
  setInterval(()=>{if(document.visibilityState==='visible'&&cards().length){loadingIds='';refreshStates();}},30000);
  new MutationObserver(()=>{if(!queued){queued=true;setTimeout(tick,150);}}).observe(document.documentElement,{childList:true,subtree:true});
- settingsNav();
+ tick();
  if(location.hash===settingsHash)void syncSettings();
- window.MirpanelTeamV2={openSettings,refreshStates,openSellerProblem:id=>{if(team?.role==='seller')openProblem(id);}};
+ window.MirpanelTeamV2={openSettings,refreshStates,openSellerProblem:id=>{if(team?.role==='seller')void openProblem(id);}};
  if(team)document.addEventListener('mirpanel:team-language',()=>{
   const caption=document.querySelector('.teamSettingsNav .adminMenuLabel');if(caption)caption.textContent=t('settings.nav');
   paintCards();void paintBrand(true);

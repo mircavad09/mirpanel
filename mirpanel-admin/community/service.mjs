@@ -79,7 +79,7 @@ export function createOwnerCommunity(env=process.env,options={}){
   if(publicEnabled){await ensureCompletedCheckpoint(pool);await ensureSchema(pool,'manual-cost-evidence-v1',fs.readFileSync(path.join(dir,'manual-cost-evidence.sql'),'utf8'));}
   const send=publicEnabled&&(options.sendAuthEmail||createAuthMailer(env)),welcome=publicEnabled&&createWelcomeDelivery(pool,send);
   const orderSend=options.sendAuthEmail||(env.ORDER_MAIL_PROVIDER==='resend'?scheduleResendMail(pool,createOrderMailTransport(env,send)):createOrderMailTransport(env,send));
-  const orderMailer=publicEnabled&&createCustomerOrderMailer(pool,orderSend,origin,{loadCatalog:options.loadCatalog,adminOrigin:options.adminOrigin,topupPreview:options.topupPreview,subscriptionReminders:true,historicalReview:env.ORDER_MAIL_HISTORICAL_REVIEW==='true',requireDeliveryNotice:env.ORDER_MAIL_PROVIDER==='resend'});
+  const orderMailer=publicEnabled&&createCustomerOrderMailer(pool,orderSend,origin,{passwordSecurity:createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}),loadCatalog:options.loadCatalog,adminOrigin:options.adminOrigin,topupPreview:options.topupPreview,subscriptionReminders:true,historicalReview:env.ORDER_MAIL_HISTORICAL_REVIEW==='true',requireDeliveryNotice:env.ORDER_MAIL_PROVIDER==='resend'});
   // Hourly Netflix room reminders (5 days, 3 days, 1 day after), Baku calendar.
   if(publicEnabled)startNetflixReminders(pool,orderSend);
   const readyQueue=publicEnabled&&createReadyStockQueue(pool,()=>createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}),{onDelivered:()=>orderMailer?.wake()});

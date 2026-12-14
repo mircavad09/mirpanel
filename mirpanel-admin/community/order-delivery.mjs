@@ -1,3 +1,4 @@
+import {passwordCorrectionMail} from './password-correction.mjs';
 import {createHmac} from 'node:crypto';
 import {bindRoomExpiry} from './netflix-room-expiry.mjs';
 import {renewalPresentation,renewalPresentations,finalizeExistingRenewal} from './renewal-contract.mjs';
@@ -438,7 +439,7 @@ async function legacyMailOrder(pool,id,loadCatalog){
  const o=legacyCustomerOrder(row,catalog?.products?.find(p=>p.id==='netflix'));
  return {...o,product_id:'netflix',quantity:1,currency:'AZN',status:'completed',payment_confirmed:true,delivery_id:row.id,line_index:0,delivered_quantity:1};
 }
-export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCatalog,adminOrigin=origin,topupPreview,requireDeliveryNotice=false,subscriptionReminders=false,historicalReview=false,now=()=>new Date()}={}){
+export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCatalog,adminOrigin=origin,topupPreview,passwordSecurity,requireDeliveryNotice=false,subscriptionReminders=false,historicalReview=false,now=()=>new Date()}={}){
  let timer,running,nextReminderScan=0,recoveredRateLimits=false,lastRunAt=null,lastSuccessAt=null,lastErrorAt=null;
  const report=(id,state,reason)=>console.warn('CUSTOMER_ORDER_MAIL',id,state,reason);
  async function drain(){
@@ -496,6 +497,7 @@ export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCat
     from mirpanel_community.wallet_topups t join mirpanel_community."user" u on u.id=t.user_id where t.id=$1`,[job.topup_id])).rows[0]:(await pool.query(`select o.*,l.user_id as owner_user_id,d.id as delivery_id,d.line_index,d.quantity as delivered_quantity,coalesce(ct.name,u.name) as name,u.name as account_name,u.email,u."emailVerified",ct.email as contact_email,ct.phone
    from public.payment_orders o join ${O} l on l.order_id=o.id join mirpanel_community."user" u on u.id=l.user_id left join mirpanel_community.customer_order_contacts ct on ct.order_id=o.id left join ${D} d on d.id=$2
    where o.id=$1`,[job.order_id,job.delivery_id])).rows[0];
+   const correction=job.event_key.startsWith('password-correction:');
    const receipt=job.event_key.startsWith('receipt:');
    const cancellation=job.event_key.startsWith('cancellation:');
    const passwordNotice=job.event_key.startsWith('netflix-password:');
@@ -503,10 +505,10 @@ export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCat
    const netflixRenewalNotice=!!job.delivery_id&&renewalItem?.productId==='netflix'&&
     renewalItem.renewalKind==='existing'&&!!renewalItem.renewalRoomId;
    if(reminder&&!active)reason='SUBSCRIPTION_REMINDER_STALE';
-   if(adminTopup||active||o?.emailVerified&&(cancellation?!!o.fulfillment_cancellation?.reason:job.topup_id||receipt||customerOrderConfirmed(o)&&paid(o))){
+   if(adminTopup||active||correction&&o?.emailVerified||o?.emailVerified&&(cancellation?!!o.fulfillment_cancellation?.reason:job.topup_id||receipt||customerOrderConfirmed(o)&&paid(o))){
     try{
-     const records=reminder||job.topup_id||job.legacy_id||receipt||cancellation||job.delivery_id?[]:await deliveryRecords(pool,[job.order_id]);
-     const catalog=!reminder&&!job.topup_id&&!receipt&&!cancellation&&loadCatalog&&deliveryLines(o).some(x=>!x.image)?await Promise.resolve().then(loadCatalog).catch(()=>null):null;
+     const records=correction||reminder||job.topup_id||job.legacy_id||receipt||cancellation||job.delivery_id?[]:await deliveryRecords(pool,[job.order_id]);
+     const catalog=!correction&&!reminder&&!job.topup_id&&!receipt&&!cancellation&&loadCatalog&&deliveryLines(o).some(x=>!x.image)?await Promise.resolve().then(loadCatalog).catch(()=>null):null;
      let adminMessage;
      if(adminTopup){
       const {rows:[topup]}=await pool.query('select receipt,receipt_deleted_at from mirpanel_community.wallet_topups where id=$1',[job.topup_id]);
@@ -522,7 +524,14 @@ export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCat
      }
      const replacementNotice=job.event_key.startsWith('replacement:');
      const replacementMessage=replacementNotice?{user:{email:o.email},subject:'Hesabınız əvəzləndi — Sifariş № '+o.order_code,textBody:'Hesabınız əvəzləndi. Yeni hesab və əvəzləmə tarixi Sifarişlərim bölməsində göstərilir. Mövcud xidmət müddəti və zəmanət dəyişməyib. '+origin+'/profil?tab=sifarislerim&order='+encodeURIComponent(o.order_code)}:null;
-     const message=replacementMessage??adminMessage??(active?subscriptionReminderMail(job,active,origin):job.topup_id?topupMail(job,o,origin):cancellation?await cancellationMail(job,o,origin,pool):receipt?receiptReviewMail(o,origin):passwordNotice||netflixRenewalNotice?roomPasswordMail(job,o,origin):orderMail(o,origin,{records,catalog}));
+     let correctionMessage;
+     if(correction){
+      const lookup=await pool.query(`select note from mirpanel_community.order_info_requests where id=$1 and order_id=$2 and user_id=$3 and reason='password'`,[job.event_key.slice('password-correction:'.length),job.order_id,o.owner_user_id])
+       .catch(()=>{throw Object.assign(Error('Password correction lookup failed'),{deliveryDisposition:'retry',providerNotCalled:true});});
+      if(!lookup.rowCount)throw Object.assign(Error('Password correction unavailable'),{deliveryDisposition:'failed'});
+      correctionMessage=passwordCorrectionMail(o,origin,{note:lookup.rows[0].note,security:passwordSecurity});
+     }
+     const message=correctionMessage??replacementMessage??adminMessage??(active?subscriptionReminderMail(job,active,origin):job.topup_id?topupMail(job,o,origin):cancellation?await cancellationMail(job,o,origin,pool):receipt?receiptReviewMail(o,origin):passwordNotice||netflixRenewalNotice?roomPasswordMail(job,o,origin):orderMail(o,origin,{records,catalog}));
      const result=await send('order',{...message,idempotencyKey:job.event_key});
      if(typeof result?.id!=='string'||!result.id)throw Error('Missing provider receipt');
      state='accepted';reason=requireDeliveryNotice&&!reminder&&!job.legacy_id&&(job.topup_id||!receipt&&!cancellation&&!passwordNotice&&!job.delivery_id)?'RESEND_AWAITING_DELIVERY':null;provider=result.id;
@@ -536,7 +545,8 @@ export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCat
     }
    }else if(o?.emailVerified){reason='PAYMENT_NOT_CONFIRMED';}
    await pool.query(`update ${M} set state=$2,reason=$3,provider_id=$4,next_at=now()+$5*interval '1 millisecond',updated_at=now(),attempts=attempts-case when $6 then 1 else 0 end,accepted_at=case when $2='accepted' then coalesce(accepted_at,now()) else accepted_at end where event_key=$1 and state='sending'`,[job.event_key,state,reason,provider,delay,notSent]);
-   if(['uncertain','failed'].includes(state)&&reason!=='SUBSCRIPTION_REMINDER_STALE')report(job.event_key,state,reason);
+   if(correction)console.info('CUSTOMER_ORDER_MAIL',job.event_key,state);
+   else if(['uncertain','failed'].includes(state)&&reason!=='SUBSCRIPTION_REMINDER_STALE')report(job.event_key,state,reason);
   }
  }
  const wake=()=>running??=(Promise.resolve().then(()=>{lastRunAt=new Date().toISOString();return drain();}).then(()=>{lastSuccessAt=new Date().toISOString();}).catch(()=>{lastErrorAt=new Date().toISOString();console.warn('CUSTOMER_ORDER_MAIL_DATABASE_ERROR');}).finally(()=>{running=null;}));

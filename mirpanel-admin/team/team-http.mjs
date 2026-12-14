@@ -10,7 +10,7 @@ const SHELL_ASSETS=new Set(['/package-sort.js','/unified-delivery-admin.js','/or
 const TTL_S=12*3600;
 const b64=v=>Buffer.from(v).toString('base64url');
 
-export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,registry=null,registryRenew=null,registryHistory=null,settings=null,supportNotice=async()=>null,problemMail=async()=>false,secret,secure,json,readRawBody,sameOrigin,safeEqual,getOrder,isOwnerSession,ownerMutation,rate=async()=>{},log=console.warn,now=Date.now}){
+export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,registry=null,registryRenew=null,registryHistory=null,settings=null,supportNotice=async()=>null,wakeProblemMail=async()=>null,problemMail=async()=>false,secret,secure,json,readRawBody,sameOrigin,safeEqual,getOrder,isOwnerSession,ownerMutation,rate=async()=>{},log=console.warn,now=Date.now}){
  if(!secret||secret.length<16)throw Error('TEAM_SECRET_MISSING');
  const sign=v=>crypto.createHmac('sha256',secret).update('team-session:'+v).digest('base64url');
  const csrfOf=token=>crypto.createHmac('sha256',secret).update('team-csrf:'+token).digest('hex');
@@ -247,6 +247,12 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,regis
      }
      if(pathname==='/api/team/problem-feed'&&req.method==='GET'){if(!owner)return json(res,403,{error:'Bu bölmə yalnız sahibə açıqdır.'}),true;return json(res,200,{items:await v2.problemFeed(new URL(req.url,'http://x').searchParams.get('after')||0)}),true;}
      const problem=pathname.match(/^\/api\/team\/orders\/([^/]+)\/problem$/)?.[1];
+     const review=pathname.match(/^\/api\/team\/orders\/([^/]+)\/problem$/)?.[1];
+     if(review&&req.method==='GET'){
+      const order=await visible(review);if(!order)return json(res,404,{error:'Sifariş tapılmadı.'}),true;
+      const q=new URL(req.url,'http://x').searchParams;
+      return json(res,200,q.get('review')==='1'?{review:await v2.passwordReview(order.id)}:await v2.passwordDefaults(order)),true;
+     }
      if(problem&&req.method==='POST'){
       const order=await visible(problem);if(!order)return json(res,team?.role==='seller'?403:404,{error:team?.role==='seller'?'Bu sifariş sizə təyin edilmiş məhsula aid deyil.':'Sifariş tapılmadı.',code:'TEAM_FORBIDDEN'}),true;
       if(['completed','cancelled','canceled','rejected','refunded','expired'].includes(String(order.status)))return json(res,409,{error:'Bu sifariş artıq bağlanıb.'}),true;
@@ -254,7 +260,8 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,regis
       // Customer notice: live support message with the steps and a link to the order. The bell reads the request row.
       let noticed=false;
       if(out.duplicate)return json(res,200,{ok:true,duplicate:true,status:out.status,statusLabel:out.statusLabel,reason:out.reason,customerNotified:true}),true;
-      if(out.userId){try{noticed=!!await supportNotice(out.userId,out.notice+'\n\nSifarişlərimə keç → https://mirpanel.com'+out.link);}catch{log('TEAM_NOTICE_FAILED');}
+      if(out.queuedMail){void Promise.resolve().then(wakeProblemMail).catch(()=>{});noticed=true;}
+      else if(out.userId){try{noticed=!!await supportNotice(out.userId,out.notice+'\n\nSifarişlərimə keç → https://mirpanel.com'+out.link);}catch{log('TEAM_NOTICE_FAILED');}
        // E-mail (Resend) with order number, product, reason and the order link. Failure never blocks the report.
        try{await problemMail(out.userId,{orderId:out.orderId,orderCode:order.order_code||order.orderCode||'',product:order.product_title||order.productTitle||'',reason:out.reasonLabel||PROBLEM_REASONS[out.reason]?.az||'',notice:out.notice,link:'https://mirpanel.com'+out.link,requestId:out.id});}catch{log('TEAM_PROBLEM_MAIL_FAILED');}}
       else log('TEAM_NOTICE_NO_CUSTOMER');

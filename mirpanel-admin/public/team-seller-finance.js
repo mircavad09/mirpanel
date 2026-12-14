@@ -218,6 +218,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
   header.append(toggle,number);box.append(header,content);
   const who=[o.customer?.name,o.customer?.id&&'#'+o.customer.id].filter(Boolean).join(' · ');
   const meta=el('dl',null,'sellerOrderFields');addField(meta,tx('customer','Müştəri'),who);addField(meta,tx('time','Vaxt'),date(o.createdAt));content.append(meta);
+  if(o.passwordUpdatedAt&&o.state==='pending')content.append(el('p',tx('passwordUpdated','🔄 Müştəri şifrəni yenilədi'),'teamInfoBadge isUpdated'));
   o.lines.forEach((line,i)=>{
    const section=el('section',null,'sellerOrderLine'),fields=el('dl',null,'sellerOrderFields');
    if(o.lines.length>1)section.append(display(el('strong',line.title)));
@@ -226,7 +227,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
    if(o.state!=='cancelled')section.append(metrics(line.money,currencies,[tx('sales','Satış'),tx('cost','Maya'),tx('profit','Qazanc')]));
    if(o.canDeliver===true&&line.remaining>0){
     const actions=el('div',null,'paymentOrderActions');
-    const problem=b(tx('problem','⚠ Problem'),()=>window.MirpanelTeamV2?.openSellerProblem(o.id));problem.dataset.teamProblem='';
+    const problem=b(o.passwordUpdatedAt?tx('problemAgain','⚠ Yenə problem'):tx('problem','⚠ Problem'),()=>window.MirpanelTeamV2?.openSellerProblem(o.id));problem.dataset.teamProblem='';
     const deliver=b(tx('deliver','✓ Təhvil et'),()=>openDelivery(o,line,i,who));deliver.classList.add('primary');deliver.dataset.sellerDeliver='';deliver.disabled=o.state==='info'||!line.delivery;
     actions.append(problem,deliver);section.append(actions);
    }
