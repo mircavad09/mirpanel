@@ -3,6 +3,7 @@
 import crypto from 'node:crypto';
 import {teamRule,teamViewsFor,NETFLIX_REGISTRY_PATH,teamBodyRule,orderAllowed,filterOrders,filterStock,filterStaffStock,filterTopupFinance,pickOrder,pickDelivery,maskContacts,sellerOrder,sellerStrip,CLIENT_ROUTES,AUDIT_LABELS} from './team-access.mjs';
 import {PROBLEM_REASONS,INFO_STATUS,AVATAR_MAX} from './team-v2.mjs';
+import {closedSellerOrder,maskedSellerAccount} from './seller-order-account.mjs';
 export const TEAM_COOKIE='mirpanel_team';
 const SHELL_ASSETS=new Set(['/package-sort.js','/unified-delivery-admin.js','/order-cost-editor.js','/admin-private-support.js','/admin-community-panel.js','/admin-community-panel.css','/admin-chat-view.js','/admin-wallet-users.js','/admin-wallet-users.css','/admin-staff-support.js','/admin-user-orders.js','/admin-user-controls.js','/admin-shop.js','/admin-topup-finance.css','/admin-users.js','/admin-users.css','/mail-monitor-admin.js']);
 const TTL_S=12*3600;
@@ -189,7 +190,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,regis
      if(pathname==='/api/team/info-requests'&&req.method==='GET'){
       const ids=[...new Set(String(new URL(req.url,'http://x').searchParams.get('ids')||'').split(',').filter(Boolean))].slice(0,60);
       const allowed=[];for(const id of ids)if(await visible(id))allowed.push(id);
-      return json(res,200,{requests:await v2.states(allowed,{reveal:true}),reasons:Object.fromEntries(Object.entries(PROBLEM_REASONS).map(([k,v])=>[k,{az:v.az,en:v.en}])),statuses:INFO_STATUS}),true;
+      return json(res,200,{requests:await v2.states(allowed,{reveal:team?.role!=='seller'}),reasons:Object.fromEntries(Object.entries(PROBLEM_REASONS).map(([k,v])=>[k,{az:v.az,en:v.en}])),statuses:INFO_STATUS}),true;
      }
      if(pathname==='/api/team/order-actors'&&req.method==='GET'){
       const ids=[...new Set(String(new URL(req.url,'http://x').searchParams.get('ids')||'').split(',').filter(Boolean))].slice(0,60);
@@ -261,9 +262,10 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,regis
    if(req.method!=='GET'&&!mutationOk(req,s)){json(res,403,{error:'Təhlükəsizlik tokeni yanlışdır. Səhifəni yeniləyin.'});return {handled:true};}
    let input=null;
    if(req.method==='POST'){input=await body(req);const br=teamBodyRule(rule,input,s.products);if(!br.allow){json(res,br.status,{error:br.reason,code:'TEAM_FORBIDDEN'});return {handled:true};}}
+   let scopedOrder;
    if(rule.order){
-    let order;try{order=await getOrder(rule.order);}catch{json(res,404,{error:'Sifariş tapılmadı.'});return {handled:true};}
-    if(!orderAllowed(order,s.products)){json(res,403,{error:'Bu sifariş sizə təyin edilmiş məhsula aid deyil.',code:'TEAM_FORBIDDEN'});return {handled:true};}
+    try{scopedOrder=await getOrder(rule.order);}catch{json(res,404,{error:'Sifariş tapılmadı.'});return {handled:true};}
+    if(!orderAllowed(scopedOrder,s.products)){json(res,403,{error:'Bu sifariş sizə təyin edilmiş məhsula aid deyil.',code:'TEAM_FORBIDDEN'});return {handled:true};}
    }
    if(finance&&s.role==='seller'&&req.method==='POST'&&(rule.kind==='stock.write'||rule.kind==='orders.delivery'&&pathname.endsWith('/delivery'))){
     res.setHeader('Cache-Control','private, no-store');
@@ -274,9 +276,17 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,regis
     }catch(e){json(res,e.status||503,{error:e.status?e.message:'Əməliyyat hazırda alınmadı.'});}
     return {handled:true};
    }
-   if(rule.filter==='orders')rewrite(res,d=>filterOrders(d,s.role==='seller'?s.products:null));
-   else if(rule.filter==='orderOne')rewrite(res,d=>{const o=pickOrder(d?.order||d)||{};if(s.role==='seller'){const so=sellerOrder(o);return maskContacts(d?.order?{order:so}:so);}return d?.order?{order:o}:o;});
-   else if(rule.filter==='delivery')rewrite(res,d=>s.role==='seller'?maskContacts(pickDelivery(d)||{}):(pickDelivery(d)||{}));
+   if(rule.filter==='orders')rewrite(res,d=>{
+    const list=filterOrders(d,s.role==='seller'?s.products:null);
+    if(s.role==='seller')for(const o of list.orders)delete o.fieldLines;
+    return list;
+   });
+   else if(rule.filter==='orderOne')rewrite(res,d=>{const o=pickOrder(d?.order||d)||{};if(s.role==='seller'){delete o.fieldLines;const so=sellerOrder(o);return maskContacts(d?.order?{order:so}:so);}return d?.order?{order:o}:o;});
+   else if(rule.filter==='delivery')rewrite(res,d=>{
+    const out=pickDelivery(d)||{};
+    if(s.role!=='seller')return out;
+    return maskContacts({...out,lines:(out.lines||[]).map(l=>({...l,...(l.customerAccount&&(closedSellerOrder(scopedOrder)||closedSellerOrder(out)||out.status!=='preparing'||!l.remaining)?{customerAccount:maskedSellerAccount()}:{})}))});
+   });
    else if(rule.filter==='stock')rewrite(res,d=>filterStock(d,s.products));
    else if(rule.filter==='staffStock')rewrite(res,d=>filterStaffStock(d));
    else if(rule.filter==='mask')rewrite(res,d=>s.role==='seller'?sellerStrip(maskContacts(d)):maskContacts(d));

@@ -292,6 +292,18 @@
   ['awaiting','⏳ Təhvil gözlənilir','⏳ Awaiting delivery'],['delivered','✓ Təhvil verildi','✓ Delivered'],['info','Məlumat gözlənilir','Waiting for customer'],['cancelledBadge','Ləğv edildi','Cancelled'],
   ['sales','Satış','Sales'],['cost','Maya','Cost'],['profit','Mənfəət','Profit'],['by','Təhvil etdi:','by'],['order','sifariş','order'],['orders','sifariş','orders']
  ])D['team.settings.'+k]=[az,en];
+ for(const [k,az,en] of [
+  ['pending','Gözləyir','Pending'],['today','Bu gün','Today'],['all','Hamısı','All'],['cancelled','Ləğv','Cancelled'],
+  ['waitingCustomer','Müştəri gözlənilir','Waiting for customer'],['search','Sifariş № və ya müştəri adı','Order number or customer name'],
+  ['allProducts','Bütün məhsullar','All products'],['orderCount','Sifariş sayı','Orders'],['sales','Satış','Sales'],['cost','Maya','Cost'],['profit','Qazanc','Profit'],
+  ['customer','Müştəri','Customer'],['time','Vaxt','Time'],['quantity','Miqdar','Quantity'],['remaining','{n} ədəd qalıb','{n} remaining'],['password','Şifrə','Password'],
+  ['copy','Kopyala','Copy'],['copied','Kopyalandı.','Copied.'],['copyFailed','Kopyalama alınmadı.','Could not copy.'],
+  ['problem','⚠ Problem','⚠ Problem'],['deliver','✓ Təhvil et','✓ Deliver'],['deliverTitle','Təhvil et · № {n}','Deliver · № {n}'],
+  ['close','Bağla','Close'],['confirm','✓ Təhvili təsdiqlə','✓ Confirm delivery'],['product','Məhsul','Product'],
+  ['stockDelivery','Hazır stokdan otaq ayrılacaq.','A room will be assigned from ready stock.'],['loading','Yüklənir…','Loading…'],
+  ['wrongPassword','🔑 Şifrə yanlışdır','🔑 Incorrect password'],['reportTitle','Problem bildir','Report a problem'],
+  ['note','Qeyd (istəyə görə)','Note (optional)'],['cancelAction','Ləğv','Cancel'],['reportSubmit','Bildir','Report']
+ ])D['seller.orders.'+k]=[az,en];
  const LANG_KEY='mirpanel.team.lang';
  const codes=['az','en'],languageIndex={en:0,ur:1,hi:2};
  const dict={az:{},en:{},ur:{},hi:{}};for(const [k,[az,en]] of Object.entries(D)){dict.az[k]=az;dict.en[k]=dict.ur[k]=dict.hi[k]=en;}
@@ -427,6 +439,7 @@
    return new Intl.DateTimeFormat(lang==='en'?'en-GB':lang,{timeZone:'Asia/Baku',...options}).format(date);
   },
   settings(key){return this.t('team.settings.'+key);},
+  sellerOrders(key){return this.t('seller.orders.'+key);},
   money(value,currency='USD'){
    if(value==null)return '—';
    const lang=this.lang(),locale=lang==='en'?'en-US':lang;

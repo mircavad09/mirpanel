@@ -84,6 +84,7 @@
  }
  function paintCards(){
   for(const card of cards()){
+   if(team?.role==='seller'&&card.classList.contains('sellerOrderCard'))continue; // Seller cards use server state from their own list.
    const id=card.dataset.paymentOrderId,s=states[id],actions=card.querySelector('.paymentOrderActions');
    let badge=card.querySelector('.teamInfoBadge');
    if(s){const text=statusText(s.statusLabel);const label=s.customerUpdated?text+' · '+t('status.updatedBadge'):[text,statusText(s.reasonLabel)].filter(Boolean).join(' · ');
@@ -109,6 +110,24 @@
   }
  }
  function openProblem(id){
+  if(team?.role==='seller'){
+   const tx=k=>i18n.sellerOrders(k);
+   const reason=el('button',{class:'btn sellerProblemReason',type:'button','aria-pressed':'true'},tx('wrongPassword'));
+   const note=el('textarea',{name:'note',maxlength:500,rows:3});
+   const error=el('p',{role:'alert'}),cancel=el('button',{type:'button',class:'btn'},tx('cancelAction'));
+   const send=el('button',{type:'submit',class:'btn primary'},tx('reportSubmit'));
+   const form=el('form',{class:'teamProblemForm'},reason,el('label',{},tx('note'),note),error,el('div',{class:'teamDialogActions'},cancel,send));
+   const d=dialog(tx('reportTitle'),form);d.classList.add('sellerOrderSheet');cancel.onclick=()=>d.close();
+   let sending=false;
+   d.addEventListener('cancel',e=>{if(sending)e.preventDefault();});
+   d.addEventListener('click',e=>{if(e.target===d&&!sending)d.close();});
+   form.onsubmit=async e=>{e.preventDefault();if(sending)return;sending=true;send.disabled=cancel.disabled=true;error.textContent='';
+    try{const r=await api('/api/team/orders/'+id+'/problem',{method:'POST',body:{reason:'password',note:note.value}});d.close();
+     toast(r.duplicate?t('problem.duplicate'):t('problem.sent'),'ok');
+     document.dispatchEvent(new Event('mirpanel:seller-order-change'));
+    }catch(err){error.textContent=err.message;}finally{sending=false;send.disabled=cancel.disabled=false;}};
+   return;
+  }
   const select=el('select',{name:'reason',required:true}),note=el('textarea',{name:'note',maxlength:500,rows:3}),noteLabel=el('label',{},t('problem.note'),note),error=el('p',{class:'formError',role:'alert'});
   // no_access: stored by the server as reason 'other' + the fixed note "Hesaba giriş yoxdur".
   const noAccess=team&&i18n&&i18n.t('reason.noAccess')!=='reason.noAccess'?i18n.t('reason.noAccess'):'Hesaba giriş yoxdur';
@@ -180,7 +199,7 @@
  // Re-check open requests so a customer's new details reach the panel without a reload.
  setInterval(()=>{if(document.visibilityState==='visible'&&cards().length){loadingIds='';refreshStates();}},30000);
  new MutationObserver(()=>{if(!queued){queued=true;setTimeout(tick,150);}}).observe(document.documentElement,{childList:true,subtree:true});
- window.MirpanelTeamV2={openSettings,refreshStates};
+ window.MirpanelTeamV2={openSettings,refreshStates,openSellerProblem:id=>{if(team?.role==='seller')openProblem(id);}};
  if(team)document.addEventListener('mirpanel:team-language',()=>{
   const caption=document.querySelector('.teamSettingsNav .adminMenuLabel');if(caption)caption.textContent=t('settings.nav');
   paintCards();void paintBrand(true);
