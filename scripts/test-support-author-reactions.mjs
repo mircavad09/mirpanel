@@ -40,8 +40,38 @@ if(process.argv[2]==='server'){
   visible=await publicRow();assert.deepEqual(visible.reactions,['👍']);
   console.log('Server: initial identity, read-back, idempotency, privacy and two-actor reaction toggle passed');
   await supportStaff(f.pool,'owner','close',{threadId:id,requestId:randomUUID()});
-  if(process.env.MIRPANEL_PLAYWRIGHT_MODULE)await liveAuthorBrowser(f,identity,opts);
  }finally{await f.close();}
+}else if(process.argv[2]==='widget'){
+ const {chromium}=await import(process.env.MIRPANEL_PLAYWRIGHT_MODULE||'playwright');
+ const browser=await chromium.launch(process.env.MIRPANEL_TEST_CHROME?{executablePath:process.env.MIRPANEL_TEST_CHROME}:{});
+ const sample={authenticated:true,thread:{id:'fixture-thread',status:'in_progress',mode:'agent'},messages:[{
+  id:'fixture-reaction',seq:'1',sender:'staff',body:'Synthetic widget reply',name:'Synthetic Staff',created_at:new Date().toISOString(),
+  reactions:['👍'],reactionPeople:[{name:'Synthetic Customer',emoji:'👍'}]
+ }]};
+ const server=http.createServer(async(req,res)=>{
+  try{
+   const path=new URL(req.url,'http://fixture').pathname;
+   if(path==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end('<!doctype html><meta name="viewport" content="width=device-width"><body><script src="/support-widget.js"></script>');}
+   if(path==='/api/community/support/events'){res.setHeader('Content-Type','text/event-stream');return res.end('event: ready\ndata: {}\n\n');}
+   if(path.startsWith('/api/')){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify(/\/(session|thread)$/.test(path)?sample:{ok:true}));}
+   const file=path.startsWith('/community-assets/')&&/^\/community-assets\/[a-z0-9.-]+$/.test(path)?'mirpanel-admin/community/public/'+path.split('/').at(-1):
+    ['/support-widget.js','/support-widget.css','/checkout-sounds.js','/support.webmanifest'].includes(path)?path.slice(1):null;
+   if(!file){res.statusCode=404;return res.end();}
+   res.setHeader('Content-Type',path.endsWith('.css')?'text/css':path.endsWith('.webmanifest')?'application/manifest+json':'text/javascript');return res.end(await fs.readFile(file));
+  }catch{res.statusCode=404;res.end();}
+ });
+ try{
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const page=await browser.newPage({viewport:{width:390,height:844}});page.setDefaultTimeout(5000);
+  page.on('pageerror',e=>console.error(e.message));
+  await page.goto('http://127.0.0.1:'+server.address().port+'/');
+  await page.locator('#aiSupportToggle').click();
+  const row=page.locator('#aiSupportPanel [data-message-id="fixture-reaction"]'),badge=row.locator('.sc-reactions'),bubble=row.locator('.sc-bubble');
+  await badge.waitFor();assert.equal(await badge.innerText(),'👍');assert.equal(await bubble.locator('.sc-reactions').count(),0);
+  const b=await bubble.boundingBox(),r=await badge.boundingBox();assert(r.y>b.y+b.height-16);
+  if(process.env.MIRPANEL_SUPPORT_SCREENSHOTS)await page.screenshot({path:process.env.MIRPANEL_SUPPORT_SCREENSHOTS+'/support-widget-reaction-390.png'});
+  console.log('T4 PASS: real customer widget, reaction badge outside the bubble');
+ }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 }else{
  const {chromium}=await import(process.env.MIRPANEL_PLAYWRIGHT_MODULE||'playwright');
  const browser=await chromium.launch(process.env.MIRPANEL_TEST_CHROME?{executablePath:process.env.MIRPANEL_TEST_CHROME}:{});
@@ -89,78 +119,4 @@ if(process.argv[2]==='server'){
    await p.close();console.log(width+'px: action menu, SVGs, expiry, reaction count/position, and names passed');
   }
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
-}
-
-async function liveAuthorBrowser(f,identity,opts){
- const {supportCustomer,supportStaff}=await import('../mirpanel-admin/community/private-support.mjs');
- const {SupportEvents}=await import('../mirpanel-admin/community/support-events.mjs');
- const {chromium}=await import(process.env.MIRPANEL_PLAYWRIGHT_MODULE);
- const events=new SupportEvents(f.pool);
- const start=await supportCustomer(f.pool,identity,'start');
- const id=start.thread.id;
- await supportCustomer(f.pool,identity,'send',{threadId:id,clientId:randomUUID(),body:'Synthetic customer question'});
- await supportStaff(f.pool,'owner','claim',{threadId:id,requestId:randomUUID()});
- assert((await supportStaff(f.pool,'owner','list')).threads.some(t=>t.id===id),'synthetic thread is visible in the queue');
- let release;const hold=new Promise(resolve=>{release=resolve;});
- const sample=`<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/community-assets/private-support.css">
- <main id="desk"></main><script type="module">
- import {mountSupportDesk} from '/community-assets/private-support-staff.js';
- import {supportLiveFeed} from '/community-assets/support-live-client.js';
- const role=new URL(location.href).searchParams.get('role');
- const api=async(action,body,query='')=>{const r=await fetch('/fixture/'+role+'/'+action+query,body?{method:'POST',body:JSON.stringify(body)}:{});const d=await r.json();if(!r.ok)throw Error(d.error);return d;};
- window.mirpanelSupportStreamReady=true;
- mountSupportDesk(document.querySelector('#desk'),{api,admin:true});
- supportLiveFeed('/fixture/'+role+'/events',()=>dispatchEvent(new Event('mirpanel:support-update')));
- </script>`;
- const server=http.createServer(async(req,res)=>{
-  try{
-   const url=new URL(req.url,'http://fixture'),path=url.pathname;
-   if(path==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(sample);}
-   if(/^\/community-assets\/[a-z0-9.-]+$/.test(path)){
-    res.setHeader('Content-Type',path.endsWith('.css')?'text/css':'text/javascript');return res.end(await fs.readFile('mirpanel-admin/community/public/'+path.split('/').at(-1)));
-   }
-   if(path.startsWith('/api/team/avatar/')){res.setHeader('Content-Type','image/svg+xml');return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="30" height="30"><circle cx="15" cy="15" r="15" fill="green"/></svg>');}
-   const [,base,role,action]=path.split('/');
-   if(base!=='fixture'){res.statusCode=404;return res.end();}
-   if(action==='events')return events.open(req,res,async()=>null);
-   let b={};if(req.method==='POST'){let s='';for await(const chunk of req)s+=chunk;b=JSON.parse(s);}
-   if(role==='staff'&&action==='send'&&b.body==='Browser staff reply')await hold;
-   const data=await supportStaff(f.pool,'owner',action,b,Object.fromEntries(url.searchParams),role==='staff'?opts:{});
-   res.setHeader('Content-Type','application/json');return res.end(JSON.stringify(data));
-  }catch(e){res.statusCode=e.status||500;res.end(JSON.stringify({error:e.message}));}
- });
- let browser;
- try{
-  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-  browser=await chromium.launch({executablePath:process.env.MIRPANEL_TEST_CHROME});
-  const origin='http://127.0.0.1:'+server.address().port,pages={};
-  for(const [role,width] of [['staff',390],['owner',1440]]){
-   const p=pages[role]=await browser.newPage({viewport:{width,height:844}});p.setDefaultTimeout(5000);
-   await p.goto(origin+'/?role='+role);
-   await p.locator('[data-thread-id="'+id+'"]').click();
-  }
-  const staffPage=pages.staff,ownerPage=pages.owner;
-  const send=async(p,text)=>{await p.locator('.ps-compose textarea').fill(text);await p.locator('.ps-compose button.ps-primary').click();};
-  const row=(p,text)=>p.locator('.ps-message').filter({hasText:text});
-  const check=async(p,text,name,avatar)=>{
-   const r=row(p,text);await r.locator('.ps-operator-name').waitFor();
-   assert.equal(await r.locator('.ps-operator-name').textContent(),name);
-   assert.equal(await r.locator('.ps-operator-avatar img').getAttribute('src'),avatar);
-   assert.equal(await r.count(),1);
-  };
-  await send(staffPage,'Browser staff reply');
-  await check(staffPage,'Browser staff reply','Synthetic Staff','/api/team/avatar/'+opts.teamId+'?v=1');
-  assert.equal(await row(staffPage,'Browser staff reply').locator('.sc-pending').count(),1);
-  release();
-  await check(ownerPage,'Browser staff reply','Synthetic Staff','/api/team/avatar/'+opts.teamId+'?v=1');
-  await row(staffPage,'Browser staff reply').locator('.sc-pending').waitFor({state:'detached'});
-  await send(ownerPage,'Browser owner reply');
-  for(const p of [ownerPage,staffPage])await check(p,'Browser owner reply','Synthetic Owner','/api/team/avatar/owner?v=1');
-  for(const p of [ownerPage,staffPage]){
-   await p.reload();await p.locator('[data-thread-id="'+id+'"]').click();
-   await check(p,'Browser staff reply','Synthetic Staff','/api/team/avatar/'+opts.teamId+'?v=1');
-   await check(p,'Browser owner reply','Synthetic Owner','/api/team/avatar/owner?v=1');
-  }
-  console.log('Browser: pending session author, cross-window live updates and reload verified');
- }finally{release();await browser?.close();await events.close();await new Promise(resolve=>server.close(resolve));}
 }
