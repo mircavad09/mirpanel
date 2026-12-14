@@ -624,7 +624,7 @@ function netflixScreen(animation,create){
    if(data.orderId!==order.dataset.orderId||!accountId||data.accountId!==accountId)return void gate();
    for(const line of data.lines||[]){
     if(!Number.isInteger(line.index)||line.index<0)continue;
-    const box=boxes[line.index];if(!box||!line.fields?.length)continue;
+    const box=boxes[line.index];if(!box||box.hasAttribute('data-spotify-correction')||!line.fields?.length)continue;
     const heading=document.createElement('h3');heading.textContent='Sifarişdə təqdim etdiyiniz məlumatlar';
     const list=document.createElement('dl');
     for(const field of line.fields){
@@ -645,7 +645,7 @@ function netflixScreen(animation,create){
  }
  function clearCustomerInputs(order){
   inputTurns.delete(order);
-  for(const box of order.querySelectorAll('[data-customer-inputs]')){box.hidden=true;box.replaceChildren();}
+  for(const box of order.querySelectorAll('[data-customer-inputs]')){box.hidden=true;box.removeAttribute('data-spotify-correction');box.replaceChildren();}
  }
  function showAccounts(order){
   void loadCustomerInputs(order);
@@ -1239,7 +1239,7 @@ function netflixScreen(animation,create){
   start();if(options.initial)paint(options.initial);load(false,!!options.initial);
  }).catch(()=>{if(!life.signal.aborted){error.textContent='Sifarişlər yüklənmədi. Səhifəni yeniləyin.';error.hidden=false;}});
 // Info requests (Problem bildir) also show on /hesab → Sifarişlərim, not only on /sifarislerim.
- if(!window.mirpanelOrderInfoRequest&&!document.querySelector('script[data-order-info-request]')){const sc=document.createElement('script');sc.src='/order-info-request.js?v=password-correction-1';sc.defer=true;sc.dataset.orderInfoRequest='';document.head.append(sc);}
+ if(!window.mirpanelOrderInfoRequest&&!document.querySelector('script[data-order-info-request]')){const sc=document.createElement('script');sc.src='/order-info-request.js?v=password-correction-2';sc.defer=true;sc.dataset.orderInfoRequest='';document.head.append(sc);}
 window.mirpanelPageDispose=dispose;return dispose;
  };if(!window.mirpanelNavigationMounting&&!window.mirpanelAccountMounting)window.mountBrowserOrders();
 })();
