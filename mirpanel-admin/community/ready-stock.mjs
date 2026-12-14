@@ -12,6 +12,7 @@ import {signature} from '../employee-security.mjs';
 import {planKey} from '../payment-profit.mjs';
 import {adminPendingDeliveries,deliveryRecords,recordDelivery,paid} from './order-delivery.mjs';
 import {recordCompletedSellerSale} from '../team/seller-sale-hook.mjs';
+import {sellerStockChanged} from './seller-stock-events.mjs';
 
 import {readProductMessages} from './ready-stock-product-messages.mjs';
 import {assignLegacyRoom} from './netflix-room-legacy.mjs';
@@ -206,7 +207,10 @@ export async function allocateReadyStock(c,securityFactory,orderId,items,actor='
    await c.query('update '+S+'units set delivery_id=$2 where id=$1',[unit.id,id]);
   }
  }
- if(newlyDelivered.length)await recordCompletedSellerSale(c,order,[...done,...newlyDelivered]);
+ if(newlyDelivered.length){
+  await recordCompletedSellerSale(c,order,[...done,...newlyDelivered]);
+  sellerStockChanged();
+ }
 }
 
 // Reconstruct package identity from the immutable checkout, never from today's

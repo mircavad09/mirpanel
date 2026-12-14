@@ -1,0 +1,70 @@
+const escape=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+export const sellerEmailPattern=/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/;
+export const cleanSellerLabel=v=>String(v??'').replace(/[\x00-\x1f\x7f]/g,' ').replace(/\S+@\S+/g,'').replace(/\burgent(?:ly)?\b/gi,'').trim().slice(0,160);
+const formatDate=day=>day.split('-').reverse().join('.');
+const panel='https://mirpanel.com/team';
+const muted='color:#bac1ce';
+export function sellerImage(bytes,id,limit){
+ if(!Buffer.isBuffer(bytes)||!bytes.length||bytes.length>limit)return null;
+ let ext;
+ if(bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')))ext='png';
+ else if(bytes.subarray(0,3).equals(Buffer.from('ffd8ff','hex')))ext='jpeg';
+ else if(bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP')ext='webp';
+ return ext?{filename:id+'.'+ext,content_type:'image/'+ext,content_id:id,content:bytes.toString('base64')}:null;
+}
+export function sellerNoticeMail(kind,event,seller){
+ const name=cleanSellerLabel([seller.first_name,seller.last_name].filter(Boolean).join(' '))||cleanSellerLabel(seller.login)||'Seller';
+ const initials=name.split(/\s+/).slice(0,2).map(part=>Array.from(part)[0]).join('').toUpperCase();
+ const avatar=sellerImage(seller.avatar,'seller-avatar',2*1024*1024);
+ const attachments=avatar?[avatar]:[];
+ const picture=avatar?'<img src="cid:seller-avatar" width="48" height="48" alt="" style="display:block;border:2px solid #f5c400;border-radius:50%;object-fit:cover">':
+  '<div aria-hidden="true" style="width:48px;height:48px;line-height:48px;text-align:center;border-radius:50%;border:2px solid #f5c400;background:#292615;color:#f5c400;font-weight:bold">'+escape(initials)+'</div>';
+ let subject,title,body,lines,button,section,footer='';
+ if(kind==='stock'){
+  const product=cleanSellerLabel(event.product)||'Product',plan=cleanSellerLabel(event.plan)||'Plan';
+  const netflix=event.productId==='netflix';
+  subject=netflix?'MirPanel · Netflix rooms are out of stock':`MirPanel · ${product} (${plan}) is out of stock`;
+  title=netflix?'🔴 Netflix rooms are out of stock':`🔴 ${product} is out of stock`;
+  const note=netflix?'Customers want to buy Netflix right now, but there are no free rooms left. Please add Netflix rooms to stock as soon as possible.':
+   `Customers want to buy ${product} right now, but the stock is empty. Please add ${product} to stock as soon as possible.`;
+  body=`<div style="background:#1b1e25;border-radius:12px;padding:16px"><strong>${escape(product)}</strong> / ${escape(plan)}
+    <span style="background:#55232b;color:#ffb4b9;border-radius:12px;padding:4px 8px">0 left</span></div><p>${escape(note)}</p>`;
+  lines=[product+' / '+plan+' · 0 left',note];
+  button='➕ Add '+product+' stock';
+  section='hazir-hesab-stoku';
+ }else if(kind==='expiry'){
+  const {day,accounts}=event;
+  subject=`MirPanel · ${accounts.length} Netflix accounts expire today`;
+  title=`📅 Expiring today — ${accounts.length}`;
+  const note=`These Netflix accounts expire today (${formatDate(day)}):`;
+  const cell=' style="padding:8px;border-bottom:1px solid #303541;text-align:left"';
+  body=`<p>${escape(note)}</p><table width="100%" cellspacing="0"><thead><tr><th${cell}>Account</th><th${cell}>Rooms</th><th${cell}>Ends</th></tr></thead><tbody>`+
+    accounts.map(a=>`<tr><td${cell}>${escape(a.account)}</td><td${cell}>${escape(a.rooms)}</td><td${cell}>${formatDate(day)}</td></tr>`).join('')+'</tbody></table>';
+  lines=[note,'Account | Rooms | Ends',...accounts.map(a=>[a.account,a.rooms,formatDate(day)].join(' | '))];
+  button='🔎 Log in and check';
+  section='netflix-hesablari';
+  footer='For security, passwords are not shown in email. You can see them in the panel.';
+ }else if(kind==='balance'){
+  subject='MirPanel · Your balance was topped up';
+  title='💰 Your balance was topped up by admin';
+  lines=['Added: +$'+event.amount,'New balance: $'+event.newBalance];
+  body=`<div style="background:#173329;color:#a6f1c8;border-radius:12px;padding:16px"><strong>${escape(lines[0])}</strong><br>${escape(lines[1])}</div>`;
+  if(event.receipt){
+   const note='📎 Payment receipt (attached by admin):';
+   attachments.push(event.receipt);lines.push(note);
+   body+=`<p>${note}</p><img src="cid:seller-receipt" alt="Payment receipt" width="600" style="display:block;width:100%;max-width:600px;height:auto">`;
+  }
+  button='💼 View my balance';
+  section='maya-deyeri-ve-qazanc';
+  footer="If you don't recognise this, contact the admin.";
+ }else throw Error('SELLER_NOTICE_KIND');
+ const url=panel+'#'+section,greeting='Hi, '+name+' 👋';
+ return {user:{email:seller.gmail},subject,textBody:[greeting,'Seller · MirPanel team',title,...lines,button+' '+url,footer].filter(Boolean).join('\n'),attachments,
+  htmlBody:`<!doctype html><html lang="en"><body style="margin:0;background:#0f1115;color:#f6f7fa;font:16px Arial,sans-serif">
+  <div style="max-width:640px;margin:auto;padding:24px 16px">
+    <table role="presentation" cellspacing="0"><tr><td>${picture}</td><td style="padding-left:14px"><strong>${escape(greeting)}</strong><br><span style="${muted}">Seller · MirPanel team</span></td></tr></table>
+    <h1 style="font-size:23px;margin:24px 0 16px">${escape(title)}</h1>${body}
+    <p style="margin:26px 0"><a href="${url}" style="background:#f5c400;padding:13px 18px;border-radius:8px;color:#101114;text-decoration:none;font-weight:bold">${escape(button)}</a></p>
+    ${footer?`<p style="${muted};font-size:13px">${escape(footer)}</p>`:''}
+  </div></body></html>`};
+}

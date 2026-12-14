@@ -48,6 +48,7 @@ import {createSellerFinance} from './team/seller-finance.mjs';
 import {registryTable,renewRegistryManually,registryStockHistoryPreview,applyRegistryStockHistory,registryDecemberFix,applyRegistryDecemberFix} from './community/netflix-registry.mjs';
 import {createTeamV2,problemMailMessage} from './team/team-v2.mjs';
 import {createOrderMailTransport} from './community/order-mail-transport.mjs';
+import {sellerStockChanged} from './community/seller-stock-events.mjs';
 import {createTeamSettings} from './team/team-settings.mjs';
 import {createTeamNotifyWorker} from './team/team-notify-worker.mjs';
 import {supportOrderNotice} from './community/private-support.mjs';
@@ -58,7 +59,7 @@ import {createOwnerCommunity} from './community/service.mjs';
 import {createStorefrontView} from './storefront-view.mjs';
 import {createCustomerManagement} from './customer-management.mjs';
 import {createCustomerView,previewMutationBlocked} from './customer-view.mjs';
-const ownerCommunity=createOwnerCommunity(process.env,{inventory:()=>paymentSystem.store.inventorySnapshot(),loadCheckoutCatalog,loadCatalog:async()=>extractAdminState((await getAppFile()).source),adminOrigin:process.env.RENDER_EXTERNAL_URL||'https://mirpanel-frankfurt.onrender.com',topupPreview:(path,mime)=>paymentSystem.store.receiptThumbnail(path,mime),shopAdmin:(pool,owner,b)=>paymentSystem.shop.admin(pool,owner,b)});
+const ownerCommunity=createOwnerCommunity(process.env,{inventory:()=>paymentSystem.store.inventorySnapshot(),sellerSupplierStock:()=>paymentSystem.supplierStock,loadCheckoutCatalog,loadCatalog:async()=>extractAdminState((await getAppFile()).source),adminOrigin:process.env.RENDER_EXTERNAL_URL||'https://mirpanel-frankfurt.onrender.com',topupPreview:(path,mime)=>paymentSystem.store.receiptThumbnail(path,mime),shopAdmin:(pool,owner,b)=>paymentSystem.shop.admin(pool,owner,b)});
 import {
   generateInfoPageFiles,
   generateProductListingPageFiles,
@@ -1630,7 +1631,7 @@ const customerView=createCustomerView({
 const teamV2=createTeamV2(()=>ownerCommunity.integrationPool(),{security:createPaymentSecurity(config)});
 const teamSellerFinance=createSellerFinance({getPool:()=>ownerCommunity.integrationPool(),
  loadCatalog:async()=>extractAdminState((await getAppFile()).source),
- security:createPaymentSecurity(config),secret:config.tokenSecret,onDelivered:()=>ownerCommunity.wakeOrderMail()});
+ security:createPaymentSecurity(config),secret:config.tokenSecret,onDelivered:()=>{sellerStockChanged();return ownerCommunity.wakeOrderMail();}});
 // Customer side of "Problem bildir" and the support widget quick questions.
 async function teamCustomerApi(request,response){
   const u=new URL(request.url,'http://local'),p=u.pathname;
@@ -1657,7 +1658,7 @@ let teamHttpInstance;
 function teamHttp(){
  if(teamHttpInstance!==undefined)return teamHttpInstance;
  const secret=process.env.TEAM_SESSION_SECRET||config.tokenSecret;
- try{teamHttpInstance=createTeamHttp({serve:serveFile,store:createTeamStore(()=>ownerCommunity.integrationPool()),v2:teamV2,finance:teamSellerFinance,settings:teamSettings,registryDecember:async input=>{const pool=await ownerCommunity.integrationPool(),security=createPaymentSecurity(config);return input===null?registryDecemberFix(pool,security):applyRegistryDecemberFix(pool,security,input);},registryHistory:async input=>{const pool=await ownerCommunity.integrationPool(),security=createPaymentSecurity(config);return input?applyRegistryStockHistory(pool,security,input):registryStockHistoryPreview(pool,security);},registryRenew:async input=>renewRegistryManually(await ownerCommunity.integrationPool(),input),registry:async()=>registryTable(await ownerCommunity.integrationPool(),createPaymentSecurity(config)),supportNotice:async(userId,text)=>supportOrderNotice(await ownerCommunity.integrationPool(),userId,text),wakeProblemMail:()=>ownerCommunity.wakeOrderMail(),problemMail:async(userId,m)=>{const send=createOrderMailTransport(process.env,null);if(!send)return false;const pool=await ownerCommunity.integrationPool();const email=(await pool.query('select email from mirpanel_community."user" where id=$1',[userId])).rows[0]?.email;if(!email)return false;await send('order',{user:{email},...problemMailMessage(m),idempotencyKey:'order-info-request:'+m.orderId+':'+m.requestId});return true;},secret,secure:config.secureCookie||config.adminBaseUrl.startsWith('https://'),json,readRawBody,sameOrigin,safeEqual,getOrder:id=>paymentSystem.store.getOrder(id),isOwnerSession:async req=>getSession(req)?.role==='admin'&&!getSession(req).team&&!!await ownerCommunity.verifiedOwnerId(),ownerMutation:(req,res)=>!!requireMutationAuth(req,res),rate:req=>paymentSystem.guardLogin(req)});}
+ try{teamHttpInstance=createTeamHttp({serve:serveFile,store:createTeamStore(()=>ownerCommunity.integrationPool()),sellerAccountsChanged:()=>ownerCommunity.sellerAccountsChanged(),v2:teamV2,finance:teamSellerFinance,settings:teamSettings,registryDecember:async input=>{const pool=await ownerCommunity.integrationPool(),security=createPaymentSecurity(config);return input===null?registryDecemberFix(pool,security):applyRegistryDecemberFix(pool,security,input);},registryHistory:async input=>{const pool=await ownerCommunity.integrationPool(),security=createPaymentSecurity(config);return input?applyRegistryStockHistory(pool,security,input):registryStockHistoryPreview(pool,security);},registryRenew:async input=>renewRegistryManually(await ownerCommunity.integrationPool(),input),registry:async()=>registryTable(await ownerCommunity.integrationPool(),createPaymentSecurity(config)),supportNotice:async(userId,text)=>supportOrderNotice(await ownerCommunity.integrationPool(),userId,text),wakeProblemMail:()=>ownerCommunity.wakeOrderMail(),problemMail:async(userId,m)=>{const send=createOrderMailTransport(process.env,null);if(!send)return false;const pool=await ownerCommunity.integrationPool();const email=(await pool.query('select email from mirpanel_community."user" where id=$1',[userId])).rows[0]?.email;if(!email)return false;await send('order',{user:{email},...problemMailMessage(m),idempotencyKey:'order-info-request:'+m.orderId+':'+m.requestId});return true;},secret,secure:config.secureCookie||config.adminBaseUrl.startsWith('https://'),json,readRawBody,sameOrigin,safeEqual,getOrder:id=>paymentSystem.store.getOrder(id),isOwnerSession:async req=>getSession(req)?.role==='admin'&&!getSession(req).team&&!!await ownerCommunity.verifiedOwnerId(),ownerMutation:(req,res)=>!!requireMutationAuth(req,res),rate:req=>paymentSystem.guardLogin(req)});}
  catch{console.warn('TEAM_PANEL_DISABLED');teamHttpInstance=null;}
  return teamHttpInstance;
 }
@@ -1974,6 +1975,7 @@ const server = http.createServer(async (request, response) => {
 
 const teamSettings=createTeamSettings({getPool:()=>ownerCommunity.integrationPool(),send:createOrderMailTransport(process.env,null),origin:config.adminBaseUrl});
 const teamNotify=createTeamNotifyWorker({settings:teamSettings,finance:teamSellerFinance,
+ dedicatedSellerNotices:process.env.ORDER_MAIL_PROVIDER==='resend',
  readRegistry:()=>registryAccountsForNotifications(),
  readStock:async()=>ownerCommunity.readyStock(extractAdminState((await getAppFile()).source),[],createPaymentSecurity(config))});
 async function registryAccountsForNotifications(){

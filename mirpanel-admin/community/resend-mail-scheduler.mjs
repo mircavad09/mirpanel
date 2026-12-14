@@ -2,8 +2,8 @@
 const marker='mirpanel-resend-sending-gate';
 const retry=(reason,ms)=>Object.assign(Error(reason),{deliveryDisposition:'retry',deliveryCode:reason,retryAfterMs:Math.max(250,ms)});
 export function scheduleResendMail(pool,send,{intervalMs=300}={}){
- const scheduled=async(kind,message)=>{
-  const client=await pool.connect();let locked=false;
+ const scheduled=async(kind,message,{client:existing}={})=>{
+  const client=existing??await pool.connect();let locked=false;
   try{
    await client.query('select pg_advisory_lock(715321,202611)');locked=true;
    const {rows}=await client.query('select value from mirpanel_community.verification where id=$1',[marker]);
@@ -17,7 +17,12 @@ export function scheduleResendMail(pool,send,{intervalMs=300}={}){
     if(e.deliveryDisposition==='retry'&&['SEND_RATE_LIMITED','SEND_DAILY_QUOTA','SEND_MONTHLY_QUOTA'].includes(e.deliveryCode))await save(Date.now()+Math.max(intervalMs,Number(e.retryAfterMs)||2000),e.deliveryCode);
     throw e;
    }
-  }finally{let broken=false;if(locked)try{await client.query('select pg_advisory_unlock(715321,202611)');}catch{broken=true;}client.release(broken);}
+  }finally{
+   let broken=false;
+   if(locked)try{await client.query('select pg_advisory_unlock(715321,202611)');}catch{broken=true;}
+   if(!existing)client.release(broken);
+   else if(broken)throw Object.assign(Error('RESEND_GATE_UNLOCK_FAILED'),{deliveryDisposition:'uncertain',discardClient:true});
+  }
  };
  // Pause whole queues before claiming jobs. A quota rejection must not turn
  // every polling tick into another attempt, nor switch the sending provider.

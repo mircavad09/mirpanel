@@ -1,6 +1,6 @@
 import {bakuDate,shiftCalendarDays} from '../payment-order-lifecycle.mjs';
 
-export function createTeamNotifyWorker({settings,finance,readRegistry,readStock,now=()=>new Date(),log=console.warn}){
+export function createTeamNotifyWorker({settings,finance,readRegistry,readStock,dedicatedSellerNotices=false,now=()=>new Date(),log=console.warn}){
  let running,timer;
  async function run(){
   const pool=await settings.pool();
@@ -23,14 +23,14 @@ export function createTeamNotifyWorker({settings,finance,readRegistry,readStock,
     }
     if(member.role==='seller'&&member.notify_stock&&member.products.length){
      stock??=await readStock();
-     for(const p of stock.products)if(member.products.includes(p.id)&&Number.isInteger(p.readyTotal)&&p.readyTotal<member.stock_threshold)
+     for(const p of stock.products)if(member.products.includes(p.id)&&Number.isInteger(p.readyTotal)&&p.readyTotal<member.stock_threshold&&(!dedicatedSellerNotices||p.readyTotal>0))
       await settings.notify(member.id,'stock',day+':'+p.id,{product:p.title,count:p.readyTotal});
     }
     if(member.notify_expiry&&(member.role==='staff'||member.products.includes('netflix'))){
      registry??=await readRegistry();
      for(const a of registry.accounts){
       const offset=[3,1,0].find(n=>shiftCalendarDays(day,n)===a.endsOn);
-      if(offset!==undefined)await settings.notify(member.id,'expiry',a.id+':'+a.endsOn+':'+offset,{account:a.email,endsOn:a.endsOn});
+      if(offset!==undefined&&!(dedicatedSellerNotices&&member.role==='seller'&&offset===0))await settings.notify(member.id,'expiry',a.id+':'+a.endsOn+':'+offset,{account:a.email,endsOn:a.endsOn});
      }
     }
     // The day key is durable; retries during the 21:00 hour cannot duplicate mail.
