@@ -406,10 +406,10 @@ export async function supportOperator(q,key,now=Date.now()){
 }
 // Owner messages (staff messages by the owner's own account): owner name/photo from Tənzimləmələr.
 export async function ownerAuthor(q){
- if(!(await q.query(`select to_regclass('${S}owner_support_profile') t`)).rows[0].t)return null;
- const r=(await q.query(`select first_name,last_name,avatar_version,(avatar is not null) has_avatar from ${S}owner_support_profile where id`)).rows[0];if(!r)return null;
- const name=[r.first_name,r.last_name].filter(Boolean).join(' ');if(!name&&!r.has_avatar)return null;
- return {key:'owner',name:name||'MirPanel komandası',initials:initials(r.first_name,r.last_name,'M'),avatar:r.has_avatar?'/api/team/avatar/owner?v='+r.avatar_version:null};
+ if(!(await q.query(`select to_regclass('${S}owner_support_profile') t`)).rows[0].t)return {key:'owner',name:'MirPanel',initials:'M',avatar:null};
+ const r=(await q.query(`select first_name,last_name,avatar_version,(avatar is not null) has_avatar from ${S}owner_support_profile where id`)).rows[0];
+ const name=[r?.first_name,r?.last_name].filter(Boolean).join(' ');
+ return {key:'owner',name:name||'MirPanel',initials:initials(r?.first_name,r?.last_name,'M'),avatar:r?.has_avatar?'/api/team/avatar/owner?v='+r.avatar_version:null};
 }
 // Names and avatars of team members for staff messages in a transcript. Never returns login or Gmail.
 export async function teamAuthors(q,messageIds){

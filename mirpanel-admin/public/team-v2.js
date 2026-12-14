@@ -17,7 +17,8 @@
  async function csrf(fresh=false){if(csrfCache&&!fresh)return csrfCache;const r=await fetch(team?'/api/team/me':'/api/session',{credentials:'same-origin',cache:'no-store'});const d=await r.json().catch(()=>({}));csrfCache=d.csrfToken||'';if(team)team.csrfToken=csrfCache;return csrfCache;}
  async function api(path,{method='GET',body,raw}={},retried=false){
   const headers={};if(method!=='GET'){headers['X-CSRF-Token']=await csrf(retried);if(!raw)headers['Content-Type']='application/json';else headers['Content-Type']='application/octet-stream';}
-  const r=await fetch(path,{method,credentials:'same-origin',cache:'no-store',headers,body:raw||(body===undefined?undefined:JSON.stringify(body))});
+  const endpoint=team?path:path.replace(/^\/api\/team\//,'/api/admin/team/');
+  const r=await fetch(endpoint,{method,credentials:'same-origin',cache:'no-store',headers,body:raw||(body===undefined?undefined:JSON.stringify(body))});
   // The session cookie may have been re-issued (another tab signed in): refresh the token once.
   if(r.status===403&&method!=='GET'&&!retried)return api(path,{method,body,raw},true);
   const d=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error((team&&i18n?.error(d.error,r.status,d.code))||d.error||t('common.error')),{status:r.status,code:d.code});return d;
@@ -40,6 +41,7 @@
    wrap.append(av,el('span',{class:'brandOnline','aria-hidden':'true'}));
    box.querySelector('.brandMark,[data-brand-wrap]')?.replaceWith(wrap);
    const role=!team?t('brand.admin'):team.role==='seller'?t('brand.seller'):t('brand.staff');
+   if(!team)for(const title of document.querySelectorAll('.desktopAdminName,.mobileAdminName'))title.textContent=(p.displayName||'MirPanel')+' · '+role;
    const sub=box.querySelector('strong')?.nextElementSibling;if(sub){sub.dataset.teamNoTranslate='';sub.classList.add('brandUser');sub.title=(p.displayName||(team?team.login:'MirPanel'))+' · '+role;sub.textContent=(p.displayName||(team?team.login:'MirPanel'))+' · '+role;}
   }catch{}finally{brandBusy=false;}
  }
@@ -234,16 +236,16 @@
  let presenceAt=0;
  async function presence(leave=false){
   if(!leave&&(document.visibilityState!=='visible'||Date.now()-presenceAt<55000))return;presenceAt=leave?0:Date.now();
-  try{const headers={'Content-Type':'application/json','X-CSRF-Token':await csrf()};await fetch('/api/team/presence',{method:'POST',credentials:'same-origin',keepalive:leave,headers,body:JSON.stringify({leave})});}catch{}
+  try{const headers={'Content-Type':'application/json','X-CSRF-Token':await csrf()};await fetch(team?'/api/team/presence':'/api/admin/team/presence',{method:'POST',credentials:'same-origin',keepalive:leave,headers,body:JSON.stringify({leave})});}catch{}
  }
  void presence();setInterval(()=>void presence(),60000);document.addEventListener('visibilitychange',()=>void presence());addEventListener('pagehide',()=>void presence(true));
- if(team){
+ if(team&&location.pathname==='/team'){
   let visibleSince=null;
   const heartbeat=()=>{
    if(document.visibilityState!=='visible'){visibleSince=null;return;}
    const now=performance.now(),seconds=visibleSince===null?0:Math.min(120,Math.floor((now-visibleSince)/1000));
    visibleSince=now;
-   void api('/api/team/activity/heartbeat',{method:'POST',body:{visibleSeconds:seconds}}).catch(()=>{});
+   void api('/api/team/activity/heartbeat',{method:'POST',body:{accountId:team.id,visibleSeconds:seconds}}).catch(()=>{});
   };
   document.addEventListener('visibilitychange',heartbeat);
   setInterval(heartbeat,60000);

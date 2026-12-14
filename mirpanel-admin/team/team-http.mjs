@@ -70,6 +70,12 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,regis
   session,cookieName:TEAM_COOKIE,
   // Team pages and /api/team/*. Returns true when handled.
   async handle(req,res,pathname){
+   const ownerSurface=pathname.startsWith('/api/admin/team/');
+   if(ownerSurface){
+    if(!await isOwnerSession(req))return json(res,403,{code:'TEAM_FORBIDDEN'}),true;
+    pathname='/api/team/'+pathname.slice('/api/admin/team/'.length);
+    if(/^\/api\/team\/(?:login|logout|me|settings|shell\.js|activity\/heartbeat)(?:\/|$)/.test(pathname))return json(res,404,{error:'Tapılmadı.'}),true;
+   }
    // Code only (no data): the owner admin shell also loads team-v2 (Problem bildir, info-request badges, templates).
    if(['/team-shell.js','/team-login.js','/team-admin.js','/team-i18n.js','/team-v2.js','/team-v2.css','/team-chat.js','/team-chat.css','/admin-mobile-v2.js','/admin-mobile-v2.css','/team-seller-finance.js','/team-seller-finance.css','/netflix-registry-admin.js','/netflix-registry-admin.css','/team-settings-page.js','/team-settings-page.css'].includes(pathname)&&req.method==='GET')return serve(res,pathname.slice(1)),true;
    // Admin shell code files (no data) for a valid team session; the owner path is untouched.
@@ -79,11 +85,11 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,regis
    if(pathname==='/team/login'&&req.method==='GET')return serve(res,'team-login.html'),true;
    if(pathname==='/team/'&&req.method==='GET'){res.writeHead(302,{Location:'/team','Cache-Control':'no-store'});res.end();return true;}
    // Team members open the owner's admin shell; team-shell.js filters the menu and skips owner-only calls.
-   if(pathname==='/team'&&req.method==='GET'){const s=await session(req);if(!s||s.invalid){res.writeHead(302,{Location:'/team/login','Cache-Control':'no-store'});res.end();return true;}return serve(res,'admin.html','<script src="/api/team/shell.js"></script><script src="/team-i18n.js?v=team-settings-1"></script><script src="/team-shell.js?v=team-settings-1"></script>'),true;}
+   if(pathname==='/team'&&req.method==='GET'){const s=await session(req);if(!s||s.invalid){res.writeHead(302,{Location:'/team/login','Cache-Control':'no-store'});res.end();return true;}return serve(res,'admin.html','<script src="/api/team/shell.js"></script><script src="/team-i18n.js?v=team-settings-1"></script><script src="/team-shell.js?v=owner-identity-1"></script>'),true;}
    if(pathname==='/api/team/shell.js'&&req.method==='GET'){const s=await session(req);res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});let profile=null;if(s&&!s.invalid&&v2)profile=await v2.profile(s).catch(()=>null);return res.end(s&&!s.invalid?'window.MirpanelTeam='+JSON.stringify({id:s.id,login:s.login,role:s.role,views:teamViewsFor(s),routes:CLIENT_ROUTES[s.role],lang:profile?.lang||null,profile,csrfToken:s.csrfToken}).replace(/</g,'\\u003c')+';':'window.MirpanelTeam=null;'),true;}
    if(pathname===NETFLIX_REGISTRY_PATH&&registry){
     res.setHeader('Cache-Control','private, no-store');
-    const s=await session(req),owner=await isOwnerSession?.(req);
+    const s=ownerSurface?null:await session(req),owner=ownerSurface;
     if(!teamRule(owner?'owner':s?.role,req.method,pathname,{},s?.products).allow)return json(res,403,{error:'Bu bölmə sizə açıq deyil.'}),true;
     try{return json(res,200,await registry()),true;}catch{return json(res,503,{error:'Hesab reyestri hazırda əlçatan deyil.'}),true;}
    }
@@ -102,7 +108,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,regis
     res.setHeader('Cache-Control','private, no-store');
     try{
      if(pathname==='/api/team/activity'){
-      if(!await isOwnerSession(req))return json(res,403,{code:'TEAM_FORBIDDEN'}),true;
+      if(!ownerSurface)return json(res,403,{code:'TEAM_FORBIDDEN'}),true;
       if(req.method!=='GET')return json(res,405,{code:'TEAM_METHOD'}),true;
       return json(res,200,await store.activity()),true;
      }
@@ -118,8 +124,8 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,regis
    }
    if(pathname==='/api/team/logout'&&req.method==='POST'){return json(res,200,{ok:true},{'Set-Cookie':cookie('',0)}),true;}
    if(settings&&pathname==='/api/team/work-status'&&req.method==='GET'){
-    const s=await session(req);res.setHeader('Cache-Control','private, no-store');
-    if((!s||s.invalid)&&!await isOwnerSession?.(req))return json(res,401,{code:'TEAM_SESSION_REQUIRED'}),true;
+    const s=ownerSurface?null:await session(req);res.setHeader('Cache-Control','private, no-store');
+    if(!ownerSurface&&(!s||s.invalid))return json(res,401,{code:'TEAM_SESSION_REQUIRED'}),true;
     try{return json(res,200,{statuses:await settings.statuses()}),true;}catch{return json(res,503,{code:'TEAM_SETTINGS_UNAVAILABLE'}),true;}
    }
    if(settings&&pathname.startsWith('/api/team/settings')){
@@ -160,7 +166,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,regis
    // v2: profile, language, avatar, reply templates, quick questions, order info requests ("Problem bildir").
    if(v2&&(pathname.startsWith('/api/team/profile')||pathname.startsWith('/api/team/avatar')||pathname==='/api/team/lang'||pathname==='/api/team/presence'||pathname==='/api/team/hours'||pathname.startsWith('/api/team/templates')||pathname.startsWith('/api/team/personal-replies')||pathname.startsWith('/api/team/quick-questions')||pathname.startsWith('/api/team/info-requests')||pathname==='/api/team/chat'||pathname.startsWith('/api/team/chat/')||pathname==='/api/team/order-actors'||pathname==='/api/team/problem-feed'||pathname.startsWith('/api/team/reset-links')||/^\/api\/team\/orders\/[^/]+\/problem$/.test(pathname))){
     res.setHeader('Cache-Control','private, no-store');
-    const s=await session(req),team=s&&!s.invalid?s:null,owner=team?false:await isOwnerSession(req);
+    const s=ownerSurface?null:await session(req),team=s&&!s.invalid?s:null,owner=ownerSurface;
     if(!team&&!owner)return json(res,401,{error:'Sessiya bitib. Yenidən daxil ol.',code:'TEAM_SESSION_REQUIRED'}),true;
     const actor=team?actorOf(team):{id:null,login:'owner',role:'owner'};
     const mutating=req.method!=='GET';
@@ -236,7 +242,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,regis
     }catch(e){return json(res,e.status||503,{error:e.status?e.message:'Əməliyyat saxlanılmadı.',code:e.code}),true;}
    }
    if(finance&&['/api/team/seller-finance','/api/team/seller-orders'].includes(pathname)){
-    const s=await session(req),owner=!s&&await isOwnerSession(req),actor=owner?{role:'owner'}:s;
+    const s=ownerSurface?null:await session(req),owner=ownerSurface,actor=owner?{role:'owner'}:s;
     res.setHeader('Cache-Control','private, no-store');
     if(!['owner','seller'].includes(actor?.role))return json(res,403,{error:'Bu bölmə sizə açıq deyil.'}),true;
     if(req.method==='POST'&&(owner?!ownerMutation(req,res):!mutationOk(req,s)))return owner?true:(json(res,403,{error:'Təhlükəsizlik tokeni yanlışdır.'}),true);
@@ -250,7 +256,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,regis
    }
    // Owner-only Komanda management.
    if(pathname==='/api/team/accounts'||pathname.startsWith('/api/team/accounts/')||pathname==='/api/team/audit'){
-    if(!await isOwnerSession(req))return json(res,403,{error:'Komanda bölməsi yalnız sahibə açıqdır.'}),true;
+    if(!ownerSurface)return json(res,403,{error:'Komanda bölməsi yalnız sahibə açıqdır.'}),true;
     res.setHeader('Cache-Control','private, no-store');
     const owner={id:null,login:'owner',role:'owner'};
     try{

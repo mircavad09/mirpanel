@@ -16,7 +16,7 @@
  async function call(method,path,data){
   const opt={method,credentials:'same-origin',cache:'no-store',headers:{}};
   if(method!=='GET'){opt.headers['Content-Type']='application/json';opt.headers['X-CSRF-Token']=await csrf();opt.body=JSON.stringify(data||{});}
-  const r=await fetch(path,opt),d=await r.json().catch(()=>({}));
+  const r=await fetch(team?path:path.replace(/^\/api\/team\//,'/api/admin/team/'),opt),d=await r.json().catch(()=>({}));
   if(!r.ok)throw Object.assign(Error((team&&i18n?.error(d.error,r.status,d.code))||d.error||t('tchat.error')),{status:r.status});return d;
  }
  const stamp=v=>{try{return new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(v));}catch{return '';}};
