@@ -8,7 +8,7 @@ const input=(type,attributes={})=>node('input',null,{type,...attributes});
 const select=choices=>{const n=node('select');for(const [value,label] of choices)n.append(new Option(label,value));return n;};
 const tabs=[['profile','👤'],['email','📧'],['sounds','🔔'],['status','🟢'],['language','🌐'],['security','🔒']];
 let page,dispose;
-export function openTeamSettings({api,profile,tab='profile',toast,token}){
+export function openTeamSettings({api,profile,tab='profile',toast,token,onClose}){
  if(!team())return;
  if(!tabs.some(([k])=>k===tab))tab='profile';
  dispose?.();
@@ -17,7 +17,7 @@ export function openTeamSettings({api,profile,tab='profile',toast,token}){
  page=node('section',null,{class:'teamSettingsPage','data-team-no-translate':''});
  const activePage=page;
  const nav=node('nav',null,{'aria-label':t('title')}),body=node('div'),header=node('h2',t('title')),content=node('section'),status=node('p',null,{role:'status'});
- const close=button(t('close'),()=>dispose?.());
+ const close=button(t('close'),()=>onClose?onClose():dispose?.());
  page.append(nav,body);body.append(header,close,content,status);shell.append(page);document.documentElement.classList.add('teamSettingsOpen');
  let current=tab,local=null,turn=0;
  const codeText=e=>t(e.code||'TEAM_SETTINGS_UNAVAILABLE');
@@ -96,4 +96,5 @@ export function openTeamSettings({api,profile,tab='profile',toast,token}){
    }
   }catch(e){status.textContent=codeText(e);toast?.(status.textContent,'error');}
  })();
+ return ()=>{if(activePage.isConnected)dispose?.();};
 }

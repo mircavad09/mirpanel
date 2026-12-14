@@ -129,7 +129,7 @@
   function activateView(view, userFilter, restoring=false) {
     if (teamViews && !teamViews.has(view)) view = homeView;
     const hash='#'+viewAddress(view);
-    if(location.hash!==hash){
+    if(location.hash!==hash&&!(restoring&&location.hash==='#team-settings')){
       const legacy=resolveView(location.hash.slice(1))===view;
       history[restoring||legacy||!location.hash?'replaceState':'pushState'](history.state,'',location.pathname+location.search+hash);
     }
@@ -142,7 +142,7 @@
     document.querySelectorAll(".workspace, .singlePanel, .cmsWorkspace").forEach((section) => section.classList.add("hidden"));
     const target = el(`${view}View`);
     if (target) target.classList.remove("hidden");
-    document.querySelectorAll(".navBtn[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
+    document.querySelectorAll(".navBtn[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === view && location.hash!=='#team-settings'));
     document.querySelector(".stats").hidden = view !== "dashboard";
     el("crumb").textContent = viewLabels.find(([id]) => id === view)?.[1] || "İdarə paneli";
     if (view === "orderGuide") renderOrderGuide();
@@ -1660,6 +1660,7 @@ ${teamViews?'':`
     if (state.data) renderCms();
     const requested = resolveView(location.hash.slice(1)) || (new URLSearchParams(location.search).has('topup') ? 'communityShop' : '');
     const restore=()=>{
+      if(location.hash==='#team-settings')return;
       const view=resolveView(location.hash.slice(1))||homeView;
       if(document.querySelector('.navBtn.active[data-view]')?.dataset.view===view&&location.hash==='#'+viewAddress(view))return;
       activateView(view,undefined,true);
@@ -1673,7 +1674,7 @@ ${teamViews?'':`
     setTimeout(() => {
       const button = [...document.querySelectorAll(".navBtn[data-view]")].find(item => item.dataset.view === requested);
       if (button) { button.click(); if (requested !== "dashboard") void window.refreshAdminTopups(); }
-      else activateView(homeView);
+      else activateView(homeView,undefined,location.hash==='#team-settings');
     }, 0);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
