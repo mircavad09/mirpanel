@@ -11,14 +11,16 @@ const emailPattern=/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
 const uuid=x=>typeof x==='string'&&/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(x);
 const isoDate=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
 const R=S+'netflix_account_renewals';
-export async function renewRegistryFromStock(c,key,actor,requestId){
- const schema=await c.query(`select to_regclass('${R}') renewals,to_regclass('${S}team_accounts') accounts,to_regclass('${S}team_profiles') profiles`);
- const tables=schema.rows[0];
- if(!tables.renewals)await c.query(`create table if not exists ${R}(
+const MANUAL_SOURCE='owner_manual_backfill';
+const ensureRenewalsTable=c=>c.query(`create table if not exists ${R}(
   id uuid primary key,account_key text not null,renewed_on date not null,new_end_on date not null,
   actor_label text not null,actor_role text not null,source text not null check(source='stock'),
   created_at timestamptz not null default clock_timestamp()
  )`);
+export async function renewRegistryFromStock(c,key,actor,requestId){
+ const schema=await c.query(`select to_regclass('${R}') renewals,to_regclass('${S}team_accounts') accounts,to_regclass('${S}team_profiles') profiles`);
+ const tables=schema.rows[0];
+ if(!tables.renewals)await ensureRenewalsTable(c);
  const member=/^team-(seller|staff):([a-f0-9-]{36})$/i.exec(actor);
  const role=member?.[1]??'owner';
  let label=role==='owner'?'Admin':role==='staff'?'İşçi':'Satıcı';
@@ -27,17 +29,21 @@ export async function renewRegistryFromStock(c,key,actor,requestId){
    ${tables.profiles?`left join ${S}team_profiles p on p.account_id=a.id`:''} where a.id=$1`,[member[2]]);
   if(account)label=Object.values(account).find(Boolean)??label;
  }
+ return recordRegistryRenewal(c,{key,requestId,label,role});
+}
+async function recordRegistryRenewal(c,{key,requestId,label,role,renewedOn=null}){
  const {rows:[event]}=await c.query(`insert into ${R}(id,account_key,renewed_on,new_end_on,actor_label,actor_role,source)
-  select $1,$2,public.payment_baku_date(),public.payment_baku_date()+30,$3,$4,'stock'
+  select $1,$2,coalesce($5::date,public.payment_baku_date()),coalesce($5::date,public.payment_baku_date())+30,$3,$4,'stock'
   where exists(select 1 from ${G} where account_key=$2 and created_by not like 'synthetic:%')
-  on conflict(id) do nothing returning new_end_on::text`,[requestId,key,label,role]);
+  on conflict(id) do nothing returning renewed_on::text,new_end_on::text`,[requestId,key,label,role,renewedOn]);
  if(!event)return;
- await c.query(`update ${G} set starts_on=least(starts_on,public.payment_baku_date()),ends_on=$2 where account_key=$1 and created_by not like 'synthetic:%'`,[key,event.new_end_on]);
+ await c.query(`update ${G} set starts_on=least(starts_on,$3::date),ends_on=$2 where account_key=$1 and created_by not like 'synthetic:%'`,[key,event.new_end_on,event.renewed_on]);
  // Only dates used to offer free stock are moved. Bound subscriptions and their
  // reminders keep the original service_expires_on; do not call bindRoomExpiry.
  await c.query(`update ${U} r set stock_ends_on=$2 from ${G} g where r.group_id=g.id and r.account_key=$1
   and g.created_by not like 'synthetic:%' and r.deleted_at is null and r.delivery_id is null
   and r.legacy_assignment_id is null and r.sale_reservation_id is null`,[key,event.new_end_on]);
+ return event;
 }
 export const NETFLIX_PRODUCT_URL='https://mirpanel.com/mehsul/netflix-sexsi';
 export const NETFLIX_WARRANTY_TEXT='Zəmanət: minimum 27 gün (hesablar 27–30 gün işləyir)';
@@ -127,6 +133,32 @@ export function parseRegistryText(text){
 }
 
 async function tx(pool,fn){const c=await pool.connect();try{await c.query('begin');const r=await fn(c);await c.query('commit');return r;}catch(e){await c.query('rollback').catch(()=>{});throw e;}finally{c.release();}}
+// One operation for both the owner card and an explicitly verified backfill.
+export async function renewRegistryManuallyInTransaction(c,input){
+ const {id,renewedOn}=input||{};
+ const today=(await c.query('select public.payment_baku_date()::text today')).rows[0].today;
+ if(!uuid(id)||!isoDate(renewedOn)||renewedOn>today)throw fail(400,'Hesabı və gələcəkdə olmayan yenilənmə tarixini seçin.');
+ await c.query('select pg_advisory_xact_lock(714025001)');
+ const {rows:[group]}=await c.query(`select account_key from ${G} where id=$1 and created_by not like 'synthetic:%'`,[id]);
+ if(!group)throw fail(404,'Hesab tapılmadı.');
+ const key=group.account_key,endsOn=shiftCalendarDays(renewedOn,30);
+ // The existing source column only accepts 'stock'. Preserve its constraint and
+ // carry the manual source in actor_label and the dedicated team audit record.
+ const manualId=crypto.createHash('sha256').update(JSON.stringify([MANUAL_SOURCE,key,renewedOn])).digest('hex').slice(0,32);
+ const ready=(await c.query('select to_regclass($1) present',[R])).rows[0].present;
+ if(ready&&(await c.query(`select 1 from ${R} where id=$1`,[manualId])).rowCount)return {renewedOn,endsOn,replayed:true};
+ const {rows:[old]}=await c.query(`select max(ends_on)::text ends_on from ${G} where account_key=$1 and created_by not like 'synthetic:%'`,[key]);
+ if(input.expectedEndsOn!==undefined&&old.ends_on!==input.expectedEndsOn)throw fail(409,'Hesabın bitmə tarixi dəyişib. Yenidən yoxlayın.');
+ if(old.ends_on!=='infinity'&&old.ends_on>endsOn)throw fail(409,'Bu tarix hesabın daha yeni bitmə tarixini geri çəkir.');
+ if(old.ends_on==='infinity')throw fail(409,'Müddətsiz hesabın tarixini bu əməliyyat dəyişmir.');
+ if(!ready)await ensureRenewalsTable(c);
+ const event=await recordRegistryRenewal(c,{key,requestId:manualId,label:MANUAL_SOURCE,role:'owner',renewedOn});
+ if(!event)throw fail(409,'Yenilənməni saxlamaq mümkün olmadı.');
+ await c.query(`insert into ${S}team_audit_log(actor_login,actor_role,action,target,detail,idempotency_key)
+  values('owner','owner','netflix.registry_manual_renewal',$1,$2,$3) on conflict(idempotency_key) do nothing`,[id,{source:MANUAL_SOURCE,renewedOn,endsOn},'netflix-manual-renewal:'+manualId]);
+ return {renewedOn,endsOn,replayed:false};
+}
+export const renewRegistryManually=(pool,input)=>tx(pool,c=>renewRegistryManuallyInTransaction(c,input));
 const audit=(c,actor,action,entity,metadata)=>c.query(`insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('admin',$1,$2,'netflix_account',$3,$4)`,[actor,action,entity,metadata]);
 
 export async function saveRegistryAccounts(pool,security,secret,actor,input){
@@ -181,7 +213,7 @@ export async function registryTable(pool,security,{today=bakuDate()}={}){
   to_regclass('${S}netflix_room_legacy') legacy,to_regclass('${S}community_member_numbers') numbers`);
  const latest=rel.renewals?(await pool.query(`select distinct on(account_key) account_key,renewed_on::text "renewedOn",actor_label "actorLabel",actor_role "actorRole"
   from ${R} where account_key=any($1::text[]) order by account_key,created_at desc,id desc`,[[...byKey.keys()]])).rows:[];
- const renewals=new Map(latest.map(x=>[x.account_key,{renewedOn:x.renewedOn,actorLabel:x.actorLabel,actorRole:x.actorRole}]));
+ const renewals=new Map(latest.map(x=>[x.account_key,{renewedOn:x.renewedOn,actorLabel:x.actorLabel===MANUAL_SOURCE?'Admin':x.actorLabel,actorRole:x.actorRole,...(x.actorLabel===MANUAL_SOURCE?{source:MANUAL_SOURCE}:{})}]));
  const userKey=rel.legacy?'coalesce(a.user_id,l.user_id)':'l.user_id';
  const units=(await pool.query(`select r.id,r.room_name,r.pin_cipher,r.account_key,${rel.sellable?'s.id is not null':'false'} sellable,
   ${rel.numbers?`coalesce(n.member_number::text,${userKey})`:userKey} customer_id,u.name customer_name

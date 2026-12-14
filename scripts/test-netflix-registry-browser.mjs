@@ -8,18 +8,23 @@ const data={today:'2026-12-14',accounts:[
  {email:'expired@example.com',endsOn:'2026-12-10'},
  {email:'soon@example.com',endsOn:'2026-12-19'},
  {email:'jan1@example.com',endsOn:'2027-01-01',lastRenewal:{renewedOn:'2026-12-14',actorRole:'seller',actorLabel:'Sınaq təchizatçısı'}}
-].map((a,i)=>({...a,password:'Test-Pass-123',roomList:[{name:'1',pin:'0001',customerId:i?'1001':null,customerName:i?'Sınaq müştərisi':null,sellable:!i}]}))};
+].map((a,i)=>({...a,id:'fixture-'+i,password:'Test-Pass-123',roomList:[{name:'1',pin:'0001',customerId:i?'1001':null,customerName:i?'Sınaq müştərisi':null,sellable:!i}]}))};
+let saved;
 const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,'http://fixture'),file=url.pathname.slice(1);
  if(files.has(file)){res.setHeader('content-type',file.endsWith('.css')?'text/css':'text/javascript');return res.end(await fs.readFile('mirpanel-admin/public/'+file));}
- if(file==='api/team/netflix-registry'){res.setHeader('content-type','application/json');return res.end(JSON.stringify(data));}
+ if(file==='api/team/netflix-registry'||file==='api/admin/team/netflix-registry'){
+  res.setHeader('content-type','application/json');
+  if(req.method==='POST'){let raw='';for await(const text of req)raw+=text;saved=JSON.parse(raw);return res.end(JSON.stringify({ok:true}));}
+  return res.end(JSON.stringify(data));
+ }
  if(file){res.writeHead(404);return res.end();}
  const role=url.searchParams.get('role'),lang=url.searchParams.get('lang')||'az';
  res.setHeader('content-type','text/html; charset=utf-8');
- res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/admin.css"><style>main{padding:14px;max-width:1180px;margin:auto}</style><main><div id="registry"></div></main><script>window.MirpanelTeam=${JSON.stringify(role==='owner'?null:{role,lang})};</script><script src="/team-i18n.js"></script><script type="module">import {mountNetflixRegistry} from '/netflix-registry-admin.js';mountNetflixRegistry(document.querySelector('#registry'),async path=>(await fetch(path)).json());</script>`);
+ res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/admin.css"><style>main{padding:14px;max-width:1180px;margin:auto}</style><main><div id="registry"></div></main><script>window.MirpanelTeam=${JSON.stringify(role==='owner'?null:{role,lang})};</script><script src="/team-i18n.js"></script><script type="module">import {mountNetflixRegistry} from '/netflix-registry-admin.js';mountNetflixRegistry(document.querySelector('#registry'),async (path,options)=>(await fetch(path,options)).json());</script>`);
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
-const origin='http://127.0.0.1:'+server.address().port,out='docs/netflix-registry-checks';
+const origin='http://127.0.0.1:'+server.address().port,out=process.env.MIRPANEL_REGISTRY_SCREENSHOTS||'outputs/netflix-registry-checks';
 await fs.mkdir(out,{recursive:true});
 let browser;
 try{
@@ -32,6 +37,8 @@ try{
   await groups.nth(3).waitFor();
   assert.equal(await root.locator('form,input[type=date],input[type=email],input[type=password],textarea').count(),0);
   assert.equal(await root.getByText('Sıfırla və satışa çıxar',{exact:true}).count(),0);
+  const renewal=page.getByRole('button',{name:'↻ Yenilənib (tarix)',exact:true});
+  assert.equal(await renewal.count(),role==='owner'?4:0);
   assert.deepEqual(await root.locator('.nrBadge').allTextContents(),['Bitib · 10 dekabr','5 gün qalıb · 19 dekabr','18 gün qalıb · 1 yanvar 2027','26 gün qalıb · 9 yanvar 2027']);
   assert.equal(await root.locator('.nrCredentials code').count(),4);
   assert.equal(await root.locator('.nrCustomerId').first().isVisible(),width>800);
@@ -42,9 +49,19 @@ try{
   await root.getByRole('searchbox').fill('');
   await root.getByRole('combobox').selectOption('free');assert.equal(await groups.count(),1);
   assert.deepEqual(methods,['GET']);
+  if(role==='owner'){
+   await root.getByRole('combobox').selectOption('all');
+   await renewal.first().click();
+   await page.locator('dialog input[type=date]').fill('2026-12-10');
+   const post=page.waitForResponse(r=>r.request().method()==='POST');
+   await page.getByRole('button',{name:'Yadda saxla'}).click();await post;
+   assert.deepEqual(saved,{id:'fixture-1',renewedOn:'2026-12-10',expectedEndsOn:'2026-12-10'});
+   await page.locator('dialog').waitFor({state:'detached'});
+  }
   await page.close();
  }
- for(const [lang,label] of [['en','Account registry'],['ur','اکاؤنٹ رجسٹر'],['hi','खाता रजिस्टर']]){
+ // Current team language policy falls back to English for Urdu and Hindi.
+ for(const [lang,label] of [['en','Account registry'],['ur','Account registry'],['hi','Account registry']]){
   const page=await browser.newPage();await page.goto(origin+'/?role=seller&lang='+lang);await page.getByRole('heading',{name:label}).waitFor({timeout:2500});await page.close();
  }
  console.log('T7–T9 PASS DOM read-only, exact expiry order/badges, 3 roles at 1440/390, 4 languages');

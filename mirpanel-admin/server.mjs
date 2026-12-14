@@ -45,7 +45,7 @@ import { createEmployeeSystem } from './employee-api.mjs';
 import {createTeamStore} from './team/team-store.mjs';
 import {createTeamHttp} from './team/team-http.mjs';
 import {createSellerFinance} from './team/seller-finance.mjs';
-import {registryTable} from './community/netflix-registry.mjs';
+import {registryTable,renewRegistryManually} from './community/netflix-registry.mjs';
 import {createTeamV2,problemMailMessage} from './team/team-v2.mjs';
 import {createOrderMailTransport} from './community/order-mail-transport.mjs';
 import {createTeamSettings} from './team/team-settings.mjs';
@@ -1657,7 +1657,7 @@ let teamHttpInstance;
 function teamHttp(){
  if(teamHttpInstance!==undefined)return teamHttpInstance;
  const secret=process.env.TEAM_SESSION_SECRET||config.tokenSecret;
- try{teamHttpInstance=createTeamHttp({serve:serveFile,store:createTeamStore(()=>ownerCommunity.integrationPool()),v2:teamV2,finance:teamSellerFinance,settings:teamSettings,registry:async()=>registryTable(await ownerCommunity.integrationPool(),createPaymentSecurity(config)),supportNotice:async(userId,text)=>supportOrderNotice(await ownerCommunity.integrationPool(),userId,text),problemMail:async(userId,m)=>{const send=createOrderMailTransport(process.env,null);if(!send)return false;const pool=await ownerCommunity.integrationPool();const email=(await pool.query('select email from mirpanel_community."user" where id=$1',[userId])).rows[0]?.email;if(!email)return false;await send('order',{user:{email},...problemMailMessage(m),idempotencyKey:'order-info-request:'+m.orderId+':'+m.requestId});return true;},secret,secure:config.secureCookie||config.adminBaseUrl.startsWith('https://'),json,readRawBody,sameOrigin,safeEqual,getOrder:id=>paymentSystem.store.getOrder(id),isOwnerSession:async req=>getSession(req)?.role==='admin'&&!getSession(req).team&&!!await ownerCommunity.verifiedOwnerId(),ownerMutation:(req,res)=>!!requireMutationAuth(req,res),rate:req=>paymentSystem.guardLogin(req)});}
+ try{teamHttpInstance=createTeamHttp({serve:serveFile,store:createTeamStore(()=>ownerCommunity.integrationPool()),v2:teamV2,finance:teamSellerFinance,settings:teamSettings,registryRenew:async input=>renewRegistryManually(await ownerCommunity.integrationPool(),input),registry:async()=>registryTable(await ownerCommunity.integrationPool(),createPaymentSecurity(config)),supportNotice:async(userId,text)=>supportOrderNotice(await ownerCommunity.integrationPool(),userId,text),problemMail:async(userId,m)=>{const send=createOrderMailTransport(process.env,null);if(!send)return false;const pool=await ownerCommunity.integrationPool();const email=(await pool.query('select email from mirpanel_community."user" where id=$1',[userId])).rows[0]?.email;if(!email)return false;await send('order',{user:{email},...problemMailMessage(m),idempotencyKey:'order-info-request:'+m.orderId+':'+m.requestId});return true;},secret,secure:config.secureCookie||config.adminBaseUrl.startsWith('https://'),json,readRawBody,sameOrigin,safeEqual,getOrder:id=>paymentSystem.store.getOrder(id),isOwnerSession:async req=>getSession(req)?.role==='admin'&&!getSession(req).team&&!!await ownerCommunity.verifiedOwnerId(),ownerMutation:(req,res)=>!!requireMutationAuth(req,res),rate:req=>paymentSystem.guardLogin(req)});}
  catch{console.warn('TEAM_PANEL_DISABLED');teamHttpInstance=null;}
  return teamHttpInstance;
 }
