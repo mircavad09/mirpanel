@@ -36,6 +36,8 @@
   try{
    // The photo key comes from the server (window.MirpanelTeam has no account id).
    const p=await api('/api/team/profile'),key=p.key||(team?team.id:'owner');box.dataset.brand='1';
+   window.MirpanelMenuProfile={...p,key};
+   document.dispatchEvent(new CustomEvent('mirpanel:menu-profile',{detail:window.MirpanelMenuProfile}));
    const av=el('span',{class:'brandAvatar','data-brand-avatar':''}),wrap=el('span',{class:'brandAvatarWrap','data-brand-wrap':''});
    if(p.hasAvatar){const img=el('img',{src:'/api/team/avatar/'+key+'?v='+p.avatarVersion,alt:''});img.onerror=()=>{img.remove();av.textContent=p.initials||'M';};av.append(img);}else av.textContent=p.initials||'M';
    wrap.append(av,el('span',{class:'brandOnline','aria-hidden':'true'}));
