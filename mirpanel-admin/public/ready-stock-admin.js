@@ -1,9 +1,9 @@
-import {createStockBrowser} from './ready-stock-browser.js?v=stock-added-date-1';
+import {createStockBrowser} from './ready-stock-browser.js?v=compact-stock-1';
 import {mountNetflixAccountRestock,attachPasswordVisibility} from './netflix-account-restock.js?v=visible-password-1';
 import {parseNetflixStockText,parseReadyAccountsText,stockCards,netflixStockSummary} from './netflix-stock-paste.js?v=room-outcome-1';
 const mounts=new WeakMap();
 const endpoint='/api/admin/payment-ready-stock';
-const ui=s=>window.MirpanelTeam ? window.MirpanelTeamI18n?.stock?.(s)??s : s;
+const ui=s=>window.MirpanelTeam ? window.MirpanelTeamI18n?.stockCompact?.(s)??window.MirpanelTeamI18n?.stock?.(s)??s : s;
 function translateStock(node){
  if(!window.MirpanelTeam||!window.MirpanelTeamI18n?.stock)return;
  const walk=document.createTreeWalker(node,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT);
@@ -41,27 +41,26 @@ export function mountReadyStock(host,api){
     <h3><b aria-hidden="true">1</b><span>Məhsul və paket</span></h3>
     <div class="readyStockSelectors"><div class="readyStockProductSelect"><span data-product-logo aria-hidden="true">◇</span><label>Məhsul<select name="product" aria-label="Məhsul" required></select></label></div>
     <label>Paket<select name="plan" aria-label="Paket" required></select></label></div>
-    <div class="readyStockChips"><div><span>Satışda:</span> <strong data-sales>—</strong></div><div><span>Hazır hesab:</span> <strong data-ready>—</strong></div><div><span>Satılıb:</span> <strong data-sold>—</strong></div></div>
+    <div class="readyStockChips"><div><strong data-sales>—</strong><span>Satışda</span></div><div><strong data-ready>—</strong><span>Hazır</span></div><div><strong data-sold>—</strong><span>Satılıb</span></div></div>
     <div id="readyStockSaleEditor">
-     <div class="readyStockSale"><label>Neçə ədəd satılsın?<input name="sales" type="number" min="0" max="10000" step="1" inputmode="numeric" aria-describedby="readyStockSaleHelp"></label><button class="btn" type="button" data-save-sales>Saxla</button></div>
-     <p id="readyStockSaleHelp">Boş = limitsiz · 0 = satış dayanır</p>
+     <label><span class="readyStockSaleCaption">Neçə ədəd satılsın? <small id="readyStockSaleHelp">(boş = ∞ · 0 = dayanır)</small></span>
+      <input name="sales" type="number" min="0" max="10000" step="1" inputmode="numeric" aria-describedby="readyStockSaleHelp">
+     </label><button class="btn" type="button" data-save-sales>Saxla</button>
     </div>
-    <label class="readyStockCheck readyStockDelivery"><input name="auto" type="checkbox" role="switch" aria-describedby="ready-stock-auto-help${deliveryReadOnly?' ready-stock-auto-locked':''}" ${deliveryReadOnly?'disabled':''}><span>Avtomatik təhvil</span>${deliveryReadOnly?'<span aria-hidden="true">🔒</span>':''}</label>
-    ${deliveryReadOnly?'<small id="ready-stock-auto-locked">Bu ayarı yalnız admin dəyişir</small>':''}
-    <p id="ready-stock-auto-help">Ödəniş təsdiqlənən kimi hazır hesab müştəriyə göndərilir.</p>
+    <label class="readyStockCheck readyStockDelivery"><span>Avtomatik təhvil <span aria-hidden="true">🔒</span><small id="ready-stock-auto-help">Bu ayarı yalnız admin dəyişir</small></span><input name="auto" type="checkbox" role="switch" aria-describedby="ready-stock-auto-help" ${deliveryReadOnly?'disabled':''}></label>
     <p data-delivery-progress role="status" aria-live="polite"></p>
     </section>
-    <section class="readyStockCard readyStockStep">
-    <h3><b aria-hidden="true">2</b><label for="ready-stock-message">Müştəriyə göndəriləcək mesaj</label><small>bütün paketlər üçün</small></h3>
-    <textarea id="ready-stock-message" name="template" rows="4" maxlength="8000" spellcheck="false" data-i18n-skip></textarea>
+    <details class="readyStockCard readyStockStep readyStockMessage">
+    <summary><b aria-hidden="true">2</b><span>Müştəriyə göndəriləcək mesaj</span><small>bütün paketlər üçün</small></summary>
+    <textarea aria-label="Müştəriyə göndəriləcək mesaj" id="ready-stock-message" name="template" rows="4" maxlength="8000" spellcheck="false" data-i18n-skip></textarea>
     <div class="readyStockActions readyStockSplit"><button class="btn" type="button" data-add-guide>🔗 Təlimat keçidi əlavə et</button><button class="btn" type="button" data-save-message>Mesajı saxla</button></div>
-    </section>
+    </details>
     <section class="readyStockCard readyStockStep">
     <h3><b aria-hidden="true">3</b><span>Hesab əlavə et</span></h3>
-    <details data-netflix-paste><summary>📋 Çoxlu hesabı birdən yapışdır</summary><label><span data-paste-format></span><textarea name="netflixPaste" rows="4" spellcheck="false" autocomplete="off"></textarea></label><div class="readyStockActions"><button class="btn" type="button" data-netflix-fill>Cədvələ doldur</button></div></details>
-    <div class="readyStockTable" role="table" aria-label="Hesab əlavə et"><div class="readyStockTableHead" role="row"><span role="columnheader">#</span><span role="columnheader">E-poçt</span><span role="columnheader">Şifrə</span><span role="columnheader" data-netflix-column>Otaq</span><span role="columnheader" data-netflix-column>PIN</span><span role="columnheader" aria-label="Sil">🗑</span></div><div data-messages role="rowgroup"></div></div>
+    <details data-netflix-paste><summary><span data-paste-summary></span></summary><label><textarea aria-label="Çoxlu hesabı birdən yapışdır" name="netflixPaste" rows="4" spellcheck="false" autocomplete="off"></textarea></label><div class="readyStockActions"><button class="btn" type="button" data-netflix-fill>Cədvələ doldur</button></div></details>
+    <div class="readyStockTable" role="table" aria-label="Hesab əlavə et"><div class="readyStockTableHead" role="row"><span role="columnheader">#</span><span role="columnheader">E-poçt</span><span role="columnheader">Şifrə</span><span role="columnheader" aria-label="Sil"></span></div><div data-messages role="rowgroup"></div></div>
     <div class="readyStockActions readyStockSplit"><button class="btn" type="button" data-add-unit>+ Sətir əlavə et</button><button class="btn primary" type="submit">Hesabları stoka əlavə et</button></div>
-    <div data-submit-status role="status" aria-live="polite"></div>
+    <div data-submit-status role="status" aria-live="polite"></div><div data-stock-error role="alert" hidden><span></span><button class="btn" type="button" data-stock-retry></button></div>
     </section>
    </form>
    <section class="readyStockCard readyStockStep">
@@ -99,7 +98,12 @@ export function mountReadyStock(host,api){
  const accountHost=q('[data-saved-accounts]');
  const manageAccount=data=>api(endpoint,{method:'POST',body:JSON.stringify({accountManage:data})});
  let roomData=[];
- const stockBrowser=createStockBrowser({search:(productId,q)=>api(endpoint+'/search',{method:'POST',body:JSON.stringify({productId,q})}),renderRow:entry=>{
+ let stockRows=[];
+ const stockBrowser=createStockBrowser({translate:ui,search:async(productId,q)=>{
+  if(!window.MirpanelTeam)return api(endpoint+'/search',{method:'POST',body:JSON.stringify({productId,q})});
+  const needle=q.toLocaleLowerCase();
+  return {matches:stockRows.filter(row=>[row.email,row.room,row.orderCode].some(value=>String(value??'').toLocaleLowerCase().includes(needle)))};
+ },renderRow:entry=>{
   if(entry.kind==='account')return renderSavedAccount(entry.data);
   const section=roomSection('',roomData.filter(r=>(r.groupId||r.id)===(entry.data.groupId||entry.id)),undefined,entry.id);const group=section.querySelector('.netflixAccountGroup');
   const heading=group.querySelector('.netflixAccountHeader h4');const id=heading.querySelector('code');heading.replaceChildren('Hesab ',id);
@@ -109,42 +113,6 @@ export function mountReadyStock(host,api){
   }
   return group;
  }});
- const browserRoot=stockBrowser.element,browserContent=browserRoot.querySelector('.readyStockBrowserContent'),searchField=browserRoot.querySelector('input[type=search]');
- browserRoot.querySelector('h3').remove();
- searchField.placeholder=ui('Axtar: e-poçt, sifariş, otaq, PIN');
- translateStock(browserRoot);
- const readyOpen=new Map();
- function presentStockLists(){
-  const archive=browserContent.querySelector(':scope > .readyStockArchive');
-  if(!archive)return;
-  const productId=product.value,rows=[...browserContent.children];
-  if(!rows[0].matches('.readyStockReady')){
-   const ready=document.createElement('details'),summary=document.createElement('summary');
-   ready.className='readyStockReady';ready.open=readyOpen.get(productId)??false;
-   const count=productId==='netflix'?roomData.filter(r=>!assigned(r)&&r.sellable).length:savedAccounts.filter(r=>r.productId===productId&&!r.assigned&&r.status!=='sold'&&!r.reviewRequired).length;
-   summary.textContent=ui('Satışa hazır')+' '+count;
-   ready.append(summary);browserContent.prepend(ready);ready.append(rows[0]);
-   ready.ontoggle=()=>{if(ready.isConnected)readyOpen.set(productId,ready.open);};
-   const archiveSummary=archive.querySelector('summary');
-   archiveSummary.textContent=ui('Satılan və müştəriyə bağlanan')+' '+(archiveSummary.textContent.match(/\d+$/)?.[0]??0);
-   let other=browserContent.querySelector(':scope > .readyStockOther');
-   if(other){const heading=other.querySelector('summary');heading.textContent=ui('Satışa hazır olmayan')+' '+(heading.textContent.match(/\d+$/)?.[0]??0);}
-   else{other=document.createElement('details');other.className='readyStockOther';const heading=document.createElement('summary');heading.textContent=ui('Satışa hazır olmayan')+' 0';other.append(heading);browserContent.append(other);}
-  }
-  for(const record of browserContent.querySelectorAll('.readyStockReady [data-stock-record]')){
-   const heading=record.querySelector('.readyStockRecordHeading'),operations=record.querySelector('.readyStockRecordOperations');
-   if(!operations||heading.querySelector('[data-stock-pencil]'))continue;
-   const pencil=document.createElement('button');pencil.type='button';pencil.className='btn';pencil.dataset.stockPencil='';pencil.textContent='✏️';pencil.setAttribute('aria-label',ui('Redaktə et'));
-   pencil.onclick=()=>{
-    const edit=()=>operations.querySelector('.readyAccountEdit,.netflixRoomEditAction')?.click();
-    if(operations.dataset.loaded){operations.open=true;edit();return;}
-    operations.addEventListener('toggle',edit,{once:true});operations.open=true;
-   };
-   heading.append(pencil);
-  }
-  translateStock(browserContent);
- }
- new MutationObserver(presentStockLists).observe(browserContent,{childList:true,subtree:true});
  function openExistingStockAccount(email){
   const dialog=document.createElement('dialog');dialog.className='readyStockCard netflixRoomBind';
   const panel=document.createElement('div'),row=document.createElement('section');
@@ -165,10 +133,13 @@ export function mountReadyStock(host,api){
  function updateStockBrowser(){
   const id=product.value,netflix=id==='netflix';accountHost.hidden=netflix||!id;
   const parent=netflix?roomLists:accountHost;if(stockBrowser.element.parentElement!==parent)parent.append(stockBrowser.element);
-  const rows=netflix?roomData.map(r=>({kind:'room',id:r.id,email:r.accountEmail||'',room:r.name,plan:r.planName||'Bütün uyğun paketlər',orderCode:r.orderCode,customerLabel:r.customer?r.customer.name+(r.customer.memberNumber?' · #'+r.customer.memberNumber:''):'',bucket:assigned(r)?'sold':r.sellable?'ready':'other',data:r})):
-   savedAccounts.filter(r=>r.productId===id).map(r=>({kind:'account',id:r.id,email:r.email,plan:r.planName,orderCode:r.orderCode,customerLabel:r.customer?r.customer.name+(r.customer.id?' · #'+r.customer.id:''):'',bucket:r.assigned||r.status==='sold'?'sold':r.reviewRequired?'other':'ready',data:r}));
-  stockBrowser.update(id,rows);
-  presentStockLists();
+  const title=selected().p?.title;
+  stockRows=netflix?roomData.map(r=>({kind:'room',id:r.id,email:r.accountEmail||'',room:r.name,product:title,plan:r.planName||'Bütün uyğun paketlər',orderCode:r.orderCode,
+   bucket:assigned(r)?'sold':r.sellable?'ready':'other',manage:!window.MirpanelTeam,data:r})):
+   savedAccounts.filter(r=>r.productId===id).map(r=>({kind:'account',id:r.id,email:r.email,product:r.productName||title,plan:r.planName,orderCode:r.orderCode,
+    bucket:r.assigned||r.status==='sold'?'sold':r.reviewRequired||r.packageAvailable===false?'other':'ready',manage:!window.MirpanelTeam&&r.editable,data:r}));
+  stockBrowser.update(id,stockRows);
+  renderCounts(selected().item);
  }
  let lastRooms;
  const assigned=row=>!!(row.deliveryId||row.legacyAssignmentId);
@@ -389,11 +360,12 @@ export function mountReadyStock(host,api){
   manualList.querySelector('[data-sheet-entries]').replaceChildren(...entries.map(sheetSyncStatus));
   if(!entries.length)manualList.querySelector('[data-sheet-entries]').textContent='Gözləyən sinxronizasiya yoxdur.';
   if(!Array.isArray(rows)){
+   roomData=[];
    roomLists.replaceChildren();
    roomStatus.textContent='Otaq stoku bazada hələ aktiv deyil.';
    return;
   }
-  roomData=rows;updateStockBrowser();
+  roomStatus.textContent='';roomData=rows;
  }
  function roomSection(title,rows,empty,onlyRoomId){
   const section=document.createElement('section'),heading=document.createElement('h3'),roomList=document.createElement('ul');
@@ -600,6 +572,15 @@ export function mountReadyStock(host,api){
   if(row.dataset.roomRequest)return {...account,requestId:row.dataset.roomRequest,name:value('name').trim(),pin:value('pin').trim(),...(draft&&row.netflixBlocked?{blocked:row.netflixBlocked}:{})};
   return account;
  });
+ const stockError=q('[data-stock-error]'),retry=q('[data-stock-retry]');
+ retry.onclick=()=>void refresh();
+ function showReadError(failed){
+  const english=window.MirpanelTeam&&window.MirpanelTeamI18n?.lang()!=='az';
+  stockError.hidden=!failed;
+  stockError.firstElementChild.textContent=english?'⚠ Stock list could not load. Your last saved data is safe.':'⚠ Stok siyahısı yüklənmədi. Son saxlanmış məlumat təhlükəsizdir.';
+  retry.textContent=english?'↻ Retry':'↻ Yenidən yüklə';
+ }
+ form.addEventListener('input',()=>controls());
  const say=(text,error=false)=>{report.textContent=ui(text);report.dataset.error=String(error);};
  function controls(){
   const locked=busy||!!pending,absent=!selected().item;
@@ -612,6 +593,8 @@ export function mountReadyStock(host,api){
   saveMessage.classList.toggle('primary',dirty);
   saveMessage.setAttribute('aria-disabled',String(busy||!selected().p||!!(pending&&pending.type!=='message')||(!pending&&!dirty)));
   add.disabled=locked||absent||accounts().length>=20;
+  const filled=accounts().filter(row=>row.email||row.password||row.name||row.pin).length;
+  submit.textContent=window.MirpanelTeam&&window.MirpanelTeamI18n?.lang()!=='az'?'Add '+filled+' account'+(filled===1?'':'s')+' to stock':filled+' hesabı stoka əlavə et';
   submit.disabled=busy||absent||(pending&&pending.type!=='accounts');
   saveSales.disabled=busy||absent||(pending&&pending.type!=='sales');
   for(const b of list.querySelectorAll('button'))b.disabled=locked;
@@ -633,7 +616,7 @@ export function mountReadyStock(host,api){
    row.remove();numberAccounts();row.dispatchEvent(new Event('netflix-restock-remove'));controls();
    (nearby?.querySelector('button')||add).focus();
   };
-  row.append(heading);
+  removeCell.className='readyStockRemove';row.append(heading);
   const fields=[['E-poçt','email','email',254],['Şifrə','password','text',512]];
   if(selected().p?.id==='netflix'){
    row.dataset.roomRequest=value.requestId||crypto.randomUUID();
@@ -645,7 +628,7 @@ export function mountReadyStock(host,api){
    label.setAttribute('role','cell');caption.textContent=ui(name);box.setAttribute('aria-label',ui(name));box.name=field;box.type=type;box.maxLength=max;box.autocomplete=field==='password'?'new-password':'off';box.value=value[field]||'';
    if(field==='password'||field==='pin'){box.spellcheck=false;box.autocapitalize='off';}
    if(field==='pin'){box.inputMode='numeric';box.pattern='[0-9]{4}';}
-   label.append(caption,box);if(field==='password')attachPasswordVisibility(box);row.append(label);
+   label.append(caption,box);if(field==='password'){label.classList.add('readyStockPassword');attachPasswordVisibility(box);box.type='password';box.nextElementSibling.setAttribute('aria-label',ui('Şifrəni göstər'));box.nextElementSibling.setAttribute('aria-pressed','true');}row.append(label);
   }
   row.append(removeCell);
   messageList.append(row);numberAccounts();controls();
@@ -679,13 +662,14 @@ export function mountReadyStock(host,api){
   const netflix=p?.id==='netflix';
   roomHost.hidden=!netflix;renderSavedAccounts();
   q('.readyStockTable').classList.toggle('is-netflix',netflix);
-  for(const column of host.querySelectorAll('[data-netflix-column]'))column.hidden=!netflix;
-  q('[data-paste-format]').textContent=ui(netflix?'E-poçt, şifrə, otaq, PIN':'E-poçt, şifrə');
+  q('[data-paste-summary]').textContent=window.MirpanelTeam&&window.MirpanelTeamI18n?.lang()!=='az'
+   ?'📋 Paste many: '+(netflix?'email, password, room, PIN':'email, password')+' — one per line'
+   :'📋 Çoxlu yapışdır: '+(netflix?'e-poçt, şifrə, otaq, PIN':'e-poçt, şifrə')+' — hər sətirdə bir hesab';
   form.elements.netflixPaste.placeholder=netflix?'email, password, room, PIN':'email, password';
   const logo=q('[data-product-logo]');logo.textContent='◇';
   try{const url=new URL(p?.image,'https://mirpanel.com/');if(p?.image&&url.protocol==='https:'){const image=new Image();image.src=url.href;image.alt='';image.onerror=()=>image.remove();logo.append(image);}}catch{}
   activeProduct=p?.id;template.value=messageDrafts.get(activeProduct)??p?.message??'';
-  renderCounts(item);
+  updateStockBrowser();
   sales.value=item?.sales==null?'':String(item.sales);
   const draftKey=item?JSON.stringify([p.id,item.index,item.signature]):null;
   if(activeDraft?.key!==draftKey)deliveryProgress.textContent='';
@@ -700,9 +684,8 @@ export function mountReadyStock(host,api){
  }
  function renderCounts(item){
   q('[data-sales]').textContent=!item?'—':item.sales===null?ui('Limitsiz'):item.sales;
-  q('[data-ready]').textContent=item?.ready??'—';
-  const p=selected().p;
-  q('[data-sold]').textContent=!p?'—':p.id==='netflix'?roomData.filter(assigned).length:savedAccounts.filter(r=>r.productId===p.id&&(r.assigned||r.status==='sold')).length;
+  q('[data-ready]').textContent=item?stockRows.filter(row=>row.bucket==='ready').length:'—';
+  q('[data-sold]').textContent=item?stockRows.filter(row=>row.bucket==='sold').length:'—';
  }
  function renderProducts(){
   list.replaceChildren();
@@ -722,12 +705,13 @@ export function mountReadyStock(host,api){
   }
  }
  async function refresh(){
-  if(pending)return;
   if(read)await read.catch(()=>{});
+  if(pending||read)return;
+  retry.disabled=true;
   const request=read=api(endpoint);
-  try{const next=await request,p=product.value,i=plan.value;showRooms(next.netflixRooms,next.netflixSheetManual??[],true,next.netflixSheetQueue);rememberDraft();savedAccounts=next.accounts||[];products=next.products;loaded=true;product.replaceChildren(...products.map(x=>new Option(x.title,x.id)));if(products.some(x=>x.id===p))product.value=p;fillPlans(i);renderProducts();renderPlan();}
-  catch(e){say('Stok yüklənmədi. '+(e.message||'Yenidən cəhd edin.'),true);}
-  finally{if(read===request)read=null;controls();}
+  try{const next=await request,p=product.value,i=plan.value;showRooms(next.netflixRooms,next.netflixSheetManual??[],true,next.netflixSheetQueue);rememberDraft();savedAccounts=next.accounts||[];products=next.products;loaded=true;product.replaceChildren(...products.map(x=>new Option(x.title,x.id)));if(products.some(x=>x.id===p))product.value=p;fillPlans(i);renderProducts();renderPlan();showReadError(false);}
+  catch{showReadError(true);}
+  finally{if(read===request)read=null;retry.disabled=false;controls();}
  }
  async function send(type){
   if(busy||pending&&pending.type!==type)return;
@@ -825,7 +809,7 @@ export function mountReadyStock(host,api){
  saveSales.onclick=()=>void send('sales');form.onsubmit=e=>{e.preventDefault();void send('accounts');};
  async function pollRooms(){
   const visible=()=>host.isConnected&&!document.hidden&&(!roomHost.closest('[hidden],.hidden')||!accountHost.closest('[hidden],.hidden'));
-  const editing=()=>document.querySelector('.readyAssignedDialog[open]')||roomHost.querySelector('dialog[open],form,button:disabled')||accountHost.querySelector('dialog[open]');
+  const editing=()=>document.querySelector('.readyAssignedDialog[open]')||host.querySelector('.readyStockRecordOperations:not([hidden]),dialog[open]');
   if(!visible()||read||busy||pending||editing())return;
   read=api(endpoint);
   try{
@@ -839,13 +823,13 @@ export function mountReadyStock(host,api){
      const plan=stock.plans.find(p=>p.index===item.index&&p.signature===item.signature);
      if(plan){item.ready=plan.ready;item.sales=plan.sales;item.waiting=plan.waiting;item.allowWaiting=plan.allowWaiting;item.autoWallet=plan.autoWallet;}
     }
-    if(selected().p?.id===stock.id){auto.checked=!!selected().item?.autoWallet;renderCounts(selected().item);}
+    if(selected().p?.id===stock.id){auto.checked=!!selected().item?.autoWallet;}
     const counter=[...list.querySelectorAll('[data-product]')].find(n=>n.dataset.product===stock.id)?.querySelector('[data-product-ready]');
     if(counter)counter.textContent=stock.readyTotal+(stock.id==='netflix'?' hazır yer':' hazır hesab')+(stock.unmatchedReady?' · '+stock.unmatchedReady+' köhnə paketdə — yoxlama tələb olunur':'');
    }
    showRooms(next.netflixRooms,next.netflixSheetManual??[],false,next.netflixSheetQueue);
-   if(JSON.stringify(savedAccounts)!==JSON.stringify(next.accounts||[])){savedAccounts=next.accounts||[];renderSavedAccounts();}
-  }catch(e){say('Stok yüklənmədi. Son təsdiqlənmiş məlumat saxlanılır. '+(e.message||''),true);}
+   savedAccounts=next.accounts||[];renderSavedAccounts();showReadError(false);
+  }catch{showReadError(true);}
   finally{read=null;}
  }
  const timer=setInterval(()=>{if(host.isConnected)void pollRooms();else clearInterval(timer);},5000);

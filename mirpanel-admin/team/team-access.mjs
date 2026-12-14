@@ -157,7 +157,17 @@ export const AUDIT_LABELS={
  'login':'Daxil oldu','logout':'Çıxış etdi','login.failed':'Uğursuz giriş'
 };
 // Seller stock view: only assigned products, nothing else from the owner view.
-export function filterStock(data,products){return {products:(data?.products||[]).filter(p=>products.includes(p?.id)).map(p=>maskContacts(p))};}
+export function filterStock(data,products){
+ const allowed=new Set(products||[]);
+ const {products:catalog,accounts,netflixRooms}=filterStaffStock(data);
+ return {
+  products:catalog.filter(p=>allowed.has(p.id)).map(p=>maskContacts(p)),
+  accounts:accounts.filter(row=>allowed.has(row.productId)).map(({customer,...row})=>maskContacts(row)),
+  ...(allowed.has('netflix')?{netflixRooms:netflixRooms?.map(({id,name,accountEmail,createdAt,planName,deliveryId,legacyAssignmentId,sellable,status})=>({
+   id,name,accountEmail:accountEmail?maskEmail(accountEmail):'',createdAt,planName,deliveryId:!!deliveryId,legacyAssignmentId:!!legacyAssignmentId,sellable,status
+  }))??null}:{})
+ };
+}
 // Drop array entries that name a product outside the seller's list.
 export function filterProducts(value,products){
  if(Array.isArray(value))return value.filter(v=>!(v&&typeof v==='object'&&typeof v.productId==='string'&&!products.includes(v.productId))).map(v=>filterProducts(v,products));
