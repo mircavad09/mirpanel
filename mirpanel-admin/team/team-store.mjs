@@ -2,6 +2,7 @@
 import crypto from 'node:crypto';
 import {promisify} from 'node:util';
 import {ensureSchema} from '../community/schema-setup.mjs';
+import {readTeamActivity,recordTeamActivity} from './team-activity.mjs';
 const scrypt=promisify(crypto.scrypt);
 export const ROLES=['staff','seller'];
 export const MAX_FAILED=5,LOCK_MS=15*60000;
@@ -64,6 +65,9 @@ export function createTeamStore(getPool,{now=Date.now}={}){
  const audit=(q,actor,action,target,detail={},key=null)=>q.query('insert into mirpanel_community.team_audit_log(actor_id,actor_login,actor_role,action,target,detail,idempotency_key) values($1,$2,$3,$4,$5,$6,$7) on conflict(idempotency_key) do nothing returning id',[actor.id||null,actor.login,actor.role,action,target||null,JSON.stringify(detail),key]);
  return {
   ready,
+  async recordLogin(id){return recordTeamActivity(await ready(),id,now());},
+  async heartbeat(id,seconds){return recordTeamActivity(await ready(),id,now(),seconds);},
+  async activity(){return readTeamActivity(await ready(),now());},
   async list(){const pool=await ready();const {rows}=await pool.query('select * from mirpanel_community.team_accounts order by created_at');const acc=await accessOf(pool,rows.map(r=>r.id));return rows.map(r=>publicAccount(r,acc.get(r.id)||[]));},
   async create(actor,input){
    const a={id:crypto.randomUUID(),login:login(input.login),role:role(input.role),gmail:gmail(input.gmail),hash:await hashTeamPassword(input.password)},list=a.role==='seller'?products(input.products):[];

@@ -107,3 +107,4 @@
     display: flex;
   }
 }
+.nav [data-team-chat-slot]>.navBtn,.nav [data-owner-profile-slot]>.navBtn{width:100%}

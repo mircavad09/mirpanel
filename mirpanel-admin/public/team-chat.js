@@ -30,7 +30,10 @@
   if(denied)return;const sidebar=document.querySelector('#adminSidebar .nav');if(!sidebar||sidebar.querySelector('.teamChatNav'))return;
   const b=el('button',{type:'button',class:'navBtn teamChatNav'});b.append((()=>{const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('class','adminMenuIcon');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');const p=document.createElementNS(ns,'path');p.setAttribute('d','M4 4h16v12H8l-4 4z M8 9h8 M8 12h5');svg.append(p);return svg;})(),el('span',{class:'adminMenuLabel'},t('tchat.nav')),el('b',{class:'teamChatBadge',hidden:''},'0'));
   b.onclick=()=>{document.querySelector('.mv2Backdrop.mv2Open')?.click();document.documentElement.classList.remove('mv2DrawerOpen');open();};
-  const after=sidebar.querySelector('[data-view="liveSupport"]');if(after)after.after(b);else sidebar.prepend(b);paintBadge();
+  const slot=sidebar.querySelector('[data-team-chat-slot]');
+  const after=sidebar.querySelector('[data-view="liveSupport"]');
+  if(slot){slot.hidden=false;slot.append(b);}else if(after)after.after(b);else sidebar.prepend(b);
+  paintBadge();
  }
  async function pollUnread(){if(denied||panel||document.visibilityState!=='visible')return;try{unreadCount=(await call('GET','/api/team/chat/unread')).unread||0;paintBadge();}catch(e){if(e.status===401||e.status===403){denied=true;navButton()?.remove();}}}
  function render(d){

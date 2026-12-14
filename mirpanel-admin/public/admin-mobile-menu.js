@@ -1,4 +1,6 @@
 const menuIconPaths = {
+  ownerTeam: "M3 20v-2a4 4 0 0 1 4-4h5a4 4 0 0 1 4 4v2 M9.5 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M18 14a4 4 0 0 1 3 4v2 M17 4a4 4 0 0 1 0 7",
+  liveSupport: "M3 14v-2a9 9 0 0 1 18 0v5a4 4 0 0 1-4 4h-3 M3 12h4v6H5a2 2 0 0 1-2-2z M21 12h-4v6h2a2 2 0 0 0 2-2z",
   dashboard: "M9.5 3h5l.6 2.6 2 .9 2.3-1.2 2.3 4-2 1.7v2l2 1.7-2.3 4-2.3-1.2-2 .9-.6 2.6h-5l-.6-2.6-2-.9-2.3 1.2-2.3-4 2-1.7v-2l-2-1.7 2.3-4 2.3 1.2 2-.9z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
   products: "M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10",
   communityUsers: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2 M16 5a3 3 0 0 1 0 6 M18 14a4 4 0 0 1 3 4v2",
@@ -60,7 +62,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const sidebarPosition = document.createComment("Desktop sidebar position");
   sidebar.before(sidebarPosition);
 
-  const quickLinks = [...nav.querySelectorAll('[data-view="dashboard"], [data-primary-navigation] .navBtn')];
+  const ownerOther = nav.querySelector('[data-owner-other]');
+  const quickLinks = [...nav.querySelectorAll(ownerOther?'[data-primary-navigation] > .navBtn,[data-team-chat-slot]':'[data-view="dashboard"], [data-primary-navigation] .navBtn')];
   const groups = [
     ["Balans və mühasibatlıq", ["paymentReviews"]],
     ["Məhsul idarəetməsi", ["categories", "sellers", "apiIntegrations", "orders", "netflixAccounts"]],
@@ -69,7 +72,7 @@ document.addEventListener("DOMContentLoaded", () => {
   ];
   const key = link => link.dataset.view || link.getAttribute("href");
   const links = [...nav.querySelectorAll(".navBtn")];
-  const linkedIcons = { "/admin/workforce": "workforce", "/admin/users": "communityUsers" };
+  const linkedIcons = { "/admin/workforce": "workforce", "/admin/isci-stok-maas": "workforce", "/admin/users": "communityUsers" };
   for (const link of links) addMenuIcon(link, link.dataset.view || linkedIcons[key(link)]);
   addMenuIcon(sidebar.querySelector(".logout"), "logout");
   const mobileLinks = document.createElement("div");
@@ -106,6 +109,15 @@ document.addEventListener("DOMContentLoaded", () => {
     header.after(sidebar);
     nav.append(mobileLinks);
     for (const link of quickLinks) moveLink(link, mobileLinks);
+    if(ownerOther){
+      const details=document.createElement('details'), summary=document.createElement('summary');
+      summary.textContent='Digər';
+      details.append(summary);
+      for(const link of ownerOther.querySelectorAll(':scope > .navBtn,:scope > [data-owner-profile-slot]'))moveLink(link,details);
+      mobileLinks.append(details);
+      for(const link of nav.querySelectorAll('[data-owner-group-chat] .navBtn'))moveLink(link,mobileLinks);
+      return;
+    }
     for (const [label, ids] of groups) {
       const details = document.createElement("details");
       const summary = document.createElement("summary");

@@ -48,7 +48,10 @@
  function settingsHighlight(active){
   const button=document.querySelector('.teamSettingsNav');
   if(!button)return;
-  if(active)for(const other of document.querySelectorAll('#adminSidebar .navBtn.active:not(.teamSettingsNav)'))other.classList.remove('active');
+  if(active)for(const other of document.querySelectorAll('#adminSidebar .navBtn.active:not(.teamSettingsNav)')){
+   other.classList.remove('active');
+   other.removeAttribute('aria-current');
+  }
   button.classList.toggle('active',active);
   if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
  }
@@ -221,7 +224,11 @@
   const nav=document.querySelector('#adminSidebar .nav');if(!nav||nav.querySelector('.teamSettingsNav'))return;
   const b=el('button',{type:'button',class:'navBtn teamSettingsNav'});b.append((()=>{const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('class','adminMenuIcon');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');const p=document.createElementNS(ns,'path');p.setAttribute('d','M9.5 3h5l.6 2.6 2 .9 2.3-1.2 2.3 4-2 1.7v2l2 1.7-2.3 4-2.3-1.2-2 .9-.6 2.6h-5l-.6-2.6-2-.9-2.3 1.2-2.3-4 2-1.7v-2l-2-1.7 2.3-4 2.3 1.2 2-.9z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z');svg.append(p);return svg;})(),el('span',{class:'adminMenuLabel'},t('settings.nav')));
   b.onclick=()=>{document.querySelector('.mv2Backdrop.mv2Open')?.click();document.documentElement.classList.remove('mv2DrawerOpen');void openSettings();};
-  const after=nav.querySelector('[data-view="communityShop"]');if(after)after.after(b);else nav.append(b);settingsHighlight(location.hash===settingsHash);
+  const slot=nav.querySelector('[data-owner-profile-slot]');
+  const after=nav.querySelector('[data-view="communityShop"]');
+  if(slot){b.querySelector('.adminMenuLabel').textContent=t('settings.title');slot.hidden=false;slot.append(b);}
+  else if(after)after.after(b);else nav.append(b);
+  settingsHighlight(location.hash===settingsHash);
  }
  // Presence for the customer widget header: ping while the panel is open and visible; online = last 2 minutes.
  let presenceAt=0;
@@ -230,6 +237,18 @@
   try{const headers={'Content-Type':'application/json','X-CSRF-Token':await csrf()};await fetch('/api/team/presence',{method:'POST',credentials:'same-origin',keepalive:leave,headers,body:JSON.stringify({leave})});}catch{}
  }
  void presence();setInterval(()=>void presence(),60000);document.addEventListener('visibilitychange',()=>void presence());addEventListener('pagehide',()=>void presence(true));
+ if(team){
+  let visibleSince=null;
+  const heartbeat=()=>{
+   if(document.visibilityState!=='visible'){visibleSince=null;return;}
+   const now=performance.now(),seconds=visibleSince===null?0:Math.min(120,Math.floor((now-visibleSince)/1000));
+   visibleSince=now;
+   void api('/api/team/activity/heartbeat',{method:'POST',body:{visibleSeconds:seconds}}).catch(()=>{});
+  };
+  document.addEventListener('visibilitychange',heartbeat);
+  setInterval(heartbeat,60000);
+  heartbeat();
+ }
 
  let queued=false;
  const tick=()=>{queued=false;settingsNav();void paintBrand();refreshStates();watchDelivery();void paintTemplates();};
