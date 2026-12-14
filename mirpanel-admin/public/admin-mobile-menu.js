@@ -9,6 +9,7 @@ const menuIconPaths = {
   readyStock: "M8 3h8v7H8z M3 12h8v8H3z M13 12h8v8h-8z M12 3v3 M7 12v3 M17 12v3",
   communityShop: "M20 8V5H5a2 2 0 0 0 0 4h16v11H5a2 2 0 0 1-2-2V7 M21 12h-5a2 2 0 0 0 0 4h5 M16 14h.1",
   paymentCosts: "M3 4v16h18 M7 16v-3 M12 16V9 M17 16V5",
+  sellerFinance: "M3 7h18v13H3z M8 7V4h8v3 M3 12h18 M10 12v3h4v-3",
   paymentMethods: "M3 5h18v14H3z M3 10h18 M7 15h3",
   categories: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
   orderGuide: "M12 6c-3-2-6-3-10-2v14c4-1 7 0 10 2 3-2 6-3 10-2V4c-4-1-7 0-10 2z M12 6v14",
@@ -53,91 +54,156 @@ function addMenuIcon(link, name) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  const mobile = matchMedia("(max-width: 760px)");
   const sidebar = document.getElementById("adminSidebar");
+  if (!sidebar) return;
   const nav = sidebar.querySelector(".nav");
   const toggle = document.querySelector(".mobileMenuToggle");
   const close = sidebar.querySelector(".mobileMenuClose");
   const header = toggle.closest("header");
-  const sidebarPosition = document.createComment("Desktop sidebar position");
-  sidebar.before(sidebarPosition);
-
-  const ownerOther = nav.querySelector('[data-owner-other]');
-  const quickLinks = [...nav.querySelectorAll(ownerOther?'[data-primary-navigation] > .navBtn,[data-team-chat-slot]':'[data-view="dashboard"], [data-primary-navigation] .navBtn')];
-  const groups = [
-    ["Balans və mühasibatlıq", ["paymentReviews"]],
-    ["Məhsul idarəetməsi", ["categories", "sellers", "apiIntegrations", "orders", "netflixAccounts"]],
-    ["Sayt məzmunu", ["homepage", "navigation", "banners", "stories", "decorations", "media", "about", "contact", "terms", "seo"]],
-    ["Sistem", ["history", "/admin/workforce"]]
-  ];
-  const key = link => link.dataset.view || link.getAttribute("href");
-  const links = [...nav.querySelectorAll(".navBtn")];
+  const team = window.MirpanelTeam;
+  const seller = team?.role === "seller";
+  const lang = () => seller ? "en" : team ? window.MirpanelTeamI18n?.lang() || "az" : "az";
+  const tr = (az, en) => lang() === "az" ? az : en;
+  const i18n = window.MirpanelTeamI18n;
+  const make = (tag, css, text = "") => {
+    const node = document.createElement(tag); node.className = css;
+    if (text) node.textContent = text;
+    return node;
+  };
+  const write = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+  const button = (css, text, action) => {
+    const node = make("button", css, text); node.type = "button"; node.onclick = action; return node;
+  };
+  document.documentElement.classList.add("mpDrawerShell");
   const linkedIcons = { "/admin/workforce": "workforce", "/admin/isci-stok-maas": "workforce", "/admin/users": "communityUsers" };
-  for (const link of links) addMenuIcon(link, link.dataset.view || linkedIcons[key(link)]);
-  addMenuIcon(sidebar.querySelector(".logout"), "logout");
-  const mobileLinks = document.createElement("div");
-  mobileLinks.className = "mobileMenuLinks";
-  const positions = new Map();
-  let open = false;
+  for (const link of nav.querySelectorAll(".navBtn")) addMenuIcon(link, link.dataset.view || linkedIcons[link.getAttribute("href")]);
+  const logout = sidebar.querySelector(".logout");
+  addMenuIcon(logout, "logout");
+  const footer = make("div", "mpDrawerFoot");
+  const footerLabel = make("span", "");
+  footer.append(footerLabel, logout); sidebar.append(footer);
+  for (const group of nav.querySelectorAll(".navGroup")) {
+    const title = group.querySelector(".navGroupTitle");
+    if (!title || group.hasAttribute("data-primary-navigation")) continue;
+    const details = make("details", "mpDrawerGroup"), summary = make("summary", "mpDrawerGroupTitle");
+    summary.append(...title.childNodes); title.replaceWith(summary);
+    group.before(details); details.append(summary, group);
+  }
+  const bar = make("div", "mpMenuBrand"), mark = make("b", "", "Mir"), subtitle = make("small", "");
+  mark.append(make("i", "", "Panel")); bar.append(mark, subtitle);
+  bar.dataset.teamNoTranslate = ""; toggle.after(bar);
+  header.querySelector(".mobileTitle")?.parentElement.classList.add("mpOldHeading");
+  toggle.replaceChildren(make("span", "", "☰"));
+  toggle.firstChild.setAttribute("aria-hidden", "true");
+  const profile = make("div", "mpDrawerProfile"), avatar = make("div", "mpDrawerAvatar");
+  const bio = make("div", "mpDrawerBio"), name = make("b", ""), sub = make("small", ""), presence = make("small", "mpDrawerStatus");
+  name.dataset.teamNoTranslate = ""; sub.dataset.teamNoTranslate = "";
+  bio.append(name, sub); if (team) bio.append(presence);
+  profile.append(avatar, bio, close); sidebar.prepend(profile);
+  const oldBrand = sidebar.querySelector(".sidebarBrand");
+  if (oldBrand) oldBrand.hidden = true;
+  let own = window.MirpanelMenuProfile || team?.profile, products = [], open = false;
+  function renderIdentity() {
+    const display = own?.displayName || team?.login || "MirPanel";
+    const role = seller ? "Seller" : team ? tr("İşçi","Staff") : "Admin";
+    write(name, display); write(subtitle, display + " · " + role);
+    write(sub, [role, ...products].join(" · "));
+    if (team) {
+      const status = window.MirpanelTeamPreferences?.value?.status || "online";
+      presence.dataset.state = status;
+      write(presence, "● " + ({online:tr("Onlayn","Online"),busy:tr("Məşğul","Busy"),offline:tr("Oflayn","Offline")}[status] || "—"));
+    }
+    const src = own?.hasAvatar && own?.key ? "/api/team/avatar/" + encodeURIComponent(own.key) + "?v=" + encodeURIComponent(own.avatarVersion) : "";
+    if (src && avatar.dataset.src !== src) {
+      const img = make("img", ""); img.src = src; img.alt = "";
+      img.onerror = () => write(avatar, own?.initials || display.slice(0, 2));
+      avatar.replaceChildren(img); avatar.dataset.src = src;
+    } else if (!src) { delete avatar.dataset.src; write(avatar, own?.initials || display.slice(0, 2)); }
+    toggle.setAttribute("aria-label", tr("Menyu","Menu"));
+    close.setAttribute("aria-label", tr("Menyunu bağla","Close menu"));
+    write(footerLabel, tr("MirPanel komandası","MirPanel team"));
+    write(logout.querySelector(".adminMenuLabel"), tr("Çıxış","Sign out"));
+  }
+  document.addEventListener("mirpanel:menu-profile", e => { own = e.detail; renderIdentity(); });
+  document.addEventListener("mirpanel:team-preferences", renderIdentity);
+  document.addEventListener("mirpanel:team-language", renderIdentity);
+  renderIdentity();
 
   function setOpen(next) {
     open = next;
     sidebar.classList.toggle("mobileMenuOpen", open);
+    sidebar.inert = !open;
     toggle.setAttribute("aria-expanded", String(open));
-    mobileLinks.querySelectorAll("details").forEach(group => { group.open = false; });
-  }
-
-  function moveLink(link, target) {
-    // Keep the live button, including its listeners and updated count badge.
-    const position = document.createComment("Desktop link position");
-    link.before(position);
-    positions.set(link, position);
-    target.append(link);
-  }
-
-  function applyLayout() {
-    setOpen(false);
-    if (!mobile.matches) {
-      for (const [link, position] of positions) position.replaceWith(link);
-      positions.clear();
-      mobileLinks.replaceChildren();
-      mobileLinks.remove();
-      sidebarPosition.after(sidebar);
-      return;
-    }
-
-    header.after(sidebar);
-    nav.append(mobileLinks);
-    for (const link of quickLinks) moveLink(link, mobileLinks);
-    if(ownerOther){
-      const details=document.createElement('details'), summary=document.createElement('summary');
-      summary.textContent='Digər';
-      details.append(summary);
-      for(const link of ownerOther.querySelectorAll(':scope > .navBtn,:scope > [data-owner-profile-slot]'))moveLink(link,details);
-      mobileLinks.append(details);
-      for(const link of nav.querySelectorAll('[data-owner-group-chat] .navBtn'))moveLink(link,mobileLinks);
-      return;
-    }
-    for (const [label, ids] of groups) {
-      const details = document.createElement("details");
-      const summary = document.createElement("summary");
-      summary.textContent = label;
-      details.append(summary);
-      const groupLinks = ids.map(id => links.find(item => key(item) === id)).filter(Boolean);
-      if (label === "Sistem") {
-        groupLinks.push(...links.filter(link => !positions.has(link) && !groupLinks.includes(link)));
-      }
-      for (const link of groupLinks) moveLink(link, details);
-      if (groupLinks.length) mobileLinks.append(details);
+    if (open) {
+      const active = nav.querySelector(".active")?.closest("details"); if (active) active.open = true;
+      window.dispatchEvent(new Event("mirpanel:drawer-open"));
     }
   }
 
   function closeMenu() {
     setOpen(false);
     toggle.focus();
-    window.scrollTo(0, 0);
   }
 
+  const orderLink = nav.querySelector('[data-view="paymentOrders"]');
+  const count = orderLink && make("b", "mpDrawerCount");
+  if (count) { count.hidden = true; orderLink.append(count); }
+  const paintCount = n => { if (count) { count.hidden = !(Number(n) > 0); write(count, Number(n) > 99 ? "99+" : String(n || 0)); } };
+  const staffCount = document.getElementById("paymentPendingTabCount");
+  if (!seller && staffCount) {
+    const draw = () => paintCount(staffCount.textContent);
+    draw();
+    new MutationObserver(draw).observe(staffCount, {childList:true,characterData:true,subtree:true});
+  }
+  const read = async path => {
+    const r = await fetch(path, {cache:"no-store"});
+    if (!r.ok) throw Error(tr("Məlumat yüklənmədi.","Could not load data."));
+    return r.json();
+  };
+  if (seller) {
+    const value = make("b", "", "—"), drawerValue = make("b", "", "—");
+    const wallet = make("div", "mpDrawerWallet"), label = make("div", "");
+    const paint = cents => {
+      if (cents == null || !Number.isFinite(Number(cents))) return;
+      const usd = new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(Number(cents)/100);
+      write(value, usd); write(drawerValue, usd);
+    };
+    let history;
+    const openHistory = async () => {
+      if (open) closeMenu();
+      try {
+        const module = await (history ??= import("/team-seller-balance.js?v=team-drawer-1").catch(error => {history = null; throw error;}));
+        if (!document.querySelector(".sellerBalanceDialog[open]")) module.mountSellerBalance(null,{historyOnly:true,onBalance:paint,request:read});
+      } catch { pill.title = "Could not load balance history."; }
+    };
+    const pill = button("mpBalancePill", "Balance", openHistory);
+    pill.append(value); pill.dataset.teamNoTranslate = "";
+    bar.after(pill);
+    label.append(make("span", "", "My balance"), drawerValue);
+    wallet.append(label,button("mpBalanceHistory","📜 History",openHistory));
+    wallet.dataset.teamNoTranslate = ""; profile.after(wallet);
+    let refreshing;
+    const refresh = () => refreshing ??= Promise.allSettled([
+      read("/api/team/seller-balance").then(d => paint(d.balance)),
+      read("/api/team/seller-orders?tab=pending").then(d => {
+        paintCount(d.counts?.pending);
+        products = (d.options?.products || []).map(p => i18n?.display(p.title,"en") || p.title);
+        renderIdentity();
+      })
+    ]).finally(() => { refreshing = null; });
+    void refresh();
+    window.addEventListener("mirpanel:drawer-open", refresh);
+  }
+  if (seller) {
+    const englishMenu = () => {
+      for (const label of nav.querySelectorAll(".adminMenuLabel,.mpDrawerGroupTitle")) {
+        write(label, label.closest(".teamSettingsNav") ? "Settings" : label.closest(".teamChatNav") ? "Team chat" : i18n?.phrase(label.textContent,"en") || label.textContent);
+        label.dataset.teamNoTranslate = "";
+      }
+    };
+    englishMenu();
+    new MutationObserver(englishMenu).observe(nav,{childList:true,subtree:true,characterData:true});
+  }
   toggle.addEventListener("click", () => {
     if (open) closeMenu();
     else {
@@ -152,6 +218,5 @@ document.addEventListener("DOMContentLoaded", () => {
   document.addEventListener("keydown", event => {
     if (open && event.key === "Escape") closeMenu();
   });
-  mobile.addEventListener("change", applyLayout);
-  applyLayout();
+  setOpen(false);
 });

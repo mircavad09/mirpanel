@@ -126,7 +126,7 @@
  // Header: AZ / EN switch (saved on the account, used at the next sign-in) and Tənzimləmələr.
  function addControls(){
   const host=document.querySelector('.topbar')||document.querySelector('header');if(!host)return;
-  const existing=host.querySelector('.teamControls');
+  const existing=document.querySelector('.teamControls');
   if(existing){
    for(const button of existing.querySelectorAll('[data-lang]'))button.setAttribute('aria-pressed',String(button.dataset.lang===lang()));
    existing.querySelector('.teamLangSwitch').setAttribute('aria-label',t('lang.label'));

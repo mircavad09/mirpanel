@@ -2,6 +2,51 @@
    the desktop layout (1440px) is unchanged. JS part: admin-mobile-v2.js. */
 .mv2Gear,.mv2Bell,.mv2Menu,.mv2Backdrop,.mv2FilterToggle{display:none}
 
+/* Shared admin shell: same navigation nodes and listeners at every width. */
+.mpDrawerShell .app{padding-left:0}
+.mpDrawerShell .adminMenuHeader.topbar{display:flex!important;align-items:center;justify-content:flex-start;gap:8px;min-height:56px;height:auto;padding:10px 12px!important;background:#0e1014;border-bottom:1px solid #22272e}
+.mpDrawerShell .adminMenuHeader .mpOldHeading{display:none}
+.mpDrawerShell .adminMenuHeader.topbar>div.mpMenuBrand{flex:1 1 auto;min-width:0;text-align:left;color:#fff;line-height:1.2}
+.mpMenuBrand b,.mpMenuBrand small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mpMenuBrand b{font-size:15px}.mpMenuBrand i{color:#f5c400;font-style:normal}
+.mpMenuBrand small{margin-top:3px;font-size:11.5px;color:#9aa0a6}
+.mpDrawerShell .adminMenuHeader .mobileMenuToggle,.mpDrawerShell .mv2Bell,.mpDrawerShell .mv2Gear{display:inline-grid;place-items:center;flex:0 0 36px;width:36px;height:36px;min-height:36px;padding:0!important;border-radius:10px;border:1px solid #2b313a;background:#1b1f25;color:#fff;font:16px/1 system-ui;cursor:pointer}
+.mpDrawerShell .adminMenuHeader .mobileMenuToggle span{font-size:16px}
+.mpDrawerShell .mv2Bell[hidden],.mpDrawerShell .mv2Gear[hidden]{display:none}
+.mpBalancePill,.mpDrawerWallet{background:#173329;border:1px solid #2a6b4b;border-radius:10px;color:#a6f1c8}
+.mpBalancePill{padding:5px 10px;font:11px/1.2 system-ui;text-align:center;cursor:pointer;white-space:nowrap;flex:none}
+.mpBalancePill b{display:block;font-size:14px;color:#3ddc84}
+.mpDrawerShell #adminSidebar:not(.mobileMenuOpen){display:none}
+.mpDrawerShell #adminSidebar.mobileMenuOpen{box-sizing:border-box;position:fixed!important;inset:0 auto 0 0;display:flex!important;flex-direction:column;gap:0;width:min(290px,100vw);max-width:290px;height:100dvh;padding:14px;overflow:hidden;overscroll-behavior:contain;background:#12151a;border:0;border-right:1px solid #2a2f37;z-index:1200}
+.mpDrawerShell #adminSidebar .sidebarBrand[hidden]{display:none}
+.mpDrawerShell .mv2Backdrop.mv2Open{display:block;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1190}
+html.mpDrawerShell.mv2DrawerOpen,html.mpDrawerShell.mv2DrawerOpen body{overflow:hidden;touch-action:auto}
+.mpDrawerProfile{display:flex;align-items:center;gap:10px;padding-bottom:12px;border-bottom:1px solid #22272e;margin-bottom:10px}
+.mpDrawerAvatar{box-sizing:border-box;width:46px;height:46px;border:2px solid #f5c400;border-radius:50%;overflow:hidden;background:#2a2f37;display:grid;place-items:center;flex:none;font-weight:700}
+.mpDrawerAvatar img{width:100%;height:100%;object-fit:cover}
+.mpDrawerBio{min-width:0;flex:1}.mpDrawerBio b,.mpDrawerBio small{display:block;overflow:hidden;text-overflow:ellipsis}
+.mpDrawerBio b{font-size:14.5px;color:#fff}.mpDrawerBio small{font-size:11.5px;color:#9aa0a6}
+.mpDrawerBio small[data-state=online]{color:#3ddc84}.mpDrawerBio small[data-state=busy]{color:#f5c400}
+.mpDrawerShell #adminSidebar .mobileMenuClose{display:grid;place-items:center;flex:none;align-self:center;width:32px;height:32px;min-height:32px;padding:0;border:0;background:transparent;color:#9aa0a6;font-size:20px}
+.mpDrawerWallet{display:flex;justify-content:space-between;align-items:center;padding:9px 10px;margin-bottom:12px;font-size:11.5px}
+.mpDrawerWallet b{display:block;font-size:17px;color:#3ddc84}
+.mpBalanceHistory{border:0;background:transparent;color:inherit;text-decoration:underline;font-size:11px;cursor:pointer;padding:6px}
+.mpDrawerShell #adminSidebar .nav{gap:2px;grid-template-columns:minmax(0,1fr);overscroll-behavior:contain}
+.mpDrawerShell #adminSidebar .navGroup{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;margin:0}
+.mpDrawerShell #adminSidebar [data-primary-navigation]>.navGroupTitle{display:none}
+.mpDrawerShell #adminSidebar.mobileMenuOpen .navBtn{font-size:13.5px;min-height:37px;padding:10px;border-radius:9px}
+.mpDrawerShell #adminSidebar .navBtn.active{background:#2a2410;color:#f5c400;font-weight:700;box-shadow:none}
+.mpDrawerShell #adminSidebar .navBtn .teamChatBadge,.mpDrawerCount{margin-left:auto;background:#f5c400;color:#000;border-radius:10px;font:800 11px/1.45 system-ui;padding:1px 7px;height:auto}
+.mpDrawerShell #adminSidebar .mpDrawerGroupTitle{padding:10px 10px 4px;min-height:0;color:#9aa0a6;font-size:11px;text-transform:uppercase;letter-spacing:.5px;cursor:pointer}
+.mpDrawerShell #adminSidebar .mpDrawerGroup .navBtn{padding-left:22px;font-size:13px}
+.mpDrawerFoot{display:flex;align-items:center;justify-content:space-between;gap:6px;padding-top:10px;color:#9aa0a6;font-size:12px}
+.mpDrawerShell #adminSidebar .mpDrawerFoot .logout{display:flex;align-items:center;gap:6px;font-size:12px;margin:0;padding:6px}
+.mpDrawerShell .mv2Menu{position:fixed;top:60px;right:8px;width:min(320px,calc(100vw - 16px));max-height:calc(100dvh - 72px);overflow:auto;z-index:1100;background:#141418;border:1px solid #2c2c33;border-radius:14px;padding:12px;box-sizing:border-box}
+.mpDrawerShell .mv2Menu.mv2Open{display:grid;gap:8px}
+.mpDrawerShell #adminSidebar>.mv2Menu{position:absolute;top:auto;bottom:60px;width:calc(100% - 16px);z-index:1}
+.mpDrawerShell #adminSidebar .mv2Gear{width:32px;height:32px;min-height:32px;flex-basis:32px}
+.mpDrawerShell .mv2Menu .ps-notifications{display:grid!important;position:static;width:auto;padding:0;border:0;background:none}
+
 @media (max-width:768px){
   html,body{max-width:100%;overflow-x:hidden}
   html.mv2DrawerOpen,html.mv2DrawerOpen body{overflow:hidden;touch-action:none}

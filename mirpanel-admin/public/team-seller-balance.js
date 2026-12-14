@@ -8,7 +8,7 @@ function dialog(title){
  const d=el('dialog',null,'sellerBalanceDialog');d.append(el('h3',title));d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();return d;
 }
 const readFile=file=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=reject;reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.readAsDataURL(file);});
-export function mountSellerBalance(host,{owner=false,sellerId,initialBalance,onBalance,request}){
+export function mountSellerBalance(host,{owner=false,sellerId,initialBalance,onBalance,request,historyOnly=false}){
  if(!document.querySelector('#seller-balance-style')){
   const css=el('link');css.id='seller-balance-style';css.rel='stylesheet';css.href='/team-seller-balance.css?v=1';document.head.append(css);
  }
@@ -18,7 +18,6 @@ export function mountSellerBalance(host,{owner=false,sellerId,initialBalance,onB
  let current='0';
  function paint(cents){current=cents;balance.textContent=usd(cents);box.dataset.negative=String(Number(cents)<0);onBalance?.(cents);}
  box.append(el('span','Cari balans'),balance);
- host.replaceChildren(box,status);
  async function refresh(){try{const d=await request(path());paint(d.balance);}catch(e){status.textContent=e.message;}}
  function openReceipt(id){
   const url=path('/receipt/'+encodeURIComponent(id)),d=dialog('Ödəniş qəbzi'),img=el('img');img.src=url;img.alt='Ödəniş qəbzi';
@@ -83,6 +82,8 @@ export function mountSellerBalance(host,{owner=false,sellerId,initialBalance,onB
   form.append(label('Məbləğ (USD)',amount),label('Ödəniş qəbzi (Binance şəkli)',receipt),label('Qeyd (istəyə görə)',note),label('Satıcıya e-poçt göndər (qəbz şəkli ilə)',email),preview,message,cancel,submit);d.append(form);
   void refresh().then(update);
  }
+ if(historyOnly){history();return;}
+ host.replaceChildren(box,status);
  if(owner){box.append(button('💰 Balans artır',topup,'btn primary'),button('📜 Tarixçə',()=>history()));if(initialBalance!=null)paint(initialBalance);}
  else{const section=el('section');section.append(el('h3','Balans'));host.append(section);history(section);}
 }
