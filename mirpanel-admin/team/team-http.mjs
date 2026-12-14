@@ -262,12 +262,14 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,regis
    if(req.method!=='GET'&&!mutationOk(req,s)){json(res,403,{error:'Təhlükəsizlik tokeni yanlışdır. Səhifəni yeniləyin.'});return {handled:true};}
    let input=null;
    if(req.method==='POST'){input=await body(req);const br=teamBodyRule(rule,input,s.products);if(!br.allow){json(res,br.status,{error:br.reason,code:'TEAM_FORBIDDEN'});return {handled:true};}}
+   // Seller writes use the authoritative order and current grants under the fulfillment lock.
+   const sellerDelivery=finance&&s.role==='seller'&&req.method==='POST'&&rule.kind==='orders.delivery'&&pathname.endsWith('/delivery');
    let scopedOrder;
-   if(rule.order){
+   if(rule.order&&!sellerDelivery){
     try{scopedOrder=await getOrder(rule.order);}catch{json(res,404,{error:'Sifariş tapılmadı.'});return {handled:true};}
     if(!orderAllowed(scopedOrder,s.products)){json(res,403,{error:'Bu sifariş sizə təyin edilmiş məhsula aid deyil.',code:'TEAM_FORBIDDEN'});return {handled:true};}
    }
-   if(finance&&s.role==='seller'&&req.method==='POST'&&(rule.kind==='stock.write'||rule.kind==='orders.delivery'&&pathname.endsWith('/delivery'))){
+   if(sellerDelivery||finance&&s.role==='seller'&&req.method==='POST'&&rule.kind==='stock.write'){
     res.setHeader('Cache-Control','private, no-store');
     try{
      await auditAfter(req,res,s,rule,input);

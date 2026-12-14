@@ -300,6 +300,7 @@
   ['copy','Kopyala','Copy'],['copied','Kopyalandı.','Copied.'],['copyFailed','Kopyalama alınmadı.','Could not copy.'],
   ['problem','⚠ Problem','⚠ Problem'],['deliver','✓ Təhvil et','✓ Deliver'],['deliverTitle','Təhvil et · № {n}','Deliver · № {n}'],
   ['close','Bağla','Close'],['confirm','✓ Təhvili təsdiqlə','✓ Confirm delivery'],['product','Məhsul','Product'],
+  ['deliveryMessage','Müştəriyə gedəcək təhvil mesajı','Delivery message for the customer'],['deliverySuccess','№ {n} təhvil verildi','№ {n} delivered'],
   ['stockDelivery','Hazır stokdan otaq ayrılacaq.','A room will be assigned from ready stock.'],['loading','Yüklənir…','Loading…'],
   ['wrongPassword','🔑 Şifrə yanlışdır','🔑 Incorrect password'],['reportTitle','Problem bildir','Report a problem'],
   ['note','Qeyd (istəyə görə)','Note (optional)'],['cancelAction','Ləğv','Cancel'],['reportSubmit','Bildir','Report']
