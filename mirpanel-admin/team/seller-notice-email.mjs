@@ -4,6 +4,14 @@ export const cleanSellerLabel=v=>String(v??'').replace(/[\x00-\x1f\x7f]/g,' ').r
 const formatDate=day=>day.split('-').reverse().join('.');
 const panel='https://mirpanel.com/team';
 const muted='color:#bac1ce';
+const orderTime=new Intl.DateTimeFormat('en-GB',{
+ timeZone:'Asia/Baku',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'
+});
+function formatOrderTime(value){
+ const {day,month,year,hour,minute}=Object.fromEntries(
+  orderTime.formatToParts(new Date(value)).map(({type,value})=>[type,value]));
+ return `${day}.${month}.${year} · ${hour}:${minute}`;
+}
 export function sellerImage(bytes,id,limit){
  if(!Buffer.isBuffer(bytes)||!bytes.length||bytes.length>limit)return null;
  let ext;
@@ -19,8 +27,23 @@ export function sellerNoticeMail(kind,event,seller){
  const attachments=avatar?[avatar]:[];
  const picture=avatar?'<img src="cid:seller-avatar" width="48" height="48" alt="" style="display:block;border:2px solid #f5c400;border-radius:50%;object-fit:cover">':
   '<div aria-hidden="true" style="width:48px;height:48px;line-height:48px;text-align:center;border-radius:50%;border:2px solid #f5c400;background:#292615;color:#f5c400;font-weight:bold">'+escape(initials)+'</div>';
- let subject,title,body,lines,button,section,footer='';
- if(kind==='stock'){
+ let subject,title,body,lines,button,section,footer='',badge='';
+ if(kind==='order'){
+  const product=cleanSellerLabel(event.product)||'Product',plan=cleanSellerLabel(event.plan)||'—';
+  const shortProduct=product.replace(/\s*\(.+\)\s*$/u,'')||product;
+  const time=formatOrderTime(event.createdAt);
+  const note='A customer has just placed a new order. Please open your panel and activate it.';
+  const rows=[['Order','#'+event.orderNo],['Product',product],['Plan',plan],['Quantity',event.quantity],['Time',time]];
+  badge='● NEW ORDER';
+  subject=`MirPanel · New order #${event.orderNo} — ${product}`;
+  title=`🛒 You have a new ${shortProduct} order`;
+  body=`<p>${escape(note)}</p><table width="100%" cellspacing="0" style="background:#1b1e25;border-radius:12px">`+
+   rows.map(([label,value])=>`<tr><th scope="row" style="padding:8px 12px;text-align:left">${label}</th><td style="padding:8px 12px">${escape(value)}</td></tr>`).join('')+'</table>';
+  lines=[note,...rows.map(([label,value])=>label+' '+value)];
+  button='📦 Open order';
+  section='sifarisler';
+  footer="For security, the customer's login details are shown only in your panel, not in email.";
+ }else if(kind==='stock'){
   const product=cleanSellerLabel(event.product)||'Product',plan=cleanSellerLabel(event.plan)||'Plan';
   const netflix=event.productId==='netflix';
   subject=netflix?'MirPanel · Netflix rooms are out of stock':`MirPanel · ${product} (${plan}) is out of stock`;
@@ -59,10 +82,11 @@ export function sellerNoticeMail(kind,event,seller){
   footer="If you don't recognise this, contact the admin.";
  }else throw Error('SELLER_NOTICE_KIND');
  const url=panel+'#'+section,greeting='Hi, '+name+' 👋';
- return {user:{email:seller.gmail},subject,textBody:[greeting,'Seller · MirPanel team',title,...lines,button+' '+url,footer].filter(Boolean).join('\n'),attachments,
+ return {user:{email:seller.gmail},subject,textBody:[greeting,'Seller · MirPanel team',badge,title,...lines,button+' '+url,footer].filter(Boolean).join('\n'),attachments,
   htmlBody:`<!doctype html><html lang="en"><body style="margin:0;background:#0f1115;color:#f6f7fa;font:16px Arial,sans-serif">
   <div style="max-width:640px;margin:auto;padding:24px 16px">
     <table role="presentation" cellspacing="0"><tr><td>${picture}</td><td style="padding-left:14px"><strong>${escape(greeting)}</strong><br><span style="${muted}">Seller · MirPanel team</span></td></tr></table>
+    ${badge?`<p style="display:inline-block;background:#173329;color:#a6f1c8;border-radius:999px;padding:6px 10px">${escape(badge)}</p>`:''}
     <h1 style="font-size:23px;margin:24px 0 16px">${escape(title)}</h1>${body}
     <p style="margin:26px 0"><a href="${url}" style="background:#f5c400;padding:13px 18px;border-radius:8px;color:#101114;text-decoration:none;font-weight:bold">${escape(button)}</a></p>
     ${footer?`<p style="${muted};font-size:13px">${escape(footer)}</p>`:''}

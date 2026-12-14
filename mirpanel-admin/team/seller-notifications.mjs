@@ -7,6 +7,7 @@ import {bakuDate} from '../payment-order-lifecycle.mjs';
 import {ensureSchema} from '../community/schema-setup.mjs';
 import {subscribeSellerStock} from '../community/seller-stock-events.mjs';
 import {readyDeliverySnapshot} from '../community/ready-stock-availability.mjs';
+import {customerStatus,deliveryLines,deliveryRecords} from '../community/order-delivery.mjs';
 import {cleanSellerLabel,sellerEmailPattern,sellerImage,sellerNoticeMail} from './seller-notice-email.mjs';
 
 const S='mirpanel_community.', table=S+'seller_notifications';
@@ -136,6 +137,32 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
  async function recipients(db,productId){
   return (await db.query(`select ${sellerFields} from ${S}team_accounts a
     join ${S}team_product_access p on p.account_id=a.id where a.role='seller' and p.product_id=$1`,[productId])).rows;
+ }
+ async function enqueueNewOrder({orderId,epointId}){
+  await initialize();
+  if(!hasSellers)return;
+  await withClient(async db=>{
+   const order=(await db.query(`select o.id,o.order_code,o.created_at,o.status,o.payment_confirmed,o.product_id,
+    o.product_title,o.plan_name,o.quantity,o.amount,o.checkout_snapshot,
+    to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation
+    from public.payment_orders o where o.id=${epointId?
+     "(select order_id from mirpanel_community.epoint_purchases where id=$1 and paid_at is not null)":'$1'}`,
+   [epointId||orderId])).rows[0];
+   if(!order||order.checkout_snapshot?.epointPayment?.fulfillmentHold)return;
+   const records=await deliveryRecords(db,[order.id]);
+   if(customerStatus(order,records)!=='preparing')return;
+   const lines=deliveryLines(order);
+   for(const [index,line] of lines.entries()){
+    const delivered=records.filter(r=>r.line_index===index).reduce((total,r)=>total+Number(r.quantity),0);
+    if(!line.productId||delivered>=line.quantity)continue;
+    const payload={productId:line.productId,product:cleanSellerLabel(line.title),plan:cleanSellerLabel(line.planName),
+     quantity:line.quantity,orderNo:order.order_code,createdAt:order.created_at};
+    for(const seller of await recipients(db,line.productId)){
+     const key='order:'+seller.id+':'+order.id+(lines.length>1?':'+index:'');
+     if(await enqueue(db,seller,'order',key,payload))requestDispatch();
+    }
+   }
+  });
  }
  async function observeStock(){
   if(!hasSellers)return;
@@ -282,7 +309,7 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
   },10000);
   eventTimer?.unref?.();
  };
- return {initialize,observe,expiry,dispatch,notifyStockChanged,sendSellerBalanceTopUp,
+ return {initialize,observe,expiry,dispatch,notifyStockChanged,sendSellerBalanceTopUp,enqueueNewOrder,
   async sellerAccountsChanged(){
    await initialize();
    metadata.accounts=true;

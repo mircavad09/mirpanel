@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
-import {shopFixture} from './shop-test-fixture.mjs';
+import {registerHooks} from 'node:module';
 import {createTeamStore} from '../mirpanel-admin/team/team-store.mjs';
 import {createOrderMailTransport} from '../mirpanel-admin/community/order-mail-transport.mjs';
 import {createSellerNotifications,readSellerStockSnapshot,sellerStockInterval,sellerStockObservations} from '../mirpanel-admin/team/seller-notifications.mjs';
 import {sellerStockChanged} from '../mirpanel-admin/community/seller-stock-events.mjs';
 
+registerHooks({load(url,context,nextLoad){
+ const entry=nextLoad(url,context);
+ if(!url.endsWith('/community/owner-auth.mjs'))return entry;
+ return {...entry,source:String(entry.source).replace(/export const OWNER_EMAIL='[^']+';/,"export const OWNER_EMAIL='owner@example.test';")};
+}});
+const {shopFixture}=await import('./shop-test-fixture.mjs');
 const f=await shopFixture();
 const {pool}=f;
 const address='numune@example.com';
