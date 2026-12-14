@@ -7,6 +7,8 @@
   'chat.emoji':['Emoji','Emoji'],
   'chat.attach':['Fayl əlavə et','Attach file'],
   'chat.templates':['Hazır mesajlar','Quick replies'],
+  'chat.quickNew':['+ Yeni','+ New'],
+  'chat.assistantName':['MirPanel köməkçisi','MirPanel assistant'],
   'chat.templateSearch':['Axtar…','Search…'],
   'chat.templateNone':['Hazır mesaj tapılmadı','No quick replies found'],
   'chat.replyTo':['Cavab','Reply to'],

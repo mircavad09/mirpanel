@@ -9,7 +9,7 @@ const tr=(key,az)=>window.MirpanelTeamI18n?.t?.(key)||az;
 const firstLine=v=>String(v||'').split('\n').find(x=>x.trim())?.trim()||'';
 // One composer for the customer widget and the team chat: rounded box, emoji + file on the left, yellow send on the right.
 // templates (team only): async ()=>[{text}] — ⚡ button and "/" open a searchable list; a click puts the text into the box.
-export function supportComposer(form,text,{state={},upload,error,changed=()=>{},templates=null}){
+export function supportComposer(form,text,{state={},upload,error,changed=()=>{},templates=null,quickStrip=false}){
  form.classList.add('sc-compose');
  const quote=el('div',null,'sc-quote'),preview=el('div',null,'sc-preview'),bar=el('div',null,'sc-bar'),tools=el('div',null,'sc-tools'),emoji=el('button',null,'sc-tool sc-emoji-button'),attach=el('button',null,'sc-tool sc-attach'),input=el('input'),picker=el('div',null,'sc-emojis');
  emoji.innerHTML=icon('emoji');attach.innerHTML=icon('attach');
@@ -26,6 +26,24 @@ export function supportComposer(form,text,{state={},upload,error,changed=()=>{},
  const fill=()=>form.classList.toggle('sc-has-text',!!text.value.trim()||!!state.file);
  // Quick replies: popover above the box (bottom sheet on phones), search, "/" shortcut.
  let list=[],slash=false,active=0;
+ const strip=quickStrip&&quick?el('div',null,'sc-quick-strip'):null;
+ if(strip){strip.hidden=true;form.prepend(strip);}
+ function drawStrip(){
+  if(!strip||!form.isConnected||strip.hidden)return;
+  const title=el('strong','⚡ '+tr('chat.templates','Hazır mesajlar'));
+  const chips=list.filter(r=>r.personal).map(r=>{
+   const b=el('button',r.text,'sc-quick-chip');b.type='button';b.dataset.i18nSkip='';b.title=r.text;tap(b,()=>pick(r.text));return b;
+  });
+  if(personal()?.editable){
+   const add=el('button',tr('chat.quickNew','+ Yeni'),'sc-quick-add');add.type='button';
+   tap(add,async()=>{await openSheet();if(sheet&&!sheet.hidden)editor(null);});chips.push(add);
+  }
+  strip.replaceChildren(title,...chips);
+ }
+ if(strip){
+  text.addEventListener('focus',()=>{strip.hidden=false;drawStrip();});
+  text.addEventListener('blur',()=>{strip.hidden=true;});
+ }
  async function openSheet(filter='',fromSlash=false){
   if(!quick)return;slash=fromSlash;
   if(!sheet){sheet=el('div',null,'sc-template-sheet');sheet.setAttribute('role','dialog');sheet.setAttribute('aria-label',tr('chat.templates','Hazır mesajlar'));sheet.dataset.teamNoTranslate='';const search=el('input',null,'sc-template-search');search.type='search';search.placeholder=tr('chat.templateSearch','Axtar…');search.setAttribute('aria-label',tr('chat.templateSearch','Axtar…'));const items=el('div',null,'sc-template-list');items.setAttribute('role','listbox');sheet.append(search,items);search.oninput=()=>draw(search.value);search.onkeydown=e=>keys(e);form.append(sheet);}
@@ -34,7 +52,7 @@ export function supportComposer(form,text,{state={},upload,error,changed=()=>{},
   if(!fromSlash)state.templatesOpen=true;
   // Draw the prefetched list at once, then refresh it.
   if(list.length)draw(slash?(/^\/(.*)$/s.exec(text.value)?.[1]||''):search.value);
-  try{list=(await templates())||[];}catch{list=list||[];}
+  try{list=(await templates())||[];}catch{list=list||[];}drawStrip();
   if(sheet.hidden)return;if(sheet.querySelector('.sc-template-editor'))return;
   if(state.templateDraft){editor(state.templateDraft.item);return;}
   draw(slash?(/^\/(.*)$/s.exec(text.value)?.[1]||''):search.value);if(!fromSlash)search.focus({preventScroll:true});
@@ -54,7 +72,7 @@ export function supportComposer(form,text,{state={},upload,error,changed=()=>{},
   if(personal()?.editable){const add=el('button',tr('chat.personalAdd','+ Yeni mesaj'),'sc-template-add');add.type='button';tap(add,()=>editor(null));items.append(add);}}
  // Personal replies (team account): add / edit inside the sheet; the server keeps each list per account.
  const personal=()=>window.MirpanelPersonalReplies||null;
- async function reloadList(){try{list=(await templates({fresh:true}))||[];}catch{list=[];}draw(sheet?.querySelector('input')?.value||'');}
+ async function reloadList(){try{list=(await templates({fresh:true}))||[];}catch{list=[];}draw(sheet?.querySelector('input')?.value||'');drawStrip();}
  function editor(item){if(!sheet)return;drawnKey='';const items=sheet.querySelector('.sc-template-list'),box=el('form',null,'sc-template-editor'),area=el('textarea'),save=el('button',tr('chat.personalSave','Saxla'),'sc-template-save'),cancel=el('button',tr('chat.personalCancel','Ləğv et'),'sc-template-cancel');
   area.maxLength=500;area.rows=3;area.value=state.templateDraft?.id===(item?.id||null)?state.templateDraft.text:item?.text||'';state.templateDraft={id:item?.id||null,text:area.value,item:item||null};state.templatesOpen=true;area.oninput=()=>{state.templateDraft.text=area.value;};area.placeholder=tr('chat.personalPlaceholder','Şəxsi hazır cavab (maks. 500 simvol)');save.type='submit';cancel.type='button';box.append(area,save,cancel);items.replaceChildren(box);area.focus({preventScroll:true});
   tap(cancel,()=>{delete state.templateDraft;drawnKey='';draw(sheet.querySelector('input')?.value||'');});
@@ -72,7 +90,7 @@ export function supportComposer(form,text,{state={},upload,error,changed=()=>{},
   if(quick){const m=/^\/(.{0,40})$/s.exec(text.value);if(m)void (sheet&&!sheet.hidden&&slash?draw(m[1]):openSheet(m[1],true));else if(slash)closeSheet();}});
  text.addEventListener('keydown',e=>{if(slash&&keys(e))return;if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&matchMedia('(pointer:fine)').matches){e.preventDefault();form.requestSubmit();}});
  form.addEventListener('submit',()=>setTimeout(fill),true);
- if(quick){void Promise.resolve().then(()=>templates()).then(l=>{if(!list.length)list=l||[];}).catch(()=>{});if(state.templatesOpen)queueMicrotask(()=>void openSheet());}
+ if(quick){void Promise.resolve().then(()=>templates()).then(l=>{if(!list.length)list=l||[];drawStrip();}).catch(()=>{});if(state.templatesOpen)queueMicrotask(()=>void openSheet());}
  paint();fill();return {state,reply(m,{focus=true}={}){state.reply=m;changed();paint();if(focus)text.focus({preventScroll:true});},clear(){delete state.reply;delete state.file;delete state.uploadId;delete state.attachmentId;paint();changed();fill();},async payload(snapshot=state,sendFile=upload){if(snapshot.file&&!snapshot.attachmentId){const p=el('progress');p.setAttribute('aria-label','Fayl yüklənir');preview.append(p);try{const base64=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=()=>reject(Error('Fayl oxunmadı.'));r.readAsDataURL(snapshot.file);});const d=await sendFile({clientId:snapshot.uploadId,name:snapshot.file.name,mime:snapshot.file.type,base64});snapshot.attachmentId=d.id;}finally{p.remove();}}return {...(snapshot.reply?{[snapshot.reply.order?'orderEventId':'replyTo']:snapshot.reply.id}:{}),...(snapshot.attachmentId?{attachmentId:snapshot.attachmentId}:{})};}};
 }
 const vector=(path,cls='')=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','1.7');s.setAttribute('aria-hidden','true');if(cls)s.setAttribute('class',cls);const p=document.createElementNS(s.namespaceURI,'path');p.setAttribute('d',path);s.append(p);return s;};
