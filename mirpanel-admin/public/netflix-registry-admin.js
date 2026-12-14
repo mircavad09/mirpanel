@@ -15,20 +15,52 @@ const mounted=new WeakMap();
 export function mountNetflixRegistry(host,api){
  if(!host)return;
  if(mounted.has(host)){void mounted.get(host)();return;}
- if(!document.getElementById('netflix-registry-css'))document.head.append(h('link',{id:'netflix-registry-css',rel:'stylesheet',href:'/netflix-registry-admin.css?v=1'}));
+ if(!document.getElementById('netflix-registry-css'))document.head.append(h('link',{id:'netflix-registry-css',rel:'stylesheet',href:'/netflix-registry-admin.css?v=stock-history-1'}));
  let data={accounts:[],today:''},turn=0;
+ const canRenew=!window.MirpanelTeam;
  const message=h('p',{class:'nrMessage',role:'status'}),summary=h('div',{class:'nrStats'}),list=h('div',{class:'nrList'});
  const search=h('input',{type:'search',autocomplete:'off',spellcheck:'false',placeholder:text('Gmail, müştəri ID və ya ad'),'aria-label':text('Axtarış'),oninput:render});
  const filter=h('select',{'aria-label':text('Filtr'),onchange:render},...[['all','Hamısı'],['expired','Bitənlər'],['free','Boş otağı olanlar']].map(([value,label])=>h('option',{value},text(label))));
  host.replaceChildren(h('section',{class:'netflixRegistry','data-team-no-translate':true,dir:language()==='ur'?'rtl':null},
   h('h3',{},text('Hesab reyestri')),
+  canRenew?h('button',{class:'nrCopy',type:'button',onclick:stockHistoryDialog},'↻ Stok tarixinə görə yenilə'):null,
   h('aside',{class:'nrNotice'},h('strong',{},text('🔄 Hesablar avtomatik yenilənir')),h('p',{},text('Netflix hesabını “Hazır hesab stoku”na əlavə edin. Bu Gmail siyahıda varsa, bitmə tarixi avtomatik bu gündən +30 gün olur.'))),
   summary,h('div',{class:'nrFilters'},search,filter),message,list));
  const copy=value=>h('button',{class:'nrCopy',type:'button',onclick:async e=>{
   const button=e.currentTarget;
   try{await navigator.clipboard.writeText(value);button.textContent=text('Kopyalandı');}catch{message.textContent=text('Kopyalama alınmadı.');}
  }},text('Kopyala'));
- const canRenew=!window.MirpanelTeam;
+ async function stockHistoryDialog(){
+  if(document.querySelector('.nrStockHistory[open]'))return;
+  const status=h('p',{role:'status'},'Stok tarixçəsi yoxlanılır…'),contents=h('div',{class:'nrHistoryRows'});
+  const confirm=h('button',{class:'btn primary',type:'submit',disabled:true},'Təsdiqlə');
+  const dialog=h('dialog',{class:'nrRenewDialog nrStockHistory','aria-label':'Stok tarixinə görə yenilə'});
+  const close=h('button',{class:'btn',type:'button',onclick:()=>dialog.close()},'Bağla');
+  const url=endpoint+'?stockHistory=1';let rows=[],pending=false;
+  const sync=()=>{confirm.disabled=pending||!rows.some(r=>r.check.checked);};
+  const form=h('form',{onsubmit:async e=>{
+   e.preventDefault();if(confirm.disabled)return;
+   const selected=rows.filter(r=>r.check.checked).map(({p:{id,stockOn,endsOn}})=>({id,stockOn,endsOn}));
+   pending=true;close.disabled=true;sync();status.textContent='Saxlanılır…';
+   try{const r=await api(url,{method:'POST',body:JSON.stringify({selected})});dialog.close();await load();message.textContent=r.applied+' hesab yeniləndi.'+(r.skipped?' '+r.skipped+' hesab dəyişdirilmədi.':'');}
+   catch(e){status.textContent=e.message||'Yenilənmələr saxlanılmadı.';}
+   finally{pending=false;close.disabled=false;sync();}
+  }},h('h3',{},'Stok tarixinə görə yenilə'),status,contents,h('div',{class:'nrHistoryActions'},close,confirm));
+  dialog.append(form);dialog.addEventListener('cancel',e=>{if(pending)e.preventDefault();});
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
+  try{
+   const result=await api(url);if(!dialog.open)return;
+   rows=(result.proposals||[]).map(p=>{const check=h('input',{type:'checkbox',checked:true,onchange:sync,'aria-label':p.localPart});return {p,check};});
+   status.textContent=rows.length?'Yalnız Gmail hesabının bitmə tarixi yenilənir; müştərilərin abunə tarixi dəyişmir.':'Yenilənəcək hesab yoxdur';
+   if(rows.length){
+    const labels=['Seç','Hesab','Hazırkı bitmə','Son stok tarixi','Yeni bitmə','Otaq sayı'];
+    const body=rows.map(({p,check})=>h('tr',{},h('td',{},check),h('th',{scope:'row'},p.localPart),
+     ...[p.endsOn,p.stockOn,p.newEndsOn,String(p.rooms)].map(s=>h('td',{},s))));
+    contents.append(h('table',{class:'nrRooms'},h('thead',{},h('tr',{},...labels.map(s=>h('th',{scope:'col'},s)))),h('tbody',{},...body)));
+   }
+   sync();
+  }catch{if(dialog.open)status.textContent='Stok tarixçəsi yoxlanılmadı.';}
+ }
  function renewalDialog(account){
   const date=h('input',{name:'renewedOn',type:'date',max:data.today,value:data.today,required:true});
   const error=h('p',{role:'alert'}),save=h('button',{class:'btn primary',type:'submit'},'Yadda saxla');
@@ -39,7 +71,7 @@ export function mountNetflixRegistry(host,api){
    try{await api(endpoint,{method:'POST',body:JSON.stringify({id:account.id,renewedOn:date.value,expectedEndsOn:account.endsOn})});dialog.close();await load();}
    catch(e){error.textContent=e.message||'Yenilənmə saxlanılmadı.';}
    finally{save.disabled=false;}
-  }},h('label',{},'Yenilənmə tarixi',date),error,h('div',{},close,save));
+  }},h('p',{},'Yalnız Gmail hesabının bitmə tarixi yenilənir; müştərilərin abunə tarixi dəyişmir.'),h('label',{},'Yenilənmə tarixi',date),error,h('div',{},close,save));
   dialog.append(form);dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
  }
  function render(){
@@ -60,8 +92,8 @@ export function mountNetflixRegistry(host,api){
    const state=a.days==null?'unknown':a.days<=0?'expired':a.days<=3?'soon':'active';
    const observation=a.lastRenewal;
    const status=text(state==='unknown'?'Tarix məlum deyil':state==='expired'?'Bitib · {date}':'{days} gün qalıb · {date}',{days:a.days,date:dateLabel(a.end,today)});
-   const renewal=observation?h('small',{class:'nrRenewal'},observation.source==='owner_manual_backfill'?
-    text('Son yenilənmə: {date} · Admin (əl ilə)',{date:dateLabel(dateValue(observation.renewedOn),today)}):
+   const renewal=observation?h('small',{class:'nrRenewal'},['owner_manual_backfill','stock_history_backfill'].includes(observation.source)?
+    text(observation.source==='stock_history_backfill'?'Son yenilənmə: {date} · Admin (stok tarixçəsi)':'Son yenilənmə: {date} · Admin (əl ilə)',{date:dateLabel(dateValue(observation.renewedOn),today)}):
     text('Son yenilənmə: {date} · {actor} (stokdan)',{date:dateLabel(dateValue(observation.renewedOn),today),actor:observation.actorRole==='owner'?text('Admin'):observation.actorLabel})):null;
    return h('article',{class:'nrAccount','data-state':state},
     h('header',{class:'nrAccountHeader'},h('div',{class:'nrCredentials'},h('div',{},h('strong',{'data-i18n-skip':true},a.email),copy(a.email)),h('div',{},h('code',{'data-i18n-skip':true},a.password||'—'),a.password?copy(a.password):null)),

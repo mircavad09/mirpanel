@@ -10,7 +10,7 @@ const SHELL_ASSETS=new Set(['/package-sort.js','/unified-delivery-admin.js','/or
 const TTL_S=12*3600;
 const b64=v=>Buffer.from(v).toString('base64url');
 
-export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,registry=null,registryRenew=null,settings=null,supportNotice=async()=>null,problemMail=async()=>false,secret,secure,json,readRawBody,sameOrigin,safeEqual,getOrder,isOwnerSession,ownerMutation,rate=async()=>{},log=console.warn,now=Date.now}){
+export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,registry=null,registryRenew=null,registryHistory=null,settings=null,supportNotice=async()=>null,problemMail=async()=>false,secret,secure,json,readRawBody,sameOrigin,safeEqual,getOrder,isOwnerSession,ownerMutation,rate=async()=>{},log=console.warn,now=Date.now}){
  if(!secret||secret.length<16)throw Error('TEAM_SECRET_MISSING');
  const sign=v=>crypto.createHmac('sha256',secret).update('team-session:'+v).digest('base64url');
  const csrfOf=token=>crypto.createHmac('sha256',secret).update('team-csrf:'+token).digest('hex');
@@ -90,6 +90,14 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,regis
    if(pathname==='/api/team/shell.js'&&req.method==='GET'){const s=await session(req);res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});let profile=null;if(s&&!s.invalid&&v2)profile=await v2.profile(s).catch(()=>null);return res.end(s&&!s.invalid?'window.MirpanelTeam='+JSON.stringify({id:s.id,login:s.login,role:s.role,views:teamViewsFor(s),routes:CLIENT_ROUTES[s.role],lang:profile?.lang||null,profile,csrfToken:s.csrfToken}).replace(/</g,'\\u003c')+';':'window.MirpanelTeam=null;'),true;}
    if(pathname===NETFLIX_REGISTRY_PATH&&registry){
     res.setHeader('Cache-Control','private, no-store');
+    const stockHistory=new URL(req.url,'http://x').searchParams.get('stockHistory')==='1';
+    if(stockHistory){
+     if(!ownerSurface||!registryHistory)return json(res,403,{code:'TEAM_FORBIDDEN'}),true;
+     if(req.method!=='GET'&&req.method!=='POST')return json(res,405,{code:'TEAM_METHOD'}),true;
+     if(req.method==='POST'&&!ownerMutation(req,res))return true;
+     try{return json(res,200,await registryHistory(req.method==='POST'?(await body(req)||{}):null)),true;}
+     catch(e){return json(res,e.status||503,{error:e.status?e.message:'Stok tarixçəsi yoxlanılmadı.'}),true;}
+    }
     if(req.method==='POST'){
      if(!ownerSurface||!registryRenew)return json(res,403,{code:'TEAM_FORBIDDEN'}),true;
      if(!ownerMutation(req,res))return true;

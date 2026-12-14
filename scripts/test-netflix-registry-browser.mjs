@@ -9,12 +9,17 @@ const data={today:'2026-12-14',accounts:[
  {email:'soon@example.com',endsOn:'2026-12-19'},
  {email:'jan1@example.com',endsOn:'2027-01-01',lastRenewal:{renewedOn:'2026-12-14',actorRole:'seller',actorLabel:'Sınaq təchizatçısı'}}
 ].map((a,i)=>({...a,id:'fixture-'+i,password:'Test-Pass-123',roomList:[{name:'1',pin:'0001',customerId:i?'1001':null,customerName:i?'Sınaq müştərisi':null,sellable:!i}]}))};
-let saved;
+let saved,confirmed;
 const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,'http://fixture'),file=url.pathname.slice(1);
  if(files.has(file)){res.setHeader('content-type',file.endsWith('.css')?'text/css':'text/javascript');return res.end(await fs.readFile('mirpanel-admin/public/'+file));}
  if(file==='api/team/netflix-registry'||file==='api/admin/team/netflix-registry'){
   res.setHeader('content-type','application/json');
+  if(url.searchParams.get('stockHistory')==='1'){
+   if(req.method==='POST'){let raw='';for await(const text of req)raw+=text;confirmed=JSON.parse(raw);return res.end(JSON.stringify({applied:1,skipped:0}));}
+   const proposals=confirmed?[]:[{id:'fixture-1',localPart:'numune',endsOn:'2026-12-10',stockOn:'2026-12-13',newEndsOn:'2027-01-12',rooms:1}];
+   return res.end(JSON.stringify({proposals}));
+  }
   if(req.method==='POST'){let raw='';for await(const text of req)raw+=text;saved=JSON.parse(raw);return res.end(JSON.stringify({ok:true}));}
   return res.end(JSON.stringify(data));
  }
@@ -30,6 +35,7 @@ let browser;
 try{
  browser=await chromium.launch({executablePath:process.env.MIRPANEL_CHROME??'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  for(const role of ['owner','staff','seller'])for(const width of [1440,390]){
+  confirmed=null;
   const page=await browser.newPage({viewport:{width,height:900}});page.setDefaultTimeout(2500);
   const methods=[];page.on('request',r=>{if(r.url().includes('/api/'))methods.push(r.method());});
   await page.goto(origin+'/?role='+role);
@@ -38,7 +44,9 @@ try{
   assert.equal(await root.locator('form,input[type=date],input[type=email],input[type=password],textarea').count(),0);
   assert.equal(await root.getByText('Sıfırla və satışa çıxar',{exact:true}).count(),0);
   const renewal=page.getByRole('button',{name:'↻ Yenilənib (tarix)',exact:true});
+  const history=page.getByRole('button',{name:'↻ Stok tarixinə görə yenilə',exact:true});
   assert.equal(await renewal.count(),role==='owner'?4:0);
+  assert.equal(await history.count(),role==='owner'?1:0);
   assert.deepEqual(await root.locator('.nrBadge').allTextContents(),['Bitib · 10 dekabr','5 gün qalıb · 19 dekabr','18 gün qalıb · 1 yanvar 2027','26 gün qalıb · 9 yanvar 2027']);
   assert.equal(await root.locator('.nrCredentials code').count(),4);
   assert.equal(await root.locator('.nrCustomerId').first().isVisible(),width>800);
@@ -57,6 +65,16 @@ try{
    await page.getByRole('button',{name:'Yadda saxla'}).click();await post;
    assert.deepEqual(saved,{id:'fixture-1',renewedOn:'2026-12-10',expectedEndsOn:'2026-12-10'});
    await page.locator('dialog').waitFor({state:'detached'});
+   await history.click();
+   const pick=page.getByRole('checkbox',{name:'numune'}),confirm=page.getByRole('button',{name:'Təsdiqlə',exact:true});
+   await pick.waitFor();assert(await pick.isChecked());
+   assert.equal(confirmed,null,'preview must not send a mutation');
+   await pick.uncheck();assert(await confirm.isDisabled());
+   await pick.check();await confirm.click();
+   await page.locator('dialog').waitFor({state:'detached'});
+   assert.deepEqual(confirmed,{selected:[{id:'fixture-1',stockOn:'2026-12-13',endsOn:'2026-12-10'}]});
+   await history.click();await page.getByText('Yenilənəcək hesab yoxdur',{exact:true}).waitFor();
+   assert(await confirm.isDisabled());await page.keyboard.press('Escape');
   }
   await page.close();
  }

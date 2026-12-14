@@ -31,3 +31,8 @@
 .nrRooms td:nth-child(3){width:4rem}
 @media(max-width:800px){.nrStats{grid-template-columns:repeat(2,minmax(0,1fr))}.nrRooms .nrCustomerId{display:none}.nrAccountHeader{align-items:flex-start}}
 @media(max-width:420px){.nrFilters{grid-template-columns:minmax(0,1fr)}}
+.nrStockHistory{width:min(720px,calc(100vw - 32px));max-height:85dvh}
+.nrHistoryRows{max-height:54dvh;overflow:auto}
+.nrHistoryRows table{min-width:520px}
+.nrHistoryRows input[type=checkbox]{accent-color:#ffd84d}
+.nrHistoryActions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
