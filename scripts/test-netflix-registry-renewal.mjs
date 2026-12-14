@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import {shopFixture} from './shop-test-fixture.mjs';
 import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';
 import {bakuDate,shiftCalendarDays} from '../mirpanel-admin/payment-order-lifecycle.mjs';
-import {netflixRegistry,registryTable,renewRegistryManually,registryStockHistoryPreview,applyRegistryStockHistory} from '../mirpanel-admin/community/netflix-registry.mjs';
+import {netflixRegistry,registryTable,renewRegistryManually,registryStockHistoryPreview,applyRegistryStockHistory,registryDecemberFix,applyRegistryDecemberFix} from '../mirpanel-admin/community/netflix-registry.mjs';
 import {saveReadyStock} from '../mirpanel-admin/community/ready-stock.mjs';
 import {createTeamStore} from '../mirpanel-admin/team/team-store.mjs';
 import {createTeamHttp} from '../mirpanel-admin/team/team-http.mjs';
@@ -79,7 +79,9 @@ try{
 
  const reply=()=>({status:0,headers:{},value:null,setHeader(key,value){this.headers[key]=value;},writeHead(status,headers){this.status=status;Object.assign(this.headers,headers);},end(value){this.value=value;}});
  const json=(res,status,value,headers)=>{res.status=status;res.value=value;Object.assign(res.headers,headers);};
- const http=createTeamHttp({store,registry:()=>registryTable(pool,security),registryRenew:input=>renewRegistryManually(pool,input),registryHistory:input=>input?applyRegistryStockHistory(pool,security,input):registryStockHistoryPreview(pool,security),secret:'synthetic-local-session-secret',json,sameOrigin:()=>true,isOwnerSession:req=>req.owner===true,
+ const batchOptions={targets:Array.from({length:5},(_,i)=>[' NUMUNE+'+i+' ',i<2?'2026-12-10':'2026-12-13'])};
+ const http=createTeamHttp({store,registry:()=>registryTable(pool,security),registryRenew:input=>renewRegistryManually(pool,input),registryHistory:input=>input?applyRegistryStockHistory(pool,security,input):registryStockHistoryPreview(pool,security),
+  registryDecember:input=>input?applyRegistryDecemberFix(pool,security,input,batchOptions):registryDecemberFix(pool,security,batchOptions),secret:'synthetic-local-session-secret',json,sameOrigin:()=>true,isOwnerSession:req=>req.owner===true,
   ownerMutation:(req,res)=>{if(req.headers['x-csrf-token']==='fixture')return true;json(res,403,{});return false;},readRawBody:async req=>Buffer.from(JSON.stringify(req.payload??{}))});
  const url='/api/team/netflix-registry',open=async(headers,owner=false,method='GET')=>{const res=reply(),route=owner?'/api/admin/team/netflix-registry':url;assert.ok(await http.handle({method,url:route,headers,owner},res,route));return res;};
  assert.equal((await open({},true)).status,200);assert.equal((await open({})).status,403);
@@ -91,8 +93,8 @@ try{
   assert.equal((await open(headers,false,'POST')).status,403);
   const denied=reply(),ownerUrl='/api/admin/team/netflix-registry';
   await http.handle({method:'POST',url:ownerUrl,headers},denied,ownerUrl);assert.equal(denied.status,403);
-  for(const method of ['GET','POST'])for(const path of [url,ownerUrl]){
-   const route=path+'?stockHistory=1',result=reply();
+  for(const method of ['GET','POST'])for(const path of [url,ownerUrl])for(const action of ['stockHistory','decemberFix']){
+   const route=path+'?'+action+'=1',result=reply();
    await http.handle({method,url:route,headers},result,path);assert.equal(result.status,403);
   }
   const shell=reply();await http.handle({method:'GET',headers},shell,'/api/team/shell.js');
@@ -162,4 +164,24 @@ try{
  assert.equal((await pool.query('select service_expires_on::text d from public.payment_orders where id=$1',[orderId])).rows[0].d,baseline);
  assert.equal((await pool.query("select count(*)::int n from team_audit_log where target=$1 and detail->>'source'='stock_history_backfill'",[inserted.group])).rows[0].n,1);
  console.log('Stock history PASS: latest Baku date, preview never writes, stale confirmation rejected, single renewal + audit, older history skipped and customer dates unchanged');
+ const emails=Array.from({length:5},(_,i)=>'numune+'+i+'@example.com');
+ const batch=async(method,payload,csrf=true)=>{
+  const res=reply();await http.handle({method,url:ownerUrl+'?decemberFix=1',owner:true,headers:csrf?{'x-csrf-token':'fixture'}:{},payload},res,ownerUrl);return res;
+ };
+ assert.equal((await batch('GET')).value.proposals.filter(p=>p.status==='missing').length,5);
+ const testGroups=[];
+ for(const email of emails)testGroups.push(await make(email));
+ const list=(await batch('GET')).value.proposals;
+ assert.equal(list.filter(p=>p.status==='ready').length,5);
+ assert.deepEqual(list.map(p=>p.endsOn),['2027-01-09','2027-01-09','2027-01-12','2027-01-12','2027-01-12']);
+ assert.equal(await count(testGroups[0].group),0);
+ assert.equal((await batch('POST',{confirm:true},false)).status,403);
+ assert.equal((await batch('POST',{})).status,400);
+ assert.equal((await batch('POST',{confirm:true,reviewed:[]})).status,409);
+ const confirmBatch={confirm:true,reviewed:list.map(({id,currentEndsOn})=>({id,currentEndsOn}))};
+ assert.deepEqual((await batch('POST',confirmBatch)).value,{applied:5,already:0,missing:0,skipped:0});
+ assert.deepEqual((await batch('POST',confirmBatch)).value,{applied:0,already:5,missing:0,skipped:0});
+ for(let i=0;i<5;i++){assert.equal(await count(testGroups[i].group),1);assert.equal((await get(emails[i])).endsOn,list[i].endsOn);}
+ assert.equal((await pool.query('select service_expires_on::text d from public.payment_orders where id=$1',[orderId])).rows[0].d,baseline);
+ console.log('T4/T5 PASS: five normalized synthetic accounts, matching dates, one renewal per account, unchanged subscription, staff/seller denied');
 }finally{await fixture.close();}

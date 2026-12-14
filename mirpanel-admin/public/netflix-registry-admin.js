@@ -24,12 +24,41 @@ export function mountNetflixRegistry(host,api){
  host.replaceChildren(h('section',{class:'netflixRegistry','data-team-no-translate':true,dir:language()==='ur'?'rtl':null},
   h('h3',{},text('Hesab reyestri')),
   canRenew?h('button',{class:'nrCopy',type:'button',onclick:stockHistoryDialog},'↻ Stok tarixinə görə yenilə'):null,
+  canRenew?h('button',{class:'nrCopy',type:'button',onclick:decemberDialog},'↻ 5 hesabı düzəlt (10/13 dekabr)'):null,
   h('aside',{class:'nrNotice'},h('strong',{},text('🔄 Hesablar avtomatik yenilənir')),h('p',{},text('Netflix hesabını “Hazır hesab stoku”na əlavə edin. Bu Gmail siyahıda varsa, bitmə tarixi avtomatik bu gündən +30 gün olur.'))),
   summary,h('div',{class:'nrFilters'},search,filter),message,list));
  const copy=value=>h('button',{class:'nrCopy',type:'button',onclick:async e=>{
   const button=e.currentTarget;
   try{await navigator.clipboard.writeText(value);button.textContent=text('Kopyalandı');}catch{message.textContent=text('Kopyalama alınmadı.');}
  }},text('Kopyala'));
+ const fullDate=value=>dateValue(value)?value.split('-').reverse().join('.'):value==='infinity'?'Müddətsiz':'—';
+ async function decemberDialog(){
+  const dialog=h('dialog',{class:'nrRenewDialog nrStockHistory','aria-label':'5 hesabın önizləməsi'});
+  const status=h('p',{role:'status'},'Önizləmə yüklənir…'), rows=h('div',{class:'nrHistoryRows'});
+  const close=h('button',{type:'button',class:'btn',onclick:()=>dialog.close()},'Bağla');
+  const confirm=h('button',{type:'submit',class:'btn primary',disabled:true},'Təsdiq et');
+  const url=endpoint+'?decemberFix=1';let pending=false,reviewed=[];
+  const form=h('form',{onsubmit:async e=>{
+   e.preventDefault();if(confirm.disabled)return;
+   pending=true;confirm.disabled=close.disabled=true;
+   try{
+    const r=await api(url,{method:'POST',body:JSON.stringify({confirm:true,reviewed})});
+    dialog.close();await load();
+    message.textContent=`✓ ${r.applied} hesab yeniləndi, ${r.already} artıq yenilənmişdi, ${r.missing} tapılmadı.`+(r.skipped?` ${r.skipped} hesabın daha yeni tarixi qorundu.`:'');
+   }catch(e){status.textContent=e.message||'Düzəliş saxlanılmadı.';confirm.disabled=false;}
+   finally{pending=false;close.disabled=false;}
+  }},status,rows,h('div',{class:'nrHistoryActions'},close,confirm));
+  dialog.append(form);dialog.addEventListener('cancel',e=>{if(pending)e.preventDefault();});dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  document.body.append(dialog);dialog.showModal();
+  try{
+   const {proposals}=await api(url);if(!dialog.open)return;
+   reviewed=proposals.filter(p=>p.status==='ready').map(({id,currentEndsOn})=>({id,currentEndsOn}));
+   const tags={ready:'Yenilənəcək',missing:'tapılmadı',ambiguous:'Birdən çox uyğunluq',already:'artıq yenilənib',newer:'Daha yeni tarix var'};
+   rows.append(h('table',{class:'nrRooms'},h('thead',{},h('tr',{},...['Login','Cari bitmə','Yenilənmə','Yeni bitmə','Vəziyyət'].map(s=>h('th',{scope:'col'},s)))),
+    h('tbody',{},...proposals.map(p=>h('tr',{},...[p.login,fullDate(p.currentEndsOn),fullDate(p.renewedOn),fullDate(p.endsOn),tags[p.status]].map(v=>h('td',{},v)))))));
+   status.textContent='Yalnız hesabın bitmə tarixi dəyişir.';confirm.disabled=!proposals.some(p=>p.status==='ready');
+  }catch{if(dialog.open)status.textContent='Önizləmə yüklənmədi.';}
+ }
  async function stockHistoryDialog(){
   if(document.querySelector('.nrStockHistory[open]'))return;
   const status=h('p',{role:'status'},'Stok tarixçəsi yoxlanılır…'),contents=h('div',{class:'nrHistoryRows'});
@@ -63,15 +92,23 @@ export function mountNetflixRegistry(host,api){
  }
  function renewalDialog(account){
   const date=h('input',{name:'renewedOn',type:'date',max:data.today,value:data.today,required:true});
-  const error=h('p',{role:'alert'}),save=h('button',{class:'btn primary',type:'submit'},'Yadda saxla');
+  const error=h('p',{role:'alert'}),preview=h('p',{role:'status'}),save=h('button',{class:'btn primary',type:'submit'},'Yadda saxla');
   const dialog=h('dialog',{class:'nrRenewDialog','aria-label':'Yenilənmə tarixi'});
   const close=h('button',{class:'btn',type:'button',onclick:()=>dialog.close()},'Bağla');
-  const form=h('form',{onsubmit:async e=>{
-   e.preventDefault();if(save.disabled||!date.value)return;save.disabled=true;error.textContent='';
+  const validate=()=>{
+   const selected=dateValue(date.value),future=date.value>data.today;
+   error.textContent=future?'Yenilənmə tarixi bu gündən sonra ola bilməz. Bitmə tarixini sistem özü hesablayır.':selected?'':'Yenilənmə tarixini seçin.';
+   preview.textContent='';
+   if(selected&&!future){selected.setUTCDate(selected.getUTCDate()+30);preview.textContent='Bitmə tarixi: '+fullDate(selected.toISOString().slice(0,10))+' (30 gün)';}
+   return !!selected&&!future;
+  };
+  date.addEventListener('input',validate);date.addEventListener('change',validate);validate();
+  const form=h('form',{novalidate:true,onsubmit:async e=>{
+   e.preventDefault();if(save.disabled||!validate())return;save.disabled=true;
    try{await api(endpoint,{method:'POST',body:JSON.stringify({id:account.id,renewedOn:date.value,expectedEndsOn:account.endsOn})});dialog.close();await load();}
    catch(e){error.textContent=e.message||'Yenilənmə saxlanılmadı.';}
    finally{save.disabled=false;}
-  }},h('p',{},'Yalnız Gmail hesabının bitmə tarixi yenilənir; müştərilərin abunə tarixi dəyişmir.'),h('label',{},'Yenilənmə tarixi',date),error,h('div',{},close,save));
+  }},h('p',{},'Yalnız Gmail hesabının bitmə tarixi yenilənir; müştərilərin abunə tarixi dəyişmir.'),h('label',{},'Yenilənmə tarixi (hesabı yenilədiyiniz gün)',date),preview,error,h('div',{},close,save));
   dialog.append(form);dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
  }
  function render(){

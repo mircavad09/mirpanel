@@ -9,12 +9,16 @@ const data={today:'2026-12-14',accounts:[
  {email:'soon@example.com',endsOn:'2026-12-19'},
  {email:'jan1@example.com',endsOn:'2027-01-01',lastRenewal:{renewedOn:'2026-12-14',actorRole:'seller',actorLabel:'Sınaq təchizatçısı'}}
 ].map((a,i)=>({...a,id:'fixture-'+i,password:'Test-Pass-123',roomList:[{name:'1',pin:'0001',customerId:i?'1001':null,customerName:i?'Sınaq müştərisi':null,sellable:!i}]}))};
-let saved,confirmed;
+let saved,confirmed,december;
 const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,'http://fixture'),file=url.pathname.slice(1);
  if(files.has(file)){res.setHeader('content-type',file.endsWith('.css')?'text/css':'text/javascript');return res.end(await fs.readFile('mirpanel-admin/public/'+file));}
  if(file==='api/team/netflix-registry'||file==='api/admin/team/netflix-registry'){
   res.setHeader('content-type','application/json');
+  if(url.searchParams.get('decemberFix')==='1'){
+   if(req.method==='POST'){let raw='';for await(const text of req)raw+=text;december=JSON.parse(raw);return res.end(JSON.stringify({applied:1,already:0,missing:0}));}
+   return res.end(JSON.stringify({proposals:[{id:'fixture-1',login:'fixture',currentEndsOn:'2026-12-10',renewedOn:'2026-12-13',endsOn:'2027-01-12',status:'ready'}]}));
+  }
   if(url.searchParams.get('stockHistory')==='1'){
    if(req.method==='POST'){let raw='';for await(const text of req)raw+=text;confirmed=JSON.parse(raw);return res.end(JSON.stringify({applied:1,skipped:0}));}
    const proposals=confirmed?[]:[{id:'fixture-1',localPart:'numune',endsOn:'2026-12-10',stockOn:'2026-12-13',newEndsOn:'2027-01-12',rooms:1}];
@@ -45,8 +49,10 @@ try{
   assert.equal(await root.getByText('Sıfırla və satışa çıxar',{exact:true}).count(),0);
   const renewal=page.getByRole('button',{name:'↻ Yenilənib (tarix)',exact:true});
   const history=page.getByRole('button',{name:'↻ Stok tarixinə görə yenilə',exact:true});
+  const fixFive=page.getByRole('button',{name:'↻ 5 hesabı düzəlt (10/13 dekabr)',exact:true});
   assert.equal(await renewal.count(),role==='owner'?4:0);
   assert.equal(await history.count(),role==='owner'?1:0);
+  assert.equal(await fixFive.count(),role==='owner'?1:0);
   assert.deepEqual(await root.locator('.nrBadge').allTextContents(),['Bitib · 10 dekabr','5 gün qalıb · 19 dekabr','18 gün qalıb · 1 yanvar 2027','26 gün qalıb · 9 yanvar 2027']);
   assert.equal(await root.locator('.nrCredentials code').count(),4);
   assert.equal(await root.locator('.nrCustomerId').first().isVisible(),width>800);
@@ -60,7 +66,10 @@ try{
   if(role==='owner'){
    await root.getByRole('combobox').selectOption('all');
    await renewal.first().click();
+   await page.locator('dialog input[type=date]').fill('2026-12-15');
+   await page.getByText('Yenilənmə tarixi bu gündən sonra ola bilməz. Bitmə tarixini sistem özü hesablayır.',{exact:true}).waitFor();
    await page.locator('dialog input[type=date]').fill('2026-12-10');
+   await page.getByText('Bitmə tarixi: 09.01.2027 (30 gün)',{exact:true}).waitFor();
    const post=page.waitForResponse(r=>r.request().method()==='POST');
    await page.getByRole('button',{name:'Yadda saxla'}).click();await post;
    assert.deepEqual(saved,{id:'fixture-1',renewedOn:'2026-12-10',expectedEndsOn:'2026-12-10'});
@@ -75,6 +84,12 @@ try{
    assert.deepEqual(confirmed,{selected:[{id:'fixture-1',stockOn:'2026-12-13',endsOn:'2026-12-10'}]});
    await history.click();await page.getByText('Yenilənəcək hesab yoxdur',{exact:true}).waitFor();
    assert(await confirm.isDisabled());await page.keyboard.press('Escape');
+   december=null;await fixFive.click();
+   await page.getByText('12.01.2027',{exact:true}).waitFor();
+   assert.equal(december,null);
+   await page.getByRole('button',{name:'Təsdiq et',exact:true}).click();
+   await page.getByText('✓ 1 hesab yeniləndi, 0 artıq yenilənmişdi, 0 tapılmadı.',{exact:true}).waitFor();
+   assert.deepEqual(december,{confirm:true,reviewed:[{id:'fixture-1',currentEndsOn:'2026-12-10'}]});
   }
   await page.close();
  }

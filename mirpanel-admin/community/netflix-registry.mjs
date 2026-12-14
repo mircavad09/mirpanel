@@ -135,7 +135,7 @@ export function parseRegistryText(text){
 
 async function tx(pool,fn){const c=await pool.connect();try{await c.query('begin');const r=await fn(c);await c.query('commit');return r;}catch(e){await c.query('rollback').catch(()=>{});throw e;}finally{c.release();}}
 // One operation for both the owner card and an explicitly verified backfill.
-export async function renewRegistryManuallyInTransaction(c,input,source=MANUAL_SOURCE){
+export async function renewRegistryManuallyInTransaction(c,input,source=MANUAL_SOURCE,{skipExistingDate=false}={}){
  const {id,renewedOn}=input||{};
  const today=(await c.query('select public.payment_baku_date()::text today')).rows[0].today;
  if(!uuid(id)||!isoDate(renewedOn)||renewedOn>today)throw fail(400,'Hesabı və gələcəkdə olmayan yenilənmə tarixini seçin.');
@@ -147,6 +147,7 @@ export async function renewRegistryManuallyInTransaction(c,input,source=MANUAL_S
  // carry the manual source in actor_label and the dedicated team audit record.
  const manualId=crypto.createHash('sha256').update(JSON.stringify([source,key,renewedOn])).digest('hex').slice(0,32);
  const ready=(await c.query('select to_regclass($1) present',[R])).rows[0].present;
+ if(skipExistingDate&&ready&&(await c.query(`select 1 from ${R} where account_key=$1 and renewed_on=$2::date limit 1`,[key,renewedOn])).rowCount)return {renewedOn,endsOn,replayed:true};
  if(ready&&(await c.query(`select 1 from ${R} where id=$1`,[manualId])).rowCount)return {renewedOn,endsOn,replayed:true};
  const {rows:[old]}=await c.query(`select max(ends_on)::text ends_on from ${G} where account_key=$1 and created_by not like 'synthetic:%'`,[key]);
  if(input.expectedEndsOn!==undefined&&old.ends_on!==input.expectedEndsOn)throw fail(409,'Hesabın bitmə tarixi dəyişib. Yenidən yoxlayın.');
@@ -159,6 +160,42 @@ export async function renewRegistryManuallyInTransaction(c,input,source=MANUAL_S
  return {renewedOn,endsOn,replayed:false};
 }
 export const renewRegistryManually=(pool,input)=>tx(pool,c=>renewRegistryManuallyInTransaction(c,input));
+const DECEMBER_FIX=[
+ ['mirpanel53','2026-12-10'],['mirpanel14','2026-12-10'],
+ ['mirpanel09','2026-12-13'],['mirpanel52','2026-12-13'],['mirpanel65','2026-12-13']
+];
+export async function registryDecemberFix(db,security,{targets=DECEMBER_FIX}={}){
+ const {accounts}=await registryAccounts(db,security);
+ const haveHistory=(await db.query('select to_regclass($1) present',[R])).rows[0].present;
+ const normalized=v=>String(v||'').trim().toLowerCase();
+ const proposals=[];
+ for(const [login,renewedOn] of targets){
+  const endsOn=shiftCalendarDays(renewedOn,30);
+  const matched=accounts.filter(a=>normalized(normalized(a.email).split('@')[0])===normalized(login));
+  if(matched.length!==1){proposals.push({login,renewedOn,endsOn,status:matched.length?'ambiguous':'missing'});continue;}
+  const a=matched[0];
+  const existing=haveHistory&&(await db.query(`select 1 from ${R} r join ${G} g on g.account_key=r.account_key
+   where g.id=$1 and r.renewed_on=$2::date limit 1`,[a.id,renewedOn])).rowCount>0;
+  proposals.push({id:a.id,login,renewedOn,endsOn,currentEndsOn:a.endsOn,status:existing?'already':a.endsOn!=='infinity'&&a.endsOn>endsOn?'newer':'ready'});
+ }
+ return {proposals};
+}
+export const applyRegistryDecemberFix=(pool,security,input,options)=>tx(pool,async c=>{
+ if(input?.confirm!==true||!Array.isArray(input.reviewed)||input.reviewed.length>5||
+    input.reviewed.some(p=>!uuid(p?.id)||(p.currentEndsOn!=='infinity'&&!isoDate(p.currentEndsOn)))||
+    new Set(input.reviewed.map(p=>p.id)).size!==input.reviewed.length)throw fail(400,'Əməliyyatı təsdiqləyin.');
+ const reviewed=new Map(input.reviewed.map(p=>[p.id,p.currentEndsOn]));
+ const {proposals}=await registryDecemberFix(c,security,options),result={applied:0,already:0,missing:0,skipped:0};
+ for(const p of proposals){
+  if(p.status==='already'){result.already++;continue;}
+  if(p.status==='missing'||p.status==='ambiguous'){result.missing++;continue;}
+  if(p.status==='newer'){result.skipped++;continue;}
+  if(reviewed.get(p.id)!==p.currentEndsOn)throw fail(409,'Önizləmə dəyişib. Siyahını yenidən açın.');
+  const saved=await renewRegistryManuallyInTransaction(c,{id:p.id,renewedOn:p.renewedOn,expectedEndsOn:p.currentEndsOn},MANUAL_SOURCE,{skipExistingDate:true});
+  if(saved.replayed)result.already++;else result.applied++;
+ }
+ return result;
+});
 
 export async function registryStockHistoryPreview(db,security){
  const {rows}=await db.query(`with groups as materialized (

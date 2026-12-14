@@ -121,3 +121,7 @@ body.sc-lightbox-open{overflow:hidden}
 .sc-delete-dialog button{width:auto;display:inline-block}
 .sc-copy-state:not(:empty){opacity:1;visibility:visible}
 .sc-message-actions button.sc-copy-in-menu{display:none!important}
+.sc-safe-link{color:#4ea1ff!important;text-decoration:underline!important;overflow-wrap:anywhere}
+.ps-operator-message .sc-safe-link{color:#0b63c5!important}
+.sc-quote-jump,.ps-alert-open{font:inherit;font-weight:700;color:inherit;background:none;border:0;padding:0;text-align:start;cursor:pointer}
+.ps-alerts .ps-alert{pointer-events:auto}
