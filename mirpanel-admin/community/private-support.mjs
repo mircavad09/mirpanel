@@ -1,4 +1,4 @@
-import {teamAuthors,ownerAuthor,supportOperator} from '../team/team-v2.mjs';
+import {teamAuthors,ownerAuthor,supportOperator,supportSessionAuthor} from '../team/team-v2.mjs';
 import {adminOrderChatTimeline,resolveOrderChatReply} from './order-chat.mjs';
 import {orderNoticeQuote} from './public/order-notice-title.js';
 import {avatarSource} from './public/avatar-stickers.js';
@@ -78,16 +78,39 @@ async function transcript(c,t,q={},v={},targets=null){
   m.own=owns(m,t,v,team);
   if(m.reply?.sender==='staff'&&!team.has(m.reply.id)&&m.reply.name===null)m.reply.name='Əməkdaş';
   if(m.reply&&team.has(m.reply.id))m.reply.name=team.get(m.reply.id).name;
-  delete m.actor_id;delete m.team_author_id;
+  delete m.actor_id;
+  if(!v.staff)delete m.team_author_id;
  }
 
  // Staff messages written by the owner's own account carry the owner's support profile (Tənzimləmələr).
  const ownerIds=new Set(rows.some(m=>m.sender==='staff'&&!team.has(String(m.id)))?(await c.query(`select m.id::text from ${S}support_messages m where m.id=any($1::uuid[]) and m.actor_id is not null and exists(select 1 from ${S}owner_identity o where o.user_id=m.actor_id)`,[rows.filter(m=>m.sender==='staff'&&!team.has(String(m.id))).map(m=>m.id)])).rows.map(r=>r.id):[]);
  const owner=ownerIds.size?await ownerAuthor(c):null;if(owner)for(const id of ownerIds)team.set(id,owner);
  for(const m of rows){const a=team.get(String(m.id));if(!a)continue;m.name=a.name;m.avatarUrl=a.avatar||null;m.authorKey=a.key;
+  if(v.staff){m.team_author_id=a.key;m.authorName=a.name;m.authorAvatar=a.avatar||null;}
   // The photo travels once per author per response; the renderer keeps it by authorKey.
   if(!authors[a.key]&&a.avatar)m.authorAvatar=a.avatar;authors[a.key]={name:a.name,initials:a.initials};if(!lastTeam||BigInt(m.seq)>BigInt(lastTeam.seq))lastTeam={seq:m.seq,name:a.name,key:a.key,avatar:a.avatar||null};}
+ const reacted=rows.filter(m=>m.reactions.length);
+ if(reacted.length){
+  const profiles=(await c.query(`select to_regclass('${S}team_profiles') t`)).rows[0].t;
+  const ownerReaction=await ownerAuthor(c);
+  const details=(await c.query(`select r.message_id,r.emoji,
+    case when r.actor_key like 'team:%' then ${profiles?"nullif(trim(concat_ws(' ',tp.first_name,tp.last_name)),'')":"null"}
+      when r.actor_key='staff:'||oi.user_id then $2::text else coalesce(nullif(p.display_name,''),u.name) end name
+    from ${S}support_message_reactions r
+    ${profiles?`left join ${S}team_profiles tp on tp.account_id::text=substring(r.actor_key from 6) and r.actor_key like 'team:%'`:''}
+    left join ${S}owner_identity oi on oi.id
+    left join ${S}"user" u on r.actor_key in ('customer:'||u.id,'staff:'||u.id)
+    left join ${S}community_profiles p on p.user_id=u.id
+    where r.message_id=any($1::uuid[]) order by r.emoji,name`,[reacted.map(m=>m.id),ownerReaction?.name||null])).rows;
+  const byId=new Map(reacted.map(m=>[m.id,m]));
+  for(const {message_id,emoji,name} of details)(byId.get(message_id).reactionPeople??=[]).push({emoji,name});
+ }
  if(targets)return {messages:rows};
+ const sessionKey=v.teamId||(v.owner?'owner':null);
+ const session=sessionKey?await supportSessionAuthor(c,sessionKey):null;
+ const operatorProfile=v.staff&&!v.teamId&&!session?(await c.query(`select coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name) name,
+   case when p.blocked=false then p.avatar_path end avatar_path from ${S}"user" u left join ${S}community_profiles p on p.user_id=u.id where u.id=$1`,[v.staff])).rows[0]:null;
+ const me=v.staff?{team_author_id:sessionKey||v.staff,authorName:session?.name||operatorProfile?.name||'Əməkdaş',authorAvatar:session?.avatar||(operatorProfile?.avatar_path?avatarSource(operatorProfile):null)}:null;
  const staffRead=(await c.query(`select coalesce(max(last_seq),0)::text seq from ${S}support_staff_reads where thread_id=$1`,[t.id])).rows[0].seq;
  const agent=t.assigned_to?(await c.query(`select coalesce(nullif(trim(concat_ws(\' \',p.first_name,p.last_name)),\'\'),nullif(p.display_name,\'\'),u.name) name from ${S}"user" u left join ${S}community_profiles p on p.user_id=u.id where u.id=$1`,[t.assigned_to])).rows[0]?.name:null;
  // Header: the team member who answers (photo, name, online within working hours). Not for the bot.
@@ -95,7 +118,7 @@ async function transcript(c,t,q={},v={},targets=null){
  let head=lastTeam;if(t.mode==='agent'&&!head){const last=(await c.query(`select m.id::text,exists(select 1 from ${S}owner_identity o where o.user_id=m.actor_id) owner from ${S}support_messages m where m.thread_id=$1 and m.sender='staff' order by m.seq desc limit 1`,[t.id])).rows[0];
   if(last){const a=(await teamAuthors(c,[last.id])).get(last.id)||(last.owner?await ownerAuthor(c):null);if(a)head={name:a.name,key:a.key,avatar:a.avatar||null};}}
  let operator=null;if(t.mode==='agent'&&head){operator={name:head.name,avatarUrl:head.avatar,...await supportOperator(c,head.key)};}
- return {authors,revision,changes,thread:{operator,staffReadSeq:staffRead,customerReadSeq:String(t.customer_read_seq),operatorName:head?.name||agent||null,id:t.id,status:t.status,mode:t.mode,assigned:!!t.assigned_to,userId:t.user_id||null},messages:forward?rows.slice(0,page):rows.slice(0,page).reverse(),more:rows.length>page};
+ return {authors,revision,changes,...(me?{me}:{}),thread:{operator,staffReadSeq:staffRead,customerReadSeq:String(t.customer_read_seq),operatorName:head?.name||agent||null,id:t.id,status:t.status,mode:t.mode,assigned:!!t.assigned_to,userId:t.user_id||null},messages:forward?rows.slice(0,page):rows.slice(0,page).reverse(),more:rows.length>page};
 }
 function bodyText(value){if(typeof value!=='string'||!value.trim()||value.trim().length>2000)throw fail(400,'1–2000 simvolluq mesaj yazın.');return value.trim();}
 async function readAck(c,t,value,actor=null){const n=seq(value);if(actor)await c.query(`insert into ${S}support_staff_reads(thread_id,actor_id,last_seq) values($1,$2,least($3::bigint,coalesce((select max(seq) from ${S}support_messages where thread_id=$1),0))) on conflict(thread_id,actor_id) do update set last_seq=greatest(${S}support_staff_reads.last_seq,excluded.last_seq)`,[t.id,actor,n]);else await c.query(`update ${S}support_threads set customer_read_seq=greatest(customer_read_seq,least($2::bigint,coalesce((select max(seq) from ${S}support_messages where thread_id=$1),0))) where id=$1`,[t.id,n]);await c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread:t.id})]);}
@@ -262,7 +285,7 @@ export async function supportAssist(pool,actor,b={},{rateKey=null,ask=askAssista
  return {ok:true,reason:out.reason,reply:out.reply,sent:false};
 }
 export async function supportStaff(pool,actor,action,b={},q={}, {adminTimeline=false,teamId=null}={}){
- await ensurePrivateSupport(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='8s'");const role=await permission(c,actor),viewer={staff:actor,teamId};let result;
+ await ensurePrivateSupport(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='8s'");const role=await permission(c,actor),viewer={staff:actor,teamId,owner:role.owner&&!teamId};let result;
  if(action==='events'){result={ok:true};}
  else if(action==='count'){
   result=(await c.query(`select count(*)::int unanswered from ${S}support_threads t

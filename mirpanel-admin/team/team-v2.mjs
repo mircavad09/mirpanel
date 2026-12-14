@@ -412,10 +412,21 @@ export async function ownerAuthor(q){
  return {key:'owner',name:name||'MirPanel',initials:initials(r?.first_name,r?.last_name,'M'),avatar:r?.has_avatar?'/api/team/avatar/owner?v='+r.avatar_version:null};
 }
 // Names and avatars of team members for staff messages in a transcript. Never returns login or Gmail.
+export async function supportSessionAuthor(q,key){
+ if(key==='owner')return ownerAuthor(q);
+ if(!UUID.test(key||'')||!(await q.query(`select to_regclass('${S}team_profiles') t`)).rows[0].t)return null;
+ const p=(await q.query(`select first_name,last_name,avatar_version,avatar is not null has_avatar from ${S}team_profiles where account_id=$1`,[key])).rows[0];
+ if(!p)return null;
+ return {key,name:[p.first_name,p.last_name].filter(Boolean).join(' ')||'Əməkdaş',avatar:p.has_avatar?'/api/team/avatar/'+key+'?v='+p.avatar_version:null};
+}
 export async function teamAuthors(q,messageIds){
  const ids=(messageIds||[]).map(String).filter(Boolean);if(!ids.length)return new Map();
  if(!(await q.query(`select to_regclass('${S}team_support_authors') t`)).rows[0].t)return new Map();
- const {rows}=await q.query(`select a.message_id,a.account_id::text,p.first_name,p.last_name,p.avatar_version,(p.avatar is not null) has_avatar,null avatar from ${S}team_support_authors a left join ${S}team_profiles p on p.account_id=a.account_id where a.message_id=any($1::text[])`,[ids]);
+ const {rows}=await q.query(`select m.id::text message_id,k.account_id,p.first_name,p.last_name,p.avatar_version,p.avatar is not null has_avatar
+   from ${S}support_messages m left join ${S}team_support_authors a on a.message_id=m.id::text
+   cross join lateral (select coalesce(m.team_author_id,a.account_id::text) account_id) k
+   left join ${S}team_profiles p on p.account_id::text=k.account_id
+   where m.id=any($1::uuid[]) and k.account_id is not null and k.account_id<>'owner'`,[ids]);
  return new Map(rows.map(r=>[r.message_id,{key:r.account_id,name:[r.first_name,r.last_name].filter(Boolean).join(' ')||'MirPanel komandası',initials:initials(r.first_name,r.last_name,'M'),avatar:r.has_avatar?'/api/team/avatar/'+r.account_id+'?v='+r.avatar_version:null}]));
 }
 

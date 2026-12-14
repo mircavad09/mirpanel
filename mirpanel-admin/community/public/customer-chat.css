@@ -25,8 +25,16 @@ body #supportWidget[data-support-open=true] .support-fab{display:none!important}
 #supportWidget #aiSupportPanel .support-private-message:not(.sc-system){box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) 26px;grid-template-rows:auto auto auto;column-gap:5px;row-gap:4px;max-width:calc(100% - 36px);width:fit-content;margin:0 0 0 30px!important;align-self:flex-start}
 #supportWidget #aiSupportPanel .support-private-message.sc-own{grid-template-columns:26px minmax(0,1fr);margin:0 0 0 30px!important;align-self:flex-end}
 #supportWidget #aiSupportPanel .support-private-message>.sc-author{grid-row:1;grid-column:1;font:600 10px/1.4 system-ui;color:#aaa;margin:0 3px}
-#supportWidget #aiSupportPanel .support-private-message>.sc-bubble{grid-column:1;grid-row:2;box-sizing:border-box;border:1px solid #323235;border-radius:22px;padding:10px 13px;background:#272729;color:#eee;min-width:0;overflow-wrap:anywhere}
-#supportWidget #aiSupportPanel .support-private-message.sc-own>.sc-bubble{grid-column:2;background:#333336;border-color:#333336}
+#supportWidget #aiSupportPanel .support-private-message>:is(.sc-bubble,.sc-reaction-anchor){grid-column:1;grid-row:2}
+#supportWidget #aiSupportPanel .support-private-message.sc-own>:is(.sc-bubble,.sc-reaction-anchor){grid-column:2}
+#supportWidget #aiSupportPanel .support-private-message :is(.sc-reaction-anchor>.sc-bubble),#supportWidget #aiSupportPanel .support-private-message>.sc-bubble{box-sizing:border-box;border:1px solid #323235;border-radius:22px;padding:10px 13px;background:#272729;color:#eee;min-width:0;overflow-wrap:anywhere}
+#supportWidget #aiSupportPanel .support-private-message.sc-own .sc-bubble{background:#333336;border-color:#333336}
+#supportWidget #aiSupportPanel .support-private-message.sc-has-reactions{margin-bottom:10px!important}
+#supportWidget #aiSupportPanel .support-private-message .sc-reaction-anchor>.sc-reactions{min-height:0;min-width:0;margin:0;padding:1px 5px;background:#2a3942;color:#fff;border:1.5px solid #141619;border-radius:999px;font:13px/1.2 "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
+#supportWidget #aiSupportPanel .sc-menu-reactions button{min-height:0;margin:0;padding:0;border:0;border-radius:50%;background:transparent;font:22px/1 "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
+#supportWidget #aiSupportPanel .sc-menu-reactions button[aria-pressed=true],#supportWidget #aiSupportPanel .sc-menu-reactions button:hover{background:#3d4148}
+#supportWidget #aiSupportPanel .sc-menu-items button{min-height:0;margin:0;border:0;border-radius:0;background:transparent;color:inherit;padding:9px 12px;font:13.5px system-ui}
+#supportWidget #aiSupportPanel .sc-menu-items button:not(:first-child){border-top:1px solid #363a41}
 #supportWidget #aiSupportPanel .support-private-message>.sc-meta{grid-column:1;grid-row:3;justify-content:flex-start;margin:0 4px;font:10px/1.3 system-ui;color:#999da4}
 #supportWidget #aiSupportPanel .support-private-message.sc-own>.sc-meta{grid-column:2;justify-content:flex-end}
 #supportWidget #aiSupportPanel .support-private-message.sc-own>.sc-author{display:none}

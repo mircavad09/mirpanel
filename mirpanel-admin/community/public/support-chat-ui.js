@@ -1,6 +1,6 @@
 import {messageEmoji} from './support-emoji-art.js?v=composer-20261127';
 import {mountSupportEmoji} from './support-emoji.js?v=emoji-14';
-if(!document.querySelector('link[data-support-chat-v3]')){const v3=document.createElement('link');v3.rel='stylesheet';v3.href='/community-assets/support-chat-next.css?v=message-actions-1';v3.dataset.supportChatV3='';document.head.append(v3);}
+if(!document.querySelector('link[data-support-chat-v3]')){const v3=document.createElement('link');v3.rel='stylesheet';v3.href='/community-assets/support-chat-next.css?v=message-author-reactions-2';v3.dataset.supportChatV3='';document.head.append(v3);}
 if(!document.querySelector('link[data-support-messenger]')){const css=document.createElement('link');css.rel='stylesheet';css.href='/community-assets/support-messenger.css?v=messenger-20261128';css.dataset.supportMessenger='';document.head.append(css);}
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const ICONS={emoji:'M8.5 14.5s1.3 1.8 3.5 1.8 3.5-1.8 3.5-1.8M9 9.5h.01M15 9.5h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',attach:'m21 11.5-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9',bolt:'M13 2 4.5 13.5H12L11 22l8.5-11.5H12z',send:'M12 19V5m-6 6 6-6 6 6',reply:'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',close:'M6 6l12 12M18 6 6 18'};
@@ -208,42 +208,67 @@ export function supportMessage(m,{className,reply,download,mediaUrl,jump,own=fal
  const meta=el('small',null,'sc-meta');if(own&&!m.pending&&(m.sender==='customer'||m.sender==='staff')){const receipt=el('span',null,'sc-receipt'+(m.read?' is-read':''));receipt.setAttribute('aria-label',m.read?'Oxundu':'Göndərildi');receipt.title=m.read?'Oxundu':'Göndərildi';receipt.append(vector('M1.5 12.5 5.5 16.5 14.5 6M8.5 13.5 11.5 16.5 20.5 6'));meta.append(receipt);}if(m.created_at)meta.append(el('time',new Date(m.created_at).toLocaleTimeString('az-AZ',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit'})));if(m.pending)meta.append(el('span','Göndərilir…','sc-pending'));if(media){meta.classList.add('sc-meta-overlay');media.append(meta);}else bubble.append(meta);row.append(bubble);
  const stamp=meta;
  if(m.edited_at&&!m.deleted_at)(stamp||bubble).append(el('span',' '+tr('chat.edited','düzənləndi'),'sc-edited'));
- if(m.reactions?.length&&!m.deleted_at)bubble.append(el('span',m.reactions.join(' '),'sc-reactions'));
+ if(m.reactions?.length&&!m.deleted_at)reactionBadge(row,bubble,m);
  if(m.deleted_at)return row;
  const actions=el('div',null,'sc-message-actions'),copy=el('button',null,'sc-copy');copy.type='button';copy.setAttribute('aria-label','Mesajı kopyala');copy.title='Mesajı kopyala';copy.append(vector('M8 8h12v13H8zM16 8V3H3v13h5'));for(const [id,s] of copyStates)if(s.until<Date.now())copyStates.delete(id);const feedback=el('span',copyStates.get(m.id)?.text||'','sc-copy-state');feedback.setAttribute('role','status');const showCopy=text=>{copyStates.set(m.id,{text,until:Date.now()+1800});if(copyStates.size>100)copyStates.delete(copyStates.keys().next().value);feedback.textContent=text;for(const node of document.querySelectorAll('[data-message-id]'))if(node.dataset.messageId===m.id)node.querySelector('.sc-copy-state')?.replaceChildren(document.createTextNode(text));setTimeout(()=>{if((copyStates.get(m.id)?.until||0)<=Date.now()){copyStates.delete(m.id);for(const node of document.querySelectorAll('[data-message-id]'))if(node.dataset.messageId===m.id)node.querySelector('.sc-copy-state')?.replaceChildren();}},1850);};copy.onclick=async()=>{if(m.attachment&&IMAGE_MIME.has(m.attachment.mime)){const r=await copyImage(()=>imageUrl(m.attachment,download));showCopy(r.text);return;}try{await navigator.clipboard.writeText(m.attachment&&(!m.body||m.body==='Fayl')?m.attachment.name:m.body||'');showCopy(tr('chat.copied','Kopyalandı'));}catch{showCopy(tr('chat.copyFailed','Kopyalama alınmadı'));}};actions.append(copy);
  if(m.id!=='welcome'){const b=el('button',null,'sc-reply');b.innerHTML=icon('reply');b.title=tr('chat.reply','Cavab ver');b.type='button';b.setAttribute('aria-label','Mesaja cavab ver');b.onclick=()=>reply(m);actions.append(b);}row.append(actions,feedback);
  if(menu&&m.id!=='welcome'&&!m.pending&&['staff','customer','bot'].includes(m.sender))messageMenu(row,actions,m,{...menu,copy,reply});
  return row;
 }
+function reactionBadge(row,bubble,m){
+ const anchor=el('div',null,'sc-reaction-anchor'),badge=el('button',null,'sc-reactions'),people=el('div',null,'sc-reaction-people');
+ const counts=new Map();
+ for(const emoji of m.reactions)counts.set(emoji,(counts.get(emoji)||0)+1);
+ badge.type='button';badge.textContent=[...counts].map(([emoji,n])=>n===1?emoji:emoji+' '+n).join(' ');
+ badge.setAttribute('aria-label',tr('chat.reactionPeople','Reaksiya verənlər')+': '+badge.textContent);
+ people.setAttribute('popover','auto');
+ for(const {emoji,name} of m.reactionPeople||[])people.append(el('div',emoji+' '+(name||tr('chat.reactionAnonymous','İstifadəçi'))));
+ if(!people.childElementCount)people.append(el('div',badge.textContent));
+ badge.onclick=()=>{
+  if(people.matches(':popover-open')){people.hidePopover();return;}
+  people.showPopover();const r=badge.getBoundingClientRect();
+  people.style.left=Math.max(8,Math.min(r.left,innerWidth-people.offsetWidth-8))+'px';
+  people.style.top=(r.bottom+people.offsetHeight+8<=innerHeight?r.bottom+4:Math.max(8,r.top-people.offsetHeight-4))+'px';
+ };
+ row.classList.add('sc-has-reactions');bubble.replaceWith(anchor);anchor.append(bubble,badge,people);
+}
+const menuIcons={
+ reply:'M9 10V5l-7 7 7 7v-5h5a6 6 0 0 1 6 5v-2a7 7 0 0 0-7-7z',
+ copy:'M8 8h12v13H8zM16 8V3H3v13h5',
+ edit:'m4 16-1 5 5-1L20 8l-4-4L4 16zM13 7l4 4',
+ delete:'M4 7h16M9 7V4h6v3m3 0-1 14H7L6 7m4 3v7m4-7v7'
+};
 function messageMenu(row,actions,m,{mutate,edit,error,copy,reply,staff,allow}){
  const trigger=el('button','⋯','sc-menu-trigger'),panel=el('div',null,'sc-message-menu');
  trigger.type='button';trigger.setAttribute('aria-label',tr('chat.messageMenu','Mesaj menyusu'));
  panel.setAttribute('popover','auto');trigger.setAttribute('aria-expanded','false');
  panel.addEventListener('toggle',event=>trigger.setAttribute('aria-expanded',String(event.newState==='open')));
- const add=(text,run,container=panel)=>{
+ const list=el('div',null,'sc-menu-items');
+ const add=(text,run,container=list,key)=>{
   const button=el('button',text);button.type='button';button.onclick=async()=>{
    panel.hidePopover();
    try{await run();}catch(e){error(e.message);}
-  };container.append(button);return button;
+  };if(key){button.className='sc-menu-'+key;button.replaceChildren(el('span',text),vector(menuIcons[key]));}container.append(button);return button;
  };
  if(allow){
   const reactions=el('div',null,'sc-menu-reactions');
   for(const emoji of ['👍','💛'])add(emoji,()=>mutate('react',m,{emoji}),reactions).setAttribute('aria-pressed',String(m.myReaction===emoji));
   panel.append(reactions);
  }
- add(tr('chat.copy','Kopyala'),()=>copy.click());
- if(staff)add(tr('chat.reply','Cavab ver'),()=>reply(m));
- let editButton;
+ add(tr('chat.reply','Cavab ver'),()=>reply(m),list,'reply');
+ add(tr('chat.copy','Kopyala'),()=>copy.click(),list,'copy');
+ let editButton,remaining;
  if(staff&&m.own){
-  if(!m.attachment)editButton=add('',()=>edit(m));
-  add(tr('chat.delete','Sil'),async()=>{if(await confirmMessageDelete())await mutate('delete',m);});
+  if(!m.attachment){editButton=add(tr('chat.edit','Düzənlə'),()=>edit(m),list,'edit');remaining=el('small');editButton.firstChild.append(remaining);}
+  add(tr('chat.delete','Sil'),async()=>{if(await confirmMessageDelete())await mutate('delete',m);},list,'delete');
  }
+ panel.append(list);
  copy.classList.add('sc-copy-in-menu');actions.append(trigger);row.append(panel);
  function open(x,y){
   if(editButton){
    const mins=Math.ceil((new Date(m.created_at).getTime()+600000-Date.now())/60000);
-   editButton.disabled=!(mins>0);
-   editButton.textContent=tr('chat.edit','Düzənlə')+' · '+(mins>0?tr('chat.minutesLeft','{n} dəq qalıb').replace('{n}',mins):tr('chat.editExpired','Vaxt bitib'));
+   editButton.hidden=!(mins>0);
+   remaining.textContent=tr('chat.editMinutes','{n} dəq').replace('{n}',mins);
   }
   if(!panel.matches(':popover-open'))panel.showPopover();
   panel.style.left=Math.max(8,Math.min(x,innerWidth-panel.offsetWidth-8))+'px';
