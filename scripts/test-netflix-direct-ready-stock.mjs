@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import {shopFixture} from './shop-test-fixture.mjs';
 import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';
 import {createAccountOrders} from '../mirpanel-admin/account-orders.mjs';
-import {addCalendarMonthsMinusDay,bakuDate} from '../mirpanel-admin/payment-order-lifecycle.mjs';
+import {addCalendarMonthsMinusDay,bakuDate,shiftCalendarDays} from '../mirpanel-admin/payment-order-lifecycle.mjs';
 import {readyStockView,saveReadyStock} from '../mirpanel-admin/community/ready-stock.mjs';
 import {deliveryRecords,ownerCodes} from '../mirpanel-admin/community/order-delivery.mjs';
 import {createShop} from '../mirpanel-admin/shop.mjs';
@@ -11,6 +11,10 @@ import {verifyEpointResult} from '../mirpanel-admin/epoint-result.mjs';
 import {acceptEpointResult} from '../mirpanel-admin/epoint-reconcile.mjs';
 import {drainEpointPurchases} from '../mirpanel-admin/epoint-purchase.mjs';
 import {inventoryAvailability} from '../inventory-availability.mjs';
+import {createTeamStore} from '../mirpanel-admin/team/team-store.mjs';
+import {createSellerFinance} from '../mirpanel-admin/team/seller-finance.mjs';
+import {signature} from '../mirpanel-admin/employee-security.mjs';
+import {netflixStockSummary} from '../mirpanel-admin/public/netflix-stock-paste.js';
 
 process.env.MIRPANEL_CART_V2_TEST='1';
 const paymentConfig={epointProductPaymentsEnabled:true,encryptionKey:crypto.randomBytes(32).toString('base64'),tokenSecret:crypto.randomBytes(32).toString('base64')};
@@ -26,13 +30,15 @@ try{
  const item={productId:'netflix',planIndex:0,quantity:1};
  const inventory=async()=> (await f.rpc('inventory_snapshot')).find(x=>x.productId==='netflix');
  const saveDirect=card=>saveReadyStock(pool,security,paymentConfig.tokenSecret,catalog,'admin',{netflixRoomCards:[card]});
- const direct={requestId:id(),email:'sheet-off@example.test',password:'Synthetic-password',name:'Empty room',pin:'0012'};
+ const direct={requestId:id(),email:'numune@example.com',password:'Test-Pass-123',name:'Empty room',pin:'0012'};
  // A configured but disconnected Sheets integration must not be called.
  // Invalid config deliberately makes the old Sheets preflight fail immediately.
  process.env.NETFLIX_ROOM_SHEET_ID='isolated-disconnected';
  process.env.NETFLIX_ROOM_SHEET_SERVICE_ACCOUNT='not-json';
  const added=await saveDirect(direct);
  assert.equal(added.netflixBatch.sellable,1);
+ assert.match(netflixStockSummary(added),/1 yeni, 0 yenidən satışa/);
+ assert.deepEqual(added.roomOutcomes,[{name:direct.name,kind:'new'}]);
  assert.equal((await inventory()).available,1);
  assert.equal((await saveDirect(direct)).replayed,true);
  const saveAgain=changes=>saveDirect({...direct,requestId:id(),...changes});
@@ -49,7 +55,7 @@ try{
  assert.equal((await saveDirect(direct)).replayed,true,'stale retry must not restore old credentials');
  const ready=await readyStockView(pool,catalog,[inventoryAvailability(product,await inventory())],security);
  const empty=ready.netflixRooms.find(r=>r.groupId===direct.requestId);
- assert.equal(empty.sellable,true);assert.equal(empty.deliveryId,null);assert.equal(empty.endsOn,null);
+ assert.equal(empty.sellable,true);assert.equal(empty.deliveryId,null);assert.equal(empty.endsOn,shiftCalendarDays(bakuDate(),30));
  delete process.env.NETFLIX_ROOM_SHEET_ID;
  delete process.env.NETFLIX_ROOM_SHEET_SERVICE_ACCOUNT;
  console.log('PASS: configured-but-unreachable Sheets did not block save; first DB/admin read shows stock immediately, replay and duplicate guard verified');
@@ -84,7 +90,7 @@ try{
  const credentials=await customerOrders.codes(buyer,order.deliveries[0].id);
  assert.deepEqual(credentials.netflixRoom,{name:direct.name,code:newPin});
  assert.equal(credentials.password,newPassword);
- assert.match(JSON.stringify(credentials),/sheet-off@example\.test/);
+ assert.equal(credentials.email,direct.email);
  assert.equal((await pool.query('select delivery_id from netflix_room_units where id=$1',[empty.id])).rows[0].delivery_id,order.deliveries[0].id);
  await assert.rejects(customerOrders.codes({user:'b'},order.deliveries[0].id),{status:404});
  const cards=[direct.name,'2','3','4','5'].map(name=>({...direct,requestId:id(),name,password:newPassword,pin:'0056'}));
@@ -109,12 +115,24 @@ try{
  assert.match(pendingRenewal.blocked[0].reason,/açıq yeniləmə və ya ödəniş/);
  assert.equal(pendingRenewal.released,0);
  await pool.query('delete from subscription_renewals where checkout_id=$1 and source_id=$2',[opened.id,delivered.id]);
- const releaseCheck=await saveAgain({password:newPassword,pin:'0056'});
- assert.equal(releaseCheck.blocked[0].canRelease,true);
- const release=await saveAgain({password:newPassword,pin:'0056',confirmedEmpty:true});
+ const lastDay=async()=> (await pool.query('select service_expires_on::text d from payment_orders where id=$1',[purchase.order_id])).rows[0].d;
+ const beforeDay=await lastDay();
+ const renewals=async()=> (await pool.query('select count(*)::int n from mirpanel_community.netflix_account_renewals')).rows[0].n;
+ const renewalCount=await renewals();
+ const team=createTeamStore(async()=>pool),seller=await team.create({role:'owner',login:'owner'},{login:'fixture-seller',role:'seller',password:'Test-Pass-123',products:['netflix']});
+ const finance=createSellerFinance({getPool:async()=>pool,loadCatalog:async()=>catalog,security,secret:paymentConfig.tokenSecret});
+ const sellerSave=card=>finance.stock({role:'seller',id:seller.id},{productId:'netflix',index:0,planSignature:signature(product.plans[0]),netflixRoomCards:[card]});
+ const resell={...direct,requestId:id(),password:newPassword,pin:'0056'};
+ const release=await sellerSave(resell);
  assert.equal(release.released,1);assert.equal(release.netflixBatch.sellable,1);
+ assert.equal(await lastDay(),beforeDay);
+ assert.equal(await renewals(),renewalCount+1);
+ assert.deepEqual(release.roomOutcomes,[{name:direct.name,kind:'released'}]);
+ assert.equal(netflixStockSummary(release),'✓ 1 otaq stoka əlavə olundu — 0 yeni, 1 yenidən satışa.');
+ assert.equal((await sellerSave(resell)).replayed,true);
+ assert.equal(await renewals(),renewalCount+1);
  assert.equal((await pool.query('select delivery_id from netflix_room_units where id=$1',[empty.id])).rows[0].delivery_id,null);
  assert.equal((await pool.query('select count(*)::int n from netflix_room_assignment_history where room_id=$1 and delivery_id=$2',[empty.id,delivered.id])).rows[0].n,1);
- console.log('PASS: 4 of 5 rooms saved, active room and reservation protected, replay safe, expired room released only with confirmation');
+ console.log('PASS: owner adds new rooms; seller resells expired unreserved room without confirmation; active rooms, renewal and service expiry protected');
  console.log('PASS: signed Epoint fixture delivers the same room once to the matching customer order with Sheets disabled; no manual confirmation or real charge');
 }finally{await f.close();}

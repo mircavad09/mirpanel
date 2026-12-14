@@ -1,6 +1,11 @@
 const form = document.getElementById("loginForm");
 const errorBox = document.getElementById("loginError");
 const button = document.getElementById("loginBtn");
+const togglePassword=document.getElementById('togglePassword'),passwordInput=document.getElementById('password');
+togglePassword?.addEventListener('click',()=>{
+ const mask=passwordInput.type==='text';passwordInput.type=mask?'password':'text';
+ togglePassword.setAttribute('aria-pressed',String(mask));togglePassword.setAttribute('aria-label',mask?'Şifrəni göstər':'Şifrəni gizlət');
+});
 
 if (new URLSearchParams(location.search).get("reason") === "session_required") {
   errorBox.textContent = "Admin sessiyası təsdiqlənmədi. Bu, şifrənin yanlış olduğu demək deyil. Yenidən giriş cəhdi zamanı sessiya ayrıca yoxlanılacaq.";

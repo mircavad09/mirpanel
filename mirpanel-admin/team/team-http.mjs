@@ -1,6 +1,7 @@
 // Team panel HTTP layer: login/logout/me, owner-only "Komanda" API, and the central gate
 // (requireRole / requireProductAccess) in front of every admin API for team sessions.
 import crypto from 'node:crypto';
+import {isIP} from 'node:net';
 import {teamRule,teamViewsFor,NETFLIX_REGISTRY_PATH,teamBodyRule,orderAllowed,filterOrders,filterStock,filterStaffStock,filterTopupFinance,pickOrder,pickDelivery,maskContacts,sellerOrder,sellerStrip,CLIENT_ROUTES,AUDIT_LABELS} from './team-access.mjs';
 import {PROBLEM_REASONS,INFO_STATUS,AVATAR_MAX} from './team-v2.mjs';
 import {closedSellerOrder,maskedSellerAccount} from './seller-order-account.mjs';
@@ -95,14 +96,21 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,regis
    }
    if(pathname==='/api/team/login'&&req.method==='POST'){
     if(!sameOrigin(req))return json(res,403,{error:'Sorğunun mənbəyi etibarlı deyil.'}),true;
-    await rate(req);
     const b=await body(req);
-    try{const a=await store.authenticate(b.login,b.password);
+    // Render's public Cloudflare edge provides the visitor header; never use caller-prepended XFF.
+    const forwarded=process.env.RENDER==='true'?String(req.headers['cf-connecting-ip']||'').trim():'';
+    const ip=(isIP(forwarded)?forwarded:req.socket?.remoteAddress||'unknown').replace(/^::ffff:/i,'');
+    const ipKey=crypto.createHmac('sha256',secret).update('team-login:'+ip).digest('hex');
+    try{const a=await store.authenticate(b.login,b.password,ipKey);
      try{await store.recordLogin?.(a.id);}catch{log('TEAM_ACTIVITY_LOGIN_FAILED');}
      // Language picked on the sign-in page is saved on the account before the panel's first render.
      if(v2&&(b.lang==='az'||b.lang==='en'))await v2.saveLang(a,b.lang).catch(()=>log('TEAM_LANG_SAVE_FAILED'));
      return json(res,200,{ok:true,role:a.role},{'Set-Cookie':cookie(issue(a),TTL_S)}),true;}
-    catch(e){return json(res,e.status||503,{error:e.status?e.message:'Giriş hazırda mümkün deyil.',code:e.code}),true;}
+    catch(e){
+     // Keep the existing per-IP abuse guard for failed guesses, not successful logins.
+     if(e.code==='INVALID_CREDENTIALS')try{await rate(req);}catch(limit){if(limit.status===429)return json(res,429,{code:'TEAM_LOCKED',retryMinutes:15,error:'Çox sayda səhv cəhd. 15 dəqiqə sonra yenidən yoxlayın və ya rəhbərə müraciət edin.'}),true;throw limit;}
+     return json(res,e.status||503,{error:e.status?e.message:'Giriş hazırda mümkün deyil.',code:e.code,...(e.retryMinutes?{retryMinutes:e.retryMinutes}:{})}),true;
+    }
    }
    if(pathname==='/api/team/activity'||pathname==='/api/team/activity/heartbeat'){
     res.setHeader('Cache-Control','private, no-store');
@@ -264,6 +272,8 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,regis
      if(pathname==='/api/team/accounts'&&req.method==='GET')return json(res,200,{accounts:await store.list()}),true;
      if(req.method!=='GET'&&!ownerMutation(req,res))return true;
      if(pathname==='/api/team/accounts'&&req.method==='POST')return json(res,201,await store.create(owner,await body(req))),true;
+     const unlock=pathname.match(/^\/api\/team\/accounts\/([0-9a-f-]{36})\/unlock$/i);
+     if(unlock&&req.method==='POST')return json(res,200,await store.resetLoginLock(owner,unlock[1])),true;
      if(pathname==='/api/team/accounts/chat-langs'&&req.method==='GET')return json(res,200,{langs:v2?.chat?await v2.chat.memberLangs():{}}),true;
      const lm=pathname.match(/^\/api\/team\/accounts\/([0-9a-f-]{36})\/chat-lang$/i);if(lm&&req.method==='POST'){if(!v2?.chat)return json(res,404,{error:'Tapılmadı.'}),true;return json(res,200,await v2.chat.setMemberLang(lm[1].toLowerCase(),(await body(req))?.lang)),true;}
      const id=pathname.slice('/api/team/accounts/'.length);

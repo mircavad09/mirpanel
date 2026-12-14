@@ -1,6 +1,6 @@
 import {createStockBrowser} from './ready-stock-browser.js?v=stock-added-date-1';
-import {mountNetflixAccountRestock} from './netflix-account-restock.js?v=netflix-prepared-rooms-1';
-import {parseNetflixStockText,parseReadyAccountsText,stockCards,netflixStockSummary} from './netflix-stock-paste.js?v=ready-stock-left-1';
+import {mountNetflixAccountRestock,attachPasswordVisibility} from './netflix-account-restock.js?v=visible-password-1';
+import {parseNetflixStockText,parseReadyAccountsText,stockCards,netflixStockSummary} from './netflix-stock-paste.js?v=room-outcome-1';
 const mounts=new WeakMap();
 const endpoint='/api/admin/payment-ready-stock';
 const ui=s=>window.MirpanelTeam ? window.MirpanelTeamI18n?.stock?.(s)??s : s;
@@ -61,7 +61,7 @@ export function mountReadyStock(host,api){
     <details data-netflix-paste><summary>📋 Çoxlu hesabı birdən yapışdır</summary><label><span data-paste-format></span><textarea name="netflixPaste" rows="4" spellcheck="false" autocomplete="off"></textarea></label><div class="readyStockActions"><button class="btn" type="button" data-netflix-fill>Cədvələ doldur</button></div></details>
     <div class="readyStockTable" role="table" aria-label="Hesab əlavə et"><div class="readyStockTableHead" role="row"><span role="columnheader">#</span><span role="columnheader">E-poçt</span><span role="columnheader">Şifrə</span><span role="columnheader" data-netflix-column>Otaq</span><span role="columnheader" data-netflix-column>PIN</span><span role="columnheader" aria-label="Sil">🗑</span></div><div data-messages role="rowgroup"></div></div>
     <div class="readyStockActions readyStockSplit"><button class="btn" type="button" data-add-unit>+ Sətir əlavə et</button><button class="btn primary" type="submit">Hesabları stoka əlavə et</button></div>
-    <p data-submit-status role="status" aria-live="polite"></p>
+    <div data-submit-status role="status" aria-live="polite"></div>
     </section>
    </form>
    <section class="readyStockCard readyStockStep">
@@ -195,7 +195,7 @@ export function mountReadyStock(host,api){
    if(action==='save'){
     status.textContent='Bu düzəliş yalnız MirPanel-də saxlanan məlumatı yeniləyir. Lazım olan şifrə / PIN dəyişikliyini xidmətin özündə də edin.';
     if(kind==='account')field('E-poçt','email',current.email,'email');
-    field(kind==='room'?'Netflix şifrəsi — hesabın bütün bağlı otaqlarına tətbiq olunur':'Şifrə','password',current.password,'password');
+    attachPasswordVisibility(field(kind==='room'?'Netflix şifrəsi — hesabın bütün bağlı otaqlarına tətbiq olunur':'Şifrə','password',current.password));
     if(kind==='room'){field('Otaq adı','name',current.name);const pin=field('Otaq PIN-i — yalnız bu otaq','pin',current.pin);pin.inputMode='numeric';pin.maxLength=4;pin.pattern='[0-9]{4}';}
     else field('Əlavə məlumat','message',current.message,'textarea');
    }else{
@@ -433,7 +433,7 @@ export function mountReadyStock(host,api){
      const form=document.createElement('form');form.className='netflixPasswordForm';form.autocomplete='off';
      const info=document.createElement('p');info.textContent=preview.email+' · Təsirlənəcək aktiv otaqlar: '+preview.activeRooms+' · Müştərilər: '+preview.activeCustomers;
      const label=document.createElement('label'),password=document.createElement('input'),save=document.createElement('button'),close=document.createElement('button');
-     label.textContent='Yeni Netflix şifrəsi';password.type='text';password.name='newPassword';password.maxLength=512;password.required=true;password.autocomplete='off';password.spellcheck=false;label.append(password);
+     label.textContent='Yeni Netflix şifrəsi';password.type='text';password.name='newPassword';password.maxLength=512;password.required=true;password.autocomplete='off';password.spellcheck=false;label.append(password);attachPasswordVisibility(password);
      save.type='submit';save.className='btn primary';save.textContent='Şifrəni saxla';close.type='button';close.className='btn';close.textContent='Bağla';
      const note=document.createElement('p');note.textContent='Yalnız MirPanel-də saxlanan şifrə yenilənir. Netflix-in özündə şifrəni əvvəlcə özünüz dəyişin. Abunəlik müddəti dəyişmir.';
      form.append(info,label,note,save,close);group.insertBefore(form,items);rotate.hidden=true;
@@ -546,7 +546,7 @@ export function mountReadyStock(host,api){
    let user=null,timer,revision=0,saving=false,originalAccountValues;
    const update=()=>{save.disabled=saving||current.reserved||(action==='bind'&&(!user||!form.elements.date.value||!form.elements.verified.checked));};
    if(action==='edit'){
-    form.elements.email.value=current.email;form.elements.password.value=current.password;form.elements.message.value=current.message;
+    form.elements.email.value=current.email;form.elements.password.value=current.password;form.elements.message.value=current.message;attachPasswordVisibility(form.elements.password);
     originalAccountValues={email:form.elements.email.value,password:form.elements.password.value,message:form.elements.message.value};
     if(!row.assigned){
      const label=document.createElement('label'),select=document.createElement('select');label.textContent='Paket';select.name='accountPlan';select.append(new Option('Paketi seçin',''));
@@ -597,7 +597,7 @@ export function mountReadyStock(host,api){
  const accounts=(draft=false)=>[...messageList.children].map(row=>{
   const value=name=>row.querySelector('[name='+name+']')?.value??'';
   const account={email:value('email').trim(),password:row.dataset.existingNetflix==='true'?'':value('password')};
-  if(row.dataset.roomRequest)return {...account,requestId:row.dataset.roomRequest,name:value('name').trim(),pin:value('pin').trim(),...(row.querySelector('[name=confirmedEmpty]')?.checked?{confirmedEmpty:true}:{}),...(draft&&row.netflixBlocked?{blocked:row.netflixBlocked}:{})};
+  if(row.dataset.roomRequest)return {...account,requestId:row.dataset.roomRequest,name:value('name').trim(),pin:value('pin').trim(),...(draft&&row.netflixBlocked?{blocked:row.netflixBlocked}:{})};
   return account;
  });
  const say=(text,error=false)=>{report.textContent=ui(text);report.dataset.error=String(error);};
@@ -634,7 +634,7 @@ export function mountReadyStock(host,api){
    (nearby?.querySelector('button')||add).focus();
   };
   row.append(heading);
-  const fields=[['E-poçt','email','email',254],['Şifrə','password','password',512]];
+  const fields=[['E-poçt','email','email',254],['Şifrə','password','text',512]];
   if(selected().p?.id==='netflix'){
    row.dataset.roomRequest=value.requestId||crypto.randomUUID();
    fields.push(['Otaq','name','text',50],['PIN','pin','text',4]);
@@ -645,7 +645,7 @@ export function mountReadyStock(host,api){
    label.setAttribute('role','cell');caption.textContent=ui(name);box.setAttribute('aria-label',ui(name));box.name=field;box.type=type;box.maxLength=max;box.autocomplete=field==='password'?'new-password':'off';box.value=value[field]||'';
    if(field==='password'||field==='pin'){box.spellcheck=false;box.autocapitalize='off';}
    if(field==='pin'){box.inputMode='numeric';box.pattern='[0-9]{4}';}
-   label.append(caption,box);row.append(label);
+   label.append(caption,box);if(field==='password')attachPasswordVisibility(box);row.append(label);
   }
   row.append(removeCell);
   messageList.append(row);numberAccounts();controls();
@@ -656,12 +656,8 @@ export function mountReadyStock(host,api){
    if(value.blocked){
     row.netflixBlocked=value.blocked;
     const reason=document.createElement('p');reason.setAttribute('role','status');reason.className='warningBox';reason.textContent=value.blocked.reason;manual.append(reason);
-    const clear=()=>{delete row.netflixBlocked;reason.remove();manual.querySelector('[name=confirmedEmpty]')?.closest('label')?.remove();};
+    const clear=()=>{delete row.netflixBlocked;reason.remove();};
     for(const input of [email,row.querySelector('[name=name]')])input.addEventListener('input',clear,{once:true});
-    if(value.blocked.canRelease){
-     const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.name='confirmedEmpty';
-     label.append(check,' Otağı Netflix-də boşaltdım və əvvəlki girişi bağladım.');manual.append(label);
-    }
    }
    controls();
   }
@@ -786,6 +782,11 @@ export function mountReadyStock(host,api){
    if(result.netflixBatch){
     if(Array.isArray(result.netflixBatch.roomIds)){
      say(netflixStockSummary(result)+notice);
+     for(const outcome of result.roomOutcomes||[]){
+      const line=document.createElement('div'),badge=document.createElement('strong');
+      line.className='netflixDirectOutcome';line.append(ui('Otaq')+' '+outcome.name+' ');
+      badge.textContent=ui(outcome.kind==='released'?'↻ Yenidən satışa':'✓ Yeni');line.append(badge);report.append(line);
+     }
      return;
     }
     const rooms=currentRooms.filter(r=>result.netflixBatch.groupIds.includes(r.groupId));

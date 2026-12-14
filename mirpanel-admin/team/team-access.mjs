@@ -139,6 +139,7 @@ export function filterTopupFinance(data){
 }
 // Audit action names shown to the owner (Komanda -> Jurnal). Unknown ids fall back to the raw id.
 export const AUDIT_LABELS={
+ 'team.login_unlocked':'Giriş cəhdi bloku açıldı',
  'stock.netflix-extend':'Netflix hesabını +1 ay uzatdı',
  'topup.approve':'Çek təsdiqlədi','topup.reject':'Çeki rədd etdi',
  'balance.credit':'Balans artırdı','balance.debit':'Balans azaltdı',

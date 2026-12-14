@@ -71,6 +71,8 @@
   'server.down':['Server hazırda cavab vermir. Bir az sonra yenidən cəhd edin.','The server is not responding. Please try again shortly.'],
   // Login
   'login.title':['MirPanel · Komanda girişi','MirPanel · Team sign-in'],
+  'login.showPassword':['Şifrəni göstər','Show password'],
+  'login.hidePassword':['Şifrəni gizlət','Hide password'],
   'login.subtitle':['İşçi və satıcı girişi','Staff and seller sign-in'],
   'login.user':['Ad','Username'],
   'login.password':['Şifrə','Password'],
