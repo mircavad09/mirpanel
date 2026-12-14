@@ -57,3 +57,7 @@
 .teamChatBubble .teamChatText,.teamChatText{word-break:normal;overflow-wrap:break-word;white-space:pre-wrap}
 /* Panel width: default 560 px, 420–760 px, 12 px from the right edge. */
 @media(min-width:721px){.teamChatPanel{width:var(--team-chat-w,560px);min-width:420px;max-width:min(760px,calc(100vw - 24px))}}
+.teamChatAvatar:has(.teamWorkStatus){position:relative}
+.teamWorkStatus{position:absolute;bottom:0;inset-inline-end:0;border:2px solid #141619;border-radius:50%;width:10px;height:10px;background:#9299a2}
+.teamWorkStatus[data-state=online]{background:#4ade80}
+.teamWorkStatus[data-state=busy]{background:#ffd84d}

@@ -48,6 +48,8 @@ import {createSellerFinance} from './team/seller-finance.mjs';
 import {registryTable} from './community/netflix-registry.mjs';
 import {createTeamV2,problemMailMessage} from './team/team-v2.mjs';
 import {createOrderMailTransport} from './community/order-mail-transport.mjs';
+import {createTeamSettings} from './team/team-settings.mjs';
+import {createTeamNotifyWorker} from './team/team-notify-worker.mjs';
 import {supportOrderNotice} from './community/private-support.mjs';
 import {editorIntent,rebaseEditorContent,editorPreviewSnapshot} from './editor-rebase.mjs';
 import {createAdminPush} from './admin-push.mjs';
@@ -1655,7 +1657,7 @@ let teamHttpInstance;
 function teamHttp(){
  if(teamHttpInstance!==undefined)return teamHttpInstance;
  const secret=process.env.TEAM_SESSION_SECRET||config.tokenSecret;
- try{teamHttpInstance=createTeamHttp({serve:serveFile,store:createTeamStore(()=>ownerCommunity.integrationPool()),v2:teamV2,finance:teamSellerFinance,registry:async()=>registryTable(await ownerCommunity.integrationPool(),createPaymentSecurity(config)),supportNotice:async(userId,text)=>supportOrderNotice(await ownerCommunity.integrationPool(),userId,text),problemMail:async(userId,m)=>{const send=createOrderMailTransport(process.env,null);if(!send)return false;const pool=await ownerCommunity.integrationPool();const email=(await pool.query('select email from mirpanel_community."user" where id=$1',[userId])).rows[0]?.email;if(!email)return false;await send('order',{user:{email},...problemMailMessage(m),idempotencyKey:'order-info-request:'+m.orderId+':'+m.requestId});return true;},secret,secure:config.secureCookie||config.adminBaseUrl.startsWith('https://'),json,readRawBody,sameOrigin,safeEqual,getOrder:id=>paymentSystem.store.getOrder(id),isOwnerSession:async req=>getSession(req)?.role==='admin'&&!getSession(req).team&&!!await ownerCommunity.verifiedOwnerId(),ownerMutation:(req,res)=>!!requireMutationAuth(req,res),rate:req=>paymentSystem.guardLogin(req)});}
+ try{teamHttpInstance=createTeamHttp({serve:serveFile,store:createTeamStore(()=>ownerCommunity.integrationPool()),v2:teamV2,finance:teamSellerFinance,settings:teamSettings,registry:async()=>registryTable(await ownerCommunity.integrationPool(),createPaymentSecurity(config)),supportNotice:async(userId,text)=>supportOrderNotice(await ownerCommunity.integrationPool(),userId,text),problemMail:async(userId,m)=>{const send=createOrderMailTransport(process.env,null);if(!send)return false;const pool=await ownerCommunity.integrationPool();const email=(await pool.query('select email from mirpanel_community."user" where id=$1',[userId])).rows[0]?.email;if(!email)return false;await send('order',{user:{email},...problemMailMessage(m),idempotencyKey:'order-info-request:'+m.orderId+':'+m.requestId});return true;},secret,secure:config.secureCookie||config.adminBaseUrl.startsWith('https://'),json,readRawBody,sameOrigin,safeEqual,getOrder:id=>paymentSystem.store.getOrder(id),isOwnerSession:async req=>getSession(req)?.role==='admin'&&!getSession(req).team&&!!await ownerCommunity.verifiedOwnerId(),ownerMutation:(req,res)=>!!requireMutationAuth(req,res),rate:req=>paymentSystem.guardLogin(req)});}
  catch{console.warn('TEAM_PANEL_DISABLED');teamHttpInstance=null;}
  return teamHttpInstance;
 }
@@ -1960,8 +1962,17 @@ const server = http.createServer(async (request, response) => {
   }
 });
 
+const teamSettings=createTeamSettings({getPool:()=>ownerCommunity.integrationPool(),send:createOrderMailTransport(process.env,null),origin:config.adminBaseUrl});
+const teamNotify=createTeamNotifyWorker({settings:teamSettings,finance:teamSellerFinance,
+ readRegistry:()=>registryAccountsForNotifications(),
+ readStock:async()=>ownerCommunity.readyStock(extractAdminState((await getAppFile()).source),[],createPaymentSecurity(config))});
+async function registryAccountsForNotifications(){
+ const {registryAccounts}=await import('./community/netflix-registry.mjs');
+ return registryAccounts(await ownerCommunity.integrationPool(),createPaymentSecurity(config));
+}
 server.listen(config.port, () => {
   if(!deployment.workers){console.log('DEPLOYMENT_STANDBY_READ_ONLY');return;}
+  if(process.env.COMMUNITY_PUBLIC_ENABLED==='true'&&process.env.ORDER_MAIL_PROVIDER==='resend')teamNotify.start();
   startEpointReconciliation(()=>ownerCommunity.integrationPool());
   startEpointPurchaseWorker(()=>ownerCommunity.integrationPool(),config);
   if(process.env.COMMUNITY_PUBLIC_ENABLED==='true')adminPush.start();

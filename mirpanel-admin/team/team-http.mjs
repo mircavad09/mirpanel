@@ -8,7 +8,7 @@ const SHELL_ASSETS=new Set(['/package-sort.js','/unified-delivery-admin.js','/or
 const TTL_S=12*3600;
 const b64=v=>Buffer.from(v).toString('base64url');
 
-export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,registry=null,supportNotice=async()=>null,problemMail=async()=>false,secret,secure,json,readRawBody,sameOrigin,safeEqual,getOrder,isOwnerSession,ownerMutation,rate=async()=>{},log=console.warn,now=Date.now}){
+export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,registry=null,settings=null,supportNotice=async()=>null,problemMail=async()=>false,secret,secure,json,readRawBody,sameOrigin,safeEqual,getOrder,isOwnerSession,ownerMutation,rate=async()=>{},log=console.warn,now=Date.now}){
  if(!secret||secret.length<16)throw Error('TEAM_SECRET_MISSING');
  const sign=v=>crypto.createHmac('sha256',secret).update('team-session:'+v).digest('base64url');
  const csrfOf=token=>crypto.createHmac('sha256',secret).update('team-csrf:'+token).digest('hex');
@@ -70,14 +70,14 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,regis
   // Team pages and /api/team/*. Returns true when handled.
   async handle(req,res,pathname){
    // Code only (no data): the owner admin shell also loads team-v2 (Problem bildir, info-request badges, templates).
-   if(['/team-shell.js','/team-login.js','/team-admin.js','/team-admin-link.js','/team-i18n.js','/team-v2.js','/team-v2.css','/team-chat.js','/team-chat.css','/admin-mobile-v2.js','/admin-mobile-v2.css','/team-seller-finance.js','/team-seller-finance.css','/netflix-registry-admin.js','/netflix-registry-admin.css'].includes(pathname)&&req.method==='GET')return serve(res,pathname.slice(1)),true;
+   if(['/team-shell.js','/team-login.js','/team-admin.js','/team-admin-link.js','/team-i18n.js','/team-v2.js','/team-v2.css','/team-chat.js','/team-chat.css','/admin-mobile-v2.js','/admin-mobile-v2.css','/team-seller-finance.js','/team-seller-finance.css','/netflix-registry-admin.js','/netflix-registry-admin.css','/team-settings-page.js','/team-settings-page.css'].includes(pathname)&&req.method==='GET')return serve(res,pathname.slice(1)),true;
    // Admin shell code files (no data) for a valid team session; the owner path is untouched.
    if(req.method==='GET'&&!req.adminSession&&SHELL_ASSETS.has(pathname)){const s=await session(req);if(s&&!s.invalid)return serve(res,pathname.slice(1)),true;}
    if(pathname==='/admin/komanda'&&req.method==='GET'){if(!await isOwnerSession(req)){res.writeHead(302,{Location:'/','Cache-Control':'no-store'});res.end();return true;}return serve(res,'team-admin.html'),true;}
    if(pathname==='/team/login'&&req.method==='GET')return serve(res,'team-login.html'),true;
    if(pathname==='/team/'&&req.method==='GET'){res.writeHead(302,{Location:'/team','Cache-Control':'no-store'});res.end();return true;}
    // Team members open the owner's admin shell; team-shell.js filters the menu and skips owner-only calls.
-   if(pathname==='/team'&&req.method==='GET'){const s=await session(req);if(!s||s.invalid){res.writeHead(302,{Location:'/team/login','Cache-Control':'no-store'});res.end();return true;}return serve(res,'admin.html','<script src="/api/team/shell.js"></script><script src="/team-i18n.js?v=netflix-registry-1"></script><script src="/team-shell.js?v=netflix-registry-1"></script>'),true;}
+   if(pathname==='/team'&&req.method==='GET'){const s=await session(req);if(!s||s.invalid){res.writeHead(302,{Location:'/team/login','Cache-Control':'no-store'});res.end();return true;}return serve(res,'admin.html','<script src="/api/team/shell.js"></script><script src="/team-i18n.js?v=team-settings-1"></script><script src="/team-shell.js?v=team-settings-1"></script>'),true;}
    if(pathname==='/api/team/shell.js'&&req.method==='GET'){const s=await session(req);res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});let profile=null;if(s&&!s.invalid&&v2)profile=await v2.profile(s).catch(()=>null);return res.end(s&&!s.invalid?'window.MirpanelTeam='+JSON.stringify({id:s.id,login:s.login,role:s.role,views:teamViewsFor(s),routes:CLIENT_ROUTES[s.role],lang:profile?.lang||null,profile,csrfToken:s.csrfToken}).replace(/</g,'\\u003c')+';':'window.MirpanelTeam=null;'),true;}
    if(pathname===NETFLIX_REGISTRY_PATH&&registry){
     res.setHeader('Cache-Control','private, no-store');
@@ -96,6 +96,37 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,regis
     catch(e){return json(res,e.status||503,{error:e.status?e.message:'Giriş hazırda mümkün deyil.',code:e.code}),true;}
    }
    if(pathname==='/api/team/logout'&&req.method==='POST'){return json(res,200,{ok:true},{'Set-Cookie':cookie('',0)}),true;}
+   if(settings&&pathname==='/api/team/work-status'&&req.method==='GET'){
+    const s=await session(req);res.setHeader('Cache-Control','private, no-store');
+    if((!s||s.invalid)&&!await isOwnerSession?.(req))return json(res,401,{code:'TEAM_SESSION_REQUIRED'}),true;
+    try{return json(res,200,{statuses:await settings.statuses()}),true;}catch{return json(res,503,{code:'TEAM_SETTINGS_UNAVAILABLE'}),true;}
+   }
+   if(settings&&pathname.startsWith('/api/team/settings')){
+    const s=await session(req),method=req.method;
+    res.setHeader('Cache-Control','private, no-store');
+    if(!s||s.invalid)return json(res,401,{code:'TEAM_SESSION_REQUIRED'}),true;
+    const target=new URL(req.url,'http://local').searchParams.get('accountId');
+    if(target!==null&&target!==s.id)return json(res,403,{code:'TEAM_SETTINGS_FORBIDDEN'}),true;
+    if(method!=='GET'&&!mutationOk(req,s))return json(res,403,{code:'TEAM_SETTINGS_FORBIDDEN'}),true;
+    try{
+     if(method==='GET'&&pathname==='/api/team/settings')return json(res,200,{...await settings.get(s,target),products:s.products}),true;
+     if(method!=='POST')return json(res,405,{code:'TEAM_SETTINGS_METHOD'}),true;
+     const input=await body(req);
+     if(input.accountId!=null&&input.accountId!==s.id)return json(res,403,{code:'TEAM_SETTINGS_FORBIDDEN'}),true;
+     switch(pathname){
+      case '/api/team/settings':return json(res,200,await settings.save(s,input)),true;
+      case '/api/team/settings/send-verification':return json(res,200,await settings.verifySend(s,input)),true;
+      case '/api/team/settings/verify':return json(res,200,await settings.verify(s,input.token)),true;
+      case '/api/team/settings/test-email':return json(res,200,await settings.sendTest(s,input.accountId)),true;
+      case '/api/team/settings/password':
+      case '/api/team/settings/signout-others':{
+       const updated=await settings.security(s,pathname.endsWith('/password')?'password':'signout',input),token=issue(updated);
+       return json(res,200,{ok:true,csrfToken:csrfOf(token)},{'Set-Cookie':cookie(token,TTL_S)}),true;
+      }
+      default:return json(res,404,{code:'TEAM_SETTINGS_METHOD'}),true;
+     }
+    }catch(e){return json(res,e.status||503,{code:e.status?e.code:'TEAM_SETTINGS_UNAVAILABLE'}),true;}
+   }
    if(pathname==='/api/team/me'&&req.method==='GET'){
     const s=await session(req);if(!s||s.invalid)return json(res,401,{error:'Sessiya bitib. Yenidən daxil ol.',code:'TEAM_SESSION_REQUIRED'},s?.invalid?{'Set-Cookie':cookie('',0)}:{}),true;
     return json(res,200,{login:s.login,role:s.role,products:s.products,views:teamViewsFor(s),csrfToken:s.csrfToken}),true;

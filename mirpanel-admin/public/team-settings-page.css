@@ -1,0 +1,14 @@
+.teamSettingsPage{display:grid;grid-template-columns:minmax(160px,220px) minmax(0,1fr);gap:14px;margin:16px;color:#eee}
+.teamSettingsPage>nav,.teamSettingsPage>div{background:#141619;border:1px solid #262a30;border-radius:14px;padding:14px;min-width:0}
+.teamSettingsPage>nav{display:grid;align-content:start;gap:7px}
+.teamSettingsPage>nav button{text-align:start;white-space:normal}
+.teamSettingsPage>nav [aria-current=true]{color:#ffd84d;border-color:#ffd84d}
+.teamSettingsPage h2{margin:0 0 10px}
+.teamSettingsPage section,.teamSettingsPage form{display:grid;gap:10px;max-width:620px}
+.teamSettingsPage label{display:grid;gap:5px}
+.teamSettingsPage input:not([type=checkbox]),.teamSettingsPage select{min-width:0;width:100%;box-sizing:border-box}
+.teamSettingsPage input[type=checkbox]{accent-color:#ffd84d}
+.teamSettingsPage button{width:fit-content;max-width:100%}
+.teamSettingsPage [role=status]{color:#4ade80}
+.teamSettingsOpen .main > .workspace{display:none!important}
+@media(max-width:700px){.teamSettingsPage{grid-template-columns:minmax(0,1fr);margin:10px}.teamSettingsPage>nav{grid-template-columns:repeat(2,minmax(0,1fr))}}

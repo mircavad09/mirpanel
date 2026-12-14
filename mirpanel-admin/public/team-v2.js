@@ -13,13 +13,14 @@
  const t=k=>{if(team&&i18n){const v=i18n.t(k);if(v!==k)return v;return lang()!=='az'?(EN[k]||i18n.phrase(AZ[k]||k)):(AZ[k]||k);}return AZ[k]||k;};
  const el=(tag,attrs={},...kids)=>{const e=document.createElement(tag);for(const [k,v] of Object.entries(attrs)){if(k==='on')for(const [ev,fn] of Object.entries(v))e.addEventListener(ev,fn);else if(v===true)e.setAttribute(k,'');else if(v!=null&&v!==false)e.setAttribute(k,v);}for(const k of kids.flat())e.append(k?.nodeType?k:String(k??''));return e;};
  let csrfCache=team?.csrfToken||'';
+ if(team)document.addEventListener('mirpanel:team-session-renewed',()=>{csrfCache=team.csrfToken;});
  async function csrf(fresh=false){if(csrfCache&&!fresh)return csrfCache;const r=await fetch(team?'/api/team/me':'/api/session',{credentials:'same-origin',cache:'no-store'});const d=await r.json().catch(()=>({}));csrfCache=d.csrfToken||'';if(team)team.csrfToken=csrfCache;return csrfCache;}
  async function api(path,{method='GET',body,raw}={},retried=false){
   const headers={};if(method!=='GET'){headers['X-CSRF-Token']=await csrf(retried);if(!raw)headers['Content-Type']='application/json';else headers['Content-Type']='application/octet-stream';}
   const r=await fetch(path,{method,credentials:'same-origin',cache:'no-store',headers,body:raw||(body===undefined?undefined:JSON.stringify(body))});
   // The session cookie may have been re-issued (another tab signed in): refresh the token once.
   if(r.status===403&&method!=='GET'&&!retried)return api(path,{method,body,raw},true);
-  const d=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error((team&&i18n?.error(d.error,r.status,d.code))||d.error||t('common.error')),{status:r.status});return d;
+  const d=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error((team&&i18n?.error(d.error,r.status,d.code))||d.error||t('common.error')),{status:r.status,code:d.code});return d;
  }
  const toast=(msg,kind='')=>{const n=el('div',{class:'teamToast'+(kind?' is-'+kind:''),role:kind==='error'?'alert':'status'},msg);document.body.append(n);setTimeout(()=>n.remove(),kind==='error'?6000:4000);};
  const dialog=(title,...body)=>{const d=el('dialog',{class:'teamDialog'});d.append(el('h2',{},title),...body);document.body.append(d);d.addEventListener('close',()=>d.remove());d.showModal();return d;};
@@ -42,21 +43,29 @@
    const sub=box.querySelector('strong')?.nextElementSibling;if(sub){sub.dataset.teamNoTranslate='';sub.classList.add('brandUser');sub.title=(p.displayName||(team?team.login:'MirPanel'))+' · '+role;sub.textContent=(p.displayName||(team?team.login:'MirPanel'))+' · '+role;}
   }catch{}finally{brandBusy=false;}
  }
- async function openSettings(){
+ async function openSettings(tab){
+  if(team&&typeof tab!=='object'){
+   return import('/team-settings-page.js?v=1').then(m=>m.openTeamSettings({api,profile:openProfile,tab,toast,token:window.MirpanelTeamVerificationToken})).catch(()=>toast(t('common.error'),'error'));
+  }
+  if(team)return import('/team-settings-page.js?v=1').then(m=>m.openTeamSettings({api,profile:openProfile,toast})).catch(()=>toast(t('common.error'),'error'));
+  return openProfile();
+ }
+ async function openProfile(host){
   let p;try{p=await api('/api/team/profile');}catch(e){toast(e.message,'error');return;}const avatarKey=p.key||(team?team.id:'owner');
   const first=el('input',{name:'firstName',maxlength:40,autocomplete:'given-name'}),last=el('input',{name:'lastName',maxlength:40,autocomplete:'family-name'});first.value=p.firstName;last.value=p.lastName;
   const photo=el('span',{class:'teamAvatar teamAvatarLarge'});const paint=x=>{photo.replaceChildren(x.hasAvatar?el('img',{src:'/api/team/avatar/'+avatarKey+'?v='+x.avatarVersion,alt:''}):x.initials);};paint(p);
   const email=el('input',{name:'email',readonly:'',type:'email'});email.value=team?(team.login||''):(p.email||'');email.readOnly=true;
   const file=el('input',{type:'file',accept:'image/jpeg,image/png',name:'avatar'}),error=el('p',{class:'formError',role:'alert'});
   const save=el('button',{class:'btn primary',type:'submit'},i18n?.t('settings.save')||'Saxla'),close=el('button',{class:'btn',type:'button'},t('common.close'));
-  const form=el('form',{class:'teamSettingsForm'},el('label',{},i18n?.t('settings.firstName')||'Göstərilən ad',first),el('label',{},i18n?.t('settings.lastName')||'Soyad',last),el('label',{},t('settings.email'),email),
+  const form=el('form',{class:'teamSettingsForm'},el('label',{},host?i18n.settings('firstName'):i18n?.t('settings.firstName')||'Göstərilən ad',first),el('label',{},i18n?.t('settings.lastName')||'Soyad',last),el('label',{},host?i18n.settings('login'):t('settings.email'),email),
    el('div',{class:'teamAvatarRow'},photo,el('label',{},i18n?.t('settings.avatar')||'Profil şəkli',file)),el('small',{},i18n?.t('settings.avatarHint')||''),error,el('div',{class:'teamDialogActions'},close,save));
-  const d=dialog(i18n?.t('settings.title')||'Profil tənzimləmələri',form);close.onclick=()=>d.close();
+  const d=host?null:dialog(i18n?.t('settings.title')||'Profil tənzimləmələri',form);
+  if(host){close.remove();host.replaceChildren(form);}else close.onclick=()=>d.close();
   file.onchange=async()=>{error.textContent='';const f=file.files[0];if(!f)return;
    if(f.size>2*1024*1024){error.textContent=i18n?.t('settings.tooLarge');file.value='';return;}
    if(!['image/jpeg','image/png'].includes(f.type)){error.textContent=i18n?.t('settings.badType');file.value='';return;}
    try{const x=await api('/api/team/avatar',{method:'POST',raw:await small256(f)});paint(x);if(team)team.profile=x;void paintBrand(true);toast(i18n?.t('settings.uploaded'));}catch(e){error.textContent=e.message;}finally{file.value='';}};
-  form.onsubmit=async e=>{e.preventDefault();error.textContent='';save.disabled=true;try{const x=await api('/api/team/profile',{method:'POST',body:{firstName:first.value,lastName:last.value}});if(team)team.profile=x;void paintBrand(true);toast(i18n?.t('settings.saved'));d.close();}catch(err){error.textContent=err.message;}finally{save.disabled=false;}};
+  form.onsubmit=async e=>{e.preventDefault();error.textContent='';save.disabled=true;try{const x=await api('/api/team/profile',{method:'POST',body:{firstName:first.value,lastName:last.value}});if(team)team.profile=x;void paintBrand(true);toast(i18n?.t('settings.saved'));d?.close();}catch(err){error.textContent=err.message;}finally{save.disabled=false;}};
  }
 
  // Order cards: info-request state badge and "Problem bildir".
@@ -88,7 +97,7 @@
    const label=who?[who.completedBy?t('actor.completed')+': '+who.completedBy:'',who.reportedBy?t('actor.reported')+': '+who.reportedBy:''].filter(Boolean).join(' · '):'';
    if(label){if(!tag){tag=el('span',{class:'teamOrderActor','data-team-no-translate':''});meta.append(tag);}if(tag.textContent!==label)tag.textContent=label;}else tag?.remove();
    // Main status pill shows the info-request state; Təhvil et stays locked until the customer answers.
-   const pill=card.querySelector('.paymentOrderCardMeta .statusPill');
+   const pill=card.querySelector('.paymentOrderCardMeta .statusPill, .teamOrderTitle .sellerOrderBadge');
    if(pill){if(s){if(pill.dataset.teamOrig==null)pill.dataset.teamOrig=pill.textContent;const want=statusText(s.statusLabel);if(pill.textContent!==want)pill.textContent=want;pill.classList.toggle('status-info-waiting',!s.customerUpdated);pill.classList.toggle('status-info-updated',!!s.customerUpdated);}
     else if(pill.dataset.teamOrig!=null){pill.textContent=pill.dataset.teamOrig;delete pill.dataset.teamOrig;pill.classList.remove('status-info-waiting','status-info-updated');}}
    // "Təhvil et" stays a normal, active button while the customer is asked for details.
