@@ -146,7 +146,7 @@
  }
  function paintCards(){
   for(const card of cards()){
-   if(team?.role==='seller'&&card.classList.contains('sellerOrderCard')){paintPasswordReview(card,card.dataset.paymentOrderId,states[card.dataset.paymentOrderId]);continue;}
+   if(team?.role==='seller'&&card.classList.contains('sellerOrderCard')){paintSellerPasswordReview(card,states[card.dataset.paymentOrderId]);continue;}
    const id=card.dataset.paymentOrderId,s=states[id],actions=card.querySelector('.paymentOrderActions');
    let badge=card.querySelector('.teamInfoBadge');
    if(s){const text=statusText(s.statusLabel);const label=s.reason==='password'?text:s.customerUpdated?text+' · '+t('status.updatedBadge'):[text,statusText(s.reasonLabel)].filter(Boolean).join(' · ');
@@ -203,6 +203,17 @@
     if(team?.role==='seller')document.dispatchEvent(new Event('mirpanel:seller-order-change'));
    }catch(err){error.textContent=err.message;}finally{sending=false;send.disabled=cancel.disabled=false;}
   };
+ }
+ function paintSellerPasswordReview(card,state){
+  const field=card.querySelector('[data-seller-password-value]');
+  if(!field||state?.reason!=='password'||!state.customerUpdated||field.dataset.review===state.id)return;
+  field.dataset.review=state.id;
+  const current=field.textContent;
+  void api('/api/team/orders/'+encodeURIComponent(card.dataset.paymentOrderId)+'/problem?review=1').then(({review})=>{
+   if(!field.isConnected||!review||review.masked||review.current!==current)return;
+   const previous=review.previous?el('s',{},review.previous):null;
+   field.replaceChildren(...(previous?[previous,' → ']:[]),el('strong',{},current));
+  }).catch(()=>{delete field.dataset.review;});
  }
  function paintPasswordReview(card,id,s){
   const existing=card.querySelector('.teamPasswordReview');
