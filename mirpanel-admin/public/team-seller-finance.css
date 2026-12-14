@@ -104,7 +104,8 @@ html[data-team-role=staff] .paymentOrderAdminCard[data-team-compact] .paymentOrd
 .sellerOrderSheet::backdrop{background:#0009}
 .sellerOrderSheet header{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .sellerOrderSheet h2{margin:0 0 8px;font-size:17px}
-.sellerOrderSheet .sellerDeliveryMessage{padding:10px;background:#253526;border-radius:10px}
+.sellerOrderSheet .sellerDeliveryLabel{display:block;color:#aeb3ba;margin-block:8px 4px}
+.sellerOrderSheet .sellerDeliveryMessage{margin:0;padding:10px;background:#173d24;border:1px solid #2f7d46;color:#e6ffe9;border-radius:12px;white-space:pre-line;overflow-wrap:anywhere;max-height:220px;overflow:auto;box-sizing:border-box}
 .sellerOrderSheet .teamDialogActions{display:flex;justify-content:flex-end;gap:8px}
 .sellerOrderSheet .sellerProblemReason{border-color:#ffd84d;color:#ffd84d}
 @media(max-width:768px){

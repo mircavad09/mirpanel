@@ -180,19 +180,22 @@ export function mountSellerOrderTabs(host,request=financeApi){
   head.append(title,x);addField(info,tx('product','Məhsul'),line.title);addField(info,tx('customer','Müştəri'),who);
   addField(info,'Gmail',line.account?.email,true);addField(info,tx('password','Şifrə'),line.account?.password,true);
   const message=el('p',line.delivery.message||tx('stockDelivery','Hazır stokdan otaq ayrılacaq.'),'sellerDeliveryMessage');
-  const actions=el('div',null,'teamDialogActions'),cancel=b(tx('close','Bağla'),close),error=el('p');error.setAttribute('role','alert');
-  const payload={requestId:crypto.randomUUID(),line:index,quantity:1,mode:line.delivery.mode,
-   ...(line.delivery.mode==='credentials'?{message:line.delivery.message}:{})};
+  const actions=el('div',null,'teamDialogActions'),cancel=b(tx('close','Bağla'),close),error=data(el('p'));error.setAttribute('role','alert');
+  const payload={requestId:crypto.randomUUID(),line:index,quantity:1};
   const confirm=b(tx('confirm','✓ Təhvili təsdiqlə'),async()=>{
    if(busy)return;busy=true;confirm.disabled=cancel.disabled=x.disabled=true;error.textContent='';
    try{
     const result=await request('/api/admin/payment-orders/'+o.id+'/delivery',payload);
     dlg.close();
     if(result.status==='completed'&&current==='pending'){current='today';expanded.set('today:'+o.id,true);}
+    if(result.status==='completed'){
+     const notice=data(el('p',tx('deliverySuccess','№ {n} təhvil verildi').replace('{n}',o.code),'teamToast is-ok'));
+     notice.setAttribute('role','status');document.body.append(notice);setTimeout(()=>notice.remove(),5000);
+    }
     await read();
-   }catch(e){error.textContent=localeError(e);}finally{busy=false;confirm.disabled=cancel.disabled=x.disabled=false;}
+   }catch(e){error.textContent=e.message;}finally{busy=false;confirm.disabled=cancel.disabled=x.disabled=false;}
   });confirm.classList.add('primary');actions.append(cancel,confirm);
-  dlg.append(head,info,message,error,actions);dlg.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
+  dlg.append(head,info,el('small',tx('deliveryMessage','Müştəriyə gedəcək təhvil mesajı'),'sellerDeliveryLabel'),message,error,actions);dlg.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
   dlg.addEventListener('click',e=>{if(e.target===dlg){
    const r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close();
   }});dlg.addEventListener('close',()=>dlg.remove(),{once:true});document.body.append(dlg);dlg.showModal();

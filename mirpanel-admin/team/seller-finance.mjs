@@ -1,10 +1,10 @@
 import crypto from 'node:crypto';
 import {signature} from '../employee-security.mjs';
 import {saveReadyStock} from '../community/ready-stock.mjs';
-import {adminDelivery,deliveryLines} from '../community/order-delivery.mjs';
+import {adminUnifiedDelivery,customerStatus,deliveryLines} from '../community/order-delivery.mjs';
 import {orderAllowed} from './team-access.mjs';
 import {readSellerOrders} from './seller-orders.mjs';
-import {closedSellerOrder,sellerAccountFields,sellerActivationMessage,sellerOrderSnapshot,updatedSellerAccount} from './seller-order-account.mjs';
+import {closedSellerOrder,sellerDeliveryMessage,sellerOrderSnapshot} from './seller-order-account.mjs';
 
 const S='mirpanel_community.', bad=(status,message)=>Object.assign(Error(message),{status});
 const id=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(x);
@@ -34,7 +34,7 @@ export async function reconcileSellerSales(c,account){
    )`,[account]);
  }
 const scoped=c=>({connect:async()=>({query:(sql,args)=>/^(begin|commit|rollback)\b/i.test(sql.trim())?Promise.resolve({rows:[],rowCount:0}):c.query(sql,args),release(){}}),query:(...args)=>c.query(...args)});
-export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()=>{},fetchRates=fetch,now=()=>new Date()}){
+export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()=>{},onDelivered=()=>{},fetchRates=fetch,now=()=>new Date()}){
  let initialized,pendingRates;
  async function tx(pool,fn,stock=false){
   const c=await pool.connect();try{await c.query('begin');if(stock)await c.query('select pg_advisory_xact_lock(714025001)');
@@ -128,29 +128,26 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
   void Promise.resolve().then(wake).catch(()=>{});return result;
  }
  async function deliver(actor,orderId,input){
+  if(actor?.role!=='seller')throw denied();
   const pool=await ready(),catalog=await loadCatalog();await rates(pool).catch(()=>null);
   const result=await tx(pool,async c=>{
    const {account,grants}=await access(c,actor);
    const order=(await c.query('select * from public.payment_orders where id=$1 for update',[orderId])).rows[0];
-   if(!order||!orderAllowed(order,grants))throw denied();
-   if(input.mode==='seller-activate'){
-    const line=Number.isInteger(input.line)?deliveryLines(order)[input.line]:null,snap=sellerOrderSnapshot(order,input.line);
-    if(!line||snap?.netflixPurchase||snap?.renewalKind==='existing')throw bad(400,'Bu paket üçün hesabın aktivləşdirilməsi mümkün deyil.');
-    // The existing delivery path performs stock, hold, quantity and idempotency checks.
-    const mapped={requestId:input.requestId,line:input.line,quantity:1,mode:'credentials',message:sellerActivationMessage(line.title)};
-    if(closedSellerOrder(order)){
-     const replay=id(input.requestId)&&(await c.query(`select 1 from ${S}customer_order_deliveries where id=$1 and order_id=$2 and line_index=$3`,[input.requestId,orderId,input.line])).rowCount;
-     if(!replay)throw bad(409,'Bu sifariş artıq bağlanıb.');
-    }else{
-     const current=await updatedSellerAccount(c,orderId,security);
-     const credentials=sellerAccountFields(order,line,input.line,catalog,security,current);
-     if(!credentials.email||!credentials.password)throw bad(409,'Sifarişin hesab məlumatları tapılmadı.');
-    }
-    return adminDelivery(pool,security,'team-seller:'+account,orderId,mapped,{productMessage:true,roomStockSecret:secret,transaction:c,sellerCatalog:catalog,manualOverride:true});
-   }
-   return adminDelivery(pool,security,'team-seller:'+account,orderId,input,{productMessage:true,roomStockSecret:secret,transaction:c,sellerCatalog:catalog,manualOverride:input.mode==='netflix-stock'});
+   if(!order||!orderAllowed(order,grants))throw bad(403,'Bu sifariş sizə təyin edilmiş məhsula aid deyil.');
+   if(closedSellerOrder(order))throw bad(403,'Bu sifariş artıq bağlanıb.');
+   const records=(await c.query(`select line_index,quantity from ${S}customer_order_deliveries where order_id=$1`,[orderId])).rows;
+   if(customerStatus(order,records)!=='preparing')throw bad(403,'Sifariş təhvil gözləmir.');
+   const info=(await c.query("select to_regclass('mirpanel_community.order_info_requests') rel")).rows[0].rel;
+   if(info&&(await c.query(`select 1 from ${S}order_info_requests where order_id=$1 and status='waiting_customer'`,[orderId])).rowCount)throw bad(403,'Müştərinin cavabı gözlənilir.');
+   const line=Number.isInteger(input?.line)?deliveryLines(order)[input.line]:null,snap=sellerOrderSnapshot(order,input?.line);
+   if(!line||!id(input?.requestId)||input.quantity!==1||snap?.renewalKind==='existing')throw denied();
+   const stock=snap?.netflixPurchase===true&&line.productId==='netflix';
+   if(records.filter(r=>r.line_index===input.line).reduce((n,r)=>n+Number(r.quantity),0)>=line.quantity)throw denied();
+   const mapped={requestId:input.requestId,line:input.line,quantity:1,mode:stock?'netflix-stock':'credentials',
+    ...(stock?{}:{message:await sellerDeliveryMessage(c,security,line.productId)})};
+   return adminUnifiedDelivery(pool,security,'team-seller:'+account,orderId,mapped,{productMessage:true,roomStockSecret:secret,transaction:c,sellerCatalog:catalog});
   },true);
-  void Promise.resolve().then(wake).catch(()=>{});return result;
+  void Promise.resolve().then(onDelivered).catch(()=>{});return result;
  }
  async function orders(actor,tab,filters={}){
   if(actor?.role!=='seller')throw denied();

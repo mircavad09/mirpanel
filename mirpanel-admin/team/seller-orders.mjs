@@ -2,7 +2,7 @@ import {customerStatus,deliveryLines} from '../community/order-delivery.mjs';
 import {sellerPlanSignature} from './seller-sale-hook.mjs';
 import {orderAllowed} from './team-access.mjs';
 import {orderCancellationInfo} from '../order-cancellation-info.mjs';
-import {maskedSellerAccount,sellerAccountFields,sellerActivationMessage,sellerOrderSnapshot,updatedSellerAccount} from './seller-order-account.mjs';
+import {maskedSellerAccount,sellerAccountFields,sellerDeliveryText,sellerOrderSnapshot,updatedSellerAccount} from './seller-order-account.mjs';
 import {readProductMessages} from '../community/ready-stock-product-messages.mjs';
 
 const S='mirpanel_community.';
@@ -133,9 +133,9 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
    line.account=line.remaining>0?account:maskedSellerAccount();
    const snap=sellerOrderSnapshot(raw,i);
    if(snap?.renewalKind==='existing')return;
-   if(snap?.netflixPurchase===true&&line.id==='netflix')line.delivery={mode:'netflix-stock'};
-   else if(account.email&&account.password)line.delivery={mode:'seller-activate',message:sellerActivationMessage(line.title)};
-   else if(templates.get(line.id))line.delivery={mode:'credentials',message:templates.get(line.id)};
+   const stock=snap?.netflixPurchase===true&&line.id==='netflix';
+   if(stock||(account.email&&account.password)||templates.has(line.id))
+    line.delivery={mode:stock?'netflix-stock':'credentials',message:sellerDeliveryText(templates.get(line.id),stock)};
   });
  }
  const groups=Array.from(new Set(items.map(o=>o.day)),d=>({day:d,...sellerOrderReport(items.filter(o=>o.day===d&&o.state!=='cancelled'),()=>true,true),count:items.filter(o=>o.day===d).length}));
