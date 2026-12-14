@@ -27,11 +27,16 @@
    wakeNotice(true);await wait(2000);if(init?.signal?.aborted){wakeNotice(false);throw new DOMException('Aborted','AbortError');}
   }
  }
+ const panelUrl=u=>'/api/team/panel/'+u.pathname.slice('/api/'.length)+u.search;
  window.fetch=(input,init={})=>{
   const u=target(input);if(!u||!u.pathname.startsWith('/api/'))return nativeFetch(input,init);
   const method=String(init.method||(typeof input==='object'&&input?.method)||'GET').toUpperCase();
   if(u.pathname==='/api/logout')return nativeFetch('/api/team/logout',{method:'POST',credentials:'same-origin'}).then(r=>{location.replace('/team/login');return r;});
   if(!allowed(method,u.pathname)){(window.__teamSkipped||=[]).push(method+' '+u.pathname);return Promise.resolve(quiet());}
+  if(!u.pathname.startsWith('/api/team/')){
+   const url=panelUrl(u);
+   input=input instanceof Request?new Request(new URL(url,location.origin),input):url;
+  }
   if(method==='GET')return withRetry(input,init);
   return teamMutation(input,init);
  };
@@ -50,7 +55,7 @@
   return nativeFetch(input,withToken(input,init,team.csrfToken));
  }
  const NativeES=window.EventSource;
- if(NativeES)window.EventSource=function(url,opts){const u=target(url);if(u&&u.pathname.startsWith('/api/')&&!allowed('GET',u.pathname))return Object.assign(new EventTarget(),{close(){},readyState:2,url:String(url)});return new NativeES(url,opts);};
+ if(NativeES)window.EventSource=function(url,opts){const u=target(url);if(u&&u.pathname.startsWith('/api/')&&!allowed('GET',u.pathname))return Object.assign(new EventTarget(),{close(){},readyState:2,url:String(url)});return new NativeES(u&&u.pathname.startsWith('/api/')&&!u.pathname.startsWith('/api/team/')?panelUrl(u):url,opts);};
  // Owner-only header controls (publish, save state, push settings) are not part of team views.
  const style=document.createElement('style');style.textContent='.headerActions,.admin-notification-settings,.stats{display:none!important}';document.head.append(style);
  document.documentElement.dataset.teamRole=team.role;

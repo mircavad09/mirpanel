@@ -35,7 +35,7 @@ const viewerKey=v=>v.staff ? (v.teamId?'team:'+v.teamId:'staff:'+v.staff) : v.cu
 function owns(m,t,v,team){
  if(!v.staff)return !!v.customer&&m.sender==='customer'&&t.user_id===v.customer;
  const teamAuthor=m.team_author_id||team.get(m.id)?.key;
- return m.sender==='staff'&&(v.teamId?teamAuthor===v.teamId:!teamAuthor&&m.actor_id===v.staff);
+ return m.sender==='staff'&&(v.teamId?teamAuthor===v.teamId:(!teamAuthor||teamAuthor==='owner')&&m.actor_id===v.staff);
 }
 async function messageAction(c,t,b,v){
  const action=b.messageAction,key=viewerKey(v);
@@ -340,7 +340,7 @@ export async function supportStaff(pool,actor,action,b={},q={}, {adminTimeline=f
   else if(action==='send'){
    if(!uuid(b.clientId))throw fail(400,'Mesaj açarı düzgün deyil.');const extra=await extras(c,t,b,actor),text=bodyText(b.body||(extra.attachment?'Fayl':''));const old=(await c.query(`select actor_id,body,reply_to,attachment_id from ${S}support_messages where thread_id=$1 and client_id=$2 and sender='staff'`,[t.id,b.clientId])).rows[0];
    if(old){if(old.actor_id!==actor||old.body!==text||old.reply_to!==extra.reply||old.attachment_id!==extra.attachment)throw fail(409,'Mesaj açarı artıq istifadə olunub.');}
-   else{if(t.status==='closed'||t.assigned_to!==actor)throw fail(409,'Əvvəl yazışmanı üzərinizə götürün.');await message(c,t,'staff',text,b.clientId,actor,null,extra.reply,extra.attachment,teamId);await c.query(`update ${S}support_threads set updated_at=clock_timestamp() where id=$1`,[t.id]);}result=await transcript(c,t,{},viewer);result.acceptedClientId=b.clientId;
+   else{if(t.status==='closed'||t.assigned_to!==actor)throw fail(409,'Əvvəl yazışmanı üzərinizə götürün.');await message(c,t,'staff',text,b.clientId,actor,null,extra.reply,extra.attachment,teamId||(role.owner?'owner':null));await c.query(`update ${S}support_threads set updated_at=clock_timestamp() where id=$1`,[t.id]);}result=await transcript(c,t,{},viewer);result.acceptedClientId=b.clientId;
   }else if(['claim','transfer','close'].includes(action)){
    if(!uuid(b.requestId))throw fail(400,'Əməliyyat açarı tələb olunur.');const old=(await c.query(`select * from ${S}support_actions where id=$1`,[b.requestId])).rows[0];
    if(old){if(old.actor_id!==actor||old.thread_id!==t.id||old.kind!==action||(old.target_id||null)!==(b.targetId||null))throw fail(409,'Əməliyyat açarı artıq istifadə olunub.');}

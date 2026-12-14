@@ -1807,8 +1807,12 @@ const server = http.createServer(async (request, response) => {
       try{return json(response,200,await apiIntegrations.epinbyOrders.webhook(await readRawBody(request,262144),request.headers));}
       catch(error){return json(response,error.status||503,{error:error.status?error.message:'Bildiriş saxlanılmadı.'});}
     }
+    const teamPanelPrefix='/api/team/panel/';
+    const teamPanel=pathname.startsWith(teamPanelPrefix);
+    const teamRoute=pathname==='/team'||pathname.startsWith('/team/')||pathname.startsWith('/api/team/');
+    if(teamRoute)request.headers.cookie=String(request.headers.cookie||'').split(';').filter(part=>!part.trim().startsWith('mirpanel_session=')).join(';');
     if(await ownerCommunity.handle(request,response))return;
-    const adminId=getCookies(request).mirpanel_session;
+    const adminId=teamRoute?null:getCookies(request).mirpanel_session;
     if(adminId){
       const valid=await adminSessions.read(adminId);
       if(valid){
@@ -1824,11 +1828,17 @@ const server = http.createServer(async (request, response) => {
       }else sessions.delete(adminId);
     }
     const team=teamHttp();
-    if(team){
-      if(await team.handle(request,response,pathname))return;
-      // Central requireRole/requireProductAccess: a team cookie only ever yields a scoped session for allow-listed routes.
-      if(!request.adminSession){const g=await team.gate(request,response,pathname);if(g?.handled)return;if(g?.session)request.adminSession=g.session;}
+    if(teamPanel){
+      if(!team)return json(response,503,{error:'Komanda xidməti hazır deyil.'});
+      const scopedPath='/api/'+pathname.slice(teamPanelPrefix.length);
+      request.url=scopedPath+requestUrl.search;
+      const gated=await team.gate(request,response,scopedPath);
+      if(gated?.handled)return;
+      if(!gated?.session)return json(response,401,{error:'Komanda sessiyası tələb olunur.'});
+      request.adminSession=gated.session;
+      return handleApi(request,response);
     }
+    if(team&&await team.handle(request,response,pathname))return;
 
     if(await staffCustomerView(request,response))return;
     if(await customerView(request,response))return;

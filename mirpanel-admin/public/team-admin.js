@@ -56,7 +56,7 @@ export function mountOwnerTeam(main,request,getProducts){
   if(actor.value)query.set('actor',actor.value);
   if(from.value)query.set('from',from.value+'T00:00:00+04:00');
   if(to.value)query.set('to',new Date(Date.parse(to.value+'T00:00:00+04:00')+86400000).toISOString());
-  const result=await api('/api/team/audit?'+query);
+  const result=await api('/api/admin/team/audit?'+query);
   entries.replaceChildren(...result.entries.map(e=>h('li',{},e.actor_login+' · '+date(e.created_at)+' '+time(e.created_at)+' · '+(e.actionLabel||e.action)+(e.target?' · '+e.target:''))));
  });
  audit.append(h('div',{class:'ownerTeamFilters'},field(label('Şəxs','Team member'),actor),field(label('Başlanğıc','From'),from),field(label('Son','To'),to),btn(label('Filtr','Filter'),readAudit)),entries);
@@ -112,9 +112,9 @@ export function mountOwnerTeam(main,request,getProducts){
    if(!assignment.hidden&&!selection){selection=chooser();assignment.append(selection.element);}
   };
   form(label('Yeni işçi','New employee'),[field(label('Ad (login)','Login'),login),field(label('Şifrə (min 8)','Password (min 8)'),password),field('Gmail',gmail),field(label('Rol','Role'),role),assignment],
-   ()=>api('/api/team/accounts','POST',{login:login.value,password:password.value,gmail:gmail.value,role:role.value,products:role.value==='seller'?[...selection.picked]:[]}),label('Yarat','Create'));
+   ()=>api('/api/admin/team/accounts','POST',{login:login.value,password:password.value,gmail:gmail.value,role:role.value,products:role.value==='seller'?[...selection.picked]:[]}),label('Yarat','Create'));
  }
- const update=(account,patch)=>api('/api/team/accounts/'+account.id,'PATCH',patch);
+ const update=(account,patch)=>api('/api/admin/team/accounts/'+account.id,'PATCH',patch);
  function card(account,activity={},now){
   const name=activity.name||account.login,initials=name.split(/\s+/).slice(0,2).map(s=>s[0]).join('').toUpperCase();
   const available=activity.online===true;
@@ -132,7 +132,7 @@ export function mountOwnerTeam(main,request,getProducts){
   const current=langs[account.id]||activity.lang;
   lang.value=['en','ur','hi'].includes(current)?'en':'az';
   lang.onchange=async()=>{
-   try{await api('/api/team/accounts/'+account.id+'/chat-lang','POST',{lang:lang.value});langs[account.id]=lang.value;}
+   try{await api('/api/admin/team/accounts/'+account.id+'/chat-lang','POST',{lang:lang.value});langs[account.id]=lang.value;}
    catch(e){lang.value=['en','ur','hi'].includes(langs[account.id]||current)?'en':'az';error.textContent=e.message;error.hidden=false;}
   };
   const labels=new Map(products().map(p=>[p.id,p.title||p.name||p.id]));
@@ -159,7 +159,7 @@ export function mountOwnerTeam(main,request,getProducts){
   const password=()=>{const value=input('password',{type:'password',required:true,minlength:8,autocomplete:'new-password'});form(label('Şifrə','Password'),field(label('Yeni şifrə (min 8)','New password (min 8)'),value),()=>update(account,{password:value.value}));};
   const action=h('footer',{},btn('🔑 '+label('Şifrə','Password'),password),
    btn('⏸ '+(account.blocked?label('Aktivləşdir','Unblock'):label('Blokla','Block')),guarded(async()=>{await update(account,{blocked:!account.blocked});await load();})),
-   btn('🗑 '+label('Sil','Delete'),()=>form(label('Hesabı sil','Delete account'),h('p',{},'@'+account.login),()=>api('/api/team/accounts/'+account.id,'DELETE'),label('Sil','Delete')),'danger'));
+   btn('🗑 '+label('Sil','Delete'),()=>form(label('Hesabı sil','Delete account'),h('p',{},'@'+account.login),()=>api('/api/admin/team/accounts/'+account.id,'DELETE'),label('Sil','Delete')),'danger'));
   return h('article',{class:'ownerTeamCard'},title,h('div',{class:'ownerTeamStats'},active,metrics(label('Bu gün giriş','Logins today'),(activity.loginCount||0)+label(' dəfə',' times')),metrics(label('Son aktivlik','Last activity'),available?label('İndi','Now'):presence),),details,productLine,action);
  }
  function draw(){
@@ -176,7 +176,7 @@ export function mountOwnerTeam(main,request,getProducts){
   status.textContent=results.length?'':label('Uyğun hesab yoxdur.','No matching accounts.');
  }
  function load(){
-  read??=Promise.allSettled([api('/api/team/accounts'),api('/api/team/accounts/chat-langs'),api('/api/team/activity')])
+  read??=Promise.allSettled([api('/api/admin/team/accounts'),api('/api/admin/team/accounts/chat-langs'),api('/api/admin/team/activity')])
     .then(([list,languages,activity])=>{
      if(list.status==='rejected')throw list.reason;
      accounts=list.value.accounts;
@@ -193,7 +193,7 @@ export function mountOwnerTeam(main,request,getProducts){
  window.addEventListener('mirpanel:product-catalog-loaded',()=>{if(!read&&accounts.length)draw();});
  setInterval(()=>{
   if(read||document.visibilityState!=='visible'||main.classList.contains('hidden')||roster.hidden||main.querySelector('dialog[open]'))return;
-  void api('/api/team/activity').then(data=>{stats=data;draw();}).catch(()=>{status.textContent=label('Aktivlik statistikası yenilənmədi.','Activity statistics could not refresh.');});
+  void api('/api/admin/team/activity').then(data=>{stats=data;draw();}).catch(()=>{status.textContent=label('Aktivlik statistikası yenilənmədi.','Activity statistics could not refresh.');});
  },60000);
  status.textContent=label('Komanda yüklənir…','Loading team…');
  void guarded(load)();
@@ -201,8 +201,8 @@ export function mountOwnerTeam(main,request,getProducts){
 
 function hoursForm(api,guard){
  const from=h('input',{type:'time',required:true}),to=h('input',{type:'time',required:true}),state=h('span',{class:'muted',role:'status'});
- api('/api/team/hours').then(d=>{from.value=d.from;to.value=d.to;}).catch(e=>{state.textContent=e.message;});
- return h('form',{class:'teamHours',on:{submit:guard(async e=>{e.preventDefault();const d=await api('/api/team/hours','POST',{from:from.value,to:to.value});from.value=d.from;to.value=d.to;state.textContent=label('Saxlanıldı ','Saved ')+d.from+'–'+d.to;})}},
+ api('/api/admin/team/hours').then(d=>{from.value=d.from;to.value=d.to;}).catch(e=>{state.textContent=e.message;});
+ return h('form',{class:'teamHours',on:{submit:guard(async e=>{e.preventDefault();const d=await api('/api/admin/team/hours','POST',{from:from.value,to:to.value});from.value=d.from;to.value=d.to;state.textContent=label('Saxlanıldı ','Saved ')+d.from+'–'+d.to;})}},
   h('h2',{},label('İş saatı','Working hours')),h('p',{class:'muted'},label('Bakı vaxtı. Müştəri operatorun statusunu bu saatlara uyğun görür.','Baku time. Customers see the operator status according to these hours.')),
   h('div',{class:'toolbar'},field(label('Başlanğıc','From'),from),field(label('Son','To'),to),h('button',{class:'btn primary',type:'submit'},label('Saxla','Save'))),state);
 }
@@ -212,15 +212,15 @@ function textList(api,guard,kind,title,hint,max){
  const kindSelect=()=>kind==='quick-questions'?h('select',{'aria-label':'Növ'},h('option',{value:'question'},'Sual'),h('option',{value:'operator'},'Operator')):null;
  const type=kindSelect(),key=kind==='templates'?'templates':'questions';
  let items=[];
- async function load(){const d=await api('/api/team/'+kind);items=d[key]||[];list.replaceChildren(...items.map(row));}
+ async function load(){const d=await api('/api/admin/team/'+kind);items=d[key]||[];list.replaceChildren(...items.map(row));}
  // Order (templates): move one row up/down, then store the new positions.
- const move=(x,step)=>guard(async()=>{const i=items.findIndex(y=>y.id===x.id),j=i+step;if(i<0||j<0||j>=items.length)return;const next=[...items];[next[i],next[j]]=[next[j],next[i]];for(const [n,y] of next.entries())await api('/api/team/'+kind+'/'+y.id,'PATCH',{az:y.az,en:y.en,sort:n,...(y.kind?{kind:y.kind}:{})});await load();});
+ const move=(x,step)=>guard(async()=>{const i=items.findIndex(y=>y.id===x.id),j=i+step;if(i<0||j<0||j>=items.length)return;const next=[...items];[next[i],next[j]]=[next[j],next[i]];for(const [n,y] of next.entries())await api('/api/admin/team/'+kind+'/'+y.id,'PATCH',{az:y.az,en:y.en,sort:n,...(y.kind?{kind:y.kind}:{})});await load();});
  function row(x){const ra=h('textarea',{maxlength:max,rows:2,'aria-label':'AZ'}),re=h('textarea',{maxlength:max,rows:2,'aria-label':'EN'}),rk=kindSelect();ra.value=x.az;re.value=x.en;if(rk)rk.value=x.kind;
   return h('div',{class:'teamTextRow','data-id':x.id},ra,re,rk||'',
    kind==='templates'?h('button',{class:'btn',type:'button','aria-label':'Yuxarı',title:'Yuxarı',on:{click:move(x,-1)}},'↑'):'',kind==='templates'?h('button',{class:'btn',type:'button','aria-label':'Aşağı',title:'Aşağı',on:{click:move(x,1)}},'↓'):'',
-   h('button',{class:'btn',type:'button',on:{click:guard(async()=>{await api('/api/team/'+kind+'/'+x.id,'PATCH',{az:ra.value,en:re.value,...(kind==='templates'?{sort:x.sort??0}:{}),...(rk?{kind:rk.value}:{})});await load();})}},'Saxla'),
-   h('button',{class:'btn danger',type:'button',on:{click:guard(async()=>{if(!confirm('Silinsin?'))return;await api('/api/team/'+kind+'/'+x.id,'DELETE');await load();})}},'Sil'));}
- const add=h('button',{class:'btn primary',type:'button',on:{click:guard(async()=>{await api('/api/team/'+kind,'POST',{az:az.value,en:en.value,...(kind==='templates'?{sort:items.length}:{}),...(type?{kind:type.value}:{})});az.value='';en.value='';await load();})}},'Əlavə et');
+   h('button',{class:'btn',type:'button',on:{click:guard(async()=>{await api('/api/admin/team/'+kind+'/'+x.id,'PATCH',{az:ra.value,en:re.value,...(kind==='templates'?{sort:x.sort??0}:{}),...(rk?{kind:rk.value}:{})});await load();})}},'Saxla'),
+   h('button',{class:'btn danger',type:'button',on:{click:guard(async()=>{if(!confirm('Silinsin?'))return;await api('/api/admin/team/'+kind+'/'+x.id,'DELETE');await load();})}},'Sil'));}
+ const add=h('button',{class:'btn primary',type:'button',on:{click:guard(async()=>{await api('/api/admin/team/'+kind,'POST',{az:az.value,en:en.value,...(kind==='templates'?{sort:items.length}:{}),...(type?{kind:type.value}:{})});az.value='';en.value='';await load();})}},'Əlavə et');
  box.append(h('h2',{},title),h('p',{class:'muted'},hint),list,h('div',{class:'teamTextRow teamTextNew'},az,en,type||'',add));
  load().catch(e=>list.replaceChildren(h('p',{class:'formError'},e.message)));return box;
 }
