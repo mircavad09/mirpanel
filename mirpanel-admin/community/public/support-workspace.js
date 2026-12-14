@@ -1,5 +1,5 @@
-import '/team-i18n.js?v=staff-chat-design-1';
-import {mountSupportDesk} from './private-support-staff.js?v=staff-chat-design-1';
+import '/team-i18n.js?v=staff-keyboard-1';
+import {mountSupportDesk} from './private-support-staff.js?v=staff-keyboard-1';
 
 const $=id=>document.getElementById(id);
 const nav=$('workspaceNav'),content=$('workspaceContent'),chat=$('workspaceChat'),status=$('workspaceStatus');

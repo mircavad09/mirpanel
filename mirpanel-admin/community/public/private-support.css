@@ -72,17 +72,18 @@
 .ps-admin-action-dialog .ps-agent-options button{min-height:44px;white-space:normal;overflow-wrap:anywhere}
 .ps-admin-action-dialog .ps-primary{color:#17130a;background:#ffd400;border-color:#ffd400}
 @media(max-width:720px){
- html:has(.ps-admin-desk.ps-chat-open:not(.hidden):not([hidden])){overflow:hidden}
+ html:has(.ps-staff-chat.ps-chat-open:not(.hidden):not([hidden])){overflow:hidden}
  .ps-admin-desk .ps-layout{min-height:220px}
- .ps-admin-desk.ps-chat-open:not(.hidden):not([hidden])> :is(header,.ps-search,.ps-filters,details){display:none}
- .private-support-desk.ps-admin-desk.ps-chat-open .ps-layout{position:fixed;inset-inline:0;top:var(--ps-visible-top,0px);height:var(--ps-visible-height,100dvh);min-height:0;z-index:10100;border:0;border-radius:0;background:#101214;padding-top:env(safe-area-inset-top,0px)}
+ .ps-staff-chat.ps-chat-open:not(.hidden):not([hidden])> :is(header,.ps-search,.ps-filters,details){display:none}
+ .private-support-desk.ps-staff-chat.ps-chat-open .ps-layout{position:fixed;inset-inline:0;top:var(--ps-visible-top,0px);height:100vh;height:100dvh;height:var(--ps-visible-height,100dvh);min-height:0;box-sizing:border-box;z-index:10100;border:0;border-radius:0;background:#101214;padding-top:env(safe-area-inset-top,0px)}
  .ps-admin-desk .ps-chat-title{gap:6px;padding:5px 7px}
  .private-support-desk.ps-admin-desk .ps-back{display:grid;place-items:center;width:44px;height:44px;padding:0;font-size:23px;flex:none}
  .ps-admin-desk .ps-chat-title h3{font-size:14px}
  .ps-admin-desk .ps-chat-state{max-width:76px}
- .private-support-desk.ps-admin-desk .ps-log{min-height:0;padding:8px 10px}
- .private-support-desk.ps-admin-desk .ps-compose{padding:6px 8px max(6px,env(safe-area-inset-bottom));gap:3px 5px}
- .private-support-desk.ps-admin-desk .ps-compose textarea{font-size:16px}
+ .private-support-desk.ps-staff-chat .ps-log{min-height:0;padding:8px 10px}
+ .private-support-desk.ps-staff-chat .ps-compose{padding:6px 8px max(6px,env(safe-area-inset-bottom));gap:3px 5px}
+ .private-support-desk.ps-staff-chat .ps-compose textarea{font-size:16px}
+ .ps-staff-chat .ps-detail:has(>.ps-writing) .ps-title-strip{display:none}
  .ps-admin-desk>header{gap:5px 8px}
 }
 .ps-search{margin:12px 0 0}.ps-search input{box-sizing:border-box;width:100%;min-height:42px;padding:9px 12px;border:1px solid #414247;border-radius:10px;background:#0e1011;color:#eee;font:14px/1.3 system-ui}.ps-search input:focus-visible{outline:2px solid #ffda30;outline-offset:1px}
@@ -139,6 +140,26 @@
 .ps-staff-chat .ps-menu-items button:hover{background:#2b3038}
 .ps-staff-chat .ps-menu-items small{display:block;font-weight:400;color:#a9afb8}
 .ps-staff-chat .ps-menu-items .ps-menu-danger strong{color:#ff8d92}
+.ps-staff-chat .ps-detail>:is(.ps-chat-title,.ps-status,.ps-compose){flex:none}
+/* The desk already follows visualViewport; do not subtract the mobile shell's keyboard inset again. */
+@media(max-width:768px){#liveSupportView.ps-staff-chat .ps-compose{position:relative;bottom:auto;margin:0;max-width:100%;z-index:auto}}
+.private-support-desk.ps-staff-chat .ps-log{flex:1 1 0;min-height:0;overflow:auto;overflow-anchor:none}
+.ps-staff-chat .sc-quick-strip:not([hidden]){display:flex;gap:6px;align-items:center;align-self:stretch;overflow-x:auto;min-width:0;grid-column:1/-1;overscroll-behavior-x:contain;padding:2px 0 4px;scrollbar-width:none}
+.ps-staff-chat .sc-quick-strip[hidden]{display:none!important}
+.ps-staff-chat .sc-quick-strip strong{flex:none;color:#c9ccd1;font:600 11.5px/1.3 system-ui}
+.ps-staff-chat .sc-quick-strip button{flex:none;width:auto;max-width:190px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:1px solid #363c46;border-radius:999px;background:#262a30;color:#f0f2f4;min-height:30px;padding:4px 9px;font:600 12px/1.25 system-ui}
+.ps-staff-chat .sc-quick-strip .sc-quick-add{color:#ffd84d}
+.ps-staff-chat .ps-log .ps-operator-message{margin-right:35px;max-width:calc(100% - 45px)}
+.ps-staff-chat .ps-operator-stack{min-width:0}
+.ps-staff-chat .ps-operator-stack>.ps-operator-name{display:block;margin:0 2px 3px;text-align:right;font:600 11.5px/1.2 system-ui;color:#c9ccd1}
+.ps-staff-chat .ps-operator-avatar{position:absolute;right:-35px;bottom:0;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;overflow:hidden;background:#363c46;color:#eef1f4;font:600 10px system-ui}
+.ps-staff-chat .ps-operator-avatar img{width:100%;height:100%;object-fit:cover}
+.ps-staff-chat .ps-operator-message.sc-own .ps-operator-stack>.sc-bubble{background:#d9fdd3!important;color:#111b21;border:0;border-radius:10px 10px 2px 10px!important;box-shadow:0 1px 1px rgba(0,0,0,.3)!important}
+.ps-staff-chat .ps-operator-message .sc-meta,.ps-staff-chat .ps-operator-message .sc-receipt{color:#667781;order:1}
+.ps-staff-chat .ps-operator-message .sc-receipt.is-read{color:#53bdeb}
+.ps-staff-chat .ps-operator-message .sc-message-quote{background:#c8efc0!important;color:#111b21!important;border-left:3px solid #06cf9c!important}
+.ps-staff-chat .ps-operator-message .sc-message-quote strong{color:#111b21}
+.ps-staff-chat .ps-system-name{display:block;margin-bottom:2px;color:#c9ccd1}
 .ps-orders-dialog.ps-staff-orders{background:#16181c;border-color:#2b3038;color:#f4f5f6}
 .ps-staff-orders>header{background:#1d2024;border-color:#2b3038;justify-content:space-between}
 .ps-staff-orders>header [hidden]{display:none!important}
