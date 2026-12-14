@@ -6,6 +6,7 @@ import {chromium,webkit} from 'file:///C:/Users/user/.cache/codex-runtimes/codex
 const root='mirpanel-admin/community/public/';
 const html=`<!doctype html><html lang="az"><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0;background:#101214;color:#eee}#liveSupportView{margin:8px}</style><main id="liveSupportView"></main><script type="module" src="/fixture.js"></script></html>`;
 const harness=`
+import '/team-i18n.js';
 import {mountSupportDesk} from '/community-assets/private-support-staff.js';
 let state='waiting',assigned=false,serial=203;
 const customerName='Sınaq Müştərisi Uzun Soyad';
@@ -32,7 +33,7 @@ const server=http.createServer((req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;
  if(path==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(html);}
  if(path==='/fixture.js'){res.setHeader('Content-Type','text/javascript; charset=utf-8');return res.end(harness);}
- const asset=path.startsWith('/community-assets/')?root+path.slice(18):path.slice(1);
+ const asset=path.startsWith('/community-assets/')?root+path.slice(18):path==='/team-i18n.js'?'mirpanel-admin/public/team-i18n.js':path.slice(1);
  if(!asset||!fs.existsSync(asset)||!fs.statSync(asset).isFile()){res.writeHead(404);return res.end();}
  res.setHeader('Content-Type',asset.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8');
  res.end(fs.readFileSync(asset));
@@ -55,12 +56,12 @@ try{
     const composer=page.getByRole('textbox',{name:'Əməkdaş cavabı'});
     const back=page.getByRole('button',{name:'Söhbət siyahısına qayıt'});
     const menu=page.locator('.ps-more summary');
-    const action=async label=>{await menu.click();await page.getByRole('button',{name:label,exact:true}).click();};
+    const action=async label=>{await menu.click();await page.getByRole('button',{name:new RegExp(label)}).click();};
     await page.getByRole('button',{name:/Sifariş edənlər/}).click();
     await entry.waitFor();
     await list.evaluate(n=>n.scrollTop=190);
     await entry.click();await title.waitFor();
-    assert.equal(await page.getByText('Cavab gözləyir',{exact:true}).count(),1);
+    assert.equal(await page.getByText('Gözləyir',{exact:true}).count(),1);
     if(width<720){
      assert.equal(await list.isVisible(),false);
      assert.equal(await page.getByRole('button',{name:'Siyahını yenilə'}).isVisible(),false);
@@ -86,17 +87,17 @@ try{
     if(process.env.MIRPANEL_SUPPORT_SCREENSHOTS&&engine===chromium&&[390,1440].includes(width))await page.locator('.ps-layout').screenshot({path:process.env.MIRPANEL_SUPPORT_SCREENSHOTS+'/admin-support-'+width+'.png'});
     await page.getByRole('button',{name:'Cavabı göndər'}).click();
     await page.waitForFunction(()=>actions.some(x=>x.action==='send'));
-    await action('Söhbəti bağla');
+    await action('Söhbəti bitir');
     let dialog=page.getByRole('dialog');
     await dialog.getByRole('button',{name:'Ləğv et'}).click();
     assert.equal(await page.evaluate(()=>actions.filter(x=>x.action==='close').length),0);
-    await action('Başqa əməkdaşa ötür');
+    await action('Başqa əməkdaşa ver');
     await dialog.getByRole('button',{name:'Sınaq Əməkdaşı Uzun Ad və Soyad',exact:true}).click();
     await page.waitForFunction(()=>actions.some(x=>x.action==='transfer'&&x.body.targetId==='agent-2'));
     await entry.click();await title.waitFor();
-    await action('Söhbəti bağla');
-    await dialog.getByRole('button',{name:'Söhbəti bağla',exact:true}).click();
-    await page.getByText('Bağlanmış',{exact:true}).waitFor();
+    await action('Söhbəti bitir');
+    await dialog.getByRole('button',{name:'Söhbəti bitir',exact:true}).click();
+    await title.waitFor({state:'detached'});
     assert.equal(await page.evaluate(()=>actions.filter(x=>x.action==='close').length),1);
     console.log('PASS',engine.name(),width,'list, scroll/draft, visual viewport, send, cancel/confirm, full agent name and transfer');
     await page.close();

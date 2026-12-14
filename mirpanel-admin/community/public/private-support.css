@@ -114,3 +114,59 @@
  .ps-chat-title .ps-title-strip::-webkit-scrollbar{display:none}
  .ps-chat-title .ps-title-strip>*{flex:0 0 auto;white-space:nowrap;font-size:12px!important;padding:4px 10px!important;margin:0!important;min-height:0}
 }
+/* Staff conversation surfaces only. */
+.private-support-desk.ps-staff-chat .ps-detail,
+.private-support-desk.ps-staff-chat .ps-log{background:#16181c;border-color:#2b3038}
+.private-support-desk.ps-staff-chat .ps-chat-title{position:relative;display:flex!important;flex-direction:column;align-items:stretch;gap:6px;padding:8px 10px;background:#1d2024;min-width:0}
+.ps-staff-chat .ps-staff-heading{display:grid;grid-template-columns:auto 32px minmax(0,1fr) minmax(0,auto) 28px;gap:7px;align-items:center;min-width:0}
+.private-support-desk.ps-staff-chat .ps-back{display:grid;place-items:center;width:28px;height:28px;min-height:28px;padding:0;font-size:18px}
+.ps-staff-chat .ps-staff-heading h3{min-width:0;margin:0;font-size:14px;line-height:1.2}
+.ps-staff-chat .ps-staff-person,.ps-staff-chat .ps-staff-person span,.ps-staff-chat .ps-staff-person small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ps-staff-chat .ps-staff-person small{font-size:10px;margin-top:2px;color:#a9afb8}
+.ps-staff-chat .ps-staff-heading>.ps-avatar{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#393423;color:#ffd84d;font:600 11px system-ui}
+.ps-staff-chat .ps-staff-heading .ps-chat-state{max-width:min(32vw,130px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:999px;padding:4px 7px;background:#363019;color:#ffd84d;font-size:11px}
+.ps-staff-chat .ps-chat-state:is([data-state=mine],[data-state=other]){color:#4ade80;background:#153125}
+.ps-staff-chat .ps-chat-state[data-state=closed]{color:#b9bec7;background:#2b3038}
+.ps-staff-chat .ps-chat-title .ps-more{margin:0;border:0;padding:0}
+.ps-staff-chat .ps-chat-title .ps-more>summary{list-style:none;display:grid;place-items:center;width:28px;height:28px;min-height:28px;border-radius:50%;background:#2b3038;color:#f5f6f8;font:700 17px/1 system-ui;cursor:pointer}
+.ps-staff-chat .ps-more>summary::-webkit-details-marker{display:none}
+.ps-staff-chat .ps-chat-title .ps-title-strip{display:flex;gap:6px;overflow:auto;scrollbar-width:none}
+.private-support-desk.ps-staff-chat .ps-chat-title .ps-title-strip button{flex:none;white-space:nowrap;font:600 11.5px/1.25 system-ui!important;padding:4px 10px!important;margin:0!important;min-height:0!important;max-height:30px;box-sizing:border-box;border:1px solid #363c46;border-radius:999px;background:#262a30;color:#f0f2f4}
+.private-support-desk.ps-staff-chat .ps-chat-title .ps-title-strip .ps-assist-open{background:#1d1a35!important;color:#c4b9ff!important;border-color:#38305d!important}
+.private-support-desk.ps-staff-chat .ps-chat-title .ps-title-strip .ps-end-chat{background:#153125;color:#4ade80;border-color:#295841}
+.ps-staff-chat .ps-chat-title .ps-menu-items{position:absolute;z-index:5;top:41px;inset-inline-end:8px;display:grid;width:min(310px,calc(100% - 16px));padding:5px;border:1px solid #2b3038;border-radius:12px;background:#1d2024;box-shadow:0 10px 30px #0009}
+.ps-staff-chat .ps-chat-title .ps-menu-items button{display:grid;grid-template-columns:22px minmax(0,1fr);gap:6px;text-align:start;padding:7px 8px;border:0;border-radius:8px;background:transparent}
+.ps-staff-chat .ps-menu-items button:hover{background:#2b3038}
+.ps-staff-chat .ps-menu-items small{display:block;font-weight:400;color:#a9afb8}
+.ps-staff-chat .ps-menu-items .ps-menu-danger strong{color:#ff8d92}
+.ps-orders-dialog.ps-staff-orders{background:#16181c;border-color:#2b3038;color:#f4f5f6}
+.ps-staff-orders>header{background:#1d2024;border-color:#2b3038;justify-content:space-between}
+.ps-staff-orders>header [hidden]{display:none!important}
+.ps-staff-orders>header button{min-height:30px;font-size:13px}
+.ps-staff-orders .ps-order-card,.ps-staff-orders .ps-sheet-account,.ps-staff-orders .ps-sheet-history,.ps-staff-orders.is-detail .ps-sheet-item{background:#1d2024;border:1px solid #2b3038;border-radius:12px;margin:8px 0;padding:10px}
+.ps-staff-orders .ps-order-card:disabled{opacity:1}
+.ps-sheet-item{display:grid;grid-template-columns:52px minmax(0,1fr);align-items:start;gap:10px}
+.ps-staff-orders.is-detail .ps-sheet-item{grid-template-columns:58px minmax(0,1fr);padding:12px}
+.ps-sheet-art{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:1;background:#30333d;color:#ffd84d;border-radius:9px;overflow:hidden;font-weight:700}
+.ps-sheet-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ps-sheet-product,.ps-sheet-product-top,.ps-sheet-chips{min-width:0;display:flex;gap:5px;flex-wrap:wrap}
+.ps-sheet-product{display:grid;overflow-wrap:anywhere}
+.ps-sheet-product-top{justify-content:space-between}
+.ps-staff-orders .ps-sheet-product-top strong{color:#f4f5f6}
+.ps-staff-orders .ps-sheet-product-top .ps-sheet-price{color:#ffd84d;white-space:nowrap}
+.ps-sheet-product small,.ps-sheet-product time,.ps-sheet-facts dt{color:#a9afb8;font-size:11px}
+.ps-sheet-chip{border-radius:999px;background:#2b3038;color:#dce0e6;padding:2px 7px;font-size:11px}
+.ps-sheet-chip.is-delivered{background:#153125;color:#4ade80}
+.ps-sheet-chip:is(.is-deliveryWaiting,.is-partial){background:#363019;color:#ffd84d}
+.ps-sheet-chip.is-cancelled{background:#432629;color:#ff9a9e}
+.ps-sheet-facts{margin:10px 0}
+.ps-sheet-facts div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px;padding:7px 0;border-bottom:1px solid #2b3038}
+.ps-sheet-facts dd{margin:0;text-align:end;overflow-wrap:anywhere}
+.ps-sheet-field{display:flex;align-items:center;gap:5px;margin:6px 0;flex-wrap:wrap}
+.ps-sheet-field strong{flex:1 0 100%;font-size:11px;color:#a9afb8}
+.ps-sheet-field button{min-height:32px;font-size:11px;padding:4px 6px}
+.ps-staff-orders .ps-sheet-copy-all{background:#ffd84d;color:#17140b;border:0;width:100%;margin-top:8px}
+.ps-sheet-delivery+ .ps-sheet-delivery{margin-top:10px;border-top:1px solid #2b3038;padding-top:10px}
+@media(max-width:600px){
+ .ps-orders-dialog.ps-staff-orders{position:fixed;inset:auto 0 0;margin:0;width:100%;max-height:88dvh;border-radius:17px 17px 0 0;padding-bottom:env(safe-area-inset-bottom)}
+}
