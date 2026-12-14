@@ -473,6 +473,17 @@
    if(currency==='PKR'&&lang==='en')return 'Rs '+new Intl.NumberFormat(locale,{maximumFractionDigits:2}).format(value);
    return new Intl.NumberFormat(locale,{style:'currency',currency}).format(value);
   },
+  stockCompact(text){
+   const compact={
+    'Satışda':'On sale','Hazır':'Ready','Satılıb':'Sold','Hazır deyil':'Not ready','(boş = ∞ · 0 = dayanır)':'(blank = ∞ · 0 = stop)',
+    'Müştəriyə göndəriləcək mesaj':'Message to customer','bütün paketlər üçün':'for all plans',
+    '+ Sətir əlavə et':'+ Add row','Cədvələ doldur':'Fill table','Axtar: e-poçt, sifariş, otaq, PIN':'Search: email, order, room, PIN',
+    'Hesab siyahısının səhifələri':'Stock list pages','qeyd':'items','Axtarılır…':'Searching…','İdarə et':'Manage',
+    'Paket':'Plan','E-poçt':'Email','Şifrə':'Password','Otaq':'Room','Neçə ədəd satılsın?':'How many can be sold?'
+   };
+   if(this.lang()!=='az'&&Object.hasOwn(compact,text))return compact[text];
+   return this.stock(text);
+  },
   stock(text){
    return this.lookup(STOCK_TEXT,text);
   },

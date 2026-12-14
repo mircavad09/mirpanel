@@ -216,3 +216,63 @@
 .netflixRestockFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .netflixRestockFields input{width:100%;min-width:0}
 .netflixRestockFields input[readonly]{color:#dce1e8}
+
+.readyStockLeft .readyStockStep{background:#15181d;border:1px solid #2a2f37;border-radius:12px;padding:12px;gap:8px}
+.readyStockStep :is(h3,summary)>b{display:inline-grid;place-items:center;flex:0 0 22px;height:22px;border-radius:50%;background:#f5c400;color:#000;font-size:12px}
+.readyStockStep :is(label,small){font-size:11px;color:#9aa0a6}
+.readyStockStep :is(select,textarea,input:not([type=checkbox])){width:100%;min-width:0;box-sizing:border-box;background:#0f1216;border:1px solid #2f353e;border-radius:8px;padding:9px;color:#f0f2f4;font-size:13px}
+.readyStockStep .btn{background:#1b1f25;border-color:#2b313a}
+.readyStockStep .btn.primary,.readyStockTabs .btn[aria-pressed=true]{background:#f5c400;border-color:#f5c400;color:#000}
+.readyStockStep .readyStockSelectors{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.readyStockStep .readyStockProductSelect{display:block;position:relative}
+.readyStockProductSelect>[data-product-logo]{position:absolute;inset-inline-start:8px;bottom:10px;width:22px;height:16px;border-radius:2px;pointer-events:none}
+.readyStockStep .readyStockProductSelect select{padding-inline-start:36px}
+.readyStockChips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.readyStockChips>div{display:grid;justify-items:center;border-radius:8px;padding:4px;font-size:11px;color:#9aa0a6;text-align:center}
+.readyStockChips strong{color:#f5c400;font-size:15px}
+#readyStockSaleEditor:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}
+#readyStockSaleHelp{font-weight:400}
+.readyStockSaleCaption{display:flex;align-items:baseline;gap:4px;flex-wrap:wrap}
+.readyStockDelivery{justify-content:space-between}
+.readyStockDelivery small{display:block}
+.readyStockDelivery input[role=switch]{width:38px;height:22px;flex-basis:38px}
+.readyStockDelivery input[role=switch]::before{width:16px;height:16px}
+.readyStockMessage>summary{display:flex;align-items:center;gap:8px;cursor:pointer}
+.readyStockMessage>summary>small{margin-inline-start:auto;text-align:end}
+.readyStockMessage>summary::after,[data-netflix-paste]>summary::after{content:'▸';color:#9aa0a6}
+.readyStockMessage[open]>summary::after,[data-netflix-paste][open]>summary::after{content:'▾'}
+.readyStockMessage[open]>summary{margin-bottom:8px}
+.readyStockStep [data-netflix-paste]{border:1px dashed #3a414c;margin:0}
+.readyStockStep [data-netflix-paste]>summary{display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:36px;font-size:12px}
+.readyStockStep [data-paste-summary]{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.readyStockStep [data-messages]{gap:6px}
+.readyStockTable:not(.is-netflix) :is(.readyStockTableHead,.readyStockEntry){display:grid;grid-template-columns:18px minmax(0,1fr) minmax(0,1fr) 32px;gap:5px;padding:0;border:0}
+.readyStockTable:not(.is-netflix) .readyStockEntry :is([data-row-number],.readyStockRemove){grid-column:auto}
+.readyStockEntry [data-row-number]{color:#f5c400}
+.readyStockTable:not(.is-netflix) .readyStockEntry label>span{display:none}
+.readyStockEntry .readyStockRemove .btn{display:grid;place-items:center;width:32px;height:36px;padding:0;background:#2a1416;border:1px solid #6b2a2e;color:#ff8a8a}
+.readyStockTable.is-netflix .readyStockTableHead{display:none}
+.readyStockTable.is-netflix .readyStockEntry{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px;background:#0f1216;border:1px solid #232830;border-radius:10px;padding:8px}
+.readyStockTable.is-netflix [data-row-number]{grid-area:1/1;align-self:center}
+.readyStockTable.is-netflix .readyStockRemove{grid-area:1/2;justify-self:end}
+.readyStockTable.is-netflix .readyStockRemove .btn{width:28px;height:28px}
+.readyStockTable.is-netflix label>span{display:block}
+.readyStockTable.is-netflix [data-row-number]::before{content:'#'}
+.readyStockEntry .readyStockPassword{position:relative}
+.readyStockEntry .readyStockPassword input{padding-inline-end:30px}
+.readyStockEntry .readyStockPassword [data-password-visibility]{position:absolute;inset-inline-end:1px;bottom:1px;height:34px;width:27px;padding:0;background:transparent;border:0}
+.readyStockStep .readyStockSplit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.readyStockStep .readyStockSplit .btn{height:100%}
+.readyStockStep [data-stock-error]:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px;background:#2a1416;border:1px solid #6b2a2e;border-radius:8px;color:#ffb4b4;font-size:12px}
+.readyStockStep [data-stock-retry]{flex:none}
+.readyStockTabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:6px 0}
+.readyStockTabs button{font-size:12px;padding:5px}
+.readyStockBrowserContent .readyStockRecord{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;padding:7px 8px;margin:0 0 5px}
+.readyStockRecordMain{min-width:0;overflow-wrap:anywhere}
+.readyStockRecordHeading>strong{font-size:12.5px}
+.readyStockRecordHeading .readyStockRecordState{background:#10283a;color:#a6d4ff}
+.readyStockRecord .readyStockRecordMeta{margin:2px 0 0}
+.readyStockRecordActions{display:flex;gap:3px;align-self:start}
+.readyStockRecordActions .btn{width:28px;height:28px;padding:0}
+.readyStockRecordOperations{grid-column:1/-1;grid-row:auto;min-width:0}
+.readyStockBrowserHeader .readyStockSearch{flex:1;min-width:0}

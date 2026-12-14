@@ -47,11 +47,12 @@ export async function readyAccountList(db,security,catalog,{productIds=null}={})
  const rows=(await db.query(`select u.*,m.revision,m.assignment_id,m.user_id,m.paid_until::text,m.assigned_at,
   coalesce(m.user_id,o.user_id) customer_id,coalesce(m.assigned_at,d.delivered_at) linked_at,
   person.name customer_name,n.member_number,orders.order_code::text order_code,
-  (orders.fulfillment_cancellation->>'mode'='completed_refund' and exists(select 1 from jsonb_array_elements(coalesce(orders.fulfillment_cancellation->'lines','[]'::jsonb)) x where (x->>'index')::int=d.line_index and (x->>'quantity')::int>0)) review_required
+  (cancellation.data->>'mode'='completed_refund' and exists(select 1 from jsonb_array_elements(coalesce(cancellation.data->'lines','[]'::jsonb)) x where (x->>'index')::int=d.line_index and (x->>'quantity')::int>0)) review_required
   from ${U} u left join ${T} m on m.unit_id=u.id
   left join mirpanel_community.customer_order_deliveries d on d.id=u.delivery_id
   left join mirpanel_community.community_order_owners o on o.order_id=d.order_id
   left join public.payment_orders orders on orders.id=d.order_id
+  cross join lateral (select to_jsonb(orders)->'fulfillment_cancellation' as data) cancellation
   left join mirpanel_community."user" person on person.id=coalesce(m.user_id,o.user_id)
   left join mirpanel_community.community_member_numbers n on n.user_id=person.id
   where m.deleted_at is null and ($1::text[] is null or u.product_id=any($1)) order by u.created_at desc,u.id desc`,[productIds])).rows;
