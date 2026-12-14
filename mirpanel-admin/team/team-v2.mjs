@@ -38,8 +38,9 @@ export function problemNotice(reason,{orderCode,product,resetLink,note}={}){
 }
 // Customer-facing text on Sifarişlərim and in the mail. "Şifrəniz yanlışdır": reset steps (Spotify link for Spotify).
 export const SPOTIFY_RESET_URL='https://accounts.spotify.com/password-reset';
-export function customerNotice(reason,{product,resetLink,note}={}){
+export function customerNotice(reason,{product,resetLink,note,requestedRole}={}){
  if(reason==='password'){
+  if(requestedRole==='seller')return 'Şifrəniz yanlışdır. Zəhmət olmasa düzgün şifrəni göndərin.';
   const link=/spotify/i.test(String(product||''))?SPOTIFY_RESET_URL:resetLink;
   return 'Daxil etdiyiniz şifrə yanlışdır. Zəhmət olmasa aşağıdakı linkə keçid edərək şifrənizi sıfırlayın.'+(link?'\n'+link:'')
    +'\n1. Linkdə Gmail-inizi yazıb "Davam et"ə basın.\n2. Mailinizi yoxlayın — '+(/spotify/i.test(String(product||''))?'Spotify':'Xidmət')+' şifrə sıfırlama linki göndərəcək.\n3. Həmin düyməyə klik edib yeni şifrə yaradın.\n4. Yeni şifrəni aşağıdakı xanaya yazıb "Davam et"ə basın.';
@@ -319,7 +320,7 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
     const resetLink=reason==='password'?await api.resetLinkFor(product,c):null;
     await audit(c,actor,'order.problem',order.id,{reason,reasonLabel:reasonLabels(reason,note).az,orderCode:orderCode||null,customerLinked:!!owner});
     await c.query('commit');
-    return {id,orderId:order.id,userId:owner,status:'waiting_customer',statusLabel:INFO_STATUS.waiting_customer,reason,reasonLabel:reasonLabels(reason,note).az,notice:customerNotice(reason,{product,resetLink,note}),link:orderLink(orderCode)};
+    return {id,orderId:order.id,userId:owner,status:'waiting_customer',statusLabel:INFO_STATUS.waiting_customer,reason,reasonLabel:reasonLabels(reason,note).az,notice:customerNotice(reason,{product,resetLink,note,requestedRole:actor.role}),link:orderLink(orderCode)};
    }catch(e){await c.query('rollback').catch(()=>{});throw e;}finally{c.release();}
   },
   // Who completed / reported an order: newest team_audit_log entry per order. Owner actions show as "Admin".
@@ -361,8 +362,8 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
   },
   // Customer side: own open requests, and sending the new details (encrypted, replaces the old values on delivery).
   async customerRequests(userId){if(!userId)return [];const pool=await ready();
-   const {rows}=await pool.query(`select r.id,r.order_id,r.reason,r.note,r.status,o.order_code,o.product_title,(select l.url from ${S}product_reset_links l where position(lower(l.product_match) in lower(coalesce(o.product_title,'')))>0 order by char_length(l.product_match) desc limit 1) reset_link from ${S}order_info_requests r join public.payment_orders o on o.id=r.order_id where r.user_id=$1 and r.status<>'resolved' order by r.updated_at desc limit 20`,[userId]);
-   return rows.map(r=>({id:r.id,orderId:r.order_id,orderCode:r.order_code,status:r.status,customerStatus:customerStatus(r.status,r.reason).status,statusLabel:customerStatus(r.status,r.reason).label,product:r.product_title,reason:r.reason,reasonLabel:reasonLabels(r.reason,r.note).az,reasonLabels:reasonLabels(r.reason,r.note),message:customerNotice(r.reason,{product:r.product_title,resetLink:r.reset_link,note:r.note}),fields:isNoAccess(r.reason,r.note)?NO_ACCESS.fields:PROBLEM_REASONS[r.reason].fields}));},
+   const {rows}=await pool.query(`select r.id,r.order_id,r.reason,r.note,r.status,r.requested_role,o.order_code,o.product_title,(select l.url from ${S}product_reset_links l where position(lower(l.product_match) in lower(coalesce(o.product_title,'')))>0 order by char_length(l.product_match) desc limit 1) reset_link from ${S}order_info_requests r join public.payment_orders o on o.id=r.order_id where r.user_id=$1 and r.status<>'resolved' order by r.updated_at desc limit 20`,[userId]);
+   return rows.map(r=>({id:r.id,orderId:r.order_id,orderCode:r.order_code,status:r.status,customerStatus:customerStatus(r.status,r.reason).status,statusLabel:customerStatus(r.status,r.reason).label,product:r.product_title,reason:r.reason,reasonLabel:reasonLabels(r.reason,r.note).az,reasonLabels:reasonLabels(r.reason,r.note),message:customerNotice(r.reason,{product:r.product_title,resetLink:r.reset_link,note:r.note,requestedRole:r.requested_role}),fields:isNoAccess(r.reason,r.note)?NO_ACCESS.fields:PROBLEM_REASONS[r.reason].fields}));},
   async customerUpdate(userId,orderId,b){
    if(!userId)throw fail(401,'Hesabınıza daxil olun.');if(!UUID.test(orderId||''))throw fail(404,'Sifariş tapılmadı.');if(!security)throw fail(503,'Məlumat hazırda qəbul edilmir.');
    // At most 5 answers per customer per hour.

@@ -1,9 +1,10 @@
 import crypto from 'node:crypto';
 import {signature} from '../employee-security.mjs';
 import {saveReadyStock} from '../community/ready-stock.mjs';
-import {adminDelivery} from '../community/order-delivery.mjs';
+import {adminDelivery,deliveryLines} from '../community/order-delivery.mjs';
 import {orderAllowed} from './team-access.mjs';
 import {readSellerOrders} from './seller-orders.mjs';
+import {closedSellerOrder,sellerAccountFields,sellerActivationMessage,sellerOrderSnapshot,updatedSellerAccount} from './seller-order-account.mjs';
 
 const S='mirpanel_community.', bad=(status,message)=>Object.assign(Error(message),{status});
 const id=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(x);
@@ -132,6 +133,21 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
    const {account,grants}=await access(c,actor);
    const order=(await c.query('select * from public.payment_orders where id=$1 for update',[orderId])).rows[0];
    if(!order||!orderAllowed(order,grants))throw denied();
+   if(input.mode==='seller-activate'){
+    const line=Number.isInteger(input.line)?deliveryLines(order)[input.line]:null,snap=sellerOrderSnapshot(order,input.line);
+    if(!line||snap?.netflixPurchase||snap?.renewalKind==='existing')throw bad(400,'Bu paket üçün hesabın aktivləşdirilməsi mümkün deyil.');
+    // The existing delivery path performs stock, hold, quantity and idempotency checks.
+    const mapped={requestId:input.requestId,line:input.line,quantity:1,mode:'credentials',message:sellerActivationMessage(line.title)};
+    if(closedSellerOrder(order)){
+     const replay=id(input.requestId)&&(await c.query(`select 1 from ${S}customer_order_deliveries where id=$1 and order_id=$2 and line_index=$3`,[input.requestId,orderId,input.line])).rowCount;
+     if(!replay)throw bad(409,'Bu sifariş artıq bağlanıb.');
+    }else{
+     const current=await updatedSellerAccount(c,orderId,security);
+     const credentials=sellerAccountFields(order,line,input.line,catalog,security,current);
+     if(!credentials.email||!credentials.password)throw bad(409,'Sifarişin hesab məlumatları tapılmadı.');
+    }
+    return adminDelivery(pool,security,'team-seller:'+account,orderId,mapped,{productMessage:true,roomStockSecret:secret,transaction:c,sellerCatalog:catalog,manualOverride:true});
+   }
    return adminDelivery(pool,security,'team-seller:'+account,orderId,input,{productMessage:true,roomStockSecret:secret,transaction:c,sellerCatalog:catalog,manualOverride:input.mode==='netflix-stock'});
   },true);
   void Promise.resolve().then(wake).catch(()=>{});return result;
@@ -143,7 +159,10 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
   return tx(pool,async c=>{
    const accessScope=await access(c,actor);
    await reconcileSellerSales(c,accessScope.account);
-   return readSellerOrders(c,{...accessScope,catalog:await loadCatalog(),exchange:await rates(pool),today:date(now()),tab,filters});
+   // Only the authenticated seller HTTP session can receive checkout secrets.
+   // Reports and the notification worker use in-process actors without a session token.
+   const mayReadAccount=actor.role==='seller'&&typeof actor.token==='string'&&Number.isSafeInteger(actor.version);
+   return readSellerOrders(c,{...accessScope,catalog:await loadCatalog(),exchange:await rates(pool),today:date(now()),tab,filters,security:mayReadAccount?security:null});
   });
  }
  return {view,save,stock,deliver,orders};

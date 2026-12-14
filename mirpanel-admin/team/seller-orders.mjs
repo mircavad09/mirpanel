@@ -2,6 +2,8 @@ import {customerStatus,deliveryLines} from '../community/order-delivery.mjs';
 import {sellerPlanSignature} from './seller-sale-hook.mjs';
 import {orderAllowed} from './team-access.mjs';
 import {orderCancellationInfo} from '../order-cancellation-info.mjs';
+import {maskedSellerAccount,sellerAccountFields,sellerActivationMessage,sellerOrderSnapshot,updatedSellerAccount} from './seller-order-account.mjs';
+import {readProductMessages} from '../community/ready-stock-product-messages.mjs';
 
 const S='mirpanel_community.';
 const day=value=>value&&new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Baku',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value));
@@ -10,7 +12,11 @@ const statusKeys=['pending','today','all','cancelled'];
 const terminal=new Set(['cancelled','canceled','refunded','returned','rejected','expired','failed']);
 const amount=value=>value==null?null:Math.round(Number(value)*100)/100;
 const safeName=value=>typeof value==='string'?value.replace(/\S+@\S+/g,'[gizlədilib]'):null;
-const image=value=>typeof value==='string'&&/^(?:\/(?!\/)|https:\/\/)/.test(value)?value:'';
+const image=value=>{
+ if(typeof value!=='string'||!value||value.startsWith('//'))return '';
+ if(/^\/(?!\/)/.test(value)&&!/^\/(?:uploads|assets|images)\//.test(value))return value;
+ try{const u=new URL(value,'https://mirpanel.com/');return u.protocol==='https:'&&!u.username&&!u.password?u.href:'';}catch{return '';}
+};
 
 export function sellerOrderReport(orders,select=()=>true,estimate=false){
  const total={count:0,unpriced:0};
@@ -29,14 +35,13 @@ export function sellerOrderReport(orders,select=()=>true,estimate=false){
  return total;
 }
 
-export async function readSellerOrders(c,{account,grants,catalog,exchange,today,tab,filters}){
- const relations=(await c.query("select to_regclass('mirpanel_community.order_info_requests') info,to_regclass('mirpanel_community.team_profiles') profiles,to_regclass('mirpanel_community.team_chat_lang_choice') language,to_regclass('mirpanel_community.community_member_numbers') numbers,to_regclass('mirpanel_community.customer_order_deliveries') deliveries,to_regclass('mirpanel_community.shop_lines') shop")).rows[0];
+export async function readSellerOrders(c,{account,grants,catalog,exchange,today,tab,filters,security}){
+ const relations=(await c.query("select to_regclass('mirpanel_community.order_info_requests') info,to_regclass('mirpanel_community.team_profiles') profiles,to_regclass('mirpanel_community.team_chat_lang_choice') language,to_regclass('mirpanel_community.community_member_numbers') numbers,to_regclass('mirpanel_community.customer_order_deliveries') deliveries,to_regclass('mirpanel_community.shop_lines') shop,to_regclass('mirpanel_community.ready_stock_product_messages') templates")).rows[0];
  const {rows}=await c.query(`select o.id,o.order_code,o.status,o.completed_at,o.created_at,o.product_id,o.product_title,o.plan_name,o.quantity,o.payment_confirmed,o.checkout_snapshot,
   to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation,to_jsonb(o)->>'rejected_at' rejected_at,to_jsonb(o)->>'rejection_reason' rejection_reason,
   coalesce(u.name,to_jsonb(o)->>'customer_name') customer, ${relations.numbers?'n.member_number::text':'null'} customer_number,
-  coalesce(nullif(to_jsonb(o)->>'method_name_snapshot',''),m.display_name,nullif(o.checkout_snapshot#>>'{epointPayment,method}',''),to_jsonb(o)->>'payment_source') bank,
   ${relations.info?`exists(select 1 from ${S}order_info_requests i where i.order_id=o.id and i.status='waiting_customer')`:'false'} needs_info
-  from public.payment_orders o left join public.payment_methods m on m.id=o.method_id
+  from public.payment_orders o
   left join ${S}community_order_owners link on link.order_id=o.id
   left join ${S}"user" u on u.id=link.user_id
   ${relations.numbers?`left join ${S}community_member_numbers n on n.user_id=link.user_id`:''}
@@ -88,13 +93,14 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
    const sell=amount(price?.sell_usd),cost=amount(price?.cost_usd);
    const usd=[sell,cost,sell==null||cost==null?null:(Math.round(sell*100)-Math.round(cost*100))/100];
    const convert=rate=>usd.map(v=>v==null||rate==null?null:Math.round(v*100*Number(rate))/100);
-   return {id:line.productId,title:line.title,plan:line.planName,quantity:line.quantity,image:image(line.image||product?.image),sale:!!recorded,money:{USD:usd,
+   const remaining=Math.max(0,line.quantity-records.filter(r=>r.line_index===i).reduce((n,r)=>n+Number(r.quantity),0));
+   return {id:line.productId,title:line.title,plan:line.planName,quantity:line.quantity,remaining,image:image(line.image||product?.image),sale:!!recorded,money:{USD:usd,
     INR:convert(recorded?recorded.rate_inr:exchange?.INR),PKR:convert(recorded?recorded.rate_pkr:exchange?.PKR)}};
   });
   const evidence=state==='cancelled'?orderCancellationInfo(o,'cancelled'):null;
   const source=cancellation?.source??evidence?.source;
   return [{id:o.id,code:o.order_code,state,createdAt:o.created_at,day:completedDay??day(o.created_at),completedDay,lines,
-   customer:{name:safeName(o.customer),id:o.customer_number},bank:o.bank,
+   customer:{name:safeName(o.customer),id:o.customer_number},
    canDeliver:['pending','info'].includes(state)&&!o.checkout_snapshot?.epointPayment?.hold,
    completedBy:state==='completed'?(actors.get(key(o.id,'order.delivery'))??(last?.actor&&/^team-seller:/.test(last.actor)?'Satıcı':last?.actor&&/^(?:stock|card|wallet):auto$/.test(last.actor)?'Avtomatik':'Admin')):null,
    reportedBy:actors.get(key(o.id,'order.problem')),
@@ -103,19 +109,36 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
  });
  const month=today.slice(0,7),yesterday=day(new Date(today+'T12:00:00+04:00').getTime()-86400000);
  const lastMonth=day(new Date(month+'-01T12:00:00+04:00').getTime()-86400000).slice(0,7);
- const {search='',product='',plan='',bank='',period='all',sort='newest'}=filters;
- const searchTerm=search.trim().replace(/^№\s*/,'').toLowerCase();
- const filtered=orders.filter(o=>(!searchTerm||[o.id,o.code].some(x=>String(x).toLowerCase().includes(searchTerm)))&&
-  o.lines.some(l=>(!product||product===l.id)&&(!plan||plan===l.plan))&&(!bank||bank===o.bank)&&
+ const {search='',product='',plan='',period='all'}=filters;
+ const searchTerm=search.trim().replace(/^[№#]\s*/,'').toLocaleLowerCase('az');
+ const filtered=orders.filter(o=>(!searchTerm||[o.id,o.code,o.customer.name].some(x=>String(x??'').toLocaleLowerCase('az').includes(searchTerm)))&&
+  o.lines.some(l=>(!product||product===l.id)&&(!plan||plan===l.plan))&&
   (period==='all'||period==='today'&&o.day===today||period==='yesterday'&&o.day===yesterday||period==='this_month'&&o.day.startsWith(month)||period==='last_month'&&o.day.startsWith(lastMonth)));
- if(sort==='oldest')filtered.reverse();
  const lists={pending:filtered.filter(o=>['pending','info'].includes(o.state)),today:filtered.filter(o=>o.state==='completed'&&o.completedDay===today),all:filtered,cancelled:filtered.filter(o=>o.state==='cancelled')};
  const completed=orders.filter(o=>o.state==='completed'&&o.completedDay&&o.completedDay<=today&&o.lines.some(l=>l.sale));
  const reportOrders=completed.filter(o=>tab==='today'?o.completedDay===today:o.completedDay.startsWith(month));
  const breakdown=Array.from(new Map(reportOrders.flatMap(o=>o.lines).filter(l=>l.sale).map(l=>[key(l.id,l.plan),l])).values(),l=>({productId:l.id,title:l.title,plan:l.plan,...sellerOrderReport(reportOrders,x=>x.id===l.id&&x.plan===l.plan)}));
  const archive=[...new Set(completed.map(o=>o.completedDay.slice(0,7)))].filter(m=>m<month).sort().reverse().map(m=>({month:m,...sellerOrderReport(completed.filter(o=>o.completedDay.startsWith(m)))}));
  const items=lists[tab];
+ const originals=new Map(scoped.map(o=>[o.id,o]));
+ const awaiting=items.some(o=>['pending','info'].includes(o.state));
+ const templates=awaiting&&security&&relations.templates?await readProductMessages(c,security,grants):new Map();
+ if(security)for(const o of items){
+  if(!['pending','info'].includes(o.state)){for(const line of o.lines)line.account=maskedSellerAccount();continue;}
+  const raw=originals.get(o.id);
+  const updated=await updatedSellerAccount(c,o.id,security,relations.info||false).catch(()=>null);
+  o.lines.forEach((line,i)=>{
+   let account={email:null,password:null};
+   if(line.remaining>0)try{account=sellerAccountFields(raw,line,i,catalog,security,updated);}catch{}
+   line.account=line.remaining>0?account:maskedSellerAccount();
+   const snap=sellerOrderSnapshot(raw,i);
+   if(snap?.renewalKind==='existing')return;
+   if(snap?.netflixPurchase===true&&line.id==='netflix')line.delivery={mode:'netflix-stock'};
+   else if(account.email&&account.password)line.delivery={mode:'seller-activate',message:sellerActivationMessage(line.title)};
+   else if(templates.get(line.id))line.delivery={mode:'credentials',message:templates.get(line.id)};
+  });
+ }
  const groups=Array.from(new Set(items.map(o=>o.day)),d=>({day:d,...sellerOrderReport(items.filter(o=>o.day===d&&o.state!=='cancelled'),()=>true,true),count:items.filter(o=>o.day===d).length}));
- return {counts:Object.fromEntries(statusKeys.map(k=>[k,lists[k].length])),items,currency,currencies,month,groups,report:['today','all'].includes(tab)?{...sellerOrderReport(reportOrders),breakdown,archive}:null,
-  options:{products:products.map(p=>({id:p.id,title:p.title})),plans:[...new Set(orders.flatMap(o=>o.lines.map(l=>l.plan)).filter(Boolean))].sort(),banks:[...new Set(orders.map(o=>o.bank).filter(Boolean))].sort()}};
+ return {counts:Object.fromEntries(statusKeys.map(k=>[k,lists[k].length])),items,currency,currencies,month,groups,summary:sellerOrderReport(items.filter(o=>o.state!=='cancelled'),()=>true,true),report:['today','all'].includes(tab)?{...sellerOrderReport(reportOrders),breakdown,archive}:null,
+  options:{products:products.map(p=>({id:p.id,title:p.title}))}};
 }
