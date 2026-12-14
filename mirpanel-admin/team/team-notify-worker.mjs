@@ -5,22 +5,14 @@ export function createTeamNotifyWorker({settings,finance,readRegistry,readStock,
  async function run(){
   const pool=await settings.pool();
   const {rows:recipients}=await pool.query(`select a.id,a.role,a.login,a.session_version version,s.email_verified_at,
-   s.stock_threshold,s.notify_stock,s.notify_order,s.notify_expiry,s.notify_daily
+   s.stock_threshold,s.notify_stock,s.notify_expiry,s.notify_daily
    from mirpanel_community.team_notify_settings s join mirpanel_community.team_accounts a on a.id=s.account_id
-   where s.email_verified_at is not null and not a.blocked and (s.notify_stock or s.notify_order or s.notify_expiry or s.notify_daily)`);
+   where s.email_verified_at is not null and not a.blocked and (s.notify_stock or s.notify_expiry or s.notify_daily)`);
   const date=now(),day=bakuDate(date),hour=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',hour:'2-digit',hourCycle:'h23'}).format(date);
   let stock,registry;
   for(const member of recipients){
    try{
     member.products=(await pool.query('select product_id from mirpanel_community.team_product_access where account_id=$1',[member.id])).rows.map(x=>x.product_id);
-    if(member.role==='seller'&&member.notify_order&&member.products.length){
-     const data=await finance.orders(member,'pending');
-     for(const o of data.items){
-      if(o.state!=='pending'||new Date(o.createdAt)<new Date(member.email_verified_at))continue;
-      const line=o.lines.find(l=>member.products.includes(l.id));if(!line)continue;
-      await settings.notify(member.id,'order',o.id,{product:line.title,plan:line.plan,quantity:line.quantity,customer:o.customer?.name,profit:line.money.USD[2]});
-     }
-    }
     if(member.role==='seller'&&member.notify_stock&&member.products.length){
      stock??=await readStock();
      for(const p of stock.products)if(member.products.includes(p.id)&&Number.isInteger(p.readyTotal)&&p.readyTotal<member.stock_threshold&&(!dedicatedSellerNotices||p.readyTotal>0))

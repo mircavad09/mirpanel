@@ -60,23 +60,23 @@ try{
  console.log('T3 PASS: verified only, expiry, one use, address reset and quota');
  await post('',{notify_daily:true});sent.length=0;expiry='2026-12-18';
  await worker.wake();await worker.wake();
- assert.equal(sent.length,4);
+ assert.equal(sent.length,3);
  assert.ok(sent.some(m=>m.textBody.includes('m***@example.com')));
  assert.ok(sent.some(m=>m.textBody.includes('$2.00')));
  assert.doesNotMatch(sent.map(m=>m.textBody).join('\n'),/7391|Private-Test-Pass|buyer@example\.com|123456789|52\.19|masked@example\.com/);
  console.log('T5 PASS: no credentials, owner prices or customer contact data');
- ms+=2*86400000;await worker.wake();await worker.wake();assert.equal(sent.length,7);
- ms+=86400000;await worker.wake();await worker.wake();assert.equal(sent.length,10);
+ ms+=2*86400000;await worker.wake();await worker.wake();assert.equal(sent.length,6);
+ ms+=86400000;await worker.wake();await worker.wake();assert.equal(sent.length,9);
  s=await login();await post('',{notify_stock:false,notify_expiry:false,notify_order:false,notify_daily:false});
- ms+=86400000;await worker.wake();assert.equal(sent.length,10);
- console.log('T4 PASS: new order, stock by day, 3/1/0 expiry, daily, dedupe and opt-out');
- s=await login();await post('',{notify_order:true});failSend=true;
+ ms+=86400000;await worker.wake();assert.equal(sent.length,9);
+ console.log('T4 PASS: legacy order mail disabled; stock by day, 3/1/0 expiry, daily, dedupe and opt-out preserved');
+ s=await login();await post('',{notify_stock:true});failSend=true;
  await f.pool.query("insert into wallet_accounts(user_id,cents) values('a',10000)");
  const buyer={user:'a'},basket='a'.repeat(64),line={productId:'ordinary',planIndex:0,quantity:1};
  const quote=await f.shop.quote(buyer,[line],basket);
  const [order,mailResult]=await Promise.all([
   f.shop.checkout(buyer,basket,{requestId:f.id(),mode:'wallet',items:[{...line,termsVersion:quote.items[0].termsVersion}],consentAccepted:true}),
-  settings.notify(a.id,'order','synthetic-mail-fault',{product:'Synthetic'})
+  settings.notify(a.id,'stock','synthetic-mail-fault',{product:'Synthetic',count:0})
  ]);
  assert.ok(order.orderId);assert.equal(mailResult,false);
  const delivered=await adminUnifiedDelivery(f.pool,createPaymentSecurity(paymentConfig),'owner',order.orderId,

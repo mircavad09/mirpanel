@@ -5,6 +5,8 @@ import {createOrderMailTransport} from '../mirpanel-admin/community/order-mail-t
 import {createSellerNotifications} from '../mirpanel-admin/team/seller-notifications.mjs';
 import {subscribeSellerOrders} from '../mirpanel-admin/team/seller-order-event.mjs';
 import {createTeamStore} from '../mirpanel-admin/team/team-store.mjs';
+import {createTeamSettings} from '../mirpanel-admin/team/team-settings.mjs';
+import {createTeamNotifyWorker} from '../mirpanel-admin/team/team-notify-worker.mjs';
 
 registerHooks({load(url,context,nextLoad){
  const entry=nextLoad(url,context);
@@ -79,6 +81,25 @@ try{
  assert.equal(requests.length,1);
  assert.equal((await job(seller.id,first.orderId)).status,'sent');
  console.log('T11 passed: committed checkout sends only to the assigned seller');
+
+ const legacy=[];
+ const settings=createTeamSettings({getPool:async()=>pool,origin:'https://mirpanel-frankfurt.onrender.com',
+  send:async(_,mail)=>{legacy.push(mail);}});
+ await settings.pool();
+ await pool.query(`insert into team_notify_settings(account_id,email,email_verified_at,notify_order)
+  values($1,$3,now()-interval '1 day',true),($2,$3,now()-interval '1 day',true)`,[seller.id,staff.id,address]);
+ const event={product:'Ordinary',plan:'Monthly',quantity:1,customer:'Synthetic Buyer',profit:2};
+ const legacyWorker=createTeamNotifyWorker({settings,finance:{
+  orders:async()=>({items:[{id:first.orderId,state:'pending',createdAt:new Date().toISOString(),
+   customer:{name:event.customer},lines:[{id:'ordinary',title:event.product,plan:event.plan,quantity:1,money:{USD:[9,7,2]}}]}]})
+ },now:()=>new Date('2026-12-15T09:00:00Z')});
+ await legacyWorker.wake();
+ for(const account of [seller,staff])assert.equal(await settings.notify(account.id,'order',first.orderId,event),false);
+ assert.deepEqual(legacy,[]);
+ assert.equal(requests.length,1);
+ assert.match(requests[0].subject,/^MirPanel · New order #/);
+ assert.doesNotMatch(JSON.stringify(requests),/Yeni sifariş|Mənfəət|Profit|Synthetic Buyer|onrender\.com/i);
+ console.log('T1–T2 passed: one English email, no legacy email or private order data for seller/staff');
 
  await worker.enqueueNewOrder({orderId:first.orderId});
  await worker.dispatch();

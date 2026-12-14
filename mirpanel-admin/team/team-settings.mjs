@@ -18,6 +18,7 @@ create table if not exists ${L}(
  unique(account_id,kind,ref)
 );`;
 const fields=['notify_order','notify_stock','notify_expiry','notify_daily','sound_order','sound_chat'];
+const mailFlags=new Map([['stock','notify_stock'],['expiry','notify_expiry'],['daily','notify_daily']]);
 const projection='email,email_verified_at,notify_order,notify_stock,notify_expiry,notify_daily,stock_threshold,sound_order,sound_chat,status,second_currency';
 const fallback={email:null,email_verified_at:null,stock_threshold:3,status:'online',second_currency:null,...Object.fromEntries(fields.map(k=>[k,false]))};
 const clean=value=>String(value??'').replace(/[\r\n]/g,' ').replace(/\S+@\S+/g,'[redacted]').slice(0,160);
@@ -26,11 +27,10 @@ const safeDate=v=>/^\d{4}-\d\d-\d\d$/.test(v||'')?v:'—';
 const usd=v=>Number.isFinite(v)?'$'+v.toFixed(2):'—';
 export function teamNotice(kind,event,english,origin){
  const label={
-  order:['Yeni sifariş','New order'],stock:['Hazır stok azalır','Ready stock is low'],
+  stock:['Hazır stok azalır','Ready stock is low'],
   expiry:['Netflix hesabının müddəti','Netflix account expiry'],daily:['Gündəlik xülasə','Daily summary'],test:['Sınaq bildirişi','Test notification']
  }[kind][english?1:0];
  const lines={
-  order:()=>[clean(event.product)+' · '+clean(event.plan)+' · '+Number(event.quantity||1), (english?'Customer: ':'Müştəri: ')+clean(event.customer), (english?'Profit: ':'Mənfəət: ')+usd(event.profit)],
   stock:()=>[clean(event.product)+' · '+Number(event.count)+' '+(english?'ready':'hazır')],
   expiry:()=>[masked(event.account)+' · '+safeDate(event.endsOn)],
   daily:()=>[(english?'Orders: ':'Sifarişlər: ')+Number(event.orders), (english?'Sales: ':'Satış: ')+usd(event.sales),(english?'Cost: ':'Maya: ')+usd(event.cost),(english?'Profit: ':'Mənfəət: ')+usd(event.profit)],
@@ -123,7 +123,8 @@ export function createTeamSettings({getPool,send,origin,now=Date.now,log=console
   return {ok:true};
  }
  async function notify(id,kind,ref,event){
-  const flag=({order:'notify_order',stock:'notify_stock',expiry:'notify_expiry',daily:'notify_daily'})[kind];if(!flag)return false;
+  // Paid-order seller email is owned by seller-notifications, not this worker.
+  const flag=mailFlags.get(kind);if(!flag)return false;
   try{
    await pool();
    const result=await tx(async c=>{
