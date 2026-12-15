@@ -157,3 +157,9 @@ html[data-team-role=staff] .paymentOrderAdminCard[data-team-compact] .paymentOrd
  .sellerOrders .sellerOrderDay:has(.sellerOrderCard){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px;align-items:start}
  .sellerOrders .sellerOrderDay>.teamOrderDayHead{grid-column:1/-1}
 }
+.sellerOrders .sellerCurrentReport{background:linear-gradient(135deg,#1c1a10,#15181d);border-color:#4a3a10}
+.sellerOrders .sellerCurrentReport h3{color:#f5c400;margin:0 0 8px}
+.sellerOrders .sellerCurrentReport .sellerOrderMetrics{grid-template-columns:repeat(4,minmax(0,1fr));background:transparent;border:0}
+.sellerOrders .sellerOrderCard .sellerOrderProductText strong{white-space:normal;overflow-wrap:anywhere}
+.sellerOrders .sellerCardToggle[aria-expanded=true] .sellerOrderCaret{transform:rotate(180deg)}
+@media(max-width:600px){.sellerOrders .sellerCurrentReport .sellerOrderMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
