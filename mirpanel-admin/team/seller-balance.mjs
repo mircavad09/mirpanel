@@ -5,6 +5,7 @@ import {withDatabaseTransaction} from '../database-pool.mjs';
 
 const S='mirpanel_community.',L=S+'seller_balance_ledger',R=S+'seller_balance_receipts';
 const MAX=5*1024*1024;
+const DEBIT_REF='adjustment_debit:';
 const invalid=(status,message)=>Object.assign(Error(message),{status});
 export const balanceId=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(x);
 const schema=`
@@ -30,8 +31,13 @@ export async function appendSellerBalance(c,a){
  await sellerBalanceLock(c,a.sellerId);
  const old=(await c.query(`select seller_id,request_hash,balance_after_cents from ${L} where ref_key=$1`,[a.refKey])).rows[0];
  if(old){
-  if(old.seller_id!==a.sellerId||(a.requestHash&&old.request_hash!==a.requestHash))throw invalid(409,'Bu təsdiq başqa məlumatla istifadə olunub.');
+  if(old.seller_id!==a.sellerId||(a.requestHash&&old.request_hash!==a.requestHash&&old.request_hash!==a.legacyRequestHash))throw invalid(409,'Bu təsdiq başqa məlumatla istifadə olunub.');
   return {balanceCents:old.balance_after_cents,replayed:true};
+ }
+ if(a.kind==='adjust'&&a.refKey.startsWith(DEBIT_REF)){
+  // Use the existing adjustment kind and distinguish debits by reference without changing the table.
+  const {rows:[current]}=await c.query(`select balance_after_cents from ${L} where seller_id=$1 order by id desc limit 1`,[a.sellerId]);
+  if(BigInt(current?.balance_after_cents??0)+BigInt(a.cents)<0n)throw invalid(400,'Balansdan çox silmək olmaz');
  }
  const path=a.receipt?'seller-balance/'+randomUUID()+'.webp':null;
  if(path)await c.query(`insert into ${R}(path,bytes) values($1,$2)`,[path,a.receipt]);
@@ -92,41 +98,58 @@ export function createSellerBalance({getPool,enqueueTopUp,encode=encodeSellerRec
  const ready=async()=>{const pool=await getPool();await ensureSellerBalance(pool);return pool;};
  async function seller(c,id){
   if(!balanceId(id))throw invalid(400,'Satıcını seçin.');
-  const a=(await c.query(`select id from ${S}team_accounts where id=$1 and role='seller'`,[id])).rows[0];
+  const a=(await c.query(`select id,gmail from ${S}team_accounts where id=$1 and role='seller'`,[id])).rows[0];
   if(!a)throw invalid(404,'Satıcı tapılmadı.');return a;
  }
  return {ready,async topup(id,input){
   const amount=String(input?.amount??''),note=String(input?.note??'').trim();
   if(!balanceId(input?.requestId)||!/^\d{1,5}(?:\.\d{1,2})?$/.test(amount)||Number(amount)<=0||Number(amount)>10000||note.length>300)throw invalid(400,'Məbləği (maksimum $10000) və qeydi yoxlayın.');
-  const cents=Math.round(Number(amount)*100),refKey='topup:'+input.requestId.toLowerCase(),mail=input.email!==false;
+  const cents=Math.round(Number(amount)*100),refKey='topup:'+input.requestId.toLowerCase();
   const receipt=await encode(input.receipt,input.mime);
-  const requestHash=createHash('sha256').update(JSON.stringify([id,cents,note,mail,input.mime])).update(input.receipt).digest('hex');
-  const saved=await withDatabaseTransaction(await ready(),async c=>{
-   const account=await seller(c,id),saved=await appendSellerBalance(c,{sellerId:account.id,cents,kind:'topup',refKey,note,receipt,requestHash});
+  const hash=mail=>createHash('sha256').update(JSON.stringify([id,cents,note,mail,input.mime])).update(input.receipt).digest('hex');
+  const {movement,hasAddress}=await withDatabaseTransaction(await ready(),async c=>{
+   const account=await seller(c,id),saved=await appendSellerBalance(c,{sellerId:account.id,cents,kind:'topup',refKey,note,receipt,requestHash:hash(true),legacyRequestHash:hash(false)});
    if(!saved.replayed)await c.query(`insert into ${S}team_audit_log(actor_login,actor_role,action,target,detail,idempotency_key)
     values('owner','owner','seller.balance_topup',$1,$2,$3)`,[account.id,{cents,ledgerId:saved.id},refKey]);
+   return {movement:saved,hasAddress:!!account.gmail?.trim()};
+  });
+  const emailStatus=hasAddress&&!movement.replayed?'pending':'not_requested';
+  if(emailStatus==='pending')void Promise.resolve().then(()=>enqueueTopUp?.({
+   sellerId:id,amount:(cents/100).toFixed(2),newBalance:(Number(movement.balanceCents)/100).toFixed(2),receiptImage:receipt
+  })).catch(()=>log('SELLER_BALANCE_NOTIFICATION_FAILED'));
+  return {...movement,emailStatus};
+ },async debit(id,input){
+  const amount=String(input?.amount??''),description=String(input?.reason??'').trim();
+  if(!balanceId(input?.requestId)||!/^\d{1,13}(?:\.\d{1,2})?$/.test(amount)||description.length>300)throw invalid(400,'Məbləği və səbəbi yoxlayın.');
+  const [whole,fraction='']=amount.split('.');
+  const cents=BigInt(whole)*100n+BigInt(fraction.padEnd(2,'0'));
+  if(cents<=0n)throw invalid(400,'Məbləği və səbəbi yoxlayın.');
+  const refKey=DEBIT_REF+input.requestId.toLowerCase();
+  const requestHash=createHash('sha256').update(JSON.stringify([id,String(cents),description])).digest('hex');
+  return withDatabaseTransaction(await ready(),async c=>{
+   const account=await seller(c,id);
+   const saved=await appendSellerBalance(c,{sellerId:account.id,cents:String(-cents),kind:'adjust',refKey,description,requestHash});
+   if(!saved.replayed)await c.query(`insert into ${S}team_audit_log(actor_login,actor_role,action,target,detail,idempotency_key)
+    values('owner','owner','seller.balance_debit',$1,$2,$3)`,[account.id,{cents:String(-cents),ledgerId:saved.id},refKey]);
    return saved;
   });
-  const emailStatus=mail&&!saved.replayed?'pending':'not_requested';
-  if(emailStatus==='pending')void Promise.resolve().then(()=>enqueueTopUp?.({
-   sellerId:id,amount:(cents/100).toFixed(2),newBalance:(Number(saved.balanceCents)/100).toFixed(2),receiptImage:receipt
-  })).catch(()=>log('SELLER_BALANCE_NOTIFICATION_FAILED'));
-  return {...saved,emailStatus};
  },async ownerSummary(){
   const pool=await ready();
   const {rows}=await pool.query(`select a.id,coalesce(l.balance_after_cents,0) balance from ${S}team_accounts a
    left join lateral(select balance_after_cents from ${L} where seller_id=a.id order by id desc limit 1) l on true where a.role='seller'`);
   return {balances:Object.fromEntries(rows.map(r=>[r.id,r.balance]))};
  },async history(id,{page=1,kind='all'}={}){
-  page=Number(page);if(!Number.isSafeInteger(page)||page<1||page>10000||!['all','topup','order','netflix'].includes(kind))throw invalid(400,'Süzgəc düzgün deyil.');
+  page=Number(page);if(!Number.isSafeInteger(page)||page<1||page>10000||!['all','topup','order','netflix','adjustment_debit'].includes(kind))throw invalid(400,'Süzgəc düzgün deyil.');
   const pool=await ready();await seller(pool,id);
   const [summary,list]=await Promise.all([
    pool.query(`select coalesce((select balance_after_cents from ${L} where seller_id=$1 order by id desc limit 1),0) balance,
      coalesce(sum(amount_cents) filter(where amount_cents>0),0) added,
      coalesce(-sum(amount_cents) filter(where amount_cents<0),0) deducted
     from ${L} where seller_id=$1 and created_at>=date_trunc('month',now() at time zone 'Asia/Baku') at time zone 'Asia/Baku'`,[id]),
-   pool.query(`select id::text,kind,amount_cents,balance_after_cents,description,note,(receipt_path is not null) has_receipt,created_at
-    from ${L} l where seller_id=$1 and ($2='all' or kind=$2) order by l.id desc limit 51 offset $3`,[id,kind,(page-1)*50])
+   pool.query(`select id::text,case when kind='adjust' and starts_with(ref_key,$4) then 'adjustment_debit' else kind end kind,
+    amount_cents,balance_after_cents,description,note,(receipt_path is not null) has_receipt,created_at
+    from ${L} l where seller_id=$1 and ($2='all' or kind=$2 or ($2='adjustment_debit' and kind='adjust' and starts_with(ref_key,$4)))
+    order by l.id desc limit 51 offset $3`,[id,kind,(page-1)*50,DEBIT_REF])
   ]);
   return {...summary.rows[0],rows:list.rows.slice(0,50),more:list.rows.length>50,page};
  },async receipt(id,actor){
