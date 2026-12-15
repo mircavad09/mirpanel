@@ -14,7 +14,7 @@ const server=http.createServer(async(req,res)=>{
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const origin='http://127.0.0.1:'+server.address().port;
-const email='test@example.com',password='Test-Pass-123';
+const email='numune@example.com',password='Test-Pass-123';
 const product=(id,title)=>({id,title,image:'/synthetic-stock-logo.svg',message:'Sınaq təlimatı',readyTotal:0,version:1,plans:[{index:0,title:'1 aylıq',signature:id+'-1',ready:0,sales:20,waiting:0,autoWallet:false,allowWaiting:id==='netflix',readyManaged:true}]});
 const old=['Hazır hesab bitdikdə də sifariş qəbul et','Təhvil seçimini saxla','ödənilmiş sifariş təhvil gözləyir','Seçilmiş paketə aiddir. Mövcud satış limitini','Satış stoku məhsul üzrə ortaqdır','Mövcud hesabı aç'];
 let browser;
@@ -25,6 +25,9 @@ try{
   if(role!=='owner')await page.addInitScript(teamRole=>{window.MirpanelTeam={role:teamRole,lang:'az'};},role);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const data={products:[product('prime','Prime Video'),product('netflix','Netflix Şəxsi')],accounts:[],netflixRooms:[],netflixSheetManual:[]};
+  const prime=data.products[0];
+  prime.readyTotal=6;prime.plans[0].ready=1;
+  prime.plans.push({...prime.plans[0],index:1,title:'6 aylıq',signature:'prime-6',ready:5,sales:12});
   if(role!=='owner')data.products[1].plans[0].autoWallet=true;
   const writes=[];let fail=false;
   await page.route('https://mirpanel.com/synthetic-stock-logo.svg',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36"><rect width="36" height="36" rx="8" fill="#242b35"/><circle cx="18" cy="18" r="8" fill="#ffd84d"/></svg>'}));
@@ -59,6 +62,22 @@ try{
   await page.goto(origin);
   const productSelect=page.locator('[name=product]'),auto=page.getByRole('switch');
   const choose=async id=>{await productSelect.selectOption(id);await page.locator('[data-product-logo] img').waitFor();};
+  await choose('prime');
+  const selectedStock=page.locator('[data-product="prime"]');
+  await selectedStock.locator('[data-product-ready]').getByText('1 ay · 1 hazır hesab',{exact:true}).waitFor();
+  assert.match(await selectedStock.locator('[data-product-total]').innerText(),/^Cəmi: 6 \(1 ay 1 · 6 ay 5\)$/);
+  const plan=page.locator('select[name=plan][aria-label=Paket]');
+  await plan.selectOption('1');
+  assert.equal(await selectedStock.locator('[data-product-ready]').innerText(),'6 ay · 5 hazır hesab');
+  assert.equal(await page.locator('[data-ready]').innerText(),'5');
+  assert.equal(await page.locator('[data-sales]').innerText(),'12');
+  await plan.selectOption('0');
+  console.log('T1 PASS '+role+' '+width);
+  if(process.argv.includes('--package-counts')){
+   await page.screenshot({path:path.join(shots,`package-counts-${role}-${width}.png`),fullPage:true});
+   await page.close();
+   continue;
+  }
   for(const id of ['prime','netflix']){
    await choose(id);
    assert.equal(await page.locator('.readyStockLeft .readyStockStep').count(),4);

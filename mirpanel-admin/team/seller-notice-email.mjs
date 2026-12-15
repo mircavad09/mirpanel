@@ -43,6 +43,13 @@ export function sellerNoticeMail(kind,event,seller){
   button='📦 Open order';
   section='sifarisler';
   footer="For security, the customer's login details are shown only in your panel, not in email.";
+ }else if(kind==='test'){
+  subject='MirPanel · Test notification';
+  title='🔔 Test notification';
+  lines=['This is a test of your MirPanel email notifications.'];
+  body='<p>'+escape(lines[0])+'</p>';
+  button='Open team panel';
+  section='team-settings';
  }else if(kind==='stock'){
   const product=cleanSellerLabel(event.product)||'Product',plan=cleanSellerLabel(event.plan)||'Plan';
   const netflix=event.productId==='netflix';

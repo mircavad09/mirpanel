@@ -9,3 +9,28 @@
 .sellerBalanceTable{overflow:auto}.sellerBalanceTable table{width:100%;border-collapse:collapse}.sellerBalanceTable th,.sellerBalanceTable td{padding:8px;text-align:start;border-bottom:1px solid #262a30}
 .sellerBalanceBadge{border-radius:999px;padding:3px 7px}.sellerBalanceBadge[data-kind=topup]{color:#4ade80;background:#173d24}.sellerBalanceBadge[data-kind=order]{color:#f87171;background:#451e24}.sellerBalanceBadge[data-kind=netflix]{color:#ffd84d;background:#473d1c}
 .sellerBalanceReceipt{color:#4ea1ff;border:0;background:none;cursor:pointer}
+.sellerBalanceBox .sellerBalanceCredit,.sellerBalanceAdjustment .btn.primary{background:#f5c400;border-color:#f5c400;color:#000}
+.sellerBalanceBox .sellerBalanceDebit,.sellerBalanceAdjustment .sellerBalanceDebit,.sellerBalanceBadge[data-kind=adjustment_debit]{background:#2a1416;border:1px solid #6b2a2e;color:#ffb4b4}
+.sellerBalanceAdjustment[data-debit=true]{border-color:#6b2a2e}
+.sellerBalanceAdjustment .sellerBalanceDebit:not(:disabled){background:#a82026;color:#fff}
+.sellerBalanceAdjustment{box-sizing:border-box;width:min(460px,calc(100vw - 24px));background:#15181d;border-color:#2a2f37;overflow-wrap:anywhere}
+.sellerBalanceAdjustment h3{margin:0 0 14px}
+.sellerBalanceAdjustment form{margin:0;gap:12px}
+.sellerBalanceAdjustment p{margin:0}
+.sellerBalanceAmount{display:flex;align-items:center;gap:8px;min-width:0;padding-inline:10px;background:#0f1216;border:1px solid #f5c400;border-radius:8px;color:#f5c400;font-size:20px;font-weight:700}
+.sellerBalanceAdjustment[data-debit=true] .sellerBalanceAmount{border-color:#c0392b;color:#ff8a8a}
+.sellerBalanceAmount:focus-within{outline:2px solid currentColor;outline-offset:2px}
+.sellerBalanceAdjustment .sellerBalanceAmount input{width:100%;min-width:0;border:0;background:transparent;font:inherit;color:#fff;padding-inline:0;outline:none}
+.sellerBalanceAdjustment textarea{box-sizing:border-box;width:100%;min-height:64px;border-radius:8px;background:#0f1216;resize:vertical}
+.sellerBalanceReceiptField,.sellerBalanceActions{display:grid;gap:6px;min-width:0}
+.sellerBalanceDrop{box-sizing:border-box;min-height:120px;padding:12px;display:grid;align-content:center;justify-items:center;gap:6px;text-align:center;border:2px dashed #3a414c;border-radius:8px}
+.sellerBalanceChoose{background:none;border:0;color:#91caff;text-decoration:underline;font:inherit;font-size:12px;cursor:pointer}
+.sellerBalanceSelected:not([hidden]){display:flex;align-items:center;gap:8px}
+.sellerBalanceSelected img{width:70px;height:56px;margin:0;border-radius:6px}
+.sellerBalanceMailNote,.sellerBalancePreview strong{color:#75e49a}
+.sellerBalanceMailNote,.sellerBalanceError{font-size:13px}
+.sellerBalanceAdjustment[data-debit=true] .sellerBalancePreview strong,.sellerBalanceError{color:#ff8a8a}
+.sellerBalanceError:empty{display:none}
+.sellerBalanceActions{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.sellerBalanceActions .btn:first-child{background:#1b1f25;border-color:#3a414c;color:#eee}
+.sellerBalanceActions .btn:disabled{opacity:.55}

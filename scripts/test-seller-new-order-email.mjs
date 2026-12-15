@@ -67,6 +67,13 @@ try{
  await pool.query("insert into team_profiles values($1,'Test','Seller',decode('89504e470d0a1a0a','hex'))",[seller.id]);
  await pool.query("insert into wallet_accounts(user_id,cents) values('a',3500)");
  await pool.query('update "user" set email=$1,name=$2 where id=$3',['buyer@example.test','Synthetic Buyer','a']);
+ const legacy=[];
+ const settings=createTeamSettings({getPool:async()=>pool,origin:'https://mirpanel-frankfurt.onrender.com',
+  send:async(_,mail)=>{legacy.push(mail);},enqueueTest:worker.enqueueTest});
+ await settings.pool();
+ await pool.query(`insert into team_notify_settings(account_id,email,email_verified_at,notify_order)
+  values($1,$2,now()-interval '1 day',true)`,[seller.id,address]);
+ await pool.query('update team_accounts set gmail=null where id=$1',[seller.id]);
  await worker.initialize();
  const first=await checkout('ordinary');
  assert.equal(first.paymentConfirmed,true);
@@ -80,14 +87,9 @@ try{
  await worker.dispatch();
  assert.equal(requests.length,1);
  assert.equal((await job(seller.id,first.orderId)).status,'sent');
+ assert(logs.some(([event])=>event==='SELLER_NOTIFICATION_SENT kind=order'));
  console.log('T11 passed: committed checkout sends only to the assigned seller');
 
- const legacy=[];
- const settings=createTeamSettings({getPool:async()=>pool,origin:'https://mirpanel-frankfurt.onrender.com',
-  send:async(_,mail)=>{legacy.push(mail);}});
- await settings.pool();
- await pool.query(`insert into team_notify_settings(account_id,email,email_verified_at,notify_order)
-  values($1,$3,now()-interval '1 day',true),($2,$3,now()-interval '1 day',true)`,[seller.id,staff.id,address]);
  const event={product:'Ordinary',plan:'Monthly',quantity:1,customer:'Synthetic Buyer',profit:2};
  const legacyWorker=createTeamNotifyWorker({settings,finance:{
   orders:async()=>({items:[{id:first.orderId,state:'pending',createdAt:new Date().toISOString(),
@@ -135,7 +137,7 @@ try{
  await notifications.at(-1);
  await worker.dispatch();
  assert.equal(requests.length,2);
- assert(logs.some(([event,kind])=>event==='SELLER_NOTIFICATION_SEND_FAILED'&&kind==='order'));
+ assert(logs.some(([event])=>event==='SELLER_NOTIFICATION_FAILED kind=order code=SEND_RESULT_UNKNOWN'));
  assert.equal((await job(seller.id,third.orderId)).status,'uncertain');
  assert.equal((await pool.query("select payment_confirmed from public.payment_orders where id=$1",[third.orderId])).rows[0].payment_confirmed,true);
  assert.equal(Number((await pool.query("select cents from wallet_accounts where user_id='a'")).rows[0].cents),1800);
@@ -173,6 +175,11 @@ try{
  assert.equal((await job(seller.id,payment.order_id)).status,'sent');
  assert.equal(requests.length,bankSent+1);
  console.log('T11–T12 additional: signed Birbank success queues once, unpaid attempt queues nothing');
+ assert.deepEqual(await settings.sendTest({...seller,role:'seller'}),{ok:true,queued:true});
+ await worker.dispatch();
+ assert(logs.some(([event])=>event==='SELLER_NOTIFICATION_SENT kind=test'));
+ assert.match(requests.at(-1).subject,/Test notification/);
+ console.log('T5 PASS: verified address, queued test, mock Resend and SENT logs');
 }finally{
  worker.stop();
  await f.close();

@@ -132,11 +132,26 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
  async function enqueue(db,seller,kind,key,payload,reason=sellerSkip(seller)){
   const result=await db.query(`insert into ${table}(seller_id,kind,key,status,reason,payload)
    values($1,$2,$3,$4,$5,$6) on conflict(key) do nothing`,[seller.id,kind,key,reason?'skipped':'queued',reason,reason?{}:payload]);
+  if(result.rowCount&&reason&&(kind==='order'||kind==='test'))log('SELLER_NOTIFICATION_FAILED kind='+kind+' code='+reason);
   return !reason&&result.rowCount>0;
  }
  async function recipients(db,productId){
   return (await db.query(`select ${sellerFields} from ${S}team_accounts a
     join ${S}team_product_access p on p.account_id=a.id where a.role='seller' and p.product_id=$1`,[productId])).rows;
+ }
+ async function alertRecipient(db,seller,kind){
+  if(!seller||seller.blocked||seller.role!=='seller'&&(kind!=='test'||seller.role!=='staff'))return {reason:'ACCOUNT_INELIGIBLE'};
+  if(!(await db.query("select to_regclass('mirpanel_community.team_notify_settings') as name")).rows[0].name)return {reason:'EMAIL_NOT_VERIFIED'};
+  const alert=(await db.query(`select s.email as gmail,s.email_verified_at,s.notify_order,
+   exists(select 1 from ${S}owner_identity o where lower(trim(o.verified_email))=lower(trim(s.email))) owner_address,
+   (exists(select 1 from ${S}team_notify_settings n where n.account_id<>s.account_id and n.email_verified_at is not null and lower(trim(n.email))=lower(trim(s.email))) or
+    exists(select 1 from ${S}team_accounts a where a.id<>s.account_id and lower(trim(a.gmail))=lower(trim(s.email)))) shared_address
+   from ${S}team_notify_settings s where s.account_id=$1`,[seller.id])).rows[0];
+  if(!alert?.email_verified_at||!sellerEmailPattern.test(alert.gmail||''))return {reason:'EMAIL_NOT_VERIFIED'};
+  if(alert.owner_address||seller.owner_address)return {reason:'OWNER_ADDRESS'};
+  if(alert.shared_address)return {reason:'EMAIL_NOT_UNIQUE'};
+  if(kind==='order'&&!alert.notify_order)return {reason:'ORDER_ALERT_DISABLED'};
+  return {seller:{...seller,gmail:alert.gmail}};
  }
  async function enqueueNewOrder({orderId,epointId}){
   await initialize();
@@ -159,9 +174,20 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
      quantity:line.quantity,orderNo:order.order_code,createdAt:order.created_at};
     for(const seller of await recipients(db,line.productId)){
      const key='order:'+seller.id+':'+order.id+(lines.length>1?':'+index:'');
-     if(await enqueue(db,seller,'order',key,payload))requestDispatch();
+     const {reason}=await alertRecipient(db,seller,'order');
+     if(await enqueue(db,seller,'order',key,payload,reason??null))requestDispatch();
     }
    }
+  });
+ }
+ async function enqueueTest(sellerId,ref){
+  await initialize();
+  return withClient(async db=>{
+   const seller=metadata.accounts&&(await db.query(`select ${sellerFields} from ${S}team_accounts a where a.id=$1`,[sellerId])).rows[0];
+   const {reason}=await alertRecipient(db,seller,'test');
+   const queued=await enqueue(db,seller||{id:sellerId},'test','test:'+ref,{},reason??null);
+   if(queued)requestDispatch();
+   return {ok:!reason};
   });
  }
  async function observeStock(){
@@ -252,12 +278,15 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
    if(!job){if(next)requestDispatch(Math.max(250,Date.parse(next)-Date.now()));return;}
    try{
     const event=job.payload;
-    const seller=metadata.accounts&&(await db.query(`select ${sellerFields},${profiles?'p.first_name,p.last_name,p.avatar':'null first_name,null last_name,null avatar'},
+    let seller=metadata.accounts&&(await db.query(`select ${sellerFields},${profiles?'p.first_name,p.last_name,p.avatar':'null first_name,null last_name,null avatar'},
       ($2::text is null or exists(select 1 from ${S}team_product_access access where access.account_id=a.id and access.product_id=$2)) allowed
       from ${S}team_accounts a ${profiles?`left join ${S}team_profiles p on p.account_id=a.id`:''} where a.id=$1`,
      [job.seller_id,event.productId||null])).rows[0];
-    const reason=sellerSkip(seller)||(!seller?.allowed?'PRODUCT_ACCESS_REVOKED':null);
-    if(reason){await close(db,job.key,'skipped',reason);if(!next)return;continue;}
+    let reason=!seller?.allowed?'PRODUCT_ACCESS_REVOKED':null;
+    if(job.kind==='order'||job.kind==='test'){
+     const account=await alertRecipient(db,seller,job.kind);reason??=account.reason;seller=account.seller;
+    }else reason=sellerSkip(seller)||reason;
+    if(reason){await close(db,job.key,'skipped',reason);log('SELLER_NOTIFICATION_FAILED kind='+job.kind+' code='+reason);if(!next)return;continue;}
     if(job.kind==='expiry'){
      if(bakuDate(now())!==event.day){await close(db,job.key,'skipped','EXPIRY_DAY_PASSED');if(!next)return;continue;}
      registry??=await readRegistry(event.day,db);
@@ -269,9 +298,10 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
     const result=await send('order',{...message,idempotencyKey:'seller-notification:'+job.key},{client:db});
     if(!result?.id)throw Object.assign(Error('SELLER_NOTICE_NO_ACCEPTANCE'),{deliveryDisposition:'uncertain'});
     await close(db,job.key,'sent');
+    log('SELLER_NOTIFICATION_SENT kind='+job.kind);
    }catch(e){
     const code=/^[A-Z_]{1,50}$/.test(e.deliveryCode||'')?e.deliveryCode:'SELLER_NOTICE_FAILED';
-    log('SELLER_NOTIFICATION_SEND_FAILED',job.kind,code);
+    log('SELLER_NOTIFICATION_FAILED kind='+job.kind+' code='+code);
     if(e.discardClient){
      const handle=clock.setTimeout(()=>void recoverSending(),121000);
      handle?.unref?.();
@@ -309,7 +339,7 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
   },10000);
   eventTimer?.unref?.();
  };
- return {initialize,observe,expiry,dispatch,notifyStockChanged,sendSellerBalanceTopUp,enqueueNewOrder,
+ return {initialize,observe,expiry,dispatch,notifyStockChanged,sendSellerBalanceTopUp,enqueueNewOrder,enqueueTest,
   async sellerAccountsChanged(){
    await initialize();
    metadata.accounts=true;

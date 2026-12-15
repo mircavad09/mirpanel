@@ -4,6 +4,7 @@ import {readSellerOrders} from '../mirpanel-admin/team/seller-orders.mjs';
 import {sellerFinanceSchema} from '../mirpanel-admin/team/seller-finance.mjs';
 import {createTeamHttp} from '../mirpanel-admin/team/team-http.mjs';
 import {signature} from '../mirpanel-admin/employee-security.mjs';
+import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';
 
 const port=Number(process.env.MIRPANEL_SHOP_TEST_PORT);
 assert.ok(Number.isInteger(port)&&port>=1024&&port<=65535,'Use isolated loopback PostgreSQL');
@@ -22,7 +23,7 @@ try{
  create table if not exists mirpanel_community."user"(id text,name text);
  create table if not exists mirpanel_community.community_member_numbers(user_id text,member_number bigint);
  create table if not exists mirpanel_community.team_audit_log(id int,target text,action text,actor_login text,actor_role text,actor_id uuid,created_at timestamptz);
- create table if not exists mirpanel_community.order_info_requests(order_id uuid,status text);
+ create table if not exists mirpanel_community.order_info_requests(order_id uuid,status text,reason text,updated_at timestamptz,update_cipher text);
  create table if not exists mirpanel_community.team_chat_lang_choice(account_id uuid,lang text);
  create table if not exists public.payment_methods(id uuid,display_name text);
  create table if not exists public.payment_orders(id uuid,order_code text,status text,completed_at timestamptz,created_at timestamptz,product_id text,product_title text,plan_name text,quantity int,payment_confirmed boolean,checkout_snapshot jsonb,method_id uuid,fulfillment_cancellation jsonb);
@@ -43,7 +44,7 @@ try{
   values($1,$2,'one',$3,'order',$4,$1,9,7,80,280)`,[line(i),account,sig,'completed-order:'+line(i)]);
  for(const [i,source] of [[16,'admin'],[17,'customer'],[18,'system']])await add(i,'cancelled','2026-12-13T20:10:00Z',null,'one',{full:true,source,reason:'Sınaq səbəbi',at:'2026-12-13T21:00:00Z',refundStatus:'wallet_refunded',refundCents:125});
  await add(19,'approved','2026-12-13T23:00:00Z',null,'other');
- await c.query("insert into mirpanel_community.order_info_requests values($1,'waiting_customer')",[line(12)]);
+ await c.query("insert into mirpanel_community.order_info_requests(order_id,status) values($1,'waiting_customer')",[line(12)]);
  await c.query("insert into mirpanel_community.team_audit_log values(1,$1,'order.problem','Sınaq əməkdaşı','seller',null,now())",[line(12)]);
  await c.query("insert into mirpanel_community.team_chat_lang_choice values($1,'hi')",[account]);
  const args={account,grants:['one'],catalog,exchange:{INR:80,PKR:280},today:'2026-12-14',filters:{}};
@@ -74,4 +75,12 @@ try{
  const result=await http.gate({method:'POST',url:path,headers:{cookie:res.headers['Set-Cookie'].split(';')[0]}},res,path);
  assert.equal(result.handled,true);assert.equal(res.status,403);
  console.log('T4 PASS seller-orders: cancellation attribution and server denial');
+ const security=createPaymentSecurity({encryptionKey:Buffer.alloc(32,1).toString('base64'),tokenSecret:Buffer.alloc(32,2).toString('base64')});
+ const cipher=security.encryptSecret(JSON.stringify({gmail:'numune@example.com',password:'Test-Pass-123'}));
+ await c.query("update public.payment_orders set checkout_snapshot=checkout_snapshot||jsonb_build_object('detailsCipher',$2::text) where id=$1",[line(13),cipher]);
+ const owned=await readSellerOrders(c,{...args,tab:'all',security});
+ assert.deepEqual(owned.items.find(order=>order.id===line(13)).lines[0].account,{email:'numune@example.com',password:'Test-Pass-123'});
+ const foreign=await readSellerOrders(c,{...args,account:line(2),tab:'all',security});
+ assert(!foreign.items.some(order=>order.id===line(13)));
+ console.log('T2 PASS: completed credentials scoped to attributed seller, even with overlapping grants');
 }finally{await c.end();await control.end();}

@@ -54,6 +54,9 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
  const priceRows=await c.query(`select product_id,plan_signature,sell_usd,cost_usd from ${S}seller_plan_prices where account_id=$1 and product_id=any($2::text[])`,[account,grants]);
  const salesRows=await c.query(`select distinct on(target_id) target_id,product_id,plan_signature,sell_usd,cost_usd,rate_inr,rate_pkr,created_at from ${S}seller_sales where account_id=$1 and source='order' and status='active' and target_id=any($2::uuid[])
    order by target_id,(ref_id like 'completed-order:%') desc,created_at desc`,[account,ids]);
+ const foreignSales=(await c.query(`select distinct target_id from ${S}seller_sales
+  where account_id<>$1 and source='order' and status='active' and target_id=any($2::uuid[])`,[account,ids])).rows;
+ const attributedElsewhere=new Set(foreignSales.map(row=>row.target_id));
  const auditRows=await c.query(`select distinct on(l.target,l.action) l.target,l.action,l.actor_role,l.actor_login,
    ${relations.profiles?"nullif(trim(concat_ws(' ',p.first_name,p.last_name)),'')":'null'} name
    from ${S}team_audit_log l ${relations.profiles?`left join ${S}team_profiles p on p.account_id=l.actor_id`:''}
@@ -76,6 +79,7 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
  const currency=language==='hi'?'INR':language==='ur'?'PKR':null;
  const currencies=currency?[currency]:['INR','PKR'];
  const orders=scoped.flatMap(o=>{
+  if(attributedElsewhere.has(o.id)&&!sales.has(o.id))return [];
   const cancellation=o.fulfillment_cancellation;
   const records=deliveries.get(o.id)??[],resolved=customerStatus(o,records);
   const state=cancellation?.full||terminal.has(o.status)||terminal.has(resolved)?'cancelled':o.completed_at||o.status==='completed'||resolved==='completed'?'completed':
@@ -127,13 +131,15 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
  const awaiting=items.some(o=>['pending','info'].includes(o.state));
  const templates=awaiting&&security&&relations.templates?await readProductMessages(c,security,grants):new Map();
  if(security)for(const o of items){
-  if(!['pending','info'].includes(o.state)){for(const line of o.lines)line.account=maskedSellerAccount();continue;}
+  const pending=['pending','info'].includes(o.state);
   const raw=originals.get(o.id);
   const updated=await updatedSellerAccount(c,o.id,security,relations.info||false).catch(()=>null);
   o.lines.forEach((line,i)=>{
    let account={email:null,password:null};
-   if(line.remaining>0)try{account=sellerAccountFields(raw,line,i,catalog,security,updated);}catch{}
-   line.account=line.remaining>0?account:maskedSellerAccount();
+   const reveal=pending&&line.remaining>0||o.lines.length===1&&line.sale&&!attributedElsewhere.has(o.id);
+   if(reveal)try{account=sellerAccountFields(raw,line,i,catalog,security,updated);}catch{}
+   line.account=reveal?account:maskedSellerAccount();
+   if(!pending||line.remaining<=0)return;
    const snap=sellerOrderSnapshot(raw,i);
    if(snap?.renewalKind==='existing')return;
    const stock=snap?.netflixPurchase===true&&line.id==='netflix';

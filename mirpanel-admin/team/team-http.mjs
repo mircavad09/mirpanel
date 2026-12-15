@@ -279,12 +279,13 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
     try{
      const q=new URL(req.url,'http://x').searchParams;
      const id=ownerSurface?q.get('sellerId'):member.id;
-     if(req.method==='POST'&&pathname==='/api/team/seller-balance/topup'){
+     if(req.method==='POST'&&['/api/team/seller-balance/topup','/api/team/seller-balance/debit'].includes(pathname)){
       if(!ownerSurface)return json(res,403,{code:'TEAM_FORBIDDEN'}),true;
       if(!ownerMutation(req,res))return true;
+      const debit=pathname.endsWith('/debit');
       let input;
-      try{input=JSON.parse((await readRawBody(req,7000000)).toString('utf8'));}catch(e){return json(res,e.status===413?413:400,{error:'Qəbzi və məlumatları yoxlayın.'}),true;}
-      return json(res,200,await sellerBalance.topup(id,input)),true;
+      try{input=JSON.parse((await readRawBody(req,debit?4096:7000000)).toString('utf8'));}catch(e){return json(res,e.status===413?413:400,{error:debit?'Məbləği və səbəbi yoxlayın.':'Qəbzi və məlumatları yoxlayın.'}),true;}
+      return json(res,200,await (debit?sellerBalance.debit(id,input):sellerBalance.topup(id,input))),true;
      }
      if(req.method==='GET'&&pathname==='/api/team/seller-balance')return json(res,200,await sellerBalance.history(id,Object.fromEntries(q))),true;
      if(req.method==='GET'&&pathname==='/api/team/seller-balance/summary'){

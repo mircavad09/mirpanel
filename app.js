@@ -1831,7 +1831,7 @@ const DATA = {
       "seoRelatedKeywords": " VPN Azərbaycan, Surfshark qiyməti",
       "seoKeywords": "Surfshark VPN almaq, VPN Azərbaycan, Surfshark qiyməti",
       "seoContent": "Surfshark VPN internet bağlantısı üçün VPN hesabı təklifidir. Bu məhsul bağlantının məxfiliyi üçün alətdir; tam anonimlik və ya bütün saytlara giriş zəmanəti kimi təqdim edilmir.",
-      "seoUpdatedAt": "2026-12-09T12:25:31.715Z",
+      "seoUpdatedAt": "2026-12-15T17:50:40.622Z",
       "seoIndex": true,
       "includeInSitemap": true,
       "seoOgTitle": "Surfshark VPN almaq | Qiymət və paketlər — MirPanel",
@@ -1887,7 +1887,7 @@ const DATA = {
           "pricingId": "211daf58-234b-4911-992e-bda1537663c4",
           "label": "1 ay",
           "months": 1,
-          "price": 4.99,
+          "price": 2.99,
           "regularPrice": 26.27
         }
       ],

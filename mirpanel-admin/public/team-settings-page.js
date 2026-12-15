@@ -129,7 +129,14 @@ export function openTeamSettings({api,profile,tab,toast,token,onClose}){
    if(local.email_verified_at){caption.append(' ',node('span',title('verifiedBadge'),{class:'teamSettingsVerified'}));}
    gmail.append(caption,mail);
    form.onsubmit=e=>{e.preventDefault();void perform(async()=>{save.disabled=true;try{await send('/send-verification',{email:mail.value});await refresh();await draw();}finally{save.disabled=false;}},'verificationSent');};
-   const test=button(title('test'),()=>void perform(async()=>{test.disabled=true;try{await send('/test-email',{});}finally{test.disabled=false;}},'testSent'));
+   const test=button(title('test'),async()=>{
+    status.textContent='';test.disabled=true;
+    try{
+     const result=await send('/test-email',{});
+     status.textContent=result.queued?(labels().lang()==='az'?'Sınaq məktubu növbəyə əlavə edildi.':'Test email queued.'):t('testSent');
+    }catch(e){status.textContent=codeText(e);}
+    finally{test.disabled=false;}
+   });
    test.disabled=!local.email_verified_at;
    const actions=node('div',null,{class:'teamSettingsSplit'});actions.append(save,test);form.append(gmail,actions);
    const threshold=input('number',{min:1,max:100,'aria-label':t('threshold'),title:t('threshold'),class:'teamSettingsThreshold'});threshold.value=local.stock_threshold;
