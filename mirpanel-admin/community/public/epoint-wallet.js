@@ -1,6 +1,6 @@
 import {notify,paymentNotice} from '/top-notifications.js?v=1';
 import {widgetIssue,widgetIssueText} from './epoint-widget-issue.js?v=1';
-import {walletDeviceSupports} from './wallet-device.js?v=balance-device-1';
+import {walletDeviceSupports} from './wallet-device.js?v=wallet-device-2';
 export {walletDeviceSupports};
 const base='/api/payments/epoint/';
 const storeKey='mirpanel.epoint.wallet.v1';

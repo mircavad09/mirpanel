@@ -5,7 +5,7 @@ import {checkoutConsentVersion,checkoutConsentExecution} from './checkout-consen
 import {paymentTileIcon} from './payment-tile-icon.js?v=bank-first-20261204';
 import {renderCheckoutSummary,scrollCheckoutTarget} from './checkout-summary.js?v=netflix-purchase-flows-1';
 import {renderCartUpper} from './cart-upper.js?v=netflix-renewal-20261207';
-import {productPaymentChoices,readProductPaymentMethods} from './product-payment.js?v=terminal-wallet-1';
+import {productPaymentChoices,readProductPaymentMethods} from './product-payment.js?v=wallet-device-2';
 import '/request-recovery.js?v=bounded-1';
 const {ensureCart}=await window.MirpanelRecovery.module('/cart-ready.js?v=renewal-summary-20261206');
 
@@ -18,7 +18,7 @@ const life=new AbortController(),on=(target,name,fn)=>target.addEventListener(na
 let methodRead,knownMethods;
 const paymentMethods=()=>methodRead??=readProductPaymentMethods(life.signal).then(value=>(knownMethods=value)).catch(e=>{methodRead=null;throw e;});
 try{
- const cached=JSON.parse(sessionStorage.getItem('mirpanel.cart.methods.v3')||'null');
+ const cached=JSON.parse(sessionStorage.getItem('mirpanel.cart.methods.v4')||'null');
  if(cached&&Date.now()-cached.at<300000&&Array.isArray(cached.values))knownMethods=new Set(cached.values.filter(method=>!['apple-pay','google-pay'].includes(method)));
 }catch{}
 const checkoutStorage=window.MirpanelStorefrontView?.storage||localStorage;
@@ -671,7 +671,7 @@ function showWallet(data,{createWalletTopup,topupReviewTime}){
  const back=backFromWallet();
  if(back){const a=link(giftReturn()?'← Hədiyyəyə qayıt':'← Alışa qayıt',back);a.classList.add('shop-return');form.prepend(a);}
  app.replaceChildren(el('h1','Balansım'),hero,form,flow.element,status,error,walletQuestions(topupReviewTime));
- void import('/community-assets/epoint-wallet.js?v=balance-method-picker-2').then(m=>{
+ void import('/community-assets/epoint-wallet.js?v=wallet-device-2').then(m=>{
   if(!flowSignal.aborted)return m.mountEpointWallet({form:flow.digital,accountId:profile?.user_id??profile?.id,getCents:effective,signal:flowSignal,back,el,button,link,walletTile:flow.walletTile,showDigital:flow.showDigital,selectionFlow:{amountElement:form,methodElement:flow.element,select:method=>flow.selectDigital(method),lockAmount:locked=>{amount.disabled=locked;for(const p of presets.children)p.disabled=locked;},restoreCents:c=>{selectedCents=presetAmounts.includes(c/100)?c:null;amount.value=selectedCents===null?topupAmountText(c):'';for(const p of presets.children)p.setAttribute('aria-pressed',String(Number(p.dataset.cents)===selectedCents));update();}}});
  }).catch(()=>{if(!flowSignal.aborted)flow.digital.append(el('p','Ödəniş üsulları alınmadı.','shop-error'),button('Yenidən cəhd et',()=>location.reload()));});
 }
