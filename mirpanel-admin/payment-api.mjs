@@ -1155,6 +1155,7 @@ export function createPaymentSystem(options) {
           publicJson(request, response, status, { error: error.message, code: error.code || "PAYMENT_ERROR",
             ...(retryAfter ? {retryAfter} : {}),
             ...(['PAYMENT_PREVIOUS_PENDING','PAYMENT_ALREADY_PAID','PAYMENT_METHOD_PENDING','PAYMENT_OPENING_DECLINED','PAYMENT_OPENING_UNKNOWN'].includes(error.code)&&/^[a-f0-9-]{36}$/i.test(error.paymentRef||'')?{paymentRef:error.paymentRef}:{}),
+            ...(error.code==='CHECKOUT_BALANCE_INSUFFICIENT'&&Number.isSafeInteger(error.shortfallCents)?{shortfallCents:error.shortfallCents}:{}),
             ...(Array.isArray(error.reasonCodes)?{reasonCodes:error.reasonCodes}:{} ) });
         }
         else json(response, status, { error: error.message, code: error.code || "PAYMENT_ERROR" });

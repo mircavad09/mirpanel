@@ -5,7 +5,7 @@ import {shopFixture} from './shop-test-fixture.mjs';
 import {readEpointPayment} from '../mirpanel-admin/epoint-checkout.mjs';
 import {acceptEpointResult} from '../mirpanel-admin/epoint-reconcile.mjs';
 import {verifyEpointResult} from '../mirpanel-admin/epoint-result.mjs';
-import {drainEpointPurchases,ensureEpointPurchases,lateCreditKey} from '../mirpanel-admin/epoint-purchase.mjs';
+import {drainEpointPurchases,ensureEpointPurchases} from '../mirpanel-admin/epoint-purchase.mjs';
 import {saveReadyStock} from '../mirpanel-admin/community/ready-stock.mjs';
 import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';
 import {signature} from '../mirpanel-admin/employee-security.mjs';
@@ -47,40 +47,32 @@ try{
  assert.equal(opened.length,1);assert.equal(opened[0],'mp_ep_'+first.id);
  assert.equal((await readEpointPayment(pool,'a',first.id)).status,'pending');
  const back=await shop.paymentSelection(req,owner,first.id,{force:true});
- assert.equal(back.status,'failed','returned attempt is closed as failed');
+ assert.equal(back.status,'pending','browser return is not provider closure');
+ assert.equal(await released(first.id),false);
+ await assert.rejects(shop.startProductPayment(req,owner,request({previousPayment:first.id})),{code:'PAYMENT_PREVIOUS_PENDING'});
+ await acceptEpointResult(pool,callback(first.id,'failed'),{env,send:epointTransport});
  assert.equal((await readEpointPayment(pool,'a',first.id)).status,'failed');
  assert.equal(await released(first.id),true,'reservation released');
- assert.notEqual(back.canStartSeparate,true);
+ assert.equal((await shop.paymentSelection(req,owner,first.id,{observe:true})).canStartSeparate,false);
  // UI text that used to block checkout is gone.
  const ui=fs.readFileSync(new URL('../mirpanel-admin/community/public/shop-ui.js',import.meta.url),'utf8');
  for(const gone of ['Bankın yekun cavabı gözlənilir','bankda açıq qalacaq','Ayrıca yeni sifariş başlat'])assert.ok(!ui.includes(gone),'UI still shows: '+gone);
- assert.ok(ui.includes('Ödəniş tamamlanmadı. Kartdan pul tutulmayıb. Yenidən cəhd edə bilərsiniz.'));
+ assert.ok(ui.includes('Ödəniş ləğv edildi. Kartdan pul tutulmayıb.'));
  // New attempt is never blocked and uses a NEW order_id.
  const second=await shop.startProductPayment(req,owner,request({previousPayment:first.id}));
  assert.notEqual(second.id,first.id);assert.equal(opened.length,2);assert.equal(opened[1],'mp_ep_'+second.id);
- // Starting again while `second` is still open closes it instead of blocking.
- const third=await shop.startProductPayment(req,owner,request({previousPayment:second.id}));
- assert.notEqual(third.id,second.id);assert.equal(opened[2],'mp_ep_'+third.id);
- assert.equal((await readEpointPayment(pool,'a',second.id)).status,'failed');assert.equal(await released(second.id),true);
-
- // (b) A late signed success for a closed attempt is credited to balance once.
- provider.set('mp_ep_'+first.id,{status:'success'});
- for(let i=0;i<3;i++)await acceptEpointResult(pool,callback(first.id,'success'),{env,send:epointTransport});
- assert.equal(await balance(),500,'late success credited exactly once');
- assert.equal((await pool.query("select count(*)::int n from wallet_ledger where user_id='a' and request_id=$1",[lateCreditKey(first.id)])).rows[0].n,1);
- assert.equal(await deliveries(first.id),0,'closed attempt is not delivered');
- assert.ok(logs.some(l=>l.startsWith('LATE_SUCCESS_CREDITED')));
- assert.equal((await readEpointPayment(pool,'a',first.id)).status,'failed');
-
- // (c) A normal success completes the order.
- provider.set('mp_ep_'+third.id,{status:'success'});
- await acceptEpointResult(pool,callback(third.id,'success'),{env,send:epointTransport});
- assert.equal((await readEpointPayment(pool,'a',third.id)).status,'success');
+ await assert.rejects(shop.startProductPayment(req,owner,request({previousPayment:second.id})),{code:'PAYMENT_PREVIOUS_PENDING'});
+ assert.equal(opened.length,2);
+ // A verified payment still completes the existing order once.
+ provider.set('mp_ep_'+second.id,{status:'success'});
+ await acceptEpointResult(pool,callback(second.id,'success'),{env,send:epointTransport});
+ assert.equal((await readEpointPayment(pool,'a',second.id)).status,'success');
  await drainEpointPurchases(pool,config);
- assert.equal(await deliveries(third.id),1);
- assert.equal(await balance(),500,'normal success does not touch balance');
- const selection=await shop.paymentSelection(req,owner,third.id,{force:true});
+ assert.equal(await deliveries(first.id),0);
+ assert.equal(await deliveries(second.id),1);
+ assert.equal(await balance(),0,'normal success does not touch balance');
+ const selection=await shop.paymentSelection(req,owner,second.id,{force:true});
  assert.equal(selection.status,'success');
  console.info=info;
- console.log('PASS: return without paying closes + releases + unblocks with new order_id; late success credited once; normal success delivered.');
+ console.log('PASS: browser return keeps the link pending, verified failure releases stock, and verified success delivers once.');
 }finally{console.info=info;await f.close();}

@@ -1,4 +1,4 @@
-export async function walletDeviceSupports(method,device=globalThis,{allowIPad=false}={}){
+export async function walletDeviceSupports(method,device=globalThis,{allowIPad=false,checkoutSafari=false}={}){
  try{
   if(method==='card')return true;
   if(method==='m10'||method==='birbank')return true;
@@ -6,7 +6,12 @@ export async function walletDeviceSupports(method,device=globalThis,{allowIPad=f
   const ua=device.navigator?.userAgent||'',android=/Android/i.test(ua)||device.navigator?.userAgentData?.platform==='Android';
   // iPadOS may advertise a Mac desktop UA. A real Mac has no multi-touch screen.
   const ipad=/\biPad\b/i.test(ua)||/\bMacintosh\b/i.test(ua)&&device.navigator?.maxTouchPoints>1;
-  if(method==='apple-pay')return !android&&(/\biPhone\b/i.test(ua)||allowIPad&&ipad)&&device.ApplePaySession?.canMakePayments()===true;
+  if(method==='apple-pay'){
+   const safari=/Version\/[\d.]+.*Safari\//i.test(ua)&&!/CriOS|FxiOS|EdgiOS|Chrome|Chromium|OPR/i.test(ua);
+   const platform=checkoutSafari?safari&&/iPhone|iPad|Macintosh/i.test(ua):/\biPhone\b/i.test(ua)||allowIPad&&ipad;
+   return !android&&platform&&device.ApplePaySession?.canMakePayments()===true;
+  }
+  if(checkoutSafari&&method==='google-pay'&&!/Chrome\/[\d.]+/i.test(ua))return false;
   if(method!=='google-pay'||!device.PaymentRequest)return false;
   // Epoint accepts device tokens only. Google documents CRYPTOGRAM_3DS as
   // Android-only; desktop canMakePayment() may still return a false positive.

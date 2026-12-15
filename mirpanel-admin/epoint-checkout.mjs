@@ -307,40 +307,12 @@ export async function leaveEpointPayment(pool,user,id,options={}){
  return abandonTopupAttempt(pool,user,id,options);
 }
 
-// Balance payment after an unfinished card/Birbank attempt. Ask Epoint live (existing
-// status query). Paid → PAYMENT_ALREADY_PAID (no balance debit). A definite unpaid
-// answer → the attempt may be closed under the wallet lock (closeAttemptForWallet).
-// No answer → 409; the attempt stays open and nothing is charged.
-export const WALLET_RECHECK_MESSAGE='Əvvəlki kart ödənişiniz hələ bankda yoxlanılır. 2 dəqiqə sonra yenidən cəhd edin.';
+// Local expiry and an Epoint 'new' response are not proof of closure.
 export async function verifyAttemptsForWallet(pool,user,ids,{env=process.env,send=fetch}={}){
- const {reconcileEpoint}=await import('./epoint-reconcile.mjs');const close=[];
+ const {reconcileEpoint}=await import('./epoint-reconcile.mjs');
  for(const id of ids){
-  const started=(await pool.query('select clock_timestamp() at')).rows[0].at;
-  let answered=false;
-  try{await reconcileEpoint(pool,id,{env,send,user,force:true});
-   answered=!!(await pool.query('select 1 from mirpanel_community.epoint_checkout_requests where id=$1 and user_id=$2 and result_checked_at>=$3',[id,user,started])).rowCount;}catch{answered=false;}
+  await reconcileEpoint(pool,id,{env,send,user,force:true,interactive:true}).catch(()=>{});
   const s=await readEpointCheckout(pool,user,id);
-  if(s.status==='success')throw Object.assign(fail(409,'Bu ödəniş artıq təsdiqlənib. Yeni ödəniş yaradılmadı.'),{code:'PAYMENT_ALREADY_PAID',paymentRef:id});
-  if(!answered&&!s.attemptClosed)throw Object.assign(fail(409,WALLET_RECHECK_MESSAGE),{code:'PAYMENT_PREVIOUS_PENDING',paymentRef:id});
-  if(!s.attemptClosed)close.push(id);
+  if(s.status==='success'&&!s.walletCheckoutId)throw Object.assign(fail(409,'Bu ödəniş artıq təsdiqlənib. Yeni ödəniş yaradılmadı.'),{code:'PAYMENT_ALREADY_PAID',paymentRef:id});
  }
- return close;
-}
-// Runs inside the wallet transaction after the 'product-payment:'+user lock (and the
-// purchase settlement lock). Row locks serialise a concurrent callback: a success that
-// lands later meets abandon_reason='customer_returned' and follows the existing late-
-// success rule (no second order). Returns false when the bank already confirmed.
-export async function closeAttemptForWallet(c,user,id){
- const p=(await c.query('select paid_at from mirpanel_community.epoint_purchases where id=$1 and user_id=$2 for update',[id,user])).rows[0];
- const q=(await c.query("select result_status,recovery_hold from mirpanel_community.epoint_checkout_requests where id=$1 and user_id=$2 and purpose='purchase' for update",[id,user])).rows[0];
- if(!q||p?.paid_at||q.result_status==='success')throw Object.assign(fail(409,'Bu ödəniş artıq təsdiqlənib. Yeni ödəniş yaradılmadı.'),{code:'PAYMENT_ALREADY_PAID',paymentRef:id});
- if(q.recovery_hold)throw Object.assign(fail(409,WALLET_RECHECK_MESSAGE),{code:'PAYMENT_PREVIOUS_PENDING',paymentRef:id});
- const closed=await c.query(`update mirpanel_community.epoint_checkout_requests set
-  result_status=case when result_status in ('failed','error','returned') then result_status else 'failed' end,
-  result_code=case when result_status in ('failed','error','returned') then result_code else 'customer_returned' end,
-  abandoned_at=coalesce(abandoned_at,clock_timestamp()),abandon_reason='customer_returned',result_checked_at=clock_timestamp(),provider_issue=null
-  where id=$1 and user_id=$2 and result_status<>'success' and not recovery_hold returning result_status`,[id,user]);
- if(!closed.rowCount)throw Object.assign(fail(409,WALLET_RECHECK_MESSAGE),{code:'PAYMENT_PREVIOUS_PENDING',paymentRef:id});
- await c.query("insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('customer',$1,'epoint.attempt_closed_for_wallet','epoint_checkout',$2,$3)",[user,id,{reason:'wallet_payment',providerChecked:true}]);
- return true;
 }

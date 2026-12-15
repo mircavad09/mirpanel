@@ -1,6 +1,6 @@
 // Call the write guards while holding the same transaction lock as settlement.
 export function previousPaymentPending(id){
- return Object.assign(Error('Əvvəlki ödəniş yoxlanılır. İkinci ödəniş yaradılmadı.'),{status:409,code:'PAYMENT_PREVIOUS_PENDING',paymentRef:id});
+ return Object.assign(Error('Əvvəlki kart ödənişiniz hələ açıqdır. Bank ləğvi təsdiqlədikdən sonra balansla ödəyə bilərsiniz.'),{status:409,code:'PAYMENT_PREVIOUS_PENDING',paymentRef:id});
 }
 
 export async function walletWinner(c,user,id){
@@ -15,9 +15,9 @@ export async function walletWinner(c,user,id){
 export async function bankAttempts(c,user,items,previous,separateFrom=null){
  const tables=(await c.query("select to_regclass('mirpanel_community.epoint_purchases') purchases,to_regclass('mirpanel_community.epoint_checkout_requests') requests")).rows[0];
  if(!tables.purchases)return [];
- const providerFields=tables.requests?'q.id bank_request_id,q.state bank_state,q.result_status,q.candidate_transaction':'null bank_request_id,null bank_state,null result_status,null candidate_transaction';
+ const providerFields=tables.requests?'q.id bank_request_id,q.state bank_state,q.result_status,q.result_code,q.candidate_transaction':'null bank_request_id,null bank_state,null result_status,null result_code,null candidate_transaction';
  const possiblyOpen=tables.requests?"(q.result_status is null or q.result_status not in ('failed','error','returned'))":'true';
- return (await c.query(`select g.*,p.paid_at,g.input->'items'=$2::jsonb matches_items,${providerFields}
+ return (await c.query(`select g.*,p.paid_at,p.reservation_released_at,g.input->'items'=$2::jsonb matches_items,${providerFields}
   from mirpanel_community.shop_checkouts g join mirpanel_community.epoint_purchases p on p.id=g.id
   ${tables.requests?'left join mirpanel_community.epoint_checkout_requests q on q.id=g.id':''}
   where g.user_id=$1 and (g.input->>'separateFrom') is not distinct from $4::text
