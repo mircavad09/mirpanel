@@ -15,7 +15,7 @@ import {topupMail} from './topup-mail.mjs';
 import {readProductMessages} from './ready-stock-product-messages.mjs';
 import {orderLines} from '../order-lines.mjs';
 import {bindNetflixRoom} from './netflix-room-stock.mjs';
-import {spotifyDeliveryPrefill} from './spotify-delivery-prefill.mjs';
+import {sellerAccountFields,updatedSellerAccount} from '../team/seller-order-account.mjs';
 import {epointDeliveryAccess} from './epoint-delivery-access.mjs';
 import {manualDeliverySafety} from './manual-delivery.mjs';
 import {cancellationNoticeReason} from '../cancellation-presentation.mjs';
@@ -60,8 +60,8 @@ export async function ownerCodes(pool,user,id){
  return rows;
 }
 export async function recordDelivery(c,security,actor,orderId,id,line,quantity,message,credentials={}){
- const {email,password,roomName,roomCode,codes,instructions}=credentials;
- const cipher=security.encryptSecret(JSON.stringify({id,order:orderId,line,message,...(validVoucherCodes(codes)?{kind:'voucher',codes,instructions:voucherInstructions(instructions)}:{}),...(email?{email}:{}),...(password?{password}:{}),...(roomName&&roomCode?{roomName,roomCode}:{})}));
+ const {email,password,roomName,roomCode,codes,instructions,credentialAudit}=credentials;
+ const cipher=security.encryptSecret(JSON.stringify({id,order:orderId,line,message,...(validVoucherCodes(codes)?{kind:'voucher',codes,instructions:voucherInstructions(instructions)}:{}),...(email?{email}:{}),...(password?{password}:{}),...(roomName&&roomCode?{roomName,roomCode}:{}),...(credentialAudit?{credentialAudit}:{})}));
  // Delivery and durable notification job are a single atomic database write.
  const record=(await c.query(`with delivered as (
   insert into ${D}(id,order_id,line_index,quantity,message_cipher,actor) values($1,$2,$3,$4,$5,$6) returning id,order_id,line_index,quantity
@@ -171,7 +171,13 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
    return {netflixRoom:{name:typeof values.name==='string'?values.name:'',
     code:typeof values.code_4==='string'?values.code_4:''}};
   };
-  const prefill=i=>{if(input)return {};const value=spotifyDeliveryPrefill(o,lines[i],i,security);return value?{customerAccount:value}:{};};
+  const updatedAccount=!input&&lines.length===1?await updatedSellerAccount(db,id,security):null;
+  const prefill=i=>{
+   if(input||!(remainingAccount(i)))return {};
+   const value=sellerAccountFields(o,lines[i],i,{products:[]},security,updatedAccount);
+   return value.email||value.password?{customerAccount:value}:{};
+  };
+  const remainingAccount=i=>!o.fulfillment_cancellation&&customerStatus(o,records)==='preparing'&&(done[i]||0)<lines[i].quantity;
   const view=()=>({lines:lines.map((x,i)=>({index:i,title:x.title,plan:x.planName,...(deliveryAccess?{deliveryAllowed:deliveryAccess.lines.find(l=>l.index===i)?.allowed===true,deliveryReason:deliveryAccess.lines.find(l=>l.index===i)?.reason||deliveryAccess.reason}:{}),...(manual?{deliveryAllowed:manual[i].allowed&&(!deliveryAccess||deliveryAccess.lines.find(l=>l.index===i)?.allowed===true),deliveryReason:manual[i].reason||deliveryAccess?.lines.find(l=>l.index===i)?.reason||(!deliveryAccess?.allowed?deliveryAccess?.reason:null),mode:manual[i].mode,supplier:manual[i].supplier,costPolicy:manual[i].costPolicy,serviceAllowed:!manualLines[i].requiresStock&&!manualLines[i].readyStock&&!manualLines[i].roomStock&&manualLines[i].deliveryType!=='ready_account'&&x.productId!=='netflix'}:{}),remaining:o.fulfillment_cancellation?0:Math.max(0,x.quantity-(done[i]||0)),...netflixRoom(i),...prefill(i),...(productMessage&&!input?{message:templates.get(x.productId)??''}:{}),...(freshNetflix(i)?{netflixStockDelivery:true,...(waiting.some(r=>r.line===i&&!r.due)?{deliveryAllowed:false,deliveryReason:'Mövcud abunəliyin bitməsi gözlənilir.'}:{})}:{}),...(renewalCode(i)?{renewalOrderCode:renewalCode(i),renewalSourceLine:o.checkout_snapshot.items[i].renewalSourceLine,renewalSourceUnit:o.checkout_snapshot.items[i].renewalSourceUnit}:{})})),status:customerStatus(o,records)});
   if(!input){const result=view();stage('validation');if(!transaction)await db.query('commit');stage('commit');return result;}
   const {requestId,line,quantity}=input;
@@ -237,6 +243,9 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
   }
   if(!uuid(requestId)||!Number.isInteger(line)||!lines[line]||!Number.isInteger(quantity)||quantity<1||((!productMessage||manualOverride)&&(typeof message!=='string'||!message.trim()||message.length>8000)))throw fail(400,'Təhvil məlumatları düzgün deyil.');
   const {email='',password=''}=input;
+  const edited=input.editedCredentials??[];
+  if(!Array.isArray(edited)||edited.some(key=>!['email','password'].includes(key)||typeof input[key]!=='string'||!input[key].trim()))
+   throw fail(400,'Dəyişdirilən e-poçt və şifrə boş ola bilməz.');
   if(typeof email!=='string'||email.length>254||(email&&!/^\S+@\S+\.\S+$/.test(email))||typeof password!=='string'||password.length>512||/[\r\n\0]/.test(password))throw fail(400,'E-poçt və ya şifrə düzgün deyil.');
   const {roomName='',roomCode=''}=input;
   if(typeof roomName!=='string'||typeof roomCode!=='string'||roomName.length>400||/[\x00-\x1f\x7f]/.test(roomName)||
@@ -288,7 +297,14 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
    if(input.message!==message)throw fail(409,'Hazır mesaj dəyişib. Təhvil pəncərəsini yenidən açın.');
   }
   stage('validation');
-  const record=await recordDelivery(db,security,actor,id,requestId,line,quantity,message,{email,password,roomName,roomCode,codes,instructions:input.instructions});
+  let credentialAudit;
+  if(edited.length||manualOverride&&productMessage&&(email||password)){
+   const updated=lines.length===1?await updatedSellerAccount(db,id,security):null;
+   const original=sellerAccountFields(o,lines[line],line,sellerCatalog??{products:[]},security,updated);
+   const changes=Object.fromEntries(['email','password'].filter(key=>input[key]&&original[key]&&input[key]!==original[key]).map(key=>[key,{previous:original[key]}]));
+   if(Object.keys(changes).length)credentialAudit={actor,fields:changes};
+  }
+  const record=await recordDelivery(db,security,actor,id,requestId,line,quantity,message,{email,password,roomName,roomCode,codes,instructions:input.instructions,credentialAudit});
   if(adoptNetflixRoom){
    const item=o.checkout_snapshot?.items?.[line];
    if(!transaction||!confirmedNetflixRestock||!o.payment_confirmed||item?.productId!=='netflix'||item.renewalKind!=='existing'||item.renewalRoomId!==adoptNetflixRoom||

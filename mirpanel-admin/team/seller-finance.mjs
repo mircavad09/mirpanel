@@ -4,7 +4,7 @@ import {saveReadyStock} from '../community/ready-stock.mjs';
 import {adminUnifiedDelivery,customerStatus,deliveryLines} from '../community/order-delivery.mjs';
 import {orderAllowed} from './team-access.mjs';
 import {readSellerOrders} from './seller-orders.mjs';
-import {closedSellerOrder,sellerDeliveryMessage,sellerOrderSnapshot} from './seller-order-account.mjs';
+import {closedSellerOrder,sellerDeliveryMessage,sellerOrderSnapshot,sellerAccountFields,updatedSellerAccount} from './seller-order-account.mjs';
 
 const S='mirpanel_community.', bad=(status,message)=>Object.assign(Error(message),{status});
 const id=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(x);
@@ -148,8 +148,12 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
    if(!line||!id(input?.requestId)||input.quantity!==1||snap?.renewalKind==='existing')throw denied();
    const stock=snap?.netflixPurchase===true&&line.productId==='netflix';
    if(records.filter(r=>r.line_index===input.line).reduce((n,r)=>n+Number(r.quantity),0)>=line.quantity)throw denied();
+   const editedCredentials=['email','password'].filter(key=>Object.hasOwn(input,key));
+   if(stock&&editedCredentials.length)throw bad(400,'Hazır stok hesabının giriş məlumatları dəyişdirilə bilməz.');
+   const accountFields=stock?{}:sellerAccountFields(order,line,input.line,catalog,security,await updatedSellerAccount(c,orderId,security,info||false));
+   const credentials=Object.fromEntries(['email','password'].flatMap(key=>editedCredentials.includes(key)?[[key,input[key]]]:accountFields[key]?[[key,accountFields[key]]]:[]));
    const mapped={requestId:input.requestId,line:input.line,quantity:1,mode:stock?'netflix-stock':'credentials',
-    ...(stock?{}:{message:await sellerDeliveryMessage(c,security,line.productId)})};
+    ...(stock?{}:{message:await sellerDeliveryMessage(c,security,line.productId),...credentials,editedCredentials})};
    return adminUnifiedDelivery(pool,security,'team-seller:'+account,orderId,mapped,{productMessage:true,roomStockSecret:secret,transaction:c,sellerCatalog:catalog});
   },true);
   void Promise.resolve().then(onDelivered).catch(()=>{});return result;

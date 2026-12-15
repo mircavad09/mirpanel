@@ -165,7 +165,7 @@
     if (view === "orderGuide") renderOrderGuide();
     if (view === "history") { void loadHistory(); void verifyPublication(); }
     if (view === "dashboard") { renderDashboard(); void loadDashboard(); startDashboardTimers(); } else stopDashboardTimers();
-    if(sellerTeam&&['sellerFinance','paymentOrders'].includes(view))void import('/team-seller-finance.js?v=seller-balance-1').then(m=>{
+    if(sellerTeam&&['sellerFinance','paymentOrders'].includes(view))void import('/team-seller-finance.js?v=delivery-draft-1').then(m=>{
       if(view==='sellerFinance')m.mountSellerFinance(el('sellerFinanceView'));
       else m.mountSellerOrderTabs(el('paymentOrdersView')?.querySelector('.cmsPanel'));
     }).catch(()=>{if(view==='sellerFinance')el('sellerFinanceView').textContent='Hesabat yüklənmədi.';});
