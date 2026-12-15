@@ -101,7 +101,9 @@ export async function acceptEpointResult(pool,result,options={}){
  // get-status, which can lag or be unavailable.
  const terminalCode=['180','canceled','cancelled','TIMEOUT'].includes(result.verifiedTerminalCode)?result.verifiedTerminalCode:
   result.status==='failed'?(result.diagnostics?.providerCode||'failed'):null;
- if(boundPurchase&&['failed','error'].includes(result.status)&&terminalCode){
+ const boundTerminal=boundPurchase||(!row.recovery_hold&&row.purpose==='purchase'&&row.candidate_transaction===result.transaction&&
+  (result.cents==null||result.cents===Number(row.cents))&&(result.operationCode==null||result.operationCode==='100'));
+ if(boundTerminal&&['failed','error'].includes(result.status)&&terminalCode){
   // The signed order, amount and operation identify the purchase, including
   // when this callback binds the provider transaction before the opening reply.
   const changed=await pool.query(`update ${requests} set result_status=$2,result_code=$3,

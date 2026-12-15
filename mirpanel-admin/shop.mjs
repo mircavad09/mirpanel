@@ -487,7 +487,16 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
  if(roomStock)await reserveNetflixRoom(c,rid,{allowWaiting:netflixSales});
  }catch(e){if(String(e.message).includes('INVENTORY_EMPTY')||roomStock&&e.status===409)throw stockConflict(x.title);throw e;}
  await c.query('insert into mirpanel_community.shop_lines(checkout_id,position,reservation_id,checkout_key,product_id,plan_id,title,plan_name,image,unit_cents,snapshot) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',[id,position++,rid,ck,x.productId,String(x.planIndex),x.title,x.planName,x.image,x.unitCents,netflixRooms&&x.productId==='netflix'?{...x,tracked:netflixSales&&!x.renewal&&!x.netflixPurchase&&x.tracked,...(roomStock?{roomStock:true}:{})}:x]);}
- return b.mode!=='card'?{...await finish(c,g,null),orderCreated:true}:group(c,g);});
+ return b.mode!=='card'?{...await finish(c,g,null),orderCreated:true}:group(c,g);}).catch(async error=>{
+  if(b.mode==='wallet'&&error.status===409&&error.message==='Balans kifayət etmir.'){
+   error.code='CHECKOUT_BALANCE_INSUFFICIENT';
+   if(Number.isSafeInteger(b.expectedTotalCents)){
+    const balance=await displayBalance(pool,user).catch(()=>null);
+    if(Number.isSafeInteger(balance))error.shortfallCents=Math.max(0,b.expectedTotalCents-balance);
+   }
+  }
+  throw error;
+ });
  if(b.mode==='wallet'&&result.orderCreated&&result.orderId)void sellerOrderCommitted(pool,{orderId:result.orderId});
  return result;
  },

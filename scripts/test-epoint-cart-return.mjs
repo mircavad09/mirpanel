@@ -46,6 +46,9 @@ try{
  const first=await shop.startProductPayment(req,owner,request());
  assert.equal(opened.length,1);assert.equal(opened[0],'mp_ep_'+first.id);
  assert.equal((await readEpointPayment(pool,'a',first.id)).status,'pending');
+ // On browser return, even a missing status response must retain the existing
+ // recover-and-credit behavior for an already issued link.
+ provider.set('mp_ep_'+first.id,{status:'server_error'});
  const back=await shop.paymentSelection(req,owner,first.id,{force:true});
  assert.equal(back.status,'failed','returned attempt is closed as failed');
  assert.equal((await readEpointPayment(pool,'a',first.id)).status,'failed');
@@ -68,6 +71,7 @@ try{
  for(let i=0;i<3;i++)await acceptEpointResult(pool,callback(first.id,'success'),{env,send:epointTransport});
  assert.equal(await balance(),500,'late success credited exactly once');
  assert.equal((await pool.query("select count(*)::int n from wallet_ledger where user_id='a' and request_id=$1",[lateCreditKey(first.id)])).rows[0].n,1);
+ assert.equal((await pool.query("select count(*)::int n from public.payment_orders where id=(select order_id from epoint_purchases where id=$1) and payment_confirmed",[first.id])).rows[0].n,0);
  assert.equal(await deliveries(first.id),0,'closed attempt is not delivered');
  assert.ok(logs.some(l=>l.startsWith('LATE_SUCCESS_CREDITED')));
  assert.equal((await readEpointPayment(pool,'a',first.id)).status,'failed');

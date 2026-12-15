@@ -15,6 +15,11 @@ export function normalizeEpointOutcome(outcome){
  const status=typeof outcome.status==='string'?outcome.status.trim().toLowerCase():'';
  if(status==='canceled'||status==='cancelled')return {...outcome,status:'error',code:'canceled'};
  if(status==='expired')return {...outcome,status:'error',code:'TIMEOUT'};
+ if(status==='failed'||status==='error'){
+  const reason=String(outcome.message??'').trim().toLowerCase();
+  if(reason==='linkin müddəti bitib')return {...outcome,status:'error',code:'TIMEOUT'};
+  if(reason==='canceled'||reason==='cancelled')return {...outcome,status:'error',code:'canceled'};
+ }
  return {...outcome,status};
 }
 function ensure(pool){

@@ -19,6 +19,7 @@ async function expectBankPoll(condition){
   assert(condition(),'an automatic bank observation should complete');
 }
 let state='pending',starts=0,debits=0,checks=0,observations=0,automaticChecks=0,method='card',previousMethod='card',opening='ready',delayQuote=false,stallSession=false,stallSelection=false,externalBack=false,bridgeHits=0,delayOpen=false;
+let focusedError=null,googleConfigured=true;
 const qr='https://epoint.az/wallet/pay-with-wallet/bir_bank?payload=synthetic';
 const out=process.env.MIRPANEL_VISUAL_DIR||'outputs/wallet-return-recovery';fs.mkdirSync(out,{recursive:true});
 const restarted='90000000-0000-4000-8000-000000000003';
@@ -41,7 +42,7 @@ const server=http.createServer(async(req,res)=>{
  if(p==='/api/payments/shop/quote'){if(delayQuote)await new Promise(r=>setTimeout(r,3000));return json(quote);}
  if(p==='/api/payments/epoint/status'){
   if(url.searchParams.has('ref'))return json({purpose:'purchase',status:['failed','cancelled'].includes(state)?'failed':'pending'});
-  return json({purchaseMethods:{card:true,birbank:true,'apple-pay':true,'google-pay':true,m10:true},methods:{'apple-pay':true,'google-pay':true,m10:true},limits:{minCents:100,maxCents:50000}});
+  return json({purchaseMethods:{card:true,birbank:true,'apple-pay':true,'google-pay':googleConfigured,m10:true},methods:{'apple-pay':true,'google-pay':googleConfigured,m10:true},limits:{minCents:100,maxCents:50000}});
  }
  if(p==='/api/payments/epoint/checkout')return json({method:'card',purpose:'purchase',cents:549,status:'pending',redirect:'https://epoint.az/test-isolated-bank'});
  if(p==='/api/payments/shop/epoint'&&body){assert.equal(body.expectedTotalCents,quote.totalCents);starts++;assert.equal(body.epointMethod,method);
@@ -68,8 +69,12 @@ const server=http.createServer(async(req,res)=>{
  }
  if(p==='/api/payments/shop/checkout'){
   if(!body)return json(order(url.searchParams.get('id'),'epoint'));
+  if(focusedError)return json({code:focusedError,paymentRef:ref,shortfallCents:125},focusedError==='CHECKOUT_EMAIL_UNVERIFIED'?403:409);
   assert.equal(body.mode,'wallet');assert.equal(body.previousPayment||null,['failed','cancelled'].includes(state)?ref:null);assert.equal(body.expectedTotalCents,quote.totalCents);assert.equal(body.consentAccepted,true);
   debits++;return json(order(wallet));
+ }
+ if(p==='/api/payments/shop/payment-abandon'){
+  assert.equal(body.id,ref);state='cancelled';return json({closed:true,status:'failed'});
  }
  if(p==='/odenis/epoint/odeme'){
   bridgeHits++;
@@ -105,6 +110,60 @@ const server=http.createServer(async(req,res)=>{
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const origin='http://127.0.0.1:'+server.address().port;
 try {
+ if(process.argv.includes('--terminal-wallet')){
+  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});
+  const userAgents={
+   ios:'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1',
+   ipad:'Mozilla/5.0 (iPad) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1',
+   mac:'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15',
+   android:'Mozilla/5.0 (Linux; Android 14) Chrome/141.0 Mobile Safari/537.36',
+   chrome:'Mozilla/5.0 (Macintosh) Chrome/141.0 Safari/537.36'
+  };
+  const create=async(device)=>{
+   const page=await browser.newPage({userAgent:userAgents[device],viewport:{width:390,height:844}});
+   page.setDefaultTimeout(4500);
+   await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
+   await page.addInitScript(()=>{
+    Object.defineProperty(window,'ApplePaySession',{value:{canMakePayments:()=>true}});
+    Object.defineProperty(window,'PaymentRequest',{value:class{async canMakePayment(){return true;}}});
+   });
+   return page;
+  };
+  try{
+   for(const [code,copy] of [
+    ['CHECKOUT_EMAIL_UNVERIFIED','Sifariş vermək üçün e-poçtunuzu təsdiqləyin.'],
+    ['CHECKOUT_BALANCE_INSUFFICIENT','Balansınız kifayət etmir. Çatışmayan:'],
+    ['PAYMENT_PREVIOUS_PENDING','Əvvəlki kart ödənişiniz hələ açıqdır.']
+   ]){
+    state='pending';focusedError=code;
+    const page=await create('ios');
+    await page.goto(origin+'/odenis');
+    await page.locator('input[value="wallet"]').check();
+    await page.locator('.checkout-consent input').check();
+    await page.locator('.checkout-final-submit').click();
+    await page.getByText(copy,{exact:false}).first().waitFor();
+    if(code==='CHECKOUT_EMAIL_UNVERIFIED')await page.getByRole('button',{name:'Təsdiq linkini yenidən göndər'}).waitFor();
+    if(code==='CHECKOUT_BALANCE_INSUFFICIENT')await page.getByRole('link',{name:'Balansı artır'}).first().waitFor();
+    if(code==='PAYMENT_PREVIOUS_PENDING'){
+     await page.getByRole('button',{name:'Əvvəlki ödənişi ləğv et'}).click();
+     await page.getByText('Ödəniş ləğv edildi. Kartdan pul tutulmayıb.',{exact:false}).waitFor();
+     await page.getByRole('button',{name:'Yenidən cəhd et',exact:true}).waitFor();
+    }
+    await page.close();
+   }
+   console.log('PASS B5: checkout errors show separate copy and actions; provider closure shows retry');
+   for(const [device,enabled] of [['ios',true],['ipad',true],['mac',true],['android',true],['android',false],['chrome',true]]){
+    googleConfigured=enabled;
+    const page=await create(device);
+    await page.goto(origin+'/odenis');
+    await page.getByRole('button',{name:'Daha çox göstər'}).click();
+    assert.equal(await page.locator('input[value="apple-pay"]').count(),Number(['ios','ipad','mac'].includes(device)));
+    assert.equal(await page.locator('input[value="google-pay"]').count(),Number(device==='android'&&enabled));
+    await page.close();
+   }
+   console.log('PASS B6: Apple Pay DOM only in capable Safari; Google Pay DOM only with Android Chrome and configuration');
+  }finally{await browser.close();}
+ }else{
   for(const [engine,width,device,deviceMethods] of [[chromium,1440,'desktop',['birbank','card']],[webkit,390,'iphone',['birbank','apple-pay']],[chromium,412,'android',['birbank','google-pay','m10']]]){
   state='pending';method='card';opening='ready';const browser=await engine.launch(engine===chromium?{executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'}:{});
   try{
@@ -324,4 +383,5 @@ try {
   }finally{await browser.close();}
  }
  assert.equal(debits,15);assert.equal(starts,29);
+ }
 }finally{for(const listener of [server,bank]){listener.closeAllConnections();await new Promise(r=>listener.close(r));}}

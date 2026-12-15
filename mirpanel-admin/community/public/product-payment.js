@@ -1,5 +1,5 @@
 import {paymentTileIcon} from './payment-tile-icon.js?v=bank-first-20261204';
-import {walletDeviceSupports} from './epoint-wallet.js?v=payment-access-1';
+import {walletDeviceSupports} from './wallet-device.js?v=terminal-wallet-1';
 const methods={
  card:{title:'Bank kartı',detail:'Visa / Mastercard',logo:'bank-card.svg'},
  'apple-pay':{title:'Apple Pay',detail:'Tez ödəniş',logo:'apple-pay-mark.svg'},
@@ -15,8 +15,8 @@ export async function readProductPaymentMethods(signal){
  if(!response.ok)throw Error('Ödəniş üsulları alınmadı.');
  config=await response.json();
  }finally{clearTimeout(deadline);signal?.removeEventListener('abort',abort);}
- const available=new Set((await Promise.all(Object.keys(methods).map(async method=>config.purchaseMethods?.[method]===true&&(method==='card'||await walletDeviceSupports(method))?method:null))).filter(Boolean));
- try{sessionStorage.setItem('mirpanel.cart.methods.v2',JSON.stringify({at:Date.now(),values:[...available]}));}catch{}
+ const available=new Set((await Promise.all(Object.keys(methods).map(async method=>config.purchaseMethods?.[method]===true&&(method==='card'||await walletDeviceSupports(method,globalThis,{checkoutSafari:true}))?method:null))).filter(Boolean));
+ try{sessionStorage.setItem('mirpanel.cart.methods.v3',JSON.stringify({at:Date.now(),values:[...available]}));}catch{}
  return available;
 }
 export async function productPaymentChoices({host,el,select,signal,initial,autoSelect=true,getSelected=()=>null,expansion={open:false},onRender=()=>{},availability=()=>readProductPaymentMethods(signal)}){
@@ -33,10 +33,13 @@ export async function productPaymentChoices({host,el,select,signal,initial,autoS
  // device supports it), then m10 and IBAN as "Tezliklə". Kartdan karta is a top-up method only.
  const PRIMARY=['card','apple-pay','birbank'];
  const arrange=()=>{const wallet=primary.querySelector('input[value="wallet"]')?.closest('label');const order=[wallet,...PRIMARY.map(m=>primary.querySelector('input[value="'+m+'"]')?.closest('label'))].filter(Boolean);for(const n of order)primary.append(n);};
- let tiles=PRIMARY.map(method=>tile(method,methods[method],true)),extra=[];primary.append(...tiles);arrange();
+ let tiles=PRIMARY.filter(method=>method!=='apple-pay').map(method=>tile(method,methods[method],true)),extra=[];
+ primary.append(...tiles);arrange();
  function render(available){
  for(const n of extra)n.remove();
- for(const [i,method] of PRIMARY.entries()){const next=tile(method,{...methods[method],...(!available.has(method)?{detail:'Hazırda mövcud deyil'}:{})},!available.has(method));tiles[i].replaceWith(next);tiles[i]=next;}
+ for(const old of tiles)old.remove();
+ tiles=PRIMARY.filter(method=>method!=='apple-pay'||available.has(method)).map(method=>tile(method,{...methods[method],...(!available.has(method)?{detail:'Hazırda mövcud deyil'}:{})},!available.has(method)));
+ primary.append(...tiles);
  arrange();extra=[];
  const other=el('div',null,'checkout-other-methods'),summary=el('button','Daha çox göstər','checkout-other-toggle'),grid=el('div',null,'checkout-secondary-methods');
  summary.type='button';grid.id='checkout-extra-'+crypto.randomUUID();grid.tabIndex=-1;
@@ -57,8 +60,6 @@ export async function productPaymentChoices({host,el,select,signal,initial,autoS
  if(autoSelect&&getSelected()==null&&available.has('card'))select('card');
  const selectedMethod=getSelected(),selected=host.querySelector('input[value="'+selectedMethod+'"]');if(selected&&!selected.disabled){selected.checked=true;if(grid.contains(selected)){expansion.open=true;grid.hidden=false;summary.setAttribute('aria-expanded','true');}}else if(selectedMethod!=null&&selectedMethod!=='wallet'){select(null);const hint=el('small','Seçilmiş ödəniş üsulu bu brauzerdə açılmır. Başqa uyğun üsul seçin.','shop-muted checkout-method-hint');host.append(hint);extra.push(hint);}
  queueMicrotask(()=>{if(!signal.aborted)onRender();});
- const ua=navigator.userAgent||'';
- if(/Android/i.test(ua)&&!available.has('google-pay')){const hint=el('small','Google Pay açılmırsa, bank kartını seçin.','shop-muted checkout-method-hint');host.append(hint);extra.push(hint);}
  }
  // Run after the parent has initialized its submit/consent controls, without
  // waiting for any network response or device probe on a bank return.

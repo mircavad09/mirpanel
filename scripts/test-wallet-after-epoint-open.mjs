@@ -63,10 +63,29 @@ try{
  {const p0=await paidCount();states.set(t1.ref,'success');await callback(t1.ref).catch(()=>{});
   assert.equal((await pool.query('select paid_at from epoint_purchases where id=$1',[t1.ref])).rows[0].paid_at,null,'closed attempt is not delivered');
   assert.equal(await paidCount(),p0,'no second confirmed order');console.log('PASS T4 late callback → no second order');}
+ // Regression: a bound signed timeout without success-only fields must not require get-status.
+ {const {ref,buy}=await open('signed-timeout');const p0=await paidCount(),d0=await debitCount(),b0=await balance(),l0=lookups;
+  const data=Buffer.from(JSON.stringify({order_id:'mp_ep_'+ref,status:'failed',message:'Linkin müddəti bitib',transaction:'tx_'+ref})).toString('base64');
+  const signature=createHash('sha1').update(env.EPOINT_PRIVATE_KEY).update(data).update(env.EPOINT_PRIVATE_KEY).digest('base64');
+  states.set(ref,'unavailable');
+  await acceptEpointResult(pool,verifyEpointResult(Buffer.from(JSON.stringify({data,signature})),'application/json',env.EPOINT_PRIVATE_KEY),{env,send});
+  const saved=(await pool.query('select result_status,result_code from epoint_checkout_requests where id=$1',[ref])).rows[0];
+  assert.deepEqual(saved,{result_status:'error',result_code:'TIMEOUT'});
+  const result=await shop.checkout(req,owner,{...buy,previousPayment:ref,mode:'wallet',requestId:id()});
+  assert.ok(result.orderId);assert.equal(await debitCount(),d0+1);assert.equal(await paidCount(),p0+1);
+  assert.equal(await balance(),b0-549);assert.equal(lookups,l0);
+  console.log('PASS B1: bound signed timeout immediately opens wallet, with no second bank lookup');}
  // T5 — two parallel wallet payments for the same cart → only one debit.
  {f.catalog.products.push({id:'t5',title:'t5',active:true,plans:[{label:'Test',price:5.49}]});const item={productId:'t5',planIndex:0,quantity:1},q=await shop.quote(req,[item],owner);
   const buy={items:[{...item,termsVersion:q.items[0].termsVersion}],consentAccepted:true,expectedTotalCents:549,mode:'wallet'};const d0=await debitCount(),b0=await balance();
   const r=await Promise.allSettled([shop.checkout(req,owner,{...buy,requestId:id()}),shop.checkout(req,owner,{...buy,requestId:id()})]);
   assert.ok(r.some(x=>x.status==='fulfilled'));assert.equal(await debitCount(),d0+1);assert.equal(await balance(),b0-549);console.log('PASS T5 parallel → one debit');}
+ {f.catalog.products.push({id:'b4-parallel',title:'Synthetic product',active:true,plans:[{label:'Test',price:5.49}]});
+  const item={productId:'b4-parallel',planIndex:0,quantity:1},quote=await shop.quote(req,[item],owner);
+  const buy={items:[{...item,termsVersion:quote.items[0].termsVersion}],mode:'wallet',consentAccepted:true,expectedTotalCents:549};
+  const d0=await debitCount(),p0=await paidCount();
+  const results=await Promise.all(Array.from({length:20},()=>shop.checkout(req,owner,{...buy,requestId:id()})));
+  assert.equal(new Set(results.map(x=>x.id)).size,1);assert.equal(await debitCount(),d0+1);assert.equal(await paidCount(),p0+1);
+  console.log('PASS B4: twenty parallel wallet requests, one debit and one paid order');}
  console.log('test-wallet-after-epoint-open PASS');
 }finally{await f.close();}
