@@ -679,13 +679,32 @@ export function mountReadyStock(host,api){
   auto.checked=!!item?.autoWallet;
   messageList.replaceChildren();
   for(const value of draft?.accounts||[{}])addAccount(value);
-  for(const b of list.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.product===p?.id));
+  updateProductCounts();
   controls();
  }
  function renderCounts(item){
   q('[data-sales]').textContent=!item?'—':item.sales===null?ui('Limitsiz'):item.sales;
-  q('[data-ready]').textContent=item?stockRows.filter(row=>row.bucket==='ready').length:'—';
-  q('[data-sold]').textContent=item?stockRows.filter(row=>row.bucket==='sold').length:'—';
+  q('[data-ready]').textContent=item?item.ready:'—';
+  q('[data-sold]').textContent=item?stockRows.filter(row=>row.bucket==='sold'&&
+   (row.kind==='room'?row.plan===item.title:row.data.planIndex===item.index&&row.data.planSignature===item.signature)).length:'—';
+ }
+ function updateProductCounts(){
+  const {p,item}=selected();
+  for(const button of list.querySelectorAll('[data-product]')){
+   const product=products.find(entry=>entry.id===button.dataset.product);
+   if(!product)continue;
+   const active=p?.id===product.id;
+   const duration=title=>String(title).replace(/^(\d+) aylıq$/u,'$1 ay');
+   button.setAttribute('aria-pressed',String(active));
+   button.querySelector('[data-product-ready]').textContent=active&&item?
+    duration(item.title)+' · '+item.ready+' '+ui(product.id==='netflix'?'hazır yer':'hazır hesab'):
+    ui('Cəmi')+' '+product.readyTotal+' '+ui('hazır');
+   const total=button.querySelector('[data-product-total]');
+   total.hidden=!active||!item;
+   const plans=product.id==='netflix'?[]:product.plans.map(plan=>duration(plan.title)+' '+plan.ready);
+   total.textContent=ui('Cəmi')+': '+product.readyTotal+(plans.length?' ('+plans.join(' · ')+')':'');
+   if(product.unmatchedReady)total.textContent+=' · '+product.unmatchedReady+' '+ui('köhnə paketdə — yoxlama tələb olunur');
+  }
  }
  function renderProducts(){
   list.replaceChildren();
@@ -700,8 +719,8 @@ export function mountReadyStock(host,api){
    }catch{}
    const title=document.createElement('strong'),numbers=document.createElement('span');
    title.textContent=x.title;numbers.dataset.productReady='';if(window.MirpanelTeam){title.dataset.i18nDisplay='';numbers.dataset.i18nDisplay='';if(x.titleEn)title.dataset.i18nEn=x.titleEn;}
-   numbers.textContent=x.readyTotal+(x.id==='netflix'?' hazır yer':' hazır hesab')+(x.unmatchedReady?' · '+x.unmatchedReady+' köhnə paketdə — yoxlama tələb olunur':'');
-   b.append(image,title,numbers);b.onclick=()=>{if(product.value!==x.id){rememberDraft();product.value=x.id;fillPlans(lastPlan.get(x.id));renderPlan();}};list.append(b);
+   const total=document.createElement('small');total.dataset.productTotal='';
+   b.append(image,title,numbers,total);b.onclick=()=>{if(product.value!==x.id){rememberDraft();product.value=x.id;fillPlans(lastPlan.get(x.id));renderPlan();}};list.append(b);
   }
  }
  async function refresh(){
@@ -824,9 +843,9 @@ export function mountReadyStock(host,api){
      if(plan){item.ready=plan.ready;item.sales=plan.sales;item.waiting=plan.waiting;item.allowWaiting=plan.allowWaiting;item.autoWallet=plan.autoWallet;}
     }
     if(selected().p?.id===stock.id){auto.checked=!!selected().item?.autoWallet;}
-    const counter=[...list.querySelectorAll('[data-product]')].find(n=>n.dataset.product===stock.id)?.querySelector('[data-product-ready]');
-    if(counter)counter.textContent=stock.readyTotal+(stock.id==='netflix'?' hazır yer':' hazır hesab')+(stock.unmatchedReady?' · '+stock.unmatchedReady+' köhnə paketdə — yoxlama tələb olunur':'');
+    current.unmatchedReady=stock.unmatchedReady;
    }
+   updateProductCounts();
    showRooms(next.netflixRooms,next.netflixSheetManual??[],false,next.netflixSheetQueue);
    savedAccounts=next.accounts||[];renderSavedAccounts();showReadError(false);
   }catch{showReadError(true);}

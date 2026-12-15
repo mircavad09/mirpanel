@@ -70,7 +70,7 @@
   if(settingsClose)return;
   try{
    if(team){
-    const module=await import('/team-settings-page.js?v=chat-translation-1');
+    const module=await import('/team-settings-page.js?v=stock-summary-1');
     if(turn!==settingsTurn||location.hash!==settingsHash)return;
     settingsClose=module.openTeamSettings({api,profile:openProfile,tab,toast,token:window.MirpanelTeamVerificationToken,onClose:goBackFromSettings});
    }else{
@@ -99,7 +99,7 @@
    el('div',{class:'teamAvatarRow'},photo,el('label',{},i18n?.t('settings.avatar')||'Profil şəkli',file)),el('small',{},i18n?.t('settings.avatarHint')||''),error,el('div',{class:'teamDialogActions'},close,save));
   const d=host?null:dialog(i18n?.t('settings.title')||'Profil tənzimləmələri',form);
   if(d&&onClose){
-   void import('/team-settings-page.js?v=chat-translation-1').then(module=>{
+   void import('/team-settings-page.js?v=stock-summary-1').then(module=>{
     if(d.isConnected)form.prepend(module.chatLanguageField(api,e=>toast(e.message,'error')));
    }).catch(()=>{});
    const sound=el('input',{type:'checkbox',role:'switch'});try{sound.checked=localStorage.getItem('mirpanel.support.panel-sound')==='on';}catch{}

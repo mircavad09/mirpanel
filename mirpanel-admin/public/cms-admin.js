@@ -165,12 +165,12 @@
     if (view === "orderGuide") renderOrderGuide();
     if (view === "history") { void loadHistory(); void verifyPublication(); }
     if (view === "dashboard") { renderDashboard(); void loadDashboard(); startDashboardTimers(); } else stopDashboardTimers();
-    if(sellerTeam&&['sellerFinance','paymentOrders'].includes(view))void import('/team-seller-finance.js?v=seller-balance-1').then(m=>{
-      if(view==='sellerFinance')m.mountSellerFinance(el('sellerFinanceView'));
+    if(sellerTeam&&['sellerFinance','paymentOrders'].includes(view))void import('/team-seller-finance.js?v=stock-summary-1').then(m=>{
+      if(view==='sellerFinance')m.mountSellerFinance(el('sellerFinanceView'),{withOrders:true});
       else m.mountSellerOrderTabs(el('paymentOrdersView')?.querySelector('.cmsPanel'));
     }).catch(()=>{if(view==='sellerFinance')el('sellerFinanceView').textContent='Hesabat yüklənmədi.';});
     if (view === "netflixAccounts") { if(!teamViews)loadNetflixAccounts(); import('/netflix-registry-admin.js?v=renew-five-1').then(m=>m.mountNetflixRegistry(el('netflixRegistryHost'),api)).catch(e=>{console.error('NETFLIX_REGISTRY_LOAD',e);const host=el('netflixRegistryHost');if(host)host.textContent='Hesab reyestri yüklənmədi. Yenidən cəhd edin.';}); }
-    if (view === "readyStock") import('/ready-stock-admin.js?v=compact-stock-1').then(m=>m.mountReadyStock(el('readyStockHost'),api)).catch(e=>{console.error('READY_STOCK_ADMIN_LOAD',e);el('readyStockHost').textContent='Stok yüklənmədi. Yenidən cəhd edin.';});
+    if (view === "readyStock") import('/ready-stock-admin.js?v=stock-summary-1').then(m=>m.mountReadyStock(el('readyStockHost'),api)).catch(e=>{console.error('READY_STOCK_ADMIN_LOAD',e);el('readyStockHost').textContent='Stok yüklənmədi. Yenidən cəhd edin.';});
   }
   async function loadNetflixAccounts() {
     const list = el("netflixAccountsList"); if (!list) return;

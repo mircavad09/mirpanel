@@ -1974,7 +1974,7 @@ const server = http.createServer(async (request, response) => {
   }
 });
 
-const teamSettings=createTeamSettings({getPool:()=>ownerCommunity.integrationPool(),send:createOrderMailTransport(process.env,null),origin:config.adminBaseUrl});
+const teamSettings=createTeamSettings({getPool:()=>ownerCommunity.integrationPool(),enqueueTest:(id,ref)=>ownerCommunity.queueSellerTest(id,ref),send:createOrderMailTransport(process.env,null),origin:config.adminBaseUrl});
 const teamNotify=createTeamNotifyWorker({settings:teamSettings,finance:teamSellerFinance,
  dedicatedSellerNotices:process.env.ORDER_MAIL_PROVIDER==='resend',
  readRegistry:()=>registryAccountsForNotifications(),

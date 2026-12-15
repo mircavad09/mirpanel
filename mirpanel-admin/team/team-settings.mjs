@@ -38,7 +38,7 @@ export function teamNotice(kind,event,english,origin){
  }[kind]();
  return {subject:'MirPanel · '+label,textBody:[...lines,origin+'/team'].join('\n')};
 }
-export function createTeamSettings({getPool,send,origin,now=Date.now,log=console.warn}){
+export function createTeamSettings({getPool,send,enqueueTest,origin,now=Date.now,log=console.warn}){
  origin=new URL(origin).origin;
  let ready;
  async function tx(fn){
@@ -117,8 +117,12 @@ export function createTeamSettings({getPool,send,origin,now=Date.now,log=console
    await lock(c,id);await quota(c,id,'test',3,3600000);
    const b=(await c.query(`select email from ${P} where account_id=$1 and email_verified_at is not null`,[id])).rows[0];
    if(!b)throw fail(403,'TEAM_SETTINGS_NOT_VERIFIED');
-   const ref=randomUUID();await mark(c,id,'test',ref);return {...b,ref,english:await language(c,id)};
+   const ref=randomUUID();await mark(c,id,'test',ref);return {...b,ref,english:enqueueTest?false:await language(c,id)};
   });
+  if(enqueueTest){
+   if(!(await enqueueTest(id,result.ref))?.ok)throw fail(503,'TEAM_SETTINGS_MAIL_FAILED');
+   return {ok:true,queued:true};
+  }
   if(!await mail(result.email,teamNotice('test',{},result.english,origin),result.ref))throw fail(503,'TEAM_SETTINGS_MAIL_FAILED');
   return {ok:true};
  }
