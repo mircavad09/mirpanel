@@ -1,5 +1,6 @@
 import {capturePaymentFee} from './payment-fees.mjs';
 import {ensureSchema} from './community/schema-setup.mjs';
+import {ensureEpointFeeSchema} from './epoint-schema.mjs';
 import {createHash,timingSafeEqual,randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {postLedger} from './shop.mjs';
@@ -26,15 +27,9 @@ export function normalizeEpointOutcome(outcome){
 export function ensureEpointResults(pool){
  if(!installed.has(pool)){
   const pending=(async()=>{
-   const [result,...fees]=await Promise.all(['epoint-result','topup-finance','payment-fees'].map(name=>readFile(new URL('./community/'+name+'.sql',import.meta.url),'utf8')));
+   const result=await readFile(new URL('./community/epoint-result.sql',import.meta.url),'utf8');
    await ensureSchema(pool,'epoint-results-v1',result,{adopt:"select to_regclass('mirpanel_community.epoint_wallet_intents') is not null as installed"});
-   await ensureSchema(pool,'epoint-result-fees-v1',fees.join('\n'),{adopt:`
-    select (select count(*) from pg_trigger where tgenabled<>'D' and (tgrelid,tgname) in (
-      (to_regclass('mirpanel_community.payment_fee_snapshots'),'payment_fee_immutable'),
-      (to_regclass('mirpanel_community.topup_fee_tariffs'),'topup_fee_tariffs_immutable'),
-      (to_regclass('mirpanel_community.topup_finance_facts'),'topup_finance_facts_immutable'))) = 3
-      and (to_regclass('mirpanel_community.epoint_purchases') is null or exists(
-       select 1 from pg_constraint where conrelid=to_regclass('mirpanel_community.epoint_purchases') and conname='epoint_purchase_fee_method')) as installed`});
+   await ensureEpointFeeSchema(pool);
   })();
   installed.set(pool,pending);pending.catch(()=>installed.delete(pool));
  }

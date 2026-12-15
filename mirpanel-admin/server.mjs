@@ -1,5 +1,5 @@
 import {createPanelServices,ensurePanel} from './panel-services.mjs';
-import {createDeployStartup,installDeployShutdown} from './deploy-startup.mjs';
+import {createDeployStartup,installDeployShutdown,startupUnavailable} from './deploy-startup.mjs';
 import {recordWidgetIssue} from './epoint-widget-diagnostics.mjs';
 import {readOrderFeeFacts} from './payment-fees.mjs';
 import {adminSessionUnavailable} from './admin-session-unavailable.mjs';
@@ -1703,9 +1703,11 @@ const server = http.createServer(async (request, response) => {
       response.setHeader('Cache-Control','no-store');
       return json(response,ready?200:503,{ready});
     }
-    if(deployment.workers&&!startup.ready()&&pathname.startsWith('/api/')){
+    const unavailable=deployment.workers&&startupUnavailable(pathname,startup.ready());
+    if(unavailable){
       response.setHeader('Retry-After','30');
-      return json(response,503,{code:'SCHEMA_NOT_READY',error:'Server hazırlanır. Bir az sonra yenidən cəhd edin.'});
+      response.setHeader('Cache-Control','no-store');
+      return json(response,503,unavailable);
     }
     if(await storefrontView(request,response,pathname))return;
     if(previewMutationBlocked(request))return json(response,403,{error:'Admin önbaxışı real əməliyyat yarada bilməz.',code:'PREVIEW_WRITE_BLOCKED'});

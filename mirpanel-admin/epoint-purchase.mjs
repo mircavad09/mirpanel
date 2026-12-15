@@ -5,6 +5,7 @@ import {providerCancellationInfo} from './order-cancellation-info.mjs';
 import {walletWinner} from './payment-return-family.mjs';
 import {readFile} from 'node:fs/promises';
 import {ensureSchema} from './community/schema-setup.mjs';
+import {ensureEpointFeeSchema,purchaseGuards} from './epoint-schema.mjs';
 import {createPaymentSecurity} from './payment-security.mjs';
 import {allocateReadyStock,readyStockOrderItems} from './community/ready-stock.mjs';
 import {ensureEpointCheckout} from './epoint-checkout.mjs';
@@ -14,21 +15,12 @@ const fail=(status,message)=>Object.assign(Error(message),{status});
 export function ensureEpointPurchases(pool){
  if(!installed.has(pool)){
   const task=(async()=>{await ensureEpointCheckout(pool);
-   const source=await Promise.all(['epoint-purchase','fulfillment-holds','topup-finance','payment-fees'].map(name=>readFile(new URL('./community/'+name+'.sql',import.meta.url),'utf8')));
-   await ensureSchema(pool,'epoint-purchases-v1',source.join('\n'),{adopt:`
+   const source=await Promise.all(['epoint-purchase','fulfillment-holds'].map(name=>readFile(new URL('./community/'+name+'.sql',import.meta.url),'utf8')));
+   await ensureSchema(pool,'epoint-purchases-v1',source.join('\n'),{verify:`select ${purchaseGuards} as installed`,adopt:`
     select to_regclass('mirpanel_community.epoint_purchases') is not null
      and to_regclass('mirpanel_community.fulfillment_holds') is not null
-     and to_regclass('mirpanel_community.payment_fee_snapshots') is not null
-     and to_regclass('mirpanel_community.topup_finance_facts') is not null
-     and to_regclass('mirpanel_community.topup_fee_tariffs') is not null
-     and exists(select 1 from pg_attribute where attrelid=to_regclass('mirpanel_community.epoint_purchases') and attname='next_delivery_at' and not attisdropped)
-     and exists(select 1 from pg_constraint where conrelid=to_regclass('mirpanel_community.epoint_purchases') and conname='epoint_purchase_fee_method')
-     and (select count(*) from pg_trigger where tgenabled<>'D' and (tgrelid,tgname) in (
-      (to_regclass('public.payment_orders'),'guard_epoint_order'),
-      (to_regclass('mirpanel_community.customer_order_deliveries'),'guard_held_delivery'),
-      (to_regclass('mirpanel_community.payment_fee_snapshots'),'payment_fee_immutable'),
-      (to_regclass('mirpanel_community.topup_fee_tariffs'),'topup_fee_tariffs_immutable'),
-      (to_regclass('mirpanel_community.topup_finance_facts'),'topup_finance_facts_immutable'))) = 5 as installed`});
+     and exists(select 1 from pg_attribute where attrelid=to_regclass('mirpanel_community.epoint_purchases') and attname='next_delivery_at' and not attisdropped) as installed`});
+   await ensureEpointFeeSchema(pool);
    await ensureBalanceNumbers(pool);
   })();
   installed.set(pool,task);task.catch(()=>installed.delete(pool));

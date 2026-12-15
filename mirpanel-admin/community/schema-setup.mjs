@@ -7,21 +7,25 @@ export function startupSchema(work,signal){return startup.run({signal},work);}
 // Version each exact schema body; one dedicated connection owns its transaction.
 // Never return an aborted BEGIN to a pool. No immediate retry after a lock error.
 const states=new WeakMap();
-export function ensureSchema(pool,name,source,{seed,indexes=[],adopt,now=Date.now,cooldownMs=30000}={}){
+export function ensureSchema(pool,name,source,{seed,indexes=[],adopt,verify,now=Date.now,cooldownMs=30000}={}){
+ // The name is a stable lookup key, including any legacy suffix. It is
+ // never the version; the version comes only from SQL text.
+ const fingerprint=[source,...indexes.map(([,sql])=>sql)].join('\n');
+ const version=createHash('sha256').update(fingerprint).digest('hex');
  let entries=states.get(pool);if(!entries){entries=new Map();states.set(pool,entries);}
  let versions=entries.get(name);if(!versions){versions=new Map();entries.set(name,versions);}
- const old=versions.get(source);
+ const old=versions.get(version);
  if(old?.promise)return old.promise;if(old?.retryAt>now())return Promise.reject(old.error);
- const entry={};versions.set(source,entry);
+ const entry={};versions.set(version,entry);
  const context=startup.getStore();
  entry.promise=(async()=>{
-  const version=createHash('sha256').update(source).digest('hex');
   const sql=source.replace(/^\s*begin\s*;/i,'').replace(/^\s*set local lock_timeout\s*=\s*'[^']*'\s*;/i,'').replace(/commit\s*;\s*$/i,'');
   const valid=async(db,relation)=>(await db.query('select indisvalid as valid from pg_index where indexrelid=to_regclass($1)',[relation])).rows[0]?.valid;
+  const verified=async db=>!verify||(await db.query(verify)).rows[0]?.installed===true;
   const table=(await pool.query("select to_regclass('mirpanel_community.runtime_schema_versions') is not null as installed")).rows[0].installed;
   if(table){
    const current=await pool.query('select version from mirpanel_community.runtime_schema_versions where name=$1',[name]);
-   if(current.rows[0]?.version===version&&(await Promise.all(indexes.map(([relation])=>valid(pool,relation)))).every(Boolean))return;
+   if(current.rows[0]?.version===version&&await verified(pool)&&(await Promise.all(indexes.map(([relation])=>valid(pool,relation)))).every(Boolean))return;
   }
   async function apply(){
   const c=await pool.connect();let failed;
@@ -32,8 +36,8 @@ export function ensureSchema(pool,name,source,{seed,indexes=[],adopt,now=Date.no
    const installed=await c.query("select to_regclass('mirpanel_community.runtime_schema_versions') is not null as installed");
    if(!installed.rows[0].installed)await c.query('create table if not exists mirpanel_community.runtime_schema_versions(name text primary key,version text not null,applied_at timestamptz not null default clock_timestamp());revoke all on mirpanel_community.runtime_schema_versions from public,anon,authenticated');
    const row=(await c.query('select version from mirpanel_community.runtime_schema_versions where name=$1',[name])).rows[0];
-   if(row?.version!==version){
-    const alreadyInstalled=!row&&adopt&&(await c.query(adopt)).rows[0]?.installed===true;
+   if(row?.version!==version||!await verified(c)){
+    const alreadyInstalled=!row&&adopt&&(await c.query(adopt)).rows[0]?.installed===true&&await verified(c);
     if(!alreadyInstalled){
     // Queueing an exclusive DDL lock behind a reader also blocks later readers.
     // Preflight explicitly altered relations without ever entering that queue.
@@ -44,6 +48,7 @@ export function ensureSchema(pool,name,source,{seed,indexes=[],adopt,now=Date.no
       await c.query('lock table '+name+' in access exclusive mode nowait');
     }
      await c.query(sql);if(seed)await seed(c);
+     if(!await verified(c))throw deferred(name);
     }
     await c.query('insert into mirpanel_community.runtime_schema_versions(name,version) values($1,$2) on conflict(name) do update set version=excluded.version,applied_at=clock_timestamp()',[name,version]);
    }

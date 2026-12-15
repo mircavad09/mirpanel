@@ -1,5 +1,6 @@
 import {requireCheckoutAccount} from './checkout-account.mjs';
 import {ensureSchema} from './community/schema-setup.mjs';
+import {checkoutGuard} from './epoint-schema.mjs';
 import {deliveryLines,deliveryRecords} from './community/order-delivery.mjs';
 import {ensureBalanceNumbers} from './balance-operation-numbers.mjs';
 import {walletWinner} from './payment-return-family.mjs';
@@ -60,7 +61,7 @@ export function ensureEpointCheckout(pool){
      alter table mirpanel_community.epoint_checkout_requests drop constraint if exists epoint_checkout_requests_method_check;
      alter table mirpanel_community.epoint_checkout_requests add constraint epoint_checkout_requests_method_check check(method in ('card','apple-pay','google-pay','m10','birbank'));
      alter table mirpanel_community.epoint_checkout_requests enable row level security;
-     revoke all on mirpanel_community.epoint_checkout_requests from public,anon,authenticated;`,{adopt:`
+     revoke all on mirpanel_community.epoint_checkout_requests from public,anon,authenticated;`,{verify:`select ${checkoutGuard} as installed`,adopt:`
      select to_regclass('mirpanel_community.epoint_excess_payments') is not null
       and (select count(*) from pg_attribute where attrelid=to_regclass('mirpanel_community.epoint_checkout_requests') and not attisdropped and attname=any(array[
        'method','wallet_id','candidate_transaction','provider_trace','provider_issue','recovery_hold','result_status','result_code','result_checked_at','customer_left_at',
@@ -69,8 +70,7 @@ export function ensureEpointCheckout(pool){
       and (select count(*) from pg_index where indisvalid and indexrelid in (
        to_regclass('mirpanel_community.epoint_attempt_family_idx'),
        to_regclass('mirpanel_community.epoint_checkout_one_successor_idx'),
-       to_regclass('mirpanel_community.epoint_checkout_pending_check_idx'))) = 3
-      and exists(select 1 from pg_constraint where conrelid=to_regclass('mirpanel_community.epoint_checkout_requests') and conname='epoint_checkout_requests_method_check' and pg_get_constraintdef(oid) like '%birbank%') as installed`});
+       to_regclass('mirpanel_community.epoint_checkout_pending_check_idx'))) = 3 as installed`});
 }
 export function epointCheckoutEnabled(env){
  return (env.EPOINT_CHECKOUT_ENABLED??env.EPOINT_PRODUCT_CARD_ENABLED)==='true'&&!!env.EPOINT_PUBLIC_KEY?.trim()&&!!env.EPOINT_PRIVATE_KEY?.trim();

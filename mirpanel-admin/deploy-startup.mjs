@@ -1,6 +1,13 @@
 import {setTimeout as wait} from 'node:timers/promises';
 import {startupSchema} from './community/schema-setup.mjs';
 
+export function startupUnavailable(pathname,ready){
+ if(ready||!pathname.startsWith('/api/'))return null;
+ return {code:'SCHEMA_NOT_READY',error:pathname.startsWith('/api/payments/')
+  ?'Ödəniş müvəqqəti əlçatmazdır, bir az sonra yenidən cəhd edin'
+  :'Server hazırlanır. Bir az sonra yenidən cəhd edin.'};
+}
+
 export function createDeployStartup({prepare,workers=[],retryMs=30000,delay=()=>10000+Math.floor(Math.random()*10001),log=console}){
  const abort=new AbortController(),signal=abort.signal;
  let ready=false,starting;
