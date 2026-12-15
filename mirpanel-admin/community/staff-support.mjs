@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import {ensureSchema} from './schema-setup.mjs';
 import {epinbyPlan} from '../../epinby-product.mjs';
 import {paid,deliveryLines,customerStatus} from './order-delivery.mjs';
 import {signature} from '../employee-security.mjs';
@@ -12,7 +13,19 @@ const S='mirpanel_community.',fail=(status,message)=>Object.assign(Error(message
 const uuid=x=>typeof x==='string'&&/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(x);
 const setup=new WeakMap();
 export function ensureStaffSupport(pool){
- if(!setup.has(pool)){const p=fs.readFile(new URL('./staff-support-migration.sql',import.meta.url),'utf8').then(sql=>pool.query(sql));setup.set(pool,p);p.catch(()=>setup.delete(pool));}return setup.get(pool);
+ if(!setup.has(pool)){const p=fs.readFile(new URL('./staff-support-migration.sql',import.meta.url),'utf8').then(sql=>ensureSchema(pool,'staff-support-v1',sql,{adopt:`
+  select (select count(*) from pg_class where oid in (to_regclass('mirpanel_community.staff_replacement_policies'),
+   to_regclass('mirpanel_community.staff_replacements'),to_regclass('mirpanel_community.staff_support_notes')) and relrowsecurity)=3
+   and (select count(*) from pg_attribute where not attisdropped and (attrelid,attname) in (
+    (to_regclass('mirpanel_community.customer_order_deliveries'),'replacement_at'),
+    (to_regclass('mirpanel_community.customer_read_staff'),'support'),
+    (to_regclass('mirpanel_community.customer_read_staff'),'replacement'),
+    (to_regclass('mirpanel_community.customer_read_staff'),'credentials'),
+    (to_regclass('mirpanel_community.staff_replacements'),'notice_read_at'),
+    (to_regclass('mirpanel_community.staff_replacements'),'completed_by')))=6
+   and (select count(*) from pg_index where indisvalid and indexrelid in (
+    to_regclass('mirpanel_community.staff_replacements_customer'),to_regclass('mirpanel_community.staff_support_notes_customer')))=2 as installed`}));
+  setup.set(pool,p);p.catch(()=>setup.delete(pool));}return setup.get(pool);
 }
 export async function requireSupport(c,actor,permission='support'){
  // A row share lock serializes revocation with an in-flight replacement.

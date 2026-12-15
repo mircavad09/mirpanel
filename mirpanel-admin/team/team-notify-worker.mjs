@@ -34,5 +34,5 @@ export function createTeamNotifyWorker({settings,finance,readRegistry,readStock,
   }
  }
  const wake=()=>running??=(run().catch(()=>log('team_notify_failed')).finally(()=>{running=null;}));
- return {wake,start(){if(timer)return;timer=setInterval(wake,60000);timer.unref?.();void wake();}};
+ return {wake,start(){if(timer)return;timer=setInterval(wake,60000);timer.unref?.();void wake();},stop(){clearInterval(timer);timer=null;return running;}};
 }

@@ -1,6 +1,7 @@
 import {termsInfo,acceptsTerms} from '../cart-drafts.mjs';
 import {validateDetails} from './public/checkout-fields.js';
 import fs from 'node:fs';
+import {ensureSchema} from './schema-setup.mjs';
 import crypto from 'node:crypto';
 import {subscriptionReminderEntries,subscriptionPeriod} from './subscriptions.mjs';
 import {planKey,parseMoneyCents} from '../payment-profit.mjs';
@@ -14,9 +15,12 @@ export {renewalProductAllowed} from './renewal-product.mjs';
 const T='mirpanel_community.scheduled_renewals',BALANCE='635fc131-b9a4-4c93-9dc3-9fd25bfd25e0';
 const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
 const fail=(status,message)=>Object.assign(Error(message),{status});
-const installed=new WeakMap();
 export function ensureScheduledRenewals(pool){
- if(!installed.has(pool)){const p=(async()=>{const c=await pool.connect();try{await c.query(fs.readFileSync(new URL('./scheduled-renewals.sql',import.meta.url),'utf8'));}catch(e){await c.query('rollback');throw e;}finally{c.release();}})().catch(e=>{installed.delete(pool);throw e;});installed.set(pool,p);}return installed.get(pool);
+ return ensureSchema(pool,'scheduled-renewals-v1',fs.readFileSync(new URL('./scheduled-renewals.sql',import.meta.url),'utf8'),{adopt:`
+ select to_regclass('mirpanel_community.scheduled_renewal_due') is not null
+ and exists(select 1 from pg_attribute where attrelid=to_regclass('mirpanel_community.scheduled_renewals') and attname='source_order_id' and not attnotnull and not attisdropped)
+ and exists(select 1 from pg_trigger where tgrelid=to_regclass('public.payment_orders') and tgname='scheduled_renewal_cancelled' and tgenabled<>'D')
+ and exists(select 1 from pg_trigger where tgrelid=to_regclass('mirpanel_community.customer_order_deliveries') and tgname='scheduled_renewal_delivered' and tgenabled<>'D') installed`});
 }
 async function transaction(pool,fn){const c=await pool.connect();try{await c.query('begin');await c.query('select pg_advisory_xact_lock(714025001)');const v=await fn(c);await c.query('commit');return v;}catch(e){await c.query('rollback');throw e;}finally{c.release();}}
 export const renewalLabels={authorized:'Balansdan avtomatik yenilənməyə razılıq verilib',paid_waiting:'Ödənilib — yenilənmə tarixi gözlənilir',needs_funds:'Balans kifayət etmir',awaiting_delivery:'Ödənilib — hesab təhvili gözlənilir',delivered:'Yeniləndi',cancelled:'Ləğv edilib',blocked:'Operator yoxlaması tələb olunur'};

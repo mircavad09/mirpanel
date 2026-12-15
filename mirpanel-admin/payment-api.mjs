@@ -156,7 +156,7 @@ export function createPaymentSystem(options) {
   const inventorySnapshot=async()=>{try{const rows=await store.inventorySnapshot();inventoryHealth={state:'ok',checkedAt:new Date().toISOString()};return rows;}catch(e){inventoryHealth={state:'unavailable',checkedAt:new Date().toISOString()};throw e;}};
   const localInventory=createInventoryReader({snapshot:inventorySnapshot,ready:store.inventoryReady?()=>store.inventoryReady():null,enabled:()=>config.inventoryEnabled===true,onReady:()=>{config.inventoryEnabled=true;},cacheMs:options.store?0:2000});
   const supplierStock=options.supplierPool?createEpinbyStock({pool:options.supplierPool,security,catalog:loadCatalog,transport:options.epinbyTransport,cache:options.epinbyAvailabilityCache===false?null:options.epinbyAvailabilityCache||createEpinbyAvailabilityCache(options.supplierPool)}):null;
-  supplierStock?.start();
+  let startupTimers=[];
   const readInventory=async opts=>{const rows=await localInventory(opts);if(!supplierStock)return rows;await supplierStock.hydrate().catch(()=>{});const data=await loadCatalog();
    if(Array.isArray(opts?.items)){const cached=supplierStock.decorate(data,rows),current=opts.items.every(item=>{const p=data.products.find(p=>p.id===item.productId),s=p&&epinbyPlan(p,p.plans?.[item.planIndex]);if(!s||s.type==='TELEGRAM_STARS')return true;const stock=cached.find(p=>p.productId===item.productId)?.plans.find(p=>p.planKey===String(item.planIndex))?.supplierStock;return ['available','out'].includes(stock?.status);});
     const refresh=supplierStock.refresh({items:opts.items});if(current)void refresh.catch(()=>{});else await refresh;
@@ -1121,16 +1121,16 @@ export function createPaymentSystem(options) {
       await store.rateLimit(`admin-login:${security.ipHash(clientIp(request))}`, 15 * 60, 12);
     },
     start() {
-      if(config.deploymentStandby)return;
+      if(config.deploymentStandby||startupTimers.length)return;
+      supplierStock?.start();
       mailer.start();
       const cleanup = () => store.cleanupExpiredReceipts().then(()=>shop?.cleanup()).catch((error) => console.error("Payment receipt cleanup", error.code || 'CLEANUP_FAILED'));
       const stagedCleanup = () => store.cleanupStagedReceipts().catch(error=>console.error('Receipt staging cleanup',error.code || 'STORAGE_ERROR'));
-      setTimeout(cleanup, 15_000).unref?.();
-      setTimeout(stagedCleanup, 30000).unref?.();
-      const timer = setInterval(cleanup, 6 * 60 * 60_000);
-      timer.unref?.();
-      setInterval(stagedCleanup, 60 * 60_000).unref?.();
+      startupTimers=[setTimeout(cleanup,15000),setTimeout(stagedCleanup,30000),
+        setInterval(cleanup,6*60*60000),setInterval(stagedCleanup,60*60000)];
+      for(const timer of startupTimers)timer.unref?.();
     },
+    stop(){for(const timer of startupTimers)clearTimeout(timer);startupTimers=[];supplierStock?.stop();mailer.stop?.();},
     async handle(request, response) {
       const url = new URL(request.url, `http://${request.headers.host || "localhost"}`);
       if(['/api/payments/receipts','/api/payments/orders'].includes(url.pathname)&&request.method==='POST'){

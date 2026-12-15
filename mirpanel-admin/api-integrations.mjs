@@ -262,10 +262,11 @@ export function createApiIntegrations({pool,security,loadCatalog,origins,callbac
     }
     return {checked:result.checked+jobs.length};
   }
-  let running,balanceAt=0;
+  let running,balanceAt=0,timer;
   return {admin,drain,epinbyOrders,recheckOrder,start(){
-    setInterval(()=>{
+    if(timer)return;
+    timer=setInterval(()=>{
       running ??= Promise.all([allowlist.size?drain():null,epinbyOrders.drain(),Date.now()-balanceAt>=60000?(balanceAt=Date.now(),epinby({action:'epinby-test'})):null]).catch(()=>{}).finally(()=>{running=null;});
     },5000).unref();
-  }};
+  },stop(){clearInterval(timer);timer=null;return running;}};
 }
