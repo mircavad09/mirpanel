@@ -26,7 +26,7 @@ MirPanel bu xidmətlərin rəsmi saytı və ya rəsmi tərəfdaşı deyil. / Mir
 - [Spotify Premium (Öz hesabınız)](https://mirpanel.com/mehsul/spotify-premium): 5.49–44.99 AZN
 - [YouTube Premium - Hazır şəxsi hesab](https://mirpanel.com/mehsul/youtube-premium): 4.99 AZN (hazırda stokda yoxdur / currently out of stock)
 - [Netflix Ümumi](https://mirpanel.com/mehsul/netflix-umumi): 3.99 AZN (hazırda stokda yoxdur / currently out of stock)
-- [Surfshark VPN](https://mirpanel.com/mehsul/surfshark-vpn): 4.99 AZN
+- [Surfshark VPN](https://mirpanel.com/mehsul/surfshark-vpn): 2.99 AZN
 
 ### Ofis və proqramlaşdırma
 - [Zoom Pro](https://mirpanel.com/mehsul/zoom-pro): 9.98 AZN
