@@ -1,6 +1,9 @@
 import fs from 'node:fs';import crypto from 'node:crypto';import {smmxRequest} from './smmx-request.mjs';import {paid,adminDelivery} from './community/order-delivery.mjs';
-const S='mirpanel_community.',fail=(status,message)=>Object.assign(Error(message),{status}),installed=new WeakMap();
-export async function ensurePanel(c){if(!installed.has(c)){const p=c.query(fs.readFileSync(new URL('./community/panel-services.sql',import.meta.url),'utf8')).catch(e=>{installed.delete(c);throw e;});installed.set(c,p);}return installed.get(c);}
+import {ensureSchema} from './community/schema-setup.mjs';
+const S='mirpanel_community.',fail=(status,message)=>Object.assign(Error(message),{status});
+export async function ensurePanel(pool){return ensureSchema(pool,'panel-services-v1',fs.readFileSync(new URL('./community/panel-services.sql',import.meta.url),'utf8'),{adopt:`
+ select (select count(*) from pg_class where oid in (
+  to_regclass('mirpanel_community.panel_services'),to_regclass('mirpanel_community.panel_jobs')) and relrowsecurity)=2 as installed`});}
 const engagement=/followers?|likes?|views?|subscribers?|comments?|poll|votes?|watch.?time|listeners?|streams?|members?|reactions?|izləyici|bəyənmə|baxış/i;
 export function panelBlock(s){if(engagement.test(s.provider.name+' '+s.provider.category))return 'Süni auditoriya və ya saxta qarşılıqlı əlaqə xidməti satışa açılmır.';if(!['Default','SEO'].includes(s.provider.type))return 'Bu xidmət növünün əlavə sahə müqaviləsi hələ tətbiq edilməyib.';return null;}
 const decimal=v=>typeof v==='number'||typeof v==='string'?/^\d+(?:\.\d{1,8})?$/.test(String(v))&&Number.isFinite(Number(v)):false;

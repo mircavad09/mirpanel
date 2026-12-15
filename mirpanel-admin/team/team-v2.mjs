@@ -225,9 +225,11 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
   await ensureSchema(pool,'team-panels-v2',schema);
   await ensureSchema(pool,'team-personal-replies',PERSONAL_SCHEMA);
   await ensureSchema(pool,'account-quick-replies',QUICK_SCHEMA);
-  await pool.query(`insert into ${S}team_reply_templates(id,text_az,text_en,sort) select gen_random_uuid(),x.a,x.e,x.n from unnest($1::text[],$2::text[]) with ordinality x(a,e,n) where not exists(select 1 from ${S}team_reply_templates)`,[DEFAULT_TEMPLATES.map(x=>x[0]),DEFAULT_TEMPLATES.map(x=>x[1])]);
-  await pool.query(`insert into ${S}product_reset_links(id,product_match,url) select gen_random_uuid(),'spotify','https://www.spotify.com/password-reset/' where not exists(select 1 from ${S}product_reset_links)`);
-  await pool.query(`insert into ${S}support_quick_questions(id,text_az,text_en,kind,sort) select gen_random_uuid(),x.a,x.e,x.k,x.n from unnest($1::text[],$2::text[],$3::text[]) with ordinality x(a,e,k,n) where not exists(select 1 from ${S}support_quick_questions)`,[DEFAULT_QUESTIONS.map(x=>x[0]),DEFAULT_QUESTIONS.map(x=>x[1]),DEFAULT_QUESTIONS.map(x=>x[2])]);
+  await ensureSchema(pool,'team-default-seeds-v1','select 1',{seed:async c=>{
+   await c.query(`insert into ${S}team_reply_templates(id,text_az,text_en,sort) select gen_random_uuid(),x.a,x.e,x.n from unnest($1::text[],$2::text[]) with ordinality x(a,e,n) where not exists(select 1 from ${S}team_reply_templates)`,[DEFAULT_TEMPLATES.map(x=>x[0]),DEFAULT_TEMPLATES.map(x=>x[1])]);
+   await c.query(`insert into ${S}product_reset_links(id,product_match,url) select gen_random_uuid(),'spotify','https://www.spotify.com/password-reset/' where not exists(select 1 from ${S}product_reset_links)`);
+   await c.query(`insert into ${S}support_quick_questions(id,text_az,text_en,kind,sort) select gen_random_uuid(),x.a,x.e,x.k,x.n from unnest($1::text[],$2::text[],$3::text[]) with ordinality x(a,e,k,n) where not exists(select 1 from ${S}support_quick_questions)`,[DEFAULT_QUESTIONS.map(x=>x[0]),DEFAULT_QUESTIONS.map(x=>x[1]),DEFAULT_QUESTIONS.map(x=>x[2])]);
+  }});
  })().catch(e=>{readyPromise=null;throw e;});await readyPromise;return pool;};
  const publicProfile=(r,login)=>({firstName:r?.first_name||'',lastName:r?.last_name||'',displayName:[r?.first_name,r?.last_name].filter(Boolean).join(' ')||'',initials:initials(r?.first_name,r?.last_name,login),avatarVersion:r?.avatar_version||0,hasAvatar:!!r?.has_avatar,lang:r?.lang||null});
  const audit=(q,actor,action,target,detail={})=>q.query(`insert into ${S}team_audit_log(actor_id,actor_login,actor_role,action,target,detail) values($1,$2,$3,$4,$5,$6)`,[actor.id||null,actor.login,actor.role,action,target||null,JSON.stringify(detail)]);

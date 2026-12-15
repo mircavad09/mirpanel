@@ -1,30 +1,72 @@
 import {createHash} from 'node:crypto';
+import {AsyncLocalStorage} from 'node:async_hooks';
+import {setTimeout as wait} from 'node:timers/promises';
+const startup=new AsyncLocalStorage();
+const deferred=(name,cause)=>Object.assign(new Error('Schema is not ready',{cause}),{code:'SCHEMA_DEFERRED',schemaName:name,status:503});
+export function startupSchema(work,signal){return startup.run({signal},work);}
 // Version each exact schema body; one dedicated connection owns its transaction.
 // Never return an aborted BEGIN to a pool. No immediate retry after a lock error.
 const states=new WeakMap();
-export function ensureSchema(pool,name,source,{seed,now=Date.now,cooldownMs=30000}={}){
+export function ensureSchema(pool,name,source,{seed,indexes=[],adopt,now=Date.now,cooldownMs=30000}={}){
  let entries=states.get(pool);if(!entries){entries=new Map();states.set(pool,entries);}
  let versions=entries.get(name);if(!versions){versions=new Map();entries.set(name,versions);}
  const old=versions.get(source);
  if(old?.promise)return old.promise;if(old?.retryAt>now())return Promise.reject(old.error);
  const entry={};versions.set(source,entry);
+ const context=startup.getStore();
  entry.promise=(async()=>{
   const version=createHash('sha256').update(source).digest('hex');
-  const sql=source.replace(/^\s*begin\s*;/i,'').replace(/commit\s*;\s*$/i,'');
+  const sql=source.replace(/^\s*begin\s*;/i,'').replace(/^\s*set local lock_timeout\s*=\s*'[^']*'\s*;/i,'').replace(/commit\s*;\s*$/i,'');
+  const valid=async(db,relation)=>(await db.query('select indisvalid as valid from pg_index where indexrelid=to_regclass($1)',[relation])).rows[0]?.valid;
   const table=(await pool.query("select to_regclass('mirpanel_community.runtime_schema_versions') is not null as installed")).rows[0].installed;
   if(table){
    const current=await pool.query('select version from mirpanel_community.runtime_schema_versions where name=$1',[name]);
-   if(current.rows[0]?.version===version)return;
+   if(current.rows[0]?.version===version&&(await Promise.all(indexes.map(([relation])=>valid(pool,relation)))).every(Boolean))return;
   }
+  async function apply(){
   const c=await pool.connect();let failed;
-  try{await c.query('begin');await c.query("set local lock_timeout='1500ms';set local statement_timeout='12s';set local idle_in_transaction_session_timeout='15s'");
+  try{await c.query('begin');await c.query("set local lock_timeout='2s';set local statement_timeout='12s';set local idle_in_transaction_session_timeout='15s'");
    // One bounded setup lock across processes, separate from financial locks.
-   await c.query('select pg_advisory_xact_lock(92700991)');
+   const lock=await c.query('select pg_try_advisory_xact_lock(92700991) acquired');
+   if(!lock.rows[0].acquired)throw deferred(name);
    const installed=await c.query("select to_regclass('mirpanel_community.runtime_schema_versions') is not null as installed");
-   if(!installed.rows[0].installed)await c.query('create table mirpanel_community.runtime_schema_versions(name text primary key,version text not null,applied_at timestamptz not null default clock_timestamp());alter table mirpanel_community.runtime_schema_versions enable row level security;revoke all on mirpanel_community.runtime_schema_versions from public,anon,authenticated');
+   if(!installed.rows[0].installed)await c.query('create table if not exists mirpanel_community.runtime_schema_versions(name text primary key,version text not null,applied_at timestamptz not null default clock_timestamp());revoke all on mirpanel_community.runtime_schema_versions from public,anon,authenticated');
    const row=(await c.query('select version from mirpanel_community.runtime_schema_versions where name=$1',[name])).rows[0];
-   if(row?.version!==version){await c.query(sql);if(seed)await seed(c);await c.query('insert into mirpanel_community.runtime_schema_versions(name,version) values($1,$2) on conflict(name) do update set version=excluded.version,applied_at=clock_timestamp()',[name,version]);}
+   if(row?.version!==version){
+    const alreadyInstalled=!row&&adopt&&(await c.query(adopt)).rows[0]?.installed===true;
+    if(!alreadyInstalled){
+    // Queueing an exclusive DDL lock behind a reader also blocks later readers.
+    // Preflight explicitly altered relations without ever entering that queue.
+    const targets=new Set([...sql.matchAll(/\balter\s+table\s+(?:if\s+exists\s+)?((?:[a-z_][\w]*\.)?[a-z_][\w]*)(?=\s)/gi)].map(match=>match[1]));
+    for(const trigger of sql.matchAll(/\bdrop\s+trigger\s+(?:if\s+exists\s+)?[a-z_][\w]*\s+on\s+((?:[a-z_][\w]*\.)?[a-z_][\w]*)/gi))targets.add(trigger[1]);
+    if(context)for(const name of [...targets].sort()){
+     if((await c.query('select to_regclass($1) as present',[name])).rows[0].present)
+      await c.query('lock table '+name+' in access exclusive mode nowait');
+    }
+     await c.query(sql);if(seed)await seed(c);
+    }
+    await c.query('insert into mirpanel_community.runtime_schema_versions(name,version) values($1,$2) on conflict(name) do update set version=excluded.version,applied_at=clock_timestamp()',[name,version]);
+   }
    await c.query('commit');
   }catch(error){try{await c.query('rollback');}catch(rollbackError){failed=rollbackError;}throw error;}finally{c.release(failed);}
- })().catch(error=>{entry.error=error;entry.retryAt=now()+cooldownMs;entry.promise=null;throw error;});return entry.promise;
+  }
+  for(let i=0;;i++){
+   context?.signal?.throwIfAborted();
+   try{await apply();break;}
+   catch(error){
+    const retry=['55P03','40P01','SCHEMA_DEFERRED'].includes(error.code);
+    if(!retry||(!context&&error.code!=='SCHEMA_DEFERRED'))throw error;
+    if(i===2)throw deferred(name,error);
+    await wait(i===0?150:400,undefined,{signal:context?.signal});
+   }
+  }
+  // PostgreSQL serializes concurrent index builds on a relation. Do not
+  // leave a separate advisory transaction open: the build can wait on its
+  // virtual transaction ID in the old-snapshot phase.
+  for(const [relation,statement] of indexes){
+   if(await valid(pool,relation))continue;
+   await pool.query(statement);
+   if(!await valid(pool,relation))throw deferred(name);
+  }
+ })().catch(error=>{if(context&&!error.schemaName)error.schemaName=name;entry.error=error;entry.retryAt=now()+cooldownMs;entry.promise=null;throw error;});return entry.promise;
 }

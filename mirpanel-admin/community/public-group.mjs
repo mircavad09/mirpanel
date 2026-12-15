@@ -2,8 +2,10 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import {requireOwner} from './group-control.mjs';
 export const GROUP_CLOSED='Qrup söhbəti müvəqqəti bağlıdır';
-const pending=new WeakMap();
-export function ensurePublicGroup(pool){if(!pending.has(pool)){const p=(async()=>{const c=await pool.connect();try{await c.query(fs.readFileSync(new URL('./public-group.sql',import.meta.url),'utf8'));}catch(e){await c.query('rollback');throw e;}finally{c.release();}})().catch(e=>{pending.delete(pool);throw e;});pending.set(pool,p);}return pending.get(pool);}
+import {ensureSchema} from './schema-setup.mjs';
+export function ensurePublicGroup(pool){return ensureSchema(pool,'public-group-v1',fs.readFileSync(new URL('./public-group.sql',import.meta.url),'utf8'),{adopt:`
+ select exists(select 1 from pg_attribute where attrelid=to_regclass('mirpanel_community.community_group_settings') and attname='public_open' and not attisdropped)
+ and exists(select 1 from pg_trigger where tgrelid=to_regclass('mirpanel_community.community_messages') and tgname='guard_public_group_message' and tgenabled<>'D') installed`});}
 export async function publicGroupOpen(pool){try{return (await pool.query("select coalesce((to_jsonb(g)->>'public_open')::boolean,false) opened from mirpanel_community.community_group_settings g where id=true")).rows[0]?.opened===true;}catch{return false;}}
 export async function requirePublicGroup(pool){if(!await publicGroupOpen(pool))throw Object.assign(Error(GROUP_CLOSED),{status:403,code:'GROUP_TEMPORARILY_CLOSED'});}
 export async function setPublicGroup(repo,owner,{open,requestId}={}){

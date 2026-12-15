@@ -24,10 +24,14 @@ export function createAdminPush({pool:loadPool,security,binding,send=webpush.sen
  async function keys(pool){
   if(keysPromise)return keysPromise;
   keysPromise=(async()=>{
-   const fresh=webpush.generateVAPIDKeys();
-   await pool.query('insert into mirpanel_community.admin_push_keys(id,public_key,private_cipher) values(true,$1,$2) on conflict do nothing',
-    [fresh.publicKey,security.encryptSecret(fresh.privateKey)]);
-   const {rows:[row]}=await pool.query('select * from mirpanel_community.admin_push_keys where id');
+   const read=()=>pool.query('select public_key,private_cipher from mirpanel_community.admin_push_keys where id');
+   let {rows:[row]}=await read();
+   if(!row){
+    const fresh=webpush.generateVAPIDKeys();
+    await pool.query('insert into mirpanel_community.admin_push_keys(id,public_key,private_cipher) values(true,$1,$2) on conflict do nothing',
+     [fresh.publicKey,security.encryptSecret(fresh.privateKey)]);
+    ({rows:[row]}=await read());
+   }
    return {publicKey:row.public_key,privateKey:security.decryptSecret(row.private_cipher)};
   })();
   try{return await keysPromise;}catch(e){keysPromise=null;throw e;}

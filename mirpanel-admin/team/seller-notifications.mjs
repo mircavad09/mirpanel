@@ -339,7 +339,7 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
   },10000);
   eventTimer?.unref?.();
  };
- return {initialize,observe,expiry,dispatch,notifyStockChanged,sendSellerBalanceTopUp,enqueueNewOrder,enqueueTest,
+ return {initialize,prepare:ready,observe,expiry,dispatch,notifyStockChanged,sendSellerBalanceTopUp,enqueueNewOrder,enqueueTest,
   async sellerAccountsChanged(){
    await initialize();
    metadata.accounts=true;

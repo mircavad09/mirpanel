@@ -1,5 +1,6 @@
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
 import {hashTeamPassword,verifyTeamPassword} from './team-store.mjs';
+import {ensureSchema} from '../community/schema-setup.mjs';
 
 const S='mirpanel_community.',P=S+'team_notify_settings',L=S+'team_notify_log';
 const fail=(status,code)=>Object.assign(new Error(code),{status,code});
@@ -47,7 +48,7 @@ export function createTeamSettings({getPool,send,enqueueTest,origin,now=Date.now
   catch(e){await c.query('rollback').catch(()=>{});throw e;}finally{c.release();}
  }
  async function pool(){
-  ready??=tx(async c=>{await c.query('select pg_advisory_xact_lock(92760854)');await c.query(teamNotifySchema);}).catch(e=>{ready=null;throw e;});
+  ready??=getPool().then(db=>ensureSchema(db,'team-notify-settings-v1',teamNotifySchema)).catch(e=>{ready=null;throw e;});
   await ready;return getPool();
  }
  const scope=(s,target)=>{if(!s?.id||!['staff','seller'].includes(s.role)||target!=null&&target!==s.id)throw fail(403,'TEAM_SETTINGS_FORBIDDEN');return s.id;};
