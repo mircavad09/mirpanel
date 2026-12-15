@@ -26,7 +26,7 @@ export function sellerAccountFields(o,line,index,catalog,security,updated){
 }
 export async function updatedSellerAccount(q,id,security,available){
  if(!security)return null;
- if(available==null)available=(await q.query("select to_regclass('mirpanel_community.order_info_requests') rel")).rows[0].rel;
+ if(available==null)available=(await q.query("select to_regclass('mirpanel_community.order_info_requests') rel")).rows[0]?.rel;
  if(!available)return null;
  const r=(await q.query("select update_cipher from mirpanel_community.order_info_requests where order_id=$1 and status='customer_updated' order by updated_at desc limit 1",[id])).rows[0];
  if(!r?.update_cipher)return null;

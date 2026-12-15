@@ -5,7 +5,7 @@ export function adminOrderFields(order, catalog, security, reveal) {
   const snapshot = order.checkout_snapshot || {};
   const lines = snapshot.cartVersion === 2 && Array.isArray(snapshot.items) ? snapshot.items : [snapshot];
   return lines.map((line, index) => {
-    const product = catalog.products?.find(p => p.id === (line.productId || order.product_id));
+    const product = catalog?.products?.find(p => p.id === (line.productId || order.product_id));
     const plan = product?.plans?.find(p => p.id && p.id === (line.planId || order.plan_id)) ??
       product?.plans?.[line.planIndex ?? (/^\d+$/.test(order.plan_id) ? Number(order.plan_id) : -1)];
     const fields = Array.isArray(line.fields) ? line.fields : product ? checkoutFields(product, plan) : [];

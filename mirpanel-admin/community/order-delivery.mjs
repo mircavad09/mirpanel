@@ -15,6 +15,7 @@ import {topupMail} from './topup-mail.mjs';
 import {readProductMessages} from './ready-stock-product-messages.mjs';
 import {orderLines} from '../order-lines.mjs';
 import {bindNetflixRoom} from './netflix-room-stock.mjs';
+import {spotifyDeliveryPrefill} from './spotify-delivery-prefill.mjs';
 import {sellerAccountFields,updatedSellerAccount} from '../team/seller-order-account.mjs';
 import {epointDeliveryAccess} from './epoint-delivery-access.mjs';
 import {manualDeliverySafety} from './manual-delivery.mjs';
@@ -173,11 +174,13 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
   };
   const updatedAccount=!input&&lines.length===1?await updatedSellerAccount(db,id,security):null;
   const prefill=i=>{
-   if(input||!(remainingAccount(i)))return {};
-   const value=sellerAccountFields(o,lines[i],i,{products:[]},security,updatedAccount);
-   return value.email||value.password?{customerAccount:value}:{};
+   if(input)return {};
+   const original=spotifyDeliveryPrefill(o,lines[i],i,security);
+   if(!updatedAccount)return original?{customerAccount:original}:{};
+   const corrected=sellerAccountFields(o,lines[i],i,sellerCatalog,security,updatedAccount);
+   const changes=Object.fromEntries(Object.entries(corrected).filter(([,value])=>value));
+   return original||Object.keys(changes).length?{customerAccount:{...original,...changes}}:{};
   };
-  const remainingAccount=i=>!o.fulfillment_cancellation&&customerStatus(o,records)==='preparing'&&(done[i]||0)<lines[i].quantity;
   const view=()=>({lines:lines.map((x,i)=>({index:i,title:x.title,plan:x.planName,...(deliveryAccess?{deliveryAllowed:deliveryAccess.lines.find(l=>l.index===i)?.allowed===true,deliveryReason:deliveryAccess.lines.find(l=>l.index===i)?.reason||deliveryAccess.reason}:{}),...(manual?{deliveryAllowed:manual[i].allowed&&(!deliveryAccess||deliveryAccess.lines.find(l=>l.index===i)?.allowed===true),deliveryReason:manual[i].reason||deliveryAccess?.lines.find(l=>l.index===i)?.reason||(!deliveryAccess?.allowed?deliveryAccess?.reason:null),mode:manual[i].mode,supplier:manual[i].supplier,costPolicy:manual[i].costPolicy,serviceAllowed:!manualLines[i].requiresStock&&!manualLines[i].readyStock&&!manualLines[i].roomStock&&manualLines[i].deliveryType!=='ready_account'&&x.productId!=='netflix'}:{}),remaining:o.fulfillment_cancellation?0:Math.max(0,x.quantity-(done[i]||0)),...netflixRoom(i),...prefill(i),...(productMessage&&!input?{message:templates.get(x.productId)??''}:{}),...(freshNetflix(i)?{netflixStockDelivery:true,...(waiting.some(r=>r.line===i&&!r.due)?{deliveryAllowed:false,deliveryReason:'Mövcud abunəliyin bitməsi gözlənilir.'}:{})}:{}),...(renewalCode(i)?{renewalOrderCode:renewalCode(i),renewalSourceLine:o.checkout_snapshot.items[i].renewalSourceLine,renewalSourceUnit:o.checkout_snapshot.items[i].renewalSourceUnit}:{})})),status:customerStatus(o,records)});
   if(!input){const result=view();stage('validation');if(!transaction)await db.query('commit');stage('commit');return result;}
   const {requestId,line,quantity}=input;
@@ -300,7 +303,7 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
   let credentialAudit;
   if(edited.length||manualOverride&&productMessage&&(email||password)){
    const updated=lines.length===1?await updatedSellerAccount(db,id,security):null;
-   const original=sellerAccountFields(o,lines[line],line,sellerCatalog??{products:[]},security,updated);
+   const original=sellerAccountFields(o,lines[line],line,sellerCatalog,security,updated);
    const changes=Object.fromEntries(['email','password'].filter(key=>input[key]&&original[key]&&input[key]!==original[key]).map(key=>[key,{previous:original[key]}]));
    if(Object.keys(changes).length)credentialAudit={actor,fields:changes};
   }
