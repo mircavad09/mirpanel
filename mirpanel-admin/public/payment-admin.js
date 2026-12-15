@@ -263,6 +263,11 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
     for(const host of card.querySelectorAll('[data-order-line-fields]')){
       const fields=lines.find(x=>x.index===Number(host.dataset.orderLineFields))?.fields||[];
       const filled=fields.filter(f=>typeof f.value==='string'&&f.value.trim());
+      if(window.MirpanelTeam?.role==='staff'&&filled.length){
+        const label=f=>/^(gmail|e[- ]?mail|e[- ]?poçt)$/iu.test(f.label)?'Gmail':f.label;
+        host.innerHTML=filled.map(f=>`<div class="sellerCredentialRow"><span class="sellerCredentialLabel" data-order-field-label>${escp(label(f))}</span><span class="sellerCredentialValue" data-order-field-value data-i18n-skip>${escp(f.value)}</span><button type="button" class="btn" data-copy-team-field aria-label="${escp(label(f))} kopyala">⧉</button></div>`).join('');
+        continue;
+      }
       host.innerHTML=filled.length?`<button class="btn compact paymentOrderFieldsCopy" type="button" data-copy-order-fields aria-label="Müştəri məlumatlarını kopyala" title="Müştəri məlumatlarını kopyala"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button><div class="paymentOrderFieldValues">`+filled.map(f=>`<div><strong data-order-field-label>${escp(f.label)}</strong>: <span data-order-field-value>${escp(f.value)}</span></div>`).join('')+'</div>':'';
     }
   }
@@ -1169,7 +1174,7 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
       return;
     }
     if(action==='delivery'){
-      if(window.MirpanelUnifiedDelivery)return window.MirpanelUnifiedDelivery.open(id,{api:paymentApi,apply:applyDeliveredOrder,toast});
+      if(window.MirpanelUnifiedDelivery)return window.MirpanelUnifiedDelivery.open(id,{api:paymentApi,apply:applyDeliveredOrder,toast,code:card.dataset.orderCode,customer:card.querySelector('.paymentOrderCustomer')?.textContent});
       if(document.querySelector('[data-payment-delivery-dialog][open]'))return;
       const url='/api/admin/payment-orders/'+id+'/delivery';
       let lines=[];
@@ -1496,6 +1501,13 @@ const rows=data.rows||[];list.innerHTML=`<div class="warningBox">Bu qeydlər avt
         if (card && event.target.closest("[data-copy-order-id]")) { await navigator.clipboard.writeText(card.dataset.orderCode); toast("Sifariş ID-si kopyalandı."); }
         if (card && event.target.closest("[data-retry-order-fields]")) { await loadCardFields(card,{retry:true});return; }
         const copyFields=event.target.closest('[data-copy-order-fields]');
+        const copyTeamField=event.target.closest('[data-copy-team-field]');
+        if(card&&copyTeamField&&paymentState.permissions.fields){
+          const value=copyTeamField.parentElement.querySelector('[data-order-field-value]');
+          await navigator.clipboard.writeText(value.querySelector('strong')?.textContent??value.textContent);
+          toast('Müştəri məlumatı kopyalandı.');
+          return;
+        }
         if(card&&copyFields&&paymentState.permissions.fields){
           const block=copyFields.closest('[data-order-line-fields]');
           const rows=[...block.querySelectorAll('[data-order-field-label]')].filter(label=>!label.parentElement.querySelector('[data-order-field-value]')?.hidden).map(label=>

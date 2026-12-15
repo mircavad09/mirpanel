@@ -297,16 +297,22 @@
   ['sales','Satış','Sales'],['cost','Maya','Cost'],['profit','Mənfəət','Profit'],['by','Təhvil etdi:','by'],['order','sifariş','order'],['orders','sifariş','orders']
  ])D['team.settings.'+k]=[az,en];
  for(const [k,az,en] of [
-  ['pending','Gözləyir','Pending'],['today','Bu gün','Today'],['all','Hamısı','All'],['cancelled','Ləğv','Cancelled'],
+  ['pending','Gözləyir','New'],['today','Bu gün','Today'],['all','Hamısı','All'],['cancelled','Ləğv','Cancelled'],
   ['waitingCustomer','Müştəri gözlənilir','Waiting for customer'],['search','Sifariş № və ya müştəri adı','Order number or customer name'],
-  ['allProducts','Bütün məhsullar','All products'],['orderCount','Sifariş sayı','Orders'],['sales','Satış','Sales'],['cost','Maya','Cost'],['profit','Qazanc','Profit'],
+  ['allProducts','Bütün məhsullar','All products'],['orderCount','Sifariş sayı','Orders'],['sales','Satış','Sale'],['cost','Maya','Cost'],['profit','Qazanc','Profit'],
   ['customer','Müştəri','Customer'],['time','Vaxt','Time'],['quantity','Miqdar','Quantity'],['remaining','{n} ədəd qalıb','{n} remaining'],['password','Şifrə','Password'],
   ['copy','Kopyala','Copy'],['copied','Kopyalandı.','Copied.'],['copyFailed','Kopyalama alınmadı.','Could not copy.'],
-  ['problem','⚠ Problem','⚠ Problem'],['deliver','✓ Təhvil et','✓ Deliver'],['deliverTitle','Təhvil et · № {n}','Deliver · № {n}'],
+  ['problem','⚠ Problem','⚠ Problem'],['deliver','✓ Təhvil et','✓ Deliver'],['deliverTitle','Təhvil et · № {n}','✓ Deliver · #{n}'],
   ['close','Bağla','Close'],['confirm','✓ Təhvili təsdiqlə','✓ Confirm delivery'],['product','Məhsul','Product'],
-  ['deliveryMessage','Müştəriyə gedəcək təhvil mesajı','Delivery message for the customer'],['deliverySuccess','№ {n} təhvil verildi','№ {n} delivered'],
+  ['deliveryMessage','Müştəriyə gedəcək təhvil mesajı','Message to the customer'],['deliverySuccess','№ {n} təhvil verildi','№ {n} delivered'],
+  ['qty','Say {n}','Qty {n}'],['edit','Redaktə et','Edit'],['apply','Tətbiq et','Apply'],
+  ['showMessage','▾ Tam mesajı göstər','▾ Show full message'],['hideMessage','▴ Mesajı yığ','▴ Hide full message'],
+  ['changedPassword','✎ Dəyişdirildi: {old} → {new} — müştəri yeni şifrəni alacaq.','✎ Changed: {old} → {new} — the customer will get the new password.'],
+  ['changedEmail','✎ Dəyişdirildi: {old} → {new} — müştəri yeni e-poçtu alacaq.','✎ Changed: {old} → {new} — the customer will get the new email.'],
+  ['invalidCredentials','E-poçt və şifrəni düzgün daxil edin.','Enter a valid email address and a non-empty password.'],
+  ['deliveryError','Təhvil təsdiqlənmədi.','Delivery could not be confirmed.'],
   ['stockDelivery','Hazır stokdan otaq ayrılacaq.','A room will be assigned from ready stock.'],['loading','Yüklənir…','Loading…'],
-  ['passwordUpdated','🔄 Müştəri şifrəni yenilədi','🔄 Customer updated the password'],['problemAgain','⚠ Yenə problem','⚠ Report again'],['wrongPassword','🔑 Şifrə yanlışdır','🔑 Incorrect password'],['reportTitle','Problem bildir','Report a problem'],
+  ['passwordUpdated','🔄 Müştəri şifrəni yenilədi','🔄 Customer sent a new password'],['problemAgain','⚠ Yenə problem','Still wrong'],['wrongPassword','🔑 Şifrə yanlışdır','Wrong password'],['reportTitle','Problem bildir','Report a problem'],
   ['note','Qeyd (istəyə görə)','Note (optional)'],['cancelAction','Ləğv','Cancel'],['reportSubmit','Bildir','Report']
  ])D['seller.orders.'+k]=[az,en];
  const LANG_KEY='mirpanel.team.lang';
@@ -440,6 +446,8 @@
  window.MirpanelTeamI18n={
   dict,phrases:toEn,languages:codes,
   lang(){
+   if(window.MirpanelTeam?.role==='staff')return 'az';
+   if(window.MirpanelTeam?.role==='seller')return 'en';
    let local;try{local=localStorage.getItem(LANG_KEY);}catch{}
    const remote=window.MirpanelTeam?.lang;
    if(['ur','hi'].includes(local)||['ur','hi'].includes(remote))return 'en';
@@ -449,7 +457,9 @@
   t(key,lang=this.lang()){return dict[lang]?.[key]??dict.en[key]??key;},
   display(value,lang=this.lang()){
    const s=String(value??'');if(lang==='az')return s;
-   return s.replace(/Şəxsi/giu,'Private').replace(/Ümumi/giu,'Shared')
+   return s.replace(/(?:öz hesabınızda aktivləşdirilir|activated in your own acco(?:unt)?(?:…|\.\.\.)?)/giu,'activated in your account')
+    .replace(/(?:öz hesabınız|your (?:own )?acco(?:unt)?(?:…|\.\.\.)?)/giu,'Your account')
+    .replace(/Şəxsi/giu,'Private').replace(/Ümumi/giu,'Shared')
     .replace(/(\d+)\s*(aylıq|ay|illik|il)(?![\p{L}])/giu,(_,n,unit)=>n+' '+(/^a/i.test(unit)?'month':'year')+(Number(n)===1?'':'s'))
     .replace(/hazır hesab/giu,'ready accounts').replace(/hazır yer/giu,'ready slots').replace(/ədəd/giu,'pcs');
   },

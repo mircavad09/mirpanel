@@ -167,7 +167,7 @@
    if(team?.role==='seller'&&card.classList.contains('sellerOrderCard')){paintSellerPasswordReview(card,states[card.dataset.paymentOrderId]);continue;}
    const id=card.dataset.paymentOrderId,s=states[id],actions=card.querySelector('.paymentOrderActions');
    let badge=card.querySelector('.teamInfoBadge');
-   if(s){const text=statusText(s.statusLabel);const label=s.reason==='password'?text:s.customerUpdated?text+' · '+t('status.updatedBadge'):[text,statusText(s.reasonLabel)].filter(Boolean).join(' · ');
+   if(s){const text=statusText(s.statusLabel);const label=s.reason==='password'&&s.customerUpdated?t('seller.orders.passwordUpdated'):s.reason==='password'?text:s.customerUpdated?text+' · '+t('status.updatedBadge'):[text,statusText(s.reasonLabel)].filter(Boolean).join(' · ');
     // Under the product info (first column), not as its own grid cell: the product stays left, money + buttons right.
     if(!badge){badge=el('p',{class:'teamInfoBadge','data-team-no-translate':''});}
     const details=card.querySelector('.paymentOrderCardDetails'),product=details&&[...details.children].find(x=>!x.matches('.paymentFieldHelp,.teamInfoBadge,.paymentOrderActions,.paymentOrderMoney'));
@@ -186,7 +186,7 @@
    if(actions&&card.querySelector('[data-order-delivery]')){
     let b=actions.querySelector('[data-team-problem]');
     if(!b){b=el('button',{class:'btn teamProblemButton',type:'button','data-team-problem':''});b.onclick=()=>void openProblem(id);actions.prepend(b);}
-    const label=s?.reason==='password'&&s.customerUpdated?problemText('⚠ Yenə problem','⚠ Report again'):t('problem.open');
+    const label=s?.reason==='password'&&s.customerUpdated?t('seller.orders.problemAgain'):t('problem.open');
     if(b.textContent!==label)b.textContent=label;
    }
    paintPasswordReview(card,id,s);
@@ -234,6 +234,19 @@
   }).catch(()=>{delete field.dataset.review;});
  }
  function paintPasswordReview(card,id,s){
+  if(team?.role==='staff'){
+   const labels=[...card.querySelectorAll('.sellerCredentialRow [data-order-field-label]')].filter(n=>/password|şifrə|sifre|parol/iu.test(n.textContent));
+   if(labels.length===1){
+    const field=labels[0].parentElement.querySelector('[data-order-field-value]');
+    if(s?.reason!=='password'||!s.customerUpdated||field.dataset.review===s.id)return;
+    field.dataset.review=s.id;
+    void api('/api/team/orders/'+encodeURIComponent(id)+'/problem?review=1').then(({review})=>{
+     if(!field.isConnected||!review||review.masked||!review.current)return;
+     field.replaceChildren(...(review.previous?[el('s',{},review.previous),' → ']:[]),el('strong',{},review.current));
+    }).catch(()=>{delete field.dataset.review;});
+    return;
+   }
+  }
   const existing=card.querySelector('.teamPasswordReview');
   if(s?.reason!=='password'||!s.customerUpdated){existing?.remove();return;}
   if(existing?.dataset.request===s.id)return;
@@ -267,7 +280,7 @@
   form.dataset.teamFilled='1';set('email',s.values.email);set('password',s.values.password);
  }
  function watchDelivery(){
-  for(const form of document.querySelectorAll('dialog[open] form')){if(!form.querySelector('[name=email]')||!form.querySelector('[name=password]')||form.dataset.teamFilled)continue;
+  for(const form of document.querySelectorAll('dialog[open]:not([data-payment-delivery-dialog]) form')){if(!form.querySelector('[name=email]')||!form.querySelector('[name=password]')||form.dataset.teamFilled)continue;
    // The preview loads asynchronously and writes its own draft first.
    const lineSelect=form.querySelector('[name=line]');if(lineSelect&&!lineSelect.options.length)continue;setTimeout(()=>fillDelivery(form),250);form.dataset.teamFilled='pending';setTimeout(()=>{if(form.dataset.teamFilled==='pending'){delete form.dataset.teamFilled;fillDelivery(form);}},300);}
  }
