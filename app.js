@@ -217,9 +217,9 @@ const DATA = {
         "tracks": {}
       },
       "confirmationModal": {
-        "enabled": false,
+        "enabled": true,
         "title": "Sifarişi təsdiqləyin",
-        "description": "",
+        "description": "⚠️ Amazon Prime Video platformasında bəzi film və seriallar regional məhdudiyyətlərə görə yalnız müəyyən ölkələrdə izlənilə bilir. Məsələn, Eşref Rüya (Eşref Tek) və digər Türkiyə regionuna məxsus məzmunları izləmək üçün VPN vasitəsilə Türkiyə regionuna qoşulmağınız lazım ola bilər. Bu qaydalar rəsmi olaraq Amazon tərəfindən tənzimlənir",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
         "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
@@ -293,9 +293,9 @@ const DATA = {
         }
       ],
       "orderConfirmation": {
-        "enabled": false,
+        "enabled": true,
         "title": "Sifarişi təsdiqləyin",
-        "description": "",
+        "description": "⚠️ Amazon Prime Video platformasında bəzi film və seriallar regional məhdudiyyətlərə görə yalnız müəyyən ölkələrdə izlənilə bilir. Məsələn, Eşref Rüya (Eşref Tek) və digər Türkiyə regionuna məxsus məzmunları izləmək üçün VPN vasitəsilə Türkiyə regionuna qoşulmağınız lazım ola bilər. Bu qaydalar rəsmi olaraq Amazon tərəfindən tənzimlənir",
         "confirmText": "Təsdiqləyirəm",
         "cancelText": "Ləğv et",
         "footerText": "Sifarişi təsdiqlədikdə WhatsApp avtomatik açılacaq.",
