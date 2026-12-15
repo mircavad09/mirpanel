@@ -77,6 +77,8 @@ try{
   await snapshot('header');
   await menu.click();
   await drawer.waitFor();
+  await drawer.locator('[data-view="paymentOrders"]').evaluate(b=>{b.dataset.pendingCount='11';});
+  assert.equal(await drawer.locator('[data-view="paymentOrders"]').evaluate(b=>getComputedStyle(b,'::after').content),'none');
   assert.equal(Math.round((await drawer.boundingBox()).width),290);
   await page.locator('.teamChatBadge').waitFor();
   assert.equal(await page.locator('.teamChatBadge').innerText(),'2');
@@ -120,6 +122,22 @@ try{
    await Promise.all([page.waitForURL('**/team/login'),drawer.locator('#logoutBtn').click()]);
    assert.ok(calls.includes('/api/team/logout'));
   }
+  await page.setViewportSize({width:1440,height:860});
+  await page.goto(base+'/team?as='+id);
+  await page.locator('.mpDrawerAvatar img').waitFor({state:'attached'});
+  await drawer.waitFor();
+  assert.equal(await drawer.evaluate(b=>getComputedStyle(b).position),'fixed');
+  assert.equal(await menu.isVisible(),false);
+  assert.equal(await drawer.locator('.mobileMenuClose').isVisible(),false);
+  assert.equal(await page.locator('.mv2Backdrop.mv2Open').count(),0);
+  assert.ok((await page.locator('.adminMenuHeader').boundingBox()).x>=(await drawer.boundingBox()).width);
+  if(fixture.role==='seller')await page.waitForFunction(()=>document.querySelector('.mpBalancePill b')?.textContent.startsWith('$'));
+  await drawer.locator('[data-view="paymentOrders"]').click();
+  assert.equal(await drawer.isVisible(),true);
+  await snapshot('1440');
+  await page.setViewportSize({width:375,height:740});
+  await drawer.waitFor({state:'hidden'});
+  await menu.waitFor();
   await page.close();
  }
  console.log('T1–T5 PASS: four role fixtures, 375px screenshots, balance + history, request isolation, unchanged menu grants, drawer interactions');

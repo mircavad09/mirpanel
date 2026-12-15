@@ -61,6 +61,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const close = sidebar.querySelector(".mobileMenuClose");
   const header = toggle.closest("header");
   const team = window.MirpanelTeam;
+  const desktop = matchMedia("(min-width:1024px)");
   const seller = team?.role === "seller";
   const lang = () => seller ? "en" : team ? window.MirpanelTeamI18n?.lang() || "az" : "az";
   const tr = (az, en) => lang() === "az" ? az : en;
@@ -130,9 +131,9 @@ document.addEventListener("DOMContentLoaded", () => {
   renderIdentity();
 
   function setOpen(next) {
-    open = next;
+    open = next && !desktop.matches;
     sidebar.classList.toggle("mobileMenuOpen", open);
-    sidebar.inert = !open;
+    sidebar.inert = !open && !desktop.matches;
     toggle.setAttribute("aria-expanded", String(open));
     if (open) {
       const active = nav.querySelector(".active")?.closest("details"); if (active) active.open = true;
@@ -218,5 +219,6 @@ document.addEventListener("DOMContentLoaded", () => {
   document.addEventListener("keydown", event => {
     if (open && event.key === "Escape") closeMenu();
   });
+  desktop.addEventListener("change", () => setOpen(false));
   setOpen(false);
 });

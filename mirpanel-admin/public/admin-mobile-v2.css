@@ -46,6 +46,14 @@ html.mpDrawerShell.mv2DrawerOpen,html.mpDrawerShell.mv2DrawerOpen body{overflow:
 .mpDrawerShell #adminSidebar>.mv2Menu{position:absolute;top:auto;bottom:60px;width:calc(100% - 16px);z-index:1}
 .mpDrawerShell #adminSidebar .mv2Gear{width:32px;height:32px;min-height:32px;flex-basis:32px}
 .mpDrawerShell .mv2Menu .ps-notifications{display:grid!important;position:static;width:auto;padding:0;border:0;background:none}
+.mpDrawerShell #adminSidebar .navBtn:has(.mpDrawerCount:not([hidden]),.teamChatBadge:not([hidden]))::after{content:none}
+.mpDrawerShell #adminSidebar .navBtn[data-pending-count]:not([data-pending-count="0"])::after{margin-inline-start:auto}
+@media(min-width:1024px){
+  .mpDrawerShell .app{padding-left:238px}
+  .mpDrawerShell #adminSidebar.sidebar{display:flex;width:238px;height:100dvh;background:#12151a;border-right:1px solid #2a2f37;z-index:910}
+  .mpDrawerShell .adminMenuHeader .mobileMenuToggle,.mpDrawerShell #adminSidebar .mobileMenuClose,.mpDrawerShell .mv2Backdrop.mv2Open{display:none!important}
+  .mpDrawerShell #adminSidebar .navBtn{font-size:13.5px}
+}
 
 @media (max-width:768px){
   html,body{max-width:100%;overflow-x:hidden}
