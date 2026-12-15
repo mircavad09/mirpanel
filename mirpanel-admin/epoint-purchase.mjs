@@ -93,6 +93,26 @@ export async function recordPurchaseStatus(pool,id,status,code){
  }
  await c.query('commit');}catch(e){await c.query('rollback');throw e;}finally{c.release();}
 }
+// The customer is back on the cart. Ask Epoint once; anything but a confirmed
+// success closes the attempt now, releases stock and unblocks checkout. A
+// later signed success is credited to the balance (see settlePurchase).
+export async function closeReturnedPurchase(pool,user,id,{env=process.env,send}={}){
+ const row=(await pool.query(`select q.result_status,p.paid_at from mirpanel_community.epoint_checkout_requests q
+  join mirpanel_community.epoint_purchases p on p.id=q.id and p.user_id=q.user_id where q.id=$1 and q.user_id=$2 and q.purpose='purchase'`,[id,user])).rows[0];
+ if(!row||row.paid_at)return;
+ const {reconcileEpoint}=await import('./epoint-reconcile.mjs');
+ await pool.query('update mirpanel_community.epoint_checkout_requests set next_check_at=clock_timestamp(),check_started_at=null where id=$1 and user_id=$2',[id,user]);
+ await reconcileEpoint(pool,id,{env,user,force:true,...(send?{send}:{})}).catch(()=>{});
+ const after=(await pool.query('select p.paid_at,q.result_status from mirpanel_community.epoint_purchases p join mirpanel_community.epoint_checkout_requests q on q.id=p.id where p.id=$1',[id])).rows[0];
+ if(after?.paid_at)return;
+ const closed=await pool.query(`update mirpanel_community.epoint_checkout_requests set
+  result_status=case when result_status in ('failed','error','returned') then result_status else 'failed' end,
+  result_code=case when result_status in ('failed','error','returned') then result_code else 'customer_returned' end,
+  abandoned_at=coalesce(abandoned_at,clock_timestamp()),abandon_reason='customer_returned',result_checked_at=clock_timestamp(),provider_issue=null
+  where id=$1 and user_id=$2 and result_status<>'success' and not recovery_hold
+   and not exists(select 1 from mirpanel_community.epoint_purchases p where p.id=$1 and p.paid_at is not null) returning result_status,result_code`,[id,user]);
+ if(closed.rowCount)await recordPurchaseStatus(pool,id,closed.rows[0].result_status,closed.rows[0].result_code);
+}
 export async function drainEpointPurchases(pool,config){
  if(!(await pool.query("select to_regclass('mirpanel_community.epoint_purchases') present")).rows[0].present)return;
  await ensureEpointPurchases(pool);

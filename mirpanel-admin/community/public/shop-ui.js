@@ -597,7 +597,7 @@ async function restorePaymentSelection(id,force=false){
  }
  }finally{checkingPrevious=false;refreshTerminal();}
 }
-const failureText=d=>d.openingExpired?'Ödəniş linkinin vaxtı bitdi. Kartdan pul tutulmayıb.':d.cancelled?'Ödəniş ləğv edildi. Kartdan pul tutulmayıb.':d.openingFailed?'Ödəniş keçidi açıla bilmədi.':'Bank ödənişi uğursuz olaraq yekunlaşdırdı.';
+const failureText=d=>d.openingExpired?'Ödəniş linkinin vaxtı bitdi. Kartdan pul tutulmayıb.':d.cancelled?'Ödəniş ləğv edildi. Kartdan pul tutulmayıb.':d.openingFailed?'Ödəniş keçidi açıla bilmədi.':'Ödəniş tamamlanmadı. Kartdan pul tutulmayıb. Yenidən cəhd edə bilərsiniz.';
 function announceBankOutcome(id){
  // Signal an invalidation only; history always reads the server's outcome.
  try{localStorage.setItem('mirpanel.payment-history.refresh',JSON.stringify([id,Date.now()]));}catch{}
