@@ -33,12 +33,12 @@ export const CLIENT_ROUTES={
   ['GET',S+'(avatar|events|summary|count|list|thread|config|orders|file)$'],['POST',S+'(send|read|claim|transfer|redirect-owner|close|upload|assist)$'],
   ['GET','^/api/admin/payment-orders$'],['GET','^/api/admin/payment-orders/'+ID+'(/(details|receipt|status-share|share-image|delivery|delivery-recheck|completed-refund))?$'],['POST','^/api/admin/payment-orders/'+ID+'/(contacted|delivery|delivery-recheck|completed-refund)$'],
   ['GET','^/api/admin/community/shop$'],['POST','^/api/admin/community/shop$'],
-  ['GET','^/api/admin/payment-ready-stock$'],['POST','^/api/admin/payment-ready-stock$'],['POST','^/api/admin/payment-ready-stock/(netflix-extend|problem|review)$']
+  ['GET','^/api/admin/payment-ready-stock$'],['POST','^/api/admin/payment-ready-stock$'],['POST','^/api/admin/payment-ready-stock/(netflix-extend|problem|review|search)$']
  ],
  seller:[
   ['GET','^/api/session$'],['POST','^/api/session/activity$'],
   ['GET','^/api/admin/payment-orders$'],['GET','^/api/admin/payment-orders/'+ID+'(/(details|delivery|delivery-recheck))?$'],['POST','^/api/admin/payment-orders/'+ID+'/(delivery|delivery-recheck)$'],
-  ['GET','^/api/admin/payment-ready-stock$'],['POST','^/api/admin/payment-ready-stock(/(problem|review))?$']
+  ['GET','^/api/admin/payment-ready-stock$'],['POST','^/api/admin/payment-ready-stock(/(problem|review|search))?$']
  ]
 };
 
@@ -73,6 +73,7 @@ export function teamRule(role,method,path,query,products){
   if(post&&path==='/api/admin/community/shop')return {allow:true,kind:'topups',shopActions:STAFF_SHOP_ACTIONS,audit:'topup'};
   // Ready-account stock: read only (no POST), response passes the staff whitelist (no cost / profit / purchase price).
   if(get&&path==='/api/admin/payment-ready-stock')return {allow:true,kind:'stock.read',filter:'staffStock'};
+  if(post&&path==='/api/admin/payment-ready-stock/search')return {allow:true,kind:'stock.history-search'};
   if(post&&path==='/api/admin/payment-ready-stock/review')return {allow:true,kind:'stock.review'};
   if(post&&path==='/api/admin/payment-ready-stock/problem')return {allow:true,kind:'stock.problem'};
   if(post&&path==='/api/admin/payment-ready-stock/netflix-extend')return {allow:true,kind:'stock.extend',audit:'stock.netflix-extend'};
@@ -86,6 +87,7 @@ export function teamRule(role,method,path,query,products){
   const o=path.match(ORDER);
   if(o){const action=o[2]||'';if(get&&['','details'].includes(action))return {allow:true,kind:'orders.read',order:o[1],filter:action?'mask':'orderOne'};if((get||post)&&['delivery','delivery-recheck'].includes(action))return {allow:true,kind:'orders.delivery',order:o[1],filter:get?'delivery':'mask',audit:post?'order.delivery':null,target:o[1]};return deny();}
   if(get&&path==='/api/admin/payment-ready-stock')return {allow:true,kind:'stock.read',filter:'stock'};
+  if(post&&path==='/api/admin/payment-ready-stock/search')return {allow:true,kind:'stock.history-search'};
   if(post&&path==='/api/admin/payment-ready-stock/review')return {allow:true,kind:'stock.review'};
   if(post&&path==='/api/admin/payment-ready-stock/problem')return {allow:true,kind:'stock.problem'};
   if(post&&path==='/api/admin/payment-ready-stock')return {allow:true,kind:'stock.write',productBody:true,audit:'stock.add'};
@@ -164,12 +166,13 @@ export const AUDIT_LABELS={
 // Seller stock view: only assigned products, nothing else from the owner view.
 export function filterStock(data,products){
  const allowed=new Set(products||[]);
- const {products:catalog,accounts,netflixRooms}=filterStaffStock(data);
+ const {products:catalog,accounts,netflixRooms,soldHistory}=filterStaffStock(data);
  return {
   products:catalog.filter(p=>allowed.has(p.id)).map(p=>maskContacts(p)),
+  soldHistory:soldHistory.filter(row=>allowed.has(row.productId)).map(({customer,destination,...row})=>({...row,email:row.email?maskEmail(row.email):'',destination:destination?'•••':null})),
   accounts:accounts.filter(row=>allowed.has(row.productId)).map(({customer,...row})=>maskContacts(row)),
-  ...(allowed.has('netflix')?{netflixRooms:netflixRooms?.map(({id,name,accountEmail,createdAt,planName,deliveryId,legacyAssignmentId,sellable,status,replacement})=>({
-   id,name,accountEmail:accountEmail?maskEmail(accountEmail):'',createdAt,planName,deliveryId:!!deliveryId,legacyAssignmentId:!!legacyAssignmentId,sellable,status,replacement
+  ...(allowed.has('netflix')?{netflixRooms:netflixRooms?.map(({id,name,accountEmail,createdAt,planName,deliveryId,legacyAssignmentId,sellable,status,replacement,orderCode,assignedAt})=>({
+   id,name,accountEmail:accountEmail?maskEmail(accountEmail):'',createdAt,planName,deliveryId:!!deliveryId,legacyAssignmentId:!!legacyAssignmentId,sellable,status,replacement,orderCode,assignedAt
   }))??null}:{})
  };
 }
@@ -251,8 +254,10 @@ function stripMoneyInPlace(v){
  if(v&&typeof v==='object')for(const k of Object.keys(v)){if(STOCK_MONEY_KEY.test(k)||STAFF_STOCK_LIMIT_KEY.test(k))delete v[k];else stripMoneyInPlace(v[k]);}
  return v;
 }
+const STOCK_HISTORY=PICK({kind:ANY,id:ANY,saleKey:ANY,productId:ANY,email:ANY,room:ANY,orderCode:ANY,plan:ANY,soldAt:ANY,
+ customer:ANY,memberNumber:ANY,destination:ANY,replacement:PICK({at:ANY,orders:ANY})});
 export function filterStaffStock(data){
- const out={products:(data?.products||[]).map(STAFF_STOCK_PRODUCT).filter(Boolean),accounts:(data?.accounts||[]).map(STAFF_STOCK_ACCOUNT).filter(Boolean)};
+ const out={products:(data?.products||[]).map(STAFF_STOCK_PRODUCT).filter(Boolean),accounts:(data?.accounts||[]).map(STAFF_STOCK_ACCOUNT).filter(Boolean),soldHistory:(data?.soldHistory||[]).map(STOCK_HISTORY).filter(Boolean)};
  // Netflix room structures have no fixed schema here: same money-key drop, never passed raw.
  for(const k of ['netflixRooms','netflixSheetQueue','netflixSheetManual'])if(k in (data||{}))out[k]=data[k]==null?null:dropMoney(data[k]);
  return out;

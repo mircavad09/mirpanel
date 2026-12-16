@@ -1,4 +1,4 @@
-import {createStockBrowser} from './ready-stock-browser.js?v=fix2-1';
+import {createStockBrowser} from './ready-stock-browser.js?v=soldhistory-1';
 import {openProblemStock} from './problem-stock-admin.js?v=fix2-1';
 import {mountNetflixAccountRestock,attachPasswordVisibility} from './netflix-account-restock.js?v=visible-password-1';
 import {parseNetflixStockText,parseReadyAccountsText,stockCards,netflixStockSummary} from './netflix-stock-paste.js?v=room-outcome-1';
@@ -95,7 +95,7 @@ export function mountReadyStock(host,api){
  const roomHost=q('[data-netflix-room-stock]');
  roomHost.innerHTML='<p data-room-status role="status"></p><div data-room-lists></div>';
  const roomStatus=roomHost.querySelector('[data-room-status]'),roomLists=roomHost.querySelector('[data-room-lists]');
- let savedAccounts=[],accountDialog;
+ let savedAccounts=[],soldHistory=[],accountDialog;
  const accountHost=q('[data-saved-accounts]');
  const manageAccount=(data,review=false)=>api(review?endpoint+'/review':endpoint,{method:'POST',body:JSON.stringify(review?data:{accountManage:data})});
  let roomData=[];
@@ -108,10 +108,17 @@ export function mountReadyStock(host,api){
   catch(e){say(e.message||'Hesabı hazır etmək mümkün olmadı.',true);}
   finally{button.disabled=false;}
  },search:async(productId,q)=>{
-  if(!window.MirpanelTeam)return api(endpoint+'/search',{method:'POST',body:JSON.stringify({productId,q})});
-  const needle=q.toLocaleLowerCase();
-  return {matches:stockRows.filter(row=>[row.email,row.room,row.orderCode].some(value=>String(value??'').toLocaleLowerCase().includes(needle)))};
+  const request=api(endpoint+'/search',{method:'POST',body:JSON.stringify({productId,q})});
+  if(!window.MirpanelTeam)return request;
+  const needle=q.toLocaleLowerCase().replace(/^[#№]\s*/,'');
+  const local=stockRows.filter(row=>[row.email,row.room,row.orderCode].some(value=>String(value??'').toLocaleLowerCase().includes(needle)));
+  return {matches:[...local,...(await request).matches]};
  },renderRow:entry=>{
+  if(entry.historical){
+   const panel=document.createElement('p');panel.className='readyStockRecordMeta';
+   panel.textContent=[entry.product,entry.room,entry.plan,entry.orderCode&&'#'+entry.orderCode,entry.data.soldAt&&roomTime.format(new Date(entry.data.soldAt))].filter(Boolean).join(' · ');
+   return panel;
+  }
   if(entry.kind==='account')return renderSavedAccount(entry.data);
   const section=roomSection('',roomData.filter(r=>(r.groupId||r.id)===(entry.data.groupId||entry.id)),undefined,entry.id);const group=section.querySelector('.netflixAccountGroup');
   const heading=group.querySelector('.netflixAccountHeader h4');const id=heading.querySelector('code');heading.replaceChildren('Hesab ',id);
@@ -146,6 +153,12 @@ export function mountReadyStock(host,api){
    bucket:assigned(r)?'sold':r.sellable?'ready':'other',manage:!window.MirpanelTeam,data:r})):
    savedAccounts.filter(r=>r.productId===id).map(r=>({kind:'account',id:r.id,email:r.email,product:r.productName||title,plan:r.planName,orderCode:r.orderCode,
     bucket:r.assigned||r.status==='sold'?'sold':r.reviewRequired||r.packageAvailable===false?'other':'ready',manage:!!r.reviewNote||!window.MirpanelTeam&&r.editable,data:r}));
+  const liveSales=new Map(stockRows.filter(row=>row.bucket==='sold').map(row=>[row.kind+':'+row.id+':'+(row.orderCode||''),row]));
+  for(const sale of soldHistory.filter(row=>row.productId===id)){
+   const live=liveSales.get(sale.kind+':'+sale.id+':'+sale.orderCode);
+   if(live){live.saleKey=sale.saleKey;live.data={...live.data,...sale,replacement:sale.replacement||live.data.replacement};}
+   else stockRows.push({...sale,data:sale,product:title,bucket:'sold',historical:true,manage:true});
+  }
   stockBrowser.update(id,stockRows);
   renderCounts(selected().item);
  }
@@ -694,7 +707,7 @@ export function mountReadyStock(host,api){
   q('[data-sales]').textContent=!item?'—':item.sales===null?ui('Limitsiz'):item.sales;
   q('[data-ready]').textContent=item?item.ready:'—';
   q('[data-sold]').textContent=item?stockRows.filter(row=>row.bucket==='sold'&&
-   (row.kind==='room'?row.plan===item.title:row.data.planIndex===item.index&&row.data.planSignature===item.signature)).length:'—';
+   (row.kind==='room'||row.historical?row.plan===item.title:row.data.planIndex===item.index&&row.data.planSignature===item.signature)).length:'—';
  }
  function updateProductCounts(){
   const {p,item}=selected();
@@ -736,7 +749,7 @@ export function mountReadyStock(host,api){
   if(pending||read)return;
   retry.disabled=true;
   const request=read=api(endpoint);
-  try{const next=await request,p=product.value,i=plan.value;showRooms(next.netflixRooms,next.netflixSheetManual??[],true,next.netflixSheetQueue);rememberDraft();savedAccounts=next.accounts||[];products=next.products;loaded=true;product.replaceChildren(...products.map(x=>new Option(x.title,x.id)));if(products.some(x=>x.id===p))product.value=p;fillPlans(i);renderProducts();renderPlan();showReadError(false);}
+  try{const next=await request,p=product.value,i=plan.value;showRooms(next.netflixRooms,next.netflixSheetManual??[],true,next.netflixSheetQueue);rememberDraft();savedAccounts=next.accounts||[];soldHistory=next.soldHistory||[];products=next.products;loaded=true;product.replaceChildren(...products.map(x=>new Option(x.title,x.id)));if(products.some(x=>x.id===p))product.value=p;fillPlans(i);renderProducts();renderPlan();showReadError(false);}
   catch{showReadError(true);}
   finally{if(read===request)read=null;retry.disabled=false;controls();}
  }

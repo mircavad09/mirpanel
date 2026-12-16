@@ -1,6 +1,7 @@
 import {epinbyPlan} from '../../epinby-product.mjs';
 import {bindRoomExpiry} from './netflix-room-expiry.mjs';
 import {saveReadyDeliverySettings} from './ready-stock-availability.mjs';
+import {soldStockHistory} from './sold-stock-history.mjs';
 import {replacementSummary} from './problem-stock.mjs';
 import {readyAccountList,manageReadyAccount,freeManagementClause} from './ready-stock-management.mjs';
 import {retryRenewalSheet} from './netflix-renewal-sheet.mjs';
@@ -71,6 +72,7 @@ export async function readyStockView(pool,catalog,inventory,security){
    for(const plan of netflix.plans){plan.ready=ready;}
   }
   result.accounts=security?await readyAccountList(c,security,catalog):[];
+  result.soldHistory=security?await soldStockHistory(c,security):[];
   const units=[...result.accounts,...(result.netflixRooms||[])];
   const replaced=await replacementSummary(c,units.map(unit=>unit.id));
   for(const unit of units)if(replaced.has(unit.id))unit.replacement=replaced.get(unit.id);
