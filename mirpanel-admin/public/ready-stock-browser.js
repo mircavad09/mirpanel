@@ -12,7 +12,7 @@ export function stockAddedLabel(value){
 export function sortStockRows(rows){return [...rows].sort((a,b)=>order.compare(a.email||'',b.email||'')||order.compare(a.room||a.plan||'',b.room||b.plan||'')||order.compare(a.id,b.id));}
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
 const key=r=>r.kind+':'+r.id;
-export function createStockBrowser({translate:ui,search,renderRow,onProblem}){
+export function createStockBrowser({translate:ui,search,renderRow,onProblem,onReady}){
  const root=el('section','readyStockBrowser'),header=el('div','readyStockBrowserHeader');
  const label=el('label','readyStockSearch'),input=el('input'),clear=el('button','btn',ui('Təmizlə'));
  label.append(el('span','sr-only',ui('Axtar: e-poçt, sifariş, otaq, PIN')));
@@ -41,6 +41,7 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem}){
    const sold=[row.orderCode&&'#'+row.orderCode,row.plan,stamp&&[dateLabel(stamp,date),dateLabel(stamp,time)].filter(Boolean).join(' ')].filter(Boolean);
    main.lastChild.replaceChildren(el('span','readyStockRecordState',ui('Satılıb')),el('span','readyStockSoldMeta',sold.join(' · ')));
   }
+  if(row.data.reviewNote)main.append(el('p','readyStockRecordMeta',row.data.reviewNote));
   node.append(main);
   const actions=el('div','readyStockRecordActions');
   if(row.bucket==='sold'&&onProblem){
@@ -48,13 +49,17 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem}){
    button.title=ui('Problemli hesab');button.setAttribute('aria-label',button.title);
    button.type='button';button.onclick=()=>onProblem(row,button);actions.append(button);
   }
+  if(row.bucket==='other'&&row.kind==='account'&&row.data.reviewNote&&onReady){
+   const button=el('button','btn',ui('Hazır et'));button.type='button';
+   button.onclick=()=>void onReady(row,button);actions.append(button);
+  }
   if(actions.childElementCount||row.manage)node.append(actions);
   if(row.manage){
    const operations=el('div','readyStockRecordOperations');
    operations.hidden=true;
    const show=()=>{if(!operations.firstChild)operations.append(renderRow(row));operations.hidden=false;return operations;};
    for(const [icon,title,selector] of [['👁','İdarə et',null],['✎','Redaktə et','.readyAccountEdit,.netflixRoomEditAction'],['🗑','Sil','.readyAccountDelete,.netflixRoomDeleteAction']]){
-    if(title==='Sil'&&(row.bucket==='sold'||row.kind==='room'&&!row.data.canDelete))continue;
+    if(title==='Sil'&&(row.data.reviewNote||row.bucket==='sold'||row.kind==='room'&&!row.data.canDelete))continue;
     const button=el('button','btn',icon);button.type='button';button.setAttribute('aria-label',ui(title));
     button.onclick=()=>{if(selector)show().querySelector(selector)?.click();else if(operations.hidden)show();else operations.hidden=true;};
     actions.append(button);

@@ -33,12 +33,12 @@ export const CLIENT_ROUTES={
   ['GET',S+'(avatar|events|summary|count|list|thread|config|orders|file)$'],['POST',S+'(send|read|claim|transfer|redirect-owner|close|upload|assist)$'],
   ['GET','^/api/admin/payment-orders$'],['GET','^/api/admin/payment-orders/'+ID+'(/(details|receipt|status-share|share-image|delivery|delivery-recheck|completed-refund))?$'],['POST','^/api/admin/payment-orders/'+ID+'/(contacted|delivery|delivery-recheck|completed-refund)$'],
   ['GET','^/api/admin/community/shop$'],['POST','^/api/admin/community/shop$'],
-  ['GET','^/api/admin/payment-ready-stock$'],['POST','^/api/admin/payment-ready-stock$'],['POST','^/api/admin/payment-ready-stock/(netflix-extend|problem)$']
+  ['GET','^/api/admin/payment-ready-stock$'],['POST','^/api/admin/payment-ready-stock$'],['POST','^/api/admin/payment-ready-stock/(netflix-extend|problem|review)$']
  ],
  seller:[
   ['GET','^/api/session$'],['POST','^/api/session/activity$'],
   ['GET','^/api/admin/payment-orders$'],['GET','^/api/admin/payment-orders/'+ID+'(/(details|delivery|delivery-recheck))?$'],['POST','^/api/admin/payment-orders/'+ID+'/(delivery|delivery-recheck)$'],
-  ['GET','^/api/admin/payment-ready-stock$'],['POST','^/api/admin/payment-ready-stock(/problem)?$']
+  ['GET','^/api/admin/payment-ready-stock$'],['POST','^/api/admin/payment-ready-stock(/(problem|review))?$']
  ]
 };
 
@@ -73,6 +73,7 @@ export function teamRule(role,method,path,query,products){
   if(post&&path==='/api/admin/community/shop')return {allow:true,kind:'topups',shopActions:STAFF_SHOP_ACTIONS,audit:'topup'};
   // Ready-account stock: read only (no POST), response passes the staff whitelist (no cost / profit / purchase price).
   if(get&&path==='/api/admin/payment-ready-stock')return {allow:true,kind:'stock.read',filter:'staffStock'};
+  if(post&&path==='/api/admin/payment-ready-stock/review')return {allow:true,kind:'stock.review'};
   if(post&&path==='/api/admin/payment-ready-stock/problem')return {allow:true,kind:'stock.problem'};
   if(post&&path==='/api/admin/payment-ready-stock/netflix-extend')return {allow:true,kind:'stock.extend',audit:'stock.netflix-extend'};
   // Owner decision: staff may save ready-account stock (add / edit accounts, delivery setting). Same keys as the
@@ -85,6 +86,7 @@ export function teamRule(role,method,path,query,products){
   const o=path.match(ORDER);
   if(o){const action=o[2]||'';if(get&&['','details'].includes(action))return {allow:true,kind:'orders.read',order:o[1],filter:action?'mask':'orderOne'};if((get||post)&&['delivery','delivery-recheck'].includes(action))return {allow:true,kind:'orders.delivery',order:o[1],filter:get?'delivery':'mask',audit:post?'order.delivery':null,target:o[1]};return deny();}
   if(get&&path==='/api/admin/payment-ready-stock')return {allow:true,kind:'stock.read',filter:'stock'};
+  if(post&&path==='/api/admin/payment-ready-stock/review')return {allow:true,kind:'stock.review'};
   if(post&&path==='/api/admin/payment-ready-stock/problem')return {allow:true,kind:'stock.problem'};
   if(post&&path==='/api/admin/payment-ready-stock')return {allow:true,kind:'stock.write',productBody:true,audit:'stock.add'};
   return deny();
@@ -239,7 +241,7 @@ export function filterOrders(data,products,{staff=false}={}){
 const STAFF_STOCK_PLAN=PICK({index:ANY,title:ANY,signature:ANY,sales:ANY,tracked:ANY,active:ANY,ready:ANY,readyManaged:ANY,waiting:ANY,autoWallet:ANY,allowWaiting:ANY});
 const STAFF_STOCK_PRODUCT=PICK({id:ANY,title:ANY,message:ANY,image:ANY,readyTotal:ANY,unmatchedReady:ANY,scope:ANY,version:ANY,plans:LIST(STAFF_STOCK_PLAN)});
 const STAFF_STOCK_ACCOUNT=PICK({id:ANY,productId:ANY,planKey:ANY,planSignature:ANY,productName:ANY,planName:ANY,planIndex:ANY,createdAt:ANY,orderCode:ANY,email:ANY,structured:ANY,status:ANY,revision:ANY,
- customer:PICK({name:ANY,id:ANY,assignedAt:ANY}),paidUntil:ANY,assigned:ANY,reviewRequired:ANY,packageAvailable:ANY});
+ customer:PICK({name:ANY,id:ANY,assignedAt:ANY}),paidUntil:ANY,assigned:ANY,reviewRequired:ANY,reviewNote:ANY,packageAvailable:ANY});
 const STOCK_MONEY_KEY=/cost|maya|profit|qazanc|purchase|alis|alış|margin|price|cents|amount|fee|supplier/i;
 const dropMoney=v=>Array.isArray(v)?v.map(dropMoney):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).filter(([k])=>!STOCK_MONEY_KEY.test(k)).map(([k,x])=>[k,dropMoney(x)])):v;
 // In place: the team gate replays the cleaned body to the existing save handler.

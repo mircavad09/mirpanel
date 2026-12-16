@@ -10,12 +10,12 @@ import {createStockBrowser} from '/ready-stock-browser.js';
 import {openProblemStock} from '/problem-stock-admin.js';
 const rows=Array.from({length:30},(_,i)=>({deliveryId:'synthetic-'+i,code:String(15040+i),customer:'Uzun sınaq müştəri adı '+i,expiresOn:'2027-01-14'}));
 window.calls=[];
-const browser=createStockBrowser({translate:s=>s,search:async()=>({matches:[]}),renderRow:()=>document.createElement('div'),onProblem:(row,button)=>openProblemStock({
+const browser=createStockBrowser({translate:s=>s,search:async()=>({matches:[]}),renderRow:()=>document.createElement('div'),onReady:row=>calls.push('ready:'+row.id),onProblem:(row,button)=>openProblemStock({
  endpoint:'/fixture',source:{kind:row.kind},button,productName:row.product,translate:s=>s,
  api:async(_endpoint,init)=>{const request=JSON.parse(init.body);calls.push(request.action);return request.action==='open'?{rows}:request.action==='stock'?{rows:[]}:{sent:request.rows.length};}
 })});
 document.querySelector('#root').append(browser.element);
-browser.update('test',[{id:'one',kind:'account',bucket:'sold',email:'numune@example.com',product:'Sınaq məhsulu',orderCode:'15002',plan:'1 ay',manage:true,data:{assignedAt:'2026-12-15T15:49:00Z'}}]);
+browser.update('test',[{id:'one',kind:'account',bucket:'sold',email:'numune@example.com',product:'Sınaq məhsulu',orderCode:'15002',plan:'1 ay',manage:true,data:{assignedAt:'2026-12-15T15:49:00Z'}},{id:'review',kind:'account',bucket:'other',email:'numune@example.com',product:'Sınaq məhsulu',manage:true,data:{reviewNote:'Satışdan çıxarılıb: №15002 qismən ləğv, şifrəni dəyişib yenidən hazır edin'}}]);
 </script>`;
 const server=http.createServer(async(req,res)=>{
  try{
@@ -58,8 +58,14 @@ try{
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await dialog.locator('.problemStockSend').click();
   await dialog.getByText('1 sifarişə əvəzləmə göndərildi.').waitFor();
-  assert.deepEqual(await page.evaluate(()=>calls),['open','send']);
+  await dialog.getByRole('button',{name:'Bağla',exact:true}).click();
+  await page.getByRole('button',{name:'Hazır deyil · 1'}).click();
+  const held=page.locator('[data-stock-record="account:review"]');
+  await held.getByText('Satışdan çıxarılıb:',{exact:false}).waitFor();
+  assert.equal(await held.getByRole('button',{name:'Redaktə et'}).isVisible(),true);
+  await held.getByRole('button',{name:'Hazır et'}).click();
+  assert.deepEqual(await page.evaluate(()=>calls),['open','send','ready:review']);
   await page.close();
  }
- console.log('PASS 375px and 1280px stock row, dialog, selection, fill, scroll and send');
+ console.log('PASS 375px and 1280px stock row, dialog, selection, fill, scroll, send and review action');
 }finally{await browser?.close();await new Promise(r=>server.close(r));}

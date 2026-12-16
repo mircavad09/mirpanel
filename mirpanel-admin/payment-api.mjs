@@ -771,6 +771,19 @@ export function createPaymentSystem(options) {
       if(result.sent&&!result.replayed){readInventory.invalidate();storefront=undefined;}
       json(response,200,result);return true;
     }
+    if(url.pathname==='/api/admin/payment-ready-stock/review'&&options.saveReadyStock){
+      if(request.method!=='POST')throw Object.assign(Error('POST tələb olunur.'),{status:405});
+      if(!options.readyStockAllowed?.(request))throw Object.assign(Error('Bu əməliyyata icazəniz yoxdur.'),{status:403});
+      const member=options.readyStockTeam?.(request);
+      const actor=member||((await options.readyStockOwnerAllowed?.(request))?{role:'owner'}:null);
+      if(!actor)throw Object.assign(Error('Bu əməliyyata icazəniz yoxdur.'),{status:403});
+      response.setHeader('Cache-Control','private, no-store');
+      const input=await readBody(request,15000);
+      if(!input||!['open','edit','ready'].includes(input.action))throw Object.assign(Error('Bu əməliyyata icazəniz yoxdur.'),{status:403});
+      const result=await options.saveReadyStock(security,config.tokenSecret,await loadCatalog(),actorName,{accountManage:input},actor);
+      if(input.action==='ready'&&!result.replayed){readInventory.invalidate();storefront=undefined;}
+      json(response,200,result);return true;
+    }
     if(['/api/admin/payment-ready-stock','/api/admin/payment-ready-stock/sales','/api/admin/payment-ready-stock/message','/api/admin/payment-ready-stock/search'].includes(url.pathname)&&options.readyStockAllowed){
       if(!options.readyStockAllowed(request))throw Object.assign(new Error('Bu bölmə yalnız adminə açıqdır.'),{status:403});
       response.setHeader('Cache-Control','private, no-store');

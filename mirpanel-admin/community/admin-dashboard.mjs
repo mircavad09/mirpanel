@@ -65,7 +65,7 @@ async function sales(pool,today){
 
 async function lowStock(pool,catalog){
  const titles=new Map((catalog?.products||[]).filter(p=>p.active!==false).map(p=>[p.id,p.title]));
- const managed=(await pool.query(`select p.product_id,count(u.id) filter (where u.delivery_id is null)::int ready
+ const managed=(await pool.query(`select p.product_id,count(u.id) filter (where u.delivery_id is null and (to_jsonb(u)->>'review_reason') is null)::int ready
   from mirpanel_community.ready_stock_plans p left join mirpanel_community.ready_stock_units u
    on (u.product_id,u.plan_key,u.plan_signature)=(p.product_id,p.plan_key,p.plan_signature)
   group by p.product_id`)).rows;

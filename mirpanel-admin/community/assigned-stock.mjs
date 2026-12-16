@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import {roomStates} from './netflix-room-state.mjs';
 import {safeCalendarDate,bakuDate} from '../payment-order-lifecycle.mjs';
 import {paid} from './order-delivery.mjs';
-import {readyAccountPackage} from './ready-stock-management.mjs';
+import {readyAccountPackage,freeStockReviewClause} from './ready-stock-management.mjs';
 import {subscriptionReminderEntries} from './subscriptions.mjs';
 const S='mirpanel_community.',fail=(status,message)=>Object.assign(Error(message),{status});
 const uuid=x=>typeof x==='string'&&/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(x);
@@ -57,7 +57,7 @@ export async function assignedStock(pool,security,catalog,actor,input){
    if(kind==='room'){
     rows=(await c.query(`select r.id,r.room_name name,g.account_cipher,g.id group_id,coalesce(r.stock_ends_on,g.ends_on)::text ends_on from ${S}netflix_room_sellable v join ${S}netflix_room_units r on r.id=v.id join ${S}netflix_room_groups g on g.id=r.group_id where r.id<>$1 order by g.created_at,r.room_key,r.id`,[id])).rows.map(r=>({id:r.id,name:r.name,email:decrypt(security,r.account_cipher,r.group_id).email,endsOn:r.ends_on}));
    }else{
-    rows=[];const list=(await c.query(`select u.id from ${S}ready_stock_units u left join ${S}ready_stock_management m on m.unit_id=u.id where u.id<>$1 and u.product_id=$2 and u.plan_key=$3 and u.plan_signature=$4 and u.delivery_id is null and m.assignment_id is null and m.deleted_at is null order by u.created_at,u.id`,[id,s.r.product_id,s.r.plan_key,s.r.plan_signature])).rows;
+    rows=[];const list=(await c.query(`select u.id from ${S}ready_stock_units u left join ${S}ready_stock_management m on m.unit_id=u.id where u.id<>$1 and u.product_id=$2 and u.plan_key=$3 and u.plan_signature=$4 and u.delivery_id is null and m.assignment_id is null and m.deleted_at is null${freeStockReviewClause('u')} order by u.created_at,u.id`,[id,s.r.product_id,s.r.plan_key,s.r.plan_signature])).rows;
     if(!await held(c,s.r))for(const r of list){const t=await load(c,security,kind,r.id,catalog);rows.push({id:r.id,email:t.email,name:t.planName,endsOn:targetExpiry(t)});}
    }
    await c.query('commit');return {targets:rows.map(r=>({...r,available:true,compatible:!!s.until&&!!r.endsOn&&r.endsOn>=s.until})),paidUntil:s.until||null};
@@ -107,6 +107,7 @@ export async function assignedStock(pool,security,catalog,actor,input){
     if(s.r.delivery_id)await c.query(`insert into ${S}netflix_room_delivery_credentials(delivery_id,suppress_message) values($1,true) on conflict(delivery_id) do update set suppress_message=true`,[s.r.delivery_id]);
    }else{
     if([t.r.product_id,t.r.plan_key,t.r.plan_signature].join('|')!==[s.r.product_id,s.r.plan_key,s.r.plan_signature].join('|')||await held(c,t.r))throw fail(409,'Yeni hesabın paketi uyğun deyil və ya rezervdədir.');
+    if(t.r.review_reason)throw fail(409,'Bu hesab stok yoxlamasındadır.');
     if(!t.value.account?.email||!t.value.account?.password)throw fail(409,'Yeni hesabın giriş məlumatları tam deyil.');
     if(input.disposition==='return'&&input.oldCredentialsRotated!==true)throw fail(409,'Köhnə hesabın şifrəsini yeniləyib sonra satışa qaytarın.');
     const d=decrypt(security,s.a.message_cipher,s.a.id),cipher=security.encryptSecret(JSON.stringify({...d,...t.value.account,message:t.value.message||''}));
