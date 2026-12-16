@@ -80,3 +80,14 @@ body #supportWidget[data-support-open=true] .support-fab{display:none!important}
 #supportWidget #aiSupportPanel.is-guest-gate .support-messages,#supportWidget #aiSupportPanel.is-guest-gate .support-private-compose,#supportWidget #aiSupportPanel.is-guest-gate .support-private-topics,#supportWidget #aiSupportPanel.is-guest-gate .support-private-handoff,#supportWidget #aiSupportPanel.is-guest-gate .support-login-required,#supportWidget #aiSupportPanel.is-guest-gate .sc-new,.is-guest-gate .support-private-topics,.is-guest-gate .support-private-compose{display:none!important}
 #supportWidget #aiSupportPanel .support-heading:has(.support-bot-logo,.support-operator-photo)::before{content:none;display:none}
 #supportWidget #aiSupportPanel .support-heading .support-bot-logo{width:36px;height:36px;border-radius:50%}
+
+#aiSupportPanel .support-faq{display:grid;gap:8px;padding:8px}
+#aiSupportPanel .support-faq[hidden],#aiSupportPanel .support-private-topics[hidden]{display:none}
+#aiSupportPanel .support-faq p{margin:0;padding:8px;white-space:pre-wrap;overflow-wrap:anywhere}
+#aiSupportPanel .support-faq-answer{background:#1a1d22;border-radius:10px}
+#aiSupportPanel .support-faq-answer a{color:#7cc4ff}
+#aiSupportPanel .support-faq-choice{justify-self:end;background:#303338;border-radius:10px}
+#aiSupportPanel .support-faq button{width:100%;padding:9px;background:#1a1d22;border:1px solid #2b313a;border-radius:11px;color:#f5f6f8;font-size:12.5px;font-weight:700;text-align:left}
+#aiSupportPanel .support-faq button.support-faq-operator{background:linear-gradient(135deg,#22c55e,#15803d);color:#fff}
+#aiSupportPanel .support-faq button.support-faq-other{color:#f5c400}
+#aiSupportPanel .support-private-topics .support-private-handoff{border-color:#22c55e;color:#4ade80}

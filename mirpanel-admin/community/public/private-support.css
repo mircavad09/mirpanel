@@ -191,3 +191,25 @@
 @media(max-width:600px){
  .ps-orders-dialog.ps-staff-orders{position:fixed;inset:auto 0 0;margin:0;width:100%;max-height:88dvh;border-radius:17px 17px 0 0;padding-bottom:env(safe-area-inset-bottom)}
 }
+
+.ps-log-wrap{position:relative;display:flex;flex-direction:column;flex:1 1 0;min-height:0}
+.private-support-desk .ps-jump-latest{position:absolute;z-index:3;right:14px;bottom:12px;display:grid;place-items:center;width:42px;height:42px;min-height:0;padding:0;border-radius:50%;background:#1f232a;border:1px solid #3a4048;color:#fff;box-shadow:0 4px 14px #0008;font-size:21px}
+.ps-jump-latest[hidden],.ps-jump-latest b[hidden]{display:none!important}
+.ps-jump-latest b{position:absolute;right:-4px;top:-4px;min-width:18px;height:18px;line-height:18px;padding:0 3px;box-sizing:border-box;border-radius:999px;background:#22c55e;color:#04210f;font-size:11px}
+.private-support-desk.ps-staff-chat .ps-chat-title .ps-more>summary{width:40px;height:40px;box-sizing:border-box;display:grid;place-items:center;padding:0;border:1px solid #2b313a;border-radius:11px;background:#1b1f25;font-size:22px}
+.ps-filters [data-support-filter=redirected]{border-color:#a855f7;color:#d8b4fe}
+.ps-owner-label{display:inline-block;margin-left:6px;padding:0 4px;border:1px solid #6b3fa0;border-radius:5px;color:#d8b4fe;font-size:10px}
+.ps-log .mp-chat-order-message{grid-template-columns:minmax(0,1fr) 25px}
+.ps-log .mp-chat-order-message>.mp-chat-order,.ps-log .mp-chat-order-message>.mp-chat-order-sender{grid-column:1}
+.ps-log .mp-chat-order-message>.mp-chat-order-sender{text-align:right}
+.ps-log .mp-chat-order-message>.mp-chat-order-bell{grid-column:2}
+.ps-faq-editor{overflow:auto;max-height:45dvh}
+.ps-faq-editor form,.ps-faq-editor label{display:grid;gap:6px}
+.ps-faq-editor form{gap:10px}
+.ps-faq-editor fieldset{min-width:0}
+.ps-faq-editor input,.ps-faq-editor textarea{box-sizing:border-box;width:100%}
+
+.ps-staff-chat .ps-message.is-customer .sc-avatar{width:26px;height:26px;border-radius:50%;overflow:hidden}
+.ps-staff-chat .ps-message.is-customer .sc-avatar img{width:100%;height:100%;object-fit:cover}
+.ps-staff-chat .ps-message.is-customer .sc-author{font-size:11px;color:#9aa0a6}
+.ps-staff-chat .ps-message.is-customer.sc-grouped .sc-author{display:none}
