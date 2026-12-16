@@ -14,7 +14,8 @@ import {createPaymentSystem} from '../mirpanel-admin/payment-api.mjs';
 process.env.MIRPANEL_CART_V2_TEST='1';
 const f=await shopFixture(),{pool,id,method}=f;
 const independent=new pg.Pool({...f.connection,options:'-c search_path=mirpanel_community,public'});
-const config={encryptionKey:randomBytes(32).toString('base64'),tokenSecret:randomBytes(32).toString('base64')};
+const config={supabaseUrl:'https://synthetic.invalid',supabaseSecretKey:'synthetic',receiptsBucket:'synthetic',
+ encryptionKey:randomBytes(32).toString('base64'),tokenSecret:randomBytes(32).toString('base64')};
 const security=createPaymentSecurity(config);
 const email='numune@example.com',password='Test-Pass-123',log={info(){}};
 try{
@@ -94,6 +95,7 @@ try{
   const request=(role,method,body)=>fetch(url,{method,headers:{'x-role':role,'x-csrf-token':'test'},...(body?{body:JSON.stringify(body)}:{})});
   const input={orderCodes:['25103','25101'],apply:true};
   assert.equal((await fetch(url,{method:'POST',headers:{'x-role':'owner'},body:JSON.stringify(input)})).status,403);
+  assert.equal((await request('owner','POST',{orderCodes:['25103']})).status,400);
   for(const role of ['staff','seller'])for(const method of ['GET','POST'])
    assert.equal((await request(role,method,method==='POST'?input:null)).status,403);
   const preview=await request('owner','GET');
