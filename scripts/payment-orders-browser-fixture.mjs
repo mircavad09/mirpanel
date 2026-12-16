@@ -53,7 +53,7 @@ window.api=async(path,options={})=>{
  }
  if(isOrderAction){const id=orderParts[4],type=orderParts[5]; const pending=state.pending.findIndex(item=>item.id===id); if(type==="approve"){if(pending<0)return {idempotent:true,status:"completed"};const item=state.pending.splice(pending,1)[0];item.status="completed";item.completedAt=new Date().toISOString();state.all.unshift(item);return {idempotent:false,status:"completed"};}if(type==="reject"){if(pending<0)return {idempotent:true,status:"rejected"};state.pending.splice(pending,1);return {idempotent:false,status:"rejected"};}const expiring=state.expiring.findIndex(item=>item.id===id);if(expiring<0)return {idempotent:true};const item=state.expiring.splice(expiring,1)[0];item.contactedAt=new Date().toISOString();return {idempotent:false,contactedAt:item.contactedAt};}
  if(parsed.pathname==="/api/admin/payment-orders"){
-  const tab=parsed.searchParams.get("tab")||"pending",page=Number(parsed.searchParams.get("page")||1),pageSize=20;
+  const tab=parsed.searchParams.get("tab")||"pending",page=Number(parsed.searchParams.get("page")||1),pageSize=${Number(process.env.MIRPANEL_FIXTURE_PAGE_SIZE || 20)};
   if(${latency}&&parsed.searchParams.get("pendingStage")==="delivery")await new Promise(r=>setTimeout(r,450));
   let rows=tab==="pending"?(parsed.searchParams.get("pendingStage")==="delivery"?state.delivery||[]:state.pending):tab==="today"?state.all.slice(0,3):tab==="expiring"?state.expiring:state.all;
   const productId=parsed.searchParams.get("productId")||"";if(productId)rows=rows.filter(item=>item.productId===productId);

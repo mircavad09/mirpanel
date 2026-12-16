@@ -25,7 +25,7 @@ import { validatePaymentNumber } from "../mirpanel-admin/payment-security.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (name) => fs.readFileSync(path.join(root, name), "utf8");
 
-assert.equal(PAYMENT_ORDER_PAGE_SIZE, 20);
+assert.equal(PAYMENT_ORDER_PAGE_SIZE, 50);
 for (const tab of ["pending", "today", "all", "cancelled", "expiring"]) assert.equal(normalizeOrderListParams({ tab }).tab, tab);
 assert.equal(normalizeOrderListParams({ tab: "all" }, new Date("2026-09-03T12:00:00+04:00")).period, "all");
 assert.equal(normalizeOrderListParams({ tab: "today" }).period, "today");

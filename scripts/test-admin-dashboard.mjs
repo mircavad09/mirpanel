@@ -60,13 +60,13 @@ try{
  assert.deepEqual((await recent()).users.map(user=>user.id),['owner']);
  assert.equal((await adminDashboard(pool)).active30,1);
  await pool.query(`insert into "user"(id,name,email,"emailVerified")
-  select 'active-'||i,'Active '||i,'active-'||i||'@example.test',true from generate_series(1,24) i`);
+  select 'active-'||i,'Active '||i,'active-'||i||'@example.test',true from generate_series(1,54) i`);
  await pool.query(`insert into community_customer_activity(user_id,last_seen)
   select id,statement_timestamp()-interval '3 minutes' from "user" where id like 'active-%'`);
  const first=await recent(),next=await adminDirectory(pool,null,{filter:'active30',page:'2'});
- assert.deepEqual([first.total,first.users.length,first.hasMore,next.total,next.users.length,next.hasMore],[25,20,true,25,5,false]);
- assert.equal(new Set([...first.users,...next.users].map(user=>user.id)).size,25);
- assert.equal((await adminDashboard(pool)).active30,25);
+ assert.deepEqual([first.total,first.users.length,first.hasMore,next.total,next.users.length,next.hasMore],[55,50,true,55,5,false]);
+ assert.equal(new Set([...first.users,...next.users].map(user=>user.id)).size,55);
+ assert.equal((await adminDashboard(pool)).active30,55);
  await pool.query("insert into wallet_accounts(user_id,cents) values('a',1101),('b',500)");
  await pool.query("insert into wallet_topups(id,user_id,request_id,requested_cents,method_id,status) values($1,'a',$2,1000,$3,'reviewing')",[id(),id(),method]);
  assert.equal((await adminDashboard(pool)).walletCents,'1601');

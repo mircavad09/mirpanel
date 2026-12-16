@@ -13,7 +13,7 @@
     orderActions: new Set(), methodActions: new Set(), orderQuery: emptyQuery(),
     selectedOrderIds: new Set(), batchBusy: false,
     costs: [], costDirty: new Set(), costSaving: false, costBackfillPreview: null, costBackfillBusy: false,
-    orderMeta: { counts: { pending: 0, today: 0, all: 0, expiring: 0 }, statistics: null, pagination: { page: 1, pageSize: 20, total: 0, totalPages: 1 }, filters: { products: [], plans: [], methods: [] }, appliedFilters: {}, selection: { ids: [], total: 0 } },
+    orderMeta: { counts: { pending: 0, today: 0, all: 0, expiring: 0 }, statistics: null, pagination: { page: 1, pageSize: 50, total: 0, totalPages: 1 }, filters: { products: [], plans: [], methods: [] }, appliedFilters: {}, selection: { ids: [], total: 0 } },
     orderRequestSequence: 0
   };
   const $p = (id) => document.getElementById(id);
@@ -550,7 +550,7 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
     if(query.get("tab")!=="all")query.set("summaryOnly","true");
     else {
       query.delete("preserveFilters");
-      for(const [name,value] of query)if(!value)query.delete(name);
+      for(const [name,value] of [...query])if(!value)query.delete(name);
       query.sort();
     }
     return query;
@@ -588,7 +588,15 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
     if(host&&host.innerHTML!==cached?.breakdown)host.innerHTML=cached?.breakdown||"";
   }
 
-  async function refreshAllFinance(view){
+  function closedFinanceMonth(query) {
+    const from=query.get("dateFrom");
+    const today=bakuOrderDay(new Date());
+    return from?.endsWith("-01") && from.slice(0,7)<today.slice(0,7)
+      && query.get("dateTo")===archiveRange(from,today).dateTo;
+  }
+
+  async function refreshAllFinance(view,{force=false}={}){
+    if(!force && closedFinanceMonth(view.query) && financeReports.has(view.key))return;
     try{
       await requestFinanceReport(view.query);
       if(view!==allFinanceView)return;
@@ -858,7 +866,7 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
     const current=new Map(paymentState.costs.map(row=>[costKey(row),row]));
     paymentState.costs=(event.detail.rows||[]).map(row=>paymentState.costDirty.has(costKey(row))?current.get(costKey(row))||row:row);
     if($p('paymentCostsList'))renderCosts();
-    invalidateOrders();try{localStorage.setItem('mirpanel.costs-saved',String(Date.now()));}catch{}
+    invalidateOrders({historicalFinance:true});try{localStorage.setItem('mirpanel.costs-saved',String(Date.now()));}catch{}
     if(!$p('paymentOrdersView')?.classList.contains('hidden'))loadOrders({automatic:true}).catch(()=>toast('Maya saxlanıldı, hesabat yenilənmədi. Yenidən cəhd edin.'));
   });
   function renderCostBackfill() {
@@ -915,11 +923,12 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
     finally { paymentState.costSaving = false; renderCosts(); }
   }
 
-  function invalidateOrders() {
+  function invalidateOrders({historicalFinance=false}={}) {
     orderRevision += 1;
     orderPages.clear();
     orderRequests.clear();
     financeRequests.clear();allFinanceView=null;
+    if(historicalFinance)financeReports.clear();
     orderCountRequest = undefined;
     paymentState.countsAt=0;financeBreakdown=null;
   }
@@ -954,7 +963,7 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
     const reportQuery=financeQuery(query);
     const orderSearch=(query.get("search")||"").toUpperCase().replace(/[^A-Z0-9-]/g,"");
     const isAll=query.get("tab")==="all";
-    const view=isAll&&!/^(?:[0-9]{1,18}|MP-[A-F0-9]{6})$/.test(orderSearch)
+    const view=isAll&&$p("paymentMonthlyReports")&&!/^(?:[0-9]{1,18}|MP-[A-F0-9]{6})$/.test(orderSearch)
       ? {key:reportQuery.toString(),query:reportQuery} : null;
     allFinanceView=view;
     paymentState.reportError=false;
@@ -963,7 +972,7 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
       const archive=$p("paymentMonthlyArchiveMonth");
       if(archive)archive.disabled=false;
       renderMonthlyReports();
-      void refreshAllFinance(view);
+
     }else{
       paymentState.orderMeta.statistics=null;
       paymentState.orderMeta.financeFilters=null;
@@ -991,11 +1000,12 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
       renderOrders(background);
       visibleOrderPage = key;
       list?.setAttribute("data-order-page", key);
+      if(list)list.inert=false;
       if (status) status.textContent = `${result.appliedFilters?.exactSearch?'Bütün tarixçə üzrə ID axtarışı · ':''}${paymentState.orderMeta.pagination.total || 0} nəticə göstərilir.`;
     };
     if (pageChanged) {
       if (cached) apply(cached, false);
-      else {
+      else if (!list?.querySelector("[data-payment-order-id]")) {
         for(const card of list?.querySelectorAll('[data-payment-order-id]')||[])fieldsObserver.unobserve(card);
         lastOrderMarkup=null;
         const loading = document.createElement("div");
@@ -1009,15 +1019,15 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
         if (status) status.textContent = "";
       }
     }
-    if (list) list.setAttribute("aria-busy", "true");
+    if (list) {
+      list.setAttribute("aria-busy", "true");
+      list.inert=visibleOrderPage!==key;
+    }
     if(automatic)query.set('preserveFilters','true');
     const anchor=automatic&&list&&!pageChanged?(window.AdminLive?.anchor(list)||(paymentState.orders[0]?{id:paymentState.orders[0].id}:null)):null;
     if(anchor){query.set('anchorId',anchor.id);query.set('anchorIndex',String(paymentState.orders.findIndex(o=>o.id===anchor.id)));}
     try {
       const listReady = requestOrderPage(query,key);
-      if (query.get("tab")==="today") {
-        void loadFilteredOrderReport(financeQuery(query),requestSequence,revision,listReady);
-      }
       const result = await listReady;
       if (revision !== orderRevision) return;
       orderPages.set(key,result);
@@ -1036,6 +1046,10 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
         void refreshAllFinance(allFinanceView);
       }
       apply(result,automatic);
+      if(view && view===allFinanceView)void refreshAllFinance(view);
+      if(query.get("tab")==="today" && $p("paymentMonthlyReports")) {
+        void loadFilteredOrderReport(financeQuery(query),requestSequence,revision,listReady);
+      }
       if(!automatic)queueMicrotask(()=>void refreshOrderCounts().catch(()=>{}));
       if(!automatic&&result.permissions?.manage&&result.counts?.delivery>0&&query.get("pendingStage")==="payment"){
         const warm=new URLSearchParams(Object.entries(emptyQuery()).filter(([,value])=>value!==""));
@@ -1046,7 +1060,7 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
         }
       }
       window.AdminLive?.notice(list,automatic?result.liveWindow?.newBeforeAnchor||0:0,async()=>{paymentState.orderQuery.page=1;await loadOrders();},'Yeni sifarişlər var');
-      if (status) status.textContent = result.liveWindow?.anchorMissing?'Baxılan sifariş bu filtrdən çıxıb. Yaxın mövqe qorundu.':`${result.appliedFilters?.exactSearch?'Bütün tarixçə üzrə ID axtarışı · ':''}${paymentState.orderMeta.pagination.total || 0} nəticə göstərilir.`;
+      if (status) status.textContent = `${result.appliedFilters?.exactSearch?'Bütün tarixçə üzrə ID axtarışı · ':''}${paymentState.orderMeta.pagination.total || 0} nəticə göstərilir.`;
     } catch (error) {
       if (requestSequence !== paymentState.orderRequestSequence || revision !== orderRevision) return;
       if(!isAll){paymentState.reportError=true;renderStatistics();}
@@ -1060,7 +1074,8 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
       // A transport failure is not an empty search result.
       list?.querySelector('.emptyState')?.remove();
       list?.querySelector('[data-retry-payment-orders]')?.remove();
-      list?.prepend(retry);
+      if(list?.inert)status?.append(" ",retry);
+      else list?.prepend(retry);
     } finally { if (requestSequence === paymentState.orderRequestSequence) list?.removeAttribute("aria-busy"); }
   }
 
@@ -1121,6 +1136,8 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
     return orderCountRequest=pending;
   }
 
+  document.addEventListener('mirpanel:admin-order-change',()=>{invalidateOrders();void loadOrders({automatic:true});});
+
   function applyDeliveredOrder(id,result) {
     if(window.MirpanelTeam?.role==='seller'){document.dispatchEvent(new Event('mirpanel:seller-order-change'));return;}
     const order=paymentState.orders.find(o=>o.id===id);
@@ -1143,11 +1160,7 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
     const remove=completed&&paymentState.orderQuery.tab==='pending'&&paymentState.pendingStage==='delivery';
     const card=$p('paymentOrdersList')?.querySelector('[data-payment-order-id="'+CSS.escape(id)+'"]');
     if(remove){
-      paymentState.orders=paymentState.orders.filter(o=>o.id!==id);card?.remove();
-      paymentState.orderMeta.pagination.total=Math.max(0,(paymentState.orderMeta.pagination.total||0)-1);
-      const pagination=paymentState.orderMeta.pagination;
-      if($p('paymentOrdersPageInfo'))$p('paymentOrdersPageInfo').textContent=`Səhifə ${pagination.page} / ${pagination.totalPages} · ${pagination.total} sifariş`;
-      if(!paymentState.orders.length)$p('paymentOrdersList')?.insertAdjacentHTML('beforeend','<div class="emptyState">Bu seçimə uyğun sifariş tapılmadı.</div>');
+      void loadOrders({automatic:true});
     }else if(card){
       const template=document.createElement('template');template.innerHTML=orderCard(order);
       const fresh=template.content.firstElementChild;fieldsObserver.unobserve(card);card.replaceWith(fresh);
@@ -1207,7 +1220,7 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
         const reason=await paymentActionDialog({title:'Sifariş ləğv edilsin?',message:`Sifariş №${preview.orderCode}. Ödəniş üsulu: ${preview.method}. ${(preview.lines||[]).map(x=>`${x.title||'Məhsul'} · ${x.plan||''} · ${x.quantity} ədəd`).join('; ')}. ${refund}`,confirmText:'Ləğvi təsdiqlə',danger:true,cancellationReason:true});
         if(!reason)return;
         await paymentApi(url,{method:'POST',body:JSON.stringify({previewToken:preview.previewToken,...reason})});
-        invalidateOrders();toast('Ləğv qeydə alındı.');await loadOrders();
+        invalidateOrders({historicalFinance:true});toast('Ləğv qeydə alındı.');await loadOrders({automatic:true});
       }finally{paymentState.orderActions.delete(id);}
       return;
     }
@@ -1502,9 +1515,12 @@ const rows=data.rows||[];list.innerHTML=`<div class="warningBox">Bu qeydlər avt
             if (deleteMethodButton.isConnected) deleteMethodButton.disabled = false;
           }
         }
-        if (event.target.closest("#paymentOrdersRefresh")) await loadOrders();
+        if (event.target.closest("#paymentOrdersRefresh")) {
+          if(allFinanceView && closedFinanceMonth(allFinanceView.query))financeReports.delete(allFinanceView.key);
+          await loadOrders();
+        }
         if (event.target.closest("[data-retry-payment-orders]")) await loadOrders();
-        if (event.target.closest("[data-retry-finance-report]")) { if(allFinanceView)await refreshAllFinance(allFinanceView);else await loadOrders(); }
+        if (event.target.closest("[data-retry-finance-report]")) { if(allFinanceView)await refreshAllFinance(allFinanceView,{force:true});else await loadOrders(); }
         if (event.target.closest("#paymentReviewsRefresh")) await loadEmails();
         if (event.target.closest("#paymentCostsSaveAll")) await saveCosts([...paymentState.costDirty]);
         if (event.target.closest("#paymentCostBackfillPreview")) await loadCostBackfillPreview();
@@ -1571,7 +1587,7 @@ const rows=data.rows||[];list.innerHTML=`<div class="warningBox">Bu qeydlər avt
         if (card && event.target.closest("[data-cancel-fulfillment]")) await handleOrderAction(card, "cancel-fulfillment");
         if (card && event.target.closest('[data-completed-refund]')) {
           const {openCompletedRefund}=await import('/completed-order-refund.js?v=partialview-1');
-          await openCompletedRefund(card.dataset.paymentOrderId,{api:paymentApi,returnFocus:event.target.closest('[data-completed-refund]'),updated:async()=>{invalidateOrders();await loadOrders();toast('Ləğv və MirPanel balansına qaytarma qeydə alındı.');}});
+          await openCompletedRefund(card.dataset.paymentOrderId,{api:paymentApi,returnFocus:event.target.closest('[data-completed-refund]'),updated:async()=>{invalidateOrders({historicalFinance:true});await loadOrders({automatic:true});toast('Ləğv və MirPanel balansına qaytarma qeydə alındı.');}});
         }
         if (card && event.target.closest("[data-claim-payment]")) {
           if(paymentState.orderActions.has(card.dataset.paymentOrderId))return;
@@ -1634,7 +1650,7 @@ const rows=data.rows||[];list.innerHTML=`<div class="warningBox">Bu qeydlər avt
         else void loadMonthlyReports().catch(()=>{});
       }
     },true);
-    const refreshCostReport=()=>{invalidateOrders();if(!$p('paymentOrdersView')?.classList.contains('hidden'))loadOrders({automatic:true}).catch(()=>{});};
+    const refreshCostReport=()=>{invalidateOrders({historicalFinance:true});if(!$p('paymentOrdersView')?.classList.contains('hidden'))loadOrders({automatic:true}).catch(()=>{});};
     window.addEventListener('storage',e=>{if(e.key==='mirpanel.costs-saved')refreshCostReport();});
     const refreshVisibleOrders=()=>{if(!$p('paymentOrdersView')?.classList.contains('hidden'))void loadOrders({automatic:true});};
     window.addEventListener('focus',refreshVisibleOrders);
