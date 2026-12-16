@@ -397,7 +397,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
    else if(rule.filter==='topupFinance')rewrite(res,d=>filterTopupFinance(d));
    await auditAfter(req,res,s,rule,input);
    res.setHeader('Cache-Control','private, no-store');
-   return {session:{role:'admin',team:{...actorOf(s),products:s.products},csrfToken:s.csrfToken,preview:null,draft:null,pendingUploads:new Map()}};
+   return {session:{role:'admin',team:{...actorOf(s),products:s.products,version:s.version},csrfToken:s.csrfToken,preview:null,draft:null,pendingUploads:new Map()}};
   }
  };
 }

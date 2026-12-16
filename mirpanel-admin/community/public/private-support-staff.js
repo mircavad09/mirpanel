@@ -1,5 +1,5 @@
 import {faqEditor} from './support-faq-admin.js?v=faq-1';
-import {orderChatCard} from './order-chat-cards.js?v=admin-timeline-1';
+import {orderChatCard} from './order-chat-cards.js?v=p9-merge-1';
 import {openSupportOrders} from './support-orders.js?v=staff-chat-design-1';
 import {supportLiveFeed} from './support-live-client.js?v=support-admin-20261128';
 import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage} from './support-chat-ui.js?v=faq-1';
