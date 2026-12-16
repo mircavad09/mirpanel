@@ -20,9 +20,10 @@ create table if not exists ${L}(
  actor_id uuid, created_at timestamptz not null default now(),
  description text, request_hash text
 );
-create index if not exists seller_balance_ledger_seller_latest on ${L}(seller_id,id desc);
 revoke all on ${L},${R} from public,anon,authenticated;`;
-export const ensureSellerBalance=pool=>ensureSchema(pool,'seller-balance-v1',schema);
+export const ensureSellerBalance=pool=>ensureSchema(pool,'seller-balance-v1',schema,{indexes:[
+ [S+'seller_balance_ledger_seller_latest',`create index concurrently if not exists seller_balance_ledger_seller_latest on ${L}(seller_id,id desc)`]
+]});
 export async function sellerBalanceLock(c,id){
  // PostgreSQL's two-key lock uses int,int. UUIDs use a stable hash within this namespace.
  await c.query('select pg_advisory_xact_lock(715400,hashtext($1::uuid::text))',[id]);

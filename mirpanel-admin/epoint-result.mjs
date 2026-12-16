@@ -1,4 +1,6 @@
-import {installPaymentFees,capturePaymentFee} from './payment-fees.mjs';
+import {capturePaymentFee} from './payment-fees.mjs';
+import {ensureSchema} from './community/schema-setup.mjs';
+import {ensureEpointFeeSchema} from './epoint-schema.mjs';
 import {createHash,timingSafeEqual,randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {postLedger} from './shop.mjs';
@@ -22,18 +24,12 @@ export function normalizeEpointOutcome(outcome){
  }
  return {...outcome,status};
 }
-function ensure(pool){
+export function ensureEpointResults(pool){
  if(!installed.has(pool)){
   const pending=(async()=>{
-   const c=await pool.connect();
-   try{
-    await c.query('begin');
-    await c.query("set local lock_timeout='5s'");
-    await c.query('select pg_advisory_xact_lock(926111718)');
-    if(!(await c.query("select to_regclass('mirpanel_community.epoint_wallet_intents') present")).rows[0].present)
-     await c.query(await readFile(new URL('./community/epoint-result.sql',import.meta.url),'utf8'));
-    await installPaymentFees(c);await c.query('commit');
-   }catch(e){await c.query('rollback');throw e;}finally{c.release();}
+   const result=await readFile(new URL('./community/epoint-result.sql',import.meta.url),'utf8');
+   await ensureSchema(pool,'epoint-results-v1',result,{adopt:"select to_regclass('mirpanel_community.epoint_wallet_intents') is not null as installed"});
+   await ensureEpointFeeSchema(pool);
   })();
   installed.set(pool,pending);pending.catch(()=>installed.delete(pool));
  }
@@ -93,7 +89,7 @@ export function epointDiagnostics(value){
 export function newEpointOrderId(){return prefix+randomUUID();}
 export async function registerEpointWalletIntent(pool,{orderId,userId,cents,transaction}){
  if(!orderIdPattern.test(orderId)||!reference(transaction)||!Number.isSafeInteger(cents)||cents<100||cents>50000)throw fail(400,'Ödəniş qeydi düzgün deyil.');
- await ensure(pool);
+ await ensureEpointResults(pool);
  const inserted=await pool.query('insert into mirpanel_community.epoint_wallet_intents(id,user_id,cents,provider_transaction) values($1,$2,$3,$4) on conflict(id) do nothing returning id',[orderId.slice(prefix.length),userId,cents,transaction]);
  if(inserted.rowCount===0){
   const old=(await pool.query('select user_id,cents,provider_transaction from mirpanel_community.epoint_wallet_intents where id=$1',[orderId.slice(prefix.length)])).rows[0];
@@ -101,7 +97,7 @@ export async function registerEpointWalletIntent(pool,{orderId,userId,cents,tran
  }
 }
 export async function settleEpointResult(pool,result){
- await ensure(pool);
+ await ensureEpointResults(pool);
  const c=await pool.connect();
  let purchaseCommitted=false;
  try{

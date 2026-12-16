@@ -1,0 +1,274 @@
+import {randomUUID} from 'node:crypto';
+import {bakuDate} from '../payment-order-lifecycle.mjs';
+import {deliveryLines,paid} from './order-delivery.mjs';
+import {subscriptionReminderEntries} from './subscriptions.mjs';
+import {freeManagementClause} from './ready-stock-management.mjs';
+import {roomStates} from './netflix-room-state.mjs';
+import {bindRoomExpiry} from './netflix-room-expiry.mjs';
+
+const S='mirpanel_community.';
+const table=S+'problem_stock_deliveries';
+const uuid=/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
+const defaultReason='Əvvəlki hesabda texniki problem yarandı.';
+const fail=(status,message)=>Object.assign(Error(message),{status});
+const available=async db=>!!(await db.query('select to_regclass($1) as name',[table])).rows[0]?.name;
+const fold=value=>String(value??'').trim().toLowerCase();
+
+async function setup(db){
+ await db.query(`create table if not exists ${table}(
+  id uuid primary key,request_id uuid not null,delivery_id uuid not null references ${S}customer_order_deliveries(id),
+  order_id uuid not null,user_id text not null,old_unit_id uuid not null,new_unit_id uuid,actor text not null,
+  fingerprint text not null,cipher text not null,created_at timestamptz not null default clock_timestamp(),
+  unique(request_id,delivery_id));
+  revoke all on ${table} from public;
+  create index if not exists problem_stock_delivery_latest on ${table}(delivery_id,created_at desc,id);
+  create index if not exists problem_stock_customer_events on ${table}(user_id,created_at desc,id);`);
+}
+
+function decoded(security,cipher,id){
+ const value=JSON.parse(security.decryptSecret(cipher));
+ if(value.id!==id)throw fail(409,'Saxlanmış hesabın əlaqəsi təsdiqlənmədi.');
+ return value;
+}
+
+async function access(db,actor,productId){
+ if(!['owner','staff','seller'].includes(actor?.role))throw fail(403,'Bu əməliyyata icazəniz yoxdur.');
+ if(actor.role==='owner')return;
+ const member=(await db.query(`select role,blocked,session_version from ${S}team_accounts where id=$1 for share`,[actor.id])).rows[0];
+ if(!member||member.role!==actor.role||member.blocked||member.session_version!==actor.version)
+  throw fail(403,'Bu əməliyyata icazəniz yoxdur.');
+ if(actor.role==='seller'&&!(await db.query(`select 1 from ${S}team_product_access where account_id=$1 and product_id=$2 for share`,[actor.id,productId])).rowCount)
+  throw fail(403,'Bu məhsula icazəniz yoxdur.');
+}
+
+async function genericUnits(db,productId){
+ const {rows}=await db.query(`select u.*,b.actor stock_actor,m.deleted_at,m.assignment_id
+  from ${S}ready_stock_units u join ${S}ready_stock_batches b on b.id=u.batch_id
+  left join ${S}ready_stock_management m on m.unit_id=u.id where u.product_id=$1
+  order by u.created_at,u.id`,[productId]);
+ return rows;
+}
+
+const ownedBy=(row,actor)=>actor.role!=='seller'||['team-seller:'+actor.id,'seller:'+actor.id].includes(row.stock_actor);
+const scopeKeys=['product_id','plan_key','plan_signature'];
+const samePlan=(a,b)=>scopeKeys.every(key=>a[key]===b[key]);
+
+async function sources(db,security,actor,input){
+ const isRoom=input.kind==='room';
+ if(isRoom){
+  const anchor=(await db.query(`select r.group_id,g.created_by stock_actor from ${S}netflix_room_units r
+   join ${S}netflix_room_groups g on g.id=r.group_id where r.id=$1`,[input.id])).rows[0];
+  if(!anchor||!ownedBy(anchor,actor))throw fail(403,'Bu stok hesabına icazəniz yoxdur.');
+  return roomStates(db,{groupId:anchor.group_id,lock:true});
+ }
+ const anchor=(await db.query(`select u.product_id,u.message_cipher,b.actor stock_actor from ${S}ready_stock_units u
+  join ${S}ready_stock_batches b on b.id=u.batch_id where u.id=$1`,[input.id])).rows[0];
+ if(!anchor||anchor.product_id!==input.productId||!ownedBy(anchor,actor))throw fail(403,'Bu stok hesabına icazəniz yoxdur.');
+ const email=fold(decoded(security,anchor.message_cipher,input.id).account?.email);
+ if(!email)throw fail(409,'Hesabın e-poçt ünvanı saxlanmayıb.');
+ const all=await genericUnits(db,input.productId);
+ return all.filter(row=>(!row.deleted_at||row.delivery_id)&&ownedBy(row,actor)&&fold(decoded(security,row.message_cipher,row.id).account?.email)===email);
+}
+
+async function deliveries(db,security,units,isRoom){
+ const ids=units.flatMap(unit=>unit.delivery_id?[unit.delivery_id]:[]);
+ if(!ids.length)return [];
+ const {rows}=await db.query(`select d.id delivery_id,d.message_cipher,d.line_index,d.quantity delivery_quantity,o.*,
+  owner.user_id,u.name customer from ${S}customer_order_deliveries d
+  join public.payment_orders o on o.id=d.order_id join ${S}community_order_owners owner on owner.order_id=o.id
+  join ${S}"user" u on u.id=owner.user_id where d.id=any($1::uuid[]) for update of d,o`,[ids]);
+ const active=[];
+ for(const order of rows){
+  if(!paid(order)||order.fulfillment_cancellation||order.delivery_quantity!==1)continue;
+  const unit=units.find(row=>row.delivery_id===order.delivery_id);
+  const term=isRoom?unit.period:(await subscriptionReminderEntries(db,[order.user_id],order.delivery_id,bakuDate(),true)).find(x=>x.id===order.delivery_id);
+  const exact=term?.expiresAt||unit.paidUntilAt;
+  if(!term?.expiresOn||(exact?Date.parse(exact)<=Date.now():term.expiresOn<bakuDate()))continue;
+  const line=deliveryLines(order)[order.line_index];
+  if(!line)continue;
+  const latest=await latestProblemDelivery(db,security,order.delivery_id,order.id,order.user_id);
+  if(latest&&latest.oldUnitId===unit.id)continue;
+  const stored=decoded(security,order.message_cipher,order.delivery_id);
+  if(stored.order!==order.id||stored.line!==order.line_index)throw fail(409,'Təhvil əlaqəsi təsdiqlənmədi.');
+  const value=latest?.credentials||(isRoom?{
+   email:decoded(security,unit.account_cipher,unit.group_id).email,password:decoded(security,unit.account_cipher,unit.group_id).password,
+   roomName:unit.room_name,roomCode:decoded(security,unit.pin_cipher,unit.id).pin
+  }:stored);
+  if(!value.email||!value.password)continue;
+  active.push({order,unit,line,value,stored,term});
+ }
+ return active.sort((a,b)=>String(a.order.order_code).localeCompare(String(b.order.order_code),undefined,{numeric:true}));
+}
+
+function credentialInput(input,needsRoom){
+ const email=typeof input.email==='string'?input.email.trim():'';
+ const password=typeof input.password==='string'?input.password:'';
+ const roomName=typeof input.roomName==='string'?input.roomName.trim():'';
+ const roomCode=typeof input.roomCode==='string'?input.roomCode.trim():'';
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254||!password.trim()||password.length>512||/[\r\n\0]/.test(password)||
+    (needsRoom||roomName||roomCode)&&(!roomName||roomName.length>400||!/^\d{4}$/.test(roomCode)))
+  throw fail(400,'Yeni e-poçt, şifrə və tələb olunan otaq məlumatlarını yoxlayın.');
+ return {email,password,...(roomName?{roomName,roomCode}:{})};
+}
+
+async function stockTarget(db,security,actor,source,isRoom,unavailable,targetId=null){
+ if(isRoom){
+  const rows=(await db.query(`select r.id,g.created_by stock_actor from ${S}netflix_room_sellable r
+   join ${S}netflix_room_units u on u.id=r.id join ${S}netflix_room_groups g on g.id=u.group_id
+   where ($1::uuid is null or r.id=$1) order by g.created_at,r.id`,[targetId])).rows;
+  for(const row of rows){
+   if(!ownedBy(row,actor)||unavailable.has(row.id))continue;
+   const [target]=await roomStates(db,{roomId:row.id,lock:true});
+   const end=target?.stock_end||target?.group_end;
+   if(!target?.sellable||!end||end<source.term.expiresOn)continue;
+   const account=decoded(security,target.account_cipher,target.group_id);
+   if(fold(account.email)===fold(source.value.email))continue;
+   return {id:target.id,...credentialInput({...account,roomName:target.room_name,roomCode:decoded(security,target.pin_cipher,target.id).pin},true)};
+  }
+ }else{
+  const unit=source.unit;
+  const held=(await db.query(`select 1 from ${S}shop_lines l join public.payment_reservations p on p.id=l.reservation_id
+   where l.product_id=$1 and l.snapshot->>'sourcePlanKey'=$2 and l.snapshot->>'signature'=$3
+   and ((p.status='reserved' and p.expires_at>clock_timestamp()) or p.status='reviewing') limit 1`,scopeKeys.map(key=>unit[key]))).rowCount;
+  if(held)return null;
+  const free=await freeManagementClause(db);
+  const {rows}=await db.query(`select u.*,b.actor stock_actor from ${S}ready_stock_units u join ${S}ready_stock_batches b on b.id=u.batch_id
+   where u.product_id=$1 and u.plan_key=$2 and u.plan_signature=$3 and u.delivery_id is null
+   and ($4::uuid is null or u.id=$4) ${free} order by u.created_at,u.id for update of u`,[...scopeKeys.map(key=>unit[key]),targetId]);
+  for(const candidate of rows){
+   if(!ownedBy(candidate,actor)||unavailable.has(candidate.id)||!samePlan(unit,candidate))continue;
+   const data=decoded(security,candidate.message_cipher,candidate.id),account=data.account;
+   if(!account?.email||!account.password||fold(account.email)===fold(source.value.email)||
+    (account.endsOn||data.endsOn||'')<source.term.expiresOn)continue;
+   return {id:candidate.id,...credentialInput(account,false)};
+  }
+ }
+ return null;
+}
+
+async function quarantine(db,rows,isRoom,actor,group){
+ if(isRoom){
+  await db.query(`update ${S}netflix_room_units set availability='review' where group_id=$1`,[group]);
+  return;
+ }
+ for(const unit of rows)await db.query(`insert into ${S}ready_stock_management(unit_id,deleted_at,actor_ref)
+  values($1,clock_timestamp(),$2) on conflict(unit_id) do update set deleted_at=excluded.deleted_at,actor_ref=excluded.actor_ref,
+  revision=ready_stock_management.revision+1`,[unit.id,'problem-stock:'+actor]);
+}
+
+export async function problemStock(pool,security,actor,input){
+ if(!uuid.test(input?.id)||!['account','room'].includes(input.kind)||typeof input.productId!=='string'||input.productId.length>120||
+    (input.kind==='room')!==(input.productId==='netflix')||!['open','stock','send'].includes(input.action))
+  throw fail(400,'Əvəzləmə sorğusu düzgün deyil.');
+ const write=input.action==='send',isRoom=input.kind==='room';
+ const selections=input.rows??[];
+ if(!Array.isArray(selections)||selections.length>100||selections.some(row=>!uuid.test(row?.deliveryId)||row.targetId&&!uuid.test(row.targetId))||
+    new Set(selections.map(row=>row.deliveryId)).size!==selections.length||write&&(!selections.length||!uuid.test(input.requestId))||
+    input.reason!=null&&(typeof input.reason!=='string'||input.reason.length>500))throw fail(400,'Əvəzləmə sətirlərini yoxlayın.');
+ const db=await pool.connect();
+ try{
+  await db.query('begin');
+  await db.query('select pg_advisory_xact_lock(714025001)');
+  await access(db,actor,input.productId);
+  const actorRef=actor.role+':'+(actor.id||actor.login||'owner');
+  const fingerprint=write?security.hashToken('problem-stock:'+JSON.stringify([actorRef,input])):null;
+  if(write){
+   if(!await available(db))await setup(db);
+   const prior=(await db.query(`select fingerprint from ${table} where request_id=$1`,[input.requestId])).rows;
+   if(prior.length){
+    if(prior.some(row=>row.fingerprint!==fingerprint))throw fail(409,'Əməliyyat açarı artıq istifadə olunub.');
+    await db.query('commit');return {sent:prior.length,replayed:true};
+   }
+  }
+  const units=await sources(db,security,actor,input);
+  const active=await deliveries(db,security,units,isRoom);
+  if(input.action==='open'){
+   await db.query('commit');
+   return {rows:active.map(({order,line,value,term})=>({deliveryId:order.delivery_id,code:String(order.order_code),
+    customer:order.customer,plan:line.planName,roomName:value.roomName||'',roomCode:value.roomCode||'',expiresOn:term.expiresOn}))};
+  }
+  const chosen=selections.map(inputRow=>{
+   const source=active.find(row=>row.order.delivery_id===inputRow.deliveryId);
+   if(!source)throw fail(409,'Seçilmiş sifarişin aktiv hesabı dəyişib. Siyahını yeniləyin.');
+   return {inputRow,source};
+  });
+  const unavailable=new Set(units.map(row=>row.id));
+  if(input.action==='stock'){
+   const rows=[];
+   for(const {inputRow,source} of chosen){
+    const target=await stockTarget(db,security,actor,source,isRoom,unavailable);
+    if(target){unavailable.add(target.id);rows.push({deliveryId:inputRow.deliveryId,...target});}
+   }
+   await db.query('commit');return {rows};
+  }
+  for(const {inputRow,source} of chosen){
+   const {order,value,unit}=source;
+   const target=inputRow.targetId?await stockTarget(db,security,actor,source,isRoom,unavailable,inputRow.targetId):null;
+   if(inputRow.targetId&&!target)throw fail(409,'Stok hesabı artıq əlçatan deyil və ya müddəti çatmır.');
+   const credentials=credentialInput(target||inputRow,isRoom||!!value.roomName);
+   if(fold(credentials.email)===fold(value.email))throw fail(400,'Problemli hesabdan fərqli e-poçt seçin.');
+   const id=randomUUID(),reason=input.reason?.trim()||defaultReason;
+   if([value.password,credentials.password].some(secret=>secret&&reason.includes(secret)))
+    throw fail(400,'Səbəb sahəsinə şifrə yazmayın.');
+   const fields=Object.fromEntries(['email','password','roomName','roomCode'].filter(key=>value[key]!=null).map(key=>[key,{previous:value[key]}]));
+   let message=source.stored.message||'';
+   if(value.password)message=message.replaceAll(value.password,'••••••••');
+   if(value.email)message=message.replaceAll(value.email,credentials.email);
+   const cipher=security.encryptSecret(JSON.stringify({id,orderId:order.id,deliveryId:order.delivery_id,userId:order.user_id,credentials,reason,
+    oldEmail:value.email,message,credentialAudit:{actor:actorRef,fields}}));
+   await db.query(`insert into ${table}(id,request_id,delivery_id,order_id,user_id,old_unit_id,new_unit_id,actor,fingerprint,cipher)
+    values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,[id,input.requestId,order.delivery_id,order.id,order.user_id,unit.id,target?.id||null,actorRef,fingerprint,cipher]);
+   if(target){
+    unavailable.add(target.id);
+    if(isRoom){
+     await db.query(`insert into ${S}netflix_room_assignment_history(id,room_id,delivery_id,actor,ends_on) values($1,$2,$3,$4,$5)`,
+      [id,unit.id,order.delivery_id,actorRef,source.term.expiresOn]);
+     await db.query(`update ${S}netflix_room_units set delivery_id=null where id=$1`,[unit.id]);
+     await db.query(`update ${S}netflix_room_units set delivery_id=$2,sale_reservation_id=null where id=$1`,[target.id,order.delivery_id]);
+     await bindRoomExpiry(db,order.delivery_id);
+    }else{
+     await db.query(`update ${S}ready_stock_units set delivery_id=null where id=$1`,[unit.id]);
+     await db.query(`update ${S}ready_stock_units set delivery_id=$2 where id=$1`,[target.id,order.delivery_id]);
+    }
+   }
+   await db.query(`insert into ${S}customer_order_mail(event_key,order_id,delivery_id) values($1,$2,$3)`,
+    ['replacement:problem:'+id,order.id,order.delivery_id]);
+  }
+  await quarantine(db,units,isRoom,actorRef,units[0]?.group_id);
+  await db.query('commit');
+  return {sent:chosen.length};
+ }catch(error){await db.query('rollback');throw error;}finally{db.release();}
+}
+
+export async function latestProblemDelivery(db,security,deliveryId,orderId,userId,id=null){
+ if(!db||!await available(db))return null;
+ const {rows:[row]}=await db.query(`select id,cipher,created_at,old_unit_id from ${table} where delivery_id=$1 and order_id=$2 and user_id=$3
+  and ($4::uuid is null or id=$4) order by created_at desc,id desc limit 1`,[deliveryId,orderId,userId,id]);
+ if(!row)return null;
+ const value=decoded(security,row.cipher,row.id);
+ if(value.orderId!==orderId||value.deliveryId!==deliveryId||value.userId!==userId)throw fail(409,'Əvəzləmə əlaqəsi təsdiqlənmədi.');
+ return {credentials:value.credentials,reason:value.reason,oldEmail:value.oldEmail,message:value.message,at:row.created_at,oldUnitId:row.old_unit_id};
+}
+
+export async function problemStockChatCards(db,user,{page=0}={}){
+ if(!await available(db))return [];
+ const {rows}=await db.query(`select p.id,p.order_id,p.created_at,o.order_code,o.product_title,o.plan_name from ${table} p
+  join ${S}community_order_owners own on own.order_id=p.order_id and own.user_id=p.user_id
+  join public.payment_orders o on o.id=p.order_id where p.user_id=$1 order by p.created_at desc,p.id limit 25 offset $2`,[user,page*25]);
+ return rows.map(row=>({id:row.id+':replacement',orderId:row.order_id,kind:'replacement',orderCode:String(row.order_code),
+  at:row.created_at,lines:[{title:row.product_title,plan:row.plan_name,quantity:1}]}));
+}
+
+const escape=value=>String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[ch]);
+export async function problemStockMail(db,security,order,job,origin){
+ const id=job.event_key.slice('replacement:problem:'.length);
+ const replacement=await latestProblemDelivery(db,security,job.delivery_id,job.order_id,order.owner_user_id,id);
+ if(!replacement)throw fail(409,'Əvəzləmə qeydi tapılmadı.');
+ const title=deliveryLines(order)[order.line_index]?.title||order.product_title;
+ const subject='🔁 Əvəzləmə — Sifariş №'+order.order_code;
+ const body=title+' hesabınızda texniki problem yarandığı üçün sizə yeni hesab verildi. Müddətiniz dəyişmir.';
+ const href=origin+'/profil?tab=sifarislerim&order='+encodeURIComponent(order.order_code);
+ const {email,password}=replacement.credentials;
+ return {user:{email:order.email},subject,textBody:`${body}\n\nE-poçt: ${email}\nŞifrə: ${password}\n\nSifarişə bax → ${href}`,
+  htmlBody:`<div lang="az" style="font:16px Arial,sans-serif"><p>${escape(body)}</p><div style="background:#edf7ff;border:1px solid #1f5a80;padding:12px;border-radius:8px"><p>E-poçt: <strong>${escape(email)}</strong></p><p>Şifrə: <strong>${escape(password)}</strong></p></div><p><a style="display:inline-block;padding:10px;background:#f5c400;color:#111;border-radius:8px" href="${escape(href)}">Sifarişə bax →</a></p></div>`};
+}

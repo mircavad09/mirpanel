@@ -134,15 +134,17 @@ export async function writeNextSheetCustomerId(pool,security,client){
  }catch(e){await c.query('rollback');throw e;}finally{c.release();}
 }
 
-export function startSheetCustomerIdSync(pool,security,env){
+export function startSheetCustomerIdSync(pool,security,env,{signal}={}){
  const target=env.NETFLIX_ROOM_SHEET_ID;
  if(!target)return;
  if(running.get(pool)===target)return;
  const client=roomSheetClient(target,JSON.parse(env.NETFLIX_ROOM_SHEET_SERVICE_ACCOUNT||'{}'),env.NETFLIX_ROOM_SHEET_OWNER_EMAIL,fetch,
   {staffEmail:env.NETFLIX_ROOM_SHEET_STAFF_EMAIL});
  running.set(pool,target);
- let cursor=null,backfilled=false,renewalReady=false,expiryCheck=0;
+ let cursor=null,backfilled=false,renewalReady=false,expiryCheck=0,timer;
+ signal?.addEventListener('abort',()=>clearTimeout(timer),{once:true});
  async function tick(){
+  if(signal?.aborted)return;
   try{
    try{
     if(!renewalReady){await ensureRenewalSheetSync(pool);renewalReady=true;}
@@ -158,7 +160,7 @@ export function startSheetCustomerIdSync(pool,security,env){
     cursor=await syncRoomSheetBatch(pool,security,target,client,cursor);
   }
   catch{console.warn('NETFLIX_SHEET_CUSTOMER_ID_UNAVAILABLE');}
-  finally{setTimeout(tick,15000).unref();}
+  finally{if(!signal?.aborted){timer=setTimeout(tick,15000);timer.unref();}}
  }
  void tick();
 }

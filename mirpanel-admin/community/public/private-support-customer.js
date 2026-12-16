@@ -1,14 +1,13 @@
 import {supportLiveFeed} from './support-live-client.js?v=customer-chat-20261206';
-import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage} from './support-chat-ui.js?v=safe-links-1';
+import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage} from './support-chat-ui.js?v=faq-1';
 import {supportOutbox} from './support-outbox.js?v=customer-chat-20261206';
 import {customerNotifications} from './support-customer-notify.js?v=order-chat-1';
-import {orderChatCard,orderChatFeed} from './order-chat-cards.js?v=order-reply-1';
+import {orderChatCard,orderChatFeed} from './order-chat-cards.js?v=p9-merge-1';
+import {customerHeaderIdleMs,customerHeaderOperator} from './customer-chat-header.js?v=1';
 import {playCheckoutSound} from '/checkout-sounds.js?v=bell-939-1';
+import {mountSupportFaq} from './support-faq-ui.js?v=faq-1';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
-const welcome='Salam! MirPanel dəstəyinə xoş gəlmisiniz 👋 Sizə hansı mövzuda kömək edək?';
-const labels=[['payment','Ödəniş problemi'],['order','Sifarişim və təhvil'],['registration','Qeydiyyat kodu gəlmir'],['replacement','Hesabda problem / əvəzləmə'],['other','Digər sual']];
-// Owner-editable quick questions (Komanda → Sürətli suallar). Failure keeps the built-in buttons.
-let quickQuestions=[];const quickLoad=fetch('/api/payments/support/quick-questions',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{if(Array.isArray(d?.questions))quickQuestions=d.questions.filter(q=>q&&typeof q.az==='string'&&q.az.length<=160).slice(0,8);}).catch(()=>{});
+
 // Presence for the team chat header: a light POST every 30 s while this page is open and visible.
 // The server records only signed-in customers and writes at most every 20 s; nothing is shown to other customers.
 let presenceTimer=0;
@@ -17,17 +16,24 @@ export function supportPresenceHeartbeat(){
  ping();presenceTimer=setInterval(ping,30000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')ping();});
 }
 export function mountPrivateSupport(host){
- if(host.dataset.privateSupport)return;host.dataset.privateSupport='true';supportPresenceHeartbeat();if(!document.querySelector('link[data-customer-chat-style]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/customer-chat.css?v=message-author-reactions-2';css.dataset.customerChatStyle='';document.head.append(css);}
+ if(host.dataset.privateSupport)return;host.dataset.privateSupport='true';supportPresenceHeartbeat();if(!document.querySelector('link[data-customer-chat-style]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/customer-chat.css?v=faq-1';css.dataset.customerChatStyle='';document.head.append(css);}
  const panel=host.querySelector('#aiSupportPanel'),toggle=host.querySelector('#aiSupportToggle'),area=panel.querySelector('.support-messages');area.replaceChildren();
  const list=el('div',null,'support-private-log'),topics=el('div',null,'support-private-topics'),state=el('p','','support-private-status'),form=el('form',null,'support-private-compose'),text=el('textarea'),send=el('button','Göndər'),handoff=el('button','Operatorla danış','support-private-handoff'),badge=el('span','','support-private-unread'),older=el('button','Əvvəlki mesajlar');
  list.setAttribute('role','log');list.setAttribute('aria-live','polite');state.setAttribute('role','status');text.setAttribute('aria-label','Dəstək mesajınız');text.placeholder='Mesajınızı yazın...';text.maxLength=2000;text.rows=2;send.type='submit';send.setAttribute('aria-label','Mesajı göndər');handoff.type='button';badge.hidden=true;older.type='button';older.hidden=true;toggle.append(badge);
  topics.addEventListener('wheel',e=>{if(Math.abs(e.deltaX)>Math.abs(e.deltaY)||!e.deltaY)return;const next=Math.max(0,Math.min(topics.scrollWidth-topics.clientWidth,topics.scrollLeft+e.deltaY));if(next!==topics.scrollLeft){e.preventDefault();topics.scrollLeft=next;}},{passive:false});
  const history=el('select');history.setAttribute('aria-label','Əvvəlki dəstək müraciətləri');history.hidden=true;area.append(history,older,list);form.append(text,send);panel.insertBefore(state,panel.querySelector('.support-operator'));panel.insertBefore(form,panel.querySelector('.support-operator'));panel.insertBefore(topics,form);
  let data={thread:null,messages:[]},messages=new Map(),pending=new Map(),opened=toggle.getAttribute('aria-expanded')==='true',busy=false,reading=false,timer,epoch=0,life=new AbortController(),stopped=false,startTask,acked='',acking=false,jumpToLatest=false,chosenThread='';
+ const faq=mountSupportFaq(area,topics,handoff,{
+  load:()=>call('faq'),
+  handoff:(body,choice)=>{
+   if(data.authenticated!==true){guestGate(true);return false;}
+   queue(body,{handoff:true,faqHandoff:choice});return true;
+  }
+ });
  const cacheKey='mirpanel.support.view.v1',accountId=profile=>profile?.user_id??profile?.id??null;
  let account=accountId(window.mirpanelAccountProfile),guestView=null,restoring=false,placed=false,position=null;
  const viewKey=()=>account?'account:'+account:guestView?'guest:'+guestView:null;
- const extras=supportComposer(form,text,{upload:async b=>{await start();return call('upload',{...b,threadId:data.thread.id});},error:m=>state.textContent=m,changed:()=>{syncSend();saveView();}});
+ const extras=supportComposer(form,text,{download:id=>call('file',null,'?id='+data.thread.id+'&fileId='+id),upload:async b=>{await start();return call('upload',{...b,threadId:data.thread.id});},error:m=>state.textContent=m,changed:()=>{syncSend();saveView();}});
  const outbox=supportOutbox({strictOrder:true,changed:()=>{if(!stopped)render();},transmit:async p=>{p.threadId||=await start();if(!p.payload)p.payload=await extras.payload(p.draft,b=>call('upload',{...b,threadId:p.threadId}));const d=await call('send',{threadId:p.threadId,clientId:p.id,body:p.body,...p.extra,...p.payload});if(d.acceptedClientId!==p.id&&!d.messages?.some(m=>m.sender==='customer'&&m.client_id===p.id))throw Error('Server mesajın saxlanmasını təsdiqləmədi.');return d;},accepted:async(p,d)=>{void playCheckoutSound('chat-sent',p.id);if(data.thread?.id===p.threadId){absorb({...d,revision:data.revision});state.textContent='';void mark();}}});pending=outbox.items;
  // Customer-only controls; the shared staff composer retains its existing icons.
  const svg=path=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg>';
@@ -37,7 +43,7 @@ export function mountPrivateSupport(host){
  {const icon=el('span','💬','support-guest-icon');icon.setAttribute('aria-hidden','true');
   const here=location.pathname+location.search,next=/^\/(?!\/)[^\s\\]*$/.test(here)?here:'/';
   const go=mode=>{const a=el('a',mode==='login'?'Daxil ol':'Qeydiyyatdan keç','support-guest-'+mode);a.href='/hesab?mode='+mode+'&next='+encodeURIComponent(next);a.onclick=()=>{try{sessionStorage.setItem('mp-support-reopen','1');}catch{}};return a;};
-  const back=el('button','← Hazır suallara qayıt','support-guest-back');back.type='button';back.onclick=()=>{if(panel.classList.contains('is-open')||!panel.hidden)toggle.click();};
+  const back=el('button','← Əsas menyu','support-guest-back');back.type='button';back.onclick=()=>{guestGate(false);faq.reset();};
   gate.append(icon,el('h3','Canlı Dəstəyə Xoş Gəlmisiniz'),el('p','Canlı dəstək xidmətimizə daxil olmaq üçün hesabınıza giriş etməli və ya qeydiyyatdan keçməlisiniz.'),go('login'),go('signup'),back);}
  area.parentNode.insertBefore(gate,area);
  const guestGate=on=>{gate.hidden=!on;panel.classList.toggle('is-guest-gate',on);};
@@ -46,7 +52,7 @@ export function mountPrivateSupport(host){
  const paymentReference=new URLSearchParams(location.search).get('paymentReference'),paymentHelp=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(paymentReference||'');
  if(paymentHelp&&!text.value){text.value='Ödəniş üzrə kömək lazımdır. Əməliyyat istinadı: '+paymentReference;syncSend();}
  const notifications=customerNotifications(host,{call,start,getData:()=>data,open:()=>{if(toggle.getAttribute('aria-expanded')!=='true')toggle.click();}});
- const cardStyles=el('link');cardStyles.rel='stylesheet';cardStyles.href='/community-assets/order-chat-cards.css?v=order-reply-1';document.head.append(cardStyles);
+ const cardStyles=el('link');cardStyles.rel='stylesheet';cardStyles.href='/community-assets/order-chat-cards.css?v=customer-notice-1';document.head.append(cardStyles);
  let orderCards=[];
  const orderHistory=el('button','Əvvəlki sifariş bildirişləri');orderHistory.type='button';orderHistory.hidden=true;area.insertBefore(orderHistory,list);
  const orderFeed=orderChatFeed({
@@ -96,7 +102,7 @@ export function mountPrivateSupport(host){
  text.addEventListener('input',()=>{syncSend();saveView();});
  let logFingerprint;
  function render(){const visible=chatVisible(),atBottom=jumpToLatest||(!placed?!position||position.bottom:scroll()),top=placed?area.scrollTop:position?.top||0;if(jumpToLatest)position={bottom:true,top:0};jumpToLatest=false;
-  const rows=[...messages.values()].sort((a,b)=>a.seq===b.seq?0:BigInt(a.seq)<BigInt(b.seq)?-1:1);if(!rows.length)rows.push({id:'welcome',sender:'bot',body:welcome});
+  const rows=[...messages.values()].sort((a,b)=>a.seq===b.seq?0:BigInt(a.seq)<BigInt(b.seq)?-1:1);
   const fingerprint=JSON.stringify([rows,orderCards,[...pending.values()].map(p=>[p.id,p.body,p.threadId,p.failed,p.sending,p.error,p.draft?.reply,Boolean(p.draft?.file)])]);
   if(fingerprint!==logFingerprint&&!list.querySelector('.sc-message-menu:popover-open')){
    logFingerprint=fingerprint;
@@ -111,23 +117,20 @@ export function mountPrivateSupport(host){
    while(orderIndex<orderCards.length)list.append(orderChatCard(orderCards[orderIndex++],{reply:m=>extras.reply(m)}));
    for(const p of pending.values())if((p.threadId===data.thread?.id||!p.threadId)&&!rows.some(m=>m.sender==='customer'&&m.client_id===p.id)){const row=supportPendingMessage(p,'customer','support-private-message is-customer',id=>outbox.retry(id));row.querySelector('.sc-author')?.remove();const retry=row.querySelector('[data-retry]');if(retry)retry.textContent='Yenidən göndər';if(!p.failed&&!p.sending)row.querySelector('.sc-pending').textContent='Növbədə…';const meta=row.querySelector('.sc-meta');if(meta)row.append(meta);list.append(row);}
   }
-  topics.replaceChildren(handoff);for(const [id,label]of labels){const b=el('button',label);b.type='button';b.disabled=busy;b.onclick=()=>queue(label,{topic:id});topics.append(b);}for(const q of quickQuestions){if(q.kind==='operator'){handoff.textContent=q.az;continue;}const b=el('button',q.az,'support-private-quick');b.type='button';b.disabled=busy;b.onclick=()=>queue(q.az,{});topics.append(b);}topics.hidden=data.thread?.mode==='agent'||data.thread?.status==='closed';
-  syncSend();text.disabled=busy;for(const b of form.querySelectorAll('.sc-tools button'))b.disabled=busy;handoff.disabled=busy;handoff.hidden=data.thread?.mode==='agent'||data.thread?.status==='closed';paintHeader();older.hidden=!data.more;badge.hidden=!(data.unread>0);badge.textContent=data.unread>99?'99+':String(data.unread||'');toggle.setAttribute('aria-label',data.unread?'Canlı dəstək, '+data.unread+' oxunmamış cavab':'Canlı dəstək');
+  faq.sync(data.thread?.status!=='closed'&&['waiting','agent'].includes(data.thread?.mode),busy);
+  syncSend();text.disabled=busy;for(const b of form.querySelectorAll('.sc-tools button'))b.disabled=busy;handoff.disabled=busy;paintHeader();older.hidden=!data.more;badge.hidden=!(data.unread>0);badge.textContent=data.unread>99?'99+':String(data.unread||'');toggle.setAttribute('aria-label',data.unread?'Canlı dəstək, '+data.unread+' oxunmamış cavab':'Canlı dəstək');
   history.hidden=!(data.threads?.length>1);history.replaceChildren();for(const t of data.threads||[]){const o=el('option',new Date(t.createdAt).toLocaleDateString('az-AZ')+' · '+(t.status==='closed'?'Bağlanmış':'Açıq müraciət'));o.value=t.id;o.selected=t.id===data.thread?.id;history.append(o);}
   if(visible){if(atBottom){area.scrollTop=area.scrollHeight;fresh.hidden=true;}else area.scrollTop=top;placed=true;}
  }
- const SUPPORT_IDLE_MS=30*60*1000;setInterval(()=>{try{paintHeader();}catch{}},60000);
+ let headingTimer;
  // Header: the team member who answers (photo + name + Onlayn/Oflayn with working hours); otherwise the bot.
  function paintHeader(){
   const title=panel.querySelector('#aiSupportTitle'),live=panel.querySelector('#supportLiveState'),heading=panel.querySelector('.support-heading');if(!title||!live)return;
-  // The team member is shown only when a team member has written in this thread and their LAST
-  // message is under 30 min old (the customer's own messages do not count), and it is not closed.
-  const lastStaffAt=Math.max(0,...[...messages.values()].filter(m=>m.sender==='staff').map(m=>Date.parse(m.created_at)||0));
-  const live30=lastStaffAt>0&&Date.now()-lastStaffAt<SUPPORT_IDLE_MS;
-  const op=data.thread?.status!=='closed'&&data.thread?.mode==='agent'&&live30?data.thread.operator:null;let avatar=heading?.querySelector('.support-operator-photo');
+  clearTimeout(headingTimer);
+  const op=customerHeaderOperator(data.thread);let avatar=heading?.querySelector('.support-operator-photo');
+  const remaining=Date.parse(data.thread?.lastCustomerAt)+customerHeaderIdleMs-Date.now();
+  if(op&&remaining>0)headingTimer=setTimeout(paintHeader,remaining+1);
   let logo=heading?.querySelector('.support-bot-logo');
-  // Operator mode: no MirPanel logo (neither the bot logo nor the heading's ::before brand mark); the operator's photo instead.
-  if(!document.querySelector('style[data-support-op-css]')){const st=document.createElement('style');st.dataset.supportOpCss='';st.textContent='#aiSupportPanel .support-heading.has-operator::before{display:none!important;content:none!important}#aiSupportPanel .support-heading.has-operator .support-bot-logo{display:none!important}';document.head.append(st);}
   heading?.classList.toggle('has-operator',!!op);
   if(op)logo?.remove();else if(heading&&!logo){logo=el('img',null,'support-bot-logo');logo.src='/assets/logo.png';logo.alt='';heading.prepend(logo);}
   title.textContent=op?.name||'MirPanel köməkçisi';live.replaceChildren();live.classList.toggle('is-operator',!!op);
@@ -141,14 +144,15 @@ export function mountPrivateSupport(host){
  }
  function absorb(d,replace=false){if(d.thread?.id&&chosenThread&&d.thread.id!==chosenThread)return;if(!scroll()&&(d.messages||[]).some(m=>!messages.has(m.id)&&m.sender!=='customer'))fresh.hidden=false;if(d.thread?.id!==data.thread?.id)messages.clear();if(replace)messages.clear();
   const latest=rows=>rows.reduce((n,m)=>BigInt(m.seq||0)>n?BigInt(m.seq||0):n,0n),same=d.thread?.id===data.thread?.id;
+  if(same&&d.thread&&Date.parse(data.thread?.lastCustomerAt)>(Date.parse(d.thread.lastCustomerAt)||0))d.thread.lastCustomerAt=data.thread.lastCustomerAt;
   if(same&&d.messages?.length&&latest(d.messages)<latest([...messages.values()]))d={...d,thread:{...d.thread,mode:data.thread.mode,status:data.thread.status,assigned:data.thread.assigned,operatorName:data.thread.operatorName,operator:data.thread.operator}};
   if(same&&d.thread)for(const key of ['staffReadSeq','customerReadSeq'])d.thread[key]=String(BigInt(d.thread[key]||0)>BigInt(data.thread[key]||0)?d.thread[key]||0:data.thread[key]||0);
-  const signedIn=data.authenticated===true;const revision=d.revision===undefined?data.revision:d.revision;data={...data,...d,revision};guestGate(data.authenticated===false);if(signedIn!==Boolean(data.authenticated))orderFeed.reset();if(data.thread)connectFeed();login.hidden=!data.guestLimitReached||data.authenticated;void notifications.update({...data,messages:[...messages.values(),...(d.messages||[])]});if(!chosenThread&&d.thread?.id)chosenThread=d.thread.id;link.href='/hesab?next='+encodeURIComponent('/?support='+(chosenThread||''));for(const m of d.messages||[])messages.set(m.id,m);for(const m of d.changes||[])if(messages.has(m.id))messages.set(m.id,m);for(const m of messages.values()){if(m.sender==='customer')m.read=BigInt(m.seq||0)<=BigInt(data.thread?.staffReadSeq||0);if(m.sender==='staff')m.read=BigInt(m.seq||0)<=BigInt(data.thread?.customerReadSeq||0);}outbox.acknowledge(d.messages,'customer');render();saveView();}
+  const signedIn=data.authenticated===true;const revision=d.revision===undefined?data.revision:d.revision;data={...data,...d,revision};if(signedIn!==Boolean(data.authenticated))guestGate(false);if(signedIn!==Boolean(data.authenticated))orderFeed.reset();if(data.thread)connectFeed();login.hidden=!data.guestLimitReached||data.authenticated;void notifications.update({...data,messages:[...messages.values(),...(d.messages||[])]});if(!chosenThread&&d.thread?.id)chosenThread=d.thread.id;link.href='/hesab?next='+encodeURIComponent('/?support='+(chosenThread||''));for(const m of d.messages||[])messages.set(m.id,m);for(const m of d.changes||[])if(messages.has(m.id))messages.set(m.id,m);for(const m of messages.values()){if(m.sender==='customer')m.read=BigInt(m.seq||0)<=BigInt(data.thread?.staffReadSeq||0);if(m.sender==='staff')m.read=BigInt(m.seq||0)<=BigInt(data.thread?.customerReadSeq||0);}outbox.acknowledge(d.messages,'customer');render();saveView();}
  async function mark(){if(!opened||document.hidden||!data.thread||!scroll()||acking)return;const rows=[...messages.values()],max=rows.reduce((v,x)=>BigInt(x.seq)>BigInt(v)?x.seq:v,'0'),key=data.thread.id+':'+max;if(key===acked&&!data.unread)return;acking=true;try{const d=await call('read',{threadId:data.thread.id,seq:String(max)});acked=key;data.unread=d.unread||0;badge.hidden=!data.unread;badge.textContent=data.unread>99?'99+':String(data.unread||'');toggle.setAttribute('aria-label',data.unread?'Canlı dəstək, '+data.unread+' oxunmamış cavab':'Canlı dəstək');}catch{}finally{acking=false;}}
  let feed;function connectFeed(){feed??=supportLiveFeed('/api/community/support/events',refresh,{reconnectOnWake:true});}
  async function start(){if(data.thread&&data.thread.status!=='closed')return data.thread.id;if(!startTask){const before=chosenThread;startTask=call('start',{}).then(d=>{if(chosenThread===before){chosenThread=d.thread.id;if(!account)guestView=d.guestView||null;absorb(d,true);}return d.thread.id;}).finally(()=>startTask=null);}const id=await startTask;connectFeed();feed.reconnect();return id;}
- function queue(body,extra={}){if(stopped)return;if(!extra.topic&&!extra.handoff&&data.guestLimitReached&&!data.authenticated){login.hidden=false;state.textContent='Yazışmaya davam etmək üçün daxil olun və ya qeydiyyatdan keçin';return;}const draft={...extras.state,...(extras.state.reply?.order&&(extra.topic||extra.handoff)?{reply:null}:{})},threadId=data.thread?.status!=='closed'?data.thread?.id:null;if(!extra.topic&&!extra.handoff){text.value='';text.style.height='';extras.clear();text.focus({preventScroll:true});}jumpToLatest=true;const files=!extra.topic&&!extra.handoff&&draft.files?.length?draft.files:[{}];for(const [i,file] of files.entries())outbox.enqueue({body:i===0?body:'',extra,draft:{...draft,...file},threadId,queueKey:'customer'});}
- form.onsubmit=e=>{e.preventDefault();if(!text.value.trim()&&!extras.state.file)return;queue(text.value.trim());};handoff.onclick=()=>queue('Canlı əməkdaşa qoşulmaq istəyirəm.',{handoff:true});
+ function queue(body,extra={}){if(stopped)return;if(data.authenticated===false){guestGate(true);return;}if(!extra.topic&&!extra.handoff&&data.guestLimitReached&&!data.authenticated){login.hidden=false;state.textContent='Yazışmaya davam etmək üçün daxil olun və ya qeydiyyatdan keçin';return;}const draft=extra.faqHandoff!==undefined?{}:{...extras.state,...(extras.state.reply?.order&&(extra.topic||extra.handoff)?{reply:null}:{})},threadId=data.thread?.status!=='closed'?data.thread?.id:null;if(!extra.topic&&!extra.handoff){text.value='';text.style.height='';extras.clear();text.focus({preventScroll:true});}jumpToLatest=true;const files=!extra.topic&&!extra.handoff&&draft.files?.length?draft.files:[{}];for(const [i,file] of files.entries())outbox.enqueue({body:i===0?body:'',extra,draft:{...draft,...file},threadId,queueKey:'customer'});}
+ form.onsubmit=e=>{e.preventDefault();if(!text.value.trim()&&!extras.state.file)return;queue(text.value.trim());};
  let refreshQueued=false;
  async function refresh(){if(stopped)return;if(reading){refreshQueued=true;return;}reading=true;const turn=epoch;try{const forward=chosenThread===data.thread?.id&&messages.size>0,max=forward?[...messages.values()].reduce((n,m)=>BigInt(m.seq)>BigInt(n)?m.seq:n,'0'):null;const from=forward?[...messages.values()].reduce((n,m)=>BigInt(m.seq)<BigInt(n)?m.seq:n,'999999999999999999'):null;let d=await call('session',null,chosenThread?'?id='+chosenThread+(forward?'&after='+max+(data.revision===undefined?'':'&revision='+data.revision+'&from='+from):''):'');if(turn!==epoch)return;
   if(Object.hasOwn(d,'accountId')&&d.accountId!==account){
@@ -171,8 +175,8 @@ export function mountPrivateSupport(host){
  window.addEventListener('mirpanel:support-thread',event=>{const id=event.detail?.threadId;if(!/^[a-f0-9-]{36}$/i.test(id||''))return;const open=()=>{if(stopped)return;if(busy){setTimeout(open,100);return;}if(chosenThread!==id){messages.clear();data={thread:null,messages:[]};}chosenThread=id;jumpToLatest=true;void refresh();};open();});
  function resetView({keepGuestDraft=false}={}){
   epoch++;life.abort();life=new AbortController();void notifications.accountChange();feed?.stop();feed=null;
-  data={thread:null,messages:[]};guestView=null;messages.clear();outbox.clear();position=null;placed=false;chosenThread='';
-  if(!keepGuestDraft){text.value='';extras.clear();}
+  data={thread:null,messages:[]};faq.reset();guestView=null;messages.clear();outbox.clear();position=null;placed=false;chosenThread='';
+  guestGate(false);if(!keepGuestDraft){text.value='';extras.clear();}
   busy=false;startTask=null;acked='';acking=false;fresh.hidden=true;orderFeed.reset();clearView();render();
  }
  function switchAccount(next){
@@ -191,7 +195,7 @@ export function mountPrivateSupport(host){
  window.addEventListener('pageshow',e=>{if(e.persisted){stopped=false;life=new AbortController();if(data.thread)connectFeed();tick();void refresh();}});
  window.addEventListener('beforeunload',e=>{saveView();if((!viewKey()&&text.value.trim())||extras.state.file||pending.size){e.preventDefault();e.returnValue='';}});
  const productRequestThread=window.MirpanelProductRequestThread;if(/^[a-f0-9-]{36}$/i.test(productRequestThread||'')){chosenThread=productRequestThread;delete window.MirpanelProductRequestThread;}
- restoreView();render();if(opened)requestAnimationFrame(place);void call('adopt',{}).catch(()=>{}).then(async()=>{await refresh();if(data.thread)connectFeed();if((requested||productRequestThread||paymentHelp)&&toggle.getAttribute('aria-expanded')!=='true')toggle.click();});
+ void faq.load();restoreView();render();if(opened)requestAnimationFrame(place);void call('adopt',{}).catch(()=>{}).then(async()=>{await refresh();if(data.thread)connectFeed();if((requested||productRequestThread||paymentHelp)&&toggle.getAttribute('aria-expanded')!=='true')toggle.click();});
 }
 // Back from login: open the chat once.
 try{if(sessionStorage.getItem('mp-support-reopen')==='1'){sessionStorage.removeItem('mp-support-reopen');addEventListener('load',()=>{const t=document.querySelector('#aiSupportToggle');if(t&&t.getAttribute('aria-expanded')!=='true')t.click();},{once:true});}}catch{}

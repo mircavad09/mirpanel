@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict';
+import {randomBytes,randomUUID} from 'node:crypto';
+import pg from '../mirpanel-admin/node_modules/pg/lib/index.js';
+import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';
+import {problemStock,latestProblemDelivery,problemStockChatCards} from '../mirpanel-admin/community/problem-stock.mjs';
+import {createCustomerOrderMailer,deliveryRecords,ownerCodes} from '../mirpanel-admin/community/order-delivery.mjs';
+import {createAccountOrders} from '../mirpanel-admin/account-orders.mjs';
+import {freeManagementClause} from '../mirpanel-admin/community/ready-stock-management.mjs';
+import {createOrderMailTransport} from '../mirpanel-admin/community/order-mail-transport.mjs';
+
+const port=Number(process.env.MIRPANEL_SHOP_TEST_PORT);
+assert(port>1024&&port<65536,'Set the isolated PostgreSQL test port');
+const config={host:'127.0.0.1',port,user:process.env.MIRPANEL_SHOP_TEST_USER||'shop_test',connectionTimeoutMillis:3000,
+ options:'-c search_path=mirpanel_community,public -c statement_timeout=5000'};
+const database='mirpanel_p9_'+randomBytes(6).toString('hex'),control=new pg.Client({...config,database:'postgres'});
+await control.connect();
+try{await control.query('create database '+database);}finally{await control.end();}
+const pool=new pg.Pool({...config,database});
+const security=createPaymentSecurity({encryptionKey:randomBytes(32).toString('base64'),tokenSecret:randomBytes(32).toString('base64')});
+const encode=value=>security.encryptSecret(JSON.stringify(value));
+const decode=value=>JSON.parse(security.decryptSecret(value));
+const email=process.env.MIRPANEL_P9_FIXTURE_EMAIL,password=process.env.MIRPANEL_P9_FIXTURE_PASSWORD;
+assert(/^[a-z]+@example\.com$/.test(email||'')&&typeof password==='string'&&password.length>=8,'Set synthetic email and password for the fixture');
+const mailbox=tag=>email.replace('@','+'+tag+'@');
+const seller=randomUUID(),other=randomUUID(),staff=randomUUID(),batch=randomUUID(),foreignBatch=randomUUID(),buyers=[];
+const owner={role:'owner',login:'fixture'},staffActor={role:'staff',id:staff,version:1};
+const run=(actor,input)=>problemStock(pool,security,actor,input);
+const sent=[];
+const transport=createOrderMailTransport({ORDER_MAIL_PROVIDER:'resend',ORDER_MAIL_FROM:'support@mirpanel.com',ORDER_MAIL_RESEND_API_KEY:'fixture'},null,
+ {fetcher:async(_url,options)=>{sent.push(JSON.parse(options.body));return Response.json({id:'fixture-'+sent.length});}});
+const mailer=createCustomerOrderMailer(pool,transport,'https://example.test',{passwordSecurity:security,requireDeliveryNotice:true});
+try{
+ await pool.query(`
+ create schema mirpanel_community;
+ create table "user"(id text primary key,name text,email text,"emailVerified" boolean);
+ create table public.payment_orders(id uuid primary key,order_code text,product_id text,product_title text,plan_name text,
+  checkout_snapshot jsonb,amount numeric,currency text,quantity int,service_expires_on date,duration_months int,
+  completed_at timestamptz,created_at timestamptz default now(),status text,payment_source text,payment_confirmed boolean);
+ create table community_order_owners(order_id uuid primary key,user_id text);
+ create table customer_order_deliveries(id uuid primary key,order_id uuid,line_index int,quantity int,delivered_at timestamptz,message_cipher text,actor text);
+ create table customer_order_contacts(order_id uuid,name text,email text,phone text);
+ create table customer_order_mail(event_key text primary key,order_id uuid,delivery_id uuid,topup_id uuid,legacy_id uuid,
+  state text not null default 'queued',attempts int not null default 0,next_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),accepted_at timestamptz,provider_id text,reason text);
+ create table ready_stock_batches(id uuid primary key,actor text);
+ create table ready_stock_units(id uuid primary key,product_id text,plan_key text,plan_signature text,message_cipher text,
+  delivery_id uuid unique,batch_id uuid,created_at timestamptz default now());
+ create table ready_stock_management(unit_id uuid primary key,assignment_id uuid,user_id text,deleted_at timestamptz,
+  paid_until date,plan_snapshot jsonb,actor_ref text,revision int not null default 0);
+ create table team_accounts(id uuid primary key,role text,blocked boolean,session_version int);
+ create table team_product_access(account_id uuid,product_id text);
+ create table seller_balance_ledger(seller_id uuid,amount_cents bigint);
+ create table subscription_renewals(user_id text,source_id uuid,base_expires_on date,expires_on date,line_index int,checkout_id uuid,order_id uuid);
+ create table shop_checkouts(id uuid,user_id text,mode text,input jsonb,state text,expires_at timestamptz,created_at timestamptz,order_id uuid);
+ create table shop_lines(product_id text,checkout_id uuid,snapshot jsonb,reservation_id uuid);
+ create table public.payment_reservations(id uuid,status text,expires_at timestamptz);
+ `);
+ await pool.query("insert into team_accounts values($1,'seller',false,1),($2,'seller',false,1),($3,'staff',false,1)",[seller,other,staff]);
+ await pool.query("insert into team_product_access values($1,'capcut'),($2,'capcut')",[seller,other]);
+ await pool.query('insert into ready_stock_batches values($1,$2),($3,$4)',[batch,'team-seller:'+seller,foreignBatch,'team-seller:'+other]);
+ await pool.query('insert into seller_balance_ledger values($1,-300)',[seller]);
+ async function seedStock(deliveryId,emailAddress,batchId=batch){
+  const id=randomUUID(),account={email:emailAddress,password,endsOn:'2099-01-01'};
+  await pool.query("insert into ready_stock_units(id,product_id,plan_key,plan_signature,message_cipher,delivery_id,batch_id) values($1,'capcut','0','fixture',$2,$3,$4)",
+   [id,encode({id,scope:['capcut','0','fixture'],account}),deliveryId,batchId]);return id;
+ }
+ for(let i=0;i<6;i++){
+  const id=randomUUID(),deliveryId=randomUUID(),userId='buyer-'+i,mail=mailbox(i);
+  await pool.query('insert into "user" values($1,$2,$3,true)',[userId,'Sample '+i,mail]);
+  await pool.query(`insert into public.payment_orders(id,order_code,product_id,product_title,plan_name,checkout_snapshot,amount,currency,quantity,
+    service_expires_on,duration_months,completed_at,status,payment_source,payment_confirmed)
+    values($1,$2,'capcut','CapCut Pro','1 ay',$3,5.49,'AZN',1,current_date+20,1,now(),'completed','wallet',true)`,[id,String(100+i),{durationMonths:1}]);
+  await pool.query('insert into community_order_owners values($1,$2)',[id,userId]);
+  await pool.query("insert into customer_order_deliveries values($1,$2,0,1,now(),$3,'stock:auto')",
+   [deliveryId,id,encode({id:deliveryId,order:id,line:0,email,password,message:'Nümunə təlimat'})]);
+  const stockId=await seedStock(deliveryId,email);buyers.push({id,deliveryId,userId,mail,stockId});
+ }
+ const spare=await seedStock(null,email);
+ const freeTarget=await seedStock(null,mailbox('stock'));
+ const source={id:buyers[0].stockId,kind:'account',productId:'capcut'};
+ await assert.rejects(run({role:'seller',id:other,version:1},{...source,action:'open'}),{status:403});
+ await assert.rejects(run({role:'seller',id:other,version:1},{...source,action:'send',requestId:randomUUID(),rows:[{deliveryId:buyers[0].deliveryId,email:mailbox('other'),password}]}),{status:403});
+ const listing=await run({role:'seller',id:seller,version:1},{...source,action:'open'});
+ assert.equal(listing.rows.length,6);
+ assert.equal((await run(staffActor,{...source,action:'open'})).rows.length,6);
+ await assert.rejects(run({...staffActor,version:0},{...source,action:'open'}),{status:403});
+ console.log('T7 PostgreSQL PASS');
+ const stock=await run(owner,{...source,action:'stock',rows:[{deliveryId:buyers[0].deliveryId}]});
+ assert.equal(stock.rows[0]?.id,freeTarget);
+ const rows=buyers.map((buyer,i)=>({deliveryId:buyer.deliveryId,email:i===0?undefined:mailbox('new'+i),password:password+'@@',
+  ...(i===0?{targetId:freeTarget}:{})}));
+ const command={...source,action:'send',requestId:randomUUID(),rows};
+ const before=(await pool.query('select id,service_expires_on from public.payment_orders order by id')).rows;
+ const results=await Promise.all([run(staffActor,command),run(staffActor,command)]);
+ assert.equal(results.filter(result=>result.replayed===true).length,1);
+ assert.equal((await pool.query('select count(*)::int n from problem_stock_deliveries')).rows[0].n,6);
+ assert.equal((await pool.query('select count(*)::int n from customer_order_deliveries')).rows[0].n,6);
+ assert.equal((await pool.query('select count(*)::int n from seller_balance_ledger')).rows[0].n,1);
+ assert.deepEqual((await pool.query('select id,service_expires_on from public.payment_orders order by id')).rows,before);
+ const free=await freeManagementClause(pool);
+ assert.equal((await pool.query('select 1 from ready_stock_units u where u.id=$1 and u.delivery_id is null'+free,[spare])).rowCount,0);
+ assert.equal((await pool.query('select count(*)::int n from ready_stock_management where deleted_at is not null')).rows[0].n,7);
+ const audit=(await pool.query('select cipher from problem_stock_deliveries where delivery_id=$1',[buyers[1].deliveryId])).rows[0].cipher;
+ assert(!audit.includes(password)&&decode(audit).credentialAudit.fields.password.previous===password);
+ console.log('T5 PostgreSQL PASS');
+
+ const account=createAccountOrders({security,resolve:async req=>({userId:req.user,deliveryDatabase:pool,codes:id=>ownerCodes(pool,req.user,id)})});
+ for(const [i,buyer] of buyers.entries()){
+  const target=i===0?mailbox('stock'):rows[i].email;
+  const latest=await latestProblemDelivery(pool,security,buyer.deliveryId,buyer.id,buyer.userId);
+  assert(latest.credentials.email===target,'Replacement email matches only the selected row');
+  assert.equal(await latestProblemDelivery(pool,security,buyer.deliveryId,buyer.id,buyers[(i+1)%6].userId),null);
+  await assert.rejects(account.codes({user:buyers[(i+1)%6].userId},buyer.deliveryId),{status:404});
+  const visible=await account.codes({user:buyer.userId},buyer.deliveryId);
+  assert(visible.email===target&&visible.replacement.oldEmail===email&&!JSON.stringify(visible).includes('credentialAudit'));
+  assert.equal((await problemStockChatCards(pool,buyer.userId)).length,1);
+ }
+ await mailer.wake();await mailer.wake();await mailer.wake();
+ assert.equal(sent.length,6);
+ for(const [i,buyer] of buyers.entries()){
+  const mail=sent.find(payload=>payload.to[0]===buyer.mail);
+  assert(mail&&mail.from.includes('support@mirpanel.com')&&mail.text.includes(i===0?mailbox('stock'):rows[i].email));
+  for(const [j,row] of rows.entries())if(j!==i&&row.email)assert(!mail.text.includes(row.email),'Other recipient credentials leaked');
+ }
+ assert((await deliveryRecords(pool,buyers.map(buyer=>buyer.id))).every(row=>row.replaced_at));
+ console.log('T6 PostgreSQL PASS');
+}finally{await mailer.stop();await pool.end();}

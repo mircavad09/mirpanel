@@ -918,3 +918,7 @@ details.browser-order .browser-order-footer>button[data-receipt]{margin-inline-s
 }
 .browser-order-warranty svg { flex:none; }
 .browser-order-item-info .browser-order-warranty[data-expired] { color:#ffb14f; }
+.browser-replacement-chip{display:inline-flex;width:max-content;padding:3px 7px;border-radius:20px;background:#102a3e;color:#7cc4ff;font-size:11px}
+.browser-replacement-notice{display:grid;gap:4px;margin-bottom:8px;padding:10px;background:#0f2a3d;border:1px solid #1f5a80;border-radius:8px;color:#9fd3ff}
+.browser-replacement-new{font-size:10.5px;background:#12351f;color:#4ade80;padding:2px 5px;border-radius:5px;margin-inline-start:6px}
+.browser-replacement-old{border-top:1px dashed #647587;padding-top:7px;margin:8px 0 0;overflow-wrap:anywhere}

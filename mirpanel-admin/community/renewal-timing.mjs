@@ -84,8 +84,10 @@ export async function reconcileRenewalTiming(pool,{now=Date.now()}={}){
   await c.query('commit');return {changed,next:next?.getTime()||null};
  }catch(e){await c.query('rollback');throw e;}finally{c.release();}
 }
-export function createExactRenewalWorker(pool,{onError=()=>console.warn('RENEWAL_TIMING_RETRY'),reconcile=reconcileRenewalTiming,clock=Date.now,maxDiscoveryMs=5000}={}){
- let stopped=false,timer,running=false;
+export function createExactRenewalWorker(pool,{onError=()=>console.warn('RENEWAL_TIMING_RETRY'),reconcile=reconcileRenewalTiming,clock=Date.now,maxDiscoveryMs=5000,autoStart=true}={}){
+ let stopped=false,timer,running=false,started=false;
  async function tick(){if(stopped||running)return;running=true;let next=null;try{next=(await reconcile(pool)).next;}catch{onError();}finally{running=false;if(!stopped){const delay=next?Math.max(1,Math.min(maxDiscoveryMs,next-clock())):maxDiscoveryMs;timer=setTimeout(tick,delay);timer.unref?.();}}}
- void tick();return {wake(){clearTimeout(timer);void tick();},stop(){stopped=true;clearTimeout(timer);}};
+ const start=()=>{if(!started&&!stopped){started=true;void tick();}};
+ if(autoStart)start();
+ return {start,wake(){if(started){clearTimeout(timer);void tick();}},stop(){stopped=true;clearTimeout(timer);}};
 }

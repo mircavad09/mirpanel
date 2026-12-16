@@ -1,4 +1,5 @@
 import {customerOrderConfirmed} from '../customer-order-eligibility.mjs';
+import {problemStockChatCards} from './problem-stock.mjs';
 import {cancellationNoticeReason} from '../cancellation-presentation.mjs';
 import {orderCancellationInfo} from '../order-cancellation-info.mjs';
 import {customerStatus,deliveryLines} from './order-delivery.mjs';
@@ -104,7 +105,8 @@ export async function adminOrderChatTimeline(client,user){
  }
  // A stored card is exactly the snapshot the buyer sees, even after later edits.
  for(const row of saved){const event=publicEvent(row);cards.set(event.id,{...event,orderId:row.order_id});}
- const rank={paid:0,preparing:1,completed:2,cancelled:3};
+ for(const card of await problemStockChatCards(client,user))cards.set(card.id,card);
+ const rank={paid:0,preparing:1,completed:2,cancelled:3,replacement:4};
  return [...cards.values()].sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)||rank[a.kind]-rank[b.kind]);
 }
 function publicEvent(row){return {...row.card,id:row.order_id+':'+row.kind,opened:!!row.opened_at};}
@@ -137,7 +139,8 @@ export async function orderChatHistory(pool,user,{page=0,focus=null,includeCance
  const pending=page===0?(await pool.query(`select order_id,kind,card,opened_at from ${table} e where user_id=$1 and opened_at is null and event_at>=$2 and ${stillOwned}
   order by (card->>'orderCode'=$3) desc nulls last,event_at asc,kind desc,order_id limit 12`,[user,autoOpenSince,orderCodePattern.test(focus||'')?focus:null])).rows:[];
  const cancelled=includeCancellations?await customerCancellations(pool,user,{page}):{items:[],more:false};
- return {items:[...rows.slice(0,25).map(publicEvent).reverse(),...cancelled.items],pending:pending.map(publicEvent),nextPage:rows.length>25||cancelled.more?page+1:null};
+ const replacements=await problemStockChatCards(pool,user,{page});
+ return {items:[...rows.slice(0,25).map(publicEvent).reverse(),...cancelled.items,...replacements],pending:pending.map(publicEvent),nextPage:rows.length>25||cancelled.more||replacements.length===25?page+1:null};
 }
 export async function claimOrderChatEvent(pool,user,id){
  const [order,kind,...extra]=typeof id==='string'?id.split(':'):[];

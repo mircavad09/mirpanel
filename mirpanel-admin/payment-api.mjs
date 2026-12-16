@@ -156,7 +156,7 @@ export function createPaymentSystem(options) {
   const inventorySnapshot=async()=>{try{const rows=await store.inventorySnapshot();inventoryHealth={state:'ok',checkedAt:new Date().toISOString()};return rows;}catch(e){inventoryHealth={state:'unavailable',checkedAt:new Date().toISOString()};throw e;}};
   const localInventory=createInventoryReader({snapshot:inventorySnapshot,ready:store.inventoryReady?()=>store.inventoryReady():null,enabled:()=>config.inventoryEnabled===true,onReady:()=>{config.inventoryEnabled=true;},cacheMs:options.store?0:2000});
   const supplierStock=options.supplierPool?createEpinbyStock({pool:options.supplierPool,security,catalog:loadCatalog,transport:options.epinbyTransport,cache:options.epinbyAvailabilityCache===false?null:options.epinbyAvailabilityCache||createEpinbyAvailabilityCache(options.supplierPool)}):null;
-  supplierStock?.start();
+  let startupTimers=[];
   const readInventory=async opts=>{const rows=await localInventory(opts);if(!supplierStock)return rows;await supplierStock.hydrate().catch(()=>{});const data=await loadCatalog();
    if(Array.isArray(opts?.items)){const cached=supplierStock.decorate(data,rows),current=opts.items.every(item=>{const p=data.products.find(p=>p.id===item.productId),s=p&&epinbyPlan(p,p.plans?.[item.planIndex]);if(!s||s.type==='TELEGRAM_STARS')return true;const stock=cached.find(p=>p.productId===item.productId)?.plans.find(p=>p.planKey===String(item.planIndex))?.supplierStock;return ['available','out'].includes(stock?.status);});
     const refresh=supplierStock.refresh({items:opts.items});if(current)void refresh.catch(()=>{});else await refresh;
@@ -763,6 +763,14 @@ export function createPaymentSystem(options) {
       // Team staff is audited by the team gateway; the owner here.
       json(response,200,await options.netflixExtend(b?.groupId,member?null:{login:'owner',role:'owner'}));return true;
     }
+    if(url.pathname==='/api/admin/payment-ready-stock/problem'&&options.replaceProblemStock){
+      if(request.method!=='POST')throw Object.assign(Error('POST tələb olunur.'),{status:405});
+      if(!options.readyStockAllowed(request))throw Object.assign(Error('Bu əməliyyata icazəniz yoxdur.'),{status:403});
+      response.setHeader('Cache-Control','private, no-store');
+      const result=await options.replaceProblemStock(request,security,await readBody(request,180000));
+      if(result.sent&&!result.replayed){readInventory.invalidate();storefront=undefined;}
+      json(response,200,result);return true;
+    }
     if(['/api/admin/payment-ready-stock','/api/admin/payment-ready-stock/sales','/api/admin/payment-ready-stock/message','/api/admin/payment-ready-stock/search'].includes(url.pathname)&&options.readyStockAllowed){
       if(!options.readyStockAllowed(request))throw Object.assign(new Error('Bu bölmə yalnız adminə açıqdır.'),{status:403});
       response.setHeader('Cache-Control','private, no-store');
@@ -1049,7 +1057,9 @@ export function createPaymentSystem(options) {
         const input=request.method==='POST'?await readBody(request,50_000):null;
         const started=performance.now();
         let stages={};
-        const result=await options.customerDelivery(security,actorName,id,input,{onTiming:value=>{stages=value;}});
+        const member=options.readyStockTeam?.(request);
+        const deliveryActor=member?.role==='staff'?'team-staff:'+member.id:actorName;
+        const result=await options.customerDelivery(security,deliveryActor,id,input,{onTiming:value=>{stages=value;}});
         const metrics=Object.entries(stages).filter(([key,value])=>key!=='queries'&&Number.isFinite(value)).map(([key,value])=>'delivery_'+key+';dur='+value.toFixed(1));
         metrics.push(`delivery;dur=${(performance.now()-started).toFixed(1)}`);
         json(response,200,result,{"Server-Timing":metrics.join(', ')});return true;
@@ -1121,16 +1131,16 @@ export function createPaymentSystem(options) {
       await store.rateLimit(`admin-login:${security.ipHash(clientIp(request))}`, 15 * 60, 12);
     },
     start() {
-      if(config.deploymentStandby)return;
+      if(config.deploymentStandby||startupTimers.length)return;
+      supplierStock?.start();
       mailer.start();
       const cleanup = () => store.cleanupExpiredReceipts().then(()=>shop?.cleanup()).catch((error) => console.error("Payment receipt cleanup", error.code || 'CLEANUP_FAILED'));
       const stagedCleanup = () => store.cleanupStagedReceipts().catch(error=>console.error('Receipt staging cleanup',error.code || 'STORAGE_ERROR'));
-      setTimeout(cleanup, 15_000).unref?.();
-      setTimeout(stagedCleanup, 30000).unref?.();
-      const timer = setInterval(cleanup, 6 * 60 * 60_000);
-      timer.unref?.();
-      setInterval(stagedCleanup, 60 * 60_000).unref?.();
+      startupTimers=[setTimeout(cleanup,15000),setTimeout(stagedCleanup,30000),
+        setInterval(cleanup,6*60*60000),setInterval(stagedCleanup,60*60000)];
+      for(const timer of startupTimers)timer.unref?.();
     },
+    stop(){for(const timer of startupTimers)clearTimeout(timer);startupTimers=[];supplierStock?.stop();mailer.stop?.();},
     async handle(request, response) {
       const url = new URL(request.url, `http://${request.headers.host || "localhost"}`);
       if(['/api/payments/receipts','/api/payments/orders'].includes(url.pathname)&&request.method==='POST'){

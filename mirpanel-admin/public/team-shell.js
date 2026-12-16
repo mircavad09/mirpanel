@@ -6,9 +6,9 @@
  if(!team){location.replace('/team/login');return;}
  const i18n=window.MirpanelTeamI18n;
  if(!window.MirpanelTeamPreferences)window.MirpanelTeamPreferences={value:null,async load(){
-  try{const r=await fetch('/api/team/settings',{cache:'no-store'});if(r.ok)this.apply(await r.json());}catch{}
+  try{const r=await fetch('/api/team/settings',{cache:'no-store'});if(r.ok){this.apply(await r.json());return this.value;}}catch{}
  },apply(value){this.value={...this.value,...value};document.dispatchEvent(new Event('mirpanel:team-preferences'));},
- sound(kind){if(!this.value?.['sound_'+kind])return;try{void new Audio('/10-mirpanel-imzasi.wav').play().catch(()=>{});}catch{}}};
+ async sound(kind){if((await this.load())?.['sound_'+kind]!==true)return;try{await new Audio('/10-mirpanel-imzasi.wav').play();}catch{}}};
  const rules=team.routes.map(([method,source])=>[method,new RegExp(source)]);
  const allowed=(method,path)=>path.startsWith('/api/team/')||rules.some(([m,r])=>m===method&&r.test(path));
  const target=input=>{try{const u=new URL(typeof input==='string'?input:input?.url||String(input),location.href);return u.origin===location.origin?u:null;}catch{return null;}};
@@ -60,7 +60,7 @@
  const style=document.createElement('style');style.textContent='.headerActions,.admin-notification-settings,.stats{display:none!important}';document.head.append(style);
  document.documentElement.dataset.teamRole=team.role;
  if(team.role==='staff'){
-  const styles=document.createElement('link');styles.rel='stylesheet';styles.href='/team-seller-finance.css?v=delivery-merge-1';document.head.append(styles);
+  const styles=document.createElement('link');styles.rel='stylesheet';styles.href='/team-seller-finance.css?v=seller-ui-1';document.head.append(styles);
  }
  const lang=()=>i18n?.lang()||'az',t=k=>i18n?.t(k)||k;
  document.documentElement.lang=lang();

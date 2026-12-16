@@ -7,10 +7,29 @@ import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {ensureSchema} from '../community/schema-setup.mjs';
 import {createTeamChat} from './team-chat.mjs';
+import {customerStatus as deliveryStatus} from '../community/order-delivery.mjs';
 
 const S='mirpanel_community.';
 const fail=(status,message,code)=>Object.assign(Error(message),{status,...(code?{code}:{})});
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export async function completionActors(pool,ids,{installed,profiles}={}){
+ const byOrder=new Map();
+ if(!ids.length)return byOrder;
+ const present=installed??(await pool.query("select to_regclass('mirpanel_community.customer_order_deliveries') is not null ok")).rows[0].ok;
+ if(!present)return byOrder;
+ const names=profiles??(await pool.query("select to_regclass('mirpanel_community.team_profiles') is not null ok")).rows[0].ok;
+ const {rows}=await pool.query(`select d.order_id,d.line_index,d.quantity,d.delivered_at,d.actor,
+  coalesce(${names?"nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),":''}a.login) name
+  from ${S}customer_order_deliveries d
+  left join ${S}team_accounts a on a.id::text=substring(d.actor from '^(?:team-staff|team-seller|seller):([a-f0-9-]{36})$')
+  ${names?`left join ${S}team_profiles p on p.account_id=a.id`:''}
+  where d.order_id=any($1::uuid[]) order by d.delivered_at,d.id`,[ids]);
+ for(const row of rows){
+  if(!byOrder.has(row.order_id))byOrder.set(row.order_id,[]);
+  byOrder.get(row.order_id).push(row);
+ }
+ return byOrder;
+}
 export const LANGS=['az','en'];
 // Reasons for "Problem bildir". fields: what the customer is asked to send again.
 export const PROBLEM_REASONS={
@@ -225,9 +244,11 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
   await ensureSchema(pool,'team-panels-v2',schema);
   await ensureSchema(pool,'team-personal-replies',PERSONAL_SCHEMA);
   await ensureSchema(pool,'account-quick-replies',QUICK_SCHEMA);
-  await pool.query(`insert into ${S}team_reply_templates(id,text_az,text_en,sort) select gen_random_uuid(),x.a,x.e,x.n from unnest($1::text[],$2::text[]) with ordinality x(a,e,n) where not exists(select 1 from ${S}team_reply_templates)`,[DEFAULT_TEMPLATES.map(x=>x[0]),DEFAULT_TEMPLATES.map(x=>x[1])]);
-  await pool.query(`insert into ${S}product_reset_links(id,product_match,url) select gen_random_uuid(),'spotify','https://www.spotify.com/password-reset/' where not exists(select 1 from ${S}product_reset_links)`);
-  await pool.query(`insert into ${S}support_quick_questions(id,text_az,text_en,kind,sort) select gen_random_uuid(),x.a,x.e,x.k,x.n from unnest($1::text[],$2::text[],$3::text[]) with ordinality x(a,e,k,n) where not exists(select 1 from ${S}support_quick_questions)`,[DEFAULT_QUESTIONS.map(x=>x[0]),DEFAULT_QUESTIONS.map(x=>x[1]),DEFAULT_QUESTIONS.map(x=>x[2])]);
+  await ensureSchema(pool,'team-default-seeds-v1','select 1',{seed:async c=>{
+   await c.query(`insert into ${S}team_reply_templates(id,text_az,text_en,sort) select gen_random_uuid(),x.a,x.e,x.n from unnest($1::text[],$2::text[]) with ordinality x(a,e,n) where not exists(select 1 from ${S}team_reply_templates)`,[DEFAULT_TEMPLATES.map(x=>x[0]),DEFAULT_TEMPLATES.map(x=>x[1])]);
+   await c.query(`insert into ${S}product_reset_links(id,product_match,url) select gen_random_uuid(),'spotify','https://www.spotify.com/password-reset/' where not exists(select 1 from ${S}product_reset_links)`);
+   await c.query(`insert into ${S}support_quick_questions(id,text_az,text_en,kind,sort) select gen_random_uuid(),x.a,x.e,x.k,x.n from unnest($1::text[],$2::text[],$3::text[]) with ordinality x(a,e,k,n) where not exists(select 1 from ${S}support_quick_questions)`,[DEFAULT_QUESTIONS.map(x=>x[0]),DEFAULT_QUESTIONS.map(x=>x[1]),DEFAULT_QUESTIONS.map(x=>x[2])]);
+  }});
  })().catch(e=>{readyPromise=null;throw e;});await readyPromise;return pool;};
  const publicProfile=(r,login)=>({firstName:r?.first_name||'',lastName:r?.last_name||'',displayName:[r?.first_name,r?.last_name].filter(Boolean).join(' ')||'',initials:initials(r?.first_name,r?.last_name,login),avatarVersion:r?.avatar_version||0,hasAvatar:!!r?.has_avatar,lang:r?.lang||null});
  const audit=(q,actor,action,target,detail={})=>q.query(`insert into ${S}team_audit_log(actor_id,actor_login,actor_role,action,target,detail) values($1,$2,$3,$4,$5,$6)`,[actor.id||null,actor.login,actor.role,action,target||null,JSON.stringify(detail)]);
@@ -340,16 +361,22 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
     return {queuedMail:reason==='password',id,orderId:order.id,userId:owner,status:'waiting_customer',statusLabel:reason==='password'?PASSWORD_WAIT_LABEL:INFO_STATUS.waiting_customer,reason,reasonLabel:reasonLabels(reason,note).az,notice:customerNotice(reason,{product,resetLink,note,requestedRole:actor.role}),link:orderLink(orderCode)};
    }catch(e){await c.query('rollback').catch(()=>{});throw e;}finally{c.release();}
   },
-  // Who completed / reported an order: newest team_audit_log entry per order. Owner actions show as "Admin".
-  async orderActors(orderIds){
+  // Completion follows the actual delivery. Problem reports still follow the audit entry.
+  async orderActors(orderIds,{includeCompleted=true}={}){
    const ids=(orderIds||[]).filter(x=>UUID.test(x));if(!ids.length)return {};const pool=await ready();
    const {rows}=await pool.query(`select distinct on (l.target,l.action) l.target,l.action,l.actor_role,l.actor_login,nullif(trim(concat_ws(' ',p.first_name,p.last_name)),'') name,l.created_at
     from ${S}team_audit_log l left join ${S}team_profiles p on p.account_id=l.actor_id where l.target=any($1::text[]) and l.action in ('order.delivery','order.problem') order by l.target,l.action,l.created_at desc`,[ids]);
-   const out={};for(const r of rows){const who=r.actor_role==='owner'?'Admin':(r.name||r.actor_login);(out[r.target]??={})[r.action==='order.delivery'?'completedBy':'reportedBy']=who;}
-   // Delivered with no team audit entry: the owner delivered it (owner actions are not routed through the team audit).
-   if((await pool.query("select to_regclass('mirpanel_community.customer_order_deliveries') is not null ok")).rows[0].ok){
-    const {rows:delivered}=await pool.query('select distinct order_id::text id from mirpanel_community.customer_order_deliveries where order_id=any($1::uuid[])',[ids]);
-    for(const d of delivered)(out[d.id]??={}).completedBy??='Admin';
+   const out={};for(const r of rows)if(r.action==='order.problem')(out[r.target]??={}).reportedBy=r.actor_role==='owner'?'Admin':(r.name||r.actor_login);
+   if(!includeCompleted)return out;
+   const {rows:orders}=await pool.query(`select id,status,payment_confirmed,product_id,quantity,checkout_snapshot,completed_at,
+    to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation from public.payment_orders o where id=any($1::uuid[])`,[ids]);
+   const records=await completionActors(pool,ids);
+   for(const order of orders){
+    const deliveries=records.get(order.id)??[];
+    if(deliveryStatus(order,deliveries)!=='completed'&&!(order.status==='completed'&&!order.fulfillment_cancellation))continue;
+    const last=deliveries.at(-1);
+    const legacy=rows.find(r=>r.target===order.id&&r.action==='order.delivery'&&last&&Math.abs(+new Date(r.created_at)-+new Date(last.delivered_at))<5000);
+    (out[order.id]??={}).completedBy=last?.name||(legacy?.actor_role==='staff'?(legacy.name||legacy.actor_login):'Admin');
    }
    return out;
   },

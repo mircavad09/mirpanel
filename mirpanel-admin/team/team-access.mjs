@@ -30,15 +30,15 @@ export const CLIENT_ROUTES={
   ['GET','^/api/session$'],['POST','^/api/session/activity$'],
   ['GET','^/api/admin/users(/[^/]+)?$'],['GET','^/api/admin/community/users(/[^/]+)?$'],['GET','^/api/admin/community/(user-controls|user-statistics|wallet)$'],['GET','^/api/admin/community/users/[^/]+/orders/'+ID+'$'],
   ['POST','^/api/admin/community/(user-controls|reset-user-password|moderate|wallet/credit|wallet/debit)$'],
-  ['GET',S+'(avatar|events|summary|count|list|thread|config|orders|file)$'],['POST',S+'(send|read|claim|transfer|close|upload|assist)$'],
+  ['GET',S+'(avatar|events|summary|count|list|thread|config|orders|file)$'],['POST',S+'(send|read|claim|transfer|redirect-owner|close|upload|assist)$'],
   ['GET','^/api/admin/payment-orders$'],['GET','^/api/admin/payment-orders/'+ID+'(/(details|receipt|status-share|share-image|delivery|delivery-recheck))?$'],['POST','^/api/admin/payment-orders/'+ID+'/(contacted|delivery|delivery-recheck)$'],
   ['GET','^/api/admin/community/shop$'],['POST','^/api/admin/community/shop$'],
-  ['GET','^/api/admin/payment-ready-stock$'],['POST','^/api/admin/payment-ready-stock$'],['POST','^/api/admin/payment-ready-stock/netflix-extend$']
+  ['GET','^/api/admin/payment-ready-stock$'],['POST','^/api/admin/payment-ready-stock$'],['POST','^/api/admin/payment-ready-stock/(netflix-extend|problem)$']
  ],
  seller:[
   ['GET','^/api/session$'],['POST','^/api/session/activity$'],
   ['GET','^/api/admin/payment-orders$'],['GET','^/api/admin/payment-orders/'+ID+'(/(details|delivery|delivery-recheck))?$'],['POST','^/api/admin/payment-orders/'+ID+'/(delivery|delivery-recheck)$'],
-  ['GET','^/api/admin/payment-ready-stock$'],['POST','^/api/admin/payment-ready-stock$']
+  ['GET','^/api/admin/payment-ready-stock$'],['POST','^/api/admin/payment-ready-stock(/problem)?$']
  ]
 };
 
@@ -63,7 +63,7 @@ export function teamRule(role,method,path,query,products){
   // Same action lists as the existing support handler.
   if(sup&&get&&['avatar','events','summary','count','list','thread','config','orders','file'].includes(sup))return {allow:true,kind:'support'};
   // Bot answers (POST config) stay owner-only: not in this list.
-  if(sup&&post&&['send','read','claim','transfer','close','upload','assist'].includes(sup))return {allow:true,kind:'support',audit:['send','close','transfer','claim'].includes(sup)?'support.'+sup:null};
+  if(sup&&post&&['send','read','claim','transfer','redirect-owner','close','upload','assist'].includes(sup))return {allow:true,kind:'support',audit:['send','close','transfer','claim'].includes(sup)?'support.'+sup:null};
   if(get&&path==='/api/admin/payment-orders'){if(!pendingListOnly(query))return deny('Komanda yalnız gözləyən sifarişləri görür.');return {allow:true,kind:'orders.read',filter:'orders'};}
   const o=path.match(ORDER);
   if(o){const action=o[2]||'';if(get&&['','details','receipt','status-share','share-image'].includes(action))return {allow:true,kind:'orders.read',filter:action?null:'orderOne'};if(post&&action==='contacted')return {allow:true,kind:'orders.status',audit:'order.contacted',target:o[1]};if(get&&['delivery','delivery-recheck'].includes(action))return {allow:true,kind:'orders.delivery',filter:'delivery'};if(post&&['delivery','delivery-recheck'].includes(action))return {allow:true,kind:'orders.delivery',audit:'order.delivery',target:o[1]};}
@@ -72,6 +72,7 @@ export function teamRule(role,method,path,query,products){
   if(post&&path==='/api/admin/community/shop')return {allow:true,kind:'topups',shopActions:STAFF_SHOP_ACTIONS,audit:'topup'};
   // Ready-account stock: read only (no POST), response passes the staff whitelist (no cost / profit / purchase price).
   if(get&&path==='/api/admin/payment-ready-stock')return {allow:true,kind:'stock.read',filter:'staffStock'};
+  if(post&&path==='/api/admin/payment-ready-stock/problem')return {allow:true,kind:'stock.problem'};
   if(post&&path==='/api/admin/payment-ready-stock/netflix-extend')return {allow:true,kind:'stock.extend',audit:'stock.netflix-extend'};
   // Owner decision: staff may save ready-account stock (add / edit accounts, delivery setting). Same keys as the
   // seller save; money fields (price, cost, profit, sales limit ...) are removed on the server before the save runs.
@@ -83,6 +84,7 @@ export function teamRule(role,method,path,query,products){
   const o=path.match(ORDER);
   if(o){const action=o[2]||'';if(get&&['','details'].includes(action))return {allow:true,kind:'orders.read',order:o[1],filter:action?'mask':'orderOne'};if((get||post)&&['delivery','delivery-recheck'].includes(action))return {allow:true,kind:'orders.delivery',order:o[1],filter:get?'delivery':'mask',audit:post?'order.delivery':null,target:o[1]};return deny();}
   if(get&&path==='/api/admin/payment-ready-stock')return {allow:true,kind:'stock.read',filter:'stock'};
+  if(post&&path==='/api/admin/payment-ready-stock/problem')return {allow:true,kind:'stock.problem'};
   if(post&&path==='/api/admin/payment-ready-stock')return {allow:true,kind:'stock.write',productBody:true,audit:'stock.add'};
   return deny();
  }
@@ -185,7 +187,7 @@ const ORDER_SPEC={
  amount:ANY,currency:ANY,paymentSource:ANY,paymentConfirmed:ANY,paymentMethodLabel:ANY,
  createdAt:ANY,paymentConfirmedAtBaku:ANY,completedAt:ANY,expiresOn:ANY,expiryNotificationOn:ANY,contactedAt:ANY,
  customerName:ANY,customerNumber:ANY,customerEmail:ANY,customerPhone:ANY,userId:ANY,
- receiptAvailable:ANY,deliveryPending:ANY,remainingDelivery:ANY,fieldLines:ANY,
+ receiptAvailable:ANY,deliveryPending:ANY,remainingDelivery:ANY,fieldLines:ANY,renewalQueueReason:ANY,
  deliveryAccess:PICK({reason:ANY,allowed:ANY}),
  items:LIST(PICK({productId:ANY,title:ANY,planName:ANY,quantity:ANY,unitCents:ANY,renewalKind:ANY})),
  artwork:LIST(PICK({productId:ANY,title:ANY,planName:ANY,quantity:ANY,image:ANY})),

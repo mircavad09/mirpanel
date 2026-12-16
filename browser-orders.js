@@ -496,7 +496,7 @@ function netflixScreen(animation,create){
    const duration=Number(x.durationMonths);
    const extraDuration=Number.isInteger(duration)&&duration>0&&!new RegExp('(?:^|\\D)'+duration+'\\s*ay','iu').test(x.planName||'')?' · '+duration+' ay':'';
    const lineDeliveries=(['preparing','completed'].includes(o.status)?o.deliveries||[]:[]).filter(d=>d.line===i);
-   const delivered=lineDeliveries.map(d=>'<article class="browser-order-delivery" data-delivery="'+esc(d.id)+'"><header><span>'+esc(x.title)+' · '+esc(x.planName)+(d.quantity>1?' · '+esc(d.quantity)+' ədəd':'')+'</span><button type="button" data-copy-delivery disabled>'+copyIcon+'Kopyala</button></header>'+(d.replacedAt?'<p class="browser-order-replacement">Hesabınız əvəzləndi · '+esc(date(d.replacedAt))+'</p>':'')+'<div class="browser-delivery-credentials"></div><pre hidden></pre><span role="status" data-delivery-status></span></article>').join('');
+   const delivered=lineDeliveries.map(d=>'<article class="browser-order-delivery" data-delivery="'+esc(d.id)+'" data-replaced-at="'+esc(d.replacedAt||'')+'"><header><span>'+esc(x.title)+' · '+esc(x.planName)+(d.quantity>1?' · '+esc(d.quantity)+' ədəd':'')+'</span><button type="button" data-copy-delivery disabled>'+copyIcon+'Kopyala</button></header>'+(d.replacedAt?'<p class="browser-order-replacement">Hesabınız əvəzləndi · '+esc(date(d.replacedAt))+'</p>':'')+'<div class="browser-delivery-credentials"></div><pre hidden></pre><span role="status" data-delivery-status></span></article>').join('');
    const cancelled=o.cancellation?.lines?.find(line=>line.index===i)?.quantity||0;
    const count=lineDeliveries.reduce((n,d)=>n+d.quantity,0),remaining=Math.max(0,qty-count-cancelled);
    const state=x.fulfillmentStatus||(count>=qty?'completed':count>0?'partial':cancelled&&!remaining?'cancelled':o.status);
@@ -510,7 +510,7 @@ function netflixScreen(animation,create){
   const total=o.amount==null?'—':esc(money(o.amount));
   const documentSection=o.documentAvailable?'<section class="order-document-section" data-order-document><div class="order-document-actions"><a data-native-navigation class="order-document-download" href="/api/payments/my-orders/'+encodeURIComponent(o.id)+'/document.pdf" download="MirPanel-sifaris-'+String(o.orderCode).replace(/[^a-zA-Z0-9-]/g,'')+'.pdf">'+downloadIcon+'<span>Sənəd (PDF)</span></a></div><details class="order-document-accepted"><summary>'+docIcon+'<span>Sifarişdən əvvəl qəbul etdiklərim</span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><div class="order-document-content" aria-live="polite"></div></details></section>':'';
   const summaryStatus=presentation.state,summaryLabel=presentation.label;
-  return '<details class="browser-order" data-order-id="'+esc(o.id)+'" data-order-code="'+esc(o.orderCode)+'"><summary class="browser-order-header">'+photos(o,items)+'<div class="browser-order-heading'+(summaryStatus==='completed'?' is-completed':'')+'"><div class="browser-order-meta"><span class="browser-order-status" data-status="'+esc(summaryStatus)+'">'+orderBadgeIcon(presentation)+esc(summaryLabel)+'</span><span class="browser-order-code">'+(summaryStatus==='completed'?'Sifariş №':'№ ')+esc(o.orderCode)+'</span><time>'+esc(date(o.createdAt))+'</time></div>'+(summaryStatus==='completed'?'':'<strong>'+esc(o.product)+'</strong>')+'</div><strong class="browser-order-price">'+total+'</strong><svg class="browser-order-arrow" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary><div class="browser-order-items">'+cancellationInfo(o)+(o.payment?.confirmedAtBaku?'<p>MirPanel-də ödəniş təsdiqi · '+esc(o.payment.confirmedAtBaku)+' (Bakı vaxtı)</p>':'')+(o.status==='renewal_waiting'?'<div class="browser-renewal-waiting" role="status">'+esc('Yeniləmə ödənişi qəbul edilib. Mövcud abunəliyiniz bitəndə icraya yönləndiriləcək')+'</div>':'')+rows+'</div><div class="browser-order-actions browser-order-footer"><div class="browser-order-total"><span>Cəmi</span><strong class="browser-order-price">'+total+'</strong></div>'+(o.receiptAvailable?'<button type="button" data-receipt="'+esc(o.id)+'">Qəbzə bax</button>':'')+'</div>'+documentSection+'</details>';
+  return '<details class="browser-order" data-order-id="'+esc(o.id)+'" data-order-code="'+esc(o.orderCode)+'"><summary class="browser-order-header">'+photos(o,items)+'<div class="browser-order-heading'+(summaryStatus==='completed'?' is-completed':'')+'"><div class="browser-order-meta"><span class="browser-order-status" data-status="'+esc(summaryStatus)+'">'+orderBadgeIcon(presentation)+esc(summaryLabel)+'</span><span class="browser-order-code">'+(summaryStatus==='completed'?'Sifariş №':'№ ')+esc(o.orderCode)+'</span>'+(o.deliveries?.some(d=>d.replacedAt)?'<span class="browser-replacement-chip">🔁 Əvəzləmə</span>':'')+'<time>'+esc(date(o.createdAt))+'</time></div>'+(summaryStatus==='completed'?'':'<strong>'+esc(o.product)+'</strong>')+'</div><strong class="browser-order-price">'+total+'</strong><svg class="browser-order-arrow" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary><div class="browser-order-items">'+cancellationInfo(o)+(o.payment?.confirmedAtBaku?'<p>MirPanel-də ödəniş təsdiqi · '+esc(o.payment.confirmedAtBaku)+' (Bakı vaxtı)</p>':'')+(o.status==='renewal_waiting'?'<div class="browser-renewal-waiting" role="status">'+esc('Yeniləmə ödənişi qəbul edilib. Mövcud abunəliyiniz bitəndə icraya yönləndiriləcək')+'</div>':'')+rows+'</div><div class="browser-order-actions browser-order-footer"><div class="browser-order-total"><span>Cəmi</span><strong class="browser-order-price">'+total+'</strong></div>'+(o.receiptAvailable?'<button type="button" data-receipt="'+esc(o.id)+'">Qəbzə bax</button>':'')+'</div>'+documentSection+'</details>';
  }
 
  root.addEventListener('error',e=>{const img=e.target;if(!img.matches?.('.browser-order-image img'))return;const fallback=img.dataset.imageFallback;delete img.dataset.imageFallback;if(fallback)img.src=fallback;else img.remove();},{capture:true,signal:life.signal});
@@ -655,8 +655,10 @@ function netflixScreen(animation,create){
    const boxes=panel.querySelectorAll('[data-delivery]');
    panel.hidden=false;panel.closest('.browser-order-line').querySelector('[data-order-info]').setAttribute('aria-expanded','true');
    for(const box of boxes){
-    const saved=credentials.get(box.dataset.delivery);
-    if(saved&&deliveryData.get(box)?.d!==saved)renderDelivery(box,saved);
+    const saved=credentials.get(box.dataset.delivery),replacedAt=box.dataset.replacedAt;
+    const stale=replacedAt&&(!saved?.replacement||Date.parse(saved.replacement.at)!==Date.parse(replacedAt));
+    if(stale){credentials.delete(box.dataset.delivery);void loadDelivery(box);}
+    else if(saved&&deliveryData.get(box)?.d!==saved)renderDelivery(box,saved);
     else if(!saved)void loadDelivery(box);
    }
   }
@@ -678,9 +680,21 @@ function netflixScreen(animation,create){
   const rows=[['email','E-poçt'],['password','Şifrə']].filter(([key])=>typeof d[key]==='string'&&d[key]);
    const inputs=box.querySelector('.browser-delivery-credentials');
    inputs.replaceChildren();
+   box.querySelector('.browser-replacement-notice')?.remove();
+   box.querySelector('.browser-replacement-old')?.remove();
+   if(d.replacement){
+    box.querySelector('.browser-order-replacement')?.remove();
+    const notice=document.createElement('div'),heading=document.createElement('strong'),body=document.createElement('span');
+    notice.className='browser-replacement-notice';heading.textContent='🔁 Əvəzləmə · Yeni hesab · '+date(d.replacement.at);
+    body.textContent=d.replacement.reason+' Aşağıdakı yeni məlumatlarla daxil olun. Müddətiniz dəyişmir.';
+    notice.append(heading,body);box.prepend(notice);
+    const old=document.createElement('p'),email=document.createElement('s');
+    old.className='browser-replacement-old';email.textContent=d.replacement.oldEmail;
+    old.append('Köhnə hesab (artıq işləmir): ',email,' · ••••••••');inputs.after(old);
+   }
    for(const [key,label] of rows){
     const row=document.createElement('div'),title=document.createElement('span');title.textContent=label;row.append(title);
-    const value=document.createElement('strong');value.textContent=d[key];row.append(value);
+    const value=document.createElement('strong');value.textContent=d[key];if(d.replacement){const badge=document.createElement('small');badge.className='browser-replacement-new';badge.textContent='YENİ';value.append(badge);}row.append(value);
 
     const copy=document.createElement('button');copy.type='button';copy.dataset.copyDeliveryField=key;copy.setAttribute('aria-label',label+' kopyala');copy.innerHTML=copyIcon;row.append(copy);inputs.append(row);
    }

@@ -1,4 +1,5 @@
 import {passwordCorrectionMail} from './password-correction.mjs';
+import {problemStockMail} from './problem-stock.mjs';
 import {createHmac} from 'node:crypto';
 import {bindRoomExpiry} from './netflix-room-expiry.mjs';
 import {renewalPresentation,renewalPresentations,finalizeExistingRenewal} from './renewal-contract.mjs';
@@ -49,7 +50,13 @@ export function customerStatus(o,records){
 const totals=rows=>Object.fromEntries([...new Set(rows.map(r=>r.line_index))].map(i=>[i,rows.filter(r=>r.line_index===i).reduce((n,r)=>n+r.quantity,0)]));
 export async function deliveryRecords(pool,ids){
  if(!ids.length)return [];
- return (await pool.query(`select id,order_id,line_index,quantity,delivered_at,to_jsonb(d)->>'replacement_at' as replaced_at,(actor in ('wallet:auto','card:auto','stock:auto')) as automatic from ${D} d where order_id=any($1::uuid[]) order by delivered_at,id`,[ids])).rows;
+ const rows=(await pool.query(`select id,order_id,line_index,quantity,delivered_at,to_jsonb(d)->>'replacement_at' as replaced_at,(actor in ('wallet:auto','card:auto','stock:auto')) as automatic from ${D} d where order_id=any($1::uuid[]) order by delivered_at,id`,[ids])).rows;
+ if(rows.length&&(await pool.query("select to_regclass('mirpanel_community.problem_stock_deliveries') present")).rows[0]?.present){
+  const replacements=(await pool.query('select delivery_id,max(created_at) at from mirpanel_community.problem_stock_deliveries where delivery_id=any($1::uuid[]) group by delivery_id',[rows.map(row=>row.id)])).rows;
+  const byId=new Map(replacements.map(row=>[row.delivery_id,row.at]));
+  for(const row of rows){const at=byId.get(row.id);if(at)row.replaced_at=at;}
+ }
+ return rows;
 }
 export async function ownerCodes(pool,user,id){
  const where=id?'and d.id=$2::uuid':'';
@@ -458,7 +465,7 @@ async function legacyMailOrder(pool,id,loadCatalog){
  const o=legacyCustomerOrder(row,catalog?.products?.find(p=>p.id==='netflix'));
  return {...o,product_id:'netflix',quantity:1,currency:'AZN',status:'completed',payment_confirmed:true,delivery_id:row.id,line_index:0,delivered_quantity:1};
 }
-export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCatalog,adminOrigin=origin,topupPreview,passwordSecurity,requireDeliveryNotice=false,subscriptionReminders=false,historicalReview=false,now=()=>new Date()}={}){
+export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCatalog,adminOrigin=origin,topupPreview,passwordSecurity,replacementSend=send,requireDeliveryNotice=false,subscriptionReminders=false,historicalReview=false,now=()=>new Date()}={}){
  let timer,running,nextReminderScan=0,recoveredRateLimits=false,lastRunAt=null,lastSuccessAt=null,lastErrorAt=null;
  const report=(id,state,reason)=>console.warn('CUSTOMER_ORDER_MAIL',id,state,reason);
  async function drain(){
@@ -550,8 +557,10 @@ export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCat
       if(!lookup.rowCount)throw Object.assign(Error('Password correction unavailable'),{deliveryDisposition:'failed'});
       correctionMessage=passwordCorrectionMail(o,origin,{note:lookup.rows[0].note,security:passwordSecurity});
      }
-     const message=correctionMessage??replacementMessage??adminMessage??(active?subscriptionReminderMail(job,active,origin):job.topup_id?topupMail(job,o,origin):cancellation?await cancellationMail(job,o,origin,pool):receipt?receiptReviewMail(o,origin):passwordNotice||netflixRenewalNotice?roomPasswordMail(job,o,origin):orderMail(o,origin,{records,catalog}));
-     const result=await send('order',{...message,idempotencyKey:job.event_key});
+     const problemReplacement=job.event_key.startsWith('replacement:problem:');
+     const message=problemReplacement?await problemStockMail(pool,passwordSecurity,o,job,origin):correctionMessage??replacementMessage??adminMessage??(active?subscriptionReminderMail(job,active,origin):job.topup_id?topupMail(job,o,origin):cancellation?await cancellationMail(job,o,origin,pool):receipt?receiptReviewMail(o,origin):passwordNotice||netflixRenewalNotice?roomPasswordMail(job,o,origin):orderMail(o,origin,{records,catalog}));
+     const transport=problemReplacement?replacementSend:send;
+     const result=await transport('order',{...message,idempotencyKey:job.event_key});
      if(typeof result?.id!=='string'||!result.id)throw Error('Missing provider receipt');
      state='accepted';reason=requireDeliveryNotice&&!reminder&&!job.legacy_id&&(job.topup_id||!receipt&&!cancellation&&!passwordNotice&&!job.delivery_id)?'RESEND_AWAITING_DELIVERY':null;provider=result.id;
     }catch(e){

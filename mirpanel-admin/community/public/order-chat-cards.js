@@ -1,5 +1,5 @@
 import {playCheckoutSound} from '/checkout-sounds.js?v=bell-939-1';
-import {orderNoticeTitle,orderNoticeQuote} from './order-notice-title.js';
+import {orderNoticeTitle,orderNoticeQuote} from './order-notice-title.js?v=p9';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const code=/^[A-Za-z0-9-]{1,40}$/;
 const bDate=new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',dateStyle:'short',timeStyle:'short'});
@@ -17,12 +17,12 @@ export function orderChatCard(event,{admin=false,reply}={}){
  const paid=event.kind==='paid',cancelled=event.kind==='cancelled';
  const message=el('div',null,'mp-chat-order-message');message.dataset.orderChat=event.id;
  const card=el('article',null,'mp-chat-order');
- if(admin)card.dataset.orderStage=event.kind;
+ if(admin)card.dataset.orderStage=event.kind;else card.classList.add('mp-chat-order-customer');
  const sender=el('div','Bildiriş','mp-chat-order-sender'),badge=el('span',null,'mp-chat-order-bell');
  badge.setAttribute('aria-hidden','true');
  badge.innerHTML='<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 5-2 6-2 8h16c0-2-2-3-2-8m-8 11a2 2 0 0 0 4 0"/></svg>';
  message.append(sender,badge,card);
- if(reply){
+ if(reply&&event.kind!=='replacement'){
   message.classList.add('mp-chat-order-with-reply');
   const button=el('button',null,'mp-chat-order-reply');
   button.type='button';button.title='Cavab ver';
@@ -32,14 +32,15 @@ export function orderChatCard(event,{admin=false,reply}={}){
  }
  const head=el('div',null,'mp-chat-order-head'),icon=el('span',null,'mp-chat-order-icon');
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
- svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','2');path.setAttribute('d',({paid:'M4 6h16v12H4zM4 10h16m-13 4h3',preparing:'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',completed:'m5 12 4 4 10-10',cancelled:'m6 6 12 12M18 6 6 18'})[event.kind]);svg.append(path);icon.append(svg);
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','2');path.setAttribute('d',({paid:'M4 6h16v12H4zM4 10h16m-13 4h3',preparing:'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',completed:'m5 12 4 4 10-10',replacement:'M20 7H7l3-3m-3 3 3 3M4 17h13l-3-3m3 3-3 3',cancelled:'m6 6 12 12M18 6 6 18'})[event.kind]);svg.append(path);icon.append(svg);
  const title=el('div');title.append(el('strong',orderNoticeTitle(event)),el('time',bDate.format(new Date(event.at))));
  head.append(icon,title,el('small','№'+event.orderCode));card.append(head);
  const lines=el('ul');for(const x of event.lines){const line=el('li');line.append(el('strong',x.title));if(x.plan)line.append(el('span',x.plan+(x.quantity>1?' · '+x.quantity+' ədəd':'')));lines.append(line);}card.append(lines);
  const total=el('div',null,'mp-chat-order-total');total.append(el('span',paid?'Ödənildi':'Cəmi'),el('strong',(event.amount/100).toFixed(2).replace('.',',')+' '+(event.currency==='AZN'?'₼':event.currency)));if(Number.isSafeInteger(event.amount))card.append(total);
  if(cancelled&&event.reason)card.append(el('p',event.reason,'mp-chat-order-reason'));
+ if(event.kind==='replacement')card.append(el('p','Yeni hesab məlumatları sifarişinizdədir. Müddətiniz dəyişmir.','mp-chat-order-reason'));
  const href='/profil?tab=sifarislerim&order='+encodeURIComponent(event.orderCode);
- const link=(text,url)=>{const node=el('a',text);node.href=url;node.dataset.nativeNavigation='';if(admin){node.target='_blank';node.rel='noopener';}else node.addEventListener('click',()=>readChatBell(event.id));return node;};
+ const link=(text,url)=>{const node=el('a',text);node.href=url;node.dataset.nativeNavigation='';if(admin){node.target='_blank';node.rel='noopener';}else if(event.kind!=='replacement')node.addEventListener('click',()=>readChatBell(event.id));return node;};
  if(paid&&(event.hasTerms||event.warranties?.length)){
   const terms=el('section',null,'mp-chat-order-terms');terms.append(el('strong','Qəbul etdikləriniz'));
   if(event.warranties?.length)terms.append(el('div','Zəmanət: '+event.warranties.join(' · ')));
@@ -47,7 +48,7 @@ export function orderChatCard(event,{admin=false,reply}={}){
   card.append(terms);
  }
  const adminHref='/admin.html?'+new URLSearchParams({paymentOrder:event.orderCode,orderId:event.orderId})+'#paymentOrders';
- const action=link('Sifarişə bax →',admin?adminHref:href);action.className='mp-chat-order-link';card.append(action);return message;
+ const action=link('Sifarişə bax →',admin?adminHref:href);action.className=admin?'mp-chat-order-link':'mp-chat-order-link mp-chat-order-button';card.append(action);return message;
 }
 
 export function orderChatFeed({changed,present,active,account}){

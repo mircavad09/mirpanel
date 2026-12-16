@@ -1,4 +1,5 @@
-import {createPanelServices} from './panel-services.mjs';
+import {createPanelServices,ensurePanel} from './panel-services.mjs';
+import {createDeployStartup,installDeployShutdown,startupUnavailable} from './deploy-startup.mjs';
 import {recordWidgetIssue} from './epoint-widget-diagnostics.mjs';
 import {readOrderFeeFacts} from './payment-fees.mjs';
 import {adminSessionUnavailable} from './admin-session-unavailable.mjs';
@@ -27,7 +28,8 @@ import {epointMethods,epointPurchaseMethods,startEpointCheckout,readEpointChecko
 import {epointWallets} from './epoint-api.mjs';
 import {previewOwner,startGooglePreview,readGooglePreview,googlePreviewHTML,googlePreviewRef} from './epoint-preview.mjs';
 import {acceptEpointResult,reconcileEpoint,startEpointReconciliation} from './epoint-reconcile.mjs';
-import {startEpointPurchaseWorker} from './epoint-purchase.mjs';
+import {startEpointPurchaseWorker,ensureEpointPurchases} from './epoint-purchase.mjs';
+import {ensureEpointResults} from './epoint-result.mjs';
 import {readCatalogCosts,readEpinbyOrderCosts} from './epinby-finance.mjs';
 import {createEpinbyPackageCosts} from './epinby-package-costs.mjs';
 import {startSheetCustomerIdSync} from './community/netflix-sheet-customer-id.mjs';
@@ -1487,6 +1489,7 @@ const paymentSystem = createPaymentSystem({
   readyDeliverySnapshot: catalog=>ownerCommunity.readyDeliverySnapshot(catalog),
   readyStock: (...args)=>ownerCommunity.readyStock(...args),
   searchReadyStock: (...args)=>ownerCommunity.searchReadyStock(...args),
+  replaceProblemStock: (request,security,input)=>ownerCommunity.replaceProblemStock(security,getSession(request)?.team||{role:'owner',login:'owner'},input),
   saveProductMessage: (...args)=>ownerCommunity.saveProductMessage(...args),
   saveReadyStockSales: (...args)=>ownerCommunity.saveReadyStockSales(...args),
   saveReadyStock: (...args)=>ownerCommunity.saveReadyStock(...args),
@@ -1539,7 +1542,6 @@ async function probePublicDependencies(){
  dependencyProbe=Promise.allSettled([paymentSystem.probeInventory?.(),(async()=>{try{await homepageBanners?.list();bannerHealth={state:homepageBanners?'ok':'unavailable',checkedAt:new Date().toISOString()};}catch{bannerHealth={state:'unavailable',checkedAt:new Date().toISOString()};}})()]).finally(()=>{lastDependencyProbe=Date.now();dependencyProbe=null;});return dependencyProbe;
 }
 deployment.dependencies=()=>{const catalog=runtimeCatalog.status(),stock=paymentSystem.dependencyStatus?.()||{state:'unavailable'},fresh=stamp=>stamp&&Date.now()-Date.parse(stamp)<90000;return {ready:catalog.checkoutReady&&stock.state==='ok'&&fresh(stock.checkedAt)&&bannerHealth.state==='ok'&&fresh(bannerHealth.checkedAt),catalog,prices:{state:catalog.available?'display_available':'unavailable',checkoutVerified:catalog.checkoutReady},stock:{...stock,stale:!fresh(stock.checkedAt)},banners:{...bannerHealth,stale:!fresh(bannerHealth.checkedAt)}};};
-void probePublicDependencies();const dependencyTimer=setInterval(()=>void probePublicDependencies(),30000);dependencyTimer.unref();
 const employeeSystem=createEmployeeSystem({client:storiesSupabase,config,json,readBody,
  isAdmin:request=>getSession(request)?.role==='admin',adminMutation:requireMutationAuth,sameOrigin,
  loadCatalog:async()=>extractAdminState((await getAppFile()).source),guardLogin:request=>paymentSystem.guardLogin(request),ownerCheck:()=>ownerCommunity.verifiedOwnerId()});
@@ -1586,7 +1588,6 @@ const apiIntegrations = config.encryptionKey && config.tokenSecret && process.en
     loadCatalog:async()=>extractAdminState((await getAppFile()).source),
     onStockChanged:sku=>paymentSystem.supplierStock?.invalidate(sku)
   }) : null;
-if(deployment.workers){apiIntegrations?.start();panelServices.start();paymentSystem.start();}
 
 const staffCustomerView=createCustomerView({
  staff:true,
@@ -1684,7 +1685,7 @@ function serveFile(response, name, extraHead = '') {
   });
 
   if(['admin.html','admin-users.html','workforce-admin.html'].includes(name)){
-    const notification = name === 'admin.html' ? '' : '<script defer src="/admin-topup-notification.js?v=push-restore-4" data-auto-start></script><script type="module" src="/admin-private-support.js?v=safe-links-1"></script>';
+    const notification = name === 'admin.html' ? '' : '<script defer src="/admin-topup-notification.js?v=push-restore-4" data-auto-start></script><script type="module" src="/admin-private-support.js?v=faq-1"></script>';
     // extraHead is only passed for team sessions: they also skip the owner-only panel services frame.
     const page=extraHead?fs.readFileSync(file,'utf8').replace(/<iframe title="Panel xidmətləri[^>]*><\/iframe>/,''):fs.readFileSync(file,'utf8');
     return response.end(page.replace('<head>',()=>'<head>'+extraHead).replace('</head>','<script src="/admin-live-list.js?v=order-delivery-latency-1"></script><script src="/admin-draft.js?v=idle-20261027-1"></script><script defer src="/admin-session.js?v=order-fields-batch-1"></script>'+notification+'</head>'));
@@ -1699,6 +1700,17 @@ const server = http.createServer(async (request, response) => {
   try {
     const requestUrl = new URL(request.url, `http://${request.headers.host || "localhost"}`);
     const pathname = requestUrl.pathname;
+    if(pathname==='/healthz'&&['GET','HEAD'].includes(request.method)){
+      const ready=startup.ready();
+      response.setHeader('Cache-Control','no-store');
+      return json(response,ready?200:503,{ready});
+    }
+    const unavailable=deployment.workers&&startupUnavailable(pathname,startup.ready());
+    if(unavailable){
+      response.setHeader('Retry-After','30');
+      response.setHeader('Cache-Control','no-store');
+      return json(response,503,unavailable);
+    }
     if(await storefrontView(request,response,pathname))return;
     if(previewMutationBlocked(request))return json(response,403,{error:'Admin önbaxışı real əməliyyat yarada bilməz.',code:'PREVIEW_WRITE_BLOCKED'});
     if(pathname==='/__deployment/readiness'&&request.method==='GET'&&!deployment.standby){await Promise.allSettled([runtimeCatalog.refresh(),probePublicDependencies()]);const dependencies=deployment.dependencies();return json(response,dependencies.ready?200:503,{ready:dependencies.ready,dependencies});}
@@ -1956,7 +1968,7 @@ const server = http.createServer(async (request, response) => {
       response.writeHead(301, { Location: "https://mirpanel.com" + pathname, "Cache-Control": "public, max-age=3600" });
       return response.end();
     }
-    if (["/admin-confirmation-editor.css", "/admin-confirmation-editor.js", "/sellers-admin.css", "/sellers-admin.js", "/package-cost-admin.js", "/api-integrations.js", "/admin-live-list.js", "/admin-session.js", "/admin-draft.js", "/admin.css", "/admin-mobile-menu.css", "/admin-mobile-menu.js", "/admin.js", "/admin-order-guide.js", "/product-sales-admin.js", "/product-plan-utils.mjs", "/login.js", "/admin-stock-save-fix.js", "/cms-admin.js", "/homepage-banners-admin.js", "/payment-admin.js", "/employee-review-admin.js", "/stories-admin.js", "/admin-mobile-menu.js", "/ready-stock-admin.js", "/netflix-account-restock.js", "/netflix-stock-paste.js", "/netflix-registry-admin.js", "/netflix-sheet-import-admin.js", "/admin-dashboard.js", "/ready-stock-browser.js", "/ready-stock-admin.css", "/admin-topup-notification.js", "/10-mirpanel-imzasi.wav"].includes(pathname)) {
+    if (["/admin-confirmation-editor.css", "/admin-confirmation-editor.js", "/sellers-admin.css", "/sellers-admin.js", "/package-cost-admin.js", "/api-integrations.js", "/admin-live-list.js", "/admin-session.js", "/admin-draft.js", "/admin.css", "/admin-mobile-menu.css", "/admin-mobile-menu.js", "/admin.js", "/admin-order-guide.js", "/product-sales-admin.js", "/product-plan-utils.mjs", "/login.js", "/admin-stock-save-fix.js", "/cms-admin.js", "/homepage-banners-admin.js", "/payment-admin.js", "/employee-review-admin.js", "/stories-admin.js", "/admin-mobile-menu.js", "/ready-stock-admin.js", "/netflix-account-restock.js", "/netflix-stock-paste.js", "/netflix-registry-admin.js", "/netflix-sheet-import-admin.js", "/admin-dashboard.js", "/ready-stock-browser.js", "/problem-stock-admin.js", "/ready-stock-admin.css", "/admin-topup-notification.js", "/10-mirpanel-imzasi.wav"].includes(pathname)) {
       return serveFile(response, pathname.slice(1));
     }
 
@@ -1985,22 +1997,45 @@ async function registryAccountsForNotifications(){
  const {registryAccounts}=await import('./community/netflix-registry.mjs');
  return registryAccounts(await ownerCommunity.integrationPool(),createPaymentSecurity(config));
 }
-server.listen(config.port, () => {
-  if(!deployment.workers){console.log('DEPLOYMENT_STANDBY_READ_ONLY');return;}
-  if(process.env.COMMUNITY_OWNER_ENABLED==='true')void teamHttp()?.warm().catch(()=>console.warn('TEAM_SCHEMA_WARMUP_FAILED'));
-  if(process.env.COMMUNITY_PUBLIC_ENABLED==='true'&&process.env.ORDER_MAIL_PROVIDER==='resend')teamNotify.start();
-  startEpointReconciliation(()=>ownerCommunity.integrationPool());
-  startEpointPurchaseWorker(()=>ownerCommunity.integrationPool(),config);
-  if(process.env.COMMUNITY_PUBLIC_ENABLED==='true')adminPush.start();
-  void import('./community/mail-worker-start.mjs').then(({startMailWorkers})=>startMailWorkers(()=>ownerCommunity.startWelcomeDelivery(),{recover:true})).catch(()=>console.warn('COMMUNITY_WELCOME_START_FAILED'));
-  if(process.env.NETFLIX_ROOM_SHEET_ID){
-    void startNetflixSheetWorker(()=>ownerCommunity.integrationPool(),pool=>startSheetCustomerIdSync(pool,createPaymentSecurity(config),process.env))
-      .catch(()=>console.warn('NETFLIX_ROOM_SHEET_START_FAILED'));
+const ownerEnabled=process.env.COMMUNITY_OWNER_ENABLED==='true',publicEnabled=process.env.COMMUNITY_PUBLIC_ENABLED==='true';
+const worker=(name,start,stop)=>({name,start,stop});
+const startup=createDeployStartup({
+ async prepare(){
+  if(deployment.workers&&ownerEnabled){
+   await ownerCommunity.prepare();
+   const pool=await ownerCommunity.integrationPool();
+   await teamHttp()?.warm();
+   await teamV2.ready();
+   if(publicEnabled&&process.env.ORDER_MAIL_PROVIDER==='resend')await teamSettings.pool();
+   if(publicEnabled)await ensurePanel(pool);
+   if(publicEnabled&&process.env.EPOINT_PRIVATE_KEY?.trim()){
+    await ensureEpointPurchases(pool);
+    await ensureEpointResults(pool);
+   }
   }
-  console.log(`Mirpanel admin: http://localhost:${config.port}`);
-  // Trusted, banner-only rollout: preserve the existing main image and import
-  // existing Mirpanel campaign assets once. No public request can trigger writes.
-  if(homepageBanners) void homepageBanners.list(true).catch(error=>console.error('HOMEPAGE_BANNER_INIT_FAILED',error.code || 'BANNER_BACKEND_ERROR'));
-  console.log(`Supabase server key format: ${config.supabaseSecretKey.startsWith("sb_secret_") ? "new-secret" : "legacy-jwt"}`);
+ },
+ workers:deployment.workers?[
+  worker('catalog-probes',()=>{void probePublicDependencies();const timer=setInterval(()=>void probePublicDependencies(),30000);timer.unref();return ()=>clearInterval(timer);}),
+  worker('payment-mail',()=>paymentSystem.start(),()=>paymentSystem.stop?.()),
+  ...(ownerEnabled?[worker('panel',()=>panelServices.start(),()=>panelServices.stop()),
+   worker('integrations',()=>apiIntegrations?.start(),()=>apiIntegrations?.stop?.())]:[]),
+  ...(ownerEnabled&&publicEnabled?[
+   worker('epoint-reconcile',()=>startEpointReconciliation(()=>ownerCommunity.integrationPool())),
+   worker('epoint-purchases',()=>startEpointPurchaseWorker(()=>ownerCommunity.integrationPool(),config)),
+   worker('admin-push',()=>adminPush.start(),()=>adminPush.stop()),
+   worker('community-mail-and-queues',signal=>ownerCommunity.startWelcomeDelivery(signal),()=>ownerCommunity.stop()),
+   ...(process.env.ORDER_MAIL_PROVIDER==='resend'?[worker('team-mail',()=>teamNotify.start(),()=>teamNotify.stop())]:[]),
+   ...(process.env.NETFLIX_ROOM_SHEET_ID?[worker('netflix-sheet',signal=>startNetflixSheetWorker(
+    ()=>ownerCommunity.integrationPool(),pool=>startSheetCustomerIdSync(pool,createPaymentSecurity(config),process.env,{signal}),{signal}))]:[])
+  ]:[]),
+  ...(homepageBanners?[worker('banner-bootstrap',()=>homepageBanners.list(true))]:[])
+ ]:[]
+});
+const shutdown=installDeployShutdown(server,startup,()=>ownerCommunity.close());
+process.once('SIGTERM',shutdown);
+process.once('SIGINT',shutdown);
+server.listen(config.port, () => {
+  if(!deployment.workers)console.log('DEPLOYMENT_STANDBY_READ_ONLY');
+  void startup.start().then(()=>{if(startup.ready())console.log(`Mirpanel admin: http://localhost:${config.port}`);});
 });
 

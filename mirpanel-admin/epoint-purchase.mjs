@@ -1,9 +1,11 @@
 import {createHash} from 'node:crypto';
-import {installPaymentFees,capturePaymentFee,feeCents} from './payment-fees.mjs';
+import {capturePaymentFee,feeCents} from './payment-fees.mjs';
 import {ensureBalanceNumbers} from './balance-operation-numbers.mjs';
 import {providerCancellationInfo} from './order-cancellation-info.mjs';
 import {walletWinner} from './payment-return-family.mjs';
 import {readFile} from 'node:fs/promises';
+import {ensureSchema} from './community/schema-setup.mjs';
+import {ensureEpointFeeSchema,purchaseGuards} from './epoint-schema.mjs';
 import {createPaymentSecurity} from './payment-security.mjs';
 import {allocateReadyStock,readyStockOrderItems} from './community/ready-stock.mjs';
 import {ensureEpointCheckout} from './epoint-checkout.mjs';
@@ -12,11 +14,15 @@ const installed=new WeakMap();
 const fail=(status,message)=>Object.assign(Error(message),{status});
 export function ensureEpointPurchases(pool){
  if(!installed.has(pool)){
-  const task=(async()=>{await ensureEpointCheckout(pool);const c=await pool.connect();try{
-   await c.query('begin');await c.query("set local lock_timeout='5s'");
-   await c.query('select pg_advisory_xact_lock(714025001)');
-   await c.query(await readFile(new URL('./community/epoint-purchase.sql',import.meta.url),'utf8'));await c.query(await readFile(new URL('./community/fulfillment-holds.sql',import.meta.url),'utf8'));await installPaymentFees(c);await c.query('commit');
-  }catch(e){await c.query('rollback');throw e;}finally{c.release();}await ensureBalanceNumbers(pool);})();
+  const task=(async()=>{await ensureEpointCheckout(pool);
+   const source=await Promise.all(['epoint-purchase','fulfillment-holds'].map(name=>readFile(new URL('./community/'+name+'.sql',import.meta.url),'utf8')));
+   await ensureSchema(pool,'epoint-purchases-v1',source.join('\n'),{verify:`select ${purchaseGuards} as installed`,adopt:`
+    select to_regclass('mirpanel_community.epoint_purchases') is not null
+     and to_regclass('mirpanel_community.fulfillment_holds') is not null
+     and exists(select 1 from pg_attribute where attrelid=to_regclass('mirpanel_community.epoint_purchases') and attname='next_delivery_at' and not attisdropped) as installed`});
+   await ensureEpointFeeSchema(pool);
+   await ensureBalanceNumbers(pool);
+  })();
   installed.set(pool,task);task.catch(()=>installed.delete(pool));
  }return installed.get(pool);
 }

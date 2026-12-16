@@ -1,9 +1,10 @@
 import {ensureStaffSupport} from './staff-support.mjs';
+import {ensureSchema} from './schema-setup.mjs';
 const fail=(status,message)=>Object.assign(Error(message),{status});
 const pending=new WeakMap();
 export function ensureStaffReaders(pool){
  if(!pending.has(pool)){
-  const p=pool.query(`create table if not exists mirpanel_community.customer_read_staff (
+  const p=ensureSchema(pool,'staff-readers-v1',`create table if not exists mirpanel_community.customer_read_staff (
    user_id text primary key references mirpanel_community."user"(id),
    active boolean not null default false, updated_by text not null, updated_at timestamptz not null default now());
    alter table mirpanel_community.customer_read_staff add column if not exists workspace jsonb;
@@ -11,7 +12,10 @@ export function ensureStaffReaders(pool){
    alter table mirpanel_community.support_workspace_invites enable row level security;
    revoke all on mirpanel_community.support_workspace_invites from public,anon,authenticated;
    alter table mirpanel_community.customer_read_staff enable row level security;
-   revoke all on mirpanel_community.customer_read_staff from public,anon,authenticated;`).then(()=>ensureStaffSupport(pool));
+   revoke all on mirpanel_community.customer_read_staff from public,anon,authenticated;`,{adopt:`
+   select (select count(*) from pg_class where oid in (
+    to_regclass('mirpanel_community.customer_read_staff'),to_regclass('mirpanel_community.support_workspace_invites')) and relrowsecurity)=2
+   and exists(select 1 from pg_attribute where attrelid=to_regclass('mirpanel_community.customer_read_staff') and attname='workspace' and not attisdropped) as installed`}).then(()=>ensureStaffSupport(pool));
   pending.set(pool,p);p.catch(()=>pending.delete(pool));
  }return pending.get(pool);
 }

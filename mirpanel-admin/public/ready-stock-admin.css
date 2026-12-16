@@ -279,3 +279,13 @@
 .readyStockProduct[aria-pressed=true]{border-color:#f5c400;background:#2a2410}
 .readyStockProduct[aria-pressed=true] [data-product-ready]{color:#f5c400;font-size:16px;font-weight:700}
 .readyStockProduct [data-product-total]{display:block;color:#9aa0a6;font-size:11px;overflow-wrap:anywhere}
+.problemStockDialog{width:min(1080px,calc(100vw - 24px));max-width:none}
+.problemStockDialog fieldset{display:flex;flex-wrap:wrap;gap:10px}
+.problemStockDialog label{display:grid;gap:4px}
+.problemStockTable{overflow:auto;max-height:55vh}
+.problemStockTable table{border-collapse:collapse;width:100%}
+.problemStockTable th,.problemStockTable td{padding:8px;text-align:left;border-bottom:1px solid #2b313a}
+.problemStockTable td:last-child{min-width:200px}
+.problemStockTable td:last-child label+label{margin-top:6px}
+.problemStockSend.btn{background:#f5c400;color:#000}
+.readyStockRecordActions .readyStockProblem{width:auto;padding:0 7px;white-space:nowrap}

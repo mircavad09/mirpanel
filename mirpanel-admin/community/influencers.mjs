@@ -1,15 +1,13 @@
 import {BOT_ID} from './bot-policy.mjs';
+import {ensureSchema} from './schema-setup.mjs';
 import {requireOwner,requireAllowed} from './group-control.mjs';
 import {avatarSource} from './public/avatar-stickers.js';
 import {inventoryAvailability} from '../../inventory-availability.mjs';
 import {parseMoneyCents} from '../payment-profit.mjs';
 import {giftShortTitle,giftPlanAllowed,giftPlanLabel} from './gift-policy.mjs';
 const fail=(status,message)=>Object.assign(Error(message),{status});
-const initialized=new WeakMap();
 export function ensureInfluencers(pool){
- if(initialized.has(pool))return initialized.get(pool);
- const pending=(async()=>{const c=await pool.connect();try{await c.query('begin');await c.query("set local lock_timeout='5s'");await c.query('select pg_advisory_xact_lock(714025131)');
- await c.query(`create table if not exists mirpanel_community.chat_influencers(
+ return ensureSchema(pool,'influencers-v1',`create table if not exists mirpanel_community.chat_influencers(
  user_id text primary key references mirpanel_community."user"(id),enabled boolean not null default false,
  updated_by text not null references mirpanel_community."user"(id),updated_at timestamptz not null default clock_timestamp());
  create table if not exists mirpanel_community.chat_message_actors(
@@ -25,8 +23,6 @@ export function ensureInfluencers(pool){
  alter table mirpanel_community.chat_message_actors enable row level security;
  alter table mirpanel_community.influencer_gifts enable row level security;
  revoke all on mirpanel_community.chat_influencers,mirpanel_community.chat_message_actors,mirpanel_community.influencer_gifts from public,anon,authenticated;`);
- await c.query('commit');}catch(e){await c.query('rollback');throw e;}finally{c.release();}})();
- initialized.set(pool,pending);pending.catch(()=>initialized.delete(pool));return pending;
 }
 export async function influencerRecipient(db,id,{lock=false,donor=null}={}){
  if(typeof id!=='string'||!id||id.length>200)throw fail(400,'Hədiyyə alanı seçin.');
