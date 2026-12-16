@@ -8,6 +8,7 @@ import {fileURLToPath} from 'node:url';
 import {ensureSchema} from '../community/schema-setup.mjs';
 import {createTeamChat} from './team-chat.mjs';
 import {customerStatus as deliveryStatus} from '../community/order-delivery.mjs';
+import {liveDeliverySQL} from '../community/delivery-credentials.mjs';
 import {sellerCorrectionDelivery,correctionRequestSeller,sellerAssignedElsewhere} from './seller-order-account.mjs';
 
 const S='mirpanel_community.';
@@ -24,7 +25,7 @@ export async function completionActors(pool,ids,{installed,profiles,credentials=
   from ${S}customer_order_deliveries d
   left join ${S}team_accounts a on a.id::text=substring(d.actor from '^(?:team-staff|team-seller|seller):([a-f0-9-]{36})$')
   ${names?`left join ${S}team_profiles p on p.account_id=a.id`:''}
-  where d.order_id=any($1::uuid[]) order by d.delivered_at,d.id`,[ids]);
+  where d.order_id=any($1::uuid[]) and ${liveDeliverySQL('d')} order by d.delivered_at,d.id`,[ids]);
  for(const row of rows){
   if(!byOrder.has(row.order_id))byOrder.set(row.order_id,[]);
   byOrder.get(row.order_id).push(row);

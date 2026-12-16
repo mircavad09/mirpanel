@@ -384,7 +384,7 @@ function netflixScreen(animation,create){
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  function clear(){completedVisibility?.disconnect();generation++;guideTurn++;for(const c of requests)c.abort();requests.clear();cursor=null;loading=false;loaded=false;hasAppended=false;pageFingerprint=null;seen.clear();prior.clear();autoOrder=null;focused=false;if(guideDialog.open)guideDialog.close();guideDialog.remove();root.replaceChildren();content.replaceChildren();if(dialog.open)dialog.close();if(repeatDialog.open)repeatDialog.close();repeatDialog.remove();more.hidden=true;error.hidden=true;root.setAttribute('aria-busy','false');}
  function gate(){credentials.clear();expandedOrders.clear();ui.pageData=null;delete ui.ordersInitialized;delete ui.latestKnown;delete ui.knownOrderIds;clear();options.onData?.(null);root.classList.remove('browser-orders-list');root.innerHTML='<div class="browser-orders-message"><h2>Sifarişlərinizi görmək üçün hesabınıza daxil olun.</h2><p>Hesabınız yoxdur? Qeydiyyatdan keçin.</p><div class="orders-login-actions"><a class="orders-action" href="/owner-login?next=%2Fsifarislerim">Daxil ol</a> <a class="orders-action" href="/hesab?mode=signup&amp;next=%2Fsifarislerim">Qeydiyyatdan keç</a></div></div>';}
- async function api(path){if(options.api)return options.api(path);const c=new AbortController(),t=null;requests.add(c);try{const r=await (window.MirpanelRecovery?.read||fetch)('/api/payments/'+path,{cache:'no-store',credentials:'same-origin',signal:c.signal,headers:{Accept:'application/json'}});if(r.status===401&&!life.signal.aborted)options.onUnauthorized?.();const d=await r.json();if(!r.ok)throw Object.assign(Error(d.error||'Server cavab vermədi.'),{status:r.status});return d;}finally{clearTimeout(t);requests.delete(c);}}
+ async function api(path){if(options.api)return options.api(path);const c=new AbortController(),t=null;requests.add(c);try{const r=await (window.MirpanelRecovery?.read||fetch)('/api/payments/'+path,{cache:'no-store',credentials:'same-origin',signal:c.signal,headers:{Accept:'application/json'}});if(r.status===401&&!life.signal.aborted)options.onUnauthorized?.();const d=await r.json();if(!r.ok)throw Object.assign(Error(d.error||'Server cavab vermədi.'),{status:r.status,code:d.code});return d;}finally{clearTimeout(t);requests.delete(c);}}
  const money=v=>Number.isFinite(Number(v))?Number(v).toFixed(2).replace('.',',')+' ₼':'—';
  const date=value=>{const d=new Date(value);return value&&Number.isFinite(d.getTime())?new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Baku'}).format(d).replaceAll('/','.').replace(',',''):'Tarix məlum deyil';};
  const orderImageUrl=value=>{try{const u=new URL(value,location.origin);if(typeof value==='string'&&value.trim()&&u.protocol==='https:'&&!u.username&&!u.password)return u.href;}catch{}return '';};
@@ -770,6 +770,9 @@ function netflixScreen(animation,create){
    if(box.closest('[data-order-id]')?.open&&!document.hidden)renderDelivery(box,d);
   }catch(e){
    if(valid()&&(e.status===401||e.status===403)){gate();return;}
+   if(valid()&&e.code==='DELIVERY_CREDENTIAL_MISSING'){
+    box.classList.remove('browser-delivery-pending');box.removeAttribute('aria-busy');status.textContent=e.message;return;
+   }
    if(valid()){box.classList.remove('browser-delivery-pending');box.removeAttribute('aria-busy');status.innerHTML='Təhvil məlumatı alınmadı. <button type="button" data-retry-delivery>Yenidən cəhd et</button>';}
   }finally{if(deliveryLoads.get(box)===token)deliveryLoads.delete(box);}
  }

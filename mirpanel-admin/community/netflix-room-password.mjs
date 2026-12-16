@@ -66,7 +66,7 @@ export async function roomCredentialData(pool,deliveryId,userId){
     and item->>'productId'='netflix' and item->>'renewalKind'='existing'
     and item->>'renewalSourceId'=r.source_id::text and item->>'renewalRoomId' is not null
     and o.payment_confirmed and o.status not in ('cancelled','rejected','expired')
-    and to_jsonb(o)->>'fulfillment_cancellation' is null`,[deliveryId,userId])).rows[0];
+    and ${retainedDeliverySQL('o','d')}`,[deliveryId,userId])).rows[0];
   if(renewal){
    if(!uuid(renewal.room_id))return {room_access_ended:true};
    [room]=await roomStates(pool,{roomId:renewal.room_id});
@@ -110,3 +110,4 @@ export function roomPasswordMail(job,o,origin){
   textBody:title+'\n\nSifarişə bax: '+url,
   htmlBody:'<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:24px"><h2>'+title+'</h2><a style="display:inline-block;padding:14px;background:#ffcc00;color:#0a0805;font-weight:bold" href="'+url+'">Sifarişə bax</a></div>'};
 }
+import {retainedDeliverySQL} from './completed-refund-units.mjs';

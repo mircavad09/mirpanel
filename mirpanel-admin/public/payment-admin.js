@@ -246,14 +246,14 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
       <div class="paymentOrderActions">
         ${compactCompleted?costButton:''}
         ${manage&&window.MirpanelTeam?.role!=='seller'?'<button class="btn orderStatusShareButton" type="button" data-order-status-share>Status üçün paylaş</button>':''}
-        ${(teamView?window.MirpanelTeam?.role==='staff':manage)&&(fullyDelivered||order.cancellation?.mode==='completed_refund')&&(order.paymentConfirmed||['approved','completed'].includes(order.status))&&!['cancelled','rejected','expired'].includes(order.status)&&!order.cancellation?.full?'<button class="btn danger" type="button" data-completed-refund>Ləğv et</button>':''}
+        ${(teamView?window.MirpanelTeam?.role==='staff':manage)&&(fullyDelivered||order.deliveryCredentialRecovery||order.cancellation?.mode==='completed_refund')&&(order.paymentConfirmed||['approved','completed'].includes(order.status))&&!['cancelled','rejected','expired'].includes(order.status)&&!order.cancellation?.full?'<button class="btn danger" type="button" data-completed-refund>Ləğv et</button>':''}
         ${compactCompleted?'':costEvidence}
         <div class="paymentFulfillmentActions" style="display:grid;gap:8px">
         ${manage&&order.paymentConfirmed&&!fullyDelivered?(order.renewals||[order.renewal]).filter(r=>r&&!r.completed&&!r.historicalDelivery&&r.due&&!r.needsReview).map(r=>'<button class="btn primary" type="button" data-renewal-complete="'+r.line+'">Yeniləməni tamamla'+(order.items?.length>1?' · '+escp(r.title||order.items?.[r.line]?.title||'Paket'):'')+'</button>').join(''):''}
         ${manage&&!fullyDelivered&&(!order.renewal||order.items?.some(x=>!x.renewalKind))?'<button class="btn primary" type="button" data-order-delivery'+(deliveryEnabled?'':' disabled')+'>'+(fullyDelivered?'Tamamlanıb':'Təhvil et')+'</button>':''}
 
         ${manage && displayStatus==='preparing' && (order.deliveryAccess?.reason||order.externalPayment?.hold)?'<small role="status">'+escp(order.externalPayment?.hold?'Ləğv müraciətinə görə təhvil qəsdən dayandırılıb.':order.supplierProgress?.waitingBalance?'Avtomatik alış balans gözləyir. Başqa mənbədən təhvil üçün “Təhvil et” seçin.':order.deliveryAccess?.reason)+'</small>':''}
-        ${!teamView&&manage && deliveryQueue && (order.paymentSource!=='epoint'||order.paymentConfirmed)?'<button class="btn danger" type="button" data-cancel-fulfillment>Ləğv et</button>':''}
+        ${!teamView&&manage && deliveryQueue && !order.deliveryCredentialRecovery && (order.paymentSource!=='epoint'||order.paymentConfirmed)?'<button class="btn danger" type="button" data-cancel-fulfillment>Ləğv et</button>':''}
         </div>
         ${!teamView&&order.cancellation?`<small>${escp(order.cancellation.refundStatus==='wallet_refunded'?'Balansa qaytarılıb: ':'Kart üzrə əl ilə qaytarılmalıdır: ')}${escp(money(order.cancellation.refundCents/100,order.currency))}</small>`:''}
         ${manage && order.receiptAvailable && !deliveryQueue ? '<button class="btn" type="button" data-open-receipt>Çeki aç</button>' : ''}
@@ -1570,7 +1570,7 @@ const rows=data.rows||[];list.innerHTML=`<div class="warningBox">Bu qeydlər avt
         }
         if (card && event.target.closest("[data-cancel-fulfillment]")) await handleOrderAction(card, "cancel-fulfillment");
         if (card && event.target.closest('[data-completed-refund]')) {
-          const {openCompletedRefund}=await import('/completed-order-refund.js?v=partialview-1');
+          const {openCompletedRefund}=await import('/completed-order-refund.js?v=fix1-1');
           await openCompletedRefund(card.dataset.paymentOrderId,{api:paymentApi,returnFocus:event.target.closest('[data-completed-refund]'),updated:async()=>{invalidateOrders();await loadOrders();toast('Ləğv və MirPanel balansına qaytarma qeydə alındı.');}});
         }
         if (card && event.target.closest("[data-claim-payment]")) {

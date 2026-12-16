@@ -10,7 +10,7 @@ import {assignedStock} from './assigned-stock.mjs';
 import crypto from 'node:crypto';
 import {signature} from '../employee-security.mjs';
 import {planKey} from '../payment-profit.mjs';
-import {adminPendingDeliveries,deliveryRecords,recordDelivery,paid} from './order-delivery.mjs';
+import {adminPendingDeliveries,deliveryRecords,recordDelivery,paid,assertCustomerDelivery} from './order-delivery.mjs';
 import {recordCompletedSellerSale} from '../team/seller-sale-hook.mjs';
 import {sellerOrderCommitted} from '../team/seller-order-event.mjs';
 import {sellerStockChanged} from './seller-stock-events.mjs';
@@ -133,7 +133,18 @@ export async function saveReadyStock(pool,security,secret,catalog,actor,input,re
  }catch(e){await c.query('rollback');throw e;}finally{c.release();}
 }
 // Runs on the caller's transaction after confirmed payment.
-export async function allocateReadyStock(c,securityFactory,orderId,items,actor='wallet:auto',{backlog=true,scope}={}){
+export async function allocateReadyStock(c,securityFactory,orderId,items,actor='wallet:auto',options={}){
+ // A bad delivery must not roll back the confirmed payment which called us.
+ await c.query('savepoint ready_delivery_credentials');
+ try{
+  return await allocateReadyStockInternal(c,securityFactory,orderId,items,actor,options);
+ }catch(e){
+  await c.query('rollback to savepoint ready_delivery_credentials');
+  if(e.code!=='DELIVERY_CREDENTIAL_MISSING')throw e;
+  return [];
+ }finally{await c.query('release savepoint ready_delivery_credentials');}
+}
+async function allocateReadyStockInternal(c,securityFactory,orderId,items,actor,{backlog=true,scope}={}){
  if(!await enabled(c)){
   if(items.some(item=>item.roomStock))throw fail(503,'Netflix otaqlarının avtomatik təhvili hazırda əlçatan deyil.');
   return;
@@ -166,7 +177,8 @@ export async function allocateReadyStock(c,securityFactory,orderId,items,actor='
     order by l.position for update of r`,[orderId,item.lineId])).rows:[];
    const free=held.length<quantity?(await c.query(`select r.id,r.room_name,r.pin_cipher,g.id group_id,g.account_cipher
     from mirpanel_community.netflix_room_units r join mirpanel_community.netflix_room_groups g on g.id=r.group_id
-    where r.delivery_id is null and to_jsonb(r)->>'legacy_assignment_id' is null and coalesce(to_jsonb(r)->>'availability','available')='available' and coalesce(r.stock_ends_on,g.ends_on)>public.payment_baku_date()
+    where r.delivery_id is null and to_jsonb(r)->>'legacy_assignment_id' is null and to_jsonb(r)->>'deleted_at' is null
+     and to_jsonb(r)->>'sale_reservation_id' is null and coalesce(to_jsonb(r)->>'availability','available')='available' and coalesce(r.stock_ends_on,g.ends_on)>public.payment_baku_date()
      and g.created_by not like 'synthetic:%'
      ${managed?'and exists(select 1 from mirpanel_community.netflix_room_sellable s where s.id=r.id)':''}
     order by g.created_at,r.room_key,r.id limit $1 for update of r skip locked`,[quantity-held.length])).rows:[];
@@ -183,6 +195,7 @@ export async function allocateReadyStock(c,securityFactory,orderId,items,actor='
     newlyDelivered.push(await recordDelivery(c,security,actor,orderId,id,line,1,message,
      {email:account.email,password:account.password,roomName:room.room_name,roomCode:pin.pin}));
     await c.query('update mirpanel_community.netflix_room_units set delivery_id=$2'+(managed?',sale_reservation_id=null':'')+' where id=$1',[room.id,id]);await bindRoomExpiry(c,id);
+    await assertCustomerDelivery(c,security,order,{id},{room:true});
    }
    continue;
   }
@@ -206,6 +219,7 @@ export async function allocateReadyStock(c,securityFactory,orderId,items,actor='
    const id=crypto.randomUUID();
    newlyDelivered.push(await recordDelivery(c,security,actor,orderId,id,line,1,value.account?[productMessage,value.message].filter(Boolean).join('\n\n'):value.message,value.account));
    await c.query('update '+S+'units set delivery_id=$2 where id=$1',[unit.id,id]);
+   await assertCustomerDelivery(c,security,order,{id},{requiresAccount:!!value.account});
   }
  }
  if(newlyDelivered.length){
