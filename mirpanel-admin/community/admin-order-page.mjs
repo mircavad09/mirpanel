@@ -3,7 +3,7 @@ import {durationOptions} from '../payment-order-duration.mjs';
 // The first-page path returns IDs and distinct filter values. The existing order projection and
 // authorization still load and format the selected rows.
 export async function adminOrderPage(pool,filters){
- const {tab,search,productId,durationMonths,dateFrom,dateTo,methodId,sort,page,pageSize}=filters;
+ const {tab,search,productId,durationMonths,dateFrom,dateTo,methodId,sort,page,pageSize,countOnly}=filters;
  if(search||productId||durationMonths||methodId||!['all','today','renewals'].includes(tab)||(tab!=='today'&&(dateFrom||dateTo)))return null;
  const direction=sort==='oldest'?'asc':'desc';
  const todayScope=tab==='today'?`with scoped as (
@@ -51,6 +51,10 @@ export async function adminOrderPage(pool,filters){
    where delivered or (status in('approved','completed') and completed_at is not null
      and (status='completed' or (not tracked and last_delivery is null)))
  `;
+ if(countOnly && tab==='all'){
+  const {rows:[{total}]}=await pool.query(`select count(*)::int as total from (${matching}) eligible`);
+  return {total};
+ }
  const dates=tab==='today'?[dateFrom||filters.today,dateTo||filters.today]:[];
  const params=[pageSize,(page-1)*pageSize,...dates];
  const {rows}=await pool.query(`with eligible as materialized (${matching}), filtered as materialized (

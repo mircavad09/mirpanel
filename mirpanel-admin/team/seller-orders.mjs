@@ -49,12 +49,11 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
  const relations=(await c.query("select to_regclass('mirpanel_community.order_info_requests') info,to_regclass('mirpanel_community.team_profiles') profiles,to_regclass('mirpanel_community.team_chat_lang_choice') language,to_regclass('mirpanel_community.community_member_numbers') numbers,to_regclass('mirpanel_community.customer_order_deliveries') deliveries,to_regclass('mirpanel_community.shop_lines') shop,to_regclass('mirpanel_community.ready_stock_product_messages') templates,to_regclass('mirpanel_community.seller_tasks') tasks,to_regclass('mirpanel_community.team_product_access') access")).rows[0];
  const {rows}=await c.query(`select o.id,o.order_code,o.status,o.completed_at,o.created_at,o.product_id,o.product_title,o.plan_name,o.quantity,o.payment_confirmed,o.checkout_snapshot,
   to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation,to_jsonb(o)->>'rejected_at' rejected_at,to_jsonb(o)->>'rejection_reason' rejection_reason,
-  coalesce(u.name,to_jsonb(o)->>'customer_name') customer, ${relations.numbers?'n.member_number::text':'null'} customer_number,
+  ${relations.numbers?'n.member_number::text':'null'} customer_number,
   ${relations.info?`exists(select 1 from ${S}order_info_requests i where i.order_id=o.id and i.status='waiting_customer')`:'false'} needs_info,
   ${relations.info?`(select max(i.updated_at) from ${S}order_info_requests i where i.order_id=o.id and i.status='customer_updated' and i.reason='password')`:'null'} password_updated_at
   from public.payment_orders o
   left join ${S}community_order_owners link on link.order_id=o.id
-  left join ${S}"user" u on u.id=link.user_id
   ${relations.numbers?`left join ${S}community_member_numbers n on n.user_id=link.user_id`:''}
   where (o.product_id=any($1::text[]) or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(o.checkout_snapshot->'items')='array'
     then o.checkout_snapshot->'items' else '[]'::jsonb end) x where x->>'productId'=any($1::text[])))
@@ -137,7 +136,7 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
   const evidence=state==='cancelled'?orderCancellationInfo(o,'cancelled'):null;
   const source=cancellation?.source??evidence?.source;
   return [{id:o.id,code:o.order_code,state,...(partialUnits?{partialUnits}:{}),createdAt:o.created_at,day:completedDay??day(o.created_at),completedDay,completedAt,lines,
-   customer:{name:safeName(o.customer),id:o.customer_number},
+   customer:{id:o.customer_number},
    passwordUpdatedAt:state==='pending'?o.password_updated_at:null,correction,
    canReportCorrection:state==='completed'&&completedBySeller&&singleUnit&&!o.needs_info&&!cancellation,
    canDeliver:['pending','info'].includes(state)&&!o.checkout_snapshot?.epointPayment?.hold,
@@ -150,7 +149,7 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
  const lastMonth=day(new Date(month+'-01T12:00:00+04:00').getTime()-86400000).slice(0,7);
  const {search='',product='',plan='',period='all'}=filters;
  const searchTerm=search.trim().replace(/^[№#]\s*/,'').toLocaleLowerCase('az');
- const filtered=orders.filter(o=>(!searchTerm||[o.id,o.code,o.customer.name].some(x=>String(x??'').toLocaleLowerCase('az').includes(searchTerm)))&&
+ const filtered=orders.filter(o=>(!searchTerm||[o.id,o.code].some(x=>String(x??'').toLocaleLowerCase('az').includes(searchTerm)))&&
   o.lines.some(l=>(!product||product===l.id)&&(!plan||plan===l.plan))&&
   (period==='all'||period==='today'&&o.day===today||period==='yesterday'&&o.day===yesterday||period==='this_month'&&o.day.startsWith(month)||period==='last_month'&&o.day.startsWith(lastMonth)));
  const recent=(a,b)=>(Date.parse(b.completedAt)||0)-(Date.parse(a.completedAt)||0)||b.id.localeCompare(a.id);

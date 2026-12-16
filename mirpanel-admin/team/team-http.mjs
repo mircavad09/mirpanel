@@ -7,7 +7,7 @@ import {teamRule,teamViewsFor,NETFLIX_REGISTRY_PATH,teamBodyRule,orderAllowed,fi
 import {PROBLEM_REASONS,INFO_STATUS,AVATAR_MAX} from './team-v2.mjs';
 import {closedSellerOrder,maskedSellerAccount} from './seller-order-account.mjs';
 export const TEAM_COOKIE='mirpanel_team';
-const SHELL_ASSETS=new Set(['/package-sort.js','/unified-delivery-admin.js','/order-cost-editor.js','/admin-private-support.js','/admin-community-panel.js','/admin-community-panel.css','/admin-chat-view.js','/admin-wallet-users.js','/admin-wallet-users.css','/admin-staff-support.js','/admin-user-orders.js','/admin-user-controls.js','/admin-shop.js','/admin-topup-finance.css','/admin-users.js','/admin-users.css','/mail-monitor-admin.js']);
+const SHELL_ASSETS=new Set(['/admin-live-list.js','/package-sort.js','/unified-delivery-admin.js','/order-cost-editor.js','/admin-private-support.js','/admin-community-panel.js','/admin-community-panel.css','/admin-chat-view.js','/admin-wallet-users.js','/admin-wallet-users.css','/admin-staff-support.js','/admin-user-orders.js','/admin-user-controls.js','/admin-shop.js','/admin-topup-finance.css','/admin-users.js','/admin-users.css','/mail-monitor-admin.js']);
 const TTL_S=12*3600;
 const b64=v=>Buffer.from(v).toString('base64url');
 
@@ -87,7 +87,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
    if(pathname==='/team/login'&&req.method==='GET')return serve(res,'team-login.html'),true;
    if(pathname==='/team/'&&req.method==='GET'){res.writeHead(302,{Location:'/team','Cache-Control':'no-store'});res.end();return true;}
    // Team members open the owner's admin shell; team-shell.js filters the menu and skips owner-only calls.
-   if(pathname==='/team'&&req.method==='GET'){const s=await session(req);if(!s||s.invalid){res.writeHead(302,{Location:'/team/login','Cache-Control':'no-store'});res.end();return true;}return serve(res,'admin.html','<script src="/api/team/shell.js"></script><script src="/team-i18n.js?v=delivery-draft-1"></script><script src="/team-shell.js?v=seller-correction-1"></script>'),true;}
+   if(pathname==='/team'&&req.method==='GET'){const s=await session(req);if(!s||s.invalid){res.writeHead(302,{Location:'/team/login','Cache-Control':'no-store'});res.end();return true;}return serve(res,'admin.html','<script src="/api/team/shell.js"></script><script src="/team-i18n.js?v=fix2-1"></script><script src="/team-shell.js?v=seller-correction-1"></script>'),true;}
    if(pathname==='/api/team/shell.js'&&req.method==='GET'){const s=await session(req);res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});let profile=null;if(s&&!s.invalid&&v2)profile=await v2.profile(s).catch(()=>null);return res.end(s&&!s.invalid?'window.MirpanelTeam='+JSON.stringify({id:s.id,login:s.login,role:s.role,views:teamViewsFor(s),routes:CLIENT_ROUTES[s.role],lang:profile?.lang||null,profile,csrfToken:s.csrfToken}).replace(/</g,'\\u003c')+';':'window.MirpanelTeam=null;'),true;}
    if(pathname===NETFLIX_REGISTRY_PATH&&registry){
     res.setHeader('Cache-Control','private, no-store');

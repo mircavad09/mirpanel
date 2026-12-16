@@ -73,7 +73,14 @@ try{
  await c.query("update mirpanel_community.order_info_requests set status='waiting_customer' where order_id=$1",[line(23)]);
  assert.deepEqual((await read('pending')).items.map(o=>o.id),original);
  assert.equal((await read('pending')).items[0].reportedBy,'Sınaq əməkdaşı');
- console.log('T1 PASS seller-orders: same scoped lists and counts');
+ for(let i=100;i<148;i++)await add(i,'approved','2026-12-13T19:00:00Z');
+ const first=await read('pending'),next=await read('pending',{page:2});
+ assert.equal(first.items.length,50);
+ assert.deepEqual(next.pagination,{page:2,pageSize:50,total:51,totalPages:2});
+ assert.equal(new Set([...first.items,...next.items].map(o=>o.id)).size,51);
+ assert.equal((await read('pending',{page:2,search:line(100)})).items[0].id,line(100));
+ await c.query("delete from public.payment_orders where order_code::int between 100 and 147");
+ console.log('T1 PASS seller-orders: same scoped lists and counts, 50 rows per page, ID filter');
  const today=(await read('today')).report;assert.equal(today.count,1);
  assert.deepEqual(today.USD,[9,7,2]);assert.deepEqual(today.INR,[720,560,160]);assert.deepEqual(today.PKR,[2520,1960,560]);
  const monthly=(await read('all')).report;assert.equal(monthly.count,2);assert.equal(monthly.archive[0].count,1);

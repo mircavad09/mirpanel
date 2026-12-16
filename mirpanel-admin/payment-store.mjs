@@ -490,7 +490,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
         : Promise.resolve(null);
       void deliveryProgressRequest.catch(() => {});
       const countCompletedHistory = async () => {
-        if(input.countsOnly==='true'&&firstPageSelector){const summary=await firstPageSelector({...filters,tab:'all',search:'',productId:'',durationMonths:'',methodId:'',dateFrom:'',dateTo:'',page:1,pageSize:1});if(summary)return summary.total;}
+        if(input.countsOnly==='true'&&firstPageSelector){const summary=await firstPageSelector({...filters,tab:'all',search:'',productId:'',durationMonths:'',methodId:'',dateFrom:'',dateTo:'',page:1,pageSize:1,countOnly:true});if(summary)return summary.total;}
         if(!deliveryCompletions)return countStatus(['approved','completed']);
         const progress=await deliveryProgressRequest;let count=0;
         for(let offset=0;;offset+=500){
