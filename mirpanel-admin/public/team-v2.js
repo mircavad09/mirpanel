@@ -284,7 +284,7 @@
    row.append(review.spotify?problemText('Spotify şifrəsi: ','Spotify password: '):problemText('Şifrə: ','Password: '),el('s',{},review.previous||'—'),' → ',el('strong',{},review.current||'—'));
    if(!review.masked&&review.current){
     const copy=el('span');
-    void import('/team-seller-finance.js?v=seller-correction-1').then(({sellerCopy})=>copy.replaceChildren(sellerCopy(()=>review.current,{
+    void import('/team-seller-finance.js?v=p10p11-1').then(({sellerCopy})=>copy.replaceChildren(sellerCopy(()=>review.current,{
      label:problemText('Şifrəni kopyala','Copy password'),copied:problemText('Kopyalandı','Copied'),failed:()=>toast(t('common.error'),'error')
     }))).catch(()=>toast(t('common.error'),'error'));
     row.append(copy);

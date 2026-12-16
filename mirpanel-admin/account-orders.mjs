@@ -10,6 +10,7 @@ import {projectRoomCredentials} from './community/netflix-room-password.mjs';
 import {orderLines} from './order-lines.mjs';
 import {orderWarrantyEnd} from './order-warranty.mjs';
 import {customerOrderStatus} from './employee-order-status.mjs';
+import {activeDeliveryRecords} from './community/completed-refund-units.mjs';
 import {customerStatus,deliveryLines,orderCodeValid} from './community/order-delivery.mjs';
 import {safeCalendarDate} from './payment-order-lifecycle.mjs';
 import {orderGuideFor} from './order-guide.mjs';
@@ -110,7 +111,7 @@ export function createAccountOrders({security,store,resolve}){
    const renewalLinks=await paidRenewalLinks(s.deliveryDatabase,s.userId,page.map(o=>o.order_code));
    const flows=!deliveries&&page.length&&store.workforceOrders?await store.workforceOrders(page.map(o=>o.id)):new Map();
    const result={accountId:s.userId,orders:page.map(o=>{
-    const records=(deliveries||[]).filter(d=>d.order_id===o.id);
+    const records=activeDeliveryRecords(deliveryLines(o),(deliveries||[]).filter(d=>d.order_id===o.id),o.fulfillment_cancellation);
     const projectedStatus=deliveries?customerStatus(o,records):o.status;
     const archivedCompletion=historicalCompletion(o,records,projectedStatus);
     const status=archivedCompletion?'completed':projectedStatus;
@@ -126,7 +127,7 @@ export function createAccountOrders({security,store,resolve}){
      const deliveredQuantity=lineDeliveries.reduce((n,d)=>n+d.quantity,0);
      const cancelledQuantity=cancellation?.lines?.find(line=>line.index===i)?.quantity||0;
      const remainingQuantity=archivedCompletion?0:Math.max(0,x.quantity-deliveredQuantity-cancelledQuantity);
-     const fulfillmentStatus=archivedCompletion||deliveredQuantity>=x.quantity?'completed':cancelledQuantity&&remainingQuantity===0?'cancelled':deliveredQuantity>0?'partial':status==='preparing'?'preparing':status;
+     const fulfillmentStatus=archivedCompletion||deliveredQuantity>0&&deliveredQuantity>=x.quantity-cancelledQuantity?'completed':cancelledQuantity&&remainingQuantity===0?'cancelled':deliveredQuantity>0?'partial':status==='preparing'?'preparing':status;
      return {...x,...(renewalLinks.has(String(o.order_code)+':'+(i+1))?{openRenewalOrderCode:renewalLinks.get(String(o.order_code)+':'+(i+1))}:{}),renewable:renewalProductAllowed(current,current?.plans?.[item.planIndex]||item),player:orderPlayer(security,item,x.productId),fulfillmentStatus,deliveredQuantity,remainingQuantity,...customerOrderImage(item.image,current?.image),warranties:orderWarranties(item,consent[i],lineDeliveries),oldUnitCents:savedOldPrice(item,historical,x.unitCents),durationMonths:item.durationMonths??null,durationDays:item.durationDays??null,expiresOn,repeat:repeatPlan(current,item.sourcePlanKey??item.planId,x.planName)};
     }),player:lines.length?null:orderPlayer(security,snap,o.product_id||snap?.productId),...customerOrderImage(snap?.image,product?.image),quantity:o.quantity||snap?.quantity||1,...(!lines.length?{warranties:orderWarranties({...snap,planName:o.plan_name},consent[0],records.filter(d=>d.line_index===0)),oldUnitCents:savedOldPrice({...snap,productId:snap?.productId||o.product_id,planId:snap?.planId||o.plan_id},historical,snap?.unitPrice!=null?Math.round(Number(snap.unitPrice)*100):Math.round(Number(o.amount)*100)/(o.quantity||1))}:{}),durationMonths:o.duration_months??snap?.durationMonths??null,repeat:repeatPlan(product,snap?.planId??o.plan_id,o.plan_name),plan:o.plan_name,amount:o.amount===null?null:Number(o.amount),currency:o.currency,createdAt:o.created_at,status,statusMessage:status==='renewal_waiting'?'Yeniləmə ödənişi qəbul edilib. Mövcud abunəliyiniz bitəndə icraya yönləndiriləcək':snap?.epointPayment&&!cancellation?orderPaymentView(o,status).label:snap?.epointPayment?.fulfillmentHold?'Ləğv müraciəti qəbul edilib — təhvil dayandırılıb. Geri ödəniş hələ icra edilməyib.':snap?.epointPayment&&!o.payment_confirmed?(snap.epointPayment.cancelled?'Ödəniş ləğv edilib.':['failed','error'].includes(snap.epointPayment.providerStatus)?'Ödəniş uğursuz olub.':snap.epointPayment.providerStatus==='returned'?'Provayder geri qaytarma bildirib — yoxlama tələb olunur.':'Ödənişin nəticəsi gözlənilir'):cancellation?((cancellation.full?'Sifarişiniz ləğv edildi.':'Təhvil verilməyən məhsullar ləğv edildi.')+' '+refundNote).trim():status==='preparing'?(snap?.epointPayment?.state==='awaiting_stock'?'Ödəniş qəbul edildi — hesab hazırlanır. Uyğun stok yoxlanılır.':'Ödəniş qəbul edildi — hesab hazırlanır.'):customerOrderStatus(status,flows.get(o.id)?.state),autoDelivered:status==='completed'&&records.some(d=>d.automatic),deliveries:['preparing','completed'].includes(status)?records.map(d=>({id:d.id,line:d.line_index,quantity:d.quantity,...(d.replaced_at?{replacedAt:d.replaced_at}:{})})):[],receiptAvailable:!o.receipt_deleted_at&&!!o.receipt_path};
    }),nextCursor:rows.length>20?security.encryptSecret(JSON.stringify({purpose:'account-orders-page',userId:s.userId,createdAt:last.created_at,id:last.id})):null};

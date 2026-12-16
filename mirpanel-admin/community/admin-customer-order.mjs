@@ -1,3 +1,4 @@
+import {activeDeliveryRecords} from './completed-refund-units.mjs';
 import {adminOrderFields} from '../admin-order-fields.mjs';
 import {deliveryContent} from './voucher-content.mjs';
 import {orderPlayer} from '../order-player.mjs';
@@ -16,11 +17,13 @@ export function historicalLines(o){
 }
 export function adminOrderSummary(o,records=[]){
  const items=historicalLines(o),cancel=o.fulfillment_cancellation;
+ const removed=(cancel?.lines||[]).reduce((sum,line)=>sum+line.quantity,0);
+ const active=items.reduce((sum,item)=>sum+Number(item.quantity||0),0)-removed;
  const expiresOn=safeCalendarDate(o.saved_expiry??o.service_expires_on);
  const status=paid(o)&&!o.payment_confirmed&&!records.length&&o.completed_at?'completed':customerStatus(o,records);
  return {id:o.id,order_code:String(o.order_code),product_title:o.product_title,plan_name:o.plan_name,amount:o.amount==null?null:Number(o.amount),currency:o.currency,created_at:o.created_at,
   ...(o.legacy?{legacy:true}:{}),...(items.length===1&&expiresOn?{expiresOn}:{}),
- status,statusLabel:cancel&&!cancel.full?'Qismən təhvil / qismən ləğv':statusLabels[status]||'Vəziyyət qeydə alınmayıb',items,
+ status,statusLabel:cancel&&!cancel.full&&removed?active+' aktiv · '+removed+' ləğv edildi':statusLabels[status]||'Vəziyyət qeydə alınmayıb',items,
  quantity:items.every(x=>Number.isFinite(Number(x.quantity))&&x.quantity!=null)?items.reduce((n,x)=>n+Number(x.quantity),0):null};
 }
 const fieldsForDelivery=[['email','E-poçt',false],['password','Şifrə',true],['roomName','Otaq adı',false],['roomCode','Otaq kodu (PIN)',true]];
@@ -78,7 +81,8 @@ export async function adminCustomerOrder(pool,security,userId,orderId,{client=nu
    if(player?.verified)customerFields[index]?.fields.push({label:'Təsdiqlənmiş oyunçu adı',value:player.name,sensitive:false});
   }
   const deliveries=[];
-  for(const row of (await c.query('select id,order_id,line_index,quantity,delivered_at,message_cipher from mirpanel_community.customer_order_deliveries where order_id=$1 order by delivered_at,id',[o.id])).rows){
+  const saved=(await c.query('select id,order_id,line_index,quantity,delivered_at,message_cipher from mirpanel_community.customer_order_deliveries where order_id=$1 order by delivered_at,id',[o.id])).rows;
+  for(const row of activeDeliveryRecords(deliveryLines(o),saved,o.fulfillment_cancellation)){
    let value;try{value=JSON.parse(security.decryptSecret(row.message_cipher));if(value.id!==row.id||value.order!==o.id||value.line!==row.line_index)throw Error();}catch{deliveries.push({id:row.id,line:row.line_index,quantity:row.quantity,at:row.delivered_at,unavailable:true});continue;}
    const voucher=!limitedCredentials?await deliveryContent(c,security,row,value):null;
    if(!limitedCredentials&&deliveryLines(o)[row.line_index]?.productId==='netflix')
@@ -96,7 +100,7 @@ export async function adminCustomerOrder(pool,security,userId,orderId,{client=nu
   const result={...summary,customer:{name:o.order_customer_name,memberNumber:o.member_number,avatarUrl},
    payment:{method:o.payment_source==='wallet'?'MirPanel balansı':o.method_name_snapshot||null,last4:limitedCredentials||o.payment_source==='wallet'?null:o.method_last4_snapshot||null,confirmed:paid(o)||o.payment_confirmed===true,status:o.payment_confirmed||paid(o)?'Ödəniş təsdiqlənib':o.status==='rejected'?'Ödəniş rədd edilib':'Ödəniş təsdiqlənməyib'},
    dates:{created:o.created_at,confirmed:confirmedAt,delivered:lastDelivery,completed:summary.status==='completed'?completedAt:null,cancelled:cancellation?.at||o.rejected_at||null},
-   items:summary.items.map((x,index)=>({...x,delivered:records.filter(d=>d.line_index===index).reduce((n,d)=>n+d.quantity,0),cancelled:cancellation?.lines?.find(l=>l.index===index)?.quantity??null})),
+   items:summary.items.map((x,index)=>({...x,delivered:activeDeliveryRecords(deliveryLines(o),records,cancellation).filter(d=>d.line_index===index).reduce((n,d)=>n+d.quantity,0),cancelled:cancellation?.lines?.find(l=>l.index===index)?.quantity??null})),
    customerFields,customerFieldsRestricted:limitedCredentials,deliveries,cancellation:cancellation||o.rejection_reason?{reason:cancellation?.reason||o.rejection_reason,lines:cancellation?.lines?.map(x=>({index:x.index,quantity:x.quantity})),requestedCents:cancellation?.refundCents??null,refundStatus:cancellation?.refundStatus||null}:null,
    refundedCents:refund?Number(refund.cents):0};
   if(!client)await c.query('commit');return result;

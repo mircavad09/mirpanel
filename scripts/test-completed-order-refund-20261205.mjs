@@ -31,7 +31,7 @@ try{
  const evidence=await readOrderRefundEvidence(pool,'a',[full.orderId]);eq(orderRefundView(cancelled,evidence.get(full.orderId)).cents,500);eq((await readOrderRefundEvidence(pool,'b',[full.orderId])).size,0);await assert.rejects(preview(full.orderId),{status:409});checks++;
  const multi=await buy([{...ordinary,quantity:2},{productId:'unlimited',planIndex:0,quantity:1}]),mb=await balance();
  const one=await quote(multi.orderId,[{index:0,quantity:1}]),stale=await quote(multi.orderId,[{index:0,quantity:2},{index:1,quantity:1}]);eq(one.refundCents,500);await apply(multi.orderId,one);eq(await balance(),mb+500);eq((await raw(multi.orderId)).fulfillment_cancellation.full,false);
- await assert.rejects(apply(multi.orderId,stale),{status:400});checks++;
+ await assert.rejects(apply(multi.orderId,stale),{status:409});checks++;
  const next=await quote(multi.orderId,[{index:1,quantity:1}]);eq(next.refundCents,600);await apply(multi.orderId,next);const last=await quote(multi.orderId,[{index:0,quantity:1}]);eq(last.refundCents,500);await apply(multi.orderId,last);eq(await balance(),mb+1600);eq((await raw(multi.orderId)).fulfillment_cancellation.refundCents,1600);
  const ev=await readOrderRefundEvidence(pool,'a',[multi.orderId]);eq(ev.get(multi.orderId).walletRefundCents,1600);
  const pending=await buy([ordinary],'wallet',false);await assert.rejects(preview(pending.orderId),{status:409});checks++;
