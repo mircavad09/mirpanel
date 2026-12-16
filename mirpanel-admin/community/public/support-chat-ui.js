@@ -1,7 +1,7 @@
 import {messageEmoji} from './support-emoji-art.js?v=composer-20261127';
 import {linkify} from './support-linkify.js?v=1';
 import {mountSupportEmoji} from './support-emoji.js?v=emoji-14';
-if(!document.querySelector('link[data-support-chat-v3]')){const v3=document.createElement('link');v3.rel='stylesheet';v3.href='/community-assets/support-chat-next.css?v=safe-links-1';v3.dataset.supportChatV3='';document.head.append(v3);}
+if(!document.querySelector('link[data-support-chat-v3]')){const v3=document.createElement('link');v3.rel='stylesheet';v3.href='/community-assets/support-chat-next.css?v=faq-1';v3.dataset.supportChatV3='';document.head.append(v3);}
 if(!document.querySelector('link[data-support-messenger]')){const css=document.createElement('link');css.rel='stylesheet';css.href='/community-assets/support-messenger.css?v=messenger-20261128';css.dataset.supportMessenger='';document.head.append(css);}
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const ICONS={emoji:'M8.5 14.5s1.3 1.8 3.5 1.8 3.5-1.8 3.5-1.8M9 9.5h.01M15 9.5h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',attach:'m21 11.5-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9',bolt:'M13 2 4.5 13.5H12L11 22l8.5-11.5H12z',send:'M12 19V5m-6 6 6-6 6 6',reply:'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',close:'M6 6l12 12M18 6 6 18'};
@@ -11,6 +11,30 @@ const firstLine=v=>String(v||'').split('\n').find(x=>x.trim())?.trim()||'';
 const who=m=>m.name||(m.sender==='bot'?'MirPanel köməkçisi':m.sender==='customer'?tr('chat.customer','Müştəri'):tr('chat.staff','Əməkdaş'));
 const quoteTime=m=>m.created_at?' '+new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(m.created_at)):'';
 const deleted=()=>tr('chat.deleted','🚫 Bu mesaj silindi');
+function quoteContent(host,m,download){
+ host.classList.toggle('sc-quote-customer',m.sender==='customer');
+ const attachment=m.deleted_at?null:m.attachment,preview=el('span',null,'sc-quote-preview');
+ const image=attachment&&IMAGE_MIME.has(attachment.mime),video=attachment?.mime?.startsWith('video/');
+ if(m.deleted_at)preview.textContent=deleted();
+ else if(image||video){
+  if(image)preview.append(vector('M3 3h18v18H3zM3 17l6-5 4 4 4-3 4 4M8 8h.01'));
+  preview.append(image?tr('chat.photo','Foto'):tr('chat.video','Video'));
+ }else preview.textContent=attachment?'📄 '+attachment.name:firstLine(m.body);
+ host.append(preview);
+ if((image||video)&&download){
+  if(image){
+   const thumb=el('img',null,'sc-quote-thumbnail');thumb.alt='';host.append(thumb);
+   void imageUrl(attachment,download).then(url=>thumb.src=url).catch(()=>thumb.remove());
+  }else{
+   const thumb=el('video',null,'sc-quote-thumbnail');thumb.muted=true;thumb.preload='metadata';host.append(thumb);
+   void download(attachment.id).then(file=>{
+    const url=URL.createObjectURL(new Blob([Uint8Array.from(atob(file.base64),c=>c.charCodeAt(0))],{type:file.mime}));
+    thumb.onloadeddata=thumb.onerror=()=>URL.revokeObjectURL(url);thumb.src=url+'#t=0.1';
+   }).catch(()=>thumb.remove());
+  }
+ }
+}
+
 export function highlightSupportMessage(node){
  node.classList.remove('sc-message-highlight');void node.offsetWidth;
  node.classList.add('sc-message-highlight');
@@ -18,7 +42,7 @@ export function highlightSupportMessage(node){
 }
 // One composer for the customer widget and the team chat: rounded box, emoji + file on the left, yellow send on the right.
 // templates (team only): async ()=>[{text}] — ⚡ button and "/" open a searchable list; a click puts the text into the box.
-export function supportComposer(form,text,{state={},upload,error,changed=()=>{},templates=null,quickStrip=false}){
+export function supportComposer(form,text,{state={},upload,download,error,changed=()=>{},templates=null,quickStrip=false}){
  form.classList.add('sc-compose');
  const quote=el('div',null,'sc-quote'),preview=el('div',null,'sc-preview'),bar=el('div',null,'sc-bar'),tools=el('div',null,'sc-tools'),emoji=el('button',null,'sc-tool sc-emoji-button'),attach=el('button',null,'sc-tool sc-attach'),input=el('input'),picker=el('div',null,'sc-emojis');
  emoji.innerHTML=icon('emoji');attach.innerHTML=icon('attach');
@@ -39,7 +63,7 @@ export function supportComposer(form,text,{state={},upload,error,changed=()=>{},
   if(!quote.hidden){
    const box=el('div',null,'sc-quote-text'),m=state.reply;
    box.append(el('strong',state.edit?tr('chat.editing','✎ Mesajı düzənlə'):(m.order?tr('chat.order','Sifariş bildirişi'):who(m))+quoteTime(m)));
-   if(!state.edit)box.append(linkify(el('span'),m.deleted_at?deleted():firstLine(m.body)));
+   if(!state.edit)quoteContent(box,m,download);
    const cancel=el('button',null,'sc-quote-close');cancel.innerHTML=icon('close');cancel.type='button';cancel.setAttribute('aria-label',tr('chat.cancelAction','Ləğv et'));
    cancel.onclick=()=>{if(state.edit){cancelEdit();return;}delete state.reply;changed();paint();text.focus({preventScroll:true});};
    quote.append(box,cancel);
@@ -196,12 +220,12 @@ export function supportMessage(m,{className,reply,download,mediaUrl,jump,own=fal
  if(m.authorKey&&/^data:image\/webp;base64,[A-Za-z0-9+/=]+$/.test(m.authorAvatar||''))teamPhotos.set(m.authorKey,m.authorAvatar);
  const teamPhoto=m.authorKey?teamPhotos.get(m.authorKey):null;
  const row=el('article',null,className);row.dataset.messageId=m.id;if(m.client_id)row.dataset.clientId=m.client_id;
- if(m.sender==='system'){row.classList.add('sc-system');row.append(linkify(el('span'),m.body==='Əməkdaş yazışmaya qoşuldu.'?'Əməkdaş qoşuldu':m.body));return row;}
+ if(m.sender==='system'){row.classList.add('sc-system');const special=/^(MirPanel köməkçisi\n|🌙 Operatorlar )/.test(m.body);if(special){const parts=m.body.split('\n');row.classList.add('sc-system-notice');row.append(el('strong',parts.shift()),el('span',parts.join('\n')));return row;}row.append(linkify(el('span'),m.body==='Əməkdaş yazışmaya qoşuldu.'?'Əməkdaş qoşuldu':m.body));return row;}
  row.classList.toggle('sc-own',own);row.classList.toggle('sc-grouped',grouped);const bubble=el('div',null,'sc-bubble'),name=m.sender==='customer'?(m.name||'Müştəri'):m.sender==='staff'?(m.name||'Əməkdaş'):'MirPanel köməkçisi';
  if((m.sender==='staff'||m.sender==='customer')&&!own){const avatar=el('span',null,'sc-avatar');avatar.setAttribute('aria-label',name);avatar.textContent=name.split(/\s+/).filter(Boolean).map(s=>s[0]).slice(0,2).join('');if(teamPhoto||/^\/api\/team\/avatar\/(?:[a-f0-9-]{36}|owner)\?v=\d+$/i.test(m.avatarUrl||'')||/^\/api\/community\/media\/[a-f0-9-]{36}\.webp$/i.test(m.avatarUrl||'')||/^\/community-assets\/avatar-[a-z]+\.webp$/.test(m.avatarUrl||'')){const img=el('img');img.src=teamPhoto||m.avatarUrl;img.alt='';img.onerror=()=>{img.remove();avatar.textContent=name.split(/\s+/).filter(Boolean).map(s=>s[0]).slice(0,2).join('');};avatar.replaceChildren(img);}row.append(avatar);}
  bubble.append(el('strong',name,'sc-author'));
  if(m.orderReply)bubble.append(linkify(el('div',null,'sc-message-quote'),m.orderReply.body));
- if(m.reply&&!m.deleted_at){const q=el('div',null,'sc-message-quote'),go=el('button',who(m.reply),'sc-quote-jump');go.type='button';go.setAttribute('aria-label','İlkin mesaja keç');go.onclick=()=>jump(m.reply.id);q.append(go,linkify(el('span'),m.reply.deleted_at?deleted():firstLine(m.reply.body)));q.onclick=e=>{if(!e.target.closest('a,button'))jump(m.reply.id);};bubble.append(q);}const isImage=!!(m.attachment&&IMAGE_MIME.has(m.attachment.mime)),caption=isImage?String(m.body||'').trim():'',body=el('p');if(window.MirpanelTeam){body.dataset.i18nSkip='';const quote=bubble.querySelector('.sc-message-quote span');if(quote)quote.dataset.i18nSkip='';}
+ if(m.reply&&!m.deleted_at){const q=el('div',null,'sc-message-quote'),go=el('button',who(m.reply),'sc-quote-jump');go.type='button';go.setAttribute('aria-label','İlkin mesaja keç');go.onclick=()=>jump(m.reply.id);q.append(go);quoteContent(q,m.reply,download);q.onclick=e=>{if(!e.target.closest('a,button'))jump(m.reply.id);};bubble.append(q);}const isImage=!!(m.attachment&&IMAGE_MIME.has(m.attachment.mime)),caption=isImage?String(m.body||'').trim():'',body=el('p');if(window.MirpanelTeam){body.dataset.i18nSkip='';const quote=bubble.querySelector('.sc-message-quote span');if(quote)quote.dataset.i18nSkip='';}
  // Image messages: no frame; the picture fills the bubble, the time sits on it, a real caption goes below.
  let media=null;if(isImage){bubble.classList.add('sc-has-image');media=el('div',null,'sc-media');media.append(mediaUrl?imageDirect(m.attachment,mediaUrl(m.attachment.id),download):imagePreview(m.attachment,download));bubble.append(media);if(caption&&caption!=='Fayl'&&caption!==m.attachment.name){linkify(body,caption,messageEmoji);body.classList.add('sc-caption');bubble.append(body);}}else{linkify(body,m.deleted_at?deleted():m.body||'',messageEmoji);bubble.append(body);}
 

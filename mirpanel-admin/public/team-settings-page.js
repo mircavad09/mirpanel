@@ -51,15 +51,19 @@ export function openTeamSettings({api,profile,tab,toast,token,onClose}){
  tab=token||tab==='email'?'alerts':tab??savedTab();
  if(!tabs.some(([k])=>k===tab))tab='profile';
  dispose?.();
- if(!document.getElementById('team-settings-page-style'))document.head.append(node('link',null,{id:'team-settings-page-style',rel:'stylesheet',href:'/team-settings-page.css?v=compact-settings-1'}));
- const shell=document.querySelector('.main')??document.querySelector('main')??document.body;
+ let stylesheet=document.getElementById('team-settings-page-style');
+ if(!stylesheet){stylesheet=node('link',null,{id:'team-settings-page-style',rel:'stylesheet',href:'/team-settings-page.css?v=faq-1'});document.head.append(stylesheet);}
+ const modal=node('dialog',null,{class:'teamSettingsModal','aria-label':t('title')});
  page=node('section',null,{class:'teamSettingsPage','data-team-no-translate':''});
  const activePage=page;
  const nav=node('nav',null,{'aria-label':t('title')}),header=node('header',null,{class:'teamSettingsHeader'}),
   heading=node('h2','⚙ '+t('title')),content=node('div',null,{class:'teamSettingsContent'}),status=node('p',null,{role:'status'});
  const close=button('✕',()=>onClose?onClose():dispose?.());
  header.append(heading,close);page.append(header,nav,content,status);
- shell.append(page);document.documentElement.classList.add('teamSettingsOpen');
+ modal.append(page);document.body.append(modal);
+ const reveal=()=>{if(modal.isConnected&&!modal.open)modal.showModal();};
+ if(stylesheet.sheet)reveal();else{stylesheet.addEventListener('load',reveal,{once:true});stylesheet.addEventListener('error',reveal,{once:true});}
+ modal.addEventListener('cancel',e=>{e.preventDefault();close.click();});
  let current=tab,local=null;
  const codeText=e=>t(e.code||'TEAM_SETTINGS_UNAVAILABLE');
  const send=(path,data)=>api('/api/team/settings'+path,{method:'POST',body:data});
@@ -160,7 +164,7 @@ export function openTeamSettings({api,profile,tab,toast,token,onClose}){
  }
  const change=()=>void draw();
  const leave=e=>{if(e.target.closest('.navBtn:not(.teamSettingsNav)'))dispose?.();};
- dispose=()=>{document.removeEventListener('click',leave,true);document.removeEventListener('mirpanel:team-language',change);page?.remove();page=null;document.documentElement.classList.remove('teamSettingsOpen');dispose=null;};
+ dispose=()=>{document.removeEventListener('click',leave,true);document.removeEventListener('mirpanel:team-language',change);modal.remove();page=null;dispose=null;};
  document.addEventListener('click',leave,true);document.addEventListener('mirpanel:team-language',change);
  void draw();
  void (async()=>{
