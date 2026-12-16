@@ -297,7 +297,7 @@
 .readyStockRecord.is-sold .readyStockRecordMeta{display:flex;align-items:center;gap:5px;color:#9aa0a6;font-size:11.5px}
 .readyStockRecord.is-sold .readyStockRecordActions{display:flex;flex-wrap:nowrap}
 .readyStockBrowserContent .readyStockRecord.is-sold .readyStockRecordActions>.btn{box-sizing:border-box;flex:none;width:32px;height:32px;min-height:32px!important;padding:0;border-radius:8px}
-.readyStockRecordActions .readyStockProblem{color:#f5c400;background:#241f0b;border-color:#4a3f12}
+.readyStockRecordActions .readyStockProblem{display:inline-grid;place-items:center;width:32px;height:32px;min-width:32px;padding:0;color:#f5c400;background:#241f0b;border-color:#4a3f12}
 @media(max-width:767px){
  .problemStockDialog[open]{width:100%;max-width:none;max-height:100dvh;padding-bottom:max(12px,env(safe-area-inset-bottom))}
  .problemStockCommon{grid-template-columns:repeat(2,minmax(0,1fr))}.problemStockCommon>.btn{white-space:normal}

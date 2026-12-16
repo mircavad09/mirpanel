@@ -14,6 +14,7 @@ export function orderPresentation(o,items){
   const paid=!unpaid&&(o.paymentConfirmed===true||o.paymentState==='paid'||payment==='paid'||['preparing','completed','approved'].includes(o.status));
   if(!paid)return {state:'reviewing',label:payment!=='paid'&&o.payment?.label||(['preparing','completed','approved'].includes(o.status)?'Ödənişin nəticəsi gözlənilir':statuses[o.status]||'Status məlum deyil')};
   if(o.status==='renewal_waiting')return {state:'renewal_waiting',label:'Yenilənəcək',simple:false};
+  if(o.cancellation?.mode==='completed_refund'&&o.cancellation.full===false)return {state:'partial',label:'Qismən ləğv edildi'};
   const full=items.length>0&&items.every((x,i)=>Number(x.quantity)>0&&(o.deliveries||[]).filter(d=>d.line===i).reduce((n,d)=>n+Math.max(0,Number(d.quantity)||0),0)>=Number(x.quantity));
   if(o.cancellation?.lines?.some(x=>x.quantity>0)||o.refund?.cents>0)return {state:'partial',label:o.refund?.cents>0?'Qismən geri qaytarılıb':'Qismən təhvil · Ləğv edilmiş məhsul var'};
   // The server's completion projection can be authoritative even when there
