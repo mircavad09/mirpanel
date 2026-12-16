@@ -60,7 +60,7 @@
  const style=document.createElement('style');style.textContent='.headerActions,.admin-notification-settings,.stats{display:none!important}';document.head.append(style);
  document.documentElement.dataset.teamRole=team.role;
  if(team.role==='staff'){
-  const styles=document.createElement('link');styles.rel='stylesheet';styles.href='/team-seller-finance.css?v=delivery-merge-1';document.head.append(styles);
+  const styles=document.createElement('link');styles.rel='stylesheet';styles.href='/team-seller-finance.css?v=seller-ui-1';document.head.append(styles);
  }
  const lang=()=>i18n?.lang()||'az',t=k=>i18n?.t(k)||k;
  document.documentElement.lang=lang();

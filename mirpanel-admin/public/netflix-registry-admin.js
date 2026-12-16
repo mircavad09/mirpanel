@@ -27,7 +27,7 @@ export function mountNetflixRegistry(host,api){
   canRenew?h('button',{class:'nrCopy',type:'button',onclick:decemberDialog},'↻ 5 hesabı düzəlt (10/13 dekabr)'):null,
   h('aside',{class:'nrNotice'},h('strong',{},text('🔄 Hesablar avtomatik yenilənir')),h('p',{},text('Netflix hesabını “Hazır hesab stoku”na əlavə edin. Bu Gmail siyahıda varsa, bitmə tarixi avtomatik bu gündən +30 gün olur.'))),
   summary,h('div',{class:'nrFilters'},search,filter),message,list));
- const copy=value=>h('button',{class:'nrCopy',type:'button',onclick:async e=>{
+ const copy=value=>window.MirpanelTeam?.role==='seller'?sellerCopy(value,{label:text('Kopyala'),copied:language()==='az'?'Kopyalandı':'Copied',failed:()=>{message.textContent=text('Kopyalama alınmadı.');}}):h('button',{class:'nrCopy',type:'button',onclick:async e=>{
   const button=e.currentTarget;
   try{await navigator.clipboard.writeText(value);button.textContent=text('Kopyalandı');}catch{message.textContent=text('Kopyalama alınmadı.');}
  }},text('Kopyala'));
@@ -158,3 +158,4 @@ export function mountNetflixRegistry(host,api){
  },{once:true});
  mounted.set(host,load);void load();
 }
+import {sellerCopy} from './team-seller-finance.js?v=seller-ui-1';

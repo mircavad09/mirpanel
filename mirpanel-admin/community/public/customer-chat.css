@@ -78,3 +78,5 @@ body #supportWidget[data-support-open=true] .support-fab{display:none!important}
 .support-guest-login{background:#1d6ff2;color:#fff}.support-guest-signup{background:#1c2129;color:#fff;border:1px solid #39404a}
 .support-guest-back{background:none;border:0;color:inherit;opacity:.8;cursor:pointer;padding:6px;font:inherit}
 #supportWidget #aiSupportPanel.is-guest-gate .support-messages,#supportWidget #aiSupportPanel.is-guest-gate .support-private-compose,#supportWidget #aiSupportPanel.is-guest-gate .support-private-topics,#supportWidget #aiSupportPanel.is-guest-gate .support-private-handoff,#supportWidget #aiSupportPanel.is-guest-gate .support-login-required,#supportWidget #aiSupportPanel.is-guest-gate .sc-new,.is-guest-gate .support-private-topics,.is-guest-gate .support-private-compose{display:none!important}
+#supportWidget #aiSupportPanel .support-heading:has(.support-bot-logo,.support-operator-photo)::before{content:none;display:none}
+#supportWidget #aiSupportPanel .support-heading .support-bot-logo{width:36px;height:36px;border-radius:50%}

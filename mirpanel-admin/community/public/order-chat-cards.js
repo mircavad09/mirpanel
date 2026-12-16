@@ -17,7 +17,7 @@ export function orderChatCard(event,{admin=false,reply}={}){
  const paid=event.kind==='paid',cancelled=event.kind==='cancelled';
  const message=el('div',null,'mp-chat-order-message');message.dataset.orderChat=event.id;
  const card=el('article',null,'mp-chat-order');
- if(admin)card.dataset.orderStage=event.kind;
+ if(admin)card.dataset.orderStage=event.kind;else card.classList.add('mp-chat-order-customer');
  const sender=el('div','Bildiriş','mp-chat-order-sender'),badge=el('span',null,'mp-chat-order-bell');
  badge.setAttribute('aria-hidden','true');
  badge.innerHTML='<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 5-2 6-2 8h16c0-2-2-3-2-8m-8 11a2 2 0 0 0 4 0"/></svg>';
@@ -47,7 +47,7 @@ export function orderChatCard(event,{admin=false,reply}={}){
   card.append(terms);
  }
  const adminHref='/admin.html?'+new URLSearchParams({paymentOrder:event.orderCode,orderId:event.orderId})+'#paymentOrders';
- const action=link('Sifarişə bax →',admin?adminHref:href);action.className='mp-chat-order-link';card.append(action);return message;
+ const action=link('Sifarişə bax →',admin?adminHref:href);action.className=admin?'mp-chat-order-link':'mp-chat-order-link mp-chat-order-button';card.append(action);return message;
 }
 
 export function orderChatFeed({changed,present,active,account}){

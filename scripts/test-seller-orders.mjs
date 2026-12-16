@@ -44,17 +44,34 @@ try{
   values($1,$2,'one',$3,'order',$4,$1,9,7,80,280)`,[line(i),account,sig,'completed-order:'+line(i)]);
  for(const [i,source] of [[16,'admin'],[17,'customer'],[18,'system']])await add(i,'cancelled','2026-12-13T20:10:00Z',null,'one',{full:true,source,reason:'Sınaq səbəbi',at:'2026-12-13T21:00:00Z',refundStatus:'wallet_refunded',refundCents:125});
  await add(19,'approved','2026-12-13T23:00:00Z',null,'other');
+ await add(20,'completed','2026-12-13T21:00:00Z','2026-12-13T23:00:00Z');
+ await add(21,'completed','2026-12-13T21:00:00Z','2026-12-13T23:01:00Z');
+ await add(22,'cancelled','2026-12-13T21:00:00Z');
+ await add(23,'approved','2026-12-13T20:00:00Z');
+ await c.query(`insert into mirpanel_community.team_audit_log(id,target,action,actor_login,actor_role,actor_id,created_at)
+  select n,$2||lpad(n::text,12,'0'),case when n in (16,17,18,22) then 'order.problem' else 'order.delivery' end,
+   'Synthetic operator',case when n=20 then 'owner' when n=21 then 'staff' else 'seller' end,
+   case when n in (21,22) then $3::uuid when n=20 then null else $1::uuid end,now()
+  from unnest(array[13,14,15,16,17,18,20,21,22]) as n`,[account,'00000000-0000-4000-8000-',line(2)]);
+ // An owner delivery from seller stock can still create a sale. That is not a seller completion.
+ await c.query(`insert into mirpanel_community.seller_sales (id,account_id,product_id,plan_signature,source,ref_id,target_id,sell_usd,cost_usd)
+  values($1,$2,'one',$3,'order',$4,$1,9,7)`,[line(20),account,sig,'completed-order:'+line(20)]);
  await c.query("insert into mirpanel_community.order_info_requests(order_id,status) values($1,'waiting_customer')",[line(12)]);
  await c.query("insert into mirpanel_community.team_audit_log values(1,$1,'order.problem','Sınaq əməkdaşı','seller',null,now())",[line(12)]);
  await c.query("insert into mirpanel_community.team_chat_lang_choice values($1,'hi')",[account]);
  const args={account,grants:['one'],catalog,exchange:{INR:80,PKR:280},today:'2026-12-14',filters:{}};
  const read=(tab,filters={})=>readSellerOrders(c,{...args,tab,filters});
- for(const [tab,n] of Object.entries({pending:2,today:1,all:8,cancelled:3})){
+ for(const [tab,n] of Object.entries({pending:3,today:1,all:3,cancelled:3})){
   const result=await read(tab);assert.equal(result.counts[tab],n);assert.equal(result.items.length,n);
   assert.ok(result.items.every(x=>x.id!==line(19)));assert.doesNotMatch(JSON.stringify(result),/81234|491256|synthetic-secret-marker|cost_price_snapshot|profit_snapshot/i);
   assert.doesNotMatch(JSON.stringify(result),/"(?:returnedCents|refundCents|amount|price)"\s*:/i);
  }
  assert.equal((await read('pending',{search:'12'})).items[0].state,'info');
+ const original=(await read('pending')).items.map(o=>o.id);
+ await c.query("insert into mirpanel_community.order_info_requests(order_id,status,reason,updated_at) values($1,'customer_updated','password',now())",[line(23)]);
+ assert.deepEqual((await read('pending')).items.map(o=>o.id),original);
+ await c.query("update mirpanel_community.order_info_requests set status='waiting_customer' where order_id=$1",[line(23)]);
+ assert.deepEqual((await read('pending')).items.map(o=>o.id),original);
  assert.equal((await read('pending')).items[0].reportedBy,'Sınaq əməkdaşı');
  console.log('T1 PASS seller-orders: same scoped lists and counts');
  const today=(await read('today')).report;assert.equal(today.count,1);
@@ -68,9 +85,16 @@ try{
  const profile={id:account,role:'seller',version:1,login:'synthetic-seller',products:['one']};
  const res={status:0,headers:{},setHeader(k,v){this.headers[k]=v;}};
  const http=createTeamHttp({secret:'synthetic-local-session-secret',store:{authenticate:async()=>profile,resolve:async()=>profile},
-  readRawBody:async()=>Buffer.from('{}'),sameOrigin:()=>true,json:(_req,status,_body,headers)=>{_req.status=status;Object.assign(_req.headers,headers);}});
+  finance:{orders:(actor,tab)=>readSellerOrders(c,{...args,account:actor.id,tab})},
+  readRawBody:async()=>Buffer.from('{}'),sameOrigin:()=>true,json:(_req,status,body,headers)=>{_req.status=status;_req.body=body;Object.assign(_req.headers,headers);}});
  await http.handle({method:'POST',url:'/api/team/login',headers:{}},res,'/api/team/login');
  assert.equal(res.status,200);
+ const cookie=res.headers['Set-Cookie'].split(';')[0], endpoint='/api/team/seller-orders';
+ for(const [tab,expected] of [['all',[13,14,15]],['today',[13]],['cancelled',[18,17,16]]]){
+  await http.handle({method:'GET',url:endpoint+'?tab='+tab+'&accountId='+line(2),headers:{cookie}},res,endpoint);
+  assert.equal(res.status,200);assert.deepEqual(new Set(res.body.items.map(o=>o.id)),new Set(expected.map(line)));
+  assert.equal(res.body.summary.count,expected.length);
+ }
  const path='/api/admin/payment-orders/'+line(16)+'/cancel-fulfillment';
  const result=await http.gate({method:'POST',url:path,headers:{cookie:res.headers['Set-Cookie'].split(';')[0]}},res,path);
  assert.equal(result.handled,true);assert.equal(res.status,403);

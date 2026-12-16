@@ -57,7 +57,10 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
  const foreignSales=(await c.query(`select distinct target_id from ${S}seller_sales
   where account_id<>$1 and source='order' and status='active' and target_id=any($2::uuid[])`,[account,ids])).rows;
  const attributedElsewhere=new Set(foreignSales.map(row=>row.target_id));
- const auditRows=await c.query(`select distinct on(l.target,l.action) l.target,l.action,l.actor_role,l.actor_login,
+ const participation=(await c.query(`select target_id::text id from ${S}seller_sales where account_id=$1 and source='order' and target_id=any($2::uuid[])
+  union select target from ${S}team_audit_log where actor_id=$1 and actor_role='seller' and action in ('order.delivery','order.problem') and target=any($3::text[])`,[account,ids,ids])).rows;
+ const related=new Set(participation.map(row=>row.id));
+ const auditRows=await c.query(`select distinct on(l.target,l.action) l.target,l.action,l.actor_role,l.actor_login,l.actor_id,
    ${relations.profiles?"nullif(trim(concat_ws(' ',p.first_name,p.last_name)),'')":'null'} name
    from ${S}team_audit_log l ${relations.profiles?`left join ${S}team_profiles p on p.account_id=l.actor_id`:''}
    where l.target=any($1::text[]) and l.action in ('order.delivery','order.problem') order by l.target,l.action,l.created_at desc,l.id desc`,[ids]);
@@ -73,6 +76,8 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
  const deliveries=new Map();
  for(const r of deliveryRows.rows){if(!deliveries.has(r.order_id))deliveries.set(r.order_id,[]);deliveries.get(r.order_id).push(r);}
  const actors=new Map(auditRows.rows.map(r=>[key(r.target,r.action),r.actor_role==='owner'?'Admin':safeName(r.name||r.actor_login)]));
+ const deliveryActors=new Map(auditRows.rows.filter(r=>r.action==='order.delivery').map(r=>[r.target,r]));
+ const ownActor='team-seller:'+account;
  const products=catalog.products.filter(p=>grants.includes(p.id));
  const productById=new Map(products.map(p=>[p.id,p]));
  const language=langRows.rows[0]?.lang;
@@ -85,8 +90,11 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
   const state=cancellation?.full||terminal.has(o.status)||terminal.has(resolved)?'cancelled':o.completed_at||o.status==='completed'||resolved==='completed'?'completed':
    resolved==='preparing'?o.needs_info?'info':'pending':null;
   if(!state)return [];
-  const last=records.at(-1),sale=sales.get(o.id);
-  const completedDay=state==='completed'?day(last?.delivered_at??o.completed_at??sale?.created_at??o.created_at):null;
+  const last=records.at(-1),sale=sales.get(o.id),audit=deliveryActors.get(o.id);
+  if(state==='completed'&&(last?.actor?last.actor!==ownActor:!(audit?.actor_role==='seller'&&audit.actor_id===account)))return [];
+  if(state==='cancelled'&&!related.has(o.id)&&!records.some(r=>r.actor===ownActor))return [];
+  const completedAt=state==='completed'?(o.completed_at??last?.delivered_at??sale?.created_at):null;
+  const completedDay=day(completedAt);
   const orderLines=deliveryLines(o);
   const exact=sale?orderLines.findIndex((line,i)=>line.productId===sale.product_id&&planKey(o,line,i)===sale.plan_signature):-1;
   const credited=exact>=0?exact:sale?orderLines.findIndex(line=>line.productId===sale.product_id):-1;
@@ -104,7 +112,7 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
   });
   const evidence=state==='cancelled'?orderCancellationInfo(o,'cancelled'):null;
   const source=cancellation?.source??evidence?.source;
-  return [{id:o.id,code:o.order_code,state,createdAt:o.created_at,day:completedDay??day(o.created_at),completedDay,lines,
+  return [{id:o.id,code:o.order_code,state,createdAt:o.created_at,day:completedDay??day(o.created_at),completedDay,completedAt,lines,
    customer:{name:safeName(o.customer),id:o.customer_number},
    passwordUpdatedAt:o.password_updated_at,
    canDeliver:['pending','info'].includes(state)&&!o.checkout_snapshot?.epointPayment?.hold,
@@ -120,13 +128,13 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
  const filtered=orders.filter(o=>(!searchTerm||[o.id,o.code,o.customer.name].some(x=>String(x??'').toLocaleLowerCase('az').includes(searchTerm)))&&
   o.lines.some(l=>(!product||product===l.id)&&(!plan||plan===l.plan))&&
   (period==='all'||period==='today'&&o.day===today||period==='yesterday'&&o.day===yesterday||period==='this_month'&&o.day.startsWith(month)||period==='last_month'&&o.day.startsWith(lastMonth)));
- const lists={pending:filtered.filter(o=>['pending','info'].includes(o.state)),today:filtered.filter(o=>o.state==='completed'&&o.completedDay===today),all:filtered,cancelled:filtered.filter(o=>o.state==='cancelled')};
+ const recent=(a,b)=>(Date.parse(b.completedAt)||0)-(Date.parse(a.completedAt)||0)||b.id.localeCompare(a.id);
+ const lists={pending:filtered.filter(o=>['pending','info'].includes(o.state)),today:filtered.filter(o=>o.state==='completed'&&o.completedDay===today).sort(recent),all:filtered.filter(o=>o.state==='completed').sort(recent),cancelled:filtered.filter(o=>o.state==='cancelled')};
  const completed=orders.filter(o=>o.state==='completed'&&o.completedDay&&o.completedDay<=today&&o.lines.some(l=>l.sale));
  const reportOrders=completed.filter(o=>tab==='today'?o.completedDay===today:o.completedDay.startsWith(month));
  const breakdown=Array.from(new Map(reportOrders.flatMap(o=>o.lines).filter(l=>l.sale).map(l=>[key(l.id,l.plan),l])).values(),l=>({productId:l.id,title:l.title,plan:l.plan,...sellerOrderReport(reportOrders,x=>x.id===l.id&&x.plan===l.plan)}));
  const archive=[...new Set(completed.map(o=>o.completedDay.slice(0,7)))].filter(m=>m<month).sort().reverse().map(m=>({month:m,...sellerOrderReport(completed.filter(o=>o.completedDay.startsWith(m)))}));
  const items=lists[tab];
- if(tab==='pending')items.sort((a,b)=>(Date.parse(b.passwordUpdatedAt)||0)-(Date.parse(a.passwordUpdatedAt)||0));
  const originals=new Map(scoped.map(o=>[o.id,o]));
  const awaiting=items.some(o=>['pending','info'].includes(o.state));
  const templates=awaiting&&security&&relations.templates?await readProductMessages(c,security,grants):new Map();
@@ -148,6 +156,6 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
   });
  }
  const groups=Array.from(new Set(items.map(o=>o.day)),d=>({day:d,...sellerOrderReport(items.filter(o=>o.day===d&&o.state!=='cancelled'),()=>true,true),count:items.filter(o=>o.day===d).length}));
- return {counts:Object.fromEntries(statusKeys.map(k=>[k,lists[k].length])),items,currency,currencies,month,groups,summary:sellerOrderReport(items.filter(o=>o.state!=='cancelled'),()=>true,true),report:['today','all'].includes(tab)?{...sellerOrderReport(reportOrders),breakdown,archive}:null,
+ return {counts:Object.fromEntries(statusKeys.map(k=>[k,lists[k].length])),items,currency,currencies,today,month,groups,summary:{...sellerOrderReport(items.filter(o=>o.state!=='cancelled'),()=>true,true),count:items.length},report:['today','all'].includes(tab)?{...sellerOrderReport(reportOrders),breakdown,archive}:null,
   options:{products:products.map(p=>({id:p.id,title:p.title}))}};
 }
