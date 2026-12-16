@@ -1,4 +1,5 @@
 import {paymentStatus} from './payment-status.mjs';
+import {latestProblemDelivery} from './community/problem-stock.mjs';
 import {customerOrderConfirmed} from './customer-order-eligibility.mjs';
 import {orderPaymentView} from './order-payment-view.mjs';
 import {buildOrderDocument,documentPaid} from './order-document.mjs';
@@ -85,10 +86,13 @@ export function createAccountOrders({security,store,resolve}){
      if(account.id!==r.group_id||pin.id!==r.room_id||!/^\d{4}$/.test(pin.pin))throw Error('ROOM_REFERENCE_MISMATCH');
      Object.assign(value,projectRoomCredentials(security,{room_current_cipher:r.account_cipher,room_group_id:r.group_id},value),{roomName:r.room_name,roomCode:pin.pin});
     }
+    const replacement=r.room_access_ended?null:await latestProblemDelivery(s.deliveryDatabase,security,r.id,r.order_id,s.userId);
+    if(replacement)Object.assign(value,replacement.credentials,{message:replacement.message});
     const room=line?.productId==='netflix'&&typeof value.roomName==='string'&&/^\d{4}$/.test(value.roomCode||'')
      ? {netflixRoom:{name:value.roomName,code:value.roomCode}}:{};
     const voucher=await deliveryContent(s.deliveryDatabase,security,r,value);
-    return voucher||{text:value.message,...(value.email?{email:value.email}:{}),...(value.password?{password:value.password}:{}),...room};
+    return voucher||{text:value.message,...(value.email?{email:value.email}:{}),...(value.password?{password:value.password}:{}),...room,
+     ...(replacement?{replacement:{at:replacement.at,reason:replacement.reason,oldEmail:replacement.oldEmail}}:{})};
  }
  return {
   async list(request,cursor,code){const s=await scope(request);let before=null,id=null;

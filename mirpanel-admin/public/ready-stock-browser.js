@@ -12,7 +12,7 @@ export function stockAddedLabel(value){
 export function sortStockRows(rows){return [...rows].sort((a,b)=>order.compare(a.email||'',b.email||'')||order.compare(a.room||a.plan||'',b.room||b.plan||'')||order.compare(a.id,b.id));}
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
 const key=r=>r.kind+':'+r.id;
-export function createStockBrowser({translate:ui,search,renderRow}){
+export function createStockBrowser({translate:ui,search,renderRow,onProblem}){
  const root=el('section','readyStockBrowser'),header=el('div','readyStockBrowserHeader');
  const label=el('label','readyStockSearch'),input=el('input'),clear=el('button','btn',ui('Təmizlə'));
  label.append(el('span','sr-only',ui('Axtar: e-poçt, sifariş, otaq, PIN')));
@@ -41,8 +41,14 @@ export function createStockBrowser({translate:ui,search,renderRow}){
    if(sold.length)main.append(el('p','readyStockRecordMeta',sold.join(' · ')));
   }
   node.append(main);
+  const actions=el('div','readyStockRecordActions');
+  if(row.bucket==='sold'&&onProblem){
+   const button=el('button','btn readyStockProblem',ui('⚠ Problemli hesab'));
+   button.type='button';button.onclick=()=>onProblem(row,button);actions.append(button);
+  }
+  if(actions.childElementCount||row.manage)node.append(actions);
   if(row.manage){
-   const actions=el('div','readyStockRecordActions'),operations=el('div','readyStockRecordOperations');
+   const operations=el('div','readyStockRecordOperations');
    operations.hidden=true;
    const show=()=>{if(!operations.firstChild)operations.append(renderRow(row));operations.hidden=false;return operations;};
    for(const [icon,title,selector] of [['👁','İdarə et',null],['✎','Redaktə et','.readyAccountEdit,.netflixRoomEditAction'],['🗑','Sil','.readyAccountDelete,.netflixRoomDeleteAction']]){
@@ -51,7 +57,7 @@ export function createStockBrowser({translate:ui,search,renderRow}){
     button.onclick=()=>{if(selector)show().querySelector(selector)?.click();else if(operations.hidden)show();else operations.hidden=true;};
     actions.append(button);
    }
-   node.append(actions,operations);
+   node.append(operations);
   }
   return node;
  }

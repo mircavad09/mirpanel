@@ -2,7 +2,7 @@ import {supportLiveFeed} from './support-live-client.js?v=customer-chat-20261206
 import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage} from './support-chat-ui.js?v=safe-links-1';
 import {supportOutbox} from './support-outbox.js?v=customer-chat-20261206';
 import {customerNotifications} from './support-customer-notify.js?v=order-chat-1';
-import {orderChatCard,orderChatFeed} from './order-chat-cards.js?v=customer-notice-1';
+import {orderChatCard,orderChatFeed} from './order-chat-cards.js?v=p9';
 import {customerHeaderIdleMs,customerHeaderOperator} from './customer-chat-header.js?v=1';
 import {playCheckoutSound} from '/checkout-sounds.js?v=bell-939-1';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};

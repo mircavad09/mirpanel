@@ -763,6 +763,14 @@ export function createPaymentSystem(options) {
       // Team staff is audited by the team gateway; the owner here.
       json(response,200,await options.netflixExtend(b?.groupId,member?null:{login:'owner',role:'owner'}));return true;
     }
+    if(url.pathname==='/api/admin/payment-ready-stock/problem'&&options.replaceProblemStock){
+      if(request.method!=='POST')throw Object.assign(Error('POST tələb olunur.'),{status:405});
+      if(!options.readyStockAllowed(request))throw Object.assign(Error('Bu əməliyyata icazəniz yoxdur.'),{status:403});
+      response.setHeader('Cache-Control','private, no-store');
+      const result=await options.replaceProblemStock(request,security,await readBody(request,180000));
+      if(result.sent&&!result.replayed){readInventory.invalidate();storefront=undefined;}
+      json(response,200,result);return true;
+    }
     if(['/api/admin/payment-ready-stock','/api/admin/payment-ready-stock/sales','/api/admin/payment-ready-stock/message','/api/admin/payment-ready-stock/search'].includes(url.pathname)&&options.readyStockAllowed){
       if(!options.readyStockAllowed(request))throw Object.assign(new Error('Bu bölmə yalnız adminə açıqdır.'),{status:403});
       response.setHeader('Cache-Control','private, no-store');

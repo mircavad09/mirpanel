@@ -1488,6 +1488,7 @@ const paymentSystem = createPaymentSystem({
   readyDeliverySnapshot: catalog=>ownerCommunity.readyDeliverySnapshot(catalog),
   readyStock: (...args)=>ownerCommunity.readyStock(...args),
   searchReadyStock: (...args)=>ownerCommunity.searchReadyStock(...args),
+  replaceProblemStock: (request,security,input)=>ownerCommunity.replaceProblemStock(security,getSession(request)?.team||{role:'owner',login:'owner'},input),
   saveProductMessage: (...args)=>ownerCommunity.saveProductMessage(...args),
   saveReadyStockSales: (...args)=>ownerCommunity.saveReadyStockSales(...args),
   saveReadyStock: (...args)=>ownerCommunity.saveReadyStock(...args),
@@ -1965,7 +1966,7 @@ const server = http.createServer(async (request, response) => {
       response.writeHead(301, { Location: "https://mirpanel.com" + pathname, "Cache-Control": "public, max-age=3600" });
       return response.end();
     }
-    if (["/admin-confirmation-editor.css", "/admin-confirmation-editor.js", "/sellers-admin.css", "/sellers-admin.js", "/package-cost-admin.js", "/api-integrations.js", "/admin-live-list.js", "/admin-session.js", "/admin-draft.js", "/admin.css", "/admin-mobile-menu.css", "/admin-mobile-menu.js", "/admin.js", "/admin-order-guide.js", "/product-sales-admin.js", "/product-plan-utils.mjs", "/login.js", "/admin-stock-save-fix.js", "/cms-admin.js", "/homepage-banners-admin.js", "/payment-admin.js", "/employee-review-admin.js", "/stories-admin.js", "/admin-mobile-menu.js", "/ready-stock-admin.js", "/netflix-account-restock.js", "/netflix-stock-paste.js", "/netflix-registry-admin.js", "/netflix-sheet-import-admin.js", "/admin-dashboard.js", "/ready-stock-browser.js", "/ready-stock-admin.css", "/admin-topup-notification.js", "/10-mirpanel-imzasi.wav"].includes(pathname)) {
+    if (["/admin-confirmation-editor.css", "/admin-confirmation-editor.js", "/sellers-admin.css", "/sellers-admin.js", "/package-cost-admin.js", "/api-integrations.js", "/admin-live-list.js", "/admin-session.js", "/admin-draft.js", "/admin.css", "/admin-mobile-menu.css", "/admin-mobile-menu.js", "/admin.js", "/admin-order-guide.js", "/product-sales-admin.js", "/product-plan-utils.mjs", "/login.js", "/admin-stock-save-fix.js", "/cms-admin.js", "/homepage-banners-admin.js", "/payment-admin.js", "/employee-review-admin.js", "/stories-admin.js", "/admin-mobile-menu.js", "/ready-stock-admin.js", "/netflix-account-restock.js", "/netflix-stock-paste.js", "/netflix-registry-admin.js", "/netflix-sheet-import-admin.js", "/admin-dashboard.js", "/ready-stock-browser.js", "/problem-stock-admin.js", "/ready-stock-admin.css", "/admin-topup-notification.js", "/10-mirpanel-imzasi.wav"].includes(pathname)) {
       return serveFile(response, pathname.slice(1));
     }
 
