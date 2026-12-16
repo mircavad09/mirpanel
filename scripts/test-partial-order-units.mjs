@@ -3,6 +3,10 @@ import {randomBytes} from 'node:crypto';
 import {registerHooks} from 'node:module';
 import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';
 import {reportOrderFinance} from '../mirpanel-admin/payment-order-report.mjs';
+import {signature} from '../mirpanel-admin/employee-security.mjs';
+import {planKey} from '../mirpanel-admin/payment-profit.mjs';
+import {ensureReadyStockManagement,manageReadyAccount,readyAccountList} from '../mirpanel-admin/community/ready-stock-management.mjs';
+import {allocateReadyStock} from '../mirpanel-admin/community/ready-stock.mjs';
 import {teamRule} from '../mirpanel-admin/team/team-access.mjs';
 
 registerHooks({load(url,context,next){
@@ -27,7 +31,7 @@ try{
  await pool.query("insert into wallet_accounts(user_id,cents) values('a',50000)");
 
  let orderCode=20000;
- async function buy(){
+ async function buy({delivered=true}={}){
   const orderId=id(),reservation=id();
   await pool.query(`insert into payment_reservations(id,method_id,product_id,plan_id,amount,idempotency_key,expires_at)
    values($1,$2,'ordinary','one',11.98,$3,now()+interval '10 minutes')`,[reservation,method,id()]);
@@ -37,7 +41,7 @@ try{
    values($1,$2,'ordinary','Sınaq məhsulu','1 ay',2,11.98,'AZN','approved','card',true,$3,'synthetic',$4,'image/png',3,$5,$6,$7,'one',true)`,
    [orderId,String(++orderCode),snapshot,orderId+'.png','a'.repeat(64),reservation,method]);
   await pool.query("insert into community_order_owners values($1,'a')",[orderId]);
-  for(let n=0;n<2;n++){
+  for(let n=0;delivered&&n<2;n++){
    const delivery=id(),cipher=security.encryptSecret(JSON.stringify({id:delivery,order:orderId,line:0,email:'numune@example.com',password:'Test-Pass-123'}));
    await pool.query("insert into customer_order_deliveries(id,order_id,line_index,quantity,message_cipher,actor,delivered_at) values($1,$2,0,1,$3,'synthetic',now()+$4*interval '1 second')",[delivery,orderId,cipher,n]);
   }
@@ -85,5 +89,50 @@ try{
  const route='/api/admin/payment-orders/'+fresh.orderId+'/completed-refund';
  assert.equal(teamRule('staff','POST',route,{}).allow,true);
  assert.equal(teamRule('seller','POST',route,{},['netflix']).allow,false);
+ await pool.query(f.db.read('mirpanel-admin/community/ready-stock-migration.sql'));
+ await ensureReadyStockManagement(pool);
+ await pool.query('create table if not exists ready_stock_product_messages (product_id text primary key, message_cipher text)');
+ const generic=await buy(),next=await buy({delivered:false}),batch=id(),plan=f.catalog.products.find(p=>p.id==='ordinary').plans[0];
+ const sku=['ordinary',planKey(plan,0),signature(plan)];
+ const encrypt=value=>security.encryptSecret(JSON.stringify(value));
+ await pool.query('insert into ready_stock_product_messages values($1,$2) on conflict do nothing',[sku[0],encrypt({productId:sku[0],message:'Təlimat'})]);
+ await pool.query('insert into ready_stock_plans values($1,$2,$3,true)',sku);
+ await pool.query("insert into ready_stock_batches(id,fingerprint,actor,units) values($1,'test','owner',2)",[batch]);
+ const stockIds=[];
+ for(const delivery of generic.records){
+  const stock=id();stockIds.push(stock);
+  await pool.query('insert into ready_stock_units(id,product_id,plan_key,plan_signature,batch_id,message_cipher,delivery_id) values($1,$2,$3,$4,$5,$6,$7)',
+   [stock,...sku,batch,encrypt({id:stock,scope:sku,account:{email:'numune@example.com',password:'Test-Pass-123'}}),delivery.id]);
+ }
+ const picked=await quote(generic.orderId,[1]);await apply(generic.orderId,picked);
+ await assert.rejects(apply(generic.orderId,picked),{status:409});
+ const state=(await readyAccountList(pool,security,f.catalog)).find(row=>row.id===stockIds[1]);
+ assert.equal(state.reviewRequired,true);assert.equal(state.assigned,false);
+ assert.match(state.reviewNote,/Satışdan çıxarılıb: №\d+ qismən ləğv, şifrəni dəyişib yenidən hazır edin/);
+ assert.deepEqual((await ownerCodes(pool,'a')).filter(d=>d.order_id===generic.orderId).map(d=>d.id),[generic.records[0].id]);
+ const allocate=async()=>{
+  const c=await pool.connect();try{await c.query('begin');
+   await allocateReadyStock(c,()=>security,next.orderId,[{productId:sku[0],sourcePlanKey:sku[1],signature:sku[2],quantity:1}],'wallet:auto',{backlog:false});
+   await c.query('commit');
+  }catch(e){await c.query('rollback');throw e;}finally{c.release();}
+ };
+ await allocate();assert.equal((await deliveryRecords(pool,[next.orderId])).length,0);
+ const member={role:'seller',id:seller,version:1};
+ const review=(action,extra={},actor=member)=>manageReadyAccount(pool,security,f.catalog,'synthetic',{action,id:stockIds[1],...extra},actor);
+ const access='/api/admin/payment-ready-stock/review';
+ assert.equal(teamRule('staff','POST',access,{}).allow,true);
+ assert.equal(teamRule('seller','POST',access,{}).allow,true);
+ assert.equal(teamRule('customer','POST',access,{}).allow,false);
+ await assert.rejects(review('open',{}, {...member,id:id()}),{status:403});
+ const unassigned=await store.create({role:'owner',login:'owner'},{login:'test-unassigned',role:'seller',password:'Test-Pass-123',products:['finite']});
+ await assert.rejects(review('open',{}, {...member,id:unassigned.id}),{status:403});
+ const details=await review('open');
+ await assert.rejects(review('ready',{revision:details.revision}),{status:409});
+ await review('edit',{revision:details.revision,email:'numune@example.com',password:'Test-Pass-123'+'-2'});
+ const rotated=await review('open');
+ await review('ready',{revision:rotated.revision});
+ assert.equal((await review('ready',{revision:rotated.revision})).replayed,true);
+ await allocate();assert.equal((await deliveryRecords(pool,[next.orderId])).length,1);
+ console.log('PASS partial generic review, automatic allocation exclusion, seller authorization, password rotation and ready replay');
  console.log('PASS selected unit, active room, stock review, profit, duplicate 409, full cancellation, seller credit and idempotent repair');
 }finally{await f.close();}

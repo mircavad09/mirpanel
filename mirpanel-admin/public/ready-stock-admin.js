@@ -1,4 +1,4 @@
-import {createStockBrowser} from './ready-stock-browser.js?v=p10p11-1';
+import {createStockBrowser} from './ready-stock-browser.js?v=stockreview-1';
 import {openProblemStock} from './problem-stock-admin.js?v=p10p11-1';
 import {mountNetflixAccountRestock,attachPasswordVisibility} from './netflix-account-restock.js?v=visible-password-1';
 import {parseNetflixStockText,parseReadyAccountsText,stockCards,netflixStockSummary} from './netflix-stock-paste.js?v=room-outcome-1';
@@ -97,12 +97,17 @@ export function mountReadyStock(host,api){
  const roomStatus=roomHost.querySelector('[data-room-status]'),roomLists=roomHost.querySelector('[data-room-lists]');
  let savedAccounts=[],accountDialog;
  const accountHost=q('[data-saved-accounts]');
- const manageAccount=data=>api(endpoint,{method:'POST',body:JSON.stringify({accountManage:data})});
+ const manageAccount=(data,review=false)=>api(review?endpoint+'/review':endpoint,{method:'POST',body:JSON.stringify(review?data:{accountManage:data})});
  let roomData=[];
  let stockRows=[];
  const stockBrowser=createStockBrowser({translate:ui,onProblem:(row,button)=>openProblemStock({
   api,endpoint:endpoint+'/problem',source:{id:row.id,kind:row.kind,productId:product.value},button,productName:row.product,translate:ui
- }),search:async(productId,q)=>{
+ }),onReady:async(row,button)=>{
+  button.disabled=true;
+  try{await manageAccount({action:'ready',id:row.id,revision:row.data.revision},true);await refresh();accountStatus('Hesab satışa hazırdır.');}
+  catch(e){say(e.message||'Hesabı hazır etmək mümkün olmadı.',true);}
+  finally{button.disabled=false;}
+ },search:async(productId,q)=>{
   if(!window.MirpanelTeam)return api(endpoint+'/search',{method:'POST',body:JSON.stringify({productId,q})});
   const needle=q.toLocaleLowerCase();
   return {matches:stockRows.filter(row=>[row.email,row.room,row.orderCode].some(value=>String(value??'').toLocaleLowerCase().includes(needle)))};
@@ -140,7 +145,7 @@ export function mountReadyStock(host,api){
   stockRows=netflix?roomData.map(r=>({kind:'room',id:r.id,email:r.accountEmail||'',room:r.name,product:title,plan:r.planName||'Bütün uyğun paketlər',orderCode:r.orderCode,
    bucket:assigned(r)?'sold':r.sellable?'ready':'other',manage:!window.MirpanelTeam,data:r})):
    savedAccounts.filter(r=>r.productId===id).map(r=>({kind:'account',id:r.id,email:r.email,product:r.productName||title,plan:r.planName,orderCode:r.orderCode,
-    bucket:r.assigned||r.status==='sold'?'sold':r.reviewRequired||r.packageAvailable===false?'other':'ready',manage:!window.MirpanelTeam&&r.editable,data:r}));
+    bucket:r.assigned||r.status==='sold'?'sold':r.reviewRequired||r.packageAvailable===false?'other':'ready',manage:!!r.reviewNote||!window.MirpanelTeam&&r.editable,data:r}));
   stockBrowser.update(id,stockRows);
   renderCounts(selected().item);
  }
@@ -506,7 +511,7 @@ export function mountReadyStock(host,api){
   if(accountDialog?.open)return;
   trigger.disabled=true;
   try{
-   const current=await manageAccount({action:'open',id:row.id});
+   const current=await manageAccount({action:'open',id:row.id},!!row.reviewNote);
    if(action==='delete'){
     if(!confirm('Hesabı satışa hazır stokdan silmək istəyirsiniz? '+(row.email||'Hazır hesab')+' · '+row.planName))return;
     await manageAccount({action:'delete',id:row.id,revision:current.revision});await refresh();accountStatus('Hesab satışa hazır stokdan silindi.');return;
@@ -523,7 +528,7 @@ export function mountReadyStock(host,api){
    if(action==='edit'){
     form.elements.email.value=current.email;form.elements.password.value=current.password;form.elements.message.value=current.message;attachPasswordVisibility(form.elements.password);
     originalAccountValues={email:form.elements.email.value,password:form.elements.password.value,message:form.elements.message.value};
-    if(!row.assigned){
+    if(!row.assigned&&!row.reviewNote){
      const label=document.createElement('label'),select=document.createElement('select');label.textContent='Paket';select.name='accountPlan';select.append(new Option('Paketi seçin',''));
      for(const item of products.find(p=>p.id===row.productId)?.plans||[])select.append(new Option(item.title,String(item.index)));
      select.value=current.planIndex===null||current.planIndex===undefined?'':String(current.planIndex);
@@ -546,13 +551,13 @@ export function mountReadyStock(host,api){
    form.onsubmit=async e=>{
     e.preventDefault();update();if(save.disabled)return;saving=true;close.disabled=true;update();status.textContent='Saxlanılır…';
     const values=action==='edit'?{email:form.elements.email.value,password:form.elements.password.value,message:form.elements.message.value}:{userId:user.id,paidUntil:form.elements.date.value,planSignature:row.planSignature};
-    if(action==='edit'&&form.elements.accountPlan?.value){
+    if(action==='edit'&&!row.reviewNote&&form.elements.accountPlan?.value){
      const index=Number(form.elements.accountPlan.value),item=products.find(p=>p.id===row.productId)?.plans.find(p=>p.index===index);
      if(index!==current.planIndex&&item){values.index=index;values.planSignature=item.signature;}
     }
     const scopeOnly=action==='edit'&&values.index!==undefined&&['email','password','message'].every(key=>values[key]===originalAccountValues[key]);
     const command=scopeOnly?{action:'relink',id:row.id,revision:current.revision,index:values.index,planSignature:values.planSignature,fromSignature:row.planSignature}:{action:action==='edit'?'edit':'bind',id:row.id,revision:current.revision,...values};
-    try{await manageAccount(command);dialog.close();await refresh();accountStatus(action==='edit'?'Hesab yeniləndi.':'Hesab müştəriyə bağlandı. Əlavə balans tutulmadı.');}
+    try{await manageAccount(command,!!row.reviewNote);dialog.close();await refresh();accountStatus(action==='edit'?'Hesab yeniləndi.':'Hesab müştəriyə bağlandı. Əlavə balans tutulmadı.');}
     catch(error){status.textContent=error.message||'Saxlanılmadı.';}finally{saving=false;close.disabled=false;update();}
    };
    update();dialog.showModal();
@@ -560,9 +565,9 @@ export function mountReadyStock(host,api){
  }
  function renderSavedAccount(row){
     const card=document.createElement('article'),details=document.createElement('div'),name=document.createElement('strong'),planName=document.createElement('p'),actions=document.createElement('div');card.className='readySavedAccount';details.className='readySavedDetails';name.textContent=row.email||'Hazır mesajla saxlanmış hesab';planName.textContent=(row.productName||products.find(p=>p.id===row.productId)?.title||'Məhsul adı tapılmadı')+' · '+(row.planName||'Paket adı tapılmadı');actions.className='readySavedActions';details.append(name,planName);card.append(details);
-    if(row.reviewRequired){const warning=document.createElement('p');warning.className='warningBox';warning.textContent='Ləğv edilmiş sifarişin hesabı — yoxlama tələb olunur. Avtomatik satışa qaytarılmayıb.';details.append(warning);}
+    if(row.reviewRequired){const warning=document.createElement('p');warning.className='warningBox';warning.textContent=row.reviewNote||'Ləğv edilmiş sifarişin hesabı — yoxlama tələb olunur. Avtomatik satışa qaytarılmayıb.';details.append(warning);}
     if(row.customer){const customer=document.createElement('p');customer.textContent=row.customer.name+(row.customer.id?' · #'+row.customer.id:'')+(row.customer.assignedAt?' · Bağlanma / təhvil: '+roomTime.format(new Date(row.customer.assignedAt)):'')+(row.paidUntil?' · Ödənilib: '+row.paidUntil:'');details.append(customer);}
-    for(const [action,label,cls] of [['edit',row.assigned?'Məlumatları düzəlt':'Redaktə et','readyAccountEdit'],['delete','Sil','readyAccountDelete'],['bind','Müştəriyə bağla','readyAccountBind']]){const b=document.createElement('button');b.type='button';b.className='btn '+cls;b.textContent=label;b.disabled=!row.editable||row.assigned&&action!=='edit';b.title=b.disabled?'Təhvil və sifariş tarixçəsi qorunur':'';b.onclick=()=>void (row.assigned&&action==='edit'?assignedAction(row,'account','save',b):accountAction(row,action,b));actions.append(b);}
+    for(const [action,label,cls] of [['edit',row.assigned?'Məlumatları düzəlt':'Redaktə et','readyAccountEdit'],['delete','Sil','readyAccountDelete'],['bind','Müştəriyə bağla','readyAccountBind']]){if(row.reviewNote&&action!=='edit')continue;const b=document.createElement('button');b.type='button';b.className='btn '+cls;b.textContent=label;b.disabled=!row.editable||row.assigned&&action!=='edit';b.title=b.disabled?'Təhvil və sifariş tarixçəsi qorunur':'';b.onclick=()=>void (row.assigned&&action==='edit'?assignedAction(row,'account','save',b):accountAction(row,action,b));actions.append(b);}
     if(row.assigned){const b=document.createElement('button');b.type='button';b.className='btn';b.textContent='Otağı / hesabı dəyiş';b.onclick=()=>void assignedAction(row,'account','swap',b);actions.append(b);}
     card.append(actions);return card;
  }

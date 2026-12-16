@@ -63,7 +63,7 @@ async function reverseSellerDebits(c,order,selected,bindings,operation){
  }
 }
 
-async function releaseCancelledStock(c,records,removed,bindings){
+async function releaseCancelledStock(c,records,removed,bindings,orderCode){
  const cancelled=new Map();
  for(const unit of removed)if(unit.deliveryId)cancelled.set(unit.deliveryId,(cancelled.get(unit.deliveryId)||0)+1);
  const deliveryIds=records.filter(r=>cancelled.get(r.id)===r.quantity).map(r=>r.id);
@@ -78,7 +78,8 @@ async function releaseCancelledStock(c,records,removed,bindings){
    where delivery_id=any($1::uuid[])`,[deliveryIds]);
  }
  if(bindings.stock.some(r=>deliveryIds.includes(r.delivery_id)))await c.query(
-  'update mirpanel_community.ready_stock_units set delivery_id=null where delivery_id=any($1::uuid[])',[deliveryIds]);
+  `update mirpanel_community.ready_stock_units set delivery_id=null,review_reason=$2,review_original_cipher=message_cipher
+   where delivery_id=any($1::uuid[])`,[deliveryIds,'Satışdan çıxarılıb: №'+orderCode+' qismən ləğv, şifrəni dəyişib yenidən hazır edin']);
 }
 
 export async function refundCompletedOrder(pool,actor,id,input=null){
@@ -167,7 +168,7 @@ export async function refundCompletedOrder(pool,actor,id,input=null){
   await c.query('insert into mirpanel_community.community_refunds(order_id,cents) values($1,$2) on conflict(order_id) do update set cents=excluded.cents',[id,previousWallet+refundCents]);
   await c.query("update public.payment_orders set fulfillment_cancellation=$2,status=case when $3 then 'cancelled' else status end,updated_at=clock_timestamp() where id=$1",[id,cancellation,full]);
   if(!full||old)await reverseSellerDebits(c,o,chosenUnits,bindings,key);
-  if(!full||old)await releaseCancelledStock(c,records,[...previousUnits,...chosenUnits],bindings);
+  if(!full||old)await releaseCancelledStock(c,records,[...previousUnits,...chosenUnits],bindings,o.order_code);
   else if(bindings.rooms.some(r=>r.availability!==null))await c.query("update mirpanel_community.netflix_room_units set availability='review' where delivery_id in(select id from mirpanel_community.customer_order_deliveries where order_id=$1)",[id]);
   await c.query("insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('admin',$1,'order.completed_refunded','order',$2,$3)",[actor,id,{...event,destination:'mirpanel_wallet',bankRefund:false}]);
   await c.query("insert into mirpanel_community.customer_order_mail(event_key,order_id) values($1,$2) on conflict do nothing",['cancellation:'+id+':'+previewToken,id]);

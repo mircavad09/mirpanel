@@ -3,19 +3,24 @@ import fs from 'node:fs/promises';
 import {signature} from '../employee-security.mjs';
 import {planKey} from '../payment-profit.mjs';
 import {bakuDate,safeCalendarDate} from '../payment-order-lifecycle.mjs';
+import {ensureSchema} from './schema-setup.mjs';
 import {readProductMessages} from './ready-stock-product-messages.mjs';
 const T='mirpanel_community.ready_stock_management',U='mirpanel_community.ready_stock_units';
 const fail=(status,message)=>Object.assign(Error(message),{status});
 const uuid=v=>typeof v==='string'&&/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(v);
 export async function managementInstalled(db){return !!(await db.query('select to_regclass($1) present',[T])).rows[0].present;}
 export async function ensureReadyStockManagement(pool){
- if(await managementInstalled(pool)&&(await pool.query("select to_regclass('mirpanel_community.ready_stock_account_revisions') present")).rows[0].present)return;
  if(!(await pool.query('select to_regclass($1) present',[U])).rows[0].present)return;
- await pool.query(await fs.readFile(new URL('./ready-stock-management.sql',import.meta.url),'utf8'));
+ if(!await managementInstalled(pool)||!(await pool.query("select to_regclass('mirpanel_community.ready_stock_account_revisions') present")).rows[0].present)
+  await pool.query(await fs.readFile(new URL('./ready-stock-management.sql',import.meta.url),'utf8'));
+ await ensureSchema(pool,'ready-stock-review-v1',`alter table ${U} add column if not exists review_reason text,
+  add column if not exists review_original_cipher text;`);
 }
 export async function freeManagementClause(db,alias='u',installed){
- return (installed??await managementInstalled(db))?` and not exists(select 1 from ${T} m where m.unit_id=${alias}.id and (m.deleted_at is not null or m.assignment_id is not null))`:'';
+ const review=freeStockReviewClause(alias);
+ return (installed??await managementInstalled(db))?review+` and not exists(select 1 from ${T} m where m.unit_id=${alias}.id and (m.deleted_at is not null or m.assignment_id is not null))`:review;
 }
+export const freeStockReviewClause=alias=>` and (to_jsonb(${alias})->>'review_reason') is null`;
 function decode(security,row){
  const data=JSON.parse(security.decryptSecret(row.message_cipher));
  if(data.id!==row.id||JSON.stringify(data.scope)!==JSON.stringify([row.product_id,row.plan_key,row.plan_signature]))throw Error('READY_STOCK_REFERENCE_MISMATCH');
@@ -61,24 +66,42 @@ export async function readyAccountList(db,security,catalog,{productIds=null}={})
   return {id:row.id,productId:row.product_id,planKey:row.plan_key,planSignature:row.plan_signature,...readyAccountPackage(catalog,row),
    createdAt:row.created_at??null,orderCode:row.order_code||null,email:data.account?.email||'',structured:!!data.account,status:sold?'sold':'ready',revision:row.revision||0,
    customer:sold?{name:row.customer_name||'Müştəri',id:row.member_number,assignedAt:row.linked_at}:null,
-   paidUntil:row.paid_until,editable:true,assigned:sold,reviewRequired:row.review_required===true,packageAvailable:!!(p&&match)};
+   paidUntil:row.paid_until,editable:true,assigned:sold,reviewRequired:!!row.review_reason||row.review_required===true,reviewNote:row.review_reason||null,packageAvailable:!!(p&&match)};
  });
 }
-export async function manageReadyAccount(pool,security,catalog,actor,input){
+async function reviewAccess(c,actor,product){
+ if(actor?.role==='owner')return;
+ if(!['staff','seller'].includes(actor?.role)||!uuid(actor.id))throw fail(403,'Bu əməliyyata icazəniz yoxdur.');
+ const {rows:[member]}=await c.query('select role,blocked,session_version from mirpanel_community.team_accounts where id=$1 for share',[actor.id]);
+ if(!member||member.role!==actor.role||member.blocked||member.session_version!==actor.version)throw fail(403,'Bu əməliyyata icazəniz yoxdur.');
+ if(actor.role==='seller'&&!(await c.query('select 1 from mirpanel_community.team_product_access where account_id=$1 and product_id=$2 for share',[actor.id,product])).rowCount)
+  throw fail(403,'Bu məhsula icazəniz yoxdur.');
+}
+export async function manageReadyAccount(pool,security,catalog,actor,input,reviewActor=null){
  await ensureReadyStockManagement(pool);
  if(!await managementInstalled(pool))throw fail(503,'Hazır hesab idarəetməsi üçün baza yeniləməsi lazımdır.');
  const {action,id}=input||{};
+ if((reviewActor&&!['open','edit','ready'].includes(action))||(!reviewActor&&action==='ready'))throw fail(403,'Bu əməliyyata icazəniz yoxdur.');
  if(action==='search'){
   const q=String(input.q??'').trim().slice(0,160);if(!q)return {users:[]};
   const pattern='%'+q.replace(/[\\%_]/g,'\\$&')+'%';
   return {users:(await pool.query(`select u.id,u.name,u.email,n.member_number as "memberNumber" from mirpanel_community."user" u join mirpanel_community.community_member_numbers n on n.user_id=u.id where u.name ilike $1 or u.email ilike $1 or n.member_number::text=$2 order by u.name,u.id limit 20`,[pattern,q.replace(/^#/,'')])).rows};
  }
- if(!uuid(id)||!['open','edit','relink','delete','bind'].includes(action))throw fail(400,'Hesab əməliyyatı düzgün deyil.');
+ if(!uuid(id)||!['open','edit','relink','delete','bind','ready'].includes(action))throw fail(400,'Hesab əməliyyatı düzgün deyil.');
  const c=await pool.connect();
  try{
   await c.query('begin');await c.query('select pg_advisory_xact_lock(714025001)');
   const row=(await c.query(`select u.*,m.revision,m.deleted_at,m.assignment_id,m.user_id,m.paid_until::text,m.message_cipher assigned_cipher from ${U} u left join ${T} m on m.unit_id=u.id where u.id=$1 for update of u`,[id])).rows[0];
   if(!row)throw fail(404,'Hesab tapılmadı.');
+  if(reviewActor){
+   await reviewAccess(c,reviewActor,row.product_id);
+   if(!row.review_reason){
+    if(action==='ready'){await c.query('commit');return {saved:true,replayed:true};}
+    throw fail(403,'Bu hesab stok yoxlamasında deyil.');
+   }
+   if(row.delivery_id||row.assignment_id||row.deleted_at||input.index!==undefined)throw fail(409,'Hesabın stok vəziyyəti dəyişib.');
+  }
+  if(row.review_reason&&(action==='bind'||action==='relink'||input.index!==undefined))throw fail(409,'Əvvəl hesabı yoxlayıb hazır edin.');
   if(row.deleted_at){if(action==='delete'){await c.query('commit');return {deleted:true,replayed:true};}throw fail(409,'Hesab artıq silinib.');}
   if(action==='bind'&&row.assignment_id){
    if(row.user_id===input.userId&&row.paid_until===input.paidUntil){await c.query('commit');return {assigned:true,replayed:true};}
@@ -86,7 +109,7 @@ export async function manageReadyAccount(pool,security,catalog,actor,input){
   }
   const sold=!!(row.delivery_id||row.assignment_id);
   if(sold&&!['open','edit'].includes(action))throw fail(409,'Təhvil verilmiş hesab silinə və yenidən bağlana bilməz. Sifariş tarixçəsi qorunur.');
-  const data=decode(security,row),{p,match}=planMatch(catalog,row),reserved=!sold&&await held(c,row);
+  const data=decode(security,row),{p,match}=planMatch(catalog,row),reserved=!sold&&!row.review_reason&&await held(c,row);
   const delivery=row.delivery_id?(await c.query('select id,order_id,line_index,message_cipher from mirpanel_community.customer_order_deliveries where id=$1 for update',[row.delivery_id])).rows[0]:null;
   const existingCipher=delivery?.message_cipher||row.assigned_cipher;
   const delivered=existingCipher?JSON.parse(security.decryptSecret(existingCipher)):null;
@@ -111,6 +134,14 @@ export async function manageReadyAccount(pool,security,catalog,actor,input){
    await c.query('insert into mirpanel_community.ready_stock_plans(product_id,plan_key,plan_signature) values($1,$2,$3) on conflict do nothing',relinkScope);
    const cipher=security.encryptSecret(JSON.stringify({...data,scope:relinkScope}));
    await c.query(`update ${U} set message_cipher=$2,plan_key=$3,plan_signature=$4 where id=$1`,[id,cipher,relinkScope[1],relinkScope[2]]);
+   await c.query(`update ${T} set revision=revision+1 where unit_id=$1`,[id]);
+  }
+  if(action==='ready'){
+   const original=decode(security,{...row,message_cipher:row.review_original_cipher});
+   if(!data.account?.email||!data.account?.password||data.account.password===original.account?.password||(!original.account&&String(original.message||'').includes(data.account.password))||
+    (original.account?.password&&String(data.message||'').includes(original.account.password)))throw fail(409,'Əvvəl hesabın şifrəsini dəyişin.');
+   if(!p||!match)throw fail(409,'Hesabın paketi kataloqla uyğun deyil.');
+   await c.query(`update ${U} set review_reason=null,review_original_cipher=null where id=$1`,[id]);
    await c.query(`update ${T} set revision=revision+1 where unit_id=$1`,[id]);
   }
   if(action==='delete')await c.query(`update ${T} set deleted_at=clock_timestamp(),revision=revision+1 where unit_id=$1`,[id]);

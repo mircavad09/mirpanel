@@ -73,13 +73,13 @@ export async function readyStockView(pool,catalog,inventory,security){
   await c.query('commit');return result;
  }catch(e){await c.query('rollback');throw e;}finally{c.release();}
 }
-export async function saveReadyStock(pool,security,secret,catalog,actor,input){
+export async function saveReadyStock(pool,security,secret,catalog,actor,input,reviewActor=null){
  if(input?.netflixRegistry)return netflixRegistry(pool,security,secret,actor,input.netflixRegistry);
  if(input?.netflixSheetImport)return netflixSheetImport(pool,security,secret,typeof catalog==='function'?await catalog():catalog,actor,input.netflixSheetImport);
  if(input?.netflixAccountRestock)return netflixAccountRestock(pool,security,secret,actor,input.netflixAccountRestock);
  if(input?.assignedStock)return assignedStock(pool,security,catalog,actor,input.assignedStock);
  if(input?.readyDeliverySettings)return saveReadyDeliverySettings(pool,catalog,actor,input.readyDeliverySettings);
- if(input?.accountManage)return manageReadyAccount(pool,security,catalog,actor,input.accountManage);
+ if(input?.accountManage)return manageReadyAccount(pool,security,catalog,actor,input.accountManage,reviewActor);
  if(input?.netflixRoomCards)return saveNetflixRoomCards(pool,security,secret,actor,input.netflixRoomCards);
  if(input?.netflixRoomDelete)return deleteNetflixRoom(pool,actor,input.netflixRoomDelete.id);
  if(input?.netflixSheetIdRetry){
