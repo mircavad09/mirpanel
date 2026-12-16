@@ -9,6 +9,7 @@ import {subscribeSellerStock} from '../community/seller-stock-events.mjs';
 import {readyDeliverySnapshot} from '../community/ready-stock-availability.mjs';
 import {customerStatus,deliveryLines,deliveryRecords} from '../community/order-delivery.mjs';
 import {cleanSellerLabel,sellerEmailPattern,sellerImage,sellerNoticeMail} from './seller-notice-email.mjs';
+import {disabledNotice,notificationFlags,OWNER_NOTIFY_ID} from './team-settings.mjs';
 
 const S='mirpanel_community.', table=S+'seller_notifications';
 const schema=`create table if not exists ${table}(
@@ -140,23 +141,29 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
     join ${S}team_product_access p on p.account_id=a.id where a.role='seller' and p.product_id=$1`,[productId])).rows;
  }
  async function alertRecipient(db,seller,kind){
-  if(!seller||seller.blocked||seller.role!=='seller'&&(kind!=='test'||seller.role!=='staff'))return {reason:'ACCOUNT_INELIGIBLE'};
+  if(!seller||seller.blocked||!['seller','staff','owner'].includes(seller.role))return {reason:'ACCOUNT_INELIGIBLE'};
   if(!(await db.query("select to_regclass('mirpanel_community.team_notify_settings') as name")).rows[0].name)return {reason:'EMAIL_NOT_VERIFIED'};
-  const alert=(await db.query(`select s.email as gmail,s.email_verified_at,s.notify_order,
+  const alert=(await db.query(`select coalesce(case when s.account_id=$2 then
+    (select verified_email from ${S}owner_identity where id=true) end,s.email) as gmail,
+    s.email_verified_at,s.notify_order,s.notify_stock,s.notify_expiry,s.stock_threshold,
    exists(select 1 from ${S}owner_identity o where lower(trim(o.verified_email))=lower(trim(s.email))) owner_address,
    (exists(select 1 from ${S}team_notify_settings n where n.account_id<>s.account_id and n.email_verified_at is not null and lower(trim(n.email))=lower(trim(s.email))) or
     exists(select 1 from ${S}team_accounts a where a.id<>s.account_id and lower(trim(a.gmail))=lower(trim(s.email)))) shared_address
-   from ${S}team_notify_settings s where s.account_id=$1`,[seller.id])).rows[0];
-  if(!alert?.email_verified_at||!sellerEmailPattern.test(alert.gmail||''))return {reason:'EMAIL_NOT_VERIFIED'};
-  if(alert.owner_address||seller.owner_address)return {reason:'OWNER_ADDRESS'};
+   from ${S}team_notify_settings s where s.account_id=$1`,[seller.id,OWNER_NOTIFY_ID])).rows[0];
+  if(notificationFlags[kind]&&!alert?.[notificationFlags[kind]]){
+   log(disabledNotice(kind));return {reason:kind==='order'?'ORDER_ALERT_DISABLED':'NOTIFY_DISABLED'};
+  }
+  if((seller.role!=='owner'&&!alert?.email_verified_at)||!sellerEmailPattern.test(alert?.gmail||''))return {reason:'EMAIL_NOT_VERIFIED'};
+  if(seller.role!=='owner'&&(alert.owner_address||seller.owner_address))return {reason:'OWNER_ADDRESS'};
   if(alert.shared_address)return {reason:'EMAIL_NOT_UNIQUE'};
-  if(kind==='order'&&!alert.notify_order)return {reason:'ORDER_ALERT_DISABLED'};
-  return {seller:{...seller,gmail:alert.gmail}};
+  return {seller:{...seller,gmail:alert.gmail},threshold:alert.stock_threshold};
  }
  async function enqueueNewOrder({orderId,epointId}){
   await initialize();
-  if(!hasSellers)return;
   await withClient(async db=>{
+   if(!metadata.accounts)return;
+   const team=(await db.query(`select ${sellerFields} from ${S}team_accounts a where a.role='staff' and not a.blocked`)).rows;
+   team.push({id:OWNER_NOTIFY_ID,role:'owner',login:'Admin'});
    const order=(await db.query(`select o.id,o.order_code,o.created_at,o.status,o.payment_confirmed,o.product_id,
     o.product_title,o.plan_name,o.quantity,o.amount,o.checkout_snapshot,
     to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation
@@ -172,9 +179,10 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
     if(!line.productId||delivered>=line.quantity)continue;
     const payload={productId:line.productId,product:cleanSellerLabel(line.title),plan:cleanSellerLabel(line.planName),
      quantity:line.quantity,orderNo:order.order_code,createdAt:order.created_at};
-    for(const seller of await recipients(db,line.productId)){
+    for(const seller of [...await recipients(db,line.productId),...team]){
      const key='order:'+seller.id+':'+order.id+(lines.length>1?':'+index:'');
      const {reason}=await alertRecipient(db,seller,'order');
+     if(reason&&seller.role!=='seller')continue;
      if(await enqueue(db,seller,'order',key,payload,reason??null))requestDispatch();
     }
    }
@@ -209,10 +217,12 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
     const prior=previous.get(key);
     if(prior?.sampledAt>=sampledAt||prior?.count===item.count)continue;
     changes.push({key,count:item.count,sampledAt});
-    if(!(prior?.count>0&&item.count===0))continue;
-    const event={productId:item.productId,product:item.product,plan:item.plan};
+    if(prior&&prior.count<=item.count)continue;
+    const event={productId:item.productId,product:item.product,plan:item.plan,count:item.count};
     for(const seller of await recipients(db,item.productId)){
-     queued=await enqueue(db,seller,'stock','stock:'+hash([seller.id,item.stockKey,sampledAt]),event)||queued;
+     const permission=await alertRecipient(db,seller,'stock');
+     if(permission.reason||item.count>permission.threshold||prior&&prior.count<=permission.threshold)continue;
+     queued=await enqueue(db,seller,'stock','stock:'+hash([seller.id,item.stockKey,sampledAt]),event,null)||queued;
     }
    }
    if(changes.length)await db.query(`insert into ${table}(kind,key,status,payload)
@@ -236,7 +246,10 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
   if(sellers.every(s=>existing.has(s.id)))return;
   const {accounts}=await readRegistry(day,db);
   if(!accounts.some(a=>a.endsOn===day&&sellerEmailPattern.test(a.email||'')))return;
-  for(const seller of sellers)if(!existing.has(seller.id))queued=await enqueue(db,seller,'expiry','expiry:'+seller.id+':'+day,{productId:'netflix',day})||queued;
+  for(const seller of sellers)if(!existing.has(seller.id)){
+   const permission=await alertRecipient(db,seller,'expiry');
+   if(!permission.reason)queued=await enqueue(db,seller,'expiry','expiry:'+seller.id+':'+day,{productId:'netflix',day},null)||queued;
+  }
   });
   expiryDay=day;
   if(queued)requestDispatch();
@@ -282,9 +295,11 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
       ($2::text is null or exists(select 1 from ${S}team_product_access access where access.account_id=a.id and access.product_id=$2)) allowed
       from ${S}team_accounts a ${profiles?`left join ${S}team_profiles p on p.account_id=a.id`:''} where a.id=$1`,
      [job.seller_id,event.productId||null])).rows[0];
-    let reason=!seller?.allowed?'PRODUCT_ACCESS_REVOKED':null;
-    if(job.kind==='order'||job.kind==='test'){
+    if(job.kind==='order'&&job.seller_id===OWNER_NOTIFY_ID)seller={id:OWNER_NOTIFY_ID,role:'owner',login:'Admin',allowed:true};
+    let reason=!seller?.allowed&&!(job.kind==='order'&&seller?.role==='staff')?'PRODUCT_ACCESS_REVOKED':null;
+    if(notificationFlags[job.kind]||job.kind==='test'){
      const account=await alertRecipient(db,seller,job.kind);reason??=account.reason;seller=account.seller;
+     if(!reason&&job.kind==='stock'&&(event.count??0)>account.threshold)reason='STOCK_ABOVE_THRESHOLD';
     }else reason=sellerSkip(seller)||reason;
     if(reason){await close(db,job.key,'skipped',reason);log('SELLER_NOTIFICATION_FAILED kind='+job.kind+' code='+reason);if(!next)return;continue;}
     if(job.kind==='expiry'){
@@ -293,6 +308,9 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
      const {accounts}=registry;
      event.accounts=accounts.filter(a=>a.endsOn===event.day&&sellerEmailPattern.test(a.email||'')).map(a=>({account:a.email,rooms:Number(a.rooms)||0}));
      if(!event.accounts.length){await close(db,job.key,'skipped','NO_EXPIRING_ACCOUNTS');if(!next)return;continue;}
+     const fresh=await alertRecipient(db,seller,job.kind);
+     if(fresh.reason){await close(db,job.key,'skipped',fresh.reason);if(!next)return;continue;}
+     seller=fresh.seller;
     }
     const message=sellerNoticeMail(job.kind,event,seller);
     const result=await send('order',{...message,idempotencyKey:'seller-notification:'+job.key},{client:db});

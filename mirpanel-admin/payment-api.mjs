@@ -1057,7 +1057,9 @@ export function createPaymentSystem(options) {
         const input=request.method==='POST'?await readBody(request,50_000):null;
         const started=performance.now();
         let stages={};
-        const result=await options.customerDelivery(security,actorName,id,input,{onTiming:value=>{stages=value;}});
+        const member=options.readyStockTeam?.(request);
+        const deliveryActor=member?.role==='staff'?'team-staff:'+member.id:actorName;
+        const result=await options.customerDelivery(security,deliveryActor,id,input,{onTiming:value=>{stages=value;}});
         const metrics=Object.entries(stages).filter(([key,value])=>key!=='queries'&&Number.isFinite(value)).map(([key,value])=>'delivery_'+key+';dur='+value.toFixed(1));
         metrics.push(`delivery;dur=${(performance.now()-started).toFixed(1)}`);
         json(response,200,result,{"Server-Timing":metrics.join(', ')});return true;

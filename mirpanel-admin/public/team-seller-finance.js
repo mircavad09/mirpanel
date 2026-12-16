@@ -293,6 +293,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
   const customer=completedToday?o.customer?.name:who;
   if(customer)meta.append(data(el('span',customer)));
   meta.append(el('time',completedToday?(english()?'completed ':'tamamlandı ')+completionTime.format(new Date(o.completedAt)):cardDate(o.createdAt)));
+  if(o.state==='completed'&&o.completedBy)meta.append(data(el('span','Completed by: '+o.completedBy)));
   const qty=line=>cardText('qty','Say {n}').replace('{n}',line.quantity);
   if(o.lines.length===1)meta.append(el('span',qty(first)));
   header.append(meta);

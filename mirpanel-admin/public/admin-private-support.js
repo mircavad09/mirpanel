@@ -1,5 +1,5 @@
 import '/team-i18n.js?v=message-actions-1';
-import {mountSupportDesk,supportSummaryPolling} from '/community-assets/private-support-staff.js?v=safe-links-1';
+import {mountSupportDesk,supportSummaryPolling} from '/community-assets/private-support-staff.js?v=p9-merge-1';
 if(!window.mirpanelPrivateSupportAdmin){window.mirpanelPrivateSupportAdmin=true;
  const api=async(action,body,query='')=>{const c=new AbortController(),timer=setTimeout(()=>c.abort(),action==='assist'?75000:12000);try{
   const options={credentials:'same-origin',cache:'no-store',signal:c.signal};if(body){const r=await fetch('/api/session',options);if(!r.ok)throw Object.assign(Error('Admin sessiyası bitib.'),{status:r.status});Object.assign(options,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':(await r.json()).csrfToken},body:JSON.stringify(body)});}

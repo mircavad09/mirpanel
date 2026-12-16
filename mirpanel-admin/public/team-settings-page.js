@@ -51,15 +51,19 @@ export function openTeamSettings({api,profile,tab,toast,token,onClose}){
  tab=token||tab==='email'?'alerts':tab??savedTab();
  if(!tabs.some(([k])=>k===tab))tab='profile';
  dispose?.();
- if(!document.getElementById('team-settings-page-style'))document.head.append(node('link',null,{id:'team-settings-page-style',rel:'stylesheet',href:'/team-settings-page.css?v=compact-settings-1'}));
- const shell=document.querySelector('.main')??document.querySelector('main')??document.body;
+ let stylesheet=document.getElementById('team-settings-page-style');
+ if(!stylesheet){stylesheet=node('link',null,{id:'team-settings-page-style',rel:'stylesheet',href:'/team-settings-page.css?v=faq-1'});document.head.append(stylesheet);}
+ const modal=node('dialog',null,{class:'teamSettingsModal','aria-label':t('title')});
  page=node('section',null,{class:'teamSettingsPage','data-team-no-translate':''});
  const activePage=page;
  const nav=node('nav',null,{'aria-label':t('title')}),header=node('header',null,{class:'teamSettingsHeader'}),
   heading=node('h2','⚙ '+t('title')),content=node('div',null,{class:'teamSettingsContent'}),status=node('p',null,{role:'status'});
  const close=button('✕',()=>onClose?onClose():dispose?.());
  header.append(heading,close);page.append(header,nav,content,status);
- shell.append(page);document.documentElement.classList.add('teamSettingsOpen');
+ modal.append(page);document.body.append(modal);
+ const reveal=()=>{if(modal.isConnected&&!modal.open)modal.showModal();};
+ if(stylesheet.sheet)reveal();else{stylesheet.addEventListener('load',reveal,{once:true});stylesheet.addEventListener('error',reveal,{once:true});}
+ modal.addEventListener('cancel',e=>{e.preventDefault();close.click();});
  let current=tab,local=null;
  const codeText=e=>t(e.code||'TEAM_SETTINGS_UNAVAILABLE');
  const send=(path,data)=>api('/api/team/settings'+path,{method:'POST',body:data});
@@ -72,7 +76,7 @@ export function openTeamSettings({api,profile,tab,toast,token,onClose}){
   try{await run();status.textContent=t(success);}
   catch(e){status.textContent=codeText(e);}
  }
- const patch=async(data)=>{const result=await send('',data);local={...local,...result};window.MirpanelTeamPreferences?.apply(result);};
+ const patch=async(data)=>{const result=await send('',data);const applied=Object.fromEntries(Object.keys(data).map(key=>[key,result[key]]));local={...local,...applied};window.MirpanelTeamPreferences?.apply(applied);};
  function toggle(key,label,control){
   const box=input('checkbox',{role:'switch','aria-label':label});box.checked=!!local[key];
   box.onchange=()=>void perform(async()=>{box.disabled=true;try{await patch({[key]:box.checked});}catch(e){box.checked=!!local[key];throw e;}finally{box.disabled=false;}});
@@ -140,11 +144,10 @@ export function openTeamSettings({api,profile,tab,toast,token,onClose}){
    test.disabled=!local.email_verified_at;
    const actions=node('div',null,{class:'teamSettingsSplit'});actions.append(save,test);form.append(gmail,actions);
    const threshold=input('number',{min:1,max:100,'aria-label':t('threshold'),title:t('threshold'),class:'teamSettingsThreshold'});threshold.value=local.stock_threshold;
-   threshold.onchange=()=>void perform(()=>patch({stock_threshold:Number(threshold.value)}));
+   threshold.onchange=()=>void perform(async()=>{threshold.disabled=true;try{await patch({stock_threshold:Number(threshold.value)});}catch(e){threshold.value=local.stock_threshold;throw e;}finally{threshold.disabled=false;}});
    const rows=[['notify_order',t('newOrder')],['notify_stock',title('stockAlert'),Object.hasOwn(local,'stock_threshold')?threshold:null],
     ['notify_expiry',t('expiry')],['notify_daily',t('daily')]];
-   const sounds=[['sound_order',t('orderSound')]];
-   if(team().role==='staff')sounds.push(['sound_chat',title('chatAlert')]);
+   const sounds=[['sound_order',t('orderSound')],['sound_chat',title('chatAlert')]];
    const allowed=entries=>entries.filter(([key])=>Object.hasOwn(local,key)).map(args=>toggle(...args));
    content.append(section(title('emailCard'),form,...allowed(rows)));
    const soundRows=allowed(sounds);if(soundRows.length)content.append(section(t('sounds'),...soundRows));
@@ -160,7 +163,7 @@ export function openTeamSettings({api,profile,tab,toast,token,onClose}){
  }
  const change=()=>void draw();
  const leave=e=>{if(e.target.closest('.navBtn:not(.teamSettingsNav)'))dispose?.();};
- dispose=()=>{document.removeEventListener('click',leave,true);document.removeEventListener('mirpanel:team-language',change);page?.remove();page=null;document.documentElement.classList.remove('teamSettingsOpen');dispose=null;};
+ dispose=()=>{document.removeEventListener('click',leave,true);document.removeEventListener('mirpanel:team-language',change);modal.remove();page=null;dispose=null;};
  document.addEventListener('click',leave,true);document.addEventListener('mirpanel:team-language',change);
  void draw();
  void (async()=>{
