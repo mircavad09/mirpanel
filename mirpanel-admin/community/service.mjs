@@ -125,7 +125,10 @@ return {async prepare(){if(enabled){const r=await init();await r.sellerNotificat
    if(part==='/mail-monitor'){res.setHeader('Cache-Control','private, no-store');return json(res,200,{...await mailMonitor(r.pool,Object.fromEntries(u.searchParams)),worker:r.orderMailer.status()});}
    if(part==='/sellers')return json(res,200,await r.sellers.admin(null,owner.id));
    if(part==='/renewals/recovery'){res.setHeader('Cache-Control','private, no-store');return json(res,200,publicRecoveryReport(await renewalRecoveryReport(r.pool,await options.loadCatalog())));}
-   if(part==='/renewals')return json(res,200,await adminScheduledRenewals(r.pool,await options.loadCatalog(),Object.fromEntries(u.searchParams),owner.id));
+   if(part==='/renewals'){
+    const {filter,page,range}=Object.fromEntries(u.searchParams);
+    return json(res,200,await adminScheduledRenewals(r.pool,await options.loadCatalog(),{filter,page,range},owner.id));
+   }
    if(part==='/tokens')return json(res,200,await tokenAdmin(r.pool,owner,Object.fromEntries(u.searchParams)));
    if(part==='/influencer-gifts')return json(res,200,await giftAdmin(r.repo,owner,Object.fromEntries(u.searchParams)));
    if(part==='/influencer-view'){const recipient=await influencerRecipient(r.pool,u.searchParams.get('userId'));return json(res,200,{recipient,...await r.repo.messages(Object.fromEntries(u.searchParams))});}
@@ -155,7 +158,12 @@ return {async prepare(){if(enabled){const r=await init();await r.sellerNotificat
    if(part==='/mail-monitor/retry'){const result=await retryMail(r.pool,owner.id,b);void r.orderMailer.wake();return json(res,200,result);}
    if(part==='/sellers'){const result=await r.sellers.admin(b,owner.id);void r.sellers.wake();return json(res,200,result);}
    if(part==='/public-group')return json(res,200,await setPublicGroup(r.repo,owner,b));
-   if(part==='/renewals')return json(res,200,await adminScheduledRenewals(r.pool,await options.loadCatalog(),b,owner.id));
+   if(part==='/renewals'){
+    if(req.adminSession?.team&&req.adminSession.team.role!=='owner')return json(res,403,{error:'Yalnız sahib üçün.'});
+    const result=await adminScheduledRenewals(r.pool,await (options.loadCheckoutCatalog||options.loadCatalog)(),b,owner.id);
+    if(result.moved)void r.orderMailer?.wake();
+    return json(res,200,result);
+   }
    if(part==='/support-invite')return json(res,200,await inviteSupport(r.pool,owner.id,b));
    if(part==='/staff-role')return json(res,200,await setStaffRole(r.pool,owner.id,b));
    if(part==='/staff-policy'){await ensureStaffReaders(r.pool);return json(res,200,await replacementPolicies(r.pool,await options.loadCatalog(),owner.id,b));}
