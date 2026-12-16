@@ -1,4 +1,4 @@
-import {orderBadgeIcon} from '/order-card-presentation.mjs?v=1';
+import {orderBadgeIcon} from '/order-card-presentation.mjs?v=partialview-1';
 import {renderOrderDetail} from '/community-assets/order-detail-view.js?v=netflix-manual-history-1';
 const node=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
 const missing='Məlumat saxlanmayıb';

@@ -1,3 +1,3 @@
 // Dedicated explicit entry; never switches a preview into a real session.
 if(document.querySelector('meta[name="customer-view-mode"]')?.content!=='manage')throw Error('Real nümayəndəlik sessiyası yoxdur.');
-await import('./customer-view.js?v=p10p11-1');
+await import('./customer-view.js?v=partialview-1');

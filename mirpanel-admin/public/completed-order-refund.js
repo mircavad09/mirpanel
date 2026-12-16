@@ -25,8 +25,8 @@ export async function openCompletedRefund(id,{api,updated,returnFocus=document.a
  try{
   preview=await api('/api/admin/payment-orders/'+id+'/completed-refund');if(!alive)return;
   title.textContent=cancellationHeading;notice.textContent='Sifariş №'+preview.orderCode+'. '+preview.lines.map(l=>l.title+' · '+l.plan).join('; ')+'. Məbləğ müştərinin MirPanel balansına qaytarılacaq. Bank kartına qaytarma edilməyəcək.';amounts();
-  if(preview.repairAvailable&&!window.MirpanelTeam){
-   const repair=el('button','Qalan otağın məlumatını bərpa et','btn');repair.type='button';
+  if(preview.repairAvailable&&(!window.MirpanelTeam||window.MirpanelTeam.role==='staff')){
+   const repair=el('button','Qalan otağı bərpa et','btn');repair.type='button';
    repair.onclick=async()=>{
     if(busy)return;busy=true;repair.disabled=true;
     try{
@@ -37,6 +37,8 @@ export async function openCompletedRefund(id,{api,updated,returnFocus=document.a
     finally{busy=false;repair.disabled=false;}
    };
    notice.after(repair);
+   notice.textContent='Bu əməliyyat yalnız otaq təyinatını bərpa edir. Pul qaytarılmır.';
+   reasonLabel.hidden=true;submit.hidden=true;repair.focus();return;
   }
   const available=preview.units.filter(unit=>!unit.cancelled);
   const quantity=el('select'),quantityLabel=el('label','Neçə ədəd ləğv edilsin?');

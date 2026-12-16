@@ -10,7 +10,7 @@ import {projectRoomCredentials} from './community/netflix-room-password.mjs';
 import {orderLines} from './order-lines.mjs';
 import {orderWarrantyEnd} from './order-warranty.mjs';
 import {customerOrderStatus} from './employee-order-status.mjs';
-import {activeDeliveryRecords} from './community/completed-refund-units.mjs';
+import {activeDeliveryRecords,completedUnits,unitKey} from './community/completed-refund-units.mjs';
 import {customerStatus,deliveryLines,orderCodeValid} from './community/order-delivery.mjs';
 import {safeCalendarDate} from './payment-order-lifecycle.mjs';
 import {orderGuideFor} from './order-guide.mjs';
@@ -139,6 +139,19 @@ export function createAccountOrders({security,store,resolve}){
     if(order.cancellationInfo&&s.refundEvidence){order.refund=orderRefundView(original,refundEvidence?.get(order.id));if(original.fulfillment_cancellation)order.statusMessage=(original.fulfillment_cancellation.full?'Sifarişiniz ləğv edildi.':'Təhvil verilməyən məhsullar ləğv edildi.')+' '+order.refund.message;}
      if(order.cancellation)order.cancellation.reason=publicCancellationReason(order.cancellation.reason);
      if(original?.fulfillment_cancellation?.mode==='completed_refund'){
+      const cancellation=original.fulfillment_cancellation;
+      if(!cancellation.full){
+       const removed=new Set((cancellation.units||[]).map(unitKey));
+       const retained=new Set(order.deliveries.map(d=>d.id));
+       const records=(deliveries||[]).filter(d=>d.order_id===order.id);
+       order.cancellation.at=cancellation.at;
+       order.cancellation.units=completedUnits(deliveryLines(original),records).flatMap(unit=>{
+        const {index,ordinal,deliveryId}=unit;
+        if(removed.has(unitKey(unit)))return [{index,ordinal,cancelled:true}];
+        return Array.isArray(cancellation.units)&&retained.has(deliveryId)?[{index,ordinal,deliveryId}]:[];
+       });
+       if(!Array.isArray(cancellation.units))order.deliveries=[];
+      }
       order.statusMessage=original.fulfillment_cancellation.full?'Ləğv edilib — MirPanel balansına qaytarılıb.':'Seçilmiş məhsullar ləğv edilib — məbləğ MirPanel balansına qaytarılıb.';
       for(const [index,item]of (order.items||[]).entries()){const quantity=original.fulfillment_cancellation.lines?.find(l=>l.index===index)?.quantity||0;if(quantity>=item.quantity)item.fulfillmentStatus='cancelled';}
      }
@@ -159,7 +172,7 @@ export function createAccountOrders({security,store,resolve}){
   async inputs(request,id,reveal=null){
    const s=await scope(request),o=await s.owned(id);
    if(!o||(!customerOrderConfirmed(o)&&!['cancelled','rejected','expired'].includes(customerStatus(o,[]))&&!o.fulfillment_cancellation))throw Object.assign(Error('Sifariş tapılmadı.'),{status:404});
-   return {accountId:s.userId,orderId:o.id,lines:customerOrderInputs(o,security,reveal)};
+   return {accountId:s.userId,orderId:o.id,lines:o.fulfillment_cancellation?.mode==='completed_refund'&&o.fulfillment_cancellation.full===false?[]:customerOrderInputs(o,security,reveal)};
   },
   async document(request,id){const s=await scope(request),o=await s.owned(id);if(!o)throw Object.assign(Error('Sifariş tapılmadı.'),{status:404});return {accountId:s.userId,...buildOrderDocument(o,{customer:await s.documentCustomer?.(id),paymentMethod:o.document_payment_method})};},
   async codes(request,id){
