@@ -396,20 +396,20 @@ export function generateProductListingPageFiles(products = [], siteSections = {}
   });
   const html = `<!DOCTYPE html>
 <html lang="az"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"><title>Premium rəqəmsal məhsullar | Mirpanel</title><meta name="description" content="Mirpanel-də bütün aktiv premium rəqəmsal məhsulların planlarını və cari qiymətlərini bir siyahıda nəzərdən keçirin."><meta name="robots" content="index, follow"><link rel="canonical" href="${canonical}"><meta property="og:type" content="website"><meta property="og:title" content="Premium rəqəmsal məhsullar | Mirpanel"><meta property="og:description" content="Mirpanel-də bütün aktiv premium rəqəmsal məhsulların planlarını və cari qiymətlərini bir siyahıda nəzərdən keçirin."><meta property="og:url" content="${canonical}"><meta property="og:image" content="${SITE_URL}/assets/logo.png"><link rel="stylesheet" href="/style.css?v=20260805-shared-header-1"><link rel="stylesheet" href="/product-page.css?v=expired-netflix-purchase-1"><link rel="stylesheet" href="/site-header.css?v=20260902-controls-removed-1"><link rel="stylesheet" href="/splash.css?v=20260903-1"><link rel="icon" href="/assets/logo.png"><script type="application/ld+json">${structuredData}</script></head>
-<body class="product-page-document">${renderSplashMarkup()}${renderSharedHeader(siteSections, "products")}<main class="wrap" role="main"><nav class="product-page-breadcrumb" aria-label="Breadcrumb"><a href="/">Ana səhifə</a><span aria-hidden="true">›</span><span aria-current="page">Məhsullar</span></nav><h1>Premium rəqəmsal məhsullar</h1><div class="grid" aria-live="polite">${cards}</div></main><footer class="product-page-footer">${renderCmsFooter(cms)}</footer><script src="/site-header.js?v=seller-pricing-1"></script></body></html>`;
+<body class="product-page-document">${renderSplashMarkup()}${renderSharedHeader(siteSections, "products")}<main class="wrap" role="main"><nav class="product-page-breadcrumb" aria-label="Breadcrumb"><a href="/">Ana səhifə</a><span aria-hidden="true">›</span><span aria-current="page">Məhsullar</span></nav><h1>Premium rəqəmsal məhsullar</h1><div class="grid" aria-live="polite">${cards}</div></main><footer class="product-page-footer">${renderCmsFooter(cms)}</footer><script src="/site-header.js?v=balancefix-1"></script></body></html>`;
   const files = new Map([["mehsul.page", applyCmsBrandAndNav(html.replace('</h1>','</h1>'+categoryLinks).replace('class="grid"','class="grid catalog-grid"').replace('</head>','<link rel="stylesheet" href="/catalog-card.css?v=selected-stock-20261202"></head>').replace('</body>', '<script type="application/json" id="catalogCartProducts">'+safeJson(active.map(({product})=>product))+'</script><script src="/catalog-card.js?v=selected-stock-20261202"></script><script src="/catalog-listing.js?v=selected-stock-20261202"></script><script src="/display-labels.js?v=20261021"></script></body>'), cms, "products")]]);
   for(const category of categoryConfig.filter(c=>c.active!==false&&c.seoSlug)) {
     const members=active.filter(({product})=>product.category===category.key);
     const url=SITE_URL+'/kateqoriya/'+category.seoSlug,title=category.seoTitle||category.name+' | MirPanel',description=category.seoDescription||category.name+' kateqoriyasının yayımlanmış məhsulları.';
     const schema={'@context':'https://schema.org','@graph':[{'@type':'CollectionPage',name:category.name,url,description,mainEntity:{'@type':'ItemList',itemListElement:members.map(({product,slug},i)=>({'@type':'ListItem',position:i+1,name:product.title,url:SITE_URL+productCanonicalPath(slug)}))}},{'@type':'BreadcrumbList',itemListElement:[{'@type':'ListItem',position:1,name:'Ana səhifə',item:SITE_URL+'/'},{'@type':'ListItem',position:2,name:category.name,item:url}]}]};
-    const document=`<!doctype html><html lang="az"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><meta name="description" content="${escapeAttribute(description)}"><meta name="robots" content="${members.length?'index':'noindex'}, follow"><link rel="canonical" href="${url}"><meta property="og:title" content="${escapeAttribute(title)}"><meta property="og:description" content="${escapeAttribute(description)}"><meta property="og:url" content="${url}"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/site-header.css"><link rel="stylesheet" href="/product-page.css?v=expired-netflix-purchase-1"><link rel="stylesheet" href="/catalog-card.css"><script type="application/ld+json">${safeJson(schema)}</script></head><body class="product-page-document">${renderSharedHeader(siteSections,'products')}<main class="wrap"><nav aria-label="Breadcrumb"><a href="/mehsul">Məhsullar</a> › ${escapeHtml(category.name)}</nav><h1>${escapeHtml(category.name)}</h1><p>${escapeHtml(description)}</p>${members.length?'<div class="grid catalog-grid">'+renderCatalogCards(members)+'</div>':'<p>Hazırda yayımlanmış məhsul yoxdur.</p>'}</main><footer class="product-page-footer">${renderCmsFooter(cms)}</footer><script src="/site-header.js?v=seller-pricing-1"></script></body></html>`;
+    const document=`<!doctype html><html lang="az"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><meta name="description" content="${escapeAttribute(description)}"><meta name="robots" content="${members.length?'index':'noindex'}, follow"><link rel="canonical" href="${url}"><meta property="og:title" content="${escapeAttribute(title)}"><meta property="og:description" content="${escapeAttribute(description)}"><meta property="og:url" content="${url}"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/site-header.css"><link rel="stylesheet" href="/product-page.css?v=expired-netflix-purchase-1"><link rel="stylesheet" href="/catalog-card.css"><script type="application/ld+json">${safeJson(schema)}</script></head><body class="product-page-document">${renderSharedHeader(siteSections,'products')}<main class="wrap"><nav aria-label="Breadcrumb"><a href="/mehsul">Məhsullar</a> › ${escapeHtml(category.name)}</nav><h1>${escapeHtml(category.name)}</h1><p>${escapeHtml(description)}</p>${members.length?'<div class="grid catalog-grid">'+renderCatalogCards(members)+'</div>':'<p>Hazırda yayımlanmış məhsul yoxdur.</p>'}</main><footer class="product-page-footer">${renderCmsFooter(cms)}</footer><script src="/site-header.js?v=balancefix-1"></script></body></html>`;
     files.set('kateqoriya/'+category.seoSlug+'.page',document);
   }
   return files;
 }
 
 export function generateProductPageHtml(product, slug, activeProducts, siteSections = {}, cms = {}, content = {}) {
-  if(product.id==='mirpanel-token')return `<!doctype html><html lang="az"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Mirpanel Token</title><meta name="description" content="Mirpanel Token alın. 1 token = 0,02 ₼. 50–5000 token arasında istənilən tam sayı seçin."><link rel="canonical" href="https://mirpanel.com/mehsul/mirpanel-token"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/site-header.css"><link rel="stylesheet" href="/community-assets/token.css?v=token-cart-1"></head><body>${renderSharedHeader(siteSections,'products')}<main class="token-page" id="tokenApp"><div class="token-cover"><img src="/assets/tokens/mirpanel-token.webp" alt="Mirpanel Token — qızılı M hərfli jeton" width="1400" height="788"></div><section class="token-purchase"><h1>Mirpanel Token</h1><div id="tokenPurchase"></div></section></main><footer class="product-page-footer token-footer">${renderCmsFooter(cms)}</footer><script type="module" src="/community-assets/token-ui.js?v=token-cart-1"></script><script defer src="/cart-store.js?v=token-cart-1"></script><script src="/site-header.js?v=tokens-1" defer></script></body></html>`;
+  if(product.id==='mirpanel-token')return `<!doctype html><html lang="az"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Mirpanel Token</title><meta name="description" content="Mirpanel Token alın. 1 token = 0,02 ₼. 50–5000 token arasında istənilən tam sayı seçin."><link rel="canonical" href="https://mirpanel.com/mehsul/mirpanel-token"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/site-header.css"><link rel="stylesheet" href="/community-assets/token.css?v=token-cart-1"></head><body>${renderSharedHeader(siteSections,'products')}<main class="token-page" id="tokenApp"><div class="token-cover"><img src="/assets/tokens/mirpanel-token.webp" alt="Mirpanel Token — qızılı M hərfli jeton" width="1400" height="788"></div><section class="token-purchase"><h1>Mirpanel Token</h1><div id="tokenPurchase"></div></section></main><footer class="product-page-footer token-footer">${renderCmsFooter(cms)}</footer><script type="module" src="/community-assets/token-ui.js?v=token-cart-1"></script><script defer src="/cart-store.js?v=token-cart-1"></script><script src="/site-header.js?v=balancefix-1" defer></script></body></html>`;
 
   const canonical = `${SITE_URL}${productCanonicalPath(slug)}`;
   const title = cleanText(product.seoTitle) || `${cleanText(product.title)} | Mirpanel`;
@@ -621,7 +621,7 @@ export function generateProductPageHtml(product, slug, activeProducts, siteSecti
   <script src="/order-confirmation.js?v=image-alt-20261117"></script>
   <script src="/stock-display-fix.js?v=availability-20261203"></script>
   <script src="/product-page.js?v=expired-netflix-purchase-1"></script>
-  <script src="/site-header.js?v=seller-pricing-1"></script>
+  <script src="/site-header.js?v=balancefix-1"></script>
 </body>
 </html>
 `.replace(/[ \t]+$/gm, "");
@@ -702,7 +702,7 @@ function generateInfoPageHtml(page, siteSections, ui, cms = {}) {
   </main>
 
   <footer class="product-page-footer">${escapeHtml(fixMojibake(ui.footRights) || "©️ 2026 Mirpanel • Bütün hüquqlar qorunur")}</footer>
-  <script src="/site-header.js?v=seller-pricing-1"></script>
+  <script src="/site-header.js?v=balancefix-1"></script>
 </body>
 </html>
 `.replace(/[ \t]+$/gm, "");
@@ -1088,7 +1088,7 @@ export function generateNetflixConfirmationPageFiles(siteSections = {}, cms = {}
       <p id="netflixConfirmationStatus" class="netflix-confirmation-status" role="status" aria-live="polite" hidden></p>
     </section>
   </main>
-  <script src="/site-header.js?v=seller-pricing-1"></script>
+  <script src="/site-header.js?v=balancefix-1"></script>
   <script src="/netflix-confirmation.js?v=20260901-1"></script>
 </body>
 </html>`;
@@ -1133,11 +1133,11 @@ export function patchHomeHeader(source, siteSections = {}, cms = {}) {
     next = next.replace(/(<link rel="stylesheet" href="[^"]*style\.css[^>]*>)/, `$1\n  <link rel="stylesheet" href="/site-header.css?v=20260902-controls-removed-1">`);
   }
   if (!next.includes("site-header.js")) {
-    next = next.replace(/<\/body>/, `  <script src="/site-header.js?v=seller-pricing-1"></script>\n</body>`);
+    next = next.replace(/<\/body>/, `  <script src="/site-header.js?v=balancefix-1"></script>\n</body>`);
   }
   next = next
     .replace(/site-header\.css\?v=[^"']+/g, "site-header.css?v=20260902-controls-removed-1")
-    .replace(/site-header\.js\?v=[^"']+/g, "site-header.js?v=seller-pricing-1")
+    .replace(/site-header\.js\?v=[^"']+/g, "site-header.js?v=balancefix-1")
     .replace(/order-confirmation\.js\?v=[^"']+/g, "order-confirmation.js?v=incident-recovery-1");
   next = next.replace(/stock-display-fix\.js\?v=[^"']+/g, "stock-display-fix.js?v=availability-20261203");
   return next;

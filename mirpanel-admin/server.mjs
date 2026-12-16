@@ -2026,7 +2026,7 @@ const startup=createDeployStartup({
    worker('community-mail-and-queues',signal=>ownerCommunity.startWelcomeDelivery(signal),()=>ownerCommunity.stop()),
    ...(process.env.ORDER_MAIL_PROVIDER==='resend'?[worker('team-mail',()=>teamNotify.start(),()=>teamNotify.stop())]:[]),
    ...(process.env.NETFLIX_ROOM_SHEET_ID?[worker('netflix-sheet',signal=>startNetflixSheetWorker(
-    ()=>ownerCommunity.integrationPool(),pool=>startSheetCustomerIdSync(pool,createPaymentSecurity(config),process.env,{signal}),{signal}))]:[])
+    ()=>ownerCommunity.workerPool(),pool=>startSheetCustomerIdSync(pool,createPaymentSecurity(config),process.env,{signal}),{signal}))]:[])
   ]:[]),
   ...(homepageBanners?[worker('banner-bootstrap',()=>homepageBanners.list(true))]:[])
  ]:[]
