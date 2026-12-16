@@ -974,6 +974,10 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
       }
       if(!Array.isArray(result.orders)||!result.statistics||!result.pagination)throw Error("Hesabat cavabı natamamdır. Yenidən cəhd edin.");
       if(!isAll)paymentState.reportError=false;
+      if(query.get('tab')==='pending'&&background&&visibleOrderPage===key){
+        const previous=new Set(paymentState.orders.map(order=>order.id));
+        if(result.orders.some(order=>!previous.has(order.id)))void window.MirpanelTeamPreferences?.sound?.('order');
+      }
       paymentState.orders = result.orders;
       paymentState.permissions = result.permissions || {};
       paymentState.orderMeta = { counts: result.counts || paymentState.orderMeta.counts, statistics: null, missingCosts:result.missingCosts||[],reportScope:result.reportScope,pagination: result.pagination || {}, filters: result.filters || {}, appliedFilters: result.appliedFilters || {}, selection: result.selection || { ids: [], total: 0 } };

@@ -46,3 +46,6 @@
 .teamPasswordReview strong{color:#4ade80;font-weight:750}
 .teamPasswordReview s{color:#a8abb2}
 .teamPasswordReview button{margin-inline-start:.4rem;padding:2px 6px}
+
+.teamDialogSettings{inset:12px 0 auto;margin:0 auto;max-height:calc(100dvh - 24px);overflow:auto}
+.teamDialogSettings::backdrop{background:rgba(0,0,0,.6)}

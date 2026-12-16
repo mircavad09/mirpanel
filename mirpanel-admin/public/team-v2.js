@@ -11,6 +11,7 @@
  AZ['settings.nav']='Tənzimləmələr';AZ['brand.staff']='İşçi';AZ['brand.seller']='Satıcı';AZ['brand.admin']='Admin';AZ['settings.email']='E-poçt';AZ['settings.title']=AZ['settings.title']||'Profil tənzimləmələri';
  const EN={'brand.staff':'Staff','brand.seller':'Seller','brand.admin':'Admin','settings.email':'E-mail'};
  const t=k=>{if(team&&i18n){const v=i18n.t(k);if(v!==k)return v;return lang()!=='az'?(EN[k]||i18n.phrase(AZ[k]||k)):(AZ[k]||k);}return AZ[k]||k;};
+ AZ['actor.reported']='Bildirdi';
  const el=(tag,attrs={},...kids)=>{const e=document.createElement(tag);for(const [k,v] of Object.entries(attrs)){if(k==='on')for(const [ev,fn] of Object.entries(v))e.addEventListener(ev,fn);else if(v===true)e.setAttribute(k,'');else if(v!=null&&v!==false)e.setAttribute(k,v);}for(const k of kids.flat())e.append(k?.nodeType?k:String(k??''));return e;};
  let csrfCache=team?.csrfToken||'';
  if(team)document.addEventListener('mirpanel:team-session-renewed',()=>{csrfCache=team.csrfToken;});
@@ -25,6 +26,12 @@
  }
  const toast=(msg,kind='')=>{const n=el('div',{class:'teamToast'+(kind?' is-'+kind:''),role:kind==='error'?'alert':'status'},msg);document.body.append(n);setTimeout(()=>n.remove(),kind==='error'?6000:4000);};
  const dialog=(title,...body)=>{const d=el('dialog',{class:'teamDialog'});d.append(el('h2',{},title),...body);document.body.append(d);d.addEventListener('close',()=>d.remove());d.showModal();return d;};
+ if(!team){
+  window.MirpanelTeamPreferences={value:null,apply(value){this.value=value;document.dispatchEvent(new Event('mirpanel:team-preferences'));},
+   async load(){try{this.apply(await api('/api/team/settings'));return this.value;}catch{}},
+   async sound(kind){if((await this.load())?.['sound_'+kind]===true){try{await new Audio('/10-mirpanel-imzasi.wav').play();}catch{}}}};
+  void window.MirpanelTeamPreferences.load();
+ }
 
  // Profile settings: team members and the owner (name + photo shown to customers in live support).
  // Profile photo: longest side 256 px (PNG) before upload; the server re-encodes it as well.
@@ -70,7 +77,7 @@
   if(settingsClose)return;
   try{
    if(team){
-    const module=await import('/team-settings-page.js?v=stock-summary-1');
+    const module=await import('/team-settings-page.js?v=notify-merge-1');
     if(turn!==settingsTurn||location.hash!==settingsHash)return;
     settingsClose=module.openTeamSettings({api,profile:openProfile,tab,toast,token:window.MirpanelTeamVerificationToken,onClose:goBackFromSettings});
    }else{
@@ -99,12 +106,29 @@
    el('div',{class:'teamAvatarRow'},photo,el('label',{},i18n?.t('settings.avatar')||'Profil şəkli',file)),el('small',{},i18n?.t('settings.avatarHint')||''),error,el('div',{class:'teamDialogActions'},close,save));
   const d=host?null:dialog(i18n?.t('settings.title')||'Profil tənzimləmələri',form);
   if(d&&onClose){
-   void import('/team-settings-page.js?v=stock-summary-1').then(module=>{
+   d.classList.add('teamDialogSettings');
+   void import('/team-settings-page.js?v=notify-merge-1').then(module=>{
     if(d.isConnected)form.prepend(module.chatLanguageField(api,e=>toast(e.message,'error')));
    }).catch(()=>{});
-   const sound=el('input',{type:'checkbox',role:'switch'});try{sound.checked=localStorage.getItem('mirpanel.support.panel-sound')==='on';}catch{}
-   sound.onchange=()=>{try{localStorage.setItem('mirpanel.support.panel-sound',sound.checked?'on':'off');}catch{}document.dispatchEvent(new Event('mirpanel:team-preferences'));};
-   form.prepend(el('label',{},i18n?.settings('chatSound')||'Panel səsləri',sound));
+   const notices=el('details',{},el('summary',{},'Bildirişlər'));form.prepend(notices);
+   notices.addEventListener('toggle',async()=>{
+    if(!notices.open||notices.dataset.loaded)return;
+    notices.dataset.loaded='true';
+    try{
+     const prefs=await api('/api/team/settings');
+     const save=async(key,value)=>window.MirpanelTeamPreferences.apply(await api('/api/team/settings',{method:'POST',body:{[key]:value}}));
+     for(const [key,label] of [['notify_order','Yeni sifariş'],['notify_stock','Stok bitib'],['notify_expiry','Hesabın bitməsi'],['notify_daily','Gündəlik xülasə'],['sound_order','Yeni sifariş səsi'],['sound_chat','Yeni çat mesajı']]){
+      const field=el('input',{type:'checkbox',role:'switch'});field.checked=!!prefs[key];
+      field.onchange=async()=>{field.disabled=true;try{await save(key,field.checked);}catch(e){field.checked=!field.checked;toast(e.message,'error');}finally{field.disabled=false;}};
+      notices.append(el('label',{},label,field));
+      if(key==='notify_stock'){
+       const threshold=el('input',{type:'number',min:1,max:100,step:1});threshold.value=prefs.stock_threshold;
+       threshold.onchange=async()=>{threshold.disabled=true;try{await save('stock_threshold',Number(threshold.value));}catch(e){threshold.value=window.MirpanelTeamPreferences.value?.stock_threshold??prefs.stock_threshold;toast(e.message,'error');}finally{threshold.disabled=false;}};
+       notices.append(el('label',{},'Stok həddi',threshold));
+      }
+     }
+    }catch(e){delete notices.dataset.loaded;toast(e.message,'error');}
+   });
    const config=el('details',{},el('summary',{},'Şifrə yanlışdır · Məhsul mesajları'));
    const rows=el('div',{}),status=el('p',{role:'status'});config.append(rows,status);form.prepend(config);
    const draw=async()=>{
@@ -175,7 +199,7 @@
     if(badge.textContent!==label)badge.textContent=label;badge.classList.toggle('isUpdated',!!s.customerUpdated);}
    else badge?.remove();
    const who=actors[id],meta=card.querySelector('.paymentOrderCardMeta')||card;let tag=card.querySelector('.teamOrderActor');
-   const label=who?[who.completedBy?t('actor.completed')+': '+who.completedBy:'',who.reportedBy&&!s?t('actor.reported')+': '+who.reportedBy:''].filter(Boolean).join(' · '):'';
+   const label=who?[who.completedBy?'Completed by: '+who.completedBy:'',who.reportedBy&&!s?t('actor.reported')+': '+who.reportedBy:''].filter(Boolean).join(' · '):'';
    if(label){if(!tag){tag=el('span',{class:'teamOrderActor','data-team-no-translate':''});meta.append(tag);}if(tag.textContent!==label)tag.textContent=label;}else tag?.remove();
    // Main status pill shows the info-request state; Təhvil et stays locked until the customer answers.
    const pill=card.querySelector('.paymentOrderCardMeta .statusPill, .teamOrderTitle .sellerOrderBadge');

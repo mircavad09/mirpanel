@@ -100,4 +100,6 @@
 .teamSettingsPage .teamSettingsVerified { color:#3ddc84; font-size:11.5px; }
 .teamSettingsPage [role=status] { margin:0; color:#4ade80; }
 .teamSettingsPage :is([role=status],.formError):empty { display:none; }
-.teamSettingsOpen .main > .workspace { display:none!important; }
+
+.teamSettingsModal{position:fixed;inset:12px 0 auto;margin:0 auto;box-sizing:border-box;width:min(calc(100% - 20px),580px);max-height:calc(100dvh - 24px);padding:0;overflow:auto;overscroll-behavior:contain;border:1px solid #2b313a;border-radius:12px;background:#16181c;color:#eee}
+.teamSettingsModal::backdrop{background:rgba(0,0,0,.6)}

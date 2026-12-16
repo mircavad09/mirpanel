@@ -53,13 +53,14 @@ export function sellerNoticeMail(kind,event,seller){
  }else if(kind==='stock'){
   const product=cleanSellerLabel(event.product)||'Product',plan=cleanSellerLabel(event.plan)||'Plan';
   const netflix=event.productId==='netflix';
-  subject=netflix?'MirPanel · Netflix rooms are out of stock':`MirPanel · ${product} (${plan}) is out of stock`;
-  title=netflix?'🔴 Netflix rooms are out of stock':`🔴 ${product} is out of stock`;
-  const note=netflix?'Customers want to buy Netflix right now, but there are no free rooms left. Please add Netflix rooms to stock as soon as possible.':
-   `Customers want to buy ${product} right now, but the stock is empty. Please add ${product} to stock as soon as possible.`;
+  const count=Number.isSafeInteger(event.count)&&event.count>=0?event.count:0;
+  const stockState=count?'is running low':'is out of stock';
+  subject=netflix?'MirPanel · Netflix rooms are '+(count?'running low':'out of stock'):`MirPanel · ${product} (${plan}) ${stockState}`;
+  title=netflix?'🔴 Netflix rooms are '+(count?'running low':'out of stock'):`🔴 ${product} ${stockState}`;
+  const note=`Please add ${netflix?'Netflix rooms':product} to stock.`;
   body=`<div style="background:#1b1e25;border-radius:12px;padding:16px"><strong>${escape(product)}</strong> / ${escape(plan)}
-    <span style="background:#55232b;color:#ffb4b9;border-radius:12px;padding:4px 8px">0 left</span></div><p>${escape(note)}</p>`;
-  lines=[product+' / '+plan+' · 0 left',note];
+    <span style="background:#55232b;color:#ffb4b9;border-radius:12px;padding:4px 8px">${count} left</span></div><p>${escape(note)}</p>`;
+  lines=[product+' / '+plan+' · '+count+' left',note];
   button='➕ Add '+product+' stock';
   section='hazir-hesab-stoku';
  }else if(kind==='expiry'){

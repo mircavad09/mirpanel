@@ -218,6 +218,18 @@ export function createSellerRouting({pool,security,loadCatalog,send,origin,roomS
    const htmlBody=`<div style="font:16px/1.5 Arial;color:#111;background:#fff;padding:24px"><h2>${esc(subject)}</h2><p>${esc(textBody).replaceAll('\n','<br>')}</p><a href="${esc(url)}">${job.invitation_id?'Accept invitation':'Open secure seller panel'}</a></div>`;
    const message={user:{email:seller.email},subject,textBody,htmlBody,idempotencyKey:job.event_key};
    await pool.query(`update ${S}seller_mail set provider_service=$2 where event_key=$1`,[job.event_key,channel]);
+   if(job.task_id){
+    const available=(await pool.query("select to_regclass('mirpanel_community.team_notify_settings') is not null and to_regclass('mirpanel_community.team_accounts') is not null ok")).rows[0].ok;
+    const matches=available?(await pool.query(`select s.notify_order from ${S}team_notify_settings s
+     join ${S}team_accounts a on a.id=s.account_id and a.role='seller' and not a.blocked
+     where s.email_verified_at is not null and lower(trim(s.email))=lower(trim($1))
+      and not exists(select 1 from ${S}owner_identity o where lower(trim(o.verified_email))=lower(trim(s.email)))`,[seller.email])).rows:[];
+    if(matches.length!==1||!matches[0].notify_order){
+     console.info('NOTIFY_SKIPPED_DISABLED kind=order');
+     await pool.query(`update ${S}seller_mail set state='cancelled',reason='ORDER_ALERT_DISABLED',updated_at=now() where event_key=$1`,[job.event_key]);
+     continue;
+    }
+   }
    const result=await send('order',message);
 if(!result?.id)throw Object.assign(Error(),{deliveryDisposition:'uncertain'});await pool.query(`update ${S}seller_mail set state='accepted',provider_id=$2,reason=null,updated_at=now(),accepted_at=coalesce(accepted_at,now()) where event_key=$1`,[job.event_key,result.id]);}
    catch(e){const retry=e.deliveryDisposition==='retry'||channel!=='gmail'&&job.attempts<6&&idempotentMail&&e.deliveryDisposition==='uncertain';const delay=Math.max(Number(e.retryAfterMs)||0,Math.min(3600000,1000*3**job.attempts));await pool.query(`update ${S}seller_mail set state=$2,reason=$3,next_at=now()+($4::bigint*interval '1 millisecond'),updated_at=now(),uncertain_at=case when $5 then coalesce(uncertain_at,now()) else uncertain_at end,attempts=attempts-case when $6 then 1 else 0 end where event_key=$1`,[job.event_key,retry?'queued':e.deliveryDisposition==='uncertain'?'uncertain':'failed',e.deliveryCode||'SELLER_MAIL_FAILED',delay,e.deliveryDisposition==='uncertain',e.providerNotCalled===true]);}
