@@ -1,4 +1,5 @@
 import {TOKEN_PRODUCT} from './community/tokens.mjs';
+import {applyDeliveryRecovery,scanUnreadableDeliveries} from './community/delivery-credential-recovery.mjs';
 import {orderProcurementCost} from './order-procurement-cost.mjs';
 import {safeOrderImage,orderArtwork} from './order-artwork.mjs';
 import {orderShare} from './admin-order-presentation.mjs';
@@ -701,6 +702,24 @@ export function createPaymentSystem(options) {
     if (request.method === "GET") {
       if (!requireAuth(request, response)) return true;
     } else if (!requireMutationAuth(request, response)) return true;
+
+    if(url.pathname==='/api/admin/payment-orders/delivery-recovery'){
+      if(request.adminSession?.team||!await options.deliveryRecoveryOwner?.(request))
+        throw Object.assign(Error('Bu əməliyyat yalnız sahibə açıqdır.'),{status:403});
+      response.setHeader('Cache-Control','private, no-store');
+      if(!['GET','POST'].includes(request.method)){json(response,405,{});return true;}
+      try{
+        const pool=await options.supplierPool();
+        const orderCodes=request.method==='GET'?await scanUnreadableDeliveries(pool,security,null)
+          :await applyDeliveryRecovery(pool,security,await readBody(request,10000),actorName);
+        json(response,200,{count:orderCodes.length,orderCodes});
+      }catch(error){
+        if(error.status===400)throw error;
+        if(error.code==='55P03')throw Object.assign(Error('Sifariş hazırda yenilənir. Bir az sonra yenidən cəhd edin.'),{status:409});
+        throw Object.assign(Error('Hesab məlumatlarının bərpası hazırda əlçatan deyil.'),{status:503,code:'DELIVERY_RECOVERY_UNAVAILABLE'});
+      }
+      return true;
+    }
 
     if(url.pathname==='/api/admin/payment-stock-report'&&request.method==='GET'){
       if(!options.readyStockAllowed?.(request))throw Object.assign(Error('Stok hesabatı yalnız adminə açıqdır.'),{status:403});

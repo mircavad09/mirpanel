@@ -90,13 +90,14 @@ export async function refundCompletedOrder(pool,actor,id,input=null){
   if(!o)throw fail('Sifariş tapılmadı.',404);
   const old=o.fulfillment_cancellation,events=old?.events||[];
   const replay=events.find(e=>e.previewToken===input?.previewToken);
-  if(replay){if(replay.units)throw fail('Bu hissə artıq ləğv edilib');await c.query('commit');return {ok:true,idempotent:true,refundCents:replay.refundCents,ledgerId:replay.ledgerId};}
+  if(replay){if(replay.units||o.checkout_snapshot?.deliveryCredentialRecovery===true)throw fail('Bu hissə artıq ləğv edilib');await c.query('commit');return {ok:true,idempotent:true,refundCents:replay.refundCents,ledgerId:replay.ledgerId};}
   if(old?.full||o.status==='cancelled')throw fail('Sifariş artıq tam ləğv edilib. Yenidən qaytarma açılmır.');
   if(old&&old.mode!=='completed_refund')throw fail('Bu sifarişdə əvvəlki təhvil ləğvi var. Faktiki xərc və məhsul bölgüsü ayrıca uzlaşdırılmalıdır.');
   if(!o.payment_confirmed&&!['approved','completed'].includes(o.status)||['rejected','expired'].includes(o.status)||o.currency!=='AZN'||o.checkout_snapshot?.tokenPurchaseCount)throw fail('Yalnız ödənişi təsdiqlənmiş məhsul sifarişi qaytarıla bilər.');
   const total=moneyCents(o.amount),records=await deliveryRecords(c,[id]),items=deliveryLines(o);
   const complete=items.every((l,i)=>records.filter(r=>r.line_index===i).reduce((n,r)=>n+r.quantity,0)+(old?.mode==='completed_refund'?0:old?.lines?.find(x=>x.index===i)?.quantity||0)>=l.quantity);
-  if(!complete&&!(['approved','completed'].includes(o.status)&&o.completed_at&&!records.length))throw fail('Sifarişin tam təhvil verilməsi təsdiqlənmədi. Təhvili qalan sifariş üçün mövcud ləğv əməliyyatını istifadə edin.');
+  const recovered=o.checkout_snapshot?.deliveryCredentialRecovery===true&&!old&&!records.length;
+  if(!complete&&!recovered&&!(['approved','completed'].includes(o.status)&&o.completed_at&&!records.length))throw fail('Sifarişin tam təhvil verilməsi təsdiqlənmədi. Təhvili qalan sifariş üçün mövcud ləğv əməliyyatını istifadə edin.');
   const units=completedUnits(items,records),previousUnits=cancelledUnits(old,units);
   const cancelledKeys=new Set(previousUnits.map(unitKey)),bindings=await stockBindings(c,id,input!=null&&input.quote!==true);
   if(input?.repair===true){
@@ -129,7 +130,7 @@ export async function refundCompletedOrder(pool,actor,id,input=null){
   if(tables.dispatches){const jobs=(await c.query('select state,external_id from mirpanel_community.api_dispatches where order_id=$1 for update nowait',[id])).rows;if(jobs.some(j=>!['completed','delivered','failed','skipped'].includes(j.state)))throw fail('Təchizatçı işi hələ icradadır və ya nəticəsi qeyri-müəyyəndir. Əvvəl nəticəni yoxlayın.');}
   if(tables.units&&(await c.query("select 1 from mirpanel_community.epinby_order_units u join mirpanel_community.api_dispatches d on d.id=u.dispatch_id where d.order_id=$1 and u.state not in('delivered','failed','skipped')",[id])).rowCount)throw fail('Epinby nəticəsi qeyri-müəyyəndir. Avtomatik qaytarma aparılmadı.');
   const preview={orderCode:o.order_code,paidCents:total,previousRefundCents:previousWallet+bankRefund,previousWalletCents:previousWallet,bankRefundCents:bankRefund,availableCents:total-previousWallet-bankRefund,repairAvailable:old?.mode==='completed_refund'&&!old.full&&!old.units&&items.some(line=>line.productId==='netflix'),lines,units:units.map(unit=>({index:unit.index,ordinal:unit.ordinal,room:bindings.rooms.find(r=>r.delivery_id===unit.deliveryId)?.room_name||null,cancelled:cancelledKeys.has(unitKey(unit))}))};
-  if(!input){await c.query('commit');return preview;}
+  if(!input){await c.query('commit');return {...preview,...(recovered?{recoveryFullOnly:true}:{})};}
   const reason=typeof input.reason==='string'?input.reason:'';
   const presentation=cancellationPresentationInput({reason},o);
   if(input.quote!==true&&(!reason.trim()||reason.length>1000))throw fail('Ləğv səbəbini yazın (ən çox 1000 simvol).',400);
@@ -152,6 +153,7 @@ export async function refundCompletedOrder(pool,actor,id,input=null){
    return {index:s.index,quantity:s.quantity,ordinals,cents};
   }).sort((a,b)=>a.index-b.index);
   const refundCents=selected.reduce((n,l)=>n+l.cents,0);
+  if(recovered&&chosenUnits.length!==units.length)throw fail('Təhvili bərpa edilən sifariş yalnız tam ləğv edilə bilər.');
   if(!Number.isSafeInteger(refundCents)||refundCents<=0||refundCents>preview.availableCents)throw fail('Qaytarılacaq məbləğ düzgün deyil.');
   const previewToken=hash({id,total,previousWallet,bankRefund,old:old||null,selected});
   // Quote a selected subset without writing. The final POST must echo its token.
