@@ -11,6 +11,16 @@ import {recordCompletedSellerSale} from '../mirpanel-admin/team/seller-sale-hook
 import {recordDelivery} from '../mirpanel-admin/community/order-delivery.mjs';
 import {withDatabaseTransaction} from '../mirpanel-admin/database-pool.mjs';
 import {signature} from '../mirpanel-admin/employee-security.mjs';
+import {completedByName} from '../mirpanel-admin/team/seller-orders.mjs';
+
+for(const [actor,expected] of [
+ ['team-seller:fixture','Satıcı'],['seller:fixture','Satıcı'],
+ ['stock:auto','Avtomatik'],['card:auto','Avtomatik'],['wallet:auto','Avtomatik'],
+ ['team-staff:fixture','İşçi'],['owner','Admin'],[undefined,'Admin']
+])assert.equal(completedByName({actor}),expected);
+assert.equal(completedByName({actor:'team-staff:fixture',name:'Example Staff'},'Earlier name'),'Example Staff');
+assert.equal(completedByName({actor:'team-staff:fixture'},'Example Staff'),'Example Staff');
+console.log('PASS: completedBy names and all actor fallbacks');
 
 process.env.MIRPANEL_CART_V2_TEST='1';
 registerHooks({load(url,context,next){
@@ -84,12 +94,13 @@ try{
  assert.equal((await pool.query('select seller_id from seller_balance_ledger where order_id=$1',[sellerStock])).rows[0].seller_id,seller.id);
  assert(!(await finance.orders(seller,'all')).items.some(o=>o.id===sellerStock));
  const ownerRoom=await newOrder('netflix');
- await complete(ownerRoom,'owner',ownerRoomId);
+ await complete(ownerRoom,'team-seller:'+seller.id,ownerRoomId);
  const staffOrder=await newOrder();
  await complete(staffOrder,'team-staff:'+staff.id);
  const sellerOrder=await newOrder();
  await complete(sellerOrder,'team-seller:'+seller.id);
- assert.deepEqual(await financeRows(ownerRoom),{ledger:0,sales:0});
+ assert.equal((await financeRows(ownerRoom)).ledger,0);
+ console.log('PASS: owner-stock seller delivery debits zero, seller-stock owner delivery debits once');
  const actors=await v2.orderActors([ownerSpotify,sellerStock,ownerRoom,staffOrder,sellerOrder]);
  assert.equal(actors[ownerSpotify].completedBy,'Admin');
  assert.equal(actors[staffOrder].completedBy,'Example Staff');

@@ -59,7 +59,7 @@ export async function recordSellerBalanceDebits(c,order,lines,rel,resolvePlan){
    ${rel.generic?`left join ${S}ready_stock_units u on u.delivery_id=d.id left join ${S}ready_stock_batches b on b.id=u.batch_id`:''}
    ${rel.netflix?`left join ${S}netflix_room_units r on r.delivery_id=d.id left join ${S}netflix_room_groups g on g.id=r.group_id`:''}
    join ${S}team_accounts t on t.id::text=substring(coalesce(
-   ${rel.netflix?"substring(g.created_by from '^((?:team-seller|seller):[0-9a-f-]{36})$'),":""}
+   ${rel.netflix?"case when r.id is not null then g.created_by end,":""}
    ${rel.generic?"substring(b.actor from '^((?:team-seller|seller):[0-9a-f-]{36})$'),":""}
    d.actor) from '^(?:team-seller|seller):([0-9a-f-]{36})$') and t.role='seller'
    where d.order_id=$1 group by 1,2,3,4,5 order by 5,1,2,3,4`,[order.id]);

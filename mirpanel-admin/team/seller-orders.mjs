@@ -13,6 +13,15 @@ const statusKeys=['pending','today','all','cancelled'];
 const terminal=new Set(['cancelled','canceled','refunded','returned','rejected','expired','failed']);
 const amount=value=>value==null?null:Math.round(Number(value)*100)/100;
 const safeName=value=>typeof value==='string'?value.replace(/\S+@\S+/g,'[gizlədilib]'):null;
+export function completedByName(delivery,auditName){
+ const name=safeName(delivery?.name)||auditName;
+ if(name)return name;
+ const actor=delivery?.actor??'';
+ if(/^(?:team-seller|seller):/.test(actor))return 'Satıcı';
+ if(/^(?:stock|card|wallet):auto$/.test(actor))return 'Avtomatik';
+ if(/^team-staff:/.test(actor))return 'İşçi';
+ return 'Admin';
+}
 const image=value=>{
  if(typeof value!=='string'||!value||value.startsWith('//'))return '';
  if(/^\/(?!\/)/.test(value)&&!/^\/(?:uploads|assets|images)\//.test(value))return value;
@@ -116,7 +125,7 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
    customer:{name:safeName(o.customer),id:o.customer_number},
    passwordUpdatedAt:o.password_updated_at,
    canDeliver:['pending','info'].includes(state)&&!o.checkout_snapshot?.epointPayment?.hold,
-   completedBy:state==='completed'?(safeName(last?.name)||actors.get(key(o.id,'order.delivery'))||'Satıcı'):null,
+   completedBy:state==='completed'?completedByName(last,actors.get(key(o.id,'order.delivery'))):null,
    reportedBy:actors.get(key(o.id,'order.problem')),
    cancellation:state==='cancelled'?{actor:source==='admin'||source==='owner'?'admin':source==='customer'?'customer':source==='system'||source==='verified-provider-status'?'system':null,
     reason:evidence?.reason,at:evidence?.at}:null}];
