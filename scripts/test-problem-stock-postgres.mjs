@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {randomBytes,randomUUID} from 'node:crypto';
 import pg from '../mirpanel-admin/node_modules/pg/lib/index.js';
 import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';
-import {problemStock,latestProblemDelivery,problemStockChatCards} from '../mirpanel-admin/community/problem-stock.mjs';
+import {problemStock,latestProblemDelivery,problemStockChatCards,replacementSummary} from '../mirpanel-admin/community/problem-stock.mjs';
 import {createCustomerOrderMailer,deliveryRecords,ownerCodes} from '../mirpanel-admin/community/order-delivery.mjs';
 import {createAccountOrders} from '../mirpanel-admin/account-orders.mjs';
 import {freeManagementClause} from '../mirpanel-admin/community/ready-stock-management.mjs';
@@ -81,7 +81,7 @@ try{
  await assert.rejects(run({role:'seller',id:other,version:1},{...source,action:'open'}),{status:403});
  await assert.rejects(run({role:'seller',id:other,version:1},{...source,action:'send',requestId:randomUUID(),rows:[{deliveryId:buyers[0].deliveryId,email:mailbox('other'),password}]}),{status:403});
  const listing=await run({role:'seller',id:seller,version:1},{...source,action:'open'});
- assert.equal(listing.rows.length,6);
+ assert.equal(listing.rows.length,6);assert(listing.rows.every(row=>row.customer===null));
  assert.equal((await run(staffActor,{...source,action:'open'})).rows.length,6);
  await assert.rejects(run({...staffActor,version:0},{...source,action:'open'}),{status:403});
  console.log('T7 PostgreSQL PASS');
@@ -124,4 +124,13 @@ try{
  }
  assert((await deliveryRecords(pool,buyers.map(buyer=>buyer.id))).every(row=>row.replaced_at));
  console.log('T6 PostgreSQL PASS');
+ const saved=await replacementSummary(pool,[buyers[0].stockId,freeTarget]);
+ assert.equal(saved.get(freeTarget).orders,6);assert.equal(saved.get(buyers[0].stockId).orders,6);
+ const nextSource={...source,id:freeTarget};
+ assert.equal((await run(owner,{...nextSource,action:'open'})).repeatRequired,true);
+ const repeat={...nextSource,action:'send',requestId:randomUUID(),rows:[{deliveryId:buyers[0].deliveryId,email:mailbox('repeat'),password}]};
+ await assert.rejects(run(owner,repeat),{status:409});
+ assert.equal((await run(owner,{...repeat,confirmRepeat:true})).sent,1);
+ assert.equal((await replacementSummary(pool,[freeTarget])).get(freeTarget).orders,1);
+ console.log('PASS persisted replacement metadata and explicit repeat confirmation');
 }finally{await mailer.stop();await pool.end();}

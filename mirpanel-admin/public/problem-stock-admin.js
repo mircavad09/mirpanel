@@ -15,16 +15,27 @@ export async function openProblemStock({api,endpoint,source,button,productName,t
  status.setAttribute('role','status');form.autocomplete='off';form.hidden=true;
  dialog.append(heading,status,form);document.body.append(dialog);dialog.showModal();
  dialog.addEventListener('close',()=>{form.reset();dialog.remove();if(button.isConnected)button.focus();});
- const request=(action,extra={})=>api(endpoint,{method:'POST',body:JSON.stringify({...source,action,...extra})});
+ let confirmRepeat=false;
+ const request=(action,extra={})=>api(endpoint,{method:'POST',body:JSON.stringify({...source,action,...(confirmRepeat?{confirmRepeat:true}:{}),...extra})});
  function field(label,name,type='text'){
   const node=element('label',t(label)),input=element('input');input.name=name;input.type=type;
   input.autocomplete=type==='password'?'new-password':'off';input.spellcheck=false;
   input.placeholder=t(label);input.setAttribute('aria-label',t(label));node.replaceChildren(input);return [node,input];
  }
  const makeButton=(label,type='button')=>{const b=element('button',t(label));b.type=type;b.className='btn';return b;};
- let rows;
- try{({rows}=await request('open'));}catch(e){status.textContent=e.message;return;}
+ let rows,repeatRequired;
+ try{({rows,repeatRequired}=await request('open'));}catch(e){status.textContent=e.message;return;}
  if(!dialog.open)return;
+ if(repeatRequired){
+  const prompt=element('div'),yes=makeButton('Bəli'),no=makeButton('Xeyr');
+  status.textContent=t('Bu hesab artıq əvəzlənib. Yenə də əvəzləmək istəyirsiniz?');
+  prompt.append(yes,no);status.after(prompt);no.focus();
+  const accepted=await new Promise(resolve=>{
+   yes.onclick=()=>resolve(true);no.onclick=()=>{dialog.close();resolve(false);};
+   dialog.addEventListener('close',()=>resolve(false),{once:true});
+  });
+  prompt.remove();if(!accepted||!dialog.open)return;confirmRepeat=true;
+ }
  if(!rows.length){status.textContent=t('Bu hesab üçün aktiv sifariş tapılmadı.');return;}
  status.textContent='';
  subtitle.textContent=[productName,rows.length+' '+t('sifariş')].filter(Boolean).join(' · ');

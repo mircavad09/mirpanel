@@ -1549,7 +1549,7 @@ const rows=data.rows||[];list.innerHTML=`<div class="warningBox">Bu qeydlər avt
         if(card&&copyFields&&paymentState.permissions.fields){
           const block=copyFields.closest('[data-order-line-fields]');
           const rows=[...block.querySelectorAll('[data-order-field-label]')].filter(label=>!label.parentElement.querySelector('[data-order-field-value]')?.hidden).map(label=>
-            label.textContent+': '+label.parentElement.querySelector('[data-order-field-value]').textContent);
+            label.textContent+': '+(label.parentElement.querySelector('[data-order-field-value] strong')?.textContent??label.parentElement.querySelector('[data-order-field-value]').textContent));
           await navigator.clipboard.writeText(rows.join('\n'));
           toast('Müştəri məlumatları kopyalandı.');
           return;

@@ -418,10 +418,13 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
    if(!o||!security)return null;
    if(isClosedPasswordOrder(o)||sellerId&&await correctionRequestSeller(pool,orderId)!==sellerId)
     return {spotify:isSpotify(o.product_title),previous:'••••',current:'••••',masked:true};
-   const prior=(await pool.query(`select update_cipher from ${S}order_info_requests where order_id=$1 and id<>$2
-    and reason='password' and update_cipher is not null order by created_at desc limit 1`,[orderId,o.request_id])).rows[0];
-   const password=r=>{try{return JSON.parse(security.decryptSecret(r.update_cipher)).password||null;}catch{return null;}};
-   return {spotify:isSpotify(o.product_title),previous:password(prior)||passwordAccount(o,security)?.password||null,current:password(o)};
+   const {rows}=await pool.query(`select update_cipher from ${S}order_info_requests where order_id=$1 and id<>$2
+    and reason='password' and update_cipher is not null order by created_at desc limit 20`,[orderId,o.request_id]);
+   const values=row=>{try{return JSON.parse(security.decryptSecret(row.update_cipher));}catch{return {};}};
+   const current=values(o),history=rows.map(values),original=passwordAccount(o,security);
+   const previous=key=>history.find(entry=>entry[key])?.[key]||original?.[key]||null;
+   return {spotify:isSpotify(o.product_title),previous:previous('password'),current:current.password||null,
+    ...(current.email?{email:{previous:previous('email'),current:current.email}}:{})};
   },
   async customerRequests(userId){if(!userId)return [];const pool=await ready();
    const {rows}=await pool.query(`select r.id,r.order_id,r.reason,r.note,r.status,r.requested_role,r.update_cipher,

@@ -1,6 +1,6 @@
 import {faqEditor} from './support-faq-admin.js?v=faq-1';
 import {orderChatCard} from './order-chat-cards.js?v=p9-merge-1';
-import {openSupportOrders} from './support-orders.js?v=staff-chat-design-1';
+import {openSupportOrders} from './support-orders.js?v=fix2-1';
 import {supportLiveFeed} from './support-live-client.js?v=support-admin-20261128';
 import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage} from './support-chat-ui.js?v=faq-1';
 import {supportOutbox} from './support-outbox.js?v=support-outbox-20261201';
@@ -347,6 +347,6 @@ export function supportSummaryPolling({api,container,link,onThread,publicStaff=f
 }
 const root=document.querySelector('#privateSupportStaff');if(root){
  const api=async(action,body,query='')=>{const c=new AbortController(),timer=setTimeout(()=>c.abort(),12000);try{const r=await fetch('/api/community/support/staff/'+action+query,{credentials:'same-origin',cache:'no-store',signal:c.signal,...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});const d=await r.json();if(!r.ok)throw Object.assign(Error(d.error||'Yükləmə alınmadı.'),{status:r.status});return d;}finally{clearTimeout(timer);}};
- await import('/team-i18n.js?v=staff-chat-design-1').catch(()=>{});
+ await import('/team-i18n.js?v=fix2-1').catch(()=>{});
  const bar=el('aside'),link=el('a','Canlı dəstək');link.href='/canli-destek';root.before(bar);const desk=mountSupportDesk(root,{api});supportSummaryPolling({api,container:bar,link,onThread:id=>void desk.openThread(id).catch(()=>{})});const requested=new URLSearchParams(location.search).get('thread');if(/^[a-f0-9-]{36}$/i.test(requested||''))void desk.openThread(requested).catch(()=>{});
 }

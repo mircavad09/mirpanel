@@ -1,7 +1,7 @@
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const t=(key,values={})=>{
  const name='chat.'+key,i18n=window.MirpanelTeamI18n;
- return (i18n?.t(name)??name).replace(/\{(\w+)\}/g,(match,k)=>Object.hasOwn(values,k)?values[k]:match);
+ return (i18n?.t(name)??'Translation unavailable').replace(/\{(\w+)\}/g,(match,k)=>Object.hasOwn(values,k)?values[k]:match);
 };
 const lang=()=>window.MirpanelTeamI18n?.lang()||'az';
 const money=(n,c='AZN')=>n==null?'—':Number(n).toFixed(2).replace('.',lang()==='az'?',':'.')+' '+(c==='AZN'?'₼':c);

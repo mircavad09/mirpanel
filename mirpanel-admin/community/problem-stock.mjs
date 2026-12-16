@@ -87,7 +87,7 @@ async function deliveries(db,security,units,isRoom){
   const line=deliveryLines(order)[order.line_index];
   if(!line)continue;
   const latest=await latestProblemDelivery(db,security,order.delivery_id,order.id,order.user_id);
-  if(latest&&latest.oldUnitId===unit.id)continue;
+
   const stored=decoded(security,order.message_cipher,order.delivery_id);
   if(stored.order!==order.id||stored.line!==order.line_index)throw fail(409,'Təhvil əlaqəsi təsdiqlənmədi.');
   const value=latest?.credentials||(isRoom?{
@@ -95,7 +95,7 @@ async function deliveries(db,security,units,isRoom){
    roomName:unit.room_name,roomCode:decoded(security,unit.pin_cipher,unit.id).pin
   }:stored);
   if(!value.email||!value.password)continue;
-  active.push({order,unit,line,value,stored,term});
+  active.push({order,unit,line,value,stored,term,replaced:!!latest});
  }
  return active.sort((a,b)=>String(a.order.order_code).localeCompare(String(b.order.order_code),undefined,{numeric:true}));
 }
@@ -182,14 +182,17 @@ export async function problemStock(pool,security,actor,input){
   }
   const units=await sources(db,security,actor,input);
   const active=await deliveries(db,security,units,isRoom);
+  const replacements=await replacementSummary(db,units.map(unit=>unit.id));
   if(input.action==='open'){
    await db.query('commit');
    return {rows:active.map(({order,line,value,term})=>({deliveryId:order.delivery_id,code:String(order.order_code),
-    customer:order.customer,plan:line.planName,roomName:value.roomName||'',roomCode:value.roomCode||'',expiresOn:term.expiresOn}))};
+    customer:actor.role==='seller'?null:order.customer,plan:line.planName,roomName:value.roomName||'',roomCode:value.roomCode||'',expiresOn:term.expiresOn})),
+    repeatRequired:replacements.size>0||active.some(row=>row.replaced)};
   }
   const chosen=selections.map(inputRow=>{
    const source=active.find(row=>row.order.delivery_id===inputRow.deliveryId);
    if(!source)throw fail(409,'Seçilmiş sifarişin aktiv hesabı dəyişib. Siyahını yeniləyin.');
+   if((source.replaced||replacements.size>0)&&input.confirmRepeat!==true)throw fail(409,'Bu hesab artıq əvəzlənib. Təkrarı təsdiqləyin.');
    return {inputRow,source};
   });
   const unavailable=new Set(units.map(row=>row.id));
@@ -238,6 +241,21 @@ export async function problemStock(pool,security,actor,input){
   await db.query('commit');
   return {sent:chosen.length};
  }catch(error){await db.query('rollback');throw error;}finally{db.release();}
+}
+
+export async function replacementSummary(db,ids){
+ if(!ids.length||!await available(db))return new Map();
+ const {rows}=await db.query(`with matching as (
+  select e.request_id,e.created_at,e.id,u.unit_id
+  from ${table} e cross join lateral (values(e.old_unit_id),(e.new_unit_id)) u(unit_id)
+  where e.old_unit_id=any($1::uuid[]) or e.new_unit_id=any($1::uuid[])
+ ), latest as (
+  select distinct on(unit_id) unit_id,request_id,created_at from matching
+  where unit_id=any($1::uuid[]) order by unit_id,created_at desc,id desc
+ )
+ select l.unit_id,l.created_at,(select count(distinct order_id)::int from ${table} where request_id=l.request_id) orders
+ from latest l`,[ids]);
+ return new Map(rows.map(row=>[row.unit_id,{at:row.created_at,orders:row.orders}]));
 }
 
 export async function latestProblemDelivery(db,security,deliveryId,orderId,userId,id=null){
