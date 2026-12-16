@@ -22,7 +22,7 @@ try{
  const store=createTeamStore(async()=>pool),team=createTeamV2(async()=>pool,{security});
  const create=login=>store.create({role:'owner',login:'fixture'},{login,role:'seller',password:old,products:['ordinary']});
  const a=await create('synthetic-a'),b=await create('synthetic-b');
- const actor=s=>({id:s.id,login:s.login,role:'seller',version:1,token:'synthetic'});
+ const actor=s=>({id:s.id,login:s.id===a.id?'synthetic-a':'synthetic-b',role:'seller',version:1,token:'synthetic'});
  await f.db.exec(f.db.read('mirpanel-admin/community/ready-stock-migration.sql'));
  await f.db.exec(f.db.read('mirpanel-admin/community/ready-stock-product-messages-migration.sql'));
  await ensureStaffReaders(pool);
@@ -32,7 +32,7 @@ try{
  await saveProductMessage(pool,security,catalog,{productId:'ordinary',message:'Synthetic delivery'});
  await pool.query("insert into wallet_accounts(user_id,cents) values('a',10000)");
  async function seed(code,quantity,cartItems){
-  const buyer={user:'a'},key='a'.repeat(64),items=[{productId:'ordinary',planIndex:0,quantity:1}];
+  const buyer={user:'a'},key='a'.repeat(64),items=[{productId:'ordinary',planIndex:0,quantity:Number(code)-5000}];
   const quote=await f.shop.quote(buyer,items,key);
   const orderId=(await f.shop.checkout(buyer,key,{requestId:id(),mode:'wallet',items:[{...items[0],termsVersion:quote.items[0].termsVersion}],consentAccepted:true})).orderId;
   await pool.query(`update public.payment_orders set order_code=$2,product_id='ordinary',product_title='Synthetic Spotify',plan_name='1 aylıq',quantity=$3,checkout_snapshot=$4 where id=$1`,

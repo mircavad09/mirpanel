@@ -368,6 +368,11 @@ export function mountSellerOrderTabs(host,request=financeApi){
  document.addEventListener('mirpanel:seller-order-change',()=>{if(panel.isConnected&&!host.closest('.hidden'))void read();});
  if(window.MirpanelTeam)document.addEventListener('mirpanel:team-language',()=>{if(panel.isConnected)void read();});
  if(window.MirpanelTeam)document.addEventListener('mirpanel:team-preferences',()=>{if(panel.isConnected&&!host.closest('.hidden'))void read();});
- if(window.MirpanelTeam){const poll=setInterval(()=>{if(!panel.isConnected)clearInterval(poll);else if(current==='pending'&&!document.hidden&&!host.closest('.hidden'))void read();},60000);}
+ if(window.MirpanelTeam){
+  const sync=()=>{if(!panel.isConnected){clearInterval(poll);window.removeEventListener('focus',sync);return;}
+   if(!document.hidden&&!host.closest('.hidden')&&!document.querySelector('.sellerOrderSheet[open]'))void read();
+  };
+  const poll=setInterval(sync,15000);window.addEventListener('focus',sync);
+ }
  void read();
 }

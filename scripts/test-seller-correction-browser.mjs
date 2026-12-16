@@ -4,8 +4,13 @@ const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chr
 try{
  for(const width of [390,1440]){
   const page=await browser.newPage({viewport:{width,height:850}});page.setDefaultTimeout(5000);
+  let customerReply;
   await page.route('https://seller-correction.test/**',async route=>{
    const path=new URL(route.request().url()).pathname;
+   if(path==='/customer')return route.fulfill({contentType:'text/html; charset=utf-8',body:`<!doctype html><details open data-order-id="synthetic"><summary><span class="browser-order-status" data-status="completed">Completed</span></summary><div data-customer-inputs></div></details><script src="/order-info-request.js"></script>`});
+   if(['/order-info-request.js','/order-info-request.css'].includes(path))return route.fulfill({path:path.slice(1),contentType:path.endsWith('.css')?'text/css':'text/javascript'});
+   if(path==='/api/payments/my-orders/info-requests')return route.fulfill({json:{requests:[{orderId:'synthetic',reason:'password',spotify:true,deliveryCorrection:true,status:'waiting_customer',message:'Synthetic correction'}]}});
+   if(path==='/api/payments/my-orders/synthetic/info-request'){customerReply=route.request().postDataJSON();return route.fulfill({json:{ok:true}});}
    if(path!=='/')return route.fulfill({path:'mirpanel-admin/public'+path,contentType:path.endsWith('.css')?'text/css':'text/javascript'});
    return route.fulfill({contentType:'text/html; charset=utf-8',body:`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><section id="orders"></section><script type="module">
     import {mountSellerOrderTabs} from '/team-seller-finance.js';
@@ -39,6 +44,14 @@ try{
   assert.equal(await page.locator('[data-seller-tab=pending] strong').textContent(),'0');
   assert.equal(await page.locator('[data-seller-tab=today] strong').textContent(),'1');
   assert.equal(await page.locator('[data-seller-tab=today] small').textContent(),'Today Done');
+  await page.goto('https://seller-correction.test/customer');
+  const correction=page.locator('[data-delivery-correction]');
+  await correction.locator('[name=password]').fill('Test-Pass-123@@@');
+  await correction.locator('[name=email]').fill('numune@example.com');
+  await correction.locator('button[type=submit]').click();
+  await correction.locator('.order-info-request-done').waitFor();
+  assert.deepEqual(customerReply,{email:'numune@example.com',password:'Test-Pass-123@@@'});
+  assert.equal(await page.locator('.browser-order-status').textContent(),'Completed');
   await page.close();console.log('T5 PASS',width);
  }
 }finally{await browser.close();}

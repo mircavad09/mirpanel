@@ -46,7 +46,7 @@ export function sellerOrderReport(orders,select=()=>true,estimate=false){
 }
 
 export async function readSellerOrders(c,{account,grants,catalog,exchange,today,tab,filters,security}){
- const relations=(await c.query("select to_regclass('mirpanel_community.order_info_requests') info,to_regclass('mirpanel_community.team_profiles') profiles,to_regclass('mirpanel_community.team_chat_lang_choice') language,to_regclass('mirpanel_community.community_member_numbers') numbers,to_regclass('mirpanel_community.customer_order_deliveries') deliveries,to_regclass('mirpanel_community.shop_lines') shop,to_regclass('mirpanel_community.ready_stock_product_messages') templates,to_regclass('mirpanel_community.seller_tasks') tasks")).rows[0];
+ const relations=(await c.query("select to_regclass('mirpanel_community.order_info_requests') info,to_regclass('mirpanel_community.team_profiles') profiles,to_regclass('mirpanel_community.team_chat_lang_choice') language,to_regclass('mirpanel_community.community_member_numbers') numbers,to_regclass('mirpanel_community.customer_order_deliveries') deliveries,to_regclass('mirpanel_community.shop_lines') shop,to_regclass('mirpanel_community.ready_stock_product_messages') templates,to_regclass('mirpanel_community.seller_tasks') tasks,to_regclass('mirpanel_community.team_product_access') access")).rows[0];
  const {rows}=await c.query(`select o.id,o.order_code,o.status,o.completed_at,o.created_at,o.product_id,o.product_title,o.plan_name,o.quantity,o.payment_confirmed,o.checkout_snapshot,
   to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation,to_jsonb(o)->>'rejected_at' rejected_at,to_jsonb(o)->>'rejection_reason' rejection_reason,
   coalesce(u.name,to_jsonb(o)->>'customer_name') customer, ${relations.numbers?'n.member_number::text':'null'} customer_number,
@@ -61,6 +61,9 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
   order by o.created_at desc,o.id desc`,[grants]);
  const scoped=[...new Map(rows.filter(o=>orderAllowed(o,grants)).map(o=>[o.id,o])).values()];
  const ids=scoped.map(o=>o.id);
+ const exclusive=new Set(!security||!relations.access?[]:(await c.query(`select p.product_id from ${S}team_product_access p
+  join ${S}team_accounts a on a.id=p.account_id and a.role='seller' and not a.blocked
+  where p.product_id=any($1::text[]) group by p.product_id having count(distinct p.account_id)=1 and bool_or(p.account_id=$2)`,[grants,account])).rows.map(row=>row.product_id));
  const priceRows=await c.query(`select product_id,plan_signature,sell_usd,cost_usd from ${S}seller_plan_prices where account_id=$1 and product_id=any($2::text[])`,[account,grants]);
  const salesRows=await c.query(`select distinct on(target_id) target_id,product_id,plan_signature,sell_usd,cost_usd,rate_inr,rate_pkr,created_at from ${S}seller_sales where account_id=$1 and source='order' and status='active' and target_id=any($2::uuid[])
    order by target_id,(ref_id like 'completed-order:%') desc,created_at desc`,[account,ids]);
@@ -170,7 +173,7 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
    const foreign=attributedElsewhere.has(o.id)||assigned&&(!assigned.has(account)||assigned.size!==1)||
     latest&&!ownSellerDelivery(latest.actor,account)||!latest&&audit&&audit.actor_id!==account||
     !latest&&report?.actor_role==='seller'&&report.actor_id&&report.actor_id!==account;
-   const reveal=o.state!=='cancelled'&&!foreign&&(latest||assigned?.has(account)||audit?.actor_id===account||report?.actor_id===account);
+   const reveal=o.state!=='cancelled'&&!foreign&&(latest||assigned?.has(account)||audit?.actor_id===account||report?.actor_id===account||pending&&exclusive.has(line.id));
    if(reveal)try{
     const checkout=sellerAccountFields(raw,line,i,catalog,security,latest?null:updated);
     const saved=latest?deliveredSellerAccount(latest,security):{};
