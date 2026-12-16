@@ -23,6 +23,7 @@ import {decodeGithubFile} from './github-file.mjs';
 import {createApiIntegrations} from './api-integrations.mjs';
 import {createPaymentSecurity} from './payment-security.mjs';
 import {verifyEpointResult} from './epoint-result.mjs';
+import {walletMethodAllowedForUserAgent,WALLET_DEVICE_ERROR} from './community/public/wallet-device-detect.js';
 import {epointMethods,epointPurchaseMethods,startEpointCheckout,readEpointCheckout,readAppleCheckout,readEpointPayment,leaveEpointPayment,epointLimits,resolveEpointReturn} from './epoint-checkout.mjs';
 import {epointWallets} from './epoint-api.mjs';
 import {previewOwner,startGooglePreview,readGooglePreview,googlePreviewHTML,googlePreviewRef} from './epoint-preview.mjs';
@@ -1793,6 +1794,7 @@ const server = http.createServer(async (request, response) => {
         if(String(request.headers['content-type']).split(';')[0]!=='application/json')return json(response,415,{error:'JSON tələb olunur.'});
         const raw=await readRawBody(request,1024);
         let body;try{body=JSON.parse(raw.toString('utf8'));}catch{return json(response,400,{error:'Ödəniş sorğusu düzgün deyil.'});}
+        if(!walletMethodAllowedForUserAgent(body?.method,request.headers['user-agent']))return json(response,400,{error:WALLET_DEVICE_ERROR});
         return json(response,200,await startEpointCheckout(pool,user,body));
       }catch(error){
         const status=Number.isInteger(error.status)&&error.status>=400&&error.status<=599?error.status:503;

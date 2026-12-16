@@ -40,24 +40,25 @@ const server=http.createServer(async(req,res)=>{
 try{
  for(const engine of ['chrome','webkit']){
   const b=await(engine==='chrome'?chromium:webkit).launch({headless:true,executablePath:engine==='chrome'?'C:/Program Files/Google/Chrome/Application/chrome.exe':'C:/Users/user/AppData/Local/ms-playwright/webkit-2336/Playwright.exe'});
-  try{for(const [device,width,method,ua,touch,capable,visibleWallet] of [
-   ['iphone',390,'apple-pay','iPhone; CPU iPhone OS 18_0 like Mac OS X',5,true,'apple-pay'],
-   ['ipad',820,'apple-pay','iPad; CPU OS 18_0 like Mac OS X',5,true,'apple-pay'],
-   ['ipad-desktop',1024,'apple-pay','Macintosh; Intel Mac OS X 10_15_7',5,true,'apple-pay'],
-   ['android',390,'google-pay','Linux; Android 14',5,true,'google-pay'],
-   ['mac',1440,'card','Macintosh; Intel Mac OS X 10_15_7',0,true,null],
-   ['windows',1440,'birbank','Windows NT 10.0',0,true,null],
-   ['unsupported-ios',320,'card','iPhone; CPU iPhone OS 18_0 like Mac OS X',5,false,null],
-   ['unsupported-android',390,'card','Linux; Android 14',5,false,null],
+  try{// Rule: iPhone/iPad (any browser, in-app too) -> Apple Pay; Android -> Google Pay; computer -> neither.
+  // No wallet API is present in the page: ApplePaySession / PaymentRequest do not decide.
+  for(const [device,width,method,ua,touch,visibleWallet] of [
+   ['iphone',390,'apple-pay','iPhone; CPU iPhone OS 18_0 like Mac OS X',5,'apple-pay'],
+   ['ipad',820,'apple-pay','iPad; CPU OS 18_0 like Mac OS X',5,'apple-pay'],
+   ['ipad-desktop',1024,'apple-pay','Macintosh; Intel Mac OS X 10_15_7',5,'apple-pay'],
+   ['android',390,'google-pay','Linux; Android 14',5,'google-pay'],
+   ['mac',1440,'card','Macintosh; Intel Mac OS X 10_15_7',0,null],
+   ['windows',1440,'birbank','Windows NT 10.0',0,null],
+   ['iphone-instagram',320,'apple-pay','iPhone; CPU iPhone OS 18_0 like Mac OS X) Instagram 357.0 (iPhone15,2',5,'apple-pay'],
+   ['android-webview',390,'google-pay','Linux; Android 14; wv',5,'google-pay'],
   ]){
    // m10 is enabled only in this isolated fixture to exercise the shared code.
    m10=false;const c=await b.newContext({viewport:{width,height:850},userAgent:'Mozilla/5.0 ('+ua+') Safari/605.1',hasTouch:touch>0}),p=await c.newPage(),errors=[];
-   p.on('pageerror',e=>errors.push(e.message));await c.addInitScript(({touch,capable,previousMethod})=>{
+   p.on('pageerror',e=>errors.push(e.message));await c.addInitScript(({touch,previousMethod})=>{
     Object.defineProperty(navigator,'maxTouchPoints',{value:touch});
-    Object.defineProperty(window,'ApplePaySession',{value:{canMakePayments:()=>capable}});
-    Object.defineProperty(window,'PaymentRequest',{value:class{canMakePayment(){return Promise.resolve(capable);}}});
+    delete window.ApplePaySession;delete window.PaymentRequest;
     if(previousMethod&&!sessionStorage.getItem('mirpanel.epoint.wallet.v1.selection'))sessionStorage.setItem('mirpanel.epoint.wallet.v1.selection',JSON.stringify({accountId:'isolated-wallet',method:previousMethod,cents:700,attempts:{}}));
-   },{touch,capable,previousMethod:method==='card'?(device.includes('android')?'google-pay':'apple-pay'):null});
+   },{touch,previousMethod:method==='card'?(device.includes('android')?'google-pay':'apple-pay'):null});
    await c.route('**/*',route=>{
     const u=new URL(route.request().url());if(u.origin===origin)return route.continue();
     if(u.origin==='https://epoint.az'&&u.pathname.startsWith('/api/1/token/widget/'))return route.fulfill({contentType:'text/html; charset=utf-8',body:'<meta charset="utf-8"><h2>'+names[method]+' — sınaq pəncərəsi</h2><p>Real ödəniş yoxdur</p>'});

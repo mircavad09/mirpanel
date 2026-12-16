@@ -1,6 +1,6 @@
 import {notify,paymentNotice} from '/top-notifications.js?v=1';
 import {widgetIssue,widgetIssueText} from './epoint-widget-issue.js?v=1';
-import {walletDeviceSupports,appleMoney as money} from './epoint-wallet.js?v=balance-device-1';
+import {walletDeviceSupports,appleMoney as money} from './epoint-wallet.js?v=wallet-device-2';
 import {paymentSelectionURL} from './payment-return-selection.js?v=1';
 const names={card:'Bank kartı — Visa / Mastercard','apple-pay':'Apple Pay','google-pay':'Google Pay',birbank:'Birbank',m10:'m10'};
 const validRef=value=>typeof value==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(value);

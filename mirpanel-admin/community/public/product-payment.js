@@ -1,5 +1,5 @@
 import {paymentTileIcon} from './payment-tile-icon.js?v=bank-first-20261204';
-import {walletDeviceSupports} from './wallet-device.js?v=terminal-wallet-1';
+import {walletDeviceSupports} from './wallet-device.js?v=wallet-device-2';
 const methods={
  card:{title:'Bank kartı',detail:'Visa / Mastercard',logo:'bank-card.svg'},
  'apple-pay':{title:'Apple Pay',detail:'Tez ödəniş',logo:'apple-pay-mark.svg'},
@@ -16,7 +16,7 @@ export async function readProductPaymentMethods(signal){
  config=await response.json();
  }finally{clearTimeout(deadline);signal?.removeEventListener('abort',abort);}
  const available=new Set((await Promise.all(Object.keys(methods).map(async method=>config.purchaseMethods?.[method]===true&&(method==='card'||await walletDeviceSupports(method,globalThis,{checkoutSafari:true}))?method:null))).filter(Boolean));
- try{sessionStorage.setItem('mirpanel.cart.methods.v3',JSON.stringify({at:Date.now(),values:[...available]}));}catch{}
+ try{sessionStorage.setItem('mirpanel.cart.methods.v4',JSON.stringify({at:Date.now(),values:[...available]}));}catch{}
  return available;
 }
 export async function productPaymentChoices({host,el,select,signal,initial,autoSelect=true,getSelected=()=>null,expansion={open:false},onRender=()=>{},availability=()=>readProductPaymentMethods(signal)}){
