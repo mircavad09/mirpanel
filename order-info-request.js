@@ -11,7 +11,9 @@
  let requests=[],loaded=false,busy=false;
  const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
  async function load(){
-  try{const r=await fetch('/api/payments/my-orders/info-requests',{credentials:'same-origin',cache:'no-store'});if(!r.ok)return;const d=await r.json();requests=Array.isArray(d.requests)?d.requests:[];loaded=true;paint();}catch{}
+  try{const r=await fetch('/api/payments/my-orders/info-requests',{credentials:'same-origin',cache:'no-store'});if(!r.ok)return;const d=await r.json();requests=Array.isArray(d.requests)?d.requests:[];loaded=true;
+   const active=new Set(requests.filter(req=>req.deliveryCorrection).map(req=>req.orderId));for(const node of document.querySelectorAll('[data-delivery-correction]'))if(!active.has(node.dataset.infoRequest))node.remove();
+   paint();}catch{}
  }
  // Lines: URL lines become links, "1. …" lines an ordered list, the rest paragraphs.
  function message(text){
@@ -40,9 +42,9 @@
    wrap.append(red,el('p','order-info-password-wait','⏳ Sifarişiniz gözləmədədir. Yeni şifrəni göndərmədiyiniz müddətcə sifarişiniz gözləmədə qalacaq. Əməkdaşlarımız sizi gözləyir. 💛'));
   }else wrap.append(message(req.message));
   const form=el('form','order-info-request-form'),error=el('p','order-info-request-error');error.setAttribute('role','alert');
-  const fields=req.reason==='password'?['password']:(req.fields||[]);
-  for(const f of fields){const [fallback,name,auto]=LABELS[f]||[f,f,'off'];const l=el('label',null,spotify?'Yeni Spotify şifrəniz':fallback),i=el('input');i.name=name;i.setAttribute('aria-label',spotify?'Yeni Spotify şifrəniz':fallback);i.type=name==='email'?'email':'text';i.autocomplete=auto;i.maxLength=200;i.required=true;i.spellcheck=false;i.autocapitalize='off';l.append(i);
-   if(password){
+  const fields=req.reason==='password'?(req.deliveryCorrection?['password','email']:['password']):(req.fields||[]);
+  for(const f of fields){const [fallback,name,auto]=LABELS[f]||[f,f,'off'];const label=f==='email'&&req.deliveryCorrection?'Yeni e-poçt ünvanı (istəyə bağlı)':spotify?'Yeni Spotify şifrəniz':fallback;const l=el('label',null,label),i=el('input');i.name=name;i.setAttribute('aria-label',label);i.type=name==='email'?'email':'text';i.autocomplete=auto;i.maxLength=200;i.required=!(f==='email'&&req.deliveryCorrection);i.spellcheck=false;i.autocapitalize='off';l.append(i);
+   if(password&&f==='password'){
     const eye=el('button','order-info-password-eye','👁');eye.type='button';eye.setAttribute('aria-label','Şifrəni gizlət');
     eye.onclick=()=>{i.type=i.type==='text'?'password':'text';eye.setAttribute('aria-label',i.type==='text'?'Şifrəni gizlət':'Şifrəni göstər');};const control=el('span','order-info-password-control');control.append(i,eye);l.append(control);
    }
@@ -118,6 +120,13 @@
   const card=document.querySelector('[data-order-id="'+CSS.escape(req.orderId)+'"]');if(!card)return;
   const state=req.customerStatus||req.status;
   const pill=card.querySelector('.browser-order-status');
+  if(req.deliveryCorrection){
+   const old=card.querySelector('[data-delivery-correction]');
+   if(old?.dataset.state===state&&!force)return;
+   const next=box(req);next.dataset.deliveryCorrection='';
+   if(old)old.replaceWith(next);else {const summary=card.querySelector('summary');if(summary)summary.after(next);else card.prepend(next);}
+   return;
+  }
   if(req.reason==='password'&&req.spotify&&card.querySelectorAll('[data-customer-inputs]').length===1){
    paintSpotify(card,pill,req,force);return;
   }
@@ -132,4 +141,5 @@
  document.addEventListener('toggle',event=>{if(event.target.matches?.('[data-order-id][open]'))paint();},true);
  let queued=false;new MutationObserver(()=>{if(!queued){queued=true;requestAnimationFrame(()=>{queued=false;paint();});}}).observe(document.documentElement,{childList:true,subtree:true});
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',load);else load();
+ setInterval(()=>{if(!document.hidden&&requests.some(req=>req.deliveryCorrection))void load();},15000);
 })();

@@ -8,17 +8,18 @@ import {fileURLToPath} from 'node:url';
 import {ensureSchema} from '../community/schema-setup.mjs';
 import {createTeamChat} from './team-chat.mjs';
 import {customerStatus as deliveryStatus} from '../community/order-delivery.mjs';
+import {sellerCorrectionDelivery,correctionRequestSeller,sellerAssignedElsewhere} from './seller-order-account.mjs';
 
 const S='mirpanel_community.';
 const fail=(status,message,code)=>Object.assign(Error(message),{status,...(code?{code}:{})});
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export async function completionActors(pool,ids,{installed,profiles}={}){
+export async function completionActors(pool,ids,{installed,profiles,credentials=false,sellerView=false}={}){
  const byOrder=new Map();
  if(!ids.length)return byOrder;
  const present=installed??(await pool.query("select to_regclass('mirpanel_community.customer_order_deliveries') is not null ok")).rows[0].ok;
  if(!present)return byOrder;
  const names=profiles??(await pool.query("select to_regclass('mirpanel_community.team_profiles') is not null ok")).rows[0].ok;
- const {rows}=await pool.query(`select d.order_id,d.line_index,d.quantity,d.delivered_at,d.actor,
+ const {rows}=await pool.query(`select d.order_id,d.line_index,d.quantity,d.delivered_at,d.actor,${credentials?'d.message_cipher,':''}${sellerView?"to_jsonb(d)->>'replacement_at' replaced_at,":''}
   coalesce(${names?"nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),":''}a.login) name
   from ${S}customer_order_deliveries d
   left join ${S}team_accounts a on a.id::text=substring(d.actor from '^(?:team-staff|team-seller|seller):([a-f0-9-]{36})$')
@@ -346,9 +347,10 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
     if(open&&open.status==='waiting_customer'&&open.reason===reason&&(reason!=='other'||isNoAccess(open.reason,open.note)===noAccess)){await c.query('commit');return {id:open.id,orderId:order.id,userId:null,status:'waiting_customer',statusLabel:reason==='password'?PASSWORD_WAIT_LABEL:INFO_STATUS.waiting_customer,reason,duplicate:true};}
     const owner=(await c.query(`select user_id from ${S}community_order_owners where order_id=$1`,[order.id])).rows[0]?.user_id||null;
     if(reason==='password'){
-     const stored=(await c.query(`select id,status,completed_at,checkout_snapshot,product_id,product_title,plan_name,to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation from public.payment_orders o where id=$1 for update`,[order.id])).rows[0];
+     const stored=(await c.query(`select id,status,completed_at,checkout_snapshot,product_id,product_title,plan_name,quantity,to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation from public.payment_orders o where id=$1 for update`,[order.id])).rows[0];
      if(!owner)throw fail(409,'Sifariş müştəri hesabına bağlı deyil.');
-     if(!stored||isClosedPasswordOrder(stored))throw fail(409,'Bu sifariş artıq bağlanıb.');
+     if(!stored||isClosedPasswordOrder(stored)&&!(actor.role==='seller'&&await sellerCorrectionDelivery(c,stored,actor.id,security)))throw fail(409,'Bu sifariş artıq bağlanıb.');
+     if(actor.role==='seller'&&await sellerAssignedElsewhere(c,order.id,actor.id))throw fail(403,'Bu sifariş sizə aid deyil.');
      if(stored.checkout_snapshot?.cartVersion===2&&stored.checkout_snapshot.items?.length!==1)throw fail(409,'Şifrə sorğusu tək məhsullu sifariş üçün açıla bilər.');
     }
     await c.query(`update ${S}order_info_requests set status='resolved',updated_at=clock_timestamp() where order_id=$1 and status<>'resolved'`,[order.id]);
@@ -410,11 +412,12 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
    return out;
   },
   // Customer side: own open requests, and sending the new details (encrypted, replaces the old values on delivery).
-  async passwordReview(orderId){
+  async passwordReview(orderId,sellerId=null){
    const pool=await ready(),o=(await pool.query(`select o.*,r.id request_id,r.update_cipher from public.payment_orders o
     join ${S}order_info_requests r on r.order_id=o.id and r.reason='password' and r.status='customer_updated' where o.id=$1`,[orderId])).rows[0];
    if(!o||!security)return null;
-   if(isClosedPasswordOrder(o))return {spotify:isSpotify(o.product_title),previous:'••••',current:'••••',masked:true};
+   if(isClosedPasswordOrder(o)||sellerId&&await correctionRequestSeller(pool,orderId)!==sellerId)
+    return {spotify:isSpotify(o.product_title),previous:'••••',current:'••••',masked:true};
    const prior=(await pool.query(`select update_cipher from ${S}order_info_requests where order_id=$1 and id<>$2
     and reason='password' and update_cipher is not null order by created_at desc limit 1`,[orderId,o.request_id])).rows[0];
    const password=r=>{try{return JSON.parse(security.decryptSecret(r.update_cipher)).password||null;}catch{return null;}};
@@ -424,8 +427,13 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
    const {rows}=await pool.query(`select r.id,r.order_id,r.reason,r.note,r.status,r.requested_role,r.update_cipher,
     (select p.update_cipher from ${S}order_info_requests p where p.order_id=r.order_id and p.user_id=r.user_id and p.reason='password' and p.id<>r.id
      and p.update_cipher is not null and r.reason='password' and r.status='waiting_customer' and o.product_title ilike '%spotify%'
-     order by p.created_at desc limit 1) previous_cipher,o.order_code,o.product_title,o.product_id,o.plan_name,o.checkout_snapshot,o.status order_status,o.completed_at,to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation,(select l.url from ${S}product_reset_links l where position(lower(l.product_match) in lower(coalesce(o.product_title,'')))>0 order by char_length(l.product_match) desc limit 1) reset_link from ${S}order_info_requests r join public.payment_orders o on o.id=r.order_id where r.user_id=$1 and exists(select 1 from ${S}community_order_owners l where l.order_id=o.id and l.user_id=$1) and r.status<>'resolved' order by r.updated_at desc limit 20`,[userId]);
-   return rows.filter(r=>!isClosedPasswordOrder({...r,status:r.order_status})).map(r=>({id:r.id,orderId:r.order_id,orderCode:r.order_code,status:r.status,customerStatus:customerStatus(r.status,r.reason).status,statusLabel:customerStatus(r.status,r.reason).label,product:r.product_title,reason:r.reason,...(r.reason==='password'?{spotify:isSpotify(r.product_title),account:customerPasswordAccount(r,security),parts:passwordNoticeParts(customerNotice('password',{product:r.product_title,resetLink:r.reset_link,note:r.note}))}:{}),reasonLabel:reasonLabels(r.reason,r.note).az,reasonLabels:reasonLabels(r.reason,r.note),message:customerNotice(r.reason,{product:r.product_title,resetLink:r.reset_link,note:r.note,requestedRole:r.requested_role}),fields:isNoAccess(r.reason,r.note)?NO_ACCESS.fields:PROBLEM_REASONS[r.reason].fields}));},
+     order by p.created_at desc limit 1) previous_cipher,o.order_code,o.product_title,o.product_id,o.plan_name,o.quantity,o.checkout_snapshot,o.status order_status,o.completed_at,to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation,(select l.url from ${S}product_reset_links l where position(lower(l.product_match) in lower(coalesce(o.product_title,'')))>0 order by char_length(l.product_match) desc limit 1) reset_link from ${S}order_info_requests r join public.payment_orders o on o.id=r.order_id where r.user_id=$1 and exists(select 1 from ${S}community_order_owners l where l.order_id=o.id and l.user_id=$1) and r.status<>'resolved' order by r.updated_at desc limit 20`,[userId]);
+   const visible=[];
+   for(const r of rows){
+    const order={...r,id:r.order_id,status:r.order_status};
+    if(!isClosedPasswordOrder(order)||r.reason==='password'&&r.requested_role==='seller'&&await sellerCorrectionDelivery(pool,order,await correctionRequestSeller(pool,r.order_id),security))visible.push(r);
+   }
+   return visible.map(r=>({id:r.id,orderId:r.order_id,orderCode:r.order_code,status:r.status,...(isClosedPasswordOrder({...r,status:r.order_status})?{deliveryCorrection:true}:{}),customerStatus:customerStatus(r.status,r.reason).status,statusLabel:customerStatus(r.status,r.reason).label,product:r.product_title,reason:r.reason,...(r.reason==='password'?{spotify:isSpotify(r.product_title),account:customerPasswordAccount(r,security),parts:passwordNoticeParts(customerNotice('password',{product:r.product_title,resetLink:r.reset_link,note:r.note}))}:{}),reasonLabel:reasonLabels(r.reason,r.note).az,reasonLabels:reasonLabels(r.reason,r.note),message:customerNotice(r.reason,{product:r.product_title,resetLink:r.reset_link,note:r.note,requestedRole:r.requested_role}),fields:isNoAccess(r.reason,r.note)?NO_ACCESS.fields:PROBLEM_REASONS[r.reason].fields}));},
   async customerUpdate(userId,orderId,b){
    if(!userId)throw fail(401,'Hesabınıza daxil olun.');if(!UUID.test(orderId||''))throw fail(404,'Sifariş tapılmadı.');if(!security)throw fail(503,'Məlumat hazırda qəbul edilmir.');
    // At most 5 answers per customer per hour.
@@ -437,11 +445,11 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
     await c.query('begin');
     // Only the order's owner (user_id) can answer; another account gets 403.
     const r=(await c.query(`select * from ${S}order_info_requests where order_id=$1 and status<>'resolved' for update`,[orderId])).rows[0];
-    const owner=(await c.query(`select o.status,o.completed_at,to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation from public.payment_orders o join ${S}community_order_owners l on l.order_id=o.id and l.user_id=$2 where o.id=$1`,[orderId,userId])).rows[0];
+    const owner=(await c.query(`select o.id,o.status,o.completed_at,o.quantity,o.checkout_snapshot,to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation from public.payment_orders o join ${S}community_order_owners l on l.order_id=o.id and l.user_id=$2 where o.id=$1`,[orderId,userId])).rows[0];
     if(!owner||r&&r.user_id!==userId)throw fail(404,'Sifariş tapılmadı.');
-    if(!r||isClosedPasswordOrder(owner))throw fail(409,'Sorğu artıq bağlanıb.');
+    if(!r||isClosedPasswordOrder(owner)&&!(r.reason==='password'&&r.requested_role==='seller'&&await sellerCorrectionDelivery(c,owner,await correctionRequestSeller(c,orderId),security)))throw fail(409,'Sorğu artıq bağlanıb.');
     if(r.status!=='waiting_customer')throw fail(409,'Məlumatınız artıq göndərilib.');
-    const fields=PROBLEM_REASONS[r.reason].fields,values={};
+    const fields=r.reason==='password'&&r.requested_role==='seller'&&b?.email!=null?[...PROBLEM_REASONS.password.fields,'email']:PROBLEM_REASONS[r.reason].fields,values={};
     for(const f of fields){const v=b?.[f];if(v==null||v==='')continue;const s=String(v).trim();if(!s||s.length>200||/[\u0000-\u001f]/.test(s))throw fail(400,'Məlumat düzgün deyil.');if(f==='email'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s))throw fail(400,'E-poçt ünvanı düzgün deyil.');values[f]=s;}
     if(!Object.keys(values).length&&fields.length)throw fail(400,'Yeni məlumatı yazın.');
     const note=b?.note?String(b.note).trim().slice(0,500):'';if(note)values.note=note;
