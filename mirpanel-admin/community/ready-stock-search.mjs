@@ -1,11 +1,12 @@
 // Admin-only, read-only search. Never return decrypted matching material.
+import {soldStockHistory} from './sold-stock-history.mjs';
 const fail=()=>Object.assign(Error('Hazır stok axtarışı düzgün deyil.'),{status:400});
 const fold=v=>String(v??'').normalize('NFKC').toLowerCase();
 export function stockSearchMatches(query,fields){
  const q=fold(query).trim(),numeric=q.replace(/^[#№]\s*/,''),pin=/^[\d -]+$/.test(q)?q.replace(/[ -]/g,''):null;
  return q!==''&&fields.some(v=>fold(v).includes(q)||(numeric!==q&&fold(v).includes(numeric))||(pin&&String(v??'').replace(/[- ]/g,'').includes(pin)));
 }
-export async function searchReadyStock(pool,security,input){
+export async function searchReadyStock(pool,security,input,{historyOnly=false}={}){
  const {productId,q}=input||{};
  if(typeof productId!=='string'||!productId||productId.length>120||typeof q!=='string'||q.length>512)throw fail();
  if(!q.trim())return {matches:[]};
@@ -14,6 +15,9 @@ export async function searchReadyStock(pool,security,input){
   await c.query('begin read only');const matches=[];
   const release=(await c.query("select to_regclass('mirpanel_community.ready_stock_release') present")).rows[0].present;
   if(!release||!(await c.query('select enabled from mirpanel_community.ready_stock_release where id')).rows[0]?.enabled)throw Object.assign(Error('Hazır stok bağlıdır.'),{status:503});
+  const history=await soldStockHistory(c,security,{productId,search:fields=>stockSearchMatches(q,fields)});
+  for(const {kind,id,saleKey} of history)matches.push({kind,id,saleKey});
+  if(historyOnly){await c.query('commit');return {matches};}
   if(productId==='netflix'){
    const installed=(await c.query("select to_regclass('mirpanel_community.netflix_room_units') present")).rows[0].present;
    if(installed){

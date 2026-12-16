@@ -7,6 +7,10 @@ const order='00000000-0000-4000-8000-000000000001';
 const product=(id,ready)=>({id,title:id==='spotify'?'Spotify (öz hesabınız)':'Uzun sınaq məhsulu adı',readyTotal:ready,plans:[{index:0,title:'1 ay',ready,signature:'test'}]});
 const stock={products:[product('zero',0),product('spotify',3),product('prime',1)],
  accounts:[{id:order,productId:'spotify',email:'numune@example.com',status:'sold',assigned:true,planName:'1 ay',orderCode:'14916',replacement:{at:'2026-12-17T05:00:00Z',orders:1}}]};
+const historyId='00000000-0000-4000-8000-000000000002';
+stock.soldHistory=Array.from({length:4},(_,i)=>({id:historyId,kind:'account',productId:'spotify',email:'numune@example.com',
+ saleKey:'history-'+i,orderCode:String(16000+i),plan:'1 ay',soldAt:'2026-12-15T09:30:00Z',
+ replacement:{at:'2026-12-16T05:00:00Z',orders:4},destination:'n•••@•••'}));
 const files=new Set(['ready-stock-admin.css','team-v2.css','ready-stock-admin.js','ready-stock-browser.js','problem-stock-admin.js','netflix-account-restock.js','netflix-stock-paste.js','team-v2.js','team-i18n.js','admin.css']);
 const server=http.createServer(async(req,res)=>{
  try{
@@ -34,7 +38,7 @@ const server=http.createServer(async(req,res)=>{
    const stock=${JSON.stringify(stock)};
    mountReadyStock(document.querySelector('#stock'),async(path,options)=>{
     if(!options)return stock;
-    const input=JSON.parse(options.body);replacementRequests.push(input);
+    const input=JSON.parse(options.body);if(path.endsWith('/search'))return {matches:stock.soldHistory.filter(row=>row.email===input.q).map(({kind,id,saleKey})=>({kind,id,saleKey}))};replacementRequests.push(input);
     return input.action==='open'?{rows:[{deliveryId:'fixture',code:'14916',expiresOn:'2027-01-01'}],repeatRequired:true}:{sent:1};
    });
    </script>`);
@@ -57,9 +61,23 @@ try{
   if(width===375)assert.equal((await cards.first().boundingBox()).y,(await cards.nth(1).boundingBox()).y);
   await page.locator('select[name=product]').selectOption('spotify');
   await page.locator('[data-stock-tab=sold]').click();
-  const tag=page.locator('.readyStockReplaced');
+  const archived=page.locator('[data-stock-record*=":history-"]');
+  assert.equal(await archived.count(),4);
+  const archivedFirst=archived.first();
+  const positions=await archivedFirst.locator('.readyStockRecordActions > *').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect()));
+  assert.equal(positions.length,4);
+  assert(positions.every(rect=>Math.abs(rect.y+rect.height/2-positions[0].y-positions[0].height/2)<6));
+  assert.match(await archivedFirst.locator('.readyStockReplaced').getAttribute('title'),/4 sifariş/);
+  const search=page.locator('.readyStockSearch input');
+  await search.fill('numune@example.com');
+  await archived.nth(3).waitFor();
+  await search.fill('');
+  await page.locator('[data-stock-tab=ready]').click();
+  assert.equal(await archived.count(),0);
+  await page.locator('[data-stock-tab=sold]').click();
+  const tag=page.locator('[data-stock-record="account:'+order+'"] .readyStockReplaced');
   await tag.waitFor();assert.match(await tag.textContent(),/17\.12/);
-  const opener=page.locator('.readyStockProblem');assert.equal(await opener.textContent(),'⚠');
+  const opener=page.locator('[data-stock-record="account:'+order+'"] .readyStockProblem');assert.equal(await opener.textContent(),'⚠');
   await opener.click();
   const modal=page.locator('.problemStockDialog');
   await modal.getByText('Bu hesab artıq əvəzlənib. Yenə də əvəzləmək istəyirsiniz?').waitFor();
@@ -68,7 +86,7 @@ try{
   await page.reload();await cards.first().waitFor();
   await page.locator('select[name=product]').selectOption('spotify');
   await page.locator('[data-stock-tab=sold]').click();
-  await tag.waitFor();
+  await tag.waitFor();assert.equal(await archived.count(),4);
   await opener.click();await modal.getByRole('button',{name:'Bəli'}).click();
   await modal.locator('[name=email]').first().fill('numune@example.com');
   await modal.locator('[name=password]').first().fill('Test-Pass-123');

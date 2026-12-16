@@ -809,11 +809,13 @@ export function createPaymentSystem(options) {
       const catalog=await loadCatalog();
       if(url.pathname.endsWith('/search')){
         if(request.method!=='POST')throw Object.assign(Error('POST tələb olunur.'),{status:405});
-        if(!await options.readyStockOwnerAllowed?.(request))throw Object.assign(Error('Hesab axtarışı yalnız icazəli sahib-adminə açıqdır.'),{status:403});
+        const member=options.readyStockTeam?.(request);
+        if(member?!['staff','seller'].includes(member.role):!await options.readyStockOwnerAllowed?.(request))throw Object.assign(Error('Hesab axtarışına icazəniz yoxdur.'),{status:403});
         let input;try{input=await readBody(request,5000);}catch{throw Object.assign(Error('Axtarış sorğusu düzgün deyil.'),{status:400});}
         if(!input||typeof input!=='object'||Array.isArray(input))throw Object.assign(Error('Axtarış sorğusu düzgün deyil.'),{status:400});
         if(!catalog.products.some(p=>p.id===input.productId))throw Object.assign(Error('Məhsul tapılmadı.'),{status:404});
-        json(response,200,await options.searchReadyStock(security,input));return true;
+        if(member?.role==='seller'&&!member.products?.includes(input.productId))throw Object.assign(Error('Bu məhsula icazəniz yoxdur.'),{status:403});
+        json(response,200,await options.searchReadyStock(security,input,{historyOnly:!!member}));return true;
       }
       if(url.pathname.endsWith('/message')){
         if(request.method!=='POST')return false;
