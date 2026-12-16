@@ -4,7 +4,7 @@ import {saveReadyStock} from '../community/ready-stock.mjs';
 import {adminUnifiedDelivery,customerStatus,deliveryLines} from '../community/order-delivery.mjs';
 import {orderAllowed} from './team-access.mjs';
 import {readSellerOrders} from './seller-orders.mjs';
-import {closedSellerOrder,sellerDeliveryMessage,sellerOrderSnapshot,sellerAccountFields,updatedSellerAccount} from './seller-order-account.mjs';
+import {closedSellerOrder,sellerDeliveryMessage,sellerOrderSnapshot,sellerAccountFields,updatedSellerAccount,sellerCorrectionDelivery,correctionRequestSeller,replaceSellerDelivery,sellerAssignedElsewhere} from './seller-order-account.mjs';
 
 const S='mirpanel_community.', bad=(status,message)=>Object.assign(Error(message),{status});
 const id=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(x);
@@ -139,13 +139,27 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
    const {account,grants}=await access(c,actor);
    const order=(await c.query('select * from public.payment_orders where id=$1 for update',[orderId])).rows[0];
    if(!order||!orderAllowed(order,grants))throw bad(403,'Bu sifariş sizə təyin edilmiş məhsula aid deyil.');
-   if(closedSellerOrder(order))throw bad(403,'Bu sifariş artıq bağlanıb.');
-   const records=(await c.query(`select line_index,quantity from ${S}customer_order_deliveries where order_id=$1`,[orderId])).rows;
-   if(customerStatus(order,records)!=='preparing')throw bad(403,'Sifariş təhvil gözləmir.');
    const info=(await c.query("select to_regclass('mirpanel_community.order_info_requests') rel")).rows[0].rel;
-   if(info&&(await c.query(`select 1 from ${S}order_info_requests where order_id=$1 and status='waiting_customer'`,[orderId])).rowCount)throw bad(403,'Müştərinin cavabı gözlənilir.');
    const line=Number.isInteger(input?.line)?deliveryLines(order)[input.line]:null,snap=sellerOrderSnapshot(order,input?.line);
    if(!line||!id(input?.requestId)||input.quantity!==1||snap?.renewalKind==='existing')throw denied();
+   const records=(await c.query(`select line_index,quantity,actor from ${S}customer_order_deliveries where order_id=$1`,[orderId])).rows;
+   const orderStatus=customerStatus(order,records);
+   if(closedSellerOrder(order)||orderStatus==='completed'){
+    const d=info&&await sellerCorrectionDelivery(c,order,account,security);
+    if(!d||d.line_index!==input.line)throw bad(403,'Bu sifariş artıq bağlanıb.');
+    const old=JSON.parse(security.decryptSecret(d.message_cipher));
+    if(old.correctionRequestId===input.requestId){
+     if(['email','password'].some(key=>Object.hasOwn(input,key)&&old[key]!==input[key]))throw bad(409,'Əvvəlki sorğunun məlumatı fərqlidir.');
+     return {status:'completed',replayed:true};
+    }
+    const request=(await c.query(`select id,update_cipher,updated_at from ${S}order_info_requests where order_id=$1
+     and reason='password' and status='customer_updated' and requested_role='seller' order by updated_at desc limit 1 for update`,[orderId])).rows[0];
+    if(!request||await correctionRequestSeller(c,orderId)!==account||+new Date(request.updated_at)<=Math.max(+new Date(d.delivered_at),+(new Date(d.replaced_at??0))))throw bad(403,'Bu sifariş artıq bağlanıb.');
+    return replaceSellerDelivery(c,security,order,d,request,input,account);
+   }
+   if(orderStatus!=='preparing')throw bad(403,'Sifariş təhvil gözləmir.');
+   if(await sellerAssignedElsewhere(c,orderId,account,input.line))throw denied();
+   if(info&&(await c.query(`select 1 from ${S}order_info_requests where order_id=$1 and status='waiting_customer'`,[orderId])).rowCount)throw bad(403,'Müştərinin cavabı gözlənilir.');
    const stock=snap?.netflixPurchase===true&&line.productId==='netflix';
    if(records.filter(r=>r.line_index===input.line).reduce((n,r)=>n+Number(r.quantity),0)>=line.quantity)throw denied();
    const editedCredentials=['email','password'].filter(key=>Object.hasOwn(input,key));
@@ -154,7 +168,9 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
    const credentials=Object.fromEntries(['email','password'].flatMap(key=>editedCredentials.includes(key)?[[key,input[key]]]:accountFields[key]?[[key,accountFields[key]]]:[]));
    const mapped={requestId:input.requestId,line:input.line,quantity:1,mode:stock?'netflix-stock':'credentials',
     ...(stock?{}:{message:await sellerDeliveryMessage(c,security,line.productId),...credentials,editedCredentials})};
-   return adminUnifiedDelivery(pool,security,'team-seller:'+account,orderId,mapped,{productMessage:true,roomStockSecret:secret,transaction:c,sellerCatalog:catalog});
+   const delivered=await adminUnifiedDelivery(pool,security,'team-seller:'+account,orderId,mapped,{productMessage:true,roomStockSecret:secret,transaction:c,sellerCatalog:catalog});
+   if(info&&!delivered.replayed)await c.query(`update ${S}order_info_requests set status='resolved',updated_at=clock_timestamp() where order_id=$1 and status<>'resolved'`,[orderId]);
+   return delivered;
   },true);
   void Promise.resolve().then(onDelivered).catch(()=>{});return result;
  }

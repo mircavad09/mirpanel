@@ -198,5 +198,7 @@ html[data-team-role=staff] .paymentOrderAdminCard[data-team-compact] .paymentOrd
 .sellerCopy .sellerCopyButton{display:grid;place-items:center;flex:none;width:28px;height:28px;padding:0;background:#1b1f25;color:#c9cdd2;border:1px solid #2b313a;border-radius:7px;cursor:pointer}
 .sellerCopy .sellerCopyButton.is-copied{color:#3ddc84;border-color:#2a6b4b;background:#10301f}
 .sellerCopyFeedback{font-size:10.5px;color:#3ddc84}
+.sellerOrderArrival{justify-self:start;width:max-content;padding:3px 7px;border-radius:999px;background:#2e2710;color:#f5c400;font-size:11px;font-weight:700}
+.sellerOrderArrival[data-updated=true]{background:#102a3e;color:#7cc4ff}
 .sellerCredentialRow:has(.sellerCopy){grid-template-columns:70px minmax(0,1fr) max-content}
 .sellerDeliverySheet .sellerCredentialRow:has(.sellerCopy){grid-template-columns:70px minmax(0,1fr) max-content 30px}

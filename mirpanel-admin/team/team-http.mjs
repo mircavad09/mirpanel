@@ -59,7 +59,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
   res.on('finish',async()=>{
    if(res.statusCode>=400)return;
    if(action==='support.send'&&v2&&input?.threadId&&input?.clientId)await v2.recordAuthor(input.threadId,input.clientId,s.id).catch(()=>log('TEAM_AUTHOR_FAILED'));
-   if(action==='order.delivery'&&v2&&target)await v2.resolve(actorOf(s),target).catch(()=>{});
+   if(action==='order.delivery'&&v2&&target&&!(s.role==='seller'&&finance))await v2.resolve(actorOf(s),target).catch(()=>{});
    try{
     if(rule.kind==='wallet'&&input?.userId)detail.newCents=await store.walletCents(input.userId).catch(()=>null);
     await store.audit(actorOf(s),action,target,detail,key);
@@ -87,7 +87,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
    if(pathname==='/team/login'&&req.method==='GET')return serve(res,'team-login.html'),true;
    if(pathname==='/team/'&&req.method==='GET'){res.writeHead(302,{Location:'/team','Cache-Control':'no-store'});res.end();return true;}
    // Team members open the owner's admin shell; team-shell.js filters the menu and skips owner-only calls.
-   if(pathname==='/team'&&req.method==='GET'){const s=await session(req);if(!s||s.invalid){res.writeHead(302,{Location:'/team/login','Cache-Control':'no-store'});res.end();return true;}return serve(res,'admin.html','<script src="/api/team/shell.js"></script><script src="/team-i18n.js?v=delivery-draft-1"></script><script src="/team-shell.js?v=notify-preferences-1"></script>'),true;}
+   if(pathname==='/team'&&req.method==='GET'){const s=await session(req);if(!s||s.invalid){res.writeHead(302,{Location:'/team/login','Cache-Control':'no-store'});res.end();return true;}return serve(res,'admin.html','<script src="/api/team/shell.js"></script><script src="/team-i18n.js?v=delivery-draft-1"></script><script src="/team-shell.js?v=seller-correction-1"></script>'),true;}
    if(pathname==='/api/team/shell.js'&&req.method==='GET'){const s=await session(req);res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});let profile=null;if(s&&!s.invalid&&v2)profile=await v2.profile(s).catch(()=>null);return res.end(s&&!s.invalid?'window.MirpanelTeam='+JSON.stringify({id:s.id,login:s.login,role:s.role,views:teamViewsFor(s),routes:CLIENT_ROUTES[s.role],lang:profile?.lang||null,profile,csrfToken:s.csrfToken}).replace(/</g,'\\u003c')+';':'window.MirpanelTeam=null;'),true;}
    if(pathname===NETFLIX_REGISTRY_PATH&&registry){
     res.setHeader('Cache-Control','private, no-store');
@@ -258,12 +258,14 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
      if(review&&req.method==='GET'){
       const order=await visible(review);if(!order)return json(res,404,{error:'Sifariş tapılmadı.'}),true;
       const q=new URL(req.url,'http://x').searchParams;
-      return json(res,200,q.get('review')==='1'?{review:await v2.passwordReview(order.id)}:await v2.passwordDefaults(order)),true;
+      return json(res,200,q.get('review')==='1'?{review:await v2.passwordReview(order.id,team?.role==='seller'?team.id:null)}:await v2.passwordDefaults(order)),true;
      }
      if(problem&&req.method==='POST'){
       const order=await visible(problem);if(!order)return json(res,team?.role==='seller'?403:404,{error:team?.role==='seller'?'Bu sifariş sizə təyin edilmiş məhsula aid deyil.':'Sifariş tapılmadı.',code:'TEAM_FORBIDDEN'}),true;
-      if(['completed','cancelled','canceled','rejected','refunded','expired'].includes(String(order.status)))return json(res,409,{error:'Bu sifariş artıq bağlanıb.'}),true;
-      const out=await v2.report(actor,order,await body(req));
+      const input=await body(req);
+      if(['completed','cancelled','canceled','rejected','refunded','expired'].includes(String(order.status))&&
+       !(order.status==='completed'&&actor.role==='seller'&&input?.reason==='password'))return json(res,409,{error:'Bu sifariş artıq bağlanıb.'}),true;
+      const out=await v2.report(actor,order,input);
       // Customer notice: live support message with the steps and a link to the order. The bell reads the request row.
       let noticed=false;
       if(out.duplicate)return json(res,200,{ok:true,duplicate:true,status:out.status,statusLabel:out.statusLabel,reason:out.reason,customerNotified:true}),true;

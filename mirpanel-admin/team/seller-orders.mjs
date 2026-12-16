@@ -2,7 +2,7 @@ import {customerStatus,deliveryLines} from '../community/order-delivery.mjs';
 import {sellerPlanSignature} from './seller-sale-hook.mjs';
 import {orderAllowed} from './team-access.mjs';
 import {orderCancellationInfo} from '../order-cancellation-info.mjs';
-import {maskedSellerAccount,sellerAccountFields,sellerDeliveryText,sellerOrderSnapshot,updatedSellerAccount} from './seller-order-account.mjs';
+import {maskedSellerAccount,sellerAccountFields,sellerDeliveryText,sellerOrderSnapshot,updatedSellerAccount,deliveredSellerAccount,ownSellerDelivery} from './seller-order-account.mjs';
 import {readProductMessages} from '../community/ready-stock-product-messages.mjs';
 import {completionActors} from './team-v2.mjs';
 
@@ -46,12 +46,12 @@ export function sellerOrderReport(orders,select=()=>true,estimate=false){
 }
 
 export async function readSellerOrders(c,{account,grants,catalog,exchange,today,tab,filters,security}){
- const relations=(await c.query("select to_regclass('mirpanel_community.order_info_requests') info,to_regclass('mirpanel_community.team_profiles') profiles,to_regclass('mirpanel_community.team_chat_lang_choice') language,to_regclass('mirpanel_community.community_member_numbers') numbers,to_regclass('mirpanel_community.customer_order_deliveries') deliveries,to_regclass('mirpanel_community.shop_lines') shop,to_regclass('mirpanel_community.ready_stock_product_messages') templates")).rows[0];
+ const relations=(await c.query("select to_regclass('mirpanel_community.order_info_requests') info,to_regclass('mirpanel_community.team_profiles') profiles,to_regclass('mirpanel_community.team_chat_lang_choice') language,to_regclass('mirpanel_community.community_member_numbers') numbers,to_regclass('mirpanel_community.customer_order_deliveries') deliveries,to_regclass('mirpanel_community.shop_lines') shop,to_regclass('mirpanel_community.ready_stock_product_messages') templates,to_regclass('mirpanel_community.seller_tasks') tasks")).rows[0];
  const {rows}=await c.query(`select o.id,o.order_code,o.status,o.completed_at,o.created_at,o.product_id,o.product_title,o.plan_name,o.quantity,o.payment_confirmed,o.checkout_snapshot,
   to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation,to_jsonb(o)->>'rejected_at' rejected_at,to_jsonb(o)->>'rejection_reason' rejection_reason,
   coalesce(u.name,to_jsonb(o)->>'customer_name') customer, ${relations.numbers?'n.member_number::text':'null'} customer_number,
   ${relations.info?`exists(select 1 from ${S}order_info_requests i where i.order_id=o.id and i.status='waiting_customer')`:'false'} needs_info,
-  ${relations.info?`(select i.updated_at from ${S}order_info_requests i where i.order_id=o.id and i.status='customer_updated' and i.reason='password')`:'null'} password_updated_at
+  ${relations.info?`(select max(i.updated_at) from ${S}order_info_requests i where i.order_id=o.id and i.status='customer_updated' and i.reason='password')`:'null'} password_updated_at
   from public.payment_orders o
   left join ${S}community_order_owners link on link.order_id=o.id
   left join ${S}"user" u on u.id=link.user_id
@@ -59,7 +59,7 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
   where (o.product_id=any($1::text[]) or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(o.checkout_snapshot->'items')='array'
     then o.checkout_snapshot->'items' else '[]'::jsonb end) x where x->>'productId'=any($1::text[])))
   order by o.created_at desc,o.id desc`,[grants]);
- const scoped=rows.filter(o=>orderAllowed(o,grants));
+ const scoped=[...new Map(rows.filter(o=>orderAllowed(o,grants)).map(o=>[o.id,o])).values()];
  const ids=scoped.map(o=>o.id);
  const priceRows=await c.query(`select product_id,plan_signature,sell_usd,cost_usd from ${S}seller_plan_prices where account_id=$1 and product_id=any($2::text[])`,[account,grants]);
  const salesRows=await c.query(`select distinct on(target_id) target_id,product_id,plan_signature,sell_usd,cost_usd,rate_inr,rate_pkr,created_at from ${S}seller_sales where account_id=$1 and source='order' and status='active' and target_id=any($2::uuid[])
@@ -67,6 +67,11 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
  const foreignSales=(await c.query(`select distinct target_id from ${S}seller_sales
   where account_id<>$1 and source='order' and status='active' and target_id=any($2::uuid[])`,[account,ids])).rows;
  const attributedElsewhere=new Set(foreignSales.map(row=>row.target_id));
+ const assignments=new Map();
+ if(relations.tasks)for(const row of (await c.query(`select order_id,line_index,seller_id from ${S}seller_tasks
+  where order_id=any($1::uuid[]) and seller_id is not null and state in ('claimed','needs_review','completed')`,[ids])).rows){
+  const key=row.order_id+':'+row.line_index,owners=assignments.get(key)??new Set();owners.add(row.seller_id);assignments.set(key,owners);
+ }
  const participation=(await c.query(`select target_id::text id from ${S}seller_sales where account_id=$1 and source='order' and target_id=any($2::uuid[])
   union select target from ${S}team_audit_log where actor_id=$1 and actor_role='seller' and action in ('order.delivery','order.problem') and target=any($3::text[])`,[account,ids,ids])).rows;
  const related=new Set(participation.map(row=>row.id));
@@ -75,7 +80,7 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
    from ${S}team_audit_log l ${relations.profiles?`left join ${S}team_profiles p on p.account_id=l.actor_id`:''}
    where l.target=any($1::text[]) and l.action in ('order.delivery','order.problem') order by l.target,l.action,l.created_at desc,l.id desc`,[ids]);
  const langRows=relations.language?await c.query(`select lang from ${S}team_chat_lang_choice where account_id=$1`,[account]):{rows:[]};
- const deliveries=await completionActors(c,ids,{installed:!!relations.deliveries,profiles:!!relations.profiles});
+ const deliveries=await completionActors(c,ids,{installed:!!relations.deliveries,profiles:!!relations.profiles,credentials:!!security,sellerView:true});
  const signatures=relations.shop?await c.query(`select order_id,product_id,snapshot->>'lineId' line_id,array_agg(distinct snapshot->>'signature') signatures
   from ${S}shop_lines where order_id=any($1::uuid[]) group by 1,2,3`,[ids]):{rows:[]};
  const key=(...parts)=>JSON.stringify(parts);
@@ -85,6 +90,7 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
  const planKey=(o,line,i)=>checkoutKeys.get(key(o.id,line.productId,o.checkout_snapshot?.items?.[i]?.lineId??o.checkout_snapshot?.lineId??null))??sellerPlanSignature(o,line,i,catalog);
  const actors=new Map(auditRows.rows.map(r=>[key(r.target,r.action),r.actor_role==='owner'?'Admin':safeName(r.name||r.actor_login)]));
  const deliveryActors=new Map(auditRows.rows.filter(r=>r.action==='order.delivery').map(r=>[r.target,r]));
+ const problemActors=new Map(auditRows.rows.filter(r=>r.action==='order.problem').map(r=>[r.target,r]));
  const ownActor='team-seller:'+account;
  const products=catalog.products.filter(p=>grants.includes(p.id));
  const productById=new Map(products.map(p=>[p.id,p]));
@@ -95,14 +101,19 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
   if(attributedElsewhere.has(o.id)&&!sales.has(o.id))return [];
   const cancellation=o.fulfillment_cancellation;
   const records=deliveries.get(o.id)??[],resolved=customerStatus(o,records);
-  const state=cancellation?.full||terminal.has(o.status)||terminal.has(resolved)?'cancelled':o.completed_at||o.status==='completed'||resolved==='completed'?'completed':
+  const last=records.at(-1),sale=sales.get(o.id),audit=deliveryActors.get(o.id);
+  const completedBySeller=last?.actor?ownSellerDelivery(last.actor,account):audit?.actor_role==='seller'&&audit.actor_id===account;
+  const finished=o.completed_at||o.status==='completed'||resolved==='completed';
+  const completionAt=last?.replaced_at??o.completed_at??last?.delivered_at??sale?.created_at;
+  const singleUnit=records.length===1&&last.quantity===1&&Number(o.quantity??1)===1&&deliveryLines(o).length===1;
+  const correction=!!(finished&&completedBySeller&&singleUnit&&
+   !cancellation&&problemActors.get(o.id)?.actor_id===account&&o.password_updated_at&&+new Date(o.password_updated_at)>+new Date(completionAt));
+  const state=cancellation?.full||terminal.has(o.status)||terminal.has(resolved)?'cancelled':correction?'pending':finished?'completed':
    resolved==='preparing'?o.needs_info?'info':'pending':null;
   if(!state)return [];
-  const last=records.at(-1),sale=sales.get(o.id),audit=deliveryActors.get(o.id);
-  const completedBySeller=last?.actor?[ownActor,'seller:'+account].includes(last.actor):audit?.actor_role==='seller'&&audit.actor_id===account;
   if(state==='completed'&&!completedBySeller)return [];
   if(state==='cancelled'&&!related.has(o.id)&&!records.some(r=>r.actor===ownActor))return [];
-  const completedAt=state==='completed'?(o.completed_at??last?.delivered_at??sale?.created_at):null;
+  const completedAt=state==='completed'?completionAt:null;
   const completedDay=day(completedAt);
   const orderLines=deliveryLines(o);
   const exact=sale?orderLines.findIndex((line,i)=>line.productId===sale.product_id&&planKey(o,line,i)===sale.plan_signature):-1;
@@ -123,7 +134,8 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
   const source=cancellation?.source??evidence?.source;
   return [{id:o.id,code:o.order_code,state,createdAt:o.created_at,day:completedDay??day(o.created_at),completedDay,completedAt,lines,
    customer:{name:safeName(o.customer),id:o.customer_number},
-   passwordUpdatedAt:o.password_updated_at,
+   passwordUpdatedAt:state==='pending'?o.password_updated_at:null,correction,
+   canReportCorrection:state==='completed'&&completedBySeller&&singleUnit&&!o.needs_info&&!cancellation,
    canDeliver:['pending','info'].includes(state)&&!o.checkout_snapshot?.epointPayment?.hold,
    completedBy:state==='completed'?completedByName(last,actors.get(key(o.id,'order.delivery'))):null,
    reportedBy:actors.get(key(o.id,'order.problem')),
@@ -152,15 +164,25 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
   const raw=originals.get(o.id);
   const updated=await updatedSellerAccount(c,o.id,security,relations.info||false).catch(()=>null);
   o.lines.forEach((line,i)=>{
-   let account={email:null,password:null};
-   const reveal=pending&&line.remaining>0||o.lines.length===1&&line.sale&&!attributedElsewhere.has(o.id);
-   if(reveal)try{account=sellerAccountFields(raw,line,i,catalog,security,updated);}catch{}
-   line.account=reveal?account:maskedSellerAccount();
-   if(!pending||line.remaining<=0)return;
+   let values={email:null,password:null};
+   const records=deliveries.get(o.id)??[],latest=records.filter(r=>r.line_index===i).at(-1),assigned=assignments.get(o.id+':'+i);
+   const audit=deliveryActors.get(o.id),report=problemActors.get(o.id);
+   const foreign=attributedElsewhere.has(o.id)||assigned&&(!assigned.has(account)||assigned.size!==1)||
+    latest&&!ownSellerDelivery(latest.actor,account)||!latest&&audit&&audit.actor_id!==account||
+    !latest&&report?.actor_role==='seller'&&report.actor_id&&report.actor_id!==account;
+   const reveal=o.state!=='cancelled'&&!foreign&&(latest||assigned?.has(account)||audit?.actor_id===account||report?.actor_id===account);
+   if(reveal)try{
+    const checkout=sellerAccountFields(raw,line,i,catalog,security,latest?null:updated);
+    const saved=latest?deliveredSellerAccount(latest,security):{};
+    values={email:saved.email??checkout.email,password:saved.password??checkout.password};
+    if(o.correction&&updated)for(const key of ['email','password'])if(updated[key])values[key]=updated[key];
+   }catch{}
+   line.account=reveal?values:maskedSellerAccount();
+   if(foreign||!pending||line.remaining<=0&&!o.correction)return;
    const snap=sellerOrderSnapshot(raw,i);
    if(snap?.renewalKind==='existing')return;
    const stock=snap?.netflixPurchase===true&&line.id==='netflix';
-   if(stock||(account.email&&account.password)||templates.has(line.id))
+   if(o.correction||stock||(values.email&&values.password)||templates.has(line.id))
     line.delivery={mode:stock?'netflix-stock':'credentials',message:sellerDeliveryText(templates.get(line.id),stock)};
   });
  }
