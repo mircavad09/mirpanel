@@ -72,7 +72,7 @@ export function openTeamSettings({api,profile,tab,toast,token,onClose}){
   try{await run();status.textContent=t(success);}
   catch(e){status.textContent=codeText(e);}
  }
- const patch=async(data)=>{const result=await send('',data);local={...local,...result};window.MirpanelTeamPreferences?.apply(result);};
+ const patch=async(data)=>{const result=await send('',data);const applied=Object.fromEntries(Object.keys(data).map(key=>[key,result[key]]));local={...local,...applied};window.MirpanelTeamPreferences?.apply(applied);};
  function toggle(key,label,control){
   const box=input('checkbox',{role:'switch','aria-label':label});box.checked=!!local[key];
   box.onchange=()=>void perform(async()=>{box.disabled=true;try{await patch({[key]:box.checked});}catch(e){box.checked=!!local[key];throw e;}finally{box.disabled=false;}});
@@ -140,11 +140,10 @@ export function openTeamSettings({api,profile,tab,toast,token,onClose}){
    test.disabled=!local.email_verified_at;
    const actions=node('div',null,{class:'teamSettingsSplit'});actions.append(save,test);form.append(gmail,actions);
    const threshold=input('number',{min:1,max:100,'aria-label':t('threshold'),title:t('threshold'),class:'teamSettingsThreshold'});threshold.value=local.stock_threshold;
-   threshold.onchange=()=>void perform(()=>patch({stock_threshold:Number(threshold.value)}));
+   threshold.onchange=()=>void perform(async()=>{threshold.disabled=true;try{await patch({stock_threshold:Number(threshold.value)});}catch(e){threshold.value=local.stock_threshold;throw e;}finally{threshold.disabled=false;}});
    const rows=[['notify_order',t('newOrder')],['notify_stock',title('stockAlert'),Object.hasOwn(local,'stock_threshold')?threshold:null],
     ['notify_expiry',t('expiry')],['notify_daily',t('daily')]];
-   const sounds=[['sound_order',t('orderSound')]];
-   if(team().role==='staff')sounds.push(['sound_chat',title('chatAlert')]);
+   const sounds=[['sound_order',t('orderSound')],['sound_chat',title('chatAlert')]];
    const allowed=entries=>entries.filter(([key])=>Object.hasOwn(local,key)).map(args=>toggle(...args));
    content.append(section(title('emailCard'),form,...allowed(rows)));
    const soundRows=allowed(sounds);if(soundRows.length)content.append(section(t('sounds'),...soundRows));

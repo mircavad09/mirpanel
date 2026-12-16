@@ -4,6 +4,7 @@ import {orderAllowed} from './team-access.mjs';
 import {orderCancellationInfo} from '../order-cancellation-info.mjs';
 import {maskedSellerAccount,sellerAccountFields,sellerDeliveryText,sellerOrderSnapshot,updatedSellerAccount} from './seller-order-account.mjs';
 import {readProductMessages} from '../community/ready-stock-product-messages.mjs';
+import {completionActors} from './team-v2.mjs';
 
 const S='mirpanel_community.';
 const day=value=>value&&new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Baku',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value));
@@ -65,7 +66,7 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
    from ${S}team_audit_log l ${relations.profiles?`left join ${S}team_profiles p on p.account_id=l.actor_id`:''}
    where l.target=any($1::text[]) and l.action in ('order.delivery','order.problem') order by l.target,l.action,l.created_at desc,l.id desc`,[ids]);
  const langRows=relations.language?await c.query(`select lang from ${S}team_chat_lang_choice where account_id=$1`,[account]):{rows:[]};
- const deliveryRows=relations.deliveries?await c.query(`select order_id,line_index,quantity,delivered_at,actor from ${S}customer_order_deliveries where order_id=any($1::uuid[]) order by delivered_at,id`,[ids]):{rows:[]};
+ const deliveries=await completionActors(c,ids,{installed:!!relations.deliveries,profiles:!!relations.profiles});
  const signatures=relations.shop?await c.query(`select order_id,product_id,snapshot->>'lineId' line_id,array_agg(distinct snapshot->>'signature') signatures
   from ${S}shop_lines where order_id=any($1::uuid[]) group by 1,2,3`,[ids]):{rows:[]};
  const key=(...parts)=>JSON.stringify(parts);
@@ -73,8 +74,6 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
  const sales=new Map(salesRows.rows.map(r=>[r.target_id,r]));
  const checkoutKeys=new Map(signatures.rows.filter(r=>r.signatures.length===1).map(r=>[key(r.order_id,r.product_id,r.line_id),r.signatures[0]]));
  const planKey=(o,line,i)=>checkoutKeys.get(key(o.id,line.productId,o.checkout_snapshot?.items?.[i]?.lineId??o.checkout_snapshot?.lineId??null))??sellerPlanSignature(o,line,i,catalog);
- const deliveries=new Map();
- for(const r of deliveryRows.rows){if(!deliveries.has(r.order_id))deliveries.set(r.order_id,[]);deliveries.get(r.order_id).push(r);}
  const actors=new Map(auditRows.rows.map(r=>[key(r.target,r.action),r.actor_role==='owner'?'Admin':safeName(r.name||r.actor_login)]));
  const deliveryActors=new Map(auditRows.rows.filter(r=>r.action==='order.delivery').map(r=>[r.target,r]));
  const ownActor='team-seller:'+account;
@@ -91,7 +90,8 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
    resolved==='preparing'?o.needs_info?'info':'pending':null;
   if(!state)return [];
   const last=records.at(-1),sale=sales.get(o.id),audit=deliveryActors.get(o.id);
-  if(state==='completed'&&(last?.actor?last.actor!==ownActor:!(audit?.actor_role==='seller'&&audit.actor_id===account)))return [];
+  const completedBySeller=last?.actor?[ownActor,'seller:'+account].includes(last.actor):audit?.actor_role==='seller'&&audit.actor_id===account;
+  if(state==='completed'&&!completedBySeller)return [];
   if(state==='cancelled'&&!related.has(o.id)&&!records.some(r=>r.actor===ownActor))return [];
   const completedAt=state==='completed'?(o.completed_at??last?.delivered_at??sale?.created_at):null;
   const completedDay=day(completedAt);
@@ -116,7 +116,7 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
    customer:{name:safeName(o.customer),id:o.customer_number},
    passwordUpdatedAt:o.password_updated_at,
    canDeliver:['pending','info'].includes(state)&&!o.checkout_snapshot?.epointPayment?.hold,
-   completedBy:state==='completed'?(actors.get(key(o.id,'order.delivery'))??(last?.actor&&/^team-seller:/.test(last.actor)?'Satıcı':last?.actor&&/^(?:stock|card|wallet):auto$/.test(last.actor)?'Avtomatik':'Admin')):null,
+   completedBy:state==='completed'?(safeName(last?.name)||actors.get(key(o.id,'order.delivery'))||'Satıcı'):null,
    reportedBy:actors.get(key(o.id,'order.problem')),
    cancellation:state==='cancelled'?{actor:source==='admin'||source==='owner'?'admin':source==='customer'?'customer':source==='system'||source==='verified-provider-status'?'system':null,
     reason:evidence?.reason,at:evidence?.at}:null}];

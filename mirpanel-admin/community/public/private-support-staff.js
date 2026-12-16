@@ -3,7 +3,7 @@ import {openSupportOrders} from './support-orders.js?v=staff-chat-design-1';
 import {supportLiveFeed} from './support-live-client.js?v=support-admin-20261128';
 import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage} from './support-chat-ui.js?v=safe-links-1';
 import {supportOutbox} from './support-outbox.js?v=support-outbox-20261201';
-import {createSupportNotifier} from './support-notifications.js?v=message-actions-1';
+import {createSupportNotifier} from './support-notifications.js?v=notify-preferences-1';
 import {supportListTime} from './support-list-time.js?v=list-time-1';
 import {linkify} from './support-linkify.js?v=1';
 const el=(t,text,cls)=>{const n=document.createElement(t);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
