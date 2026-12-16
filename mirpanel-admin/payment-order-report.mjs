@@ -76,8 +76,13 @@ export function reportOrderFinance(order,refundCents=0,supplierLines,currentCost
   });
  }
  // Immutable payment-time fee, never a balance movement or a retrospective tariff.
- const cents=order.payment_source==='epoint'&&order.payment_confirmed===true&&payment?.paid===true&&Number.isSafeInteger(payment.feeCents)&&payment.feeCents>=0?Math.max(0,payment.feeCents-Number(order.fee_refund_cents||0)):0;
- if(!cents)return result;
+ let cents=order.payment_source==='epoint'&&order.payment_confirmed===true&&payment?.paid===true&&Number.isSafeInteger(payment.feeCents)&&payment.feeCents>=0?Math.max(0,payment.feeCents-Number(order.fee_refund_cents||0)):0;
+ const cancellation=order.fulfillment_cancellation;
+ if(cents&&cancellation?.mode==='completed_refund'&&!cancellation.full){
+  const gross=decimalToCents(result.gross_sale_snapshot),revenue=decimalToCents(result.sale_price_snapshot);
+  if(gross>0n)cents=Number(BigInt(cents)*revenue/gross);
+ }
+ if(!cents)return cancellation?.mode==='completed_refund'&&!cancellation.full?{...result,payment_fee_snapshot:'0.00'}:result;
  const fee=exactMoney(centsToMoney(cents));
  const withFee=(row,amount)=>({...row,
   payment_fee_snapshot:displayMoney(amount),payment_fee_source:payment.feeSource,
@@ -93,7 +98,7 @@ export function reportOrderFinance(order,refundCents=0,supplierLines,currentCost
 }
 function productFinance(order, refundCents = 0, supplierLines,currentCosts) {
   const current=(product,plan)=>product&&plan!=null?currentCosts?.get(JSON.stringify([product,String(plan)])):null;
-  if(order.fulfillment_cancellation?.retainDeliveredCost===true){
+  if(order.fulfillment_cancellation?.retainDeliveredCost===true&&order.fulfillment_cancellation.full){
     const historical={...order,fulfillment_cancellation:null};
     const base=productFinance(historical,0,supplierLines,currentCosts),net=productFinance(historical,refundCents,supplierLines,currentCosts);
     const lines=base.financeLines?.map((line,index)=>{

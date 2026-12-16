@@ -383,7 +383,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
     return {handled:true};
    }
    if(rule.filter==='orders')rewrite(res,d=>{
-    const list=filterOrders(d,s.role==='seller'?s.products:null);
+    const list=filterOrders(d,s.role==='seller'?s.products:null,{staff:s.role==='staff'});
     if(s.role==='seller')for(const o of list.orders)delete o.fieldLines;
     return list;
    });

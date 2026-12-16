@@ -1,3 +1,4 @@
+import {retainedDeliverySQL} from './completed-refund-units.mjs';
 import {exactExpiry} from './renewal-timing.mjs';
 import {roomPaidPeriod} from './netflix-room-paid-period.mjs';
 import {legacyInstalled} from './netflix-room-legacy.mjs';
@@ -15,7 +16,7 @@ export async function roomStates(db,{groupId=null,roomId=null,deliveryId=null,lo
   o.product_id,o.checkout_snapshot,o.duration_months,o.plan_name,o.order_code::text order_code,
   hist.source_id::text historical_source_id,hist.expires_on::text historical_paid_until,origin.order_code::text historical_order_code,
   ${legacy?'coalesce(a.user_id,l.user_id)':'l.user_id'} user_id,n.member_number::text,customer.name customer_name,public.payment_baku_date()::text today,
-  (o.status not in ('cancelled','canceled','rejected','expired','refunded','returned','failed') and to_jsonb(o)->>'fulfillment_cancellation' is null and
+  (o.status not in ('cancelled','canceled','rejected','expired','refunded','returned','failed') and ${retainedDeliverySQL('o','d')} and
    (o.payment_confirmed or o.status in ('approved','completed'))) purchase_paid,
   coalesce((select jsonb_agg(jsonb_build_object('base',v.base_expires_on,'orderId',v.order_id,'expiresOn',v.expires_on,
    'paidOn',(case when exists(select 1 from jsonb_array_elements(coalesce(ro.checkout_snapshot->'items','[]'::jsonb)) item where item->>'renewalKind'='existing') then (select max(rd.delivered_at) from mirpanel_community.customer_order_deliveries rd where rd.order_id=ro.id) else coalesce(ro.completed_at,ro.created_at) end at time zone 'Asia/Baku')::date,

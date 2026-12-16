@@ -1799,3 +1799,5 @@ th {
 @container (max-width:650px) {
  .paymentOrderCardDetails.isCompactCompleted > .paymentOrderFinance {grid-column:1}
 }
+
+.statusPill.status-partial_cancelled,.sellerOrderBadge[data-state=partial]{background:#323029;color:#f2cc63}

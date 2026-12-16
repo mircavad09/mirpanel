@@ -1044,10 +1044,11 @@ export function createPaymentSystem(options) {
         json(response,200,await options.cancelFulfillment(actorName,id,input));return true;
       }
       if(action==='completed-refund'&&['GET','POST'].includes(request.method)){
-        if(!options.readyStockAllowed?.(request))throw Object.assign(Error('Qaytarma yalnız səlahiyyətli adminə açıqdır.'),{status:403});
+        if(!options.readyStockAllowed?.(request)||request.adminSession?.team&&request.adminSession.team.role!=='staff')throw Object.assign(Error('Qaytarma yalnız səlahiyyətli adminə açıqdır.'),{status:403});
         response.setHeader('Cache-Control','private, no-store');
         const input=request.method==='POST'?await readBody(request,10000):null;
-        if(input&&!input.quote&&!/^[a-f0-9]{64}$/.test(input.previewToken||''))throw Object.assign(Error('Son qaytarma təsdiqi tələb olunur.'),{status:400});
+        if(input?.repair&&request.adminSession?.team)throw Object.assign(Error('Bu təmir yalnız sahibə açıqdır.'),{status:403});
+        if(input&&!input.repair&&!input.quote&&!/^[a-f0-9]{64}$/.test(input.previewToken||''))throw Object.assign(Error('Son qaytarma təsdiqi tələb olunur.'),{status:400});
         json(response,200,await refundCompletedOrder(await options.supplierPool(),actorName,id,input));return true;
       }
       if(['receipt','approve','reject'].includes(action)&&options.readyStockAllowed&&!options.readyStockAllowed(request))throw Object.assign(new Error('Sifariş əməliyyatı yalnız adminə açıqdır.'),{status:403});

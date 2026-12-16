@@ -279,13 +279,34 @@
 .readyStockProduct[aria-pressed=true]{border-color:#f5c400;background:#2a2410}
 .readyStockProduct[aria-pressed=true] [data-product-ready]{color:#f5c400;font-size:16px;font-weight:700}
 .readyStockProduct [data-product-total]{display:block;color:#9aa0a6;font-size:11px;overflow-wrap:anywhere}
-.problemStockDialog{width:min(1080px,calc(100vw - 24px));max-width:none}
-.problemStockDialog fieldset{display:flex;flex-wrap:wrap;gap:10px}
-.problemStockDialog label{display:grid;gap:4px}
-.problemStockTable{overflow:auto;max-height:55vh}
-.problemStockTable table{border-collapse:collapse;width:100%}
-.problemStockTable th,.problemStockTable td{padding:8px;text-align:left;border-bottom:1px solid #2b313a}
-.problemStockTable td:last-child{min-width:200px}
-.problemStockTable td:last-child label+label{margin-top:6px}
-.problemStockSend.btn{background:#f5c400;color:#000}
-.readyStockRecordActions .readyStockProblem{width:auto;padding:0 7px;white-space:nowrap}
+
+.problemStockDialog[open]{box-sizing:border-box;width:min(720px,calc(100vw - 24px));max-width:720px;max-height:85vh;display:flex;flex-direction:column;gap:8px;overflow:hidden}
+.problemStockDialog form{display:flex;flex-direction:column;min-height:0;gap:8px;margin:0}
+.problemStockDialog form[hidden],.problemStockDialog [role=status]:empty{display:none}
+.problemStockHeading,.problemStockSelect{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.problemStockHeading h3{margin:0}.problemStockHeading small,.problemStockSelect span{color:#9aa0a6}.problemStockHeading .btn{min-height:0;width:28px;height:28px;padding:0}
+.problemStockCommon{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto auto;align-items:center;gap:6px;padding:6px;background:#1a1e23;border-radius:8px}
+.problemStockDialog label{min-width:0}.problemStockDialog input:not([type=checkbox]),.problemStockCommon>.btn{box-sizing:border-box;height:32px;min-height:0;padding:0 6px;font-size:12px}
+.problemStockDialog input:not([type=checkbox]){width:100%;min-width:0}.problemStockSelect label{display:flex;align-items:center;gap:5px}.problemStockSelect input{width:auto}
+.problemStockTable{min-height:0;overflow:auto}.problemStockTable table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0}
+.problemStockTable :is(th,td){box-sizing:border-box;padding:6px;text-align:left;border-bottom:1px solid #2b313a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.problemStockTable th{position:sticky;top:0;background:#1a1e23;font-size:11px}.problemStockTable th:first-child{width:38px}.problemStockTable th:nth-child(2),.problemStockTable th:nth-child(4){width:67px}
+.problemStockTable td input[type=checkbox]{width:auto}.problemStockFooter{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
+.problemStockSend.btn{background:#f5c400;color:#111;min-height:0;height:38px;white-space:nowrap}.problemStockMobileText,.problemStockTable .problemStock-mobileMeta{display:none}
+.readyStockRecord.is-sold .readyStockRecordHeading strong,.readyStockSoldMeta{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.readyStockRecord.is-sold .readyStockRecordMeta{display:flex;align-items:center;gap:5px;color:#9aa0a6;font-size:11.5px}
+.readyStockRecord.is-sold .readyStockRecordActions{display:flex;flex-wrap:nowrap}
+.readyStockBrowserContent .readyStockRecord.is-sold .readyStockRecordActions>.btn{box-sizing:border-box;flex:none;width:32px;height:32px;min-height:32px!important;padding:0;border-radius:8px}
+.readyStockRecordActions .readyStockProblem{color:#f5c400;background:#241f0b;border-color:#4a3f12}
+@media(max-width:767px){
+ .problemStockDialog[open]{width:100%;max-width:none;max-height:100dvh;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+ .problemStockCommon{grid-template-columns:repeat(2,minmax(0,1fr))}.problemStockCommon>.btn{white-space:normal}
+ .problemStockTable table,.problemStockTable tbody{display:block}.problemStockTable thead{display:none}
+ .problemStockTable tr{display:grid;grid-template-columns:18px minmax(0,1fr) minmax(0,1fr) 18px;gap:3px 5px;margin:0 0 5px;padding:5px;border:1px solid #2b313a;border-radius:8px;align-items:center}
+ .problemStockTable td{display:block;padding:0;border:0;min-width:0}.problemStockTable td:first-child{grid-area:1/1}.problemStock-customer{grid-area:1/2;font-weight:700}
+ .problemStockTable :is(.problemStock-number,.problemStock-expiry){display:none}
+ .problemStockTable .problemStock-mobileMeta{display:block;grid-area:1/3/2/5;text-align:right;font-size:11.5px;color:#9aa0a6}
+ .problemStock-email,.problemStock-roomName{grid-column:1/3}.problemStock-password,.problemStock-roomCode{grid-column:3/5}
+ .problemStockDialog .problemStockTable input:not([type=checkbox]){height:30px}
+ .problemStockFooter{grid-template-columns:1fr}.problemStockDesktopText{display:none}.problemStockMobileText{display:inline}
+}

@@ -119,6 +119,7 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
   const completedAt=state==='completed'?completionAt:null;
   const completedDay=day(completedAt);
   const orderLines=deliveryLines(o);
+  const partialUnits=cancellation&&!cancellation.full?(cancellation.lines||[]).reduce((sum,line)=>sum+line.quantity,0):0;
   const exact=sale?orderLines.findIndex((line,i)=>line.productId===sale.product_id&&planKey(o,line,i)===sale.plan_signature):-1;
   const credited=exact>=0?exact:sale?orderLines.findIndex(line=>line.productId===sale.product_id):-1;
   const lines=orderLines.map((line,i)=>{
@@ -130,12 +131,12 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
    const usd=[sell,cost,sell==null||cost==null?null:(Math.round(sell*100)-Math.round(cost*100))/100];
    const convert=rate=>usd.map(v=>v==null||rate==null?null:Math.round(v*100*Number(rate))/100);
    const remaining=Math.max(0,line.quantity-records.filter(r=>r.line_index===i).reduce((n,r)=>n+Number(r.quantity),0));
-   return {id:line.productId,title:line.title,plan:line.planName,quantity:line.quantity,remaining,image:image(line.image||product?.image),sale:!!recorded,money:{USD:usd,
+   return {id:line.productId,title:line.title,plan:line.planName,quantity:Math.max(0,line.quantity-(partialUnits?(cancellation.lines.find(x=>x.index===i)?.quantity||0):0)),remaining,image:image(line.image||product?.image),sale:!!recorded,money:{USD:usd,
     INR:convert(recorded?recorded.rate_inr:exchange?.INR),PKR:convert(recorded?recorded.rate_pkr:exchange?.PKR)}};
   });
   const evidence=state==='cancelled'?orderCancellationInfo(o,'cancelled'):null;
   const source=cancellation?.source??evidence?.source;
-  return [{id:o.id,code:o.order_code,state,createdAt:o.created_at,day:completedDay??day(o.created_at),completedDay,completedAt,lines,
+  return [{id:o.id,code:o.order_code,state,...(partialUnits?{partialUnits}:{}),createdAt:o.created_at,day:completedDay??day(o.created_at),completedDay,completedAt,lines,
    customer:{name:safeName(o.customer),id:o.customer_number},
    passwordUpdatedAt:state==='pending'?o.password_updated_at:null,correction,
    canReportCorrection:state==='completed'&&completedBySeller&&singleUnit&&!o.needs_info&&!cancellation,

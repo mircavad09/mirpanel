@@ -1,5 +1,5 @@
-import {createStockBrowser} from './ready-stock-browser.js?v=p9-replacement-1';
-import {openProblemStock} from './problem-stock-admin.js?v=1';
+import {createStockBrowser} from './ready-stock-browser.js?v=p10p11-1';
+import {openProblemStock} from './problem-stock-admin.js?v=p10p11-1';
 import {mountNetflixAccountRestock,attachPasswordVisibility} from './netflix-account-restock.js?v=visible-password-1';
 import {parseNetflixStockText,parseReadyAccountsText,stockCards,netflixStockSummary} from './netflix-stock-paste.js?v=room-outcome-1';
 const mounts=new WeakMap();
@@ -101,7 +101,7 @@ export function mountReadyStock(host,api){
  let roomData=[];
  let stockRows=[];
  const stockBrowser=createStockBrowser({translate:ui,onProblem:(row,button)=>openProblemStock({
-  api,endpoint:endpoint+'/problem',source:{id:row.id,kind:row.kind,productId:product.value},button,translate:ui
+  api,endpoint:endpoint+'/problem',source:{id:row.id,kind:row.kind,productId:product.value},button,productName:row.product,translate:ui
  }),search:async(productId,q)=>{
   if(!window.MirpanelTeam)return api(endpoint+'/search',{method:'POST',body:JSON.stringify({productId,q})});
   const needle=q.toLocaleLowerCase();

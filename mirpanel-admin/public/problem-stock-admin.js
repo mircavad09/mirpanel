@@ -1,23 +1,25 @@
-const defaultReason='Əvvəlki hesabda texniki problem yarandı.';
 function element(tag,text){
  const node=document.createElement(tag);
  if(text)node.textContent=text;
  return node;
 }
 
-export async function openProblemStock({api,endpoint,source,button,translate:t}){
+export async function openProblemStock({api,endpoint,source,button,productName,translate:t}){
  if(document.querySelector('.problemStockDialog[open]'))return;
  const dialog=element('dialog'),title=element('h3',t('⚠ Problemli hesab')),form=element('form'),status=element('p',t('Yüklənir…'));
- const close=element('button',t('Bağla'));
+ const close=element('button','✕'),heading=element('header'),subtitle=element('small'),headingText=element('div');
+ heading.className='problemStockHeading';close.setAttribute('aria-label',t('Bağla'));
+ headingText.append(title,subtitle);heading.append(headingText,close);
  dialog.className='readyAssignedDialog problemStockDialog';dialog.setAttribute('aria-label',title.textContent);
  close.className='btn';close.type='button';close.onclick=()=>dialog.close();
  status.setAttribute('role','status');form.autocomplete='off';form.hidden=true;
- dialog.append(title,status,form,close);document.body.append(dialog);dialog.showModal();
+ dialog.append(heading,status,form);document.body.append(dialog);dialog.showModal();
  dialog.addEventListener('close',()=>{form.reset();dialog.remove();if(button.isConnected)button.focus();});
  const request=(action,extra={})=>api(endpoint,{method:'POST',body:JSON.stringify({...source,action,...extra})});
  function field(label,name,type='text'){
   const node=element('label',t(label)),input=element('input');input.name=name;input.type=type;
-  input.autocomplete=type==='password'?'new-password':'off';input.spellcheck=false;node.append(input);return [node,input];
+  input.autocomplete=type==='password'?'new-password':'off';input.spellcheck=false;
+  input.placeholder=t(label);input.setAttribute('aria-label',t(label));node.replaceChildren(input);return [node,input];
  }
  const makeButton=(label,type='button')=>{const b=element('button',t(label));b.type=type;b.className='btn';return b;};
  let rows;
@@ -25,40 +27,58 @@ export async function openProblemStock({api,endpoint,source,button,translate:t})
  if(!dialog.open)return;
  if(!rows.length){status.textContent=t('Bu hesab üçün aktiv sifariş tapılmadı.');return;}
  status.textContent='';
- const set=element('fieldset'),commonEmail=field('Yeni e-poçt','commonEmail','email'),commonPass=field('Yeni şifrə','commonPassword','password');
- const apply=makeButton('Seçilənlərə doldur'),take=makeButton('📦 Stokdan götür');
- set.append(element('legend',t('Hamısına eyni məlumat')),commonEmail[0],commonPass[0],apply,take);
+ subtitle.textContent=[productName,rows.length+' '+t('sifariş')].filter(Boolean).join(' · ');
+ const set=element('div'),commonEmail=field('Yeni e-poçt','commonEmail','email'),commonPass=field('Yeni şifrə','commonPassword','password');
+ const apply=makeButton('Seçilənlərə doldur'),take=makeButton('📦 Stokdan');
+ set.className='problemStockCommon';set.setAttribute('role','group');set.setAttribute('aria-label',t('Hamısına eyni hesab'));
+ set.append(commonEmail[0],commonPass[0],apply,take);
+ const selectBar=element('div'),selectAll=element('input'),selectLabel=element('label'),selectionCount=element('span');
+ selectBar.className='problemStockSelect';selectAll.type='checkbox';selectLabel.append(selectAll,t('Hamısını seç'));selectBar.append(selectLabel,selectionCount);
  const wrap=element('div'),table=element('table'),head=element('thead'),body=element('tbody'),headers=element('tr');
  wrap.className='problemStockTable';table.append(head,body);head.append(headers);wrap.append(table);
- for(const label of ['Seç','№','Müştəri','Plan','Profil / otaq','PIN','Bitmə tarixi','Yeni hesab'])headers.append(element('th',t(label)));
+ const showRoom=source.kind==='room'||rows.some(row=>row.roomName),showPin=source.kind==='room'||rows.some(row=>row.roomCode);
+ for(const label of ['Seç','№','Müştəri','Bitir','Yeni e-poçt','Yeni şifrə',...(showRoom?['Profil / otaq']:[]),...(showPin?['PIN']:[])])headers.append(element('th',t(label)));
  const items=rows.map(row=>{
   const tr=element('tr'),check=element('input'),selection=element('td');
   check.type='checkbox';check.checked=true;check.setAttribute('aria-label',t('Sifarişi seç')+' '+row.code);
   selection.append(check);tr.append(selection);
-  for(const value of [row.code,row.customer,row.plan,row.roomName,row.roomCode,row.expiresOn?.split('-').reverse().join('.')])tr.append(element('td',value||'—'));
-  const td=element('td'),fields={};
+  const expiry=row.expiresOn?.split('-').reverse().map((part,index)=>index===2?part.slice(-2):part).join('.');
+  for(const [kind,value] of [['number','#'+row.code],['customer',row.customer],['expiry',expiry]]){
+   const cell=element('td',value||'—');cell.className='problemStock-'+kind;tr.append(cell);
+  }
+  const mobileMeta=element('td','#'+row.code+(expiry?' · '+expiry:''));mobileMeta.className='problemStock-mobileMeta';tr.append(mobileMeta);
+  const fields={};
   for(const [key,label,type,max] of [['email','Yeni e-poçt','email',254],['password','Yeni şifrə','password',512],
    ['roomName','Yeni profil / otaq','text',400],['roomCode','Yeni PIN','text',4]]){
-   if((key==='roomName'||key==='roomCode')&&!row.roomName&&source.kind!=='room')continue;
+   if(key==='roomName'&&!showRoom||key==='roomCode'&&!showPin)continue;
+   const td=element('td');td.className='problemStock-'+key;
+   if(key==='roomName'||key==='roomCode')td.title=(key==='roomName'?row.roomName:row.roomCode)||'';
    const [labelNode,input]=field(label,key,type);input.maxLength=max;
    if(key==='roomCode'){input.inputMode='numeric';input.pattern='[0-9]{4}';}
-   fields[key]=input;td.append(labelNode);
+   if(key==='roomName'||key==='roomCode')input.placeholder=(key==='roomName'?row.roomName:row.roomCode)||input.placeholder;
+   fields[key]=input;td.append(labelNode);tr.append(td);
   }
-  tr.append(td);body.append(tr);
+  body.append(tr);
   return {id:row.deliveryId,check,fields,target:null};
  });
- const [reasonLabel,reason]=field('Səbəb','reason');reason.maxLength=500;reason.placeholder=t(defaultReason);
+ const [reasonLabel,reason]=field('Səbəb','reason');reason.maxLength=500;reason.placeholder=t('Səbəb (istəyə görə)');
  const send=makeButton('Əvəzləməni göndər','submit');send.classList.add('problemStockSend');
- form.append(set,wrap,reasonLabel,send);form.hidden=false;
+ const footer=element('footer');footer.className='problemStockFooter';footer.append(reasonLabel,send);
+ form.append(set,selectBar,wrap,footer);form.hidden=false;
  const selected=()=>items.filter(row=>row.check.checked);
  let busy=false,pending=null;
  function paint(){
-  const count=selected().length;send.textContent=t('Əvəzləməni göndər')+' · '+count+' '+t('sifariş');
+  const count=selected().length;
+  const suffix=' · '+count+' '+t('sifariş');
+  send.replaceChildren(...['Əvəzləməni göndər','Göndər'].map((label,index)=>{const text=element('span','🔁 '+t(label)+suffix);text.className=index?'problemStockMobileText':'problemStockDesktopText';return text;}));
+  selectionCount.textContent=count+' / '+items.length+' '+t('seçilib');
+  selectAll.checked=count===items.length;selectAll.indeterminate=count>0&&count<items.length;selectAll.disabled=busy||!!pending;
   send.disabled=busy||!count;apply.disabled=take.disabled=busy||!!pending||!count;
   close.disabled=busy;
   for(const row of items){row.check.disabled=busy||!!pending;for(const input of Object.values(row.fields))input.disabled=busy||!!pending||!row.check.checked;}
   reason.disabled=busy||!!pending;
  }
+ selectAll.onchange=()=>{for(const row of items)row.check.checked=selectAll.checked;paint();};
  for(const row of items){
   row.check.onchange=paint;
   for(const input of Object.values(row.fields))input.oninput=()=>{

@@ -1,7 +1,7 @@
 // Central role policy for team accounts. Default deny: a team session reaches an admin API only
 // when (role, method, path[, body]) matches a rule below. Owner (existing admin) is never routed here.
 const ID='[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
-const ORDER=new RegExp(`^/api/admin/payment-orders/(${ID})(?:/(details|delivery|delivery-recheck|receipt|contacted|status-share|share-image|approve|reject))?$`,'i');
+const ORDER=new RegExp(`^/api/admin/payment-orders/(${ID})(?:/(details|delivery|delivery-recheck|receipt|contacted|status-share|share-image|approve|reject|completed-refund))?$`,'i');
 // Team order list: only the pending (paid, waiting for delivery) queue. No reports, archive, summaries or other tabs.
 function pendingListOnly(query={}){
  if(['reportOnly','summaryOnly'].some(k=>query[k]==='true'))return false;
@@ -31,7 +31,7 @@ export const CLIENT_ROUTES={
   ['GET','^/api/admin/users(/[^/]+)?$'],['GET','^/api/admin/community/users(/[^/]+)?$'],['GET','^/api/admin/community/(user-controls|user-statistics|wallet)$'],['GET','^/api/admin/community/users/[^/]+/orders/'+ID+'$'],
   ['POST','^/api/admin/community/(user-controls|reset-user-password|moderate|wallet/credit|wallet/debit)$'],
   ['GET',S+'(avatar|events|summary|count|list|thread|config|orders|file)$'],['POST',S+'(send|read|claim|transfer|redirect-owner|close|upload|assist)$'],
-  ['GET','^/api/admin/payment-orders$'],['GET','^/api/admin/payment-orders/'+ID+'(/(details|receipt|status-share|share-image|delivery|delivery-recheck))?$'],['POST','^/api/admin/payment-orders/'+ID+'/(contacted|delivery|delivery-recheck)$'],
+  ['GET','^/api/admin/payment-orders$'],['GET','^/api/admin/payment-orders/'+ID+'(/(details|receipt|status-share|share-image|delivery|delivery-recheck|completed-refund))?$'],['POST','^/api/admin/payment-orders/'+ID+'/(contacted|delivery|delivery-recheck|completed-refund)$'],
   ['GET','^/api/admin/community/shop$'],['POST','^/api/admin/community/shop$'],
   ['GET','^/api/admin/payment-ready-stock$'],['POST','^/api/admin/payment-ready-stock$'],['POST','^/api/admin/payment-ready-stock/(netflix-extend|problem)$']
  ],
@@ -66,6 +66,7 @@ export function teamRule(role,method,path,query,products){
   if(sup&&post&&['send','read','claim','transfer','redirect-owner','close','upload','assist'].includes(sup))return {allow:true,kind:'support',audit:['send','close','transfer','claim'].includes(sup)?'support.'+sup:null};
   if(get&&path==='/api/admin/payment-orders'){if(!pendingListOnly(query))return deny('Komanda yalnız gözləyən sifarişləri görür.');return {allow:true,kind:'orders.read',filter:'orders'};}
   const o=path.match(ORDER);
+  if(o?.[2]==='completed-refund'&&(get||post))return {allow:true,kind:'orders.completed-refund'};
   if(o){const action=o[2]||'';if(get&&['','details','receipt','status-share','share-image'].includes(action))return {allow:true,kind:'orders.read',filter:action?null:'orderOne'};if(post&&action==='contacted')return {allow:true,kind:'orders.status',audit:'order.contacted',target:o[1]};if(get&&['delivery','delivery-recheck'].includes(action))return {allow:true,kind:'orders.delivery',filter:'delivery'};if(post&&['delivery','delivery-recheck'].includes(action))return {allow:true,kind:'orders.delivery',audit:'order.delivery',target:o[1]};}
   // The balance requests list is the topup report; staff get it without fee / net / totals.
   if(get&&path==='/api/admin/community/shop'){const only=query?.only||'';if(only==='topups')return {allow:true,kind:'topups.read',filter:'topupFinance'};return ['', 'topup-count','topup-drafts'].includes(only)?{allow:true,kind:'topups.read'}:deny();}
@@ -195,7 +196,7 @@ const ORDER_SPEC={
  renewal:PICK({title:ANY,line:ANY,completed:ANY,historicalDelivery:ANY,due:ANY,needsReview:ANY}),
  renewals:LIST(PICK({title:ANY,line:ANY,completed:ANY,historicalDelivery:ANY,due:ANY,needsReview:ANY})),
  externalPayment:PICK({providerStatus:ANY,hold:ANY}),
- cancellation:PICK({mode:ANY,full:ANY}),
+ cancellation:PICK({mode:ANY,full:ANY,lines:LIST(PICK({index:ANY,quantity:ANY}))}),
  workforce:PICK({state:ANY,ownerRole:ANY,acceptedAt:ANY,deliveredAt:ANY,employeeName:ANY,paymentVerifiedAt:ANY})
 };
 export const pickOrder=PICK(ORDER_SPEC);
@@ -221,12 +222,12 @@ const PENDING_COUNTS=['pending','delivery','pendingTotal'];
 // customerAccount: the e-mail / password the customer entered at checkout, needed to fill the Təhvil dialog (as for the owner).
 export const pickDelivery=PICK({status:ANY,lines:LIST(PICK({index:ANY,title:ANY,plan:ANY,deliveryAllowed:ANY,mode:ANY,supplier:ANY,serviceAllowed:ANY,remaining:ANY,message:ANY,customerAccount:PICK({email:ANY,password:ANY})}))});
 // products: seller's product ids, or null for staff (no product filter).
-export function filterOrders(data,products){
+export function filterOrders(data,products,{staff=false}={}){
  const own=o=>{if(!products)return true;const ids=new Set([o.productId,...(o.items||[]).map(x=>x?.productId),...(o.artwork||[]).map(x=>x?.productId)].filter(realProduct));return ids.size>0&&[...ids].every(id=>products.includes(id));};
  const out=PICK(LIST_SPEC)(data||{})||{};
  // Only the pending queue: paid and waiting for delivery, or payment still under review (ID search reaches history).
  const pending=o=>o.deliveryPending===true||o.historySection==='pending';
- out.orders=(data?.orders||[]).filter(o=>o&&typeof o==='object'&&own(o)&&pending(o)).map(pickOrder).map(o=>products?sellerOrder(o):o);
+ out.orders=(data?.orders||[]).filter(o=>o&&typeof o==='object'&&own(o)&&(pending(o)||staff&&data.appliedFilters?.exactSearch===true)).map(pickOrder).map(o=>products?sellerOrder(o):o);
  // The client needs these keys: empty statistics renders no report; only pending-queue counts are kept.
  out.statistics={};
  if(data?.counts)out.counts=Object.fromEntries(Object.keys(data.counts).map(k=>[k,PENDING_COUNTS.includes(k)&&!products?data.counts[k]:null]));

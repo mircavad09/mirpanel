@@ -276,7 +276,9 @@ export function mountSellerOrderTabs(host,request=financeApi){
   const box=el('article',null,'paymentOrderAdminCard sellerOrderCard'),header=el('div',null,'sellerOrderHeader'),content=el('div',null,'sellerOrderDetails');
   box.dataset.paymentOrderId=o.id;box.dataset.orderCode=o.code;box.dataset.state=o.state;
   const statusLabels={completed:english()?'✓ Completed':'✓ Tamamlandı',pending:tx('pending','Gözləyir'),info:tx('waitingCustomer','Müştəri gözlənilir'),cancelled:tt('cancelledBadge','Ləğv edildi')};
-  const pill=el('span',statusLabels[o.state],'statusPill sellerOrderBadge');pill.dataset.state=o.state;
+  const active=o.lines.reduce((sum,line)=>sum+line.quantity,0);
+  const caption=o.partialUnits?(english()?active+' active · '+o.partialUnits+' cancelled':active+' aktiv · '+o.partialUnits+' ləğv edildi'):statusLabels[o.state];
+  const pill=el('span',caption,'statusPill sellerOrderBadge');pill.dataset.state=o.partialUnits?'partial':o.state;
   const openKey=current+':'+o.id,toggle=b('',()=>{const show=content.hidden;content.hidden=!show;toggle.setAttribute('aria-expanded',String(show));expanded.set(openKey,show);});
   toggle.className='sellerCardToggle';content.id='seller-detail-'+viewId+'-'+o.id;
   content.hidden=!(expanded.get(openKey)??true);
