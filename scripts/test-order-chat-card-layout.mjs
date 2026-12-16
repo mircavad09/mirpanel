@@ -37,7 +37,10 @@ for(const [engine,width] of [[webkit,320],[webkit,390],[chromium,1440]]){
    await card.locator('ul > li:last-child').evaluate(n=>n.remove());
    assert.equal(await card.getByText('Bildiriş',{exact:true}).count(),0);
    assert.equal(await card.getByText('2,99 ₼',{exact:true}).count(),1);
-   assert.equal(await card.getByRole('link',{name:'Sifarişə bax →'}).getAttribute('href'),'/profil?tab=sifarislerim&order=TEST-101');
+   const action=card.getByRole('link',{name:'Sifarişə bax →'});
+   assert.equal(await action.getAttribute('href'),'/profil?tab=sifarislerim&order=TEST-101');
+   assert.equal(await action.evaluate(n=>n.classList.contains('mp-chat-order-button')&&getComputedStyle(n).backgroundImage.startsWith('linear-gradient')),true);
+   assert.equal(await card.evaluate(n=>n.scrollWidth<=n.clientWidth),true);
    assert.equal(await card.locator('time').count(),1);
   }
   if(width!==320)await page.locator('.chat').screenshot({path:output+'/'+(width<500?'mobile':'desktop')+'.png'});

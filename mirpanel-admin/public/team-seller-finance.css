@@ -181,4 +181,22 @@ html[data-team-role=staff] .paymentOrderAdminCard[data-team-compact] .paymentOrd
 .sellerOrders .sellerCurrentReport .sellerOrderMetrics{grid-template-columns:repeat(4,minmax(0,1fr));background:transparent;border:0}
 .sellerOrders .sellerOrderCard .sellerOrderProductText strong{white-space:normal;overflow-wrap:anywhere}
 .sellerOrders .sellerCardToggle[aria-expanded=true] .sellerOrderCaret{transform:rotate(180deg)}
-@media(max-width:600px){.sellerOrders .sellerCurrentReport .sellerOrderMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.sellerOrders .sellerOrderSwitch{grid-template-columns:repeat(4,minmax(0,1fr));gap:0;padding:3px;border:1px solid #2a2f37;border-radius:11px;background:#15181d}
+.sellerOrders .sellerOrderSwitch .btn{display:grid;place-content:center;justify-items:center;gap:2px;padding:5px 2px;border:0;border-radius:8px;background:transparent;box-shadow:none}
+.sellerOrders .sellerOrderSwitch .btn strong{font-size:13px;font-weight:700}
+.sellerOrders .sellerOrderSwitch .btn small{font-size:12px;color:#9aa0a6}
+.sellerOrders .sellerOrderSwitch .btn[aria-pressed=true]{background:#24282f}
+.sellerOrders .sellerOrderSwitch .btn[aria-pressed=true] strong,.sellerOrders .sellerCurrentReport .sellerOrderPaid{color:#f5c400}
+.sellerOrders .sellerCurrentReport .sellerOrderGain{color:#3ddc84}
+.sellerOrders .sellerCurrentReport .sellerOrderMetric{min-width:0;overflow-wrap:anywhere}
+.sellerOrders .sellerCurrentReport .sellerOrderMetric small{font-size:11px;color:#9aa0a6}
+.sellerOrders .sellerCurrentReport .sellerOrderMetric strong{font-size:14px;font-weight:700}
+.sellerOrders .sellerCurrentReport .sellerOrderMetric .sellerSecondCurrency{font-size:10.5px}
+.sellerOrders .teamOrderDayHead h3{font-size:12px;text-transform:uppercase;color:#9aa0a6}
+.sellerOrders .sellerOrderBadge[data-state=completed]{background:#10301f;color:#3ddc84;border-color:#2a6b4b}
+.sellerCopy{display:inline-flex;align-items:center;gap:4px;max-width:100%;vertical-align:middle}
+.sellerCopy .sellerCopyButton{display:grid;place-items:center;flex:none;width:28px;height:28px;padding:0;background:#1b1f25;color:#c9cdd2;border:1px solid #2b313a;border-radius:7px;cursor:pointer}
+.sellerCopy .sellerCopyButton.is-copied{color:#3ddc84;border-color:#2a6b4b;background:#10301f}
+.sellerCopyFeedback{font-size:10.5px;color:#3ddc84}
+.sellerCredentialRow:has(.sellerCopy){grid-template-columns:70px minmax(0,1fr) max-content}
+.sellerDeliverySheet .sellerCredentialRow:has(.sellerCopy){grid-template-columns:70px minmax(0,1fr) max-content 30px}

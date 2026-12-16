@@ -29,3 +29,12 @@
 .private-support-desk [data-order-stage=preparing] .mp-chat-order-icon {background:#443715;color:#ffe08a}
 .private-support-desk [data-order-stage=cancelled] .mp-chat-order-icon {background:#512b2b;color:#ffb5ad}
 .private-support-desk .mp-chat-order-reason {padding:0 11px}
+.mp-chat-order-customer{padding:12px;max-width:100%;min-width:0;box-sizing:border-box;overflow-wrap:anywhere}
+.mp-chat-order-customer :where(div,ul,li,p,a,strong,span,small,time){min-width:0;overflow-wrap:anywhere}
+.mp-chat-order-customer .mp-chat-order-head{padding:0 0 8px;grid-template-columns:32px minmax(0,1fr) minmax(0,auto)}
+.mp-chat-order-customer ul{margin:0;padding:0 0 8px;border-bottom:1px solid #2b313a}
+.mp-chat-order-customer li strong{font-size:13px;font-weight:700}
+.mp-chat-order-customer li span{font-size:12px;color:#9aa0a6}
+.mp-chat-order-customer .mp-chat-order-total,.mp-chat-order-customer .mp-chat-order-terms{margin:0;border:0}
+.mp-chat-order-customer .mp-chat-order-reason,.mp-chat-order-customer .mp-chat-order-terms{font-size:12.5px;color:#b8bec6}
+.mp-chat-order-customer a.mp-chat-order-button{display:block;width:100%;box-sizing:border-box;margin:12px 0 0;padding:10px;border:0;border-radius:10px;background:linear-gradient(135deg,#f7d774,#e0a526 55%,#b8860b);color:#1a1200;font-size:13.5px;font-weight:700;text-decoration:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 2px 6px rgba(0,0,0,.4)}
