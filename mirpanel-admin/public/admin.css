@@ -1675,6 +1675,18 @@ th {
 .paymentScheduledRenewals{margin:12px 0;padding:14px;border:1px solid #574b1c;border-radius:14px;background:#111;color:#eee;min-width:0}
 .renewalFilterBar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0}
 .renewalRows{display:grid;gap:8px}.renewalRows article{display:grid;gap:4px;border:1px solid #333;border-radius:9px;padding:10px;overflow-wrap:anywhere;font-size:12px}.renewalRows b{color:#ffd600}
+.renewalRows .hasExpiry{grid-template-columns:minmax(0,1fr) minmax(190px,240px);gap:10px}
+.renewalRowDetails,.renewalExpiry{display:grid;gap:6px;align-content:start}
+.renewalExpiry{background:#101317;border:1px solid #2b313a;border-radius:10px;padding:10px}
+.renewalExpiry>span{font-size:11px;color:#9aa0a6}
+.renewalExpiry time{font-size:16px;font-weight:700}
+.renewalExpiry progress{width:100%;height:5px;accent-color:#f5c400}
+.renewalDays{justify-self:start;border-radius:20px;padding:3px 8px;background:#24282f;color:#c9cdd2}
+.renewalDays[data-urgency=soon]{background:#2e2710;color:#f5c400}
+.renewalDays[data-urgency=high]{background:#3a1517;color:#f87171}
+.renewalExpiry [data-renewal-move]{border-color:#c9a227;color:#f5c400}
+.renewalQueueReason{justify-self:start;background:#102a3e;color:#7cc4ff;border-radius:8px;padding:5px 8px}
+@media(max-width:600px){.renewalRows .hasExpiry{grid-template-columns:1fr}}
 .renewalPolicy{display:grid;grid-template-columns:minmax(0,1fr) minmax(160px,1fr);align-items:center;gap:8px;margin:8px 0;font-size:12px}.renewalPolicy select{width:100%;min-height:44px;background:#181818;color:#fff;border:1px solid #444;border-radius:8px;padding:6px}.paymentScheduledRenewals button{min-height:44px}
 @media(max-width:600px){.renewalPolicy{grid-template-columns:1fr}.paymentScheduledRenewals{padding:10px}.renewalFilterBar .btn{flex:1 1 130px;font-size:11px}}
 

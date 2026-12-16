@@ -185,7 +185,7 @@ const ORDER_SPEC={
  amount:ANY,currency:ANY,paymentSource:ANY,paymentConfirmed:ANY,paymentMethodLabel:ANY,
  createdAt:ANY,paymentConfirmedAtBaku:ANY,completedAt:ANY,expiresOn:ANY,expiryNotificationOn:ANY,contactedAt:ANY,
  customerName:ANY,customerNumber:ANY,customerEmail:ANY,customerPhone:ANY,userId:ANY,
- receiptAvailable:ANY,deliveryPending:ANY,remainingDelivery:ANY,fieldLines:ANY,
+ receiptAvailable:ANY,deliveryPending:ANY,remainingDelivery:ANY,fieldLines:ANY,renewalQueueReason:ANY,
  deliveryAccess:PICK({reason:ANY,allowed:ANY}),
  items:LIST(PICK({productId:ANY,title:ANY,planName:ANY,quantity:ANY,unitCents:ANY,renewalKind:ANY})),
  artwork:LIST(PICK({productId:ANY,title:ANY,planName:ANY,quantity:ANY,image:ANY})),
