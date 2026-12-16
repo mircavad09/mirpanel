@@ -3,6 +3,9 @@ import {hashTeamPassword,verifyTeamPassword} from './team-store.mjs';
 import {ensureSchema} from '../community/schema-setup.mjs';
 
 const S='mirpanel_community.',P=S+'team_notify_settings',L=S+'team_notify_log';
+export const OWNER_NOTIFY_ID='00000000-0000-0000-0000-000000000001';
+export const notificationFlags={order:'notify_order',stock:'notify_stock',expiry:'notify_expiry',daily:'notify_daily'};
+export const disabledNotice=kind=>'NOTIFY_SKIPPED_DISABLED kind='+kind;
 const fail=(status,code)=>Object.assign(new Error(code),{status,code});
 const digest=v=>createHash('sha256').update(v).digest('hex');
 export const teamNotifySchema=`
@@ -34,7 +37,8 @@ export function teamNotice(kind,event,english,origin){
  const lines={
   stock:()=>[clean(event.product)+' · '+Number(event.count)+' '+(english?'ready':'hazır')],
   expiry:()=>[masked(event.account)+' · '+safeDate(event.endsOn)],
-  daily:()=>[(english?'Orders: ':'Sifarişlər: ')+Number(event.orders), (english?'Sales: ':'Satış: ')+usd(event.sales),(english?'Cost: ':'Maya: ')+usd(event.cost),(english?'Profit: ':'Mənfəət: ')+usd(event.profit)],
+  daily:()=>[(english?'Orders: ':'Sifarişlər: ')+Number(event.orders),...(event.sales==null?[]:[
+   (english?'Sales: ':'Satış: ')+usd(event.sales),(english?'Cost: ':'Maya: ')+usd(event.cost),(english?'Profit: ':'Mənfəət: ')+usd(event.profit)])],
   test:()=>[label]
  }[kind]();
  return {subject:'MirPanel · '+label,textBody:[...lines,origin+'/team'].join('\n')};
@@ -51,7 +55,7 @@ export function createTeamSettings({getPool,send,enqueueTest,origin,now=Date.now
   ready??=getPool().then(db=>ensureSchema(db,'team-notify-settings-v1',teamNotifySchema)).catch(e=>{ready=null;throw e;});
   await ready;return getPool();
  }
- const scope=(s,target)=>{if(!s?.id||!['staff','seller'].includes(s.role)||target!=null&&target!==s.id)throw fail(403,'TEAM_SETTINGS_FORBIDDEN');return s.id;};
+ const scope=(s,target)=>{if(!s?.id||!['owner','staff','seller'].includes(s.role)||target!=null&&target!==s.id)throw fail(403,'TEAM_SETTINGS_FORBIDDEN');return s.id;};
  const lock=async(c,id)=>c.query('select pg_advisory_xact_lock(hashtextextended($1,0))',['team-settings:'+id]);
  async function quota(c,id,kind,max,ms){
   const since=new Date(now()-ms);
@@ -69,7 +73,12 @@ export function createTeamSettings({getPool,send,enqueueTest,origin,now=Date.now
  }
  async function get(s,target){
   const id=scope(s,target),db=await pool();
-  return (await db.query(`select ${projection} from ${P} where account_id=$1`,[id])).rows[0]??{...fallback};
+  const preferences=(await db.query(`select ${projection} from ${P} where account_id=$1`,[id])).rows[0]??{...fallback};
+  if(s.role==='owner'){
+   const owner=(await db.query(`select verified_email from ${S}owner_identity where id=true`)).rows[0];
+   return {...preferences,email:owner?.verified_email??null};
+  }
+  return preferences;
  }
  async function statuses(){
   const db=await pool();
@@ -134,12 +143,25 @@ export function createTeamSettings({getPool,send,enqueueTest,origin,now=Date.now
    await pool();
    const result=await tx(async c=>{
     await lock(c,id);
-    const b=(await c.query(`select s.email from ${P} s join ${S}team_accounts a on a.id=s.account_id
-     where s.account_id=$1 and not a.blocked and s.email_verified_at is not null and s.${flag}`,[id])).rows[0];
-    if(!b||!(await mark(c,id,kind,ref)).rowCount)return null;
+    const b=(await c.query(`select s.${flag} enabled,s.stock_threshold,
+     case when s.account_id=$2 then o.verified_email
+     when not a.blocked and s.email_verified_at is not null
+      and (a.role<>'seller' or (lower(trim(s.email)) is distinct from lower(trim(o.verified_email))
+       and lower(trim(a.gmail)) is distinct from lower(trim(o.verified_email))
+       and not exists(select 1 from ${S}team_accounts t where t.id<>a.id and lower(trim(t.gmail))=lower(trim(s.email)))
+       and not exists(select 1 from ${P} t where t.account_id<>a.id and t.email_verified_at is not null and lower(trim(t.email))=lower(trim(s.email))))) then s.email end email
+     from ${P} s left join ${S}team_accounts a on a.id=s.account_id
+     left join ${S}owner_identity o on o.id=true where s.account_id=$1`,[id,OWNER_NOTIFY_ID])).rows[0];
+    if(!b?.enabled){log(disabledNotice(kind));return null;}
+    if(kind==='stock'&&event.count>b.stock_threshold)return null;
+    if(!b.email||!(await mark(c,id,kind,ref)).rowCount)return null;
     return {...b,english:await language(c,id)};
    });
-   return !!result&&await mail(result.email,teamNotice(kind,event,result.english,origin),digest([id,kind,ref].join(':')));
+   if(!result)return false;
+   const db=await pool();
+   const latest=(await db.query(`select ${flag} enabled from ${P} where account_id=$1`,[id])).rows[0];
+   if(!latest?.enabled){log(disabledNotice(kind));return false;}
+   return mail(result.email,teamNotice(kind,event,result.english,origin),digest([id,kind,ref].join(':')));
   }catch{log('team_notify_failed');return false;}
  }
  async function security(s,action,input={}){
