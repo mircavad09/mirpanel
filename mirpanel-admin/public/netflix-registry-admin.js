@@ -15,7 +15,7 @@ const mounted=new WeakMap();
 export function mountNetflixRegistry(host,api){
  if(!host)return;
  if(mounted.has(host)){void mounted.get(host)();return;}
- if(!document.getElementById('netflix-registry-css'))document.head.append(h('link',{id:'netflix-registry-css',rel:'stylesheet',href:'/netflix-registry-admin.css?v=stock-history-1'}));
+ if(!document.getElementById('netflix-registry-css'))document.head.append(h('link',{id:'netflix-registry-css',rel:'stylesheet',href:'/netflix-registry-admin.css?v=fix2-1'}));
  let data={accounts:[],today:''},turn=0;
  const canRenew=!window.MirpanelTeam;
  const message=h('p',{class:'nrMessage',role:'status'}),summary=h('div',{class:'nrStats'}),list=h('div',{class:'nrList'});
@@ -158,4 +158,4 @@ export function mountNetflixRegistry(host,api){
  },{once:true});
  mounted.set(host,load);void load();
 }
-import {sellerCopy} from './team-seller-finance.js?v=p10p11-1';
+import {sellerCopy} from './team-seller-finance.js?v=fix2-1';

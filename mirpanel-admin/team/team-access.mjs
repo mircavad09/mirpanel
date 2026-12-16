@@ -168,8 +168,8 @@ export function filterStock(data,products){
  return {
   products:catalog.filter(p=>allowed.has(p.id)).map(p=>maskContacts(p)),
   accounts:accounts.filter(row=>allowed.has(row.productId)).map(({customer,...row})=>maskContacts(row)),
-  ...(allowed.has('netflix')?{netflixRooms:netflixRooms?.map(({id,name,accountEmail,createdAt,planName,deliveryId,legacyAssignmentId,sellable,status})=>({
-   id,name,accountEmail:accountEmail?maskEmail(accountEmail):'',createdAt,planName,deliveryId:!!deliveryId,legacyAssignmentId:!!legacyAssignmentId,sellable,status
+  ...(allowed.has('netflix')?{netflixRooms:netflixRooms?.map(({id,name,accountEmail,createdAt,planName,deliveryId,legacyAssignmentId,sellable,status,replacement})=>({
+   id,name,accountEmail:accountEmail?maskEmail(accountEmail):'',createdAt,planName,deliveryId:!!deliveryId,legacyAssignmentId:!!legacyAssignmentId,sellable,status,replacement
   }))??null}:{})
  };
 }
@@ -205,13 +205,13 @@ export const pickOrder=PICK(ORDER_SPEC);
 // Seller cards: drop payment method, electronic payment and payment confirmation (owner and staff keep them).
 // paymentConfirmed stays as a plain flag: the client needs it to enable "Təhvil et"; an on-hold electronic
 // payment turns it off, so a held order still cannot be delivered.
-const SELLER_DROP=['paymentSource','paymentMethodLabel','paymentConfirmedAtBaku','externalPayment','receiptAvailable','amount','currency','unitCents','totalCents','paidCents','profit','cost'];
+const SELLER_DROP=['customerName','customerEmail','paymentSource','paymentMethodLabel','paymentConfirmedAtBaku','externalPayment','receiptAvailable','amount','currency','unitCents','totalCents','paidCents','profit','cost'];
 export function sellerOrder(o){if(!o||typeof o!=='object')return o;const out={...o};if(out.externalPayment?.hold){out.paymentConfirmed=false;out.deliveryHold=true;}return sellerStrip(out);}
 const PAYMENT_TEXT=/epoint|birbank|elektron ödəniş|ödəniş təsdiq|mirpanel-də ödəniş/i;
 // Deep strip for detail responses: payment keys and payment-confirmation lines.
 export function sellerStrip(value,key=''){
  if(Array.isArray(value))return value.filter(v=>!(typeof v==='string'&&PAYMENT_TEXT.test(v))&&!(v&&typeof v==='object'&&typeof v.label==='string'&&(PAYMENT_TEXT.test(v.label+' '+(v.value||''))||/qiymət|məbləğ|mənfəət|qazanc|maya/i.test(v.label)))).map(v=>sellerStrip(v));
- if(value&&typeof value==='object'){const out={};for(const [k,v] of Object.entries(value)){if(SELLER_DROP.includes(k)||k!=='paymentConfirmed'&&/^payment(Method|Source|Provider|Label|Confirmed|Verified)/i.test(k)||k==='paymentVerifiedAt')continue;out[k]=sellerStrip(v,k);}return out;}
+ if(value&&typeof value==='object'){const out={};for(const [k,v] of Object.entries(value)){if(SELLER_DROP.includes(k)||k!=='paymentConfirmed'&&/^payment(Method|Source|Provider|Label|Confirmed|Verified)/i.test(k)||k==='paymentVerifiedAt')continue;out[k]=k==='customer'&&v&&typeof v==='object'?sellerStrip(Object.fromEntries(Object.entries(v).filter(([field])=>!['name','email'].includes(field)))):sellerStrip(v,k);}return out;}
  return value;
 }
 const LIST_SPEC={
@@ -241,7 +241,7 @@ export function filterOrders(data,products,{staff=false}={}){
 const STAFF_STOCK_PLAN=PICK({index:ANY,title:ANY,signature:ANY,sales:ANY,tracked:ANY,active:ANY,ready:ANY,readyManaged:ANY,waiting:ANY,autoWallet:ANY,allowWaiting:ANY});
 const STAFF_STOCK_PRODUCT=PICK({id:ANY,title:ANY,message:ANY,image:ANY,readyTotal:ANY,unmatchedReady:ANY,scope:ANY,version:ANY,plans:LIST(STAFF_STOCK_PLAN)});
 const STAFF_STOCK_ACCOUNT=PICK({id:ANY,productId:ANY,planKey:ANY,planSignature:ANY,productName:ANY,planName:ANY,planIndex:ANY,createdAt:ANY,orderCode:ANY,email:ANY,structured:ANY,status:ANY,revision:ANY,
- customer:PICK({name:ANY,id:ANY,assignedAt:ANY}),paidUntil:ANY,assigned:ANY,reviewRequired:ANY,reviewNote:ANY,packageAvailable:ANY});
+ customer:PICK({name:ANY,id:ANY,assignedAt:ANY}),paidUntil:ANY,assigned:ANY,reviewRequired:ANY,reviewNote:ANY,packageAvailable:ANY,replacement:PICK({at:ANY,orders:ANY})});
 const STOCK_MONEY_KEY=/cost|maya|profit|qazanc|purchase|alis|alış|margin|price|cents|amount|fee|supplier/i;
 const dropMoney=v=>Array.isArray(v)?v.map(dropMoney):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).filter(([k])=>!STOCK_MONEY_KEY.test(k)).map(([k,x])=>[k,dropMoney(x)])):v;
 // In place: the team gate replays the cleaned body to the existing save handler.

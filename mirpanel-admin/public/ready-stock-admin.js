@@ -1,5 +1,5 @@
-import {createStockBrowser} from './ready-stock-browser.js?v=partialview-1';
-import {openProblemStock} from './problem-stock-admin.js?v=p10p11-1';
+import {createStockBrowser} from './ready-stock-browser.js?v=fix2-1';
+import {openProblemStock} from './problem-stock-admin.js?v=fix2-1';
 import {mountNetflixAccountRestock,attachPasswordVisibility} from './netflix-account-restock.js?v=visible-password-1';
 import {parseNetflixStockText,parseReadyAccountsText,stockCards,netflixStockSummary} from './netflix-stock-paste.js?v=room-outcome-1';
 const mounts=new WeakMap();
@@ -704,9 +704,8 @@ export function mountReadyStock(host,api){
    const active=p?.id===product.id;
    const duration=title=>String(title).replace(/^(\d+) aylıq$/u,'$1 ay');
    button.setAttribute('aria-pressed',String(active));
-   button.querySelector('[data-product-ready]').textContent=active&&item?
-    duration(item.title)+' · '+item.ready+' '+ui(product.id==='netflix'?'hazır yer':'hazır hesab'):
-    ui('Cəmi')+' '+product.readyTotal+' '+ui('hazır');
+   button.querySelector('[data-product-ready]').textContent=product.readyTotal+' '+ui('hazır');
+   button.classList.toggle('is-empty',Number(product.readyTotal)===0);
    const total=button.querySelector('[data-product-total]');
    total.hidden=!active||!item;
    const plans=product.id==='netflix'?[]:product.plans.map(plan=>duration(plan.title)+' '+plan.ready);
@@ -716,7 +715,7 @@ export function mountReadyStock(host,api){
  }
  function renderProducts(){
   list.replaceChildren();
-  for(const x of products){
+  for(const x of [...products].sort((a,b)=>Number(!a.readyTotal)-Number(!b.readyTotal))){
    const b=document.createElement('button');b.type='button';b.className='readyStockProduct';b.dataset.product=x.id;
    const image=document.createElement('span');image.className='readyStockImage';image.textContent='◇';image.setAttribute('aria-hidden','true');
    try{
@@ -728,7 +727,8 @@ export function mountReadyStock(host,api){
    const title=document.createElement('strong'),numbers=document.createElement('span');
    title.textContent=x.title;numbers.dataset.productReady='';if(window.MirpanelTeam){title.dataset.i18nDisplay='';numbers.dataset.i18nDisplay='';if(x.titleEn)title.dataset.i18nEn=x.titleEn;}
    const total=document.createElement('small');total.dataset.productTotal='';
-   b.append(image,title,numbers,total);b.onclick=()=>{if(product.value!==x.id){rememberDraft();product.value=x.id;fillPlans(lastPlan.get(x.id));renderPlan();}};list.append(b);
+   const copy=document.createElement('span');copy.className='readyStockProductCopy';copy.append(title,numbers);
+   b.append(image,copy,total);b.onclick=()=>{if(product.value!==x.id){rememberDraft();product.value=x.id;fillPlans(lastPlan.get(x.id));renderPlan();}};list.append(b);
   }
  }
  async function refresh(){

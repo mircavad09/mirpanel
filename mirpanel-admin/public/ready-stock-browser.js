@@ -45,6 +45,11 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
   node.append(main);
   const actions=el('div','readyStockRecordActions');
   if(row.bucket==='sold'&&onProblem){
+   if(row.data.replacement?.at){
+    const replaced=el('span','readyStockReplaced','✓ '+ui('Əvəzlənib')+' · '+dateLabel(row.data.replacement.at,date));
+    replaced.title=new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',dateStyle:'medium',timeStyle:'short'}).format(new Date(row.data.replacement.at));
+    actions.append(replaced);
+   }
    const button=el('button','btn readyStockProblem','⚠');
    button.title=ui('Problemli hesab');button.setAttribute('aria-label',button.title);
    button.type='button';button.onclick=()=>onProblem(row,button);actions.append(button);
