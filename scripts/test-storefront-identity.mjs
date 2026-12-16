@@ -14,7 +14,7 @@ const header=await fs.readFile('customer-header.html','utf8');
 const mime={js:'text/javascript',css:'text/css',html:'text/html; charset=utf-8',png:'image/png',webp:'image/webp',svg:'image/svg+xml'};
 const shell=pathname=>{
  const shop=['/sebet','/odenis','/balans'].includes(pathname);
- return withStorefrontHead(`<!doctype html><html lang="az"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>MirPanel</title><link rel="stylesheet" href="/site-header.css"></head><body class="community-page">${header}<main id="${shop?'shopApp':'communityApp'}"></main><script defer src="/site-header.js?v=storefront-identity-1"></script></body></html>`);
+ return withStorefrontHead(`<!doctype html><html lang="az"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>MirPanel</title><link rel="stylesheet" href="/site-header.css"></head><body class="community-page">${header}<main id="${shop?'shopApp':'communityApp'}"></main><script defer src="/site-header.js?v=balancefix-1"></script></body></html>`);
 };
 let local;
 const server=http.createServer(async(req,res)=>{

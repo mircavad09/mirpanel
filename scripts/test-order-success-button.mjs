@@ -8,9 +8,9 @@ const id='90000000-0000-4000-8000-000000000003';
 let paid=false,rejected=false,delivered=false,token=false,writes=0;
 let css=fs.readFileSync('mirpanel-admin/community/public/shop.css','utf8');
 if(process.argv.includes('--live-assets')){
- const r=await fetch('https://mirpanel.com/community-assets/shop.css?v=orders-success-shine-1');assert.equal(r.status,200);
+ const r=await fetch('https://mirpanel.com/community-assets/shop.css?v=balancefix-1');assert.equal(r.status,200);
  const live=await r.text();assert.equal(live.replaceAll('\r\n','\n'),css.replaceAll('\r\n','\n'));css=live;
- const html=await (await fetch('https://mirpanel.com/odenis')).text();assert(html.includes('shop.css?v=orders-success-shine-1'));
+ const html=await (await fetch('https://mirpanel.com/odenis')).text();assert(html.includes('shop.css?v=balancefix-1'));
 }
 const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,'http://fixture.test'),p=url.pathname;

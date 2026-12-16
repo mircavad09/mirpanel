@@ -36,7 +36,7 @@ const server=http.createServer(async(req,res)=>{
    const isShop=['/sebet','/odenis','/balans'].includes(p);
    const main=isShop?shop:p==='/profil'?'<main id="communityApp" data-profile-entry></main>':'<main><h1>QA home</h1></main>';
    return send('<!doctype html><html lang="az"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/site-header.css"><link rel="stylesheet" href="/community-assets/community.css"><link rel="stylesheet" href="/community-assets/shop.css"></head><body class="community-page">'+header+main+
-    (isShop?'<script type="module" src="/community-assets/shop-ui.js?v=direct-test"></script>':p==='/profil'?'<script type="module" src="/community-assets/profile-entry.js"></script>':'')+'<script defer src="/site-header.js"></script></body></html>','text/html');
+    (isShop?'<script type="module" src="/community-assets/shop-ui.js?v=balancefix-1"></script>':p==='/profil'?'<script type="module" src="/community-assets/profile-entry.js"></script>':'')+'<script defer src="/site-header.js"></script></body></html>','text/html');
   }
   if(!/^\/[a-z0-9_/.-]+$/i.test(p)||p.includes('..'))return send({},'application/json',404);
   if(baseline&&p==='/community-assets/shop-ui.js')return send(baseline,'text/javascript');

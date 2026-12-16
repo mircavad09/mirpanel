@@ -14,7 +14,7 @@ const json={
  '/api/payments/my-orders/codes':{accountId:profile.user_id,codes:[]},
  '/api/payments/my-orders':{accountId:profile.user_id,orders:[],topups:[]}
 };
-function html(search){return `<!doctype html><html lang="az"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="stylesheet" href="/site-header.css"><link rel="stylesheet" href="/community-assets/community.css"><link rel="stylesheet" href="${profileCSS}" data-shell-persistent></head><body class="community-page profile-screen">${header}<main id="communityApp" class="community-shell" data-profile-entry>${profileShell(search)}</main><script type="module" src="/community-assets/profile-entry.js?v=mobile-profile-1"></script><script defer src="/site-header.js?v=mobile-profile-1"></script></body></html>`;}
+function html(search){return `<!doctype html><html lang="az"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="stylesheet" href="/site-header.css"><link rel="stylesheet" href="/community-assets/community.css"><link rel="stylesheet" href="${profileCSS}" data-shell-persistent></head><body class="community-page profile-screen">${header}<main id="communityApp" class="community-shell" data-profile-entry>${profileShell(search)}</main><script type="module" src="/community-assets/profile-entry.js?v=mobile-profile-1"></script><script defer src="/site-header.js?v=balancefix-1"></script></body></html>`;}
 const types={html:'text/html; charset=utf-8',css:'text/css',js:'text/javascript',png:'image/png',svg:'image/svg+xml'};
 const server=http.createServer(async(req,res)=>{
  const u=new URL(req.url,'http://local');

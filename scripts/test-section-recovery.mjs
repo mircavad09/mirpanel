@@ -8,7 +8,7 @@ const old=execFileSync('git',['show','3fb52cde:page-navigation.js'],{encoding:'u
 let checks=0,writes=0;const eq=(a,b,label)=>{assert.deepEqual(a,b,label);checks++;};
 const requests=[],faults=new Map();let origin;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const shell=(path)=>`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>QA</title></head><body><header class="site-header">MIRPANEL</header>${path==='/balans'?'<main id="shopApp"></main><script type="module" src="/community-assets/shop-ui.js?v=fixture"></script>':'<main><h1>'+path+'</h1></main>'}</body></html>`;
+const shell=(path)=>`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>QA</title></head><body><header class="site-header">MIRPANEL</header>${path==='/balans'?'<main id="shopApp"></main><script type="module" src="/community-assets/shop-ui.js?v=balancefix-1"></script>':'<main><h1>'+path+'</h1></main>'}</body></html>`;
 const server=http.createServer(async(req,res)=>{
  const u=new URL(req.url,origin),p=u.pathname;requests.push({path:p,search:u.search,time:Date.now(),method:req.method});
  const fault=faults.get(p);

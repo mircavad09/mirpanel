@@ -382,3 +382,8 @@ html body .shop-page.shop-wallet-page .wallet-method-tiles>.wallet-method-tile,h
 html body .shop-page .wallet-method-more{display:grid;gap:8px;margin-top:8px}
 html body .shop-page .wallet-method-more-grid[hidden]{display:none!important}
 html body .checkout-unified-card .checkout-payment-groups .checkout-tile.checkout-tile-soon:has(input:disabled),html body .shop-page .checkout-tile-soon,html body .shop-page .wallet-method-soon,html body .shop-page.shop-wallet-page .wallet-method-tile.wallet-method-soon:disabled:not(.wallet-payment-method){opacity:.5;filter:grayscale(1);cursor:not-allowed;pointer-events:none}
+/* Balance shown, e-mail not confirmed: paying with the balance needs the confirmation. */
+.checkout-balance-verify{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:-2px 0 4px;padding:8px 10px;border:1px solid rgba(255,212,0,.45);border-radius:10px;background:rgba(255,212,0,.1);color:#ffd400;font-size:13px;line-height:1.35}
+.checkout-balance-verify-send{min-height:32px;padding:4px 10px;border:1px solid #ffd400;border-radius:8px;background:transparent;color:#ffd400;font:inherit;font-weight:700;cursor:pointer}
+.checkout-balance-pending{color:inherit}
+.checkout-balance-again{min-height:30px;padding:3px 10px;font-size:13px}

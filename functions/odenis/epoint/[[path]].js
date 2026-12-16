@@ -42,7 +42,7 @@ main[data-method="apple-pay"] [data-payment-method-row],main[data-method="apple-
  if(!['GET','HEAD'].includes(request.method))return new Response(null,{status:405,headers:{...headers,Allow:'GET, HEAD'}});
  const icon=paths=>`<span class="checkout-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths}</svg></span>`;
  const page=`<!doctype html><html lang="az"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ödənişin nəticəsi — MirPanel</title>
-<link rel="stylesheet" href="/community-assets/shop.css?v=orders-success-shine-1">
+<link rel="stylesheet" href="/community-assets/shop.css?v=balancefix-1">
 <style>body{margin:0;background:#08090b;color:#fafafa;font:16px/1.55 system-ui,-apple-system,sans-serif}.shop-page{padding:24px 12px}.shop-result-reference{overflow-wrap:anywhere}.shop-result-badge svg{fill:none;stroke:currentColor;stroke-width:2}.shop-result button{font:inherit;min-height:44px;background:#ffda00;color:#111;border:0;border-radius:9px;padding:10px 16px}.shop-result a:not([class]){color:#ffda00}.shop-result [data-epoint-choices]{display:grid;gap:10px;margin:12px 0}[hidden]{display:none!important}</style>
 <body><main class="shop-page"><section class="shop-result" data-result="reviewing" data-epoint-return>
 <div class="shop-result-badge" aria-hidden="true" data-epoint-badge><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>

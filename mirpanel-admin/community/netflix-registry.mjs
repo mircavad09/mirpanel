@@ -451,7 +451,9 @@ export async function sendNetflixReminders(pool,send,today=bakuDate()){
  return {sent};
 }
 export function startNetflixReminders(pool,send,{intervalMs=3600000}={}){
- const run=()=>ensureNetflixRegistry(pool).then(ok=>ok?sendNetflixReminders(pool,send):null).catch(()=>console.warn('NETFLIX_REMINDER_RUN_FAILED'));
+ // A new tick waits for the previous one: a slow scan never overlaps the next.
+ let busy=null;
+ const run=()=>busy??=ensureNetflixRegistry(pool).then(ok=>ok?sendNetflixReminders(pool,send):null).catch(()=>console.warn('NETFLIX_REMINDER_RUN_FAILED')).finally(()=>{busy=null;});
  const first=setTimeout(run,60000),timer=setInterval(run,intervalMs);first.unref?.();timer.unref?.();
  return {run,stop(){clearTimeout(first);clearInterval(timer);}};
 }
