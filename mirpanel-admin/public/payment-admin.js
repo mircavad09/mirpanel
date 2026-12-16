@@ -935,8 +935,43 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
     return pending;
   }
 
+  const recoveryPath='/api/admin/payment-orders/delivery-recovery';
+  let recoveryReport,recoveryRequest;
+  function renderDeliveryRecovery(){
+    let host=$p('paymentDeliveryRecovery');
+    if(window.MirpanelTeam||paymentState.orderQuery.tab!=='pending'){host?.remove();return;}
+    if(!host){
+      host=document.createElement('section');host.id='paymentDeliveryRecovery';host.className='paymentScheduledRenewals';host.hidden=true;
+      $p('paymentOrdersList')?.before(host);
+    }
+    if(!recoveryReport){
+      recoveryRequest??=paymentApi(recoveryPath).then(report=>{recoveryReport=report;renderDeliveryRecovery();})
+        .catch(()=>{if(host.isConnected){host.hidden=false;host.textContent='Hesab məlumatlarının yoxlama hesabatı alınmadı.';}})
+        .finally(()=>{recoveryRequest=null;});
+      return;
+    }
+    const codes=recoveryReport.orderCodes;
+    host.hidden=!codes.length;
+    host.replaceChildren();
+    const heading=document.createElement('strong');heading.textContent=codes.length+' sifarişdə hesab məlumatı oxunmur';host.append(heading);
+    const list=document.createElement('ul');host.append(list);
+    for(const code of codes){
+      const row=document.createElement('li');row.textContent='№ '+code+' ';
+      const button=document.createElement('button');button.type='button';button.className='btn';button.textContent='Hazırlanır-a qaytar';
+      button.onclick=async()=>{
+        if(button.disabled||!window.confirm('№ '+code+' sifarişini Hazırlanır-a qaytarmaq istəyirsiniz?'))return;
+        button.disabled=true;
+        try{
+          await paymentApi(recoveryPath,{method:'POST',body:JSON.stringify({orderCodes:[code],apply:true})});
+          recoveryReport=null;host.hidden=true;invalidateOrders();void loadOrders();
+        }catch(error){toast(error.message,'error');button.disabled=false;}
+      };
+      row.append(button);list.append(row);
+    }
+  }
   async function loadOrders({automatic=false}={}) {
     if(window.MirpanelTeam?.role==='seller'){document.dispatchEvent(new Event('mirpanel:seller-order-change'));return;}
+    if(!automatic||!recoveryReport)renderDeliveryRecovery();
     // Renewal sub-states remain on the server; the tab has one paid list.
     if(paymentState.orderQuery.tab==='expiring')void renderScheduledRenewals().catch(()=>{});
     const status = $p("paymentOrdersStatus"); const list = $p("paymentOrdersList");

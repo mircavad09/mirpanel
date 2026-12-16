@@ -1481,6 +1481,7 @@ const paymentSystem = createPaymentSystem({
   cancelFulfillment: (...args)=>ownerCommunity.cancelFulfillment(...args),
   approveCardWithReadyStock: (...args)=>ownerCommunity.approveCardWithReadyStock(...args),
   readyStockAllowed: request=>getSession(request)?.role==='admin',
+  deliveryRecoveryOwner:async req=>getSession(req)?.role==='admin'&&!getSession(req).team&&!!await ownerCommunity.verifiedOwnerId(),
   sellerProducts: request=>getSession(request)?.team?.role==='seller'?getSession(request).team.products:null,
   readyStockTeam: request=>getSession(request)?.team||null,
   netflixTable: security=>ownerCommunity.netflixTable(security),

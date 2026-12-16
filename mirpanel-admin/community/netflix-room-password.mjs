@@ -52,31 +52,45 @@ export async function updateRoomPassword(pool,security,actor,input){
   await c.query('commit');return {changed:true,activeRooms:active.length,notifiedCustomers};
  }catch(e){await c.query('rollback');throw e;}finally{c.release();}
 }
-export async function roomCredentialData(pool,deliveryId,userId){
- if(!(await pool.query("select to_regclass('mirpanel_community.netflix_room_password_events') installed")).rows[0].installed)return {};
- let [room]=await roomStates(pool,{deliveryId});
- if(!room){
-  const renewal=(await pool.query(`select r.source_id,item->>'renewalRoomId' as room_id
+async function credentialRooms(pool,ids,userId){
+ const result=new Map();
+ if(!ids.length||!(await pool.query("select to_regclass('mirpanel_community.netflix_room_password_events') installed")).rows[0].installed)return result;
+ const direct=await roomStates(pool,{deliveryIds:ids});
+ const byDelivery=new Map(direct.map(room=>[room.delivery_id,room]));
+ const unresolved=ids.filter(id=>!byDelivery.has(id));
+ const renewals=unresolved.length?(await pool.query(`select d.id,r.source_id,item->>'renewalRoomId' as room_id
    from mirpanel_community.customer_order_deliveries d
    join mirpanel_community.subscription_renewals r on r.order_id=d.order_id and r.line_index=d.line_index
    join public.payment_orders o on o.id=d.order_id
    join mirpanel_community.community_order_owners owner on owner.order_id=o.id and owner.user_id=r.user_id
    cross join lateral (select o.checkout_snapshot->'items'->d.line_index item) i
-   where d.id=$1 and r.user_id=$2 and r.expires_on is not null
+   where d.id=any($1::uuid[]) and r.user_id=$2 and r.expires_on is not null
     and item->>'productId'='netflix' and item->>'renewalKind'='existing'
     and item->>'renewalSourceId'=r.source_id::text and item->>'renewalRoomId' is not null
     and o.payment_confirmed and o.status not in ('cancelled','rejected','expired')
-    and ${retainedDeliverySQL('o','d')}`,[deliveryId,userId])).rows[0];
-  if(renewal){
-   if(!uuid(renewal.room_id))return {room_access_ended:true};
-   [room]=await roomStates(pool,{roomId:renewal.room_id});
-   if(!room||room.deleted_at||(room.legacy_assignment_id??room.historical_source_id??room.delivery_id)!==renewal.source_id)return {room_access_ended:true};
-  }
+    and ${retainedDeliverySQL('o','d')}`,[unresolved,userId])).rows:[];
+ const roomIds=[...new Set(renewals.map(r=>r.room_id).filter(uuid))];
+ const byRoom=new Map((roomIds.length?await roomStates(pool,{roomIds}):[]).map(room=>[room.id,room]));
+ for(const renewal of renewals){
+  const room=byRoom.get(renewal.room_id);
+  byDelivery.set(renewal.id,room&&!room.deleted_at&&(room.legacy_assignment_id??room.historical_source_id??room.delivery_id)===renewal.source_id?room:null);
  }
- if(!room?.active||room.user_id!==userId){
-  const released=(await pool.query('select 1 from mirpanel_community.netflix_room_assignment_history where delivery_id=$1 limit 1',[deliveryId])).rowCount>0;
-  return room||released?{room_access_ended:true}:{};
+ const unknown=ids.filter(id=>!byDelivery.has(id));
+ const released=unknown.length?(await pool.query('select distinct delivery_id from mirpanel_community.netflix_room_assignment_history where delivery_id=any($1::uuid[])',[unknown])).rows:[];
+ for(const row of released)byDelivery.set(row.delivery_id,null);
+ for(const [id,room] of byDelivery){
+  result.set(id,room?.active&&!room.deleted_at&&room.user_id===userId?room:null);
  }
+ return result;
+}
+export async function endedRoomDeliveries(pool,ids,userId){
+ return new Set([...await credentialRooms(pool,ids,userId)].filter(([,room])=>room===null).map(([id])=>id));
+}
+export async function roomCredentialData(pool,deliveryId,userId){
+ const rooms=await credentialRooms(pool,[deliveryId],userId);
+ if(!rooms.has(deliveryId))return {};
+ const room=rooms.get(deliveryId);
+ if(!room)return {room_access_ended:true};
  const suppress=(await pool.query('select suppress_message from mirpanel_community.netflix_room_delivery_credentials where delivery_id=$1',[deliveryId])).rows[0]?.suppress_message;
  return {room_current_cipher:room.account_cipher,room_group_id:room.group_id,room_pin_cipher:room.pin_cipher,room_id:room.id,room_name:room.room_name,room_suppress_message:!!suppress};
 }
@@ -99,8 +113,8 @@ export function projectRoomCredentials(security,row,value){
  if(!row.room_current_cipher)return value;
  const account=JSON.parse(security.decryptSecret(row.room_current_cipher));
  if(account.id!==row.room_group_id)throw Error('ROOM_ACCOUNT_REFERENCE_MISMATCH');
- let room={};
- if(row.room_pin_cipher){const pin=JSON.parse(security.decryptSecret(row.room_pin_cipher));if(pin.id!==row.room_id||!/^\d{4}$/.test(pin.pin))throw Error('ROOM_REFERENCE_MISMATCH');room={roomName:row.room_name,roomCode:pin.pin};}
+ const room={roomName:row.room_name||undefined,roomCode:undefined};
+ if(row.room_pin_cipher){const pin=JSON.parse(security.decryptSecret(row.room_pin_cipher));if(pin.id===row.room_id&&/^\d{4}$/.test(pin.pin))room.roomCode=pin.pin;}
  return {...value,...room,email:account.email,password:account.password,...(row.room_suppress_message||conflictingPassword(value.message,account.password)?{message:'Cari hesab və otaq məlumatları yuxarıda göstərilir.'}:{})};
 }
 export function roomPasswordMail(job,o,origin){

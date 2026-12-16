@@ -102,7 +102,8 @@ export function createOwnerCommunity(env=process.env,options={}){
   const renewalQueue=publicEnabled&&options.loadCatalog&&createScheduledRenewalWorker(pool,options.loadCheckoutCatalog||options.loadCatalog,()=>createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}),{onWork:()=>{void readyQueue?.wake();void orderMailer?.wake();}});
 
   if(publicEnabled){await ensureSellerRouting(pool);await ensurePrivateSupport(pool);await ensureSupportPush(pool);await ensureSchema(pool,'mail-queue-telemetry',fs.readFileSync(path.join(dir,'mail-queue-telemetry.sql'),'utf8'));await ensureNetflixLegacyOrders(pool);await ensurePartialNetflixRepair(pool);
-   await scanUnreadableDeliveries(pool,createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}));}
+   void scanUnreadableDeliveries(pool,createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}))
+    .catch(()=>console.warn('DELIVERY_CREDENTIAL_SCAN_FAILED'));}
   const sellers=publicEnabled&&createSellerRouting({pool,security:createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}),loadCatalog:options.loadCatalog,send:orderSend,origin,mailProvider:env.ORDER_MAIL_PROVIDER||'gmail',idempotentMail:env.ORDER_MAIL_PROVIDER==='resend'||!!options.sendAuthEmail,roomStockSecret:env.PAYMENT_TOKEN_SECRET_B64,onStockAdded:()=>readyQueue?.wake(),onDelivered:()=>{sellerStockChanged();return orderMailer?.wake();}});
 
   const supportPush=publicEnabled?createSupportPush({pool,security:createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64})}):null;

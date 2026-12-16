@@ -3,7 +3,7 @@ import {exactExpiry} from './renewal-timing.mjs';
 import {roomPaidPeriod} from './netflix-room-paid-period.mjs';
 import {legacyInstalled} from './netflix-room-legacy.mjs';
 import {roomSalesInstalled} from './netflix-room-sale.mjs';
-export async function roomStates(db,{groupId=null,roomId=null,deliveryId=null,lock=false}={}){
+export async function roomStates(db,{groupId=null,roomId=null,deliveryId=null,deliveryIds=null,roomIds=null,lock=false}={}){
  const legacy=await legacyInstalled(db);
  const managed=await roomSalesInstalled(db);
  const {rows}=await db.query(`select r.*,r.stock_ends_on::text stock_end,g.account_cipher,g.ends_on::text group_end,g.created_at stock_created_at,
@@ -45,8 +45,9 @@ export async function roomStates(db,{groupId=null,roomId=null,deliveryId=null,lo
   left join mirpanel_community."user" customer on customer.id=${legacy?'coalesce(a.user_id,l.user_id)':'l.user_id'}
   ${managed?'join mirpanel_community.netflix_room_sale_state s on s.id=r.id left join mirpanel_community.netflix_room_sellable v on v.id=r.id':''}
   where ($1::uuid is null or r.group_id=$1) and ($2::uuid is null or r.id=$2)
-   and ($3::uuid is null or r.delivery_id=$3)
-  order by r.group_id,r.room_key,r.id ${lock?'for update of r':''}`,[groupId,roomId,deliveryId]);
+   and ($3::uuid is null or r.delivery_id=$3) and ($4::uuid[] is null or r.delivery_id=any($4))
+   and ($5::uuid[] is null or r.id=any($5))
+  order by r.group_id,r.room_key,r.id ${lock?'for update of r':''}`,[groupId,roomId,deliveryId,deliveryIds,roomIds]);
  return rows.map(room=>{
   if(room.historical_source_id)room.order_code=room.historical_order_code;
   const period=room.legacy_paid_until||room.historical_paid_until?{expiresOn:room.legacy_paid_until||room.historical_paid_until,renewed:!!room.historical_paid_until}:room.purchase_paid&&room.user_id?roomPaidPeriod(room):null;
