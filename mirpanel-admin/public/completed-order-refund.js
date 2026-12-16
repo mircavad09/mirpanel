@@ -44,10 +44,10 @@ export async function openCompletedRefund(id,{api,updated,returnFocus=document.a
   const quantity=el('select'),quantityLabel=el('label','Neçə ədəd ləğv edilsin?');
   for(let n=1;n<=available.length;n++)quantity.append(el('option',String(n)));
   quantityLabel.append(quantity);
-  if(available.length>1)list.append(quantityLabel);
+  if(available.length>1&&!preview.recoveryFullOnly)list.append(quantityLabel);
   for(const unit of available){
    const line=preview.lines[unit.index],row=el('label',null,'completedRefundLine'),check=el('input');
-   check.type='checkbox';check.checked=unit===available.at(-1);
+   check.type='checkbox';check.checked=preview.recoveryFullOnly||unit===available.at(-1);check.disabled=preview.recoveryFullOnly===true;
    check.onchange=()=>{quantity.selectedIndex=allUnits.filter(x=>x.check.checked).length-1;void recalculate();};
    row.append(check,el('span',unit.room?'Otaq '+unit.room:line.title+' · '+line.plan+' · '+(unit.ordinal+1)));
    allUnits.push({...unit,check});list.append(row);

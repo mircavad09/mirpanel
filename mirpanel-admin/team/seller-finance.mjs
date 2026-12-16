@@ -4,6 +4,7 @@ import {saveReadyStock} from '../community/ready-stock.mjs';
 import {adminUnifiedDelivery,customerStatus,deliveryLines} from '../community/order-delivery.mjs';
 import {orderAllowed} from './team-access.mjs';
 import {readSellerOrders} from './seller-orders.mjs';
+import {liveDeliverySQL} from '../community/delivery-credentials.mjs';
 import {closedSellerOrder,sellerDeliveryMessage,sellerOrderSnapshot,sellerAccountFields,updatedSellerAccount,sellerCorrectionDelivery,correctionRequestSeller,replaceSellerDelivery,sellerAssignedElsewhere} from './seller-order-account.mjs';
 
 const S='mirpanel_community.', bad=(status,message)=>Object.assign(Error(message),{status});
@@ -142,7 +143,7 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
    const info=(await c.query("select to_regclass('mirpanel_community.order_info_requests') rel")).rows[0].rel;
    const line=Number.isInteger(input?.line)?deliveryLines(order)[input.line]:null,snap=sellerOrderSnapshot(order,input?.line);
    if(!line||!id(input?.requestId)||input.quantity!==1||snap?.renewalKind==='existing')throw denied();
-   const records=(await c.query(`select line_index,quantity,actor from ${S}customer_order_deliveries where order_id=$1`,[orderId])).rows;
+   const records=(await c.query(`select line_index,quantity,actor from ${S}customer_order_deliveries d where order_id=$1 and ${liveDeliverySQL('d')}`,[orderId])).rows;
    const orderStatus=customerStatus(order,records);
    if(closedSellerOrder(order)||orderStatus==='completed'){
     const d=info&&await sellerCorrectionDelivery(c,order,account,security);

@@ -26,10 +26,11 @@ export function activeDeliveryRecords(lines,records,cancellation){
 }
 // Delivery credentials remain available only while at least one unit on that delivery is active.
 export const retainedDeliverySQL=(order,delivery)=>`(
- (to_jsonb(${order})->'fulfillment_cancellation') is null or (
+ jsonb_typeof(to_jsonb(${order})->'fulfillment_cancellation') is distinct from 'object' or (
   (to_jsonb(${order})->'fulfillment_cancellation')->>'mode'='completed_refund'
   and (to_jsonb(${order})->'fulfillment_cancellation')->>'full'='false'
   and jsonb_typeof((to_jsonb(${order})->'fulfillment_cancellation')->'units')='array'
-  and (select count(*) from jsonb_array_elements((to_jsonb(${order})->'fulfillment_cancellation')->'units') unit
+  and (select count(*) from jsonb_array_elements(case when jsonb_typeof(to_jsonb(${order})->'fulfillment_cancellation'->'units')='array'
+       then to_jsonb(${order})->'fulfillment_cancellation'->'units' else '[]'::jsonb end) unit
        where unit->>'deliveryId'=${delivery}.id::text)<${delivery}.quantity
  ))`;

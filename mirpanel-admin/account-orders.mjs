@@ -6,11 +6,12 @@ import {buildOrderDocument,documentPaid} from './order-document.mjs';
 import {orderPlayer} from './order-player.mjs';
 import {customerOrderInputs} from './customer-order-inputs.mjs';
 import {customerOrderImage} from './customer-order-image.mjs';
-import {projectRoomCredentials} from './community/netflix-room-password.mjs';
+import {endedRoomDeliveries,projectRoomCredentials} from './community/netflix-room-password.mjs';
 import {orderLines} from './order-lines.mjs';
 import {orderWarrantyEnd} from './order-warranty.mjs';
 import {customerOrderStatus} from './employee-order-status.mjs';
 import {activeDeliveryRecords,completedUnits,unitKey} from './community/completed-refund-units.mjs';
+import {deliveryPreparingMessage,invalidDeliveryPrefix,usableDelivery} from './community/delivery-credentials.mjs';
 import {customerStatus,deliveryLines,orderCodeValid} from './community/order-delivery.mjs';
 import {safeCalendarDate} from './payment-order-lifecycle.mjs';
 import {orderGuideFor} from './order-guide.mjs';
@@ -38,6 +39,7 @@ function repeatPlan(product,savedId,savedName,{historical=false}={}){
 // Display only: legacy manual completion can predate per-line delivery records.
 // This must not feed delivery workers, finance, or notification producers.
 function historicalCompletion(o,records,projectedStatus){
+ if(o.product_id==='netflix'||o.checkout_snapshot?.deliveryCredentialRecovery||o.checkout_snapshot?.items?.some(x=>x.productId==='netflix'||x.readyStock||x.roomStock||x.deliveryType==='ready_account'))return false;
  if(projectedStatus!=='preparing'||!customerOrderConfirmed(o)||o.fulfillment_cancellation)return false;
  const payment=o.checkout_snapshot?.epointPayment;
  if(payment?.fulfillmentHold||payment?.excessPayment)return false;
@@ -83,15 +85,15 @@ export function createAccountOrders({security,store,resolve}){
  async function delivery(s,id){
    const rows=await s.codes?.(id)||[],r=rows[0];if(!r)throw Object.assign(Error('Təhvil məlumatı tapılmadı.'),{status:404});const original=JSON.parse(security.decryptSecret(r.message_cipher));const value=projectRoomCredentials(security,r,original);if(value.id!==r.id||value.order!==r.order_id||value.line!==r.line_index)throw Error('DELIVERY_REFERENCE_MISMATCH');const line=deliveryLines({...r,quantity:r.order_quantity})[r.line_index];
     if(r.legacy&&!r.room_access_ended){
-     const account=JSON.parse(security.decryptSecret(r.account_cipher)),pin=JSON.parse(security.decryptSecret(r.pin_cipher));
-     if(account.id!==r.group_id||pin.id!==r.room_id||!/^\d{4}$/.test(pin.pin))throw Error('ROOM_REFERENCE_MISMATCH');
-     Object.assign(value,projectRoomCredentials(security,{room_current_cipher:r.account_cipher,room_group_id:r.group_id},value),{roomName:r.room_name,roomCode:pin.pin});
+     Object.assign(value,projectRoomCredentials(security,{room_current_cipher:r.account_cipher,room_group_id:r.group_id,room_pin_cipher:r.pin_cipher,room_id:r.room_id,room_name:r.room_name},value));
     }
     const replacement=r.room_access_ended?null:await latestProblemDelivery(s.deliveryDatabase,security,r.id,r.order_id,s.userId);
     if(replacement)Object.assign(value,replacement.credentials,{message:replacement.message});
     const room=line?.productId==='netflix'&&typeof value.roomName==='string'&&/^\d{4}$/.test(value.roomCode||'')
      ? {netflixRoom:{name:value.roomName,code:value.roomCode}}:{};
     const voucher=await deliveryContent(s.deliveryDatabase,security,r,value);
+    if(line?.productId==='netflix'&&(r.room_access_ended||!usableDelivery(value,{room:true})))
+     throw Object.assign(Error(deliveryPreparingMessage),{status:409,code:'DELIVERY_CREDENTIAL_MISSING'});
     return voucher||{text:value.message,...(value.email?{email:value.email}:{}),...(value.password?{password:value.password}:{}),...room,
      ...(replacement?{replacement:{at:replacement.at,reason:replacement.reason,oldEmail:replacement.oldEmail}}:{})};
  }
@@ -103,7 +105,11 @@ export function createAccountOrders({security,store,resolve}){
    const [rows,target]=await Promise.all([s.page(before,id),!cursor&&code?s.byCode?.(code):null]);
    const page=rows.slice(0,20).filter(customerOrderConfirmed),last=rows.slice(0,20).at(-1);
    if(target&&customerOrderConfirmed(target)&&!page.some(o=>o.id===target.id))page.unshift(target);
-   const [deliveries,catalog,supplierProgress,historyPrices]=await Promise.all([s.deliveries?.(page.map(o=>o.id)),catalogRequest,s.supplierProgress?.(page.map(o=>o.id)),historicalPrices(s.deliveryDatabase,page)]);
+   const [storedDeliveries,catalog,supplierProgress,historyPrices]=await Promise.all([s.deliveries?.(page.map(o=>o.id)),catalogRequest,s.supplierProgress?.(page.map(o=>o.id)),historicalPrices(s.deliveryDatabase,page)]);
+   const netflixLines=new Map(page.map(o=>[o.id,deliveryLines(o)]));
+   const netflixIds=storedDeliveries?.filter(d=>netflixLines.get(d.order_id)?.[d.line_index]?.productId==='netflix').map(d=>d.id)||[];
+   const ended=s.deliveryDatabase&&netflixIds.length?await endedRoomDeliveries(s.deliveryDatabase,netflixIds,s.userId):new Set();
+   const deliveries=storedDeliveries?.filter(d=>!d.room_access_ended&&!ended.has(d.id)&&!d.actor?.startsWith(invalidDeliveryPrefix));
    const terminal=page.filter(o=>['cancelled','rejected','expired'].includes(customerStatus(o,deliveries||[]))||o.fulfillment_cancellation);
    if(s.cancellationEvidence){const evidence=await s.cancellationEvidence(terminal.map(o=>o.id));for(const o of terminal)o.cancellation_audit=evidence.get(o.id)||o.cancellation_audit;}
    let refundEvidence;if(s.refundEvidence)try{refundEvidence=await s.refundEvidence(terminal.map(o=>o.id));}catch{refundEvidence=new Map();}
@@ -158,6 +164,8 @@ export function createAccountOrders({security,store,resolve}){
     if(order.cancellationInfo){if(original.payment_confirmed===true||['approved','completed'].includes(original.status))order.paymentConfirmed=true;else if(original.checkout_snapshot?.epointPayment&&original.payment_confirmed===false)order.paymentConfirmed=false;}
     if(order.status==='preparing'&&order.deliveries.length){order.fulfillmentStatus='partial';order.statusMessage='Qismən təhvil verildi. Qalan məhsullar hazırlanır.';}
     else order.fulfillmentStatus=order.status;
+    if(order.status==='preparing'&&(original?.checkout_snapshot?.deliveryCredentialRecovery||deliveryLines(original).some(l=>l.productId==='netflix')))
+     order.statusMessage=deliveryPreparingMessage;
    }
    if(!cursor){
     const opened=result.orders.find(o=>code&&String(o.orderCode)===code)||result.orders.find(o=>o.status==='completed');

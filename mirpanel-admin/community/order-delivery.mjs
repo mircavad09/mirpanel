@@ -1,4 +1,5 @@
 import {retainedDeliverySQL} from './completed-refund-units.mjs';
+import {liveDeliverySQL,readUsableDelivery,deliveryCredentialError} from './delivery-credentials.mjs';
 import {passwordCorrectionMail} from './password-correction.mjs';
 import {problemStockMail} from './problem-stock.mjs';
 import {createHmac} from 'node:crypto';
@@ -40,7 +41,14 @@ export function deliveryLines(o){
 }
 export function customerStatus(o,records){
  if(['rejected','cancelled','expired'].includes(o.status))return o.status;
- if(o.fulfillment_cancellation)return o.fulfillment_cancellation.full?'cancelled':'completed';
+ if(o.fulfillment_cancellation){
+  const cancellation=o.fulfillment_cancellation;
+  if(cancellation.full)return 'cancelled';
+  if(cancellation.mode==='completed_refund'&&Array.isArray(cancellation.units))
+   return deliveryLines(o).every((line,i)=>records.filter(r=>r.line_index===i).reduce((sum,r)=>sum+Number(r.quantity),0)>=
+    line.quantity-cancellation.units.filter(unit=>unit.index===i).length)?'completed':'preparing';
+  return 'completed';
+ }
  if(!o.payment_confirmed&&o.checkout_snapshot?.epointPayment?.attemptAbandoned)return 'rejected';
  if(!o.payment_confirmed&&['failed','error','returned'].includes(o.checkout_snapshot?.epointPayment?.providerStatus))return o.checkout_snapshot.epointPayment.cancelled?'cancelled':'rejected';
  if(!paid(o))return o.status;
@@ -51,7 +59,7 @@ export function customerStatus(o,records){
 const totals=rows=>Object.fromEntries([...new Set(rows.map(r=>r.line_index))].map(i=>[i,rows.filter(r=>r.line_index===i).reduce((n,r)=>n+r.quantity,0)]));
 export async function deliveryRecords(pool,ids){
  if(!ids.length)return [];
- const rows=(await pool.query(`select id,order_id,line_index,quantity,delivered_at,to_jsonb(d)->>'replacement_at' as replaced_at,(actor in ('wallet:auto','card:auto','stock:auto')) as automatic from ${D} d where order_id=any($1::uuid[]) order by delivered_at,id`,[ids])).rows;
+ const rows=(await pool.query(`select id,order_id,line_index,quantity,delivered_at,to_jsonb(d)->>'replacement_at' as replaced_at,(actor in ('wallet:auto','card:auto','stock:auto')) as automatic from ${D} d where order_id=any($1::uuid[]) and ${liveDeliverySQL('d')} order by delivered_at,id`,[ids])).rows;
  if(rows.length&&(await pool.query("select to_regclass('mirpanel_community.problem_stock_deliveries') present")).rows[0]?.present){
   const replacements=(await pool.query('select delivery_id,max(created_at) at from mirpanel_community.problem_stock_deliveries where delivery_id=any($1::uuid[]) group by delivery_id',[rows.map(row=>row.id)])).rows;
   const byId=new Map(replacements.map(row=>[row.delivery_id,row.at]));
@@ -63,20 +71,27 @@ export async function ownerCodes(pool,user,id){
  const where=id?'and d.id=$2::uuid':'';
  const rows=(await pool.query(`select d.id,d.order_id,d.line_index,d.quantity,d.delivered_at,${id?'d.message_cipher,':''}o.order_code,o.product_id,o.product_title,o.plan_name,o.checkout_snapshot,o.amount,o.quantity as order_quantity,o.created_at
   from ${D} d join ${O} l on l.order_id=d.order_id join public.payment_orders o on o.id=d.order_id
-  where l.user_id=$1 and (to_jsonb(o)->'fulfillment_cancellation'->>'mode' is distinct from 'completed_refund' or ${retainedDeliverySQL('o','d')}) and o.status not in ('rejected','cancelled','expired') and (o.payment_confirmed is true or o.status in ('approved','completed')) ${where}
+  where l.user_id=$1 and ${liveDeliverySQL('d')} and (to_jsonb(o)->'fulfillment_cancellation'->>'mode' is distinct from 'completed_refund' or ${retainedDeliverySQL('o','d')}) and o.status not in ('rejected','cancelled','expired') and (o.payment_confirmed is true or o.status in ('approved','completed')) ${where}
   order by d.delivered_at desc,d.id desc`,id?[user,id]:[user])).rows;
  if(id&&rows[0])Object.assign(rows[0],await roomCredentialData(pool,id,user));
  return rows;
 }
 export async function recordDelivery(c,security,actor,orderId,id,line,quantity,message,credentials={}){
- const {email,password,roomName,roomCode,codes,instructions,credentialAudit}=credentials;
- const cipher=security.encryptSecret(JSON.stringify({id,order:orderId,line,message,...(validVoucherCodes(codes)?{kind:'voucher',codes,instructions:voucherInstructions(instructions)}:{}),...(email?{email}:{}),...(password?{password}:{}),...(roomName&&roomCode?{roomName,roomCode}:{}),...(credentialAudit?{credentialAudit}:{})}));
+ const {email,password,roomName,roomCode,codes,instructions,credentialAudit,verifiedService}=credentials;
+ const cipher=security.encryptSecret(JSON.stringify({id,order:orderId,line,message,...(verifiedService?{kind:'service'}:{}),...(validVoucherCodes(codes)?{kind:'voucher',codes,instructions:voucherInstructions(instructions)}:{}),...(email?{email}:{}),...(password?{password}:{}),...(roomName&&roomCode?{roomName,roomCode}:{}),...(credentialAudit?{credentialAudit}:{})}));
  // Delivery and durable notification job are a single atomic database write.
  const record=(await c.query(`with delivered as (
   insert into ${D}(id,order_id,line_index,quantity,message_cipher,actor) values($1,$2,$3,$4,$5,$6) returning id,order_id,line_index,quantity
  ), queued as (insert into ${M}(event_key,order_id,delivery_id) select 'delivery:'||id,order_id,id from delivered)
  select id,line_index,quantity from delivered`,[id,orderId,line,quantity,cipher,actor])).rows[0];
  return record;
+}
+// Read the persisted ciphertext through the same customer projection before
+// accepting completion. Run inside the caller's delivery transaction.
+export async function assertCustomerDelivery(c,security,order,record,options={}){
+ const owner=(await c.query(`select user_id from ${O} where order_id=$1`,[order.id])).rows[0];
+ const [row]=owner?await ownerCodes(c,owner.user_id,record.id):[];
+ if(!readUsableDelivery(security,row,{legacyMessage:true,...options}))throw deliveryCredentialError(order.order_code);
 }
 export async function adminPendingDeliveries(pool,ids,{progress=false,allPending=false,confirmedOnly=false}={}){
  if(ids && !ids.length)return [];
@@ -86,7 +101,7 @@ export async function adminPendingDeliveries(pool,ids,{progress=false,allPending
  // Explicit payment confirmation or delivery records opt the order into tracking.
  let orders=(await pool.query(`select o.id,o.status,o.payment_source,o.currency,o.payment_confirmed,o.product_title,o.plan_name,o.product_id,o.checkout_snapshot,o.amount,o.quantity,
    (select jsonb_object_agg(units.line_index,units.delivered) from (
-     select line_index,sum(quantity) as delivered from ${D} where order_id=o.id group by line_index
+     select line_index,sum(quantity) as delivered from ${D} d where order_id=o.id and ${liveDeliverySQL('d')} group by line_index
    ) units) as delivered_units
    from public.payment_orders o join ${O} u on u.order_id=o.id
    where o.status in ('approved','reviewing','new_receipt_requested')
@@ -143,8 +158,8 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
   // Read the order, delivery progress and idempotency record in one round trip,
   // after the shared fulfillment/cancellation lock has been acquired.
   const o=(await db.query(`select o.*,
-   coalesce((select jsonb_agg(jsonb_build_object('id',d.id,'order_id',d.order_id,'line_index',d.line_index,'quantity',d.quantity,'delivered_at',d.delivered_at)) from ${D} d where d.order_id=o.id),'[]'::jsonb) as delivery_records,
-   (select to_jsonb(d) from ${D} d where d.id=$2::uuid) as previous_delivery,
+   coalesce((select jsonb_agg(jsonb_build_object('id',d.id,'order_id',d.order_id,'line_index',d.line_index,'quantity',d.quantity,'delivered_at',d.delivered_at)) from ${D} d where d.order_id=o.id and ${liveDeliverySQL('d')}),'[]'::jsonb) as delivery_records,
+   (select to_jsonb(d) from ${D} d where d.id=$2::uuid and ${liveDeliverySQL('d')}) as previous_delivery,
    to_regclass('mirpanel_community.api_dispatches') as dispatch_table,
    to_regclass('mirpanel_community.netflix_room_units') is not null as room_table,
    to_regclass('mirpanel_community.netflix_room_sale_state') is not null as room_sale_table,
@@ -230,6 +245,7 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
    const record=await recordDelivery(db,security,actor,id,requestId,line,1,message,
     {email:account.email,password:account.password,roomName:stock.room_name,roomCode:pin.pin});
    await db.query('update mirpanel_community.netflix_room_units set delivery_id=$2,sale_reservation_id=null where id=$1',[stock.id,record.id]);await bindRoomExpiry(db,record.id);
+   await assertCustomerDelivery(db,security,o,record,{room:true});
    await queueManualSheetCustomerId(db,record.id,{installed:o.sheet_queue});
    records.push(record);done[line]=1;
    await recordCompletedSellerSale(db,o,records,sellerCatalog);
@@ -315,7 +331,7 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
    const changes=Object.fromEntries(['email','password'].filter(key=>input[key]&&original[key]&&input[key]!==original[key]).map(key=>[key,{previous:original[key]}]));
    if(Object.keys(changes).length)credentialAudit={actor,fields:changes};
   }
-  const record=await recordDelivery(db,security,actor,id,requestId,line,quantity,message,{email,password,roomName,roomCode,codes,instructions:input.instructions,credentialAudit});
+  const record=await recordDelivery(db,security,actor,id,requestId,line,quantity,message,{email,password,roomName,roomCode,codes,instructions:input.instructions,credentialAudit,verifiedService:input.mode==='service'&&input.provided===true||input.renewalApplied===true&&lines[line].productId!=='netflix'});
   if(adoptNetflixRoom){
    const item=o.checkout_snapshot?.items?.[line];
    if(!transaction||!confirmedNetflixRestock||!o.payment_confirmed||item?.productId!=='netflix'||item.renewalKind!=='existing'||item.renewalRoomId!==adoptNetflixRoom||
@@ -332,6 +348,7 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
    await bindNetflixRoom(db,security,roomStockSecret,record.id,{email,password,roomName,roomCode},{installed:o.room_table,sales:o.room_sale_table});
    await queueManualSheetCustomerId(db,record.id,{installed:o.sheet_queue});
   }
+  await assertCustomerDelivery(db,security,o,record,{room:lines[line].productId==='netflix',requiresAccount:!!manualLines[line].requiresStock&&lines[line].productId!=='netflix'&&!validVoucherCodes(codes)});
   records.push(record);done[line]=(done[line]||0)+quantity;
   await recordCompletedSellerSale(db,o,records,sellerCatalog);
   stage('persist');if(!transaction)await db.query('commit');stage('commit');return view();
@@ -523,7 +540,7 @@ export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCat
    const o=reminder||adminTopup?null:job.legacy_id?await legacyMailOrder(pool,job.legacy_id,loadCatalog):job.topup_id?(await pool.query(`select u.name,u.email,u."emailVerified"
     from mirpanel_community.wallet_topups t join mirpanel_community."user" u on u.id=t.user_id where t.id=$1`,[job.topup_id])).rows[0]:(await pool.query(`select o.*,l.user_id as owner_user_id,d.id as delivery_id,d.line_index,d.quantity as delivered_quantity,coalesce(ct.name,u.name) as name,u.name as account_name,u.email,u."emailVerified",ct.email as contact_email,ct.phone
    from public.payment_orders o join ${O} l on l.order_id=o.id join mirpanel_community."user" u on u.id=l.user_id left join mirpanel_community.customer_order_contacts ct on ct.order_id=o.id left join ${D} d on d.id=$2
-   where o.id=$1`,[job.order_id,job.delivery_id])).rows[0];
+   where o.id=$1 and ($2::uuid is null or d.id is not null and ${liveDeliverySQL('d')})`,[job.order_id,job.delivery_id])).rows[0];
    const correction=job.event_key.startsWith('password-correction:');
    const receipt=job.event_key.startsWith('receipt:');
    const cancellation=job.event_key.startsWith('cancellation:');
@@ -534,6 +551,14 @@ export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCat
    if(reminder&&!active)reason='SUBSCRIPTION_REMINDER_STALE';
    if(adminTopup||active||correction&&o?.emailVerified||o?.emailVerified&&(cancellation?!!o.fulfillment_cancellation?.reason:job.topup_id||receipt||customerOrderConfirmed(o)&&paid(o))){
     try{
+     if(job.delivery_id&&passwordSecurity&&!job.legacy_id&&!cancellation&&!correction){
+      const line=deliveryLines(o)[o.line_index],snap=o.checkout_snapshot?.items?.[o.line_index]??o.checkout_snapshot;
+      if(line?.productId==='netflix'||snap?.readyStock||snap?.roomStock||snap?.deliveryType==='ready_account'){
+       const [row]=await ownerCodes(pool,o.owner_user_id,job.delivery_id);
+       if(!readUsableDelivery(passwordSecurity,row,{room:line.productId==='netflix',requiresAccount:true,legacyMessage:true}))
+        throw Object.assign(deliveryCredentialError(o.order_code),{deliveryDisposition:'failed',providerNotCalled:true});
+      }
+     }
      const records=correction||reminder||job.topup_id||job.legacy_id||receipt||cancellation||job.delivery_id?[]:await deliveryRecords(pool,[job.order_id]);
      const catalog=!correction&&!reminder&&!job.topup_id&&!receipt&&!cancellation&&loadCatalog&&deliveryLines(o).some(x=>!x.image)?await Promise.resolve().then(loadCatalog).catch(()=>null):null;
      let adminMessage;

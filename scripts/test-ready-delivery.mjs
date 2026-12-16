@@ -30,7 +30,7 @@ try{
  await ensureReadyDeliverySettings(pool);await ensureReadyDeliverySettings(pool);
  const p=catalog.products[0];p.plans.push({...p.plans[0],label:'3 ay',months:3});
  const read=async()=> (await readyDeliverySnapshot(pool,catalog)).get(p.id);
- const save=(n,auto=true,index=0)=>saveReadyStock(pool,security,config.tokenSecret,catalog,'synthetic',{productId:p.id,index,planSignature:signature(p.plans[index]),requestId:id(),autoWallet:auto,messages:Array.from({length:n},()=> 'Synthetic account '+id())});
+ const save=(n,auto=true,index=0)=>saveReadyStock(pool,security,config.tokenSecret,catalog,'synthetic',{productId:p.id,index,planSignature:signature(p.plans[index]),requestId:id(),autoWallet:auto,messages:Array.from({length:n},()=> 'Kod: '+id())});
  const setting=allowWaiting=>saveReadyDeliverySettings(pool,catalog,'synthetic',{productId:p.id,index:0,planSignature:signature(p.plans[0]),allowWaiting});
  await rpc('inventory_set_nullable_quantity',[p.id,50,'synthetic',id(),0,null]);
  await save(0);assert.equal((await read())[0].ready,0);assert.equal(readyDeliveryText((await read())[0],true),'');
