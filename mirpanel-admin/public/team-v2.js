@@ -242,7 +242,7 @@
     d.close();toast(r.duplicate?t('problem.duplicate'):t('problem.sent'),'ok');
     states[id]={status:'waiting_customer',statusLabel:r.statusLabel,reason:'password',customerUpdated:false};paintCards();
     loadingIds='';void refreshStates();
-    if(team?.role==='seller')document.dispatchEvent(new Event('mirpanel:seller-order-change'));
+    document.dispatchEvent(new Event(team?.role==='seller'?'mirpanel:seller-order-change':'mirpanel:admin-order-change'));
    }catch(err){error.textContent=err.message;}finally{sending=false;send.disabled=cancel.disabled=false;}
   };
  }

@@ -130,14 +130,19 @@ export function mountSellerOrderTabs(host,request=financeApi){
  const tt=(k,az)=>teamLocale()?.settings(k)??az;
  const tx=(k,az)=>teamLocale()?.sellerOrders?.(k)??az;
  const tabs=[['pending','Gözləyir'],['today','Bu gün'],['all','Hamısı'],['cancelled','Ləğv']];
- const buttons=tabs.map(([key,az])=>{const node=b('',()=>{if(current!==key)list.replaceChildren();current=key;void read();});node.append(el('strong','—'),el('small',tx(key,az)));node.dataset.sellerTab=key;nav.append(node);return node;});
+ const buttons=tabs.map(([key,az])=>{const node=b('',()=>{if(current!==key){current=key;page=1;}void read();});node.append(el('strong','—'),el('small',tx(key,az)));node.dataset.sellerTab=key;nav.append(node);return node;});
  const search=el('input');search.type='search';search.name='search';search.maxLength=80;
- let current='pending',turn=0,seenPending=null,product='',timer;
+ let current='pending',turn=0,seenPending=null,product='',timer,page=1;
+ let pagination,visibleQuery='';
+ const pager=el('div'),pageLabel=el('span');
+ const previous=b('←',()=>{page--;void read();}),next=b('→',()=>{page++;void read();});
+ previous.setAttribute('aria-label','Əvvəlki səhifə');next.setAttribute('aria-label','Növbəti səhifə');
+ pager.append(previous,pageLabel,next);pager.hidden=true;
  const expanded=new Map();
- form.onsubmit=e=>{e.preventDefault();clearTimeout(timer);void read();};
- search.oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>void read(),250);};
+ form.onsubmit=e=>{e.preventDefault();clearTimeout(timer);page=1;void read();};
+ search.oninput=()=>{clearTimeout(timer);page=1;timer=setTimeout(()=>void read(),250);};
  form.append(search,chips);
- panel.append(nav,summary,form,status,list,report);host.classList.add('sellerOrdersMounted');
+ panel.append(nav,summary,form,status,list,pager,report);host.classList.add('sellerOrdersMounted');
  if(window.MirpanelTeam?.role==='seller')host.replaceChildren(panel);else host.prepend(panel);
  const stamp=new Intl.DateTimeFormat('az-AZ',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Baku'});
  const english=()=>['en','ur','hi'].includes(window.MirpanelTeamI18n?.lang?.()||document.documentElement.lang);
@@ -239,7 +244,6 @@ export function mountSellerOrderTabs(host,request=financeApi){
    try{
     const result=await request('/api/admin/payment-orders/'+o.id+'/delivery',pending);
     dlg.close();
-    if(result.status==='completed'&&current==='pending'){current='today';list.replaceChildren();expanded.set('today:'+o.id,true);}
     if(result.status==='completed'){
      const notice=data(el('p',tx('deliverySuccess','№ {n} təhvil verildi').replace('{n}',o.code),'teamToast is-ok'));
      notice.setAttribute('role','status');document.body.append(notice);setTimeout(()=>notice.remove(),5000);
@@ -341,11 +345,14 @@ export function mountSellerOrderTabs(host,request=financeApi){
   const t=++turn,tab=current;
   search.placeholder='🔍 '+tx('search','Sifariş № və ya müştəri adı');search.setAttribute('aria-label',tx('search','Sifariş № və ya müştəri adı'));
   buttons.forEach((button,i)=>button.setAttribute('aria-pressed',String(tabs[i][0]===tab)));
-  status.textContent=tx('loading','Yüklənir…');
+  if(!list.childElementCount)status.textContent=tx('loading','Yüklənir…');
+  list.setAttribute('aria-busy','true');previous.disabled=next.disabled=true;
   try{
-   const params=new URLSearchParams({tab});if(search.value.trim())params.set('search',search.value.trim());if(product)params.set('product',product);
+   const params=new URLSearchParams({tab,page});if(search.value.trim())params.set('search',search.value.trim());if(product)params.set('product',product);
+   const key=params.toString();
+   list.inert=Boolean(visibleQuery&&visibleQuery!==key);
    const d=await request('/api/team/seller-orders?'+params);if(t!==turn)return;
-   if(tab==='pending'&&!params.has('search')&&!params.has('product')){
+   if(tab==='pending'&&page===1&&!params.has('search')&&!params.has('product')){
     const ids=new Set(d.items.map(o=>o.id));
     if(seenPending&&[...ids].some(id=>!seenPending.has(id)))window.MirpanelTeamPreferences?.sound?.('order');
     seenPending=ids;
@@ -353,7 +360,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
    const count=n=>new Intl.NumberFormat(english()?'en-US':'az-AZ').format(n??0);
    buttons.forEach((button,i)=>{const [key,az]=tabs[i];button.firstElementChild.textContent=count(d.counts[key]);button.lastElementChild.textContent=english()?['Pending','Today Done','All','Cancelled'][i]:tx(key,az);});
    chips.replaceChildren(...[['',tx('allProducts','Bütün məhsullar')],...d.options.products.map(p=>[p.id,teamLocale()?.display(p.title)??p.title])].map(([key,title])=>{
-    const button=b(title,()=>{product=key;void read();});button.setAttribute('aria-pressed',String(product===key));return button;
+    const button=b(title,()=>{product=key;page=1;void read();});button.setAttribute('aria-pressed',String(product===key));return button;
    }));
    const totals=d.summary||{count:d.items.length,USD:[null,null,null],INR:[],PKR:[]};
    const second=window.MirpanelTeamPreferences?.value?.second_currency;
@@ -365,8 +372,23 @@ export function mountSellerOrderTabs(host,request=financeApi){
     head.append(el('h3',(g.day===d.today?(english()?'Today':'Bu gün')+' · ':'')+localDay(g.day)));block.append(head);
    }
    for(const o of d.items)byDay.get(o.day).append(renderCard(o));
-   list.replaceChildren(...byDay.values());status.textContent=d.items.length?'':'Bu seçimə uyğun sifariş tapılmadı.';
-  }catch(e){if(t===turn){list.replaceChildren();report.replaceChildren();summary.replaceChildren();status.textContent=localeError(e);}}
+   const replace=()=>list.replaceChildren(...byDay.values());
+   if(window.AdminLive)window.AdminLive.preserve(list,replace);else replace();
+   if(d.pagination)params.set('page',d.pagination.page);
+   visibleQuery=params.toString();
+   list.inert=false;
+   status.textContent=d.items.length?'':'Bu seçimə uyğun sifariş tapılmadı.';
+   pagination=d.pagination;
+   if(pagination){
+    page=pagination.page;pager.hidden=pagination.totalPages<2;
+    pageLabel.textContent=page+' / '+pagination.totalPages;
+    previous.disabled=page<=1;next.disabled=page>=pagination.totalPages;
+   }
+  }catch(e){if(t===turn)status.textContent=localeError(e);}
+  finally{if(t===turn){
+   list.removeAttribute('aria-busy');
+   previous.disabled=!pagination||page<=1;next.disabled=!pagination||page>=pagination.totalPages;
+  }}
  }
  document.addEventListener('mirpanel:seller-order-change',()=>{if(panel.isConnected&&!host.closest('.hidden'))void read();});
  if(window.MirpanelTeam)document.addEventListener('mirpanel:team-language',()=>{if(panel.isConnected)void read();});

@@ -1,7 +1,7 @@
 import { bakuDate, orderPeriodRange, safeCalendarDate } from "./payment-order-lifecycle.mjs";
 import { normalizeDurationFilter } from "./payment-order-duration.mjs";
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 50;
 const ORDER_TABS = new Set(["pending", "today", "all", "cancelled", "expiring", "renewals"]);
 const ORDER_PERIODS = new Set([
   "", "all", "1d", "today", "yesterday", "7d", "30d", "1m", "this_month",

@@ -158,7 +158,11 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
  const reportOrders=completed.filter(o=>tab==='today'?o.completedDay===today:o.completedDay.startsWith(month));
  const breakdown=Array.from(new Map(reportOrders.flatMap(o=>o.lines).filter(l=>l.sale).map(l=>[key(l.id,l.plan),l])).values(),l=>({productId:l.id,title:l.title,plan:l.plan,...sellerOrderReport(reportOrders,x=>x.id===l.id&&x.plan===l.plan)}));
  const archive=[...new Set(completed.map(o=>o.completedDay.slice(0,7)))].filter(m=>m<month).sort().reverse().map(m=>({month:m,...sellerOrderReport(completed.filter(o=>o.completedDay.startsWith(m)))}));
- const items=lists[tab];
+ const matched=lists[tab];
+ const pageSize=50,total=matched.length,totalPages=Math.max(1,Math.ceil(total/pageSize));
+ const requested=Number(filters.page);
+ const page=Number.isSafeInteger(requested)&&requested>0?Math.min(totalPages,requested):1;
+ const items=matched.slice((page-1)*pageSize,page*pageSize);
  const originals=new Map(scoped.map(o=>[o.id,o]));
  const awaiting=items.some(o=>['pending','info'].includes(o.state));
  const templates=awaiting&&security&&relations.templates?await readProductMessages(c,security,grants):new Map();
@@ -190,6 +194,6 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
   });
  }
  const groups=Array.from(new Set(items.map(o=>o.day)),d=>({day:d,...sellerOrderReport(items.filter(o=>o.day===d&&o.state!=='cancelled'),()=>true,true),count:items.filter(o=>o.day===d).length}));
- return {counts:Object.fromEntries(statusKeys.map(k=>[k,lists[k].length])),items,currency,currencies,today,month,groups,summary:{...sellerOrderReport(items.filter(o=>o.state!=='cancelled'),()=>true,true),count:items.length},report:['today','all'].includes(tab)?{...sellerOrderReport(reportOrders),breakdown,archive}:null,
+ return {counts:Object.fromEntries(statusKeys.map(k=>[k,lists[k].length])),pagination:{page,pageSize,total,totalPages},items,currency,currencies,today,month,groups,summary:{...sellerOrderReport(matched.filter(o=>o.state!=='cancelled'),()=>true,true),count:total},report:['today','all'].includes(tab)?{...sellerOrderReport(reportOrders),breakdown,archive}:null,
   options:{products:products.map(p=>({id:p.id,title:p.title}))}};
 }

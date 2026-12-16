@@ -7,7 +7,7 @@ import {teamRule,teamViewsFor,NETFLIX_REGISTRY_PATH,teamBodyRule,orderAllowed,fi
 import {PROBLEM_REASONS,INFO_STATUS,AVATAR_MAX} from './team-v2.mjs';
 import {closedSellerOrder,maskedSellerAccount} from './seller-order-account.mjs';
 export const TEAM_COOKIE='mirpanel_team';
-const SHELL_ASSETS=new Set(['/package-sort.js','/unified-delivery-admin.js','/order-cost-editor.js','/admin-private-support.js','/admin-community-panel.js','/admin-community-panel.css','/admin-chat-view.js','/admin-wallet-users.js','/admin-wallet-users.css','/admin-staff-support.js','/admin-user-orders.js','/admin-user-controls.js','/admin-shop.js','/admin-topup-finance.css','/admin-users.js','/admin-users.css','/mail-monitor-admin.js']);
+const SHELL_ASSETS=new Set(['/admin-live-list.js','/package-sort.js','/unified-delivery-admin.js','/order-cost-editor.js','/admin-private-support.js','/admin-community-panel.js','/admin-community-panel.css','/admin-chat-view.js','/admin-wallet-users.js','/admin-wallet-users.css','/admin-staff-support.js','/admin-user-orders.js','/admin-user-controls.js','/admin-shop.js','/admin-topup-finance.css','/admin-users.js','/admin-users.css','/mail-monitor-admin.js']);
 const TTL_S=12*3600;
 const b64=v=>Buffer.from(v).toString('base64url');
 

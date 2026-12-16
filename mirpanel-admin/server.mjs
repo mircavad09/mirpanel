@@ -33,7 +33,7 @@ import {ensureEpointResults} from './epoint-result.mjs';
 import {readCatalogCosts,readEpinbyOrderCosts} from './epinby-finance.mjs';
 import {createEpinbyPackageCosts} from './epinby-package-costs.mjs';
 import {startSheetCustomerIdSync} from './community/netflix-sheet-customer-id.mjs';
-import {adminOrderPage} from './community/admin-order-page.mjs';
+import {adminOrderPage, buildAdminListIndexes} from './community/admin-order-page.mjs';
 import {startNetflixSheetWorker} from './community/netflix-sheet-worker-start.mjs';
 import { createPaymentSystem } from "./payment-api.mjs";
 import { createNetflixConfirmationEndpoint } from "./netflix-confirmation-endpoint.mjs";
@@ -1689,7 +1689,7 @@ function serveFile(response, name, extraHead = '') {
     const notification = name === 'admin.html' ? '' : '<script defer src="/admin-topup-notification.js?v=push-restore-4" data-auto-start></script><script type="module" src="/admin-private-support.js?v=fix2-1"></script>';
     // extraHead is only passed for team sessions: they also skip the owner-only panel services frame.
     const page=extraHead?fs.readFileSync(file,'utf8').replace(/<iframe title="Panel xidmətləri[^>]*><\/iframe>/,''):fs.readFileSync(file,'utf8');
-    return response.end(page.replace('<head>',()=>'<head>'+extraHead).replace('</head>','<script src="/admin-live-list.js?v=order-delivery-latency-1"></script><script src="/admin-draft.js?v=idle-20261027-1"></script><script defer src="/admin-session.js?v=order-fields-batch-1"></script>'+notification+'</head>'));
+    return response.end(page.replace('<head>',()=>'<head>'+extraHead).replace('</head>','<script src="/admin-live-list.js?v=fix3-1"></script><script src="/admin-draft.js?v=idle-20261027-1"></script><script defer src="/admin-session.js?v=order-fields-batch-1"></script>'+notification+'</head>'));
   }
   if (name === "manual-stock-admin.html") {
     return response.end(fs.readFileSync(file, "utf8").replace("</body>", '<script src="/admin-topup-notification.js?v=push-restore-4" data-auto-start></script></body>'));
@@ -2018,7 +2018,8 @@ const startup=createDeployStartup({
  workers:deployment.workers?[
   worker('catalog-probes',()=>{void probePublicDependencies();const timer=setInterval(()=>void probePublicDependencies(),30000);timer.unref();return ()=>clearInterval(timer);}),
   worker('payment-mail',()=>paymentSystem.start(),()=>paymentSystem.stop?.()),
-  ...(ownerEnabled?[worker('panel',()=>panelServices.start(),()=>panelServices.stop()),
+  ...(ownerEnabled?[worker('admin-list-indexes',async signal=>buildAdminListIndexes(await ownerCommunity.integrationPool(),signal)),
+   worker('panel',()=>panelServices.start(),()=>panelServices.stop()),
    worker('integrations',()=>apiIntegrations?.start(),()=>apiIntegrations?.stop?.())]:[]),
   ...(ownerEnabled&&publicEnabled?[
    worker('epoint-reconcile',()=>startEpointReconciliation(()=>ownerCommunity.integrationPool())),

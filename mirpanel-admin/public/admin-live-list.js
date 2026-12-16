@@ -7,7 +7,11 @@
  function message(root,text){let p=root.parentElement.querySelector(':scope > [data-live-message]');if(!p){p=document.createElement('p');p.dataset.liveMessage='';p.setAttribute('role','status');root.before(p);}p.textContent=text;}
  function preserve(root,work){if(!root)return work();const a=anchor(root),x=scrollX,y=scrollY;const scrolls=[];for(let p=root;p&&p!==document.body;p=p.parentElement)if(p.scrollHeight>p.clientHeight&&/(auto|scroll)/.test(getComputedStyle(p).overflowY))scrolls.push([p,p.scrollTop]);
   const restore=()=>{if(!a){scrollTo(x,y);for(const[p,t]of scrolls)p.scrollTop=t;return;}let next=[...root.querySelectorAll(selector)].find(e=>key(e)===a.key);
-   if(!next){for(let distance=1;distance<=a.rows.length&&!next;distance++)for(const index of[a.index+distance,a.index-distance]){const old=a.rows[index];if(old)next=[...root.querySelectorAll(selector)].find(e=>key(e)===key(old));if(next)break;}message(root,'Baxdığınız qeyd artıq bu siyahıda deyil. Yaxın mövqe qorundu.');}
+   if(!next){
+    const current=new Map([...root.querySelectorAll(selector)].map(row=>[key(row),row]));
+    const neighbors=[...a.rows.slice(a.index+1),...a.rows.slice(0,a.index).reverse()];
+    next=neighbors.map(row=>current.get(key(row))).find(Boolean)??[...current.values()][a.index];
+   }
    if(next){for(const[p]of scrolls){if(p.contains(next)){p.scrollTop+=next.getBoundingClientRect().top-a.top;break;}}const delta=next.getBoundingClientRect().top-a.top;if(Math.abs(delta)>0.5)scrollBy(0,delta);}else scrollTo(x,y);
   };const result=work();if(result?.then)return result.finally(restore);restore();return result;
  }
