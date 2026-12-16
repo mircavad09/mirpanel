@@ -51,6 +51,7 @@ import {ensureReadyStockManagement} from './ready-stock-management.mjs';
 import {ensureAssignedStock} from './assigned-stock.mjs';
 import {withLegacyHistory} from './netflix-room-legacy.mjs';
 import {ensureNetflixLegacyOrders} from './netflix-room-legacy-migration.mjs';
+import {ensurePartialNetflixRepair} from './partial-netflix-repair.mjs';
 import {createOrderMailTransport} from './order-mail-transport.mjs';
 import {readOrderMailWebhook} from './order-mail-webhook.mjs';
 import {approveCardWithReadyStock,readyStockView,saveReadyStock} from './ready-stock.mjs';
@@ -99,7 +100,7 @@ export function createOwnerCommunity(env=process.env,options={}){
   if(publicEnabled)await ensureRenewalTiming(pool);
   const renewalQueue=publicEnabled&&options.loadCatalog&&createScheduledRenewalWorker(pool,options.loadCheckoutCatalog||options.loadCatalog,()=>createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}),{onWork:()=>{void readyQueue?.wake();void orderMailer?.wake();}});
 
-  if(publicEnabled){await ensureSellerRouting(pool);await ensurePrivateSupport(pool);await ensureSupportPush(pool);await ensureSchema(pool,'mail-queue-telemetry',fs.readFileSync(path.join(dir,'mail-queue-telemetry.sql'),'utf8'));await ensureNetflixLegacyOrders(pool);}
+  if(publicEnabled){await ensureSellerRouting(pool);await ensurePrivateSupport(pool);await ensureSupportPush(pool);await ensureSchema(pool,'mail-queue-telemetry',fs.readFileSync(path.join(dir,'mail-queue-telemetry.sql'),'utf8'));await ensureNetflixLegacyOrders(pool);await ensurePartialNetflixRepair(pool);}
   const sellers=publicEnabled&&createSellerRouting({pool,security:createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}),loadCatalog:options.loadCatalog,send:orderSend,origin,mailProvider:env.ORDER_MAIL_PROVIDER||'gmail',idempotentMail:env.ORDER_MAIL_PROVIDER==='resend'||!!options.sendAuthEmail,roomStockSecret:env.PAYMENT_TOKEN_SECRET_B64,onStockAdded:()=>readyQueue?.wake(),onDelivered:()=>{sellerStockChanged();return orderMailer?.wake();}});
 
   const supportPush=publicEnabled?createSupportPush({pool,security:createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64})}):null;

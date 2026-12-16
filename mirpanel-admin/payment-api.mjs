@@ -1060,9 +1060,11 @@ export function createPaymentSystem(options) {
         if(!options.readyStockAllowed?.(request)||request.adminSession?.team&&request.adminSession.team.role!=='staff')throw Object.assign(Error('Qaytarma yalnız səlahiyyətli adminə açıqdır.'),{status:403});
         response.setHeader('Cache-Control','private, no-store');
         const input=request.method==='POST'?await readBody(request,10000):null;
-        if(input?.repair&&request.adminSession?.team)throw Object.assign(Error('Bu təmir yalnız sahibə açıqdır.'),{status:403});
+        if(input?.repair===true){json(response,200,await repairPartialNetflixOrder(await options.supplierPool(),id));return true;}
         if(input&&!input.repair&&!input.quote&&!/^[a-f0-9]{64}$/.test(input.previewToken||''))throw Object.assign(Error('Son qaytarma təsdiqi tələb olunur.'),{status:400});
-        json(response,200,await refundCompletedOrder(await options.supplierPool(),actorName,id,input));return true;
+        const pool=await options.supplierPool();
+        const repairPreview=input===null?await partialNetflixRepairPreview(pool,id):null;
+        json(response,200,repairPreview||await refundCompletedOrder(pool,actorName,id,input));return true;
       }
       if(['receipt','approve','reject'].includes(action)&&options.readyStockAllowed&&!options.readyStockAllowed(request))throw Object.assign(new Error('Sifariş əməliyyatı yalnız adminə açıqdır.'),{status:403});
       if(action==='delivery'&&options.customerDelivery&&['GET','POST'].includes(request.method)){
@@ -1189,3 +1191,4 @@ export function createPaymentSystem(options) {
   };
 }
 import {refundCompletedOrder} from './community/completed-order-refund.mjs';
+import {partialNetflixRepairPreview,repairPartialNetflixOrder} from './community/partial-netflix-repair.mjs';

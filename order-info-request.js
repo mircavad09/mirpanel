@@ -103,7 +103,7 @@
     delete pill.dataset.infoState;pill.classList.remove('order-info-password-badge');
     if(pill.dataset.status!=='preparing'||pill.textContent.trim()!=='⏳ Hazırlanır'){
      pill.dataset.status='preparing';pill.textContent='Hazırlanır';
-     import('/order-card-presentation.mjs?v=historical-completion-1').then(({orderBadgeIcon})=>{
+     import('/order-card-presentation.mjs?v=partialview-1').then(({orderBadgeIcon})=>{
       if(pill.isConnected&&!pill.dataset.infoState&&pill.dataset.status==='preparing'&&pill.textContent==='Hazırlanır')pill.insertAdjacentHTML('afterbegin',orderBadgeIcon({state:'preparing',simple:true}));
      }).catch(()=>{});
     }

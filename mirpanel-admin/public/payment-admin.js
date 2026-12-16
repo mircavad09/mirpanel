@@ -1570,7 +1570,7 @@ const rows=data.rows||[];list.innerHTML=`<div class="warningBox">Bu qeydlər avt
         }
         if (card && event.target.closest("[data-cancel-fulfillment]")) await handleOrderAction(card, "cancel-fulfillment");
         if (card && event.target.closest('[data-completed-refund]')) {
-          const {openCompletedRefund}=await import('/completed-order-refund.js?v=p10p11-1');
+          const {openCompletedRefund}=await import('/completed-order-refund.js?v=partialview-1');
           await openCompletedRefund(card.dataset.paymentOrderId,{api:paymentApi,returnFocus:event.target.closest('[data-completed-refund]'),updated:async()=>{invalidateOrders();await loadOrders();toast('Ləğv və MirPanel balansına qaytarma qeydə alındı.');}});
         }
         if (card && event.target.closest("[data-claim-payment]")) {

@@ -1,4 +1,4 @@
-import {createStockBrowser} from './ready-stock-browser.js?v=stockreview-1';
+import {createStockBrowser} from './ready-stock-browser.js?v=partialview-1';
 import {openProblemStock} from './problem-stock-admin.js?v=p10p11-1';
 import {mountNetflixAccountRestock,attachPasswordVisibility} from './netflix-account-restock.js?v=visible-password-1';
 import {parseNetflixStockText,parseReadyAccountsText,stockCards,netflixStockSummary} from './netflix-stock-paste.js?v=room-outcome-1';
