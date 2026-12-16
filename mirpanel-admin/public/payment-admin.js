@@ -1163,8 +1163,12 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
       void loadOrders({automatic:true});
     }else if(card){
       const template=document.createElement('template');template.innerHTML=orderCard(order);
-      const fresh=template.content.firstElementChild;fieldsObserver.unobserve(card);card.replaceWith(fresh);
-      if(paymentState.permissions.fields)paintOrderFields(fresh,order);
+      const fresh=template.content.firstElementChild;
+      const replace=()=>{
+        fieldsObserver.unobserve(card);card.replaceWith(fresh);
+        if(paymentState.permissions.fields)paintOrderFields(fresh,order);
+      };
+      if(window.AdminLive)window.AdminLive.preserve($p('paymentOrdersList'),replace);else replace();
     }
     lastOrderMarkup=null;
     // Counts-only reconciliation is independent of the committed delivery UI.

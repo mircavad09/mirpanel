@@ -133,7 +133,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
  const buttons=tabs.map(([key,az])=>{const node=b('',()=>{if(current!==key){current=key;page=1;}void read();});node.append(el('strong','—'),el('small',tx(key,az)));node.dataset.sellerTab=key;nav.append(node);return node;});
  const search=el('input');search.type='search';search.name='search';search.maxLength=80;
  let current='pending',turn=0,seenPending=null,product='',timer,page=1;
- let pagination;
+ let pagination,visibleQuery='';
  const pager=el('div'),pageLabel=el('span');
  const previous=b('←',()=>{page--;void read();}),next=b('→',()=>{page++;void read();});
  previous.setAttribute('aria-label','Əvvəlki səhifə');next.setAttribute('aria-label','Növbəti səhifə');
@@ -349,6 +349,8 @@ export function mountSellerOrderTabs(host,request=financeApi){
   list.setAttribute('aria-busy','true');previous.disabled=next.disabled=true;
   try{
    const params=new URLSearchParams({tab,page});if(search.value.trim())params.set('search',search.value.trim());if(product)params.set('product',product);
+   const key=params.toString();
+   list.inert=Boolean(visibleQuery&&visibleQuery!==key);
    const d=await request('/api/team/seller-orders?'+params);if(t!==turn)return;
    if(tab==='pending'&&page===1&&!params.has('search')&&!params.has('product')){
     const ids=new Set(d.items.map(o=>o.id));
@@ -372,6 +374,9 @@ export function mountSellerOrderTabs(host,request=financeApi){
    for(const o of d.items)byDay.get(o.day).append(renderCard(o));
    const replace=()=>list.replaceChildren(...byDay.values());
    if(window.AdminLive)window.AdminLive.preserve(list,replace);else replace();
+   if(d.pagination)params.set('page',d.pagination.page);
+   visibleQuery=params.toString();
+   list.inert=false;
    status.textContent=d.items.length?'':'Bu seçimə uyğun sifariş tapılmadı.';
    pagination=d.pagination;
    if(pagination){

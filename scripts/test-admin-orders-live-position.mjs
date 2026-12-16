@@ -17,9 +17,10 @@ try{if(!process.argv.includes("--delivery-only"))for(const width of[375,1280]){
  await p.getByRole('button',{name:/Yeni sifarişlər var/}).click();await p.waitForFunction(()=>document.querySelector('#paymentOrdersPageInfo').textContent.includes('1 / 3'));eq(await p.locator('[data-payment-order-id]').first().getAttribute('data-payment-order-id'),'00000000-0000-4000-9000-000000999991');eq(await p.locator('[data-live-new]').count(),0);
  const removed=p.locator('[data-payment-order-id]').nth(8),removedId=await removed.getAttribute('data-payment-order-id');await removed.evaluate(e=>scrollTo(0,e.getBoundingClientRect().top+scrollY-40));await p.evaluate(id=>{__fixtureState.delivery=__fixtureState.delivery.filter(o=>o.id!==id);},removedId);await p.clock.fastForward(45000);await p.waitForFunction(id=>!document.querySelector(`[data-payment-order-id="${id}"]`),removedId);eq((await p.locator('#paymentOrdersStatus').innerText()).includes('Yaxın mövqe'),false);eq(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await p.close();
 }
- for(const width of [375,1280]){
+ for(const [role,width] of [['owner',375],['owner',1280],['staff',375],['staff',1280]]){
   const page=await browser.newPage({viewport:{width,height:850}});page.setDefaultTimeout(6000);
   page.on('pageerror',e=>errors.push(e.message));
+  if(role==='staff')await page.addInitScript(()=>{window.MirpanelTeam={role:'staff'};});
   await page.goto('http://127.0.0.1:10082');
   await page.evaluate(()=>{
    const s=window.__fixtureState,t=s.all[0];
@@ -42,7 +43,7 @@ try{if(!process.argv.includes("--delivery-only"))for(const width of[375,1280]){
   await page.waitForFunction(id=>!document.querySelector('[data-payment-order-id="'+id+'"]'),id);
   const delta=Math.abs(await page.evaluate(()=>scrollY)-before);
   eq(delta<=50,true,'deliver scroll '+width+' delta '+delta);
-  console.log(JSON.stringify({width,deliveryScrollDelta:delta}));
+  console.log(JSON.stringify({role,width,deliveryScrollDelta:delta}));
   eq(await list.locator('[data-payment-order-id]').count(),50,'backfill next row');
   eq((await page.locator('body').innerText()).includes('Yaxın mövqe qorundu'),false);
   await page.locator('#paymentOrdersNext').click();
@@ -56,4 +57,36 @@ try{if(!process.argv.includes("--delivery-only"))for(const width of[375,1280]){
   eq(await list.locator('[data-payment-order-id]').getAttribute('data-order-code'),'631');
   await page.close();
  }
+if(!process.argv.includes('--delivery-only')){
+ const page=await browser.newPage({viewport:{width:1280,height:850}});page.setDefaultTimeout(6000);
+ await page.goto('http://127.0.0.1:10082');
+ await page.evaluate(()=>{
+  const api0=window.api;
+  window.financeRead={listReady:false,reportCalls:[],firstFrameHasCards:false};
+  window.api=async (path,options)=>{
+   const query=new URL(path,location.href).searchParams;
+   if(!path.startsWith('/api/admin/payment-orders?')||query.get('tab')!=='all')return api0(path,options);
+   if(query.has('reportOnly')){
+    window.financeRead.reportCalls.push(query.get('dateFrom'));
+    window.financeRead.firstFrameHasCards ||= window.financeRead.listReady&&!!document.querySelector('[data-payment-order-id]');
+    const result=await api0(path,options);
+    return {...result,reportScope:{total:result.statistics.count}};
+   }
+   await new Promise(resolve=>setTimeout(resolve,100));
+   const result=await api0(path,options);window.financeRead.listReady=true;
+   return result;
+  };
+ });
+ await page.locator('[data-payment-order-tab=all]').click();
+ await page.waitForFunction(()=>window.financeRead.firstFrameHasCards);
+ await page.locator('#paymentMonthlyArchivePanel > summary').click();
+ await page.selectOption('#paymentMonthlyArchiveMonth','2026-08-01');
+ await page.waitForFunction(()=>window.financeRead.reportCalls.includes('2026-08-01')&&document.querySelector('#paymentCurrentMonthReport').textContent.includes('Ümumi satış'));
+ await page.locator('[data-payment-order-tab=pending]').click();
+ await page.locator('[data-payment-order-tab=all]').click();
+ await page.waitForFunction(()=>document.querySelector('#paymentCurrentMonthReport').textContent.includes('Ümumi satış'));
+ await page.selectOption('#paymentMonthlyArchiveMonth','2026-08-01');
+ eq(await page.evaluate(()=>window.financeRead.reportCalls.filter(value=>value==='2026-08-01').length),1,'closed month reused');
+ await page.close();
+}
 eq(errors,[]);console.log(JSON.stringify({ok:true,checks,failures:0,actualPaymentAdmin:true,widths:[375,1280],autoPoll:'45 seconds, controlled clock',pageTwoAnchor:true,newOrdersWaitForClick:true,filtersAndOpenAuditPreserved:true,noFullReload:true,productionWrites:0}));}finally{await browser.close();fixture.kill();await once(fixture,'exit');}
