@@ -100,6 +100,7 @@
   'reason.other':['Digər','Other'],
   'actor.completed':['Tamamladı','Completed by'],
   'actor.reported':['Problem bildirdi','Reported by'],
+  'brand.admin':['Admin','Admin'],'brand.staff':['İşçi','Staff'],'brand.seller':['Satıcı','Seller'],
   'problem.ownerNotice':['Problem bildirildi','Problem reported'],
   'status.waiting_customer':['Məlumat gözlənilir','Waiting for customer'],
   'status.customer_updated':['Təsdiq gözlənilir','Waiting for confirmation'],
@@ -298,7 +299,7 @@
  ])D['team.settings.'+k]=[az,en];
  for(const [k,az,en] of [
   ['pending','Gözləyir','New'],['today','Bu gün','Today'],['all','Hamısı','All'],['cancelled','Ləğv','Cancelled'],
-  ['waitingCustomer','Müştəri gözlənilir','Waiting for customer'],['search','Sifariş № və ya müştəri adı','Order number or customer name'],
+  ['waitingCustomer','Müştəri gözlənilir','Waiting for customer'],['search','Sifariş №','Order number'],
   ['allProducts','Bütün məhsullar','All products'],['orderCount','Sifariş sayı','Orders'],['sales','Satış','Sale'],['cost','Maya','Cost'],['profit','Qazanc','Profit'],
   ['customer','Müştəri','Customer'],['time','Vaxt','Time'],['quantity','Miqdar','Quantity'],['remaining','{n} ədəd qalıb','{n} remaining'],['password','Şifrə','Password'],
   ['copy','Kopyala','Copy'],['copied','Kopyalandı.','Copied.'],['copyFailed','Kopyalama alınmadı.','Could not copy.'],
@@ -312,12 +313,14 @@
   ['invalidCredentials','E-poçt və şifrəni düzgün daxil edin.','Enter a valid email address and a non-empty password.'],
   ['deliveryError','Təhvil təsdiqlənmədi.','Delivery could not be confirmed.'],
   ['stockDelivery','Hazır stokdan otaq ayrılacaq.','A room will be assigned from ready stock.'],['loading','Yüklənir…','Loading…'],
-  ['passwordUpdated','🔄 Müştəri şifrəni yenilədi','🔄 Customer sent a new password'],['problemAgain','⚠ Yenə problem','Still wrong'],['wrongPassword','🔑 Şifrə yanlışdır','Wrong password'],['reportTitle','Problem bildir','Report a problem'],
+  ['passwordUpdated','Müştəri şifrəni yenilədi','Customer updated the password'],['problemAgain','Yenidən problem bildir','Report again'],['wrongPassword','🔑 Şifrə yanlışdır','Wrong password'],['reportTitle','Problem bildir','Report a problem'],
   ['note','Qeyd (istəyə görə)','Note (optional)'],['cancelAction','Ləğv','Cancel'],['reportSubmit','Bildir','Report']
  ])D['seller.orders.'+k]=[az,en];
  const LANG_KEY='mirpanel.team.lang';
  const codes=['az','en'],languageIndex={en:0,ur:1,hi:2};
  const dict={az:{},en:{},ur:{},hi:{}};for(const [k,[az,en]] of Object.entries(D)){dict.az[k]=az;dict.en[k]=dict.ur[k]=dict.hi[k]=en;}
+ Object.assign(dict.ur,{'seller.orders.problemAgain':'دوبارہ مسئلہ رپورٹ کریں','seller.orders.passwordUpdated':'صارف نے پاس ورڈ اپ ڈیٹ کیا'});
+ Object.assign(dict.hi,{'seller.orders.problemAgain':'समस्या फिर से रिपोर्ट करें','seller.orders.passwordUpdated':'ग्राहक ने पासवर्ड अपडेट किया'});
  const CHAT={
   actions:['Söhbət əməliyyatları','Conversation actions','گفتگو کے اختیارات','बातचीत के विकल्प'],
   back:['Söhbət siyahısına qayıt','Back to conversations','گفتگو کی فہرست پر واپس','बातचीत सूची पर लौटें'],
@@ -433,8 +436,10 @@
   newMessage:['Yeni mesaj ↓','New message ↓','نیا پیغام ↓','नया संदेश ↓'],
   quantity:['{n} ədəd','Qty {n}','تعداد {n}','मात्रा {n}']
  };
- for(const [key,values] of Object.entries(CHAT))codes.forEach((code,i)=>{dict[code]['chat.'+key]=values[i];});
- const toEn=new Map([...PHRASES,...EXTRA]);for(const [az,en] of Object.values(D))toEn.set(az,en);
+ for(const [key,values] of Object.entries(CHAT))Object.keys(dict).forEach((code,i)=>{dict[code]['chat.'+key]=values[i]??values[1];});
+ const toEn=new Map([...PHRASES,...EXTRA,
+  ['Əvəzlənib','Replaced'],['Bu hesab artıq əvəzlənib. Yenə də əvəzləmək istəyirsiniz?','This account has already been replaced. Do you want to replace it again?']
+ ]);for(const [az,en] of Object.values(D))toEn.set(az,en);
  for(const [az,[en]] of [...STOCK_TEXT,...REGISTRY_TEXT])toEn.set(az,en);
  const reverse=new Map([...toEn].filter(([az,en])=>az!==en).map(([az,en])=>[en,az]));
  PATTERNS.push(
@@ -454,7 +459,11 @@
    return codes.includes(remote)?remote:codes.includes(local)?local:'az';
   },
   remember(v){try{localStorage.setItem(LANG_KEY,codes.includes(v)?v:'az');}catch{}},
-  t(key,lang=this.lang()){return dict[lang]?.[key]??dict.en[key]??key;},
+  t(key,lang=this.lang()){
+   const locale=dict[lang];
+   if(locale&&Object.hasOwn(locale,key))return locale[key];
+   return Object.hasOwn(dict.en,key)?dict.en[key]:'Translation unavailable';
+  },
   display(value,lang=this.lang()){
    const s=String(value??'');if(lang==='az')return s;
    return s.replace(/(?:öz hesabınızda aktivləşdirilir|activated in your own acco(?:unt)?(?:…|\.\.\.)?)/giu,'activated in your account')

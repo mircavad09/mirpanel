@@ -11,6 +11,7 @@ import {refundCompletedOrder} from '../mirpanel-admin/community/completed-order-
 import {createAccountOrders} from '../mirpanel-admin/account-orders.mjs';
 import {createPaymentSystem} from '../mirpanel-admin/payment-api.mjs';
 
+process.env.MIRPANEL_CART_V2_TEST='1';
 const f=await shopFixture(),{pool,id,method}=f;
 const independent=new pg.Pool({...f.connection,options:'-c search_path=mirpanel_community,public'});
 const config={encryptionKey:randomBytes(32).toString('base64'),tokenSecret:randomBytes(32).toString('base64')};
@@ -42,6 +43,7 @@ try{
  const credentials={email,password};
  const active=await delivered(normal,credentials),activePartial=await delivered(partial,credentials),removed=await delivered(partial,credentials),invalid=await delivered(broken,{});
  const group=id();
+ await pool.query('update public.payment_orders set service_expires_on=current_date+28 where id=$1',[normal]);
  await pool.query(`insert into netflix_room_groups(id,fingerprint,account_key,account_cipher,starts_on,ends_on,created_by)
   values($1,'test','test',$2,current_date-1,current_date+29,'test')`,
  [group,security.encryptSecret(JSON.stringify({id:group,email,password}))]);
@@ -83,14 +85,15 @@ try{
  console.log('PASS: repeated read-only scan preserves row hashes and accepts legacy text without labels');
  const json=(r,status,body)=>{r.writeHead(status,{'content-type':'application/json'});r.end(JSON.stringify(body));};
  const system=createPaymentSystem({config,json,actorName:'test-owner',loadCatalog:async()=>({products:[]}),store:{},mailer:{},supplierPool:async()=>pool,
-  requireAuth:()=>true,requireMutationAuth:()=>true,deliveryRecoveryOwner:q=>q.headers['x-role']==='owner',
+  requireAuth:()=>true,requireMutationAuth:(q,r)=>q.headers['x-csrf-token']==='test'||(json(r,403,{}),false),deliveryRecoveryOwner:q=>q.headers['x-role']==='owner',
   readBody:async q=>JSON.parse(await new Promise(resolve=>{let body='';q.on('data',part=>body+=part);q.on('end',()=>resolve(body));}))});
  const server=http.createServer(async(q,r)=>{if(q.headers['x-role']!=='owner')q.adminSession={team:{role:q.headers['x-role']}};if(!await system.handle(q,r))json(r,404,{});});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  try{
   const url='http://127.0.0.1:'+server.address().port+'/api/admin/payment-orders/delivery-recovery';
-  const request=(role,method,body)=>fetch(url,{method,headers:{'x-role':role},...(body?{body:JSON.stringify(body)}:{})});
+  const request=(role,method,body)=>fetch(url,{method,headers:{'x-role':role,'x-csrf-token':'test'},...(body?{body:JSON.stringify(body)}:{})});
   const input={orderCodes:['25103','25101'],apply:true};
+  assert.equal((await fetch(url,{method:'POST',headers:{'x-role':'owner'},body:JSON.stringify(input)})).status,403);
   for(const role of ['staff','seller'])for(const method of ['GET','POST'])
    assert.equal((await request(role,method,method==='POST'?input:null)).status,403);
   const preview=await request('owner','GET');
@@ -102,6 +105,7 @@ try{
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
  assert.deepEqual((await deliveryRecords(pool,[another])).map(r=>r.id),[otherInvalid]);
  assert.equal((await pool.query("select status,completed_at from public.payment_orders where id=$1",[broken])).rows[0].status,'approved');
+ assert.equal((await api.list({})).orders.find(o=>o.id===broken).status,'preparing');
  assert.equal((await pool.query("select count(*)::int n from public.payment_audit_log where action='order.delivery_credentials_recovered'")).rows[0].n,1);
  console.log('PASS: owner-only recovery, selected order only, one audit record, repeat no-op');
  assert.deepEqual(await deliveryRecords(pool,[broken]),[]);

@@ -10,7 +10,7 @@
  const AZ={'problem.open':'Problem bildir','problem.title':'Problem bildir','problem.hint':'Sifariş ləğv olunmur və pul qaytarılmır. Müştəriyə bildiriş gedir, status “Məlumat gözlənilir” olur.','problem.reason':'Səbəb','problem.note':'Qeyd','problem.submit':'Bildir','problem.sent':'Müştəriyə bildiriş göndərildi','problem.sending':'Göndərilir…','problem.duplicate':'Bildiriş artıq göndərilib — müştərinin cavabı gözlənilir.','problem.noCustomer':'Status dəyişdi, amma sifariş müştəri hesabına bağlı deyil — bildiriş getmədi.','problem.customerUpdated':'Müştəri məlumatı yenilədi','problem.deliveryLocked':'Müştəri cavab verənə qədər təhvil bağlıdır.','common.cancel':'Ləğv et','common.close':'Bağla','common.error':'Əməliyyat alınmadı.','status.updatedBadge':'Müştəri məlumatı yenilədi','support.templates':'Hazır mesajlar'};
  AZ['settings.nav']='Tənzimləmələr';AZ['brand.staff']='İşçi';AZ['brand.seller']='Satıcı';AZ['brand.admin']='Admin';AZ['settings.email']='E-poçt';AZ['settings.title']=AZ['settings.title']||'Profil tənzimləmələri';
  const EN={'brand.staff':'Staff','brand.seller':'Seller','brand.admin':'Admin','settings.email':'E-mail'};
- const t=k=>{if(team&&i18n){const v=i18n.t(k);if(v!==k)return v;return lang()!=='az'?(EN[k]||i18n.phrase(AZ[k]||k)):(AZ[k]||k);}return AZ[k]||k;};
+ const t=k=>window.MirpanelTeamI18n?.t(k,lang())??AZ[k]??EN[k]??'Translation unavailable';
  AZ['actor.reported']='Bildirdi';
  const el=(tag,attrs={},...kids)=>{const e=document.createElement(tag);for(const [k,v] of Object.entries(attrs)){if(k==='on')for(const [ev,fn] of Object.entries(v))e.addEventListener(ev,fn);else if(v===true)e.setAttribute(k,'');else if(v!=null&&v!==false)e.setAttribute(k,v);}for(const k of kids.flat())e.append(k?.nodeType?k:String(k??''));return e;};
  let csrfCache=team?.csrfToken||'';
@@ -188,7 +188,7 @@
  }
  function paintCards(){
   for(const card of cards()){
-   if(team?.role==='seller'&&card.classList.contains('sellerOrderCard')){paintSellerPasswordReview(card,states[card.dataset.paymentOrderId]);continue;}
+   if(team?.role==='seller'&&card.classList.contains('sellerOrderCard')){paintPasswordReview(card,card.dataset.paymentOrderId,states[card.dataset.paymentOrderId]);continue;}
    const id=card.dataset.paymentOrderId,s=states[id],actions=card.querySelector('.paymentOrderActions');
    let badge=card.querySelector('.teamInfoBadge');
    if(s){const text=statusText(s.statusLabel);const label=s.reason==='password'&&s.customerUpdated?t('seller.orders.passwordUpdated'):s.reason==='password'?text:s.customerUpdated?text+' · '+t('status.updatedBadge'):[text,statusText(s.reasonLabel)].filter(Boolean).join(' · ');
@@ -246,50 +246,34 @@
    }catch(err){error.textContent=err.message;}finally{sending=false;send.disabled=cancel.disabled=false;}
   };
  }
- function paintSellerPasswordReview(card,state){
-  const field=card.querySelector('[data-seller-password-value]');
-  if(!field||state?.reason!=='password'||!state.customerUpdated||field.dataset.review===state.id)return;
-  field.dataset.review=state.id;
-  const current=field.textContent;
-  void api('/api/team/orders/'+encodeURIComponent(card.dataset.paymentOrderId)+'/problem?review=1').then(({review})=>{
-   if(!field.isConnected||!review||review.masked||review.current!==current)return;
-   const previous=review.previous?el('s',{},review.previous):null;
-   field.replaceChildren(...(previous?[previous,' → ']:[]),el('strong',{},current));
-  }).catch(()=>{delete field.dataset.review;});
- }
- function paintPasswordReview(card,id,s){
-  if(team?.role==='staff'){
-   const labels=[...card.querySelectorAll('.sellerCredentialRow [data-order-field-label]')].filter(n=>/password|şifrə|sifre|parol/iu.test(n.textContent));
-   if(labels.length===1){
-    const field=labels[0].parentElement.querySelector('[data-order-field-value]');
-    if(s?.reason!=='password'||!s.customerUpdated||field.dataset.review===s.id)return;
-    field.dataset.review=s.id;
-    void api('/api/team/orders/'+encodeURIComponent(id)+'/problem?review=1').then(({review})=>{
-     if(!field.isConnected||!review||review.masked||!review.current)return;
-     field.replaceChildren(...(review.previous?[el('s',{},review.previous),' → ']:[]),el('strong',{},review.current));
-    }).catch(()=>{delete field.dataset.review;});
-    return;
-   }
+ function paintPasswordReview(card,id,state){
+  if(state?.reason!=='password'||!state.customerUpdated)return;
+  const seller=card.classList.contains('sellerOrderCard');
+  const fields=[];
+  for(const kind of ['password','email']){
+   const labels=[...card.querySelectorAll('[data-order-field-label]')];
+   const matching=seller?[...card.querySelectorAll('[data-review-field="'+kind+'"]')]:
+    labels.filter(label=>(kind==='password'?/password|şifrə|sifre|parol/iu:/gmail|e[- ]?mail|e[- ]?poçt/iu).test(label.textContent))
+     .map(label=>label.parentElement.querySelector('[data-order-field-value]')).filter(Boolean);
+   if(matching.length===1&&matching[0].dataset.review!==state.id)fields.push([kind,matching[0]]);
   }
-  const existing=card.querySelector('.teamPasswordReview');
-  if(s?.reason!=='password'||!s.customerUpdated){existing?.remove();return;}
-  if(existing?.dataset.request===s.id)return;
-  existing?.remove();
-  const parent=card.querySelector('.sellerOrderDetails,.paymentOrderCardDetails');
-  if(!parent)return;
-  const row=el('p',{class:'teamPasswordReview','data-request':s.id,'data-team-no-translate':''});
-  (card.querySelector('.teamInfoBadge')?.parentElement||parent).append(row);
+  if(!fields.length)return;
+  for(const [,field] of fields)field.dataset.review=state.id;
   void api('/api/team/orders/'+encodeURIComponent(id)+'/problem?review=1').then(({review})=>{
-   if(!row.isConnected)return;if(!review){row.remove();return;}
-   row.append(review.spotify?problemText('Spotify şifrəsi: ','Spotify password: '):problemText('Şifrə: ','Password: '),el('s',{},review.previous||'—'),' → ',el('strong',{},review.current||'—'));
-   if(!review.masked&&review.current){
-    const copy=el('span');
-    void import('/team-seller-finance.js?v=p10p11-1').then(({sellerCopy})=>copy.replaceChildren(sellerCopy(()=>review.current,{
-     label:problemText('Şifrəni kopyala','Copy password'),copied:problemText('Kopyalandı','Copied'),failed:()=>toast(t('common.error'),'error')
-    }))).catch(()=>toast(t('common.error'),'error'));
-    row.append(copy);
+   if(!review||review.masked)return;
+   for(const [kind,field] of fields){
+    if(!field.isConnected||field.dataset.review!==state.id)continue;
+    const change=kind==='password'?review:review.email;
+    if(!change?.current||change.previous===change.current)continue;
+    field.classList.add('teamPasswordReview');
+    field.dataset.i18nSkip='';
+    field.replaceChildren(...(change.previous?[el('s',{},change.previous),' → ']:[]),el('strong',{},change.current));
+    if(!seller&&!field.parentElement.querySelector('[data-copy-team-field]')){
+     const copy=el('button',{type:'button',class:'btn compact','data-copy-team-field':'','aria-label':problemText('Yeni məlumatı kopyala','Copy updated value')},'⧉');
+     field.after(copy);
+    }
    }
-  }).catch(()=>row.remove());
+  }).catch(()=>{for(const [,field] of fields)delete field.dataset.review;});
  }
  // Owner: notice when a team member reports a problem (who, which order, which reason).
  let feedAfter=null;

@@ -17,7 +17,7 @@ const label=(s,n)=>{const l=el('label',s);l.append(n);return l;};
 const mounted=new WeakSet();
 let sellerOrderViewId=0;
 function stylesheet(){
- if(!document.getElementById('seller-finance-style')){const css=el('link');css.id='seller-finance-style';css.rel='stylesheet';css.href='/team-seller-finance.css?v=seller-correction-1';document.head.append(css);}
+ if(!document.getElementById('seller-finance-style')){const css=el('link');css.id='seller-finance-style';css.rel='stylesheet';css.href='/team-seller-finance.css?v=fix2-1';document.head.append(css);}
 }
 export function sellerCopy(value,{label='Copy',copied='Copied',failed=()=>{}}={}){
  stylesheet();
@@ -262,13 +262,13 @@ export function mountSellerOrderTabs(host,request=financeApi){
   return parts.day+'.'+parts.month+' '+parts.hour+':'+parts.minute;
  }
  const cardText=(key,az)=>english()?tx(key,az):az;
- function credentialRow(label,value,password=false){
+ function credentialRow(label,value,kind=null){
   const row=el('div',null,'sellerCredentialRow');
   const field=data(el('span',value||'—','sellerCredentialValue'));
   row.append(el('span',label,'sellerCredentialLabel'),field);
   if(value&&value!=='••••'){
-   if(password)field.dataset.sellerPasswordValue='';
-   row.append(copyValue(String(value),label));
+   if(kind){field.dataset.reviewField=kind;if(kind==='password')field.dataset.sellerPasswordValue='';}
+   row.append(copyValue(()=>field.querySelector('strong')?.textContent??field.textContent,label));
   }
   return row;
  }
@@ -303,14 +303,15 @@ export function mountSellerOrderTabs(host,request=financeApi){
   if(['pending','info'].includes(o.state)){
    const chip=el('span',o.passwordUpdatedAt?(english()?'Updated password':'Şifrə yenilənib'):(english()?'New':'Yeni'),'sellerOrderArrival');
    chip.dataset.updated=String(!!o.passwordUpdatedAt);header.prepend(chip);
-   if(o.passwordUpdatedAt)content.append(el('p',english()?'Customer sent a new password':'Müştəri yeni şifrə göndərdi','sellerPasswordUpdated'));
+   if(o.passwordUpdatedAt)content.append(el('p',tx('passwordUpdated','Müştəri şifrəni yenilədi'),'sellerPasswordUpdated'));
   }
   if(completedToday&&o.completedBy)meta.append(data(el('span',(english()?'Completed by: ':'Tamamladı: ')+o.completedBy)));
   o.lines.forEach((line,i)=>{
    const section=el('section',null,'sellerOrderLine');
    if(o.lines.length>1)section.append(display(el('strong',line.title),line.titleEn),display(el('small',line.plan||'—')),el('small',qty(line)));
    const openLine=['pending','info'].includes(o.state)&&line.remaining>0;
-   section.append(credentialRow('Gmail',line.account?.email),credentialRow(tx('password','Şifrə'),line.account?.password,openLine&&o.lines.length===1));
+   const canReview=openLine&&o.lines.length===1;
+   section.append(credentialRow('Gmail',line.account?.email,canReview?'email':null),credentialRow(tx('password','Şifrə'),line.account?.password,canReview?'password':null));
    if(o.state!=='cancelled'){
     const amounts=metrics(line.money,[],[cardText('sales','Satış'),cardText('cost','Maya'),cardText('profit','Qazanc')]);
     if(line.money.USD[2]==null){
@@ -321,7 +322,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
    }
    if(o.canDeliver===true&&(line.remaining>0||o.correction)){
     const actions=el('div',null,'paymentOrderActions');
-    const problem=b(o.passwordUpdatedAt?cardText('problemAgain','⚠ Yenidən bildir'):cardText('wrongPassword','⚠ Şifrə yanlışdır'),()=>window.MirpanelTeamV2?.openSellerProblem(o.id));problem.dataset.teamProblem='';
+    const problem=b(o.passwordUpdatedAt?tx('problemAgain','Yenidən problem bildir'):cardText('wrongPassword','⚠ Şifrə yanlışdır'),()=>window.MirpanelTeamV2?.openSellerProblem(o.id));problem.dataset.teamProblem='';
     const deliver=b(cardText('deliver','✓ Təhvil ver'),()=>openDelivery(o,line,i,who));deliver.classList.add('primary');deliver.dataset.sellerDeliver='';deliver.disabled=o.state==='info'||!line.delivery;
     actions.append(problem,deliver);section.append(actions);
    }
