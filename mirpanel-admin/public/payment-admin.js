@@ -227,7 +227,7 @@
       <div class="paymentOrderCardHeader">${expiring ? `<label class="paymentOrderSelect"><input type="checkbox" data-expiring-order-select aria-label="${escp(order.orderCode)} sifarişini seç"${selected ? " checked" : ""}></label>` : ""}
         <strong class="paymentOrderCardNumber">№ ${escp(order.orderCode)}</strong>
         <button class="btn compact" type="button" data-copy-order-id aria-label="${escp(order.orderCode)} sifariş nömrəsini kopyala">Kopyala</button>
-        <button class="paymentOrderCardToggle" type="button" data-order-toggle aria-label="Sifariş № ${escp(order.orderCode)}" aria-expanded="${expanded}" aria-controls="${detailId}" aria-describedby="${timeId}"><span class="paymentOrderCardMeta"><span class="statusPill status-${escp(expiring ? order.expiry?.code : partialLabel?'partial_cancelled':displayStatus)}">${escp(compactRenewal ? "Ödənilib" : expiring ? order.expiry?.label : (order.supplierProgress?.waitingBalance?"Epinby balansı gözlənilir":order.supplierProgress?.processing?"İcra olunur":order.paymentSource==='epoint'&&!order.paymentConfirmed?(displayStatus==='rejected'?'Uğursuz':displayStatus==='cancelled'?'Ləğv edildi':'Gözləyir'):(displayStatus==='cancelled'&&order.cancellation?.mode==='completed_refund'?'Ləğv edilib — MirPanel balansına qaytarılıb':(partialLabel||statusLabel[displayStatus]))) || "Yoxlanılır")}</span>${orderTimeMarkup(order.createdAt,timeId)}</span><span class="paymentOrderCardPreview">${escp(product)}</span><b class="paymentOrderCardPreview">${escp(money(order.amount,order.currency))}</b><span class="paymentOrderCardArrow" aria-hidden="true">⌄</span></button>
+        <button class="paymentOrderCardToggle" type="button" data-order-toggle aria-label="Sifariş № ${escp(order.orderCode)}" aria-expanded="${expanded}" aria-controls="${detailId}" aria-describedby="${timeId}"><span class="paymentOrderCardMeta"><span class="statusPill status-${escp(expiring ? order.expiry?.code : partialLabel?'partial_cancelled':displayStatus)}">${escp(order.subscriptionEnded ? 'Bitdi' : compactRenewal ? "Ödənilib" : expiring ? order.expiry?.label : (order.supplierProgress?.waitingBalance?"Epinby balansı gözlənilir":order.supplierProgress?.processing?"İcra olunur":order.paymentSource==='epoint'&&!order.paymentConfirmed?(displayStatus==='rejected'?'Uğursuz':displayStatus==='cancelled'?'Ləğv edildi':'Gözləyir'):(displayStatus==='cancelled'&&order.cancellation?.mode==='completed_refund'?'Ləğv edilib — MirPanel balansına qaytarılıb':(partialLabel||statusLabel[displayStatus]))) || "Yoxlanılır")}</span>${orderTimeMarkup(order.createdAt,timeId)}</span><span class="paymentOrderCardPreview">${escp(product)}</span><b class="paymentOrderCardPreview">${escp(money(order.amount,order.currency))}</b><span class="paymentOrderCardArrow" aria-hidden="true">⌄</span></button>
       </div>
       <div class="paymentOrderCardDetails${compactCompleted?' isCompactCompleted':''}" id="${detailId}"${expanded?'':' hidden'}>
       ${order.paymentConfirmedAtBaku?`<p class="paymentFieldHelp">MirPanel-də ödəniş təsdiqi · ${escp(order.paymentConfirmedAtBaku)} (Bakı vaxtı)</p>`:''}
@@ -516,7 +516,7 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
     const safeTab = ["pending", "today", "all", "cancelled", "expiring", "renewals"].includes(tab) ? tab : "pending";
     if(paymentState.orderQuery.tab==="all")paymentState.allOrderQuery={...paymentState.orderQuery};
     paymentState.orderQuery = safeTab==="all"&&paymentState.allOrderQuery ? {...paymentState.allOrderQuery} : emptyQuery(safeTab);
-    if($p('scheduledRenewals'))$p('scheduledRenewals').hidden=safeTab!=='expiring';
+    if($p('scheduledRenewals'))$p('scheduledRenewals').hidden=!['expiring','renewals'].includes(safeTab);
     clearOrderSelection();
     renderOrderContext();
     await loadOrders();
@@ -982,7 +982,10 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
     if(window.MirpanelTeam?.role==='seller'){document.dispatchEvent(new Event('mirpanel:seller-order-change'));return;}
     if(!automatic||!recoveryReport)renderDeliveryRecovery();
     // Renewal sub-states remain on the server; the tab has one paid list.
-    if(paymentState.orderQuery.tab==='expiring')void renderScheduledRenewals().catch(()=>{});
+    if(['expiring','renewals'].includes(paymentState.orderQuery.tab)){
+      void renderScheduledRenewals().catch(()=>{});
+      if(window.MirpanelTeam?.role==='staff'){$p('paymentOrdersList')?.replaceChildren();return;}
+    }
     const status = $p("paymentOrdersStatus"); const list = $p("paymentOrdersList");
     const requestSequence = ++paymentState.orderRequestSequence;
     const query = new URLSearchParams(Object.entries(paymentState.orderQuery).filter(([, value]) => value !== ""));
@@ -1114,28 +1117,31 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
     } finally { if (requestSequence === paymentState.orderRequestSequence) list?.removeAttribute("aria-busy"); }
   }
 
-  let renewalFilter='waiting',renewalRange='all',renewalPage=1,renewalRequest=0;
+  let renewalFilter='waiting',renewalRange='all',renewalPage=1,renewalRequest=0,renewalTab;
   const renewalDate=new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',day:'2-digit',month:'2-digit',year:'numeric'});
   const renewalTime=new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
   const bakuDay=value=>Math.floor((value+4*3600000)/86400000);
   function renewalExpiry(row){
     const end=Date.parse(row.dueAt),now=Date.now(),days=bakuDay(end)-bakuDay(now);
     if(!Number.isFinite(end))return '';
-    const date=renewalDate.format(end);
+    const parts=Object.fromEntries(renewalDate.formatToParts(end).map(({type,value})=>[type,value]));
+    const date=[parts.day,parts.month,parts.year].join('.');
     const remaining=end<=now?'Müddət bitib':days<=0?'Bu gün bitir':days===1?'Sabah bitir':days+' gün qalıb';
     const elapsed=Math.min(100,Math.max(0,100-100*(end-now)/(86400000*Math.max(1,row.periodCount*(row.periodUnit==='months'?30:1)))));
     const canMove=row.canMove&&(!window.MirpanelTeam?.role||window.MirpanelTeam.role==='owner');
-    return `<aside class="renewalExpiry"><span>Cari abunə bitir</span><time datetime="${escp(row.dueAt)}">${escp(date)}</time><strong class="renewalDays" data-urgency="${days<=1?'high':days<=3?'soon':'normal'}">${escp(remaining)}</strong><progress max="100" value="${elapsed}" aria-label="Abunəliyin keçən müddəti"></progress><small>Gözləyənlərə keçəcək: ${escp(date.slice(0,5))} · ${escp(renewalTime.format(end))}</small>${canMove?'<button class="btn" data-renewal-move="'+escp(row.id)+'">İndi Gözləyənlərə köçür</button>':''}</aside>`;
+    return `<aside class="renewalExpiry"><time datetime="${escp(row.dueAt)}">Bitir: ${escp(date)}, Bakı vaxtı</time><strong class="renewalDays" data-urgency="${days<=0?'high':days<=2?'soon':'normal'}">${escp(remaining)}</strong><progress max="100" value="${elapsed}" aria-label="Abunəliyin keçən müddəti"></progress><small>Gözləyənlərə keçəcək: ${escp(date.slice(0,5))} · ${escp(renewalTime.format(end))}</small>${canMove?'<button class="btn" data-renewal-move="'+escp(row.id)+'">İndi Gözləyənlərə köçür</button>':''}</aside>`;
   }
   async function renderScheduledRenewals(){
     let host=$p('scheduledRenewals');
     if(!host){host=document.createElement('section');host.id='scheduledRenewals';host.className='paymentScheduledRenewals';$p('paymentOrdersList')?.before(host);}
-    host.hidden=paymentState.orderQuery.tab!=='expiring';if(host.hidden)return;
+    const tab=paymentState.orderQuery.tab;
+    host.hidden=!['expiring','renewals'].includes(tab);if(host.hidden)return;
+    if(renewalTab!==tab){renewalFilter=tab==='expiring'?'unrenewed':'waiting';renewalPage=1;renewalRange='all';renewalTab=tab;}
     const request=++renewalRequest;
     try{
-      const data=await paymentApi('/api/admin/community/renewals?'+new URLSearchParams({filter:renewalFilter,range:renewalRange,page:renewalPage}));if(request!==renewalRequest||paymentState.orderQuery.tab!=='expiring')return;
+      const data=await paymentApi((window.MirpanelTeam?'/api/team/order-renewals':'/api/admin/community/renewals')+'?'+new URLSearchParams({filter:renewalFilter,range:renewalRange,page:renewalPage}));if(request!==renewalRequest||paymentState.orderQuery.tab!==tab)return;
       const names={waiting:'Yenilənmə gözləyənlər',renewed:'Yenilənənlər',unrenewed:'Yenilənməyənlər',delivery:'Ödənilib — təhvil gözlənilir'};
-      host.innerHTML=`<h3>Müddətli məhsul yenilənmələri</h3><div class="renewalFilterBar">${Object.entries(names).map(([key,name])=>`<button class="btn ${key===renewalFilter?'primary':''}" data-renewal-filter="${key}">${name}</button>`).join('')}</div><p>Avtomatik yoxlama: ${data.transitionPollSeconds??data.pollSeconds} saniyə · ${data.total} qeyd</p><div class="renewalRows">${data.rows.map(r=>`<article><strong>${escp(r.customer)} · ID ${escp(r.customerId)}</strong><b>${escp(r.title)} — ${escp(r.plan)}</b><span>Əvvəlki № ${escp(r.sourceOrderCode)} · Bitmə/başlanğıc: ${escp(new Date(r.dueAt).toLocaleString('az-AZ',{timeZone:'Asia/Baku'}))}</span><span>${escp(r.status)}${r.orderCode?' · Yeni № '+escp(r.orderCode):''}</span>${r.reason?`<small>${escp(r.reason)}</small>`:''}</article>`).join('')||'<p>Bu seçimdə qeyd yoxdur.</p>'}</div><div class="renewalFilterBar"><button class="btn" data-renewal-prev ${data.page<=1?'disabled':''}>Əvvəlki</button><span>${data.page} / ${data.pages}</span><button class="btn" data-renewal-next ${data.page>=data.pages?'disabled':''}>Növbəti</button></div><details><summary>Məhsul və paket üzrə yenilənmə qaydaları</summary>${data.policies.map((p,i)=>`<label class="renewalPolicy"><span>${escp(p.title)} — ${escp(p.plan)}</span><select data-renewal-policy="${i}">${Object.entries({new_account:'Stokdan yeni hesab təqdim et',extend_existing:'Mövcud hesabın müddətini uzat',operator:'Operator tərəfindən yenilə',disabled:'Yenilənmə bağlıdır'}).map(([v,label])=>`<option value="${v}" ${v===p.method?'selected':''}>${label}</option>`).join('')}</select></label>`).join('')}</details><p data-renewal-error role="status"></p><h4>Əvvəlki sifarişlərin bitmə tarixçəsi</h4>`;
+      host.innerHTML=`<h3>Müddətli məhsul yenilənmələri</h3><div class="renewalFilterBar">${Object.entries(names).map(([key,name])=>`<button class="btn ${key===renewalFilter?'primary':''}" data-renewal-filter="${key}">${name}</button>`).join('')}</div><p>Avtomatik yoxlama: ${data.transitionPollSeconds??data.pollSeconds} saniyə · ${data.total} qeyd</p><div class="renewalRows">${data.rows.map(r=>`<article>${r.customer?`<strong>${escp(r.customer)} · ID ${escp(r.customerId)}</strong>`:''}<b>${escp(r.title)} — ${escp(r.plan)}</b><span>Əvvəlki № ${escp(r.sourceOrderCode)} · Bitmə/başlanğıc: ${escp(new Date(r.dueAt).toLocaleString('az-AZ',{timeZone:'Asia/Baku'}))}</span><span>${escp(r.status)}${r.orderCode?' · Yeni № '+escp(r.orderCode):''}</span>${r.reason?`<small>${escp(r.reason)}</small>`:''}</article>`).join('')||'<p>Bu seçimdə qeyd yoxdur.</p>'}</div><div class="renewalFilterBar"><button class="btn" data-renewal-prev ${data.page<=1?'disabled':''}>Əvvəlki</button><span>${data.page} / ${data.pages}</span><button class="btn" data-renewal-next ${data.page>=data.pages?'disabled':''}>Növbəti</button></div>${window.MirpanelTeam?'':`<details><summary>Məhsul və paket üzrə yenilənmə qaydaları</summary>${data.policies.map((p,i)=>`<label class="renewalPolicy"><span>${escp(p.title)} — ${escp(p.plan)}</span><select data-renewal-policy="${i}">${Object.entries({new_account:'Stokdan yeni hesab təqdim et',extend_existing:'Mövcud hesabın müddətini uzat',operator:'Operator tərəfindən yenilə',disabled:'Yenilənmə bağlıdır'}).map(([v,label])=>`<option value="${v}" ${v===p.method?'selected':''}>${label}</option>`).join('')}</select></label>`).join('')}</details>`}<p data-renewal-error role="status"></p><h4>Əvvəlki sifarişlərin bitmə tarixçəsi</h4>`;
       if(renewalFilter==='waiting'){
         const labels={all:'Hamısı',week:'Bu həftə bitənlər',tomorrow:'Sabah bitənlər'};
         host.querySelector('.renewalRows').insertAdjacentHTML('beforebegin',`<div class="renewalFilterBar">${Object.entries(labels).map(([key,label])=>`<button class="btn ${key===renewalRange?'primary':''}" data-renewal-range="${key}">${label} · ${Number(data.counts?.[key]||0)}</button>`).join('')}</div>`);

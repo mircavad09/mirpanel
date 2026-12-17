@@ -166,7 +166,12 @@ async function allocateReadyStockInternal(c,securityFactory,orderId,items,actor,
  const dispatches=(await c.query("select to_regclass('mirpanel_community.api_dispatches') as name")).rows[0]?.name;
  let security;const newlyDelivered=[];
  for(const [line,item] of items.entries()){
-  if(item.renewal||item.previousSubscriptionId||order.checkout_snapshot?.items?.[line]?.previousSubscriptionId||order.checkout_snapshot?.items?.[line]?.renewalKind==='existing'||!item.sourcePlanKey||!item.signature||scope&&!matchesReadyScope(item,scope))continue;
+  if(!item.sourcePlanKey||!item.signature||scope&&!matchesReadyScope(item,scope))continue;
+  const saved=order.checkout_snapshot?.items?.[line];
+  const scheduled=item.renewalScheduleId&&line===0&&(await c.query(`select 1 from mirpanel_community.scheduled_renewals
+   where id=$1 and new_order_id=$2 and method='new_account' and state='awaiting_delivery' and due_at<=clock_timestamp()
+   and product_id=$3 and plan_key=$4 and plan_signature=$5`,[item.renewalScheduleId,orderId,item.productId,item.sourcePlanKey,item.signature])).rowCount;
+  if((item.renewalScheduleId||saved?.paidRenewalSchedule||item.renewal||item.previousSubscriptionId||saved?.previousSubscriptionId||saved?.renewalKind==='existing')&&!scheduled)continue;
   const quantity=item.quantity-done.filter(d=>d.line_index===line).reduce((n,d)=>n+d.quantity,0);
   if(quantity<=0)continue;
   if((await c.query("select to_regclass('mirpanel_community.seller_tasks') present")).rows[0].present&&(await c.query("select 1 from mirpanel_community.seller_tasks where order_id=$1 and line_index=$2 and state in('open','claimed','needs_review')",[orderId,line])).rowCount)continue;
@@ -207,12 +212,7 @@ async function allocateReadyStockInternal(c,securityFactory,orderId,items,actor,
   }
   const args=[item.productId,item.sourcePlanKey,item.signature];
   const setting=(await c.query('select auto_wallet from '+S+'plans where product_id=$1 and plan_key=$2 and plan_signature=$3 for share',args)).rows[0];
-  if(!setting?.auto_wallet){
-   // A scheduled new-account renewal is explicitly authorized by its renewal
-   // policy, independently of ordinary purchase auto-delivery. Never trust a
-   // client/snapshot flag alone: bind it to the paid server-side renewal order.
-   if(!item.renewalScheduleId||!(await c.query("select 1 from mirpanel_community.scheduled_renewals where id=$1 and new_order_id=$2 and method='new_account' and state='awaiting_delivery'",[item.renewalScheduleId,orderId])).rowCount)continue;
-  }
+  if(!setting?.auto_wallet&&!scheduled)continue;
   const free=await freeManagementClause(c);
   const units=(await c.query('select u.id,u.message_cipher from '+S+'units u where product_id=$1 and plan_key=$2 and plan_signature=$3 and delivery_id is null'+free+' order by created_at,id limit $4 for update',[...args,quantity])).rows;
   let productMessage;
@@ -221,7 +221,7 @@ async function allocateReadyStockInternal(c,securityFactory,orderId,items,actor,
    const value=JSON.parse(security.decryptSecret(unit.message_cipher));
    if(value.id!==unit.id||JSON.stringify(value.scope)!==JSON.stringify(args)||(typeof value.message!=='string'&&(!value.account?.email||!value.account?.password)))throw Error('READY_STOCK_REFERENCE_MISMATCH');
    if(value.account&&productMessage===undefined)productMessage=(await readProductMessages(c,security,[item.productId])).get(item.productId)??null;
-   if(value.account&&productMessage===null)break;
+   if(value.account&&productMessage===null&&!scheduled)break;
    const id=crypto.randomUUID();
    newlyDelivered.push(await recordDelivery(c,security,actor,orderId,id,line,1,value.account?[productMessage,value.message].filter(Boolean).join('\n\n'):value.message,value.account));
    await c.query('update '+S+'units set delivery_id=$2 where id=$1',[unit.id,id]);
@@ -246,7 +246,7 @@ export async function readyStockOrderItems(c,order,saved){
   const source=matches[0]?.snapshot;
   const exact=matches.length===Number(line.quantity||1)&&matches.every(x=>
    x.snapshot.signature===source.signature&&x.snapshot.sourcePlanKey===line.sourcePlanKey);
-  return {...line,signature:exact?source?.signature:null,renewal:!!line.renewalOrderCode};
+  return {...line,signature:exact?source?.signature:null,renewal:!!line.renewalOrderCode&&!line.renewalScheduleId};
  });
  if(saved.length===1)return [{...saved[0].snapshot,productId:saved[0].product_id,quantity:Number(order.quantity||1),renewal:!!saved[0].snapshot.renewal}];
  if(order.canonical_plan_id){

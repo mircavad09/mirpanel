@@ -365,7 +365,7 @@ function netflixScreen(animation,create){
  }
  screen.append(main);return screen;
 }
-(()=>{'use strict';const presentationModule=import('/order-card-presentation.mjs?v=partialview-1');window.mountBrowserOrders=(options={})=>{const root=document.getElementById('browserOrders');if(!root)return;const life=new AbortController(),on=(t,n,f)=>t.addEventListener(n,f,{signal:life.signal});
+(()=>{'use strict';const presentationModule=import('/order-card-presentation.mjs?v=renewal-delivery-1');window.mountBrowserOrders=(options={})=>{const root=document.getElementById('browserOrders');if(!root)return;const life=new AbortController(),on=(t,n,f)=>t.addEventListener(n,f,{signal:life.signal});
  void import('/community-assets/order-document.js?v=1').then(m=>{if(!life.signal.aborted)m.mountOrderDocuments(root,{signal:life.signal});}).catch(()=>{});
  const error=document.getElementById('browserOrdersError'),more=document.getElementById('browserOrdersMore'),dialog=document.getElementById('browserReceipt'),content=document.getElementById('browserReceiptContent');
  let cursor=null,loading=false,loaded=false,generation=0,timer,focused=false,pageFingerprint=null,hasAppended=false,initialRequest=options.initialRequest,autoOrder=null;const seen=new Set(),requests=new Set(),prior=new Map();

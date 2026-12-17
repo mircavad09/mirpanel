@@ -23,6 +23,7 @@ import {
   paymentMethodLabel
 } from "./payment-order-query.mjs";
 import { bakuDate, bakuDayBounds, expiryStatus } from "./payment-order-lifecycle.mjs";
+import {orderSubscriptionExpired} from './community/subscription-expiry.mjs';
 import { normalizeFinancialStatistics, reportOrderFinance } from "./payment-order-report.mjs";
 import { durationOptions, durationStatistics, orderDuration } from "./payment-order-duration.mjs";
 import { orderProductMatcher } from "./payment-order-product.mjs";
@@ -680,7 +681,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       const orders = data || [];
       onPageRows?.(orders);
       if(paidView||fast){const positions=new Map(pageIds.map((id,index)=>[id,index]));orders.sort((a,b)=>positions.get(a.id)-positions.get(b.id));}
-      const pageRenewalStates=renewalProgress?await renewalProgress(orders.filter(o=>renewalPresentation(o.checkout_snapshot)).map(o=>o.id)):[];
+      const pageRenewalStates=renewalProgress?await renewalProgress(orders.filter(o=>o.checkout_snapshot?.scheduledRenewalId||renewalPresentation(o.checkout_snapshot)).map(o=>o.id)):[];
       const displayedCompletions = new Map((deliveryCompletions && !deliveryQueue && !financeView ? await deliveryCompletions({ids:orders.map(o=>o.id)}) : []).map(o=>[o.id,o.completedAt]));
       const pageFinance = listOnly && paidView && orderRefunds && orders.length ? await financeForRows(orders.filter(o=>o.currency==='AZN').map(o=>({...o,status:'completed',completed_at:displayedCompletions.get(o.id)||o.completed_at}))) : null;
       const products = new Map();
@@ -730,6 +731,8 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
             expiresOn: order.service_expires_on,
             expiryNotificationOn: order.expiry_notification_on,
             expiry: expiryStatus(order.service_expires_on),
+            subscriptionEnded:orderSubscriptionExpired(order,displayedCompletions.has(order.id)||order.status==='completed'&&!!order.completed_at,
+              undefined,pageRenewalStates.find(x=>x.id===order.id&&x.expiresAt)?.expiresAt),
             contactedAt: order.contacted_at,
             receiptAvailable: Boolean(order.receipt_path && !order.receipt_deleted_at && order.payment_source!=='wallet'),paymentSource:order.payment_source||'card',paymentConfirmed:order.payment_confirmed===true,
             deliveryCredentialRecovery:order.checkout_snapshot?.deliveryCredentialRecovery===true,

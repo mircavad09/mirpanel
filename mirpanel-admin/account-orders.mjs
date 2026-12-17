@@ -1,4 +1,5 @@
 import {paymentStatus} from './payment-status.mjs';
+import {orderSubscriptionExpired,scheduledOrderExpiries} from './community/subscription-expiry.mjs';
 import {latestProblemDelivery} from './community/problem-stock.mjs';
 import {customerOrderConfirmed} from './customer-order-eligibility.mjs';
 import {orderPaymentView} from './order-payment-view.mjs';
@@ -105,7 +106,8 @@ export function createAccountOrders({security,store,resolve}){
    const [rows,target]=await Promise.all([s.page(before,id),!cursor&&code?s.byCode?.(code):null]);
    const page=rows.slice(0,20).filter(customerOrderConfirmed),last=rows.slice(0,20).at(-1);
    if(target&&customerOrderConfirmed(target)&&!page.some(o=>o.id===target.id))page.unshift(target);
-   const [storedDeliveries,catalog,supplierProgress,historyPrices]=await Promise.all([s.deliveries?.(page.map(o=>o.id)),catalogRequest,s.supplierProgress?.(page.map(o=>o.id)),historicalPrices(s.deliveryDatabase,page)]);
+   const [storedDeliveries,catalog,supplierProgress,historyPrices,exactExpiries]=await Promise.all([s.deliveries?.(page.map(o=>o.id)),catalogRequest,s.supplierProgress?.(page.map(o=>o.id)),historicalPrices(s.deliveryDatabase,page),
+    scheduledOrderExpiries(s.deliveryDatabase,page.filter(o=>o.checkout_snapshot?.scheduledRenewalId||o.checkout_snapshot?.items?.[0]?.renewalScheduleId).map(o=>o.id))]);
    const netflixLines=new Map(page.map(o=>[o.id,deliveryLines(o)]));
    const netflixIds=storedDeliveries?.filter(d=>netflixLines.get(d.order_id)?.[d.line_index]?.productId==='netflix').map(d=>d.id)||[];
    const ended=s.deliveryDatabase&&netflixIds.length?await endedRoomDeliveries(s.deliveryDatabase,netflixIds,s.userId):new Set();
@@ -119,7 +121,9 @@ export function createAccountOrders({security,store,resolve}){
    const result={accountId:s.userId,orders:page.map(o=>{
     const records=activeDeliveryRecords(deliveryLines(o),(deliveries||[]).filter(d=>d.order_id===o.id),o.fulfillment_cancellation);
     const projectedStatus=deliveries?customerStatus(o,records):o.status;
-    const archivedCompletion=historicalCompletion(o,records,projectedStatus);
+    const historicalRecords=(storedDeliveries||[]).filter(d=>d.order_id===o.id&&!d.actor?.startsWith(invalidDeliveryPrefix));
+    const expired=orderSubscriptionExpired(o,historicalRecords.length>0&&customerStatus(o,historicalRecords)==='completed'||o.status==='completed'&&!!o.completed_at,undefined,exactExpiries.get(o.id));
+    const archivedCompletion=historicalCompletion(o,records,projectedStatus)||expired&&!records.length;
     const status=archivedCompletion?'completed':projectedStatus;
     const cancellation=o.fulfillment_cancellation;
     const refundNote=cancellation?.refundCents===0?'Bu ləğv üzrə geri qaytarılacaq məbləğ yoxdur.':cancellation?.refundStatus==='wallet_refunded'?'Məbləğ MirPanel balansına qaytarılıb.':cancellation?.refundStatus==='card_pending'?'Kart üzrə geri ödəniş gözlənilir.':'';
@@ -127,7 +131,7 @@ export function createAccountOrders({security,store,resolve}){
     const historical=historyPrices.get(o.id)||[],consent=snap?.orderConsent?.items||[];
     // An order-wide expiry cannot identify a package in a multi-line purchase.
     const expiresOn=status==='completed'&&lines.length<=1&&records.some(d=>d.line_index===0)?safeCalendarDate(o.service_expires_on)||null:null;
-    return {id:o.id,...(archivedCompletion?{archivedCompletion:true}:{}),...(snap?.epointPayment?{payment:orderPaymentView(o,status)}:{}),...(snap?.epointPayment?{paymentState:o.payment_confirmed?'paid':paymentStatus({status:snap.epointPayment.providerStatus,abandoned:snap.epointPayment.attemptAbandoned})==='pending'?'pending':'failed',fulfillmentHold:snap.epointPayment.fulfillmentHold===true}:{}),supplierProcessing:status==='preparing'&&supplierProgress?.get(o.id)?.processing===true,orderCode:o.order_code,product:o.product_title,...(!lines.length?{expiresOn}:{}),...(cancellation?{cancellation:{mode:cancellation.mode,full:cancellation.full===true,lines:cancellation.lines,refundCents:cancellation.refundCents,refundStatus:cancellation.refundStatus,reason:cancellation.reason}}:{}),items:lines.map((x,i)=>{
+    return {id:o.id,subscriptionEnded:expired,...(archivedCompletion?{archivedCompletion:true}:{}),...(snap?.epointPayment?{payment:orderPaymentView(o,status)}:{}),...(snap?.epointPayment?{paymentState:o.payment_confirmed?'paid':paymentStatus({status:snap.epointPayment.providerStatus,abandoned:snap.epointPayment.attemptAbandoned})==='pending'?'pending':'failed',fulfillmentHold:snap.epointPayment.fulfillmentHold===true}:{}),supplierProcessing:status==='preparing'&&supplierProgress?.get(o.id)?.processing===true,orderCode:o.order_code,product:o.product_title,...(!lines.length?{expiresOn}:{}),...(cancellation?{cancellation:{mode:cancellation.mode,full:cancellation.full===true,lines:cancellation.lines,refundCents:cancellation.refundCents,refundStatus:cancellation.refundStatus,reason:cancellation.reason}}:{}),items:lines.map((x,i)=>{
      const item=snap.items[i],current=products.get(x.productId);
      const lineDeliveries=records.filter(d=>d.line_index===i);
      const deliveredQuantity=lineDeliveries.reduce((n,d)=>n+d.quantity,0);

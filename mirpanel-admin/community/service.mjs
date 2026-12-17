@@ -70,7 +70,7 @@ import {searchReadyStock} from './ready-stock-search.mjs';
 import {netflixTableSecrets,netflixExtendMonth} from './netflix-room-stock.mjs';
 import {registryTable} from './netflix-registry.mjs';
 import {ensurePublicGroup,setPublicGroup} from './public-group.mjs';
-import {ensureScheduledRenewals,createScheduledRenewalWorker,adminScheduledRenewals} from './scheduled-renewals.mjs';
+import {ensureScheduledRenewals,createScheduledRenewalWorker,adminScheduledRenewals,scanRenewalRepair,repairSelectedRenewals} from './scheduled-renewals.mjs';
 import {renewalRecoveryReport,publicRecoveryReport} from './renewal-recovery.mjs';
 import {ensureRenewalTiming,createExactRenewalWorker} from './renewal-timing.mjs';
 export function createOwnerCommunity(env=process.env,options={}){
@@ -98,6 +98,7 @@ export function createOwnerCommunity(env=process.env,options={}){
   const readyQueue=publicEnabled&&createReadyStockQueue(workerPool,()=>createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}),{onDelivered:()=>{sellerStockChanged();return orderMailer?.wake();}});
   if(publicEnabled)await ensurePublicGroup(pool);
   if(publicEnabled)await ensureScheduledRenewals(pool);
+  if(publicEnabled)void scanRenewalRepair(workerPool).catch(()=>console.warn('RENEWAL_REPAIR_SCAN_FAILED'));
   if(publicEnabled)await ensureRenewalTiming(pool);
   const renewalQueue=publicEnabled&&options.loadCatalog&&createScheduledRenewalWorker(pool,options.loadCheckoutCatalog||options.loadCatalog,()=>createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}),{onWork:()=>{void readyQueue?.wake();void orderMailer?.wake();}});
 
@@ -118,6 +119,16 @@ return {async replaceProblemStock(security,actor,input){const r=await init();con
   // Resolve the previously bound Google subject and verified owner, never request identity.
   const owner=(await r.pool.query('select u.* from owner_identity o join "user" u on u.id=o.user_id where o.id=true')).rows[0];
   if(!await isOwner(r.pool,owner))throw Object.assign(Error('Təsdiqlənmiş sahib hesabı tapılmadı.'),{status:403});
+  if(part==='/renewals/repair'){
+   if(req.adminSession?.team)return json(res,403,{error:'Yalnız sahib üçün.'});
+   res.setHeader('Cache-Control','private, no-store');
+   if(req.method==='GET')return json(res,200,{rows:await scanRenewalRepair(r.pool,null)});
+   if(req.method!=='POST')return json(res,405,{error:'Metod dəstəklənmir.'});
+   const result=await repairSelectedRenewals(r.pool,await (options.loadCheckoutCatalog||options.loadCatalog)(),
+    ()=>createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}),owner.id,await body(req));
+   void r.orderMailer?.wake();
+   return json(res,200,result);
+  }
   if(part==='/support/avatar'&&req.method==='GET'){
    const avatar=await supportListAvatar(r.pool,u.searchParams.get('id'));
    if(!avatar)return json(res,404,{error:'Şəkil tapılmadı.'});
