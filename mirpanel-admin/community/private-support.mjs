@@ -11,6 +11,7 @@ import {randomUUID,createHash,randomBytes} from 'node:crypto';
 import {isOwner} from './owner-auth.mjs';
 import {aiAvailable,claudeText,ASSIST_MODEL,rateLimiter} from './anthropic.mjs';
 import {requireAllowed} from './group-control.mjs';
+import {AI_NAME,AI_LOGO,HANDOFF_NOTICE,FAILURE_NOTICE,BUSY_NOTICE,ensureSupportAi,readAiSettings,prepareAiContext,askCustomerAi,safeChatText} from './support-ai.mjs';
 const S='mirpanel_community.',fail=(status,message)=>Object.assign(Error(message),{status});
 const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(x);
 const guestViewKey=identity=>!identity.userId&&identity.guestHash?createHash('sha256').update('support-view:'+identity.guestHash).digest('hex'):null;
@@ -18,7 +19,6 @@ const seq=x=>/^\d{1,18}$/.test(String(x||'0'))?String(x||'0'):'0';
 import {supportFaq,faqEscalation,outsideSupportHours} from './support-faq.mjs';
 const ownerRedirectNotice='Mesajınız adminə yönləndirildi. Sizə cavab verəcək.';
 export const SUPPORT_WELCOME='Salam! MirPanel dəstəyinə xoş gəlmisiniz 👋 Sizə hansı mövzuda kömək edək?';
-const waiting='Mesajınız qəbul edildi, əməkdaş cavab verəcək. Şifrə, kartın tam məlumatı və təsdiq kodu göndərməyin.';
 export const SUPPORT_TOPICS=[
  {id:'payment',label:'Ödəniş problemi',answer:'Elektron ödənişin vəziyyətinə “Ödənişlərim” bölməsində baxın. Balans yalnız server təsdiqindən sonra yenilənir. Məbləğ tutulubsa, ödənişi təkrar etməyin və əməkdaşa qoşulun. Kartdan karta balans artırmada mövcud çek yükləmə addımından istifadə edin.'},
  {id:'order',label:'Sifarişim və təhvil',answer:'“Sifarişlərim” bölməsində sifarişin vəziyyətini və təqdim olunmuş məlumatları yoxlayın. Hazırlanan sifarişin təhvilini həmin bölmədən izləyə bilərsiniz. Kömək üçün sifariş nömrəsini yaza bilərsiniz; şifrə və təhvil kodu göndərməyin.'},
@@ -73,12 +73,13 @@ async function transcript(c,t,q={},v={},targets=null){
   }else revision=(await c.query(`select coalesce(max(revision),0)::text revision from ${S}support_message_audit where thread_id=$1`,[t.id])).rows[0].revision;
  }
 
- const before=seq(q.before),after=seq(q.after),forward=after!=='0',page=before==='0'&&!forward?50:100;const rows=(await c.query(`select m.id,m.seq::text,m.client_id,m.sender,m.body,m.created_at,m.edited_at,m.deleted_at,m.actor_id,m.team_author_id,m.reply_to,m.order_chat_reply "orderReply",case when reply.id is not null then jsonb_build_object('id',reply.id,'body',left(reply.body,160),'sender',reply.sender,'created_at',reply.created_at,'deleted_at',reply.deleted_at,'attachment',case when rf.id is not null and reply.deleted_at is null then jsonb_build_object('id',rf.id,'name',rf.name,'mime',rf.mime) end,'name',case when reply.sender='customer' then coalesce(nullif(cp.display_name,''),cu.name) when reply.sender='staff' then ru.name end) end reply,case when f.id is not null then jsonb_build_object('id',f.id,'name',f.name,'mime',f.mime,'size',octet_length(f.bytes)) end attachment,case when m.sender='customer' then exists(select 1 from ${S}support_staff_reads read where read.thread_id=m.thread_id and read.last_seq>=m.seq) when m.sender='staff' then m.seq<=$4::bigint else false end read,case when m.sender='staff' then coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name,'Əməkdaş') else null end name,case when m.sender='staff' and p.blocked=false then p.avatar_path when m.sender='customer' and cp.blocked=false then cp.avatar_path end avatar_path,case when m.sender='customer' then coalesce(nullif(trim(concat_ws(' ',cp.first_name,cp.last_name)),''),nullif(cp.display_name,''),cu.name,'Qonaq · '||left(t.id::text,8)) end customer_name,coalesce((select jsonb_agg(r.emoji order by r.emoji) from ${S}support_message_reactions r where r.message_id=m.id),'[]'::jsonb) reactions,(select emoji from ${S}support_message_reactions r where r.message_id=m.id and r.actor_key=$5) "myReaction" from ${S}support_messages m left join ${S}"user" u on u.id=m.actor_id left join ${S}community_profiles p on p.user_id=m.actor_id join ${S}support_threads t on t.id=m.thread_id left join ${S}"user" cu on cu.id=t.user_id left join ${S}community_profiles cp on cp.user_id=cu.id left join ${S}support_messages reply on reply.id=m.reply_to and reply.thread_id=m.thread_id left join ${S}"user" ru on ru.id=reply.actor_id left join ${S}support_files rf on rf.id=reply.attachment_id and rf.thread_id=m.thread_id left join ${S}support_files f on f.id=m.attachment_id and f.thread_id=m.thread_id where m.thread_id=$1 and ($6::uuid[] is null and ($2::bigint=0 or m.seq<$2) and m.seq>$3::bigint or $6::uuid[] is not null and m.seq >= $7 and (m.id=any($6) or m.reply_to=any($6))) order by m.seq ${forward?'asc':'desc'} limit ${targets?'all':page+1}`,[t.id,before,after,t.customer_read_seq,key,targets,seq(q.from)])).rows;
- for(const m of rows){if(m.sender==='customer')m.name=m.customer_name;delete m.customer_name;m.avatarUrl=m.avatar_path?avatarSource({avatar_path:m.avatar_path}):null;delete m.avatar_path;}
+ const before=seq(q.before),after=seq(q.after),forward=after!=='0',page=before==='0'&&!forward?50:100;const rows=(await c.query(`select m.id,m.seq::text,m.client_id,m.sender,m.body,m.created_at,m.edited_at,m.deleted_at,m.actor_id,m.team_author_id,m.reply_to,m.order_chat_reply "orderReply",case when reply.id is not null then jsonb_build_object('id',reply.id,'body',left(reply.body,160),'sender',reply.sender,'created_at',reply.created_at,'deleted_at',reply.deleted_at,'attachment',case when rf.id is not null and reply.deleted_at is null then jsonb_build_object('id',rf.id,'name',rf.name,'mime',rf.mime) end,'name',case when reply.sender='customer' then coalesce(nullif(cp.display_name,''),cu.name) when reply.sender='staff' then ru.name end) end reply,case when f.id is not null then jsonb_build_object('id',f.id,'name',f.name,'mime',f.mime,'size',octet_length(f.bytes)) end attachment,case when m.sender='customer' then exists(select 1 from ${S}support_staff_reads read where read.thread_id=m.thread_id and read.last_seq>=m.seq) when m.sender='staff' then m.seq<=$4::bigint else false end read,case when m.sender='staff' then coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name,'Əməkdaş') else null end name,case when m.sender='staff' and p.blocked=false then p.avatar_path when m.sender='customer' and cp.blocked=false then cp.avatar_path end avatar_path,case when m.sender='customer' then coalesce(nullif(trim(concat_ws(' ',cp.first_name,cp.last_name)),''),nullif(cp.display_name,''),cu.name,'Qonaq · '||left(t.id::text,8)) end customer_name,coalesce((select jsonb_agg(r.emoji order by r.emoji) from ${S}support_message_reactions r where r.message_id=m.id),'[]'::jsonb) reactions,(select emoji from ${S}support_message_reactions r where r.message_id=m.id and r.actor_key=$5) "myReaction" from ${S}support_messages m left join ${S}"user" u on u.id=m.actor_id left join ${S}community_profiles p on p.user_id=m.actor_id join ${S}support_threads t on t.id=m.thread_id left join ${S}"user" cu on cu.id=t.user_id left join ${S}community_profiles cp on cp.user_id=cu.id left join ${S}support_messages reply on reply.id=m.reply_to and reply.thread_id=m.thread_id left join ${S}"user" ru on ru.id=reply.actor_id left join ${S}support_files rf on rf.id=reply.attachment_id and rf.thread_id=m.thread_id left join ${S}support_files f on f.id=m.attachment_id and f.thread_id=m.thread_id where m.thread_id=$1 and ($8 or m.sender<>'system' or m.body=$9) and ($6::uuid[] is null and ($2::bigint=0 or m.seq<$2) and m.seq>$3::bigint or $6::uuid[] is not null and m.seq >= $7 and (m.id=any($6) or m.reply_to=any($6))) order by m.seq ${forward?'asc':'desc'} limit ${targets?'all':page+1}`,[t.id,before,after,t.customer_read_seq,key,targets,seq(q.from),!!v.staff,ownerRedirectNotice])).rows;
+ for(const m of rows){if(!v.staff&&m.sender==='system'&&m.body===ownerRedirectNotice)m.sender='bot';if(m.sender==='bot'){m.name=AI_NAME;}if(m.sender==='customer')m.name=m.customer_name;delete m.customer_name;m.avatarUrl=m.sender==='bot'?AI_LOGO:m.avatar_path?avatarSource({avatar_path:m.avatar_path}):null;delete m.avatar_path;}
  // Team members write through the shared staff identity: show their own display name and photo (never login or Gmail).
  const team=await teamAuthors(c,rows.flatMap(m=>[...(m.sender==='staff'?[m.id]:[]),...(m.reply?.sender==='staff'?[m.reply.id]:[])])),authors={};let lastTeam=null;
  for(const m of rows){
   m.own=owns(m,t,v,team);
+  if(m.reply?.sender==='bot')m.reply.name=AI_NAME;
   if(m.reply?.sender==='staff'&&!team.has(m.reply.id)&&m.reply.name===null)m.reply.name='Əməkdaş';
   if(m.reply&&team.has(m.reply.id))m.reply.name=team.get(m.reply.id).name;
   delete m.actor_id;
@@ -123,7 +124,7 @@ async function transcript(c,t,q={},v={},targets=null){
  let operator=null;if(t.mode==='agent'&&head){operator={name:head.name,avatarUrl:head.avatar,...await supportOperator(c,head.key)};}
  if(!v.staff&&t.mode==='agent'&&!operator&&agent)operator={name:agent,avatarUrl:null,online:true};
  const lastCustomerAt=v.staff?null:(await c.query(`select created_at from ${S}support_messages where thread_id=$1 and sender='customer' order by seq desc limit 1`,[t.id])).rows[0]?.created_at??null;
- return {authors,revision,changes,...(me?{me}:{}),thread:{...(!v.staff?{lastCustomerAt}:{}),operator,staffReadSeq:staffRead,customerReadSeq:String(t.customer_read_seq),operatorName:head?.name||agent||null,id:t.id,status:t.status,mode:t.mode,assigned:!!t.assigned_to,userId:t.user_id||null},messages:forward?rows.slice(0,page):rows.slice(0,page).reverse(),more:rows.length>page};
+ return {authors,revision,changes,...(me?{me}:{}),thread:{...(!v.staff?{lastCustomerAt}:{}),aiMode:t.mode==='bot'||t.mode==='closed'?'ai':'operator',operator,staffReadSeq:staffRead,customerReadSeq:String(t.customer_read_seq),operatorName:head?.name||agent||null,id:t.id,status:t.status,mode:t.mode,aiAvailable:aiAvailable(),assigned:!!t.assigned_to,userId:t.user_id||null},messages:forward?rows.slice(0,page):rows.slice(0,page).reverse(),more:rows.length>page};
 }
 function bodyText(value){if(typeof value!=='string'||!value.trim()||value.trim().length>2000)throw fail(400,'1–2000 simvolluq mesaj yazın.');return value.trim();}
 async function readAck(c,t,value,actor=null){const n=seq(value);if(actor)await c.query(`insert into ${S}support_staff_reads(thread_id,actor_id,last_seq) values($1,$2,least($3::bigint,coalesce((select max(seq) from ${S}support_messages where thread_id=$1),0))) on conflict(thread_id,actor_id) do update set last_seq=greatest(${S}support_staff_reads.last_seq,excluded.last_seq)`,[t.id,actor,n]);else await c.query(`update ${S}support_threads set customer_read_seq=greatest(customer_read_seq,least($2::bigint,coalesce((select max(seq) from ${S}support_messages where thread_id=$1),0))) where id=$1`,[t.id,n]);await c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread:t.id})]);}
@@ -165,8 +166,11 @@ export async function supportCustomer(pool,identity,action,b={},q={}){
   return {ok:true,tracked:true};
  }
  const faq=action==='send'&&b.faqHandoff!==undefined?await supportFaq(pool):null;
- await ensurePrivateSupport(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='8s'");
- const cfg=await config(c),viewer={customer:identity.userId};let result;if(identity.guestHash&&!identity.userId)await c.query('select pg_advisory_xact_lock(hashtextextended($1,927001))',[identity.guestHash]);
+ const normalSend=action==='send'&&b.messageAction===undefined;
+ const hours=normalSend?(faq||await supportFaq(pool)):null;
+ await ensurePrivateSupport(pool);if(normalSend||action==='start'||action==='product-request'||action==='session'&&aiAvailable())await ensureSupportAi(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='8s'");
+ const cfg=await config(c),viewer={customer:identity.userId};
+ if(action==='session'||action==='start')cfg.aiAvailable=aiAvailable()&&(await readAiSettings(c)).enabled;let result;if(identity.guestHash&&!identity.userId)await c.query('select pg_advisory_xact_lock(hashtextextended($1,927001))',[identity.guestHash]);
  if(action==='product-request'){
   if(!identity.userId)throw fail(401,'Sorğu göndərmək üçün daxil olun və ya qeydiyyatdan keçin.');
   await requireAllowed(c,identity.userId);
@@ -217,7 +221,9 @@ export async function supportCustomer(pool,identity,action,b={},q={}){
    const old=(await c.query(`select request_hash from ${S}support_messages where thread_id=$1 and client_id=$2 and sender='customer'`,[t.id,b.clientId])).rows[0];
    if(old){if(old.request_hash!==hash)throw fail(409,'Bu mesaj açarı artıq istifadə olunub.');result={...await transcript(c,t,{},viewer),replayed:true};}
    else{
-    if(t.status==='closed')throw fail(409,'Yazışma bağlanıb. Yeni müraciət açın.');
+    if(t.status==='closed'){
+     await resetAi(c,t);
+    }
     if(!identity.userId&&!b.topic&&b.handoff!==true){await c.query('select pg_advisory_xact_lock(hashtextextended($1,927001))',[identity.guestHash]);await c.query(`insert into ${S}support_guest_usage(guest_hash) values($1) on conflict do nothing`,[identity.guestHash]);const g=(await c.query(`select first_message,user_id from ${S}support_guest_usage where guest_hash=$1 for update`,[identity.guestHash])).rows[0];if(g.first_message||g.user_id)throw fail(403,'Yazışmaya davam etmək üçün daxil olun və ya qeydiyyatdan keçin');await c.query(`update ${S}support_guest_usage set first_message=$2 where guest_hash=$1`,[identity.guestHash,b.clientId]);}
     // Sequence cursors must not pass a lower customer seq that is still
     // uncommitted in another thread. Serialize customer event creation until
@@ -229,13 +235,12 @@ export async function supportCustomer(pool,identity,action,b={},q={}){
     const saved=await message(c,t,'customer',text,b.clientId,null,hash,extra.reply,extra.attachment);
     if(event)await c.query(`update ${S}support_messages set order_chat_reply=$2 where id=$1`,
      [saved.id,{id:event.id,kind:event.kind,orderCode:event.orderCode,body:orderNoticeQuote(event)}]);
-    let handoff=!!faq||b.handoff===true;
-    if(t.mode==='bot'&&!handoff){
-     const normalized=text.toLocaleLowerCase('az');const detected=topic||cfg.topics.find(x=>({payment:/ödəniş|balans|pul tutul/,order:/sifariş|təhvil/,registration:/qeydiyyat|kod gəl|kod çat/,replacement:/əvəz|hesab.*problem/}[x.id]||/$^/).test(normalized));
-     if(detected&&!t.used_topics.includes(detected.id)){await message(c,t,'bot',detected.answer);t.used_topics.push(detected.id);}else handoff=true;
+    if(t.mode==='bot'){
+     const enabled=aiAvailable()&&(await readAiSettings(c)).enabled;
+     if(faq||b.handoff===true||!enabled)await handOffAi(c,t,hours,enabled,(faq||b.handoff===true)?HANDOFF_NOTICE:null);
+     else await c.query(`insert into ${S}support_ai_runs(message_id,thread_id,generation) values($1,$2,$3) on conflict do nothing`,
+      [saved.id,t.id,t.ai_generation]);
     }
-    if(handoff&&t.mode==='bot'){t.mode='waiting';t.status='waiting';await message(c,t,'system',faq&&outsideSupportHours(faq)?'🌙 Operatorlar '+faq.start+'-da qayıdır\nMesajınız növbədə qalır — operator gələn kimi cavab verəcək.':waiting);}
-    else if(t.mode==='waiting')t.status='waiting';
     // Once assigned, neither topic clicks nor free text invoke the bot.
     await c.query(`update ${S}support_threads set mode=$2,status=$3,used_topics=$4,updated_at=clock_timestamp() where id=$1`,[t.id,t.mode,t.status,t.used_topics]);result=await transcript(c,t,{},viewer);
    }
@@ -245,6 +250,93 @@ export async function supportCustomer(pool,identity,action,b={},q={}){
  await c.query('commit');return result;
  }catch(e){await c.query('rollback');throw e;}finally{c.release();}
 }
+
+async function aiTransaction(pool,work){
+ const c=await pool.connect();try{await c.query('begin');const result=await work(c);await c.query('commit');return result;}
+ catch(error){await c.query('rollback');throw error;}finally{c.release();}
+}
+async function resetAi(c,t){
+ Object.assign(t,(await c.query(`update ${S}support_threads set status='new',mode='bot',assigned_to=null,
+  ai_wait_until=null,ai_generation=ai_generation+1,updated_at=clock_timestamp() where id=$1 returning *`,[t.id])).rows[0]);
+ await c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread:t.id})]);
+ return t;
+}
+async function handOffAi(c,t,hours,enabled,notice=HANDOFF_NOTICE){
+ Object.assign(t,(await c.query(`update ${S}support_threads set status='waiting',mode='waiting',assigned_to=null,
+  ai_wait_until=case when $2 then clock_timestamp()+interval '15 minutes' else null end,
+  ai_generation=ai_generation+1,updated_at=clock_timestamp() where id=$1 returning *`,[t.id,enabled])).rows[0]);
+ if(notice)await message(c,t,'bot',notice+(outsideSupportHours(hours)?' Operatorlarımız saat '+hours.start+'-da cavab verəcək.':''));
+ else await c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread:t.id})]);
+}
+async function resumeTimedOutAi(pool){
+ await aiTransaction(pool,async c=>{
+  const {rows}=await c.query(`select * from ${S}support_threads where ai_wait_until<=clock_timestamp()
+   and mode in ('waiting','agent') and status<>'closed' order by ai_wait_until limit 20 for update skip locked`);
+  for(const t of rows){await resetAi(c,t);await message(c,t,'bot',BUSY_NOTICE);}
+ });
+}
+async function claimAiJob(pool){
+ return aiTransaction(pool,async c=>{
+  // Claim under the same thread lock used by customer and operator writes.
+  const job=(await c.query(`select r.*,t.mode,t.status,t.ai_generation,
+   (r.claimed_at is not null) expired
+   from ${S}support_ai_runs r join ${S}support_threads t on t.id=r.thread_id
+   where r.finished_at is null and (r.claimed_at is null or r.claimed_at<clock_timestamp()-interval '20 seconds')
+   and not exists(select 1 from ${S}support_ai_runs earlier where earlier.thread_id=r.thread_id
+    and earlier.finished_at is null and (earlier.queued_at,earlier.message_id)<(r.queued_at,r.message_id))
+   order by r.queued_at,r.message_id limit 1 for update of t,r skip locked`)).rows[0];
+  if(!job)return null;
+  if(job.mode!=='bot'||job.status==='closed'||job.generation!==job.ai_generation){
+   await c.query(`update ${S}support_ai_runs set finished_at=clock_timestamp(),outcome='superseded' where message_id=$1`,[job.message_id]);
+   return {skip:true};
+  }
+  const rate=(await c.query(`select count(*)::int n from ${S}support_ai_runs
+   where thread_id=$1 and claimed_at>clock_timestamp()-interval '1 minute'`,[job.thread_id])).rows[0].n;
+  if(rate>=6){
+   await c.query(`update ${S}support_ai_runs set finished_at=clock_timestamp(),outcome='rate-limited' where message_id=$1`,[job.message_id]);
+   return {skip:true};
+  }
+  await c.query(`update ${S}support_ai_runs set claimed_at=clock_timestamp() where message_id=$1`,[job.message_id]);
+  return job;
+ });
+}
+async function completeAiJob(pool,job,settings,hours,ask){
+ if(job.skip)return;
+ let reply=null,outcome='answered';
+ if(!aiAvailable()||!settings.enabled)outcome='disabled';
+ else if(job.expired)outcome='failure';
+ else try{
+  const context=await prepareAiContext(pool,job.thread_id,job.message_id,settings,{start:hours.start,end:hours.end,timeZone:'Asia/Baku'},job.generation);
+  if(context.skip)outcome='superseded';
+  else if(context.handoff)outcome='handoff';
+  else{reply=await ask(context);if(reply.handoff)outcome='handoff';}
+ }catch{outcome='failure';}
+ await aiTransaction(pool,async c=>{
+  const t=(await c.query(`select * from ${S}support_threads where id=$1 for update`,[job.thread_id])).rows[0];
+  const run=(await c.query(`select finished_at from ${S}support_ai_runs where message_id=$1 for update`,[job.message_id])).rows[0];
+  if(!run||run.finished_at)return;
+  if(t?.mode!=='bot'||t.status==='closed'||t.ai_generation!==job.generation)outcome='superseded';
+  else if(!(await readAiSettings(c)).enabled)outcome='disabled';
+  if(outcome==='answered')await message(c,t,'bot',bodyText(reply.text),job.message_id);
+  else if(['handoff','disabled','failure'].includes(outcome))await handOffAi(c,t,hours,outcome!=='disabled',outcome==='failure'?FAILURE_NOTICE:outcome==='handoff'?HANDOFF_NOTICE:null);
+  await c.query(`update ${S}support_ai_runs set finished_at=clock_timestamp(),outcome=$2,input_tokens=$3,output_tokens=$4 where message_id=$1`,
+   [job.message_id,outcome,reply?.usage?.input||0,reply?.usage?.output||0]);
+ });
+}
+
+export async function supportAiTick(pool,{ask=askCustomerAi}={}){
+ await ensurePrivateSupport(pool);await ensureSupportAi(pool);
+ const settings=await readAiSettings(pool),hours=await supportFaq(pool);
+ if(aiAvailable()&&settings.enabled)await resumeTimedOutAi(pool);
+ const jobs=[];
+ for(let i=0;i<8;i++){
+  const job=await claimAiJob(pool);
+  if(!job)break;
+  if(!job.skip)jobs.push(job);
+ }
+ await Promise.all(jobs.map(job=>completeAiJob(pool,job,settings,hours,ask)));
+}
+
 async function permission(c,actor){if(!actor)throw fail(401,'Əməkdaş hesabı ilə daxil olun.');const user=(await c.query(`select id,email,"emailVerified" from ${S}"user" where id=$1`,[actor])).rows[0];if(await isOwner(c,user))return {owner:true};const r=(await c.query(`select active,support,coalesce((to_jsonb(s)->>'credentials')::boolean,false) credentials,to_jsonb(s)->'workspace' workspace from ${S}customer_read_staff s where user_id=$1 for share`,[actor])).rows[0];if(!r?.active||!r.support||r.workspace&&!user?.emailVerified)throw fail(403,'Canlı dəstək icazəniz yoxdur və ya ləğv edilib.');return {owner:false,scoped:!!r.workspace,orders:!r.workspace||r.workspace.orders===true,credentials:!r.workspace&&!!r.credentials};}
 
 export async function supportListAvatar(pool,id){
@@ -260,8 +352,8 @@ export async function supportListAvatar(pool,id){
 export const ASSIST_SYSTEM='Sən MirPanel dəstək köməkçisisən. Cavabı 2 hissədə ver:\nSəbəb: 1-2 cümlə, işçi üçün.\nMüştəriyə cavab: ən çox 3 qısa cümlə, nəzakətli, konkret, müştərinin yazdığı dildə; lazım olsa addımlar 1-2-3 şəklində.\nUzun izah, təkrar və ümumi sözlər YAZMA. Pul qaytarma, endirim, əvəzləmə və ya kredit vəd ETMƏ. Bilmirsənsə, qısa de, uydurma.';
 const ASSIST_IMAGES=new Set(['image/jpeg','image/png']);
 async function assistContext(c,t){
- const rows=(await c.query(`select m.sender,m.body,m.created_at,f.id file_id,f.mime from ${S}support_messages m left join ${S}support_files rf on rf.id=reply.attachment_id and rf.thread_id=m.thread_id left join ${S}support_files f on f.id=m.attachment_id and f.thread_id=m.thread_id where m.thread_id=$1 and m.sender in('customer','staff','bot') order by m.seq desc limit 15`,[t.id])).rows.reverse();
- return {images:[],messages:rows.map(r=>({sender:r.sender,body:String(r.body||'').slice(0,500),at:r.created_at,image:!!(r.file_id&&ASSIST_IMAGES.has(r.mime))}))};
+ const rows=(await c.query(`select m.sender,m.body,m.created_at,f.id file_id,f.mime from ${S}support_messages m left join ${S}support_files f on f.id=m.attachment_id and f.thread_id=m.thread_id where m.thread_id=$1 and m.sender in('customer','staff','bot') order by m.seq desc limit 15`,[t.id])).rows.reverse();
+ return {images:[],messages:rows.map(r=>({sender:r.sender,body:safeChatText(r.body).slice(0,500),at:r.created_at,image:!!(r.file_id&&ASSIST_IMAGES.has(r.mime))}))};
 }
 export async function askAssistant({messages,images=[],question,image}){
  const lines=messages.map(m=>(m.sender==='customer'?'Müştəri':m.sender==='staff'?'Əməkdaş':'Bot')+': '+(m.body||'')+(m.image?' [şəkil]':'')).join('\n');
@@ -285,9 +377,10 @@ function assistImage(b,key='image'){
 export async function supportAssist(pool,actor,b={},{rateKey=null,ask=askAssistant}={}){
  const question=typeof b.question==='string'?b.question.trim().slice(0,2000):'',image=assistImage(b),chatImage=assistImage(b,'chatImage');
  const ctx=await supportStaff(pool,actor,'assist-context',{threadId:b.threadId});
- if(!aiAvailable())throw fail(503,'AI hazırda əlçatan deyil.');
+ await ensureSupportAi(pool);
+ if(!aiAvailable()||!(await readAiSettings(pool)).enabled)throw fail(503,'AI hazırda əlçatan deyil.');
  if(!assistLimit(String(rateKey||actor)))throw fail(429,'Bir dəqiqədə ən çox 10 AI sorğusu. Bir az gözləyin.');
- let out;try{out=await ask({...ctx,images:chatImage?[chatImage]:[],question,image});}catch(e){throw fail(e.code==='AI_UNAVAILABLE'?503:502,e.code==='AI_UNAVAILABLE'?'AI hazırda əlçatan deyil.':'AI cavabı alınmadı. Yenidən cəhd edin.');}
+ let out;try{out=await ask({...ctx,images:chatImage?[chatImage]:[],question:safeChatText(question),image});}catch(e){throw fail(e.code==='AI_UNAVAILABLE'?503:502,e.code==='AI_UNAVAILABLE'?'AI hazırda əlçatan deyil.':'AI cavabı alınmadı. Yenidən cəhd edin.');}
  return {ok:true,reason:out.reason,reply:out.reply,sent:false};
 }
 const pendingSupportLists=new WeakMap();
@@ -301,7 +394,7 @@ export function supportStaff(pool,actor,action,b={},q={},options={}){
  pending.set(key,read);return read;
 }
 async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=false,teamId=null}={}){
- await ensurePrivateSupport(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='8s'");const role=await permission(c,actor),viewer={staff:actor,teamId,owner:role.owner&&!teamId};let result;
+ await ensurePrivateSupport(pool);if(['send','claim','close','return-ai','transfer','redirect-owner'].includes(action))await ensureSupportAi(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='8s'");const role=await permission(c,actor),viewer={staff:actor,teamId,owner:role.owner&&!teamId};let result;
  if(action==='events'){result={ok:true};}
  else if(action==='count'){
   result=(await c.query(`select count(*)::int unanswered from ${S}support_threads t
@@ -382,7 +475,12 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
   else if(action==='send'){
    if(!uuid(b.clientId))throw fail(400,'Mesaj açarı düzgün deyil.');const extra=await extras(c,t,b,actor),text=bodyText(b.body||(extra.attachment?'Fayl':''));const old=(await c.query(`select actor_id,body,reply_to,attachment_id from ${S}support_messages where thread_id=$1 and client_id=$2 and sender='staff'`,[t.id,b.clientId])).rows[0];
    if(old){if(old.actor_id!==actor||old.body!==text||old.reply_to!==extra.reply||old.attachment_id!==extra.attachment)throw fail(409,'Mesaj açarı artıq istifadə olunub.');}
-   else{if(t.status==='closed'||t.assigned_to!==actor)throw fail(409,'Əvvəl yazışmanı üzərinizə götürün.');await message(c,t,'staff',text,b.clientId,actor,null,extra.reply,extra.attachment,teamId||(role.owner?'owner':null));await c.query(`update ${S}support_threads set updated_at=clock_timestamp() where id=$1`,[t.id]);}result=await transcript(c,t,{},viewer);result.acceptedClientId=b.clientId;
+   else{if(t.status==='closed'||t.assigned_to!==actor)throw fail(409,'Əvvəl yazışmanı üzərinizə götürün.');t.mode='agent';await message(c,t,'staff',text,b.clientId,actor,null,extra.reply,extra.attachment,teamId||(role.owner?'owner':null));await c.query(`update ${S}support_threads set mode='agent',ai_wait_until=null,ai_generation=ai_generation+1,updated_at=clock_timestamp() where id=$1`,[t.id]);}result=await transcript(c,t,{},viewer);result.acceptedClientId=b.clientId;
+  }else if(action==='return-ai'){
+   if(!role.owner&&t.assigned_to!==actor)throw fail(403,'Bu yazışmanın icraçısı deyilsiniz.');
+   if(!aiAvailable()||!(await readAiSettings(c)).enabled)throw fail(409,'MirPanel AI hazırda söndürülüb.');
+   if(t.mode!=='bot'||t.status==='closed')await resetAi(c,t);
+   result=await transcript(c,t,{},viewer);
   }else if(['claim','transfer','redirect-owner','close'].includes(action)){
    if(!uuid(b.requestId))throw fail(400,'Əməliyyat açarı tələb olunur.');const old=(await c.query(`select * from ${S}support_actions where id=$1`,[b.requestId])).rows[0];
    if(old){if(old.actor_id!==actor||old.thread_id!==t.id||old.kind!==action||(action!=='redirect-owner'&&(old.target_id||null)!==(b.targetId||null)))throw fail(409,'Əməliyyat açarı artıq istifadə olunub.');}
@@ -397,7 +495,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
      await message(c,t,'system',ownerRedirectNotice);t.assigned_to=target;t.status='in_progress';t.mode='agent';
     }
     else{if(!role.owner&&t.assigned_to!==actor)throw fail(403,'Bu yazışmanın icraçısı deyilsiniz.');if(action==='close'){t.status='closed';t.mode='closed';await message(c,t,'system','Yazışma bağlandı. Yeni sualınız varsa yeni müraciət aça bilərsiniz.');}else{if(role.scoped&&!role.owner)throw fail(403,'Söhbəti yalnız sahib ötürə bilər.');await permission(c,b.targetId);t.assigned_to=b.targetId;t.mode='agent';t.status='in_progress';await message(c,t,'system','Yazışma digər əməkdaşa ötürüldü.');}}
-    await c.query(`update ${S}support_threads set assigned_to=$2,status=$3,mode=$4,updated_at=clock_timestamp() where id=$1`,[t.id,t.assigned_to,t.status,t.mode]);await c.query(`insert into ${S}support_actions(id,thread_id,actor_id,kind,target_id) values($1,$2,$3,$4,$5)`,[b.requestId,t.id,actor,action,action==='redirect-owner'?t.assigned_to:b.targetId||null]);
+    await c.query(`update ${S}support_threads set assigned_to=$2,status=$3,mode=$4,ai_generation=ai_generation+1,ai_wait_until=case when $3='closed' then null when mode='bot' and $5 then clock_timestamp()+interval '15 minutes' else ai_wait_until end,updated_at=clock_timestamp() where id=$1`,[t.id,t.assigned_to,t.status,t.mode,aiAvailable()]);await c.query(`insert into ${S}support_actions(id,thread_id,actor_id,kind,target_id) values($1,$2,$3,$4,$5)`,[b.requestId,t.id,actor,action,action==='redirect-owner'?t.assigned_to:b.targetId||null]);
    }result=await transcript(c,t,{},viewer);
   }else throw fail(404,'Əməliyyat tapılmadı.');
  }
@@ -415,13 +513,12 @@ export async function supportOrderDetail(pool,actor,threadId,orderId,security){
 // One conversation per customer: when the customer's open thread is gone, reopen their newest closed
 // thread (same user_id, or for a guest the same guest_hash with no user) instead of inserting a new one.
 // Insert only when the customer has no thread at all. Caller holds the identity advisory lock.
-async function reopenOrCreate(c,{userId=null,guestHash=null},{welcome=false}={}){
+async function reopenOrCreate(c,{userId=null,guestHash=null}){
  const old=userId
   ?(await c.query(`select id from ${S}support_threads where user_id=$1 and status='closed' order by updated_at desc,created_at desc limit 1 for update`,[userId])).rows[0]
   :guestHash?(await c.query(`select id from ${S}support_threads where user_id is null and guest_hash=$1 and status='closed' order by updated_at desc,created_at desc limit 1 for update`,[guestHash])).rows[0]:null;
- if(old)return (await c.query(`update ${S}support_threads set status='new',mode='bot',assigned_to=null,updated_at=clock_timestamp() where id=$1 returning *`,[old.id])).rows[0];
+ if(old)return resetAi(c,old);
  const t=(await c.query(`insert into ${S}support_threads(id,user_id,guest_hash) values($1,$2,$3) returning *`,[randomUUID(),userId,userId?null:guestHash])).rows[0];
- if(welcome)await message(c,t,'bot',SUPPORT_WELCOME);
  return t;
 }
 export async function supportOrderNotice(pool,userId,body){

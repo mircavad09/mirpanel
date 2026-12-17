@@ -1,11 +1,11 @@
 import {supportLiveFeed} from './support-live-client.js?v=customer-chat-20261206';
-import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage} from './support-chat-ui.js?v=faq-1';
+import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage} from './support-chat-ui.js?v=support-ai-1';
 import {supportOutbox} from './support-outbox.js?v=customer-chat-20261206';
 import {customerNotifications} from './support-customer-notify.js?v=order-chat-1';
 import {orderChatCard,orderChatFeed} from './order-chat-cards.js?v=p9-merge-1';
 import {customerHeaderIdleMs,customerHeaderOperator} from './customer-chat-header.js?v=1';
 import {playCheckoutSound} from '/checkout-sounds.js?v=bell-939-1';
-import {mountSupportFaq} from './support-faq-ui.js?v=faq-1';
+import {mountSupportFaq} from './support-faq-ui.js?v=support-ai-1';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 
 // Presence for the team chat header: a light POST every 30 s while this page is open and visible.
@@ -23,6 +23,8 @@ export function mountPrivateSupport(host){
  topics.addEventListener('wheel',e=>{if(Math.abs(e.deltaX)>Math.abs(e.deltaY)||!e.deltaY)return;const next=Math.max(0,Math.min(topics.scrollWidth-topics.clientWidth,topics.scrollLeft+e.deltaY));if(next!==topics.scrollLeft){e.preventDefault();topics.scrollLeft=next;}},{passive:false});
  const history=el('select');history.setAttribute('aria-label','Əvvəlki dəstək müraciətləri');history.hidden=true;area.append(history,older,list);form.append(text,send);panel.insertBefore(state,panel.querySelector('.support-operator'));panel.insertBefore(form,panel.querySelector('.support-operator'));panel.insertBefore(topics,form);
  let data={thread:null,messages:[]},messages=new Map(),pending=new Map(),opened=toggle.getAttribute('aria-expanded')==='true',busy=false,reading=false,timer,epoch=0,life=new AbortController(),stopped=false,startTask,acked='',acking=false,jumpToLatest=false,chosenThread='';
+ const ask=el('button','AI-dan soruş','support-private-handoff');ask.type='button';ask.hidden=true;
+ ask.onclick=()=>{faq.dismiss();text.focus();};panel.insertBefore(ask,topics);
  const faq=mountSupportFaq(area,topics,handoff,{
   load:()=>call('faq'),
   handoff:(body,choice)=>{
@@ -111,13 +113,14 @@ export function mountPrivateSupport(host){
    for(const [i,m] of rows.entries()){
     while(orderIndex<orderCards.length&&Date.parse(orderCards[orderIndex].at)<=Date.parse(m.created_at))list.append(orderChatCard(orderCards[orderIndex++],{reply:m=>extras.reply(m)}));
     const row=supportMessage(m,{own:m.sender==='customer',grouped:i>0&&rows[i-1].sender===m.sender&&rows[i-1].name===m.name,className:'support-private-message is-'+m.sender,reply:m=>extras.reply(m),download:id=>call('file',null,'?id='+data.thread.id+'&fileId='+id),jump,menu:{allow:data.authenticated===true,error:s=>state.textContent=s,mutate:async(messageAction,m,extra)=>{await call('send',{threadId:data.thread.id,messageId:m.id,messageAction,...extra});await refresh();}}});
-    if(m.sender!=='system'){const author=row.querySelector('.sc-author'),meta=row.querySelector('.sc-meta:not(.sc-meta-overlay)');if(author)row.prepend(author);if(meta)row.append(meta);if(m.sender==='bot'){const avatar=el('span',null,'sc-avatar support-bot-avatar');avatar.setAttribute('aria-hidden','true');row.prepend(avatar);}}
+    if(m.sender!=='system'){const author=row.querySelector('.sc-author'),meta=row.querySelector('.sc-meta:not(.sc-meta-overlay)');if(author)row.prepend(author);if(meta)row.append(meta);if(m.sender==='bot'&&m.name!=='MirPanel AI'){const avatar=el('span',null,'sc-avatar support-bot-avatar');avatar.setAttribute('aria-hidden','true');row.prepend(avatar);}}
     list.append(row);
    }
    while(orderIndex<orderCards.length)list.append(orderChatCard(orderCards[orderIndex++],{reply:m=>extras.reply(m)}));
    for(const p of pending.values())if((p.threadId===data.thread?.id||!p.threadId)&&!rows.some(m=>m.sender==='customer'&&m.client_id===p.id)){const row=supportPendingMessage(p,'customer','support-private-message is-customer',id=>outbox.retry(id));row.querySelector('.sc-author')?.remove();const retry=row.querySelector('[data-retry]');if(retry)retry.textContent='Yenidən göndər';if(!p.failed&&!p.sending)row.querySelector('.sc-pending').textContent='Növbədə…';const meta=row.querySelector('.sc-meta');if(meta)row.append(meta);list.append(row);}
   }
   faq.sync(data.thread?.status!=='closed'&&['waiting','agent'].includes(data.thread?.mode),busy);
+  ask.hidden=!(data.authenticated&&(data.thread?data.thread.aiMode==='ai'&&data.thread.aiAvailable:data.config?.aiAvailable));ask.disabled=busy;
   syncSend();text.disabled=busy;for(const b of form.querySelectorAll('.sc-tools button'))b.disabled=busy;handoff.disabled=busy;paintHeader();older.hidden=!data.more;badge.hidden=!(data.unread>0);badge.textContent=data.unread>99?'99+':String(data.unread||'');toggle.setAttribute('aria-label',data.unread?'Canlı dəstək, '+data.unread+' oxunmamış cavab':'Canlı dəstək');
   history.hidden=!(data.threads?.length>1);history.replaceChildren();for(const t of data.threads||[]){const o=el('option',new Date(t.createdAt).toLocaleDateString('az-AZ')+' · '+(t.status==='closed'?'Bağlanmış':'Açıq müraciət'));o.value=t.id;o.selected=t.id===data.thread?.id;history.append(o);}
   if(visible){if(atBottom){area.scrollTop=area.scrollHeight;fresh.hidden=true;}else area.scrollTop=top;placed=true;}
@@ -127,13 +130,15 @@ export function mountPrivateSupport(host){
  function paintHeader(){
   const title=panel.querySelector('#aiSupportTitle'),live=panel.querySelector('#supportLiveState'),heading=panel.querySelector('.support-heading');if(!title||!live)return;
   clearTimeout(headingTimer);
-  const op=customerHeaderOperator(data.thread);let avatar=heading?.querySelector('.support-operator-photo');
+  const ai=(data.thread?data.thread.aiMode==='ai'&&data.thread.aiAvailable:data.config?.aiAvailable);
+  const operatorMode=data.thread?.aiMode==='operator';
+  const op=operatorMode?data.thread.operator||(data.thread.operatorName?{name:data.thread.operatorName}:null):customerHeaderOperator(data.thread);let avatar=heading?.querySelector('.support-operator-photo');
   const remaining=Date.parse(data.thread?.lastCustomerAt)+customerHeaderIdleMs-Date.now();
   if(op&&remaining>0)headingTimer=setTimeout(paintHeader,remaining+1);
   let logo=heading?.querySelector('.support-bot-logo');
   heading?.classList.toggle('has-operator',!!op);
-  if(op)logo?.remove();else if(heading&&!logo){logo=el('img',null,'support-bot-logo');logo.src='/assets/logo.png';logo.alt='';heading.prepend(logo);}
-  title.textContent=op?.name||'MirPanel köməkçisi';live.replaceChildren();live.classList.toggle('is-operator',!!op);
+  if(!ai&&data.thread?.aiMode||op)logo?.remove();else if(heading){if(!logo){logo=el('img',null,'support-bot-logo');logo.alt='';heading.prepend(logo);}logo.src=ai?'/community-assets/mirpanel-ai-logo.svg':'/assets/logo.png';}
+  title.textContent=op?.name||(ai?'MirPanel AI':data.thread?.aiMode?'Canlı dəstək':'MirPanel köməkçisi');live.replaceChildren();live.classList.toggle('is-operator',!!op);
   if(op){
    if(!avatar){avatar=el('span',null,'support-operator-photo');heading.prepend(avatar);}
    const initials=op.name.split(/\s+/).filter(Boolean).map(x=>x[0]).slice(0,2).join('').toUpperCase(),url=/^\/api\/team\/avatar\/(?:[a-f0-9-]{36}|owner)\?v=\d+$/i.test(op.avatarUrl||'')?op.avatarUrl:null;
@@ -145,7 +150,7 @@ export function mountPrivateSupport(host){
  function absorb(d,replace=false){if(d.thread?.id&&chosenThread&&d.thread.id!==chosenThread)return;if(!scroll()&&(d.messages||[]).some(m=>!messages.has(m.id)&&m.sender!=='customer'))fresh.hidden=false;if(d.thread?.id!==data.thread?.id)messages.clear();if(replace)messages.clear();
   const latest=rows=>rows.reduce((n,m)=>BigInt(m.seq||0)>n?BigInt(m.seq||0):n,0n),same=d.thread?.id===data.thread?.id;
   if(same&&d.thread&&Date.parse(data.thread?.lastCustomerAt)>(Date.parse(d.thread.lastCustomerAt)||0))d.thread.lastCustomerAt=data.thread.lastCustomerAt;
-  if(same&&d.messages?.length&&latest(d.messages)<latest([...messages.values()]))d={...d,thread:{...d.thread,mode:data.thread.mode,status:data.thread.status,assigned:data.thread.assigned,operatorName:data.thread.operatorName,operator:data.thread.operator}};
+  if(same&&d.messages?.length&&latest(d.messages)<latest([...messages.values()]))d={...d,thread:{...d.thread,mode:data.thread.mode,aiMode:data.thread.aiMode,aiAvailable:data.thread.aiAvailable,status:data.thread.status,assigned:data.thread.assigned,operatorName:data.thread.operatorName,operator:data.thread.operator}};
   if(same&&d.thread)for(const key of ['staffReadSeq','customerReadSeq'])d.thread[key]=String(BigInt(d.thread[key]||0)>BigInt(data.thread[key]||0)?d.thread[key]||0:data.thread[key]||0);
   const signedIn=data.authenticated===true;const revision=d.revision===undefined?data.revision:d.revision;data={...data,...d,revision};if(signedIn!==Boolean(data.authenticated))guestGate(false);if(signedIn!==Boolean(data.authenticated))orderFeed.reset();if(data.thread)connectFeed();login.hidden=!data.guestLimitReached||data.authenticated;void notifications.update({...data,messages:[...messages.values(),...(d.messages||[])]});if(!chosenThread&&d.thread?.id)chosenThread=d.thread.id;link.href='/hesab?next='+encodeURIComponent('/?support='+(chosenThread||''));for(const m of d.messages||[])messages.set(m.id,m);for(const m of d.changes||[])if(messages.has(m.id))messages.set(m.id,m);for(const m of messages.values()){if(m.sender==='customer')m.read=BigInt(m.seq||0)<=BigInt(data.thread?.staffReadSeq||0);if(m.sender==='staff')m.read=BigInt(m.seq||0)<=BigInt(data.thread?.customerReadSeq||0);}outbox.acknowledge(d.messages,'customer');render();saveView();}
  async function mark(){if(!opened||document.hidden||!data.thread||!scroll()||acking)return;const rows=[...messages.values()],max=rows.reduce((v,x)=>BigInt(x.seq)>BigInt(v)?x.seq:v,'0'),key=data.thread.id+':'+max;if(key===acked&&!data.unread)return;acking=true;try{const d=await call('read',{threadId:data.thread.id,seq:String(max)});acked=key;data.unread=d.unread||0;badge.hidden=!data.unread;badge.textContent=data.unread>99?'99+':String(data.unread||'');toggle.setAttribute('aria-label',data.unread?'Canlı dəstək, '+data.unread+' oxunmamış cavab':'Canlı dəstək');}catch{}finally{acking=false;}}
@@ -164,7 +169,7 @@ export function mountPrivateSupport(host){
    if(guestView&&d.thread?.id&&!messages.size)restoreView(d.thread.id);
   }
   let count=0;while(forward&&d.more&&d.messages.length&&count++<20){const next=d.messages.at(-1).seq;absorb({...d,more:data.more});d=await call('thread',null,'?id='+chosenThread+'&after='+next);d.revision=data.revision;if(turn!==epoch)return;}
-  absorb(forward?{...d,more:data.more}:d);if(opened){if(![...pending.values()].some(p=>p.failed))state.textContent=d.thread?.status==='closed'?'Yazışma bağlanıb. Yeni mesaj yeni müraciət açacaq.':d.thread?.mode==='agent'?'':d.thread?.mode==='waiting'?'Mesajınız qəbul edildi, əməkdaş cavab verəcək.':'';await mark();}}catch(e){if(turn===epoch){if(data.accountId&&[401,404].includes(e.status)){resetView();refreshQueued=true;return;}
+  absorb(forward?{...d,more:data.more}:d);if(opened){if(![...pending.values()].some(p=>p.failed))state.textContent=d.thread?.status==='closed'?'Yazışma bağlanıb. Yeni mesaj yeni müraciət açacaq.':d.thread?.mode==='agent'?'':d.thread?.mode==='waiting'&&!d.thread.aiMode?'Mesajınız qəbul edildi, əməkdaş cavab verəcək.':'';await mark();}}catch(e){if(turn===epoch){if(data.accountId&&[401,404].includes(e.status)){resetView();refreshQueued=true;return;}
    if(e.code==='SUPPORT_LOGIN_REQUIRED')guestGate(true);if(requested&&!data.authenticated&&[401,404].includes(e.status))login.hidden=false;state.textContent='Bağlantı kəsilib. '+e.message;}}finally{reading=false;if(refreshQueued&&!stopped){refreshQueued=false;queueMicrotask(refresh);}}}
  history.onchange=()=>{if(text.value.trim()||extras.state.file||extras.state.reply){history.value=data.thread?.id||'';state.textContent='Əvvəl cari qaralamanı tamamlayın.';return;}chosenThread=history.value;jumpToLatest=true;void refresh();};
  older.onclick=async()=>{const first=[...messages.values()].reduce((n,x)=>n===null||BigInt(x.seq)<BigInt(n)?x.seq:n,null);try{const top=area.scrollTop,height=area.scrollHeight;const d=await call('thread',null,'?id='+data.thread.id+'&before='+first);absorb({...d,revision:data.revision});area.scrollTop=top+area.scrollHeight-height;recordScroll();}catch(e){state.textContent=e.message;}};

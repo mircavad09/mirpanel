@@ -37,7 +37,8 @@ try{
  const replay=await call('send',request);
  assert.equal(replay.thread.mode,'waiting');
  assert.equal(replay.messages.filter(m=>m.body===faqEscalation(saved,choice)).length,1);
- assert.equal(replay.messages.filter(m=>m.body.startsWith('🌙 Operatorlar '+doc.start)).length,1);
+ assert.equal(replay.messages.filter(m=>m.sender==='bot'&&m.body.includes('Operatorlarımız saat '+doc.start+'-da cavab verəcək.')).length,1);
+ assert(!replay.messages.some(m=>m.sender==='system'));
  const action={threadId,requestId:id()},owner=(kind,b={},query={})=>supportStaff(pool,'owner',kind,b,query);
  const before=await owner('summary');
  await supportStaff(pool,'staff','redirect-owner',action);
