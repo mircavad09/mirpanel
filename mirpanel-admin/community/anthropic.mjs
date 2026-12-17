@@ -10,7 +10,7 @@ export function setAnthropicFetch(fn){fetchImpl=fn||((...a)=>globalThis.fetch(..
 export const aiAvailable=(env=process.env)=>typeof env.ANTHROPIC_API_KEY==='string'&&env.ANTHROPIC_API_KEY.trim().length>0;
 
 // One request; returns the text blocks joined. Throws {code:'AI_UNAVAILABLE'|'AI_FAILED'|'AI_REFUSED'}.
-export async function claudeText({model,system,messages,maxTokens=2048,effort,format,thinking,fallback=false,timeout=30000},env=process.env){
+export async function claudeText({model,system,messages,maxTokens=2048,effort,format,thinking,fallback=false,timeout=30000,includeUsage=false},env=process.env){
  if(!aiAvailable(env))throw fail('AI hazırda əlçatan deyil.','AI_UNAVAILABLE');
  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),timeout);
  const body={model,max_tokens:maxTokens,messages,...(system?{system}:{})};
@@ -25,10 +25,11 @@ export async function claudeText({model,system,messages,maxTokens=2048,effort,fo
   if(!r.ok)throw fail('AI sorğusu alınmadı.','AI_FAILED',502);
   if(d?.stop_reason==='refusal')throw fail('AI bu sorğuya cavab vermədi.','AI_REFUSED',502);
   // Usage only: model and token counts. Never the text, the key or customer data.
-  console.log('AI_USAGE '+JSON.stringify({model,input_tokens:Number(d?.usage?.input_tokens)||0,output_tokens:Number(d?.usage?.output_tokens)||0}));
+  const usage={input_tokens:Number(d?.usage?.input_tokens)||0,output_tokens:Number(d?.usage?.output_tokens)||0};
+  console.log('AI_USAGE '+JSON.stringify({model,...usage}));
   const text=(Array.isArray(d?.content)?d.content:[]).filter(b=>b?.type==='text').map(b=>b.text).join('').trim();
   if(!text)throw fail('AI boş cavab verdi.','AI_FAILED',502);
-  return text;
+  return includeUsage?{text,usage}:text;
  }catch(e){if(e.code)throw e;throw fail('AI sorğusu alınmadı.','AI_FAILED',502);}
  finally{clearTimeout(timer);}
 }

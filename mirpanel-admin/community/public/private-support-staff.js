@@ -1,4 +1,4 @@
-import {faqEditor} from './support-faq-admin.js?v=faq-1';
+import {faqEditor,aiKnowledgeEditor} from './support-faq-admin.js?v=support-ai-1';
 import {orderChatCard} from './order-chat-cards.js?v=p9-merge-1';
 import {openSupportOrders} from './support-orders.js?v=fix2-1';
 import {supportLiveFeed} from './support-live-client.js?v=support-admin-20261128';
@@ -46,7 +46,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
  const meta=document.querySelector('meta[name=viewport]');
  if(meta&&!meta.content.includes('interactive-widget='))meta.content+=',interactive-widget=resizes-content';
  if(!document.querySelector('link[data-private-support]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=faq-1';css.dataset.privateSupport='';document.head.append(css);}
- const status=el('p','','ps-status'),head=el('header'),filters=el('nav',null,'ps-filters'),layout=el('div',null,'ps-layout'),queue=el('section',null,'ps-queue'),detail=el('section',null,'ps-detail'),settings=el('details'),cfgSummary=el('summary','Bot cavablarını redaktə et');head.append(el('h2','Canlı dəstək'));const searchBox=el('div',null,'ps-search'),searchInput=el('input');searchInput.type='search';searchInput.maxLength=80;searchInput.placeholder=tr('support.search','Ad, e-poçt və ya sifariş nömrəsi');searchInput.setAttribute('aria-label',searchInput.placeholder);searchInput.autocomplete='off';searchBox.append(searchInput);root.replaceChildren(head,status,searchBox,filters,layout);layout.append(queue,detail);settings.append(cfgSummary);if(admin&&!window.MirpanelTeam)root.append(settings,faqEditor(api)); // bot answers: owner only
+ const status=el('p','','ps-status'),head=el('header'),filters=el('nav',null,'ps-filters'),layout=el('div',null,'ps-layout'),queue=el('section',null,'ps-queue'),detail=el('section',null,'ps-detail'),settings=el('details'),cfgSummary=el('summary','Bot cavablarını redaktə et');head.append(el('h2','Canlı dəstək'));const searchBox=el('div',null,'ps-search'),searchInput=el('input');searchInput.type='search';searchInput.maxLength=80;searchInput.placeholder=tr('support.search','Ad, e-poçt və ya sifariş nömrəsi');searchInput.setAttribute('aria-label',searchInput.placeholder);searchInput.autocomplete='off';searchBox.append(searchInput);root.replaceChildren(head,status,searchBox,filters,layout);layout.append(queue,detail);settings.append(cfgSummary);if(admin&&!window.MirpanelTeam)root.append(settings,faqEditor(api),aiKnowledgeEditor(api)); // bot answers: owner only
  const say=(e,prefix='')=>{if(!aborted(e))status.textContent=prefix+(e?.message??e);};status.setAttribute('role','status');detail.setAttribute('aria-label',tr('chat.conversation','Şəxsi yazışma'));
  const extraStates=new Map(),chatPositions=new Map();let composer;
  const mobile=matchMedia('(max-width:720px)'),viewport=window.visualViewport;
@@ -199,6 +199,9 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
    });
   }
   if(canEnd)item('⏹',tr('chat.end','Söhbəti bitir'),tr('chat.endHint','Müştəri yenidən yazanda köhnə yazışma ilə açılır'),()=>closeThread(threadId),true);
+  if(canEnd&&thread.assistAvailable&&['waiting','agent'].includes(thread.thread.mode))item('↺','AI-ya qaytar','MirPanel AI söhbəti davam etdirəcək',async()=>{
+   await api('return-ai',{threadId,requestId:crypto.randomUUID()});await load();
+  });
   menu.append(toggle,items);
   menu.onkeydown=e=>{if(e.key==='Escape'){menu.open=false;toggle.focus();}};
   return menu;
@@ -261,6 +264,10 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
    const contiguous=(left,right)=>left&&right&&left.previousThread===right.previousThread&&!events.some(e=>Date.parse(e.at)>Date.parse(left.created_at)&&Date.parse(e.at)<=Date.parse(right.created_at));
    const grouped=key?operatorKey(prev)===key&&contiguous(prev,m):!!prev&&prev.sender===m.sender&&prev.name===m.name;
    const row=supportMessage(m.sender==='customer'?{...m,name:m.name||name,avatarUrl:m.avatarUrl||thread.customerAvatarUrl}:m,{grouped,own:m.sender==='staff',className:'ps-message is-'+m.sender,reply:m=>composer.reply(m),download:id=>api('file',null,'?id='+selected+'&fileId='+id),mediaUrl:mediaBase&&(id=>mediaBase+'file?raw=1&id='+encodeURIComponent(selected)+'&fileId='+encodeURIComponent(id)),jump,menu:{staff:true,allow:true,edit:m=>composer.edit(m),error:s=>status.textContent=s,mutate:async(messageAction,m,extra)=>{const threadId=selected;await api('send',{threadId,messageId:m.id,messageAction,...extra});await load();}}});
+   if(m.sender==='bot'){
+    const author=row.querySelector('.sc-author');if(author)author.textContent='MirPanel AI';
+    const mark=el('img');mark.src='/community-assets/mirpanel-ai-logo.svg';mark.width=mark.height=26;mark.alt='';row.prepend(mark);
+   }
    if(key)decorateOperator(row,m,!grouped,next?(operatorKey(next)!==key||!contiguous(m,next)):!joinsPending);
    if(m.sender==='bot')row.querySelector('.sc-author')?.replaceChildren(tr('chat.assistantName','MirPanel köməkçisi'));
    if(m.sender==='system'&&!row.classList.contains('sc-system-notice')&&!row.querySelector('.ps-system-name'))row.prepend(el('strong',tr('chat.assistantName','MirPanel köməkçisi'),'ps-system-name'));

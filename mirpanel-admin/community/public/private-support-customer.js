@@ -3,9 +3,8 @@ import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMes
 import {supportOutbox} from './support-outbox.js?v=customer-chat-20261206';
 import {customerNotifications} from './support-customer-notify.js?v=order-chat-1';
 import {orderChatCard,orderChatFeed} from './order-chat-cards.js?v=p9-merge-1';
-import {customerHeaderIdleMs,customerHeaderOperator} from './customer-chat-header.js?v=1';
 import {playCheckoutSound} from '/checkout-sounds.js?v=bell-939-1';
-import {mountSupportFaq} from './support-faq-ui.js?v=faq-1';
+import {mountSupportFaq} from './support-faq-ui.js?v=support-ai-1';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 
 // Presence for the team chat header: a light POST every 30 s while this page is open and visible.
@@ -24,6 +23,7 @@ export function mountPrivateSupport(host){
  const history=el('select');history.setAttribute('aria-label','Əvvəlki dəstək müraciətləri');history.hidden=true;area.append(history,older,list);form.append(text,send);panel.insertBefore(state,panel.querySelector('.support-operator'));panel.insertBefore(form,panel.querySelector('.support-operator'));panel.insertBefore(topics,form);
  let data={thread:null,messages:[]},messages=new Map(),pending=new Map(),opened=toggle.getAttribute('aria-expanded')==='true',busy=false,reading=false,timer,epoch=0,life=new AbortController(),stopped=false,startTask,acked='',acking=false,jumpToLatest=false,chosenThread='';
  const faq=mountSupportFaq(area,topics,handoff,{
+  askAI:()=>text.focus({preventScroll:true}),
   load:()=>call('faq'),
   handoff:(body,choice)=>{
    if(data.authenticated!==true){guestGate(true);return false;}
@@ -102,7 +102,7 @@ export function mountPrivateSupport(host){
  text.addEventListener('input',()=>{syncSend();saveView();});
  let logFingerprint;
  function render(){const visible=chatVisible(),atBottom=jumpToLatest||(!placed?!position||position.bottom:scroll()),top=placed?area.scrollTop:position?.top||0;if(jumpToLatest)position={bottom:true,top:0};jumpToLatest=false;
-  const rows=[...messages.values()].sort((a,b)=>a.seq===b.seq?0:BigInt(a.seq)<BigInt(b.seq)?-1:1);
+  const rows=[...messages.values()].filter(m=>m.sender!=='system').sort((a,b)=>a.seq===b.seq?0:BigInt(a.seq)<BigInt(b.seq)?-1:1);
   const fingerprint=JSON.stringify([rows,orderCards,[...pending.values()].map(p=>[p.id,p.body,p.threadId,p.failed,p.sending,p.error,p.draft?.reply,Boolean(p.draft?.file)])]);
   if(fingerprint!==logFingerprint&&!list.querySelector('.sc-message-menu:popover-open')){
    logFingerprint=fingerprint;
@@ -111,7 +111,7 @@ export function mountPrivateSupport(host){
    for(const [i,m] of rows.entries()){
     while(orderIndex<orderCards.length&&Date.parse(orderCards[orderIndex].at)<=Date.parse(m.created_at))list.append(orderChatCard(orderCards[orderIndex++],{reply:m=>extras.reply(m)}));
     const row=supportMessage(m,{own:m.sender==='customer',grouped:i>0&&rows[i-1].sender===m.sender&&rows[i-1].name===m.name,className:'support-private-message is-'+m.sender,reply:m=>extras.reply(m),download:id=>call('file',null,'?id='+data.thread.id+'&fileId='+id),jump,menu:{allow:data.authenticated===true,error:s=>state.textContent=s,mutate:async(messageAction,m,extra)=>{await call('send',{threadId:data.thread.id,messageId:m.id,messageAction,...extra});await refresh();}}});
-    if(m.sender!=='system'){const author=row.querySelector('.sc-author'),meta=row.querySelector('.sc-meta:not(.sc-meta-overlay)');if(author)row.prepend(author);if(meta)row.append(meta);if(m.sender==='bot'){const avatar=el('span',null,'sc-avatar support-bot-avatar');avatar.setAttribute('aria-hidden','true');row.prepend(avatar);}}
+    if(m.sender!=='system'){const author=row.querySelector('.sc-author'),meta=row.querySelector('.sc-meta:not(.sc-meta-overlay)');if(author){if(m.sender==='bot')author.textContent='MirPanel AI';row.prepend(author)};if(meta)row.append(meta);if(m.sender==='bot'){const avatar=el('span',null,'sc-avatar support-bot-avatar');avatar.setAttribute('aria-hidden','true');const logo=el('img');logo.src='/community-assets/mirpanel-ai-logo.svg';logo.alt='';logo.width=logo.height=24;avatar.append(logo);row.prepend(avatar);}}
     list.append(row);
    }
    while(orderIndex<orderCards.length)list.append(orderChatCard(orderCards[orderIndex++],{reply:m=>extras.reply(m)}));
@@ -122,18 +122,14 @@ export function mountPrivateSupport(host){
   history.hidden=!(data.threads?.length>1);history.replaceChildren();for(const t of data.threads||[]){const o=el('option',new Date(t.createdAt).toLocaleDateString('az-AZ')+' · '+(t.status==='closed'?'Bağlanmış':'Açıq müraciət'));o.value=t.id;o.selected=t.id===data.thread?.id;history.append(o);}
   if(visible){if(atBottom){area.scrollTop=area.scrollHeight;fresh.hidden=true;}else area.scrollTop=top;placed=true;}
  }
- let headingTimer;
  // Header: the team member who answers (photo + name + Onlayn/Oflayn with working hours); otherwise the bot.
  function paintHeader(){
   const title=panel.querySelector('#aiSupportTitle'),live=panel.querySelector('#supportLiveState'),heading=panel.querySelector('.support-heading');if(!title||!live)return;
-  clearTimeout(headingTimer);
-  const op=customerHeaderOperator(data.thread);let avatar=heading?.querySelector('.support-operator-photo');
-  const remaining=Date.parse(data.thread?.lastCustomerAt)+customerHeaderIdleMs-Date.now();
-  if(op&&remaining>0)headingTimer=setTimeout(paintHeader,remaining+1);
+  const op=data.thread?.mode==='agent'?data.thread.operator:null;let avatar=heading?.querySelector('.support-operator-photo');
   let logo=heading?.querySelector('.support-bot-logo');
   heading?.classList.toggle('has-operator',!!op);
-  if(op)logo?.remove();else if(heading&&!logo){logo=el('img',null,'support-bot-logo');logo.src='/assets/logo.png';logo.alt='';heading.prepend(logo);}
-  title.textContent=op?.name||'MirPanel köməkçisi';live.replaceChildren();live.classList.toggle('is-operator',!!op);
+  if(op)logo?.remove();else if(heading){if(!logo){logo=el('img',null,'support-bot-logo');logo.alt='';heading.prepend(logo);}logo.src='/community-assets/mirpanel-ai-logo.svg';}
+  title.textContent=op?.name||(data.thread?.mode==='waiting'?'Operator':'MirPanel AI');live.replaceChildren();live.classList.toggle('is-operator',!!op);
   if(op){
    if(!avatar){avatar=el('span',null,'support-operator-photo');heading.prepend(avatar);}
    const initials=op.name.split(/\s+/).filter(Boolean).map(x=>x[0]).slice(0,2).join('').toUpperCase(),url=/^\/api\/team\/avatar\/(?:[a-f0-9-]{36}|owner)\?v=\d+$/i.test(op.avatarUrl||'')?op.avatarUrl:null;
