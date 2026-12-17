@@ -34,3 +34,37 @@ export function faqEditor(api){
  };
  return section;
 }
+export function aiKnowledgeEditor(api){
+ const el=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n;};
+ const section=el('details'),form=el('form'),status=el('p');
+ section.className='ps-faq-editor';status.setAttribute('role','status');
+ section.append(el('summary','AI bilik bazası'),form,status);
+ let data,busy=false;
+ const button=(text,run)=>{const n=el('button',text);n.type='button';n.onclick=run;return n;};
+ const field=(label,obj,key,kind='input',max=200)=>{
+  const wrap=el('label',label),n=el(kind);n.maxLength=max;n.required=key!=='product';
+  n.value=obj[key]||'';n.oninput=()=>obj[key]=n.value;wrap.append(n);return wrap;
+ };
+ function toggle(label,obj,key){
+  const n=el('input'),wrap=el('label');n.type='checkbox';n.checked=obj[key];n.onchange=()=>obj[key]=n.checked;
+  wrap.append(n,label);return wrap;
+ }
+ function paint(){
+  form.replaceChildren(toggle('MirPanel AI aktivdir',data,'enabled'));
+  if(!data.configured)form.append(el('p','API açarı yoxdur. Mesajlar operatora gedir.'));
+  data.entries.forEach((entry,i)=>{
+   const block=el('fieldset');block.append(el('legend','Sual '+(i+1)),
+    field('Sual',entry,'question'),field('Cavab',entry,'answer','textarea',1500),
+    field('Məhsul (istəyə görə)',entry,'product','input',80),toggle('Aktiv',entry,'active'),
+    button('Sil',()=>{data.entries.splice(i,1);paint();}));form.append(block);
+  });
+  const save=el('button','Saxla');save.type='submit';
+  const add=button('Sual əlavə et',()=>{data.entries.push({question:'',answer:'',product:null,active:true});paint();});
+  add.disabled=data.entries.length>=50;form.append(add,save);
+ }
+ section.ontoggle=async()=>{if(!section.open||data||busy)return;busy=true;try{data=await api('ai-knowledge');paint();}catch(e){status.textContent=e.message;}finally{busy=false;}};
+ form.onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;const save=form.querySelector('[type=submit]');save.disabled=true;
+  try{data=await api('ai-knowledge',data);paint();status.textContent='Saxlanıldı.';}catch(e){status.textContent=e.message;}finally{busy=false;save.disabled=false;}
+ };
+ return section;
+}

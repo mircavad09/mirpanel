@@ -24,10 +24,13 @@ export function mountSupportFaq(area,topics,handoff,actions){
  function openQuestion(q){question=q;show('answer');}
  function draw(){
   menu.replaceChildren();menu.hidden=view==='operator';
-  topics.hidden=!active&&view!=='operator';
+  topics.hidden=false;
   if(!topics.hidden){
-   handoff.textContent='🎧 Operatorla danış';handoff.onclick=()=>show('operator');
-   topics.replaceChildren(handoff,...categories.flatMap(c=>c.questions.slice(0,1).map(q=>button(q.question,()=>{category=c;openQuestion(q);}))).slice(0,4));
+   handoff.textContent='Operatorla danış';handoff.onclick=()=>send();
+   handoff.hidden=active;
+   const ask=button('AI-dan soruş',()=>{show('operator');actions.askAI?.();});
+   ask.hidden=active;
+   topics.replaceChildren(ask,handoff,...categories.flatMap(c=>c.questions.slice(0,1).map(q=>button(q.question,()=>{category=c;openQuestion(q);}))).slice(0,4));
   }
   if(menu.hidden)return;
   const main=()=>button('← Əsas menyu',()=>show('main'));
