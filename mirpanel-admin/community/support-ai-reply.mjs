@@ -9,16 +9,18 @@ export const SUPPORT_AI_JOBS='mirpanel_community.support_ai_replies';
 export const SUPPORT_AI_CONFIG='mirpanel_community.support_ai_config';
 export const SUPPORT_AI_WAIT='Sizi operatora qoşuram. Tezliklə cavab veriləcək — söhbətin tarixçəsi operatora görünür, təkrar yazmağınıza ehtiyac yoxdur.';
 export const SUPPORT_AI_FAILURE='Bağışlayın, hazırda cavab verə bilmirəm, sualınızı operatora ötürdüm.';
+export const SUPPORT_AI_IMAGE_HANDOFF='Şəklinizi aldım, operatorumuz baxıb cavab verəcək.';
+export const SUPPORT_AI_ERROR_TEXT='Ekranda yazılan xətanın mətnini yazın və hansı cihazdan daxil olduğunuzu bildirin.';
 export const SUPPORT_AI_HOURS={start:'09:00',end:'01:00'};
 export const handoffCopy=(message=SUPPORT_AI_WAIT,now=new Date())=>message+
  (outsideSupportHours(SUPPORT_AI_HOURS,now)?' Operatorlarımız saat 09:00-da cavab verəcək.':'');
 export const initialSupportKnowledge=[
- {question:'Hesaba daxil ola bilmirəm',answer:'Sifarişdəki təlimatı yoxlayın. Təsdiq kodu istənirsə, HANDOFF.',product:null},
+ {question:'Hesaba daxil ola bilmirəm',answer:'Sifarişdəki təlimatı yoxlayın. '+SUPPORT_AI_ERROR_TEXT+' Təsdiq kodu istənirsə, HANDOFF.',product:null},
  {question:'Bu hesabda çox cihaz var',answer:'Tətbiqdən çıxın, 2 dəqiqə gözləyin, yenidən daxil olun və yalnız sizə ayrılmış profili seçin.',product:'Netflix'},
  {question:'Sifarişim gəlmədi',answer:'Sifarişin faktiki statusunu və ödəniş təsdiqini yoxlayın.',product:null},
  {question:'Sifarişi necə verə bilərəm?',answer:'Məhsulu və planı seçib ödəyin. Təhvil məlumatı Sifarişlərim bölməsində görünür.',product:null},
  {question:'Abunəliyimi necə yeniləyim?',answer:'Abunəliklərim bölməsində Yenilə düyməsini seçin.',product:null},
- {question:'Zəmanət',answer:'Zəmanət müddəti sifariş detalındadır. Problem varsa ekran şəklini göndərin.',product:null}
+ {question:'Zəmanət',answer:'Zəmanət müddəti sifariş detalındadır. '+SUPPORT_AI_ERROR_TEXT,product:null}
 ];
 export function ensureSupportAI(pool){
  return ensureSchema(pool,'support-ai-replies-v1',`
@@ -64,8 +66,8 @@ Spotify, Amazon Prime Video, CapCut və s.) satır. Həmişə Azərbaycan dilind
 qısa (1–4 cümlə), nəzakətli yaz, müştəriyə "siz" deyə müraciət et.
 Sualı özün cavabla; "operator cavablandıracaq" demə.
 Müştəri problem yazanda (işləmir, girə bilmirəm, xəta): sifarişini adı və
-nömrəsi ilə çək, ekran şəklini və hansı cihazdan (telefon, TV, kompüter)
-girdiyini soruş. Şəkil gələndə bilik bazasındakı həll yolunu ver.
+nömrəsi ilə çək və de: "${SUPPORT_AI_ERROR_TEXT}".
+Şəkil, skrinşot və ya fayl istəmə. Bu qayda bilik bazasındakı qeydlərdən üstündür.
 Sifariş statusu soruşulanda: verilən məlumata görə de ("Hazırlanır",
 "Tamamlanıb", "Ləğv edildi"); bilmirsənsə, uydurma.
 HEÇ VAXT: pul qaytarmağa, balans dəyişməyə, əvəzləməyə, yeni hesab verməyə
@@ -126,6 +128,7 @@ export async function supportOwnedOrderFacts(db,userId){
 export async function requestCustomerSupportReply({orders,history,knowledge},env=process.env){
  const safeOrders=orders.map(({code,product,plan,status,date,expiry,warranty})=>({code,product,plan,status,date,expiry,warranty}));
  const last=history.at(-1);
+ if(last?.sender==='customer'&&last.hasImage===true)return {handoff:true,usage:null};
  if(last?.sender==='customer'&&needsSupportOperator(last.body))return {handoff:true,usage:null};
  const context=supportConversationContext(history,safeOrders.map(x=>x.code),safeOrders.map(x=>x.product));
  let attempts=0;
@@ -140,5 +143,7 @@ export async function requestCustomerSupportReply({orders,history,knowledge},env
    knowledge:knowledge.map(({question,answer,product})=>({question,answer,product}))
   })}]},env);
  // Treat the token as a protocol marker even if the model surrounds it with prose.
- return /\bHANDOFF\b/i.test(text)?{handoff:true,usage}:{handoff:false,text,usage};
+ if(/\bHANDOFF\b/i.test(text))return {handoff:true,usage};
+ if(/(?:şək(?:il|l)|skrinşot|screenshot|fayl)/iu.test(text))return {handoff:false,text:SUPPORT_AI_ERROR_TEXT,usage};
+ return {handoff:false,text,usage};
 }

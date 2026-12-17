@@ -33,6 +33,17 @@ try{
  assert.equal((await replies(ids.a)).length,1);assert.equal(modelCalls,1);
  assert.equal((await replies(ids.a))[0].input_tokens,10);
  assert.match(JSON.stringify(seen),/salamlaşma/);
+ await reopen('c');
+ const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+ const file=await supportCustomer(pool,identities.c,'upload',{threadId:ids.c,clientId:id(),name:'fixture.png',mime:'image/png',base64:png});
+ const image={threadId:ids.c,clientId:id(),body:'',attachmentId:file.id};
+ await supportCustomer(pool,identities.c,'send',image);
+ await supportCustomer(pool,identities.c,'send',image);
+ const imageChat=await supportCustomer(pool,identities.c,'thread',{}, {id:ids.c});
+ assert.equal(imageChat.thread.mode,'waiting');
+ assert.equal(imageChat.messages.filter(m=>m.sender==='bot'&&m.body==='Şəklinizi aldım, operatorumuz baxıb cavab verəcək.').length,1);
+ assert.equal(modelCalls,1);
+ assert.equal((await replies(ids.c)).length,0);
  const oneHandoff=await send('a','',{handoff:true});
  assert.equal(oneHandoff.thread.mode,'waiting');
  await send('a','',{handoff:true});

@@ -11,7 +11,7 @@ import {randomUUID,createHash,randomBytes} from 'node:crypto';
 import {isOwner} from './owner-auth.mjs';
 import {aiAvailable,claudeText,ASSIST_MODEL,rateLimiter} from './anthropic.mjs';
 import {ensureSupportAI,SUPPORT_AI_JOBS,supportAIEnabled,requestCustomerSupportReply,supportOwnedOrderFacts,
- readSupportAISettings,needsSupportOperator,handoffCopy,SUPPORT_AI_FAILURE} from './support-ai-reply.mjs';
+ readSupportAISettings,needsSupportOperator,handoffCopy,SUPPORT_AI_FAILURE,SUPPORT_AI_IMAGE_HANDOFF} from './support-ai-reply.mjs';
 import {requireAllowed} from './group-control.mjs';
 const S='mirpanel_community.',fail=(status,message)=>Object.assign(Error(message),{status});
 const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(x);
@@ -38,7 +38,7 @@ async function message(c,t,sender,body,clientId=randomUUID(),actor=null,hash=nul
 async function handoffAI(c,t,copy){
  if(t.mode!=='bot'||t.assigned_to)return false;
  t.status='waiting';t.mode='waiting';
- await message(c,t,'bot',handoffCopy(copy));
+ await message(c,t,'bot',copy===SUPPORT_AI_IMAGE_HANDOFF?copy:handoffCopy(copy));
  return true;
 }
 async function resumeQuietSupport(c,t){
@@ -188,8 +188,9 @@ async function readAck(c,t,value,actor=null){const n=seq(value);if(actor)await c
 async function extras(c,t,b,uploader){
  if(b.replyTo&&!uuid(b.replyTo)||b.attachmentId&&!uuid(b.attachmentId))throw fail(400,'Mesaj istinadı düzgün deyil.');
  if(b.replyTo&&!(await c.query(`select 1 from ${S}support_messages where id=$1 and thread_id=$2`,[b.replyTo,t.id])).rowCount)throw fail(404,'Bu yazışmada cavablandırılan mesaj tapılmadı.');
- if(b.attachmentId&&!(await c.query(`select 1 from ${S}support_files where id=$1 and thread_id=$2 and uploader=$3 and not exists(select 1 from ${S}support_message_audit where thread_id=$2 and removed_file=$1)`,[b.attachmentId,t.id,uploader])).rowCount)throw fail(404,'İcazəli fayl tapılmadı.');
- return {reply:b.replyTo||null,attachment:b.attachmentId||null};
+ const file=b.attachmentId?(await c.query(`select mime from ${S}support_files where id=$1 and thread_id=$2 and uploader=$3 and not exists(select 1 from ${S}support_message_audit where thread_id=$2 and removed_file=$1)`,[b.attachmentId,t.id,uploader])).rows[0]:null;
+ if(b.attachmentId&&!file)throw fail(404,'İcazəli fayl tapılmadı.');
+ return {reply:b.replyTo||null,attachment:b.attachmentId||null,attachmentMime:file?.mime||null};
 }
 async function media(c,t,action,b,q,uploader){
  if(action==='file'){if(!uuid(q.fileId))throw fail(400,'Fayl seçin.');const f=(await c.query(`select * from ${S}support_files where id=$1 and thread_id=$2 and not exists(select 1 from ${S}support_message_audit where thread_id=$2 and removed_file=$1)`,[q.fileId,t.id])).rows[0];if(!f)throw fail(404,'Fayl tapılmadı.');if(q.raw==='1'){if(!/^image\/(png|jpeg|webp|gif)$/.test(f.mime))throw fail(415,'Bu fayl şəkil deyil.');return {mime:f.mime,rawBytes:f.bytes};}return {name:f.name,mime:f.mime,base64:f.bytes.toString('base64')};}
@@ -224,11 +225,12 @@ export async function supportCustomer(pool,identity,action,b={},q={}){
  }
  const faq=action==='send'&&b.faqHandoff!==undefined?await supportFaq(pool):null;
  await ensurePrivateSupport(pool);
- const mayRequestAI=identity.userId&&aiAvailable()&&(action==='send'&&b.messageAction===undefined||['session','thread'].includes(action));
+ const mayRequestAI=identity.userId&&aiAvailable()&&(action==='send'&&b.messageAction===undefined||['session','start','thread'].includes(action));
  let aiReady=false,aiJob; if(mayRequestAI){try{await ensureSupportAI(pool);aiReady=true;}catch{/* Existing operator flow remains available. */}}
  const c=await pool.connect();let result;
  try{await c.query('begin');await c.query("set local statement_timeout='8s'");
  const cfg=await config(c),viewer={customer:identity.userId};if(identity.guestHash&&!identity.userId)await c.query('select pg_advisory_xact_lock(hashtextextended($1,927001))',[identity.guestHash]);
+ cfg.aiEnabled=aiReady&&await supportAIEnabled(c);
  if(action==='product-request'){
   if(!identity.userId)throw fail(401,'Sorğu göndərmək üçün daxil olun və ya qeydiyyatdan keçin.');
   await requireAllowed(c,identity.userId);
@@ -293,7 +295,8 @@ export async function supportCustomer(pool,identity,action,b={},q={}){
     if(event)await c.query(`update ${S}support_messages set order_chat_reply=$2 where id=$1`,
      [saved.id,{id:event.id,kind:event.kind,orderCode:event.orderCode,body:orderNoticeQuote(event)}]);
     if(t.mode==='bot'){
-     if(faq||b.handoff===true||needsSupportOperator(text)||!aiReady||!await supportAIEnabled(c))await handoffAI(c,t);
+     if(extra.attachmentMime?.startsWith('image/'))await handoffAI(c,t,SUPPORT_AI_IMAGE_HANDOFF);
+     else if(faq||b.handoff===true||needsSupportOperator(text)||!cfg.aiEnabled)await handoffAI(c,t);
      else{
       const {rows:[{count}]}=await c.query(`select count(*)::int from ${SUPPORT_AI_JOBS} where thread_id=$1
        and created_at>clock_timestamp()-interval '1 minute'`,[t.id]);
@@ -333,31 +336,23 @@ async function assistContext(c,t){
  const rows=(await c.query(`select m.sender,m.body,m.created_at,f.id file_id,f.mime from ${S}support_messages m left join ${S}support_files f on f.id=m.attachment_id and f.thread_id=m.thread_id where m.thread_id=$1 and m.sender in('customer','staff','bot') order by m.seq desc limit 15`,[t.id])).rows.reverse();
  return {images:[],messages:rows.map(r=>({sender:r.sender,body:String(r.body||'').slice(0,500),at:r.created_at,image:!!(r.file_id&&ASSIST_IMAGES.has(r.mime))}))};
 }
-export async function askAssistant({messages,images=[],question,image}){
+export async function askAssistant({messages,question}){
  const lines=messages.map(m=>(m.sender==='customer'?'Müştəri':m.sender==='staff'?'Əməkdaş':'Bot')+': '+(m.body||'')+(m.image?' [şəkil]':'')).join('\n');
- const content=[...images.map(x=>({type:'image',source:{type:'base64',media_type:x.mime,data:x.base64}})),
-  ...(image?[{type:'image',source:{type:'base64',media_type:image.mime,data:image.base64}}]:[]),
-  {type:'text',text:'Yazışma (son 15 mesaj, köhnədən yeniyə'+(images.length?'; birinci şəkil yazışmanın son şəklidir':'')+(image?'; sonuncu şəkil əməkdaşın əlavə etdiyidir':'')+'):\n<conversation>\n'+lines+'\n</conversation>\n\nƏməkdaşın sualı: '+(question||'Bu yazışmaya necə cavab verim?')+'\n\nCavabı JSON kimi ver: reason — Səbəb (1-2 cümlə, əməkdaş üçün, Azərbaycan dilində), reply — Müştəriyə cavab (ən çox 3 qısa cümlə).'}];
+ const content=[{type:'text',text:'Yazışma (son 15 mesaj, köhnədən yeniyə):\n<conversation>\n'+lines+'\n</conversation>\n\nƏməkdaşın sualı: '+(question||'Bu yazışmaya necə cavab verim?')+'\n\nŞəkil istəmə. Ekrandakı xətanın mətnini və cihazı soruş. Cavabı JSON kimi ver: reason — Səbəb (1-2 cümlə, əməkdaş üçün, Azərbaycan dilində), reply — Müştəriyə cavab (ən çox 3 qısa cümlə).'}];
  const raw=await claudeText({model:ASSIST_MODEL,system:ASSIST_SYSTEM,maxTokens:400,effort:'low',thinking:{type:'between_tools'},timeout:60000,
   format:{type:'json_schema',schema:{type:'object',properties:{reason:{type:'string'},reply:{type:'string'}},required:['reason','reply'],additionalProperties:false}},
   messages:[{role:'user',content}]});
  try{const d=JSON.parse(raw);return {reason:String(d.reason||'').trim(),reply:String(d.reply||'').trim()};}catch{return {reason:'',reply:raw};}
 }
 const assistLimit=rateLimiter(10,60000);
-function assistImage(b,key='image'){
- if(b[key]==null)return null;const m=String(b[key]?.mime||''),data=String(b[key]?.base64||'');
- if(!ASSIST_IMAGES.has(m)||!/^[A-Za-z0-9+/=]+$/.test(data))throw fail(400,'Yalnız JPG və ya PNG şəkil əlavə edin.');
- const bytes=Buffer.from(data,'base64');if(!bytes.length||bytes.length>3*1024*1024)throw fail(413,'Şəkil ən çox 3 MB ola bilər.');
- const png=bytes[0]===0x89&&bytes[1]===0x50&&bytes[2]===0x4e&&bytes[3]===0x47,jpg=bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff;
- if(m==='image/png'&&!png||m==='image/jpeg'&&!jpg)throw fail(400,'Şəkil faylı düzgün deyil.');return {mime:m,base64:data};
-}
 // Permission first (same thread rules as reading the conversation), then key, then the per-member limit.
 export async function supportAssist(pool,actor,b={},{rateKey=null,ask=askAssistant}={}){
- const question=typeof b.question==='string'?b.question.trim().slice(0,2000):'',image=assistImage(b),chatImage=assistImage(b,'chatImage');
+ const question=typeof b.question==='string'?b.question.trim().slice(0,2000):'';
  const ctx=await supportStaff(pool,actor,'assist-context',{threadId:b.threadId});
+ if(b.image!=null||b.chatImage!=null)throw fail(400,'Şəkillər AI-ya göndərilmir.');
  if(!aiAvailable())throw fail(503,'AI hazırda əlçatan deyil.');
  if(!assistLimit(String(rateKey||actor)))throw fail(429,'Bir dəqiqədə ən çox 10 AI sorğusu. Bir az gözləyin.');
- let out;try{out=await ask({...ctx,images:chatImage?[chatImage]:[],question,image});}catch(e){throw fail(e.code==='AI_UNAVAILABLE'?503:502,e.code==='AI_UNAVAILABLE'?'AI hazırda əlçatan deyil.':'AI cavabı alınmadı. Yenidən cəhd edin.');}
+ let out;try{out=await ask({messages:ctx.messages,question});}catch(e){throw fail(e.code==='AI_UNAVAILABLE'?503:502,e.code==='AI_UNAVAILABLE'?'AI hazırda əlçatan deyil.':'AI cavabı alınmadı. Yenidən cəhd edin.');}
  return {ok:true,reason:out.reason,reply:out.reply,sent:false};
 }
 const pendingSupportLists=new WeakMap();

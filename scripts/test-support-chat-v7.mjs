@@ -66,13 +66,13 @@ try{
  const count=async()=>(await pool.query('select count(*)::int n from mirpanel_community.support_messages where thread_id=$1',[f.ids.a])).rows[0].n;
  const before=await count();
  const PNG='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
- const ans=await supportAssist(pool,'staff',{threadId:f.ids.a,question:'Nə cavab verim?',image:{mime:'image/png',base64:PNG}},{rateKey:'k1'});
+ const ans=await supportAssist(pool,'staff',{threadId:f.ids.a,question:'Nə cavab verim?'},{rateKey:'k1'});
  ok(ans.sent===false&&ans.reply==='Salam! Necə kömək edə bilərik?'&&ans.reason,'answer returned, sent:false');
  ok(await count()===before,'no message written to the customer');
  ok(body.model==='claude-sonnet-5-5'&&body.system===ASSIST_SYSTEM&&ASSIST_SYSTEM.includes('ən çox 3 qısa cümlə')&&body.max_tokens===400&&body.thinking?.type==='between_tools','sonnet, short prompt, 400 tokens');
- const content=body.messages[0].content;ok(content.filter(b=>b.type==='image').length===1&&content.at(-1).text.includes('Sınaq mesajı a'),'staff image only; chat images not sent by default');
+ const content=body.messages[0].content;ok(content.every(b=>b.type!=='image')&&content.at(-1).text.includes('Sınaq mesajı a'),'staff assistant sends only text');
  ok(usage.length&&usage.every(l=>/^AI_USAGE \{"model":"claude-sonnet-5-5","input_tokens":\d+,"output_tokens":\d+\}$/.test(l)),'log: AI_USAGE only '+usage.at(-1));
- await supportAssist(pool,'staff',{threadId:f.ids.a,question:'x',chatImage:{mime:'image/png',base64:PNG}},{rateKey:'k1b'});ok(body.messages[0].content.filter(b=>b.type==='image').length===1,'checkbox: exactly one chat image');
+ for(const key of ['image','chatImage'])await rejects(supportAssist(pool,'staff',{threadId:f.ids.a,question:'x',[key]:{mime:'image/png',base64:PNG}},{rateKey:'k1b'}),400,'legacy image payload refused');
  for(let i=0;i<20;i++)await pool.query("insert into mirpanel_community.support_messages(id,thread_id,client_id,sender,body) values($1,$2,$3,'customer',$4)",[f.id(),f.ids.a,f.id(),'Limit '+i+' '+'y'.repeat(700)]);
  await supportAssist(pool,'staff',{threadId:f.ids.a,question:'x'},{rateKey:'k1c'});const conv=body.messages[0].content.at(-1).text.match(/<conversation>\n([\s\S]*)\n<\/conversation>/)[1].split('\n');
  ok(conv.length===15&&conv[0].startsWith('Müştəri: Limit 5 ')&&conv.every(l=>l.length<=520)&&body.messages[0].content.every(b=>b.type!=='image'),'last 15 messages, 500 chars each, no image');
