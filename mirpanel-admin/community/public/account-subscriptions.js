@@ -1,4 +1,5 @@
 import {openSubscriptionPicker} from './subscription-picker.js?v=netflix-purchase-flows-1';
+import {renewalIcon,ensureRenewalCardStyle} from './renewal-card.js?v=renewal-badges-1';
 const svgPaths={
  calendar:'M4 5h16v16H4z M8 3v4m8-4v4M4 10h16M8 15h2m4 0h2',
  wallet:'M20 8V6a2 2 0 0 0-2-2H6a3 3 0 0 0 0 6h14v10H6a3 3 0 0 1-3-3V7m17 5h-4v4h4m-3-2h.01',
@@ -36,6 +37,7 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
  let running=false,dialog=null,soonOnly=false,deepLinkHandled=false,hasData=!!initial,lastData=null,refreshFailed=false,applePending=false;
  const alive=()=>!life.signal.aborted&&root.isConnected;
  function picker(row,resumeDraft){
+  if(row.paidRenewal)return;
   if(row.openRenewal?.paid&&row.openRenewal.orderCode){
    location.href=((window.MirpanelPreview||window.MirpanelManagement)?location.pathname:'/profil')+'?tab=sifarislerim&order='+encodeURIComponent(row.openRenewal.orderCode);
    return;
@@ -55,6 +57,28 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
   const expiry=time?el('span',{class:'subs-expiry'},ended?'Bitdi: ':'Bitir: ',time):null;
   const item=el('article',{class:'subs-card','data-subscription-id':row.id,tabindex:'-1','data-expired':String(ended),'data-ending-soon':endingSoon?'true':undefined},
    el('div',{class:'subs-card-head'},photo,el('div',{class:'subs-product'},el('h2',{},row.title),el('p',{},el('span',{class:'subs-plan'},row.plan),expiry)),remaining));
+  if(row.paidRenewal){
+   ensureRenewalCardStyle();
+   const old=row.paidRenewal.expiresOn||row.expiresOn;
+   const validDate=/^\d{4}-\d{2}-\d{2}$/.test(old||'');
+   const date=validDate?old.split('-').reverse().join('.'):null;
+   const badge=el('span',{class:'subs-renewed-badge'});
+   badge.innerHTML=renewalIcon()+' Yenilənib';
+   item.querySelector('h2').after(badge);
+   remaining.remove();
+   if(expiry)expiry.remove();
+   const remainingDays=validDate?Math.max(0,Math.floor((Date.parse(old+'T00:00:00+04:00')+14400000)/86400000)-Math.floor((Date.now()+14400000)/86400000)):null;
+   const details=el('div',{class:'subs-renewed-details'});
+   if(date)details.append(el('span',{},'Cari abunə bitir: ',el('time',{datetime:old},date)));
+   if(remainingDays!==null)details.append(el('span',{},'Qalıb: '+remainingDays+' gün'));
+   const done=row.paidRenewal.state==='delivered';
+   const message=done?'Yeniləməniz tamamlanıb.':!date?'Yeniləməniz ödənilib.':row.paidRenewal.method==='new_account'?
+    'Yeniləməniz ödənilib. '+date+'-da cari abunə bitən kimi yeni hesab məlumatları Sifarişlərim-də görünəcək.':
+    'Yeniləməniz ödənilib. Cari abunəniz '+date+'-da bitən kimi yeni müddət avtomatik başlayacaq.';
+   const disabled=el('button',{type:'button',class:'subs-renew subs-renewed-button',disabled:'disabled'},'Yenilənib');
+   item.append(details,el('p',{class:'subs-renew-status'},message),el('div',{class:'subs-actions'},disabled));
+   return item;
+  }
   if(!newPurchase&&!expiredNetflix(row)&&knownPrice(row.renewalCents))item.append(el('dl',{class:'subs-prices'},el('div',{},el('dt',{title:'Cari yeniləmə qiyməti'},'Yeniləmə'),el('dd',{},azMoney(row.renewalCents)))));
   if(row.renewalStatus==='renewal_waiting'){expiry?.append(el('strong',{class:'subs-renew-status'},' · Yenilənəcək'));item.append(el('p',{class:'subs-renew-status'},'Yeniləmə ödənişi qəbul edilib. Mövcud abunəliyiniz bitəndə icraya yönləndiriləcək'));}
   if(rowStatus&&row.renewalStatus!=='renewal_waiting')item.append(el('p',{class:'subs-renew-status'},rowStatus));

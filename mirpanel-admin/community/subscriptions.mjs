@@ -245,7 +245,7 @@ export async function customerSubscriptions(pool,user,catalog,snapshot,sources=n
  const visible=entries;
  if(!visible.length)return {accountId:user,subscriptions:[]};
  const scheduled=(await pool.query("select to_regclass('mirpanel_community.scheduled_renewals') present")).rows[0].present?
-  (await pool.query("select source_id,state from mirpanel_community.scheduled_renewals where user_id=$1 and source_id=any($2::uuid[]) and state<>'cancelled' order by created_at desc",[user,visible.map(x=>x.id)])).rows:[];
+  (await pool.query("select source_id,state,method,base_expires_on::text from mirpanel_community.scheduled_renewals where user_id=$1 and source_id=any($2::uuid[]) and state<>'cancelled' order by created_at desc",[user,visible.map(x=>x.id)])).rows:[];
  // Expiry data remains useful if catalog or inventory is temporarily unavailable.
  const [{data,stock},special]=await Promise.all([
   sources||subscriptionSources(catalog,snapshot),
@@ -283,6 +283,9 @@ export async function customerSubscriptions(pool,user,catalog,snapshot,sources=n
   x.renewUrl=p?.active!==false&&x.options.some(o=>o.canRenew)?'/mehsul/'+encodeURIComponent(productSeoSlug(p)||p.id):null;
   x.renewalUnavailable=x.renewUrl?null:data&&stock&&special?'Məhsulun satışı hazırda bağlıdır.':'Satış məlumatı hazırda alınmır. Yenidən yoxlayın.';
   const renewal=scheduled.find(r=>r.source_id===x.id);if(renewal){x.renewalBlocked=true;x.renewalMessage=({paid_waiting:'Ödənilib — yenilənmə gözlənilir',awaiting_delivery:'Ödənilib — təhvil gözlənilir',delivered:'Yenilənib',needs_funds:'Yenilənmə qeydə alınıb — balans çatmır',blocked:'Yenilənmə yoxlanılır',authorized:'Yenilənmə planlaşdırılıb'})[renewal.state]||'Yenilənmə qeydə alınıb';}
+  if(renewal&&['paid_waiting','awaiting_delivery','delivered'].includes(renewal.state)){
+   x.paidRenewal={method:renewal.method,state:renewal.state,expiresOn:renewal.base_expires_on};
+  }
  }
  return {accountId:user,subscriptions:visible.sort((a,b)=>Number(a.expired)-Number(b.expired)||(a.expired?String(b.expiresOn).localeCompare(String(a.expiresOn)):(a.days??Infinity)-(b.days??Infinity))||a.title.localeCompare(b.title,'az'))};
 }

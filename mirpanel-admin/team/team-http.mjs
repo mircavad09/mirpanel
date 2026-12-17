@@ -316,7 +316,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
     if(req.method!=='GET')return json(res,405,{code:'TEAM_METHOD'}),true;
     res.setHeader('Cache-Control','private, no-store');
     const q=new URL(req.url,'http://x').searchParams;
-    try{return json(res,200,await renewalRead({filter:q.get('filter'),range:q.get('range'),page:q.get('page')},member.role==='seller'?member.products||[]:null)),true;}
+    try{return json(res,200,await renewalRead({filter:q.get('filter'),range:q.get('range'),page:q.get('page'),countOnly:q.get('countOnly')},member.role==='seller'?member.products||[]:null)),true;}
     catch{return json(res,503,{error:'Yenilənmələr hazırda əlçatan deyil.'}),true;}
    }
    if(finance&&['/api/team/seller-finance','/api/team/seller-orders'].includes(pathname)){

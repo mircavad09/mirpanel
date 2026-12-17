@@ -1686,6 +1686,8 @@ th {
 .renewalDays[data-urgency=high]{background:#3a1517;color:#f87171}
 .renewalExpiry [data-renewal-move]{border-color:#c9a227;color:#f5c400}
 .renewalQueueReason{justify-self:start;background:#102a3e;color:#7cc4ff;border-radius:8px;padding:5px 8px}
+.renewalPendingBadge{display:inline-flex;align-items:center;gap:6px;width:fit-content;max-width:100%;padding:5px 8px;border-radius:8px;background:#163227;color:#86efac}
+.renewalPendingBadge svg{flex:none;color:inherit}
 @media(max-width:600px){.renewalRows .hasExpiry{grid-template-columns:1fr}}
 .renewalPolicy{display:grid;grid-template-columns:minmax(0,1fr) minmax(160px,1fr);align-items:center;gap:8px;margin:8px 0;font-size:12px}.renewalPolicy select{width:100%;min-height:44px;background:#181818;color:#fff;border:1px solid #444;border-radius:8px;padding:6px}.paymentScheduledRenewals button{min-height:44px}
 @media(max-width:600px){.renewalPolicy{grid-template-columns:1fr}.paymentScheduledRenewals{padding:10px}.renewalFilterBar .btn{flex:1 1 130px;font-size:11px}}

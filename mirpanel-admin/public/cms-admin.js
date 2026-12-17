@@ -165,7 +165,7 @@
     if (view === "orderGuide") renderOrderGuide();
     if (view === "history") { void loadHistory(); void verifyPublication(); }
     if (view === "dashboard") { renderDashboard(); void loadDashboard(); startDashboardTimers(); } else stopDashboardTimers();
-    if(sellerTeam&&['sellerFinance','paymentOrders'].includes(view))void import('/team-seller-finance.js?v=renewal-delivery-1').then(m=>{
+    if(sellerTeam&&['sellerFinance','paymentOrders'].includes(view))void import('/team-seller-finance.js?v=renewal-badges-1').then(m=>{
       if(view==='sellerFinance')m.mountSellerFinance(el('sellerFinanceView'),{withOrders:true});
       else m.mountSellerOrderTabs(el('paymentOrdersView')?.querySelector('.cmsPanel'));
     }).catch(()=>{if(view==='sellerFinance')el('sellerFinanceView').textContent='Hesabat yüklənmədi.';});
@@ -241,7 +241,7 @@
     createView("paymentOrders", panel('Sifarişlər', "Təhvil növbəsi, ödənilmiş yeniləmələr və sifariş tarixçəsi.", `<div class="paymentOrderToolbar">
       <div class="paymentOrderTabs" role="tablist" aria-label="Sifariş statusları"${sellerTeam?' hidden':''}>
         ${orderTab('pending','Gözləyən sifarişlər','M6 3h12 M6 21h12 M7 3v4l5 5-5 5v4 M17 3v4l-5 5 5 5v4','paymentPendingTabCount')}
-        ${sellerTeam?'':`${orderTab('renewals','Yenilənənlər','M20 7v5h-5 M4 17v-5h5 M5 8a8 8 0 0 1 13-2l2 3 M19 16a8 8 0 0 1-13 2l-2-3')}
+        ${sellerTeam?'':`${orderTab('renewals','Yenilənənlər','M20 7v5h-5 M4 17v-5h5 M5 8a8 8 0 0 1 13-2l2 3 M19 16a8 8 0 0 1-13 2l-2-3','paymentRenewalCount')}
         ${orderTab('today','Bu gün tamamlananlar','M4 12l5 5L20 6','paymentTodayCount')}
         ${orderTab('all','Ümumi sifarişlər','M8 6h12 M8 12h12 M8 18h12 M4 6h.01 M4 12h.01 M4 18h.01','paymentAllCount')}
         ${orderTab('cancelled','Ləğv edilənlər','M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M9 9l6 6m0-6-6 6','paymentCancelledCount')}

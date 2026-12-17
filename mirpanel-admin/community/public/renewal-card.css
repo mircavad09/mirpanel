@@ -1,0 +1,21 @@
+.renewalRows .renewalCard{display:grid;gap:12px;padding:14px;border:1px solid #2b313a;border-radius:12px;min-width:0;overflow-wrap:anywhere}
+.renewalRows .renewalCard.hasExpiry{grid-template-columns:minmax(0,1fr) minmax(185px,225px)}
+.renewalRowDetails,.renewalExpiry{display:grid;gap:7px;align-content:start;min-width:0}
+.renewalRowDetails small,.renewalExpiry small{color:#aeb5be}
+.renewalCardTop,.renewalCardProduct,.renewalTag{display:flex;align-items:center;gap:8px}
+.renewalCardTop{flex-wrap:wrap}.renewalCardProduct img{flex:none;object-fit:contain;border-radius:8px}
+.renewalCardProduct small,.renewalExpiry time small{display:block;font-weight:400}
+.renewalTag{width:fit-content;max-width:100%;border-radius:8px;padding:4px 8px;color:#86efac;background:#163227;font-size:12px;font-weight:600}
+.renewalTag svg{flex:none}.renewalTagMethod{color:#c5cbd1;background:#252a31}
+.renewalExpiry{background:#101317;border:1px solid #2b313a;border-radius:10px;padding:10px}
+.renewalExpiry time{font-size:20px;font-weight:700}
+.renewalExpiry progress{width:100%;height:4px;accent-color:#88919b}
+.renewalExpiry .renewalDays{justify-self:start;font-size:11px;padding:3px 7px;border-radius:7px;background:#163227;color:#86efac}
+.renewalExpiry .renewalDays[data-urgency=soon],.renewalExpiry .renewalStock[data-stock=no]{color:#fb923c}
+.renewalExpiry .renewalDays[data-urgency=high]{background:#3a1517;color:#f87171}
+@media(max-width:640px){.renewalRows .renewalCard.hasExpiry{grid-template-columns:minmax(0,1fr)}}
+.subs-renewed-badge{display:inline-flex;align-items:center;gap:5px;width:fit-content;border-radius:8px;padding:3px 8px;background:#163227;color:#86efac;font-size:12px;font-weight:600}
+.subs-renewed-badge svg{flex:none;fill:none;stroke:currentColor;stroke-width:2}
+.subs-renewed-details{display:flex;flex-wrap:wrap;gap:6px 16px;color:#b8bec6;font-size:13px}
+.subs-renewed-button:disabled{cursor:default;background:#163227;color:#86efac}
+@media(max-width:420px){.subs-renewed-details{flex-direction:column}}

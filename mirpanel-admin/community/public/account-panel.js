@@ -1,5 +1,5 @@
 import '/request-recovery.js?v=bounded-1';
-import {accountLabels,accountTab,accountMenu,accountSlugs,ordersLoader,profileLoader,ensureProfileLoadingStyle} from './profile-shell.js?v=tokens-1';
+import {accountLabels,accountTab,accountMenu,accountSlugs,ordersLoader,profileLoader,ensureProfileLoadingStyle} from './profile-shell.js?v=renewal-badges-1';
 const tabModules=new Map();
 const sessionKey=Symbol.for('mirpanel.profile.session-lists');
 const sessionLists=window[sessionKey]??={uid:null,entries:new Map(),views:new Map(),listening:false};
@@ -83,7 +83,7 @@ export function renderAccountPanel(ctx){
  const readList=async()=>{const data=await api(listPath);return data;};
  const pending=listPath?(ctx.initialOrdersRequest?.path===listPath?ctx.initialOrdersRequest.promise:readList()):null;
  if(ctx.initialOrdersRequest?.path===listPath)ctx.initialOrdersRequest=null;void pending?.catch(()=>{});
- const url={profile:'./profile.js?v=profile-visuals-20261207',orders:'/browser-orders.js?v=renewal-delivery-1',codes:'./account-codes.js?v=product-credentials-2',payments:'./account-payments.js?v=terminal-history-1',subscriptions:'./account-subscriptions.js?v=netflix-purchase-flows-1',expenses:'./account-expenses.js?v=expenses-report-20261127'}[id];
+ const url={profile:'./profile.js?v=profile-visuals-20261207',orders:'/browser-orders.js?v=renewal-delivery-1',codes:'./account-codes.js?v=product-credentials-2',payments:'./account-payments.js?v=terminal-history-1',subscriptions:'./account-subscriptions.js?v=renewal-badges-1',expenses:'./account-expenses.js?v=expenses-report-20261127'}[id];
  const tabModule=url?(tabModules.get(id)||window.MirpanelRecovery.module(new URL(url,import.meta.url).href,{signal:life.signal}).then(m=>{tabModules.set(id,m);return m;})):null;
  void tabModule?.catch?.(()=>{});
  try{
