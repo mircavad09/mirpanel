@@ -981,6 +981,7 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
   }
   async function loadOrders({automatic=false}={}) {
     if(window.MirpanelTeam?.role==='seller'){document.dispatchEvent(new Event('mirpanel:seller-order-change'));return;}
+    void renderOwnerRenewalRepair().catch(()=>{});
     if(!automatic||!recoveryReport)renderDeliveryRecovery();
     // Renewal sub-states remain on the server; the tab has one paid list.
     if(['expiring','renewals'].includes(paymentState.orderQuery.tab)){
@@ -1121,6 +1122,31 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
   let renewalFilter='waiting',renewalRange='all',renewalPage=1,renewalRequest=0,renewalTab;
   const renewalDate=new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',day:'2-digit',month:'2-digit',year:'numeric'});
   const renewalCards=()=>import('/community-assets/renewal-card.js?v=renewal-badges-1');
+  let ownerRepair,ownerRepairModule;
+  async function renderOwnerRenewalRepair(){
+    const active=()=>!window.MirpanelTeam&&!/^\/team(?:\/|$)/.test(location.pathname)&&paymentState.orderQuery.tab==='renewals';
+    if(!active()){ownerRepair?.show(false);return;}
+    if(!ownerRepair){
+      ownerRepairModule??=import('/community-assets/admin-renewal-repair.js?v=renewal-repair-1').catch(error=>{ownerRepairModule=null;throw error;});
+      const {createRenewalRepair}=await ownerRepairModule;
+      const anchor=$p('scheduledRenewals')||$p('paymentOrdersList');
+      if(!active()||!anchor)return;
+      ownerRepair??=createRenewalRepair(anchor,{api:paymentApi,onApplied:async()=>{
+        invalidateOrders();
+        const revision=orderRevision;
+        const pending=new URLSearchParams(Object.entries(emptyQuery('pending')).filter(([,value])=>value!==''));
+        pending.set('pendingStage',paymentState.pendingStage);
+        pending.set('listOnly','true');
+        const warmPending=requestOrderPage(pending).then(result=>{
+          if(revision===orderRevision&&Array.isArray(result.orders)&&result.statistics&&result.pagination)
+            orderPages.set(pending.toString(),result);
+        });
+        await Promise.allSettled([loadOrders(),refreshOrderCounts(true),warmPending]);
+      }});
+    }
+    ownerRepair.show(true);
+    if(!ownerRepair.isBusy())await ownerRepair.refresh();
+  }
   const renewalReadPath=()=>window.MirpanelTeam?'/api/team/order-renewals':'/api/admin/community/renewals';
   async function renderScheduledRenewals(){
     let host=$p('scheduledRenewals');

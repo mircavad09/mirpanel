@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {createServer} from 'node:http';
 import {randomUUID,randomBytes} from 'node:crypto';
 import pg from '../mirpanel-admin/node_modules/pg/lib/index.js';
 import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';
@@ -176,6 +177,12 @@ try{
   await routes.handle({method:'POST',url:'/api/team/login',headers:{}},res,'/api/team/login');
   assert.equal(res.status,200);
   const cookie=res.headers['Set-Cookie'].split(';')[0],endpoint='/api/team/order-renewals';
+  const repairPath='/api/admin/community/renewals/repair';
+  for(const method of ['GET','POST']){
+   const denied=await routes.gate({method,url:repairPath,headers:{cookie}},res,repairPath);
+   assert.equal(denied.handled,true);
+   assert.equal(res.status,403,role+' '+method+' repair deny');
+  }
   for(const filter of ['waiting','renewed','unrenewed','delivery']){
    await routes.handle({method:'GET',url:endpoint+'?filter='+filter,headers:{cookie}},res,endpoint);
    assert.equal(res.status,200,role+' '+filter);
@@ -209,6 +216,72 @@ try{
  assert.equal(JSON.stringify(await row(linked[0].id)),before);
  await assert.rejects(repairSelectedRenewals(pool,catalog,()=>security,'fixture',{apply:true,orderCodes:['25001']}),{status:403});
  assert.deepEqual(await repairSelectedRenewals(pool,catalog,()=>security,'fixture-owner',{apply:true,orderCodes:['25001']}),{results:[]});
+ // Real PostgreSQL fixture for the four rows consumed by the owner UI.
+ const legacy=async(code,product,days)=>{
+  const legacyId=randomUUID(),checkout=randomUUID(),sourceId=randomUUID();
+  const timing=(await pool.query(`select clock_timestamp()+$1*interval '1 day' due,
+   ((clock_timestamp() at time zone 'Asia/Baku')::date+$1::int)::text expiry`,[days])).rows[0];
+  const item={productId:product,title:'Synthetic '+product,planName:plan.label,quantity:1,unitCents:200,planIndex:0,
+   sourcePlanKey:key,durationDays:7,renewalKind:'new-account',scheduledNewAccount:true,renewalSourceId:sourceId,
+   renewalOrderCode:'999',renewalDueAt:timing.due.toISOString(),renewalBaseExpiresOn:timing.expiry,renewalTimingVersion:1};
+  await pool.query(`insert into public.payment_orders(id,order_code,product_id,product_title,plan_name,amount,payment_confirmed,quantity,checkout_snapshot)
+   values($1,$2,'__cart__',$3,$4,2,true,1,$5)`,[legacyId,code,item.title,item.planName,{cartVersion:2,items:[item]}]);
+  await pool.query("insert into community_order_owners values($1,'fixture')",[legacyId]);
+  await pool.query("insert into shop_checkouts(id,owner_hash,state,order_id,user_id,request_id) values($1,'fixture','submitted',$2,'fixture',$3)",[checkout,legacyId,randomUUID()]);
+  await pool.query('insert into shop_lines(checkout_id,position,product_id,plan_id,snapshot,order_id) values($1,0,$2,\'0\',$3,$4)',
+   [checkout,product,{...item,signature:sig},legacyId]);
+  return legacyId;
+ };
+ const expired=randomUUID(),expiredDelivery=randomUUID();
+ await pool.query(`insert into public.payment_orders(id,order_code,product_id,product_title,plan_name,amount,payment_confirmed,quantity,status,service_expires_on)
+  values($1,'27001','netflix','Synthetic Netflix','1 ay',2,true,1,'completed',current_date-3)`,[expired]);
+ await pool.query("insert into community_order_owners values($1,'fixture')",[expired]);
+ await pool.query("insert into customer_order_deliveries(id,order_id,line_index,quantity,message_cipher,actor) values($1,$2,0,1,'fixture','test')",[expiredDelivery,expired]);
+ await pool.query('insert into netflix_room_units values($1)',[expiredDelivery]);
+ const hasStock=await legacy('27002','prime',-2),noStock=await legacy('27003','capcut',-2),future=await legacy('27004','prime',2);
+ const repairUnit=randomUUID();
+ await pool.query("insert into ready_stock_units(id,product_id,plan_key,plan_signature,message_cipher) values($1,'prime',$2,$3,$4)",
+  [repairUnit,key,sig,security.encryptSecret(JSON.stringify({id:repairUnit,scope:['prime',key,sig],message:'Synthetic delivery instructions'}))]);
+ // Run the existing response/body contract over loopback without a production session.
+ const ownerServer=createServer(async(req,res)=>{
+  try{
+   let result;
+   if(req.method==='GET')result={rows:await scanRenewalRepair(pool,null)};
+   else{
+    const chunks=[];for await(const chunk of req)chunks.push(chunk);
+    result=await repairSelectedRenewals(pool,catalog,()=>security,'fixture-owner',JSON.parse(Buffer.concat(chunks)));
+   }
+   res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(result));
+  }catch(error){res.writeHead(error.status||500);res.end();}
+ });
+ await new Promise(resolve=>ownerServer.listen(0,'127.0.0.1',resolve));
+ try{
+ const repairUrl='http://127.0.0.1:'+ownerServer.address().port+'/api/admin/community/renewals/repair';
+ const read=await fetch(repairUrl);assert.equal(read.status,200);const {rows:report}=await read.json();
+ assert.deepEqual(report.map(({code,issue})=>[code,issue]),[['27001','a'],['27002','b'],['27003','b'],['27004','c']]);
+ assert(report.every(r=>Object.keys(r).sort().join(',')==='code,date,issue,plan,product'));
+ const apply={apply:true,orderCodes:report.map(r=>r.code)};
+ const post=async()=>{const reply=await fetch(repairUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(apply)});assert.equal(reply.status,200);return reply.json();};
+ const result=await post();
+ assert.deepEqual(result.results,[
+  {code:'27001',state:'display_only'},{code:'27002',state:'delivered'},
+  {code:'27003',state:'awaiting_delivery'},{code:'27004',state:'paid_waiting'}
+ ]);
+ const summary=(await pool.query(`select
+  (select count(*)::int from scheduled_renewals where new_order_id=any($1::uuid[])) renewals,
+  (select count(*)::int from customer_order_deliveries where order_id=$2) deliveries,
+  (select count(*)::int from customer_order_mail where order_id=$2) mail_jobs,
+  (select count(*)::int from ready_stock_units u join customer_order_deliveries d on d.id=u.delivery_id where d.order_id=$2) stock_units`,
+  [[hasStock,noStock,future],hasStock])).rows[0];
+ assert.deepEqual(summary,{renewals:3,deliveries:1,mail_jobs:1,stock_units:1});
+ const hashes=async()=>Promise.all(['scheduled_renewals','customer_order_deliveries','ready_stock_units','customer_order_mail','renewal_events','public.payment_audit_log','public.payment_orders'].map(async table=>
+  (await pool.query(`select md5(coalesce(string_agg(to_jsonb(x)::text,',' order by to_jsonb(x)::text),'')) as hash from ${table} x`)).rows[0].hash));
+ const initialHashes=await hashes();
+ assert.deepEqual((await post()).results,
+  [{code:'27001',state:'display_only'},{code:'27003',state:'awaiting_delivery'}]);
+ assert.deepEqual(await hashes(),initialHashes);
+ }finally{ownerServer.closeAllConnections();await new Promise(resolve=>ownerServer.close(resolve));}
+ console.log('PASS: four repair cases, staff/seller 403, repeat preserves order, stock, email and audit records');
 
  await pool.query(`create table netflix_reminder_log(stage text,delivery_id uuid,order_id uuid,expires_on date,sent_at timestamptz,primary key(stage,delivery_id))`);
  const reminderSeeds=[];
