@@ -1,5 +1,5 @@
 import '/team-i18n.js?v=fix2-1';
-import {mountSupportDesk,supportSummaryPolling} from './private-support-staff.js?v=fix2-1';
+import {mountSupportDesk,supportSummaryPolling} from './private-support-staff.js?v=support-workspace-1';
 
 const $=id=>document.getElementById(id);
 const nav=$('workspaceNav'),content=$('workspaceContent'),chat=$('workspaceChat'),status=$('workspaceStatus');

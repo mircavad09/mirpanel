@@ -1,19 +1,19 @@
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const t=(key,values={})=>{
  const name='chat.'+key,i18n=window.MirpanelTeamI18n;
- return (i18n?.t(name)??'Translation unavailable').replace(/\{(\w+)\}/g,(match,k)=>Object.hasOwn(values,k)?values[k]:match);
+ return (i18n?.dict?.az?.[name]??'Məlumat əlçatan deyil').replace(/\{(\w+)\}/g,(match,k)=>Object.hasOwn(values,k)?values[k]:match);
 };
-const lang=()=>window.MirpanelTeamI18n?.lang()||'az';
-const money=(n,c='AZN')=>n==null?'—':Number(n).toFixed(2).replace('.',lang()==='az'?',':'.')+' '+(c==='AZN'?'₼':c);
-const azMonths=['yanvar','fevral','mart','aprel','may','iyun','iyul','avqust','sentyabr','oktyabr','noyabr','dekabr'];
-function date(value){
+export const supportMoney=(n,c='AZN')=>n==null?'—':Number(n).toFixed(2).replace('.',',')+' '+(c==='AZN'?'₼':c);
+const money=supportMoney;
+export function supportDate(value){
+ if(/^\d{4}-\d{2}-\d{2}$/.test(value||''))return value.split('-').reverse().join('.');
  const stamp=Date.parse(value);
  if(!Number.isFinite(stamp))return '—';
- const locale=lang(),options={timeZone:'Asia/Baku',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',hourCycle:'h23'};
- if(locale!=='az')return new Intl.DateTimeFormat(locale,options).format(stamp);
- const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{...options,month:'numeric'}).formatToParts(stamp).map(({type,value})=>[type,value]));
- return parts.day+' '+azMonths[Number(parts.month)-1]+', '+parts.hour+':'+parts.minute;
+ const options={timeZone:'Asia/Baku',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'};
+ const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',options).formatToParts(stamp).map(({type,value})=>[type,value]));
+ return parts.day+'.'+parts.month+'.'+parts.year+' '+parts.hour+':'+parts.minute;
 }
+const date=supportDate;
 const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=fn;return b;};
 const wallet=method=>/^(?:wallet|balance|balans|mirpanel balansı)$/i.test(method);
 const methodName=method=>wallet(method)?t('wallet'):/^(?:card|kart|bank kartı)$/i.test(method)?t('card'):method;
@@ -26,10 +26,18 @@ export function supportPaymentText(payment={}){
  return /^\d{4}$/.test(digits)&&digits!=='0000'?t('maskedCard',{method,digits}):t('paidMethod',{method});
 }
 function statusChip(order){
- const cancelled=['cancelled','canceled','rejected','expired','failed'].includes(order.status);
- const partial=/qismən/i.test(order.statusLabel||'');
- const state=cancelled?'cancelled':partial?'partial':order.status==='completed'?'delivered':'deliveryWaiting';
- return el('span',t(state),'ps-sheet-chip is-'+state);
+ const state=order.presentation?.state||order.status;
+ const tone=['cancelled','canceled','rejected','failed','returned','refunded'].includes(state)?'cancelled':state==='partial'?'partial':state==='completed'?'delivered':'deliveryWaiting';
+ return el('span',['cancelled','canceled'].includes(state)?'Ləğv edildi':
+  order.presentation?.label||(tone==='delivered'?'Tamamlanıb':tone==='cancelled'?'Ləğv edildi':order.statusLabel||'Hazırlanır'),'ps-sheet-chip is-'+tone);
+}
+function artwork(line,title){
+ const art=el('span',title.trim().charAt(0).toUpperCase(),'ps-sheet-art');
+ if(line.image)try{
+  const u=new URL(line.image,location.origin);
+  if(['https:','http:'].includes(u.protocol)){const img=el('img');img.alt='';img.src=u.href;img.onerror=()=>img.remove();art.append(img);}
+ }catch{}
+ return art;
 }
 function orderCard(o,line,{detail=false}={}){
  const title=line.product||o.product_title||'—',art=el('span',title.trim().charAt(0).toUpperCase(),'ps-sheet-art');
@@ -63,9 +71,17 @@ function instructionText(text){
 function renderDetail(data,body,status){
  const copy=async text=>{try{await navigator.clipboard.writeText(text);status.textContent=t('copied');}catch{status.textContent=t('copyFailed');}};
  const facts=el('dl',null,'ps-sheet-facts'),name=data.customer?.name||t('customer'),label=(key,value)=>{const row=el('div');row.append(el('dt',t(key)),el('dd',value));return row;};
- for(const line of orderLines(data))body.append(orderCard(data,line,{detail:true}));
+ for(const line of orderLines(data)){
+  const product=orderCard(data,line,{detail:true});
+  const facts=el('div',null,'ps-sheet-product-facts');
+  if(line.quantity!=null)facts.append(el('small','Təhvil verildi · '+(line.delivered||0)+'/'+line.quantity));
+  if(line.unitCents!=null)facts.append(el('small','Vahid qiyməti: '+money(line.unitCents/100,data.currency)));
+  if(line.savingsCents>0)facts.append(el('small','Qənaət: '+money(line.savingsCents/100,data.currency)));
+  if(line.warrantyUntil)facts.append(el('small','Zəmanət: '+date(line.warrantyUntil)));
+  body.append(product,facts);
+ }
  facts.append(label('customer',[name,data.customer?.memberNumber?'#'+data.customer.memberNumber:null].filter(Boolean).join(' · ')),
-  label('payment',supportPaymentText(data.payment)),label('orderDate',date(data.dates?.created||data.created_at)),label('deliveryDate',date(data.dates?.delivered)));
+  label('payment',supportPaymentText(data.payment)),label('confirmedDate',date(data.dates?.confirmed)),label('deliveryDate',date(data.dates?.delivered)));
  body.append(facts);
  const fieldNames={'E-poçt':'email','Şifrə':'password','Otaq adı':'room','Otaq kodu (PIN)':'pin','Kod':'code'};
  function fieldRow(field){
@@ -82,6 +98,7 @@ function renderDetail(data,body,status){
  for(const delivery of data.deliveries||[]){
   const card=el('div',null,'ps-sheet-delivery');account.append(card);
   if(delivery.unavailable){card.append(el('p',t('unavailable')));continue;}
+  if(data.replacements?.some(r=>r.deliveryId===delivery.id))card.append(el('strong','YENİ','ps-replacement-new'));
   if(data.deliveries.length>1)card.append(el('strong',data.items?.[delivery.line]?.product||''));
   const fields=delivery.fields||[],all=[...fields.map(f=>f.value).filter(Boolean),delivery.message].filter(Boolean);
   for(const field of fields)card.append(fieldRow(field));
@@ -92,6 +109,15 @@ function renderDetail(data,body,status){
   if(all.length){const copyAll=button(t('copyAll'),()=>void copy(all.join('\n')));copyAll.className='ps-sheet-copy-all';card.append(copyAll);}
  }
  body.append(account);
+ for(const [i,replacement] of (data.replacements||[]).entries()){
+  const box=el('section',null,'ps-sheet-replacement');
+  box.append(el('h3','↻ Əvəzləmə №'+(i+1)+' · Yeni hesab · '+date(replacement.at)),
+   el('p','Əməkdaş: '+replacement.actor),el('p','Səbəb: '+(replacement.reason||'Qeyd edilməyib')),
+   el('p',replacement.durationChanged?'Müddət dəyişib':'Müddət dəyişmir'));
+  if(replacement.newEmail)box.append(el('p','YENİ · '+replacement.newEmail,'ps-replacement-new'));
+  if(replacement.previousEmail)box.append(el('s','Köhnə hesab (artıq işləmir) · '+replacement.previousEmail));
+  body.append(box);
+ }
  const history=el('details',null,'ps-sheet-history'),rows=el('dl',null,'ps-sheet-facts');
  history.append(el('summary',t('history')));
  for(const [key,source] of [['confirmedDate','confirmed'],['completedDate','completed'],['cancelledDate','cancelled']])rows.append(label(key,date(data.dates?.[source])));
@@ -101,9 +127,9 @@ function renderDetail(data,body,status){
 
 export function openSupportOrders({api,threadId,name,trigger,valid=()=>true,detailAllowed=true}){
  const dialog=el('dialog',null,'ps-orders-dialog ps-staff-orders'),head=el('header'),title=el('h2'),close=button('✕',()=>dialog.close()),status=el('p'),body=el('div',null,'ps-orders-body');
- const back=button(t('backOrders'),()=>void list(false));back.hidden=true;close.setAttribute('aria-label',t('close'));
+ close.setAttribute('aria-label','Bağla');
  title.id='ps-orders-'+crypto.randomUUID();dialog.setAttribute('aria-labelledby',title.id);title.textContent=name+' · '+t('customerOrders');
- status.setAttribute('role','status');head.append(back,title,close);dialog.append(head,status,body);
+ status.setAttribute('role','status');head.append(title,close);dialog.append(head,status,body);
  const log=trigger?.closest('.ps-detail')?.querySelector('.ps-log'),logTop=log?.scrollTop,y=scrollY,overflow=document.body.style.overflow;
  let active=true,page=1,epoch=0,cache;
  document.body.append(dialog);document.body.style.overflow='hidden';dialog.showModal();
@@ -118,19 +144,27 @@ export function openSupportOrders({api,threadId,name,trigger,valid=()=>true,deta
  function loading(){status.textContent=t('loading');body.replaceChildren();}
  function failed(retry){status.textContent=t('loadFailed');body.replaceChildren(button(t('retry'),retry));}
  async function list(reload=true){
-  const turn=++epoch;back.hidden=true;title.hidden=false;dialog.classList.remove('is-detail');loading();
+  const turn=++epoch;loading();
   try{
    if(reload)cache=await api('orders',null,'?'+new URLSearchParams({id:threadId,page}));
    if(!current(turn))return;
    const orders=cache.orders||[],total=cache.total??((page-1)*20+orders.length);
    title.textContent=name+' · '+t('count',{n:total+(cache.more&&cache.total==null?'+':'')});status.textContent='';
-   if(!orders.length)body.append(el('p',t('noOrders')));
+   if(!orders.length)body.append(el('p','Bu müştərinin hələ sifarişi yoxdur.'));
    for(const order of orders){
-    const card=button('',()=>void detail(order));card.className='ps-order-card';
+    const row=el('article',null,'ps-order-accordion'),panel=el('div',null,'ps-order-details');
+    panel.id='ps-order-details-'+crypto.randomUUID();panel.hidden=true;
+    const card=button('',()=>void detail(order,card,panel));card.className='ps-order-card ps-order-accordion-trigger';
     card.disabled=!detailAllowed||!cache.canViewDetails||order.canViewDetails===false;
     if(card.disabled)card.title=t('detailDenied');
-    for(const line of orderLines(order))card.append(orderCard(order,line));
-    body.append(card);
+    card.setAttribute('aria-expanded','false');card.setAttribute('aria-controls',panel.id);
+    const line=orderLines(order)[0],label=el('span',null,'ps-order-accordion-label');
+    label.append(statusChip(order),el('strong','Sifariş №'+order.order_code));
+    if(order.hasReplacement)label.append(el('small','↻ Əvəzləmə','ps-replacement-new'));
+    label.append(el('time',date(order.created_at)));
+    const arrow=el('span',card.disabled?'':'⌄','ps-order-accordion-arrow');arrow.setAttribute('aria-hidden','true');
+    card.append(artwork(line,line.product||order.product_title||'—'),label,el('strong',money(order.amount,order.currency),'ps-sheet-price'),arrow);
+    row.append(card,panel);body.append(row);
    }
    if(orders.length&&(!detailAllowed||!cache.canViewDetails))body.append(el('p',t('detailDenied')));
    if(page>1||cache.more){const pager=el('nav'),prev=button(t('previous'),()=>{page--;void list();}),next=button(t('next'),()=>{page++;void list();});
@@ -138,11 +172,16 @@ export function openSupportOrders({api,threadId,name,trigger,valid=()=>true,deta
    dialog.scrollTop=0;
   }catch{if(current(turn))failed(()=>void list());}
  }
- async function detail(o){
-  const turn=++epoch;back.hidden=false;title.hidden=true;dialog.classList.add('is-detail');loading();
+ async function detail(o,card,panel){
+  const wasOpen=!panel.hidden;
+  for(const p of body.querySelectorAll('.ps-order-details:not([hidden])')){
+   p.hidden=true;p.replaceChildren();p.previousElementSibling.setAttribute('aria-expanded','false');
+  }
+  const turn=++epoch;if(wasOpen)return;
+  card.setAttribute('aria-expanded','true');panel.hidden=false;panel.append(el('p','Sifariş məlumatları yüklənir…'));
   try{const data=await api('order',null,'?'+new URLSearchParams({id:threadId,order:o.id}));
-   if(!current(turn))return;status.textContent='';renderDetail(data,body,status);dialog.scrollTop=0;
-  }catch{if(current(turn))failed(()=>void detail(o));}
+   if(!current(turn))return;panel.replaceChildren();renderDetail(data,panel,status);
+  }catch{if(current(turn))panel.replaceChildren(el('p','Sifariş məlumatları yüklənmədi.'),button('Yenidən cəhd et',()=>{panel.hidden=true;void detail(o,card,panel);}));}
  }
  void list();return dialog;
 }

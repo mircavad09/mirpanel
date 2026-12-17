@@ -7,6 +7,10 @@ import {avatarSource} from './public/avatar-stickers.js';
 import {legacyOrders,withLegacyHistory} from './netflix-room-legacy.mjs';
 import {roomCredentialData,projectRoomCredentials} from './netflix-room-password.mjs';
 import {safeCalendarDate} from '../payment-order-lifecycle.mjs';
+import {orderPresentation} from '../../order-card-presentation.mjs';
+import {customerOrderConfirmed} from '../customer-order-eligibility.mjs';
+import {orderSubscriptionExpired} from './subscription-expiry.mjs';
+import {orderWarrantyEnd} from '../order-warranty.mjs';
 const fail=(status,message)=>Object.assign(Error(message),{status});
 const uuid=id=>typeof id==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id);
 export const statusLabels={completed:'Tamamlandı',preparing:'Təhvil gözlənilir',reviewing:'Ödəniş yoxlanılır',cancelled:'Ləğv edildi',canceled:'Ləğv edildi',rejected:'Rədd edildi',expired:'Vaxtı bitdi',new_receipt_requested:'Yeni çek gözlənilir',pending:'Ödəniş gözlənilir',approved:'Ödəniş təsdiqləndi'};
@@ -25,6 +29,37 @@ export function adminOrderSummary(o,records=[]){
   ...(o.legacy?{legacy:true}:{}),...(items.length===1&&expiresOn?{expiresOn}:{}),
  status,statusLabel:cancel&&!cancel.full&&removed?active+' aktiv · '+removed+' ləğv edildi':statusLabels[status]||'Vəziyyət qeydə alınmayıb',items,
  quantity:items.every(x=>Number.isFinite(Number(x.quantity))&&x.quantity!=null)?items.reduce((n,x)=>n+Number(x.quantity),0):null};
+}
+export function supportOrderSummary(o,records=[]){
+ const summary=adminOrderSummary(o,records),cancellation=o.fulfillment_cancellation;
+ const items=summary.items.map((line,i)=>({...line,delivered:records.filter(d=>d.line_index===i).reduce((n,d)=>n+Number(d.quantity),0)}));
+ const oldManual=summary.status==='preparing'&&customerOrderConfirmed(o)&&!cancellation
+  &&o.product_id!=='netflix'&&!o.checkout_snapshot?.deliveryCredentialRecovery&&!o.checkout_snapshot?.epointPayment?.fulfillmentHold
+  &&!o.checkout_snapshot?.items?.some(x=>x.productId==='netflix'||x.readyStock||x.roomStock||x.deliveryType==='ready_account')
+  &&(o.status==='completed'||o.status==='approved'&&!o.payment_confirmed&&!o.checkout_snapshot?.epointPayment&&!records.length&&!!o.completed_at);
+ const presentation=orderPresentation({status:oldManual?'completed':summary.status,cancellation,
+  paymentConfirmed:customerOrderConfirmed(o),subscriptionEnded:orderSubscriptionExpired(o,summary.status==='completed'),
+  fulfillmentHold:o.checkout_snapshot?.epointPayment?.fulfillmentHold===true,deliveries:records.map(d=>({line:d.line_index,quantity:d.quantity}))},items);
+ return {...summary,items,presentation};
+}
+export async function supportReplacementHistory(c,security,userId,orderId){
+ if(!(await c.query("select to_regclass('mirpanel_community.problem_stock_deliveries') present")).rows[0]?.present)return [];
+ const team=(await c.query("select to_regclass('mirpanel_community.team_accounts') present")).rows[0]?.present;
+ const {rows}=await c.query(`select r.id,r.delivery_id,r.actor,r.cipher,r.created_at,
+  coalesce(${team?"to_jsonb(t)->>'display_name',to_jsonb(t)->>'login',":''}
+   nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),u.name) actor_name
+  from mirpanel_community.problem_stock_deliveries r
+  left join mirpanel_community."user" u on u.id=split_part(r.actor,':',2)
+  left join mirpanel_community.community_profiles p on p.user_id=u.id
+  ${team?"left join mirpanel_community.team_accounts t on t.id::text=split_part(r.actor,':',2)":''}
+  where r.user_id=$1 and r.order_id=$2 order by r.created_at,r.id`,[userId,orderId]);
+ return rows.map(r=>{
+  let data;try{data=JSON.parse(security.decryptSecret(r.cipher));}catch{return null;}
+  if(data.id!==r.id||data.orderId!==orderId||data.userId!==userId||data.deliveryId!==r.delivery_id)return null;
+  // Retired passwords and PINs are not read permissions of the support view.
+  return {at:r.created_at,deliveryId:r.delivery_id,actor:r.actor_name||(/^owner:/.test(r.actor)?'Admin':'Əməkdaş'),
+   reason:data.reason,previousEmail:data.oldEmail||null,newEmail:data.credentials?.email||null,durationChanged:false};
+ }).filter(Boolean);
 }
 const fieldsForDelivery=[['email','E-poçt',false],['password','Şifrə',true],['roomName','Otaq adı',false],['roomCode','Otaq kodu (PIN)',true]];
 const stockFields=(value,limited=false)=>fieldsForDelivery.filter(([key])=>(!limited||['email','password'].includes(key))&&typeof value[key]==='string'&&value[key]).map(([key,label,sensitive])=>({label,sensitive,value:value[key]}));
@@ -50,7 +85,7 @@ async function adminLegacyOrder(c,security,userId,orderId){
 }
 // Ordinary fulfillment snapshots remain immutable; only project the current
 // room credentials where the existing owner and active assignment agree.
-export async function adminCustomerOrder(pool,security,userId,orderId,{client=null,limitedCredentials=false}={}){
+export async function adminCustomerOrder(pool,security,userId,orderId,{client=null,limitedCredentials=false,supportView=false}={}){
  if(typeof userId!=='string'||!userId||userId.length>128||!uuid(orderId))throw fail(400,'Müştəri və sifariş düzgün seçilməyib.');
  const c=client||await pool.connect();
  try{
@@ -72,7 +107,7 @@ export async function adminCustomerOrder(pool,security,userId,orderId,{client=nu
   let avatarUrl=o.customer_avatar_path?.startsWith('sticker:')?avatarSource({avatar_path:o.customer_avatar_path}):null;
   if(o.customer_avatar_path&&!avatarUrl){const image=(await c.query("select bytes from mirpanel_community.profile_media where user_id=$1 and id::text||'.webp'=$2 and kind='avatar'",[userId,o.customer_avatar_path])).rows[0];if(image?.bytes)avatarUrl='data:image/webp;base64,'+image.bytes.toString('base64');}
   const records=await deliveryRecords(c,[o.id]);
-  const summary=adminOrderSummary(o,records),snap=o.checkout_snapshot||{};
+  const summary=supportView?supportOrderSummary(o,records):adminOrderSummary(o,records),snap=o.checkout_snapshot||{};
   if(limitedCredentials&&!paid(o))throw fail(403,'Bu sifarişin təhvil məlumatına baxış icazəniz yoxdur.');
   const customerFields=limitedCredentials?[]:adminOrderFields(o,{products:[]},security);
   const snapshots=snap.cartVersion===2&&Array.isArray(snap.items)?snap.items:[snap];
@@ -103,6 +138,15 @@ export async function adminCustomerOrder(pool,security,userId,orderId,{client=nu
    items:summary.items.map((x,index)=>({...x,delivered:activeDeliveryRecords(deliveryLines(o),records,cancellation).filter(d=>d.line_index===index).reduce((n,d)=>n+d.quantity,0),cancelled:cancellation?.lines?.find(l=>l.index===index)?.quantity??null})),
    customerFields,customerFieldsRestricted:limitedCredentials,deliveries,cancellation:cancellation||o.rejection_reason?{reason:cancellation?.reason||o.rejection_reason,lines:cancellation?.lines?.map(x=>({index:x.index,quantity:x.quantity})),requestedCents:cancellation?.refundCents??null,refundStatus:cancellation?.refundStatus||null}:null,
    refundedCents:refund?Number(refund.cents):0};
+  if(supportView){
+   result.items=result.items.map((item,i)=>{
+    const saved=snapshots[i]||{},last=records.filter(r=>r.line_index===i).at(-1)?.delivered_at;
+    const original=Number(saved.oldUnitCents??saved.standardUnitCents),actual=Number(item.unitCents);
+    return {...item,warrantyUntil:last?orderWarrantyEnd({...saved,label:item.package},last):null,
+     ...(Number.isSafeInteger(original)&&original>actual&&item.unitCents!=null?{savingsCents:(original-actual)*Number(item.quantity||1)}:{})};
+   });
+   if(!limitedCredentials)result.replacements=await supportReplacementHistory(c,security,userId,orderId);
+  }
   if(!client)await c.query('commit');return result;
  }catch(e){if(!client)await c.query('rollback');throw e;}finally{if(!client)c.release();}
 }

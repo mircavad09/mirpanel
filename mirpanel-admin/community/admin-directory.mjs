@@ -12,6 +12,7 @@ import {deliveryRecords} from './order-delivery.mjs';
 import {tierFor} from './repository.mjs';
 import {avatarSource} from './public/avatar-stickers.js';
 import {SITE_PRESENCE_ID} from './public-service.mjs';
+import {adminPurchaseEligible,adminPurchaseTotals} from './admin-customer-totals.mjs';
 // The activity table keeps one signed-in site observation per account.
 const PAGE_SIZE=50;
 const active30 = "a.last_seen between statement_timestamp()-interval '30 minutes' and statement_timestamp()";
@@ -43,11 +44,10 @@ export async function adminDirectory(pool,repo,{q='',page='1',id,filter='all',lo
     p.blocked,p.ban_until as "banUntil",p.muted_permanent as "mutedPermanent",p.muted_until as "mutedUntil",a.last_seen as "lastSeen"
    ${matching} order by ${sort('u','a.last_seen')} limit $4 offset $5
   ), order_totals as (
-   select l.user_id,count(*)::int as orders,
-    sum(greatest(0,round(o.amount*100)::bigint-coalesce(f.cents,0))) filter(where o.currency='AZN') as spent
+   select l.user_id,${adminPurchaseTotals}
    from paged p join community_order_owners l on l.user_id=p.id
-   join public.payment_orders o on o.id=l.order_id and o.status in ('approved','completed')
-   left join community_refunds f on f.order_id=o.id group by l.user_id
+   join public.payment_orders o on o.id=l.order_id
+   left join community_refunds f on f.order_id=o.id where ${adminPurchaseEligible} group by l.user_id
   ), online_users as (
    select distinct v.user_id from ${sources} join paged p on p.id=v.user_id where ${online}
   )
@@ -96,7 +96,7 @@ export async function adminDirectory(pool,repo,{q='',page='1',id,filter='all',lo
   },items);
   return {...adminOrderSummary(o,delivered),items,presentation};
  });
- const totalCents=await repo.total(id),cfg=await repo.config();
+ const totalCents=Number(rows[0].spentCents),cfg=await repo.config();
  if(profile)profile.avatarUrl=avatarSource(profile);
- return{user:rows[0],profile,orders,totalCents,tier:tierFor(totalCents,cfg.tiers),ordersLimited:orders.length===50};
+ return{user:rows[0],profile,orders,totalCents,tier:tierFor(await repo.total(id),cfg.tiers),ordersLimited:orders.length===50};
 }
