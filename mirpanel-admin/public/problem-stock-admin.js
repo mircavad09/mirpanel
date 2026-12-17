@@ -4,7 +4,7 @@ function element(tag,text){
  return node;
 }
 
-export async function openProblemStock({api,endpoint,source,button,productName,translate:t}){
+export async function openProblemStock({api,endpoint,source,button,productName,translate:t,deliveryId,onSent}){
  if(document.querySelector('.problemStockDialog[open]'))return;
  const dialog=element('dialog'),title=element('h3',t('⚠ Problemli hesab')),form=element('form'),status=element('p',t('Yüklənir…'));
  const close=element('button','✕'),heading=element('header'),subtitle=element('small'),headingText=element('div');
@@ -26,9 +26,11 @@ export async function openProblemStock({api,endpoint,source,button,productName,t
  let rows,repeatRequired;
  try{({rows,repeatRequired}=await request('open'));}catch(e){status.textContent=e.message;return;}
  if(!dialog.open)return;
+ if(deliveryId)rows=rows.filter(row=>row.deliveryId===deliveryId);
+ if(!rows.length){status.textContent=t('Bu hesab üçün aktiv sifariş tapılmadı.');return;}
  if(repeatRequired){
   const prompt=element('div'),yes=makeButton('Bəli'),no=makeButton('Xeyr');
-  status.textContent=t('Bu hesab artıq əvəzlənib. Yenə də əvəzləmək istəyirsiniz?');
+  status.textContent=t(deliveryId?'Bu sifariş üçün əvəzləməyə davam edilsin?':'Bu hesab artıq əvəzlənib. Yenə də əvəzləmək istəyirsiniz?');
   prompt.append(yes,no);status.after(prompt);no.focus();
   const accepted=await new Promise(resolve=>{
    yes.onclick=()=>resolve(true);no.onclick=()=>{dialog.close();resolve(false);};
@@ -36,7 +38,6 @@ export async function openProblemStock({api,endpoint,source,button,productName,t
   });
   prompt.remove();if(!accepted||!dialog.open)return;confirmRepeat=true;
  }
- if(!rows.length){status.textContent=t('Bu hesab üçün aktiv sifariş tapılmadı.');return;}
  status.textContent='';
  subtitle.textContent=[productName,rows.length+' '+t('sifariş')].filter(Boolean).join(' · ');
  const set=element('div'),commonEmail=field('Yeni e-poçt','commonEmail','email'),commonPass=field('Yeni şifrə','commonPassword','password');
@@ -113,7 +114,7 @@ export async function openProblemStock({api,endpoint,source,button,productName,t
     const row=items.find(item=>item.id===candidate.deliveryId);row.target=candidate.id;
     for(const [key,input] of Object.entries(row.fields))input.value=candidate[key]||'';
    }
-   status.textContent=stock.length===selected().length?t('Stok məlumatları dolduruldu.'):t('Bəzi sətirlər üçün uyğun boş stok tapılmadı.');
+   status.textContent=stock.length===selected().length?t('Stok məlumatları dolduruldu.'):t(deliveryId?'Stokda uyğun hesab yoxdur.':'Bəzi sətirlər üçün uyğun boş stok tapılmadı.');
   }catch(e){status.textContent=e.message;}finally{busy=false;paint();}
  };
  form.onsubmit=async event=>{
@@ -124,6 +125,7 @@ export async function openProblemStock({api,endpoint,source,button,productName,t
   try{
    const {sent}=await request('send',pending);form.hidden=true;form.reset();pending=null;
    status.textContent=sent+' '+t('sifarişə əvəzləmə göndərildi.');
+   if(deliveryId&&sent)await onSent?.();
   }catch(e){status.textContent=e.message;if(e.status>=400&&e.status<500)pending=null;}
   finally{busy=false;paint();}
  };

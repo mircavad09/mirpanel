@@ -23,11 +23,25 @@ export async function soldStockHistory(db,security,{productId=null,search=null}=
  if(tables.assigned)sources.push(`select e.old_unit_id unit_id,e.order_id,d.id delivery_id,e.user_id,e.created_at,e.id event_id,e.previous_cipher cipher,1 order_count,e.order_code stored_code,e.assignment_id,e.new_unit_id,3 priority
   from ${S}assigned_stock_events e left join ${S}customer_order_deliveries d on d.id=e.assignment_id
   where e.old_unit_id<>e.new_unit_id`);
+ // Quarantine can retain the delivery link for buyers who still use the original credentials.
+ if(tables.management)sources.push(`select u.id,d.order_id,d.id,own.user_id,d.delivered_at,d.id,null::text,null::int,
+  null::text,null::uuid,null::uuid,4
+  from ${S}ready_stock_management m join ${S}ready_stock_units u on u.id=m.unit_id
+  join ${S}customer_order_deliveries d on d.id=u.delivery_id
+  left join ${S}community_order_owners own on own.order_id=d.order_id
+  where m.deleted_at is not null and m.actor_ref like 'problem-stock:%' and ($1::text is null or u.product_id=$1)`);
+ if(tables.netflix&&tables.replacement)sources.push(`select r.id,d.order_id,d.id,own.user_id,d.delivered_at,d.id,null::text,null::int,
+  null::text,null::uuid,null::uuid,4
+  from ${S}netflix_room_units r join ${S}customer_order_deliveries d on d.id=r.delivery_id
+  left join ${S}community_order_owners own on own.order_id=d.order_id
+  where ($1::text is null or $1='netflix') and r.availability='review' and exists(
+   select 1 from ${S}netflix_room_units old_room join ${S}problem_stock_deliveries p on p.old_unit_id=old_room.id
+   where old_room.group_id=r.group_id)`);
  if(!sources.length)return [];
  const {rows}=await db.query(`with events as (${sources.join(' union all ')}), history as (
- select distinct on (unit_id,coalesce(order_id::text,stored_code)) *
+ select distinct on (unit_id,coalesce(delivery_id::text,order_id::text,stored_code)) *
  from events where order_id is not null or stored_code is not null
- order by unit_id,coalesce(order_id::text,stored_code),priority,created_at desc,event_id desc
+ order by unit_id,coalesce(delivery_id::text,order_id::text,stored_code),priority,created_at desc,event_id desc
  )
  select h.*,coalesce(o.order_code::text,h.stored_code) order_code,
   o.checkout_snapshot,o.plan_name,o.product_id order_product,o.amount,o.quantity,d.line_index,
@@ -64,9 +78,10 @@ export async function soldStockHistory(db,security,{productId=null,search=null}=
    ||decode(security,row.next_account_cipher,row.next_group_id)?.email;
   if(!row.product_id||!row.order_code)return [];
   const item=deliveryLines({...row,product_id:row.order_product})[row.line_index??0];
-  const kind=row.product_id==='netflix'?'room':'account',saleKey=String(row.order_id||row.order_code);
+  const kind=row.product_id==='netflix'?'room':'account',saleKey=String(row.delivery_id||row.order_id||row.order_code);
   const result={kind,id:row.unit_id,saleKey,productId:row.product_id,email,room,orderCode:row.order_code,
    plan:item?.planName||row.plan_name||null,soldAt:row.sold_at,customer:row.customer,memberNumber:row.member_number,
+   ...(row.priority===4?{problemPending:true,pendingDeliveryId:row.delivery_id}:{}),
    ...([1,3].includes(row.priority)?{replacement:{at:row.created_at,orders:row.order_count},destination:mask(destination)}:{})};
   if(search&&!search([email,room,pin,row.order_code]))return [];
   return [result];
