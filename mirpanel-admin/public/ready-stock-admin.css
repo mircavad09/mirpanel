@@ -320,7 +320,10 @@
 .readyStockProduct.is-empty [data-product-ready]{color:#9aa0a6}
 .readyStockProduct [data-product-total]{grid-column:1/-1}
 .readyStockProduct [data-product-total][hidden]{display:none}
-.readyStockReplaced{display:inline-flex;align-items:center;flex:none;height:22px;padding-inline:5px;white-space:nowrap;border-radius:6px;background:#12402a;color:#4ade80;font-size:11px}
+.readyStockProblemPending{display:inline-flex;align-items:center;gap:3px;margin-top:3px;padding:2px 5px;border-radius:6px;background:#412808;color:#ffbf70;font-size:11px}
+.readyStockProblemPending svg,.readyStockReplaced svg{width:14px;height:14px;flex:none}
+.readyStockBrowserContent .readyStockRecord.is-sold .readyStockRecordActions>.readyStockReplace{width:auto;padding-inline:8px}
+.readyStockReplaced{display:inline-flex;gap:3px;align-items:center;flex:none;height:22px;padding-inline:5px;white-space:nowrap;border-radius:6px;background:#12402a;color:#4ade80;font-size:11px}
 @media(max-width:760px){.readyStockCard [data-product-list]{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 @media(max-width:480px){

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import {readFile} from 'node:fs/promises';
+import {mkdir,readFile} from 'node:fs/promises';
 import {chromium} from 'file:///C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
 
 const order='00000000-0000-4000-8000-000000000001';
@@ -10,7 +10,9 @@ const stock={products:[product('zero',0),product('spotify',3),product('prime',1)
 const historyId='00000000-0000-4000-8000-000000000002';
 stock.soldHistory=Array.from({length:4},(_,i)=>({id:historyId,kind:'account',productId:'spotify',email:'numune@example.com',
  saleKey:'history-'+i,orderCode:String(16000+i),plan:'1 ay',soldAt:'2026-12-15T09:30:00Z',
- replacement:{at:'2026-12-16T05:00:00Z',orders:4},destination:'n•••@•••'}));
+ ...(i===0?{replacement:{at:'2026-12-16T05:00:00Z',orders:1},destination:'n•••@•••'}:{problemPending:true,pendingDeliveryId:'delivery-'+i})}));
+const screenshots=process.env.MIRPANEL_SOLD_BUYERS_SCREENSHOTS;
+if(screenshots)await mkdir(screenshots,{recursive:true});
 const files=new Set(['ready-stock-admin.css','team-v2.css','ready-stock-admin.js','ready-stock-browser.js','problem-stock-admin.js','netflix-account-restock.js','netflix-stock-paste.js','team-v2.js','team-i18n.js','admin.css']);
 const server=http.createServer(async(req,res)=>{
  try{
@@ -36,10 +38,19 @@ const server=http.createServer(async(req,res)=>{
    <script type="module">
    import {mountReadyStock} from '/ready-stock-admin.js';
    const stock=${JSON.stringify(stock)};
+   if(${seller})for(const row of stock.soldHistory){delete row.pendingDeliveryId;row.email='n•••@example.com';}
    mountReadyStock(document.querySelector('#stock'),async(path,options)=>{
     if(!options)return stock;
-    const input=JSON.parse(options.body);if(path.endsWith('/search'))return {matches:stock.soldHistory.filter(row=>row.email===input.q).map(({kind,id,saleKey})=>({kind,id,saleKey}))};replacementRequests.push(input);
-    return input.action==='open'?{rows:[{deliveryId:'fixture',code:'14916',expiresOn:'2027-01-01'}],repeatRequired:true}:{sent:1};
+    const input=JSON.parse(options.body);if(path.endsWith('/search'))return {matches:stock.soldHistory.filter(row=>input.q==='numune@example.com').map(({kind,id,saleKey})=>({kind,id,saleKey}))};replacementRequests.push(input);
+    if(input.action==='stock')return {rows:[]};
+    if(input.action==='open')return {rows:input.id===${JSON.stringify(historyId)}
+     ?stock.soldHistory.slice(1).map((row,i)=>({deliveryId:'delivery-'+(i+1),code:row.orderCode,expiresOn:'2027-01-01'}))
+     :[{deliveryId:'fixture',code:'14916',expiresOn:'2027-01-01'}],repeatRequired:true};
+    if(input.id===${JSON.stringify(historyId)}){
+     const row=stock.soldHistory.find(row=>row.pendingDeliveryId===input.rows[0].deliveryId);
+     delete row.problemPending;delete row.pendingDeliveryId;row.replacement={at:'2026-12-17T08:00:00Z',orders:1};
+    }
+    return {sent:1};
    });
    </script>`);
  }catch{res.statusCode=500;res.end();}
@@ -67,10 +78,17 @@ try{
   const positions=await archivedFirst.locator('.readyStockRecordActions > *').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect()));
   assert.equal(positions.length,4);
   assert(positions.every(rect=>Math.abs(rect.y+rect.height/2-positions[0].y-positions[0].height/2)<6));
-  assert.match(await archivedFirst.locator('.readyStockReplaced').getAttribute('title'),/4 sifariş/);
+  const replaced=archived.filter({has:page.locator('.readyStockReplaced')});
+  assert.equal(await replaced.count(),1);
+  assert.match(await replaced.locator('.readyStockReplaced').getAttribute('title'),/1 sifariş/);
+  assert.equal(await archived.locator('.readyStockProblemPending').count(),3);
+  assert.equal(await archived.locator('.readyStockReplace').count(),role==='seller'?0:3);
+  assert.match(await page.locator('[data-stock-tab=sold]').textContent(),/ · 5$/);
   const search=page.locator('.readyStockSearch input');
   await search.fill('numune@example.com');
   await archived.nth(3).waitFor();
+  assert.equal(await page.locator('.readyStockRecord').count(),role==='owner'?4:5);
+  if(screenshots&&role==='owner')await page.locator('.readyStockBrowser').screenshot({path:screenshots+'/sold-buyers-'+width+'.png'});
   await search.fill('');
   await page.locator('[data-stock-tab=ready]').click();
   assert.equal(await archived.count(),0);
@@ -92,6 +110,23 @@ try{
   await modal.locator('[name=password]').first().fill('Test-Pass-123');
   await modal.locator('.problemStockSend').click();await modal.getByText('1 sifarişə əvəzləmə göndərildi.').waitFor();
   assert.equal(await page.evaluate(()=>replacementRequests.at(-1).confirmRepeat),true);
+  await modal.locator('header button').click();
+  if(role!=='seller'){
+   const pending=archived.filter({hasText:'#16001'});
+   await pending.locator('.readyStockReplace').click();
+   await modal.getByRole('button',{name:'Bəli'}).click();
+   assert.equal(await modal.locator('tbody tr').count(),1);
+   assert.match(await modal.locator('tbody').textContent(),/#16001/);
+   await modal.getByRole('button',{name:/Stokdan/}).click();
+   await modal.getByText('Stokda uyğun hesab yoxdur.').waitFor();
+   await modal.locator('[name=email]').fill('numune@example.com');
+   await modal.locator('[name=password]').fill('Test-Pass-123');
+   await modal.locator('.problemStockSend').click();
+   await pending.locator('.readyStockReplaced').waitFor();
+   assert.deepEqual(await page.evaluate(()=>replacementRequests.at(-1).rows.map(row=>row.deliveryId)),['delivery-1']);
+   assert.equal(await archived.locator('.readyStockProblemPending').count(),2);
+   await modal.locator('header button').click();
+  }
   const fields=page.locator('[data-payment-order-id] .teamPasswordReview');
   await fields.nth(1).waitFor();
   assert.equal(await fields.filter({hasText:'Test-Pass-123-new'}).locator('s').textContent(),'Test-Pass-123');

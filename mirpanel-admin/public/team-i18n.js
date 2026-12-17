@@ -438,6 +438,8 @@
  };
  for(const [key,values] of Object.entries(CHAT))Object.keys(dict).forEach((code,i)=>{dict[code]['chat.'+key]=values[i]??values[1];});
  const toEn=new Map([...PHRASES,...EXTRA,
+  ['Əvəzlənməyib — problemli hesab','Replacement pending — problematic account'],['Əvəzlə','Replace'],
+  ['Bu sifariş üçün əvəzləməyə davam edilsin?','Continue replacing the account for this order?'],['Stokda uyğun hesab yoxdur.','No compatible account in stock.'],
   ['Əvəzlənib','Replaced'],['Bu hesab artıq əvəzlənib. Yenə də əvəzləmək istəyirsiniz?','This account has already been replaced. Do you want to replace it again?']
  ]);for(const [az,en] of Object.values(D))toEn.set(az,en);
  for(const [az,[en]] of [...STOCK_TEXT,...REGISTRY_TEXT])toEn.set(az,en);

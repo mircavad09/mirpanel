@@ -1,5 +1,5 @@
-import {createStockBrowser} from './ready-stock-browser.js?v=soldhistory-1';
-import {openProblemStock} from './problem-stock-admin.js?v=fix2-1';
+import {createStockBrowser} from './ready-stock-browser.js?v=soldhistory-2';
+import {openProblemStock} from './problem-stock-admin.js?v=soldhistory-2';
 import {mountNetflixAccountRestock,attachPasswordVisibility} from './netflix-account-restock.js?v=visible-password-1';
 import {parseNetflixStockText,parseReadyAccountsText,stockCards,netflixStockSummary} from './netflix-stock-paste.js?v=room-outcome-1';
 const mounts=new WeakMap();
@@ -101,7 +101,8 @@ export function mountReadyStock(host,api){
  let roomData=[];
  let stockRows=[];
  const stockBrowser=createStockBrowser({translate:ui,onProblem:(row,button)=>openProblemStock({
-  api,endpoint:endpoint+'/problem',source:{id:row.id,kind:row.kind,productId:product.value},button,productName:row.product,translate:ui
+  api,endpoint:endpoint+'/problem',source:{id:row.id,kind:row.kind,productId:product.value},button,productName:row.product,translate:ui,
+  deliveryId:row.data.pendingDeliveryId,onSent:refresh
  }),onReady:async(row,button)=>{
   button.disabled=true;
   try{await manageAccount({action:'ready',id:row.id,revision:row.data.revision},true);await refresh();accountStatus('Hesab satışa hazırdır.');}
@@ -153,10 +154,11 @@ export function mountReadyStock(host,api){
    bucket:assigned(r)?'sold':r.sellable?'ready':'other',manage:!window.MirpanelTeam,data:r})):
    savedAccounts.filter(r=>r.productId===id).map(r=>({kind:'account',id:r.id,email:r.email,product:r.productName||title,plan:r.planName,orderCode:r.orderCode,
     bucket:r.assigned||r.status==='sold'?'sold':r.reviewRequired||r.packageAvailable===false?'other':'ready',manage:!!r.reviewNote||!window.MirpanelTeam&&r.editable,data:r}));
-  const liveSales=new Map(stockRows.filter(row=>row.bucket==='sold').map(row=>[row.kind+':'+row.id+':'+(row.orderCode||''),row]));
+  const liveSales=new Map(stockRows.filter(row=>row.bucket==='sold').map(row=>[row.kind+':'+row.id+':'+(typeof row.data.deliveryId==='string'?row.data.deliveryId:row.orderCode||''),row]));
   for(const sale of soldHistory.filter(row=>row.productId===id)){
-   const live=liveSales.get(sale.kind+':'+sale.id+':'+sale.orderCode);
-   if(live){live.saleKey=sale.saleKey;live.data={...live.data,...sale,replacement:sale.replacement||live.data.replacement};}
+   const exactKey=sale.kind+':'+sale.id+':'+sale.saleKey,orderKey=sale.kind+':'+sale.id+':'+sale.orderCode;
+   const live=liveSales.get(exactKey)||(sale.problemPending?liveSales.get(orderKey):null);
+   if(live){liveSales.delete(exactKey);liveSales.delete(orderKey);live.saleKey=sale.saleKey;live.data={...live.data,...sale,replacement:sale.problemPending?null:sale.replacement||live.data.replacement};}
    else stockRows.push({...sale,data:sale,product:title,bucket:'sold',historical:true,manage:true});
   }
   stockBrowser.update(id,stockRows);

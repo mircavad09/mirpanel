@@ -7,8 +7,9 @@ import {createCustomerOrderMailer,deliveryRecords,ownerCodes} from '../mirpanel-
 import {createAccountOrders} from '../mirpanel-admin/account-orders.mjs';
 import {searchReadyStock} from '../mirpanel-admin/community/ready-stock-search.mjs';
 import {soldStockHistory} from '../mirpanel-admin/community/sold-stock-history.mjs';
+import {createTeamHttp} from '../mirpanel-admin/team/team-http.mjs';
 import {filterStock} from '../mirpanel-admin/team/team-access.mjs';
-import {freeManagementClause} from '../mirpanel-admin/community/ready-stock-management.mjs';
+import {freeManagementClause,readyAccountList} from '../mirpanel-admin/community/ready-stock-management.mjs';
 import {createOrderMailTransport} from '../mirpanel-admin/community/order-mail-transport.mjs';
 
 const port=Number(process.env.MIRPANEL_SHOP_TEST_PORT);
@@ -49,12 +50,12 @@ try{
  create table ready_stock_units(id uuid primary key,product_id text,plan_key text,plan_signature text,message_cipher text,
   delivery_id uuid unique,batch_id uuid,created_at timestamptz default now());
  create table ready_stock_management(unit_id uuid primary key,assignment_id uuid,user_id text,deleted_at timestamptz,
-  paid_until date,assigned_at timestamptz,plan_snapshot jsonb,actor_ref text,revision int not null default 0);
+  paid_until date,assigned_at timestamptz,message_cipher text,plan_snapshot jsonb,actor_ref text,revision int not null default 0);
  create table ready_stock_release(id boolean primary key,enabled boolean);
  insert into ready_stock_release values(true,true);
  create table community_member_numbers(user_id text primary key,member_number bigint);
  create table netflix_room_groups(id uuid primary key,account_cipher text);
- create table netflix_room_units(id uuid primary key,group_id uuid,room_name text,pin_cipher text,availability text);
+ create table netflix_room_units(id uuid primary key,group_id uuid,room_name text,pin_cipher text,availability text,delivery_id uuid);
  create table netflix_room_assignment_history(id uuid primary key,room_id uuid,delivery_id uuid,created_at timestamptz default now());
  create table team_accounts(id uuid primary key,role text,blocked boolean,session_version int);
  create table team_product_access(account_id uuid,product_id text);
@@ -159,10 +160,10 @@ try{
  const emailMatches=await searchReadyStock(pool,security,{productId:'capcut',q:email},{historyOnly:true});
  assert.equal(emailMatches.matches.filter(row=>row.id===detached.id).length,4);
  const orderMatches=await searchReadyStock(pool,security,{productId:'capcut',q:'#103'},{historyOnly:true});
- assert(orderMatches.matches.some(row=>row.id===detached.id&&row.saleKey===buyers[3].id));
+ assert(orderMatches.matches.some(row=>row.id===detached.id&&row.saleKey===buyers[3].deliveryId));
  const room=randomUUID(),group=randomUUID();
  await pool.query('insert into netflix_room_groups values($1,$2)',[group,encode({id:group,email,password})]);
- await pool.query("insert into netflix_room_units values($1,$2,'Otaq 3',$3,'review')",[room,group,encode({id:room,pin:'0012'})]);
+ await pool.query("insert into netflix_room_units values($1,$2,'Otaq 3',$3,'review',null)",[room,group,encode({id:room,pin:'0012'})]);
  await pool.query('insert into netflix_room_assignment_history(id,room_id,delivery_id) values($1,$2,$3)',[randomUUID(),room,buyers[0].deliveryId]);
  const eventId=randomUUID(),payload=decode(seed.cipher);
  await pool.query(`insert into problem_stock_deliveries select (jsonb_populate_record(null::problem_stock_deliveries,$1)).*`,
@@ -176,4 +177,70 @@ try{
  assert(scoped.length&&scoped.every(row=>!('customer' in row)&&row.email!==email&&(!row.destination||row.destination==='•••')));
  assert.equal(filterStock({soldHistory:all},['prime']).soldHistory.length,0);
  console.log('PASS sold history: four orders, search, Netflix review and seller redaction');
+ const shared=mailbox('shared'),groupBuyers=[];
+ for(let i=0;i<4;i++){
+  const sample=buyers[i],id=randomUUID(),deliveryId=randomUUID(),code=String(200+i);
+  await pool.query(`insert into public.payment_orders select (jsonb_populate_record(null::public.payment_orders,to_jsonb(o)||$2::jsonb)).*
+   from public.payment_orders o where o.id=$1`,[sample.id,{id,order_code:code}]);
+  await pool.query('insert into community_order_owners values($1,$2)',[id,sample.userId]);
+  await pool.query("insert into customer_order_deliveries values($1,$2,0,1,now(),$3,'stock:auto')",
+   [deliveryId,id,encode({id:deliveryId,order:id,line:0,email:shared,password})]);
+  await pool.query('insert into community_member_numbers values($1,$2)',[sample.userId,300+i]);
+  groupBuyers.push({id,deliveryId,stockId:await seedStock(deliveryId,shared)});
+ }
+ const firstTarget=await seedStock(null,mailbox('first-target'));
+ const [first,second]=groupBuyers;
+ const sendOne=(buyer,targetId,confirmRepeat=false,actor=owner)=>run(actor,{...source,id:buyer.stockId,action:'send',
+  requestId:randomUUID(),confirmRepeat,rows:[{deliveryId:buyer.deliveryId,targetId}]});
+ assert.equal((await sendOne(first,firstTarget)).sent,1);
+ const checkGroup=async count=>{
+  const matches=await searchReadyStock(pool,security,{productId:'capcut',q:shared});
+  assert.equal(matches.matches.length,4);
+  const list=await soldStockHistory(pool,security,{productId:'capcut',search:fields=>fields.includes(shared)});
+  assert.deepEqual(list.map(row=>row.orderCode).sort(),['200','201','202','203']);
+  assert.equal(list.filter(row=>row.replacement).length,count);
+  assert.equal(list.filter(row=>row.problemPending).length,4-count);
+  assert.equal((await pool.query(`select 1 from ready_stock_units u where u.id=any($1::uuid[]) and u.delivery_id is null${archiveFree}`,
+   [groupBuyers.map(buyer=>buyer.stockId)])).rowCount,0);
+  assert(!matches.matches.some(row=>Object.hasOwn(row,'email')));
+  const baseAccounts=await readyAccountList(pool,security,{products:[]});
+  assert(baseAccounts.every(row=>!groupBuyers.some(buyer=>buyer.stockId===row.id)));
+  const sellerRows=filterStock({soldHistory:[archivedRoom,...list]},['capcut']).soldHistory;
+  assert.equal(sellerRows.length,4);
+  assert(sellerRows.every(row=>row.productId==='capcut'&&!('customer' in row)&&!('memberNumber' in row)&&!('pendingDeliveryId' in row)&&row.email!==shared));
+  return list;
+ };
+ const firstState=await checkGroup(1);
+ const secondRow=firstState.find(row=>row.orderCode==='201');
+ assert.equal(secondRow.pendingDeliveryId,second.deliveryId);
+ const request={...source,id:secondRow.id,action:'stock',confirmRepeat:true,rows:[{deliveryId:secondRow.pendingDeliveryId}]};
+ assert.deepEqual((await run(staffActor,request)).rows,[]);
+ const secondTarget=await seedStock(null,mailbox('second-target'));
+ assert.equal((await run(staffActor,request)).rows[0]?.id,secondTarget);
+ assert.equal((await sendOne(second,secondTarget,true,staffActor)).sent,1);
+ await checkGroup(2);
+ for(const [i,buyer] of groupBuyers.slice(1).entries()){
+  const roomId=randomUUID();
+  await pool.query("insert into netflix_room_units values($1,$2,$3,$4,'review',$5)",
+   [roomId,group,'Nümunə otaq '+i,encode({id:roomId,pin:'002'+i}),buyer.deliveryId]);
+ }
+ const netflixHistory=await soldStockHistory(pool,security,{productId:'netflix',search:fields=>fields.includes(email)});
+ assert.equal(netflixHistory.filter(row=>row.problemPending).length,3);
+ assert(netflixHistory.some(row=>row.id===room&&row.replacement));
+ const sessionProfile={id:seller,role:'seller',login:'synthetic-seller',version:1,products:['capcut']};
+ const response=()=>({headers:{},setHeader(key,value){this.headers[key]=value;},write(){},writeHead(status){this.status=status;},
+  end(data){this.data=JSON.parse(data);}});
+ const team=createTeamHttp({secret:'synthetic-local-session-secret',store:{authenticate:async()=>sessionProfile,resolve:async()=>sessionProfile},
+  readRawBody:async()=>Buffer.from('{}'),sameOrigin:()=>true,json:(res,status,data,headers)=>{res.status=status;res.data=data;Object.assign(res.headers,headers);}});
+ const login=response(),loginPath='/api/team/login';
+ await team.handle({method:'POST',url:loginPath,headers:{}},login,loginPath);
+ assert.equal(login.status,200);
+ const path='/api/admin/payment-ready-stock',res=response(),cookie=login.headers['Set-Cookie'].split(';')[0];
+ const gated=await team.gate({method:'GET',url:path,headers:{cookie}},res,path);
+ assert.deepEqual(gated.session.team.products,['capcut']);
+ res.writeHead(200);res.end(JSON.stringify({soldHistory:[...(await checkGroup(2)),...netflixHistory]}));
+ assert.equal(res.status,200);assert.equal(res.data.soldHistory.length,4);
+ assert(res.data.soldHistory.every(row=>row.productId==='capcut'&&!('memberNumber' in row)&&!('customer' in row)&&!('pendingDeliveryId' in row)));
+ for(const buyer of buyers)assert(!JSON.stringify(res.data).includes(buyer.mail));
+ console.log('PASS quarantine sells: search 1 replaced + 3 pending, existing staff flow 2 + 2, Netflix group, allocation guard and seller scope');
 }finally{await mailer.stop();await pool.end();}
