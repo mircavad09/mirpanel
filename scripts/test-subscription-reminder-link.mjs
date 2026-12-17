@@ -7,7 +7,7 @@ import {authFormPolicy} from '../mirpanel-admin/community/auth-form-policy.mjs';
 
 const {chromium}=await import(process.env.MIRPANEL_PLAYWRIGHT||
  'file:///C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs');
-const name='Sınaq abunəliyi',path='/profil?tab=abuneliklerim&renewSource=11111111-1111-4111-8111-111111111111',email='reminder@example.test';
+const name='Sınaq abunəliyi',path='/profil?tab=abuneliklerim&renewSource=11111111-1111-4111-8111-111111111111',email='numune@example.com';
 const entry={id:'11111111-1111-4111-8111-111111111111',title:name,productId:'synthetic',plan:'1 ay',
  days:5,expiresOn:'2026-11-15',progress:25,renewalCents:500,options:[{index:0,key:'month',label:'1 ay',cents:500,canRenew:true}]};
 const profile={user_id:'test-account',display_name:'Sınaq hesabı',email,member_number:1,balanceCents:500,avatar:0,emailVerified:true};
@@ -52,7 +52,7 @@ try{
   await page.getByRole('link',{name:'Yenilə',exact:true}).click();
   await page.waitForURL(url=>url.pathname==='/hesab'&&url.searchParams.get('next')===path);
   await page.locator('input[name=email]').fill(email);
-  await page.locator('input[name=password]').fill('Synthetic-only-123');
+  await page.locator('input[name=password]').fill('Test-Pass-123');
   await page.locator('button[type=submit]').click();
   await page.waitForURL(origin+path);
   await page.getByRole('dialog',{name:'Abunəliyi yenilə'}).waitFor();

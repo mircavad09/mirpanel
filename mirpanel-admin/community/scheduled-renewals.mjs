@@ -35,6 +35,9 @@ async function planEnabled(c,p,index){
  return !available.salesDisabled&&available.plans[index]?.active===true;
 }
 const publicRow=r=>({id:r.id,sourceId:r.source_id,sourceOrderCode:r.source_order_code,productId:r.product_id,title:r.snapshot.title,plan:r.snapshot.planName,cents:Number(r.cents),dueAt:r.due_at,expiresAt:r.expires_at,state:r.state,status:r.state==='delivered'&&r.method==='new_account'?r.snapshot.title+' üçün yeni '+r.period_count+(r.period_unit==='days'?' günlük':' aylıq')+' hesab təqdim edildi':renewalLabels[r.state],reason:r.reason,mode:r.mode,method:r.method,orderId:r.new_order_id,orderCode:r.new_order_code,deliveredAt:r.delivered_at});
+const privateRenewalRow=r=>({productId:r.productId,title:r.title,plan:r.plan,sourceOrderCode:r.sourceOrderCode,
+ orderCode:r.orderCode??null,dueAt:r.dueAt,expiresAt:r.expiresAt??null,state:r.state,status:r.status,
+ periodUnit:r.periodUnit??null,periodCount:r.periodCount??null});
 async function event(c,r,type,message){await c.query('insert into mirpanel_community.renewal_events(renewal_id,event,message) values($1,$2,$3) on conflict do nothing',[r.id,type,message]);}
 export async function renewalMethod(c,p,plan,index){
  if(!renewalProductAllowed(p,plan))return 'disabled';
@@ -357,19 +360,29 @@ export async function adminScheduledRenewals(pool,catalog,input={},actor,{produc
   from ${T} r ${privateRead?'':'join mirpanel_community."user" u on u.id=r.user_id left join mirpanel_community.community_member_numbers p on p.user_id=r.user_id'}
   left join public.payment_orders o on o.id=r.new_order_id where ${condition} and ${allowed}
   order by r.due_at ${filter==='waiting'?'asc':'desc'},r.id limit 20 offset $2`,[products,(page-1)*20])).rows
-  .map(r=>privateRead?{productId:r.product_id,title:r.snapshot.title,plan:r.snapshot.planName,sourceOrderCode:r.source_order_code,orderCode:r.new_order_code,
-   dueAt:r.due_at,expiresAt:r.expires_at,state:r.state,status:renewalLabels[r.state],periodUnit:r.period_unit,periodCount:r.period_count}:
+  .map(r=>privateRead?privateRenewalRow({productId:r.product_id,title:r.snapshot.title,plan:r.snapshot.planName,sourceOrderCode:r.source_order_code,orderCode:r.new_order_code,
+   dueAt:r.due_at,expiresAt:r.expires_at,state:r.state,status:renewalLabels[r.state],periodUnit:r.period_unit,periodCount:r.period_count}):
    {...publicRow(r),customer:r.customer,customerId:r.member_number,periodUnit:r.period_unit,periodCount:r.period_count,canMove:r.state==='paid_waiting'&&!!r.checkout_id&&!r.new_order_id});
  let total=Number((await pool.query(`select count(*) n from ${T} r where ${condition} and ${allowed}`,[products])).rows[0].n);
  if(filter==='unrenewed'){
   const history=[];let after='';
-  do{const users=(await pool.query('select u.id,u.name,n.member_number from mirpanel_community."user" u left join mirpanel_community.community_member_numbers n on n.user_id=u.id where u.id>$1 and exists(select 1 from mirpanel_community.community_order_owners o where o.user_id=u.id) order by u.id limit 100',[after])).rows;if(!users.length)break;
+  do{const users=(await pool.query(`select u.id${privateRead?'':',u.name,n.member_number'} from mirpanel_community."user" u
+   ${privateRead?'':'left join mirpanel_community.community_member_numbers n on n.user_id=u.id'}
+   where u.id>$1 and exists(select 1 from mirpanel_community.community_order_owners o where o.user_id=u.id) order by u.id limit 100`,[after])).rows;if(!users.length)break;
    const pending=new Set((await pool.query(`select source_id from ${T} where user_id=any($1::text[]) and state<>'cancelled'`,[users.map(u=>u.id)])).rows.map(r=>r.source_id));
-   const entries=await subscriptionReminderEntries(pool,users.map(u=>u.id));const identities=new Map(users.map(u=>[u.id,u]));
-   for(const x of entries)if((!products||products.includes(x.productId))&&x.days!==null&&x.days<0&&!pending.has(x.id)&&!['pending','preparing','renewal_waiting','reserved'].includes(x.renewalStatus)){const p=catalog.products.find(p=>p.id===x.productId);if(p&&!p.plans?.some(plan=>renewalProductAllowed(p,plan)))continue;const u=identities.get(x.userId);history.push({id:x.id,sourceOrderCode:x.orderCode,productId:x.productId,title:x.title,plan:x.plan,dueAt:x.expiresAt||new Date(Date.parse(x.expiresOn+'T00:00:00+04:00')+86400000).toISOString(),state:'unrenewed',status:'Bitdi',...(privateRead?{}:{sourceId:x.id,customer:u.name,customerId:u.member_number})});}
+   const entries=await subscriptionReminderEntries(pool,users.map(u=>u.id));const identities=privateRead?null:new Map(users.map(u=>[u.id,u]));
+   for(const x of entries)if((!products||products.includes(x.productId))&&x.days!==null&&x.days<0&&!pending.has(x.id)&&!['pending','preparing','renewal_waiting','reserved'].includes(x.renewalStatus)){
+    const p=catalog.products.find(p=>p.id===x.productId);
+    if(p&&!p.plans?.some(plan=>renewalProductAllowed(p,plan)))continue;
+    const dueAt=x.expiresAt||new Date(Date.parse(x.expiresOn+'T00:00:00+04:00')+86400000).toISOString();
+    const record={sourceOrderCode:x.orderCode,productId:x.productId,title:x.title,plan:x.plan,dueAt,state:'unrenewed',status:'Bitdi'};
+    const period=subscriptionPeriod({label:x.plan});
+    history.push({id:x.id,row:privateRead?privateRenewalRow({...record,expiresAt:dueAt,periodUnit:period?.unit,periodCount:period?.count}):
+     {id:x.id,...record,sourceId:x.id,customer:identities.get(x.userId).name,customerId:identities.get(x.userId).member_number}});
+   }
    if(users.length<100)break;after=users.at(-1).id;
   }while(true);
-  history.sort((a,b)=>Date.parse(b.dueAt)-Date.parse(a.dueAt)||a.id.localeCompare(b.id));total=history.length;rows=history.slice((page-1)*20,page*20);
+  history.sort((a,b)=>Date.parse(b.row.dueAt)-Date.parse(a.row.dueAt)||a.id.localeCompare(b.id));total=history.length;rows=history.slice((page-1)*20,page*20).map(x=>x.row);
  }
  if(privateRead)return {rows,page,total,pages:Math.max(1,Math.ceil(total/20)),filter,policies:[],counts,pollSeconds:30,transitionPollSeconds:5};
  const configured=new Map((await pool.query('select product_id,plan_key,method from mirpanel_community.renewal_policies')).rows.map(r=>[JSON.stringify([r.product_id,r.plan_key]),r.method]));

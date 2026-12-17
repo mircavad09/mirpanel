@@ -10,6 +10,7 @@ import {orderPresentation} from '../order-card-presentation.mjs';
 import {signature} from '../mirpanel-admin/employee-security.mjs';
 import {planKey} from '../mirpanel-admin/payment-profit.mjs';
 import {sellerFinanceSchema} from '../mirpanel-admin/team/seller-finance.mjs';
+import {createTeamHttp} from '../mirpanel-admin/team/team-http.mjs';
 const port=Number(process.env.MIRPANEL_SHOP_TEST_PORT);
 assert(Number.isInteger(port)&&port>1024&&port<65536,'Set the isolated PostgreSQL test port');
 const cfg={host:'127.0.0.1',port,user:process.env.MIRPANEL_SHOP_TEST_USER||'shop_test',options:'-c search_path=mirpanel_community,public -c statement_timeout=4000',connectionTimeoutMillis:2000};
@@ -27,14 +28,16 @@ const sig=signature(plan),key=planKey(plan,0);
 try{
  await pool.query(`
   create schema mirpanel_community;
-  create table "user"(id text primary key,"emailVerified" boolean);
+  create table "user"(id text primary key,"emailVerified" boolean,name text,email text);
+  create table community_member_numbers(user_id text primary key,member_number int);
   create table owner_identity(id boolean primary key,user_id text);
   create table community_profiles(user_id text,blocked boolean,ban_until timestamptz);
   create table community_order_owners(order_id uuid primary key,user_id text);
   create table wallet_ledger(cents bigint);
-  create table shop_checkouts(id uuid primary key,owner_hash text,state text,main_reservation_id uuid,main_checkout_key uuid,expires_at timestamptz,order_id uuid,user_id text,request_id uuid);
+  create table shop_checkouts(id uuid primary key,owner_hash text,state text,main_reservation_id uuid,main_checkout_key uuid,expires_at timestamptz,order_id uuid,user_id text,request_id uuid,mode text,input jsonb,created_at timestamptz default clock_timestamp());
+  create table subscription_renewals(checkout_id uuid,user_id text,source_id uuid,base_expires_on date,expires_on date,order_id uuid,line_index int);
   create table shop_lines(checkout_id uuid,position int,reservation_id uuid,checkout_key uuid,product_id text,plan_id text,title text,plan_name text,image text,unit_cents bigint,snapshot jsonb,order_id uuid);
-  create table public.payment_orders(id uuid primary key,order_code text,reservation_id uuid,method_id uuid,product_id text,product_title text,plan_id text,plan_name text,amount numeric,currency text,consent_accepted boolean,payment_source text,payment_confirmed boolean,quantity int,checkout_snapshot jsonb,status text default 'reviewing', created_at timestamptz default clock_timestamp(),completed_at timestamptz,service_expires_on date);
+  create table public.payment_orders(id uuid primary key,order_code text,reservation_id uuid,method_id uuid,product_id text,product_title text,plan_id text,plan_name text,amount numeric,currency text,consent_accepted boolean,payment_source text,payment_confirmed boolean,quantity int,checkout_snapshot jsonb,status text default 'reviewing', created_at timestamptz default clock_timestamp(),completed_at timestamptz,service_expires_on date,duration_months int);
   create table public.payment_reservations(id uuid default gen_random_uuid() primary key,method_id uuid,product_id text,plan_id text,amount numeric,currency text,idempotency_key uuid,checkout_key uuid,expires_at timestamptz,capacity_shadow boolean,cart_parent_reservation_id uuid,status text);
   create table public.payment_order_number_counter(id boolean primary key,last_number int);
   create table public.browser_order_owners(order_id uuid primary key,token_hash text);
@@ -52,7 +55,8 @@ try{
   create table ready_stock_product_messages(product_id text primary key,message_cipher text);
   create function public.inventory_snapshot() returns jsonb language sql as $$select '[]'::jsonb$$;
   create function public.payment_baku_date() returns date language sql as $$select (now() at time zone 'Asia/Baku')::date$$;
-  insert into "user" values('fixture',true);
+  insert into "user" values('fixture',true,'Synthetic Customer Sentinel','numune@example.com');
+  insert into community_member_numbers values('fixture',99991);
   insert into owner_identity values(true,'fixture-owner');
   insert into public.payment_order_number_counter values(true,1000);
   insert into ready_stock_release values(true,true);
@@ -146,4 +150,47 @@ try{
  assert.equal(subscriptionExpired({expiresOn:'2026-12-17'},Date.parse('2026-12-17T20:00:00Z')),true);
  assert.equal(orderPresentation({paymentConfirmed:true,status:'completed',subscriptionEnded:true},[]).label,'Bitdi');
  console.log('PASS: paid cart reuse, private product scope, no duplicate order/debit, read-only scan and Baku expiry');
+
+ await fund('spotify','operator',120);
+ await fund('prime','new_account',120);
+ const renewedSpotify=await fund('spotify','operator',-120);
+ await pool.query("update scheduled_renewals set state='delivered',expires_at=clock_timestamp()+interval '7 days' where id=$1",[renewedSpotify]);
+ for(const [product,code] of [['spotify','25002'],['prime','25003']]){
+  const expiredOrder=randomUUID();
+  await pool.query(`insert into public.payment_orders(id,order_code,product_id,product_title,plan_name,amount,currency,payment_confirmed,quantity,checkout_snapshot,status,completed_at,service_expires_on)
+   values($1,$2,$3,$4,'7 gün',2,'AZN',true,1,'{"durationDays":7}','completed',clock_timestamp()-interval '10 days',current_date-3)`,
+  [expiredOrder,code,product,'Synthetic '+product]);
+  await pool.query("insert into community_order_owners values($1,'fixture')",[expiredOrder]);
+ }
+ // Verify the default-deny team route, not just the database projection.
+ const privateReads=[];
+ const scopedPool={connect:()=>pool.connect(),query:(sql,params)=>{privateReads.push(sql);return pool.query(sql,params);}};
+ const fields=['dueAt','expiresAt','orderCode','periodCount','periodUnit','plan','productId','sourceOrderCode','state','status','title'].sort();
+ for(const role of ['staff','seller']){
+  const profile={id:randomUUID(),role,version:1,login:'synthetic-'+role,products:role==='seller'?['spotify']:[]};
+  const routes=createTeamHttp({
+   secret:'synthetic-renewal-session-secret',store:{authenticate:async()=>profile,resolve:async()=>profile},
+   renewalRead:(input,products)=>adminScheduledRenewals(scopedPool,catalog,input,null,{privateRead:true,products}),
+   readRawBody:async()=>Buffer.from('{}'),sameOrigin:()=>true,
+   json:(res,status,body,headers)=>{res.status=status;res.body=body;Object.assign(res.headers,headers);}
+  });
+  const res={headers:{},setHeader(key,value){this.headers[key]=value;}};
+  await routes.handle({method:'POST',url:'/api/team/login',headers:{}},res,'/api/team/login');
+  assert.equal(res.status,200);
+  const cookie=res.headers['Set-Cookie'].split(';')[0],endpoint='/api/team/order-renewals';
+  for(const filter of ['waiting','renewed','unrenewed','delivery']){
+   await routes.handle({method:'GET',url:endpoint+'?filter='+filter,headers:{cookie}},res,endpoint);
+   assert.equal(res.status,200,role+' '+filter);
+   const json=JSON.stringify(res.body);
+   assert(!/customer|customerId|member_number|cents|@|Synthetic Customer Sentinel|userId|sourceId|phone|email/i.test(json),role+' '+filter+' leaked a private field');
+   assert(res.body.rows.some(r=>r.productId==='spotify'),role+' '+filter+' did not exercise a Spotify row');
+   if(role==='staff')assert(res.body.rows.some(r=>r.productId!=='spotify'),filter+' lacks a different product in the fixture');
+   else assert(res.body.rows.every(r=>r.productId==='spotify'),filter+' escaped the seller grant');
+   for(const entry of res.body.rows)assert.deepEqual(Object.keys(entry).sort(),fields,role+' '+filter+' response shape');
+  }
+ }
+ assert(!privateReads.some(sql=>/\bu\.name\b|\bn\.member_number\b/i.test(sql)));
+ const ownerHistory=await adminScheduledRenewals(pool,catalog,{filter:'unrenewed'});
+ assert(ownerHistory.rows.some(row=>row.sourceOrderCode==='25002'&&row.customer==='Synthetic Customer Sentinel'&&row.customerId===99991));
+ console.log('PASS: staff/seller privacy on all four team renewal filters; owner history unchanged');
 }finally{await pool.end();}
