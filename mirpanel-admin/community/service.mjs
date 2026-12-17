@@ -142,8 +142,8 @@ return {async replaceProblemStock(security,actor,input){const r=await init();con
    if(part==='/sellers')return json(res,200,await r.sellers.admin(null,owner.id));
    if(part==='/renewals/recovery'){res.setHeader('Cache-Control','private, no-store');return json(res,200,publicRecoveryReport(await renewalRecoveryReport(r.pool,await options.loadCatalog())));}
    if(part==='/renewals'){
-    const {filter,page,range}=Object.fromEntries(u.searchParams);
-    return json(res,200,await adminScheduledRenewals(r.pool,await options.loadCatalog(),{filter,page,range},owner.id));
+    const {filter,page,range,countOnly}=Object.fromEntries(u.searchParams);
+    return json(res,200,await adminScheduledRenewals(r.pool,await options.loadCatalog(),{filter,page,range,countOnly},owner.id));
    }
    if(part==='/tokens')return json(res,200,await tokenAdmin(r.pool,owner,Object.fromEntries(u.searchParams)));
    if(part==='/influencer-gifts')return json(res,200,await giftAdmin(r.repo,owner,Object.fromEntries(u.searchParams)));

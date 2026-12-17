@@ -698,6 +698,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
             id: order.id,
             orderCode: order.order_code,
             renewalQueueReason:order.checkout_snapshot?.renewalQueueReason,
+            renewalSourceDate:pageRenewalStates.find(r=>r.id===order.id&&r.baseExpiresOn)?.baseExpiresOn||renewalPresentation(order.checkout_snapshot)?.expiresOn||null,
             renewal:renewalPresentation(order.checkout_snapshot),renewals:renewalPresentations(order.checkout_snapshot).map(r=>({...r,completed:pageRenewalStates.some(x=>x.id===order.id&&x.line===r.line&&x.expiresOn)})),
             rawStatus: order.status,
             historySection: order.status==='cancelled'?'cancelled':displayedCompletions.has(order.id)||['approved','completed'].includes(order.status)?'all':order.checkout_snapshot?.epointPayment?.providerStatus==='returned'?'returned':'pending',

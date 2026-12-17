@@ -11,6 +11,9 @@ import {signature} from '../mirpanel-admin/employee-security.mjs';
 import {planKey} from '../mirpanel-admin/payment-profit.mjs';
 import {sellerFinanceSchema} from '../mirpanel-admin/team/seller-finance.mjs';
 import {createTeamHttp} from '../mirpanel-admin/team/team-http.mjs';
+import {queueSubscriptionReminders,resolveSubscriptionReminder} from '../mirpanel-admin/community/subscription-reminders.mjs';
+import {sendNetflixReminders} from '../mirpanel-admin/community/netflix-registry.mjs';
+import {drainReadyStock} from '../mirpanel-admin/community/ready-stock.mjs';
 const port=Number(process.env.MIRPANEL_SHOP_TEST_PORT);
 assert(Number.isInteger(port)&&port>1024&&port<65536,'Set the isolated PostgreSQL test port');
 const cfg={host:'127.0.0.1',port,user:process.env.MIRPANEL_SHOP_TEST_USER||'shop_test',options:'-c search_path=mirpanel_community,public -c statement_timeout=4000',connectionTimeoutMillis:2000};
@@ -128,6 +131,7 @@ try{
  assert.equal(linked.length,1);assert.equal(linked[0].state,'paid_waiting');
  const ownerRows=await adminScheduledRenewals(pool,catalog,{filter:'waiting'},null,{privateRead:true,products:['prime']});
  assert.equal(ownerRows.rows.length,1);assert.equal(ownerRows.rows[0].orderCode,'25001');
+ assert.equal(ownerRows.rows[0].stockAvailable,true);
  assert(!Object.keys(ownerRows.rows[0]).some(k=>/customer|email|phone|profit|cents/i.test(k)));
  assert.equal((await adminScheduledRenewals(pool,catalog,{filter:'waiting'},null,{privateRead:true,products:['spotify']})).total,0);
  await pool.query('update scheduled_renewals set due_at=clock_timestamp() where id=$1',[linked[0].id]);
@@ -140,12 +144,6 @@ try{
  assert.equal(JSON.parse(security.decryptSecret(ownerDelivery.message_cipher)).email,'numune@example.com');
  assert.equal((await pool.query('select count(*)::int n from public.payment_orders')).rows[0].n,5);
  assert.equal((await pool.query('select count(*)::int n from wallet_ledger')).rows[0].n,4);
- const before=JSON.stringify(await row(linked[0].id));
- await pool.query('create table netflix_room_units(delivery_id uuid)');
- await scanRenewalRepair(pool,null);
- assert.equal(JSON.stringify(await row(linked[0].id)),before);
- await assert.rejects(repairSelectedRenewals(pool,catalog,()=>security,'fixture',{apply:true,orderCodes:['25001']}),{status:403});
- assert.deepEqual(await repairSelectedRenewals(pool,catalog,()=>security,'fixture-owner',{apply:true,orderCodes:['25001']}),{results:[]});
  assert.equal(subscriptionExpired({expiresOn:'2026-12-17'},Date.parse('2026-12-17T19:59:59Z')),false);
  assert.equal(subscriptionExpired({expiresOn:'2026-12-17'},Date.parse('2026-12-17T20:00:00Z')),true);
  assert.equal(orderPresentation({paymentConfirmed:true,status:'completed',subscriptionEnded:true},[]).label,'Bitdi');
@@ -165,7 +163,7 @@ try{
  // Verify the default-deny team route, not just the database projection.
  const privateReads=[];
  const scopedPool={connect:()=>pool.connect(),query:(sql,params)=>{privateReads.push(sql);return pool.query(sql,params);}};
- const fields=['dueAt','expiresAt','orderCode','periodCount','periodUnit','plan','productId','sourceOrderCode','state','status','title'].sort();
+ const fields=['dueAt','expiresAt','image','method','orderCode','paidAt','periodCount','periodUnit','plan','productId','sourceOrderCode','state','status','stockAvailable','title'].sort();
  for(const role of ['staff','seller']){
   const profile={id:randomUUID(),role,version:1,login:'synthetic-'+role,products:role==='seller'?['spotify']:[]};
   const routes=createTeamHttp({
@@ -187,10 +185,54 @@ try{
    if(role==='staff')assert(res.body.rows.some(r=>r.productId!=='spotify'),filter+' lacks a different product in the fixture');
    else assert(res.body.rows.every(r=>r.productId==='spotify'),filter+' escaped the seller grant');
    for(const entry of res.body.rows)assert.deepEqual(Object.keys(entry).sort(),fields,role+' '+filter+' response shape');
+   if(filter==='waiting')assert(res.body.rows.every(r=>r.stockAvailable===false));
   }
  }
  assert(!privateReads.some(sql=>/\bu\.name\b|\bn\.member_number\b/i.test(sql)));
  const ownerHistory=await adminScheduledRenewals(pool,catalog,{filter:'unrenewed'});
  assert(ownerHistory.rows.some(row=>row.sourceOrderCode==='25002'&&row.customer==='Synthetic Customer Sentinel'&&row.customerId===99991));
  console.log('PASS: staff/seller privacy on all four team renewal filters; owner history unchanged');
+ const laterUnit=randomUUID();
+ await pool.query("insert into ready_stock_units(id,product_id,plan_key,plan_signature,message_cipher) values($1,'capcut',$2,$3,$4)",
+ [laterUnit,key,sig,security.encryptSecret(JSON.stringify({id:laterUnit,scope:['capcut',key,sig],message:'Synthetic delivery instructions'}))]);
+ const queueConnection=await pool.connect();
+ try{
+  await queueConnection.query('begin');
+  await drainReadyStock(queueConnection,()=>security,{scope:{productId:'capcut',planKey:key,signature:sig}});
+  await queueConnection.query('commit');
+ }catch(e){await queueConnection.query('rollback');throw e;}finally{queueConnection.release();}
+ assert.equal((await row(shortage)).state,'delivered','awaiting renewal leaves the queue when the exact stock SKU arrives');
+ assert.equal((await row(own)).state,'awaiting_delivery','operator instruction remains manual');
+ const before=JSON.stringify(await row(linked[0].id));
+ await pool.query('create table netflix_room_units(delivery_id uuid)');
+ await scanRenewalRepair(pool,null);
+ assert.equal(JSON.stringify(await row(linked[0].id)),before);
+ await assert.rejects(repairSelectedRenewals(pool,catalog,()=>security,'fixture',{apply:true,orderCodes:['25001']}),{status:403});
+ assert.deepEqual(await repairSelectedRenewals(pool,catalog,()=>security,'fixture-owner',{apply:true,orderCodes:['25001']}),{results:[]});
+
+ await pool.query(`create table netflix_reminder_log(stage text,delivery_id uuid,order_id uuid,expires_on date,sent_at timestamptz,primary key(stage,delivery_id))`);
+ const reminderSeeds=[];
+ for(const [product,days] of [['spotify',5],['spotify',3],['spotify',2],['spotify',1],['netflix',5],['netflix',3]]){
+  const oid=randomUUID(),did=randomUUID(),expiry='2026-12-'+(17+days);
+  await pool.query(`insert into public.payment_orders(id,order_code,product_id,product_title,plan_name,amount,currency,payment_confirmed,quantity,status,service_expires_on)
+   values($1,$2,$3,'Synthetic plan','7 gün',2,'AZN',true,1,'completed',$4)`,[oid,'2600'+reminderSeeds.length,product,expiry]);
+  await pool.query("insert into community_order_owners values($1,'fixture')",[oid]);
+  await pool.query("insert into customer_order_deliveries(id,order_id,line_index,quantity,message_cipher,actor,delivered_at) values($1,$2,0,1,'synthetic','test','2026-12-10T12:00:00+04:00')",[did,oid]);
+  reminderSeeds.push({oid,did,expiry,product});
+ }
+ await queueSubscriptionReminders(pool,'2026-12-17');
+ const jobs=(await pool.query("select event_key,order_id from customer_order_mail where event_key like 'subscription-reminder:%'")).rows;
+ assert.equal(jobs.length,4,'positive control: reminders are queued for 5/3/2/1 while unpaid');
+ for(const job of jobs)assert(await resolveSubscriptionReminder(pool,job,'2026-12-17'));
+ for(const [i,r] of reminderSeeds.entries())await pool.query(`insert into scheduled_renewals(id,user_id,request_id,source_id,source_order_id,source_order_code,source_line,source_unit,
+  base_expires_on,due_at,product_id,plan_key,plan_index,plan_signature,snapshot,period_unit,period_count,method,mode,cents,consent_at,state)
+  values(gen_random_uuid(),'fixture',gen_random_uuid(),$1,$2,$3,1,1,$4::date,$4::date+1,$5,$6,0,$7,'{}','days',7,'operator','prepaid',200,now(),$8)`,
+ [r.did,r.oid,'2600'+i,r.expiry,r.product,key,sig,['paid_waiting','awaiting_delivery','delivered'][i%3]]);
+ for(const job of jobs)assert.equal(await resolveSubscriptionReminder(pool,job,'2026-12-17'),null);
+ await queueSubscriptionReminders(pool,'2026-12-17');
+ assert.equal((await pool.query("select count(*)::int n from customer_order_mail where event_key like 'subscription-reminder:%'")).rows[0].n,4);
+ let netflixAttempts=0;
+ assert.equal((await sendNetflixReminders(pool,async()=>{netflixAttempts++;},'2026-12-17')).sent,0);
+ assert.equal(netflixAttempts,0);
+ console.log('PASS: paid renewals suppress queued and direct reminder emails');
 }finally{await pool.end();}

@@ -11,6 +11,7 @@ import {postLedger} from '../shop.mjs';
 import {allocateReadyStock,readyStockOrderItems} from './ready-stock.mjs';
 import {renewalDueAt} from './renewal-contract.mjs';
 import {safeCalendarDate,shiftCalendarDays} from '../payment-order-lifecycle.mjs';
+import {readyDeliverySnapshot} from './ready-stock-availability.mjs';
 import {inventoryAvailability} from '../../inventory-availability.mjs';
 import {renewalProductAllowed} from './renewal-product.mjs';
 export {renewalProductAllowed} from './renewal-product.mjs';
@@ -37,7 +38,8 @@ async function planEnabled(c,p,index){
 const publicRow=r=>({id:r.id,sourceId:r.source_id,sourceOrderCode:r.source_order_code,productId:r.product_id,title:r.snapshot.title,plan:r.snapshot.planName,cents:Number(r.cents),dueAt:r.due_at,expiresAt:r.expires_at,state:r.state,status:r.state==='delivered'&&r.method==='new_account'?r.snapshot.title+' üçün yeni '+r.period_count+(r.period_unit==='days'?' günlük':' aylıq')+' hesab təqdim edildi':renewalLabels[r.state],reason:r.reason,mode:r.mode,method:r.method,orderId:r.new_order_id,orderCode:r.new_order_code,deliveredAt:r.delivered_at});
 const privateRenewalRow=r=>({productId:r.productId,title:r.title,plan:r.plan,sourceOrderCode:r.sourceOrderCode,
  orderCode:r.orderCode??null,dueAt:r.dueAt,expiresAt:r.expiresAt??null,state:r.state,status:r.status,
- periodUnit:r.periodUnit??null,periodCount:r.periodCount??null});
+ periodUnit:r.periodUnit??null,periodCount:r.periodCount??null,method:r.method??null,paidAt:r.paidAt??null,
+ image:r.image??null,stockAvailable:r.stockAvailable===true});
 async function event(c,r,type,message){await c.query('insert into mirpanel_community.renewal_events(renewal_id,event,message) values($1,$2,$3) on conflict do nothing',[r.id,type,message]);}
 export async function renewalMethod(c,p,plan,index){
  if(!renewalProductAllowed(p,plan))return 'disabled';
@@ -355,14 +357,25 @@ export async function adminScheduledRenewals(pool,catalog,input={},actor,{produc
  const range=filter==='waiting'&&input.range==='week'?week:filter==='waiting'&&input.range==='tomorrow'?tomorrow:'true';
  const condition={waiting:`${waiting} and ${range}`,renewed:"r.state='delivered'",delivery:"r.state='awaiting_delivery'",unrenewed:"r.state='cancelled' and r.due_at<=clock_timestamp()"}[filter];
  const allowed='($1::text[] is null or r.product_id=any($1))';
- const counts=(await pool.query(`select count(*)::int as "all",count(*) filter(where ${week})::int week,count(*) filter(where ${tomorrow})::int tomorrow from ${T} r where ${waiting} and ${allowed}`,[products])).rows[0];
- let rows=(await pool.query(`select r.*,o.order_code new_order_code${privateRead?'':',u.name customer,p.member_number'}
+ const counts=(await pool.query(`select count(*) filter(where ${waiting})::int as "all",
+  count(*) filter(where r.state='paid_waiting')::int paid,count(*) filter(where ${waiting} and ${week})::int week,
+  count(*) filter(where ${waiting} and ${tomorrow})::int tomorrow from ${T} r where ${allowed}`,[products])).rows[0];
+ if(input.countOnly==='true')return {counts};
+ const sourceRows=(await pool.query(`select r.*,o.order_code new_order_code${privateRead?'':',u.name customer,p.member_number'}
   from ${T} r ${privateRead?'':'join mirpanel_community."user" u on u.id=r.user_id left join mirpanel_community.community_member_numbers p on p.user_id=r.user_id'}
   left join public.payment_orders o on o.id=r.new_order_id where ${condition} and ${allowed}
-  order by r.due_at ${filter==='waiting'?'asc':'desc'},r.id limit 20 offset $2`,[products,(page-1)*20])).rows
-  .map(r=>privateRead?privateRenewalRow({productId:r.product_id,title:r.snapshot.title,plan:r.snapshot.planName,sourceOrderCode:r.source_order_code,orderCode:r.new_order_code,
-   dueAt:r.due_at,expiresAt:r.expires_at,state:r.state,status:renewalLabels[r.state],periodUnit:r.period_unit,periodCount:r.period_count}):
-   {...publicRow(r),customer:r.customer,customerId:r.member_number,periodUnit:r.period_unit,periodCount:r.period_count,canMove:r.state==='paid_waiting'&&!!r.checkout_id&&!r.new_order_id});
+  order by r.due_at ${filter==='waiting'?'asc':'desc'},r.id limit 20 offset $2`,[products,(page-1)*20])).rows;
+ const skuProducts=new Set(sourceRows.filter(r=>r.method==='new_account').map(r=>r.product_id));
+ const stock=skuProducts.size?await readyDeliverySnapshot(pool,{products:catalog.products.filter(p=>skuProducts.has(p.id))}):new Map();
+ let rows=sourceRows.map(r=>{
+  const p=catalog.products.find(item=>item.id===r.product_id);
+  const index=p?.plans?.findIndex((plan,i)=>planKey(plan,i)===r.plan_key&&signature(plan)===r.plan_signature);
+  const metadata={method:r.method,paidAt:r.paid_at,image:p?.image||r.snapshot.image||null,
+   stockAvailable:r.method==='new_account'&&index>=0&&Number(stock.get(r.product_id)?.[index]?.ready)>0};
+  return privateRead?privateRenewalRow({productId:r.product_id,title:r.snapshot.title,plan:r.snapshot.planName,sourceOrderCode:r.source_order_code,orderCode:r.new_order_code,
+   dueAt:r.due_at,expiresAt:r.expires_at,state:r.state,status:renewalLabels[r.state],periodUnit:r.period_unit,periodCount:r.period_count,...metadata}):
+   {...publicRow(r),customer:r.customer,customerId:r.member_number,periodUnit:r.period_unit,periodCount:r.period_count,canMove:r.state==='paid_waiting'&&!!r.checkout_id&&!r.new_order_id,...metadata};
+ });
  let total=Number((await pool.query(`select count(*) n from ${T} r where ${condition} and ${allowed}`,[products])).rows[0].n);
  if(filter==='unrenewed'){
   const history=[];let after='';

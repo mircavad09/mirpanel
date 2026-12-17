@@ -1,5 +1,5 @@
 import '/request-recovery.js?v=bounded-1';
-import {profileReturn,profileCSS,profileShell,accountTab,profileLoader,ensureProfileLoadingStyle} from './profile-shell.js?v=tokens-1';
+import {profileReturn,profileCSS,profileShell,accountTab,profileLoader,ensureProfileLoadingStyle} from './profile-shell.js?v=renewal-badges-1';
 import {getCommunityState,invalidateCommunityState,communityJson} from '/session-state.js?v=auth-recovery-20261107';
 
 export function mountProfile(app,verifiedState){
@@ -58,7 +58,7 @@ export function mountProfile(app,verifiedState){
  void initialOrdersRequest?.promise.catch(()=>{});
  const firstSession=verifiedState?.profile?Promise.resolve(verifiedState.profile):session();void firstSession.catch(()=>{});
  const bootOnce=async()=>{app.querySelector('[data-profile-retry]')?.remove();try{
-  const {renderAccountPanel}=await window.MirpanelRecovery.module('/community-assets/account-panel.js?v=renewal-delivery-1',{signal});
+  const {renderAccountPanel}=await window.MirpanelRecovery.module('/community-assets/account-panel.js?v=renewal-badges-1',{signal});
   if(stopped||!app.isConnected)return;
   cleanup=renderAccountPanel({app,state,api,el,button,link,alert,avatars,money,firstSession,session,goLogin,initialOrdersRequest});
  }catch(error){

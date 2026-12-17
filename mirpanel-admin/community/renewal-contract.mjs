@@ -40,10 +40,10 @@ export async function paidRenewalLinks(pool,user,codes){
 export async function renewalProgress(pool,ids){
  if(!ids.length)return [];
  const scheduled=(await pool.query("select to_regclass('mirpanel_community.scheduled_renewals') as present")).rows[0]?.present;
- return (await pool.query(`select order_id as id,line_index as line,expires_on::text as "expiresOn",null::timestamptz as "expiresAt"
+ return (await pool.query(`select order_id as id,line_index as line,expires_on::text as "expiresOn",null::timestamptz as "expiresAt",base_expires_on::text as "baseExpiresOn"
   from mirpanel_community.subscription_renewals where order_id=any($1::uuid[])
-  ${scheduled?`union all select new_order_id,0,(expires_at at time zone 'Asia/Baku')::date::text,expires_at
-   from mirpanel_community.scheduled_renewals where new_order_id=any($1::uuid[]) and state='delivered'`:''}`,[ids])).rows;
+  ${scheduled?`union all select new_order_id,0,(expires_at at time zone 'Asia/Baku')::date::text,expires_at,base_expires_on::text
+   from mirpanel_community.scheduled_renewals where new_order_id=any($1::uuid[]) and state in ('awaiting_delivery','delivered')`:''}`,[ids])).rows;
 }
 
 export async function renewalAccountEmail(pool,security,source,user){

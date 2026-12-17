@@ -142,21 +142,24 @@ export function mountSellerOrderTabs(host,request=financeApi){
  form.onsubmit=e=>{e.preventDefault();clearTimeout(timer);page=1;void read();};
  search.oninput=()=>{clearTimeout(timer);page=1;timer=setTimeout(()=>void read(),250);};
  form.append(search,chips);
- const renewals=el('details'),renewalList=el('div');
+ const renewals=el('details'),renewalList=el('div',null,'renewalRows'),renewalSummary=el('summary','Yenilənənlər');
  const loadRenewals=async(filter,page=1)=>{
   renewalList.textContent=english()?'Loading…':'Yüklənir…';
   try{
    const data=await request('/api/team/order-renewals?'+new URLSearchParams({filter,page}));
-   renewalList.replaceChildren(...data.rows.map(row=>el('p',[row.title,row.plan,row.orderCode?'№ '+row.orderCode:null,
-    row.state==='unrenewed'?(english()?'Expired':'Bitdi'):null,row.dueAt?(english()?'Ends: ':'Bitir: ')+stamp.format(new Date(row.dueAt)):null].filter(Boolean).join(' · '))));
+   const {renewalCard,ensureRenewalCardStyle}=await import('/community-assets/renewal-card.js?v=renewal-badges-1');
+   ensureRenewalCardStyle();
+   renewalSummary.textContent='Yenilənənlər '+Number(data.counts?.paid||0);
+   renewalList.innerHTML=data.rows.map(row=>renewalCard(row)).join('');
    if(!data.rows.length)renewalList.textContent=english()?'No records.':'Qeyd yoxdur.';
    if(page>1)renewalList.append(b('←',()=>void loadRenewals(filter,page-1)));
    if(page<data.pages)renewalList.append(b('→',()=>void loadRenewals(filter,page+1)));
   }catch{renewalList.textContent=english()?'Renewals are unavailable.':'Yenilənmələr əlçatan deyil.';}
  };
- renewals.append(el('summary','Yenilənənlər / Renewals'),b('Yenilənənlər / Renewals',()=>void loadRenewals('waiting')),
-  b('Bitən məhsullar / Expired',()=>void loadRenewals('unrenewed')),renewalList);
+ renewals.append(renewalSummary,b('Yenilənənlər',()=>void loadRenewals('waiting')),
+  b('Bitən məhsullar',()=>void loadRenewals('unrenewed')),renewalList);
  renewals.addEventListener('toggle',()=>{if(renewals.open&&!renewalList.hasChildNodes())void loadRenewals('waiting');});
+ void request('/api/team/order-renewals?countOnly=true').then(({counts})=>{renewalSummary.textContent='Yenilənənlər '+Number(counts?.paid||0);}).catch(()=>{});
  panel.append(nav,summary,form,status,list,pager,report,renewals);host.classList.add('sellerOrdersMounted');
  if(window.MirpanelTeam?.role==='seller')host.replaceChildren(panel);else host.prepend(panel);
  const stamp=new Intl.DateTimeFormat('az-AZ',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Baku'});

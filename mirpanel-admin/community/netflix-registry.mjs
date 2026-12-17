@@ -423,6 +423,7 @@ export function netflixReminderMail(stage,email,expiresOn){
 // The log row is the idempotency record: each stage goes once per customer room (delivery).
 export async function sendNetflixReminders(pool,send,today=bakuDate()){
  const due=Object.entries(REMINDER_STAGES).map(([stage,s])=>[stage,shiftCalendarDays(today,s.offset)]);
+ const scheduled=(await pool.query("select to_regclass('mirpanel_community.scheduled_renewals') present")).rows[0]?.present;
  const {rows}=await pool.query(`select x.stage,d.id delivery_id,o.id order_id,o.service_expires_on::text expires_on,u.email
   from unnest($1::text[],$2::date[]) x(stage,day)
   join public.payment_orders o on o.service_expires_on=x.day
@@ -436,7 +437,11 @@ export async function sendNetflixReminders(pool,send,today=bakuDate()){
    and not exists(select 1 from ${LOG} g where g.stage=x.stage and g.delivery_id=d.id)`,[due.map(x=>x[0]),due.map(x=>x[1])]);
  let sent=0;
  for(const r of rows){
-  const claimed=await pool.query(`insert into ${LOG}(stage,delivery_id,order_id,expires_on) values($1,$2,$3,$4) on conflict do nothing`,[r.stage,r.delivery_id,r.order_id,r.expires_on]);
+  const claimed=await pool.query(`insert into ${LOG}(stage,delivery_id,order_id,expires_on)
+   select $1,$2,$3,$4 ${scheduled?`where not exists(select 1 from ${S}scheduled_renewals x
+    join ${S}community_order_owners u on u.user_id=x.user_id and u.order_id=$3
+    where x.source_id=$2 and x.base_expires_on=$4 and x.state in ('paid_waiting','awaiting_delivery','delivered'))`:''}
+   on conflict do nothing`,[r.stage,r.delivery_id,r.order_id,r.expires_on]);
   if(!claimed.rowCount)continue;
   try{
    await send('order',{...netflixReminderMail(r.stage,r.email,r.expires_on),idempotencyKey:'netflix-reminder:'+r.stage+':'+r.delivery_id});
