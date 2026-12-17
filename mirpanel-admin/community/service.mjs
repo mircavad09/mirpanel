@@ -38,6 +38,7 @@ import {makePublicAuth} from './public-auth.mjs';import {createAuthMailer} from 
 import {requireAllowed} from './group-control.mjs';
 import {adminCustomerOrder} from './admin-customer-order.mjs';
 import {adminDirectory} from './admin-directory.mjs';
+import {supportCustomerProfile} from './support-customer-profile.mjs';
 import {adminDashboard,notificationConsents} from './admin-dashboard.mjs';
 import {CommunityLive} from './live.mjs';
 import {counts} from './public-service.mjs';
@@ -130,6 +131,12 @@ return {async replaceProblemStock(security,actor,input){const r=await init();con
    void r.orderMailer?.wake();
    return json(res,200,result);
   }
+  if(part==='/support/profile'){
+   if(req.adminSession?.team)return json(res,403,{error:'Yalnız sahib üçün.'});
+   if(req.method!=='GET')return json(res,405,{error:'Yalnız GET.'});
+   res.setHeader('Cache-Control','private, no-store');
+   return json(res,200,await supportCustomerProfile(r.pool,u.searchParams.get('id')));
+  }
   if(part==='/support/avatar'&&req.method==='GET'){
    const avatar=await supportListAvatar(r.pool,u.searchParams.get('id'));
    if(!avatar)return json(res,404,{error:'Şəkil tapılmadı.'});
@@ -143,7 +150,7 @@ return {async replaceProblemStock(security,actor,input){const r=await init();con
    return json(res,200,await supportAISettings(r.pool,req.method==='POST'?await body(req):undefined));
   }
   if(part==='/support/faq'&&['GET','POST'].includes(req.method)){res.setHeader('Cache-Control','private, no-store');return json(res,200,await supportFaq(r.pool,{owner:true,input:req.method==='POST'?await body(req):undefined}));}
-  if(part.startsWith('/support/')){const action=part.slice('/support/'.length);if(action==='assist'&&req.method==='POST'){res.setHeader('Cache-Control','private, no-store');return json(res,200,await supportAssist(r.pool,owner.id,await body(req),{rateKey:req.adminSession?.team?.id||owner.id}));}if(action==='order'&&req.method==='GET'){res.setHeader('Cache-Control','private, no-store');return json(res,200,await supportOrderDetail(r.pool,owner.id,u.searchParams.get('id'),u.searchParams.get('order'),createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64})));}if(action==='events'&&req.method==='GET')return r.supportEvents.open(req,res,async()=>{await privateStaff(r.pool,owner.id,'events');return null;});if(!['GET','POST'].includes(req.method))return json(res,405,{error:'Yalnız GET və POST.'});if(req.method==='GET'&&!['summary','count','list','thread','config','orders','file'].includes(action))return json(res,405,{error:'POST tələb olunur.'});if(req.method==='POST'&&!['send','read','claim','transfer','redirect-owner','close','return-ai','config','upload'].includes(action))return json(res,405,{error:'Əməliyyata icazə yoxdur.'});return supportReply(res,await privateStaff(r.pool,owner.id,action,req.method==='POST'?await body(req):{},Object.fromEntries(u.searchParams),{adminTimeline:true,teamId:req.adminSession?.team?.id||null}));}
+  if(part.startsWith('/support/')){const action=part.slice('/support/'.length);if(action==='assist'&&req.method==='POST'){res.setHeader('Cache-Control','private, no-store');return json(res,200,await supportAssist(r.pool,owner.id,await body(req),{rateKey:req.adminSession?.team?.id||owner.id}));}if(action==='order'&&req.method==='GET'){res.setHeader('Cache-Control','private, no-store');return json(res,200,await supportOrderDetail(r.pool,owner.id,u.searchParams.get('id'),u.searchParams.get('order'),createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64})));}if(action==='events'&&req.method==='GET')return r.supportEvents.open(req,res,async()=>{await privateStaff(r.pool,owner.id,'events');return null;});if(!['GET','POST'].includes(req.method))return json(res,405,{error:'Yalnız GET və POST.'});if(req.method==='GET'&&!['summary','count','list','thread','config','orders','file'].includes(action))return json(res,405,{error:'POST tələb olunur.'});if(req.method==='POST'&&!['send','read','claim','transfer','redirect-owner','close','return-ai','config','upload'].includes(action))return json(res,405,{error:'Əməliyyata icazə yoxdur.'});return supportReply(res,await privateStaff(r.pool,owner.id,action,req.method==='POST'?await body(req):{},Object.fromEntries(u.searchParams),{adminTimeline:true,teamId:req.adminSession?.team?.id||null,loadCatalog:options.loadCatalog}));}
   if(req.method==='GET'){
    if(part==='/mail-monitor'){res.setHeader('Cache-Control','private, no-store');return json(res,200,{...await mailMonitor(r.pool,Object.fromEntries(u.searchParams)),worker:r.orderMailer.status()});}
    if(part==='/sellers')return json(res,200,await r.sellers.admin(null,owner.id));

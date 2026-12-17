@@ -1,6 +1,17 @@
 import {createHash} from 'node:crypto';
 export const gitBlob=source=>createHash('sha1').update('blob '+Buffer.byteLength(source)+'\0').update(source).digest('hex');
 const unavailable=()=>Object.assign(Error('Məhsulun cari qiyməti və şərtləri hazırda təsdiqlənmir. Bir qədər sonra yenidən cəhd edin.'),{status:503,code:'CATALOG_UNVERIFIED'});
+export async function editorCatalogDisplay(readCurrent,readSnapshot,{timeoutMs=2500}={}){
+ let timer;
+ try{
+  const file=await Promise.race([Promise.resolve().then(readCurrent),new Promise((_,reject)=>{
+   timer=setTimeout(()=>reject(unavailable()),timeoutMs);
+  })]);
+  return {file,readOnly:false};
+ }catch{
+  return {file:await readSnapshot(),readOnly:true};
+ }finally{clearTimeout(timer);}
+}
 // Display may use a validated historical snapshot. Checkout NEVER does.
 export function createRuntimeCatalog({fetchCurrent,extract,bootstrap,persistence,now=Date.now,intervalMs=30000,verifiedMs=2000}){
  let value,loading,refreshing,nextCheck=0,retryAt=0,failures=0,lastVerified=0,upstream='unchecked',persisted=false,persistError=false,timer,revision=0;

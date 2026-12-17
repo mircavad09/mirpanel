@@ -1,15 +1,16 @@
 import {faqEditor,aiKnowledgeEditor} from './support-faq-admin.js?v=support-ai-1';
 import {orderChatCard} from './order-chat-cards.js?v=p9-merge-1';
-import {openSupportOrders} from './support-orders.js?v=fix2-1';
+import {openSupportOrders,supportDate} from './support-orders.js?v=support-workspace-1';
+import {supportProfilePanel} from './support-profile-panel.js?v=support-workspace-1';
 import {supportLiveFeed} from './support-live-client.js?v=support-admin-20261128';
-import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage} from './support-chat-ui.js?v=faq-1';
+import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage} from './support-chat-ui.js?v=support-workspace-1&locale=az';
 import {supportOutbox} from './support-outbox.js?v=support-outbox-20261201';
 import {createSupportNotifier} from './support-notifications.js?v=notify-preferences-1';
 import {supportListTime} from './support-list-time.js?v=list-time-1';
 import {linkify} from './support-linkify.js?v=1';
 const el=(t,text,cls)=>{const n=document.createElement(t);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const filterLabels={all:'Hamısı',unread:'Oxunmamışlar',redirected:'↪ Adminə yönləndirilənlər',newcustomers:'Yeni müştərilər',ordered:'Sifariş edənlər'};
-const tr=(key,az)=>window.MirpanelTeamI18n?.t?.(key)||az;
+const tr=(key,az)=>window.MirpanelTeamI18n?.dict?.az?.[key]||az;
 const staffPhoto=/^\/api\/team\/avatar\/(?:[a-f0-9-]{36}|owner)\?v=\d+$|^\/api\/community\/media\/[a-f0-9-]{36}\.webp$|^\/community-assets\/avatar-[a-z]+\.webp$/i;
 const operatorKey=m=>m?.sender==='staff'?(m.team_author_id||m.authorKey||m.authorId||JSON.stringify([m.name,m.avatarUrl])):null;
 function decorateOperator(row,m,first,last){
@@ -30,6 +31,9 @@ function decorateOperator(row,m,first,last){
 }
 // A cancelled poll / fetch (AbortError) is not an error for the operator: never show it.
 const aborted=e=>e?.name==='AbortError'||/signal is aborted|aborted without reason|operation was aborted/i.test(String(e?.message??e??''));
+const errorText=e=>['TypeError','SyntaxError','TimeoutError','NetworkError'].includes(e?.name)
+ ?'Dəstək xidməti cavab vermədi. Yenidən cəhd edin.'
+ :typeof e?.message==='string'?e.message:'Dəstək xidməti cavab vermədi.';
 const stampLabels=()=>({yesterday:tr('time.yesterday','Dünən'),days:tr('time.daysAgo','{n} gün əvvəl'),week:tr('time.weekAgo','1 həftə əvvəl')});
 const avatar=(name,url)=>{const n=el('i',name.startsWith('Qonaq')?'Q':name.split(/\s+/).filter(Boolean).map(s=>s[0]).slice(0,2).join(''),'ps-avatar');if(/^\/api\/community\/media\/[a-f0-9-]{36}\.webp$/i.test(url||'')||/^\/community-assets\/avatar-[a-z]+\.webp$/.test(url||'')){const img=el('img');img.src=url;img.alt='';img.onerror=()=>{img.remove();n.textContent=name.split(/\s+/).filter(Boolean).map(s=>s[0]).slice(0,2).join('');};n.replaceChildren(img);}return n;};
 function listAvatar(url){
@@ -45,9 +49,11 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
  if(root.dataset.supportDesk)return;root.dataset.supportDesk='true';root.classList.add('private-support-desk','ps-staff-chat');if(admin)root.classList.add('ps-admin-desk');
  const meta=document.querySelector('meta[name=viewport]');
  if(meta&&!meta.content.includes('interactive-widget='))meta.content+=',interactive-widget=resizes-content';
- if(!document.querySelector('link[data-private-support]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=faq-1';css.dataset.privateSupport='';document.head.append(css);}
+ if(!document.querySelector('link[data-private-support]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=support-workspace-1';css.dataset.privateSupport='';document.head.append(css);}
  const status=el('p','','ps-status'),head=el('header'),filters=el('nav',null,'ps-filters'),layout=el('div',null,'ps-layout'),queue=el('section',null,'ps-queue'),detail=el('section',null,'ps-detail'),settings=el('details'),cfgSummary=el('summary','Bot cavablarını redaktə et');head.append(el('h2','Canlı dəstək'));const searchBox=el('div',null,'ps-search'),searchInput=el('input');searchInput.type='search';searchInput.maxLength=80;searchInput.placeholder=tr('support.search','Ad, e-poçt və ya sifariş nömrəsi');searchInput.setAttribute('aria-label',searchInput.placeholder);searchInput.autocomplete='off';searchBox.append(searchInput);root.replaceChildren(head,status,searchBox,filters,layout);layout.append(queue,detail);settings.append(cfgSummary);if(admin&&!window.MirpanelTeam)root.append(settings,faqEditor(api),aiKnowledgeEditor(api)); // bot answers: owner only
- const say=(e,prefix='')=>{if(!aborted(e))status.textContent=prefix+(e?.message??e);};status.setAttribute('role','status');detail.setAttribute('aria-label',tr('chat.conversation','Şəxsi yazışma'));
+ const say=(e,prefix='')=>{if(!aborted(e))status.textContent=prefix+errorText(e);};status.setAttribute('role','status');detail.setAttribute('aria-label',tr('chat.conversation','Şəxsi yazışma'));
+ root.dataset.teamNoTranslate='';
+ const profile=admin&&!window.MirpanelTeam?supportProfilePanel(layout,api):null;
  const extraStates=new Map(),chatPositions=new Map();let composer;
  const mobile=matchMedia('(max-width:720px)'),viewport=window.visualViewport;
  let queuePosition=0;
@@ -94,7 +100,8 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
    }catch(err){if(box.isConnected)state.textContent=aborted(err)?tr('chat.aiFailed','AI cavabı gecikdi. Yenidən cəhd edin.'):(err?.message||tr('chat.aiFailed','AI cavabı alınmadı.'));}finally{go.disabled=false;}};
   box.append(head,el('p',tr('chat.aiNote','AI müştəriyə heç nə göndərmir. Cavabı oxuyub özünüz göndərin.'),'ps-assist-note'),form,state,out);layout.append(box);assist={box,threadId};q.focus({preventScroll:true});
  }
- function returnToQueue(){
+ function returnToQueue(keepProfile=false){
+  if(keepProfile)profile?.suspend();else profile?.close({focus:false});
   if(assist){assist.box.remove();assist=null;}
   const log=detail.querySelector('.ps-log');
   if(admin&&selected&&log)chatPositions.set(selected,log.scrollTop);
@@ -182,8 +189,11 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
    const text=el('span');text.append(el('strong',label),el('small',note));b.append(el('span',icon),text);
    if(danger)b.classList.add('ps-menu-danger');items.append(b);return b;
   };
-  if(canOrders)item('📦',tr('chat.customerOrders','Müştərinin sifarişləri'),tr('chat.ordersHint','Bütün alışları və təhvil məlumatı'),()=>showOrders(threadId,toggle));
-  if(admin&&thread.customerId&&window.MirpanelTeam?.role!=='seller')item('👤',tr('chat.profile','Müştəri profili'),tr('chat.profileHint','Ad, ID, balans, qeydiyyat tarixi'),()=>{
+  if(canOrders)item('📦','Müştəri sifarişləri','Bütün alışlar və təhvil məlumatları',()=>showOrders(threadId,toggle));
+  if(profile&&thread.customerId)item('👤','Müştəri profili','Ad, ID, balans və qeydiyyat tarixi',()=>{
+   return profile.show(threadId,toggle);
+  });
+  else if(admin&&thread.customerId&&window.MirpanelTeam?.role==='staff')item('👤','Müştəri profili','Mövcud profil səhifəsini aç',()=>{
    window.open('/admin.html?'+new URLSearchParams({topupUser:thread.customerId})+'#communityUsers','_blank','noopener');
   });
   if(thread.thread.status!=='closed'&&(data.owner||thread.canReply)){
@@ -192,7 +202,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
     await api('redirect-owner',{threadId,requestId});returnToQueue();await load();
    });
   }
-  if(canEnd)item('⏹',tr('chat.end','Söhbəti bitir'),tr('chat.endHint','Müştəri yenidən yazanda köhnə yazışma ilə açılır'),()=>closeThread(threadId),true);
+  if(canEnd)item('⏹','Söhbəti bitir','Müştəri yenidən yazsa, söhbət tarixçəsi ilə açılacaq',()=>closeThread(threadId),true);
   if(canEnd&&thread.assistAvailable&&['waiting','agent'].includes(thread.thread.mode))item('↺','AI-ya qaytar','MirPanel AI söhbəti davam etdirəcək',async()=>{
    await api('return-ai',{threadId,requestId:crypto.randomUUID()});await load();
   });
@@ -210,7 +220,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
   if(retainedForm){for(const child of [...detail.children])if(child!==retainedForm)child.remove();}
   else detail.replaceChildren();
   const append=node=>detail.insertBefore(node,retainedForm);
-  const title=el('header',null,'ps-chat-title'),back=btn('←',async()=>returnToQueue());
+  const title=el('header',null,'ps-chat-title'),back=btn('←',async()=>returnToQueue(true));
   const first=el('div',null,'ps-staff-heading'),tools=el('div',null,'ps-title-strip'),id=selected;
   back.className='ps-back';back.setAttribute('aria-label',tr('chat.back','Söhbət siyahısına qayıt'));
   const listing=data.threads?.find(t=>t.id===id),details=thread.thread;
@@ -218,22 +228,23 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
   const photo=avatar(name,thread.customerAvatarUrl),heading=el('h3'),person=el('div',null,'ps-staff-person');
   const identity=el('span',name);identity.dataset.i18nSkip='';heading.append(identity);
   const presence=thread.customerPresence;
-  person.append(heading,el('small',presence?.online?tr('presence.online','Onlayn'):tr('presence.lastSeen','Son görülmə')+': '+(presence?.seenAt?supportListTime(presence.seenAt,new Date(),stampLabels()):'—'),'ps-presence'+(presence?.online?' is-online':'')));
+  person.append(heading,el('small',presence?.online?'Onlayn':'Son aktivlik: '+supportDate(presence?.seenAt),'ps-presence'+(presence?.online?' is-online':'')));
   const assignee=details.assigned_to??listing?.assigned_to;
   const assigned=details.assigned===true||!!assignee;
   const mine=assigned&&(assignee&&data.actor?assignee===data.actor:thread.canReply===true);
   const closed=details.status==='closed',badgeState=closed?'closed':mine?'mine':assigned?'other':'waiting';
-  const agent=listing?.assignee&&listing.assignee!=='—'?listing.assignee:details.operatorName;
-  const badgeLabel=closed?tr('chat.closed','Bitib'):mine?tr('chat.mine','● Sizdə'):assigned?(agent?tr('chat.other','● {name}də').replace('{name}',()=>agent):tr('chat.assigned','● Əməkdaşda')):tr('chat.waiting','Gözləyir');
+  const agent=listing?.assignee&&listing.assignee!=='—'?listing.assignee:details.operatorName||data.agents?.find(x=>x.id===assignee)?.name;
+  const badgeLabel=assigned&&agent?'Operator: '+agent:closed?'Bitib':assigned?'Operator təyin olunub':'Gözləyir';
   const badge=el('small',badgeLabel,'ps-chat-state');badge.dataset.state=badgeState;
   const canOrders=!!thread.customerId&&thread.canViewOrders!==false;
   const canEnd=!closed&&(!scoped&&!window.MirpanelTeam||mine);
   first.append(back,photo,person,badge,adminThreadMenu(id,canOrders,canEnd));
+  profile?.switchTo(thread.customerId?id:null);
   if(canOrders){
-   const orders=btn(tr('chat.orders','📦 Sifarişlər'),()=>showOrders(id,orders));
+   const orders=btn('Sifarişlər',()=>showOrders(id,orders));
    orders.classList.add('ps-orders-open');tools.append(orders);
   }
-  const ai=btn(tr('chat.ai','✨ AI cavab'),()=>assistPanel(id));ai.classList.add('ps-assist-open');ai.disabled=thread.assistAvailable===false;tools.append(ai);
+  const ai=btn('AI cavab',()=>assistPanel(id));ai.classList.add('ps-assist-open');ai.disabled=thread.assistAvailable===false;tools.append(ai);
   if(assist&&assist.threadId!==selected){assist.box.remove();assist=null;}
   title.append(first,tools);append(title);
   if(admin)append(status);
@@ -253,7 +264,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
   let eventIndex=0;
   for(const [i,m] of ordered.entries()){
    while(eventIndex<events.length&&Date.parse(events[eventIndex].at)<=Date.parse(m.created_at))log.append(orderChatCard(events[eventIndex++],{admin:true}));
-   if(m.previousThread!==lastPrev){if(m.previousThread)log.append(el('div',tr('chat.olderChat','Əvvəlki yazışma')+' · '+new Date(m.prevAt).toLocaleDateString('az-AZ'),'ps-previous-divider'));else if(lastPrev)log.append(el('div',tr('chat.currentChat','Cari yazışma'),'ps-previous-divider'));lastPrev=m.previousThread;}
+   if(m.previousThread!==lastPrev){if(m.previousThread)log.append(el('div',tr('chat.olderChat','Əvvəlki yazışma')+' · '+supportDate(m.prevAt),'ps-previous-divider'));else if(lastPrev)log.append(el('div',tr('chat.currentChat','Cari yazışma'),'ps-previous-divider'));lastPrev=m.previousThread;}
    const prev=ordered[i-1],next=ordered[i+1],key=operatorKey(m);
    const contiguous=(left,right)=>left&&right&&left.previousThread===right.previousThread&&!events.some(e=>Date.parse(e.at)>Date.parse(left.created_at)&&Date.parse(e.at)<=Date.parse(right.created_at));
    const grouped=key?operatorKey(prev)===key&&contiguous(prev,m):!!prev&&prev.sender===m.sender&&prev.name===m.name;
@@ -325,7 +336,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
  const orderTimer=admin?setInterval(()=>{if(selected)resume();},15000):null;
  const dismissMenu=e=>{const menu=detail.querySelector('.ps-more[open]');if(menu&&!menu.contains(e.target))menu.open=false;};
  if(admin)document.addEventListener('pointerdown',dismissMenu);
- const stop=()=>{clearInterval(deskTimer);deskObserver?.disconnect();window.removeEventListener('resize',deskFit);document.documentElement.classList.remove('ps-desk-lock');cancelAnimationFrame(fitFrame);viewport?.removeEventListener('resize',viewportChanged);viewport?.removeEventListener('scroll',viewportChanged);window.removeEventListener('resize',viewportChanged);if(admin)document.removeEventListener('pointerdown',dismissMenu);alive=false;outbox.clear();clearInterval(orderTimer);clearInterval(timer);viewEpoch++;drafts.clear();extraStates.clear();sendKeys.clear();sendStates.clear();messages.clear();window.removeEventListener('online',resume);window.removeEventListener('focus',resume);window.removeEventListener('mirpanel:support-update',resume);document.removeEventListener('visibilitychange',resume);};
+ const stop=()=>{profile?.destroy();clearInterval(deskTimer);deskObserver?.disconnect();window.removeEventListener('resize',deskFit);document.documentElement.classList.remove('ps-desk-lock');cancelAnimationFrame(fitFrame);viewport?.removeEventListener('resize',viewportChanged);viewport?.removeEventListener('scroll',viewportChanged);window.removeEventListener('resize',viewportChanged);if(admin)document.removeEventListener('pointerdown',dismissMenu);alive=false;outbox.clear();clearInterval(orderTimer);clearInterval(timer);viewEpoch++;drafts.clear();extraStates.clear();sendKeys.clear();sendStates.clear();messages.clear();window.removeEventListener('online',resume);window.removeEventListener('focus',resume);window.removeEventListener('mirpanel:support-update',resume);document.removeEventListener('visibilitychange',resume);};
  window.addEventListener('pagehide',stop,{once:true});window.addEventListener('mirpanel:admin-logout',()=>{stop();root.replaceChildren();delete root.dataset.supportDesk;},{once:true});window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
  window.addEventListener('mirpanel:support-modal-closed',()=>void acknowledge().catch(()=>{}));
  window.addEventListener('scroll',()=>{void acknowledge().catch(()=>{});},{passive:true});

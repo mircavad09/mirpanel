@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {editorCatalogDisplay} from '../mirpanel-admin/runtime-catalog.mjs';
+const installed={sha:'published-fixture',source:'Sınaq məhsulu'};
+const latest={sha:'live-fixture',source:'Sınaq məhsulu'};
+let reads=0;
+const snapshot=async()=>{reads++;return installed;};
+assert.deepEqual(await editorCatalogDisplay(async()=>latest,snapshot),{file:latest,readOnly:false});
+assert.equal(reads,0);
+assert.deepEqual(await editorCatalogDisplay(async()=>{throw new Error('upstream 403');},snapshot),{file:installed,readOnly:true});
+const t=performance.now();
+assert.deepEqual(await editorCatalogDisplay(()=>new Promise(()=>{}),snapshot,{timeoutMs:30}),{file:installed,readOnly:true});
+assert(performance.now()-t<500);
+assert.equal(reads,2);
+console.log('PASS: admin catalog renders a read-only snapshot if GitHub rejects or stalls; verified state is still editable.');
