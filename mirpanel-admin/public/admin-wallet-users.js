@@ -101,7 +101,7 @@ export async function mountUsers({root,call,alive,userFilter='all'}){
   if(selected?.user.id===id&&!detail.hidden)return renderTab(tab);
   const run=++showRequest;if(detail.hidden)returnY=window.scrollY;const r=await coalesced('/users/'+encodeURIComponent(id));if(!valid()||run!==showRequest)return;
   for(const entry of tabsCache.values())entry.lease.active=false;tabsCache.clear();selected=r;activeTab=tab;historyQ=historyFrom=historyTo='';historyView='history';historyKind='all';wrap.hidden=true;detail.hidden=false;detail.replaceChildren();content.replaceChildren();
-  const header=el('header'),back=button('← Geri',()=>{++showRequest;detail.hidden=true;wrap.hidden=false;window.scrollTo(0,returnY);}),identity=el('div'),stats=el('div');header.className='wu-detail-head';identity.className='wu-detail-identity';identity.append(el('h2',r.user.name),el('small',activity(r.user,true)));stats.className='wu-detail-stats';stats.append(el('strong',money(r.totalCents)),el('small','Ümumi xərclənib'),el('span',String(r.user.orderCount)),el('small','Sifarişlər'));header.append(back,avatar(r.user),identity,stats,button('Yenilə',safe(()=>refreshProfile())));detail.append(header);
+  const header=el('header'),back=button('← Geri',()=>{++showRequest;detail.hidden=true;wrap.hidden=false;if(!list.childElementCount)void load();window.scrollTo(0,returnY);}),identity=el('div'),stats=el('div');header.className='wu-detail-head';identity.className='wu-detail-identity';identity.append(el('h2',r.user.name),el('small',activity(r.user,true)));stats.className='wu-detail-stats';stats.append(el('strong',money(r.totalCents)),el('small','Ümumi xərclənib'),el('span',String(r.user.orderCount)),el('small','Sifarişlər'));header.append(back,avatar(r.user),identity,stats,button('Yenilə',safe(()=>refreshProfile())));detail.append(header);
   const rolePanel=el('section');detail.append(rolePanel);
   void staffSupportSettings(rolePanel,call,id,()=>valid()&&showRequest===run);
   const tabs=el('nav');tabs.className='wu-tabs';for(const[key,label]of [['balance','Balans'],['prices','Xüsusi qiymətlər'],['stats','Statistika'],['referrals','Referallar'],['other','Digər'],['orders','Sifarişlər']]){const b=button(label,safe(()=>renderTab(key)));b.dataset.userTab=key;b.setAttribute('aria-pressed',String(key===tab));tabs.append(b);}detail.append(tabs,content);historyPage=1;await renderTab(tab);
@@ -148,6 +148,7 @@ export async function mountUsers({root,call,alive,userFilter='all'}){
   const cents=balanceCents(r.cents);
   const manageButton=button('Balansı idarə et',safe(()=>manage(cents,r.debitAvailable)));
   manageButton.disabled=cents===null;
+  manageButton.dataset.manageBalance='';
   summary.append(el('strong',cents===null?'Balans məlum deyil':money(cents)),manageButton);
   const search=el('input'),from=el('input'),to=el('input'),filter=el('select'),tools=el('form',null,'wu-history-filters');
   search.placeholder='Əməliyyat və ya səbəb axtar';search.setAttribute('aria-label',search.placeholder);search.value=historyQ;
@@ -248,7 +249,18 @@ export async function mountUsers({root,call,alive,userFilter='all'}){
  query.addEventListener('input',()=>searchUsers(250));search.append(query);
  search.onsubmit=event=>{event.preventDefault();searchUsers();};
  toolbar.append(filters,search);wrap.append(el('h1','İstifadəçilər'),mountSupportInvite(call),toolbar,list,prev,pager,next);
- root.classList.add('wallet-users');root.replaceChildren(errors,wrap,detail);await load();
+ root.classList.add('wallet-users');root.replaceChildren(errors,wrap,detail);
+ const deepLink=new URL(location.href),target=deepLink.searchParams.get('topupUser');
+ if(userFilter==='all'&&target&&target.length<=128){
+  await safe(()=>show(target))();
+  if(detail.hidden)await load();
+  else if(valid()&&selected?.user.id===target&&deepLink.searchParams.get('manageBalance')==='1'){
+   detail.querySelector('[data-manage-balance]:not(:disabled)')?.click();
+   deepLink.searchParams.delete('manageBalance');
+   window.history.replaceState(window.history.state,'',deepLink);
+  }
+ }
+ else await load();
  const refreshBalance=()=>{
   if(!valid()||document.hidden||detail.hidden||activeTab!=='balance')return;
   const form=detail.querySelector('.wu-history-filters');
@@ -263,6 +275,5 @@ export async function mountUsers({root,call,alive,userFilter='all'}){
  refreshTimer=setInterval(()=>{if(valid()&&!document.hidden&&!detail.hidden)void refreshProfile({automatic:true});},600000);
  const refreshButton=document.getElementById('refreshBtn'),manualRefresh=event=>{if(!valid()||root.closest('.hidden'))return;event.stopImmediatePropagation();void safe(()=>detail.hidden?load():refreshProfile())();};refreshButton?.addEventListener('click',manualRefresh,true);
  if(valid())window.addEventListener('admin-topup-poll',refreshActive);
- const target=new URL(location.href).searchParams.get('topupUser');if(userFilter==='all'&&target&&target.length<=160)await safe(()=>show(target))();
  return()=>{closed=true;++showRequest;clearInterval(refreshTimer);clearInterval(balanceTimer);refreshButton?.removeEventListener('click',manualRefresh,true);for(const entry of tabsCache.values())entry.lease.active=false;tabsCache.clear();reads.clear();window.removeEventListener('admin-topup-poll',refreshActive);clearTimeout(searchTimer);root.classList.remove('wallet-users');for(const d of document.querySelectorAll('.wu-dialog'))d.remove();};
 }

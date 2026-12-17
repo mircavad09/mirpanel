@@ -2,7 +2,7 @@ import {teamAuthors,ownerAuthor,supportOperator,supportSessionAuthor} from '../t
 import {adminOrderChatTimeline,resolveOrderChatReply} from './order-chat.mjs';
 import {orderNoticeQuote} from './public/order-notice-title.js';
 import {avatarSource} from './public/avatar-stickers.js';
-import {adminCustomerOrder,adminOrderSummary} from './admin-customer-order.mjs';
+import {adminCustomerOrder,adminOrderSummary,supportOrderSummary} from './admin-customer-order.mjs';
 import {deliveryRecords,deliveryLines,paid} from './order-delivery.mjs';
 import {ensureSchema} from './schema-setup.mjs';
 import {supportFile} from './support-media.mjs';
@@ -300,7 +300,7 @@ export function supportStaff(pool,actor,action,b={},q={},options={}){
  const read=readSupportStaff(pool,actor,action,b,q,options).finally(()=>pending.delete(key));
  pending.set(key,read);return read;
 }
-async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=false,teamId=null}={}){
+async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=false,teamId=null,loadCatalog}={}){
  await ensurePrivateSupport(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='8s'");const role=await permission(c,actor),viewer={staff:actor,teamId,owner:role.owner&&!teamId};let result;
  if(action==='events'){result={ok:true};}
  else if(action==='count'){
@@ -374,8 +374,21 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
   else if(action==='thread'){const profile=t.user_id?(await c.query(`select coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name) name,case when p.blocked=false then p.avatar_path end avatar_path from ${S}"user" u left join ${S}community_profiles p on p.user_id=u.id where u.id=$1`,[t.user_id])).rows[0]:null;
    result={...await transcript(c,t,q,viewer),...(adminTimeline&&role.owner&&t.user_id?{orderEvents:await adminOrderChatTimeline(c,t.user_id)}:{}),customerId:t.user_id,canViewOrders:!!t.user_id&&(role.owner||role.orders),canViewOrderDetails:role.owner||role.credentials,assistAvailable:aiAvailable(),canReply:t.status!=='closed'&&(!t.assigned_to||t.assigned_to===actor),needsClaim:!t.assigned_to,previousThreads:t.user_id?(await c.query(`select id,created_at from ${S}support_threads where user_id=$1 and id<>$2 and created_at<$3 order by created_at desc limit 20`,[t.user_id,t.id,t.created_at])).rows:[],customerName:profile?.name||'Qonaq · '+t.id.slice(0,8),customerAvatarUrl:profile?.avatar_path?avatarSource({avatar_path:profile.avatar_path}):null};}
   else if(action==='orders'){if(!role.owner&&!role.orders)throw fail(403,'Sifariş icazəsi bağlıdır.');if(!t.user_id)throw fail(403,'Qonaq müraciətində sifariş sahibi təsdiqlənməyib. Müştəri öz hesabına daxil olmalıdır.');const page=Number(q.page||1);if(!Number.isSafeInteger(page)||page<1||page>10000)throw fail(400,'Səhifə düzgün deyil.');
-   const orders=(await c.query(`select o.id,o.order_code,o.product_id,o.product_title,o.plan_name,o.amount,o.currency,o.status,o.created_at,o.checkout_snapshot,o.quantity,o.payment_confirmed,to_jsonb(o)->>'completed_at' completed_at,to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation from public.payment_orders o join ${S}community_order_owners l on l.order_id=o.id where l.user_id=$1 order by o.created_at desc,o.id desc limit 21 offset $2`,[t.user_id,(page-1)*20])).rows;
-   const records=await deliveryRecords(c,orders.slice(0,20).map(x=>x.id));result={readOnly:true,canViewDetails:role.owner||role.credentials,page,more:orders.length>20,orders:orders.slice(0,20).map(o=>({...adminOrderSummary(o,records.filter(r=>r.order_id===o.id)),items:adminOrderSummary(o).items.map((x,i)=>({...x,image:deliveryLines(o)[i]?.image||''})),canViewDetails:role.owner||!!role.credentials&&paid(o),paymentConfirmed:paid(o),paymentLabel:paid(o)?'Ödəniş təsdiqlənib':'Ödəniş təsdiqlənməyib'}))};}
+   const orders=(await c.query(`select o.*,count(*) over()::int total from public.payment_orders o
+    join ${S}community_order_owners l on l.order_id=o.id where l.user_id=$1 order by o.created_at desc,o.id desc limit 21 offset $2`,[t.user_id,(page-1)*20])).rows;
+   const ids=orders.slice(0,20).map(x=>x.id);
+   const records=await deliveryRecords(c,ids),replaced=new Set();
+   const catalog=ids.length&&loadCatalog?await loadCatalog().catch(()=>null):null;
+   const artwork=new Map((catalog?.products||[]).map(p=>[p.id,p.image]));
+   if(role.owner&&!teamId&&ids.length&&(await c.query("select to_regclass('mirpanel_community.problem_stock_deliveries') present")).rows[0]?.present){
+    for(const row of (await c.query(`select distinct order_id from ${S}problem_stock_deliveries where user_id=$1 and order_id=any($2::uuid[])`,[t.user_id,ids])).rows)replaced.add(row.order_id);
+   }
+   result={readOnly:true,canViewDetails:role.owner||role.credentials,page,total:orders[0]?.total,more:orders.length>20,
+    orders:orders.slice(0,20).map(o=>{
+     const summary=supportOrderSummary(o,records.filter(r=>r.order_id===o.id));
+     const items=summary.items.map((item,i)=>({...item,image:item.image||artwork.get(deliveryLines(o)[i]?.productId)||null}));
+     return {...summary,items,hasReplacement:replaced.has(o.id),canViewDetails:role.owner||!!role.credentials&&paid(o),paymentConfirmed:paid(o)};
+    })};}
   else if(action==='read'){await readAck(c,t,b.seq,actor);result={ok:true};}
   else if(action==='assist-context'){result=await assistContext(c,t);}
   else if(action==='send'&&b.messageAction!==undefined){result=await messageAction(c,t,b,viewer);}
@@ -408,7 +421,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
 // Keep the existing staff credential permission under a share lock through the
 // read and its audit. The customer is always resolved from the authorized thread.
 export async function supportOrderDetail(pool,actor,threadId,orderId,security){
- if(!uuid(orderId)||!uuid(threadId))throw fail(400,'Yazışma və sifariş seçin.');await ensurePrivateSupport(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='10s'");const role=await permission(c,actor);const t=(await c.query(`select user_id,assigned_to from ${S}support_threads where id=$1 for share`,[threadId])).rows[0];if(!t||!role.owner&&t.assigned_to&&t.assigned_to!==actor)throw fail(404,'İcazəli yazışma tapılmadı.');if(!role.owner&&!role.credentials)throw fail(403,'Sifarişin məxfi detallarına baxmaq icazəniz yoxdur.');if(!t.user_id)throw fail(403,'Qonağın sifariş sahibi təsdiqlənməyib.');const data=await adminCustomerOrder(pool,security,t.user_id,orderId,{client:c,limitedCredentials:!role.owner});if(!role.owner)await c.query(`insert into ${S}community_audit(actor_id,action,target_id,reason,details) values($1,'staff-credentials',$2,'Məhsul hesabına baxış',$3)`,[actor,t.user_id,{orderId,threadId}]);await c.query('commit');return data;}catch(e){await c.query('rollback');throw e;}finally{c.release();}
+ if(!uuid(orderId)||!uuid(threadId))throw fail(400,'Yazışma və sifariş seçin.');await ensurePrivateSupport(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='10s'");const role=await permission(c,actor);const t=(await c.query(`select user_id,assigned_to from ${S}support_threads where id=$1 for share`,[threadId])).rows[0];if(!t||!role.owner&&t.assigned_to&&t.assigned_to!==actor)throw fail(404,'İcazəli yazışma tapılmadı.');if(!role.owner&&!role.credentials)throw fail(403,'Sifarişin məxfi detallarına baxmaq icazəniz yoxdur.');if(!t.user_id)throw fail(403,'Qonağın sifariş sahibi təsdiqlənməyib.');const data=await adminCustomerOrder(pool,security,t.user_id,orderId,{client:c,limitedCredentials:!role.owner,supportView:true});if(!role.owner)await c.query(`insert into ${S}community_audit(actor_id,action,target_id,reason,details) values($1,'staff-credentials',$2,'Məhsul hesabına baxış',$3)`,[actor,t.user_id,{orderId,threadId}]);await c.query('commit');return data;}catch(e){await c.query('rollback');throw e;}finally{c.release();}
 }
 
 // Order notice in the customer's live support chat (team "Problem bildir"). A bot message, never a staff identity.

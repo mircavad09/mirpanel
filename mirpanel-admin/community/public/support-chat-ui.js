@@ -6,7 +6,8 @@ if(!document.querySelector('link[data-support-messenger]')){const css=document.c
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const ICONS={emoji:'M8.5 14.5s1.3 1.8 3.5 1.8 3.5-1.8 3.5-1.8M9 9.5h.01M15 9.5h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',attach:'m21 11.5-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9',bolt:'M13 2 4.5 13.5H12L11 22l8.5-11.5H12z',send:'M12 19V5m-6 6 6-6 6 6',reply:'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',close:'M6 6l12 12M18 6 6 18'};
 const icon=name=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+ICONS[name]+'"/></svg>';
-const tr=(key,az)=>window.MirpanelTeamI18n?.t?.(key)||az;
+const locale=new URL(import.meta.url).searchParams.get('locale')||undefined;
+const tr=(key,az)=>window.MirpanelTeamI18n?.t?.(key,locale)||az;
 const firstLine=v=>String(v||'').split('\n').find(x=>x.trim())?.trim()||'';
 const who=m=>m.name||(m.sender==='bot'?'MirPanel köməkçisi':m.sender==='customer'?tr('chat.customer','Müştəri'):tr('chat.staff','Əməkdaş'));
 const quoteTime=m=>m.created_at?' '+new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(m.created_at)):'';

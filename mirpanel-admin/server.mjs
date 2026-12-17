@@ -3,7 +3,7 @@ import {createDeployStartup,installDeployShutdown,startupUnavailable} from './de
 import {recordWidgetIssue} from './epoint-widget-diagnostics.mjs';
 import {readOrderFeeFacts} from './payment-fees.mjs';
 import {adminSessionUnavailable} from './admin-session-unavailable.mjs';
-import {createRuntimeCatalog,gitBlob} from './runtime-catalog.mjs';
+import {createRuntimeCatalog,editorCatalogDisplay,gitBlob} from './runtime-catalog.mjs';
 import {createCatalogStorage} from './runtime-catalog-storage.mjs';
 import crypto from "node:crypto";
 import {createHomeFeatured} from "./home-featured.mjs";
@@ -1060,8 +1060,8 @@ async function handleApi(request, response) {
   }
 
   if (request.method === "GET" && request.url === "/api/admin/state") {
-    const file = await getEditorAppFile();
     const session = getSession(request);
+    const {file,readOnly}=await editorCatalogDisplay(getEditorAppFile,getAppFile);
     const draft = session.draft;
     const hasDraft = Boolean(draft?.data && draft?.baseSha);
 
@@ -1072,6 +1072,7 @@ async function handleApi(request, response) {
       draftSaved: hasDraft,
       draftRevision: draft?.savedAt || 0,
       draftConflict: hasDraft && draft.baseSha !== file.sha,
+      readOnly,
       pendingUploads: [...(session.pendingUploads?.keys() || [])],
       csrfToken: session.csrfToken,
       loadedAt: new Date().toISOString()

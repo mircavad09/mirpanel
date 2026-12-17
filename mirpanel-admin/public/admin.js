@@ -482,7 +482,7 @@ async function uploadProductImage(file) {
 function setLoading(active, text = "Yüklənir...") {
   $("loading").classList.toggle("hidden", !active);
   $("loadingText").textContent = text;
-  $("saveBtn").disabled = active;
+  $("saveBtn").disabled = active || state.catalogReadOnly===true;
   $("refreshBtn").disabled = active;
 }
 
@@ -531,13 +531,17 @@ function minimumPrice(product) {
 }
 
 async function loadState() {
-  setLoading(true, "GitHub məlumatları oxunur...");
+  if(state.catalogLoading)return;
+  state.catalogLoading=true;
+  $("commitInfo").textContent="Məhsul kataloqu yoxlanılır…";
+  $("saveBtn").disabled=true;
   try {
     const payload = await api("/api/admin/state");
     if (!payload.data || !Array.isArray(payload.data.products) || typeof payload.sha !== "string" || !payload.csrfToken) {
       throw new Error("Admin məlumatları tam yüklənmədi. Yenilə düyməsi ilə yenidən cəhd edin.");
     }
     state.data = payload.data;
+    state.catalogReadOnly=payload.readOnly===true;
     state.baseSha = payload.sha;
     state.currentSha = payload.currentSha || payload.sha;
     state.draftRevision = payload.draftRevision || 0;
@@ -553,7 +557,9 @@ async function loadState() {
     state.data.ui = { ...defaultUi, ...(state.data.ui || {}) };
     if (!state.data.products.some(product => product.id === state.selectedId)) state.selectedId = state.data.products[0]?.id || "";
     state.dirty = state.draftSaved;
-    $("commitInfo").textContent = `Yükləndi: ${new Date(payload.loadedAt).toLocaleString("az-AZ")} / ${payload.sha.slice(0, 7)}`;
+    $("commitInfo").textContent = state.catalogReadOnly
+      ? "Son təsdiqlənmiş kataloq göstərilir · Redaktəni yayımlamaq üçün Yenilə düyməsinə basın."
+      : `Yükləndi: ${new Date(payload.loadedAt).toLocaleString("az-AZ")} / ${payload.sha.slice(0, 7)}`;
     renderAll();
     window.dispatchEvent(new Event('mirpanel:product-catalog-loaded'));
     await recoverEditor();
@@ -566,12 +572,14 @@ async function loadState() {
       toast(error.message, "bad");
     }
   } finally {
-    setLoading(false);
+    state.catalogLoading=false;
+    $("saveBtn").disabled=!state.data||state.catalogReadOnly;
   }
 }
 
 async function saveState() {
   if (!state.data) return;
+  if(state.catalogLoading||state.catalogReadOnly){toast('Kataloq hazırda yalnız oxumaq üçündür. Yeniləyib təkrar yoxlayın.','bad');return;}
   const guideError=window.adminOrderGuideError?.(state.data.products||[]);
   if(guideError){toast(guideError,'bad');return;}
   if(recoveredImages.size){toast('Qaralamadakı şəkilləri yenidən yükləyin, sonra Saxla basın.','bad');return;}
