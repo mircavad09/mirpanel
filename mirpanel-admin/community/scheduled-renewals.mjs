@@ -8,7 +8,9 @@ import {planKey,parseMoneyCents} from '../payment-profit.mjs';
 import {signature} from '../employee-security.mjs';
 import {userPriceSignature} from './user-price-key.mjs';
 import {postLedger} from '../shop.mjs';
-import {allocateReadyStock} from './ready-stock.mjs';
+import {allocateReadyStock,readyStockOrderItems} from './ready-stock.mjs';
+import {renewalDueAt} from './renewal-contract.mjs';
+import {safeCalendarDate,shiftCalendarDays} from '../payment-order-lifecycle.mjs';
 import {inventoryAvailability} from '../../inventory-availability.mjs';
 import {renewalProductAllowed} from './renewal-product.mjs';
 export {renewalProductAllowed} from './renewal-product.mjs';
@@ -24,7 +26,7 @@ export function ensureScheduledRenewals(pool){
 }
 async function transaction(pool,fn){const c=await pool.connect();try{await c.query('begin');await c.query('select pg_advisory_xact_lock(714025001)');const v=await fn(c);await c.query('commit');return v;}catch(e){await c.query('rollback');throw e;}finally{c.release();}}
 export const renewalLabels={authorized:'Balansdan avtomatik yenilənməyə razılıq verilib',paid_waiting:'Ödənilib — yenilənmə tarixi gözlənilir',needs_funds:'Balans kifayət etmir',awaiting_delivery:'Ödənilib — hesab təhvili gözlənilir',delivered:'Yeniləndi',cancelled:'Ləğv edilib',blocked:'Operator yoxlaması tələb olunur'};
-const defaultMethod=(p,plan)=>p.id==='netflix'||/capcut/i.test(p.id)||plan?.accountType==='ready_account'||plan?.deliveryType==='ready_account'?'new_account':'operator';
+const defaultMethod=(p,plan)=>p.id==='netflix'||plan?.accountType==='ready_account'||plan?.deliveryType==='ready_account'?'new_account':'operator';
 const planLabel=plan=>plan.label||plan.name||(subscriptionPeriod(plan)?.count+(subscriptionPeriod(plan)?.unit==='days'?' gün':' ay'));
 async function planEnabled(c,p,index){
  const rows=(await c.query('select public.inventory_snapshot() inventory')).rows[0].inventory;
@@ -121,12 +123,58 @@ async function createOrder(c,r,{early=false}={}){
  await c.query("insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('system','scheduled-renewal','renewal.order_created','order',$1,$2)",[order,{renewalId:r.id,previousOrderCode:r.source_order_code}]);
  return {order,item};
 }
-export async function releaseScheduledRenewal(pool,catalog,securityFactory,id,{early=false,actor}={}){
+
+// A paid checkout already has an order and debit/provider settlement. Attach
+// fulfillment to that order without creating a second one or moving any money.
+async function attachPaidCheckout(c,catalog,orderId,{allowHistorical=false,actor='scheduled-renewal'}={}){
+ const order=(await c.query(`select o.*,u.user_id,g.id checkout,g.request_id
+  from public.payment_orders o join mirpanel_community.community_order_owners u on u.order_id=o.id
+  join mirpanel_community.shop_checkouts g on g.order_id=o.id and g.user_id=u.user_id and g.state='submitted'
+  where o.id=$1 and o.payment_confirmed and o.status in ('approved','reviewing','new_receipt_requested')
+  and jsonb_typeof(to_jsonb(o)->'fulfillment_cancellation') is distinct from 'object'
+  and coalesce(o.checkout_snapshot#>>'{epointPayment,fulfillmentHold}','false')='false'
+  and not exists(select 1 from ${T} r where r.new_order_id=o.id)
+  and not exists(select 1 from mirpanel_community.customer_order_deliveries d where d.order_id=o.id)
+  for update of o`,[orderId])).rows[0];
+ const saved=order?.checkout_snapshot?.items?.[0];
+ if(!saved||order.checkout_snapshot.items.length!==1||saved.quantity!==1||(!allowHistorical&&saved.paidRenewalSchedule!==true))return null;
+ const fresh=saved.renewalKind==='netflix-new'&&saved.netflixPurchase===true;
+ if(!fresh&&!['existing','new-account'].includes(saved.renewalKind))return null;
+ const sourceId=fresh?saved.previousSubscriptionId:saved.renewalSourceId;
+ const fromCode=fresh?saved.previousOrderCode:saved.renewalOrderCode;
+ const base=safeCalendarDate(saved.renewalBaseExpiresOn);
+ if(!uuid(sourceId)||!fromCode||!base||/conflict|changed/.test(saved.renewalTimeSource||''))return null;
+ const due=renewalDueAt(saved.renewalDueAt)||shiftCalendarDays(base,1)+'T00:00:00+04:00';
+ const [item]=await readyStockOrderItems(c,order);
+ if(!item?.signature||!item.sourcePlanKey)return null;
+ const p=catalog.products.find(p=>p.id===item.productId),index=p?.plans?.findIndex((plan,i)=>planKey(plan,i)===item.sourcePlanKey&&signature(plan)===item.signature),plan=index>=0?p.plans[index]:null;
+ const period=subscriptionPeriod(plan);
+ if(!period)return null;
+ const policy=await renewalMethod(c,p,plan,index);
+ if(policy==='disabled')return null;
+ // Existing-account contracts retain their operator/extension semantics.
+ const method=fresh||saved.scheduledNewAccount===true?policy==='new_account'?'new_account':'operator':policy==='operator'?'operator':'extend_existing';
+ const sourceOrder=(await c.query(`select o.id from public.payment_orders o join mirpanel_community.community_order_owners u on u.order_id=o.id
+  where o.order_code::text=$1 and u.user_id=$2`,[String(fromCode),order.user_id])).rows[0]?.id??null;
+ const r=(await c.query(`insert into ${T}(id,user_id,request_id,source_id,source_order_id,source_order_code,source_line,source_unit,base_expires_on,due_at,
+  product_id,plan_key,plan_index,plan_signature,snapshot,period_unit,period_count,method,mode,cents,consent_at,checkout_id,new_order_id,paid_at,state)
+  values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,'prepaid',$19,$20,$21,$22,clock_timestamp(),'paid_waiting')
+  on conflict do nothing returning *`,[crypto.randomUUID(),order.user_id,order.request_id,sourceId,sourceOrder,String(fromCode),saved.renewalSourceLine||1,saved.renewalSourceUnit||1,
+  base,due,item.productId,item.sourcePlanKey,index,item.signature,saved,period.unit,period.count,method,Math.round(Number(order.amount)*100),order.created_at,order.checkout,order.id])).rows[0];
+ if(!r)return null;
+ await c.query(`update public.payment_orders set checkout_snapshot=jsonb_set(checkout_snapshot,'{items,0,renewalScheduleId}',to_jsonb($2::text))
+  || jsonb_build_object('scheduledRenewalQueueState','paid_waiting','scheduledRenewalDueAt',$3::text) where id=$1`,[order.id,r.id,new Date(due).toISOString()]);
+ await event(c,r,'paid_checkout_linked','Ödənilmiş mövcud sifariş yenilənməyə bağlandı.');
+ await c.query(`insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata)
+  values($1,$2,'renewal.paid_checkout_linked','order',$3,$4)`,[allowHistorical?'admin':'system',actor,order.id,{renewalId:r.id}]);
+ return r;
+}
+export async function releaseScheduledRenewal(pool,catalog,securityFactory,id,{early=false,actor,connection}={}){
   if(early&&!actor)throw fail(403,'Yalnız sahib üçün.');
-  return transaction(pool,async c=>{
+  const release=async c=>{
    if(early&&!(await c.query('select 1 from mirpanel_community.owner_identity where id and user_id=$1 for share',[actor])).rowCount)throw fail(403,'Yalnız sahib üçün.');
    const r=(await c.query(`select *,due_at<=clock_timestamp() as due from ${T} where id=$1 for update`,[id])).rows[0];
-   if(!r||r.new_order_id||!['authorized','paid_waiting','needs_funds'].includes(r.state))return;
+   if(!r||!['authorized','paid_waiting','needs_funds'].includes(r.state))return;
    if(early&&(!r.checkout_id||r.state!=='paid_waiting'))throw fail(409,'Yalnız ödənilmiş yenilənməni vaxtından əvvəl köçürmək olar.');
    if(!early&&!r.due)return;
    const allowed=(await c.query('select u."emailVerified",coalesce(p.blocked,false) and (p.ban_until is null or p.ban_until>clock_timestamp()) blocked from mirpanel_community."user" u left join mirpanel_community.community_profiles p on p.user_id=u.id where u.id=$1',[r.user_id])).rows[0];
@@ -136,15 +184,32 @@ export async function releaseScheduledRenewal(pool,catalog,securityFactory,id,{e
    }
    const p=catalog.products.find(p=>p.id===r.product_id&&p.active!==false),index=p?.plans?.findIndex((plan,i)=>planKey(plan,i)===r.plan_key&&signature(plan)===r.plan_signature),plan=index>=0?p.plans[index]:null;
    const period=plan&&subscriptionPeriod(plan);
-   if(!plan||period?.unit!==r.period_unit||period?.count!==r.period_count||!await planEnabled(c,p,index)||await renewalMethod(c,p,plan,index)==='disabled'){
+   const exactPlan=!!plan&&period?.unit===r.period_unit&&period?.count===r.period_count;
+   const policyAllows=exactPlan&&await renewalMethod(c,p,plan,index)!=='disabled';
+   if(!r.checkout_id&&(!policyAllows||!await planEnabled(c,p,index))){
     if(early)throw fail(409,'Məhsul/paket dəyişib və ya yenilənmə bağlıdır.');
     await c.query(`update ${T} set reason='Məhsul/paket dəyişib və ya yenilənmə bağlıdır' where id=$1`,[id]);await event(c,r,'configuration','Paket sazlaması dəyişib. Operator yoxlaması lazımdır; əlavə pul tutulmayıb.');return;
    }
-   r.plan_index=index;
+   if(exactPlan)r.plan_index=index;
    if(!r.checkout_id){const balance=Number((await c.query('select cents from mirpanel_community.wallet_accounts where user_id=$1 for update',[r.user_id])).rows[0]?.cents||0);if(balance<Number(r.cents)){await c.query(`update ${T} set state='needs_funds',reason='Balans kifayət etmir' where id=$1`,[id]);await event(c,r,'needs_funds','Yenilənmə üçün balans kifayət etmir. Balansı artırın və ya yenilənməni ləğv edin.');return;}await charge(c,r);}
-   const {order,item}=await createOrder(c,r,{early});
-   if(r.method==='new_account'&&!early)
-    await allocateReadyStock(c,securityFactory,order,[{...item,signature:r.plan_signature}],'stock:auto');
+   let order,item;
+   if(r.new_order_id){
+    order=r.new_order_id;
+    const changed=await c.query(`update ${T} r set state='awaiting_delivery',reason=null where r.id=$1 and r.state='paid_waiting'
+     and exists(select 1 from public.payment_orders o where o.id=r.new_order_id and o.payment_confirmed
+      and o.status in ('approved','reviewing','new_receipt_requested') and jsonb_typeof(to_jsonb(o)->'fulfillment_cancellation') is distinct from 'object'
+      and coalesce(o.checkout_snapshot#>>'{epointPayment,fulfillmentHold}','false')='false')`,[id]);
+    if(!changed.rowCount)return;
+    await c.query(`update public.payment_orders set checkout_snapshot=checkout_snapshot||'{"scheduledRenewalQueueState":"awaiting_delivery"}'::jsonb where id=$1`,[order]);
+    item={...r.snapshot,renewalScheduleId:r.id};
+    await event(c,r,'released','Ödənilmiş yenilənmə təhvil növbəsinə keçdi.');
+   }else ({order,item}=await createOrder(c,r,{early}));
+   if(r.method==='new_account'&&!early&&policyAllows&&securityFactory){
+    await c.query('savepoint renewal_ready_stock');
+    try{await allocateReadyStock(c,securityFactory,order,[{...item,signature:r.plan_signature}],'stock:auto');}
+    catch{await c.query('rollback to savepoint renewal_ready_stock');console.warn('RENEWAL_STOCK_UNAVAILABLE');}
+    finally{await c.query('release savepoint renewal_ready_stock');}
+   }
    const delivered=(await c.query('select 1 from mirpanel_community.customer_order_deliveries where order_id=$1 limit 1',[order])).rowCount;
    if(!delivered){
     const reason=early?'owner_move':r.method==='new_account'?'stock_unavailable':'due';
@@ -155,11 +220,111 @@ export async function releaseScheduledRenewal(pool,catalog,securityFactory,id,{e
     await c.query("insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('admin',$1,'renewal.move_early','order',$2,$3)",[actor,order,{renewalId:id}]);
    }
    return true;
-  });
+  };
+  return connection?release(connection):transaction(pool,release);
+}
+
+export async function renewalRepairReport(db,orderCodes=null){
+ const {rows}=await db.query(`with orders as (
+  select o.id,o.order_code::text code,o.product_title product,
+   coalesce(o.checkout_snapshot#>>'{items,0,planName}',o.plan_name) plan,
+   o.service_expires_on::text expiry,o.checkout_snapshot#>>'{items,0,renewalKind}' kind,
+   o.checkout_snapshot#>>'{items,0,renewalBaseExpiresOn}' base,
+   r.state,r.due_at,r.expires_at,
+   exists(select 1 from mirpanel_community.customer_order_deliveries d where d.order_id=o.id
+    and left(coalesce(d.actor,''),20)<>'credentials-invalid:') delivered,
+   exists(select 1 from mirpanel_community.netflix_room_units u join mirpanel_community.customer_order_deliveries d
+    on d.id=u.delivery_id where d.order_id=o.id) netflix_room
+  from public.payment_orders o left join ${T} r on r.new_order_id=o.id
+  where o.payment_confirmed and o.status in ('reviewing','approved','completed','new_receipt_requested')
+   and jsonb_typeof(to_jsonb(o)->'fulfillment_cancellation') is distinct from 'object'
+   and coalesce(o.checkout_snapshot#>>'{epointPayment,fulfillmentHold}','false')='false'
+   and ($1::text[] is null or o.order_code::text=any($1))
+ ), flagged as (
+  select *,case
+   when delivered and netflix_room and coalesce(expires_at<=clock_timestamp(),expiry < public.payment_baku_date()::text) then 'a'
+   when not delivered and kind in ('netflix-new','existing','new-account') and (state is null or state in ('paid_waiting','awaiting_delivery'))
+    and coalesce(due_at<=clock_timestamp(),base < public.payment_baku_date()::text) then 'b'
+   when not delivered and kind in ('netflix-new','existing','new-account') and (state is null or state='awaiting_delivery')
+    and coalesce(due_at>clock_timestamp(),base >= public.payment_baku_date()::text) then 'c'
+   end issue from orders
+ ) select id,code,product,plan,coalesce(expiry,base) date,issue from flagged where issue is not null order by code`,[orderCodes]);
+ return rows;
+}
+
+export async function scanRenewalRepair(pool,log=console){
+ const c=await pool.connect();
+ try{
+  await c.query('begin read only');
+  const rows=await renewalRepairReport(c);
+  await c.query('commit');
+  log?.info('RENEWAL_REPAIR_SCAN',JSON.stringify({count:rows.length,orderCodes:rows.map(r=>r.code)}));
+  return rows.map(({id,...publicRow})=>publicRow);
+ }catch(error){await c.query('rollback').catch(()=>{});throw error;}finally{c.release();}
+}
+
+export async function repairSelectedRenewals(pool,catalog,securityFactory,actor,input){
+ if(!actor)throw fail(403,'Yalnız sahib üçün.');
+ if(input?.apply!==true||!Array.isArray(input.orderCodes)||!input.orderCodes.length||
+    input.orderCodes.length>50||!input.orderCodes.every(x=>typeof x==='string'&&/^[A-Za-z0-9-]{1,40}$/.test(x)))throw fail(400,'Sifariş kodlarını seçin və təsdiqləyin.');
+ return transaction(pool,async c=>{
+  if(!(await c.query('select 1 from mirpanel_community.owner_identity where id and user_id=$1 for share',[actor])).rowCount)throw fail(403,'Yalnız sahib üçün.');
+  const rows=await renewalRepairReport(c,[...new Set(input.orderCodes)]),results=[];
+  for(const {id,code,issue} of rows){
+   if(issue==='a'){results.push({code,state:'display_only'});continue;}
+   let r=(await c.query(`select * from ${T} where new_order_id=$1 for update`,[id])).rows[0];
+   r??=await attachPaidCheckout(c,catalog,id,{allowHistorical:true,actor});
+   if(!r){results.push({code,state:'unverified'});continue;}
+   if(issue==='b'&&r.state==='paid_waiting'){
+    if(await releaseScheduledRenewal(pool,catalog,securityFactory,r.id,{connection:c}))
+     await c.query(`insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata)
+      values('admin',$1,'renewal.repair_release','order',$2,$3)`,[actor,id,{renewalId:r.id}]);
+   }
+   if(issue==='b'&&r.state==='awaiting_delivery'&&r.method==='new_account'){
+    await c.query('savepoint renewal_repair_stock');
+    try{await allocateReadyStock(c,securityFactory,id,[{...r.snapshot,renewalScheduleId:r.id,signature:r.plan_signature}],'stock:auto');}
+    catch{await c.query('rollback to savepoint renewal_repair_stock');}
+    finally{await c.query('release savepoint renewal_repair_stock');}
+    const shortage=await c.query(`update ${T} set reason='Yeniləmə · stok yoxdur' where id=$1 and state='awaiting_delivery'
+     and reason is distinct from 'Yeniləmə · stok yoxdur'`,[r.id]);
+    if(shortage.rowCount){
+     await c.query(`update public.payment_orders set checkout_snapshot=checkout_snapshot||'{"renewalQueueReason":"stock_unavailable"}'::jsonb where id=$1`,[id]);
+     await event(c,r,'repair_stock_unavailable','Uyğun stok yoxdur; sifariş təhvil növbəsində saxlandı.');
+     await c.query(`insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata)
+      values('admin',$1,'renewal.repair_stock_unavailable','order',$2,$3)`,[actor,id,{renewalId:r.id}]);
+    }
+   }
+   if(issue==='c'&&r.state==='awaiting_delivery'&&Date.parse(r.due_at)>Date.now()){
+    const reset=await c.query(`update ${T} set state='paid_waiting',reason=null where id=$1 and state='awaiting_delivery'
+     and due_at>clock_timestamp() and not exists(select 1 from mirpanel_community.customer_order_deliveries where order_id=$2)`,[r.id,id]);
+    if(reset.rowCount){
+     await c.query(`update public.payment_orders set checkout_snapshot=(checkout_snapshot-'renewalQueueReason')
+      ||'{"scheduledRenewalQueueState":"paid_waiting"}'::jsonb where id=$1`,[id]);
+     await event(c,r,'owner_restored_wait','Sahib yenilənməni vaxt gözləmə növbəsinə qaytardı.');
+     await c.query(`insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata)
+      values('admin',$1,'renewal.restore_wait','order',$2,$3)`,[actor,id,{renewalId:r.id}]);
+    }
+   }
+   const state=(await c.query(`select state from ${T} where id=$1`,[r.id])).rows[0].state;
+   if(issue==='b'&&r.state==='awaiting_delivery'&&state==='delivered')
+    await c.query(`insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata)
+     values('admin',$1,'renewal.repair_delivered','order',$2,$3)`,[actor,id,{renewalId:r.id}]);
+   results.push({code,state});
+  }
+  return {results};
+ });
 }
 export function createScheduledRenewalWorker(pool,loadCatalog,securityFactory,{onWork=()=>{},onError=()=>{},pollMs=5000}={}){
  let timer,running,stopped=false;
  async function run(){await ensureScheduledRenewals(pool);const catalog=await loadCatalog();
+  const paid=(await pool.query(`select o.id from public.payment_orders o
+   where o.payment_confirmed and o.status in ('approved','reviewing','new_receipt_requested')
+   and o.checkout_snapshot @> '{"items":[{"paidRenewalSchedule":true}]}'
+   and jsonb_typeof(to_jsonb(o)->'fulfillment_cancellation') is distinct from 'object'
+   and not exists(select 1 from ${T} r where r.new_order_id=o.id)
+   and not exists(select 1 from mirpanel_community.customer_order_deliveries d where d.order_id=o.id)
+   order by o.created_at,o.id limit 50`)).rows;
+  for(const {id} of paid){try{await transaction(pool,c=>attachPaidCheckout(c,catalog,id));}catch(e){onError(e);console.warn('PAID_RENEWAL_LINK_RETRY');}}
   const ids=(await pool.query(`select id from ${T} where state in ('authorized','paid_waiting','needs_funds') and due_at<=clock_timestamp() order by due_at,created_at limit 50`)).rows;
   let orders=0,errors=0;
   for(const {id} of ids){try{if(await releaseScheduledRenewal(pool,catalog,securityFactory,id))orders++;}catch(e){errors++;onError(e);console.warn('SCHEDULED_RENEWAL_RETRY');}}
@@ -168,8 +333,9 @@ export function createScheduledRenewalWorker(pool,loadCatalog,securityFactory,{o
  function wake(){if(stopped)return Promise.resolve();if(running)return running;return running=run().finally(()=>{running=null;});}
  return {wake,start(){if(timer)return;stopped=false;void wake().catch(()=>console.warn('SCHEDULED_RENEWAL_RETRY'));timer=setInterval(()=>void wake().catch(()=>console.warn('SCHEDULED_RENEWAL_RETRY')),pollMs);timer.unref?.();},async stop(){stopped=true;clearInterval(timer);timer=null;await running;}};
 }
-export async function adminScheduledRenewals(pool,catalog,input={},actor){
+export async function adminScheduledRenewals(pool,catalog,input={},actor,{products=null,privateRead=false}={}){
  await ensureScheduledRenewals(pool);
+ if(privateRead&&input.action)throw fail(403,'Yalnız sahib üçün.');
  if(input.action==='move'){
   if(!actor||!uuid(input.id))throw fail(400,'Yenilənmə seçin.');
   return {moved:!!await releaseScheduledRenewal(pool,catalog,null,input.id,{early:true,actor})};
@@ -185,19 +351,27 @@ export async function adminScheduledRenewals(pool,catalog,input={},actor){
  const week=`${date} between ${today} and (date_trunc('week',${today})::date+6)`,tomorrow=`${date}=${today}+1`;
  const range=filter==='waiting'&&input.range==='week'?week:filter==='waiting'&&input.range==='tomorrow'?tomorrow:'true';
  const condition={waiting:`${waiting} and ${range}`,renewed:"r.state='delivered'",delivery:"r.state='awaiting_delivery'",unrenewed:"r.state='cancelled' and r.due_at<=clock_timestamp()"}[filter];
- const counts=(await pool.query(`select count(*)::int as "all",count(*) filter(where ${week})::int week,count(*) filter(where ${tomorrow})::int tomorrow from ${T} r where ${waiting}`)).rows[0];
- let rows=(await pool.query(`select r.*,o.order_code new_order_code,u.name customer,p.member_number from ${T} r join mirpanel_community."user" u on u.id=r.user_id left join mirpanel_community.community_member_numbers p on p.user_id=r.user_id left join public.payment_orders o on o.id=r.new_order_id where ${condition} order by r.due_at ${filter==='waiting'?'asc':'desc'},r.id limit 20 offset $1`,[(page-1)*20])).rows.map(r=>({...publicRow(r),customer:r.customer,customerId:r.member_number,periodUnit:r.period_unit,periodCount:r.period_count,canMove:r.state==='paid_waiting'&&!!r.checkout_id}));
- let total=Number((await pool.query(`select count(*) n from ${T} r where ${condition}`)).rows[0].n);
+ const allowed='($1::text[] is null or r.product_id=any($1))';
+ const counts=(await pool.query(`select count(*)::int as "all",count(*) filter(where ${week})::int week,count(*) filter(where ${tomorrow})::int tomorrow from ${T} r where ${waiting} and ${allowed}`,[products])).rows[0];
+ let rows=(await pool.query(`select r.*,o.order_code new_order_code${privateRead?'':',u.name customer,p.member_number'}
+  from ${T} r ${privateRead?'':'join mirpanel_community."user" u on u.id=r.user_id left join mirpanel_community.community_member_numbers p on p.user_id=r.user_id'}
+  left join public.payment_orders o on o.id=r.new_order_id where ${condition} and ${allowed}
+  order by r.due_at ${filter==='waiting'?'asc':'desc'},r.id limit 20 offset $2`,[products,(page-1)*20])).rows
+  .map(r=>privateRead?{productId:r.product_id,title:r.snapshot.title,plan:r.snapshot.planName,sourceOrderCode:r.source_order_code,orderCode:r.new_order_code,
+   dueAt:r.due_at,expiresAt:r.expires_at,state:r.state,status:renewalLabels[r.state],periodUnit:r.period_unit,periodCount:r.period_count}:
+   {...publicRow(r),customer:r.customer,customerId:r.member_number,periodUnit:r.period_unit,periodCount:r.period_count,canMove:r.state==='paid_waiting'&&!!r.checkout_id&&!r.new_order_id});
+ let total=Number((await pool.query(`select count(*) n from ${T} r where ${condition} and ${allowed}`,[products])).rows[0].n);
  if(filter==='unrenewed'){
   const history=[];let after='';
   do{const users=(await pool.query('select u.id,u.name,n.member_number from mirpanel_community."user" u left join mirpanel_community.community_member_numbers n on n.user_id=u.id where u.id>$1 and exists(select 1 from mirpanel_community.community_order_owners o where o.user_id=u.id) order by u.id limit 100',[after])).rows;if(!users.length)break;
    const pending=new Set((await pool.query(`select source_id from ${T} where user_id=any($1::text[]) and state<>'cancelled'`,[users.map(u=>u.id)])).rows.map(r=>r.source_id));
    const entries=await subscriptionReminderEntries(pool,users.map(u=>u.id));const identities=new Map(users.map(u=>[u.id,u]));
-   for(const x of entries)if(x.days!==null&&x.days<0&&!pending.has(x.id)&&!['pending','preparing','renewal_waiting','reserved'].includes(x.renewalStatus)){const p=catalog.products.find(p=>p.id===x.productId);if(p&&!p.plans?.some(plan=>renewalProductAllowed(p,plan)))continue;const u=identities.get(x.userId);history.push({id:x.id,sourceId:x.id,sourceOrderCode:x.orderCode,productId:x.productId,title:x.title,plan:x.plan,dueAt:new Date(Date.parse(x.expiresOn+'T00:00:00+04:00')+86400000).toISOString(),state:'unrenewed',status:'Müddəti bitib — yenilənməyib',customer:u.name,customerId:u.member_number});}
+   for(const x of entries)if((!products||products.includes(x.productId))&&x.days!==null&&x.days<0&&!pending.has(x.id)&&!['pending','preparing','renewal_waiting','reserved'].includes(x.renewalStatus)){const p=catalog.products.find(p=>p.id===x.productId);if(p&&!p.plans?.some(plan=>renewalProductAllowed(p,plan)))continue;const u=identities.get(x.userId);history.push({id:x.id,sourceOrderCode:x.orderCode,productId:x.productId,title:x.title,plan:x.plan,dueAt:x.expiresAt||new Date(Date.parse(x.expiresOn+'T00:00:00+04:00')+86400000).toISOString(),state:'unrenewed',status:'Bitdi',...(privateRead?{}:{sourceId:x.id,customer:u.name,customerId:u.member_number})});}
    if(users.length<100)break;after=users.at(-1).id;
   }while(true);
   history.sort((a,b)=>Date.parse(b.dueAt)-Date.parse(a.dueAt)||a.id.localeCompare(b.id));total=history.length;rows=history.slice((page-1)*20,page*20);
  }
+ if(privateRead)return {rows,page,total,pages:Math.max(1,Math.ceil(total/20)),filter,policies:[],counts,pollSeconds:30,transitionPollSeconds:5};
  const configured=new Map((await pool.query('select product_id,plan_key,method from mirpanel_community.renewal_policies')).rows.map(r=>[JSON.stringify([r.product_id,r.plan_key]),r.method]));
  const policies=[];for(const p of catalog.products.filter(p=>p.active!==false))for(const [i,plan]of(p.plans||[]).entries())if(subscriptionPeriod(plan)&&renewalProductAllowed(p,plan))policies.push({productId:p.id,title:p.title,planIndex:i,plan:planLabel(plan),method:configured.get(JSON.stringify([p.id,planKey(plan,i)]))||configured.get(JSON.stringify([p.id,'*']))||defaultMethod(p,plan)});
  return {rows,page,total,pages:Math.max(1,Math.ceil(total/20)),filter,policies,counts,pollSeconds:30,transitionPollSeconds:5};

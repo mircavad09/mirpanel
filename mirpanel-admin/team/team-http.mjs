@@ -11,7 +11,7 @@ const SHELL_ASSETS=new Set(['/admin-live-list.js','/package-sort.js','/unified-d
 const TTL_S=12*3600;
 const b64=v=>Buffer.from(v).toString('base64url');
 
-export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,sellerBalance=null,registry=null,registryRenew=null,registryHistory=null,registryDecember=null,settings=null,supportNotice=async()=>null,wakeProblemMail=async()=>null,problemMail=async()=>false,sellerAccountsChanged=()=>{},secret,secure,json,readRawBody,sameOrigin,safeEqual,getOrder,isOwnerSession,ownerMutation,rate=async()=>{},log=console.warn,now=Date.now}){
+export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,sellerBalance=null,registry=null,registryRenew=null,registryHistory=null,registryDecember=null,renewalRead=null,settings=null,supportNotice=async()=>null,wakeProblemMail=async()=>null,problemMail=async()=>false,sellerAccountsChanged=()=>{},secret,secure,json,readRawBody,sameOrigin,safeEqual,getOrder,isOwnerSession,ownerMutation,rate=async()=>{},log=console.warn,now=Date.now}){
  if(!secret||secret.length<16)throw Error('TEAM_SECRET_MISSING');
  const sign=v=>crypto.createHmac('sha256',secret).update('team-session:'+v).digest('base64url');
  const csrfOf=token=>crypto.createHmac('sha256',secret).update('team-csrf:'+token).digest('hex');
@@ -308,6 +308,16 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
      }
      return json(res,405,{code:'TEAM_METHOD'}),true;
     }catch(e){return json(res,e.status||503,{error:e.status?e.message:'Satıcı balansı hazırda əlçatan deyil.'}),true;}
+   }
+   if(pathname==='/api/team/order-renewals'){
+    const member=await session(req);
+    if(!renewalRead||!['staff','seller'].includes(member?.role)||!teamViewsFor(member).some(([id])=>id==='paymentOrders'))
+     return json(res,403,{code:'TEAM_FORBIDDEN'}),true;
+    if(req.method!=='GET')return json(res,405,{code:'TEAM_METHOD'}),true;
+    res.setHeader('Cache-Control','private, no-store');
+    const q=new URL(req.url,'http://x').searchParams;
+    try{return json(res,200,await renewalRead({filter:q.get('filter'),range:q.get('range'),page:q.get('page')},member.role==='seller'?member.products||[]:null)),true;}
+    catch{return json(res,503,{error:'Yenilənmələr hazırda əlçatan deyil.'}),true;}
    }
    if(finance&&['/api/team/seller-finance','/api/team/seller-orders'].includes(pathname)){
     const s=ownerSurface?null:await session(req),owner=ownerSurface,actor=owner?{role:'owner'}:s;

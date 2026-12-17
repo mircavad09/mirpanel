@@ -1682,7 +1682,7 @@ th {
 .renewalExpiry time{font-size:16px;font-weight:700}
 .renewalExpiry progress{width:100%;height:5px;accent-color:#f5c400}
 .renewalDays{justify-self:start;border-radius:20px;padding:3px 8px;background:#24282f;color:#c9cdd2}
-.renewalDays[data-urgency=soon]{background:#2e2710;color:#f5c400}
+.renewalDays[data-urgency=soon]{background:#392515;color:#fb923c}
 .renewalDays[data-urgency=high]{background:#3a1517;color:#f87171}
 .renewalExpiry [data-renewal-move]{border-color:#c9a227;color:#f5c400}
 .renewalQueueReason{justify-self:start;background:#102a3e;color:#7cc4ff;border-radius:8px;padding:5px 8px}

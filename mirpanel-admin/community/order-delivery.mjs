@@ -172,6 +172,8 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
   const waiting=renewalPresentations(o.checkout_snapshot);
   if(input&&o.checkout_snapshot?.items?.[input.line]?.previousSubscriptionId&&!freshNetflix(input.line)&&o.checkout_snapshot.items[input.line].renewalKind!=='existing'&&!o.previous_delivery)throw fail(409,'Köhnə Yenilə əlaqəsi yoxlanmalıdır. Yeni hesab/otaq ayırmayın.');
   if(input&&o.checkout_snapshot?.items?.[input.line]?.renewalKind==='existing'&&input.completeRenewal!==true)throw fail(400,'Yeniləməni ayrıca tamamlayın.');
+  if(input&&o.checkout_snapshot?.items?.[input.line]?.renewalKind==='new-account'&&!renewalPresentations(o.checkout_snapshot).some(r=>r.line===input.line&&r.due))
+   throw fail(409,'Yeniləmənin icra vaxtı hələ çatmayıb.');
   if(input&&o.checkout_snapshot?.items?.[input.line]?.renewalKind==='existing'&&!o.previous_delivery){const r=renewalPresentations(o.checkout_snapshot).find(r=>r.line===input.line);if(!r?.due&&!(confirmedNetflixRestock&&transaction&&input.completeRenewal===true&&o.payment_confirmed===true&&lines[input.line]?.productId==='netflix'&&o.checkout_snapshot.items[input.line].renewalRoomId))throw fail(409,r?.needsReview?'Bitmə saatı dəqiqləşdirilməlidir':'Yeniləmənin icra vaxtı hələ çatmayıb.');}
   if(input?.completeRenewal===true){
    const item=o.checkout_snapshot?.items?.[input.line];
@@ -185,7 +187,7 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
   const manual=manualOverride?await manualDeliverySafety(db,o,manualLines,done):null;
   if(manual)manual.forEach((x,i)=>{if(x.requiresStock)manualLines[i].requiresStock=true;});
   stage('snapshot');
-  const renewalCode=i=>o.checkout_snapshot?.items?.[i]?.renewalOrderCode;
+  const renewalCode=i=>o.checkout_snapshot?.items?.[i]?.renewalKind==='new-account'?null:o.checkout_snapshot?.items?.[i]?.renewalOrderCode;
   const templates=productMessage&&!input?await readProductMessages(c,security,[...new Set(lines.map(x=>x.productId).filter(Boolean))]):new Map();
   const netflixRoom=i=>{
    if(input||freshNetflix(i)||lines[i].productId!=='netflix')return {};

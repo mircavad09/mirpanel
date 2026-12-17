@@ -10,6 +10,7 @@ import {readyAssignmentSubscriptions} from './ready-stock-management.mjs';
 import {legacySubscriptions,presentLegacySubscription} from './netflix-room-legacy.mjs';
 import {productSeoSlug} from '../product-pages.mjs';
 import {netflixAppleRenewal} from './netflix-apple-renewal.mjs';
+import {subscriptionExpired} from './subscription-expiry.mjs';
 
 const R='mirpanel_community.subscription_renewals';
 const fail=(status,message)=>Object.assign(Error(message),{status});
@@ -135,7 +136,7 @@ async function readBases(pool,users,source=null,today=bakuDate(),history=false){
    (o.checkout_snapshot->'items'->r.line_index) as plan, g.state,g.expires_at,o.status,o.payment_confirmed,
    g.created_at,r.checkout_id,o.order_code,case when g.mode='epoint' then g.input->>'epointMethod' end method
   from ${R} r join mirpanel_community.shop_checkouts g on g.id=r.checkout_id
-  left join public.payment_orders o on o.id=r.order_id
+  left join public.payment_orders o on o.id=coalesce(r.order_id,g.order_id)
   where r.user_id=any($1::text[]) and r.source_id=any($2::uuid[])
   order by g.created_at desc
  `,[users,entries.map(x=>x.id)])).rows;
@@ -173,7 +174,7 @@ async function readBases(pool,users,source=null,today=bakuDate(),history=false){
    if(applied.plan){entry.plan=applied.plan.planName??entry.plan;entry.planKey=applied.plan.sourcePlanKey??null;entry.lastPurchaseCents=savedUnitCents(applied.plan);}
   }
   const current=attempts.filter(e=>e.base_expires_on===entry.expiresOn&&!e.expires_on);
-  const expired=entry.netflixDueAt?Date.parse(entry.netflixDueAt)<=Date.now():!!entry.expiresOn&&entry.expiresOn<today||!!entry.expiresAt&&Date.parse(entry.expiresAt)<=Date.now();
+  const expired=subscriptionExpired({expiresOn:entry.expiresOn,expiresAt:entry.netflixDueAt||entry.expiresAt});
   const recovery=e=>netflixAppleRenewal(entry.productId,e,{expired});
   const pending=(expired&&current.find(e=>recovery(e)==='paid'))||current.find(e=>recovery(e)?recovery(e)!=='retry':e.state==='reserved'&&Date.parse(e.expires_at)>Date.now()||e.state==='submitted'&&!['cancelled','rejected','expired'].includes(e.status));
   const failed=current.find(e=>['cancelled','rejected','expired'].includes(e.status)||e.state==='cancelled'||e.state==='expired'||e.state==='reserved'&&Date.parse(e.expires_at)<=Date.now());
@@ -276,7 +277,7 @@ export async function customerSubscriptions(pool,user,catalog,snapshot,sources=n
   const stable=x.planKey!=null&&!/^\d+$/.test(String(x.planKey));
   const matched=stable?x.options.find(a=>a.canRenew&&a.key===String(x.planKey)):exact.find(a=>a.key===String(x.planKey))||(exact.length===1?exact[0]:null);
   x.renewalCents=matched?.cents??null;
-  x.expired=x.netflixDueAt?Date.parse(x.netflixDueAt)<=Date.now():Number.isInteger(x.days)&&x.days<0||!!x.expiresAt&&Date.parse(x.expiresAt)<=Date.now();
+  x.expired=subscriptionExpired({expiresOn:x.expiresOn,expiresAt:x.netflixDueAt||x.expiresAt});
   if(!x.expired&&x.netflixDueAt&&x.days<0)x.days=0;
   if(x.expired)x.days=0;
   x.renewUrl=p?.active!==false&&x.options.some(o=>o.canRenew)?'/mehsul/'+encodeURIComponent(productSeoSlug(p)||p.id):null;

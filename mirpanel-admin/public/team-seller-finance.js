@@ -142,7 +142,22 @@ export function mountSellerOrderTabs(host,request=financeApi){
  form.onsubmit=e=>{e.preventDefault();clearTimeout(timer);page=1;void read();};
  search.oninput=()=>{clearTimeout(timer);page=1;timer=setTimeout(()=>void read(),250);};
  form.append(search,chips);
- panel.append(nav,summary,form,status,list,pager,report);host.classList.add('sellerOrdersMounted');
+ const renewals=el('details'),renewalList=el('div');
+ const loadRenewals=async(filter,page=1)=>{
+  renewalList.textContent=english()?'Loading…':'Yüklənir…';
+  try{
+   const data=await request('/api/team/order-renewals?'+new URLSearchParams({filter,page}));
+   renewalList.replaceChildren(...data.rows.map(row=>el('p',[row.title,row.plan,row.orderCode?'№ '+row.orderCode:null,
+    row.state==='unrenewed'?(english()?'Expired':'Bitdi'):null,row.dueAt?(english()?'Ends: ':'Bitir: ')+stamp.format(new Date(row.dueAt)):null].filter(Boolean).join(' · '))));
+   if(!data.rows.length)renewalList.textContent=english()?'No records.':'Qeyd yoxdur.';
+   if(page>1)renewalList.append(b('←',()=>void loadRenewals(filter,page-1)));
+   if(page<data.pages)renewalList.append(b('→',()=>void loadRenewals(filter,page+1)));
+  }catch{renewalList.textContent=english()?'Renewals are unavailable.':'Yenilənmələr əlçatan deyil.';}
+ };
+ renewals.append(el('summary','Yenilənənlər / Renewals'),b('Yenilənənlər / Renewals',()=>void loadRenewals('waiting')),
+  b('Bitən məhsullar / Expired',()=>void loadRenewals('unrenewed')),renewalList);
+ renewals.addEventListener('toggle',()=>{if(renewals.open&&!renewalList.hasChildNodes())void loadRenewals('waiting');});
+ panel.append(nav,summary,form,status,list,pager,report,renewals);host.classList.add('sellerOrdersMounted');
  if(window.MirpanelTeam?.role==='seller')host.replaceChildren(panel);else host.prepend(panel);
  const stamp=new Intl.DateTimeFormat('az-AZ',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Baku'});
  const english=()=>['en','ur','hi'].includes(window.MirpanelTeamI18n?.lang?.()||document.documentElement.lang);

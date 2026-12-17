@@ -3,7 +3,10 @@ import {readFile} from 'node:fs/promises';
 import {randomUUID,randomBytes} from 'node:crypto';
 import pg from '../mirpanel-admin/node_modules/pg/lib/index.js';
 import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';
-import {releaseScheduledRenewal} from '../mirpanel-admin/community/scheduled-renewals.mjs';
+import {adminScheduledRenewals,createScheduledRenewalWorker,releaseScheduledRenewal,repairSelectedRenewals,scanRenewalRepair} from '../mirpanel-admin/community/scheduled-renewals.mjs';
+import {adminPendingDeliveries,ownerCodes} from '../mirpanel-admin/community/order-delivery.mjs';
+import {subscriptionExpired} from '../mirpanel-admin/community/subscription-expiry.mjs';
+import {orderPresentation} from '../order-card-presentation.mjs';
 import {signature} from '../mirpanel-admin/employee-security.mjs';
 import {planKey} from '../mirpanel-admin/payment-profit.mjs';
 import {sellerFinanceSchema} from '../mirpanel-admin/team/seller-finance.mjs';
@@ -18,7 +21,8 @@ const pool=new pg.Pool({...cfg,database});
 const S='mirpanel_community.';
 const security=createPaymentSecurity({encryptionKey:randomBytes(32).toString('base64'),tokenSecret:randomBytes(32).toString('base64')});
 const plan={label:'7 gün',price:2,durationDays:7};
-const catalog={products:[{id:'capcut',title:'CapCut',plans:[plan]},{id:'spotify',title:'Spotify',plans:[plan]}]};
+const catalog={products:[{id:'capcut',title:'CapCut',plans:[plan]},{id:'spotify',title:'Spotify',plans:[plan]},
+ {id:'prime',title:'Synthetic Prime',plans:[plan]}]};
 const sig=signature(plan),key=planKey(plan,0);
 try{
  await pool.query(`
@@ -28,7 +32,7 @@ try{
   create table community_profiles(user_id text,blocked boolean,ban_until timestamptz);
   create table community_order_owners(order_id uuid primary key,user_id text);
   create table wallet_ledger(cents bigint);
-  create table shop_checkouts(id uuid primary key,owner_hash text,state text,main_reservation_id uuid,main_checkout_key uuid,expires_at timestamptz,order_id uuid);
+  create table shop_checkouts(id uuid primary key,owner_hash text,state text,main_reservation_id uuid,main_checkout_key uuid,expires_at timestamptz,order_id uuid,user_id text,request_id uuid);
   create table shop_lines(checkout_id uuid,position int,reservation_id uuid,checkout_key uuid,product_id text,plan_id text,title text,plan_name text,image text,unit_cents bigint,snapshot jsonb,order_id uuid);
   create table public.payment_orders(id uuid primary key,order_code text,reservation_id uuid,method_id uuid,product_id text,product_title text,plan_id text,plan_name text,amount numeric,currency text,consent_accepted boolean,payment_source text,payment_confirmed boolean,quantity int,checkout_snapshot jsonb,status text default 'reviewing', created_at timestamptz default clock_timestamp(),completed_at timestamptz,service_expires_on date);
   create table public.payment_reservations(id uuid default gen_random_uuid() primary key,method_id uuid,product_id text,plan_id text,amount numeric,currency text,idempotency_key uuid,checkout_key uuid,expires_at timestamptz,capacity_shadow boolean,cart_parent_reservation_id uuid,status text);
@@ -47,6 +51,7 @@ try{
    plan_id text,quantity int,unit_cents bigint,note text,receipt_path text,actor_id uuid,description text,request_hash text);
   create table ready_stock_product_messages(product_id text primary key,message_cipher text);
   create function public.inventory_snapshot() returns jsonb language sql as $$select '[]'::jsonb$$;
+  create function public.payment_baku_date() returns date language sql as $$select (now() at time zone 'Asia/Baku')::date$$;
   insert into "user" values('fixture',true);
   insert into owner_identity values(true,'fixture-owner');
   insert into public.payment_order_number_counter values(true,1000);
@@ -98,4 +103,47 @@ try{
  assert.equal((await pool.query('select count(*)::int n from public.payment_orders')).rows[0].n,4);
  assert.equal((await pool.query('select count(*)::int n from wallet_ledger')).rows[0].n,4);
  console.log('T4 PostgreSQL PASS');
+ // Synthetic paid cart order: the worker must reuse the original order and
+ // exact plan. This also exercises server-side allowed-product filtering.
+ const checkout=randomUUID(),order=randomUUID(),source=randomUUID(),primeUnit=randomUUID();
+ const due=new Date(Date.now()+60000).toISOString(),base=due.slice(0,10);
+ const savedItem={productId:'prime',title:'Synthetic Prime',planName:plan.label,quantity:1,unitCents:200,planIndex:0,sourcePlanKey:key,durationDays:7,
+  renewalKind:'new-account',scheduledNewAccount:true,renewalSourceId:source,renewalOrderCode:'999',renewalDueAt:due,renewalBaseExpiresOn:base,renewalTimingVersion:1,paidRenewalSchedule:true};
+ await pool.query("insert into ready_stock_plans values('prime',$1,$2,false)",[key,sig]);
+ await pool.query("insert into ready_stock_units(id,product_id,plan_key,plan_signature,message_cipher,batch_id) values($1,'prime',$2,$3,$4,$5)",
+ [primeUnit,key,sig,security.encryptSecret(JSON.stringify({id:primeUnit,scope:['prime',key,sig],account:{email:'numune@example.com',password:'Test-Pass-123'}})),batch]);
+ await pool.query(`insert into public.payment_orders(id,order_code,product_id,product_title,plan_name,amount,payment_confirmed,quantity,checkout_snapshot)
+  values($1,'25001','__cart__','Synthetic Prime','7 gün',2,true,1,$2)`,[order,{cartVersion:2,items:[savedItem]}]);
+ await pool.query("insert into community_order_owners values($1,'fixture')",[order]);
+ await pool.query("insert into shop_checkouts(id,owner_hash,state,order_id,user_id,request_id) values($1,'fixture','submitted',$2,'fixture',$3)",[checkout,order,randomUUID()]);
+ await pool.query("insert into shop_lines(checkout_id,position,product_id,plan_id,snapshot,order_id) values($1,0,'prime','0',$2,$3)",[checkout,{...savedItem,signature:sig},order]);
+ assert.deepEqual(await adminPendingDeliveries(pool,[order]),[]);
+ const worker=()=>createScheduledRenewalWorker(pool,async()=>catalog,()=>security);
+ await worker().wake();
+ const linked=(await pool.query('select id,state,new_order_id from scheduled_renewals where new_order_id=$1',[order])).rows;
+ assert.equal(linked.length,1);assert.equal(linked[0].state,'paid_waiting');
+ const ownerRows=await adminScheduledRenewals(pool,catalog,{filter:'waiting'},null,{privateRead:true,products:['prime']});
+ assert.equal(ownerRows.rows.length,1);assert.equal(ownerRows.rows[0].orderCode,'25001');
+ assert(!Object.keys(ownerRows.rows[0]).some(k=>/customer|email|phone|profit|cents/i.test(k)));
+ assert.equal((await adminScheduledRenewals(pool,catalog,{filter:'waiting'},null,{privateRead:true,products:['spotify']})).total,0);
+ await pool.query('update scheduled_renewals set due_at=clock_timestamp() where id=$1',[linked[0].id]);
+ await Promise.all([worker().wake(),worker().wake()]);
+ assert.equal((await row(linked[0].id)).state,'delivered');
+ assert.equal((await row(linked[0].id)).new_order_id,order);
+ const delivered=(await pool.query('select id from customer_order_deliveries where order_id=$1',[order])).rows;
+ assert.equal(delivered.length,1);
+ const [ownerDelivery]=await ownerCodes(pool,'fixture',delivered[0].id);
+ assert.equal(JSON.parse(security.decryptSecret(ownerDelivery.message_cipher)).email,'numune@example.com');
+ assert.equal((await pool.query('select count(*)::int n from public.payment_orders')).rows[0].n,5);
+ assert.equal((await pool.query('select count(*)::int n from wallet_ledger')).rows[0].n,4);
+ const before=JSON.stringify(await row(linked[0].id));
+ await pool.query('create table netflix_room_units(delivery_id uuid)');
+ await scanRenewalRepair(pool,null);
+ assert.equal(JSON.stringify(await row(linked[0].id)),before);
+ await assert.rejects(repairSelectedRenewals(pool,catalog,()=>security,'fixture',{apply:true,orderCodes:['25001']}),{status:403});
+ assert.deepEqual(await repairSelectedRenewals(pool,catalog,()=>security,'fixture-owner',{apply:true,orderCodes:['25001']}),{results:[]});
+ assert.equal(subscriptionExpired({expiresOn:'2026-12-17'},Date.parse('2026-12-17T19:59:59Z')),false);
+ assert.equal(subscriptionExpired({expiresOn:'2026-12-17'},Date.parse('2026-12-17T20:00:00Z')),true);
+ assert.equal(orderPresentation({paymentConfirmed:true,status:'completed',subscriptionEnded:true},[]).label,'Bitdi');
+ console.log('PASS: paid cart reuse, private product scope, no duplicate order/debit, read-only scan and Baku expiry');
 }finally{await pool.end();}

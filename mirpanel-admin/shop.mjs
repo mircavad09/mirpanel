@@ -130,7 +130,12 @@ export function createShop({context,catalog,draftCatalog=catalog,checkoutCatalog
    if(p.id==='netflix'&&draftRenewal.flow==='cart'&&draftRenewal.kind==='existing')throw fail(409,'Netflix paketini Abunəliklərim bölməsindən yenidən seçin.');
    renewal={...await verifyRenewal(c,user,draftRenewal.id,p.id,draftRenewal.expiresOn,{existing:draftRenewal.kind==='existing',lock:true}),period};
   }
-  if(final&&renewal.kind==='existing'){if(!renewalProductAllowed(p,plan)||await renewalMethod(c,p,plan,x.planIndex)==='disabled')throw fail(409,'Bu paket yenilənmə üçün uyğun deyil.');if(p.id==='spotify'){const email=await renewalAccountEmail(c,createPaymentSecurity(config),renewal,user);if(email&&String(values.email||'').trim().toLowerCase()!==email.trim().toLowerCase())throw fail(409,'Mövcud Spotify hesabının e-poçtunu təsdiqləyin.');}}
+  if(final&&renewal.kind==='existing'){
+   const method=await renewalMethod(c,p,plan,x.planIndex);
+   if(!renewalProductAllowed(p,plan)||method==='disabled')throw fail(409,'Bu paket yenilənmə üçün uyğun deyil.');
+   if(method==='new_account'&&renewal.expiresOn&&checkedItems.length===1)renewal.newAccount=true;
+   if(p.id==='spotify'){const email=await renewalAccountEmail(c,createPaymentSecurity(config),renewal,user);if(email&&String(values.email||'').trim().toLowerCase()!==email.trim().toLowerCase())throw fail(409,'Mövcud Spotify hesabının e-poçtunu təsdiqləyin.');}
+  }
  }
  const period=subscriptionPeriod(plan);
  let playerIdentityCipher;
@@ -183,6 +188,15 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
   if(g.state==='submitted')return group(c,g,true);if(g.state!=='reserved'||Date.parse(g.expires_at)<=Date.now())throw fail(409,'Rezervin vaxtı bitib. Səbətdən yenidən başlayın.');if(g.mode==='card'&&!receipt)throw fail(409,'Əvvəlcə çek yükləyin.');
   if(g.mode==='card')await checkSavedNetflixRenewals(c,g);
   const lines=(await c.query('select * from mirpanel_community.shop_lines where checkout_id=$1 order by position',[g.id])).rows,items=new Map(),signatures=new Map();for(const l of lines){const key=l.snapshot.lineId||l.product_id+':'+l.plan_id;let x=items.get(key);if(!x){x={lineId:key,productId:l.product_id,planIndex:Number(l.plan_id),sourcePlanKey:l.snapshot.sourcePlanKey,...(l.snapshot.netflixPurchase?{netflixPurchase:true,...(l.snapshot.netflixPurchase.dueAt?{renewalKind:'netflix-new',renewalDueAt:l.snapshot.netflixPurchase.dueAt,renewalBaseExpiresOn:l.snapshot.netflixPurchase.expiresOn}: {})}:{}),...(l.snapshot.panelService?{panelService:l.snapshot.panelService}:{}),...(l.snapshot.previousSubscriptionId?{previousSubscriptionId:l.snapshot.previousSubscriptionId,previousOrderCode:l.snapshot.previousOrderCode}:{}),...supportMetadata(l.snapshot),durationMonths:l.snapshot.duration,...(l.snapshot.durationDays?{durationDays:l.snapshot.durationDays}:{}),title:l.title,planName:l.plan_name,image:l.image,...(l.snapshot.roomStock?{roomStock:true}:{}),unitCents:Number(l.unit_cents),oldUnitCents:l.snapshot.oldUnitCents??null,quantity:0,...(l.snapshot.renewal?.kind==='existing'?{renewalKind:'existing',renewalSourceId:l.snapshot.renewal.id,renewalBaseExpiresOn:l.snapshot.renewal.expiresOn,...(l.snapshot.renewal.roomSheet?{renewalRoomSheet:true}:{}),...(l.snapshot.renewal.roomId?{renewalRoomId:l.snapshot.renewal.roomId}:{}),renewalDueAt:l.snapshot.renewal.dueAt,renewalTimingVersion:l.snapshot.renewal.timingVersion,renewalTimeSource:l.snapshot.renewal.timeSource}:{}),...(l.snapshot.renewal?{renewalOrderCode:l.snapshot.renewal.orderCode,renewalSourceLine:l.snapshot.renewal.sourceLine,renewalSourceUnit:l.snapshot.renewal.sourceUnit}:{}),fields:l.snapshot.fields||[],...(l.snapshot.playerIdentityCipher?{playerIdentityCipher:l.snapshot.playerIdentityCipher}:{}),...(l.snapshot.detailsCipher?{detailsCipher:l.snapshot.detailsCipher}:{})};items.set(key,x);signatures.set(key,l.snapshot.signature);}x.quantity++;}
+  // Only attach a verified subscription source; a matching product alone is
+  // not permission to schedule or delay an ordinary purchase.
+  if(items.size===1&&lines.length===1){
+   const item=items.values().next().value,source=lines[0].snapshot.netflixPurchase||lines[0].snapshot.renewal;
+   if(source?.expiresOn&&['netflix-new','existing'].includes(item.renewalKind)){
+    item.paidRenewalSchedule=true;
+    if(source.newAccount===true){item.scheduledNewAccount=true;item.renewalKind='new-account';}
+   }
+  }
   const tokenQuantity=g.input?.tokenCount||null,giftRecipient=g.input?.giftRecipient||null;if(giftRecipient||tokenQuantity){for(const item of items.values()){delete item.sourcePlanKey;item.fields=[];}}const order=crypto.randomUUID(),code=(await c.query('update public.payment_order_number_counter set last_number=last_number+1 where id=true returning last_number::text n')).rows[0]?.n;if(!code)throw fail(503,'Sifariş nömrəsi yaradıla bilmədi.');
   await c.query("insert into public.payment_orders(id,order_code,reservation_id,method_id,product_id,product_title,plan_id,plan_name,amount,currency,consent_accepted,payment_source,payment_confirmed,quantity,checkout_snapshot,receipt_bucket,receipt_path,receipt_mime,receipt_size,receipt_sha256) values($1,$2,$3,$4,'__cart__',$5,'cart',$6,$7,'AZN',true,$8,$9,$10,$11,$12,$13,$14,$15,$16)",[order,code,g.main_reservation_id,g.method_id,[...items.values()].map(x=>x.title).join(' + ').slice(0,500),items.size+' məhsul',Number(g.total_cents)/100,g.mode,g.mode==='wallet',lines.length,{cartVersion:2,cartGroupId:g.id,...(giftRecipient?{influencerGift:true}:{}),...(tokenQuantity?{tokenPurchaseCount:tokenQuantity}:{}),items:[...items.values()]},g.mode==='card'?config.receiptsBucket:null,receipt?.path||null,receipt?.mimeType||null,receipt?.size||null,receipt?.sha256||null]);
   if(g.input.orderConsent)await c.query("update public.payment_orders set checkout_snapshot=checkout_snapshot||jsonb_build_object('orderConsent',$2::jsonb) where id=$1",[order,JSON.stringify(g.input.orderConsent)]);
@@ -195,7 +209,7 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
   if(tokenQuantity)await recordTokenPurchase(c,order,g.user_id,tokenQuantity);
   else if(giftRecipient)await c.query('insert into mirpanel_community.influencer_gifts(order_id,donor_id,recipient_id) values($1,$2,$3)',[order,g.user_id,giftRecipient]);
   else {await c.query('insert into public.browser_order_owners(order_id,token_hash) values($1,$2)',[order,g.owner_hash]);if(g.user_id)await c.query('insert into mirpanel_community.community_order_owners(order_id,user_id) values($1,$2)',[order,g.user_id]);}
-  if([...items.values()].some(x=>x.renewalOrderCode))await linkRenewals(c,g.id,order);
+  if([...items.values()].some(x=>x.renewalOrderCode&&!x.scheduledNewAccount))await linkRenewals(c,g.id,order);
   if(g.mode==='wallet'){
    await postLedger(c,{actor:g.user_id,user:g.user_id,key:g.id,cents:-Number(g.total_cents),kind:'purchase_debit',reason:'Səbət sifarişinin balansla ödənişi'});
    if(!giftRecipient&&!tokenQuantity)await allocateReadyStock(c,()=>createPaymentSecurity(config),order,[...items].map(([key,item])=>({...item,signature:signatures.get(key),renewal:!!item.renewalOrderCode})));
