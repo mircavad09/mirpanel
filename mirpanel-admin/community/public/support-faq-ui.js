@@ -48,6 +48,7 @@ export function mountSupportFaq(area,topics,handoff,actions){
  return {
   async load(){try{categories=(await actions.load()).categories||[];}catch{}draw();},
   sync(next,waiting){if(next===active&&waiting===busy)return;if(next&&!active&&view==='main')view='operator';if(!next&&active){sent=false;view='main';}active=next;busy=waiting;draw();},
+  dismiss(){show('operator');},
   reset(){active=false;sent=false;show('main');}
  };
 }

@@ -221,7 +221,10 @@ export function supportMessage(m,{className,reply,download,mediaUrl,jump,own=fal
  const teamPhoto=m.authorKey?teamPhotos.get(m.authorKey):null;
  const row=el('article',null,className);row.dataset.messageId=m.id;if(m.client_id)row.dataset.clientId=m.client_id;
  if(m.sender==='system'){row.classList.add('sc-system');const special=/^(MirPanel köməkçisi\n|🌙 Operatorlar )/.test(m.body);if(special){const parts=m.body.split('\n');row.classList.add('sc-system-notice');row.append(el('strong',parts.shift()),el('span',parts.join('\n')));return row;}row.append(linkify(el('span'),m.body==='Əməkdaş yazışmaya qoşuldu.'?'Əməkdaş qoşuldu':m.body));return row;}
- row.classList.toggle('sc-own',own);row.classList.toggle('sc-grouped',grouped);const bubble=el('div',null,'sc-bubble'),name=m.sender==='customer'?(m.name||'Müştəri'):m.sender==='staff'?(m.name||'Əməkdaş'):'MirPanel köməkçisi';
+ row.classList.toggle('sc-own',own);row.classList.toggle('sc-grouped',grouped);const bubble=el('div',null,'sc-bubble'),name=who(m);
+ if(m.sender==='bot'&&m.name==='MirPanel AI'){
+  const avatar=el('span',null,'sc-avatar support-bot-avatar'),img=el('img');img.src='/community-assets/mirpanel-ai-logo.svg';img.alt='';avatar.append(img);row.append(avatar);
+ }
  if((m.sender==='staff'||m.sender==='customer')&&!own){const avatar=el('span',null,'sc-avatar');avatar.setAttribute('aria-label',name);avatar.textContent=name.split(/\s+/).filter(Boolean).map(s=>s[0]).slice(0,2).join('');if(teamPhoto||/^\/api\/team\/avatar\/(?:[a-f0-9-]{36}|owner)\?v=\d+$/i.test(m.avatarUrl||'')||/^\/api\/community\/media\/[a-f0-9-]{36}\.webp$/i.test(m.avatarUrl||'')||/^\/community-assets\/avatar-[a-z]+\.webp$/.test(m.avatarUrl||'')){const img=el('img');img.src=teamPhoto||m.avatarUrl;img.alt='';img.onerror=()=>{img.remove();avatar.textContent=name.split(/\s+/).filter(Boolean).map(s=>s[0]).slice(0,2).join('');};avatar.replaceChildren(img);}row.append(avatar);}
  bubble.append(el('strong',name,'sc-author'));
  if(m.orderReply)bubble.append(linkify(el('div',null,'sc-message-quote'),m.orderReply.body));

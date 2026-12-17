@@ -213,3 +213,8 @@
 .ps-staff-chat .ps-message.is-customer .sc-avatar img{width:100%;height:100%;object-fit:cover}
 .ps-staff-chat .ps-message.is-customer .sc-author{font-size:11px;color:#9aa0a6}
 .ps-staff-chat .ps-message.is-customer.sc-grouped .sc-author{display:none}
+.ai-knowledge{margin-block:0 12px;padding:12px;border:1px solid #343840;border-radius:12px}
+.ai-knowledge summary{cursor:pointer;font-weight:700}
+.ai-knowledge fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));min-width:0;gap:8px;margin:10px 0;border:1px solid #343840;border-radius:8px}
+.ai-knowledge fieldset label:has(input:not([type=checkbox])),.ai-knowledge fieldset label:has(textarea){display:grid;gap:4px}
+.ai-knowledge input:not([type=checkbox]),.ai-knowledge textarea{min-width:0;width:100%;box-sizing:border-box;color:inherit;background:#15181d;border:1px solid #343840;border-radius:6px;padding:6px}
