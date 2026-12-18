@@ -1,5 +1,6 @@
 import {spawnSync} from 'node:child_process';
 const checks=[
+ ['--test','tests/regression/public-release.test.mjs'],
  ['--test','tests/regression/replacement-history.test.mjs'],
  ['scripts/test-deferred-renewal-cart-postgres.mjs'],
  ['scripts/test-epoint-cart-return.mjs'],

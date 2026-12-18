@@ -13,7 +13,7 @@ Bu faylı HƏR tapşırığın əvvəlində tam oxu. Buradakı qaydalar istənil
 3. main-dən yeni budaq aç. Bir budaq = bir tapşırıq.
 4. Canlı bazaya toxunacaqsansa, əvvəlcə tam backup al: repodan və public qovluqlardan KƏNARDA saxla, yolu .gitignore-a əlavə et.
 5. Testlər: hər test ən çox 2 dəqiqə; işçi (worker) dövrünü testdə bir dəfə işlət, sonsuz dövr yox. İlişən əmri dayandır və davam et.
-6. Bitirmə: PR aç → merge et → Render deploy-unu gözlə → sağlamlıq yoxlaması və yeni JS/CSS versiyasını təsdiqlə. Yarımçıq (draft, merge olunmamış, deploy olunmamış) vəziyyətdə dayanma.
+6. Bitirmə: PR aç → merge et → Render deploy-unu gözlə → sağlamlıq yoxlaması və yeni JS/CSS versiyasını təsdiqlə. Cloudflare Pages yayımını da təsdiqlə: main-in yayımlanan commit-ində `node scripts/verify-public-release.mjs` işlət. Yarımçıq (draft, merge olunmamış, deploy olunmamış) vəziyyətdə dayanma.
 7. Canlıda xəta: `git revert -m 1` ilə geri qaytar, lazım olsa backup-dan bərpa et, səbəbi düzəlt, yenidən deploy et.
 8. Admin ekranına giriş alınmasa, vizual yoxlamanı bloklayıcı sayma, hesabatda qeyd et.
 9. Hesabat Azərbaycan dilində, qısa: PR, merge commit, deploy statusu, testlər, backup yolu, geri qaytarma olub-olmadığı.
@@ -53,3 +53,4 @@ Bunsuz fix tamamlanmış sayılmır.
 | 13 | Epoint RRN və əməliyyat identifikatorları təsdiqlənmiş cavabdan götürülür (#106). | epoint-identifiers.mjs, epoint-result.mjs | run-postgres.mjs → test-epoint-identifiers.mjs |
 | 14 | Köhnə qismən ləğvdə yalnız saxlanan Netflix otağı görünür; təmir pul hərəkəti yaratmır (#88, #92). | partial-netflix-repair.mjs, completed-refund-units.mjs | run-postgres.mjs → test-partialview-repair.mjs |
 | 15 | Səbət və balansın ilkin HTML-i sessiya məlumatını göstərmir (#105). | cart-page.mjs, functions/sebet.js | run-postgres.mjs → test-wallet-shell.mjs |
+| 16 | Hər deploy-dan sonra həm Render, həm Cloudflare Pages (mirpanel.com) yayımı uğurlu olmalıdır və eyni versiyanı verməlidir. | scripts/verify-public-release.mjs, sifarislerim.html, browser-orders.js | public-release.test.mjs; canlıda node scripts/verify-public-release.mjs |
