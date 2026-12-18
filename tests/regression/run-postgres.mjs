@@ -17,7 +17,8 @@ const checks=[
 if(!process.env.MIRPANEL_SHOP_TEST_PORT)throw Error('Disposable loopback PostgreSQL port required (MIRPANEL_SHOP_TEST_PORT)');
 let failed=0;
 for(const args of checks){
- const test=spawnSync(process.execPath,args,{stdio:'inherit',timeout:110000,killSignal:'SIGKILL'});
+ const test=spawnSync(process.execPath,args,{stdio:'inherit',timeout:110000,killSignal:'SIGKILL',
+  env:{...process.env,MIRPANEL_P9_FIXTURE_EMAIL:'numune@example.com',MIRPANEL_P9_FIXTURE_PASSWORD:'Test-Pass-123'}});
  if(test.error||test.status!==0){console.error('FAIL',...args,test.error?.code||test.status);failed++;}
 }
 process.exitCode=failed?1:0;
