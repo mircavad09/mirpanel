@@ -35,7 +35,7 @@ console.log('Netflix email PASS');
 const fixture=await supportAdminFixture(),{pool,security}=fixture;
 const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});
 const folder='outputs/password-correction-appearance';
-const original='Test-Pass-123',updated=original,email='numune@example.com';
+const original='Test-Pass-123',updated='Test-Pass-456',email='numune@example.com';
 try{
  await fs.mkdir(folder,{recursive:true});
  await pool.query(`alter table mirpanel_community.customer_order_mail
@@ -54,7 +54,7 @@ try{
  const read=path=>fs.readFile(path,'utf8');
  const p=await browser.newPage({viewport:{width:375,height:820},reducedMotion:'reduce'});
  p.setDefaultTimeout(4500);
- const adminShell=role=>`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>body{background:#15171a;color:white;font:14px system-ui}dialog{background:#23262b;color:white;width:min(88vw,480px)}input,textarea{width:95%}</style><link rel="stylesheet" href="/team-v2.css"><article data-payment-order-id="synthetic-other-order"></article><article data-payment-order-id="${id}"><header class="paymentOrderCardMeta"><span class="statusPill">Hazırlanır</span></header><div class="paymentOrderCardDetails"><section>Məhsul</section><div class="paymentOrderActions"><button data-order-delivery>Təhvil et</button>${role==='seller'?'<button type=button data-team-problem onclick=\"MirpanelTeamV2.openSellerProblem(&quot;'+id+'&quot;)\">Problem bildir</button>':''}</div></div></article><script>${role==='owner'?'':'window.MirpanelTeam={role:'+JSON.stringify(role)+',csrfToken:"test"}'}</script><script src="/team-i18n.js"></script><script src="/team-v2.js"></script>`;
+ const adminShell=role=>`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>body{background:#15171a;color:white;font:14px system-ui}dialog{background:#23262b;color:white;width:min(88vw,480px)}input,textarea{width:95%}</style><link rel="stylesheet" href="/team-v2.css"><article data-payment-order-id="synthetic-other-order"></article><article data-payment-order-id="${id}"><header class="paymentOrderCardMeta"><span class="statusPill">Hazırlanır</span></header><div class="paymentOrderCardDetails"><section>Məhsul <div><span data-order-field-label>Spotify şifrəniz</span><span data-order-field-value>Test-Pass-123</span></div></section><div class="paymentOrderActions"><button data-order-delivery>Təhvil et</button>${role==='seller'?'<button type=button data-team-problem onclick=\"MirpanelTeamV2.openSellerProblem(&quot;'+id+'&quot;)\">Problem bildir</button>':''}</div></div></article><script>${role==='owner'?'':'window.MirpanelTeam={role:'+JSON.stringify(role)+',csrfToken:"test"}'}</script><script src="/team-i18n.js"></script><script src="/team-v2.js"></script>`;
  let role='seller';
  let customerMode='normal';
  const baseline=Object.fromEntries(['browser-orders.js','order-info-request.js','order-info-request.css'].map(file=>[file,execFileSync('git',['show','d58d4b91:'+file],{encoding:'utf8'})]));
@@ -77,14 +77,15 @@ try{
   }catch(e){return route.fulfill({status:e.status||500,json:{error:e.message}});}
  });
  await p.goto('https://fixture.test/admin');
- await p.getByRole('button',{name:'Problem bildir',exact:true}).click();
+ await p.locator('[data-team-problem]').click();
  await p.waitForFunction(()=>document.querySelector('dialog textarea')?.value.includes('https://'));
  assert.equal(await p.locator('dialog textarea').inputValue(),input.note);
  assert.match(input.note,new RegExp(SPOTIFY_RESET));
  await p.screenshot({path:folder+'/report.png'});
- await p.getByRole('button',{name:'Bildir',exact:true}).click();
- await p.locator('.statusPill').filter({hasText:'Müştəri gözlənilir'}).waitFor();
- for(const r of roles.slice(1)){role=r;await p.reload();await p.locator('.statusPill').filter({hasText:'Müştəri gözlənilir'}).waitFor();}
+ await p.locator('dialog[open] form button[type=submit]').click();
+ await p.locator('.statusPill').filter({hasText:/Müştəridən geri dönüş gözlənilir|Waiting for customer response/}).waitFor();
+ for(const r of roles.slice(1)){role=r;await p.reload();await p.locator('.statusPill').filter({hasText:/Müştəridən geri dönüş gözlənilir|Waiting for customer response/}).waitFor();}
+ assert.equal(await p.locator('[data-order-delivery]').isVisible(),false);
  console.log('T1 PASS');
  await assert.rejects(v2.customerUpdate('b',id,{password:updated}),e=>e.status===404);
  assert.equal((await v2.customerRequests('b')).some(x=>x.orderId===id),false);
@@ -165,19 +166,21 @@ try{
  await p.goto('https://fixture.test/admin');
  await p.locator('.teamPasswordReview s').filter({hasText:original}).waitFor();
  assert.equal(await p.locator('.teamPasswordReview strong').innerText(),updated);
- assert.equal(await p.locator('article').first().getAttribute('data-payment-order-id'),id);
+ assert.equal(await p.locator('article').first().getAttribute('data-payment-order-id'),'synthetic-other-order');
+ assert.equal(await p.locator('.paymentOrderCardMeta .teamInfoBadge.isUpdated').count(),1);
+ assert.equal(await p.locator('[data-order-delivery]').isVisible(),true);
  assert.equal(await p.locator('.teamPasswordReview strong').evaluate(x=>getComputedStyle(x).color),'rgb(74, 222, 128)');
  await p.screenshot({path:folder+'/updated.png'});
- await p.getByRole('button',{name:'⚠ Yenə problem'}).click();
+ await p.locator('[data-team-problem]').click();
  await p.waitForFunction(()=>document.querySelector('dialog textarea')?.value.includes('https://'));
- await p.getByRole('button',{name:'Bildir',exact:true}).click();
- await p.locator('.statusPill').filter({hasText:'Müştəri gözlənilir'}).waitFor();
+ await p.locator('dialog[open] form button[type=submit]').click();
+ await p.locator('.statusPill').filter({hasText:/Müştəridən geri dönüş gözlənilir|Waiting for customer response/}).waitFor();
  assert.equal((await jobs()).length,2);
  await mailer.wake();assert((await jobs()).every(x=>x.state==='accepted'));
  await v2.customerUpdate('a',id,{password:updated});
  assert.equal((await v2.passwordReview(id)).previous,updated);
  await pool.query("update public.payment_orders set completed_at=now() where id=$1",[id]);
  assert.deepEqual(await v2.passwordReview(id),{spotify:true,previous:'••••',current:'••••',masked:true});
- console.log('T4 PASS: previous/current credentials, updated card priority, second mail, closed masking');
+ console.log('T4 PASS: previous/current credentials, header badge and server-controlled order, second mail, closed masking');
  console.log('Appearance T6 PASS');
 }finally{await browser.close();await fixture.close();}

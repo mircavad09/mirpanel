@@ -1,3 +1,4 @@
+import {compareResponseOrders} from './team/order-info-state.mjs';
 import {renewalPresentation,renewalPresentations} from './community/renewal-contract.mjs';
 import {orderLines} from './order-lines.mjs';
 import {orderArtwork} from './order-artwork.mjs';
@@ -438,7 +439,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       const rows=await rpc('employee_order_workflow',{p_ids:ids});
       return new Map(rows.map(({id,...workflow})=>[id,workflow]));
     },
-    async listOrders(input = {}, catalog = [], { renewalProgress, pendingDeliveries, pendingDeliveryProgress, deliveryCompletions, orderRefunds, firstPageSelector, onPageRows, sellerProducts } = {}) {
+    async listOrders(input = {}, catalog = [], { renewalProgress, pendingDeliveries, pendingDeliveryProgress, deliveryCompletions, orderRefunds, firstPageSelector, onPageRows, sellerProducts, orderResponseTimes } = {}) {
       // Team seller: only orders whose every line is an assigned product, filtered before paging.
       const sellerSet = Array.isArray(sellerProducts) ? new Set(sellerProducts) : null;
       const sellerMatch = row => { const ids = new Set([row.product_id, row.snapshot_product, ...(Array.isArray(row.cart_items) ? row.cart_items.map(line => line?.productId) : [])].filter(id => typeof id === 'string' && id && !id.startsWith('__'))); return ids.size > 0 && [...ids].every(id => sellerSet.has(id)); };
@@ -563,7 +564,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       // to load the same rows. Large/filtered queues still use bounded facets.
       const loadQueueInOnePass=deliveryQueue&&deliveryProgress&&deliveryProgress.size<=filters.pageSize&&!matchProduct&&!sellerSet&&!filters.durationMonths;
       const detailedRows=new Map();
-      const facetColumns = loadQueueInOnePass ? select : "id,order_code,product_id,product_title,plan_id,canonical_plan_id,plan_name,duration_months,status,completed_at,created_at,payment_confirmed,amount,sale_price_snapshot,cost_price_snapshot,profit_snapshot" +
+      const facetColumns = loadQueueInOnePass ? select : "id,order_code,product_id,product_title,plan_id,canonical_plan_id,plan_name,duration_months,status,completed_at,created_at,approved_at,payment_confirmed,amount,sale_price_snapshot,cost_price_snapshot,profit_snapshot" +
         (financeScope || renewalView ? ",quantity,currency,payment_source,cost_source,cost_lines_snapshot,fulfillment_cancellation,checkout_snapshot" : "") +
         (matchProduct || financeScope || sellerSet ? ",method_id,method_name_snapshot,method_last4_snapshot,cart_items:checkout_snapshot->items,snapshot_product:checkout_snapshot->>productId" : "");
       const facetRows = [];
@@ -639,6 +640,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       // Keep the existing financial scope intact; only the normal history list
       // excludes cancelled and still-pending orders.
       const listedRows = !exactSearch && filters.tab==='all' ? matchedRows.filter(row=>row.status==='completed'||row.status==='approved') : matchedRows;
+      if(deliveryQueue&&orderResponseTimes&&filters.sort!=='oldest'){const times=await orderResponseTimes(listedRows.map(row=>row.id));listedRows.sort((a,b)=>compareResponseOrders(a,b,times,filters.sort));}
       const view=adminListWindow(listedRows,{page:filters.page,pageSize:filters.pageSize,anchorId:exactSearch?null:safeUuid(input.anchorId),anchorIndex:input.anchorIndex});
       const pageIds = fast ? fast.ids : view.rows.map((row) => row.id);
       const query = input.reportOnly==='true' ? Promise.resolve({data:[],error:null})
@@ -680,7 +682,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
 
       const orders = data || [];
       onPageRows?.(orders);
-      if(paidView||fast){const positions=new Map(pageIds.map((id,index)=>[id,index]));orders.sort((a,b)=>positions.get(a.id)-positions.get(b.id));}
+      if(paidView||fast||deliveryQueue&&orderResponseTimes){const positions=new Map(pageIds.map((id,index)=>[id,index]));orders.sort((a,b)=>positions.get(a.id)-positions.get(b.id));}
       const pageRenewalStates=renewalProgress?await renewalProgress(orders.filter(o=>o.checkout_snapshot?.scheduledRenewalId||renewalPresentation(o.checkout_snapshot)).map(o=>o.id)):[];
       const displayedCompletions = new Map((deliveryCompletions && !deliveryQueue && !financeView ? await deliveryCompletions({ids:orders.map(o=>o.id)}) : []).map(o=>[o.id,o.completedAt]));
       const pageFinance = listOnly && paidView && orderRefunds && orders.length ? await financeForRows(orders.filter(o=>o.currency==='AZN').map(o=>({...o,status:'completed',completed_at:displayedCompletions.get(o.id)||o.completed_at}))) : null;
