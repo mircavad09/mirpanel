@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {shopFixture} from './shop-test-fixture.mjs';
 import {adminWalletHistory} from '../mirpanel-admin/community/admin-wallet-history.mjs';
+import {recordEpointIdentifiers} from '../mirpanel-admin/epoint-identifiers.mjs';
 import {ensureEpointCheckout} from '../mirpanel-admin/epoint-checkout.mjs';
 import {ensureEpointPurchases} from '../mirpanel-admin/epoint-purchase.mjs';
 
@@ -39,6 +40,7 @@ try{
  const apple=await f.shop.checkout(req,owner,{items,mode:'epoint',epointMethod:'apple-pay',requestId:id(),consentAccepted:true,expectedTotalCents:500});
  await pool.query("update epoint_purchases set paid_at=now(),transaction='synthetic-apple',state='queued',fee_cents=15 where id=$1",[apple.id]);
  await pool.query("update public.payment_orders set payment_confirmed=true,product_title='Amazon Prime Video (sınaq)' where id=$1",[apple.orderId]);
+ await recordEpointIdentifiers(pool,apple.id,{status:'success',transaction:'synthetic-apple',rrn:'123456789012'});
  const declined=id();await pool.query("insert into epoint_checkout_requests(id,user_id,cents,method,purpose,state,result_status,result_code) values($1,'a',549,'birbank','purchase','declined','failed','005')",[declined]);
  const settled=id();await pool.query("insert into epoint_checkout_requests(id,user_id,cents,method,purpose,state,result_status,result_code,abandoned_at) values($1,'a',549,'card','purchase','declined','error','180',now())",[settled]);
  await pool.query("insert into topup_finance_facts(source,operation_id,event_id,kind,cents,occurred_at,evidence) values('epoint',$1,'synthetic-refund','refund',100,now(),'test evidence')",[apple.id]);
@@ -47,7 +49,8 @@ try{
  assert.equal(first.items.filter(x=>x.kind==='topup_credit').length,1);
  assert.equal(first.items.find(x=>x.method==='Kartdan karta').after_cents,'1000');
  const direct=first.items.find(x=>x.method==='Epoint → Apple Pay'&&x.kind==='purchase_debit');
- assert.equal(direct.cents,-500);assert.equal(direct.after_cents,undefined);assert.equal(direct.orderCode,apple.orderCode);
+ assert.equal(direct.cents,-500);assert.equal(direct.after_cents,undefined);assert.equal(direct.orderCode,apple.orderCode);assert.equal(direct.epointEvidence.rrn,'123456789012');
+ assert.equal(first.items.find(x=>x.id==='refund:synthetic-refund').epointEvidence.transaction,'synthetic-apple');
  assert.equal(first.items.find(x=>x.method==='MirPanel balansı').cents,'-500');
  assert.equal(first.items.filter(x=>x.kind==='purchase_refund').length,2);
  const failure=first.items.find(x=>x.id==='payment:'+declined);assert.equal(failure.status,'failed');assert.equal(failure.cents,null);

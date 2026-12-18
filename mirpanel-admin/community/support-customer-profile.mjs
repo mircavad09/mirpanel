@@ -28,7 +28,7 @@ export async function supportCustomerProfile(pool,threadId){
    on l.order_id=o.id where l.user_id=$1 order by o.created_at desc,o.id desc limit 5`,[profile.id]),
   pool.query(`with recent as materialized (
    select request_id,kind,cents::text,created_at from mirpanel_community.wallet_ledger where user_id=$1 order by created_at desc,id desc limit 8
-  ) select recent.kind,recent.cents,recent.created_at as at,related.code as "orderCode",
+  ) select recent.kind,recent.cents,recent.created_at as at,related.code as "orderCode",related.rrn,related.transaction,
    case when recent.kind in ('purchase_debit','purchase_refund') then 'MirPanel balansı'
     when recent.kind='topup_credit' then coalesce(${has_epoint?`case bank.method
       when 'card' then 'Bank kartı' when 'birbank' then 'Birbank' when 'apple-pay' then 'Apple Pay'
@@ -37,7 +37,7 @@ export async function supportCustomerProfile(pool,threadId){
     else 'Admin' end as method
   from recent left join mirpanel_community.wallet_topups manual on recent.kind='topup_credit' and manual.user_id=$1 and manual.id::text=recent.request_id::text
   ${has_epoint?"left join mirpanel_community.epoint_checkout_requests bank on recent.kind='topup_credit' and bank.user_id=$1 and bank.id::text=recent.request_id::text":''}
-  left join lateral (select o.order_code::text code
+  left join lateral (select o.order_code::text code,to_jsonb(o)->>'epoint_rrn' rrn,to_jsonb(o)->>'epoint_transaction' transaction
    from mirpanel_community.community_order_owners l join public.payment_orders o on o.id=l.order_id
    where l.user_id=$1 and recent.kind in ('purchase_debit','purchase_refund')
     and (o.id::text=recent.request_id::text or o.checkout_snapshot->>'cartGroupId'=recent.request_id::text
@@ -49,5 +49,5 @@ export async function supportCustomerProfile(pool,threadId){
  return {...identity,avatarUrl:avatar_path?.endsWith('.webp')?'/api/admin/community/support/avatar?id='+threadId:avatarSource({avatar_path}),
   specialPrices:prices.rows,referralCount:null,
   history:history.rows.map(r=>({...r,title:operations[r.kind]||'Balans əməliyyatı'})),
-  orders:orders.rows.map(o=>{const s=supportOrderSummary(o,records.filter(r=>r.order_id===o.id));return {code:s.order_code,title:s.product_title,at:s.created_at,presentation:s.presentation};})};
+  orders:orders.rows.map(o=>{const s=supportOrderSummary(o,records.filter(r=>r.order_id===o.id));return {code:s.order_code,title:s.product_title,at:s.created_at,presentation:s.presentation,epointEvidence:s.epointEvidence};})};
 }

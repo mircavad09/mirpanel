@@ -23,6 +23,8 @@ import { extractAdminState, mergeAdminPayload, normalizeAdminPayload, patchAppSo
 import {decodeGithubFile} from './github-file.mjs';
 import {createApiIntegrations} from './api-integrations.mjs';
 import {createPaymentSecurity} from './payment-security.mjs';
+import {backfillEpointIdentifiers} from './epoint-identifiers-backfill.mjs';
+import {captureEpointIdentifiers,ensureEpointIdentifiers} from './epoint-identifiers.mjs';
 import {verifyEpointResult} from './epoint-result.mjs';
 import {walletMethodAllowedForUserAgent,WALLET_DEVICE_ERROR} from './community/public/wallet-device-detect.js';
 import {epointMethods,epointPurchaseMethods,startEpointCheckout,readEpointCheckout,readAppleCheckout,readEpointPayment,leaveEpointPayment,epointLimits,resolveEpointReturn} from './epoint-checkout.mjs';
@@ -1484,6 +1486,7 @@ const paymentSystem = createPaymentSystem({
   cancelFulfillment: (...args)=>ownerCommunity.cancelFulfillment(...args),
   approveCardWithReadyStock: (...args)=>ownerCommunity.approveCardWithReadyStock(...args),
   readyStockAllowed: request=>getSession(request)?.role==='admin',
+  epointEvidenceAllowed:request=>{const session=getSession(request);return session?.team?session.team.role==='staff':session?.role==='admin';},
   deliveryRecoveryOwner:async req=>getSession(req)?.role==='admin'&&!getSession(req).team&&!!await ownerCommunity.verifiedOwnerId(),
   sellerProducts: request=>getSession(request)?.team?.role==='seller'?getSession(request).team.products:null,
   readyStockTeam: request=>getSession(request)?.team||null,
@@ -1690,7 +1693,7 @@ function serveFile(response, name, extraHead = '') {
   });
 
   if(['admin.html','admin-users.html','workforce-admin.html'].includes(name)){
-    const notification = name === 'admin.html' ? '' : '<script defer src="/admin-topup-notification.js?v=push-restore-4" data-auto-start></script><script type="module" src="/admin-private-support.js?v=fix2-1"></script>';
+    const notification = name === 'admin.html' ? '' : '<script defer src="/admin-topup-notification.js?v=push-restore-4" data-auto-start></script><script type="module" src="/admin-private-support.js?v=epoint-rrn-1"></script>';
     // extraHead is only passed for team sessions: they also skip the owner-only panel services frame.
     const page=extraHead?fs.readFileSync(file,'utf8').replace(/<iframe title="Panel xidmətləri[^>]*><\/iframe>/,''):fs.readFileSync(file,'utf8');
     return response.end(page.replace('<head>',()=>'<head>'+extraHead).replace('</head>','<script src="/admin-live-list.js?v=fix3-1"></script><script src="/admin-draft.js?v=idle-20261027-1"></script><script defer src="/admin-session.js?v=order-fields-batch-1"></script>'+notification+'</head>'));
@@ -1813,7 +1816,11 @@ const server = http.createServer(async (request, response) => {
         const result=verifyEpointResult(await readRawBody(request,65536),request.headers['content-type'],process.env.EPOINT_PRIVATE_KEY?.trim());
         verifiedResult={ref:result.id,transaction:result.transaction,providerStatus:result.status,...(result.status==='success'?{}:result.diagnostics)};
         const {pool}=await ownerCommunity.shopContext({headers:{}});
-        await acceptEpointResult(pool,result);
+        try{await acceptEpointResult(pool,result);}catch(error){
+          if(['failed','error','returned'].includes(result.status))await captureEpointIdentifiers(pool,result.id,result.evidence);
+          throw error;
+        }
+        await captureEpointIdentifiers(pool,result.id,result.evidence);
         console.info('EPOINT_RESULT',JSON.stringify({...verifiedResult,signatureVerified:true,httpStatus:200}));
         return json(response,200,{ok:true});
       }catch(error){
@@ -2013,9 +2020,12 @@ const startup=createDeployStartup({
    await teamV2.ready();
    if(publicEnabled&&process.env.ORDER_MAIL_PROVIDER==='resend')await teamSettings.pool();
    if(publicEnabled)await ensurePanel(pool);
-   if(publicEnabled&&process.env.EPOINT_PRIVATE_KEY?.trim()){
-    await ensureEpointPurchases(pool);
-    await ensureEpointResults(pool);
+   if(publicEnabled){
+    if(process.env.EPOINT_PRIVATE_KEY?.trim()){
+     await ensureEpointPurchases(pool);
+     await ensureEpointResults(pool);
+    }
+    await ensureEpointIdentifiers(pool);
    }
   }
  },
@@ -2042,6 +2052,12 @@ process.once('SIGTERM',shutdown);
 process.once('SIGINT',shutdown);
 server.listen(config.port, () => {
   if(!deployment.workers)console.log('DEPLOYMENT_STANDBY_READ_ONLY');
-  void startup.start().then(()=>{if(startup.ready())console.log(`Mirpanel admin: http://localhost:${config.port}`);});
+  void startup.start().then(()=>{if(startup.ready()){
+   console.log(`Mirpanel admin: http://localhost:${config.port}`);
+   if(deployment.workers&&ownerEnabled&&publicEnabled&&process.env.RENDER==='true'&&process.env.EPOINT_PRIVATE_KEY?.trim()){
+    const run=async()=>{try{const ready=await fetch('http://127.0.0.1:'+config.port+'/healthz');if(!ready.ok)return;const result=await backfillEpointIdentifiers(await ownerCommunity.workerPool());if(result)console.info('EPOINT_BACKFILL_COMPLETE',JSON.stringify({total:result.total,found:result.found,missing:result.missing}));}catch{console.warn('EPOINT_BACKFILL_FAILED');}};
+    const timer=setTimeout(()=>void run(),30000);timer.unref();
+   }
+  }});
 });
 

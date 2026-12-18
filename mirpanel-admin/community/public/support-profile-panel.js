@@ -1,4 +1,4 @@
-import {supportDate,supportMoney} from './support-orders.js?v=support-workspace-1';
+import {supportDate,supportMoney,epointEvidenceText} from './support-orders.js?v=epoint-rrn-1';
 
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 export function supportProfilePanel(layout,api){
@@ -38,9 +38,9 @@ export function supportProfilePanel(layout,api){
     ['Referal sayı',p.referralCount??'Hesablanmır']])if(v)fact(facts,k,v);
    const history=el('section'),orders=el('section'),foot=el('footer');history.append(el('h4','Balans tarixçəsi'));orders.append(el('h4','Sifarişlər'));
    const row=(title,detail,amount)=>{const x=el('div',null,'ps-profile-row');x.append(el('strong',title),el('small',detail));if(amount)x.append(el('span',amount));return x;};
-   for(const h of p.history||[])history.append(row(h.title,[h.method,h.orderCode?'№ '+h.orderCode:null,supportDate(h.at)].filter(Boolean).join(' · '),cents(h.cents)));
+   for(const h of p.history||[])history.append(row(h.title,[h.method,h.orderCode?'№ '+h.orderCode:null,h.rrn?'RRN '+h.rrn:null,h.transaction?'Əməliyyat '+h.transaction:null,supportDate(h.at)].filter(Boolean).join(' · '),cents(h.cents)));
    if(!p.history?.length)history.append(el('p','Balans əməliyyatı yoxdur.'));
-   for(const o of p.orders||[])orders.append(row('№ '+o.code+' · '+o.title,(o.presentation?.label||'Vəziyyət məlum deyil')+' · '+supportDate(o.at)));
+   for(const o of p.orders||[])orders.append(row('№ '+o.code+' · '+o.title,(o.presentation?.label||'Vəziyyət məlum deyil')+' · '+supportDate(o.at)+(o.epointEvidence?' · '+epointEvidenceText(o.epointEvidence):'')));
    if(!p.orders?.length)orders.append(el('p','Bu müştərinin hələ sifarişi yoxdur.'));
    foot.append(link('Balansı idarə et',p.id,true),link('Tam profil ↗',p.id));
    body.replaceChildren(identity,stats,facts,history,orders,foot);body.scrollTop=0;

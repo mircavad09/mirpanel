@@ -1,3 +1,4 @@
+import {epointDisplay,stripEpointColumns} from './epoint-identifiers.mjs';
 import {compareResponseOrders} from './team/order-info-state.mjs';
 import {renewalPresentation,renewalPresentations} from './community/renewal-contract.mjs';
 import {orderLines} from './order-lines.mjs';
@@ -439,12 +440,21 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       const rows=await rpc('employee_order_workflow',{p_ids:ids});
       return new Map(rows.map(({id,...workflow})=>[id,workflow]));
     },
-    async listOrders(input = {}, catalog = [], { renewalProgress, pendingDeliveries, pendingDeliveryProgress, deliveryCompletions, orderRefunds, firstPageSelector, onPageRows, sellerProducts, orderResponseTimes } = {}) {
+    async listOrders(input = {}, catalog = [], { renewalProgress, pendingDeliveries, pendingDeliveryProgress, deliveryCompletions, orderRefunds, firstPageSelector, onPageRows, sellerProducts, orderResponseTimes, includeEpoint=false } = {}) {
       // Team seller: only orders whose every line is an assigned product, filtered before paging.
       const sellerSet = Array.isArray(sellerProducts) ? new Set(sellerProducts) : null;
       const sellerMatch = row => { const ids = new Set([row.product_id, row.snapshot_product, ...(Array.isArray(row.cart_items) ? row.cart_items.map(line => line?.productId) : [])].filter(id => typeof id === 'string' && id && !id.startsWith('__'))); return ids.size > 0 && [...ids].every(id => sellerSet.has(id)); };
       if (sellerSet) firstPageSelector = undefined;
       const filters = normalizeOrderListParams(input);
+      const rawEvidenceSearch=String(input.search||'').trim();
+      const evidenceSearch=includeEpoint&&/^[A-Za-z0-9_-]{4,128}$/.test(rawEvidenceSearch)&&!/^MP-[A-F0-9]{0,5}$/i.test(rawEvidenceSearch)?rawEvidenceSearch:null;
+      let rrnMatch;
+      if(evidenceSearch&&/^\d{8,12}$/.test(evidenceSearch)){
+        const result=await client.from('payment_orders').select('id').eq('epoint_rrn',evidenceSearch).limit(2);
+        if(result.error)throw paymentError(result.error);
+        if(result.data?.length===1)rrnMatch=result.data[0].id;
+      }
+      if(evidenceSearch){filters.search=evidenceSearch;filters.exactSearch=true;filters.period='all';filters.productId='';filters.durationMonths='';filters.methodId='';filters.dateFrom='';filters.dateTo='';}
       const todayBounds = bakuDayBounds(filters.today);
       const exactSearch = filters.exactSearch,renewalView=!filters.exactSearch&&filters.tab==='renewals';
       const listOnly = input.listOnly==='true';
@@ -523,7 +533,9 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
 
       const applyCommonFilters = (query, dateColumn = "completed_at") => {
         let next = query;
-        if (filters.search) next = exactSearch ? next.eq("order_code",filters.search) : next.ilike("order_code", `%${filters.search}%`);
+        if(rrnMatch)next=next.eq('id',rrnMatch);
+        else if(evidenceSearch){const terms=['epoint_rrn.eq.'+evidenceSearch,'epoint_transaction.eq.'+evidenceSearch,'order_code.eq.'+evidenceSearch.toUpperCase()];if(/^\d{4}$/.test(evidenceSearch))terms.push('epoint_card_last4.eq.'+evidenceSearch);next=next.or(terms.join(','));}
+        else if (filters.search) next = exactSearch ? next.eq("order_code",filters.search) : next.ilike("order_code", `%${filters.search}%`);
         if (filters.methodId) next = next.eq("method_id", filters.methodId);
         const from=filters.dateFrom&&`${filters.dateFrom}T00:00:00+04:00`,to=filters.dateTo&&bakuDayBounds(filters.dateTo).endExclusive;
         if (from && !paidView) next = next.gte(dateColumn,from);
@@ -681,6 +693,8 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       if (methodRows.error) throw paymentError(methodRows.error);
 
       const orders = data || [];
+      const evidenceById=new Map();
+      if(includeEpoint&&orders.length){const evidence=await client.from('payment_orders').select('id,epoint_rrn,epoint_transaction,epoint_bank_transaction,epoint_card_mask,epoint_payment_method,epoint_status,epoint_message,epoint_code,epoint_paid_at').in('id',orders.map(o=>o.id));if(evidence.error)throw paymentError(evidence.error);for(const row of evidence.data||[])evidenceById.set(row.id,epointDisplay(row));}
       onPageRows?.(orders);
       if(paidView||fast||deliveryQueue&&orderResponseTimes){const positions=new Map(pageIds.map((id,index)=>[id,index]));orders.sort((a,b)=>positions.get(a.id)-positions.get(b.id));}
       const pageRenewalStates=renewalProgress?await renewalProgress(orders.filter(o=>o.checkout_snapshot?.scheduledRenewalId||renewalPresentation(o.checkout_snapshot)).map(o=>o.id)):[];
@@ -699,6 +713,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
           return {
             id: order.id,
             orderCode: order.order_code,
+            ...(evidenceById.get(order.id)?{epointEvidence:evidenceById.get(order.id)}:{}),
             renewalQueueReason:order.checkout_snapshot?.renewalQueueReason,
             renewalSourceDate:pageRenewalStates.find(r=>r.id===order.id&&r.baseExpiresOn)?.baseExpiresOn||renewalPresentation(order.checkout_snapshot)?.expiresOn||null,
             renewal:renewalPresentation(order.checkout_snapshot),renewals:renewalPresentations(order.checkout_snapshot).map(r=>({...r,completed:pageRenewalStates.some(x=>x.id===order.id&&x.line===r.line&&x.expiresOn)})),
@@ -784,12 +799,12 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       query = safeUuid(id) ? query.eq("id", id) : query.eq("order_code", safeText(id, 20).toUpperCase());
       const { data, error } = await query.single();
       if (error) throw paymentError(error, "Sifariş tapılmadı.");
-      return data;
+      return stripEpointColumns(data);
     },
     async getOrderByReservation(reservationId) {
       const { data, error } = await client.from("payment_orders").select("*").eq("reservation_id", reservationId).maybeSingle();
       if (error) throw paymentError(error);
-      return data || null;
+      return stripEpointColumns(data) || null;
     },
     async ensureCapcutDelivery(orderId, customerPhone, tokenHash, tokenCipher) {
       const existing = await client.from("capcut_deliveries").select("*").eq("order_id", orderId).maybeSingle();
