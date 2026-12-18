@@ -15,6 +15,7 @@ export function supportDate(value){
 }
 const date=supportDate;
 const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=fn;return b;};
+export function epointEvidenceText(e={}){return [e.method?({'apple-pay':'Apple Pay','google-pay':'Google Pay',card:'Bank kartı',birbank:'Birbank',m10:'m10'}[e.method]||e.method):null,e.rrn?'RRN '+e.rrn:null,e.transaction?'Əməliyyat '+e.transaction:null,e.cardMask?'Kart '+e.cardMask:null].filter(Boolean).join(' · ');}
 const wallet=method=>/^(?:wallet|balance|balans|mirpanel balansı)$/i.test(method);
 const methodName=method=>wallet(method)?t('wallet'):/^(?:card|kart|bank kartı)$/i.test(method)?t('card'):method;
 export function supportPaymentText(payment={}){
@@ -54,7 +55,7 @@ function orderCard(o,line,{detail=false}={}){
   const method=methodName(o.payment?.method||o.paymentMethod||o.method_name_snapshot||'');
   chips.append(el('span',method||(o.paymentConfirmed?t('paid'):t('unpaid')),'ps-sheet-chip'));
  }
- content.append(top,meta);if(!detail)content.append(el('time',date(o.created_at)));content.append(chips);
+ content.append(top,meta);if(!detail)content.append(el('time',date(o.created_at)));content.append(chips);if(o.epointEvidence)content.append(el('small',epointEvidenceText(o.epointEvidence)));
  const card=el('span',null,'ps-sheet-item');card.append(art,content);return card;
 }
 const orderLines=o=>o.items?.length?o.items:[{product:o.product_title,package:o.plan_name,quantity:o.quantity,image:o.image}];
@@ -82,6 +83,7 @@ function renderDetail(data,body,status){
  }
  facts.append(label('customer',[name,data.customer?.memberNumber?'#'+data.customer.memberNumber:null].filter(Boolean).join(' · ')),
   label('payment',supportPaymentText(data.payment)),label('confirmedDate',date(data.dates?.confirmed)),label('deliveryDate',date(data.dates?.delivered)));
+ if(data.epointEvidence){facts.append(label('payment',epointEvidenceText(data.epointEvidence)));if(data.epointEvidence.rrn)facts.append(button('RRN · Kopyala',()=>void copy(data.epointEvidence.rrn)));}
  body.append(facts);
  const fieldNames={'E-poçt':'email','Şifrə':'password','Otaq adı':'room','Otaq kodu (PIN)':'pin','Kod':'code'};
  function fieldRow(field){

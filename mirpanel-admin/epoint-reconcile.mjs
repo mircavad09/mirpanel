@@ -1,3 +1,4 @@
+import {captureEpointIdentifiers,sanitizeEpointEvidence} from './epoint-identifiers.mjs';
 import {epointPost} from './epoint-api.mjs';
 import {normalizeEpointOutcome,settleEpointResult} from './epoint-result.mjs';
 import {ensureEpointCheckout} from './epoint-checkout.mjs';
@@ -48,6 +49,7 @@ export async function reconcileEpoint(pool,id,{env=process.env,send=fetch,user=n
   // only in AZN. Explicit currency values from either channel must match.
   if(result.currency!=null&&result.currency!=='AZN')throw fail(409,'Epoint valyutası uyğun deyil.');
   if(cents(result.amount)!==Number(row.cents))throw fail(409,'Epoint məbləği uyğun deyil.');
+  const evidence=sanitizeEpointEvidence(result);
   result=normalizeEpointOutcome(result);
   if(!['new','success','failed','error','server_error','returned'].includes(result.status))throw fail(503,'Epoint yekun vəziyyəti təsdiqləmədi.');
   const rawCode=String(result.code??'');
@@ -63,6 +65,7 @@ export async function reconcileEpoint(pool,id,{env=process.env,send=fetch,user=n
   const projected=await pool.query("update mirpanel_community.epoint_checkout_requests set result_status=$2,result_code=$3,result_checked_at=clock_timestamp(),check_failures=0,status_checks=least(status_checks+1,20),next_check_at=clock_timestamp()+interval '30 seconds',provider_issue=case when abandoned_at is null and $2='new' and status_checks+1>=20 then 'Ödəniş nəticəsi hələ yekun deyil — yoxlama arxa planda davam edir; admin yoxlaması tələb olunur' when state='creating' and redirect_url is null then coalesce(provider_issue,'Ödəniş keçidi alınmayıb; mövcud əməliyyat izlənilir') else null end where id=$1 and (result_status<>'success' or $2='success') and not ($2='new' and result_status in ('failed','error','returned')) returning id",[id,result.status,code]);
   if(result.status!=='success'&&!projected.rowCount)return;
   await recordPurchaseStatus(pool,id,result.status,code);
+  await captureEpointIdentifiers(pool,id,evidence);
   if(result.status==='new')await pool.query(`update mirpanel_community.epoint_checkout_requests
    set next_check_at=now()+case
     when purpose='purchase' and cart_return_check_until>clock_timestamp() then interval '15 seconds'

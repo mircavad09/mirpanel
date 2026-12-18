@@ -150,7 +150,7 @@
     }
     if(['communityUsers','communityGroup','communityShop'].includes(view)){
       if(!el(`${view}View`))createView(view,'');
-      import('/admin-community-panel.js?v=support-workspace-1').then(m=>{const target=el(`${view}View`);if(target&&!target.classList.contains('hidden'))m.mount(target,view,userFilter);}).catch(()=>{el(`${view}View`).textContent='Bölmə yüklənmədi. Yenidən açın.';});
+      import('/admin-community-panel.js?v=epoint-rrn-1').then(m=>{const target=el(`${view}View`);if(target&&!target.classList.contains('hidden'))m.mount(target,view,userFilter);}).catch(()=>{el(`${view}View`).textContent='Bölmə yüklənmədi. Yenidən açın.';});
     }
     document.querySelectorAll(".workspace, .singlePanel, .cmsWorkspace").forEach((section) => section.classList.add("hidden"));
     const target = el(`${view}View`);
@@ -259,7 +259,7 @@ ${teamViews?'':`
     </section>
 `}
     <form id="paymentOrderFilters" class="paymentOrderFilters" role="search">
-      <label>Sifariş ID-si<input id="paymentOrderSearch" type="search" placeholder="971 və ya MP-XXXXXX" autocomplete="off"></label>
+      <label>Sifariş ID-si / RRN / Əməliyyat / Kartın son 4 rəqəmi<input id="paymentOrderSearch" type="search" placeholder="971, RRN, əməliyyat və ya 1234" autocomplete="off"></label>
       <label>Məhsul<select id="paymentOrderProduct"><option value="">Bütün məhsullar</option></select></label>
       <label>Plan<select id="paymentOrderPlan"><option value="">Bütün müddətlər</option></select></label>
       <label>Bank<select id="paymentOrderMethod"><option value="">Bütün banklar</option></select></label>

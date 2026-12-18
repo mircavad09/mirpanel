@@ -3,6 +3,8 @@ mirpanel-admin/.env
 node_modules/
 mirpanel-admin/node_modules/
 *.log
+*.dump.dpapi
+*.json.dpapi
 payment-test-artifacts/
 receipt-worker/models/
 *.dump

@@ -17,6 +17,7 @@ function walletCard(entry,memberNumber){
  card.className='wu-ledger-card';top.className='wu-ledger-top';value.className='wu-ledger-value';meta.className='wu-ledger-meta';
  body.append(el('strong',entry.title));
  const subtitle=[entry.method,entry.product,entry.orderCode?'Sifariş №'+entry.orderCode:'',entry.number?'Əməliyyat №'+entry.number:''].filter(Boolean);
+ if(entry.epointEvidence)subtitle.push(...[entry.epointEvidence.rrn?'RRN '+entry.epointEvidence.rrn:null,entry.epointEvidence.transaction?'Əməliyyat '+entry.epointEvidence.transaction:null].filter(Boolean));
  if(subtitle.length)body.append(el('p',subtitle.join(' · ')));
  if(labels[entry.status])meta.append(el('span',labels[entry.status],'wu-ledger-status'));
  if(entry.actor_name&&['admin_credit','admin_debit','topup_credit'].includes(entry.kind))meta.append(el('span','Admin · '+entry.actor_name));

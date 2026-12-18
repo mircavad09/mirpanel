@@ -1,3 +1,4 @@
+import {sanitizeEpointEvidence} from './epoint-identifiers.mjs';
 import {capturePaymentFee} from './payment-fees.mjs';
 import {ensureSchema} from './community/schema-setup.mjs';
 import {ensureEpointFeeSchema} from './epoint-schema.mjs';
@@ -67,6 +68,7 @@ export function verifyEpointResult(raw,contentType,privateKey){
  const decoded=decode64(data);
  try{value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(decoded));}catch{throw fail(400,'Bildiriş formatı düzgün deyil.');}
  if(!value||!reference(value.order_id))throw fail(400,'Bildiriş məlumatı düzgün deyil.');
+ const evidence=sanitizeEpointEvidence(value);
  value=normalizeEpointOutcome(value);
  if(!statuses.has(value.status))throw fail(400,'Bildiriş məlumatı düzgün deyil.');
  if(!orderIdPattern.test(value.order_id))throw fail(404,'Ödəniş qeydi tapılmadı.');
@@ -75,7 +77,7 @@ export function verifyEpointResult(raw,contentType,privateKey){
  if(value.status==='success'&&(!reference(value.transaction)||String(value.operation_code??'100')!=='100'))throw fail(400,'Əməliyyat identifikatoru düzgün deyil.');
  const rawCode=String(value.code??''),code=/^0{1,3}$/.test(rawCode)?'000':null;
  const terminalCode=['error','failed'].includes(value.status)&&['180','canceled','cancelled','TIMEOUT'].includes(rawCode)?rawCode:null;
- return {id:value.order_id.slice(prefix.length),status:value.status,transaction:reference(value.transaction)?value.transaction:null,cents:value.amount!=null?parseCents(value.amount):null,...(code?{verifiedSuccessCode:code}:{}),...(terminalCode?{verifiedTerminalCode:terminalCode}:{}),...(value.operation_code!=null?{operationCode:String(value.operation_code)}:{}),diagnostics:epointDiagnostics(value)};
+ return {id:value.order_id.slice(prefix.length),status:value.status,transaction:reference(value.transaction)?value.transaction:null,cents:value.amount!=null?parseCents(value.amount):null,...(code?{verifiedSuccessCode:code}:{}),...(terminalCode?{verifiedTerminalCode:terminalCode}:{}),...(value.operation_code!=null?{operationCode:String(value.operation_code)}:{}),diagnostics:epointDiagnostics(value),evidence};
 }
 // Log-safe provider reason only: bank code and short bank message. Never card
 // mask, card name, RRN or any key material.

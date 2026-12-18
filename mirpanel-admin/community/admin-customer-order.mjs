@@ -1,3 +1,4 @@
+import {epointDisplay} from '../epoint-identifiers.mjs';
 import {activeDeliveryRecords} from './completed-refund-units.mjs';
 import {adminOrderFields} from '../admin-order-fields.mjs';
 import {deliveryContent} from './voucher-content.mjs';
@@ -40,7 +41,7 @@ export function supportOrderSummary(o,records=[]){
  const presentation=orderPresentation({status:oldManual?'completed':summary.status,cancellation,
   paymentConfirmed:customerOrderConfirmed(o),subscriptionEnded:orderSubscriptionExpired(o,summary.status==='completed'),
   fulfillmentHold:o.checkout_snapshot?.epointPayment?.fulfillmentHold===true,deliveries:records.map(d=>({line:d.line_index,quantity:d.quantity}))},items);
- return {...summary,items,presentation};
+ return {...summary,items,presentation,epointEvidence:epointDisplay(o)};
 }
 export async function supportReplacementHistory(c,security,userId,orderId){
  if(!(await c.query("select to_regclass('mirpanel_community.problem_stock_deliveries') present")).rows[0]?.present)return [];
@@ -133,6 +134,7 @@ export async function adminCustomerOrder(pool,security,userId,orderId,{client=nu
   const completionEvents=[lastDelivery,cancellation?.at].filter(v=>Number.isFinite(Date.parse(v)));
   const completedAt=completionEvents.length?completionEvents.sort((a,b)=>Date.parse(b)-Date.parse(a))[0]:o.completed_at||null;
   const result={...summary,customer:{name:o.order_customer_name,memberNumber:o.member_number,avatarUrl},
+   epointEvidence:epointDisplay(o),
    payment:{method:o.payment_source==='wallet'?'MirPanel balansı':o.method_name_snapshot||null,last4:limitedCredentials||o.payment_source==='wallet'?null:o.method_last4_snapshot||null,confirmed:paid(o)||o.payment_confirmed===true,status:o.payment_confirmed||paid(o)?'Ödəniş təsdiqlənib':o.status==='rejected'?'Ödəniş rədd edilib':'Ödəniş təsdiqlənməyib'},
    dates:{created:o.created_at,confirmed:confirmedAt,delivered:lastDelivery,completed:summary.status==='completed'?completedAt:null,cancelled:cancellation?.at||o.rejected_at||null},
    items:summary.items.map((x,index)=>({...x,delivered:activeDeliveryRecords(deliveryLines(o),records,cancellation).filter(d=>d.line_index===index).reduce((n,d)=>n+d.quantity,0),cancelled:cancellation?.lines?.find(l=>l.index===index)?.quantity??null})),
