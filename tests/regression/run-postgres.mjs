@@ -3,6 +3,7 @@ const checks=[
  ['--test','tests/regression/public-release.test.mjs'],
  ['--test','tests/regression/replacement-history.test.mjs'],
  ['--test','tests/regression/admin-mobile.test.mjs'],
+ ['--test','tests/regression/admin-mobile-authenticated.test.mjs'],
  ['scripts/test-deferred-renewal-cart-postgres.mjs'],
  ['scripts/test-epoint-cart-return.mjs'],
  ['scripts/test-order-customer-response.mjs'],

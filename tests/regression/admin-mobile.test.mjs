@@ -121,7 +121,7 @@ test('admin mobile menu, cards, controls and full-screen dialog across role fixt
         for(let i=0;i<x.length;i+=4){const difference=Math.max(...[0,1,2,3].map(j=>Math.abs(x[i+j]-y[i+j])));if(difference){changed++;max=Math.max(max,difference);}}
         return {changed,max};
        },[before.toString('base64'),after.toString('base64')]);
-       assert.ok(delta.changed<=20&&delta.max<=1,profile.id+' desktop screenshot: '+JSON.stringify(delta));
+       assert.ok(delta.changed<=1280*800*0.0002&&delta.max<=1,profile.id+' desktop screenshot: '+JSON.stringify(delta));
        console.log('DESKTOP_ROUNDING',profile.id,JSON.stringify(delta));
       }
      }

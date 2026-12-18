@@ -54,4 +54,4 @@ Bunsuz fix tamamlanmış sayılmır.
 | 14 | Köhnə qismən ləğvdə yalnız saxlanan Netflix otağı görünür; təmir pul hərəkəti yaratmır (#88, #92). | partial-netflix-repair.mjs, completed-refund-units.mjs | run-postgres.mjs → test-partialview-repair.mjs |
 | 15 | Səbət və balansın ilkin HTML-i sessiya məlumatını göstərmir (#105). | cart-page.mjs, functions/sebet.js | run-postgres.mjs → test-wallet-shell.mjs |
 | 16 | Hər deploy-dan sonra həm Render, həm Cloudflare Pages (mirpanel.com) yayımı uğurlu olmalıdır və eyni versiyanı verməlidir. | scripts/verify-public-release.mjs, sifarislerim.html, browser-orders.js | public-release.test.mjs; canlıda node scripts/verify-public-release.mjs |
-| 17 | Admin panel mobil uyğundur. Menyu, kartlar və pəncərələr 768 px-dək işləyir. | admin-mobile-v2.css, admin-mobile-v2.js | admin-mobile.test.mjs |
+| 17 | Admin panel mobil uyğundur. Menyu, kartlar və pəncərələr 768 px-dək işləyir. | admin-mobile-v2.css, admin-mobile-v2.js | admin-mobile.test.mjs; admin-mobile-authenticated.test.mjs |

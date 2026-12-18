@@ -230,6 +230,12 @@ html.mpDrawerShell.mv2DrawerOpen,html.mpDrawerShell.mv2DrawerOpen body{overflow:
     white-space: normal; overflow-wrap: anywhere; text-overflow: clip;
   }
   .workspace :is(.tableWrap,.tableScroll,.tableShell):has(table[data-mp-cards]) { overflow-x: visible; }
+  .workspace .wallet-users .wu-icon,
+  .workspace .readyStockBrowserContent .readyStockRecord.is-sold .readyStockRecordActions > .btn {
+    min-width: 44px !important; min-height: 44px !important; width: 44px; height: 44px;
+  }
+  .workspace .readyStockRecordActions { flex-wrap: wrap; gap: 6px; }
+  .workspace .readyStockRecordHeading strong { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
   .teamChatForm,.ps-profile-panel header { flex: none; }
   .teamChatForm textarea,.ps-profile-body { min-inline-size: 0; }
   html:has(.ps-profile-panel:not([hidden])),html:has(.teamChatPanel) { overflow: hidden; }
