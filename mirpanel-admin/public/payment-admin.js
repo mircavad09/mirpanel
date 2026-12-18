@@ -288,6 +288,20 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
     const saved=fieldCache.get(order.id);
     if(!saved&&!order.fieldError)return false;
     paintCardFields(card,saved?.lines||[]);
+    const historyHost=card.querySelector('[data-order-line-fields]');
+    if(historyHost&&saved?.replacements?.length){
+      const box=document.createElement('section');
+      const seen=new Set();
+      for(const row of saved.replacements)if(!seen.has(row.deliveryId)){
+        seen.add(row.deliveryId);
+        const current=document.createElement('p');current.textContent='YENİ · '+(row.newEmail||'Məlumat saxlanılmayıb');box.append(current);
+      }
+      for(const row of saved.replacements){
+        const item=document.createElement('p'),old=document.createElement('s');
+        old.textContent=row.previousEmail||'Məlumat saxlanılmayıb';item.append('Köhnə hesab · ',old);box.append(item);
+      }
+      historyHost.append(box);
+    }
     loadedFields.add(card);
     if(order.fieldError){
       const host=card.querySelector('[data-order-line-fields]');
@@ -298,7 +312,7 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
         retry.textContent='Yenidən cəhd et';host.append(note,retry);
       }
     }
-    return true;
+    return !!order.fieldError||Array.isArray(saved?.replacements);
   }
 
   async function loadCardFields(card,{retry=false}={}) {
@@ -313,9 +327,9 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
     let request=fieldRequests.get(id);
     if(!request){
       const session=fieldSession,previous=fieldCache.get(id);
-      request=paymentApi('/api/admin/payment-orders/'+id+'/details').then(({lines})=>{
+      request=paymentApi('/api/admin/payment-orders/'+id+'/details').then(({lines,replacements})=>{
         if(session!==fieldSession||fieldCache.get(id)!==previous)return;
-        fieldCache.set(id,{lines:Array.isArray(lines)?lines:[]});
+        fieldCache.set(id,{lines:Array.isArray(lines)?lines:[],replacements:Array.isArray(replacements)?replacements:[]});
         for(const result of orderPages.values()){
           const cached=result.orders?.find(order=>order.id===id);
           if(cached){cached.fieldLines=lines;delete cached.fieldError;}
@@ -1029,7 +1043,7 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
     }
     const apply = (result, background) => {
       if(result.permissions?.fields)for(const order of result.orders||[]){
-        if(Array.isArray(order.fieldLines))fieldCache.set(order.id,{lines:order.fieldLines});
+        if(Array.isArray(order.fieldLines))fieldCache.set(order.id,{...fieldCache.get(order.id),lines:order.fieldLines});
       }
       if(!Array.isArray(result.orders)||!result.statistics||!result.pagination)throw Error("Hesabat cavabı natamamdır. Yenidən cəhd edin.");
       if(!isAll)paymentState.reportError=false;

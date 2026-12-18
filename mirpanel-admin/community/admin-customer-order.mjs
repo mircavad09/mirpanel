@@ -1,4 +1,5 @@
 import {epointDisplay} from '../epoint-identifiers.mjs';
+import {latestProblemDelivery,previousReplacementEmail} from './problem-stock.mjs';
 import {activeDeliveryRecords} from './completed-refund-units.mjs';
 import {adminOrderFields} from '../admin-order-fields.mjs';
 import {deliveryContent} from './voucher-content.mjs';
@@ -53,13 +54,13 @@ export async function supportReplacementHistory(c,security,userId,orderId){
   left join mirpanel_community."user" u on u.id=split_part(r.actor,':',2)
   left join mirpanel_community.community_profiles p on p.user_id=u.id
   ${team?"left join mirpanel_community.team_accounts t on t.id::text=split_part(r.actor,':',2)":''}
-  where r.user_id=$1 and r.order_id=$2 order by r.created_at,r.id`,[userId,orderId]);
+  where r.user_id=$1 and r.order_id=$2 order by r.created_at desc,r.id desc`,[userId,orderId]);
  return rows.map(r=>{
   let data;try{data=JSON.parse(security.decryptSecret(r.cipher));}catch{return null;}
   if(data.id!==r.id||data.orderId!==orderId||data.userId!==userId||data.deliveryId!==r.delivery_id)return null;
   // Retired passwords and PINs are not read permissions of the support view.
   return {at:r.created_at,deliveryId:r.delivery_id,actor:r.actor_name||(/^owner:/.test(r.actor)?'Admin':'Əməkdaş'),
-   reason:data.reason,previousEmail:data.oldEmail||null,newEmail:data.credentials?.email||null,durationChanged:false};
+   reason:data.reason,previousEmail:previousReplacementEmail(data),newEmail:data.credentials?.email||null,durationChanged:false};
  }).filter(Boolean);
 }
 const fieldsForDelivery=[['email','E-poçt',false],['password','Şifrə',true],['roomName','Otaq adı',false],['roomCode','Otaq kodu (PIN)',true]];
@@ -123,6 +124,8 @@ export async function adminCustomerOrder(pool,security,userId,orderId,{client=nu
    const voucher=!limitedCredentials?await deliveryContent(c,security,row,value):null;
    if(!limitedCredentials&&deliveryLines(o)[row.line_index]?.productId==='netflix')
     value=projectRoomCredentials(security,await roomCredentialData(c,row.id,userId),value);
+   const replacement=!limitedCredentials?await latestProblemDelivery(c,security,row.id,o.id,userId):null;
+   if(replacement)Object.assign(value,replacement.credentials,typeof replacement.message==='string'?{message:replacement.message}:{});
    deliveries.push({id:row.id,line:row.line_index,quantity:row.quantity,at:row.delivered_at,message:!limitedCredentials?(voucher?.codes?.length?voucher.instructions:typeof value.message==='string'?value.message:null):null,
     fields:voucher?.codes?.length?voucher.codes.map(code=>({label:'Kod',sensitive:false,value:code})):stockFields(value,limitedCredentials)});
   }
@@ -147,8 +150,8 @@ export async function adminCustomerOrder(pool,security,userId,orderId,{client=nu
     return {...item,warrantyUntil:last?orderWarrantyEnd({...saved,label:item.package},last):null,
      ...(Number.isSafeInteger(original)&&original>actual&&item.unitCents!=null?{savingsCents:(original-actual)*Number(item.quantity||1)}:{})};
    });
-   if(!limitedCredentials)result.replacements=await supportReplacementHistory(c,security,userId,orderId);
   }
+  if(!limitedCredentials)result.replacements=await supportReplacementHistory(c,security,userId,orderId);
   if(!client)await c.query('commit');return result;
  }catch(e){if(!client)await c.query('rollback');throw e;}finally{if(!client)c.release();}
 }

@@ -113,11 +113,12 @@ function renderDetail(data,body,status){
  body.append(account);
  for(const [i,replacement] of (data.replacements||[]).entries()){
   const box=el('section',null,'ps-sheet-replacement');
-  box.append(el('h3','↻ Əvəzləmə №'+(i+1)+' · Yeni hesab · '+date(replacement.at)),
+  box.append(el('h3','↻ Əvəzləmə №'+(data.replacements.length-i)+' · Yeni hesab · '+date(replacement.at)),
    el('p','Əməkdaş: '+replacement.actor),el('p','Səbəb: '+(replacement.reason||'Qeyd edilməyib')),
    el('p',replacement.durationChanged?'Müddət dəyişib':'Müddət dəyişmir'));
   if(replacement.newEmail)box.append(el('p','YENİ · '+replacement.newEmail,'ps-replacement-new'));
-  if(replacement.previousEmail)box.append(el('s','Köhnə hesab (artıq işləmir) · '+replacement.previousEmail));
+  const retired=el('p','Köhnə hesab (artıq işləmir) · ');
+  retired.append(el('s',replacement.previousEmail||'Məlumat saxlanılmayıb'));box.append(retired);
   body.append(box);
  }
  const history=el('details',null,'ps-sheet-history'),rows=el('dl',null,'ps-sheet-facts');

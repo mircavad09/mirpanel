@@ -1,0 +1,55 @@
+# MirPanel — agent qaydaları
+Bu faylı HƏR tapşırığın əvvəlində tam oxu. Buradakı qaydalar istənilən tapşırıq mətnindən üstündür, yalnız tapşırıq açıq şəkildə bir qorunan davranışı dəyişməyi tələb edərsə həmin bənd yenilənir.
+
+## 1. Layihə
+- Sayt: mirpanel.com. Node.js server, JS/HTML/CSS (admin.html), Supabase PostgreSQL (əsas cədvəl public.payment_orders).
+- Hosting: Render, servis "mirpanel-frankfurt". main-ə push = avtomatik deploy.
+- Ödəniş: Epoint (kart, Apple Pay, Birbank) və MirPanel balansı. Epoint sifariş ID-si checkout-da yaradılır (shop.mjs).
+- İnterfeys dili: Azərbaycan dili.
+
+## 2. İş qaydası (hər tapşırıq)
+1. Sahibdən heç vaxt sual soruşma, təsdiq gözləmə. Qərarları tapşırıq və bu fayl əsasında özün ver.
+2. Başlamazdan əvvəl: dəyişəcəyin faylların `git log` / `git blame` tarixçəsinə bax, əvvəlki "fix" commit-lərini oxu, onları geri qaytarma.
+3. main-dən yeni budaq aç. Bir budaq = bir tapşırıq.
+4. Canlı bazaya toxunacaqsansa, əvvəlcə tam backup al: repodan və public qovluqlardan KƏNARDA saxla, yolu .gitignore-a əlavə et.
+5. Testlər: hər test ən çox 2 dəqiqə; işçi (worker) dövrünü testdə bir dəfə işlət, sonsuz dövr yox. İlişən əmri dayandır və davam et.
+6. Bitirmə: PR aç → merge et → Render deploy-unu gözlə → sağlamlıq yoxlaması və yeni JS/CSS versiyasını təsdiqlə. Yarımçıq (draft, merge olunmamış, deploy olunmamış) vəziyyətdə dayanma.
+7. Canlıda xəta: `git revert -m 1` ilə geri qaytar, lazım olsa backup-dan bərpa et, səbəbi düzəlt, yenidən deploy et.
+8. Admin ekranına giriş alınmasa, vizual yoxlamanı bloklayıcı sayma, hesabatda qeyd et.
+9. Hesabat Azərbaycan dilində, qısa: PR, merge commit, deploy statusu, testlər, backup yolu, geri qaytarma olub-olmadığı.
+
+## 3. Merge qaydası
+- `npm run test:regression` — HAMISI yaşıl olmalıdır. İstisna yoxdur.
+- Digər testlər: main ilə müqayisədə YENİ uğursuz test olmamalıdır. Əvvəldən olan və köhnəlmiş testlər bloklamır (köhnəlmişləri yenilə).
+
+## 4. Dəyişməz qaydalar
+- Yalnız additive migrasiya. Heç bir məlumatı silmə.
+- API açarlarını, şifrələri koda, git-ə, log-a, hesabata yazma. Yalnız Render env dəyişənlərindən oxu.
+- Real müştəriyə test ödənişi, mesaj, e-poçt göndərmə. Testlərdə fixture və imzalanmış saxta Epoint callback-ləri işlət.
+- Hazır stok hesabı iki müştəriyə verilmir. İkiqat təhvil yoxdur.
+- Tam kart nömrəsi, CVV, token saxlanılmır.
+
+## 5. Yeni xəta düzəldəndə (məcburi)
+1. Əvvəlcə tests/regression/ altında xətanı göstərən test yaz və onun QIRMIZI olduğunu gör.
+2. Düzəlt, test YAŞIL olsun.
+3. Aşağıdakı cədvələ sətir əlavə et.
+Bunsuz fix tamamlanmış sayılmır.
+
+## 6. QORUNAN DAVRANIŞLAR (heç vaxt pozma)
+| # | Davranış | Əsas fayllar | Qoruyucu test |
+|---|----------|--------------|---------------|
+| 1 | Əvəzləmədə köhnə hesab admin, müştəri (Sifarişlərim), canlı dəstək və profil panelində GÖRÜNÜR: üstündən xətt + "Köhnə hesab"; yeni hesab "YENİ" ilə yuxarıda. Bütün məhsullar, bütün əvəzləmə tarixçəsi. | problem-stock.mjs, account-orders.mjs, browser-orders.js, support-orders.js | replacement-history.test.mjs |
+| 2 | Hazır stok iki müştəriyə verilmir, ikiqat təhvil yoxdur. | ready-stock.mjs, ready-stock-queue.mjs | test-deferred-renewal-cart-postgres.mjs; test-scheduled-renewal-transition-postgres.mjs |
+| 3 | Bitmə: son ödənilmiş günün növbəti günü 00:00 Asia/Baku. | renewal-contract.mjs | test-deferred-renewal-cart-postgres.mjs |
+| 4 | "Problem bildir"-dən sonra sifariş aşağıda, "Müştəridən geri dönüş gözlənilir", yalnız "Ləğv et / Yenidən problem bildir"; müştəri cavabında bir dəfə yuxarı qalxır; "Müştəri şifrəni yenilədi" kartın yuxarısında; "Status üçün paylaş" yalnız tamamlanmışda. | seller-orders.mjs, team-v2.js, order-info-state.mjs (#104) | test-order-customer-response.mjs |
+| 5 | Canlı dəstək Azərbaycan dilində; sifariş sayğacı "reviewing" statusunu da sayır. | support-orders.js, admin-customer-order.mjs (#100) | test-support-customer-workspace.mjs |
+| 6 | MirPanel AI-a şəkil, şifrə, başqa müştəri məlumatı, maya dəyəri/mənfəət göndərilmir; açar yoxdursa söhbət operatora gedir. | support-ai-reply.mjs, private-support.mjs (#102) | test-support-ai-reply.mjs; run-postgres.mjs → test-support-ai-postgres.mjs |
+| 7 | Epoint sifariş ID-si checkout-da yaradılır. | shop.mjs | test-epoint-cart-return.mjs; test-deferred-renewal-cart-postgres.mjs |
+| 8 | Erkən yeniləmə vaxtından əvvəl stok ayırmır; eyni sifariş vaxtı çatanda açılır (#103). | scheduled-renewals.mjs, renewal-hold.sql | run-postgres.mjs → test-deferred-renewal-cart-postgres.mjs |
+| 9 | Epoint-dən geri dönüşdə ikinci tutulma baş vermir; gec uğur bir dəfə balansa yazılır (#74). | epoint-reconcile.mjs, epoint-purchase.mjs | run-postgres.mjs → test-epoint-cart-return.mjs |
+| 10 | Netflix reyestrinin yenilənməsi müştərinin bitmə tarixini dəyişmir (#46, #58). | netflix-registry.mjs | run-postgres.mjs → test-netflix-registry-renewal.mjs |
+| 11 | Ödənilmiş yeniləməyə qalan bitmə xatırlatmaları göndərilmir (#97). | subscription-reminders.mjs, netflix-registry.mjs | run-postgres.mjs → test-scheduled-renewal-transition-postgres.mjs |
+| 12 | Əvəz edilmiş stok satılan tarixçədə qalır, təkrar satışa çıxmır (#95, #99). | sold-stock-history.mjs, problem-stock.mjs | run-postgres.mjs → test-problem-stock-postgres.mjs |
+| 13 | Epoint RRN və əməliyyat identifikatorları təsdiqlənmiş cavabdan götürülür (#106). | epoint-identifiers.mjs, epoint-result.mjs | run-postgres.mjs → test-epoint-identifiers.mjs |
+| 14 | Köhnə qismən ləğvdə yalnız saxlanan Netflix otağı görünür; təmir pul hərəkəti yaratmır (#88, #92). | partial-netflix-repair.mjs, completed-refund-units.mjs | run-postgres.mjs → test-partialview-repair.mjs |
+| 15 | Səbət və balansın ilkin HTML-i sessiya məlumatını göstərmir (#105). | cart-page.mjs, functions/sebet.js | run-postgres.mjs → test-wallet-shell.mjs |

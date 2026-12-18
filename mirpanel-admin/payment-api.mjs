@@ -22,6 +22,7 @@ import {
 } from "./payment-security.mjs";
 import { createPaymentStore, paymentError } from "./payment-store.mjs";
 import {adminOrderFields} from './admin-order-fields.mjs';
+import {supportReplacementHistory} from './community/admin-customer-order.mjs';
 import { structuredDurationMonths } from "./payment-order-lifecycle.mjs";
 import { paymentMethodLabel } from "./payment-order-query.mjs";
 import {signature} from './employee-security.mjs';
@@ -1114,7 +1115,13 @@ export function createPaymentSystem(options) {
           if(!field?.sensitive||field.value===null)throw Object.assign(new Error('Sifariş sahəsi tapılmadı.'),{status:404});
           json(response,200,{value:field.value});return true;
         }
-        json(response,200,{lines});return true;
+        let replacements=[];
+        if(options.supplierPool&&!options.readyStockTeam?.(request)){
+          const db=await options.supplierPool();
+          const {rows:[owner]}=await db.query('select user_id from mirpanel_community.community_order_owners where order_id=$1',[id]);
+          if(owner)replacements=await supportReplacementHistory(db,security,owner.user_id,id);
+        }
+        json(response,200,{lines,replacements});return true;
       }
       if (request.method === "GET" && action === "receipt") {
         const order = await store.getOrder(id);

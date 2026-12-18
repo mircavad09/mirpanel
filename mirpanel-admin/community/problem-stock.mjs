@@ -258,14 +258,25 @@ export async function replacementSummary(db,ids){
  return new Map(rows.map(row=>[row.unit_id,{at:row.created_at,orders:row.orders}]));
 }
 
+export const previousReplacementEmail=value=>[value.oldEmail,value.credentialAudit?.fields?.email?.previous]
+ .find(email=>typeof email==='string'&&email.trim())?.trim()||null;
+
 export async function latestProblemDelivery(db,security,deliveryId,orderId,userId,id=null){
  if(!db||!await available(db))return null;
- const {rows:[row]}=await db.query(`select id,cipher,created_at,old_unit_id from ${table} where delivery_id=$1 and order_id=$2 and user_id=$3
-  and ($4::uuid is null or id=$4) order by created_at desc,id desc limit 1`,[deliveryId,orderId,userId,id]);
+ const {rows}=await db.query(`select r.id,r.cipher,r.created_at,to_jsonb(r)->>'old_unit_id' old_unit_id from ${table} r where delivery_id=$1 and order_id=$2 and user_id=$3
+  and ($4::uuid is null or id=$4) order by created_at desc,id desc`,[deliveryId,orderId,userId,id]);
+ const row=rows[0];
  if(!row)return null;
  const value=decoded(security,row.cipher,row.id);
  if(value.orderId!==orderId||value.deliveryId!==deliveryId||value.userId!==userId)throw fail(409,'Əvəzləmə əlaqəsi təsdiqlənmədi.');
- return {credentials:value.credentials,reason:value.reason,oldEmail:value.oldEmail,message:value.message,at:row.created_at,oldUnitId:row.old_unit_id};
+ const history=rows.flatMap(entry=>{
+  try{
+   const v=decoded(security,entry.cipher,entry.id);
+   if(v.orderId!==orderId||v.deliveryId!==deliveryId||v.userId!==userId)return [];
+   return [{at:entry.created_at,oldEmail:previousReplacementEmail(v),newEmail:v.credentials?.email||null}];
+  }catch{return [];}
+ });
+ return {credentials:value.credentials,reason:value.reason,oldEmail:previousReplacementEmail(value),history,message:value.message,at:row.created_at,oldUnitId:row.old_unit_id};
 }
 
 export async function problemStockChatCards(db,user,{page=0}={}){
@@ -287,6 +298,7 @@ export async function problemStockMail(db,security,order,job,origin){
  const body=title+' hesabınızda texniki problem yarandığı üçün sizə yeni hesab verildi. Müddətiniz dəyişmir.';
  const href=origin+'/profil?tab=sifarislerim&order='+encodeURIComponent(order.order_code);
  const {email,password}=replacement.credentials;
- return {user:{email:order.email},subject,textBody:`${body}\n\nE-poçt: ${email}\nŞifrə: ${password}\n\nSifarişə bax → ${href}`,
-  htmlBody:`<div lang="az" style="font:16px Arial,sans-serif"><p>${escape(body)}</p><div style="background:#edf7ff;border:1px solid #1f5a80;padding:12px;border-radius:8px"><p>E-poçt: <strong>${escape(email)}</strong></p><p>Şifrə: <strong>${escape(password)}</strong></p></div><p><a style="display:inline-block;padding:10px;background:#f5c400;color:#111;border-radius:8px" href="${escape(href)}">Sifarişə bax →</a></p></div>`};
+ const retired=replacement.oldEmail;
+ return {user:{email:order.email},subject,textBody:`${body}\n\nYENİ · E-poçt: ${email}\nŞifrə: ${password}${retired?'\nKöhnə hesab (artıq işləmir): '+retired:''}\n\nSifarişə bax → ${href}`,
+  htmlBody:`<div lang="az" style="font:16px Arial,sans-serif"><p>${escape(body)}</p><div style="background:#edf7ff;border:1px solid #1f5a80;padding:12px;border-radius:8px"><p><strong>YENİ</strong> · E-poçt: <strong>${escape(email)}</strong></p><p>Şifrə: <strong>${escape(password)}</strong></p></div>${retired?`<p>Köhnə hesab (artıq işləmir): <s>${escape(retired)}</s></p>`:''}<p><a style="display:inline-block;padding:10px;background:#f5c400;color:#111;border-radius:8px" href="${escape(href)}">Sifarişə bax →</a></p></div>`};
 }
