@@ -6,10 +6,11 @@
  const team=window.MirpanelTeam||null,i18n=window.MirpanelTeamI18n;
  const AZ={'tchat.nav':'Komanda çatı','tchat.title':'Komanda çatı','tchat.lang':'Mənim dilim','tchat.placeholder':'Komandaya yazın…','tchat.send':'Göndər','tchat.today':'Bu gün','tchat.yesterday':'Dünən','tchat.pick':'Çat dilinizi seçin (sonra yalnız sahib dəyişə bilər)','tchat.failed':'tərcümə alınmadı','tchat.empty':'Hələ mesaj yoxdur. İlk mesajı siz yazın.','tchat.close':'Bağla','tchat.error':'Mesaj göndərilmədi.','tchat.you':'Siz'};
  const t=k=>{const v=team&&i18n?i18n.t(k):null;return v&&v!==k?v:(AZ[k]||k);};
+ const mobile=matchMedia('(max-width:768px)');
  const LANGS=[['az','Azərbaycanca'],['hi','हिन्दी'],['ur','اردو']];
  const WIDTH_KEY='mirpanel.teamChat.width',clampW=w=>Math.min(760,Math.max(420,Math.round(w)||560));
  const el=(tag,attrs={},text)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(attrs||{}))if(v!=null)n.setAttribute(k,v);if(text!=null)n.textContent=text;return n;};
- if(!document.querySelector('link[data-team-chat]')){const l=el('link',{rel:'stylesheet',href:'/team-chat.css?v=chat-translation-1','data-team-chat':''});document.head.append(l);}
+ if(!document.querySelector('link[data-team-chat]')){const l=el('link',{rel:'stylesheet',href:'/team-chat.css?v=admin-mobile-1','data-team-chat':''});document.head.append(l);}
  let csrfCache='';
  async function csrf(fresh=false){if(csrfCache&&!fresh)return csrfCache;const r=await fetch(team?'/api/team/me':'/api/session',{credentials:'same-origin',cache:'no-store'});const d=await r.json().catch(()=>({}));csrfCache=d.csrfToken||'';return csrfCache;}
  async function call(method,path,data){
@@ -40,12 +41,20 @@
   const near=list.scrollHeight-list.scrollTop-list.clientHeight<80;
   if(langSelect&&langSelect.value!==d.lang)langSelect.value=d.lang;
   const expanded=new Set([...list.querySelectorAll('details[open]')].map(item=>item.closest('[data-message-id]').dataset.messageId));
-  list.replaceChildren();
+  const appendOnly=mobile.matches&&d.messages.length>0&&!list.querySelector('.teamChatEmpty');
+  const originalNodes=appendOnly?[...list.children]:[];
+  const byId=new Map(originalNodes.filter(node=>node.dataset.messageId).map(node=>[node.dataset.messageId,node]));
+  const days=new Map(originalNodes.filter(node=>node.dataset.day).map(node=>[node.dataset.day,node]));
+  const next=[];
+  if(!appendOnly)list.replaceChildren();
   if(!d.messages.length)list.append(el('p',{class:'teamChatEmpty'},t('tchat.empty')));
   let prev=null,prevDay=null;
   for(const m of d.messages){
-   const dd=bakuDay(m.createdAt);if(dd!==prevDay){list.append(el('div',{class:'teamChatDay','data-day':dd},dayLabel(dd)));prevDay=dd;prev=null;}
+   const dd=bakuDay(m.createdAt);if(dd!==prevDay){const text=dayLabel(dd),old=days.get(dd);next.push(old?.textContent===text?old:el('div',{class:'teamChatDay','data-day':dd},text));prevDay=dd;prev=null;}
    const same=prev===m.authorKey;prev=m.authorKey;
+   const version=JSON.stringify([m,same,d.lang]);
+   const prior=byId.get(m.id);
+   if(prior?.mpVersion===version){next.push(prior);continue;}
    const row=el('article',{class:'teamChatMsg'+(m.own?' is-own':'')+(same?' is-cont':''),'data-message-id':m.id});
    if(!m.own){const av=el('span',{class:'teamChatAvatar','aria-hidden':'true','data-i18n-skip':''});if(!same){if(m.avatar)av.append(el('img',{src:m.avatar,alt:'',loading:'lazy'}));else av.textContent=String(m.author||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'?';}if(!same&&m.authorKey)av.dataset.workMember=m.authorKey;row.append(av);}
    const col=el('div',{class:'teamChatCol'});
@@ -59,8 +68,13 @@
     bubble.append(original);
    }
    if(m.translationFailed)bubble.append(el('small',{class:'teamChatFailed'},t('tchat.failed')));
-   col.append(bubble);row.append(col);list.append(row);
+   col.append(bubble);row.append(col);row.mpVersion=version;next.push(row);
   }
+  if(appendOnly){
+   const retained=new Set(next);for(const node of originalNodes)if(!retained.has(node))node.remove();
+   let cursor=list.firstElementChild;
+   for(const node of next){if(node===cursor)cursor=cursor.nextElementSibling;else list.insertBefore(node,cursor);}
+  }else if(next.length)list.append(...next);
   if(near||!list.dataset.ready){list.scrollTop=list.scrollHeight;list.dataset.ready='1';}
  }
  let last=null;
