@@ -3,6 +3,7 @@ import {retainedDeliverySQL} from './completed-refund-units.mjs';
 import {liveDeliverySQL,readUsableDelivery,deliveryCredentialError} from './delivery-credentials.mjs';
 import {passwordCorrectionMail} from './password-correction.mjs';
 import {problemStockMail} from './problem-stock.mjs';
+import {noReplacementHold} from './replacement-stock-hold.mjs';
 import {createHmac} from 'node:crypto';
 import {bindRoomExpiry} from './netflix-room-expiry.mjs';
 import {renewalPresentation,renewalPresentations,finalizeExistingRenewal} from './renewal-contract.mjs';
@@ -243,7 +244,7 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
     from mirpanel_community.netflix_room_sellable v
     join mirpanel_community.netflix_room_units r on r.id=v.id
     join mirpanel_community.netflix_room_groups g on g.id=r.group_id
-    where not(r.account_key=any($1::text[])) order by g.created_at,r.room_key,r.id limit 1 for update of r`,[excluded])).rows[0];
+    where not(r.account_key=any($1::text[])) ${noReplacementHold('r')} order by g.created_at,r.room_key,r.id limit 1 for update of r`,[excluded])).rows[0];
    if(!stock)throw fail(409,'Fərqli Netflix hesabında təhvilə hazır otaq yoxdur.');
    const account=JSON.parse(security.decryptSecret(stock.account_cipher)),pin=JSON.parse(security.decryptSecret(stock.pin_cipher));
    if(account.id!==stock.group_id||pin.id!==stock.id||!account.email||!/^[0-9]{4}$/.test(pin.pin)||oldEmail===account.email.trim().toLowerCase())
@@ -345,7 +346,7 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
     !item.restockHistoricalSourceId||item.restockHistoricalSourceId!==item.renewalSourceId||
     !(await db.query(`update mirpanel_community.netflix_room_units set delivery_id=$2
       where id=$1 and availability='review' and delivery_id is null and legacy_assignment_id is null and sale_reservation_id is null
-      and to_jsonb(netflix_room_units)->>'deleted_at' is null returning id`,[adoptNetflixRoom,record.id])).rowCount)
+      and to_jsonb(netflix_room_units)->>'deleted_at' is null ${noReplacementHold('netflix_room_units')} returning id`,[adoptNetflixRoom,record.id])).rowCount)
     throw fail(409,'Tarixi sifarişin otaq əlaqəsi dəyişib.');
   }
   await finalizeExistingRenewal(db,o,line,actor);

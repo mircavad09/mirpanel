@@ -1,3 +1,4 @@
+import {noReplacementHold} from './replacement-stock-hold.mjs';
 const fail=(status,message)=>Object.assign(Error(message),{status});
 export async function roomSalesInstalled(db){
  return !!(await db.query("select to_regclass('mirpanel_community.netflix_room_sellable') installed")).rows[0].installed;
@@ -9,8 +10,10 @@ export async function independentNetflixSales(db){
 export async function reserveNetflixRoom(db,reservationId,{allowWaiting=false}={}){
  const result=await db.query(`with choice as (
   select r.id from mirpanel_community.netflix_room_units r join mirpanel_community.netflix_room_sellable s on s.id=r.id
+  where true${noReplacementHold('r')}
   order by s.group_id,s.room_key,r.id limit 1 for update of r
- ) update mirpanel_community.netflix_room_units r set sale_reservation_id=$1 from choice where r.id=choice.id returning r.id`,[reservationId]);
+ ) update mirpanel_community.netflix_room_units r set sale_reservation_id=$1 from choice where r.id=choice.id
+  ${noReplacementHold('r')} returning r.id`,[reservationId]);
  if(!result.rowCount&&!allowWaiting)throw fail(409,'Netflix Şəxsi üçün satışa hazır otaq qalmayıb.');
  return result.rowCount>0;
 }

@@ -370,7 +370,7 @@ export async function bindNetflixRoom(c,security,secret,deliveryId,{email,passwo
  const sales=capabilities?.sales??await roomSalesInstalled(c);
  const accountKey=digest(secret,['netflix-room-account',email.trim().toLowerCase()]);
  const {rows:[room]}=await c.query(`select r.id,r.pin_cipher,r.delivery_id,to_jsonb(r)->>'legacy_assignment_id' legacy_assignment_id,coalesce(to_jsonb(r)->>'availability','available') availability,g.id group_id,g.account_cipher,
-   ${sales?'coalesce(s.held,false)':'false'} as held,
+   (${sales?'coalesce(s.held,false)':'false'} or coalesce((to_jsonb(r)->'replacement_hold'->>'expiresAt')::timestamptz>statement_timestamp(),false)) as held,
    coalesce((to_jsonb(r)->>'stock_ends_on')::date,g.ends_on)<=public.payment_baku_date() as expired
    from ${U} r join ${G} g on g.id=r.group_id ${sales?'left join mirpanel_community.netflix_room_sale_state s on s.id=r.id':''}
    where r.account_key=$1 and r.room_key=$2 and to_jsonb(r)->>'deleted_at' is null for update of r`,

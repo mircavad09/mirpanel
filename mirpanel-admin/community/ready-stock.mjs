@@ -5,6 +5,7 @@ import {saveReadyDeliverySettings} from './ready-stock-availability.mjs';
 import {soldStockHistory} from './sold-stock-history.mjs';
 import {replacementSummary} from './problem-stock.mjs';
 import {readyAccountList,manageReadyAccount,freeManagementClause} from './ready-stock-management.mjs';
+import {noReplacementHold} from './replacement-stock-hold.mjs';
 import {retryRenewalSheet} from './netflix-renewal-sheet.mjs';
 import {sheetCustomerIdStates,retrySheetCustomerId,retrySheetRoom} from './netflix-sheet-customer-id.mjs';
 import {updateRoomPassword} from './netflix-room-password.mjs';
@@ -188,12 +189,14 @@ async function allocateReadyStockInternal(c,securityFactory,orderId,items,actor,
     join mirpanel_community.netflix_room_sale_state s on s.id=r.id
     where l.order_id=$1 and coalesce(l.snapshot->>'lineId',l.product_id||':'||l.plan_id)=$2
      and not s.assigned and not s.synthetic and s.unexpired and s.availability='available'
+     ${noReplacementHold('r')}
     order by l.position for update of r`,[orderId,item.lineId])).rows:[];
    const free=held.length<quantity?(await c.query(`select r.id,r.room_name,r.pin_cipher,g.id group_id,g.account_cipher
     from mirpanel_community.netflix_room_units r join mirpanel_community.netflix_room_groups g on g.id=r.group_id
     where r.delivery_id is null and to_jsonb(r)->>'legacy_assignment_id' is null and to_jsonb(r)->>'deleted_at' is null
      and to_jsonb(r)->>'sale_reservation_id' is null and coalesce(to_jsonb(r)->>'availability','available')='available' and coalesce(r.stock_ends_on,g.ends_on)>public.payment_baku_date()
      and g.created_by not like 'synthetic:%'
+     ${noReplacementHold('r')}
      ${managed?'and exists(select 1 from mirpanel_community.netflix_room_sellable s where s.id=r.id)':''}
     order by g.created_at,r.room_key,r.id limit $1 for update of r skip locked`,[quantity-held.length])).rows:[];
    const rooms=[...held,...free];

@@ -111,7 +111,7 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
    const count=state.rows.filter(row=>row.bucket===bucket).length;
    const button=el('button','btn',ui(label)+' · '+count);button.type='button';button.dataset.stockTab=bucket;button.dataset.stockTabIndex=index;
    button.setAttribute('aria-pressed',String(bucket===state.bucket));
-   button.onclick=()=>{state.bucket=bucket;state.page=1;draw();};tabs.append(button);
+   button.onclick=()=>{state.bucket=bucket;state.page=1;if(state.q)void run(state);else draw();};tabs.append(button);
   }
   if(focused>=0)tabs.children[focused]?.focus({preventScroll:true});
   status.textContent=state.error?ui('Axtarış alınmadı. Yenidən cəhd edin.'):state.loading?ui('Axtarılır…'):'';
@@ -119,6 +119,29 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
    const retry=el('button','btn',ui('Yenidən cəhd et'));retry.type='button';retry.onclick=()=>void run(state);status.append(' ',retry);
   }
   if(state.q&&(state.loading||state.matches===null||state.error))return;
+  if(state.q&&state.bucket==='sold'&&state.sold){
+   const {results,customerCount}=state.sold;
+   if(customerCount>1)content.append(el('p','readyStockProblemPending',ui('Bu hesab')+' '+customerCount+' '+ui('müştəriyə verilib')));
+   const pages=Math.max(1,Math.ceil(results.length/20));state.page=Math.min(state.page,pages);
+   for(const sale of results.slice((state.page-1)*20,state.page*20)){
+    const article=el('article','readyStockRecord is-sold');
+    const main=el('div','readyStockRecordMain');
+    const name=[sale.customer,sale.memberNumber&&'#'+sale.memberNumber].filter(Boolean).join(' · ');
+    const tag=el('span','readyStockRecordState',ui(({sale:'Satış',replacement:'Əvəzləmə',replaced:'Əvəzlənib'})[sale.type]));
+    main.append(el('strong','',sale.email||sale.id),el('p','readyStockSoldMeta',[
+     '№ '+sale.orderCode,sale.product,sale.plan,[dateLabel(sale.soldAt,date),dateLabel(sale.soldAt,time)].filter(Boolean).join(' ')
+    ].filter(Boolean).join(' · ')),tag);
+    if(name){
+     const person=el(sale.customerId?'a':'span','readyStockRecordMeta',name);
+     if(sale.customerId)person.href='/admin?topupUser='+encodeURIComponent(sale.customerId)+'#communityUsers';
+     main.append(' ',person);
+    }
+    if(sale.oldAccount)main.append(el('p','readyStockRecordMeta',ui('Köhnə hesab')+': '+sale.oldAccount));
+    article.append(main);content.append(article);
+   }
+   if(!results.length)content.append(el('p','',ui('Hesab tapılmadı')));
+   content.append(pager(results.length,state.page,page=>{state.page=page;draw();}));return;
+  }
   const rows=sortStockRows(state.rows.filter(row=>row.bucket===state.bucket&&(!state.q||state.matches.has(key(row))||!row.historical&&state.matches.has(unitKey(row)))));
   state.page=Math.min(state.page,Math.max(1,Math.ceil(rows.length/20)));
   if(!rows.length)content.append(el('p','',ui('Hesab tapılmadı')));
@@ -126,9 +149,9 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
  }
  async function run(s){
   const q=s.q.trim(),revision=++s.revision;if(!q){s.matches=null;s.loading=false;s.error=false;if(state===s)draw();return;}
-  s.loading=true;s.error=false;if(state===s)draw();const requestKey=s.productId+'\0'+q;
-  let request=inflight.get(requestKey);if(!request){request=search(s.productId,q);inflight.set(requestKey,request);request.finally(()=>{if(inflight.get(requestKey)===request)inflight.delete(requestKey);}).catch(()=>{});}
-  try{const result=await request;if(expired||revision!==s.revision||s.q.trim()!==q)return;s.matches=new Set(result.matches.map(key));}
+  const sold=s.bucket==='sold';s.loading=true;s.error=false;s.sold=null;if(state===s)draw();const requestKey=s.productId+'\0'+q+'\0'+sold;
+  let request=inflight.get(requestKey);if(!request){request=search(s.productId,q,sold);inflight.set(requestKey,request);request.finally(()=>{if(inflight.get(requestKey)===request)inflight.delete(requestKey);}).catch(()=>{});}
+  try{const result=await request;if(expired||revision!==s.revision||s.q.trim()!==q)return;s.matches=new Set(result.matches.map(key));s.sold=result.sold;}
   catch{if(revision!==s.revision)return;s.error=true;}
   finally{if(revision===s.revision){s.loading=false;if(state===s)draw();}}
  }
