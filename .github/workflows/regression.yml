@@ -24,7 +24,18 @@ jobs:
       MIRPANEL_LOCAL_PG_PORT: 5432
       MIRPANEL_LOCAL_PG_USER: shop_test
     steps:
+      - run: git config --global http.version HTTP/1.1
       - uses: actions/checkout@v4
+        id: checkout
+        continue-on-error: true
+        with:
+          persist-credentials: false
+      - if: steps.checkout.outcome == 'failure'
+        run: |
+          archive="$(mktemp)"
+          trap 'rm -f "$archive"' EXIT
+          curl --fail --location --retry 3 --max-time 90 "https://codeload.github.com/$GITHUB_REPOSITORY/tar.gz/$GITHUB_SHA" --output "$archive"
+          tar -xzf "$archive" --strip-components=1
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
