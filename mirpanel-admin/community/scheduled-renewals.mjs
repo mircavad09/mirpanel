@@ -351,8 +351,8 @@ export async function adminScheduledRenewals(pool,catalog,input={},actor,{produc
   await pool.query('insert into mirpanel_community.renewal_policies(product_id,plan_key,method,updated_by) values($1,$2,$3,$4) on conflict(product_id,plan_key) do update set method=excluded.method,updated_by=excluded.updated_by,updated_at=clock_timestamp()',[p.id,plan?planKey(plan,input.planIndex):'*',input.method,actor]);
  }
  const page=Math.max(1,Math.min(100000,Number(input.page)||1)),filter=['waiting','renewed','unrenewed','delivery'].includes(input.filter)?input.filter:'waiting';
- const waiting="r.state in ('authorized','paid_waiting','needs_funds','blocked')";
- const date="(r.due_at at time zone 'Asia/Baku')::date",today="(clock_timestamp() at time zone 'Asia/Baku')::date";
+ const waiting="r.state='paid_waiting'";
+ const date="((r.due_at at time zone 'Asia/Baku') - interval '1 microsecond')::date",today="(clock_timestamp() at time zone 'Asia/Baku')::date";
  const week=`${date} between ${today} and (date_trunc('week',${today})::date+6)`,tomorrow=`${date}=${today}+1`;
  const range=filter==='waiting'&&input.range==='week'?week:filter==='waiting'&&input.range==='tomorrow'?tomorrow:'true';
  const condition={waiting:`${waiting} and ${range}`,renewed:"r.state='delivered'",delivery:"r.state='awaiting_delivery'",unrenewed:"r.state='cancelled' and r.due_at<=clock_timestamp()"}[filter];

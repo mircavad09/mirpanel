@@ -1121,7 +1121,7 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
 
   let renewalFilter='waiting',renewalRange='all',renewalPage=1,renewalRequest=0,renewalTab;
   const renewalDate=new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',day:'2-digit',month:'2-digit',year:'numeric'});
-  const renewalCards=()=>import('/community-assets/renewal-card.js?v=renewal-badges-1');
+  const renewalCards=()=>import('/community-assets/renewal-card.js?v=renewal-deferred-1');
   let ownerRepair,ownerRepairModule;
   async function renderOwnerRenewalRepair(){
     const active=()=>!window.MirpanelTeam&&!/^\/team(?:\/|$)/.test(location.pathname)&&paymentState.orderQuery.tab==='renewals';

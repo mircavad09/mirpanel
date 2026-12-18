@@ -11,7 +11,8 @@
 .renewalExpiry time{font-size:20px;font-weight:700}
 .renewalExpiry progress{width:100%;height:4px;accent-color:#88919b}
 .renewalExpiry .renewalDays{justify-self:start;font-size:11px;padding:3px 7px;border-radius:7px;background:#163227;color:#86efac}
-.renewalExpiry .renewalDays[data-urgency=soon],.renewalExpiry .renewalStock[data-stock=no]{color:#fb923c}
+.renewalExpiry .renewalDays[data-urgency=soon]{background:#342e12;color:#FFD60A}
+.renewalExpiry .renewalStock[data-stock=no]{color:#fb923c}
 .renewalExpiry .renewalDays[data-urgency=high]{background:#3a1517;color:#f87171}
 @media(max-width:640px){.renewalRows .renewalCard.hasExpiry{grid-template-columns:minmax(0,1fr)}}
 .subs-renewed-badge{display:inline-flex;align-items:center;gap:5px;width:fit-content;border-radius:8px;padding:3px 8px;background:#163227;color:#86efac;font-size:12px;font-weight:600}

@@ -48,8 +48,9 @@ try{
  const rows=async()=>(await shop.subscriptions(a)).subscriptions;
  const [first,second]=await rows();
  assert.deepEqual([first.days,second.days],[6,10]);
- assert.deepEqual(summarize(await rows()),{active:2,soon:2,week:1,unpriced:0,estimated:0,total:1100});
- assert.deepEqual(summarize([{days:10,renewalCents:null}]),{active:1,soon:1,week:0,unpriced:1,estimated:0,total:null});
+ assert.deepEqual(summarize(await rows()),{active:2,soon:2,planned:0,week:1,unpriced:0,estimated:0,total:1100});
+ assert.deepEqual(summarize([{days:10,renewalCents:null}]),{active:1,soon:1,planned:0,week:0,unpriced:1,estimated:0,total:null});
+ assert.deepEqual(summarize([{days:1,renewalCents:500,paidRenewal:{state:'paid_waiting'}},{days:3,renewalCents:700}]),{active:2,soon:2,planned:1,week:1,unpriced:0,estimated:0,total:700});
  assert.deepEqual(await shop.subscriptions(b),{accountId:'b',subscriptions:[],renewals:[]});await denied(shop.subscriptions({}),401);
  await denied(draft(first,0,b),404);
  const [one,same]=await Promise.all([draft(first,1),draft(first,1)]);
@@ -103,7 +104,7 @@ try{
  const capRows=async()=>(await rows()).filter(r=>r.productId==='capcut');
  const old=await capRows();
  assert.deepEqual(old.map(r=>[r.plan,r.lastPurchaseCents,r.renewalCents,r.options[0].cents]),Array(2).fill(['Köhnə 1 aylıq paket',499,null,679]));
- assert.deepEqual(summarize(old),{active:2,soon:2,week:0,unpriced:0,estimated:2,total:998});
+ assert.deepEqual(summarize(old),{active:2,soon:2,planned:0,week:0,unpriced:0,estimated:2,total:998});
  const balance=async()=>(await q("select cents from wallet_accounts where user_id='a'")).rows[0].cents;
  const before=await balance();
  const renewalDraft=await draft(old[0]);

@@ -1,5 +1,5 @@
 import {openSubscriptionPicker} from './subscription-picker.js?v=netflix-purchase-flows-1';
-import {renewalIcon,ensureRenewalCardStyle} from './renewal-card.js?v=renewal-badges-1';
+import {renewalIcon,ensureRenewalCardStyle} from './renewal-card.js?v=renewal-deferred-1';
 const svgPaths={
  calendar:'M4 5h16v16H4z M8 3v4m8-4v4M4 10h16M8 15h2m4 0h2',
  wallet:'M20 8V6a2 2 0 0 0-2-2H6a3 3 0 0 0 0 6h14v10H6a3 3 0 0 1-3-3V7m17 5h-4v4h4m-3-2h.01',
@@ -18,14 +18,16 @@ const expiredNetflix=row=>row.productId==='netflix'&&expired(row);
 const dayLabel=days=>days===0?'Bu gün bitir':Math.max(0,days)+' gün qaldı';
 export function summarize(rows){
  const active=rows.filter(x=>!expired(x)&&Number.isInteger(x.days)&&x.days>=0);
- const soon=active.filter(x=>x.days<=30&&!x.roomDetached&&!x.openRenewal?.paid);
+ const soon=active.filter(x=>x.days<=30&&!x.roomDetached);
+ const planned=soon.filter(x=>x.paidRenewal?.state==='paid_waiting');
+ const unpaid=soon.filter(x=>!x.openRenewal?.paid&&!x.paidRenewal);
  let total=0,unpriced=0,estimated=0;
- for(const row of soon){
+ for(const row of unpaid){
   if(knownPrice(row.renewalCents))total+=row.renewalCents;
   else if(knownPrice(row.lastPurchaseCents)){total+=row.lastPurchaseCents;estimated++;}
   else unpriced++;
  }
- return {active:active.length,soon:soon.length,week:soon.filter(x=>x.days<=7).length,unpriced,estimated,total:soon.length&&unpriced===soon.length?null:total};
+ return {active:active.length,soon:soon.length,planned:planned.length,week:unpaid.filter(x=>x.days<=7).length,unpriced,estimated,total:unpaid.length&&unpriced===unpaid.length?null:total};
 }
 export function mountSubscriptions({content,el,button,link,api,validate,initial,initialRequest,onData,onUnauthorized,spinner,readOnly=false}){
  const life=new AbortController(),root=el('div',{class:'account-subscriptions'}),count=el('span',{class:'subs-count',hidden:''}),body=el('div',{class:'subs-body'}),notice=el('p',{class:'subs-notice',role:'status'});
@@ -71,6 +73,11 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
    const details=el('div',{class:'subs-renewed-details'});
    if(date)details.append(el('span',{},'Cari abunə bitir: ',el('time',{datetime:old},date)));
    if(remainingDays!==null)details.append(el('span',{},'Qalıb: '+remainingDays+' gün'));
+   const {plannedStartsOn,plannedEndsOn}=row.paidRenewal;
+   if(/^\d{4}-\d{2}-\d{2}$/.test(plannedStartsOn||'')&&/^\d{4}-\d{2}-\d{2}$/.test(plannedEndsOn||'')){
+    details.append(el('span',{},'Yeni müddət: ',el('time',{datetime:plannedStartsOn},plannedStartsOn.split('-').reverse().join('.')),
+     ' – ',el('time',{datetime:plannedEndsOn},plannedEndsOn.split('-').reverse().join('.'))));
+   }
    const done=row.paidRenewal.state==='delivered';
    const message=done?'Yeniləməniz tamamlanıb.':!date?'Yeniləməniz ödənilib.':row.paidRenewal.method==='new_account'?
     'Yeniləməniz ödənilib. '+date+'-da cari abunə bitən kimi yeni hesab məlumatları Sifarişlərim-də görünəcək.':
@@ -123,6 +130,7 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
   if(!deepLinkHandled&&target){const match=[...list.children,...endList.children].find(n=>n.dataset.subscriptionId===target);if(match){deepLinkHandled=true;requestAnimationFrame(()=>{match.scrollIntoView({block:'nearest'});match.focus({preventScroll:true});});}}
   const summary=el('div',{class:'subs-panel subs-summary'},el('span',{class:'subs-icon'},icon('wallet')),el('div',{},
    el('p',{},'30 gündə yenilənəcək'),el('div',{},el('strong',{},x.total===null?'Qiymət məlum deyil':azMoney(x.total)),el('small',{},' · '+x.soon+' abunəlik')),
+   x.planned?el('p',{},x.planned+' yeniləmə artıq ödənilib. Göstərilən məbləğ qalan ödənişlər üçündür.'):null,
    x.unpriced?el('p',{},x.unpriced+' abunəliyin qiyməti məlum deyil; cəmə daxil edilməyib.'):null),toggle);
   const warning=x.week?el('p',{class:'subs-warning'},icon('warning'),x.week+' abunəliyin müddəti bu həftə bitir. Kəsilməməsi üçün indidən yeniləyə bilərsiniz.'):null;
   body.replaceChildren(summary,...(warning?[warning]:[]),filterStatus,list,...(endedCount?[endedGroup]:[]),
