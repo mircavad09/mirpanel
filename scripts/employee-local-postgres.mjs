@@ -1,5 +1,8 @@
 // Disposable local-only PostgreSQL. Never accepts a connection URL or production host.
-import postgres from '../payment-test-artifacts/postgres-driver/package/src/index.js';
+const {default:postgres}=await import('postgres').catch(error=>{
+ if(error.code!=='ERR_MODULE_NOT_FOUND')throw error;
+ return import('../payment-test-artifacts/postgres-driver/package/src/index.js');
+});
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 export async function localEmployeeDatabase(){

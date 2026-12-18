@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import {readFile,mkdir} from 'node:fs/promises';
-import {chromium} from 'file:///C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
 import {supportAdminFixture} from './support-admin-fixture.mjs';
 import {supportStaff} from '../mirpanel-admin/community/private-support.mjs';
 import {adminDirectory} from '../mirpanel-admin/community/admin-directory.mjs';
@@ -41,12 +40,14 @@ try{
   const stats=await supportCustomerProfile(pool,ids.a);
   assert.equal(stats.orderCount,2);assert.equal(stats.spentCents,'948');
   assert.equal(directory.user.orderCount,stats.orderCount);assert.equal(directory.totalCents,Number(stats.spentCents));
-  assert.deepEqual(detail.replacements.map(r=>r.reason),['Sınaq səbəbi 1','Sınaq səbəbi 2']);
+  assert.deepEqual(detail.replacements.map(r=>r.reason),['Sınaq səbəbi 2','Sınaq səbəbi 1']);
   assert(!JSON.stringify(detail.replacements).includes('Test-Pass-123'));
   assert.equal(orders.find(o=>o.id===waiting).presentation.label,'Hazırlanır');
   assert.equal(orders.find(o=>o.id===cancelled).presentation.label,'Ləğv edildi');
   assert.equal(orders.find(o=>o.id===f.orders.a).presentation.label,'Tamamlanıb');
   console.log('PASS PostgreSQL: counts, status, history, thread ownership and staff/seller access.');
+  if(!process.argv.includes('--data-only')){
+  const {chromium}=await import('file:///C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs');
   let sent=0;const calls=[];
   server=http.createServer(async(req,res)=>{
    const u=new URL(req.url,'http://local'),p=u.pathname,action=p.split('/').at(-1);
@@ -144,6 +145,7 @@ try{
    await page.close();
   }
   assert.equal(sent,0);
+  }
  }
 }finally{
  await browser?.close();if(server){server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}await f.close();

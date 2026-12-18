@@ -1,0 +1,23 @@
+import {spawnSync} from 'node:child_process';
+const checks=[
+ ['--test','tests/regression/replacement-history.test.mjs'],
+ ['scripts/test-deferred-renewal-cart-postgres.mjs'],
+ ['scripts/test-epoint-cart-return.mjs'],
+ ['scripts/test-order-customer-response.mjs'],
+ ['scripts/test-support-ai-reply.mjs'],
+ ['scripts/test-support-ai-postgres.mjs'],
+ ['scripts/test-support-customer-workspace.mjs','--data-only'],
+ ['scripts/test-netflix-registry-renewal.mjs'],
+ ['scripts/test-problem-stock-postgres.mjs'],
+ ['scripts/test-epoint-identifiers.mjs'],
+ ['scripts/test-partialview-repair.mjs'],
+ ['scripts/test-wallet-shell.mjs'],
+ ['scripts/test-scheduled-renewal-transition-postgres.mjs']
+];
+if(!process.env.MIRPANEL_SHOP_TEST_PORT)throw Error('Disposable loopback PostgreSQL port required (MIRPANEL_SHOP_TEST_PORT)');
+let failed=0;
+for(const args of checks){
+ const test=spawnSync(process.execPath,args,{stdio:'inherit',timeout:110000,killSignal:'SIGKILL'});
+ if(test.error||test.status!==0){console.error('FAIL',...args,test.error?.code||test.status);failed++;}
+}
+process.exitCode=failed?1:0;

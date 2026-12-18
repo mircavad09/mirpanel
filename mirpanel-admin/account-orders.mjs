@@ -96,7 +96,7 @@ export function createAccountOrders({security,store,resolve}){
     if(line?.productId==='netflix'&&(r.room_access_ended||!usableDelivery(value,{room:true})))
      throw Object.assign(Error(deliveryPreparingMessage),{status:409,code:'DELIVERY_CREDENTIAL_MISSING'});
     return voucher||{text:value.message,...(value.email?{email:value.email}:{}),...(value.password?{password:value.password}:{}),...room,
-     ...(replacement?{replacement:{at:replacement.at,reason:replacement.reason,oldEmail:replacement.oldEmail}}:{})};
+     ...(replacement?{replacement:{at:replacement.at,reason:replacement.reason,oldEmail:replacement.oldEmail,history:replacement.history}}:{})};
  }
  return {
   async list(request,cursor,code){const s=await scope(request);let before=null,id=null;

@@ -1,4 +1,4 @@
-import {supportDate,supportMoney,epointEvidenceText} from './support-orders.js?v=epoint-rrn-1';
+import {supportDate,supportMoney,epointEvidenceText} from './support-orders.js?v=replacement-history-1';
 
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 export function supportProfilePanel(layout,api){

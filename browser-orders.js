@@ -701,16 +701,19 @@ function netflixScreen(animation,create){
    const inputs=box.querySelector('.browser-delivery-credentials');
    inputs.replaceChildren();
    box.querySelector('.browser-replacement-notice')?.remove();
-   box.querySelector('.browser-replacement-old')?.remove();
+   box.querySelectorAll('.browser-replacement-old').forEach(row=>row.remove());
    if(d.replacement){
     box.querySelector('.browser-order-replacement')?.remove();
     const notice=document.createElement('div'),heading=document.createElement('strong'),body=document.createElement('span');
     notice.className='browser-replacement-notice';heading.textContent='🔁 Əvəzləmə · Yeni hesab · '+date(d.replacement.at);
     body.textContent=d.replacement.reason+' Aşağıdakı yeni məlumatlarla daxil olun. Müddətiniz dəyişmir.';
     notice.append(heading,body);box.prepend(notice);
-    const old=document.createElement('p'),email=document.createElement('s');
-    old.className='browser-replacement-old';email.textContent=d.replacement.oldEmail;
-    old.append('Köhnə hesab (artıq işləmir): ',email,' · ••••••••');inputs.after(old);
+    const history=d.replacement.history?.length?d.replacement.history:[d.replacement];
+    inputs.after(...history.map(entry=>{
+     const old=document.createElement('p'),email=document.createElement('s');
+     old.className='browser-replacement-old';email.textContent=entry.oldEmail||'Məlumat saxlanılmayıb';
+     old.append('Köhnə hesab (artıq işləmir): ',email);return old;
+    }));
    }
    for(const [key,label] of rows){
     const row=document.createElement('div'),title=document.createElement('span');title.textContent=label;row.append(title);
