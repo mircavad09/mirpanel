@@ -25,7 +25,7 @@ export async function cancelFulfillment(pool,actor,id,input){
   const presentation=cancellationPresentationInput({reason},order);
   if(input&&(!reason.trim()||reason.length>1000))
    throw Object.assign(Error('Ləğv səbəbini yazın (ən çox 1000 simvol).'),{status:400});
-  const pending=(await adminPendingDeliveries(c,[id],{progress:true}))[0];
+  const pending=(await adminPendingDeliveries(c,[id],{progress:true,allPending:order.fulfillment_hold==='renewal_scheduled'}))[0];
   if(!pending)throw unavailable();
   const lines=deliveryLines(order);
   const deliveries=await deliveryRecords(c,[id]);

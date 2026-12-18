@@ -147,7 +147,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
   renewalList.textContent=english()?'Loading…':'Yüklənir…';
   try{
    const data=await request('/api/team/order-renewals?'+new URLSearchParams({filter,page}));
-   const {renewalCard,ensureRenewalCardStyle}=await import('/community-assets/renewal-card.js?v=renewal-badges-1');
+   const {renewalCard,ensureRenewalCardStyle}=await import('/community-assets/renewal-card.js?v=renewal-deferred-1');
    ensureRenewalCardStyle();
    renewalSummary.textContent='Yenilənənlər '+Number(data.counts?.paid||0);
    renewalList.innerHTML=data.rows.map(row=>renewalCard(row)).join('');

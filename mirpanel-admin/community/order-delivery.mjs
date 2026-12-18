@@ -109,16 +109,18 @@ export async function adminPendingDeliveries(pool,ids,{progress=false,allPending
    and to_jsonb(o)->>'fulfillment_cancellation' is null
    and (o.payment_confirmed is true or o.status='approved')
    ${confirmedOnly?'and o.payment_confirmed is true':''}
+   ${allPending?'':"and coalesce(to_jsonb(o)->>'fulfillment_hold','')<>'renewal_scheduled'"}
    ${ids?'and o.id=any($1::uuid[])':''}
    and (o.payment_confirmed is true
      or (o.completed_at is null and exists(select 1 from ${M} m where m.event_key='payment:'||o.id::text))
      or exists(select 1 from ${D} d where d.order_id=o.id))`,ids?[ids]:[])).rows;
- if(!allPending)orders=orders.filter(o=>deliveryLines(o).some((line,i)=>{const r=renewalPresentations(o.checkout_snapshot).find(x=>x.line===i);return (!r||r.due)&&line.quantity>Number(o.delivered_units?.[i]||0);}));
+ const pendingLine=(o,r)=>!r||r.due||deliveryLines(o).length===1&&r.needsReview&&/conflict|changed/.test(r.timeSource||'');
+ if(!allPending)orders=orders.filter(o=>deliveryLines(o).some((line,i)=>{const r=renewalPresentations(o.checkout_snapshot).find(x=>x.line===i);return pendingLine(o,r)&&line.quantity>Number(o.delivered_units?.[i]||0);}));
  const supplierProgress=progress?await epinbyProgress(pool,orders.map(o=>o.id),{admin:true}):new Map();
  const remaining=(await Promise.all(orders.map(async o=>{
   const done=o.delivered_units||{};
   const deliveryAccess=progress?await epointDeliveryAccess(pool,o,{done}):null;
-  return {id:o.id,supplierProgress:supplierProgress.get(o.id),...(deliveryAccess?{deliveryAccess}:{}),remaining:deliveryLines(o).map((line,i)=>{const r=renewalPresentations(o.checkout_snapshot).find(x=>x.line===i);return !allPending&&r&&!r.due?0:Math.max(0,line.quantity-(done[i]||0));})};
+  return {id:o.id,supplierProgress:supplierProgress.get(o.id),...(deliveryAccess?{deliveryAccess}:{}),remaining:deliveryLines(o).map((line,i)=>{const r=renewalPresentations(o.checkout_snapshot).find(x=>x.line===i);return !allPending&&!pendingLine(o,r)?0:Math.max(0,line.quantity-(done[i]||0));})};
  }))).filter(o=>o.remaining.some(n=>n>0));
  return progress?remaining:remaining.map(o=>o.id);
 }
@@ -168,6 +170,7 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
    from public.payment_orders o where o.id=$1 and exists(select 1 from ${O} where order_id=o.id)${input?' for update of o':''}`,[id,uuid(input?.requestId)?input.requestId:null])).rows[0];
   if(!o)throw fail(404,'Hesaba bağlı sifariş tapılmadı.');
   if(!paid(o))throw fail(409,'Əvvəl ödəniş təsdiqlənməlidir.');
+  if(input&&o.fulfillment_hold==='renewal_scheduled')throw fail(409,'Yeniləmənin icra vaxtı hələ çatmayıb.');
   if(input&&!o.previous_delivery&&await waitingCustomer(db,id))throw fail(409,WAITING_CUSTOMER);
   const lines=deliveryLines(o),records=o.delivery_records,done=totals(records);
   const freshNetflix=i=>o.checkout_snapshot?.items?.[i]?.netflixPurchase===true&&lines[i]?.productId==='netflix';

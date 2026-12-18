@@ -226,8 +226,8 @@ export async function verifyRenewal(pool,user,id,productId,expected,{existing=fa
   if(existing)roomId=state.roomId;
  }
  if(x.days===null||!existing&&x.days<0||expected&&x.expiresOn!==expected)throw fail(409,'Abunəliyin müddəti dəyişib. Siyahını yeniləyin.');
+ if((await pool.query("select to_regclass('mirpanel_community.scheduled_renewals') present")).rows[0].present&&(await pool.query("select 1 from mirpanel_community.scheduled_renewals where source_id=$1 and (state in ('paid_waiting','awaiting_delivery','authorized','needs_funds','blocked') or base_expires_on=$2 and state<>'cancelled')",[id,x.expiresOn])).rowCount)throw fail(409,'Bu abunə üçün yeniləmə artıq ödənilib.');
  if(['preparing','renewal_waiting','pending','reserved'].includes(x.renewalStatus))throw fail(409,'Bu abunəlik üçün yeniləmə artıq davam edir.');
- if((await pool.query("select to_regclass('mirpanel_community.scheduled_renewals') present")).rows[0].present&&(await pool.query("select 1 from mirpanel_community.scheduled_renewals where source_id=$1 and base_expires_on=$2 and state<>'cancelled'",[id,x.expiresOn])).rowCount)throw fail(409,'Bu müddət üçün yenilənmə artıq planlaşdırılıb.');
  return {...(roomId?{roomId}:{}),id:x.id,expiresOn:x.expiresOn,orderCode:x.orderCode,sourceLine:x.sourceLine,sourceUnit:x.sourceUnit,...(existing?{kind:'existing',dueAt:renewalDueAt(x.expiresAt),timingVersion:1,timeSource:x.expiryTimeSource||'date-only-expiry'}:{})};
 }
 // Optional current sales information must never hold saved service history hostage.
@@ -245,7 +245,12 @@ export async function customerSubscriptions(pool,user,catalog,snapshot,sources=n
  const visible=entries;
  if(!visible.length)return {accountId:user,subscriptions:[]};
  const scheduled=(await pool.query("select to_regclass('mirpanel_community.scheduled_renewals') present")).rows[0].present?
-  (await pool.query("select source_id,state,method,base_expires_on::text from mirpanel_community.scheduled_renewals where user_id=$1 and source_id=any($2::uuid[]) and state<>'cancelled' order by created_at desc",[user,visible.map(x=>x.id)])).rows:[];
+  (await pool.query(`select source_id,state,method,base_expires_on::text,
+   (due_at at time zone 'Asia/Baku')::date::text planned_starts_on,
+   ((due_at at time zone 'Asia/Baku')+case when period_unit='days' then make_interval(days=>period_count)
+    else make_interval(months=>period_count) end-interval '1 day')::date::text planned_ends_on
+   from mirpanel_community.scheduled_renewals where user_id=$1 and source_id=any($2::uuid[])
+   and state<>'cancelled' order by created_at desc`,[user,visible.map(x=>x.id)])).rows:[];
  // Expiry data remains useful if catalog or inventory is temporarily unavailable.
  const [{data,stock},special]=await Promise.all([
   sources||subscriptionSources(catalog,snapshot),
@@ -284,7 +289,8 @@ export async function customerSubscriptions(pool,user,catalog,snapshot,sources=n
   x.renewalUnavailable=x.renewUrl?null:data&&stock&&special?'Məhsulun satışı hazırda bağlıdır.':'Satış məlumatı hazırda alınmır. Yenidən yoxlayın.';
   const renewal=scheduled.find(r=>r.source_id===x.id);if(renewal){x.renewalBlocked=true;x.renewalMessage=({paid_waiting:'Ödənilib — yenilənmə gözlənilir',awaiting_delivery:'Ödənilib — təhvil gözlənilir',delivered:'Yenilənib',needs_funds:'Yenilənmə qeydə alınıb — balans çatmır',blocked:'Yenilənmə yoxlanılır',authorized:'Yenilənmə planlaşdırılıb'})[renewal.state]||'Yenilənmə qeydə alınıb';}
   if(renewal&&['paid_waiting','awaiting_delivery','delivered'].includes(renewal.state)){
-   x.paidRenewal={method:renewal.method,state:renewal.state,expiresOn:renewal.base_expires_on};
+   x.paidRenewal={method:renewal.method,state:renewal.state,expiresOn:renewal.base_expires_on,
+    ...(renewal.state==='paid_waiting'?{plannedStartsOn:renewal.planned_starts_on,plannedEndsOn:renewal.planned_ends_on}:{})};
   }
  }
  return {accountId:user,subscriptions:visible.sort((a,b)=>Number(a.expired)-Number(b.expired)||(a.expired?String(b.expiresOn).localeCompare(String(a.expiresOn)):(a.days??Infinity)-(b.days??Infinity))||a.title.localeCompare(b.title,'az'))};
@@ -320,11 +326,11 @@ export async function verifyNetflixPurchase(c,user,id,expected,{previousPayment=
  const x=(await bases(c,user,id,true))[0];
  if(x?.productId!=='netflix'||!x.expiresOn)throw fail(404,'Netflix Şəxsi abunəliyi tapılmadı.');
  if(expected!==x.expiresOn)throw fail(409,'Abunəliyin müddəti dəyişib. Paketləri yenidən açın.');
+ if((await c.query("select 1 from mirpanel_community.scheduled_renewals where user_id=$1 and source_id=$2 and state<>'cancelled'",[user,id])).rowCount)
+  throw fail(409,'Bu abunə üçün yeniləmə artıq ödənilib.');
  const replacedAttempt=x.openRenewal?.id===previousPayment&&!x.openRenewal?.paid;
  if(!replacedAttempt&&(x.openRenewal||['pending','reserved','preparing','renewal_waiting','renewed'].includes(x.renewalStatus)))
   throw fail(409,'Bu abunəlik üçün sifariş artıq mövcuddur. Sifarişlərim bölməsində vəziyyətə baxın.');
- if((await c.query("select 1 from mirpanel_community.scheduled_renewals where user_id=$1 and source_id=$2 and state<>'cancelled'",[user,id])).rowCount)
-  throw fail(409,'Bu abunəlik üçün planlaşdırılmış yeniləmə mövcuddur.');
  const dueAt=renewalDueAt(x.netflixDueAt||x.expiresAt);
  const expired=dueAt?Date.parse(dueAt)<=Date.now():x.days<0;
  return {kind:'netflix-new',id,expiresOn:x.expiresOn,orderCode:x.orderCode,sourceLine:x.sourceLine,sourceUnit:x.sourceUnit,

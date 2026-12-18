@@ -104,8 +104,9 @@ export function createAccountOrders({security,store,resolve}){
    if(cursor){try{const c=JSON.parse(security.decryptSecret(cursor));if(c.purpose!=='account-orders-page'||c.userId!==s.userId||!Number.isFinite(Date.parse(c.createdAt))||! /^[0-9a-f-]{36}$/.test(c.id))throw Error();before=c.createdAt;id=c.id;}catch{throw Object.assign(Error('Səhifə göstəricisi düzgün deyil.'),{status:400});}}
    const catalogRequest=Promise.resolve().then(()=>s.catalog?.()).catch(()=>null);
    const [rows,target]=await Promise.all([s.page(before,id),!cursor&&code?s.byCode?.(code):null]);
-   const page=rows.slice(0,20).filter(customerOrderConfirmed),last=rows.slice(0,20).at(-1);
-   if(target&&customerOrderConfirmed(target)&&!page.some(o=>o.id===target.id))page.unshift(target);
+   const visible=o=>customerOrderConfirmed(o)&&o.fulfillment_hold!=='renewal_scheduled';
+   const page=rows.slice(0,20).filter(visible),last=rows.slice(0,20).at(-1);
+   if(target&&visible(target)&&!page.some(o=>o.id===target.id))page.unshift(target);
    const [storedDeliveries,catalog,supplierProgress,historyPrices,exactExpiries]=await Promise.all([s.deliveries?.(page.map(o=>o.id)),catalogRequest,s.supplierProgress?.(page.map(o=>o.id)),historicalPrices(s.deliveryDatabase,page),
     scheduledOrderExpiries(s.deliveryDatabase,page.filter(o=>o.checkout_snapshot?.scheduledRenewalId||o.checkout_snapshot?.items?.[0]?.renewalScheduleId).map(o=>o.id))]);
    const netflixLines=new Map(page.map(o=>[o.id,deliveryLines(o)]));

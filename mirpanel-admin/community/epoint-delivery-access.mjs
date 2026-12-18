@@ -6,6 +6,7 @@ export async function epointDeliveryAccess(c,o,{actor='admin',done={},externalMa
   to_regclass('${S}ready_stock_plans') stock,to_regclass('${S}seller_tasks') sellers,to_regclass('${S}api_dispatches') dispatches,
   to_regclass('public.employee_order_assignments') employees`)).rows[0];
  const block=reason=>({allowed:false,reason,lines:[]});
+ if(o.fulfillment_hold==='renewal_scheduled')return block('Yeniləmənin icra vaxtı hələ çatmayıb.');
  if(!found.purchases)return block('Elektron ödənişin server qeydi tapılmadı.');
  const p=(await c.query(`select p.*,q.purpose,q.user_id request_user,q.method request_method,q.cents request_cents,q.candidate_transaction,q.state request_state,to_jsonb(q)->>'recovery_hold' recovery_hold,q.result_status,
   exists(select 1 from ${S}community_order_owners ow where ow.order_id=p.order_id and ow.user_id=p.user_id) owner_bound

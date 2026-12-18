@@ -4,7 +4,7 @@ const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;
 const dateParts=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const dayNumber=ts=>Math.floor((ts+14400000)/86400000);
 export function renewalDate(value){
- const end=Date.parse(value);
+ const end=typeof value==='number'?value:Date.parse(value);
  if(!Number.isFinite(end))return null;
  const p=Object.fromEntries(dateParts.formatToParts(end).map(x=>[x.type,x.value]));
  return {end,date:`${p.day}.${p.month}.${p.year}`,time:`${p.hour}:${p.minute}`};
@@ -13,8 +13,11 @@ export function renewalCard(row,now=Date.now()){
  const end=renewalDate(row.dueAt),paid=renewalDate(row.paidAt);
  const confirmed=!!paid||['paid_waiting','awaiting_delivery','delivered'].includes(row.state);
  const automatic=row.method==='new_account';
- const days=end?dayNumber(end.end)-dayNumber(now):null;
- const remain=days===null?'':days<0||days===0&&end.end<=now?'Bitdi':days===0?'Bu gün bitir':days===1?'Sabah bitir':days+' gün qalıb';
+ // A midnight transition belongs to the day following the final paid day.
+ const midnight=end&&(end.end+14400000)%86400000===0;
+ const lastPaid=midnight?renewalDate(end.end-1):end;
+ const days=lastPaid?dayNumber(lastPaid.end)-dayNumber(now):null;
+ const remain=days===null?'':end.end<=now?'Bitdi':days===0?'Bu gün bitir':days===1?'Sabah bitir · 1 gün':days+' gün qalıb';
  const daysInPeriod=Math.max(1,(row.periodCount||1)*(row.periodUnit==='months'?30:1));
  const progress=end?Math.round(Math.min(100,Math.max(0,100-100*(end.end-now)/(daysInPeriod*86400000)))):0;
  const waiting=row.state==='paid_waiting'||['authorized','needs_funds','blocked'].includes(row.state);
@@ -30,15 +33,15 @@ export function renewalCard(row,now=Date.now()){
   ${row.sourceOrderCode?`<small>Köhnə sifariş № ${esc(row.sourceOrderCode)}</small>`:''}
   ${row.customer?`<small>${esc(row.customer)}${row.customerId?' · ID '+esc(row.customerId):''}</small>`:''}
   ${row.method?`<span class="renewalTag renewalTagMethod">${renewalIcon(automatic?'bolt':'hand')} ${automatic?'Avtomatik təhvil':'Əl ilə'}</span>`:''}</div>
-  ${end?`<aside class="renewalExpiry"><span>Köhnə abunə bitir</span><time datetime="${esc(row.dueAt)}">${end.date}<small>${end.time}, Bakı vaxtı</small></time>
-   <strong class="renewalDays" data-urgency="${days<=0?'high':days<=2?'soon':'normal'}">${remain}</strong>
+  ${end?`<aside class="renewalExpiry"><span>Hesabın bitmə vaxtı</span><time datetime="${esc(row.dueAt)}">${lastPaid.date}<small>${midnight?'Ertəsi gün 00:00':end.time}, Bakı vaxtı</small></time>
+   <strong class="renewalDays" data-urgency="${days<=1?'high':days<=5?'soon':'normal'}">${remain}</strong>
    <progress max="100" value="${progress}" aria-label="Abunəliyin keçən müddəti"></progress>
-   ${waiting&&row.method?`<small class="renewalStock"${automatic?` data-stock="${row.stockAvailable===true?'yes':'no'}"`:''}>${automatic?(row.stockAvailable===true?'Stokda var — bitən kimi avtomatik veriləcək':'Stokda yoxdur — bitənə qədər stok əlavə edin'):'Bitəndə Gözləyən-ə düşəcək'}</small>`:''}
-   ${row.canMove?`<button class="btn" data-renewal-move="${esc(row.id)}">İndi Gözləyənlərə köçür</button>`:''}</aside>`:''}</article>`;
+   ${waiting&&row.method?`<small class="renewalStock"${automatic?` data-stock="${row.stockAvailable===true?'yes':'no'}"`:''}>${automatic?(row.stockAvailable===true?'Stok var → avtomatik təhvil':'Stok yoxdur → Gözləyən sifarişlər'):'Bitəndə → Gözləyən sifarişlər'}</small>`:''}
+   ${row.state==='paid_waiting'&&row.orderId?`<button class="btn danger" data-renewal-cancel="${esc(row.orderId)}">Ləğv et</button>`:''}</aside>`:''}</article>`;
 }
 
 export function ensureRenewalCardStyle(){
- const href='/community-assets/renewal-card.css?v=renewal-badges-1';
+ const href='/community-assets/renewal-card.css?v=renewal-deferred-1';
  if(!document.querySelector('link[data-renewal-card-style]')){
   const link=document.createElement('link');
   link.rel='stylesheet';link.href=href;link.dataset.renewalCardStyle='';document.head.append(link);

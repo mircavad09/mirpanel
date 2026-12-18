@@ -981,11 +981,16 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
   }
   async function loadOrders({automatic=false}={}) {
     if(window.MirpanelTeam?.role==='seller'){document.dispatchEvent(new Event('mirpanel:seller-order-change'));return;}
-    void renderOwnerRenewalRepair().catch(()=>{});
     if(!automatic||!recoveryReport)renderDeliveryRecovery();
     // Renewal sub-states remain on the server; the tab has one paid list.
     if(['expiring','renewals'].includes(paymentState.orderQuery.tab)){
       void renderScheduledRenewals().catch(()=>{});
+      if(paymentState.orderQuery.tab==='renewals'){
+        ++paymentState.orderRequestSequence;
+        $p('paymentOrdersList')?.replaceChildren();
+        if($p('paymentOrdersStatus'))$p('paymentOrdersStatus').textContent='';
+        return;
+      }
       if(window.MirpanelTeam?.role==='staff'){$p('paymentOrdersList')?.replaceChildren();return;}
     }
     const status = $p("paymentOrdersStatus"); const list = $p("paymentOrdersList");
@@ -1121,32 +1126,7 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
 
   let renewalFilter='waiting',renewalRange='all',renewalPage=1,renewalRequest=0,renewalTab;
   const renewalDate=new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',day:'2-digit',month:'2-digit',year:'numeric'});
-  const renewalCards=()=>import('/community-assets/renewal-card.js?v=renewal-badges-1');
-  let ownerRepair,ownerRepairModule;
-  async function renderOwnerRenewalRepair(){
-    const active=()=>!window.MirpanelTeam&&!/^\/team(?:\/|$)/.test(location.pathname)&&paymentState.orderQuery.tab==='renewals';
-    if(!active()){ownerRepair?.show(false);return;}
-    if(!ownerRepair){
-      ownerRepairModule??=import('/community-assets/admin-renewal-repair.js?v=renewal-repair-1').catch(error=>{ownerRepairModule=null;throw error;});
-      const {createRenewalRepair}=await ownerRepairModule;
-      const anchor=$p('scheduledRenewals')||$p('paymentOrdersList');
-      if(!active()||!anchor)return;
-      ownerRepair??=createRenewalRepair(anchor,{api:paymentApi,onApplied:async()=>{
-        invalidateOrders();
-        const revision=orderRevision;
-        const pending=new URLSearchParams(Object.entries(emptyQuery('pending')).filter(([,value])=>value!==''));
-        pending.set('pendingStage',paymentState.pendingStage);
-        pending.set('listOnly','true');
-        const warmPending=requestOrderPage(pending).then(result=>{
-          if(revision===orderRevision&&Array.isArray(result.orders)&&result.statistics&&result.pagination)
-            orderPages.set(pending.toString(),result);
-        });
-        await Promise.allSettled([loadOrders(),refreshOrderCounts(true),warmPending]);
-      }});
-    }
-    ownerRepair.show(true);
-    if(!ownerRepair.isBusy())await ownerRepair.refresh();
-  }
+  const renewalCards=()=>import('/community-assets/renewal-card.js?v=renewal-deferred-1');
   const renewalReadPath=()=>window.MirpanelTeam?'/api/team/order-renewals':'/api/admin/community/renewals';
   async function renderScheduledRenewals(){
     let host=$p('scheduledRenewals');
@@ -1157,16 +1137,22 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
     const request=++renewalRequest;
     try{
       const data=await paymentApi(renewalReadPath()+'?'+new URLSearchParams({filter:renewalFilter,range:renewalRange,page:renewalPage}));if(request!==renewalRequest||paymentState.orderQuery.tab!==tab)return;
-      const names={waiting:'Yenilənmə gözləyənlər',renewed:'Yenilənənlər',unrenewed:'Yenilənməyənlər',delivery:'Ödənilib — təhvil gözlənilir'};
+      const names=tab==='renewals'?{waiting:'Yenilənənlər'}:{unrenewed:'Yenilənməyənlər',renewed:'Yenilənənlər',delivery:'Ödənilib — təhvil gözlənilir'};
       const {renewalCard,ensureRenewalCardStyle}=await renewalCards();
       if(request!==renewalRequest||paymentState.orderQuery.tab!==tab)return;
       ensureRenewalCardStyle();
       const count=$p('paymentRenewalCount');if(count)count.textContent=String(data.counts?.paid??0);
-      host.innerHTML=`<h3>Müddətli məhsul yenilənmələri</h3><div class="renewalFilterBar">${Object.entries(names).map(([key,name])=>`<button class="btn ${key===renewalFilter?'primary':''}" data-renewal-filter="${key}">${name}</button>`).join('')}</div><div class="renewalRows">${data.rows.map(row=>renewalCard(row)).join('')||'<p>Bu seçimdə qeyd yoxdur.</p>'}</div><div class="renewalFilterBar"><button class="btn" data-renewal-prev ${data.page<=1?'disabled':''}>Əvvəlki</button><span>${data.page} / ${data.pages}</span><button class="btn" data-renewal-next ${data.page>=data.pages?'disabled':''}>Növbəti</button></div>${window.MirpanelTeam?'':`<details><summary>Məhsul və paket üzrə yenilənmə qaydaları</summary>${data.policies.map((p,i)=>`<label class="renewalPolicy"><span>${escp(p.title)} — ${escp(p.plan)}</span><select data-renewal-policy="${i}">${Object.entries({new_account:'Stokdan yeni hesab təqdim et',extend_existing:'Mövcud hesabın müddətini uzat',operator:'Operator tərəfindən yenilə',disabled:'Yenilənmə bağlıdır'}).map(([v,label])=>`<option value="${v}" ${v===p.method?'selected':''}>${label}</option>`).join('')}</select></label>`).join('')}</details>`}<p data-renewal-error role="status"></p>`;
+      host.innerHTML=`<div class="renewalFilterBar">${Object.entries(names).map(([key,name])=>`<button class="btn ${key===renewalFilter?'primary':''}" data-renewal-filter="${key}">${name}</button>`).join('')}</div><div class="renewalRows">${data.rows.map(row=>renewalCard(row)).join('')||'<p>Bu seçimdə qeyd yoxdur.</p>'}</div><div class="renewalFilterBar"><button class="btn" data-renewal-prev ${data.page<=1?'disabled':''}>Əvvəlki</button><span>${data.page} / ${data.pages}</span><button class="btn" data-renewal-next ${data.page>=data.pages?'disabled':''}>Növbəti</button></div>${window.MirpanelTeam?'':`<details><summary>Məhsul və paket üzrə yenilənmə qaydaları</summary>${data.policies.map((p,i)=>`<label class="renewalPolicy"><span>${escp(p.title)} — ${escp(p.plan)}</span><select data-renewal-policy="${i}">${Object.entries({new_account:'Stokdan yeni hesab təqdim et',extend_existing:'Mövcud hesabın müddətini uzat',operator:'Operator tərəfindən yenilə',disabled:'Yenilənmə bağlıdır'}).map(([v,label])=>`<option value="${v}" ${v===p.method?'selected':''}>${label}</option>`).join('')}</select></label>`).join('')}</details>`}<p data-renewal-error role="status"></p>`;
       if(renewalFilter==='waiting'){
         const labels={all:'Hamısı',week:'Bu həftə bitənlər',tomorrow:'Sabah bitənlər'};
         host.querySelector('.renewalRows').insertAdjacentHTML('beforebegin',`<div class="renewalFilterBar">${Object.entries(labels).map(([key,label])=>`<button class="btn ${key===renewalRange?'primary':''}" data-renewal-range="${key}">${label} · ${Number(data.counts?.[key]||0)}</button>`).join('')}</div>`);
         host.querySelectorAll('[data-renewal-range]').forEach(button=>button.onclick=()=>{renewalRange=button.dataset.renewalRange;renewalPage=1;void renderScheduledRenewals();});
+        host.querySelectorAll('[data-renewal-cancel]').forEach(button=>button.onclick=async()=>{
+          button.disabled=true;
+          try{await handleOrderAction({dataset:{paymentOrderId:button.dataset.renewalCancel}},'cancel-fulfillment');}
+          catch(error){host.querySelector('[data-renewal-error]').textContent=error.message;}
+          finally{button.disabled=false;}
+        });
         host.querySelectorAll('[data-renewal-move]').forEach(button=>button.onclick=async()=>{
           if(button.disabled)return;
           button.disabled=true;

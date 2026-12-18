@@ -8,7 +8,7 @@ if(process.argv.includes('--live')){
  const response=await fetch('https://mirpanel.com/sebet');
  assert.ok(response.ok);
  const html=await response.text();
- assert.ok(html.includes('/community-assets/shop-ui.js?v=balancefix-1'),'direct cart uses current shop UI');
+ assert.ok(html.includes('/community-assets/shop-ui.js?v=renewal-hold-1'),'direct cart uses current shop UI');
  assert.ok(html.includes('/site-header.js?v=balancefix-1'),'direct cart uses current header');
 }
 const scripts=new Map();

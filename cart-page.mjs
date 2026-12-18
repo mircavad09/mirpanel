@@ -7,5 +7,5 @@ export const cartPageContent = `<main id="shopApp" class="shop-page" data-cart-p
 </main>`;
 
 export const cartPageStyle = '<link rel="stylesheet" href="/cart-store.css?v=product-actions-20261127">';
-export const cartPageScript = '<script defer src="/cart-store.js?v=separate-checkout-20261211"></script><link rel="stylesheet" href="/community-assets/shop.css?v=balancefix-1"><script type="module" src="/community-assets/shop-ui.js?v=balancefix-1"></script>';
+export const cartPageScript = '<script defer src="/cart-store.js?v=separate-checkout-20261211"></script><link rel="stylesheet" href="/community-assets/shop.css?v=balancefix-1"><script type="module" src="/community-assets/shop-ui.js?v=renewal-hold-1"></script>';
 
