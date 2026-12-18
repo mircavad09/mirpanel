@@ -1,6 +1,11 @@
 {
   "name": "mirpanel-regression",
   "private": true,
-  "scripts": {"test:regression": "node tests/regression/run-postgres.mjs"},
-  "devDependencies": {"postgres": "3.4.7"}
+  "scripts": {
+    "test:regression": "node tests/regression/run-postgres.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1",
+    "postgres": "3.4.7"
+  }
 }
