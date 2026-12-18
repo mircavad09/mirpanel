@@ -4,7 +4,7 @@ export const MANUAL_STOP='MANUAL_DELIVERY_SUPERSEDED';
 // A preview is read-only and never contacts a provider or stops a job.
 export async function manualDeliverySafety(c,o,lines,done,{write=false,line,actor,requestId}={}){
  const tables=(await c.query(`select to_regclass('${S}api_dispatches') dispatches,to_regclass('${S}epinby_order_units') units,to_regclass('${S}fulfillment_holds') holds,to_regclass('${S}seller_tasks') sellers,to_regclass('${S}ready_stock_plans') stock,to_regclass('public.employee_order_assignments') employees`)).rows[0];
- let globalReason=o.fulfillment_cancellation?'Qalan məhsullar ləğv edilib.':o.checkout_snapshot?.epointPayment?.fulfillmentHold?'Ləğv müraciətinə görə təhvil dayandırılıb.':null;
+ let globalReason=o.fulfillment_hold==='renewal_scheduled'?'Yeniləmənin icra vaxtı hələ çatmayıb.':o.fulfillment_cancellation?'Qalan məhsullar ləğv edilib.':o.checkout_snapshot?.epointPayment?.fulfillmentHold?'Ləğv müraciətinə görə təhvil dayandırılıb.':null;
  if(!globalReason&&tables.holds&&(await c.query(`select 1 from ${S}fulfillment_holds where order_id=$1 and released_at is null`,[o.id])).rowCount)globalReason='Təhvil qəsdən dayandırılıb. Əvvəl mövcud müraciəti yoxlayın.';
  if(!globalReason&&tables.employees&&(await c.query("select 1 from public.employee_order_assignments where order_id=$1 and state not in('CANCELLED','COMPLETED')",[o.id])).rowCount)globalReason='Sifariş işçinin icrasındadır. Əvvəl işçi təyinatını yoxlayın.';
  const jobs=tables.dispatches?(await c.query(`select id,line_index,state,external_id,settings,supplier_id from ${S}api_dispatches where order_id=$1${write?' for update':''}`,[o.id])).rows:[];

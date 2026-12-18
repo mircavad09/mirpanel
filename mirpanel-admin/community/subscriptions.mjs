@@ -226,8 +226,8 @@ export async function verifyRenewal(pool,user,id,productId,expected,{existing=fa
   if(existing)roomId=state.roomId;
  }
  if(x.days===null||!existing&&x.days<0||expected&&x.expiresOn!==expected)throw fail(409,'Abunəliyin müddəti dəyişib. Siyahını yeniləyin.');
+ if((await pool.query("select to_regclass('mirpanel_community.scheduled_renewals') present")).rows[0].present&&(await pool.query("select 1 from mirpanel_community.scheduled_renewals where source_id=$1 and (state in ('paid_waiting','awaiting_delivery','authorized','needs_funds','blocked') or base_expires_on=$2 and state<>'cancelled')",[id,x.expiresOn])).rowCount)throw fail(409,'Bu abunə üçün yeniləmə artıq ödənilib.');
  if(['preparing','renewal_waiting','pending','reserved'].includes(x.renewalStatus))throw fail(409,'Bu abunəlik üçün yeniləmə artıq davam edir.');
- if((await pool.query("select to_regclass('mirpanel_community.scheduled_renewals') present")).rows[0].present&&(await pool.query("select 1 from mirpanel_community.scheduled_renewals where source_id=$1 and base_expires_on=$2 and state<>'cancelled'",[id,x.expiresOn])).rowCount)throw fail(409,'Bu müddət üçün yenilənmə artıq planlaşdırılıb.');
  return {...(roomId?{roomId}:{}),id:x.id,expiresOn:x.expiresOn,orderCode:x.orderCode,sourceLine:x.sourceLine,sourceUnit:x.sourceUnit,...(existing?{kind:'existing',dueAt:renewalDueAt(x.expiresAt),timingVersion:1,timeSource:x.expiryTimeSource||'date-only-expiry'}:{})};
 }
 // Optional current sales information must never hold saved service history hostage.
@@ -326,11 +326,11 @@ export async function verifyNetflixPurchase(c,user,id,expected,{previousPayment=
  const x=(await bases(c,user,id,true))[0];
  if(x?.productId!=='netflix'||!x.expiresOn)throw fail(404,'Netflix Şəxsi abunəliyi tapılmadı.');
  if(expected!==x.expiresOn)throw fail(409,'Abunəliyin müddəti dəyişib. Paketləri yenidən açın.');
+ if((await c.query("select 1 from mirpanel_community.scheduled_renewals where user_id=$1 and source_id=$2 and state<>'cancelled'",[user,id])).rowCount)
+  throw fail(409,'Bu abunə üçün yeniləmə artıq ödənilib.');
  const replacedAttempt=x.openRenewal?.id===previousPayment&&!x.openRenewal?.paid;
  if(!replacedAttempt&&(x.openRenewal||['pending','reserved','preparing','renewal_waiting','renewed'].includes(x.renewalStatus)))
   throw fail(409,'Bu abunəlik üçün sifariş artıq mövcuddur. Sifarişlərim bölməsində vəziyyətə baxın.');
- if((await c.query("select 1 from mirpanel_community.scheduled_renewals where user_id=$1 and source_id=$2 and state<>'cancelled'",[user,id])).rowCount)
-  throw fail(409,'Bu abunəlik üçün planlaşdırılmış yeniləmə mövcuddur.');
  const dueAt=renewalDueAt(x.netflixDueAt||x.expiresAt);
  const expired=dueAt?Date.parse(dueAt)<=Date.now():x.days<0;
  return {kind:'netflix-new',id,expiresOn:x.expiresOn,orderCode:x.orderCode,sourceLine:x.sourceLine,sourceUnit:x.sourceUnit,

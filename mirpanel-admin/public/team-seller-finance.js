@@ -297,7 +297,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
  function renderCard(o){
   const box=el('article',null,'paymentOrderAdminCard sellerOrderCard'),header=el('div',null,'sellerOrderHeader'),content=el('div',null,'sellerOrderDetails');
   box.dataset.paymentOrderId=o.id;box.dataset.orderCode=o.code;box.dataset.state=o.state;
-  const statusLabels={completed:english()?'✓ Completed':'✓ Tamamlandı',pending:tx('pending','Gözləyir'),info:tx('waitingCustomer','Müştəri gözlənilir'),cancelled:tt('cancelledBadge','Ləğv edildi')};
+  const statusLabels={completed:english()?'✓ Completed':'✓ Tamamlandı',pending:tx('pending','Gözləyir'),info:tx('waitingCustomer','Müştəridən geri dönüş gözlənilir'),cancelled:tt('cancelledBadge','Ləğv edildi')};
   const active=o.lines.reduce((sum,line)=>sum+line.quantity,0);
   const caption=o.partialUnits?(english()?active+' active · '+o.partialUnits+' cancelled':active+' aktiv · '+o.partialUnits+' ləğv edildi'):statusLabels[o.state];
   const pill=el('span',caption,'statusPill sellerOrderBadge');pill.dataset.state=o.partialUnits?'partial':o.state;
@@ -325,7 +325,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
   if(['pending','info'].includes(o.state)){
    const chip=el('span',o.passwordUpdatedAt?(english()?'Updated password':'Şifrə yenilənib'):(english()?'New':'Yeni'),'sellerOrderArrival');
    chip.dataset.updated=String(!!o.passwordUpdatedAt);header.prepend(chip);
-   if(o.passwordUpdatedAt)content.append(el('p',tx('passwordUpdated','Müştəri şifrəni yenilədi'),'sellerPasswordUpdated'));
+   if(o.passwordUpdatedAt)header.append(el('span',tx('passwordUpdated','Müştəri şifrəni yenilədi'),'sellerPasswordUpdated'));
   }
   if(completedToday&&o.completedBy)meta.append(data(el('span',(english()?'Completed by: ':'Tamamladı: ')+o.completedBy)));
   o.lines.forEach((line,i)=>{
@@ -342,11 +342,11 @@ export function mountSellerOrderTabs(host,request=financeApi){
     }
     section.append(amounts);
    }
-   if(o.canDeliver===true&&(line.remaining>0||o.correction)){
+   if((o.canDeliver===true||o.state==='info')&&(line.remaining>0||o.correction)){
     const actions=el('div',null,'paymentOrderActions');
-    const problem=b(o.passwordUpdatedAt?tx('problemAgain','Yenidən problem bildir'):cardText('wrongPassword','⚠ Şifrə yanlışdır'),()=>window.MirpanelTeamV2?.openSellerProblem(o.id));problem.dataset.teamProblem='';
+    const problem=b(o.passwordUpdatedAt||o.state==='info'?tx('problemAgain','Yenidən problem bildir'):cardText('wrongPassword','⚠ Şifrə yanlışdır'),()=>window.MirpanelTeamV2?.openSellerProblem(o.id));problem.dataset.teamProblem='';
     const deliver=b(cardText('deliver','✓ Təhvil ver'),()=>openDelivery(o,line,i,who));deliver.classList.add('primary');deliver.dataset.sellerDeliver='';deliver.disabled=o.state==='info'||!line.delivery;
-    actions.append(problem,deliver);section.append(actions);
+    actions.append(problem);if(o.canDeliver)actions.append(deliver);section.append(actions);
    }
    if(o.canReportCorrection&&line.account?.password&&line.account.password!=='••••'){
     const actions=el('div',null,'paymentOrderActions');
@@ -384,13 +384,13 @@ export function mountSellerOrderTabs(host,request=financeApi){
    const second=window.MirpanelTeamPreferences?.value?.second_currency;
    summary.replaceChildren(metrics(totals,['INR','PKR'].includes(second)?[second]:[],english()?['Orders','Sales','Cost','Profit']:['Sifarişlər','Satış','Maya','Qazanc']));
    drawReport(d);
-   const byDay=new Map(d.groups.map(g=>[g.day,el('section',null,'sellerOrderDay')]));
-   for(const g of d.groups){
-    const block=byDay.get(g.day),head=el('div',null,'teamOrderDayHead');
-    head.append(el('h3',(g.day===d.today?(english()?'Today':'Bu gün')+' · ':'')+localDay(g.day)));block.append(head);
+   const groups=[];let day=null,block=null;
+   for(const o of d.items){
+    if(o.day!==day){day=o.day;block=el('section',null,'sellerOrderDay');
+     const head=el('div',null,'teamOrderDayHead');head.append(el('h3',(day===d.today?(english()?'Today':'Bu gün')+' · ':'')+localDay(day)));block.append(head);groups.push(block);}
+    block.append(renderCard(o));
    }
-   for(const o of d.items)byDay.get(o.day).append(renderCard(o));
-   const replace=()=>list.replaceChildren(...byDay.values());
+   const replace=()=>list.replaceChildren(...groups);
    if(window.AdminLive)window.AdminLive.preserve(list,replace);else replace();
    if(d.pagination)params.set('page',d.pagination.page);
    visibleQuery=params.toString();

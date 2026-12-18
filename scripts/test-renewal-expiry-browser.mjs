@@ -58,7 +58,7 @@ try{
   assert.match(await page.locator('.subs-renewed-details').last().textContent(),/18\.12\.2026.*Qalıb: 1 gün/);
   assert.match(await page.locator('.subs-renewed-details').last().textContent(),/Yeni müddət: 19\.12\.2026 – 18\.01\.2027/);
   assert.match(await page.locator('.subs-summary').textContent(),/· 2 abunəlik/);
-  assert.match(await page.locator('.subs-card').last().textContent(),/yeni hesab məlumatları Sifarişlərim-də görünəcək/);
+  assert.match(await page.locator('.subs-card').last().textContent(),/Yeniləmə ödənilib — 19\.12\.2026 tarixində aktivləşəcək/);
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.screenshot({path:`${out}/subscriptions-${width}.png`,fullPage:true});
   console.log('PASS admin and customer renewal cards '+width+' px');

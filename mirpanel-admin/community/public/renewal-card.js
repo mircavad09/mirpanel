@@ -37,7 +37,7 @@ export function renewalCard(row,now=Date.now()){
    <strong class="renewalDays" data-urgency="${days<=1?'high':days<=5?'soon':'normal'}">${remain}</strong>
    <progress max="100" value="${progress}" aria-label="Abunəliyin keçən müddəti"></progress>
    ${waiting&&row.method?`<small class="renewalStock"${automatic?` data-stock="${row.stockAvailable===true?'yes':'no'}"`:''}>${automatic?(row.stockAvailable===true?'Stok var → avtomatik təhvil':'Stok yoxdur → Gözləyən sifarişlər'):'Bitəndə → Gözləyən sifarişlər'}</small>`:''}
-   ${row.canMove?`<button class="btn" data-renewal-move="${esc(row.id)}">İndi Gözləyənlərə köçür</button>`:''}</aside>`:''}</article>`;
+   ${row.state==='paid_waiting'&&row.orderId?`<button class="btn danger" data-renewal-cancel="${esc(row.orderId)}">Ləğv et</button>`:''}</aside>`:''}</article>`;
 }
 
 export function ensureRenewalCardStyle(){

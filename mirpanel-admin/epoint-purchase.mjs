@@ -61,6 +61,11 @@ export async function settlePurchase(c,result){
  const {rows:[{paid_at:confirmedAt}]}=await c.query('update mirpanel_community.epoint_purchases set transaction=$2,paid_at=clock_timestamp(),state=$3,fee_cents=$4 where id=$1 returning paid_at',[p.id,result.transaction,state,fee]);
  await c.query("update public.payment_orders set payment_confirmed=$3,checkout_snapshot=jsonb_set(checkout_snapshot,'{epointPayment}',(checkout_snapshot->'epointPayment')||$2::jsonb) where id=$1",[p.order_id,JSON.stringify({state,providerStatus:'success',recoveryIssue:null,cancelled:false,feeCents:fee,feeSource:p.fee_source,feeBasisPoints:p.fee_basis_points,paid:true,confirmedAt}),!balance]);
  await capturePaymentFee(c,p.id);
+ if(!winner&&order.checkout_snapshot?.items?.[0]?.renewalHoldContract){
+  const {attachPaidCheckout}=await import('./community/scheduled-renewals.mjs');
+  const renewal=await attachPaidCheckout(c,null,p.order_id);
+  if(!renewal)throw fail(409,'Bu abunə üçün yeniləmə artıq ödənilib.');
+ }
  if(!winner){
   const unused=(await c.query('select p.id,o.id order_id,o.reservation_id from mirpanel_community.epoint_purchases p join mirpanel_community.epoint_checkout_requests q on q.id=p.id join public.payment_orders o on o.id=p.order_id where coalesce(q.attempt_family,q.id)=$1 and p.id<>$2 and p.paid_at is null and p.reservation_released_at is null for update of p,o',[family,p.id])).rows;
   for(const row of unused){await c.query('select public.inventory_release($1,$2)',[row.reservation_id,row.order_id]);await c.query("update public.payment_reservations set status='expired',updated_at=clock_timestamp() where (id=$1 or cart_parent_reservation_id=$1) and status in('reserved','reviewing')",[row.reservation_id]);await c.query('update mirpanel_community.epoint_purchases set reservation_released_at=clock_timestamp() where id=$1',[row.id]);}
@@ -133,6 +138,7 @@ export async function drainEpointPurchases(pool,config){
    await c.query('update mirpanel_community.epoint_purchases set reservation_released_at=clock_timestamp() where id=$1',[id]);
   }else if(p.paid_at&&['queued','awaiting_stock'].includes(p.state)){
    await c.query("update mirpanel_community.epoint_purchases set next_delivery_at=now()+interval '60 seconds' where id=$1",[id]);
+   if(order.fulfillment_hold==='renewal_scheduled'){await c.query('commit');continue;}
    const held=(await c.query("select 1 from mirpanel_community.fulfillment_holds where order_id=$1 and released_at is null",[order.id])).rowCount;
    if(held){await c.query("update mirpanel_community.epoint_purchases set last_error='Ləğv müraciəti — təhvil dayandırılıb, geri ödəniş təsdiqlənməyib' where id=$1",[id]);await c.query('commit');continue;}
    if(order.fulfillment_cancellation||['cancelled','rejected','expired'].includes(order.status)){

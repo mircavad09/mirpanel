@@ -5,7 +5,7 @@ export const SPOTIFY_RESET='https://accounts.spotify.com/en/password-reset';
 export const PASSWORD_NOTE='Daxil etdiyiniz şifrə yanlışdır. Zəhmət olmasa, aşağıdakı linkə keçid edərək şifrənizi sıfırlayın:';
 export const passwordNote=link=>PASSWORD_NOTE+(link?'\n🔗 '+link:'');
 export const PASSWORD_UPDATE_LABEL={az:'🔄 Müştəri şifrəni yenilədi',en:'🔄 Customer updated the password'};
-export const PASSWORD_WAIT_LABEL={az:'Müştəri gözlənilir',en:'Waiting for customer'};
+export const PASSWORD_WAIT_LABEL={az:'Müştəridən geri dönüş gözlənilir',en:'Waiting for customer'};
 export const isSpotify=title=>/spotify/i.test(String(title||''));
 export const isClosedPasswordOrder=o=>!!(o.completed_at||o.fulfillment_cancellation?.full||['completed','rejected','cancelled','canceled','refunded','expired','failed'].includes(o.status));
 export function passwordAccount(o,security){

@@ -1,3 +1,4 @@
+import {orderResponseTimes} from './team/order-info-state.mjs';
 import {createPanelServices,ensurePanel} from './panel-services.mjs';
 import {createDeployStartup,installDeployShutdown,startupUnavailable} from './deploy-startup.mjs';
 import {recordWidgetIssue} from './epoint-widget-diagnostics.mjs';
@@ -1502,6 +1503,7 @@ const paymentSystem = createPaymentSystem({
   epinbyCatalogCosts: async catalog=>deployment.standby?readCatalogCosts(await ownerCommunity.integrationPool(),catalog):epinbyPackageCosts.read(catalog),
   epinbyOrderCosts: async ids=>readEpinbyOrderCosts(await ownerCommunity.integrationPool(),ids),
   renewalProgress: ids=>ownerCommunity.renewalProgress(ids),
+  orderResponseTimes:async ids=>orderResponseTimes(await ownerCommunity.integrationPool(),ids),
   firstPageSelector: async filters=>adminOrderPage(await ownerCommunity.integrationPool(),filters),
   pendingDeliveryProgress: (ids,options)=>ownerCommunity.pendingDeliveries(ids,{progress:true,...options}),
   orderCustomers: ids=>ownerCommunity.orderCustomers(ids),

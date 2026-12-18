@@ -91,7 +91,7 @@ export function problemMailMessage({orderCode,product,reason,notice,link}){
 }
 export const orderLink=code=>'/sifarislerim?order='+encodeURIComponent(code||'');
 // One set of status names for customer, seller, staff and owner.
-export const INFO_STATUS={waiting_customer:{az:'Məlumat gözlənilir',en:'Waiting for customer'},customer_updated:{az:'Təsdiq gözlənilir',en:'Waiting for confirmation'},resolved:{az:'Həll edildi',en:'Resolved'}};
+export const INFO_STATUS={waiting_customer:{az:'Müştəridən geri dönüş gözlənilir',en:'Waiting for customer'},customer_updated:{az:'Təsdiq gözlənilir',en:'Waiting for confirmation'},resolved:{az:'Həll edildi',en:'Resolved'}};
 const DEFAULT_TEMPLATES=[
  ['Salam, buyurun, sizə necə kömək edə bilərəm?','Hello, how can I help you?'],
  ['Sifarişiniz hazırlanır, qısa zamanda təhvil veriləcək.','Your order is being prepared and will be delivered shortly.'],
@@ -143,6 +143,8 @@ create table if not exists ${S}order_info_requests(
  updated_fields jsonb not null default '[]'::jsonb,
  created_at timestamptz not null default clock_timestamp(),
  updated_at timestamptz not null default clock_timestamp());
+alter table ${S}order_info_requests add column if not exists problem_requested_at timestamptz;
+alter table ${S}order_info_requests add column if not exists customer_responded_at timestamptz;
 create unique index if not exists order_info_requests_open on ${S}order_info_requests(order_id) where status<>'resolved';
 create index if not exists order_info_requests_user on ${S}order_info_requests(user_id,updated_at desc);
 alter table ${S}team_profiles enable row level security;
@@ -343,6 +345,7 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
    try{
     await c.query('begin');
     await c.query('select pg_advisory_xact_lock(hashtextextended($1,927101))',[String(order.id)]);
+    await c.query('select id from public.payment_orders where id=$1 for update',[order.id]);
     const open=(await c.query(`select id,reason,note,status from ${S}order_info_requests where order_id=$1 and status<>'resolved'`,[order.id])).rows[0];
     // Same reason still waiting for the customer: no second notice (repeat click, double submit).
     if(open&&open.status==='waiting_customer'&&open.reason===reason&&(reason!=='other'||isNoAccess(open.reason,open.note)===noAccess)){await c.query('commit');return {id:open.id,orderId:order.id,userId:null,status:'waiting_customer',statusLabel:reason==='password'?PASSWORD_WAIT_LABEL:INFO_STATUS.waiting_customer,reason,duplicate:true};}
@@ -356,7 +359,7 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
     }
     await c.query(`update ${S}order_info_requests set status='resolved',updated_at=clock_timestamp() where order_id=$1 and status<>'resolved'`,[order.id]);
     const id=crypto.randomUUID();
-    await c.query(`insert into ${S}order_info_requests(id,order_id,user_id,reason,note,requested_by,requested_role) values($1,$2,$3,$4,$5,$6,$7)`,[id,order.id,owner,reason,note,actor.login,actor.role]);
+    await c.query(`insert into ${S}order_info_requests(id,order_id,user_id,reason,note,requested_by,requested_role,problem_requested_at) values($1,$2,$3,$4,$5,$6,$7,clock_timestamp())`,[id,order.id,owner,reason,note,actor.login,actor.role]);
     if(reason==='password')await c.query(`insert into ${S}customer_order_mail(event_key,order_id) values($1,$2) on conflict do nothing`,['password-correction:'+id,order.id]);
     const resetLink=reason==='password'?await api.resetLinkFor(product,c):null;
     await audit(c,actor,'order.problem',order.id,{reason,reasonLabel:reasonLabels(reason,note).az,orderCode:orderCode||null,customerLinked:!!owner});
@@ -448,6 +451,7 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
    try{
     await c.query('begin');
     // Only the order's owner (user_id) can answer; another account gets 403.
+    await c.query('select id from public.payment_orders where id=$1 for update',[orderId]);
     const r=(await c.query(`select * from ${S}order_info_requests where order_id=$1 and status<>'resolved' for update`,[orderId])).rows[0];
     const owner=(await c.query(`select o.id,o.status,o.completed_at,o.quantity,o.checkout_snapshot,to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation from public.payment_orders o join ${S}community_order_owners l on l.order_id=o.id and l.user_id=$2 where o.id=$1`,[orderId,userId])).rows[0];
     if(!owner||r&&r.user_id!==userId)throw fail(404,'Sifariş tapılmadı.');
@@ -457,7 +461,7 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
     for(const f of fields){const v=b?.[f];if(v==null||v==='')continue;const s=String(v).trim();if(!s||s.length>200||/[\u0000-\u001f]/.test(s))throw fail(400,'Məlumat düzgün deyil.');if(f==='email'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s))throw fail(400,'E-poçt ünvanı düzgün deyil.');values[f]=s;}
     if(!Object.keys(values).length&&fields.length)throw fail(400,'Yeni məlumatı yazın.');
     const note=b?.note?String(b.note).trim().slice(0,500):'';if(note)values.note=note;
-    await c.query(`update ${S}order_info_requests set status='customer_updated',update_cipher=$2,updated_fields=$3,updated_at=clock_timestamp() where id=$1`,[r.id,security.encryptSecret(JSON.stringify(values)),JSON.stringify(Object.keys(values).filter(k=>k!=='note'))]);
+    await c.query(`update ${S}order_info_requests set status='customer_updated',update_cipher=$2,updated_fields=$3,updated_at=clock_timestamp(),customer_responded_at=clock_timestamp() where id=$1`,[r.id,security.encryptSecret(JSON.stringify(values)),JSON.stringify(Object.keys(values).filter(k=>k!=='note'))]);
     await audit(c,{id:null,login:'müştəri',role:'customer'},'order.customer-update',orderId,{fields:Object.keys(values).filter(k=>k!=='note'),reason:r.reason});
     await c.query('commit');
     return {ok:true,status:'customer_updated',customerStatus:'delivery_waiting',statusLabel:r.reason==='password'?'Hazırlanır':'Təhvil gözlənilir'};

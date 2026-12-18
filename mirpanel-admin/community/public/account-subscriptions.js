@@ -79,7 +79,7 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
      ' – ',el('time',{datetime:plannedEndsOn},plannedEndsOn.split('-').reverse().join('.'))));
    }
    const done=row.paidRenewal.state==='delivered';
-   const message=done?'Yeniləməniz tamamlanıb.':!date?'Yeniləməniz ödənilib.':row.paidRenewal.method==='new_account'?
+   const message=done?'Yeniləməniz tamamlanıb.':plannedStartsOn&&row.paidRenewal.state==='paid_waiting'?'Yeniləmə ödənilib — '+plannedStartsOn.split('-').reverse().join('.')+' tarixində aktivləşəcək.':!date?'Yeniləməniz ödənilib.':row.paidRenewal.method==='new_account'?
     'Yeniləməniz ödənilib. '+date+'-da cari abunə bitən kimi yeni hesab məlumatları Sifarişlərim-də görünəcək.':
     'Yeniləməniz ödənilib. Cari abunəniz '+date+'-da bitən kimi yeni müddət avtomatik başlayacaq.';
    const disabled=el('button',{type:'button',class:'subs-renew subs-renewed-button',disabled:'disabled'},'Yenilənib');
