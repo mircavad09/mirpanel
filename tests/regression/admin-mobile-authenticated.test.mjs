@@ -6,14 +6,14 @@ import {pathToFileURL} from 'node:url';
 import {startTeamShell} from '../../scripts/team-shell-harness.mjs';
 import {createTeamStore} from '../../mirpanel-admin/team/team-store.mjs';
 
-const executable=process.env.MIRPANEL_PLAYWRIGHT||'C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
-const {chromium}=await import(executable.startsWith('file:')?executable:pathToFileURL(executable).href);
+const executable=process.env.MIRPANEL_PLAYWRIGHT;
+const {chromium}=await import(executable?(executable.startsWith('file:')?executable:pathToFileURL(executable).href):'playwright');
 const widths=[360,390,414,768,1280];
 
 test('authenticated local owner, staff and seller sections fit every viewport',{timeout:105000},async()=>{
  // Disable job loops in this disposable local server. The real routes and role checks remain active.
  process.env.MIRPANEL_RUNTIME_ROLE='web';
- const h=await startTeamShell(),browser=await chromium.launch(process.env.MIRPANEL_CHROME?{executablePath:process.env.MIRPANEL_CHROME}:{channel:'chrome'});
+ const h=await startTeamShell(),browser=await chromium.launch(process.env.MIRPANEL_CHROME?{executablePath:process.env.MIRPANEL_CHROME}:(process.platform==='win32'?{channel:'chrome'}:{}));
  const out=process.env.MIRPANEL_MOBILE_ARTIFACTS;
  if(out)await mkdir(out,{recursive:true});
  try{

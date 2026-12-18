@@ -8,8 +8,8 @@ import {pathToFileURL} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {teamViewsFor} from '../../mirpanel-admin/team/team-access.mjs';
 
-const playwright=process.env.MIRPANEL_PLAYWRIGHT||'C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
-const {chromium}=await import(playwright.startsWith('file:')?playwright:pathToFileURL(playwright).href);
+const playwright=process.env.MIRPANEL_PLAYWRIGHT;
+const {chromium}=await import(playwright?(playwright.startsWith('file:')?playwright:pathToFileURL(playwright).href):'playwright');
 const publicDir='mirpanel-admin/public/';
 const assets=['admin.css','admin-mobile-menu.css','admin-mobile-v2.css','admin-mobile-menu.js','admin-mobile-v2.js'];
 const roles=[
@@ -60,7 +60,7 @@ const server=createServer(async(req,res)=>{
 test('admin mobile menu, cards, controls and full-screen dialog across role fixtures',{timeout:105000},async()=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const origin='http://127.0.0.1:'+server.address().port;
- const browser=await chromium.launch({...(process.env.MIRPANEL_CHROME?{executablePath:process.env.MIRPANEL_CHROME}:{channel:'chrome'}),args:['--disable-gpu','--force-color-profile=srgb']});
+ const browser=await chromium.launch({...(process.env.MIRPANEL_CHROME?{executablePath:process.env.MIRPANEL_CHROME}:(process.platform==='win32'?{channel:'chrome'}:{})),args:['--disable-gpu','--force-color-profile=srgb']});
  let checked=0;
  try{
   if(screenshots)await mkdir(screenshots,{recursive:true});
