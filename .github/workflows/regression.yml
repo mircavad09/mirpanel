@@ -28,7 +28,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: npm install --ignore-scripts
+      - run: npm ci --ignore-scripts
       - run: npm ci --prefix mirpanel-admin --ignore-scripts
       - run: psql -h 127.0.0.1 -U shop_test -d postgres -v ON_ERROR_STOP=1 -c 'create role anon; create role authenticated; create role service_role bypassrls;'
       - run: npm run test:regression
