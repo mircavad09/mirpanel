@@ -83,7 +83,7 @@
   // Problem report
   'problem.open':['Problem bildir','Report a problem'],
   'problem.title':['Problem bildir','Report a problem'],
-  'problem.hint':['Sifariş ləğv olunmur və pul qaytarılmır. Müştəriyə bildiriş gedir, status “Məlumat gözlənilir” olur.','The order is not cancelled and no money is refunded. The customer is notified and the status becomes “Waiting for customer”.'],
+  'problem.hint':['Sifariş ləğv olunmur və pul qaytarılmır. Müştəriyə bildiriş gedir, status “Müştəridən geri dönüş gözlənilir” olur.','The order is not cancelled and no money is refunded. The customer is notified and the status becomes “Waiting for customer”.'],
   'problem.reason':['Səbəb','Reason'],
   'problem.note':['Qeyd','Note'],
   'problem.submit':['Bildir','Report'],
@@ -102,7 +102,7 @@
   'actor.reported':['Problem bildirdi','Reported by'],
   'brand.admin':['Admin','Admin'],'brand.staff':['İşçi','Staff'],'brand.seller':['Satıcı','Seller'],
   'problem.ownerNotice':['Problem bildirildi','Problem reported'],
-  'status.waiting_customer':['Məlumat gözlənilir','Waiting for customer'],
+  'status.waiting_customer':['Müştəridən geri dönüş gözlənilir','Waiting for customer response'],
   'status.customer_updated':['Təsdiq gözlənilir','Waiting for confirmation'],
   'status.updatedBadge':['Müştəri məlumatı yenilədi','Customer updated the details'],
   // Support
@@ -299,7 +299,7 @@
  ])D['team.settings.'+k]=[az,en];
  for(const [k,az,en] of [
   ['pending','Gözləyir','New'],['today','Bu gün','Today'],['all','Hamısı','All'],['cancelled','Ləğv','Cancelled'],
-  ['waitingCustomer','Müştəri gözlənilir','Waiting for customer'],['search','Sifariş №','Order number'],
+  ['waitingCustomer','Müştəridən geri dönüş gözlənilir','Waiting for customer response'],['search','Sifariş №','Order number'],
   ['allProducts','Bütün məhsullar','All products'],['orderCount','Sifariş sayı','Orders'],['sales','Satış','Sale'],['cost','Maya','Cost'],['profit','Qazanc','Profit'],
   ['customer','Müştəri','Customer'],['time','Vaxt','Time'],['quantity','Miqdar','Quantity'],['remaining','{n} ədəd qalıb','{n} remaining'],['password','Şifrə','Password'],
   ['copy','Kopyala','Copy'],['copied','Kopyalandı.','Copied.'],['copyFailed','Kopyalama alınmadı.','Could not copy.'],

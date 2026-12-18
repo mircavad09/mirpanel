@@ -1,3 +1,4 @@
+import {waitingCustomer,WAITING_CUSTOMER} from '../team/order-info-state.mjs';
 import {retainedDeliverySQL} from './completed-refund-units.mjs';
 import {liveDeliverySQL,readUsableDelivery,deliveryCredentialError} from './delivery-credentials.mjs';
 import {passwordCorrectionMail} from './password-correction.mjs';
@@ -167,6 +168,7 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
    from public.payment_orders o where o.id=$1 and exists(select 1 from ${O} where order_id=o.id)${input?' for update of o':''}`,[id,uuid(input?.requestId)?input.requestId:null])).rows[0];
   if(!o)throw fail(404,'Hesaba bağlı sifariş tapılmadı.');
   if(!paid(o))throw fail(409,'Əvvəl ödəniş təsdiqlənməlidir.');
+  if(input&&!o.previous_delivery&&await waitingCustomer(db,id))throw fail(409,WAITING_CUSTOMER);
   const lines=deliveryLines(o),records=o.delivery_records,done=totals(records);
   const freshNetflix=i=>o.checkout_snapshot?.items?.[i]?.netflixPurchase===true&&lines[i]?.productId==='netflix';
   const waiting=renewalPresentations(o.checkout_snapshot);

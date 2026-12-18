@@ -7,7 +7,7 @@
  const team=window.MirpanelTeam||null,i18n=window.MirpanelTeamI18n;
  const lang=()=>team&&i18n?i18n.lang():'az';
  const statusText=labels=>lang()==='az'?labels?.az||'':labels?.[lang()]||labels?.en||'';
- const AZ={'problem.open':'Problem bildir','problem.title':'Problem bildir','problem.hint':'Sifariş ləğv olunmur və pul qaytarılmır. Müştəriyə bildiriş gedir, status “Məlumat gözlənilir” olur.','problem.reason':'Səbəb','problem.note':'Qeyd','problem.submit':'Bildir','problem.sent':'Müştəriyə bildiriş göndərildi','problem.sending':'Göndərilir…','problem.duplicate':'Bildiriş artıq göndərilib — müştərinin cavabı gözlənilir.','problem.noCustomer':'Status dəyişdi, amma sifariş müştəri hesabına bağlı deyil — bildiriş getmədi.','problem.customerUpdated':'Müştəri məlumatı yenilədi','problem.deliveryLocked':'Müştəri cavab verənə qədər təhvil bağlıdır.','common.cancel':'Ləğv et','common.close':'Bağla','common.error':'Əməliyyat alınmadı.','status.updatedBadge':'Müştəri məlumatı yenilədi','support.templates':'Hazır mesajlar'};
+ const AZ={'problem.open':'Problem bildir','problem.title':'Problem bildir','problem.hint':'Sifariş ləğv olunmur və pul qaytarılmır. Müştəriyə bildiriş gedir, status “Müştəridən geri dönüş gözlənilir” olur.','problem.reason':'Səbəb','problem.note':'Qeyd','problem.submit':'Bildir','problem.sent':'Müştəriyə bildiriş göndərildi','problem.sending':'Göndərilir…','problem.duplicate':'Bildiriş artıq göndərilib — müştərinin cavabı gözlənilir.','problem.noCustomer':'Status dəyişdi, amma sifariş müştəri hesabına bağlı deyil — bildiriş getmədi.','problem.customerUpdated':'Müştəri məlumatı yenilədi','problem.deliveryLocked':'Müştəri cavab verənə qədər təhvil bağlıdır.','common.cancel':'Ləğv et','common.close':'Bağla','common.error':'Əməliyyat alınmadı.','status.updatedBadge':'Müştəri məlumatı yenilədi','support.templates':'Hazır mesajlar'};
  AZ['settings.nav']='Tənzimləmələr';AZ['brand.staff']='İşçi';AZ['brand.seller']='Satıcı';AZ['brand.admin']='Admin';AZ['settings.email']='E-poçt';AZ['settings.title']=AZ['settings.title']||'Profil tənzimləmələri';
  const EN={'brand.staff':'Staff','brand.seller':'Seller','brand.admin':'Admin','settings.email':'E-mail'};
  const t=k=>window.MirpanelTeamI18n?.t(k,lang())??AZ[k]??EN[k]??'Translation unavailable';
@@ -189,13 +189,13 @@
  function paintCards(){
   for(const card of cards()){
    if(team?.role==='seller'&&card.classList.contains('sellerOrderCard')){paintPasswordReview(card,card.dataset.paymentOrderId,states[card.dataset.paymentOrderId]);continue;}
-   const id=card.dataset.paymentOrderId,s=states[id],actions=card.querySelector('.paymentOrderActions');
+   const id=card.dataset.paymentOrderId,terminal=card.querySelector('.statusPill:is(.status-completed,.status-cancelled,.status-rejected,.status-expired)'),s=terminal?null:states[id],actions=card.querySelector('.paymentOrderActions');
    let badge=card.querySelector('.teamInfoBadge');
-   if(s){const text=statusText(s.statusLabel);const label=s.reason==='password'&&s.customerUpdated?t('seller.orders.passwordUpdated'):s.reason==='password'?text:s.customerUpdated?text+' · '+t('status.updatedBadge'):[text,statusText(s.reasonLabel)].filter(Boolean).join(' · ');
+   if(s?.customerUpdated){const label=s.reason==='password'?t('seller.orders.passwordUpdated'):t('status.updatedBadge');
     // Under the product info (first column), not as its own grid cell: the product stays left, money + buttons right.
     if(!badge){badge=el('p',{class:'teamInfoBadge','data-team-no-translate':''});}
     const details=card.querySelector('.paymentOrderCardDetails'),product=details&&[...details.children].find(x=>!x.matches('.paymentFieldHelp,.teamInfoBadge,.paymentOrderActions,.paymentOrderMoney'));
-    const host=product||details||card;if(badge.parentElement!==host)host.append(badge);
+    const host=s.customerUpdated?(card.querySelector('.paymentOrderCardMeta')||card):product||details||card;if(badge.parentElement!==host)host.append(badge);
     if(badge.textContent!==label)badge.textContent=label;badge.classList.toggle('isUpdated',!!s.customerUpdated);}
    else badge?.remove();
    const who=actors[id],meta=card.querySelector('.paymentOrderCardMeta')||card;let tag=card.querySelector('.teamOrderActor');
@@ -203,23 +203,17 @@
    if(label){if(!tag){tag=el('span',{class:'teamOrderActor','data-team-no-translate':''});meta.append(tag);}if(tag.textContent!==label)tag.textContent=label;}else tag?.remove();
    // Main status pill shows the info-request state; Təhvil et stays locked until the customer answers.
    const pill=card.querySelector('.paymentOrderCardMeta .statusPill, .teamOrderTitle .sellerOrderBadge');
-   if(pill){if(s){if(pill.dataset.teamOrig==null)pill.dataset.teamOrig=pill.textContent;const want=s.reason==='password'&&s.customerUpdated?problemText('Hazırlanır','Preparing'):statusText(s.statusLabel);if(pill.textContent!==want)pill.textContent=want;pill.classList.toggle('status-info-waiting',!s.customerUpdated);pill.classList.toggle('status-info-updated',!!s.customerUpdated);}
+   if(pill){if(s){if(pill.dataset.teamOrig==null)pill.dataset.teamOrig=pill.textContent;const want=s.customerUpdated?problemText('Hazırlanır','Preparing'):problemText('Müştəridən geri dönüş gözlənilir','Waiting for customer response');if(pill.textContent!==want)pill.textContent=want;pill.classList.toggle('status-info-waiting',!s.customerUpdated);pill.classList.remove('status-info-updated');}
     else if(pill.dataset.teamOrig!=null){pill.textContent=pill.dataset.teamOrig;delete pill.dataset.teamOrig;pill.classList.remove('status-info-waiting','status-info-updated');}}
-   // "Təhvil et" stays a normal, active button while the customer is asked for details.
-   for(const d of card.querySelectorAll('[data-order-delivery]')){if(d.disabled&&d.title===t('problem.deliveryLocked')){d.disabled=false;d.removeAttribute('title');}}
+   // Waiting orders cannot be delivered until the requested information arrives.
+   for(const d of card.querySelectorAll('[data-order-delivery]')){d.hidden=!!s&&!s.customerUpdated;}
    if(actions&&card.querySelector('[data-order-delivery]')){
     let b=actions.querySelector('[data-team-problem]');
     if(!b){b=el('button',{class:'btn teamProblemButton',type:'button','data-team-problem':''});b.onclick=()=>void openProblem(id);actions.prepend(b);}
-    const label=s?.reason==='password'&&s.customerUpdated?t('seller.orders.problemAgain'):t('problem.open');
+    const label=s?t('seller.orders.problemAgain'):t('problem.open');
     if(b.textContent!==label)b.textContent=label;
    }
    paintPasswordReview(card,id,s);
-  }
-  const touched=cards().filter(card=>!card.classList.contains('sellerOrderCard')&&card.querySelector('[data-order-delivery]')&&states[card.dataset.paymentOrderId]?.reason==='password'&&states[card.dataset.paymentOrderId].customerUpdated);
-  touched.sort((a,b)=>Date.parse(states[a.dataset.paymentOrderId].updatedAt)-Date.parse(states[b.dataset.paymentOrderId].updatedAt));
-  for(const [parent,list] of Map.groupBy(touched,card=>card.parentElement)){
-   const front=list.slice().reverse();
-   if(front.some((card,i)=>parent.children[i]!==card))parent.prepend(...front);
   }
  }
  const problemText=(az,en)=>lang()==='az'?az:en;

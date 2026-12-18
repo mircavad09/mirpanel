@@ -246,7 +246,7 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
       ${compactCompleted?'':costButton}
       <div class="paymentOrderActions">
         ${compactCompleted?costButton:''}
-        ${manage&&window.MirpanelTeam?.role!=='seller'?'<button class="btn orderStatusShareButton" type="button" data-order-status-share>Status üçün paylaş</button>':''}
+        ${manage&&fullyDelivered&&window.MirpanelTeam?.role!=='seller'?'<button class="btn orderStatusShareButton" type="button" data-order-status-share>Status üçün paylaş</button>':''}
         ${(teamView?window.MirpanelTeam?.role==='staff':manage)&&(fullyDelivered||order.deliveryCredentialRecovery||order.cancellation?.mode==='completed_refund')&&(order.paymentConfirmed||['approved','completed'].includes(order.status))&&!['cancelled','rejected','expired'].includes(order.status)&&!order.cancellation?.full?'<button class="btn danger" type="button" data-completed-refund>Ləğv et</button>':''}
         ${compactCompleted?'':costEvidence}
         <div class="paymentFulfillmentActions" style="display:grid;gap:8px">
