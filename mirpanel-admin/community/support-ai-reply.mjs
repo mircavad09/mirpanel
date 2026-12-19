@@ -16,7 +16,7 @@ export const SUPPORT_AI_HOURS={start:'10:00',end:'00:00'};
 const customerEnv=env=>({ANTHROPIC_API_KEY:env.ANTHROPIC_API_KEY_CUSTOMER?.trim()||env.ANTHROPIC_API_KEY});
 export const customerAIAvailable=(env=process.env)=>aiAvailable(customerEnv(env));
 export function handoffCopy(message=SUPPORT_AI_WAIT,now=new Date(),hours=SUPPORT_AI_HOURS){
- if(message===SUPPORT_AI_FAILURE||message===SUPPORT_AI_OPERATOR_RECEIPT)return message;
+ if([SUPPORT_AI_FAILURE,SUPPORT_AI_OPERATOR_RECEIPT,SUPPORT_AI_OPERATOR_PROMPT].includes(message))return message;
  if(!outsideSupportHours(hours,now))return message;
  const when='sabah iş saatları ərzində ('+hours.start+'-dan)';
  if(message===SUPPORT_AI_IMAGE_HANDOFF)return 'Təşəkkür edirik! Məlumatı operatorumuza ötürdüm. Sabah iş saatları ərzində ('+hours.start+'-dan) sizə cavab veriləcək.';
@@ -118,7 +118,7 @@ const topicPatterns=[
  ['sifariş qaydası',/sifariş.*(?:necə|vermək)|necə al|ala bilmir|how.*buy|как купить/iu],
  ['abunəlik yeniləməsi',/yenilə|abunə.*uzat/iu],
  ['zəmanət',/zəmanət/iu],
- ['məhsul məlumatı',/qiymət|paket|neçəyə|haqqında|price|plans?|сколько|цена/iu]
+ ['məhsul məlumatı',/qiymət|qiymet|paket|neçəyə|neceye|neçiyə|neciye|haqqında|price|plans?|сколько|цена/iu]
 ];
 const intentFor=body=>topicPatterns.find(([,regex])=>regex.test(body))?.[0];
 export const supportFactQuestion=body=>['məhsul məlumatı','sifarişin vəziyyəti','sifariş qaydası'].includes(intentFor(body));
@@ -211,7 +211,7 @@ export async function requestCustomerSupportReply({orders,history,knowledge,cata
   }
   return {text:`Sifariş №${order.code} · ${order.status}. Ətraflı məlumat “Sifarişlərim” bölməsindədir.`};
  }
- if(current?.intent==='sifariş qaydası'&&current.language==='az')return {text:'Məhsulu açın, paketi seçin və səbətə əlavə edin. “Ödənişə keç” bölməsində Balans, Bank kartı, Apple Pay və ya Birbank seçin, sonra “Sifarişi tamamla” düyməsinə toxunun.'};
+ if(current?.intent==='sifariş qaydası'&&current.language==='az')return {text:'Məhsulu açın, paketi seçin və səbətə əlavə edin. “Ödənişə keç” bölməsində Balans, Bank kartı, Apple Pay və ya Birbank seçin, sonra “Sifarişi tamamla” düyməsinə toxunun.\nhttps://mirpanel.com/mehsul'};
  if(factsOnly)return {handoff:true};
  const recent=history.slice(history.findLastIndex(row=>row.sender==='staff')+1);
  const attempts=recent.filter(row=>row.sender==='bot'&&[SUPPORT_AI_ERROR_TEXT,SUPPORT_AI_IMAGE_RETRY].includes(row.body)).length;

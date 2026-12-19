@@ -91,3 +91,6 @@ body #supportWidget[data-support-open=true] .support-fab{display:none!important}
 #aiSupportPanel .support-faq button.support-faq-operator{background:linear-gradient(135deg,#22c55e,#15803d);color:#fff}
 #aiSupportPanel .support-faq button.support-faq-other{color:#f5c400}
 #aiSupportPanel .support-private-topics .support-private-handoff{border-color:#22c55e;color:#4ade80}
+.support-waiting:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;font-size:.8rem;background:#252115;color:#ffe084}
+.support-waiting button,.support-ai-product-link{border:1px solid #ac8e45;border-radius:6px;padding:5px 8px;color:#ffe084;background:#252115}
+.support-ai-reply-label{color:#f1c864}.support-ai-reply-label img{vertical-align:middle;margin-right:3px}
