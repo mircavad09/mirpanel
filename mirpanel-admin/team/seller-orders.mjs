@@ -3,7 +3,7 @@ import {customerStatus,deliveryLines} from '../community/order-delivery.mjs';
 import {sellerPlanSignature} from './seller-sale-hook.mjs';
 import {orderAllowed} from './team-access.mjs';
 import {orderCancellationInfo} from '../order-cancellation-info.mjs';
-import {maskedSellerAccount,sellerAccountFields,sellerDeliveryText,sellerOrderSnapshot,updatedSellerAccount,deliveredSellerAccount,ownSellerDelivery} from './seller-order-account.mjs';
+import {maskedSellerAccount,sellerAccountFields,sellerDeliveryText,sellerOrderSnapshot,updatedSellerAccount,ownSellerDelivery} from './seller-order-account.mjs';
 import {readProductMessages} from '../community/ready-stock-product-messages.mjs';
 import {completionActors} from './team-v2.mjs';
 import {renewalPresentations} from '../community/renewal-contract.mjs';
@@ -84,7 +84,7 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
    from ${S}team_audit_log l ${relations.profiles?`left join ${S}team_profiles p on p.account_id=l.actor_id`:''}
    where l.target=any($1::text[]) and l.action in ('order.delivery','order.problem') order by l.target,l.action,l.created_at desc,l.id desc`,[ids]);
  const langRows=relations.language?await c.query(`select lang from ${S}team_chat_lang_choice where account_id=$1`,[account]):{rows:[]};
- const deliveries=await completionActors(c,ids,{installed:!!relations.deliveries,profiles:!!relations.profiles,credentials:!!security,sellerView:true});
+ const deliveries=await completionActors(c,ids,{installed:!!relations.deliveries,profiles:!!relations.profiles,credentials:false,sellerView:true});
  const signatures=relations.shop?await c.query(`select order_id,product_id,snapshot->>'lineId' line_id,array_agg(distinct snapshot->>'signature') signatures
   from ${S}shop_lines where order_id=any($1::uuid[]) group by 1,2,3`,[ids]):{rows:[]};
  const key=(...parts)=>JSON.stringify(parts);
@@ -173,7 +173,7 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
  if(security)for(const o of items){
   const pending=['pending','info'].includes(o.state);
   const raw=originals.get(o.id);
-  const updated=await updatedSellerAccount(c,o.id,security,relations.info||false).catch(()=>null);
+  const updated=pending?await updatedSellerAccount(c,o.id,security,relations.info||false).catch(()=>null):null;
   o.lines.forEach((line,i)=>{
    let values={email:null,password:null};
    const records=deliveries.get(o.id)??[],latest=records.filter(r=>r.line_index===i).at(-1),assigned=assignments.get(o.id+':'+i);
@@ -182,13 +182,12 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
     latest&&!ownSellerDelivery(latest.actor,account)||!latest&&audit&&audit.actor_id!==account||
     !latest&&report?.actor_role==='seller'&&report.actor_id&&report.actor_id!==account;
    const reveal=o.state!=='cancelled'&&!foreign&&(latest||assigned?.has(account)||audit?.actor_id===account||report?.actor_id===account||pending&&exclusive.has(line.id));
-   if(reveal)try{
+   if(reveal&&pending)try{
     const checkout=sellerAccountFields(raw,line,i,catalog,security,latest?null:updated);
-    const saved=latest?deliveredSellerAccount(latest,security):{};
-    values={email:saved.email??checkout.email,password:saved.password??checkout.password};
+    values=checkout;
     if(o.correction&&updated)for(const key of ['email','password'])if(updated[key])values[key]=updated[key];
    }catch{}
-   line.account=reveal?values:maskedSellerAccount();
+   line.account=maskedSellerAccount();
    if(foreign||!pending||line.remaining<=0&&!o.correction)return;
    const snap=sellerOrderSnapshot(raw,i);
    if(snap?.renewalKind==='existing'){

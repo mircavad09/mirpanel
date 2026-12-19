@@ -1,0 +1,60 @@
+.deliveredAccountHost{min-width:0;max-width:100%;align-self:start}
+.deliveredAccountPanel{border:1px solid #344c61;background:#14202b;border-radius:10px;min-width:0;overflow:hidden}
+.deliveredAccountSummary{cursor:pointer;font-size:13px;font-weight:700;color:#e5f0ff;padding:8px 10px;line-height:1.3}
+.deliveredAccountPanel[open] .deliveredAccountSummary{border-bottom:1px solid #344c61}
+.deliveredAccountContent{padding:8px;display:grid;gap:8px}
+.deliveredAccountHeading,.deliveredAccountCancelled{font-size:12px;color:#a9cce9}
+.deliveredAccountCancelled{color:#ffd586}
+.deliveredAccountProduct,.deliveredAccountUnit{min-width:0;display:grid;gap:5px}
+.deliveredAccountProduct>strong{font-size:12px;overflow-wrap:anywhere}
+.deliveredAccountUnit{padding:7px;border:1px solid #344c61;background:#0c141b;border-radius:7px}
+.deliveredAccountMeta,.deliveredAccountOld{display:flex;flex-wrap:wrap;gap:5px;align-items:center;font-size:11px;color:#bec8d3}
+.deliveredAccountKind,.deliveredAccountNew{padding:2px 5px;border-radius:5px;background:#243648;color:#c5ddf5}
+.deliveredAccountNew{background:#133923;color:#69e99e}
+.deliveredAccountField{display:grid;grid-template-columns:minmax(60px,auto) minmax(0,1fr) auto;gap:5px;align-items:center;font-size:12px;min-width:0}
+.deliveredAccountValue{color:white;font-weight:600;overflow-wrap:anywhere;white-space:pre-wrap;min-width:0}
+.deliveredAccountField>span:first-child{color:#b9c9d8}
+.deliveredAccountPanel .deliveredAccountCopy{min-height:26px!important;padding:4px 6px!important;font-size:11px!important;width:auto!important;white-space:nowrap;margin:0!important}
+.deliveredAccountMessage{display:grid;gap:5px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;color:#c7d4df}
+.deliveredAccountMessage .deliveredAccountCopy{justify-self:end}
+.deliveredAccountOld{border-top:1px dashed #405364;padding-top:5px;overflow-wrap:anywhere}
+.deliveredAccountOld s{overflow-wrap:anywhere;max-width:100%}
+.deliveredAccountBody>p{padding:8px;font-size:12px}
+@media(min-width:769px){
+ .paymentOrderCardDetails>.deliveredAccountHost{grid-column:2}
+ .paymentOrderCardDetails:has(>.deliveredAccountHost):not([hidden]){grid-template-columns:minmax(0,1fr) minmax(0,360px)}
+ .paymentOrderCardDetails:has(>.deliveredAccountHost)>.paymentOrderFinance{grid-column:2}
+ .paymentOrderCardDetails:has(>.deliveredAccountHost)>dl:not(.paymentCancellationArchive){grid-column:1}
+ .sellerOrderDetails:has(>.deliveredAccountHost){display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,40%);gap:8px}
+ .sellerOrderDetails>.deliveredAccountHost{grid-column:2;grid-row:1/span 4}
+}
+@container (min-width:840px){
+ .paymentOrderCardDetails:has(>.deliveredAccountHost):not([hidden]){grid-template-columns:minmax(0,1fr) minmax(0,280px) minmax(0,1fr);gap:10px}
+ .paymentOrderCardDetails:has(>.deliveredAccountHost)>.deliveredAccountHost{grid-column:3}
+ .paymentOrderCardDetails:has(>.deliveredAccountHost)>dl:not(.paymentCancellationArchive){grid-column:1}
+ .paymentOrderCardDetails:has(>.deliveredAccountHost)>.paymentOrderFinance{grid-column:2}
+}
+@container (max-width:650px){
+ .paymentOrderCardDetails:has(>.deliveredAccountHost):not([hidden]){grid-template-columns:minmax(0,1fr)}
+ .paymentOrderCardDetails:has(>.deliveredAccountHost)>:is(.paymentOrderFinance,.deliveredAccountHost){grid-column:1}
+}
+@media(max-width:768px){
+ .deliveredAccountHost{width:100%;grid-column:1/-1}
+ .deliveredAccountPanel{margin-top:2px}
+ .deliveredAccountSummary{font-size:11px;padding:4px 8px;min-height:21px}
+ .deliveredAccountField{grid-template-columns:65px minmax(0,1fr) auto}
+}
+/* Closed mobile account summary stays within the compact card height budget. */
+@media(max-width:768px){
+ #paymentOrdersList .deliveredAccountHost{margin:0}
+ #paymentOrdersList .deliveredAccountPanel{margin:0;padding:0}
+ #paymentOrdersList .deliveredAccountPanel>.deliveredAccountSummary{
+  display:block!important;min-height:0!important;min-block-size:0!important;height:auto!important;
+  line-height:1.1!important;padding:3px 8px!important;margin:0!important;list-style:none
+ }
+ #paymentOrdersList .deliveredAccountSummary::-webkit-details-marker{display:none}
+}
+@media(min-width:769px){.deliveredAccountHeading{display:none}}
+@container (min-width:840px){
+ .paymentOrderCardDetails:has(>.deliveredAccountHost)>.paymentOrderFinance .paymentOrderActions{flex-wrap:wrap!important}
+}

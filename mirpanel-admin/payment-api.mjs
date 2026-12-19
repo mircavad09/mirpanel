@@ -22,6 +22,7 @@ import {
   validatePaymentNumber
 } from "./payment-security.mjs";
 import { createPaymentStore, paymentError } from "./payment-store.mjs";
+import {readDeliveredAccounts} from './admin-delivered-accounts.mjs';
 import {adminOrderFields} from './admin-order-fields.mjs';
 import {supportReplacementHistory} from './community/admin-customer-order.mjs';
 import { structuredDurationMonths } from "./payment-order-lifecycle.mjs";
@@ -1015,17 +1016,6 @@ export function createPaymentSystem(options) {
       const catalog=await catalogRequest;
       const artworkProducts=new Map((catalog?.products||[]).map(p=>[p.id,p]));
       for(const order of orders.orders)for(const line of order.artwork||[])if(!line.image)line.image=safeOrderImage(artworkProducts.get(line.productId)?.image);
-      if(canDeliver){
-        for(const order of orders.orders){
-          const raw=pageRows.get(order.id);
-          try{
-            if(!raw)throw Error('ORDER_SNAPSHOT_MISSING');
-            order.fieldLines=adminOrderFields(raw,catalog,security);
-          }catch{
-            order.fieldError='Sifariş sahələri açıla bilmədi.';
-          }
-        }
-      }
       orders.permissions={fields:!!canDeliver,manage:!!canDeliver};
       orders.filters ||= {};
       orders.filters.products = (catalog?.products || [])
@@ -1065,11 +1055,27 @@ export function createPaymentSystem(options) {
       const pool=await options.supplierPool();
       json(response,200,await changeOrderPlan(pool,id,{...input,actor:actorName}));return true;
     }
-    const orderMatch = url.pathname.match(/^\/api\/admin\/payment-orders\/([0-9a-f-]+)(?:\/(approve|reject|contacted|receipt|details|delivery|delivery-recheck|procurement-cost|cancel-fulfillment|completed-refund|status-share|share-image))?$/i);
+    const orderMatch = url.pathname.match(/^\/api\/admin\/payment-orders\/([0-9a-f-]+)(?:\/(approve|reject|contacted|receipt|details|delivered-accounts|delivery|delivery-recheck|procurement-cost|cancel-fulfillment|completed-refund|status-share|share-image))?$/i);
     if (orderMatch) {
       const id = safeUuid(orderMatch[1]);
       if (!id) throw Object.assign(new Error("Sifariş ID-si düzgün deyil."), { status: 400 });
       const action = orderMatch[2];
+      if(action==='delivered-accounts'&&request.method==='GET'){
+        if(!options.readyStockAllowed?.(request))throw Object.assign(Error('Təhvil məlumatına baxış icazəniz yoxdur.'),{status:403});
+        response.setHeader('Cache-Control','private, no-store');
+        if(!options.supplierPool)throw Object.assign(Error('Təhvil məlumatı əlçatan deyil.'),{status:503});
+        const pool=await options.supplierPool();
+        const db=await pool.connect();
+        try{
+          const team=options.readyStockTeam?.(request)||null;
+          const catalog=await loadCatalog();
+          await db.query('begin isolation level repeatable read read only');
+          const result=await readDeliveredAccounts(db,security,id,{team,catalog});
+          await db.query('commit');
+          json(response,200,result);return true;
+        }catch(error){await db.query('rollback').catch(()=>{});throw Object.assign(Error(error.status===403?'Bu sifariş sizə aid deyil.':error.status===404?'Sifariş tapılmadı.':'Təhvil məlumatı açıla bilmədi.'),{status:[403,404].includes(error.status)?error.status:503});}
+        finally{db.release();}
+      }
       if(['status-share','share-image'].includes(action)&&request.method==='GET'){
         if(!options.readyStockAllowed?.(request))throw Object.assign(Error('Paylaşım yalnız səlahiyyətli adminə açıqdır.'),{status:403});
         response.setHeader('Cache-Control','private, no-store');

@@ -186,6 +186,15 @@
     const fallback='<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 5v9l9 5 9-5V8M12 13v9"/></svg>';
     return `<div class="paymentOrderArtwork" role="group" aria-label="Sifariş məhsulları">${units.map(line=>{const label=[line.title||'Məhsul',line.planName].filter(Boolean).join(' · ');let src='';try{const u=new URL(line.image||'', 'https://mirpanel.com/');if(line.image&&u.protocol==='https:'&&!u.username&&!u.password)src=u.href;}catch{}return `<figure class="paymentOrderArtworkUnit" tabindex="0" aria-label="${escp(label)}" title="${escp(label)}"><div class="paymentOrderArtworkFrame">${fallback}${src?`<img src="${escp(src)}" alt="" width="64" height="40" loading="lazy" decoding="async" referrerpolicy="no-referrer">`:''}</div></figure>`;}).join('')}${total>units.length?`<span class="paymentOrderArtworkMore" aria-label="Daha ${total-units.length} məhsul vahidi">+${total-units.length}</span>`:''}</div>`;
   }
+  const deliveredPanels=()=>import('/delivered-account-panel.js?v=1');
+  function mountDeliveredPanels(container){
+    if(!container)return;
+    void deliveredPanels().then(({mountDeliveredAccountPanel})=>{
+      for(const host of container.querySelectorAll('[data-delivered-account-id]')){
+        mountDeliveredAccountPanel(host,host.dataset.deliveredAccountId,id=>paymentApi('/api/admin/payment-orders/'+encodeURIComponent(id)+'/delivered-accounts'));
+      }
+    }).catch(()=>{});
+  }
   function orderCard(order) {
     // Team sessions (staff/seller) never render finance; the server strips those fields too.
     const teamView=!!window.MirpanelTeam;
@@ -264,7 +273,7 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
         ${manage && order.receiptAvailable && !deliveryQueue ? '<button class="btn" type="button" data-open-receipt>Çeki aç</button>' : ''}
         ${!teamView&&manage && reviewing ? order.workforce?.ownerRole==='employee' ? `<button class="btn" type="button" data-review-employee="${escp(order.id)}">Yoxla</button>` : '<button class="btn primary" type="button" data-approve-payment>Ödənişi təsdiqlə</button><button class="btn danger" type="button" data-reject-payment>Rədd et</button>' : ''}
         ${expiring ? '<button class="btn primary" type="button" data-contacted-payment>Əlaqə saxlanıldı</button>' : ""}
-      </div>${compactCompleted?costEvidence:''}</section></div>
+      </div>${compactCompleted?costEvidence:''}</section>${fields?'<div class="deliveredAccountHost" data-delivered-account-id="'+escp(order.id)+'"></div>':''}</div>
     </article>`;
   }
 
@@ -768,6 +777,7 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
         else if(card.dataset.orderRenderVersion!==version)clearCardFields(card);
       }
       lastOrderMarkup=markup;
+      mountDeliveredPanels(list);
       for(const img of list.querySelectorAll('.paymentOrderArtwork img')){
         const failed=()=>img.remove();img.addEventListener('error',failed,{once:true});
         if(img.complete&&!img.naturalWidth)failed();
@@ -1193,6 +1203,12 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
       ensureRenewalCardStyle();
       const count=$p('paymentRenewalCount');if(count)count.textContent=String(data.counts?.paid??0);
       host.innerHTML=`<div class="renewalFilterBar">${Object.entries(names).map(([key,name])=>`<button class="btn ${key===renewalFilter?'primary':''}" data-renewal-filter="${key}">${name}</button>`).join('')}</div><div class="renewalRows">${data.rows.map(row=>renewalCard(row)).join('')||'<p>Bu seçimdə qeyd yoxdur.</p>'}</div><div class="renewalFilterBar"><button class="btn" data-renewal-prev ${data.page<=1?'disabled':''}>Əvvəlki</button><span>${data.page} / ${data.pages}</span><button class="btn" data-renewal-next ${data.page>=data.pages?'disabled':''}>Növbəti</button></div>${window.MirpanelTeam?'':`<details><summary>Məhsul və paket üzrə yenilənmə qaydaları</summary>${data.policies.map((p,i)=>`<label class="renewalPolicy"><span>${escp(p.title)} — ${escp(p.plan)}</span><select data-renewal-policy="${i}">${Object.entries({new_account:'Stokdan yeni hesab təqdim et',extend_existing:'Mövcud hesabın müddətini uzat',operator:'Operator tərəfindən yenilə',disabled:'Yenilənmə bağlıdır'}).map(([v,label])=>`<option value="${v}" ${v===p.method?'selected':''}>${label}</option>`).join('')}</select></label>`).join('')}</details>`}<p data-renewal-error role="status"></p>`;
+      const rows=host.querySelectorAll('.renewalCard');
+      data.rows.forEach((row,i)=>{
+        if(!row.orderId||!rows[i])return;
+        const panel=document.createElement('div');panel.className='deliveredAccountHost';panel.dataset.deliveredAccountId=row.orderId;rows[i].append(panel);
+      });
+      mountDeliveredPanels(host);
       if(renewalFilter==='waiting'){
         const labels={all:'Hamısı',week:'Bu həftə bitənlər',tomorrow:'Sabah bitənlər'};
         host.querySelector('.renewalRows').insertAdjacentHTML('beforebegin',`<div class="renewalFilterBar">${Object.entries(labels).map(([key,label])=>`<button class="btn ${key===renewalRange?'primary':''}" data-renewal-range="${key}">${label} · ${Number(data.counts?.[key]||0)}</button>`).join('')}</div>`);
@@ -1261,7 +1277,7 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
       const template=document.createElement('template');template.innerHTML=orderCard(order);
       const fresh=template.content.firstElementChild;
       const replace=()=>{
-        fieldsObserver.unobserve(card);card.replaceWith(fresh);
+        fieldsObserver.unobserve(card);card.replaceWith(fresh);mountDeliveredPanels(fresh);
         if(paymentState.permissions.fields)paintOrderFields(fresh,order);
       };
       if(window.AdminLive)window.AdminLive.preserve($p('paymentOrdersList'),replace);else replace();
