@@ -457,22 +457,23 @@ async function paymentGroup(clearCart=true){
   const paid=group.paymentConfirmed===true&&!rejectedPayment, delivered=paid&&group.deliverySummary?.ready===true&&group.deliverySummary?.deliveryIds?.length>0;
   if(paid){const saved=savedCheckout();if(saved?.id===group.id)paidCartReminder(saved.cartFingerprint,cart.read(),checkoutStorage);}
   const heading=paid?'Ödənişiniz uğurla tamamlandı!':rejectedPayment?'Ödəniş təsdiqlənmədi':group.payment?.label||'Ödəniş yoxlanılır';
-  const detail=paid?(group.scheduledRenewal?'Yeniləmə ödənilib — cari abunə bitəndə aktivləşəcək. Abunəliklərim bölməsində izləyə bilərsiniz.':group.tokenCount?group.tokenCount+' token hesabınıza əlavə edildi.':delivered?'Hesab məlumatlarınız hazırdır — Kodlarım bölməsində görə bilərsiniz.':group.deliverySummary?.delivered>0?'Sifarişiniz qismən təhvil verilib. Qalan hesab məlumatlarınız hazırlanır. Vəziyyəti Sifarişlərim bölməsində izləyə bilərsiniz.':'Hesab məlumatlarınız hazırlanır. Vəziyyəti Sifarişlərim bölməsində izləyə bilərsiniz.'):rejectedPayment?'Sifarişinizin cari statusuna Sifarişlərim bölməsində baxa bilərsiniz.':'Ödəniş təsdiqi gözlənilir. Nəticə serverdə yoxlanılır.';
+  const detail=paid?(group.scheduledRenewal?'Yeniləmə ödənilib — cari abunə bitəndə aktivləşəcək. Abunəliklərim bölməsində izləyə bilərsiniz.':group.tokenCount?group.tokenCount+' token hesabınıza əlavə edildi.':delivered?'Hesab məlumatlarınız hazırdır. Sifarişlərim bölməsində görə bilərsiniz.':group.deliverySummary?.delivered>0?'Sifarişiniz qismən təhvil verilib. Qalan hesab məlumatlarınız hazırlanır. Vəziyyəti Sifarişlərim bölməsində izləyə bilərsiniz.':'Hesab məlumatlarınız hazırlanır. Vəziyyəti Sifarişlərim bölməsində izləyə bilərsiniz.'):rejectedPayment?'Sifarişinizin cari statusuna Sifarişlərim bölməsində baxa bilərsiniz.':'Ödəniş təsdiqi gözlənilir. Nəticə serverdə yoxlanılır.';
   const summary=el('section',null,'shop-result'),message=el('div',null,'shop-result-message'),actions=el('nav',null,'shop-result-actions');
   summary.dataset.result=paid?'paid':rejectedPayment?'rejected':'reviewing';if(!group.tokenCount)summary.classList.add('product-payment-result');
   const badge=checkoutIcon(paid?'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>':rejectedPayment?'<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/>':'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>');badge.classList.add('shop-result-badge');
   message.setAttribute('aria-live','polite');message.append(el('h1',heading),el('p',detail));
   if(group.orderCode&&!group.scheduledRenewal)message.append(el('p','Sifariş № '+group.orderCode+' · '+(paid&&Number.isSafeInteger(group.paidCents)?checkoutMoney(group.paidCents):paid?'Ödənilmiş məbləğ dəqiqləşdirilir':checkoutMoney(group.totalCents)),'shop-result-reference'));
   actions.setAttribute('aria-label','Sifarişdən sonra keçidlər');
-  if(delivered&&!group.tokenCount){const codes=link('','/profil?tab=kodlarim&order='+encodeURIComponent(group.orderCode));codes.classList.add('shop-result-action--codes','shop-result-primary');codes.append(checkoutIcon('<path d="M14.5 3a5.5 5.5 0 0 0-5.1 7.6L3 17v4h4v-3h3v-3l2.4-2.4A5.5 5.5 0 1 0 14.5 3Z"/><path d="M16 8h.01"/>'),el('span','Kodlarım'));actions.append(codes);}
   for(const [variant,label,url,icon] of [
-   ['orders',group.scheduledRenewal?'Abunəliklərim':paid?'Sifarişlərimə qayıt':group.tokenCount?'Tokenlərim':'Sifarişlərimə bax',group.scheduledRenewal?'/profil?tab=abuneliklerim':!paid&&group.tokenCount?'/profil?tab=tokenlerim':group.orderCode?'/profil?tab=sifarislerim&order='+encodeURIComponent(group.orderCode):'/profil?tab=sifarislerim','<path d="m12 3 9 5v8l-9 5-9-5V8l9-5Z M3 8l9 5 9-5m-9 5v8M7.5 5.5l9 5"/>'],
-   ['products','Məhsullara bax','/mehsul','<path d="m3 8 3-4h12l3 4v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8Zm0 0h18m-6 4a3 3 0 0 1-6 0"/>'],
+   ['orders',group.scheduledRenewal?'Abunəliklərim':!paid&&group.tokenCount?'Tokenlərim':'Sifarişlərimə bax',group.scheduledRenewal?'/profil?tab=abuneliklerim':!paid&&group.tokenCount?'/profil?tab=tokenlerim':group.orderCode?'/profil?tab=sifarislerim&order='+encodeURIComponent(group.orderCode):'/profil?tab=sifarislerim','<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>'],
+   ['products','Məhsullara bax','/mehsul','<path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>'],
    ['home','Ana səhifə','/','<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V10Zm6 11v-8h6v8"/>']
   ]){
    const a=link('',paid?orderChatDestination(url,group.orderCode):url);a.classList.add('shop-result-action--'+variant);
-   if(variant==='orders'&&!group.tokenCount){if(delivered)a.classList.add('shop-result-secondary');else a.classList.add('shop-result-primary');}
-   a.append(checkoutIcon(icon),el('span',label));actions.append(a);
+   if(variant==='orders'&&!group.tokenCount)a.classList.add('shop-result-primary');
+   a.append(checkoutIcon(icon),el('span',label));
+   if(paid&&variant==='orders'&&!group.tokenCount){const arrow=el('span',null,'payment-gold-arrow');arrow.setAttribute('aria-hidden','true');arrow.append(el('span','→'));a.append(arrow);}
+   actions.append(a);
   }
   if(!paid&&group.mode==='epoint'&&group.payment?.state!=='unknown')actions.append(link('Ödənişə davam et','/odenis/epoint/odeme?ref='+encodeURIComponent(group.id)));
   if(!paid&&group.mode==='epoint'&&group.payment?.state==='cancelled')actions.append(button('Başqa üsulla ödə',()=>void run(async()=>{checkoutStorage.removeItem(pendingKey);group=null;await payment();})));
