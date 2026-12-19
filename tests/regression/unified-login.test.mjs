@@ -100,7 +100,8 @@ test('login language stays selected and checkout submits exactly once', {timeout
    assert.equal(await login.locator('#password').getAttribute('type'),'password');
    await login.getByRole('button',{name:'Show password'}).click();
    assert.equal(await login.locator('#password').getAttribute('type'),'text');
-   await login.getByRole('button',{name:'Hide password'}).click();
+   await login.getByRole('button',{name:'Hide password'}).press('Enter');
+   assert.equal(await login.locator('#password').getAttribute('type'),'password');
    await compare(login,'admin-giris-dizayn.html','login-en',width);
    await login.locator('#username').fill('fixture');
    await login.locator('#password').fill('Synthetic-fixture');
@@ -119,6 +120,7 @@ test('login language stays selected and checkout submits exactly once', {timeout
   await checkout.route('**/*',async route=>{
    const path=new URL(route.request().url()).pathname;
    const name=path.split('/').at(-1);
+   if(path==='/cart-fixture')return route.fulfill({contentType:'text/html; charset=utf-8',body:'<!doctype html><style>body{margin:0;background:#060607}</style><meta name="viewport" content="width=device-width,initial-scale=1"><script defer src="/cart-store.js"></script>'});
    if(path==='/sebet')return route.fulfill({contentType:'text/html; charset=utf-8',body:'<!doctype html><style>body{margin:0;background:#060607}</style><meta name="viewport" content="width=device-width,initial-scale=1">'+cartPageStyle+cartPageContent+cartPageScript});
    if(path==='/odenis')return route.fulfill({contentType:'text/html; charset=utf-8',body:shell});
    if(path.endsWith('/quote'))return route.fulfill({json:{balanceCents:600,totalCents:549,items:[{...item,title:'Synthetic Netflix',planName:'1 ay',unitCents:549}]}});
@@ -139,11 +141,20 @@ test('login language stays selected and checkout submits exactly once', {timeout
   });
   for(const width of [390,1280]){
    await checkout.setViewportSize({width,height:844});
+   await checkout.goto(host+'/cart-fixture');
+   await checkout.waitForFunction(()=>window.MirpanelCart?.open);
+   await checkout.evaluate(()=>window.MirpanelCart.open());
+   const drawerButton=checkout.locator('.mir-cart-next.mbtn');
+   await drawerButton.waitFor();
+   assert.deepEqual(await drawerButton.evaluate(el=>[getComputedStyle(el).whiteSpace,Math.round(el.getBoundingClientRect().height)]),['nowrap',56]);
+   await compare(checkout,'odenis-duymeleri-dizayn.html','cart-drawer',width);
    await checkout.goto(host+'/sebet');
    await checkout.waitForFunction(()=>document.querySelector('.mir-cart-next:not(:disabled) .mbtn-arrow'));
-   await checkout.locator('.mir-cart-jump.mbtn').evaluate(el=>{
-    if(getComputedStyle(el).display!=='none')el.scrollIntoView({block:'center'});
-   });
+   const cartButton=checkout.locator('.mir-cart-jump.mbtn');
+   if(width===390){
+    const style=await cartButton.evaluate(el=>[getComputedStyle(el).whiteSpace,Math.round(el.getBoundingClientRect().height)]);
+    assert.deepEqual(style,['nowrap',56]);
+   }
    await compare(checkout,'odenis-duymeleri-dizayn.html','cart',width);
    await checkout.goto(host+'/odenis?mode=wallet');
    const go=checkout.locator('.checkout-final-submit');
