@@ -8,7 +8,9 @@ export const SUPPORT_AI_JOBS='mirpanel_community.support_ai_replies';
 export const SUPPORT_AI_CONFIG='mirpanel_community.support_ai_config';
 export const SUPPORT_AI_WAIT='Operatorumuz tezliklə yazacaq.';
 export const SUPPORT_AI_FAILURE='Sualınızı aldım, operator tezliklə cavab verəcək.';
-export const SUPPORT_AI_OPERATOR_PROMPT='Operatora yazıram. Sualınızı və ya problemi qısa yazın, şəkil varsa əlavə edin — operator görən kimi cavab verəcək.';
+export const SUPPORT_AI_OPERATOR_PROMPT='Əlbəttə, sizi operatora qoşuram. Əvvəlcə qısaca yazın: hansı məhsul və ya sifariş nömrəsi, nə problem var? Şəkil varsa əlavə edin.';
+export const SUPPORT_AI_INTAKE_RETRY='Salam! Problemi və ya sualınızı qısa yazın, operator tez baxsın.';
+export const SUPPORT_AI_INTAKE_OFFER='Operatorla davam etmək istəyirsiniz?';
 export const SUPPORT_AI_OPERATOR_RECEIPT='Məlumatı operatora ötürdüm. Operator görən kimi cavab verəcək.';
 export const SUPPORT_AI_IMAGE_HANDOFF='Təşəkkür edirik! Məlumatı operatorumuza ötürdüm, qısa zamanda sizə geri dönüş edəcəyik.';
 export const SUPPORT_AI_ERROR_TEXT='Zəhmət olmasa problemi qısaca yazın və ekran şəklini göndərin, sizə kömək edək.';
@@ -172,7 +174,7 @@ export function supportCatalog(catalog,origin='https://mirpanel.com'){
   plans:(p.plans||[]).filter(plan=>plan.active!==false&&Number(plan.price)>0).map(plan=>({name:plan.label||plan.name,price:Number(plan.price),currency:'AZN'}))
  }));
 }
-export async function requestCustomerSupportReply({orders,history,knowledge,catalog=[],hours=SUPPORT_AI_HOURS,now=new Date(),factsOnly=false},env=process.env){
+export async function requestCustomerSupportReply({orders,history,knowledge,catalog=[],hours=SUPPORT_AI_HOURS,now=new Date(),factsOnly=false,operatorIntake=false},env=process.env){
  const safeOrders=orders.slice(0,10).map(({code,product,plan,status,date,expiry,release_at,createdAt})=>({
   code,product,plan,status:status==='Hazırlanır'&&release_at?'Yenilənmə gözləyir':status,date,expiry,release_at,
   ageMinutes:createdAt?Math.floor((now-Date.parse(createdAt))/60000):null
@@ -194,7 +196,7 @@ export async function requestCustomerSupportReply({orders,history,knowledge,cata
   const money=new Intl.NumberFormat('az-AZ',{minimumFractionDigits:2,maximumFractionDigits:2});
   return {text:`${product.name}\n${product.plans.map(plan=>`${plan.name} · ${money.format(plan.price)} ₼`).join('\n')}\n${product.url}`};
  }
- if(current?.intent==='sifarişin vəziyyəti'&&order?.status==='Hazırlanır'&&order.ageMinutes>60)
+ if(!operatorIntake&&current?.intent==='sifarişin vəziyyəti'&&order?.status==='Hazırlanır'&&order.ageMinutes>60)
   return {handoff:true,copy:'Sifarişiniz hələ hazırlanır. Gecikməni yoxlamaq üçün sorğunu operatora ötürdüm.'};
  if(current?.intent==='sifarişin vəziyyəti'&&!order)
   return {text:'Bu hesab üçün uyğun sifariş görünmür. Sifariş nömrəsini “Sifarişlərim” bölməsindən yoxlaya bilərsiniz.'};

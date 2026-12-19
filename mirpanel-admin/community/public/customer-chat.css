@@ -82,7 +82,7 @@ body #supportWidget[data-support-open=true] .support-fab{display:none!important}
 #supportWidget #aiSupportPanel .support-heading .support-bot-logo{width:36px;height:36px;border-radius:50%}
 
 #aiSupportPanel .support-faq{display:grid;gap:8px;padding:8px}
-#aiSupportPanel .support-faq[hidden],#aiSupportPanel .support-private-topics[hidden]{display:none}
+#aiSupportPanel .support-faq[hidden],#supportWidget #aiSupportPanel .support-private-topics[hidden]{display:none!important}
 #aiSupportPanel .support-faq p{margin:0;padding:8px;white-space:pre-wrap;overflow-wrap:anywhere}
 #aiSupportPanel .support-faq-answer{background:#1a1d22;border-radius:10px}
 #aiSupportPanel .support-faq-answer a{color:#7cc4ff}
@@ -91,6 +91,7 @@ body #supportWidget[data-support-open=true] .support-fab{display:none!important}
 #aiSupportPanel .support-faq button.support-faq-operator{background:linear-gradient(135deg,#22c55e,#15803d);color:#fff}
 #aiSupportPanel .support-faq button.support-faq-other{color:#f5c400}
 #aiSupportPanel .support-private-topics .support-private-handoff{border-color:#22c55e;color:#4ade80}
-.support-waiting:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;font-size:.8rem;background:#252115;color:#ffe084}
-.support-waiting button,.support-ai-product-link{border:1px solid #ac8e45;border-radius:6px;padding:5px 8px;color:#ffe084;background:#252115}
+.support-waiting:not([hidden]){display:flex;flex:none;box-sizing:border-box;min-height:36px;align-items:center;justify-content:space-between;gap:6px;padding:0 10px;white-space:nowrap;font:600 12px/1.25 system-ui;background:#252115;color:#ffe084}
+#supportWidget #aiSupportPanel .support-waiting button{flex:none;min-height:0;height:28px;width:auto;margin:0;padding:0 8px;border:1px solid #ac8e45;border-radius:20px;font:600 11px/1 system-ui;color:#ffe084;background:#252115}
+.support-ai-product-link{border:1px solid #ac8e45;border-radius:6px;padding:5px 8px;color:#ffe084;background:#252115}
 .support-ai-reply-label{color:#f1c864}.support-ai-reply-label img{vertical-align:middle;margin-right:3px}
