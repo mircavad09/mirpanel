@@ -147,7 +147,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
   renewalList.textContent=english()?'Loading…':'Yüklənir…';
   try{
    const data=await request('/api/team/order-renewals?'+new URLSearchParams({filter,page}));
-   const {renewalCard,ensureRenewalCardStyle}=await import('/community-assets/renewal-card.js?v=renewal-deferred-1');
+   const {renewalCard,ensureRenewalCardStyle}=await import('/community-assets/renewal-card.js?v=renewal-problem-1');
    ensureRenewalCardStyle();
    renewalSummary.textContent='Yenilənənlər '+Number(data.counts?.paid||0);
    renewalList.innerHTML=data.rows.map(row=>renewalCard(row)).join('');
@@ -344,7 +344,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
    }
    if((o.canDeliver===true||o.state==='info')&&(line.remaining>0||o.correction)){
     const actions=el('div',null,'paymentOrderActions');
-    const problem=b(o.passwordUpdatedAt||o.state==='info'?tx('problemAgain','Yenidən problem bildir'):cardText('wrongPassword','⚠ Şifrə yanlışdır'),()=>window.MirpanelTeamV2?.openSellerProblem(o.id));problem.dataset.teamProblem='';
+    const problem=b(o.passwordUpdatedAt||o.state==='info'?tx('problemAgain','Yenidən problem bildir'):o.renewal?(english()?'Report a problem':'Problem bildir'):cardText('wrongPassword','⚠ Şifrə yanlışdır'),()=>window.MirpanelTeamV2?.openSellerProblem(o.id,o.renewal));problem.dataset.teamProblem='';
     const deliver=b(cardText('deliver','✓ Təhvil ver'),()=>openDelivery(o,line,i,who));deliver.classList.add('primary');deliver.dataset.sellerDeliver='';deliver.disabled=o.state==='info'||!line.delivery;
     actions.append(problem);if(o.canDeliver)actions.append(deliver);section.append(actions);
    }

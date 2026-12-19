@@ -41,7 +41,8 @@ const publicRow=r=>({id:r.id,sourceId:r.source_id,sourceOrderCode:r.source_order
 const privateRenewalRow=r=>({productId:r.productId,title:r.title,plan:r.plan,sourceOrderCode:r.sourceOrderCode,
  orderCode:r.orderCode??null,dueAt:r.dueAt,expiresAt:r.expiresAt??null,state:r.state,status:r.status,
  periodUnit:r.periodUnit??null,periodCount:r.periodCount??null,method:r.method??null,paidAt:r.paidAt??null,
- image:r.image??null,stockAvailable:r.stockAvailable===true});
+ image:r.image??null,stockAvailable:r.stockAvailable===true,
+ ...(r.problemOrderId&&['paid_waiting','awaiting_delivery'].includes(r.state)?{problemOrderId:r.problemOrderId}:{})});
 async function event(c,r,type,message){await c.query('insert into mirpanel_community.renewal_events(renewal_id,event,message) values($1,$2,$3) on conflict do nothing',[r.id,type,message]);}
 export async function renewalMethod(c,p,plan,index){
  if(!renewalProductAllowed(p,plan))return 'disabled';
@@ -461,7 +462,7 @@ export async function adminScheduledRenewals(pool,catalog,input={},actor,{produc
   const metadata={method:r.method,paidAt:r.paid_at,image:p?.image||r.snapshot.image||null,
    stockAvailable:r.method==='new_account'&&index>=0&&Number(stock.get(r.product_id)?.[index]?.ready)>0};
   return privateRead?privateRenewalRow({productId:r.product_id,title:r.snapshot.title,plan:r.snapshot.planName,sourceOrderCode:r.source_order_code,orderCode:r.new_order_code,
-   dueAt:r.due_at,expiresAt:r.expires_at,state:r.state,status:renewalLabels[r.state],periodUnit:r.period_unit,periodCount:r.period_count,...metadata}):
+   dueAt:r.due_at,expiresAt:r.expires_at,state:r.state,status:renewalLabels[r.state],periodUnit:r.period_unit,periodCount:r.period_count,problemOrderId:r.new_order_id,...metadata}):
    {...publicRow(r),customer:r.customer,customerId:r.member_number,periodUnit:r.period_unit,periodCount:r.period_count,canMove:r.state==='paid_waiting'&&!!r.checkout_id&&!r.new_order_id,...metadata};
  });
  let total=Number((await pool.query(`select count(*) n from ${T} r where ${condition} and ${allowed}`,[products])).rows[0].n);

@@ -4,6 +4,7 @@ const checks=[
  ['--test','tests/regression/notification-sounds.test.mjs'],
  ['--test','tests/regression/guard-registry.test.mjs'],
  ['--test','tests/regression/order-problem-product.test.mjs'],
+ ['--test','tests/regression/renewal-problem.test.mjs'],
  ['--test','tests/regression/payment-cash-summary.test.mjs'],
  ['--test','tests/regression/epoint-rrn-display.test.mjs'],
  ['--test','tests/regression/stock-editor.test.mjs'],

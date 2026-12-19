@@ -1144,7 +1144,7 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
 
   let renewalFilter='waiting',renewalRange='all',renewalPage=1,renewalRequest=0,renewalTab;
   const renewalDate=new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',day:'2-digit',month:'2-digit',year:'numeric'});
-  const renewalCards=()=>import('/community-assets/renewal-card.js?v=renewal-deferred-1');
+  const renewalCards=()=>import('/community-assets/renewal-card.js?v=renewal-problem-1');
   const renewalReadPath=()=>window.MirpanelTeam?'/api/team/order-renewals':'/api/admin/community/renewals';
   async function renderScheduledRenewals(){
     let host=$p('scheduledRenewals');
