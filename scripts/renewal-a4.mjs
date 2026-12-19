@@ -29,8 +29,9 @@ const signature=changes=>createHash('sha256').update(JSON.stringify(changes)).di
 const scanSQL=`
 select 'scheduled' as kind,r.id as key,o.id as order_id,0 as line,o.order_code::text as code,r.product_id as product,
  r.paid_at,r.due_at,r.delivered_at,r.period_unit,r.period_count,r.expires_at,
- o.service_expires_on::text as old_paid
+ o.service_expires_on::text as old_paid, l.expires_on::text as linked_paid
 from mirpanel_community.scheduled_renewals r join public.payment_orders o on o.id=r.new_order_id
+left join mirpanel_community.subscription_renewals l on l.order_id=o.id and l.line_index=0 and l.expires_on is not null
 where r.state='delivered' and o.status not in ('cancelled','rejected','expired') and o.payment_confirmed
  and jsonb_typeof(to_jsonb(o)->'fulfillment_cancellation') is distinct from 'object'
  and to_jsonb(o)->>'plan_stopped_at' is null
@@ -40,7 +41,7 @@ select 'legacy',r.checkout_id,o.id,r.line_index,o.order_code::text,
  case when c.mode='wallet' then c.submitted_at when c.mode='epoint' then bank.paid_at end,
  ((r.base_expires_on+1)::timestamp at time zone 'Asia/Baku'),
  d.delivered_at,r.period_unit,r.period_count,
- ((r.expires_on+1)::timestamp at time zone 'Asia/Baku'),r.expires_on::text
+ ((r.expires_on+1)::timestamp at time zone 'Asia/Baku'),r.expires_on::text,null::text
 from mirpanel_community.subscription_renewals r join public.payment_orders o on o.id=r.order_id
 join mirpanel_community.shop_checkouts c on c.id=r.checkout_id
 left join lateral(select min(paid_at) paid_at from mirpanel_community.epoint_purchases where order_id=o.id) bank on true
@@ -60,7 +61,8 @@ export async function backfill(db,{apply=false,reviewed,save=async()=>{}}={}){
   for(const row of rows){
    const dates=renewalDates(row),oldDate=row.expires_at?bakuDate(row.expires_at):null;
    if(!dates){missing.push(row.code);report.push({code:row.code,product:row.product,oldDate,reason:'insufficient evidence'});continue;}
-   if(row.expires_at!=null&&+new Date(row.expires_at)===+new Date(dates.instant)&&row.old_paid===dates.lastPaid)continue;
+   if(row.expires_at!=null&&+new Date(row.expires_at)===+new Date(dates.instant)&&row.old_paid===dates.lastPaid&&
+     (row.linked_paid==null||row.linked_paid===dates.lastPaid))continue;
    changes.push({...row,...dates});report.push({code:row.code,product:row.product,oldDate,...dates});
   }
   const digest=signature(changes);
@@ -75,6 +77,7 @@ export async function backfill(db,{apply=false,reviewed,save=async()=>{}}={}){
    if(row.kind==='scheduled'){
     await db.query("update mirpanel_community.scheduled_renewals set expires_at=$2 where id=$1 and state='delivered' and expires_at is distinct from $2",[row.key,row.instant]);
     await db.query('update public.payment_orders set service_expires_on=$2 where id=$1 and service_expires_on is distinct from $2',[row.order_id,row.lastPaid]);
+    if(row.linked_paid!=null)await db.query('update mirpanel_community.subscription_renewals set expires_on=$2 where order_id=$1 and line_index=0 and expires_on is not null and expires_on is distinct from $2',[row.order_id,row.lastPaid]);
    }else{
     await db.query('update mirpanel_community.subscription_renewals set expires_on=$3 where order_id=$1 and line_index=$2 and expires_on is distinct from $3',[row.order_id,row.line,row.lastPaid]);
    }

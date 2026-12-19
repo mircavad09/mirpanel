@@ -16,14 +16,14 @@ test('late starts with delivery, early with the old release, and both use Baku m
 test('a dry run cannot write, drift aborts, and repeat after apply is a no-op',async()=>{
  const seed={kind:'scheduled',key:'r',order_id:'o',line:0,code:'100',product:'spotify',
   paid_at:'2026-12-12T12:00:00Z',due_at:'2026-12-10T20:00:00Z',delivered_at:'2026-12-19T15:00:00Z',
-  expires_at:'2027-01-19T15:00:00Z',old_paid:'2027-01-19',period_unit:'months',period_count:1};
+  expires_at:'2027-01-19T15:00:00Z',old_paid:'2027-01-19',linked_paid:'2027-01-18',period_unit:'months',period_count:1};
  const writes=[],events=[];
  const db={query:async(sql,params)=>{
   events.push(sql);
   if(sql.includes('union all'))return {rows:[{...seed}]};
   if(sql.startsWith('update ')){
    writes.push(sql);
-   if(sql.includes('scheduled_renewals'))seed.expires_at=params[1];else seed.old_paid=params[1];
+   if(sql.includes('scheduled_renewals'))seed.expires_at=params[1];else if(sql.includes('subscription_renewals'))seed.linked_paid=params[1];else seed.old_paid=params[1];
   }
   return {rows:[]};
  }};
@@ -32,7 +32,7 @@ test('a dry run cannot write, drift aborts, and repeat after apply is a no-op',a
  await assert.rejects(backfill(db,{apply:true,reviewed:'wrong'}),/PREVIEW_DRIFT/);
  assert.equal(events.at(-1),'rollback');assert.equal(writes.length,0);
  assert.deepEqual(await backfill(db,{apply:true,reviewed:first.digest}),{changed:1,byProduct:{spotify:1}});
- assert.equal(writes.length,2);assert.equal(seed.expires_at,'2027-01-19T20:00:00.000Z');assert.equal((await backfill(db)).changes,0);
+ assert.equal(writes.length,3);assert.equal(seed.linked_paid,'2027-01-19');assert.equal(seed.expires_at,'2027-01-19T20:00:00.000Z');assert.equal((await backfill(db)).changes,0);
 });
 
 test('the preview exports only five fields and mutation is conditional on the reviewed plan',()=>{
