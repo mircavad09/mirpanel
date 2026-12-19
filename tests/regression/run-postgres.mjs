@@ -16,6 +16,7 @@ const checks=[
  ['--test','tests/regression/supabase-egress.test.mjs'],
  ['--test','tests/regression/unified-login.test.mjs'],
  ['--test','tests/regression/sold-stock-unified.test.mjs'],
+ ['--test','tests/regression/replacement-propagation.test.mjs'],
  ['--test','tests/regression/replacement-stock.test.mjs'],
  ['--test','tests/regression/replacement-stock-mobile.test.mjs'],
  ['scripts/test-replacement-stock-browser.mjs'],

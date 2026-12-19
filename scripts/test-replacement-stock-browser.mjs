@@ -32,6 +32,7 @@ const server=createServer(async(req,res)=>{
      button.onclick=()=>{window.edited=row.id;};return button;
     },search:async(_product,q)=>({matches:[],sold:{
      results:records.filter(row=>row.email.includes(q)),
+     accountSummary:records.filter(row=>row.email.includes(q)).map(row=>({email:row.email,sales:1,problem:row.chain?.after?1:0,active:row.chain?.after?0:1,replacements:row.chain?.before?1:0})),
      warnings:q.includes('plain')?[{kind:'shared',occupied:2,limit:5}]:[]
     }})});
    document.querySelector('main').append(stock.element);
@@ -74,20 +75,22 @@ try{
   await page.locator('[data-stock-tab=sold]').click();
   const search=page.locator('input[type=search]');
   await search.fill('old@example.com');
-  await page.getByText(/Bu hesab problemli kimi qeyd olunub/).waitFor();
+  await page.getByText(/satışda istifadə olunub:/).waitFor();
   const record=page.locator('[data-stock-record]');
   assert.equal(await record.count(),1);
   assert.equal(await record.locator('.readyStockProblemEmail').textContent(),'old@example.com');
   assert.equal(await record.getByText('Problemli',{exact:true}).count(),1);
   assert(await record.getByRole('button',{name:'İdarə et'}).isEnabled());
   if(width===390)assert((await record.boundingBox()).height<=88);
+  if(process.env.MIRPANEL_REPLACEMENT_SHOTS)await page.screenshot({path:process.env.MIRPANEL_REPLACEMENT_SHOTS+'/problem-'+width+'.png'});
   await record.getByRole('button',{name:'İdarə et'}).click();
   const chain=page.locator('.readyStockChainDialog');assert.equal(await chain.locator('li').count(),2);
+  if(process.env.MIRPANEL_REPLACEMENT_SHOTS)await page.screenshot({path:process.env.MIRPANEL_REPLACEMENT_SHOTS+'/chain-'+width+'.png'});
   await chain.getByRole('button',{name:'Bağla'}).click();
   await record.getByRole('link',{name:'middle@example.com'}).click();
   await record.getByRole('link',{name:'new@example.com'}).waitFor();
   await record.getByRole('link',{name:'new@example.com'}).click();
-  await record.getByText('Əvəzləmə',{exact:true}).waitFor();
+  await record.getByText('Əvəzləmə kimi verilib',{exact:true}).waitFor();
   assert.equal(await record.getByRole('link',{name:'middle@example.com'}).count(),1);
   await record.getByRole('button',{name:'Problemli hesab'}).click();
   await record.getByRole('button',{name:'Redaktə et'}).click();

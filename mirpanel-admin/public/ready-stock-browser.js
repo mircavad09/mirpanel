@@ -49,7 +49,7 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
   const flow=el('ol');
   for(const step of row.data.chain.flow){
    const line=el('li');
-   line.append(relatedEmail(step.from),' → ',relatedEmail(step.to),' · #'+step.orderCode+' · '+dateLabel(step.at,date));
+   line.append('№'+step.orderCode+' · '+[step.customer,step.memberNumber&&'#'+step.memberNumber,dateLabel(step.at,date)].filter(Boolean).join(' · ')+' · ',relatedEmail(step.from),' → ',relatedEmail(step.to));
    line.onclick=event=>{if(event.target.closest('a'))dialog.close();};
    flow.append(line);
   }
@@ -61,26 +61,25 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
   const heading=el('div','readyStockRecordHeading'),identity=el('strong','',row.email||row.room||ui('Hesab'));
   const {chain,problemPending}=row.data;
   const problem=!!chain?.after||problemPending;
-  identity.dataset.i18nSkip='';heading.append(identity);
-  if(problem){identity.classList.add('readyStockProblemEmail');heading.append(badge(ui('Problemli'),false));}
-  else if(chain?.before||row.data.type==='replacement')heading.append(badge(ui('Əvəzləmə'),true));
+  identity.dataset.i18nSkip='';identity.title=row.email||'';heading.append(identity);
+  if(problem){if(chain?.before)node.classList.add('is-replaced-problem');identity.classList.add('readyStockProblemEmail');heading.append(badge(ui(chain?.before?'Əvəzləmə idi, sonra problemli oldu':'Problemli'),false));}
+  else if(chain?.before||row.data.type==='replacement')heading.append(badge(ui('Əvəzləmə kimi verilib'),true));
 
   const meta=[row.product,row.plan,row.room].filter(Boolean);
-  if(row.bucket==='ready'&&row.kind==='account'&&row.email&&state.rows.filter(other=>other.bucket==='ready'&&other.kind==='account'&&other.email?.trim().toLowerCase()===row.email.trim().toLowerCase()).length>1)
-   heading.append(badge(ui('Təkrar'),false));
   const added=dateLabel(row.data.createdAt,date);
   if(added)meta.push(ui('Əlavə edilib:')+' '+added);
   const main=el('div','readyStockRecordMain');main.append(heading,el('p','readyStockRecordMeta',meta.join(' · ')));
   if(row.bucket==='sold'){
    const stamp=row.data.soldAt||row.data.assignedAt||row.data.customer?.assignedAt;
    node.classList.add('is-sold');
-   const sold=[row.orderCode&&'#'+row.orderCode,row.plan,stamp&&[dateLabel(stamp,date),dateLabel(stamp,time)].filter(Boolean).join(' ')].filter(Boolean);
+   const sold=[row.orderCode&&'№'+row.orderCode].filter(Boolean);
    const customer=typeof row.data.customer==='string'?row.data.customer:row.data.customer?.name;
    const member=row.data.memberNumber||row.data.customer?.memberNumber||row.data.customer?.id;
    const person=el(row.data.customerId?'a':'span','readyStockSoldCustomer',[customer,member&&'#'+member].filter(Boolean).join(' · '));
    if(row.data.customerId)person.href='/admin?topupUser='+encodeURIComponent(row.data.customerId)+'#communityUsers';
    const details=el('span','readyStockSoldMeta',sold.join(' · '));
    if(customer||member)details.append(' · ',person);
+   if(stamp)details.append(' · '+dateLabel(stamp,date)+(row.data.type==='replacement'?'':' '+ui('satılıb')));
    main.lastChild.replaceChildren(el('span','readyStockRecordState',ui('Satılıb')),details);
    if(row.product){
     const product=el('div','mpSoldProduct'),icon=el('span','mpSoldProductIcon','◇');
@@ -94,11 +93,12 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
   }
   if(chain?.after){
    const note=el('p','readyStockRecordMeta readyStockSaleNote');
-   note.append(ui('→ Əvəzləmə:')+' ',relatedEmail(chain.after.to),' · #'+chain.after.orderCode+' · '+dateLabel(chain.after.at,date));
+   note.append('→ '+dateLabel(chain.after.at,date)+' '+ui('əvəzləndi:')+' ',relatedEmail(chain.after.to));
+   if(chain.before)note.append(' · ',chain.flow.map((step,i)=>(i?'':step.from+' → ')+step.to).join(' → '));
    main.append(note);
   }else if(chain?.before||row.data.oldAccount){
    const note=el('p','readyStockRecordMeta readyStockSaleNote');
-   note.append(relatedEmail(chain?.before?.from||row.data.oldAccount),' '+ui('əvəzinə')+' · #'+row.orderCode);
+   note.append('— ',relatedEmail(chain?.before?.from||row.data.oldAccount),' '+ui('əvəzinə'));
    const member=row.data.memberNumber||row.data.customer?.memberNumber;
    if(member)note.append(' · '+ui('müştəri')+' #'+member);
    main.append(note);
@@ -119,8 +119,8 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
     }
    }else{
     const button=el('button','btn readyStockProblem','⚠');
-    button.title=ui(row.historical?'Satış tarixçəsi':'Problemli hesab');button.setAttribute('aria-label',button.title);
-    button.type='button';button.disabled=!!row.historical||!!chain?.after;
+    button.title=ui(row.historical&&!row.data.replacementEventId?'Satış tarixçəsi':'Problemli hesab');button.setAttribute('aria-label',button.title);
+    button.type='button';button.disabled=!!chain?.after||!!row.historical&&!row.data.replacementEventId;
     button.onclick=()=>onProblem(row,button);actions.append(button);
    }
   }
@@ -214,11 +214,10 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
    const fresh=record(row);fresh.mpVersion=version;return fresh;
   });
   if(sold){
-   const searched=state.q.trim().toLowerCase();
-   const problem=rows.find(row=>row.email?.toLowerCase().includes(searched)&&row.data.chain?.after);
-   if(problem){
-    const note=el('p','readyStockSearchNotice',ui('Bu hesab problemli kimi qeyd olunub və əvəzlənib')+' → ');
-    note.append(relatedEmail(problem.data.chain.after.to));next.unshift(note);
+   for(const account of sold.accountSummary||[]){
+    if(!account.email)continue;
+    const note=el('p','readyStockSearchNotice',account.email+' · '+ui('Bu e-poçt')+' '+account.sales+' '+ui('satışda istifadə olunub:')+' '+account.problem+' '+ui('problemli')+', '+account.active+' '+ui('aktiv')+', '+account.replacements+' '+ui('əvəzləmə kimi'));
+    next.unshift(note);
    }
    for(const warning of sold.warnings||[]){
     if(warning.kind==='shared'){
