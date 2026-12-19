@@ -41,7 +41,7 @@ const server=http.createServer(async(req,res)=>{
     let raw='';for await(const part of req)raw+=part;const input=JSON.parse(raw);
     const body=input.handoff?'Operatorla danışmaq istəyirəm.':input.body;
     const append=(sender,text,client_id)=>{
-     const seq=String(messages.length+1);messages.push({id:seq,seq,sender,body:text,client_id,created_at:new Date().toISOString()});
+     const seq=String(messages.length+1);messages.push({id:seq,seq,sender,body:text,client_id,supportIntake:text===SUPPORT_AI_OPERATOR_PROMPT,created_at:new Date().toISOString()});
     };
     append('customer',body,input.clientId);
     if(body==='Spotify şifrəm işləmir'){
@@ -154,6 +154,7 @@ try{
   assert.equal(await dots.nth(1).evaluate(el=>getComputedStyle(el).animationDelay),'0.15s');
   assert((await operatorBubble.locator('.sc-bubble').boundingBox()).height<=40);
   assert.equal(await page.getByText(/AI-dan soruş|AI köməkçi|Operator gözlənilir/).filter({visible:true}).count(),0);
+  assert.equal(await page.getByText(SUPPORT_AI_OPERATOR_PROMPT,{exact:true}).count(),0);
   await page.screenshot({path:output+'/support-operator-typing-'+width+'.png'});
   settings.enabled=true;typingOperator=null;typingUntil=null;
   await page.close();
