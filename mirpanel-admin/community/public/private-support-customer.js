@@ -1,5 +1,6 @@
+import {openProblemForm} from './support-problem-ui.js?v=problem-form-1';
 import {supportLiveFeed} from './support-live-client.js?v=customer-chat-20261206';
-import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage} from './support-chat-ui.js?v=human-support-1';
+import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage} from './support-chat-ui.js?v=problem-form-1';
 import {supportOutbox} from './support-outbox.js?v=customer-chat-20261206';
 import {customerNotifications} from './support-customer-notify.js?v=chat-faq-2';
 import {orderChatCard,orderChatFeed} from './order-chat-cards.js?v=replacement-history-1';
@@ -135,7 +136,7 @@ export function mountPrivateSupport(host){
    let orderIndex=0;
    for(const [i,m] of rows.entries()){
     while(orderIndex<orderCards.length&&Date.parse(orderCards[orderIndex].at)<=Date.parse(m.created_at))list.append(orderChatCard(orderCards[orderIndex++],{reply:m=>extras.reply(m)}));
-    const row=supportMessage(m,{own:m.sender==='customer',rowNode:typing.take(m,data.thread?.id),grouped:i>0&&rows[i-1].sender===m.sender&&rows[i-1].name===m.name,className:'support-private-message is-'+m.sender,reply:m=>extras.reply(m),download:id=>call('file',null,'?id='+data.thread.id+'&fileId='+id),jump,menu:{allow:data.authenticated===true&&!readOnly(),error:s=>state.textContent=s,mutate:async(messageAction,m,extra)=>{await call('send',{threadId:data.thread.id,messageId:m.id,messageAction,...extra});await refresh();}}});
+    const row=supportMessage(m,{own:m.sender==='customer',rowNode:typing.take(m,data.thread?.id),problemForm:!readOnly()&&data.authenticated?promptId=>{const threadId=data.thread?.id,owner=account;void openProblemForm({api:call,threadId,promptId,valid:()=>!readOnly()&&account===owner&&data.thread?.id===threadId,complete:d=>{absorb(d);void refresh();}});}:null,grouped:i>0&&rows[i-1].sender===m.sender&&rows[i-1].name===m.name,className:'support-private-message is-'+m.sender,reply:m=>extras.reply(m),download:id=>call('file',null,'?id='+data.thread.id+'&fileId='+id),jump,menu:{allow:data.authenticated===true&&!readOnly(),error:s=>state.textContent=s,mutate:async(messageAction,m,extra)=>{await call('send',{threadId:data.thread.id,messageId:m.id,messageAction,...extra});await refresh();}}});
    if(m.sender==='bot'){
     const author=row.querySelector('.sc-author');
     if(author){const ai=aiEnabled()&&!m.supportNotice;author.classList.toggle('support-ai-reply-label',ai);author.textContent=ai?'✨ AI köməkçi':'MirPanel dəstək';}

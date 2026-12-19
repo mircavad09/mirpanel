@@ -149,3 +149,34 @@ body.sc-lightbox-open{overflow:hidden}
 @keyframes support-dot{0%,55%,100%{transform:translateY(0)}30%{transform:translateY(-3px)}}
 @keyframes support-dot-fade{0%,55%,100%{opacity:.45}30%{opacity:1}}
 @media(prefers-reduced-motion:reduce){.support-typing-dots i{animation-name:support-dot-fade}}
+/* Problem form: shared by the customer conversation and staff desk. */
+.mp-problem-dialog{background:#141418;color:#eee;border:1px solid #2a2a30;border-radius:16px;padding:14px;width:min(420px,calc(100% - 24px));max-height:85dvh;overflow:auto;box-sizing:border-box;font:14px "Segoe UI",system-ui,sans-serif}
+.mp-problem-dialog::backdrop{background:#0009}
+.mp-problem-dialog h2{font-size:17px;color:#ffd60a;margin:4px 30px 12px 0}
+.mp-problem-close{float:right;background:#25252b;color:#eee;border:1px solid #3a3a42;border-radius:10px;width:32px;height:32px}
+.mp-problem-product{display:flex;align-items:center;gap:10px;background:#0f0f12;border:1px solid #2a2a30;border-radius:10px;padding:8px 10px;text-align:left;color:#eee;font-size:13px;min-width:0}
+.mp-problem-product img{width:34px;height:34px;border-radius:8px;object-fit:cover;flex:none;background:#25252b}
+.mp-problem-product small{display:block;color:#9a9aa3;font-size:12px}
+.mp-problem-choice{width:100%;padding:0;margin-top:6px;background:transparent;border:0;cursor:pointer}
+.mp-problem-choice[aria-pressed=true] .mp-problem-product{border-color:#ffd60a;background:#221d07}
+.mp-problem-dialog label{display:block;margin-top:10px;color:#9a9aa3;font-size:12px}
+.mp-problem-dialog textarea{display:block;width:100%;box-sizing:border-box;background:#0f0f12;color:#eee;border:1px solid #2a2a30;border-radius:10px;padding:8px;min-height:80px;margin-top:6px;resize:vertical}
+.mp-problem-button{display:block;width:100%;box-sizing:border-box;background:linear-gradient(90deg,#ffe680,#ffd60a,#f5a400)!important;color:#000!important;font-weight:700;border:0;border-radius:10px;padding:9px;text-align:center;margin-top:8px;min-height:44px;cursor:pointer}
+.mp-problem-button:disabled{background:#2a2a30!important;color:#888!important;cursor:default}
+.mp-problem-secondary{background:transparent;color:#ddd;border:0;padding:10px;width:100%}
+.mp-problem-thumbs{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.mp-problem-thumb,.mp-problem-add{width:56px;height:56px;border-radius:8px;position:relative}
+.mp-problem-thumb img{width:100%;height:100%;object-fit:cover;border-radius:8px}
+.mp-problem-remove{position:absolute;top:-4px;right:-4px;background:#000;border:1px solid #555;color:#fff;border-radius:50%;width:24px;height:24px}
+.mp-problem-add{background:#18181c;border:1px dashed #ffd60a;color:#ffd60a;font-size:24px}
+.mp-problem-error{color:#ff6b6b}
+.mp-problem-report{background:#0f0f12;border:1px solid #3a3210;border-radius:12px;padding:10px;font-size:13px;line-height:1.7;overflow-wrap:anywhere}
+.mp-problem-report .mp-problem-thumbs>*{max-width:96px;max-height:96px}
+.ps-problem-chips{display:flex;gap:6px;flex-wrap:wrap;grid-column:1/-1;padding:5px 0}
+.ps-problem-chips button{background:#25252b;border:1px solid #3a3a42;color:#eee;border-radius:20px;padding:6px 12px;font-size:13px;min-height:34px}
+.ps-problem-chips .ps-problem-chip-highlight{border-color:#ffd60a;color:#ffd60a}
+.ps-filters [data-support-filter=problems],.ps-problem-badge{color:#ff9b9b!important;border-color:#ff6b6b!important}
+.ps-problem-badge{display:block;background:#3a1414;border-radius:6px;font-size:11px;padding:2px 7px;overflow-wrap:anywhere}
+.ps-problem-done{background:#173d28!important;color:#3ddc84!important;border:1px solid #2c6b45!important;border-radius:10px;padding:7px 12px}
+.ps-order-filters{display:flex;gap:8px;margin-bottom:8px}
+.ps-order-filters button[aria-pressed=true]{border-color:#ffd60a;color:#ffd60a}
