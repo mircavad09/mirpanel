@@ -274,7 +274,7 @@ export async function supportCustomer(pool,identity,action,b={},q={}, {loadCatal
  }else if(action==='session'){
   const threads=(await c.query(`select * from ${S}support_threads where (user_id=$1 or (user_id is null and guest_hash=$2)) order by (status<>'closed') desc,updated_at desc limit 30`,[identity.userId,identity.guestHash])).rows;
   let t=q.id?await owned(c,identity,q.id, q.revision!==undefined):threads[0];
-  const unread=Number((await c.query(`select count(*) n from ${S}support_messages m join ${S}support_threads t on t.id=m.thread_id where (t.user_id=$1 or (t.user_id is null and t.guest_hash=$2)) and m.sender='staff' and m.seq>t.customer_read_seq`,[identity.userId,identity.guestHash])).rows[0].n);
+  const unread=Number((await c.query(`select count(*) n from ${S}support_messages m join ${S}support_threads t on t.id=m.thread_id where (t.user_id=$1 or (t.user_id is null and t.guest_hash=$2)) and m.sender in ('staff','bot') and m.seq>t.customer_read_seq`,[identity.userId,identity.guestHash])).rows[0].n);
   const guestUsed=!identity.userId&&identity.guestHash?!!(await c.query(`select 1 from ${S}support_guest_usage where guest_hash=$1 and first_message is not null`,[identity.guestHash])).rowCount:false;
   result={config:cfg,...(t?await transcript(c,t,q,viewer):{thread:null,messages:[]}),threads:threads.map(t=>({id:t.id,status:t.status,createdAt:t.created_at})),unread,authenticated:!!identity.userId,accountId:identity.userId,guestView:guestViewKey(identity),guestLimitReached:guestUsed};
  }else if(action==='start'){
@@ -292,7 +292,7 @@ export async function supportCustomer(pool,identity,action,b={},q={}, {loadCatal
   if(action==='typing'){if(!aiReady)throw fail(503,'Yazma göstəricisi əlçatan deyil.');await requireAllowed(c,identity.userId);result=await supportTyping(c,t,'customer',b.active);}
   else if(['upload','file'].includes(action))result=await media(c,t,action,b,q,'customer');
   else if(action==='thread')result=await transcript(c,t,q,viewer);
-  else if(action==='read'){await readAck(c,t,b.seq);result={ok:true,unread:Number((await c.query(`select count(*) n from ${S}support_messages m join ${S}support_threads t on t.id=m.thread_id where (t.user_id=$1 or (t.user_id is null and t.guest_hash=$2)) and m.sender='staff' and m.seq>t.customer_read_seq`,[identity.userId,identity.guestHash])).rows[0].n)};}
+  else if(action==='read'){await readAck(c,t,b.seq);result={ok:true,unread:Number((await c.query(`select count(*) n from ${S}support_messages m join ${S}support_threads t on t.id=m.thread_id where (t.user_id=$1 or (t.user_id is null and t.guest_hash=$2)) and m.sender in ('staff','bot') and m.seq>t.customer_read_seq`,[identity.userId,identity.guestHash])).rows[0].n)};}
   else if(action==='send'&&b.messageAction!==undefined){await requireAllowed(c,identity.userId);result=await messageAction(c,t,b,viewer);}
   else if(action==='send'){
    if(!uuid(b.clientId))throw fail(400,'Mesaj açarı düzgün deyil.');
@@ -415,7 +415,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
   const summary=(await c.query(`select count(distinct ${identity}) filter(where ${unread}>0)::text unread,coalesce(max((select max(seq) from ${S}support_messages m where m.thread_id=t.id and ${notifySender})),0)::text event_seq from ${S}support_threads t left join ${S}support_staff_reads r on r.thread_id=t.id and r.actor_id=$2 where ${visibility}`,[role.owner,actor,ownerRedirectNotice])).rows[0];
   result={...summary,actor,owner:role.owner};
   if(action==='summary'&&q.after!==undefined){
-   const events=(await c.query(`select m.id,m.seq::text,m.thread_id,left(m.body,160) body,m.created_at,coalesce(u.name,'Qonaq · '||left(t.id::text,8)) customer from ${S}support_messages m join ${S}support_threads t on t.id=m.thread_id left join ${S}"user" u on u.id=t.user_id where ${notifySender} and m.deleted_at is null and m.seq>$4::bigint and ${visibility} order by m.seq asc limit 101`,[role.owner,actor,ownerRedirectNotice,seq(q.after)])).rows;
+   const events=(await c.query(`select m.id,m.seq::text,m.thread_id,m.sender,(m.sender='system') redirect,left(m.body,160) body,m.created_at,coalesce(u.name,'Qonaq · '||left(t.id::text,8)) customer from ${S}support_messages m join ${S}support_threads t on t.id=m.thread_id left join ${S}"user" u on u.id=t.user_id where ${notifySender} and m.deleted_at is null and m.seq>$4::bigint and ${visibility} order by m.seq asc limit 101`,[role.owner,actor,ownerRedirectNotice,seq(q.after)])).rows;
    result.events=events.slice(0,100);result.moreEvents=events.length>100;
   }
   if(action==='list'){

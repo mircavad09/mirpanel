@@ -11,6 +11,7 @@ import {verifyEpointResult} from '../mirpanel-admin/epoint-result.mjs';
 import {acceptEpointResult} from '../mirpanel-admin/epoint-reconcile.mjs';
 import {ensureEpointPurchases} from '../mirpanel-admin/epoint-purchase.mjs';
 import {adminScheduledRenewals} from '../mirpanel-admin/community/scheduled-renewals.mjs';
+import {paidOrderNotices} from '../mirpanel-admin/team/paid-order-notices.mjs';
 
 // An actual cart checkout, not the older direct scheduleRenewal API.
 // All credentials, funds and orders are synthetic and local.
@@ -51,6 +52,9 @@ try{
  assert.equal(rows[0].new_order_id,paid.orderId);
  const {rows:[held]}=await pool.query('select fulfillment_hold,release_at,renewal_of from payment_orders where id=$1',[paid.orderId]);
  assert.equal(held.fulfillment_hold,'renewal_scheduled');
+ assert(!(await paidOrderNotices(pool)).includes(paid.orderId));
+ assert((await paidOrderNotices(pool,[product.id])).includes(old.orderId));
+ assert(!(await paidOrderNotices(pool,['not-assigned'])).includes(old.orderId));
  assert.equal(held.renewal_of,old.orderId);
  assert.equal(new Date(held.release_at).toISOString(),new Date(source.expiresOn+'T20:00:00Z').toISOString());
  assert.equal((await shop.subscriptions(a)).subscriptions.find(s=>s.id===source.id).paidRenewal.state,'paid_waiting');
