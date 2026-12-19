@@ -180,6 +180,10 @@
    }
    for(const node of body.querySelectorAll(':scope > .paymentFieldHelp,:scope > .paymentCancellationArchive,.paymentOrderMoney > div > small,.paymentOrderCostEvidence,.paymentFulfillmentActions > small'))move(node,details);
    for(const node of body.querySelectorAll('[data-order-procurement-cost],[data-completed-refund],[data-cancel-fulfillment]'))move(node,menu);
+   if(body.querySelector('.deliveredAccountHost')){
+    for(const node of body.querySelectorAll('[data-open-receipt]'))move(node,menu);
+    if(card.querySelector('.status-cancelled,.status-rejected,.status-expired'))for(const node of actions.querySelectorAll(':scope > small'))move(node,details);
+   }
    if(details.childElementCount>1)menu.append(details);
    if(menu.childElementCount>1)actions.append(menu);
    if(card.querySelector('.status-cancelled,.status-rejected,.status-expired')){

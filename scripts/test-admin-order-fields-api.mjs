@@ -19,7 +19,7 @@ const store={
   onPageRows?.(rows);
   return {orders:rows.map(({id})=>({id,orderCode:id.slice(0,5)})),counts:{pending:3,delivery:3}};
  },
- async getOrder(){detailReads++;throw Error('Extra order query is forbidden in this test');}
+ async getOrder(id){detailReads++;return rows.find(row=>row.id===id);}
 };
 const json=(res,status,data,headers={})=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store',...headers});res.end(JSON.stringify(data));};
 const authorize=(req,res)=>{if(req.headers['x-role'])return true;json(res,401,{error:'Denied'});return false;};
@@ -40,12 +40,15 @@ try{
  assert.equal(response.status,200);
  assert.match(response.headers.get('cache-control'),/no-store/);
  const result=await response.json();
- assert.equal(result.orders[0].fieldLines[0].fields[0].value,'qa@example.test');
- assert.equal(result.orders[0].fieldLines[0].fields[1].value,'Synthetic-only');
- assert.deepEqual(result.orders[1].fieldLines,[{index:0,fields:[]}]);
- assert.match(result.orders[2].fieldError,/açıla bilmədi/);
+ assert.ok(result.orders.every(order=>!Object.hasOwn(order,'fieldLines')&&!Object.hasOwn(order,'fieldError')));
  assert.equal(detailReads,0);
  assert.ok(!JSON.stringify(result).includes('detailsCipher'));
+ assert.ok(!JSON.stringify(result).includes('Synthetic-only'));
+ const detailUrl=new URL(url).origin+'/api/admin/payment-orders/'+rows[0].id+'/details';
+ const detail=await (await fetch(detailUrl,{headers:{'x-role':'admin'}})).json();
+ assert.equal(detail.lines[0].fields[0].value,'qa@example.test');
+ assert.equal(detail.lines[0].fields[1].value,'Synthetic-only');
+ assert.equal(detailReads,1);
  const staff=await fetch(url.replace('pendingStage=delivery','pendingStage=payment'),{headers:{'x-role':'staff'}});
  const limited=await staff.json();
  assert.equal(limited.permissions.fields,false);
@@ -53,5 +56,5 @@ try{
  assert.ok(!JSON.stringify(limited).includes('qa@example.test'));
  const counts=await(await fetch(url+'&countsOnly=true',{headers:{'x-role':'admin'}})).json();
  assert.deepEqual(counts,{counts:{pending:3,delivery:3}});
- console.log('PASS: first list response contains page fields; empty and corrupt snapshots; permissions; no extra order reads; no raw ciphertext');
+ console.log('PASS: list excludes credentials; authenticated detail retrieves fields; permissions; no list detail reads');
 }finally{await new Promise(resolve=>server.close(resolve));}
