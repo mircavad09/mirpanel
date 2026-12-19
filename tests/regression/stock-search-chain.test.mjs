@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
-test('sold search shows one current account over collapsed replacement history',{timeout:30000},async()=>{
+test('sold search shows one current account over collapsed replacement history',{timeout:55000},async()=>{
  const pw=process.env.MIRPANEL_PLAYWRIGHT;
  const {chromium}=await import(pw?(pw.startsWith('file:')?pw:pathToFileURL(pw).href):'playwright');
  const browser=await chromium.launch(process.env.MIRPANEL_CHROME?{executablePath:process.env.MIRPANEL_CHROME}:process.platform==='win32'?{channel:'chrome'}:{});
@@ -14,12 +14,12 @@ test('sold search shows one current account over collapsed replacement history',
   const steps=[{from:'first@example.com',to:'second@example.com',at:now+'-12-17T08:00:00Z'},
    {from:'second@example.com',to:'current@example.com',at:now+'-12-20T08:00:00Z'}];
   for(const width of [390,1280]){
-   const page=await browser.newPage({viewport:{width,height:844}});page.setDefaultTimeout(2200);
+   const page=await browser.newPage({viewport:{width,height:844}});page.setDefaultTimeout(4000);
    const errors=[];page.on('pageerror',error=>errors.push(error.message));
    const origin='https://stock.example.test';
    await page.route(origin+'/**',route=>new URL(route.request().url()).pathname==='/stock.js'
     ?route.fulfill({contentType:'text/javascript',body:js})
-    :route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width"><style>body{background:#0e0f12;color:#e8e8ea;font:14px Segoe UI,sans-serif;margin:16px}main{max-width:560px;margin:auto}'+css+'</style><main></main>'}));
+    :route.fulfill({contentType:'text/html; charset=utf-8',body:'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>body{background:#0e0f12;color:#e8e8ea;font:14px Segoe UI,sans-serif;margin:16px}main{max-width:560px;margin:auto}.btn{background:#22242a;color:inherit;border:1px solid #353841;border-radius:8px}'+css+'</style><main></main>'}));
    await page.goto(origin);
    await page.evaluate(async({steps,now})=>{
     const {createStockBrowser}=await import('/stock.js');

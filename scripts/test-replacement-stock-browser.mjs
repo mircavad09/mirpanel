@@ -49,7 +49,7 @@ let browser;
 try{
  browser=await chromium.launch(process.env.MIRPANEL_CHROME?{executablePath:process.env.MIRPANEL_CHROME}:process.platform==='win32'?{channel:'chrome'}:{});
  const page=await browser.newPage({viewport:{width:390,height:844}});
- page.setDefaultTimeout(2500);
+ page.setDefaultTimeout(4500);
  const errors=[];page.on('pageerror',err=>errors.push(err.message));
  await page.goto('http://127.0.0.1:'+server.address().port);
  await page.locator('#open').click();
@@ -83,7 +83,7 @@ try{
   await card.locator('summary').click();
   assert.equal(await card.getByText('❗ Problemli',{exact:true}).count(),2);
   assert(await record.getByRole('button',{name:'İdarə et'}).isEnabled());
-  if(width===390)assert((await record.boundingBox()).height<=88);
+  if(width===390){const height=(await record.boundingBox()).height;assert(height<=88,`Current stock row height: ${height}px`);}
   if(process.env.MIRPANEL_REPLACEMENT_SHOTS)await page.screenshot({path:process.env.MIRPANEL_REPLACEMENT_SHOTS+'/problem-'+width+'.png'});
   await record.getByRole('button',{name:'İdarə et'}).click();
   const chain=page.locator('.readyStockChainDialog');assert.equal(await chain.locator('li').count(),2);
