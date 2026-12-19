@@ -1,12 +1,44 @@
-export function typingIndicator(node){
- let timer;
- return (until,label)=>{
-  clearTimeout(timer);
-  const remaining=Date.parse(until)-Date.now();
-  node.hidden=!Number.isFinite(remaining)||remaining<=0;
-  if(node.hidden)return;
-  node.textContent=label;
-  timer=setTimeout(()=>{node.hidden=true;},Math.min(remaining,20000));
+import {supportMessage} from './support-chat-ui.js?v=human-support-1';
+
+export function typingBubble(){
+ let active,timer;
+ function clear(){clearTimeout(timer);active?.node.remove();active=null;}
+ return {
+  clear,
+  show(log,until,{threadId,after,sender,name,avatarUrl,className}){
+   const remaining=Date.parse(until)-Date.now();
+   if(!Number.isFinite(remaining)||remaining<=0){clear();return;}
+   if(active&&(active.threadId!==threadId||active.sender!==sender||active.name!==name||active.avatarUrl!==avatarUrl))clear();
+   if(!active){
+    const node=supportMessage({id:'welcome',sender,name,avatarUrl,body:''},{className});
+    node.classList.add('support-typing-bubble');
+    node.removeAttribute('data-message-id');
+    node.setAttribute('role','status');
+    node.setAttribute('aria-label',name+' yazır');
+    node.querySelector('.sc-author').textContent=name;
+    node.querySelector('.sc-meta')?.remove();
+    node.querySelector('.sc-message-actions')?.remove();
+    const text=node.querySelector('.sc-bubble p');
+    const dots=document.createElement('span');
+    dots.className='support-typing-dots';dots.setAttribute('aria-hidden','true');
+    for(let i=0;i<3;i++)dots.append(document.createElement('i'));
+    text.append(dots,' yazır');
+    if(sender==='bot'){
+     const logo=document.createElement('img');
+     logo.className='sc-avatar';logo.src='/community-assets/mirpanel-ai-logo.svg';logo.alt='';logo.width=logo.height=24;
+     node.prepend(logo);
+    }
+    active={node,threadId,after,sender,name,avatarUrl};
+   }
+   if(active.node.parentNode!==log)log.append(active.node);
+   clearTimeout(timer);timer=setTimeout(clear,Math.min(remaining,25000));
+  },
+  take(message,threadId){
+   if(!active||active.threadId!==threadId||active.sender!==message.sender||BigInt(message.seq)<=active.after)return null;
+   const node=active.node;
+   clearTimeout(timer);active=null;
+   return node;
+  }
  };
 }
 

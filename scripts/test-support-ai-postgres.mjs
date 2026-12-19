@@ -1,163 +1,128 @@
 import assert from 'node:assert/strict';
 import {setTimeout as wait} from 'node:timers/promises';
 import {supportAdminFixture} from './support-admin-fixture.mjs';
-import {supportAssist,supportStaff,supportCustomer,supportOrderNotice,SUPPORT_WELCOME} from '../mirpanel-admin/community/private-support.mjs';
+import {supportStaff,supportCustomer,SUPPORT_WELCOME,SUPPORT_AFTER_HOURS} from '../mirpanel-admin/community/private-support.mjs';
 import {setAnthropicFetch} from '../mirpanel-admin/community/anthropic.mjs';
-import {SUPPORT_AI_IMAGE_HANDOFF,SUPPORT_AI_FAILURE,SUPPORT_AI_OPERATOR_PROMPT,SUPPORT_AI_INTAKE_RETRY,SUPPORT_AI_INTAKE_OFFER,handoffCopy,supportAISettings,supportAIStats} from '../mirpanel-admin/community/support-ai-reply.mjs';
+import {supportAISettings} from '../mirpanel-admin/community/support-ai-reply.mjs';
 
-const previous=process.env.ANTHROPIC_API_KEY,customerKey=process.env.ANTHROPIC_API_KEY_CUSTOMER;
+const savedEnv={...process.env};
 delete process.env.ANTHROPIC_API_KEY_CUSTOMER;
 delete process.env.ANTHROPIC_API_KEY;
-const f=await supportAdminFixture(),{pool,ids,identities,id}=f;
-const model=(text='Salam! Sizə necə kömək edə bilərəm?')=>({ok:true,json:async()=>({content:[{type:'text',text}],usage:{input_tokens:10,output_tokens:5}})});
+delete process.env.MIRPANEL_AI_DAILY_LIMIT_USD;
+const fixture=await supportAdminFixture(),{pool,ids,identities,id}=fixture;
+const catalog={products:[{id:'capcut',title:'CapCut Pro',plans:[{label:'1 ay',price:4.99}]},{id:'spotify',title:'Spotify',plans:[]}]};
+const loadCatalog=async()=>catalog;
+const customer=(key,action,body={},query={})=>supportCustomer(pool,identities[key],action,body,query,{loadCatalog});
+const send=(key,body,extra={})=>customer(key,'send',{threadId:ids[key],clientId:id(),body,...extra});
+const chat=key=>customer(key,'thread',{}, {id:ids[key]});
+async function reopen(key){
+ await supportStaff(pool,'owner','close',{threadId:ids[key],requestId:id()});
+ await customer(key,'start');
+}
 async function until(fn){
- for(let i=0;i<120;i++){const result=await fn();if(result)return result;await wait(20);}
+ for(let i=0;i<120;i++){const result=await fn();if(result)return result;await wait(25);}
  throw Error('AI sınağının nəticəsi gəlmədi.');
 }
-const send=(user,body,extra={})=>supportCustomer(pool,identities[user],'send',{threadId:ids[user],clientId:id(),body,...extra});
-const reopen=async(user)=>{
- await supportStaff(pool,'owner','close',{threadId:ids[user],requestId:id()});
- await supportCustomer(pool,identities[user],'start');
-};
-const replies=async(thread)=>(await pool.query('select state,input_tokens from support_ai_replies where thread_id=$1 order by created_at',[thread])).rows;
+const bot=async (key,pattern)=>until(async()=>{const result=await chat(key);return result.messages.some(m=>m.sender==='bot'&&pattern.test(m.body))&&result;});
+const response=(action,text,product=0,summary='')=>({ok:true,headers:new Headers({'request-id':'req_fixture'}),json:async()=>({
+ content:[{type:'text',text:JSON.stringify({action,text,product,summary})}],usage:{input_tokens:380,output_tokens:60}
+})});
 try{
- const noticed={userId:'notice-customer'};
- await pool.query(`insert into "user"(id,name,email,"emailVerified") values($1,'Sınaq bildirişi','notice@example.test',true)`,[noticed.userId]);
- await supportOrderNotice(pool,noticed.userId,'Sınaq sifariş bildirişi.');
- const noticedStart=await supportCustomer(pool,noticed,'start',{openOnly:true});
- assert.equal(noticedStart.messages.filter(x=>x.body===SUPPORT_WELCOME).length,1);
- assert.equal((await supportCustomer(pool,noticed,'start',{openOnly:true})).messages.filter(x=>x.body===SUPPORT_WELCOME).length,1);
- const withoutKey=await send('c','Salam');
- assert.equal(withoutKey.thread.mode,'waiting');
- const initial=await supportCustomer(pool,identities.c,'start');
- assert.equal(initial.messages.filter(x=>x.body===SUPPORT_WELCOME).length,1);
- assert.equal((await supportCustomer(pool,identities.c,'start')).messages.filter(x=>x.body===SUPPORT_WELCOME).length,1);
- await reopen('a');await reopen('b');await reopen('d');
- process.env.ANTHROPIC_API_KEY='synthetic-key';
- let seen,modelCalls=0;
- setAnthropicFetch(async(_,{body})=>{seen=JSON.parse(body);modelCalls++;return model();});
- const customerId=id(),input={threadId:ids.a,clientId:customerId,body:'salam'};
- await supportCustomer(pool,identities.a,'send',input);
- await supportCustomer(pool,identities.a,'send',input);
- await until(async()=>(await replies(ids.a)).some(j=>j.state==='answered'));
- assert.equal((await replies(ids.a)).filter(j=>j.state==='answered').length,1);assert.equal(modelCalls,1);
- assert.equal((await replies(ids.a)).find(j=>j.state==='answered').input_tokens,10);
- assert.match(JSON.stringify(seen),/salamlaşma/);
- await reopen('c');
- const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
- const file=await supportCustomer(pool,identities.c,'upload',{threadId:ids.c,clientId:id(),name:'fixture.png',mime:'image/png',base64:png});
- const raw=await supportCustomer(pool,identities.c,'file',{}, {id:ids.c,fileId:file.id,raw:'1'});
- assert.ok(raw.rawBytes.length);
- assert.deepEqual(await supportCustomer(pool,identities.c,'file',{}, {id:ids.c,fileId:file.id,raw:'1',ifNoneMatch:raw.tag}),{notModified:true,tag:raw.tag});
- await assert.rejects(supportCustomer(pool,identities.a,'file',{}, {id:ids.c,fileId:file.id,raw:'1',ifNoneMatch:raw.tag}),{status:404});
- const image={threadId:ids.c,clientId:id(),body:'',attachmentId:file.id};
- await supportCustomer(pool,identities.c,'send',image);
- await supportCustomer(pool,identities.c,'send',image);
- const imageChat=await supportCustomer(pool,identities.c,'thread',{}, {id:ids.c});
- assert.equal(imageChat.thread.mode,'waiting');
- assert.equal(imageChat.messages.filter(m=>m.sender==='bot'&&m.body===handoffCopy(SUPPORT_AI_IMAGE_HANDOFF)).length,1);
- assert.equal(modelCalls,1);
- assert.equal((await replies(ids.c)).filter(j=>j.state==='answered').length,0);
- const oneHandoff=await send('a','',{handoff:true});
- assert.equal(oneHandoff.thread.mode,'bot');
- assert.equal(oneHandoff.thread.operator,null);
- assert.equal(oneHandoff.messages.filter(m=>m.sender==='bot'&&m.body===SUPPORT_AI_OPERATOR_PROMPT).length,1);
- await send('a','',{handoff:true});
- const hello=await send('a','salam');
- assert.equal(hello.thread.mode,'bot');
- assert(hello.messages.some(m=>m.body===SUPPORT_AI_INTAKE_RETRY));
- const details=await send('a','Spotify şifrəm işləmir');
- assert.equal(details.thread.mode,'waiting');
- assert.equal(details.messages.filter(m=>m.sender==='bot'&&m.body===SUPPORT_AI_OPERATOR_PROMPT).length,1);
- assert.equal(details.messages.filter(m=>m.sender==='bot'&&m.body==='Aydındır: Spotify · hesaba giriş problemi. Operatora ötürdüm, görən kimi cavab verəcək.').length,1);
- assert(!details.messages.some(m=>m.body.startsWith('Operator üçün xülasə:')));
- const staffView=await supportStaff(pool,'owner','thread',{}, {id:ids.a});
- const internal=staffView.messages.find(m=>m.body==='Operator üçün xülasə: Spotify · hesaba giriş problemi.');
- assert(internal);
- await assert.rejects(send('a','Cavab',{replyTo:internal.id}),{status:404});
- await reopen('c');
- await send('c','Operatorla danışmaq istəyirəm');
- const capcut={products:[{id:'capcut',title:'CapCut Pro',plans:[{label:'1 ay',price:4.99}]}]};
- await supportCustomer(pool,identities.c,'send',{threadId:ids.c,clientId:id(),body:'CapCut neçəyədir?'},{},{loadCatalog:async()=>capcut});
- const answer=await until(async()=>{
-  const chat=await supportCustomer(pool,identities.c,'thread',{}, {id:ids.c});
-  return chat.messages.some(m=>m.body.includes(SUPPORT_AI_INTAKE_OFFER))&&chat;
+ assert.equal((await customer('a','start')).messages.filter(m=>m.body===SUPPORT_WELCOME).length,1);
+ assert.equal((await chat('a')).config.customerAIEnabled,false);
+ const night=()=>new Date('2026-12-19T22:00:00Z');
+ process.env.ANTHROPIC_API_KEY_CUSTOMER='synthetic-customer';
+ let disabledCalls=0;
+ setAnthropicFetch(()=>{disabledCalls++;throw Error('Unexpected Claude request');});
+ for(let i=0;i<2;i++){
+  const data=await supportCustomer(pool,identities.a,'send',{threadId:ids.a,clientId:id(),body:'salam'},{},{now:night});
+  assert.equal(data.config.aiEnabled,false);
+  assert.equal(data.thread.status,'waiting');
+  assert.equal(data.messages.filter(m=>m.body===SUPPORT_AFTER_HOURS).length,1);
+  assert(data.messages.some(m=>m.supportNotice&&m.body===SUPPORT_AFTER_HOURS));
+ }
+ await assert.rejects(customer('a','resume-ai',{threadId:ids.a}),{status:409});
+ assert.equal(disabledCalls,0);
+ assert.equal((await pool.query('select count(*)::int as n from support_ai_replies')).rows[0].n,0);
+ await supportAISettings(pool,{customerEnabled:true});
+ assert.equal((await supportAISettings(pool)).enabled,true);
+ const settings=await supportAISettings(pool);
+ await supportAISettings(pool,{entries:settings.entries,hours:{start:'10:00',end:'00:00'}});
+ assert.equal((await supportAISettings(pool)).enabled,true);
+ await reopen('a');await reopen('b');await reopen('c');await reopen('d');await reopen('e');
+ process.env.ANTHROPIC_API_KEY='synthetic-owner';
+ process.env.ANTHROPIC_API_KEY_CUSTOMER='synthetic-customer';
+ let calls=0;
+ setAnthropicFetch(async(_,{body,headers})=>{
+  calls++;
+  assert.equal(headers['x-api-key'],'synthetic-customer');
+  const {messages}=JSON.parse(body),input=JSON.parse(messages[0].content),msg=input.conversation.at(-1);
+  if(msg.attachment){assert(!body.includes('base64'));return response('handoff','Şəkli operatora ötürdüm.',0,'Texniki ekran şəkli qeyd olunub');}
+  if(msg.text.includes('operator')&&!input.intake)return response('collect','Əvvəlcə məhsulu və problemi qısaca yazın.');
+  if(msg.text.includes('spotify'))return response('handoff','Spotify giriş problemini operatora ötürdüm.',0,'Spotify giriş problemi');
+  if(msg.text.includes('capcut'))return response('answer','CapCut Pro 4,99 ₼. Operatorla davam etmək istəyirsiniz?',1);
+  if(input.intake)return input.emptyCount?response('handoff','Operatora ötürdüm.'):response('empty','Problemi qısaca yazın.');
+  return response('answer','Sizə necə kömək edə bilərəm?');
  });
- assert.equal(answer.thread.mode,'bot');
- assert(answer.messages.some(m=>m.body.includes('4,99 ₼')));
- assert.equal((await send('c','ok')).thread.mode,'bot');
- const empty=await send('c','?');
- assert.equal(empty.thread.mode,'waiting');
- assert(empty.messages.some(m=>m.body==='Operatora ötürdüm, görən kimi cavab verəcək.'));
- const redirected=await supportStaff(pool,'owner','list',{}, {filter:'redirected'});
- assert(redirected.threads.some(x=>x.id===ids.a));
- const optedBack=await supportCustomer(pool,identities.a,'resume-ai',{threadId:ids.a});
- assert.equal(optedBack.thread.mode,'bot');
- await supportCustomer(pool,identities.b,'typing',{threadId:ids.b,active:true});
+ const request={threadId:ids.a,clientId:id(),body:'operator'};
+ await customer('a','send',request);await customer('a','send',request);
+ assert.equal((await bot('a',/Əvvəlcə məhsulu/)).thread.mode,'bot');
+ assert.equal(calls,1);
+ await send('a','salam');
+ assert.equal((await bot('a',/Problemi qısaca yazın/)).thread.mode,'bot');
+ await send('a','Spotify şifrəm işləmir');
+ const handed=await bot('a',/Spotify giriş problemini/);
+ assert.equal(handed.thread.mode,'waiting');
+ assert(!handed.messages.some(m=>m.body.startsWith('Operator üçün xülasə:')));
+ const staff=await supportStaff(pool,'owner','thread',{}, {id:ids.a});
+ const note=staff.messages.find(m=>m.body==='Operator üçün xülasə: Spotify giriş problemi');
+ assert(note);
+ await assert.rejects(send('a','Cavab',{replyTo:note.id}),{status:404});
+ const beforeWaiting=calls;
+ await send('a','salam');
+ assert.equal(calls,beforeWaiting);
+ assert.equal((await customer('a','resume-ai',{threadId:ids.a})).thread.mode,'bot');
+
+ await send('c','operator');await bot('c',/Əvvəlcə məhsulu/);
+ await send('c','capcut nece');assert.equal((await bot('c',/4,99 ₼/)).thread.mode,'bot');
+ await send('c','ok');assert.equal((await bot('c',/Problemi qısaca yazın/)).thread.mode,'bot');
+ await send('c','?');assert.equal((await bot('c',/Operatora ötürdüm/)).thread.mode,'waiting');
+
+ await customer('b','typing',{threadId:ids.b,active:true});
  assert.ok((await supportStaff(pool,'owner','thread',{}, {id:ids.b})).typingUntil);
  await supportStaff(pool,'owner','typing',{threadId:ids.b,active:true});
- assert.ok((await supportCustomer(pool,identities.b,'thread',{}, {id:ids.b})).typingUntil);
- await supportStaff(pool,'owner','typing',{threadId:ids.b,active:false});
- assert.equal((await supportCustomer(pool,identities.b,'thread',{}, {id:ids.b})).typingUntil,null);
- let finish,started=false;
- setAnthropicFetch(()=>new Promise(resolve=>{started=true;finish=resolve;}));
+ assert.ok((await chat('b')).typingUntil);
+ let release;
+ setAnthropicFetch(()=>new Promise(resolve=>{release=resolve;}));
  await send('b','Netflix işləmir');
- await until(()=>started);
+ await until(()=>release);
  await supportStaff(pool,'owner','claim',{threadId:ids.b,requestId:id()});
- await supportStaff(pool,'owner','send',{threadId:ids.b,clientId:id(),body:'Operator sınaq cavabı'});
- finish(model('Bu gecikmiş cavab görünməməlidir.'));
- await until(async()=>(await replies(ids.b)).some(j=>j.state==='superseded'));
- setAnthropicFetch(async()=>model('Məhsul üzrə sualınızı dəqiqləşdirə bilərsiniz.'));
+ await supportStaff(pool,'owner','send',{threadId:ids.b,clientId:id(),body:'Operator cavabı'});
+ release(response('answer','Gecikmiş model cavabı'));
+ await until(async()=>(await pool.query("select 1 from support_ai_replies where thread_id=$1 and state='superseded'",[ids.b])).rowCount);
+ assert(!(await chat('b')).messages.some(m=>m.body==='Gecikmiş model cavabı'));
  await pool.query("update support_messages set created_at=clock_timestamp()-interval '31 minutes' where thread_id=$1 and sender='staff'",[ids.b]);
- const restarted=await send('b','CapCut neçəyədir?');
- assert.equal(restarted.thread.mode,'bot');
- assert.equal(restarted.thread.operator,null);
- await until(async()=>(await replies(ids.b)).some(j=>j.state==='answered'));
- assert(!(await supportCustomer(pool,identities.b,'thread',{}, {id:ids.b})).messages.some(m=>m.body.includes('gecikmiş cavab')));
- await supportStaff(pool,'owner','return-ai',{threadId:ids.b,requestId:id()});
- assert.equal((await supportCustomer(pool,identities.b,'thread',{}, {id:ids.b})).thread.mode,'bot');
- setAnthropicFetch(async()=>({ok:false,json:async()=>({})}));
- await send('d','Salam');
- await until(async()=>(await replies(ids.d)).some(j=>j.state==='handoff'&&j.input_tokens===null)&& await supportStaff(pool,'owner','thread',{}, {id:ids.d}).then(r=>r.aiFailure==='AI_FAILED'));
- const failed=await supportCustomer(pool,identities.d,'thread',{}, {id:ids.d});
- assert.equal(failed.thread.mode,'waiting');
- assert(failed.messages.some(m=>m.body===handoffCopy(SUPPORT_AI_FAILURE)));
- await pool.query("update support_messages set created_at=clock_timestamp()-interval '16 minutes' where thread_id=$1 and sender='customer'",[ids.d]);
- const resumed=await supportCustomer(pool,identities.d,'thread',{}, {id:ids.d});
- assert.equal(resumed.thread.mode,'waiting');
- assert(!resumed.messages.some(m=>/Operatorlarımız hazırda məşğuldur|Sizi operatora qoşuram/.test(m.body)));
- assert((await supportAIStats(pool)).find(x=>x.period==='today').handoffs>=3);
- const settings=await supportAISettings(pool);
- await supportAISettings(pool,{enabled:true,entries:[{question:'Sınaq sualı',answer:'Yenilənmiş sınaq tövsiyəsi',product:'Netflix',active:true}]});
- setAnthropicFetch(async(_,{body})=>{seen=JSON.parse(body);return model();});
- const previousAnswers=(await replies(ids.b)).filter(j=>j.state==='answered').length;
- await send('b','Netflix işləmir');
- await until(async()=>(await replies(ids.b)).filter(j=>j.state==='answered').length>previousAnswers);
- assert.match(JSON.stringify(seen),/Yenilənmiş sınaq tövsiyəsi/);
- let keySeen;
- process.env.ANTHROPIC_API_KEY_CUSTOMER='synthetic-customer-key';
- setAnthropicFetch(async(_url,{headers})=>{
-  keySeen=headers['x-api-key'];
-  return model(JSON.stringify({reason:'Sınaq səbəbi',reply:'Sınaq təklifi'}));
- });
- assert.equal((await supportAssist(pool,'owner',{threadId:ids.b})).reply,'Sınaq təklifi');
- assert.equal(keySeen,'synthetic-key');
- // Allow exactly six model requests across the customer's current thread.
- await reopen('e');
- for(let expected=1;expected<=6;expected++){
-  await send('e','Salam');
-  await until(async()=>(await replies(ids.e)).filter(j=>j.state==='answered').length===expected);
- }
- assert.equal((await send('e','Salam')).thread.mode,'waiting');
- assert.equal((await replies(ids.e)).filter(j=>j.state==='answered').length,6);
- assert.equal(keySeen,'synthetic-customer-key');
- await supportAISettings(pool,{enabled:false,entries:settings.entries.slice(0,1)});
- assert.equal((await supportAISettings(pool)).entries.length,1);
- assert.equal((await send('d','Salam')).thread.mode,'waiting');
- console.log('PASS AI PostgreSQL: send retry, handoff, simultaneous operator reply, return to AI, inactivity, provider failure, no key and owner settings storage');
+ setAnthropicFetch(async()=>response('answer','Netflix paketi barədə necə kömək edə bilərəm?'));
+ await send('b','Netflix almaq isteyirem');
+ assert.equal((await bot('b',/Netflix paketi/)).thread.mode,'bot');
+
+ process.env.MIRPANEL_AI_DAILY_LIMIT_USD='0';
+ setAnthropicFetch(()=>{throw Error('Budget-blocked call reached provider');});
+ await send('d','salam');
+ await until(async()=> (await chat('d')).thread.mode==='waiting');
+ assert.equal((await supportStaff(pool,'owner','thread',{}, {id:ids.d})).aiFailure,'AI_DAILY_LIMIT');
+ delete process.env.MIRPANEL_AI_DAILY_LIMIT_USD;
+ setAnthropicFetch(async()=>({ok:false,status:503,json:async()=>({})}));
+ await send('e','salam');
+ await until(async()=> (await chat('e')).thread.mode==='waiting');
+ assert.equal((await supportStaff(pool,'owner','thread',{}, {id:ids.e})).aiFailure,'AI_FAILED');
+ await supportAISettings(pool,{customerEnabled:false});
+ assert.equal((await supportAISettings(pool)).enabled,false);
+ console.log('PASS PostgreSQL: real routing with synthetic provider, replay, intake, internal note, typing, concurrent operator, stale assignments, budget and outage');
 }finally{
  setAnthropicFetch(null);
- if(customerKey!==undefined)process.env.ANTHROPIC_API_KEY_CUSTOMER=customerKey;else delete process.env.ANTHROPIC_API_KEY_CUSTOMER;
- if(previous===undefined)delete process.env.ANTHROPIC_API_KEY;else process.env.ANTHROPIC_API_KEY=previous;
- await f.close();
+ for(const key of ['ANTHROPIC_API_KEY','ANTHROPIC_API_KEY_CUSTOMER','MIRPANEL_AI_DAILY_LIMIT_USD']){
+  if(savedEnv[key]===undefined)delete process.env[key];else process.env[key]=savedEnv[key];
+ }
+ await fixture.close();
 }

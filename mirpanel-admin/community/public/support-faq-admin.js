@@ -51,7 +51,7 @@ export function aiKnowledgeEditor(api){
   wrap.append(n,label);return wrap;
  }
  function paint(){
-  form.replaceChildren(toggle('MirPanel AI aktivdir',data,'enabled'));
+  form.replaceChildren();
   if(!data.configured)form.append(el('p','API açarı yoxdur. Mesajlar operatora gedir.'));
   data.entries.forEach((entry,i)=>{
    const block=el('fieldset');block.append(el('legend','Sual '+(i+1)),
@@ -65,7 +65,7 @@ export function aiKnowledgeEditor(api){
  }
  section.ontoggle=async()=>{if(!section.open||data||busy)return;busy=true;try{data=await api('ai-knowledge');paint();}catch(e){status.textContent=e.message;}finally{busy=false;}};
  form.onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;const save=form.querySelector('[type=submit]');save.disabled=true;
-  try{data=await api('ai-knowledge',{enabled:data.enabled,entries:data.entries});form.reset();paint();status.textContent='Saxlanıldı.';}catch(e){status.textContent=e.message;}finally{busy=false;save.disabled=false;}
+  try{data=await api('ai-knowledge',{entries:data.entries});form.reset();paint();status.textContent='Saxlanıldı.';}catch(e){status.textContent=e.message;}finally{busy=false;save.disabled=false;}
  };
  return section;
 }
