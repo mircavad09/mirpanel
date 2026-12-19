@@ -300,7 +300,7 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
     if(!saved&&!order.fieldError)return false;
     paintCardFields(card,saved?.lines||[]);
     const historyHost=card.querySelector('[data-order-line-fields]');
-    if(historyHost&&saved?.replacements?.length){
+    if(historyHost&&saved?.replacements?.length&&!card.querySelector('[data-delivered-account-id]')){
       const box=document.createElement('section');
       const seen=new Set();
       for(const row of saved.replacements)if(!seen.has(row.deliveryId)){

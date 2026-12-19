@@ -118,7 +118,7 @@ test('real owner card renderer lazily opens the delivered panel at 390 and 1280 
     window.panelReads=0;window.copied=[];
     Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>window.copied.push(text)}});
     const original=window.api;window.api=(path,options)=>path.endsWith('/delivered-accounts')?(window.panelReads++,Promise.resolve(fixture)):
-      path.endsWith('/details')?Promise.resolve({lines:[{index:0,fields:[{label:'E-poçt',value:'numune@example.com'},{label:'Şifrə',value:'Test-Pass-123'}]}],replacements:[]}):original(path,options);
+      path.endsWith('/details')?Promise.resolve({lines:[{index:0,fields:[{label:'E-poçt',value:'numune@example.com'},{label:'Şifrə',value:'Test-Pass-123'}]}],replacements:[{deliveryId:'sample',newEmail:'numune@example.com',previousEmail:'old@example.com'}]}):original(path,options);
     const sample=window.__fixtureState.all[0];
     Object.assign(sample,{orderCode:'TEST-15451',productTitle:'Netflix Şəxsi',planName:'1 ay',paymentConfirmed:true,remainingDelivery:[0],finance:{saleCents:599,costCents:300,feeCents:18,profitCents:281}});
     const pending={...sample,id:'00000000-0000-4000-9000-000000009001',orderCode:'TEST-PENDING',status:'approved',deliveryPending:true,remainingDelivery:[1]};
@@ -146,6 +146,7 @@ test('real owner card renderer lazily opens the delivered panel at 390 and 1280 
    await panel.getByText('0408',{exact:true}).waitFor({timeout:5000});
    assert.equal(await panel.getByText('YENİ',{exact:true}).count(),1);
    assert.equal(await panel.locator('s').first().textContent(),'old@example.com');
+   assert.equal(await card.locator('.paymentOrderLineFields s').count(),0);
    await panel.locator('.deliveredAccountField').last().getByRole('button',{name:'Kopyala'}).click();
    assert.equal(await page.evaluate(()=>window.copied.at(-1)),'0408');
    assert.equal(await page.evaluate(()=>window.panelReads),1);
