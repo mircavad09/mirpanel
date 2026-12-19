@@ -81,4 +81,15 @@ create table if not exists mirpanel_community.support_ai_handoffs(
  occurred_at timestamptz not null,
  primary key(occurred_at,thread_id));
 revoke all on mirpanel_community.support_ai_handoffs from public,anon,authenticated;
+alter table mirpanel_community.support_messages add column if not exists problem_payload jsonb;
+create table if not exists mirpanel_community.support_problem_reports(
+ thread_id uuid not null references mirpanel_community.support_threads(id),
+ request_id uuid not null,message_id uuid primary key references mirpanel_community.support_messages(id),
+ prompt_id uuid not null,subscription_id uuid not null,user_id text not null,order_id uuid not null,
+ product_line_id text not null,delivery_id uuid,description text not null,files jsonb not null,
+ product text not null,order_code text not null,created_at timestamptz not null default clock_timestamp(),
+ resolved_at timestamptz,resolved_by text,unique(thread_id,request_id));
+create index if not exists support_problem_open on mirpanel_community.support_problem_reports(thread_id,created_at desc) where resolved_at is null;
+alter table mirpanel_community.support_problem_reports enable row level security;
+revoke all on mirpanel_community.support_problem_reports from public,anon,authenticated;
 commit;

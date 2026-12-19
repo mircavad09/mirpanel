@@ -1,9 +1,10 @@
+import {problemMessage} from './support-problem-ui.js?v=problem-form-1';
 import {messageEmoji} from './support-emoji-art.js?v=composer-20261127';
 import {linkify} from './support-linkify.js?v=1';
 import {mountSupportEmoji} from './support-emoji.js?v=emoji-14';
 const supportStyle=document.querySelector('link[data-support-chat-v3]');
-if(supportStyle)supportStyle.href='/community-assets/support-chat-next.css?v=human-support-1';
-else{const v3=document.createElement('link');v3.rel='stylesheet';v3.href='/community-assets/support-chat-next.css?v=human-support-1';v3.dataset.supportChatV3='';document.head.append(v3);}
+if(supportStyle)supportStyle.href='/community-assets/support-chat-next.css?v=problem-form-1';
+else{const v3=document.createElement('link');v3.rel='stylesheet';v3.href='/community-assets/support-chat-next.css?v=problem-form-1';v3.dataset.supportChatV3='';document.head.append(v3);}
 if(!document.querySelector('link[data-support-messenger]')){const css=document.createElement('link');css.rel='stylesheet';css.href='/community-assets/support-messenger.css?v=messenger-20261128';css.dataset.supportMessenger='';document.head.append(css);}
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const ICONS={emoji:'M8.5 14.5s1.3 1.8 3.5 1.8 3.5-1.8 3.5-1.8M9 9.5h.01M15 9.5h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',attach:'m21 11.5-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9',bolt:'M13 2 4.5 13.5H12L11 22l8.5-11.5H12z',send:'M12 19V5m-6 6 6-6 6 6',reply:'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',close:'M6 6l12 12M18 6 6 18'};
@@ -219,7 +220,7 @@ export function openLightbox(url,name){
 }
 // Team member photos: sent once per author (data:image/webp), reused for that author's later messages.
 const teamPhotos=new Map();
-export function supportMessage(m,{className,reply,download,mediaUrl,jump,own=false,grouped=false,menu=null,rowNode=null}){
+export function supportMessage(m,{className,reply,download,mediaUrl,jump,own=false,grouped=false,menu=null,rowNode=null,problemForm,problemOrder}){
  if(m.authorKey&&/^data:image\/webp;base64,[A-Za-z0-9+/=]+$/.test(m.authorAvatar||''))teamPhotos.set(m.authorKey,m.authorAvatar);
  const teamPhoto=m.authorKey?teamPhotos.get(m.authorKey):null;
  const row=rowNode||el('article');
@@ -234,6 +235,7 @@ export function supportMessage(m,{className,reply,download,mediaUrl,jump,own=fal
  // Image messages: no frame; the picture fills the bubble, the time sits on it, a real caption goes below.
  let media=null;if(isImage){bubble.classList.add('sc-has-image');media=el('div',null,'sc-media');media.append(mediaUrl?imageDirect(m.attachment,mediaUrl(m.attachment.id),download):imagePreview(m.attachment,download));bubble.append(media);if(caption&&caption!=='Fayl'&&caption!==m.attachment.name){linkify(body,caption,messageEmoji);body.classList.add('sc-caption');bubble.append(body);}}else{linkify(body,m.deleted_at?deleted():m.body||'',messageEmoji);bubble.append(body);}
 
+ const problem=problemMessage(m,{openForm:problemForm,openOrder:problemOrder,preview:file=>mediaUrl?imageDirect(file,mediaUrl(file.id),download):imagePreview(file,download)});if(problem)bubble.append(problem);
  if(m.attachment&&!isImage){const a=el('button','📎 '+m.attachment.name,'sc-file');a.type='button';a.onclick=async()=>{a.disabled=true;try{const f=await download(m.attachment.id),bytes=Uint8Array.from(atob(f.base64),c=>c.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:f.mime})),link=el('a');link.href=url;link.download=f.name;link.rel='noopener';link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}catch(e){a.textContent='Yenidən aç: '+m.attachment.name;a.title=e.message;}finally{a.disabled=false;}};bubble.append(a);}
  const meta=el('small',null,'sc-meta');if(own&&!m.pending&&(m.sender==='customer'||m.sender==='staff')){const receipt=el('span',null,'sc-receipt'+(m.read?' is-read':''));receipt.setAttribute('aria-label',m.read?'Oxundu':'Göndərildi');receipt.title=m.read?'Oxundu':'Göndərildi';receipt.append(vector('M1.5 12.5 5.5 16.5 14.5 6M8.5 13.5 11.5 16.5 20.5 6'));meta.append(receipt);}if(m.created_at)meta.append(el('time',new Date(m.created_at).toLocaleTimeString('az-AZ',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit'})));if(m.pending)meta.append(el('span','Göndərilir…','sc-pending'));if(media){meta.classList.add('sc-meta-overlay');media.append(meta);}else bubble.append(meta);row.append(bubble);
  const stamp=meta;

@@ -1,0 +1,99 @@
+import {subscriptionReminderEntries} from './subscriptions.mjs';
+import {subscriptionExpired} from './subscription-expiry.mjs';
+import {problemProducts,selectProblemProduct} from '../team/order-problem-product.mjs';
+const S='mirpanel_community.';
+const fail=(status,message)=>Object.assign(Error(message),{status});
+export const problemPrompt='Zəhmət olmasa, problem olan məhsulu seçin.';
+export const problemThanks='Təşəkkürlər! Məlumatlar operatora çatdı, tezliklə həll edəcəyik.';
+export const problemId=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(x);
+export function activeProblemChoices(subscriptions){
+ return subscriptions.filter(x=>!x.expired&&!subscriptionExpired({expiresOn:x.expiresOn,expiresAt:x.netflixDueAt||x.expiresAt})&&x.expiresOn&&x.orderId&&x.sourceLine>0&&x.sourceUnit>0)
+  .map(x=>({id:x.id,orderId:x.orderId,orderCode:x.orderCode,productId:x.productId,title:x.title,
+   plan:x.plan,image:x.currentImage||x.image,expiresOn:x.expiresOn,productLineId:x.orderId+':'+(x.sourceLine-1)+':'+(x.sourceUnit-1)}));
+}
+export function validateProblemInput(body){
+ const text=typeof body.description==='string'?body.description.trim():'';
+ const ids=body.files;
+ if(!Array.isArray(ids)||!ids.length)throw fail(400,'Ən azı 1 ekran şəkli əlavə edin');
+ if(ids.length>5||!ids.every(problemId)||new Set(ids).size!==ids.length)throw fail(400,'Maksimum 5 ekran şəkli əlavə edin.');
+ if(!text||text.length>2000)throw fail(400,'Problemi izah edin.');
+ if(!problemId(body.clientId)||!problemId(body.promptId)||!problemId(body.subscriptionId))throw fail(400,'Problem sorğusu düzgün deyil.');
+ return {text,ids};
+}
+export async function problemChoices(c,user){
+ if(!user)return [];
+ const subscriptions=await subscriptionReminderEntries(c,[user],null,undefined,true);
+ const choices=activeProblemChoices(subscriptions);
+ if(!choices.length)return [];
+ const {rows}=await c.query(`select o.id,o.status,o.fulfillment_cancellation,o.product_title,o.plan_name,o.quantity,o.checkout_snapshot
+ from public.payment_orders o join ${S}community_order_owners l on l.order_id=o.id
+ where l.user_id=$1 and o.id=any($2::uuid[]) and o.status not in ('cancelled','canceled','rejected','expired','failed','refunded','returned')`,[user,[...new Set(choices.map(x=>x.orderId))]]);
+ return choices.filter(choice=>{
+  const order=rows.find(o=>o.id===choice.orderId);
+  if(!order||order.fulfillment_cancellation?.full)return false;
+  try{
+   const unit=selectProblemProduct(order,choice.productLineId),cancel=order.fulfillment_cancellation;
+   if(Array.isArray(cancel?.units))return !cancel.units.some(x=>x.index===unit.index&&x.ordinal===unit.unit);
+   const removed=cancel?.lines?.find(x=>x.index===unit.index);
+   return !removed||unit.unit<problemProducts(order).filter(x=>x.index===unit.index).length-Number(removed.quantity||0);
+  }catch{return false;}
+ });
+}
+export async function requireProblemPrompt(c,thread,id){
+ if(!problemId(id)||(await c.query(`select 1 from ${S}support_messages where id=$1 and thread_id=$2 and sender='staff' and problem_payload->>'kind'='prompt' and deleted_at is null`,[id,thread.id])).rowCount!==1)
+  throw fail(404,'Problem formu tapılmadı.');
+}
+export async function saveProblemReport(c,thread,body,send){
+ const {text,ids}=validateProblemInput(body);
+ const prior=(await c.query(`select message_id,description,files,subscription_id,prompt_id from ${S}support_problem_reports where thread_id=$1 and request_id=$2`,[thread.id,body.clientId])).rows[0];
+ if(prior){if(prior.description!==text||prior.subscription_id!==body.subscriptionId||prior.prompt_id!==body.promptId||JSON.stringify(prior.files)!==JSON.stringify(ids))throw fail(409,'Sorğu açarı artıq istifadə olunub.');return {replayed:true};}
+ await requireProblemPrompt(c,thread,body.promptId);
+ const choice=(await problemChoices(c,thread.user_id)).find(x=>x.id===body.subscriptionId);
+ if(!choice)throw fail(409,'Aktiv sifariş seçin.');
+ const files=(await c.query(`select id,name,mime,octet_length(bytes) size from ${S}support_files where id=any($1::uuid[]) and thread_id=$2 and uploader='customer' and mime in ('image/jpeg','image/png','image/webp') and octet_length(bytes)<=5242880`,[ids,thread.id])).rows;
+ if(files.length!==ids.length)throw fail(400,'Ekran şəkilləri düzgün deyil.');
+ const delivery=(await c.query(`select id from (select id,quantity,sum(quantity) over(order by delivered_at,id) last_unit from ${S}customer_order_deliveries d where order_id=$1 and line_index=$2) d where last_unit >= $3 and last_unit-quantity < $3 limit 1`,[choice.orderId,Number(choice.productLineId.split(':')[1]),Number(choice.productLineId.split(':')[2])+1])).rows[0];
+ const saved=await send('customer','🛠 Problem bildirişi · '+choice.title+' · №'+choice.orderCode,body.clientId);
+ let replacementSource=null;
+ if(delivery?.id){
+  const room=choice.productId==='netflix',table=room?'netflix_room_units':'ready_stock_units';
+  if((await c.query('select to_regclass($1) present',[S+table])).rows[0]?.present){
+   const unit=(await c.query(`select id from ${S}${table} where delivery_id=$1 limit 1`,[delivery.id])).rows[0];
+   if(unit)replacementSource={id:unit.id,kind:room?'room':'account',productId:choice.productId};
+   if((await c.query("select to_regclass('mirpanel_community.problem_stock_deliveries') present")).rows[0]?.present){
+    const latest=(await c.query(`select id,coalesce(new_unit_id,old_unit_id) unit_id from ${S}problem_stock_deliveries where delivery_id=$1 and order_id=$2 and user_id=$3 order by created_at desc,id desc limit 1`,[delivery.id,choice.orderId,thread.user_id])).rows[0];
+    if(latest?.unit_id)replacementSource={id:latest.unit_id,eventId:latest.id,kind:room?'room':'account',productId:choice.productId};
+   }
+  }
+ }
+ const payload={kind:'report',...choice,description:text,files:ids.map(id=>files.find(f=>f.id===id)),deliveryId:delivery?.id||null,replacementSource};
+ await c.query(`update ${S}support_messages set problem_payload=$2 where id=$1`,[saved.id,payload]);
+ await c.query(`insert into ${S}support_problem_reports(thread_id,request_id,message_id,prompt_id,subscription_id,user_id,order_id,product_line_id,delivery_id,description,files,product,order_code)
+ values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,[thread.id,body.clientId,saved.id,body.promptId,choice.id,thread.user_id,choice.orderId,choice.productLineId,delivery?.id||null,text,JSON.stringify(ids),choice.title,choice.orderCode]);
+ // Attach to the existing order problem history without replacing another open request.
+ if((await c.query("select to_regclass('mirpanel_community.order_info_requests') present")).rows[0]?.present){
+  await c.query(`insert into ${S}order_info_requests(id,order_id,user_id,reason,note,status,requested_by,requested_role,problem_requested_at,customer_responded_at,product_line_id)
+   values($1,$2,$3,'other',$4,'customer_updated','support','owner',clock_timestamp(),clock_timestamp(),$5) on conflict do nothing`,[saved.id,choice.orderId,thread.user_id,text.slice(0,500),choice.productLineId]);
+ }
+ await send('system',problemThanks);
+ await c.query(`update ${S}support_threads set mode=case when assigned_to is null then 'waiting' else 'agent' end,status=case when assigned_to is null then 'waiting' else 'in_progress' end,updated_at=clock_timestamp() where id=$1`,[thread.id]);
+ return {ok:true};
+}
+export async function reconcileProblemReports(c){
+ if(!(await c.query("select to_regclass('mirpanel_community.problem_stock_deliveries') present")).rows[0]?.present)return;
+ await c.query(`update ${S}support_problem_reports p set resolved_at=r.created_at,resolved_by=r.actor
+ from ${S}problem_stock_deliveries r
+ where p.resolved_at is null and p.order_id=r.order_id and p.user_id=r.user_id and p.delivery_id=r.delivery_id and r.created_at>=p.created_at
+ and r.id=(select x.id from ${S}problem_stock_deliveries x where x.delivery_id=p.delivery_id and x.order_id=p.order_id and x.user_id=p.user_id and x.created_at>=p.created_at order by x.created_at,x.id limit 1)`);
+ await resolveLinkedHistory(c);
+}
+async function resolveLinkedHistory(c){
+ if((await c.query("select to_regclass('mirpanel_community.order_info_requests') present")).rows[0]?.present)
+  await c.query(`update ${S}order_info_requests r set status='resolved',updated_at=clock_timestamp()
+   from ${S}support_problem_reports p where r.id=p.message_id and p.resolved_at is not null and r.status<>'resolved'`);
+}
+export async function resolveProblemReports(c,thread,actor){
+ await c.query(`update ${S}support_problem_reports set resolved_at=clock_timestamp(),resolved_by=$2 where thread_id=$1 and resolved_at is null`,[thread.id,actor]);
+ await resolveLinkedHistory(c);
+ await c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread:thread.id})]);
+}

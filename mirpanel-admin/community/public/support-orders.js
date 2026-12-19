@@ -97,6 +97,7 @@ function renderDetail(data,body,status){
   if(line.quantity!=null)facts.append(el('small','Təhvil verildi · '+(line.delivered||0)+'/'+line.quantity));
   if(line.unitCents!=null)facts.append(el('small','Vahid qiyməti: '+money(line.unitCents/100,data.currency)));
   if(line.savingsCents>0)facts.append(el('small','Qənaət: '+money(line.savingsCents/100,data.currency)));
+  if(line.expiresOn||data.expiresOn)facts.append(el('small','Bitir: '+date(line.expiresOn||data.expiresOn)));
   if(line.warrantyUntil)facts.append(el('small','Zəmanət: '+date(line.warrantyUntil)));
   body.append(product,facts);
  }
@@ -147,13 +148,13 @@ function renderDetail(data,body,status){
  history.append(rows);body.append(history);
 }
 
-export function openSupportOrders({api,threadId,name,trigger,valid=()=>true,detailAllowed=true}){
+export function openSupportOrders({api,threadId,name,trigger,orderId=null,admin=false,valid=()=>true,detailAllowed=true}){
  const dialog=el('dialog',null,'ps-orders-dialog ps-staff-orders'),head=el('header'),title=el('h2'),close=button('✕',()=>dialog.close()),status=el('p'),body=el('div',null,'ps-orders-body');
  close.setAttribute('aria-label','Bağla');
  title.id='ps-orders-'+crypto.randomUUID();dialog.setAttribute('aria-labelledby',title.id);title.textContent=name+' · '+t('customerOrders');
  status.setAttribute('role','status');head.append(title,close);dialog.append(head,status,body);
  const log=trigger?.closest('.ps-detail')?.querySelector('.ps-log'),logTop=log?.scrollTop,y=scrollY,overflow=document.body.style.overflow;
- let active=true,page=1,epoch=0,cache;
+ let active=true,page=1,epoch=0,cache,filter='all';
  document.body.append(dialog);document.body.style.overflow='hidden';dialog.showModal();
  const current=turn=>active&&dialog.isConnected&&valid()&&turn===epoch;
  dialog.addEventListener('close',()=>{active=false;epoch++;dialog.replaceChildren();dialog.remove();document.body.style.overflow=overflow;
@@ -168,10 +169,11 @@ export function openSupportOrders({api,threadId,name,trigger,valid=()=>true,deta
  async function list(reload=true){
   const turn=++epoch;loading();
   try{
-   if(reload)cache=await api('orders',null,'?'+new URLSearchParams({id:threadId,page}));
+   if(reload)cache=await api('orders',null,'?'+new URLSearchParams({id:threadId,page,filter,...(orderId?{focus:orderId}:{})}));
    if(!current(turn))return;
    const orders=cache.orders||[],total=cache.total??((page-1)*20+orders.length);
    title.textContent=name+' · '+t('count',{n:total+(cache.more&&cache.total==null?'+':'')});status.textContent='';
+   const filters=el('nav',null,'ps-order-filters');for(const [value,label] of [['all','Hamısı'],['active','Aktiv'],['cancelled','Ləğv']]){const b=button(label,()=>{filter=value;page=1;orderId=null;void list();});b.setAttribute('aria-pressed',String(filter===value));filters.append(b);}body.append(filters);
    if(!orders.length)body.append(el('p','Bu müştərinin hələ sifarişi yoxdur.'));
    for(const order of orders){
     const row=el('article',null,'ps-order-accordion'),panel=el('div',null,'ps-order-details');
@@ -181,12 +183,12 @@ export function openSupportOrders({api,threadId,name,trigger,valid=()=>true,deta
     if(card.disabled)card.title=t('detailDenied');
     card.setAttribute('aria-expanded','false');card.setAttribute('aria-controls',panel.id);
     const line=orderLines(order)[0],label=el('span',null,'ps-order-accordion-label');
-    label.append(statusChip(order),el('strong','Sifariş №'+order.order_code));
+    label.append(statusChip(order),el('strong',line.product||order.product_title||'—'),el('small','Sifariş №'+order.order_code));
     if(order.hasReplacement)label.append(el('small','↻ Əvəzləmə','ps-replacement-new'));
     label.append(el('time',date(order.created_at)));
     const arrow=el('span',card.disabled?'':'⌄','ps-order-accordion-arrow');arrow.setAttribute('aria-hidden','true');
     card.append(artwork(line,line.product||order.product_title||'—'),label,el('strong',money(order.amount,order.currency),'ps-sheet-price'),arrow);
-    row.append(card,panel);body.append(row);
+    row.append(card,panel);body.append(row);if(order.id===orderId&&!card.disabled){orderId=null;queueMicrotask(()=>void detail(order,card,panel));}
    }
    if(orders.length&&(!detailAllowed||!cache.canViewDetails))body.append(el('p',t('detailDenied')));
    if(page>1||cache.more){const pager=el('nav'),prev=button(t('previous'),()=>{page--;void list();}),next=button(t('next'),()=>{page++;void list();});
@@ -202,7 +204,7 @@ export function openSupportOrders({api,threadId,name,trigger,valid=()=>true,deta
   const turn=++epoch;if(wasOpen)return;
   card.setAttribute('aria-expanded','true');panel.hidden=false;panel.append(el('p','Sifariş məlumatları yüklənir…'));
   try{const data=await api('order',null,'?'+new URLSearchParams({id:threadId,order:o.id}));
-   if(!current(turn))return;panel.replaceChildren();renderDetail(data,panel,status);
+   if(!current(turn))return;panel.replaceChildren();renderDetail(data,panel,status);if(admin&&!window.MirpanelTeam){const link=el('a','Admin kartında aç','mp-problem-button');link.href='/admin.html?paymentOrder='+encodeURIComponent(o.order_code)+'&orderId='+encodeURIComponent(o.id)+'#paymentOrders';panel.append(link);}
   }catch{if(current(turn))panel.replaceChildren(el('p','Sifariş məlumatları yüklənmədi.'),button('Yenidən cəhd et',()=>{panel.hidden=true;void detail(o,card,panel);}));}
  }
  void list();return dialog;

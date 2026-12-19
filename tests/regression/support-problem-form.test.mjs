@@ -1,0 +1,127 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const staff=readFileSync(new URL('../../mirpanel-admin/community/public/private-support-staff.js',import.meta.url),'utf8');
+test('AI assistant panel has no undeclared file or picker',()=>{
+ const panel=staff.slice(staff.indexOf(' function assistPanel('),staff.indexOf(' function returnToQueue('));
+ assert.doesNotMatch(panel,/\bfile\.type\s*=|\bpick\.append/);
+});
+
+import {activeProblemChoices,validateProblemInput,resolveProblemReports} from '../../mirpanel-admin/community/support-problem-form.mjs';
+import {randomUUID} from 'node:crypto';
+test('only active subscriptions with an owned order and concrete unit can be selected',()=>{
+ const base={id:randomUUID(),orderId:randomUUID(),sourceLine:1,sourceUnit:1,title:'Test',expiresOn:'2099-12-31'};
+ assert.equal(activeProblemChoices([base,{...base,expiresOn:'2000-01-01'},{...base,sourceUnit:0},{...base,orderId:null}]).length,1);
+ assert.equal(activeProblemChoices([base])[0].productLineId,base.orderId+':0:0');
+});
+test('problem requires text and one to five unique file IDs',()=>{
+ const input={clientId:randomUUID(),promptId:randomUUID(),subscriptionId:randomUUID(),description:'Sınaq',files:[randomUUID(),randomUUID(),randomUUID()]};
+ assert.equal(validateProblemInput(input).ids.length,3);
+ assert.throws(()=>validateProblemInput({...input,files:[]}),/Ən azı 1/);
+ assert.throws(()=>validateProblemInput({...input,description:''}),/Problemi izah/);
+ assert.throws(()=>validateProblemInput({...input,files:Array(6).fill(randomUUID())}));
+});
+test('manual resolution updates the audit silently',async()=>{
+ const sql=[];await resolveProblemReports({query:async(q)=>{sql.push(q);return {rows:[]};}},{id:randomUUID()},'worker');
+ assert.match(sql[0],/resolved_at=clock_timestamp\(\),resolved_by/);
+ assert(!sql.join(' ').includes('insert into'));
+});
+
+test('problem form round trip persists three files, exact report and silent resolution',{timeout:90000},async()=>{
+ const {supportAdminFixture}=await import('../../scripts/support-admin-fixture.mjs');
+ const {supportCustomer,supportStaff}=await import('../../mirpanel-admin/community/private-support.mjs');
+ const f=await supportAdminFixture(),db=f.pool,thread=f.ids.a,user=f.identities.a;
+ await db.query("alter table mirpanel_community.shop_checkouts add column if not exists order_id uuid;create table if not exists mirpanel_community.shop_drafts(id uuid primary key);create table if not exists mirpanel_community.shop_lines(checkout_id uuid,snapshot jsonb)");
+ await db.query(readFileSync('mirpanel-admin/community/subscriptions-migration.sql','utf8'));
+ const {createTeamV2}=await import('../../mirpanel-admin/team/team-v2.mjs');
+ const {createTeamStore}=await import('../../mirpanel-admin/team/team-store.mjs');
+ try{
+  await createTeamStore(async()=>db).list();
+  await createTeamV2(async()=>db,{security:f.security}).ready();
+  await db.query("update public.payment_orders set status='approved',completed_at=now(),service_expires_on=current_date+30 where id=$1",[f.orders.a]);
+  const expired=await f.order('a',{status:'approved',title:'Expired fixture'});
+  await db.query("update public.payment_orders set completed_at=now()-interval '60 days',service_expires_on=current_date-30 where id=$1",[expired]);
+  await db.query("insert into mirpanel_community.customer_order_deliveries(id,order_id,line_index,quantity,message_cipher,actor,delivered_at) values($1,$2,0,1,'fixture','fixture',now()-interval '60 days')",[randomUUID(),expired]);
+  const cancelled=await f.order('a',{status:'cancelled',title:'Cancelled fixture'});
+  await db.query("update public.payment_orders set service_expires_on=current_date+30 where id=$1",[cancelled]);
+  await supportStaff(db,'owner','claim',{threadId:thread,requestId:randomUUID()});
+  const prompt=await supportStaff(db,'owner','send',{threadId:thread,problemAction:'prompt',clientId:randomUUID(),greetingId:randomUUID()});
+  const promptMessage=prompt.messages.find(x=>x.problemPayload?.kind==='prompt');
+  assert(promptMessage);assert(prompt.messages.some(x=>x.body==='Salam, hər vaxtınız xeyirli olsun 🙏'));
+  const choices=(await supportCustomer(db,user,'thread',{}, {id:thread,problemPrompt:promptMessage.id})).orders;
+  assert(choices.some(x=>x.orderId===f.orders.a));
+  assert(!choices.some(x=>[expired,cancelled].includes(x.orderId)));
+  const body={threadId:thread,clientId:randomUUID(),promptId:promptMessage.id,problemReport:true,subscriptionId:choices.find(x=>x.orderId===f.orders.a).id,description:'Şifrə yanlışdır',files:[]};
+  await assert.rejects(supportCustomer(db,user,'send',body),{status:400});
+  const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1kAAAAASUVORK5CYII=';
+  for(let i=0;i<3;i++){
+   const uploaded=await supportCustomer(db,user,'upload',{threadId:thread,clientId:randomUUID(),name:'test-'+i+'.png',mime:'image/png',base64:png});
+   body.files.push(uploaded.id);
+  }
+  const send=await supportCustomer(db,user,'send',body);
+  const report=send.messages.find(x=>x.problemPayload?.kind==='report');
+  assert.equal(report.problemPayload.files.length,3);
+  assert.equal(report.problemPayload.orderId,f.orders.a);
+  assert.equal((await db.query("select product_line_id from mirpanel_community.order_info_requests where id=$1",[report.id])).rows[0].product_line_id,report.problemPayload.productLineId);
+  assert(!JSON.stringify(report).includes(png));
+  await supportCustomer(db,user,'send',body);
+  assert.equal((await db.query("select count(*)::int n from mirpanel_community.support_problem_reports where thread_id=$1",[thread])).rows[0].n,1);
+  const list=()=>supportStaff(db,'owner','list',{}, {filter:'problems'});
+  assert.equal(Number((await list()).counts.problems),1);
+  const before=(await db.query("select count(*)::int n from mirpanel_community.support_messages where thread_id=$1",[thread])).rows[0].n;
+  await supportStaff(db,'owner','send',{threadId:thread,problemAction:'resolve'});
+  assert.equal(Number((await list()).counts.problems),0);
+  assert.equal((await db.query("select count(*)::int n from mirpanel_community.support_messages where thread_id=$1",[thread])).rows[0].n,before);
+  await supportCustomer(db,user,'send',{...body,clientId:randomUUID()});
+  assert.equal(Number((await list()).counts.problems),1);
+  await db.query("create table if not exists mirpanel_community.problem_stock_deliveries(id uuid primary key,delivery_id uuid,order_id uuid,user_id text,actor text,cipher text,created_at timestamptz)");
+  await db.query("insert into mirpanel_community.problem_stock_deliveries values($1,$2,$3,'a','owner:owner','fixture',clock_timestamp())",[randomUUID(),report.problemPayload.deliveryId,f.orders.a]);
+  assert.equal(Number((await list()).counts.problems),0);
+ }finally{await f.close();}
+});
+
+test('problem dialog and order window at 390 and 1280 pixels',{timeout:80000},async()=>{
+ const {createServer}=await import('node:http');
+ const {readFile,mkdir}=await import('node:fs/promises');
+ const {pathToFileURL}=await import('node:url');
+ const path=process.env.MIRPANEL_PLAYWRIGHT;
+ const {chromium}=await import(path?(path.startsWith('file:')?path:pathToFileURL(path).href):'playwright');
+ const output=process.env.MIRPANEL_PROBLEM_SCREENSHOTS;
+ if(output)await mkdir(output,{recursive:true});
+ const html='<!doctype html><html lang=az><meta charset=utf-8><meta name=viewport content="width=device-width"><style>body{background:#0b0b0d;color:#eee;font:14px system-ui;padding:12px}</style><link rel=stylesheet href="/support-chat-next.css"><link rel=stylesheet href="/private-support.css"><button id=start>Problem formu</button><button id=orders>Sifarişlər</button><script src="/team-i18n.js"></script><script type=module>import {openProblemForm} from "/support-problem-ui.js";import {openSupportOrders} from "/support-orders.js";const choice={id:"synthetic",orderId:"synthetic-order",orderCode:"15451",title:"Netflix Şəxsi",plan:"1 ay",image:"/netflix.png",expiresOn:"2099-01-01"};let files=0;window.sends=0;const api=async(action,body)=>{if(action==="thread")return {orders:[choice]};if(action==="upload")return {id:"file-"+(++files)};if(action==="send"){window.sends++;window.sent=body;return {ok:true}}if(action==="orders")return {total:1,canViewDetails:true,orders:[{id:choice.orderId,order_code:choice.orderCode,product_title:choice.title,amount:5.49,status:"completed",currency:"AZN",created_at:"2026-12-01",items:[{product:choice.title,image:choice.image,package:choice.plan}]}]};return {order_code:choice.orderCode,status:"completed",amount:5.49,currency:"AZN",payment:{confirmed:true,method:"wallet"},items:[{product:choice.title,package:choice.plan,quantity:1,delivered:1,unitCents:549,expiresOn:choice.expiresOn,image:choice.image}],deliveries:[{id:"synthetic-delivery",line:0,fields:[{label:"E-poçt",value:"example@example.test"}]}],customer:{name:"Sınaq"}}};document.querySelector("#start").onclick=()=>openProblemForm({api,threadId:"t",promptId:"p",valid:()=>true,complete:()=>{}});document.querySelector("#orders").onclick=e=>openSupportOrders({api,threadId:"t",name:"Sınaq",trigger:e.currentTarget,admin:true});</script>';
+ const server=createServer(async(req,res)=>{
+  const name=new URL(req.url,'http://local').pathname.slice(1);
+  if(!name){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(html);}
+  const file=name==='netflix.png'?'assets/netflix.png':name==='team-i18n.js'?'mirpanel-admin/public/team-i18n.js':'mirpanel-admin/community/public/'+name;
+  if(!/^[a-z0-9.-]+$/.test(name)){res.writeHead(404);return res.end();}
+  try{const data=await readFile(file);res.writeHead(200,{'Content-Type':name.endsWith('.css')?'text/css':name.endsWith('.png')?'image/png':'text/javascript'});res.end(data);}catch{res.writeHead(404);res.end();}
+ });
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const browser=await chromium.launch(process.platform==='win32'?{channel:'chrome'}:{});
+ try{
+  for(const width of [390,1280]){
+   const page=await browser.newPage({viewport:{width,height:850}});
+   await page.goto('http://127.0.0.1:'+server.address().port+'/');
+   await page.getByRole('button',{name:'Problem formu',exact:true}).click();
+   await page.getByRole('button',{name:/Netflix Şəxsi/}).click();
+   await page.getByRole('button',{name:'Davam et'}).click();
+   await page.getByRole('button',{name:'Göndər',exact:true}).click();
+   await page.getByText('Ən azı 1 ekran şəkli əlavə edin',{exact:true}).waitFor();
+   await page.locator('.mp-problem-dialog textarea').fill('Şifrə yanlışdır');
+   const bytes=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1kAAAAASUVORK5CYII=','base64');
+   await page.locator('.mp-problem-dialog input').setInputFiles([1,2,3].map(i=>({name:'test-'+i+'.png',mimeType:'image/png',buffer:bytes})));
+   assert.equal(await page.locator('.mp-problem-thumb').count(),3);
+   if(output)await page.locator('.mp-problem-dialog').screenshot({path:output+'/problem-form-'+width+'.png'});
+   await page.getByRole('button',{name:'Göndər',exact:true}).click();
+   await page.waitForFunction(()=>window.sends===1);
+   assert.equal(await page.evaluate(()=>window.sent.files.length),3);
+   await page.getByRole('button',{name:'Sifarişlər',exact:true}).click();
+   await page.getByRole('button',{name:/Netflix Şəxsi/}).waitFor();
+   assert.equal(await page.locator('.ps-order-card img').count(),1);
+   await page.locator('.ps-order-card').click();
+   await page.getByText('Admin kartında aç',{exact:true}).waitFor();
+   if(output)await page.locator('.ps-orders-dialog').screenshot({path:output+'/customer-orders-'+width+'.png'});
+   await page.close();
+  }
+ }finally{await browser.close();server.closeAllConnections();await new Promise(r=>server.close(r));}
+});
