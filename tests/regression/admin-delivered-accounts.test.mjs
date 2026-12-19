@@ -28,20 +28,22 @@ test('PostgreSQL: stock, own activation, code, replacement chain, multi-line, se
   item('netflix','Netflix Şəxsi',{readyStock:true}),
   item('spotify','Spotify Premium (Öz hesabınız)',{fields:[{key:'email',label:'Email',type:'email'},{key:'password',label:'Password',type:'password'}],detailsCipher:cipher(inputs)}),
   item('psn','PlayStation Store Kodu'),
-  item('prime','Amazon Prime Video')
+  item('prime','Amazon Prime Video'),
+  item('legacy','Köhnə hesab məhsulu')
  ];
  try{
   await pool.query(f.db.read('supabase/migrations/202611090911_fulfillment_cancellation.sql'));
-  await pool.query("insert into payment_reservations(id,method_id,product_id,plan_id,amount,idempotency_key,expires_at) values($1,$2,'ordinary','one',23.96,$3,now()+interval '10 minutes')",[reservation,method,id()]);
+  await pool.query("insert into payment_reservations(id,method_id,product_id,plan_id,amount,idempotency_key,expires_at) values($1,$2,'ordinary','one',29.95,$3,now()+interval '10 minutes')",[reservation,method,id()]);
   await pool.query(`insert into public.payment_orders(id,order_code,product_id,product_title,plan_name,quantity,amount,currency,status,payment_source,payment_confirmed,checkout_snapshot,receipt_bucket,receipt_path,receipt_mime,receipt_size,receipt_sha256,reservation_id,method_id,plan_id,consent_accepted)
-    values($1,'90000','ordinary','Sınaq məhsulu','1 ay',4,23.96,'AZN','approved','card',true,$2,'synthetic',$3,'image/png',3,$4,$5,$6,'one',true)`,
+    values($1,'90000','ordinary','Sınaq məhsulu','1 ay',5,29.95,'AZN','approved','card',true,$2,'synthetic',$3,'image/png',3,$4,$5,$6,'one',true)`,
    [order,{cartVersion:2,items},order+'.png','a'.repeat(64),reservation,method]);
   await pool.query("insert into mirpanel_community.community_order_owners(order_id,user_id) values($1,'a')",[order]);
   const deliveryIds=items.map(()=>id()),values=[
    {...inputs,roomName:'Nümunə otaq',roomCode:'0408'},
    {kind:'service',message:'Aktivləşdirildi'},
    {kind:'voucher',codes:['SAMPLE-CODE'],instructions:'Sınaq'},
-   {...inputs}
+   {...inputs},
+   {message:'E-poçt: numune@example.com\nŞifrə: Test-Pass-123\nOtaq kodu (PIN): 0408'}
   ];
   for(const [i,delivery] of deliveryIds.entries())await pool.query(`insert into mirpanel_community.customer_order_deliveries(id,order_id,line_index,quantity,message_cipher,actor,delivered_at)
     values($1,$2,$3,1,$4,$5,'2026-11-08T09:00:00Z')`,[delivery,order,i,cipher({id:delivery,order,line:i,...values[i]}),i===0?'team-seller:'+seller:i===3?'team-seller:'+foreign:'synthetic-staff']);
@@ -61,7 +63,8 @@ test('PostgreSQL: stock, own activation, code, replacement chain, multi-line, se
   }
   await pool.query("create table if not exists mirpanel_community.team_audit_log(actor_id uuid,actor_role text,action text,target text,created_at timestamptz,id bigserial)");
   const owner=await readDeliveredAccounts(pool,security,order);
-  assert.equal(owner.lines.length,4);
+  assert.equal(owner.lines.length,5);
+  assert.equal(owner.lines[4].accounts[0].fields.find(x=>x.key==='roomCode').value,'0408');
   assert.equal(owner.lines[0].accounts[0].kind,'stock');
   assert.equal(owner.lines[0].accounts[0].fields.find(x=>x.key==='roomCode').value,'0408');
   assert.equal(owner.lines[1].accounts[0].kind,'own');

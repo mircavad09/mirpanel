@@ -12,6 +12,25 @@ const labels={email:'E-poçt',password:'Şifrə',roomName:'Otaq adı',roomCode:'
 const text=value=>typeof value==='string'&&value.trim()?value:null;
 const ownAccount=(line,snap)=>/öz hesab|oz hesab|own account|your account|hesabınıza/iu.test([line.title,line.planName].join(' '))||snap.deliveryType==='customer_account';
 const fields=value=>Object.entries(labels).flatMap(([key,label])=>text(value[key])?[{key,label,value:value[key]}]:[]);
+const legacyLabels=[
+ ['email',/^(?:e[- ]?poçt|e[- ]?mail|gmail|mail)\s*[:：]\s*(\S+@\S+)\s*$/iu],
+ ['password',/^(?:şifrə|password|parol|sifre)\s*[:：]\s*(.+)$/iu],
+ ['roomName',/^(?:otaq adı|profil adı|profile name)\s*[:：]\s*(.+)$/iu],
+ ['roomCode',/^(?:otaq kodu(?:\s*\(pin\))?|profil kodu|pin)\s*[:：]\s*(.+)$/iu]
+];
+// Legacy manual deliveries sometimes contain an explicitly labelled account
+// in the saved message. Accept a unique label, and never replace a saved field.
+function accountFromMessage(value){
+ if(typeof value.message!=='string'||(text(value.email)&&text(value.password)))return value;
+ const lines=value.message.split(/\r?\n/),found={},consumed=new Set();
+ for(const [key,pattern] of legacyLabels){
+  if(text(value[key]))continue;
+  const matches=lines.flatMap((line,index)=>{const match=pattern.exec(line.trim());return match?[{index,value:match[1].trim()}]:[];});
+  if(matches.length===1){found[key]=matches[0].value;consumed.add(matches[0].index);}
+ }
+ if(!text(value.email)&&!found.email)return value;
+ return {...value,...found,message:lines.filter((_,index)=>!consumed.has(index)).join('\n')};
+}
 const rowSnapshot=(order,i)=>order.checkout_snapshot?.cartVersion===2?order.checkout_snapshot.items[i]:order.checkout_snapshot||{};
 
 function correctionHistory(value,at){
@@ -97,6 +116,7 @@ export async function readDeliveredAccounts(c,security,id,{team=null,catalog={pr
     if(!room.room_access_ended)value=projectRoomCredentials(security,room,value);
    }
    if(replacement)value={...value,...replacement.credentials,message:replacement.message??value.message};
+   if(!replacement)value=accountFromMessage(value);
    const voucher=await deliveryContent(c,security,row,value);
    const fromStock=row.stock||row.actor==='stock:auto'||Boolean(replacement?.oldUnitId)||(['card:auto','wallet:auto'].includes(row.actor)&&(snap.readyStock||snap.roomStock));
    if(own&&!fromStock&&!voucher&&!replacement)for(const key of ['email','password'])if(!text(value[key])&&text(submitted?.[key]))value[key]=submitted[key];
