@@ -25,7 +25,7 @@ select 'scheduled' as kind,r.id as key,o.id as order_id,0 as line,o.order_code::
  r.paid_at,r.due_at,r.delivered_at,r.period_unit,r.period_count,r.expires_at,
  o.service_expires_on::text as old_paid
 from mirpanel_community.scheduled_renewals r join public.payment_orders o on o.id=r.new_order_id
-where r.state='delivered' and o.status='completed' and o.payment_confirmed
+where r.state='delivered' and o.status not in ('cancelled','rejected','expired') and o.payment_confirmed
  and jsonb_typeof(to_jsonb(o)->'fulfillment_cancellation') is distinct from 'object'
  and to_jsonb(o)->>'plan_stopped_at' is null
 union all
@@ -37,10 +37,10 @@ select 'legacy',r.checkout_id,o.id,r.line_index,o.order_code::text,
  ((r.expires_on+1)::timestamp at time zone 'Asia/Baku'),r.expires_on::text
 from mirpanel_community.subscription_renewals r join public.payment_orders o on o.id=r.order_id
 join mirpanel_community.shop_checkouts c on c.id=r.checkout_id
-left join mirpanel_community.epoint_purchases bank on bank.order_id=o.id and bank.paid_at is not null
+left join lateral(select min(paid_at) paid_at from mirpanel_community.epoint_purchases where order_id=o.id) bank on true
 cross join lateral(select min(delivered_at) delivered_at from mirpanel_community.customer_order_deliveries
  where order_id=o.id and line_index=r.line_index and coalesce(actor,'') not like 'credentials-invalid:%') d
-where r.expires_on is not null and o.status='completed' and o.payment_confirmed
+where r.expires_on is not null and o.status not in ('cancelled','rejected','expired') and o.payment_confirmed
  and jsonb_typeof(to_jsonb(o)->'fulfillment_cancellation') is distinct from 'object'
  and to_jsonb(o)->>'plan_stopped_at' is null
  and not exists(select 1 from mirpanel_community.scheduled_renewals s where s.new_order_id=o.id)
