@@ -68,3 +68,10 @@
  }
  #paymentOrdersList .mpTerminalOrder .paymentOrderActions>.deliveredAccountMobileTrigger{flex:0 0 auto}
 }
+.renewalRows{container-type:inline-size}
+.renewalRows .renewalCard>.deliveredAccountHost{grid-column:1/-1}
+@container (min-width:760px){
+ .renewalRows .renewalCard:has(>.deliveredAccountHost){grid-template-columns:minmax(0,1fr) minmax(240px,38%)}
+ .renewalRows .renewalCard.hasExpiry:has(>.deliveredAccountHost){grid-template-columns:minmax(0,1fr) minmax(185px,225px) minmax(240px,38%)}
+ .renewalRows .renewalCard>.deliveredAccountHost{grid-column:auto}
+}
