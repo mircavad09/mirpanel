@@ -108,3 +108,4 @@
  .wallet-users .wu-detail-stats .mpProfileBalance{display:block;grid-column:1;grid-row:1;font-size:13px}
  .wallet-users .wu-detail-stats .mpProfileBalanceLabel{display:block;grid-column:1;grid-row:2}
 }
+.wu-ledger-epoint-failed{color:#ff7979}

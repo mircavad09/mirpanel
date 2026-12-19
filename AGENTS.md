@@ -69,3 +69,4 @@ Bunsuz fix tamamlanmış sayılmır.
 | 28 | Problem sorğusu sifarişin məhsul və hesab seçiminə bağlanır; başqa sifarişin sətri qəbul edilmir. | order-problem-product.mjs, team-v2.mjs | order-problem-product.test.mjs |
 | 29 | Ödənişlərim xülasəsində yalnız xaricdən təsdiqlənən məbləğ sayılır; balansla alış siyahıda qalır. | customer-payment-history.mjs, payment-operations.js | payment-cash-summary.test.mjs |
 | 30 | Sənədləşdirilən hər qoruyucu .test.mjs testi icra siyahısında bir dəfə qeyd olunur. | run-postgres.mjs, AGENTS.md | guard-registry.test.mjs |
+| 31 | Admin balans tarixçəsi və canlı dəstəkdə RRN kopyalanır; uğursuz cəhdin kodu, mesajı və RRN-i göstərilir. | support-orders.js, admin-wallet-users.js, payment-admin.js | epoint-rrn-display.test.mjs; test-epoint-identifiers.mjs |

@@ -18,7 +18,18 @@ function walletCard(entry,memberNumber){
  body.append(el('strong',entry.title));
  const subtitle=[entry.method,entry.product,entry.orderCode?'Sifariş №'+entry.orderCode:'',entry.number?'Əməliyyat №'+entry.number:''].filter(Boolean);
  if(entry.epointEvidence)subtitle.push(...[entry.epointEvidence.rrn?'RRN '+entry.epointEvidence.rrn:null,entry.epointEvidence.transaction?'Əməliyyat '+entry.epointEvidence.transaction:null].filter(Boolean));
- if(subtitle.length)body.append(el('p',subtitle.join(' · ')));
+ if(subtitle.length){
+  const line=el('p',subtitle.join(' · ')),rrn=entry.epointEvidence?.rrn;
+  if(rrn){
+   const copy=button('Kopyala',async()=>{try{await navigator.clipboard.writeText(rrn);copy.textContent='Kopyalandı';}catch{copy.textContent='Kopyalama alınmadı';}});
+   copy.setAttribute('aria-label','RRN kopyala');line.append(' ',copy);
+  }
+  body.append(line);
+ }
+ if(entry.epointEvidence&&['failed','error','returned','canceled','cancelled'].includes(entry.epointEvidence.status)){
+  const {code,message,rrn}=entry.epointEvidence;
+  body.append(el('p',['Ödəniş alınmadı',code?'Kod '+code:null,message,rrn?'RRN '+rrn:null].filter(Boolean).join(' · '),'wu-ledger-epoint-failed'));
+ }
  if(labels[entry.status])meta.append(el('span',labels[entry.status],'wu-ledger-status'));
  if(entry.actor_name&&['admin_credit','admin_debit','topup_credit'].includes(entry.kind))meta.append(el('span','Admin · '+entry.actor_name));
  if(memberNumber!=null)meta.append(el('span','Üzv #'+memberNumber,'wu-ledger-member'));
