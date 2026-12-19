@@ -54,6 +54,20 @@ try{
   assert.equal((await cancelFulfillment(pool,'synthetic',orderId,{previewToken:preview.previewToken,reason:'Sınaq'})).ok,true);
  }
  console.log('PASS cancellation for waiting and preparing');
+ const mixed=await f.order('a');
+ const snapshot={cartVersion:2,items:[{productId:'capcut',title:'Synthetic CapCut',planName:'1 month',quantity:1},{productId:'spotify',title:'Synthetic Spotify',planName:'3 months',quantity:2}]};
+ await pool.query('update public.payment_orders set checkout_snapshot=$2 where id=$1',[mixed,JSON.stringify(snapshot)]);
+ const mixedOrder=(await load([mixed]))[0],scope=mixed+':1:1';
+ await assert.rejects(v2.report(actor,mixedOrder,{reason:'password',note:'Sınaq',productLineId:own+':1:1'}),{status:400});
+ await assert.rejects(v2.report(actor,mixedOrder,{reason:'password',note:'Sınaq'}),{status:400});
+ assert.equal((await v2.passwordDefaults(mixedOrder)).products.length,3);
+ await v2.report(actor,mixedOrder,{reason:'password',note:'Sınaq',productLineId:scope});
+ const request=(await v2.customerRequests('a')).find(r=>r.orderId===mixed);
+ assert.equal(request.product,'Synthetic Spotify');
+ assert.equal(request.productLineId,scope);
+ await assert.rejects(v2.customerUpdate('a',mixed,{password:'Test-Pass-123',productLineId:own+':1:1'}),{status:400});
+ await v2.customerUpdate('a',mixed,{password:'Test-Pass-123',productLineId:scope});
+ console.log('PASS mixed order, distinct account slot, rejects foreign line and stores only selected response');
  const deliveredId=await f.order('a',{title:'Sınaq məhsulu'});
  await v2.report(actor,(await load([deliveredId]))[0],{reason:'other',note:'Sınaq'});
  await v2.customerUpdate('a',deliveredId,{email:'numune@example.com'});

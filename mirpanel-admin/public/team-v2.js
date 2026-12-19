@@ -222,17 +222,34 @@
   const note=el('textarea',{name:'note',maxlength:500,rows:5,required:true});
   const error=el('p',{class:'formError',role:'alert'}),cancel=el('button',{type:'button',class:'btn'},t('common.cancel'));
   const send=el('button',{type:'submit',class:'btn primary',disabled:true},t('problem.submit'));
-  const form=el('form',{class:'teamProblemForm'},reason,el('label',{},t('problem.note'),note),error,el('div',{class:'teamDialogActions'},cancel,send));
+  const productSelect=el('select',{name:'productLineId'}),productIcon=el('img',{alt:'',width:32,height:32,hidden:true}),productLabel=el('label',{hidden:true},problemText('Hansı məhsul?','Which product?'),productSelect,productIcon);
+  const form=el('form',{class:'teamProblemForm'},reason,productLabel,el('label',{},t('problem.note'),note),error,el('div',{class:'teamDialogActions'},cancel,send));
   const d=dialog(t('problem.title'),form);d.classList.add('sellerOrderSheet');cancel.onclick=()=>d.close();
   const path='/api/team/orders/'+encodeURIComponent(id)+'/problem';
   let sending=false;
   d.addEventListener('cancel',e=>{if(sending)e.preventDefault();});
-  try{const defaults=await api(path);note.value=defaults.note;send.disabled=false;}catch(e){error.textContent=e.message;}
+  try{
+   const defaults=await api(path),products=defaults.products||[];
+   if(products.length>1){
+    productLabel.hidden=false;productSelect.required=true;
+    productSelect.append(new Option(problemText('Məhsul seçin','Select product'),''));
+    for(const p of products)productSelect.append(new Option([p.title,p.plan,products.filter(other=>other.index===p.index).length>1?(p.unit+1)+'-ci hesab':''].filter(Boolean).join(' · '),p.id));
+    let revision=0;
+    productSelect.onchange=async()=>{
+     const current=++revision;send.disabled=true;
+     const product=products.find(item=>item.id===productSelect.value);productIcon.hidden=true;
+     if(!product)return;
+     if(product.image)try{const imageUrl=new URL(product.image,location.origin);if(imageUrl.protocol==='https:'&&!imageUrl.username&&!imageUrl.password){productIcon.src=imageUrl.href;productIcon.hidden=false;}}catch{}
+     try{const selected=await api(path+'?productLineId='+encodeURIComponent(productSelect.value));if(current===revision){note.value=selected.note;send.disabled=false;}}
+     catch(e){if(current===revision)error.textContent=e.message;}
+    };
+   }else{note.value=defaults.note;send.disabled=false;}
+  }catch(e){error.textContent=e.message;}
   form.onsubmit=async e=>{
-   e.preventDefault();if(sending||!note.value.trim())return;
+   e.preventDefault();if(sending||send.disabled||!note.value.trim())return;
    sending=true;send.disabled=cancel.disabled=true;error.textContent='';
    try{
-    const r=await api(path,{method:'POST',body:{reason:'password',note:note.value.trim()}});
+    const r=await api(path,{method:'POST',body:{reason:'password',note:note.value.trim(),...(productSelect.value?{productLineId:productSelect.value}:{})}});
     d.close();toast(r.duplicate?t('problem.duplicate'):t('problem.sent'),'ok');
     states[id]={status:'waiting_customer',statusLabel:r.statusLabel,reason:'password',customerUpdated:false};paintCards();
     loadingIds='';void refreshStates();
