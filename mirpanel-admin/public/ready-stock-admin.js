@@ -1,6 +1,6 @@
-import {createStockBrowser} from './ready-stock-browser.js?v=sold-unified-1';
+import {createStockBrowser} from './ready-stock-browser.js?v=stock-editor-1';
 import {visiblePoll} from '/community-assets/visible-poll.js';
-import {openProblemStock} from './problem-stock-admin.js?v=replacement-stock-mobile-1';
+import {openProblemStock} from './problem-stock-admin.js?v=stock-editor-1';
 import {mountNetflixAccountRestock,attachPasswordVisibility} from './netflix-account-restock.js?v=visible-password-1';
 import {parseNetflixStockText,parseReadyAccountsText,stockCards,netflixStockSummary} from './netflix-stock-paste.js?v=room-outcome-1';
 const mounts=new WeakMap();
@@ -109,7 +109,7 @@ export function mountReadyStock(host,api){
   try{await manageAccount({action:'ready',id:row.id,revision:row.data.revision},true);await refresh();accountStatus('Hesab satışa hazırdır.');}
   catch(e){say(e.message||'Hesabı hazır etmək mümkün olmadı.',true);}
   finally{button.disabled=false;}
- },search:async(productId,q,sold)=>{
+ },onAccountAction:(row,action,button)=>accountAction(row.data,action,button),search:async(productId,q,sold)=>{
   const request=api(endpoint+'/search',{method:'POST',body:JSON.stringify({productId,q,sold})});
   if(!window.MirpanelTeam)return request;
   const result=await request;
@@ -544,17 +544,31 @@ export function mountReadyStock(host,api){
   trigger.disabled=true;
   try{
    const current=await manageAccount({action:'open',id:row.id},!!row.reviewNote);
+   if(action==='view'){
+    const dialog=accountDialog=document.createElement('dialog');dialog.className='readyStockCard readyAccountEditor';
+    dialog.setAttribute('aria-label','Hesab məlumatları');
+    const heading=document.createElement('h3'),details=document.createElement('pre'),close=document.createElement('button');
+    heading.textContent='Hesab məlumatları';details.textContent=[current.email,current.password,current.message].filter(Boolean).join('\n');
+    close.type='button';close.className='btn';close.textContent='Bağla';close.onclick=()=>dialog.close();
+    dialog.onclose=()=>{dialog.remove();if(trigger.isConnected)trigger.focus();};
+    dialog.append(heading,details,close);accountHost.append(dialog);dialog.showModal();return;
+   }
+   if(action==='copy'){
+    await navigator.clipboard.writeText([current.email,current.password,current.message].filter(Boolean).join('\n'));
+    accountStatus('Məlumat kopyalandı.');return;
+   }
    if(action==='delete'){
     if(!confirm('Hesabı satışa hazır stokdan silmək istəyirsiniz? '+(row.email||'Hazır hesab')+' · '+row.planName))return;
     await manageAccount({action:'delete',id:row.id,revision:current.revision});await refresh();accountStatus('Hesab satışa hazır stokdan silindi.');return;
    }
    const dialog=accountDialog=document.createElement('dialog');dialog.className='readyStockCard readyAccountDialog';
+   if(action==='edit')dialog.classList.add('readyAccountEditor');
    dialog.setAttribute('aria-label',action==='edit'?'Hesabı redaktə et':'Müştəriyə bağla');
    const heading=document.createElement('h3'),preview=document.createElement('p'),status=document.createElement('p'),form=document.createElement('form');
    heading.textContent=action==='edit'?'Hesabı redaktə et':'Müştəriyə bağla';preview.textContent=(row.email||'Hazır mesaj')+' · '+current.planName;status.setAttribute('role','status');form.autocomplete='off';
    form.innerHTML=action==='edit'?`<label>Hesabın e-poçtu<input name="email" type="email" maxlength="254" autocomplete="off"></label><label>Hesabın şifrəsi<input name="password" type="text" maxlength="512" autocomplete="off" spellcheck="false"></label><label>Hesaba aid əlavə məlumat<textarea name="message" rows="4" maxlength="8000" spellcheck="false"></textarea></label>`:
     `<p>Əvvəlki satışın bağlanmasıdır. Əlavə ödəniş və balans tutulması yaradılmır. Hesab saxlanmış paketinə bağlanır.</p><label>Müştəri axtar<input name="customer" type="search" placeholder="Ad, e-poçt və ya MirPanel ID-si" autocomplete="off"></label><div data-results></div><p data-selected></p><label>Ödənilmiş son tarix<input name="date" type="date" required></label><label class="readyStockCheck"><input name="verified" type="checkbox" required> Hesabı, paketi və müştərinin ödənilmiş son tarixini yoxladım</label>`;
-   const actions=document.createElement('div'),save=document.createElement('button'),close=document.createElement('button');actions.className='readyStockActions';save.type='submit';save.className='btn primary';save.textContent=action==='edit'?'Dəyişikliyi saxla':'Müştəriyə bağla';close.type='button';close.className='btn';close.textContent='Bağla';actions.append(save,close);form.append(status,actions);dialog.append(heading,preview,form);accountHost.append(dialog);
+   const actions=document.createElement('div'),save=document.createElement('button'),close=document.createElement('button');actions.className='readyStockActions';save.type='submit';save.className=action==='edit'?'mbtn':'btn primary';save.textContent=action==='edit'?'Yadda saxla':'Müştəriyə bağla';close.type='button';close.className='btn';close.textContent='Bağla';actions.append(save,close);form.append(status,actions);dialog.append(heading,preview,form);accountHost.append(dialog);
    let user=null,timer,revision=0,saving=false,originalAccountValues;
    const update=()=>{save.disabled=saving||current.reserved||(action==='bind'&&(!user||!form.elements.date.value||!form.elements.verified.checked));};
    if(action==='edit'){

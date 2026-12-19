@@ -139,6 +139,7 @@ export async function saveReadyStock(pool,security,secret,catalog,actor,input,re
   const p=catalog.products.find(p=>p.id===productId&&p.active!==false),plan=p?.plans?.[index];
   if(!plan||signature(plan)!==planSignature)throw fail(409,'Kataloq dəyişib. Paketi yenidən seçin.');
   if(structured&&accounts.length&&!(await readProductMessages(c,security,[productId])).has(productId))throw fail(409,'Əvvəl məhsulun hazır mesajını saxlayın.');
+  if(structured&&accounts.length&&productId!=='netflix')await assertUniqueReadyEmails(c,security,productId,accounts);
   const args=[productId,planKey(plan,index),planSignature];
   await c.query('insert into '+S+'plans(product_id,plan_key,plan_signature) values($1,$2,$3) on conflict do nothing',args);
   if(autoWallet!==undefined)await c.query('update '+S+'plans set auto_wallet=$4 where product_id=$1 and plan_key=$2 and plan_signature=$3',[...args,autoWallet]);
@@ -150,6 +151,25 @@ export async function saveReadyStock(pool,security,secret,catalog,actor,input,re
   await c.query('commit');return {added:units.length};
  }catch(e){await c.query('rollback');throw e;}finally{c.release();}
 }
+export async function assertUniqueReadyEmails(c,security,productId,accounts){
+ const normalize=email=>String(email??'').trim().toLowerCase();
+ const incoming=new Set(accounts.map(a=>normalize(a.email)));
+ const duplicate=()=>fail(409,'Bu məhsul üçün həmin e-poçt artıq stokdadır.');
+ if(incoming.size!==accounts.length)throw duplicate();
+ await c.query('select pg_advisory_xact_lock(hashtextextended($1,0))',['ready-stock-email:'+productId]);
+ const free=await freeManagementClause(c,'u',undefined,{includeReplacementHold:true});
+ let cursor=null;
+ for(;;){
+  const {rows}=await c.query('select u.id,u.message_cipher from '+S+'units u where u.product_id=$1 and u.delivery_id is null and ($2::uuid is null or u.id>$2)'+free+' order by u.id limit 250',[productId,cursor]);
+  for(const row of rows){
+   const saved=JSON.parse(security.decryptSecret(row.message_cipher));
+   if(saved.id===row.id&&incoming.has(normalize(saved.account?.email)))throw duplicate();
+  }
+  if(rows.length<250)return;
+  cursor=rows.at(-1).id;
+ }
+}
+
 // Runs on the caller's transaction after confirmed payment.
 export async function allocateReadyStock(c,securityFactory,orderId,items,actor='wallet:auto',options={}){
  // A bad delivery must not roll back the confirmed payment which called us.

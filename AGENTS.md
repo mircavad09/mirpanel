@@ -65,3 +65,4 @@ Bunsuz fix tamamlanmış sayılmır.
 | 24 | Əvvəlki abunəyə aid heç bir məlumatı olmayan yeniləmə Gözləyən bölməsində xəbərdarlıqla göstərilir; saxlanmış və ya mənbəyi məlum olan yeniləmənin qoruması qalır. | renewal-contract.mjs, payment-admin.js | renewal-expiry-evidence.test.mjs |
 | 25 | Egress qənaəti: gizli tabda avtomatik oxunuş dayandırılır; stok işçisi limitli proyeksiya, çat siyahısı isə fayl metadatası oxuyur. | visible-poll.js, ready-stock.mjs, egress-stats.mjs | supabase-egress.test.mjs |
 | 26 | Müştəri AI-si müştəri açarına üstünlük verir, xam yazışmanı və giriş məlumatını ötürmür, operatora keçiddən sonra susur. | support-ai-reply.mjs, private-support.mjs | customer-support-ai.test.mjs; test-support-ai-postgres.mjs |
+| 27 | Eyni paketli hazır hesabda ayrıca bitmə tarixi yoxdursa Stokdan rezerv mümkündür; stok e-poçtunun təkrarına 409 qaytarılır. | problem-stock.mjs, ready-stock.mjs | stock-editor.test.mjs; test-problem-stock-postgres.mjs |

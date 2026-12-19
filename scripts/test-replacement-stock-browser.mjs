@@ -26,7 +26,7 @@ const server=createServer(async(req,res)=>{
    const records=['old','middle','new','plain'].map((name,i)=>({kind:'account',id:name,saleKey:'delivery-'+i,
     orderCode:String(100+i),email:name+'@example.com',soldAt:day,customer:'Test Buyer',memberNumber:'100',customerId:'fixture',
     chain:i===3?null:{before:flow[i-1]||null,after:flow[i]||null,flow}}));
-   const stock=createStockBrowser({translate:x=>x,onProblem:row=>{window.problem=row.id;},
+   const stock=createStockBrowser({translate:x=>x,onProblem:row=>{window.problem=row.id;},onAccountAction:(row,action)=>{window.edited=[row.id,action];},
     renderRow:row=>{
      const button=document.createElement('button');button.className='readyAccountEdit';
      button.onclick=()=>{window.edited=row.id;};return button;
@@ -35,7 +35,7 @@ const server=createServer(async(req,res)=>{
      warnings:q.includes('plain')?[{kind:'shared',occupied:2,limit:5}]:[]
     }})});
    document.querySelector('main').append(stock.element);
-   stock.update('capcut',records.map(row=>({...row,product:'CapCut',bucket:'sold',manage:true,data:row})));
+   stock.update('capcut',[...records.map(row=>({...row,product:'CapCut',bucket:'sold',manage:true,data:row})),{kind:'account',id:'ready',email:'numune@example.com',product:'Synthetic',plan:'1 ay',bucket:'ready',manage:true,data:{}}]);
    </script>`);
  }
  if(!['/problem-stock-admin.js','/ready-stock-browser.js','/ready-stock-admin.css'].includes(path)){res.writeHead(404);return res.end();}
@@ -66,6 +66,9 @@ try{
  const actions=await page.evaluate(()=>window.requests.map(({action,draftId})=>({action,draftId})));
  assert.equal(actions.find(x=>x.action==='reserve').draftId,actions.find(x=>x.action==='release').draftId);
  assert.equal(actions.some(x=>x.action==='send'),false);
+ await page.locator('[data-stock-record="account:ready"]').getByRole('button',{name:'Redaktə et'}).click();
+ assert.deepEqual(await page.evaluate(()=>window.edited),['ready','edit']);
+ assert.equal(await page.locator('[data-stock-record="account:ready"] .readyStockRecordOperations').count(),0);
  for(const width of [390,1280]){
   await page.setViewportSize({width,height:844});
   await page.locator('[data-stock-tab=sold]').click();

@@ -135,14 +135,15 @@ async function stockTargets(db,security,actor,source,isRoom,unavailable,targetId
    and ((p.status='reserved' and p.expires_at>clock_timestamp()) or p.status='reviewing') limit 1`,scopeKeys.map(key=>unit[key]))).rowCount;
   if(held&&!hold)return [];
   const free=await freeManagementClause(db,'u',undefined,{includeReplacementHold:!!hold});
-  const {rows}=await db.query(`select u.*,b.actor stock_actor from ${S}ready_stock_units u join ${S}ready_stock_batches b on b.id=u.batch_id
+  const {rows}=await db.query(`select u.id,u.product_id,u.plan_key,u.plan_signature,u.message_cipher,to_jsonb(u)->'replacement_hold' replacement_hold,b.actor stock_actor from ${S}ready_stock_units u join ${S}ready_stock_batches b on b.id=u.batch_id
    where u.product_id=$1 and u.plan_key=$2 and u.plan_signature=$3 and u.delivery_id is null
    and ($4::uuid is null or u.id=$4) ${free} order by u.created_at,u.id for update of u`,[...scopeKeys.map(key=>unit[key]),targetId]);
   for(const candidate of rows){
    if(!ownedBy(candidate,actor)||unavailable.has(candidate.id)||!samePlan(unit,candidate)||!eligible(candidate))continue;
    const data=decoded(security,candidate.message_cipher,candidate.id),account=data.account;
-   if(!account?.email||!account.password||fold(account.email)===fold(source.value.email)||
-    (account.endsOn||data.endsOn||'')<source.term.expiresOn)continue;
+   const endsOn=account?.endsOn||data.endsOn;
+   if(!account?.email||!account.password||fold(account.email)===fold(source.value.email)||unavailable.has('email:'+fold(account.email))||
+    endsOn&&(!/^\d{4}-\d{2}-\d{2}$/.test(endsOn)||endsOn<source.term.expiresOn))continue;
    targets.push({id:candidate.id,...credentialInput(account,false)});
    if(first)break;
   }
@@ -219,7 +220,7 @@ export async function problemStock(pool,security,actor,input){
     const held=input.action==='reserve'?await holdReplacementUnit(db,input.kind,target.id,{
      draft:input.draftId,actor:actorRef,source:input.id,delivery:inputRow.deliveryId
     }):{};
-    if(held){unavailable.add(target.id);rows.push({deliveryId:inputRow.deliveryId,...target,...held});}
+    if(held){unavailable.add(target.id);if(!isRoom)unavailable.add('email:'+fold(target.email));rows.push({deliveryId:inputRow.deliveryId,...target,...held});}
    }
    await db.query('commit');return {rows};
   }
@@ -243,6 +244,7 @@ export async function problemStock(pool,security,actor,input){
     values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,[id,input.requestId,order.delivery_id,order.id,order.user_id,unit.id,target?.id||null,actorRef,fingerprint,cipher]);
    if(target){
     unavailable.add(target.id);
+    if(!isRoom)unavailable.add('email:'+fold(target.email));
     if(isRoom){
      await db.query(`insert into ${S}netflix_room_assignment_history(id,room_id,delivery_id,actor,ends_on) values($1,$2,$3,$4,$5)`,
       [id,unit.id,order.delivery_id,actorRef,source.term.expiresOn]);
