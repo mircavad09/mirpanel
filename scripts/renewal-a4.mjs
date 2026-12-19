@@ -12,7 +12,13 @@ export function renewalDates(row){
  const early=+new Date(paid)<+new Date(due);
  const start=bakuDate(early?due:delivered);
  // Match Postgres date + make_interval(months=>count), including short months.
- const ends=unit==='months'?shiftCalendarDays(addCalendarMonthsMinusDay(start,count),1):shiftCalendarDays(start,count);
+ const calculated=unit==='months'?shiftCalendarDays(addCalendarMonthsMinusDay(start,count),1):shiftCalendarDays(start,count);
+ // An intraday historical expiry means that date was already paid for.
+ // A stored midnight is already exclusive; never advance it a second time.
+ const old=row.expires_at==null?NaN:+new Date(row.expires_at);
+ const oldDay=Number.isFinite(old)?bakuDate(old):null;
+ const floor=oldDay&&(old===+new Date(oldDay+DAY)?oldDay:shiftCalendarDays(oldDay,1));
+ const ends=floor&&floor>calculated?floor:calculated;
  return {ends,lastPaid:shiftCalendarDays(ends,-1),instant:new Date(ends+DAY).toISOString(),reason:early?'early: previous expiry':'late: activation'};
 }
 export function reportCsv(rows){

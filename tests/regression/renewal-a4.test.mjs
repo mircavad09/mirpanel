@@ -32,7 +32,7 @@ test('a dry run cannot write, drift aborts, and repeat after apply is a no-op',a
  await assert.rejects(backfill(db,{apply:true,reviewed:'wrong'}),/PREVIEW_DRIFT/);
  assert.equal(events.at(-1),'rollback');assert.equal(writes.length,0);
  assert.deepEqual(await backfill(db,{apply:true,reviewed:first.digest}),{changed:1,byProduct:{spotify:1}});
- assert.equal(writes.length,2);assert.equal((await backfill(db)).changes,0);
+ assert.equal(writes.length,2);assert.equal(seed.expires_at,'2027-01-19T20:00:00.000Z');assert.equal((await backfill(db)).changes,0);
 });
 
 test('the preview exports only five fields and mutation is conditional on the reviewed plan',()=>{
@@ -41,4 +41,14 @@ test('the preview exports only five fields and mutation is conditional on the re
  const source=readFileSync(new URL('../../scripts/renewal-a4.mjs',import.meta.url),'utf8');
  assert.match(source,/is distinct from/);
  assert.match(source,/if\(reviewed!==signature\(changes\)\)/);
+});
+
+test('a historical intraday expiry preserves the paid day; a second run keeps the same midnight',()=>{
+ const row={kind:'scheduled',paid_at:'2026-12-19T17:53:00Z',due_at:'2026-12-10T20:00:00Z',
+  delivered_at:'2026-12-19T17:53:00Z',period_unit:'months',period_count:1,
+  expires_at:'2027-01-19T17:53:00Z',old_paid:'2027-01-19'};
+ const corrected=renewalDates(row);
+ assert.equal(corrected.instant,'2027-01-19T20:00:00.000Z');
+ assert.equal(corrected.lastPaid,'2027-01-19');
+ assert.deepEqual(renewalDates({...row,expires_at:corrected.instant,old_paid:corrected.lastPaid}),corrected);
 });
