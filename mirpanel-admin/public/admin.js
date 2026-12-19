@@ -385,6 +385,7 @@ async function api(path, options = {}) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("Server məlumatı düzgün deyil. Yenidən cəhd edin.");
   if (!response.ok) {
     const error = new Error((window.MirpanelTeam&&window.MirpanelTeamI18n?.error(payload.error,response.status,payload.code))||payload.error||`Server xətası: ${response.status}`);
+    error.serverMessage = payload.error;
     error.status = response.status;
     error.code = payload.code;
     error.conflicts = payload.conflicts;

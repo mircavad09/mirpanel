@@ -78,6 +78,7 @@ export function mountReadyStock(host,api){
  if(window.MirpanelTeam){product.dataset.i18nDisplay='';plan.dataset.i18nDisplay='';}
  const q=s=>host.querySelector(s),messageList=q('[data-messages]'),report=q('[data-submit-status]'),list=q('[data-product-list]');
  const submit=form.querySelector('[type=submit]'),saveSales=q('[data-save-sales]'),add=q('[data-add-unit]');
+ for(const node of [add,submit])node.dataset.i18nSkip='';
  const deliveryProgress=q('[data-delivery-progress]');
  const saveMessage=q('[data-save-message]'),addGuide=q('[data-add-guide]');
  q('[data-netflix-fill]').onclick=()=>{
@@ -635,7 +636,7 @@ export function mountReadyStock(host,api){
   retry.textContent=english?'↻ Retry':'↻ Yenidən yüklə';
  }
  form.addEventListener('input',()=>controls());
- const say=(text,error=false)=>{report.textContent=ui(text);report.dataset.error=String(error);};
+ const say=(text,error=false)=>{report.toggleAttribute('data-i18n-skip',error);report.textContent=error?text:ui(text);report.dataset.error=String(error);};
  function controls(){
   const locked=busy||!!pending,absent=!selected().item;
   product.disabled=locked||!loaded;plan.disabled=locked||!loaded;auto.disabled=deliveryReadOnly||locked||absent||selected().item?.readyManaged===false;
@@ -648,7 +649,7 @@ export function mountReadyStock(host,api){
   saveMessage.setAttribute('aria-disabled',String(busy||!selected().p||!!(pending&&pending.type!=='message')||(!pending&&!dirty)));
   add.disabled=locked||absent||accounts().length>=20;
   const filled=accounts().filter(row=>row.email||row.password||row.name||row.pin).length;
-  submit.textContent=window.MirpanelTeam&&window.MirpanelTeamI18n?.lang()!=='az'?'Add '+filled+' account'+(filled===1?'':'s')+' to stock':filled+' hesabı stoka əlavə et';
+  submit.textContent=filled+' hesabı stoka əlavə et';
   submit.disabled=busy||absent||(pending&&pending.type!=='accounts');
   saveSales.disabled=busy||absent||(pending&&pending.type!=='sales');
   for(const b of list.querySelectorAll('button'))b.disabled=locked;
@@ -687,7 +688,7 @@ export function mountReadyStock(host,api){
   row.append(removeCell);
   if(value.duplicate){
    row.classList.add('readyStockDuplicate');
-   const note=document.createElement('p');note.setAttribute('role','status');note.className='readyStockDuplicateNote';note.textContent=ui('Bu hesab artıq stokdadır');row.append(note);
+   const note=document.createElement('p');note.setAttribute('role','status');note.className='readyStockDuplicateNote';note.dataset.i18nSkip='';note.textContent='Bu hesab artıq stokdadır';row.append(note);
    row.addEventListener('input',()=>{row.classList.remove('readyStockDuplicate');note.remove();},{once:true});
   }
   messageList.append(row);numberAccounts();controls();
@@ -862,11 +863,12 @@ export function mountReadyStock(host,api){
    if(type==='accounts'&&e.code==='READY_STOCK_PLAN_CHANGED'&&!retried&&pending?.data?.accounts){
     const data=pending.data;pending=null;busy=false;
     await refresh();
-    const next=products.find(x=>x.id===data.productId)?.plans?.find?.(x=>x.index===data.index)||selected().item;
+    const next=products.find(x=>x.id===data.productId)?.plans?.find(x=>x.index===data.index);
     if(next&&selected().p?.id===data.productId){pending={type,data:{...data,planSignature:next.signature,requestId:crypto.randomUUID()}};return send(type,true);}
    }
-   if([400,409,422].includes(e.status)){pending=null;say(e.message,true);await refresh();}
-   else say((e.message||'Nəticə təsdiqlənmədi.')+' Eyni düymə ilə yenidən cəhd edin. Mətnlər qorunub.',true);
+   const reason=e.serverMessage||(window.MirpanelTeam?null:e.message);
+   if([400,409,422].includes(e.status)){pending=null;say(reason||'Məlumat dəyişib. Yenidən cəhd edin.',true);await refresh();}
+   else say((reason||'Nəticə təsdiqlənmədi.')+' Eyni düymə ilə yenidən cəhd edin. Mətnlər qorunub.',true);
   }finally{busy=false;controls();}
  }
  product.onchange=()=>{rememberDraft();fillPlans(lastPlan.get(product.value));renderPlan();};
