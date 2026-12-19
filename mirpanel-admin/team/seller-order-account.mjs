@@ -64,14 +64,18 @@ export function sellerOrderSnapshot(o,index){const s=o.checkout_snapshot;return 
 export function sellerAccountFields(o,line,index,catalog,security,updated){
  const snapshot=sellerOrderSnapshot(o,index);
  if(!security)return {email:null,password:null};
+ if(updated?.productLineId&&(updated.productLineId!==o.id+':'+index+':0'||Number(o.checkout_snapshot?.items?.[index]?.quantity??o.quantity??1)!==1))updated=null;
  if(!snapshot?.detailsCipher)return {email:email.test(updated?.email??'')?updated.email:null,password:typeof updated?.password==='string'?updated.password:null};
  const fields=adminOrderFields({...o,checkout_snapshot:{...snapshot,cartVersion:0}},catalog,security)[0]?.fields??[];
  const key=s=>String(s).normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replaceAll('ə','e').replaceAll('ı','i');
  const known=spotifyDeliveryPrefill(o,line,index,security);
  const originalEmail=known?.email||fields.find(x=>/gmail|mail|poct/i.test(key(x.label))&&email.test(x.value))?.value||null;
  const originalPassword=known?.password||fields.find(x=>x.sensitive&&/password|sifre|parola|passwd/i.test(key(x.label))&&!/confirm|tekrar/i.test(key(x.label)))?.value||null;
- // Feedback is order-scoped, not line-scoped. Do not copy it onto mixed orders.
- const update=o.checkout_snapshot?.cartVersion!==2||o.checkout_snapshot.items?.length===1?updated:null;
+ // Scoped updates may only prefill a single account on the matching line.
+ const scoped=updated?.productLineId;
+ const count=Number(o.checkout_snapshot?.items?.[index]?.quantity??o.quantity??1);
+ const update=scoped?(scoped===o.id+':'+index+':0'&&count===1?updated:null):
+  (o.checkout_snapshot?.cartVersion!==2||o.checkout_snapshot.items?.length===1?updated:null);
  return {email:email.test(update?.email??'')?update.email:originalEmail,
   password:typeof update?.password==='string'&&update.password?update.password:originalPassword};
 }

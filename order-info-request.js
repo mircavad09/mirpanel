@@ -30,6 +30,7 @@
  function box(req){
   const wrap=el('section','order-info-request');wrap.dataset.infoRequest=req.orderId;wrap.dataset.state=req.customerStatus||req.status;wrap.setAttribute('aria-live','polite');
   const password=req.reason==='password',spotify=password&&req.spotify;
+  if(req.productLineId&&req.product)wrap.append(el('strong',null,req.product+' — '+(req.reasonLabel||req.statusLabel)));
   if(req.customerStatus==='delivery_waiting'||req.status==='customer_updated'){
    wrap.append(el('p','order-info-request-done',password?'Şifrəniz göndərildi, əməkdaşlarımız yoxlayır.':'Məlumatınız göndərildi. Sifarişiniz təhvil gözləyir.'));return wrap;
   }
@@ -57,7 +58,7 @@
  function bindSubmit(form,req,send,error,password){
   form.onsubmit=async e=>{
    e.preventDefault();if(busy)return;busy=true;send.disabled=true;error.textContent='';
-   const body={};for(const i of form.querySelectorAll('input,textarea'))if(i.value.trim())body[i.name]=i.value.trim();
+   const body=req.productLineId?{productLineId:req.productLineId}:{};for(const i of form.querySelectorAll('input,textarea'))if(i.value.trim())body[i.name]=i.value.trim();
    try{const r=await fetch('/api/payments/my-orders/'+encodeURIComponent(req.orderId)+'/info-request',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Göndərilmədi. Yenidən cəhd edin.');
     req.status='customer_updated';req.customerStatus='delivery_waiting';req.statusLabel=d.statusLabel||(password?'Hazırlanır':'Təhvil gözlənilir');
     if(password&&req.spotify&&req.account)req.account={...req.account,password:body.password};
