@@ -290,7 +290,7 @@ export async function releaseScheduledRenewal(pool,catalog,securityFactory,id,{e
    if(r.method==='new_account'&&!early&&policyAllows&&securityFactory){
     await c.query('savepoint renewal_ready_stock');
     try{await allocateReadyStock(c,securityFactory,order,[{...item,signature:r.plan_signature}],'stock:auto');}
-    catch{await c.query('rollback to savepoint renewal_ready_stock');console.warn('RENEWAL_STOCK_UNAVAILABLE');}
+    catch(error){await c.query('rollback to savepoint renewal_ready_stock');console.warn('RENEWAL_STOCK_UNAVAILABLE',error.code||error.name);}
     finally{await c.query('release savepoint renewal_ready_stock');}
    }
    const delivered=(await c.query('select 1 from mirpanel_community.customer_order_deliveries where order_id=$1 limit 1',[order])).rowCount;

@@ -28,6 +28,7 @@ Bu faylı HƏR tapşırığın əvvəlində tam oxu. Buradakı qaydalar istənil
 - Real müştəriyə test ödənişi, mesaj, e-poçt göndərmə. Testlərdə fixture və imzalanmış saxta Epoint callback-ləri işlət.
 - Hazır stok hesabı iki müştəriyə verilmir. İkiqat təhvil yoxdur.
 - Tam kart nömrəsi, CVV, token saxlanılmır.
+- Supabase-ə `select *` və 15 saniyədən tez avtomatik yeniləmə qadağandır. Təhvil vaxtını yoxlayan server işçisinin məhdud ID sorğusu və istifadəçinin birbaşa əməliyyatı UI yenilənməsi sayılmır.
 
 ## 5. Yeni xəta düzəldəndə (məcburi)
 1. Əvvəlcə tests/regression/ altında xətanı göstərən test yaz və onun QIRMIZI olduğunu gör.
@@ -62,3 +63,4 @@ Bunsuz fix tamamlanmış sayılmır.
 | 22 | Ödəniş düyməsi qiymətsiz, bir sətirli və göndərildikdə deaktivdir. | metal-button.css, shop-ui.js | unified-login.test.mjs |
 | 23 | Yeniləmə tarixinin hesabında ilk faktiki təhvil əsas götürülür, ziddiyyətdə son ödənilmiş daha gec gün qorunur; təqdim edilən şifrə yalnız sifariş sahibinin ayrıca sorğusunda açılır. | renewal-expiry-evidence.mjs, customer-order-inputs.mjs | renewal-expiry-evidence.test.mjs |
 | 24 | Əvvəlki abunəyə aid heç bir məlumatı olmayan yeniləmə Gözləyən bölməsində xəbərdarlıqla göstərilir; saxlanmış və ya mənbəyi məlum olan yeniləmənin qoruması qalır. | renewal-contract.mjs, payment-admin.js | renewal-expiry-evidence.test.mjs |
+| 25 | Egress qənaəti: gizli tabda avtomatik oxunuş dayandırılır; stok işçisi limitli proyeksiya, çat siyahısı isə fayl metadatası oxuyur. | visible-poll.js, ready-stock.mjs, egress-stats.mjs | supabase-egress.test.mjs |

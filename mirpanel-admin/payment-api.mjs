@@ -168,6 +168,7 @@ export function createPaymentSystem(options) {
   // Coalesce only authenticated reservation + identical raw bytes. Never cache a
   // failed attempt; storage itself remains the durable, immutable hash authority.
   const receiptAttempts=new Map();
+  let stockSummary;
   const browserOrders=createBrowserOrders({security,store,enabled:config.browserOrdersEnabled===true});
   const accountOrders=createAccountOrders({security,store,resolve:options.accountHistory});
   const mailer = options.mailer || createPaymentMailer(config, store);
@@ -834,6 +835,15 @@ export function createPaymentSystem(options) {
       }
       if(url.pathname.endsWith('/sales'))return false;
       if(request.method==='GET'){
+        if(url.searchParams.get('view')==='summary'){
+          if(!stockSummary||stockSummary.catalog!==catalog||Date.now()-stockSummary.at>=10000){
+            const next={catalog,at:Date.now()};
+            next.value=readInventory().then(inventory=>options.readyStock(catalog,
+             catalog.products.map(p=>inventoryAvailability(p,inventory.find(i=>i.productId===p.id))),null,{summary:true}));
+            stockSummary=next;void next.value.catch(()=>{if(stockSummary===next)stockSummary=null;});
+          }
+          json(response,200,await stockSummary.value);return true;
+        }
         const inventory=await readInventory({fresh:true});
         json(response,200,await options.readyStock(catalog,catalog.products.map(p=>inventoryAvailability(p,inventory.find(i=>i.productId===p.id))),security));return true;
       }
@@ -843,6 +853,7 @@ export function createPaymentSystem(options) {
           throw Object.assign(Error('Saxlanmış hesabların idarəetməsi yalnız sahib-adminə açıqdır.'),{status:403});
         if(body?.netflixAccountRestock||body?.netflixRegistry||body?.netflixSheetImport)response.setHeader('Cache-Control','private, no-store');
         const result=await options.saveReadyStock(security,config.tokenSecret,catalog,actorName,body);
+        stockSummary=null;
         if(body?.netflixRoomCards||body?.netflixRoomDelete||body?.accountManage||body?.assignedStock||body?.netflixAccountRestock?.action==='confirm'||body?.netflixRegistry?.action==='reset'||body?.netflixSheetImport?.action==='import'){readInventory.invalidate();storefront=undefined;}
         json(response,200,result);return true;
       }

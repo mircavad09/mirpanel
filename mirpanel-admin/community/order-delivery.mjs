@@ -101,7 +101,19 @@ export async function adminPendingDeliveries(pool,ids,{progress=false,allPending
  // Legacy card approval filled completed_at without tracking customer delivery.
  // A payment email alone cannot put those historical orders back in the queue.
  // Explicit payment confirmation or delivery records opt the order into tracking.
- let orders=(await pool.query(`select o.id,o.status,o.payment_source,o.currency,o.payment_confirmed,o.product_title,o.plan_name,o.product_id,o.checkout_snapshot,o.amount,o.quantity,
+ const snapshot=progress?'o.checkout_snapshot':`jsonb_build_object(
+  'cartVersion',o.checkout_snapshot->'cartVersion','quantity',o.checkout_snapshot->'quantity',
+  'scheduledRenewalDueAt',o.checkout_snapshot->'scheduledRenewalDueAt',
+  'scheduledRenewalQueueState',o.checkout_snapshot->'scheduledRenewalQueueState',
+  'recoveredRenewal',o.checkout_snapshot->'recoveredRenewal',
+  'items',(select jsonb_agg(jsonb_object_agg_keys order by n) from (
+    select n,(select jsonb_object_agg(k,x->k) from unnest(array['quantity','renewalKind','netflixPurchase','previousSubscriptionId',
+     'previousOrderCode','renewalSourceId','renewalOrderCode','renewalBaseExpiresOn','renewalExpiresOn','renewalTimeSource',
+     'renewalDueAt','renewalTimingVersion','renewalScheduleId']) k where x ? k) jsonb_object_agg_keys
+    from jsonb_array_elements(case when jsonb_typeof(o.checkout_snapshot->'items')='array'
+     then o.checkout_snapshot->'items' else '[]'::jsonb end) with ordinality i(x,n)
+  ) slim_items))`;
+ let orders=(await pool.query(`select o.id,o.status,o.payment_source,o.currency,o.payment_confirmed,o.product_title,o.plan_name,o.product_id,${snapshot} as checkout_snapshot,o.amount,o.quantity,
    (select jsonb_object_agg(units.line_index,units.delivered) from (
      select line_index,sum(quantity) as delivered from ${D} d where order_id=o.id and ${liveDeliverySQL('d')} group by line_index
    ) units) as delivered_units
@@ -114,7 +126,8 @@ export async function adminPendingDeliveries(pool,ids,{progress=false,allPending
    ${ids?'and o.id=any($1::uuid[])':''}
    and (o.payment_confirmed is true
      or (o.completed_at is null and exists(select 1 from ${M} m where m.event_key='payment:'||o.id::text))
-     or exists(select 1 from ${D} d where d.order_id=o.id))`,ids?[ids]:[])).rows;
+     or exists(select 1 from ${D} d where d.order_id=o.id))
+   order by o.created_at,o.id`,ids?[ids]:[])).rows;
  const pendingLine=(o,r)=>!r||r.due||deliveryLines(o).length===1&&r.needsReview&&/conflict|changed/.test(r.timeSource||'');
  if(!allPending)orders=orders.filter(o=>deliveryLines(o).some((line,i)=>{const r=renewalPresentations(o.checkout_snapshot).find(x=>x.line===i);return pendingLine(o,r)&&line.quantity>Number(o.delivered_units?.[i]||0);}));
  const supplierProgress=progress?await epinbyProgress(pool,orders.map(o=>o.id),{admin:true}):new Map();

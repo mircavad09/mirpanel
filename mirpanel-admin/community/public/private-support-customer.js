@@ -186,7 +186,7 @@ export function mountPrivateSupport(host){
   void call('adopt',{}).catch(()=>{}).then(refresh);
  }
  window.addEventListener('mirpanel:account',e=>switchAccount(accountId(e.detail)));
- function tick(){clearTimeout(timer);timer=setTimeout(async()=>{if(!document.hidden&&(opened||data.thread))await refresh();if(!stopped)tick();},feed?.ready?30000:opened?2000:15000);}tick();
+ function tick(){clearTimeout(timer);timer=setTimeout(async()=>{if(!document.hidden&&opened)await refresh();if(!stopped)tick();},feed?.ready?30000:15000);}tick();
  window.addEventListener('pagehide',()=>{saveView();stopped=true;epoch++;life.abort();clearTimeout(timer);feed?.stop();feed=null;});
  window.addEventListener('pageshow',e=>{if(e.persisted){stopped=false;life=new AbortController();if(data.thread)connectFeed();tick();void refresh();}});
  window.addEventListener('beforeunload',e=>{saveView();if((!viewKey()&&text.value.trim())||extras.state.file||pending.size){e.preventDefault();e.returnValue='';}});

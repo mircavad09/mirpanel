@@ -11,6 +11,7 @@ import {createHomeFeatured} from "./home-featured.mjs";
 import {deploymentRuntime} from './deployment-runtime.mjs';
 import {staffHTML,staffRequest} from './community/staff-readonly.mjs';
 import {boundedReadFetch} from './bounded-read-fetch.mjs';
+import {egressStats,measureSupabaseFetch} from './egress-stats.mjs';
 const deployment=deploymentRuntime();
 if(deployment.standby)globalThis.fetch=deployment.readOnlyFetch(globalThis.fetch);
 import { createClient } from "@supabase/supabase-js";
@@ -1543,14 +1544,14 @@ const paymentSystem = createPaymentSystem({
 // profiles or account repository are wired yet, so disabled deployments never
 // contact Gmail. This endpoint uses only NETFLIX_* configuration when enabled.
 const netflixSupabase = config.supabaseUrl && config.supabaseSecretKey
-  ? createClient(config.supabaseUrl, config.supabaseSecretKey, { auth: { persistSession: false, autoRefreshToken: false } })
+  ? createClient(config.supabaseUrl, config.supabaseSecretKey, { auth: { persistSession: false, autoRefreshToken: false },global:{fetch:measureSupabaseFetch} })
   : null;
 const netflixAccounts = netflixSupabase ? createNetflixAccountRepository(netflixSupabase) : null;
 const storiesSupabase = config.supabaseUrl && config.supabaseSecretKey
-  ? createClient(config.supabaseUrl, config.supabaseSecretKey, { auth: { persistSession: false, autoRefreshToken: false },global:{fetch:(input,init)=>boundedReadFetch(input,init,{timeoutMs:8000})} })
+  ? createClient(config.supabaseUrl, config.supabaseSecretKey, { auth: { persistSession: false, autoRefreshToken: false },global:{fetch:(input,init)=>measureSupabaseFetch(input,init,(request,options)=>boundedReadFetch(request,options,{timeoutMs:8000}))} })
   : null;
 const storiesRepository = storiesSupabase ? createStoriesRepository(storiesSupabase, { bucket: config.storiesBucket }) : null;
-const adminSessions=createAdminSessions({client:storiesSupabase?createClient(config.supabaseUrl,config.supabaseSecretKey,{auth:{persistSession:false,autoRefreshToken:false},global:{fetch:(input,init={})=>fetch(input,{...init,signal:AbortSignal.timeout(10000)})}}):null,username:config.username,password:config.password,secret:config.tokenSecret});
+const adminSessions=createAdminSessions({client:storiesSupabase?createClient(config.supabaseUrl,config.supabaseSecretKey,{auth:{persistSession:false,autoRefreshToken:false},global:{fetch:(input,init={})=>measureSupabaseFetch(input,{...init,signal:AbortSignal.timeout(10000)})}}):null,username:config.username,password:config.password,secret:config.tokenSecret});
 const productSales = storiesSupabase ? createProductSalesRepository(storiesSupabase, {
   loadCatalog:async()=>extractAdminState((await getAppFile()).source),
   countCompletedOrders:async()=>completedCheckpointTotal(await ownerCommunity.integrationPool())
@@ -1722,6 +1723,15 @@ const server = http.createServer(async (request, response) => {
   try {
     const requestUrl = new URL(request.url, `http://${request.headers.host || "localhost"}`);
     const pathname = requestUrl.pathname;
+    if(pathname==='/internal/egress-stats'){
+      response.setHeader('Cache-Control','private, no-store');
+      if(request.method!=='GET')return json(response,405,{error:'GET tələb olunur.'});
+      if(request.headers['sec-fetch-site']==='cross-site')return json(response,403,{error:'İcazə yoxdur.'});
+      const adminId=getCookies(request).mirpanel_session;
+      const owner=adminId?await adminSessions.read(adminId):null;
+      if(owner?.role!=='admin'||owner.team)return json(response,403,{error:'İcazə yoxdur.'});
+      return json(response,200,egressStats());
+    }
     if(pathname==='/healthz'&&['GET','HEAD'].includes(request.method)){
       const ready=startup.ready();
       response.setHeader('Cache-Control','no-store');

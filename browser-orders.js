@@ -1299,7 +1299,7 @@ function netflixScreen(animation,create){
   image.dataset.orderImage=String(next);image.click();
  });
  on(window,'focus',()=>{if(loaded&&!document.hidden)void load(false,true);});
- const start=()=>{clearInterval(timer);timer=setInterval(()=>{if(loaded&&!document.hidden&&!dialog.open&&!guideDialog.open&&!repeatDialog.open)load(false,true);},12000);};
+ const start=()=>{clearInterval(timer);timer=setInterval(()=>{if(loaded&&!document.hidden&&!dialog.open&&!guideDialog.open&&!repeatDialog.open)load(false,true);},15000);};
  on(window,'mirpanel:account',e=>{const uid=e.detail?.user_id||e.detail?.id;if(!uid||accountId&&uid!==accountId)gate();else if(!loaded)load();});
  on(window,'storage',e=>{if(e.key==='mirpanel.auth.signedOut')gate();});
  // Keep revealed data in this verified document until sign-out or account change.

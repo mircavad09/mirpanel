@@ -1,5 +1,6 @@
 import pg from 'pg';
 import {guardPoolErrors} from './pool-recovery.mjs';
+import {instrumentPg} from './egress-stats.mjs';
 
 // Two pools on the same database: "web" for customer/admin HTTP requests and "worker" for background
 // queues (ready-stock queue, Netflix sheet, reminders, mailers ...), so a busy worker cannot make /quote or
@@ -24,6 +25,7 @@ export function databasePool(env=process.env,{log=console,create=options=>new pg
  // abort a payment mid-way. Read-only paths are bounded by the client (8 s) and connectionTimeoutMillis.
  const t=Number(env.PG_WEB_STATEMENT_TIMEOUT_MS),timeout=Number.isInteger(t)&&t>=1000&&t<=600000?t:0;
  const pool=create(options(env,max,{statementTimeoutMs:timeout>0?timeout:0}));
+ instrumentPg(pool);
  guardPoolErrors(pool,'COMMUNITY_DATABASE',(event,code)=>log.warn(event,code));
  const stats=setInterval(()=>{
   const worker=workers.get(env);const web=info(pool,max),back=worker?info(worker.pool,worker.max):null;
@@ -39,6 +41,7 @@ export function workerDatabasePool(env=process.env,{log=console,create=options=>
  if(workers.has(env))return workers.get(env).pool;
  const max=size(env.PG_WORKER_POOL_MAX,2);
  const pool=create(options(env,max));
+ instrumentPg(pool);
  guardPoolErrors(pool,'COMMUNITY_DATABASE_WORKER',(event,code)=>log.warn(event,code));
  workers.set(env,{pool,max});
  return pool;

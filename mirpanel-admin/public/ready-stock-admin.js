@@ -1,4 +1,5 @@
 import {createStockBrowser} from './ready-stock-browser.js?v=sold-unified-1';
+import {visiblePoll} from '/community-assets/visible-poll.js';
 import {openProblemStock} from './problem-stock-admin.js?v=replacement-stock-mobile-1';
 import {mountNetflixAccountRestock,attachPasswordVisibility} from './netflix-account-restock.js?v=visible-password-1';
 import {parseNetflixStockText,parseReadyAccountsText,stockCards,netflixStockSummary} from './netflix-stock-paste.js?v=room-outcome-1';
@@ -865,11 +866,13 @@ export function mountReadyStock(host,api){
   say('Keçid hazır mesaja əlavə edildi. Hazır mesajı saxlayın.');
  };
  saveSales.onclick=()=>void send('sales');form.onsubmit=e=>{e.preventDefault();void send('accounts');};
+ let detailCheckedAt=Date.now();
  async function pollRooms(){
   const visible=()=>host.isConnected&&!document.hidden&&(!roomHost.closest('[hidden],.hidden')||!accountHost.closest('[hidden],.hidden'));
   const editing=()=>window.MirpanelAdminEditorActive?.(host)||document.querySelector('.readyAssignedDialog[open]')||host.querySelector('.readyStockRecordOperations:not([hidden]),dialog[open]');
   if(!visible()||read||busy||pending||editing())return;
-  read=api(endpoint);
+  const full=Date.now()-detailCheckedAt>=60000;
+  read=api(endpoint+(full?'':'?view=summary'));
   try{
    const next=await read;
    if(!visible()||busy||pending||editing())return;
@@ -885,12 +888,17 @@ export function mountReadyStock(host,api){
     current.unmatchedReady=stock.unmatchedReady;
    }
    updateProductCounts();
-   showRooms(next.netflixRooms,next.netflixSheetManual??[],false,next.netflixSheetQueue);
-   savedAccounts=next.accounts||[];renderSavedAccounts();showReadError(false);
+   if(full){
+    detailCheckedAt=Date.now();
+    showRooms(next.netflixRooms,next.netflixSheetManual??[],false,next.netflixSheetQueue);
+    savedAccounts=next.accounts||[];renderSavedAccounts();
+   }
+   showReadError(false);
   }catch{showReadError(true);}
   finally{read=null;}
  }
- const timer=setInterval(()=>{if(host.isConnected)void pollRooms();else clearInterval(timer);},5000);
+ const stopPolling=visiblePoll(()=>host.isConnected?pollRooms():stopPolling());
+ window.addEventListener('pagehide',stopPolling,{once:true});
  if(window.MirpanelTeam)document.addEventListener('mirpanel:team-language',()=>{if(host.isConnected&&!pending&&!busy)void refresh();});
  addAccount();mounts.set(host,refresh);void refresh();
 }
