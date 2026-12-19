@@ -6,7 +6,7 @@ export function typingIndicator(node){
   node.hidden=!Number.isFinite(remaining)||remaining<=0;
   if(node.hidden)return;
   node.textContent=label;
-  timer=setTimeout(()=>{node.hidden=true;},Math.min(remaining,15000));
+  timer=setTimeout(()=>{node.hidden=true;},Math.min(remaining,20000));
  };
 }
 

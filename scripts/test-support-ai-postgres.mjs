@@ -59,7 +59,8 @@ try{
  assert.equal(modelCalls,1);
  assert.equal((await replies(ids.c)).filter(j=>j.state==='answered').length,0);
  const oneHandoff=await send('a','',{handoff:true});
- assert.equal(oneHandoff.thread.mode,'bot');
+ assert.equal(oneHandoff.thread.mode,'waiting');
+ assert.equal(oneHandoff.thread.operator,null);
  assert.equal(oneHandoff.messages.filter(m=>m.sender==='bot'&&m.body===SUPPORT_AI_OPERATOR_PROMPT).length,1);
  await send('a','',{handoff:true});
  const details=await send('a','Sınaq üçün giriş xətası haqqında əlavə məlumat.');
@@ -68,6 +69,8 @@ try{
  assert.equal(details.messages.filter(m=>m.sender==='bot'&&m.body===SUPPORT_AI_OPERATOR_RECEIPT).length,1);
  const redirected=await supportStaff(pool,'owner','list',{}, {filter:'redirected'});
  assert(redirected.threads.some(x=>x.id===ids.a));
+ const optedBack=await supportCustomer(pool,identities.a,'resume-ai',{threadId:ids.a});
+ assert.equal(optedBack.thread.mode,'bot');
  await supportCustomer(pool,identities.b,'typing',{threadId:ids.b,active:true});
  assert.ok((await supportStaff(pool,'owner','thread',{}, {id:ids.b})).typingUntil);
  await supportStaff(pool,'owner','typing',{threadId:ids.b,active:true});
@@ -82,6 +85,12 @@ try{
  await supportStaff(pool,'owner','send',{threadId:ids.b,clientId:id(),body:'Operator sınaq cavabı'});
  finish(model('Bu gecikmiş cavab görünməməlidir.'));
  await until(async()=>(await replies(ids.b)).some(j=>j.state==='superseded'));
+ setAnthropicFetch(async()=>model('Məhsul üzrə sualınızı dəqiqləşdirə bilərsiniz.'));
+ await pool.query("update support_messages set created_at=clock_timestamp()-interval '31 minutes' where thread_id=$1 and sender='staff'",[ids.b]);
+ const restarted=await send('b','CapCut neçəyədir?');
+ assert.equal(restarted.thread.mode,'bot');
+ assert.equal(restarted.thread.operator,null);
+ await until(async()=>(await replies(ids.b)).some(j=>j.state==='answered'));
  assert(!(await supportCustomer(pool,identities.b,'thread',{}, {id:ids.b})).messages.some(m=>m.body.includes('gecikmiş cavab')));
  await supportStaff(pool,'owner','return-ai',{threadId:ids.b,requestId:id()});
  assert.equal((await supportCustomer(pool,identities.b,'thread',{}, {id:ids.b})).thread.mode,'bot');
@@ -99,8 +108,9 @@ try{
  const settings=await supportAISettings(pool);
  await supportAISettings(pool,{enabled:true,entries:[{question:'Sınaq sualı',answer:'Yenilənmiş sınaq tövsiyəsi',product:'Netflix',active:true}]});
  setAnthropicFetch(async(_,{body})=>{seen=JSON.parse(body);return model();});
+ const previousAnswers=(await replies(ids.b)).filter(j=>j.state==='answered').length;
  await send('b','Netflix işləmir');
- await until(async()=>(await replies(ids.b)).some(j=>j.state==='answered'));
+ await until(async()=>(await replies(ids.b)).filter(j=>j.state==='answered').length>previousAnswers);
  assert.match(JSON.stringify(seen),/Yenilənmiş sınaq tövsiyəsi/);
  let keySeen;
  process.env.ANTHROPIC_API_KEY_CUSTOMER='synthetic-customer-key';
