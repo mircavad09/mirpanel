@@ -7,14 +7,39 @@ export function summarizeSoldMatches(rows){
  const buyers=new Map(),seen=new Set(),results=[];
  for(const row of [...rows].sort((a,b)=>new Date(b.soldAt)-new Date(a.soldAt)||
   String(a.eventId??'').localeCompare(String(b.eventId??'')))){
-  const {kind,id,eventId,saleKey,productId,product,email,room,orderCode,plan,soldAt,customer,memberNumber,customerKey,type,oldAccount}=row;
-  const key=identity(email)||id;
-  const group=buyers.get(key)||new Set();if(customerKey)group.add(customerKey);buyers.set(key,group);
+  const {kind,id,eventId,saleKey,productId,product,email,room,orderCode,plan,soldAt,customer,memberNumber,customerKey,type,oldAccount,chain,problemPending,pendingDeliveryId,shared}=row;
+  const account=identity(email)||id;
+  const group=buyers.get(account)||{customers:new Set(),sales:new Set(),replacements:new Set(),orderCodes:new Set(),email,shared};
+  buyers.set(account,group);
+  const sale=String(saleKey||orderCode||eventId||id);
+  if(type==='sale'||['replaced','pending'].includes(type)&&!chain?.before){
+   if(customerKey)group.customers.add(customerKey);
+   group.sales.add(sale);if(orderCode)group.orderCodes.add(String(orderCode));
+  }
+  if(type==='replacement'||chain?.before)group.replacements.add(sale);
   const event=eventId&&[type,id,eventId].join(':');
   if(event&&seen.has(event))continue;if(event)seen.add(event);
-  results.push({kind,id,eventId,saleKey,productId,product,email,room,orderCode,plan,soldAt,customer,memberNumber,customerId:customerKey,type,oldAccount});
+  results.push({kind,id,eventId,saleKey,productId,product,email,room,orderCode,plan,soldAt,customer,memberNumber,customerId:customerKey,type,oldAccount,chain,problemPending,pendingDeliveryId,shared});
  }
- return {results,customerCount:Math.max(0,...[...buyers.values()].map(group=>group.size))};
+ const warnings=[...buyers.values()].flatMap(({customers,sales,replacements,orderCodes,email,shared})=>{
+  if(shared)return [{kind:'shared',email,...shared}];
+  return customers.size>1?[{kind:'duplicate',email,customers:customers.size,sales:sales.size,replacements:replacements.size,orderCodes:[...orderCodes].sort()}]:[];
+ });
+ return {results,customerCount:Math.max(0,...[...buyers.values()].map(group=>group.customers.size)),warnings};
+}
+
+// Follow a delivery's recorded transitions in order. A room or stock unit
+// alone is not an identity: a shared login can belong to different buyers.
+export function replacementChain(edges,entry){
+ let index=edges.findIndex(edge=>edge.eventId===entry.eventId && entry.type==='replaced');
+ if(index<0)index=edges.findIndex(edge=>edge.fromId===entry.id&&identity(edge.from)===identity(entry.email));
+ let before=index>0?edges[index-1]:null,after=index<0?null:edges[index];
+ if(!after)before=edges.findLast(edge=>edge.toId===entry.id&&identity(edge.to)===identity(entry.email));
+ if(before&&identity(before.to)!==identity(entry.email))before=null;
+ const flow=edges.map(({from,to,at,orderCode})=>({from,to,at,orderCode}));
+ if(!before&&!after)return null;
+ const step=edge=>({from:edge.from,to:edge.to,at:edge.at,orderCode:edge.orderCode});
+ return {before:before&&step(before),after:after&&step(after),flow};
 }
 function decode(security,cipher,id){
  if(!cipher)return null;
@@ -30,10 +55,10 @@ export async function soldStockHistory(db,security,{productId=null,search=null,e
  const sources=[];
  if(tables.replacement)sources.push(`select old_unit_id unit_id,order_id,delivery_id,user_id,created_at,id event_id,cipher,
   (select count(distinct order_id)::int from ${S}problem_stock_deliveries same where same.request_id=p.request_id) order_count,
-  null::text stored_code, null::uuid assignment_id,null::uuid new_unit_id, 1 priority from ${S}problem_stock_deliveries p`);
- if(includeEvents&&tables.replacement)sources.push(`select coalesce(new_unit_id,old_unit_id),order_id,delivery_id,user_id,created_at,id,cipher,
+  null::text stored_code, null::uuid assignment_id,new_unit_id, 1 priority from ${S}problem_stock_deliveries p`);
+ if(tables.replacement)sources.push(`select coalesce(new_unit_id,old_unit_id),order_id,delivery_id,user_id,created_at,id,cipher,
   null::int,null::text,null::uuid,new_unit_id,5 from ${S}problem_stock_deliveries`);
- if(includeEvents&&tables.assigned)sources.push(`select e.new_unit_id,e.order_id,d.id,e.user_id,e.created_at,e.id,e.previous_cipher,
+ if(tables.assigned)sources.push(`select e.new_unit_id,e.order_id,d.id,e.user_id,e.created_at,e.id,e.previous_cipher,
   null::int,e.order_code,e.assignment_id,e.old_unit_id,6 from ${S}assigned_stock_events e
   left join ${S}customer_order_deliveries d on d.id=e.assignment_id where e.old_unit_id<>e.new_unit_id`);
  if(includeEvents){
@@ -77,7 +102,7 @@ export async function soldStockHistory(db,security,{productId=null,search=null,e
    where old_room.group_id=r.group_id)`);
  if(!sources.length)return [];
  const {rows}=await db.query(`with events as (${sources.join(' union all ')}), history as (
- select ${includeEvents?'':'distinct on (unit_id,coalesce(delivery_id::text,order_id::text,stored_code))'} *
+ select *
  from events where order_id is not null or stored_code is not null
  order by unit_id,coalesce(delivery_id::text,order_id::text,stored_code),priority,created_at desc,event_id desc
  )
@@ -88,13 +113,19 @@ export async function soldStockHistory(db,security,{productId=null,search=null,e
   person.name customer,n.member_number::text member_number,
   coalesce(u.product_id,${tables.netflix?"case when r.id is not null then 'netflix' end,":''}o.product_id) product_id,
   u.message_cipher stock_cipher,next_unit.message_cipher next_stock_cipher,
+  ${tables.netflix?"room_stats.occupied,room_stats.capacity":"null occupied,null capacity"},
   ${tables.netflix?'next_group.account_cipher next_account_cipher,next_group.id next_group_id':'null next_account_cipher,null next_group_id'},${tables.netflix?'r.room_name,r.pin_cipher,g.account_cipher,g.id group_id':'null room_name,null pin_cipher,null account_cipher,null group_id'}
  from history h left join ${S}ready_stock_units u on u.id=h.unit_id
  left join ${S}ready_stock_units next_unit on next_unit.id=h.new_unit_id
  ${tables.management?`left join ${S}ready_stock_management m on m.unit_id=u.id and m.assignment_id=h.assignment_id`:''}
  ${tables.netflix?`left join ${S}netflix_room_units r on r.id=h.unit_id left join ${S}netflix_room_groups g on g.id=r.group_id
  left join ${S}netflix_room_units next_room on next_room.id=h.new_unit_id
- left join ${S}netflix_room_groups next_group on next_group.id=next_room.group_id`:''}
+ left join ${S}netflix_room_groups next_group on next_group.id=next_room.group_id
+ left join (
+  select group_id,count(*)::int capacity,
+   count(*) filter(where x.delivery_id is not null or to_jsonb(x)->>'legacy_assignment_id' is not null)::int occupied
+  from ${S}netflix_room_units x where to_jsonb(x)->>'deleted_at' is null group by group_id
+ ) room_stats on room_stats.group_id=r.group_id`:''}
  ${tables.legacy?`left join ${S}netflix_room_legacy legacy on legacy.id=h.assignment_id`:''}
  left join public.payment_orders o on o.id=h.order_id
  left join ${S}customer_order_deliveries d on d.id=h.delivery_id
@@ -102,8 +133,8 @@ export async function soldStockHistory(db,security,{productId=null,search=null,e
  left join ${S}community_member_numbers n on n.user_id=h.user_id
  where ($1::text is null or coalesce(u.product_id,${tables.netflix?"case when r.id is not null then 'netflix' end,":''}o.product_id)=$1)
  order by h.created_at desc,h.unit_id,order_code nulls last`,[productId]);
- const archived=includeEvents?new Set(rows.filter(row=>row.priority===1).map(row=>row.unit_id+':'+row.delivery_id)):null;
- return rows.flatMap(row=>{
+ const archived=new Set(rows.filter(row=>row.priority===1).map(row=>row.unit_id+':'+row.delivery_id));
+ const projected=rows.flatMap(row=>{
   const change=[1,5].includes(row.priority)?decode(security,row.cipher,row.event_id):null;
   const audit=change?.deliveryId===row.delivery_id&&change?.orderId===row.order_id&&change?.userId===row.user_id?change:null;
   let previous;
@@ -126,17 +157,37 @@ export async function soldStockHistory(db,security,{productId=null,search=null,e
    plan:item?.planName||row.plan_name||null,soldAt:row.sold_at,customer:row.customer,memberNumber:row.member_number,
    ...(row.priority===4?{problemPending:true,pendingDeliveryId:row.delivery_id}:{}),
    ...([1,3].includes(row.priority)?{replacement:{at:row.created_at,orders:row.order_count},destination:mask(destination)}:{})};
-  if(includeEvents){
-   if(row.priority===5&&!audit)return [];
-   if(row.priority===4||row.priority===2&&archived.has(row.unit_id+':'+row.delivery_id))return [];
-   const type=[5,6].includes(row.priority)?'replacement':row.priority===7?'sale':'replaced';
-   if(search&&!search([email,account?.username,account?.login,row.unit_id,row.group_id,room,row.order_code,row.member_number,row.customer]))return [];
-   return [{...result,eventId:row.event_id,type,customerKey:row.user_id,product:item?.title||row.product_title||row.product_id,
-    soldAt:row.created_at||row.sold_at,...(type==='replacement'?{oldAccount:audit?.oldEmail||
-     audit?.credentialAudit?.fields?.email?.previous||decode(security,previous?.stock,row.new_unit_id)?.account?.email||
-     destination||null}:{}),...(row.priority===5?{room:audit.credentials?.roomName}: {})}];
-  }
-  if(search&&!search([email,room,pin,row.order_code]))return [];
-  return [result];
+  if(row.priority===5&&!audit || row.priority===2&&archived.has(row.unit_id+':'+row.delivery_id))return [];
+  const type=[5,6].includes(row.priority)?'replacement':row.priority===7?'sale':row.priority===4?'pending':'replaced';
+  const previousEmail=audit?.oldEmail||audit?.credentialAudit?.fields?.email?.previous||
+    decode(security,previous?.stock,row.new_unit_id)?.account?.email||destination||null;
+  const currentEmail=row.priority===5?audit?.credentials?.email:email;
+  const edge=[1,3].includes(row.priority)&&email&&destination?{eventId:row.event_id,fromId:row.unit_id,
+   toId:row.new_unit_id||row.unit_id,from:email,to:destination,at:row.created_at,orderCode:row.order_code}:null;
+  return [{...result,email:currentEmail,room:row.priority===5?audit?.credentials?.roomName||room:room,
+   eventId:row.event_id,type,customerKey:row.user_id,customerId:row.user_id,priority:row.priority,
+   product:item?.title||row.product_title||row.product_id,
+   ...(Number(row.capacity)>1?{shared:{occupied:Number(row.occupied),limit:Number(row.capacity)}}:{}),
+   ...(type==='replacement'?{oldAccount:previousEmail}:{}),
+   edge,searchFields:[currentEmail,account?.username,account?.login,row.unit_id,row.group_id,
+    row.priority===5?audit?.credentials?.roomName||room:room,row.priority===5?audit?.credentials?.roomCode:pin,
+    row.order_code,row.member_number,row.customer]}];
  });
+ const bySale=new Map();
+ for(const row of projected){
+  if(!row.edge)continue;
+  const edges=bySale.get(row.saleKey)||[];
+  edges.push(row.edge);bySale.set(row.saleKey,edges);
+ }
+ for(const edges of bySale.values())edges.sort((a,b)=>new Date(a.at)-new Date(b.at)||String(a.eventId).localeCompare(String(b.eventId)));
+ const seen=new Set();
+ const output=[];
+ for(const {edge,searchFields,priority,...row} of projected.sort((a,b)=>a.priority-b.priority||new Date(b.soldAt)-new Date(a.soldAt))){
+  if(search&&!search(searchFields))continue;
+  const key=JSON.stringify([row.kind,row.id,row.saleKey,identity(row.email)]);
+  if(seen.has(key))continue;seen.add(key);
+  const chain=replacementChain(bySale.get(row.saleKey)||[],row);
+  output.push({...row,chain});
+ }
+ return output;
 }

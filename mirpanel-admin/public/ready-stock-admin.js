@@ -1,4 +1,4 @@
-import {createStockBrowser} from './ready-stock-browser.js?v=admin-compact-2';
+import {createStockBrowser} from './ready-stock-browser.js?v=sold-unified-1';
 import {openProblemStock} from './problem-stock-admin.js?v=replacement-stock-mobile-1';
 import {mountNetflixAccountRestock,attachPasswordVisibility} from './netflix-account-restock.js?v=visible-password-1';
 import {parseNetflixStockText,parseReadyAccountsText,stockCards,netflixStockSummary} from './netflix-stock-paste.js?v=room-outcome-1';
@@ -111,9 +111,10 @@ export function mountReadyStock(host,api){
  },search:async(productId,q,sold)=>{
   const request=api(endpoint+'/search',{method:'POST',body:JSON.stringify({productId,q,sold})});
   if(!window.MirpanelTeam)return request;
+  const result=await request;
   const needle=q.toLocaleLowerCase().replace(/^[#№]\s*/,'');
-  const local=stockRows.filter(row=>[row.email,row.room,row.orderCode].some(value=>String(value??'').toLocaleLowerCase().includes(needle)));
-  return {matches:[...local,...(await request).matches]};
+  const local=stockRows.filter(row=>[row.email,row.room,row.orderCode,row.data.memberNumber,row.data.customer?.memberNumber,row.data.customer?.name].some(value=>String(value??'').toLocaleLowerCase().includes(needle)));
+  return {...result,matches:[...local,...result.matches]};
  },renderRow:entry=>{
   if(entry.historical){
    const panel=document.createElement('p');panel.className='readyStockRecordMeta';
@@ -155,12 +156,27 @@ export function mountReadyStock(host,api){
    savedAccounts.filter(r=>r.productId===id).map(r=>({kind:'account',id:r.id,email:r.email,product:r.productName||title,plan:r.planName,orderCode:r.orderCode,
     bucket:r.assigned||r.status==='sold'?'sold':r.reviewRequired||r.packageAvailable===false?'other':'ready',manage:!!r.reviewNote||!window.MirpanelTeam&&r.editable,data:r}));
   const liveSales=new Map(stockRows.filter(row=>row.bucket==='sold').map(row=>[row.kind+':'+row.id+':'+(typeof row.data.deliveryId==='string'?row.data.deliveryId:row.orderCode||''),row]));
+  const liveByOrder=new Map(stockRows.filter(row=>row.bucket==='sold').map(row=>[row.kind+':'+row.id+':'+row.orderCode,row]));
   for(const sale of soldHistory.filter(row=>row.productId===id)){
    const exactKey=sale.kind+':'+sale.id+':'+sale.saleKey,orderKey=sale.kind+':'+sale.id+':'+sale.orderCode;
-   const live=liveSales.get(exactKey)||(sale.problemPending?liveSales.get(orderKey):null);
+   const candidate=liveSales.get(exactKey)||liveByOrder.get(orderKey);
+   const live=candidate&&candidate.email?.toLowerCase()===sale.email?.toLowerCase()?candidate:null;
    if(live){liveSales.delete(exactKey);liveSales.delete(orderKey);live.saleKey=sale.saleKey;live.data={...live.data,...sale,replacement:sale.problemPending?null:sale.replacement||live.data.replacement};}
    else stockRows.push({...sale,data:sale,product:title,bucket:'sold',historical:true,manage:true});
   }
+  if(netflix){
+   const occupancy=new Map();
+   for(const room of roomData){
+    const key=room.groupId||room.id,group=occupancy.get(key)||{occupied:0,limit:0};
+    group.limit++;if(assigned(room))group.occupied++;occupancy.set(key,group);
+   }
+   for(const row of stockRows){
+    const shared=occupancy.get(row.data.groupId||row.id);
+    if(shared?.limit>1)row.data={...row.data,shared};
+   }
+  }
+  const quarantined=new Set(soldHistory.filter(row=>row.productId===id&&row.chain?.after).map(row=>row.id));
+  stockRows=stockRows.filter(row=>row.bucket!=='ready'||!quarantined.has(row.id));
   stockBrowser.update(id,stockRows.map(row=>({...row,productImage})));
   renderCounts(selected().item);
  }

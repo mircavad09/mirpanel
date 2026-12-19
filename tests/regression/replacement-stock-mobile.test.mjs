@@ -46,8 +46,9 @@ test('mobile stock refresh preserves card identity, sold search and stock reserv
   assert(await page.evaluate(()=>window.firstCard===document.querySelector('[data-stock-record="account:alpha"]')),'mobile refresh replaced unchanged card');
   await page.locator('[data-stock-tab=sold]').click();
   await page.locator('input[type=search]').fill('numune');
-  await page.getByText('Bu hesab 2 müştəriyə verilib',{exact:true}).waitFor();
-  assert.equal(await page.getByText('Satış',{exact:true}).count(),1);
+  await page.locator('.readyStockRecord.is-sold').first().waitFor();
+  assert.equal(await page.getByText(/müştəriyə verilib/).count(),0);
+  assert.equal(await page.getByText('Satılıb',{exact:true}).count(),2);
   assert.equal(await page.getByText('Əvəzləmə',{exact:true}).count(),1);
   await page.locator('#open').click();
   const dialog=page.locator('.problemStockDialog');
