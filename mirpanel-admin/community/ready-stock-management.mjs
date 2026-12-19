@@ -5,6 +5,7 @@ import {planKey} from '../payment-profit.mjs';
 import {bakuDate,safeCalendarDate} from '../payment-order-lifecycle.mjs';
 import {ensureSchema} from './schema-setup.mjs';
 import {readProductMessages} from './ready-stock-product-messages.mjs';
+import {noReplacementHold,replacementHeld} from './replacement-stock-hold.mjs';
 const T='mirpanel_community.ready_stock_management',U='mirpanel_community.ready_stock_units';
 const fail=(status,message)=>Object.assign(Error(message),{status});
 const uuid=v=>typeof v==='string'&&/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(v);
@@ -16,8 +17,8 @@ export async function ensureReadyStockManagement(pool){
  await ensureSchema(pool,'ready-stock-review-v1',`alter table ${U} add column if not exists review_reason text,
   add column if not exists review_original_cipher text;`);
 }
-export async function freeManagementClause(db,alias='u',installed){
- const review=freeStockReviewClause(alias);
+export async function freeManagementClause(db,alias='u',installed,{includeReplacementHold=false}={}){
+ const review=freeStockReviewClause(alias)+(includeReplacementHold?'':noReplacementHold(alias));
  return (installed??await managementInstalled(db))?review+` and not exists(select 1 from ${T} m where m.unit_id=${alias}.id and (m.deleted_at is not null or m.assignment_id is not null))`:review;
 }
 export const freeStockReviewClause=alias=>` and (to_jsonb(${alias})->>'review_reason') is null`;
@@ -109,7 +110,7 @@ export async function manageReadyAccount(pool,security,catalog,actor,input,revie
   }
   const sold=!!(row.delivery_id||row.assignment_id);
   if(sold&&!['open','edit'].includes(action))throw fail(409,'Təhvil verilmiş hesab silinə və yenidən bağlana bilməz. Sifariş tarixçəsi qorunur.');
-  const data=decode(security,row),{p,match}=planMatch(catalog,row),reserved=!sold&&!row.review_reason&&await held(c,row);
+  const data=decode(security,row),{p,match}=planMatch(catalog,row),reserved=!sold&&(replacementHeld(row)||!row.review_reason&&await held(c,row));
   const delivery=row.delivery_id?(await c.query('select id,order_id,line_index,message_cipher from mirpanel_community.customer_order_deliveries where id=$1 for update',[row.delivery_id])).rows[0]:null;
   const existingCipher=delivery?.message_cipher||row.assigned_cipher;
   const delivered=existingCipher?JSON.parse(security.decryptSecret(existingCipher)):null;

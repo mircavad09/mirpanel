@@ -14,7 +14,12 @@ export async function openProblemStock({api,endpoint,source,button,productName,t
  close.className='btn';close.type='button';close.onclick=()=>dialog.close();
  status.setAttribute('role','status');form.autocomplete='off';form.hidden=true;
  dialog.append(heading,status,form);document.body.append(dialog);dialog.showModal();
- dialog.addEventListener('close',()=>{form.reset();dialog.remove();if(button.isConnected)button.focus();});
+ const draftId=crypto.randomUUID();let heldAny=false,expiryTimer;
+ dialog.addEventListener('close',()=>{
+  clearTimeout(expiryTimer);
+  if(heldAny)void request('release',{draftId}).catch(()=>{});
+  form.reset();dialog.remove();if(button.isConnected)button.focus();
+ });
  let confirmRepeat=false;
  const request=(action,extra={})=>api(endpoint,{method:'POST',body:JSON.stringify({...source,action,...(confirmRepeat?{confirmRepeat:true}:{}),...extra})});
  function field(label,name,type='text'){
@@ -42,12 +47,13 @@ export async function openProblemStock({api,endpoint,source,button,productName,t
  subtitle.textContent=[productName,rows.length+' '+t('sifariş')].filter(Boolean).join(' · ');
  const set=element('div'),commonEmail=field('Yeni e-poçt','commonEmail','email'),commonPass=field('Yeni şifrə','commonPassword','password');
  const apply=makeButton('Seçilənlərə doldur'),take=makeButton('📦 Stokdan');
+ const stockHint=element('span','Stok yoxlanılır…');stockHint.setAttribute('role','status');
  set.className='problemStockCommon';set.setAttribute('role','group');set.setAttribute('aria-label',t('Hamısına eyni hesab'));
- set.append(commonEmail[0],commonPass[0],apply,take);
+ set.append(commonEmail[0],commonPass[0],apply,take,stockHint);
  const selectBar=element('div'),selectAll=element('input'),selectLabel=element('label'),selectionCount=element('span');
  selectBar.className='problemStockSelect';selectAll.type='checkbox';selectLabel.append(selectAll,t('Hamısını seç'));selectBar.append(selectLabel,selectionCount);
  const wrap=element('div'),table=element('table'),head=element('thead'),body=element('tbody'),headers=element('tr');
- wrap.className='problemStockTable';table.append(head,body);head.append(headers);wrap.append(table);
+ wrap.className='problemStockTable';table.dataset.mobileTable='native';table.append(head,body);head.append(headers);wrap.append(table);
  const showRoom=source.kind==='room'||rows.some(row=>row.roomName),showPin=source.kind==='room'||rows.some(row=>row.roomCode);
  for(const label of ['Seç','№','Müştəri','Bitir','Yeni e-poçt','Yeni şifrə',...(showRoom?['Profil / otaq']:[]),...(showPin?['PIN']:[])])headers.append(element('th',t(label)));
  const items=rows.map(row=>{
@@ -78,57 +84,87 @@ export async function openProblemStock({api,endpoint,source,button,productName,t
  const footer=element('footer');footer.className='problemStockFooter';footer.append(reasonLabel,send);
  form.append(set,selectBar,wrap,footer);form.hidden=false;
  const selected=()=>items.filter(row=>row.check.checked);
- let busy=false,pending=null;
+ let busy=false,pending=null,available=0,countRevision=0;
+ const stockRows=()=>selected().map(row=>({deliveryId:row.id}));
+ async function countStock(){
+  const revision=++countRevision;
+  available=0;stockHint.textContent=t('Stok yoxlanılır…');paint();
+  try{
+   const {rows}=await request('count',{rows:stockRows()});
+   if(!dialog.open||revision!==countRevision)return;
+   available=Math.max(0,...rows.map(row=>row.count));
+   stockHint.textContent=available?t('Stokda uyğun hesab')+': '+available:t('Stokda hazır hesab yoxdur');
+  }catch(e){if(dialog.open&&revision===countRevision)stockHint.textContent=e.message;}
+  finally{if(dialog.open&&revision===countRevision)paint();}
+ }
+ async function releaseStock(keep){
+  const hadHold=heldAny;heldAny=false;clearTimeout(expiryTimer);
+  for(const row of items)if(row.target){
+   row.target=null;
+   for(const input of Object.values(row.fields))if(input!==keep)input.value='';
+  }
+  if(hadHold)try{await request('release',{draftId});}catch(e){heldAny=true;if(dialog.open)status.textContent=e.message;}
+ }
  function paint(){
   const count=selected().length;
   const suffix=' · '+count+' '+t('sifariş');
   send.replaceChildren(...['Əvəzləməni göndər','Göndər'].map((label,index)=>{const text=element('span','🔁 '+t(label)+suffix);text.className=index?'problemStockMobileText':'problemStockDesktopText';return text;}));
   selectionCount.textContent=count+' / '+items.length+' '+t('seçilib');
   selectAll.checked=count===items.length;selectAll.indeterminate=count>0&&count<items.length;selectAll.disabled=busy||!!pending;
-  send.disabled=busy||!count;apply.disabled=take.disabled=busy||!!pending||!count;
+  send.disabled=busy||!count;apply.disabled=busy||!!pending||!count;
+  take.disabled=apply.disabled||!available;
   close.disabled=busy;
   for(const row of items){row.check.disabled=busy||!!pending;for(const input of Object.values(row.fields))input.disabled=busy||!!pending||!row.check.checked;}
   reason.disabled=busy||!!pending;
  }
- selectAll.onchange=()=>{for(const row of items)row.check.checked=selectAll.checked;paint();};
+ async function changeSelection(){busy=true;paint();await releaseStock();busy=false;void countStock();}
+ selectAll.onchange=()=>{for(const row of items)row.check.checked=selectAll.checked;void changeSelection();};
  for(const row of items){
-  row.check.onchange=paint;
+  row.check.onchange=changeSelection;
   for(const input of Object.values(row.fields))input.oninput=()=>{
    if(row.target){
-    row.target=null;
-    for(const other of Object.values(row.fields))if(other!==input)other.value='';
-    status.textContent=t('Stok seçimi ləğv edildi. Bu sətir üçün yeni hesabın bütün məlumatlarını daxil edin.');
+    busy=true;paint();
+    void releaseStock(input).finally(()=>{busy=false;status.textContent=t('Stok seçimi ləğv edildi. Bu sətir üçün yeni hesabın bütün məlumatlarını daxil edin.');void countStock();});
    }
   };
  }
- apply.onclick=()=>{
+ apply.onclick=async()=>{
   if(!commonEmail[1].reportValidity())return;
+  busy=true;paint();await releaseStock();
   for(const row of selected()){row.target=null;row.fields.email.value=commonEmail[1].value;row.fields.password.value=commonPass[1].value;}
   commonPass[1].value='';
+  busy=false;void countStock();
  };
  take.onclick=async()=>{
-  busy=true;paint();
+  busy=true;paint();await releaseStock();
   try{
-   const {rows:stock}=await request('stock',{rows:selected().map(row=>({deliveryId:row.id}))});
+   heldAny=true;
+   const {rows:stock}=await request('reserve',{draftId,rows:stockRows()});
+   if(!dialog.open){void request('release',{draftId}).catch(()=>{});return;}
    for(const candidate of stock){
     const row=items.find(item=>item.id===candidate.deliveryId);row.target=candidate.id;
     for(const [key,input] of Object.entries(row.fields))input.value=candidate[key]||'';
    }
    status.textContent=stock.length===selected().length?t('Stok məlumatları dolduruldu.'):t(deliveryId?'Stokda uyğun hesab yoxdur.':'Bəzi sətirlər üçün uyğun boş stok tapılmadı.');
-  }catch(e){status.textContent=e.message;}finally{busy=false;paint();}
+   if(stock.length){
+    available=0;stockHint.textContent=t('Rezerv müddəti: 15 dəqiqə');
+    const expires=Math.min(...stock.map(row=>Date.parse(row.expiresAt)));
+    expiryTimer=setTimeout(()=>{if(!dialog.open)return;void releaseStock().then(()=>{status.textContent=t('Stok rezervinin vaxtı bitib.');void countStock();});},Math.max(0,expires-Date.now()));
+   }else void countStock();
+  }catch(e){await releaseStock();status.textContent=e.message;void countStock();}finally{busy=false;paint();}
  };
  form.onsubmit=async event=>{
   event.preventDefault();if(busy||!selected().length)return;
-  pending??={requestId:crypto.randomUUID(),reason:reason.value,rows:selected().map(row=>({deliveryId:row.id,
+  pending??={requestId:crypto.randomUUID(),draftId,reason:reason.value,rows:selected().map(row=>({deliveryId:row.id,
    ...(row.target?{targetId:row.target}:Object.fromEntries(Object.entries(row.fields).map(([key,input])=>[key,input.value])))}))};
   busy=true;paint();
   try{
-   const {sent}=await request('send',pending);form.hidden=true;form.reset();pending=null;
+   const {sent}=await request('send',pending);form.hidden=true;form.reset();pending=null;heldAny=false;clearTimeout(expiryTimer);
    status.textContent=sent+' '+t('sifarişə əvəzləmə göndərildi.');
-   if(deliveryId&&sent)await onSent?.();
+   if(sent)await onSent?.();
   }catch(e){status.textContent=e.message;if(e.status>=400&&e.status<500)pending=null;}
   finally{busy=false;paint();}
  };
  dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
- paint();
+ void countStock();
 }

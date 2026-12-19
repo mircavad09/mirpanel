@@ -5,6 +5,7 @@ import {roomStates} from './netflix-room-state.mjs';
 import {safeCalendarDate,bakuDate} from '../payment-order-lifecycle.mjs';
 import {paid} from './order-delivery.mjs';
 import {readyAccountPackage,freeStockReviewClause} from './ready-stock-management.mjs';
+import {replacementHeld} from './replacement-stock-hold.mjs';
 import {subscriptionReminderEntries} from './subscriptions.mjs';
 const S='mirpanel_community.',fail=(status,message)=>Object.assign(Error(message),{status});
 const uuid=x=>typeof x==='string'&&/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(x);
@@ -93,7 +94,7 @@ export async function assignedStock(pool,security,catalog,actor,input){
    if(!uuid(input.targetId)||input.targetId===id||!['return','review'].includes(input.disposition))throw fail(400,'Yeni hesabı və köhnə hesabın vəziyyətini seçin.');
    if(input.disposition==='return'&&input.accessSecured!==true)throw fail(409,'Əvvəlki müştərinin girişinin ləğvini və PIN/şifrə təhlükəsizliyini təsdiqləyin.');
    const t=await load(c,security,kind,input.targetId,catalog);
-   if(t.a)throw fail(409,'Yeni hesab artıq başqa müştəriyə bağlıdır.');
+   if(t.a||replacementHeld(t.r))throw fail(409,'Yeni hesab artıq başqa müştəriyə bağlıdır və ya rezervdədir.');
    if(!s.until||!safeCalendarDate(s.until))throw fail(409,'Ödənilmiş müddət məlum deyil. Əvvəl xidmət müddətini dəqiqləşdirin.');
    let end=kind==='room'?(t.r.stock_end||t.r.group_end):targetExpiry(t);
    if(!end&&kind==='account'&&input.targetExpiryConfirmed===true&&safeCalendarDate(input.targetEndsOn)){end=input.targetEndsOn;previous.targetExpiryEvidence={endsOn:end,source:'owner_confirmation'};}

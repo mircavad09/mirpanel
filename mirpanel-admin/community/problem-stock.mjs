@@ -5,6 +5,7 @@ import {subscriptionReminderEntries} from './subscriptions.mjs';
 import {freeManagementClause} from './ready-stock-management.mjs';
 import {roomStates} from './netflix-room-state.mjs';
 import {bindRoomExpiry} from './netflix-room-expiry.mjs';
+import {installReplacementHold,holdReplacementUnit,releaseReplacementUnits,consumeReplacementUnit,replacementHeld} from './replacement-stock-hold.mjs';
 
 const S='mirpanel_community.';
 const table=S+'problem_stock_deliveries';
@@ -111,39 +112,42 @@ function credentialInput(input,needsRoom){
  return {email,password,...(roomName?{roomName,roomCode}:{})};
 }
 
-async function stockTarget(db,security,actor,source,isRoom,unavailable,targetId=null){
+async function stockTargets(db,security,actor,source,isRoom,unavailable,targetId=null,hold=null,first=false){
+ const targets=[],eligible=row=>hold?replacementHeld(row)&&Object.keys(hold).every(key=>row.replacement_hold[key]===hold[key]):!replacementHeld(row);
  if(isRoom){
   const rows=(await db.query(`select r.id,g.created_by stock_actor from ${S}netflix_room_sellable r
    join ${S}netflix_room_units u on u.id=r.id join ${S}netflix_room_groups g on g.id=u.group_id
    where ($1::uuid is null or r.id=$1) order by g.created_at,r.id`,[targetId])).rows;
   for(const row of rows){
    if(!ownedBy(row,actor)||unavailable.has(row.id))continue;
-   const [target]=await roomStates(db,{roomId:row.id,lock:true});
+   const [target]=await roomStates(db,{roomId:row.id,lock:true,allowReplacementHold:!!hold});
    const end=target?.stock_end||target?.group_end;
-   if(!target?.sellable||!end||end<source.term.expiresOn)continue;
+   if(!target?.sellable||!eligible(target)||!end||end<source.term.expiresOn)continue;
    const account=decoded(security,target.account_cipher,target.group_id);
    if(fold(account.email)===fold(source.value.email))continue;
-   return {id:target.id,...credentialInput({...account,roomName:target.room_name,roomCode:decoded(security,target.pin_cipher,target.id).pin},true)};
+   targets.push({id:target.id,...credentialInput({...account,roomName:target.room_name,roomCode:decoded(security,target.pin_cipher,target.id).pin},true)});
+   if(first)break;
   }
  }else{
   const unit=source.unit;
   const held=(await db.query(`select 1 from ${S}shop_lines l join public.payment_reservations p on p.id=l.reservation_id
    where l.product_id=$1 and l.snapshot->>'sourcePlanKey'=$2 and l.snapshot->>'signature'=$3
    and ((p.status='reserved' and p.expires_at>clock_timestamp()) or p.status='reviewing') limit 1`,scopeKeys.map(key=>unit[key]))).rowCount;
-  if(held)return null;
-  const free=await freeManagementClause(db);
+  if(held&&!hold)return [];
+  const free=await freeManagementClause(db,'u',undefined,{includeReplacementHold:!!hold});
   const {rows}=await db.query(`select u.*,b.actor stock_actor from ${S}ready_stock_units u join ${S}ready_stock_batches b on b.id=u.batch_id
    where u.product_id=$1 and u.plan_key=$2 and u.plan_signature=$3 and u.delivery_id is null
    and ($4::uuid is null or u.id=$4) ${free} order by u.created_at,u.id for update of u`,[...scopeKeys.map(key=>unit[key]),targetId]);
   for(const candidate of rows){
-   if(!ownedBy(candidate,actor)||unavailable.has(candidate.id)||!samePlan(unit,candidate))continue;
+   if(!ownedBy(candidate,actor)||unavailable.has(candidate.id)||!samePlan(unit,candidate)||!eligible(candidate))continue;
    const data=decoded(security,candidate.message_cipher,candidate.id),account=data.account;
    if(!account?.email||!account.password||fold(account.email)===fold(source.value.email)||
     (account.endsOn||data.endsOn||'')<source.term.expiresOn)continue;
-   return {id:candidate.id,...credentialInput(account,false)};
+   targets.push({id:candidate.id,...credentialInput(account,false)});
+   if(first)break;
   }
  }
- return null;
+ return targets;
 }
 
 async function quarantine(db,rows,isRoom,actor,group){
@@ -158,7 +162,8 @@ async function quarantine(db,rows,isRoom,actor,group){
 
 export async function problemStock(pool,security,actor,input){
  if(!uuid.test(input?.id)||!['account','room'].includes(input.kind)||typeof input.productId!=='string'||input.productId.length>120||
-    (input.kind==='room')!==(input.productId==='netflix')||!['open','stock','send'].includes(input.action))
+    (input.kind==='room')!==(input.productId==='netflix')||!['open','stock','count','reserve','release','send'].includes(input.action)||
+    (['reserve','release'].includes(input.action)||input.draftId!=null)&&!uuid.test(input.draftId))
   throw fail(400,'Əvəzləmə sorğusu düzgün deyil.');
  const write=input.action==='send',isRoom=input.kind==='room';
  const selections=input.rows??[];
@@ -181,6 +186,10 @@ export async function problemStock(pool,security,actor,input){
    }
   }
   const units=await sources(db,security,actor,input);
+  if(input.action==='release'){
+   await releaseReplacementUnits(db,input.kind,input.draftId,actorRef,input.id);
+   await db.query('commit');return {released:true};
+  }
   const active=await deliveries(db,security,units,isRoom);
   const replacements=await replacementSummary(db,units.map(unit=>unit.id));
   if(input.action==='open'){
@@ -196,17 +205,28 @@ export async function problemStock(pool,security,actor,input){
    return {inputRow,source};
   });
   const unavailable=new Set(units.map(row=>row.id));
-  if(input.action==='stock'){
+  if(['stock','count','reserve'].includes(input.action)){
    const rows=[];
+   if(input.action==='reserve'){
+    await installReplacementHold(db,input.kind);
+    await releaseReplacementUnits(db,input.kind,input.draftId,actorRef,input.id);
+   }
    for(const {inputRow,source} of chosen){
-    const target=await stockTarget(db,security,actor,source,isRoom,unavailable);
-    if(target){unavailable.add(target.id);rows.push({deliveryId:inputRow.deliveryId,...target});}
+    const targets=await stockTargets(db,security,actor,source,isRoom,unavailable,null,null,input.action!=='count');
+    if(input.action==='count'){rows.push({deliveryId:inputRow.deliveryId,count:targets.length});continue;}
+    const [target]=targets;
+    if(!target)continue;
+    const held=input.action==='reserve'?await holdReplacementUnit(db,input.kind,target.id,{
+     draft:input.draftId,actor:actorRef,source:input.id,delivery:inputRow.deliveryId
+    }):{};
+    if(held){unavailable.add(target.id);rows.push({deliveryId:inputRow.deliveryId,...target,...held});}
    }
    await db.query('commit');return {rows};
   }
   for(const {inputRow,source} of chosen){
    const {order,value,unit}=source;
-   const target=inputRow.targetId?await stockTarget(db,security,actor,source,isRoom,unavailable,inputRow.targetId):null;
+   const hold=input.draftId?{draft:input.draftId,actor:actorRef,source:input.id,delivery:inputRow.deliveryId}:null;
+   const target=inputRow.targetId?(await stockTargets(db,security,actor,source,isRoom,unavailable,inputRow.targetId,hold,true))[0]:null;
    if(inputRow.targetId&&!target)throw fail(409,'Stok hesabı artıq əlçatan deyil və ya müddəti çatmır.');
    const credentials=credentialInput(target||inputRow,isRoom||!!value.roomName);
    if(fold(credentials.email)===fold(value.email))throw fail(400,'Problemli hesabdan fərqli e-poçt seçin.');
@@ -227,17 +247,23 @@ export async function problemStock(pool,security,actor,input){
      await db.query(`insert into ${S}netflix_room_assignment_history(id,room_id,delivery_id,actor,ends_on) values($1,$2,$3,$4,$5)`,
       [id,unit.id,order.delivery_id,actorRef,source.term.expiresOn]);
      await db.query(`update ${S}netflix_room_units set delivery_id=null where id=$1`,[unit.id]);
-     await db.query(`update ${S}netflix_room_units set delivery_id=$2,sale_reservation_id=null where id=$1`,[target.id,order.delivery_id]);
+     if(!hold)await db.query(`update ${S}netflix_room_units set delivery_id=$2,sale_reservation_id=null where id=$1`,[target.id,order.delivery_id]);
+     else if(!await consumeReplacementUnit(db,input.kind,target.id,order.delivery_id,hold))throw fail(409,'Stok rezervinin vaxtı bitib.');
      await bindRoomExpiry(db,order.delivery_id);
     }else{
      await db.query(`update ${S}ready_stock_units set delivery_id=null where id=$1`,[unit.id]);
-     await db.query(`update ${S}ready_stock_units set delivery_id=$2 where id=$1`,[target.id,order.delivery_id]);
+     if(!hold)await db.query(`update ${S}ready_stock_units set delivery_id=$2 where id=$1`,[target.id,order.delivery_id]);
+     else if(!await consumeReplacementUnit(db,input.kind,target.id,order.delivery_id,hold))throw fail(409,'Stok rezervinin vaxtı bitib.');
     }
+    if(hold)await db.query(`insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata)
+     values('admin',$1,'order.stock_replacement','order',$2,$3)`,[actorRef,order.id,
+     {replacementId:id,deliveryId:order.delivery_id,oldUnitId:unit.id,stockUnitId:target.id}]);
    }
    await db.query(`insert into ${S}customer_order_mail(event_key,order_id,delivery_id) values($1,$2,$3)`,
     ['replacement:problem:'+id,order.id,order.delivery_id]);
   }
   await quarantine(db,units,isRoom,actorRef,units[0]?.group_id);
+  if(input.draftId)await releaseReplacementUnits(db,input.kind,input.draftId,actorRef,input.id);
   await db.query('commit');
   return {sent:chosen.length};
  }catch(error){await db.query('rollback');throw error;}finally{db.release();}

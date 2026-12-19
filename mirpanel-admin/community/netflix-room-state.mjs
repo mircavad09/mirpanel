@@ -3,7 +3,8 @@ import {exactExpiry} from './renewal-timing.mjs';
 import {roomPaidPeriod} from './netflix-room-paid-period.mjs';
 import {legacyInstalled} from './netflix-room-legacy.mjs';
 import {roomSalesInstalled} from './netflix-room-sale.mjs';
-export async function roomStates(db,{groupId=null,roomId=null,deliveryId=null,deliveryIds=null,roomIds=null,lock=false}={}){
+import {replacementHeld} from './replacement-stock-hold.mjs';
+export async function roomStates(db,{groupId=null,roomId=null,deliveryId=null,deliveryIds=null,roomIds=null,lock=false,allowReplacementHold=false}={}){
  const legacy=await legacyInstalled(db);
  const managed=await roomSalesInstalled(db);
  const {rows}=await db.query(`select r.*,r.stock_ends_on::text stock_end,g.account_cipher,g.ends_on::text group_end,g.created_at stock_created_at,
@@ -57,6 +58,8 @@ export async function roomStates(db,{groupId=null,roomId=null,deliveryId=null,de
   const active=!!period&&(room.today<period.expiresOn||room.today===period.expiresOn&&
    (!paidUntilAt||Date.parse(paidUntilAt)>Date.now()));
   room.paidUntilAt=paidUntilAt;
+  if(!allowReplacementHold&&replacementHeld(room)&&!room.delivery_id&&!room.legacy_assignment_id)
+   return {...room,period,active,held:true,sellable:false,state:'reserved'};
   if(room.legacy_paid_until)return {...room,period,active,state:active?'paid':'expired'};
   if(managed&&!room.assigned){
    const state=room.synthetic?'synthetic':room.held?'reserved':!room.unexpired?'expired':room.sellable?'free':'review';

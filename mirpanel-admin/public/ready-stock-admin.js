@@ -1,5 +1,5 @@
-import {createStockBrowser} from './ready-stock-browser.js?v=admin-mobile-1';
-import {openProblemStock} from './problem-stock-admin.js?v=soldhistory-2';
+import {createStockBrowser} from './ready-stock-browser.js?v=replacement-stock-mobile-1';
+import {openProblemStock} from './problem-stock-admin.js?v=replacement-stock-mobile-1';
 import {mountNetflixAccountRestock,attachPasswordVisibility} from './netflix-account-restock.js?v=visible-password-1';
 import {parseNetflixStockText,parseReadyAccountsText,stockCards,netflixStockSummary} from './netflix-stock-paste.js?v=room-outcome-1';
 const mounts=new WeakMap();
@@ -108,8 +108,8 @@ export function mountReadyStock(host,api){
   try{await manageAccount({action:'ready',id:row.id,revision:row.data.revision},true);await refresh();accountStatus('Hesab satışa hazırdır.');}
   catch(e){say(e.message||'Hesabı hazır etmək mümkün olmadı.',true);}
   finally{button.disabled=false;}
- },search:async(productId,q)=>{
-  const request=api(endpoint+'/search',{method:'POST',body:JSON.stringify({productId,q})});
+ },search:async(productId,q,sold)=>{
+  const request=api(endpoint+'/search',{method:'POST',body:JSON.stringify({productId,q,sold})});
   if(!window.MirpanelTeam)return request;
   const needle=q.toLocaleLowerCase().replace(/^[#№]\s*/,'');
   const local=stockRows.filter(row=>[row.email,row.room,row.orderCode].some(value=>String(value??'').toLocaleLowerCase().includes(needle)));
