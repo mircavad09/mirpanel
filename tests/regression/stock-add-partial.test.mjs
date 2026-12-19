@@ -47,6 +47,7 @@ test('editor retries a changed plan version once and has no duplicate-email warn
  assert.doesNotMatch(ui,/Bu hesab artıq stokdadır|readyStockDuplicate|result\.duplicates/);
  assert.match(ui,/hesabı stoka əlavə et/);
  assert.match(ui,/READY_STOCK_PLAN_CHANGED/);
- assert.match(ui,/submit\.textContent=filled\+' hesabı stoka əlavə et'/);
+ assert.match(ui,/const addLabel=filled/);
+ assert.match(ui,/role==='seller'\?ui\(addLabel\):addLabel/);
  assert.doesNotMatch(ui,/plans\?\.find[^\n]+\|\|selected\(\)\.item/);
 });

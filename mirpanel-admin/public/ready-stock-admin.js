@@ -1,4 +1,4 @@
-import {createStockBrowser} from './ready-stock-browser.js?v=stock-menu-1';
+import {createStockBrowser} from './ready-stock-browser.js?v=seller-english-1';
 import {visiblePoll} from '/community-assets/visible-poll.js';
 import {openProblemStock} from './problem-stock-admin.js?v=stock-editor-1';
 import {mountNetflixAccountRestock,attachPasswordVisibility} from './netflix-account-restock.js?v=visible-password-1';
@@ -78,7 +78,7 @@ export function mountReadyStock(host,api){
  if(window.MirpanelTeam){product.dataset.i18nDisplay='';plan.dataset.i18nDisplay='';}
  const q=s=>host.querySelector(s),messageList=q('[data-messages]'),report=q('[data-submit-status]'),list=q('[data-product-list]');
  const submit=form.querySelector('[type=submit]'),saveSales=q('[data-save-sales]'),add=q('[data-add-unit]');
- for(const node of [add,submit])node.dataset.i18nSkip='';
+ if(window.MirpanelTeam?.role!=='seller')for(const node of [add,submit])node.dataset.i18nSkip='';
  const deliveryProgress=q('[data-delivery-progress]');
  const saveMessage=q('[data-save-message]'),addGuide=q('[data-add-guide]');
  q('[data-netflix-fill]').onclick=()=>{
@@ -184,7 +184,9 @@ export function mountReadyStock(host,api){
  }
  let lastRooms;
  const assigned=row=>!!(row.deliveryId||row.legacyAssignmentId);
- const roomTime=new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',dateStyle:'medium',timeStyle:'short'});
+ const roomTime={format:value=>window.MirpanelTeamI18n&&window.MirpanelTeam
+  ?window.MirpanelTeamI18n.date(value,{dateStyle:'medium',timeStyle:'short'})
+  :new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',dateStyle:'medium',timeStyle:'short'}).format(value)};
  const roomFields='<label>Otaq adı<input name="room" maxlength="50" required></label><label>Otaq kodu (PIN)<input name="pin" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" spellcheck="false" required></label>';
  const editRoom=data=>api(endpoint,{method:'POST',body:JSON.stringify({netflixRoomEdit:data})});
  const assignedCommand=data=>api(endpoint,{method:'POST',body:JSON.stringify({assignedStock:data})});
@@ -636,7 +638,7 @@ export function mountReadyStock(host,api){
   retry.textContent=english?'↻ Retry':'↻ Yenidən yüklə';
  }
  form.addEventListener('input',()=>controls());
- const say=(text,error=false)=>{report.toggleAttribute('data-i18n-skip',error);report.textContent=error?text:ui(text);report.dataset.error=String(error);};
+ const say=(text,error=false)=>{report.toggleAttribute('data-i18n-skip',error&&window.MirpanelTeam?.role!=='seller');report.textContent=error?text:ui(text);report.dataset.error=String(error);};
  function controls(){
   const locked=busy||!!pending,absent=!selected().item;
   product.disabled=locked||!loaded;plan.disabled=locked||!loaded;auto.disabled=deliveryReadOnly||locked||absent||selected().item?.readyManaged===false;
@@ -649,7 +651,8 @@ export function mountReadyStock(host,api){
   saveMessage.setAttribute('aria-disabled',String(busy||!selected().p||!!(pending&&pending.type!=='message')||(!pending&&!dirty)));
   add.disabled=locked||absent||accounts().length>=20;
   const filled=accounts().filter(row=>row.email||row.password||row.name||row.pin).length;
-  submit.textContent=filled+' hesabı stoka əlavə et';
+  const addLabel=filled+' hesabı stoka əlavə et';
+  submit.textContent=window.MirpanelTeam?.role==='seller'?ui(addLabel):addLabel;
   submit.disabled=busy||absent||(pending&&pending.type!=='accounts');
   saveSales.disabled=busy||absent||(pending&&pending.type!=='sales');
   for(const b of list.querySelectorAll('button'))b.disabled=locked;
@@ -772,7 +775,7 @@ export function mountReadyStock(host,api){
     }
    }catch{}
    const title=document.createElement('strong'),numbers=document.createElement('span');
-   title.textContent=x.title;numbers.dataset.productReady='';if(window.MirpanelTeam){title.dataset.i18nDisplay='';numbers.dataset.i18nDisplay='';if(x.titleEn)title.dataset.i18nEn=x.titleEn;}
+   title.textContent=x.title;numbers.dataset.productReady='';if(window.MirpanelTeam){title.dataset.i18nData='';}
    const total=document.createElement('small');total.dataset.productTotal='';
    const copy=document.createElement('span');copy.className='readyStockProductCopy';copy.append(title,numbers);
    b.append(image,copy,total);b.onclick=()=>{if(product.value!==x.id){rememberDraft();product.value=x.id;fillPlans(lastPlan.get(x.id));renderPlan();}};list.append(b);

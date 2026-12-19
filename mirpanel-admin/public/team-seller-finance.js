@@ -2,14 +2,7 @@ import {mountSellerBalance} from './team-seller-balance.js?v=1';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const b=(text,action)=>{const n=el('button',text,'btn');n.type='button';n.onclick=action;return n;};
 const teamLocale=()=>window.MirpanelTeam&&window.MirpanelTeamI18n;
-const data=(n)=>{n.dataset.i18nSkip='';return n;};
-const display=(n,english)=>{
- if(window.MirpanelTeam){
-  n.dataset.i18nDisplay='';if(english)n.dataset.i18nEn=english;
-  if(teamLocale()?.lang()==='en')n.textContent=teamLocale().display(english||n.textContent);
- }
- return n;
-};
+const userData=(n)=>{n.dataset.i18nData='';return n;};
 const localeError=e=>teamLocale()?.error(e.message,e.status,e.code)??e.message;
 const usd=x=>x==null?'—':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(x);
 const fx=(x,c)=>teamLocale()?.money(x,c)??(c+' '+Number(x).toFixed(2));
@@ -78,7 +71,7 @@ export function mountSellerFinance(host,{owner=false,accountId,request=financeAp
    const plans=p.plans.filter(x=>!missing.checked||x.costUsd==null);if(!plans.length)continue;
    const set=el('details',null,'paymentCostProduct'),summary=el('summary'),img=el('img');
    set.open=true;img.alt='';img.width=img.height=32;img.loading='lazy';if(p.image)try{const u=new URL(p.image,location.origin);if(['https:','http:'].includes(u.protocol))img.src=u.href;}catch{}
-   summary.append(img,display(el('strong',p.title),p.titleEn),el('span',p.active?'Aktiv':'Deaktiv','statusPill'+(p.active?' ok':'')),el('small',plans.length+' plan'));
+   summary.append(img,userData(el('strong',p.title)),el('span',p.active?'Aktiv':'Deaktiv','statusPill'+(p.active?' ok':'')),el('small',plans.length+' plan'));
    const rows=el('div',null,'paymentCostPlanList');set.append(summary,rows);list.append(set);
    for(const x of plans){
     const row=el('div',null,'paymentCostRow'),price=el('em'),cost=el('em'),profit=el('em'),percent=el('em'),priceFx=el('small'),profitFx=el('small'),input=el('input');
@@ -95,7 +88,7 @@ export function mountSellerFinance(host,{owner=false,accountId,request=financeAp
     };
     input.oninput=()=>{drafts.set(key(p,x),input.value);all.disabled=saving;repaint();};
     const saveButton=b('Yadda saxla',()=>{drafts.set(key(p,x),input.value);void save(key(p,x));});saveButton.disabled=saving;
-    row.append(cell('Plan',display(el('em',x.name))),cell('Satış qiyməti ($)',owner?input:price,priceFx),cell('Maya dəyəri ($)',owner?cost:input),
+    row.append(cell('Plan',userData(el('em',x.name))),cell('Satış qiyməti ($)',owner?input:price,priceFx),cell('Maya dəyəri ($)',owner?cost:input),
      cell('Bir satışdan mənfəət',profit,profitFx),cell('Mənfəət faizi',percent),cell('Son yenilənmə',el('em',x.updatedAt?(teamLocale()?.date(x.updatedAt)??new Date(x.updatedAt).toLocaleString('az-AZ',{timeZone:'Asia/Baku'})):'—')),saveButton);
     repaint();rows.append(row);
    }
@@ -220,15 +213,15 @@ export function mountSellerOrderTabs(host,request=financeApi){
   const x=b('✕',close);x.setAttribute('aria-label',tx('close','Bağla'));
   const title=el('h2',tx('deliverTitle','Təhvil et · № {n}').replace('{n}',o.code));dlg.setAttribute('aria-label',title.textContent);
   head.append(title,x);
-  info.append(display(el('strong',[line.title,line.plan].filter(Boolean).join(' · ')),line.titleEn&&[line.titleEn,line.plan].filter(Boolean).join(' · ')),data(el('small',who)));
+  info.append(userData(el('strong',[line.title,line.plan].filter(Boolean).join(' · '))),userData(el('small',who)));
   const editors=new Map();
-  const note=data(el('div',null,'sellerDeliveryChanges'));note.setAttribute('aria-live','polite');
+  const note=userData(el('div',null,'sellerDeliveryChanges'));note.setAttribute('aria-live','polite');
   function paintChanges(){
    note.replaceChildren(...[...editors].flatMap(([key,{input,original}])=>input.value&&input.value!==original?
     [el('p',tx(key==='password'?'changedPassword':'changedEmail','✎ Dəyişdirildi: {old} → {new}').replace('{old}',()=>original||'—').replace('{new}',()=>input.value))]:[]));
   }
   if(line.delivery.mode!=='netflix-stock')for(const [key,label] of [['email','Gmail'],['password',tx('password','Şifrə')]]){
-   const raw=line.account?.[key],original=raw==='••••'?'':raw||'',row=el('div',null,'sellerCredentialRow'),value=data(el('span',original||'—','sellerCredentialValue')),input=el('input');
+   const raw=line.account?.[key],original=raw==='••••'?'':raw||'',row=el('div',null,'sellerCredentialRow'),value=userData(el('span',original||'—','sellerCredentialValue')),input=el('input');
    input.name=key;input.type=key==='email'?'email':'text';input.autocomplete='off';input.spellcheck=false;input.maxLength=key==='email'?254:512;input.value=original;input.hidden=true;input.setAttribute('aria-label',label);
    const copy=copyValue(()=>input.value,label);
    const edit=b('✎',()=>{
@@ -250,7 +243,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
    const expanded=message.classList.toggle('is-preview')===false;
    more.setAttribute('aria-expanded',String(expanded));more.textContent=tx(expanded?'hideMessage':'showMessage',expanded?'▴ Mesajı yığ':'▾ Tam mesajı göstər');
   });more.setAttribute('aria-expanded','false');
-  const actions=el('div',null,'teamDialogActions'),cancel=b(tx('cancelAction','Ləğv et'),close),error=data(el('p'));error.setAttribute('role','alert');
+  const actions=el('div',null,'teamDialogActions'),cancel=b(tx('cancelAction','Ləğv et'),close),error=userData(el('p'));error.setAttribute('role','alert');
   let requestId=crypto.randomUUID();
   const confirm=b(tx('confirm','✓ Təhvili təsdiqlə'),async()=>{
    if(busy)return;
@@ -263,7 +256,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
     const result=await request('/api/admin/payment-orders/'+o.id+'/delivery',pending);
     dlg.close();
     if(result.status==='completed'){
-     const notice=data(el('p',tx('deliverySuccess','№ {n} təhvil verildi').replace('{n}',o.code),'teamToast is-ok'));
+     const notice=userData(el('p',tx('deliverySuccess','№ {n} təhvil verildi').replace('{n}',o.code),'teamToast is-ok'));
      notice.setAttribute('role','status');document.body.append(notice);setTimeout(()=>notice.remove(),5000);
     }
     await read();
@@ -286,7 +279,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
  const cardText=(key,az)=>english()?tx(key,az):az;
  function credentialRow(label,value,kind=null){
   const row=el('div',null,'sellerCredentialRow');
-  const field=data(el('span',value||'—','sellerCredentialValue'));
+  const field=userData(el('span',value||'—','sellerCredentialValue'));
   row.append(el('span',label,'sellerCredentialLabel'),field);
   if(value&&value!=='••••'){
    if(kind){field.dataset.reviewField=kind;if(kind==='password')field.dataset.sellerPasswordValue='';}
@@ -308,17 +301,17 @@ export function mountSellerOrderTabs(host,request=financeApi){
   const art=el('span',null,'teamOrderArt'),first=o.lines[0],heading=el('span',null,'sellerOrderProductText');
   if(first?.image){const img=el('img');img.src=first.image;img.alt='';img.loading='lazy';img.onerror=()=>art.replaceChildren('▣');art.append(img);}
   else art.textContent='▣';
-  if(first)heading.append(display(el('strong',first.title),first.titleEn),display(el('small',first.plan||'—')));
+  if(first)heading.append(userData(el('strong',first.title)),userData(el('small',first.plan||'—')));
   toggle.append(art,heading,pill,el('span','⌄','sellerOrderCaret'));
   header.append(toggle);box.append(header,content);
   const who=[o.customer?.name,o.customer?.id&&'#'+o.customer.id].filter(Boolean).join(' · ');
   const meta=el('div',null,'sellerCompactMeta'),number=el('span',null,'sellerCompactNumber');
   const completedToday=current==='today'&&o.completedAt;
-  number.append(data(el('span',completedToday?'#'+o.code:'№ '+o.code)),copyValue(String(o.code)));meta.append(number);
+  number.append(userData(el('span',completedToday?'#'+o.code:'№ '+o.code)),copyValue(String(o.code)));meta.append(number);
   const customer=completedToday?o.customer?.name:who;
-  if(customer)meta.append(data(el('span',customer)));
+  if(customer)meta.append(userData(el('span',customer)));
   meta.append(el('time',completedToday?(english()?'completed ':'tamamlandı ')+completionTime.format(new Date(o.completedAt)):cardDate(o.createdAt)));
-  if(o.state==='completed'&&o.completedBy)meta.append(data(el('span','Completed by: '+o.completedBy)));
+  if(o.state==='completed'&&o.completedBy)meta.append(userData(el('span','Completed by: '+o.completedBy)));
   const qty=line=>cardText('qty','Say {n}').replace('{n}',line.quantity);
   if(o.lines.length===1)meta.append(el('span',qty(first)));
   header.append(meta);
@@ -327,10 +320,10 @@ export function mountSellerOrderTabs(host,request=financeApi){
    chip.dataset.updated=String(!!o.passwordUpdatedAt);header.prepend(chip);
    if(o.passwordUpdatedAt)header.append(el('span',tx('passwordUpdated','Müştəri şifrəni yenilədi'),'sellerPasswordUpdated'));
   }
-  if(completedToday&&o.completedBy)meta.append(data(el('span',(english()?'Completed by: ':'Tamamladı: ')+o.completedBy)));
+  if(completedToday&&o.completedBy)meta.append(userData(el('span',(english()?'Completed by: ':'Tamamladı: ')+o.completedBy)));
   o.lines.forEach((line,i)=>{
    const section=el('section',null,'sellerOrderLine');
-   if(o.lines.length>1)section.append(display(el('strong',line.title),line.titleEn),display(el('small',line.plan||'—')),el('small',qty(line)));
+   if(o.lines.length>1)section.append(userData(el('strong',line.title)),userData(el('small',line.plan||'—')),el('small',qty(line)));
    const openLine=['pending','info'].includes(o.state)&&line.remaining>0;
    const canReview=openLine&&o.lines.length===1;
    section.append(credentialRow('Gmail',line.account?.email,canReview?'email':null),credentialRow(tx('password','Şifrə'),line.account?.password,canReview?'password':null));
@@ -376,9 +369,9 @@ export function mountSellerOrderTabs(host,request=financeApi){
     seenPending=ids;
    }
    const count=n=>new Intl.NumberFormat(english()?'en-US':'az-AZ').format(n??0);
-   buttons.forEach((button,i)=>{const [key,az]=tabs[i];button.firstElementChild.textContent=count(d.counts[key]);button.lastElementChild.textContent=english()?['Pending','Today Done','All','Cancelled'][i]:tx(key,az);});
-   chips.replaceChildren(...[['',tx('allProducts','Bütün məhsullar')],...d.options.products.map(p=>[p.id,teamLocale()?.display(p.title)??p.title])].map(([key,title])=>{
-    const button=b(title,()=>{product=key;page=1;void read();});button.setAttribute('aria-pressed',String(product===key));return button;
+   buttons.forEach((button,i)=>{const [key,az]=tabs[i];button.firstElementChild.textContent=count(d.counts[key]);button.lastElementChild.textContent=tx(key,az);});
+   chips.replaceChildren(...[['',tx('allProducts','Bütün məhsullar')],...d.options.products.map(p=>[p.id,p.title])].map(([key,title])=>{
+    const button=b(title,()=>{product=key;page=1;void read();});button.setAttribute('aria-pressed',String(product===key));return key?userData(button):button;
    }));
    const totals=d.summary||{count:d.items.length,USD:[null,null,null],INR:[],PKR:[]};
    const second=window.MirpanelTeamPreferences?.value?.second_currency;
@@ -395,7 +388,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
    if(d.pagination)params.set('page',d.pagination.page);
    visibleQuery=params.toString();
    list.inert=false;
-   status.textContent=d.items.length?'':'Bu seçimə uyğun sifariş tapılmadı.';
+   status.textContent=d.items.length?'':tx('empty','Bu seçimə uyğun sifariş tapılmadı.');
    pagination=d.pagination;
    if(pagination){
     page=pagination.page;pager.hidden=pagination.totalPages<2;

@@ -272,6 +272,10 @@
  });
  for(const [k,az,en] of [
   ['title','Tənzimləmələr','Settings'],['profile','Profil','Profile'],['email','E-poçt bildirişləri','Email notifications'],
+  ['alerts','Bildirişlər','Alerts'],['emailCard','E-poçt','Email'],['test','Sınaq göndər','Send test'],
+  ['statusLanguage','Vəziyyət və dil','Status & language'],['languageLabel','Dil','Language'],
+  ['verifiedBadge','✓ təsdiqlənib','✓ Verified'],['stockAlert','📦 Stok bitib','📦 Out of stock'],
+  ['chatAlert','Yeni çat mesajı','New chat message'],['devices','Cihazlar','Devices'],
   ['sounds','Panel səsləri','Panel sounds'],['status','İş vəziyyəti','Work status'],['language','Dil və valyuta','Language & currency'],
   ['security','Təhlükəsizlik','Security'],['close','Bağla','Close'],['firstName','Ad','First name'],['login','Giriş adı','Login'],['role','Rol','Role'],
   ['gmail','Gmail ünvanınız','Your Gmail'],['verify','Saxla və təsdiqlə','Save & verify'],
@@ -298,7 +302,8 @@
   ['sales','Satış','Sales'],['cost','Maya','Cost'],['profit','Mənfəət','Profit'],['by','Təhvil etdi:','by'],['order','sifariş','order'],['orders','sifariş','orders']
  ])D['team.settings.'+k]=[az,en];
  for(const [k,az,en] of [
-  ['pending','Gözləyir','New'],['today','Bu gün','Today'],['all','Hamısı','All'],['cancelled','Ləğv','Cancelled'],
+  ['pending','Gözləyir','Pending'],['today','Bu gün','Delivered today'],['all','Hamısı','All orders'],['cancelled','Ləğv','Cancelled'],
+  ['empty','Bu seçimə uyğun sifariş tapılmadı.','No orders match these filters.'],
   ['waitingCustomer','Müştəridən geri dönüş gözlənilir','Waiting for customer response'],['search','Sifariş №','Order number'],
   ['allProducts','Bütün məhsullar','All products'],['orderCount','Sifariş sayı','Orders'],['sales','Satış','Sale'],['cost','Maya','Cost'],['profit','Qazanc','Profit'],
   ['customer','Müştəri','Customer'],['time','Vaxt','Time'],['quantity','Miqdar','Quantity'],['remaining','{n} ədəd qalıb','{n} remaining'],['password','Şifrə','Password'],
@@ -482,8 +487,99 @@
   ['Əvəzlənib','Replaced'],['Bu hesab artıq əvəzlənib. Yenə də əvəzləmək istəyirsiniz?','This account has already been replaced. Do you want to replace it again?']
  ]);for(const [az,en] of Object.values(D))toEn.set(az,en);
  for(const [az,[en]] of [...STOCK_TEXT,...REGISTRY_TEXT])toEn.set(az,en);
+ // These labels also occur in shared owner and staff templates.
+ const SELLER_UI=[
+  ['Eni dəyiş','Resize chat'],['İstifadəçilər','Members'],['Geri','Back'],['Menyu','Menu'],
+  ['Bu seçimə uyğun sifariş tapılmadı.','No orders match these filters.'],
+  ['Bütün paketlər üzrə sifarişə ayrılmamış hazır hesablar.','Unassigned ready accounts across all plans.'],
+  ['Tarixçə boşdur.','No transactions yet.'],['Şifrəni göstər','Show password'],['Şifrəni gizlət','Hide password'],
+  ['Problemli hesab','Problem account'],['⚠ Problemli hesab','⚠ Problem account'],['Stokdan','From stock'],['📦 Stokdan','📦 From stock'],
+  ['Yoxlama tələb olunur','Needs review'],['Satılmayıb','Unsold'],['Satılıb','Sold'],['Müddəti bitib','Expired'],
+  ['Otaq adı','Room name'],['Otaq bölgüsü','Room assignments'],['Otaq PIN-i — yalnız bu otaq','Room PIN — this room only'],
+  ['Bank təsdiqi gözlənilir','Awaiting bank confirmation'],['Stok tarixi tələb olunur','Stock expiry date required'],
+  ['Hesabın bitmə tarixi:','Account expiry:'],['Ödənilmiş müddətin sonu:','Paid through:'],
+  ['Bölgünü yenilə','Refresh room assignments'],['Hesabı yenidən yoxla','Check account again'],
+  ['Məhsul və paket','Product and plan'],['Hesab əlavə et','Add accounts'],
+  ['Hesabları stoka əlavə et','Add to stock'],['Bu hesab artıq stokdadır','This account is already in stock'],
+  ['Stokdakı hesablar','Stock accounts'],['Məhsullar üzrə hazır stok','Ready stock by product'],
+  ['Bu ayarı yalnız admin dəyişir','Only an administrator can change this setting'],
+  ['Çoxlu hesabı birdən yapışdır','Paste accounts in bulk'],['📋 Çoxlu yapışdır:','📋 Bulk paste:'],
+  ['e-poçt, şifrə','email, password'],['e-poçt, şifrə, otaq, PIN','email, password, room, PIN'],
+  ['— hər sətirdə bir hesab','— one account per line'],['məs. 7.99','e.g. 7.99'],
+  ['Hesab satışa hazırdır.','This account is ready to sell.'],['Hesabı hazır etmək mümkün olmadı.','Could not mark the account as ready.'],
+  ['Hazır hesab','Ready account'],['Hazır mesaj','Delivery message'],['Hazır mesajı yazın.','Enter the delivery message.'],
+  ['Hesab məlumatları','Account details'],['Hesab məlumatları yeniləndi.','Account details updated.'],
+  ['Məlumat kopyalandı.','Details copied.'],['Məlumatlar açıla bilmədi.','Could not open the details.'],
+  ['Hesabı satışa hazır stokdan silmək istəyirsiniz?','Remove this account from ready stock?'],
+  ['Hesab satışa hazır stokdan silindi.','Account removed from ready stock.'],
+  ['Hesab müştəriyə bağlandı. Əlavə balans tutulmadı.','Account assigned. No additional charge was made.'],
+  ['Saxlanılmadı.','Could not save.'],['Saxlanmadı.','Could not save.'],
+  ['Saxlanılmadı. Eyni əməliyyatı yenidən sınayın.','Could not save. Please try the same action again.'],
+  ['Paketi seçin','Select a plan'],['Məhsul seçin','Select a product'],['Məhsul adı tapılmadı','Unknown product'],
+  ['Məlum deyil','Unknown'],['Boş','Available'],['Seçildi:','Selected:'],['Bitmə:','Expires:'],
+  ['Müştəri tapılmadı.','No customer found.'],['Axtarış alınmadı.','Search failed.'],
+  ['Axtarış alınmadı. Yenidən cəhd edin.','Search failed. Please try again.'],['Axtarılır…','Searching…'],
+  ['Stok yüklənmədi. Yenidən cəhd edin.','Could not load stock. Please try again.'],
+  ['⚠ Stok siyahısı yüklənmədi. Son saxlanmış məlumat təhlükəsizdir.','⚠ Could not load stock. Your saved data is safe.'],
+  ['↻ Yenidən yüklə','↻ Reload'],['Məlumatları düzəlt','Edit details'],['Otağı / hesabı dəyiş','Replace room or account'],
+  ['Dəyişiklikləri saxla','Save changes'],['Dəyişikliyi saxla','Save changes'],['Dəyişməni təsdiqlə','Confirm change'],
+  ['Əlavə məlumat','Additional details'],['Boş hesab / otaq axtar','Search available accounts or rooms'],
+  ['Uyğun boş stok tapılmadı.','No compatible stock is available.'],['Köhnə hesab / otaq','Previous account or room'],
+  ['Satışa qaytarma — yoxlamaya ayır','Set aside for review'],['Satışa qaytar','Return to stock'],
+  ['Səbəb — şifrə və PIN yazmayın','Reason — do not enter a password or PIN'],
+  ['Ad, e-poçt və ya MirPanel ID-si','Name, email or MirPanel ID'],
+  ['Saxlanmış paket tam uyğun deyil. Düzgün paketi seçib yadda saxlayın.','The saved plan no longer matches. Select the correct plan and save.'],
+  ['Paket aktiv rezervdədir. Hazırda dəyişiklik etmək mümkün deyil.','This plan has an active reservation. Please try again later.'],
+  ['Təhvil və sifariş tarixçəsi qorunur','Delivery and order history is preserved'],
+  ['Hazır mesajla saxlanmış hesab','Account saved with a delivery message'],
+  ['Hesab əlavə edin və ya təhvil ayarını dəyişin.','Add an account or change the delivery setting.'],
+  ['Gözləyən sifarişlərin təhvili arxa planda yenidən yoxlanacaq.','Pending orders will be checked again for delivery.'],
+  ['Eyni düymə ilə yenidən cəhd edin. Mətnlər qorunub.','Try again using the same button. Your text was kept.'],
+  ['Nəticə təsdiqlənmədi.','Could not confirm the result.'],
+  ['Hesab reyestri yüklənmədi. Yenidən cəhd edin.','Could not load the account registry. Please try again.'],
+  ['Əlavə əməliyyatlar','More actions'],['Müştəriyə ver','Assign to customer'],['Məlumatı kopyala','Copy account details'],
+  ['Hazır et','Mark ready'],['Satış tarixçəsi','Sales history'],['Paylaşılan hesab','Shared account'],
+  ['Əvəzləmə','Replacement'],['Təkrar','Repeated'],['→ Əvəzləmə:','→ Replacement:'],['əvəzinə','replacing'],
+  ['müştəri','customer'],['satış','sale'],['əvəzləmə','replacement'],['müştəriyə verilib','assigned to customers'],
+  ['Bu hesab problemli kimi qeyd olunub və əvəzlənib','This account was flagged and replaced'],
+  ['Bu hesab üçün aktiv sifariş tapılmadı.','No active orders were found for this account.'],
+  ['Yeni e-poçt','New email'],['Seçilənlərə doldur','Apply to selected orders'],
+  ['Stok yoxlanılır…','Checking stock…'],['Hamısına eyni hesab','Use one account for all'],
+  ['Hamısını seç','Select all'],['Seç','Select'],['Sifarişi seç','Select order'],
+  ['Səbəb (istəyə görə)','Reason (optional)'],['Əvəzləməni göndər','Send replacement'],
+  ['Stokda uyğun hesab','Compatible accounts in stock'],['Stokda hazır hesab yoxdur','No ready accounts in stock'],
+  ['seçilib','selected'],['Stok məlumatları dolduruldu.','Account details filled from stock.'],
+  ['Stok seçimi ləğv edildi. Bu sətir üçün yeni hesabın bütün məlumatlarını daxil edin.','Stock selection released. Enter the replacement account details for this row.'],
+  ['sətir dolduruldu. Qalan sətirlər üçün uyğun boş stok tapılmadı.','rows filled. No compatible stock was found for the remaining rows.'],
+  ['Rezerv müddəti: 15 dəqiqə','Reservation: 15 minutes'],['Stok rezervinin vaxtı bitib.','The stock reservation expired.'],
+  ['sifarişə əvəzləmə göndərildi.','orders received replacements.'],
+  ['Hesabın bitməsi','Account expiry'],['Gündəlik xülasə','Daily summary'],['Yeni sifariş','New order'],
+  ['Yeni çat mesajı','New chat message'],['Sınaq göndər','Send test'],['Vəziyyət və dil','Status and language'],
+  ['✓ təsdiqlənib','✓ Verified'],['Azərbaycanca','Azerbaijani'],['Çat dili','Chat language'],
+  ['Sınaq məktubu növbəyə əlavə edildi.','Test email queued.'],['📷 Şəkli dəyiş','📷 Change photo'],
+  ['Seçili səbəb','Selected reason'],['Komanda üzvü','Team member'],['Hələ mesaj yazan üzv yoxdur.','No team members have posted yet.'],
+  ['Satış qiyməti','Sale price'],['Maya dəyəri','Cost'],['Satış sayı:','Sales:'],['Qiymət yazılmayıb:','Price not set:'],
+  ['Əvvəlki səhifə','Previous page'],['Növbəti səhifə','Next page'],['Yenilənmələr əlçatan deyil.','Renewals are unavailable.'],
+  ['Bitən məhsullar','Expired products'],['✓ Tamamlandı','✓ Delivered'],['ləğv edildi','cancelled'],['tamamlandı','delivered'],
+  ['Şifrə yenilənib','Password updated'],['Tamamladı:','Delivered by:'],['Qiymət təyin edilməyib','Price not set'],
+  ['⚠ Şifrə yanlışdır','⚠ Incorrect password'],['✓ Təhvil ver','✓ Deliver'],
+  ['Balans artırıldı','Balance topped up'],['Sifariş təhvil','Order delivery'],['Netflix satışı','Netflix sale'],
+  ['Düzəliş','Adjustment'],['Ödəniş qəbzi','Payment receipt'],['⬇ Yüklə','⬇ Download'],
+  ['Qəbzi açmaq mümkün olmadı.','Could not open the receipt.'],['✕ Bağla','✕ Close'],
+  ['📜 Tarixçə','📜 History'],['Tarixçə süzgəci','History filter'],['Artırma','Top-ups'],
+  ['Balansdan silinənlər','Debits'],['Növ','Type'],['Təsvir','Description'],['Qəbz','Receipt'],
+  ['Admin tərəfindən','By an administrator'],['🧾 Qəbzi aç','🧾 View receipt'],
+  ['Bu ay: artırma +','This month: credits +'],['· çıxılan −','· debits −'],
+  ['Məlumat alınmadı.','Could not load the information.'],['Əməliyyat saxlanılmadı.','Could not save the changes.']
+ ];
+ for(const [az,en] of SELLER_UI)toEn.set(az,en);
  const reverse=new Map([...toEn].filter(([az,en])=>az!==en).map(([az,en])=>[en,az]));
  PATTERNS.push(
+  [/^\d+ hesabı stoka əlavə et$/,'Add to stock'],
+  [/^(\d+) hazır$/,'$1 ready'],[/^Cəmi(?=[:\s])/,'Total'],
+  [/^(\d+) hesab artıq stokdadır\.$/,'$1 accounts already in stock.'],
+  [/^(\d+) gün qalıb$/,'$1 days left'],
+  [/^Bu ay: artırma \+(.*?) · çıxılan −(.*)$/,'This month: credits +$1 · debits −$2'],
   [/^(\d+) qiymətsiz$/,'$1 unpriced'],[/^Qiymətsiz: (\d+)$/,'Unpriced: $1'],[/^Qiymət yazılmayıb: (\d+)$/,'Price not set: $1'],
   [/^(\d+) sifariş · Satış (.*?) · Maya (.*?) · Mənfəət (.*?)(?: · (\d+) qiymətsiz)?$/,(m,n,s,c,p,u)=>n+' '+(n==='1'?'order':'orders')+' · Sales '+s+' · Cost '+c+' · Profit '+p+(u?' · '+u+' unpriced':'')],
   [/^(.*?) · Bu günədək$/,'$1 · Through today'],[/^(\d+) qeyd$/,'$1 records'],[/^(\d+) hesab tapıldı$/,'$1 accounts found'],
@@ -492,10 +588,10 @@
  window.MirpanelTeamI18n={
   dict,phrases:toEn,languages:codes,
   lang(){
+   const team=window.MirpanelTeam;
+   if(team?.role==='seller'||team?.role==='staff')return codes.includes(team.lang)?team.lang:team.role==='seller'?'en':'az';
    let unified;try{unified=localStorage.getItem('mp_lang');}catch{}
    if(['az','en'].includes(unified))return window.MirpanelTeam?.lang||unified;
-   if(window.MirpanelTeam?.role==='staff')return 'az';
-   if(window.MirpanelTeam?.role==='seller')return 'en';
    let local;try{local=localStorage.getItem(LANG_KEY);}catch{}
    const remote=window.MirpanelTeam?.lang;
    if(['ur','hi'].includes(local)||['ur','hi'].includes(remote))return 'en';
@@ -517,10 +613,11 @@
   },
   error(message,status,code){
    if(this.lang()==='az')return message||this.t('common.error');
-   const key=({TEAM_FORBIDDEN:'error.forbidden',TEAM_SESSION_REQUIRED:'error.session',ADMIN_SESSION_REQUIRED:'error.session'})[code]
-    ||({401:'error.session',403:'error.forbidden',404:'error.notFound',409:'error.conflict',422:'error.validation',400:'error.validation',502:'server.down',503:'server.down',504:'server.down'})[status];
+   if(code==='STOCK_DUPLICATE')return this.phrase('Bu hesab artıq stokdadır');
+   const key=({TEAM_FORBIDDEN:'error.forbidden',TEAM_SESSION_REQUIRED:'error.session',ADMIN_SESSION_REQUIRED:'error.session'})[code];
+   const fallback=({401:'error.session',403:'error.forbidden',404:'error.notFound',409:'error.conflict',422:'error.validation',400:'error.validation',502:'server.down',503:'server.down',504:'server.down'})[status];
    const translated=this.phrase(message||'');
-   return key?this.t(key):translated&&translated!==message?translated:this.t('common.error');
+   return key?this.t(key):translated&&translated!==message?translated:this.t(fallback||'common.error');
   },
   date(value,options={day:'numeric',month:'long',year:'numeric'}){
    const lang=this.lang(),date=new Date(value);
@@ -547,7 +644,7 @@
    return this.stock(text);
   },
   stock(text){
-   return this.lookup(STOCK_TEXT,text);
+   return STOCK_TEXT.has(text)?this.lookup(STOCK_TEXT,text):this.phrase(text);
   },
   registryLanguage(){
    return this.lang();
