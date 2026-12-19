@@ -14,6 +14,7 @@ import {ensureSupportAI,SUPPORT_AI_JOBS,supportAIEnabled,requestCustomerSupportR
  readSupportAISettings,customerAIAvailable,supportCatalog,asksForOperator,supportFactQuestion,handoffCopy,SUPPORT_AI_FAILURE,
  SUPPORT_AI_IMAGE_HANDOFF,SUPPORT_AI_OPERATOR_PROMPT,SUPPORT_AI_OPERATOR_RECEIPT} from './support-ai-reply.mjs';
 import {requireAllowed} from './group-control.mjs';
+import {canRecoverSupportAI} from './support-ai-recovery.mjs';
 const S='mirpanel_community.',fail=(status,message)=>Object.assign(Error(message),{status});
 const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(x);
 const guestViewKey=identity=>!identity.userId&&identity.guestHash?createHash('sha256').update('support-view:'+identity.guestHash).digest('hex'):null;
@@ -53,8 +54,9 @@ async function handoffAI(c,t,copy,hours){
  return true;
 }
 async function completeCustomerAI(pool,{threadId,messageId,sequence,userId,loadCatalog,factsOnly}){
- let response,hours;
+ let response,hours,timer;
  try{
+  response=await Promise.race([(async()=>{
   const [orders,{rows:history},settings]=await Promise.all([
    supportOwnedOrderFacts(pool,userId),
    pool.query(`select m.sender,m.body,coalesce(f.mime like 'image/%',false) as "hasImage",j.state='answered' as "aiAnswered"
@@ -64,13 +66,14 @@ async function completeCustomerAI(pool,{threadId,messageId,sequence,userId,loadC
     order by m.seq desc limit 40`,[threadId,sequence]),readSupportAISettings(pool)
   ]);
   hours=settings.hours;
-  response=settings.enabled?await requestCustomerSupportReply({
+  return settings.enabled?await requestCustomerSupportReply({
    orders,hours,catalog:loadCatalog?supportCatalog(await loadCatalog()):[],history:history.reverse(),knowledge:settings.entries.filter(entry=>entry.active),factsOnly
   }):{handoff:true};
+  })(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Object.assign(Error('AI timeout'),{code:'AI_TIMEOUT'})),18000);})]);
  }catch(error){
   response={handoff:true,error:['AI_UNAVAILABLE','AI_TIMEOUT','AI_REFUSED','AI_FAILED'].includes(error.code)?error.code:'AI_FAILED'};
   console.warn('SUPPORT_AI_REPLY_FAILED',response.error);
- }
+ }finally{clearTimeout(timer);}
  const c=await pool.connect();
  try{
   await c.query('begin');await c.query("set local statement_timeout='8s'");
@@ -181,14 +184,14 @@ async function transcript(c,t,q={},v={},targets=null){
  // Header: the team member who answers (photo, name, online within working hours). Not for the bot.
  // A partial page (after=seq) may hold no staff message: take the author of the thread's latest staff message.
  let head=lastTeam;if(t.mode==='agent'&&!head){const last=(await c.query(`select m.id::text,u.name,exists(select 1 from ${S}owner_identity o where o.user_id=m.actor_id) owner
-  from ${S}support_messages m left join ${S}"user" u on u.id=m.actor_id where m.thread_id=$1 and m.sender='staff' order by m.seq desc limit 1`,[t.id])).rows[0];
+  from ${S}support_messages m left join ${S}"user" u on u.id=m.actor_id where m.thread_id=$1 and m.sender='staff' and m.deleted_at is null order by m.seq desc limit 1`,[t.id])).rows[0];
   if(last){const a=(await teamAuthors(c,[last.id])).get(last.id)||(last.owner?await ownerAuthor(c):null);if(a)head={name:a.name,key:a.key,avatar:a.avatar||null};else if(last.name)head={name:last.name,key:null,avatar:null};}}
  let operator=null;if(t.mode==='agent'&&head){operator={name:head.name,avatarUrl:head.avatar,...(head.key?await supportOperator(c,head.key):{online:true})};}
  const lastCustomerAt=v.staff?null:(await c.query(`select created_at from ${S}support_messages where thread_id=$1 and sender='customer' order by seq desc limit 1`,[t.id])).rows[0]?.created_at??null;
  const live=(await c.query("select to_regclass('mirpanel_community.support_typing') is not null as ready")).rows[0]?.ready;
  const typingUntil=live&&t.status!=='closed'?(await c.query(`select max(expires_at) as until from (
   select expires_at from ${S}support_typing where thread_id=$1 and side=$2
-  union all select created_at+interval '15 seconds' from ${SUPPORT_AI_JOBS} where thread_id=$1 and state='pending' and $2='staff' and $3
+  union all select created_at+interval '20 seconds' from ${SUPPORT_AI_JOBS} where thread_id=$1 and state='pending' and $2='staff' and $3
  ) typing where expires_at>clock_timestamp()`,[t.id,v.staff?'customer':'staff',t.mode==='bot'])).rows[0]?.until:null;
  const aiFailure=live&&v.staff&&t.ai_handoff_at?(await c.query(`select failure_code from ${SUPPORT_AI_JOBS} where thread_id=$1 and state='handoff'
   and finished_at>=$2 and failure_code is not null order by finished_at desc limit 1`,[t.id,t.ai_handoff_at])).rows[0]?.failure_code:null;
@@ -249,7 +252,7 @@ export async function supportCustomer(pool,identity,action,b={},q={}, {loadCatal
  }
  const faq=action==='send'&&b.faqHandoff!==undefined?await supportFaq(pool):null;
  await ensurePrivateSupport(pool);
- const mayRequestAI=identity.userId&&(action==='send'&&b.messageAction===undefined||['session','start','thread','product-request','typing'].includes(action));
+ const mayRequestAI=identity.userId&&(action==='send'&&b.messageAction===undefined||['session','start','thread','product-request','typing','resume-ai'].includes(action));
  let aiReady=false,aiJob; if(mayRequestAI){try{await ensureSupportAI(pool);aiReady=true;}catch{/* Existing operator flow remains available. */}}
  const c=await pool.connect();let result;
  try{await c.query('begin');await c.query("set local statement_timeout='8s'");
@@ -294,7 +297,24 @@ export async function supportCustomer(pool,identity,action,b={},q={}, {loadCatal
   result={config:cfg,...await transcript(c,t,{},viewer),guestView:guestViewKey(identity)};
  }else{
   const t=await owned(c,identity,b.threadId||q.id,true);
-  if(action==='typing'){if(!aiReady)throw fail(503,'Yazma göstəricisi əlçatan deyil.');await requireAllowed(c,identity.userId);result=await supportTyping(c,t,'customer',b.active);}
+  async function resumeAI(requested){
+   if(!aiReady||!identity.userId||!['agent','waiting'].includes(t.mode))return false;
+   const {rows:[{activity}]}=await c.query(`select coalesce(
+    (select max(created_at) from ${S}support_messages where thread_id=$1 and sender='staff' and deleted_at is null),
+    (select max(created_at) from ${S}support_actions where thread_id=$1 and kind in ('claim','transfer','redirect-owner')),
+    $2::timestamptz) activity`,[t.id,t.created_at]);
+   if(!canRecoverSupportAI({...t,activity},requested)||!await supportAIEnabled(c))return false;
+   await c.query(`update ${S}support_threads set mode='bot',status='new',assigned_to=null,ai_handoff_at=null,updated_at=clock_timestamp() where id=$1`,[t.id]);
+   Object.assign(t,{mode:'bot',status:'new',assigned_to:null,ai_handoff_at:null});
+   await message(c,t,'system','AI-a qayıdıldı.',randomUUID(),null,'support-ai-resumed');
+   return true;
+  }
+  if(action==='resume-ai'){
+   await requireAllowed(c,identity.userId);
+   if(t.mode!=='bot'&&!await resumeAI(true))throw fail(409,'AI hazırda əlçatan deyil və ya operator hələ söhbətdədir.');
+   result={config:cfg,...await transcript(c,t,{},viewer)};
+  }
+  else if(action==='typing'){if(!aiReady)throw fail(503,'Yazma göstəricisi əlçatan deyil.');await requireAllowed(c,identity.userId);result=await supportTyping(c,t,'customer',b.active);}
   else if(['upload','file'].includes(action))result=await media(c,t,action,b,q,'customer');
   else if(action==='thread')result=await transcript(c,t,q,viewer);
   else if(action==='read'){await readAck(c,t,b.seq);result={ok:true,unread:Number((await c.query(`select count(*) n from ${S}support_messages m join ${S}support_threads t on t.id=m.thread_id where (t.user_id=$1 or (t.user_id is null and t.guest_hash=$2)) and m.sender in ('staff','bot') and m.seq>t.customer_read_seq`,[identity.userId,identity.guestHash])).rows[0].n)};}
@@ -311,6 +331,7 @@ export async function supportCustomer(pool,identity,action,b={},q={}, {loadCatal
    if(old){if(old.request_hash!==hash)throw fail(409,'Bu mesaj açarı artıq istifadə olunub.');result={...await transcript(c,t,{},viewer),replayed:true};}
    else{
     if(t.status==='closed')throw fail(409,'Yazışma bağlanıb. Yeni müraciət açın.');
+    if(!b.handoff&&!faq&&!asksForOperator(text)&&!extra.attachmentMime)await resumeAI(false);
     if(!identity.userId&&!b.topic&&b.handoff!==true){await c.query('select pg_advisory_xact_lock(hashtextextended($1,927001))',[identity.guestHash]);await c.query(`insert into ${S}support_guest_usage(guest_hash) values($1) on conflict do nothing`,[identity.guestHash]);const g=(await c.query(`select first_message,user_id from ${S}support_guest_usage where guest_hash=$1 for update`,[identity.guestHash])).rows[0];if(g.first_message||g.user_id)throw fail(403,'Yazışmaya davam etmək üçün daxil olun və ya qeydiyyatdan keçin');await c.query(`update ${S}support_guest_usage set first_message=$2 where guest_hash=$1`,[identity.guestHash,b.clientId]);}
     // Sequence cursors must not pass a lower customer seq that is still
     // uncommitted in another thread. Serialize customer event creation until
@@ -328,15 +349,15 @@ export async function supportCustomer(pool,identity,action,b={},q={}, {loadCatal
      const prior=(await c.query(`select body from ${S}support_messages where thread_id=$1 and seq<$2
       and sender in ('bot','staff') and deleted_at is null order by seq desc limit 1`,[t.id,saved.seq])).rows[0]?.body;
      const askedOperator=!!faq||b.handoff===true||asksForOperator(text);
-     const awaitingDetails=prior===SUPPORT_AI_OPERATOR_PROMPT;
+     const awaitingDetails=prior===SUPPORT_AI_OPERATOR_PROMPT&&!!t.ai_handoff_at;
      const factsOnly=t.mode==='waiting';
      const factQuestion=!extra.attachmentMime&&supportFactQuestion(text);
      if(askedOperator){
-      if(!awaitingDetails)await message(c,t,'bot',SUPPORT_AI_OPERATOR_PROMPT);
+      if(!awaitingDetails&&!t.ai_handoff_at)await handoffAI(c,t,SUPPORT_AI_OPERATOR_PROMPT,hours);
      }else if(awaitingDetails){
       const copy=extra.attachmentMime?.startsWith('image/')?SUPPORT_AI_IMAGE_HANDOFF:SUPPORT_AI_OPERATOR_RECEIPT;
       if(!await handoffAI(c,t,copy,hours))await message(c,t,'bot',copy);
-     }else if(factsOnly&&!factQuestion){
+     }else if(factsOnly&&(t.ai_handoff_at||!factQuestion)){
       t.status='waiting';
      }else if(extra.attachmentMime?.startsWith('image/'))await handoffAI(c,t,SUPPORT_AI_IMAGE_HANDOFF,hours);
      else if(!aiReady||(!cfg.aiEnabled&&!factQuestion)||!await supportAIEnabled(c)){
