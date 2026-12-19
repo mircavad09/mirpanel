@@ -113,6 +113,7 @@ export async function renewalExpiryDryRun(pool,{now=Date.now()}={}){
 export async function renewalQuote(c,user,catalog,input){
  if(!uuid(input.sourceId)||!Number.isInteger(input.planIndex))throw fail(400,'Abunəlik və paket seçin.');
  const source=(await subscriptionReminderEntries(c,[user],input.sourceId))[0];
+ if(source?.planStopped)throw fail(409,'Plan dayandırılıb.');
  if(!source?.expiresOn||!source.orderId||source.days<0)throw fail(409,'Abunəlik artıq bitib və ya müddəti müəyyən edilməyib.');
  if(['reserved','pending','preparing','renewal_waiting'].includes(source.renewalStatus))throw fail(409,'Bu abunəlik üçün yeniləmə artıq davam edir.');
  const p=catalog.products.find(p=>p.id===source.productId&&p.active!==false),plan=p?.plans?.[input.planIndex];
@@ -152,7 +153,9 @@ export async function scheduleRenewal(pool,user,catalog,input,{security}={}){
   const snap={fields:q.termsInfo.fields,termsVersion:q.termsInfo.termsVersion,...(security?{detailsTag:security.hashToken('scheduled-details:'+JSON.stringify(values))}:{}),...(Object.keys(values).length?{detailsCipher:security.encryptSecret(JSON.stringify(values))}:{}),title:q.p.title,planName:q.label,image:q.p.image||'',unitCents:q.cents,sourcePlanKey:q.key,duration:q.period.unit==='months'?q.period.count:null,durationMonths:q.period.unit==='months'?q.period.count:null,...(q.period.unit==='days'?{durationDays:q.period.count}:{}),quantity:1,productId:q.p.id,planIndex:input.planIndex};
   // LEG/RGA assignments are proven entitlements but not payment_orders rows.
   // Keep their real source identity/code, without inventing an old sale.
-  const sourceOrder=(await c.query('select id from public.payment_orders where id=$1',[q.source.orderId])).rows[0]?.id||null;
+  const savedSource=(await c.query("select id,to_jsonb(o)->>'plan_stopped_at' stopped from public.payment_orders o where id=$1 for share",[q.source.orderId])).rows[0];
+  if(savedSource?.stopped)throw fail(409,'Plan dayandırılıb.');
+  const sourceOrder=savedSource?.id||null;
   const r=(await c.query(`insert into ${T}(id,user_id,request_id,source_id,source_order_id,source_order_code,source_line,source_unit,base_expires_on,due_at,product_id,plan_key,plan_index,plan_signature,snapshot,period_unit,period_count,method,mode,cents,consent_at,state) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,clock_timestamp(),'authorized') returning *`,[crypto.randomUUID(),user,input.requestId,input.sourceId,sourceOrder,q.source.orderCode,q.source.sourceLine||1,q.source.sourceUnit||1,q.source.expiresOn,q.dueAt,q.p.id,q.key,input.planIndex,q.signature,snap,q.period.unit,q.period.count,q.method,input.mode,q.cents])).rows[0];
   await event(c,r,'authorized',input.mode==='auto_wallet'?'Müştəri yalnız bu yenilənmə üçün göstərilən məbləğin müddət bitəndə balansdan tutulmasına razılıq verdi.':'Müştəri əvvəlcədən ödənişi təsdiqlədi.');
   if(input.mode==='prepaid')await charge(c,r);

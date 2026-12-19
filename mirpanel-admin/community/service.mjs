@@ -72,6 +72,7 @@ import {searchReadyStock} from './ready-stock-search.mjs';
 import {netflixTableSecrets,netflixExtendMonth} from './netflix-room-stock.mjs';
 import {registryTable} from './netflix-registry.mjs';
 import {ensurePublicGroup,setPublicGroup} from './public-group.mjs';
+import {ensureOrderPlanStop} from '../order-plan-stop.mjs';
 import {ensureScheduledRenewals,createScheduledRenewalWorker,adminScheduledRenewals,scanRenewalRepair,repairSelectedRenewals} from './scheduled-renewals.mjs';
 import {renewalRecoveryReport,publicRecoveryReport} from './renewal-recovery.mjs';
 import {ensureRenewalTiming,createExactRenewalWorker} from './renewal-timing.mjs';
@@ -103,7 +104,7 @@ export function createOwnerCommunity(env=process.env,options={}){
   // Hourly Netflix room reminders (5 days, 3 days, 1 day after), Baku calendar.
   const readyQueue=publicEnabled&&createReadyStockQueue(workerPool,()=>createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}),{onDelivered:()=>{sellerStockChanged();return orderMailer?.wake();}});
   if(publicEnabled)await ensurePublicGroup(pool);
-  if(publicEnabled)await ensureScheduledRenewals(pool);
+  if(publicEnabled){await ensureScheduledRenewals(pool);await ensureOrderPlanStop(pool);}
   if(publicEnabled)void scanRenewalRepair(workerPool).catch(()=>console.warn('RENEWAL_REPAIR_SCAN_FAILED'));
   if(publicEnabled)await ensureRenewalTiming(pool);
   const renewalQueue=publicEnabled&&options.loadCatalog&&createScheduledRenewalWorker(pool,options.loadCheckoutCatalog||options.loadCatalog,()=>createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}),{onWork:()=>{void readyQueue?.wake();void orderMailer?.wake();}});
@@ -252,7 +253,7 @@ return {async replaceProblemStock(security,actor,input){const r=await init();con
   const {pool,auth}=await init(),session=await auth.api.getSession({headers:fromNodeHeaders(req.headers)}),user=session?.user;
   if(!user)throw Object.assign(Error('Hesabınıza daxil olun.'),{status:401});
   if(publicEnabled){await requireAllowed(pool,user.id);}else if(!await isOwner(pool,user))throw Object.assign(Error('Bu hesaba giriş bağlıdır.'),{status:403});
-  const fields="to_jsonb(o)->>'rejection_reason' as rejection_reason,to_jsonb(o)->>'rejected_at' as rejected_at,to_jsonb(o)->>'product_id' as product_id,to_jsonb(o)->>'plan_id' as plan_id,(to_jsonb(o)->>'duration_months')::integer as duration_months,to_jsonb(o)->>'service_expires_on' as service_expires_on,o.id,o.checkout_snapshot,o.order_code,o.product_title,o.plan_name,o.amount,o.currency,o.created_at,o.completed_at,o.status,to_jsonb(o)->'fulfillment_cancellation' as fulfillment_cancellation,(to_jsonb(o)->>'payment_confirmed')::boolean as payment_confirmed,(to_jsonb(o)->>'quantity')::integer as quantity,o.receipt_path,o.receipt_mime,o.receipt_deleted_at";
+  const fields="to_jsonb(o)->>'rejection_reason' as rejection_reason,to_jsonb(o)->>'rejected_at' as rejected_at,to_jsonb(o)->>'product_id' as product_id,to_jsonb(o)->>'plan_id' as plan_id,(to_jsonb(o)->>'duration_months')::integer as duration_months,to_jsonb(o)->>'service_expires_on' as service_expires_on,to_jsonb(o)->'plan_stop_snapshot' as plan_stop_snapshot,o.id,o.checkout_snapshot,o.order_code,o.product_title,o.plan_name,o.amount,o.currency,o.created_at,o.completed_at,o.status,to_jsonb(o)->'fulfillment_cancellation' as fulfillment_cancellation,(to_jsonb(o)->>'payment_confirmed')::boolean as payment_confirmed,(to_jsonb(o)->>'quantity')::integer as quantity,o.receipt_path,o.receipt_mime,o.receipt_deleted_at";
   const base=`select ${fields},to_jsonb(o)->>'payment_source' as payment_source,(select display_name from public.payment_methods where id=(to_jsonb(o)->>'method_id')::uuid) as document_payment_method from community_order_owners l join public.payment_orders o on o.id=l.order_id where l.user_id=$1 and coalesce(to_jsonb(o)->>'fulfillment_hold','')<>'renewal_scheduled'`;
   const scope={userId:user.id,cancellationEvidence:ids=>cancellationEvidence(pool,ids),refundEvidence:ids=>readOrderRefundEvidence(pool,user.id,ids),catalog:options.loadCatalog,page:async(before,id)=>(await pool.query(base+' and '+customerOrderConfirmedSql()+' and ($2::timestamptz is null or (o.created_at,o.id)<($2::timestamptz,$3::uuid)) order by o.created_at desc,o.id desc limit 21',[user.id,before,id])).rows,owned:async id=>(await pool.query(base+' and o.id=$2::uuid',[user.id,id])).rows[0]||null,byCode:async code=>(await pool.query(base+' and o.order_code::text=$2',[user.id,code])).rows[0]||null,...(publicEnabled?{supplierProgress:ids=>epinbyProgress(pool,ids),deliveries:ids=>deliveryRecords(pool,ids),codes:id=>ownerCodes(pool,user.id,id)}:{})};
   const inputBase=`select ${fields},to_jsonb(o)->>'fulfillment_hold' as fulfillment_hold,to_jsonb(o)->>'payment_source' as payment_source
