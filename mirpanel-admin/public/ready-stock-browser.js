@@ -137,12 +137,27 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
      const button=el('button','btn',icon);button.type='button';button.setAttribute('aria-label',ui(title));
      button.onclick=()=>onAccountAction(row,action==='copy'?'view':action,button);actions.append(button);
     }
-    const more=el('details','readyAccountActionsMenu'),summary=el('summary','btn','⋯');
-    summary.setAttribute('aria-label',ui('Əlavə əməliyyatlar'));more.append(summary);
+    const more=el('div','readyAccountActionsMenu'),trigger=el('button','btn','⋯');
+    trigger.type='button';trigger.setAttribute('aria-label',ui('Əlavə əməliyyatlar'));more.append(trigger);
     const menu=el('div','readyAccountActionsItems');
-    for(const [title,action] of [['Müştəriyə ver','bind'],['Məlumatı kopyala','copy'],['Sil','delete']]){
-     const button=el('button','btn',ui(title));button.type='button';
-     button.onclick=()=>{more.open=false;void onAccountAction(row,action,button);};menu.append(button);
+    menu.popover='auto';trigger.popoverTargetElement=menu;
+    trigger.addEventListener('click',()=>{
+     const anchor=trigger.getBoundingClientRect(),edge=8;
+     menu.style.left=Math.max(edge,Math.min(anchor.right-210,document.documentElement.clientWidth-210-edge))+'px';
+     menu.style.top=anchor.bottom+4+'px';
+    });
+    menu.addEventListener('toggle',()=>{
+     if(!menu.matches(':popover-open'))return;
+     const anchor=trigger.getBoundingClientRect(),bounds=menu.getBoundingClientRect(),edge=8;
+     const below=anchor.bottom+4;
+     menu.style.left=Math.max(edge,Math.min(anchor.right-bounds.width,document.documentElement.clientWidth-bounds.width-edge))+'px';
+     menu.style.top=Math.max(edge,below+bounds.height<=innerHeight-edge?below:anchor.top-bounds.height-4)+'px';
+    });
+    for(const [title,action,icon] of [['Müştəriyə ver','bind','↗'],['Məlumatı kopyala','copy','⧉'],['Sil','delete','×']]){
+     const button=el('button','btn',undefined);button.type='button';button.dataset.action=action;
+     const symbol=el('span','',icon);symbol.setAttribute('aria-hidden','true');
+     button.append(symbol,ui(title));
+     button.onclick=()=>{menu.hidePopover();void onAccountAction(row,action,button);};menu.append(button);
     }
     more.append(menu);actions.append(more);return node;
    }
