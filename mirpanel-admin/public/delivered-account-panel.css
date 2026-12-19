@@ -82,6 +82,9 @@
  #paymentOrdersList .mpTerminalOrder .paymentOrderFinance:has(.deliveredAccountMobileTrigger) .paymentOrderActions{
   flex:0 0 auto;flex-wrap:nowrap!important;gap:3px!important
  }
+ #paymentOrdersList .paymentOrderAdminCard.mpCompactOrder.mpTerminalOrder:has(.deliveredAccountHost){
+  padding-block:4px!important
+ }
  #paymentOrdersList .mpTerminalOrder .paymentOrderFinance:has(.deliveredAccountMobileTrigger) .paymentOrderMoney{
   flex:1 1 0;min-width:0
  }
