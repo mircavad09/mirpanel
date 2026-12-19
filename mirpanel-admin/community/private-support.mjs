@@ -192,9 +192,14 @@ async function transcript(c,t,q={},v={},targets=null){
  const agent=t.assigned_to?(await c.query(`select coalesce(nullif(trim(concat_ws(\' \',p.first_name,p.last_name)),\'\'),nullif(p.display_name,\'\'),u.name) name from ${S}"user" u left join ${S}community_profiles p on p.user_id=u.id where u.id=$1`,[t.assigned_to])).rows[0]?.name:null;
  // Header: the team member who answers (photo, name, online within working hours). Not for the bot.
  // A partial page (after=seq) may hold no staff message: take the author of the thread's latest staff message.
- let head=lastTeam;if(t.mode==='agent'&&!head){const last=(await c.query(`select m.id::text,u.name,exists(select 1 from ${S}owner_identity o where o.user_id=m.actor_id) owner
-  from ${S}support_messages m left join ${S}"user" u on u.id=m.actor_id where m.thread_id=$1 and m.sender='staff' and m.deleted_at is null order by m.seq desc limit 1`,[t.id])).rows[0];
-  if(last){const a=(await teamAuthors(c,[last.id])).get(last.id)||(last.owner?await ownerAuthor(c):null);if(a)head={name:a.name,key:a.key,avatar:a.avatar||null};else if(last.name)head={name:last.name,key:null,avatar:null};}}
+ let head=lastTeam,lastStaffMessage=null;
+ if(!v.staff||t.mode==='agent'&&!head){const last=(await c.query(`select m.id::text,m.created_at,u.name,case when p.blocked=false then p.avatar_path end avatar_path,
+  exists(select 1 from ${S}owner_identity o where o.user_id=m.actor_id) owner
+  from ${S}support_messages m left join ${S}"user" u on u.id=m.actor_id left join ${S}community_profiles p on p.user_id=m.actor_id
+  where m.thread_id=$1 and m.sender='staff' and m.deleted_at is null and ($2 or m.request_hash is distinct from '${INTAKE_NOTE}') order by m.seq desc limit 1`,[t.id,!!v.staff])).rows[0];
+  if(last){const a=team.get(last.id)||(await teamAuthors(c,[last.id])).get(last.id)||(last.owner?await ownerAuthor(c):null);
+   if(!v.staff)lastStaffMessage={name:a?.name||last.name||'Əməkdaş',avatarUrl:a?.avatar||(last.avatar_path?avatarSource(last):null),createdAt:last.created_at};
+   if(t.mode==='agent'&&!head){if(a)head={name:a.name,key:a.key,avatar:a.avatar||null};else if(last.name)head={name:last.name,key:null,avatar:null};}}}
  let operator=null;if(t.mode==='agent'&&head){operator={name:head.name,avatarUrl:head.avatar,...(head.key?await supportOperator(c,head.key):{online:true})};}
  const lastCustomerAt=v.staff?null:(await c.query(`select created_at from ${S}support_messages where thread_id=$1 and sender='customer' order by seq desc limit 1`,[t.id])).rows[0]?.created_at??null;
  const live=(await c.query("select to_regclass('mirpanel_community.support_typing') is not null as ready")).rows[0]?.ready;
@@ -207,7 +212,7 @@ async function transcript(c,t,q={},v={},targets=null){
  const typingOperator=typingAuthor?{name:typingAuthor.name,avatar:typingAuthor.avatar||null}:null;
  const aiFailure=live&&v.staff&&t.ai_handoff_at?(await c.query(`select failure_code from ${SUPPORT_AI_JOBS} where thread_id=$1 and state='handoff'
   and finished_at>=$2 and failure_code is not null order by finished_at desc limit 1`,[t.id,t.ai_handoff_at])).rows[0]?.failure_code:null;
- return {authors,revision,changes,typingUntil:typing?.until??null,typingIsAI:typing?.is_bot===true,aiFailure,...(me?{me}:{}),thread:{...(!v.staff?{lastCustomerAt,typingOperator}:{}),operator,staffReadSeq:staffRead,customerReadSeq:String(t.customer_read_seq),operatorName:head?.name||agent||null,id:t.id,status:t.status,mode:t.mode,assigned:!!t.assigned_to,userId:t.user_id||null},messages:forward?rows.slice(0,page):rows.slice(0,page).reverse(),more:rows.length>page};
+ return {authors,revision,changes,typingUntil:typing?.until??null,typingIsAI:typing?.is_bot===true,aiFailure,...(me?{me}:{}),thread:{...(!v.staff?{lastCustomerAt,lastStaffMessage,typingOperator}:{}),operator,staffReadSeq:staffRead,customerReadSeq:String(t.customer_read_seq),operatorName:head?.name||agent||null,id:t.id,status:t.status,mode:t.mode,assigned:!!t.assigned_to,userId:t.user_id||null},messages:forward?rows.slice(0,page):rows.slice(0,page).reverse(),more:rows.length>page};
 }
 function bodyText(value){if(typeof value!=='string'||!value.trim()||value.trim().length>2000)throw fail(400,'1–2000 simvolluq mesaj yazın.');return value.trim();}
 async function readAck(c,t,value,actor=null){const n=seq(value);if(actor)await c.query(`insert into ${S}support_staff_reads(thread_id,actor_id,last_seq) values($1,$2,least($3::bigint,coalesce((select max(seq) from ${S}support_messages where thread_id=$1),0))) on conflict(thread_id,actor_id) do update set last_seq=greatest(${S}support_staff_reads.last_seq,excluded.last_seq)`,[t.id,actor,n]);else await c.query(`update ${S}support_threads set customer_read_seq=greatest(customer_read_seq,least($2::bigint,coalesce((select max(seq) from ${S}support_messages where thread_id=$1),0))) where id=$1`,[t.id,n]);await c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread:t.id})]);}

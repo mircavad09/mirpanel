@@ -42,6 +42,15 @@ body #supportWidget[data-support-open=true] .support-fab{display:none!important}
 #supportWidget #aiSupportPanel .support-private-message>.sc-message-actions{grid-column:2;grid-row:2;align-self:end;opacity:1;gap:2px}
 #supportWidget #aiSupportPanel .support-private-message.sc-own>.sc-message-actions{grid-column:1;order:initial}
 #supportWidget #aiSupportPanel .sc-message-actions .sc-reply{position:static}
+#supportWidget #aiSupportPanel .sc-message-actions .sc-reply,
+#supportWidget #aiSupportPanel .sc-menu-trigger,
+#supportWidget #aiSupportPanel .mp-chat-order-reply{min-width:28px!important;min-height:28px!important;background:transparent!important;border:0!important;box-shadow:none!important;color:#9aa0a8!important}
+#supportWidget #aiSupportPanel .mp-chat-order-reply svg{width:16px;height:16px;padding:0;background:transparent;border:0;box-shadow:none}
+#supportWidget #aiSupportPanel .sc-message-actions .sc-reply:hover,
+#supportWidget #aiSupportPanel .sc-menu-trigger:hover,
+#supportWidget #aiSupportPanel .mp-chat-order-reply:hover{color:#fff!important}
+#supportWidget #aiSupportPanel .mp-chat-order-reply:is(:hover,:active) svg{background:transparent}
+#supportWidget #aiSupportPanel #supportLiveState.is-routing{color:#f5c400}
 #supportWidget #aiSupportPanel .sc-message-actions .sc-copy{display:none!important}
 #supportWidget #aiSupportPanel .support-private-message:is(:hover,:focus-within) .sc-copy{display:grid!important}
 #supportWidget #aiSupportPanel .sc-avatar{left:-30px;bottom:18px;width:24px;height:24px;background-color:#3b3b40}
