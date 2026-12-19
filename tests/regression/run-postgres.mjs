@@ -24,6 +24,7 @@ const checks=[
  ['--test','tests/regression/admin-compact-mobile.test.mjs'],
  ['--test','tests/regression/renewal-expiry-evidence.test.mjs'],
  ['--test','tests/regression/renewed-subscription-date.test.mjs'],
+ ['--test','tests/regression/renewal-a4.test.mjs'],
  ['scripts/test-deferred-renewal-cart-postgres.mjs'],
  ['scripts/test-epoint-cart-return.mjs'],
  ['scripts/test-order-customer-response.mjs'],

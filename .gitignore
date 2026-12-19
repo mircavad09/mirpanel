@@ -9,3 +9,4 @@ payment-test-artifacts/
 receipt-worker/models/
 *.dump
 MirpanelPrivateBackups/
+MirPanel-Private-Backups/
