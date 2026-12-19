@@ -388,7 +388,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
    if(d.pagination)params.set('page',d.pagination.page);
    visibleQuery=params.toString();
    list.inert=false;
-   status.textContent=d.items.length?'':'Bu seçimə uyğun sifariş tapılmadı.';
+   status.textContent=d.items.length?'':tx('empty','Bu seçimə uyğun sifariş tapılmadı.');
    pagination=d.pagination;
    if(pagination){
     page=pagination.page;pager.hidden=pagination.totalPages<2;

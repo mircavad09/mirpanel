@@ -303,6 +303,7 @@
  ])D['team.settings.'+k]=[az,en];
  for(const [k,az,en] of [
   ['pending','Gözləyir','Pending'],['today','Bu gün','Delivered today'],['all','Hamısı','All orders'],['cancelled','Ləğv','Cancelled'],
+  ['empty','Bu seçimə uyğun sifariş tapılmadı.','No orders match these filters.'],
   ['waitingCustomer','Müştəridən geri dönüş gözlənilir','Waiting for customer response'],['search','Sifariş №','Order number'],
   ['allProducts','Bütün məhsullar','All products'],['orderCount','Sifariş sayı','Orders'],['sales','Satış','Sale'],['cost','Maya','Cost'],['profit','Qazanc','Profit'],
   ['customer','Müştəri','Customer'],['time','Vaxt','Time'],['quantity','Miqdar','Quantity'],['remaining','{n} ədəd qalıb','{n} remaining'],['password','Şifrə','Password'],
