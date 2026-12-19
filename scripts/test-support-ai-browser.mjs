@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import {pathToFileURL} from 'node:url';
+import {requestCustomerSupportReply,supportCatalog,SUPPORT_AI_OPERATOR_PROMPT} from '../mirpanel-admin/community/support-ai-reply.mjs';
 const pw=process.env.MIRPANEL_PLAYWRIGHT;
 const {chromium}=await import(pw?(pw.startsWith('file:')?pw:pathToFileURL(pw).href):'playwright');
 
@@ -12,13 +13,14 @@ const messages=['system','bot'].map((sender,i)=>({id:String(i),seq:String(i+1),s
  body:i?'Salam! Sizə necə kömək edə bilərəm?':'Sınaq: gizli sistem sətri',created_at:'2026-12-17T12:00:00Z'}));
 let settings={enabled:true,entries:[]};
 const faq={start:'10:00',end:'00:00',categories:[{name:'Sınaq FAQ',questions:[{question:'Saxlanmış sual',answer:'Saxlanmış cavab'}]}]};
+const catalog=supportCatalog({products:[{id:'capcut',title:'CapCut Pro',plans:[{label:'1 Ay (endirim)',price:4.99}]}]});
 const server=http.createServer(async(req,res)=>{
  const path=new URL(req.url,'http://local').pathname,action=path.split('/').at(-1);
  const respond=(type,data)=>{res.setHeader('Content-Type',type);res.end(data);};
  const html=body=>respond('text/html; charset=utf-8','<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">'+body);
  const json=value=>respond('application/json',JSON.stringify(value));
  try{
-  if(path==='/customer')return html('<link rel="stylesheet" href="/support-widget.css"><main id="supportWidget" data-support-open="true"><button id="aiSupportToggle" aria-expanded="true"></button><section id="aiSupportPanel" class="support-panel is-open"><div class="support-messages"></div></section></main><script>window.mirpanelAccountProfile={id:"a"}</script><script type="module">import {mountPrivateSupport} from "/community-assets/private-support-customer.js";mountPrivateSupport(document.querySelector("main"));</script>');
+  if(path==='/customer')return html('<link rel="stylesheet" href="/support-widget.css"><main id="supportWidget" data-support-open="true"><button id="aiSupportToggle" aria-expanded="true"></button><section id="aiSupportPanel" class="support-panel is-open"><header><div class="support-heading"><strong id="aiSupportTitle"></strong><small id="supportLiveState"></small></div></header><div class="support-messages"></div></section></main><script>window.mirpanelAccountProfile={id:"a"}</script><script type="module">import {mountPrivateSupport} from "/community-assets/private-support-customer.js";mountPrivateSupport(document.querySelector("main"));</script>');
   if(path==='/admin')return html('<link rel="stylesheet" href="/community-assets/private-support.css"><main></main><script type="module">import {mountSupportDesk} from "/community-assets/private-support-staff.js";const api=async(a,b)=>(await fetch("/fixture/"+a,b?{method:"POST",body:JSON.stringify(b)}:{})).json(); mountSupportDesk(document.querySelector("main"),{admin:true,api});</script><section id="ai-settings"></section><script type="module">import {mountSupportAI} from "/community-assets/support-ai-admin.js"; mountSupportAI(document.querySelector("#ai-settings"),async(a,b)=>(await fetch("/fixture/"+a,b?{method:"POST",body:JSON.stringify(b)}:{})).json());</script>');
   if(path.startsWith('/fixture/')){
    if(action==='list')return json({owner:true,actor:'owner',counts:{},threads:[{id,status:'new',mode:'bot',customer:'Nümunə müştəri'}]});
@@ -32,6 +34,18 @@ const server=http.createServer(async(req,res)=>{
   }
   if(path.startsWith('/api/')){
    if(action==='session'||action==='thread')return json({authenticated:true,accountId:'a',config:{aiEnabled:true},thread,messages,typingUntil});
+   if(action==='faq')return json(faq);
+   if(action==='send'){
+    let raw='';for await(const part of req)raw+=part;const input=JSON.parse(raw);
+    const body=input.handoff?'Operatorla danışmaq istəyirəm.':input.body;
+    const append=(sender,text,client_id)=>{
+     const seq=String(messages.length+1);messages.push({id:seq,seq,sender,body:text,client_id,created_at:new Date().toISOString()});
+    };
+    append('customer',body,input.clientId);
+    const reply=await requestCustomerSupportReply({orders:[],knowledge:[],catalog,history:messages},{});
+    append('bot',reply.text);
+    return json({thread,messages,acceptedClientId:input.clientId});
+   }
    return json({});
   }
   if(!/^\/(?:community-assets\/[a-z.-]+|support-widget\.css|checkout-sounds\.js|notification-sounds\.js)$/.test(path)){res.statusCode=404;return res.end();}
@@ -44,7 +58,8 @@ const base='http://127.0.0.1:'+server.address().port;
 let browser;
 try{
  browser=await chromium.launch(process.platform==='win32'?{channel:'chrome'}:{});
- await fs.mkdir('outputs/support-ai',{recursive:true});
+ const output=process.env.MIRPANEL_AI_SHOTS||'outputs/support-ai';
+ await fs.mkdir(output,{recursive:true});
  for(const width of [390,1280]){
   typingUntil=new Date(Date.now()+6000).toISOString();
   const page=await browser.newPage({viewport:{width,height:850}}),errors=[];
@@ -56,8 +71,20 @@ try{
   await page.getByText('MirPanel yazır',{exact:true}).waitFor({state:'hidden',timeout:8000});
   assert.equal(await page.getByText(messages[0].body,{exact:true}).count(),0);
   await page.waitForFunction(()=>[...document.images].some(img=>img.src.endsWith('mirpanel-ai-logo.svg')&&img.complete&&img.naturalWidth===256));
+  const input=page.getByRole('textbox',{name:'Dəstək mesajınız'});
+  await input.fill('CapCut neçəyədir');await page.getByRole('button',{name:'Mesajı göndər'}).click();
+  await page.getByText(/4,99 ₼/).last().waitFor();
+  await page.getByRole('link',{name:'https://mirpanel.com/mehsul/capcut'}).last().waitFor();
+  await page.getByLabel('Yardım və ayarlar').click();
+  await page.getByRole('button',{name:'Qiymətlər',exact:true}).waitFor();
+  await page.screenshot({path:output+'/support-questions-'+width+'.png'});
+  await page.getByRole('button',{name:'Qiymətlər',exact:true}).click();
+  await page.getByText('Hansı məhsulun qiymətini və paketlərini öyrənmək istəyirsiniz?',{exact:true}).last().waitFor();
+  await page.getByRole('button',{name:'Operatorla danış',exact:true}).click();
+  await page.getByText(SUPPORT_AI_OPERATOR_PROMPT,{exact:true}).last().waitFor();
+  assert.equal(await page.locator('#aiSupportTitle').textContent(),'MirPanel AI');
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-  await page.screenshot({path:'outputs/support-ai/customer-'+width+'.png'});
+  await page.screenshot({path:output+'/support-intake-'+width+'.png'});
   staffTypingUntil=new Date(Date.now()+6000).toISOString();
   await page.goto(base+'/admin');
   await page.locator('.ps-thread').first().click();
@@ -78,8 +105,9 @@ try{
   assert.equal(await page.getByLabel('Cavab',{exact:true}).inputValue(),'Saxlanmış cavab');
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   assert.deepEqual(errors,[]);
-  await page.screenshot({path:'outputs/support-ai/admin-'+width+'.png'});
+  await page.screenshot({path:output+'/support-admin-'+width+'.png'});
   await page.close();
+  messages.splice(2);
   console.log('PASS '+width+'px: hidden system rows, AI logo, knowledge editor and no page errors');
  }
 }finally{await browser?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}

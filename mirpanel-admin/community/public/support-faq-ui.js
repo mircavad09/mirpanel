@@ -1,4 +1,5 @@
 const greeting='Salam 👋 MirPanel-ə xoş gəlmisiniz. Sualınız aşağıdakılardan birinə uyğundursa, cavabı dərhal görəcəksiniz. Uyğun deyilsə, operatora yazın.';
+export const supportQuickQuestions=['Sifarişimi harada görərəm?','Hesab məlumatlarım haradadır?','Necə alım?','Nə vaxt hazır olur?','Qiymətlər','Problemim var'];
 const node=(tag,text,cls)=>{const n=document.createElement(tag);n.className=cls||'';if(text)n.textContent=text;return n;};
 function button(text,run,cls){
  const b=node('button',text,cls);b.type='button';b.onclick=run;return b;
@@ -49,6 +50,7 @@ export function mountSupportFaq(area,topics,handoff,actions){
   }
  }
  return {
+  showConversation(){show('operator');},
   async load(){try{categories=(await actions.load()).categories||[];}catch{}draw();},
   sync(next,waiting){if(next===active&&waiting===busy)return;if(next&&!active&&view==='main')view='operator';if(!next&&active){sent=false;view='main';}active=next;busy=waiting;draw();},
   reset(){active=false;sent=false;show('main');}
