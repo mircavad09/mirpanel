@@ -6,6 +6,7 @@ const checks=[
  ['--test','tests/regression/payment-cash-summary.test.mjs'],
  ['--test','tests/regression/epoint-rrn-display.test.mjs'],
  ['--test','tests/regression/stock-editor.test.mjs'],
+ ['--test','tests/regression/stock-add-partial.test.mjs'],
  ['--test','tests/regression/supabase-egress.test.mjs'],
  ['--test','tests/regression/unified-login.test.mjs'],
  ['--test','tests/regression/sold-stock-unified.test.mjs'],

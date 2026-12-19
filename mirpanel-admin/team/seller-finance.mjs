@@ -121,7 +121,7 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
   const result=await tx(pool,async c=>{
    const {account,grants}=await access(c,actor),p=catalog.products.find(x=>x.id===input.productId),pl=p?.plans?.[input.index];
    if(!grants.includes(input.productId))throw denied();
-   if(!pl||pl.active===false||p.active===false||signature(pl)!==input.planSignature)throw bad(409,'Paketi yenidən seçin.');
+   if(!pl||pl.active===false||p.active===false||signature(pl)!==input.planSignature)throw Object.assign(bad(409,'Paketi yenidən seçin.'),{code:'READY_STOCK_PLAN_CHANGED'});
    const label='team-seller:'+account;
    if(p.id==='netflix'){
     if(!Array.isArray(input.netflixRoomCards)||!input.netflixRoomCards.length)throw bad(400,'Netflix hesabı və otağı seçin.');
