@@ -146,6 +146,9 @@ test('real owner card renderer lazily opens the delivered panel at 390 and 1280 
    await card.getByText('№ TEST-15451',{exact:true}).waitFor();
    const panel=card.locator('.deliveredAccountPanel');
    await panel.waitFor({state:'attached'});
+   await page.waitForFunction(()=>Boolean(document.querySelector('link[data-delivered-account]')?.sheet));
+   await card.locator('.paymentOrderLineFields').getByText('Test-Pass-123',{exact:true}).waitFor();
+   await page.evaluate(async()=>{await document.fonts.ready;await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));});
    if(width===390){
     assert.equal(await panel.evaluate(n=>n.open),false);
     assert.equal(await page.evaluate(()=>window.panelReads),0);
