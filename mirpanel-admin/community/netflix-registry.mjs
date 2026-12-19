@@ -426,7 +426,7 @@ export async function sendNetflixReminders(pool,send,today=bakuDate()){
  const scheduled=(await pool.query("select to_regclass('mirpanel_community.scheduled_renewals') present")).rows[0]?.present;
  const {rows}=await pool.query(`select x.stage,d.id delivery_id,o.id order_id,o.service_expires_on::text expires_on,u.email
   from unnest($1::text[],$2::date[]) x(stage,day)
-  join public.payment_orders o on o.service_expires_on=x.day
+  join public.payment_orders o on o.service_expires_on=x.day and to_jsonb(o)->>'plan_stopped_at' is null
   join ${S}customer_order_deliveries d on d.order_id=o.id
   join ${S}community_order_owners l on l.order_id=o.id
   join ${S}"user" u on u.id=l.user_id and u."emailVerified" and u.email<>''

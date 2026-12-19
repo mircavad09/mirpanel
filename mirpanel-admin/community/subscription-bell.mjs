@@ -14,7 +14,7 @@ async function ensure(pool){
 }
 export function subscriptionBellSeeds(entries,today,now=Date.now()){
  return entries.flatMap(row=>{
-  if(!uuid.test(row.id||'')||row.estimated||!row.expiresOn||!row.startsOn||row.openRenewal?.paid)return [];
+  if(row.planStopped||!uuid.test(row.id||'')||row.estimated||!row.expiresOn||!row.startsOn||row.openRenewal?.paid)return [];
   const exact=typeof row.expiresAt==='string'&&Number.isFinite(Date.parse(row.expiresAt))?row.expiresAt:null;
   const ended=exact?Date.parse(exact)<=now:row.expiresOn<today;
   if(ended&&shiftCalendarDays(row.expiresOn,30)<today)return [];

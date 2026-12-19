@@ -11,6 +11,7 @@ export function subscriptionExpired({expiresAt,expiresOn},now=Date.now()){
 export function orderSubscriptionExpired(order,delivered,now,scheduledExpiry){
  if(!order||!delivered||order.fulfillment_cancellation||!order.payment_confirmed||
     ['rejected','cancelled','expired'].includes(order.status))return false;
+ if(order.plan_stop_snapshot?.cutoffAt)return subscriptionExpired({expiresAt:order.plan_stop_snapshot.cutoffAt},now);
  const items=order.checkout_snapshot?.items;
  if(items?.length>1||Number(order.quantity||1)!==1)return false;
  return subscriptionExpired({expiresAt:scheduledExpiry||order.service_expires_at||items?.[0]?.serviceExpiresAt,

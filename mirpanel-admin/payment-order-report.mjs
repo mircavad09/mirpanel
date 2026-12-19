@@ -66,6 +66,22 @@ export function aggregateSnapshotRows(rows = []) {
 }
 
 export function reportOrderFinance(order,refundCents=0,supplierLines,currentCosts){
+ const report=recordedOrderFinance(order,refundCents,supplierLines,currentCosts);
+ const {used,months}=order.plan_stop_snapshot??{};
+ if(order.recognized_amount==null||!Number.isInteger(used)||!Number.isInteger(months)||used<1||months<used)return report;
+ const recognized=decimalToCents(order.recognized_amount);
+ const original=decimalToCents(report.sale_price_snapshot);
+ const sale=recognized<original?recognized:original;
+ const prorate=value=>value==null?null:(decimalToCents(value)*BigInt(used)+BigInt(Math.floor(months/2)))/BigInt(months);
+ const adjust=row=>{
+  const cost=prorate(row.cost_price_snapshot),known=prorate(row.known_cost_snapshot);
+  return {...row,sale_price_snapshot:centsToMoney(sale),cost_price_snapshot:cost==null?null:centsToMoney(cost),
+   known_cost_snapshot:known==null?row.known_cost_snapshot:centsToMoney(known),product_cost_snapshot:cost==null?null:centsToMoney(cost),
+   profit_snapshot:cost==null?null:centsToMoney(sale-cost-decimalToCents(row.payment_fee_snapshot))};
+ };
+ return {...adjust(report),financeLines:report.financeLines?.length===1?report.financeLines.map(adjust):null};
+}
+function recordedOrderFinance(order,refundCents=0,supplierLines,currentCosts){
  const result={...productFinance(order,refundCents,supplierLines,currentCosts),refund_snapshot:centsToMoney(BigInt(refundCents||0)),gross_sale_snapshot:centsToMoney(decimalToCents(order.sale_price_snapshot??order.amount))},payment=order.checkout_snapshot?.epointPayment;
  if(result.financeLines?.length){
   const original=order.cart_items||[];
