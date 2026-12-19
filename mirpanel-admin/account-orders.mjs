@@ -5,7 +5,7 @@ import {customerOrderConfirmed} from './customer-order-eligibility.mjs';
 import {orderPaymentView} from './order-payment-view.mjs';
 import {buildOrderDocument,documentPaid} from './order-document.mjs';
 import {orderPlayer} from './order-player.mjs';
-import {customerOrderInputs,hasOwnAccountInputs} from './customer-order-inputs.mjs';
+import {customerOrderInputs,hasOwnAccountInputs,inheritedRenewalInputs} from './customer-order-inputs.mjs';
 import {customerOrderImage} from './customer-order-image.mjs';
 import {endedRoomDeliveries,projectRoomCredentials} from './community/netflix-room-password.mjs';
 import {orderLines} from './order-lines.mjs';
@@ -189,12 +189,13 @@ export function createAccountOrders({security,store,resolve}){
    if(o.fulfillment_hold==='renewal_scheduled'&&(!own||!customerOrderConfirmed(o)))throw Object.assign(Error('Sifariş tapılmadı.'),{status:404});
    if(o.fulfillment_cancellation?.mode==='completed_refund'&&o.fulfillment_cancellation.full===false)
     return {accountId:s.userId,orderId:o.id,lines:[]};
+   const inherited=s.latestSubmittedAccount?await inheritedRenewalInputs(o,{byCode:s.byCode,latestAccount:s.latestSubmittedAccount},security):new Map();
    let update=null;
-   if(own){
+   if(own||inherited.size){
     const cipher=await s.latestSubmittedAccount?.(o.id);
     if(cipher)try{update=JSON.parse(security.decryptSecret(cipher));}catch{}
    }
-   const lines=customerOrderInputs(o,security,reveal,update);
+   const lines=customerOrderInputs(o,security,reveal,update,inherited);
    const scheduled=o.fulfillment_hold==='renewal_scheduled',due=o.checkout_snapshot?.scheduledRenewalDueAt;
    const lastPaidOn=scheduled&&(safeCalendarDate(o.checkout_snapshot?.scheduledRenewalLastPaidOn)||
     (Number.isFinite(Date.parse(due))?shiftCalendarDays(bakuDate(new Date(due)),-1):null));

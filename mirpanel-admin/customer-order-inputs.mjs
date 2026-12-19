@@ -9,12 +9,46 @@ export const ownAccountLine=item=>!!(item?.detailsCipher&&Array.isArray(item.fie
  item.accountType!=='ready_account'&&item.deliveryType!=='ready_account'&&!item.readyStock&&!item.roomStock&&
  item.fields.some(def=>fieldType('email',def))&&item.fields.some(def=>fieldType('password',def)));
 export const hasOwnAccountInputs=order=>itemsOf(order.checkout_snapshot||{}).some(ownAccountLine);
+// The callbacks must be scoped to the signed-in order owner. References are
+// taken only from the saved order, never from the browser.
+export async function inheritedRenewalInputs(order,{byCode,latestAccount},security){
+ const own=itemsOf(order.checkout_snapshot||{}),prior=new Map();
+ if(!byCode||order.status!=='completed'||order.fulfillment_cancellation||order.fulfillment_hold)return prior;
+ for(const [index,item] of own.entries()){
+  if(item?.renewalKind!=='existing'||!item.renewalOrderCode)continue;
+  if(ownAccountLine(item))continue;
+  const seen=new Set([String(order.order_code)]);let cursor=item;
+  for(let hop=0;hop<12;hop++){
+   const code=String(cursor.renewalOrderCode||''),i=Number(cursor.renewalSourceLine)-1;
+   if(!code||seen.has(code)||!Number.isInteger(i)||i<0||Number(cursor.renewalSourceUnit??1)!==1)break;
+   seen.add(code);
+   const source=await byCode(code);
+   if(!source||source.status!=='completed'||source.fulfillment_cancellation)break;
+   const items=itemsOf(source.checkout_snapshot||{}),line=items[i];
+   if(!line||(line.productId??source.product_id)!==(item.productId??order.product_id)||Number(line.quantity??source.quantity??1)!==1)break;
+   if(ownAccountLine(line)){prior.set(index,{line,update:await latestAccount?.(source.id),order:source,index:i});break;}
+   cursor=line;
+  }
+ }
+ return prior;
+}
 // Only the schema and values saved together on this order line are evidence.
-export function customerOrderInputs(order,security,reveal=null,update=null){
+export function customerOrderInputs(order,security,reveal=null,update=null,inherited=new Map()){
  const snapshot=order.checkout_snapshot||{};
  const items=snapshot.cartVersion===2&&Array.isArray(snapshot.items)?snapshot.items:[snapshot];
  const target=recordedProblemProduct(order,update?.productLineId);
  return items.map((item,index)=>{
+  const source=inherited.get(index);
+  if(source){
+   const original=itemsOf(source.order.checkout_snapshot||{});
+   const at=source.index;
+   const correction=target?.index===index||!update?.productLineId&&items.length===1?update:null;
+   const read=customerOrderInputs(source.order,security,reveal?{...reveal,line:reveal.line===index?at:-1}:null,source.update)[at];
+   if(correction&&original.length===1){
+    for(const field of read.fields)if(!field.masked&&typeof correction[field.kind]==='string'&&correction[field.kind].trim())field.value=correction[field.kind];
+   }
+   return {...read,index,renewed:true};
+  }
   if(!item?.detailsCipher||!Array.isArray(item.fields)||!item.fields.length)return {index,fields:[],unavailable:false};
   try{
    const values=JSON.parse(security.decryptSecret(item.detailsCipher));

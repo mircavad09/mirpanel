@@ -30,12 +30,14 @@ alter table mirpanel_community.scheduled_renewals enable row level security;
 alter table mirpanel_community.renewal_events enable row level security;
 revoke all on mirpanel_community.renewal_policies,mirpanel_community.scheduled_renewals,mirpanel_community.renewal_events from public,anon,authenticated;
 create or replace function mirpanel_community.finish_scheduled_renewal() returns trigger language plpgsql security definer set search_path=pg_catalog,public,mirpanel_community as $$
-declare r mirpanel_community.scheduled_renewals%rowtype; ending timestamptz;
+declare r mirpanel_community.scheduled_renewals%rowtype; starts date; ending timestamptz;
 begin
  select * into r from scheduled_renewals where new_order_id=new.order_id for update;
  if not found or r.state='delivered' then return new;end if;
  if new.quantity<>1 or new.line_index<>0 or r.state<>'awaiting_delivery' then raise exception 'SCHEDULED_RENEWAL_DELIVERY_INVALID';end if;
- ending:=case when r.period_unit='days' then new.delivered_at+make_interval(days=>r.period_count) else new.delivered_at+make_interval(months=>r.period_count) end;
+ starts:=(case when r.paid_at<r.due_at then r.due_at else new.delivered_at end at time zone 'Asia/Baku')::date;
+ ending:=(starts+case when r.period_unit='days' then make_interval(days=>r.period_count)
+                      else make_interval(months=>r.period_count) end) at time zone 'Asia/Baku';
  update scheduled_renewals set state='delivered',delivered_at=new.delivered_at,expires_at=ending,reason=null where id=r.id;
  update payment_orders set service_expires_on=(ending at time zone 'Asia/Baku')::date where id=new.order_id;
  insert into renewal_events(renewal_id,event,message) values(r.id,'delivered',(r.snapshot->>'title')||' üçün yeni '||r.period_count||case when r.period_unit='days' then ' günlük' else ' aylıq' end||case when r.method='new_account' then ' hesab təqdim edildi' else ' xidməti təqdim edildi' end) on conflict do nothing;

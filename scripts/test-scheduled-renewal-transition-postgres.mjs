@@ -308,4 +308,16 @@ try{
  assert.equal((await sendNetflixReminders(pool,async()=>{netflixAttempts++;},'2036-12-17')).sent,0);
  assert.equal(netflixAttempts,0);
  console.log('PASS: paid renewals suppress queued and direct reminder emails');
+ for(const [product,paid,expected] of [
+  ['spotify','2026-12-15T12:00:00+04:00','2027-01-19T00:00:00+04:00'],
+  ['capcut','2026-12-05T12:00:00+04:00','2027-01-11T00:00:00+04:00'],
+ ]){
+  const id=await fund(product,'operator',0);
+  await release(id);
+  const {new_order_id:orderId}=await row(id);
+  await pool.query("update scheduled_renewals set period_unit='months',period_count=1,due_at='2026-12-11T00:00:00+04:00',paid_at=$2 where id=$1",[id,paid]);
+  await pool.query("insert into customer_order_deliveries(id,order_id,line_index,quantity,message_cipher,actor,delivered_at) values($1,$2,0,1,'synthetic','test','2026-12-19T14:35:00+04:00')",[randomUUID(),orderId]);
+  assert.equal(new Date((await row(id)).expires_at).toISOString(),new Date(expected).toISOString());
+ }
+ console.log('PASS: early and late monthly terms use Baku midnight');
 }finally{await pool.end();}
