@@ -39,7 +39,7 @@ begin
  ending:=(starts+case when r.period_unit='days' then make_interval(days=>r.period_count)
                       else make_interval(months=>r.period_count) end) at time zone 'Asia/Baku';
  update scheduled_renewals set state='delivered',delivered_at=new.delivered_at,expires_at=ending,reason=null where id=r.id;
- update payment_orders set service_expires_on=(ending at time zone 'Asia/Baku')::date where id=new.order_id;
+ update payment_orders set service_expires_on=(ending at time zone 'Asia/Baku')::date-1 where id=new.order_id;
  insert into renewal_events(renewal_id,event,message) values(r.id,'delivered',(r.snapshot->>'title')||' üçün yeni '||r.period_count||case when r.period_unit='days' then ' günlük' else ' aylıq' end||case when r.method='new_account' then ' hesab təqdim edildi' else ' xidməti təqdim edildi' end) on conflict do nothing;
  return new;
 end;$$;

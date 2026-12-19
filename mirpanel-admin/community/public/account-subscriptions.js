@@ -1,5 +1,5 @@
 import {openSubscriptionPicker} from './subscription-picker.js?v=netflix-purchase-flows-1';
-import {renewalIcon,ensureRenewalCardStyle} from './renewal-card.js?v=renewal-deferred-1';
+import {renewalDate,renewalIcon,ensureRenewalCardStyle} from './renewal-card.js?v=renewal-deferred-1';
 const svgPaths={
  calendar:'M4 5h16v16H4z M8 3v4m8-4v4M4 10h16M8 15h2m4 0h2',
  wallet:'M20 8V6a2 2 0 0 0-2-2H6a3 3 0 0 0 0 6h14v10H6a3 3 0 0 1-3-3V7m17 5h-4v4h4m-3-2h.01',
@@ -89,7 +89,7 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
     'Yeniləməniz ödənilib. '+date+'-da cari abunə bitən kimi yeni hesab məlumatları Sifarişlərim-də görünəcək.':
     'Yeniləməniz ödənilib. Cari abunəniz '+date+'-da bitən kimi yeni müddət avtomatik başlayacaq.';
    const disabled=el('button',{type:'button',class:'subs-renew subs-renewed-button',disabled:'disabled'},'Yenilənib');
-   if(done&&details.querySelector('time'))details.querySelector('time').append(' 00:00');
+   if(done&&details.querySelector('time'))details.querySelector('time').append(' '+(renewalDate(row.paidRenewal.expiresAt)?.time||'00:00'));
    const bar=done&&row.paidRenewal.progress!=null?el('progress',{class:'subs-progress','aria-label':'Qalan müddət','data-tone':remainingDays===0?'red':remainingDays<7?'orange':'green',max:100,value:row.paidRenewal.progress}):null;
    item.append(details,el('p',{class:'subs-renew-status'},message),el('div',{class:'subs-actions'},bar,disabled));
    return item;

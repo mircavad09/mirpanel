@@ -318,6 +318,8 @@ try{
   await pool.query("update scheduled_renewals set period_unit='months',period_count=1,due_at='2026-12-11T00:00:00+04:00',paid_at=$2 where id=$1",[id,paid]);
   await pool.query("insert into customer_order_deliveries(id,order_id,line_index,quantity,message_cipher,actor,delivered_at) values($1,$2,0,1,'synthetic','test','2026-12-19T14:35:00+04:00')",[randomUUID(),orderId]);
   assert.equal(new Date((await row(id)).expires_at).toISOString(),new Date(expected).toISOString());
+  assert.equal((await pool.query("select service_expires_on::text expiry from payment_orders where id=$1",[orderId])).rows[0].expiry,
+   new Date(expected).toISOString().slice(0,10));
  }
  console.log('PASS: early and late monthly terms use Baku midnight');
 }finally{await pool.end();}

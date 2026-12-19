@@ -18,11 +18,14 @@ test('renewal inherits only owner-scoped same-product inputs; passphrase stays m
   detailsCipher:JSON.stringify({email:'numune@example.com',password:'Test-Pass-123'})
  }};
  const security={decryptSecret:v=>v};
- const scoped={byCode:async code=>code==='100'?source:null,latestAccount:async()=>({password:'Test-Pass-123@@@'})};
+ const scoped={byCode:async code=>code==='100'?source:null,latestAccount:async()=>JSON.stringify({password:'Test-Pass-123@@@'})};
  const inherited=await inheritedRenewalInputs(renewal,scoped,security);
  assert.equal(customerOrderInputs(renewal,security,null,null,inherited)[0].fields[1].masked,true);
  assert.equal(customerOrderInputs(renewal,security,{line:0,key:'password'},null,inherited)[0].fields[0].value,'Test-Pass-123@@@');
  assert.equal((await inheritedRenewalInputs(renewal,{byCode:async()=>null},security)).size,0);
  assert.equal((await inheritedRenewalInputs({...renewal,product_id:'prime'},scoped,security)).size,0);
  assert.equal((await inheritedRenewalInputs({...renewal,fulfillment_hold:'renewal_scheduled'},scoped,security)).size,0);
+ const operator={...renewal,checkout_snapshot:{renewalKind:'new-account'}};
+ assert.equal((await inheritedRenewalInputs(operator,scoped,security)).size,0);
+ assert.equal((await inheritedRenewalInputs(operator,{...scoped,completedRenewalSource:async()=>renewal.checkout_snapshot},security)).size,1);
 });

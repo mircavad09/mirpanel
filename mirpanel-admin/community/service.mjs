@@ -267,6 +267,11 @@ return {async replaceProblemStock(security,actor,input){const r=await init();con
     where order_id=$1 and user_id=$2 and reason='password' and update_cipher is not null
     and status in ('customer_updated','resolved') order by customer_responded_at desc nulls last,id desc limit 1`,[id,user.id])).rows[0]?.update_cipher;
   };
+  scope.completedRenewalSource=async id=>{
+   if(!(await pool.query("select to_regclass('mirpanel_community.scheduled_renewals') present")).rows[0]?.present)return null;
+   return (await pool.query(`select source_order_code as "renewalOrderCode",source_line as "renewalSourceLine",source_unit as "renewalSourceUnit"
+    from mirpanel_community.scheduled_renewals where new_order_id=$1 and user_id=$2 and state='delivered' and method='operator'`,[id,user.id])).rows[0]||null;
+  };
   scope.documentCustomer=async id=>(await pool.query('select name,email from mirpanel_community.customer_order_contacts where order_id=$1',[id])).rows[0]||null;
   scope.deliveryDatabase=pool;
   return publicEnabled?withLegacyHistory(pool,user.id,scope):scope;

@@ -293,7 +293,7 @@ export async function customerSubscriptions(pool,user,catalog,snapshot,sources=n
    if(renewal.state==='delivered'&&renewal.method!=='new_account'&&term.expiresOn&&renewal.expires_at){
     Object.assign(x,term,{expired:Date.parse(renewal.expires_at)<=Date.now()});
    }
-   x.paidRenewal={method:renewal.method,state:renewal.state,...term,
+   x.paidRenewal={method:renewal.method,state:renewal.state,...term,expiresAt:renewal.state==='delivered'?renewal.expires_at:null,
     ...(renewal.state==='paid_waiting'?{plannedStartsOn:renewal.planned_starts_on,plannedEndsOn:renewal.planned_ends_on}:{})};
   }
  }

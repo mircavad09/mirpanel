@@ -11,13 +11,15 @@ export const ownAccountLine=item=>!!(item?.detailsCipher&&Array.isArray(item.fie
 export const hasOwnAccountInputs=order=>itemsOf(order.checkout_snapshot||{}).some(ownAccountLine);
 // The callbacks must be scoped to the signed-in order owner. References are
 // taken only from the saved order, never from the browser.
-export async function inheritedRenewalInputs(order,{byCode,latestAccount},security){
+export async function inheritedRenewalInputs(order,{byCode,latestAccount,completedRenewalSource},security){
  const own=itemsOf(order.checkout_snapshot||{}),prior=new Map();
  if(!byCode||order.status!=='completed'||order.fulfillment_cancellation||order.fulfillment_hold)return prior;
  for(const [index,item] of own.entries()){
-  if(item?.renewalKind!=='existing'||!item.renewalOrderCode)continue;
+  if(!['existing','new-account'].includes(item?.renewalKind))continue;
   if(ownAccountLine(item))continue;
-  const seen=new Set([String(order.order_code)]);let cursor=item;
+  const operator=item.renewalKind==='new-account'&&index===0?await completedRenewalSource?.(order.id):null;
+  if(item.renewalKind!=='existing'&&!operator)continue;
+  const seen=new Set([String(order.order_code)]);let cursor=operator||item;
   for(let hop=0;hop<12;hop++){
    const code=String(cursor.renewalOrderCode||''),i=Number(cursor.renewalSourceLine)-1;
    if(!code||seen.has(code)||!Number.isInteger(i)||i<0||Number(cursor.renewalSourceUnit??1)!==1)break;
@@ -26,7 +28,11 @@ export async function inheritedRenewalInputs(order,{byCode,latestAccount},securi
    if(!source||source.status!=='completed'||source.fulfillment_cancellation)break;
    const items=itemsOf(source.checkout_snapshot||{}),line=items[i];
    if(!line||(line.productId??source.product_id)!==(item.productId??order.product_id)||Number(line.quantity??source.quantity??1)!==1)break;
-   if(ownAccountLine(line)){prior.set(index,{line,update:await latestAccount?.(source.id),order:source,index:i});break;}
+   if(ownAccountLine(line)){
+    let update=null;const cipher=await latestAccount?.(source.id);
+    if(cipher)try{update=JSON.parse(security.decryptSecret(cipher));}catch{}
+    prior.set(index,{update,order:source,index:i});break;
+   }
    cursor=line;
   }
  }
@@ -63,7 +69,7 @@ export function customerOrderInputs(order,security,reveal=null,update=null,inher
      if(!reveal&&kind==='password')fields.push({...field,masked:true});
      else if(!reveal||reveal.line===index&&reveal.key===def.key)fields.push({...field,value});
     }
-    return {index,ownAccount:true,fields,unavailable:false};
+    return {index,ownAccount:true,fields,unavailable:false,...(order.status==='completed'&&!order.fulfillment_cancellation&&item.renewalKind==='existing'?{renewed:true}:{})};
    }
    const seen=new Set(),fields=[];
    for(const def of item.fields){
