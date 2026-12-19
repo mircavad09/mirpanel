@@ -75,10 +75,14 @@ export async function readDeliveredAccounts(c,security,id,{team=null,catalog={pr
    canInput=!!(evidence?.exclusive||evidence?.assigned||saved.length);
   }
   let submitted;
-  if(canInput&&(own||seller)&&(!cancelled||own&&saved.length))submitted=sellerAccountFields(order,line,i,catalog,security,cancelled?null:updated);
+  if(canInput&&(own||seller)&&(!cancelled||own&&saved.length)){
+   try{submitted=sellerAccountFields(order,line,i,catalog,security,cancelled?null:updated);}catch{/* A corrupt checkout submission cannot hide a valid delivery. */}
+  }
   if(seller&&submitted)block.submitted=submitted;
   // A correction on an already delivered own account uses the latest scoped update.
-  if(seller&&!cancelled&&saved.length)block.submitted=sellerAccountFields(order,line,i,catalog,security,updated);
+  if(seller&&!cancelled&&saved.length){
+   try{block.submitted=sellerAccountFields(order,line,i,catalog,security,updated);}catch{/* Keep the actual delivery available. */}
+  }
   for(const row of saved){
    let value;
    try{

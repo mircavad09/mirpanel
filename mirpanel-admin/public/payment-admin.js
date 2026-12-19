@@ -1666,7 +1666,13 @@ const rows=data.rows||[];list.innerHTML=`<div class="warningBox">Bu qeydlər avt
           const open=orderToggle.getAttribute("aria-expanded")!=="true",id=card.dataset.paymentOrderId;
           paymentState.openOrders.set(id,open);
           orderToggle.setAttribute("aria-expanded",String(open));card.querySelector('.paymentOrderCardDetails').hidden=!open;
-          if(open)void loadCardFields(card);else clearCardFields(card);return;
+          if(open){
+            void loadCardFields(card);
+            const panel=card.querySelector('.deliveredAccountPanel');if(panel&&innerWidth>768)panel.open=true;
+          }else{
+            clearCardFields(card);
+            const panel=card.querySelector('.deliveredAccountPanel');if(panel)panel.open=false;
+          }return;
         }
         const rrnButton=event.target.closest('[data-copy-epoint-rrn]');
         if(rrnButton){await navigator.clipboard.writeText(rrnButton.dataset.copyEpointRrn);toast('RRN kopyalandı.');return;}

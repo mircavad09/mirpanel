@@ -4,6 +4,7 @@ const copy=(value,english)=>{const button=el('button',english?'Copy':'Kopyala','
  try{await navigator.clipboard.writeText(value);button.textContent=english?'Copied':'Kopyalandı';setTimeout(()=>button.textContent=english?'Copy':'Kopyala',1000);}
  catch{button.textContent=english?'Try again':'Yenidən cəhd et';}
 };return button;};
+let panelSequence=0;
 const names={email:'Email',password:'Password',roomName:'Room',roomCode:'Room PIN',profile:'Profile',pin:'PIN',code:'Code'};
 export function ensureDeliveredAccountStyle(){
  if(document.querySelector('link[data-delivered-account]'))return;
@@ -48,13 +49,23 @@ export function renderDeliveredAccounts(host,data,english=false){
  host.replaceChildren(body);
 }
 
-export function mountDeliveredAccountPanel(host,id,read,{english=false,onData}={}){
+export function mountDeliveredAccountPanel(host,id,read,{english=false}={}){
  if(!host||host.dataset.deliveredMounted)return;
  ensureDeliveredAccountStyle();host.dataset.deliveredMounted='1';
  const details=el('details',null,'deliveredAccountPanel'),summary=el('summary',null,'deliveredAccountSummary'),body=el('div',null,'deliveredAccountBody');
  const mobile=matchMedia('(max-width:768px)');
  summary.textContent=mobile.matches?(english?'Account details ▾':'Hesab məlumatı ▾'):(english?'Delivered account':'Təhvil verilən hesab');
  details.append(summary,body);host.append(details);
+ const actions=host.closest('.paymentOrderCardDetails')?.querySelector('.paymentOrderActions');
+ let trigger;
+ if(actions){
+  host.dataset.inlineMobile='';
+  body.id='delivered-account-'+(++panelSequence);
+  trigger=el('button',english?'Account details ▾':'Hesab məlumatı ▾','btn deliveredAccountMobileTrigger');
+  trigger.type='button';trigger.setAttribute('aria-controls',body.id);trigger.setAttribute('aria-expanded','false');
+  trigger.onclick=()=>{details.open=!details.open;};
+  actions.append(trigger);
+ }
  let request,generation=0,loaded=false;
  function clear(){generation++;loaded=false;body.replaceChildren();}
  async function load(){
@@ -65,7 +76,7 @@ export function mountDeliveredAccountPanel(host,id,read,{english=false,onData}={
   try{
    const data=await request;
    if(turn!==generation||!details.open||!host.isConnected)return;
-   renderDeliveredAccounts(body,data,english);loaded=true;onData?.(data);
+   renderDeliveredAccounts(body,data,english);loaded=true;
   }catch{
    if(turn!==generation||!details.open)return;
    body.replaceChildren(el('p',english?'Account details could not be loaded.':'Hesab məlumatı açıla bilmədi.'));
@@ -73,7 +84,11 @@ export function mountDeliveredAccountPanel(host,id,read,{english=false,onData}={
    retry.type='button';retry.onclick=()=>void load();body.append(retry);
   }finally{request=null;if(turn!==generation&&details.open&&host.isConnected)void load();}
  }
- details.addEventListener('toggle',()=>{if(details.open)void load();else clear();});
+ details.addEventListener('toggle',()=>{
+  trigger?.setAttribute('aria-expanded',String(details.open));
+  if(trigger)trigger.textContent=details.open?(english?'Account details ▴':'Hesab məlumatı ▴'):(english?'Account details ▾':'Hesab məlumatı ▾');
+  if(details.open)void load();else clear();
+ });
  const observer=new IntersectionObserver(entries=>{
   if(entries.some(entry=>entry.isIntersecting)){observer.disconnect();if(!mobile.matches){details.open=true;void load();}}
  });

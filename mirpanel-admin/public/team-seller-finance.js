@@ -149,7 +149,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
     if(!row.orderId)return;
     const card=renewalList.children[i];if(!card)return;
     const panel=el('div',null,'deliveredAccountHost');card.append(panel);
-    mountDeliveredAccountPanel(panel,row.orderId,id=>request('/api/admin/payment-orders/'+encodeURIComponent(id)+'/delivered-accounts'),{english:english()});
+    mountDeliveredAccountPanel(panel,row.orderId,id=>request('/api/team/panel/admin/payment-orders/'+encodeURIComponent(id)+'/delivered-accounts'),{english:english()});
    });
    if(!data.rows.length)renewalList.textContent=english()?'No records.':'Qeyd yoxdur.';
    if(page>1)renewalList.append(b('←',()=>void loadRenewals(filter,page-1)));
@@ -300,7 +300,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
   const credentialHosts=[];
   let dataRequest;
   function readAccounts(){
-   if(!dataRequest)dataRequest=request('/api/admin/payment-orders/'+encodeURIComponent(o.id)+'/delivered-accounts').then(data=>{
+   if(!dataRequest)dataRequest=request('/api/team/panel/admin/payment-orders/'+encodeURIComponent(o.id)+'/delivered-accounts').then(data=>{
     for(const block of data.lines||[]){
      const line=o.lines[block.index],host=credentialHosts[block.index];
      if(!line||!host)continue;
@@ -310,7 +310,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
      host.replaceChildren(credentialRow('Gmail',line.account?.email,canReview?'email':null),credentialRow(tx('password','Şifrə'),line.account?.password,canReview?'password':null));
     }
     return data;
-   }).catch(error=>{dataRequest=null;throw error;});
+   }).finally(()=>{dataRequest=null;});
    return dataRequest;
   }
   box.dataset.paymentOrderId=o.id;box.dataset.orderCode=o.code;box.dataset.state=o.state;
@@ -365,7 +365,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
    if((o.canDeliver===true||o.state==='info')&&(line.remaining>0||o.correction)){
     const actions=el('div',null,'paymentOrderActions');
     const problem=b(o.passwordUpdatedAt||o.state==='info'?tx('problemAgain','Yenidən problem bildir'):o.renewal?(english()?'Report a problem':'Problem bildir'):cardText('wrongPassword','⚠ Şifrə yanlışdır'),()=>window.MirpanelTeamV2?.openSellerProblem(o.id,o.renewal));problem.dataset.teamProblem='';
-    const deliver=b(line.delivery?.mode==='renewal'?(english()?'Complete renewal':'Yeniləməni tamamla'):cardText('deliver','✓ Təhvil ver'),()=>{void readAccounts().then(()=>openDelivery(o,line,i,who)).catch(()=>{status.textContent=english()?'Account details could not be loaded.':'Hesab məlumatı açıla bilmədi.';});});deliver.classList.add('primary');deliver.dataset.sellerDeliver='';deliver.disabled=o.state==='info'||!line.delivery;
+    const deliver=b(line.delivery?.mode==='renewal'?(english()?'Complete renewal':'Yeniləməni tamamla'):cardText('deliver','✓ Təhvil ver'),()=>{if(['netflix-stock','renewal'].includes(line.delivery?.mode)){openDelivery(o,line,i,who);return;}void readAccounts().then(()=>openDelivery(o,line,i,who)).catch(()=>{status.textContent=english()?'Account details could not be loaded.':'Hesab məlumatı açıla bilmədi.';});});deliver.classList.add('primary');deliver.dataset.sellerDeliver='';deliver.disabled=o.state==='info'||!line.delivery;
     actions.append(problem);if(o.canDeliver)actions.append(deliver);section.append(actions);
    }
    if(o.canReportCorrection){

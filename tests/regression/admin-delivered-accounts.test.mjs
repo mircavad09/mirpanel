@@ -8,6 +8,9 @@ test('delivered accounts must be independently authorized and never projected fr
  const api=readFileSync('mirpanel-admin/payment-api.mjs','utf8');
  assert(!api.includes('order.fieldLines=adminOrderFields'));
  assert(api.includes('delivered-accounts'));
+ const seller=readFileSync('mirpanel-admin/team/seller-orders.mjs','utf8');
+ assert(seller.includes('credentials:false'));
+ assert(seller.includes('line.account=maskedSellerAccount()'));
 });
 import {createPaymentSecurity} from '../../mirpanel-admin/payment-security.mjs';
 import {shopFixture} from '../../scripts/shop-test-fixture.mjs';
@@ -115,18 +118,21 @@ test('real owner card renderer lazily opens the delivered panel at 390 and 1280 
     window.panelReads=0;window.copied=[];
     Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>window.copied.push(text)}});
     const original=window.api;window.api=(path,options)=>path.endsWith('/delivered-accounts')?(window.panelReads++,Promise.resolve(fixture)):
-      path.endsWith('/details')?Promise.resolve({lines:[{index:0,fields:[]}],replacements:[]}):original(path,options);
+      path.endsWith('/details')?Promise.resolve({lines:[{index:0,fields:[{label:'E-poçt',value:'numune@example.com'},{label:'Şifrə',value:'Test-Pass-123'}]}],replacements:[]}):original(path,options);
     const sample=window.__fixtureState.all[0];
     Object.assign(sample,{orderCode:'TEST-15451',productTitle:'Netflix Şəxsi',planName:'1 ay',paymentConfirmed:true,remainingDelivery:[0],finance:{saleCents:599,costCents:300,feeCents:18,profitCents:281}});
-    window.__fixtureState.all=[sample];window.__fixtureState.pending=[];window.__fixtureState.delivery=[];
+    const pending={...sample,id:'00000000-0000-4000-9000-000000009001',orderCode:'TEST-PENDING',status:'approved',deliveryPending:true,remainingDelivery:[1]};
+    const cancelled={...sample,id:'00000000-0000-4000-9000-000000009002',orderCode:'TEST-CANCELLED',status:'cancelled',rawStatus:'cancelled',
+      cancellation:{full:true,reason:'Sınaq',refundCents:599,refundStatus:'wallet_refunded'}};
+    window.__fixtureState.all=innerWidth<=768?[sample,pending,cancelled]:[sample];
+    window.__fixtureState.pending=[];window.__fixtureState.delivery=[];
    },fixture);
    await page.locator('.navBtn[data-view=paymentOrders]').click();
    await page.locator('[data-payment-order-tab=all]').click();
-   const card=page.locator('.paymentOrderAdminCard').first();
+   const card=page.locator('[data-order-code=TEST-15451]');
    await card.getByText('№ TEST-15451',{exact:true}).waitFor();
    const panel=card.locator('.deliveredAccountPanel');
-   await panel.waitFor();
-   await panel.scrollIntoViewIfNeeded();
+   await panel.waitFor({state:'attached'});
    if(width===390){
     assert.equal(await panel.evaluate(n=>n.open),false);
     assert.equal(await page.evaluate(()=>window.panelReads),0);
@@ -135,9 +141,8 @@ test('real owner card renderer lazily opens the delivered panel at 390 and 1280 
     if(output)await card.screenshot({path:output+'/mobile-closed.png'});
     const height=(await card.boundingBox()).height;
     assert(height<=210,'closed completed mobile card exceeds 210px: '+height);
-    if(output)await card.screenshot({path:output+'/mobile-closed.png'});
-    await panel.locator('summary').click();
-   }
+    await card.getByRole('button',{name:'Hesab məlumatı ▾'}).click();
+   }else await panel.scrollIntoViewIfNeeded();
    await panel.getByText('0408',{exact:true}).waitFor({timeout:5000});
    assert.equal(await panel.getByText('YENİ',{exact:true}).count(),1);
    assert.equal(await panel.locator('s').first().textContent(),'old@example.com');
@@ -149,8 +154,46 @@ test('real owner card renderer lazily opens the delivered panel at 390 and 1280 
     const left=await card.locator('.paymentOrderFinance').boundingBox(),right=await panel.boundingBox();
     assert(right.x>=left.x+left.width-2,'desktop account column must be to the right of finance');
    }
-   if(output)await card.screenshot({path:output+(width===390?'/mobile-open.png':'/desktop-open.png')});
+   if(output){await panel.getByRole('button',{name:'Kopyalandı'}).waitFor({state:'hidden'});await card.screenshot({path:output+(width===390?'/mobile-open.png':'/desktop-open.png')});}
+   if(width===390){
+    for(const [code,limit] of [['TEST-PENDING',240],['TEST-CANCELLED',160]]){
+     const other=page.locator('[data-order-code='+code+']');
+     await other.getByRole('button',{name:'Hesab məlumatı ▾'}).waitFor({timeout:7000});
+     if(output)await other.screenshot({path:output+'/'+code+'.png'});
+     const height=(await other.boundingBox()).height;
+     assert(height<=limit,code+' card exceeds '+limit+'px: '+height);
+    }
+   }
    await page.close();
   }
  }finally{await browser?.close();child.kill();}
+});
+test('local authenticated server route: owner and staff read, same-product seller read, other seller denied',{timeout:60000},async()=>{
+ process.env.MIRPANEL_RUNTIME_ROLE='web';
+ const {startTeamShell}=await import('../../scripts/team-shell-harness.mjs');
+ const probe=createServer();await new Promise(resolve=>probe.listen(0,'127.0.0.1',resolve));
+ const port=probe.address().port;await new Promise(resolve=>probe.close(resolve));
+ const h=await startTeamShell({port});
+ try{
+  const pw=process.env.MIRPANEL_PLAYWRIGHT;
+  const {request}=await import(pw?pathToFileURL(pw).href:'playwright');
+  const endpoint='/api/admin/payment-orders/'+h.orders.ordinary+'/delivered-accounts';
+  assert.equal((await fetch(h.base+endpoint)).status,401);
+  for(const [role,credentials,expected] of [
+   ['owner',h.ownerLogin,200],['staff',{username:'qa.staff',password:'Synthetic-staff-1'},200],
+   ['seller',{username:'qa.seller.a',password:'Synthetic-seller-1'},200],['other seller',{username:'qa.seller.b',password:'Synthetic-seller-2'},403]
+  ]){
+   const context=await request.newContext({baseURL:h.base,extraHTTPHeaders:{origin:h.base}});
+   try{
+    const login=await context.post('/api/login',{data:{...credentials,lang:'az',remember:false}});
+    assert.equal(login.status(),200,role+' login');
+    const r=await context.get(role==='owner'?endpoint:'/api/team/panel/'+endpoint.slice('/api/'.length));
+    assert.equal(r.status(),expected,role+' order read');
+    if(expected===200){
+     assert.match(r.headers()['cache-control'],/no-store/);
+     assert.equal((await r.json()).lines.length,1);
+    }
+   }finally{await context.dispose();}
+  }
+ }finally{await h.close();}
 });
