@@ -249,13 +249,16 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
      const visible=async id=>{let order;try{order=await getOrder(id);}catch{return null;}if(!order)return null;if(team?.role==='seller'&&!orderAllowed(order,team.products))return null;return order;};
      if(pathname==='/api/team/info-requests'&&req.method==='GET'){
       const ids=[...new Set(String(new URL(req.url,'http://x').searchParams.get('ids')||'').split(',').filter(Boolean))].slice(0,60);
-      const allowed=[];for(const id of ids)if(await visible(id))allowed.push(id);
-      return json(res,200,{requests:await v2.states(allowed,{reveal:team?.role!=='seller'}),reasons:Object.fromEntries(Object.entries(PROBLEM_REASONS).map(([k,v])=>[k,{az:v.az,en:v.en}])),statuses:INFO_STATUS}),true;
+      const allowed=[];for(const id of ids){const order=await visible(id);if(order?.id)allowed.push([id,order.id]);}
+      const states=await v2.states([...new Set(allowed.map(([,id])=>id))],{reveal:team?.role!=='seller'});
+      const requests=Object.fromEntries(allowed.filter(([,id])=>Object.hasOwn(states,id)).map(([key,id])=>[key,states[id]]));
+      return json(res,200,{requests,reasons:Object.fromEntries(Object.entries(PROBLEM_REASONS).map(([k,v])=>[k,{az:v.az,en:v.en}])),statuses:INFO_STATUS}),true;
      }
      if(pathname==='/api/team/order-actors'&&req.method==='GET'){
       const ids=[...new Set(String(new URL(req.url,'http://x').searchParams.get('ids')||'').split(',').filter(Boolean))].slice(0,60);
-      const allowed=[];for(const id of ids)if(await visible(id))allowed.push(id);
-      return json(res,200,{actors:await v2.orderActors(allowed,{includeCompleted:team?.role!=='seller'})}),true;
+      const allowed=[];for(const id of ids){const order=await visible(id);if(order?.id)allowed.push([id,order.id]);}
+      const stored=await v2.orderActors([...new Set(allowed.map(([,id])=>id))],{includeCompleted:team?.role!=='seller'});
+      return json(res,200,{actors:Object.fromEntries(allowed.filter(([,id])=>Object.hasOwn(stored,id)).map(([key,id])=>[key,stored[id]]))}),true;
      }
      if(pathname==='/api/team/problem-feed'&&req.method==='GET'){if(!owner)return json(res,403,{error:'Bu bölmə yalnız sahibə açıqdır.'}),true;return json(res,200,{items:await v2.problemFeed(new URL(req.url,'http://x').searchParams.get('after')||0)}),true;}
      const problem=pathname.match(/^\/api\/team\/orders\/([^/]+)\/problem$/)?.[1];

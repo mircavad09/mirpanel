@@ -6,6 +6,7 @@ import {orderCancellationInfo} from '../order-cancellation-info.mjs';
 import {maskedSellerAccount,sellerAccountFields,sellerDeliveryText,sellerOrderSnapshot,updatedSellerAccount,deliveredSellerAccount,ownSellerDelivery} from './seller-order-account.mjs';
 import {readProductMessages} from '../community/ready-stock-product-messages.mjs';
 import {completionActors} from './team-v2.mjs';
+import {renewalPresentations} from '../community/renewal-contract.mjs';
 
 const S='mirpanel_community.';
 const day=value=>value&&new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Baku',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value));
@@ -139,6 +140,7 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
   return [{id:o.id,code:o.order_code,state,...(partialUnits?{partialUnits}:{}),createdAt:o.created_at,approvedAt:o.approved_at,day:completedDay??day(o.created_at),completedDay,completedAt,lines,
    customer:{id:o.customer_number},
    passwordUpdatedAt:state==='pending'?o.password_updated_at:null,correction,
+   renewal:!!o.checkout_snapshot?.items?.some(item=>['existing','new-account','netflix-new'].includes(item.renewalKind)),
    canReportCorrection:state==='completed'&&completedBySeller&&singleUnit&&!o.needs_info&&!cancellation,
    canDeliver:state==='pending'&&!o.checkout_snapshot?.epointPayment?.hold,
    completedBy:state==='completed'?completedByName(last,actors.get(key(o.id,'order.delivery'))):null,
@@ -189,7 +191,11 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
    line.account=reveal?values:maskedSellerAccount();
    if(foreign||!pending||line.remaining<=0&&!o.correction)return;
    const snap=sellerOrderSnapshot(raw,i);
-   if(snap?.renewalKind==='existing')return;
+   if(snap?.renewalKind==='existing'){
+    const renewal=renewalPresentations(raw.checkout_snapshot).find(r=>r.line===i);
+    if(renewal?.due&&!renewal.needsReview&&snap.renewalOrderCode)line.delivery={mode:'renewal'};
+    return;
+   }
    const stock=snap?.netflixPurchase===true&&line.id==='netflix';
    if(o.correction||stock||(values.email&&values.password)||templates.has(line.id))
     line.delivery={mode:stock?'netflix-stock':'credentials',message:sellerDeliveryText(templates.get(line.id),stock)};

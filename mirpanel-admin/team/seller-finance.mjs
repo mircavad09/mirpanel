@@ -142,10 +142,13 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
    if(!order||!orderAllowed(order,grants))throw bad(403,'Bu sifariş sizə təyin edilmiş məhsula aid deyil.');
    const info=(await c.query("select to_regclass('mirpanel_community.order_info_requests') rel")).rows[0].rel;
    const line=Number.isInteger(input?.line)?deliveryLines(order)[input.line]:null,snap=sellerOrderSnapshot(order,input?.line);
-   if(!line||!id(input?.requestId)||input.quantity!==1||snap?.renewalKind==='existing')throw denied();
+   if(!line||!id(input?.requestId)||input.quantity!==1)throw denied();
+   const extension=snap?.renewalKind==='existing';
+   if(extension&&(input.completeRenewal!==true||input.renewalApplied!==true||['email','password'].some(key=>Object.hasOwn(input,key))))throw denied();
    const records=(await c.query(`select line_index,quantity,actor from ${S}customer_order_deliveries d where order_id=$1 and ${liveDeliverySQL('d')}`,[orderId])).rows;
    const orderStatus=customerStatus(order,records);
    if(closedSellerOrder(order)||orderStatus==='completed'){
+    if(extension)throw bad(403,'Bu yeniləmə artıq bağlanıb.');
     const d=info&&await sellerCorrectionDelivery(c,order,account,security);
     if(!d||d.line_index!==input.line)throw bad(403,'Bu sifariş artıq bağlanıb.');
     const old=JSON.parse(security.decryptSecret(d.message_cipher));
@@ -167,7 +170,7 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
    if(stock&&editedCredentials.length)throw bad(400,'Hazır stok hesabının giriş məlumatları dəyişdirilə bilməz.');
    const accountFields=stock?{}:sellerAccountFields(order,line,input.line,catalog,security,await updatedSellerAccount(c,orderId,security,info||false));
    const credentials=Object.fromEntries(['email','password'].flatMap(key=>editedCredentials.includes(key)?[[key,input[key]]]:accountFields[key]?[[key,accountFields[key]]]:[]));
-   const mapped={requestId:input.requestId,line:input.line,quantity:1,mode:stock?'netflix-stock':'credentials',
+   const mapped=extension?{requestId:input.requestId,line:input.line,quantity:1,completeRenewal:true,renewalApplied:true}:{requestId:input.requestId,line:input.line,quantity:1,mode:stock?'netflix-stock':'credentials',
     ...(stock?{}:{message:await sellerDeliveryMessage(c,security,line.productId),...credentials,editedCredentials})};
    const delivered=await adminUnifiedDelivery(pool,security,'team-seller:'+account,orderId,mapped,{productMessage:true,roomStockSecret:secret,transaction:c,sellerCatalog:catalog});
    if(info&&!delivered.replayed)await c.query(`update ${S}order_info_requests set status='resolved',updated_at=clock_timestamp() where order_id=$1 and status<>'resolved'`,[orderId]);

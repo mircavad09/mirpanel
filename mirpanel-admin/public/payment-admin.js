@@ -225,7 +225,7 @@
     }
     const costButton=!teamView&&manage&&order.paymentConfirmed&&(fullyDelivered||finance.costCents===null)?'<button class="btn paymentOrderCostButton" type="button" data-order-procurement-cost>'+(finance.costCents==null?'Mayanı qeyd et':'Mayanı düzəlt')+'</button>':'';
     const costEvidence=!teamView&&order.costEvidence?.length?`<details class="paymentOrderCostEvidence"><summary>Maya mənbəyi</summary><ul aria-label="Alış mayası qeydləri">${order.costEvidence.flatMap(line=>line.costs.map(cost=>`<li>${escp(lines[line.lineIndex]||'Məhsul paketi')} · ${escp(supplierEvidence(cost))}</li>`)).join('')}</ul></details>`:'';
-    return `<article class="paymentOrderAdminCard${selected ? " isSelected" : ""}" data-payment-order-id="${escp(order.id)}" data-order-code="${escp(order.orderCode)}" data-order-render-version="${version.id}">
+    return `<article class="paymentOrderAdminCard${selected ? " isSelected" : ""}" data-payment-order-id="${escp(order.id)}" data-order-code="${escp(order.orderCode)}" data-order-render-version="${version.id}"${order.renewal||(order.renewals||[]).some(Boolean)?' data-renewal-order':''}>
       <div class="paymentOrderCardHeader">${expiring ? `<label class="paymentOrderSelect"><input type="checkbox" data-expiring-order-select aria-label="${escp(order.orderCode)} sifarişini seç"${selected ? " checked" : ""}></label>` : ""}
         <strong class="paymentOrderCardNumber">№ ${escp(order.orderCode)}</strong>
         <button class="btn compact" type="button" data-copy-order-id aria-label="${escp(order.orderCode)} sifariş nömrəsini kopyala">Kopyala</button>
@@ -1144,7 +1144,7 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
 
   let renewalFilter='waiting',renewalRange='all',renewalPage=1,renewalRequest=0,renewalTab;
   const renewalDate=new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',day:'2-digit',month:'2-digit',year:'numeric'});
-  const renewalCards=()=>import('/community-assets/renewal-card.js?v=renewal-deferred-1');
+  const renewalCards=()=>import('/community-assets/renewal-card.js?v=renewal-problem-1');
   const renewalReadPath=()=>window.MirpanelTeam?'/api/team/order-renewals':'/api/admin/community/renewals';
   async function renderScheduledRenewals(){
     let host=$p('scheduledRenewals');

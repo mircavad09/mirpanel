@@ -206,19 +206,31 @@
    if(pill){if(s){if(pill.dataset.teamOrig==null)pill.dataset.teamOrig=pill.textContent;const want=s.customerUpdated?problemText('Hazırlanır','Preparing'):problemText('Müştəridən geri dönüş gözlənilir','Waiting for customer response');if(pill.textContent!==want)pill.textContent=want;pill.classList.toggle('status-info-waiting',!s.customerUpdated);pill.classList.remove('status-info-updated');}
     else if(pill.dataset.teamOrig!=null){pill.textContent=pill.dataset.teamOrig;delete pill.dataset.teamOrig;pill.classList.remove('status-info-waiting','status-info-updated');}}
    // Waiting orders cannot be delivered until the requested information arrives.
-   for(const d of card.querySelectorAll('[data-order-delivery]')){d.hidden=!!s&&!s.customerUpdated;}
-   if(actions&&card.querySelector('[data-order-delivery]')){
+   for(const d of card.querySelectorAll('[data-order-delivery],[data-renewal-complete]')){d.hidden=!!s&&!s.customerUpdated;}
+   if(actions&&card.querySelector('[data-order-delivery],[data-renewal-complete]')){
     let b=actions.querySelector('[data-team-problem]');
-    if(!b){b=el('button',{class:'btn teamProblemButton',type:'button','data-team-problem':''});b.onclick=()=>void openProblem(id);actions.prepend(b);}
+    if(!b){b=el('button',{class:'btn teamProblemButton',type:'button','data-team-problem':''});b.onclick=()=>void openProblem(id,card.hasAttribute('data-renewal-order')||!!card.querySelector('[data-renewal-complete]'));actions.prepend(b);}
     const label=s?t('seller.orders.problemAgain'):t('problem.open');
     if(b.textContent!==label)b.textContent=label;
+   }
+   const renewalProblem=card.querySelector('[data-renewal-problem]');
+   if(renewalProblem){
+    const priority=s?.customerUpdated?'-1':s?'1':'';
+    if(card.style.order!==priority)card.style.order=priority;
+    renewalProblem.onclick=()=>void openProblem(id,true);
+    const label=s&&!s.customerUpdated?t('seller.orders.problemAgain'):t('problem.open');
+    if(renewalProblem.textContent!==label)renewalProblem.textContent=label;
+    let wait=card.querySelector('[data-renewal-problem-wait]');
+    if(s&&!s.customerUpdated){if(!wait){wait=el('small',{'data-renewal-problem-wait':''});renewalProblem.before(wait);}const message=problemText('Müştəridən geri dönüş gözlənilir','Waiting for customer response');if(wait.textContent!==message)wait.textContent=message;}
+    else wait?.remove();
    }
    paintPasswordReview(card,id,s);
   }
  }
  const problemText=(az,en)=>lang()==='az'?az:en;
- async function openProblem(id){
-  const reason=el('span',{class:'sellerProblemReason','aria-label':problemText('Seçili səbəb','Selected reason')},problemText('🔑 Şifrə yanlışdır','🔑 Incorrect password'));
+ async function openProblem(id,renewal=false){
+  const reason=renewal?el('select',{'aria-label':t('problem.reason')}):el('span',{class:'sellerProblemReason','aria-label':problemText('Seçili səbəb','Selected reason')},problemText('🔑 Şifrə yanlışdır','🔑 Incorrect password'));
+  if(renewal)for(const [value,az,en] of [['password','Şifrə yanlışdır','Incorrect password'],['email','E-poçt yanlışdır','Incorrect email'],['no_access','Hesaba giriş yoxdur','No account access'],['code','2FA/kod lazımdır','2FA/code needed'],['other','Digər','Other']])reason.append(new Option(problemText(az,en),value));
   const note=el('textarea',{name:'note',maxlength:500,rows:5,required:true});
   const error=el('p',{class:'formError',role:'alert'}),cancel=el('button',{type:'button',class:'btn'},t('common.cancel'));
   const send=el('button',{type:'submit',class:'btn primary',disabled:true},t('problem.submit'));
@@ -226,7 +238,11 @@
   const form=el('form',{class:'teamProblemForm'},reason,productLabel,el('label',{},t('problem.note'),note),error,el('div',{class:'teamDialogActions'},cancel,send));
   const d=dialog(t('problem.title'),form);d.classList.add('sellerOrderSheet');cancel.onclick=()=>d.close();
   const path='/api/team/orders/'+encodeURIComponent(id)+'/problem';
-  let sending=false;
+  let sending=false,defaultNote='';
+  if(renewal)reason.onchange=()=>{
+   note.value=reason.value==='password'?defaultNote:'';
+   note.required=['password','other'].includes(reason.value);
+  };
   d.addEventListener('cancel',e=>{if(sending)e.preventDefault();});
   try{
    const defaults=await api(path),products=defaults.products||[];
@@ -240,18 +256,19 @@
      const product=products.find(item=>item.id===productSelect.value);productIcon.hidden=true;
      if(!product)return;
      if(product.image)try{const imageUrl=new URL(product.image,location.origin);if(imageUrl.protocol==='https:'&&!imageUrl.username&&!imageUrl.password){productIcon.src=imageUrl.href;productIcon.hidden=false;}}catch{}
-     try{const selected=await api(path+'?productLineId='+encodeURIComponent(productSelect.value));if(current===revision){note.value=selected.note;send.disabled=false;}}
+     try{const selected=await api(path+'?productLineId='+encodeURIComponent(productSelect.value));if(current===revision){defaultNote=selected.note||'';if(!renewal||reason.value==='password')note.value=defaultNote;send.disabled=false;}}
      catch(e){if(current===revision)error.textContent=e.message;}
     };
-   }else{note.value=defaults.note;send.disabled=false;}
+   }else{defaultNote=defaults.note||'';if(!renewal||reason.value==='password')note.value=defaultNote;send.disabled=false;}
   }catch(e){error.textContent=e.message;}
   form.onsubmit=async e=>{
-   e.preventDefault();if(sending||send.disabled||!note.value.trim())return;
+   e.preventDefault();if(sending||send.disabled||note.required&&!note.value.trim())return;
    sending=true;send.disabled=cancel.disabled=true;error.textContent='';
    try{
-    const r=await api(path,{method:'POST',body:{reason:'password',note:note.value.trim(),...(productSelect.value?{productLineId:productSelect.value}:{})}});
+    const selectedReason=renewal?reason.value:'password';
+    const r=await api(path,{method:'POST',body:{reason:selectedReason,note:note.value.trim(),...(productSelect.value?{productLineId:productSelect.value}:{})}});
     d.close();toast(r.duplicate?t('problem.duplicate'):t('problem.sent'),'ok');
-    states[id]={status:'waiting_customer',statusLabel:r.statusLabel,reason:'password',customerUpdated:false};paintCards();
+    states[id]={status:'waiting_customer',statusLabel:r.statusLabel,reason:r.reason||selectedReason,customerUpdated:false};paintCards();
     loadingIds='';void refreshStates();
     document.dispatchEvent(new Event(team?.role==='seller'?'mirpanel:seller-order-change':'mirpanel:admin-order-change'));
    }catch(err){error.textContent=err.message;}finally{sending=false;send.disabled=cancel.disabled=false;}
@@ -364,7 +381,7 @@
  new MutationObserver(()=>{if(!queued){queued=true;setTimeout(tick,150);}}).observe(document.documentElement,{childList:true,subtree:true});
  tick();
  if(location.hash===settingsHash)void syncSettings();
- window.MirpanelTeamV2={openSettings,refreshStates,openSellerProblem:id=>{if(team?.role==='seller')void openProblem(id);}};
+ window.MirpanelTeamV2={openSettings,refreshStates,openSellerProblem:(id,renewal)=>{if(team?.role==='seller')void openProblem(id,renewal);}};
  if(team)document.addEventListener('mirpanel:team-language',()=>{
   const caption=document.querySelector('.teamSettingsNav .adminMenuLabel');if(caption)caption.textContent=t('settings.nav');
   paintCards();void paintBrand(true);

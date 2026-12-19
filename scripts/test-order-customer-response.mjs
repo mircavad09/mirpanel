@@ -73,5 +73,20 @@ try{
  await v2.customerUpdate('a',deliveredId,{email:'numune@example.com'});
  await adminDelivery(pool,security,'synthetic',deliveredId,{requestId:f.id(),line:0,quantity:1,message:'Sınaq təhvil'});
  assert.equal((await pool.query('select count(*)::int n from mirpanel_community.customer_order_deliveries where order_id=$1',[deliveredId])).rows[0].n,1);
+ const held=await f.order('a',{title:'Spotify Premium (Öz hesabınız)'});
+ await pool.query('alter table public.payment_orders add column if not exists fulfillment_hold text, add column if not exists release_at timestamptz');
+ await pool.query("update public.payment_orders set fulfillment_hold='renewal_scheduled',release_at=clock_timestamp()+interval '7 days',checkout_snapshot=$2 where id=$1",
+  [held,{cartVersion:2,items:[{productId:'spotify',title:'Synthetic Spotify',planName:'1 month',quantity:1,renewalKind:'existing'}]}]);
+ const heldFields=async()=>(await pool.query('select fulfillment_hold,release_at::text from public.payment_orders where id=$1',[held])).rows[0];
+ const before=await heldFields();
+ await v2.report(actor,(await load([held]))[0],{reason:'password',note:'Sınaq'});
+ assert.equal((await v2.states([held]))[held].statusLabel.az,WAITING_CUSTOMER);
+ const correction=(await v2.customerRequests('a')).find(r=>r.orderId===held);
+ assert.equal(correction.reason,'password');
+ assert.deepEqual(await heldFields(),before);
+ await v2.customerUpdate('a',held,{password:'Test-Pass-123'});
+ assert.equal((await v2.states([held]))[held].customerUpdated,true);
+ assert.deepEqual(await heldFields(),before);
+ assert.equal((await pool.query('select count(*)::int n from mirpanel_community.customer_order_deliveries where order_id=$1',[held])).rows[0].n,0);
  console.log('PASS waiting labels, direct delivery guard, automatic allocation guard, response order, two newer orders, repeated report, historical response timestamp');
 }finally{await f.close();}

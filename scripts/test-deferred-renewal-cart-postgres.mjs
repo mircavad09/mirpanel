@@ -12,6 +12,8 @@ import {acceptEpointResult} from '../mirpanel-admin/epoint-reconcile.mjs';
 import {ensureEpointPurchases} from '../mirpanel-admin/epoint-purchase.mjs';
 import {adminScheduledRenewals} from '../mirpanel-admin/community/scheduled-renewals.mjs';
 import {paidOrderNotices} from '../mirpanel-admin/team/paid-order-notices.mjs';
+import {createTeamStore} from '../mirpanel-admin/team/team-store.mjs';
+import {createSellerFinance} from '../mirpanel-admin/team/seller-finance.mjs';
 
 // An actual cart checkout, not the older direct scheduleRenewal API.
 // All credentials, funds and orders are synthetic and local.
@@ -63,6 +65,13 @@ try{
  assert.equal((await history.list({},null,paid.orderCode)).orders.length,0);
  const {adminPendingDeliveries}=await import('../mirpanel-admin/community/order-delivery.mjs');
  assert.deepEqual(await adminPendingDeliveries(pool,[paid.orderId]),[]);
+ await createTeamStore(async()=>pool).list();
+ const sellerId=id(),otherSellerId=id();
+ await pool.query("insert into team_accounts(id,login,password_hash,role) values($1,'synthetic-renewal','fixture','seller'),($2,'synthetic-denied','fixture','seller')",[sellerId,otherSellerId]);
+ await pool.query('insert into team_product_access(account_id,product_id) values($1,$2)',[sellerId,product.id]);
+ const seller=createSellerFinance({getPool:async()=>pool,loadCatalog:async()=>catalog,security,secret:config.tokenSecret,fetchRates:async()=>({ok:false,json:async()=>({})})});
+ const completion={requestId:id(),line:0,quantity:1,completeRenewal:true,renewalApplied:true};
+ await assert.rejects(seller.deliver({role:'seller',id:sellerId},paid.orderId,completion),{status:403});
  await assert.rejects(adminDelivery(pool,security,'synthetic',paid.orderId,{requestId:id(),line:0,quantity:1,message:'Synthetic forbidden delivery'}),{status:409});
  await assert.rejects(shop.renewal(a,{action:'cart-select',sourceId:source.id,productId:product.id,expiresOn:source.expiresOn,planIndex:0},hash),{status:409});
  await pool.query("update scheduled_renewals set due_at=clock_timestamp()-interval '1 second' where new_order_id=$1",[paid.orderId]);
@@ -127,6 +136,16 @@ try{
  const expiredPayment=await shop.checkout(a,hash,{items:[{productId:product.id,planIndex:expiredIndex,quantity:1,draftId:es.draftId,lineId:es.lineId,termsVersion:es.termsVersion}],mode:'wallet',requestId:id(),consentAccepted:true});
  assert.equal((await pool.query('select fulfillment_hold from payment_orders where id=$1',[expiredPayment.orderId])).rows[0].fulfillment_hold,null);
  assert.deepEqual(await adminPendingDeliveries(pool,[expiredPayment.orderId]),[expiredPayment.orderId]);
+ // Legacy existing-account renewals still use the same server completion.
+ await pool.query(`update payment_orders set checkout_snapshot=jsonb_set(checkout_snapshot,'{items,0}',
+  checkout_snapshot#>'{items,0}'||jsonb_build_object('renewalKind','existing','renewalDueAt','2020-01-01T00:00:00Z','renewalSourceId',$2::text)) where id=$1`,[expiredPayment.orderId,expiredSource.id]);
+ await pool.query(`insert into subscription_renewals(checkout_id,source_id,user_id,order_id,line_index,base_expires_on,period_unit,period_count)
+  select id,$2,user_id,order_id,0,$3,'months',3 from shop_checkouts where order_id=$1
+  on conflict(checkout_id,source_id) do update set order_id=excluded.order_id`,[expiredPayment.orderId,expiredSource.id,expiredSource.expiresOn]);
+ await assert.rejects(seller.deliver({role:'seller',id:otherSellerId},expiredPayment.orderId,completion),{status:403});
+ assert.equal((await seller.deliver({role:'seller',id:sellerId},expiredPayment.orderId,completion)).status,'completed');
+ await assert.rejects(seller.deliver({role:'seller',id:sellerId},expiredPayment.orderId,completion),{status:403});
+ assert.equal((await pool.query('select count(*)::int n from customer_order_deliveries where order_id=$1',[expiredPayment.orderId])).rows[0].n,1);
  console.log('PASS expired source immediately enters pending queue');
  const conflictProduct={id:'renewal-conflict-fixture',title:'Renewal conflict fixture',active:true,plans:[{id:'month',label:'1 ay',months:1,price:5}]};
  catalog.products.push(conflictProduct);
