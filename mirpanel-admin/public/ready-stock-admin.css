@@ -330,3 +330,22 @@
  .readyStockBrowserContent .readyStockRecord.is-sold:has(.readyStockReplaced){grid-template-columns:minmax(0,1fr)}
  .readyStockRecord.is-sold:has(.readyStockReplaced) .readyStockRecordActions{justify-self:end;align-items:center}
 }
+.readyStockRecordHeading .readyStockProblemEmail{color:#9aa0a6;text-decoration:line-through}
+.readyStockRecordHeading .readyStockProblemPending,.readyStockRecordHeading .readyStockReplaced{flex:none;margin:0;padding:2px 5px;font-size:10px}
+.readyStockRecordHeading .readyStockProblemPending{color:#ffb6bd;background:#371b21}
+.readyStockRecordHeading .readyStockReplaced{color:#a5edbf;background:#153426}
+.readyStockRelatedEmail,.readyStockSoldCustomer{color:inherit;text-decoration:underline}
+.readyStockSearchNotice{color:#ffe08a;background:#30280f;border:1px solid #5d4919;padding:7px;border-radius:7px}
+.readyStockSharedNotice{color:#b7bfc8;margin:4px 0}
+.readyStockChainDialog{max-width:min(540px,calc(100vw - 24px));overflow-wrap:anywhere}
+.readyStockChainDialog li{margin-block:6px}
+@media(max-width:768px){
+ .readyStockBrowserContent .readyStockRecord.is-sold{grid-template-columns:minmax(0,1fr) auto;gap:3px;padding:5px 6px}
+ .readyStockRecord.is-sold .readyStockRecordActions{grid-column:2;grid-row:1;align-self:start}
+ .readyStockBrowserContent .readyStockRecord.is-sold .readyStockRecordActions>.btn{width:36px;height:36px;min-height:36px!important}
+ .readyStockRecord.is-sold .readyStockRecordActions>.readyStockReplace{width:auto;max-width:64px}
+ .readyStockRecordHeading{flex-wrap:nowrap}
+ .readyStockRecord.is-sold .mpSoldProduct{max-height:24px}
+ .readyStockRecord.is-sold:has(.readyStockSaleNote) .mpSoldProduct{display:none}
+ .readyStockRecord.is-sold .readyStockSaleNote{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}

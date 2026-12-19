@@ -8,7 +8,7 @@ const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;
  if(path==='/'){
   res.setHeader('content-type','text/html; charset=utf-8');
-  return res.end(`<!doctype html><meta name="viewport" content="width=device-width"><main></main><button id="open">Open</button><script type="module">
+  return res.end(`<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/ready-stock-admin.css"><main></main><button id="open">Open</button><script type="module">
    import {openProblemStock} from '/problem-stock-admin.js';
    import {createStockBrowser} from '/ready-stock-browser.js';
    window.requests=[];window.available=0;
@@ -20,14 +20,26 @@ const server=createServer(async(req,res)=>{
      if(req.action==='reserve')return {rows:[{deliveryId:'delivery',id:'target',email:'numune@example.com',password:'Test-Pass-123',expiresAt:new Date(Date.now()+900000)}]};
      return {sent:1};
     }});
-   const stock=createStockBrowser({translate:x=>x,search:async()=>({matches:[],sold:{customerCount:3,results:['sale','replacement','replaced'].map((type,i)=>({
-    type,orderCode:String(100+i),id:'unit-'+i,email:'numune@example.com',soldAt:'2026-02-01T00:00:00Z',customer:'Test Buyer',memberNumber:'100',customerId:'fixture'
-   }))}})});
-   document.querySelector('main').append(stock.element);stock.update('capcut',[]);
+   const day='2026-02-01T00:00:00Z';
+   const flow=[{from:'old@example.com',to:'middle@example.com',at:day,orderCode:'100'},
+    {from:'middle@example.com',to:'new@example.com',at:day,orderCode:'100'}];
+   const records=['old','middle','new','plain'].map((name,i)=>({kind:'account',id:name,saleKey:'delivery-'+i,
+    orderCode:String(100+i),email:name+'@example.com',soldAt:day,customer:'Test Buyer',memberNumber:'100',customerId:'fixture',
+    chain:i===3?null:{before:flow[i-1]||null,after:flow[i]||null,flow}}));
+   const stock=createStockBrowser({translate:x=>x,onProblem:row=>{window.problem=row.id;},
+    renderRow:row=>{
+     const button=document.createElement('button');button.className='readyAccountEdit';
+     button.onclick=()=>{window.edited=row.id;};return button;
+    },search:async(_product,q)=>({matches:[],sold:{
+     results:records.filter(row=>row.email.includes(q)),
+     warnings:q.includes('plain')?[{kind:'shared',occupied:2,limit:5}]:[]
+    }})});
+   document.querySelector('main').append(stock.element);
+   stock.update('capcut',records.map(row=>({...row,product:'CapCut',bucket:'sold',manage:true,data:row})));
    </script>`);
  }
- if(!['/problem-stock-admin.js','/ready-stock-browser.js'].includes(path)){res.writeHead(404);return res.end();}
- res.setHeader('content-type','text/javascript');
+ if(!['/problem-stock-admin.js','/ready-stock-browser.js','/ready-stock-admin.css'].includes(path)){res.writeHead(404);return res.end();}
+ res.setHeader('content-type',path.endsWith('.css')?'text/css':'text/javascript');
  res.end(await readFile(new URL('../mirpanel-admin/public'+path,import.meta.url)));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -54,12 +66,35 @@ try{
  const actions=await page.evaluate(()=>window.requests.map(({action,draftId})=>({action,draftId})));
  assert.equal(actions.find(x=>x.action==='reserve').draftId,actions.find(x=>x.action==='release').draftId);
  assert.equal(actions.some(x=>x.action==='send'),false);
- await page.locator('[data-stock-tab=sold]').click();
- await page.locator('input[type=search]').fill('numune');
- await page.getByText('Bu hesab 3 müştəriyə verilib',{exact:true}).waitFor();
- for(const label of ['Satış','Əvəzləmə','Əvəzlənib'])assert.equal(await page.getByText(label,{exact:true}).count(),1);
- assert.equal(await page.getByRole('link',{name:'Test Buyer · #100'}).count(),3);
- assert(!await page.locator('main').getByText('Test-Pass-123').count());
+ for(const width of [390,1280]){
+  await page.setViewportSize({width,height:844});
+  await page.locator('[data-stock-tab=sold]').click();
+  const search=page.locator('input[type=search]');
+  await search.fill('old@example.com');
+  await page.getByText(/Bu hesab problemli kimi qeyd olunub/).waitFor();
+  const record=page.locator('[data-stock-record]');
+  assert.equal(await record.count(),1);
+  assert.equal(await record.locator('.readyStockProblemEmail').textContent(),'old@example.com');
+  assert.equal(await record.getByText('Problemli',{exact:true}).count(),1);
+  assert(await record.getByRole('button',{name:'İdarə et'}).isEnabled());
+  if(width===390)assert((await record.boundingBox()).height<=88);
+  await record.getByRole('button',{name:'İdarə et'}).click();
+  const chain=page.locator('.readyStockChainDialog');assert.equal(await chain.locator('li').count(),2);
+  await chain.getByRole('button',{name:'Bağla'}).click();
+  await record.getByRole('link',{name:'middle@example.com'}).click();
+  await record.getByRole('link',{name:'new@example.com'}).waitFor();
+  await record.getByRole('link',{name:'new@example.com'}).click();
+  await record.getByText('Əvəzləmə',{exact:true}).waitFor();
+  assert.equal(await record.getByRole('link',{name:'middle@example.com'}).count(),1);
+  await record.getByRole('button',{name:'Problemli hesab'}).click();
+  await record.getByRole('button',{name:'Redaktə et'}).click();
+  assert.deepEqual(await page.evaluate(()=>[window.problem,window.edited]),['new','new']);
+  await search.fill('plain');
+  await page.getByText('Paylaşılan hesab · 2/5 yer dolu',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('link',{name:'Test Buyer · #100'}).count(),1);
+  assert(!await page.locator('main').getByText('Test-Pass-123').count());
+  await search.fill('');
+ }
  assert.deepEqual(errors,[]);
- console.log('PASS browser: sold search labels, duplicate-customer banner, profile links, empty stock disable, reserve preview and cancel release.');
+ console.log('PASS browser: unified sold rows, replacement chain, compact layout, shared capacity, profile links, empty stock disable, reserve preview and cancel release.');
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
