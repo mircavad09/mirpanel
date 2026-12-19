@@ -685,6 +685,11 @@ export function mountReadyStock(host,api){
    label.append(caption,box);if(field==='password'){label.classList.add('readyStockPassword');attachPasswordVisibility(box);box.type='password';box.nextElementSibling.setAttribute('aria-label',ui('Şifrəni göstər'));box.nextElementSibling.setAttribute('aria-pressed','true');}row.append(label);
   }
   row.append(removeCell);
+  if(value.duplicate){
+   row.classList.add('readyStockDuplicate');
+   const note=document.createElement('p');note.setAttribute('role','status');note.className='readyStockDuplicateNote';note.textContent=ui('Bu hesab artıq stokdadır');row.append(note);
+   row.addEventListener('input',()=>{row.classList.remove('readyStockDuplicate');note.remove();},{once:true});
+  }
   messageList.append(row);numberAccounts();controls();
   if(row.dataset.roomRequest&&value.blocked){
    const manual=document.createElement('div'),email=row.querySelector('[name=email]');
@@ -786,7 +791,7 @@ export function mountReadyStock(host,api){
   catch{showReadError(true);}
   finally{if(read===request)read=null;retry.disabled=false;controls();}
  }
- async function send(type){
+ async function send(type,retried=false){
   if(busy||pending&&pending.type!==type)return;
   const {p,item}=selected();if(!item)return;
   if(!pending){
@@ -818,19 +823,22 @@ export function mountReadyStock(host,api){
   busy=true;controls();say('Saxlanılır…');
   try{
    const result=await api(endpoint+(type==='accounts'?'':'/'+type),{method:'POST',body:JSON.stringify(pending.data)});
-   const submitted=pending.data.netflixRoomCards;
+   const submitted=pending.data.netflixRoomCards,sentAccounts=pending.data.accounts;
    pending=null;if(type==='accounts'){
     drafts.delete(activeDraft?.key);messageList.replaceChildren();
     for(const row of submitted??[]){
      const blocked=result.blocked?.find(r=>r.email===row.email.toLowerCase()&&r.roomKey===row.name.normalize('NFC').toLowerCase());
      if(blocked)addAccount({...row,requestId:undefined,blocked});
     }
+    // Rows whose e-mail is already in stock stay in the table with an orange note; the rest were added.
+    for(const d of result.duplicates??[])if(sentAccounts?.[d.row])addAccount({...sentAccounts[d.row],duplicate:true});
     if(!messageList.children.length)addAccount();
    }
    if(type==='message'){p.message=result.message;messageDrafts.delete(p.id);template.value=result.message;}
    const fulfillment=result.fulfillment;
    const notice=fulfillment?.orders?' '+fulfillment.orders+' sifarişə '+fulfillment.units+' hesab təhvil verildi.':fulfillment?.pending?' Gözləyən sifarişlərin təhvili arxa planda yenidən yoxlanacaq.':'';
-   say((type==='message'?'Hazır mesaj saxlanıldı.':type==='sales'?'Satış stoku saxlanıldı.':result.added?result.added+' hazır hesab saxlanıldı.':'Təhvil ayarı saxlanıldı.')+notice);
+   const skipped=type==='accounts'?result.duplicates?.length||0:0;
+   say((type==='message'?'Hazır mesaj saxlanıldı.':type==='sales'?'Satış stoku saxlanıldı.':result.added?result.added+' hazır hesab saxlanıldı.':skipped?'Yeni hesab əlavə edilmədi.':'Təhvil ayarı saxlanıldı.')+(skipped?' '+skipped+' hesab artıq stokdadır.':'')+notice);
    if(fulfillment?.units){
     window.dispatchEvent(new Event('mirpanel:ready-stock-delivered'));
     try{localStorage.setItem('mirpanel.ready-stock-delivered',String(Date.now()));}catch{}
@@ -851,6 +859,12 @@ export function mountReadyStock(host,api){
      say(result.added+' yer əlavə edildi: '+assigned+' təhvil verildi, '+reserved+' rezervdə, '+free+' satışa açıqdır.'+(review?' '+review+' yoxlama tələb edir.':'')+' Satış limiti hazır yer sayından ayrıdır.');}
    }
   }catch(e){
+   if(type==='accounts'&&e.code==='READY_STOCK_PLAN_CHANGED'&&!retried&&pending?.data?.accounts){
+    const data=pending.data;pending=null;busy=false;
+    await refresh();
+    const next=products.find(x=>x.id===data.productId)?.plans?.find?.(x=>x.index===data.index)||selected().item;
+    if(next&&selected().p?.id===data.productId){pending={type,data:{...data,planSignature:next.signature,requestId:crypto.randomUUID()}};return send(type,true);}
+   }
    if([400,409,422].includes(e.status)){pending=null;say(e.message,true);await refresh();}
    else say((e.message||'Nəticə təsdiqlənmədi.')+' Eyni düymə ilə yenidən cəhd edin. Mətnlər qorunub.',true);
   }finally{busy=false;controls();}

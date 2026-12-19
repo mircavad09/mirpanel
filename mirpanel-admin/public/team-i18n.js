@@ -187,7 +187,7 @@
   ['Cədvələ doldur','Fill table','ٹیبل بھریں','तालिका भरें'],['E-poçt','Email','ای میل','ईमेल'],['Şifrə','Password','پاس ورڈ','पासवर्ड'],['Otaq','Room','روم','रूम'],['PIN','PIN','پن','पिन'],
   ['E-poçt, şifrə','Email, password','ای میل، پاس ورڈ','ईमेल, पासवर्ड'],['E-poçt, şifrə, otaq, PIN','Email, password, room, PIN','ای میل، پاس ورڈ، روم، پن','ईमेल, पासवर्ड, रूम, पिन'],
   ['Sil','Delete','حذف کریں','हटाएँ'],['Sətiri sil','Remove row','قطار حذف کریں','पंक्ति हटाएँ'],['+ Sətir əlavə et','+ Add row','+ قطار شامل کریں','+ पंक्ति जोड़ें'],
-  ['Hesabları stoka əlavə et','Add accounts to stock','اکاؤنٹس اسٹاک میں شامل کریں','खातों को स्टॉक में जोड़ें'],
+  ['Bu hesab artıq stokdadır','This account is already in stock','یہ اکاؤنٹ پہلے سے اسٹاک میں ہے','यह खाता पहले से स्टॉक में है'],['Yeni hesab əlavə edilmədi.','No new account was added.','کوئی نیا اکاؤنٹ شامل نہیں ہوا۔','कोई नया खाता नहीं जोड़ा गया।'],['Hesabları stoka əlavə et','Add accounts to stock','اکاؤنٹس اسٹاک میں شامل کریں','खातों को स्टॉक में जोड़ें'],
   ['Stokdakı hesablar','Accounts in stock','اسٹاک میں اکاؤنٹس','स्टॉक में खाते'],
   ['Axtar: e-poçt, sifariş, otaq, PIN','Search: email, order, room, PIN','تلاش: ای میل، آرڈر، روم، پن','खोजें: ईमेल, ऑर्डर, रूम, पिन'],
   ['Hazır və satılmış hesabları axtar','Search ready and sold accounts','تیار اور فروخت شدہ اکاؤنٹس تلاش کریں','तैयार और बेचे गए खाते खोजें'],

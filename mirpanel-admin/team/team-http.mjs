@@ -87,7 +87,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
    if(['/team/login','/team/login/','/team-login.html'].includes(pathname)&&['GET','HEAD'].includes(req.method)){res.writeHead(301,{Location:'/login.html','Cache-Control':'no-store'});res.end();return true;}
    if(pathname==='/team/'&&req.method==='GET'){res.writeHead(302,{Location:'/team','Cache-Control':'no-store'});res.end();return true;}
    // Team members open the owner's admin shell; team-shell.js filters the menu and skips owner-only calls.
-   if(pathname==='/team'&&req.method==='GET'){const s=await session(req);if(!s||s.invalid){res.writeHead(302,{Location:'/login.html','Cache-Control':'no-store'});res.end();return true;}return serve(res,'admin.html','<script src="/api/team/shell.js"></script><script src="/team-i18n.js?v=unified-login-1"></script><script src="/team-shell.js?v=seller-correction-1"></script>'),true;}
+   if(pathname==='/team'&&req.method==='GET'){const s=await session(req);if(!s||s.invalid){res.writeHead(302,{Location:'/login.html','Cache-Control':'no-store'});res.end();return true;}return serve(res,'admin.html','<script src="/api/team/shell.js"></script><script src="/team-i18n.js?v=stock-add-1"></script><script src="/team-shell.js?v=seller-correction-1"></script>'),true;}
    if(pathname==='/api/team/shell.js'&&req.method==='GET'){const s=await session(req);res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});let profile=null;if(s&&!s.invalid&&v2)profile=await v2.profile(s).catch(()=>null);return res.end(s&&!s.invalid?'window.MirpanelTeam='+JSON.stringify({id:s.id,login:s.login,role:s.role,views:teamViewsFor(s),routes:CLIENT_ROUTES[s.role],lang:profile?.lang||null,profile,csrfToken:s.csrfToken}).replace(/</g,'\\u003c')+';':'window.MirpanelTeam=null;'),true;}
    if(pathname===NETFLIX_REGISTRY_PATH&&registry){
     res.setHeader('Cache-Control','private, no-store');
@@ -395,7 +395,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
      await auditAfter(req,res,s,rule,input);
      const value=rule.kind==='stock.write'?await finance.stock(s,input):await finance.deliver(s,rule.order,input);
      json(res,200,rule.kind==='stock.write'?value:sellerStrip(maskContacts(value)));
-    }catch(e){json(res,e.status||503,{error:e.status?e.message:'Əməliyyat hazırda alınmadı.'});}
+    }catch(e){json(res,e.status||503,{error:e.status?e.message:'Əməliyyat hazırda alınmadı.',...(e.status&&/^[A-Z_]+$/.test(e.code||'')?{code:e.code}:{})});}
     return {handled:true};
    }
    if(rule.filter==='orders')rewrite(res,d=>{

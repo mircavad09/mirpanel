@@ -360,3 +360,7 @@
 .readyAccountActionsItems{position:fixed;inset:auto;margin:0;box-sizing:border-box;min-width:min(200px,calc(100vw - 16px));width:min(210px,calc(100vw - 16px));padding:6px;background:#1a1a1d;border:1px solid #2f2f33;border-radius:12px;color:inherit}
 .readyStockRecordActions .readyAccountActionsItems .btn{display:flex;align-items:center;gap:8px;width:100%;height:auto;min-height:38px;padding:6px 8px;text-align:left;white-space:nowrap}
 .readyAccountActionsItems [data-action="delete"]{color:#ff8e8e}
+
+/* Bulk add: a row whose e-mail is already in stock stays with an orange note. */
+.readyStockEntry.readyStockDuplicate input[name=email]{border-color:#f59e0b;box-shadow:0 0 0 1px #f59e0b inset}
+.readyStockDuplicateNote{grid-column:1/-1;margin:2px 0 6px;color:#f59e0b;font-size:13px;font-weight:600}
