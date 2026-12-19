@@ -52,6 +52,13 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
    const member=row.data.memberNumber||row.data.customer?.memberNumber||row.data.customer?.id;
    if(customer||member)sold.push([customer,member&&'#'+member].filter(Boolean).join(' '));
    main.lastChild.replaceChildren(el('span','readyStockRecordState',ui('Satılıb')),el('span','readyStockSoldMeta',sold.join(' · ')));
+   if(row.product){
+    const product=el('div','mpSoldProduct'),icon=el('span','mpSoldProductIcon','◇');
+    try{const url=new URL(row.productImage||'','https://mirpanel.com/');if(row.productImage&&url.protocol==='https:'&&!url.username&&!url.password){
+     const img=el('img');img.src=url.href;img.alt='';img.loading='lazy';icon.replaceChildren(img);
+    }}catch{}
+    product.append(icon,el('strong','',row.product));if(row.plan)product.append(el('small','',row.plan));main.append(product);
+   }
   }
   if(row.data.problemPending)main.append(badge(ui('Əvəzlənməyib — problemli hesab'),false));
   if(row.data.destination)main.append(el('p','readyStockRecordMeta',ui('→ yeni hesaba keçirilib:')+' '+row.data.destination));

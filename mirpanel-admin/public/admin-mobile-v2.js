@@ -107,6 +107,28 @@
 
  // Decorate only added/updated tables and dialogs. Payment and role logic stay in their existing handlers.
  const root=document.documentElement;
+ // Shared so asynchronous list updates can bail out before touching editors.
+ const dirtyForms=new WeakSet();
+ for(const name of ['input','change'])document.addEventListener(name,event=>{
+  const form=event.target.closest?.('form[data-admin-preserve]');
+  if(form)dirtyForms.add(form);
+ },true);
+ document.addEventListener('reset',event=>dirtyForms.delete(event.target),true);
+ window.MirpanelAdminEditorActive=(scope=document)=>{
+  if(document.querySelector('dialog[open],#modal:not(.hidden)'))return true;
+  const active=document.activeElement;
+  if(active?.matches('input,textarea,select,[contenteditable=true]')&&scope.contains(active))return true;
+  return [...scope.querySelectorAll('form[data-admin-preserve]')].some(form=>!form.closest('[hidden],.hidden,details:not([open])')&&dirtyForms.has(form));
+ };
+ const profileTabsObserved=new WeakSet();
+ function profileTabHints(){
+  if(!mq.matches)return;
+  for(const tabs of document.querySelectorAll('.wallet-users .wu-tabs')){
+   const update=()=>{tabs.dataset.mpScrollEnd=String(tabs.scrollLeft+tabs.clientWidth>=tabs.scrollWidth-2);};
+   if(!profileTabsObserved.has(tabs)){profileTabsObserved.add(tabs);tabs.addEventListener('scroll',update,{passive:true});}
+   update();
+  }
+ }
  let refreshPosition;
  function compactFilterActions(){
   const button=document.querySelector('.mv2FilterToggle'),refresh=document.getElementById('paymentOrdersRefresh');
@@ -125,7 +147,7 @@
   for(const [card,state] of compactCards){
    if(mq.matches&&card.isConnected)continue;
    for(const [node,marker] of state.moved)if(marker.isConnected)marker.replaceWith(node);
-   state.details.remove();state.menu.remove();card.classList.remove('mpCompactOrder','mpTerminalOrder');compactCards.delete(card);
+   state.menu.remove();state.cancelNote?.remove();card.classList.remove('mpCompactOrder','mpTerminalOrder');compactCards.delete(card);
   }
   if(!mq.matches)return;
   for(const card of document.querySelectorAll('.paymentOrderAdminCard[data-payment-order-id]')){
@@ -134,21 +156,44 @@
    if(!body||!actions)continue;
    const moved=[];
    const details=el('details',{class:'mpOrderExtra'}),menu=el('details',{class:'mpOrderMenu'});
-   details.append(el('summary',{},'Ətraflı ▾'));menu.append(el('summary',{'aria-label':'Əlavə əməliyyatlar'},'⋯'));
+   details.append(el('summary',{},'Ətraflı məlumat'));menu.append(el('summary',{'aria-label':'Əlavə əməliyyatlar'},'⋯'));
    const move=(node,target)=>{const marker=document.createComment('mobile layout');node.before(marker);target.append(node);moved.push([node,marker]);};
    compactCards.set(card,{moved,details,menu});
    card.classList.add('mpCompactOrder');
    for(const dl of [...body.children].filter(node=>node.matches('dl:not(.paymentCancellationArchive)'))){
     for(const row of [...dl.children]){
-     const label=row.querySelector(':scope > dt')?.textContent.trim();
+     const label=(row.querySelector(':scope > dt > span')||row.querySelector(':scope > dt'))?.textContent.trim();
+     if(label==='Epoint'){
+      const copy=row.querySelector('[data-copy-epoint-rrn]');
+      if(copy){
+       const buttonLabel=copy.getAttribute('aria-label');
+       if(!buttonLabel)copy.setAttribute('aria-label','RRN kopyala');
+       for(let node=copy.nextSibling;node;){
+        const next=node.nextSibling;
+        if(node.textContent.trim())move(node,details);
+        node=next;
+       }
+      }
+     }
      if(label&&!['Məhsul','Müştəri','Ödəniş üsulu','Epoint'].includes(label))move(row,details);
     }
    }
    for(const node of body.querySelectorAll(':scope > .paymentFieldHelp,:scope > .paymentCancellationArchive,.paymentOrderMoney > div > small,.paymentOrderCostEvidence,.paymentFulfillmentActions > small'))move(node,details);
    for(const node of body.querySelectorAll('[data-order-procurement-cost],[data-completed-refund],[data-cancel-fulfillment]'))move(node,menu);
-   if(details.childElementCount>1)actions.append(details);
+   if(details.childElementCount>1)menu.append(details);
    if(menu.childElementCount>1)actions.append(menu);
-   if(card.querySelector('.status-cancelled,.status-rejected,.status-expired'))card.classList.add('mpTerminalOrder');
+   if(card.querySelector('.status-cancelled,.status-rejected,.status-expired')){
+    card.classList.add('mpTerminalOrder');
+    const archive=details.querySelector('.paymentCancellationArchive');
+    const value=label=>[...archive?.querySelectorAll('dt')||[]].find(dt=>dt.textContent===label)?.nextElementSibling?.textContent.trim();
+    const reason=value('Ləğv səbəbi'),refund=value('Qaytarma');
+    if(archive){
+     const summary=[reason&&!/^[a-z0-9_]+$/i.test(reason)?reason:'Sifariş ləğv edildi',
+      refund?.startsWith('MirPanel balansına qaytarılıb')?refund.replace('MirPanel balansına qaytarılıb','Balansa qaytarıldı').replace(': ',' '):null].filter(Boolean).join(' · ');
+     const note=el('p',{class:'mpOrderCancellation',title:summary},summary);
+     body.querySelector('.paymentOrderFinance')?.before(note);compactCards.get(card).cancelNote=note;
+    }
+   }
   }
  }
  function mobileTable(table){
@@ -186,6 +231,7 @@
   root.style.setProperty('--mp-vv-top',active&&viewport?viewport.offsetTop+'px':'');
  }
  function mobileStructure(){
+  profileTabHints();
   compactFilterActions();
   compactOrders();
   if(mq.matches)for(const table of document.querySelectorAll('table'))mobileTable(table);
@@ -207,6 +253,7 @@
    for(const table of tables)if(table.isConnected)mobileTable(table);
    compactOrders();
    compactFilterActions();
+   profileTabHints();
    if(dialogs)mobileDialogs();
   }).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open']});
   mobileStructure();

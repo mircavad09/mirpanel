@@ -19,7 +19,7 @@ const server=createServer(async(req,res)=>{
  if(name==='admin-user-orders.js'){res.setHeader('Content-Type','text/javascript');return res.end('export function renderUserOrders(){}');}
  if(name==='profile'){
   res.setHeader('Content-Type','text/html; charset=utf-8');
-  return res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><main id="profile"></main><script type="module">
+  return res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/admin.css"><link rel="stylesheet" href="/admin-mobile-v2.css"><main id="profile" class="workspace"></main><script defer src="/admin-mobile-v2.js"></script><script type="module">
    import {mountUsers} from '/admin-wallet-users.js';
    const user={id:'sample',name:'Sınaq istifadəçisi',memberNumber:100,balanceCents:400,orderCount:2};
    window.polls=[];window.reads=0;
@@ -28,6 +28,7 @@ const server=createServer(async(req,res)=>{
     if(path.startsWith('/users?'))return {users:[user],total:1};
     if(path==='/users/sample'){window.reads++;return {user,totalCents:549,orders:[]};}
     if(path.startsWith('/wallet?'))return {cents:400,items:[],total:0};
+    if(path.startsWith('/user-statistics?'))return {period:new URLSearchParams(path.split('?')[1]).get('period'),items:[]};
     if(path.startsWith('/user-controls?'))return {seller:true,rule:'Sınaq',plans:[
      {productId:'a',product:'Məhsul A',planKey:'a1',plan:'1 ay',standard:549,special:null},
      {productId:'b',product:'Məhsul B',planKey:'b1',plan:'1 ay',standard:549,special:500},
@@ -49,6 +50,16 @@ test('mobile order heights and single-row profile tabs',{timeout:105000},async()
   const url='http://127.0.0.1:'+server.address().port;
   await page.goto(url);
   const out=process.env.MIRPANEL_MOBILE_ARTIFACTS;if(out)await mkdir(out,{recursive:true});
+  async function compareShot(beforePage,afterPage,name){
+   const [before,after]=await Promise.all([beforePage.screenshot({fullPage:true,animations:'disabled'}),afterPage.screenshot({fullPage:true,animations:'disabled'})]);
+   const pair=await afterPage.evaluate(async ([left,right])=>{
+    const images=await Promise.all([left,right].map(async src=>{const image=new Image();image.src='data:image/png;base64,'+src;await image.decode();return image;}));
+    const canvas=document.createElement('canvas');canvas.width=images[0].width+images[1].width;canvas.height=Math.max(...images.map(i=>i.height));
+    const context=canvas.getContext('2d');context.drawImage(images[0],0,0);context.drawImage(images[1],images[0].width,0);
+    return canvas.toDataURL().split(',')[1];
+   },[before.toString('base64'),after.toString('base64')]);
+   await writeFile(join(out,name),Buffer.from(pair,'base64'));
+  }
   if(baseline){
    const other=await browser.newPage({viewport:{width:390,height:844}});
    try{
@@ -56,16 +67,7 @@ test('mobile order heights and single-row profile tabs',{timeout:105000},async()
     for(const n of await other.locator('[data-payment-order-id]').all()){
      console.log('BASELINE_ORDER_HEIGHT',await n.getAttribute('data-payment-order-id'),Math.round((await n.boundingBox()).height));
     }
-    if(out){
-     const [before,after]=await Promise.all([other.screenshot({fullPage:true}),page.screenshot({fullPage:true})]);
-     const pair=await page.evaluate(async ([left,right])=>{
-      const images=await Promise.all([left,right].map(async src=>{const image=new Image();image.src='data:image/png;base64,'+src;await image.decode();return image;}));
-      const canvas=document.createElement('canvas');canvas.width=images[0].width+images[1].width;canvas.height=Math.max(...images.map(i=>i.height));
-      const context=canvas.getContext('2d');context.drawImage(images[0],0,0);context.drawImage(images[1],images[0].width,0);
-      return canvas.toDataURL().split(',')[1];
-     },[before.toString('base64'),after.toString('base64')]);
-     await writeFile(join(out,'orders-before-after-390.png'),Buffer.from(pair,'base64'));
-    }
+    if(out)await compareShot(other,page,'orders-before-after-390.png');
     await Promise.all([page.setViewportSize({width:1280,height:844}),other.setViewportSize({width:1280,height:844})]);
     await page.goto(url);
     const [before,after]=await Promise.all([other.screenshot({animations:'disabled'}),page.screenshot({animations:'disabled'})]);
@@ -76,15 +78,20 @@ test('mobile order heights and single-row profile tabs',{timeout:105000},async()
   for(const width of [360,390,414]){
    await page.setViewportSize({width,height:844});await page.waitForTimeout(150);
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-   for(const [state,limit] of [['preparing',300],['completed',220],['cancelled',200]]){
+   for(const [state,limit] of [['preparing',240],['completed',210],['cancelled',160]]){
     const box=await page.locator('[data-payment-order-id="'+state+'"]').boundingBox();
     console.log('ORDER_HEIGHT',width,state,Math.round(box.height));
     assert(box.height<=limit,state+' '+width+': '+box.height+' > '+limit);
+    const card=page.locator('[data-payment-order-id="'+state+'"]');
+    assert(await card.getByText('Netflix Şəxsi',{exact:true}).isVisible());
+    assert.equal(await card.locator('.paymentOrderFieldValues').isVisible(),state!=='cancelled');
+    assert.equal(await card.locator('.mpOrderMenu>summary').count(),1);
+    assert.equal(await card.locator('.mpOrderExtra').isVisible(),false);
    }
    const basics=await page.locator('[data-payment-order-id=preparing]').evaluate(card=>{
     const box=selector=>card.querySelector(selector).getBoundingClientRect();
     return {problem:box('[data-order-problem]').y,deliver:box('[data-order-delivery]').y,
-     copy:box('[data-copy-order-id]').width,details:!!card.querySelector('.mpOrderExtra:not([open])'),
+     copy:box('[data-copy-order-id]').width,details:!!card.querySelector('.mpOrderMenu:not([open]) .mpOrderExtra:not([open])'),
      chips:[...card.querySelectorAll('.paymentOrderMoney>div')].map(n=>n.getBoundingClientRect().y)};
    });
    assert.equal(basics.problem,basics.deliver);assert.equal(basics.copy,32);
@@ -95,6 +102,22 @@ test('mobile order heights and single-row profile tabs',{timeout:105000},async()
    if(out&&width===390)await page.screenshot({path:join(out,'compact-orders-390.png'),fullPage:true});
   }
   assert.deepEqual(errors,[]);
+  // Dialog forms live outside the replaceable list. Verify the same
+  // production guard blocks all three background refreshes for each.
+  for(const label of ['Problem bildir','Əvəzləmə','Stokdan','Balansı idarə et','Tənzimləmələr','AI bilik bazası']){
+   const result=await page.evaluate(label=>{
+    const host=document.createElement('div'),dialog=document.createElement('dialog'),form=document.createElement('form'),input=document.createElement('input');
+    form.dataset.adminPreserve='';form.setAttribute('aria-label',label);input.value='Sintetik qaralama';form.append(input);dialog.append(form);host.append(dialog);document.body.append(host);
+    dialog.showModal();input.dispatchEvent(new Event('input',{bubbles:true}));input.blur();
+    let commits=0;
+    const refresh=()=>{if(!window.MirpanelAdminEditorActive(host)){commits++;host.replaceChildren();}};
+    for(let i=0;i<3;i++)refresh();
+    const same=input.isConnected&&input.value==='Sintetik qaralama',activeCommits=commits;
+    form.reset();dialog.close();refresh();host.remove();
+    return {same,activeCommits,closedCommits:commits};
+   },label);
+   assert.deepEqual(result,{same:true,activeCommits:0,closedCommits:1},label);
+  }
   await page.goto('http://127.0.0.1:'+server.address().port+'/profile');
   await page.getByRole('button',{name:/Sınaq istifadəçisi/}).first().click();
   await page.getByRole('button',{name:'Xüsusi qiymətlər',exact:true}).click();
@@ -109,5 +132,26 @@ test('mobile order heights and single-row profile tabs',{timeout:105000},async()
    assert(await original.evaluate(n=>n.isConnected));
   }
   assert.deepEqual(errors,[]);
+  if(baseline&&out){
+   const other=await browser.newPage({viewport:{width:390,height:844}});
+   try{
+    await other.route('**/*',route=>{
+     const name=new URL(route.request().url()).pathname.slice(1);
+     return baseline.has(name)?route.fulfill({body:baseline.get(name),contentType:name.endsWith('.css')?'text/css':'text/javascript'}):route.continue();
+    });
+    await page.setViewportSize({width:390,height:844});
+    for(const p of [other,page]){
+     await p.goto(url+'/profile');
+     await p.getByRole('button',{name:/Sınaq istifadəçisi/}).first().click();
+     await p.getByRole('button',{name:'Balansı idarə et',exact:true}).waitFor();
+    }
+    await compareShot(other,page,'profile-before-after-390.png');
+    for(const p of [other,page]){
+     await p.getByRole('button',{name:'Statistika',exact:true}).click();
+     await p.locator('.uc-grid').first().waitFor();
+    }
+    await compareShot(other,page,'statistics-before-after-390.png');
+   }finally{await other.close();}
+  }
  }finally{await browser.close();await new Promise(r=>server.close(r));}
 });

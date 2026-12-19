@@ -261,7 +261,7 @@ export async function mountShop({root, call, alive}) {
     renderReport(data);
     pages.replaceChildren();if(offset>0)pages.append(button('Əvvəlki',()=>{offset=Math.max(0,offset-100);return reload();}));pages.append(el('span',`${data.total??data.topups.length} əməliyyat`));if(data.hasMore)pages.append(button('Sonrakı',()=>{offset+=100;return reload();}));
     const snapshot = JSON.stringify(data.topups);
-    if (snapshot !== lastSnapshot) {
+    if (snapshot !== lastSnapshot && !window.MirpanelAdminEditorActive?.(list)) {
       const edits = new Map([...list.querySelectorAll('[data-topup-id]')].map(card => [card.dataset.topupId,card.querySelector('[data-topup-amount]')?.value]));
       const heading = el("h2", "Ödəniş əməliyyatları", "topupListTitle");
       list.replaceChildren(heading, ...(data.topups.length ? data.topups.map(renderCard) : [el("p", target ? "Müraciət tapılmadı." : "Hələ müraciət yoxdur.")]));

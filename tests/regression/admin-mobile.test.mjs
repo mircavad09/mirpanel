@@ -107,23 +107,21 @@ test('admin mobile menu, cards, controls and full-screen dialog across role fixt
       const capture=async(prefix)=>{
        await page.goto(origin+prefix+'/'+profile.id);await page.locator('.mpDrawerShell').waitFor();
        await page.mouse.move(1279,799);
-       await page.evaluate(name=>{document.querySelector('[data-view="'+name+'"]').click();window.scrollTo(0,0);},routes.at(-1));
-       return page.screenshot({animations:'disabled',...(screenshots?{path:join(screenshots,profile.id+(prefix?'-before':'-after')+'-1280.png')}:{})});
+       await page.evaluate(()=>{for(const section of document.querySelectorAll('[data-fixture-view]'))section.hidden=false;window.scrollTo(0,0);});
+       return page.screenshot({fullPage:true,animations:'disabled',...(screenshots?{path:join(screenshots,profile.id+(prefix?'-before':'-after')+'-1280.png')}:{})});
       };
       const before=await capture('/baseline'),after=await capture('');
       const fingerprint=buffer=>createHash('sha256').update(buffer).digest('hex');
       if(fingerprint(before)!==fingerprint(after)){
-       // Chromium occasionally rounds a blended text edge up/down by one channel value.
-       // Reject any geometric change, larger colour change, or widespread differences.
        const delta=await page.evaluate(async ([a,b])=>{
         const pixels=async data=>{const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();const canvas=document.createElement('canvas');canvas.width=img.width;canvas.height=img.height;const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);return ctx.getImageData(0,0,canvas.width,canvas.height).data;};
         const [x,y]=await Promise.all([pixels(a),pixels(b)]);let changed=0,max=0;
         for(let i=0;i<x.length;i+=4){const difference=Math.max(...[0,1,2,3].map(j=>Math.abs(x[i+j]-y[i+j])));if(difference){changed++;max=Math.max(max,difference);}}
         return {changed,max};
        },[before.toString('base64'),after.toString('base64')]);
-       assert.ok(delta.changed<=1280*800*0.0002&&delta.max<=1,profile.id+' desktop screenshot: '+JSON.stringify(delta));
-       console.log('DESKTOP_ROUNDING',profile.id,JSON.stringify(delta));
+       assert.equal(delta.changed,0,profile.id+' desktop screenshot: '+JSON.stringify(delta));
       }
+      console.log('DESKTOP_SECTION_PIXELS',profile.id,routes.length,0);
      }
      if(screenshots)await page.screenshot({path:resolve(join(screenshots,profile.id+'-'+width+'.png')),animations:'disabled'});
     }

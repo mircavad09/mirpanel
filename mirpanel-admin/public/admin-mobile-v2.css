@@ -254,12 +254,13 @@ html.mpDrawerShell.mv2DrawerOpen,html.mpDrawerShell.mv2DrawerOpen body{overflow:
   #liveSupportView .ps-compose .ps-send-state{white-space:normal}
 }
 /* Compact phone cards. Keep all overrides inside this breakpoint. */
+.mpSoldProduct[hidden],.mpSoldProduct{display:none}
 @media (max-width:768px){
  .workspace{font-size:14px}
  .workspace h1,.workspace h2,.workspace h3{font-size:16px}
  .workspace :is(.paymentOrdersAdminList,.paymentOrderDayList,.readyStockBrowserContent){gap:8px}
  #paymentOrdersList .paymentOrderAdminCard.mpCompactOrder,.mpCompactOrder.paymentOrderAdminCard{
-  padding:10px 12px!important;display:block;line-height:1.25;border-radius:12px
+  padding:8px 12px!important;display:block;line-height:1.25;border-radius:12px
  }
  .mpCompactOrder .paymentOrderCardHeader{display:flex!important;gap:5px;padding:0!important;align-items:center;flex-wrap:nowrap}
  .mpCompactOrder .paymentOrderCardNumber{font-size:14px}
@@ -279,13 +280,16 @@ html.mpDrawerShell.mv2DrawerOpen,html.mpDrawerShell.mv2DrawerOpen body{overflow:
  .mpCompactOrder .paymentOrderCardDetails>dl>div{display:grid;grid-template-columns:auto minmax(0,1fr)!important;gap:4px;margin:0;padding:0;border:0;align-items:start;min-width:0}
  .mpCompactOrder .paymentOrderCardDetails>dl>div:has(.paymentOrderArtwork){grid-column:1/-1;grid-template-columns:30px minmax(0,1fr)!important;gap:5px}
  .mpCompactOrder .paymentOrderCardDetails>dl>div:has(.paymentOrderArtwork) dt>span{display:none}
- .mpCompactOrder .paymentOrderArtwork{width:30px;max-width:30px!important;margin:0!important;gap:2px}
- .mpCompactOrder .paymentOrderArtworkUnit{flex-basis:30px!important;max-width:30px!important;margin:0}
- .mpCompactOrder .paymentOrderArtworkFrame{width:30px!important;height:28px!important;min-height:0!important;overflow:hidden}
+ .mpCompactOrder .paymentOrderArtwork{width:24px;max-width:24px!important;margin:0!important;gap:2px}
+ .mpCompactOrder .paymentOrderArtworkUnit{flex-basis:24px!important;max-width:24px!important;margin:0}
+ .mpCompactOrder .paymentOrderArtworkFrame{width:24px!important;height:24px!important;min-height:0!important;overflow:hidden}
  .mpCompactOrder .paymentOrderArtworkFrame :is(img,svg){width:100%!important;height:100%!important;object-fit:contain}
  .mpCompactOrder .paymentOrderCardDetails :is(dt,dd,ul,li,p){margin:0!important;padding:0;line-height:1.25}
  .mpCompactOrder .paymentOrderCardDetails>dl>div>dt{color:#aeb5bf;font-size:11px;font-weight:400}
  .mpCompactOrder .paymentOrderCardDetails>dl>div>dd{font-size:12px;min-width:0}
+ .mpCompactOrder .paymentOrderCardDetails>dl>div:has([data-copy-epoint-rrn]){grid-column:1/-1;align-items:center}
+ .mpCompactOrder [data-copy-epoint-rrn]{font-size:0!important;vertical-align:middle}
+ .mpCompactOrder [data-copy-epoint-rrn]::after{content:"⧉";font-size:15px}
  .mpCompactOrder .paymentOrderCardDetails>dl>div>dd>ul{list-style:none;display:grid;gap:3px}
  .mpCompactOrder .paymentOrderCardDetails>dl>div>dd li{display:block;padding:0!important;border:0!important}
  .mpCompactOrder .paymentOrderProductName{display:inline!important;font-size:14px}
@@ -293,7 +297,8 @@ html.mpDrawerShell.mv2DrawerOpen,html.mpDrawerShell.mv2DrawerOpen body{overflow:
  .mpCompactOrder .paymentOrderCardDetails .paymentOrderCustomer{display:inline!important;font-size:12px!important;min-height:0}
  .mpCompactOrder .paymentOrderLineFields:not(:empty){display:flex!important;align-items:center;gap:4px!important;min-width:0;margin:2px 0!important;padding:0;border:0}
  .mpCompactOrder .paymentOrderLineFields:has(.sellerCredentialRow){display:grid!important}
- .mpCompactOrder .paymentOrderFieldValues{display:grid!important;grid-template-columns:minmax(0,1fr)!important;flex:1;gap:1px!important;font-size:12px;line-height:1.2}
+ .mpCompactOrder .paymentOrderFieldValues{display:flex!important;flex-wrap:wrap;flex:1;gap:1px 6px!important;font-size:12px;line-height:1.2}
+ .mpCompactOrder .paymentOrderFieldValues>div+div::before{content:"· ";color:#aeb5bf}
  .mpCompactOrder .paymentOrderFieldValues>div{min-width:0;overflow-wrap:anywhere}
  .mpCompactOrder .paymentOrderFieldValues strong{font-size:11px;color:#aeb5bf;font-weight:400}
  .mpCompactOrder .paymentOrderLineFields .sellerCredentialRow{min-height:32px!important;padding:0!important;gap:4px!important;font-size:12px}
@@ -302,12 +307,13 @@ html.mpDrawerShell.mv2DrawerOpen,html.mpDrawerShell.mv2DrawerOpen body{overflow:
  .mpCompactOrder .paymentOrderFinance dl.paymentOrderMoney>div{
   display:flex!important;flex-direction:row;align-items:center;gap:3px;padding:2px 4px!important;border-radius:5px;background:#20242a;white-space:nowrap;flex:none
  }
- .mpCompactOrder .paymentOrderFinance .paymentOrderMoney :is(dt,dd){font-size:11px!important;line-height:1.2;white-space:nowrap}
+ .mpCompactOrder .paymentOrderFinance .paymentOrderMoney :is(dt,dd){font-size:12px!important;line-height:1.2;white-space:nowrap}
+ .mpCompactOrder .paymentOrderFinance .paymentOrderMoney .orderMoney-sale dd{font-size:13px!important;font-weight:750;color:#ffdc43}
  .mpCompactOrder .paymentOrderMoney .orderMoney-sale dt{font-size:0!important}
  .mpCompactOrder .paymentOrderMoney .orderMoney-cost dt,.mpCompactOrder .paymentOrderMoney .orderMoney-fee dt,.mpCompactOrder .paymentOrderMoney :is(.orderMoney-gain,.orderMoney-loss) dt{font-size:0!important}
- .mpCompactOrder .orderMoney-cost dt::after{content:"Maya";font-size:11px}
- .mpCompactOrder .orderMoney-fee dt::after{content:"Kom.";font-size:11px}
- .mpCompactOrder :is(.orderMoney-gain,.orderMoney-loss) dt::after{content:"Qazanc";font-size:11px}
+ .mpCompactOrder .orderMoney-cost dt::after{content:"Maya";font-size:12px}
+ .mpCompactOrder .orderMoney-fee dt::after{content:"Kom.";font-size:12px}
+ .mpCompactOrder :is(.orderMoney-gain,.orderMoney-loss) dt::after{content:"Qazanc";font-size:12px}
  .mpCompactOrder .paymentOrderFinance .paymentOrderActions{display:flex!important;flex-direction:row;flex-wrap:wrap;align-items:center;gap:4px!important;margin:4px 0 0!important}
  .mpCompactOrder .paymentFulfillmentActions{display:contents!important}
  .mpCompactOrder .paymentOrderActions>.btn,.mpCompactOrder .paymentFulfillmentActions>.btn{flex:1 1 auto;width:auto!important;min-height:40px!important;padding:5px 7px!important;margin:0!important;font-size:13px!important}
@@ -317,7 +323,12 @@ html.mpDrawerShell.mv2DrawerOpen,html.mpDrawerShell.mv2DrawerOpen body{overflow:
  .mpCompactOrder :is(.mpOrderExtra,.mpOrderMenu)[open]{flex:1 1 100%;display:grid;gap:5px}
  .mpCompactOrder .mpOrderMenu .btn{width:100%!important;min-height:40px!important;margin:0!important;text-align:left}
  .mpCompactOrder .mpOrderMenu .danger{color:#ff7979}
- .mpCompactOrder.mpTerminalOrder :is([data-order-delivery],[data-order-problem]){display:none!important}
+ .mpCompactOrder .mpOrderCancellation{color:#e4c47a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+ .mpCompactOrder.mpTerminalOrder :is(.paymentOrderActions>.btn,.paymentFulfillmentActions>.btn,.paymentOrderLineFields){display:none!important}
+ .mpCompactOrder.mpTerminalOrder .paymentOrderFinance{display:flex;align-items:center;gap:4px}
+ #paymentOrdersList .paymentOrderAdminCard.mpCompactOrder.mpTerminalOrder{padding-block:6px!important}
+ .mpCompactOrder.mpTerminalOrder .paymentOrderFinance .paymentOrderActions{margin:0!important;margin-inline-start:auto!important}
+ .mpCompactOrder.mpTerminalOrder .paymentOrderFinance:has(.mpOrderMenu[open]){display:block}
  .paymentOrderDay>summary{position:sticky;top:56px;z-index:5;background:#15181d;font-size:12px;padding:6px 8px;gap:3px}
  .paymentOrderDay>summary>span{font-size:11px}
  #paymentOrdersRefresh{float:right;width:calc(36% - 4px);height:40px;min-height:40px!important;margin:4px 0}
@@ -327,6 +338,7 @@ html.mpDrawerShell.mv2DrawerOpen,html.mpDrawerShell.mv2DrawerOpen body{overflow:
  #paymentOrdersView .paymentOrderTabs{display:flex!important;flex-wrap:nowrap;overflow-x:auto;gap:4px;scrollbar-width:none}
  #paymentOrdersView .paymentOrderTabs .paymentOrderTab{flex:0 0 auto;min-height:40px!important;white-space:nowrap;padding:5px 9px;font-size:12px}
  .wallet-users .wu-tabs{display:flex!important;flex-flow:row nowrap!important;overflow-x:auto;gap:4px;padding:0!important;margin:8px 0!important;max-width:100%;scrollbar-width:none}
+ .wallet-users .wu-tabs[data-mp-scroll-end=false]{mask-image:linear-gradient(to right,#000 calc(100% - 22px),transparent)}
  .wallet-users .wu-tabs .btn{flex:0 0 auto;white-space:nowrap;min-height:40px!important;border-radius:0;padding:5px 9px;font-size:13px}
  .wallet-users .wu-tabs .btn[aria-pressed=true]{border-bottom:2px solid #ffd400}
  .wallet-users .wu-detail-head{display:grid!important;grid-template-columns:auto 34px minmax(0,1fr) auto;gap:6px!important}
@@ -355,6 +367,10 @@ html.mpDrawerShell.mv2DrawerOpen,html.mpDrawerShell.mv2DrawerOpen body{overflow:
  .teamChatPanel .teamChatAvatar{width:32px;height:32px}
  .readyStockRecord,.wallet-users .wu-ledger-card{padding:8px 10px!important;gap:5px!important;font-size:14px}
  .readyStockRecord :is(.readyStockRecordMeta,.readyStockSoldMeta){font-size:12px}
+ .readyStockRecord .mpSoldProduct{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+ .mpSoldProduct strong,.renewalCardProduct strong{font-size:14px;font-weight:700}
+ .mpSoldProduct small,.renewalCardProduct small{font-size:12px;color:#aeb5bf}
+ .mpSoldProductIcon,.mpSoldProductIcon img,.renewalRows .renewalCardProduct img{display:inline-grid;place-items:center;width:24px;height:24px;object-fit:contain;flex:none}
  .workspace .readyStockBrowserContent .readyStockRecord .readyStockRecordActions>.btn{min-width:32px!important;width:32px!important;min-height:32px!important;height:32px!important;padding:0!important}
  #productList .productFeatureRow{gap:5px;margin:0 0 8px}
  #productList .productItem{min-height:48px;padding:6px 8px;font-size:14px}
