@@ -1,3 +1,4 @@
+@import url("/metal-button.css?v=metal-1");
 .cart-add-product{display:block;width:100%;margin-top:10px;border:1px solid #706020;border-radius:12px;padding:12px;background:#22262b;color:#ffdc20;font:500 15px system-ui;cursor:pointer}.cart-header-link{display:inline-flex;align-items:center;gap:5px;color:#eee;text-decoration:none;border:1px solid #3a414a;border-radius:20px;padding:8px;flex-shrink:0;font:13px system-ui}.cart-header-link svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7}.cart-header-link small{display:grid;place-items:center;background:#ffd400;color:#141619;border-radius:50%;min-width:22px;height:22px;padding:0 3px;text-align:center;font:600 11px/1 system-ui}.cart-header-link small:empty{display:none}.cart-header-link:focus-visible{outline:2px solid #ffd400}@media(max-width:999px){html body .site-header .cart-header-link{display:none}}@media(max-width:600px){.site-header-search{min-width:0!important;flex-shrink:1!important}}
 .cart-add-product{display:inline-flex;align-items:center;justify-content:center;gap:7px}.cart-add-product svg{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.product-page-action.is-cart{margin:0;font-size:clamp(12px,3.5vw,15px)}body[data-product-id="capcut"] body.product-page-document #productPageView.product-page-root .product-page-actions:has(.is-cart){grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.cart-flight{position:fixed;width:48px;height:48px;object-fit:cover;border-radius:9px;z-index:2147483000;pointer-events:none;box-shadow:0 4px 18px #0008}
 #modal:has(.direct-pay-chooser) :is(.mTop,.mPlansTitle,.mPlans,.mInfoBox,.mBottom,#mInfo){display:none!important}
@@ -72,15 +73,14 @@
 .mir-cart-item small,.mir-cart-item b{display:block}.mir-cart-item small{color:#cbc8be}.mir-cart-item b,.mir-cart-more a{color:#ffd400}
 .mir-cart-drawer button{border:1px solid #57513e;border-radius:9px;background:#24231e;color:#fff;min-width:30px;min-height:36px;padding:4px 7px;cursor:pointer}.mir-cart-drawer button:disabled{opacity:.55;cursor:not-allowed}
 .mir-cart-drawer :is(button,a):focus-visible{outline:2px solid #ffd400;outline-offset:2px}
-.mir-cart-heading{display:flex;align-items:center;gap:8px}.mir-cart-heading svg,.mir-cart-remove svg,.mir-cart-arrow svg{width:18px;height:18px}.mir-cart-heading svg{stroke:#ffd400;fill:none;stroke-width:1.8}
+.mir-cart-heading{display:flex;align-items:center;gap:8px}.mir-cart-heading svg,.mir-cart-remove svg,
 .mir-cart-info{min-width:0}.mir-cart-controls{display:grid;justify-items:end;gap:4px}
 .mir-cart-qty{display:flex;align-items:center;gap:3px;padding:2px;border:1px solid #3f3b30;border-radius:999px;background:#131311;font-weight:700;font-variant-numeric:tabular-nums}
 .mir-cart-drawer .mir-cart-qty button{border:0;background:transparent;font-size:19px;min-width:31px;min-height:31px}
 .mir-cart-drawer .mir-cart-remove{display:inline-flex;align-items:center;gap:4px;color:#d5d0c4;background:none;border:0;min-height:29px;font-size:13px}
 .mir-cart-more{border-top:1px solid #37362d;margin-top:12px}.mir-cart-more button{color:#ffd400;border:1px solid #a37b1d;border-radius:50%;width:38px;height:38px;background:none;font-size:22px}
 .mir-cart-suggestion b{font-size:12px}.mir-cart-sum strong{font-size:19px}
-.mir-cart-drawer .mir-cart-next{position:relative;width:100%;margin-top:10px;min-height:46px;padding-inline:40px;border-radius:999px;border-color:#ffbb28;background:linear-gradient(100deg,#ffdf46,#ffa600);color:#18150b;font-weight:750}
-.mir-cart-arrow{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:33px;height:33px;display:grid;place-items:center;border-radius:50%;background:#29200a;color:#ffce38}
+
 .mir-cart-drawer .mir-cart-retry{margin-bottom:8px}
 @media(max-width:640px){.mir-cart-drawer{inset:0;margin:auto;width:calc(100% - 24px);height:min(86dvh,640px);border-radius:18px}.mir-cart-drawer[open]{animation-name:mir-cart-pop}.mir-cart-item{grid-template-columns:45px minmax(0,1fr) auto}.mir-cart-artwork{width:45px;height:40px}}
 @keyframes mir-cart-pop{from{transform:scale(.98);opacity:.65}to{transform:scale(1);opacity:1}}
@@ -130,16 +130,10 @@ body:has(.mir-cart-modal-layer[open] .mir-cart-drawer[open]:not(.mir-cart-page))
 .mir-cart-savings svg{flex:none;width:15px;height:15px}
 .mir-cart-sum{font-size:14px;font-variant-numeric:tabular-nums}
 .mir-cart-sum strong{font-size:22px;color:#f6f5ef}
-.mir-cart-drawer .mir-cart-next{isolation:isolate;overflow:hidden;min-height:50px;margin-top:10px;padding:10px 49px;border:1px solid #ffdc3c;background:linear-gradient(105deg,#ffe75a,#ffd400 42%,#ffb900);color:#171500;font:750 15px/1.25 system-ui;box-shadow:0 0 18px #ffd40033}
-.mir-cart-next::before{content:"";position:absolute;z-index:-1;inset:-50% auto -50% -45%;width:28%;background:linear-gradient(90deg,transparent,#ffffff8c,transparent);transform:skewX(-22deg);animation:mir-cart-sheen 5s ease-in-out infinite;pointer-events:none}
-.mir-cart-next:disabled::before{animation:none;opacity:0}
-.mir-cart-arrow{width:35px;height:35px;right:6px;background:#17170e;color:#ffdc24}
-.mir-cart-arrow svg{animation:mir-cart-nudge 1.2s ease-in-out infinite}
-.mir-cart-next:disabled .mir-cart-arrow svg{animation:none}
-@keyframes mir-cart-sheen{0%,55%{left:-45%}85%,100%{left:125%}}
-@keyframes mir-cart-nudge{0%,100%{transform:translateX(0)}50%{transform:translateX(3px)}}
+
+
 @media(max-width:360px){.mir-cart-drawer{width:calc(100% - 24px)}.mir-cart-body{padding:9px}.mir-cart-item{gap:5px 7px;padding:8px}.mir-cart-item>.mir-cart-artwork{width:48px;height:42px}.mir-cart-item{grid-template-columns:48px minmax(0,1fr)}.mir-cart-item>.mir-cart-info{padding-right:29px}.mir-cart-info>strong{font-size:12px}.mir-cart-info>b{padding-right:59px;font-size:14px}.mir-cart-suggestion{grid-template-columns:40px minmax(0,1fr) 44px}.mir-cart-suggestion>.mir-cart-info{padding:0}.mir-cart-suggestion>.mir-cart-artwork{width:40px;height:35px}.mir-cart-savings{font-size:10px}}
-@media(prefers-reduced-motion:reduce){.mir-cart-drawer[open],.mir-cart-next::before,.mir-cart-arrow svg{animation:none}.mir-cart-next::before{display:none}}
+@media(prefers-reduced-motion:reduce){.mir-cart-drawer[open]{animation:none}}
 
 /* One visual-viewport coordinate system, including direct /sebet entry. */
 html.mir-cart-open{overflow:hidden;overscroll-behavior:none}
@@ -148,7 +142,7 @@ html body dialog.mir-cart-drawer[data-cart-window]{position:fixed;inset:auto 0 a
 html body dialog.mir-cart-drawer[data-cart-window][open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
 html body dialog.mir-cart-drawer[data-cart-window]>.mir-cart-body{min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 html body dialog.mir-cart-drawer[data-cart-window]>:is(header,footer){position:relative;flex:none;min-height:0}
-html body dialog.mir-cart-drawer[data-cart-window]>header button{background:transparent;border:0;box-shadow:none;min-width:44px;min-height:44px;padding:0}
+html body dialog.mir-cart-drawer[data-cart-window]>header button:not(.mbtn){background:transparent;border:0;box-shadow:none;min-width:44px;min-height:44px;padding:0}
 @keyframes mir-cart-viewport-in{from{opacity:.4}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){html body dialog.mir-cart-drawer[data-cart-window]{animation:none}}
 
@@ -189,9 +183,9 @@ html body dialog.mir-cart-drawer.mir-cart-page[data-cart-window]>.mir-cart-body{
 html body .mir-cart-page>header{display:flex;align-items:center;gap:12px;padding:0 0 14px;background:transparent;border:0}
 .mir-cart-page .mir-cart-heading{flex:1;min-width:0;font-size:clamp(17px,3.8vw,24px)}
 .mir-cart-page .mir-cart-heading>svg{display:none}
-html body .mir-cart-page>header .mir-cart-jump{position:relative;isolation:isolate;overflow:hidden;display:grid;place-items:center;min-height:44px;min-width:0;padding:10px 16px;border:1px solid #ffe066;border-radius:13px;background:#ffd400;color:#121212;font:700 14px/1.3 system-ui;box-shadow:0 0 16px #ffd40020;white-space:nowrap}
-.mir-cart-page .mir-cart-jump::after{content:'';position:absolute;inset:-50%;pointer-events:none;background:linear-gradient(110deg,transparent 40%,#fff7 50%,transparent 60%);transform:translateX(-100%);animation:cart-page-glow 5s ease-in-out infinite}
-@keyframes cart-page-glow{0%,45%{transform:translateX(-100%)}75%,100%{transform:translateX(100%)}}
+
+
+
 .mir-cart-page>header>button:last-child{display:none}
 html body .mir-cart-page .mir-cart-item:not(.mir-cart-suggestion){display:grid;grid-template-columns:84px minmax(0,1fr) auto;align-items:center;gap:18px;padding:18px;margin:0 0 12px;border:1px solid #34312a;border-radius:18px;background:#151515}
 .mir-cart-page .mir-cart-artwork{width:84px;height:74px;border-radius:12px;overflow:hidden;flex:none}
@@ -212,9 +206,8 @@ html body .mir-cart-page .mir-cart-remove{display:grid;place-items:center;width:
 html body .mir-cart-page>footer{margin-top:28px;padding:22px;border:1px solid #423a23;border-radius:18px;background:#111;scroll-margin-top:150px}
 .mir-cart-page>footer h2{font-size:22px;margin:0 0 16px;color:#f5f5f5}
 .mir-cart-page .mir-cart-more{margin-top:24px}
-@media(max-width:480px){html body .mir-cart-page>header{flex-wrap:wrap;gap:10px}.mir-cart-page .mir-cart-heading{flex-basis:100%}html body .mir-cart-page>header .mir-cart-jump{margin-left:auto}html body .mir-cart-page .mir-cart-item:not(.mir-cart-suggestion){grid-template-columns:58px minmax(0,1fr);gap:11px;padding:13px}.mir-cart-page .mir-cart-artwork{width:58px;height:58px}.mir-cart-page .mir-cart-controls{grid-column:2;flex-direction:row;align-items:center;justify-content:flex-end;gap:10px}.mir-cart-page .mir-cart-info>strong{font-size:14px}.mir-cart-page .mir-cart-info>small{font-size:12px}.mir-cart-page .mir-cart-price-line b{font-size:18px}html body .mir-cart-page>footer{padding:16px}}
-@media(prefers-reduced-motion:reduce){.mir-cart-page .mir-cart-jump::after{animation:none;display:none}}
-html body dialog.mir-cart-page[data-cart-window]>header button.mir-cart-jump{background:#ffd400;color:#121212;border:1px solid #ffe066;box-shadow:0 0 16px #ffd40020;min-width:0;padding:10px 16px}
+@media(max-width:480px){html body .mir-cart-page>header{flex-wrap:wrap;gap:10px}.mir-cart-page .mir-cart-heading{flex-basis:100%}html body .mir-cart-page .mir-cart-item:not(.mir-cart-suggestion){grid-template-columns:58px minmax(0,1fr);gap:11px;padding:13px}.mir-cart-page .mir-cart-artwork{width:58px;height:58px}.mir-cart-page .mir-cart-controls{grid-column:2;flex-direction:row;align-items:center;justify-content:flex-end;gap:10px}.mir-cart-page .mir-cart-info>strong{font-size:14px}.mir-cart-page .mir-cart-info>small{font-size:12px}.mir-cart-page .mir-cart-price-line b{font-size:18px}html body .mir-cart-page>footer{padding:16px}}
+
 html body .mir-cart-page .mir-cart-controls :is(.mir-cart-qty,.mir-cart-remove){position:static;inset:auto}
 html body .mir-cart-page .mir-cart-savings{background:transparent;color:#61dfa3;border:0;box-shadow:none}
 html body .mir-cart-page .mir-cart-suggestion .mir-cart-info{grid-column:2;grid-row:1;gap:4px;padding:0}
@@ -225,11 +218,11 @@ html body .mir-cart-page .mir-cart-item:not(.mir-cart-suggestion)>.mir-cart-artw
 html body .mir-cart-page .mir-cart-item:not(.mir-cart-suggestion)>.mir-cart-info{grid-column:2;grid-row:1;min-height:0;padding:0}
 html body .mir-cart-page .mir-cart-item:not(.mir-cart-suggestion)>.mir-cart-controls{grid-column:3;grid-row:1}
 html body .mir-cart-page .mir-cart-suggestion>.mir-cart-info{min-height:0;grid-row:1}
-@media(max-width:480px){html body .mir-cart-page .mir-cart-item:not(.mir-cart-suggestion)>.mir-cart-artwork{width:58px;height:58px}html body .mir-cart-page .mir-cart-item:not(.mir-cart-suggestion)>.mir-cart-controls{grid-column:2;grid-row:2}html body .mir-cart-page>header{flex-wrap:nowrap}.mir-cart-page .mir-cart-heading{flex-basis:auto;font-size:15px}html body dialog.mir-cart-page[data-cart-window]>header button.mir-cart-jump{font-size:12px;padding:9px}}
+@media(max-width:480px){html body .mir-cart-page .mir-cart-item:not(.mir-cart-suggestion)>.mir-cart-artwork{width:58px;height:58px}html body .mir-cart-page .mir-cart-item:not(.mir-cart-suggestion)>.mir-cart-controls{grid-column:2;grid-row:2}html body .mir-cart-page>header{flex-wrap:nowrap}.mir-cart-page .mir-cart-heading{flex-basis:auto;font-size:15px}}
 /* Upper cart presentation only; the existing order summary/footer is unchanged. */
 html body .mir-cart-page>header>button[aria-label="Səbəti bağla"],.mir-cart-page>header .mir-cart-heading>svg{display:none}
-html body dialog.mir-cart-page[data-cart-window]>header button.mir-cart-jump{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 13px;border-radius:999px;background:#ffd400 linear-gradient(110deg,#ffe757,#ffc400)}
-.mir-cart-jump-down{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;background:#171300;color:#ffd400;font:22px/1 system-ui;position:relative;z-index:1}
+
+
 html body .mir-cart-page .mir-cart-item:not(.mir-cart-suggestion){grid-template-columns:78px minmax(0,1fr) auto;gap:0 12px;padding:0;overflow:hidden}
 html body .mir-cart-page .mir-cart-item:not(.mir-cart-suggestion)>.mir-cart-artwork{grid-column:1;grid-row:1;width:64px;height:64px;margin:14px 0 14px 14px;object-fit:contain}
 html body .mir-cart-page .mir-cart-item:not(.mir-cart-suggestion)>.mir-cart-info{grid-column:2;grid-row:1;align-self:start;padding:14px 0}
@@ -238,7 +231,7 @@ html body .mir-cart-page .mir-cart-item:not(.mir-cart-suggestion)>.mir-cart-pric
 html body .mir-cart-page .mir-cart-item-bottom>.mir-cart-controls{display:flex;flex-direction:row;align-items:center;gap:6px;margin-left:auto}
 .mir-cart-page .mir-cart-item-bottom .mir-cart-saving{color:#61dfa3;font-size:12px}
 .mir-cart-page .mir-cart-warranty{display:flex;align-items:center;gap:4px}.mir-cart-page .mir-cart-warranty svg{width:14px;height:14px;flex:none}
-@media(max-width:480px){html body .mir-cart-page .mir-cart-item:not(.mir-cart-suggestion){grid-template-columns:58px minmax(0,1fr) auto;gap:0 9px}html body .mir-cart-page .mir-cart-item:not(.mir-cart-suggestion)>.mir-cart-artwork{width:48px;height:48px;margin:12px 0 12px 10px}html body .mir-cart-page .mir-cart-item:not(.mir-cart-suggestion)>.mir-cart-info{padding:12px 0}.mir-cart-page .mir-cart-info>strong{font-size:14px}html body .mir-cart-page .mir-cart-item:not(.mir-cart-suggestion)>.mir-cart-price-line{padding:12px 10px 0 0}.mir-cart-page .mir-cart-price-line b{font-size:16px}html body dialog.mir-cart-page[data-cart-window]>header button.mir-cart-jump{font-size:12px;padding:5px 5px 5px 9px}.mir-cart-jump-down{width:26px;height:26px}.mir-cart-page .mir-cart-item-bottom .mir-cart-saving{font-size:11px}}
+@media(max-width:480px){html body .mir-cart-page .mir-cart-item:not(.mir-cart-suggestion){grid-template-columns:58px minmax(0,1fr) auto;gap:0 9px}html body .mir-cart-page .mir-cart-item:not(.mir-cart-suggestion)>.mir-cart-artwork{width:48px;height:48px;margin:12px 0 12px 10px}html body .mir-cart-page .mir-cart-item:not(.mir-cart-suggestion)>.mir-cart-info{padding:12px 0}.mir-cart-page .mir-cart-info>strong{font-size:14px}html body .mir-cart-page .mir-cart-item:not(.mir-cart-suggestion)>.mir-cart-price-line{padding:12px 10px 0 0}.mir-cart-page .mir-cart-price-line b{font-size:16px}.mir-cart-page .mir-cart-item-bottom .mir-cart-saving{font-size:11px}}
 
 /* Upper page-cart only: same visual scale as cart-upper.js; never the summary/footer. */
 html body dialog.mir-cart-page[data-cart-window]>header,
@@ -248,8 +241,8 @@ html body .mir-cart-page>header .mir-cart-heading{flex:1 1 0;min-width:78px}
 html body .mir-cart-page>header .mir-cart-heading>strong{display:flex;align-items:baseline;flex-wrap:wrap;column-gap:5px;line-height:1.25}
 .mir-cart-page-title{font-size:26px;font-weight:800;letter-spacing:-.035em}
 .mir-cart-page-count{font-size:14px;font-weight:400;color:#a4a5a8;white-space:nowrap}
-html body dialog.mir-cart-page[data-cart-window]>header button.mir-cart-jump{flex:0 1 auto;max-width:calc(100% - 88px);white-space:normal;text-align:center;font:750 15px/1.25 ui-rounded,"SF Pro Rounded","Segoe UI",system-ui,sans-serif;min-height:46px;padding:6px 6px 6px 16px;gap:8px;background:#ffd400 linear-gradient(110deg,#ffdf36,#ffb900);border-color:#ffdf55;box-shadow:0 0 20px #ffc70030}
-.mir-cart-page .mir-cart-jump-down{width:32px;height:32px}.mir-cart-page .mir-cart-jump-down svg{width:19px;height:19px}
+
+
 html body .mir-cart-page .mir-cart-item:not(.mir-cart-suggestion){grid-template-columns:102px minmax(0,1fr) auto;gap:0 12px;background:#121212;border-color:#282828}
 html body .mir-cart-page .mir-cart-item:not(.mir-cart-suggestion)>.mir-cart-artwork{width:88px;height:62px;margin:14px 0 14px 14px;background:none;padding:0}
 html body .mir-cart-page .mir-cart-item:not(.mir-cart-suggestion)>.mir-cart-artwork img{width:100%;height:100%;object-fit:cover;object-position:center}
@@ -268,8 +261,8 @@ html body .mir-cart-page .mir-cart-item-bottom .mir-cart-qty button{min-width:34
 html body .mir-cart-page .mir-cart-item-bottom .mir-cart-remove{width:40px;min-width:40px}
 @media(max-width:480px){
  .mir-cart-page-title{font-size:23px}.mir-cart-page-count{font-size:13px}
- html body dialog.mir-cart-page[data-cart-window]>header button.mir-cart-jump{font-size:14px;min-height:44px;padding:5px 5px 5px 12px;gap:7px}
- .mir-cart-page .mir-cart-jump-down{width:30px;height:30px}
+
+
  html body .mir-cart-page .mir-cart-item:not(.mir-cart-suggestion){grid-template-columns:92px minmax(0,1fr) auto;gap:0 10px}
  html body .mir-cart-page .mir-cart-item:not(.mir-cart-suggestion)>.mir-cart-artwork{width:80px;height:56px;margin:12px 0 12px 12px}
  html body .mir-cart-page .mir-cart-item:not(.mir-cart-suggestion)>.mir-cart-info{padding:12px 0}
@@ -318,3 +311,8 @@ html body .mir-cart-page .mir-cart-item-bottom .mir-cart-remove{width:40px;min-w
 @media(min-width:1000px) and (prefers-reduced-motion:reduce){html body .mir-cart-modal-layer>dialog.mir-cart-drawer:not(.mir-cart-page)[data-cart-window][open]{animation:none}}
 
 .mir-cart-info .mir-cart-renewal-badge{display:inline-block;width:fit-content;padding:2px 7px;border-radius:5px;background:#342d0c;color:#ffdc48;font-size:12px}
+
+.mir-cart-drawer .mir-cart-next{margin-top:10px}
+
+html body .mir-cart-page>header .mir-cart-jump.mbtn{width:auto}
+@media(max-width:760px){html body .mir-cart-page>header{flex-wrap:wrap}.mir-cart-page>header .mir-cart-jump.mbtn{flex:1 0 100%}}

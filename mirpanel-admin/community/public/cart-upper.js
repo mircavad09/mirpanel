@@ -11,10 +11,10 @@ export function cartWarranty(x){
 // Presentation only: all edits use the existing cart callbacks; quote totals
 // remain authoritative. No order/payment request is made by this component.
 export function renderCartUpper(quote,{confirmed=true,onQuantity,onRemove,onPayment,onRenewalEdit}={}){
- if(!document.querySelector('link[data-cart-upper-style]')){const c=node('link');c.rel='stylesheet';c.href='/community-assets/cart-upper.css?v=design-20261126';c.dataset.cartUpperStyle='';document.head.append(c);}
- const root=node('section',null,'cart-upper'),head=node('header',null,'cart-upper-head'),count=quote.items.reduce((n,x)=>n+x.quantity,0),jump=node('button',null,'cart-upper-jump');
+ if(!document.querySelector('link[data-cart-upper-style]')){const c=node('link');c.rel='stylesheet';c.href='/community-assets/cart-upper.css?v=metal-1';c.dataset.cartUpperStyle='';document.head.append(c);}
+ const root=node('section',null,'cart-upper'),head=node('header',null,'cart-upper-head'),count=quote.items.reduce((n,x)=>n+x.quantity,0),jump=node('button',null,'cart-upper-jump mbtn');
  const jumpLabel=node('span','Ödənişə keç · ');jumpLabel.append(node('span',money(quote.totalCents),'cart-upper-jump-amount'));
- jump.type='button';jump.append(jumpLabel,node('span',null,'cart-upper-arrow'));jump.disabled=!confirmed||!quote.items.length||!Number.isSafeInteger(quote.totalCents);jump.onclick=()=>onPayment?.();
+ jump.type='button';jump.append(jumpLabel,node('span',null,'mbtn-arrow'));jump.disabled=!confirmed||!quote.items.length||!Number.isSafeInteger(quote.totalCents);jump.onclick=()=>onPayment?.();
  jump.lastChild.append(svg('<path d="M12 5v14m-6-6 6 6 6-6"/>'));
  jump.lastChild.setAttribute('aria-hidden','true');
  const title=node('h2');title.append(node('span','Səbət','cart-upper-title'),node('span',' · '+count+' məhsul','cart-upper-count'));head.append(title,jump);root.append(head);

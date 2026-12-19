@@ -16,7 +16,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
  const sign=v=>crypto.createHmac('sha256',secret).update('team-session:'+v).digest('base64url');
  const csrfOf=token=>crypto.createHmac('sha256',secret).update('team-csrf:'+token).digest('hex');
  const cookies=req=>Object.fromEntries(String(req.headers.cookie||'').split(';').map(v=>v.trim()).filter(Boolean).map(v=>{const i=v.indexOf('=');return [v.slice(0,i),v.slice(i+1)];}));
- const cookie=(value,age)=>[`${TEAM_COOKIE}=${value}`,'HttpOnly','SameSite=Lax','Path=/',`Max-Age=${age}`,secure?'Secure':''].filter(Boolean).join('; ');
+ const cookie=(value,age)=>[`${TEAM_COOKIE}=${value}`,'HttpOnly','SameSite=Lax','Path=/',age===null?'':`Max-Age=${age}`,secure?'Secure':''].filter(Boolean).join('; ');
  const issue=a=>{const payload=b64(JSON.stringify({id:a.id,r:a.role,v:a.version,exp:Math.floor(now()/1000)+TTL_S}));return payload+'.'+sign(payload);};
  function parse(token){
   if(typeof token!=='string'||token.length>600)return null;const [payload,mac]=token.split('.');if(!payload||!mac)return null;
@@ -71,7 +71,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
  return {
   session,cookieName:TEAM_COOKIE,warm:async()=>{await store.ready();await sellerBalance?.ready();},
   // Team pages and /api/team/*. Returns true when handled.
-  async handle(req,res,pathname){
+  async handle(req,res,pathname,loginInput){
    const ownerSurface=pathname.startsWith('/api/admin/team/');
    if(ownerSurface){
     if(!await isOwnerSession(req))return json(res,403,{code:'TEAM_FORBIDDEN'}),true;
@@ -84,10 +84,10 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
    if(req.method==='GET'&&!req.adminSession&&SHELL_ASSETS.has(pathname)){const s=await session(req);if(s&&!s.invalid)return serve(res,pathname.slice(1)),true;}
    if(pathname==='/admin/komanda'&&req.method==='GET'){res.writeHead(302,{Location:await isOwnerSession(req)?'/admin.html#komanda':'/','Cache-Control':'no-store'});res.end();return true;}
    if(pathname==='/team-owner.css'&&req.method==='GET')return serve(res,'team-owner.css'),true;
-   if(pathname==='/team/login'&&req.method==='GET')return serve(res,'team-login.html'),true;
+   if(['/team/login','/team/login/','/team-login.html'].includes(pathname)&&['GET','HEAD'].includes(req.method)){res.writeHead(301,{Location:'/login.html','Cache-Control':'no-store'});res.end();return true;}
    if(pathname==='/team/'&&req.method==='GET'){res.writeHead(302,{Location:'/team','Cache-Control':'no-store'});res.end();return true;}
    // Team members open the owner's admin shell; team-shell.js filters the menu and skips owner-only calls.
-   if(pathname==='/team'&&req.method==='GET'){const s=await session(req);if(!s||s.invalid){res.writeHead(302,{Location:'/team/login','Cache-Control':'no-store'});res.end();return true;}return serve(res,'admin.html','<script src="/api/team/shell.js"></script><script src="/team-i18n.js?v=customer-response-1"></script><script src="/team-shell.js?v=seller-correction-1"></script>'),true;}
+   if(pathname==='/team'&&req.method==='GET'){const s=await session(req);if(!s||s.invalid){res.writeHead(302,{Location:'/login.html','Cache-Control':'no-store'});res.end();return true;}return serve(res,'admin.html','<script src="/api/team/shell.js"></script><script src="/team-i18n.js?v=unified-login-1"></script><script src="/team-shell.js?v=seller-correction-1"></script>'),true;}
    if(pathname==='/api/team/shell.js'&&req.method==='GET'){const s=await session(req);res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});let profile=null;if(s&&!s.invalid&&v2)profile=await v2.profile(s).catch(()=>null);return res.end(s&&!s.invalid?'window.MirpanelTeam='+JSON.stringify({id:s.id,login:s.login,role:s.role,views:teamViewsFor(s),routes:CLIENT_ROUTES[s.role],lang:profile?.lang||null,profile,csrfToken:s.csrfToken}).replace(/</g,'\\u003c')+';':'window.MirpanelTeam=null;'),true;}
    if(pathname===NETFLIX_REGISTRY_PATH&&registry){
     res.setHeader('Cache-Control','private, no-store');
@@ -112,7 +112,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
    }
    if(pathname==='/api/team/login'&&req.method==='POST'){
     if(!sameOrigin(req))return json(res,403,{error:'Sorğunun mənbəyi etibarlı deyil.'}),true;
-    const b=await body(req);
+    const b=loginInput??await body(req);
     // Render's public Cloudflare edge provides the visitor header; never use caller-prepended XFF.
     const forwarded=process.env.RENDER==='true'?String(req.headers['cf-connecting-ip']||'').trim():'';
     const ip=(isIP(forwarded)?forwarded:req.socket?.remoteAddress||'unknown').replace(/^::ffff:/i,'');
@@ -121,7 +121,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
      try{await store.recordLogin?.(a.id);}catch{log('TEAM_ACTIVITY_LOGIN_FAILED');}
      // Language picked on the sign-in page is saved on the account before the panel's first render.
      if(v2&&(b.lang==='az'||b.lang==='en'))await v2.saveLang(a,b.lang).catch(()=>log('TEAM_LANG_SAVE_FAILED'));
-     return json(res,200,{ok:true,role:a.role},{'Set-Cookie':cookie(issue(a),TTL_S)}),true;}
+     return json(res,200,{ok:true,role:a.role},{'Set-Cookie':cookie(issue(a),b.remember===false?null:TTL_S)}),true;}
     catch(e){
      // Keep the existing per-IP abuse guard for failed guesses, not successful logins.
      if(e.code==='INVALID_CREDENTIALS')try{await rate(req);}catch(limit){if(limit.status===429)return json(res,429,{code:'TEAM_LOCKED',retryMinutes:15,error:'Çox sayda səhv cəhd. 15 dəqiqə sonra yenidən yoxlayın və ya rəhbərə müraciət edin.'}),true;throw limit;}
