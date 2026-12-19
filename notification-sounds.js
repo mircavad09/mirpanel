@@ -4,7 +4,15 @@ export function selectFreshOrders(previous,ids){
  const current=[...new Set(ids)],before=new Set(previous);
  return {fresh:previous===null?[]:current.filter(id=>!before.has(id)),seen:[...new Set([...(previous||[]),...current])].slice(-1000)};
 }
-const buffers=new Map();let context,source,lastMessage=-Infinity,lastOrder=-Infinity,pending,indicator;
+const buffers=new Map();let context,source,media,lastMessage=-Infinity,lastOrder=-Infinity,pending,indicator;
+const pathFor=kind=>'/sounds/'+files[kind]+'.mp3?v=notice-1';
+async function playMedia(kind){
+ try{
+  media??=new Audio();
+  media.volume=.6;media.src=pathFor(kind);
+  await media.play();if(indicator)indicator.hidden=true;
+ }catch{if(indicator)indicator.hidden=false;}
+}
 function prepare(){
  try{const Context=window.AudioContext||window.webkitAudioContext;if(!Context)return;
   context??=new Context();
@@ -21,12 +29,13 @@ export function soundSetting(account,kind,next){
  try{if(next!==undefined)localStorage.setItem(key,next?'on':'off');return localStorage.getItem(key)!=='off';}catch{return next!==false;}
 }
 async function play(kind){
- if(context?.state!=='running'){if(indicator)indicator.hidden=false;return;}
+ if(context?.state!=='running')return playMedia(kind);
  try{
-  if(!buffers.has(kind))buffers.set(kind,fetch('/sounds/'+files[kind]+'.mp3?v=notice-1')
+  if(!buffers.has(kind))buffers.set(kind,fetch(pathFor(kind))
    .then(r=>{if(!r.ok)throw Error();return r.arrayBuffer();}).then(b=>context.decodeAudioData(b))
    .catch(()=>{buffers.delete(kind);return null;}));
-  const started=Date.now(),buffer=await buffers.get(kind);if(!buffer||context.state!=='running'||kind==='admin'&&lastOrder>=started-2000)return;
+  const started=Date.now(),buffer=await buffers.get(kind);if(kind==='admin'&&lastOrder>=started-2000)return;
+  if(!buffer||context.state!=='running')return playMedia(kind);
   const sample=context.createBufferSource(),gain=context.createGain();gain.gain.value=.6;sample.buffer=buffer;
   sample.connect(gain);gain.connect(context.destination);sample.onended=()=>{sample.disconnect();gain.disconnect();};
   if(kind==='order')try{source?.stop();}catch{}if(kind!=='customer')source=sample;sample.start();
@@ -46,7 +55,7 @@ export function mountOrderSounds(account){
   const row=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.checked=soundSetting(account,kind);
   input.onchange=()=>soundSetting(account,kind,input.checked);row.append(input,label);details.append(row);
  }
- const preview=document.createElement('button');preview.type='button';preview.textContent='Səsi yoxla';preview.onclick=async()=>{await prepare();void play('order');};
+ const preview=document.createElement('button');preview.type='button';preview.textContent='Səsi yoxla';preview.onclick=()=>{void prepare();void playMedia('order');};
  indicator=document.createElement('button');indicator.type='button';indicator.hidden=true;indicator.textContent='Səsləri aktivləşdir';indicator.onclick=prepare;
  const badge=document.createElement('span');badge.setAttribute('role','status');badge.hidden=true;details.append(preview);host.append(details,indicator,badge);
  const key='mirpanel.sound.orders.v2:'+account;
