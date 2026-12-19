@@ -5,6 +5,7 @@ const checks=[
  ['--test','tests/regression/admin-delivered-accounts.test.mjs'],
  ['scripts/test-admin-order-fields-api.mjs'],
  ['--test','tests/regression/customer-ai-off.test.mjs'],
+ ['--test','tests/regression/customer-support-header.test.mjs'],
  ['--test','tests/regression/customer-chat-model.test.mjs'],
  ['--test','tests/regression/customer-chat-intake.test.mjs'],
  ['--test','tests/regression/support-ai-recovery.test.mjs'],

@@ -8,7 +8,7 @@ const {chromium}=await import(pw?(pw.startsWith('file:')?pw:pathToFileURL(pw).hr
 
 const id='00000000-0000-4000-8000-000000000001';
 const thread={id,status:'new',mode:'bot',staffReadSeq:'0',customerReadSeq:'0'};
-let typingUntil, staffTypingUntil, typingOperator;
+let typingUntil, staffTypingUntil, typingOperator, lastStaffMessage, lastCustomerAt;
 const welcome='Salam 👋 MirPanel-ə xoş gəlmisiniz. Nə ilə kömək edə bilərəm?';
 const messages=['system','bot'].map((sender,i)=>({id:String(i),seq:String(i+1),sender,
  body:i?welcome:'Sınaq: gizli sistem sətri',created_at:'2026-12-17T12:00:00Z'}));
@@ -21,7 +21,7 @@ const server=http.createServer(async(req,res)=>{
  const html=body=>respond('text/html; charset=utf-8','<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">'+body);
  const json=value=>respond('application/json',JSON.stringify(value));
  try{
-  if(path==='/customer')return html('<link rel="stylesheet" href="/support-widget.css"><main id="supportWidget" data-support-open="true"><button id="aiSupportToggle" aria-expanded="true"></button><section id="aiSupportPanel" class="support-panel is-open"><header><div class="support-heading"><strong id="aiSupportTitle"></strong><small id="supportLiveState"></small></div></header><div class="support-messages"></div></section></main><script>window.mirpanelAccountProfile={id:"a"}</script><script type="module">import {mountPrivateSupport} from "/community-assets/private-support-customer.js";mountPrivateSupport(document.querySelector("main"));</script>');
+  if(path==='/customer')return html('<link rel="stylesheet" href="/support-widget.css"><main id="supportWidget" data-support-open="true"><button id="aiSupportToggle" aria-expanded="true"></button><section id="aiSupportPanel" class="support-panel is-open"><header><div class="support-heading"><div><strong id="aiSupportTitle"></strong><small id="supportLiveState"></small></div></div></header><div class="support-messages"></div></section></main><script>window.mirpanelAccountProfile={id:"a"}</script><script type="module">import {mountPrivateSupport} from "/community-assets/private-support-customer.js";mountPrivateSupport(document.querySelector("main"));</script>');
   if(path==='/admin')return html('<link rel="stylesheet" href="/community-assets/private-support.css"><main></main><script type="module">import {mountSupportDesk} from "/community-assets/private-support-staff.js";const api=async(a,b)=>(await fetch("/fixture/"+a,b?{method:"POST",body:JSON.stringify(b)}:{})).json(); mountSupportDesk(document.querySelector("main"),{admin:true,api});</script><section id="ai-settings"></section><script type="module">import {mountSupportAI} from "/community-assets/support-ai-admin.js"; mountSupportAI(document.querySelector("#ai-settings"),async(a,b)=>(await fetch("/fixture/"+a,b?{method:"POST",body:JSON.stringify(b)}:{})).json());</script>');
   if(path.startsWith('/fixture/')){
    if(action==='list')return json({owner:true,actor:'owner',counts:{},threads:[{id,status:'new',mode:'bot',customer:'Nümunə müştəri'}]});
@@ -33,9 +33,11 @@ const server=http.createServer(async(req,res)=>{
    }
    return json({});
   }
+  if(path==='/assets/logo.png')return respond('image/png',await fs.readFile('assets/logo.png'));
+  if(path==='/api/team/avatar/owner')return respond('image/webp',await fs.readFile('mirpanel-admin/community/public/avatar-pisik.webp'));
   if(path.startsWith('/api/')){
-   if(action==='session'||action==='thread')return json({authenticated:true,accountId:'a',config:{aiEnabled:settings.enabled},thread:{...thread,typingOperator},messages,typingUntil,typingIsAI:!typingOperator});
-   if(action==='start')return json({authenticated:true,accountId:'a',config:{aiEnabled:settings.enabled},thread:{...thread,typingOperator},messages,typingUntil,typingIsAI:!typingOperator});
+   if(['session','thread','start'].includes(action))return json({authenticated:true,accountId:'a',config:{aiEnabled:settings.enabled},thread:{...thread,typingOperator,lastStaffMessage,lastCustomerAt},messages,typingUntil,typingIsAI:!typingOperator});
+   if(action==='order-chat'&&lastStaffMessage)return json({accountId:'a',items:[{id:'synthetic-order',kind:'completed',at:lastStaffMessage.createdAt,orderCode:'10000',lines:[{title:'Nümunə məhsul',plan:'1 ay'}],amount:499,currency:'AZN'}]});
    if(action==='faq')return json({...faq,categories:Array.from({length:5},(_,i)=>({id:'category-'+i,name:'Sınaq',questions:[]}))});
    if(action==='send'){
     let raw='';for await(const part of req)raw+=part;const input=JSON.parse(raw);
@@ -144,7 +146,7 @@ try{
   await page.screenshot({path:output+'/support-ai-off-toggle-'+width+'.png'});
   typingOperator={name:'Nümunə operator'};typingUntil=new Date(Date.now()+9000).toISOString();
   await page.goto(base+'/customer');
-  await page.locator('#aiSupportTitle').filter({hasText:'Nümunə operator'}).waitFor();
+  await page.locator('#aiSupportTitle').filter({hasText:'MirPanel dəstək'}).waitFor();
   const operatorBubble=page.getByRole('status',{name:'Nümunə operator yazır'});
   await operatorBubble.waitFor();
   assert.equal((await operatorBubble.locator('p').textContent()).trim(),'yazır');
@@ -156,6 +158,44 @@ try{
   assert.equal(await page.getByText(/AI-dan soruş|AI köməkçi|Operator gözlənilir/).filter({visible:true}).count(),0);
   assert.equal(await page.getByText(SUPPORT_AI_OPERATOR_PROMPT,{exact:true}).count(),0);
   await page.screenshot({path:output+'/support-operator-typing-'+width+'.png'});
+  const now=new Date('2026-12-20T12:00:00Z');
+  await page.clock.install({time:now});
+  typingOperator={name:'Mircavad Cavadzadə'};typingUntil=null;
+  lastCustomerAt=now.toISOString();
+  messages.splice(2,Infinity,{id:'customer-fixture',seq:'99',sender:'customer',body:'Sifarişimlə bağlı sualım var.',created_at:lastCustomerAt});
+  await page.evaluate(()=>sessionStorage.removeItem('mirpanel.support.view.v1'));
+  await page.reload();
+  const status=page.locator('#supportLiveState'),title=page.locator('#aiSupportTitle');
+  await status.filter({hasText:'Operatora yönləndirilir…'}).waitFor();
+  assert.equal(await title.textContent(),'MirPanel dəstək');
+  await page.waitForFunction(()=>{const img=document.querySelector('.support-heading .support-bot-logo');return img?.getAttribute('src')==='/assets/logo.png'&&img.naturalWidth>0;});
+  await page.screenshot({path:output+'/support-header-waiting-'+width+'.png'});
+  lastStaffMessage={name:'Səmayə',avatarUrl:'/api/team/avatar/owner?v=1',createdAt:now.toISOString()};
+  messages.push({id:'staff-fixture',seq:'100',sender:'staff',name:'Səmayə',body:'Salam, sizə necə kömək edə bilərəm?',created_at:now.toISOString()});
+  await page.reload();
+  await title.filter({hasText:'Səmayə'}).waitFor();
+  assert.equal(await status.textContent(),'Onlayn');
+  await page.waitForFunction(()=>{const img=document.querySelector('.support-operator-photo img');return img?.getAttribute('src')==='/api/team/avatar/owner?v=1'&&img.naturalWidth>0;});
+  await page.locator('.mp-chat-order-reply').waitFor();
+  for(const selector of ['.sc-reply','.sc-menu-trigger','.mp-chat-order-reply']){
+   const button=page.locator(selector).first();
+   const style=await button.evaluate(el=>{const s=getComputedStyle(el);return [s.backgroundColor,s.borderTopWidth,s.boxShadow,el.offsetWidth,el.offsetHeight];});
+   assert.deepEqual(style.slice(0,3),['rgba(0, 0, 0, 0)','0px','none']);
+   assert(style[3]>=28&&style[4]>=28);
+  }
+  assert.equal(await page.locator('.mp-chat-order-reply svg').evaluate(el=>getComputedStyle(el).borderTopWidth),'0px');
+  await page.screenshot({path:output+'/support-header-online-'+width+'.png'});
+  await page.clock.fastForward(300001);
+  await status.filter({hasText:'Operatorlar cavab verəcək'}).waitFor();
+  assert.equal(await title.textContent(),'MirPanel dəstək');
+  await page.screenshot({path:output+'/support-header-idle-'+width+'.png'});
+  lastCustomerAt=new Date(+now+300002).toISOString();
+  await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await status.filter({hasText:'Operatora yönləndirilir…'}).waitFor();
+  lastStaffMessage={name:'Rizvan',createdAt:lastCustomerAt};
+  await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await title.filter({hasText:'Rizvan'}).waitFor();
+  lastStaffMessage=lastCustomerAt=null;
   settings.enabled=true;typingOperator=null;typingUntil=null;
   await page.close();
   messages.splice(2);
