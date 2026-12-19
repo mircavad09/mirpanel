@@ -11,7 +11,7 @@ Bu faylı HƏR tapşırığın əvvəlində tam oxu. Buradakı qaydalar istənil
 1. Sahibdən heç vaxt sual soruşma, təsdiq gözləmə. Qərarları tapşırıq və bu fayl əsasında özün ver.
 2. Başlamazdan əvvəl: dəyişəcəyin faylların `git log` / `git blame` tarixçəsinə bax, əvvəlki "fix" commit-lərini oxu, onları geri qaytarma.
 3. main-dən yeni budaq aç. Bir budaq = bir tapşırıq.
-4. Canlı bazaya toxunacaqsansa, əvvəlcə tam backup al: repodan və public qovluqlardan KƏNARDA saxla, yolu .gitignore-a əlavə et.
+4. Canlı bazaya toxunacaqsansa, əvvəlcə tam backup al: repodan və public qovluqlardan KƏNARDA saxla, yolu .gitignore-a əlavə et. Backup üçün əsas yol `DATABASE_URL` ilə `pg_dump`-dır; `RENDER_API_KEY`-in DB/env icazəsi yoxdur.
 5. Testlər: hər test ən çox 2 dəqiqə; işçi (worker) dövrünü testdə bir dəfə işlət, sonsuz dövr yox. İlişən əmri dayandır və davam et.
 6. Bitirmə: PR aç → merge et → Render deploy-unu gözlə → sağlamlıq yoxlaması və yeni JS/CSS versiyasını təsdiqlə. Cloudflare Pages yayımını da təsdiqlə: main-in yayımlanan commit-ində `node scripts/verify-public-release.mjs` işlət. Yarımçıq (draft, merge olunmamış, deploy olunmamış) vəziyyətdə dayanma.
 7. Canlıda xəta: `git revert -m 1` ilə geri qaytar, lazım olsa backup-dan bərpa et, səbəbi düzəlt, yenidən deploy et.
@@ -60,3 +60,5 @@ Bunsuz fix tamamlanmış sayılmır.
 | 20 | Satılıb siyahısı və axtarış eyni sətirdən istifadə edir. Problemli hesab və əvəzləmə zənciri görünür, ikiqat satış yalnız faktiki satışdan sayılır. | sold-stock-history.mjs, ready-stock-browser.js | sold-stock-unified.test.mjs; test-replacement-stock-browser.mjs |
 | 21 | Vahid giriş sahib, işçi və satıcı üçün ayrı sessiyaları qoruyur; köhnə komanda giriş ünvanı 301 qaytarır. | server.mjs, team-http.mjs, login.js | unified-login.test.mjs |
 | 22 | Ödəniş düyməsi qiymətsiz, bir sətirli və göndərildikdə deaktivdir. | metal-button.css, shop-ui.js | unified-login.test.mjs |
+| 23 | Yeniləmə tarixinin hesabında ilk faktiki təhvil əsas götürülür, ziddiyyətdə son ödənilmiş daha gec gün qorunur; təqdim edilən şifrə yalnız sifariş sahibinin ayrıca sorğusunda açılır. | renewal-expiry-evidence.mjs, customer-order-inputs.mjs | renewal-expiry-evidence.test.mjs |
+| 24 | Əvvəlki abunəyə aid heç bir məlumatı olmayan yeniləmə Gözləyən bölməsində xəbərdarlıqla göstərilir; saxlanmış və ya mənbəyi məlum olan yeniləmənin qoruması qalır. | renewal-contract.mjs, payment-admin.js | renewal-expiry-evidence.test.mjs |

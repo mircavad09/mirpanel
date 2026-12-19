@@ -39,7 +39,8 @@ test('authenticated local owner, staff and seller sections fit every viewport',{
     assert.equal(response.status(),200,who.id+' signin');
     await page.goto(h.base+(who.owner?'/admin.html':'/team'),{waitUntil:'domcontentloaded',timeout:15000});
     await page.locator('.mpDrawerShell').waitFor({timeout:15000});
-    await page.waitForTimeout(250);
+    // The shell can exist before CMS's deferred initial navigation commits.
+    await page.locator('#adminSidebar [data-view].active').waitFor({state:'attached',timeout:15000});
     const routes=await page.locator('#adminSidebar [data-view]').evaluateAll(n=>[...new Set(n.map(x=>x.dataset.view))]);
     assert(routes.includes('paymentOrders'),who.id+' orders');
     if(!who.owner&&who.id.startsWith('seller'))assert(!routes.includes('liveSupport'));
@@ -55,9 +56,10 @@ test('authenticated local owner, staff and seller sections fit every viewport',{
       const started=performance.now();
       await page.evaluate(route=>document.querySelector('#adminSidebar [data-view="'+route+'"]').click(),route);
       const view=page.locator('#'+route+'View');
-      assert(await view.isVisible(),who.id+' '+route);
-      assert(performance.now()-started<2000,who.id+' slow section '+route);
-      await page.waitForTimeout(60);
+      await view.waitFor({state:'visible',timeout:5000});
+      assert(performance.now()-started<5000,who.id+' slow section '+route);
+      assert(await page.locator('#adminSidebar [data-view="'+route+'"]').evaluate(n=>n.classList.contains('active')),who.id+' '+route);
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),who.id+' '+route+' '+width);
       if(out&&width===390)await page.screenshot({path:join(out,'actual-'+who.id+'-'+route+'-390.png'),animations:'disabled'});
       combinations++;

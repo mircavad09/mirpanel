@@ -5,7 +5,7 @@ import {customerOrderConfirmed} from './customer-order-eligibility.mjs';
 import {orderPaymentView} from './order-payment-view.mjs';
 import {buildOrderDocument,documentPaid} from './order-document.mjs';
 import {orderPlayer} from './order-player.mjs';
-import {customerOrderInputs} from './customer-order-inputs.mjs';
+import {customerOrderInputs,hasOwnAccountInputs} from './customer-order-inputs.mjs';
 import {customerOrderImage} from './customer-order-image.mjs';
 import {endedRoomDeliveries,projectRoomCredentials} from './community/netflix-room-password.mjs';
 import {orderLines} from './order-lines.mjs';
@@ -14,7 +14,7 @@ import {customerOrderStatus} from './employee-order-status.mjs';
 import {activeDeliveryRecords,completedUnits,unitKey} from './community/completed-refund-units.mjs';
 import {deliveryPreparingMessage,invalidDeliveryPrefix,usableDelivery} from './community/delivery-credentials.mjs';
 import {customerStatus,deliveryLines,orderCodeValid} from './community/order-delivery.mjs';
-import {safeCalendarDate} from './payment-order-lifecycle.mjs';
+import {safeCalendarDate,shiftCalendarDays,bakuDate} from './payment-order-lifecycle.mjs';
 import {orderGuideFor} from './order-guide.mjs';
 import {renewalProductAllowed} from './community/renewal-product.mjs';
 import {orderCancellationInfo,publicCancellationReason} from './order-cancellation-info.mjs';
@@ -106,7 +106,7 @@ export function createAccountOrders({security,store,resolve}){
    const [rows,target]=await Promise.all([s.page(before,id),!cursor&&code?s.byCode?.(code):null]);
    const visible=o=>customerOrderConfirmed(o)&&o.fulfillment_hold!=='renewal_scheduled';
    const page=rows.slice(0,20).filter(visible),last=rows.slice(0,20).at(-1);
-   if(target&&visible(target)&&!page.some(o=>o.id===target.id))page.unshift(target);
+   if(target&&(visible(target)||target.fulfillment_hold==='renewal_scheduled'&&customerOrderConfirmed(target)&&hasOwnAccountInputs(target))&&!page.some(o=>o.id===target.id))page.unshift(target);
    const [storedDeliveries,catalog,supplierProgress,historyPrices,exactExpiries]=await Promise.all([s.deliveries?.(page.map(o=>o.id)),catalogRequest,s.supplierProgress?.(page.map(o=>o.id)),historicalPrices(s.deliveryDatabase,page),
     scheduledOrderExpiries(s.deliveryDatabase,page.filter(o=>o.checkout_snapshot?.scheduledRenewalId||o.checkout_snapshot?.items?.[0]?.renewalScheduleId).map(o=>o.id))]);
    const netflixLines=new Map(page.map(o=>[o.id,deliveryLines(o)]));
@@ -183,9 +183,24 @@ export function createAccountOrders({security,store,resolve}){
    return result;
   },
   async inputs(request,id,reveal=null){
-   const s=await scope(request),o=await s.owned(id);
+   const s=await scope(request),o=await s.ownedInputs?.(id)||await s.owned(id);
    if(!o||(!customerOrderConfirmed(o)&&!['cancelled','rejected','expired'].includes(customerStatus(o,[]))&&!o.fulfillment_cancellation))throw Object.assign(Error('Sifariş tapılmadı.'),{status:404});
-   return {accountId:s.userId,orderId:o.id,lines:o.fulfillment_cancellation?.mode==='completed_refund'&&o.fulfillment_cancellation.full===false?[]:customerOrderInputs(o,security,reveal)};
+   const own=hasOwnAccountInputs(o);
+   if(o.fulfillment_hold==='renewal_scheduled'&&(!own||!customerOrderConfirmed(o)))throw Object.assign(Error('Sifariş tapılmadı.'),{status:404});
+   if(o.fulfillment_cancellation?.mode==='completed_refund'&&o.fulfillment_cancellation.full===false)
+    return {accountId:s.userId,orderId:o.id,lines:[]};
+   let update=null;
+   if(own){
+    const cipher=await s.latestSubmittedAccount?.(o.id);
+    if(cipher)try{update=JSON.parse(security.decryptSecret(cipher));}catch{}
+   }
+   const lines=customerOrderInputs(o,security,reveal,update);
+   const scheduled=o.fulfillment_hold==='renewal_scheduled',due=o.checkout_snapshot?.scheduledRenewalDueAt;
+   const lastPaidOn=scheduled&&(safeCalendarDate(o.checkout_snapshot?.scheduledRenewalLastPaidOn)||
+    (Number.isFinite(Date.parse(due))?shiftCalendarDays(bakuDate(new Date(due)),-1):null));
+   return {accountId:s.userId,orderId:o.id,...(lastPaidOn?{lastPaidOn}:{}),
+    ...(own?{accountStatus:scheduled?'renewal_waiting':customerStatus(o,[])}:{}),
+    lines:scheduled?lines.filter(line=>line.ownAccount):lines};
   },
   async document(request,id){const s=await scope(request),o=await s.owned(id);if(!o)throw Object.assign(Error('Sifariş tapılmadı.'),{status:404});return {accountId:s.userId,...buildOrderDocument(o,{customer:await s.documentCustomer?.(id),paymentMethod:o.document_payment_method})};},
   async codes(request,id){

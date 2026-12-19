@@ -645,16 +645,54 @@ function netflixScreen(animation,create){
    for(const line of data.lines||[]){
     if(!Number.isInteger(line.index)||line.index<0)continue;
     const box=boxes[line.index];if(!box||box.hasAttribute('data-spotify-correction')||!line.fields?.length)continue;
-    const heading=document.createElement('h3');heading.textContent='Sifarişdə təqdim etdiyiniz məlumatlar';
+    const heading=document.createElement('h3');heading.textContent=line.ownAccount?'Qeyd etdiyiniz hesab':'Sifarişdə təqdim etdiyiniz məlumatlar';
     const list=document.createElement('dl');
+    const orderStatus=order.querySelector('.browser-order-status')?.dataset.status==='completed'?'completed':data.accountStatus;
     for(const field of line.fields){
-     if(typeof field.label!=='string'||typeof field.value!=='string'||!field.value)continue;
+     if(typeof field.label!=='string'||!(line.ownAccount&&field.masked||typeof field.value==='string'&&field.value))continue;
      const row=document.createElement('div'),label=document.createElement('dt'),value=document.createElement('dd');
      label.textContent=field.label;
-     value.textContent=field.value;
+     value.textContent=field.masked?'●●●●':field.value;
+     if(line.ownAccount){
+      const display=document.createTextNode(value.textContent);value.replaceChildren(display);
+      const readSecret=async()=>{
+       const result=await api('my-orders/'+encodeURIComponent(order.dataset.orderId)+'/inputs?'+new URLSearchParams({line:line.index,field:field.key}));
+       if(!active()||result.accountId!==accountId||result.orderId!==order.dataset.orderId)return null;
+       return result.lines?.find(x=>x.index===line.index)?.fields?.find(x=>x.key===field.key)?.value;
+      };
+      if(field.masked){
+       const reveal=document.createElement('button');reveal.type='button';reveal.textContent='Göstər';
+       reveal.onclick=async()=>{
+        if(reveal.textContent==='Gizlət'){display.data='●●●●';reveal.textContent='Göstər';return;}
+        reveal.disabled=true;
+        try{const text=await readSecret();if(text&&active()){display.data=text;reveal.textContent='Gizlət';}}
+        catch{if(active())display.data='Şifrə açıla bilmədi.';}
+        finally{reveal.disabled=false;}
+       };
+       value.append(' ',reveal);
+      }
+      const copy=document.createElement('button');copy.type='button';copy.textContent='Kopyala';
+      copy.onclick=async()=>{
+       copy.disabled=true;
+       try{const text=field.masked?await readSecret():field.value;if(text&&active()){await navigator.clipboard.writeText(text);if(active())copy.textContent='Kopyalandı';}}
+       catch{if(active())copy.textContent='Yenidən cəhd et';}
+       finally{copy.disabled=false;}
+      };
+      value.append(' ',copy);
+     }
      row.append(label,value);list.append(row);
     }
-    if(list.childElementCount){box.replaceChildren(heading,list);box.hidden=false;}
+    if(list.childElementCount){
+     box.replaceChildren(heading,list);box.hidden=false;
+     if(line.ownAccount&&['renewal_waiting','preparing'].includes(orderStatus)){
+      const status=document.createElement('p');
+      const day=typeof data.lastPaidOn==='string'?data.lastPaidOn.split('-').reverse().join('.'):null;
+      status.textContent=orderStatus==='preparing'?'Sifarişiniz hazırlanır.':day?
+       'Yeniləmə ödənişi qəbul edilib. Mövcud abunəliyiniz '+day+' bitəndə aktivləşdiriləcək.':
+       'Yeniləmə ödənişi qəbul edilib. Mövcud abunəliyiniz bitəndə aktivləşdiriləcək.';
+      box.append(status);
+     }
+    }
    }
   }catch(e){
    if(!active())return;

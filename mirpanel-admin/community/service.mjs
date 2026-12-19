@@ -250,6 +250,18 @@ return {async replaceProblemStock(security,actor,input){const r=await init();con
   const fields="to_jsonb(o)->>'rejection_reason' as rejection_reason,to_jsonb(o)->>'rejected_at' as rejected_at,to_jsonb(o)->>'product_id' as product_id,to_jsonb(o)->>'plan_id' as plan_id,(to_jsonb(o)->>'duration_months')::integer as duration_months,to_jsonb(o)->>'service_expires_on' as service_expires_on,o.id,o.checkout_snapshot,o.order_code,o.product_title,o.plan_name,o.amount,o.currency,o.created_at,o.completed_at,o.status,to_jsonb(o)->'fulfillment_cancellation' as fulfillment_cancellation,(to_jsonb(o)->>'payment_confirmed')::boolean as payment_confirmed,(to_jsonb(o)->>'quantity')::integer as quantity,o.receipt_path,o.receipt_mime,o.receipt_deleted_at";
   const base=`select ${fields},to_jsonb(o)->>'payment_source' as payment_source,(select display_name from public.payment_methods where id=(to_jsonb(o)->>'method_id')::uuid) as document_payment_method from community_order_owners l join public.payment_orders o on o.id=l.order_id where l.user_id=$1 and coalesce(to_jsonb(o)->>'fulfillment_hold','')<>'renewal_scheduled'`;
   const scope={userId:user.id,cancellationEvidence:ids=>cancellationEvidence(pool,ids),refundEvidence:ids=>readOrderRefundEvidence(pool,user.id,ids),catalog:options.loadCatalog,page:async(before,id)=>(await pool.query(base+' and '+customerOrderConfirmedSql()+' and ($2::timestamptz is null or (o.created_at,o.id)<($2::timestamptz,$3::uuid)) order by o.created_at desc,o.id desc limit 21',[user.id,before,id])).rows,owned:async id=>(await pool.query(base+' and o.id=$2::uuid',[user.id,id])).rows[0]||null,byCode:async code=>(await pool.query(base+' and o.order_code::text=$2',[user.id,code])).rows[0]||null,...(publicEnabled?{supplierProgress:ids=>epinbyProgress(pool,ids),deliveries:ids=>deliveryRecords(pool,ids),codes:id=>ownerCodes(pool,user.id,id)}:{})};
+  const inputBase=`select ${fields},to_jsonb(o)->>'fulfillment_hold' as fulfillment_hold,to_jsonb(o)->>'payment_source' as payment_source
+   from community_order_owners l join public.payment_orders o on o.id=l.order_id where l.user_id=$1`;
+  scope.ownedInputs=async id=>(await pool.query(inputBase+' and o.id=$2::uuid',[user.id,id])).rows[0]||null;
+  const regularByCode=scope.byCode;
+  scope.byCode=async code=>await regularByCode(code)||(await pool.query(inputBase+
+   " and o.order_code::text=$2 and o.fulfillment_hold='renewal_scheduled'",[user.id,code])).rows[0]||null;
+  scope.latestSubmittedAccount=async id=>{
+   if(!(await pool.query("select to_regclass('mirpanel_community.order_info_requests') present")).rows[0]?.present)return null;
+   return (await pool.query(`select update_cipher from mirpanel_community.order_info_requests
+    where order_id=$1 and user_id=$2 and reason='password' and update_cipher is not null
+    and status in ('customer_updated','resolved') order by customer_responded_at desc nulls last,id desc limit 1`,[id,user.id])).rows[0]?.update_cipher;
+  };
   scope.documentCustomer=async id=>(await pool.query('select name,email from mirpanel_community.customer_order_contacts where order_id=$1',[id])).rows[0]||null;
   scope.deliveryDatabase=pool;
   return publicEnabled?withLegacyHistory(pool,user.id,scope):scope;
