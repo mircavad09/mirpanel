@@ -334,9 +334,14 @@
  }
  // Presence for the customer widget header: ping while the panel is open and visible; online = last 2 minutes.
  let presenceAt=0;
+ const soundReady=import('/notification-sounds.js?v=notice-1').then(m=>m.mountOrderSounds(team?.id||'owner')).catch(()=>{});
  async function presence(leave=false){
-  if(!leave&&(document.visibilityState!=='visible'||Date.now()-presenceAt<55000))return;presenceAt=leave?0:Date.now();
-  try{const headers={'Content-Type':'application/json','X-CSRF-Token':await csrf()};await fetch(team?'/api/team/presence':'/api/admin/team/presence',{method:'POST',credentials:'same-origin',keepalive:leave,headers,body:JSON.stringify({leave})});}catch{}
+  if(!leave&&Date.now()-presenceAt<55000)return;presenceAt=leave?0:Date.now();
+  try{const headers={'Content-Type':'application/json','X-CSRF-Token':await csrf()};const response=await fetch(team?'/api/team/presence':'/api/admin/team/presence',{method:'POST',credentials:'same-origin',keepalive:leave,headers,body:JSON.stringify({leave,background:document.hidden,orderSounds:!leave})});
+   if(leave||!response.ok)return;
+   const {paidOrderIds}=await response.json();await soundReady;
+   if(Array.isArray(paidOrderIds))window.dispatchEvent(new CustomEvent('mirpanel:paid-order-ids',{detail:paidOrderIds}));
+  }catch{}
  }
  void presence();setInterval(()=>void presence(),60000);document.addEventListener('visibilitychange',()=>void presence());addEventListener('pagehide',()=>void presence(true));
  if(team&&location.pathname==='/team'){

@@ -1485,7 +1485,7 @@ const mime = {
   ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".mjs": "text/javascript; charset=utf-8",
-  ".wav": "audio/wav"
+  ".wav": "audio/wav", ".mp3": "audio/mpeg"
 };
 
 const panelServices=createPanelServices({pool:()=>ownerCommunity.integrationPool(),security:createPaymentSecurity(config)});
@@ -1896,9 +1896,9 @@ const server = http.createServer(async (request, response) => {
     if(await customerView(request,response))return;
     // The isolated customer preview runs on the admin origin too. Serve the
     // same checked-in presentation assets, without starting the customer shell.
-    if(['/cart-ready.js','/request-lifecycle.mjs','/request-recovery.js','/browser-orders.js','/browser-orders.css','/order-card-presentation.mjs','/checkout-sounds.js','/top-notifications.js','/top-notifications.css','/zoom-guide.mjs','/zoom-guide.css'].includes(pathname)){
+    if(['/cart-ready.js','/request-lifecycle.mjs','/request-recovery.js','/browser-orders.js','/browser-orders.css','/order-card-presentation.mjs','/checkout-sounds.js','/notification-sounds.js','/sounds/admin-mesaj.mp3','/sounds/musteri-mesaj.mp3','/sounds/yeni-sifaris.mp3','/top-notifications.js','/top-notifications.css','/zoom-guide.mjs','/zoom-guide.css'].includes(pathname)){
       const file=path.join(root,'..',pathname.slice(1));
-      response.writeHead(200,{'Content-Type':pathname.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8','Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'});
+      response.writeHead(200,{'Content-Type':pathname.endsWith('.mp3')?'audio/mpeg':pathname.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8','Cache-Control':pathname.endsWith('.mp3')?'public, max-age=86400':'no-cache','X-Content-Type-Options':'nosniff'});
       response.end(fs.readFileSync(file));return;
     }
     if(pathname==='/metal-button.css'){response.writeHead(200,{'Content-Type':'text/css; charset=utf-8','Cache-Control':'no-cache'});return response.end(fs.readFileSync(path.join(root,'../metal-button.css')));}

@@ -32,7 +32,7 @@ const server=http.createServer(async(req,res)=>{
    if(a==='session'||a==='thread')return json(customerData);
    return json({});
   }
-  if(!/^\/(?:community-assets\/[a-z.-]+|support-widget\.css|checkout-sounds\.js)$/.test(p)){res.writeHead(404);return res.end();}
+  if(!/^\/(?:community-assets\/[a-z.-]+|support-widget\.css|checkout-sounds\.js|notification-sounds\.js)$/.test(p)){res.writeHead(404);return res.end();}
   const file=p.startsWith('/community-assets/')?'mirpanel-admin/community/public/'+a:a;
   const bytes=await fs.readFile(file);res.setHeader('Content-Type',p.endsWith('.css')?'text/css':'text/javascript');res.end(bytes);
  }catch{res.end();}

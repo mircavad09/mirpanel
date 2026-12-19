@@ -5,7 +5,7 @@ import {supportProfilePanel} from './support-profile-panel.js?v=rrn-copy-1';
 import {supportLiveFeed} from './support-live-client.js?v=support-admin-20261128';
 import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage} from './support-chat-ui.js?v=support-workspace-1&locale=az';
 import {supportOutbox} from './support-outbox.js?v=support-outbox-20261201';
-import {createSupportNotifier} from './support-notifications.js?v=notify-preferences-1';
+import {createSupportNotifier} from './support-notifications.js?v=notice-1';
 import {supportListTime} from './support-list-time.js?v=list-time-1';
 import {linkify} from './support-linkify.js?v=1';
 import {typingIndicator,typingReporter} from './support-typing.js?v=1';

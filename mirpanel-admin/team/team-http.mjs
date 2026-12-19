@@ -203,7 +203,13 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
      if(pathname==='/api/team/profile'){if(!team){if(req.method==='GET')return json(res,200,{...await v2.ownerProfile(),email:/@/.test(process.env.ADMIN_USERNAME||'')?process.env.ADMIN_USERNAME:''}),true;if(req.method==='POST')return json(res,200,await v2.saveOwnerProfile(await body(req))),true;return json(res,405,{error:'Metod dəstəklənmir.'}),true;}if(req.method==='GET')return json(res,200,await v2.profile(team)),true;if(req.method==='POST')return json(res,200,await v2.saveProfile(team,await body(req))),true;}
      if(pathname==='/api/team/lang'&&req.method==='POST'){if(!team)return json(res,403,{error:'Dil seçimi yalnız komanda hesabı üçündür.'}),true;return json(res,200,await v2.saveLang(team,(await body(req)).lang)),true;}
      if(pathname==='/api/team/avatar'&&req.method==='POST'){let raw;try{raw=await readRawBody(req,AVATAR_MAX+1);}catch(e){return json(res,413,{error:'Şəkil maksimum 2 MB ola bilər.'}),true;}return json(res,200,team?await v2.saveAvatar(team,raw):await v2.saveOwnerAvatar(raw)),true;}
-     if(pathname==='/api/team/presence'&&req.method==='POST'){const b=await body(req);return json(res,200,await v2.presence(team?team.id:'owner',b?.leave===true)),true;}
+     if(pathname==='/api/team/presence'&&req.method==='POST'){
+      const b=await body(req);
+      const presence=b?.background===true&&!b?.leave?{ok:true}:await v2.presence(team?team.id:'owner',b?.leave===true);
+      if(b?.orderSounds!==true||b?.leave||team&&!teamViewsFor(team).some(([view])=>view==='paymentOrders'))return json(res,200,presence),true;
+      const paidOrderIds=await v2.paidOrderNotices?.(team?.role==='seller'?(team.products||[]):null).catch(()=>null);
+      return json(res,200,{...presence,paidOrderIds}),true;
+     }
      if(pathname==='/api/team/hours'){if(req.method==='GET')return json(res,200,await v2.hours()),true;if(req.method==='POST'){if(!owner)return json(res,403,{error:'Bu bölmə yalnız sahibə açıqdır.'}),true;return json(res,200,await v2.saveHours(actor,await body(req))),true;}return json(res,405,{error:'Metod dəstəklənmir.'}),true;}
      if(pathname==='/api/team/templates'&&req.method==='GET')return json(res,200,{templates:await v2.templates()}),true;
      const personal=pathname.match(/^\/api\/team\/personal-replies(?:\/([0-9a-f-]{36}))?$/i);
