@@ -158,7 +158,12 @@ test('real owner card renderer lazily opens the delivered panel at 390 and 1280 
     const left=await card.locator('.paymentOrderFinance').boundingBox(),right=await panel.boundingBox();
     assert(right.x>=left.x+left.width-2,'desktop account column must be to the right of finance');
    }
-   if(output){await panel.getByRole('button',{name:'Kopyalandı'}).waitFor({state:'hidden'});await card.screenshot({path:output+(width===390?'/mobile-open.png':'/desktop-open.png')});}
+   if(output){
+    await panel.getByRole('button',{name:'Kopyalandı'}).waitFor({state:'hidden'});
+    await card.screenshot({path:output+(width===390?'/mobile-open.png':'/desktop-open.png')});
+    await card.evaluate(node=>window.scrollBy(0,node.getBoundingClientRect().top-125));
+    await page.screenshot({path:output+'/'+width+'-viewport.png',animations:'disabled'});
+   }
    if(width===390){
     for(const [code,limit] of [['TEST-PENDING',240],['TEST-CANCELLED',160]]){
      const other=page.locator('[data-order-code='+code+']');
