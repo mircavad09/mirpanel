@@ -16,7 +16,7 @@ function answerText(text){
 export function mountSupportFaq(area,topics,handoff,actions){
  const menu=node('div',null,'support-faq');
  area.append(menu);
- let categories=[],category,question,view='main',active=false,sent=false,busy=false,greetGuest=false;
+ let categories=[],category,question,view='main',active=false,sent=false,busy=false,greetGuest=false,lastBot;
  function show(next){view=next;draw();area.scrollTop=area.scrollHeight;}
  function send(choice){
   if(sent||busy)return;
@@ -54,8 +54,8 @@ export function mountSupportFaq(area,topics,handoff,actions){
  return {
   showConversation(){show('operator');},
   async load(){try{categories=((await actions.load()).categories||[]).map(c=>({...c,name:welcomeCategories[/^category-(\d)$/.exec(c.id)?.[1]]||c.name}));}catch{}draw();},
-  sync(next,waiting,guest,hasConversation,operatorOffered){
-   if(operatorOffered)sent=false;
+  sync(next,waiting,guest,hasConversation,latestBot){
+   if(latestBot!==lastBot){sent=false;lastBot=latestBot;}
    if(next===active&&waiting===busy&&guest===greetGuest&&!(hasConversation&&view==='main'))return;
    if((next||hasConversation)&&view==='main')view='operator';
    if(!next&&active)sent=false;
