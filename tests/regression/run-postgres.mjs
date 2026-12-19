@@ -19,6 +19,7 @@ const checks=[
  ['--test','tests/regression/stock-add-partial.test.mjs'],
  ['--test','tests/regression/supabase-egress.test.mjs'],
  ['--test','tests/regression/unified-login.test.mjs'],
+ ['--test','tests/regression/payment-gold.test.mjs'],
  ['--test','tests/regression/sold-stock-unified.test.mjs'],
  ['--test','tests/regression/stock-search-chain.test.mjs'],
  ['--test','tests/regression/replacement-propagation.test.mjs'],

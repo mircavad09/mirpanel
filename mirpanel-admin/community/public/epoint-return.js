@@ -14,7 +14,6 @@ export function showEpointReturn(doc=document){
 async function mount(main,doc){
  const find=s=>main.querySelector(s),title=find('h1'),message=find('[data-epoint-message]'),check=find('[data-epoint-check]'),login=find('[data-epoint-login]'),back=find('[data-epoint-back]'),orders=find('[data-epoint-orders]'),history=find('[data-epoint-history]'),products=find('[data-epoint-products]'),reference=find('[data-epoint-reference]'),balance=find('[data-epoint-balance]'),choices=find('[data-epoint-choices]');
  let ref=null,stopped=false,running=false,paused=false,timer=null,count=0,controller=null;
- const codes=find('[data-epoint-codes]');
  const finish=(heading,copy,state='reviewing')=>{title.textContent=heading;message.textContent=copy;main.dataset.result=state;doc.title=heading+' — MirPanel';const path=state==='paid'?'m8 12 3 3 5-6':state==='rejected'?'m9 9 6 6m0-6-6 6':'M12 7v5l3 2';find('[data-epoint-badge] path').setAttribute('d',path);};
  const get=async path=>{controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),10000);try{const r=await fetch('/api/payments/epoint/'+path,{credentials:'same-origin',cache:'no-store',signal:controller.signal});const d=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error('Ödəniş vəziyyəti alınmadı.'),{status:r.status});return d;}finally{clearTimeout(timeout);}};
  const read=(storage,key)=>{try{return JSON.parse(storage.getItem(key)||'null');}catch{return null;}};
@@ -63,10 +62,9 @@ async function mount(main,doc){
    if(d.status==='success'&&Number.isSafeInteger(d.cents)&&d.cents>0&&(!purchase||uuid(d.orderId)&&d.orderCode)){
     if(!purchase&&!Number.isSafeInteger(d.balanceCents))throw Error('Committed balance missing');
     stopped=!purchase||d.deliveryStatus==='completed';check.hidden=true;check.remove();
-    if(codes){codes.hidden=!purchase||!stopped;codes.href='/profil?tab=kodlarim&order='+encodeURIComponent(d.orderCode||'');}
-    finish(purchase?'Ödənişiniz uğurla tamamlandı!':'Balansınız uğurla artırıldı',purchase?(d.deliveryStatus==='completed'?'Hesab məlumatlarınız hazırdır — Kodlarım bölməsində görə bilərsiniz.':'Sifarişiniz qəbul edildi. Təhvil vəziyyətini Sifarişlərim bölməsində izləyə bilərsiniz.'):money(d.cents)+' balansınıza əlavə edildi.','paid');
+    finish(purchase?'Ödənişiniz uğurla tamamlandı!':'Balansınız uğurla artırıldı',purchase?(d.deliveryStatus==='completed'?'Hesab məlumatlarınız hazırdır. Sifarişlərim bölməsində görə bilərsiniz.':'Sifarişiniz qəbul edildi. Təhvil vəziyyətini Sifarişlərim bölməsində izləyə bilərsiniz.'):money(d.cents)+' balansınıza əlavə edildi.','paid');
     if(purchase){for(const key of ['mirpanel.cart.checkout.v1','mirpanel.cart.token-checkout.v1']){const saved=read(localStorage,key);if(saved?.id===ref)paidCartReminder(saved.cartFingerprint,read(localStorage,'mirpanel.cart.v1')||[],localStorage);}
-     orders.href=orderChatDestination(orderURL,d.orderCode);const caption=orders.querySelector('span:last-child');if(caption)caption.textContent='Sifarişlərimə qayıt';products.href=orderChatDestination('/mehsul',d.orderCode);const home=find('[data-epoint-home]');if(home)home.href=orderChatDestination('/',d.orderCode);}
+     orders.href=orderChatDestination(orderURL,d.orderCode);products.href=orderChatDestination('/mehsul',d.orderCode);const home=find('[data-epoint-home]');if(home)home.href=orderChatDestination('/',d.orderCode);}
     paymentNotice(d,{id:ref});if(purchase&&!stopped)schedule();
     if(!purchase){balance.textContent='Cari balans: '+money(d.balanceCents);balance.hidden=false;reference.textContent='Əlavə olunan: '+money(d.cents);}
     try{sessionStorage.removeItem('mirpanel.epoint.return.v1');for(const key of ['mirpanel.epoint.wallet.v1','mirpanel.epoint.wallet.v1.apple'])if(read(sessionStorage,key)?.ref===ref)sessionStorage.removeItem(key);}catch{}

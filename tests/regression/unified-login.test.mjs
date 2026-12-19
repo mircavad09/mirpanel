@@ -122,9 +122,11 @@ test('login language stays selected and checkout submits exactly once', {timeout
    await compare(login,'admin-giris-dizayn.html','login-en-error',width);
   }
   const checkout=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});
+  checkout.setDefaultTimeout(10000);
   const item={productId:'qa-netflix',planIndex:0,quantity:1,termsVersion:'qa'};
   await checkout.addInitScript(line=>localStorage.setItem('mirpanel.cart.v1',JSON.stringify([line])),item);
   let posts=0;
+  const submitted=[];
   const rootFiles=new Set(['metal-button.css','top-notifications.js','bell-cart.js','checkout-sounds.js','cart-ready.js','request-recovery.js','session-state.js','site-header.js','cart-store.js','cart-store.css','request-lifecycle.mjs']);
   const shell='<style>body{margin:0;background:#060607}</style><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/community-assets/shop.css"><script src="/request-recovery.js"></script><main class="shop-page" id="shopApp"></main><script type="module" src="/community-assets/shop-ui.js"></script>';
   await checkout.route('**/*',async route=>{
@@ -136,6 +138,7 @@ test('login language stays selected and checkout submits exactly once', {timeout
    if(path.endsWith('/quote'))return route.fulfill({json:{balanceCents:600,totalCents:549,items:[{...item,title:'Synthetic Netflix',planName:'1 ay',unitCents:549}]}});
    if(path.endsWith('/checkout')&&route.request().method()==='POST'){
     posts++;
+    submitted.push({path,body:route.request().postDataJSON()});
     await new Promise(r=>setTimeout(r,350));
     return route.fulfill({status:403,json:{code:'CHECKOUT_EMAIL_UNVERIFIED'}});
    }
@@ -156,7 +159,7 @@ test('login language stays selected and checkout submits exactly once', {timeout
    await checkout.evaluate(()=>window.MirpanelCart.open());
    const drawerButton=checkout.locator('.mir-cart-next.mbtn');
    await drawerButton.waitFor();
-   assert.deepEqual(await drawerButton.evaluate(el=>[getComputedStyle(el).whiteSpace,Math.round(el.getBoundingClientRect().height)]),['nowrap',56]);
+   assert.deepEqual(await drawerButton.evaluate(el=>[getComputedStyle(el).whiteSpace,Math.round(el.getBoundingClientRect().height)]),['nowrap',58]);
    await compare(checkout,'odenis-duymeleri-dizayn.html','cart-drawer',width);
    await checkout.goto(host+'/sebet');
    await checkout.waitForFunction(()=>document.querySelector('.mir-cart-next:not(:disabled) .mbtn-arrow'));
@@ -172,9 +175,13 @@ test('login language stays selected and checkout submits exactly once', {timeout
    const go=checkout.locator('.checkout-final-submit');
    await go.waitFor();
    assert(await go.isDisabled());
+   const disabledPosts=posts;
+   await go.evaluate(button=>button.click());
+   assert.equal(posts,disabledPosts);
+   assert.equal(await go.evaluate(button=>getComputedStyle(button).opacity),'0.45');
    await checkout.waitForFunction(()=>{
     const button=document.querySelector('.checkout-final-submit');
-    return button&&getComputedStyle(button).whiteSpace==='nowrap'&&button.getBoundingClientRect().height===56;
+    return button&&getComputedStyle(button).whiteSpace==='nowrap'&&button.getBoundingClientRect().height===58;
    },null,{timeout:10000});
    assert.equal((await go.innerText()).trim(),'Sifarişi tamamla');
    await checkout.getByRole('checkbox').waitFor();
@@ -184,11 +191,18 @@ test('login language stays selected and checkout submits exactly once', {timeout
    await compare(checkout,'odenis-duymeleri-dizayn.html','checkout-disabled',width);
    await checkout.getByRole('checkbox').check();
    assert.equal(await go.isEnabled(),true);
+   assert.match(await go.evaluate(button=>getComputedStyle(button).backgroundImage),/rgb\(224, 138, 0\).*rgb\(255, 244, 196\)/);
    await compare(checkout,'odenis-duymeleri-dizayn.html','checkout-active',width);
    const before=posts;
    await go.evaluate(el=>{el.click();el.click();});
    await checkout.locator('.checkout-email-block').waitFor();
    assert.equal(posts,before+1);
+   const {path,body}=submitted.at(-1);
+   assert.equal(path,'/api/payments/shop/checkout');
+   assert.equal(body.mode,'wallet');
+   assert.equal(body.consentAccepted,true);
+   assert.equal(body.expectedTotalCents,549);
+   assert.deepEqual(body.items.map(({productId,planIndex,quantity})=>({productId,planIndex,quantity})),[item].map(({productId,planIndex,quantity})=>({productId,planIndex,quantity})));
   }
  }finally{await browser.close();}
 });

@@ -6,7 +6,7 @@ const header=fs.readFileSync('customer-header.html','utf8');
 for(const [handler,path,name] of [[wallet,'/balans','wallet'],[wallet,'/balans?returnTo=%2Fsebet','wallet'],[cart,'/sebet','cart']]){
  let assets=0;const r=await handler({request:new Request('https://mirpanel.com'+path,{headers:{Cookie:'mirpanel_owner.session=synthetic-only'}}),next:async request=>{assets++;assert.equal(new URL(request.url).pathname,'/customer-header.html');return new Response(header,{headers:{'Content-Type':'text/html'}});}});
  assert.equal(r.status,200);assert.equal(assets,1);assert.match(r.headers.get('Server-Timing'),new RegExp('^'+name+'-shell'));
- const html=await r.text();assert(!html.includes('synthetic-only'));assert(html.includes('shop-ui.js?v=metal-1'));
+ const html=await r.text();assert(!html.includes('synthetic-only'));assert(html.includes('shop-ui.js?v=payment-gold-1'));
  assert.equal(html.includes('shop-wallet-loading'),name==='wallet');assert.match(r.headers.get('Cache-Control'),/no-store/);
 }
 const forbidden=await wallet({request:new Request('https://mirpanel.com/balans',{headers:{Origin:'https://untrusted.test'}})});assert.equal(forbidden.status,403);

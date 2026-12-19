@@ -25,3 +25,37 @@
 .mbtn:disabled::before{display:none}
 .mbtn[aria-busy=true]{filter:none;cursor:wait}
 @media(prefers-reduced-motion:reduce){.mbtn,.mbtn::before,.mbtn .mbtn-arrow svg,.mbtn[aria-busy=true] .mbtn-arrow::after{animation:none;transition:none}.mbtn::before{display:none}}
+/* Storefront payment actions, scoped away from panel login and stock controls. */
+html body :is(.mir-cart-drawer .mir-cart-next.mbtn,.shop-page .checkout-final-submit.mbtn,.shop-page .product-payment-result[data-result=paid] .shop-result-action--orders.shop-result-primary){
+ position:relative;isolation:isolate;overflow:hidden;height:58px;min-height:58px;padding:0 54px;border-radius:14px;border:1px solid #ffe08a;
+ background:linear-gradient(100deg,#e08a00 0%,#f5b800 22%,#ffe27a 42%,#fff4c4 50%,#ffd23f 58%,#f0a500 80%,#d98200 100%);
+ background-size:200% 100%;animation:mp-payment-metal 6s ease-in-out infinite;
+ color:#1a1300;font-size:17px;font-weight:800;white-space:nowrap;
+ box-shadow:0 0 24px rgba(255,190,0,.45),inset 0 1px 0 rgba(255,255,255,.7),inset 0 -2px 4px rgba(150,80,0,.35);
+}
+html body :is(.mir-cart-drawer .mir-cart-next.mbtn,.shop-page .checkout-final-submit.mbtn,.shop-page .product-payment-result[data-result=paid] .shop-result-action--orders.shop-result-primary)::before{
+ content:"";position:absolute;inset:0 auto 0 -60%;width:40%;height:100%;border-radius:0;pointer-events:none;z-index:-1;
+ background:linear-gradient(100deg,transparent,rgba(255,255,255,.85),transparent);
+ transform:skewX(-20deg);animation:mp-shine 2.6s ease-in-out infinite;
+}
+html body :is(.mir-cart-next,.checkout-final-submit) .mbtn-arrow,
+html body .shop-page .shop-result-actions .payment-gold-arrow{
+ position:absolute;right:10px;top:50%;width:38px;height:38px;margin-top:-19px;border-radius:11px;
+ background:#141414;color:#ffcc00;display:grid;place-items:center;z-index:2;box-shadow:0 2px 6px #0006;
+}
+html body :is(.mir-cart-next,.checkout-final-submit) .mbtn-arrow svg,
+.shop-result-actions .payment-gold-arrow>span{animation:mp-payment-nudge 1.2s ease-in-out infinite}
+.shop-page .product-payment-result[data-result=paid] .shop-result-action--orders>.checkout-icon{position:absolute;left:18px;z-index:2}
+html body :is(.mir-cart-drawer .mir-cart-next.mbtn,.shop-page .checkout-final-submit.mbtn):disabled{
+ opacity:.45;filter:none;animation:none;
+}
+html body :is(.mir-cart-drawer .mir-cart-next.mbtn,.shop-page .checkout-final-submit.mbtn):disabled::before{display:none}
+html body :is(.mir-cart-next,.checkout-final-submit):disabled .mbtn-arrow svg,
+html body .checkout-final-submit:disabled .mbtn-arrow::after{animation:none}
+@keyframes mp-payment-metal{0%,100%{background-position:0% 0}50%{background-position:100% 0}}
+@keyframes mp-payment-nudge{0%,100%{transform:translateX(0)}50%{transform:translateX(4px)}}
+@media(prefers-reduced-motion:reduce){
+ html body :is(.mir-cart-drawer .mir-cart-next.mbtn,.shop-page .checkout-final-submit.mbtn,.shop-page .product-payment-result[data-result=paid] .shop-result-action--orders.shop-result-primary),
+ html body :is(.mir-cart-next,.checkout-final-submit) .mbtn-arrow svg,.shop-result-actions .payment-gold-arrow>span{animation:none;transition:none}
+ html body :is(.mir-cart-drawer .mir-cart-next.mbtn,.shop-page .checkout-final-submit.mbtn,.shop-page .product-payment-result[data-result=paid] .shop-result-action--orders.shop-result-primary)::before{display:none}
+}
