@@ -66,4 +66,7 @@ Bunsuz fix tamamlanmış sayılmır.
 | 25 | Egress qənaəti: gizli tabda avtomatik oxunuş dayandırılır; stok işçisi limitli proyeksiya, çat siyahısı isə fayl metadatası oxuyur. | visible-poll.js, ready-stock.mjs, egress-stats.mjs | supabase-egress.test.mjs |
 | 26 | Müştəri AI-si müştəri açarına üstünlük verir, xam yazışmanı və giriş məlumatını ötürmür, operatora keçiddən sonra susur. | support-ai-reply.mjs, private-support.mjs | customer-support-ai.test.mjs; test-support-ai-postgres.mjs |
 | 27 | Eyni paketli hazır hesabda ayrıca bitmə tarixi yoxdursa Stokdan rezerv mümkündür; stok e-poçtunun təkrarına 409 qaytarılır. | problem-stock.mjs, ready-stock.mjs | stock-editor.test.mjs; test-problem-stock-postgres.mjs |
-| 28 | Admin balans tarixçəsi və canlı dəstəkdə RRN kopyalanır; uğursuz cəhdin kodu, mesajı və RRN-i göstərilir. | support-orders.js, admin-wallet-users.js, payment-admin.js | epoint-rrn-display.test.mjs; test-epoint-identifiers.mjs |
+| 28 | Problem sorğusu sifarişin məhsul və hesab seçiminə bağlanır; başqa sifarişin sətri qəbul edilmir. | order-problem-product.mjs, team-v2.mjs | order-problem-product.test.mjs |
+| 29 | Ödənişlərim xülasəsində yalnız xaricdən təsdiqlənən məbləğ sayılır; balansla alış siyahıda qalır. | customer-payment-history.mjs, payment-operations.js | payment-cash-summary.test.mjs |
+| 30 | Sənədləşdirilən hər qoruyucu .test.mjs testi icra siyahısında bir dəfə qeyd olunur. | run-postgres.mjs, AGENTS.md | guard-registry.test.mjs |
+| 31 | Admin balans tarixçəsi və canlı dəstəkdə RRN kopyalanır; uğursuz cəhdin kodu, mesajı və RRN-i göstərilir. | support-orders.js, admin-wallet-users.js, payment-admin.js | epoint-rrn-display.test.mjs; test-epoint-identifiers.mjs |

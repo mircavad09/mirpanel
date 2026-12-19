@@ -1,6 +1,7 @@
 import {waitingCustomer,WAITING_CUSTOMER} from '../team/order-info-state.mjs';
 import {retainedDeliverySQL} from './completed-refund-units.mjs';
 import {liveDeliverySQL,readUsableDelivery,deliveryCredentialError} from './delivery-credentials.mjs';
+import {recordedProblemProduct} from '../team/order-problem-product.mjs';
 import {passwordCorrectionMail} from './password-correction.mjs';
 import {problemStockMail} from './problem-stock.mjs';
 import {noReplacementHold} from './replacement-stock-hold.mjs';
@@ -216,11 +217,13 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
    return {netflixRoom:{name:typeof values.name==='string'?values.name:'',
     code:typeof values.code_4==='string'?values.code_4:''}};
   };
-  const updatedAccount=!input&&lines.length===1?await updatedSellerAccount(db,id,security):null;
+  const updatedAccount=!input?await updatedSellerAccount(db,id,security):null;
   const prefill=i=>{
    if(input)return {};
    const original=spotifyDeliveryPrefill(o,lines[i],i,security);
-   if(!updatedAccount)return original?{customerAccount:original}:{};
+   if(!updatedAccount||updatedAccount.productLineId!==undefined&&
+    (updatedAccount.productLineId!==id+':'+i+':0'||lines[i].quantity!==1)||
+    updatedAccount.productLineId===undefined&&lines.length!==1)return original?{customerAccount:original}:{};
    const corrected=sellerAccountFields(o,lines[i],i,sellerCatalog,security,updatedAccount);
    const changes=Object.fromEntries(Object.entries(corrected).filter(([,value])=>value));
    return original||Object.keys(changes).length?{customerAccount:{...original,...changes}}:{};
@@ -602,10 +605,12 @@ export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCat
      const replacementMessage=replacementNotice?{user:{email:o.email},subject:'Hesabınız əvəzləndi — Sifariş № '+o.order_code,textBody:'Hesabınız əvəzləndi. Yeni hesab və əvəzləmə tarixi Sifarişlərim bölməsində göstərilir. Mövcud xidmət müddəti və zəmanət dəyişməyib. '+origin+'/profil?tab=sifarislerim&order='+encodeURIComponent(o.order_code)}:null;
      let correctionMessage;
      if(correction){
-      const lookup=await pool.query(`select note from mirpanel_community.order_info_requests where id=$1 and order_id=$2 and user_id=$3 and reason='password'`,[job.event_key.slice('password-correction:'.length),job.order_id,o.owner_user_id])
+      const lookup=await pool.query(`select note,to_jsonb(r)->>'product_line_id' product_line_id from mirpanel_community.order_info_requests r where id=$1 and order_id=$2 and user_id=$3 and reason='password'`,[job.event_key.slice('password-correction:'.length),job.order_id,o.owner_user_id])
        .catch(()=>{throw Object.assign(Error('Password correction lookup failed'),{deliveryDisposition:'retry',providerNotCalled:true});});
       if(!lookup.rowCount)throw Object.assign(Error('Password correction unavailable'),{deliveryDisposition:'failed'});
-      correctionMessage=passwordCorrectionMail(o,origin,{note:lookup.rows[0].note,security:passwordSecurity});
+      const selected=recordedProblemProduct(o,lookup.rows[0].product_line_id);
+      const mailOrder=selected?{...o,product_title:selected.title,plan_name:selected.plan}:o;
+      correctionMessage=passwordCorrectionMail(mailOrder,origin,{note:lookup.rows[0].note,security:passwordSecurity});
      }
      const problemReplacement=job.event_key.startsWith('replacement:problem:');
      const message=problemReplacement?await problemStockMail(pool,passwordSecurity,o,job,origin):correctionMessage??replacementMessage??adminMessage??(active?subscriptionReminderMail(job,active,origin):job.topup_id?topupMail(job,o,origin):cancellation?await cancellationMail(job,o,origin,pool):receipt?receiptReviewMail(o,origin):passwordNotice||netflixRenewalNotice?roomPasswordMail(job,o,origin):orderMail(o,origin,{records,catalog}));

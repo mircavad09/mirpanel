@@ -80,8 +80,14 @@ export function projectPaymentHistory(items,userId,query,balance='0'){
  const searched=base.filter(r=>purpose==='all'||r.purpose===purpose);
  const selected=searched.filter(r=>matchesStatus(r,status)).sort((a,b)=>(Date.parse(b.submitted_at)||0)-(Date.parse(a.submitted_at)||0)||b.id.localeCompare(a.id));
  const counts=Object.fromEntries(['success','pending','failed','cancelled'].map(s=>[s,searched.filter(r=>r.status===s).length])),sum=s=>searched.filter(r=>r.status===s).reduce((n,r)=>n+Number(r.cents),0);
+ const cash=items.reduce((totals,row)=>{
+  if(row.status!=='success'||row.method==='wallet')return totals;
+  const cents=Number(row.externalCents??row.cents);
+  if(Number.isSafeInteger(cents)&&cents>0){totals.success++;totals.totalCents+=cents;}
+  return totals;
+ },{success:0,totalCents:0});
  const stats=rows=>({all:rows.length,success:rows.filter(r=>r.status==='success').length,pending:rows.filter(r=>r.status==='pending').length,failed:rows.filter(r=>['failed','cancelled'].includes(r.status)).length,totalCents:rows.filter(r=>r.status==='success').reduce((n,r)=>n+Number(r.cents),0)});
  const facetBase=base.filter(r=>matchesStatus(r,status));
  const monthKey=v=>v?new Date(new Date(v).getTime()+14400000).toISOString().slice(0,7):'';
- return {accountId:userId,balance,all:searched.length,...counts,approved:counts.success,reviewing:counts.pending,rejected:counts.failed,rejectedCents:String(sum('failed')),total:String(sum('success')),month:String(searched.filter(r=>r.status==='success'&&monthKey(r.operation_at)===monthKey(new Date())).reduce((n,r)=>n+Number(r.cents),0)),summary:stats(items),facets:{status:stats(searched),purpose:{all:facetBase.length,topup:facetBase.filter(r=>r.purpose==='topup').length,purchase:facetBase.filter(r=>r.purpose==='purchase').length}},items:selected.slice((page-1)*30,page*30),more:selected.length>page*30,totalCount:selected.length,page,status,purpose};
+ return {accountId:userId,balance,all:searched.length,...counts,approved:counts.success,reviewing:counts.pending,rejected:counts.failed,rejectedCents:String(sum('failed')),total:String(sum('success')),month:String(searched.filter(r=>r.status==='success'&&monthKey(r.operation_at)===monthKey(new Date())).reduce((n,r)=>n+Number(r.cents),0)),summary:{...stats(items),...(query.get('view')==='final'?cash:{})},facets:{status:stats(searched),purpose:{all:facetBase.length,topup:facetBase.filter(r=>r.purpose==='topup').length,purchase:facetBase.filter(r=>r.purpose==='purchase').length}},items:selected.slice((page-1)*30,page*30),more:selected.length>page*30,totalCount:selected.length,page,status,purpose};
 }
