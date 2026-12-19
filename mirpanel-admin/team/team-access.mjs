@@ -169,7 +169,7 @@ export function filterStock(data,products){
  const {products:catalog,accounts,netflixRooms,soldHistory}=filterStaffStock(data);
  return {
   products:catalog.filter(p=>allowed.has(p.id)).map(p=>maskContacts(p)),
-  soldHistory:soldHistory.filter(row=>allowed.has(row.productId)).map(({customer,memberNumber,pendingDeliveryId,destination,...row})=>({...row,email:row.email?maskEmail(row.email):'',destination:destination?'•••':null})),
+  soldHistory:soldHistory.filter(row=>allowed.has(row.productId)).map(({customer,memberNumber,pendingDeliveryId,destination,chain,oldAccount,customerId,...row})=>({...row,email:row.email?maskEmail(row.email):'',destination:destination?'•••':null})),
   accounts:accounts.filter(row=>allowed.has(row.productId)).map(({customer,...row})=>maskContacts(row)),
   ...(allowed.has('netflix')?{netflixRooms:netflixRooms?.map(({id,name,accountEmail,createdAt,planName,deliveryId,legacyAssignmentId,sellable,status,replacement,orderCode,assignedAt})=>({
    id,name,accountEmail:accountEmail?maskEmail(accountEmail):'',createdAt,planName,deliveryId:!!deliveryId,legacyAssignmentId:!!legacyAssignmentId,sellable,status,replacement,orderCode,assignedAt
@@ -255,7 +255,7 @@ function stripMoneyInPlace(v){
  return v;
 }
 const STOCK_HISTORY=PICK({kind:ANY,id:ANY,saleKey:ANY,productId:ANY,email:ANY,room:ANY,orderCode:ANY,plan:ANY,soldAt:ANY,
- customer:ANY,memberNumber:ANY,problemPending:ANY,pendingDeliveryId:ANY,destination:ANY,replacement:PICK({at:ANY,orders:ANY})});
+ customer:ANY,memberNumber:ANY,problemPending:ANY,pendingDeliveryId:ANY,destination:ANY,type:ANY,shared:PICK({occupied:ANY,limit:ANY}),replacement:PICK({at:ANY,orders:ANY})});
 export function filterStaffStock(data){
  const out={products:(data?.products||[]).map(STAFF_STOCK_PRODUCT).filter(Boolean),accounts:(data?.accounts||[]).map(STAFF_STOCK_ACCOUNT).filter(Boolean),soldHistory:(data?.soldHistory||[]).map(STOCK_HISTORY).filter(Boolean)};
  // Netflix room structures have no fixed schema here: same money-key drop, never passed raw.

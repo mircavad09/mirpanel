@@ -35,7 +35,7 @@ export async function searchReadyStock(pool,security,input,{historyOnly=false}={
      left join mirpanel_community.community_order_owners owner on owner.order_id=o.id
      ${legacy?'left join mirpanel_community.netflix_room_legacy a on a.id=r.legacy_assignment_id':''}
      left join mirpanel_community.community_member_numbers n on n.user_id=${legacy?'coalesce(a.user_id,owner.user_id)':'owner.user_id'}
-     left join mirpanel_community."user" person on person.id=n.user_id
+     left join mirpanel_community."user" person on person.id=${legacy?'coalesce(a.user_id,owner.user_id)':'owner.user_id'}
      where to_jsonb(r)->>'deleted_at' is null`)).rows;
     for(const row of rows){
      const account=JSON.parse(security.decryptSecret(row.account_cipher)),pin=JSON.parse(security.decryptSecret(row.pin_cipher));
@@ -52,7 +52,7 @@ export async function searchReadyStock(pool,security,input,{historyOnly=false}={
     left join public.payment_orders o on o.id=d.order_id
     left join mirpanel_community.community_order_owners owner on owner.order_id=o.id
     left join mirpanel_community.community_member_numbers n on n.user_id=coalesce(m.user_id,owner.user_id)
-    left join mirpanel_community."user" person on person.id=n.user_id
+    left join mirpanel_community."user" person on person.id=coalesce(m.user_id,owner.user_id)
     where u.product_id=$1 and m.deleted_at is null`,[productId])).rows;
    for(const row of rows){
     const data=JSON.parse(security.decryptSecret(row.message_cipher));
