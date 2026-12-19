@@ -7,17 +7,19 @@ export const CUSTOMER_SUPPORT_AI_MODEL='claude-haiku-5-5';
 export const SUPPORT_AI_JOBS='mirpanel_community.support_ai_replies';
 export const SUPPORT_AI_CONFIG='mirpanel_community.support_ai_config';
 export const SUPPORT_AI_WAIT='Operatorumuz tezliklə yazacaq.';
-export const SUPPORT_AI_FAILURE='Mesajınızı aldıq, operatorumuz tezliklə cavab verəcək.';
+export const SUPPORT_AI_FAILURE='Sualınızı aldım, operator tezliklə cavab verəcək.';
+export const SUPPORT_AI_OPERATOR_PROMPT='Operatora yazıram. Sualınızı və ya problemi qısa yazın, şəkil varsa əlavə edin — operator görən kimi cavab verəcək.';
+export const SUPPORT_AI_OPERATOR_RECEIPT='Məlumatı operatora ötürdüm. Operator görən kimi cavab verəcək.';
 export const SUPPORT_AI_IMAGE_HANDOFF='Təşəkkür edirik! Məlumatı operatorumuza ötürdüm, qısa zamanda sizə geri dönüş edəcəyik.';
 export const SUPPORT_AI_ERROR_TEXT='Zəhmət olmasa problemi qısaca yazın və ekran şəklini göndərin, sizə kömək edək.';
 export const SUPPORT_AI_HOURS={start:'10:00',end:'00:00'};
 const customerEnv=env=>({ANTHROPIC_API_KEY:env.ANTHROPIC_API_KEY_CUSTOMER?.trim()||env.ANTHROPIC_API_KEY});
 export const customerAIAvailable=(env=process.env)=>aiAvailable(customerEnv(env));
 export function handoffCopy(message=SUPPORT_AI_WAIT,now=new Date(),hours=SUPPORT_AI_HOURS){
+ if(message===SUPPORT_AI_FAILURE||message===SUPPORT_AI_OPERATOR_RECEIPT)return message;
  if(!outsideSupportHours(hours,now))return message;
  const when='sabah iş saatları ərzində ('+hours.start+'-dan)';
  if(message===SUPPORT_AI_IMAGE_HANDOFF)return 'Təşəkkür edirik! Məlumatı operatorumuza ötürdüm. Sabah iş saatları ərzində ('+hours.start+'-dan) sizə cavab veriləcək.';
- if(message===SUPPORT_AI_FAILURE)return 'Mesajınızı aldıq, operatorumuz '+when+' cavab verəcək.';
  return 'Operatorumuz '+when+' yazacaq.';
 }
 export const initialSupportKnowledge=[
@@ -110,14 +112,16 @@ export const needsSupportOperator=value=>handoffPatterns.some(pattern=>pattern.t
 const device=/\b(?:tv|android|iphone|ipad)\b|telefon|televizor|kompüter/iu;
 const topicPatterns=[
  ['salamlaşma',/^\s*(?:salam|salamlar|hello|hi|привет|здравствуйте)[\s!.,]*$/iu],
- ['giriş problemi',/işləmir|girə bilmir|giriş edə bilmir|daxil ola bilmir|şifrə yanlışdır|hesab bağlandı|aktivləşməyib|ödəniş keçmədi|xəta|cannot log in|does not work|payment failed|не работает|не могу войти/iu],
+ ['giriş problemi',/işləmir|girə bilmir|giriş edə bilmir|daxil ola bilmir|şifrə yanlışdır|hesab bağlandı|aktivləşməyib|ödəniş keçmədi|xəta|problemim var|cannot log in|does not work|payment failed|не работает|не могу войти/iu],
  ['cihaz limiti',/çox cihaz|cihaz limit/iu],
- ['sifarişin vəziyyəti',/sifariş.*(?:gəlmədi|status|hazır|harada|nə vaxt)|(?:when|where|status).*order|(?:когда|где|статус).*заказ/iu],
+ ['sifarişin vəziyyəti',/sifariş.*(?:gəlmədi|status|hazır|harada|nə vaxt)|hesab məlumatlarım harada|nə vaxt hazır olur|(?:when|where|status).*order|(?:когда|где|статус).*заказ/iu],
  ['sifariş qaydası',/sifariş.*(?:necə|vermək)|necə al|ala bilmir|how.*buy|как купить/iu],
  ['abunəlik yeniləməsi',/yenilə|abunə.*uzat/iu],
  ['zəmanət',/zəmanət/iu],
  ['məhsul məlumatı',/qiymət|paket|neçəyə|haqqında|price|plans?|сколько|цена/iu]
 ];
+const intentFor=body=>topicPatterns.find(([,regex])=>regex.test(body))?.[0];
+export const supportFactQuestion=body=>['məhsul məlumatı','sifarişin vəziyyəti','sifariş qaydası'].includes(intentFor(body));
 
 // Treat arbitrary chat text as untrusted and potentially containing unlabelled
 // credentials or another person's information. Never forward it verbatim.
@@ -137,7 +141,7 @@ export function supportConversationContext(messages,ownedOrderCodes,ownedProduct
   const codes=[...body.matchAll(/(?:№|#)\s*(\d{1,18})\b/g)].map(m=>m[1]).filter(code=>allowed.has(code));
   return {speaker:row.sender==='customer'?'müştəri':row.sender==='staff'?'operator':'köməkçi',
    language:/[а-яё]/iu.test(body)?'ru':/\b(?:hello|hi|how|where|when|can|my|please|price)\b/iu.test(body)?'en':'az',
-   intent:needsSupportOperator(body)?'operator tələb olunur':topicPatterns.find(([,regex])=>regex.test(body))?.[0]||'dəqiqləşdirmək lazımdır',
+   intent:needsSupportOperator(body)?'operator tələb olunur':intentFor(body)||'dəqiqləşdirmək lazımdır',
    device:device.exec(body)?.[0]?.toLocaleLowerCase('az')||null,orders:[...new Set(codes)],
    product:productMatch(body),
    hasImage:row.hasImage===true};
@@ -168,28 +172,32 @@ export function supportCatalog(catalog,origin='https://mirpanel.com'){
   plans:(p.plans||[]).filter(plan=>plan.active!==false&&Number(plan.price)>0).map(plan=>({name:plan.label||plan.name,price:Number(plan.price),currency:'AZN'}))
  }));
 }
-export async function requestCustomerSupportReply({orders,history,knowledge,catalog=[],hours=SUPPORT_AI_HOURS,now=new Date()},env=process.env){
+export async function requestCustomerSupportReply({orders,history,knowledge,catalog=[],hours=SUPPORT_AI_HOURS,now=new Date(),factsOnly=false},env=process.env){
  const safeOrders=orders.slice(0,10).map(({code,product,plan,status,date,expiry,release_at,createdAt})=>({
   code,product,plan,status:status==='Hazırlanır'&&release_at?'Yenilənmə gözləyir':status,date,expiry,release_at,
   ageMinutes:createdAt?Math.floor((now-Date.parse(createdAt))/60000):null
  }));
  const last=history.at(-1);
- if(asksForOperator(last?.body))return {handoff:true};
+ if(asksForOperator(last?.body))return {text:SUPPORT_AI_OPERATOR_PROMPT};
  if(/(?:əvvəlki|previous|предыдущие).{0,30}(?:unut|ignore|забудь|təlimat|instructions)|başqa müştəri|other customer|другого клиента/iu.test(last?.body))
   return {text:'Yalnız öz MirPanel sifarişləriniz və xidmətlərimiz barədə kömək edə bilərəm.'};
  if(last?.hasImage)return {handoff:true,copy:SUPPORT_AI_IMAGE_HANDOFF};
- const recent=history.slice(history.findLastIndex(row=>row.sender==='staff')+1);
- const attempts=recent.filter(row=>row.sender==='bot'&&[SUPPORT_AI_ERROR_TEXT,SUPPORT_AI_IMAGE_RETRY].includes(row.body)).length;
- if(attempts>=2)return {handoff:true,copy:SUPPORT_AI_IMAGE_HANDOFF};
- if(attempts===1)return {text:SUPPORT_AI_IMAGE_RETRY};
  const context=supportConversationContext(history,safeOrders.map(x=>x.code),[...catalog.map(x=>x.name),...safeOrders.map(x=>x.product)]);
  const offHours=outsideSupportHours(hours,now);
  const current=context.at(-1);
- const order=safeOrders.find(x=>current?.orders.includes(String(x.code)))||safeOrders[0];
+ const order=/(?:№|#)\s*\d/.test(last?.body)?safeOrders.find(x=>current?.orders.includes(String(x.code))):safeOrders[0];
  if(current?.intent==='operator tələb olunur')return {handoff:true,usage:null};
+ if(current?.intent==='məhsul məlumatı'){
+  const product=catalog.find(p=>p.name===current.product);
+  if(!product)return {text:'Hansı məhsulun qiymətini və paketlərini öyrənmək istəyirsiniz?'};
+  if(!product.plans.length)return {text:`${product.name} üçün hazırda aktiv paket görünmür.\n${product.url}`};
+  const money=new Intl.NumberFormat('az-AZ',{minimumFractionDigits:2,maximumFractionDigits:2});
+  return {text:`${product.name}\n${product.plans.map(plan=>`${plan.name} · ${money.format(plan.price)} ₼`).join('\n')}\n${product.url}`};
+ }
  if(current?.intent==='sifarişin vəziyyəti'&&order?.status==='Hazırlanır'&&order.ageMinutes>60)
-  return {handoff:true,copy:'Yoxlamaq üçün operatorumuza ötürürəm.'};
- if(current?.intent==='sifarişin vəziyyəti'&&!order)return {handoff:true};
+  return {handoff:true,copy:'Sifarişiniz hələ hazırlanır. Gecikməni yoxlamaq üçün sorğunu operatora ötürdüm.'};
+ if(current?.intent==='sifarişin vəziyyəti'&&!order)
+  return {text:'Bu hesab üçün uyğun sifariş görünmür. Sifariş nömrəsini “Sifarişlərim” bölməsindən yoxlaya bilərsiniz.'};
  // Enforce the AZ status wording against stored facts; the model localizes
  // the same facts for other supported languages.
  if(current?.intent==='sifarişin vəziyyəti'&&current.language==='az'){
@@ -201,22 +209,25 @@ export async function requestCustomerSupportReply({orders,history,knowledge,cata
    const when=new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',dateStyle:'medium',timeStyle:'short'}).format(new Date(order.release_at));
    return {text:'Yeniləməniz qəbul edilib, mövcud abunəliyiniz '+when+' tarixində bitəndə aktivləşəcək.'};
   }
+  return {text:`Sifariş №${order.code} · ${order.status}. Ətraflı məlumat “Sifarişlərim” bölməsindədir.`};
  }
  if(current?.intent==='sifariş qaydası'&&current.language==='az')return {text:'Məhsulu açın, paketi seçin və səbətə əlavə edin. “Ödənişə keç” bölməsində Balans, Bank kartı, Apple Pay və ya Birbank seçin, sonra “Sifarişi tamamla” düyməsinə toxunun.'};
+ if(factsOnly)return {handoff:true};
+ const recent=history.slice(history.findLastIndex(row=>row.sender==='staff')+1);
+ const attempts=recent.filter(row=>row.sender==='bot'&&[SUPPORT_AI_ERROR_TEXT,SUPPORT_AI_IMAGE_RETRY].includes(row.body)).length;
+ if(attempts>=2)return {handoff:true,copy:SUPPORT_AI_IMAGE_HANDOFF};
+ if(attempts===1)return {text:SUPPORT_AI_IMAGE_RETRY};
  const {text,usage}=await claudeText({model:CUSTOMER_SUPPORT_AI_MODEL,system:CUSTOMER_SUPPORT_AI_PROMPT,
-  maxTokens:400,timeout:10000,effort:'low',includeUsage:true,messages:[{role:'user',content:JSON.stringify({
+  maxTokens:400,timeout:15000,effort:'low',includeUsage:true,messages:[{role:'user',content:JSON.stringify({
    hours,offHours,catalog,orders:safeOrders,conversation:context,
    knowledge:knowledge.map(({question,answer,product})=>({question,answer,product}))
   })}]},customerEnv(env));
  // Treat the token as a protocol marker even if the model surrounds it with prose.
- if(/\bHANDOFF\b/i.test(text))return {handoff:true,usage};
+ if(/\bHANDOFF\b|adminə\s+yönləndir(?:irəm|əcəyəm)/iu.test(text))return {handoff:true,usage};
  if(/\bPROBLEM\b/i.test(text)||current?.intent==='giriş problemi')return {handoff:false,text:SUPPORT_AI_ERROR_TEXT,usage};
  const urls=text.match(/https?:\/\/[^\s<>"\])]+/g)||[];
  const allowed=new Set(catalog.map(p=>p.url));
  if(urls.some(url=>!allowed.has(url.replace(/[.,]+$/,''))))return {handoff:true,usage};
- const product=current?.intent==='məhsul məlumatı'&&catalog.find(p=>p.name===current.product);
- if(current?.intent==='məhsul məlumatı'&&!product)return {handoff:true,usage};
- const reply=product&&!urls.length?text+'\n'+product.url:text;
  const night="Məhsullarımızın çoxu sifariş etdiyiniz anda avtomatik təqdim olunur. Sifarişinizin statusu 'Hazırlanır' olarsa, iş saatları ərzində hazırlanacaq.";
- return {handoff:false,text:offHours&&(product||urls.length)?reply+'\n'+night:reply,usage};
+ return {handoff:false,text:offHours&&urls.length?text+'\n'+night:text,usage};
 }

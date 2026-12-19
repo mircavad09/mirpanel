@@ -11,7 +11,8 @@ import {randomUUID,createHash,randomBytes} from 'node:crypto';
 import {isOwner} from './owner-auth.mjs';
 import {aiAvailable,claudeText,ASSIST_MODEL,rateLimiter} from './anthropic.mjs';
 import {ensureSupportAI,SUPPORT_AI_JOBS,supportAIEnabled,requestCustomerSupportReply,supportOwnedOrderFacts,
- readSupportAISettings,customerAIAvailable,supportCatalog,asksForOperator,handoffCopy,SUPPORT_AI_FAILURE,SUPPORT_AI_IMAGE_HANDOFF} from './support-ai-reply.mjs';
+ readSupportAISettings,customerAIAvailable,supportCatalog,asksForOperator,supportFactQuestion,handoffCopy,SUPPORT_AI_FAILURE,
+ SUPPORT_AI_IMAGE_HANDOFF,SUPPORT_AI_OPERATOR_PROMPT,SUPPORT_AI_OPERATOR_RECEIPT} from './support-ai-reply.mjs';
 import {requireAllowed} from './group-control.mjs';
 const S='mirpanel_community.',fail=(status,message)=>Object.assign(Error(message),{status});
 const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(x);
@@ -51,7 +52,7 @@ async function handoffAI(c,t,copy,hours){
  await message(c,t,'bot',handoffCopy(copy,new Date(),hours));
  return true;
 }
-async function completeCustomerAI(pool,{threadId,messageId,sequence,userId,loadCatalog}){
+async function completeCustomerAI(pool,{threadId,messageId,sequence,userId,loadCatalog,factsOnly}){
  let response,hours;
  try{
   const [orders,{rows:history},settings]=await Promise.all([
@@ -60,13 +61,16 @@ async function completeCustomerAI(pool,{threadId,messageId,sequence,userId,loadC
     from ${S}support_messages m left join ${S}support_files f on f.id=m.attachment_id and f.thread_id=m.thread_id
     left join ${SUPPORT_AI_JOBS} j on m.sender='bot' and j.thread_id=m.thread_id and j.customer_message_id=m.client_id
     where m.thread_id=$1 and m.seq<=$2 and m.sender in ('customer','staff','bot') and m.deleted_at is null
-    order by m.seq desc`,[threadId,sequence]),readSupportAISettings(pool)
+    order by m.seq desc limit 40`,[threadId,sequence]),readSupportAISettings(pool)
   ]);
   hours=settings.hours;
   response=settings.enabled?await requestCustomerSupportReply({
-   orders,hours,catalog:loadCatalog?supportCatalog(await loadCatalog()):[],history:history.reverse(),knowledge:settings.entries.filter(entry=>entry.active)
+   orders,hours,catalog:loadCatalog?supportCatalog(await loadCatalog()):[],history:history.reverse(),knowledge:settings.entries.filter(entry=>entry.active),factsOnly
   }):{handoff:true};
- }catch(error){response={handoff:true,error:['AI_UNAVAILABLE','AI_TIMEOUT','AI_REFUSED','AI_FAILED'].includes(error.code)?error.code:'AI_FAILED'};}
+ }catch(error){
+  response={handoff:true,error:['AI_UNAVAILABLE','AI_TIMEOUT','AI_REFUSED','AI_FAILED'].includes(error.code)?error.code:'AI_FAILED'};
+  console.warn('SUPPORT_AI_REPLY_FAILED',response.error);
+ }
  const c=await pool.connect();
  try{
   await c.query('begin');await c.query("set local statement_timeout='8s'");
@@ -75,9 +79,10 @@ async function completeCustomerAI(pool,{threadId,messageId,sequence,userId,loadC
   if(job?.state==='pending'){
    const newer=(await c.query(`select exists(select 1 from ${S}support_messages where thread_id=$1 and seq>$2 and sender in ('customer','staff','system')) found`,[threadId,sequence])).rows[0].found;
    let state='superseded';
-   if(t?.user_id===userId&&t.mode==='bot'&&t.status!=='closed'&&!t.assigned_to&&!newer){
-    if(response.handoff||!await supportAIEnabled(c)){
-     await handoffAI(c,t,response.error?SUPPORT_AI_FAILURE:response.copy,hours);
+   if(t?.user_id===userId&&(t.mode==='bot'||factsOnly&&t.mode==='waiting')&&t.status!=='closed'&&!t.assigned_to&&!newer){
+    if(response.handoff||!response.text?.trim()||!await supportAIEnabled(c)){
+     const copy=response.copy||SUPPORT_AI_FAILURE;
+     if(!await handoffAI(c,t,copy,hours)&&factsOnly)await message(c,t,'bot',copy,messageId);
      await c.query(`update ${S}support_threads set mode=$2,status=$3,updated_at=clock_timestamp() where id=$1`,[t.id,t.mode,t.status]);
      state='handoff';
     }else{
@@ -175,10 +180,10 @@ async function transcript(c,t,q={},v={},targets=null){
  const agent=t.assigned_to?(await c.query(`select coalesce(nullif(trim(concat_ws(\' \',p.first_name,p.last_name)),\'\'),nullif(p.display_name,\'\'),u.name) name from ${S}"user" u left join ${S}community_profiles p on p.user_id=u.id where u.id=$1`,[t.assigned_to])).rows[0]?.name:null;
  // Header: the team member who answers (photo, name, online within working hours). Not for the bot.
  // A partial page (after=seq) may hold no staff message: take the author of the thread's latest staff message.
- let head=lastTeam;if(t.mode==='agent'&&!head){const last=(await c.query(`select m.id::text,exists(select 1 from ${S}owner_identity o where o.user_id=m.actor_id) owner from ${S}support_messages m where m.thread_id=$1 and m.sender='staff' order by m.seq desc limit 1`,[t.id])).rows[0];
-  if(last){const a=(await teamAuthors(c,[last.id])).get(last.id)||(last.owner?await ownerAuthor(c):null);if(a)head={name:a.name,key:a.key,avatar:a.avatar||null};}}
- let operator=null;if(t.mode==='agent'&&head){operator={name:head.name,avatarUrl:head.avatar,...await supportOperator(c,head.key)};}
- if(!v.staff&&t.mode==='agent'&&!operator&&agent)operator={name:agent,avatarUrl:null,online:true};
+ let head=lastTeam;if(t.mode==='agent'&&!head){const last=(await c.query(`select m.id::text,u.name,exists(select 1 from ${S}owner_identity o where o.user_id=m.actor_id) owner
+  from ${S}support_messages m left join ${S}"user" u on u.id=m.actor_id where m.thread_id=$1 and m.sender='staff' order by m.seq desc limit 1`,[t.id])).rows[0];
+  if(last){const a=(await teamAuthors(c,[last.id])).get(last.id)||(last.owner?await ownerAuthor(c):null);if(a)head={name:a.name,key:a.key,avatar:a.avatar||null};else if(last.name)head={name:last.name,key:null,avatar:null};}}
+ let operator=null;if(t.mode==='agent'&&head){operator={name:head.name,avatarUrl:head.avatar,...(head.key?await supportOperator(c,head.key):{online:true})};}
  const lastCustomerAt=v.staff?null:(await c.query(`select created_at from ${S}support_messages where thread_id=$1 and sender='customer' order by seq desc limit 1`,[t.id])).rows[0]?.created_at??null;
  const live=(await c.query("select to_regclass('mirpanel_community.support_typing') is not null as ready")).rows[0]?.ready;
  const typingUntil=live&&t.status!=='closed'?(await c.query(`select max(expires_at) as until from (
@@ -318,11 +323,23 @@ export async function supportCustomer(pool,identity,action,b={},q={}, {loadCatal
     if(aiReady)await c.query(`delete from ${S}support_typing where thread_id=$1 and side='customer'`,[t.id]);
     if(event)await c.query(`update ${S}support_messages set order_chat_reply=$2 where id=$1`,
      [saved.id,{id:event.id,kind:event.kind,orderCode:event.orderCode,body:orderNoticeQuote(event)}]);
-    if(t.mode==='bot'){
+    if(!t.assigned_to&&['bot','waiting'].includes(t.mode)){
      const hours=aiReady?(await readSupportAISettings(c)).hours:undefined;
-     if(faq||b.handoff===true||asksForOperator(text))await handoffAI(c,t,undefined,hours);
-     else if(extra.attachmentMime?.startsWith('image/'))await handoffAI(c,t,SUPPORT_AI_IMAGE_HANDOFF,hours);
-     else if(!cfg.aiEnabled){
+     const prior=(await c.query(`select body from ${S}support_messages where thread_id=$1 and seq<$2
+      and sender in ('bot','staff') and deleted_at is null order by seq desc limit 1`,[t.id,saved.seq])).rows[0]?.body;
+     const askedOperator=!!faq||b.handoff===true||asksForOperator(text);
+     const awaitingDetails=prior===SUPPORT_AI_OPERATOR_PROMPT;
+     const factsOnly=t.mode==='waiting';
+     const factQuestion=!extra.attachmentMime&&supportFactQuestion(text);
+     if(askedOperator){
+      if(!awaitingDetails)await message(c,t,'bot',SUPPORT_AI_OPERATOR_PROMPT);
+     }else if(awaitingDetails){
+      const copy=extra.attachmentMime?.startsWith('image/')?SUPPORT_AI_IMAGE_HANDOFF:SUPPORT_AI_OPERATOR_RECEIPT;
+      if(!await handoffAI(c,t,copy,hours))await message(c,t,'bot',copy);
+     }else if(factsOnly&&!factQuestion){
+      t.status='waiting';
+     }else if(extra.attachmentMime?.startsWith('image/'))await handoffAI(c,t,SUPPORT_AI_IMAGE_HANDOFF,hours);
+     else if(!aiReady||(!cfg.aiEnabled&&!factQuestion)||!await supportAIEnabled(c)){
       await handoffAI(c,t,SUPPORT_AI_FAILURE,hours);
       if(aiReady)await c.query(`insert into ${SUPPORT_AI_JOBS}(customer_message_id,thread_id,state,finished_at,failure_code)
        values($1,$2,'handoff',clock_timestamp(),$3)`,[saved.id,t.id,customerAIAvailable()?null:'AI_UNAVAILABLE']);
@@ -331,10 +348,10 @@ export async function supportCustomer(pool,identity,action,b={},q={}, {loadCatal
       const {rows:[quota]}=await c.query(`select count(*) filter(where j.created_at>clock_timestamp()-interval '1 minute')::int as minute_count,count(*)::int as day_count
        from ${SUPPORT_AI_JOBS} j join ${S}support_threads t on t.id=j.thread_id where t.user_id=$1
        and j.created_at>clock_timestamp()-interval '1 day' and j.failure_code is distinct from 'AI_UNAVAILABLE'`,[identity.userId]);
-      if(quota.minute_count>=6||quota.day_count>=80)await handoffAI(c,t,undefined,hours);
+      if(!factQuestion&&(quota.minute_count>=6||quota.day_count>=80))await handoffAI(c,t,SUPPORT_AI_FAILURE,hours);
       else{
        await c.query(`insert into ${SUPPORT_AI_JOBS}(customer_message_id,thread_id) values($1,$2)`,[saved.id,t.id]);
-       aiJob={threadId:t.id,messageId:saved.id,sequence:saved.seq,userId:identity.userId,loadCatalog};
+       aiJob={threadId:t.id,messageId:saved.id,sequence:saved.seq,userId:identity.userId,loadCatalog,factsOnly};
       }
      }
     }else if(t.mode==='waiting')t.status='waiting';
