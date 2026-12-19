@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {setTimeout as wait} from 'node:timers/promises';
 import {supportAdminFixture} from './support-admin-fixture.mjs';
-import {supportStaff,supportCustomer,SUPPORT_WELCOME} from '../mirpanel-admin/community/private-support.mjs';
+import {supportStaff,supportCustomer,SUPPORT_WELCOME,SUPPORT_AFTER_HOURS} from '../mirpanel-admin/community/private-support.mjs';
 import {setAnthropicFetch} from '../mirpanel-admin/community/anthropic.mjs';
 import {supportAISettings} from '../mirpanel-admin/community/support-ai-reply.mjs';
 
@@ -29,7 +29,26 @@ const response=(action,text,product=0,summary='')=>({ok:true,headers:new Headers
 })});
 try{
  assert.equal((await customer('a','start')).messages.filter(m=>m.body===SUPPORT_WELCOME).length,1);
- assert.equal((await chat('a')).thread.mode,'waiting');
+ assert.equal((await chat('a')).config.customerAIEnabled,false);
+ const night=()=>new Date('2026-12-19T22:00:00Z');
+ process.env.ANTHROPIC_API_KEY_CUSTOMER='synthetic-customer';
+ let disabledCalls=0;
+ setAnthropicFetch(()=>{disabledCalls++;throw Error('Unexpected Claude request');});
+ for(let i=0;i<2;i++){
+  const data=await supportCustomer(pool,identities.a,'send',{threadId:ids.a,clientId:id(),body:'salam'},{},{now:night});
+  assert.equal(data.config.aiEnabled,false);
+  assert.equal(data.thread.status,'waiting');
+  assert.equal(data.messages.filter(m=>m.body===SUPPORT_AFTER_HOURS).length,1);
+  assert(data.messages.some(m=>m.supportNotice&&m.body===SUPPORT_AFTER_HOURS));
+ }
+ await assert.rejects(customer('a','resume-ai',{threadId:ids.a}),{status:409});
+ assert.equal(disabledCalls,0);
+ assert.equal((await pool.query('select count(*)::int as n from support_ai_replies')).rows[0].n,0);
+ await supportAISettings(pool,{customerEnabled:true});
+ assert.equal((await supportAISettings(pool)).enabled,true);
+ const settings=await supportAISettings(pool);
+ await supportAISettings(pool,{entries:settings.entries,hours:{start:'10:00',end:'00:00'}});
+ assert.equal((await supportAISettings(pool)).enabled,true);
  await reopen('a');await reopen('b');await reopen('c');await reopen('d');await reopen('e');
  process.env.ANTHROPIC_API_KEY='synthetic-owner';
  process.env.ANTHROPIC_API_KEY_CUSTOMER='synthetic-customer';
@@ -97,7 +116,7 @@ try{
  await send('e','salam');
  await until(async()=> (await chat('e')).thread.mode==='waiting');
  assert.equal((await supportStaff(pool,'owner','thread',{}, {id:ids.e})).aiFailure,'AI_FAILED');
- await supportAISettings(pool,{enabled:false,entries:[]});
+ await supportAISettings(pool,{customerEnabled:false});
  assert.equal((await supportAISettings(pool)).enabled,false);
  console.log('PASS PostgreSQL: real routing with synthetic provider, replay, intake, internal note, typing, concurrent operator, stale assignments, budget and outage');
 }finally{
