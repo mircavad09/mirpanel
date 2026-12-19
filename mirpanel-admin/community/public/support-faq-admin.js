@@ -1,4 +1,4 @@
-export function faqEditor(api){
+export function faqEditor(api,{showHours=true}={}){
  const section=document.createElement('details'),title=document.createElement('summary'),form=document.createElement('form'),status=document.createElement('p');
  title.textContent='Çat FAQ';section.className='ps-faq-editor';status.setAttribute('role','status');section.append(title,form,status);
  let doc,loading=false;
@@ -17,7 +17,8 @@ export function faqEditor(api){
   return [up,down,button('Sil',()=>{list.splice(index,1);render();})];
  }
  function render(){
-  form.replaceChildren(field('İş saatı başlanğıcı',doc,'start',{type:'time'}),field('İş saatı sonu',doc,'end',{type:'time'}));
+  form.replaceChildren();
+  if(showHours)form.append(field('İş saatı başlanğıcı',doc,'start',{type:'time'}),field('İş saatı sonu',doc,'end',{type:'time'}));
   for(const [i,c] of doc.categories.entries()){
    const group=element('fieldset');group.append(element('legend','Kateqoriya '+(i+1)),field('Emoji və ad',c,'name',{max:100}),...controls(doc.categories,i));
    for(const [j,q] of c.questions.entries()){
@@ -64,7 +65,7 @@ export function aiKnowledgeEditor(api){
  }
  section.ontoggle=async()=>{if(!section.open||data||busy)return;busy=true;try{data=await api('ai-knowledge');paint();}catch(e){status.textContent=e.message;}finally{busy=false;}};
  form.onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;const save=form.querySelector('[type=submit]');save.disabled=true;
-  try{data=await api('ai-knowledge',data);form.reset();paint();status.textContent='Saxlanıldı.';}catch(e){status.textContent=e.message;}finally{busy=false;save.disabled=false;}
+  try{data=await api('ai-knowledge',{enabled:data.enabled,entries:data.entries});form.reset();paint();status.textContent='Saxlanıldı.';}catch(e){status.textContent=e.message;}finally{busy=false;save.disabled=false;}
  };
  return section;
 }

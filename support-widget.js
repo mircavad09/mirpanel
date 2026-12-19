@@ -1,6 +1,6 @@
 (()=>{'use strict';
  if(document.getElementById('supportWidget'))return;
- const VERSION='support-chat-v6-1';
+ const VERSION='customer-ai-1';
  // Launcher texts (AZ / EN by the page language).
  const EN=/^en/i.test(document.documentElement.lang||'');
  const L=EN?{title:'Live Support',online:'Operator is online',offline:'Operator is offline'}:{title:'Canlı Dəstək',online:'Operator onlayndır',offline:'Operator oflayndır'};
@@ -123,5 +123,5 @@
  panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();setOpen(false);}if(e.key==='Tab'){const items=[...panel.querySelectorAll('button:not(:disabled),a[href],textarea,[tabindex="0"],summary')].filter(n=>n.getClientRects().length),first=items[0],last=items.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}});
  panel.addEventListener('focusin',scheduleViewport);panel.addEventListener('focusout',scheduleViewport);
  window.visualViewport?.addEventListener('resize',scheduleViewport);window.visualViewport?.addEventListener('scroll',scheduleViewport);
- const loadPrivate=()=>import('/community-assets/private-support-customer.js?v=support-ai-1').then(m=>m.mountPrivateSupport(host)).catch(()=>{const area=panel.querySelector('.support-messages');area.textContent='Dəstək yüklənmədi. ';const retry=document.createElement('button');retry.type='button';retry.textContent='Yenidən cəhd et';retry.onclick=()=>void loadPrivate();area.append(retry);});void loadPrivate();
+ const loadPrivate=()=>import('/community-assets/private-support-customer.js?v=customer-ai-1').then(m=>m.mountPrivateSupport(host)).catch(()=>{const area=panel.querySelector('.support-messages');area.textContent='Dəstək yüklənmədi. ';const retry=document.createElement('button');retry.type='button';retry.textContent='Yenidən cəhd et';retry.onclick=()=>void loadPrivate();area.append(retry);});void loadPrivate();
 })();

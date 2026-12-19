@@ -30,7 +30,7 @@ export async function claudeText({model,system,messages,maxTokens=2048,effort,fo
   const text=(Array.isArray(d?.content)?d.content:[]).filter(b=>b?.type==='text').map(b=>b.text).join('').trim();
   if(!text)throw fail('AI boş cavab verdi.','AI_FAILED',502);
   return includeUsage?{text,usage}:text;
- }catch(e){if(e.code)throw e;throw fail('AI sorğusu alınmadı.','AI_FAILED',502);}
+ }catch(e){if(ctl.signal.aborted)throw fail('AI cavabı gecikdi.','AI_TIMEOUT',504);if(e.code)throw e;throw fail('AI sorğusu alınmadı.','AI_FAILED',502);}
  finally{clearTimeout(timer);}
 }
 

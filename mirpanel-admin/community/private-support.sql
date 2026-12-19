@@ -75,4 +75,10 @@ create table if not exists mirpanel_community.support_message_audit(
  actor_key text not null, action text not null check(action in ('react','edit','delete')),
  previous_body text, removed_file uuid, created_at timestamptz not null default clock_timestamp(),
  unique(thread_id,revision));
+alter table mirpanel_community.support_threads add column if not exists ai_handoff_at timestamptz;
+create table if not exists mirpanel_community.support_ai_handoffs(
+ thread_id uuid not null references mirpanel_community.support_threads(id),
+ occurred_at timestamptz not null,
+ primary key(occurred_at,thread_id));
+revoke all on mirpanel_community.support_ai_handoffs from public,anon,authenticated;
 commit;

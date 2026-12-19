@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import http from 'node:http';
-import {chromium} from 'file:///C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
+import {pathToFileURL} from 'node:url';
+const pw=process.env.MIRPANEL_PLAYWRIGHT;
+const {chromium}=await import(pw?(pw.startsWith('file:')?pw:pathToFileURL(pw).href):'playwright');
 
 const id='00000000-0000-4000-8000-000000000001';
 const thread={id,status:'new',mode:'bot',staffReadSeq:'0',customerReadSeq:'0'};
+let typingUntil, staffTypingUntil;
 const messages=['system','bot'].map((sender,i)=>({id:String(i),seq:String(i+1),sender,
  body:i?'Salam! Sizə necə kömək edə bilərəm?':'Sınaq: gizli sistem sətri',created_at:'2026-12-17T12:00:00Z'}));
 let settings={enabled:true,entries:[]};
+const faq={start:'10:00',end:'00:00',categories:[{name:'Sınaq FAQ',questions:[{question:'Saxlanmış sual',answer:'Saxlanmış cavab'}]}]};
 const server=http.createServer(async(req,res)=>{
  const path=new URL(req.url,'http://local').pathname,action=path.split('/').at(-1);
  const respond=(type,data)=>{res.setHeader('Content-Type',type);res.end(data);};
@@ -15,9 +19,11 @@ const server=http.createServer(async(req,res)=>{
  const json=value=>respond('application/json',JSON.stringify(value));
  try{
   if(path==='/customer')return html('<link rel="stylesheet" href="/support-widget.css"><main id="supportWidget" data-support-open="true"><button id="aiSupportToggle" aria-expanded="true"></button><section id="aiSupportPanel" class="support-panel is-open"><div class="support-messages"></div></section></main><script>window.mirpanelAccountProfile={id:"a"}</script><script type="module">import {mountPrivateSupport} from "/community-assets/private-support-customer.js";mountPrivateSupport(document.querySelector("main"));</script>');
-  if(path==='/admin')return html('<link rel="stylesheet" href="/community-assets/private-support.css"><main></main><script type="module">import {mountSupportDesk} from "/community-assets/private-support-staff.js";mountSupportDesk(document.querySelector("main"),{admin:true,api:async(a,b)=>(await fetch("/fixture/"+a,b?{method:"POST",body:JSON.stringify(b)}:{})).json()});</script>');
+  if(path==='/admin')return html('<link rel="stylesheet" href="/community-assets/private-support.css"><main></main><script type="module">import {mountSupportDesk} from "/community-assets/private-support-staff.js";const api=async(a,b)=>(await fetch("/fixture/"+a,b?{method:"POST",body:JSON.stringify(b)}:{})).json(); mountSupportDesk(document.querySelector("main"),{admin:true,api});</script><section id="ai-settings"></section><script type="module">import {mountSupportAI} from "/community-assets/support-ai-admin.js"; mountSupportAI(document.querySelector("#ai-settings"),async(a,b)=>(await fetch("/fixture/"+a,b?{method:"POST",body:JSON.stringify(b)}:{})).json());</script>');
   if(path.startsWith('/fixture/')){
-   if(action==='list')return json({owner:true,actor:'owner',counts:{},threads:[]});
+   if(action==='list')return json({owner:true,actor:'owner',counts:{},threads:[{id,status:'new',mode:'bot',customer:'Nümunə müştəri'}]});
+   if(action==='thread')return json({thread,messages,customerName:'Nümunə müştəri',typingUntil:staffTypingUntil});
+   if(action==='faq')return json(faq);
    if(action==='ai-knowledge'){
     if(req.method==='POST'){let raw='';for await(const chunk of req)raw+=chunk;settings=JSON.parse(raw);}
     return json(settings);
@@ -25,7 +31,7 @@ const server=http.createServer(async(req,res)=>{
    return json({});
   }
   if(path.startsWith('/api/')){
-   if(action==='session'||action==='thread')return json({authenticated:true,accountId:'a',config:{aiEnabled:true},thread,messages});
+   if(action==='session'||action==='thread')return json({authenticated:true,accountId:'a',config:{aiEnabled:true},thread,messages,typingUntil});
    return json({});
   }
   if(!/^\/(?:community-assets\/[a-z.-]+|support-widget\.css|checkout-sounds\.js)$/.test(path)){res.statusCode=404;return res.end();}
@@ -37,25 +43,39 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const base='http://127.0.0.1:'+server.address().port;
 let browser;
 try{
- browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});
+ browser=await chromium.launch(process.platform==='win32'?{channel:'chrome'}:{});
  await fs.mkdir('outputs/support-ai',{recursive:true});
- for(const width of [375,1280]){
+ for(const width of [390,1280]){
+  typingUntil=new Date(Date.now()+6000).toISOString();
   const page=await browser.newPage({viewport:{width,height:850}}),errors=[];
   page.setDefaultTimeout(5000);page.on('pageerror',error=>errors.push(error.message));
   await page.goto(base+'/customer');
   await page.getByText(messages[1].body,{exact:true}).waitFor();
+  await page.getByText('MirPanel yazır',{exact:true}).waitFor();
+  typingUntil=null;
+  await page.getByText('MirPanel yazır',{exact:true}).waitFor({state:'hidden'});
   assert.equal(await page.getByText(messages[0].body,{exact:true}).count(),0);
   await page.waitForFunction(()=>[...document.images].some(img=>img.src.endsWith('mirpanel-ai-logo.svg')&&img.complete&&img.naturalWidth===256));
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.screenshot({path:'outputs/support-ai/customer-'+width+'.png'});
+  staffTypingUntil=new Date(Date.now()+6000).toISOString();
   await page.goto(base+'/admin');
-  await page.getByText('AI bilik bazası',{exact:true}).click();
+  await page.locator('.ps-thread').first().click();
+  await page.getByText('Nümunə müştəri yazır',{exact:true}).waitFor();
+  staffTypingUntil=null;
+  await page.getByText('Nümunə müştəri yazır',{exact:true}).waitFor({state:'hidden',timeout:7000});
+  assert.equal(await page.locator('main').getByText('AI bilik bazası',{exact:true}).count(),0);
+  await page.evaluate(()=>document.querySelector('main').style.setProperty('display','none','important'));
+  assert.equal(await page.locator('#ai-settings nav button').count(),5);
   await page.getByText('Sual əlavə et',{exact:true}).click();
   await page.getByLabel('Sual',{exact:true}).last().fill('Sınaq sualı '+width);
   await page.getByLabel('Cavab',{exact:true}).last().fill('Sınaq cavabı');
   await page.getByRole('button',{name:'Saxla',exact:true}).click();
   await page.getByText('Saxlanıldı.',{exact:true}).waitFor();
   assert.equal(settings.entries.at(-1).question,'Sınaq sualı '+width);
+  await page.getByRole('button',{name:'Çat FAQ',exact:true}).click();
+  assert.equal(await page.getByLabel('Sual',{exact:true}).inputValue(),'Saxlanmış sual');
+  assert.equal(await page.getByLabel('Cavab',{exact:true}).inputValue(),'Saxlanmış cavab');
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   assert.deepEqual(errors,[]);
   await page.screenshot({path:'outputs/support-ai/admin-'+width+'.png'});

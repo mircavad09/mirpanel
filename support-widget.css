@@ -160,3 +160,8 @@ body #supportWidget #aiSupportToggle.support-intro {
 }
 @keyframes support-launcher-intro-v6{0%,88%{width:var(--support-expanded-width)}100%{width:48px}}
 #supportWidget .support-heading .support-bot-logo{width:34px;height:34px;border-radius:50%;object-fit:cover;flex:none;background:#111}
+
+.support-typing{color:#adb7c4;font-size:.85rem;margin:.4rem .75rem}
+.support-typing::after{content:'…';animation:mp-support-typing 1.35s ease-in-out infinite}
+@keyframes mp-support-typing{50%{opacity:.35}}
+@media(prefers-reduced-motion:reduce){.support-typing::after{animation:none}}
