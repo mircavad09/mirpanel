@@ -258,7 +258,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
      if(review&&req.method==='GET'){
       const order=await visible(review);if(!order)return json(res,404,{error:'Sifariş tapılmadı.'}),true;
       const q=new URL(req.url,'http://x').searchParams;
-      return json(res,200,q.get('review')==='1'?{review:await v2.passwordReview(order.id,team?.role==='seller'?team.id:null)}:await v2.passwordDefaults(order)),true;
+      return json(res,200,q.get('review')==='1'?{review:await v2.passwordReview(order.id,team?.role==='seller'?team.id:null)}:await v2.passwordDefaults(order,q.get('productLineId'))),true;
      }
      if(problem&&req.method==='POST'){
       const order=await visible(problem);if(!order)return json(res,team?.role==='seller'?403:404,{error:team?.role==='seller'?'Bu sifariş sizə təyin edilmiş məhsula aid deyil.':'Sifariş tapılmadı.',code:'TEAM_FORBIDDEN'}),true;
@@ -272,7 +272,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
       if(out.queuedMail){void Promise.resolve().then(wakeProblemMail).catch(()=>{});noticed=true;}
       else if(out.userId){try{noticed=!!await supportNotice(out.userId,out.notice+'\n\nSifarişlərimə keç → https://mirpanel.com'+out.link);}catch{log('TEAM_NOTICE_FAILED');}
        // E-mail (Resend) with order number, product, reason and the order link. Failure never blocks the report.
-       try{await problemMail(out.userId,{orderId:out.orderId,orderCode:order.order_code||order.orderCode||'',product:order.product_title||order.productTitle||'',reason:out.reasonLabel||PROBLEM_REASONS[out.reason]?.az||'',notice:out.notice,link:'https://mirpanel.com'+out.link,requestId:out.id});}catch{log('TEAM_PROBLEM_MAIL_FAILED');}}
+       try{await problemMail(out.userId,{orderId:out.orderId,orderCode:order.order_code||order.orderCode||'',product:out.product||order.product_title||order.productTitle||'',reason:out.reasonLabel||PROBLEM_REASONS[out.reason]?.az||'',notice:out.notice,link:'https://mirpanel.com'+out.link,requestId:out.id});}catch{log('TEAM_PROBLEM_MAIL_FAILED');}}
       else log('TEAM_NOTICE_NO_CUSTOMER');
       return json(res,200,{ok:true,status:out.status,statusLabel:out.statusLabel,reason:out.reason,customerNotified:noticed,customerLinked:!!out.userId}),true;
      }

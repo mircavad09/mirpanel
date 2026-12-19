@@ -1,3 +1,4 @@
+import {recordedProblemProduct} from './team/order-problem-product.mjs';
 const secret=/pass(word|code)?|şifrə|sifr[eə]|parol|pin|code|kod|secret|token|otp|cvv|cvc|credential/i;
 const unsafe=/otp|cvv|cvc|token|kart|card|secret|credential|mirpanel/i;
 const itemsOf=s=>s.cartVersion===2&&Array.isArray(s.items)?s.items:[s];
@@ -12,6 +13,7 @@ export const hasOwnAccountInputs=order=>itemsOf(order.checkout_snapshot||{}).som
 export function customerOrderInputs(order,security,reveal=null,update=null){
  const snapshot=order.checkout_snapshot||{};
  const items=snapshot.cartVersion===2&&Array.isArray(snapshot.items)?snapshot.items:[snapshot];
+ const target=recordedProblemProduct(order,update?.productLineId);
  return items.map((item,index)=>{
   if(!item?.detailsCipher||!Array.isArray(item.fields)||!item.fields.length)return {index,fields:[],unavailable:false};
   try{
@@ -21,7 +23,7 @@ export function customerOrderInputs(order,security,reveal=null,update=null){
     const fields=[];
     for(const kind of ['email','password']){
      const def=item.fields.find(def=>fieldType(kind,def));
-     const value=(items.length===1?update?.[kind]:null)||values[def.key];
+     const value=(target?target.index===index&&Number(item.quantity??order.quantity??1)===1?update?.[kind]:null:!update?.productLineId&&items.length===1?update?.[kind]:null)||values[def.key];
      if(typeof value!=='string'||!value.trim())continue;
      const field={key:def.key,kind,label:kind==='email'?'E-poçt':'Şifrə'};
      if(!reveal&&kind==='password')fields.push({...field,masked:true});
