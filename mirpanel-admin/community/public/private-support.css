@@ -261,3 +261,13 @@
   .ps-profile-panel{width:100%}
  .ps-order-accordion-label time{flex-basis:100%}
 }
+.support-typing{color:#adb7c4;font-size:.85rem;margin:.4rem .75rem}
+.support-typing::after{content:'…';animation:mp-support-typing 1.35s ease-in-out infinite}
+@keyframes mp-support-typing{50%{opacity:.35}}
+@media(prefers-reduced-motion:reduce){.support-typing::after{animation:none}}
+.support-ai-admin h2{display:flex;gap:.55rem;align-items:center}
+.support-ai-admin nav{display:flex;gap:.5rem;flex-wrap:wrap;margin-block:1rem}
+.support-ai-admin nav [aria-pressed=true]{border-color:#f5c400;color:#f5c400}
+.support-ai-admin form{display:grid;gap:.75rem;max-width:58rem}
+.support-ai-admin form label{display:grid;gap:.35rem}
+.support-ai-admin textarea{min-height:5rem}

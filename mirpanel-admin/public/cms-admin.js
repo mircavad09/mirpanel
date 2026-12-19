@@ -2,7 +2,7 @@
   const sellerTeam=window.MirpanelTeam?.role==='seller';
   const viewGroups = [
     ["Tez istifadə olunanlar", [
-      ["products", "Məhsullar"], ["liveSupport", "Canlı dəstək"], ["communityUsers", "İstifadəçilər"], ["communityGroup", "Qrup söhbəti"],
+      ["products", "Məhsullar"], ["liveSupport", "Canlı dəstək"], ["supportAI", "MirPanel AI"], ["communityUsers", "İstifadəçilər"], ["communityGroup", "Qrup söhbəti"],
       ["paymentOrders", "Sifarişlər"], ["readyStock", "Hazır hesab stoku"], ["gameProducts", "Oyun məhsulları"],
       ["orderGuide", "Məlumat və təlimat"], ["communityShop", "Balans müraciətləri"],
       [sellerTeam?"sellerFinance":"paymentCosts", "Maya dəyəri və qazanc"], ["paymentMethods", "Ödəniş üsulları"]
@@ -15,7 +15,7 @@
   // Team session (staff / seller): only the views the server granted are rendered at all.
   const teamViews = window.MirpanelTeam ? new Set(window.MirpanelTeam.views.map(([id]) => id)) : null;
   const homeView = teamViews ? window.MirpanelTeam.views[0][0] : 'dashboard';
-  const ownerPrimary = ["products","liveSupport","teamChat","ownerTeam","communityUsers","paymentOrders","readyStock",
+  const ownerPrimary = ["products","liveSupport","supportAI","teamChat","ownerTeam","communityUsers","paymentOrders","readyStock",
     "netflixAccounts","communityShop","settings","paymentCosts","orderGuide"];
   const viewLabels = viewGroups.flatMap(([, items]) => items);
   viewLabels.push(["dashboard", "İdarə paneli"], ["stories", "Hekayələr"], ["ownerTeam","Komanda"], ["settings","Tənzimləmələr"]);
@@ -126,7 +126,7 @@
     const nav = document.querySelector(".nav");
     nav.innerHTML = visibleGroups.map(([group, items], index) => `<div class="navGroup"${index === 0 ? " data-primary-navigation" : ""}${!teamViews&&index===1?' data-owner-other':''}${!teamViews&&index===2?' data-owner-group-chat':''}>
       ${group?`<span class="navGroupTitle">${esc(group)}</span>`:''}
-      ${items.map(([id, label, href]) => id==='teamChat'?'<span data-team-chat-slot hidden></span>':href ? `<a class="navBtn" href="${href}">${esc(label)}</a>` : `<button class="navBtn" type="button" data-view="${id}">${esc(label)}</button>`).join("")}
+      ${items.map(([id, label, href]) => id==='teamChat'?'<span data-team-chat-slot hidden></span>':href ? `<a class="navBtn" href="${href}">${esc(label)}</a>` : `<button class="navBtn" type="button" data-view="${id}">${id==='supportAI'?'<img class="nav-ai-mark" src="/community-assets/mirpanel-ai-logo.svg" width="18" height="18" alt="">':''}${esc(label)}</button>`).join("")}
       ${!teamViews&&index===1?'<span data-owner-profile-slot hidden></span>':''}
     </div>`).join("");
     nav.addEventListener("click", (event) => {
