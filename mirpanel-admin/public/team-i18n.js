@@ -272,6 +272,10 @@
  });
  for(const [k,az,en] of [
   ['title','Tənzimləmələr','Settings'],['profile','Profil','Profile'],['email','E-poçt bildirişləri','Email notifications'],
+  ['alerts','Bildirişlər','Alerts'],['emailCard','E-poçt','Email'],['test','Sınaq göndər','Send test'],
+  ['statusLanguage','Vəziyyət və dil','Status & language'],['languageLabel','Dil','Language'],
+  ['verifiedBadge','✓ təsdiqlənib','✓ Verified'],['stockAlert','📦 Stok bitib','📦 Out of stock'],
+  ['chatAlert','Yeni çat mesajı','New chat message'],['devices','Cihazlar','Devices'],
   ['sounds','Panel səsləri','Panel sounds'],['status','İş vəziyyəti','Work status'],['language','Dil və valyuta','Language & currency'],
   ['security','Təhlükəsizlik','Security'],['close','Bağla','Close'],['firstName','Ad','First name'],['login','Giriş adı','Login'],['role','Rol','Role'],
   ['gmail','Gmail ünvanınız','Your Gmail'],['verify','Saxla və təsdiqlə','Save & verify'],
@@ -298,7 +302,7 @@
   ['sales','Satış','Sales'],['cost','Maya','Cost'],['profit','Mənfəət','Profit'],['by','Təhvil etdi:','by'],['order','sifariş','order'],['orders','sifariş','orders']
  ])D['team.settings.'+k]=[az,en];
  for(const [k,az,en] of [
-  ['pending','Gözləyir','New'],['today','Bu gün','Today'],['all','Hamısı','All'],['cancelled','Ləğv','Cancelled'],
+  ['pending','Gözləyir','Pending'],['today','Bu gün','Delivered today'],['all','Hamısı','All orders'],['cancelled','Ləğv','Cancelled'],
   ['waitingCustomer','Müştəridən geri dönüş gözlənilir','Waiting for customer response'],['search','Sifariş №','Order number'],
   ['allProducts','Bütün məhsullar','All products'],['orderCount','Sifariş sayı','Orders'],['sales','Satış','Sale'],['cost','Maya','Cost'],['profit','Qazanc','Profit'],
   ['customer','Müştəri','Customer'],['time','Vaxt','Time'],['quantity','Miqdar','Quantity'],['remaining','{n} ədəd qalıb','{n} remaining'],['password','Şifrə','Password'],
