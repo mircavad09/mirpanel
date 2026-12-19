@@ -9,7 +9,7 @@ export function summarizeSoldMatches(rows){
  const buyers=new Map(),seen=new Set(),results=[],accounts=new Map();
  for(const row of [...rows].sort((a,b)=>new Date(b.soldAt)-new Date(a.soldAt)||
   String(a.eventId??'').localeCompare(String(b.eventId??'')))){
-  const {kind,id,eventId,saleKey,productId,product,email,room,orderCode,plan,soldAt,customer,memberNumber,customerKey,type,oldAccount,chain,problemPending,pendingDeliveryId,replacementEventId,active,shared}=row;
+  const {kind,id,eventId,saleKey,productId,product,email,room,orderCode,plan,soldAt,replacedAt,expiresOn,customer,memberNumber,customerKey,type,oldAccount,chain,problemPending,pendingDeliveryId,replacementEventId,active,shared}=row;
   const account=identity(email)||id;
   const group=buyers.get(account)||{customers:new Set(),sales:new Set(),replacements:new Set(),orderCodes:new Set(),email,shared};
   buyers.set(account,group);
@@ -29,7 +29,7 @@ export function summarizeSoldMatches(rows){
    else if(active!==false)summary.active++;
    if(type==='replacement'||chain?.before)summary.replacements++;
   }
-  results.push({kind,id,eventId,saleKey,productId,product,email,room,orderCode,plan,soldAt,customer,memberNumber,customerId:customerKey,type,oldAccount,chain,problemPending,pendingDeliveryId,replacementEventId,active,shared});
+  results.push({kind,id,eventId,saleKey,productId,product,email,room,orderCode,plan,soldAt,replacedAt,expiresOn,customer,memberNumber,customerId:customerKey,type,oldAccount,chain,problemPending,pendingDeliveryId,replacementEventId,active,shared});
  }
  const warnings=[...buyers.values()].flatMap(({customers,sales,replacements,orderCodes,email,shared})=>{
   if(shared)return [{kind:'shared',email,...shared}];
@@ -57,7 +57,7 @@ function decode(security,cipher,id){
 }
 
 // Read-only projection. The stock records and their allocation flags stay authoritative.
-export async function soldStockHistory(db,security,{productId=null,search=null,events:includeEvents=false}={}){
+export async function soldStockHistory(db,security,{productId=null,search=null,events:includeEvents=false,relatedResults=null}={}){
  const {rows:[tables]}=await db.query(`select
  to_regclass('${S}problem_stock_deliveries') replacement,to_regclass('${S}netflix_room_assignment_history') rooms,
  to_regclass('${S}assigned_stock_events') assigned,to_regclass('${S}netflix_room_units') netflix,
@@ -166,7 +166,7 @@ export async function soldStockHistory(db,security,{productId=null,search=null,e
   const item=deliveryLines({...row,product_id:row.order_product})[row.line_index??0];
   const kind=row.product_id==='netflix'?'room':'account',saleKey=String(row.delivery_id||row.order_id||row.order_code);
   const result={kind,id:row.unit_id,saleKey,productId:row.product_id,email,room,orderCode:row.order_code,
-   plan:item?.planName||row.plan_name||null,soldAt:row.priority===5?row.created_at:row.sold_at,active:!["cancelled","canceled","rejected","expired","refunded","returned","failed"].includes(row.order_status)&&(!row.service_expires_on||row.service_expires_on>=bakuDate()),customer:row.customer,memberNumber:row.member_number,
+   plan:item?.planName||row.plan_name||null,soldAt:row.priority===5?row.created_at:row.sold_at,expiresOn:row.service_expires_on,active:!["cancelled","canceled","rejected","expired","refunded","returned","failed"].includes(row.order_status)&&(!row.service_expires_on||row.service_expires_on>=bakuDate()),customer:row.customer,memberNumber:row.member_number,
    ...(row.priority===4||row.priority===5&&(row.room_problem||String(row.problem_actor||'').endsWith(':current:'+row.event_id))?{problemPending:true,pendingDeliveryId:row.delivery_id}:{}),
    ...([1,3].includes(row.priority)?{replacement:{at:row.created_at,orders:row.order_count},destination:mask(destination)}:{})};
   if(row.priority===5&&!audit || [2,4].includes(row.priority)&&archived.has(row.unit_id+':'+row.delivery_id))return [];
@@ -178,6 +178,7 @@ export async function soldStockHistory(db,security,{productId=null,search=null,e
    toId:row.new_unit_id||row.unit_id,from:email,to:destination,at:row.created_at,orderCode:row.order_code,customer:row.customer,memberNumber:row.member_number}:null;
   return [{...result,email:currentEmail,room:row.priority===5?audit?.credentials?.roomName||room:room,
    eventId:row.event_id,type,customerKey:row.user_id,customerId:row.user_id,priority:row.priority,
+   ...(type==='replaced'?{replacedAt:row.created_at}:{}),
    product:item?.title||row.product_title||row.product_id,
    ...(Number(row.capacity)>1?{shared:{occupied:Number(row.occupied),limit:Number(row.capacity)}}:{}),
    ...(type==='replacement'?{oldAccount:previousEmail,replacementEventId:row.priority===5?row.event_id:null}:{}),
@@ -194,21 +195,40 @@ export async function soldStockHistory(db,security,{productId=null,search=null,e
  for(const edges of bySale.values())edges.sort((a,b)=>new Date(a.at)-new Date(b.at)||String(a.eventId).localeCompare(String(b.eventId)));
  const seen=new Set();
  const output=[];
+ // Include the rest of matching order cards without changing exact-match counts or warnings.
+ const matched=relatedResults&&search?new Set(projected.filter(row=>search(row.searchFields)).map(row=>row.orderCode)):null;
+ const relatedKeys=new Set();
  for(const {edge,searchFields,priority,...row} of projected.sort((a,b)=>a.priority-b.priority||new Date(b.soldAt)-new Date(a.soldAt))){
-  if(search&&!search(searchFields))continue;
   const key=JSON.stringify([row.kind,row.id,row.saleKey,identity(row.email)]);
+  if(search&&!search(searchFields)){
+   if(matched?.has(row.orderCode)&&!relatedKeys.has(key)){
+    relatedKeys.add(key);
+    relatedResults.push({...row,chain:replacementChain(bySale.get(row.saleKey)||[],row)});
+   }
+   continue;
+  }
   if(seen.has(key))continue;seen.add(key);
   const chain=replacementChain(bySale.get(row.saleKey)||[],row);
   output.push({...row,chain});
  }
  if(includeEvents&&search){
-  const candidates=output.filter(row=>!row.chain?.after&&!row.problemPending&&row.customerKey);
+  const candidates=[...output,...(relatedResults||[])].filter(row=>!row.chain?.after&&!row.problemPending&&row.customerKey);
   const users=[...new Set(candidates.map(row=>row.customerKey))];
   if(users.length){
    const terms=await subscriptionReminderEntries(db,users,null,bakuDate(),true);
-   const active=new Map(terms.map(term=>[term.userId+':'+term.id,!!term.expiresOn&&(term.expiresAt?Date.parse(term.expiresAt)>Date.now():term.expiresOn>=bakuDate())]));
-   for(const row of candidates)if(active.has(row.customerKey+':'+row.saleKey))row.active=active.get(row.customerKey+':'+row.saleKey);
+   const active=new Map(terms.map(term=>[term.userId+':'+term.id,term]));
+   for(const row of candidates){
+    const term=active.get(row.customerKey+':'+row.saleKey);
+    if(term){
+     row.active=!!term.expiresOn&&(term.expiresAt?Date.parse(term.expiresAt)>Date.now():term.expiresOn>=bakuDate());
+     row.expiresOn=term.expiresOn||row.expiresOn;
+    }
+   }
   }
+ }
+ if(relatedResults)for(let i=relatedResults.length-1;i>=0;i--){
+  const row=relatedResults[i];
+  if(seen.has(JSON.stringify([row.kind,row.id,row.saleKey,identity(row.email)])))relatedResults.splice(i,1);
  }
  return output;
 }

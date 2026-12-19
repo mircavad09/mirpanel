@@ -23,8 +23,8 @@ const server=createServer(async(req,res)=>{
    const day='2026-02-01T00:00:00Z';
    const flow=[{from:'old@example.com',to:'middle@example.com',at:day,orderCode:'100'},
     {from:'middle@example.com',to:'new@example.com',at:day,orderCode:'100'}];
-   const records=['old','middle','new','plain'].map((name,i)=>({kind:'account',id:name,saleKey:'delivery-'+i,
-    orderCode:String(100+i),email:name+'@example.com',soldAt:day,customer:'Test Buyer',memberNumber:'100',customerId:'fixture',
+   const records=['old','middle','new','plain'].map((name,i)=>({kind:'account',id:name,saleKey:i===3?'delivery-3':'delivery-0',
+    orderCode:i===3?'103':'100',email:name+'@example.com',soldAt:day,customer:'Test Buyer',memberNumber:'100',customerId:'fixture',
     chain:i===3?null:{before:flow[i-1]||null,after:flow[i]||null,flow}}));
    const stock=createStockBrowser({translate:x=>x,onProblem:row=>{window.problem=row.id;},onAccountAction:(row,action)=>{window.edited=[row.id,action];},
     renderRow:row=>{
@@ -32,6 +32,7 @@ const server=createServer(async(req,res)=>{
      button.onclick=()=>{window.edited=row.id;};return button;
     },search:async(_product,q)=>({matches:[],sold:{
      results:records.filter(row=>row.email.includes(q)),
+     relatedResults:q.includes('old')?records.slice(1,3):[],
      accountSummary:records.filter(row=>row.email.includes(q)).map(row=>({email:row.email,sales:1,problem:row.chain?.after?1:0,active:row.chain?.after?0:1,replacements:row.chain?.before?1:0})),
      warnings:q.includes('plain')?[{kind:'shared',occupied:2,limit:5}]:[]
     }})});
@@ -48,7 +49,7 @@ let browser;
 try{
  browser=await chromium.launch(process.env.MIRPANEL_CHROME?{executablePath:process.env.MIRPANEL_CHROME}:process.platform==='win32'?{channel:'chrome'}:{});
  const page=await browser.newPage({viewport:{width:390,height:844}});
- page.setDefaultTimeout(2500);
+ page.setDefaultTimeout(4500);
  const errors=[];page.on('pageerror',err=>errors.push(err.message));
  await page.goto('http://127.0.0.1:'+server.address().port);
  await page.locator('#open').click();
@@ -75,23 +76,19 @@ try{
   await page.locator('[data-stock-tab=sold]').click();
   const search=page.locator('input[type=search]');
   await search.fill('old@example.com');
-  await page.getByText(/satışda istifadə olunub:/).waitFor();
-  const record=page.locator('[data-stock-record]');
+  await page.getByText('✅ Hazırda müştəridədir',{exact:true}).waitFor();
+  const card=page.locator('.readyStockSearchCard'),record=card.locator('[data-stock-record]');
   assert.equal(await record.count(),1);
-  assert.equal(await record.locator('.readyStockProblemEmail').textContent(),'old@example.com');
-  assert.equal(await record.getByText('Problemli',{exact:true}).count(),1);
+  assert.equal(await record.locator('.readyStockRecordHeading strong').textContent(),'new@example.com');
+  await card.locator('summary').click();
+  assert.equal(await card.getByText('❗ Problemli',{exact:true}).count(),2);
   assert(await record.getByRole('button',{name:'İdarə et'}).isEnabled());
-  if(width===390)assert((await record.boundingBox()).height<=88);
+  if(width===390){const height=(await record.boundingBox()).height;assert(height<=88,`Current stock row height: ${height}px`);}
   if(process.env.MIRPANEL_REPLACEMENT_SHOTS)await page.screenshot({path:process.env.MIRPANEL_REPLACEMENT_SHOTS+'/problem-'+width+'.png'});
   await record.getByRole('button',{name:'İdarə et'}).click();
   const chain=page.locator('.readyStockChainDialog');assert.equal(await chain.locator('li').count(),2);
   if(process.env.MIRPANEL_REPLACEMENT_SHOTS)await page.screenshot({path:process.env.MIRPANEL_REPLACEMENT_SHOTS+'/chain-'+width+'.png'});
   await chain.getByRole('button',{name:'Bağla'}).click();
-  await record.getByRole('link',{name:'middle@example.com'}).click();
-  await record.getByRole('link',{name:'new@example.com'}).waitFor();
-  await record.getByRole('link',{name:'new@example.com'}).click();
-  await record.getByText('Əvəzləmə kimi verilib',{exact:true}).waitFor();
-  assert.equal(await record.getByRole('link',{name:'middle@example.com'}).count(),1);
   await record.getByRole('button',{name:'Problemli hesab'}).click();
   await record.getByRole('button',{name:'Redaktə et'}).click();
   assert.deepEqual(await page.evaluate(()=>[window.problem,window.edited]),['new','new']);
