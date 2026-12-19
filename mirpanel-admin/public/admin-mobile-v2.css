@@ -133,6 +133,121 @@ html.mpDrawerShell.mv2DrawerOpen,html.mpDrawerShell.mv2DrawerOpen body{overflow:
   .teamDialog .btn,.teamDialog select,.teamDialog input,.teamDialog textarea{min-height:44px;width:100%;font-size:16px;box-sizing:border-box}
 }
 @media (max-width:768px) and (prefers-reduced-motion:reduce){#adminSidebar.mobileMenuOpen{animation:none}}
+
+@media (max-width:768px) {
+  /* Shared shell and standalone tools use the same visual viewport. */
+  html { scroll-padding-block-start: calc(64px + env(safe-area-inset-top, 0px)); }
+  .mpDrawerShell .adminMenuHeader.topbar {
+    position: sticky; top: 0;
+    padding-block-start: calc(6px + env(safe-area-inset-top, 0px)) !important;
+    padding-inline: max(8px, env(safe-area-inset-left, 0px)) max(8px, env(safe-area-inset-right, 0px)) !important;
+    height: auto;
+  }
+  body:has(.adminMenuHeader) .workspace {
+    padding-inline-start: max(8px, env(safe-area-inset-left, 0px));
+    padding-inline-end: max(8px, env(safe-area-inset-right, 0px));
+    padding-block-end: max(12px, env(safe-area-inset-bottom, 0px));
+  }
+  .mpDrawerShell #adminSidebar.mobileMenuOpen {
+    padding-block: calc(12px + env(safe-area-inset-top, 0px)) calc(12px + env(safe-area-inset-bottom, 0px));
+    padding-inline-start: max(12px, env(safe-area-inset-left, 0px));
+  }
+  .mpDrawerShell #adminSidebar nav { min-block-size: 0; overflow-y: auto; }
+  .mpDrawerShell .adminMenuHeader .mobileMenuToggle,
+  .mpDrawerShell .mv2Bell,.mpDrawerShell .mv2Gear,
+  .mpDrawerShell #adminSidebar .mobileMenuClose {
+    box-sizing: border-box; inline-size: 44px; block-size: 44px; min-block-size: 44px; flex: 0 0 44px;
+  }
+  .mpDrawerShell #adminSidebar.mobileMenuOpen :is(.navBtn,summary,.logout) { min-block-size: 44px; }
+  :is(.workspace,.loginScreen,dialog,.teamChatPanel,.ps-profile-panel,.private-support-staff)
+    :is(button,[role="button"],a.btn,summary) {
+    min-inline-size: 44px; min-block-size: 44px; box-sizing: border-box;
+  }
+  :is(.workspace,.loginScreen,dialog,.teamChatPanel,.private-support-staff) :is(input,select,textarea) {
+    max-inline-size: 100%; font-size: 16px !important; box-sizing: border-box;
+  }
+  :is(.workspace,dialog,.teamChatPanel,.ps-profile-panel,.private-support-staff) {
+    min-inline-size: 0; overflow-wrap: anywhere;
+  }
+  :is(.workspace,dialog,.private-support-staff) :is(fieldset,label,form) { min-inline-size: 0; }
+  :is(.workspace,dialog) :is(td,dd,code,pre,a[href^="mailto:"]) { overflow-wrap: anywhere; }
+  .loginScreen {
+    box-sizing: border-box; min-block-size: 100dvh;
+    padding: max(12px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px))
+      max(12px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+  }
+  .loginCard { inline-size: min(100%, 440px); min-inline-size: 0; box-sizing: border-box; }
+
+  table[data-mp-cards] { display: block; inline-size: 100%; table-layout: auto; overflow: visible; }
+  table[data-mp-cards] > thead {
+    position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  table[data-mp-cards] :is(tbody,tfoot) { display: grid; gap: 8px; min-inline-size: 0; }
+  table[data-mp-cards] :is(tbody,tfoot) > tr {
+    display: grid; gap: 4px; min-inline-size: 0; padding: 8px;
+    border: 1px solid var(--line,#393d45); border-radius: 10px; background: var(--panel,#17191c);
+  }
+  table[data-mp-cards] :is(tbody,tfoot) > tr > :is(td,th) {
+    display: block; min-inline-size: 0; inline-size: auto; max-inline-size: 100%;
+    padding: 4px; border: 0; text-align: start; white-space: normal; overflow-wrap: anywhere;
+  }
+  [data-mp-column]:not([data-mp-column=""])::before {
+    content: attr(data-mp-column); display: block; margin-block-end: 2px; color: #aeb5bf;
+    font-size: 12px; font-weight: 600; overflow-wrap: anywhere;
+  }
+  table[data-mp-cards] :is(td,th) :is(button,a.btn) { margin: 2px; }
+
+  html.mpMobileModalOpen,html.mpMobileModalOpen body { overflow: hidden; overscroll-behavior: none; }
+  dialog[open]:not([data-mobile-inline]) {
+    position: fixed !important; inset: var(--mp-vv-top, 0px) 0 auto !important;
+    box-sizing: border-box; inline-size: 100% !important; max-inline-size: 100% !important;
+    block-size: var(--mp-vv-height, 100dvh) !important; max-block-size: var(--mp-vv-height, 100dvh) !important;
+    margin: 0 !important; border-radius: 0 !important;
+    padding-inline: max(10px, env(safe-area-inset-left, 0px)) max(10px, env(safe-area-inset-right, 0px)) !important;
+    padding-block-end: max(12px, env(safe-area-inset-bottom, 0px)) !important;
+    overflow: auto; overscroll-behavior: contain;
+  }
+  .mpMobileDialogClose {
+    position: sticky; inset-block-start: env(safe-area-inset-top, 0px); z-index: 30;
+    display: grid; place-items: center; inline-size: 44px; block-size: 44px;
+    margin-inline-start: auto; margin-block-end: 4px; flex: none;
+  }
+  dialog .ps-orders-body { min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .teamChatPanel,.ps-profile-panel:not([hidden]) {
+    position: fixed !important; inset: var(--mp-vv-top, 0px) 0 auto !important;
+    box-sizing: border-box; inline-size: 100% !important; min-inline-size: 0 !important; max-inline-size: 100% !important;
+    block-size: var(--mp-vv-height, 100dvh); max-block-size: var(--mp-vv-height, 100dvh);
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+      env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    border-radius: 0;
+  }
+  .ps-profile-panel:not([hidden]) { z-index: 1150 !important; }
+  dialog.ps-staff-orders > .mpMobileDialogClose { display: none; }
+  dialog.ps-staff-orders > header { position: sticky; inset-block-start: 0; z-index: 30; }
+  .teamChatResize { display: none; }
+  .teamChatPanel :is(.teamChatForm,.teamChatLanguage,.teamChatDecision) { min-inline-size: 0; }
+  .readyStockRecord :is(.readyStockRecordHeading,.readyStockRecordMeta,.readyStockSoldMeta) {
+    white-space: normal; overflow-wrap: anywhere; text-overflow: clip;
+  }
+  .workspace :is(.tableWrap,.tableScroll,.tableShell):has(table[data-mp-cards]) { overflow-x: visible; }
+  .workspace .wallet-users .wu-icon,
+  .workspace .readyStockBrowserContent .readyStockRecord.is-sold .readyStockRecordActions > .btn {
+    min-width: 44px !important; min-height: 44px !important; width: 44px; height: 44px;
+  }
+  .workspace .readyStockRecordActions { flex-wrap: wrap; gap: 6px; }
+  .workspace .readyStockRecordHeading strong { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
+  .teamChatForm,.ps-profile-panel header { flex: none; }
+  .teamChatForm textarea,.ps-profile-body { min-inline-size: 0; }
+  html:has(.ps-profile-panel:not([hidden])),html:has(.teamChatPanel) { overflow: hidden; }
+  @media (max-width:480px) {
+    .workspace :is(.formGrid,.filters,.paymentOrderFilters,.wu-date-range) { grid-template-columns: minmax(0,1fr); }
+    .workspace :is(.paymentOrderCardActions,.paymentOrderActions,.teamOrderActions) {
+      display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,130px),1fr)); gap: 8px;
+    }
+  }
+}
+@media (min-width:769px) { .mpMobileDialogClose { display:none !important; } }
+
 /* Phone: team live-support composer stays on screen (safe area + keyboard via --mv2-kb from visualViewport). */
 @media (max-width:768px){
   #liveSupportView .ps-compose{position:sticky;bottom:var(--mv2-kb,0px);z-index:20;background:#0f1113;margin:0 -8px;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));box-sizing:border-box;max-width:100vw}

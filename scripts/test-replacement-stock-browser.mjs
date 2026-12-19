@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
-const {chromium}=await import(process.env.MIRPANEL_PLAYWRIGHT||
- 'file:///C:/Users/user/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs');
+import {pathToFileURL} from 'node:url';
+const playwright=process.env.MIRPANEL_PLAYWRIGHT;
+const {chromium}=await import(playwright?(playwright.startsWith('file:')?playwright:pathToFileURL(playwright).href):'playwright');
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;
  if(path==='/'){
@@ -32,7 +33,7 @@ const server=createServer(async(req,res)=>{
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 let browser;
 try{
- browser=await chromium.launch({executablePath:process.env.MIRPANEL_CHROME||'C:/Program Files/Google/Chrome/Application/chrome.exe'});
+ browser=await chromium.launch(process.env.MIRPANEL_CHROME?{executablePath:process.env.MIRPANEL_CHROME}:process.platform==='win32'?{channel:'chrome'}:{});
  const page=await browser.newPage({viewport:{width:390,height:844}});
  page.setDefaultTimeout(2500);
  const errors=[];page.on('pageerror',err=>errors.push(err.message));

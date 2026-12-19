@@ -134,8 +134,13 @@ try{
    assert(!calls.includes('state'));
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    await page.screenshot({path:'outputs/support-customer-workspace/profile-'+width+'.png'});
-   if(width<720)await page.getByRole('button',{name:'Söhbət siyahısına qayıt',exact:true}).click();
+   if(width<=768){
+    const box=await profile.boundingBox();assert.equal(Math.round(box.width),width);
+    await profile.getByRole('button',{name:'Müştəri profilini bağla'}).click();await profile.waitFor({state:'hidden'});
+    await page.getByRole('button',{name:'Söhbət siyahısına qayıt',exact:true}).click();
+   }
    await page.locator('[data-thread-id="'+ids.b+'"]').click();
+   if(width<=768){await page.locator('.ps-more summary').click();await page.getByRole('button',{name:/Müştəri profili/}).click();}
    await profile.getByText('Bu müştərinin hələ sifarişi yoxdur.',{exact:true}).waitFor();
    await page.keyboard.press('Escape');await profile.waitFor({state:'hidden'});
    await page.getByRole('button',{name:'Sifarişlər',exact:true}).click();

@@ -53,7 +53,7 @@ export async function openProblemStock({api,endpoint,source,button,productName,t
  const selectBar=element('div'),selectAll=element('input'),selectLabel=element('label'),selectionCount=element('span');
  selectBar.className='problemStockSelect';selectAll.type='checkbox';selectLabel.append(selectAll,t('Hamısını seç'));selectBar.append(selectLabel,selectionCount);
  const wrap=element('div'),table=element('table'),head=element('thead'),body=element('tbody'),headers=element('tr');
- wrap.className='problemStockTable';table.append(head,body);head.append(headers);wrap.append(table);
+ wrap.className='problemStockTable';table.dataset.mobileTable='native';table.append(head,body);head.append(headers);wrap.append(table);
  const showRoom=source.kind==='room'||rows.some(row=>row.roomName),showPin=source.kind==='room'||rows.some(row=>row.roomCode);
  for(const label of ['Seç','№','Müştəri','Bitir','Yeni e-poçt','Yeni şifrə',...(showRoom?['Profil / otaq']:[]),...(showPin?['PIN']:[])])headers.append(element('th',t(label)));
  const items=rows.map(row=>{

@@ -150,7 +150,7 @@
     }
     if(['communityUsers','communityGroup','communityShop'].includes(view)){
       if(!el(`${view}View`))createView(view,'');
-      import('/admin-community-panel.js?v=epoint-rrn-1').then(m=>{const target=el(`${view}View`);if(target&&!target.classList.contains('hidden'))m.mount(target,view,userFilter);}).catch(()=>{el(`${view}View`).textContent='Bölmə yüklənmədi. Yenidən açın.';});
+      import('/admin-community-panel.js?v=admin-mobile-1').then(m=>{const target=el(`${view}View`);if(target&&!target.classList.contains('hidden'))m.mount(target,view,userFilter);}).catch(()=>{el(`${view}View`).textContent='Bölmə yüklənmədi. Yenidən açın.';});
     }
     document.querySelectorAll(".workspace, .singlePanel, .cmsWorkspace").forEach((section) => section.classList.add("hidden"));
     const target = el(`${view}View`);
@@ -170,7 +170,7 @@
       else m.mountSellerOrderTabs(el('paymentOrdersView')?.querySelector('.cmsPanel'));
     }).catch(()=>{if(view==='sellerFinance')el('sellerFinanceView').textContent='Hesabat yüklənmədi.';});
     if (view === "netflixAccounts") { if(!teamViews)loadNetflixAccounts(); import('/netflix-registry-admin.js?v=fix3-1').then(m=>m.mountNetflixRegistry(el('netflixRegistryHost'),api)).catch(e=>{console.error('NETFLIX_REGISTRY_LOAD',e);const host=el('netflixRegistryHost');if(host)host.textContent='Hesab reyestri yüklənmədi. Yenidən cəhd edin.';}); }
-    if (view === "readyStock") import('/ready-stock-admin.js?v=replacement-stock-1').then(m=>m.mountReadyStock(el('readyStockHost'),api)).catch(e=>{console.error('READY_STOCK_ADMIN_LOAD',e);el('readyStockHost').textContent='Stok yüklənmədi. Yenidən cəhd edin.';});
+    if (view === "readyStock") import('/ready-stock-admin.js?v=replacement-stock-mobile-1').then(m=>m.mountReadyStock(el('readyStockHost'),api)).catch(e=>{console.error('READY_STOCK_ADMIN_LOAD',e);el('readyStockHost').textContent='Stok yüklənmədi. Yenidən cəhd edin.';});
   }
   async function loadNetflixAccounts() {
     const list = el("netflixAccountsList"); if (!list) return;

@@ -104,6 +104,70 @@
  document.addEventListener('change',e=>{const f=e.target.closest?.('.mv2Filters');if(f){const b=f.previousElementSibling;if(b?.classList.contains('mv2FilterToggle'))paintFilter(f,b);}});
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',apply);else apply();
  window.MirpanelMobileV2={apply};
+
+ // Decorate only added/updated tables and dialogs. Payment and role logic stay in their existing handlers.
+ const root=document.documentElement;
+ function mobileTable(table){
+  if(!table.tHead?.rows.length||!table.tBodies.length||table.matches('[data-mobile-table="native"],.wu-user-list'))return;
+  const columns=[];
+  for(const cell of table.tHead.rows[table.tHead.rows.length-1].cells){
+   const label=cell.querySelector('[data-column-label]')?.textContent||cell.textContent;
+   for(let i=0;i<cell.colSpan;i++)columns.push(label.trim());
+  }
+  if(columns.length<2)return;
+  table.dataset.mpCards='';
+  for(const body of [...table.tBodies,...(table.tFoot?[table.tFoot]:[])])for(const row of body.rows){
+   let index=0;
+   for(const cell of row.cells){
+    const label=cell.colSpan===1?columns[index]||'':'';
+    if(cell.dataset.mpColumn!==label)cell.dataset.mpColumn=label;
+    index+=cell.colSpan;
+   }
+  }
+ }
+ function mobileDialogs(){
+  const dialogs=[...document.querySelectorAll('dialog[open]:not([data-mobile-inline])')];
+  root.classList.toggle('mpMobileModalOpen',mq.matches&&dialogs.length>0);
+  if(!mq.matches)return;
+  for(const modal of dialogs){
+   if(modal.querySelector(':scope > .mpMobileDialogClose'))continue;
+   const close=el('button',{type:'button',class:'btn mpMobileDialogClose','aria-label':tr('Pəncərəni bağla','Close dialog')},'×');
+   close.onclick=()=>modal.close();
+   modal.prepend(close);
+  }
+ }
+ function mobileViewport(){
+  const active=mq.matches,viewport=window.visualViewport;
+  root.style.setProperty('--mp-vv-height',active&&viewport?viewport.height+'px':'');
+  root.style.setProperty('--mp-vv-top',active&&viewport?viewport.offsetTop+'px':'');
+ }
+ function mobileStructure(){
+  if(mq.matches)for(const table of document.querySelectorAll('table'))mobileTable(table);
+  mobileDialogs();mobileViewport();
+ }
+ function watchMobileStructure(){
+  new MutationObserver(records=>{
+   if(!mq.matches)return;
+   const tables=new Set();let dialogs=false;
+   for(const record of records){
+    if(record.type==='attributes'){if(record.target.matches('dialog'))dialogs=true;continue;}
+    const table=record.target.closest?.('table');if(table)tables.add(table);
+    for(const node of [...record.addedNodes,...record.removedNodes])if(node.nodeType===1){
+     if(node.matches('table'))tables.add(node);
+     for(const nested of node.querySelectorAll('table'))tables.add(nested);
+     if(node.matches('dialog')||node.querySelector('dialog'))dialogs=true;
+    }
+   }
+   for(const table of tables)if(table.isConnected)mobileTable(table);
+   if(dialogs)mobileDialogs();
+  }).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open']});
+  mobileStructure();
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',watchMobileStructure,{once:true});else watchMobileStructure();
+ mq.addEventListener('change',mobileStructure);
+ window.visualViewport?.addEventListener('resize',mobileViewport,{passive:true});
+ window.visualViewport?.addEventListener('scroll',mobileViewport,{passive:true});
+
  // Keyboard: lift the sticky support composer by the part of the screen the keyboard covers.
  const vv=window.visualViewport;if(vv){const kb=()=>{const h=mq.matches?Math.max(0,Math.round(innerHeight-vv.height-vv.offsetTop)):0;document.documentElement.style.setProperty('--mv2-kb',h+'px');};vv.addEventListener('resize',kb);vv.addEventListener('scroll',kb);kb();}
 })();

@@ -106,7 +106,9 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
  function draw(){
   if(!state||expired)return;
   const focused=Number(document.activeElement?.dataset.stockTabIndex??-1);
-  content.replaceChildren();tabs.replaceChildren();if(input.value!==state.q)input.value=state.q;clear.hidden=!state.q;
+  const mobile=matchMedia('(max-width:768px)').matches;
+  const existing=mobile?new Map([...content.querySelectorAll(':scope > [data-stock-record]')].map(node=>[node.dataset.stockRecord,node])):new Map();
+  if(!mobile)content.replaceChildren();tabs.replaceChildren();if(input.value!==state.q)input.value=state.q;clear.hidden=!state.q;
   for(const [index,[bucket,label]] of buckets.entries()){
    const count=state.rows.filter(row=>row.bucket===bucket).length;
    const button=el('button','btn',ui(label)+' · '+count);button.type='button';button.dataset.stockTab=bucket;button.dataset.stockTabIndex=index;
@@ -118,8 +120,9 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
   if(state.error){
    const retry=el('button','btn',ui('Yenidən cəhd et'));retry.type='button';retry.onclick=()=>void run(state);status.append(' ',retry);
   }
-  if(state.q&&(state.loading||state.matches===null||state.error))return;
+  if(state.q&&(state.loading||state.matches===null||state.error)){content.replaceChildren();return;}
   if(state.q&&state.bucket==='sold'&&state.sold){
+   content.replaceChildren();
    const {results,customerCount}=state.sold;
    if(customerCount>1)content.append(el('p','readyStockProblemPending',ui('Bu hesab')+' '+customerCount+' '+ui('müştəriyə verilib')));
    const pages=Math.max(1,Math.ceil(results.length/20));state.page=Math.min(state.page,pages);
@@ -144,8 +147,16 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
   }
   const rows=sortStockRows(state.rows.filter(row=>row.bucket===state.bucket&&(!state.q||state.matches.has(key(row))||!row.historical&&state.matches.has(unitKey(row)))));
   state.page=Math.min(state.page,Math.max(1,Math.ceil(rows.length/20)));
-  if(!rows.length)content.append(el('p','',ui('Hesab tapılmadı')));
-  content.append(...rows.slice((state.page-1)*20,state.page*20).map(record),pager(rows.length,state.page,page=>{state.page=page;draw();}));
+  const next=rows.slice((state.page-1)*20,state.page*20).map(row=>{
+   const version=JSON.stringify([row,window.MirpanelTeamI18n?.lang?.()]),node=existing.get(key(row));
+   if(node?.mpVersion===version)return node;
+   const fresh=record(row);fresh.mpVersion=version;return fresh;
+  });
+  if(!rows.length)next.push(el('p','',ui('Hesab tapılmadı')));
+  next.push(pager(rows.length,state.page,page=>{state.page=page;draw();}));
+  if(mobile){const retained=new Set(next);for(const child of [...content.children])if(!retained.has(child))child.remove();let cursor=content.firstElementChild;
+   for(const row of next){if(row===cursor)cursor=cursor.nextElementSibling;else content.insertBefore(row,cursor);}}
+  else content.append(...next);
  }
  async function run(s){
   const q=s.q.trim(),revision=++s.revision;if(!q){s.matches=null;s.loading=false;s.error=false;if(state===s)draw();return;}
@@ -155,7 +166,7 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
   catch{if(revision!==s.revision)return;s.error=true;}
   finally{if(revision===s.revision){s.loading=false;if(state===s)draw();}}
  }
- input.oninput=()=>{if(!state)return;state.q=input.value.trim()?input.value:'';state.page=1;state.matches=null;state.error=false;state.loading=!!state.q;++state.revision;clearTimeout(timer);draw();const s=state;timer=setTimeout(()=>void run(s),250);};
+ input.oninput=()=>{if(!state)return;state.q=input.value.trim()?input.value:'';state.page=1;state.matches=null;state.error=false;state.loading=!!state.q;++state.revision;clearTimeout(timer);draw();const s=state;timer=setTimeout(()=>void run(s),matchMedia('(max-width:768px)').matches?300:250);};
  clear.onclick=()=>{clearTimeout(timer);state.q='';state.page=1;state.matches=null;state.loading=false;state.error=false;++state.revision;draw();input.focus();};
  function reset(){expired=true;clearTimeout(timer);for(const s of states.values()){s.q='';s.matches=null;++s.revision;}inflight.clear();states.clear();root.replaceChildren();}
  for(const name of ['mirpanel:session-expired','mirpanel:admin-logout'])window.addEventListener(name,reset,{once:true});
