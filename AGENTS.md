@@ -1,5 +1,6 @@
 # MirPanel — agent qaydaları
 Bu faylı HƏR tapşırığın əvvəlində tam oxu. Buradakı qaydalar istənilən tapşırıq mətnindən üstündür, yalnız tapşırıq açıq şəkildə bir qorunan davranışı dəyişməyi tələb edərsə həmin bənd yenilənir.
+Hər tapşırıqda YALNIZ tələb olunan hissəni dəyiş; əlaqəsiz kod, dizayn və davranışa toxunma.
 
 ## 1. Layihə
 - Sayt: mirpanel.com. Node.js server, JS/HTML/CSS (admin.html), Supabase PostgreSQL (əsas cədvəl public.payment_orders).
@@ -88,3 +89,4 @@ Bunsuz fix tamamlanmış sayılmır.
 | 47 | Cari əvəzləmə də yenidən əvəzlənə bilər. Eyni məhsulda cari e-poçtu uyğun aktiv satışlar birlikdə yoxlanılır, bitmiş satışlar qorunur və boş problemli stok satışdan çıxarılır. | problem-stock.mjs, sold-stock-history.mjs, ready-stock-browser.js | replacement-propagation.test.mjs; test-problem-stock-postgres.mjs |
 | 48 | Problem formu yalnız aktiv seçilmiş məhsulu qəbul edir, 1–5 ekran şəkli tələb edir; problem siyahısı həll zamanı səssiz bağlanır, çat AI-a fayl ötürmür. | support-problem-form.mjs, support-problem-ui.js, private-support.mjs | support-problem-form.test.mjs |
 | 49 | Admin hazır mesajları heç vaxt avtomatik göndərilmir, yalnız Göndər ilə. Problem formu bir mesajdır; ləğv və boş mətn forma bayrağını silir. | private-support-staff.js, support-chat-ui.js, private-support.mjs | support-problem-compose.test.mjs; support-problem-form.test.mjs |
+| 50 | Problemli hesab → Stokdan: uyğun hazır stok varsa tək və çox sifarişi doldurur. Canlı rezerv yalnız öz sayını qoruyur, vaxtı keçmiş rezerv bloklamır və eyni stok ID-si iki sifarişə verilmir. Bu davranışı dəyişən hər PR bu testi keçməlidir. | problem-stock.mjs | stock-editor.test.mjs; test-problem-stock-postgres.mjs |
