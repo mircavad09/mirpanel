@@ -64,6 +64,8 @@ try{
  create table shop_checkouts(id uuid,user_id text,mode text,input jsonb,state text,expires_at timestamptz,created_at timestamptz,order_id uuid);
  create table shop_lines(product_id text,checkout_id uuid,snapshot jsonb,reservation_id uuid);
  create table public.payment_reservations(id uuid,status text,expires_at timestamptz);
+ create table public.payment_audit_log(actor_type text,actor_ref text,action text,entity_type text,entity_id uuid,metadata jsonb,
+  created_at timestamptz default now());
  `);
  await pool.query("insert into team_accounts values($1,'seller',false,1),($2,'seller',false,1),($3,'staff',false,1)",[seller,other,staff]);
  await pool.query("insert into team_product_access values($1,'capcut'),($2,'capcut')",[seller,other]);
@@ -243,4 +245,53 @@ try{
  assert(res.data.soldHistory.every(row=>row.productId==='capcut'&&!('memberNumber' in row)&&!('customer' in row)&&!('pendingDeliveryId' in row)));
  for(const buyer of buyers)assert(!JSON.stringify(res.data).includes(buyer.mail));
  console.log('PASS quarantine sells: search 1 replaced + 3 pending, existing staff flow 2 + 2, Netflix group, allocation guard and seller scope');
+
+ const [third,fourth]=groupBuyers.slice(2);
+ const commandFor=(buyer,action,extra={})=>({...source,id:buyer.stockId,action,confirmRepeat:true,rows:[{deliveryId:buyer.deliveryId}],...extra});
+ const countFor=async buyer=>(await run(owner,commandFor(buyer,'count'))).rows[0].count;
+ assert.equal(await countFor(third),0);
+ const sharedTarget=mailbox('shared-target'),a=await seedStock(null,sharedTarget),b=await seedStock(null,mailbox('reserve-two'));
+ assert.equal(await countFor(third),2);
+ const draftA=randomUUID(),draftB=randomUUID();
+ const [resA,resB]=await Promise.all([
+  run(owner,commandFor(third,'reserve',{draftId:draftA})),
+  run(staffActor,commandFor(fourth,'reserve',{draftId:draftB}))
+ ]);
+ assert.deepEqual(new Set([resA.rows[0].id,resB.rows[0].id]),new Set([a,b]));
+ assert.equal(await countFor(third),0);
+ const afterHoldFree=await freeManagementClause(pool,'u');
+ assert.equal((await pool.query(`select u.id from ready_stock_units u where u.id=any($1::uuid[])${afterHoldFree}`,[[a,b]])).rowCount,0);
+ await run(owner,commandFor(third,'release',{draftId:draftA,rows:[]}));
+ assert.equal(await countFor(third),1);
+ const heldB=resB.rows[0].id;
+ await pool.query("update ready_stock_units set replacement_hold=replacement_hold||'{\"expiresAt\":\"2000-01-01T00:00:00Z\"}'::jsonb where id=$1",[heldB]);
+ assert.equal(await countFor(third),2);
+ await assert.rejects(run(staffActor,commandFor(fourth,'send',{draftId:draftB,requestId:randomUUID(),
+  rows:[{deliveryId:fourth.deliveryId,targetId:heldB}]})),{status:409});
+ const fresh=await run(owner,commandFor(third,'reserve',{draftId:draftA}));
+ const target=fresh.rows[0].id,targetEmail=fresh.rows[0].email;
+ const sendStock=commandFor(third,'send',{draftId:draftA,requestId:randomUUID(),rows:[{deliveryId:third.deliveryId,targetId:target}]});
+ await assert.rejects(run(staffActor,sendStock),{status:409});
+ const delivered=await Promise.all([run(owner,sendStock),run(owner,sendStock)]);
+ assert.equal(delivered.filter(x=>x.replayed).length,1);
+ assert.equal(await countFor(fourth),1);
+ assert.equal((await pool.query('select delivery_id from ready_stock_units where id=$1',[target])).rows[0].delivery_id,third.deliveryId);
+ assert.equal((await account.codes({user:buyers[2].userId},third.deliveryId)).email,targetEmail);
+ assert.equal((await pool.query('select count(*)::int n from problem_stock_deliveries where request_id=$1 and new_unit_id=$2',[sendStock.requestId,target])).rows[0].n,1);
+ assert.equal((await pool.query("select count(*)::int n from public.payment_audit_log where action='order.stock_replacement' and entity_id=$1 and metadata->>'stockUnitId'=$2",[third.id,target])).rows[0].n,1);
+ await run(staffActor,commandFor(fourth,'send',{requestId:randomUUID(),rows:[{deliveryId:fourth.deliveryId,email:targetEmail,password}]}));
+ const initial=buyers[4];
+ const initialUnit=await seedStock(null,targetEmail);
+ await pool.query('update ready_stock_units set delivery_id=null where id=$1',[initial.stockId]);
+ await pool.query('update ready_stock_units set delivery_id=$2 where id=$1',[initialUnit,initial.deliveryId]);
+ await pool.query('update customer_order_deliveries set message_cipher=$2 where id=$1',[initial.deliveryId,
+  encode({id:initial.deliveryId,order:initial.id,line:0,email:targetEmail,password})]);
+ const records=await searchReadyStock(pool,security,{productId:'capcut',sold:true,q:targetEmail});
+ assert.equal(records.sold.customerCount,3);
+ assert.equal(records.sold.results.filter(x=>x.type==='replacement').length,2);
+ assert.equal(records.sold.results.filter(x=>x.type==='sale').length,1);
+ assert(!JSON.stringify(records.sold).includes(password));
+ const oldResults=(await searchReadyStock(pool,security,{productId:'capcut',sold:true,q:shared})).sold.results;
+ assert(oldResults.some(x=>x.orderCode==='202'&&x.type==='replaced'));
+ console.log('PASS replacement stock: count, two independent reservations, cancel/expiry, once-only delivery, customer view; searchable sale plus replacements, three customers, old account and no secrets');
 }finally{await mailer.stop();await pool.end();}

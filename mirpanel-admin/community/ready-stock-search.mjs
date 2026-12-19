@@ -1,5 +1,5 @@
 // Admin-only, read-only search. Never return decrypted matching material.
-import {soldStockHistory} from './sold-stock-history.mjs';
+import {soldStockHistory,summarizeSoldMatches} from './sold-stock-history.mjs';
 const fail=()=>Object.assign(Error('Hazır stok axtarışı düzgün deyil.'),{status:400});
 const fold=v=>String(v??'').normalize('NFKC').toLowerCase();
 export function stockSearchMatches(query,fields){
@@ -15,7 +15,12 @@ export async function searchReadyStock(pool,security,input,{historyOnly=false}={
   await c.query('begin read only');const matches=[];
   const release=(await c.query("select to_regclass('mirpanel_community.ready_stock_release') present")).rows[0].present;
   if(!release||!(await c.query('select enabled from mirpanel_community.ready_stock_release where id')).rows[0]?.enabled)throw Object.assign(Error('Hazır stok bağlıdır.'),{status:503});
-  const history=await soldStockHistory(c,security,{productId,search:fields=>stockSearchMatches(q,fields)});
+  const search=fields=>stockSearchMatches(q,fields);
+  if(!historyOnly&&input.sold===true){
+   const sold=summarizeSoldMatches(await soldStockHistory(c,security,{productId,events:true,search}));
+   await c.query('commit');return {matches,sold};
+  }
+  const history=await soldStockHistory(c,security,{productId,search});
   for(const {kind,id,saleKey} of history)matches.push({kind,id,saleKey});
   if(historyOnly){await c.query('commit');return {matches};}
   if(productId==='netflix'){
