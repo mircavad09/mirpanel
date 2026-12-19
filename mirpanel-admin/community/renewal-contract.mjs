@@ -21,8 +21,13 @@ export function renewalDueAt(value){
  return typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value)&&Number.isFinite(Date.parse(value))?new Date(value).toISOString():null;
 }
 export const RENEWAL_WAITING_MESSAGE='Yeniləmə ödənişi qəbul edilib. Mövcud abunəliyiniz bitəndə icraya yönləndiriləcək';
+export function missingRenewalSource(snapshot,line){
+ return !!line&&snapshot?.scheduledRenewalQueueState!=='paid_waiting'&&!line.renewalScheduleId&&
+  ![line.renewalSourceId,line.previousSubscriptionId,line.renewalOrderCode,line.previousOrderCode,
+    line.renewalBaseExpiresOn,line.renewalExpiresOn,line.renewalDueAt,snapshot?.scheduledRenewalDueAt].some(Boolean);
+}
 export function renewalPresentations(snapshot,now=Date.now()){
- const lines=(Array.isArray(snapshot?.items)?snapshot.items:[]).flatMap((line,index)=>{const fresh=line.renewalKind==='netflix-new'&&line.netflixPurchase===true;if(!fresh&&!['existing','new-account'].includes(line.renewalKind))return [];const dueAt=renewalDueAt(snapshot.scheduledRenewalDueAt)||((fresh||line.renewalTimingVersion===1)?renewalDueAt(line.renewalDueAt):null),time=Date.parse(dueAt),known=Number.isFinite(time);return [{line:index,title:line.title,planName:line.planName,sourceId:fresh?line.previousSubscriptionId:line.renewalSourceId,sourceOrderCode:fresh?line.previousOrderCode:line.renewalOrderCode,expiresOn:line.renewalBaseExpiresOn,dueAt,needsReview:!known,due:snapshot.scheduledRenewalQueueState!=='paid_waiting'&&known&&time<=now,timeSource:line.renewalTimeSource||null}];});
+ const lines=(Array.isArray(snapshot?.items)?snapshot.items:[]).flatMap((line,index)=>{const fresh=line.renewalKind==='netflix-new'&&line.netflixPurchase===true;if(!fresh&&!['existing','new-account'].includes(line.renewalKind))return [];const dueAt=renewalDueAt(snapshot.scheduledRenewalDueAt)||((fresh||line.renewalTimingVersion===1)?renewalDueAt(line.renewalDueAt):null),time=Date.parse(dueAt),known=Number.isFinite(time);const sourceMissing=!known&&missingRenewalSource(snapshot,line);return [{line:index,sourceMissing,title:line.title,planName:line.planName,sourceId:fresh?line.previousSubscriptionId:line.renewalSourceId,sourceOrderCode:fresh?line.previousOrderCode:line.renewalOrderCode,expiresOn:line.renewalBaseExpiresOn,dueAt,needsReview:!known&&!sourceMissing,due:sourceMissing||snapshot.scheduledRenewalQueueState!=='paid_waiting'&&known&&time<=now,timeSource:line.renewalTimeSource||null}];});
  if(lines.length)return lines;const r=snapshot?.recoveredRenewal;if(r?.version!==1||!r.sourceId)return [];const dueAt=r.timingVersion===1?renewalDueAt(r.dueAt):null,time=Date.parse(dueAt);return [{line:0,sourceId:r.sourceId,sourceOrderCode:r.sourceOrderCode,expiresOn:r.expiresOn,dueAt,needsReview:!dueAt||r.historicalDelivery===true,due:!!dueAt&&time<=now&&r.historicalDelivery!==true,historicalDelivery:r.historicalDelivery===true}];
 }
 export const renewalPresentation=(snapshot,now)=>renewalPresentations(snapshot,now)[0]||null;
@@ -59,7 +64,7 @@ export async function renewalAccountEmail(pool,security,source,user){
 // Run only inside the existing authorized completion transaction, after its
 // extension trigger. A stale/reassigned source aborts the whole transaction.
 export async function finalizeExistingRenewal(db,order,line,actor){
- const item=order.checkout_snapshot?.items?.[line];if(item?.renewalKind!=='existing')return;
+ const item=order.checkout_snapshot?.items?.[line];if(item?.renewalKind!=='existing'||missingRenewalSource(order.checkout_snapshot,item))return;
  const fail=()=>Object.assign(Error('Mövcud hesab / otaq əlaqəsi və ya müddəti dəyişib. Admin yoxlaması tələb olunur.'),{status:409});
  const r=(await db.query('select source_id,user_id,base_expires_on::text,expires_on::text from mirpanel_community.subscription_renewals where order_id=$1 and line_index=$2 for update',[order.id,line])).rows[0];if(!r?.expires_on||r.source_id!==item.renewalSourceId)throw fail();
  if(item.renewalRoomId){

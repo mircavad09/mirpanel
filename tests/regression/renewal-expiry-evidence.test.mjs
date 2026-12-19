@@ -1,9 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {renewalExpiryEvidence} from '../../mirpanel-admin/community/renewal-expiry-evidence.mjs';
+import {renewalPresentations,finalizeExistingRenewal} from '../../mirpanel-admin/community/renewal-contract.mjs';
 import {createAccountOrders} from '../../mirpanel-admin/account-orders.mjs';
 
 const now=Date.parse('2027-02-06T10:00:00Z'),period={unit:'months',count:1};
+test('renewals without a previous subscription stay pending for manual verification',async()=>{
+ const checkout_snapshot={items:[{renewalKind:'existing'},{renewalKind:'new-account',renewalSourceId:'known-source'}]};
+ const [missing,known]=renewalPresentations(checkout_snapshot,now);
+ assert.equal(missing.sourceMissing,true);
+ assert.equal(missing.due,true);
+ assert.equal(missing.needsReview,false);
+ assert.notEqual(known.sourceMissing,true);
+ assert.equal(known.due,false);
+ await finalizeExistingRenewal({query(){assert.fail('Missing source cannot be extended');}},{checkout_snapshot},0,'test');
+ const [held]=renewalPresentations({scheduledRenewalQueueState:'paid_waiting',items:[{renewalKind:'existing'}]},now);
+ assert.equal(held.due,false);
+});
 test('expiry evidence selects the latest paid day and keeps Baku midnight',()=>{
  const expired=renewalExpiryEvidence({saved:'2027-01-25',deliveries:['2026-12-25T20:05:00Z'],period,now});
  assert.equal(expired.queue,'pending');

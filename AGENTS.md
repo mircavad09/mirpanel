@@ -11,7 +11,7 @@ Bu faylı HƏR tapşırığın əvvəlində tam oxu. Buradakı qaydalar istənil
 1. Sahibdən heç vaxt sual soruşma, təsdiq gözləmə. Qərarları tapşırıq və bu fayl əsasında özün ver.
 2. Başlamazdan əvvəl: dəyişəcəyin faylların `git log` / `git blame` tarixçəsinə bax, əvvəlki "fix" commit-lərini oxu, onları geri qaytarma.
 3. main-dən yeni budaq aç. Bir budaq = bir tapşırıq.
-4. Canlı bazaya toxunacaqsansa, əvvəlcə tam backup al: repodan və public qovluqlardan KƏNARDA saxla, yolu .gitignore-a əlavə et.
+4. Canlı bazaya toxunacaqsansa, əvvəlcə tam backup al: repodan və public qovluqlardan KƏNARDA saxla, yolu .gitignore-a əlavə et. Backup üçün əsas yol `DATABASE_URL` ilə `pg_dump`-dır; `RENDER_API_KEY`-in DB/env icazəsi yoxdur.
 5. Testlər: hər test ən çox 2 dəqiqə; işçi (worker) dövrünü testdə bir dəfə işlət, sonsuz dövr yox. İlişən əmri dayandır və davam et.
 6. Bitirmə: PR aç → merge et → Render deploy-unu gözlə → sağlamlıq yoxlaması və yeni JS/CSS versiyasını təsdiqlə. Cloudflare Pages yayımını da təsdiqlə: main-in yayımlanan commit-ində `node scripts/verify-public-release.mjs` işlət. Yarımçıq (draft, merge olunmamış, deploy olunmamış) vəziyyətdə dayanma.
 7. Canlıda xəta: `git revert -m 1` ilə geri qaytar, lazım olsa backup-dan bərpa et, səbəbi düzəlt, yenidən deploy et.
@@ -58,3 +58,4 @@ Bunsuz fix tamamlanmış sayılmır.
 | 18 | Admin panel mobil uyğundur. Menyu, kartlar və pəncərələr 768 px-dək işləyir. | admin-mobile-v2.css, admin-mobile-v2.js | admin-mobile.test.mjs; admin-mobile-authenticated.test.mjs |
 | 19 | Admin mobil dizayn həddləri: 390 px-də tək məhsullu Gözləyən ≤240 px, Tamamlanıb ≤210 px, Ləğv edilmiş ≤160 px; məhsul və icazəli giriş sətri açıq görünür və bir əməliyyat menyusu var. Profil tabları bir sətirdədir; arxa plan yenilənməsi açıq redaktoru sıfırlamır. | admin-mobile-v2.css, admin-mobile-v2.js, admin-wallet-users.js | admin-compact-mobile.test.mjs |
 | 20 | Yeniləmə tarixinin hesabında ilk faktiki təhvil əsas götürülür, ziddiyyətdə son ödənilmiş daha gec gün qorunur; təqdim edilən şifrə yalnız sifariş sahibinin ayrıca sorğusunda açılır. | renewal-expiry-evidence.mjs, customer-order-inputs.mjs | renewal-expiry-evidence.test.mjs |
+| 21 | Əvvəlki abunəyə aid heç bir məlumatı olmayan yeniləmə Gözləyən bölməsində xəbərdarlıqla göstərilir; saxlanmış və ya mənbəyi məlum olan yeniləmənin qoruması qalır. | renewal-contract.mjs, payment-admin.js | renewal-expiry-evidence.test.mjs |
