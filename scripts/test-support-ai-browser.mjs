@@ -9,8 +9,9 @@ const {chromium}=await import(pw?(pw.startsWith('file:')?pw:pathToFileURL(pw).hr
 const id='00000000-0000-4000-8000-000000000001';
 const thread={id,status:'new',mode:'bot',staffReadSeq:'0',customerReadSeq:'0'};
 let typingUntil, staffTypingUntil;
+const welcome='Salam 👋 MirPanel-ə xoş gəlmisiniz. Nə ilə kömək edə bilərəm?';
 const messages=['system','bot'].map((sender,i)=>({id:String(i),seq:String(i+1),sender,
- body:i?'Salam! Sizə necə kömək edə bilərəm?':'Sınaq: gizli sistem sətri',created_at:'2026-12-17T12:00:00Z'}));
+ body:i?welcome:'Sınaq: gizli sistem sətri',created_at:'2026-12-17T12:00:00Z'}));
 let settings={enabled:true,entries:[]};
 const faq={start:'10:00',end:'00:00',categories:[{name:'Sınaq FAQ',questions:[{question:'Saxlanmış sual',answer:'Saxlanmış cavab'}]}]};
 const catalog=supportCatalog({products:[{id:'capcut',title:'CapCut Pro',plans:[{label:'1 Ay (endirim)',price:4.99}]}]});
@@ -34,7 +35,8 @@ const server=http.createServer(async(req,res)=>{
   }
   if(path.startsWith('/api/')){
    if(action==='session'||action==='thread')return json({authenticated:true,accountId:'a',config:{aiEnabled:true},thread,messages,typingUntil});
-   if(action==='faq')return json(faq);
+   if(action==='start')return json({authenticated:true,accountId:'a',config:{aiEnabled:true},thread,messages});
+   if(action==='faq')return json({...faq,categories:Array.from({length:5},(_,i)=>({id:'category-'+i,name:'Sınaq',questions:[]}))});
    if(action==='send'){
     let raw='';for await(const part of req)raw+=part;const input=JSON.parse(raw);
     const body=input.handoff?'Operatorla danışmaq istəyirəm.':input.body;
@@ -42,8 +44,13 @@ const server=http.createServer(async(req,res)=>{
      const seq=String(messages.length+1);messages.push({id:seq,seq,sender,body:text,client_id,created_at:new Date().toISOString()});
     };
     append('customer',body,input.clientId);
-    const reply=await requestCustomerSupportReply({orders:[],knowledge:[],catalog,history:messages},{});
-    append('bot',reply.text);
+    if(body==='Spotify şifrəm işləmir'){
+     thread.mode=thread.status='waiting';
+     append('bot','Aydındır: Spotify · hesaba giriş problemi. Operatora ötürdüm, görən kimi cavab verəcək.');
+    }else{
+     const reply=await requestCustomerSupportReply({orders:[],knowledge:[],catalog,history:messages},{});
+     append('bot',reply.text);
+    }
     return json({thread,messages,acceptedClientId:input.clientId});
    }
    return json({});
@@ -65,7 +72,14 @@ try{
   const page=await browser.newPage({viewport:{width,height:850}}),errors=[];
   page.setDefaultTimeout(5000);page.on('pageerror',error=>errors.push(error.message));
   await page.goto(base+'/customer');
-  await page.getByText(messages[1].body,{exact:true}).waitFor();
+  await page.getByText(welcome,{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Sifariş və təhvil',exact:true}).waitFor();
+  assert.equal(await page.getByText(/xoş gəlmisiniz/).count(),1);
+  assert.equal(await page.locator('.support-faq button').count(),6);
+  await page.reload();
+  await page.getByText(welcome,{exact:true}).waitFor();
+  assert.equal(await page.getByText(/xoş gəlmisiniz/).count(),1);
+  await page.screenshot({path:output+'/support-welcome-'+width+'.png'});
   await page.getByText('MirPanel yazır',{exact:true}).waitFor();
   typingUntil=null;
   await page.getByText('MirPanel yazır',{exact:true}).waitFor({state:'hidden',timeout:8000});
@@ -85,6 +99,15 @@ try{
   assert.equal(await page.locator('#aiSupportTitle').textContent(),'MirPanel AI');
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.screenshot({path:output+'/support-intake-'+width+'.png'});
+  await input.fill('Spotify şifrəm işləmir');await page.getByRole('button',{name:'Mesajı göndər'}).click();
+  await page.getByText('🎧 Operator gözlənilir',{exact:true}).waitFor();
+  const waiting=page.locator('.support-waiting');
+  assert((await waiting.boundingBox()).height<=36);
+  assert.equal(await waiting.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+  await page.locator('.support-private-topics').waitFor({state:'hidden'});
+  assert.equal(await page.getByText('Mesajınız qəbul edildi, əməkdaş cavab verəcək.',{exact:true}).count(),0);
+  await page.screenshot({path:output+'/support-waiting-'+width+'.png'});
+  thread.mode='bot';thread.status='new';
   staffTypingUntil=new Date(Date.now()+6000).toISOString();
   await page.goto(base+'/admin');
   await page.locator('.ps-thread').first().click();

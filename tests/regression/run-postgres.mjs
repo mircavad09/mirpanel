@@ -1,10 +1,12 @@
 import {spawnSync} from 'node:child_process';
 const checks=[
+ ['--test','tests/regression/customer-chat-intake.test.mjs'],
  ['--test','tests/regression/support-ai-recovery.test.mjs'],
  ['--test','tests/regression/seller-english.test.mjs'],
  ['--test','tests/regression/notification-sounds.test.mjs'],
  ['--test','tests/regression/guard-registry.test.mjs'],
  ['--test','tests/regression/order-problem-product.test.mjs'],
+ ['--test','tests/regression/renewal-problem.test.mjs'],
  ['--test','tests/regression/payment-cash-summary.test.mjs'],
  ['--test','tests/regression/epoint-rrn-display.test.mjs'],
  ['--test','tests/regression/stock-editor.test.mjs'],
@@ -21,6 +23,7 @@ const checks=[
  ['--test','tests/regression/admin-mobile-authenticated.test.mjs'],
  ['--test','tests/regression/admin-compact-mobile.test.mjs'],
  ['--test','tests/regression/renewal-expiry-evidence.test.mjs'],
+ ['--test','tests/regression/renewed-subscription-date.test.mjs'],
  ['scripts/test-deferred-renewal-cart-postgres.mjs'],
  ['scripts/test-epoint-cart-return.mjs'],
  ['scripts/test-order-customer-response.mjs'],

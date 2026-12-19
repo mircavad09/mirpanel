@@ -58,7 +58,7 @@ async function paidSourceEvidence(c,{user,id=null,code,product,line=1,unit=1,sav
   coalesce(o.checkout_snapshot->'items'->$4::int,o.checkout_snapshot) item,
   (select min(d.delivered_at) from mirpanel_community.customer_order_deliveries d
     where d.order_id=o.id and d.line_index=$4 and left(coalesce(d.actor,''),20)<>'credentials-invalid:') first_delivery,
-  (select max((r.expires_at at time zone 'Asia/Baku')::date)::text from ${T} r
+  (select max(((r.expires_at at time zone 'Asia/Baku')-interval '1 microsecond')::date)::text from ${T} r
     where r.user_id=$1 and r.product_id=$5 and r.state='delivered' and
      (r.new_order_id=o.id or r.source_id=$6::uuid and r.source_line=$4+1 and r.source_unit=$7::int and r.method='extend_existing')) chain
   from public.payment_orders o join mirpanel_community.community_order_owners u on u.order_id=o.id

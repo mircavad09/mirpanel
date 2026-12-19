@@ -23,7 +23,8 @@ export function renewalCard(row,now=Date.now()){
  const waiting=row.state==='paid_waiting'||['authorized','needs_funds','blocked'].includes(row.state);
  let image='';
  try{const u=new URL(row.image||'',location.origin);if(row.image&&['http:','https:'].includes(u.protocol))image=`<img src="${esc(u.href)}" width="36" height="36" alt="" loading="lazy">`;}catch{}
- return `<article class="renewalCard${end?' hasExpiry':''}">
+ const problemOrderId=['paid_waiting','awaiting_delivery'].includes(row.state)&&(row.orderId||(!Object.hasOwn(row,'orderId')&&row.orderCode));
+ return `<article class="renewalCard${end?' hasExpiry':''}"${problemOrderId?` data-payment-order-id="${esc(problemOrderId)}"`:''}>
   <div class="renewalRowDetails"><div class="renewalCardTop">
    ${row.orderCode?`<strong>№ ${esc(row.orderCode)}</strong>`:''}
    ${confirmed?`<span class="renewalTag">${renewalIcon()} Yenilənib</span>`:''}
@@ -32,7 +33,8 @@ export function renewalCard(row,now=Date.now()){
   <div class="renewalCardProduct">${image}<div><strong>${esc(row.title)}</strong><small>${esc(row.plan)}</small></div></div>
   ${row.sourceOrderCode?`<small>Köhnə sifariş № ${esc(row.sourceOrderCode)}</small>`:''}
   ${row.customer?`<small>${esc(row.customer)}${row.customerId?' · ID '+esc(row.customerId):''}</small>`:''}
-  ${row.method?`<span class="renewalTag renewalTagMethod">${renewalIcon(automatic?'bolt':'hand')} ${automatic?'Avtomatik təhvil':'Əl ilə'}</span>`:''}</div>
+  ${row.method?`<span class="renewalTag renewalTagMethod">${renewalIcon(automatic?'bolt':'hand')} ${automatic?'Avtomatik təhvil':'Əl ilə'}</span>`:''}
+  ${problemOrderId?`<button type="button" class="btn teamProblemButton" data-renewal-problem="${esc(problemOrderId)}">Problem bildir</button>`:''}</div>
   ${end?`<aside class="renewalExpiry"><span>Hesabın bitmə vaxtı</span><time datetime="${esc(row.dueAt)}">${lastPaid.date}<small>${midnight?'Ertəsi gün 00:00':end.time}, Bakı vaxtı</small></time>
    <strong class="renewalDays" data-urgency="${days<=1?'high':days<=5?'soon':'normal'}">${remain}</strong>
    <progress max="100" value="${progress}" aria-label="Abunəliyin keçən müddəti"></progress>

@@ -35,7 +35,7 @@ test('CapCut price and link remain available without a provider, and operator in
  assert.match(product.text,/1 Ay \(endirim\).*4,99 ₼/s);
  assert.match(product.text,/https:\/\/mirpanel\.com\/mehsul\/capcut/);
  const handoff=await requestCustomerSupportReply({...data,history:[incoming('Operatorla danışmaq istəyirəm')]},{});
- assert.match(handoff.text,/Sualınızı və ya problemi qısa yazın/);
+ assert.match(handoff.text,/Əvvəlcə qısaca yazın/);
  assert.notEqual(handoff.handoff,true);
 });
 
@@ -49,7 +49,7 @@ test('problem escalation retries the image once and gives the Baku schedule',asy
   assert.equal((await run([...history,bot(SUPPORT_AI_IMAGE_RETRY),incoming('Şəkil göndərə bilmirəm')])).handoff,true);
   assert.equal((await run([...history,{...incoming('Xəta budur'),hasImage:true}])).copy,SUPPORT_AI_IMAGE_HANDOFF);
   assert.match(handoffCopy(SUPPORT_AI_IMAGE_HANDOFF,night),/10:00-dan/);
-  assert.match((await run([incoming('Operatorla danışmaq istəyirəm')])).text,/Sualınızı və ya problemi qısa yazın/);
+  assert.match((await run([incoming('Operatorla danışmaq istəyirəm')])).text,/Əvvəlcə qısaca yazın/);
  }finally{setAnthropicFetch();}
 });
 
