@@ -42,4 +42,7 @@ test('editor retries a changed plan version once and marks duplicate rows in Aze
  assert.match(ui,/Bu hesab artıq stokdadır/);
  assert.match(ui,/hesabı stoka əlavə et/);
  assert.match(ui,/READY_STOCK_PLAN_CHANGED/);
+ assert.match(ui,/submit\.textContent=filled\+' hesabı stoka əlavə et'/);
+ assert.match(ui,/note\.textContent='Bu hesab artıq stokdadır'/);
+ assert.doesNotMatch(ui,/plans\?\.find[^\n]+\|\|selected\(\)\.item/);
 });
