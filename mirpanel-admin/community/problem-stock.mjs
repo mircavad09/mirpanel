@@ -142,7 +142,7 @@ async function stockTargets(db,security,actor,source,isRoom,unavailable,targetId
    if(!ownedBy(candidate,actor)||unavailable.has(candidate.id)||!samePlan(unit,candidate)||!eligible(candidate))continue;
    const data=decoded(security,candidate.message_cipher,candidate.id),account=data.account;
    const endsOn=account?.endsOn||data.endsOn;
-   if(!account?.email||!account.password||fold(account.email)===fold(source.value.email)||unavailable.has('email:'+fold(account.email))||
+   if(!account?.email||!account.password||fold(account.email)===fold(source.value.email)||
     endsOn&&(!/^\d{4}-\d{2}-\d{2}$/.test(endsOn)||endsOn<source.term.expiresOn))continue;
    targets.push({id:candidate.id,...credentialInput(account,false)});
    if(first)break;
@@ -220,7 +220,7 @@ export async function problemStock(pool,security,actor,input){
     const held=input.action==='reserve'?await holdReplacementUnit(db,input.kind,target.id,{
      draft:input.draftId,actor:actorRef,source:input.id,delivery:inputRow.deliveryId
     }):{};
-    if(held){unavailable.add(target.id);if(!isRoom)unavailable.add('email:'+fold(target.email));rows.push({deliveryId:inputRow.deliveryId,...target,...held});}
+    if(held){unavailable.add(target.id);rows.push({deliveryId:inputRow.deliveryId,...target,...held});}
    }
    await db.query('commit');return {rows};
   }
@@ -244,7 +244,6 @@ export async function problemStock(pool,security,actor,input){
     values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,[id,input.requestId,order.delivery_id,order.id,order.user_id,unit.id,target?.id||null,actorRef,fingerprint,cipher]);
    if(target){
     unavailable.add(target.id);
-    if(!isRoom)unavailable.add('email:'+fold(target.email));
     if(isRoom){
      await db.query(`insert into ${S}netflix_room_assignment_history(id,room_id,delivery_id,actor,ends_on) values($1,$2,$3,$4,$5)`,
       [id,unit.id,order.delivery_id,actorRef,source.term.expiresOn]);
