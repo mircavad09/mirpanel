@@ -3,7 +3,7 @@ import {setTimeout as wait} from 'node:timers/promises';
 import {supportAdminFixture} from './support-admin-fixture.mjs';
 import {supportAssist,supportStaff,supportCustomer,supportOrderNotice} from '../mirpanel-admin/community/private-support.mjs';
 import {setAnthropicFetch} from '../mirpanel-admin/community/anthropic.mjs';
-import {SUPPORT_AI_IMAGE_HANDOFF,SUPPORT_AI_FAILURE,SUPPORT_AI_WAIT,handoffCopy,supportAISettings,supportAIStats} from '../mirpanel-admin/community/support-ai-reply.mjs';
+import {SUPPORT_AI_IMAGE_HANDOFF,SUPPORT_AI_FAILURE,SUPPORT_AI_OPERATOR_PROMPT,SUPPORT_AI_OPERATOR_RECEIPT,handoffCopy,supportAISettings,supportAIStats} from '../mirpanel-admin/community/support-ai-reply.mjs';
 
 const previous=process.env.ANTHROPIC_API_KEY,customerKey=process.env.ANTHROPIC_API_KEY_CUSTOMER;
 delete process.env.ANTHROPIC_API_KEY_CUSTOMER;
@@ -59,10 +59,13 @@ try{
  assert.equal(modelCalls,1);
  assert.equal((await replies(ids.c)).filter(j=>j.state==='answered').length,0);
  const oneHandoff=await send('a','',{handoff:true});
- assert.equal(oneHandoff.thread.mode,'waiting');
+ assert.equal(oneHandoff.thread.mode,'bot');
+ assert.equal(oneHandoff.messages.filter(m=>m.sender==='bot'&&m.body===SUPPORT_AI_OPERATOR_PROMPT).length,1);
  await send('a','',{handoff:true});
- const handoffs=(await supportCustomer(pool,identities.a,'thread',{}, {id:ids.a})).messages.filter(m=>m.sender==='bot'&&m.body===handoffCopy(SUPPORT_AI_WAIT));
- assert.equal(handoffs.length,1);
+ const details=await send('a','Sınaq üçün giriş xətası haqqında əlavə məlumat.');
+ assert.equal(details.thread.mode,'waiting');
+ assert.equal(details.messages.filter(m=>m.sender==='bot'&&m.body===SUPPORT_AI_OPERATOR_PROMPT).length,1);
+ assert.equal(details.messages.filter(m=>m.sender==='bot'&&m.body===SUPPORT_AI_OPERATOR_RECEIPT).length,1);
  const redirected=await supportStaff(pool,'owner','list',{}, {filter:'redirected'});
  assert(redirected.threads.some(x=>x.id===ids.a));
  await supportCustomer(pool,identities.b,'typing',{threadId:ids.b,active:true});
