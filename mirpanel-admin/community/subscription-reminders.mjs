@@ -5,7 +5,7 @@ const queue='mirpanel_community.customer_order_mail';
 const prefix='subscription-reminder:';
 const dueDays=new Set([5,3,2,1]);
 // Netflix rooms have their own reminders (netflix-registry.mjs).
-const isDue=(entry,today)=>!entry.planStopped&&entry.productId!=='netflix'&&dueDays.has(entry.days)&&(!entry.startsOn||entry.startsOn<=today);
+const isDue=(entry,today)=>!entry.planStopped&&(entry.productId!=='netflix'||entry.convertedMonthly)&&dueDays.has(entry.days)&&(!entry.startsOn||entry.startsOn<=today);
 const keyFor=entry=>prefix+entry.id+':'+entry.expiresOn+':'+entry.days;
 export const paidRenewalStatesSQL="('paid_waiting','awaiting_delivery','delivered')";
 async function suppressPaidRenewals(db,entries){

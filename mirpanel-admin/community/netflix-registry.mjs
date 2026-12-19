@@ -427,6 +427,7 @@ export async function sendNetflixReminders(pool,send,today=bakuDate()){
  const {rows}=await pool.query(`select x.stage,d.id delivery_id,o.id order_id,o.service_expires_on::text expires_on,u.email
   from unnest($1::text[],$2::date[]) x(stage,day)
   join public.payment_orders o on o.service_expires_on=x.day and to_jsonb(o)->>'plan_stopped_at' is null
+   and (to_jsonb(o)->'plan_stop_snapshot'->>'kind') is distinct from 'netflix_monthly_conversion'
   join ${S}customer_order_deliveries d on d.order_id=o.id
   join ${S}community_order_owners l on l.order_id=o.id
   join ${S}"user" u on u.id=l.user_id and u."emailVerified" and u.email<>''

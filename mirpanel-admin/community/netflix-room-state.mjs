@@ -51,10 +51,11 @@ export async function roomStates(db,{groupId=null,roomId=null,deliveryId=null,de
   order by r.group_id,r.room_key,r.id ${lock?'for update of r':''}`,[groupId,roomId,deliveryId,deliveryIds,roomIds]);
  return rows.map(room=>{
   if(room.historical_source_id)room.order_code=room.historical_order_code;
-  const period=room.plan_stop?.expiresOn?{expiresOn:room.plan_stop.expiresOn,months:room.plan_stop.used}:room.legacy_paid_until||room.historical_paid_until?{expiresOn:room.legacy_paid_until||room.historical_paid_until,renewed:!!room.historical_paid_until}:room.purchase_paid&&room.user_id?roomPaidPeriod(room):null;
+  const conversion=room.plan_stop?.kind==='netflix_monthly_conversion';
+  const period=room.plan_stop?.expiresOn&&!conversion?{expiresOn:room.plan_stop.expiresOn,months:room.plan_stop.used}:room.legacy_paid_until||room.historical_paid_until?{expiresOn:room.legacy_paid_until||room.historical_paid_until,renewed:!!room.historical_paid_until}:room.purchase_paid&&room.user_id?roomPaidPeriod(room):null;
   const line=room.checkout_snapshot?.items?.[room.line_index];
   const paidUntilAt=period&&!room.legacy_paid_until
-   ?(room.plan_stop?.cutoffAt||exactExpiry({expiresOn:period.expiresOn,explicitAt:room.exact_expiry||line?.serviceExpiresAt}).at):null;
+   ?((!conversion||room.plan_stop.index===Number(room.line_index??0)&&period.expiresOn===room.plan_stop.expiresOn?room.plan_stop?.cutoffAt:null)||exactExpiry({expiresOn:period.expiresOn,explicitAt:room.exact_expiry||line?.serviceExpiresAt}).at):null;
   const active=!!period&&(room.today<period.expiresOn||room.today===period.expiresOn&&
    (!paidUntilAt||Date.parse(paidUntilAt)>Date.now()));
   room.paidUntilAt=paidUntilAt;

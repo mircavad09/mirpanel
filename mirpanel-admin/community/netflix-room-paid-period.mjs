@@ -20,8 +20,10 @@ export function roomPaidPeriod(room){
   label:plan?.planName??room.plan_name
  });
  const items=room.checkout_snapshot?.items;
- const saved=(!Array.isArray(items)||items.length===1)&&Number(room.order_quantity??plan?.quantity??1)===1&&
-  Number(room.delivery_quantity??1)===1?safeCalendarDate(room.service_expires_on):'';
+ const conversion=room.plan_stop_snapshot??room.plan_stop;
+ const convertedExpiry=conversion?.kind==='netflix_monthly_conversion'&&conversion.index===Number(room.line_index??0)?safeCalendarDate(conversion.expiresOn):'';
+ const saved=convertedExpiry||((!Array.isArray(items)||items.length===1)&&Number(room.order_quantity??plan?.quantity??1)===1&&
+  Number(room.delivery_quantity??1)===1?safeCalendarDate(room.service_expires_on):'');
  const months=period?.unit==='months'&&[1,3,6].includes(period.count)?period.count:null;
  if(!room.delivered_at||(!saved&&!months))return null;
  const startsOn=bakuDate(room.delivered_at);
