@@ -7,7 +7,8 @@ export async function bindRoomExpiry(db,deliveryId){
   from mirpanel_community.customer_order_deliveries d
   join mirpanel_community.netflix_room_units u on u.delivery_id=d.id
   join mirpanel_community.netflix_room_groups g on g.id=u.group_id
-  where d.id=$1 and o.id=d.order_id and to_jsonb(o)->>'plan_stopped_at' is null and coalesce(o.quantity,1)=1 and coalesce(d.quantity,1)=1
+  where d.id=$1 and o.id=d.order_id and to_jsonb(o)->>'plan_stopped_at' is null
+   and (to_jsonb(o)->'plan_stop_snapshot'->>'kind') is distinct from 'netflix_monthly_conversion' and coalesce(o.quantity,1)=1 and coalesce(d.quantity,1)=1
    and (jsonb_typeof(o.checkout_snapshot->'items') is distinct from 'array' or jsonb_array_length(o.checkout_snapshot->'items')=1)
    and coalesce(o.checkout_snapshot->'items'->0->>'renewalKind','')<>'existing'
    and o.service_expires_on is distinct from coalesce(u.stock_ends_on,g.ends_on)`,[deliveryId]);

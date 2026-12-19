@@ -66,6 +66,8 @@ export function aggregateSnapshotRows(rows = []) {
 }
 
 export function reportOrderFinance(order,refundCents=0,supplierLines,currentCosts){
+ const conversion=order.plan_stop_snapshot;
+ if(conversion?.kind==='netflix_monthly_conversion')return convertedFinance(order,conversion,refundCents,supplierLines,currentCosts);
  const report=recordedOrderFinance(order,refundCents,supplierLines,currentCosts);
  const {used,months}=order.plan_stop_snapshot??{};
  if(order.recognized_amount==null||!Number.isInteger(used)||!Number.isInteger(months)||used<1||months<used)return report;
@@ -81,6 +83,35 @@ export function reportOrderFinance(order,refundCents=0,supplierLines,currentCost
  };
  return {...adjust(report),financeLines:report.financeLines?.length===1?report.financeLines.map(adjust):null};
 }
+function convertedFinance(order,conversion,refunds,supplierLines,currentCosts){
+ const credit=BigInt(conversion.refundCents);
+ const other=BigInt(refunds||0)>credit?BigInt(refunds)-credit:0n;
+ const report=recordedOrderFinance({...order,cart_items:order.cart_items??order.checkout_snapshot?.items},other,supplierLines,currentCosts);
+ const line=report.financeLines?.[conversion.index];
+ const single=!(order.checkout_snapshot?.items?.length>1);
+ const cancelled=order.fulfillment_cancellation?.lines?.some(l=>l.index===conversion.index&&l.quantity>0);
+ const fee=decimalToCents(report.payment_fee_snapshot);
+ const gross=decimalToCents(report.sale_price_snapshot);
+ const revenue=gross>credit?gross-credit:0n;
+ const originalCost=line?.cost_price_snapshot??(single?report.cost_price_snapshot:null);
+ const months=BigInt(conversion.months);
+ const oldCost=originalCost==null?null:decimalToCents(originalCost);
+ const newCost=oldCost==null?null:(oldCost+months/2n)/months;
+ const reduction=cancelled||newCost==null?0n:oldCost-newCost;
+ const cost=report.cost_price_snapshot==null||!single&&!cancelled&&oldCost==null?null:decimalToCents(report.cost_price_snapshot)-reduction;
+ const known=decimalToCents(report.known_cost_snapshot??report.cost_price_snapshot)-reduction;
+ const financeLines=report.financeLines?.map((entry,index)=>{
+  if(index!==conversion.index||cancelled)return entry;
+  const sale=decimalToCents(entry.sale_price_snapshot)-credit;
+  return {...entry,sale_price_snapshot:centsToMoney(sale),refund_snapshot:centsToMoney(credit),
+   cost_price_snapshot:newCost==null?null:centsToMoney(newCost),known_cost_snapshot:centsToMoney(newCost??0n),
+   profit_snapshot:newCost==null?null:centsToMoney(sale-newCost-decimalToCents(entry.payment_fee_snapshot))};
+ });
+ return {...report,financeLines,sale_price_snapshot:centsToMoney(revenue),refund_snapshot:centsToMoney(other+credit),
+  cost_price_snapshot:cost==null?null:centsToMoney(cost),product_cost_snapshot:cost==null?null:centsToMoney(cost),
+  known_cost_snapshot:centsToMoney(known),profit_snapshot:cost==null?null:centsToMoney(revenue-cost-fee)};
+}
+
 function recordedOrderFinance(order,refundCents=0,supplierLines,currentCosts){
  const result={...productFinance(order,refundCents,supplierLines,currentCosts),refund_snapshot:centsToMoney(BigInt(refundCents||0)),gross_sale_snapshot:centsToMoney(decimalToCents(order.sale_price_snapshot??order.amount))},payment=order.checkout_snapshot?.epointPayment;
  if(result.financeLines?.length){

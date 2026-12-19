@@ -113,7 +113,7 @@ export async function syncRoomSheetBatch(pool,security,target,client,cursor=null
     ${legacy?'a.paid_until::text legacy_paid_until,':''}
     ${managed?'true sale_managed,rs.synthetic,rs.held,rs.unexpired,(sv.id is not null) sellable,':''}
     n.member_number::text,d.line_index,d.delivered_at,d.quantity delivery_quantity,o.product_id,o.checkout_snapshot,o.duration_months,o.plan_name,
-    o.quantity order_quantity,o.service_expires_on::text,public.payment_baku_date()::text today,
+    o.quantity order_quantity,o.service_expires_on::text,to_jsonb(o)->'plan_stop_snapshot' plan_stop_snapshot,public.payment_baku_date()::text today,
     (select max(v.expires_on)::text from mirpanel_community.subscription_renewals v
       join public.payment_orders p on p.id=v.order_id
       join mirpanel_community.community_order_owners ow on ow.order_id=p.id and ow.user_id=v.user_id

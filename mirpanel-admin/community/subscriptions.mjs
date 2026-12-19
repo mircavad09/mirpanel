@@ -119,7 +119,8 @@ async function readBases(pool,users,source=null,today=bakuDate(),history=false){
   const lastPurchaseCents=r.currency==='AZN'?savedUnitCents(line??r.checkout_snapshot,line&&items.length!==1?null:r.amount,line?.quantity??r.quantity??1):null;
   const expiresOn=stored||expiration(startsOn,period),explicitAt=r.exact_expiry||saved?.serviceExpiresAt;
   const deliveredAt=r.delivered_at?.toISOString?.()||r.delivered_at;
-  const stop=r.plan_stop;
+  const conversion=r.plan_stop?.kind==='netflix_monthly_conversion';
+  const stop=conversion&&Number(r.line_index??0)!==r.plan_stop.index?null:r.plan_stop;
   const timing=stop?.cutoffAt?{at:stop.cutoffAt,source:'plan-stop'}:exactExpiry({expiresOn,explicitAt,deliveredAt,period});
   // The ordinary Netflix calendar rule stores the last covered day, while
   // the full paid interval from delivery ends on the following date.
@@ -128,7 +129,7 @@ async function readBases(pool,users,source=null,today=bakuDate(),history=false){
    exactExpiry({expiresOn:shiftCalendarDays(expiresOn,1),deliveredAt,period}).at)||null;
   return [{id:r.id,userId:r.user_id,orderId:r.order_id,orderCode:String(r.order_code),sourceLine:(r.line_index??0)+1,sourceUnit:r.unit,productId,title:line?.title??r.product_title,plan:label,
    roomStock:saved?.roomStock===true,image:line?.image??r.checkout_snapshot?.image??'',planKey:line?.sourcePlanKey??r.checkout_snapshot?.sourcePlanKey??null,lastPurchaseCents,
-   expiresOn:stop?.expiresOn??expiresOn,planStopped:!!stop?.cutoffAt,expiresAt:timing.at,netflixDueAt:stop?.cutoffAt??netflixDueAt,expiryTimeSource:timing.source,estimated:!stored&&!!period&&!!startsOn,startsOn}];
+   expiresOn:stop?.expiresOn??expiresOn,planStopped:!!stop?.cutoffAt&&!conversion,convertedMonthly:!!stop?.cutoffAt&&conversion,expiresAt:timing.at,netflixDueAt:stop?.cutoffAt??netflixDueAt,expiryTimeSource:timing.source,estimated:!stored&&!!period&&!!startsOn,startsOn}];
  });
  entries.push(...await legacySubscriptions(pool,users,source),...await readyAssignmentSubscriptions(pool,users,source));
  if(!entries.length)return entries;
@@ -173,7 +174,7 @@ async function readBases(pool,users,source=null,today=bakuDate(),history=false){
   const applied=attempts.filter(e=>e.expires_on&&!['cancelled','rejected','expired'].includes(e.status)).sort((a,b)=>b.expires_on.localeCompare(a.expires_on))[0];
   if(applied&&(!history||applied.plan?.renewalKind==='existing')){
    entry.expiresOn=applied.expires_on;entry.expiresAt=null;entry.netflixDueAt=null;entry.expiryTimeSource='renewed-date-only';entry.estimated=false;
-   if(applied.plan){entry.plan=applied.plan.planName??entry.plan;entry.planKey=applied.plan.sourcePlanKey??null;entry.lastPurchaseCents=savedUnitCents(applied.plan);}
+   if(applied.plan){entry.convertedMonthly=false;entry.plan=applied.plan.planName??entry.plan;entry.planKey=applied.plan.sourcePlanKey??null;entry.lastPurchaseCents=savedUnitCents(applied.plan);}
   }
   const current=attempts.filter(e=>e.base_expires_on===entry.expiresOn&&!e.expires_on);
   const expired=subscriptionExpired({expiresOn:entry.expiresOn,expiresAt:entry.netflixDueAt||entry.expiresAt});
@@ -283,7 +284,8 @@ export async function customerSubscriptions(pool,user,catalog,snapshot,sources=n
   x.optionsUnavailable=!data||!stock||!special;x.options=options.get(x.productId);x.currentTitle=p?.title||x.title;x.currentImage=p?.image||x.image||'';x.image||=p?.image||'';
   const exact=x.options.filter(a=>a.canRenew&&same(a.label,x.plan));
   const stable=x.planKey!=null&&!/^\d+$/.test(String(x.planKey));
-  const matched=stable?x.options.find(a=>a.canRenew&&a.key===String(x.planKey)):exact.find(a=>a.key===String(x.planKey))||(exact.length===1?exact[0]:null);
+  const matched=x.convertedMonthly?x.options.find(a=>a.canRenew&&a.renewalMonths===1):stable?x.options.find(a=>a.canRenew&&a.key===String(x.planKey)):exact.find(a=>a.key===String(x.planKey))||(exact.length===1?exact[0]:null);
+  if(x.convertedMonthly){x.planKey=matched?.key??null;}
   x.renewalCents=matched?.cents??null;
   x.expired=subscriptionExpired({expiresOn:x.expiresOn,expiresAt:x.netflixDueAt||x.expiresAt});
   if(!x.expired&&x.netflixDueAt&&x.days<0)x.days=0;

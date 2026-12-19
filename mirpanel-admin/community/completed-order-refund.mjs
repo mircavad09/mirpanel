@@ -15,7 +15,7 @@ export function refundableLines(order,previous,total){
  if(!Number.isSafeInteger(total)||total<=0||!Number.isSafeInteger(weight)||weight<=0||lines.some(l=>!Number.isSafeInteger(l.unitCents)||l.unitCents<0||!Number.isSafeInteger(l.quantity)||l.quantity<1))throw fail('Sifariş vaxtının məbləğ və miqdar nüsxəsi təsdiqlənmədi.');
  let prefix=0;return lines.map((l,index)=>{
   const end=prefix+l.unitCents*l.quantity,cents=Number(BigInt(end)*BigInt(total)/BigInt(weight)-BigInt(prefix)*BigInt(total)/BigInt(weight));prefix=end;
-  const prior=previous?.lines?.find(x=>x.index===index),refundedQuantity=prior?.quantity||0,refundedCents=prior?.cents||0;
+  const prior=previous?.lines?.find(x=>x.index===index),refundedQuantity=prior?.quantity||0,refundedCents=(prior?.cents||0)+(order.plan_stop_snapshot?.kind==='netflix_monthly_conversion'&&order.plan_stop_snapshot.index===index?order.plan_stop_snapshot.refundCents:0);
   if(!Number.isSafeInteger(refundedQuantity)||refundedQuantity<0||refundedQuantity>l.quantity||!Number.isSafeInteger(refundedCents)||refundedCents<0||refundedCents>cents)throw fail('Əvvəlki qaytarmanın məhsul üzrə bölgüsü yoxlanmalıdır.');
   return {index,title:l.title,plan:l.planName,quantity:l.quantity,remainingQuantity:l.quantity-refundedQuantity,paidCents:cents,refundedCents,remainingCents:cents-refundedCents};
  });
@@ -121,9 +121,10 @@ export async function refundCompletedOrder(pool,actor,id,input=null){
    const debit=(await c.query(`select w.cents,s.total_cents,(select sum(l.unit_cents) from mirpanel_community.shop_lines l where l.checkout_id=s.id and l.order_id=$1) order_cents from mirpanel_community.shop_checkouts s join mirpanel_community.wallet_ledger w on w.request_id=s.id and w.user_id=s.user_id and w.actor_id=s.user_id and w.kind='purchase_debit' where s.id::text=$2 and s.user_id=$3 and s.mode='wallet' and s.state='submitted'`,[id,o.checkout_snapshot?.cartGroupId||'',o.user_id])).rows[0];
    if(!debit||-Number(debit.cents)!==Number(debit.total_cents)||Number(debit.order_cents)!==total)throw fail('Sifariş üzrə faktiki balans silinməsi təsdiqlənmədi.');
   }else if(o.payment_source!=='card'||!(o.approved_at||o.payment_confirmed)&&!o.completed_at)throw fail('Ödənişin təsdiq qeydi tapılmadı.');
-  const credits=(await c.query(`select id::text,request_id,cents from mirpanel_community.wallet_ledger where user_id=$1 and kind='purchase_refund' and (request_id=$2 or request_id=any($3::uuid[]))`,[o.user_id,id,events.map(e=>e.requestId)])).rows;
+  const converted=o.plan_stop_snapshot?.kind==='netflix_monthly_conversion'?o.plan_stop_snapshot:null;
+  const credits=(await c.query(`select id::text,request_id,cents from mirpanel_community.wallet_ledger where user_id=$1 and kind='purchase_refund' and (request_id=$2 or request_id=any($3::uuid[]))`,[o.user_id,id,events.map(e=>e.requestId).concat(converted?.ledgerId?[converted.ledgerKey]:[])])).rows;
   const previousWallet=credits.reduce((n,r)=>n+Number(r.cents),0),recorded=Number((await c.query('select cents from mirpanel_community.community_refunds where order_id=$1',[id])).rows[0]?.cents||0);
-  if(previousWallet!==recorded||previousWallet!==(old?.refundStatus==='wallet_refunded'?old.refundCents:0))throw fail('Əvvəlki qaytarma ilə balans jurnalı uyğun deyil. Əvvəl uzlaşdırın.');
+  if(previousWallet!==recorded||previousWallet!==(old?.refundStatus==='wallet_refunded'?old.refundCents:converted?.refundCents??0))throw fail('Əvvəlki qaytarma ilə balans jurnalı uyğun deyil. Əvvəl uzlaşdırın.');
   if(!Number.isSafeInteger(bankRefund)||bankRefund<0||previousWallet+bankRefund>=total)throw fail('Sifarişin ödənilmiş məbləği artıq qaytarılıb.');
   if(bankRefund&&items.length>1)throw fail('Əvvəlki bank qaytarmasının məhsullar üzrə bölgüsü yoxdur. Əvvəl bölgünü təsdiqləyin.');
   const lines=refundableLines(o,old,total);if(bankRefund){lines[0].refundedCents+=bankRefund;lines[0].remainingCents-=bankRefund;}
@@ -162,7 +163,7 @@ export async function refundCompletedOrder(pool,actor,id,input=null){
   // The first credit uses the existing order refund key. The legacy wallet
   // status trigger therefore observes this credit instead of issuing another.
   // Further explicit partial refunds have independent, durable operation keys.
-  const key=events.length?requestId(previewToken):id,ledger=await postLedger(c,{actor:o.user_id,user:o.user_id,key,cents:refundCents,kind:'purchase_refund',reason:'Sifariş №'+o.order_code+' — admin ləğvi, MirPanel balansına qaytarma'});
+  const key=events.length||converted?requestId(previewToken):id,ledger=await postLedger(c,{actor:o.user_id,user:o.user_id,key,cents:refundCents,kind:'purchase_refund',reason:'Sifariş №'+o.order_code+' — admin ləğvi, MirPanel balansına qaytarma'});
   const merged=lines.map(l=>{const s=selected.find(x=>x.index===l.index),prior=old?.lines?.find(x=>x.index===l.index);return {index:l.index,quantity:(prior?.quantity||0)+(s?.quantity||0),cents:(prior?.cents||0)+(s?.cents||0)};}).filter(l=>l.quantity);
   const full=merged.every((l)=>l.quantity===items[l.index].quantity)&&merged.length===items.length;
   const at=new Date().toISOString(),event={previewToken,...(!full||old?{units:chosenUnits}:{}),requestId:key,ledgerId:ledger.id,refundCents,reason,lines:selected,actor,at,full,previousStatus:o.status,newStatus:full?'cancelled':o.status};

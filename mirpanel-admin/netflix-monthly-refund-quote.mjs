@@ -13,11 +13,11 @@ export function quoteNetflixMonthlyRefund({cents,months,deliveredOn,today,alread
  const maximumWholeCents=numerator/denominator;
  const lastCoveredDay=addCalendarMonthsMinusDay(deliveredOn,1);
  const expiresOn=lastCoveredDay<today?today:lastCoveredDay;
- const exceedsCap=roundedCents>maximumWholeCents;
+ const rounding=roundedCents*denominator-numerator;
  return {
   refundMonths:months-1,roundedCents,maximumWholeCents,expiresOn,
   cutoff:shiftCalendarDays(expiresOn,1)+'T00:00:00+04:00',
   differenceCents:roundedCents>alreadyRefundedCents?roundedCents-alreadyRefundedCents:0n,
-  exceedsCap,canApply:!exceedsCap&&alreadyRefundedCents<=maximumWholeCents
+  canApply:rounding>=0n&&rounding<step&&alreadyRefundedCents<=roundedCents
  };
 }
