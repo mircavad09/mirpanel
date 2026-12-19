@@ -37,12 +37,14 @@ test('bulk add: stale package has a retry code, duplicates are skipped per row',
  }finally{await f.close();}
 });
 
-test('editor retries a changed plan version once and marks duplicate rows in Azerbaijani',()=>{
+test('editor retries a changed plan version once and preserves the Azerbaijani stock labels for owner and staff',()=>{
  const ui=readFileSync(new URL('../../mirpanel-admin/public/ready-stock-admin.js',import.meta.url),'utf8');
  assert.match(ui,/Bu hesab artıq stokdadır/);
  assert.match(ui,/hesabı stoka əlavə et/);
  assert.match(ui,/READY_STOCK_PLAN_CHANGED/);
- assert.match(ui,/submit\.textContent=filled\+' hesabı stoka əlavə et'/);
+ assert.match(ui,/const addLabel=filled\+' hesabı stoka əlavə et'/);
+ assert.match(ui,/submit\.textContent=window\.MirpanelTeam\?\.role==='seller'\?ui\(addLabel\):addLabel/);
+ assert.match(ui,/if\(window\.MirpanelTeam\?\.role!=='seller'\)note\.dataset\.i18nSkip=''/);
  assert.match(ui,/note\.textContent='Bu hesab artıq stokdadır'/);
  assert.doesNotMatch(ui,/plans\?\.find[^\n]+\|\|selected\(\)\.item/);
 });
