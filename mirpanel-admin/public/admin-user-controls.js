@@ -24,7 +24,7 @@ export async function renderControlsTab({content,tab,selected,call,valid,initial
   const savePrice=async value=>{const p=selectedPlan();if(!p)throw Error('Paket seçin.');await call('/user-controls',{kind:'price',userId:selected.user.id,productId:p.productId,planKey:p.planKey,amount:value});await renderControlsTab({content,tab,selected,call,valid});};
   for(const p of data.plans.filter(p=>p.special!==null)){const row=el('p',p.product+' · '+p.plan+' · '+priceMoney(p.special)+' ');row.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap';row.append(button('Redaktə et',()=>{product.value=p.productId;choose();plan.value=p.planKey;show();amount.focus();}));list.append(row);}
   const saveButton=button('Qiyməti saxla',safe(()=>savePrice(amount.value.replace(',','.'))));saveButton.disabled=!data.seller;
-  const fields=el('div');fields.style.cssText='display:grid;gap:10px';for(const [name,input]of [['Məhsul',product],['Paket',plan],['İstifadəçinin qiyməti (₼)',amount]]){const label=el('label',name);label.append(input);if(input===amount)fields.append(standard);fields.append(label);}
+  const fields=el('div');fields.className='mpPriceFields';fields.style.cssText='display:grid;gap:10px';for(const [name,input]of [['Məhsul',product],['Paket',plan],['İstifadəçinin qiyməti (₼)',amount]]){const label=el('label',name);label.append(input);if(input===amount)fields.append(standard);fields.append(label);}
   content.replaceChildren(el('h3','Xüsusi qiymətlər'),role,el('p',data.seller?data.rule:'Satıcı seçimi bağlıdır. Saxlanmış qiymətlər qorunur; alışda standart qiymət tətbiq olunur.'),fields,saveButton,button('Xüsusi qiyməti sil',safe(()=>savePrice(null))),el('h4','Saxlanmış qiymətlər'),list,error);return;
  }
  if(tab==='referrals'){

@@ -1,7 +1,7 @@
 const el=(t,text,cls)=>{const n=document.createElement(t);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;},money=v=>(Number(v)/100).toFixed(2)+' AZN',button=(t,fn)=>{const n=el('button',t);n.type='button';n.className='btn';n.onclick=fn;return n;};
 import {renderUserOrders} from '/admin-user-orders.js?v=partialview-1';
 import {staffSupportSettings,mountSupportInvite} from '/admin-staff-support.js?v=staff-profile-scope-1';
-import {renderControlsTab} from '/admin-user-controls.js?v=storefront-view-1';
+import {renderControlsTab} from '/admin-user-controls.js?v=admin-compact-1';
 const ledgerDate=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const ledgerMoney=cents=>cents==null?'—':(Number(cents)/100).toFixed(2).replace('.',',')+' ₼';
 const pendingWallet=new Map();
@@ -46,7 +46,7 @@ function activity(u,full=false,now=Date.now()){const seen=Date.parse(u.lastSeen)
 function avatar(u){const n=el('span');n.className='wu-avatar';if(u.avatarUrl){const img=el('img');img.src=u.avatarUrl;img.alt='';n.append(img);}else n.textContent=['🌙','🌟','🌿','🦁','💎','🦉','🚀','🌊'][u.avatar]||'🌙';return n;}
 function icon(kind){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');const p=document.createElementNS(svg.namespaceURI,'path');p.setAttribute('d',kind==='cart'?'M3 3h2l3 12h11l2-8H6 M9 20h.01 M18 20h.01':'M10 3h4l1 3 3 1 3 3v4l-3 1-1 3-3 3h-4l-1-3-3-1-3-3v-4l3-1 1-3 3-3Z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0');svg.append(p);return svg;}
 export async function mountUsers({root,call,alive,userFilter='all'}){
- const css=document.createElement('link');css.rel='stylesheet';css.href='/admin-wallet-users.css?v=admin-mobile-1';document.head.append(css);
+ const css=document.createElement('link');css.rel='stylesheet';css.href='/admin-wallet-users.css?v=admin-compact-1';document.head.append(css);
  let closed=false,page=1,q='',selected,historyPage=1,historyQ='',historyView='history',historyKind='all',historyFrom='',historyTo='';const valid=()=>!closed&&alive(),errors=el('p'),wrap=el('div'),detail=el('section'),list=el('div'),query=el('input'),pager=el('span');detail.hidden=true;query.placeholder='Ad, e-poçt və üzv ID-si';const safe=fn=>async(...a)=>{try{await fn(...a);}catch(e){errors.textContent=e.message;}};
  const prev=button('Əvvəlki',()=>{page--;load();}),next=button('Növbəti',()=>{page++;load();});
  function userRow(u,now){
@@ -95,14 +95,14 @@ export async function mountUsers({root,call,alive,userFilter='all'}){
  const content=el('div');let returnY=0;
  function snapshotControls(panel){return {orderSearch:panel?.querySelector('[data-order-search]')?.value,orderStatus:panel?.querySelector('[data-order-status]')?.value,from:panel?.querySelector('[aria-label="Başlanğıc tarix"]')?.value,to:panel?.querySelector('[aria-label="Son tarix"]')?.value};}
  const signature=(tab,data)=>JSON.stringify([...data])+ (tab==='orders'?JSON.stringify(selected.orders):tab==='other'?JSON.stringify([selected.user,selected.profile]):'');
- function editing(entry){return entry.dirty||entry.saving||entry.panel.contains(document.activeElement)&&document.activeElement.matches('input,textarea,select')||document.querySelector('dialog[open],#modal:not(.hidden)');}
+ function editing(entry){return entry.dirty||entry.saving||entry.panel.contains(document.activeElement)&&document.activeElement.matches('input,textarea,select,button')||document.querySelector('dialog[open],#modal:not(.hidden)');}
  function preservePosition(work){const x=scrollX,y=scrollY,positions=[...detail.querySelectorAll('*')].filter(n=>n.scrollTop||n.scrollLeft).map(n=>[n,n.scrollTop,n.scrollLeft]);work();window.scrollTo(x,y);for(const[n,top,left]of positions){n.scrollTop=top;n.scrollLeft=left;}}
- function updateIdentity(){if(!selected)return;const head=detail.querySelector('.wu-detail-identity');if(head){head.querySelector('h2').textContent=selected.user.name;head.querySelector('small').textContent=activity(selected.user,true);}const stats=detail.querySelector('.wu-detail-stats');if(stats){stats.querySelector('strong').textContent=money(selected.totalCents);stats.querySelector('span').textContent=String(selected.user.orderCount);}}
+ function updateIdentity(){if(!selected)return;const head=detail.querySelector('.wu-detail-identity');if(head){head.querySelector('h2').textContent=selected.user.name;head.querySelector('small').textContent=activity(selected.user,true);}const stats=detail.querySelector('.wu-detail-stats');if(stats){stats.querySelector('strong').textContent=money(selected.totalCents);stats.querySelector('span').textContent=String(selected.user.orderCount);const balance=stats.querySelector('.mpProfileBalance');if(balance)balance.textContent=selected.user.balanceCents==null?'—':money(selected.user.balanceCents);}}
  async function show(id,tab='balance'){
   if(selected?.user.id===id&&!detail.hidden)return renderTab(tab);
   const run=++showRequest;if(detail.hidden)returnY=window.scrollY;const r=await coalesced('/users/'+encodeURIComponent(id));if(!valid()||run!==showRequest)return;
   for(const entry of tabsCache.values())entry.lease.active=false;tabsCache.clear();selected=r;activeTab=tab;historyQ=historyFrom=historyTo='';historyView='history';historyKind='all';wrap.hidden=true;detail.hidden=false;detail.replaceChildren();content.replaceChildren();
-  const header=el('header'),back=button('← Geri',()=>{++showRequest;detail.hidden=true;wrap.hidden=false;if(!list.childElementCount)void load();window.scrollTo(0,returnY);}),identity=el('div'),stats=el('div');header.className='wu-detail-head';identity.className='wu-detail-identity';identity.append(el('h2',r.user.name),el('small',activity(r.user,true)));stats.className='wu-detail-stats';stats.append(el('strong',money(r.totalCents)),el('small','Ümumi xərclənib'),el('span',String(r.user.orderCount)),el('small','Sifarişlər'));header.append(back,avatar(r.user),identity,stats,button('Yenilə',safe(()=>refreshProfile())));detail.append(header);
+  const header=el('header'),back=button('← Geri',()=>{++showRequest;detail.hidden=true;wrap.hidden=false;if(!list.childElementCount)void load();window.scrollTo(0,returnY);}),identity=el('div'),stats=el('div');header.className='wu-detail-head';identity.className='wu-detail-identity';identity.append(el('h2',r.user.name),el('small',activity(r.user,true)));stats.className='wu-detail-stats';stats.append(el('strong',money(r.totalCents)),el('small','Ümumi xərclənib'),el('span',String(r.user.orderCount)),el('small','Sifarişlər'),el('b',r.user.balanceCents==null?'—':money(r.user.balanceCents),'mpProfileBalance'),el('small','Balans','mpProfileBalanceLabel'));header.append(back,avatar(r.user),identity,stats,button('Yenilə',safe(()=>refreshProfile())));detail.append(header);
   const rolePanel=el('section');detail.append(rolePanel);
   void staffSupportSettings(rolePanel,call,id,()=>valid()&&showRequest===run);
   const tabs=el('nav');tabs.className='wu-tabs';for(const[key,label]of [['balance','Balans'],['prices','Xüsusi qiymətlər'],['stats','Statistika'],['referrals','Referallar'],['other','Digər'],['orders','Sifarişlər']]){const b=button(label,safe(()=>renderTab(key)));b.dataset.userTab=key;b.setAttribute('aria-pressed',String(key===tab));tabs.append(b);}detail.append(tabs,content);historyPage=1;await renderTab(tab);
@@ -116,6 +116,9 @@ export async function mountUsers({root,call,alive,userFilter='all'}){
  }
  async function refreshTab(tab,{automatic=false,force=false}={}){
   const entry=tabsCache.get(tab);if(!entry||!selected)return;if(entry.pending){if(force){await entry.pending;return refreshTab(tab,{automatic,force});}return entry.pending;}
+  // The controls are stateful (the price editor also sets values from an edit
+  // button, which does not emit input/change). Polling cannot remount them.
+  if(automatic&&entry.loaded&&(editing(entry)||tab==='prices'&&activeTab===tab))return;
   const revision=entry.revision,userId=selected.user.id,lease={active:true},stage=el('div'),responses=new Map();stage.dataset.userTabPanel=tab;
   const current=()=>valid()&&selected?.user.id===userId&&tabsCache.get(tab)===entry&&lease.active;
   const read=async(path,body)=>{
@@ -131,8 +134,9 @@ export async function mountUsers({root,call,alive,userFilter='all'}){
    if(entry.loaded&&signature(tab,responses)===entry.signature){lease.active=false;return;}
    // Fetch while editing, but never replace a form or an open operation dialog.
    if(entry.loaded&&!force&&editing(entry)){lease.active=false;preservePosition(()=>{errors.textContent='Məlumat arxa planda alındı. Formadakı dəyişiklikləriniz qorunur.';});return;}
-   preservePosition(()=>{entry.lease.active=false;entry.lease=lease;stage.hidden=tab!==activeTab;entry.panel.replaceWith(stage);entry.panel=stage;entry.responses=responses;entry.signature=signature(tab,responses);entry.loaded=true;});
-   for(const name of ['input','change'])stage.addEventListener(name,()=>{if(tab!=='balance'){entry.dirty=true;entry.editVersion++;}});
+   preservePosition(()=>{entry.lease.active=false;entry.lease=lease;stage.hidden=tab!==activeTab;entry.panel.replaceWith(stage);entry.panel=stage;entry.responses=responses;entry.signature=signature(tab,responses);entry.loaded=true;if(force&&tab==='balance')entry.dirty=false;});
+   for(const name of ['input','change'])stage.addEventListener(name,()=>{entry.dirty=true;entry.editVersion++;});
+   if(tab==='prices')stage.addEventListener('click',e=>{if(e.target.closest('button')?.textContent==='Redaktə et'){entry.dirty=true;entry.editVersion++;}});
   }catch(e){lease.active=false;if(valid()&&selected?.user.id===userId){preservePosition(()=>{errors.textContent=e.message;});if(!entry.loaded)entry.panel.replaceChildren(el('p',e.message),button('Yenidən cəhd et',safe(()=>refreshTab(tab))));}}
   finally{if(entry.pending===run)entry.pending=null;}});entry.pending=run;return run;
  }

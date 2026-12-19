@@ -1,4 +1,4 @@
-import {createStockBrowser} from './ready-stock-browser.js?v=replacement-stock-mobile-1';
+import {createStockBrowser} from './ready-stock-browser.js?v=admin-compact-2';
 import {openProblemStock} from './problem-stock-admin.js?v=replacement-stock-mobile-1';
 import {mountNetflixAccountRestock,attachPasswordVisibility} from './netflix-account-restock.js?v=visible-password-1';
 import {parseNetflixStockText,parseReadyAccountsText,stockCards,netflixStockSummary} from './netflix-stock-paste.js?v=room-outcome-1';
@@ -149,7 +149,7 @@ export function mountReadyStock(host,api){
  function updateStockBrowser(){
   const id=product.value,netflix=id==='netflix';accountHost.hidden=netflix||!id;
   const parent=netflix?roomLists:accountHost;if(stockBrowser.element.parentElement!==parent)parent.append(stockBrowser.element);
-  const title=selected().p?.title;
+  const title=selected().p?.title,productImage=selected().p?.image;
   stockRows=netflix?roomData.map(r=>({kind:'room',id:r.id,email:r.accountEmail||'',room:r.name,product:title,plan:r.planName||'Bütün uyğun paketlər',orderCode:r.orderCode,
    bucket:assigned(r)?'sold':r.sellable?'ready':'other',manage:!window.MirpanelTeam,data:r})):
    savedAccounts.filter(r=>r.productId===id).map(r=>({kind:'account',id:r.id,email:r.email,product:r.productName||title,plan:r.planName,orderCode:r.orderCode,
@@ -161,7 +161,7 @@ export function mountReadyStock(host,api){
    if(live){liveSales.delete(exactKey);liveSales.delete(orderKey);live.saleKey=sale.saleKey;live.data={...live.data,...sale,replacement:sale.problemPending?null:sale.replacement||live.data.replacement};}
    else stockRows.push({...sale,data:sale,product:title,bucket:'sold',historical:true,manage:true});
   }
-  stockBrowser.update(id,stockRows);
+  stockBrowser.update(id,stockRows.map(row=>({...row,productImage})));
   renderCounts(selected().item);
  }
  let lastRooms;
@@ -851,7 +851,7 @@ export function mountReadyStock(host,api){
  saveSales.onclick=()=>void send('sales');form.onsubmit=e=>{e.preventDefault();void send('accounts');};
  async function pollRooms(){
   const visible=()=>host.isConnected&&!document.hidden&&(!roomHost.closest('[hidden],.hidden')||!accountHost.closest('[hidden],.hidden'));
-  const editing=()=>document.querySelector('.readyAssignedDialog[open]')||host.querySelector('.readyStockRecordOperations:not([hidden]),dialog[open]');
+  const editing=()=>window.MirpanelAdminEditorActive?.(host)||document.querySelector('.readyAssignedDialog[open]')||host.querySelector('.readyStockRecordOperations:not([hidden]),dialog[open]');
   if(!visible()||read||busy||pending||editing())return;
   read=api(endpoint);
   try{

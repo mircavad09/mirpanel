@@ -65,3 +65,18 @@
 .teamWorkStatus{position:absolute;bottom:0;inset-inline-end:0;border:2px solid #141619;border-radius:50%;width:10px;height:10px;background:#9299a2}
 .teamWorkStatus[data-state=online]{background:#4ade80}
 .teamWorkStatus[data-state=busy]{background:#ffd84d}
+.teamChatMobileBack,.teamChatMobileMenu{display:none}
+@media(max-width:768px){
+ .teamChatPanel>header{padding:6px 8px;min-height:48px}
+ .teamChatPanel>header .teamChatClose{display:none}
+ .teamChatMobileBack,.teamChatMobileMenu{display:block;min-width:36px;background:#1b1f25;color:#eee;border:1px solid #34373b;border-radius:8px}
+ .teamChatMobileBack,.teamChatMobileMenu>summary{height:36px;padding:4px 8px;min-height:36px;cursor:pointer;list-style:none}
+ .teamChatMobileMenu[open]{position:absolute;right:8px;top:6px;z-index:40;width:min(260px,calc(100vw - 16px));padding:8px}
+ .teamChatMobileMenu>details,.teamChatMobileMenu>button{display:block;width:100%;padding:6px;border:0;background:transparent;color:#eee;text-align:left}
+ .teamChatMemberRows{max-height:45dvh;overflow-y:auto}
+ .teamChatMemberRow{display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;gap:6px;padding:5px 0;font-size:12px}
+ .teamChatMemberRow .teamChatAvatar{width:32px;height:32px}
+ .teamChatMemberRow .teamWorkStatus{position:static;width:8px;height:8px;border:0;background:#81858b}
+ .teamChatMemberRow .teamWorkStatus[data-state=online]{background:#3ddc84}
+ .teamChatMemberRow .teamWorkStatus[data-state=busy]{background:#f5c400}
+}

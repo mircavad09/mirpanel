@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {createServer} from 'node:net';
 import {startTeamShell} from '../../scripts/team-shell-harness.mjs';
 import {createTeamStore} from '../../mirpanel-admin/team/team-store.mjs';
 
@@ -13,7 +14,10 @@ const widths=[360,390,414,768,1280];
 test('authenticated local owner, staff and seller sections fit every viewport',{timeout:105000},async()=>{
  // Disable job loops in this disposable local server. The real routes and role checks remain active.
  process.env.MIRPANEL_RUNTIME_ROLE='web';
- const h=await startTeamShell(),browser=await chromium.launch(process.env.MIRPANEL_CHROME?{executablePath:process.env.MIRPANEL_CHROME}:(process.platform==='win32'?{channel:'chrome'}:{}));
+ const portProbe=createServer();
+ await new Promise((resolve,reject)=>{portProbe.once('error',reject);portProbe.listen(0,'127.0.0.1',resolve);});
+ const port=portProbe.address().port;await new Promise(resolve=>portProbe.close(resolve));
+ const h=await startTeamShell({port}),browser=await chromium.launch(process.env.MIRPANEL_CHROME?{executablePath:process.env.MIRPANEL_CHROME}:(process.platform==='win32'?{channel:'chrome'}:{}));
  const out=process.env.MIRPANEL_MOBILE_ARTIFACTS;
  if(out)await mkdir(out,{recursive:true});
  try{
@@ -55,6 +59,7 @@ test('authenticated local owner, staff and seller sections fit every viewport',{
       assert(performance.now()-started<2000,who.id+' slow section '+route);
       await page.waitForTimeout(60);
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),who.id+' '+route+' '+width);
+      if(out&&width===390)await page.screenshot({path:join(out,'actual-'+who.id+'-'+route+'-390.png'),animations:'disabled'});
       combinations++;
      }
      if(out&&width===390)await page.screenshot({path:join(out,'actual-'+who.id+'-390.png')});

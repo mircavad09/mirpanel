@@ -37,7 +37,7 @@ export function faqEditor(api){
 export function aiKnowledgeEditor(api){
  const el=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n;};
  const section=el('details'),form=el('form'),status=el('p');
- section.className='ps-faq-editor';status.setAttribute('role','status');
+ section.className='ps-faq-editor';form.dataset.adminPreserve='';status.setAttribute('role','status');
  section.append(el('summary','AI bilik bazası'),form,status);
  let data,busy=false;
  const button=(text,run)=>{const n=el('button',text);n.type='button';n.onclick=run;return n;};
@@ -64,7 +64,7 @@ export function aiKnowledgeEditor(api){
  }
  section.ontoggle=async()=>{if(!section.open||data||busy)return;busy=true;try{data=await api('ai-knowledge');paint();}catch(e){status.textContent=e.message;}finally{busy=false;}};
  form.onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;const save=form.querySelector('[type=submit]');save.disabled=true;
-  try{data=await api('ai-knowledge',data);paint();status.textContent='Saxlanıldı.';}catch(e){status.textContent=e.message;}finally{busy=false;save.disabled=false;}
+  try{data=await api('ai-knowledge',data);form.reset();paint();status.textContent='Saxlanıldı.';}catch(e){status.textContent=e.message;}finally{busy=false;save.disabled=false;}
  };
  return section;
 }

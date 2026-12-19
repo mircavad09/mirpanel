@@ -1,4 +1,4 @@
-import {faqEditor,aiKnowledgeEditor} from './support-faq-admin.js?v=support-ai-1';
+import {faqEditor,aiKnowledgeEditor} from './support-faq-admin.js?v=admin-compact-2';
 import {orderChatCard} from './order-chat-cards.js?v=replacement-history-1';
 import {openSupportOrders,supportDate} from './support-orders.js?v=replacement-history-1';
 import {supportProfilePanel} from './support-profile-panel.js?v=replacement-history-1';

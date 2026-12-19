@@ -196,7 +196,7 @@
     const expiring = tab === "expiring" && !idLookup;
     const deliveryQueue = pending && paymentState.pendingStage === "delivery";
     const compactRenewal=tab==="renewals"&&!idLookup&&order.paymentConfirmed;
-    const expanded = paymentState.openOrders.get(order.id) ?? !matchMedia("(max-width:650px)").matches;
+    const expanded = paymentState.openOrders.get(order.id) ?? true;
     const {fields,manage}=paymentState.permissions;
     const displayStatus = order.status==='renewal_waiting'?order.status:deliveryQueue || order.deliveryPending ? "preparing" : order.status;
     const cancelledUnits=order.cancellation?.lines?.reduce((sum,line)=>sum+Number(line.quantity||0),0)||0;
@@ -996,6 +996,7 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
     }
   }
   async function loadOrders({automatic=false}={}) {
+    if(automatic&&window.MirpanelAdminEditorActive?.($p('paymentOrdersView')||document))return;
     if(window.MirpanelTeam?.role==='seller'){document.dispatchEvent(new Event('mirpanel:seller-order-change'));return;}
     if(!automatic||!recoveryReport)renderDeliveryRecovery();
     // Renewal sub-states remain on the server; the tab has one paid list.
@@ -1094,6 +1095,7 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
       orderPages.set(key,result);
       if (orderPages.size > 16) orderPages.delete(orderPages.keys().next().value);
       if (requestSequence !== paymentState.orderRequestSequence) return;
+      if(automatic&&window.MirpanelAdminEditorActive?.($p('paymentOrdersView')||document))return;
       if(result.counts)paymentState.knownPendingCount = Number(result.counts.pending || 0);
       // The chosen duration may disappear after another filter changes. The
       // server already re-ran the page without it; keep the controls in sync.
