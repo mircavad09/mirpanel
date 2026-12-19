@@ -142,6 +142,16 @@ export function mountOwnerTeam(main,request,getProducts){
   fact(label('İlk giriş','First login'),time(activity.firstSeen));
   fact(label('Bu gün','Today'),account.role==='seller'?(activity.sellerDeliveries||0)+label(' təhvil · qazanc ',' deliveries · profit ')+(activity.profit==null?'—':'$'+Number(activity.profit).toFixed(2)):(activity.replies||0)+label(' çat cavabı · ',' chat replies · ')+(activity.deliveries||0)+label(' təhvil',' deliveries'));
   fact(label('Dil','Language'),lang);
+  const panelLanguage=h('select',{'aria-label':label('Panel dili','Panel language')},
+   h('option',{value:'az'},'Azərbaycan dili'),h('option',{value:'en'},'English'));
+  panelLanguage.value=account.panelLang||(account.role==='seller'?'en':'az');
+  panelLanguage.onchange=async()=>{
+   const preferred=panelLanguage.value;panelLanguage.disabled=true;
+   try{await api('/api/admin/team/accounts/'+account.id+'/panel-language','POST',{lang:preferred});account.panelLang=preferred;}
+   catch(e){panelLanguage.value=account.panelLang||(account.role==='seller'?'en':'az');error.textContent=e.message;error.hidden=false;}
+   finally{panelLanguage.disabled=false;}
+  };
+  fact(label('Panel dili','Panel language'),panelLanguage);
   fact(label('Qoşulub','Joined'),date(account.createdAt));
   const assigned=account.products||[];
   const productLine=h('div',{class:'ownerTeamProducts'},assigned.map(id=>h('span',{},labels.get(id)||id)));

@@ -78,8 +78,8 @@
   if(document.title!==panel+' · MirPanel')document.title=panel+' · MirPanel';
  };
  const ATTRS=['placeholder','title','aria-label'];
- const data='[data-i18n-skip],[data-team-no-translate],.teamChatText,.teamChatName';
- const excluded='script,style,textarea,'+data;
+ const data='[data-i18n-data],[data-team-no-translate],.teamChatText,.teamChatName';
+ const excluded='script,style,textarea,[data-i18n-skip],'+data;
  const sources=new WeakMap();
  function translate(node,property,current,write,display=false){
   if(!current)return;
@@ -151,9 +151,7 @@
   team.lang=code;i18n?.remember(code);document.documentElement.lang=code;sweep();
   document.dispatchEvent(new CustomEvent('mirpanel:team-language',{detail:{lang:code}}));
  }
- // First panel visit: keep the language picked on the sign-in page on the account.
- if(!team.lang&&i18n){const picked=i18n.lang();nativeFetch('/api/team/lang',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':team.csrfToken||''},body:JSON.stringify({lang:picked==='az'?'az':'en'})}).catch(()=>{});}
- else i18n?.remember(lang());
+ i18n?.remember(lang());
  void window.MirpanelTeamPreferences.load();
  const verification=location.hash.match(/^#verify-email=([\w-]{43})$/);
  if(verification){

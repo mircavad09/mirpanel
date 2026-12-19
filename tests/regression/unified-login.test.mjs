@@ -53,7 +53,7 @@ test('unified login issues the existing role cookies and redirects the legacy UR
     await page.locator('#password').fill(data.password);
     await page.getByRole('button',{name:'Sign in',exact:true}).click();
     await page.waitForURL(h.base+(role==='admin'?'/admin.html':'/team'),{waitUntil:'domcontentloaded',timeout:12000});
-    await page.waitForFunction(()=>document.documentElement.lang==='en');
+    await page.waitForFunction(expected=>document.documentElement.lang===expected,role==='staff'?'az':'en');
     if(role==='admin')await page.waitForFunction(()=>document.querySelector('.navBtn[data-view=categories]')?.textContent.trim()==='Categories');
    }finally{await page.close();}
   }
