@@ -53,7 +53,7 @@ try{
   await page.getByText(messages[1].body,{exact:true}).waitFor();
   await page.getByText('MirPanel yazır',{exact:true}).waitFor();
   typingUntil=null;
-  await page.getByText('MirPanel yazır',{exact:true}).waitFor({state:'hidden'});
+  await page.getByText('MirPanel yazır',{exact:true}).waitFor({state:'hidden',timeout:8000});
   assert.equal(await page.getByText(messages[0].body,{exact:true}).count(),0);
   await page.waitForFunction(()=>[...document.images].some(img=>img.src.endsWith('mirpanel-ai-logo.svg')&&img.complete&&img.naturalWidth===256));
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
