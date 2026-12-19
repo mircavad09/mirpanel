@@ -70,4 +70,5 @@ Bunsuz fix tamamlanmış sayılmır.
 | 29 | Ödənişlərim xülasəsində yalnız xaricdən təsdiqlənən məbləğ sayılır; balansla alış siyahıda qalır. | customer-payment-history.mjs, payment-operations.js | payment-cash-summary.test.mjs |
 | 30 | Sənədləşdirilən hər qoruyucu .test.mjs testi icra siyahısında bir dəfə qeyd olunur. | run-postgres.mjs, AGENTS.md | guard-registry.test.mjs |
 | 31 | Admin balans tarixçəsi və canlı dəstəkdə RRN kopyalanır; uğursuz cəhdin kodu, mesajı və RRN-i göstərilir. | support-orders.js, admin-wallet-users.js, payment-admin.js | epoint-rrn-display.test.mjs; test-epoint-identifiers.mjs |
-| 32 | Endirimli paketdə vaxtı keçmiş reviewing rezervi eyni SKU üzrə hazır əvəzləmə stokunu bloklamır; canlı rezerv qorunur. | problem-stock.mjs | stock-editor.test.mjs; test-problem-stock-postgres.mjs |
+| 32 | Bildiriş səsləri köhnə və öz mesajlarını təkrarlamır, ödənilməmiş və saxlanılan sifarişlərə çalmır, əlavə periodik sorğu yaratmır. | notification-sounds.js, paid-order-notices.mjs, support-notifications.js | notification-sounds.test.mjs |
+| 33 | Endirimli paketdə vaxtı keçmiş reviewing rezervi eyni SKU üzrə hazır əvəzləmə stokunu bloklamır; canlı rezerv qorunur. | problem-stock.mjs | stock-editor.test.mjs; test-problem-stock-postgres.mjs |

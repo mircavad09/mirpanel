@@ -1,4 +1,5 @@
 import {problemProducts,selectProblemProduct,recordedProblemProduct} from './order-problem-product.mjs';
+import {paidOrderNotices} from './paid-order-notices.mjs';
 import {SPOTIFY_RESET,passwordNote,passwordAccount,passwordNoticeParts,securePasswordUrl,isSpotify,isClosedPasswordOrder,PASSWORD_UPDATE_LABEL,PASSWORD_WAIT_LABEL} from '../community/password-correction.mjs';
 // Team panels v2: profiles (display name, avatar, language), support message authors, reply templates,
 // customer quick questions and order information requests ("Problem bildir").
@@ -288,6 +289,7 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
    const out=await encode(bytes);if(!out?.length||out.length>AVATAR_MAX||imageKind(out)!=='webp')throw fail(400,'Şəkil emal olunmadı.');
    const pool=await ready();await pool.query(`insert into ${S}owner_support_profile(id,avatar,avatar_version) values(true,$1,1) on conflict(id) do update set avatar=excluded.avatar,avatar_version=${S}owner_support_profile.avatar_version+1,updated_at=clock_timestamp()`,[out]);return api.ownerProfile();},
   // Presence: the open panel pings every minute; online = seen within 2 minutes.
+  async paidOrderNotices(products){return paidOrderNotices(await ready(),products);},
   async presence(key,leave=false){if(key!=='owner'&&!UUID.test(key||''))return {ok:false};const pool=await ready();
    if(leave)await pool.query(`delete from ${S}team_presence where member_key=$1`,[key]);
    else await pool.query(`insert into ${S}team_presence(member_key) values($1) on conflict(member_key) do update set seen_at=clock_timestamp()`,[key]);return {ok:true};},
