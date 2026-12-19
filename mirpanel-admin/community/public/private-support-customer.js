@@ -4,7 +4,7 @@ import {supportOutbox} from './support-outbox.js?v=customer-chat-20261206';
 import {customerNotifications} from './support-customer-notify.js?v=chat-faq-2';
 import {orderChatCard,orderChatFeed} from './order-chat-cards.js?v=replacement-history-1';
 import {playCheckoutSound} from '/checkout-sounds.js?v=bell-939-1';
-import {mountSupportFaq} from './support-faq-ui.js?v=chat-faq-2';
+import {mountSupportFaq} from './support-faq-ui.js?v=chat-intake-1';
 import {typingIndicator,typingReporter} from './support-typing.js?v=2';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 
@@ -16,7 +16,7 @@ export function supportPresenceHeartbeat(){
  ping();presenceTimer=setInterval(ping,30000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')ping();});
 }
 export function mountPrivateSupport(host){
- if(host.dataset.privateSupport)return;host.dataset.privateSupport='true';supportPresenceHeartbeat();if(!document.querySelector('link[data-customer-chat-style]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/customer-chat.css?v=chat-recovery-1';css.dataset.customerChatStyle='';document.head.append(css);}
+ if(host.dataset.privateSupport)return;host.dataset.privateSupport='true';supportPresenceHeartbeat();if(!document.querySelector('link[data-customer-chat-style]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/customer-chat.css?v=chat-intake-1';css.dataset.customerChatStyle='';document.head.append(css);}
  const panel=host.querySelector('#aiSupportPanel'),toggle=host.querySelector('#aiSupportToggle'),area=panel.querySelector('.support-messages');area.replaceChildren();
  const readOnly=()=>!!window.MirpanelPreview;
  const list=el('div',null,'support-private-log'),topics=el('div',null,'support-private-topics'),state=el('p','','support-private-status'),form=el('form',null,'support-private-compose'),text=el('textarea'),send=el('button','Göndər'),handoff=el('button','Operatorla danış','support-private-handoff'),badge=el('span','','support-private-unread'),older=el('button','Əvvəlki mesajlar');
@@ -26,7 +26,7 @@ export function mountPrivateSupport(host){
  const showTyping=typingIndicator(typing),reportTyping=typingReporter(call);
  let optimisticTyping=null;
  const waiting=el('div',null,'support-waiting'),resume=el('button','✨ AI-dan soruş');
- resume.type='button';waiting.append(el('span','🎧 Operator gözlənilir — mesajlarınızı oxuyacaq'),resume);waiting.hidden=true;
+ resume.type='button';waiting.append(el('span','🎧 Operator gözlənilir'),resume);waiting.hidden=true;
  panel.insertBefore(waiting,panel.querySelector('.support-operator'));
  resume.onclick=async()=>{
   if(readOnly()||!data.thread?.id)return;
@@ -153,7 +153,7 @@ export function mountPrivateSupport(host){
    while(orderIndex<orderCards.length)list.append(orderChatCard(orderCards[orderIndex++],{reply:m=>extras.reply(m)}));
    for(const p of pending.values())if((p.threadId===data.thread?.id||!p.threadId)&&!rows.some(m=>m.sender==='customer'&&m.client_id===p.id)){const row=supportPendingMessage(p,'customer','support-private-message is-customer',id=>outbox.retry(id));row.querySelector('.sc-author')?.remove();const retry=row.querySelector('[data-retry]');if(retry)retry.textContent='Yenidən göndər';if(!p.failed&&!p.sending)row.querySelector('.sc-pending').textContent='Növbədə…';const meta=row.querySelector('.sc-meta');if(meta)row.append(meta);list.append(row);}
   }
-  faq.sync(data.thread?.status!=='closed'&&['waiting','agent'].includes(data.thread?.mode),busy);
+  faq.sync(data.thread?.status!=='closed'&&['waiting','agent'].includes(data.thread?.mode),busy,data.authenticated===false&&!data.thread,rows.some(m=>m.sender==='customer'||m.sender==='staff'),rows.at(-1)?.body?.endsWith('Operatorla davam etmək istəyirsiniz?'));
   syncSend();previewNote.hidden=!readOnly();text.disabled=busy||readOnly();for(const b of form.querySelectorAll('.sc-tools button'))b.disabled=busy||readOnly();handoff.disabled=busy||readOnly();paintHeader();older.hidden=!data.more;badge.hidden=!(data.unread>0);badge.textContent=data.unread>99?'99+':String(data.unread||'');toggle.setAttribute('aria-label',data.unread?'Canlı dəstək, '+data.unread+' oxunmamış cavab':'Canlı dəstək');
   history.hidden=!(data.threads?.length>1);history.replaceChildren();for(const t of data.threads||[]){const o=el('option',new Date(t.createdAt).toLocaleDateString('az-AZ')+' · '+(t.status==='closed'?'Bağlanmış':'Açıq müraciət'));o.value=t.id;o.selected=t.id===data.thread?.id;history.append(o);}
   if(visible){if(atBottom){area.scrollTop=area.scrollHeight;fresh.hidden=true;}else area.scrollTop=top;placed=true;}
@@ -197,7 +197,7 @@ export function mountPrivateSupport(host){
    if(guestView&&d.thread?.id&&!messages.size)restoreView(d.thread.id);
   }
   let count=0;while(forward&&d.more&&d.messages.length&&count++<20){const next=d.messages.at(-1).seq;absorb({...d,more:data.more});d=await call('thread',null,'?id='+chosenThread+'&after='+next);d.revision=data.revision;if(turn!==epoch)return;}
-  absorb(forward?{...d,more:data.more}:d);if(opened){if(![...pending.values()].some(p=>p.failed))state.textContent=d.thread?.status==='closed'?'Yazışma bağlanıb. Yeni mesaj yeni müraciət açacaq.':d.thread?.mode==='agent'?'':d.thread?.mode==='waiting'?'Mesajınız qəbul edildi, əməkdaş cavab verəcək.':'';await mark();}}catch(e){if(turn===epoch){if(data.accountId&&[401,404].includes(e.status)){resetView();refreshQueued=true;return;}
+  absorb(forward?{...d,more:data.more}:d);if(opened){if(![...pending.values()].some(p=>p.failed))state.textContent=d.thread?.status==='closed'?'Yazışma bağlanıb. Yeni mesaj yeni müraciət açacaq.':'';await mark();}}catch(e){if(turn===epoch){if(data.accountId&&[401,404].includes(e.status)){resetView();refreshQueued=true;return;}
    if(e.code==='SUPPORT_LOGIN_REQUIRED')guestGate(true);if(requested&&!data.authenticated&&[401,404].includes(e.status))login.hidden=false;state.textContent='Bağlantı kəsilib. '+e.message;}}finally{reading=false;if(refreshQueued&&!stopped){refreshQueued=false;queueMicrotask(refresh);}}}
  history.onchange=()=>{if(text.value.trim()||extras.state.file||extras.state.reply){history.value=data.thread?.id||'';state.textContent='Əvvəl cari qaralamanı tamamlayın.';return;}chosenThread=history.value;jumpToLatest=true;void refresh();};
  older.onclick=async()=>{const first=[...messages.values()].reduce((n,x)=>n===null||BigInt(x.seq)<BigInt(n)?x.seq:n,null);try{const top=area.scrollTop,height=area.scrollHeight;const d=await call('thread',null,'?id='+data.thread.id+'&before='+first);absorb({...d,revision:data.revision});area.scrollTop=top+area.scrollHeight-height;recordScroll();}catch(e){state.textContent=e.message;}};
