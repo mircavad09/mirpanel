@@ -1,5 +1,5 @@
 import {teamAuthors,ownerAuthor,supportOperator,supportSessionAuthor} from '../team/team-v2.mjs';
-import {problemPrompt,problemChoices,requireProblemPrompt,saveProblemReport,reconcileProblemReports,resolveProblemReports} from "./support-problem-form.mjs";
+import {problemChoices,requireProblemPrompt,saveProblemReport,reconcileProblemReports,resolveProblemReports} from "./support-problem-form.mjs";
 import {adminOrderChatTimeline,resolveOrderChatReply} from './order-chat.mjs';
 import {orderNoticeQuote} from './public/order-notice-title.js';
 import {avatarSource} from './public/avatar-stickers.js';
@@ -556,16 +556,17 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
    if(t.status==='closed'||t.assigned_to!==actor||!t.user_id)throw fail(409,'Əvvəl yazışmanı üzərinizə götürün.');
    if(b.problemAction==='resolve')await resolveProblemReports(c,t,teamId||actor);
    else if(b.problemAction==='prompt'){
-    if(!uuid(b.clientId)||!uuid(b.greetingId))throw fail(400,'Mesaj açarı düzgün deyil.');
-    const prior=(await c.query(`select id from ${S}support_messages where thread_id=$1 and client_id=$2 and sender='staff' and problem_payload->>'kind'='prompt'`,[t.id,b.clientId])).rows[0];
+    if(!uuid(b.clientId))throw fail(400,'Mesaj açarı düzgün deyil.');
+    const text=bodyText(b.body);
+    const prior=(await c.query(`select id,body,actor_id,problem_payload from ${S}support_messages where thread_id=$1 and client_id=$2 and sender='staff'`,[t.id,b.clientId])).rows[0];
+    if(prior&&(prior.body!==text||prior.actor_id!==actor||prior.problem_payload?.kind!=='prompt'))throw fail(409,'Mesaj açarı artıq istifadə olunub.');
     if(!prior){
-     await message(c,t,'staff','Salam, hər vaxtınız xeyirli olsun 🙏',b.greetingId,actor,null,null,null,teamId||(role.owner?'owner':null));
-     const saved=await message(c,t,'staff',problemPrompt,b.clientId,actor,null,null,null,teamId||(role.owner?'owner':null));
+     const saved=await message(c,t,'staff',text,b.clientId,actor,null,null,null,teamId||(role.owner?'owner':null));
      await c.query(`update ${S}support_messages set problem_payload=$2 where id=$1`,[saved.id,{kind:'prompt'}]);
      await c.query(`update ${S}support_threads set updated_at=clock_timestamp() where id=$1`,[t.id]);
     }
    }else throw fail(400,'Əməliyyat düzgün deyil.');
-   result=await transcript(c,t,{},viewer);
+   result=await transcript(c,t,{},viewer);if(b.problemAction==='prompt')result.acceptedClientId=b.clientId;
   }
   else if(action==='send'&&b.messageAction!==undefined){result=await messageAction(c,t,b,viewer);}
   else if(action==='send'){

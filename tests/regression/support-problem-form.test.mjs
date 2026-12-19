@@ -45,9 +45,15 @@ test('problem form round trip persists three files, exact report and silent reso
   const cancelled=await f.order('a',{status:'cancelled',title:'Cancelled fixture'});
   await db.query("update public.payment_orders set service_expires_on=current_date+30 where id=$1",[cancelled]);
   await supportStaff(db,'owner','claim',{threadId:thread,requestId:randomUUID()});
-  const prompt=await supportStaff(db,'owner','send',{threadId:thread,problemAction:'prompt',clientId:randomUUID(),greetingId:randomUUID()});
+  const promptBody='Zəhmət olmasa, problem olan məhsulu seçin. Sınaq.';
+  const promptId=randomUUID();
+  const countBefore=(await db.query("select count(*)::int n from mirpanel_community.support_messages where thread_id=$1 and sender='staff'",[thread])).rows[0].n;
+  const prompt=await supportStaff(db,'owner','send',{threadId:thread,problemAction:'prompt',clientId:promptId,body:promptBody});
   const promptMessage=prompt.messages.find(x=>x.problemPayload?.kind==='prompt');
-  assert(promptMessage);assert(prompt.messages.some(x=>x.body==='Salam, hər vaxtınız xeyirli olsun 🙏'));
+  assert(promptMessage);assert.equal(promptMessage.body,promptBody);
+  assert(!prompt.messages.some(x=>x.body==='Salam, hər vaxtınız xeyirli olsun 🙏'));
+  await supportStaff(db,'owner','send',{threadId:thread,problemAction:'prompt',clientId:promptId,body:promptBody});
+  assert.equal((await db.query("select count(*)::int n from mirpanel_community.support_messages where thread_id=$1 and sender='staff'",[thread])).rows[0].n,countBefore+1);
   const choices=(await supportCustomer(db,user,'thread',{}, {id:thread,problemPrompt:promptMessage.id})).orders;
   assert(choices.some(x=>x.orderId===f.orders.a));
   assert(!choices.some(x=>[expired,cancelled].includes(x.orderId)));

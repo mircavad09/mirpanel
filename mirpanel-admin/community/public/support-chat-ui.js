@@ -46,7 +46,7 @@ export function highlightSupportMessage(node){
 }
 // One composer for the customer widget and the team chat: rounded box, emoji + file on the left, yellow send on the right.
 // templates (team only): async ()=>[{text}] — ⚡ button and "/" open a searchable list; a click puts the text into the box.
-export function supportComposer(form,text,{state={},upload,download,error,changed=()=>{},templates=null,quickStrip=false}){
+export function supportComposer(form,text,{state={},upload,download,error,changed=()=>{},templates=null,quickStrip=false,problemTemplate=null}){
  form.classList.add('sc-compose');
  const quote=el('div',null,'sc-quote'),preview=el('div',null,'sc-preview'),bar=el('div',null,'sc-bar'),tools=el('div',null,'sc-tools'),emoji=el('button',null,'sc-tool sc-emoji-button'),attach=el('button',null,'sc-tool sc-attach'),input=el('input'),picker=el('div',null,'sc-emojis');
  emoji.innerHTML=icon('emoji');attach.innerHTML=icon('attach');
@@ -56,6 +56,13 @@ export function supportComposer(form,text,{state={},upload,download,error,change
  if(templates){quick=el('button',null,'sc-tool sc-templates-button');quick.type='button';quick.innerHTML=icon('bolt');quick.setAttribute('aria-label',tr('chat.templates','Hazır mesajlar'));quick.title=tr('chat.templates','Hazır mesajlar');quick.setAttribute('aria-expanded','false');bar.append(quick);}
  if(submit){submit.replaceChildren();submit.insertAdjacentHTML('afterbegin',icon('send'));submit.classList.add('sc-send');bar.append(submit);}
  form.prepend(quote,preview,bar);bar.after(picker);
+ const problemNote=problemTemplate?el('div',null,'sc-quote sc-problem-note'):null;
+ if(problemNote){
+  const label=el('span','🛠 Məhsulu seçin düyməsi əlavə olunacaq','sc-quote-text'),cancel=el('button',null,'sc-quote-close');
+  cancel.innerHTML=icon('close');cancel.type='button';cancel.setAttribute('aria-label','Problem formunu ləğv et');
+  cancel.onclick=()=>{delete state.problemPrompt;changed();paint();text.focus({preventScroll:true});};
+  problemNote.append(label,cancel);quote.after(problemNote);
+ }
  const addFile=f=>{
   if(!['image/jpeg','image/png','application/pdf'].includes(f.type)){error(tr('chat.fileType','Bu fayl formatı dəstəklənmir. JPG, PNG və ya PDF seçin.'));return;}
   if(f.size>5*1024*1024){error(tr('chat.fileSize','Fayl 5 MB-dan böyükdür. Daha kiçik fayl seçin.'));return;}
@@ -63,6 +70,7 @@ export function supportComposer(form,text,{state={},upload,download,error,change
  };
  const cancelEdit=()=>{if(!state.edit)return;text.value=state.edit.previous;delete state.edit;changed();paint();text.focus({preventScroll:true});};
  function paint(){
+  if(problemNote){if(state.edit||state.file||!text.value.trim())delete state.problemPrompt;problemNote.hidden=!state.problemPrompt;}
   quote.replaceChildren();quote.hidden=!state.reply&&!state.edit;
   if(!quote.hidden){
    const box=el('div',null,'sc-quote-text'),m=state.reply;
@@ -100,8 +108,8 @@ export function supportComposer(form,text,{state={},upload,download,error,change
  function drawStrip(){
   if(!strip||!form.isConnected||strip.hidden)return;
   const title=el('strong','⚡ '+tr('chat.templates','Hazır mesajlar'));
-  const chips=list.filter(r=>r.personal).map(r=>{
-   const b=el('button',r.text,'sc-quick-chip');b.type='button';b.dataset.i18nSkip='';b.title=r.text;tap(b,()=>pick(r.text));return b;
+  const chips=[...(problemTemplate?[problemTemplate]:[]),...list.filter(r=>r.personal)].map(r=>{
+   const b=el('button',r.text,'sc-quick-chip');b.type='button';b.dataset.i18nSkip='';b.title=r.text;tap(b,()=>pick(r));return b;
   });
   if(personal()?.editable){
    const add=el('button',tr('chat.quickNew','+ Yeni'),'sc-quick-add');add.type='button';
@@ -132,8 +140,8 @@ export function supportComposer(form,text,{state={},upload,download,error,change
  let drawnKey='';
  function draw(filter){if(!sheet)return;const items=sheet.querySelector('.sc-template-list'),q=String(filter||'').toLocaleLowerCase();
   // Same filter, same rows, same mode: keep the buttons (a refresh must not swap them under a finger).
-  const key=JSON.stringify([q,list.map(x=>[x.id,x.text]),!!personal()?.editable]);if(key===drawnKey&&items.firstChild&&!items.querySelector('.sc-template-editor'))return;drawnKey=key;items.replaceChildren();const found=list.filter(x=>x.text.toLocaleLowerCase().includes(q));active=Math.min(active,Math.max(0,found.length-1));
-  found.forEach((x,i)=>{const b=el('button',x.text,'sc-template');b.type='button';if(window.MirpanelTeam)b.dataset.i18nSkip='';b.setAttribute('role','option');b.setAttribute('aria-selected',String(i===active));tap(b,()=>pick(x.text));
+  const key=JSON.stringify([q,list.map(x=>[x.id,x.text]),!!personal()?.editable]);if(key===drawnKey&&items.firstChild&&!items.querySelector('.sc-template-editor'))return;drawnKey=key;items.replaceChildren();const found=[...(problemTemplate?[problemTemplate]:[]),...list].filter(x=>x.text.toLocaleLowerCase().includes(q));active=Math.min(active,Math.max(0,found.length-1));
+  found.forEach((x,i)=>{const b=el('button',x.text,'sc-template');b.type='button';if(window.MirpanelTeam)b.dataset.i18nSkip='';b.setAttribute('role','option');b.setAttribute('aria-selected',String(i===active));tap(b,()=>pick(x));
    if(x.personal&&personal()){const row=el('div',null,'sc-template-row');const edit=el('button','✏️','sc-template-tool'),del=el('button','🗑','sc-template-tool');edit.type=del.type='button';edit.title=tr('chat.personalEdit','Redaktə et');del.title=tr('chat.personalDelete','Sil');edit.setAttribute('aria-label',edit.title);del.setAttribute('aria-label',del.title);
     tap(edit,()=>editor(x));tap(del,async()=>{if(del.disabled)return;del.disabled=true;try{await personal().remove(x.id);list=list.filter(y=>y.id!==x.id);drawnKey='';draw('');await reloadList();}catch(e){error(e.message);del.disabled=false;}});row.append(b,edit,del);items.append(row);}
    else items.append(b);});
@@ -149,18 +157,18 @@ export function supportComposer(form,text,{state={},upload,download,error,change
    // Show it at once (no wait for the reload), then confirm from the server.
    drawnKey='';if(saved?.id){list=item?list.map(x=>x.id===item.id?{...x,text:saved.text}:x):[...list,{id:saved.id,text:saved.text,personal:true}];draw('');}await reloadList();}catch(err){error(err.message);save.disabled=false;}};}
  function closeSheet(){delete state.templatesOpen;if(sheet)sheet.hidden=true;quick?.setAttribute('aria-expanded','false');slash=false;active=0;}
- function pick(value){text.value=value;closeSheet();text.dispatchEvent(new Event('input',{bubbles:true}));text.focus({preventScroll:true});text.setSelectionRange(value.length,value.length);}
+ function pick(item){const problem=item===problemTemplate;if(problem){if(state.edit)cancelEdit();if(state.file){error('Problem formunu göndərməzdən əvvəl faylı silin.');return;}state.problemPrompt=true;}else delete state.problemPrompt;const value=problem?item.body:item.text;text.value=value;closeSheet();text.dispatchEvent(new Event('input',{bubbles:true}));text.focus({preventScroll:true});text.setSelectionRange(value.length,value.length);}
  function keys(e){if(!sheet||sheet.hidden)return false;const opts=[...sheet.querySelectorAll('.sc-template')];if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeSheet();text.focus({preventScroll:true});return true;}
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();active=(active+(e.key==='ArrowDown'?1:-1)+opts.length)%Math.max(1,opts.length);opts.forEach((b,i)=>b.setAttribute('aria-selected',String(i===active)));opts[active]?.scrollIntoView({block:'nearest'});return true;}
   if(e.key==='Enter'&&opts[active]){e.preventDefault();opts[active].click();return true;}return false;}
  if(quick){quick.onclick=()=>{if(sheet&&!sheet.hidden){closeSheet();return;}void openSheet();};
   document.addEventListener('pointerdown',e=>{if(sheet&&!sheet.hidden&&!sheet.contains(e.target)&&!quick.contains(e.target)&&e.target!==text)closeSheet();});}
- text.rows=1;text.addEventListener('input',()=>{changed();fill();text.style.height='auto';text.style.height=Math.min(112,text.scrollHeight)+'px';
+ text.rows=1;text.addEventListener('input',()=>{if(problemNote){if(!text.value.trim())delete state.problemPrompt;problemNote.hidden=!state.problemPrompt;}changed();fill();text.style.height='auto';text.style.height=Math.min(112,text.scrollHeight)+'px';
   if(quick){const m=/^\/(.{0,40})$/s.exec(text.value);if(m)void (sheet&&!sheet.hidden&&slash?draw(m[1]):openSheet(m[1],true));else if(slash)closeSheet();}});
  text.addEventListener('keydown',e=>{if(slash&&keys(e))return;if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&matchMedia('(pointer:fine)').matches){e.preventDefault();form.requestSubmit();}});
  form.addEventListener('submit',()=>setTimeout(fill),true);
  if(quick){void Promise.resolve().then(()=>templates()).then(l=>{if(!list.length)list=l||[];drawStrip();}).catch(()=>{});if(state.templatesOpen)queueMicrotask(()=>void openSheet());}
- paint();fill();return {state,edit(m){const previous=state.edit?.previous??text.value;state.edit={id:m.id,previous};text.value=m.body;changed();paint();text.focus({preventScroll:true});},cancelEdit,reply(m,{focus=true}={}){if(state.edit)cancelEdit();state.reply=m;changed();paint();if(focus)text.focus({preventScroll:true});},clear(){delete state.reply;delete state.file;delete state.files;delete state.uploadId;delete state.attachmentId;delete state.edit;paint();changed();fill();},async payload(snapshot=state,sendFile=upload){if(snapshot.file&&!snapshot.attachmentId){const p=el('progress');p.setAttribute('aria-label','Fayl yüklənir');preview.append(p);try{const base64=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=()=>reject(Error('Fayl oxunmadı.'));r.readAsDataURL(snapshot.file);});const d=await sendFile({clientId:snapshot.uploadId,name:snapshot.file.name,mime:snapshot.file.type,base64});snapshot.attachmentId=d.id;}finally{p.remove();}}return {...(snapshot.reply?{[snapshot.reply.order?'orderEventId':'replyTo']:snapshot.reply.id}:{}),...(snapshot.attachmentId?{attachmentId:snapshot.attachmentId}:{})};}};
+ paint();fill();return {state,edit(m){const previous=state.edit?.previous??text.value;state.edit={id:m.id,previous};text.value=m.body;changed();paint();text.focus({preventScroll:true});},cancelEdit,reply(m,{focus=true}={}){if(state.edit)cancelEdit();state.reply=m;changed();paint();if(focus)text.focus({preventScroll:true});},clear(){delete state.reply;delete state.file;delete state.files;delete state.uploadId;delete state.attachmentId;delete state.edit;delete state.problemPrompt;paint();changed();fill();},async payload(snapshot=state,sendFile=upload){if(snapshot.problemPrompt)return {problemAction:'prompt'};if(snapshot.file&&!snapshot.attachmentId){const p=el('progress');p.setAttribute('aria-label','Fayl yüklənir');preview.append(p);try{const base64=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=()=>reject(Error('Fayl oxunmadı.'));r.readAsDataURL(snapshot.file);});const d=await sendFile({clientId:snapshot.uploadId,name:snapshot.file.name,mime:snapshot.file.type,base64});snapshot.attachmentId=d.id;}finally{p.remove();}}return {...(snapshot.reply?{[snapshot.reply.order?'orderEventId':'replyTo']:snapshot.reply.id}:{}),...(snapshot.attachmentId?{attachmentId:snapshot.attachmentId}:{})};}};
 }
 const vector=(path,cls='')=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','1.7');s.setAttribute('aria-hidden','true');if(cls)s.setAttribute('class',cls);const p=document.createElementNS(s.namespaceURI,'path');p.setAttribute('d',path);s.append(p);return s;};
 const copyStates=new Map();
