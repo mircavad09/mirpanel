@@ -4,7 +4,7 @@ const paths={all:'M4 6h16M7 12h10M10 18h4',success:'m8 12 3 3 5-6',failed:'m8 8 
 function icon(el,kind){const n=el('span',{'aria-hidden':'true',class:'paymentIcon'});n.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+(['success','failed','search'].includes(kind)?'<circle cx="12" cy="12" r="9"/>':'')+(kind==='topup'||kind==='money'?'<rect x="3" y="4" width="18" height="17" rx="3"/>':'')+'<path d="'+(paths[kind]||paths.all)+'"/></svg>';return n;}
 const date=v=>{if(!v||!Number.isFinite(Date.parse(v)))return 'Tarix qeydə alınmayıb';return new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(v));};
 export function mountPayments({content,api,el,button,link,validate,onUnauthorized,readOnly=false,ui={},initial,initialRequest,onData}){
- const css=el('link',{rel:'stylesheet',href:'/community-assets/payment-operations.css?v=terminal-history-1'});document.head.append(css);
+ const css=el('link',{rel:'stylesheet',href:'/community-assets/payment-operations.css?v=cash-summary-1'});document.head.append(css);
  const events=new AbortController();let searchTimer;
  let live=true,run=0,page=Number.isSafeInteger(ui.page)&&ui.page>0?ui.page:1,status=ui.status==='cancelled'?'failed':['success','failed'].includes(ui.status)?ui.status:'all',purpose=['topup','purchase'].includes(ui.purpose)?ui.purpose:'all',search=typeof ui.search==='string'?ui.search:'',timer;
  const root=el('section',{class:'paymentOperations'}),heading=el('header',{class:'paymentHeading'}),title=el('div',{},el('h1',{},icon(el,'money'),'Ödənişlərim'),el('p',{},'Uğurlu və uğursuz bütün ödəniş cəhdləriniz')),increase=link('+ Balansı artır','/balans');increase.classList.add('paymentIncrease');heading.append(title,increase);
@@ -41,6 +41,7 @@ export function mountPayments({content,api,el,button,link,validate,onUnauthorize
    if(!actions.childElementCount)actions.append(el('span',{'aria-label':'Əməliyyat yoxdur',class:'paymentNoAction'},'—'));
    const statusKey=row.status==='success'?'success':'failed';
    const statusCell=el('div',{role:'cell',class:'paymentStatusCell'},el('span',{class:'paymentOperationStatus','data-status':statusKey},names[statusKey]));
+   if(row.method==='wallet')statusCell.append(el('span',{class:'paymentOperationStatus','data-status':'wallet'},'Balansdan'));
    tr.append(number,purposeCell,el('strong',{role:'cell',class:'paymentOperationAmount'},money(row.cents)),el('time',{role:'cell',class:'paymentOperationTime',dateTime:row.submitted_at},date(row.submitted_at)),statusCell,actions);
    table.append(tr);
   }list.append(table);if(!d.items.length)list.append(el('p',{class:'paymentEmpty'},'Bu seçimə uyğun əməliyyat yoxdur.'));pager.replaceChildren();if(page>1)pager.append(button('Əvvəlki',()=>{page--;void load();}));pager.append(el('span',{},'Səhifə '+page+' · '+d.totalCount+' əməliyyat'));if(d.more)pager.append(button('Növbəti',()=>{page++;void load();}));

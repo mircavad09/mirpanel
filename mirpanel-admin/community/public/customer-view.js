@@ -1,4 +1,4 @@
-import {renderAccountPanel} from './account-panel.js?v=renewal-deferred-1';
+import {renderAccountPanel} from './account-panel.js?v=cash-summary-1';
 import {renderViewCatalog} from './customer-view-catalog.js?v=read-navigation-2';
 import {installPreview} from './customer-view-preview.js?v=wallet-device-2';
 const managed=document.querySelector('meta[name="customer-view-mode"]')?.content==='manage';
