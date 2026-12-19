@@ -8,11 +8,12 @@ const buffers=new Map();let context,source,lastMessage=-Infinity,lastOrder=-Infi
 function prepare(){
  try{const Context=window.AudioContext||window.webkitAudioContext;if(!Context)return;
   context??=new Context();
-  void context.resume().then(()=>{if(indicator&&context.state==='running')indicator.hidden=true;}).catch(()=>{});
+  return context.resume().then(()=>{if(indicator&&context.state==='running')indicator.hidden=true;}).catch(()=>{});
  }catch{}
 }
 if(typeof window!=='undefined'){
  window.addEventListener('pointerdown',prepare,{passive:true});
+ window.addEventListener('click',prepare,{passive:true});
  window.addEventListener('keydown',prepare);
 }
 export function soundSetting(account,kind,next){
@@ -45,7 +46,7 @@ export function mountOrderSounds(account){
   const row=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.checked=soundSetting(account,kind);
   input.onchange=()=>soundSetting(account,kind,input.checked);row.append(input,label);details.append(row);
  }
- const preview=document.createElement('button');preview.type='button';preview.textContent='Səsi yoxla';preview.onclick=()=>{prepare();void play('order');};
+ const preview=document.createElement('button');preview.type='button';preview.textContent='Səsi yoxla';preview.onclick=async()=>{await prepare();void play('order');};
  indicator=document.createElement('button');indicator.type='button';indicator.hidden=true;indicator.textContent='Səsləri aktivləşdir';indicator.onclick=prepare;
  const badge=document.createElement('span');badge.setAttribute('role','status');badge.hidden=true;details.append(preview);host.append(details,indicator,badge);
  const key='mirpanel.sound.orders.v2:'+account;
