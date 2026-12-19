@@ -1,6 +1,6 @@
-import {createStockBrowser} from './ready-stock-browser.js?v=seller-english-1';
+import {createStockBrowser} from './ready-stock-browser.js?v=replacement-chain-1';
 import {visiblePoll} from '/community-assets/visible-poll.js';
-import {openProblemStock} from './problem-stock-admin.js?v=stock-editor-1';
+import {openProblemStock} from './problem-stock-admin.js?v=replacement-chain-1';
 import {mountNetflixAccountRestock,attachPasswordVisibility} from './netflix-account-restock.js?v=visible-password-1';
 import {parseNetflixStockText,parseReadyAccountsText,stockCards,netflixStockSummary} from './netflix-stock-paste.js?v=room-outcome-1';
 const mounts=new WeakMap();
@@ -103,8 +103,8 @@ export function mountReadyStock(host,api){
  let roomData=[];
  let stockRows=[];
  const stockBrowser=createStockBrowser({translate:ui,onProblem:(row,button)=>openProblemStock({
-  api,endpoint:endpoint+'/problem',source:{id:row.id,kind:row.kind,productId:product.value},button,productName:row.product,translate:ui,
-  deliveryId:row.data.pendingDeliveryId,onSent:refresh
+  api,endpoint:endpoint+'/problem',source:{id:row.id,kind:row.kind,productId:product.value,...(row.data.replacementEventId?{eventId:row.data.replacementEventId}:{})},button,productName:row.product,translate:ui,
+  onSent:refresh
  }),onReady:async(row,button)=>{
   button.disabled=true;
   try{await manageAccount({action:'ready',id:row.id,revision:row.data.revision},true);await refresh();accountStatus('Hesab satışa hazırdır.');}

@@ -79,7 +79,7 @@ test('mobile stock refresh preserves card identity, sold search and stock reserv
   await page.locator('.readyStockRecord.is-sold').first().waitFor();
   assert.equal(await page.getByText(/müştəriyə verilib/).count(),0);
   assert.equal(await page.getByText('Satılıb',{exact:true}).count(),2);
-  assert.equal(await page.getByText('Əvəzləmə',{exact:true}).count(),1);
+  assert.equal(await page.getByText('Əvəzləmə kimi verilib',{exact:true}).count(),1);
   await page.locator('#open').click();
   const dialog=page.locator('.problemStockDialog');
   await dialog.getByText('Stokda uyğun hesab: 1',{exact:true}).waitFor();

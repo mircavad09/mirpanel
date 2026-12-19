@@ -255,7 +255,7 @@ function stripMoneyInPlace(v){
  return v;
 }
 const STOCK_HISTORY=PICK({kind:ANY,id:ANY,saleKey:ANY,productId:ANY,email:ANY,room:ANY,orderCode:ANY,plan:ANY,soldAt:ANY,
- customer:ANY,memberNumber:ANY,problemPending:ANY,pendingDeliveryId:ANY,destination:ANY,type:ANY,shared:PICK({occupied:ANY,limit:ANY}),replacement:PICK({at:ANY,orders:ANY})});
+ replacementEventId:ANY,active:ANY,customer:ANY,memberNumber:ANY,problemPending:ANY,pendingDeliveryId:ANY,destination:ANY,type:ANY,shared:PICK({occupied:ANY,limit:ANY}),replacement:PICK({at:ANY,orders:ANY})});
 export function filterStaffStock(data){
  const out={products:(data?.products||[]).map(STAFF_STOCK_PRODUCT).filter(Boolean),accounts:(data?.accounts||[]).map(STAFF_STOCK_ACCOUNT).filter(Boolean),soldHistory:(data?.soldHistory||[]).map(STOCK_HISTORY).filter(Boolean)};
  // Netflix room structures have no fixed schema here: same money-key drop, never passed raw.

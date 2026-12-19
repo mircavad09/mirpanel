@@ -790,7 +790,7 @@ export function createPaymentSystem(options) {
       if(!options.readyStockAllowed(request))throw Object.assign(Error('Bu əməliyyata icazəniz yoxdur.'),{status:403});
       response.setHeader('Cache-Control','private, no-store');
       const result=await options.replaceProblemStock(request,security,await readBody(request,180000));
-      if(result.sent&&!result.replayed){readInventory.invalidate();storefront=undefined;}
+      if((result.sent||result.marked)&&!result.replayed){readInventory.invalidate();storefront=undefined;}
       json(response,200,result);return true;
     }
     if(url.pathname==='/api/admin/payment-ready-stock/review'&&options.saveReadyStock){

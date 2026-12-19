@@ -81,7 +81,8 @@ export async function openProblemStock({api,endpoint,source,button,productName,t
  });
  const [reasonLabel,reason]=field('Səbəb','reason');reason.maxLength=500;reason.placeholder=t('Səbəb (istəyə görə)');
  const send=makeButton('Əvəzləməni göndər','submit');send.classList.add('problemStockSend');
- const footer=element('footer');footer.className='problemStockFooter';footer.append(reasonLabel,send);
+ const mark=makeButton('Problemli qeyd et');
+ const footer=element('footer');footer.className='problemStockFooter';footer.append(reasonLabel,mark,send);
  form.append(set,selectBar,wrap,footer);form.hidden=false;
  const selected=()=>items.filter(row=>row.check.checked);
  let busy=false,pending=null,available=0,countRevision=0;
@@ -113,7 +114,7 @@ export async function openProblemStock({api,endpoint,source,button,productName,t
   selectAll.checked=count===items.length;selectAll.indeterminate=count>0&&count<items.length;selectAll.disabled=busy||!!pending;
   send.disabled=busy||!count;apply.disabled=busy||!!pending||!count;
   take.disabled=apply.disabled||!available;
-  close.disabled=busy;
+  close.disabled=busy;mark.disabled=busy||!!pending;
   for(const row of items){row.check.disabled=busy||!!pending;for(const input of Object.values(row.fields))input.disabled=busy||!!pending||!row.check.checked;}
   reason.disabled=busy||!!pending;
  }
@@ -152,6 +153,16 @@ export async function openProblemStock({api,endpoint,source,button,productName,t
     expiryTimer=setTimeout(()=>{if(!dialog.open)return;void releaseStock().then(()=>{status.textContent=t('Stok rezervinin vaxtı bitib.');void countStock();});},Math.max(0,expires-Date.now()));
    }else void countStock();
   }catch(e){await releaseStock();status.textContent=e.message;void countStock();}finally{busy=false;paint();}
+ };
+ mark.onclick=async()=>{
+  busy=true;paint();
+  try{
+   const result=await request('mark');
+   status.textContent=result.marked+' '+t('sifariş problemli qeyd olundu.');
+   mark.hidden=true;
+   await onSent?.();
+  }catch(error){status.textContent=error.message;}
+  finally{busy=false;paint();}
  };
  form.onsubmit=async event=>{
   event.preventDefault();if(busy||!selected().length)return;
