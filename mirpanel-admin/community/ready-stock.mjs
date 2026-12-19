@@ -175,7 +175,7 @@ export async function duplicateReadyEmailRows(c,security,productId,accounts){
 export async function assertUniqueReadyEmails(c,security,productId,accounts){
  const normalize=email=>String(email??'').trim().toLowerCase();
  const incoming=new Set(accounts.map(a=>normalize(a.email)));
- const duplicate=()=>fail(409,'Bu məhsul üçün həmin e-poçt artıq stokdadır.');
+ const duplicate=()=>Object.assign(fail(409,'Bu məhsul üçün həmin e-poçt artıq stokdadır.'),{code:'STOCK_DUPLICATE'});
  if(incoming.size!==accounts.length)throw duplicate();
  await c.query('select pg_advisory_xact_lock(hashtextextended($1,0))',['ready-stock-email:'+productId]);
  const free=await freeManagementClause(c,'u',undefined,{includeReplacementHold:true});

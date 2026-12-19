@@ -87,7 +87,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
    if(['/team/login','/team/login/','/team-login.html'].includes(pathname)&&['GET','HEAD'].includes(req.method)){res.writeHead(301,{Location:'/login.html','Cache-Control':'no-store'});res.end();return true;}
    if(pathname==='/team/'&&req.method==='GET'){res.writeHead(302,{Location:'/team','Cache-Control':'no-store'});res.end();return true;}
    // Team members open the owner's admin shell; team-shell.js filters the menu and skips owner-only calls.
-   if(pathname==='/team'&&req.method==='GET'){const s=await session(req);if(!s||s.invalid){res.writeHead(302,{Location:'/login.html','Cache-Control':'no-store'});res.end();return true;}return serve(res,'admin.html','<script src="/api/team/shell.js"></script><script src="/team-i18n.js?v=stock-add-1"></script><script src="/team-shell.js?v=seller-correction-1"></script>'),true;}
+   if(pathname==='/team'&&req.method==='GET'){const s=await session(req);if(!s||s.invalid){res.writeHead(302,{Location:'/login.html','Cache-Control':'no-store'});res.end();return true;}return serve(res,'admin.html','<script src="/api/team/shell.js"></script><script src="/team-i18n.js?v=seller-english-1"></script><script src="/team-shell.js?v=seller-english-1"></script>'),true;}
    if(pathname==='/api/team/shell.js'&&req.method==='GET'){const s=await session(req);res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});let profile=null;if(s&&!s.invalid&&v2)profile=await v2.profile(s).catch(()=>null);return res.end(s&&!s.invalid?'window.MirpanelTeam='+JSON.stringify({id:s.id,login:s.login,role:s.role,views:teamViewsFor(s),routes:CLIENT_ROUTES[s.role],lang:profile?.lang||null,profile,csrfToken:s.csrfToken}).replace(/</g,'\\u003c')+';':'window.MirpanelTeam=null;'),true;}
    if(pathname===NETFLIX_REGISTRY_PATH&&registry){
     res.setHeader('Cache-Control','private, no-store');
@@ -119,8 +119,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
     const ipKey=crypto.createHmac('sha256',secret).update('team-login:'+ip).digest('hex');
     try{const a=await store.authenticate(b.login,b.password,ipKey);
      try{await store.recordLogin?.(a.id);}catch{log('TEAM_ACTIVITY_LOGIN_FAILED');}
-     // Language picked on the sign-in page is saved on the account before the panel's first render.
-     if(v2&&(b.lang==='az'||b.lang==='en'))await v2.saveLang(a,b.lang).catch(()=>log('TEAM_LANG_SAVE_FAILED'));
+     // The sign-in form's language belongs to the device; the panel preference belongs to the account.
      return json(res,200,{ok:true,role:a.role},{'Set-Cookie':cookie(issue(a),b.remember===false?null:TTL_S)}),true;}
     catch(e){
      // Keep the existing per-IP abuse guard for failed guesses, not successful logins.
@@ -345,7 +344,10 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
     const owner={id:null,login:'owner',role:'owner'};
     try{
      if(pathname==='/api/team/audit'&&req.method==='GET'){const q=new URL(req.url,'http://x').searchParams;const out=await store.auditList({actor:q.get('actor')||null,from:q.get('from')||null,to:q.get('to')||null});return json(res,200,{...out,entries:(out.entries||[]).map(e=>({...e,actionLabel:AUDIT_LABELS[e.action]||e.action}))}),true;}
-     if(pathname==='/api/team/accounts'&&req.method==='GET')return json(res,200,{accounts:await store.list()}),true;
+     if(pathname==='/api/team/accounts'&&req.method==='GET'){
+      const accounts=await store.list(),languages=await v2?.panelLanguages?.();
+      return json(res,200,{accounts:accounts.map(a=>({...a,panelLang:languages?.[a.id]||(a.role==='seller'?'en':'az')}))}),true;
+     }
      if(req.method!=='GET'&&!ownerMutation(req,res))return true;
      if(pathname==='/api/team/accounts'&&req.method==='POST'){
       const input=await body(req),account=await store.create(owner,input);
@@ -354,6 +356,8 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
      }
      const unlock=pathname.match(/^\/api\/team\/accounts\/([0-9a-f-]{36})\/unlock$/i);
      if(unlock&&req.method==='POST')return json(res,200,await store.resetLoginLock(owner,unlock[1])),true;
+     const panelLanguage=pathname.match(/^\/api\/team\/accounts\/([0-9a-f-]{36})\/panel-language$/i);
+     if(panelLanguage&&req.method==='POST'&&v2)return json(res,200,await v2.saveManagedLanguage(panelLanguage[1],(await body(req)).lang)),true;
      if(pathname==='/api/team/accounts/chat-langs'&&req.method==='GET')return json(res,200,{langs:v2?.chat?await v2.chat.memberLangs():{}}),true;
      const lm=pathname.match(/^\/api\/team\/accounts\/([0-9a-f-]{36})\/chat-lang$/i);if(lm&&req.method==='POST'){if(!v2?.chat)return json(res,404,{error:'Tapılmadı.'}),true;return json(res,200,await v2.chat.setMemberLang(lm[1].toLowerCase(),(await body(req))?.lang)),true;}
      const id=pathname.slice('/api/team/accounts/'.length);
