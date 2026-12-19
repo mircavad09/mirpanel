@@ -645,7 +645,7 @@ function netflixScreen(animation,create){
    for(const line of data.lines||[]){
     if(!Number.isInteger(line.index)||line.index<0)continue;
     const box=boxes[line.index];if(!box||box.hasAttribute('data-spotify-correction')||!line.fields?.length)continue;
-    const heading=document.createElement('h3');heading.textContent=line.ownAccount?'Qeyd etdiyiniz hesab':'Sifarişdə təqdim etdiyiniz məlumatlar';
+    const heading=document.createElement('h3');heading.textContent=line.renewed?'Hesab məlumatlarınız':line.ownAccount?'Qeyd etdiyiniz hesab':'Sifarişdə təqdim etdiyiniz məlumatlar';
     const list=document.createElement('dl');
     const orderStatus=order.querySelector('.browser-order-status')?.dataset.status==='completed'?'completed':data.accountStatus;
     for(const field of line.fields){
