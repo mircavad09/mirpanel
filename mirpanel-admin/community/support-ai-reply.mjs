@@ -118,7 +118,7 @@ const topicPatterns=[
  ['sifariş qaydası',/sifariş.*(?:necə|vermək)|necə al|ala bilmir|how.*buy|как купить/iu],
  ['abunəlik yeniləməsi',/yenilə|abunə.*uzat/iu],
  ['zəmanət',/zəmanət/iu],
- ['məhsul məlumatı',/qiymət|paket|neçəyə|haqqında|price|plans?|сколько|цена/iu]
+ ['məhsul məlumatı',/qiymət|qiymet|paket|neçəyə|neceye|neçiyə|neciye|haqqında|price|plans?|сколько|цена/iu]
 ];
 const intentFor=body=>topicPatterns.find(([,regex])=>regex.test(body))?.[0];
 export const supportFactQuestion=body=>['məhsul məlumatı','sifarişin vəziyyəti','sifariş qaydası'].includes(intentFor(body));
