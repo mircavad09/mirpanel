@@ -441,7 +441,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       const rows=await rpc('employee_order_workflow',{p_ids:ids});
       return new Map(rows.map(({id,...workflow})=>[id,workflow]));
     },
-    async listOrders(input = {}, catalog = [], { renewalProgress, pendingDeliveries, pendingDeliveryProgress, deliveryCompletions, orderRefunds, firstPageSelector, onPageRows, sellerProducts, orderResponseTimes, includeEpoint=false } = {}) {
+    async listOrders(input = {}, catalog = [], { renewalProgress, pendingDeliveries, pendingDeliveryProgress, deliveryCompletions, orderRefunds, firstPageSelector, onPageRows, sellerProducts, orderResponseTimes, planStopFacts, includeEpoint=false } = {}) {
       // Team seller: only orders whose every line is an assigned product, filtered before paging.
       const sellerSet = Array.isArray(sellerProducts) ? new Set(sellerProducts) : null;
       const sellerMatch = row => { const ids = new Set([row.product_id, row.snapshot_product, ...(Array.isArray(row.cart_items) ? row.cart_items.map(line => line?.productId) : [])].filter(id => typeof id === 'string' && id && !id.startsWith('__'))); return ids.size > 0 && [...ids].every(id => sellerSet.has(id)); };
@@ -663,14 +663,15 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       const detailedFinance = input.reportOnly==='true' && filters.tab==='all';
       const financeForRows = async completed => {
         const ids=completed.map(row=>row.id);
-        const [refundRows,supplierCosts,costRows]=await Promise.all([
+        const [refundRows,supplierCosts,costRows,planStops]=await Promise.all([
           ids.length?orderRefunds(ids):[],ids.length&&epinbyOrderCosts?epinbyOrderCosts(ids):null,
           detailedFinance&&completed.some(row=>row.cost_price_snapshot==null||row.cost_lines_snapshot?.some(line=>line.unitCost==null))
-            ? this.planCosts({products:catalog}) : []
+            ? this.planCosts({products:catalog}) : [],
+          planStopFacts?.(ids)
         ]);
         const currentCosts=detailedFinance?new Map(costRows.filter(row=>row.costAmount!=null).map(row=>[JSON.stringify([row.productId,String(row.planId)]),row.costAmount])):undefined;
         const refunds=new Map(refundRows.map(row=>[row.order_id,row.cents])),feeFacts=new Map(refundRows.map(row=>[row.order_id,row]));
-        return new Map(completed.map(row=>[row.id,reportOrderFinance({...row,fee_refund_cents:feeFacts.get(row.id)?.fee_refund_cents,...(feeFacts.get(row.id)?.actual_fee_cents!=null?{checkout_snapshot:{...row.checkout_snapshot,epointPayment:{...row.checkout_snapshot?.epointPayment,feeCents:Number(feeFacts.get(row.id).actual_fee_cents),feeBasisPoints:null,feeBasis:'actual',feeSource:'provider_confirmed',paid:true}}}:{})},refunds.get(row.id),supplierCosts?.get(row.id),currentCosts)]));
+        return new Map(completed.map(row=>[row.id,reportOrderFinance({...row,...planStops?.get(row.id),fee_refund_cents:feeFacts.get(row.id)?.fee_refund_cents,...(feeFacts.get(row.id)?.actual_fee_cents!=null?{checkout_snapshot:{...row.checkout_snapshot,epointPayment:{...row.checkout_snapshot?.epointPayment,feeCents:Number(feeFacts.get(row.id).actual_fee_cents),feeBasisPoints:null,feeBasis:'actual',feeSource:'provider_confirmed',paid:true}}}:{})},refunds.get(row.id),supplierCosts?.get(row.id),currentCosts)]));
       };
       const financeRequest = financeView ? financeForRows(matchedRows.filter(row=>row.completed_at && ['completed','cancelled'].includes(row.status) && row.currency==='AZN')) : Promise.resolve(null);
       const [{ data, error }, [pendingCount, todayCount, completedCount, expiringCount, cancelledCount], methodRows, statistics, reportOrders] = await Promise.all([
@@ -696,6 +697,8 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       const orders = data || [];
       const evidenceById=new Map();
       if(includeEpoint&&orders.length){const evidence=await client.from('payment_orders').select('id,epoint_rrn,epoint_transaction,epoint_bank_transaction,epoint_card_mask,epoint_payment_method,epoint_status,epoint_message,epoint_code,epoint_paid_at').in('id',orders.map(o=>o.id));if(evidence.error)throw paymentError(evidence.error);for(const row of evidence.data||[])evidenceById.set(row.id,epointDisplay(row));}
+      const pageStops=await planStopFacts?.(orders.map(row=>row.id));
+      if(pageStops)for(const row of orders)Object.assign(row,pageStops.get(row.id));
       onPageRows?.(orders);
       if(paidView||fast||deliveryQueue&&orderResponseTimes){const positions=new Map(pageIds.map((id,index)=>[id,index]));orders.sort((a,b)=>positions.get(a.id)-positions.get(b.id));}
       const pageRenewalStates=renewalProgress?await renewalProgress(orders.filter(o=>o.checkout_snapshot?.scheduledRenewalId||renewalPresentation(o.checkout_snapshot)).map(o=>o.id)):[];

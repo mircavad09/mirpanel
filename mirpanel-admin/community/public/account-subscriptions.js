@@ -59,6 +59,11 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
   const expiry=time?el('span',{class:'subs-expiry'},ended?'Bitdi: ':'Bitir: ',time):null;
   const item=el('article',{class:'subs-card','data-subscription-id':row.id,tabindex:'-1','data-expired':String(ended),'data-ending-soon':endingSoon?'true':undefined},
    el('div',{class:'subs-card-head'},photo,el('div',{class:'subs-product'},el('h2',{},row.title),el('p',{},el('span',{class:'subs-plan'},row.plan),expiry)),remaining));
+  if(row.planStopped){
+   item.append(el('p',{class:'subs-renew-status'},'Plan dayandırılıb — bitmə: ',time.cloneNode(true)));
+   expiry?.remove();
+   return item;
+  }
   if(row.paidRenewal){
    ensureRenewalCardStyle();
    const old=row.paidRenewal.expiresOn||row.expiresOn;

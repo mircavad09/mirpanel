@@ -10,7 +10,7 @@ export async function roomStates(db,{groupId=null,roomId=null,deliveryId=null,de
  const {rows}=await db.query(`select r.*,r.stock_ends_on::text stock_end,g.account_cipher,g.ends_on::text group_end,g.created_at stock_created_at,
   ${legacy?'a.paid_until::text legacy_paid_until,a.created_at bound_at,':''}
   ${managed?'s.unexpired,s.synthetic,s.held,s.assigned,(v.id is not null) sellable,':''}
-  d.line_index,d.delivered_at,d.message_cipher,d.quantity delivery_quantity,o.quantity order_quantity,o.service_expires_on::text,
+  d.line_index,d.delivered_at,d.message_cipher,d.quantity delivery_quantity,o.quantity order_quantity,o.service_expires_on::text,to_jsonb(o)->'plan_stop_snapshot' plan_stop,
   coalesce(to_jsonb(d)->>'service_expires_at',case when o.quantity=1 and
    (jsonb_typeof(o.checkout_snapshot->'items') is distinct from 'array' or jsonb_array_length(o.checkout_snapshot->'items')=1)
    then to_jsonb(o)->>'service_expires_at' end) exact_expiry,
@@ -51,10 +51,10 @@ export async function roomStates(db,{groupId=null,roomId=null,deliveryId=null,de
   order by r.group_id,r.room_key,r.id ${lock?'for update of r':''}`,[groupId,roomId,deliveryId,deliveryIds,roomIds]);
  return rows.map(room=>{
   if(room.historical_source_id)room.order_code=room.historical_order_code;
-  const period=room.legacy_paid_until||room.historical_paid_until?{expiresOn:room.legacy_paid_until||room.historical_paid_until,renewed:!!room.historical_paid_until}:room.purchase_paid&&room.user_id?roomPaidPeriod(room):null;
+  const period=room.plan_stop?.expiresOn?{expiresOn:room.plan_stop.expiresOn,months:room.plan_stop.used}:room.legacy_paid_until||room.historical_paid_until?{expiresOn:room.legacy_paid_until||room.historical_paid_until,renewed:!!room.historical_paid_until}:room.purchase_paid&&room.user_id?roomPaidPeriod(room):null;
   const line=room.checkout_snapshot?.items?.[room.line_index];
   const paidUntilAt=period&&!room.legacy_paid_until
-   ?exactExpiry({expiresOn:period.expiresOn,explicitAt:room.exact_expiry||line?.serviceExpiresAt}).at:null;
+   ?(room.plan_stop?.cutoffAt||exactExpiry({expiresOn:period.expiresOn,explicitAt:room.exact_expiry||line?.serviceExpiresAt}).at):null;
   const active=!!period&&(room.today<period.expiresOn||room.today===period.expiresOn&&
    (!paidUntilAt||Date.parse(paidUntilAt)>Date.now()));
   room.paidUntilAt=paidUntilAt;

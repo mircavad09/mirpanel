@@ -1,3 +1,4 @@
+import {changeOrderPlan,publicPlanStop,canPreviewPlanStop} from './order-plan-stop.mjs';
 import {TOKEN_PRODUCT} from './community/tokens.mjs';
 import {applyDeliveryRecovery,scanUnreadableDeliveries} from './community/delivery-credential-recovery.mjs';
 import {orderProcurementCost} from './order-procurement-cost.mjs';
@@ -976,7 +977,16 @@ export function createPaymentSystem(options) {
       const pageRows=new Map();
       const listingStarted = performance.now();
       const sellerProducts=options.sellerProducts?.(request)||undefined;
-      const orders = await store.listOrders(query, matchingProducts || [], {sellerProducts,includeEpoint:options.epointEvidenceAllowed?.(request)===true,orderResponseTimes:canDeliver?options.orderResponseTimes:undefined,firstPageSelector:canDeliver&&!sellerProducts?options.firstPageSelector:undefined,renewalProgress:canDeliver?options.renewalProgress:undefined,pendingDeliveries:canDeliver?options.pendingDeliveries:undefined,pendingDeliveryProgress:canDeliver?options.pendingDeliveryProgress:undefined,deliveryCompletions:canDeliver?options.deliveryCompletions:undefined,orderRefunds:canDeliver?options.orderRefunds:undefined,onPageRows:canDeliver?rows=>{for(const row of rows)pageRows.set(row.id,row);}:undefined});
+      const orders = await store.listOrders(query, matchingProducts || [], {sellerProducts,planStopFacts:canDeliver&&options.supplierPool?async ids=>{
+        if(!ids.length)return new Map();
+        const pool=await options.supplierPool();
+        const {rows}=await pool.query("select id,to_jsonb(o)->'plan_stop_snapshot' plan_stop_snapshot,to_jsonb(o)->>'plan_stopped_at' plan_stopped_at,to_jsonb(o)->>'recognized_amount' recognized_amount from public.payment_orders o where id=any($1::uuid[]) and to_jsonb(o)->>'plan_stopped_at' is not null",[ids]);
+        return new Map(rows.map(row=>[row.id,row]));
+      }:undefined,includeEpoint:options.epointEvidenceAllowed?.(request)===true,orderResponseTimes:canDeliver?options.orderResponseTimes:undefined,firstPageSelector:canDeliver&&!sellerProducts?options.firstPageSelector:undefined,renewalProgress:canDeliver?options.renewalProgress:undefined,pendingDeliveries:canDeliver?options.pendingDeliveries:undefined,pendingDeliveryProgress:canDeliver?options.pendingDeliveryProgress:undefined,deliveryCompletions:canDeliver?options.deliveryCompletions:undefined,orderRefunds:canDeliver?options.orderRefunds:undefined,onPageRows:canDeliver?rows=>{for(const row of rows)pageRows.set(row.id,row);}:undefined});
+      if(canDeliver&&!request.adminSession?.team)for(const order of orders.orders||[]){
+        const raw=pageRows.get(order.id);
+        if(raw){order.planStop=publicPlanStop(raw);order.canStopPlan=canPreviewPlanStop(raw);}
+      }
       const listingMs = performance.now()-listingStarted;
       if(query.countsOnly==='true'){json(response,200,orders);return true;}
       if(query.reportOnly==='true'){json(response,200,{statistics:orders.statistics,missingCosts:orders.missingCosts,costReview:orders.costReview,reportScope:orders.reportScope,filters:orders.filters,appliedFilters:orders.appliedFilters});return true;}
@@ -1045,6 +1055,15 @@ export function createPaymentSystem(options) {
     if (request.method === "POST" && url.pathname === "/api/admin/payment-settings") {
       const body = await readBody(request, 20_000);
       json(response, 200, { settings: await store.updateSettings(body, actorName) }); return true;
+    }
+    const stopMatch=url.pathname.match(/^\/api\/admin\/payment-orders\/([0-9a-f-]+)\/plan-stop$/i);
+    if(stopMatch&&['GET','POST'].includes(request.method)){
+      if(request.adminSession?.team||!await options.deliveryRecoveryOwner?.(request))throw Object.assign(Error('Əməliyyat yalnız sahibə açıqdır.'),{status:403});
+      const id=safeUuid(stopMatch[1]);
+      if(!id)throw Object.assign(Error('Sifariş ID-si düzgün deyil.'),{status:400});
+      const input=request.method==='POST'?await readBody(request,4000):{action:'preview'};
+      const pool=await options.supplierPool();
+      json(response,200,await changeOrderPlan(pool,id,{...input,actor:actorName}));return true;
     }
     const orderMatch = url.pathname.match(/^\/api\/admin\/payment-orders\/([0-9a-f-]+)(?:\/(approve|reject|contacted|receipt|details|delivery|delivery-recheck|procurement-cost|cancel-fulfillment|completed-refund|status-share|share-image))?$/i);
     if (orderMatch) {

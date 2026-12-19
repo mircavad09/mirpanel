@@ -229,7 +229,7 @@
       <div class="paymentOrderCardHeader">${expiring ? `<label class="paymentOrderSelect"><input type="checkbox" data-expiring-order-select aria-label="${escp(order.orderCode)} sifarişini seç"${selected ? " checked" : ""}></label>` : ""}
         <strong class="paymentOrderCardNumber">№ ${escp(order.orderCode)}</strong>
         <button class="btn compact" type="button" data-copy-order-id aria-label="${escp(order.orderCode)} sifariş nömrəsini kopyala">Kopyala</button>
-        <button class="paymentOrderCardToggle" type="button" data-order-toggle aria-label="Sifariş № ${escp(order.orderCode)}" aria-expanded="${expanded}" aria-controls="${detailId}" aria-describedby="${timeId}"><span class="paymentOrderCardMeta"><span class="statusPill status-${escp(expiring ? order.expiry?.code : partialLabel?'partial_cancelled':displayStatus)}">${escp(order.subscriptionEnded ? 'Bitdi' : compactRenewal ? "Ödənilib" : expiring ? order.expiry?.label : (order.supplierProgress?.waitingBalance?"Epinby balansı gözlənilir":order.supplierProgress?.processing?"İcra olunur":order.paymentSource==='epoint'&&!order.paymentConfirmed?(displayStatus==='rejected'?'Uğursuz':displayStatus==='cancelled'?'Ləğv edildi':'Gözləyir'):(displayStatus==='cancelled'&&order.cancellation?.mode==='completed_refund'?'Ləğv edilib — MirPanel balansına qaytarılıb':(partialLabel||statusLabel[displayStatus]))) || "Yoxlanılır")}</span>${orderTimeMarkup(order.createdAt,timeId)}</span><span class="paymentOrderCardPreview">${escp(product)}</span><b class="paymentOrderCardPreview">${escp(money(order.amount,order.currency))}</b><span class="paymentOrderCardArrow" aria-hidden="true">⌄</span></button>
+        <button class="paymentOrderCardToggle" type="button" data-order-toggle aria-label="Sifariş № ${escp(order.orderCode)}" aria-expanded="${expanded}" aria-controls="${detailId}" aria-describedby="${timeId}"><span class="paymentOrderCardMeta"><span class="statusPill status-${escp(expiring ? order.expiry?.code : partialLabel?'partial_cancelled':displayStatus)}">${escp(order.subscriptionEnded ? 'Bitdi' : compactRenewal ? "Ödənilib" : expiring ? order.expiry?.label : (order.supplierProgress?.waitingBalance?"Epinby balansı gözlənilir":order.supplierProgress?.processing?"İcra olunur":order.paymentSource==='epoint'&&!order.paymentConfirmed?(displayStatus==='rejected'?'Uğursuz':displayStatus==='cancelled'?'Ləğv edildi':'Gözləyir'):(displayStatus==='cancelled'&&order.cancellation?.mode==='completed_refund'?'Ləğv edilib — MirPanel balansına qaytarılıb':(partialLabel||statusLabel[displayStatus]))) || "Yoxlanılır")}</span>${order.planStop?.stopped?'<span class="statusPill">Plan dayandırılıb · '+Number(order.planStop.used)+'/'+Number(order.planStop.months)+' ay</span>':''}${orderTimeMarkup(order.createdAt,timeId)}</span><span class="paymentOrderCardPreview">${escp(product)}</span><b class="paymentOrderCardPreview">${escp(money(order.amount,order.currency))}</b><span class="paymentOrderCardArrow" aria-hidden="true">⌄</span></button>
       </div>
       ${displayStatus==='preparing'&&/^\d{4}-\d{2}-\d{2}$/.test(order.renewalSourceDate||'')?`<p class="renewalPendingBadge"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2"><path d="M20 7v5h-5 M4 17v-5h5 M5 8a8 8 0 0 1 13-2l2 3 M19 16a8 8 0 0 1-13 2l-2-3"/></svg> Yenilənib — köhnə abunə ${escp(order.renewalSourceDate.split('-').reverse().join('.'))}-da bitdi</p>`:''}
       <div class="paymentOrderCardDetails${compactCompleted?' isCompactCompleted':''}" id="${detailId}"${expanded?'':' hidden'}>
@@ -248,6 +248,7 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
       ${compactCompleted?'':costButton}
       <div class="paymentOrderActions">
         ${compactCompleted?costButton:''}
+        ${manage&&!window.MirpanelTeam&&order.planStop?.canUndo?'<button type="button" class="btn" data-plan-stop="undo">Dayandırmanı ləğv et</button>':manage&&!window.MirpanelTeam&&order.canStopPlan?'<button type="button" class="btn" data-plan-stop="stop">Planı dayandır</button>':''}
         ${manage&&fullyDelivered&&window.MirpanelTeam?.role!=='seller'?'<button class="btn orderStatusShareButton" type="button" data-order-status-share>Status üçün paylaş</button>':''}
         ${(teamView?window.MirpanelTeam?.role==='staff':manage)&&(fullyDelivered||order.deliveryCredentialRecovery||order.cancellation?.mode==='completed_refund')&&(order.paymentConfirmed||['approved','completed'].includes(order.status))&&!['cancelled','rejected','expired'].includes(order.status)&&!order.cancellation?.full?'<button class="btn danger" type="button" data-completed-refund>Ləğv et</button>':''}
         ${compactCompleted?'':costEvidence}
@@ -940,6 +941,36 @@ ${(compactRenewal?[]:(order.renewals||[order.renewal])).filter(Boolean).map(r=>`
     finally { paymentState.costSaving = false; renderCosts(); }
   }
 
+  async function openPlanStop(card,trigger){
+    const endpoint='/api/admin/payment-orders/'+card.dataset.paymentOrderId+'/plan-stop';
+    if(document.querySelector('.paymentPlanStopDialog[open]'))return;
+    const undo=trigger.dataset.planStop==='undo';
+    const quote=undo?null:await paymentApi(endpoint);
+    const dialog=document.createElement('dialog');
+    dialog.className='paymentPlanStopDialog';
+    dialog.innerHTML='<form method="dialog"><h2></h2><p></p><label>Səbəb (istəyə görə)<br><textarea maxlength="500" rows="3"></textarea></label><p role="alert"></p><div><button type="button" class="btn primary" data-confirm></button> <button class="btn" value="close">Bağla</button></div></form>';
+    dialog.querySelector('h2').textContent=undo?'Dayandırma ləğv edilsin?':'Plan dayandırılsın?';
+    dialog.querySelector('p').textContent=undo?'Planın əvvəlki bitmə tarixi və gəlir göstəriciləri bərpa olunacaq.':
+      'İstifadə edilən: '+quote.used+' ay ('+money(quote.retained,'AZN')+'). Qalan '+quote.remainingMonths+' ay ('+money(quote.voided,'AZN')+') qazancdan çıxılacaq. Müştəriyə geri ödəniş EDİLMƏYƏCƏK.';
+    dialog.querySelector('label').hidden=undo;
+    const submit=dialog.querySelector('[data-confirm]');
+    submit.textContent=undo?'Dayandırmanı ləğv et':'Dayandır';
+    dialog.addEventListener('close',()=>{dialog.remove();if(trigger.isConnected)trigger.focus();},{once:true});
+    submit.addEventListener('click',async()=>{
+      if(submit.disabled)return;
+      submit.disabled=true;
+      try{
+        await paymentApi(endpoint,{method:'POST',body:JSON.stringify({action:undo?'undo':'stop',
+          reason:dialog.querySelector('textarea').value,expected:quote})});
+        dialog.close();
+        invalidateOrders({historicalFinance:true});
+        await loadOrders({automatic:true});
+        toast(undo?'Dayandırma ləğv edildi.':'Plan dayandırıldı.');
+      }catch(error){dialog.querySelector('[role="alert"]').textContent=error.message;submit.disabled=false;}
+    });
+    document.body.append(dialog);
+    dialog.showModal();
+  }
   function invalidateOrders({historicalFinance=false}={}) {
     orderRevision += 1;
     orderPages.clear();
@@ -1644,6 +1675,12 @@ const rows=data.rows||[];list.innerHTML=`<div class="warningBox">Bu qeydlər avt
         if (card && event.target.closest("[data-order-details]")) await handleOrderAction(card, "details");
         if (card && event.target.closest("[data-order-delivery]")) await handleOrderAction(card, "delivery");
         if (card && event.target.closest("[data-order-procurement-cost]")) await handleOrderAction(card, "procurement-cost");
+        const stopTrigger=card&&event.target.closest('[data-plan-stop]');
+        if(stopTrigger){
+          stopTrigger.disabled=true;
+          try{await openPlanStop(card,stopTrigger);}finally{stopTrigger.disabled=false;}
+          return;
+        }
         if(card&&event.target.closest('[data-order-status-share]')){
           const trigger=event.target.closest('[data-order-status-share]');trigger.disabled=true;
           try{const m=await import('/order-status-share.js?v=order-card-20261203');await m.openStatusShare({id:card.dataset.paymentOrderId,api:paymentApi,trigger});}

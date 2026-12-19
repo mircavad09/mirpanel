@@ -1811,3 +1811,9 @@ th {
 }
 
 .statusPill.status-partial_cancelled,.sellerOrderBadge[data-state=partial]{background:#323029;color:#f2cc63}
+
+.paymentPlanStopDialog{box-sizing:border-box;width:min(480px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:20px;border:1px solid #454a54;border-radius:14px;background:#1d2024;color:#f5f6f8;line-height:1.5}
+.paymentPlanStopDialog::backdrop{background:rgb(0 0 0 / 65%)}
+.paymentPlanStopDialog h2{margin-top:0}
+.paymentPlanStopDialog textarea{box-sizing:border-box;width:100%;font:inherit}
+.paymentPlanStopDialog [role="alert"]{color:#ffabab}

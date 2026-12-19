@@ -89,7 +89,7 @@ function savedUnitCents(line,total=null,quantity=1){
 async function readBases(pool,users,source=null,today=bakuDate(),history=false){
  const rows=(await pool.query(`
   select l.user_id,o.id as order_id,o.order_code,o.product_id,o.product_title,o.plan_name,o.checkout_snapshot,o.amount::text,o.currency,o.quantity,
-   o.service_expires_on::text, o.duration_months,o.completed_at,d.line_index,d.delivered_at,
+   o.service_expires_on::text, to_jsonb(o)->'plan_stop_snapshot' as plan_stop, o.duration_months,o.completed_at,d.line_index,d.delivered_at,
    coalesce(to_jsonb(d)->>'service_expires_at',to_jsonb(o)->>'service_expires_at') exact_expiry,
    case when d.quantity>1 then md5(d.id::text||':'||unit.n)::uuid else coalesce(d.id,o.id) end as id,
    unit.n+coalesce((select sum(prior.quantity)::int from mirpanel_community.customer_order_deliveries prior
@@ -119,7 +119,8 @@ async function readBases(pool,users,source=null,today=bakuDate(),history=false){
   const lastPurchaseCents=r.currency==='AZN'?savedUnitCents(line??r.checkout_snapshot,line&&items.length!==1?null:r.amount,line?.quantity??r.quantity??1):null;
   const expiresOn=stored||expiration(startsOn,period),explicitAt=r.exact_expiry||saved?.serviceExpiresAt;
   const deliveredAt=r.delivered_at?.toISOString?.()||r.delivered_at;
-  const timing=exactExpiry({expiresOn,explicitAt,deliveredAt,period});
+  const stop=r.plan_stop;
+  const timing=stop?.cutoffAt?{at:stop.cutoffAt,source:'plan-stop'}:exactExpiry({expiresOn,explicitAt,deliveredAt,period});
   // The ordinary Netflix calendar rule stores the last covered day, while
   // the full paid interval from delivery ends on the following date.
   const netflixDueAt=productId==='netflix'&&(timing.at||!explicitAt&&deliveredAt&&period?.unit==='months'&&
@@ -127,7 +128,7 @@ async function readBases(pool,users,source=null,today=bakuDate(),history=false){
    exactExpiry({expiresOn:shiftCalendarDays(expiresOn,1),deliveredAt,period}).at)||null;
   return [{id:r.id,userId:r.user_id,orderId:r.order_id,orderCode:String(r.order_code),sourceLine:(r.line_index??0)+1,sourceUnit:r.unit,productId,title:line?.title??r.product_title,plan:label,
    roomStock:saved?.roomStock===true,image:line?.image??r.checkout_snapshot?.image??'',planKey:line?.sourcePlanKey??r.checkout_snapshot?.sourcePlanKey??null,lastPurchaseCents,
-   expiresOn,expiresAt:timing.at,netflixDueAt,expiryTimeSource:timing.source,estimated:!stored&&!!period&&!!startsOn,startsOn}];
+   expiresOn:stop?.expiresOn??expiresOn,planStopped:!!stop?.cutoffAt,expiresAt:timing.at,netflixDueAt:stop?.cutoffAt??netflixDueAt,expiryTimeSource:timing.source,estimated:!stored&&!!period&&!!startsOn,startsOn}];
  });
  entries.push(...await legacySubscriptions(pool,users,source),...await readyAssignmentSubscriptions(pool,users,source));
  if(!entries.length)return entries;
@@ -167,6 +168,7 @@ async function readBases(pool,users,source=null,today=bakuDate(),history=false){
   bySource.get(key).push(event);
  }
  return entries.map(entry=>{
+  if(entry.planStopped){entry.days=dayDiff(today,entry.expiresOn);return entry;}
   const attempts=bySource.get(entry.userId+':'+entry.id)||[];
   const applied=attempts.filter(e=>e.expires_on&&!['cancelled','rejected','expired'].includes(e.status)).sort((a,b)=>b.expires_on.localeCompare(a.expires_on))[0];
   if(applied&&(!history||applied.plan?.renewalKind==='existing')){
@@ -219,6 +221,7 @@ export async function verifyRenewal(pool,user,id,productId,expected,{existing=fa
  if(lock)await pool.query('select pg_advisory_xact_lock(hashtextextended($1,0))',['renew-existing:'+user+':'+id]);
  const x=(await bases(pool,user,id))[0];
  if(!x||x.productId!==productId)throw fail(404,'Abunəlik tapılmadı.');
+ if(x.planStopped)throw fail(409,'Plan dayandırılıb.');
  let roomId=null;
  if(productId==='netflix'){
   const state=netflixRoomState(x,await netflixAssignments(pool,user,[x]));
@@ -325,6 +328,7 @@ export async function verifyNetflixPurchase(c,user,id,expected,{previousPayment=
  await c.query('select pg_advisory_xact_lock(714025001)');
  const x=(await bases(c,user,id,true))[0];
  if(x?.productId!=='netflix'||!x.expiresOn)throw fail(404,'Netflix Şəxsi abunəliyi tapılmadı.');
+ if(x.planStopped)throw fail(409,'Plan dayandırılıb.');
  if(expected!==x.expiresOn)throw fail(409,'Abunəliyin müddəti dəyişib. Paketləri yenidən açın.');
  if((await c.query("select 1 from mirpanel_community.scheduled_renewals where user_id=$1 and source_id=$2 and state<>'cancelled'",[user,id])).rowCount)
   throw fail(409,'Bu abunə üçün yeniləmə artıq ödənilib.');
