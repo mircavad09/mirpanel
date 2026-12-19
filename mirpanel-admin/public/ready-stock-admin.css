@@ -362,5 +362,3 @@
 .readyAccountActionsItems [data-action="delete"]{color:#ff8e8e}
 
 /* Bulk add: a row whose e-mail is already in stock stays with an orange note. */
-.readyStockEntry.readyStockDuplicate input[name=email]{border-color:#f59e0b;box-shadow:0 0 0 1px #f59e0b inset}
-.readyStockDuplicateNote{grid-column:1/-1;margin:2px 0 6px;color:#f59e0b;font-size:13px;font-weight:600}
