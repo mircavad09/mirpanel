@@ -85,8 +85,9 @@ export async function changeOrderPlan(pool,id,{action='preview',actor,reason='',
    const start=deliveries[0]?.on_date??bakuDate(order.completed_at),today=bakuDate(now);
    const originalExpiry=order.service_expires_on||addCalendarMonthsMinusDay(start,months);
    const amounts=planStopAmounts({totalCents:decimalToCents(order.amount),months,start,today});
-   if(!amounts||originalExpiry<today||!amounts.remainingMonths||amounts.expiresOn>=originalExpiry)
-     throw fail(409,'Dayandırıla bilən qalan ay yoxdur.');
+   if(!amounts||originalExpiry<today)throw fail(409,'Bu sifariş aktiv çoxaylıq plan deyil.');
+   // A day already paid for can stay available, but stopping must never extend the original term.
+   if(amounts.expiresOn>originalExpiry)amounts.expiresOn=originalExpiry;
    result={...amounts,stopped:false};
    if(action==='stop'){
     if(expected?.expiresOn!==amounts.expiresOn||expected?.retained!==amounts.retained||expected?.voided!==amounts.voided)

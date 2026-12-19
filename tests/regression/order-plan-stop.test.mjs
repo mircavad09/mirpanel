@@ -15,6 +15,9 @@ test('6-month stop counts the next begun month at midnight Baku',()=>{
  assert.equal(row.expiresOn,'2026-03-30');
  assert.equal(row.retained,'6.67');
  assert.equal(row.voided,'13.33');
+ const last=planStopAmounts({...base,today:'2026-07-02'});
+ assert.equal(last.used,6);
+ assert.equal(last.voided,'0.00');
 });
 
 

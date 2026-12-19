@@ -68,7 +68,7 @@ export function aggregateSnapshotRows(rows = []) {
 export function reportOrderFinance(order,refundCents=0,supplierLines,currentCosts){
  const report=recordedOrderFinance(order,refundCents,supplierLines,currentCosts);
  const {used,months}=order.plan_stop_snapshot??{};
- if(order.recognized_amount==null||!Number.isInteger(used)||!Number.isInteger(months)||used<1||months<=used)return report;
+ if(order.recognized_amount==null||!Number.isInteger(used)||!Number.isInteger(months)||used<1||months<used)return report;
  const recognized=decimalToCents(order.recognized_amount);
  const original=decimalToCents(report.sale_price_snapshot);
  const sale=recognized<original?recognized:original;
