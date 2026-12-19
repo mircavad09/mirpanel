@@ -23,7 +23,7 @@ export function renewalCard(row,now=Date.now()){
  const waiting=row.state==='paid_waiting'||['authorized','needs_funds','blocked'].includes(row.state);
  let image='';
  try{const u=new URL(row.image||'',location.origin);if(row.image&&['http:','https:'].includes(u.protocol))image=`<img src="${esc(u.href)}" width="36" height="36" alt="" loading="lazy">`;}catch{}
- const problemOrderId=['paid_waiting','awaiting_delivery'].includes(row.state)&&(row.problemOrderId||row.orderId);
+ const problemOrderId=['paid_waiting','awaiting_delivery'].includes(row.state)&&(row.orderId||(!Object.hasOwn(row,'orderId')&&row.orderCode));
  return `<article class="renewalCard${end?' hasExpiry':''}"${problemOrderId?` data-payment-order-id="${esc(problemOrderId)}"`:''}>
   <div class="renewalRowDetails"><div class="renewalCardTop">
    ${row.orderCode?`<strong>№ ${esc(row.orderCode)}</strong>`:''}

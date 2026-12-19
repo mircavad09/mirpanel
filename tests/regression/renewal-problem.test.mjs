@@ -9,4 +9,5 @@ test('held and due renewal cards use the real order for problem reporting',()=>{
   assert.match(renewalCard({...row,state}),new RegExp('data-renewal-problem="'+orderId+'"'));
  assert.doesNotMatch(renewalCard({...row,state:'delivered'}),/data-renewal-problem/);
  assert.doesNotMatch(renewalCard({...row,orderId:null,state:'paid_waiting'}),/data-renewal-problem/);
+ assert.match(renewalCard({orderCode:'100',state:'paid_waiting'}),/data-renewal-problem="100"/);
 });
