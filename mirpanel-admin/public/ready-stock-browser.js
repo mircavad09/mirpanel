@@ -13,7 +13,7 @@ export function sortStockRows(rows){return [...rows].sort((a,b)=>order.compare(a
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
 const unitKey=r=>r.kind+':'+r.id;
 const key=r=>unitKey(r)+(r.saleKey?':'+r.saleKey+(r.historical?':'+(r.email||''):''):'');
-export function createStockBrowser({translate:ui,search,renderRow,onProblem,onReady}){
+export function createStockBrowser({translate:ui,search,renderRow,onProblem,onReady,onAccountAction}){
  const root=el('section','readyStockBrowser'),header=el('div','readyStockBrowserHeader');
  const label=el('label','readyStockSearch'),input=el('input'),clear=el('button','btn',ui('Təmizlə'));
  label.append(el('span','sr-only',ui('Axtar: e-poçt, sifariş, otaq, PIN')));
@@ -66,6 +66,8 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
   else if(chain?.before||row.data.type==='replacement')heading.append(badge(ui('Əvəzləmə'),true));
 
   const meta=[row.product,row.plan,row.room].filter(Boolean);
+  if(row.bucket==='ready'&&row.kind==='account'&&row.email&&state.rows.filter(other=>other.bucket==='ready'&&other.kind==='account'&&other.email?.trim().toLowerCase()===row.email.trim().toLowerCase()).length>1)
+   heading.append(badge(ui('Təkrar'),false));
   const added=dateLabel(row.data.createdAt,date);
   if(added)meta.push(ui('Əlavə edilib:')+' '+added);
   const main=el('div','readyStockRecordMain');main.append(heading,el('p','readyStockRecordMeta',meta.join(' · ')));
@@ -128,12 +130,27 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
   if(row.manage){
    const operations=el('div','readyStockRecordOperations');
    operations.hidden=true;
-   const show=()=>{if(!operations.firstChild)operations.append(renderRow(row));operations.hidden=false;return operations;};
+   const mount=()=>{if(!operations.firstChild)operations.append(renderRow(row));return operations;};
+   const show=()=>{mount();operations.hidden=false;};
+   if(row.kind==='account'&&row.bucket==='ready'&&onAccountAction&&!row.historical){
+    for(const [icon,title,action] of [['👁','Bax','copy'],['✎','Redaktə et','edit']]){
+     const button=el('button','btn',icon);button.type='button';button.setAttribute('aria-label',ui(title));
+     button.onclick=()=>onAccountAction(row,action==='copy'?'view':action,button);actions.append(button);
+    }
+    const more=el('details','readyAccountActionsMenu'),summary=el('summary','btn','⋯');
+    summary.setAttribute('aria-label',ui('Əlavə əməliyyatlar'));more.append(summary);
+    const menu=el('div','readyAccountActionsItems');
+    for(const [title,action] of [['Müştəriyə ver','bind'],['Məlumatı kopyala','copy'],['Sil','delete']]){
+     const button=el('button','btn',ui(title));button.type='button';
+     button.onclick=()=>{more.open=false;void onAccountAction(row,action,button);};menu.append(button);
+    }
+    more.append(menu);actions.append(more);return node;
+   }
    for(const [icon,title,selector] of [['👁','İdarə et',null],['✎','Redaktə et','.readyAccountEdit,.netflixRoomEditAction'],['🗑','Sil','.readyAccountDelete,.netflixRoomDeleteAction']]){
     if(title==='Sil'&&(row.data.reviewNote||row.bucket==='sold'||row.kind==='room'&&!row.data.canDelete))continue;
     const button=el('button','btn',icon);button.type='button';button.setAttribute('aria-label',ui(title));
     if(row.historical&&selector){button.disabled=true;button.title=ui('Satış tarixçəsi');}
-    button.onclick=()=>{if(selector)show().querySelector(selector)?.click();else if(chain?.flow?.length)showChain(row);else if(operations.hidden)show();else operations.hidden=true;};
+    button.onclick=()=>{if(selector)mount().querySelector(selector)?.click();else if(chain?.flow?.length)showChain(row);else if(operations.hidden)show();else operations.hidden=true;};
     actions.append(button);
    }
    node.append(operations);

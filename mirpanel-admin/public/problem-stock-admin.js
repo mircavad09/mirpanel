@@ -145,7 +145,7 @@ export async function openProblemStock({api,endpoint,source,button,productName,t
     const row=items.find(item=>item.id===candidate.deliveryId);row.target=candidate.id;
     for(const [key,input] of Object.entries(row.fields))input.value=candidate[key]||'';
    }
-   status.textContent=stock.length===selected().length?t('Stok məlumatları dolduruldu.'):t(deliveryId?'Stokda uyğun hesab yoxdur.':'Bəzi sətirlər üçün uyğun boş stok tapılmadı.');
+   status.textContent=stock.length===selected().length?t('Stok məlumatları dolduruldu.'):stock.length+' / '+selected().length+' '+t('sətir dolduruldu. Qalan sətirlər üçün uyğun boş stok tapılmadı.');
    if(stock.length){
     available=0;stockHint.textContent=t('Rezerv müddəti: 15 dəqiqə');
     const expires=Math.min(...stock.map(row=>Date.parse(row.expiresAt)));

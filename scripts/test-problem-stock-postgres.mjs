@@ -72,7 +72,7 @@ try{
  await pool.query('insert into ready_stock_batches values($1,$2),($3,$4)',[batch,'team-seller:'+seller,foreignBatch,'team-seller:'+other]);
  await pool.query('insert into seller_balance_ledger values($1,-300)',[seller]);
  async function seedStock(deliveryId,emailAddress,batchId=batch){
-  const id=randomUUID(),account={email:emailAddress,password,endsOn:'2099-01-01'};
+  const id=randomUUID(),account={email:emailAddress,password,...(deliveryId?{endsOn:'2099-01-01'}:{})};
   await pool.query("insert into ready_stock_units(id,product_id,plan_key,plan_signature,message_cipher,delivery_id,batch_id) values($1,'capcut','0','fixture',$2,$3,$4)",
    [id,encode({id,scope:['capcut','0','fixture'],account}),deliveryId,batchId]);return id;
  }
