@@ -1,4 +1,4 @@
-import {createStockBrowser} from './ready-stock-browser.js?v=stock-editor-1';
+import {createStockBrowser} from './ready-stock-browser.js?v=stock-menu-1';
 import {visiblePoll} from '/community-assets/visible-poll.js';
 import {openProblemStock} from './problem-stock-admin.js?v=stock-editor-1';
 import {mountNetflixAccountRestock,attachPasswordVisibility} from './netflix-account-restock.js?v=visible-password-1';
