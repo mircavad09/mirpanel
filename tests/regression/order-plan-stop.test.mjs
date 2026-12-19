@@ -73,7 +73,6 @@ test('PostgreSQL stop, replay and same-day undo affect only the selected plan', 
   assert.deepEqual(undone,{service_expires_on:'2027-02-22',expiry_notification_on:'2027-02-21',recognized_amount:null});
  }finally{
   await pool.end();
-  try{await control.query('drop database '+database);}finally{await control.end();}
+  try{await control.query('drop database '+database+' with (force)');}finally{await control.end();}
  }
 });
-

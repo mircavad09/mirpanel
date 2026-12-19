@@ -115,4 +115,3 @@ async function audit(db,id,actor,action,metadata){
  await db.query(`insert into public.payment_audit_log (actor_type,actor_ref,action,entity_type,entity_id,metadata)
   values ('admin',$1,$2,'order',$3,$4)`,[actor,action,id,JSON.stringify(metadata)]);
 }
-
