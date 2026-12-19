@@ -34,7 +34,7 @@ const server=http.createServer(async(req,res)=>{
    if(action==='session'||action==='thread')return json({authenticated:true,accountId:'a',config:{aiEnabled:true},thread,messages,typingUntil});
    return json({});
   }
-  if(!/^\/(?:community-assets\/[a-z.-]+|support-widget\.css|checkout-sounds\.js)$/.test(path)){res.statusCode=404;return res.end();}
+  if(!/^\/(?:community-assets\/[a-z.-]+|support-widget\.css|checkout-sounds\.js|notification-sounds\.js)$/.test(path)){res.statusCode=404;return res.end();}
   const file=path.startsWith('/community-assets/')?'mirpanel-admin/community/public/'+action:action;
   return respond(file.endsWith('.svg')?'image/svg+xml':file.endsWith('.css')?'text/css':'text/javascript',await fs.readFile(file));
  }catch{res.statusCode=404;res.end();}
