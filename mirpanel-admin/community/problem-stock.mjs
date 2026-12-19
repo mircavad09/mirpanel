@@ -132,7 +132,7 @@ async function stockTargets(db,security,actor,source,isRoom,unavailable,targetId
   const unit=source.unit;
   const held=(await db.query(`select 1 from ${S}shop_lines l join public.payment_reservations p on p.id=l.reservation_id
    where l.product_id=$1 and l.snapshot->>'sourcePlanKey'=$2 and l.snapshot->>'signature'=$3
-   and ((p.status='reserved' and p.expires_at>clock_timestamp()) or p.status='reviewing') limit 1`,scopeKeys.map(key=>unit[key]))).rowCount;
+   and p.status in ('reserved','reviewing') and p.expires_at>clock_timestamp() limit 1`,scopeKeys.map(key=>unit[key]))).rowCount;
   if(held&&!hold)return [];
   const free=await freeManagementClause(db,'u',undefined,{includeReplacementHold:!!hold});
   const {rows}=await db.query(`select u.id,u.product_id,u.plan_key,u.plan_signature,u.message_cipher,to_jsonb(u)->'replacement_hold' replacement_hold,b.actor stock_actor from ${S}ready_stock_units u join ${S}ready_stock_batches b on b.id=u.batch_id
