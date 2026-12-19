@@ -18,7 +18,7 @@ test('metal checkout uses a single-line price-free label and keeps the synchrono
 test('unified login issues the existing role cookies and redirects the legacy URL', {timeout:90000},async()=>{
  process.env.MIRPANEL_RUNTIME_ROLE='web';
  const h=await startTeamShell();
- const browser=await chromium.launch(process.platform==='win32'?{channel:'chrome'}:{});
+ const browser=await launch();
  try{
   const old=await fetch(h.base+'/team/login',{redirect:'manual'});
   assert.equal(old.status,301);
@@ -35,15 +35,16 @@ test('unified login issues the existing role cookies and redirects the legacy UR
    assert.match(r.headers.get('set-cookie'),new RegExp('^'+cookie+'='));
    assert.doesNotMatch(r.headers.getSetCookie()[0],/Max-Age/i);
    const page=await browser.newPage();
+   await page.route('**/*',route=>new URL(route.request().url()).origin===h.base?route.continue():route.abort());
    try{
     await page.goto(h.base+'/login.html');
     await page.getByRole('button',{name:'EN',exact:true}).click();
     await page.locator('#username').fill(data.username);
     await page.locator('#password').fill(data.password);
     await page.getByRole('button',{name:'Sign in',exact:true}).click();
-    await page.waitForURL(h.base+(role==='admin'?'/admin.html':'/team'));
+    await page.waitForURL(h.base+(role==='admin'?'/admin.html':'/team'),{waitUntil:'domcontentloaded',timeout:12000});
     await page.waitForFunction(()=>document.documentElement.lang==='en');
-    if(role==='admin')await page.locator('.navBtn[data-view=categories]').getByText('Categories',{exact:true}).waitFor();
+    if(role==='admin')await page.waitForFunction(()=>document.querySelector('.navBtn[data-view=categories]')?.textContent.trim()==='Categories');
    }finally{await page.close();}
   }
  }finally{await browser.close();await h.close();}
@@ -53,10 +54,12 @@ test('unified login issues the existing role cookies and redirects the legacy UR
 const artifactDir=process.env.MIRPANEL_LOGIN_ARTIFACTS;
 const designDir=process.env.MIRPANEL_LOGIN_DESIGNS;
 const pw=process.env.MIRPANEL_PLAYWRIGHT;
-const {chromium}=await import(pw?pathToFileURL(pw).href:'playwright');
+const engines=await import(pw?pathToFileURL(pw).href:'playwright');
+const engine=engines[process.env.MIRPANEL_LOGIN_ENGINE||'chromium'];
+const launch=()=>engine.launch(engine===engines.chromium&&process.platform==='win32'?{channel:'chrome'}:{});
 
 test('login language stays selected and checkout submits exactly once', {timeout:60000},async()=>{
- const browser=await chromium.launch(process.platform==='win32'?{channel:'chrome'}:{});
+ const browser=await launch();
  try{
   const host='https://mirpanel.test';
   const filenames=new Set(['login.html','login.js','panel-login.css','panel-login-language.js','mirpanel-ai-logo.svg']);
