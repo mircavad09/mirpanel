@@ -17,7 +17,9 @@ export async function searchReadyStock(pool,security,input,{historyOnly=false}={
   if(!release||!(await c.query('select enabled from mirpanel_community.ready_stock_release where id')).rows[0]?.enabled)throw Object.assign(Error('Hazır stok bağlıdır.'),{status:503});
   const search=fields=>stockSearchMatches(q,fields);
   if(!historyOnly&&input.sold===true){
-   const sold=summarizeSoldMatches(await soldStockHistory(c,security,{productId,events:true,search}));
+   const related=[];
+   const sold=summarizeSoldMatches(await soldStockHistory(c,security,{productId,events:true,search,relatedResults:related}));
+   sold.relatedResults=summarizeSoldMatches(related).results;
    await c.query('commit');return {matches,sold};
   }
   const history=await soldStockHistory(c,security,{productId,search});

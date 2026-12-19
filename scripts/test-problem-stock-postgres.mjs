@@ -148,7 +148,8 @@ try{
  const historical=await soldStockHistory(pool,security,{productId:'capcut',search:fields=>fields.includes(email)});
  const detached=historical.find(row=>row.id===buyers[0].stockId);
  assert(detached?.replacement);
- const chainSale=(await searchReadyStock(pool,security,{productId:'capcut',sold:true,q:email})).sold.results
+ const chainSearch=(await searchReadyStock(pool,security,{productId:'capcut',sold:true,q:email})).sold;
+ const chainSale=chainSearch.results
   .find(row=>row.id===detached.id&&row.chain?.after);
  assert.equal(chainSale.chain.flow.length,2);
  assert.equal(chainSale.chain.flow[0].from,email);
@@ -157,6 +158,10 @@ try{
  assert.equal(finalSale.chain.before.from,chainSale.chain.flow[0].to);
  assert.equal(finalSale.chain.after,null);
  assert(!JSON.stringify(finalSale).includes(password));
+ const relatedChain=chainSearch.relatedResults.filter(row=>row.saleKey===chainSale.saleKey);
+ assert.equal(relatedChain.length,2);
+ assert.equal(relatedChain.find(row=>!row.chain?.after)?.email,finalSale.email);
+ assert(!JSON.stringify(relatedChain).includes(password));
  const manualSource={...nextSource,eventId:finalSale.replacementEventId};
  assert.equal((await run(owner,{...manualSource,action:'open'})).rows.length,1);
  const thirdTarget=await seedStock(null,mailbox('third-level'));

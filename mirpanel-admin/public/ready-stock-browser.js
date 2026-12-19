@@ -13,7 +13,14 @@ export function sortStockRows(rows){return [...rows].sort((a,b)=>order.compare(a
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
 const unitKey=r=>r.kind+':'+r.id;
 const key=r=>unitKey(r)+(r.saleKey?':'+r.saleKey+(r.historical?':'+(r.email||''):''):'');
-export function createStockBrowser({translate:ui,search,renderRow,onProblem,onReady,onAccountAction}){
+const bakuDay=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',day:'numeric',month:'numeric',year:'numeric'});
+function searchDate(value){
+ const day=new Date(value);
+ if(!value||!Number.isFinite(day.getTime()))return '';
+ const parts=Object.fromEntries(bakuDay.formatToParts(day).map(p=>[p.type,p.value]));
+ return Number(parts.day)+' '+addedMonths[Number(parts.month)-1]+(parts.year===bakuDay.formatToParts(new Date()).find(p=>p.type==='year').value?'':' '+parts.year);
+}
+export function createStockBrowser({translate:ui,search,renderRow,onProblem,onReady,onAccountAction,onSoldView}){
  const root=el('section','readyStockBrowser'),header=el('div','readyStockBrowserHeader');
  const label=el('label','readyStockSearch'),input=el('input'),clear=el('button','btn',ui('Təmizlə'));
  label.append(el('span','sr-only',ui('Axtar: e-poçt, sifariş, otaq, PIN')));
@@ -56,7 +63,7 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
   const close=el('button','btn',ui('Bağla'));close.type='button';close.onclick=()=>dialog.close();
   dialog.append(flow,close);dialog.addEventListener('close',()=>dialog.remove(),{once:true});root.append(dialog);dialog.showModal();
  }
- function record(row){
+ function record(row,searchCard=false){
   const node=el('article','readyStockRecord');node.dataset.stockRecord=key(row);
   const heading=el('div','readyStockRecordHeading'),identity=el('strong','',row.email||row.room||ui('Hesab'));
   const {chain,problemPending}=row.data;
@@ -109,6 +116,15 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
     ui('Paylaşılan hesab')+' · '+occupied+'/'+limit+' '+ui('yer dolu')));
   }
   if(row.data.reviewNote)main.append(el('p','readyStockRecordMeta',row.data.reviewNote));
+  if(searchCard){
+   node.classList.add('readyStockSearchCurrent');
+   heading.replaceChildren(
+    el('span',problemPending?'readyStockSearchProblem':row.data.active===false?'readyStockSearchInactive':'readyStockSearchActive',
+     ui(problemPending?'❗ Problemli':row.data.active===false?'Son hesab':'✅ Hazırda müştəridədir')),identity);
+   const delivered=searchDate(chain?.before?.at||row.data.soldAt||row.data.assignedAt);
+   const position=chain?.before&&(chain.flow?.length||0);
+   main.replaceChildren(heading,el('p','readyStockSearchMeta',[delivered&&delivered+' '+ui('verildi'),position&&position+'-ci '+ui('əvəzləmə'),row.room].filter(Boolean).join(' · ')));
+  }
   node.append(main);
   const actions=el('div','readyStockRecordActions');
   if(row.bucket==='sold'&&onProblem){
@@ -167,12 +183,52 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
     if(title==='Sil'&&(row.data.reviewNote||row.bucket==='sold'||row.kind==='room'&&!row.data.canDelete))continue;
     const button=el('button','btn',icon);button.type='button';button.setAttribute('aria-label',ui(title));
     if(row.historical&&selector){button.disabled=true;button.title=ui('Satış tarixçəsi');}
-    button.onclick=()=>{if(selector)mount().querySelector(selector)?.click();else if(chain?.flow?.length)showChain(row);else if(operations.hidden)show();else operations.hidden=true;};
+    button.onclick=()=>{if(selector)mount().querySelector(selector)?.click();else if(searchCard&&!row.historical&&onSoldView)void onSoldView(row,button);else if(chain?.flow?.length)showChain(row);else if(operations.hidden)show();else operations.hidden=true;};
     actions.append(button);
    }
    node.append(operations);
   }
   return node;
+ }
+ function searchOrderCard([code,rows]){
+  const outgoing=row=>!!row.data.chain?.after||row.data.type==='replaced';
+  const current=rows.filter(row=>!outgoing(row));
+  const changed=row=>row.data.chain?.after?.at||row.data.replacedAt;
+  const previous=rows.filter(outgoing).sort((a,b)=>new Date(changed(b)||b.data.soldAt)-new Date(changed(a)||a.data.soldAt));
+  const primary=current[0]||previous[0],data=primary.data;
+  const card=el('section','readyStockSearchCard'),header=el('header','readyStockSearchCardHead'),title=el('span');
+  const customer=typeof data.customer==='string'?data.customer:data.customer?.name;
+  const member=data.memberNumber||data.customer?.memberNumber||data.customer?.id;
+  title.append(el('strong','','№'+code));
+  if(customer||member){
+   const person=el(data.customerId?'a':'span','readyStockSoldCustomer',[customer,member&&'#'+member].filter(Boolean).join(' · '));
+   if(data.customerId)person.href='/admin?topupUser='+encodeURIComponent(data.customerId)+'#communityUsers';
+   title.append(' · ',person);
+  }
+  const product=[...new Set(rows.map(row=>row.product).filter(Boolean))].join(', ');
+  if(product)title.append(' · '+product);
+  header.append(title);
+  const expiry=searchDate(data.expiresOn||data.paidUntil);
+  if(expiry)header.append(el('span','readyStockSearchExpiry',ui('Bitir')+' '+expiry));
+  card.append(header,...current.map(row=>record(row,true)));
+  if(previous.length){
+   const history=el('details','readyStockSearchHistory'),summary=el('summary','',ui('Köhnə hesablar')+' ('+previous.length+')');
+   history.open=state.openOrders.has(code);history.ontoggle=()=>{
+    if(!history.isConnected)return;
+    if(history.open)state.openOrders.add(code);else state.openOrders.delete(code);
+   };history.append(summary);
+   previous.forEach((row,index)=>{
+    const old=el('div','readyStockSearchOld'),body=el('div');
+    const {chain,soldAt}=row.data;
+    const delivered=searchDate(chain?.before?.at||soldAt),replaced=searchDate(changed(row));
+    body.append(el('div','readyStockSearchOldEmail',row.email||row.room||ui('Hesab')),el('span','readyStockSearchProblem',ui('❗ Problemli')));
+    const stamp=[delivered&&delivered+' '+ui('verildi'),replaced&&replaced+' '+ui('problem, dəyişdirildi')].filter(Boolean).join(' → ');
+    if(stamp)body.append(el('p','readyStockSearchMeta',stamp));
+    old.append(el('span','readyStockSearchIndex',String(previous.length-index)),body);history.append(old);
+   });
+   card.append(history);
+  }
+  return card;
  }
  function pager(total,page,onPage){
   const pages=Math.max(1,Math.ceil(total/20)),nav=el('nav','readyStockPager');nav.setAttribute('aria-label',ui('Hesab siyahısının səhifələri'));
@@ -200,21 +256,29 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
   }
   if(state.q&&(state.loading||state.matches===null||state.error)){content.replaceChildren();return;}
   const sold=state.q&&state.bucket==='sold'?state.sold:null;
+  const groupedSearch=sold&&!window.MirpanelTeam;
   const catalogRows=state.rows.filter(row=>row.bucket===state.bucket);
-  const rows=sortStockRows(sold?sold.results.map(sale=>{
-   const live=catalogRows.find(row=>unitKey(row)===unitKey(sale)&&row.email?.toLowerCase()===sale.email?.toLowerCase()&&
+  const rows=sortStockRows(sold?[...sold.results,...(groupedSearch?sold.relatedResults||[]:[])].map(sale=>{
+   const live=catalogRows.find(row=>(!groupedSearch||!row.historical)&&unitKey(row)===unitKey(sale)&&row.email?.toLowerCase()===sale.email?.toLowerCase()&&
     (row.saleKey===sale.saleKey||row.orderCode===sale.orderCode));
    if(live)return {...live,data:{...live.data,...sale}};
    return {...sale,bucket:'sold',data:sale,historical:true,manage:true};
   }):catalogRows.filter(row=>!state.q||state.matches.has(unitKey(row)+':'+(row.saleKey||''))||state.matches.has(unitKey(row)+':')));
-  state.page=Math.min(state.page,Math.max(1,Math.ceil(rows.length/20)));
-  const next=rows.slice((state.page-1)*20,state.page*20).map(row=>{
+  const groups=new Map();
+  if(groupedSearch)for(const row of rows){
+   const code=row.orderCode||row.saleKey||unitKey(row);
+   const list=groups.get(code)||[];list.push(row);groups.set(code,list);
+  }
+  const total=groupedSearch?groups.size:rows.length;
+  state.page=Math.min(state.page,Math.max(1,Math.ceil(total/20)));
+  const start=(state.page-1)*20,end=state.page*20;
+  const next=groupedSearch?[...groups].slice(start,end).map(searchOrderCard):rows.slice(start,end).map(row=>{
    const version=JSON.stringify([row,window.MirpanelTeamI18n?.lang?.()]),node=existing.get(key(row));
    if(node?.mpVersion===version)return node;
    const fresh=record(row);fresh.mpVersion=version;return fresh;
   });
   if(sold){
-   for(const account of sold.accountSummary||[]){
+   for(const account of groupedSearch?[]:sold.accountSummary||[]){
     if(!account.email)continue;
     const note=el('p','readyStockSearchNotice',account.email+' · '+ui('Bu e-poçt')+' '+account.sales+' '+ui('satışda istifadə olunub:')+' '+account.problem+' '+ui('problemli')+', '+account.active+' '+ui('aktiv')+', '+account.replacements+' '+ui('əvəzləmə kimi'));
     next.unshift(note);
@@ -228,7 +292,7 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
    }
   }
   if(!rows.length)next.push(el('p','',ui('Hesab tapılmadı')));
-  next.push(pager(rows.length,state.page,page=>{state.page=page;draw();}));
+  next.push(pager(total,state.page,page=>{state.page=page;draw();}));
   if(mobile){const retained=new Set(next);for(const child of [...content.children])if(!retained.has(child))child.remove();let cursor=content.firstElementChild;
    for(const row of next){if(row===cursor)cursor=cursor.nextElementSibling;else content.insertBefore(row,cursor);}}
   else content.append(...next);
@@ -241,7 +305,7 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
   catch{if(revision!==s.revision)return;s.error=true;}
   finally{if(revision===s.revision){s.loading=false;if(state===s)draw();}}
  }
- input.oninput=()=>{if(!state)return;state.q=input.value.trim()?input.value:'';state.page=1;state.matches=null;state.error=false;state.loading=!!state.q;++state.revision;clearTimeout(timer);draw();const s=state;timer=setTimeout(()=>void run(s),matchMedia('(max-width:768px)').matches?300:250);};
+ input.oninput=()=>{if(!state)return;state.q=input.value.trim()?input.value:'';state.openOrders.clear();state.page=1;state.matches=null;state.error=false;state.loading=!!state.q;++state.revision;clearTimeout(timer);draw();const s=state;timer=setTimeout(()=>void run(s),matchMedia('(max-width:768px)').matches?300:250);};
  clear.onclick=()=>{clearTimeout(timer);state.q='';state.page=1;state.matches=null;state.loading=false;state.error=false;++state.revision;draw();input.focus();};
  function reset(){expired=true;clearTimeout(timer);for(const s of states.values()){s.q='';s.matches=null;++s.revision;}inflight.clear();states.clear();root.replaceChildren();}
  for(const name of ['mirpanel:session-expired','mirpanel:admin-logout'])window.addEventListener(name,reset,{once:true});
@@ -249,7 +313,7 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
  return {element:root,update(productId,rows){
   if(expired)return;
   let next=states.get(productId);
-  if(!next){next={productId,q:'',rows:[],bucket:'ready',page:1,matches:null,revision:0};states.set(productId,next);}
+  if(!next){next={productId,q:'',rows:[],bucket:'ready',page:1,matches:null,revision:0,openOrders:new Set()};states.set(productId,next);}
   const changed=JSON.stringify(next.rows)!==JSON.stringify(rows);
   if(state===next&&!changed)return;
   state=next;state.rows=rows;draw();if(changed&&state.q)void run(state);

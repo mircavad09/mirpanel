@@ -1,4 +1,4 @@
-import {createStockBrowser} from './ready-stock-browser.js?v=replacement-chain-1';
+import {createStockBrowser} from './ready-stock-browser.js?v=stock-search-chain-1';
 import {visiblePoll} from '/community-assets/visible-poll.js';
 import {openProblemStock} from './problem-stock-admin.js?v=replacement-chain-1';
 import {mountNetflixAccountRestock,attachPasswordVisibility} from './netflix-account-restock.js?v=visible-password-1';
@@ -110,7 +110,8 @@ export function mountReadyStock(host,api){
   try{await manageAccount({action:'ready',id:row.id,revision:row.data.revision},true);await refresh();accountStatus('Hesab satışa hazırdır.');}
   catch(e){say(e.message||'Hesabı hazır etmək mümkün olmadı.',true);}
   finally{button.disabled=false;}
- },onAccountAction:(row,action,button)=>accountAction(row.data,action,button),search:async(productId,q,sold)=>{
+ },onAccountAction:(row,action,button)=>accountAction(row.data,action,button),
+ onSoldView:(row,button)=>assignedAction(row.data,row.kind,'view',button),search:async(productId,q,sold)=>{
   const request=api(endpoint+'/search',{method:'POST',body:JSON.stringify({productId,q,sold})});
   if(!window.MirpanelTeam)return request;
   const result=await request;
@@ -194,7 +195,7 @@ export function mountReadyStock(host,api){
   trigger.disabled=true;
   const dialog=document.createElement('dialog');dialog.className='readyAssignedDialog';
   const title=document.createElement('h3'),status=document.createElement('p'),form=document.createElement('form');
-  title.textContent=action==='save'?'Məlumatları düzəlt':'Otağı / hesabı dəyiş';
+  title.textContent=action==='view'?'Hesab məlumatları':action==='save'?'Məlumatları düzəlt':'Otağı / hesabı dəyiş';
   dialog.setAttribute('aria-label',title.textContent);
   status.setAttribute('role','status');form.autocomplete='off';
   const close=document.createElement('button');close.type='button';close.className='btn';close.textContent='Bağla';
@@ -202,6 +203,11 @@ export function mountReadyStock(host,api){
   dialog.append(title,status,form,close);document.body.append(dialog);dialog.showModal();
   try{
    const current=await assignedCommand({kind,id:row.id,action:'open'});if(!dialog.open)return;
+   if(action==='view'){
+    const details=document.createElement('p');details.style.whiteSpace='pre-wrap';
+    details.textContent=[current.email,current.password,current.name,current.pin,current.message].filter(Boolean).join('\n');
+    form.replaceWith(details);dialog.addEventListener('close',()=>{details.textContent='';},{once:true});return;
+   }
    function field(label,name,value='',type='text'){
     const l=document.createElement('label'),x=document.createElement(type==='textarea'?'textarea':'input');l.textContent=label;x.name=name;
     if(type!=='textarea')x.type=type;x.value=value??'';x.autocomplete='off';x.spellcheck=false;l.append(x);form.append(l);return x;
