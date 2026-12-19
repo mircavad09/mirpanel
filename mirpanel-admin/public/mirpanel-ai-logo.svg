@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>MirPanel AI</title>
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFE68A"/>
+      <stop offset=".55" stop-color="#F5C518"/>
+      <stop offset="1" stop-color="#C98F00"/>
+    </linearGradient>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1A1A1D"/>
+      <stop offset="1" stop-color="#050506"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="60" fill="url(#bg)"/>
+  <rect x="5" y="5" width="246" height="246" rx="55" fill="none" stroke="url(#gold)" stroke-opacity=".55" stroke-width="3"/>
+  <!-- tac -->
+  <path d="M94 76l8-26 14 13 12-19 12 19 14-13 8 26z" fill="url(#gold)"/>
+  <rect x="94" y="79" width="68" height="6" rx="3" fill="url(#gold)"/>
+  <circle cx="102" cy="48" r="4" fill="#FFE68A"/>
+  <circle cx="128" cy="41" r="4.5" fill="#FFE68A"/>
+  <circle cx="154" cy="48" r="4" fill="#FFE68A"/>
+  <!-- M — qızılı -->
+  <polygon points="36,206 36,98 62,98 81,150 100,98 126,98 126,206 104,206 104,144 90,182 72,182 58,144 58,206" fill="url(#gold)"/>
+  <!-- P — ağ -->
+  <path fill="#FFFFFF" fill-rule="evenodd" d="M136 206V98h42a36 36 0 0 1 0 72h-20v36zM158 119v30h18a15 15 0 0 0 0-30z"/>
+  <!-- AI ulduzu -->
+  <path d="M214 30l5.5 14.5L234 50l-14.5 5.5L214 70l-5.5-14.5L194 50l14.5-5.5z" fill="url(#gold)"/>
+  <path d="M232 76l2.5 6 6 2.5-6 2.5-2.5 6-2.5-6-6-2.5 6-2.5z" fill="#FFE68A"/>
+</svg>

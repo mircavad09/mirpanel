@@ -438,6 +438,45 @@
  };
  for(const [key,values] of Object.entries(CHAT))Object.keys(dict).forEach((code,i)=>{dict[code]['chat.'+key]=values[i]??values[1];});
  const toEn=new Map([...PHRASES,...EXTRA,
+  ["Satıcılar","Sellers"],
+  ["Panel xidmətləri","Panel services"],
+  ["API inteqrasiyaları","API integrations"],
+  ["İşçi, stok və maaş idarəsi","Staff, stock and payroll"],
+  ["Kateqoriyalar","Categories"],
+  ["Ayarlar","Settings"],
+  ["Yayımla","Publish"],
+  ["MirPanel idarə paneli","MirPanel admin panel"],
+  ["Sifariş addımları","Order steps"],
+  ["Müştəri forması sahələri","Customer form fields"],
+  ["Başlanğıc satış sayları","Initial sales counts"],
+  ["WhatsApp mesaj ayarları","WhatsApp message settings"],
+  ["SEO ayarları","SEO settings"],
+  ["Məzmun","Content"],
+  ["Oyun məhsulları","Game products"],
+  ["Epinby bağlantısı","Epinby connection"],
+  ["Təchizatçı sifarişləri","Supplier orders"],
+  ["Bütün dəyişikliklər yadda saxlanılıb","All changes saved"],
+  ["Əsas kateqoriya","Main category"],
+  ["Dəyişiklik","Change"],
+  ["Menyu","Menu"],
+  ["Son yayım","Last deployment"],
+  ["Saytın ümumi göstəriciləri","Site overview"],
+  ["Göstəriciləri yenidən yoxla","Refresh metrics"],
+  ["Ümumi istifadəçilər","Total users"],
+  ["Canlı təsdiq gözlənilir","Waiting for live confirmation"],
+  ["Hazır hesab stoku","Ready account stock"],
+  ["Müştəridən geri dönüş gözlənilir","Waiting for customer response"],
+  ["Qaralama saxla","Save draft"],
+  ["Sifarişlər","Orders"],
+  ["Bildirişlər","Notifications"],
+  ["Komanda çatı","Team chat"],
+  ["Komanda istifadəçiləri","Team users"],
+  ["İdarə paneli","Dashboard"],
+  ["Qeydiyyat tarixi","Registration date"],
+  ["Bütün sifarişlər","All orders"],
+  ["Ödənişlər","Payments"],
+  ["Ləğv edilənlər","Cancelled"],
+  ["Yenilənənlər","Renewals"],
   ['Əvəzlənməyib — problemli hesab','Replacement pending — problematic account'],['Əvəzlə','Replace'],
   ['Bu sifariş üçün əvəzləməyə davam edilsin?','Continue replacing the account for this order?'],['Stokda uyğun hesab yoxdur.','No compatible account in stock.'],
   ['Əvəzlənib','Replaced'],['Bu hesab artıq əvəzlənib. Yenə də əvəzləmək istəyirsiniz?','This account has already been replaced. Do you want to replace it again?']
@@ -453,6 +492,8 @@
  window.MirpanelTeamI18n={
   dict,phrases:toEn,languages:codes,
   lang(){
+   let unified;try{unified=localStorage.getItem('mp_lang');}catch{}
+   if(['az','en'].includes(unified))return window.MirpanelTeam?.lang||unified;
    if(window.MirpanelTeam?.role==='staff')return 'az';
    if(window.MirpanelTeam?.role==='seller')return 'en';
    let local;try{local=localStorage.getItem(LANG_KEY);}catch{}

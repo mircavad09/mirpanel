@@ -4,13 +4,13 @@
 .shop-page .cart-upper-head h2{display:flex;align-items:baseline;flex-wrap:wrap;column-gap:5px;row-gap:0;flex:1 1 0;min-width:78px;margin:0;line-height:1.25}
 .cart-upper-title{font-size:26px;font-weight:800;letter-spacing:-.035em;color:#f7f7f7}
 .cart-upper-count{font-size:14px;font-weight:400;color:#a4a5a8;white-space:nowrap;letter-spacing:normal}
-.shop-page button.cart-upper-jump{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:8px;flex:0 1 auto;min-width:0;max-width:calc(100% - 88px);min-height:46px;padding:6px 6px 6px 16px;border:1px solid #ffdf55;border-radius:999px;background:#ffd400 linear-gradient(110deg,#ffdf36,#ffb900);color:#161100;font:750 15px/1.25 ui-rounded,"SF Pro Rounded","Segoe UI",system-ui,sans-serif;box-shadow:0 0 20px #ffc70030;white-space:normal;text-align:center}
-.cart-upper-jump>span{position:relative;z-index:1}
-.cart-upper-jump>span:first-child{min-width:0;overflow-wrap:anywhere}
-.cart-upper-jump-amount{display:inline-block;white-space:nowrap}
-.cart-upper-jump:before{content:"";position:absolute;inset:-60% auto -60% -70%;width:35%;transform:skewX(-22deg);background:linear-gradient(90deg,transparent,#ffffff8c,transparent);animation:cartUpperShine 3s ease-in-out infinite;pointer-events:none}
-.cart-upper-arrow{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#171300;color:#ffd400;flex:none}
-.cart-upper-arrow>span{display:flex}.cart-upper-arrow svg{display:block;width:19px;height:19px}
+
+
+
+
+
+
+
 .cart-upper-item{overflow:hidden;min-width:0;margin:0 0 12px;border:1px solid #282828;border-radius:17px;background:#121212}
 .cart-upper-top{display:grid;grid-template-columns:88px minmax(0,1fr) auto;align-items:start;gap:12px;padding:14px}
 .cart-upper-top>img{display:block;width:88px;height:62px;object-fit:cover;object-position:center;border-radius:12px;background:none;padding:0;border:0}
@@ -32,12 +32,12 @@
 .shop-page .cart-upper-qty button{min-width:34px;width:34px;font:22px/1 system-ui;border-radius:0}
 .shop-page .cart-upper-controls button:hover{color:#fff;background:#ffffff05;transform:none}
 .cart-upper-head~.cart-upper-item:last-child{margin-bottom:0}
-@keyframes cartUpperShine{0%,30%{left:-70%}75%,100%{left:140%}}
+
 @media(max-width:480px){
  .cart-upper-head{gap:10px;margin-bottom:13px}
  .cart-upper-title{font-size:23px}.cart-upper-count{font-size:13px}
- .shop-page button.cart-upper-jump{font-size:14px;padding:5px 5px 5px 12px;gap:7px;min-height:44px}
- .cart-upper-arrow{width:30px;height:30px}
+
+
  .cart-upper-top{grid-template-columns:80px minmax(0,1fr) auto;gap:10px;padding:12px}
  .cart-upper-top>img{width:80px;height:56px}
  .shop-page .cart-upper-info h3{font-size:16px;line-height:1.25}
@@ -51,4 +51,6 @@
  .cart-upper-price strong{font-size:21px}
  .cart-upper-foot{padding-inline:8px}
 }
-@media(prefers-reduced-motion:reduce){.cart-upper-jump:before{animation:none;display:none}}
+
+.cart-upper-head .cart-upper-jump.mbtn{width:auto}
+@media(max-width:760px){.cart-upper-head{flex-wrap:wrap}.cart-upper-head .cart-upper-jump.mbtn{flex:1 0 100%}}

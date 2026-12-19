@@ -58,3 +58,5 @@ Bunsuz fix tamamlanmış sayılmır.
 | 18 | Admin panel mobil uyğundur. Menyu, kartlar və pəncərələr 768 px-dək işləyir. | admin-mobile-v2.css, admin-mobile-v2.js | admin-mobile.test.mjs; admin-mobile-authenticated.test.mjs |
 | 19 | Admin mobil dizayn həddləri: 390 px-də tək məhsullu Gözləyən ≤240 px, Tamamlanıb ≤210 px, Ləğv edilmiş ≤160 px; məhsul və icazəli giriş sətri açıq görünür və bir əməliyyat menyusu var. Profil tabları bir sətirdədir; arxa plan yenilənməsi açıq redaktoru sıfırlamır. | admin-mobile-v2.css, admin-mobile-v2.js, admin-wallet-users.js | admin-compact-mobile.test.mjs |
 | 20 | Satılıb siyahısı və axtarış eyni sətirdən istifadə edir. Problemli hesab və əvəzləmə zənciri görünür, ikiqat satış yalnız faktiki satışdan sayılır. | sold-stock-history.mjs, ready-stock-browser.js | sold-stock-unified.test.mjs; test-replacement-stock-browser.mjs |
+| 21 | Vahid giriş sahib, işçi və satıcı üçün ayrı sessiyaları qoruyur; köhnə komanda giriş ünvanı 301 qaytarır. | server.mjs, team-http.mjs, login.js | unified-login.test.mjs |
+| 22 | Ödəniş düyməsi qiymətsiz, bir sətirli və göndərildikdə deaktivdir. | metal-button.css, shop-ui.js | unified-login.test.mjs |

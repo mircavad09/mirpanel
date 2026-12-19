@@ -52,6 +52,8 @@ const server=createServer(async(req,res)=>{
  const baseline=pathname.startsWith('/baseline/'),name=pathname.split('/').at(-1),role=roles.find(r=>r.id===name);
  if(role){res.setHeader('Content-Type','text/html; charset=utf-8');res.end(fixture(role,baseline));return;}
  if(['login.html','team-login.html'].includes(name)){res.setHeader('Content-Type','text/html; charset=utf-8');res.end(await readFile(publicDir+name));return;}
+ if(name==='metal-button.css'){res.setHeader('Content-Type','text/css');res.end(await readFile('metal-button.css'));return;}
+ if(name==='panel-login.css'){res.setHeader('Content-Type','text/css');res.end(await readFile(publicDir+name));return;}
  if(!assets.includes(name)){res.writeHead(204).end();return;}
  res.setHeader('Content-Type',name.endsWith('.css')?'text/css':'text/javascript');
  res.end(baseline?baselineAssets.get(name):await readFile(publicDir+name));
