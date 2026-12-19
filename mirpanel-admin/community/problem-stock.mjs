@@ -172,22 +172,24 @@ async function stockTargets(db,security,actor,source,isRoom,unavailable,targetId
   }
  }else{
   const unit=source.unit;
-  const held=(await db.query(`select 1 from ${S}shop_lines l join public.payment_reservations p on p.id=l.reservation_id
+  const reserved=(await db.query(`select count(*)::int as n from ${S}shop_lines l join public.payment_reservations p on p.id=l.reservation_id
    where l.product_id=$1 and l.snapshot->>'sourcePlanKey'=$2 and l.snapshot->>'signature'=$3
-   and p.status in ('reserved','reviewing') and p.expires_at>clock_timestamp() limit 1`,scopeKeys.map(key=>unit[key]))).rowCount;
-  if(held&&!hold)return [];
+   and p.status in ('reserved','reviewing') and p.expires_at>clock_timestamp()`,scopeKeys.map(key=>unit[key]))).rows[0].n;
   const free=await freeManagementClause(db,'u',undefined,{includeReplacementHold:!!hold});
   const {rows}=await db.query(`select u.id,u.product_id,u.plan_key,u.plan_signature,u.message_cipher,to_jsonb(u)->'replacement_hold' replacement_hold,b.actor stock_actor from ${S}ready_stock_units u join ${S}ready_stock_batches b on b.id=u.batch_id
    where u.product_id=$1 and u.plan_key=$2 and u.plan_signature=$3 and u.delivery_id is null
-   and ($4::uuid is null or u.id=$4) ${free} order by u.created_at,u.id for update of u`,[...scopeKeys.map(key=>unit[key]),targetId]);
+   and ($4::uuid is null or u.id=$4) ${free} order by u.created_at,u.id for update of u`,[...scopeKeys.map(key=>unit[key]),hold?targetId:null]);
+  const capacity=hold?1:Math.max(0,rows.filter(row=>!unavailable.has(row.id)).length-reserved);
+  if(!capacity)return [];
   for(const candidate of rows){
+   if(targetId&&candidate.id!==targetId)continue;
    if(!ownedBy(candidate,actor)||unavailable.has(candidate.id)||!samePlan(unit,candidate)||!eligible(candidate))continue;
    const data=decoded(security,candidate.message_cipher,candidate.id),account=data.account;
    const endsOn=account?.endsOn||data.endsOn;
    if(!account?.email||!account.password||fold(account.email)===fold(source.value.email)||
     endsOn&&(!/^\d{4}-\d{2}-\d{2}$/.test(endsOn)||endsOn<source.term.expiresOn))continue;
    targets.push({id:candidate.id,...credentialInput(account,false)});
-   if(first)break;
+   if(first||targets.length>=capacity)break;
   }
  }
  return targets;
