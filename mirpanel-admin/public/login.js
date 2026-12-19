@@ -1,85 +1,83 @@
-const form = document.getElementById("loginForm");
-const errorBox = document.getElementById("loginError");
-const button = document.getElementById("loginBtn");
-const togglePassword=document.getElementById('togglePassword'),passwordInput=document.getElementById('password');
-togglePassword?.addEventListener('click',()=>{
- const mask=passwordInput.type==='text';passwordInput.type=mask?'password':'text';
- togglePassword.setAttribute('aria-pressed',String(mask));togglePassword.setAttribute('aria-label',mask?'Şifrəni göstər':'Şifrəni gizlət');
-});
-
-if (new URLSearchParams(location.search).get("reason") === "session_required") {
-  errorBox.textContent = "Admin sessiyası təsdiqlənmədi. Bu, şifrənin yanlış olduğu demək deyil. Yenidən giriş cəhdi zamanı sessiya ayrıca yoxlanılacaq.";
+const form=document.getElementById('loginForm');
+const password=document.getElementById('password');
+const eye=document.getElementById('togglePassword');
+const errorBox=document.getElementById('loginError');
+const button=document.getElementById('loginBtn');
+const text=window.MirpanelLoginText;
+let lang='az', failure=null;
+try{if(localStorage.getItem('mp_lang')==='en')lang='en';}catch{}
+const labels={
+ az:{show:'Şifrəni göstər',hide:'Şifrəni gizlət',unavailable:'Giriş hazırda mümkün deyil. Yenidən cəhd edin.',locked:'Çox sayda giriş cəhdi olub. Bir qədər sonra yenidən cəhd edin.',session:'Sessiya təsdiqlənmədi. Yenidən daxil olun.'},
+ en:{show:'Show password',hide:'Hide password',unavailable:'Sign-in is unavailable. Please try again.',locked:'Too many sign-in attempts. Please try again later.',session:'Your session could not be verified. Please sign in again.'}
+};
+function render(){
+ document.documentElement.lang=lang;
+ document.title='MirPanel · '+text[lang].panel;
+ document.querySelectorAll('[data-t]').forEach(el=>{el.textContent=text[lang][el.dataset.t];});
+ document.querySelectorAll('[data-p]').forEach(el=>{el.placeholder=text[lang][el.dataset.p];});
+ document.querySelectorAll('[data-l]').forEach(el=>{
+  const selected=el.dataset.l===lang;
+  el.classList.toggle('on',selected);
+  el.setAttribute('aria-pressed',String(selected));
+ });
+ eye.setAttribute('aria-label',labels[lang][password.type==='password'?'show':'hide']);
+ errorBox.hidden=!failure;
+ errorBox.classList.toggle('show',!!failure);
+ if(failure)document.getElementById('loginErrorText').textContent=labels[lang][failure]??text[lang].err;
 }
-
-form.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  if (button.disabled) return;
-
-  errorBox.textContent = "";
-  errorBox.removeAttribute("data-login-status");
-  errorBox.removeAttribute("data-session-status");
-  button.disabled = true;
-  button.textContent = "Yoxlanılır...";
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20000);
-  try {
-    const response = await fetch("/api/login", {
-      method: "POST",
-      credentials: "same-origin",
-      cache: "no-store",
-      signal: controller.signal,
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        username: document.getElementById("username").value,
-        password: document.getElementById("password").value
-      })
-    });
-
-    errorBox.setAttribute("data-login-status", String(response.status));
-    if (!/application\/json\b/i.test(response.headers.get("content-type") || "")) throw new Error("unavailable");
-    const payload = await response.json();
-
-    if (!response.ok) {
-      throw new Error(
-        response.status === 401 ? "İstifadəçi adı və ya şifrə yanlışdır." :
-        response.status === 429 ? "Çox sayda giriş cəhdi olub. Bir qədər sonra yenidən cəhd edin." : "unavailable"
-      );
-    }
-    if (payload?.ok !== true) throw new Error("unavailable");
-
-    // Verify that the browser returns the HttpOnly session cookie before navigating.
-    // Neither credentials nor cookie/token values are logged or added to the DOM.
-    button.textContent = "Sessiya yoxlanılır...";
-    const sessionResponse = await fetch("/api/session", { credentials: "same-origin", cache: "no-store", signal: controller.signal });
-    errorBox.setAttribute("data-session-status", String(sessionResponse.status));
-    if (!/application\/json\b/i.test(sessionResponse.headers.get("content-type") || "")) throw new Error("unavailable");
-    const session = await sessionResponse.json();
-    if (sessionResponse.status === 401 && session?.code === "ADMIN_SESSION_REQUIRED") {
-      throw Object.assign(new Error(session.reason === "cookie_not_received"
-        ? "Giriş məlumatları düzgündür, amma brauzer sessiya cookie-sini serverə göndərmədi. Panelə keçid dayandırıldı."
-        : "Giriş məlumatları düzgündür, amma server yaradılmış sessiyanı tapa bilmədi. Panelə keçid dayandırıldı; yenidən cəhd edin."), { sessionFailure: true });
-    }
-    if (!sessionResponse.ok || session?.ok !== true) throw new Error("unavailable");
-
-    const next = new URLSearchParams(location.search).get("next");
-    const destination = new URL("/admin.html", location.origin);
-    if (next && /^\/admin(?:\.html|\/isci-stok-maas)(?:[?#]|$)/.test(next)) {
-      const requested = new URL(next, location.origin);
-      destination.pathname=requested.pathname;
-      destination.search = requested.search;
-      destination.hash = requested.hash;
-    }
-    if (!destination.hash) destination.hash = location.hash;
-    location.href = destination.href;
-  } catch (error) {
-    errorBox.textContent = error.sessionFailure || ["İstifadəçi adı və ya şifrə yanlışdır.", "Çox sayda giriş cəhdi olub. Bir qədər sonra yenidən cəhd edin."].includes(error.message)
-      ? error.message : "Admin xidməti hazırda cavab vermir. Bir qədər sonra yenidən cəhd edin. Daxil etdiyiniz məlumatlar saxlanılıb.";
-    button.disabled = false;
-    button.textContent = "Daxil ol";
-  } finally {
-    clearTimeout(timer);
+document.querySelectorAll('[data-l]').forEach(el=>el.addEventListener('click',()=>{
+ lang=el.dataset.l;
+ try{localStorage.setItem('mp_lang',lang);}catch{}
+ render();
+}));
+eye.addEventListener('click',()=>{
+ const visible=password.type==='password';
+ password.type=visible?'text':'password';
+ eye.setAttribute('aria-pressed',String(visible));
+ render();
+});
+const query=new URLSearchParams(location.search);
+if(query.get('reason')==='session_required')failure='session';
+render();
+form.addEventListener('submit',async event=>{
+ event.preventDefault();
+ if(button.disabled)return;
+ button.disabled=true;
+ button.setAttribute('aria-busy','true');
+ failure=null;
+ render();
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),20000);
+ let navigating=false;
+ try{
+  const response=await fetch('/api/login',{method:'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({username:form.elements.username.value,password:password.value,remember:document.getElementById('remember').checked,lang})});
+  errorBox.dataset.loginStatus=String(response.status);
+  if(!response.ok){failure=response.status===429?'locked':response.status===401||response.status===403?'err':'unavailable';return;}
+  const result=await response.json();
+  if(result.ok!==true||!['admin','staff','seller'].includes(result.role)){failure='unavailable';return;}
+  const owner=result.role==='admin';
+  const session=await fetch(owner?'/api/session':'/api/team/me',{credentials:'same-origin',cache:'no-store',signal:controller.signal});
+  errorBox.dataset.sessionStatus=String(session.status);
+  if(!session.ok){failure='session';return;}
+  if(owner&&(await session.json()).ok!==true){failure='session';return;}
+  try{localStorage.setItem('mp_lang',lang);}catch{}
+  const next=query.get('next');
+  const destination=new URL(owner?'/admin.html':'/team',location.origin);
+  if(owner&&next&&/^\/admin(?:\.html|\/isci-stok-maas)(?:[?#]|$)/.test(next)){
+   const requested=new URL(next,location.origin);
+   destination.pathname=requested.pathname;
+   destination.search=requested.search;
+   destination.hash=requested.hash;
   }
+  if(!destination.hash)destination.hash=location.hash;
+  navigating=true;
+  location.assign(destination.href);
+ }catch{
+  failure='unavailable';
+ }finally{
+  clearTimeout(timeout);
+  if(!navigating){button.disabled=false;button.removeAttribute('aria-busy');render();}
+ }
 });

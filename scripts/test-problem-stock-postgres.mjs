@@ -148,6 +148,15 @@ try{
  const historical=await soldStockHistory(pool,security,{productId:'capcut',search:fields=>fields.includes(email)});
  const detached=historical.find(row=>row.id===buyers[0].stockId);
  assert(detached?.replacement);
+ const chainSale=(await searchReadyStock(pool,security,{productId:'capcut',sold:true,q:email})).sold.results
+  .find(row=>row.id===detached.id&&row.chain?.after);
+ assert.equal(chainSale.chain.flow.length,2);
+ assert.equal(chainSale.chain.flow[0].from,email);
+ assert.equal(chainSale.chain.flow[1].to,mailbox('repeat'));
+ const finalSale=(await searchReadyStock(pool,security,{productId:'capcut',sold:true,q:mailbox('repeat')})).sold.results[0];
+ assert.equal(finalSale.chain.before.from,chainSale.chain.flow[0].to);
+ assert.equal(finalSale.chain.after,null);
+ assert(!JSON.stringify(finalSale).includes(password));
  const archiveFree=await freeManagementClause(pool,'u');
  assert.equal((await pool.query(`select u.id from ready_stock_units u where u.id=$1 and u.delivery_id is null${archiveFree}`,[detached.id])).rowCount,0);
  const {rows:[seed]}=await pool.query('select * from problem_stock_deliveries where old_unit_id=$1 limit 1',[detached.id]);
@@ -250,6 +259,8 @@ try{
  const commandFor=(buyer,action,extra={})=>({...source,id:buyer.stockId,action,confirmRepeat:true,rows:[{deliveryId:buyer.deliveryId}],...extra});
  const countFor=async buyer=>(await run(owner,commandFor(buyer,'count'))).rows[0].count;
  assert.equal(await countFor(third),0);
+ await assert.rejects(run(owner,commandFor(third,'send',{requestId:randomUUID(),
+  rows:[{deliveryId:third.deliveryId,targetId:detached.id}]})),{status:409});
  const sharedTarget=mailbox('shared-target'),a=await seedStock(null,sharedTarget),b=await seedStock(null,mailbox('reserve-two'));
  assert.equal(await countFor(third),2);
  const draftA=randomUUID(),draftB=randomUUID();
@@ -287,11 +298,11 @@ try{
  await pool.query('update customer_order_deliveries set message_cipher=$2 where id=$1',[initial.deliveryId,
   encode({id:initial.deliveryId,order:initial.id,line:0,email:targetEmail,password})]);
  const records=await searchReadyStock(pool,security,{productId:'capcut',sold:true,q:targetEmail});
- assert.equal(records.sold.customerCount,3);
+ assert.equal(records.sold.customerCount,1);
  assert.equal(records.sold.results.filter(x=>x.type==='replacement').length,2);
  assert.equal(records.sold.results.filter(x=>x.type==='sale').length,1);
  assert(!JSON.stringify(records.sold).includes(password));
  const oldResults=(await searchReadyStock(pool,security,{productId:'capcut',sold:true,q:shared})).sold.results;
  assert(oldResults.some(x=>x.orderCode==='202'&&x.type==='replaced'));
- console.log('PASS replacement stock: count, two independent reservations, cancel/expiry, once-only delivery, customer view; searchable sale plus replacements, three customers, old account and no secrets');
+ console.log('PASS replacement stock: count, two independent reservations, cancel/expiry, once-only delivery, customer view; searchable sale plus replacements, one original buyer, old account and no secrets');
 }finally{await mailer.stop();await pool.end();}

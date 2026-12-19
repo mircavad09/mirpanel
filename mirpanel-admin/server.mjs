@@ -188,9 +188,14 @@ function sessionCookie(id, maxAge = sessionTtl / 1000) {
     "HttpOnly",
     "SameSite=Strict",
     "Path=/",
-    `Max-Age=${maxAge}`,
+    maxAge===null?'':`Max-Age=${maxAge}`,
     config.secureCookie || config.adminBaseUrl.startsWith('https://') ? "Secure" : ""
   ].filter(Boolean).join("; ");
+}
+
+function sessionCookiePreference(sessionOnly){
+  return ['mirpanel_session_only='+(sessionOnly?'1':''),'HttpOnly','SameSite=Strict','Path=/',sessionOnly?'':'Max-Age=0',
+    config.secureCookie||config.adminBaseUrl.startsWith('https:')?'Secure':''].filter(Boolean).join('; ');
 }
 
 async function readRawBody(request, limit = 1_500_000) {
@@ -838,8 +843,16 @@ async function handleApi(request, response) {
   }
 
   if (request.method === "POST" && request.url === "/api/login") {
-    await paymentSystem.guardLogin(request);
+    if (!sameOrigin(request)) return json(response,403,{code:"INVALID_ORIGIN"});
     const body = await readBody(request, 20_000);
+    if(typeof body?.username!=="string"||typeof body?.password!=="string")return json(response,401,{code:"INVALID_CREDENTIALS"});
+    const ownerName=config.username&&body.username.trim().toLowerCase()===config.username.trim().toLowerCase();
+    if(!ownerName){
+      const team=teamHttp();
+      if(!team)return json(response,503,{code:"TEAM_UNAVAILABLE"});
+      return team.handle(request,response,"/api/team/login",{login:body.username,password:body.password,lang:body.lang,remember:body.remember});
+    }
+    await paymentSystem.guardLogin(request);
 
     if (!config.username || !config.password) {
       return json(response, 500, {
@@ -864,8 +877,8 @@ async function handleApi(request, response) {
       pendingUploads: new Map()
     });
 
-    return json(response, 200, { ok: true }, {
-      "Set-Cookie": sessionCookie(id)
+    return json(response, 200, { ok: true, role:"admin" }, {
+      "Set-Cookie": [sessionCookie(id,body.remember===false?null:undefined),sessionCookiePreference(body.remember===false)]
     });
   }
 
@@ -1465,6 +1478,7 @@ async function handleApi(request, response) {
 }
 
 const mime = {
+  ".svg": "image/svg+xml",
   ".webmanifest": "application/manifest+json",
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -1851,7 +1865,7 @@ const server = http.createServer(async (request, response) => {
         if(userNavigation||!['GET','HEAD','OPTIONS'].includes(request.method)&&sameOrigin(request)&&safeEqual(request.headers['x-csrf-token'],local.csrfToken)){
           const renewed=await adminSessions.touch(adminId);
           if(!renewed){request.adminSession=null;sessions.delete(adminId);}
-          else {Object.assign(local,renewed);response.setHeader('Set-Cookie',sessionCookie(adminId));}
+          else {Object.assign(local,renewed);if(getCookies(request).mirpanel_session_only!=='1')response.setHeader('Set-Cookie',sessionCookie(adminId));}
         }
       }else sessions.delete(adminId);
     }
@@ -1877,6 +1891,7 @@ const server = http.createServer(async (request, response) => {
       response.writeHead(200,{'Content-Type':pathname.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8','Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'});
       response.end(fs.readFileSync(file));return;
     }
+    if(pathname==='/metal-button.css'){response.writeHead(200,{'Content-Type':'text/css; charset=utf-8','Cache-Control':'no-cache'});return response.end(fs.readFileSync(path.join(root,'../metal-button.css')));}
     if(pathname==='/admin.webmanifest')return serveFile(response,'admin.webmanifest');
     if(pathname==='/admin-push-worker.js')return serveFile(response,'admin-push-worker.js');
     if(pathname==='/push-icon.png'){
@@ -1980,7 +1995,7 @@ const server = http.createServer(async (request, response) => {
       response.writeHead(301, { Location: "https://mirpanel.com" + pathname, "Cache-Control": "public, max-age=3600" });
       return response.end();
     }
-    if (["/admin-confirmation-editor.css", "/admin-confirmation-editor.js", "/sellers-admin.css", "/sellers-admin.js", "/package-cost-admin.js", "/api-integrations.js", "/admin-live-list.js", "/admin-session.js", "/admin-draft.js", "/admin.css", "/admin-mobile-menu.css", "/admin-mobile-menu.js", "/admin.js", "/admin-order-guide.js", "/product-sales-admin.js", "/product-plan-utils.mjs", "/login.js", "/admin-stock-save-fix.js", "/cms-admin.js", "/homepage-banners-admin.js", "/payment-admin.js", "/employee-review-admin.js", "/stories-admin.js", "/admin-mobile-menu.js", "/ready-stock-admin.js", "/netflix-account-restock.js", "/netflix-stock-paste.js", "/netflix-registry-admin.js", "/netflix-sheet-import-admin.js", "/admin-dashboard.js", "/ready-stock-browser.js", "/problem-stock-admin.js", "/ready-stock-admin.css", "/admin-topup-notification.js", "/10-mirpanel-imzasi.wav"].includes(pathname)) {
+    if (["/admin-confirmation-editor.css", "/admin-confirmation-editor.js", "/sellers-admin.css", "/sellers-admin.js", "/package-cost-admin.js", "/api-integrations.js", "/admin-live-list.js", "/admin-session.js", "/admin-draft.js", "/admin.css", "/admin-mobile-menu.css", "/admin-mobile-menu.js", "/admin.js", "/admin-order-guide.js", "/product-sales-admin.js", "/product-plan-utils.mjs", "/login.js", "/panel-login.css", "/panel-login-language.js", "/mirpanel-ai-logo.svg", "/owner-panel-language.js", "/admin-stock-save-fix.js", "/cms-admin.js", "/homepage-banners-admin.js", "/payment-admin.js", "/employee-review-admin.js", "/stories-admin.js", "/admin-mobile-menu.js", "/ready-stock-admin.js", "/netflix-account-restock.js", "/netflix-stock-paste.js", "/netflix-registry-admin.js", "/netflix-sheet-import-admin.js", "/admin-dashboard.js", "/ready-stock-browser.js", "/problem-stock-admin.js", "/ready-stock-admin.css", "/admin-topup-notification.js", "/10-mirpanel-imzasi.wav"].includes(pathname)) {
       return serveFile(response, pathname.slice(1));
     }
 

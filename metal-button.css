@@ -1,0 +1,27 @@
+.mbtn{position:relative;overflow:hidden;width:100%;height:56px;min-height:56px;border:0;border-radius:16px;cursor:pointer;
+ display:flex;align-items:center;justify-content:center;gap:8px;padding:0 54px;
+ color:#111;font-weight:800;font-size:16px;text-shadow:0 1px 0 rgba(255,255,255,.35);
+ background:linear-gradient(135deg,#FFE680 0%,#FFD60A 22%,#F5A400 48%,#FFD23F 66%,#E08600 100%);background-size:200% 200%;
+ animation:mp-metal 6s ease-in-out infinite;
+ box-shadow:0 8px 22px rgba(245,164,0,.35),inset 0 1px 0 rgba(255,255,255,.7),inset 0 -2px 0 rgba(120,60,0,.35);transition:transform .1s}
+.mbtn:active{transform:translateY(1px) scale(.995)}
+.mbtn:before{content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.75),transparent);pointer-events:none;transform:skewX(-20deg);animation:mp-shine 2.8s ease-in-out infinite}
+.mbtn .mbtn-arrow{position:absolute;right:10px;top:50%;width:38px;height:38px;margin-top:-19px;border-radius:12px;background:#111;display:grid;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.mbtn .mbtn-arrow svg{width:18px;height:18px;stroke:#FFD60A;animation:mp-nudge 1.4s ease-in-out infinite}
+.mbtn:hover .mbtn-arrow svg{animation-duration:.6s}
+.mbtn{white-space:nowrap;font-family:var(--site-font, "Segoe UI"), system-ui, Roboto, "Noto Sans", sans-serif;letter-spacing:.1px}
+.mbtn .mbtn-lock{position:absolute;left:18px;top:50%;margin-top:-10px;width:20px;height:20px;stroke:#111}
+
+.mbtn[disabled]{filter:grayscale(1) brightness(.55);cursor:not-allowed;animation:none}
+.mbtn[disabled]:before,.mbtn[disabled] .mbtn-arrow svg{animation:none}
+.mbtn[aria-busy=true] .mbtn-arrow svg{display:none}
+.mbtn[aria-busy=true] .mbtn-arrow:after{content:"";width:16px;height:16px;border:2.5px solid #FFD60A;border-right-color:transparent;border-radius:50%;animation:mp-spin .7s linear infinite}
+@keyframes mp-shine{0%{transform:translateX(0) skewX(-20deg)}55%,100%{transform:translateX(475%) skewX(-20deg)}}
+@keyframes mp-metal{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+@keyframes mp-nudge{0%,100%{transform:translateX(-3px)}50%{transform:translateX(4px)}}
+@keyframes mp-spin{to{transform:rotate(360deg)}}
+
+.mbtn:disabled:not([aria-busy=true]){background:#bbb;filter:grayscale(1) brightness(.6);box-shadow:none}
+.mbtn:disabled::before{display:none}
+.mbtn[aria-busy=true]{filter:none;cursor:wait}
+@media(prefers-reduced-motion:reduce){.mbtn,.mbtn::before,.mbtn .mbtn-arrow svg,.mbtn[aria-busy=true] .mbtn-arrow::after{animation:none;transition:none}.mbtn::before{display:none}}
