@@ -81,7 +81,7 @@ try{
   await pool.query('insert into "user" values($1,$2,$3,true)',[userId,'Sample '+i,mail]);
   await pool.query(`insert into public.payment_orders(id,order_code,product_id,product_title,plan_name,checkout_snapshot,amount,currency,quantity,
     service_expires_on,duration_months,completed_at,status,payment_source,payment_confirmed)
-    values($1,$2,'capcut','CapCut Pro','1 ay',$3,5.49,'AZN',1,current_date+20,1,now(),'completed','wallet',true)`,[id,String(100+i),{durationMonths:1}]);
+    values($1,$2,'capcut','CapCut Pro','1 Ay (endirim)',$3,5.49,'AZN',1,current_date+20,1,now(),'completed','wallet',true)`,[id,String(100+i),{durationMonths:1}]);
   await pool.query('insert into community_order_owners values($1,$2)',[id,userId]);
   await pool.query("insert into customer_order_deliveries values($1,$2,0,1,now(),$3,'stock:auto')",
    [deliveryId,id,encode({id:deliveryId,order:id,line:0,email,password,message:'Nümunə təlimat'})]);
@@ -262,6 +262,14 @@ try{
  await assert.rejects(run(owner,commandFor(third,'send',{requestId:randomUUID(),
   rows:[{deliveryId:third.deliveryId,targetId:detached.id}]})),{status:409});
  const sharedTarget=mailbox('shared-target'),a=await seedStock(null,sharedTarget),b=await seedStock(null,mailbox('reserve-two'));
+ const staleCheckout=randomUUID(),reservation=randomUUID();
+ await pool.query("insert into shop_checkouts(id,state,order_id) values($1,'submitted',$2)",[staleCheckout,third.id]);
+ await pool.query("insert into public.payment_reservations values($1,'reviewing',now()-interval '1 day')",[reservation]);
+ await pool.query("insert into shop_lines values('capcut',$1,$2,$3)",[staleCheckout,{sourcePlanKey:'0',signature:'fixture'},reservation]);
+ assert.equal(await countFor(third),2,'Expired reviewing reservations do not hold the discounted SKU');
+ await pool.query("update public.payment_reservations set status='reserved',expires_at=now()+interval '5 minutes' where id=$1",[reservation]);
+ assert.equal(await countFor(third),0,'A live checkout still holds the exact SKU');
+ await pool.query("update public.payment_reservations set expires_at=now()-interval '1 second' where id=$1",[reservation]);
  assert.equal(await countFor(third),2);
  const draftA=randomUUID(),draftB=randomUUID();
  const [resA,resB]=await Promise.all([
