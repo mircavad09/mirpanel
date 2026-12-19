@@ -315,4 +315,4 @@ html body .mir-cart-page .mir-cart-item-bottom .mir-cart-remove{width:40px;min-w
 .mir-cart-drawer .mir-cart-next{margin-top:10px}
 
 html body .mir-cart-page>header .mir-cart-jump.mbtn{width:auto}
-@media(max-width:760px){html body .mir-cart-page>header{flex-wrap:wrap}.mir-cart-page>header .mir-cart-jump.mbtn{flex:1 0 100%}}
+@media(max-width:760px){html body dialog.mir-cart-page[data-cart-window]>header{flex-wrap:wrap}.mir-cart-page>header .mir-cart-jump.mbtn{flex:1 0 100%}}

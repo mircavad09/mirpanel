@@ -154,6 +154,8 @@ test('login language stays selected and checkout submits exactly once', {timeout
    if(width===390){
     const style=await cartButton.evaluate(el=>[getComputedStyle(el).whiteSpace,Math.round(el.getBoundingClientRect().height)]);
     assert.deepEqual(style,['nowrap',56]);
+    const bounds=await cartButton.boundingBox();
+    assert(bounds.x>=0&&bounds.x+bounds.width<=width,'cart button stays inside the mobile viewport');
    }
    await compare(checkout,'odenis-duymeleri-dizayn.html','cart',width);
    await checkout.goto(host+'/odenis?mode=wallet');
