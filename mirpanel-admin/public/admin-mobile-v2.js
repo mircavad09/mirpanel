@@ -107,6 +107,50 @@
 
  // Decorate only added/updated tables and dialogs. Payment and role logic stay in their existing handlers.
  const root=document.documentElement;
+ let refreshPosition;
+ function compactFilterActions(){
+  const button=document.querySelector('.mv2FilterToggle'),refresh=document.getElementById('paymentOrdersRefresh');
+  if(!mq.matches){
+   if(refreshPosition?.marker.isConnected)refreshPosition.marker.replaceWith(refreshPosition.refresh);
+   refreshPosition=null;return;
+  }
+  if(!button||!refresh||refreshPosition?.refresh===refresh)return;
+  const marker=document.createComment('order refresh');refresh.before(marker);button.before(refresh);
+  refreshPosition={marker,refresh};
+ }
+ const compactCards=new Map();
+ // Move existing elements, not copies: original delegated click handlers,
+ // permission checks and data are preserved. Restore on a desktop resize.
+ function compactOrders(){
+  for(const [card,state] of compactCards){
+   if(mq.matches&&card.isConnected)continue;
+   for(const [node,marker] of state.moved)if(marker.isConnected)marker.replaceWith(node);
+   state.details.remove();state.menu.remove();card.classList.remove('mpCompactOrder','mpTerminalOrder');compactCards.delete(card);
+  }
+  if(!mq.matches)return;
+  for(const card of document.querySelectorAll('.paymentOrderAdminCard[data-payment-order-id]')){
+   if(compactCards.has(card))continue;
+   const body=card.querySelector('.paymentOrderCardDetails'),actions=body?.querySelector('.paymentOrderActions');
+   if(!body||!actions)continue;
+   const moved=[];
+   const details=el('details',{class:'mpOrderExtra'}),menu=el('details',{class:'mpOrderMenu'});
+   details.append(el('summary',{},'Ətraflı ▾'));menu.append(el('summary',{'aria-label':'Əlavə əməliyyatlar'},'⋯'));
+   const move=(node,target)=>{const marker=document.createComment('mobile layout');node.before(marker);target.append(node);moved.push([node,marker]);};
+   compactCards.set(card,{moved,details,menu});
+   card.classList.add('mpCompactOrder');
+   for(const dl of [...body.children].filter(node=>node.matches('dl:not(.paymentCancellationArchive)'))){
+    for(const row of [...dl.children]){
+     const label=row.querySelector(':scope > dt')?.textContent.trim();
+     if(label&&!['Məhsul','Müştəri','Ödəniş üsulu','Epoint'].includes(label))move(row,details);
+    }
+   }
+   for(const node of body.querySelectorAll(':scope > .paymentFieldHelp,:scope > .paymentCancellationArchive,.paymentOrderMoney > div > small,.paymentOrderCostEvidence,.paymentFulfillmentActions > small'))move(node,details);
+   for(const node of body.querySelectorAll('[data-order-procurement-cost],[data-completed-refund],[data-cancel-fulfillment]'))move(node,menu);
+   if(details.childElementCount>1)actions.append(details);
+   if(menu.childElementCount>1)actions.append(menu);
+   if(card.querySelector('.status-cancelled,.status-rejected,.status-expired'))card.classList.add('mpTerminalOrder');
+  }
+ }
  function mobileTable(table){
   if(!table.tHead?.rows.length||!table.tBodies.length||table.matches('[data-mobile-table="native"],.wu-user-list'))return;
   const columns=[];
@@ -142,6 +186,8 @@
   root.style.setProperty('--mp-vv-top',active&&viewport?viewport.offsetTop+'px':'');
  }
  function mobileStructure(){
+  compactFilterActions();
+  compactOrders();
   if(mq.matches)for(const table of document.querySelectorAll('table'))mobileTable(table);
   mobileDialogs();mobileViewport();
  }
@@ -159,6 +205,8 @@
     }
    }
    for(const table of tables)if(table.isConnected)mobileTable(table);
+   compactOrders();
+   compactFilterActions();
    if(dialogs)mobileDialogs();
   }).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open']});
   mobileStructure();

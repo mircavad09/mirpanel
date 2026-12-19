@@ -98,3 +98,13 @@
  .wu-profile-order-meta{font-size:11px}
  .wu-profile-order-body{padding-inline:10px}
 }
+.mpProfileBalance,.mpProfileBalanceLabel{display:none}
+@media(max-width:768px){
+ .wallet-users .wu-detail-stats{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+ .wallet-users .wu-detail-stats>strong{grid-column:2;grid-row:1;font-size:13px}
+ .wallet-users .wu-detail-stats>span{grid-column:3;grid-row:1;font-size:13px}
+ .wallet-users .wu-detail-stats>small:nth-child(2){grid-column:2}
+ .wallet-users .wu-detail-stats>small:nth-child(4){grid-column:3}
+ .wallet-users .wu-detail-stats .mpProfileBalance{display:block;grid-column:1;grid-row:1;font-size:13px}
+ .wallet-users .wu-detail-stats .mpProfileBalanceLabel{display:block;grid-column:1;grid-row:2}
+}

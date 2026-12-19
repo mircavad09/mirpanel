@@ -196,7 +196,7 @@
     const expiring = tab === "expiring" && !idLookup;
     const deliveryQueue = pending && paymentState.pendingStage === "delivery";
     const compactRenewal=tab==="renewals"&&!idLookup&&order.paymentConfirmed;
-    const expanded = paymentState.openOrders.get(order.id) ?? !matchMedia("(max-width:650px)").matches;
+    const expanded = paymentState.openOrders.get(order.id) ?? true;
     const {fields,manage}=paymentState.permissions;
     const displayStatus = order.status==='renewal_waiting'?order.status:deliveryQueue || order.deliveryPending ? "preparing" : order.status;
     const cancelledUnits=order.cancellation?.lines?.reduce((sum,line)=>sum+Number(line.quantity||0),0)||0;

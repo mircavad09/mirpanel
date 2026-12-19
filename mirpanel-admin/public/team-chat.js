@@ -10,7 +10,7 @@
  const LANGS=[['az','Azərbaycanca'],['hi','हिन्दी'],['ur','اردو']];
  const WIDTH_KEY='mirpanel.teamChat.width',clampW=w=>Math.min(760,Math.max(420,Math.round(w)||560));
  const el=(tag,attrs={},text)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(attrs||{}))if(v!=null)n.setAttribute(k,v);if(text!=null)n.textContent=text;return n;};
- if(!document.querySelector('link[data-team-chat]')){const l=el('link',{rel:'stylesheet',href:'/team-chat.css?v=admin-mobile-1','data-team-chat':''});document.head.append(l);}
+ if(!document.querySelector('link[data-team-chat]')){const l=el('link',{rel:'stylesheet',href:'/team-chat.css?v=admin-compact-1','data-team-chat':''});document.head.append(l);}
  let csrfCache='';
  async function csrf(fresh=false){if(csrfCache&&!fresh)return csrfCache;const r=await fetch(team?'/api/team/me':'/api/session',{credentials:'same-origin',cache:'no-store'});const d=await r.json().catch(()=>({}));csrfCache=d.csrfToken||'';return csrfCache;}
  async function call(method,path,data){
@@ -23,7 +23,7 @@
  const bakuDay=v=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Baku',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(v));
  const MONTHS='yanvar fevral mart aprel may iyun iyul avqust sentyabr oktyabr noyabr dekabr'.split(' ');
  const dayLabel=d=>{const today=bakuDay(Date.now()),y=bakuDay(Date.now()-864e5);if(d===today)return t('tchat.today');if(d===y)return t('tchat.yesterday');return team&&i18n?i18n.date(d+'T12:00:00+04:00',{day:'numeric',month:'long'}):Number(d.slice(8,10))+' '+MONTHS[Number(d.slice(5,7))-1];};
- let panel=null,list=null,langSelect=null,input=null,sendBtn=null,state=null,timer=null,badgeTimer=null,denied=false,fingerprint='',unreadCount=0,loadTurn=0;
+ let panel=null,list=null,langSelect=null,input=null,sendBtn=null,state=null,timer=null,badgeTimer=null,denied=false,fingerprint='',unreadCount=0,loadTurn=0,adaptHeader=null;
  const navButton=()=>document.querySelector('.teamChatNav');
  function paintBadge(){const b=navButton();if(!b)return;const badge=b.querySelector('.teamChatBadge');badge.textContent=unreadCount>99?'99+':String(unreadCount);badge.hidden=!unreadCount;b.setAttribute('aria-label',t('tchat.nav')+(unreadCount?' · '+unreadCount:''));}
  function nav(){
@@ -77,7 +77,7 @@
   }else if(next.length)list.append(...next);
   if(near||!list.dataset.ready){list.scrollTop=list.scrollHeight;list.dataset.ready='1';}
  }
- let last=null;
+ let last=null,memberList=null;
  let statuses={};
  function paintStatuses(){
   for(const item of list?.querySelectorAll('[data-work-member]')??[]){
@@ -89,6 +89,19 @@
    dot.dataset.state=value;dot.title=title;dot.setAttribute('aria-label',title);
    if(!existing)item.append(dot);
   }
+  if(memberList?.open){
+   const members=new Map((last?.messages||[]).map(m=>[m.authorKey,m]));
+   const rows=memberList.querySelector('.teamChatMemberRows');
+   if(rows){rows.replaceChildren();
+    for(const m of members.values()){
+     const avatar=el('span',{class:'teamChatAvatar'});if(m.avatar)avatar.append(el('img',{src:m.avatar,alt:''}));else avatar.textContent=String(m.author||'?').slice(0,1);
+     const dot=el('span',{class:'teamWorkStatus','data-state':statuses[m.authorKey]||'offline'});
+     const role={owner:'Sahib',staff:'İşçi',seller:'Satıcı'}[m.authorRole]||'Komanda üzvü';
+     const row=el('div',{class:'teamChatMemberRow'});row.append(avatar,el('span',{},m.author+' · '+role),dot);rows.append(row);
+    }
+    if(!members.size)rows.append(el('p',{},'Hələ mesaj yazan üzv yoxdur.'));
+   }
+  }
  }
  async function load(){if(!panel)return;const turn=++loadTurn;try{
   const [d,work]=await Promise.all([call('GET','/api/team/chat'),call('GET','/api/team/work-status').catch(()=>null)]);
@@ -97,11 +110,18 @@
   if(previous&&next?.id&&previous!==next.id&&!next.own)window.MirpanelTeamPreferences?.sound?.('chat');
   statuses=work?.statuses??{};last=d;render(d);paintStatuses();state.textContent='';if(document.visibilityState==='visible'){await call('POST','/api/team/chat/read');unreadCount=0;paintBadge();}
  }catch(e){if(panel&&turn===loadTurn){state.textContent=e.message;if(e.status===401||e.status===403){sendBtn.disabled=true;input.disabled=true;}}}}
- function close(){++loadTurn;panel?.remove();panel=null;clearInterval(timer);timer=null;fingerprint='';document.documentElement.classList.remove('teamChatOpen');}
+ function close(){++loadTurn;if(adaptHeader)mobile.removeEventListener('change',adaptHeader);adaptHeader=null;memberList=null;panel?.remove();panel=null;clearInterval(timer);timer=null;fingerprint='';document.documentElement.classList.remove('teamChatOpen');}
  function open(){
   if(panel){input.focus();return;}
   panel=el('section',{class:'teamChatPanel',role:'dialog','aria-label':t('tchat.title')});
   const head=el('header'),title=el('h2',{},t('tchat.title')),x=el('button',{type:'button',class:'teamChatClose','aria-label':t('tchat.close')},'✕');x.onclick=close;
+  const back=el('button',{class:'teamChatMobileBack',type:'button','aria-label':'Geri'},'←');back.onclick=close;
+  const menu=el('details',{class:'teamChatMobileMenu'});menu.append(el('summary',{'aria-label':'Menyu'},'☰'));
+  memberList=el('details',{class:'teamChatMemberList'});memberList.append(el('summary',{},'İstifadəçilər'),el('div',{class:'teamChatMemberRows'}));
+  memberList.ontoggle=()=>{if(memberList.open)paintStatuses();};
+  const setup=el('details');setup.append(el('summary',{},'Profil'));
+  const dismiss=el('button',{type:'button'},'Bağla');dismiss.onclick=close;
+  menu.append(memberList,setup,dismiss);
   const langLabel=el('label',{class:'teamChatLang'});
   const choice=el('select',{'aria-label':t('tchat.lang')});langSelect=choice;
   for(const [v,n] of LANGS)choice.append(el('option',{value:v},n));
@@ -112,7 +132,9 @@
    catch(e){if(choice.isConnected){choice.value=last?.lang??'az';state.textContent=e.message;}}
    finally{choice.disabled=false;}
   };
-  head.append(title,langLabel,x);
+  head.append(back,title,langLabel,x,menu);
+  const adapt=()=>{if(mobile.matches)setup.append(langLabel);else{x.before(langLabel);menu.open=false;}};
+  adapt();adaptHeader=adapt;mobile.addEventListener('change',adapt);
   list=el('div',{class:'teamChatList','aria-live':'polite'});state=el('p',{class:'teamChatState',role:'status'});
   const form=el('form',{class:'teamChatForm'});input=el('textarea',{maxlength:'2000',rows:'2',placeholder:t('tchat.placeholder'),'aria-label':t('tchat.placeholder')});sendBtn=el('button',{type:'submit'},t('tchat.send'));form.append(input,sendBtn);
   input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit();}});

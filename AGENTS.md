@@ -55,3 +55,4 @@ Bunsuz fix tamamlanmış sayılmır.
 | 15 | Səbət və balansın ilkin HTML-i sessiya məlumatını göstərmir (#105). | cart-page.mjs, functions/sebet.js | run-postgres.mjs → test-wallet-shell.mjs |
 | 16 | Hər deploy-dan sonra həm Render, həm Cloudflare Pages (mirpanel.com) yayımı uğurlu olmalıdır və eyni versiyanı verməlidir. | scripts/verify-public-release.mjs, sifarislerim.html, browser-orders.js | public-release.test.mjs; canlıda node scripts/verify-public-release.mjs |
 | 17 | Admin panel mobil uyğundur. Menyu, kartlar və pəncərələr 768 px-dək işləyir. | admin-mobile-v2.css, admin-mobile-v2.js | admin-mobile.test.mjs; admin-mobile-authenticated.test.mjs |
+| 18 | Admin mobil dizayn həddləri: 390 px-də tək məhsullu Gözləyən ≤300 px, Tamamlanıb ≤220 px, Ləğv edilmiş ≤200 px; profil tabları bir sətirdədir və arxa plan yenilənməsi qiymət formasını sıfırlamır. | admin-mobile-v2.css, admin-mobile-v2.js, admin-wallet-users.js | admin-compact-mobile.test.mjs |
