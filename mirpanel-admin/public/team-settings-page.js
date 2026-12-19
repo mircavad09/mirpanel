@@ -8,13 +8,7 @@ const input=(type,attributes={})=>node('input',null,{type,...attributes});
 const select=choices=>{const n=node('select');for(const [value,label] of choices)n.append(new Option(label,value));return n;};
 const tabs=[['profile','👤'],['alerts','🔔'],['security','🔒']];
 const storageKey='mirpanel.team.settings-tab';
-const copy={
- alerts:['Bildirişlər','Alerts'],emailCard:['E-poçt','Email'],test:['Sınaq göndər','Send test'],
- statusLanguage:['Vəziyyət və dil','Status & language'],languageLabel:['Dil','Language'],
- verifiedBadge:['✓ təsdiqlənib','✓ verified'],stockAlert:['📦 Stok bitib','📦 Out of stock'],
- chatAlert:['Yeni çat mesajı','New chat message'],devices:['Cihazlar','Devices']
-};
-const title=key=>copy[key]?.[labels().lang()==='az'?0:1]??t(key);
+const title=t;
 function section(heading,...children){
  const box=node('section',null,{class:'teamSettingsCard'});
  if(heading)box.append(node('h4',heading));

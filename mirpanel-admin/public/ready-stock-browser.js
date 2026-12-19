@@ -87,7 +87,9 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
     try{const url=new URL(row.productImage||'','https://mirpanel.com/');if(row.productImage&&url.protocol==='https:'&&!url.username&&!url.password){
      const img=el('img');img.src=url.href;img.alt='';img.loading='lazy';icon.replaceChildren(img);
     }}catch{}
-    product.append(icon,el('strong','',row.product));if(row.plan)product.append(el('small','',row.plan));main.append(product);
+    const name=el('strong','',row.product);name.dataset.i18nData='';product.append(icon,name);
+    if(row.plan){const plan=el('small','',row.plan);plan.dataset.i18nData='';product.append(plan);}
+    main.append(product);
    }
   }
   if(chain?.after){

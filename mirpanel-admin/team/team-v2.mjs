@@ -263,19 +263,25 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
   ready,
   // "Komanda çatı" (own tables, own schema step).
   chat:chat||createTeamChat(getPool),
-  async profile(account){const pool=await ready();const r=(await pool.query(`select first_name,last_name,avatar_version,avatar is not null has_avatar,lang from ${S}team_profiles where account_id=$1`,[account.id])).rows[0];return {...publicProfile(r,account.login),key:account.id};},
+  async profile(account){const pool=await ready();const r=(await pool.query(`select first_name,last_name,avatar_version,avatar is not null has_avatar,lang from ${S}team_profiles where account_id=$1`,[account.id])).rows[0];const profile=publicProfile(r,account.login);return {...profile,lang:profile.lang||(account.role==='seller'?'en':'az'),key:account.id};},
   async saveProfile(account,b){
    const first=personName(b?.firstName,'Ad'),last=personName(b?.lastName,'Soyad');const pool=await ready();
-   await pool.query(`insert into ${S}team_profiles(account_id,first_name,last_name) values($1,$2,$3) on conflict(account_id) do update set first_name=excluded.first_name,last_name=excluded.last_name,updated_at=clock_timestamp()`,[account.id,first,last]);
+   await pool.query(`insert into ${S}team_profiles(account_id,first_name,last_name,lang) values($1,$2,$3,$4) on conflict(account_id) do update set first_name=excluded.first_name,last_name=excluded.last_name,updated_at=clock_timestamp()`,[account.id,first,last,account.role==='seller'?'en':'az']);
    return api.profile(account);
   },
   async saveLang(account,lang){if(!LANGS.includes(lang))throw fail(400,'Dil düzgün deyil.');const pool=await ready();await pool.query(`insert into ${S}team_profiles(account_id,lang) values($1,$2) on conflict(account_id) do update set lang=excluded.lang,updated_at=clock_timestamp()`,[account.id,lang]);return {lang};},
+  async panelLanguages(){const pool=await ready();return Object.fromEntries((await pool.query(`select account_id,lang from ${S}team_profiles`)).rows.map(row=>[row.account_id,row.lang]));},
+  async saveManagedLanguage(id,lang){
+   const pool=await ready(),account=(await pool.query(`select id from ${S}team_accounts where id=$1`,[id])).rows[0];
+   if(!account)throw fail(404,'Hesab tapılmadı.');
+   return api.saveLang(account,lang);
+  },
   async saveAvatar(account,bytes){
    if(!bytes?.length)throw fail(400,'Şəkil seçin.');if(bytes.length>AVATAR_MAX)throw fail(413,'Şəkil maksimum 2 MB ola bilər.');
    if(!imageKind(bytes))throw fail(415,'Yalnız JPG, PNG və ya WEBP şəkil yükləyin.');
    const out=await encode(bytes);if(!out?.length||out.length>AVATAR_MAX||imageKind(out)!=='webp')throw fail(400,'Şəkil emal olunmadı.');
    const pool=await ready();
-   await pool.query(`insert into ${S}team_profiles(account_id,avatar,avatar_version) values($1,$2,1) on conflict(account_id) do update set avatar=excluded.avatar,avatar_version=${S}team_profiles.avatar_version+1,updated_at=clock_timestamp()`,[account.id,out]);
+   await pool.query(`insert into ${S}team_profiles(account_id,avatar,avatar_version,lang) values($1,$2,1,$3) on conflict(account_id) do update set avatar=excluded.avatar,avatar_version=${S}team_profiles.avatar_version+1,updated_at=clock_timestamp()`,[account.id,out,account.role==='seller'?'en':'az']);
    return api.profile(account);
   },
   async avatar(accountId){if(accountId==='owner'){const pool=await ready();return (await pool.query(`select avatar from ${S}owner_support_profile where id and avatar is not null`)).rows[0]?.avatar||null;}if(!UUID.test(accountId||''))return null;const pool=await ready();return (await pool.query(`select avatar from ${S}team_profiles where account_id=$1 and avatar is not null`,[accountId])).rows[0]?.avatar||null;},
