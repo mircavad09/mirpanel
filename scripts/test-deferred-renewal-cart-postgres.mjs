@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import {shopFixture} from './shop-test-fixture.mjs';
 import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';
 import {adminDelivery} from '../mirpanel-admin/community/order-delivery.mjs';
-import {ensureScheduledRenewals,createScheduledRenewalWorker} from '../mirpanel-admin/community/scheduled-renewals.mjs';
+import {ensureScheduledRenewals,createScheduledRenewalWorker,renewalExpiryDryRun} from '../mirpanel-admin/community/scheduled-renewals.mjs';
 import {saveReadyStock} from '../mirpanel-admin/community/ready-stock.mjs';
 import {signature} from '../mirpanel-admin/employee-security.mjs';
 import {startEpointCheckout} from '../mirpanel-admin/epoint-checkout.mjs';
@@ -112,6 +112,9 @@ try{
  expiredOrdinary.termsVersion=(await shop.quote(a,[expiredOrdinary],hash)).items[0].termsVersion;
  const expiredOriginal=await shop.checkout(a,hash,{items:[expiredOrdinary],mode:'wallet',requestId:id(),consentAccepted:true});
  await adminDelivery(pool,security,'synthetic',expiredOriginal.orderId,{requestId:id(),line:0,quantity:1,message:'Synthetic expired account'});
+ // A past saved date alone does not make a recently delivered 3-month
+ // subscription expired. Age the actual delivery as well.
+ await pool.query("update customer_order_deliveries set delivered_at=clock_timestamp()-interval '4 months' where order_id=$1",[expiredOriginal.orderId]);
  await pool.query("update payment_orders set service_expires_on=(clock_timestamp() at time zone 'Asia/Baku')::date-1 where id=$1",[expiredOriginal.orderId]);
  const expiredSource=(await shop.subscriptions(a)).subscriptions.find(s=>s.orderCode===expiredOriginal.orderCode);
  assert.equal(expiredSource.expired,true);
@@ -121,6 +124,31 @@ try{
  assert.equal((await pool.query('select fulfillment_hold from payment_orders where id=$1',[expiredPayment.orderId])).rows[0].fulfillment_hold,null);
  assert.deepEqual(await adminPendingDeliveries(pool,[expiredPayment.orderId]),[expiredPayment.orderId]);
  console.log('PASS expired source immediately enters pending queue');
+ const conflictProduct={id:'renewal-conflict-fixture',title:'Renewal conflict fixture',active:true,plans:[{id:'month',label:'1 ay',months:1,price:5}]};
+ catalog.products.push(conflictProduct);
+ const conflictItem={productId:conflictProduct.id,planIndex:0,quantity:1};
+ conflictItem.termsVersion=(await shop.quote(a,[conflictItem],hash)).items[0].termsVersion;
+ const conflictingOriginal=await shop.checkout(a,hash,{items:[conflictItem],mode:'wallet',requestId:id(),consentAccepted:true});
+ if(!(await pool.query('select 1 from customer_order_deliveries where order_id=$1',[conflictingOriginal.orderId])).rowCount)
+  await adminDelivery(pool,security,'synthetic',conflictingOriginal.orderId,{requestId:id(),line:0,quantity:1,message:'Synthetic date conflict'});
+ await pool.query("update payment_orders set service_expires_on=(clock_timestamp() at time zone 'Asia/Baku')::date-5 where id=$1",[conflictingOriginal.orderId]);
+ const conflictingSource=(await shop.subscriptions(a)).subscriptions.find(s=>s.orderCode===conflictingOriginal.orderCode);
+ const fp=await shop.renewal(a,{action:'cart-select',sourceId:conflictingSource.id,productId:conflictProduct.id,expiresOn:conflictingSource.expiresOn,planIndex:0},hash);
+ const fs=await shop.saveDraft(a,hash,{id:fp.draftId,productId:conflictProduct.id,planIndex:0,values:{},termsVersion:fp.termsVersion,renewalKind:'existing',renewalId:conflictingSource.id,renewalExpiresOn:conflictingSource.expiresOn});
+ const conflictPayment=await shop.checkout(a,hash,{items:[{...conflictItem,draftId:fs.draftId,lineId:fs.lineId,termsVersion:fs.termsVersion}],mode:'wallet',requestId:id(),consentAccepted:true});
+ const evidence=(await pool.query(`select o.fulfillment_hold,l.metadata from payment_orders o join payment_audit_log l
+  on l.entity_id=o.id::text and l.action='renewal.paid_checkout_linked' where o.id=$1`,[conflictPayment.orderId])).rows[0];
+ assert.equal(evidence.fulfillment_hold,'renewal_scheduled');
+ assert.equal(evidence.metadata.reason,'later-paid-day');
+ assert.equal(evidence.metadata.lastPaidOn,evidence.metadata.expiryEvidence.delivery);
+ const member=(await pool.query("select member_number from mirpanel_community.community_member_numbers where user_id='a'")).rows[0].member_number;
+ const snapshot=await count(),expiryPreview=(await renewalExpiryDryRun(pool)).find(r=>r.code===String(conflictPayment.orderCode));
+ assert.equal(expiryPreview.queue,'scheduled');
+ assert.equal(expiryPreview.conflict,true);
+ assert.equal(expiryPreview.customerNumber,member);
+ assert.deepEqual(Object.keys(expiryPreview).sort(),['code','conflict','customerNumber','dates','product','queue','releaseAt','sourceCode']);
+ assert.equal(await count(),snapshot);
+ console.log('PASS conflicting dates use the later paid day and audit the evidence');
  await db.exec(db.read('supabase/migrations/202611090911_fulfillment_cancellation.sql'));
  await db.exec(db.read('supabase/migrations/202611090904_topup_emails.sql'));
  const cancelIndex=3;product.plans.push({id:'four-months',label:'4 ay',months:4,price:5});
@@ -148,7 +176,7 @@ try{
  assert.equal((await pool.query('select fulfillment_hold from payment_orders where id=$1',[conflict.orderId])).rows[0].fulfillment_hold,null);
  assert.deepEqual(await adminPendingDeliveries(pool,[conflict.orderId]),[conflict.orderId]);
  assert.equal((await pool.query('select count(*)::int n from scheduled_renewals where new_order_id=$1',[conflict.orderId])).rows[0].n,0);
- console.log('PASS conflicting legacy dates remain pending; no automatic hold');
+ console.log('PASS historical retry cannot link a second renewal for the same source period');
 }finally{
  await worker?.stop();
  await f.close();
