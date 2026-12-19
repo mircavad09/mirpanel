@@ -60,6 +60,13 @@
  #paymentOrdersList .mpCompactOrder .paymentOrderActions:has(>.deliveredAccountMobileTrigger)>:is([data-order-status-share],[data-open-receipt]){
   min-width:0;font-size:11px!important;padding-inline:5px!important
  }
+ #paymentOrdersList .mpCompactOrder .isCompactCompleted .paymentOrderActions:has(>.deliveredAccountMobileTrigger){
+  flex-wrap:nowrap!important
+ }
+ #paymentOrdersList .mpCompactOrder .isCompactCompleted .paymentOrderActions>:is([data-order-status-share],.deliveredAccountMobileTrigger){
+  flex:1 1 0;min-width:0;min-height:32px!important;font-size:11px!important;line-height:1.15
+ }
+ #paymentOrdersList .mpCompactOrder .isCompactCompleted .paymentOrderActions>[data-order-status-share]{white-space:normal}
  #paymentOrdersList .mpTerminalOrder .paymentOrderFinance:has(.deliveredAccountMobileTrigger) .paymentOrderActions{
   flex:0 0 auto;flex-wrap:nowrap!important;gap:3px!important
  }

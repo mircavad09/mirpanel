@@ -156,6 +156,7 @@ test('real owner card renderer lazily opens the delivered panel at 390 and 1280 
     await page.waitForFunction(()=>document.querySelector('.paymentOrderAdminCard')?.classList.contains('mpCompactOrder'));
     if(output)await card.screenshot({path:output+'/mobile-closed.png'});
     const height=(await card.boundingBox()).height;
+    if(height>210)console.log('Compact sections',await card.evaluate(n=>[...n.querySelectorAll('.paymentOrderCardHeader,.paymentOrderCardDetails>dl,.paymentOrderFinance,.paymentOrderActions,.deliveredAccountHost')].map(el=>[el.className,Math.round(el.getBoundingClientRect().width),Math.round(el.getBoundingClientRect().height),getComputedStyle(el).display])));
     assert(height<=210,'closed completed mobile card exceeds 210px: '+height);
     await card.getByRole('button',{name:'Hesab məlumatı ▾'}).click();
    }else await panel.scrollIntoViewIfNeeded();
