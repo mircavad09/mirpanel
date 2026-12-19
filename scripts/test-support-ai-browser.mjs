@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import {pathToFileURL} from 'node:url';
-import {requestCustomerSupportReply,supportCatalog,SUPPORT_AI_OPERATOR_PROMPT} from '../mirpanel-admin/community/support-ai-reply.mjs';
+import {SUPPORT_AI_OPERATOR_PROMPT} from '../mirpanel-admin/community/support-ai-reply.mjs';
 const pw=process.env.MIRPANEL_PLAYWRIGHT;
 const {chromium}=await import(pw?(pw.startsWith('file:')?pw:pathToFileURL(pw).href):'playwright');
 
@@ -14,7 +14,7 @@ const messages=['system','bot'].map((sender,i)=>({id:String(i),seq:String(i+1),s
  body:i?welcome:'Sınaq: gizli sistem sətri',created_at:'2026-12-17T12:00:00Z'}));
 let settings={enabled:true,entries:[]};
 const faq={start:'10:00',end:'00:00',categories:[{name:'Sınaq FAQ',questions:[{question:'Saxlanmış sual',answer:'Saxlanmış cavab'}]}]};
-const catalog=supportCatalog({products:[{id:'capcut',title:'CapCut Pro',plans:[{label:'1 Ay (endirim)',price:4.99}]}]});
+
 const server=http.createServer(async(req,res)=>{
  const path=new URL(req.url,'http://local').pathname,action=path.split('/').at(-1);
  const respond=(type,data)=>{res.setHeader('Content-Type',type);res.end(data);};
@@ -48,8 +48,9 @@ const server=http.createServer(async(req,res)=>{
      thread.mode=thread.status='waiting';
      append('bot','Aydındır: Spotify · hesaba giriş problemi. Operatora ötürdüm, görən kimi cavab verəcək.');
     }else{
-     const reply=await requestCustomerSupportReply({orders:[],knowledge:[],catalog,history:messages},{});
-     append('bot',reply.text);
+     const answer=body.includes('CapCut')?'CapCut Pro · 4,99 ₼.\nhttps://mirpanel.com/mehsul/capcut':body.includes('Operator')?SUPPORT_AI_OPERATOR_PROMPT:'Hansı məhsulun qiymətini və paketlərini öyrənmək istəyirsiniz?';
+     await new Promise(resolve=>setTimeout(resolve,300));
+     append('bot',answer);
     }
     return json({thread,messages,acceptedClientId:input.clientId});
    }
@@ -80,14 +81,18 @@ try{
   await page.getByText(welcome,{exact:true}).waitFor();
   assert.equal(await page.getByText(/xoş gəlmisiniz/).count(),1);
   await page.screenshot({path:output+'/support-welcome-'+width+'.png'});
-  await page.getByText('MirPanel yazır',{exact:true}).waitFor();
+  await page.getByRole('status',{name:'MirPanel AI yazır…'}).waitFor();
+  await page.screenshot({path:output+'/support-typing-'+width+'.png'});
   typingUntil=null;
-  await page.getByText('MirPanel yazır',{exact:true}).waitFor({state:'hidden',timeout:8000});
+  await page.getByRole('status',{name:'MirPanel AI yazır…'}).waitFor({state:'hidden',timeout:8000});
   assert.equal(await page.getByText(messages[0].body,{exact:true}).count(),0);
   await page.waitForFunction(()=>[...document.images].some(img=>img.src.endsWith('mirpanel-ai-logo.svg')&&img.complete&&img.naturalWidth===256));
   const input=page.getByRole('textbox',{name:'Dəstək mesajınız'});
   await input.fill('CapCut neçəyədir');await page.getByRole('button',{name:'Mesajı göndər'}).click();
+  const original=await page.locator('.support-typing-bubble').elementHandle();
   await page.getByText(/4,99 ₼/).last().waitFor();
+  assert.match(await original.textContent(),/4,99 ₼/);
+  assert.equal(await page.getByText('Göndərilir…',{exact:true}).count(),0);
   await page.getByRole('link',{name:'https://mirpanel.com/mehsul/capcut'}).last().waitFor();
   await page.getByLabel('Yardım və ayarlar').click();
   await page.getByRole('button',{name:'Qiymətlər',exact:true}).waitFor();
@@ -111,9 +116,9 @@ try{
   staffTypingUntil=new Date(Date.now()+6000).toISOString();
   await page.goto(base+'/admin');
   await page.locator('.ps-thread').first().click();
-  await page.getByText('Nümunə müştəri yazır',{exact:true}).waitFor();
+  await page.getByRole('status',{name:'Nümunə müştəri yazır…'}).waitFor();
   staffTypingUntil=null;
-  await page.getByText('Nümunə müştəri yazır',{exact:true}).waitFor({state:'hidden',timeout:7000});
+  await page.getByRole('status',{name:'Nümunə müştəri yazır…'}).waitFor({state:'hidden',timeout:7000});
   assert.equal(await page.locator('main').getByText('AI bilik bazası',{exact:true}).count(),0);
   await page.evaluate(()=>document.querySelector('main').style.setProperty('display','none','important'));
   assert.equal(await page.locator('#ai-settings nav button').count(),5);

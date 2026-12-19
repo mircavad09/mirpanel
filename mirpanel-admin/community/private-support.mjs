@@ -11,8 +11,7 @@ import {randomUUID,createHash,randomBytes} from 'node:crypto';
 import {isOwner} from './owner-auth.mjs';
 import {aiAvailable,claudeText,ASSIST_MODEL,rateLimiter} from './anthropic.mjs';
 import {ensureSupportAI,SUPPORT_AI_JOBS,supportAIEnabled,requestCustomerSupportReply,supportOwnedOrderFacts,
- readSupportAISettings,customerAIAvailable,supportCatalog,asksForOperator,supportFactQuestion,handoffCopy,SUPPORT_AI_FAILURE,
- SUPPORT_AI_IMAGE_HANDOFF,SUPPORT_AI_OPERATOR_PROMPT,SUPPORT_AI_INTAKE_RETRY,SUPPORT_AI_INTAKE_OFFER} from './support-ai-reply.mjs';
+ readSupportAISettings,customerAIAvailable,cachedSupportCatalog,reserveSupportAIBudget,handoffCopy,SUPPORT_AI_FAILURE} from './support-ai-reply.mjs';
 import {requireAllowed} from './group-control.mjs';
 import {canRecoverSupportAI} from './support-ai-recovery.mjs';
 const S='mirpanel_community.',fail=(status,message)=>Object.assign(Error(message),{status});
@@ -38,11 +37,11 @@ export async function adoptSupportGuest(pool,userId,guestHash){if(!userId||!gues
 async function config(c){const r=(await c.query(`select version,topics from ${S}support_bot_config where id`)).rows[0];return {...r,welcome:SUPPORT_WELCOME,botName:'MirPanel köməkçisi'};}
 async function owned(c,identity,id,lock=false){if(!uuid(id))throw fail(400,'Yazışma seçin.');const row=(await c.query(`select * from ${S}support_threads where id=$1 and (user_id=$2 or (user_id is null and guest_hash=$3))${lock?' for update':''}`,[id,identity.userId,identity.guestHash])).rows[0];if(!row)throw fail(404,'Yazışma tapılmadı.');return row;}
 async function message(c,t,sender,body,clientId=randomUUID(),actor=null,hash=null,reply=null,attachment=null,teamId=null){const saved=(await c.query(`insert into ${S}support_messages(id,thread_id,client_id,sender,body,actor_id,request_hash,team_author_id) values($1,$2,$3,$4,$5,$6,$7,$8) returning id,seq::text,client_id,sender,body,created_at`,[randomUUID(),t.id,clientId,sender,body,actor,hash,teamId])).rows[0];if(reply||attachment)await c.query(`update ${S}support_messages set reply_to=$2,attachment_id=$3 where id=$1`,[saved.id,reply,attachment]);await c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread:t.id})]);return saved;}
-async function supportTyping(c,t,side,active){
+async function supportTyping(c,t,side,active,authorKey=null){
  if(t.status==='closed')return {ok:true};
  await c.query(`insert into ${S}support_typing(thread_id,side,expires_at)
   values($1,$2,clock_timestamp()+case when $3 then interval '15 seconds' else interval '0' end)
-  on conflict(thread_id,side) do update set expires_at=excluded.expires_at`,[t.id,side,active===true]);
+  on conflict(thread_id,side) do update set expires_at=excluded.expires_at`,[t.id,authorKey?'staff:'+authorKey:side,active===true]);
  await c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread:t.id})]);
  return {ok:true};
 }
@@ -54,47 +53,25 @@ async function handoffAI(c,t,copy,hours,{keepCopy=false}={}){
  await message(c,t,'bot',keepCopy?copy:handoffCopy(copy,new Date(),hours));
  return true;
 }
-function summarizeIntake(text,mime){
- const normalized=text.normalize('NFKC').toLocaleLowerCase('az');
- const words=normalized.match(/[\p{L}\p{N}]+/gu)||[];
- const trivial=new Set(['salam','salamlar','salamun','aleykum','təşəkkür','tesekkur','sağ','ol','olun','çox','ok','okay','okey','bəli','beli','hə','he','hmm','hm','yox','xeyr','hi','hello','hey','thanks','привет','спасибо','да','нет','operator','kömək','zəhmət','olmasa','buyurun','mən','mene','mənə','edin','lazımdır','var']);
- const product=normalized.match(/(?<![\p{L}\p{N}])(?:spotify|netflix|capcut|chatgpt|playstation|xbox|youtube|discord|zoom|canva|pubg|valorant)(?![\p{L}\p{N}])/u)?.[0];
- const order=/(?:№|#|sifariş\s+(?:nömrəsi\s*)?)\s*\d{3,18}|^\d{5,18}$/.test(normalized.trim());
- const details=[];
- if(product)details.push(product==='chatgpt'?'ChatGPT':product[0].toUpperCase()+product.slice(1));
- if(/şifrə|parol|password|giriş|hesab açıl|daxil ol/u.test(normalized))details.push('hesaba giriş problemi');
- else if(/ödəniş|balans|kart/u.test(normalized))details.push('ödəniş və balans sorğusu');
- else if(/təhvil|gəlmə|gecik/u.test(normalized))details.push('təhvil sorğusu');
- if(order)details.push('sifariş nömrəsi qeyd edilib');
- if(mime)details.push(mime.startsWith('image/')?'ekran şəkli əlavə edilib':'fayl əlavə edilib');
- if(details.length)return details.join(' · ');
- return words.some(word=>!trivial.has(word)&&/[\p{L}]{3}/u.test(word))?'problemlə bağlı əlavə məlumat göndərilib':null;
-}
-async function finishIntake(c,t,summary,hours){
- const copy=summary?'Aydındır: '+summary+'. Operatora ötürdüm, görən kimi cavab verəcək.':'Operatora ötürdüm, görən kimi cavab verəcək.';
- if(await handoffAI(c,t,copy,hours,{keepCopy:true}))await message(c,t,'system','Operator üçün xülasə: '+(summary||'Müştəri operator istəyir. Problem barədə əlavə məlumat verilməyib.')+'.',randomUUID(),null,INTAKE_NOTE);
-}
-async function completeCustomerAI(pool,{threadId,messageId,sequence,userId,loadCatalog,factsOnly,operatorIntake}){
- let response,hours,timer;
+async function completeCustomerAI(pool,{threadId,messageId,sequence,userId,loadCatalog,readStock,intake,emptyCount}){
+ let response;
  try{
-  response=await Promise.race([(async()=>{
-  const [orders,{rows:history},settings]=await Promise.all([
+  const [orders,{rows:history},settings,catalog]=await Promise.all([
    supportOwnedOrderFacts(pool,userId),
-   pool.query(`select m.sender,m.body,coalesce(f.mime like 'image/%',false) as "hasImage",j.state='answered' as "aiAnswered"
+   pool.query(`select m.sender,m.body,coalesce(f.mime like 'image/%',false) as "hasImage"
     from ${S}support_messages m left join ${S}support_files f on f.id=m.attachment_id and f.thread_id=m.thread_id
-    left join ${SUPPORT_AI_JOBS} j on m.sender='bot' and j.thread_id=m.thread_id and j.customer_message_id=m.client_id
-    where m.thread_id=$1 and m.seq<=$2 and m.sender in ('customer','staff','bot') and m.deleted_at is null
-    order by m.seq desc limit 40`,[threadId,sequence]),readSupportAISettings(pool)
+    where m.thread_id=$1 and m.seq<=$2 and m.sender='customer' and m.deleted_at is null
+    order by m.seq desc limit 10`,[threadId,sequence]),
+   readSupportAISettings(pool),cachedSupportCatalog(loadCatalog,pool,readStock)
   ]);
-  hours=settings.hours;
-  return settings.enabled?await requestCustomerSupportReply({
-   orders,hours,catalog:loadCatalog?supportCatalog(await loadCatalog()):[],history:history.reverse(),knowledge:settings.entries.filter(entry=>entry.active),factsOnly:factsOnly||operatorIntake,operatorIntake
-  }):{handoff:true};
-  })(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Object.assign(Error('AI timeout'),{code:'AI_TIMEOUT'})),18000);})]);
+  response=settings.enabled?await requestCustomerSupportReply({
+   orders,hours:settings.hours,catalog,history:history.reverse(),knowledge:settings.entries.filter(entry=>entry.active),
+   intake,emptyCount,beforeRequest:params=>reserveSupportAIBudget(pool,messageId,params)
+  }):{error:'AI_DISABLED'};
  }catch(error){
-  response={handoff:true,error:['AI_UNAVAILABLE','AI_TIMEOUT','AI_REFUSED','AI_FAILED'].includes(error.code)?error.code:'AI_FAILED'};
+  response={error:['AI_UNAVAILABLE','AI_TIMEOUT','AI_REFUSED','AI_FAILED','AI_DAILY_LIMIT','AI_INVALID_REPLY'].includes(error.code)?error.code:'AI_FAILED'};
   console.warn('SUPPORT_AI_REPLY_FAILED',response.error);
- }finally{clearTimeout(timer);}
+ }
  const c=await pool.connect();
  try{
   await c.query('begin');await c.query("set local statement_timeout='8s'");
@@ -103,24 +80,23 @@ async function completeCustomerAI(pool,{threadId,messageId,sequence,userId,loadC
   if(job?.state==='pending'){
    const newer=(await c.query(`select exists(select 1 from ${S}support_messages where thread_id=$1 and seq>$2 and sender in ('customer','staff','system')) found`,[threadId,sequence])).rows[0].found;
    let state='superseded';
-   if(t?.user_id===userId&&(t.mode==='bot'||factsOnly&&t.mode==='waiting')&&t.status!=='closed'&&!t.assigned_to&&!newer){
-    if(operatorIntake&&(response.handoff||!response.text?.trim())){
-     await finishIntake(c,t,operatorIntake,hours);
-     await c.query(`update ${S}support_threads set mode=$2,status=$3,updated_at=clock_timestamp() where id=$1`,[t.id,t.mode,t.status]);
-     state='handoff';
-    }else if(response.handoff||!response.text?.trim()||!await supportAIEnabled(c)){
-     const copy=response.copy||SUPPORT_AI_FAILURE;
-     if(!await handoffAI(c,t,copy,hours)&&factsOnly)await message(c,t,'bot',copy,messageId);
+   if(t?.user_id===userId&&t.mode==='bot'&&t.status!=='closed'&&!t.assigned_to&&!newer){
+    if(response.error||response.action==='handoff'||response.action==='empty'&&intake&&emptyCount>=1){
+     const modelHandoff=!response.error&&response.action==='handoff';
+     const copy=modelHandoff?response.text:response.error?SUPPORT_AI_FAILURE:'Operatora ötürdüm, görən kimi cavab verəcək.';
+     if(await handoffAI(c,t,copy,undefined,{keepCopy:true})&&modelHandoff&&response.summary){
+      await message(c,t,'system','Operator üçün xülasə: '+response.summary,randomUUID(),null,INTAKE_NOTE);
+     }
      await c.query(`update ${S}support_threads set mode=$2,status=$3,updated_at=clock_timestamp() where id=$1`,[t.id,t.mode,t.status]);
      state='handoff';
     }else{
-     const text=response.text.slice(0,1850)+(operatorIntake?'\n\n'+SUPPORT_AI_INTAKE_OFFER:'');
-     await message(c,t,'bot',text,messageId,null,operatorIntake?INTAKE_OFFER:null);
+     const marker=response.action==='collect'?INTAKE_PROMPT:response.action==='empty'&&intake?INTAKE_RETRY:intake?(emptyCount?INTAKE_RETRY:INTAKE_OFFER):null;
+     await message(c,t,'bot',response.text,messageId,null,marker);
      state='answered';
     }
    }
-   await c.query(`update ${SUPPORT_AI_JOBS} set state=$2,finished_at=clock_timestamp(),input_tokens=$3,output_tokens=$4,failure_code=$5
-    where customer_message_id=$1`,[messageId,state,response.usage?.input_tokens??null,response.usage?.output_tokens??null,response.error??null]);
+   await c.query(`update ${SUPPORT_AI_JOBS} set state=$2,finished_at=clock_timestamp(),input_tokens=coalesce($3,input_tokens),output_tokens=$4,failure_code=$5 where customer_message_id=$1`,
+   [messageId,state,response.usage?.input_tokens??null,response.usage?.output_tokens??null,response.error??null]);
   }
   await c.query('commit');
  }catch(e){await c.query('rollback').catch(()=>{});throw e;}finally{c.release();}
@@ -215,13 +191,16 @@ async function transcript(c,t,q={},v={},targets=null){
  let operator=null;if(t.mode==='agent'&&head){operator={name:head.name,avatarUrl:head.avatar,...(head.key?await supportOperator(c,head.key):{online:true})};}
  const lastCustomerAt=v.staff?null:(await c.query(`select created_at from ${S}support_messages where thread_id=$1 and sender='customer' order by seq desc limit 1`,[t.id])).rows[0]?.created_at??null;
  const live=(await c.query("select to_regclass('mirpanel_community.support_typing') is not null as ready")).rows[0]?.ready;
- const typingUntil=live&&t.status!=='closed'?(await c.query(`select max(expires_at) as until from (
-  select expires_at from ${S}support_typing where thread_id=$1 and side=$2
-  union all select created_at+interval '20 seconds' from ${SUPPORT_AI_JOBS} where thread_id=$1 and state='pending' and $2='staff' and $3
- ) typing where expires_at>clock_timestamp()`,[t.id,v.staff?'customer':'staff',t.mode==='bot'])).rows[0]?.until:null;
+ const typing=live&&t.status!=='closed'?(await c.query(`select expires_at as until,author_key from (
+  select expires_at,case when side like 'staff:%' then substr(side,7) end as author_key
+  from ${S}support_typing where thread_id=$1 and (side=$2 or $2='staff' and side like 'staff:%')
+  union all select created_at+interval '25 seconds',null from ${SUPPORT_AI_JOBS} where thread_id=$1 and state='pending' and $2='staff' and $3
+ ) typing where expires_at>clock_timestamp() order by expires_at desc limit 1`,[t.id,v.staff?'customer':'staff',t.mode==='bot'])).rows[0]:null;
+ const typingAuthor=!v.staff&&typing?.author_key?await supportSessionAuthor(c,typing.author_key):null;
+ const typingOperator=typingAuthor?{name:typingAuthor.name,avatar:typingAuthor.avatar||null}:null;
  const aiFailure=live&&v.staff&&t.ai_handoff_at?(await c.query(`select failure_code from ${SUPPORT_AI_JOBS} where thread_id=$1 and state='handoff'
   and finished_at>=$2 and failure_code is not null order by finished_at desc limit 1`,[t.id,t.ai_handoff_at])).rows[0]?.failure_code:null;
- return {authors,revision,changes,typingUntil,aiFailure,...(me?{me}:{}),thread:{...(!v.staff?{lastCustomerAt}:{}),operator,staffReadSeq:staffRead,customerReadSeq:String(t.customer_read_seq),operatorName:head?.name||agent||null,id:t.id,status:t.status,mode:t.mode,assigned:!!t.assigned_to,userId:t.user_id||null},messages:forward?rows.slice(0,page):rows.slice(0,page).reverse(),more:rows.length>page};
+ return {authors,revision,changes,typingUntil:typing?.until??null,aiFailure,...(me?{me}:{}),thread:{...(!v.staff?{lastCustomerAt,typingOperator}:{}),operator,staffReadSeq:staffRead,customerReadSeq:String(t.customer_read_seq),operatorName:head?.name||agent||null,id:t.id,status:t.status,mode:t.mode,assigned:!!t.assigned_to,userId:t.user_id||null},messages:forward?rows.slice(0,page):rows.slice(0,page).reverse(),more:rows.length>page};
 }
 function bodyText(value){if(typeof value!=='string'||!value.trim()||value.trim().length>2000)throw fail(400,'1–2000 simvolluq mesaj yazın.');return value.trim();}
 async function readAck(c,t,value,actor=null){const n=seq(value);if(actor)await c.query(`insert into ${S}support_staff_reads(thread_id,actor_id,last_seq) values($1,$2,least($3::bigint,coalesce((select max(seq) from ${S}support_messages where thread_id=$1),0))) on conflict(thread_id,actor_id) do update set last_seq=greatest(${S}support_staff_reads.last_seq,excluded.last_seq)`,[t.id,actor,n]);else await c.query(`update ${S}support_threads set customer_read_seq=greatest(customer_read_seq,least($2::bigint,coalesce((select max(seq) from ${S}support_messages where thread_id=$1),0))) where id=$1`,[t.id,n]);await c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread:t.id})]);}
@@ -266,14 +245,14 @@ async function supportPresence(c,userId){
  const row=(await c.query('select seen_at from mirpanel_community.support_customer_presence where user_id=$1',[userId])).rows[0];
  return {online:!!row&&Date.now()-new Date(row.seen_at).getTime()<=PRESENCE_ONLINE_MS,seenAt:row?.seen_at||null};
 }
-export async function supportCustomer(pool,identity,action,b={},q={}, {loadCatalog}={}){
+export async function supportCustomer(pool,identity,action,b={},q={}, {loadCatalog,readStock}={}){
  // Owner decision: guests cannot write to live support (message, file, operator hand-off, topic, product request,
  // new thread). Default-deny: only read-only actions stay open; existing guest threads are left as they are.
  if(!identity?.userId&&!['ping','session','thread','file','read'].includes(action))throw Object.assign(fail(401,'Canlı dəstəyə yazmaq üçün hesabınıza daxil olun.'),{code:'SUPPORT_LOGIN_REQUIRED'});
  if(action==='ping'){
   if(!identity?.userId)return {ok:true,tracked:false};
   await ensurePresence(pool);
-  await pool.query(`insert into mirpanel_community.support_customer_presence(user_id,seen_at) values($1,clock_timestamp()) on conflict(user_id) do update set seen_at=excluded.seen_at where mirpanel_community.support_customer_presence.seen_at<clock_timestamp()-interval '20 seconds'`,[identity.userId]);
+  await pool.query(`insert into mirpanel_community.support_customer_presence(user_id,seen_at) values($1,clock_timestamp()) on conflict(user_id) do update set seen_at=excluded.seen_at where mirpanel_community.support_customer_presence.seen_at<clock_timestamp()-interval '25 seconds'`,[identity.userId]);
   return {ok:true,tracked:true};
  }
  const faq=action==='send'&&b.faqHandoff!==undefined?await supportFaq(pool):null;
@@ -357,7 +336,7 @@ export async function supportCustomer(pool,identity,action,b={},q={}, {loadCatal
    if(old){if(old.request_hash!==hash)throw fail(409,'Bu mesaj açarı artıq istifadə olunub.');result={...await transcript(c,t,{},viewer),replayed:true};}
    else{
     if(t.status==='closed')throw fail(409,'Yazışma bağlanıb. Yeni müraciət açın.');
-    if(!b.handoff&&!faq&&!asksForOperator(text)&&!extra.attachmentMime)await resumeAI(false);
+    if(!b.handoff&&!faq&&!extra.attachmentMime)await resumeAI(false);
     if(!identity.userId&&!b.topic&&b.handoff!==true){await c.query('select pg_advisory_xact_lock(hashtextextended($1,927001))',[identity.guestHash]);await c.query(`insert into ${S}support_guest_usage(guest_hash) values($1) on conflict do nothing`,[identity.guestHash]);const g=(await c.query(`select first_message,user_id from ${S}support_guest_usage where guest_hash=$1 for update`,[identity.guestHash])).rows[0];if(g.first_message||g.user_id)throw fail(403,'Yazışmaya davam etmək üçün daxil olun və ya qeydiyyatdan keçin');await c.query(`update ${S}support_guest_usage set first_message=$2 where guest_hash=$1`,[identity.guestHash,b.clientId]);}
     // Sequence cursors must not pass a lower customer seq that is still
     // uncommitted in another thread. Serialize customer event creation until
@@ -370,41 +349,26 @@ export async function supportCustomer(pool,identity,action,b={},q={}, {loadCatal
     if(aiReady)await c.query(`delete from ${S}support_typing where thread_id=$1 and side='customer'`,[t.id]);
     if(event)await c.query(`update ${S}support_messages set order_chat_reply=$2 where id=$1`,
      [saved.id,{id:event.id,kind:event.kind,orderCode:event.orderCode,body:orderNoticeQuote(event)}]);
-    if(!t.assigned_to&&['bot','waiting'].includes(t.mode)){
-     const hours=aiReady?(await readSupportAISettings(c)).hours:undefined;
-     const askedOperator=!!faq||b.handoff===true||asksForOperator(text);
-     const factsOnly=t.mode==='waiting';
-     const factQuestion=!extra.attachmentMime&&supportFactQuestion(text);
-     const prior=!factsOnly?(await c.query(`select request_hash from ${S}support_messages where thread_id=$1 and seq<$2
-      and (sender in ('staff','system') or sender='bot' and request_hash=any($3::text[]))
-      and deleted_at is null order by seq desc limit 1`,[t.id,saved.seq,[INTAKE_PROMPT,INTAKE_RETRY,INTAKE_OFFER]])).rows[0]?.request_hash:null;
-     const awaitingDetails=[INTAKE_PROMPT,INTAKE_RETRY,INTAKE_OFFER].includes(prior);
-     const summary=awaitingDetails&&!askedOperator?summarizeIntake(text,extra.attachmentMime):null;
-     if(askedOperator||prior===INTAKE_OFFER&&/^\s*(?:bəli|əli|hə|yes)[.!\s]*$/iu.test(text)){
-      if(prior===INTAKE_OFFER)await finishIntake(c,t,'müştəri operatorla davam etmək istəyir',hours);
-      else if(!awaitingDetails&&!factsOnly)await message(c,t,'bot',SUPPORT_AI_OPERATOR_PROMPT,randomUUID(),null,INTAKE_PROMPT);
-     }else if(awaitingDetails&&!factQuestion){
-      if(summary||prior===INTAKE_RETRY)await finishIntake(c,t,summary,hours);
-      else await message(c,t,'bot',SUPPORT_AI_INTAKE_RETRY,randomUUID(),null,INTAKE_RETRY);
-     }else if(factsOnly&&(t.ai_handoff_at||!factQuestion)){
-      t.status='waiting';
-     }else if(extra.attachmentMime?.startsWith('image/'))await handoffAI(c,t,SUPPORT_AI_IMAGE_HANDOFF,hours);
-     else if(!aiReady||(!cfg.aiEnabled&&!factQuestion)||!await supportAIEnabled(c)){
-      await handoffAI(c,t,SUPPORT_AI_FAILURE,hours);
+    if(!t.assigned_to&&t.mode==='bot'){
+     if(!aiReady||!cfg.aiEnabled){
+      await handoffAI(c,t,SUPPORT_AI_FAILURE);
       if(aiReady)await c.query(`insert into ${SUPPORT_AI_JOBS}(customer_message_id,thread_id,state,finished_at,failure_code)
-       values($1,$2,'handoff',clock_timestamp(),$3)`,[saved.id,t.id,customerAIAvailable()?null:'AI_UNAVAILABLE']);
-     }
-     else{
+       values($1,$2,'handoff',clock_timestamp(),$3)`,[saved.id,t.id,customerAIAvailable()?'AI_DISABLED':'AI_UNAVAILABLE']);
+     }else{
       const {rows:[quota]}=await c.query(`select count(*) filter(where j.created_at>clock_timestamp()-interval '1 minute')::int as minute_count,count(*)::int as day_count
        from ${SUPPORT_AI_JOBS} j join ${S}support_threads t on t.id=j.thread_id where t.user_id=$1
        and j.created_at>clock_timestamp()-interval '1 day' and j.failure_code is distinct from 'AI_UNAVAILABLE'`,[identity.userId]);
-      if(!factQuestion&&(quota.minute_count>=6||quota.day_count>=80))await handoffAI(c,t,SUPPORT_AI_FAILURE,hours);
+      if(quota.minute_count>=6||quota.day_count>=80)await handoffAI(c,t,SUPPORT_AI_FAILURE);
       else{
+       const prior=(await c.query(`select request_hash from ${S}support_messages where thread_id=$1 and seq<$2
+        and (sender in ('staff','system') or sender='bot' and request_hash=any($3::text[]))
+        and deleted_at is null order by seq desc limit 1`,[t.id,saved.seq,[INTAKE_PROMPT,INTAKE_RETRY,INTAKE_OFFER]])).rows[0]?.request_hash;
        await c.query(`insert into ${SUPPORT_AI_JOBS}(customer_message_id,thread_id) values($1,$2)`,[saved.id,t.id]);
-       aiJob={threadId:t.id,messageId:saved.id,sequence:saved.seq,userId:identity.userId,loadCatalog,factsOnly,operatorIntake:awaitingDetails?(summary||'sifariş və ya məhsul barədə sual göndərilib'):null};
+       aiJob={threadId:t.id,messageId:saved.id,sequence:saved.seq,userId:identity.userId,loadCatalog,readStock,
+        intake:[INTAKE_PROMPT,INTAKE_RETRY,INTAKE_OFFER].includes(prior)?'collecting':null,emptyCount:prior===INTAKE_RETRY?1:0};
       }
      }
-    }else if(t.mode==='waiting')t.status='waiting';
+    }
     // Once assigned, neither topic clicks nor free text invoke the bot.
     await c.query(`update ${S}support_threads set mode=$2,status=$3,used_topics=$4,updated_at=clock_timestamp() where id=$1`,[t.id,t.mode,t.status,t.used_topics]);result=await transcript(c,t,{},viewer);
    }
@@ -534,7 +498,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
   if(!uuid(b.threadId||q.id))throw fail(400,'Yazışma seçin.');const t=(await c.query(`select * from ${S}support_threads where id=$1 for update`,[b.threadId||q.id])).rows[0];if(action==='redirect-owner'&&t?.assigned_to!==actor&&(await c.query(`select 1 from ${S}support_actions where id=$1 and thread_id=$2 and actor_id=$3 and kind='redirect-owner'`,[uuid(b.requestId)?b.requestId:null,t?.id,actor])).rowCount){await c.query('commit');return {ok:true};}
  if(!t||!role.owner&&t.assigned_to&&t.assigned_to!==actor)throw fail(404,'İcazəli yazışma tapılmadı.');
   if(action==='typing'){
-   if(!t.assigned_to||t.assigned_to===actor)result=await supportTyping(c,t,'staff',b.active);
+   if(!t.assigned_to||t.assigned_to===actor)result=await supportTyping(c,t,'staff',b.active,viewer.teamId||(viewer.owner?'owner':null));
    else throw fail(403,'Bu yazışmanın icraçısı deyilsiniz.');
   }
   else if(['upload','file'].includes(action)){if(action==='upload'&&(t.status==='closed'||t.assigned_to!==actor))throw fail(409,'Əvvəl yazışmanı üzərinizə götürün.');result=await media(c,t,action,b,q,actor);}
