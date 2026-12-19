@@ -209,12 +209,14 @@
    for(const d of card.querySelectorAll('[data-order-delivery],[data-renewal-complete]')){d.hidden=!!s&&!s.customerUpdated;}
    if(actions&&card.querySelector('[data-order-delivery],[data-renewal-complete]')){
     let b=actions.querySelector('[data-team-problem]');
-    if(!b){b=el('button',{class:'btn teamProblemButton',type:'button','data-team-problem':''});b.onclick=()=>void openProblem(id,!!card.querySelector('[data-renewal-complete]'));actions.prepend(b);}
+    if(!b){b=el('button',{class:'btn teamProblemButton',type:'button','data-team-problem':''});b.onclick=()=>void openProblem(id,card.hasAttribute('data-renewal-order')||!!card.querySelector('[data-renewal-complete]'));actions.prepend(b);}
     const label=s?t('seller.orders.problemAgain'):t('problem.open');
     if(b.textContent!==label)b.textContent=label;
    }
    const renewalProblem=card.querySelector('[data-renewal-problem]');
    if(renewalProblem){
+    const priority=s?.customerUpdated?'-1':s?'1':'';
+    if(card.style.order!==priority)card.style.order=priority;
     renewalProblem.onclick=()=>void openProblem(id,true);
     const label=s&&!s.customerUpdated?t('seller.orders.problemAgain'):t('problem.open');
     if(renewalProblem.textContent!==label)renewalProblem.textContent=label;

@@ -207,11 +207,12 @@ export function mountSellerOrderTabs(host,request=financeApi){
  const copyValue=(value,label='')=>sellerCopy(value,{label:[tx('copy','Kopyala'),label].filter(Boolean).join(' '),copied:english()?'Copied':'Kopyalandı',failed:()=>{status.textContent=tx('copyFailed','Kopyalama alınmadı.');}});
  function openDelivery(o,line,index,who){
   if(!line.delivery||document.querySelector('.sellerDeliverySheet[open]'))return;
+  const extension=line.delivery.mode==='renewal',renewalLabel=english()?'Complete renewal':'Yeniləməni tamamla';
   const dlg=el('dialog',null,'sellerOrderSheet sellerDeliverySheet'),head=el('header'),info=el('div',null,'sellerDeliverySummary'),credentials=el('div',null,'sellerDeliveryCredentials');
   let busy=false,pending;
   const close=()=>{if(!busy)dlg.close();};
   const x=b('✕',close);x.setAttribute('aria-label',tx('close','Bağla'));
-  const title=el('h2',tx('deliverTitle','Təhvil et · № {n}').replace('{n}',o.code));dlg.setAttribute('aria-label',title.textContent);
+  const title=el('h2',extension?renewalLabel+' · № '+o.code:tx('deliverTitle','Təhvil et · № {n}').replace('{n}',o.code));dlg.setAttribute('aria-label',title.textContent);
   head.append(title,x);
   info.append(userData(el('strong',[line.title,line.plan].filter(Boolean).join(' · '))),userData(el('small',who)));
   const editors=new Map();
@@ -220,7 +221,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
    note.replaceChildren(...[...editors].flatMap(([key,{input,original}])=>input.value&&input.value!==original?
     [el('p',tx(key==='password'?'changedPassword':'changedEmail','✎ Dəyişdirildi: {old} → {new}').replace('{old}',()=>original||'—').replace('{new}',()=>input.value))]:[]));
   }
-  if(line.delivery.mode!=='netflix-stock')for(const [key,label] of [['email','Gmail'],['password',tx('password','Şifrə')]]){
+  if(!extension&&line.delivery.mode!=='netflix-stock')for(const [key,label] of [['email','Gmail'],['password',tx('password','Şifrə')]]){
    const raw=line.account?.[key],original=raw==='••••'?'':raw||'',row=el('div',null,'sellerCredentialRow'),value=userData(el('span',original||'—','sellerCredentialValue')),input=el('input');
    input.name=key;input.type=key==='email'?'email':'text';input.autocomplete='off';input.spellcheck=false;input.maxLength=key==='email'?254:512;input.value=original;input.hidden=true;input.setAttribute('aria-label',label);
    const copy=copyValue(()=>input.value,label);
@@ -237,7 +238,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
    edit.setAttribute('aria-label',tx('edit','Redaktə et')+' '+label);
    input.oninput=paintChanges;editors.set(key,{input,original});row.append(el('span',label,'sellerCredentialLabel'),value,input,copy,edit);credentials.append(row);
   }
-  const message=el('p',line.delivery.message||tx('stockDelivery','Hazır stokdan otaq ayrılacaq.'),'sellerDeliveryMessage');
+  const message=el('p',extension?(english()?'Confirm only after extending the existing subscription.':'Yalnız mövcud abunəliyi uzatdıqdan sonra təsdiqləyin.'):line.delivery.message||tx('stockDelivery','Hazır stokdan otaq ayrılacaq.'),'sellerDeliveryMessage');
   data(message);message.classList.add('is-preview');
   const more=b(tx('showMessage','▾ Tam mesajı göstər'),()=>{
    const expanded=message.classList.toggle('is-preview')===false;
@@ -245,11 +246,11 @@ export function mountSellerOrderTabs(host,request=financeApi){
   });more.setAttribute('aria-expanded','false');
   const actions=el('div',null,'teamDialogActions'),cancel=b(tx('cancelAction','Ləğv et'),close),error=userData(el('p'));error.setAttribute('role','alert');
   let requestId=crypto.randomUUID();
-  const confirm=b(tx('confirm','✓ Təhvili təsdiqlə'),async()=>{
+  const confirm=b(extension?renewalLabel:tx('confirm','✓ Təhvili təsdiqlə'),async()=>{
    if(busy)return;
    const changes=[...editors].filter(([,v])=>v.input.value!==v.original);
    if(changes.some(([,v])=>!v.input.value.trim()||!v.input.checkValidity())){error.textContent=tx('invalidCredentials','E-poçt və şifrəni düzgün daxil edin.');return;}
-   pending??={requestId,line:index,quantity:1,...Object.fromEntries(changes.map(([key,v])=>[key,v.input.value]))};
+   pending??={requestId,line:index,quantity:1,...(extension?{completeRenewal:true,renewalApplied:true}:Object.fromEntries(changes.map(([key,v])=>[key,v.input.value])))};
    busy=true;confirm.disabled=cancel.disabled=x.disabled=true;error.textContent='';
    for(const {input} of editors.values())input.readOnly=true;
    try{
@@ -338,7 +339,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
    if((o.canDeliver===true||o.state==='info')&&(line.remaining>0||o.correction)){
     const actions=el('div',null,'paymentOrderActions');
     const problem=b(o.passwordUpdatedAt||o.state==='info'?tx('problemAgain','Yenidən problem bildir'):o.renewal?(english()?'Report a problem':'Problem bildir'):cardText('wrongPassword','⚠ Şifrə yanlışdır'),()=>window.MirpanelTeamV2?.openSellerProblem(o.id,o.renewal));problem.dataset.teamProblem='';
-    const deliver=b(cardText('deliver','✓ Təhvil ver'),()=>openDelivery(o,line,i,who));deliver.classList.add('primary');deliver.dataset.sellerDeliver='';deliver.disabled=o.state==='info'||!line.delivery;
+    const deliver=b(line.delivery?.mode==='renewal'?(english()?'Complete renewal':'Yeniləməni tamamla'):cardText('deliver','✓ Təhvil ver'),()=>openDelivery(o,line,i,who));deliver.classList.add('primary');deliver.dataset.sellerDeliver='';deliver.disabled=o.state==='info'||!line.delivery;
     actions.append(problem);if(o.canDeliver)actions.append(deliver);section.append(actions);
    }
    if(o.canReportCorrection&&line.account?.password&&line.account.password!=='••••'){
