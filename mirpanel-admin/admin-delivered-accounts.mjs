@@ -1,4 +1,5 @@
-import {deliveryLines} from './community/order-delivery.mjs';
+import {inheritedRenewalInputs,ownAccountLine} from './customer-order-inputs.mjs';
+import {deliveryLines,deliveryRecords,customerStatus} from './community/order-delivery.mjs';
 import {liveDeliverySQL} from './community/delivery-credentials.mjs';
 import {deliveryContent} from './community/voucher-content.mjs';
 import {latestProblemDelivery} from './community/problem-stock.mjs';
@@ -10,7 +11,7 @@ const deny=()=>Object.assign(Error('Bu sifariş sizə aid deyil.'),{status:403})
 const terminal=new Set(['cancelled','canceled','refunded','returned','rejected','expired','failed']);
 const labels={email:'E-poçt',password:'Şifrə',roomName:'Otaq adı',roomCode:'Otaq kodu (PIN)',profile:'Profil',pin:'PIN'};
 const text=value=>typeof value==='string'&&value.trim()?value:null;
-const ownAccount=(line,snap)=>/öz hesab|oz hesab|own account|your account|hesabınıza/iu.test([line.title,line.planName].join(' '))||snap.deliveryType==='customer_account';
+const ownAccount=(line,snap)=>ownAccountLine(snap)||/öz hesab|oz hesab|own account|your account|hesabınıza/iu.test([line.title,line.planName].join(' '))||snap.deliveryType==='customer_account';
 const fields=value=>Object.entries(labels).flatMap(([key,label])=>text(value[key])?[{key,label,value:value[key]}]:[]);
 const legacyLabels=[
  ['email',/^(?:e[- ]?poçt|e[- ]?mail|gmail|mail)\s*[:：]\s*(\S+@\S+)\s*$/iu],
@@ -47,13 +48,14 @@ function correctionHistory(value,at){
 // passwords are returned, and seller grants are checked before decryption.
 export async function readDeliveredAccounts(c,security,id,{team=null,catalog={products:[]}}={}){
  const order=(await c.query(`select o.id,o.order_code,o.product_id,o.product_title,o.plan_id,o.plan_name,o.quantity,o.amount,o.status,
-  o.payment_confirmed,o.completed_at,o.checkout_snapshot,o.fulfillment_cancellation,l.user_id
+  o.payment_confirmed,o.completed_at,o.checkout_snapshot,o.fulfillment_cancellation,to_jsonb(o)->>'fulfillment_hold' fulfillment_hold,l.user_id
   from public.payment_orders o left join ${S}community_order_owners l on l.order_id=o.id where o.id=$1`,[id])).rows[0];
  if(!order)throw Object.assign(Error('Sifariş tapılmadı.'),{status:404});
  const lines=deliveryLines(order),seller=team?.role==='seller';
  if(team&&!['seller','staff'].includes(team.role))throw deny();
  const relations=(await c.query(`select to_regclass('${S}ready_stock_units') ready,to_regclass('${S}netflix_room_units') rooms,
-  to_regclass('${S}problem_stock_deliveries') replacements,to_regclass('${S}seller_tasks') tasks`)).rows[0];
+  to_regclass('${S}problem_stock_deliveries') replacements,to_regclass('${S}seller_tasks') tasks,
+  to_regclass('${S}order_info_requests') info,to_regclass('${S}scheduled_renewals') scheduled`)).rows[0];
  const indexes=[],allowedDeliveries=[];
  const actor='team-seller:'+team?.id,legacyActor='seller:'+team?.id;
  for(const [i,line] of lines.entries()){
@@ -78,11 +80,32 @@ export async function readDeliveredAccounts(c,security,id,{team=null,catalog={pr
   and ($3::uuid[] is null or d.id=any($3::uuid[])) order by d.delivered_at,d.id`,[id,indexes,seller?allowedDeliveries:null])).rows;
  const cancelled=terminal.has(order.status)||order.fulfillment_cancellation?.full===true;
  const updated=await updatedSellerAccount(c,id,security).catch(()=>null);
+ // Reuse the customer's renewal-chain projection with the owner and line
+ // scope fixed by the requested order. A pending renewal is not a new delivery.
+ let inherited=new Map();
+ if(order.user_id&&!cancelled&&indexes.some(i=>['existing','new-account'].includes(rowSnapshot(order,i).renewalKind))){
+  const ownerId=order.user_id;
+  const completed=async source=>({...source,status:source.status==='completed'||source.completed_at&&source.payment_confirmed?'completed':customerStatus(source,await deliveryRecords(c,[source.id]))});
+  const byCode=async code=>{
+   const source=(await c.query(`select o.id,o.order_code,o.product_id,o.product_title,o.plan_id,o.plan_name,o.quantity,o.amount,o.status,
+    o.payment_confirmed,o.completed_at,o.checkout_snapshot,o.fulfillment_cancellation,to_jsonb(o)->>'fulfillment_hold' fulfillment_hold
+    from public.payment_orders o join ${S}community_order_owners l on l.order_id=o.id where l.user_id=$1 and o.order_code::text=$2`,[ownerId,code])).rows[0];
+   return source?completed(source):null;
+  };
+  const latestAccount=async sourceId=>relations.info?(await c.query(`select update_cipher from ${S}order_info_requests
+   where order_id=$1 and user_id=$2 and reason='password' and update_cipher is not null
+   and status in ('customer_updated','resolved') order by customer_responded_at desc nulls last,id desc limit 1`,[sourceId,ownerId])).rows[0]?.update_cipher:null;
+  const completedRenewalSource=async sourceId=>relations.scheduled?(await c.query(`select source_order_code as "renewalOrderCode",source_line as "renewalSourceLine",source_unit as "renewalSourceUnit"
+   from ${S}scheduled_renewals where new_order_id=$1 and user_id=$2 and state='delivered' and method='operator'`,[sourceId,ownerId])).rows[0]:null;
+  const scope=await completed(order);
+  if(seller&&scope.checkout_snapshot?.cartVersion===2)scope.checkout_snapshot={...scope.checkout_snapshot,items:scope.checkout_snapshot.items.map((item,i)=>indexes.includes(i)?item:{})};
+  inherited=await inheritedRenewalInputs(scope,{byCode,latestAccount,completedRenewalSource},security);
+ }
  const result=[];
  for(const i of indexes){
   const line=lines[i],snap=rowSnapshot(order,i),saved=records.filter(r=>r.line_index===i);
   const block={index:i,title:line.title,plan:line.planName,accounts:[]};
-  const own=ownAccount(line,snap);
+  const prior=inherited.get(i),own=ownAccount(line,snap)||!!prior;
   // Seller pending customer inputs remain limited to the same exclusive product
   // or an explicitly assigned/previously delivered account.
   let canInput=!seller;
@@ -97,10 +120,16 @@ export async function readDeliveredAccounts(c,security,id,{team=null,catalog={pr
   if(canInput&&(own||seller)&&(!cancelled||own&&saved.length)){
    try{submitted=sellerAccountFields(order,line,i,catalog,security,cancelled?null:updated);}catch{/* A corrupt checkout submission cannot hide a valid delivery. */}
   }
+  if(prior&&(canInput||saved.length)&&(!seller||!await sellerAssignedElsewhere(c,prior.order.id,team.id,prior.index))){
+   try{
+    const previous=sellerAccountFields(prior.order,deliveryLines(prior.order)[prior.index],prior.index,catalog,security,prior.update);
+    submitted={email:submitted?.email||previous.email,password:submitted?.password||previous.password};
+   }catch{/* The delivery itself is still the primary record. */}
+  }
   if(seller&&submitted)block.submitted=submitted;
   // A correction on an already delivered own account uses the latest scoped update.
   if(seller&&!cancelled&&saved.length){
-   try{block.submitted=sellerAccountFields(order,line,i,catalog,security,updated);}catch{/* Keep the actual delivery available. */}
+   try{const latest=sellerAccountFields(order,line,i,catalog,security,updated);block.submitted={email:latest.email||submitted?.email,password:latest.password||submitted?.password};}catch{/* Keep the actual delivery available. */}
   }
   for(const row of saved){
    let value;

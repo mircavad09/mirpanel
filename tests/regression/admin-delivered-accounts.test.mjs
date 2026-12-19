@@ -83,6 +83,16 @@ test('PostgreSQL: stock, own activation, code, replacement chain, multi-line, se
   const route='/api/admin/payment-orders/'+order+'/delivered-accounts';
   assert(teamRule('seller','GET',route,{}).allow);assert(teamRule('staff','GET',route,{}).allow);
   assert(!teamRule('seller','POST',route,{}).allow);
+  const renewed=id(),renewalReservation=id(),renewalDelivery=id();
+  await pool.query("insert into payment_reservations(id,method_id,product_id,plan_id,amount,idempotency_key,expires_at) values($1,$2,'ordinary','one',5.99,$3,now()+interval '10 minutes')",[renewalReservation,method,id()]);
+  await pool.query(`insert into public.payment_orders(id,order_code,product_id,product_title,plan_name,quantity,amount,currency,status,payment_source,payment_confirmed,checkout_snapshot,receipt_bucket,receipt_path,receipt_mime,receipt_size,receipt_sha256,reservation_id,method_id,plan_id,consent_accepted)
+    values($1,'90001','ordinary','Spotify Premium','1 ay',1,5.99,'AZN','approved','card',true,$2,'synthetic',$3,'image/png',3,$4,$5,$6,'one',true)`,
+   [renewed,{cartVersion:2,items:[item('spotify','Spotify Premium',{renewalKind:'existing',renewalOrderCode:'90000',renewalSourceLine:2,renewalSourceUnit:1})]},renewed+'.png','b'.repeat(64),renewalReservation,method]);
+  await pool.query("insert into mirpanel_community.community_order_owners(order_id,user_id) values($1,'a')",[renewed]);
+  await pool.query("insert into mirpanel_community.customer_order_deliveries(id,order_id,line_index,quantity,message_cipher,actor) values($1,$2,0,1,$3,'synthetic-staff')",[renewalDelivery,renewed,cipher({id:renewalDelivery,order:renewed,line:0,kind:'service',message:'Yenilənib'})]);
+  const renewal=await readDeliveredAccounts(pool,security,renewed);
+  assert.equal(renewal.lines[0].accounts[0].kind,'own');
+  assert.equal(renewal.lines[0].accounts[0].fields.find(x=>x.key==='password').value,inputs.password);
   await pool.query("update public.payment_orders set status='cancelled' where id=$1",[order]);
   const cancelled=await readDeliveredAccounts(pool,security,order);
   assert(cancelled.cancelled);assert.equal(cancelled.lines[0].accounts[0].fields.find(x=>x.key==='roomCode').value,'0408');
