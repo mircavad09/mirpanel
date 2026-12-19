@@ -34,7 +34,7 @@ async function enabled(c){
  if(!(await c.query("select to_regclass('mirpanel_community.ready_stock_release') as name")).rows[0]?.name)return false;
  return (await c.query('select enabled from '+S+'release where id for share')).rows[0]?.enabled===true;
 }
-export async function readyStockView(pool,catalog,inventory,security){
+export async function readyStockView(pool,catalog,inventory,security,{summary=false}={}){
  const c=await pool.connect();
  try{
   await c.query('begin isolation level repeatable read');
@@ -57,6 +57,16 @@ export async function readyStockView(pool,catalog,inventory,security){
    return {id:p.id,title:p.title,message:messages.get(p.id)??'',image:typeof p.image==='string'?p.image:'',readyTotal,unmatchedReady,scope:stock?.scope||'none',version:stock?.version??0,plans};
   })};
   const roomStockInstalled=(await c.query("select to_regclass('mirpanel_community.netflix_room_units') is not null present")).rows[0].present;
+  if(summary){
+   const netflix=result.products.find(p=>p.id==='netflix');
+   if(netflix&&await roomSalesInstalled(c)){
+    const {ready}=(await c.query('select count(*)::int ready from mirpanel_community.netflix_room_sellable')).rows[0];
+    netflix.readyTotal=ready;
+    for(const plan of netflix.plans)plan.ready=ready;
+   }
+   await c.query('commit');
+   return {products:result.products.map(({id,readyTotal,unmatchedReady,plans})=>({id,readyTotal,unmatchedReady,plans}))};
+  }
   result.netflixRooms=roomStockInstalled?(await netflixRooms(c,security)).rooms:null;
   if(roomStockInstalled){
    const {rooms:states,manual,entries}=await sheetCustomerIdStates(c);
@@ -298,11 +308,23 @@ export async function drainReadyStock(c,securityFactory,{before,scope}={}){
  if(!ready.length&&!roomReady)return result;
  const pending=await adminPendingDeliveries(c);
  if(!pending.length)return result;
- const candidates=(await c.query(`select o.* from public.payment_orders o where o.id=any($1::uuid[])
+ for(let offset=0;offset<pending.length;offset+=50){
+ const candidates=(await c.query(`select o.id,o.product_id,to_jsonb(o)->>'canonical_plan_id' canonical_plan_id,o.quantity,o.duration_months,
+   jsonb_build_object('cartVersion',o.checkout_snapshot->'cartVersion','influencerGift',o.checkout_snapshot->'influencerGift',
+    'tokenPurchaseCount',o.checkout_snapshot->'tokenPurchaseCount','quantity',o.checkout_snapshot->'quantity',
+    'renewal',o.checkout_snapshot->'renewal','renewalOrderCode',o.checkout_snapshot->'renewalOrderCode',
+    'items',(select jsonb_agg(jsonb_build_object('productId',x->'productId','lineId',x->'lineId','planIndex',x->'planIndex',
+     'quantity',x->'quantity','sourcePlanKey',x->'sourcePlanKey','renewalOrderCode',x->'renewalOrderCode',
+     'renewalScheduleId',x->'renewalScheduleId') order by n)
+     from jsonb_array_elements(case when jsonb_typeof(o.checkout_snapshot->'items')='array'
+      then o.checkout_snapshot->'items' else '[]'::jsonb end) with ordinality a(x,n))) checkout_snapshot
+  from public.payment_orders o where o.id=any($1::uuid[])
   and ($2::timestamptz is null or (o.created_at,o.id)<($2::timestamptz,$3::uuid))
-  order by o.created_at,o.id`,[pending,before?.created_at||null,before?.id||null])).rows;
+  order by o.created_at,o.id limit 50`,[pending.slice(offset,offset+50),before?.created_at||null,before?.id||null])).rows;
  const saved=new Map();
- for(const row of (await c.query('select order_id,product_id,snapshot from mirpanel_community.shop_lines where order_id=any($1::uuid[]) order by order_id,position',[candidates.map(x=>x.id)])).rows){
+ for(const row of (await c.query(`select order_id,product_id,jsonb_build_object('lineId',snapshot->'lineId','planIndex',snapshot->'planIndex',
+  'signature',snapshot->'signature','sourcePlanKey',snapshot->'sourcePlanKey','renewal',snapshot->'renewal') snapshot
+  from mirpanel_community.shop_lines where order_id=any($1::uuid[]) order by order_id,position`,[candidates.map(x=>x.id)])).rows){
   if(!saved.has(row.order_id))saved.set(row.order_id,[]);
   saved.get(row.order_id).push(row);
  }
@@ -314,10 +336,13 @@ export async function drainReadyStock(c,securityFactory,{before,scope}={}){
     (skus.has(key(item.productId,item.sourcePlanKey,item.signature))||roomReady&&item.productId==='netflix'))){
     await c.query('release savepoint ready_stock_order');continue;
    }
-   const order=(await c.query('select * from public.payment_orders where id=$1 for update',[candidate.id])).rows[0];
+   const order=(await c.query(`select o.id,o.status,o.payment_confirmed,to_jsonb(o)->'fulfillment_cancellation' as fulfillment_cancellation,
+    o.product_id,to_jsonb(o)->>'canonical_plan_id' canonical_plan_id,o.quantity,o.duration_months,o.checkout_snapshot
+    from public.payment_orders o where o.id=$1 for update`,[candidate.id])).rows[0];
    if(!order||!paid(order)||order.fulfillment_cancellation){await c.query('release savepoint ready_stock_order');continue;}
    const prior=await deliveryRecords(c,[order.id]);
-   if(items.length)await allocateReadyStock(c,securityFactory,order.id,items,'stock:auto',{backlog:false,scope});
+   const fullItems=await readyStockOrderItems(c,order);
+   if(fullItems.length)await allocateReadyStock(c,securityFactory,order.id,fullItems,'stock:auto',{backlog:false,scope});
    const after=await deliveryRecords(c,[order.id]);
    const added=after.length-prior.length;
    if(added){result.orders++;result.units+=added;if(!await adminPendingDeliveries(c,[order.id]).then(x=>x.length))result.completed++;}
@@ -327,6 +352,7 @@ export async function drainReadyStock(c,securityFactory,{before,scope}={}){
    result.errors++;
    console.warn('READY_STOCK_QUEUE_ORDER_RETRY',candidate.id);
   }
+ }
  }
  return result;
 }

@@ -275,7 +275,7 @@ export async function mountUsers({root,call,alive,userFilter='all'}){
   }
   void refreshTab('balance',{automatic:true});
  };
- const balanceTimer=setInterval(refreshBalance,10000);
+ const balanceTimer=setInterval(refreshBalance,15000);
  const refreshActive=()=>{refreshBalance();if(valid()&&detail.hidden&&userFilter==='active30'&&!list.hasAttribute('aria-busy'))void load();};
  refreshTimer=setInterval(()=>{if(valid()&&!document.hidden&&!detail.hidden)void refreshProfile({automatic:true});},600000);
  const refreshButton=document.getElementById('refreshBtn'),manualRefresh=event=>{if(!valid()||root.closest('.hidden'))return;event.stopImmediatePropagation();void safe(()=>detail.hidden?load():refreshProfile())();};refreshButton?.addEventListener('click',manualRefresh,true);

@@ -160,7 +160,7 @@ export function startSheetCustomerIdSync(pool,security,env,{signal}={}){
     cursor=await syncRoomSheetBatch(pool,security,target,client,cursor);
   }
   catch{console.warn('NETFLIX_SHEET_CUSTOMER_ID_UNAVAILABLE');}
-  finally{if(!signal?.aborted){timer=setTimeout(tick,15000);timer.unref();}}
+  finally{if(!signal?.aborted){timer=setTimeout(tick,300000);timer.unref();}}
  }
  void tick();
 }

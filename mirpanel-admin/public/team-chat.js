@@ -150,7 +150,7 @@
    grip.addEventListener('pointermove',move);grip.addEventListener('pointerup',up);grip.addEventListener('pointercancel',up);});
   panel.append(grip,head,list,state,form);document.body.append(panel);document.documentElement.classList.add('teamChatOpen');
   panel.addEventListener('keydown',e=>{if(e.key==='Escape')close();});
-  input.focus();void load();timer=setInterval(()=>{if(document.visibilityState==='visible')void load();},4000);
+  input.focus();void load();timer=setInterval(()=>{if(document.visibilityState==='visible')void load();},15000);
  }
  let queued=false;
  new MutationObserver(()=>{if(!queued){queued=true;setTimeout(()=>{queued=false;nav();},200);}}).observe(document.documentElement,{childList:true,subtree:true});

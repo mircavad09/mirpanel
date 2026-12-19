@@ -10,6 +10,7 @@ import crypto from "node:crypto";
 import {adminListWindow} from './admin-list-window.mjs';
 import { createClient } from "@supabase/supabase-js";
 import { boundedReadFetch } from "./bounded-read-fetch.mjs";
+import { measureSupabaseFetch } from "./egress-stats.mjs";
 import {
   maskedPaymentNumber,
   normalizePaymentNumber,
@@ -161,9 +162,9 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
     global: { fetch: (input, init = {}) => {
       const url = String(input?.url || input);
       const checkoutWrite = url.endsWith("/rpc/submit_payment_order_v2") || url.endsWith("/rpc/submit_payment_order_browser") || url.includes("/storage/v1/object/");
-      if (!checkoutWrite) return boundedReadFetch(input, init);
+      if (!checkoutWrite) return measureSupabaseFetch(input,init,boundedReadFetch);
       const timeout = AbortSignal.timeout(25000);
-      return fetch(input, { ...init, signal: init.signal ? AbortSignal.any([init.signal, timeout]) : timeout });
+      return measureSupabaseFetch(input, { ...init, signal: init.signal ? AbortSignal.any([init.signal, timeout]) : timeout });
     } },
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
   });

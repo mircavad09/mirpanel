@@ -193,7 +193,20 @@ async function extras(c,t,b,uploader){
  return {reply:b.replyTo||null,attachment:b.attachmentId||null,attachmentMime:file?.mime||null};
 }
 async function media(c,t,action,b,q,uploader){
- if(action==='file'){if(!uuid(q.fileId))throw fail(400,'Fayl seçin.');const f=(await c.query(`select * from ${S}support_files where id=$1 and thread_id=$2 and not exists(select 1 from ${S}support_message_audit where thread_id=$2 and removed_file=$1)`,[q.fileId,t.id])).rows[0];if(!f)throw fail(404,'Fayl tapılmadı.');if(q.raw==='1'){if(!/^image\/(png|jpeg|webp|gif)$/.test(f.mime))throw fail(415,'Bu fayl şəkil deyil.');return {mime:f.mime,rawBytes:f.bytes};}return {name:f.name,mime:f.mime,base64:f.bytes.toString('base64')};}
+ if(action==='file'){
+  if(!uuid(q.fileId))throw fail(400,'Fayl seçin.');
+  const tag='"support-'+q.fileId.toLowerCase()+'"',raw=q.raw==='1';
+  const unchanged=raw&&typeof q.ifNoneMatch==='string'&&q.ifNoneMatch.length<=1024&&q.ifNoneMatch.split(',').some(value=>value.trim()===tag);
+  const f=(await c.query(`select name,mime,case when $3::boolean then null else bytes end as bytes
+   from ${S}support_files where id=$1 and thread_id=$2 and not exists(
+    select 1 from ${S}support_message_audit where thread_id=$2 and removed_file=$1)`,[q.fileId,t.id,unchanged])).rows[0];
+  if(!f)throw fail(404,'Fayl tapılmadı.');
+  if(raw){
+   if(!/^image\/(png|jpeg|webp|gif)$/.test(f.mime))throw fail(415,'Bu fayl şəkil deyil.');
+   return unchanged?{notModified:true,tag}:{mime:f.mime,rawBytes:f.bytes,tag};
+  }
+  return {name:f.name,mime:f.mime,base64:f.bytes.toString('base64')};
+ }
  if(!uuid(b.clientId)||t.status==='closed')throw fail(400,'Açıq yazışma və fayl açarı tələb olunur.');const f=supportFile(b);
  const old=(await c.query(`select id,sha from ${S}support_files where thread_id=$1 and uploader=$2 and client_id=$3`,[t.id,uploader,b.clientId])).rows[0];
  if(old){if(old.sha!==f.sha)throw fail(409,'Fayl açarı artıq istifadə olunub.');return {id:old.id};}

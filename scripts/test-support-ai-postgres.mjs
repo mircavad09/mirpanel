@@ -36,6 +36,10 @@ try{
  await reopen('c');
  const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
  const file=await supportCustomer(pool,identities.c,'upload',{threadId:ids.c,clientId:id(),name:'fixture.png',mime:'image/png',base64:png});
+ const raw=await supportCustomer(pool,identities.c,'file',{}, {id:ids.c,fileId:file.id,raw:'1'});
+ assert.ok(raw.rawBytes.length);
+ assert.deepEqual(await supportCustomer(pool,identities.c,'file',{}, {id:ids.c,fileId:file.id,raw:'1',ifNoneMatch:raw.tag}),{notModified:true,tag:raw.tag});
+ await assert.rejects(supportCustomer(pool,identities.a,'file',{}, {id:ids.c,fileId:file.id,raw:'1',ifNoneMatch:raw.tag}),{status:404});
  const image={threadId:ids.c,clientId:id(),body:'',attachmentId:file.id};
  await supportCustomer(pool,identities.c,'send',image);
  await supportCustomer(pool,identities.c,'send',image);

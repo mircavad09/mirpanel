@@ -1,5 +1,6 @@
 import '/team-i18n.js?v=fix2-1';
-import {mountSupportDesk,supportSummaryPolling} from './private-support-staff.js?v=admin-compact-2';
+import {mountSupportDesk,supportSummaryPolling} from './private-support-staff.js?v=egress-1';
+import {visiblePoll} from './visible-poll.js';
 
 const $=id=>document.getElementById(id);
 const nav=$('workspaceNav'),content=$('workspaceContent'),chat=$('workspaceChat'),status=$('workspaceStatus');
@@ -102,7 +103,7 @@ async function refresh(){
  }finally{checking=false;}
 }
 $('workspaceLogout').onclick=()=>void run(async()=>{await request('/api/auth/sign-out',{});clear();location.assign('/hesab');});
-setInterval(()=>void refresh(),5000);
-window.addEventListener('pagehide',clear);
+const stopRefresh=visiblePoll(refresh);
+window.addEventListener('pagehide',()=>{stopRefresh();clear();});
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
 void refresh();
