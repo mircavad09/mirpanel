@@ -4,6 +4,7 @@ import {pathToFileURL} from 'node:url';
 import {join} from 'node:path';
 import {readFile,mkdir} from 'node:fs/promises';
 import {cartPageContent,cartPageScript,cartPageStyle} from '../../cart-page.mjs';
+import {onRequest as teamEdge} from '../../functions/team/[[path]].js';
 import {startTeamShell} from '../../scripts/team-shell-harness.mjs';
 
 test('metal checkout uses a single-line price-free label and keeps the synchronous submit guard',async()=>{
@@ -13,6 +14,15 @@ test('metal checkout uses a single-line price-free label and keeps the synchrono
  const css=await readFile('metal-button.css','utf8');
  assert.match(css,/white-space:nowrap/);
  assert.match(css,/prefers-reduced-motion/);
+});
+
+test('Cloudflare legacy team login redirects directly with HTTP 301',()=>{
+ for(const path of ['/team/login','/team/login/']){
+  const r=teamEdge({request:new Request('https://mirpanel.com'+path)});
+  assert.equal(r.status,301);
+  assert.equal(r.headers.get('location'),'https://mirpanel-frankfurt.onrender.com/login.html');
+ }
+ assert.equal(teamEdge({request:new Request('https://mirpanel.com/team')}).status,302);
 });
 
 test('unified login issues the existing role cookies and redirects the legacy URL', {timeout:90000},async()=>{
