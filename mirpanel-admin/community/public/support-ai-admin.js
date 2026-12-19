@@ -1,9 +1,22 @@
-import {faqEditor,aiKnowledgeEditor} from './support-faq-admin.js?v=customer-ai';
+import {faqEditor,aiKnowledgeEditor} from './support-faq-admin.js?v=human-support-1';
 
 const el=(tag,content)=>{const n=document.createElement(tag);if(content)n.textContent=content;return n;};
 export function mountSupportAI(root,api){
  const heading=el('h2','MirPanel AI'),icon=el('img');
  icon.src='/community-assets/mirpanel-ai-logo.svg';icon.alt='';icon.width=28;icon.height=28;heading.prepend(icon);
+ const mode=el('section'),modeLabel=el('span','Müştəri AI-si'),toggle=el('button','Yüklənir…'),modeStatus=el('span');
+ mode.className='support-ai-mode';toggle.type='button';toggle.className='btn';toggle.disabled=true;
+ toggle.setAttribute('role','switch');toggle.setAttribute('aria-label','Müştəri AI-si');modeStatus.setAttribute('role','status');
+ mode.append(modeLabel,toggle,modeStatus);
+ let enabled=false;
+ function paintMode(data){enabled=data.enabled===true;toggle.textContent=enabled?'Aktiv':'Deaktiv';toggle.setAttribute('aria-checked',String(enabled));toggle.disabled=false;}
+ void api('ai-knowledge').then(paintMode).catch(error=>{toggle.textContent='Ayara bax';modeStatus.textContent=error.message;toggle.disabled=false;});
+ toggle.onclick=async()=>{
+  toggle.disabled=true;modeStatus.textContent='';
+  try{paintMode(await (toggle.hasAttribute('aria-checked')?api('ai-knowledge',{customerEnabled:!enabled}):api('ai-knowledge')));}
+  catch(error){modeStatus.textContent=error.message;}
+  finally{toggle.disabled=false;}
+ };
  const nav=el('nav');nav.setAttribute('aria-label','MirPanel AI ayarları');
  const pane=el('div');
  const knowledge=aiKnowledgeEditor(api),faq=faqEditor(api,{showHours:false});
@@ -59,5 +72,5 @@ export function mountSupportAI(root,api){
   for(const [i,b] of [...nav.children].entries())b.setAttribute('aria-pressed',String(i===index));
  }
  sections.forEach(([label],i)=>{const b=el('button',label);b.type='button';b.className='btn';b.onclick=()=>select(i);nav.append(b);});
- root.replaceChildren(heading,nav,pane);root.classList.add('support-ai-admin');select(0);
+ root.replaceChildren(heading,mode,nav,pane);root.classList.add('support-ai-admin');select(0);
 }

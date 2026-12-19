@@ -272,3 +272,6 @@
 .support-ai-admin form label{display:grid;gap:.35rem}
 .support-ai-admin textarea{min-height:5rem}
 .support-epoint-failed{color:#ff7979}.support-epoint-evidence{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+
+.support-ai-mode{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.support-ai-mode [aria-checked=true]{border-color:#f5c400;color:#f5c400}

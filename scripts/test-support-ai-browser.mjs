@@ -8,7 +8,7 @@ const {chromium}=await import(pw?(pw.startsWith('file:')?pw:pathToFileURL(pw).hr
 
 const id='00000000-0000-4000-8000-000000000001';
 const thread={id,status:'new',mode:'bot',staffReadSeq:'0',customerReadSeq:'0'};
-let typingUntil, staffTypingUntil;
+let typingUntil, staffTypingUntil, typingOperator;
 const welcome='Salam 👋 MirPanel-ə xoş gəlmisiniz. Nə ilə kömək edə bilərəm?';
 const messages=['system','bot'].map((sender,i)=>({id:String(i),seq:String(i+1),sender,
  body:i?welcome:'Sınaq: gizli sistem sətri',created_at:'2026-12-17T12:00:00Z'}));
@@ -28,14 +28,14 @@ const server=http.createServer(async(req,res)=>{
    if(action==='thread')return json({thread,messages,customerName:'Nümunə müştəri',typingUntil:staffTypingUntil});
    if(action==='faq')return json(faq);
    if(action==='ai-knowledge'){
-    if(req.method==='POST'){let raw='';for await(const chunk of req)raw+=chunk;settings=JSON.parse(raw);}
+    if(req.method==='POST'){let raw='';for await(const chunk of req)raw+=chunk;const input=JSON.parse(raw);settings={...settings,...input,enabled:input.customerEnabled??settings.enabled};}
     return json(settings);
    }
    return json({});
   }
   if(path.startsWith('/api/')){
-   if(action==='session'||action==='thread')return json({authenticated:true,accountId:'a',config:{aiEnabled:true},thread,messages,typingUntil});
-   if(action==='start')return json({authenticated:true,accountId:'a',config:{aiEnabled:true},thread,messages});
+   if(action==='session'||action==='thread')return json({authenticated:true,accountId:'a',config:{aiEnabled:settings.enabled},thread:{...thread,typingOperator},messages,typingUntil,typingIsAI:!typingOperator});
+   if(action==='start')return json({authenticated:true,accountId:'a',config:{aiEnabled:settings.enabled},thread:{...thread,typingOperator},messages,typingUntil,typingIsAI:!typingOperator});
    if(action==='faq')return json({...faq,categories:Array.from({length:5},(_,i)=>({id:'category-'+i,name:'Sınaq',questions:[]}))});
    if(action==='send'){
     let raw='';for await(const part of req)raw+=part;const input=JSON.parse(raw);
@@ -81,10 +81,10 @@ try{
   await page.getByText(welcome,{exact:true}).waitFor();
   assert.equal(await page.getByText(/xoş gəlmisiniz/).count(),1);
   await page.screenshot({path:output+'/support-welcome-'+width+'.png'});
-  await page.getByRole('status',{name:'MirPanel AI yazır…'}).waitFor();
+  await page.getByRole('status',{name:'MirPanel AI yazır'}).waitFor();
   await page.screenshot({path:output+'/support-typing-'+width+'.png'});
   typingUntil=null;
-  await page.getByRole('status',{name:'MirPanel AI yazır…'}).waitFor({state:'hidden',timeout:8000});
+  await page.getByRole('status',{name:'MirPanel AI yazır'}).waitFor({state:'hidden',timeout:8000});
   assert.equal(await page.getByText(messages[0].body,{exact:true}).count(),0);
   await page.waitForFunction(()=>[...document.images].some(img=>img.src.endsWith('mirpanel-ai-logo.svg')&&img.complete&&img.naturalWidth===256));
   const input=page.getByRole('textbox',{name:'Dəstək mesajınız'});
@@ -116,9 +116,13 @@ try{
   staffTypingUntil=new Date(Date.now()+6000).toISOString();
   await page.goto(base+'/admin');
   await page.locator('.ps-thread').first().click();
-  await page.getByRole('status',{name:'Nümunə müştəri yazır…'}).waitFor();
+  await page.getByRole('status',{name:'Nümunə müştəri yazır'}).waitFor();
+  const staffBubble=page.locator('.support-typing-bubble');
+  assert.equal((await staffBubble.locator('p').textContent()).trim(),'yazır');
+  assert.equal(await staffBubble.locator('.support-typing-dots i').count(),3);
+  assert((await staffBubble.locator('.sc-bubble').boundingBox()).height<=40);
   staffTypingUntil=null;
-  await page.getByRole('status',{name:'Nümunə müştəri yazır…'}).waitFor({state:'hidden',timeout:7000});
+  await page.getByRole('status',{name:'Nümunə müştəri yazır'}).waitFor({state:'hidden',timeout:7000});
   assert.equal(await page.locator('main').getByText('AI bilik bazası',{exact:true}).count(),0);
   await page.evaluate(()=>document.querySelector('main').style.setProperty('display','none','important'));
   assert.equal(await page.locator('#ai-settings nav button').count(),5);
@@ -134,6 +138,24 @@ try{
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   assert.deepEqual(errors,[]);
   await page.screenshot({path:output+'/support-admin-'+width+'.png'});
+  const mode=page.getByRole('switch',{name:'Müştəri AI-si'});
+  await mode.click();
+  await page.getByRole('switch',{name:'Müştəri AI-si',checked:false}).waitFor();
+  await page.screenshot({path:output+'/support-ai-off-toggle-'+width+'.png'});
+  typingOperator={name:'Nümunə operator'};typingUntil=new Date(Date.now()+9000).toISOString();
+  await page.goto(base+'/customer');
+  await page.locator('#aiSupportTitle').filter({hasText:'Nümunə operator'}).waitFor();
+  const operatorBubble=page.getByRole('status',{name:'Nümunə operator yazır'});
+  await operatorBubble.waitFor();
+  assert.equal((await operatorBubble.locator('p').textContent()).trim(),'yazır');
+  const dots=operatorBubble.locator('.support-typing-dots i');
+  assert.equal(await dots.count(),3);
+  assert.equal(await dots.first().evaluate(el=>getComputedStyle(el).width),'6px');
+  assert.equal(await dots.nth(1).evaluate(el=>getComputedStyle(el).animationDelay),'0.15s');
+  assert((await operatorBubble.locator('.sc-bubble').boundingBox()).height<=40);
+  assert.equal(await page.getByText(/AI-dan soruş|AI köməkçi|Operator gözlənilir/).filter({visible:true}).count(),0);
+  await page.screenshot({path:output+'/support-operator-typing-'+width+'.png'});
+  settings.enabled=true;typingOperator=null;typingUntil=null;
   await page.close();
   messages.splice(2);
   console.log('PASS '+width+'px: hidden system rows, AI logo, knowledge editor and no page errors');

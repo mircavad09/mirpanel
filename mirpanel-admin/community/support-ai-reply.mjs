@@ -52,17 +52,25 @@ export function ensureSupportAI(pool){
  `);
 }
 export async function supportAIEnabled(db){
- return (await db.query(`select enabled from ${SUPPORT_AI_CONFIG} where id`)).rows[0]?.enabled!==false;
+ return (await db.query(`select hours from ${SUPPORT_AI_CONFIG} where id`)).rows[0]?.hours?.customerEnabled===true;
 }
 export async function readSupportAISettings(db){
- const row=(await db.query(`select enabled,entries,hours from ${SUPPORT_AI_CONFIG} where id`)).rows[0];
- return {enabled:row?.enabled??true,hours:row?.hours??SUPPORT_AI_HOURS,entries:row?.entries??initialSupportKnowledge.map(entry=>({...entry,active:true}))};
+ const row=(await db.query(`select entries,hours from ${SUPPORT_AI_CONFIG} where id`)).rows[0];
+ return {enabled:row?.hours?.customerEnabled===true,hours:{start:row?.hours?.start??SUPPORT_AI_HOURS.start,end:row?.hours?.end??SUPPORT_AI_HOURS.end},entries:row?.entries??initialSupportKnowledge.map(entry=>({...entry,active:true}))};
 }
 export async function supportAISettings(pool,input){
  await ensureSupportAI(pool);
  if(input!==undefined){
   const invalid=()=>Object.assign(Error('Bilik bazasındakı məlumatları yoxlayın.'),{status:400});
-  if(typeof input?.enabled!=='boolean'||!Array.isArray(input.entries)||input.entries.length>50)throw invalid();
+   if(input&&Object.hasOwn(input,'customerEnabled')){
+    if(typeof input.customerEnabled!=='boolean')throw invalid();
+    await pool.query(`insert into ${SUPPORT_AI_CONFIG} as cfg(id,enabled,entries,hours) values(true,$1,$2,$3)
+     on conflict(id) do update set enabled=excluded.enabled,hours=coalesce(cfg.hours,'{}'::jsonb)||$4::jsonb`,
+    [input.customerEnabled,JSON.stringify(initialSupportKnowledge.map(entry=>({...entry,active:true}))),
+     {...SUPPORT_AI_HOURS,customerEnabled:input.customerEnabled},{customerEnabled:input.customerEnabled}]);
+    return {...await readSupportAISettings(pool),configured:customerAIAvailable()};
+   }
+   if(!Array.isArray(input.entries)||input.entries.length>50)throw invalid();
   const field=(value,max)=>{
    if(typeof value!=='string'||!value.trim()||value.length>max)throw invalid();
    return value.trim();
@@ -74,7 +82,7 @@ export async function supportAISettings(pool,input){
   const hours=input.hours;
   if(hours&&(![hours.start,hours.end].every(x=>typeof x==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x))||hours.start===hours.end))throw invalid();
   await pool.query(`insert into ${SUPPORT_AI_CONFIG}(id,enabled,entries,hours) values(true,$1,$2::jsonb,$3::jsonb)
-   on conflict(id) do update set enabled=excluded.enabled,entries=excluded.entries,hours=coalesce(excluded.hours,${SUPPORT_AI_CONFIG}.hours)`,[input.enabled,JSON.stringify(entries),hours?JSON.stringify(hours):null]);
+   on conflict(id) do update set entries=excluded.entries,hours=coalesce(${SUPPORT_AI_CONFIG}.hours,'{}'::jsonb)||coalesce(excluded.hours,'{}'::jsonb)`,[false,JSON.stringify(entries),hours?JSON.stringify({start:hours.start,end:hours.end}):null]);
  }
  return {...await readSupportAISettings(pool),configured:customerAIAvailable()};
 }
