@@ -1,5 +1,17 @@
 import crypto from 'node:crypto';
 import {checkoutFields} from './public/checkout-fields.js';
+import {bakuDate,safeCalendarDate} from '../payment-order-lifecycle.mjs';
+
+export function renewedSubscriptionTerm(entry,renewal,today=bakuDate()){
+ const completed=renewal?.state==='delivered';
+ const end=completed&&renewal.expires_at&&Number.isFinite(Date.parse(renewal.expires_at))?bakuDate(renewal.expires_at):null;
+ const expiresOn=safeCalendarDate(end||(completed?entry.expiresOn:renewal?.base_expires_on||entry.expiresOn));
+ if(!expiresOn)return {expiresOn:null,days:null,progress:null};
+ const days=Math.max(0,Math.round((Date.parse(expiresOn)-Date.parse(today))/86400000));
+ const start=completed&&renewal.delivered_at?bakuDate(renewal.delivered_at):entry.startsOn;
+ const length=start?(Date.parse(expiresOn)-Date.parse(start))/86400000:0;
+ return {expiresOn,days,progress:days===0?0:length>0?Math.min(100,days*100/length):null};
+}
 
 // Only the renewal flow uses this schema. New purchases keep their own contract.
 export function renewalTerms(product,plan,standard){

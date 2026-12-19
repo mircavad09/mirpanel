@@ -1,5 +1,5 @@
 import {openSubscriptionPicker} from './subscription-picker.js?v=netflix-purchase-flows-1';
-import {renewalIcon,ensureRenewalCardStyle} from './renewal-card.js?v=renewal-deferred-1';
+import {renewalDate,renewalIcon,ensureRenewalCardStyle} from './renewal-card.js?v=renewal-deferred-1';
 const svgPaths={
  calendar:'M4 5h16v16H4z M8 3v4m8-4v4M4 10h16M8 15h2m4 0h2',
  wallet:'M20 8V6a2 2 0 0 0-2-2H6a3 3 0 0 0 0 6h14v10H6a3 3 0 0 1-3-3V7m17 5h-4v4h4m-3-2h.01',
@@ -16,6 +16,12 @@ const expired=row=>row.expired===true||Number.isInteger(row.days)&&row.days<0;
 const pendingRenewal=row=>!!row.openRenewal||row.renewalBlocked||['reserved','pending','preparing','renewal_waiting','renewed'].includes(row.renewalStatus)||['pending','paid'].includes(row.appleRenewalPayment?.state);
 const expiredNetflix=row=>row.productId==='netflix'&&expired(row);
 const dayLabel=days=>days===0?'Bu gün bitir':Math.max(0,days)+' gün qaldı';
+const dateLabel=iso=>iso.split('-').reverse().join('.');
+function productPhoto(el,source){
+ const photo=el('span',{class:'subs-image'},icon('box'));
+ try{const url=new URL(source,location.origin);if(source&&['https:','http:'].includes(url.protocol)){const img=el('img',{src:url.href,alt:'',loading:'lazy'});img.onerror=()=>img.remove();photo.append(img);}}catch{}
+ return photo;
+}
 export function summarize(rows){
  const active=rows.filter(x=>!expired(x)&&Number.isInteger(x.days)&&x.days>=0);
  const soon=active.filter(x=>x.days<=30&&!x.roomDetached);
@@ -48,8 +54,7 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
   dialog=openSubscriptionPicker({root,row,api,el,button,resumeDraft,onClose:()=>dialog=null,onDone:()=>void load(true)});
  }
  function card(row){
-  const photo=el('span',{class:'subs-image'},icon('box'));
-  try{const url=new URL(row.image,location.origin);if(row.image&&['https:','http:'].includes(url.protocol)){const img=el('img',{src:url.href,alt:'',loading:'lazy'});img.onerror=()=>img.remove();photo.append(img);}}catch{}
+  const photo=productPhoto(el,row.currentImage||row.image);
   const known=Number.isInteger(row.days),endingSoon=known&&row.days>=1&&row.days<=7;
   const ended=expired(row),newPurchase=expiredNetflix(row)&&!pendingRenewal(row),blocked=row.renewalBlocked||['reserved','pending','preparing','renewal_waiting','renewed'].includes(row.renewalStatus);
   const remaining=el('strong',{class:'subs-days','data-tone':ended?'expired':known?urgency(row.days):'unknown'},ended?'Bitdi':known?dayLabel(row.days):'Müddət məlum deyil');
@@ -79,11 +84,14 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
      ' – ',el('time',{datetime:plannedEndsOn},plannedEndsOn.split('-').reverse().join('.'))));
    }
    const done=row.paidRenewal.state==='delivered';
+   if(done&&date)badge.append(' · Bitir: '+date);
    const message=done?'Yeniləməniz tamamlanıb.':plannedStartsOn&&row.paidRenewal.state==='paid_waiting'?'Yeniləmə ödənilib — '+plannedStartsOn.split('-').reverse().join('.')+' tarixində aktivləşəcək.':!date?'Yeniləməniz ödənilib.':row.paidRenewal.method==='new_account'?
     'Yeniləməniz ödənilib. '+date+'-da cari abunə bitən kimi yeni hesab məlumatları Sifarişlərim-də görünəcək.':
     'Yeniləməniz ödənilib. Cari abunəniz '+date+'-da bitən kimi yeni müddət avtomatik başlayacaq.';
    const disabled=el('button',{type:'button',class:'subs-renew subs-renewed-button',disabled:'disabled'},'Yenilənib');
-   item.append(details,el('p',{class:'subs-renew-status'},message),el('div',{class:'subs-actions'},disabled));
+   if(done&&details.querySelector('time'))details.querySelector('time').append(' '+(renewalDate(row.paidRenewal.expiresAt)?.time||'00:00'));
+   const bar=done&&row.paidRenewal.progress!=null?el('progress',{class:'subs-progress','aria-label':'Qalan müddət','data-tone':remainingDays===0?'red':remainingDays<7?'orange':'green',max:100,value:row.paidRenewal.progress}):null;
+   item.append(details,el('p',{class:'subs-renew-status'},message),el('div',{class:'subs-actions'},bar,disabled));
    return item;
   }
   if(!newPurchase&&!expiredNetflix(row)&&knownPrice(row.renewalCents))item.append(el('dl',{class:'subs-prices'},el('div',{},el('dt',{title:'Cari yeniləmə qiyməti'},'Yeniləmə'),el('dd',{},azMoney(row.renewalCents)))));
@@ -135,7 +143,7 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
   const warning=x.week?el('p',{class:'subs-warning'},icon('warning'),x.week+' abunəliyin müddəti bu həftə bitir. Kəsilməməsi üçün indidən yeniləyə bilərsiniz.'):null;
   body.replaceChildren(summary,...(warning?[warning]:[]),filterStatus,list,...(endedCount?[endedGroup]:[]),
    ...(rows.some(row=>row.estimated)?[el('p',{class:'subs-footnote'},'Ayrıca bitmə tarixi saxlanmayıbsa, tarix faktiki təhvil günü və məlum paket müddətindən hesablanır.')]:[]));
-  if(renewals.length){const history=el('section',{class:'subs-panel'},el('h2',{},'Yenilənmələr'));for(const r of renewals){const card=el('article',{class:'subs-renewal-history'},el('h3',{},r.title+' · '+r.plan),el('p',{},r.status),el('p',{},'Əvvəlki sifariş № '+r.sourceOrderCode+' · '+azMoney(r.cents)),el('p',{},'Başlanğıc: '+new Date(r.dueAt).toLocaleString('az-AZ',{timeZone:'Asia/Baku'})));if(r.reason)card.append(el('p',{},r.reason));if(r.orderCode)card.append(link('Yeni sifariş № '+r.orderCode,'/profil?tab=sifarislerim&order='+encodeURIComponent(r.orderCode)));if(!readOnly&&!r.orderId&&r.state!=='cancelled'){const cancel=button('Yenilənməni ləğv et',async()=>{if(!confirm('Yenilənmə ləğv edilsin? Ödənilmiş məbləğ balansa qaytarılacaq.'))return;cancel.disabled=true;try{await api('/api/payments/shop/renewal',{action:'cancel',id:r.id});void load(true);}catch(e){notice.textContent=e.message;cancel.disabled=false;}});card.append(cancel);}history.append(card);}body.append(history);}
+  if(renewals.length){const history=el('section',{class:'subs-panel'},el('h2',{},'Yenilənmələr'));for(const r of renewals){const source=rows.find(row=>row.id===r.sourceId)||rows.find(row=>row.productId===r.productId);const until=r.state==='delivered'&&r.expiresAt&&Number.isFinite(Date.parse(r.expiresAt))?new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Baku',dateStyle:'short'}).format(new Date(r.expiresAt)):null;const card=el('article',{class:'subs-renewal-history'},el('div',{class:'subs-card-head'},productPhoto(el,source?.currentImage||source?.image),el('h3',{},r.title+' · '+r.plan)),el('p',{},r.status),el('p',{},'Əvvəlki sifariş № '+r.sourceOrderCode+' · '+azMoney(r.cents)),until?el('p',{},'Bitir: '+dateLabel(until)):el('p',{},'Başlanğıc: '+new Date(r.dueAt).toLocaleString('az-AZ',{timeZone:'Asia/Baku'})));if(r.reason)card.append(el('p',{},r.reason));if(r.orderCode)card.append(link('Yeni sifariş № '+r.orderCode,'/profil?tab=sifarislerim&order='+encodeURIComponent(r.orderCode)));if(!readOnly&&!r.orderId&&r.state!=='cancelled'){const cancel=button('Yenilənməni ləğv et',async()=>{if(!confirm('Yenilənmə ləğv edilsin? Ödənilmiş məbləğ balansa qaytarılacaq.'))return;cancel.disabled=true;try{await api('/api/payments/shop/renewal',{action:'cancel',id:r.id});void load(true);}catch(e){notice.textContent=e.message;cancel.disabled=false;}});card.append(cancel);}history.append(card);}body.append(history);}
   const params=new URLSearchParams(location.search),source=params.get('renewSource'),order=params.get('renewOrder');if(!readOnly&&!deepLinkHandled&&source){deepLinkHandled=true;const row=rows.find(x=>x.id===source);if(row)picker(row,params.get('renewDraft'));}if(!readOnly&&!deepLinkHandled&&order){deepLinkHandled=true;const row=rows.find(r=>r.orderCode===order&&(!params.has('renewLine')||r.sourceLine===Number(params.get('renewLine'))));if(row&&!renewals.some(r=>r.sourceId===row.id&&r.state!=='cancelled'))picker(row);else notice.textContent='Uyğun aktiv abunəlik tapılmadı və ya yenilənmə artıq qeydə alınıb.';}
  }
  async function load(background=false,started=null){
