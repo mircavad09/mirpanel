@@ -133,15 +133,12 @@ export async function saveReadyStock(pool,security,secret,catalog,actor,input,re
   const old=(await c.query('select fingerprint,units from '+S+'batches where id=$1',[requestId])).rows[0];
   if(old){
    if(old.fingerprint!==digest)throw fail(409,'Təkrar sorğunun məlumatı fərqlidir.');
-   await c.query('commit');return {added:old.units,replayed:true,duplicates:old.duplicates??[]};
+   await c.query('commit');return {added:old.units,replayed:true};
   }
   const p=catalog.products.find(p=>p.id===productId&&p.active!==false),plan=p?.plans?.[index];
   if(!plan||signature(plan)!==planSignature)throw Object.assign(fail(409,'Kataloq dəyişib. Paketi yenidən seçin.'),{code:'READY_STOCK_PLAN_CHANGED'});
   if(structured&&accounts.length&&!(await readProductMessages(c,security,[productId])).has(productId))throw fail(409,'Əvvəl məhsulun hazır mesajını saxlayın.');
-  // Repeated e-mails are skipped row by row; the new accounts of the batch are still added.
-  const duplicates=structured&&accounts.length&&productId!=='netflix'?await duplicateReadyEmailRows(c,security,productId,accounts):[];
-  const skip=new Set(duplicates.map(d=>d.row));
-  const units=(structured?accounts:messages).filter((_,i)=>!skip.has(i));
+  const units=structured?accounts:messages;
   const args=[productId,planKey(plan,index),planSignature];
   await c.query('insert into '+S+'plans(product_id,plan_key,plan_signature) values($1,$2,$3) on conflict do nothing',args);
   if(autoWallet!==undefined)await c.query('update '+S+'plans set auto_wallet=$4 where product_id=$1 and plan_key=$2 and plan_signature=$3',[...args,autoWallet]);
@@ -150,47 +147,9 @@ export async function saveReadyStock(pool,security,secret,catalog,actor,input,re
    const id=crypto.randomUUID();
    await c.query('insert into '+S+'units(id,product_id,plan_key,plan_signature,batch_id,message_cipher) values($1,$2,$3,$4,$5,$6)',[id,...args,requestId,security.encryptSecret(JSON.stringify({id,scope:args,...(structured?{account:{email:unit.email,password:unit.password}}:{message:unit})}))]);
   }
-  await c.query('commit');return {added:units.length,duplicates};
+  await c.query('commit');return {added:units.length};
  }catch(e){await c.query('rollback');throw e;}finally{c.release();}
 }
-// Row indexes (not addresses) of accounts already in free stock or repeated earlier in the same batch.
-export async function duplicateReadyEmailRows(c,security,productId,accounts){
- const normalize=email=>String(email??'').trim().toLowerCase();
- const seen=new Map(),result=[];
- accounts.forEach((a,row)=>{const e=normalize(a.email);if(seen.has(e))result.push({row,reason:'batch'});else seen.set(e,row);});
- await c.query('select pg_advisory_xact_lock(hashtextextended($1,0))',['ready-stock-email:'+productId]);
- const free=await freeManagementClause(c,'u',undefined,{includeReplacementHold:true});
- let cursor=null;
- for(;;){
-  const {rows}=await c.query('select u.id,u.message_cipher from '+S+'units u where u.product_id=$1 and u.delivery_id is null and ($2::uuid is null or u.id>$2)'+free+' order by u.id limit 250',[productId,cursor]);
-  for(const r of rows){
-   const saved=JSON.parse(security.decryptSecret(r.message_cipher)),e=normalize(saved.account?.email);
-   if(saved.id===r.id&&seen.has(e)){result.push({row:seen.get(e),reason:'stock'});seen.delete(e);}
-  }
-  if(rows.length<250)break;
-  cursor=rows.at(-1).id;
- }
- return result.sort((a,b)=>a.row-b.row);
-}
-export async function assertUniqueReadyEmails(c,security,productId,accounts){
- const normalize=email=>String(email??'').trim().toLowerCase();
- const incoming=new Set(accounts.map(a=>normalize(a.email)));
- const duplicate=()=>fail(409,'Bu məhsul üçün həmin e-poçt artıq stokdadır.');
- if(incoming.size!==accounts.length)throw duplicate();
- await c.query('select pg_advisory_xact_lock(hashtextextended($1,0))',['ready-stock-email:'+productId]);
- const free=await freeManagementClause(c,'u',undefined,{includeReplacementHold:true});
- let cursor=null;
- for(;;){
-  const {rows}=await c.query('select u.id,u.message_cipher from '+S+'units u where u.product_id=$1 and u.delivery_id is null and ($2::uuid is null or u.id>$2)'+free+' order by u.id limit 250',[productId,cursor]);
-  for(const row of rows){
-   const saved=JSON.parse(security.decryptSecret(row.message_cipher));
-   if(saved.id===row.id&&incoming.has(normalize(saved.account?.email)))throw duplicate();
-  }
-  if(rows.length<250)return;
-  cursor=rows.at(-1).id;
- }
-}
-
 // Runs on the caller's transaction after confirmed payment.
 export async function allocateReadyStock(c,securityFactory,orderId,items,actor='wallet:auto',options={}){
  // A bad delivery must not roll back the confirmed payment which called us.

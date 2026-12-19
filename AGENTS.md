@@ -26,7 +26,7 @@ Bu faylı HƏR tapşırığın əvvəlində tam oxu. Buradakı qaydalar istənil
 - Yalnız additive migrasiya. Heç bir məlumatı silmə.
 - API açarlarını, şifrələri koda, git-ə, log-a, hesabata yazma. Yalnız Render env dəyişənlərindən oxu.
 - Real müştəriyə test ödənişi, mesaj, e-poçt göndərmə. Testlərdə fixture və imzalanmış saxta Epoint callback-ləri işlət.
-- Hazır stok hesabı iki müştəriyə verilmir. İkiqat təhvil yoxdur.
+- Eyni e-poçt limitsiz əlavə edilə bilər; qoruma stok sətri ID-si üzrədir. İkiqat təhvil yoxdur.
 - Tam kart nömrəsi, CVV, token saxlanılmır.
 - Supabase-ə `select *` və 15 saniyədən tez avtomatik yeniləmə qadağandır. Təhvil vaxtını yoxlayan server işçisinin məhdud ID sorğusu və istifadəçinin birbaşa əməliyyatı UI yenilənməsi sayılmır.
 
@@ -40,7 +40,7 @@ Bunsuz fix tamamlanmış sayılmır.
 | # | Davranış | Əsas fayllar | Qoruyucu test |
 |---|----------|--------------|---------------|
 | 1 | Əvəzləmədə köhnə hesab admin, müştəri (Sifarişlərim), canlı dəstək və profil panelində GÖRÜNÜR: üstündən xətt + "Köhnə hesab"; yeni hesab "YENİ" ilə yuxarıda. Bütün məhsullar, bütün əvəzləmə tarixçəsi. | problem-stock.mjs, account-orders.mjs, browser-orders.js, support-orders.js | replacement-history.test.mjs |
-| 2 | Hazır stok iki müştəriyə verilmir, ikiqat təhvil yoxdur. | ready-stock.mjs, ready-stock-queue.mjs | test-deferred-renewal-cart-postgres.mjs; test-scheduled-renewal-transition-postgres.mjs |
+| 2 | Eyni hazır stok sətri iki müştəriyə verilmir, ikiqat təhvil yoxdur. | ready-stock.mjs, ready-stock-queue.mjs | test-deferred-renewal-cart-postgres.mjs; test-scheduled-renewal-transition-postgres.mjs |
 | 3 | Bitmə: son ödənilmiş günün növbəti günü 00:00 Asia/Baku. | renewal-contract.mjs | test-deferred-renewal-cart-postgres.mjs |
 | 4 | "Problem bildir"-dən sonra sifariş aşağıda, "Müştəridən geri dönüş gözlənilir", yalnız "Ləğv et / Yenidən problem bildir"; müştəri cavabında bir dəfə yuxarı qalxır; "Müştəri şifrəni yenilədi" kartın yuxarısında; "Status üçün paylaş" yalnız tamamlanmışda. | seller-orders.mjs, team-v2.js, order-info-state.mjs (#104) | test-order-customer-response.mjs |
 | 5 | Canlı dəstək Azərbaycan dilində; sifariş sayğacı "reviewing" statusunu da sayır. | support-orders.js, admin-customer-order.mjs (#100) | test-support-customer-workspace.mjs |
@@ -65,7 +65,7 @@ Bunsuz fix tamamlanmış sayılmır.
 | 24 | Əvvəlki abunəyə aid heç bir məlumatı olmayan yeniləmə Gözləyən bölməsində xəbərdarlıqla göstərilir; saxlanmış və ya mənbəyi məlum olan yeniləmənin qoruması qalır. | renewal-contract.mjs, payment-admin.js | renewal-expiry-evidence.test.mjs |
 | 25 | Egress qənaəti: gizli tabda avtomatik oxunuş dayandırılır; stok işçisi limitli proyeksiya, çat siyahısı isə fayl metadatası oxuyur. | visible-poll.js, ready-stock.mjs, egress-stats.mjs | supabase-egress.test.mjs |
 | 26 | Müştəri AI-si müştəri açarına üstünlük verir, xam yazışmanı və giriş məlumatını ötürmür, operatora keçiddən sonra susur. | support-ai-reply.mjs, private-support.mjs | customer-support-ai.test.mjs; test-support-ai-postgres.mjs |
-| 27 | Eyni paketli hazır hesabda ayrıca bitmə tarixi yoxdursa Stokdan rezerv mümkündür; redaktədə stok e-poçtunun təkrarına 409 qaytarılır (toplu əlavə üçün #36-ya bax). | problem-stock.mjs, ready-stock.mjs | stock-editor.test.mjs; test-problem-stock-postgres.mjs |
+| 27 | Eyni paketli hazır hesabda ayrıca bitmə tarixi yoxdursa Stokdan rezerv mümkündür. | problem-stock.mjs, ready-stock.mjs | stock-editor.test.mjs; test-problem-stock-postgres.mjs |
 | 28 | Problem sorğusu sifarişin məhsul və hesab seçiminə bağlanır; başqa sifarişin sətri qəbul edilmir. | order-problem-product.mjs, team-v2.mjs | order-problem-product.test.mjs |
 | 29 | Ödənişlərim xülasəsində yalnız xaricdən təsdiqlənən məbləğ sayılır; balansla alış siyahıda qalır. | customer-payment-history.mjs, payment-operations.js | payment-cash-summary.test.mjs |
 | 30 | Sənədləşdirilən hər qoruyucu .test.mjs testi icra siyahısında bir dəfə qeyd olunur. | run-postgres.mjs, AGENTS.md | guard-registry.test.mjs |
@@ -74,5 +74,5 @@ Bunsuz fix tamamlanmış sayılmır.
 | 33 | Hazır stok əməliyyat menyusu 375 və 1280 px-də kəsilmir, mətn bir sətirdə qalır və Escape və kənar kliklə bağlanır. | ready-stock-browser.js, ready-stock-admin.css | replacement-stock-mobile.test.mjs |
 | 34 | Endirimli paketdə vaxtı keçmiş reviewing rezervi eyni SKU üzrə hazır əvəzləmə stokunu bloklamır; canlı rezerv qorunur. | problem-stock.mjs | stock-editor.test.mjs; test-problem-stock-postgres.mjs |
 | 35 | Müştəri çatı kataloq və sifariş faktlarından cavab verir, operatoru istəyəndə əvvəl detalları alır və ilk əməkdaş cavabına qədər MirPanel AI başlığını saxlayır. | private-support.mjs, support-ai-reply.mjs, private-support-customer.js | customer-support-ai.test.mjs; test-support-ai-postgres.mjs; test-support-ai-browser.mjs |
-| 36 | Toplu stok əlavəsi təkrar e-poçta görə bütün partiyanı rədd etmir: yeniləri əlavə olunur, təkrar sətir narıncı "Bu hesab artıq stokdadır" ilə qalır. Paket versiyası dəyişibsə redaktor son halı yükləyib bir dəfə təkrar göndərir. Satıcı yalnız öz məhsuluna əlavə edir. Əlavə düymələri və sətir üzrə təkrar xəbərdarlığı Azərbaycan dilində qalır. | ready-stock.mjs, ready-stock-admin.js, seller-finance.mjs, team-http.mjs | stock-add-partial.test.mjs |
+| 36 | Eyni e-poçt limitsiz əlavə edilə bilər; qoruma stok sətri ID-si üzrədir. Hər yeni sətir ayrı stok vahididir. Paket yoxlaması, sorğu açarı və satıcının məhsul icazəsi qorunur. | ready-stock.mjs, seller-stock.mjs, seller-workspace.mjs, problem-stock.mjs | stock-add-partial.test.mjs; test-problem-stock-postgres.mjs |
 | 37 | Operatorun son fəaliyyətindən 30 dəqiqə keçəndə köhnə operator rejimi AI cavabını bloklamır; müştərinin operator seçimi gözləmə rejimində qorunur. | support-ai-recovery.mjs, private-support.mjs, private-support-customer.js | support-ai-recovery.test.mjs; test-support-ai-postgres.mjs |

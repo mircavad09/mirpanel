@@ -686,11 +686,6 @@ export function mountReadyStock(host,api){
    label.append(caption,box);if(field==='password'){label.classList.add('readyStockPassword');attachPasswordVisibility(box);box.type='password';box.nextElementSibling.setAttribute('aria-label',ui('Şifrəni göstər'));box.nextElementSibling.setAttribute('aria-pressed','true');}row.append(label);
   }
   row.append(removeCell);
-  if(value.duplicate){
-   row.classList.add('readyStockDuplicate');
-   const note=document.createElement('p');note.setAttribute('role','status');note.className='readyStockDuplicateNote';note.dataset.i18nSkip='';note.textContent='Bu hesab artıq stokdadır';row.append(note);
-   row.addEventListener('input',()=>{row.classList.remove('readyStockDuplicate');note.remove();},{once:true});
-  }
   messageList.append(row);numberAccounts();controls();
   if(row.dataset.roomRequest&&value.blocked){
    const manual=document.createElement('div'),email=row.querySelector('[name=email]');
@@ -824,22 +819,19 @@ export function mountReadyStock(host,api){
   busy=true;controls();say('Saxlanılır…');
   try{
    const result=await api(endpoint+(type==='accounts'?'':'/'+type),{method:'POST',body:JSON.stringify(pending.data)});
-   const submitted=pending.data.netflixRoomCards,sentAccounts=pending.data.accounts;
+   const submitted=pending.data.netflixRoomCards;
    pending=null;if(type==='accounts'){
     drafts.delete(activeDraft?.key);messageList.replaceChildren();
     for(const row of submitted??[]){
      const blocked=result.blocked?.find(r=>r.email===row.email.toLowerCase()&&r.roomKey===row.name.normalize('NFC').toLowerCase());
      if(blocked)addAccount({...row,requestId:undefined,blocked});
     }
-    // Rows whose e-mail is already in stock stay in the table with an orange note; the rest were added.
-    for(const d of result.duplicates??[])if(sentAccounts?.[d.row])addAccount({...sentAccounts[d.row],duplicate:true});
     if(!messageList.children.length)addAccount();
    }
    if(type==='message'){p.message=result.message;messageDrafts.delete(p.id);template.value=result.message;}
    const fulfillment=result.fulfillment;
    const notice=fulfillment?.orders?' '+fulfillment.orders+' sifarişə '+fulfillment.units+' hesab təhvil verildi.':fulfillment?.pending?' Gözləyən sifarişlərin təhvili arxa planda yenidən yoxlanacaq.':'';
-   const skipped=type==='accounts'?result.duplicates?.length||0:0;
-   say((type==='message'?'Hazır mesaj saxlanıldı.':type==='sales'?'Satış stoku saxlanıldı.':result.added?result.added+' hazır hesab saxlanıldı.':skipped?'Yeni hesab əlavə edilmədi.':'Təhvil ayarı saxlanıldı.')+(skipped?' '+skipped+' hesab artıq stokdadır.':'')+notice);
+   say((type==='message'?'Hazır mesaj saxlanıldı.':type==='sales'?'Satış stoku saxlanıldı.':result.added?result.added+' hazır hesab saxlanıldı.':'Təhvil ayarı saxlanıldı.')+notice);
    if(fulfillment?.units){
     window.dispatchEvent(new Event('mirpanel:ready-stock-delivered'));
     try{localStorage.setItem('mirpanel.ready-stock-delivered',String(Date.now()));}catch{}

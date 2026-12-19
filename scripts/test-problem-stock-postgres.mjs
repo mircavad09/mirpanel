@@ -226,7 +226,16 @@ try{
  assert.equal(secondRow.pendingDeliveryId,second.deliveryId);
  const request={...source,id:secondRow.id,action:'stock',confirmRepeat:true,rows:[{deliveryId:secondRow.pendingDeliveryId}]};
  assert.deepEqual((await run(staffActor,request)).rows,[]);
- const secondTarget=await seedStock(null,mailbox('second-target'));
+ // The same replacement login can be reserved for three customers using three different units.
+ const commonTarget=mailbox('second-target');
+ const [secondTarget,...extraTargets]=await Promise.all(Array.from({length:3},()=>seedStock(null,commonTarget)));
+ const three={...request,action:'reserve',draftId:randomUUID(),rows:groupBuyers.slice(1).map(b=>({deliveryId:b.deliveryId}))};
+ const held=(await run(owner,three)).rows;
+ assert.equal(held.length,3);
+ assert.deepEqual(new Set(held.map(row=>row.id)),new Set([secondTarget,...extraTargets]));
+ assert(held.every(row=>row.email===commonTarget));
+ await run(owner,{...three,action:'release',rows:[]});
+ await pool.query("insert into ready_stock_management(unit_id,deleted_at) select unnest($1::uuid[]),now()",[extraTargets]);
  assert.equal((await run(staffActor,request)).rows[0]?.id,secondTarget);
  assert.equal((await sendOne(second,secondTarget,true,staffActor)).sent,1);
  await checkGroup(2);
