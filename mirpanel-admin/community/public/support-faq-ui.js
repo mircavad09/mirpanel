@@ -1,4 +1,5 @@
-const greeting='Salam 👋 MirPanel-ə xoş gəlmisiniz. Sualınız aşağıdakılardan birinə uyğundursa, cavabı dərhal görəcəksiniz. Uyğun deyilsə, operatora yazın.';
+const guestGreeting='Salam 👋 MirPanel-ə xoş gəlmisiniz. Nə ilə kömək edə bilərəm?';
+const welcomeCategories=['Sifariş və təhvil','Hesab/giriş/kod','Ödəniş və balans','Məhsul və qiymət','Yeniləmə və qaytarma'];
 export const supportQuickQuestions=['Sifarişimi harada görərəm?','Hesab məlumatlarım haradadır?','Necə alım?','Nə vaxt hazır olur?','Qiymətlər','Problemim var'];
 const node=(tag,text,cls)=>{const n=document.createElement(tag);n.className=cls||'';if(text)n.textContent=text;return n;};
 function button(text,run,cls){
@@ -15,7 +16,7 @@ function answerText(text){
 export function mountSupportFaq(area,topics,handoff,actions){
  const menu=node('div',null,'support-faq');
  area.append(menu);
- let categories=[],category,question,view='main',active=false,sent=false,busy=false;
+ let categories=[],category,question,view='main',active=false,sent=false,busy=false,greetGuest=false;
  function show(next){view=next;draw();area.scrollTop=area.scrollHeight;}
  function send(choice){
   if(sent||busy)return;
@@ -25,7 +26,7 @@ export function mountSupportFaq(area,topics,handoff,actions){
  function openQuestion(q){question=q;show('answer');}
  function draw(){
   menu.replaceChildren();menu.hidden=view==='operator';
-  topics.hidden=false;
+  topics.hidden=active||view==='main';
   if(!topics.hidden){
    handoff.textContent='Operatorla danış';handoff.onclick=()=>send();
    handoff.hidden=active;
@@ -36,8 +37,9 @@ export function mountSupportFaq(area,topics,handoff,actions){
   if(menu.hidden)return;
   const main=()=>button('← Əsas menyu',()=>show('main'));
   if(view==='main'){
-   menu.append(node('p',greeting),...categories.map(c=>button(c.name,()=>{category=c;show('category');})),
-    button('💬 Birbaşa operatora yaz',()=>send(),'support-faq-operator'));
+   if(greetGuest)menu.append(node('p',guestGreeting));
+   menu.append(...categories.map(c=>button(c.name,()=>{category=c;show('category');})),
+    button('Operatorla danış',()=>send(),'support-faq-operator'));
   }else if(view==='category'){
    menu.append(...category.questions.map(q=>button(q.question,()=>openQuestion(q))),main(),
     button('Sualım burada yoxdur, operatora yaz',()=>send(),'support-faq-other'));
@@ -51,8 +53,14 @@ export function mountSupportFaq(area,topics,handoff,actions){
  }
  return {
   showConversation(){show('operator');},
-  async load(){try{categories=(await actions.load()).categories||[];}catch{}draw();},
-  sync(next,waiting){if(next===active&&waiting===busy)return;if(next&&!active&&view==='main')view='operator';if(!next&&active){sent=false;view='main';}active=next;busy=waiting;draw();},
-  reset(){active=false;sent=false;show('main');}
+  async load(){try{categories=((await actions.load()).categories||[]).map(c=>({...c,name:welcomeCategories[/^category-(\d)$/.exec(c.id)?.[1]]||c.name}));}catch{}draw();},
+  sync(next,waiting,guest,hasConversation,operatorOffered){
+   if(operatorOffered)sent=false;
+   if(next===active&&waiting===busy&&guest===greetGuest&&!(hasConversation&&view==='main'))return;
+   if((next||hasConversation)&&view==='main')view='operator';
+   if(!next&&active)sent=false;
+   active=next;busy=waiting;greetGuest=guest;draw();
+  },
+  reset(){active=false;sent=false;greetGuest=false;show('main');}
  };
 }
