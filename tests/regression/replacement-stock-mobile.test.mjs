@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
+import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
 const playwright=process.env.MIRPANEL_PLAYWRIGHT;
@@ -17,9 +18,9 @@ const server=createServer(async(req,res)=>{
    <script defer src="/admin-mobile-v2.js"></script><script type="module">
    import {createStockBrowser} from '/ready-stock-browser.js';
    import {openProblemStock} from '/problem-stock-admin.js';
-   const rows=['alpha','beta'].map((id,i)=>({kind:'account',id,email:id+'@example.test',product:'Synthetic',plan:'1 month',bucket:'ready',data:{createdAt:'2026-02-01T00:00:00Z',stock:i}}));
+   const rows=['alpha','beta'].map((id,i)=>({kind:'account',id,email:id+'@example.test',product:'Synthetic',plan:'1 month',bucket:'ready',manage:true,data:{createdAt:'2026-02-01T00:00:00Z',stock:i}}));
    window.requests=[];
-   const stock=createStockBrowser({translate:x=>x,search:async(_product,q,sold)=>({matches:[],...(sold?{sold:{customerCount:2,results:[{type:'sale',id:'alpha',orderCode:'101',email:'numune@example.com',soldAt:'2026-02-01T00:00:00Z'},{type:'replacement',id:'beta',orderCode:'102',email:'numune@example.com',soldAt:'2026-02-02T00:00:00Z'}]}}:{})})});
+   const stock=createStockBrowser({translate:x=>x,onAccountAction:(_row,action)=>{window.stockAction=action;},search:async(_product,q,sold)=>({matches:[],...(sold?{sold:{customerCount:2,results:[{type:'sale',id:'alpha',orderCode:'101',email:'numune@example.com',soldAt:'2026-02-01T00:00:00Z'},{type:'replacement',id:'beta',orderCode:'102',email:'numune@example.com',soldAt:'2026-02-02T00:00:00Z'}]}}:{})})});
    document.querySelector('main').append(stock.element);stock.update('capcut',rows);
    window.refreshStock=()=>stock.update('capcut',[rows[0],{...rows[1],data:{...rows[1].data,stock:42}}]);
    document.querySelector('#open').onclick=()=>openProblemStock({endpoint:'/mock',source:{id:'unit',kind:'account',productId:'capcut'},button:document.querySelector('#open'),translate:x=>x,productName:'Synthetic',api:async(_url,{body})=>{
@@ -34,6 +35,35 @@ const server=createServer(async(req,res)=>{
  if(!assets.has(name)){res.writeHead(204).end();return;}
  try{res.setHeader('Content-Type',name.endsWith('.css')?'text/css':'text/javascript');res.end(await readFile('mirpanel-admin/public/'+name));}
  catch{res.writeHead(404).end();}
+});
+
+test('ready stock action menu stays readable and dismissible at 375 and 1280 pixels',{timeout:30000},async()=>{
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const browser=await chromium.launch(process.env.MIRPANEL_CHROME?{executablePath:process.env.MIRPANEL_CHROME}:process.platform==='win32'?{channel:'chrome'}:{});
+ try{
+  for(const width of [375,1280]){
+   const page=await browser.newPage({viewport:{width,height:800}});
+   page.setDefaultTimeout(3000);
+   await page.goto('http://127.0.0.1:'+server.address().port);
+   const card=page.locator('[data-stock-record="account:alpha"]');
+   const trigger=card.locator('.readyAccountActionsMenu [aria-label]');
+   const menu=card.locator('.readyAccountActionsItems');
+   await trigger.click();
+   const bounds=await menu.boundingBox();
+   assert(bounds.width>=200&&bounds.x>=0&&bounds.x+bounds.width<=width);
+   assert((await menu.getByRole('button',{name:'Müştəriyə ver'}).boundingBox()).width>=180);
+   assert.equal(await menu.getByRole('button',{name:'Sil',exact:true}).evaluate(n=>getComputedStyle(n).whiteSpace),'nowrap');
+   if(process.env.MIRPANEL_STOCK_MENU_SHOTS)await page.screenshot({path:join(process.env.MIRPANEL_STOCK_MENU_SHOTS,`stock-menu-${width}.png`)});
+   await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});
+   await trigger.click();
+   await page.mouse.click(5,790);await menu.waitFor({state:'hidden'});
+   await trigger.click();
+   await menu.getByRole('button',{name:'Məlumatı kopyala'}).click();
+   assert.equal(await page.evaluate(()=>window.stockAction),'copy');
+   await menu.waitFor({state:'hidden'});
+   await page.close();
+  }
+ }finally{await browser.close();await new Promise(r=>server.close(r));}
 });
 
 test('mobile stock refresh preserves card identity, sold search and stock reservation cancellation',{timeout:30000},async()=>{

@@ -70,3 +70,4 @@ Bunsuz fix tamamlanmış sayılmır.
 | 29 | Ödənişlərim xülasəsində yalnız xaricdən təsdiqlənən məbləğ sayılır; balansla alış siyahıda qalır. | customer-payment-history.mjs, payment-operations.js | payment-cash-summary.test.mjs |
 | 30 | Sənədləşdirilən hər qoruyucu .test.mjs testi icra siyahısında bir dəfə qeyd olunur. | run-postgres.mjs, AGENTS.md | guard-registry.test.mjs |
 | 31 | Admin balans tarixçəsi və canlı dəstəkdə RRN kopyalanır; uğursuz cəhdin kodu, mesajı və RRN-i göstərilir. | support-orders.js, admin-wallet-users.js, payment-admin.js | epoint-rrn-display.test.mjs; test-epoint-identifiers.mjs |
+| 32 | Hazır stok əməliyyat menyusu 375 və 1280 px-də kəsilmir, mətn bir sətirdə qalır və Escape və kənar kliklə bağlanır. | ready-stock-browser.js, ready-stock-admin.css | replacement-stock-mobile.test.mjs |
