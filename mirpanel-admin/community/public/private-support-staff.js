@@ -59,7 +59,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
  if(root.dataset.supportDesk)return;root.dataset.supportDesk='true';root.classList.add('private-support-desk','ps-staff-chat');if(admin)root.classList.add('ps-admin-desk');
  const meta=document.querySelector('meta[name=viewport]');
  if(meta&&!meta.content.includes('interactive-widget='))meta.content+=',interactive-widget=resizes-content';
- if(!document.querySelector('link[data-private-support]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=support-desktop-1';css.dataset.privateSupport='';document.head.append(css);}
+ if(!document.querySelector('link[data-private-support]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=team-mobile-e-1';css.dataset.privateSupport='';document.head.append(css);}
  const status=el('p','','ps-status'),head=el('header'),filters=el('nav',null,'ps-filters'),layout=el('div',null,'ps-layout'),queue=el('section',null,'ps-queue'),detail=el('section',null,'ps-detail');head.append(el('h2','Canlı dəstək'),el('span','● Canlı','ps-live'));const searchBox=el('div',null,'ps-search'),searchInput=el('input');searchInput.type='search';searchInput.maxLength=80;searchInput.placeholder='Ad, e-poçt və ya sifariş №';searchInput.setAttribute('aria-label',searchInput.placeholder);searchInput.autocomplete='off';searchBox.append(smallIcon('M20 20l-4-4M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0'),searchInput);head.append(searchBox);
  const bar=el('div',null,'ps-filter-bar'),dropdown=el('details',null,'ps-audience'),filterSummary=el('summary'),audienceText=el('span','Filtr: Hamısı ▾'),filterMenu=el('div',null,'ps-audience-menu'),hint=el('p','Bütün söhbətlər, ən yenisi üstdə.','ps-filter-hint');
  filterSummary.append(smallIcon('M4 5h16l-6 8v6l-4-2v-4z'),audienceText);
@@ -305,7 +305,16 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
    const age=registeredAt?Math.max(0,Math.floor((Date.now()-Date.parse(registeredAt))/86400000)):null;
    const facts=[['💰 Balans',(Number(balanceCents||0)/100).toFixed(2).replace('.',',')+' ₼'],['📦 Sifariş',orderCount],['✓ Aktiv',active?[active.product,staffSupportDay(active.expiresOn,new Date(),false)+'-dək'].join(' · '):'—'],['🗓 Müştəri',age===null?'—':age>=30?Math.floor(age/30)+' aydır':age+' gündür']];
    for(const [label,value] of facts){const item=el('span',label,label==='✓ Aktiv'?'is-active':'');item.append(el('b',value));summary.append(item);}
-   append(summary);
+   const en=window.MirpanelTeam?.role==='seller',compact=el('div',null,'ps-mobile-overview');
+   compact.setAttribute('aria-label',en?'Conversation overview':'Söhbət məlumatları');
+   const pills=[[en?'Balance':'Balans','💰',facts[0][1]],[en?'Orders':'Sifariş','📦',orderCount],
+    ...(active?.product?[[en?'Active':'Aktiv','✓',active.product,'is-active']]:[]),
+    [en?'Customer':'Müştəri','🗓',age===null?'—':age>=30?Math.floor(age/30)+(en?' mo':' ay'):age+(en?' d':' gün')]];
+   if(assigned&&agent)pills.push(['Operator','',agent]);
+   for(const [label,icon,value,style] of pills){
+    const item=el('span',icon?icon+' ':label+': ',style);item.title=label+': '+value;item.append(el('b',value));compact.append(item);
+   }
+   append(summary);append(compact);
   }
   if(admin)append(status);
   if(menuFocused)title.querySelector('.ps-more summary')?.focus({preventScroll:true});
@@ -334,7 +343,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
    const row=supportMessage(m.sender==='customer'?{...m,name:m.name||name,avatarUrl:m.avatarUrl||thread.customerAvatarUrl}:m,{rowNode:typing.take(m,selected),problemOrder:thread.canViewOrders?async(report,trigger)=>{
     if(thread.canViewOrderDetails&&report.deliveryId){
      try{
-      const {openProblemStock}=await import('/problem-stock-admin.js?v=problem-account-1');
+      const {openProblemStock}=await import('/problem-stock-admin.js?v=team-mobile-e-1');
       const threadId=selected;
       const requestAdmin=async(path,options)=>{
        const session=await fetch('/api/session',{credentials:'same-origin',cache:'no-store'});

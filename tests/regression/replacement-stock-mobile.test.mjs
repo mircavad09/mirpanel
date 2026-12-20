@@ -87,9 +87,10 @@ test('mobile stock refresh preserves card identity, sold search and stock reserv
   await dialog.getByRole('button',{name:'📦 Stokdan'}).click();
   await dialog.getByText('Stok məlumatları dolduruldu.',{exact:true}).waitFor();
   assert.equal(await dialog.locator('input[name=email]').inputValue(),'numune@example.com');
-  const box=await dialog.boundingBox();assert.equal(Math.round(box.width),390);assert.equal(Math.round(box.height),800);
+  const box=await dialog.boundingBox();assert.equal(Math.round(box.width),390);assert(box.height<=800*.7+1);assert.equal(Math.round(box.y+box.height),800);
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-  await dialog.locator('.mpMobileDialogClose').click();
+  assert.equal(await dialog.locator('.mpMobileDialogClose:visible').count(),0);
+  await dialog.locator('.problemStockHeading button').click();
   await page.waitForFunction(()=>window.requests.includes('release'));
   assert(!await page.evaluate(()=>window.requests.includes('send')));
   assert.deepEqual(errors,[]);
