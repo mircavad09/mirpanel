@@ -3,6 +3,8 @@ import {supportDate,supportMoney,epointEvidenceText,copyEpointRrn} from './suppo
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const button=(text,action,cls)=>{const node=el('button',text,cls);node.type='button';node.onclick=action;return node;};
 const money=cents=>supportMoney(Number(cents)/100);
+const bakuDay=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',day:'numeric',month:'numeric'});
+const azMonths=['yan','fev','mar','apr','may','iyn','iyl','avq','sen','okt','noy','dek'];
 const mobile=()=>matchMedia('(max-width: 768px)').matches;
 
 function sheet(label,kind,trigger){
@@ -108,7 +110,8 @@ export function supportProfilePanel(api,{mutateWallet,showOrders}={}){
      if(entry.id!=null)posted.add(entry.id);
      const row=el('div',null,'ps-balance-entry'),copy=el('div'),cents=Number(entry.cents);
      const manual=entry.kind==='admin_credit'||entry.kind==='admin_debit';
-     const details=[new Intl.DateTimeFormat('az',{timeZone:'Asia/Baku',day:'numeric',month:'short'}).format(new Date(entry.at)),
+     const date=Object.fromEntries(bakuDay.formatToParts(new Date(entry.at)).map(({type,value})=>[type,value]));
+     const details=[Number(date.day)+' '+azMonths[Number(date.month)-1],
       entry.product||(!manual&&entry.method),manual&&entry.actor_name,manual&&entry.reason,
       entry.rrn&&'RRN '+entry.rrn,entry.transaction&&'Əməliyyat '+entry.transaction].filter(Boolean);
      copy.append(el('div',entry.orderCode&&entry.kind==='purchase_debit'?'Sifariş №'+entry.orderCode:entry.title),el('small',details.join(' · ')));

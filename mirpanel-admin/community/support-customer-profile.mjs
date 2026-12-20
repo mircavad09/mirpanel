@@ -25,7 +25,16 @@ export async function supportCustomerProfile(pool,threadId){
  if(!profile)throw fail(404,'Bu söhbət üçün müştəri profili tapılmadı.');
  const {avatar_path,has_referrals,...identity}=profile;
  const [orders,prices,referral]=await Promise.all([
-  pool.query(`select o.* from public.payment_orders o join mirpanel_community.community_order_owners l
+  pool.query(`select o.id,o.order_code,o.product_id,o.product_title,o.plan_name,o.quantity,o.amount,o.currency,
+   o.created_at,o.completed_at,o.status,o.checkout_snapshot,o.payment_confirmed,o.payment_source,
+   to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation,to_jsonb(o)->'plan_stop_snapshot' plan_stop_snapshot,
+   to_jsonb(o)->>'service_expires_on' service_expires_on,to_jsonb(o)->>'service_expires_at' service_expires_at,
+   to_jsonb(o)->>'saved_expiry' saved_expiry,to_jsonb(o)->>'epoint_rrn' epoint_rrn,
+   to_jsonb(o)->>'epoint_transaction' epoint_transaction,to_jsonb(o)->>'epoint_bank_transaction' epoint_bank_transaction,
+   to_jsonb(o)->>'epoint_card_mask' epoint_card_mask,to_jsonb(o)->>'epoint_payment_method' epoint_payment_method,
+   to_jsonb(o)->>'epoint_status' epoint_status,to_jsonb(o)->>'epoint_message' epoint_message,
+   to_jsonb(o)->>'epoint_code' epoint_code,to_jsonb(o)->>'epoint_paid_at' epoint_paid_at
+   from public.payment_orders o join mirpanel_community.community_order_owners l
    on l.order_id=o.id where l.user_id=$1 order by o.created_at desc,o.id desc limit 5`,[profile.id]),
   pool.query('select product_id as product, cents::text from mirpanel_community.user_special_prices where user_id=$1 order by product_id limit 10',[profile.id]),
   has_referrals?pool.query('select basis_points from mirpanel_community.user_referral_settings where user_id=$1',[profile.id]):null
