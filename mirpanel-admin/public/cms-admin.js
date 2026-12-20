@@ -152,6 +152,7 @@
       if(!el(`${view}View`))createView(view,'');
       import('/admin-community-panel.js?v=rrn-copy-1').then(m=>{const target=el(`${view}View`);if(target&&!target.classList.contains('hidden'))m.mount(target,view,userFilter);}).catch(()=>{el(`${view}View`).textContent='Bölmə yüklənmədi. Yenidən açın.';});
     }
+    if(view==="products"&&el("productsView").classList.contains("hidden"))el("productsView").classList.remove("productEditing");
     document.querySelectorAll(".workspace, .singlePanel, .cmsWorkspace").forEach((section) => section.classList.add("hidden"));
     const target = el(`${view}View`);
     if (target) target.classList.remove("hidden");
@@ -162,6 +163,7 @@
     });
     document.querySelector(".stats").hidden = view !== "dashboard";
     el("crumb").textContent = viewLabels.find(([id]) => id === view)?.[1] || "İdarə paneli";
+    if (view === "products") document.dispatchEvent(new Event("mirpanel:products-open"));
     if (view === "orderGuide") renderOrderGuide();
     if (view === "history") { void loadHistory(); void verifyPublication(); }
     if (view === "dashboard") { renderDashboard(); void loadDashboard(); startDashboardTimers(); } else stopDashboardTimers();
@@ -1128,6 +1130,7 @@ ${teamViews?'':`
       baselineData = structuredClone(state.data);
       baselineSha = state.baseSha;
     }
+    document.dispatchEvent(new Event("mirpanel:product-edit-change"));
     renderDashboard(); renderSections(); renderLinks("navigation", "navigationList");
     renderBanners(); renderTexts(); renderMedia();
     ["haqqimizda", "elaqe", "sertler"].forEach(renderBlocks);
@@ -1220,7 +1223,7 @@ ${teamViews?'':`
       return heading;
     };
     const basicGrid = makeGrid(basic);
-    ["productTitle", "productOrder", "productCategory"].forEach(id => moveControl(id, basicGrid));
+    ["productTitle", "productCategory", "productOrder", "productSeoSlug"].forEach(id => moveControl(id, basicGrid));
     // A label may activate its first button in WebKit; the position picker
     // contains several buttons and must not be wrapped by a form label.
     const positionLabel = el("productOrder").closest("label");
@@ -1231,7 +1234,24 @@ ${teamViews?'':`
     positionLabel.replaceWith(positionField);
     const image = pairControl("productImage", basicGrid, "productImagePair");
     image.append(el("productImagePickBtn").closest(".imageUploadBox"));
-    ["productDesc"].forEach(id => moveControl(id, basicGrid).classList.remove("full"));
+    const description=moveControl("productDesc",basicGrid);
+    description.classList.add("full");
+    const slugLabel=el("productSeoSlug").closest("label");
+    slugLabel.classList.add("productSlugField");
+    slugLabel.firstChild.textContent="Ünvan (link)";
+    const slugField=document.createElement("span");slugField.className="productSlugInput";
+    const slugPrefix=document.createElement("span");slugPrefix.textContent="mirpanel.com/mehsul/";
+    el("productSeoSlug").before(slugField);slugField.append(slugPrefix,el("productSeoSlug"));
+    el("productSeoUrlPreview").hidden=true;
+    image.querySelector("label").hidden=true;
+    const imageTitle=document.createElement("span");imageTitle.className="productImageTitle";imageTitle.textContent="Şəkil";
+    image.prepend(imageTitle);
+    const imageThumb=document.createElement("img");imageThumb.className="productImageThumb";imageThumb.alt="";
+    image.insertBefore(imageThumb,el("productImagePickBtn").closest(".imageUploadBox"));
+    image.addEventListener("dragover",event=>{event.preventDefault();image.classList.add("isDrop");});
+    image.addEventListener("dragleave",()=>image.classList.remove("isDrop"));
+    image.addEventListener("drop",event=>{event.preventDefault();image.classList.remove("isDrop");const file=event.dataTransfer.files[0];if(file)void uploadProductImage(file);});
+    const counter=document.createElement("small");counter.className="productDescriptionCounter";description.append(counter);
 
     const pricingGrid = makeGrid(pricing);
     pricingGrid.classList.add("productStockGrid");
@@ -1270,10 +1290,10 @@ ${teamViews?'':`
     groups.insertBefore(confirmation.closest("details"), orders.closest("details"));
     const technical = makeGrid(advanced, "Texniki məlumatlar");
     ["productId", "productFlow", "productSeller", "productVariant", "productBadge", "productNote"].forEach(id => moveControl(id, technical));
-    const seo = el("productSeoSlug").closest(".confirmationSettings");
+    const seo = el("productSeoTitle").closest(".confirmationSettings");
     seo.previousElementSibling.remove();
     const seoBasics = makeGrid(advanced, "SEO əsasları");
-    ["productSeoSlug", "productSeoTitle", "productSeoH1", "productSeoPrimaryKeyword", "productSeoDescription"].forEach(id => moveControl(id, seoBasics));
+    ["productSeoTitle", "productSeoH1", "productSeoPrimaryKeyword", "productSeoDescription"].forEach(id => moveControl(id, seoBasics));
     const extraSeo = makeGrid(advanced, "Əlavə SEO və schema");
     const contentHeading = el("aboutHtml").closest("label").previousElementSibling;
     if (contentHeading?.classList.contains("sectionHead")) contentHeading.remove();
@@ -1295,7 +1315,8 @@ ${teamViews?'':`
         const group=body.closest('details');group.hidden=key!=='all'&&key!==String(index);
         if(!group.hidden)group.open=true;
       });
-      advanced.closest('details').hidden=true;
+      advanced.closest('details').hidden=key!=='all';
+      if(key==='all')advanced.closest('details').open=true;
       buttons.forEach(button=>{
         const selected=button.dataset.productSection===key;
         button.classList.toggle('primary',selected);button.setAttribute('aria-pressed',String(selected));
@@ -1315,6 +1336,7 @@ ${teamViews?'':`
     const allButton=document.createElement('button');allButton.type='button';allButton.className='btn';allButton.textContent='Hamısı';allButton.dataset.productSection='all';allButton.setAttribute('aria-controls',bodies.map(body=>body.closest('details').id).join(' '));allButton.onclick=()=>selectSection('all');buttons.push(allButton);nav.append(allButton);
     const revealField = field => {
       const group=field?.closest('.productGroup');if(!group)return;
+      el('productsView').classList.add('productEditing');
       const index=bodies.findIndex(body=>body.closest('details')===group);
       selectSection(index<0?'all':String(index));group.hidden=false;
       for(let parent=field.parentElement;parent&&parent!==form;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;
@@ -1345,10 +1367,11 @@ ${teamViews?'':`
     groups.before(nav);
     const actions = document.createElement("div");
     actions.className = "productEditorActions";
-    actions.innerHTML = '<button type="button" class="btn" id="saveProductDraft">Yadda saxla</button><button type="button" class="btn primary" id="publishProduct">Yayımla</button><p>Yadda saxla — bu brauzerdə qaralama saxlayır. Yayımla — yoxlamadan sonra dəyişiklikləri sayta tətbiq edir.</p>';
-    nav.after(actions);
+    actions.innerHTML = '<span id="productChangeCount" role="status"></span><button type="button" class="btn" id="cancelProductDraft">Ləğv et</button><button type="button" class="btn" id="saveProductDraft">💾 <span class="desktopProductText">Qaralama saxla</span><span class="mobileProductText">Saxla</span></button><button type="button" class="btn primary" id="publishProduct">🚀 Yayımla</button>';
+    form.append(actions);
     el("saveProductDraft").onclick = async () => { if (await preserveEditor()) toast("Qaralama bu brauzerdə saxlanıldı. Sayta yayımlanmayıb.", "good"); };
     el("publishProduct").onclick = () => el("saveBtn").click();
+    installProductDesign({form,hero,basic,groups,nav,actions,imageThumb,counter,buttons});
     el("orderConfirmationEnabled").nextElementSibling.textContent = "Müştəriyə sifariş təsdiqi göstər";
     el("addPlanBtn").textContent = "Paket əlavə et";
     const updateConfirmation = () => {
@@ -1360,6 +1383,130 @@ ${teamViews?'':`
     document.addEventListener("mirpanel:product-render", updateConfirmation);
     updateConfirmation();
     form.querySelectorAll(":scope > .formGrid").forEach((grid) => { if (!grid.children.length) grid.remove(); });
+  }
+  function installProductDesign({form,hero,basic,groups,nav,actions,imageThumb,counter,buttons}){
+    const workspace=el("productsView"),filters=workspace.querySelector(".filters");
+    const chips=document.createElement("div");chips.className="productFilterChips";
+    filters.append(chips);
+    const categories=el("categoryFilter"),statuses=el("statusFilter");
+    categories.hidden=statuses.hidden=true;
+    const drawFilters=()=>{
+      if(!state.data)return;
+      el("productListCount").textContent=state.data.products.length+" məhsul · "+state.data.products.filter(p=>p.active!==false).length+" aktiv";
+      const options=[...categories.options].map(option=>[categories,option.value,option.value==="all"?"Hamısı":option.textContent.trim()]);
+      options.push([statuses,"active","● Aktiv"],[statuses,"inactive","○ Gizli"],[statuses,"soldout","Stokda yoxdur"]);
+      chips.replaceChildren(...options.map(([select,value,text])=>{
+        const button=document.createElement("button");button.type="button";button.className="productFilterChip";button.textContent=text;
+        button.setAttribute("aria-pressed",String(select.value===value&&(value!=="all"||statuses.value==="all")));
+        button.onclick=()=>{
+          if(select===statuses)statuses.value=statuses.value===value?"all":value;
+          else {categories.value=value;if(value==="all")statuses.value="all";}
+          renderProducts();
+        };
+        return button;
+      }));
+    };
+    const back=document.createElement("button");back.type="button";back.className="btn productMobileBack";back.textContent="←";back.setAttribute("aria-label","Məhsullara qayıt");
+    back.onclick=()=>{workspace.classList.remove("productEditing");workspace.querySelector(".listPanel").scrollIntoView({block:"start"});};
+    hero.prepend(back);
+    const featured=el("productBestSeller").closest("label");
+    featured.className="productFeaturedControl";featured.querySelector("span").textContent="⭐ Hamı bunu alır";
+    const viewLink=document.createElement("a");viewLink.className="btn productViewLink";viewLink.textContent="👁 Saytda bax";viewLink.target="_blank";viewLink.rel="noopener noreferrer";
+    const headerActions=document.createElement("div");headerActions.className="productHeaderActions";
+    headerActions.append(featured,viewLink,el("productActive").closest("label"));
+    hero.append(headerActions);
+    const preview=document.createElement("aside");preview.className="productLivePreview";
+    preview.innerHTML='<div class="productPreviewLabel">👁 Müştəri belə görəcək</div><div class="productPreviewCard"><img alt=""><div><strong data-preview-name></strong><p data-preview-description></p><footer><b data-preview-price></b><span>Al →</span></footer></div></div><p class="productPreviewHint">⭐ “Hamı bunu alır” nişanı ana səhifədə kartın üstündə görünür.<br>○ Gizli məhsul saytda görünmür, amma köhnə sifarişlər qalır.</p>';
+    basic.append(preview);
+    const mobileActions=document.createElement("div");mobileActions.className="productMobileActions";
+    const mobileFeatured=document.createElement("button");mobileFeatured.type="button";mobileFeatured.className="btn";mobileFeatured.textContent="⭐ Hamı bunu alır";
+    mobileFeatured.onclick=()=>el("productBestSeller").click();
+    const previewButton=document.createElement("button");previewButton.type="button";previewButton.className="btn";previewButton.textContent="👁 Önizləmə";
+    mobileActions.append(mobileFeatured,previewButton);basic.append(mobileActions);
+    const dialog=document.createElement("dialog");dialog.className="productPreviewSheet";dialog.dataset.mobileInline="";
+    dialog.innerHTML='<div class="productSheetHandle"></div><header><strong>👁 Müştəri belə görəcək</strong><button type="button" class="btn" aria-label="Bağla">✕</button></header><div class="productSheetCard"></div>';
+    dialog.querySelector("button").onclick=()=>dialog.close();workspace.append(dialog);
+    previewButton.onclick=()=>{dialog.querySelector(".productSheetCard").replaceChildren(preview.querySelector(".productPreviewCard").cloneNode(true));dialog.showModal();};
+    const monthly=new Map();let monthlyReady=false,monthlyRequest=false;
+    async function readMonthly(){
+      if(monthlyReady||monthlyRequest||window.MirpanelTeam||!state.data)return;
+      monthlyRequest=true;
+      const today=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Baku",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+      try{
+        const query=new URLSearchParams({tab:"all",period:"custom",dateFrom:today.slice(0,7)+"-01",dateTo:today,reportOnly:"true"});
+        const report=await api("/api/admin/payment-orders?"+query);
+        if(!Array.isArray(report.statistics?.products))return;
+        for(const item of report.statistics.products){const id=item.productId||item.id||item.key;if(id&&Number.isFinite(Number(item.count)))monthly.set(id,(monthly.get(id)||0)+Number(item.count));}
+        monthlyReady=true;
+      }catch{/* A missing report is marked as unavailable. */}
+      finally{monthlyRequest=false;paint();}
+    }
+    const currentDraft=()=>baselineData?.products.find(p=>p.id===state.selectedId);
+    function changedFields(product){
+      const baseline=currentDraft();
+      if(!product)return 0;
+      if(!baseline)return 1;
+      const before=payloadWithoutTransientPreviews(baseline),after=payloadWithoutTransientPreviews(product);
+      return [...new Set([...Object.keys(before),...Object.keys(after)])].filter(key=>JSON.stringify(before[key])!==JSON.stringify(after[key])).length+
+        (JSON.stringify(baselineData.content?.[product.id]||{})!==JSON.stringify(state.data.content?.[product.id]||{})?1:0);
+    }
+    function paint(){
+      const product=selectedProduct();if(!product)return;
+      const category=state.data.categories.find(c=>c.key===product.category)?.name||product.category;
+      const title=product.title,slug=productUrlSlug(product.seoSlug||"");
+      el("previewTitle").textContent=title;
+      const sales=monthlyReady?(monthly.get(product.id)??0):null;
+      el("previewMeta").textContent=category+" · /"+slug+" · "+product.plans.length+" paket · "+(sales===null?"bu ay satış —":"bu ay "+sales+" satış");
+      viewLink.href="https://mirpanel.com/mehsul/"+encodeURIComponent(slug);
+      mobileFeatured.setAttribute("aria-pressed",String(product.bestSeller===true));
+      mobileFeatured.disabled=featuredWrites.has(product.id);
+      featured.classList.toggle("selected",product.bestSeller===true);
+      const src=product._imagePreview||imageUrl(product.image);
+      imageThumb.src=src;
+      const imageStatus=el("productImageUploadStatus");
+      if(!imageStatus.classList.contains("good")&&!imageStatus.classList.contains("bad")&&!imageStatus.textContent.includes("yüklənir")){
+        const filename=String(product.image||"").split("?")[0].split("/").at(-1);
+        imageStatus.textContent=(filename?filename+" · ":"")+"JPG, PNG, WEBP, SVG · maks. 5 MB";
+      }
+      preview.querySelector("img").src=src;
+      preview.querySelector("[data-preview-name]").textContent=title;
+      preview.querySelector("[data-preview-description]").textContent=product.desc||"";
+      preview.querySelector("[data-preview-price]").textContent=minimumPrice(product)+" "+(product.currency||"₼")+"-dan";
+      counter.textContent=String(product.desc||"").length+" / 200";
+      buttons[1].dataset.count=String(product.plans.length);
+      buttons[3].dataset.count=String(activeFormFields(product).length);
+      const count=changedFields(product);
+      const status=el("productChangeCount");
+      status.textContent=count?"● Yadda saxlanmayıb · "+count+" dəyişiklik":state.dirty?"● Digər qaralama dəyişiklikləri var":"● Saxlanmamış dəyişiklik yoxdur";
+      status.classList.toggle("isDirty",count>0);
+        el("cancelProductDraft").disabled=!count||!currentDraft();
+      el("saveProductDraft").disabled=!state.dirty;
+      el("publishProduct").disabled=!state.dirty||state.catalogReadOnly===true;
+    }
+    el("cancelProductDraft").onclick=()=>{
+      const baseline=currentDraft();if(!baseline)return;
+      const id=state.selectedId;
+      state.data.products=state.data.products.map(product=>product.id===id?structuredClone(baseline):product);
+      state.data.content[id]=structuredClone(baselineData.content?.[id]||{});
+      state.dirty=JSON.stringify(payloadWithoutTransientPreviews(state.data))!==JSON.stringify(payloadWithoutTransientPreviews(baselineData));
+      if(state.dirty)markDirty();else{state.draftSaved=false;state.publishStatus="saved";clearTimeout(draftTimer);void window.MirpanelAdminDraft?.clear();}
+      renderAll();
+    };
+    document.addEventListener("mirpanel:product-edit-change",paint);
+    document.addEventListener("mirpanel:product-render",paint);
+    document.addEventListener("mirpanel:product-list-render",()=>{drawFilters();paint();});
+    document.addEventListener("mirpanel:product-feature-saved",event=>{
+      const baseline=baselineData?.products.find(p=>p.id===event.detail.id);if(baseline)baseline.bestSeller=event.detail.selected;
+    });
+    document.addEventListener("mirpanel:product-position-saved",event=>{
+      for(const order of event.detail){const baseline=baselineData?.products.find(p=>p.id===order.id);if(baseline)baseline.order=order.order;}
+      baselineData?.products.sort((a,b)=>a.order-b.order);
+    });
+    document.addEventListener("mirpanel:products-open",()=>{drawFilters();paint();void readMonthly();});
+    window.addEventListener("mirpanel:product-catalog-loaded",()=>{if(!workspace.classList.contains("hidden"))void readMonthly();});
+    form.addEventListener("input",paint);
+    form.addEventListener("change",paint);
+    drawFilters();paint();
   }
   function enhanceCategories() {
     const row = el("categoriesView")?.querySelector("thead tr");

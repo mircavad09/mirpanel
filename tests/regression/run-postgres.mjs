@@ -2,6 +2,7 @@ import {spawnSync} from 'node:child_process';
 const checks=[
  ['--test','tests/regression/chat-notices-g.test.mjs'],
  ['--test','tests/regression/team-mobile-layout.test.mjs'],
+ ['--test','tests/regression/admin-products-design.test.mjs'],
  ['--test','tests/regression/seller-delivery-credit.test.mjs'],
  ['--test','tests/regression/team-task-c.test.mjs'],
  ['--test','tests/regression/support-problem-form.test.mjs'],

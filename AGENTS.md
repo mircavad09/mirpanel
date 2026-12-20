@@ -103,3 +103,4 @@ Bunsuz fix tamamlanmış sayılmır.
 | 61 | Satıcı təhvili heç vaxt köməkçi panel sorğusundan asılı deyil; təhvildə balans +satış, idempotent. | team-seller-finance.js, seller-finance.mjs, seller-balance.mjs | seller-delivery-credit.test.mjs |
 | 62 | Mobil (<768): komanda siyahı→söhbət, tək ✕, bir sətirlik məlumat çipləri, Problemli hesab bottom sheet. | team-chat.js, team-chat.css, private-support.css, problem-stock-modal.css | team-mobile-layout.test.mjs |
 | 63 | Müştəri problem təsdiq kartı və oxunma işarəsi; komanda çatında rol üzrə AZ/EN, qırmızı oxunmamış say və təkrar olmayan səs. | support-chat-ui.js, private-support.mjs, team-chat.js, team-chat.mjs | chat-notices-g.test.mjs; team-task-c.test.mjs |
+| 64 | Məhsullar: yığcam siyahı, sürüşdürmə ilə sıra, mobil ayrı redaktə ekranı və mövcud qaralama/yayım axını. | admin.js, cms-admin.js, admin.css | admin-products-design.test.mjs |
