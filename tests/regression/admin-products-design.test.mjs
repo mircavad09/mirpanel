@@ -20,7 +20,7 @@ test('product editor preserves drafts, publishing, product sort and responsive n
  const ordered=data.products.filter(p=>p!==product&&p!==other).sort((a,b)=>a.order-b.order);
  ordered.forEach((p,i)=>p.order=i+3);
  let savedData=structuredClone(data),previewData,saveData;
- const moves=[],features=[];
+ const moves=[],features=[],uploads=[];
  const browser=await chromium.launch(process.platform==='win32'?{channel:'chrome'}:{});
  try{
   const page=await browser.newPage({viewport:{width:1280,height:900}});
@@ -49,6 +49,10 @@ test('product editor preserves drafts, publishing, product sort and responsive n
     }
     features.push(payload);savedData.products.find(p=>p.id===payload.productId).bestSeller=payload.selected;
     return route.fulfill({json:{selected:payload.selected}});
+   }
+   if(p==='/api/upload-product-image'){
+    const payload=req.postDataJSON();uploads.push(payload);
+    return route.fulfill({json:{ok:true,staged:true,path:'uploads/products/fixture.png',previewDataUrl:'data:image/png;base64,'+payload.contentBase64}});
    }
    if(p==='/api/admin/preview'&&req.method()==='POST'){
     previewData=req.postDataJSON().data;
@@ -117,6 +121,7 @@ test('product editor preserves drafts, publishing, product sort and responsive n
   await page.locator('.productItem[data-id=prime]').click();
   assert.equal(await page.locator('#productList').isVisible(),false);
   await page.locator('#productTitle').fill('Mobil sınaq');
+  await page.locator('#toasts .toast').last().waitFor({state:'hidden',timeout:5000}).catch(()=>{});
   if(shots)await page.locator('#productsView').screenshot({path:join(shots,'products-mobile-edit.png')});
   await page.getByRole('button',{name:'👁 Önizləmə',exact:true}).click();
   await page.locator('.productPreviewSheet[open]').waitFor();
@@ -126,6 +131,11 @@ test('product editor preserves drafts, publishing, product sort and responsive n
   await page.locator('#cancelProductDraft').click();
   assert.equal(await page.locator('#productTitle').inputValue(),'Sınaq məhsulu 2');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await page.locator('#productImageFile').setInputFiles({name:'fixture.svg',mimeType:'image/svg+xml',buffer:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="blue"/></svg>')});
+  await page.waitForFunction(()=>document.getElementById('productImageUploadStatus').textContent.includes('Yükləndi:'));
+  assert.equal(uploads.at(-1).mimeType,'image/png');
+  assert.match(uploads.at(-1).fileName,/\.png$/);
+  assert.equal(Buffer.from(uploads.at(-1).contentBase64,'base64').subarray(0,8).toString('hex'),'89504e470d0a1a0a');
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });

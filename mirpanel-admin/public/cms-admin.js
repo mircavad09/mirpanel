@@ -152,6 +152,7 @@
       if(!el(`${view}View`))createView(view,'');
       import('/admin-community-panel.js?v=rrn-copy-1').then(m=>{const target=el(`${view}View`);if(target&&!target.classList.contains('hidden'))m.mount(target,view,userFilter);}).catch(()=>{el(`${view}View`).textContent='Bölmə yüklənmədi. Yenidən açın.';});
     }
+    if(view==="products"&&el("productsView").classList.contains("hidden"))el("productsView").classList.remove("productEditing");
     document.querySelectorAll(".workspace, .singlePanel, .cmsWorkspace").forEach((section) => section.classList.add("hidden"));
     const target = el(`${view}View`);
     if (target) target.classList.remove("hidden");
@@ -1435,7 +1436,7 @@ ${teamViews?'':`
         const query=new URLSearchParams({tab:"all",period:"custom",dateFrom:today.slice(0,7)+"-01",dateTo:today,reportOnly:"true"});
         const report=await api("/api/admin/payment-orders?"+query);
         if(!Array.isArray(report.statistics?.products))return;
-        for(const item of report.statistics.products){const id=item.productId||item.id||item.key;if(id&&Number.isFinite(Number(item.count)))monthly.set(id,Number(item.count));}
+        for(const item of report.statistics.products){const id=item.productId||item.id||item.key;if(id&&Number.isFinite(Number(item.count)))monthly.set(id,(monthly.get(id)||0)+Number(item.count));}
         monthlyReady=true;
       }catch{/* A missing report is marked as unavailable. */}
       finally{monthlyRequest=false;paint();}

@@ -430,19 +430,38 @@ async function uploadProductImage(file) {
   if (!product) return toast("Əvvəl məhsul seç.", "bad");
   if (!file) return;
 
-  if (!productImageUpload.allowedTypes.has(file.type)) {
-    setImageUploadStatus("Bu fayl tipi dəstəklənmir. JPG, PNG, WEBP və SVG qəbul edilir.", "bad");
-    toast("Bu fayl tipi dəstəklənmir.", "bad");
-    return;
-  }
-
   if (file.size > productImageUpload.maxSize) {
     setImageUploadStatus("Fayl ölçüsü böyükdür. Maksimum 5 MB.", "bad");
     toast("Fayl ölçüsü böyükdür.", "bad");
     return;
   }
 
-  $("previewImage").src = URL.createObjectURL(file);
+  // The existing upload endpoint validates raster signatures. Decode SVG as an image
+  // in the browser and stage a PNG through the same validated endpoint.
+  if(file.type==="image/svg+xml"){
+    const url=URL.createObjectURL(file);
+    try{
+      const image=new Image();image.src=url;await image.decode();
+      const scale=Math.min(1,1600/Math.max(image.naturalWidth,image.naturalHeight));
+      const canvas=document.createElement("canvas");
+      canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+      canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+      canvas.getContext("2d").drawImage(image,0,0,canvas.width,canvas.height);
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+      if(!blob||blob.size>productImageUpload.maxSize)throw Error("Şəkil maksimum 5 MB ola bilər.");
+      file=new File([blob],file.name.replace(/\.svg$/i,"")+".png",{type:"image/png"});
+    }catch(error){setImageUploadStatus("SVG şəkli oxunmadı.", "bad");toast(error.message,"bad");return;}
+    finally{URL.revokeObjectURL(url);}
+    if(selectedProduct()?.id!==product.id)return;
+  }
+  if (!productImageUpload.allowedTypes.has(file.type)) {
+    setImageUploadStatus("Bu fayl tipi dəstəklənmir. JPG, PNG, WEBP və SVG qəbul edilir.", "bad");
+    toast("Bu fayl tipi dəstəklənmir.", "bad");
+    return;
+  }
+
+  const previewUrl=URL.createObjectURL(file);
+  $("previewImage").src = previewUrl;
   setImageUploadStatus("Şəkil yüklənir...");
   setLoading(true, "Şəkil GitHub-a yüklənir...");
 
@@ -476,6 +495,7 @@ async function uploadProductImage(file) {
     if (error.status === 401 && error.code === "ADMIN_SESSION_REQUIRED") await sessionRequired();
     else toast(error.message || "Şəkil yüklənmədi.", "bad");
   } finally {
+    URL.revokeObjectURL(previewUrl);
     setLoading(false);
     $("productImageFile").value = "";
   }
@@ -1584,7 +1604,7 @@ $("addProductBtn").addEventListener("click", () => {
       <label>Ad<input id="newProductTitle"></label>
       <label>ID<input id="newProductId"></label>
       <label>Səhifə ünvanı<input id="newProductSlug" placeholder="mehsul-adi"></label>
-      <label>Şəkil seç<input id="newProductImage" type="file" accept="image/png,image/jpeg,image/webp"></label>
+      <label>Şəkil seç<input id="newProductImage" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"></label>
     </div>
   `, "Əlavə et", async () => {
     const title = $("newProductTitle").value.trim();
