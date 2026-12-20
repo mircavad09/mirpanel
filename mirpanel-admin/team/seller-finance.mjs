@@ -151,7 +151,7 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
    const orderStatus=customerStatus(order,records);
    const replay=(await c.query(`select id,message_cipher from ${S}customer_order_deliveries
     where id=$1 and order_id=$2 and line_index=$3 and actor=$4 and quantity=1`,[input.requestId,orderId,input.line,'team-seller:'+account])).rows[0];
-   if(replay){
+   if(replay&&!extension){
     const saved=JSON.parse(security.decryptSecret(replay.message_cipher));
     if(['email','password'].some(key=>Object.hasOwn(input,key)&&saved[key]!==input[key]))throw bad(409,'Əvvəlki sorğunun məlumatı fərqlidir.');
     return {status:orderStatus,replayed:true};
