@@ -158,14 +158,7 @@ export function mountOwnerTeam(main,request,getProducts){
   })),h('div',{class:'ownerTeamTimelineLabels'},['00:00','06:00','12:00','18:00','24:00'].map(v=>h('span',{},v))));
   const daysOfWeek=activity.week||[],weekMax=Math.max(3600,...daysOfWeek.map(day=>day.seconds));
   timeline.append(h('small',{},'Son 7 gün · ortalama '+elapsed(daysOfWeek.reduce((sum,day)=>sum+day.seconds,0)/7)),h('div',{class:'ownerTeamWeek'},daysOfWeek.map((day,index)=>h('i',{class:index===6?'today':'',style:`height:${day.seconds/weekMax*100}%`,title:day.day+' · '+elapsed(day.seconds)}))),h('div',{class:'ownerTeamWeekDays'},daysOfWeek.map(day=>h('span',{},day.day.slice(-2)))));
-  const lang=h('select',{'aria-label':label('Çat dili','Chat language')},h('option',{value:'az'},'Azərbaycanca'),h('option',{value:'en'},'English'),h('option',{value:'hi'},'हिन्दी'),h('option',{value:'ur'},'اردو'));
-  const current=langs[account.id];
-  const chatLanguage=current||(account.role==='seller'?'en':'az');
-  lang.value=chatLanguage;
-  lang.onchange=async()=>{
-   try{await api('/api/admin/team/accounts/'+account.id+'/chat-lang','POST',{lang:lang.value});langs[account.id]=lang.value;}
-   catch(e){lang.value=langs[account.id]||chatLanguage;error.textContent=e.message;error.hidden=false;}
-  };
+  const lang=h('span',{},account.role==='seller'?'🌐 EN':'🌐 AZ');
   const labels=new Map(products().map(p=>[p.id,p.title||p.name||p.id]));
   const details=h('dl',{class:'ownerTeamDetails'});
   const fact=(name,value)=>details.append(h('div',{},h('dt',{},name),h('dd',{},value)));
@@ -179,7 +172,7 @@ export function mountOwnerTeam(main,request,getProducts){
    finally{panelLanguage.disabled=false;}
   };
   fact(label('Dil:','Language:'),h('span',{class:'ownerTeamLanguageChips'},
-   languageChip('💬 ',lang),languageChip('🖥 Panel: ',panelLanguage)));
+   lang,languageChip('🖥 Panel: ',panelLanguage)));
   fact(label('Qoşulub','Joined'),joinedDate(account.createdAt));
   const assigned=account.products||[];
   const productLine=h('div',{class:'ownerTeamProducts'},h('small',{},label('Məhsullar:','Products:')),

@@ -39,6 +39,12 @@ test('team roles, automatic problem cards, draft-only replies and activity on lo
   assert.equal((await chat.messages(two)).messages.at(-1).text,'General fixture');
   await chat.send(staff,{room:'dm:'+one.id,text:'Private fixture'});
   assert.equal((await chat.messages(one,'dm:'+staff.id)).messages.at(-1).text,'Private fixture');
+  assert.equal((await chat.getLang(one)).lang,'en');
+  assert.equal((await chat.getLang(staff)).lang,'az');
+  const counts=await chat.unread(one);
+  assert.equal(counts.channels['dm:'+staff.id].count,2);
+  await chat.read(one,'dm:'+staff.id);
+  assert.equal((await chat.unread(one)).channels['dm:'+staff.id],undefined);
   await pool.query(`create table mirpanel_community."user"(id text primary key,name text);
    create table mirpanel_community.support_files(id uuid primary key,thread_id uuid,uploader text,mime text,bytes bytea);
    create table mirpanel_community.support_messages(id uuid primary key,thread_id uuid,problem_payload jsonb);
