@@ -188,7 +188,7 @@
  }
  function paintCards(){
   for(const card of cards()){
-   if(team?.role==='seller'&&card.classList.contains('sellerOrderCard')){paintPasswordReview(card,card.dataset.paymentOrderId,states[card.dataset.paymentOrderId]);continue;}
+   if(team?.role==='seller'&&card.classList.contains('sellerOrderCard')){if(!card.classList.contains('spotifyClaimCard'))paintPasswordReview(card,card.dataset.paymentOrderId,states[card.dataset.paymentOrderId]);continue;}
    const id=card.dataset.paymentOrderId,terminal=card.querySelector('.statusPill:is(.status-completed,.status-cancelled,.status-rejected,.status-expired)'),s=terminal?null:states[id],actions=card.querySelector('.paymentOrderActions');
    let badge=card.querySelector('.teamInfoBadge');
    if(s?.customerUpdated){const label=s.reason==='password'?t('seller.orders.passwordUpdated'):t('status.updatedBadge');
@@ -199,6 +199,13 @@
     if(badge.textContent!==label)badge.textContent=label;badge.classList.toggle('isUpdated',!!s.customerUpdated);}
    else badge?.remove();
    const who=actors[id],meta=card.querySelector('.paymentOrderCardMeta')||card;let tag=card.querySelector('.teamOrderActor');
+   let spotifyHistory=card.querySelector('.spotifyClaimHistory');
+   if(who?.spotifyClaim){const claim=who.spotifyClaim;if(!spotifyHistory){spotifyHistory=el('div',{class:'spotifyClaimHistory'});meta.after(spotifyHistory);}
+    const fmt=new Intl.DateTimeFormat('az-AZ',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Baku'});
+    const labels={received:'Sifariş gəldi · Sultan, Hammad görür',take:'götürdü',password:'şifrə səhvdir',reply:'müştəri cavab verdi',expire:'vaxt bitdi',pass:'ötürdü',free:'pulsuz plan çıxır, ötürdü',deliver:'təhvil verdi'};
+    const content=[claim.handler?(claim.handler+' · '+(claim.waiting?'Müştəri gözlənilir':claim.deadlineAt?Math.max(0,Math.ceil((claim.deadlineAt-Date.now())/60000))+' dəq qalıb':'Təhvil verildi')):'',...claim.history.map(e=>[fmt.format(new Date(e.at)).replace(',',' ·'),e.actor,labels[e.action]||e.action,e.other].filter(Boolean).join(' '))].filter(Boolean).join('\n');
+    if(spotifyHistory.textContent!==content)spotifyHistory.textContent=content;
+   }else spotifyHistory?.remove();
    const label=who?[who.completedBy?'Completed by: '+who.completedBy:'',who.reportedBy&&!s?t('actor.reported')+': '+who.reportedBy:''].filter(Boolean).join(' · '):'';
    if(label){if(!tag){tag=el('span',{class:'teamOrderActor','data-team-no-translate':''});meta.append(tag);}if(tag.textContent!==label)tag.textContent=label;}else tag?.remove();
    // Main status pill shows the info-request state; Təhvil et stays locked until the customer answers.

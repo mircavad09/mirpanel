@@ -5,6 +5,7 @@ import {deliveryContent} from './community/voucher-content.mjs';
 import {latestProblemDelivery} from './community/problem-stock.mjs';
 import {projectRoomCredentials,roomCredentialData} from './community/netflix-room-password.mjs';
 import {sellerAccountFields,sellerAssignedElsewhere,updatedSellerAccount} from './team/seller-order-account.mjs';
+import {spotifyOwnOrder,spotifyPair,spotifyClaimRows,spotifyClaimTransition} from './team/spotify-two-sellers.mjs';
 
 const S='mirpanel_community.';
 const deny=()=>Object.assign(Error('Bu sifariş sizə aid deyil.'),{status:403});
@@ -52,6 +53,15 @@ export async function readDeliveredAccounts(c,security,id,{team=null,catalog={pr
   from public.payment_orders o left join ${S}community_order_owners l on l.order_id=o.id where o.id=$1`,[id])).rows[0];
  if(!order)throw Object.assign(Error('Sifariş tapılmadı.'),{status:404});
  const lines=deliveryLines(order),seller=team?.role==='seller';
+ const pair=seller&&spotifyOwnOrder(order)?await spotifyPair(c):[];
+ const claimRows=seller&&spotifyOwnOrder(order)?await spotifyClaimRows(c,[id]):new Map();
+ if(claimRows.has(id)&&!pair.length)throw deny();
+ let sharedSpotify=false;
+ if(pair.length){
+  const claim=spotifyClaimTransition(claimRows.get(id)||{},pair,null,'expire',Date.now());
+  if(!pair.some(p=>p.id===team.id)||claim.onlySeller&&claim.onlySeller!==team.id)throw deny();
+  sharedSpotify=true;
+ }
  if(team&&!['seller','staff'].includes(team.role))throw deny();
  const relations=(await c.query(`select to_regclass('${S}ready_stock_units') ready,to_regclass('${S}netflix_room_units') rooms,
   to_regclass('${S}problem_stock_deliveries') replacements,to_regclass('${S}seller_tasks') tasks,
@@ -66,7 +76,7 @@ export async function readDeliveredAccounts(c,security,id,{team=null,catalog={pr
     ${relations.rooms?`(select g.created_by from ${S}netflix_room_units u join ${S}netflix_room_groups g on g.id=u.group_id where u.delivery_id=d.id)`:'null'} room_actor
     from ${S}customer_order_deliveries d where d.order_id=$1 and d.line_index=$2 and ${liveDeliverySQL('d')}`,[id,i])).rows;
    const own=rows.filter(r=>[r.actor,r.stock_actor,r.room_actor].some(value=>value===actor||value===legacyActor));
-   if(rows.length&&!own.length||!rows.length&&await sellerAssignedElsewhere(c,id,team.id,i))continue;
+   if(rows.length&&!own.length||!rows.length&&await sellerAssignedElsewhere(c,id,team.id,i,{ignoreReporter:sharedSpotify}))continue;
    allowedDeliveries.push(...own.map(r=>r.id));
   }
   indexes.push(i);
@@ -114,7 +124,7 @@ export async function readDeliveredAccounts(c,security,id,{team=null,catalog={pr
     (select count(*)=1 and bool_or(a.id=$2) from ${S}team_product_access p join ${S}team_accounts a on a.id=p.account_id
      where p.product_id=$3 and a.role='seller' and not a.blocked) exclusive,
     ${relations.tasks?`exists(select 1 from ${S}seller_tasks where order_id=$1 and line_index=$4 and seller_id=$2 and state in ('claimed','needs_review','completed'))`:'($1::uuid is null and $4::int is null)'} assigned`,[id,team.id,line.productId,i])).rows[0];
-   canInput=!!(evidence?.exclusive||evidence?.assigned||saved.length);
+   canInput=!!(sharedSpotify||evidence?.exclusive||evidence?.assigned||saved.length);
   }
   let submitted;
   if(canInput&&(own||seller)&&(!cancelled||own&&saved.length)){
