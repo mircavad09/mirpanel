@@ -298,7 +298,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
  async function openReportedProblem(threadId,data,report,trigger,automatic=false){
   if(data.canViewOrderDetails&&report.deliveryId){
    try{
-    const {openProblemStock}=await import('/problem-stock-admin.js?v=problem-modal-i2-1');
+    const {openProblemStock}=await import('./problem-stock-admin.js?v=problem-modal-i2-2');
     if(automatic&&(!canAutoOpen()||!report.replacementSource))return;
     const requestAdmin=async(path,options)=>{
      const session=await fetch('/api/session',{credentials:'same-origin',cache:'no-store'});

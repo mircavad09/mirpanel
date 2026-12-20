@@ -37,7 +37,7 @@ const english={
 export async function openProblemStock({api,endpoint,source,button,productName,translate,deliveryId,orderCode,onSent,readCurrent,resolveWorking,openDraft,report}){
  if(document.querySelector('dialog[open]'))return;
  if(!document.querySelector('link[data-problem-stock-modal]')){
-  const css=element('link');css.rel='stylesheet';css.href='/problem-stock-modal.css?v=problem-modal-i2-1';css.dataset.problemStockModal='';document.head.append(css);
+  const css=element('link');css.rel='stylesheet';css.href=new URL('./problem-stock-modal.css?v=problem-modal-i2-2',import.meta.url).href;css.dataset.problemStockModal='';document.head.append(css);
  }
  const language=translate('Bağla')==='Bağla'?'az':'en';
  const t=text=>language==='en'?(english[text]||translate(text)):text;

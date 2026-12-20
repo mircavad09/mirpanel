@@ -67,7 +67,8 @@ test('bulk replacement shows selected and locked rows and sends only the selecte
   if(path==='/fixture-product.svg')return res.writeHead(200,{'Content-Type':'image/svg+xml'}).end('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" rx="8" fill="#0f2a4a"/><text x="20" y="24" text-anchor="middle" font-size="11" fill="#82c8ff">TEST</text></svg>');
   const staffAsset=path.startsWith('/community-assets/')&&/^\/community-assets\/[a-z-]+\.(js|css)$/.test(path);
   if(!staffAsset&&!['/checkout-sounds.js','/notification-sounds.js','/admin.css','/team-i18n.js','/problem-stock-admin.js','/problem-stock-modal.css'].includes(path))return res.writeHead(404).end();
-  const file=['/checkout-sounds.js','/notification-sounds.js'].includes(path)?path.slice(1):staffAsset?'mirpanel-admin/community/public/'+path.split('/').at(-1):'mirpanel-admin/public'+path;
+  const modalAsset=/^\/community-assets\/(problem-stock-admin\.js|problem-stock-modal\.css)$/.exec(path);
+  const file=modalAsset?'mirpanel-admin/public/'+modalAsset[1]:['/checkout-sounds.js','/notification-sounds.js'].includes(path)?path.slice(1):staffAsset?'mirpanel-admin/community/public/'+path.split('/').at(-1):'mirpanel-admin/public'+path;
   try{
    const contents=await readFile(file);
    res.writeHead(200,{'Content-Type':path.endsWith('.css')?'text/css':'text/javascript'});return res.end(contents);
@@ -153,8 +154,11 @@ test('bulk replacement shows selected and locked rows and sends only the selecte
   assert.equal(await idlePage.evaluate(()=>autoReads),0);
   assert.equal(await draft.inputValue(),'Synthetic draft');
   await draft.fill('');
+  const modalAssets=Promise.all(['problem-stock-admin.js','problem-stock-modal.css'].map(name=>
+   idlePage.waitForResponse(r=>new URL(r.url()).pathname==='/community-assets/'+name&&r.ok())));
   await idlePage.evaluate(()=>openIncoming());
   await idlePage.getByRole('dialog',{name:'⚠ Problemli hesab'}).waitFor();
+  await modalAssets;
   assert.equal(await idlePage.evaluate(()=>autoReads),1);
   await idlePage.close();
 
