@@ -19,10 +19,14 @@ const metrics=(title,value,sub)=>h('div',{class:'ownerTeamMetric'},h('small',{},
 const baku={timeZone:'Asia/Baku'};
 const time=value=>value?new Intl.DateTimeFormat(english()?'en-GB':'az',{...baku,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(value)):'—';
 const date=value=>value?new Intl.DateTimeFormat('en-GB',{...baku,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value)):'—';
+const joinedMonths='yanvar fevral mart aprel may iyun iyul avqust sentyabr oktyabr noyabr dekabr'.split(' ');
+const joinedDay=new Intl.DateTimeFormat('en-GB',{...baku,day:'numeric',month:'numeric',year:'numeric'});
 const joinedDate=value=>{
  const time=Date.parse(value);
- const format=new Intl.DateTimeFormat(english()?'en-GB':'az',{...baku,day:'numeric',month:'long',year:'numeric'});
- return Number.isFinite(time)?format.formatToParts(time).filter(part=>part.type!=='literal').map(part=>part.value).join(' '):'—';
+ if(!Number.isFinite(time))return '—';
+ if(english())return new Intl.DateTimeFormat('en-GB',{...baku,day:'numeric',month:'long',year:'numeric'}).format(time);
+ const {day,month,year}=Object.fromEntries(joinedDay.formatToParts(time).map(part=>[part.type,part.value]));
+ return Number(day)+' '+joinedMonths[Number(month)-1]+' '+year;
 };
 function languageChip(prefix,select){
  const summary=h('summary'),picker=h('details',{class:'ownerTeamLanguageChip'},summary,select);
