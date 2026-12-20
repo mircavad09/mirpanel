@@ -3,12 +3,14 @@ import {problemStockChatCards} from './problem-stock.mjs';
 import {cancellationNoticeReason} from '../cancellation-presentation.mjs';
 import {orderCancellationInfo} from '../order-cancellation-info.mjs';
 import {customerStatus,deliveryLines} from './order-delivery.mjs';
+import {liveDeliverySQL} from './delivery-credentials.mjs';
 
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const orderCodePattern=/^[A-Z0-9-]{1,40}$/i;
 // Do not open the chat for old notifications on rollout.
 const autoOpenSince='2026-12-08T22:39:34.000Z';
 const table='mirpanel_community.order_chat_events',ready=new WeakMap();
+const itemTable='mirpanel_community.order_chat_item_events';
 const stillOwned='exists(select 1 from mirpanel_community.community_order_owners own where own.order_id=e.order_id and own.user_id=e.user_id)';
 function ensure(pool){
  if(!ready.has(pool))ready.set(pool,pool.query(`create table if not exists ${table} (
@@ -17,24 +19,40 @@ function ensure(pool){
   primary key(order_id,kind));
   alter table ${table} add column if not exists read_at timestamptz;
   create index if not exists order_chat_customer_history on ${table}(user_id,event_at desc,order_id,kind);
-  create index if not exists order_chat_customer_new on ${table}(user_id,event_at,order_id,kind) where opened_at is null`).catch(e=>{ready.delete(pool);throw e;}));
+  create index if not exists order_chat_customer_new on ${table}(user_id,event_at,order_id,kind) where opened_at is null;
+  create table if not exists ${itemTable} (
+   order_id uuid not null,item_index integer not null,user_id text not null,event_at timestamptz not null,card jsonb not null,
+   primary key(order_id,item_index));
+  create index if not exists order_chat_item_customer_history on ${itemTable}(user_id,event_at desc,order_id,item_index)`).catch(e=>{ready.delete(pool);throw e;}));
  return ready.get(pool);
 }
 const iso=value=>value!=null&&Number.isFinite(Date.parse(value))?new Date(value).toISOString():null;
 const label=(value,max=250)=>typeof value==='string'?value.trim().slice(0,max):'';
+const deliveryFacts=`jsonb_agg(jsonb_build_object('line',d.line_index,'quantity',d.quantity,'at',d.delivered_at))`;
 export function orderChatCards(order){
  if(!customerOrderConfirmed(order)||order.checkout_snapshot?.epointPayment?.excessPayment||!orderCodePattern.test(String(order.order_code)))return [];
  const amount=order.amount==null||order.amount===''?null:Math.round(Number(order.amount)*100);
  if(!Number.isSafeInteger(amount)||amount<0)return [];
  const snapshot=order.checkout_snapshot||{},saved=snapshot.orderConsent,lines=deliveryLines(order);
  const hasTerms=saved?.format===1&&!!iso(saved.acceptedAt)&&Array.isArray(saved.policy?.sections)&&Array.isArray(saved.items);
- const common={orderCode:String(order.order_code),amount,currency:label(order.currency,8)||'AZN',lines:lines.map(x=>({title:label(x.title),plan:label(x.planName),quantity:x.quantity}))};
+ const common={orderCode:String(order.order_code),amount,currency:label(order.currency,8)||'AZN',lines:lines.map((x,itemIndex)=>({itemIndex,title:label(x.title),plan:label(x.planName),quantity:x.quantity}))};
  const at=iso(order.payment_source==='epoint'?order.provider_paid_at:order.payment_source==='wallet'?order.created_at:order.approved_at);
  const cards=at?[{...common,kind:'paid',at,hasTerms,warranties:hasTerms?[...new Set(saved.items.map(x=>label(x?.warranty)).filter(Boolean))]:[]}]:[];
- const records=order.delivery_records||[];
- const fullyDelivered=lines.length>0&&lines.every((line,index)=>records.filter(x=>x.line===index).reduce((n,x)=>n+x.quantity,0)>=line.quantity);
- const completedAt=fullyDelivered?records.map(x=>iso(x.at)).filter(Boolean).sort().at(-1):snapshot.tokenPurchaseCount?iso(order.completed_at):null;
- if(completedAt)cards.push({...common,kind:'completed',at:completedAt});
+ const records=(order.delivery_records||[]).map(record=>({...record,at:iso(record.at)}))
+  .filter(record=>lines[record.line]&&record.at&&Number(record.quantity)>0)
+  .sort((a,b)=>a.at.localeCompare(b.at)||a.line-b.line);
+ const delivered=lines.map(()=>0);
+ let ready=0;
+ for(const {line,quantity,at:deliveredAt} of records){
+  if(delivered[line]>=lines[line].quantity)continue;
+  delivered[line]+=Number(quantity);
+  if(delivered[line]<lines[line].quantity)continue;
+  ready++;
+  cards.push({...common,kind:'completed',itemIndex:line,at:deliveredAt,progress:{ready,total:lines.length,
+   states:lines.map((item,i)=>i===line?'delivered':delivered[i]>=item.quantity?'earlier':'preparing')}});
+ }
+ const tokenAt=snapshot.tokenPurchaseCount&&!ready?iso(order.completed_at):null;
+ if(tokenAt)cards.push({...common,kind:'completed',at:tokenAt});
  return cards;
 }
 function cancellationCard(order){
@@ -61,21 +79,31 @@ async function customerCancellations(db,user,{orderId=null,page=0}={}){
  }),more:rows.length>25};
 }
 export async function resolveOrderChatReply(db,user,id){
- const [order,kind,...extra]=typeof id==='string'?id.split(':'):[];
+ const [order,kind,item,...extra]=typeof id==='string'?id.split(':'):[];
  if(extra.length||!uuid.test(order||'')||!['paid','completed','cancelled'].includes(kind))return null;
+ if(item!=null){
+  if(kind!=='completed'||!/^\d{1,5}$/.test(item))return null;
+  const {rows:[{events}]}=await db.query(`select to_regclass('${itemTable}') events`);
+  if(!events)return null;
+  const {rows:[row]}=await db.query(`select order_id,'completed' kind,card,item_index from ${itemTable} e
+   where order_id=$1 and item_index=$2 and user_id=$3 and ${stillOwned}`,[order,Number(item),user]);
+  return row?publicEvent(row):null;
+ }
  if(kind==='cancelled')return (await customerCancellations(db,user,{orderId:order})).items[0]||null;
  const {rows:[{events}]}=await db.query("select to_regclass('mirpanel_community.order_chat_events') events");
  if(!events)return null;
  const {rows:[row]}=await db.query(`select order_id,kind,card,opened_at from ${table} e
   where order_id=$1 and kind=$2 and user_id=$3 and ${stillOwned}`,[order,kind,user]);
- return row?publicEvent(row):null;
+ return row?publicEvent((await resolveLegacyCards(db,[row]))[0]):null;
 }
 // Admin reads the existing notification stream without claiming or creating events.
 export async function adminOrderChatTimeline(client,user){
- const {rows:[tables]}=await client.query(`select to_regclass('${table}') events,
+ const {rows:[tables]}=await client.query(`select to_regclass('${table}') events,to_regclass('${itemTable}') item_events,
   to_regclass('mirpanel_community.epoint_purchases') purchases`);
  const saved=tables.events?(await client.query(`select e.order_id,e.kind,e.card,e.opened_at,to_jsonb(e)->>'read_at' read_at from ${table} e
   where e.user_id=$1 and ${stillOwned} order by e.event_at desc,e.order_id,e.kind limit 100`,[user])).rows:[];
+ if(tables.item_events)saved.push(...(await client.query(`select e.order_id,'completed' kind,e.card,e.item_index from ${itemTable} e
+  where e.user_id=$1 and ${stillOwned} order by e.event_at desc,e.order_id,e.item_index limit 100`,[user])).rows);
  const paidAt=tables.purchases?`(select min(p.paid_at) from mirpanel_community.epoint_purchases p
   where p.order_id=o.id and p.user_id=$1)`:'null::timestamptz';
  const {rows}=await client.query(`with recent as (
@@ -87,11 +115,11 @@ export async function adminOrderChatTimeline(client,user){
   order by o.updated_at desc,o.id limit 50
  )
  select o.*, ${paidAt} provider_paid_at, coalesce(del.records,'[]'::jsonb) delivery_records from recent o
- left join lateral (select jsonb_agg(jsonb_build_object('line',d.line_index,'quantity',d.quantity,'at',d.delivered_at)) records
-  from mirpanel_community.customer_order_deliveries d where d.order_id=o.id) del on true`,[user]);
+ left join lateral (select ${deliveryFacts} records
+  from mirpanel_community.customer_order_deliveries d where d.order_id=o.id and ${liveDeliverySQL()}) del on true`,[user]);
  const cards=new Map();
  for(const order of rows){
-  const add=card=>{const id=order.id+':'+card.kind;cards.set(id,{...card,id,orderId:order.id});};
+  const add=card=>{const id=eventId(order.id,card.kind,partialItem(card));cards.set(id,{...card,id,orderId:order.id});};
   const shared=orderChatCards(order);
   for(const card of shared)add(card);
   const orderCode=String(order.order_code);
@@ -104,12 +132,27 @@ export async function adminOrderChatTimeline(client,user){
   const cancellation=cancellationCard(order);if(cancellation)add(cancellation);
  }
  // A stored card is exactly the snapshot the buyer sees, even after later edits.
- for(const row of saved){const event=publicEvent(row);cards.set(event.id,{...event,orderId:row.order_id,customerRead:!!row.read_at});}
+ for(const row of await resolveLegacyCards(client,saved)){const event=publicEvent(row);cards.set(event.id,{...event,orderId:row.order_id,customerRead:!!row.read_at});}
  for(const card of await problemStockChatCards(client,user))cards.set(card.id,card);
  const rank={paid:0,preparing:1,completed:2,cancelled:3,replacement:4};
  return [...cards.values()].sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)||rank[a.kind]-rank[b.kind]);
 }
-function publicEvent(row){return {...row.card,id:row.order_id+':'+row.kind,opened:!!row.opened_at};}
+const partialItem=card=>card.progress&&card.progress.ready<card.progress.total?card.itemIndex:null;
+const eventId=(order,kind,item)=>order+':'+kind+(item==null?'':':'+item);
+function publicEvent(row){return {...row.card,id:eventId(row.order_id,row.kind,row.item_index),opened:!!row.opened_at};}
+async function resolveLegacyCards(db,rows){
+ const legacy=rows.filter(row=>row.kind==='completed'&&!row.card.progress);
+ if(!legacy.length)return rows;
+ const {rows:orders}=await db.query(`select o.id,o.order_code,o.product_id,o.product_title,o.plan_name,o.quantity,o.amount,o.currency,
+  o.status,o.payment_confirmed,o.payment_source,o.checkout_snapshot,coalesce(del.records,'[]'::jsonb) delivery_records
+ from public.payment_orders o left join lateral (select ${deliveryFacts} records from mirpanel_community.customer_order_deliveries d
+  where d.order_id=o.id and ${liveDeliverySQL()}) del on true where o.id=any($1::uuid[])`,[[...new Set(legacy.map(row=>row.order_id))]]);
+ const resolved=new Map(orders.map(order=>[order.id,orderChatCards(order).find(card=>card.progress&&partialItem(card)==null)]));
+ return rows.map(row=>{
+  const current=row.kind==='completed'&&!row.card.progress&&resolved.get(row.order_id);
+  return current&&current.at===iso(row.card.at)?{...row,card:{...row.card,lines:current.lines,itemIndex:current.itemIndex,progress:current.progress}}:row;
+ });
+}
 export async function orderChatHistory(pool,user,{page=0,focus=null,includeCancellations=false}={}){
  await ensure(pool);
  if(page===0){
@@ -119,8 +162,8 @@ export async function orderChatHistory(pool,user,{page=0,focus=null,includeCance
    o.created_at,o.approved_at,o.completed_at,o.payment_source,o.payment_confirmed,o.checkout_snapshot,
    ${paid} provider_paid_at,coalesce(d.records,'[]'::jsonb) delivery_records
    from mirpanel_community.community_order_owners l join public.payment_orders o on o.id=l.order_id
-   left join lateral (select max(d.delivered_at) last_at,jsonb_agg(jsonb_build_object('line',d.line_index,'quantity',d.quantity,'at',d.delivered_at)) records
-   from mirpanel_community.customer_order_deliveries d where d.order_id=o.id) d on true
+   left join lateral (select max(d.delivered_at) last_at,${deliveryFacts} records
+   from mirpanel_community.customer_order_deliveries d where d.order_id=o.id and ${liveDeliverySQL()}) d on true
    where l.user_id=$1 and (o.payment_confirmed is true or (coalesce(o.payment_source,'') not in ('epoint','wallet') and o.status in ('approved','completed')))
    and ((greatest(o.approved_at,o.completed_at,o.created_at,d.last_at,${paid})>=$2 and (
      not exists(select 1 from ${table} n where n.order_id=o.id and n.kind='paid')
@@ -129,18 +172,29 @@ export async function orderChatHistory(pool,user,{page=0,focus=null,includeCance
      or o.order_code::text=$3)
    order by (o.order_code::text=$3) desc nulls last,greatest(o.approved_at,o.completed_at,o.created_at,d.last_at,${paid}) asc
    limit 80`,[user,autoOpenSince,orderCodePattern.test(focus||'')?focus:null]);
-  const cards=rows.flatMap(row=>orderChatCards(row).map(card=>({order_id:row.id,kind:card.kind,event_at:card.at,card})));
+  const generated=rows.flatMap(row=>orderChatCards(row).map(card=>({order_id:row.id,kind:card.kind,event_at:card.at,item_index:partialItem(card),card})));
+  const items=generated.filter(row=>row.item_index!=null);
+  if(items.length)await pool.query(`insert into ${itemTable}(order_id,item_index,user_id,event_at,card)
+   select order_id,item_index,$1,event_at,card from jsonb_to_recordset($2::jsonb) as r(order_id uuid,item_index integer,event_at timestamptz,card jsonb)
+   on conflict(order_id,item_index) do nothing`,[user,JSON.stringify(items)]);
+  const cards=generated.filter(row=>row.item_index==null);
   if(cards.length)await pool.query(`insert into ${table}(order_id,kind,user_id,event_at,card)
    select order_id,kind,$1,event_at,card from jsonb_to_recordset($2::jsonb) as r(order_id uuid,kind text,event_at timestamptz,card jsonb)
    on conflict(order_id,kind) do nothing`,[user,JSON.stringify(cards)]);
  }
- const {rows}=await pool.query(`select order_id,kind,card,opened_at from ${table} e where user_id=$1 and ${stillOwned}
-  order by event_at desc,kind desc,order_id desc limit 26 offset $2`,[user,page*25]);
+ const {rows}=await pool.query(`select order_id,kind,card,opened_at,item_index from (
+  select order_id,kind,card,opened_at,event_at,null::integer item_index from ${table} e where user_id=$1 and ${stillOwned}
+  union all
+  select order_id,'completed' kind,card,null::timestamptz opened_at,event_at,item_index from ${itemTable} e where user_id=$1 and ${stillOwned}
+ ) history order by event_at desc,kind desc,order_id desc,item_index desc nulls first limit 26 offset $2`,[user,page*25]);
  const pending=page===0?(await pool.query(`select order_id,kind,card,opened_at from ${table} e where user_id=$1 and opened_at is null and event_at>=$2 and ${stillOwned}
   order by (card->>'orderCode'=$3) desc nulls last,event_at asc,kind desc,order_id limit 12`,[user,autoOpenSince,orderCodePattern.test(focus||'')?focus:null])).rows:[];
  const cancelled=includeCancellations?await customerCancellations(pool,user,{page}):{items:[],more:false};
  const replacements=await problemStockChatCards(pool,user,{page});
- return {items:[...rows.slice(0,25).map(publicEvent).reverse(),...cancelled.items,...replacements],pending:pending.map(publicEvent),nextPage:rows.length>25||cancelled.more||replacements.length===25?page+1:null};
+ const visible=rows.slice(0,25);
+ const enriched=await resolveLegacyCards(pool,[...visible,...pending]);
+ return {items:[...enriched.slice(0,visible.length).map(publicEvent).reverse(),...cancelled.items,...replacements],
+  pending:enriched.slice(visible.length).map(publicEvent),nextPage:rows.length>25||cancelled.more||replacements.length===25?page+1:null};
 }
 export async function claimOrderChatEvent(pool,user,id){
  const [order,kind,...extra]=typeof id==='string'?id.split(':'):[];
@@ -148,7 +202,7 @@ export async function claimOrderChatEvent(pool,user,id){
  await ensure(pool);
  const {rows}=await pool.query(`update ${table} e set opened_at=clock_timestamp() where order_id=$1 and kind=$2 and user_id=$3 and opened_at is null and event_at>=$4 and ${stillOwned}
  returning order_id,kind,card,opened_at`,[order,kind,user,autoOpenSince]);
- return {event:rows[0]?publicEvent(rows[0]):null};
+ return {event:rows[0]?publicEvent((await resolveLegacyCards(pool,rows))[0]):null};
 }
 export async function orderBellItems(pool,user){
  await orderChatHistory(pool,user);

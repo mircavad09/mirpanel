@@ -1,5 +1,5 @@
 import {visiblePoll} from './visible-poll.js';
-import {orderChatCard} from './order-chat-cards.js?v=support-design-a-1';
+import {orderChatCard} from './order-chat-cards.js?v=item-notices-1';
 import {openSupportOrders,supportDate} from './support-orders.js?v=problem-form-1';
 import {supportProfilePanel} from './support-profile-panel.js?v=support-profile-n-1';
 import {supportLiveFeed} from './support-live-client.js?v=support-admin-20261128';

@@ -368,7 +368,7 @@ export async function supportCustomer(pool,identity,action,b={},q={}, {loadCatal
    if(!uuid(b.clientId))throw fail(400,'Mesaj açarı düzgün deyil.');
    const topic=b.topic?cfg.topics.find(x=>x.id===b.topic):null;if(b.topic&&!topic)throw fail(400,'Mövzu seçimi düzgün deyil.');
    const orderEvent=b.orderEventId??null;
-   if(orderEvent!==null&&(typeof orderEvent!=='string'||orderEvent.length>48||!identity.userId||b.replyTo||b.topic||b.handoff))
+   if(orderEvent!==null&&(typeof orderEvent!=='string'||orderEvent.length>52||!identity.userId||b.replyTo||b.topic||b.handoff))
     throw fail(400,'Bildiriş istinadı düzgün deyil.');
    const extra=await extras(c,t,b,'customer');
    const text=faq?faqEscalation(faq,b.faqHandoff):b.handoff===true?'Canlı əməkdaşa qoşulmaq istəyirəm.':topic?topic.label:bodyText(b.body|| (extra.attachment?'Fayl':'')),hash=createHash('sha256').update(JSON.stringify([text,b.topic||'',!!faq||b.handoff===true,...(extra.reply||extra.attachment?[extra.reply,extra.attachment]:[]),...(orderEvent?[orderEvent]:[])])).digest('hex');
