@@ -158,7 +158,7 @@ function credentialInput(input,needsRoom){
  return {email,password,...(roomName?{roomName,roomCode}:{})};
 }
 
-async function stockTargets(db,security,actor,source,isRoom,unavailable,targetId=null,hold=null,first=false,preferredEmail=null,enumerate=false){
+async function stockTargets(db,security,actor,source,isRoom,unavailable,targetId=null,hold=null,first=false,enumerate=false){
  const targets=[],eligible=row=>hold?replacementHeld(row)&&Object.keys(hold).every(key=>row.replacement_hold[key]===hold[key]):!replacementHeld(row);
  if(isRoom){
   const rows=(await db.query(`select r.id,g.created_by stock_actor from ${S}netflix_room_sellable r
@@ -170,10 +170,11 @@ async function stockTargets(db,security,actor,source,isRoom,unavailable,targetId
    const end=target?.stock_end||target?.group_end;
    if(!target?.sellable||!eligible(target)||!end||end<source.term.expiresOn)continue;
    const account=decoded(security,target.account_cipher,target.group_id);
-   if(fold(account.email)===fold(source.value.email)||preferredEmail&&fold(account.email)!==preferredEmail)continue;
+   if(fold(account.email)===fold(source.value.email))continue;
    targets.push({id:target.id,...credentialInput({...account,roomName:target.room_name,roomCode:decoded(security,target.pin_cipher,target.id).pin},true)});
    if(first)break;
   }
+  if(enumerate)return {targets,capacity:targets.length};
  }else{
   const unit=source.unit;
   const reserved=(await db.query(`select count(*)::int as n from ${S}shop_lines l join public.payment_reservations p on p.id=l.reservation_id
@@ -184,17 +185,18 @@ async function stockTargets(db,security,actor,source,isRoom,unavailable,targetId
    where u.product_id=$1 and u.plan_key=$2 and u.plan_signature=$3 and u.delivery_id is null
    and ($4::uuid is null or u.id=$4) ${free} order by u.created_at,u.id for update of u`,[...scopeKeys.map(key=>unit[key]),hold?targetId:null]);
   const capacity=hold?1:Math.max(0,rows.filter(row=>!unavailable.has(row.id)).length-reserved);
-  if(!capacity)return [];
+  if(!capacity)return enumerate?{targets,capacity}:targets;
   for(const candidate of rows){
    if(targetId&&candidate.id!==targetId)continue;
    if(!ownedBy(candidate,actor)||unavailable.has(candidate.id)||!samePlan(unit,candidate)||!eligible(candidate))continue;
    const data=decoded(security,candidate.message_cipher,candidate.id),account=data.account;
    const endsOn=account?.endsOn||data.endsOn;
-   if(!account?.email||!account.password||fold(account.email)===fold(source.value.email)||preferredEmail&&fold(account.email)!==preferredEmail||
+   if(!account?.email||!account.password||fold(account.email)===fold(source.value.email)||
     endsOn&&(!/^\d{4}-\d{2}-\d{2}$/.test(endsOn)||endsOn<source.term.expiresOn))continue;
    targets.push({id:candidate.id,...credentialInput(account,false)});
    if(first||!enumerate&&targets.length>=capacity)break;
   }
+  if(enumerate)return {targets,capacity};
  }
  return targets;
 }
@@ -203,18 +205,25 @@ async function stockTargets(db,security,actor,source,isRoom,unavailable,targetId
 async function bulkTargets(db,security,actor,chosen,isRoom,unavailable){
  const ordered=[...chosen].sort((a,b)=>b.source.term.expiresOn.localeCompare(a.source.term.expiresOn));
  if(!ordered.length)return new Map();
- const first=await stockTargets(db,security,actor,ordered[0].source,isRoom,unavailable,null,null,false,null,true);
- async function assign(email){
-  const used=new Set(unavailable),result=new Map();
-  for(const {inputRow,source} of ordered){
-   const [target]=await stockTargets(db,security,actor,source,isRoom,used,null,null,true,email);
-   if(target){used.add(target.id);result.set(inputRow.deliveryId,target);}
+ const candidateSets=new Map(),slots=[];
+ for(const {inputRow,source} of ordered){
+  const scope=isRoom?'room':JSON.stringify(scopeKeys.map(key=>source.unit[key]));
+  const key=JSON.stringify([scope,source.term.expiresOn]);
+  if(!candidateSets.has(key))candidateSets.set(key,await stockTargets(db,security,actor,source,isRoom,unavailable,null,null,false,true));
+  slots.push({deliveryId:inputRow.deliveryId,scope,...candidateSets.get(key)});
+ }
+ function assign(email){
+  const used=new Set(),allocated=new Map(),result=new Map();
+  for(const {deliveryId,scope,targets,capacity} of slots){
+   const count=allocated.get(scope)||0;
+   const target=(isRoom||count<capacity)&&targets.find(row=>!used.has(row.id)&&(!email||fold(row.email)===email));
+   if(target){used.add(target.id);allocated.set(scope,count+1);result.set(deliveryId,target);}
    else if(email)return null;
   }
   return result;
  }
- for(const email of new Set(first.map(target=>fold(target.email)))){
-  const result=await assign(email);
+ for(const email of new Set(slots[0].targets.map(target=>fold(target.email)))){
+  const result=assign(email);
   if(result)return result;
  }
  return assign(null);

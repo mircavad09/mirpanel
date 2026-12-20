@@ -25,6 +25,32 @@ const fixture=`<!doctype html><meta name="viewport" content="width=device-width,
   },endpoint:'/fixture',source:{kind:'account'},button:event.currentTarget,productName:'Fixture product',
   deliveryId:done?'b':'a',translate:text=>seller?window.MirpanelTeamI18n.stockCompact(text,'en'):text
  });
+ if(location.search==='?auto'){
+  const host=document.createElement('main');document.body.append(host);window.autoReads=0;
+  const {mountSupportDesk}=await import('/community-assets/private-support-staff.js');
+  const threadId='00000000-0000-4000-8000-000000000001';
+  const stamp='2026-12-20T15:00:00Z';
+  const incoming={id:'fixture-report',thread_id:threadId};
+  const messages=[{id:incoming.id,seq:'1',sender:'customer',created_at:stamp,body:'Test problem',problemPayload:{
+   kind:'report',title:'Fixture product',orderId:'fixture-order',orderCode:'100',deliveryId:'a',files:[],replacementSource:{kind:'account',id:'fixture'}
+  }}];
+  window.desk=mountSupportDesk(host,{admin:true,api:async(action,_body,query)=>{
+   if(action==='list')return {threads:[{id:threadId,customer:'Test One',last_message:'Test problem',last_message_at:stamp}],owner:true};
+   if(action==='thread'){
+    if(!query.includes('&overview'))window.autoReads++;
+    return {thread:{id:threadId,status:'in_progress',assigned:true},canReply:true,canViewOrderDetails:true,
+     customerName:'Test One',messages,orderEvents:[]};
+   }
+   return {};
+  }});
+  window.openIncoming=()=>window.desk.openNewReport(incoming);
+  const actualFetch=fetch;
+  window.fetch=async(path,options)=>{
+   if(path==='/api/session')return Response.json({csrfToken:'synthetic'});
+   if(path==='/api/admin/payment-ready-stock/problem')return Response.json({rows:customers});
+   return actualFetch(path,options);
+  };
+ }
  </script>`;
 
 test('bulk replacement shows selected and locked rows and sends only the selected deliveries at 390 and 1280 px',{timeout:60000},async()=>{
@@ -34,9 +60,14 @@ test('bulk replacement shows selected and locked rows and sends only the selecte
  const server=createServer(async(req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;
   if(path==='/')return res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(fixture);
-  if(!['/admin.css','/team-i18n.js','/problem-stock-admin.js','/problem-stock-modal.css'].includes(path))return res.writeHead(404).end();
-  res.writeHead(200,{'Content-Type':path.endsWith('.css')?'text/css':'text/javascript'});
-  return res.end(await readFile('mirpanel-admin/public'+path));
+  const staffAsset=path.startsWith('/community-assets/')&&/^\/community-assets\/[a-z-]+\.(js|css)$/.test(path);
+  if(!staffAsset&&!['/checkout-sounds.js','/notification-sounds.js','/admin.css','/team-i18n.js','/problem-stock-admin.js','/problem-stock-modal.css'].includes(path))return res.writeHead(404).end();
+  const file=['/checkout-sounds.js','/notification-sounds.js'].includes(path)?path.slice(1):staffAsset?'mirpanel-admin/community/public/'+path.split('/').at(-1):'mirpanel-admin/public'+path;
+  try{
+   const contents=await readFile(file);
+   res.writeHead(200,{'Content-Type':path.endsWith('.css')?'text/css':'text/javascript'});return res.end(contents);
+  }catch{return res.writeHead(404).end();}
+
  });
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const output=process.env.MIRPANEL_BULK_SHOTS;
@@ -73,5 +104,21 @@ test('bulk replacement shows selected and locked rows and sends only the selecte
    assert.deepEqual(errors,[]);
    await page.close();
   }
+  const idlePage=await browser.newPage({viewport:{width:390,height:812}});
+  idlePage.setDefaultTimeout(4500);
+  await idlePage.goto('http://127.0.0.1:'+server.address().port+'/?auto');
+  await idlePage.locator('.ps-thread').first().click();
+  const draft=idlePage.locator('.ps-compose textarea');
+  await draft.fill('Synthetic draft');
+  await idlePage.evaluate(()=>openIncoming());
+  assert.equal(await idlePage.getByRole('dialog').count(),0);
+  assert.equal(await idlePage.evaluate(()=>autoReads),0);
+  assert.equal(await draft.inputValue(),'Synthetic draft');
+  await draft.fill('');
+  await idlePage.evaluate(()=>openIncoming());
+  await idlePage.getByRole('dialog',{name:'⚠ Problemli hesab'}).waitFor();
+  assert.equal(await idlePage.evaluate(()=>autoReads),1);
+  await idlePage.close();
+
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
