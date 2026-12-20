@@ -1,5 +1,6 @@
 import {teamAuthors,ownerAuthor,supportOperator,supportSessionAuthor} from '../team/team-v2.mjs';
-import {problemChoices,requireProblemPrompt,saveProblemReport,reconcileProblemReports,resolveProblemReports} from "./support-problem-form.mjs";
+import {readDeliveredAccounts} from "../admin-delivered-accounts.mjs";
+import {problemChoices,requireProblemPrompt,saveProblemReport,reconcileProblemReports,resolveProblemReports,resolveWorkingAccount} from "./support-problem-form.mjs";
 import {adminOrderChatTimeline,resolveOrderChatReply} from './order-chat.mjs';
 import {orderNoticeQuote} from './public/order-notice-title.js';
 import {avatarSource} from './public/avatar-stickers.js';
@@ -521,6 +522,9 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
    const agents=(await c.query(`select u.id,u.name from ${S}"user" u where u.id in(select user_id from ${S}owner_identity where id union select user_id from ${S}customer_read_staff where active and support) order by u.name,u.id`)).rows;
    result={...result,threads:threads.slice(0,size),more:threads.length>size,agents,counts:matched.rows[0].counts};
   }
+ }else if(action==='problem-account-works'){
+  if(!role.owner&&!role.credentials)throw fail(403,'Sifariş icazəsi bağlıdır.');
+  result=await resolveWorkingAccount(c,actor,b,teamId);
  }else if(action==='config'){
   if(b.topics){if(!role.owner)throw fail(403,'Bot cavablarını yalnız sahib dəyişə bilər.');const cfg=await config(c);if(b.version!==cfg.version)throw fail(409,'Cavablar dəyişib. Son versiyanı yükləyin.');if(!Array.isArray(b.topics)||b.topics.length!==SUPPORT_TOPICS.length||new Set(b.topics.map(x=>x.id)).size!==SUPPORT_TOPICS.length)throw fail(400,'Bütün mövzuları saxlayın.');const topics=SUPPORT_TOPICS.map(base=>{const x=b.topics.find(x=>x.id===base.id);return {...base,answer:bodyText(x?.answer)};});await c.query(`update ${S}support_bot_config set topics=$1,version=version+1,updated_by=$2,updated_at=clock_timestamp() where id`,[JSON.stringify(topics),actor]);}
   result=await config(c);
@@ -602,8 +606,11 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
 }
 // Keep the existing staff credential permission under a share lock through the
 // read and its audit. The customer is always resolved from the authorized thread.
-export async function supportOrderDetail(pool,actor,threadId,orderId,security){
- if(!uuid(orderId)||!uuid(threadId))throw fail(400,'Yazışma və sifariş seçin.');await ensurePrivateSupport(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='10s'");const role=await permission(c,actor);const t=(await c.query(`select user_id,assigned_to from ${S}support_threads where id=$1 for share`,[threadId])).rows[0];if(!t||!role.owner&&t.assigned_to&&t.assigned_to!==actor)throw fail(404,'İcazəli yazışma tapılmadı.');if(!role.owner&&!role.credentials)throw fail(403,'Sifarişin məxfi detallarına baxmaq icazəniz yoxdur.');if(!t.user_id)throw fail(403,'Qonağın sifariş sahibi təsdiqlənməyib.');const data=await adminCustomerOrder(pool,security,t.user_id,orderId,{client:c,limitedCredentials:!role.owner,supportView:true});if(!role.owner)await c.query(`insert into ${S}community_audit(actor_id,action,target_id,reason,details) values($1,'staff-credentials',$2,'Məhsul hesabına baxış',$3)`,[actor,t.user_id,{orderId,threadId}]);await c.query('commit');return data;}catch(e){await c.query('rollback');throw e;}finally{c.release();}
+export async function supportOrderDetail(pool,actor,threadId,orderId,security,{delivered=false,loadCatalog}={}){
+ if(!uuid(orderId)||!uuid(threadId))throw fail(400,'Yazışma və sifariş seçin.');await ensurePrivateSupport(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='10s'");const role=await permission(c,actor);const t=(await c.query(`select user_id,assigned_to from ${S}support_threads where id=$1 for share`,[threadId])).rows[0];if(!t||!role.owner&&t.assigned_to&&t.assigned_to!==actor)throw fail(404,'İcazəli yazışma tapılmadı.');if(!role.owner&&!role.credentials)throw fail(403,'Sifarişin məxfi detallarına baxmaq icazəniz yoxdur.');if(!t.user_id)throw fail(403,'Qonağın sifariş sahibi təsdiqlənməyib.');const data=delivered?await (async()=>{
+  if(!(await c.query(`select 1 from ${S}community_order_owners where order_id=$1 and user_id=$2`,[orderId,t.user_id])).rowCount)throw fail(404,'Sifariş tapılmadı.');
+  return readDeliveredAccounts(c,security,orderId,{catalog:loadCatalog?await loadCatalog():undefined});
+ })():await adminCustomerOrder(pool,security,t.user_id,orderId,{client:c,limitedCredentials:!role.owner,supportView:true});if(!role.owner)await c.query(`insert into ${S}community_audit(actor_id,action,target_id,reason,details) values($1,'staff-credentials',$2,'Məhsul hesabına baxış',$3)`,[actor,t.user_id,{orderId,threadId}]);await c.query('commit');return data;}catch(e){await c.query('rollback');throw e;}finally{c.release();}
 }
 
 // Order notice in the customer's live support chat (team "Problem bildir"). A bot message, never a staff identity.

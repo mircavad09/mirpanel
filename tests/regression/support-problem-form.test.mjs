@@ -39,6 +39,7 @@ test('problem form round trip persists three files, exact report and silent reso
   await createTeamStore(async()=>db).list();
   await createTeamV2(async()=>db,{security:f.security}).ready();
   await db.query("update public.payment_orders set status='approved',completed_at=now(),service_expires_on=current_date+30 where id=$1",[f.orders.a]);
+  await db.query("insert into mirpanel_community.customer_order_deliveries(id,order_id,line_index,quantity,message_cipher,actor,delivered_at) values($1,$2,0,1,'fixture','fixture',now())",[randomUUID(),f.orders.a]);
   const expired=await f.order('a',{status:'approved',title:'Expired fixture'});
   await db.query("update public.payment_orders set completed_at=now()-interval '60 days',service_expires_on=current_date-30 where id=$1",[expired]);
   await db.query("insert into mirpanel_community.customer_order_deliveries(id,order_id,line_index,quantity,message_cipher,actor,delivered_at) values($1,$2,0,1,'fixture','fixture',now()-interval '60 days')",[randomUUID(),expired]);
@@ -75,7 +76,13 @@ test('problem form round trip persists three files, exact report and silent reso
   const list=()=>supportStaff(db,'owner','list',{}, {filter:'problems'});
   assert.equal(Number((await list()).counts.problems),1);
   const before=(await db.query("select count(*)::int n from mirpanel_community.support_messages where thread_id=$1",[thread])).rows[0].n;
-  await supportStaff(db,'owner','send',{threadId:thread,problemAction:'resolve'});
+  const resolved={threadId:thread,orderId:f.orders.a,deliveryId:report.problemPayload.deliveryId};
+  assert(resolved.deliveryId);
+  await assert.rejects(supportStaff(db,'owner','problem-account-works',{...resolved,deliveryId:randomUUID()}),{status:404});
+  assert.deepEqual(await supportStaff(db,'owner','problem-account-works',resolved),{threadId:thread,resolved:1});
+  assert.deepEqual(await supportStaff(db,'owner','problem-account-works',resolved),{threadId:thread,resolved:0});
+  assert.equal((await db.query("select count(*)::int n from mirpanel_community.community_audit where action='working-account' and details->>'orderId'=$1",[resolved.orderId])).rows[0].n,1);
+  assert.equal((await db.query("select status from mirpanel_community.order_info_requests where id=$1",[report.id])).rows[0].status,'resolved');
   assert.equal(Number((await list()).counts.problems),0);
   assert.equal((await db.query("select count(*)::int n from mirpanel_community.support_messages where thread_id=$1",[thread])).rows[0].n,before);
   await supportCustomer(db,user,'send',{...body,clientId:randomUUID()});

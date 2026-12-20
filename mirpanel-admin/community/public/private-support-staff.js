@@ -160,6 +160,14 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
   if(admin&&!selected){queuePosition=queue.scrollTop;lastThread=id;}
   if(reset||id!==selected){messages.clear();loadedPrevious.clear();seqRead='';unseenCustomers=0;}selected=id;thread=d;for(const m of d.messages)messages.set(m.id,m);if(counting)unseenCustomers+=[...messages.values()].filter(m=>m.sender==='customer'&&!loadedIds.has(m.id)).length;for(const m of messages.values()){if(m.sender==='customer')m.read=BigInt(m.seq)<=BigInt(thread.thread.staffReadSeq||0);if(m.sender==='staff')m.read=BigInt(m.seq)<=BigInt(thread.thread.customerReadSeq||0);}const fingerprint=JSON.stringify([selected,thread.thread,data.threads?.find(t=>t.id===selected)?.assigned_to,thread.customerPresence?.online,thread.typingUntil,thread.aiFailure,thread.openProblem,thread.orderEvents,[...messages.values()]]);if(reset||(!detail.querySelector('.ps-more[open],.sc-message-menu:popover-open')&&fingerprint!==detailFingerprint)||!detail.querySelector('textarea')){detailFingerprint=fingerprint;detailView();}queueView();await acknowledge();
  }
+ async function openProblemDraft(id,text){
+  await open(id);
+  const composer=detail.querySelector('textarea');
+  if(!composer||composer.dataset.threadId!==id)return;
+  drafts.set(id,text);composer.value=text;sendKeys.delete(id);sendStates.delete(id);
+  composer.form?.dispatchEvent(new Event('support-idle'));
+  composer.focus({preventScroll:true});void load().catch(say);
+ }
  async function acknowledge(){if(document.hidden||!selected||!messages.size||root.closest('.hidden')||document.querySelector('dialog[open]'))return;const log=detail.querySelector('.ps-log'),rect=log?.getBoundingClientRect();if(!rect||rect.height<=0||rect.bottom<=0||rect.top>=innerHeight||log.scrollHeight-log.scrollTop-log.clientHeight>60)return;const max=Math.max(...[...messages.values()].map(x=>Number(x.seq))),key=selected+':'+max;if(key===seqRead)return;await api('read',{threadId:selected,seq:String(max)});seqRead=key;}
  function actionDialog(label, description, agents=null){
   return new Promise(resolve=>{
@@ -282,9 +290,10 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
    const contiguous=(left,right)=>left&&right&&left.previousThread===right.previousThread&&!events.some(e=>Date.parse(e.at)>Date.parse(left.created_at)&&Date.parse(e.at)<=Date.parse(right.created_at));
    const grouped=key?operatorKey(prev)===key&&contiguous(prev,m):!!prev&&prev.sender===m.sender&&prev.name===m.name;
    const row=supportMessage(m.sender==='customer'?{...m,name:m.name||name,avatarUrl:m.avatarUrl||thread.customerAvatarUrl}:m,{rowNode:typing.take(m,selected),problemOrder:thread.canViewOrders?async(report,trigger)=>{
-    if(admin&&!window.MirpanelTeam&&report.replacementSource&&report.deliveryId){
+    if(thread.canViewOrderDetails&&report.deliveryId){
      try{
-      const {openProblemStock}=await import('/problem-stock-admin.js');
+      const {openProblemStock}=await import('/problem-stock-admin.js?v=problem-account-1');
+      const threadId=selected;
       const requestAdmin=async(path,options)=>{
        const session=await fetch('/api/session',{credentials:'same-origin',cache:'no-store'});
        if(!session.ok)throw Error('Admin sessiyası bitib.');
@@ -292,7 +301,11 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
        const response=await fetch(path,{...options,credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf}});
        const result=await response.json();if(!response.ok)throw Error(result.error||'Əvəzləmə açıla bilmədi.');return result;
       };
-      await openProblemStock({api:requestAdmin,endpoint:'/api/admin/payment-ready-stock/problem',source:report.replacementSource,button:trigger,productName:report.title,translate:x=>x,deliveryId:report.deliveryId,onSent:load});return;
+      await openProblemStock({api:requestAdmin,endpoint:'/api/admin/payment-ready-stock/problem',source:admin?report.replacementSource:null,button:trigger,productName:report.title,translate:x=>x,deliveryId:report.deliveryId,
+       report:{...report,code:report.orderCode,customer:name},
+       readCurrent:()=>window.MirpanelTeam?.role==='staff'?requestAdmin('/api/admin/payment-orders/'+encodeURIComponent(report.orderId)+'/delivered-accounts'):api('order',null,'?id='+encodeURIComponent(threadId)+'&order='+encodeURIComponent(report.orderId)+'&delivered=1'),
+       resolveWorking:row=>api('problem-account-works',{threadId,orderId:report.orderId,deliveryId:row.deliveryId}),
+       openDraft:openProblemDraft,onSent:load});return;
      }catch(e){say(e);}
     }
     showOrders(selected,trigger,report.orderId);
@@ -373,7 +386,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
  window.addEventListener('pagehide',stop,{once:true});window.addEventListener('mirpanel:admin-logout',()=>{stop();root.replaceChildren();delete root.dataset.supportDesk;},{once:true});window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
  window.addEventListener('mirpanel:support-modal-closed',()=>void acknowledge().catch(()=>{}));
  window.addEventListener('scroll',()=>{void acknowledge().catch(()=>{});},{passive:true});
- void load().catch(e=>{say(e);});return {refresh:load,destroy(){stop();delete root.dataset.supportDesk;},async openThread(id){filter='all';search='';searchInput.value='';page=1;await load();await open(id);detail.scrollIntoView({block:'nearest'});await acknowledge();}};
+ void load().catch(e=>{say(e);});return {refresh:load,destroy(){stop();delete root.dataset.supportDesk;},async openThread(id,draft){if(draft)return openProblemDraft(id,draft);filter='all';search='';searchInput.value='';page=1;await load();await open(id);detail.scrollIntoView({block:'nearest'});await acknowledge();}};
 }
 export function supportSummaryPolling({api,container,link,onThread,publicStaff=false}){
  const button=el('button'),test=el('button','Səsi sına'),status=el('span','','ps-sound-status'),note=el('small','Panel səsləri aktivdirsə, brauzer icazə verdikdə arxa planda da xəbərdarlıq gəlir.');container.append(link,button,test,status,note);container.classList.add('ps-notifications');const notifier=createSupportNotifier(button,status,test);let busy=false,stopped=false,lastUnread=null;

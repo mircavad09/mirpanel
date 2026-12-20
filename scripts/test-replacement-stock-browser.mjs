@@ -40,7 +40,7 @@ const server=createServer(async(req,res)=>{
    stock.update('capcut',[...records.map(row=>({...row,product:'CapCut',bucket:'sold',manage:true,data:row})),{kind:'account',id:'ready',email:'numune@example.com',product:'Synthetic',plan:'1 ay',bucket:'ready',manage:true,data:{}}]);
    </script>`);
  }
- if(!['/problem-stock-admin.js','/ready-stock-browser.js','/ready-stock-admin.css'].includes(path)){res.writeHead(404);return res.end();}
+ if(!['/problem-stock-admin.js','/ready-stock-browser.js','/ready-stock-admin.css','/problem-stock-modal.css'].includes(path)){res.writeHead(404);return res.end();}
  res.setHeader('content-type',path.endsWith('.css')?'text/css':'text/javascript');
  res.end(await readFile(new URL('../mirpanel-admin/public'+path,import.meta.url)));
 });
@@ -54,11 +54,13 @@ try{
  await page.goto('http://127.0.0.1:'+server.address().port);
  await page.locator('#open').click();
  const dialog=page.locator('.problemStockDialog'),take=dialog.getByRole('button',{name:'📦 Stokdan'});
+ await dialog.getByRole('button',{name:'✗ Hesab həqiqətən xarabdır'}).click();
  await dialog.getByText('Stokda hazır hesab yoxdur',{exact:true}).waitFor();
  assert.equal(await take.isDisabled(),true);
  await dialog.getByRole('button',{name:'Bağla',exact:true}).click();
  await page.evaluate(()=>{window.available=2;});
  await page.locator('#open').click();
+ await dialog.getByRole('button',{name:'✗ Hesab həqiqətən xarabdır'}).click();
  await dialog.getByText('Stokda uyğun hesab: 2',{exact:true}).waitFor();
  await take.click();
  await dialog.getByText('Stok məlumatları dolduruldu.',{exact:true}).waitFor();

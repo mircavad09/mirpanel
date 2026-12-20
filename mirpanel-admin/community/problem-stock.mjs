@@ -261,7 +261,7 @@ export async function problemStock(pool,security,actor,input){
   const replacements=await replacementSummary(db,[...units,...active.map(row=>row.unit)].map(unit=>unit.id));
   if(input.action==='open'){
    await db.query('commit');
-   return {rows:active.map(({order,line,value,term})=>({deliveryId:order.delivery_id,code:String(order.order_code),
+   return {rows:active.map(({order,line,value,term})=>({deliveryId:order.delivery_id,orderId:order.id,code:String(order.order_code),
     customer:actor.role==='seller'?null:order.customer,plan:line.planName,roomName:value.roomName||'',roomCode:value.roomCode||'',expiresOn:term.expiresOn})),
     repeatRequired:replacements.size>0||active.some(row=>row.replaced)};
   }
