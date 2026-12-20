@@ -97,3 +97,34 @@ export async function resolveProblemReports(c,thread,actor){
  await resolveLinkedHistory(c);
  await c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread:thread.id})]);
 }
+
+export async function resolveWorkingAccount(c,actor,{threadId,orderId,deliveryId},teamId=null){
+ if(!problemId(orderId)||!problemId(deliveryId)||(threadId!=null&&!problemId(threadId)))
+  throw fail(400,'Sifarişi və təhvil verilən hesabı seçin.');
+ const params=[orderId,deliveryId,threadId||null,actor];
+ const thread=(await c.query(`select t.id,t.user_id from ${S}support_threads t
+  join ${S}community_order_owners o on o.user_id=t.user_id and o.order_id=$1
+  join ${S}customer_order_deliveries d on d.order_id=o.order_id and d.id=$2
+  where ($3::uuid is null or t.id=$3) and t.status<>'closed'
+    and (t.assigned_to is null or t.assigned_to=$4)
+  order by exists(select 1 from ${S}support_problem_reports p
+   where p.thread_id=t.id and p.order_id=$1 and p.delivery_id=$2 and p.resolved_at is null) desc,
+   t.updated_at desc,t.id limit 1 for update of t`,params)).rows[0];
+ if(!thread)throw fail(404,'Cavab yazıla bilən müştəri söhbəti tapılmadı.');
+ const {rows}=await c.query(`update ${S}support_problem_reports set resolved_at=clock_timestamp(),resolved_by=$4
+  where thread_id=$1 and order_id=$2 and delivery_id=$3 and resolved_at is null returning message_id`,
+ [thread.id,orderId,deliveryId,teamId||actor]);
+ const reportIds=rows.map(r=>r.message_id);
+ if(reportIds.length)await c.query(`update ${S}order_info_requests set status='resolved',updated_at=clock_timestamp()
+    where id=any($1::uuid[]) and status<>'resolved'`,[reportIds]);
+ await c.query(`insert into ${S}community_audit(actor_id,action,target_id,reason,details)
+  select $1,'working-account',$2,'Hesab işləyir',jsonb_build_object('orderId',$3::uuid,'orderCode',
+   (select order_code from public.payment_orders where id=$3),'deliveryId',$4::uuid,'threadId',$5::uuid,'teamActorId',$6::text)
+  where $7::boolean or not exists(select 1 from ${S}community_audit where action='working-account'
+   and details->>'threadId'=$5::uuid::text and details->>'deliveryId'=$4::uuid::text)`,
+ [actor,thread.user_id,orderId,deliveryId,thread.id,teamId,reportIds.length>0]);
+ if(reportIds.length){
+  await c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread:thread.id})]);
+ }
+ return {threadId:thread.id,resolved:rows.length};
+}

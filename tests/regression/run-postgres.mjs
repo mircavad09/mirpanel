@@ -1,6 +1,7 @@
 import {spawnSync} from 'node:child_process';
 const checks=[
  ['--test','tests/regression/support-problem-form.test.mjs'],
+ ['--test','tests/regression/problem-account-modal.test.mjs'],
  ['--test','tests/regression/support-problem-compose.test.mjs'],
  ['--test','tests/regression/admin-delivered-accounts.test.mjs'],
  ['scripts/test-admin-order-fields-api.mjs'],

@@ -7,7 +7,7 @@ import {pathToFileURL} from 'node:url';
 
 const playwright=process.env.MIRPANEL_PLAYWRIGHT;
 const {chromium}=await import(playwright?(playwright.startsWith('file:')?playwright:pathToFileURL(playwright).href):'playwright');
-const assets=new Set(['ready-stock-browser.js','problem-stock-admin.js','admin-mobile-v2.js','admin-mobile-v2.css','admin.css','ready-stock-admin.css']);
+const assets=new Set(['ready-stock-browser.js','problem-stock-admin.js','problem-stock-modal.css','admin-mobile-v2.js','admin-mobile-v2.css','admin.css','ready-stock-admin.css']);
 const server=createServer(async(req,res)=>{
  const name=new URL(req.url,'http://localhost').pathname.slice(1);
  if(!name){
@@ -82,6 +82,7 @@ test('mobile stock refresh preserves card identity, sold search and stock reserv
   assert.equal(await page.getByText('✅ Hazırda müştəridədir',{exact:true}).count(),2);
   await page.locator('#open').click();
   const dialog=page.locator('.problemStockDialog');
+  await dialog.getByRole('button',{name:'✗ Hesab həqiqətən xarabdır'}).click();
   await dialog.getByText('Stokda uyğun hesab: 1',{exact:true}).waitFor();
   await dialog.getByRole('button',{name:'📦 Stokdan'}).click();
   await dialog.getByText('Stok məlumatları dolduruldu.',{exact:true}).waitFor();

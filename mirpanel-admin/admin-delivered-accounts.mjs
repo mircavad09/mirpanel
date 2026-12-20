@@ -104,7 +104,7 @@ export async function readDeliveredAccounts(c,security,id,{team=null,catalog={pr
  const result=[];
  for(const i of indexes){
   const line=lines[i],snap=rowSnapshot(order,i),saved=records.filter(r=>r.line_index===i);
-  const block={index:i,title:line.title,plan:line.planName,accounts:[]};
+  const block={index:i,title:line.title,plan:line.planName,image:catalog.products?.find(p=>p.id===line.productId)?.image||null,accounts:[]};
   const prior=inherited.get(i),own=ownAccount(line,snap)||!!prior;
   // Seller pending customer inputs remain limited to the same exclusive product
   // or an explicitly assigned/previously delivered account.
@@ -150,7 +150,7 @@ export async function readDeliveredAccounts(c,security,id,{team=null,catalog={pr
    const fromStock=row.stock||row.actor==='stock:auto'||Boolean(replacement?.oldUnitId)||(['card:auto','wallet:auto'].includes(row.actor)&&(snap.readyStock||snap.roomStock));
    if(own&&!fromStock&&!voucher&&!replacement)for(const key of ['email','password'])if(!text(value[key])&&text(submitted?.[key]))value[key]=submitted[key];
    const accountFields=voucher?.codes?.length?voucher.codes.map(code=>({key:'code',label:'Kod',value:code})):fields(value);
-   block.accounts.push({at:replacement?.at||row.replaced_at||row.delivered_at,kind:voucher?'code':fromStock?'stock':own?'own':'manual',
+   block.accounts.push({deliveryId:row.id,at:replacement?.at||row.replaced_at||row.delivered_at,kind:voucher?'code':fromStock?'stock':own?'own':'manual',
     fields:accountFields,message:voucher?.codes?.length?voucher.instructions:text(value.message),
     history,replaced:!!(replacement||row.replaced_at)});
   }

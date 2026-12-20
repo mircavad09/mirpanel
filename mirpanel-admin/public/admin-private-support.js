@@ -1,5 +1,5 @@
 import '/team-i18n.js?v=fix2-1';
-import {mountSupportDesk,supportSummaryPolling} from '/community-assets/private-support-staff.js?v=problem-compose-1';
+import {mountSupportDesk,supportSummaryPolling} from '/community-assets/private-support-staff.js?v=problem-account-1';
 import {mountSupportAI} from '/community-assets/support-ai-admin.js?v=human-support-1';
 if(!window.mirpanelPrivateSupportAdmin){window.mirpanelPrivateSupportAdmin=true;
  const api=async(action,body,query='')=>{const c=new AbortController(),timer=setTimeout(()=>c.abort(),action==='assist'?75000:12000);try{
@@ -9,6 +9,7 @@ if(!window.mirpanelPrivateSupportAdmin){window.mirpanelPrivateSupportAdmin=true;
  const css=document.createElement('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=human-support-1';css.dataset.privateSupport='';document.head.append(css);
  const bar=document.createElement('aside'),link=document.createElement('a');link.href='/admin.html#canli-destek';bar.hidden=true;(document.querySelector('.topbar')||document.body).append(bar);supportSummaryPolling({api,container:bar,link,onThread:id=>{document.querySelector('[data-view="liveSupport"]')?.click();open();requestAnimationFrame(()=>void desk?.openThread(id).catch(()=>{}));}});
  const root=document.getElementById('liveSupportView');let desk;const open=()=>{if(!root)return;desk??=mountSupportDesk(root,{api,admin:true,mediaBase:'/api/admin/community/support/'});void desk?.refresh().catch(()=>{});};window.addEventListener('admin-community-view',e=>{if(e.detail==='liveSupport')open();});if(['#liveSupport','#canli-destek'].includes(location.hash))open();
+ window.addEventListener('mirpanel:problem-account-draft',({detail})=>{document.querySelector('[data-view="liveSupport"]')?.click();open();void desk?.openThread(detail.threadId,detail.text).catch(()=>{});});
  const cards=document.createElement('link');cards.rel='stylesheet';cards.href='/community-assets/order-chat-cards.css?v=admin-timeline-1';document.head.append(cards);
  const aiRoot=document.getElementById('supportAIView');
  const openAI=()=>{if(aiRoot&&!window.MirpanelTeam&&!aiRoot.childElementCount)mountSupportAI(aiRoot,api);};
