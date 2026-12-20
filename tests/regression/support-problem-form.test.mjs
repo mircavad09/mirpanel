@@ -91,6 +91,12 @@ test('problem form round trip persists three files, exact report and silent reso
   await db.query("create table if not exists mirpanel_community.problem_stock_deliveries(id uuid primary key,delivery_id uuid,order_id uuid,user_id text,actor text,cipher text,created_at timestamptz)");
   await db.query("insert into mirpanel_community.problem_stock_deliveries values($1,$2,$3,'a','owner:owner','fixture',clock_timestamp())",[randomUUID(),report.problemPayload.deliveryId,f.orders.a]);
   assert.equal(Number((await list()).counts.problems),0);
+  await supportStaff(db,'owner','redirect-owner',{threadId:thread,requestId:randomUUID()});
+  assert((await list()).threads.some(row=>row.id===thread&&row.redirected));
+  assert.equal((await supportStaff(db,'owner','thread',{}, {id:thread})).redirected,true);
+  await supportStaff(db,'owner','send',{threadId:thread,problemAction:'resolve'});
+  assert.equal(Number((await list()).counts.problems),0);
+  assert.equal((await supportStaff(db,'owner','thread',{}, {id:thread})).redirected,false);
  }finally{await f.close();}
 });
 

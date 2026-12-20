@@ -26,6 +26,11 @@ export const SUPPORT_WELCOME='Salam 👋 MirPanel-ə xoş gəlmisiniz. Nə ilə 
 import {supportAwayTitle,supportAwayText} from './public/support-staff-display.js';
 export const SUPPORT_AFTER_HOURS=supportAwayTitle+'\n'+supportAwayText;
 const LIVE_SUPPORT_AI_ENABLED=false;
+const supportRedirected=(t='t')=>`(${t}.status<>'closed' and (
+  (${t}.ai_handoff_at is not null and ${t}.ai_handoff_at>coalesce((select max(r.created_at) from ${S}support_actions r where r.thread_id=${t}.id and r.kind='resolve-redirect'),'-infinity'::timestamptz))
+  or exists(select 1 from ${S}support_actions h where h.thread_id=${t}.id and h.kind='redirect-owner' and h.target_id=${t}.assigned_to
+   and not exists(select 1 from ${S}support_actions r where r.thread_id=${t}.id and r.kind='resolve-redirect' and r.created_at>=h.created_at))
+ ))`;
 const AFTER_HOURS='support-human-after-hours';
 const INTAKE_PROMPT='support-intake-prompt',INTAKE_RETRY='support-intake-retry',INTAKE_OFFER='support-intake-offer',INTAKE_NOTE='support-intake-note';
 export const SUPPORT_TOPICS=[
@@ -474,7 +479,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
  else if(action==='summary'||action==='list'){
   const status=q.status||'all',filter=q.filter||'all',page=Number(q.page||1);if(!['all','buyers','unanswered','unread','redirected','newcustomers','ordered','problems'].includes(filter))throw fail(400,'Filtr düzgün deyil.');const rawSearch=typeof q.search==='string'?q.search.trim().slice(0,80):'';const search=rawSearch?'%'+rawSearch.replace(/[\\%_]/g,'\\$&')+'%':'';const size=search?50:20;if(!['all','new','waiting','in_progress','closed'].includes(status)||!Number.isSafeInteger(page)||page<1||page>10000)throw fail(400,'Filtr düzgün deyil.');
   const visibility='($1::boolean or t.assigned_to is null or t.assigned_to=$2)';
-  const redirected=`(t.status<>'closed' and (t.ai_handoff_at is not null or exists(select 1 from ${S}support_actions h where h.thread_id=t.id and h.kind='redirect-owner' and h.target_id=t.assigned_to)))`;
+  const redirected=supportRedirected();
   const unread=`(select count(*) from ${S}support_messages m where m.thread_id=t.id and m.sender='customer' and m.seq>coalesce(r.last_seq,0))`;
   const identity="case when t.user_id is not null then 'user:'||t.user_id else 'guest:'||t.guest_hash end";
   const notifySender="(m.sender='customer' or ($1::boolean and m.sender='system' and m.body=$3 and t.assigned_to=$2))";
@@ -560,6 +565,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
     from ${S}community_order_owners own join public.payment_orders o on o.id=own.order_id
     where own.user_id=$1 and (o.payment_confirmed or o.status in ('approved','completed'))`,[t.user_id])).rows[0]:null;
    result={...await transcript(c,t,q,viewer),...(adminTimeline&&role.owner&&t.user_id?{orderEvents:await adminOrderChatTimeline(c,t.user_id)}:{}),customerId:t.user_id,canViewOrders,canViewOrderDetails:role.owner||role.credentials,openProblem:(await c.query(`select product,order_code,order_id from ${S}support_problem_reports where thread_id=$1 and resolved_at is null order by created_at desc limit 1`,[t.id])).rows[0]||null,assistAvailable:false,canReply:t.status!=='closed'&&(!t.assigned_to||t.assigned_to===actor),needsClaim:!t.assigned_to,previousThreads:t.user_id?(await c.query(`select id,created_at from ${S}support_threads where user_id=$1 and id<>$2 and created_at<$3 order by created_at desc limit 20`,[t.user_id,t.id,t.created_at])).rows:[],customerName:profile?.name||'Qonaq · '+t.id.slice(0,8),customerAvatarUrl:profile?.avatar_path?avatarSource({avatar_path:profile.avatar_path}):null};
+   result.redirected=!!(await c.query(`select ${supportRedirected()} redirected from ${S}support_threads t where t.id=$1`,[t.id])).rows[0]?.redirected;
    if(overview)result.overview={...overview,registeredAt:profile?.registered_at};
    if(overview&&!adminTimeline)result.orderEvents=await adminOrderChatTimeline(c,t.user_id);
   }
@@ -588,7 +594,11 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
   else if(action==='assist-context'){result=await assistContext(c,t);}
   else if(action==='send'&&b.problemAction){
    if(t.status==='closed'||t.assigned_to!==actor||!t.user_id)throw fail(409,'Əvvəl yazışmanı üzərinizə götürün.');
-   if(b.problemAction==='resolve')await resolveProblemReports(c,t,teamId||actor);
+   if(b.problemAction==='resolve'){
+    await c.query(`insert into ${S}support_actions(id,thread_id,actor_id,kind,created_at)
+     select $2,t.id,$3,'resolve-redirect',clock_timestamp() from ${S}support_threads t where t.id=$1 and ${supportRedirected()}`,[t.id,randomUUID(),actor]);
+    await resolveProblemReports(c,t,teamId||actor);
+   }
    else if(b.problemAction==='prompt'){
     if(!uuid(b.clientId))throw fail(400,'Mesaj açarı düzgün deyil.');
     const text=bodyText(b.body);
@@ -616,7 +626,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
     else if(action==='redirect-owner'){
      const target=(await c.query(`select user_id from ${S}owner_identity where id`)).rows[0]?.user_id;
      if(!target)throw fail(409,'Admin hesabı təyin edilməyib.');
-     if(t.assigned_to===target&&(await c.query(`select 1 from ${S}support_actions where thread_id=$1 and kind='redirect-owner' and target_id=$2 limit 1`,[t.id,target])).rowCount){await c.query('commit');return {ok:true};}
+     if(t.assigned_to===target&&(await c.query(`select 1 from ${S}support_threads t where t.id=$1 and ${supportRedirected()}`,[t.id])).rowCount){await c.query('commit');return {ok:true};}
      await c.query('select pg_advisory_xact_lock(92700112)');
      await message(c,t,'system',ownerRedirectNotice);t.assigned_to=target;t.status='in_progress';t.mode='agent';
     }

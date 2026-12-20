@@ -283,8 +283,8 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
    orders.classList.add('ps-orders-open');orders.prepend(smallIcon('M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8'));tools.append(orders);
   }
   if(assist&&assist.threadId!==selected){assist.box.remove();assist=null;}
-  if(thread.openProblem){
-   if(canOrders){const problem=btn('Problemli hesab',()=>showOrders(id,problem,thread.openProblem.order_id));problem.classList.add('ps-problem-open');problem.prepend(warningIcon());tools.append(problem);}
+  if(thread.openProblem||thread.redirected||listing?.redirected){
+   if(canOrders&&thread.openProblem){const problem=btn('Problemli hesab',()=>showOrders(id,problem,thread.openProblem.order_id));problem.classList.add('ps-problem-open');problem.prepend(warningIcon());tools.append(problem);}
    const done=btn('✅ Həll olundu',async()=>{await api('send',{threadId:id,problemAction:'resolve'});await load();});
    done.classList.add('ps-problem-done');done.disabled=!mine;tools.append(done);
   }
