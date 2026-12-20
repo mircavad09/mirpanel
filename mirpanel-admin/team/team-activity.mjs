@@ -89,11 +89,11 @@ export async function readTeamActivity(pool, now) {
     from mirpanel_community.seller_sales cross join ${bounds} b
     where source='order' and status='active' and created_at>=b.start_at and created_at<=$1 group by account_id`,[timestamp]):{rows:[]},
   pool.query(`select a.account_id,a.day::text,a.login_count,a.first_seen_at,
-    coalesce(last_login.at,a.first_seen_at) last_login,s.seconds,s.timeline,s.page,s.active_at
+    coalesce(last_login.at,a.first_seen_at) last_login,s.seconds,s.timeline,s.page,s.latest_seconds
     from ${activity} a
     left join lateral(select sum(active_seconds)::int seconds,
      jsonb_agg(jsonb_build_array(seen_at,active_seconds) order by seen_at) filter(where active_seconds>0 and a.day=${day}) timeline,
-     (array_agg(page order by seen_at desc))[1] page,max(seen_at) filter(where active_seconds>0) active_at
+     (array_agg(page order by seen_at desc))[1] page,(array_agg(active_seconds order by seen_at desc))[1] latest_seconds
      from ${samples} where account_id=a.account_id and seen_at>=a.day::timestamp at time zone 'Asia/Baku'
      and seen_at<(a.day+1)::timestamp at time zone 'Asia/Baku') s on true
     left join lateral(select max(seen_at) at from ${logins} where account_id=a.account_id
@@ -110,7 +110,7 @@ export async function readTeamActivity(pool, now) {
   const log=byActor.get(row.id),sale=bySeller.get(row.id),days=byMember.get(row.id)||[];
   const today=days.find(day=>day.day===dayKey(0)),yesterday=days.find(day=>day.day===dayKey(1));
   const present=!row.blocked&&row.last_seen_at!=null&&now-Date.parse(row.last_seen_at)<=120000;
-  const online=present&&today?.active_at!=null&&now-Date.parse(today.active_at)<300000;
+  const online=present&&today?.latest_seconds>0;
   let start=null,end=null;
   for(const [at,seconds] of today?.timeline||[]){const next=Date.parse(at);if(end===null||next-seconds*1000>end+1000)start=next-seconds*1000;end=next;}
   return [row.id,{name:row.name,avatar:row.has_avatar?'/api/team/avatar/'+row.id+'?v='+row.avatar_version:null,lang:row.lang,

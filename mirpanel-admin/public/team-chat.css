@@ -108,6 +108,7 @@ html .teamChatPanel{width:min(1040px,calc(100vw - 32px));min-width:0;max-width:n
 .teamChatProblem header{display:flex;justify-content:space-between;gap:8px;font-size:13.5px}.teamChatProblem header span{font-size:11px;padding:2px 8px;border-radius:8px;background:#3a1518;color:#ff9a9a}
 .teamChatProblem.is-resolved header span{background:#12301d;color:#6ee7a0}
 .teamChatProblemPerson{color:#9a9ca3;font-size:12px}
+.teamChatProblemMentions{font-size:11px;color:#f5c400;margin-bottom:5px}
 .teamChatProblemFields{display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:6px 8px;align-items:center;margin-top:10px;font-size:12.5px;color:#9a9ca3}
 .teamChatProblemFields div{background:#0f1013;border:1px solid #2a2c33;border-radius:8px;padding:6px 9px;color:#fff;overflow-wrap:anywhere;font-family:Consolas,monospace}
 .teamChatProblemText{margin-top:8px;font-size:13px;color:#ddd;background:#16171b;border-radius:8px;padding:8px 10px;white-space:pre-wrap;overflow-wrap:anywhere}

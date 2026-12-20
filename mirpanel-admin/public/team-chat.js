@@ -128,7 +128,8 @@
   const buttons=el('span');buttons.append(eye,copyPassword);
   fields.append(el('span',{},label('E-poçt','Email')),email,copyEmail,el('span',{},label('Şifrə','Password')),password,buttons);
   row.append(title,identity,fields,el('div',{class:'teamChatProblemText'},card.description));
-  if(card.original!==card.description){const detail=el('details');detail.append(el('summary',{},'Original'),el('div',{},card.original));row.append(detail);}
+  if(card.original&&card.original!==card.description){const detail=el('details');detail.append(el('summary',{},'Original'),el('div',{},card.original));row.append(detail);}
+  if(card.mentions?.length)row.prepend(el('div',{class:'teamChatProblemMentions'},label('Avtomatik əlavə olundu','Auto-added')+' · '+card.mentions.map(name=>'@'+name).join(' ')));
   for(const file of card.files||[]){const src=endpoint(chatPath+'/problem-file')+'?'+new URLSearchParams({id:card.id,file,room});const a=el('a',{href:src,target:'_blank',rel:'noopener noreferrer'});a.append(el('img',{class:'teamChatProblemShot',src,alt:label('Ekran şəkli','Screenshot'),loading:'lazy'}));row.append(a);}
   const actions=el('div',{class:'teamChatProblemActions'}),reply=el('form',{hidden:''}),replyText=el('textarea',{rows:'2',maxlength:'2000',placeholder:label('Cavab yaz','Write reply')});
   const act=action=>async()=>{try{await problem('problem-action',{id:card.id,action});await load();}catch(error){state.textContent=error.message;}};
