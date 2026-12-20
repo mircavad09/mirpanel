@@ -192,3 +192,21 @@ body.sc-lightbox-open{overflow:hidden}
 .sc-receipt,.sc-problem-confirmation-meta .sc-receipt{color:#8a8f98}
 .sc-receipt.is-read,.sc-problem-confirmation-meta .sc-receipt.is-read,.ps-staff-chat .ps-operator-message .sc-receipt.is-read,.ps-list-tick.is-read,.mp-chat-order-receipt.is-read,.sc-meta-overlay .sc-receipt.is-read{color:#3b9eff!important}
 #supportWidget #aiSupportPanel .sc-support-problem-thanks{display:block;align-self:flex-end;margin:8px 0 8px auto;width:min(360px,100%);max-width:100%}
+.sc-message-quote.sc-compact-quote,.ps-staff-chat .ps-operator-message .sc-message-quote.sc-compact-quote{
+ display:grid!important;grid-template-columns:minmax(0,max-content) minmax(0,1fr);align-items:center;gap:6px;
+ padding:4px 8px!important;border:0!important;border-inline-start:3px solid #ffd84d!important;border-radius:6px!important;
+ background:rgba(0,0,0,.14)!important;color:inherit!important;white-space:nowrap;
+}
+.sc-message-quote.sc-compact-quote.sc-quote-has-thumbnail{grid-template-columns:30px minmax(0,max-content) minmax(0,1fr)}
+.sc-compact-quote .sc-quote-thumbnail{grid-column:1;grid-row:1;width:30px;height:30px;max-width:none;margin:0;border-radius:4px}
+.sc-compact-quote .sc-quote-preview{display:block;grid-column:2;grid-row:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11.5px}
+.sc-compact-quote.sc-quote-has-thumbnail .sc-quote-preview{grid-column:3}
+.private-support-desk .sc-message-quote.sc-compact-quote .sc-quote-jump,.sc-message-quote.sc-compact-quote .sc-quote-jump{
+ grid-column:1;grid-row:1;min-width:0;min-height:0;max-width:100%;margin:0;padding:0;border:0;border-radius:0;
+ background:transparent;color:#ffd84d!important;font:700 11px/1.3 system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.sc-own .sc-message-quote.sc-compact-quote .sc-quote-jump{color:inherit!important}
+.sc-message-quote.sc-compact-quote.sc-quote-has-thumbnail .sc-quote-jump{grid-column:2}
+.sc-self-reply-stack{min-width:0}
+.ps-staff-chat .ps-message.is-customer.sc-self-reply .sc-self-reply-stack>.sc-author{display:block;margin:0 2px 3px}
+#supportWidget #aiSupportPanel .support-private-message.sc-own.sc-self-reply>.sc-author{display:block;grid-column:2;text-align:right}
