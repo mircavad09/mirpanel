@@ -333,7 +333,7 @@
 .ps-staff-chat .sc-quick-strip button:first-of-type{border-color:#7a5c10;color:#f5c400}
 .ps-staff-chat .ps-problem-open{border-color:#6b2f2f;color:#ff9a9a}
 .ps-staff-chat .ps-problem-done{border-color:#2f6b44;color:#6ee7a0}
-.sc-support-away,.sc-support-problem-thanks{align-self:center;display:flex;gap:10px;background:#1d1e23;border:1px solid #2f3138;border-radius:14px;padding:12px 16px;max-width:min(100%,360px);box-sizing:border-box;margin:8px auto;color:#e8e8ea;font-size:13.5px}
+.sc-support-away{align-self:center;display:flex;gap:10px;background:#1d1e23;border:1px solid #2f3138;border-radius:14px;padding:12px 16px;max-width:min(100%,360px);box-sizing:border-box;margin:8px auto;color:#e8e8ea;font-size:13.5px}
 .sc-support-away div{display:grid;gap:2px}.sc-support-away div span{color:#9a9ca3;font-size:12.5px}.sc-away-icon{color:#f5c400;font-size:16px}
 .mp-problem-logo{width:34px;height:34px;display:grid;place-items:center;flex:none;border-radius:8px;background:#25252b;color:#ccc;font-weight:700;overflow:hidden}
 @media(max-width:768px){.ps-staff-chat.ps-chat-open>.ps-filter-bar,.ps-staff-chat.ps-chat-open>.ps-filter-hint{display:none}.ps-staff-chat>header .ps-search{width:100%}.ps-filter-bar{flex-wrap:wrap;gap:6px}.ps-staff-chat .ps-filters button{font-size:12px;padding-inline:7px}}
@@ -364,17 +364,17 @@
 .ps-chat-overview{display:flex;flex-wrap:wrap;gap:8px;padding:10px 16px;border-bottom:1px solid #24262c;background:#131418}
 .ps-chat-overview>span{display:flex;align-items:center;gap:6px;padding:5px 9px;border:1px solid #24262c;border-radius:8px;background:#1a1b20;color:#b9bbc2;font-size:12px}
 .ps-chat-overview b{color:#fff}.ps-chat-overview .is-active{border-color:#2f6b44}.ps-chat-overview .is-active b{color:#6ee7a0}
-.private-support-desk.ps-staff-chat .ps-filters [data-support-filter=problems][aria-pressed=true]{color:#111}
-.ps-staff-chat .ps-filters [data-support-filter=problems] .ps-tab-count{background:#e5484d;color:#fff}
+.private-support-desk.ps-staff-chat .ps-filters button[aria-pressed=true]{background:#f5c400;color:#111}
+.ps-staff-chat .ps-filters button[aria-pressed=true] .ps-tab-count{background:rgba(0,0,0,.18);color:#111;animation:none}
 .ps-staff-chat .ps-search{position:relative}
 .ps-staff-chat .ps-search>svg{position:absolute;left:13px;top:11px;color:#888;pointer-events:none}
 .ps-staff-chat .ps-search input{padding-inline-start:37px}
 .ps-audience summary{display:flex;align-items:center;gap:8px}
 .ps-staff-chat .ps-audience-menu button{display:flex;justify-content:space-between;align-items:center}
 .ps-staff-chat :is(.ps-orders-open,.ps-problem-open){display:inline-flex;gap:6px;align-items:center}
-.ps-staff-chat [data-support-filter=problems]>svg,.ps-staff-chat .ps-problem-open>svg{color:#ff8a8a}
-.ps-staff-chat .ps-log .sc-support-away,.ps-staff-chat .ps-log .sc-support-problem-thanks{background:#1d1e23;border:1px solid #2f3138;color:#e8e8ea;font-size:13.5px}
-.ps-staff-chat .ps-log :is(.sc-support-away,.sc-support-problem-thanks) strong{color:#e8e8ea}
+.ps-staff-chat [data-support-filter=problems]:not([aria-pressed=true])>svg,.ps-staff-chat .ps-problem-open>svg{color:#ff8a8a}
+.ps-staff-chat .ps-log .sc-support-away{background:#1d1e23;border:1px solid #2f3138;color:#e8e8ea;font-size:13.5px}
+.ps-staff-chat .ps-log .sc-support-away strong{color:#e8e8ea}
 .private-support-desk.ps-staff-chat .ps-chat-title{background:#15161a}
 .ps-staff-chat .ps-filter-bar+.ps-filter-hint:empty{display:none}
 @media(min-width:769px){

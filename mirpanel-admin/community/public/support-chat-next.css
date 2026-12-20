@@ -175,7 +175,15 @@ body.sc-lightbox-open{overflow:hidden}
 .ps-problem-chips{display:flex;gap:6px;flex-wrap:wrap;grid-column:1/-1;padding:5px 0}
 .ps-problem-chips button{background:#25252b;border:1px solid #3a3a42;color:#eee;border-radius:20px;padding:6px 12px;font-size:13px;min-height:34px}
 .ps-problem-chips .ps-problem-chip-highlight{border-color:#ffd60a;color:#ffd60a}
-.ps-filters [data-support-filter=problems],.ps-problem-badge{color:#ff9b9b!important;border-color:#ff6b6b!important}
+.ps-filters [data-support-filter=problems]:not([aria-pressed=true]),.ps-problem-badge{color:#ff9b9b!important;border-color:#ff6b6b!important}
+.sc-support-problem-thanks{align-self:flex-end;width:min(360px,100%);min-width:0;box-sizing:border-box;margin:8px 0 8px auto}
+.sc-problem-confirmation-card{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;border:1px solid #2f3138;border-radius:16px;background:#1d1e23;color:#e8e8ea}
+.sc-problem-confirmation-icon{display:grid;place-items:center;flex:none;width:36px;height:36px;border:1px solid #2f7d46;border-radius:50%;background:#123524;color:#4ade80}
+.sc-problem-confirmation-icon svg{width:20px;height:20px}
+.sc-problem-confirmation-copy{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.sc-problem-confirmation-copy>strong{font-size:14px;color:#e8e8ea}
+.sc-problem-confirmation-copy>span{font-size:12.5px;color:#b9bbc2}
+.sc-problem-confirmation-meta{display:flex;justify-content:flex-end;gap:4px;margin-top:3px;color:#7d8088;font-size:10.5px}
 .ps-problem-badge{display:block;background:#3a1414;border-radius:6px;font-size:11px;padding:2px 7px;overflow-wrap:anywhere}
 .ps-problem-done{background:#173d28!important;color:#3ddc84!important;border:1px solid #2c6b45!important;border-radius:10px;padding:7px 12px}
 .ps-order-filters{display:flex;gap:8px;margin-bottom:8px}
