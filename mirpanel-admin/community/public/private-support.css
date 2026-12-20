@@ -475,6 +475,11 @@
 @media (1024px <= width < 1280px){
  .private-support-desk.ps-staff-chat>.ps-layout{grid-template-columns:280px minmax(0,1fr)}
  .ps-staff-chat>header .ps-filter-bar{margin-inline-start:0;gap:8px}
+ @container (width < 760px){
+  .private-support-desk.ps-staff-chat .ps-chat-title{grid-template-columns:32px minmax(0,1fr) auto 40px}
+  .ps-staff-chat .ps-chat-title .ps-more{grid-column:4}
+  .ps-staff-chat .ps-chat-title .ps-title-strip{grid-column:1/-1;grid-row:2}
+ }
 }
 @media (768px <= width < 1024px){
  .ps-staff-chat>header{justify-content:flex-start;flex-wrap:nowrap}
