@@ -4,7 +4,8 @@ import {problemProducts,selectProblemProduct} from '../team/order-problem-produc
 const S='mirpanel_community.';
 const fail=(status,message)=>Object.assign(Error(message),{status});
 export const problemPrompt='Zəhmət olmasa, problem olan məhsulu seçin.';
-export const problemThanks='Təşəkkürlər! Məlumatlar operatora çatdı, tezliklə həll edəcəyik.';
+export {supportProblemConfirmation as problemThanks} from './public/support-staff-display.js';
+import {supportProblemConfirmation as problemThanks} from './public/support-staff-display.js';
 export const problemId=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(x);
 export function activeProblemChoices(subscriptions){
  return subscriptions.filter(x=>!x.expired&&!subscriptionExpired({expiresOn:x.expiresOn,expiresAt:x.netflixDueAt||x.expiresAt})&&x.expiresOn&&x.orderId&&x.sourceLine>0&&x.sourceUnit>0)

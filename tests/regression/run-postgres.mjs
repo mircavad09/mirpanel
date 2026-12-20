@@ -3,6 +3,7 @@ const checks=[
  ['--test','tests/regression/team-task-c.test.mjs'],
  ['--test','tests/regression/support-problem-form.test.mjs'],
  ['--test','tests/regression/problem-account-modal.test.mjs'],
+ ['--test','tests/regression/support-design-a.test.mjs'],
  ['--test','tests/regression/support-problem-compose.test.mjs'],
  ['--test','tests/regression/admin-delivered-accounts.test.mjs'],
  ['scripts/test-admin-order-fields-api.mjs'],

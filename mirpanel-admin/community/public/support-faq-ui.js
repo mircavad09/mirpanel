@@ -30,9 +30,7 @@ export function mountSupportFaq(area,topics,handoff,actions){
   if(!topics.hidden){
    handoff.textContent='Operatorla danış';handoff.onclick=()=>send();
    handoff.hidden=active;
-   const ask=button('AI-dan soruş',()=>{show('operator');actions.askAI?.();});
-   ask.hidden=active;
-   topics.replaceChildren(...(aiEnabled?[ask]:[]),handoff,...categories.flatMap(c=>c.questions.slice(0,1).map(q=>button(q.question,()=>{category=c;openQuestion(q);}))).slice(0,4));
+   topics.replaceChildren(handoff,...categories.flatMap(c=>c.questions.slice(0,1).map(q=>button(q.question,()=>{category=c;openQuestion(q);}))).slice(0,4));
   }
   if(menu.hidden)return;
   const main=()=>button('← Əsas menyu',()=>show('main'));

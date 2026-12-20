@@ -3,9 +3,15 @@ const button=(text,fn,cls='mp-problem-button')=>{const b=el('button',text,cls);b
 const date=value=>value?.split('-').reverse().join('.')||'—';
 function product(order){
  const row=el('div',null,'mp-problem-product'),img=el('img'),info=el('div');
- img.alt='';if(order.image)img.src=order.image;
+ const mark=el('span',[...String(order.title||'?').trim()][0]?.toLocaleUpperCase('az')||'?','mp-problem-logo');
+ img.alt='';if(order.image){try{
+  const url=new URL(order.image,'https://mirpanel.com/');
+  if(['http:','https:'].includes(url.protocol)&&!url.username&&!url.password){
+   img.onload=()=>mark.replaceChildren(img);img.src=url.href;
+  }
+ }catch{}}
  info.append(el('strong',[order.title,order.plan].filter(Boolean).join(' · ')),el('small','№'+order.orderCode+' · bitir '+date(order.expiresOn)));
- row.append(img,info);return row;
+ row.append(mark,info);return row;
 }
 function fileBytes(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});}
 export async function openProblemForm({api,threadId,promptId,valid,complete}){

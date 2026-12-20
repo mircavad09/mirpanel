@@ -74,7 +74,7 @@ export async function resolveOrderChatReply(db,user,id){
 export async function adminOrderChatTimeline(client,user){
  const {rows:[tables]}=await client.query(`select to_regclass('${table}') events,
   to_regclass('mirpanel_community.epoint_purchases') purchases`);
- const saved=tables.events?(await client.query(`select e.order_id,e.kind,e.card,e.opened_at from ${table} e
+ const saved=tables.events?(await client.query(`select e.order_id,e.kind,e.card,e.opened_at,to_jsonb(e)->>'read_at' read_at from ${table} e
   where e.user_id=$1 and ${stillOwned} order by e.event_at desc,e.order_id,e.kind limit 100`,[user])).rows:[];
  const paidAt=tables.purchases?`(select min(p.paid_at) from mirpanel_community.epoint_purchases p
   where p.order_id=o.id and p.user_id=$1)`:'null::timestamptz';
@@ -104,7 +104,7 @@ export async function adminOrderChatTimeline(client,user){
   const cancellation=cancellationCard(order);if(cancellation)add(cancellation);
  }
  // A stored card is exactly the snapshot the buyer sees, even after later edits.
- for(const row of saved){const event=publicEvent(row);cards.set(event.id,{...event,orderId:row.order_id});}
+ for(const row of saved){const event=publicEvent(row);cards.set(event.id,{...event,orderId:row.order_id,customerRead:!!row.read_at});}
  for(const card of await problemStockChatCards(client,user))cards.set(card.id,card);
  const rank={paid:0,preparing:1,completed:2,cancelled:3,replacement:4};
  return [...cards.values()].sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)||rank[a.kind]-rank[b.kind]);

@@ -13,7 +13,7 @@ export function readChatBell(id){
  if(!id)return;
  void fetch('/api/community/notifications/read',{method:'POST',credentials:'same-origin',keepalive:true,headers:{'content-type':'application/json'},body:JSON.stringify({messageId:'order:'+id})}).then(r=>{if(r.ok)document.dispatchEvent(new Event('community-tag-read'));}).catch(()=>{});
 }
-export function orderChatCard(event,{admin=false,reply}={}){
+export function orderChatCard(event,{admin=false,reply,openOrder}={}){
  const paid=event.kind==='paid',cancelled=event.kind==='cancelled';
  const message=el('div',null,'mp-chat-order-message');message.dataset.orderChat=event.id;
  const card=el('article',null,'mp-chat-order');
@@ -35,6 +35,22 @@ export function orderChatCard(event,{admin=false,reply}={}){
  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','2');path.setAttribute('d',({paid:'M4 6h16v12H4zM4 10h16m-13 4h3',preparing:'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',completed:'m5 12 4 4 10-10',replacement:'M20 7H7l3-3m-3 3 3 3M4 17h13l-3-3m3 3-3 3',cancelled:'m6 6 12 12M18 6 6 18'})[event.kind]);svg.append(path);icon.append(svg);
  const title=el('div');title.append(el('strong',orderNoticeTitle(event)),el('time',bDate.format(new Date(event.at))));
  head.append(icon,title,el('small','№'+event.orderCode));card.append(head);
+ if(admin){
+  if(event.kind==='replacement'){
+   svg.setAttribute('stroke-width','2.4');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');
+   path.setAttribute('d','M20 12a8 8 0 0 1-14 5.3M4 12a8 8 0 0 1 14-5.3M18 3v4h-4M6 21v-4h4');
+  }
+  const product=el('div',null,'mp-chat-order-compact');product.append(el('strong',event.lines?.[0]?.title||'Məhsul'),el('span',(event.lines?.length||0)+' məhsul'));
+  card.append(product,el('p',event.kind==='replacement'?'Yeni hesab məlumatları sifarişinizdədir · müddət dəyişmir':event.reason||event.lines?.[0]?.plan||'','mp-chat-order-summary'));
+  const action=el(openOrder?'button':'a','Sifarişə bax →','mp-chat-order-link');
+  if(openOrder){action.type='button';action.onclick=()=>openOrder(event.orderId,action);}
+  else{action.href='/admin.html?'+new URLSearchParams({paymentOrder:event.orderCode,orderId:event.orderId})+'#paymentOrders';action.dataset.nativeNavigation='';action.target='_blank';action.rel='noopener';}
+  card.append(action);
+  const receipt=el('span','✓✓','mp-chat-order-receipt'+(event.customerRead?' is-read':''));
+  receipt.setAttribute('aria-label',event.customerRead?'Oxundu':'Çatdırıldı');
+  const footer=el('small',null,'mp-chat-order-time');footer.append(new Date(event.at).toLocaleTimeString('az-AZ',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit'}),' ',receipt);message.append(footer);
+  return message;
+ }
  const lines=el('ul');for(const x of event.lines){const line=el('li');line.append(el('strong',x.title));if(x.plan)line.append(el('span',x.plan+(x.quantity>1?' · '+x.quantity+' ədəd':'')));lines.append(line);}card.append(lines);
  const total=el('div',null,'mp-chat-order-total');total.append(el('span',paid?'Ödənildi':'Cəmi'),el('strong',(event.amount/100).toFixed(2).replace('.',',')+' '+(event.currency==='AZN'?'₼':event.currency)));if(Number.isSafeInteger(event.amount))card.append(total);
  if(cancelled&&event.reason)card.append(el('p',event.reason,'mp-chat-order-reason'));

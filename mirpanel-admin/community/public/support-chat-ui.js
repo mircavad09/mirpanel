@@ -1,4 +1,5 @@
-import {problemMessage} from './support-problem-ui.js?v=problem-form-1';
+import {problemMessage} from './support-problem-ui.js?v=support-design-a-1';
+import {supportAwayTitle,supportAwayText,supportProblemConfirmation} from './support-staff-display.js?v=support-design-a-1';
 import {messageEmoji} from './support-emoji-art.js?v=composer-20261127';
 import {linkify} from './support-linkify.js?v=1';
 import {mountSupportEmoji} from './support-emoji.js?v=emoji-14';
@@ -234,6 +235,13 @@ export function supportMessage(m,{className,reply,download,mediaUrl,jump,own=fal
  const row=rowNode||el('article');
  if(rowNode){for(const attribute of [...row.attributes])row.removeAttribute(attribute.name);row.replaceChildren();}
  row.className=className||'';row.dataset.messageId=m.id;if(m.client_id)row.dataset.clientId=m.client_id;
+ if(m.supportNotice){
+  row.classList.add('sc-system-notice','sc-support-away');row.append(el('span','☾','sc-away-icon'));
+  const copy=el('div');copy.append(el('strong',supportAwayTitle),el('span',supportAwayText));row.append(copy);return row;
+ }
+ if(m.sender==='system'&&m.body===supportProblemConfirmation){
+  row.classList.add('sc-system-notice','sc-support-problem-thanks');row.append(el('strong',m.body));return row;
+ }
  if(m.sender==='system'){row.classList.add('sc-system');const special=/^(MirPanel köməkçisi\n|🌙 Operatorlar )/.test(m.body);if(special){const parts=m.body.split('\n');row.classList.add('sc-system-notice');row.append(el('strong',parts.shift()),el('span',parts.join('\n')));return row;}row.append(linkify(el('span'),m.body==='Əməkdaş yazışmaya qoşuldu.'?'Əməkdaş qoşuldu':m.body));return row;}
  row.classList.toggle('sc-own',own);row.classList.toggle('sc-grouped',grouped);const bubble=el('div',null,'sc-bubble'),name=m.sender==='customer'?(m.name||'Müştəri'):m.sender==='staff'?(m.name||'Əməkdaş'):'MirPanel köməkçisi';
  if((m.sender==='staff'||m.sender==='customer')&&!own){const avatar=el('span',null,'sc-avatar');avatar.setAttribute('aria-label',name);avatar.textContent=name.split(/\s+/).filter(Boolean).map(s=>s[0]).slice(0,2).join('');if(teamPhoto||/^\/api\/team\/avatar\/(?:[a-f0-9-]{36}|owner)\?v=\d+$/i.test(m.avatarUrl||'')||/^\/api\/community\/media\/[a-f0-9-]{36}\.webp$/i.test(m.avatarUrl||'')||/^\/community-assets\/avatar-[a-z]+\.webp$/.test(m.avatarUrl||'')){const img=el('img');img.src=teamPhoto||m.avatarUrl;img.alt='';img.onerror=()=>{img.remove();avatar.textContent=name.split(/\s+/).filter(Boolean).map(s=>s[0]).slice(0,2).join('');};avatar.replaceChildren(img);}row.append(avatar);}

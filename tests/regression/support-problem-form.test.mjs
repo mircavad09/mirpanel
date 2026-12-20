@@ -7,7 +7,7 @@ test('AI assistant panel has no undeclared file or picker',()=>{
  assert.doesNotMatch(panel,/\bfile\.type\s*=|\bpick\.append/);
 });
 
-import {activeProblemChoices,validateProblemInput,resolveProblemReports} from '../../mirpanel-admin/community/support-problem-form.mjs';
+import {activeProblemChoices,validateProblemInput,resolveProblemReports,problemThanks} from '../../mirpanel-admin/community/support-problem-form.mjs';
 import {randomUUID} from 'node:crypto';
 test('only active subscriptions with an owned order and concrete unit can be selected',()=>{
  const base={id:randomUUID(),orderId:randomUUID(),sourceLine:1,sourceUnit:1,title:'Test',expiresOn:'2099-12-31'};
@@ -73,6 +73,7 @@ test('problem form round trip persists three files, exact report and silent reso
   assert(!JSON.stringify(report).includes(png));
   await supportCustomer(db,user,'send',body);
   assert.equal((await db.query("select count(*)::int n from mirpanel_community.support_problem_reports where thread_id=$1",[thread])).rows[0].n,1);
+  assert.equal((await db.query("select count(*)::int n from mirpanel_community.support_messages where thread_id=$1 and sender='system' and body=$2",[thread,problemThanks])).rows[0].n,1);
   const list=()=>supportStaff(db,'owner','list',{}, {filter:'problems'});
   assert.equal(Number((await list()).counts.problems),1);
   const before=(await db.query("select count(*)::int n from mirpanel_community.support_messages where thread_id=$1",[thread])).rows[0].n;
