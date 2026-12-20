@@ -1,5 +1,5 @@
 import '/team-i18n.js?v=bulk-replacement-1';
-import {mountSupportDesk,supportSummaryPolling} from '/community-assets/private-support-staff.js?v=support-tablet-h-1';
+import {mountSupportDesk,supportSummaryPolling} from '/community-assets/private-support-staff.js?v=support-profile-n-1';
 import {mountSupportAI} from '/community-assets/support-ai-admin.js?v=human-support-1';
 if(!window.mirpanelPrivateSupportAdmin){window.mirpanelPrivateSupportAdmin=true;
  let viewCsrf='';
@@ -9,11 +9,11 @@ if(!window.mirpanelPrivateSupportAdmin){window.mirpanelPrivateSupportAdmin=true;
    if(!token){const r=await fetch('/api/session',options);if(!r.ok)throw Object.assign(Error('Admin sessiyası bitib.'),{status:r.status});token=(await r.json()).csrfToken;if(action==='view')viewCsrf=token;}
    Object.assign(options,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':token},body:JSON.stringify(body)});
   }
-  const r=await fetch('/api/admin/community/support/'+action+query,options),d=await r.json();if(!r.ok)throw Object.assign(Error(d.error||'Dəstək yüklənmədi.'),{status:r.status});return d;
+  const r=await fetch((action.startsWith('wallet/')?'/api/admin/community/':'/api/admin/community/support/')+action+query,options),d=await r.json();if(!r.ok)throw Object.assign(Error(d.error||'Dəstək yüklənmədi.'),{status:r.status});return d;
  }finally{clearTimeout(timer);}};
- const css=document.createElement('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=support-tablet-h-1';css.dataset.privateSupport='';document.head.append(css);
+ const css=document.createElement('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=support-profile-n-1';css.dataset.privateSupport='';document.head.append(css);
  const bar=document.createElement('aside'),link=document.createElement('a');link.href='/admin.html#canli-destek';bar.hidden=true;(document.querySelector('.topbar')||document.body).append(bar);supportSummaryPolling({api,container:bar,link,onProblem:event=>{open();void desk?.openNewReport(event).catch(()=>{});},onThread:id=>{document.querySelector('[data-view="liveSupport"]')?.click();open();requestAnimationFrame(()=>void desk?.openThread(id).catch(()=>{}));}});
- const root=document.getElementById('liveSupportView');let desk;const open=()=>{if(!root)return;desk??=mountSupportDesk(root,{api,admin:true,mediaBase:'/api/admin/community/support/'});void desk?.refresh().catch(()=>{});};window.addEventListener('admin-community-view',e=>{if(e.detail==='liveSupport')open();});if(['#liveSupport','#canli-destek'].includes(location.hash))open();
+ const root=document.getElementById('liveSupportView');let desk;const open=()=>{if(!root)return;desk??=mountSupportDesk(root,{api,admin:true,mediaBase:'/api/admin/community/support/',mutateWallet:window.MirpanelTeam?undefined:(kind,input)=>api('wallet/'+kind,input)});void desk?.refresh().catch(()=>{});};window.addEventListener('admin-community-view',e=>{if(e.detail==='liveSupport')open();});if(['#liveSupport','#canli-destek'].includes(location.hash))open();
  window.addEventListener('mirpanel:problem-account-draft',({detail})=>{document.querySelector('[data-view="liveSupport"]')?.click();open();void desk?.openThread(detail.threadId,detail.text).catch(()=>{});});
  window.addEventListener('mirpanel:team-problem-draft',async event=>{
   const {threadId,text}=event.detail||{};

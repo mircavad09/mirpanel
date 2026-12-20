@@ -107,6 +107,15 @@ test('two support sessions show viewers, preserve drafts and switch promptly wit
    assert.equal(avatars.length,2);
    assert.equal(avatars[0],avatars[1],'viewer avatars share the same row');
   }
+  const beforeHide=offered.length;
+  await b.evaluate(()=>{
+   Object.defineProperty(document,'hidden',{configurable:true,value:true});
+   document.dispatchEvent(new Event('visibilitychange'));window.dispatchEvent(new Event('blur'));
+  });
+  await a.evaluate(()=>desk.refresh());
+  assert.equal(await a.locator('.ps-viewer-warning').filter({hasText:staff.name}).count(),1);
+  assert(!offered.slice(beforeHide).some(row=>row.key==='staff'&&row.threadId===null));
+  await b.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));});
   await b.locator('textarea').fill('Test typing');
   await a.evaluate(()=>desk.refresh());
   await a.locator('.ps-viewer-warning').filter({hasText:'yazır…'}).waitFor();
