@@ -362,12 +362,20 @@
  }
  void presence();setInterval(()=>void presence(),60000);document.addEventListener('visibilitychange',()=>void presence());addEventListener('pagehide',()=>void presence(true));
  if(team&&location.pathname==='/team'){
-  let visibleSince=null;
+  let measuredAt=performance.now(),activeUntil=0,activeMs=0,lastHeartbeat=-Infinity;
+  const measure=now=>{activeMs+=Math.max(0,Math.min(now,activeUntil)-measuredAt);measuredAt=now;};
+  const interact=()=>{if(document.visibilityState==='visible'){const now=performance.now();measure(now);activeUntil=now+300000;}};
+  for(const event of ['pointerdown','keydown','wheel','touchstart'])document.addEventListener(event,interact,{passive:true});
   const heartbeat=()=>{
-   if(document.visibilityState!=='visible'){visibleSince=null;return;}
-   const now=performance.now(),seconds=visibleSince===null?0:Math.min(120,Math.floor((now-visibleSince)/1000));
-   visibleSince=now;
-   void api('/api/team/activity/heartbeat',{method:'POST',body:{accountId:team.id,visibleSeconds:seconds}}).catch(()=>{});
+   const now=performance.now();
+   if(document.visibilityState!=='visible'){measuredAt=now;activeUntil=activeMs=0;return;}
+   if(now-lastHeartbeat<60000)return;
+   measure(now);
+   const seconds=Math.min(60,Math.floor(activeMs/1000));
+   lastHeartbeat=now;
+   activeMs=0;
+   const page=document.querySelector('.navBtn.active[data-view]')?.dataset.view||'overview';
+   void api('/api/team/activity/heartbeat',{method:'POST',body:{accountId:team.id,visibleSeconds:seconds,page}}).catch(()=>{});
   };
   document.addEventListener('visibilitychange',heartbeat);
   setInterval(heartbeat,60000);

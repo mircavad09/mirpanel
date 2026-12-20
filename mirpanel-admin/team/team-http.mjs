@@ -138,10 +138,10 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
      if(req.method!=='POST')return json(res,405,{code:'TEAM_METHOD'}),true;
      const s=await session(req);
      if(!s||s.invalid||!mutationOk(req,s))return json(res,403,{code:'TEAM_FORBIDDEN'}),true;
-     const {accountId,visibleSeconds}=await body(req);
+     const {accountId,visibleSeconds,page}=await body(req);
      if(accountId!=null&&accountId!==s.id)return json(res,403,{code:'TEAM_FORBIDDEN'}),true;
      if(!Number.isInteger(visibleSeconds)||visibleSeconds<0||visibleSeconds>120)return json(res,400,{code:'TEAM_ACTIVITY_INPUT'}),true;
-     if(!await store.heartbeat(s.id,visibleSeconds))return json(res,429,{code:'TEAM_ACTIVITY_RATE'}),true;
+     if(!await store.heartbeat(s.id,visibleSeconds,typeof page==='string'&&/^[a-z][a-z0-9-]{0,39}$/i.test(page)?page:''))return json(res,429,{code:'TEAM_ACTIVITY_RATE'}),true;
      return json(res,200,{ok:true}),true;
     }catch(e){return json(res,e.status||503,{code:'TEAM_ACTIVITY_UNAVAILABLE'}),true;}
    }
@@ -238,10 +238,32 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
      if(pathname==='/api/team/chat'||pathname.startsWith('/api/team/chat/')){
       if(!v2.chat||team&&!['staff','seller'].includes(team.role))return json(res,403,{error:'Komanda çatı sizə açıq deyil.',code:'TEAM_FORBIDDEN'}),true;
       const who=team?actorOf(team):{id:null,login:'owner',role:'owner'};
-      if(pathname==='/api/team/chat'&&req.method==='GET')return json(res,200,await v2.chat.messages(who)),true;
+      const query=new URL(req.url,'http://local').searchParams;
+      const room=query.get('room')||'main';
+      if(pathname==='/api/team/chat'&&req.method==='GET'){
+       const view=await v2.chat.messages(who,room);
+       const problems=room==='main'?[]:await v2.chatProblems.list(who,room,view.peers);
+       return json(res,200,{...view,problems}),true;
+      }
       if(pathname==='/api/team/chat'&&req.method==='POST')return json(res,201,await v2.chat.send(who,await body(req))),true;
-      if(pathname==='/api/team/chat/unread'&&req.method==='GET')return json(res,200,await v2.chat.unread(who)),true;
-      if(pathname==='/api/team/chat/read'&&req.method==='POST')return json(res,200,await v2.chat.read(who)),true;
+      if(pathname==='/api/team/chat/unread'&&req.method==='GET'){
+       const chat=await v2.chat.unread(who),problems=await v2.chatProblems.unread(who);
+       return json(res,200,{unread:chat.unread+problems.unread,mention:Date.parse(problems.mention)>(Date.parse(chat.mention)||0)?problems.mention:chat.mention}),true;
+      }
+      if(pathname==='/api/team/chat/read'&&req.method==='POST')return json(res,200,await v2.chat.read(who,(await body(req))?.room)),true;
+      if(pathname==='/api/team/chat/typing'&&req.method==='POST')return json(res,200,await v2.chat.typing(who,(await body(req))?.room)),true;
+      if(pathname==='/api/team/chat/problem-choices'&&req.method==='GET')return json(res,200,{choices:await v2.chatProblems.choices(who,query.get('peer'))}),true;
+      if(pathname==='/api/team/chat/problem-share'&&req.method==='POST')return json(res,200,await v2.chatProblems.share(who,await body(req))),true;
+      if(pathname==='/api/team/chat/problem-action'&&req.method==='POST')return json(res,200,await v2.chatProblems.action(who,await body(req))),true;
+      if(pathname==='/api/team/chat/problem-account'&&req.method==='POST'){
+       res.setHeader('Cache-Control','private, no-store');
+       const input=await body(req);
+       return json(res,200,await v2.chatProblems.account(who,input.id,input.room,input.reveal===true)),true;
+      }
+      if(pathname==='/api/team/chat/problem-file'&&req.method==='GET'){
+       const file=await v2.chatProblems.file(who,query.get('id'),room,query.get('file'));
+       res.writeHead(200,{'Content-Type':file.mime,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});res.end(file.bytes);return true;
+      }
       if(pathname==='/api/team/chat/lang'&&req.method==='GET')return json(res,200,await v2.chat.getLang(who)),true;
       if(pathname==='/api/team/chat/lang'&&req.method==='POST')return json(res,200,await v2.chat.setLang(who,(await body(req))?.lang)),true;
       return json(res,405,{error:'Metod dəstəklənmir.'}),true;}

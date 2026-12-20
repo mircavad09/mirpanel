@@ -89,7 +89,7 @@ export function createTeamStore(getPool,{now=Date.now}={}){
  return {
   ready,
   async recordLogin(id){return recordTeamActivity(await ready(),id,now());},
-  async heartbeat(id,seconds){return recordTeamActivity(await ready(),id,now(),seconds);},
+  async heartbeat(id,seconds,page){return recordTeamActivity(await ready(),id,now(),seconds,page);},
   async activity(){return readTeamActivity(await ready(),now());},
   async list(){const pool=await ready();const {rows}=await pool.query(`select a.*, greatest((select max(t.locked_until) from mirpanel_community.team_login_attempts t
    where t.account_id=a.id and t.locked_until>clock_timestamp()),g.locked_until) as login_lock from mirpanel_community.team_accounts a

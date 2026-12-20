@@ -98,6 +98,11 @@ export async function openProblemStock({api,endpoint,source,button,productName,t
  replacement.append(set);
  if(!single)replacement.append(selectBar,wrap);
  replacement.append(footer);form.append(separator,replacement);form.hidden=false;
+ if(window.MirpanelTeam?.role!=='seller'&&window.MirpanelTeamChat?.shareProblem){
+  const share=makeButton('📤 Satıcıya göndər');form.insertBefore(share,separator);
+  share.onclick=async()=>{share.disabled=true;try{for(const row of selected())await window.MirpanelTeamChat.shareProblem(source,row.id);status.textContent=t('Problem kartı satıcıya göndərildi.');}catch(error){status.textContent=error.message;}finally{share.disabled=false;}};
+ }
+
  const selected=()=>items.filter(row=>row.check.checked);
  let busy=false,pending=null,available=0,countRevision=0;
  const stockRows=()=>selected().map(row=>({deliveryId:row.id}));

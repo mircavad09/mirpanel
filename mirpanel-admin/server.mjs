@@ -1654,7 +1654,7 @@ const customerView=createCustomerView({
 });
 
 // Team panels v2 data (profiles, templates, quick questions, order info requests). New tables only.
-const teamV2=createTeamV2(()=>ownerCommunity.integrationPool(),{security:createPaymentSecurity(config)});
+const teamV2=createTeamV2(()=>ownerCommunity.integrationPool(),{security:createPaymentSecurity(config),loadCatalog:async()=>extractAdminState((await getAppFile()).source)});
 const teamSellerFinance=createSellerFinance({getPool:()=>ownerCommunity.integrationPool(),
  loadCatalog:async()=>extractAdminState((await getAppFile()).source),
  security:createPaymentSecurity(config),secret:config.tokenSecret,onDelivered:()=>{sellerStockChanged();return ownerCommunity.wakeOrderMail();}});
