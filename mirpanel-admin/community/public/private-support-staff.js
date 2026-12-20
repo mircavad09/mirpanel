@@ -298,7 +298,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
  async function openReportedProblem(threadId,data,report,trigger,automatic=false){
   if(data.canViewOrderDetails&&report.deliveryId){
    try{
-    const {openProblemStock}=await import('/problem-stock-admin.js?v=bulk-replacement-1');
+    const {openProblemStock}=await import('/problem-stock-admin.js?v=problem-modal-i2-1');
     if(automatic&&(!canAutoOpen()||!report.replacementSource))return;
     const requestAdmin=async(path,options)=>{
      const session=await fetch('/api/session',{credentials:'same-origin',cache:'no-store'});
@@ -311,7 +311,11 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
     };
     await openProblemStock({api:requestAdmin,endpoint:'/api/admin/payment-ready-stock/problem',source:admin?report.replacementSource:null,button:trigger,
      productName:report.title,translate:x=>x,deliveryId:report.deliveryId,report:{...report,code:report.orderCode,customer:data.customerName},
-     readCurrent:()=>window.MirpanelTeam?.role==='staff'?requestAdmin('/api/admin/payment-orders/'+encodeURIComponent(report.orderId)+'/delivered-accounts'):api('order',null,'?id='+encodeURIComponent(threadId)+'&order='+encodeURIComponent(report.orderId)+'&delivered=1'),
+     readCurrent:(row,reveal)=>{
+      const query=new URLSearchParams({problemDelivery:row.deliveryId,reveal:reveal?'1':'0'});
+      return window.MirpanelTeam?.role==='staff'?requestAdmin('/api/admin/payment-orders/'+encodeURIComponent(report.orderId)+'/delivered-accounts?'+query):
+       api('order',null,'?'+new URLSearchParams({id:threadId,order:report.orderId,delivered:'1',...Object.fromEntries(query)}));
+     },
      resolveWorking:row=>api('problem-account-works',{threadId,orderId:report.orderId,deliveryId:row.deliveryId}),
      openDraft:openProblemDraft,onSent:load});return;
    }catch(error){say(error);}

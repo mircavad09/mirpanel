@@ -1,104 +1,99 @@
-.problemStockDialog[open]{box-sizing:border-box;display:block;width:min(780px,calc(100% - 24px));max-width:none;max-height:calc(100dvh - 24px);overflow:auto;margin:auto;padding:20px;background:#16171b;color:#e8e8ea;border:1px solid #c79a1a;border-radius:18px;font-family:"Segoe UI",Arial,sans-serif}
+.problemStockDialog[open]{box-sizing:border-box;display:flex;flex-direction:column;width:min(700px,calc(100% - 24px));max-width:none;max-height:calc(100dvh - 24px);overflow:hidden;margin:auto;padding:18px;background:#14171e;color:#e8e8ea;border:1px solid #ffd84d;border-radius:16px;font-family:"Segoe UI",Arial,sans-serif}
 .problemStockDialog::backdrop{background:#0b0c0fdf}
-.problemStockDialog .problemStockHeading{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:14px}
+.problemStockDialog .problemStockHeading{display:flex;gap:8px;flex:none;align-items:flex-start;justify-content:space-between;margin-bottom:10px}
+.problemStockHeading>div{min-width:0}
 .problemStockDialog .problemStockHeading h3{font-size:20px;font-weight:800;margin:0}
-.problemStockDialog .problemStockHeading small{font-size:13px;color:#999}
-.problemStockDialog .problemStockHeading button{width:34px;height:34px;min-height:0;border:1px solid #f5c400;border-radius:9px;padding:0;flex:none;background:transparent;color:inherit}
-.problemStockDialog [role=status]:empty,.problemStockDialog [hidden]{display:none}
-.problemStockCurrent{position:relative;padding:14px;margin-bottom:14px;border:1px solid #2f6b44;border-radius:14px;background:linear-gradient(180deg,#112418,#16171b)}
-.problemStockNew{position:absolute;top:-10px;left:14px;background:#f5c400;color:#111;font-size:11px;font-weight:800;padding:2px 8px;border-radius:8px}
-.problemStockCurrentHeading{display:flex;align-items:center;gap:12px;margin-bottom:12px}
-.problemStockCurrentHeading small{display:block;color:#9a9ca3;font-size:12px}
-.problemStockLogo{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:10px;background:#0f2a44;color:#8fd0ff;font-size:10px;font-weight:700;object-fit:cover}
-.problemStockCurrentTag{margin-left:auto;border-radius:20px;background:#1f7a3a;color:#fff;padding:3px 9px;font-size:12px}
-.problemStockCredential{display:grid;grid-template-columns:110px minmax(0,1fr) auto;gap:8px;align-items:center;margin-bottom:8px}
-.problemStockCredential>span{font-size:12px;color:#9a9ca3}
-.problemStockCredential>div:first-of-type{background:#0f1013;border:1px solid #2a2c33;border-radius:9px;padding:9px 12px;font:14px Consolas,monospace;overflow-wrap:anywhere}
-.problemStockCredential>div:last-child{display:flex;gap:6px}
-.problemStockDialog .problemStockCredential button{width:34px;height:34px;min-height:0;border:1px solid #2a2c33;border-radius:8px;background:transparent;color:inherit;padding:0;font-size:14px}
-.problemStockDecision{display:flex;gap:8px;margin-top:10px}
-.problemStockDialog .problemStockDecision button{flex:1;min-height:40px;padding:3px 7px;border-radius:10px;background:none;font:600 13px "Segoe UI",Arial,sans-serif;white-space:normal}
-.problemStockDialog .problemStockDecision button:first-child{border:1px solid #2f6b44;color:#4ade80}
-.problemStockDialog .problemStockDecision button:last-child{border:1px solid #6b2f2f;color:#ff8a8a}
-.problemStockHistory{margin-top:10px;font-size:12px;color:#7d8088}
-.problemStockDialog .problemStockMobileText{display:none}
-.problemStockDialog.problemStockBulk[open]{display:flex;flex-direction:column;width:min(798px,calc(100% - 24px));overflow:hidden;padding:18px;background:#14171e;border:1px solid #ffd84d;border-radius:16px}
-.problemStockBulk .problemStockBody{overflow:auto;min-height:0;overscroll-behavior:contain}
-.problemStockBulk .problemStockHeading{margin-bottom:12px}
-.problemStockBulk .problemStockHeading small{color:#9aa;font-size:12px}
-.problemStockBulk .problemStockHeading button{width:32px;height:32px;border-color:#ffd84d;border-radius:8px}
-.problemStockBroken{margin-bottom:12px;padding:12px;background:#1d1214;border:1px solid #c0392b;border-radius:12px}
-.problemStockBroken .problemStockCurrentHeading{gap:10px;margin-bottom:8px}
-.problemStockBroken .problemStockLogo{width:38px;height:38px;border-radius:8px;background:#1e3a5f}
-.problemStockBroken .problemStockCurrentTag{background:#c0392b;color:#fff;font-size:11px;font-weight:700;padding:2px 8px;border-radius:10px}
-.problemStockBroken .problemStockCredential{grid-template-columns:60px minmax(0,1fr);margin:0}
-.problemStockBroken .problemStockCredential>div:first-of-type{font:12px Consolas,monospace;padding:7px 10px;background:#0d0f14;border:1px solid #2a2e38;border-radius:8px}
-.problemStockBuyers{margin-bottom:12px;padding:12px;background:#221a0b;border:1px solid #ffb020;border-radius:12px}
-.problemStockBuyers h4{margin:0 0 4px;color:#ffb020;font-size:14px}
-.problemStockBuyers p{margin:8px 0 0;color:#9aa;font-size:11.5px}
-.problemStockBuyer{display:flex;align-items:center;gap:10px;margin-top:8px;padding:9px 10px;border:1px solid #2a2e38;border-radius:10px;background:#14171e;font-size:12.5px;overflow-wrap:anywhere}
-.problemStockBuyer.is-done{opacity:.6;border-style:dashed;background:#101a13;border-color:#2f6b45}
-.problemStockBuyer small{display:block;color:#9aa;font-size:11px}
-.problemStockBuyer small.is-reported{color:#ff8a8a}
-.problemStockDialog .problemStockBuyer input[type=checkbox]{appearance:none;display:grid;place-items:center;width:18px;height:18px;min-width:0;min-height:0;margin:0;padding:0;flex:none;border:0;border-radius:4px;background:#333;color:#111;cursor:pointer}
+.problemStockHeading small{display:block;font-size:12px;color:#9aa;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.problemStockDialog .problemStockHeading button{width:32px;height:32px;min-height:0;flex:none;border:1px solid #ffd84d;border-radius:8px;padding:0;background:transparent;color:inherit}
+.problemStockDialog [role=status]:empty,.problemStockDialog [hidden],.problemStockDialog .problemStockMobileText{display:none}
+.problemStockBody{min-height:0;overflow:auto;overscroll-behavior:contain;padding-top:9px}
+.problemStockCurrent,.problemStockBroken{position:relative;padding:12px;margin-bottom:12px;border:1px solid #2f8a4f;border-radius:12px;background:#122017}
+.problemStockBroken{border-color:#c0392b;background:#1d1214}
+.problemStockNew{position:absolute;top:-10px;left:12px;background:#ffd84d;color:#111;font-size:10px;font-weight:800;padding:1px 7px;border-radius:6px}
+.problemStockCurrentHeading{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.problemStockCurrentHeading>div{min-width:0}
+.problemStockCurrentHeading small{display:block;color:#9aa;font-size:11px;overflow-wrap:anywhere}
+.problemStockLogo{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:8px;background:#0f2a4a;color:#3b9eff;font-size:10px;font-weight:800;object-fit:cover}
+.problemStockCurrentTag{margin-left:auto;border-radius:10px;background:#1f7a3f;color:#fff;padding:2px 9px;font-size:11px;font-weight:700}
+.problemStockBroken .problemStockCurrentTag{background:#c0392b}
+.problemStockCredential{display:grid;grid-template-columns:90px minmax(0,1fr) auto;gap:8px;align-items:center;margin-bottom:8px}
+.problemStockCredential>span{font-size:12px;color:#9aa}
+.problemStockCredential>div:first-of-type{background:#0d0f14;border:1px solid #2a2e38;border-radius:8px;padding:8px 10px;font:12.5px Consolas,monospace;overflow-wrap:anywhere}
+.problemStockCredential>div:last-child{display:flex;gap:8px}
+.problemStockDialog .problemStockCredential button{width:32px;height:32px;min-height:0;border:1px solid #2a2e38;border-radius:8px;background:transparent;color:inherit;padding:0}
+.problemStockDecision{display:flex;gap:8px;margin-top:8px}
+.problemStockDialog .problemStockDecision button{flex:1;min-height:38px;padding:5px 7px;border-radius:8px;background:none;font:700 13px "Segoe UI",Arial,sans-serif;white-space:normal}
+.problemStockDialog .problemStockDecision button:first-child{border:1px solid #2f8a4f;color:#3ad37a}
+.problemStockDialog .problemStockDecision button:last-child{border:1px solid #c0392b;color:#ff6b6b}
+.problemStockDialog .problemStockBroken .problemStockDecision button:first-child{border-color:#214d30;color:#6a9a7d}
+.problemStockDialog .problemStockBroken .problemStockDecision button:last-child{background:#c0392b;color:#fff;opacity:1}
+.problemStockHistory{margin-top:8px;font-size:11px;color:#9aa}
+.problemStockDialog .problemStockShare{width:100%;border:1px solid #2a2e38;border-radius:10px;padding:10px;background:#181b22;color:#e8e8ea;font:700 13px "Segoe UI",Arial,sans-serif;margin-bottom:12px}
+.problemStockFields{min-width:0;margin:0;padding:0;border:0}
+.problemStockFields legend{padding:0;margin:0 0 8px;color:#9aa;font-size:11px;letter-spacing:.35px}
+.problemStockBulk .problemStockFields legend{color:#3ad37a}
+.problemStockEntry,.problemStockRoom{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;margin-bottom:8px}
+.problemStockRoom{grid-template-columns:1fr 1fr}
+.problemStockFields input,.problemStockFields button{box-sizing:border-box;width:100%;min-width:0;height:36px;padding:7px 10px;border:1px solid #2a2e38;border-radius:8px;background:#0f1116;color:#e8e8ea;font:12.5px "Segoe UI",Arial,sans-serif}
+.problemStockFields button{width:auto;min-width:104px;font-weight:700;color:#ffd84d;border-color:#ffd84d}
+.problemStockFields :disabled{opacity:.62}
+.problemStockFields button:disabled{border-color:#2a2e38;color:#9aa}
+.problemStockEntry[data-stock] input{border-color:#3ad37a}
+.problemStockEntry[data-stock] input::placeholder{color:#bcebd1}
+.problemStockHint{margin:7px 0 0;color:#9aa;font-size:11px}
+.problemStockBuyers{margin-bottom:12px;padding:9px 12px;background:#221a0b;border:1px solid #ffb020;border-radius:12px}
+.problemStockBuyers h4{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0 0 5px;color:#ffb020;font-size:13px}
+.problemStockBuyers h4 button{flex:none;border:0;padding:4px;background:transparent;color:#dfd5be;font:12px "Segoe UI",Arial,sans-serif}
+.problemStockBuyerList{--row-height:34px;max-height:calc(5 * var(--row-height));overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.problemStockBuyer{box-sizing:border-box;display:flex;align-items:center;gap:7px;padding:3px 6px;border-bottom:1px solid #302612;height:var(--row-height);font-size:12.5px;white-space:nowrap}
+.problemStockBuyerName{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.problemStockBuyerName:empty{display:none}
+.problemStockBuyerCode{color:#9aa;font-size:11px;flex:none}
+.problemStockBuyerStatus,.problemStockSent{flex:none;border-radius:8px;padding:1px 6px;background:#23262d;color:#adb7bf;font-size:10.5px}
+.problemStockBuyerStatus.is-reported{background:#3a1515;color:#ff9a9a}
+.problemStockSent{background:#16301d;color:#77e8a0}
+.problemStockDialog .problemStockBuyer input[type=checkbox]{appearance:none;display:grid;place-items:center;width:16px;height:16px;min-width:0;min-height:0;margin:0;padding:0;flex:none;border:0;border-radius:4px;background:#3f3a2c;color:#111;cursor:pointer}
 .problemStockDialog .problemStockBuyer input:checked{background:#ffd84d}
-.problemStockDialog .problemStockBuyer input:checked::before{content:'✓';position:static;transform:none;font:900 12px/1 'Segoe UI',Arial,sans-serif}
+.problemStockDialog .problemStockBuyer input:checked::before{content:'✓';position:static;transform:none;font:900 12px/1 "Segoe UI",Arial,sans-serif}
 .problemStockBuyer input:focus-visible{outline:2px solid #fff;outline-offset:3px}
-.problemStockBuyerAvatar{display:grid;place-items:center;width:30px;height:30px;flex:none;border-radius:50%;background:#2f8a4f;font-size:11px;font-weight:700}
+.problemStockBuyerAvatar{display:grid;place-items:center;width:22px;height:22px;flex:none;border-radius:50%;background:#2f8a4f;font-size:9px;font-weight:700}
 .problemStockBuyer:nth-of-type(2n) .problemStockBuyerAvatar{background:#4a5a8a}
-.problemStockNext,.problemStockSent{margin-left:auto;color:#3ad37a;text-align:right;font-size:11.5px}
-.problemStockNext{font-family:Consolas,monospace}
-.problemStockSent{font-weight:700}
-.problemStockBulkFooter{flex:none}
-.problemStockDialog .problemStockSend.btn{display:block;width:100%;min-height:46px;margin:0;padding:13px;border:0;border-radius:12px;background:linear-gradient(90deg,#ffd84d,#f0a500);color:#111;font:800 15px "Segoe UI",Arial,sans-serif}
-.problemStockDialog .problemStockSend.btn:disabled{opacity:.55}
-@media(max-width:600px){
- .problemStockDialog[open]{padding:14px}
- .problemStockCredential{grid-template-columns:70px minmax(0,1fr) auto;gap:5px}
- .problemStockCurrentHeading{gap:8px}
- .problemStockCurrentTag{max-width:95px}
-}
+.problemStockMore{margin-top:5px;color:#ffd84d;text-align:center;font-size:11px}
+.problemStockMore:empty{display:none}
+.problemStockBulkFooter{flex:none;padding-top:8px}
+.problemStockDialog .problemStockSend.btn{display:block;width:100%;min-height:44px;margin:0;padding:10px;border:0;border-radius:12px;background:linear-gradient(90deg,#ffd84d,#f0a500);color:#111;font:800 15px "Segoe UI",Arial,sans-serif}
+.problemStockDialog .problemStockSend.btn:disabled{background:#3a3320;color:#a39465}
 @media(width < 768px){
  dialog.problemStockDialog[open],dialog.problemStockDialog[open]:not([data-mobile-inline]){
   position:fixed!important;inset:auto 0 0!important;inline-size:100%!important;max-inline-size:none!important;
-  block-size:auto!important;max-block-size:70dvh!important;margin:0!important;display:block;overflow:auto;overscroll-behavior:contain;
-  padding:8px 14px max(14px,env(safe-area-inset-bottom))!important;
-  border:1px solid #2a2c33;border-width:1px 0 0;border-radius:20px 20px 0 0!important;
+  block-size:auto!important;max-block-size:calc(100dvh - 16px)!important;margin:0!important;display:flex;overflow:hidden;
+  padding:12px 12px max(12px,env(safe-area-inset-bottom))!important;
+  border:1px solid #ffd84d;border-width:1px 0 0;border-radius:18px 18px 0 0!important;
  }
- .problemStockDialog::before{content:'';display:block;width:40px;height:4px;border-radius:2px;background:#3a3c44;margin:0 auto 8px}
  .problemStockDialog::backdrop{background:#0009}
- .problemStockDialog>.mpMobileDialogClose{display:none!important}
- .problemStockDialog .problemStockHeading{position:sticky;top:-8px;z-index:1;align-items:center;background:#16171b;margin-bottom:8px;padding:4px 0}
- .problemStockDialog .problemStockHeading h3{font-size:15px}
- .problemStockDialog .problemStockHeading small{font-size:11px}
- .problemStockDialog .problemStockHeading button{border-color:#2a2c33}
- .problemStockDialog .problemStockCurrent{padding:9px;margin-bottom:8px;border-radius:12px;background:#16171b}
- .problemStockDialog .problemStockCurrentHeading{gap:6px;margin-bottom:6px;font-size:12.5px}
- .problemStockDialog .problemStockCurrentHeading small{font-size:10.5px}
- .problemStockDialog .problemStockLogo{width:26px;height:26px}
- .problemStockDialog .problemStockCurrentTag{padding:2px 5px;background:none;color:#6ee7a0;font-size:10px}
- .problemStockDialog .problemStockCredential{grid-template-columns:51px minmax(0,1fr) auto;gap:5px;margin-bottom:5px;padding:6px 8px;border:1px solid #2a2c33;border-radius:9px}
- .problemStockDialog .problemStockCredential>div:first-of-type{border:0;padding:0;background:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
- .problemStockDialog .problemStockCredential button{width:26px;height:26px}
- .problemStockDialog .problemStockDecision{margin-top:6px}
- .problemStockDialog .problemStockDecision button{min-height:34px;font-size:12px}
-}
-
-@media(width < 768px){
- dialog.problemStockDialog.problemStockBulk[open]:not([data-mobile-inline]){
-  display:flex;background:#14171e;border-top:1px solid #ffd84d;
-  padding:14px 14px max(22px,env(safe-area-inset-bottom))!important;
- }
- .problemStockDialog.problemStockBulk::before{display:none}
- .problemStockBulk .problemStockHeading{position:static;background:transparent;margin-bottom:8px;padding:0}
- .problemStockBulk .problemStockHeading h3{font-size:16px}
- .problemStockDialog.problemStockBulk .problemStockHeading button{border-color:#ffd84d}
- .problemStockBulk .problemStockHeading small{font-size:11px}
- .problemStockBulk .problemStockDesktopText,.problemStockBroken,.problemStockBuyers p,.problemStockBuyerAvatar,.problemStockNext{display:none}
+ .problemStockDialog>.mpMobileDialogClose,.problemStockDialog.problemStockBulk .problemStockDesktopText{display:none!important}
  .problemStockDialog.problemStockBulk .problemStockMobileText{display:inline}
- .problemStockBuyers{padding:9px;margin-bottom:10px}
- .problemStockBuyers h4{font-size:13px}
- .problemStockBuyer{padding:8px;margin-top:6px;flex-wrap:wrap}
- .problemStockSent{margin-left:28px;text-align:left}
- .problemStockDialog .problemStockSend.btn{padding:14px}
+ .problemStockDialog .problemStockHeading{margin-bottom:3px}
+ .problemStockDialog .problemStockHeading h3{font-size:16px}
+ .problemStockDialog .problemStockHeading small{font-size:11px}
+ .problemStockCurrent,.problemStockBroken{padding:8px;margin-bottom:8px}
+ .problemStockCurrentHeading{gap:6px;font-size:12px}
+ .problemStockLogo{width:29px;height:29px}
+ .problemStockCurrentTag{max-width:97px;font-size:10px}
+ .problemStockCredential{grid-template-columns:48px minmax(0,1fr) auto;gap:5px;margin-bottom:5px}
+ .problemStockCredential>div:first-of-type{padding:6px;font-size:12px}
+ .problemStockDialog .problemStockCredential button{width:28px;height:28px}
+ .problemStockDialog .problemStockDecision button{min-height:34px;font-size:12px}
+ .problemStockBroken .problemStockCurrentHeading{display:none}
+ .problemStockBroken{background:none;border:0;padding:0}
+ .problemStockBroken .problemStockDecision{margin:0}
+ .problemStockBuyers{padding:8px;margin-bottom:10px}
+ .problemStockBuyers h4{font-size:12px}
+ .problemStockBuyers h4 button{font-size:11px}
+ .problemStockBuyerList{max-height:calc(3 * var(--row-height))}
+ .problemStockBuyer{font-size:12px;gap:5px;padding-inline:2px}
+ .problemStockBuyerStatus,.problemStockSent{margin-left:auto;max-width:44%;overflow:hidden;text-overflow:ellipsis}
+ .problemStockEntry{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:5px}
+ .problemStockFields button{min-width:0;padding-inline:6px}
+ .problemStockDialog .problemStockSend.btn{font-size:14px}
 }

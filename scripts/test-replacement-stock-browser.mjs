@@ -56,12 +56,13 @@ try{
  const dialog=page.locator('.problemStockDialog');
  const send=dialog.getByRole('button',{name:/Əvəzləməni göndər/});
  await dialog.getByRole('button',{name:'✗ Hesab həqiqətən xarabdır'}).click();
- await send.click();
+ await dialog.getByRole('button',{name:/Stok/}).click();
  await dialog.getByText('Stokda uyğun hesab yoxdur.',{exact:true}).waitFor();
  await dialog.getByRole('button',{name:'Bağla',exact:true}).click();
  await page.evaluate(()=>{window.available=true;});
  await page.locator('#open').click();
  await dialog.getByRole('button',{name:'✗ Hesab həqiqətən xarabdır'}).click();
+ await dialog.getByRole('button',{name:/Stok/}).click();
  await send.click();
  await dialog.getByText('1 sifarişə əvəzləmə göndərildi.',{exact:true}).waitFor();
  const commands=await page.evaluate(()=>window.requests.filter(x=>x.action==='send'));

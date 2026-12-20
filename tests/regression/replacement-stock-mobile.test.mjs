@@ -83,7 +83,7 @@ test('mobile stock refresh preserves card identity, sold search and stock reserv
   const dialog=page.locator('.problemStockDialog');
   await dialog.getByRole('button',{name:'✗ Hesab həqiqətən xarabdır'}).click();
   await dialog.getByRole('button',{name:/Əvəzləməni göndər · 1/}).waitFor();
-  const box=await dialog.boundingBox();assert.equal(Math.round(box.width),390);assert(box.height<=800*.7+1);assert.equal(Math.round(box.y+box.height),800);
+  const box=await dialog.boundingBox();assert.equal(Math.round(box.width),390);assert(box.height<=800-16+1);assert.equal(Math.round(box.y+box.height),800);
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   assert.equal(await dialog.locator('.mpMobileDialogClose:visible').count(),0);
   await dialog.locator('.problemStockHeading button').click();

@@ -46,7 +46,7 @@ function correctionHistory(value,at){
 
 // A separate, read-only, private order query. No service keys or contact/profile
 // passwords are returned, and seller grants are checked before decryption.
-export async function readDeliveredAccounts(c,security,id,{team=null,catalog={products:[]}}={}){
+export async function readDeliveredAccounts(c,security,id,{team=null,catalog={products:[]},problemAccount}={}){
  const order=(await c.query(`select o.id,o.order_code,o.product_id,o.product_title,o.plan_id,o.plan_name,o.quantity,o.amount,o.status,
   o.payment_confirmed,o.completed_at,o.checkout_snapshot,o.fulfillment_cancellation,to_jsonb(o)->>'fulfillment_hold' fulfillment_hold,l.user_id
   from public.payment_orders o left join ${S}community_order_owners l on l.order_id=o.id where o.id=$1`,[id])).rows[0];
@@ -158,6 +158,15 @@ export async function readDeliveredAccounts(c,security,id,{team=null,catalog={pr
   if(!saved.length&&own&&['approved','completed'].includes(order.status)&&order.completed_at&&submitted&&fields(submitted).length)
    block.accounts.push({at:order.completed_at,kind:'own',fields:fields(submitted),history:[]});
   result.push(block);
+ }
+ if(problemAccount){
+  return {cancelled,lines:result.flatMap(({index,title,plan,image,accounts})=>{
+   const account=accounts.find(item=>item.deliveryId===problemAccount.id);
+   if(!account)return [];
+   const {deliveryId,at,fields:items,history}=account;
+   const safeFields=items.filter(field=>problemAccount.reveal?['password','pin','roomCode'].includes(field.key):field.key!=='code');
+   return [{index,title,plan,image,accounts:[{deliveryId,at,history,fields:safeFields.map(field=>!problemAccount.reveal&&['password','pin','roomCode'].includes(field.key)?{...field,value:null}:field)}]}];
+  })};
  }
  return {cancelled,lines:result};
 }

@@ -1070,7 +1070,8 @@ export function createPaymentSystem(options) {
           const team=options.readyStockTeam?.(request)||null;
           const catalog=await loadCatalog();
           await db.query('begin isolation level repeatable read read only');
-          const result=await readDeliveredAccounts(db,security,id,{team,catalog});
+          const problemDelivery=url.searchParams.get('problemDelivery');
+          const result=await readDeliveredAccounts(db,security,id,{team,catalog,problemAccount:problemDelivery===null?undefined:{id:problemDelivery,reveal:url.searchParams.get('reveal')==='1'}});
           await db.query('commit');
           json(response,200,result);return true;
         }catch(error){await db.query('rollback').catch(()=>{});throw Object.assign(Error(error.status===403?'Bu sifariş sizə aid deyil.':error.status===404?'Sifariş tapılmadı.':'Təhvil məlumatı açıla bilmədi.'),{status:[403,404].includes(error.status)?error.status:503});}
