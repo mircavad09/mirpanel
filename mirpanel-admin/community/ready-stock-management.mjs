@@ -139,6 +139,8 @@ export async function manageReadyAccount(pool,security,catalog,actor,input,revie
   }
   if(action==='ready'){
    const original=decode(security,{...row,message_cipher:row.review_original_cipher});
+   if(row.review_reason==='Problemli hesab · əvəzlənib'&&original.account?.email&&
+    data.account?.email?.trim().toLowerCase()===original.account.email.trim().toLowerCase())throw fail(409,'Bu problemli e-poçt yenidən satışa çıxarıla bilməz.');
    if(!data.account?.email||!data.account?.password||data.account.password===original.account?.password||(!original.account&&String(original.message||'').includes(data.account.password))||
     (original.account?.password&&String(data.message||'').includes(original.account.password)))throw fail(409,'Əvvəl hesabın şifrəsini dəyişin.');
    if(!p||!match)throw fail(409,'Hesabın paketi kataloqla uyğun deyil.');

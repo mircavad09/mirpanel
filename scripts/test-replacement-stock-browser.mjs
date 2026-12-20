@@ -11,13 +11,13 @@ const server=createServer(async(req,res)=>{
   return res.end(`<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/ready-stock-admin.css"><main></main><button id="open">Open</button><script type="module">
    import {openProblemStock} from '/problem-stock-admin.js';
    import {createStockBrowser} from '/ready-stock-browser.js';
-   window.requests=[];window.available=0;
+   window.requests=[];window.available=false;
    document.querySelector('#open').onclick=()=>openProblemStock({endpoint:'/mock',source:{id:'unit',kind:'account',productId:'capcut'},
     button:document.querySelector('#open'),translate:x=>x,productName:'CapCut',api:async(_url,{body})=>{
      const req=JSON.parse(body);window.requests.push(req);
      if(req.action==='open')return {rows:[{deliveryId:'delivery',code:'100',customer:'Test Buyer',expiresOn:'2030-01-01'}]};
-     if(req.action==='count')return {rows:[{deliveryId:'delivery',count:window.available}]};
-     if(req.action==='reserve')return {rows:[{deliveryId:'delivery',id:'target',email:'numune@example.com',password:'Test-Pass-123',expiresAt:new Date(Date.now()+900000)}]};
+     if(req.action==='bulk')return {rows:[{deliveryId:'delivery',code:'100',customer:'Test Buyer',reported:true,nextEmail:window.available?'new…@example.com':null}]};
+     if(!window.available)throw Object.assign(Error('Stokda uyğun hesab yoxdur.'),{status:409});
      return {sent:1};
     }});
    const day='2026-02-01T00:00:00Z';
@@ -53,23 +53,20 @@ try{
  const errors=[];page.on('pageerror',err=>errors.push(err.message));
  await page.goto('http://127.0.0.1:'+server.address().port);
  await page.locator('#open').click();
- const dialog=page.locator('.problemStockDialog'),take=dialog.getByRole('button',{name:'📦 Stokdan'});
+ const dialog=page.locator('.problemStockDialog');
+ const send=dialog.getByRole('button',{name:/Əvəzləməni göndər/});
  await dialog.getByRole('button',{name:'✗ Hesab həqiqətən xarabdır'}).click();
- await dialog.getByText('Stokda hazır hesab yoxdur',{exact:true}).waitFor();
- assert.equal(await take.isDisabled(),true);
+ await send.click();
+ await dialog.getByText('Stokda uyğun hesab yoxdur.',{exact:true}).waitFor();
  await dialog.getByRole('button',{name:'Bağla',exact:true}).click();
- await page.evaluate(()=>{window.available=2;});
+ await page.evaluate(()=>{window.available=true;});
  await page.locator('#open').click();
  await dialog.getByRole('button',{name:'✗ Hesab həqiqətən xarabdır'}).click();
- await dialog.getByText('Stokda uyğun hesab: 2',{exact:true}).waitFor();
- await take.click();
- await dialog.getByText('Stok məlumatları dolduruldu.',{exact:true}).waitFor();
- assert.equal(await dialog.locator('input[name=email]').inputValue(),'numune@example.com');
+ await send.click();
+ await dialog.getByText('1 sifarişə əvəzləmə göndərildi.',{exact:true}).waitFor();
+ const commands=await page.evaluate(()=>window.requests.filter(x=>x.action==='send'));
+ assert(commands.every(x=>x.bulk&&x.rows.length===1&&Object.keys(x.rows[0]).join()==='deliveryId'));
  await dialog.getByRole('button',{name:'Bağla',exact:true}).click();
- await page.waitForFunction(()=>window.requests.some(x=>x.action==='release'));
- const actions=await page.evaluate(()=>window.requests.map(({action,draftId})=>({action,draftId})));
- assert.equal(actions.find(x=>x.action==='reserve').draftId,actions.find(x=>x.action==='release').draftId);
- assert.equal(actions.some(x=>x.action==='send'),false);
  await page.locator('[data-stock-record="account:ready"]').getByRole('button',{name:'Redaktə et'}).click();
  assert.deepEqual(await page.evaluate(()=>window.edited),['ready','edit']);
  assert.equal(await page.locator('[data-stock-record="account:ready"] .readyStockRecordOperations').count(),0);

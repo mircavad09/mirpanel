@@ -251,6 +251,41 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
    for(const row of nextRows){if(row===cursor)cursor=cursor.nextElementSibling;else queue.insertBefore(row,cursor);}}
   if(!mobile.matches||admin&&!root.classList.contains('ps-chat-open'))queue.scrollTop=previousScroll;
  }
+ const canAutoOpen=()=>alive&&admin&&!document.hidden&&
+  !detail.querySelector('.ps-compose textarea')?.value.trim()&&!composer?.state?.file&&!document.querySelector('dialog[open]');
+ async function openReportedProblem(threadId,data,report,trigger,automatic=false){
+  if(data.canViewOrderDetails&&report.deliveryId){
+   try{
+    const {openProblemStock}=await import('/problem-stock-admin.js?v=bulk-replacement-1');
+    if(automatic&&(!canAutoOpen()||!report.replacementSource))return;
+    const requestAdmin=async(path,options)=>{
+     const session=await fetch('/api/session',{credentials:'same-origin',cache:'no-store'});
+     if(!session.ok)throw Error('Admin sessiyası bitib.');
+     const csrf=(await session.json()).csrfToken;
+     const response=await fetch(path,{...options,credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf}});
+     const result=await response.json();
+     if(!response.ok)throw Object.assign(Error(result.error||'Əvəzləmə açıla bilmədi.'),{status:response.status});
+     return result;
+    };
+    await openProblemStock({api:requestAdmin,endpoint:'/api/admin/payment-ready-stock/problem',source:admin?report.replacementSource:null,button:trigger,
+     productName:report.title,translate:x=>x,deliveryId:report.deliveryId,report:{...report,code:report.orderCode,customer:data.customerName},
+     readCurrent:()=>window.MirpanelTeam?.role==='staff'?requestAdmin('/api/admin/payment-orders/'+encodeURIComponent(report.orderId)+'/delivered-accounts'):api('order',null,'?id='+encodeURIComponent(threadId)+'&order='+encodeURIComponent(report.orderId)+'&delivered=1'),
+     resolveWorking:row=>api('problem-account-works',{threadId,orderId:report.orderId,deliveryId:row.deliveryId}),
+     openDraft:openProblemDraft,onSent:load});return;
+   }catch(error){say(error);}
+  }
+  if(!automatic)showOrders(threadId,trigger,report.orderId);
+ }
+ let openingReport=false;
+ async function openNewReport(event){
+  if(openingReport||!canAutoOpen())return;
+  openingReport=true;
+  try{
+   const data=await api('thread',null,'?id='+encodeURIComponent(event.thread_id));
+   const report=data.messages.find(message=>message.id===event.id&&message.sender==='customer')?.problemPayload;
+   if(report?.kind==='report'&&canAutoOpen())await openReportedProblem(event.thread_id,data,report,null,true);
+  }finally{openingReport=false;}
+ }
  let reloadQueued=false;
  async function load(){
   if(!alive)return;
@@ -475,27 +510,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
    const prev=ordered[i-1],next=ordered[i+1],key=operatorKey(m);
    const contiguous=(left,right)=>left&&right&&left.previousThread===right.previousThread&&!events.some(e=>Date.parse(e.at)>Date.parse(left.created_at)&&Date.parse(e.at)<=Date.parse(right.created_at));
    const grouped=key?operatorKey(prev)===key&&contiguous(prev,m):!!prev&&prev.sender===m.sender&&prev.name===m.name;
-   const row=supportMessage(m.sender==='customer'?{...m,name:m.name||name,avatarUrl:m.avatarUrl||thread.customerAvatarUrl}:m,{rowNode:typing.take(m,selected),problemOrder:thread.canViewOrders?async(report,trigger)=>{
-    if(thread.canViewOrderDetails&&report.deliveryId){
-     try{
-      const {openProblemStock}=await import('/problem-stock-admin.js?v=team-mobile-e-1');
-      const threadId=selected;
-      const requestAdmin=async(path,options)=>{
-       const session=await fetch('/api/session',{credentials:'same-origin',cache:'no-store'});
-       if(!session.ok)throw Error('Admin sessiyası bitib.');
-       const csrf=(await session.json()).csrfToken;
-       const response=await fetch(path,{...options,credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf}});
-       const result=await response.json();if(!response.ok)throw Error(result.error||'Əvəzləmə açıla bilmədi.');return result;
-      };
-      await openProblemStock({api:requestAdmin,endpoint:'/api/admin/payment-ready-stock/problem',source:admin?report.replacementSource:null,button:trigger,productName:report.title,translate:x=>x,deliveryId:report.deliveryId,
-       report:{...report,code:report.orderCode,customer:name},
-       readCurrent:()=>window.MirpanelTeam?.role==='staff'?requestAdmin('/api/admin/payment-orders/'+encodeURIComponent(report.orderId)+'/delivered-accounts'):api('order',null,'?id='+encodeURIComponent(threadId)+'&order='+encodeURIComponent(report.orderId)+'&delivered=1'),
-       resolveWorking:row=>api('problem-account-works',{threadId,orderId:report.orderId,deliveryId:row.deliveryId}),
-       openDraft:openProblemDraft,onSent:load});return;
-     }catch(e){say(e);}
-    }
-    showOrders(selected,trigger,report.orderId);
-   }:null,grouped,own:m.sender==='staff',className:'ps-message is-'+m.sender,reply:m=>composer.reply(m),download:id=>api('file',null,'?id='+selected+'&fileId='+id),mediaUrl:mediaBase&&(id=>mediaBase+'file?raw=1&id='+encodeURIComponent(selected)+'&fileId='+encodeURIComponent(id)),jump,menu:{staff:true,allow:true,edit:m=>composer.edit(m),error:s=>status.textContent=s,mutate:async(messageAction,m,extra)=>{const threadId=selected;await api('send',{threadId,messageId:m.id,messageAction,...extra});await load();}}});
+   const row=supportMessage(m.sender==='customer'?{...m,name:m.name||name,avatarUrl:m.avatarUrl||thread.customerAvatarUrl}:m,{rowNode:typing.take(m,selected),problemOrder:thread.canViewOrders?(report,trigger)=>openReportedProblem(selected,thread,report,trigger):null,grouped,own:m.sender==='staff',className:'ps-message is-'+m.sender,reply:m=>composer.reply(m),download:id=>api('file',null,'?id='+selected+'&fileId='+id),mediaUrl:mediaBase&&(id=>mediaBase+'file?raw=1&id='+encodeURIComponent(selected)+'&fileId='+encodeURIComponent(id)),jump,menu:{staff:true,allow:true,edit:m=>composer.edit(m),error:s=>status.textContent=s,mutate:async(messageAction,m,extra)=>{const threadId=selected;await api('send',{threadId,messageId:m.id,messageAction,...extra});await load();}}});
    if(m.sender==='bot'&&!m.supportNotice){
     const author=row.querySelector('.sc-author');if(author)author.textContent='MirPanel AI';
     const mark=el('img');mark.src='/community-assets/mirpanel-ai-logo.svg';mark.width=mark.height=26;mark.alt='';row.prepend(mark);
@@ -577,12 +592,12 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
  window.addEventListener('scroll',()=>{void acknowledge().catch(()=>{});},{passive:true});
  const saved=new URLSearchParams(location.search).get('supportThread');
  void load().then(async()=>{if(alive&&!viewEpoch&&!mobile.matches&&/^[a-f0-9-]{36}$/i.test(saved||''))try{await open(saved);}catch(e){if([403,404].includes(e.status))rememberThread(null);else throw e;}}).catch(e=>{say(e);});
- return {refresh:load,leave:()=>{if(selected)returnToQueue();},destroy(){stop();delete root.dataset.supportDesk;},async openThread(id,draft){if(draft)return openProblemDraft(id,draft);filter='all';search='';searchInput.value='';page=1;await open(id);void load().catch(say);detail.scrollIntoView({block:'nearest'});await acknowledge();}};
+ return {refresh:load,openNewReport,leave:()=>{if(selected)returnToQueue();},destroy(){stop();delete root.dataset.supportDesk;},async openThread(id,draft){if(draft)return openProblemDraft(id,draft);filter='all';search='';searchInput.value='';page=1;await open(id);void load().catch(say);detail.scrollIntoView({block:'nearest'});await acknowledge();}};
 }
-export function supportSummaryPolling({api,container,link,onThread,publicStaff=false}){
+export function supportSummaryPolling({api,container,link,onThread,onProblem,publicStaff=false}){
  const button=el('button'),test=el('button','Səsi sına'),status=el('span','','ps-sound-status'),note=el('small','Panel səsləri aktivdirsə, brauzer icazə verdikdə arxa planda da xəbərdarlıq gəlir.');container.append(link,button,test,status,note);container.classList.add('ps-notifications');const notifier=createSupportNotifier(button,status,test);let busy=false,stopped=false,lastUnread=null;
  const alerts=el('div',null,'ps-alerts'),shown=new Set();alerts.setAttribute('aria-live','polite');container.append(alerts);
- function show(event){if(!event.thread_id||shown.has(event.id))return;shown.add(event.id);const b=el('div',null,'ps-alert'),open=el('button',event.customer||'Yeni müştəri mesajı','ps-alert-open');open.type='button';b.dataset.supportThread=event.thread_id;b.append(open,linkify(el('span'),event.body||'Yeni mesaj'),el('small',event.created_at?new Date(event.created_at).toLocaleTimeString('az-AZ',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit'}):''));b.onclick=e=>{if(e.target.closest('a'))return;if(onThread)onThread(event.thread_id);else{location.assign('/canli-destek?thread='+encodeURIComponent(event.thread_id));}b.remove();};alerts.append(b);while(alerts.children.length>3)alerts.firstElementChild.remove();setTimeout(()=>b.remove(),15000);}
+ function show(event){if(!event.thread_id||shown.has(event.id))return;shown.add(event.id);if(event.problem_report&&!document.hidden)onProblem?.(event);const b=el('div',null,'ps-alert'),open=el('button',event.customer||'Yeni müştəri mesajı','ps-alert-open');open.type='button';b.dataset.supportThread=event.thread_id;b.append(open,linkify(el('span'),event.body||'Yeni mesaj'),el('small',event.created_at?new Date(event.created_at).toLocaleTimeString('az-AZ',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit'}):''));b.onclick=e=>{if(e.target.closest('a'))return;if(onThread)onThread(event.thread_id);else{location.assign('/canli-destek?thread='+encodeURIComponent(event.thread_id));}b.remove();};alerts.append(b);while(alerts.children.length>3)alerts.firstElementChild.remove();setTimeout(()=>b.remove(),15000);}
  let pollQueued=false;
  async function poll(){if(stopped)return;if(busy){pollQueued=true;return;}busy=true;try{let pages=0,d;do{const before=notifier.cursor;d=await api('summary',null,before!==null?'?after='+before:'');container.hidden=false;link.textContent='Canlı dəstək'+(Number(d.unread)>0?' · '+d.unread:'');for(const n of document.querySelectorAll('[data-view="liveSupport"]'))n.dataset.unread=String(d.unread);const fresh=(d.events||[]).length>0||lastUnread!==d.unread;lastUnread=d.unread;await notifier.update(d);if(before!==null)for(const event of d.events||[])if(BigInt(event.seq)>BigInt(before))show(event);if(fresh)window.dispatchEvent(new Event('mirpanel:support-update'));}while(d.moreEvents&&++pages<20&&!stopped);}catch(e){notifier.disconnect();if([401,403].includes(e.status)){container.hidden=true;alerts.replaceChildren();notifier.stop();stopped=true;}}finally{busy=false;if(pollQueued&&!stopped){pollQueued=false;queueMicrotask(poll);}}}
  const feed=supportLiveFeed(publicStaff||location.pathname==='/canli-destek'?'/api/community/support/staff/events':'/api/admin/community/support/events',async()=>{window.mirpanelSupportStreamReady=true;await poll();window.dispatchEvent(new Event('mirpanel:support-update'));});
@@ -597,6 +612,6 @@ export function supportSummaryPolling({api,container,link,onThread,publicStaff=f
 }
 const root=document.querySelector('#privateSupportStaff');if(root){
  const api=async(action,body,query='',{signal,keepalive=false}={})=>{const c=new AbortController(),timer=setTimeout(()=>c.abort(),12000);try{const r=await fetch('/api/community/support/staff/'+action+query,{credentials:'same-origin',cache:'no-store',signal:signal?AbortSignal.any([c.signal,signal]):c.signal,keepalive,...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});const d=await r.json();if(!r.ok)throw Object.assign(Error(d.error||'Yükləmə alınmadı.'),{status:r.status});return d;}finally{clearTimeout(timer);}};
- await import('/team-i18n.js?v=fix2-1').catch(()=>{});
+ await import('/team-i18n.js?v=bulk-replacement-1').catch(()=>{});
  const bar=el('aside'),link=el('a','Canlı dəstək');link.href='/canli-destek';root.before(bar);const desk=mountSupportDesk(root,{api});supportSummaryPolling({api,container:bar,link,onThread:id=>void desk.openThread(id).catch(()=>{})});const requested=new URLSearchParams(location.search).get('thread');if(/^[a-f0-9-]{36}$/i.test(requested||''))void desk.openThread(requested).catch(()=>{});
 }

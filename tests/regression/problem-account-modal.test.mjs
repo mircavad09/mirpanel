@@ -19,7 +19,7 @@ test('current delivery is masked, replacement is gated and checking an account o
     document.querySelector('#open').onclick=e=>openProblemStock({
      api:async(path,{body})=>{const {action}=JSON.parse(body);calls.push(action);
       if(action==='open')return {rows:[{orderId:'order',deliveryId:'correct',expiresOn:'2027-01-19',code:'15459',customer:'Sınaq'}]};
-      if(action==='count')return {rows:[{count:1}]};
+      if(action==='bulk')return {rows:[{deliveryId:'correct',code:'15459',customer:'Sınaq',reported:true,nextEmail:'new…@example.com'}]};
       throw Error('Gözlənilməz sorğu');
      },
      source:{kind:'account'},button:e.currentTarget,productName:'Amazon Prime Video',translate:x=>x,
@@ -50,8 +50,7 @@ test('current delivery is masked, replacement is gated and checking an account o
    assert.equal(await dialog.getByText('Test-Pass-123',{exact:true}).count(),0);
    assert.equal(await dialog.getByText('other@example.invalid',{exact:true}).count(),0);
    assert.equal(await dialog.getByText('Profil 3 · PIN ••••',{exact:true}).count(),1);
-   assert.equal(await dialog.getByRole('button',{name:'📦 Stokdan'}).isDisabled(),true);
-   assert.equal(await dialog.getByRole('button',{name:/Əvəzləməni göndər/}).isDisabled(),true);
+   assert.equal(await dialog.getByRole('button',{name:/Əvəzləməni göndər/}).count(),0);
    assert.deepEqual(await page.evaluate(()=>calls),['open']);
    if(output)await dialog.screenshot({path:output+'/modal-'+width+'.png'});
    await dialog.getByRole('button',{name:'Göstər / gizlət'}).first().click();
@@ -63,8 +62,7 @@ test('current delivery is masked, replacement is gated and checking an account o
    assert.deepEqual(await page.evaluate(()=>calls),['open','problem-account-works:correct']);
    await open.click();
    await dialog.getByRole('button',{name:/Hesab həqiqətən xarabdır/}).click();
-   await dialog.getByText('Stokda uyğun hesab: 1',{exact:true}).waitFor();
-   assert.equal(await dialog.getByRole('button',{name:'📦 Stokdan'}).isEnabled(),true);
+   assert.equal(await dialog.getByRole('button',{name:/Əvəzləməni göndər · 1/}).isEnabled(),true);
    assert.deepEqual(errors,[]);
    await page.close();
   }
