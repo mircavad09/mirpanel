@@ -501,7 +501,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
   const status=q.status||'all',filter=q.filter||'all',page=Number(q.page||1);if(!['all','buyers','unanswered','unread','redirected','newcustomers','ordered','problems'].includes(filter))throw fail(400,'Filtr düzgün deyil.');const rawSearch=typeof q.search==='string'?q.search.trim().slice(0,80):'';const search=rawSearch?'%'+rawSearch.replace(/[\\%_]/g,'\\$&')+'%':'';const size=search?50:20;if(!['all','new','waiting','in_progress','closed'].includes(status)||!Number.isSafeInteger(page)||page<1||page>10000)throw fail(400,'Filtr düzgün deyil.');
   const visibility='($1::boolean or t.assigned_to is null or t.assigned_to=$2)';
   const redirected=supportRedirected();
-  const unread=`(select count(*) from ${S}support_messages m where m.thread_id=t.id and m.sender='customer' and m.seq>coalesce(r.last_seq,0))`;
+  const unread=`(select count(*) from ${S}support_messages m where m.thread_id=t.id and m.sender='customer' and m.seq>coalesce(r.last_seq,0) and m.created_at>=coalesce(r.unread_after,'-infinity'::timestamptz))`;
   const identity="case when t.user_id is not null then 'user:'||t.user_id else 'guest:'||t.guest_hash end";
   const notifySender="(m.sender='customer' or ($1::boolean and m.sender='system' and m.body=$3 and t.assigned_to=$2))";
   const summary=(await c.query(`select count(distinct ${identity}) filter(where ${unread}>0)::text unread,coalesce(max((select max(seq) from ${S}support_messages m where m.thread_id=t.id and ${notifySender})),0)::text event_seq from ${S}support_threads t left join ${S}support_staff_reads r on r.thread_id=t.id and r.actor_id=$2 where ${visibility}`,[role.owner,actor,ownerRedirectNotice])).rows[0];

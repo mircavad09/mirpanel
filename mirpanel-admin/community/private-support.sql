@@ -26,6 +26,8 @@ create index if not exists support_thread_queue on mirpanel_community.support_th
 create table if not exists mirpanel_community.support_staff_reads(
  thread_id uuid not null references mirpanel_community.support_threads(id),actor_id text not null references mirpanel_community."user"(id),
  last_seq bigint not null default 0,primary key(thread_id,actor_id));
+-- Queue visibility only. Receipts continue to use last_seq.
+alter table mirpanel_community.support_staff_reads add column if not exists unread_after timestamptz;
 create table if not exists mirpanel_community.support_actions(
  id uuid primary key,thread_id uuid not null references mirpanel_community.support_threads(id),actor_id text not null references mirpanel_community."user"(id),
  kind text not null,target_id text,created_at timestamptz not null default now());
