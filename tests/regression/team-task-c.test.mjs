@@ -40,15 +40,28 @@ test('team roles, automatic problem cards, draft-only replies and activity on lo
   await chat.send(staff,{room:'dm:'+one.id,text:'Private fixture'});
   assert.equal((await chat.messages(one,'dm:'+staff.id)).messages.at(-1).text,'Private fixture');
   await pool.query(`create table mirpanel_community."user"(id text primary key,name text);
+   create table mirpanel_community.support_files(id uuid primary key,thread_id uuid,uploader text,mime text,bytes bytea);
    create table mirpanel_community.support_messages(id uuid primary key,thread_id uuid,problem_payload jsonb);
    create table mirpanel_community.support_problem_reports(message_id uuid primary key,thread_id uuid,order_id uuid,order_code text,product_line_id text,
     delivery_id uuid,created_at timestamptz default clock_timestamp(),resolved_at timestamptz,description text,product text,user_id text,files jsonb)`);
-  const id=randomUUID(),thread=randomUUID(),order=randomUUID();
-  await pool.query("insert into mirpanel_community.support_messages values($1,$2,'{\"productId\":\"alpha\"}')",[id,thread]);
+  const id=randomUUID(),thread=randomUUID(),order=randomUUID(),files=[randomUUID(),randomUUID()];
+  await pool.query('insert into mirpanel_community.support_messages values($1,$2,$3)',[id,thread,{productId:'alpha',expiresOn:'2027-01-20'}]);
+  for(const file of files)await pool.query("insert into mirpanel_community.support_files values($1,$2,'customer','image/png',$3)",[file,thread,Buffer.from(image,'base64')]);
   await pool.query(`insert into mirpanel_community.support_problem_reports(message_id,thread_id,order_id,order_code,product_line_id,description,product,files)
-   values($1,$2,$3,'123',$4,'Problem fixture','Alpha','[]')`,[id,thread,order,order+':0:0']);
-  const problems=createTeamChatProblems(async()=>pool,{translate:async(text,lang)=>lang+': '+text});
-  assert.equal((await problems.list(one,'problems',[]))[0].description,'en: Problem fixture');
+   values($1,$2,$3,'123',$4,'Problem fixture','Alpha',$5)`,[id,thread,order,order+':0:0',JSON.stringify(files)]);
+  const staffAuthor={name:'Səmayə',avatar:'/api/team/avatar/'+staff.id+'?v=1'};
+  const problems=createTeamChatProblems(async()=>pool,{translate:async(text,lang)=>lang+': '+text,
+   author:async(db,key)=>key===staff.id?staffAuthor:null});
+  const [automatic]=await problems.list(one,'problems',[]);
+  assert.equal(automatic.description,'en: Problem fixture');
+  assert.deepEqual([automatic.automatic,automatic.sender,automatic.mentions,automatic.expiresOn,automatic.files],
+   [true,null,[one.login],'2027-01-20',files]);
+  await problems.share(staff,{id,peer:one.id});
+  const [shared]=await problems.list(one,'dm:'+staff.id,[]);
+  assert.equal(shared.automatic,false);
+  assert.deepEqual(shared.sender,staffAuthor);
+  for(const file of files)assert.equal((await problems.file(one,id,'problems',file)).bytes.toString('base64'),image);
+  await assert.rejects(problems.file(two,id,'problems',files[0]),{status:403});
   assert.deepEqual(await problems.list(two,'problems',[]),[]);
   await assert.rejects(problems.account(two,id,'problems',true),{status:403});
   await problems.action(one,{id,room:'problems',action:'reply',body:'Please retry.'});
