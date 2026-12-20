@@ -3,12 +3,12 @@ import {orderChatCard} from './order-chat-cards.js?v=item-notices-1';
 import {openSupportOrders,supportDate} from './support-orders.js?v=problem-form-1';
 import {supportProfilePanel} from './support-profile-panel.js?v=support-profile-n-1';
 import {supportLiveFeed} from './support-live-client.js?v=support-admin-20261128';
-import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage} from './support-chat-ui.js?v=support-tablet-h-1';
+import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage} from './support-chat-ui.js?v=urgent-u-1';
 import {staffSupportDay} from './support-staff-display.js?v=support-design-a-1';
 import {supportOutbox} from './support-outbox.js?v=support-outbox-20261201';
 import {createSupportNotifier} from './support-notifications.js?v=notice-1';
 import {linkify} from './support-linkify.js?v=1';
-import {typingBubble,typingReporter} from './support-typing.js?v=support-tablet-h-1';
+import {typingBubble,typingReporter} from './support-typing.js?v=urgent-u-1';
 const el=(t,text,cls)=>{const n=document.createElement(t);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const filterLabels={all:'Hamısı',unread:'Oxunmamış',problems:'Problemli'};
 const audienceLabels={all:'Hamısı',newcustomers:'Yeni müştərilər',ordered:'Sifariş edənlər'};
@@ -298,7 +298,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
  async function openReportedProblem(threadId,data,report,trigger,automatic=false){
   if(data.canViewOrderDetails&&report.deliveryId){
    try{
-    const {openProblemStock}=await import('./problem-stock-admin.js?v=problem-modal-i2-2');
+    const {openProblemStock}=await import('./problem-stock-admin.js?v=urgent-u-1');
     if(automatic&&(!canAutoOpen()||!report.replacementSource))return;
     const requestAdmin=async(path,options)=>{
      const session=await fetch('/api/session',{credentials:'same-origin',cache:'no-store'});

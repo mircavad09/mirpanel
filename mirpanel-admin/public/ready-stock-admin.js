@@ -1,6 +1,6 @@
 import {createStockBrowser} from './ready-stock-browser.js?v=stock-search-chain-1';
 import {visiblePoll} from '/community-assets/visible-poll.js';
-import {openProblemStock} from './problem-stock-admin.js?v=problem-modal-i2-2';
+import {openProblemStock} from './problem-stock-admin.js?v=urgent-u-1';
 import {mountNetflixAccountRestock,attachPasswordVisibility} from './netflix-account-restock.js?v=visible-password-1';
 import {parseNetflixStockText,parseReadyAccountsText,stockCards,netflixStockSummary} from './netflix-stock-paste.js?v=room-outcome-1';
 const mounts=new WeakMap();
