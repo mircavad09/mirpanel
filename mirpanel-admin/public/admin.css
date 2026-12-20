@@ -2012,3 +2012,5 @@ th {
 .sellerOrders .sellerOrderCard.spotifyClaimCard[data-state=pending]{border-inline-start:1px solid #262a33}
 .sellerOrders .sellerOrderCard.spotifyClaimCard .teamOrderArt{width:44px;height:44px;border-radius:10px;flex:0 0 44px}
 .spotifyClaimCard .spotifyClaimTime:has(svg){border:1px solid #333;border-radius:10px;padding:4px 10px;font-weight:700;color:#e8e8ea}
+.spotifyClaimTag.is-waiting{background:#3a1416;color:#ff8a8a}
+.spotifyClaimModal button[aria-pressed]{display:flex;align-items:center;gap:10px}.spotifyClaimModal button[aria-pressed]::before{content:'';width:14px;height:14px;border-radius:50%;border:2px solid #666}.spotifyClaimModal button[aria-pressed=true]::before{border-color:#e8e8ea;background:radial-gradient(#e8e8ea 45%,transparent 50%)}

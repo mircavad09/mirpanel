@@ -64,6 +64,7 @@ test('PostgreSQL: two sellers race, password reply, permanent handover, one bala
   assert.ok((await read(s)).items.find(o=>o.id===orderId).spotifyClaim.deadlineAt>Date.now());
   const authorized=await readDeliveredAccounts(pool,security,orderId,{team:h,catalog});
   assert.equal(authorized.lines[0].submitted.password,'Test-Pass-123-updated');
+  await assert.rejects(readDeliveredAccounts(pool,security,orderId,{team:third,catalog}),{status:403});
   await finance.spotifyAction(s,orderId,'free');
   assert.equal(await notices(),1);
   assert.equal((await read(s)).items.some(o=>o.id===orderId),false);
@@ -117,6 +118,7 @@ test('desktop and phone shared card renders secure reader, take and free-plan re
  try{if(out)await mkdir(out,{recursive:true});for(const width of [390,1280]){
   const page=await browser.newPage({viewport:{width,height:850}});page.setDefaultTimeout(6000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto('http://127.0.0.1:'+server.address().port);const card=page.locator('.spotifyClaimCard');await card.getByText('numune@example.com',{exact:true}).waitFor();
+  await card.getByText('18 December · 14:21',{exact:true}).waitFor();
   if(out)await card.screenshot({path:out+'/new-'+width+'.png'});
   assert.equal(await card.getByRole('button',{name:'Take order'}).locator('svg').count(),1);
   await card.getByRole('button',{name:'Take order'}).click();await card.getByRole('button',{name:'Deliver'}).waitFor();
