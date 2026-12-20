@@ -461,13 +461,14 @@ async function uploadProductImage(file) {
 
     if(payload.ok!==true||payload.staged!==true||typeof payload.path!=='string'||!payload.path)throw Error('Şəklin saxlanması təsdiqlənmədi. Yenidən cəhd edin.');
     product.image = payload.path;
+    product._imagePreview = payload.previewDataUrl || "";
     try{await window.MirpanelAdminDraft?.file(file,product.id,payload.path);}catch{/* Existing retained file can still be retried after login. */}
     recoveredImages.delete(product.id);
     $("productImage").value = payload.path;
     $("previewImage").src = payload.previewDataUrl || imageUrl(payload.path);
     markDirty();
     renderProducts();
-    setImageUploadStatus(`Yükləndi: ${payload.path}`, "good");
+    setImageUploadStatus(`Yükləndi: ${file.name} · ${Math.ceil(file.size/1024)} KB`, "good");
     toast("Şəkil yükləndi. İndi Saxla bas.", "good");
   } catch (error) {
     $("previewImage").src = imageUrl(product.image);
@@ -501,6 +502,7 @@ function markDirty() {
   state.publishStatus = "unsaved";
   state.previewDigest = "";
   renderStats();
+  document.dispatchEvent(new Event("mirpanel:product-edit-change"));
   clearTimeout(draftTimer);draftTimer=setTimeout(preserveEditor,200);
 }
 
@@ -765,31 +767,89 @@ function renderProducts() {
 
   if (!products.length) {
     $("productList").innerHTML = `<div class="emptyState">Nəticə tapılmadı.</div>`;
+    document.dispatchEvent(new Event("mirpanel:product-list-render"));
     return;
   }
 
   const list = $("productList");
   const scrollTop = list.scrollTop;
   list.innerHTML = products.map((product) => `
-    <div class="productFeatureRow"><button class="productItem ${product.id === state.selectedId ? "active" : ""}" data-id="${escapeHtml(product.id)}">
-      <img src="${escapeHtml(imageUrl(product.image))}" alt="">
-      <div>
-        <strong>${escapeHtml(product.title)}</strong>
-        <span>${escapeHtml(product.category)} / ${product.active === false ? "Deaktiv" : "Aktiv"}</span>
+    <div class="productFeatureRow" data-product-row="${escapeHtml(product.id)}">
+      <button type="button" class="productDragHandle" aria-label="Sıranı dəyiş: ${escapeHtml(product.title)}">⋮⋮</button>
+      <button type="button" class="productItem ${product.id === state.selectedId ? "active" : ""} ${product.active === false ? "isHiddenProduct" : ""}" data-id="${escapeHtml(product.id)}">
+      <img src="${escapeHtml(product._imagePreview || imageUrl(product.image))}" alt="">
+      <div class="productRowInfo">
+        <div class="productRowName"><strong>${escapeHtml(product.title)}</strong>${product.bestSeller ? '<span class="productFeaturedBadge">⭐ <span>Hamı alır</span></span>' : ''}</div>
+        <span class="productRowMeta"><i class="productStateDot"></i>${product.active === false ? "Gizli" : escapeHtml(state.data.categories.find(c=>c.key===product.category)?.name||product.category)+" · "+product.plans.length+" paket"}</span>
       </div>
-      <b class="price">${minimumPrice(product)} ${escapeHtml(product.currency)}</b>
-    </button><button type="button" class="featuredToggle ${product.bestSeller ? 'selected' : ''}" data-feature-id="${escapeHtml(product.id)}" aria-pressed="${!!product.bestSeller}">Hamı bunu alır</button></div>
+      <b class="price">${minimumPrice(product)} ${escapeHtml(product.currency)}</b><span class="productRowArrow">›</span>
+    </button></div>
   `).join("");
   list.scrollTop = scrollTop;
-  list.querySelectorAll('[data-feature-id]').forEach(button=>{button.disabled=featuredWrites.has(button.dataset.featureId);button.onclick=()=>saveFeatured(button.dataset.featureId,!state.data.products.find(p=>p.id===button.dataset.featureId)?.bestSeller);});
-
-  document.querySelectorAll(".productItem").forEach((button) => {
+  list.querySelectorAll(".productItem").forEach(button => {
     button.addEventListener("click", () => {
       state.selectedId = button.dataset.id;
+      $("productsView").classList.add("productEditing");
       renderProducts();
       renderProductForm();
     });
   });
+  list.querySelectorAll(".productDragHandle").forEach(handle=>{
+    handle.addEventListener("pointerdown",beginProductDrag);
+    handle.addEventListener("keydown",event=>{
+      if(!["ArrowUp","ArrowDown"].includes(event.key))return;
+      event.preventDefault();
+      const row=handle.closest("[data-product-row]");
+      const target=event.key==="ArrowUp"?row.previousElementSibling:row.nextElementSibling;
+      if(target?.dataset.productRow)moveProduct(row.dataset.productRow,target.dataset.productRow,event.key==="ArrowDown");
+      [...list.querySelectorAll("[data-product-row]")].find(r=>r.dataset.productRow===row.dataset.productRow)?.querySelector(".productDragHandle")?.focus();
+    });
+  });
+  document.dispatchEvent(new Event("mirpanel:product-list-render"));
+}
+
+function moveProduct(productId,anchorId,after){
+ const ordered=[...state.data.products].sort((a,b)=>(validProductOrder(a)||99999)-(validProductOrder(b)||99999));
+ const product=ordered.find(p=>p.id===productId),anchor=ordered.find(p=>p.id===anchorId);
+ if(!product||product===anchor||(anchorId&&!anchor))return;
+ ordered.splice(ordered.indexOf(product),1);
+ ordered.splice(anchor?ordered.indexOf(anchor)+(after?1:0):ordered.length,0,product);
+ ordered.forEach((p,i)=>p.order=i+1);
+ state.data.products=ordered;
+ renderProducts();
+ const selected=selectedProduct();
+ if(selected)renderProductPosition(selected);
+ queueProductPosition(productId,anchorId,after);
+}
+
+function beginProductDrag(event){
+ if(event.button!==0)return;
+ const handle=event.currentTarget,row=handle.closest("[data-product-row]"),list=$("productList"),productId=row.dataset.productRow;
+ const startY=event.clientY,startX=event.clientX;
+ let dragging=false,target=null,after=false;
+ const timer=setTimeout(()=>{dragging=true;row.classList.add("productDragging");},event.pointerType==="touch"?250:0);
+ handle.setPointerCapture(event.pointerId);
+ const clearTarget=()=>{target?.classList.remove("productDropBefore","productDropAfter");target=null;};
+ const move=e=>{
+   if(!dragging){
+    if(Math.abs(e.clientX-startX)+Math.abs(e.clientY-startY)>12){clearTimeout(timer);}
+    return;
+   }
+   const next=document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-product-row]");
+   clearTarget();
+   if(!next||next===row||!list.contains(next))return;
+   target=next;const box=target.getBoundingClientRect();after=e.clientY>box.top+box.height/2;
+   target.classList.add(after?"productDropAfter":"productDropBefore");
+ };
+ const finish=e=>{
+   clearTimeout(timer);
+   handle.removeEventListener("pointermove",move);handle.removeEventListener("pointerup",finish);handle.removeEventListener("pointercancel",finish);
+   row.classList.remove("productDragging");
+   const anchorId=target?.dataset.productRow;
+   clearTarget();
+   if(e.type==="pointerup"&&dragging&&anchorId)moveProduct(productId,anchorId,after);
+ };
+ handle.addEventListener("pointermove",move);handle.addEventListener("pointerup",finish);handle.addEventListener("pointercancel",finish);
 }
 
 const saleState = new Map();
@@ -822,7 +882,7 @@ function renderProductForm() {
   if (!product) return;
 
   const confirmation = ensureConfirmation(product);
-  $("previewImage").src = imageUrl(product.image);
+  $("previewImage").src = product._imagePreview || imageUrl(product.image);
   updatePublicTitlePreview(product);
 
   setValue("productActive", product.active !== false, "checked");
@@ -976,30 +1036,21 @@ function bindProductField(id, update) {
 bindProductField("productActive", (p, e) => p.active = e.checked);
 function renderProductPosition(product) {
   const host = $("productOrder");
-  host.innerHTML = '<summary>Мövqeyi seç</summary><div class="productPositionOptions"></div>'.replace('М','M');
-  const summary = host.querySelector('summary');
-  const list = host.querySelector('div');
-  const products = [...state.data.products].sort((a,b)=>(validProductOrder(a)||99999)-(validProductOrder(b)||99999));
-  summary.textContent = 'Sıra: ' + (products.indexOf(product)+1) + ' · Mövqeyi dəyiş';
-  const option = (anchor, after) => {
-    const button = document.createElement('button'); button.type='button';button.className='productPositionOption';
-    if(anchor){const image=document.createElement('img');image.src=imageUrl(anchor.image);image.alt='';button.append(image);}
-    const text=document.createElement('span');text.textContent=anchor ? anchor.title+(after?' — sonra':' — əvvəl') : 'Sona yerləşdir';button.append(text);
-    button.onclick=()=>{
-      const ordered=products.filter(p=>p!==product);
-      const position=anchor?ordered.indexOf(anchor)+(after?1:0):ordered.length;
-      ordered.splice(position,0,product);
-      ordered.forEach((p,i)=>p.order=i+1);state.data.products=ordered;
-      renderProducts();renderProductPosition(product);queueProductPosition(product.id,anchor?.id||null,after);
-    }; list.append(button);
-  };
-  products.filter(p=>p!==product&&p.active!==false).forEach(p=>{option(p,false);option(p,true);}); option(null);
+  const products=[...state.data.products].sort((a,b)=>(validProductOrder(a)||99999)-(validProductOrder(b)||99999));
+  const index=products.indexOf(product);
+  host.replaceChildren();
+  for(const [offset,text,label] of [[-1,"−","Sıranı azalt"],[0,String(index+1),"Cari sıra"],[1,"+","Sıranı artır"]]){
+    const control=document.createElement(offset?"button":"span");
+    control.textContent=text;control.setAttribute("aria-label",label);
+    if(offset){control.type="button";control.disabled=!products[index+offset];control.onclick=()=>moveProduct(product.id,products[index+offset].id,offset>0);}
+    host.append(control);
+  }
 }
 let positionQueue=Promise.resolve(),positionRevision=0;
 function queueProductPosition(productId,anchorId,after){
  const revision=++positionRevision;let status=$('productPositionStatus');if(!status){status=document.createElement('small');status.id='productPositionStatus';status.setAttribute('role','status');$('productOrder').after(status);}status.textContent='Saxlanılır…';
  positionQueue=positionQueue.catch(()=>{}).then(async()=>{
-  try{const result=await api('/api/admin/home-featured',{method:'POST',body:JSON.stringify({operation:'move',productId,anchorId,after})});if(revision===positionRevision){for(const x of result.orders){const p=state.data.products.find(p=>p.id===x.id);if(p)p.order=x.order;}status.textContent='Saxlanıldı';renderProducts();const selected=selectedProduct();if(selected)renderProductPosition(selected);}}
+  try{const result=await api('/api/admin/home-featured',{method:'POST',body:JSON.stringify({operation:'move',productId,anchorId,after})});if(revision===positionRevision){for(const x of result.orders){const p=state.data.products.find(p=>p.id===x.id);if(p)p.order=x.order;}status.textContent='Saxlanıldı';document.dispatchEvent(new CustomEvent('mirpanel:product-position-saved',{detail:result.orders}));renderProducts();const selected=selectedProduct();if(selected)renderProductPosition(selected);}}
   catch(e){if(revision===positionRevision)status.textContent='Sıra saxlanmadı: '+e.message;toast('Sıra saxlanmadı. Yenidən mövqeyi seçin.','bad');}
  });
 }
@@ -1053,7 +1104,7 @@ async function saveFeatured(id,selected){
  if(featuredWrites.has(id))return;
  const product=state.data.products.find(p=>p.id===id);if(!product)return;
  const previous=product.bestSeller===true;featuredWrites.add(id);renderProducts();if(state.selectedId===id)$('productBestSeller').disabled=true;
- try{const result=await api('/api/admin/home-featured',{method:'POST',body:JSON.stringify({productId:id,selected})});product.bestSeller=result.selected;toast('Vitrin seçimi serverdə saxlanıldı.','good');}
+ try{const result=await api('/api/admin/home-featured',{method:'POST',body:JSON.stringify({productId:id,selected})});product.bestSeller=result.selected;document.dispatchEvent(new CustomEvent('mirpanel:product-feature-saved',{detail:{id,selected:result.selected}}));toast('Vitrin seçimi serverdə saxlanıldı.','good');}
  catch(e){product.bestSeller=previous;toast(e.message,'bad');}
  finally{featuredWrites.delete(id);renderProducts();if(state.selectedId===id){$('productBestSeller').checked=product.bestSeller;$('productBestSeller').disabled=false;}}
 }
@@ -1566,6 +1617,7 @@ $("addProductBtn").addEventListener("click", () => {
     state.data.content[id] = { aboutHtml: "", rulesHtml: "" };
     state.selectedId = id;
     markDirty();
+    $("productsView").classList.add("productEditing");
     renderAll();
     closeModal();
     if (imageFile) await uploadProductImage(imageFile);
