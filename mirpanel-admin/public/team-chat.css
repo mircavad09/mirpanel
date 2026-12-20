@@ -80,9 +80,9 @@
  .teamChatMemberRow .teamWorkStatus[data-state=online]{background:#3ddc84}
  .teamChatMemberRow .teamWorkStatus[data-state=busy]{background:#f5c400}
 }
-.teamChatNav.is-unread{color:#f5c400!important;border-color:#f5c400!important;animation:teamChatGlow 1.8s infinite}
+.teamChatNav.is-unread{color:#f5c400!important;border-color:#f5c400;animation:teamChatGlow 1.8s infinite}
 .teamChatNav .teamChatBadge{background:#e5484d;color:#fff}
-@keyframes teamChatGlow{0%,100%{box-shadow:0 0 0 0 #f5c4008c}50%{box-shadow:0 0 0 7px #f5c40000}}
+@keyframes teamChatGlow{0%,100%{border-color:#f5c400;box-shadow:0 0 0 0 #f5c4008c}50%{border-color:#725b19;box-shadow:0 0 0 4px #f5c40000}}
 @media(prefers-reduced-motion:reduce){.teamChatNav.is-unread{animation:none}}
 html .teamChatPanel{width:min(1040px,calc(100vw - 32px));min-width:0;max-width:none;height:min(660px,calc(100dvh - 32px));top:16px;right:16px;bottom:auto;background:#121317;border:1px solid #24262c;border-radius:18px;overflow:hidden;font:14px/1.45 'Segoe UI',Arial,sans-serif}
 .teamChatPanel .teamChatResize{display:none}
