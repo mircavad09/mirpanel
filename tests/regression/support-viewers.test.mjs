@@ -100,6 +100,13 @@ test('two support sessions show viewers, preserve drafts and switch promptly wit
   await a.locator('.ps-viewer-warning').getByText('⚠ '+staff.name+' də bu söhbətdədir',{exact:true}).waitFor();
   assert.equal(await a.locator('[data-thread-id="'+first+'"] .ps-viewer-avatar').count(),2);
   assert.equal(await a.locator('.ps-chat-title .ps-viewer-avatar img').count(),1);
+  await b.evaluate(()=>desk.refresh());
+  await b.locator('.ps-viewer-warning').filter({hasText:owner.name}).waitFor();
+  for(const page of [a,b]){
+   const avatars=await page.locator('.ps-viewer-heading .ps-viewer-avatar').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().top));
+   assert.equal(avatars.length,2);
+   assert.equal(avatars[0],avatars[1],'viewer avatars share the same row');
+  }
   await b.locator('textarea').fill('Test typing');
   await a.evaluate(()=>desk.refresh());
   await a.locator('.ps-viewer-warning').filter({hasText:'yazır…'}).waitFor();
