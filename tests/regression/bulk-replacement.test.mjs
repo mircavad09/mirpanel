@@ -5,7 +5,7 @@ import {mkdir,readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 
 const fixture=`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
- <link rel="stylesheet" href="/admin.css"><button id="open">Open</button>
+ <link rel="stylesheet" href="/admin.css"><link rel="stylesheet" href="/ready-stock-admin.css"><link rel="stylesheet" href="/admin-mobile-v2.css"><button id="open">Open</button>
  <script src="/team-i18n.js"></script>
  <script type="module">
  import {openProblemStock} from '/problem-stock-admin.js';
@@ -66,7 +66,7 @@ test('bulk replacement shows selected and locked rows and sends only the selecte
   if(path==='/')return res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(fixture);
   if(path==='/fixture-product.svg')return res.writeHead(200,{'Content-Type':'image/svg+xml'}).end('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" rx="8" fill="#0f2a4a"/><text x="20" y="24" text-anchor="middle" font-size="11" fill="#82c8ff">TEST</text></svg>');
   const staffAsset=path.startsWith('/community-assets/')&&/^\/community-assets\/[a-z-]+\.(js|css)$/.test(path);
-  if(!staffAsset&&!['/checkout-sounds.js','/notification-sounds.js','/admin.css','/team-i18n.js','/problem-stock-admin.js','/problem-stock-modal.css'].includes(path))return res.writeHead(404).end();
+  if(!staffAsset&&!['/checkout-sounds.js','/notification-sounds.js','/admin.css','/ready-stock-admin.css','/admin-mobile-v2.css','/team-i18n.js','/problem-stock-admin.js','/problem-stock-modal.css'].includes(path))return res.writeHead(404).end();
   const modalAsset=/^\/community-assets\/(problem-stock-admin\.js|problem-stock-modal\.css)$/.exec(path);
   const file=modalAsset?'mirpanel-admin/public/'+modalAsset[1]:['/checkout-sounds.js','/notification-sounds.js'].includes(path)?path.slice(1):staffAsset?'mirpanel-admin/community/public/'+path.split('/').at(-1):'mirpanel-admin/public'+path;
   try{
@@ -115,11 +115,15 @@ test('bulk replacement shows selected and locked rows and sends only the selecte
    await dialog.locator('.problemStockLogo').evaluate(img=>img.decode());
    assert.equal(await dialog.locator('.problemStockLogo').evaluate(img=>img.naturalWidth),40);
    await dialog.getByRole('button',{name:'✗ Hesab həqiqətən xarabdır'}).click();
-   const list=dialog.locator('.problemStockBuyerList'),rows=list.locator('.problemStockBuyer');
+   const list=dialog.locator('.problemStockBuyerList'),rows=list.locator('.problemStockCustomerLine');
    await rows.last().waitFor();
    assert.equal(await rows.count(),7);
-   assert.deepEqual(await list.evaluate(el=>[el.clientHeight,el.scrollHeight]),[34*(width===390?3:5),34*7]);
-   assert(await rows.evaluateAll(nodes=>nodes.every(row=>row.offsetHeight===34&&row.scrollWidth<=row.clientWidth)));
+   assert.deepEqual(await list.evaluate(el=>[el.clientHeight,el.scrollHeight]),[40*(width===390?3:5),40*7]);
+   assert(await rows.evaluateAll(nodes=>nodes.every(row=>{
+    const box=row.getBoundingClientRect(),children=[...row.children].filter(child=>getComputedStyle(child).display!=='none').map(child=>child.getBoundingClientRect());
+    return row.offsetHeight===40&&getComputedStyle(row).display==='flex'&&row.scrollWidth<=row.clientWidth&&
+     children.every((child,i)=>child.top>=box.top&&child.bottom<=box.bottom&&(!i||child.left>=children[i-1].right));
+   })));
    const all=dialog.getByRole('button',{name:/Hamısı/});
    await all.click();
    assert.equal(await dialog.locator('input:checked').count(),0);

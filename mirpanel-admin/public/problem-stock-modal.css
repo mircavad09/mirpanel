@@ -44,20 +44,22 @@
 .problemStockBuyers{margin-bottom:12px;padding:9px 12px;background:#221a0b;border:1px solid #ffb020;border-radius:12px}
 .problemStockBuyers h4{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0 0 5px;color:#ffb020;font-size:13px}
 .problemStockBuyers h4 button{flex:none;border:0;padding:4px;background:transparent;color:#dfd5be;font:12px "Segoe UI",Arial,sans-serif}
-.problemStockBuyerList{--row-height:34px;max-height:calc(5 * var(--row-height));overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
-.problemStockBuyer{box-sizing:border-box;display:flex;align-items:center;gap:7px;padding:3px 6px;border-bottom:1px solid #302612;height:var(--row-height);font-size:12.5px;white-space:nowrap}
-.problemStockBuyerName{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.problemStockBuyerList{--row-height:40px;max-height:calc(5 * var(--row-height));overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin}
+.problemStockDialog .problemStockCustomerLine{box-sizing:border-box;display:flex;position:static;align-items:center;gap:7px;padding:0 6px;margin:0;border-bottom:1px solid #302612;height:40px;min-height:40px;max-height:40px;font:12.5px/1.2 "Segoe UI",Arial,sans-serif;white-space:nowrap;overflow:hidden}
+.problemStockDialog .problemStockCustomerLine>*{position:static;inset:auto;line-height:1.2;white-space:nowrap;margin:0}
+.problemStockBuyerName{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .problemStockBuyerName:empty{display:none}
 .problemStockBuyerCode{color:#9aa;font-size:11px;flex:none}
 .problemStockBuyerStatus,.problemStockSent{flex:none;border-radius:8px;padding:1px 6px;background:#23262d;color:#adb7bf;font-size:10.5px}
 .problemStockBuyerStatus.is-reported{background:#3a1515;color:#ff9a9a}
 .problemStockSent{background:#16301d;color:#77e8a0}
-.problemStockDialog .problemStockBuyer input[type=checkbox]{appearance:none;display:grid;place-items:center;width:16px;height:16px;min-width:0;min-height:0;margin:0;padding:0;flex:none;border:0;border-radius:4px;background:#3f3a2c;color:#111;cursor:pointer}
-.problemStockDialog .problemStockBuyer input:checked{background:#ffd84d}
-.problemStockDialog .problemStockBuyer input:checked::before{content:'✓';position:static;transform:none;font:900 12px/1 "Segoe UI",Arial,sans-serif}
-.problemStockBuyer input:focus-visible{outline:2px solid #fff;outline-offset:3px}
-.problemStockBuyerAvatar{display:grid;place-items:center;width:22px;height:22px;flex:none;border-radius:50%;background:#2f8a4f;font-size:9px;font-weight:700}
-.problemStockBuyer:nth-of-type(2n) .problemStockBuyerAvatar{background:#4a5a8a}
+.problemStockDialog .problemStockCustomerLine input[type=checkbox]{appearance:none;display:grid;place-items:center;width:18px;height:18px;min-width:18px;min-height:18px;max-height:18px;margin:0;padding:0;flex:none;border:0;border-radius:4px;background:#3f3a2c;color:#111;cursor:pointer}
+.problemStockDialog .problemStockCustomerLine input:checked{background:#ffd84d}
+.problemStockDialog .problemStockCustomerLine input:checked::before{content:'✓';position:static;transform:none;font:900 12px/1 "Segoe UI",Arial,sans-serif}
+.problemStockCustomerLine input:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.problemStockCustomerLock{flex:0 0 18px;text-align:center}
+.problemStockBuyerAvatar{display:grid;place-items:center;width:26px;height:26px;flex:none;border-radius:50%;background:#2f8a4f;font-size:9px;font-weight:700}
+.problemStockCustomerLine:nth-of-type(2n) .problemStockBuyerAvatar{background:#4a5a8a}
 .problemStockMore{margin-top:5px;color:#ffd84d;text-align:center;font-size:11px}
 .problemStockMore:empty{display:none}
 .problemStockBulkFooter{flex:none;padding-top:8px}
@@ -91,8 +93,8 @@
  .problemStockBuyers h4{font-size:12px}
  .problemStockBuyers h4 button{font-size:11px}
  .problemStockBuyerList{max-height:calc(3 * var(--row-height))}
- .problemStockBuyer{font-size:12px;gap:5px;padding-inline:2px}
- .problemStockBuyerStatus,.problemStockSent{margin-left:auto;max-width:44%;overflow:hidden;text-overflow:ellipsis}
+ .problemStockDialog .problemStockCustomerLine{font-size:12px;gap:5px;padding-inline:2px}
+ .problemStockBuyerStatus,.problemStockSent{max-width:36%;overflow:hidden;text-overflow:ellipsis}
  .problemStockEntry{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:5px}
  .problemStockFields button{min-width:0;padding-inline:6px}
  .problemStockDialog .problemStockSend.btn{font-size:14px}

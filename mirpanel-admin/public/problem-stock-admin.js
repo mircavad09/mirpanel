@@ -37,7 +37,7 @@ const english={
 export async function openProblemStock({api,endpoint,source,button,productName,translate,deliveryId,orderCode,onSent,readCurrent,resolveWorking,openDraft,report}){
  if(document.querySelector('dialog[open]'))return;
  if(!document.querySelector('link[data-problem-stock-modal]')){
-  const css=element('link');css.rel='stylesheet';css.href=new URL('./problem-stock-modal.css?v=problem-modal-i2-2',import.meta.url).href;css.dataset.problemStockModal='';document.head.append(css);
+  const css=element('link');css.rel='stylesheet';css.href=new URL('./problem-stock-modal.css?v=urgent-u-1',import.meta.url).href;css.dataset.problemStockModal='';document.head.append(css);
  }
  const language=translate('Bağla')==='Bağla'?'az':'en';
  const t=text=>language==='en'?(english[text]||translate(text)):text;
@@ -170,8 +170,8 @@ export async function openProblemStock({api,endpoint,source,button,productName,t
    const selections=new Map();let stockMode=false,revision=0,available=false,checking=false;
    for(const row of [...rows].sort((a,b)=>Number(b.deliveryId===anchor.deliveryId)-Number(a.deliveryId===anchor.deliveryId))){
     const done=row.replacement,label=element(done?'div':'label');
-    label.className='problemStockBuyer'+(done?' is-done':'');
-    if(done){const lock=element('span','🔒');lock.setAttribute('aria-hidden','true');label.append(lock);}
+    label.className='problemStockCustomerLine'+(done?' is-done':'');
+    if(done){const lock=element('span','🔒','problemStockCustomerLock');lock.setAttribute('aria-hidden','true');label.append(lock);}
     else{
      const check=element('input');check.type='checkbox';check.checked=true;check.setAttribute('aria-label',t('Sifarişi seç')+' '+row.code);
      check.onchange=selectionChanged;
