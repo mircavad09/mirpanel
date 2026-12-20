@@ -21,7 +21,17 @@ test('team roles, automatic problem cards, draft-only replies and activity on lo
   const member=async(login,role,products)=>({...await store.create(owner,{login,role,products,password:'Synthetic-Pass-123'}),login,role});
   const [one,two,staff]=await Promise.all([member('seller.one','seller',['alpha']),member('seller.two','seller',['beta']),member('support.one','staff',[])]);
   const chat=createTeamChat(async()=>pool,{translate:async text=>text});
+  assert.ok((await store.list()).every(account=>account.createdAt));
+  const image='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
+  const picture=await chat.send(staff,{room:'dm:'+one.id,image});
+  assert.equal((await chat.messages(one,'dm:'+staff.id)).messages.at(-1).hasImage,true);
+  assert.equal((await chat.image(one,'dm:'+staff.id,picture.id)).toString('base64'),image);
+  await assert.rejects(chat.image(two,'dm:'+one.id,picture.id),{status:403});
+  await assert.rejects(chat.send(staff,{image:Buffer.from('not an image').toString('base64')}),{status:415});
+  await pool.query(`create table mirpanel_community.team_presence(member_key text primary key,seen_at timestamptz not null);
+   insert into mirpanel_community.team_presence values('owner',clock_timestamp());`);
   const general=await chat.messages(one);
+  assert.equal(general.peers[0].online,true);assert.equal(general.peers[0].avatar,null);
   assert.deepEqual(general.peers.map(p=>p.role),['owner','staff']);assert.equal(general.lang,'en');
   await assert.rejects(chat.send(one,{room:'dm:'+two.id,text:'private'}),{status:403});
   await assert.rejects(chat.messages(one,'dm:'+two.id),{status:403});

@@ -27,7 +27,10 @@ export async function chatPeers(db,actor,me){
   from ${S}team_accounts a ${rels.profiles?`left join ${S}team_profiles p on p.account_id=a.id`:''}
   where not a.blocked and a.id::text<>$1 and ($2<>'seller' or a.role<>'seller') order by a.role,a.login`,[me,actor.role])).rows;
  if(me!=='owner'){
-  const owner=rels.owner?(await db.query(`select nullif(trim(concat_ws(' ',first_name,last_name)),'') name,case when avatar is not null then avatar_version end version,${presence("'owner'")} online from ${S}owner_support_profile where id`)).rows[0]:null;
+  const owner=(await db.query(`select ${presence("'owner'")} online
+   ${rels.owner?`,nullif(trim(concat_ws(' ',p.first_name,p.last_name)),'') name,
+   case when p.avatar is not null then p.avatar_version end version
+   from (values(true)) as base(id) left join ${S}owner_support_profile p on p.id=base.id`:''}`)).rows[0];
   rows.unshift({id:'owner',name:owner?.name||'Sahib',login:'owner',role:'owner',version:owner?.version,online:owner?.online,products:[]});
  }
  return rows.map(({version,...row})=>({...row,avatar:version!=null?'/api/team/avatar/'+row.id+'?v='+version:null}));
