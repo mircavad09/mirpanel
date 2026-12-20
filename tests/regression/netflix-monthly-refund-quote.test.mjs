@@ -30,6 +30,7 @@ import {randomUUID} from 'node:crypto';
 import {convertNetflixMonthly} from '../../mirpanel-admin/netflix-monthly-refund.mjs';
 import {reportOrderFinance} from '../../mirpanel-admin/payment-order-report.mjs';
 import {roomPaidPeriod} from '../../mirpanel-admin/community/netflix-room-paid-period.mjs';
+import {trackFixturePool} from './close-fixture-pool.mjs';
 
 test('actual wallet refund, isolated line, repeated operation, hold excluded, no bank transfer',async()=>{
  const port=Number(process.env.MIRPANEL_SHOP_TEST_PORT);
@@ -39,6 +40,7 @@ test('actual wallet refund, isolated line, repeated operation, hold excluded, no
  const control=new pg.Client({...conf,database:'postgres'});
  await control.connect();await control.query('create database '+database);
  const pool=new pg.Pool({...conf,database});
+ const closePool=trackFixturePool(pool);
  try{
   await pool.query(`create schema mirpanel_community;
    create function public.payment_baku_date() returns date language sql as $$select '2026-12-20'::date$$;
@@ -94,5 +96,5 @@ test('actual wallet refund, isolated line, repeated operation, hold excluded, no
    cost_lines_snapshot:[{unitCost:'3.00',quantity:1},{unitCost:'9.00',quantity:1}]},1100);
   assert.equal(finance.sale_price_snapshot,'10.49');
   assert.equal(finance.cost_price_snapshot,'6.00');
- }finally{await pool.end();try{await control.query('drop database '+database+' with (force)');}finally{await control.end();}}
+ }finally{try{await closePool();await control.query('drop database '+database);}finally{await control.end();}}
 });

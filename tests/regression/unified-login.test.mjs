@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
+import {createServer} from 'node:net';
 import {join} from 'node:path';
 import {readFile,mkdir} from 'node:fs/promises';
 import {cartPageContent,cartPageScript,cartPageStyle} from '../../cart-page.mjs';
@@ -27,7 +28,11 @@ test('Cloudflare legacy team login redirects directly with HTTP 301',()=>{
 
 test('unified login issues the existing role cookies and redirects the legacy URL', {timeout:90000},async()=>{
  process.env.MIRPANEL_RUNTIME_ROLE='web';
- const h=await startTeamShell();
+ const probe=createServer();
+ await new Promise((resolve,reject)=>probe.once('error',reject).listen(0,'127.0.0.1',resolve));
+ const {port}=probe.address();
+ await new Promise((resolve,reject)=>probe.close(error=>error?reject(error):resolve()));
+ const h=await startTeamShell({port});
  const browser=await launch();
  try{
   const old=await fetch(h.base+'/team/login',{redirect:'manual'});

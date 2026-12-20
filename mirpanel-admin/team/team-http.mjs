@@ -354,6 +354,15 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
     try{return json(res,200,await renewalRead({filter:q.get('filter'),range:q.get('range'),page:q.get('page'),countOnly:q.get('countOnly')},member.role==='seller'?member.products||[]:null)),true;}
     catch{return json(res,503,{error:'Yenilənmələr hazırda əlçatan deyil.'}),true;}
    }
+   const spotifyAction=pathname.match(/^\/api\/team\/spotify-orders\/([0-9a-f-]{36})\/(take|pass|free)$/i);
+   if(finance&&spotifyAction){
+    res.setHeader('Cache-Control','private, no-store');
+    const s=ownerSurface?null:await session(req);
+    if(req.method!=='POST')return json(res,405,{error:'Method not supported'}),true;
+    if(s?.role!=='seller'||!mutationOk(req,s))return json(res,403,{error:'Access denied'}),true;
+    try{await finance.spotifyAction(s,spotifyAction[1],spotifyAction[2]);return json(res,200,{ok:true}),true;}
+    catch(e){return json(res,e.status||503,{error:e.status?e.message:'Order action unavailable'}),true;}
+   }
    if(finance&&['/api/team/seller-finance','/api/team/seller-orders'].includes(pathname)){
     const s=ownerSurface?null:await session(req),owner=ownerSurface,actor=owner?{role:'owner'}:s;
     res.setHeader('Cache-Control','private, no-store');

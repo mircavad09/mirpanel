@@ -1,0 +1,100 @@
+import {deliveryLines} from '../community/order-delivery.mjs';
+import {ensureSchema} from '../community/schema-setup.mjs';
+
+const forbidden=message=>Object.assign(Error(message),{status:403});
+const conflict=message=>Object.assign(Error(message),{status:409});
+const duration=30*60*1000;
+
+// The shared-claim workflow deliberately never matches ready stock, other
+// products, unpaid orders, or a mixed cart whose credentials belong to another line.
+export function spotifyOwnOrder(order){
+ if(!order?.payment_confirmed||order.completed_at||order.fulfillment_hold||order.fulfillment_cancellation||order.checkout_snapshot?.epointPayment?.hold||!['approved','paid','preparing','reviewing'].includes(order.status))return false;
+ const lines=deliveryLines(order);
+ if(lines.length!==1||lines[0].productId!=='spotify'||Number(lines[0].quantity)!==1)return false;
+ const snap=order.checkout_snapshot?.cartVersion===2?order.checkout_snapshot.items?.[0]:order.checkout_snapshot;
+ const title=[lines[0].title,lines[0].planName,snap?.productName,snap?.planName].join(' ').normalize('NFKC');
+ return (/(?:öz hesab|oz hesab|own account|your account|hesabınıza)/iu.test(title)||snap?.deliveryType==='customer_account')&&!/hazır|hazir|ready|ortaq|shared|yeni hesab|new account/iu.test(title);
+}
+
+export function spotifyClaimTransition(previous,pair,actor,action,now){
+ const state={takenBy:null,takenAt:null,deadlineAt:null,onlySeller:null,permanent:false,waiting:false,...previous};
+ const member=pair.find(p=>p.id===actor),other=pair.find(p=>p.id!==actor);
+ if(action==='expire'){
+  if(!state.waiting&&state.takenBy&&state.deadlineAt!=null&&state.deadlineAt<=now)return {...state,takenBy:null,takenAt:null,deadlineAt:null,onlySeller:state.permanent?state.onlySeller:null};
+  return previous;
+ }
+ if(action==='reply'){
+  if(actor!=null||!state.waiting||!state.takenBy)throw forbidden('No open password request');
+  return {...state,waiting:false,deadlineAt:now+duration,customerRepliedAt:now};
+ }
+ if(!state.waiting&&state.deadlineAt!=null&&state.deadlineAt<=now)Object.assign(state,{takenBy:null,takenAt:null,deadlineAt:null,onlySeller:state.permanent?state.onlySeller:null});
+ if(!member||!other||state.onlySeller&&state.onlySeller!==actor)throw forbidden('This order is not available to you');
+ if(action==='take'){
+  if(state.takenBy===actor)return previous;
+  if(state.takenBy){const login=pair.find(p=>p.id===state.takenBy)?.login||'Another seller';throw conflict(login.charAt(0).toUpperCase()+login.slice(1)+' already took it');}
+  return {...state,takenBy:actor,takenAt:now,deadlineAt:now+duration,waiting:false};
+ }
+ if(state.takenBy!==actor||state.waiting)throw forbidden('Take the order first');
+ if(action==='deliver')return {...state,deadlineAt:null,delivered:true};
+ if(action==='password')return {...state,waiting:true,deadlineAt:null,customerRepliedAt:null};
+ if(action==='pass'||action==='free'){
+  if(state.permanent||action==='free'&&(member.login!=='sultan'||other.login!=='hammad'))throw forbidden('This order cannot be passed');
+  return {...state,takenBy:null,takenAt:null,deadlineAt:null,onlySeller:other.id,permanent:action==='free'};
+ }
+ throw forbidden('Unknown order action');
+}
+
+const table='mirpanel_community.spotify_order_claims';
+export const spotifyClaimSchema=`create table if not exists ${table} (
+ order_id uuid primary key,
+ taken_by uuid, taken_at timestamptz, deadline_at timestamptz, only_seller uuid,
+ permanent boolean not null default false, waiting boolean not null default false,
+ delivered boolean not null default false, customer_replied_at timestamptz,
+ history jsonb not null default '[]'::jsonb
+);
+revoke all on ${table} from public,anon,authenticated;`;
+export const ensureSpotifyClaims=pool=>ensureSchema(pool,'spotify-order-claims',spotifyClaimSchema,{indexes:[['mirpanel_community.spotify_order_claims_due','create index concurrently if not exists spotify_order_claims_due on mirpanel_community.spotify_order_claims(deadline_at) where not waiting and not delivered and taken_by is not null']]});
+const columns='order_id,taken_by,taken_at,deadline_at,only_seller,permanent,waiting,delivered,customer_replied_at,history';
+const millis=value=>value==null?null:+new Date(value);
+const instant=value=>value==null?null:new Date(value);
+const projection=row=>row?{takenBy:row.taken_by,takenAt:millis(row.taken_at),deadlineAt:millis(row.deadline_at),onlySeller:row.only_seller,permanent:row.permanent,waiting:row.waiting,delivered:row.delivered,customerRepliedAt:millis(row.customer_replied_at),history:row.history}:{};
+
+export async function spotifyPair(c){
+ const rows=(await c.query(`select a.id,lower(trim(a.login)) login from mirpanel_community.team_accounts a
+  join mirpanel_community.team_product_access p on p.account_id=a.id and p.product_id='spotify'
+  where a.role='seller' and not a.blocked and lower(trim(a.login)) in ('sultan','hammad') order by login`)).rows;
+ return rows.length===2&&new Set(rows.map(r=>r.login)).size===2?rows:[];
+}
+export async function spotifyClaimRows(c,ids){
+ if(!ids.length||!(await c.query(`select to_regclass('${table}') present`)).rows[0]?.present)return new Map();
+ return new Map((await c.query(`select ${columns} from ${table} where order_id=any($1::uuid[])`,[ids])).rows.map(row=>[row.order_id,projection(row)]));
+}
+
+// Every caller must hold the payment_orders row lock, including report and
+// customer correction. No credentials or message text are written to this table.
+export async function changeSpotifyClaim(c,order,pair,actor,action){
+ const {rows:[clock]}=await c.query('select clock_timestamp() at');
+ const now=millis(clock.at);
+ await c.query(`insert into ${table}(order_id,history) values($1,$2) on conflict do nothing`,[order.id,JSON.stringify([{action:'received',at:millis(order.created_at)??now}])]);
+ const row=(await c.query(`select ${columns} from ${table} where order_id=$1 for update`,[order.id])).rows[0];
+ const previous=projection(row);
+ if(previous.delivered)throw conflict('The order was already delivered');
+ const expired=spotifyClaimTransition(previous,pair,null,'expire',now);
+ const next=spotifyClaimTransition(expired,pair,actor,action,now);
+ if(next===previous)return previous;
+ const history=[...(previous.history||[]),...(expired!==previous?[{action:'expire',actor:previous.takenBy,at:now}]:[]),{action,actor,at:now,other:next.onlySeller||null}];
+ if(action==='take'&&expired!==previous)await c.query(`update ${table} set taken_by=null,taken_at=null,deadline_at=null,only_seller=$2 where order_id=$1`,[order.id,expired.onlySeller]);
+ const values=[order.id,next.takenBy,instant(next.takenAt),instant(next.deadlineAt),next.onlySeller,!!next.permanent,!!next.waiting,!!next.delivered,instant(next.customerRepliedAt),JSON.stringify(history)];
+ if(action!=='take')values.push(row.taken_by);
+ const updated=await c.query(`update ${table} set taken_by=$2,taken_at=$3,deadline_at=$4,only_seller=$5,permanent=$6,waiting=$7,delivered=$8,customer_replied_at=$9,history=$10
+  where order_id=$1 and ${action==='take'?'taken_by is null':'taken_by is not distinct from $11::uuid'} returning order_id`,values);
+ if(updated.rowCount!==1)throw conflict('Another seller changed this order');
+ return {...next,history};
+}
+
+export async function expireSpotifyClaims(c){
+ return c.query(`with due as (select order_id from ${table} where deadline_at<=clock_timestamp() and not waiting and not delivered and taken_by is not null order by deadline_at limit 200 for update skip locked)
+ update ${table} s set history=s.history||jsonb_build_array(jsonb_build_object('action','expire','actor',s.taken_by,'at',extract(epoch from clock_timestamp())*1000)),
+ taken_by=null,taken_at=null,deadline_at=null,only_seller=case when permanent then only_seller else null end
+ from due where s.order_id=due.order_id and s.deadline_at<=clock_timestamp() and not s.waiting and not s.delivered`);
+}

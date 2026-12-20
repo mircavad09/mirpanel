@@ -76,6 +76,8 @@ test('seller account language survives another device and English interface stri
    if(width<=768)await page.locator('#adminSidebar .mobileMenuClose').click();
    for(const route of routes){
     await page.locator('#adminSidebar [data-view="'+route+'"]').first().evaluate(n=>n.click());
+    // Ready stock is lazy-mounted, then localized by the team shell observer.
+    if(route==='readyStock')await page.locator('#readyStockView').getByRole('heading',{name:'Ready stock by product',exact:true}).waitFor();
     await scan(page,'#'+route+'View','seller-'+route+'-'+width);
    }
    await page.evaluate(async()=>{

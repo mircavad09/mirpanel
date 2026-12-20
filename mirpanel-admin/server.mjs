@@ -2061,6 +2061,7 @@ const startup=createDeployStartup({
    worker('panel',()=>panelServices.start(),()=>panelServices.stop()),
    worker('integrations',()=>apiIntegrations?.start(),()=>apiIntegrations?.stop?.())]:[]),
   ...(ownerEnabled&&publicEnabled?[
+   worker('spotify-claim-expiry',()=>{let busy=false;const tick=async()=>{if(busy)return;busy=true;try{await teamSellerFinance.expireSpotify();}catch{console.warn('SPOTIFY_CLAIM_EXPIRY_FAILED');}finally{busy=false;}};const timer=setInterval(()=>void tick(),60000);timer.unref();return ()=>clearInterval(timer);}),
    worker('epoint-reconcile',()=>startEpointReconciliation(()=>ownerCommunity.integrationPool())),
    worker('epoint-purchases',()=>startEpointPurchaseWorker(()=>ownerCommunity.integrationPool(),config)),
    worker('admin-push',()=>adminPush.start(),()=>adminPush.stop()),

@@ -6,6 +6,7 @@ import {createTeamChat} from '../../mirpanel-admin/team/team-chat.mjs';
 import {createTeamChatProblems} from '../../mirpanel-admin/team/team-chat-problems.mjs';
 import {createTeamStore} from '../../mirpanel-admin/team/team-store.mjs';
 import {recordTeamActivity,readTeamActivity} from '../../mirpanel-admin/team/team-activity.mjs';
+import {trackFixturePool} from './close-fixture-pool.mjs';
 
 test('team roles, automatic problem cards, draft-only replies and activity on loopback PostgreSQL',async()=>{
  const port=Number(process.env.MIRPANEL_SHOP_TEST_PORT);
@@ -15,6 +16,7 @@ test('team roles, automatic problem cards, draft-only replies and activity on lo
  const control=new pg.Client({...config,database:'postgres'});
  await control.connect();await control.query('create database '+database);
  const pool=new pg.Pool({...config,database});
+ const closePool=trackFixturePool(pool);
  try{
   await pool.query('create schema mirpanel_community');
   const owner={role:'owner',login:'owner'},store=createTeamStore(async()=>pool);
@@ -86,5 +88,5 @@ test('team roles, automatic problem cards, draft-only replies and activity on lo
   await recordTeamActivity(pool,one.id,now+120000,60,'paymentOrders');
   const activity=(await readTeamActivity(pool,now+120000)).members[one.id];
   assert.equal(activity.activeSeconds,60);assert.equal(activity.presence,'online');assert.equal(activity.page,'paymentOrders');
- }finally{await pool.end();await control.query('drop database '+database);await control.end();}
+ }finally{try{await closePool();await control.query('drop database '+database);}finally{await control.end();}}
 });
