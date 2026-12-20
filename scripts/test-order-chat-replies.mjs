@@ -67,7 +67,7 @@ try{
  create table mirpanel_community.customer_read_staff(user_id text,active boolean,support boolean);
  insert into mirpanel_community.customer_read_staff values('operator',true,true);
  create table mirpanel_community.community_order_owners(order_id uuid primary key,user_id text);
- create table mirpanel_community.customer_order_deliveries(order_id uuid,line_index int,quantity int,delivered_at timestamptz);
+ create table mirpanel_community.customer_order_deliveries(order_id uuid,line_index int,quantity int,delivered_at timestamptz,actor text);
  create table public.payment_orders(id uuid primary key,order_code text,product_id text,product_title text,plan_name text,quantity int,amount numeric,currency text,status text,created_at timestamptz,approved_at timestamptz,completed_at timestamptz,payment_source text,payment_confirmed boolean,checkout_snapshot jsonb,updated_at timestamptz,fulfillment_cancellation jsonb,rejected_at timestamptz,rejection_reason text);`);
  const order=randomUUID(),cancel=randomUUID(),foreign=randomUUID();
  const at='2026-12-09T01:00:00Z';

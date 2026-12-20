@@ -466,11 +466,26 @@ export async function latestProblemDelivery(db,security,deliveryId,orderId,userI
 
 export async function problemStockChatCards(db,user,{page=0}={}){
  if(!await available(db))return [];
- const {rows}=await db.query(`select p.id,p.order_id,p.created_at,o.order_code,o.product_title,o.plan_name from ${table} p
+ const {rows}=await db.query(`with notices as (
+  select (array_agg(p.id order by p.created_at,p.id))[1] id,p.order_id,min(p.created_at) created_at,
+   array_agg(distinct d.line_index order by d.line_index) filter(where d.line_index is not null) line_indexes
+  from ${table} p
   join ${S}community_order_owners own on own.order_id=p.order_id and own.user_id=p.user_id
-  join public.payment_orders o on o.id=p.order_id where p.user_id=$1 order by p.created_at desc,p.id limit 25 offset $2`,[user,page*25]);
- return rows.map(row=>({id:row.id+':replacement',orderId:row.order_id,kind:'replacement',orderCode:String(row.order_code),
-  at:row.created_at,lines:[{title:row.product_title,plan:row.plan_name,quantity:1}]}));
+  left join ${S}customer_order_deliveries d on d.id=p.delivery_id and d.order_id=p.order_id
+  where p.user_id=$1 group by p.order_id,p.request_id
+  order by min(p.created_at) desc,(array_agg(p.id order by p.created_at,p.id))[1] limit 25 offset $2
+ )
+ select n.*,o.order_code,o.product_title,o.plan_name,o.checkout_snapshot from notices n
+ join public.payment_orders o on o.id=n.order_id order by n.created_at desc,n.id`,[user,page*25]);
+ return rows.map(row=>{
+  const items=deliveryLines(row);
+  const lines=(row.line_indexes||[]).flatMap(itemIndex=>{
+   const item=items[itemIndex];
+   return item?[{itemIndex,title:item.title,plan:item.planName,quantity:1}]:[];
+  });
+  return {id:row.id+':replacement',orderId:row.order_id,kind:'replacement',orderCode:String(row.order_code),
+   at:row.created_at,lines:lines.length?lines:[{title:row.product_title,plan:row.plan_name,quantity:1}]};
+ });
 }
 
 const escape=value=>String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[ch]);

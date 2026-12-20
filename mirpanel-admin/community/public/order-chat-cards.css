@@ -38,3 +38,22 @@
 .mp-chat-order-customer .mp-chat-order-total,.mp-chat-order-customer .mp-chat-order-terms{margin:0;border:0}
 .mp-chat-order-customer .mp-chat-order-reason,.mp-chat-order-customer .mp-chat-order-terms{font-size:12.5px;color:#b8bec6}
 .mp-chat-order-customer a.mp-chat-order-button{display:block;width:100%;box-sizing:border-box;margin:12px 0 0;padding:10px;border:0;border-radius:10px;background:linear-gradient(135deg,#f7d774,#e0a526 55%,#b8860b);color:#1a1200;font-size:13.5px;font-weight:700;text-decoration:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 2px 6px rgba(0,0,0,.4)}
+
+.mp-chat-order.mp-chat-order-items{background:#1a1d24;border:1px solid #285642;border-radius:14px;padding:0;overflow:hidden;font:500 13px/1.4 "Segoe UI",Arial,sans-serif}
+.mp-chat-order-items .mp-chat-order-head{display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:start;gap:10px;padding:12px}
+.mp-chat-order-items .mp-chat-order-head>div{font-size:13px}
+.mp-chat-order-items .mp-chat-order-head time{color:#9aa;font-size:11px}
+.mp-chat-order-items .mp-chat-order-head>small{color:#f8f8f8;font-size:13px;font-weight:700;white-space:nowrap}
+.mp-chat-order-items .mp-chat-order-icon{width:36px;height:36px;background:#16324a;color:#3ad37a}
+.mp-chat-order-items[data-item-notice=paid] .mp-chat-order-icon{color:#ffb020}
+.mp-chat-order-items[data-item-notice=replacement] .mp-chat-order-icon,.ps-staff-chat .mp-chat-order-items[data-item-notice=replacement] .mp-chat-order-icon{background:#16324a;color:#69b8ff}
+.ps-staff-chat .mp-chat-order-items[data-item-notice=replacement] .mp-chat-order-icon::after{content:none}
+.ps-staff-chat .mp-chat-order-items[data-item-notice=replacement] .mp-chat-order-icon svg{animation:none}
+.mp-chat-order-items-body{padding:0 12px 10px}
+.mp-chat-order-items-heading{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 6px;margin-bottom:2px}
+.mp-chat-order-items-count{border-radius:8px;background:#2a2e38;padding:1px 7px;color:#ccc;font-size:10.5px;white-space:nowrap}
+.mp-chat-order-item-row,.mp-chat-order-item-progress{color:#c5c6cb;font-size:12px}
+.mp-chat-order-item-progress{color:#ffb020;font-weight:700;margin-top:4px}
+.mp-chat-order-items .is-ready{color:#3ad37a}
+.mp-chat-order-items .mp-chat-order-total,.mp-chat-order-items .mp-chat-order-terms{margin:0 12px;border-top:1px solid #2a2e38}
+.mp-chat-order-items .mp-chat-order-link,.ps-staff-chat .mp-chat-order-items .mp-chat-order-link{margin:0;padding:8px;border-top:1px solid #2a2e38;color:#ffb020;font-size:12px;text-decoration:underline}

@@ -25,7 +25,7 @@ if(!window.mirpanelPrivateSupportAdmin){window.mirpanelPrivateSupportAdmin=true;
   draft.value=[draft.value,text].filter(Boolean).join('\n\n').slice(0,draft.maxLength);
   draft.dispatchEvent(new Event('input',{bubbles:true}));draft.focus();
  });
- const cards=document.createElement('link');cards.rel='stylesheet';cards.href='/community-assets/order-chat-cards.css?v=admin-timeline-1';document.head.append(cards);
+ const cards=document.createElement('link');cards.rel='stylesheet';cards.href='/community-assets/order-chat-cards.css?v=item-notices-1';document.head.append(cards);
  const aiRoot=document.getElementById('supportAIView');
  const openAI=()=>{if(aiRoot&&!window.MirpanelTeam&&!aiRoot.childElementCount)mountSupportAI(aiRoot,api);};
  window.addEventListener('admin-community-view',e=>{if(e.detail==='supportAI')openAI();});

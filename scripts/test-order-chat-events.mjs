@@ -21,7 +21,7 @@ const deliver=async o=>pool.query('insert into mirpanel_community.customer_order
 try{
  await pool.query(`create schema mirpanel_community;create table payment_orders(id uuid primary key,order_code text,product_id text,product_title text,plan_name text,quantity int,amount numeric,currency text,status text,created_at timestamptz,approved_at timestamptz,completed_at timestamptz,payment_source text,payment_confirmed boolean,checkout_snapshot jsonb);
  create table mirpanel_community.community_order_owners(order_id uuid,user_id text);
- create table mirpanel_community.customer_order_deliveries(order_id uuid,line_index int,quantity int,delivered_at timestamptz);
+ create table mirpanel_community.customer_order_deliveries(order_id uuid,line_index int,quantity int,delivered_at timestamptz,actor text);
  create table mirpanel_community.epoint_purchases(order_id uuid,user_id text,paid_at timestamptz)`);
  const pending=await add({source:'epoint',user:'db',paid:false}),wallet=await add({user:'db'});assert.deepEqual((await orderChatHistory(pool,'db')).items.map(x=>x.id),[wallet.id+':paid']);
  await deliver(wallet);const events=(await orderChatHistory(pool,'db')).items;assert.equal(events.length,2);assert(!JSON.stringify(events).includes('NOT-FOR-CHAT'));

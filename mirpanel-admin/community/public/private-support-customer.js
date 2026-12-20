@@ -4,7 +4,7 @@ import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMes
 import {staffSupportAfterHours,supportProblemConfirmation} from './support-staff-display.js?v=support-design-a-1';
 import {supportOutbox} from './support-outbox.js?v=customer-chat-20261206';
 import {customerNotifications} from './support-customer-notify.js?v=chat-faq-2';
-import {orderChatCard,orderChatFeed,readChatBell} from './order-chat-cards.js?v=replacement-history-1';
+import {orderChatCard,orderChatFeed,readChatBell} from './order-chat-cards.js?v=item-notices-1';
 import {playCheckoutSound} from '/checkout-sounds.js?v=bell-939-1';
 import {mountSupportFaq} from './support-faq-ui.js?v=support-design-a-1';
 import {typingBubble,typingReporter} from './support-typing.js?v=support-tablet-h-1';
@@ -71,7 +71,7 @@ export function mountPrivateSupport(host){
   if(data.authenticated!==true){guestGate(true);return;}
   faq.showConversation();queue(question);
  },open:()=>{if(toggle.getAttribute('aria-expanded')!=='true')toggle.click();}});
- const cardStyles=el('link');cardStyles.rel='stylesheet';cardStyles.href='/community-assets/order-chat-cards.css?v=customer-notice-1';document.head.append(cardStyles);
+ const cardStyles=el('link');cardStyles.rel='stylesheet';cardStyles.href='/community-assets/order-chat-cards.css?v=item-notices-1';document.head.append(cardStyles);
  let orderCards=[];
  const orderHistory=el('button','Əvvəlki sifariş bildirişləri');orderHistory.type='button';orderHistory.hidden=true;area.insertBefore(orderHistory,list);
  const orderFeed=orderChatFeed({
