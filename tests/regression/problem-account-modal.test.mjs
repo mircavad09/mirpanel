@@ -15,7 +15,8 @@ test('current delivery is masked, replacement is gated and checking an account o
    return response.end(`<!doctype html><meta name="viewport" content="width=device-width"><button id="open">Aç</button><textarea aria-label="Cavab"></textarea>
     <script type="module">
     import {openProblemStock} from '/problem-stock-admin.js';
-    window.calls=[];
+    window.calls=[];window.secretReads=0;
+    window.MirpanelTeamChat={shareProblem:async()=>{}};
     document.querySelector('#open').onclick=e=>openProblemStock({
      api:async(path,{body})=>{const {action}=JSON.parse(body);calls.push(action);
       if(action==='open')return {rows:[{orderId:'order',deliveryId:'correct',expiresOn:'2027-01-19',code:'15459',customer:'Sınaq'}]};
@@ -23,9 +24,9 @@ test('current delivery is masked, replacement is gated and checking an account o
       throw Error('Gözlənilməz sorğu');
      },
      source:{kind:'account'},button:e.currentTarget,productName:'Amazon Prime Video',translate:x=>x,
-     readCurrent:async()=>({lines:[{title:'Amazon Prime Video',plan:'1 ay',accounts:[
+     readCurrent:async(_row,secret)=>({lines:[{title:'Amazon Prime Video',plan:'1 ay',image:'/broken.png',accounts:[
       {deliveryId:'other',fields:[{key:'email',value:'other@example.invalid'}]},
-      {deliveryId:'correct',at:'2026-12-20',fields:[{key:'email',value:'numune@example.com'},{key:'password',value:'Test-Pass-123'},{key:'profile',value:'Profil 3'},{key:'pin',value:'0012'}]}
+      {deliveryId:'correct',at:'2026-12-20',fields:[{key:'email',value:'numune@example.com'},{key:'password',value:secret?(window.secretReads++,'Test-Pass-123'):null},{key:'profile',value:'Profil 3'},{key:'pin',value:null}]}
      ]}]}),
      resolveWorking:async(row)=>{calls.push('problem-account-works:'+row.deliveryId);return {threadId:'sample-thread'};},
      openDraft:(thread,text)=>{document.querySelector('textarea').value=text;window.openedThread=thread;}
@@ -49,12 +50,17 @@ test('current delivery is masked, replacement is gated and checking an account o
    await dialog.getByText('numune@example.com',{exact:true}).waitFor();
    assert.equal(await dialog.getByText('Test-Pass-123',{exact:true}).count(),0);
    assert.equal(await dialog.getByText('other@example.invalid',{exact:true}).count(),0);
-   assert.equal(await dialog.getByText('Profil 3 · PIN ••••',{exact:true}).count(),1);
-   assert.equal(await dialog.getByRole('button',{name:/Əvəzləməni göndər/}).count(),0);
+   await dialog.getByText('AP',{exact:true}).waitFor();
+   assert.equal(await dialog.getByRole('button',{name:/Satıcıya göndər/}).isVisible(),true);
+   assert.equal(await dialog.getByLabel('Yeni e-poçt').isDisabled(),true);
+   assert.equal(await dialog.getByLabel('Yeni şifrə').isDisabled(),true);
+   assert.equal(await dialog.getByRole('button',{name:/Əvəzləməni göndər/}).isDisabled(),true);
+   assert.equal(await page.evaluate(()=>secretReads),0);
    assert.deepEqual(await page.evaluate(()=>calls),['open']);
    if(output)await dialog.screenshot({path:output+'/modal-'+width+'.png'});
    await dialog.getByRole('button',{name:'Göstər / gizlət'}).first().click();
-   assert.equal(await dialog.getByText('Test-Pass-123',{exact:true}).count(),1);
+   await dialog.getByText('Test-Pass-123',{exact:true}).waitFor();
+   assert.equal(await page.evaluate(()=>secretReads),1);
    await dialog.getByRole('button',{name:/Hesab işləyir/}).click();
    assert.equal(await dialog.count(),0);
    assert.equal(await page.getByRole('textbox',{name:'Cavab'}).inputValue(),'Hesabı yoxladıq, hazırda işləyir ✅ Zəhmət olmasa hesabdan çıxıb e-poçt və şifrəni yenidən daxil edin. Problem davam edərsə, ekran şəkli göndərin.');
@@ -62,6 +68,8 @@ test('current delivery is masked, replacement is gated and checking an account o
    assert.deepEqual(await page.evaluate(()=>calls),['open','problem-account-works:correct']);
    await open.click();
    await dialog.getByRole('button',{name:/Hesab həqiqətən xarabdır/}).click();
+   assert.equal(await dialog.getByLabel('Yeni e-poçt').isEnabled(),true);
+   await dialog.getByRole('button',{name:/Stok/}).click();
    assert.equal(await dialog.getByRole('button',{name:/Əvəzləməni göndər · 1/}).isEnabled(),true);
    assert.deepEqual(errors,[]);
    await page.close();

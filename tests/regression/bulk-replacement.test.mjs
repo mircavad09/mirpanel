@@ -12,6 +12,8 @@ const fixture=`<!doctype html><meta name="viewport" content="width=device-width,
  window.calls=[];window.done=false;
  const customers=[{deliveryId:'a',code:'100',customer:'Test One',reported:true,nextEmail:'new…@example.com'},
   {deliveryId:'b',code:'101',customer:'Test Two',reported:false,nextEmail:'new…@example.com'}];
+ if(location.search==='?seven')for(let i=2;i<7;i++)customers.push({deliveryId:String(i),code:String(100+i),
+  customer:'Test Customer With a Long Name '+i,reported:i===3,nextEmail:'next…@example.com'});
  const seller=location.search==='?seller';if(seller){window.MirpanelTeam={role:'seller'};window.MirpanelTeamI18n.lang=()=> 'en';}
  document.querySelector('#open').onclick=event=>openProblemStock({
   api:async(_path,{body})=>{
@@ -23,7 +25,9 @@ const fixture=`<!doctype html><meta name="viewport" content="width=device-width,
    if(cmd.action==='send'){window.done=true;return {sent:cmd.rows.length};}
    throw Error('Unexpected action');
   },endpoint:'/fixture',source:{kind:'account'},button:event.currentTarget,productName:'Fixture product',
-  deliveryId:done?'b':'a',translate:text=>seller?window.MirpanelTeamI18n.stockCompact(text,'en'):text
+  deliveryId:done?'b':'a',translate:text=>seller?window.MirpanelTeamI18n.stockCompact(text,'en'):text,
+  readCurrent:async()=>({lines:[{title:'Fixture product',plan:'1 month',image:'/fixture-product.svg',accounts:[
+   {deliveryId:done?'b':'a',at:'2026-12-16',fields:[{key:'email',value:'numune@example.com'},{key:'password',value:null}]}]}]})
  });
  if(location.search==='?auto'){
   const host=document.createElement('main');document.body.append(host);window.autoReads=0;
@@ -60,6 +64,7 @@ test('bulk replacement shows selected and locked rows and sends only the selecte
  const server=createServer(async(req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;
   if(path==='/')return res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(fixture);
+  if(path==='/fixture-product.svg')return res.writeHead(200,{'Content-Type':'image/svg+xml'}).end('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" rx="8" fill="#0f2a4a"/><text x="20" y="24" text-anchor="middle" font-size="11" fill="#82c8ff">TEST</text></svg>');
   const staffAsset=path.startsWith('/community-assets/')&&/^\/community-assets\/[a-z-]+\.(js|css)$/.test(path);
   if(!staffAsset&&!['/checkout-sounds.js','/notification-sounds.js','/admin.css','/team-i18n.js','/problem-stock-admin.js','/problem-stock-modal.css'].includes(path))return res.writeHead(404).end();
   const file=['/checkout-sounds.js','/notification-sounds.js'].includes(path)?path.slice(1):staffAsset?'mirpanel-admin/community/public/'+path.split('/').at(-1):'mirpanel-admin/public'+path;
@@ -82,6 +87,8 @@ test('bulk replacement shows selected and locked rows and sends only the selecte
    await dialog.getByRole('button',{name:'✗ Hesab həqiqətən xarabdır'}).click();
    assert.equal(await dialog.locator('input:checked').count(),2);
    await dialog.getByRole('checkbox',{name:'Sifarişi seç 101'}).uncheck();
+   await dialog.getByRole('button',{name:/📦 Stok/}).click();
+   await send.waitFor();
    const bounds=await send.boundingBox();
    assert(bounds.x>=0&&bounds.x+bounds.width<=width&&bounds.y+bounds.height<=812);
    assert.equal(await dialog.getByRole('button',{name:'Bağla'}).count(),1);
@@ -98,9 +105,40 @@ test('bulk replacement shows selected and locked rows and sends only the selecte
    await page.goto('http://127.0.0.1:'+server.address().port+'/?seller');
    await open.click();
    await dialog.getByRole('button',{name:/Account is faulty|really faulty|actually faulty/i}).click();
+   await dialog.getByRole('button',{name:/📦 (From stock|Stock)/}).click();
    await dialog.getByRole('button',{name:/Send replacement · 2/i}).waitFor();
    assert(!/[əşığöüç]/i.test(await dialog.innerText()));
    assert(!/Test One|Test Two/.test(await dialog.innerText()));
+   await page.goto('http://127.0.0.1:'+server.address().port+'/?seven');
+   await open.click();
+   await dialog.locator('.problemStockLogo').evaluate(img=>img.decode());
+   assert.equal(await dialog.locator('.problemStockLogo').evaluate(img=>img.naturalWidth),40);
+   await dialog.getByRole('button',{name:'✗ Hesab həqiqətən xarabdır'}).click();
+   const list=dialog.locator('.problemStockBuyerList'),rows=list.locator('.problemStockBuyer');
+   await rows.last().waitFor();
+   assert.equal(await rows.count(),7);
+   assert.deepEqual(await list.evaluate(el=>[el.clientHeight,el.scrollHeight]),[34*(width===390?3:5),34*7]);
+   assert(await rows.evaluateAll(nodes=>nodes.every(row=>row.offsetHeight===34&&row.scrollWidth<=row.clientWidth)));
+   const all=dialog.getByRole('button',{name:/Hamısı/});
+   await all.click();
+   assert.equal(await dialog.locator('input:checked').count(),0);
+   await all.click();
+   assert.equal(await dialog.locator('input:checked').count(),7);
+   await dialog.getByRole('button',{name:/📦 Stok/}).click();
+   await dialog.getByRole('button',{name:/📦 Stok.*✓/}).waitFor();
+   const pinned=await send.boundingBox();
+   assert(pinned.y+pinned.height<=812);
+   if(output)await dialog.screenshot({path:output+'/seven-'+width+'.png'});
+   await list.evaluate(el=>el.scrollTop=el.scrollHeight);
+   assert(await list.evaluate(el=>el.scrollTop>0));
+   await dialog.getByLabel('Yeni e-poçt').fill('manual@example.invalid');
+   await dialog.getByLabel('Yeni şifrə').fill('Test-Pass-123');
+   await dialog.getByLabel('Səbəb (istəyə görə)').fill('Sınaq');
+   await dialog.getByRole('button',{name:/Əvəzləməni göndər · 1/}).click();
+   const last=await page.evaluate(()=>calls.find(cmd=>cmd.action==='send'));
+   assert.equal(last.bulk,undefined);
+   assert.equal(last.reason,'Sınaq');
+   assert.deepEqual(last.rows.map(row=>row.deliveryId),['a']);
    assert.deepEqual(errors,[]);
    await page.close();
   }

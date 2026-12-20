@@ -77,6 +77,15 @@ test('PostgreSQL: stock, own activation, code, replacement chain, multi-line, se
   const scoped=await readDeliveredAccounts(pool,security,order,{team:{role:'seller',id:seller,products:['netflix','prime']}});
   assert.deepEqual(scoped.lines.map(x=>x.index),[0]);
   assert.equal(scoped.lines[0].accounts[0].fields.find(x=>x.key==='roomCode').value,'0408');
+  const sellerScope={role:'seller',id:seller,products:['netflix','prime']};
+  const summary=await readDeliveredAccounts(pool,security,order,{team:sellerScope,problemAccount:{id:deliveryIds[0]}});
+  assert.equal(summary.lines.length,1);
+  assert.equal(summary.lines[0].accounts[0].fields.find(x=>x.key==='email').value,inputs.email);
+  assert(summary.lines[0].accounts[0].fields.filter(x=>['roomCode','password'].includes(x.key)).every(x=>x.value===null));
+  assert(!JSON.stringify(summary).includes(inputs.password));
+  const revealed=await readDeliveredAccounts(pool,security,order,{team:sellerScope,problemAccount:{id:deliveryIds[0],reveal:true}});
+  assert.deepEqual(revealed.lines[0].accounts[0].fields.map(x=>[x.key,x.value]),[['password',inputs.password],['roomCode','0408']]);
+  assert.deepEqual((await readDeliveredAccounts(pool,security,order,{team:sellerScope,problemAccount:{id:deliveryIds[3],reveal:true}})).lines,[]);
   // A foreign product grant never causes its payload to be decrypted.
   await assert.rejects(readDeliveredAccounts(pool,security,order,{team:{role:'seller',id:seller,products:['prime']}}),{status:403});
   await assert.rejects(readDeliveredAccounts(pool,security,order,{team:{role:'seller',id:seller,products:['other']}}),{status:403});

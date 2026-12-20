@@ -676,10 +676,10 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
 }
 // Keep the existing staff credential permission under a share lock through the
 // read and its audit. The customer is always resolved from the authorized thread.
-export async function supportOrderDetail(pool,actor,threadId,orderId,security,{delivered=false,loadCatalog}={}){
+export async function supportOrderDetail(pool,actor,threadId,orderId,security,{delivered=false,loadCatalog,problemAccount}={}){
  if(!uuid(orderId)||!uuid(threadId))throw fail(400,'Yazışma və sifariş seçin.');await ensurePrivateSupport(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='10s'");const role=await permission(c,actor);const t=(await c.query(`select user_id,assigned_to from ${S}support_threads where id=$1 for share`,[threadId])).rows[0];if(!t||!role.owner&&t.assigned_to&&t.assigned_to!==actor)throw fail(404,'İcazəli yazışma tapılmadı.');if(!role.owner&&!role.credentials)throw fail(403,'Sifarişin məxfi detallarına baxmaq icazəniz yoxdur.');if(!t.user_id)throw fail(403,'Qonağın sifariş sahibi təsdiqlənməyib.');const data=delivered?await (async()=>{
   if(!(await c.query(`select 1 from ${S}community_order_owners where order_id=$1 and user_id=$2`,[orderId,t.user_id])).rowCount)throw fail(404,'Sifariş tapılmadı.');
-  return readDeliveredAccounts(c,security,orderId,{catalog:loadCatalog?await loadCatalog():undefined});
+  return readDeliveredAccounts(c,security,orderId,{catalog:loadCatalog?await loadCatalog():undefined,problemAccount});
  })():await adminCustomerOrder(pool,security,t.user_id,orderId,{client:c,limitedCredentials:!role.owner,supportView:true});if(!role.owner)await c.query(`insert into ${S}community_audit(actor_id,action,target_id,reason,details) values($1,'staff-credentials',$2,'Məhsul hesabına baxış',$3)`,[actor,t.user_id,{orderId,threadId}]);await c.query('commit');return data;}catch(e){await c.query('rollback');throw e;}finally{c.release();}
 }
 
