@@ -1,5 +1,5 @@
 import '/team-i18n.js?v=fix2-1';
-import {mountSupportDesk,supportSummaryPolling} from './private-support-staff.js?v=support-confirmation-1';
+import {mountSupportDesk,supportSummaryPolling} from './private-support-staff.js?v=support-desktop-1';
 import {visiblePoll} from './visible-poll.js';
 
 const $=id=>document.getElementById(id);
@@ -85,7 +85,9 @@ async function refresh(){
    nav.replaceChildren(...Object.entries(definitions).filter(([key])=>permissions[key]).map(([key,label])=>{
     const item=button(label,()=>view(key));item.dataset.section=key;return item;
    }));
-   const next=permissions[current]?current:Object.keys(definitions).find(key=>permissions[key]);
+   const saved=new URLSearchParams(location.search).get('supportThread');
+   const savedSupport=permissions.support&&matchMedia('(min-width:1024px)').matches&&/^[a-f0-9-]{36}$/i.test(saved||'');
+   const next=permissions[current]?current:savedSupport?'support':Object.keys(definitions).find(key=>permissions[key]);
    if(next)await view(next);else{content.replaceChildren();status.textContent='Hazırda açıq bölmə yoxdur.';}
   }
   if(permissions.support){

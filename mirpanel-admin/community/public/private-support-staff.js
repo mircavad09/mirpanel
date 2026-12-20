@@ -59,17 +59,25 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
  if(root.dataset.supportDesk)return;root.dataset.supportDesk='true';root.classList.add('private-support-desk','ps-staff-chat');if(admin)root.classList.add('ps-admin-desk');
  const meta=document.querySelector('meta[name=viewport]');
  if(meta&&!meta.content.includes('interactive-widget='))meta.content+=',interactive-widget=resizes-content';
- if(!document.querySelector('link[data-private-support]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=support-confirmation-1';css.dataset.privateSupport='';document.head.append(css);}
+ if(!document.querySelector('link[data-private-support]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=support-desktop-1';css.dataset.privateSupport='';document.head.append(css);}
  const status=el('p','','ps-status'),head=el('header'),filters=el('nav',null,'ps-filters'),layout=el('div',null,'ps-layout'),queue=el('section',null,'ps-queue'),detail=el('section',null,'ps-detail');head.append(el('h2','Canlı dəstək'),el('span','● Canlı','ps-live'));const searchBox=el('div',null,'ps-search'),searchInput=el('input');searchInput.type='search';searchInput.maxLength=80;searchInput.placeholder='Ad, e-poçt və ya sifariş №';searchInput.setAttribute('aria-label',searchInput.placeholder);searchInput.autocomplete='off';searchBox.append(smallIcon('M20 20l-4-4M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0'),searchInput);head.append(searchBox);
  const bar=el('div',null,'ps-filter-bar'),dropdown=el('details',null,'ps-audience'),filterSummary=el('summary'),audienceText=el('span','Filtr: Hamısı ▾'),filterMenu=el('div',null,'ps-audience-menu'),hint=el('p','Bütün söhbətlər, ən yenisi üstdə.','ps-filter-hint');
  filterSummary.append(smallIcon('M4 5h16l-6 8v6l-4-2v-4z'),audienceText);
  dropdown.append(filterSummary,filterMenu);bar.append(filters,dropdown);root.replaceChildren(head,status,bar,hint,layout);layout.append(queue,detail);
+ const empty=el('p','💬 Söhbət seçin','ps-empty-chat');detail.append(empty);
  const say=(e,prefix='')=>{if(!aborted(e))status.textContent=prefix+errorText(e);};status.setAttribute('role','status');detail.setAttribute('aria-label',tr('chat.conversation','Şəxsi yazışma'));
  root.dataset.teamNoTranslate='';
  const profile=admin&&!window.MirpanelTeam?supportProfilePanel(layout,api):null;
  const extraStates=new Map(),chatPositions=new Map();let composer;
  const reportTyping=typingReporter(api),typing=typingBubble();
- const mobile=matchMedia('(max-width:768px)'),viewport=window.visualViewport;
+ const mobile=matchMedia('(width < 1024px)'),viewport=window.visualViewport;
+ const placeToolbar=()=>{if(mobile.matches)root.insertBefore(bar,hint);else head.insertBefore(bar,searchBox);};
+ placeToolbar();mobile.addEventListener('change',placeToolbar);
+ function rememberThread(id){
+  const url=new URL(location.href);
+  if(id)url.searchParams.set('supportThread',id);else url.searchParams.delete('supportThread');
+  if(url.href!==location.href)history.replaceState(history.state,'',url);
+ }
  let queuePosition=0;
  let fitFrame=0,unseenCustomers=0,forceLatest=false;
  const nearBottom=log=>log.scrollHeight-log.scrollTop-log.clientHeight<=80;
@@ -120,9 +128,10 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
   if(admin&&selected&&log)chatPositions.set(selected,log.scrollTop);
   viewEpoch++;selected=null;thread=null;
   root.classList.remove('ps-chat-open');
-  if(admin)root.insertBefore(status,bar);
-  detail.replaceChildren();
-  if(admin){queueView();queue.scrollTop=queuePosition;if(mobile.matches)queue.querySelector('[data-thread-id="'+CSS.escape(lastThread)+'"]')?.focus({preventScroll:true});}
+  if(admin)root.insertBefore(status,mobile.matches?bar:hint);
+  rememberThread(null);detail.replaceChildren(empty);
+  if(!mobile.matches)markSelection();
+  else if(admin){queueView();queue.scrollTop=queuePosition;queue.querySelector('[data-thread-id="'+CSS.escape(lastThread)+'"]')?.focus({preventScroll:true});}
  }
  let lastThread='';
 
@@ -134,7 +143,8 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
  searchInput.addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{const v=searchInput.value.trim();if(v===search)return;search=v;page=1;queue.scrollTop=0;if(selected)returnToQueue();void load().catch(e=>say(e));},300);});
  for(const [id,label] of Object.entries(audienceLabels)){const b=btn(label,async()=>{if(selected)returnToQueue();audience=id;audienceText.textContent='Filtr: '+label+' ▾';dropdown.open=false;page=1;await load();});b.dataset.supportAudience=id;filterMenu.append(b);}
  let queueFingerprint='',detailFingerprint='';
- function queueView(){const fingerprint=JSON.stringify([data.threads,data.more,data.counts,selected,filter,audience,page,search,staffSupportDay(new Date())]);if(fingerprint===queueFingerprint)return;queueFingerprint=fingerprint;const previousScroll=queue.scrollTop;
+ function markSelection(){for(const row of queue.querySelectorAll('[data-thread-id]'))row.classList.toggle('is-selected',row.dataset.threadId===selected);}
+ function queueView(){const fingerprint=JSON.stringify([data.threads,data.more,data.counts,mobile.matches?selected:null,filter,audience,page,search,staffSupportDay(new Date())]);if(fingerprint===queueFingerprint)return;queueFingerprint=fingerprint;const previousScroll=queue.scrollTop;
   const oldRows=mobile.matches?new Map([...queue.querySelectorAll('[data-thread-id]')].map(row=>[row.dataset.threadId,row])):new Map();
   const nextRows=[];
   if(!mobile.matches)queue.replaceChildren();
@@ -162,11 +172,11 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
    if((scoped||t.redirected&&!data.owner)&&t.assigned_to&&t.assigned_to!==data.actor)b.disabled=true;
    if(admin)b.classList.add('ps-admin-thread');b.mpVersion=version;nextRows.push(b);
   }
-  if(!data.threads?.length)nextRows.push(el('p',search?tr('support.searchNone','Axtarışa uyğun yazışma tapılmadı.'):'Bu bölmədə yazışma yoxdur.'));const pager=el('div',null,'ps-actions'),prev=btn('Əvvəlki',async()=>{page--;await load();}),next=btn('Növbəti',async()=>{page++;await load();});prev.disabled=page<=1;next.disabled=!data.more;pager.append(prev,next);nextRows.push(pager);
+  if(!data.threads?.length)nextRows.push(el('p',search?tr('support.searchNone','Axtarışa uyğun yazışma tapılmadı.'):'Bu bölmədə yazışma yoxdur.'));const pager=el('div',null,'ps-actions ps-queue-pager'),prev=btn('Əvvəlki',async()=>{page--;await load();}),next=btn('Növbəti',async()=>{page++;await load();});prev.disabled=page<=1;next.disabled=!data.more;pager.append(prev,next);nextRows.push(pager);
   if(mobile.matches){const retained=new Set(nextRows);for(const child of [...queue.children])if(!retained.has(child))child.remove();let cursor=queue.firstElementChild;
    for(const row of nextRows){if(row===cursor)cursor=cursor.nextElementSibling;else queue.insertBefore(row,cursor);}}
   else queue.append(...nextRows);
-  if(admin&&!root.classList.contains('ps-chat-open'))queue.scrollTop=previousScroll;
+  if(!mobile.matches||admin&&!root.classList.contains('ps-chat-open'))queue.scrollTop=previousScroll;
  }
  let reloadQueued=false;
  async function load(){if(!alive)return;if(loading){reloadQueued=true;return;}loading=true;try{const asked=search,wanted=filter+':'+audience+':'+page,d=await api('list',null,'?filter='+filter+'&audience='+audience+'&page='+page+(asked?'&search='+encodeURIComponent(asked):''));if(!alive)return;if(asked!==search||wanted!==filter+':'+audience+':'+page){reloadQueued=true;return;}data=d;queueView();if(selected)try{await open(selected,false);}catch(error){if(![403,404].includes(error.status))throw error;returnToQueue();messages.clear();status.textContent='Bu söhbət artıq sizə açıq deyil.';}}finally{loading=false;if(reloadQueued&&alive){reloadQueued=false;queueMicrotask(()=>void load().catch(e=>say(e)));}}}
@@ -180,7 +190,8 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
   if(!reset&&id===selected){let count=0;while(d.more&&d.messages.length&&count++<20){for(const m of d.messages)messages.set(m.id,m);d=await api('thread',null,'?id='+id+'&after='+d.messages.at(-1).seq);if(!alive||turn!==viewEpoch)return;}}
   if(!reset&&id===selected){for(const m of [...d.messages,...changes])if(m.seq&&(!changes.includes(m)||messages.has(m.id)))messages.set(m.id,m);d.more=historyMore;d.revision=nextRevision;d.overview??=thread?.overview;d.orderEvents??=thread?.orderEvents;}
   if(admin&&!selected){queuePosition=queue.scrollTop;lastThread=id;}
-  if(reset||id!==selected){messages.clear();loadedPrevious.clear();seqRead='';unseenCustomers=0;}selected=id;thread=d;for(const m of d.messages)messages.set(m.id,m);if(counting)unseenCustomers+=[...messages.values()].filter(m=>m.sender==='customer'&&!loadedIds.has(m.id)).length;for(const m of messages.values()){if(m.sender==='customer')m.read=BigInt(m.seq)<=BigInt(thread.thread.staffReadSeq||0);if(m.sender==='staff')m.read=BigInt(m.seq)<=BigInt(thread.thread.customerReadSeq||0);}const fingerprint=JSON.stringify([selected,thread.thread,data.threads?.find(t=>t.id===selected)?.assigned_to,thread.customerPresence?.online,thread.typingUntil,thread.aiFailure,thread.openProblem,thread.orderEvents,[...messages.values()]]);if(reset||(!detail.querySelector('.ps-more[open],.sc-message-menu:popover-open')&&fingerprint!==detailFingerprint)||!detail.querySelector('textarea')){detailFingerprint=fingerprint;detailView();}queueView();await acknowledge();
+  if(!mobile.matches&&(reset||id!==selected))rememberThread(id);
+  if(reset||id!==selected){messages.clear();loadedPrevious.clear();seqRead='';unseenCustomers=0;}selected=id;thread=d;for(const m of d.messages)messages.set(m.id,m);if(counting)unseenCustomers+=[...messages.values()].filter(m=>m.sender==='customer'&&!loadedIds.has(m.id)).length;for(const m of messages.values()){if(m.sender==='customer')m.read=BigInt(m.seq)<=BigInt(thread.thread.staffReadSeq||0);if(m.sender==='staff')m.read=BigInt(m.seq)<=BigInt(thread.thread.customerReadSeq||0);}const fingerprint=JSON.stringify([selected,thread.thread,data.threads?.find(t=>t.id===selected)?.assigned_to,thread.customerPresence?.online,thread.typingUntil,thread.aiFailure,thread.openProblem,thread.orderEvents,[...messages.values()]]);if(reset||(!detail.querySelector('.ps-more[open],.sc-message-menu:popover-open')&&fingerprint!==detailFingerprint)||!detail.querySelector('textarea')){detailFingerprint=fingerprint;detailView();}queueView();if(!mobile.matches)markSelection();await acknowledge();
  }
  async function openProblemDraft(id,text){
   await open(id);
@@ -409,11 +420,13 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
  const stopOrderPoll=admin?visiblePoll(()=>{if(selected&&window.mirpanelSupportStreamReady)resume();}):()=>{};
  const dismissMenu=e=>{const menu=detail.querySelector('.ps-more[open]');if(menu&&!menu.contains(e.target))menu.open=false;};
  if(admin)document.addEventListener('pointerdown',dismissMenu);
- const stop=()=>{profile?.destroy();clearInterval(deskTimer);deskObserver?.disconnect();window.removeEventListener('resize',deskFit);document.documentElement.classList.remove('ps-desk-lock');cancelAnimationFrame(fitFrame);viewport?.removeEventListener('resize',viewportChanged);viewport?.removeEventListener('scroll',viewportChanged);window.removeEventListener('resize',viewportChanged);if(admin)document.removeEventListener('pointerdown',dismissMenu);alive=false;outbox.clear();stopOrderPoll();stopFallback();viewEpoch++;drafts.clear();extraStates.clear();sendKeys.clear();sendStates.clear();messages.clear();window.removeEventListener('online',resume);window.removeEventListener('focus',resume);window.removeEventListener('mirpanel:support-update',resume);document.removeEventListener('visibilitychange',resume);};
- window.addEventListener('pagehide',stop,{once:true});window.addEventListener('mirpanel:admin-logout',()=>{stop();root.replaceChildren();delete root.dataset.supportDesk;},{once:true});window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
+ const stop=()=>{profile?.destroy();mobile.removeEventListener('change',placeToolbar);clearInterval(deskTimer);deskObserver?.disconnect();window.removeEventListener('resize',deskFit);document.documentElement.classList.remove('ps-desk-lock');cancelAnimationFrame(fitFrame);viewport?.removeEventListener('resize',viewportChanged);viewport?.removeEventListener('scroll',viewportChanged);window.removeEventListener('resize',viewportChanged);if(admin)document.removeEventListener('pointerdown',dismissMenu);alive=false;outbox.clear();stopOrderPoll();stopFallback();viewEpoch++;drafts.clear();extraStates.clear();sendKeys.clear();sendStates.clear();messages.clear();window.removeEventListener('online',resume);window.removeEventListener('focus',resume);window.removeEventListener('mirpanel:support-update',resume);document.removeEventListener('visibilitychange',resume);};
+ window.addEventListener('pagehide',stop,{once:true});window.addEventListener('mirpanel:admin-logout',()=>{stop();rememberThread(null);root.replaceChildren();delete root.dataset.supportDesk;},{once:true});window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
  window.addEventListener('mirpanel:support-modal-closed',()=>void acknowledge().catch(()=>{}));
  window.addEventListener('scroll',()=>{void acknowledge().catch(()=>{});},{passive:true});
- void load().catch(e=>{say(e);});return {refresh:load,destroy(){stop();delete root.dataset.supportDesk;},async openThread(id,draft){if(draft)return openProblemDraft(id,draft);filter='all';search='';searchInput.value='';page=1;await load();await open(id);detail.scrollIntoView({block:'nearest'});await acknowledge();}};
+ const saved=new URLSearchParams(location.search).get('supportThread');
+ void load().then(async()=>{if(alive&&!viewEpoch&&!mobile.matches&&/^[a-f0-9-]{36}$/i.test(saved||''))try{await open(saved);}catch(e){if([403,404].includes(e.status))rememberThread(null);else throw e;}}).catch(e=>{say(e);});
+ return {refresh:load,destroy(){stop();delete root.dataset.supportDesk;},async openThread(id,draft){if(draft)return openProblemDraft(id,draft);filter='all';search='';searchInput.value='';page=1;await load();await open(id);detail.scrollIntoView({block:'nearest'});await acknowledge();}};
 }
 export function supportSummaryPolling({api,container,link,onThread,publicStaff=false}){
  const button=el('button'),test=el('button','Səsi sına'),status=el('span','','ps-sound-status'),note=el('small','Panel səsləri aktivdirsə, brauzer icazə verdikdə arxa planda da xəbərdarlıq gəlir.');container.append(link,button,test,status,note);container.classList.add('ps-notifications');const notifier=createSupportNotifier(button,status,test);let busy=false,stopped=false,lastUnread=null;

@@ -24,7 +24,7 @@ test('admin and staff see the same problem controls, dated messages and read tic
  const {chromium}=await import(pw?(pw.startsWith('file:')?pw:pathToFileURL(pw).href):'playwright');
  const fixed='2026-12-19T20:07:00Z';
  const fixture=`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
- <style>body{margin:14px;background:#0b0c0f;color:#e8e8ea}main{max-width:1040px;margin:auto}</style><main></main>
+ <style>body{margin:14px;background:#0b0c0f;color:#e8e8ea}main{max-width:1040px;margin:auto}body:has(.desktop-fixture) main{max-width:none}</style><main></main>
  <script type="module">
  import {mountSupportDesk} from '/community-assets/private-support-staff.js';
  import {mountPrivateSupport} from '/community-assets/private-support-customer.js';
@@ -32,10 +32,18 @@ test('admin and staff see the same problem controls, dated messages and read tic
  const id='00000000-0000-4000-8000-000000000001',staff=location.search.includes('staff');
  const list=[{id,customer:'Sınaq Müştəri',last_message:'Hesab açılmır',last_sender:'customer',last_message_at:'2026-12-19T20:05:00Z',unread:1,online:true,problem:{product:'Amazon Prime Video',orderCode:'100',description:'Hesab açılmır',images:1}},
  {id:'redirect',customer:'Yönləndirilən Sınaq',redirected:true,last_message:'Müraciət',last_message_at:'2026-12-19T19:58:00Z'}];
+ const desktopFixture=location.search.includes('layout'),second='00000000-0000-4000-8000-000000000002';
+ if(desktopFixture){
+  document.querySelector('main').classList.add('desktop-fixture');
+  list[1].id=second;
+  for(let i=3;i<=21;i++)list.push({...list[1],redirected:false,id:'00000000-0000-4000-8000-'+String(i).padStart(12,'0'),customer:'Sınaq yazışması '+i,online:i%2===0,unread:i%5,last_message:'Sifarişimlə bağlı sualım var.',last_message_at:i<9?'2026-12-19T20:01:00Z':'2026-12-19T19:50:00Z'});
+  list[1].last_message_at='2026-12-19T20:03:00Z';
+ }
  const messages=[{id:'previous',seq:'1',sender:'customer',body:'Salam, hesab açılmır',created_at:'2026-12-19T19:58:00Z'},
  {id:'away',seq:'2',sender:'bot',supportNotice:true,body:'Köhnə mətn',created_at:'2026-12-19T20:04:00Z'},
  {id:'report',seq:'3',sender:'customer',body:'Problem',problemPayload:{kind:'report',title:'Amazon Prime Video',orderCode:'100',image:'invalid:',description:'Hesab açılmır',files:[]},created_at:'2026-12-19T20:05:00Z'},
  {id:'thanks',seq:'4',sender:'system',body:supportProblemConfirmation,created_at:'2026-12-19T20:06:00Z'}];
+ if(desktopFixture){messages.splice(0,2);messages.push({id:'agent',seq:'5',sender:'staff',body:'Yoxlayırıq, bir neçə dəqiqə 🙏',authorName:'Sınaq Operator',created_at:'2026-12-19T20:06:30Z'});}
  const event={id:'replacement',orderId:'fixture-order',kind:'replacement',at:'2026-12-19T20:06:15Z',orderCode:'100',lines:[{title:'Amazon Prime Video'}],customerRead:true};
  window.posts=[];
  window.MirpanelSupportTemplates=async()=>[{id:'x',text:'Salam, buyurun, sizə necə kömək edə bilərəm?',personal:true}];
@@ -48,10 +56,10 @@ test('admin and staff see the same problem controls, dated messages and read tic
   mountPrivateSupport(host);
  }else mountSupportDesk(document.querySelector('main'),{admin:!staff,scoped:staff,api:async(action,body,query)=>{
   if(body)window.posts.push(action);
-  if(action==='list')return {actor:'operator',owner:!staff,counts:{all:2,unread:1,problems:2},threads:query.includes('filter=unread')?list.slice(0,1):list};
-  if(action==='thread')return {thread:fixtureThread,messages,customerName:'Sınaq Müştəri',customerPresence:{online:true},canReply:true,canViewOrders:true,customerId:'fixture',
+  if(action==='list')return {actor:'operator',owner:!staff,counts:{all:list.length,unread:desktopFixture?list.filter(row=>row.unread).length:1,problems:2},more:desktopFixture,threads:query.includes('filter=unread')?list.slice(0,1):list};
+  if(action==='thread')return {thread:fixtureThread,messages,customerName:desktopFixture?list.find(row=>row.id===new URLSearchParams(query).get('id'))?.customer:'Sınaq Müştəri',customerPresence:{online:true},canReply:true,canViewOrders:true,customerId:'fixture',
    openProblem:{product:'Amazon Prime Video',order_code:'100',order_id:'fixture-order'},overview:{balanceCents:611,orderCount:4,active:{product:'Amazon Prime Video',expiresOn:'2027-01-11'},registeredAt:'2026-09-20'},
-   orderEvents:[event],typingUntil:'2026-12-19T20:07:12Z',aiFailure:'AI_FAILED'};
+   orderEvents:desktopFixture?[]:[event],typingUntil:desktopFixture?null:'2026-12-19T20:07:12Z',aiFailure:'AI_FAILED'};
   return {};
  }});
  </script>`;
@@ -68,6 +76,64 @@ test('admin and staff see the same problem controls, dated messages and read tic
  let browser;
  try{
   browser=await chromium.launch(process.env.MIRPANEL_CHROME?{executablePath:process.env.MIRPANEL_CHROME}:process.platform==='win32'?{channel:'chrome'}:{});
+  for(const [width,role] of [[1280,'admin'],[1600,'staff'],[1024,'admin'],[1023,'staff'],[390,'admin'],[390,'staff']]){
+   const desktop=width>=1024;
+   const page=await browser.newPage({viewport:{width,height:900}});page.setDefaultTimeout(4500);
+   const errors=[];page.on('pageerror',error=>errors.push(error.message));
+   await page.clock.setFixedTime(new Date(fixed));
+   await page.goto('http://127.0.0.1:'+server.address().port+'/?layout='+role+'#canli-destek');
+   const queue=page.locator('.ps-queue'),detail=page.locator('.ps-detail');
+   const rows=queue.locator('.ps-thread'),first=rows.first(),back=detail.getByRole('button',{name:'Söhbət siyahısına qayıt'});
+   await first.waitFor();
+   assert.equal(await detail.isVisible(),desktop,'empty right pane occupies desktop only at '+width);
+   if(desktop){
+    assert(await detail.getByText('💬 Söhbət seçin',{exact:true}).isVisible());
+    assert.equal((await queue.boundingBox()).width,380);
+    assert.equal((await first.boundingBox()).x,(await rows.nth(1).boundingBox()).x);
+    const header=page.locator('main>header');
+    for(const control of ['.ps-filters','.ps-audience','.ps-search'])assert(await header.locator(control).isVisible());
+    const identity=await page.evaluate(()=>{window.layoutPage='unchanged';return window.layoutPage;});
+    await queue.evaluate(node=>node.scrollTop=250);
+    const scroll=await queue.evaluate(node=>node.scrollTop);
+    assert(scroll>0);
+    const target=rows.nth(5);
+    await target.click();
+    assert.equal(await queue.evaluate(node=>node.scrollTop),scroll);
+    assert.equal(await page.evaluate(()=>window.layoutPage),identity,'no navigation on selection');
+    const id=await target.getAttribute('data-thread-id');
+    assert.equal(new URL(page.url()).searchParams.get('supportThread'),id);
+    assert.equal(new URL(page.url()).hash,'#canli-destek');
+    assert(await target.evaluate(node=>node.classList.contains('is-selected')));
+    await page.reload();
+    const heading=detail.getByRole('heading',{name:'Sınaq yazışması 6'});
+    await heading.waitFor();
+    assert(await heading.locator('span').first().evaluate(node=>node.scrollWidth<=node.clientWidth));
+    assert(await queue.isVisible());
+    assert.equal(await back.isVisible(),false);
+    const composer=detail.getByRole('textbox',{name:'Əməkdaş cavabı'});
+    assert((await composer.boundingBox()).y+(await composer.boundingBox()).height<=900);
+    if(process.env.MIRPANEL_SUPPORT_LAYOUT_SHOTS&&width>1024){
+     await first.click();
+     await detail.getByRole('heading',{name:'Sınaq Müştəri'}).waitFor();
+     await composer.focus();
+     await page.locator('.sc-quick-strip button').first().waitFor();
+     await page.screenshot({path:join(process.env.MIRPANEL_SUPPORT_LAYOUT_SHOTS,'iki-panel-'+width+'.png')});
+    }
+   }else{
+    await first.click();
+    assert.equal(await queue.isVisible(),false);
+    assert.equal(await page.locator('.ps-layout').evaluate(node=>getComputedStyle(node).position),'fixed');
+    assert(await back.isVisible());
+    if(process.env.MIRPANEL_SUPPORT_LAYOUT_SHOTS&&width===390&&role==='admin')await page.screenshot({path:join(process.env.MIRPANEL_SUPPORT_LAYOUT_SHOTS,'mobil-sohbet-390.png')});
+    await back.click();
+    assert(await queue.isVisible());
+    assert.equal(await detail.isVisible(),false);
+    if(process.env.MIRPANEL_SUPPORT_LAYOUT_SHOTS&&width===390&&role==='admin')await page.screenshot({path:join(process.env.MIRPANEL_SUPPORT_LAYOUT_SHOTS,'mobil-siyahi-390.png')});
+   }
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   assert.deepEqual(errors,[]);
+   await page.close();
+  }
   for(const width of [390,1280])for(const role of ['admin','staff']){
    const page=await browser.newPage({viewport:{width,height:844}});page.setDefaultTimeout(4500);
    const errors=[];page.on('pageerror',error=>errors.push(error.message));

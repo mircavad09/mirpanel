@@ -46,7 +46,7 @@
 .ps-orders-dialog .wu-order-section{border:1px solid #363a3d;padding:12px;margin-top:12px;border-radius:11px;overflow-wrap:anywhere}.ps-orders-dialog h3{font-size:15px;margin:0 0 8px}.ps-orders-dialog h4{font-size:13px;margin:6px 0}.ps-orders-dialog p{margin:5px 0}.ps-orders-dialog .wu-order-item{border-top:1px solid #383c40;padding-top:8px;margin-top:8px}.ps-orders-dialog .wu-order-field{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:8px 0}.ps-orders-dialog .wu-order-field>strong{width:100%;font-size:12px;color:#bac0c9}.ps-orders-dialog input{min-width:0;flex:1;width:100px;background:#0e1011;border:1px solid #414649;color:white;padding:8px;border-radius:7px;font:13px system-ui}.ps-orders-dialog pre{font:13px/1.5 system-ui;white-space:pre-wrap;overflow-wrap:anywhere}.ps-orders-dialog a{color:#81baff;text-decoration:underline}
 @media(max-width:430px){.ps-orders-dialog{max-height:calc(100dvh - 20px);width:calc(100vw - 16px);border-radius:13px}.ps-orders-body{padding:0 10px 12px}.ps-orders-dialog>header{padding:9px 10px}.ps-orders-dialog h2{font-size:15px}}
 .private-support-desk .ps-layout{height:clamp(440px,calc(100dvh - 245px),850px);grid-template-columns:minmax(240px,30%) minmax(0,1fr);gap:0;border:1px solid #343739;border-radius:14px;overflow:hidden}.private-support-desk .ps-queue{max-height:none;height:100%;border:0;border-right:1px solid #343739;border-radius:0;padding:6px;overflow-y:auto}.private-support-desk .ps-thread{position:relative;grid-template-columns:38px minmax(0,1fr) auto;grid-template-rows:auto auto;gap:3px 8px;border:0;border-bottom:1px solid #2c2f31;border-radius:8px;padding:10px 8px;margin:0;background:transparent}.ps-thread .ps-avatar{grid-row:1/3;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#4a4125;color:#ffe18b;font-style:normal}.ps-thread strong{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ps-thread>span{grid-column:2;grid-row:2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ps-thread>small{grid-column:3;grid-row:1;font-size:10px}.ps-thread>b{grid-column:3;grid-row:2;font-size:10px}.private-support-desk .ps-thread.is-selected{background:#3c3522;box-shadow:inset 3px 0 #ffd400}.private-support-desk .ps-detail{height:100%;min-height:0;display:flex;flex-direction:column;border:0;border-radius:0;padding:0;overflow:hidden}.ps-chat-title{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 14px;background:#1a1d1e}.ps-chat-title h3{margin:0;flex:1;font-size:16px}.ps-chat-title small{color:#b9bcb9}.private-support-desk .ps-actions{margin:0;padding:7px 10px;gap:5px}.private-support-desk .ps-actions :is(button,select){min-height:34px;font-size:11px;padding:6px 8px}.private-support-desk .ps-detail>small{font-size:10px;padding:4px 12px}.private-support-desk .ps-log{flex:1;min-height:80px;height:auto;max-height:none;margin:0;padding:12px 18px;border-block:1px solid #303336;overflow:auto}.private-support-desk .ps-message{padding:8px 10px;max-width:78%;font-size:13px}.private-support-desk .ps-compose{flex:none;margin:0;padding:8px 12px;background:#1b1e20;gap:4px 8px}.private-support-desk .ps-compose textarea{min-height:44px;height:44px;background:#101214}.private-support-desk .ps-compose .sc-hint{font-size:9px;margin:0}.private-support-desk .ps-compose>button[type=submit]::after{content:none}.private-support-desk .ps-back{display:none}.private-support-desk .ps-status:empty{display:none}
-@media(max-width:768px){.private-support-desk .ps-layout{grid-template-columns:minmax(0,1fr);height:calc(100dvh - 225px);min-height:380px}.private-support-desk .ps-queue{border:0}.private-support-desk .ps-detail{display:none}.private-support-desk.ps-chat-open .ps-queue{display:none}.private-support-desk.ps-chat-open .ps-detail{display:flex}.private-support-desk .ps-back{display:block;min-height:36px;font-size:11px;padding:6px}.ps-chat-title{padding:7px}.private-support-desk .ps-message{max-width:88%}.private-support-desk .ps-compose{grid-template-columns:auto minmax(0,1fr) auto}.private-support-desk .ps-filters{display:flex;flex-wrap:nowrap;overflow:auto}.private-support-desk .ps-filters button{white-space:nowrap;min-height:36px;font-size:11px;padding:6px 9px}}
+@media(width < 1024px){.private-support-desk .ps-layout{grid-template-columns:minmax(0,1fr);height:calc(100dvh - 225px);min-height:380px}.private-support-desk .ps-queue{border:0}.private-support-desk .ps-detail{display:none}.private-support-desk.ps-chat-open .ps-queue{display:none}.private-support-desk.ps-chat-open .ps-detail{display:flex}.private-support-desk .ps-back{display:block;min-height:36px;font-size:11px;padding:6px}.ps-chat-title{padding:7px}.private-support-desk .ps-message{max-width:88%}.private-support-desk .ps-compose{grid-template-columns:auto minmax(0,1fr) auto}.private-support-desk .ps-filters{display:flex;flex-wrap:nowrap;overflow:auto}.private-support-desk .ps-filters button{white-space:nowrap;min-height:36px;font-size:11px;padding:6px 9px}}
 
 /* The owner admin uses a list and conversation on desktop and a full-height
    conversation on phones. The staff workspace keeps its existing controls. */
@@ -71,7 +71,7 @@
 .ps-admin-action-dialog .ps-agent-options{display:grid;gap:6px;margin-top:12px}
 .ps-admin-action-dialog .ps-agent-options button{min-height:44px;white-space:normal;overflow-wrap:anywhere}
 .ps-admin-action-dialog .ps-primary{color:#17130a;background:#ffd400;border-color:#ffd400}
-@media(max-width:768px){
+@media(width < 1024px){
  html:has(.ps-staff-chat.ps-chat-open:not(.hidden):not([hidden])){overflow:hidden}
  .ps-admin-desk .ps-layout{min-height:220px}
  .ps-staff-chat.ps-chat-open:not(.hidden):not([hidden])> :is(header,.ps-search,.ps-filters,details){display:none}
@@ -92,7 +92,7 @@
 .ps-presence{display:flex;align-items:center;gap:5px;margin-top:2px;color:#9aa0a8;font:500 12px/1.3 system-ui}.ps-presence.is-online{color:#4ade80}.ps-presence-dot{width:8px;height:8px;border-radius:50%;background:#22c55e;flex:none}
 
 /* v7: desktop desk fits the window; composer always visible, only the two lists scroll. */
-@media(min-width:769px){html.ps-desk-lock,html.ps-desk-lock body{overflow:hidden!important}.private-support-desk{display:flex;flex-direction:column;height:calc(100dvh - var(--ps-desk-top,0px) - 12px);min-height:0;max-height:none}.private-support-desk>*{flex:none}.private-support-desk>.ps-layout{flex:1 1 0;height:auto!important;min-height:0!important;max-height:none!important}.private-support-desk .ps-queue,.private-support-desk .ps-detail{min-height:0;max-height:none}.private-support-desk .ps-detail{min-height:0}.private-support-desk .ps-compose{flex:none}.private-support-desk .ps-log{min-height:0!important}}
+@media(min-width:1024px){html.ps-desk-lock,html.ps-desk-lock body{overflow:hidden!important}.private-support-desk{display:flex;flex-direction:column;height:calc(100dvh - var(--ps-desk-top,0px) - 12px);min-height:0;max-height:none}.private-support-desk>*{flex:none}.private-support-desk>.ps-layout{flex:1 1 0;height:auto!important;min-height:0!important;max-height:none!important}.private-support-desk .ps-queue,.private-support-desk .ps-detail{min-height:0;max-height:none}.private-support-desk .ps-detail{min-height:0}.private-support-desk .ps-compose{flex:none}.private-support-desk .ps-log{min-height:0!important}}
 /* v7: AI helper panel (right side; full screen on phones). */
 .private-support-desk .ps-layout{position:relative}.ps-assist-open{flex:none;min-height:36px!important;padding:6px 10px!important;font-size:12px!important;border-radius:999px!important;background:#2a2540!important;border-color:#4b4370!important;color:#e9e4ff!important}.ps-assist-open:disabled{opacity:.6;cursor:default}
 .ps-assist{position:absolute;top:0;right:0;bottom:0;z-index:6;width:min(380px,100%);display:flex;flex-direction:column;gap:8px;padding:10px 12px;overflow:auto;background:#15161b;border-left:1px solid #3a3550;box-shadow:-10px 0 30px #0008;color:#eee}
@@ -336,7 +336,7 @@
 .sc-support-away{align-self:center;display:flex;gap:10px;background:#1d1e23;border:1px solid #2f3138;border-radius:14px;padding:12px 16px;max-width:min(100%,360px);box-sizing:border-box;margin:8px auto;color:#e8e8ea;font-size:13.5px}
 .sc-support-away div{display:grid;gap:2px}.sc-support-away div span{color:#9a9ca3;font-size:12.5px}.sc-away-icon{color:#f5c400;font-size:16px}
 .mp-problem-logo{width:34px;height:34px;display:grid;place-items:center;flex:none;border-radius:8px;background:#25252b;color:#ccc;font-weight:700;overflow:hidden}
-@media(max-width:768px){.ps-staff-chat.ps-chat-open>.ps-filter-bar,.ps-staff-chat.ps-chat-open>.ps-filter-hint{display:none}.ps-staff-chat>header .ps-search{width:100%}.ps-filter-bar{flex-wrap:wrap;gap:6px}.ps-staff-chat .ps-filters button{font-size:12px;padding-inline:7px}}
+@media(width < 1024px){.ps-staff-chat.ps-chat-open>.ps-filter-bar,.ps-staff-chat.ps-chat-open>.ps-filter-hint{display:none}.ps-staff-chat>header .ps-search{width:100%}.ps-filter-bar{flex-wrap:wrap;gap:6px}.ps-staff-chat .ps-filters button{font-size:12px;padding-inline:7px}}
 @media(prefers-reduced-motion:reduce){.ps-tab-count{animation:none!important}}
 .ps-staff-chat .mp-chat-order-message{align-self:flex-end;width:min(360px,100%);margin-left:auto}
 .ps-staff-chat .mp-chat-order{width:100%;box-sizing:border-box;padding:0;background:#1d1e23;border:1px solid #2f3138;border-radius:16px;overflow:hidden}
@@ -377,12 +377,32 @@
 .ps-staff-chat .ps-log .sc-support-away strong{color:#e8e8ea}
 .private-support-desk.ps-staff-chat .ps-chat-title{background:#15161a}
 .ps-staff-chat .ps-filter-bar+.ps-filter-hint:empty{display:none}
-@media(min-width:769px){
- .ps-staff-chat:not(.ps-chat-open) .ps-layout{grid-template-columns:minmax(0,1fr)}
- .ps-staff-chat:not(.ps-chat-open) .ps-detail{display:none}
- .ps-staff-chat:not(.ps-chat-open) .ps-queue{display:grid;align-content:start;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0 0 12px;border:0;background:#141519}
- .ps-staff-chat:not(.ps-chat-open) .ps-queue>:is(.ps-queue-day,.ps-actions,p){grid-column:1/-1}
- .ps-staff-chat:not(.ps-chat-open) .ps-queue .ps-thread{background:#1a1b20;border:1px solid #2a2c33;border-radius:12px}
- .ps-staff-chat:not(.ps-chat-open) .ps-queue .ps-thread.is-problem{border-color:#5a2228}
+.ps-staff-chat .ps-empty-chat{display:none}
+@media(min-width:1024px){
+ .private-support-desk.ps-staff-chat{border:1px solid #24262c;border-radius:18px;background:#121317}
+ .ps-staff-chat>header{justify-content:flex-start;flex-wrap:wrap;margin:0;padding:14px 18px;border-bottom:1px solid #24262c}
+ .ps-staff-chat>header h2{white-space:nowrap}
+ .ps-staff-chat>header .ps-search{flex:1 0 130px;width:auto;max-width:370px;min-width:0;margin-inline-start:auto}
+ .ps-staff-chat>header .ps-search input{min-height:36px;padding-block:9px}
+ .ps-staff-chat>header .ps-filter-bar{gap:14px;margin-inline-start:16px}
+ .ps-staff-chat>header .ps-filters button{gap:7px;padding:7px 13px;min-height:34px;font-size:13px}
+ .ps-staff-chat .ps-filter-hint{display:none}
+ .private-support-desk.ps-staff-chat>.ps-layout{grid-template-columns:380px minmax(0,1fr);border:0;border-radius:0 0 17px 17px;background:#121317}
+ .private-support-desk.ps-staff-chat .ps-queue{display:flex;flex-direction:column;overscroll-behavior:contain}
+ .ps-staff-chat .ps-queue>*{flex:none}
+ .ps-staff-chat .ps-queue-pager{position:sticky;bottom:0;z-index:1;margin: auto 0 0;padding:10px 14px;border-top:1px solid #1f2126;background:#141519}
+ .ps-staff-chat .ps-queue-pager button{min-height:0;padding:5px 10px;font-size:12px}
+ .private-support-desk.ps-staff-chat .ps-detail{background:#121317;container-type:inline-size}
+ .private-support-desk.ps-staff-chat .ps-chat-title{display:grid!important;grid-template-columns:32px minmax(0,1fr) auto minmax(0,max-content) 40px;align-items:center;gap:8px;padding:11px 16px}
+ .ps-staff-chat .ps-staff-heading{display:contents}
+ .ps-staff-chat .ps-chat-title .ps-more{grid-column:5;grid-row:1}
+ .ps-staff-chat .ps-chat-title .ps-title-strip{grid-column:4;grid-row:1}
+ .ps-staff-chat .ps-empty-chat{display:grid;place-items:center;flex:1;margin:0;color:#9a9ca3}
+ .private-support-desk.ps-staff-chat .ps-back{display:none}
+ @container (width < 680px){
+  .private-support-desk.ps-staff-chat .ps-chat-title{grid-template-columns:32px minmax(0,1fr) auto 40px}
+  .ps-staff-chat .ps-chat-title .ps-more{grid-column:4}
+  .ps-staff-chat .ps-chat-title .ps-title-strip{grid-column:1/-1;grid-row:2}
+ }
 }
 @media(prefers-reduced-motion:reduce){.ps-staff-chat [data-order-stage=replacement] .mp-chat-order-icon::after,.ps-staff-chat [data-order-stage=replacement] .mp-chat-order-icon svg{animation:none}}
