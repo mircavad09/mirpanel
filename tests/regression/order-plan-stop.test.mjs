@@ -25,6 +25,7 @@ import pg from '../../mirpanel-admin/node_modules/pg/lib/index.js';
 import {randomUUID} from 'node:crypto';
 import {changeOrderPlan,ensureOrderPlanStop} from '../../mirpanel-admin/order-plan-stop.mjs';
 import {reportOrderFinance} from '../../mirpanel-admin/payment-order-report.mjs';
+import {trackFixturePool} from './close-fixture-pool.mjs';
 
 test('PostgreSQL stop, replay and same-day undo affect only the selected plan', async()=>{
  const port=Number(process.env.MIRPANEL_SHOP_TEST_PORT);
@@ -35,6 +36,7 @@ test('PostgreSQL stop, replay and same-day undo affect only the selected plan', 
  await control.connect();
  await control.query('create database '+database);
  const pool=new pg.Pool({...config,database});
+ const closePool=trackFixturePool(pool);
  try{
   await pool.query(`create schema mirpanel_community;
    create table public.payment_orders(id uuid primary key,status text,amount numeric,currency text,completed_at timestamptz,
@@ -75,7 +77,6 @@ test('PostgreSQL stop, replay and same-day undo affect only the selected plan', 
   const undone=(await pool.query('select service_expires_on::text,expiry_notification_on::text,recognized_amount from public.payment_orders where id=$1',[id])).rows[0];
   assert.deepEqual(undone,{service_expires_on:'2027-02-22',expiry_notification_on:'2027-02-21',recognized_amount:null});
  }finally{
-  await pool.end();
-  try{await control.query('drop database '+database+' with (force)');}finally{await control.end();}
+  try{await closePool();await control.query('drop database '+database);}finally{await control.end();}
  }
 });
