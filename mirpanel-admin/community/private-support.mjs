@@ -1,3 +1,4 @@
+import {supportCustomerBalance,supportCustomerProfile} from './support-customer-profile.mjs';
 import {supportViewers} from './support-viewers.mjs';
 import {teamAuthors,ownerAuthor,supportOperator,supportSessionAuthor} from '../team/team-v2.mjs';
 import {readDeliveredAccounts} from "../admin-delivered-accounts.mjs";
@@ -477,6 +478,15 @@ export function supportStaff(pool,actor,action,b={},q={},options={}){
 async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=false,teamId=null,loadCatalog}={}){
  await ensurePrivateSupport(pool);if(action==='typing')await ensureSupportAI(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='8s'");const role=await permission(c,actor),viewer={staff:actor,teamId,owner:role.owner&&!teamId};let result;
  const viewerKey=teamId||(viewer.owner?'owner':actor);
+ if(action==='profile'||action==='balance'){
+  if(!uuid(q.id))throw fail(400,'Yazışma seçin.');
+  if(!role.owner&&!role.orders)throw fail(403,'Bu müştərinin məlumatına baxmaq icazəniz yoxdur.');
+  const target=(await c.query(`select user_id,assigned_to from ${S}support_threads where id=$1 for share`,[q.id])).rows[0];
+  if(!target?.user_id||!role.owner&&target.assigned_to&&target.assigned_to!==actor)throw fail(404,'İcazəli yazışma tapılmadı.');
+  const profile=action==='profile'?await supportCustomerProfile(c,q.id):await supportCustomerBalance(c,q.id,q.page);
+  await c.query('commit');
+  return profile;
+ }
  if(action==='view'){
   if(b.threadId!==null&&!uuid(b.threadId))throw fail(400,'Yazışma seçin.');
   if(b.threadId){

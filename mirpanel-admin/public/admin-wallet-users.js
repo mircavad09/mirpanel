@@ -165,7 +165,8 @@ export async function mountUsers({root,call,alive,userFilter='all'}){
   const manageButton=button('Balansı idarə et',safe(()=>manage(cents,r.debitAvailable)));
   manageButton.disabled=cents===null;
   manageButton.dataset.manageBalance='';
-  summary.append(el('strong',cents===null?'Balans məlum deyil':money(cents)),manageButton);
+  summary.append(el('strong',cents===null?'Balans məlum deyil':money(cents)));
+  if(!window.MirpanelTeam)summary.append(manageButton);
   const search=el('input'),from=el('input'),to=el('input'),filter=el('select'),tools=el('form',null,'wu-history-filters');
   search.placeholder='Əməliyyat və ya səbəb axtar';search.setAttribute('aria-label',search.placeholder);search.value=historyQ;
   from.type=to.type='date';from.setAttribute('aria-label','Başlanğıc tarix');to.setAttribute('aria-label','Son tarix');from.value=historyFrom;to.value=historyTo;
