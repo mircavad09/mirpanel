@@ -292,7 +292,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,initialFilte
   if(thread.overview){
    const summary=el('div',null,'ps-chat-overview'),{balanceCents,orderCount,active,registeredAt}=thread.overview;
    const age=registeredAt?Math.max(0,Math.floor((Date.now()-Date.parse(registeredAt))/86400000)):null;
-   const facts=[['💰 Balans',(Number(balanceCents||0)/100).toFixed(2).replace('.',',')+' ₼'],['📦 Sifariş',orderCount],['✓ Aktiv',active?[active.product,staffSupportDay(active.expiresOn)+'-dək'].join(' · '):'—'],['🗓 Müştəri',age===null?'—':age>=30?Math.floor(age/30)+' aydır':age+' gündür']];
+   const facts=[['💰 Balans',(Number(balanceCents||0)/100).toFixed(2).replace('.',',')+' ₼'],['📦 Sifariş',orderCount],['✓ Aktiv',active?[active.product,staffSupportDay(active.expiresOn,new Date(),false)+'-dək'].join(' · '):'—'],['🗓 Müştəri',age===null?'—':age>=30?Math.floor(age/30)+' aydır':age+' gündür']];
    for(const [label,value] of facts){const item=el('span',label,label==='✓ Aktiv'?'is-active':'');item.append(el('b',value));summary.append(item);}
    append(summary);
   }

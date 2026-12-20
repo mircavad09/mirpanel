@@ -21,7 +21,7 @@ export function validateProblemInput(body){
  if(!problemId(body.clientId)||!problemId(body.promptId)||!problemId(body.subscriptionId))throw fail(400,'Problem sorğusu düzgün deyil.');
  return {text,ids};
 }
-export async function problemChoices(c,user){
+export async function problemChoices(c,user,loadCatalog){
  if(!user)return [];
  const subscriptions=await subscriptionReminderEntries(c,[user],null,undefined,true);
  const choices=activeProblemChoices(subscriptions);
@@ -29,7 +29,7 @@ export async function problemChoices(c,user){
  const {rows}=await c.query(`select o.id,o.status,o.fulfillment_cancellation,o.product_title,o.plan_name,o.quantity,o.checkout_snapshot
  from public.payment_orders o join ${S}community_order_owners l on l.order_id=o.id
  where l.user_id=$1 and o.id=any($2::uuid[]) and o.status not in ('cancelled','canceled','rejected','expired','failed','refunded','returned')`,[user,[...new Set(choices.map(x=>x.orderId))]]);
- return choices.filter(choice=>{
+ const allowed=choices.filter(choice=>{
   const order=rows.find(o=>o.id===choice.orderId);
   if(!order||order.fulfillment_cancellation?.full)return false;
   try{
@@ -39,17 +39,21 @@ export async function problemChoices(c,user){
    return !removed||unit.unit<problemProducts(order).filter(x=>x.index===unit.index).length-Number(removed.quantity||0);
   }catch{return false;}
  });
+ if(!loadCatalog||!allowed.length)return allowed;
+ const catalog=await Promise.resolve().then(loadCatalog).catch(()=>null);
+ const images=new Map((catalog?.products||[]).map(product=>[product.id,product.image]));
+ return allowed.map(choice=>({...choice,image:images.get(choice.productId)||choice.image}));
 }
 export async function requireProblemPrompt(c,thread,id){
  if(!problemId(id)||(await c.query(`select 1 from ${S}support_messages where id=$1 and thread_id=$2 and sender='staff' and problem_payload->>'kind'='prompt' and deleted_at is null`,[id,thread.id])).rowCount!==1)
   throw fail(404,'Problem formu tapılmadı.');
 }
-export async function saveProblemReport(c,thread,body,send){
+export async function saveProblemReport(c,thread,body,send,loadCatalog){
  const {text,ids}=validateProblemInput(body);
  const prior=(await c.query(`select message_id,description,files,subscription_id,prompt_id from ${S}support_problem_reports where thread_id=$1 and request_id=$2`,[thread.id,body.clientId])).rows[0];
  if(prior){if(prior.description!==text||prior.subscription_id!==body.subscriptionId||prior.prompt_id!==body.promptId||JSON.stringify(prior.files)!==JSON.stringify(ids))throw fail(409,'Sorğu açarı artıq istifadə olunub.');return {replayed:true};}
  await requireProblemPrompt(c,thread,body.promptId);
- const choice=(await problemChoices(c,thread.user_id)).find(x=>x.id===body.subscriptionId);
+ const choice=(await problemChoices(c,thread.user_id,loadCatalog)).find(x=>x.id===body.subscriptionId);
  if(!choice)throw fail(409,'Aktiv sifariş seçin.');
  const files=(await c.query(`select id,name,mime,octet_length(bytes) size from ${S}support_files where id=any($1::uuid[]) and thread_id=$2 and uploader='customer' and mime in ('image/jpeg','image/png','image/webp') and octet_length(bytes)<=5242880`,[ids,thread.id])).rows;
  if(files.length!==ids.length)throw fail(400,'Ekran şəkilləri düzgün deyil.');

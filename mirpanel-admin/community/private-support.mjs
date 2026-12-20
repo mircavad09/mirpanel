@@ -338,7 +338,7 @@ export async function supportCustomer(pool,identity,action,b={},q={}, {loadCatal
   }
   else if(action==='typing'){if(!aiReady)throw fail(503,'Yazma göstəricisi əlçatan deyil.');await requireAllowed(c,identity.userId);result=await supportTyping(c,t,'customer',b.active);}
   else if(['upload','file'].includes(action))result=await media(c,t,action,b,q,'customer');
-  else if(action==='thread'&&q.problemPrompt){await requireProblemPrompt(c,t,q.problemPrompt);result={orders:await problemChoices(c,identity.userId)};}
+  else if(action==='thread'&&q.problemPrompt){await requireProblemPrompt(c,t,q.problemPrompt);result={orders:await problemChoices(c,identity.userId,loadCatalog)};}
   else if(action==='thread')result=await transcript(c,t,q,viewer);
   else if(action==='read'){await readAck(c,t,b.seq);result={ok:true,unread:Number((await c.query(`select count(*) n from ${S}support_messages m join ${S}support_threads t on t.id=m.thread_id where (t.user_id=$1 or (t.user_id is null and t.guest_hash=$2)) and m.sender in ('staff','bot') and m.seq>t.customer_read_seq`,[identity.userId,identity.guestHash])).rows[0].n)};}
   else if(action==='send'&&b.messageAction!==undefined){await requireAllowed(c,identity.userId);result=await messageAction(c,t,b,viewer);}
@@ -346,7 +346,7 @@ export async function supportCustomer(pool,identity,action,b={},q={}, {loadCatal
    if(t.status==='closed')throw fail(409,'Yazışma bağlanıb.');
    await requireAllowed(c,identity.userId);
    await c.query('select pg_advisory_xact_lock(92700112)');
-   await saveProblemReport(c,t,b,(sender,body,id)=>message(c,t,sender,body,id));
+   await saveProblemReport(c,t,b,(sender,body,id)=>message(c,t,sender,body,id),loadCatalog);
    result=await transcript(c,t,{},viewer);
    result.acceptedClientId=b.clientId;
   }
