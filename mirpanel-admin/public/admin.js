@@ -321,7 +321,7 @@ function ensureProduct(product) {
   product.stock = product.stock === undefined || product.stock === "" ? null : product.stock;
   product.stockEnabled = Boolean(product.stockEnabled);
   product.seller = product.seller || "";
-  product.bestSeller = Boolean(product.bestSeller);
+  product.bestSeller = product.bestSeller === true;
   if (product.id === "spotify") {
     product.spotifyPasswordResetUrl = product.spotifyPasswordResetUrl || DEFAULT_SPOTIFY_RESET_URL;
   }
@@ -417,7 +417,7 @@ function readFileAsBase64(file) {
   });
 }
 
-function setImageUploadStatus(text, type = "") {
+function setImageUploadStatus(text = "JPG, PNG, WEBP, SVG · maks. 5 MB", type = "") {
   const element = $("productImageUploadStatus");
   if (!element) return;
   element.textContent = text;
@@ -487,7 +487,7 @@ async function uploadProductImage(file) {
     $("previewImage").src = payload.previewDataUrl || imageUrl(payload.path);
     markDirty();
     renderProducts();
-    setImageUploadStatus(`Yükləndi: ${file.name} · ${Math.ceil(file.size/1024)} KB`, "good");
+    setImageUploadStatus();
     toast("Şəkil yükləndi. İndi Saxla bas.", "good");
   } catch (error) {
     $("previewImage").src = imageUrl(product.image);
@@ -799,7 +799,7 @@ function renderProducts() {
       <button type="button" class="productItem ${product.id === state.selectedId ? "active" : ""} ${product.active === false ? "isHiddenProduct" : ""}" data-id="${escapeHtml(product.id)}">
       <img src="${escapeHtml(product._imagePreview || imageUrl(product.image))}" alt="">
       <div class="productRowInfo">
-        <div class="productRowName"><strong>${escapeHtml(product.title)}</strong>${product.bestSeller ? '<span class="productFeaturedBadge">⭐ <span>Hamı alır</span></span>' : ''}</div>
+        <div class="productRowName"><strong>${escapeHtml(product.title)}</strong>${product.bestSeller === true ? '<span class="productFeaturedBadge">⭐ <span>Hamı alır</span></span>' : ''}</div>
         <span class="productRowMeta"><i class="productStateDot"></i>${product.active === false ? "Gizli" : escapeHtml(state.data.categories.find(c=>c.key===product.category)?.name||product.category)+" · "+product.plans.length+" paket"}</span>
       </div>
       <b class="price">${minimumPrice(product)} ${escapeHtml(product.currency)}</b><span class="productRowArrow">›</span>
@@ -917,7 +917,7 @@ function renderProductForm() {
     ["form_confirm_whatsapp", "Şərtlər → Müştəri məlumatları → Səbət → Ödəniş"]
   ], automaticOrderFlow(product));
   setValue("productImage", product.image);
-  setImageUploadStatus("JPG, PNG, WEBP və SVG. Maksimum 5 MB.");
+  setImageUploadStatus();
   setValue("productBadge", product.badge);
   setValue("productCurrency", product.currency);
   renderSaleSwitch(product);
@@ -1068,9 +1068,9 @@ function renderProductPosition(product) {
 }
 let positionQueue=Promise.resolve(),positionRevision=0;
 function queueProductPosition(productId,anchorId,after){
- const revision=++positionRevision;let status=$('productPositionStatus');if(!status){status=document.createElement('small');status.id='productPositionStatus';status.setAttribute('role','status');$('productOrder').after(status);}status.textContent='Saxlanılır…';
+ const revision=++positionRevision;let status=$('productPositionStatus');if(!status){status=document.createElement('small');status.id='productPositionStatus';status.setAttribute('role','status');$('productOrder').after(status);}delete status.dataset.saved;status.textContent='Saxlanılır…';
  positionQueue=positionQueue.catch(()=>{}).then(async()=>{
-  try{const result=await api('/api/admin/home-featured',{method:'POST',body:JSON.stringify({operation:'move',productId,anchorId,after})});if(revision===positionRevision){for(const x of result.orders){const p=state.data.products.find(p=>p.id===x.id);if(p)p.order=x.order;}status.textContent='Saxlanıldı';document.dispatchEvent(new CustomEvent('mirpanel:product-position-saved',{detail:result.orders}));renderProducts();const selected=selectedProduct();if(selected)renderProductPosition(selected);}}
+  try{const result=await api('/api/admin/home-featured',{method:'POST',body:JSON.stringify({operation:'move',productId,anchorId,after})});if(revision===positionRevision){for(const x of result.orders){const p=state.data.products.find(p=>p.id===x.id);if(p)p.order=x.order;}status.dataset.saved='';status.textContent='Saxlanıldı';document.dispatchEvent(new CustomEvent('mirpanel:product-position-saved',{detail:result.orders}));renderProducts();const selected=selectedProduct();if(selected)renderProductPosition(selected);}}
   catch(e){if(revision===positionRevision)status.textContent='Sıra saxlanmadı: '+e.message;toast('Sıra saxlanmadı. Yenidən mövqeyi seçin.','bad');}
  });
 }

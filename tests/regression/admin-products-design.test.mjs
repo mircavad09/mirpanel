@@ -15,8 +15,9 @@ const read=path=>readFileSync(join(root,path),'utf8');
 test('product editor preserves drafts, publishing, product sort and responsive navigation',{timeout:90000},async()=>{
  const data=extractAdminState(read('app.js'));
  const product=data.products.find(p=>p.id==='prime');
- product.title='Sınaq məhsulu';product.bestSeller=true;product.order=1;
- const other=data.products.find(p=>p.id==='spotify');other.order=2;
+ product.title='Sınaq məhsulu — Amazon Prime Video';product.bestSeller=true;product.order=1;
+ const other=data.products.find(p=>p.id==='spotify');other.order=2;other.bestSeller=false;
+ const invalid=data.products.find(p=>p!==product&&p!==other);invalid.bestSeller='false';
  const ordered=data.products.filter(p=>p!==product&&p!==other).sort((a,b)=>a.order-b.order);
  ordered.forEach((p,i)=>p.order=i+3);
  let savedData=structuredClone(data),previewData,saveData;
@@ -84,6 +85,28 @@ test('product editor preserves drafts, publishing, product sort and responsive n
   await page.locator('.navBtn[data-view=products]').first().evaluate(n=>n.click());
   await page.locator('.productItem[data-id=prime]').click();
   await page.locator('#productTitle').waitFor();
+  const layoutIssues=[];
+  async function checkList(width){
+   const result=await page.evaluate(()=>{
+    const title=document.querySelector('[data-product-row=prime] .productRowName strong');
+    const badge=document.querySelector('[data-product-row=prime] .productFeaturedBadge');
+    const chips=document.querySelector('.productFilterChips');
+    return {
+     name:getComputedStyle(title).whiteSpace==='normal'&&title.scrollWidth<=title.clientWidth,
+     badge:!badge||badge.getBoundingClientRect().top>=title.getBoundingClientRect().bottom,
+     filters:new Set([...chips.children].map(chip=>chip.offsetTop)).size===1&&
+      (chips.scrollWidth<=chips.clientWidth||getComputedStyle(chips).overflowX==='auto')
+    };
+   });
+   for(const [key,ok] of Object.entries(result))if(!ok)layoutIssues.push(width+' '+key);
+  }
+  await checkList(1280);
+  for(const p of [other,invalid]){
+   if(await page.locator(`[data-product-row="${p.id}"] .productFeaturedBadge`).count())layoutIssues.push(p.id+' badge');
+  }
+  const image=page.locator('.productImagePair');
+  if(await image.locator('#productImageUploadStatus').textContent()!=='JPG, PNG, WEBP, SVG · maks. 5 MB'||
+   await image.locator('#productImage').isVisible())layoutIssues.push('initial image field');
   assert.equal(await page.locator('#productList .featuredToggle').count(),0);
   assert.equal(await page.locator('[data-product-row=prime] .productFeaturedBadge').count(),1);
   assert.equal(await page.locator('#publishProduct').isDisabled(),true);
@@ -92,6 +115,7 @@ test('product editor preserves drafts, publishing, product sort and responsive n
   assert.match(await page.locator('#productChangeCount').textContent(),/1 dəyişiklik/);
   if(shots){mkdirSync(shots,{recursive:true});await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:join(shots,'products-1280.png')});}
   await page.setViewportSize({width:1600,height:1000});
+  await checkList(1600);
   if(shots){await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:join(shots,'products-1600.png')});};
   await page.locator('#saveProductDraft').click();
   await page.waitForFunction(()=>document.getElementById('toasts').textContent.includes('Qaralama bu brauzerdə saxlanıldı'));
@@ -117,10 +141,17 @@ test('product editor preserves drafts, publishing, product sort and responsive n
   await page.setViewportSize({width:390,height:844});
   await page.locator('.productMobileBack').click();
   assert.equal(await page.locator('#productForm').isVisible(),false);
+  const chips=page.locator('.productFilterChips');
+  if(!await chips.evaluate(n=>{n.scrollLeft=n.scrollWidth;return n.scrollLeft>0;}))layoutIssues.push('390 filter scroll');
+  await checkList(390);
   if(shots)await page.locator('#productsView').screenshot({path:join(shots,'products-mobile-list.png')});
   await page.locator('.productItem[data-id=prime]').click();
   assert.equal(await page.locator('#productList').isVisible(),false);
   await page.locator('#productTitle').fill('Mobil sınaq');
+  if(await page.locator('#productPositionStatus').isVisible())layoutIssues.push('390 saved position confirmation');
+  if(!await page.locator('#productChangeCount').evaluate(n=>{
+   const range=document.createRange();range.selectNodeContents(n);return range.getClientRects().length===1&&range.getBoundingClientRect().right<=innerWidth;
+  }))layoutIssues.push('390 one-line draft status');
   await page.locator('#toasts .toast').last().waitFor({state:'hidden',timeout:5000}).catch(()=>{});
   if(shots)await page.locator('#productsView').screenshot({path:join(shots,'products-mobile-edit.png')});
   await page.getByRole('button',{name:'👁 Önizləmə',exact:true}).click();
@@ -132,10 +163,12 @@ test('product editor preserves drafts, publishing, product sort and responsive n
   assert.equal(await page.locator('#productTitle').inputValue(),'Sınaq məhsulu 2');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await page.locator('#productImageFile').setInputFiles({name:'fixture.svg',mimeType:'image/svg+xml',buffer:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="blue"/></svg>')});
-  await page.waitForFunction(()=>document.getElementById('productImageUploadStatus').textContent.includes('Yükləndi:'));
+  await page.waitForFunction(()=>document.getElementById('productImage').value==='uploads/products/fixture.png'&&document.getElementById('toasts').textContent.includes('Şəkil yükləndi.'));
+  if((await image.innerText()).includes(uploads.at(-1).fileName))layoutIssues.push('uploaded file name');
   assert.equal(uploads.at(-1).mimeType,'image/png');
   assert.match(uploads.at(-1).fileName,/\.png$/);
   assert.equal(Buffer.from(uploads.at(-1).contentBase64,'base64').subarray(0,8).toString('hex'),'89504e470d0a1a0a');
   assert.deepEqual(errors,[]);
+  assert.deepEqual(layoutIssues,[]);
  }finally{await browser.close();}
 });
