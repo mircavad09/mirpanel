@@ -7,7 +7,7 @@ test('AI assistant panel has no undeclared file or picker',()=>{
  assert.doesNotMatch(panel,/\bfile\.type\s*=|\bpick\.append/);
 });
 
-import {activeProblemChoices,validateProblemInput,resolveProblemReports} from '../../mirpanel-admin/community/support-problem-form.mjs';
+import {activeProblemChoices,validateProblemInput,resolveProblemReports,problemThanks} from '../../mirpanel-admin/community/support-problem-form.mjs';
 import {randomUUID} from 'node:crypto';
 test('only active subscriptions with an owned order and concrete unit can be selected',()=>{
  const base={id:randomUUID(),orderId:randomUUID(),sourceLine:1,sourceUnit:1,title:'Test',expiresOn:'2099-12-31'};
@@ -73,6 +73,7 @@ test('problem form round trip persists three files, exact report and silent reso
   assert(!JSON.stringify(report).includes(png));
   await supportCustomer(db,user,'send',body);
   assert.equal((await db.query("select count(*)::int n from mirpanel_community.support_problem_reports where thread_id=$1",[thread])).rows[0].n,1);
+  assert.equal((await db.query("select count(*)::int n from mirpanel_community.support_messages where thread_id=$1 and sender='system' and body=$2",[thread,problemThanks])).rows[0].n,1);
   const list=()=>supportStaff(db,'owner','list',{}, {filter:'problems'});
   assert.equal(Number((await list()).counts.problems),1);
   const before=(await db.query("select count(*)::int n from mirpanel_community.support_messages where thread_id=$1",[thread])).rows[0].n;
@@ -90,6 +91,12 @@ test('problem form round trip persists three files, exact report and silent reso
   await db.query("create table if not exists mirpanel_community.problem_stock_deliveries(id uuid primary key,delivery_id uuid,order_id uuid,user_id text,actor text,cipher text,created_at timestamptz)");
   await db.query("insert into mirpanel_community.problem_stock_deliveries values($1,$2,$3,'a','owner:owner','fixture',clock_timestamp())",[randomUUID(),report.problemPayload.deliveryId,f.orders.a]);
   assert.equal(Number((await list()).counts.problems),0);
+  await supportStaff(db,'owner','redirect-owner',{threadId:thread,requestId:randomUUID()});
+  assert((await list()).threads.some(row=>row.id===thread&&row.redirected));
+  assert.equal((await supportStaff(db,'owner','thread',{}, {id:thread})).redirected,true);
+  await supportStaff(db,'owner','send',{threadId:thread,problemAction:'resolve'});
+  assert.equal(Number((await list()).counts.problems),0);
+  assert.equal((await supportStaff(db,'owner','thread',{}, {id:thread})).redirected,false);
  }finally{await f.close();}
 });
 

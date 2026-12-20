@@ -104,3 +104,8 @@ body #supportWidget[data-support-open=true] .support-fab{display:none!important}
 #supportWidget #aiSupportPanel .support-waiting button{flex:none;min-height:0;height:28px;width:auto;margin:0;padding:0 8px;border:1px solid #ac8e45;border-radius:20px;font:600 11px/1 system-ui;color:#ffe084;background:#252115}
 .support-ai-product-link{border:1px solid #ac8e45;border-radius:6px;padding:5px 8px;color:#ffe084;background:#252115}
 .support-ai-reply-label{color:#f1c864}.support-ai-reply-label img{vertical-align:middle;margin-right:3px}
+.support-queue-hint{font-size:12px;margin:4px 12px;color:#9a9ca3}
+.support-queue-hint[hidden]{display:none}
+.sc-support-away,.sc-support-problem-thanks{align-self:center;display:flex;gap:10px;background:#1d1e23;border:1px solid #2f3138;border-radius:14px;padding:12px 16px;max-width:min(100%,360px);box-sizing:border-box;margin:8px auto;color:#e8e8ea;font-size:13.5px}
+.sc-support-away div{display:grid;gap:2px}.sc-support-away div span{color:#9a9ca3;font-size:12.5px}.sc-away-icon{color:#f5c400;font-size:16px}
+.mp-problem-logo{width:34px;height:34px;display:grid;place-items:center;flex:none;border-radius:8px;background:#25252b;color:#ccc;font-weight:700;overflow:hidden}

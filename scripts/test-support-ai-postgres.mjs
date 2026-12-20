@@ -12,7 +12,7 @@ delete process.env.MIRPANEL_AI_DAILY_LIMIT_USD;
 const fixture=await supportAdminFixture(),{pool,ids,identities,id}=fixture;
 const catalog={products:[{id:'capcut',title:'CapCut Pro',plans:[{label:'1 ay',price:4.99}]},{id:'spotify',title:'Spotify',plans:[]}]};
 const loadCatalog=async()=>catalog;
-const customer=(key,action,body={},query={})=>supportCustomer(pool,identities[key],action,body,query,{loadCatalog});
+const customer=(key,action,body={},query={})=>supportCustomer(pool,identities[key],action,body,query,{loadCatalog,allowAI:true});
 const send=(key,body,extra={})=>customer(key,'send',{threadId:ids[key],clientId:id(),body,...extra});
 const chat=key=>customer(key,'thread',{}, {id:ids[key]});
 async function reopen(key){
@@ -30,7 +30,8 @@ const response=(action,text,product=0,summary='')=>({ok:true,headers:new Headers
 try{
  assert.equal((await customer('a','start')).messages.filter(m=>m.body===SUPPORT_WELCOME).length,1);
  assert.equal((await chat('a')).config.customerAIEnabled,false);
- const night=()=>new Date('2026-12-19T22:00:00Z');
+ const bakuDay=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Baku'});
+ const night=()=>new Date(bakuDay+'T02:00:00+04:00');
  process.env.ANTHROPIC_API_KEY_CUSTOMER='synthetic-customer';
  let disabledCalls=0;
  setAnthropicFetch(()=>{disabledCalls++;throw Error('Unexpected Claude request');});
@@ -46,6 +47,10 @@ try{
  assert.equal((await pool.query('select count(*)::int as n from support_ai_replies')).rows[0].n,0);
  await supportAISettings(pool,{customerEnabled:true});
  assert.equal((await supportAISettings(pool)).enabled,true);
+ const disabled=await supportCustomer(pool,identities.a,'send',{threadId:ids.a,clientId:id(),body:'salam'},{},{now:()=>new Date(bakuDay+'T10:00:00+04:00')});
+ assert.equal(disabled.config.customerAIEnabled,false);
+ assert.equal(disabled.messages.filter(m=>m.supportNotice).length,1);
+ assert.equal(disabledCalls,0);
  const settings=await supportAISettings(pool);
  await supportAISettings(pool,{entries:settings.entries,hours:{start:'10:00',end:'00:00'}});
  assert.equal((await supportAISettings(pool)).enabled,true);
