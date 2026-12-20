@@ -54,3 +54,24 @@
  .ownerTeamFilters input{width:100%}
  .ownerTeamHeader .btn,.ownerTeamCard .btn{min-height:40px}
 }
+ #ownerTeamView{--team-surface:#141519;--team-subtle:#17181d;--team-border:#24262c;--team-muted:#9a9ca3;--team-accent:#f5c400;font-family:'Segoe UI',Arial,sans-serif}
+ .ownerTeamHeader h1{font-size:26px}.ownerTeamHeader .btn.primary{background:linear-gradient(100deg,#e3a400,#ffe27a 50%,#d98a00);color:#1a1300}
+ .ownerTeamOverview{gap:12px}.ownerTeamOverview strong{font-size:26px}.ownerTeamOverview .ownerTeamMetric:nth-child(2) strong{color:#4ade80}
+ .ownerTeamFilters [aria-pressed=true]{background:#f5c400;color:#111;border-color:#f5c400}
+ .ownerTeamGrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.ownerTeamCard{border-radius:16px;padding:16px}.ownerTeamCard.live{border-color:#2f6b44;box-shadow:0 0 0 1px #22c55e26}
+ .ownerTeamAvatar{flex-basis:52px;height:52px}.ownerTeamAvatar i.idle{background:#f5c400}.ownerTeamAvatar i.offline{background:#6b6e76}
+ .ownerTeamIdentity h2{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:16px}.ownerTeamIdentity p{font-size:12px;color:#7d8088}
+ .ownerTeamRole{border-radius:7px;background:#2a1f45;color:#c4a6ff}.ownerTeamRole.seller{background:#12301d;color:#6ee7a0}
+ .ownerTeamStatus{display:flex;gap:8px;align-items:center;font-size:13px;border:1px solid #24262c;border-radius:10px;padding:8px 12px;background:#17181d}
+ .ownerTeamStatus.online{background:#10221a;color:#6ee7a0;border-color:#2f6b44}.ownerTeamStatus.idle{background:#221c0a;color:#f5c400;border-color:#5a4710}
+ .ownerTeamStatus i{width:8px;height:8px;border-radius:50%;background:#6b6e76;flex:none}.ownerTeamStatus.online i{background:#22c55e}.ownerTeamStatus.idle i{background:#f5c400}.ownerTeamStatus span{margin-left:auto;font-size:12px;color:#9a9ca3}
+ .ownerTeamMenu{position:relative}.ownerTeamMenu summary{list-style:none;display:grid;place-items:center;width:32px;height:32px;border:1px solid #2a2c33;border-radius:9px;color:#bbb;cursor:pointer}
+ .ownerTeamMenu div{position:absolute;right:0;top:38px;z-index:4;width:200px;padding:6px;background:#1b1c21;border:1px solid #2f3138;border-radius:12px;box-shadow:0 10px 30px #0008}
+ .ownerTeamMenu button{display:block;width:100%;text-align:left;background:transparent;border:0;color:#ddd}.ownerTeamMenu button.danger{color:#ff8a8a}
+ .ownerTeamTimeline{background:#17181d;border:1px solid #24262c;border-radius:10px;padding:10px;color:#9a9ca3}
+ .ownerTeamTimelineBar{position:relative;height:16px;background:#0f1013;border-radius:5px;margin-top:8px;overflow:hidden}
+ .ownerTeamTimelineBar i{position:absolute;top:0;bottom:0;border-radius:3px;background:#22c55e;min-width:1px}.ownerTeamTimelineBar .current{background:#4ade80;box-shadow:0 0 6px #4ade80}
+ .ownerTeamTimelineLabels,.ownerTeamWeekDays{display:flex;justify-content:space-between;margin:4px 0;color:#7d8088;font-size:10px}
+ .ownerTeamWeek{display:flex;align-items:flex-end;gap:4px;height:36px;margin-top:8px}.ownerTeamWeek i{flex:1;background:#2a2c33;border-radius:3px 3px 0 0}.ownerTeamWeek i.today{background:#f5c400}.ownerTeamWeekDays span{flex:1;text-align:center}
+ @media(max-width:1100px){.ownerTeamGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+ @media(max-width:760px){.ownerTeamGrid{grid-template-columns:1fr}.ownerTeamOverview{grid-template-columns:repeat(2,minmax(0,1fr))}.ownerTeamOverview strong{font-size:19px}}

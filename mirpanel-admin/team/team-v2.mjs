@@ -8,7 +8,8 @@ import crypto from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {ensureSchema} from '../community/schema-setup.mjs';
-import {createTeamChat} from './team-chat.mjs';
+import {createTeamChat,translateText} from './team-chat.mjs';
+import {createTeamChatProblems} from './team-chat-problems.mjs';
 import {customerStatus as deliveryStatus} from '../community/order-delivery.mjs';
 import {liveDeliverySQL} from '../community/delivery-credentials.mjs';
 import {sellerCorrectionDelivery,correctionRequestSeller,sellerAssignedElsewhere} from './seller-order-account.mjs';
@@ -243,7 +244,7 @@ async function seedQuickReplies(c,key){
 // Server-side scope: the key comes from the session only (owner session → 'owner', team session → its own id).
 export const quickReplyKey=actor=>actor?.role==='owner'&&!actor.id?'owner':UUID_RE.test(actor?.id||'')?'team:'+actor.id.toLowerCase():null;
 const UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=null}={}){
+export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=null,loadCatalog}={}){
  const customerHits=new Map();
  let readyPromise=null;
  const ready=async()=>{const pool=await getPool();if(!readyPromise)readyPromise=(async()=>{
@@ -262,7 +263,8 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
  const api={
   ready,
   // "Komanda çatı" (own tables, own schema step).
-  chat:chat||createTeamChat(getPool),
+  chat:chat||createTeamChat(getPool,{loadCatalog}),
+  chatProblems:createTeamChatProblems(getPool,{security,translate:translateText}),
   async profile(account){const pool=await ready();const r=(await pool.query(`select first_name,last_name,avatar_version,avatar is not null has_avatar,lang from ${S}team_profiles where account_id=$1`,[account.id])).rows[0];const profile=publicProfile(r,account.login);return {...profile,lang:profile.lang||(account.role==='seller'?'en':'az'),key:account.id};},
   async saveProfile(account,b){
    const first=personName(b?.firstName,'Ad'),last=personName(b?.lastName,'Soyad');const pool=await ready();

@@ -10,6 +10,16 @@ if(!window.mirpanelPrivateSupportAdmin){window.mirpanelPrivateSupportAdmin=true;
  const bar=document.createElement('aside'),link=document.createElement('a');link.href='/admin.html#canli-destek';bar.hidden=true;(document.querySelector('.topbar')||document.body).append(bar);supportSummaryPolling({api,container:bar,link,onThread:id=>{document.querySelector('[data-view="liveSupport"]')?.click();open();requestAnimationFrame(()=>void desk?.openThread(id).catch(()=>{}));}});
  const root=document.getElementById('liveSupportView');let desk;const open=()=>{if(!root)return;desk??=mountSupportDesk(root,{api,admin:true,mediaBase:'/api/admin/community/support/'});void desk?.refresh().catch(()=>{});};window.addEventListener('admin-community-view',e=>{if(e.detail==='liveSupport')open();});if(['#liveSupport','#canli-destek'].includes(location.hash))open();
  window.addEventListener('mirpanel:problem-account-draft',({detail})=>{document.querySelector('[data-view="liveSupport"]')?.click();open();void desk?.openThread(detail.threadId,detail.text).catch(()=>{});});
+ window.addEventListener('mirpanel:team-problem-draft',async event=>{
+  const {threadId,text}=event.detail||{};
+  if(window.MirpanelTeam?.role==='seller'||!/^[a-f0-9-]{36}$/i.test(threadId||'')||typeof text!=='string')return;
+  document.querySelector('[data-view="liveSupport"]')?.click();open();
+  try{await desk?.openThread(threadId);}catch{return;}
+  const draft=root?.querySelector('.ps-compose textarea');
+  if(!draft||draft.dataset.threadId!==threadId)return;
+  draft.value=[draft.value,text].filter(Boolean).join('\n\n').slice(0,draft.maxLength);
+  draft.dispatchEvent(new Event('input',{bubbles:true}));draft.focus();
+ });
  const cards=document.createElement('link');cards.rel='stylesheet';cards.href='/community-assets/order-chat-cards.css?v=admin-timeline-1';document.head.append(cards);
  const aiRoot=document.getElementById('supportAIView');
  const openAI=()=>{if(aiRoot&&!window.MirpanelTeam&&!aiRoot.childElementCount)mountSupportAI(aiRoot,api);};

@@ -7,10 +7,12 @@ import crypto from 'node:crypto';
 import {ensureSchema} from '../community/schema-setup.mjs';
 import {claudeText,TRANSLATE_MODEL,rateLimiter} from '../community/anthropic.mjs';
 
+import {chatDenied,chatPeers,dmRoom,resolveChatRoom,TEAM_ROOMS_SCHEMA} from './team-chat-rooms.mjs';
+
 const S='mirpanel_community.';
 const fail=(status,message,code)=>Object.assign(Error(message),{status,...(code?{code}:{})});
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const CHAT_LANGS={az:'Azerbaijani',hi:'Hindi (Devanagari script)',ur:'Urdu (Pakistani Urdu, Arabic/Nastaliq script)'};
+export const CHAT_LANGS={az:'Azerbaijani',hi:'Hindi (Devanagari script)',ur:'Urdu (Pakistani Urdu, Arabic/Nastaliq script)',en:'English'};
 export const CHAT_MAX=2000,CHAT_PAGE=80;
 export const TEAM_CHAT_SCHEMA=`
 create table if not exists ${S}team_chat_messages(
@@ -87,9 +89,9 @@ export async function translateText(text,lang,env=process.env){
 }
 
 const keyOf=actor=>actor?.role==='owner'?'owner':actor?.id;
-export function createTeamChat(getPool,{translate=translateText,now=()=>Date.now(),perMinute=20}={}){
+export function createTeamChat(getPool,{translate=translateText,now=()=>Date.now(),perMinute=20,loadCatalog}={}){
  let readyPromise=null;
- const ready=async()=>{const pool=await getPool();if(!readyPromise)readyPromise=ensureSchema(pool,'team-chat-v1',TEAM_CHAT_SCHEMA).then(()=>ensureSchema(pool,'team-chat-lang-choice-v2',TEAM_CHAT_SCHEMA_V2)).then(()=>ensureSchema(pool,'team-chat-translation-cache-v2',translationSchema)).catch(e=>{readyPromise=null;throw e;});await readyPromise;return pool;};
+ const ready=async()=>{const pool=await getPool();if(!readyPromise)readyPromise=ensureSchema(pool,'team-chat-v1',TEAM_CHAT_SCHEMA).then(()=>ensureSchema(pool,'team-chat-lang-choice-v2',TEAM_CHAT_SCHEMA_V2)).then(()=>ensureSchema(pool,'team-chat-translation-cache-v2',translationSchema)).then(()=>ensureSchema(pool,'team-chat-rooms-v1',TEAM_ROOMS_SCHEMA)).catch(e=>{readyPromise=null;throw e;});await readyPromise;return pool;};
  const limit=rateLimiter(perMinute,60000,now);
  const inflight=new Map();
  // Owner, or a team account that exists and is not blocked. Everyone else: 403.
@@ -97,8 +99,8 @@ export function createTeamChat(getPool,{translate=translateText,now=()=>Date.now
   const key=keyOf(actor);
   if(key==='owner')return key;
   if(!UUID.test(key||''))throw fail(403,'Komanda çatı yalnız komanda üzvləri üçündür.','TEAM_FORBIDDEN');
-  const r=(await q.query(`select blocked from ${S}team_accounts where id=$1`,[key])).rows[0];
-  if(!r||r.blocked)throw fail(403,'Hesabınız deaktivdir — komanda çatına yaza bilməzsiniz.','TEAM_CHAT_INACTIVE');
+  const r=(await q.query(`select blocked,role from ${S}team_accounts where id=$1`,[key])).rows[0];
+  if(!r||r.blocked||r.role!==actor.role)throw fail(403,'Hesabınız deaktivdir — komanda çatına yaza bilməzsiniz.','TEAM_CHAT_INACTIVE');
   return key;
  }
  async function chosenLang(q,key){const v=(await q.query(`select lang from ${S}team_chat_lang_choice where account_id=$1`,[key])).rows[0]?.lang;return Object.hasOwn(CHAT_LANGS,v||'')?v:null;}
@@ -127,8 +129,9 @@ export function createTeamChat(getPool,{translate=translateText,now=()=>Date.now
  }
  const api={
   ready,langs:Object.keys(CHAT_LANGS),
-  async messages(actor){
-   const pool=await ready(),me=await member(pool,actor),lang=await langOf(pool,me);
+  async messages(actor,channel='main'){
+   const pool=await ready(),me=await member(pool,actor),lang=actor.role==='seller'?'en':await langOf(pool,me);
+   const room=await resolveChatRoom(pool,actor,me,channel);
    // Names: team profile name or login; the owner's support profile name. Optional tables are joined only when present.
    const has=(await pool.query(`select to_regclass('${S}team_profiles') p,to_regclass('${S}owner_support_profile') o,to_regclass('${S}team_accounts') a`)).rows[0];
    const rows=(await pool.query(`select m.id,m.author_id,m.text,m.lang,m.created_at,t.text translated,
@@ -136,11 +139,11 @@ export function createTeamChat(getPool,{translate=translateText,now=()=>Date.now
      ${has.a?(has.p?"coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),a.login)":'a.login'):'null'} member_name,${has.a?'a.role':'null'} member_role,${has.a&&has.p?'case when p.avatar is not null then p.avatar_version end':'null'} member_av,
      ${has.o?`(select case when o.avatar is not null then o.avatar_version end from ${S}owner_support_profile o where o.id)`:'null'} owner_av,
      ${has.o?`(select nullif(trim(concat_ws(' ',o.first_name,o.last_name)),'') from ${S}owner_support_profile o where o.id)`:'null'} owner_name
-    from (select * from ${S}team_chat_messages where room_id='main' order by created_at desc,id desc limit ${CHAT_PAGE}) m
+    from (select id,author_id,text,lang,created_at from ${S}team_chat_messages where room_id=$2 order by created_at desc,id desc limit ${CHAT_PAGE}) m
     left join ${translationCache} t on t.message_id=m.id and t.lang=$1
     ${has.a?`left join ${S}team_accounts a on a.id::text=m.author_id`:''}
     ${has.a&&has.p?`left join ${S}team_profiles p on p.account_id::text=m.author_id`:''}
-    order by m.created_at,m.id`,[lang])).rows;
+    order by m.created_at,m.id`,[lang,room])).rows;
    // At most 12 new translations per request (newest first); the rest follow on the next poll.
    const needsTranslation=r=>r.author_id!==me&&!originalInScript(r.text,lang);
    const fresh=new Set(rows.filter(r=>needsTranslation(r)&&r.translated==null&&!r.claimed).slice(-12).map(r=>r.id));
@@ -157,24 +160,50 @@ export function createTeamChat(getPool,{translate=translateText,now=()=>Date.now
     return {id:r.id,authorKey:r.author_id,author:r.author_id==='owner'?(r.owner_name||'Sahib'):(r.member_name||'Komanda üzvü'),authorRole:r.author_id==='owner'?'owner':(r.member_role||'staff'),own:r.author_id===me,avatar:(r.author_id==='owner'?r.owner_av:r.member_av)!=null?'/api/team/avatar/'+r.author_id+'?v='+(r.author_id==='owner'?r.owner_av:r.member_av):null,
      createdAt:r.created_at,lang:r.lang,original:r.text,text,translated:isTranslated,translationFailed,translationPending};
    }));
-   return {messages:out,lang,langChosen:me==='owner'||!!await chosenLang(pool,me),langs:api.langs,canWrite:true};
+   const peers=await chatPeers(pool,actor,me);
+   if(loadCatalog&&peers.some(peer=>peer.products.length)){
+    const catalog=await loadCatalog();
+    const titles=new Map((catalog?.products||[]).map(product=>[product.id,product.title]));
+    for(const peer of peers)peer.productLabels=peer.products.map(id=>titles.get(id)||id);
+   }
+   const typing=(await pool.query(`select account_id from ${S}team_chat_typing where room_id=$1 and account_id<>$2 and until_at>clock_timestamp()`,[room,me])).rows.map(row=>row.account_id);
+   return {messages:out,peers,typing,lang,langChosen:me==='owner'||!!await chosenLang(pool,me),langs:api.langs,canWrite:room!=='problems'};
   },
   async send(actor,b={}){
    const pool=await ready(),me=await member(pool,actor);
+   const room=await resolveChatRoom(pool,actor,me,b.room);
+   if(room==='problems')throw chatDenied();
    const text=typeof b.text==='string'?b.text.replace(/\r\n?/g,'\n').trim():'';
    if(!text)throw fail(400,'Mesaj boşdur.');if(text.length>CHAT_MAX)throw fail(400,'Mesaj ən çox '+CHAT_MAX+' simvol ola bilər.');
    if(!limit(me))throw fail(429,'Çox tez yazırsınız. Bir dəqiqədə ən çox '+perMinute+' mesaj.','TEAM_CHAT_RATE');
    const id=crypto.randomUUID(),lang=await langOf(pool,me);
-   await pool.query(`insert into ${S}team_chat_messages(id,room_id,author_id,text,lang) values($1,'main',$2,$3,$4)`,[id,me,text,lang]);
-   await pool.query(`insert into ${S}team_chat_reads(account_id) values($1) on conflict(account_id) do update set last_read_at=clock_timestamp()`,[me]);
+   await pool.query(`insert into ${S}team_chat_messages(id,room_id,author_id,text,lang) values($1,$2,$3,$4,$5)`,[id,room,me,text,lang]);
    return {ok:true,id,lang};
   },
-  async read(actor){const pool=await ready(),me=await member(pool,actor);await pool.query(`insert into ${S}team_chat_reads(account_id) values($1) on conflict(account_id) do update set last_read_at=clock_timestamp()`,[me]);return {ok:true,unread:0};},
+  async read(actor,channel){
+   const pool=await ready(),me=await member(pool,actor),room=await resolveChatRoom(pool,actor,me,channel);
+   await pool.query(`insert into ${S}team_chat_room_reads values($1,$2,clock_timestamp()) on conflict(account_id,room_id) do update set last_read_at=clock_timestamp()`,[me,room]);
+   return {ok:true};
+  },
+  async typing(actor,channel){
+   const pool=await ready(),me=await member(pool,actor),room=await resolveChatRoom(pool,actor,me,channel);
+   if(room==='problems')throw chatDenied();
+   await pool.query(`insert into ${S}team_chat_typing values($1,$2,clock_timestamp()+interval '25 seconds')
+    on conflict(account_id,room_id) do update set until_at=excluded.until_at where ${S}team_chat_typing.until_at<clock_timestamp()+interval '10 seconds'`,[me,room]);
+   return {ok:true};
+  },
   async memberLangs(){const pool=await ready();const out={};for(const r of (await pool.query(`select account_id,lang from ${S}team_chat_prefs union all select account_id,lang from ${S}team_chat_lang_choice`)).rows)if(Object.hasOwn(CHAT_LANGS,r.lang))out[r.account_id]=r.lang;return out;},
   async setMemberLang(id,lang){const pool=await ready();if(!UUID.test(id||''))throw fail(400,'Üzv seçin.');if(!Object.hasOwn(CHAT_LANGS,lang||''))throw fail(400,'Dil düzgün deyil.');
    await saveLang(pool,id,lang);return {ok:true,lang};},
-  async unread(actor){const pool=await ready(),me=await member(pool,actor);
-   return {unread:(await pool.query(`select count(*)::int n from ${S}team_chat_messages m where room_id='main' and author_id<>$1 and created_at>coalesce((select last_read_at from ${S}team_chat_reads where account_id=$1),'-infinity'::timestamptz)`,[me])).rows[0].n};},
+  async unread(actor){
+   const pool=await ready(),me=await member(pool,actor),peers=await chatPeers(pool,actor,me),rooms=['main',...peers.map(peer=>dmRoom(me,peer.id))];
+   const {rows:[row]}=await pool.query(`select count(*)::int n,max(m.created_at) filter(where m.room_id<>'main' or position('@'||coalesce(lower(a.login),'owner') in lower(m.text))>0) mention
+    from ${S}team_chat_messages m left join ${S}team_chat_room_reads r on r.account_id=$1 and r.room_id=m.room_id
+    left join ${S}team_chat_reads old on old.account_id=$1 and m.room_id='main'
+    left join ${S}team_accounts a on a.id::text=$1 where m.room_id=any($2::text[]) and m.author_id<>$1
+    and m.created_at>coalesce(r.last_read_at,old.last_read_at,'-infinity'::timestamptz)`,[me,rooms]);
+   return {unread:row.n,mention:row.mention};
+  },
   async getLang(actor){const pool=await ready(),me=await member(pool,actor);return {lang:await langOf(pool,me),langs:api.langs};},
   async setLang(actor,lang){const pool=await ready(),me=await member(pool,actor);if(!Object.hasOwn(CHAT_LANGS,lang||''))throw fail(400,'Dil düzgün deyil.');
    await saveLang(pool,me,lang);return {ok:true,lang};}

@@ -80,3 +80,43 @@
  .teamChatMemberRow .teamWorkStatus[data-state=online]{background:#3ddc84}
  .teamChatMemberRow .teamWorkStatus[data-state=busy]{background:#f5c400}
 }
+.teamChatNav.is-unread{color:#f5c400!important;border-color:#f5c400!important;animation:teamChatGlow 1.8s infinite}
+.teamChatNav .teamChatBadge{background:#e5484d;color:#fff}
+@keyframes teamChatGlow{0%,100%{box-shadow:0 0 0 0 #f5c4008c}50%{box-shadow:0 0 0 7px #f5c40000}}
+@media(prefers-reduced-motion:reduce){.teamChatNav.is-unread{animation:none}}
+html .teamChatPanel{width:min(1040px,calc(100vw - 32px));min-width:0;max-width:none;height:min(660px,calc(100dvh - 32px));top:16px;right:16px;bottom:auto;background:#121317;border:1px solid #24262c;border-radius:18px;overflow:hidden;font:14px/1.45 'Segoe UI',Arial,sans-serif}
+.teamChatPanel .teamChatResize{display:none}
+.teamChatChannels{display:flex;flex:1;min-height:0}
+.teamChatChannelList{width:270px;flex:none;background:#15161a;border-right:1px solid #24262c;overflow:auto}
+.teamChatSection{display:block;color:#7d8088;text-transform:uppercase;letter-spacing:.6px;padding:12px 16px 6px;font-size:11px}
+.teamChatChannel{position:relative;width:100%;text-align:left;border:0;background:transparent;color:#e8e8ea;display:flex;align-items:center;gap:10px;padding:9px 16px;cursor:pointer;font-size:13.5px}
+.teamChatChannel:hover,.teamChatChannel[aria-pressed=true]{background:#1f2026}
+.teamChatChannel[aria-pressed=true]::before{content:'';position:absolute;left:0;top:6px;bottom:6px;width:3px;background:#f5c400;border-radius:0 3px 3px 0}
+.teamChatChannel small{display:block;font-size:11.5px;color:#7d8088}.teamChatChannel small:empty{display:none}
+.teamChatPeerAvatar{width:34px;height:34px;flex:none;border-radius:50%;display:grid;place-items:center;background:#2a2c33;position:relative;font-weight:700}
+.teamChatPeerAvatar img{width:100%;height:100%;border-radius:50%;object-fit:cover}.teamChatPeerAvatar i{position:absolute;right:-1px;bottom:-1px;width:10px;height:10px;border-radius:50%;border:2px solid #15161a;background:#22c55e}
+.teamChatTags{display:flex;flex-wrap:wrap;gap:4px}.teamChatTags span{font-size:10px;padding:1px 6px;border-radius:5px;background:#26272c;color:#bbb}
+.teamChatChannelMain{flex:1;min-width:0;display:flex;flex-direction:column}
+.teamChatChannelTitle{padding:12px 18px;border-bottom:1px solid #24262c;font-weight:800}
+.teamChatChannelMain .teamChatList{padding:16px 18px;gap:12px}
+.teamChatChannelMain .teamChatBubble{background:#22242a;border-radius:14px 14px 14px 4px}
+.teamChatChannelMain .teamChatMsg.is-own .teamChatBubble{background:linear-gradient(180deg,#3a2f0c,#2b2309);border:1px solid #5a4710;border-radius:14px 14px 4px 14px;color:#fff3c4}
+.teamChatPanel [hidden]{display:none!important}
+.teamChatTyping:not(:empty){padding:3px 18px;color:#f5c400}
+.teamChatProblem{width:min(440px,100%);flex:none;background:#1a1b20;border:1px solid #5a2228;border-left:3px solid #e5484d;border-radius:12px;padding:12px 14px}
+.teamChatProblem.is-resolved{border-color:#2f6b44;border-left-color:#22c55e}
+.teamChatProblem header{display:flex;justify-content:space-between;gap:8px;font-size:13.5px}.teamChatProblem header span{font-size:11px;padding:2px 8px;border-radius:8px;background:#3a1518;color:#ff9a9a}
+.teamChatProblem.is-resolved header span{background:#12301d;color:#6ee7a0}
+.teamChatProblemPerson{color:#9a9ca3;font-size:12px}
+.teamChatProblemFields{display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:6px 8px;align-items:center;margin-top:10px;font-size:12.5px;color:#9a9ca3}
+.teamChatProblemFields div{background:#0f1013;border:1px solid #2a2c33;border-radius:8px;padding:6px 9px;color:#fff;overflow-wrap:anywhere;font-family:Consolas,monospace}
+.teamChatProblemText{margin-top:8px;font-size:13px;color:#ddd;background:#16171b;border-radius:8px;padding:8px 10px;white-space:pre-wrap;overflow-wrap:anywhere}
+.teamChatProblemShot{margin:8px 4px 0 0;width:96px;height:64px;object-fit:cover;border-radius:8px;border:1px solid #2a2c33}
+.teamChatProblemActions{display:flex;gap:6px;margin-top:10px}.teamChatProblemActions button{flex:1}
+.teamChatProblem button,.teamChatProblemTool,.teamChatProblemPicker button{background:#1a1b20;border:1px solid #2a2c33;color:#ddd;border-radius:9px;padding:7px;font-size:12.5px;cursor:pointer}
+.teamChatProblemActions button:nth-child(2){border-color:#2f6b44;color:#6ee7a0}
+.teamChatProblemTool{align-self:flex-start;margin:0 14px 8px;border-color:#6b2f2f;color:#ff9a9a}
+.teamChatProblem form textarea{width:100%;margin-top:6px;background:#0f1013;color:#eee;border:1px solid #2a2c33;border-radius:8px}
+.teamChatProblemPicker{width:min(480px,95vw);background:#17181d;color:#e8e8ea;border:1px solid #c79a1a;border-radius:16px;padding:18px}.teamChatProblemPicker button{display:block;margin-top:8px}
+.teamChatChannelMain .teamChatForm button{background:linear-gradient(100deg,#e3a400,#ffe27a 50%,#d98a00);color:#1a1300}
+@media(max-width:768px){html .teamChatPanel{width:100vw;height:100dvh;inset:0;border-radius:0}.teamChatChannelList{width:104px}.teamChatChannel{padding:7px;gap:5px;overflow-wrap:anywhere}.teamChatPeerAvatar{width:24px;height:24px}.teamChatSection{padding:9px 7px}.teamChatChannelMain .teamChatList{padding:10px}.teamChatProblemFields{grid-template-columns:auto minmax(0,1fr) auto}}
