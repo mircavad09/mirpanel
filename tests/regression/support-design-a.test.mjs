@@ -24,7 +24,7 @@ test('admin and staff see the same problem controls, dated messages and read tic
  const {chromium}=await import(pw?(pw.startsWith('file:')?pw:pathToFileURL(pw).href):'playwright');
  const fixed='2026-12-19T20:07:00Z';
  const fixture=`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
- <style>body{margin:14px;background:#0b0c0f;color:#e8e8ea}main{max-width:1040px;margin:auto}body:has(.desktop-fixture) main{max-width:none}</style><main></main>
+ <style>body{margin:14px;background:#0b0c0f;color:#e8e8ea}main{max-width:1040px;margin:auto}body:has(.desktop-fixture) main{max-width:none}</style><aside id="adminSidebar"><strong class="mpDrawerBio">Sample Operator</strong><button class="mobileMenuClose">✕</button><nav><button data-view="paymentOrders"><b class="mpDrawerCount">20</b>Orders</button></nav></aside><main></main>
  <script type="module">
  import {mountSupportDesk} from '/community-assets/private-support-staff.js';
  import {mountPrivateSupport} from '/community-assets/private-support-customer.js';
@@ -44,6 +44,9 @@ test('admin and staff see the same problem controls, dated messages and read tic
  {id:'report',seq:'3',sender:'customer',body:'Problem',problemPayload:{kind:'report',title:'Amazon Prime Video',orderCode:'100',image:'invalid:',description:'Hesab açılmır',files:[]},created_at:'2026-12-19T20:05:00Z'},
  {id:'thanks',seq:'4',sender:'system',body:supportProblemConfirmation,created_at:'2026-12-19T20:06:00Z'}];
  if(desktopFixture){messages.splice(0,2);messages.push({id:'agent',seq:'5',sender:'staff',body:'Yoxlayırıq, bir neçə dəqiqə 🙏',authorName:'Sınaq Operator',created_at:'2026-12-19T20:06:30Z'});}
+ if(location.search.includes('tablet'))messages.push(
+  {id:'reply',seq:'6',sender:'customer',name:'Sample Customer',body:'Sitat nümunəsi',created_at:'2026-12-19T20:07:00Z',reply:{id:'previous',sender:'customer',name:'Sample Customer',body:'Translation unavailable',attachment:{id:'fixture-photo',mime:'image/png'}}},
+  {id:'other-reply',seq:'7',sender:'customer',name:'Sample Customer',body:'Başqa nümunə',created_at:'2026-12-19T20:07:00Z',reply:{id:'agent',sender:'staff',name:'Sample Operator',body:'Bir az gözləyin, məlumatları yoxlayıram.'}});
  const event={id:'replacement',orderId:'fixture-order',kind:'replacement',at:'2026-12-19T20:06:15Z',orderCode:'100',lines:[{title:'Amazon Prime Video'}],customerRead:true};
  window.posts=[];
  window.MirpanelSupportTemplates=async()=>[{id:'x',text:'Salam, buyurun, sizə necə kömək edə bilərəm?',personal:true}];
@@ -52,10 +55,11 @@ test('admin and staff see the same problem controls, dated messages and read tic
   const host=document.querySelector('main');host.id='supportWidget';host.dataset.supportOpen='true';
   host.innerHTML='<button id="aiSupportToggle" aria-expanded="true">Dəstək</button><section id="aiSupportPanel" class="support-panel is-open"><header class="support-heading"><strong id="aiSupportTitle"></strong><small id="supportLiveState"></small></header><div class="support-messages"></div></section>';
   window.mirpanelAccountProfile={id:'fixture'};
-  window.fetch=async input=>new Response(JSON.stringify({authenticated:true,accountId:'fixture',thread:fixtureThread,messages,unread:0}),{headers:{'Content-Type':'application/json'}});
+  window.fetch=async input=>new Response(JSON.stringify(String(input).includes('fileId=')?{mime:'image/png',base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='}:{authenticated:true,accountId:'fixture',thread:fixtureThread,messages,unread:0}),{headers:{'Content-Type':'application/json'}});
   mountPrivateSupport(host);
  }else mountSupportDesk(document.querySelector('main'),{admin:!staff,scoped:staff,api:async(action,body,query)=>{
   if(body)window.posts.push(action);
+  if(action==='file')return {mime:'image/png',base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='};
   if(action==='list')return {actor:'operator',owner:!staff,counts:{all:list.length,unread:desktopFixture?list.filter(row=>row.unread).length:1,problems:2},more:desktopFixture,threads:query.includes('filter=unread')?list.slice(0,1):list};
   if(action==='thread')return {thread:fixtureThread,messages,customerName:desktopFixture?list.find(row=>row.id===new URLSearchParams(query).get('id'))?.customer:'Sınaq Müştəri',customerPresence:{online:true},canReply:true,canViewOrders:true,customerId:'fixture',
    openProblem:{product:'Amazon Prime Video',order_code:'100',order_id:'fixture-order'},overview:{balanceCents:611,orderCount:4,active:{product:'Amazon Prime Video',expiresOn:'2027-01-11'},registeredAt:'2026-09-20'},
@@ -76,6 +80,41 @@ test('admin and staff see the same problem controls, dated messages and read tic
  let browser;
  try{
   browser=await chromium.launch(process.env.MIRPANEL_CHROME?{executablePath:process.env.MIRPANEL_CHROME}:process.platform==='win32'?{channel:'chrome'}:{});
+  for(const [width,height] of [[1024,768],[1180,820],[820,1180],[390,844],[1600,900]]){
+   const page=await browser.newPage({viewport:{width,height},reducedMotion:'reduce'});page.setDefaultTimeout(4500);
+   await page.clock.setFixedTime(new Date(fixed));await page.goto('http://127.0.0.1:'+server.address().port+'/?tablet&admin');
+   const tablet=width>=768&&width<1280;
+   const menu=page.locator('.ps-tablet-menu'),drawer=page.locator('#adminSidebar'),queue=page.locator('.ps-queue');
+   const first=queue.locator('.ps-thread').first();await first.waitFor();
+   assert.equal(await menu.isVisible(),tablet);
+   const screenshot=async name=>{if(process.env.MIRPANEL_SUPPORT_H_SHOTS)await page.screenshot({path:join(process.env.MIRPANEL_SUPPORT_H_SHOTS,width+'-'+name+'.png')});};
+   if(tablet){
+    assert.equal(await drawer.isVisible(),false);await menu.click();assert(await drawer.isVisible());
+    await screenshot('menu');await drawer.locator('.mobileMenuClose').click();assert.equal(await drawer.isVisible(),false);
+    await menu.click();await page.locator('.ps-tablet-backdrop').click({position:{x:width-10,y:height-10}});assert.equal(await drawer.isVisible(),false);
+    assert.equal(await menu.locator('b').textContent(),'20');
+    if(width>=1024)assert.equal((await queue.boundingBox()).width,280);
+   }
+   await screenshot('list');await first.click();
+   const quote=page.locator('[data-message-id=reply] .sc-compact-quote');
+   await quote.waitFor();
+   assert.match(await quote.textContent(),/Özü.*Şəkil/);
+   assert.doesNotMatch(await quote.textContent(),/Translation unavailable|Sample Customer/);
+   assert.equal(await page.locator('[data-message-id=reply]').getByText('Sample Customer',{exact:true}).count(),1);
+   assert.equal(await page.locator('[data-message-id=other-reply] .sc-quote-jump').textContent(),'Sample Operator');
+   assert(await page.locator('[data-message-id=reply] .sc-self-reply-stack > .sc-author').isVisible());
+   const thumbnail=await quote.locator('.sc-quote-thumbnail').boundingBox();
+   assert.deepEqual([thumbnail.width,thumbnail.height],[30,30]);
+   if(tablet)assert(await page.getByText('── 1 yeni mesaj ──',{exact:true}).isVisible());
+   if(tablet&&width>=1024)assert(await menu.isVisible());
+   if(width<1024){
+    assert.equal(await queue.isVisible(),false);
+    assert.equal(await page.locator('.ps-layout').evaluate(n=>getComputedStyle(n).position),'fixed');
+   }
+   await screenshot('thread');
+   if(width<1024){await page.locator('.ps-back').click();assert(await queue.isVisible());}
+   await page.close();
+  }
   for(const [width,role] of [[1280,'admin'],[1600,'staff'],[1024,'admin'],[1023,'staff'],[390,'admin'],[390,'staff']]){
    const desktop=width>=1024;
    const page=await browser.newPage({viewport:{width,height:900}});page.setDefaultTimeout(4500);
@@ -88,7 +127,7 @@ test('admin and staff see the same problem controls, dated messages and read tic
    assert.equal(await detail.isVisible(),desktop,'empty right pane occupies desktop only at '+width);
    if(desktop){
     assert(await detail.getByText('💬 Söhbət seçin',{exact:true}).isVisible());
-    assert.equal((await queue.boundingBox()).width,380);
+    assert.equal((await queue.boundingBox()).width,width<1280?280:380);
     assert.equal((await first.boundingBox()).x,(await rows.nth(1).boundingBox()).x);
     const header=page.locator('main>header');
     for(const control of ['.ps-filters','.ps-audience','.ps-search'])assert(await header.locator(control).isVisible());
@@ -187,6 +226,15 @@ test('admin and staff see the same problem controls, dated messages and read tic
    if(process.env.MIRPANEL_SUPPORT_A_SHOTS)await notice.screenshot({path:join(process.env.MIRPANEL_SUPPORT_A_SHOTS,'support-customer-'+width+'.png')});
    await page.close();
   }
+  const customer=await browser.newPage({viewport:{width:390,height:844}});
+  await customer.clock.setFixedTime(new Date(fixed));await customer.goto('http://127.0.0.1:'+server.address().port+'/?customer&tablet');
+  const own=customer.locator('[data-message-id=reply]');await own.waitFor();
+  assert(await own.locator(':scope > .sc-author').isVisible());
+  assert.equal(await own.getByText('Sample Customer',{exact:true}).count(),1);
+  assert.match(await own.locator('.sc-compact-quote').textContent(),/Özü.*Şəkil/);
+  assert.doesNotMatch(await own.textContent(),/Translation unavailable/);
+  if(process.env.MIRPANEL_SUPPORT_H_SHOTS)await customer.screenshot({path:join(process.env.MIRPANEL_SUPPORT_H_SHOTS,'390-customer-quote.png')});
+  await customer.close();
  }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
 });
 
