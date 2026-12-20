@@ -102,7 +102,13 @@ try{
   return (await shop.checkout(buyer,key,{requestId:id(),mode:'wallet',items:[{...items[0],termsVersion:q.items[0].termsVersion,...(draft?{draftId:draft.draftId}:{})}],consentAccepted:true})).orderId;
  }
  const orderId=await buy('spotify');
- await finance.deliver(seller,orderId,{requestId:id(),line:0,quantity:1,message:'Synthetic activation'});
+ const delivery={requestId:id(),line:0,quantity:1,message:'Synthetic activation'};
+ const beforeDelivery=Number((await wallet.history(a.id)).balance);
+ const delivered=await finance.deliver(seller,orderId,delivery);
+ assert.equal(delivered.status,'completed');assert.equal(delivered.deliveryCreditCents,228);
+ assert.equal(Number((await wallet.history(a.id)).balance),beforeDelivery+228);
+ assert.equal((await finance.deliver(seller,orderId,delivery)).replayed,true);
+ await assert.rejects(finance.deliver({role:'seller',id:other.id},orderId,{...delivery,requestId:id()}),{status:403});
  async function hook(orderId){await withDatabaseTransaction(pool,async c=>{
   const order=(await c.query('select * from public.payment_orders where id=$1',[orderId])).rows[0];
   const records=(await c.query('select * from customer_order_deliveries where order_id=$1',[orderId])).rows;
@@ -110,8 +116,8 @@ try{
  });}
  await hook(orderId);
  const movements=async order=>(await pool.query('select kind,amount_cents,quantity,description from mirpanel_community.seller_balance_ledger where order_id=$1',[order])).rows;
- assert.deepEqual((await movements(orderId)).map(r=>[r.kind,r.amount_cents]),[['order','-228']]);
- console.log('T4 PASS: real seller delivery debits $2.28 and replay is a no-op');
+ assert.deepEqual((await movements(orderId)).map(r=>[r.kind,r.amount_cents]),[['order','228']]);
+ console.log('T4 PASS: real seller delivery credits $2.28 and replay is a no-op');
  const group=await finance.stock(seller,{productId:'netflix',index:0,planSignature:signature(netflix.plans[0]),netflixRoomCards:Array.from({length:5},(_,i)=>({requestId:id(),email:'numune@example.com',password:'Test-Pass-123',name:String(i+1),pin:'0001'}))});
  const netflixOrder=await buy('ordinary');
  await withDatabaseTransaction(pool,async c=>{

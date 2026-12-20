@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import {ensureSellerBalance,appendSellerBalance} from './seller-balance.mjs';
+import {sellerPlanSignature} from './seller-sale-hook.mjs';
 import {signature} from '../employee-security.mjs';
 import {saveReadyStock} from '../community/ready-stock.mjs';
 import {adminUnifiedDelivery,customerStatus,deliveryLines} from '../community/order-delivery.mjs';
@@ -135,7 +137,7 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
  }
  async function deliver(actor,orderId,input){
   if(actor?.role!=='seller')throw denied();
-  const pool=await ready(),catalog=await loadCatalog();await rates(pool).catch(()=>null);
+  const pool=await ready(),catalog=await loadCatalog();await ensureSellerBalance(pool);await rates(pool).catch(()=>null);
   const result=await tx(pool,async c=>{
    const {account,grants}=await access(c,actor);
    const order=(await c.query('select * from public.payment_orders where id=$1 for update',[orderId])).rows[0];
@@ -147,6 +149,13 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
    if(extension&&(input.completeRenewal!==true||input.renewalApplied!==true||['email','password'].some(key=>Object.hasOwn(input,key))))throw denied();
    const records=(await c.query(`select line_index,quantity,actor from ${S}customer_order_deliveries d where order_id=$1 and ${liveDeliverySQL('d')}`,[orderId])).rows;
    const orderStatus=customerStatus(order,records);
+   const replay=(await c.query(`select id,message_cipher from ${S}customer_order_deliveries
+    where id=$1 and order_id=$2 and line_index=$3 and actor=$4 and quantity=1`,[input.requestId,orderId,input.line,'team-seller:'+account])).rows[0];
+   if(replay){
+    const saved=JSON.parse(security.decryptSecret(replay.message_cipher));
+    if(['email','password'].some(key=>Object.hasOwn(input,key)&&saved[key]!==input[key]))throw bad(409,'Əvvəlki sorğunun məlumatı fərqlidir.');
+    return {status:orderStatus,replayed:true};
+   }
    if(closedSellerOrder(order)||orderStatus==='completed'){
     if(extension)throw bad(403,'Bu yeniləmə artıq bağlanıb.');
     const d=info&&await sellerCorrectionDelivery(c,order,account,security);
@@ -173,6 +182,21 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
    const mapped=extension?{requestId:input.requestId,line:input.line,quantity:1,completeRenewal:true,renewalApplied:true}:{requestId:input.requestId,line:input.line,quantity:1,mode:stock?'netflix-stock':'credentials',
     ...(stock?{}:{message:await sellerDeliveryMessage(c,security,line.productId),...credentials,editedCredentials})};
    const delivered=await adminUnifiedDelivery(pool,security,'team-seller:'+account,orderId,mapped,{productMessage:true,roomStockSecret:secret,transaction:c,sellerCatalog:catalog});
+   if(!delivered.replayed){
+    const hasShop=(await c.query("select to_regclass('mirpanel_community.shop_lines') present")).rows[0].present;
+    const saved=hasShop?(await c.query(`select distinct snapshot->>'signature' signature from ${S}shop_lines
+     where order_id=$1 and product_id=$2 and ($3::text is null or snapshot->>'lineId'=$3)`,[orderId,line.productId,snap?.lineId??null])).rows:[];
+    const plan=(saved.length===1?saved[0].signature:null)??sellerPlanSignature(order,line,input.line,catalog);
+    const price=(await c.query(`select (sell_usd*100)::bigint::text cents from ${S}seller_plan_prices
+     where account_id=$1 and product_id=$2 and plan_signature=$3`,[account,line.productId,plan])).rows[0]?.cents;
+    if(price&&BigInt(price)>0n){
+     const credit=await appendSellerBalance(c,{sellerId:account,kind:'order',refKey:'seller-delivery-credit:'+input.requestId,orderId,
+      productId:line.productId,planId:plan,quantity:input.quantity,unitCents:price,cents:String(BigInt(price)*BigInt(input.quantity)),
+      description:'№ '+order.order_code+' · '+line.title+' · '+line.planName});
+     delivered.deliveryCreditCents=credit.replayed?0:Number(price)*input.quantity;
+     delivered.sellerBalanceCents=credit.balanceCents;
+    }else console.warn('SELLER_PRICE_MISSING');
+   }
    if(info&&!delivered.replayed)await c.query(`update ${S}order_info_requests set status='resolved',updated_at=clock_timestamp() where order_id=$1 and status<>'resolved'`,[orderId]);
    return delivered;
   },true);

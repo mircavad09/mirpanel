@@ -62,7 +62,7 @@ export async function recordSellerBalanceDebits(c,order,lines,rel,resolvePlan){
    ${rel.netflix?"case when r.id is not null then g.created_by end,":""}
    ${rel.generic?"substring(b.actor from '^((?:team-seller|seller):[0-9a-f-]{36})$'),":""}
    d.actor) from '^(?:team-seller|seller):([0-9a-f-]{36})$') and t.role='seller'
-   where d.order_id=$1 group by 1,2,3,4,5 order by 5,1,2,3,4`,[order.id]);
+   where d.order_id=$1 and d.actor !~ '^team-seller:[0-9a-f-]{36}$' group by 1,2,3,4,5 order by 5,1,2,3,4`,[order.id]);
   const charges=new Map(),conflicts=new Set();
   for(const r of rows){
    const line=lines[r.line_index];if(!line)continue;

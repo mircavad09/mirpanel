@@ -194,6 +194,10 @@ document.addEventListener("DOMContentLoaded", () => {
     ]).finally(() => { refreshing = null; });
     void refresh();
     window.addEventListener("mirpanel:drawer-open", refresh);
+    window.addEventListener("mirpanel:seller-balance-change",event=>{
+      paint(event.detail);
+      void Promise.resolve(refreshing).then(refresh);
+    });
   }
   if (seller) {
     const englishMenu = () => {
