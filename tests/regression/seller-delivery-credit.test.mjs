@@ -119,7 +119,10 @@ test('390/1280 seller card confirmation works while optional reader returns 403/
    await page.getByText('✅ Təhvil verildi · balansa +$2.28 əlavə olundu',{exact:true}).waitFor();
    await page.locator('.sellerOrderCard[data-state=completed]').waitFor();
    assert.equal(await page.evaluate(()=>posts),1);
-   if(!await card.locator('.deliveredAccountPanel').evaluate(n=>n.open))await card.locator('.deliveredAccountSummary').click();
+   // Desktop opens automatically when the card intersects the viewport. A
+   // check-then-click races with that observer and can close the open panel.
+   if(width<=768)await card.locator('.deliveredAccountSummary').click();
+   await card.locator('.deliveredAccountPanel[open]').waitFor();
    await card.getByText('numune@example.com',{exact:true}).waitFor();
    if(out){await card.screenshot({path:out+'/delivered-'+width+'.png'});}
    assert.deepEqual(errors,[]);
