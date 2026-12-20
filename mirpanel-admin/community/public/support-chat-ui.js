@@ -4,8 +4,8 @@ import {messageEmoji} from './support-emoji-art.js?v=composer-20261127';
 import {linkify} from './support-linkify.js?v=1';
 import {mountSupportEmoji} from './support-emoji.js?v=emoji-14';
 const supportStyle=document.querySelector('link[data-support-chat-v3]');
-if(supportStyle)supportStyle.href='/community-assets/support-chat-next.css?v=support-confirmation-1';
-else{const v3=document.createElement('link');v3.rel='stylesheet';v3.href='/community-assets/support-chat-next.css?v=support-confirmation-1';v3.dataset.supportChatV3='';document.head.append(v3);}
+if(supportStyle)supportStyle.href='/community-assets/support-chat-next.css?v=chat-notices-g-1';
+else{const v3=document.createElement('link');v3.rel='stylesheet';v3.href='/community-assets/support-chat-next.css?v=chat-notices-g-1';v3.dataset.supportChatV3='';document.head.append(v3);}
 if(!document.querySelector('link[data-support-messenger]')){const css=document.createElement('link');css.rel='stylesheet';css.href='/community-assets/support-messenger.css?v=messenger-20261128';css.dataset.supportMessenger='';document.head.append(css);}
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const ICONS={emoji:'M8.5 14.5s1.3 1.8 3.5 1.8 3.5-1.8 3.5-1.8M9 9.5h.01M15 9.5h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',attach:'m21 11.5-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9',bolt:'M13 2 4.5 13.5H12L11 22l8.5-11.5H12z',send:'M12 19V5m-6 6 6-6 6 6',reply:'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',close:'M6 6l12 12M18 6 6 18'};
@@ -239,14 +239,14 @@ export function supportMessage(m,{className,reply,download,mediaUrl,jump,own=fal
   row.classList.add('sc-system-notice','sc-support-away');row.append(el('span','☾','sc-away-icon'));
   const copy=el('div');copy.append(el('strong',supportAwayTitle),el('span',supportAwayText));row.append(copy);return row;
  }
- if(m.sender==='system'&&m.body===supportProblemConfirmation){
+ if(m.sender==='system'&&(m.body===supportProblemConfirmation||/^✅?\s*Təşəkkürlər[!,]? Məlumatlar operatora çatdı/i.test(m.body))){
   row.className='sc-system-notice sc-support-problem-thanks';
   const card=el('div',null,'sc-problem-confirmation-card'),mark=el('span',null,'sc-problem-confirmation-icon'),copy=el('div',null,'sc-problem-confirmation-copy');
   mark.setAttribute('aria-hidden','true');mark.append(vector('m5 12 4 4 10-10'));
-  copy.append(el('strong','Problem qəbul edildi'),el('span',m.body));
+  copy.append(el('strong','Problem qəbul edildi'),el('span',supportProblemConfirmation.replace(/^✅ /,'')));
   card.append(mark,copy);row.append(card);
-  const meta=el('small',null,'sc-problem-confirmation-meta'),ticks=el('span','✓✓');
-  ticks.setAttribute('aria-label','Çatdırıldı');
+  const meta=el('small',null,'sc-problem-confirmation-meta'),ticks=el('span','✓✓','sc-receipt'+(m.read?' is-read':''));
+  ticks.setAttribute('aria-label',m.read?'Oxundu':'Çatdırıldı');
   if(m.created_at){const time=el('time',new Date(m.created_at).toLocaleTimeString('az-AZ',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit'}));time.dateTime=m.created_at;meta.append(time);}
   meta.append(ticks);row.append(meta);return row;
  }

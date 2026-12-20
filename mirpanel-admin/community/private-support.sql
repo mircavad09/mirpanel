@@ -93,3 +93,5 @@ create index if not exists support_problem_open on mirpanel_community.support_pr
 alter table mirpanel_community.support_problem_reports enable row level security;
 revoke all on mirpanel_community.support_problem_reports from public,anon,authenticated;
 commit;
+
+alter table mirpanel_community.support_messages add column if not exists customer_read_at timestamptz;

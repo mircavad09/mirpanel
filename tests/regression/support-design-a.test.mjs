@@ -160,7 +160,7 @@ test('admin and staff see the same problem controls, dated messages and read tic
    assert.equal(await notice.count(),1);
    assert(await notice.getByText('Problem qəbul edildi',{exact:true}).isVisible());
    assert.equal(await notice.locator('time').textContent(),'00:06');
-   assert.equal(await notice.getByLabel('Çatdırıldı').textContent(),'✓✓');
+   assert.equal(await notice.getByLabel('Oxundu').textContent(),'✓✓');
    assert.equal(await page.locator('.sc-support-away').count(),1);
    assert.equal(await page.locator('.mp-chat-order-receipt.is-read').evaluate(n=>getComputedStyle(n).color),'rgb(59, 158, 255)');
    const text=page.getByRole('textbox',{name:'Əməkdaş cavabı'});
@@ -182,7 +182,7 @@ test('admin and staff see the same problem controls, dated messages and read tic
    await notice.getByText('Problem qəbul edildi',{exact:true}).waitFor();
    assert.equal(await notice.count(),1);
    assert.equal(await notice.locator('time').textContent(),'00:06');
-   assert.equal(await notice.getByLabel('Çatdırıldı').textContent(),'✓✓');
+   assert.equal(await notice.getByLabel('Oxundu').textContent(),'✓✓');
    assert.equal(await notice.locator('.sc-problem-confirmation-card').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(29, 30, 35)');
    if(process.env.MIRPANEL_SUPPORT_A_SHOTS)await notice.screenshot({path:join(process.env.MIRPANEL_SUPPORT_A_SHOTS,'support-customer-'+width+'.png')});
    await page.close();

@@ -67,6 +67,14 @@ test('problem form round trip persists three files, exact report and silent reso
   }
   const send=await supportCustomer(db,user,'send',body);
   const report=send.messages.find(x=>x.problemPayload?.kind==='report');
+  const confirmation=send.messages.find(x=>x.sender==='system'&&x.body.includes('Gün ərzində həll ediləcək'));
+  assert(confirmation);
+  await supportCustomer(db,user,'read',{threadId:thread,seq:confirmation.seq});
+  const firstRead=(await db.query("select customer_read_at from mirpanel_community.support_messages where id=$1",[confirmation.id])).rows[0].customer_read_at;
+  assert(firstRead);
+  await supportCustomer(db,user,'read',{threadId:thread,seq:confirmation.seq});
+  assert.deepEqual((await db.query("select customer_read_at from mirpanel_community.support_messages where id=$1",[confirmation.id])).rows[0].customer_read_at,firstRead);
+
   assert.equal(report.problemPayload.files.length,3);
   assert.equal(report.problemPayload.orderId,f.orders.a);
   assert.equal((await db.query("select product_line_id from mirpanel_community.order_info_requests where id=$1",[report.id])).rows[0].product_line_id,report.problemPayload.productLineId);

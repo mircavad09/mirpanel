@@ -253,7 +253,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
       }
       if(pathname==='/api/team/chat/unread'&&req.method==='GET'){
        const chat=await v2.chat.unread(who),problems=await v2.chatProblems.unread(who);
-       return json(res,200,{unread:chat.unread+problems.unread,mention:Date.parse(problems.mention)>(Date.parse(chat.mention)||0)?problems.mention:chat.mention}),true;
+       return json(res,200,{actor:chat.actor,channels:{...chat.channels,problems:{count:problems.unread,latest:problems.mention,author:problems.product}},unread:chat.unread+problems.unread,mention:Date.parse(problems.mention)>(Date.parse(chat.mention)||0)?problems.mention:chat.mention}),true;
       }
       if(pathname==='/api/team/chat/read'&&req.method==='POST')return json(res,200,await v2.chat.read(who,(await body(req))?.room)),true;
       if(pathname==='/api/team/chat/typing'&&req.method==='POST')return json(res,200,await v2.chat.typing(who,(await body(req))?.room)),true;

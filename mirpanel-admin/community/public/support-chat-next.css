@@ -188,3 +188,7 @@ body.sc-lightbox-open{overflow:hidden}
 .ps-problem-done{background:#173d28!important;color:#3ddc84!important;border:1px solid #2c6b45!important;border-radius:10px;padding:7px 12px}
 .ps-order-filters{display:flex;gap:8px;margin-bottom:8px}
 .ps-order-filters button[aria-pressed=true]{border-color:#ffd60a;color:#ffd60a}
+
+.sc-receipt,.sc-problem-confirmation-meta .sc-receipt{color:#8a8f98}
+.sc-receipt.is-read,.sc-problem-confirmation-meta .sc-receipt.is-read,.ps-staff-chat .ps-operator-message .sc-receipt.is-read,.ps-list-tick.is-read,.mp-chat-order-receipt.is-read,.sc-meta-overlay .sc-receipt.is-read{color:#3b9eff!important}
+#supportWidget #aiSupportPanel .sc-support-problem-thanks{display:block;align-self:flex-end;margin:8px 0 8px auto;width:min(360px,100%);max-width:100%}

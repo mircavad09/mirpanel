@@ -1,3 +1,4 @@
+import {safeTeamTranslation} from './team-chat.mjs';
 import {ensureSchema} from '../community/schema-setup.mjs';
 import {readDeliveredAccounts} from '../admin-delivered-accounts.mjs';
 import {chatDenied,dmRoom,resolveChatRoom} from './team-chat-rooms.mjs';
@@ -47,7 +48,7 @@ export function createTeamChatProblems(getPool,{security,translate,author}={}){
  }
  const translations=new Map();
  const say=async(text,lang)=>{
-  if(!translate)return text;
+  if(!translate||!safeTeamTranslation(text))return text;
   const safe=text.replace(/\b[^\s@]+@[^\s@]+\.[^\s@]+\b/gu,'[email]').replace(/(?:şifrə|password|parol|pin)\s*[:=]\s*\S+/giu,'[credential]');
   const key=lang+'\n'+safe;
   if(!translations.has(key)){
@@ -66,9 +67,9 @@ export function createTeamChatProblems(getPool,{security,translate,author}={}){
   async unread(actor){
    const db=await ready();
    if(!(await db.query(`select to_regclass('${S}support_problem_reports') present`)).rows[0]?.present)return {unread:0};
-   const {rows:[row]}=await db.query(`select count(*)::int n,max(r.created_at) mention ${reports} where ${visible}
+   const {rows:[row]}=await db.query(`select count(*)::int n,max(r.created_at) mention,(array_agg(r.product order by r.created_at desc))[1] product ${reports} where ${visible}
     and r.created_at>coalesce((select last_read_at from ${S}team_chat_room_reads where account_id=$2 and room_id='problems'),'-infinity')`,[seller(actor),me(actor)]);
-   return {unread:row.n,mention:seller(actor)?row.mention:null};
+   return {unread:row.n,mention:row.mention,product:row.product};
   },
   async list(actor,channel,peers){
    if(channel==='main')return [];
@@ -95,7 +96,7 @@ export function createTeamChatProblems(getPool,{security,translate,author}={}){
    names.set(me(actor),actor.login);
    return Promise.all(rows.reverse().map(async row=>({id:row.id,product:row.product,productId:row.product_id,code:row.order_code,
     at:row.created_at,expiresOn:row.expires_on,image:row.image,customer:row.customer,files:row.files,mentions:row.mentions,automatic,sender,
-    description:seller(actor)?await say(row.description,'en'):row.description,original:row.description,
+    description:seller(actor)?await say(row.customer?row.description.replaceAll(row.customer,'[customer]'):row.description,'en'):row.description,original:row.description,
     status:row.resolved_at?'resolved':row.state||'waiting',resolvedBy:names.get(row.actor_id)||null,
     replies:await Promise.all(replies.filter(reply=>reply.report_id===row.id).reverse().map(async reply=>({id:reply.id,author:names.get(reply.author_id)||'—',
      text:reply.author_id===me(actor)?reply.body:await say(reply.body,seller(actor)?'en':'az'),original:reply.body,at:reply.created_at,incoming:reply.author_id!==me(actor)})))})));
