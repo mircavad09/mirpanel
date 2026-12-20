@@ -34,6 +34,19 @@ async function stockBindings(c,id,lock){
  return rows;
 }
 
+async function reverseSellerDeliveryCredits(c,order,selected,bindings,operation){
+ if(!bindings.relations.seller)return;
+ const credits=(await c.query(`select id,seller_id,ref_key,unit_cents,product_id,plan_id from mirpanel_community.seller_balance_ledger
+  where order_id=$1 and kind='order' and amount_cents>0 and starts_with(ref_key,'seller-delivery-credit:') order by seller_id,id`,[order.id])).rows;
+ for(const credit of credits){
+  const deliveryId=credit.ref_key.slice('seller-delivery-credit:'.length);
+  const quantity=selected.filter(unit=>unit.deliveryId===deliveryId).length;
+  if(!quantity)continue;
+  await appendSellerBalance(c,{sellerId:credit.seller_id,kind:'adjust',orderId:order.id,refKey:'seller-delivery-reversal:'+credit.id+':'+operation,
+   cents:String(-BigInt(credit.unit_cents)*BigInt(quantity)),quantity,unitCents:credit.unit_cents,productId:credit.product_id,planId:credit.plan_id,
+   description:'№ '+order.order_code+' · ləğv olunan təhvil'});
+ }
+}
 async function reverseSellerDebits(c,order,selected,bindings,operation){
  if(!bindings.relations.seller)return;
  const {rows}=await c.query(`select * from mirpanel_community.seller_balance_ledger
@@ -170,6 +183,7 @@ export async function refundCompletedOrder(pool,actor,id,input=null){
   const cancellation={...old,...presentation,mode:'completed_refund',retainDeliveredCost:full&&!old,units:[...previousUnits,...chosenUnits],full,source:'admin',reasonCode:'completed_order_refunded',reason,at,refundStatus:'wallet_refunded',refundCents:previousWallet+refundCents,lines:merged,events:[...events,{...event,...presentation}]};
   await c.query('insert into mirpanel_community.community_refunds(order_id,cents) values($1,$2) on conflict(order_id) do update set cents=excluded.cents',[id,previousWallet+refundCents]);
   await c.query("update public.payment_orders set fulfillment_cancellation=$2,status=case when $3 then 'cancelled' else status end,updated_at=clock_timestamp() where id=$1",[id,cancellation,full]);
+  await reverseSellerDeliveryCredits(c,o,chosenUnits,bindings,key);
   if(!full||old)await reverseSellerDebits(c,o,chosenUnits,bindings,key);
   if(!full||old)await releaseCancelledStock(c,records,[...previousUnits,...chosenUnits],bindings,o.order_code);
   else if(bindings.rooms.some(r=>r.availability!==null))await c.query("update mirpanel_community.netflix_room_units set availability='review' where delivery_id in(select id from mirpanel_community.customer_order_deliveries where order_id=$1)",[id]);

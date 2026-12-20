@@ -202,3 +202,14 @@ html[data-team-role=staff] .paymentOrderAdminCard[data-team-compact] .paymentOrd
 .sellerOrderArrival[data-updated=true]{background:#102a3e;color:#7cc4ff}
 .sellerCredentialRow:has(.sellerCopy){grid-template-columns:70px minmax(0,1fr) max-content}
 .sellerDeliverySheet .sellerCredentialRow:has(.sellerCopy){grid-template-columns:70px minmax(0,1fr) max-content 30px}
+
+.sellerOrderCard[data-state=completed]{border-left:3px solid #22c55e}
+.sellerOrderCard[data-state=completed] .deliveredAccountPanel{border:1px solid #2f6b44;background:#10221a;border-radius:10px;padding:10px}
+.sellerOrderCard[data-state=completed] .deliveredAccountSummary{color:#6ee7a0;font-size:12.5px;font-weight:700}
+.sellerDeliveryNotice{background:#10221a;border:1px solid #2f6b44;color:#6ee7a0;border-radius:12px;padding:10px 14px;font-size:13px;font-weight:700}
+.sellerOrderCard[data-state=completed] .sellerOrderDetails{grid-template-columns:minmax(0,1fr)}
+.sellerOrderCard[data-state=completed] .deliveredAccountHost{grid-column:1/-1;grid-row:auto}
+.sellerOrderCard[data-state=completed] .deliveredAccountHeading{display:none}
+.sellerOrderCard[data-state=completed] .deliveredAccountUnit{background:transparent;border:0;padding:0}
+.sellerOrderCard[data-state=completed] .deliveredAccountSummary{padding:0}
+.sellerOrderCard[data-state=completed] .deliveredAccountPanel[open] .deliveredAccountSummary{border-color:#2f6b44}
