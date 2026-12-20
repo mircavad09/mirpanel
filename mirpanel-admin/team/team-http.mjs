@@ -246,6 +246,11 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
        return json(res,200,{...view,problems}),true;
       }
       if(pathname==='/api/team/chat'&&req.method==='POST')return json(res,201,await v2.chat.send(who,await body(req))),true;
+      if(pathname==='/api/team/chat/image'&&req.method==='GET'){
+       const bytes=await v2.chat.image(who,room,query.get('id'));
+       res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
+       res.end(bytes);return true;
+      }
       if(pathname==='/api/team/chat/unread'&&req.method==='GET'){
        const chat=await v2.chat.unread(who),problems=await v2.chatProblems.unread(who);
        return json(res,200,{unread:chat.unread+problems.unread,mention:Date.parse(problems.mention)>(Date.parse(chat.mention)||0)?problems.mention:chat.mention}),true;

@@ -11,7 +11,7 @@ function dialog(title,show=true){
  d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);if(show)d.showModal();return d;
 }
 const readFile=file=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=reject;reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.readAsDataURL(file);});
-export function mountSellerBalance(host,{owner=false,sellerId,initialBalance,onBalance,request,historyOnly=false}){
+export function mountSellerBalance(host,{owner=false,sellerId,initialBalance,onBalance,request,historyOnly=false,compact=false}){
  if(!document.querySelector('#seller-balance-style')){
   const css=el('link');css.id='seller-balance-style';css.rel='stylesheet';css.href='/team-seller-balance.css?v=owner-adjustments-1';document.head.append(css);
  }
@@ -20,7 +20,8 @@ export function mountSellerBalance(host,{owner=false,sellerId,initialBalance,onB
  const balance=el('strong','—'),box=el('section',null,'sellerBalanceBox'),status=el('p');status.setAttribute('role','status');
  let current='0';
  function paint(cents){current=cents;balance.textContent=usd(cents);box.dataset.negative=String(Number(cents)<0);onBalance?.(cents);}
- box.append(el('span','Cari balans'),balance);
+ if(compact)box.classList.add('sellerBalanceCompact');
+ box.append(el('span',compact?'Balans':'Cari balans'),balance);
  async function refresh(){try{const d=await request(path());paint(d.balance);}catch(e){status.textContent=e.message;}}
  function openReceipt(id){
   const url=path('/receipt/'+encodeURIComponent(id)),d=dialog('Ödəniş qəbzi'),img=el('img');img.src=url;img.alt='Ödəniş qəbzi';
@@ -148,7 +149,10 @@ export function mountSellerBalance(host,{owner=false,sellerId,initialBalance,onB
  if(historyOnly){history();return;}
  host.replaceChildren(box,status);
  if(owner){
-  box.append(button('💰 Balans artır',()=>adjustment(false),'btn primary sellerBalanceCredit'),button('➖ Balansdan sil',()=>adjustment(true),'btn sellerBalanceDebit'),button('📜 Tarixçə',()=>history()));
+  const historyButton=button(compact?'📜':'📜 Tarixçə',()=>history());
+  historyButton.setAttribute('aria-label','Tarixçə');
+  box.append(button(compact?'＋ Artır':'💰 Balans artır',()=>adjustment(false),'btn primary sellerBalanceCredit'),
+   button(compact?'− Sil':'➖ Balansdan sil',()=>adjustment(true),'btn sellerBalanceDebit'),historyButton);
   if(initialBalance!=null)paint(initialBalance);
  }
  else{const section=el('section');section.append(el('h3','Balans'));host.append(section);history(section);}

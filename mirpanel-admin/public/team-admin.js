@@ -1,4 +1,4 @@
-import {mountSellerBalance} from './team-seller-balance.js?v=1';
+import {mountSellerBalance} from './team-seller-balance.js?v=team-c-design-1';
 const h=(tag,attrs={},...kids)=>{
  const node=document.createElement(tag);
  for(const [key,value] of Object.entries(attrs)){
@@ -19,6 +19,20 @@ const metrics=(title,value,sub)=>h('div',{class:'ownerTeamMetric'},h('small',{},
 const baku={timeZone:'Asia/Baku'};
 const time=value=>value?new Intl.DateTimeFormat(english()?'en-GB':'az',{...baku,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(value)):'—';
 const date=value=>value?new Intl.DateTimeFormat('en-GB',{...baku,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value)):'—';
+const joinedDate=value=>{
+ const time=Date.parse(value);
+ const format=new Intl.DateTimeFormat(english()?'en-GB':'az',{...baku,day:'numeric',month:'long',year:'numeric'});
+ return Number.isFinite(time)?format.formatToParts(time).filter(part=>part.type!=='literal').map(part=>part.value).join(' '):'—';
+};
+function languageChip(prefix,select){
+ const summary=h('summary'),picker=h('details',{class:'ownerTeamLanguageChip'},summary,select);
+ const paint=()=>{summary.textContent=prefix+select.selectedOptions[0]?.textContent;};
+ paint();
+ const save=select.onchange;
+ select.onchange=async()=>{await save();paint();picker.open=false;summary.focus();};
+ picker.ontoggle=()=>{if(picker.open)select.focus();};
+ return picker;
+}
 const elapsed=seconds=>label(
  seconds<3600?Math.floor(seconds/60)+' dəq':Math.floor(seconds/3600)+' s '+Math.floor(seconds%3600/60)+' dəq',
  seconds<3600?Math.floor(seconds/60)+' min':Math.floor(seconds/3600)+' h '+Math.floor(seconds%3600/60)+' min');
@@ -31,7 +45,7 @@ function relative(value,now){
 export function mountOwnerTeam(main,request,getProducts){
  if(mounted.has(main))return;
  mounted.add(main);
- if(!document.getElementById('owner-team-css'))document.head.append(h('link',{id:'owner-team-css',rel:'stylesheet',href:'/team-owner.css?v=team-activity-2'}));
+ if(!document.getElementById('owner-team-css'))document.head.append(h('link',{id:'owner-team-css',rel:'stylesheet',href:'/team-owner.css?v=team-c-design-1'}));
  const api=(path,method='GET',body)=>request(path,{method,timeoutMs:method==='GET'?10000:30000,...(body===undefined?{}:{body:JSON.stringify(body)})});
  const error=h('p',{class:'formError',role:'alert',hidden:true});
  const guarded=fn=>async(...args)=>{error.hidden=true;try{await fn(...args);}catch(e){error.textContent=e.message;error.hidden=false;}};
@@ -140,19 +154,19 @@ export function mountOwnerTeam(main,request,getProducts){
   })),h('div',{class:'ownerTeamTimelineLabels'},['00:00','06:00','12:00','18:00','24:00'].map(v=>h('span',{},v))));
   const daysOfWeek=activity.week||[],weekMax=Math.max(3600,...daysOfWeek.map(day=>day.seconds));
   timeline.append(h('small',{},'Son 7 gün · ortalama '+elapsed(daysOfWeek.reduce((sum,day)=>sum+day.seconds,0)/7)),h('div',{class:'ownerTeamWeek'},daysOfWeek.map((day,index)=>h('i',{class:index===6?'today':'',style:`height:${day.seconds/weekMax*100}%`,title:day.day+' · '+elapsed(day.seconds)}))),h('div',{class:'ownerTeamWeekDays'},daysOfWeek.map(day=>h('span',{},day.day.slice(-2)))));
-  const lang=h('select',{'aria-label':label('Çat dili','Chat language')},h('option',{value:'az'},'Azərbaycanca'),h('option',{value:'hi'},'हिन्दी'),h('option',{value:'ur'},'اردو'));
+  const lang=h('select',{'aria-label':label('Çat dili','Chat language')},h('option',{value:'az'},'Azərbaycanca'),h('option',{value:'en'},'English'),h('option',{value:'hi'},'हिन्दी'),h('option',{value:'ur'},'اردو'));
   const current=langs[account.id];
-  lang.value=['ur','hi'].includes(current)?current:'az';
+  const chatLanguage=current||(account.role==='seller'?'en':'az');
+  lang.value=chatLanguage;
   lang.onchange=async()=>{
    try{await api('/api/admin/team/accounts/'+account.id+'/chat-lang','POST',{lang:lang.value});langs[account.id]=lang.value;}
-   catch(e){lang.value=langs[account.id]||(['ur','hi'].includes(current)?current:'az');error.textContent=e.message;error.hidden=false;}
+   catch(e){lang.value=langs[account.id]||chatLanguage;error.textContent=e.message;error.hidden=false;}
   };
   const labels=new Map(products().map(p=>[p.id,p.title||p.name||p.id]));
   const details=h('dl',{class:'ownerTeamDetails'});
   const fact=(name,value)=>details.append(h('div',{},h('dt',{},name),h('dd',{},value)));
-  fact(label('Dil','Language'),lang);
   const panelLanguage=h('select',{'aria-label':label('Panel dili','Panel language')},
-   h('option',{value:'az'},'Azərbaycan dili'),h('option',{value:'en'},'English'));
+   h('option',{value:'az'},'Azərbaycanca'),h('option',{value:'en'},'English'));
   panelLanguage.value=account.panelLang||(account.role==='seller'?'en':'az');
   panelLanguage.onchange=async()=>{
    const preferred=panelLanguage.value;panelLanguage.disabled=true;
@@ -160,10 +174,12 @@ export function mountOwnerTeam(main,request,getProducts){
    catch(e){panelLanguage.value=account.panelLang||(account.role==='seller'?'en':'az');error.textContent=e.message;error.hidden=false;}
    finally{panelLanguage.disabled=false;}
   };
-  fact(label('Panel dili','Panel language'),panelLanguage);
-  fact(label('Qoşulub','Joined'),date(account.createdAt));
+  fact(label('Dil:','Language:'),h('span',{class:'ownerTeamLanguageChips'},
+   languageChip('💬 ',lang),languageChip('🖥 Panel: ',panelLanguage)));
+  fact(label('Qoşulub','Joined'),joinedDate(account.createdAt));
   const assigned=account.products||[];
-  const productLine=h('div',{class:'ownerTeamProducts'},assigned.map(id=>h('span',{},labels.get(id)||id)));
+  const productLine=h('div',{class:'ownerTeamProducts'},h('small',{},label('Məhsullar:','Products:')),
+   h('div',{class:'ownerTeamProductTags'},assigned.map(id=>h('span',{},labels.get(id)||id))));
   if(account.role==='seller')productLine.append(btn('✎ Dəyiş',()=>{
    const choice=chooser(assigned);
    const dialog=form(label('Məhsullar','Products'),choice.element,()=>update(account,{products:[...choice.picked]}));
@@ -171,7 +187,7 @@ export function mountOwnerTeam(main,request,getProducts){
     window.addEventListener('mirpanel:product-catalog-loaded',choice.render,{once:true});
     dialog.addEventListener('close',()=>window.removeEventListener('mirpanel:product-catalog-loaded',choice.render),{once:true});
    }
-  }),btn('＄ '+label('Qiymətlər','Prices'),guarded(async()=>{
+  }),btn('$ '+label('Qiymətlər','Prices'),guarded(async()=>{
    const {mountSellerFinance}=await import('/team-seller-finance.js?v=renewal-problem-1');
    const content=h('div');modal(label('Satıcı qiymətləri','Seller prices'),content);
    mountSellerFinance(content,{owner:true,accountId:account.id,request:(path,body)=>api(path,body?'POST':'GET',body)});
@@ -184,7 +200,7 @@ export function mountOwnerTeam(main,request,getProducts){
    btn('🗑 '+label('Sil','Delete'),()=>form(label('Hesabı sil','Delete account'),h('p',{},'@'+account.login),()=>api('/api/admin/team/accounts/'+account.id,'DELETE'),label('Sil','Delete')),'danger')));
   title.append(action);
   const wallet=account.role==='seller'?h('div'):null;
-  if(wallet)mountSellerBalance(wallet,{owner:true,sellerId:account.id,initialBalance:balances[account.id],onBalance:cents=>{balances[account.id]=cents;},request:(path,data)=>api(path,data?'POST':'GET',data)});
+  if(wallet)mountSellerBalance(wallet,{owner:true,compact:true,sellerId:account.id,initialBalance:balances[account.id],onBalance:cents=>{balances[account.id]=cents;},request:(path,data)=>api(path,data?'POST':'GET',data)});
   const work=account.role==='seller'?[metrics('Təhvil',activity.sellerDeliveries||0),metrics('Həll etdiyi problem kartı',activity.resolved||0),metrics('Qazanc',activity.profit==null?'—':'$'+Number(activity.profit).toFixed(2))]:[metrics('Cavab verilən söhbət',activity.replies||0),metrics('Həll olunan problem',activity.resolved||0),metrics('Təhvil',activity.deliveries||0)];
   return h('article',{class:'ownerTeamCard'+(available?' live':'')},title,presenceLine,h('div',{class:'ownerTeamStats'},active,
    metrics('Bu gün giriş',activity.loginCount||0,'dünən '+(yesterday.login_count||0)),metrics('İlk / son giriş',time(activity.firstSeen)+' / '+time(activity.lastLogin),'dünən '+time(yesterday.first_seen_at)+' / '+time(yesterday.last_login))),

@@ -145,7 +145,7 @@
     window.dispatchEvent(new CustomEvent('admin-community-view',{detail:view}));
     if(view==='ownerTeam'&&!teamViews){
       if(!el('ownerTeamView'))createView('ownerTeam','<p role="status">Komanda yüklənir…</p>');
-      import('/team-admin.js?v=team-activity-2').then(m=>m.mountOwnerTeam(el('ownerTeamView'),api,()=>state.data?.products))
+      import('/team-admin.js?v=team-c-design-1').then(m=>m.mountOwnerTeam(el('ownerTeamView'),api,()=>state.data?.products))
         .catch(()=>{el('ownerTeamView').textContent='Komanda yüklənmədi. Yenidən açın.';});
     }
     if(['communityUsers','communityGroup','communityShop'].includes(view)){
