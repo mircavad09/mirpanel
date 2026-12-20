@@ -264,7 +264,7 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
   ready,
   // "Komanda çatı" (own tables, own schema step).
   chat:chat||createTeamChat(getPool,{loadCatalog}),
-  chatProblems:createTeamChatProblems(getPool,{security,translate:translateText}),
+  chatProblems:createTeamChatProblems(getPool,{security,translate:translateText,author:supportSessionAuthor}),
   async profile(account){const pool=await ready();const r=(await pool.query(`select first_name,last_name,avatar_version,avatar is not null has_avatar,lang from ${S}team_profiles where account_id=$1`,[account.id])).rows[0];const profile=publicProfile(r,account.login);return {...profile,lang:profile.lang||(account.role==='seller'?'en':'az'),key:account.id};},
   async saveProfile(account,b){
    const first=personName(b?.firstName,'Ad'),last=personName(b?.lastName,'Soyad');const pool=await ready();

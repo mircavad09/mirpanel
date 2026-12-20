@@ -26,7 +26,7 @@ const isOpen="r.resolved_at is null and state.state is distinct from 'resolved'"
 const me=actor=>actor.role==='owner'?'owner':actor.id;
 const seller=actor=>actor.role==='seller'?actor.id:null;
 
-export function createTeamChatProblems(getPool,{security,translate}={}){
+export function createTeamChatProblems(getPool,{security,translate,author}={}){
  const ready=async()=>{const db=await getPool();await ensureSchema(db,'team-chat-problems-v1',schema);return db;};
  async function report(db,actor,id){
   if(!uuid.test(id||''))throw missing();
@@ -83,10 +83,18 @@ export function createTeamChatProblems(getPool,{security,translate}={}){
    if(!rows.length)return [];
    const replies=(await db.query(`select id,report_id,author_id,body,created_at from ${S}team_chat_problem_replies where report_id=any($1::uuid[])
     and room_id=$2 order by created_at desc limit 200`,[rows.map(row=>row.id),key])).rows;
+   const automatic=key==='problems';
+   let sender=null;
+   if(!automatic){
+    // A share is always sent by the owner or staff to the seller in this room.
+    const senderId=seller(actor)?channel.slice(3):me(actor);
+    const profile=peers.find(peer=>peer.id===senderId)||await author?.(db,senderId);
+    sender={name:profile?.name||actor.login,avatar:profile?.avatar||null};
+   }
    const names=new Map(peers.map(peer=>[peer.id,peer.name]));
    names.set(me(actor),actor.login);
    return Promise.all(rows.reverse().map(async row=>({id:row.id,product:row.product,productId:row.product_id,code:row.order_code,
-    at:row.created_at,expiresOn:row.expires_on,image:row.image,customer:row.customer,files:row.files,mentions:row.mentions,
+    at:row.created_at,expiresOn:row.expires_on,image:row.image,customer:row.customer,files:row.files,mentions:row.mentions,automatic,sender,
     description:seller(actor)?await say(row.description,'en'):row.description,original:row.description,
     status:row.resolved_at?'resolved':row.state||'waiting',resolvedBy:names.get(row.actor_id)||null,
     replies:await Promise.all(replies.filter(reply=>reply.report_id===row.id).reverse().map(async reply=>({id:reply.id,author:names.get(reply.author_id)||'—',
