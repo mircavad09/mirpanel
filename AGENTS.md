@@ -104,3 +104,4 @@ Bunsuz fix tamamlanmış sayılmır.
 | 62 | Mobil (<768): komanda siyahı→söhbət, tək ✕, bir sətirlik məlumat çipləri, Problemli hesab bottom sheet. | team-chat.js, team-chat.css, private-support.css, problem-stock-modal.css | team-mobile-layout.test.mjs |
 | 63 | Müştəri problem təsdiq kartı və oxunma işarəsi; komanda çatında rol üzrə AZ/EN, qırmızı oxunmamış say və təkrar olmayan səs. | support-chat-ui.js, private-support.mjs, team-chat.js, team-chat.mjs | chat-notices-g.test.mjs; team-task-c.test.mjs |
 | 64 | Məhsullar: yığcam siyahı, sürüşdürmə ilə sıra, mobil ayrı redaktə ekranı və mövcud qaralama/yayım axını. | admin.js, cms-admin.js, admin.css | admin-products-design.test.mjs |
+| 65 | Canlı dəstəkdə baxan əməkdaşlar yalnız paneldə görünür. Bir klik seçimi dərhal dəyişir, köhnə cavab yeni söhbətə keçmir və qaralama qalır. | private-support-staff.js, private-support.mjs, support-viewers.mjs | support-viewers.test.mjs |

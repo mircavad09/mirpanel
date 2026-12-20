@@ -1,5 +1,5 @@
 import '/team-i18n.js?v=fix2-1';
-import {mountSupportDesk,supportSummaryPolling} from './private-support-staff.js?v=chat-notices-g-1';
+import {mountSupportDesk,supportSummaryPolling} from './private-support-staff.js?v=support-viewers-j-1';
 import {visiblePoll} from './visible-poll.js';
 
 const $=id=>document.getElementById(id);
@@ -16,14 +16,14 @@ if(invite&&/^[a-f0-9]{64}$/.test(invite))sessionStorage.setItem('mirpanel-suppor
 if(invite)history.replaceState(null,'',location.pathname+location.search);
 invite=sessionStorage.getItem('mirpanel-support-invite');
 
-async function request(path,body){
- const response=await fetch(path,{cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
+async function request(path,body,{signal,keepalive=false}={}){
+ const response=await fetch(path,{cache:'no-store',signal,keepalive,...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
  const data=await response.json();
  if(!response.ok)throw Object.assign(new Error(data.error||'Sorğu alınmadı.'),{status:response.status});
  return data;
 }
 const api=(path,body)=>request('/api/community/support-workspace'+path,body);
-const support=(action,body,query='')=>request('/api/community/support/staff/'+action+query,body);
+const support=(action,body,query='',options)=>request('/api/community/support/staff/'+action+query,body,options);
 async function run(fn){status.textContent='';try{await fn();}catch(error){status.textContent=error.message;}}
 function clear(){
  current=null;requestVersion++;nav.replaceChildren();content.replaceChildren();desk?.destroy?.();desk=null;stopNotices?.();stopNotices=null;chat.replaceChildren();chat.hidden=true;sessionActive=false;$('workspaceLogout').hidden=true;
@@ -34,6 +34,7 @@ async function view(key,{q='',user='',page=1,thread=''}={}){
  const version=++requestVersion;current=key;
  for(const control of nav.children)control.setAttribute('aria-current',control.dataset.section===key?'page':'false');
  $('workspaceTitle').textContent=definitions[key];
+ if(current!=='support')desk?.leave();
  chat.hidden=key!=='support';
  content.replaceChildren();
  if(key==='support'){

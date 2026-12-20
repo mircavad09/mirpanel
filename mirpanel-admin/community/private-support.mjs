@@ -1,3 +1,4 @@
+import {supportViewers} from './support-viewers.mjs';
 import {teamAuthors,ownerAuthor,supportOperator,supportSessionAuthor} from '../team/team-v2.mjs';
 import {readDeliveredAccounts} from "../admin-delivered-accounts.mjs";
 import {problemChoices,requireProblemPrompt,saveProblemReport,reconcileProblemReports,resolveProblemReports,resolveWorkingAccount} from "./support-problem-form.mjs";
@@ -468,13 +469,26 @@ export function supportStaff(pool,actor,action,b={},q={},options={}){
  if(action!=='list'&&action!=='summary')return readSupportStaff(pool,actor,action,b,q,options);
  let pending=pendingSupportLists.get(pool);
  if(!pending){pending=new Map();pendingSupportLists.set(pool,pending);}
- const key=JSON.stringify([actor,action,options.teamId??null,!!options.adminTimeline,q.status,q.filter,q.audience,q.page,q.search,q.after]);
+ const key=JSON.stringify([actor,action,options.teamId??null,!!options.adminTimeline,q.status,q.filter,q.audience,q.page,q.search,q.after,q.viewTab,q.viewTurn,q.viewThread]);
  if(pending.has(key))return pending.get(key);
  const read=readSupportStaff(pool,actor,action,b,q,options).finally(()=>pending.delete(key));
  pending.set(key,read);return read;
 }
 async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=false,teamId=null,loadCatalog}={}){
  await ensurePrivateSupport(pool);if(action==='typing')await ensureSupportAI(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='8s'");const role=await permission(c,actor),viewer={staff:actor,teamId,owner:role.owner&&!teamId};let result;
+ const viewerKey=teamId||(viewer.owner?'owner':actor);
+ if(action==='view'){
+  if(b.threadId!==null&&!uuid(b.threadId))throw fail(400,'Yazışma seçin.');
+  if(b.threadId){
+   const t=(await c.query(`select id,status,assigned_to from ${S}support_threads where id=$1`,[b.threadId])).rows[0];
+   if(!t||t.status==='closed'||!role.owner&&t.assigned_to&&t.assigned_to!==actor)throw fail(404,'İcazəli yazışma tapılmadı.');
+   const profile=teamId||viewer.owner?await supportSessionAuthor(c,viewerKey):(await c.query(`select coalesce(nullif(p.display_name,''),u.name) name,
+    case when p.blocked=false then p.avatar_path end avatar_path from ${S}"user" u left join ${S}community_profiles p on p.user_id=u.id where u.id=$1`,[actor])).rows[0];
+   supportViewers.update(viewerKey,b.tab,Number(b.turn),t.id,Number(b.idle),{name:profile?.name||'Əməkdaş',avatar:profile?.avatar||(profile?.avatar_path?avatarSource(profile):null)});
+  }else supportViewers.update(viewerKey,b.tab,Number(b.turn),null,0);
+  await c.query('commit');
+  return {viewerKey,viewers:supportViewers.snapshot(b.threadId?[b.threadId]:[])};
+ }
  if(['list','thread'].includes(action))await reconcileProblemReports(c);
  if(action==='events'){result={ok:true};}
  else if(action==='count'){
@@ -543,7 +557,10 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
     return {...thread,avatarUrl:avatar_path?avatarSource({avatar_path}):null};
    });
    const agents=(await c.query(`select u.id,u.name from ${S}"user" u where u.id in(select user_id from ${S}owner_identity where id union select user_id from ${S}customer_read_staff where active and support) order by u.name,u.id`)).rows;
-   result={...result,threads:threads.slice(0,size),more:threads.length>size,agents,counts:matched.rows[0].counts};
+   const listed=threads.slice(0,size);
+   if(q.viewThread)supportViewers.update(viewerKey,q.viewTab,Number(q.viewTurn),q.viewThread,Number(q.viewIdle));
+   result={...result,threads:listed,more:threads.length>size,agents,counts:matched.rows[0].counts,viewerKey,
+    viewers:supportViewers.snapshot(listed.filter(t=>t.status!=='closed').map(t=>t.id))};
   }
  }else if(action==='problem-account-works'){
   if(!role.owner&&!role.credentials)throw fail(403,'Sifariş icazəsi bağlıdır.');
@@ -555,7 +572,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
   if(!uuid(b.threadId||q.id))throw fail(400,'Yazışma seçin.');const t=(await c.query(`select * from ${S}support_threads where id=$1 for update`,[b.threadId||q.id])).rows[0];if(action==='redirect-owner'&&t?.assigned_to!==actor&&(await c.query(`select 1 from ${S}support_actions where id=$1 and thread_id=$2 and actor_id=$3 and kind='redirect-owner'`,[uuid(b.requestId)?b.requestId:null,t?.id,actor])).rowCount){await c.query('commit');return {ok:true};}
  if(!t||!role.owner&&t.assigned_to&&t.assigned_to!==actor)throw fail(404,'İcazəli yazışma tapılmadı.');
   if(action==='typing'){
-   if(!t.assigned_to||t.assigned_to===actor)result=await supportTyping(c,t,'staff',b.active,viewer.teamId||(viewer.owner?'owner':null));
+   if(!t.assigned_to||t.assigned_to===actor){result=await supportTyping(c,t,'staff',b.active,viewer.teamId||(viewer.owner?'owner':null));if(t.status!=='closed')supportViewers.typing(viewerKey,t.id,b.active===true);}
    else throw fail(403,'Bu yazışmanın icraçısı deyilsiniz.');
   }
   else if(['upload','file'].includes(action)){if(action==='upload'&&(t.status==='closed'||t.assigned_to!==actor))throw fail(409,'Əvvəl yazışmanı üzərinizə götürün.');result=await media(c,t,action,b,q,actor);}
@@ -572,6 +589,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
     from ${S}community_order_owners own join public.payment_orders o on o.id=own.order_id
     where own.user_id=$1 and (o.payment_confirmed or o.status in ('approved','completed'))`,[t.user_id])).rows[0]:null;
    result={...await transcript(c,t,q,viewer),...(adminTimeline&&role.owner&&t.user_id?{orderEvents:await adminOrderChatTimeline(c,t.user_id)}:{}),customerId:t.user_id,canViewOrders,canViewOrderDetails:role.owner||role.credentials,openProblem:(await c.query(`select product,order_code,order_id from ${S}support_problem_reports where thread_id=$1 and resolved_at is null order by created_at desc limit 1`,[t.id])).rows[0]||null,assistAvailable:false,canReply:t.status!=='closed'&&(!t.assigned_to||t.assigned_to===actor),needsClaim:!t.assigned_to,previousThreads:t.user_id?(await c.query(`select id,created_at from ${S}support_threads where user_id=$1 and id<>$2 and created_at<$3 order by created_at desc limit 20`,[t.user_id,t.id,t.created_at])).rows:[],customerName:profile?.name||'Qonaq · '+t.id.slice(0,8),customerAvatarUrl:profile?.avatar_path?avatarSource({avatar_path:profile.avatar_path}):null};
+   result.viewers=t.status==='closed'?[]:supportViewers.snapshot([t.id])[t.id]||[];
    result.redirected=!!(await c.query(`select ${supportRedirected()} redirected from ${S}support_threads t where t.id=$1`,[t.id])).rows[0]?.redirected;
    if(overview)result.overview={...overview,registeredAt:profile?.registered_at};
    if(overview&&!adminTimeline)result.orderEvents=await adminOrderChatTimeline(c,t.user_id);
@@ -643,7 +661,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
   }else throw fail(404,'Əməliyyat tapılmadı.');
  }
  if(action==='thread'&&result?.thread?.userId)result.customerPresence=await supportPresence(c,result.thread.userId);
- await c.query('commit');return result;
+ await c.query('commit');if(action==='close')supportViewers.close(b.threadId);return result;
  }catch(e){await c.query('rollback');throw e;}finally{c.release();}
 }
 // Keep the existing staff credential permission under a share lock through the
