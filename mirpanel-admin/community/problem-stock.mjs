@@ -84,11 +84,15 @@ async function sources(db,security,actor,input){
    const {rows:events}=await db.query(`select distinct on(p.delivery_id) p.id,p.delivery_id,p.cipher,r.id room_id,g.created_by stock_actor
     from ${table} p join ${S}netflix_room_units r on r.delivery_id=p.delivery_id
     join ${S}netflix_room_groups g on g.id=r.group_id order by p.delivery_id,p.created_at desc,p.id desc`);
-   for(const event of events)if(ownedBy(event,actor)&&fold(decoded(security,event.cipher,event.id).credentials?.email)===email)roomIds.add(event.room_id);
+   for(const event of events){
+    if(!ownedBy(event,actor))continue;
+    const value=decoded(security,event.cipher,event.id);
+    if(fold(value.credentials?.email)===email||input.action==='bulk'&&fold(previousReplacementEmail(value))===email)roomIds.add(event.room_id);
+   }
   }
   const units=roomIds.size?await roomStates(db,{roomIds:[...roomIds],lock:true}):[];
   const active=await deliveries(db,security,units,true,email);
-  return {units:units.filter(unit=>groupIds.includes(unit.group_id)),active};
+  return {units:units.filter(unit=>groupIds.includes(unit.group_id)),active,email,historyUnits:input.bulk||input.action==='bulk'?[...roomIds]:[]};
  }
  const anchor=(await db.query(`select u.product_id,u.message_cipher,b.actor stock_actor from ${S}ready_stock_units u
   join ${S}ready_stock_batches b on b.id=u.batch_id where u.id=$1`,[input.id])).rows[0];
@@ -110,7 +114,7 @@ async function sources(db,security,actor,input){
   }
  }
  const active=await deliveries(db,security,linked.filter(row=>relevant.has(row.delivery_id)),false,email);
- return {units:matches,active};
+ return {units:matches,active,email,historyUnits:input.action==='bulk'?all.map(row=>row.id):[]};
 }
 
 async function deliveries(db,security,units,isRoom,email=null){
@@ -154,7 +158,7 @@ function credentialInput(input,needsRoom){
  return {email,password,...(roomName?{roomName,roomCode}:{})};
 }
 
-async function stockTargets(db,security,actor,source,isRoom,unavailable,targetId=null,hold=null,first=false){
+async function stockTargets(db,security,actor,source,isRoom,unavailable,targetId=null,hold=null,first=false,preferredEmail=null,enumerate=false){
  const targets=[],eligible=row=>hold?replacementHeld(row)&&Object.keys(hold).every(key=>row.replacement_hold[key]===hold[key]):!replacementHeld(row);
  if(isRoom){
   const rows=(await db.query(`select r.id,g.created_by stock_actor from ${S}netflix_room_sellable r
@@ -166,7 +170,7 @@ async function stockTargets(db,security,actor,source,isRoom,unavailable,targetId
    const end=target?.stock_end||target?.group_end;
    if(!target?.sellable||!eligible(target)||!end||end<source.term.expiresOn)continue;
    const account=decoded(security,target.account_cipher,target.group_id);
-   if(fold(account.email)===fold(source.value.email))continue;
+   if(fold(account.email)===fold(source.value.email)||preferredEmail&&fold(account.email)!==preferredEmail)continue;
    targets.push({id:target.id,...credentialInput({...account,roomName:target.room_name,roomCode:decoded(security,target.pin_cipher,target.id).pin},true)});
    if(first)break;
   }
@@ -186,13 +190,79 @@ async function stockTargets(db,security,actor,source,isRoom,unavailable,targetId
    if(!ownedBy(candidate,actor)||unavailable.has(candidate.id)||!samePlan(unit,candidate)||!eligible(candidate))continue;
    const data=decoded(security,candidate.message_cipher,candidate.id),account=data.account;
    const endsOn=account?.endsOn||data.endsOn;
-   if(!account?.email||!account.password||fold(account.email)===fold(source.value.email)||
+   if(!account?.email||!account.password||fold(account.email)===fold(source.value.email)||preferredEmail&&fold(account.email)!==preferredEmail||
     endsOn&&(!/^\d{4}-\d{2}-\d{2}$/.test(endsOn)||endsOn<source.term.expiresOn))continue;
    targets.push({id:candidate.id,...credentialInput(account,false)});
-   if(first||targets.length>=capacity)break;
+   if(first||!enumerate&&targets.length>=capacity)break;
   }
  }
  return targets;
+}
+
+// The same candidate query and transaction locks are used for preview and send.
+async function bulkTargets(db,security,actor,chosen,isRoom,unavailable){
+ const ordered=[...chosen].sort((a,b)=>b.source.term.expiresOn.localeCompare(a.source.term.expiresOn));
+ if(!ordered.length)return new Map();
+ const first=await stockTargets(db,security,actor,ordered[0].source,isRoom,unavailable,null,null,false,null,true);
+ async function assign(email){
+  const used=new Set(unavailable),result=new Map();
+  for(const {inputRow,source} of ordered){
+   const [target]=await stockTargets(db,security,actor,source,isRoom,used,null,null,true,email);
+   if(target){used.add(target.id);result.set(inputRow.deliveryId,target);}
+   else if(email)return null;
+  }
+  return result;
+ }
+ for(const email of new Set(first.map(target=>fold(target.email)))){
+  const result=await assign(email);
+  if(result)return result;
+ }
+ return assign(null);
+}
+
+const maskEmail=email=>{
+ const [name,domain]=email.split('@');
+ return domain?name.slice(0,4)+'…@'+domain:null;
+};
+
+async function bulkPreview(db,security,actor,found,isRoom,selections){
+ const {units,active,email,historyUnits}=found;
+ const ids=[...new Set(historyUnits)];
+ const reportIds=active.map(({order})=>order.delivery_id);
+ const relations=(await db.query(`select to_regclass($1) reports,to_regclass($2) profiles,
+  to_regclass($3) owner_profile`,[S+'support_problem_reports',S+'team_profiles',S+'owner_support_profile'])).rows[0];
+ const reports=new Set(relations.reports?(await db.query(`select distinct delivery_id from ${S}support_problem_reports
+  where delivery_id=any($1::uuid[]) and resolved_at is null`,[reportIds])).rows.map(row=>row.delivery_id):[]);
+ const picked=new Set(selections.map(row=>row.deliveryId));
+ const planning=picked.size?active.filter(row=>picked.has(row.order.delivery_id)):active;
+ const preview=await bulkTargets(db,security,actor,planning.map(source=>({source,inputRow:{deliveryId:source.order.delivery_id}})),
+  isRoom,new Set([...units,...active.map(row=>row.unit)].map(row=>row.id)));
+ const rows=active.map(({order,line,term})=>({deliveryId:order.delivery_id,orderId:order.id,code:String(order.order_code),
+  customer:actor.role==='seller'?null:order.customer,plan:line.planName,expiresOn:term.expiresOn,
+  reported:reports.has(order.delivery_id),nextEmail:preview.has(order.delivery_id)?maskEmail(preview.get(order.delivery_id).email):null}));
+ let brokenAt=null;
+ if(ids.length&&await available(db)){
+  const history=(await db.query(`select p.id,p.delivery_id,p.cipher,p.created_at,o.order_code
+   ${actor.role==='seller'?',null customer':',u.name customer'}
+   ,case when split_part(p.actor,':',1)='owner' then ${relations.owner_profile?"coalesce((select nullif(trim(concat_ws(' ',first_name,last_name)),'') from "+S+"owner_support_profile limit 1),'MirPanel')":"'MirPanel'"}
+    else coalesce(${relations.profiles?"nullif(concat_ws(' ',tp.first_name,tp.last_name),''),":""}a.login,'MirPanel') end actor_name
+   from ${table} p join public.payment_orders o on o.id=p.order_id
+   join ${S}community_order_owners own on own.order_id=p.order_id and own.user_id=p.user_id
+   ${actor.role==='seller'?'':`join ${S}"user" u on u.id=p.user_id`}
+   left join ${S}team_accounts a on a.id::text=split_part(p.actor,':',2)
+   ${relations.profiles?`left join ${S}team_profiles tp on tp.account_id=a.id`:''}
+   where p.old_unit_id=any($1::uuid[]) order by p.created_at desc,p.id desc`,[ids])).rows;
+  const seen=new Set(reportIds);
+  for(const event of history){
+   if(fold(previousReplacementEmail(decoded(security,event.cipher,event.id)))!==email)continue;
+   brokenAt??=event.created_at;
+   if(seen.has(event.delivery_id))continue;
+   seen.add(event.delivery_id);
+   rows.push({deliveryId:event.delivery_id,code:String(event.order_code),customer:event.customer,
+    replacement:{at:event.created_at,actor:event.actor_name}});
+  }
+ }
+ return {rows,brokenAt,email:actor.role==='seller'?maskEmail(email):email,maskedEmail:maskEmail(email)};
 }
 
 async function quarantine(db,rows,actor){
@@ -201,7 +271,7 @@ async function quarantine(db,rows,actor){
   revision=ready_stock_management.revision+1`,[unit.id,'problem-stock:'+actor]);
 }
 
-async function markProblemUnits(db,{units,active,isRoom,actorRef,completed=new Set()}){
+async function markProblemUnits(db,{units,active,isRoom,actorRef,completed=new Set(),bulk=false}){
   if(isRoom){
    const roomIds=[...new Set([...active.map(row=>row.unit.id),...units.filter(unit=>!unit.delivery_id&&!unit.legacy_assignment_id).map(unit=>unit.id)])];
    if(roomIds.length)await db.query(`update ${S}netflix_room_units set availability='review' where id=any($1::uuid[])`,[roomIds]);
@@ -222,20 +292,21 @@ async function markProblemUnits(db,{units,active,isRoom,actorRef,completed=new S
     await quarantine(db,[row.unit],marker);
    }
    const unsold=units.filter(unit=>!unit.delivery_id&&!unit.assignment_id&&!unit.deleted_at);
-   if(unsold.length)await db.query(`update ${S}ready_stock_units set review_reason='Problemli hesab',review_original_cipher=coalesce(review_original_cipher,message_cipher)
-    where id=any($1::uuid[]) and delivery_id is null`,[unsold.map(unit=>unit.id)]);
+   if(unsold.length)await db.query(`update ${S}ready_stock_units set review_reason=$2,review_original_cipher=coalesce(review_original_cipher,message_cipher)
+    where id=any($1::uuid[]) and delivery_id is null`,[unsold.map(unit=>unit.id),bulk?'Problemli hesab · əvəzlənib':'Problemli hesab']);
   }
 }
 
 export async function problemStock(pool,security,actor,input){
  if(!uuid.test(input?.id)||input.eventId!=null&&!uuid.test(input.eventId)||!['account','room'].includes(input.kind)||typeof input.productId!=='string'||input.productId.length>120||
-    (input.kind==='room')!==(input.productId==='netflix')||!['open','stock','count','reserve','release','mark','send'].includes(input.action)||
+    (input.kind==='room')!==(input.productId==='netflix')||!['open','bulk','stock','count','reserve','release','mark','send'].includes(input.action)||
     (['reserve','release'].includes(input.action)||input.draftId!=null)&&!uuid.test(input.draftId))
   throw fail(400,'Əvəzləmə sorğusu düzgün deyil.');
  const write=input.action==='send',isRoom=input.kind==='room';
  const selections=input.rows??[];
  if(!Array.isArray(selections)||selections.length>100||selections.some(row=>!uuid.test(row?.deliveryId)||row.targetId&&!uuid.test(row.targetId))||
     new Set(selections.map(row=>row.deliveryId)).size!==selections.length||write&&(!selections.length||!uuid.test(input.requestId))||
+    input.bulk===true&&(!write||input.draftId||selections.some(row=>Object.keys(row).some(key=>key!=='deliveryId')))||
     input.reason!=null&&(typeof input.reason!=='string'||input.reason.length>500))throw fail(400,'Əvəzləmə sətirlərini yoxlayın.');
  const db=await pool.connect();
  try{
@@ -258,6 +329,10 @@ export async function problemStock(pool,security,actor,input){
   }
   const found=await sources(db,security,actor,input);
   const {units,active}=found;
+  if(input.action==='bulk'){
+   const result=await bulkPreview(db,security,actor,found,isRoom,selections);
+   await db.query('commit');return result;
+  }
   const replacements=await replacementSummary(db,[...units,...active.map(row=>row.unit)].map(unit=>unit.id));
   if(input.action==='open'){
    await db.query('commit');
@@ -274,7 +349,7 @@ export async function problemStock(pool,security,actor,input){
   const chosen=selections.map(inputRow=>{
    const source=active.find(row=>row.order.delivery_id===inputRow.deliveryId);
    if(!source)throw fail(409,'Seçilmiş sifarişin aktiv hesabı dəyişib. Siyahını yeniləyin.');
-   if((source.replaced||replacements.size>0)&&input.confirmRepeat!==true)throw fail(409,'Bu hesab artıq əvəzlənib. Təkrarı təsdiqləyin.');
+   if(input.bulk!==true&&(source.replaced||replacements.size>0)&&input.confirmRepeat!==true)throw fail(409,'Bu hesab artıq əvəzlənib. Təkrarı təsdiqləyin.');
    return {inputRow,source};
   });
   const unavailable=new Set([...units,...active.map(row=>row.unit)].map(row=>row.id));
@@ -296,10 +371,12 @@ export async function problemStock(pool,security,actor,input){
    }
    await db.query('commit');return {rows};
   }
+  const automatic=input.bulk===true?await bulkTargets(db,security,actor,chosen,isRoom,unavailable):null;
+  if(automatic&&automatic.size!==chosen.length)throw fail(409,'Stokda uyğun hesab yoxdur.');
   for(const {inputRow,source} of chosen){
    const {order,value,unit}=source;
    const hold=input.draftId?{draft:input.draftId,actor:actorRef,source:input.id,delivery:inputRow.deliveryId}:null;
-   const target=inputRow.targetId?(await stockTargets(db,security,actor,source,isRoom,unavailable,inputRow.targetId,hold,true))[0]:null;
+   const target=automatic?automatic.get(inputRow.deliveryId):inputRow.targetId?(await stockTargets(db,security,actor,source,isRoom,unavailable,inputRow.targetId,hold,true))[0]:null;
    if(inputRow.targetId&&!target)throw fail(409,'Stok hesabı artıq əlçatan deyil və ya müddəti çatmır.');
    const credentials=credentialInput(target||inputRow,isRoom||!!value.roomName);
    if(fold(credentials.email)===fold(value.email))throw fail(400,'Problemli hesabdan fərqli e-poçt seçin.');
@@ -328,14 +405,14 @@ export async function problemStock(pool,security,actor,input){
      if(!hold)await db.query(`update ${S}ready_stock_units set delivery_id=$2 where id=$1`,[target.id,order.delivery_id]);
      else if(!await consumeReplacementUnit(db,input.kind,target.id,order.delivery_id,hold))throw fail(409,'Stok rezervinin vaxtı bitib.');
     }
-    if(hold)await db.query(`insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata)
+    if(hold||automatic)await db.query(`insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata)
      values('admin',$1,'order.stock_replacement','order',$2,$3)`,[actorRef,order.id,
      {replacementId:id,deliveryId:order.delivery_id,oldUnitId:unit.id,stockUnitId:target.id}]);
    }
    await db.query(`insert into ${S}customer_order_mail(event_key,order_id,delivery_id) values($1,$2,$3)`,
     ['replacement:problem:'+id,order.id,order.delivery_id]);
   }
-  await markProblemUnits(db,{units,active,isRoom,actorRef,completed:new Set(chosen.map(({source})=>source.order.delivery_id))});
+  await markProblemUnits(db,{units,active,isRoom,actorRef,completed:new Set(chosen.map(({source})=>source.order.delivery_id)),bulk:input.bulk===true});
   if(input.draftId)await releaseReplacementUnits(db,input.kind,input.draftId,actorRef,input.id);
   await db.query('commit');
   return {sent:chosen.length};

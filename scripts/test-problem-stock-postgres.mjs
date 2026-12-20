@@ -57,7 +57,7 @@ try{
  create table netflix_room_groups(id uuid primary key,account_cipher text);
  create table netflix_room_units(id uuid primary key,group_id uuid,room_name text,pin_cipher text,availability text,delivery_id uuid);
  create table netflix_room_assignment_history(id uuid primary key,room_id uuid,delivery_id uuid,created_at timestamptz default now());
- create table team_accounts(id uuid primary key,role text,blocked boolean,session_version int);
+ create table team_accounts(id uuid primary key,role text,blocked boolean,session_version int,login text);
  create table team_product_access(account_id uuid,product_id text);
  create table seller_balance_ledger(seller_id uuid,amount_cents bigint);
  create table subscription_renewals(user_id text,source_id uuid,base_expires_on date,expires_on date,line_index int,checkout_id uuid,order_id uuid);
@@ -67,7 +67,7 @@ try{
  create table public.payment_audit_log(actor_type text,actor_ref text,action text,entity_type text,entity_id uuid,metadata jsonb,
   created_at timestamptz default now());
  `);
- await pool.query("insert into team_accounts values($1,'seller',false,1),($2,'seller',false,1),($3,'staff',false,1)",[seller,other,staff]);
+ await pool.query("insert into team_accounts values($1,'seller',false,1,'seller-fixture'),($2,'seller',false,1,'other-fixture'),($3,'staff',false,1,'staff-fixture')",[seller,other,staff]);
  await pool.query("insert into team_product_access values($1,'capcut'),($2,'capcut')",[seller,other]);
  await pool.query('insert into ready_stock_batches values($1,$2),($3,$4)',[batch,'team-seller:'+seller,foreignBatch,'team-seller:'+other]);
  await pool.query('insert into seller_balance_ledger values($1,-300)',[seller]);
@@ -213,7 +213,7 @@ try{
   await pool.query("insert into customer_order_deliveries values($1,$2,0,1,now(),$3,'stock:auto')",
    [deliveryId,id,encode({id:deliveryId,order:id,line:0,email:shared,password})]);
   await pool.query('insert into community_member_numbers values($1,$2)',[sample.userId,300+i]);
-  groupBuyers.push({id,deliveryId,stockId:await seedStock(deliveryId,shared)});
+  groupBuyers.push({id,deliveryId,userId:sample.userId,stockId:await seedStock(deliveryId,shared)});
  }
  const expiredId=randomUUID(),expiredDelivery=randomUUID();
  await pool.query(`insert into public.payment_orders select (jsonb_populate_record(null::public.payment_orders,to_jsonb(o)||$2::jsonb)).*
@@ -368,15 +368,37 @@ try{
  assert.equal(marked.accountSummary[0].problem,3);
  assert.equal(marked.results.filter(row=>row.problemPending).length,3);
  const threeTargets=await Promise.all(['propagation-1','propagation-2','propagation-3'].map(tag=>seedStock(null,mailbox(tag))));
- const replacementDraft=randomUUID(),selectedRows=affected.rows.map(row=>({deliveryId:row.deliveryId}));
- const groupReserve=await run(owner,{...groupSource,action:'reserve',confirmRepeat:true,draftId:replacementDraft,rows:selectedRows});
- assert.equal(groupReserve.rows.length,3);
- assert.equal(new Set(groupReserve.rows.map(row=>row.id)).size,3);
- const selectedReplacement=groupReserve.rows.slice(0,1).map(row=>({deliveryId:row.deliveryId,targetId:row.id}));
- await run(owner,{...groupSource,action:'send',confirmRepeat:true,draftId:replacementDraft,requestId:randomUUID(),rows:selectedReplacement});
+ const selectedReplacement=[{deliveryId:affected.rows[0].deliveryId}];
+ const heldBefore=(await pool.query('select count(*)::int n from ready_stock_units where delivery_id=any($1)',[affected.rows.map(row=>row.deliveryId)])).rows[0].n;
+ const unsafeCopy=await seedStock(null,targetEmail);
+ const firstBulk={...groupSource,action:'send',bulk:true,requestId:randomUUID(),rows:selectedReplacement};
+ assert.equal((await run(owner,firstBulk)).sent,1);
+ assert.equal((await run(owner,firstBulk)).replayed,true);
+ assert.equal((await pool.query('select count(*)::int n from ready_stock_units where delivery_id=any($1)',[affected.rows.map(row=>row.deliveryId)])).rows[0].n,heldBefore);
+ assert.equal((await pool.query('select review_reason from ready_stock_units where id=$1',[unsafeCopy])).rows[0].review_reason,'Problemli hesab · əvəzlənib');
+ assert.equal((await pool.query('select count(*)::int n from ready_stock_units u where id=$1 '+await freeManagementClause(pool),[unsafeCopy])).rows[0].n,0);
  const propagated=(await searchReadyStock(pool,security,{productId:'capcut',sold:true,q:targetEmail})).sold;
  assert.equal(propagated.accountSummary[0].problem,3);
  assert.equal(propagated.results.filter(row=>row.problemPending).length,2);
+ const bulkSource={...source};
+ const remaining=[initial,third,fourth].filter(row=>row.deliveryId!==selectedReplacement[0].deliveryId);
+ bulkSource.id=(await pool.query('select id from ready_stock_units where delivery_id=$1',[remaining[0].deliveryId])).rows[0].id;
+ const preview=await run(owner,{...bulkSource,action:'bulk'});
+ assert.equal(preview.rows.filter(row=>row.replacement).length,1);
+ assert.equal(preview.rows.filter(row=>!row.replacement).length,2);
+ const sharedTargets=await Promise.all([seedStock(null,mailbox('bulk-shared')),seedStock(null,mailbox('bulk-shared'))]);
+ const bulkCommand={...bulkSource,action:'send',bulk:true,requestId:randomUUID(),rows:remaining.map(row=>({deliveryId:row.deliveryId}))};
+ assert.equal((await run(staffActor,bulkCommand)).sent,2);
+ assert.equal((await run(staffActor,bulkCommand)).replayed,true);
+ assert.equal((await pool.query('select count(*)::int n from ready_stock_units where id=any($1) and delivery_id is not null',[sharedTargets])).rows[0].n,2);
+ await assert.rejects(run(staffActor,{...bulkCommand,requestId:randomUUID()}),{status:409});
+ assert((await run({role:'seller',id:seller,version:1},{...bulkSource,action:'bulk'})).rows.every(row=>!row.customer));
+ for(const buyer of remaining){
+  const cards=await problemStockChatCards(pool,buyer.userId);
+  assert(cards.some(card=>card.orderId===buyer.id));
+  assert(!cards.some(card=>remaining.some(other=>other.userId!==buyer.userId&&other.id===card.orderId)));
+ }
+ console.log('PASS bulk replacement: remaining buyers, shared login, once only, isolated customer cards');
  const oldResults=(await searchReadyStock(pool,security,{productId:'capcut',sold:true,q:shared})).sold.results;
  assert(oldResults.some(x=>x.orderCode==='202'&&x.type==='replaced'));
  console.log('PASS replacement stock: count, two independent reservations, cancel/expiry, once-only delivery, customer view; searchable sale plus replacements, one original buyer, old account and no secrets');

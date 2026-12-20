@@ -26,8 +26,7 @@ const server=createServer(async(req,res)=>{
    document.querySelector('#open').onclick=()=>openProblemStock({endpoint:'/mock',source:{id:'unit',kind:'account',productId:'capcut'},button:document.querySelector('#open'),translate:x=>x,productName:'Synthetic',api:async(_url,{body})=>{
     const r=JSON.parse(body);window.requests.push(r.action);
     if(r.action==='open')return {rows:[{deliveryId:'delivery',code:'101',customer:'Fixture',expiresOn:'2030-01-01'}]};
-    if(r.action==='count')return {rows:[{deliveryId:'delivery',count:1}]};
-    if(r.action==='reserve')return {rows:[{deliveryId:'delivery',id:'target',email:'numune@example.com',password:'Test-Pass-123',expiresAt:new Date(Date.now()+900000)}]};
+    if(r.action==='bulk')return {rows:[{deliveryId:'delivery',code:'101',customer:'Fixture',reported:true,nextEmail:'new…@example.com'}]};
     return {sent:0};
    }});
    </script></html>`);
@@ -83,15 +82,12 @@ test('mobile stock refresh preserves card identity, sold search and stock reserv
   await page.locator('#open').click();
   const dialog=page.locator('.problemStockDialog');
   await dialog.getByRole('button',{name:'✗ Hesab həqiqətən xarabdır'}).click();
-  await dialog.getByText('Stokda uyğun hesab: 1',{exact:true}).waitFor();
-  await dialog.getByRole('button',{name:'📦 Stokdan'}).click();
-  await dialog.getByText('Stok məlumatları dolduruldu.',{exact:true}).waitFor();
-  assert.equal(await dialog.locator('input[name=email]').inputValue(),'numune@example.com');
+  await dialog.getByRole('button',{name:/Əvəzləməni göndər · 1/}).waitFor();
   const box=await dialog.boundingBox();assert.equal(Math.round(box.width),390);assert(box.height<=800*.7+1);assert.equal(Math.round(box.y+box.height),800);
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   assert.equal(await dialog.locator('.mpMobileDialogClose:visible').count(),0);
   await dialog.locator('.problemStockHeading button').click();
-  await page.waitForFunction(()=>window.requests.includes('release'));
+  assert.deepEqual(await page.evaluate(()=>window.requests),['open','bulk']);
   assert(!await page.evaluate(()=>window.requests.includes('send')));
   assert.deepEqual(errors,[]);
  }finally{await browser.close();await new Promise(r=>server.close(r));}
