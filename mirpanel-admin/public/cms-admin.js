@@ -1463,11 +1463,6 @@ ${teamViews?'':`
       featured.classList.toggle("selected",product.bestSeller===true);
       const src=product._imagePreview||imageUrl(product.image);
       imageThumb.src=src;
-      const imageStatus=el("productImageUploadStatus");
-      if(!imageStatus.classList.contains("good")&&!imageStatus.classList.contains("bad")&&!imageStatus.textContent.includes("yüklənir")){
-        const filename=String(product.image||"").split("?")[0].split("/").at(-1);
-        imageStatus.textContent=(filename?filename+" · ":"")+"JPG, PNG, WEBP, SVG · maks. 5 MB";
-      }
       preview.querySelector("img").src=src;
       preview.querySelector("[data-preview-name]").textContent=title;
       preview.querySelector("[data-preview-description]").textContent=product.desc||"";
