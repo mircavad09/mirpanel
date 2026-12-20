@@ -101,3 +101,4 @@ Bunsuz fix tamamlanmış sayılmır.
 | 59 | Kompüterdə canlı dəstək: solda siyahı, sağda söhbət. 1024 px-dən kiçik ekranda siyahı və tam ekran söhbət ayrı görünür. | private-support-staff.js, private-support.css | support-design-a.test.mjs |
 | 60 | Komanda problem kartında avtomatik mənbə, göndərən və bitmə tarixi görünür. Müştəri şəkilləri yalnız icazəli kartdan açılır. | team-chat.js, team-chat-problems.mjs | team-task-c.test.mjs |
 | 61 | Satıcı təhvili heç vaxt köməkçi panel sorğusundan asılı deyil; təhvildə balans +satış, idempotent. | team-seller-finance.js, seller-finance.mjs, seller-balance.mjs | seller-delivery-credit.test.mjs |
+| 62 | Mobil (<768): komanda siyahı→söhbət, tək ✕, bir sətirlik məlumat çipləri, Problemli hesab bottom sheet. | team-chat.js, team-chat.css, private-support.css, problem-stock-modal.css | team-mobile-layout.test.mjs |

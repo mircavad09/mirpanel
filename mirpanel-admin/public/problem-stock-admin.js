@@ -7,7 +7,7 @@ function element(tag,text){
 export async function openProblemStock({api,endpoint,source,button,productName,translate:t,deliveryId,onSent,readCurrent,resolveWorking,openDraft,report}){
  if(document.querySelector('.problemStockDialog[open]'))return;
  if(!document.querySelector('link[data-problem-stock-modal]')){
-  const css=element('link');css.rel='stylesheet';css.href='/problem-stock-modal.css?v=problem-account-1';css.dataset.problemStockModal='';document.head.append(css);
+  const css=element('link');css.rel='stylesheet';css.href='/problem-stock-modal.css?v=team-mobile-e-1';css.dataset.problemStockModal='';document.head.append(css);
  }
  const dialog=element('dialog'),title=element('h3',t('⚠ Problemli hesab')),form=element('form'),status=element('p',t('Yüklənir…'));
  const close=element('button','✕'),heading=element('header'),subtitle=element('small'),headingText=element('div');
@@ -17,6 +17,10 @@ export async function openProblemStock({api,endpoint,source,button,productName,t
  close.className='btn';close.type='button';close.onclick=()=>dialog.close();
  status.setAttribute('role','status');form.autocomplete='off';form.hidden=true;
  dialog.append(heading,status,form);document.body.append(dialog);dialog.showModal();
+ const outside=e=>{const box=dialog.getBoundingClientRect();return e.target===dialog&&(e.clientY<box.top||e.clientY>box.bottom||e.clientX<box.left||e.clientX>box.right);};
+ let backdropPress=false;
+ dialog.addEventListener('pointerdown',e=>{backdropPress=outside(e);});
+ dialog.addEventListener('click',e=>{if(matchMedia('(width < 768px)').matches&&backdropPress&&outside(e)&&!close.disabled)dialog.close();backdropPress=false;});
  const draftId=crypto.randomUUID();let heldAny=false,expiryTimer;
  dialog.addEventListener('close',()=>{
   clearTimeout(expiryTimer);

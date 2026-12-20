@@ -40,3 +40,30 @@
  .problemStockCurrentTag{max-width:95px}
  .problemStockDialog .problemStockSingle>.btn{padding:0 6px}
 }
+@media(width < 768px){
+ dialog.problemStockDialog[open],dialog.problemStockDialog[open]:not([data-mobile-inline]){
+  position:fixed!important;inset:auto 0 0!important;inline-size:100%!important;max-inline-size:none!important;
+  block-size:auto!important;max-block-size:70dvh!important;margin:0!important;display:block;overflow:auto;overscroll-behavior:contain;
+  padding:8px 14px max(14px,env(safe-area-inset-bottom))!important;
+  border:1px solid #2a2c33;border-width:1px 0 0;border-radius:20px 20px 0 0!important;
+ }
+ .problemStockDialog::before{content:'';display:block;width:40px;height:4px;border-radius:2px;background:#3a3c44;margin:0 auto 8px}
+ .problemStockDialog::backdrop{background:#0009}
+ .problemStockDialog>.mpMobileDialogClose{display:none!important}
+ .problemStockDialog .problemStockHeading{position:sticky;top:-8px;z-index:1;align-items:center;background:#16171b;margin-bottom:8px;padding:4px 0}
+ .problemStockDialog .problemStockHeading h3{font-size:15px}
+ .problemStockDialog .problemStockHeading small{font-size:11px}
+ .problemStockDialog .problemStockHeading button{border-color:#2a2c33}
+ .problemStockDialog .problemStockCurrent{padding:9px;margin-bottom:8px;border-radius:12px;background:#16171b}
+ .problemStockDialog .problemStockCurrentHeading{gap:6px;margin-bottom:6px;font-size:12.5px}
+ .problemStockDialog .problemStockCurrentHeading small{font-size:10.5px}
+ .problemStockDialog .problemStockLogo{width:26px;height:26px}
+ .problemStockDialog .problemStockCurrentTag{padding:2px 5px;background:none;color:#6ee7a0;font-size:10px}
+ .problemStockDialog .problemStockCredential{grid-template-columns:51px minmax(0,1fr) auto;gap:5px;margin-bottom:5px;padding:6px 8px;border:1px solid #2a2c33;border-radius:9px}
+ .problemStockDialog .problemStockCredential>div:first-of-type{border:0;padding:0;background:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+ .problemStockDialog .problemStockCredential button{width:26px;height:26px}
+ .problemStockDialog .problemStockDecision{margin-top:6px}
+ .problemStockDialog .problemStockDecision button{min-height:34px;font-size:12px}
+ .problemStockDialog .problemStockSeparator{font-size:10.5px;margin:5px 0 7px}
+ .problemStockDialog .problemStockSend.btn{height:38px}
+}
