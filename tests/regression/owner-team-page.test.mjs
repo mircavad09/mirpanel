@@ -21,11 +21,14 @@ test('authenticated browser: team cards, audited menu changes, large journal and
  try{
   const {rows:[seller]}=await h.pool.query("select id from mirpanel_community.team_accounts where login='qa.seller.a'");
   const {rows:[staff]}=await h.pool.query("select id from mirpanel_community.team_accounts where login='qa.staff'");
+  await h.pool.query("update mirpanel_community.team_accounts set blocked=true where login='qa.seller.b'");
   await h.pool.query(`create table if not exists mirpanel_community.team_profiles(account_id uuid primary key,first_name text,last_name text,avatar bytea,avatar_version bigint,lang text,updated_at timestamptz)`);
   await h.pool.query(`insert into mirpanel_community.team_profiles(account_id,first_name,last_name,lang) values($1,'Nümunə','Uzunsoyadlı Satıcı Sınaq Hesabı','en') on conflict(account_id) do nothing`,[seller.id]);
   const {rows:[thread]}=await h.pool.query(`insert into mirpanel_community.support_threads(id,user_id,status) values(gen_random_uuid(),'a','in_progress') returning id`);
   await h.pool.query(`insert into mirpanel_community.team_audit_log(actor_id,actor_login,actor_role,action,target,created_at)
-   select $1,'qa.staff','staff',case when n>118 then 'support.send' else 'support.claim' end,$2,clock_timestamp()-n*interval '1 second' from generate_series(1,120)n`,[staff.id,thread.id]);
+   select $1,'qa.staff','staff',case when n<=2 then 'support.send' else 'support.claim' end,$2,
+   (((clock_timestamp() at time zone 'Asia/Baku')::date-(case when n>70 then 1 else 0 end))+time '12:00') at time zone 'Asia/Baku'-n*interval '1 second'
+   from generate_series(1,120)n`,[staff.id,thread.id]);
   const login=(who)=>fetch(h.base+'/api/login',{method:'POST',headers:{origin:h.base,'content-type':'application/json'},body:JSON.stringify(who)});
   const denied=await login({username:'qa.staff',password:'Synthetic-staff-1'});const cookie=denied.headers.get('set-cookie').split(';')[0];
   const deny=await fetch(h.base+'/api/admin/team/seller-balance/debit?sellerId='+seller.id,{method:'POST',headers:{cookie,origin:h.base,'content-type':'application/json'},body:'{}'});assert.equal(deny.status,403);
@@ -51,10 +54,13 @@ test('authenticated browser: team cards, audited menu changes, large journal and
     await open();assert.equal(await card.getByRole('button',{name:'Blokla',exact:true}).count(),0);await card.getByRole('button',{name:'Bloku aç',exact:true}).click();d=page.getByRole('dialog');await d.getByRole('button',{name:'Bloku aç',exact:true}).click();await card.getByText('Bloklanıb',{exact:true}).waitFor({state:'hidden'});
    }
    await panel.locator('.ownerTeamHeader').getByRole('button',{name:'Fəaliyyət jurnalı'}).click();const journal=page.locator('.ownerJournalDialog');await journal.getByRole('button',{name:'Mesajlar'}).click();await journal.locator('.ownerJournalRow').first().waitFor();
-   assert.equal(await journal.locator('.ownerJournalRow').count(),50);
+   assert.equal(await journal.locator('.ownerJournalRow').count(),49);
+   await journal.getByText('2 cavab yazdı',{exact:true}).waitFor();
    assert.equal((await journal.locator('.ownerJournalRow').first().getByRole('link',{name:'Söhbəti aç →'}).getAttribute('href')).includes('supportThread='),true);
    assert.equal(await journal.innerText().then(s=>s.includes(thread.id)),false);
    await journal.getByRole('button',{name:'Daha köhnə ↓'}).click();await journal.locator('.ownerJournalRow').nth(60).waitFor();
+   for(const title of await journal.locator('.ownerJournalEntries h3').allTextContents())assert.doesNotMatch(title,/\b20\d{2}\b/);
+   await journal.locator('.ownerJournalEntries h3').filter({hasText:'Dünən'}).waitFor();
    if(out)await journal.screenshot({path:out+'/journal-'+width+'.png'});
    await page.keyboard.press('Escape');
    if(width===390){await card.getByLabel('Əməliyyatlar').click();await card.getByRole('button',{name:'Sil',exact:true}).click();const d=page.getByRole('dialog');await d.getByRole('button',{name:'Bəli, sil'}).click();await card.waitFor({state:'detached'});}
