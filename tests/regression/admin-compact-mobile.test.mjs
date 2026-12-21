@@ -143,7 +143,7 @@ test('mobile order heights and single-row profile tabs',{timeout:105000},async()
     for(const p of [other,page]){
      await p.goto(url+'/profile');
      await p.getByRole('button',{name:/Sınaq istifadəçisi/}).first().click();
-     await p.getByRole('button',{name:'Balansı idarə et',exact:true}).waitFor();
+     await p.locator('[data-manage-balance]').waitFor();
     }
     await compareShot(other,page,'profile-before-after-390.png');
     for(const p of [other,page]){

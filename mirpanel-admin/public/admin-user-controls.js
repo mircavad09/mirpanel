@@ -54,14 +54,52 @@ export async function renderControlsTab({content,tab,selected,call,valid,initial
  const banned=selected.user.blocked&&(!selected.user.banUntil||Date.parse(selected.user.banUntil)>Date.now()),ban=button(banned?'Banı aç':'Ban et',safe(async()=>{if(!banned&&!confirm(selected.user.name+' hesabının sayta girişini bağlamaq istəyirsiniz?'))return;await call('/moderate',{action:banned?'unban':'ban',targetId:identity.id,minutes:null,confirmed:!banned,requestId:crypto.randomUUID()});Object.assign(selected,await call('/users/'+encodeURIComponent(identity.id)));await renderControlsTab({content,tab,selected,call,valid});}));
  const other=el('div');other.className='uc-other';
  const card=title=>{const n=el('section');n.className='uc-other-card';n.append(el('h3',title));other.append(n);return n;};
- const field=(parent,label,value)=>{const n=el('div');n.className='uc-other-field';n.append(el('span',label),el('div',value==null||String(value).trim()===''?'Əlavə edilməyib':value));parent.append(n);return n;};
+ const field=(parent,label,value)=>{const n=el('div');n.className='uc-other-field';n.append(el('span',label),el('div',value==null||String(value).trim()===''?'—':value));parent.append(n);return n;};
  const addIcon=(node,path)=>{const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),p=document.createElementNS(svg.namespaceURI,'path');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');p.setAttribute('d',path);svg.append(p);node.prepend(svg);};
  addIcon(view,'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0');
  addIcon(ban,'M5 5l14 14 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0');ban.classList.add('uc-ban');
- const management=card('İdarəetmə'),actions=el('div');actions.className='uc-other-actions';const influencer=button(data.influencer?'Influencer statusunu götür':'Influencer et',safe(async()=>{influencer.disabled=true;try{await call('/influencer',{userId:identity.id,enabled:!data.influencer});await renderControlsTab({content,tab,selected,call,valid});}finally{influencer.disabled=false;}}));actions.append(view,manage,influencer);if(data.influencer)actions.append(button('İnfluencer gözündən bax',safe(async()=>{const {openInfluencerView}=await import('/influencer-live-admin.js?v=1');if(valid())await openInfluencerView({call,userId:identity.id,alive:valid});})));actions.append(ban);management.append(actions,activeView);
- const login=card('Giriş məlumatları');field(login,'Giriş üsulu',identity.password_login?'E-poçt və şifrə':'Google ilə giriş edir');field(login,'Giriş ünvanı',identity.email);
- const email=field(login,'E-poçt',identity.email),copy=button('Kopyala',safe(async()=>{await navigator.clipboard.writeText(identity.email);copy.textContent='Kopyalandı';}));copy.classList.add('uc-copy');copy.disabled=!identity.email;copy.setAttribute('aria-label','E-poçtu kopyala');email.append(copy);login.append(el('p','E-poçt hazırda dəyişdirilə bilmir'));
- if(identity.password_login&&identity.emailVerified){const reset=button('Şifrəni sıfırla',safe(async()=>{const r=await call('/reset-user-password',{userId:identity.id});error.textContent=r.sent?'Bərpa məktubu göndərildi.':r.message;}));login.append(reset);}else login.append(el('p',identity.password_login?'Şifrə bərpası üçün təsdiqlənmiş e-poçt tələb olunur.':'Şifrə Google hesabınızdan idarə olunur'));
- const personal=card('Şəxsi məlumatlar');for(const [label,value]of [['Ad / soyad',selected.user.name],['Üzv ID-si',selected.user.memberNumber],['Telefon',profile.phone],['WhatsApp',profile.whatsapp],['Instagram',profile.social_links?.instagram],['Facebook',profile.social_links?.facebook],['TikTok',profile.social_links?.tiktok]])field(personal,label,value);
+ const info=card('Məlumat');
+ field(info,'Ad / soyad',selected.user.name);
+ const copyField=(label,value,accessible)=>{
+  const row=field(info,label,value);
+  if(!value)return;
+  const copy=button('',safe(async()=>{await navigator.clipboard.writeText(String(value));copy.title='Kopyalandı';}));
+  copy.classList.add('uc-copy');copy.setAttribute('aria-label',accessible);
+  addIcon(copy,'M9 9h11v12H9z M15 9V3H4v12h5');row.append(copy);
+ };
+ copyField('Üzv ID-si',selected.user.memberNumber,'Üzv ID-sini kopyala');
+ copyField('E-poçt',identity.email,'E-poçtu kopyala');
+ field(info,'Giriş',identity.password_login?'E-poçt və şifrə':'Google ilə giriş');
+ field(info,'Telefon',profile.phone);
+ const social=field(info,'Sosial',null),links=social.lastElementChild;links.replaceChildren();links.className='uc-social';
+ for(const [name,value,path] of [
+  ['WhatsApp',profile.whatsapp,'M4 20l1.5-4A8 8 0 1 1 9 19z'],
+  ['Instagram',profile.social_links?.instagram,'M5 4h14l1 1v14l-1 1H5l-1-1V5z M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M17 7h.01'],
+  ['Facebook',profile.social_links?.facebook,'M14 21v-8h3l1-4h-4V7c0-1 1-2 2-2h2V2h-3a5 5 0 0 0-5 5v2H7v4h3v8z'],
+  ['TikTok',profile.social_links?.tiktok,'M14 4v12a4 4 0 1 1-4-4 M14 4a5 5 0 0 0 6 5']
+ ]){
+  const chip=el('span',name);chip.className='uc-social-chip';chip.dataset.available=String(!!value);chip.title=value||name;addIcon(chip,path);links.append(chip);
+ }
+ const management=card('İdarəetmə'),actions=el('div');actions.className='uc-other-actions';
+ const influencer=button(data.influencer?'Influencer statusunu götür':'Influencer et',safe(async()=>{
+  influencer.disabled=true;
+  try{await call('/influencer',{userId:identity.id,enabled:!data.influencer});await renderControlsTab({content,tab,selected,call,valid});}
+  finally{influencer.disabled=false;}
+ }));
+ addIcon(manage,'M4 21a8 8 0 0 1 16 0 M12 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8');
+ addIcon(influencer,'M12 3l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z');
+ actions.append(view,manage,influencer);
+ if(data.influencer)actions.append(button('İnfluencer gözündən bax',safe(async()=>{const {openInfluencerView}=await import('/influencer-live-admin.js?v=1');if(valid())await openInfluencerView({call,userId:identity.id,alive:valid});})));
+ if(identity.password_login&&identity.emailVerified){
+  const reset=button('Şifrəni sıfırla',safe(async()=>{
+   if(reset.disabled)return;reset.disabled=true;
+   try{const r=await call('/reset-user-password',{userId:identity.id});if(valid())error.textContent=r.sent?'Bərpa məktubu göndərildi.':r.message;}
+   finally{reset.disabled=false;}
+  }));
+  reset.setAttribute('aria-label','Şifrəni sıfırla');
+  const note=el('small','Link göndərir');note.setAttribute('aria-hidden','true');reset.append(note);
+  addIcon(reset,'M12 11l8-8 M16 7l3 3 M8 10a5 5 0 1 1 0 10 5 5 0 0 1 0-10');actions.append(reset);
+ }else if(identity.password_login)actions.append(el('p','Şifrə bərpası üçün təsdiqlənmiş e-poçt tələb olunur.'));
+ actions.append(ban);management.append(actions,activeView);
  error.setAttribute('aria-live','polite');other.append(error);content.replaceChildren(other);
 }

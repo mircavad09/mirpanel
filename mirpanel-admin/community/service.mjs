@@ -180,6 +180,15 @@ return {async replaceProblemStock(security,actor,input){const r=await init();con
    if(part==='/staff-role')return json(res,200,await staffPermissions(r.pool,u.searchParams.get('userId')));
    if(part==='/staff-policy'){await ensureStaffReaders(r.pool);return json(res,200,await replacementPolicies(r.pool,await options.loadCatalog(),owner.id));}
    if(part==='/dashboard'||part==='/dashboard/notifications'){res.setHeader('Cache-Control','private, no-store');const security=createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64});if(part==='/dashboard/notifications')return json(res,200,await notificationConsents(r.pool,security));const data=await adminDashboard(r.pool,{security,loadCatalog:options.loadCatalog});data.readyQueue=r.readyQueue?.status?.()?{remaining:r.readyQueue.status().remaining??null,checkedAt:r.readyQueue.status().checkedAt??null}:null;return json(res,200,data);}
+   if(part==='/user-replacements'){
+    const id=u.searchParams.get('userId'),page=Number(u.searchParams.get('page')||1);
+    if(!id||id.length>128||!Number.isSafeInteger(page)||page<1||page>10000)return json(res,400,{error:'Sorğu düzgün deyil.'});
+    res.setHeader('Cache-Control','private, no-store');
+    const {rows}=await r.pool.query(`select r.state,r.created_at,o.order_code::text,count(*) over()::int total
+     from staff_replacements r join public.payment_orders o on o.id=r.order_id
+     where r.user_id=$1 order by r.created_at desc,r.id desc limit 21 offset $2`,[id,(page-1)*20]);
+    return json(res,200,{total:rows[0]?.total??0,more:rows.length>20,items:rows.slice(0,20).map(({total,...item})=>item)});
+   }
    if(part==='/user-controls')return json(res,200,await userControls(r.pool,r.repo,u.searchParams.get('userId'),await options.loadCatalog()));
    if(part==='/user-statistics')return json(res,200,await userStatistics(r.pool,u.searchParams.get('userId'),Object.fromEntries(u.searchParams)));
    if(part==='/shop'){const only=u.searchParams.get('only');res.setHeader('Cache-Control','private, no-store');return json(res,200,await options.shopAdmin(r.pool,owner,{...Object.fromEntries(u.searchParams),action:only==='topup-drafts'?'topup-drafts':only==='topup-count'?'topup-count':only==='topups'?'topups':only==='receipt'?'receipt':'list',id:['topups','receipt'].includes(only)?u.searchParams.get('id'):null}));}

@@ -14,7 +14,7 @@ export async function adminWalletHistory(pool,userId,query){
  const page=Number(query.get('page')||1),view=query.get('view')||'history',kind=query.get('kind')||'all';
  const q=(query.get('q')||'').trim().toLocaleLowerCase('az'),from=query.get('from')||'',to=query.get('to')||'';
  if(!userId||userId.length>160||!Number.isSafeInteger(page)||page<1||page>10000||q.length>120||!['history','payments'].includes(view)||
-  !['all','topup_credit','purchase_debit','purchase_refund','admin_credit','admin_debit'].includes(kind)||
+  !['all','credit','topup_credit','purchase_debit','purchase_refund','admin_credit','admin_debit'].includes(kind)||
   from&&!dateValid(from)||to&&!dateValid(to)||from&&to&&from>to)throw fail();
  const c=await pool.connect();
  try{
@@ -26,8 +26,8 @@ export async function adminWalletHistory(pool,userId,query){
    coalesce(to_jsonb(o)->'checkout_snapshot'->>'cartGroupId',(select sl.checkout_id::text from mirpanel_community.shop_lines sl where sl.order_id=o.id limit 1)) group_id,
    coalesce(to_jsonb(o)->'fulfillment_cancellation'->'events','[]'::jsonb) refund_events
    from public.payment_orders o join mirpanel_community.community_order_owners l on l.order_id=o.id where l.user_id=$1`,[userId]);
-  const {rows:ledger}=await c.query(`select l.id::text,l.request_id::text,l.kind,l.cents::text,l.before_cents::text,l.after_cents::text,l.reason,l.created_at,p.display_name actor_name
-   from mirpanel_community.wallet_ledger l left join mirpanel_community.community_profiles p on p.user_id=l.actor_id where l.user_id=$1`,[userId]);
+  const {rows:ledger}=await c.query(`select l.id::text,l.request_id::text,l.kind,l.cents::text,l.before_cents::text,l.after_cents::text,l.reason,l.created_at,coalesce(nullif(p.display_name,''),a.name) actor_name
+   from mirpanel_community.wallet_ledger l left join mirpanel_community.community_profiles p on p.user_id=l.actor_id left join mirpanel_community."user" a on a.id=l.actor_id where l.user_id=$1`,[userId]);
   const {rows:[balance]}=await c.query('select cents::text from mirpanel_community.wallet_accounts where user_id=$1',[userId]);
   const byOrder=new Map(orders.map(o=>[o.id,o])),byGroup=new Map(),byRefund=new Map();
   for(const o of orders){
@@ -73,13 +73,13 @@ export async function adminWalletHistory(pool,userId,query){
    }
   }
   const matching=operations.filter(r=>{
-   if(view==='payments'&&['admin_credit','admin_debit'].includes(r.kind)||kind!=='all'&&r.kind!==kind)return false;
+   if(view==='payments'&&['admin_credit','admin_debit'].includes(r.kind)||(kind==='credit'?!['topup_credit','admin_credit'].includes(r.kind):kind!=='all'&&r.kind!==kind))return false;
    const day=dateKey(r.created_at);
    if(from&&day<from||to&&day>to)return false;
    return !q||[r.title,r.method,r.product,r.orderCode,r.number,r.epointEvidence?.rrn,r.epointEvidence?.transaction,r.reason,paymentStatusLabel[r.status]].join(' ').toLocaleLowerCase('az').includes(q.replace(/^#/,''))||
     /^\d+(?:[.,]\d{1,2})?$/.test(q)&&Math.round(Number(q.replace(',','.'))*100)===Math.abs(Number(r.cents??r.attemptCents??NaN));
   }).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)||b.id.localeCompare(a.id,'en',{numeric:true}));
   await c.query('commit');
-  return {cents:balance?.cents||'0',page,items:matching.slice((page-1)*20,page*20),more:matching.length>page*20,total:matching.length};
+  return {cents:balance?.cents||'0',page,items:matching.slice((page-1)*20,page*20),more:matching.length>page*20,total:matching.length,historyTotal:operations.length};
  }catch(error){await c.query('rollback');throw error;}finally{c.release();}
 }
