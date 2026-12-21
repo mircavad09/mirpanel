@@ -9,7 +9,7 @@ try{
  await pool.query("insert into customer_read_staff values('a',true,true),('b',true,true)");
  const one={userId:'a',guestHash:null},two={userId:'b',guestHash:null},t=(await supportCustomer(pool,one,'start')).thread.id,t2=(await supportCustomer(pool,two,'start')).thread.id;
  const pdf=Buffer.from('%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF'),png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1kAAAAASUVORK5CYII=','base64');
- for(const [name,mime,bytes]of [['sınaq.pdf','application/pdf',pdf],['sınaq.png','image/png',png]]){
+ for(const [name,mime,bytes]of [['sınaq.png','image/png',png]]){
   const input={threadId:t,clientId:randomUUID(),name,mime,base64:bytes.toString('base64')};
   const [a,b]=await Promise.all([supportCustomer(pool,one,'upload',input),supportCustomer(pool,one,'upload',input)]);eq(a.id,b.id);
   const file=await supportCustomer(pool,one,'file',{}, {id:t,fileId:a.id});eq(file.base64,input.base64);
@@ -27,7 +27,7 @@ try{
   const staffFile=await supportStaff(pool,'a','upload',{...input,clientId:randomUUID()});const staff=await supportStaff(pool,'a','send',{threadId:t,body:'Əməkdaşın faylı',clientId:randomUUID(),replyTo:reply,attachmentId:staffFile.id});eq(staff.messages.at(-1).attachment.id,staffFile.id);
  }
  const bad=async(bytes,mime='application/pdf')=>supportCustomer(pool,one,'upload',{threadId:t,clientId:randomUUID(),name:'test',mime,base64:bytes.toString('base64')});
- await reject(bad(Buffer.from('<html>bad</html>')),400);await reject(bad(Buffer.from('%PDF-1.4\n/JavaScript /JS (alert(1))\n%%EOF')),400);await reject(bad(Buffer.alloc(5242881)),413);await reject(bad(png.subarray(0,-12),'image/png'),400);
+ await reject(bad(pdf),400);await reject(bad(Buffer.from('<html>bad</html>')),400);await reject(bad(Buffer.from('%PDF-1.4\n/JavaScript /JS (alert(1))\n%%EOF')),400);await reject(bad(Buffer.alloc(5242881)),413);await reject(bad(png.subarray(0,-12),'image/png'),400);
  await pool.query("update customer_read_staff set active=false where user_id='a'");await reject(supportStaff(pool,'a','thread',{}, {id:t}),403);
- console.log(JSON.stringify({checks,realMessages:0,financialWrites:0,scope:'file/reply ACL, immutable replay, PDF safety, image truncation, revoked staff, real read acknowledgements'}));
+ console.log(JSON.stringify({checks,realMessages:0,financialWrites:0,scope:'file/reply ACL, immutable replay, document rejection, image truncation, revoked staff, real read acknowledgements'}));
 }finally{await f.close();}

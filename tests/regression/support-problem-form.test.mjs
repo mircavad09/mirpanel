@@ -138,6 +138,7 @@ test('problem dialog and order window at 390 and 1280 pixels',{timeout:80000},as
    await page.locator('.mp-problem-dialog textarea').fill('Şifrə yanlışdır');
    const bytes=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1kAAAAASUVORK5CYII=','base64');
    await page.locator('.mp-problem-dialog input').setInputFiles([1,2,3].map(i=>({name:'test-'+i+'.png',mimeType:'image/png',buffer:bytes})));
+   await page.waitForFunction(()=>document.querySelectorAll('.mp-problem-thumb').length===3);
    assert.equal(await page.locator('.mp-problem-thumb').count(),3);
    if(output)await page.locator('.mp-problem-dialog').screenshot({path:output+'/problem-form-'+width+'.png'});
    await page.getByRole('button',{name:'Göndər',exact:true}).click();

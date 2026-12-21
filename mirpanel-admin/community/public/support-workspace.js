@@ -1,5 +1,5 @@
 import '/team-i18n.js?v=bulk-replacement-1';
-import {mountSupportDesk,supportSummaryPolling} from './private-support-staff.js?v=urgent-u-1';
+import {mountSupportDesk,supportSummaryPolling} from './private-support-staff.js?v=mobile-images-1';
 import {visiblePoll} from './visible-poll.js';
 
 const $=id=>document.getElementById(id);
@@ -23,7 +23,7 @@ async function request(path,body,{signal,keepalive=false}={}){
  return data;
 }
 const api=(path,body)=>request('/api/community/support-workspace'+path,body);
-const support=(action,body,query='',options)=>request('/api/community/support/staff/'+action+query,body,options);
+const support=(action,body,query='',options)=>request('/api/community/support/staff/'+action+query,body,action==='upload'?{...options,signal:options?.signal?AbortSignal.any([options.signal,AbortSignal.timeout(60000)]):AbortSignal.timeout(60000)}:options);
 async function run(fn){status.textContent='';try{await fn();}catch(error){status.textContent=error.message;}}
 function clear(){
  current=null;requestVersion++;nav.replaceChildren();content.replaceChildren();desk?.destroy?.();desk=null;stopNotices?.();stopNotices=null;chat.replaceChildren();chat.hidden=true;sessionActive=false;$('workspaceLogout').hidden=true;

@@ -1,11 +1,12 @@
-import {problemMessage} from './support-problem-ui.js?v=support-design-a-1';
+import {prepareSupportImage,supportImageBytes} from './support-image.js?v=mobile-images-1';
+import {problemMessage} from './support-problem-ui.js?v=mobile-images-1';
 import {supportAwayTitle,supportAwayText,supportProblemConfirmation} from './support-staff-display.js?v=support-design-a-1';
 import {messageEmoji} from './support-emoji-art.js?v=composer-20261127';
 import {linkify} from './support-linkify.js?v=1';
 import {mountSupportEmoji} from './support-emoji.js?v=emoji-14';
 const supportStyle=document.querySelector('link[data-support-chat-v3]');
-if(supportStyle)supportStyle.href='/community-assets/support-chat-next.css?v=urgent-u-1';
-else{const v3=document.createElement('link');v3.rel='stylesheet';v3.href='/community-assets/support-chat-next.css?v=urgent-u-1';v3.dataset.supportChatV3='';document.head.append(v3);}
+if(supportStyle)supportStyle.href='/community-assets/support-chat-next.css?v=mobile-images-1';
+else{const v3=document.createElement('link');v3.rel='stylesheet';v3.href='/community-assets/support-chat-next.css?v=mobile-images-1';v3.dataset.supportChatV3='';document.head.append(v3);}
 if(!document.querySelector('link[data-support-messenger]')){const css=document.createElement('link');css.rel='stylesheet';css.href='/community-assets/support-messenger.css?v=messenger-20261128';css.dataset.supportMessenger='';document.head.append(css);}
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const ICONS={emoji:'M8.5 14.5s1.3 1.8 3.5 1.8 3.5-1.8 3.5-1.8M9 9.5h.01M15 9.5h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',attach:'m21 11.5-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9',bolt:'M13 2 4.5 13.5H12L11 22l8.5-11.5H12z',send:'M12 19V5m-6 6 6-6 6 6',reply:'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',close:'M6 6l12 12M18 6 6 18'};
@@ -54,7 +55,7 @@ export function supportComposer(form,text,{state={},upload,download,error,change
  form.classList.add('sc-compose');
  const quote=el('div',null,'sc-quote'),preview=el('div',null,'sc-preview'),bar=el('div',null,'sc-bar'),tools=el('div',null,'sc-tools'),emoji=el('button',null,'sc-tool sc-emoji-button'),attach=el('button',null,'sc-tool sc-attach'),input=el('input'),picker=el('div',null,'sc-emojis');
  emoji.innerHTML=icon('emoji');attach.innerHTML=icon('attach');
- emoji.type=attach.type='button';emoji.setAttribute('aria-label','Emoji seç');attach.setAttribute('aria-label','Fayl əlavə et');emoji.title=tr('chat.emoji','Emoji');attach.title=tr('chat.attach','Fayl əlavə et');emoji.setAttribute('aria-expanded','false');input.type='file';input.accept='image/jpeg,image/png,application/pdf';input.hidden=true;picker.hidden=true;
+ emoji.type=attach.type='button';emoji.setAttribute('aria-label','Emoji seç');attach.setAttribute('aria-label','Şəkil əlavə et');emoji.title=tr('chat.emoji','Emoji');attach.title='Şəkil əlavə et';emoji.setAttribute('aria-expanded','false');input.type='file';input.accept='image/*';input.hidden=true;picker.hidden=true;
  tools.append(emoji,attach,input);const submit=form.querySelector('button[type=submit]');
  bar.append(tools,text);let quick=null,sheet=null;
  if(templates){quick=el('button',null,'sc-tool sc-templates-button');quick.type='button';quick.innerHTML=icon('bolt');quick.setAttribute('aria-label',tr('chat.templates','Hazır mesajlar'));quick.title=tr('chat.templates','Hazır mesajlar');quick.setAttribute('aria-expanded','false');bar.append(quick);}
@@ -67,11 +68,20 @@ export function supportComposer(form,text,{state={},upload,download,error,change
   cancel.onclick=()=>{delete state.problemPrompt;changed();paint();text.focus({preventScroll:true});};
   problemNote.append(label,cancel);quote.after(problemNote);
  }
- const addFile=f=>{
-  if(!['image/jpeg','image/png','application/pdf'].includes(f.type)){error(tr('chat.fileType','Bu fayl formatı dəstəklənmir. JPG, PNG və ya PDF seçin.'));return;}
-  if(f.size>5*1024*1024){error(tr('chat.fileSize','Fayl 5 MB-dan böyükdür. Daha kiçik fayl seçin.'));return;}
-  state.files=[...(state.files||[]),{file:f,uploadId:crypto.randomUUID()}];state.file=state.files[0].file;
- };
+ async function addFiles(files){
+  if(state.preparing||state.edit)return;
+  const preparing=Symbol();
+  state.preparing=preparing;changed();paint();error('');
+  try{
+   for(const original of files){
+    try{
+     const file=await prepareSupportImage(original),base64=await supportImageBytes(file);
+     if(state.preparing!==preparing||state.edit)return;
+     state.files=[...(state.files||[]),{file,base64,uploadId:crypto.randomUUID()}];state.file=state.files[0].file;
+    }catch(e){if(state.preparing===preparing)error(e.message);}
+   }
+  }finally{if(state.preparing===preparing){delete state.preparing;changed();paint();}}
+ }
  const cancelEdit=()=>{if(!state.edit)return;text.value=state.edit.previous;delete state.edit;changed();paint();text.focus({preventScroll:true});};
  function paint(){
   if(problemNote){if(state.edit||state.file||!text.value.trim())delete state.problemPrompt;problemNote.hidden=!state.problemPrompt;}
@@ -88,21 +98,22 @@ export function supportComposer(form,text,{state={},upload,download,error,change
    submit.classList.toggle('sc-save-edit',!!state.edit);submit.innerHTML=state.edit?'✓':icon('send');
    submit.setAttribute('aria-label',state.edit?tr('chat.saveEdit','Dəyişikliyi saxla'):tr('chat.send','Göndər'));
   }
-  preview.replaceChildren();preview.hidden=!state.files?.length||!!state.edit;
-  if(!preview.hidden)for(const item of state.files){
+  preview.replaceChildren();preview.hidden=(!state.files?.length&&!state.preparing)||!!state.edit;
+  if(state.preparing&&!state.edit){const progress=el('progress');progress.setAttribute('aria-label','Şəkil hazırlanır');preview.append(progress);}
+  if(!preview.hidden)for(const item of state.files||[]){
    const chip=el('div',null,'sc-file-chip'),f=item.file;
-   if(f.type.startsWith('image/')){const img=el('img');img.alt=tr('chat.imagePreview','Şəklin önizləməsi');const url=URL.createObjectURL(f);img.src=url;img.onload=img.onerror=()=>URL.revokeObjectURL(url);chip.append(img);}
-   chip.append(el('span',f.name));const remove=el('button','×');remove.type='button';remove.setAttribute('aria-label',tr('chat.removeFile','Faylı sil'));
+   const img=el('img');img.alt='Şəklin önizləməsi';img.src='data:image/jpeg;base64,'+item.base64;chip.append(img);
+   chip.append(el('span',f.name));const remove=el('button','×');remove.type='button';remove.setAttribute('aria-label','Şəkli sil');
    remove.onclick=()=>{state.files=state.files.filter(x=>x!==item);state.file=state.files[0]?.file;changed();paint();};chip.append(remove);preview.append(chip);
   }
  }
  mountSupportEmoji({form,text,button:emoji,host:picker,error});
- attach.onclick=()=>{if(!state.edit)input.click();};
- input.onchange=()=>{const f=input.files?.[0];input.value='';if(!f||state.edit)return;addFile(f);changed();paint();};
+ attach.onclick=()=>{if(!state.edit&&!state.preparing)input.click();};
+ input.onchange=()=>{const f=input.files?.[0];input.value='';if(!f||state.edit)return;void addFiles([f]);};
  text.onpaste=e=>{
   if(state.edit)return;
-  const images=[...(e.clipboardData?.items||[])].filter(x=>x.kind==='file'&&x.type.startsWith('image/')).map(x=>x.getAsFile()).filter(Boolean);
-  if(!images.length)return;e.preventDefault();for(const f of images)addFile(f);changed();paint();
+  const images=[...(e.clipboardData?.items||[])].filter(x=>x.kind==='file').map(x=>x.getAsFile()).filter(Boolean);
+  if(!images.length)return;e.preventDefault();void addFiles(images);
  };
  const fill=()=>form.classList.toggle('sc-has-text',!!text.value.trim()||!!state.file);
  // Quick replies: popover above the box (bottom sheet on phones), search, "/" shortcut.
@@ -172,7 +183,7 @@ export function supportComposer(form,text,{state={},upload,download,error,change
  text.addEventListener('keydown',e=>{if(slash&&keys(e))return;if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&matchMedia('(pointer:fine)').matches){e.preventDefault();form.requestSubmit();}});
  form.addEventListener('submit',()=>setTimeout(fill),true);
  if(quick){void Promise.resolve().then(()=>templates()).then(l=>{if(!list.length)list=l||[];drawStrip();}).catch(()=>{});if(state.templatesOpen)queueMicrotask(()=>void openSheet());}
- paint();fill();return {state,edit(m){const previous=state.edit?.previous??text.value;state.edit={id:m.id,previous};text.value=m.body;changed();paint();text.focus({preventScroll:true});},cancelEdit,reply(m,{focus=true}={}){if(state.edit)cancelEdit();state.reply=m;changed();paint();if(focus)text.focus({preventScroll:true});},clear(){delete state.reply;delete state.file;delete state.files;delete state.uploadId;delete state.attachmentId;delete state.edit;delete state.problemPrompt;paint();changed();fill();},async payload(snapshot=state,sendFile=upload){if(snapshot.problemPrompt)return {problemAction:'prompt'};if(snapshot.file&&!snapshot.attachmentId){const p=el('progress');p.setAttribute('aria-label','Fayl yüklənir');preview.append(p);try{const base64=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=()=>reject(Error('Fayl oxunmadı.'));r.readAsDataURL(snapshot.file);});const d=await sendFile({clientId:snapshot.uploadId,name:snapshot.file.name,mime:snapshot.file.type,base64});snapshot.attachmentId=d.id;}finally{p.remove();}}return {...(snapshot.reply?{[snapshot.reply.order?'orderEventId':'replyTo']:snapshot.reply.id}:{}),...(snapshot.attachmentId?{attachmentId:snapshot.attachmentId}:{})};}};
+ paint();fill();return {state,edit(m){const previous=state.edit?.previous??text.value;state.edit={id:m.id,previous};text.value=m.body;changed();paint();text.focus({preventScroll:true});},cancelEdit,reply(m,{focus=true}={}){if(state.edit)cancelEdit();state.reply=m;changed();paint();if(focus)text.focus({preventScroll:true});},clear(){delete state.preparing;delete state.reply;delete state.file;delete state.files;delete state.uploadId;delete state.attachmentId;delete state.edit;delete state.problemPrompt;paint();changed();fill();},async payload(snapshot=state,sendFile=upload){if(snapshot.problemPrompt)return {problemAction:'prompt'};if(snapshot.file&&!snapshot.attachmentId){const d=await sendFile({clientId:snapshot.uploadId,name:snapshot.file.name,mime:'image/jpeg',base64:snapshot.base64});snapshot.attachmentId=d.id;}return {...(snapshot.reply?{[snapshot.reply.order?'orderEventId':'replyTo']:snapshot.reply.id}:{}),...(snapshot.attachmentId?{attachmentId:snapshot.attachmentId}:{})};}};
 }
 const vector=(path,cls='')=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','1.7');s.setAttribute('aria-hidden','true');if(cls)s.setAttribute('class',cls);const p=document.createElementNS(s.namespaceURI,'path');p.setAttribute('d',path);s.append(p);return s;};
 const copyStates=new Map();
@@ -362,7 +373,21 @@ function confirmMessageDelete(){
  });
 }
 export function supportPendingMessage(p,sender,className,retry){
- const row=supportMessage({id:'pending:'+p.id,client_id:p.id,sender,body:p.body||'Fayl',orderReply:p.draft?.reply?.order?p.draft.reply:null,pending:true},{className,own:true,reply:()=>{},download:()=>{},jump:()=>{}});row.dataset.pending=p.id;
- if(p.failed){const label=row.querySelector('.sc-pending');label.textContent='Göndərilmədi — ';const b=el('button','Yenidən cəhd et');b.type='button';b.dataset.retry=p.id;b.onclick=()=>retry(p.id);label.append(b);if(p.error)label.title=p.error;}
+ const image=p.draft?.file&&p.draft.base64;
+ const row=supportMessage({id:'pending:'+p.id,client_id:p.id,sender,body:p.body||'',orderReply:p.draft?.reply?.order?p.draft.reply:null,pending:true},{className,own:true,reply:()=>{},download:()=>{},jump:()=>{}});row.dataset.pending=p.id;
+ const label=row.querySelector('.sc-pending');
+ if(image){
+  const url='data:image/jpeg;base64,'+p.draft.base64,photo=el('img'),open=el('button',null,'sc-image sc-pending-image is-ready');
+  open.type='button';open.setAttribute('aria-label','Şəkli aç');photo.alt='Şəklin önizləməsi';photo.src=url;open.append(photo);
+  open.onclick=()=>openLightbox(url,p.draft.file.name);
+  row.querySelector('.sc-bubble > p').before(open);
+  label.textContent='⏳ göndərilir';
+  if(!p.failed){const progress=el('progress');progress.setAttribute('aria-label','Şəkil yüklənir');label.append(progress);}
+ }
+ if(p.failed){
+  label.textContent=image?'⚠ Getmədi · ':'Göndərilmədi — ';
+  const b=el('button',image?'↻ Yenidən göndər':'Yenidən cəhd et');b.type='button';b.dataset.retry=p.id;b.onclick=()=>retry(p.id);label.append(b);
+  if(p.error){if(image)label.append(el('small',p.error,'sc-image-send-error'));else label.title=p.error;}
+ }
  return row;
 }
