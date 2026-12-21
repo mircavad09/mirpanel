@@ -2028,6 +2028,7 @@ const server = http.createServer(async (request, response) => {
 const teamSettings=createTeamSettings({getPool:()=>ownerCommunity.integrationPool(),enqueueTest:(id,ref)=>ownerCommunity.queueSellerTest(id,ref),send:createOrderMailTransport(process.env,null),origin:config.adminBaseUrl});
 const teamNotify=createTeamNotifyWorker({settings:teamSettings,finance:teamSellerFinance,
  dedicatedSellerNotices:process.env.ORDER_MAIL_PROVIDER==='resend',
+ queueStockDigest:(id,items,sampledAt)=>ownerCommunity.queueStockDigest(id,items,sampledAt),
  readRegistry:()=>registryAccountsForNotifications(),
  readStock:async()=>ownerCommunity.readyStock(extractAdminState((await getAppFile()).source),[],createPaymentSecurity(config))});
 async function registryAccountsForNotifications(){

@@ -2,7 +2,7 @@ import {bakuDate,shiftCalendarDays} from '../payment-order-lifecycle.mjs';
 import {OWNER_NOTIFY_ID} from './team-settings.mjs';
 import {adminDeliveryCompletions} from '../community/order-delivery.mjs';
 
-export function createTeamNotifyWorker({settings,finance,readRegistry,readStock,dedicatedSellerNotices=false,now=()=>new Date(),log=console.warn}){
+export function createTeamNotifyWorker({settings,finance,readRegistry,readStock,queueStockDigest,dedicatedSellerNotices=false,now=()=>new Date(),log=console.warn}){
  let running,timer;
  async function run(){
   const pool=await settings.pool();
@@ -18,8 +18,12 @@ export function createTeamNotifyWorker({settings,finance,readRegistry,readStock,
     member.products=(await pool.query('select product_id from mirpanel_community.team_product_access where account_id=$1',[member.id])).rows.map(x=>x.product_id);
     if(member.notify_stock&&(member.role!=='seller'||(!dedicatedSellerNotices&&member.products.length))){
      stock??=await readStock();
-     for(const p of stock.products)if((member.role!=='seller'||member.products.includes(p.id))&&Number.isInteger(p.readyTotal)&&p.readyTotal<=member.stock_threshold)
-      await settings.notify(member.id,'stock',day+':'+p.id,{product:p.title,count:p.readyTotal});
+     const items=stock.products.filter(p=>member.role!=='seller'||member.products.includes(p.id)).flatMap(p=>{
+      const plans=p.plans?.filter(plan=>plan.readyManaged!==false&&Number.isInteger(plan.ready))||[];
+      return plans.length?plans.map(plan=>({productId:p.id,product:p.title,plan:plan.title,count:plan.ready})):
+       Number.isInteger(p.readyTotal)?[{productId:p.id,product:p.title,plan:'-',count:p.readyTotal}]:[];
+     });
+     await queueStockDigest(member.id,items,date.toISOString());
     }
     if(member.notify_expiry&&(member.role!=='seller'||member.products.includes('netflix'))){
      registry??=await readRegistry();

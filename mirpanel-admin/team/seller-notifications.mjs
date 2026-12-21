@@ -198,39 +198,83 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
    return {ok:!reason};
   });
  }
+ async function stockDigest(db,seller,items,sampledAt){
+  const permission=await alertRecipient(db,seller,'stock');
+  if(permission.reason)return false;
+  const byProduct=new Map();
+  for(const item of items){
+   if(!item.productId||!Number.isSafeInteger(item.count)||item.count<0)continue;
+   const rows=byProduct.get(item.productId)||[];rows.push({productId:item.productId,product:cleanSellerLabel(item.product),plan:cleanSellerLabel(item.plan),count:item.count});
+   byProduct.set(item.productId,rows);
+  }
+  const keys=[...byProduct.keys()].map(id=>'stock-digest-state:'+hash([seller.id,id]));
+  const prior=(await db.query(`select s.key,s.payload,j.status job_status,j.sent_at,j.created_at job_created
+    from ${table} s left join ${table} j on j.key=s.payload->>'jobKey' where s.key=any($1::text[])`,[keys])).rows;
+  const states=new Map(prior.map(r=>[r.key,r])),changes=[],eligible=[];
+  const at=Date.parse(sampledAt);
+  for(const [productId,rows] of byProduct){
+   const key='stock-digest-state:'+hash([seller.id,productId]),old=states.get(key),low=rows.filter(r=>r.count<=permission.threshold);
+   if(old?.payload.sampledAt>sampledAt)continue;
+   let jobKey=old?.payload.jobKey??null;
+   const pending=['queued','sending'].includes(old?.job_status);
+   const recent= ['sent','uncertain'].includes(old?.job_status)&&at-Date.parse(old.sent_at||old.job_created)<86400000;
+   const recovered=old?.payload.low===false;
+   if(low.length&&!pending&&(recovered||!recent)){
+    eligible.push(...low);jobKey=null;
+   }
+   changes.push({key,productId,low:low.length>0,sampledAt,jobKey});
+  }
+  let queued=false;
+  if(eligible.length){
+   const key='stock-digest:'+randomUUID();
+   queued=await enqueue(db,seller,'stock',key,{items:eligible},null);
+   const included=new Set(eligible.map(item=>item.productId));
+   for(const state of changes)if(included.has(state.productId))state.jobKey=key;
+  }
+  if(changes.length)await db.query(`insert into ${table}(seller_id,kind,key,status,payload)
+    select $2,'stock-state',x->>'key','observed',x-'key' from jsonb_array_elements($1::jsonb) x
+    on conflict(key) do update set payload=excluded.payload`,[JSON.stringify(changes),seller.id]);
+  return queued;
+ }
+ async function queueStockDigest(id,items,sampledAt=now().toISOString()){
+  await initialize();
+  return withClient(async db=>{
+   try{
+    await db.query('begin');
+    await db.query('select pg_advisory_xact_lock(hashtextextended($1,0))',['stock-digest:'+id]);
+    const seller=id===OWNER_NOTIFY_ID?{id,role:'owner',login:'Admin'}:(await db.query(`select ${sellerFields} from ${S}team_accounts a where a.id=$1`,[id])).rows[0];
+    if(!seller||seller.role==='seller'){await db.query('commit');return false;}
+    const queued=await stockDigest(db,seller,items,sampledAt);
+    await db.query('commit');if(queued)requestDispatch();return queued;
+   }catch(e){await db.query('rollback');throw e;}
+  });
+ }
  async function observeStock(){
   if(!hasSellers)return;
   const catalog=await loadCatalog?.();
   await withClient(async(db,discard)=>{
-  if(!hasSellers)return;
-  let queued=false;
-  try{
-   await db.query('begin');
-   if(!(await db.query('select pg_try_advisory_xact_lock(715321,202612) locked')).rows[0].locked){await db.query('rollback');return;}
-   const data=await readStock(db,metadata,catalog);
-   const sampledAt=data.observedAt||now().toISOString();
-   const items=new Map(data.items.map(item=>['stock-state:'+item.stockKey,item]));
-   const rows=(await db.query(`select key,payload from ${table} where key=any($1::text[])`,[[...items.keys()]])).rows;
-   const previous=new Map(rows.map(row=>[row.key,row.payload]));
-   const changes=[];
-   for(const [key,item] of items){
-    const prior=previous.get(key);
-    if(prior?.sampledAt>=sampledAt||prior?.count===item.count)continue;
-    changes.push({key,count:item.count,sampledAt});
-    if(prior&&prior.count<=item.count)continue;
-    const event={productId:item.productId,product:item.product,plan:item.plan,count:item.count};
-    for(const seller of await recipients(db,item.productId)){
-     const permission=await alertRecipient(db,seller,'stock');
-     if(permission.reason||item.count>permission.threshold||prior&&prior.count<=permission.threshold)continue;
-     queued=await enqueue(db,seller,'stock','stock:'+hash([seller.id,item.stockKey,sampledAt]),event,null)||queued;
+   if(!hasSellers)return;
+   let queued=false;
+   try{
+    await db.query('begin');
+    if(!(await db.query('select pg_try_advisory_xact_lock(715321,202612) locked')).rows[0].locked){await db.query('rollback');return;}
+    const data=await readStock(db,metadata,catalog),groups=new Map(),byProduct=new Map();
+    for(const item of data.items){
+     const rows=byProduct.get(item.productId)||[];rows.push(item);byProduct.set(item.productId,rows);
     }
-   }
-   if(changes.length)await db.query(`insert into ${table}(kind,key,status,payload)
-     select 'stock-state',x->>'key','observed',x-'key' from jsonb_array_elements($1::jsonb) x
-     on conflict(key) do update set payload=excluded.payload`,[JSON.stringify(changes)]);
-   await db.query('commit');
-   if(queued)requestDispatch();
-  }catch(e){await db.query('rollback').catch(discard);throw e;}
+    const access=(await db.query(`select ${sellerFields},p.product_id from ${S}team_accounts a
+     join ${S}team_product_access p on p.account_id=a.id where a.role='seller' and p.product_id=any($1::text[])
+     order by a.id,p.product_id`,[[...byProduct.keys()]])).rows;
+    for(const seller of access){
+     const group=groups.get(seller.id)||{seller,items:[]};group.items.push(...byProduct.get(seller.product_id));groups.set(seller.id,group);
+    }
+    for(const {seller,items} of groups.values()){
+     await db.query('select pg_advisory_xact_lock(hashtextextended($1,0))',['stock-digest:'+seller.id]);
+     queued=await stockDigest(db,seller,items,data.observedAt||now().toISOString())||queued;
+    }
+    await db.query('commit');
+    if(queued)requestDispatch();
+   }catch(e){await db.query('rollback').catch(discard);throw e;}
   });
  }
  async function queueExpiring(){
@@ -285,7 +329,7 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
     order by created_at,key for update skip locked limit 1)
     , claimed as (
     update ${table} q set status='sending',claimed_at=now(),attempts=attempts+1
-    from due where due.key=q.key returning q.*)
+    from due where due.key=q.key returning q.key,q.kind,q.seller_id,q.payload,q.attempts)
     select (select to_jsonb(c) from claimed c) job,
      (select min(next_at) from ${table} where status='queued' and key not in(select key from claimed)) next`);
    if(!job){if(next)requestDispatch(Math.max(250,Date.parse(next)-Date.now()));return;}
@@ -295,11 +339,17 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
       ($2::text is null or exists(select 1 from ${S}team_product_access access where access.account_id=a.id and access.product_id=$2)) allowed
       from ${S}team_accounts a ${profiles?`left join ${S}team_profiles p on p.account_id=a.id`:''} where a.id=$1`,
      [job.seller_id,event.productId||null])).rows[0];
-    if(job.kind==='order'&&job.seller_id===OWNER_NOTIFY_ID)seller={id:OWNER_NOTIFY_ID,role:'owner',login:'Admin',allowed:true};
+    if(['order','stock'].includes(job.kind)&&job.seller_id===OWNER_NOTIFY_ID)seller={id:OWNER_NOTIFY_ID,role:'owner',login:'Admin',allowed:true};
     let reason=!seller?.allowed&&!(job.kind==='order'&&seller?.role==='staff')?'PRODUCT_ACCESS_REVOKED':null;
     if(notificationFlags[job.kind]||job.kind==='test'){
      const account=await alertRecipient(db,seller,job.kind);reason??=account.reason;seller=account.seller;
-     if(!reason&&job.kind==='stock'&&(event.count??0)>account.threshold)reason='STOCK_ABOVE_THRESHOLD';
+     if(!reason&&job.kind==='stock'){
+      if(event.items){
+       const allowed=seller.role==='seller'?new Set((await db.query(`select product_id from ${S}team_product_access where account_id=$1`,[seller.id])).rows.map(row=>row.product_id)):null;
+       event.items=event.items.filter(item=>(!allowed||allowed.has(item.productId))&&item.count<=account.threshold);
+       if(!event.items.length)reason='PRODUCT_ACCESS_REVOKED';
+      }else reason='LEGACY_STOCK_ALERT';
+     }
     }else reason=sellerSkip(seller)||reason;
     if(reason){await close(db,job.key,'skipped',reason);log('SELLER_NOTIFICATION_FAILED kind='+job.kind+' code='+reason);if(!next)return;continue;}
     if(job.kind==='expiry'){
@@ -357,7 +407,7 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
   },10000);
   eventTimer?.unref?.();
  };
- return {initialize,prepare:ready,observe,expiry,dispatch,notifyStockChanged,sendSellerBalanceTopUp,enqueueNewOrder,enqueueTest,
+ return {initialize,prepare:ready,observe,expiry,dispatch,notifyStockChanged,sendSellerBalanceTopUp,enqueueNewOrder,enqueueTest,queueStockDigest,
   async sellerAccountsChanged(){
    await initialize();
    metadata.accounts=true;
