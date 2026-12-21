@@ -223,3 +223,7 @@ body.sc-lightbox-open{overflow:hidden}
 #supportWidget #aiSupportPanel .sc-support-away > .sc-away-copy{display:block;flex:1;min-width:0;white-space:normal;word-break:normal;overflow-wrap:anywhere}
 #supportWidget #aiSupportPanel .sc-support-away .sc-away-copy > :is(strong,span){display:block;width:auto;max-width:100%;margin:0;padding:0;color:inherit;font-size:inherit;line-height:inherit;white-space:normal;word-break:normal}
 #supportWidget #aiSupportPanel .sc-support-away .sc-away-copy > strong{margin-bottom:2px;font-weight:700}
+.sc-pending-image img{display:block;max-width:100%;max-height:240px;object-fit:contain;border-radius:10px}
+.sc-pending progress,.sc-preview>progress{display:block;width:90px;height:5px;margin-top:4px;accent-color:#ffd84d}
+.sc-image-send-error{display:block;margin-top:4px}
+.sc-preview .sc-file-chip img{width:44px;height:44px;object-fit:cover;border-radius:6px;flex:none}

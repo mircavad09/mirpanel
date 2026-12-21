@@ -1,9 +1,9 @@
 import '/team-i18n.js?v=bulk-replacement-1';
-import {mountSupportDesk,supportSummaryPolling} from '/community-assets/private-support-staff.js?v=urgent-u-1';
+import {mountSupportDesk,supportSummaryPolling} from '/community-assets/private-support-staff.js?v=mobile-images-1';
 import {mountSupportAI} from '/community-assets/support-ai-admin.js?v=human-support-1';
 if(!window.mirpanelPrivateSupportAdmin){window.mirpanelPrivateSupportAdmin=true;
  let viewCsrf='';
- const api=async(action,body,query='',{signal,keepalive=false}={})=>{const c=new AbortController(),timer=setTimeout(()=>c.abort(),action==='assist'?75000:12000);try{
+ const api=async(action,body,query='',{signal,keepalive=false}={})=>{const c=new AbortController(),timer=setTimeout(()=>c.abort(),action==='assist'?75000:action==='upload'?60000:12000);try{
   const options={credentials:'same-origin',cache:'no-store',signal:signal?AbortSignal.any([c.signal,signal]):c.signal,keepalive};if(body){
    let token=action==='view'?viewCsrf:'';
    if(!token){const r=await fetch('/api/session',options);if(!r.ok)throw Object.assign(Error('Admin sessiyası bitib.'),{status:r.status});token=(await r.json()).csrfToken;if(action==='view')viewCsrf=token;}

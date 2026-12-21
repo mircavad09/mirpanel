@@ -1,3 +1,4 @@
+import {prepareSupportImage,supportImageBytes} from './support-image.js?v=mobile-images-1';
 const el=(tag,text,cls)=>{const node=document.createElement(tag);if(text!=null)node.textContent=text;if(cls)node.className=cls;return node;};
 const button=(text,fn,cls='mp-problem-button')=>{const b=el('button',text,cls);b.type='button';b.onclick=fn;return b;};
 const date=value=>value?.split('-').reverse().join('.')||'—';
@@ -13,7 +14,6 @@ function product(order){
  info.append(el('strong',[order.title,order.plan].filter(Boolean).join(' · ')),el('small','№'+order.orderCode+' · bitir '+date(order.expiresOn)));
  row.append(mark,info);return row;
 }
-function fileBytes(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});}
 export async function openProblemForm({api,threadId,promptId,valid,complete}){
  if(!valid()||document.querySelector('.mp-problem-dialog[open]'))return;
  const dialog=el('dialog',null,'mp-problem-dialog'),heading=el('h2','Aktiv abunəlikləriniz'),body=el('div'),status=el('p','','mp-problem-error');
@@ -38,7 +38,7 @@ export async function openProblemForm({api,threadId,promptId,valid,complete}){
   const label=el('label','Problemi izah edin *'),description=el('textarea');
   description.required=true;description.maxLength=2000;description.placeholder='Məsələn: Hesaba girəndə "şifrə yanlışdır" yazır';label.append(description);
   const title=el('label','Ekran şəkilləri * (ən azı 1)'),input=el('input'),thumbs=el('div',null,'mp-problem-thumbs');
-  input.type='file';input.accept='image/jpeg,image/png,image/webp';input.multiple=true;input.hidden=true;title.append(input);
+  input.type='file';input.accept='image/*';input.multiple=true;input.hidden=true;title.append(input);
   const submit=button('Göndər',async()=>{
    if(busy||!valid())return;
    if(!files.length){status.textContent='Ən azı 1 ekran şəkli əlavə edin';return;}
@@ -47,7 +47,7 @@ export async function openProblemForm({api,threadId,promptId,valid,complete}){
    try{
     for(const entry of files){
      if(!valid())throw Error('Yazışma dəyişib.');
-     entry.uploaded??=(await api('upload',{threadId,clientId:entry.id,name:entry.file.name,mime:entry.file.type,base64:await fileBytes(entry.file)})).id;
+     entry.uploaded??=(await api('upload',{threadId,clientId:entry.id,name:entry.file.name,mime:entry.file.type,base64:await supportImageBytes(entry.file)})).id;
     }
     if(!valid())throw Error('Yazışma dəyişib.');
     const result=await api('send',{threadId,clientId:requestId,problemReport:true,promptId,subscriptionId:selected.id,description:description.value.trim(),files:files.map(x=>x.uploaded)});
@@ -58,11 +58,22 @@ export async function openProblemForm({api,threadId,promptId,valid,complete}){
    const thumb=el('div',null,'mp-problem-thumb'),img=el('img');img.src=entry.url;img.alt='Ekran şəkli';
    const remove=button('✕',()=>{if(busy)return;files=files.filter(x=>x!==entry);requestId=crypto.randomUUID();paint();},'mp-problem-remove');remove.setAttribute('aria-label','Şəkli sil');thumb.append(img,remove);thumbs.append(thumb);
   }if(files.length<5){const add=button('+',()=>input.click(),'mp-problem-add');add.setAttribute('aria-label','Ekran şəkli əlavə et');thumbs.append(add);}}
-  input.onchange=()=>{if(busy)return;for(const file of input.files||[]){
-   if(files.length===5){status.textContent='Maksimum 5 ekran şəkli əlavə edin.';break;}
-   if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5242880){status.textContent='JPG, PNG və ya WEBP seçin (maksimum 5 MB).';continue;}
-   const url=URL.createObjectURL(file);urls.push(url);files.push({file,url,id:crypto.randomUUID()});requestId=crypto.randomUUID();
-  }input.value='';paint();};
+  input.onchange=async()=>{
+   if(busy)return;
+   const selected=[...(input.files||[])];input.value='';
+   busy=true;submit.disabled=true;status.textContent=selected.length?'Şəkil hazırlanır…':'';
+   let warning='';
+   try{
+    for(const original of selected){
+     if(files.length===5){warning='Maksimum 5 ekran şəkli əlavə edin.';break;}
+     try{
+      const file=await prepareSupportImage(original);
+      if(!dialog.open||!valid())return;
+      const url=URL.createObjectURL(file);urls.push(url);files.push({file,url,id:crypto.randomUUID()});requestId=crypto.randomUUID();
+     }catch(error){warning=error.message;}
+    }
+   }finally{busy=false;submit.disabled=false;status.textContent=warning;paint();}
+  };
   description.oninput=()=>{requestId=crypto.randomUUID();};body.append(product(selected),label,title,thumbs,submit,button('Geri',picker,'mp-problem-secondary'));paint();
  }
  try{status.textContent='Yüklənir…';const result=await api('thread',null,'?id='+encodeURIComponent(threadId)+'&problemPrompt='+encodeURIComponent(promptId));if(!valid()){dialog.close();return;}choices=result.orders||[];status.textContent='';picker();}

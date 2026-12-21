@@ -3,12 +3,12 @@ import {orderChatCard} from './order-chat-cards.js?v=item-notices-1';
 import {openSupportOrders,supportDate} from './support-orders.js?v=problem-form-1';
 import {supportProfilePanel} from './support-profile-panel.js?v=support-profile-n-1';
 import {supportLiveFeed} from './support-live-client.js?v=support-admin-20261128';
-import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage} from './support-chat-ui.js?v=urgent-u-1';
+import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage} from './support-chat-ui.js?v=mobile-images-1';
 import {staffSupportDay} from './support-staff-display.js?v=support-design-a-1';
-import {supportOutbox} from './support-outbox.js?v=support-outbox-20261201';
+import {supportOutbox} from './support-outbox.js?v=mobile-images-1';
 import {createSupportNotifier} from './support-notifications.js?v=notice-1';
 import {linkify} from './support-linkify.js?v=1';
-import {typingBubble,typingReporter} from './support-typing.js?v=urgent-u-1';
+import {typingBubble,typingReporter} from './support-typing.js?v=mobile-images-1';
 const el=(t,text,cls)=>{const n=document.createElement(t);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const filterLabels={all:'Hamısı',unread:'Oxunmamış',problems:'Problemli'};
 const audienceLabels={all:'Hamısı',newcustomers:'Yeni müştərilər',ordered:'Sifariş edənlər'};
@@ -298,7 +298,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
  async function openReportedProblem(threadId,data,report,trigger,automatic=false){
   if(data.canViewOrderDetails&&report.deliveryId){
    try{
-    const {openProblemStock}=await import('./problem-stock-admin.js?v=urgent-u-1');
+    const {openProblemStock}=await import('./problem-stock-admin.js?v=mobile-images-1');
     if(automatic&&(!canAutoOpen()||!report.replacementSource))return;
     const requestAdmin=async(path,options)=>{
      const session=await fetch('/api/session',{credentials:'same-origin',cache:'no-store'});
@@ -602,12 +602,13 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   composer=supportComposer(form,text,{state:extraStates.get(selected),download:id=>api('file',null,'?id='+encodeURIComponent(selected)+'&fileId='+encodeURIComponent(id)),upload:async b=>{await claimIfNeeded();return api('upload',{...b,threadId:composerId});},error:m=>{if(aborted(m))return;sendState.textContent=m;status.textContent=m;},changed:()=>{sendKeys.delete(composerId);syncSend();},templates:async o=>(await window.MirpanelSupportTemplates?.(o))||[],quickStrip:true,problemTemplate:{text:'🛠 Problem formu',body:'Zəhmət olmasa, problem olan məhsulu seçin.'}});const currentComposer=composer;
   text.addEventListener('focus',()=>{form.classList.add('ps-writing');if(mobile.matches&&nearBottom(log))stickLatest();});
   text.addEventListener('blur',()=>form.classList.remove('ps-writing'));
-  function syncSend(){send.disabled=busy||(currentComposer.state.edit?!text.value.trim():thread.canReply===false||thread.thread.status==='closed'||(!text.value.trim()&&!currentComposer.state.file));}
+  function syncSend(){send.disabled=busy||!!currentComposer.state.preparing||(currentComposer.state.edit?!text.value.trim():thread.canReply===false||thread.thread.status==='closed'||(!text.value.trim()&&!currentComposer.state.file));}
   form.addEventListener('support-idle',syncSend);text.oninput=()=>{recordActivity();if(!thread.provisional)reportTyping(composerId,!!text.value.trim());drafts.set(composerId,text.value);sendKeys.delete(composerId);sendStates.delete(composerId);syncSend();};syncSend();
   renderPending();
   form.onsubmit=async e=>{
    e.preventDefault();if(send.disabled)return;
    const body=text.value.trim(),draft={...currentComposer.state};
+   if(draft.preparing)return;
    if(draft.edit){
     send.disabled=true;
     try{await api('send',{threadId:composerId,messageAction:'edit',messageId:draft.edit.id,body});currentComposer.cancelEdit();drafts.set(composerId,text.value);await load();}
@@ -672,7 +673,7 @@ export function supportSummaryPolling({api,container,link,onThread,onProblem,pub
  return stop;
 }
 const root=document.querySelector('#privateSupportStaff');if(root){
- const api=async(action,body,query='',{signal,keepalive=false}={})=>{const c=new AbortController(),timer=setTimeout(()=>c.abort(),12000);try{const r=await fetch('/api/community/support/staff/'+action+query,{credentials:'same-origin',cache:'no-store',signal:signal?AbortSignal.any([c.signal,signal]):c.signal,keepalive,...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});const d=await r.json();if(!r.ok)throw Object.assign(Error(d.error||'Yükləmə alınmadı.'),{status:r.status});return d;}finally{clearTimeout(timer);}};
+ const api=async(action,body,query='',{signal,keepalive=false}={})=>{const c=new AbortController(),timer=setTimeout(()=>c.abort(),action==='upload'?60000:12000);try{const r=await fetch('/api/community/support/staff/'+action+query,{credentials:'same-origin',cache:'no-store',signal:signal?AbortSignal.any([c.signal,signal]):c.signal,keepalive,...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});const d=await r.json();if(!r.ok)throw Object.assign(Error(d.error||'Yükləmə alınmadı.'),{status:r.status});return d;}finally{clearTimeout(timer);}};
  await import('/team-i18n.js?v=bulk-replacement-1').catch(()=>{});
  const bar=el('aside'),link=el('a','Canlı dəstək');link.href='/canli-destek';root.before(bar);const desk=mountSupportDesk(root,{api});supportSummaryPolling({api,container:bar,link,onThread:id=>void desk.openThread(id).catch(()=>{})});const requested=new URLSearchParams(location.search).get('thread');if(/^[a-f0-9-]{36}$/i.test(requested||''))void desk.openThread(requested).catch(()=>{});
 }
