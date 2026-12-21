@@ -16,3 +16,11 @@ test('staff header puts the order action in the three-chip strip',()=>{
  assert.match(source,/summary\.append\(wallet,orders,customer\)/);
  assert.doesNotMatch(source,/pills\.push\(\['Operator'/);
 });
+
+test('authorized order details present account fields as plain text without reveal controls',()=>{
+ for(const name of ['support-orders.js','order-detail-view.js']){
+  const source=readFileSync('mirpanel-admin/community/public/'+name,'utf8');
+  assert.match(source,/value\.type='text'/);
+  assert.doesNotMatch(source,/value\.type=field\.sensitive/);
+ }
+});
