@@ -375,16 +375,14 @@ function confirmMessageDelete(){
 export function supportPendingMessage(p,sender,className,retry){
  const image=p.draft?.file&&p.draft.base64;
  const row=supportMessage({id:'pending:'+p.id,client_id:p.id,sender,body:p.body||'',orderReply:p.draft?.reply?.order?p.draft.reply:null,pending:true},{className,own:true,reply:()=>{},download:()=>{},jump:()=>{}});row.dataset.pending=p.id;
- const label=row.querySelector('.sc-pending');
+ const label=row.querySelector('.sc-pending');label.textContent=p.failed?'⚠ Getmədi':'⏳ göndərilir';
  if(image){
   const url='data:image/jpeg;base64,'+p.draft.base64,photo=el('img'),open=el('button',null,'sc-image sc-pending-image is-ready');
   open.type='button';open.setAttribute('aria-label','Şəkli aç');photo.alt='Şəklin önizləməsi';photo.src=url;open.append(photo);
   open.onclick=()=>openLightbox(url,p.draft.file.name);
   row.querySelector('.sc-bubble > p').before(open);
-  label.textContent='⏳ göndərilir';
   if(!p.failed){const progress=el('progress');progress.setAttribute('aria-label','Şəkil yüklənir');label.append(progress);}
  }
- label.textContent=p.failed?'⚠ Getmədi':'⏳ göndərilir';
  if(p.failed){
   row.classList.add('sc-send-failed');
   const b=el('button','↻ Yenidən göndər','sc-send-retry');
