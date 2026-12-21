@@ -46,6 +46,7 @@ const checks=[
  ['--test','tests/regression/admin-mobile.test.mjs'],
  ['--test','tests/regression/admin-mobile-authenticated.test.mjs'],
  ['--test','tests/regression/admin-compact-mobile.test.mjs'],
+ ['--test','tests/regression/admin-user-profile-s.test.mjs'],
  ['--test','tests/regression/renewal-expiry-evidence.test.mjs'],
  ['--test','tests/regression/renewed-subscription-date.test.mjs'],
  ['--test','tests/regression/renewal-a4.test.mjs'],

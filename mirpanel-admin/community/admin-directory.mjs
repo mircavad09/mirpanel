@@ -51,7 +51,7 @@ export async function adminDirectory(pool,repo,{q='',page='1',id,filter='all',lo
   ), online_users as (
    select distinct v.user_id from ${sources} join paged p on p.id=v.user_id where ${online}
   )
-  select p.*,coalesce(w.cents::text,'0') as "balanceCents",coalesce(t.spent::text,'0') as "spentCents",
+  select p.id,p.name,p.email,p."emailVerified",p."createdAt",p."memberNumber",p."firstName",p."lastName",p.avatar,p."avatarPath",p.blocked,p."banUntil",p."mutedPermanent",p."mutedUntil",p."lastSeen",coalesce(w.cents::text,'0') as "balanceCents",coalesce(t.spent::text,'0') as "spentCents",
    coalesce(t.orders,0) as "orderCount",v.user_id is not null as online,statement_timestamp() as "asOf"
   from paged p left join wallet_accounts w on w.user_id=p.id
   left join order_totals t on t.user_id=p.id left join online_users v on v.user_id=p.id
@@ -66,10 +66,13 @@ export async function adminDirectory(pool,repo,{q='',page='1',id,filter='all',lo
  if(!rows[0])throw Object.assign(Error('İstifadəçi tapılmadı.'),{status:404});
  const profile=(await pool.query(`select display_name,avatar,avatar_path,first_name,last_name,phone,whatsapp,social_links from community_profiles where user_id=$1`,[id])).rows[0]||null;
  const rawOrders=(await pool.query(`select o.id,to_jsonb(o)->>'payment_source' payment_source,to_jsonb(o)->>'product_id' product_id,o.order_code,o.product_title,o.plan_name,o.amount,o.currency,o.status,o.created_at,to_jsonb(o)->>'service_expires_on' service_expires_on,to_jsonb(o)->'checkout_snapshot' as checkout_snapshot,(to_jsonb(o)->>'quantity')::int as quantity,(to_jsonb(o)->>'payment_confirmed')::boolean as payment_confirmed,to_jsonb(o)->>'completed_at' as completed_at,to_jsonb(o)->'fulfillment_cancellation' as fulfillment_cancellation from community_order_owners l join public.payment_orders o on o.id=l.order_id where l.user_id=$1 order by o.created_at desc,o.id desc limit 50`,[id])).rows;
- const deliveryTable=(await pool.query("select to_regclass('mirpanel_community.customer_order_deliveries') present")).rows[0].present;
+ const {rows:[tables]}=await pool.query(`select
+  to_regclass('mirpanel_community.customer_order_deliveries') is not null delivery,
+  to_regclass('mirpanel_community.user_special_prices') is not null prices,
+  to_regclass('mirpanel_community.staff_replacements') is not null replacements`);
  const legacy=await legacyOrders(pool,id,{limit:50});
  const combined=[...rawOrders,...legacy].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)||String(b.id).localeCompare(String(a.id))).slice(0,50);
- const records=deliveryTable?await deliveryRecords(pool,rawOrders.map(o=>o.id)):[];
+ const records=tables.delivery?await deliveryRecords(pool,rawOrders.map(o=>o.id)):[];
  records.push(...legacy.map(o=>({id:o.id,order_id:o.id,line_index:0,quantity:1})));
  const [catalog,refunds]=await Promise.all([
   Promise.resolve().then(()=>loadCatalog?.()).catch(()=>null),
@@ -96,7 +99,11 @@ export async function adminDirectory(pool,repo,{q='',page='1',id,filter='all',lo
   },items);
   return {...adminOrderSummary(o,delivered),items,presentation};
  });
+ const {rows:[counts]}=await pool.query(`select
+  (select count(*)::int from community_order_owners where user_id=$1) orders,
+  ${tables.prices?'(select count(*)::int from user_special_prices where user_id=$1)':'0'} prices,
+  ${tables.replacements?'(select count(*)::int from staff_replacements where user_id=$1)':'0'} replacements`,[id]);
  const totalCents=Number(rows[0].spentCents),cfg=await repo.config();
  if(profile)profile.avatarUrl=avatarSource(profile);
- return{user:rows[0],profile,orders,totalCents,tier:tierFor(await repo.total(id),cfg.tiers),ordersLimited:orders.length===50};
+ return{user:rows[0],profile,orders,totalCents,tabCounts:{...counts,referrals:0,stats:counts.orders},tier:tierFor(await repo.total(id),cfg.tiers),ordersLimited:orders.length===50};
 }
