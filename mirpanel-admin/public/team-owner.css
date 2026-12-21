@@ -96,3 +96,31 @@
 .ownerTeamProductTags{display:flex;gap:6px;min-width:0;overflow-x:auto;scrollbar-width:thin}
 #ownerTeamView .ownerTeamProducts .btn,.ownerTeamLanguageChip summary,.ownerTeamProductTags span{min-height:0;border:1px solid #2a2c33;border-radius:8px;padding:3px 9px;background:#1a1b20;color:#e8e8ea;font:11.5px 'Segoe UI',Arial,sans-serif;white-space:nowrap}
 #ownerTeamView .ownerTeamProducts .btn{flex:none;padding-block:6px;font-weight:700}
+.ownerTeamOverview{grid-template-columns:repeat(3,minmax(0,1fr))}
+#ownerTeamView{--team-surface:#14171e;--team-subtle:#101218;--team-border:#262a33;--team-muted:#9baab7;--team-accent:#ffd84d}
+.ownerTeamCard:has(.ownerTeamMenu[open]){position:relative;z-index:2}
+.ownerTeamMenu[open] summary{border-color:var(--team-accent)}
+.ownerTeamMenu summary::-webkit-details-marker{display:none}
+.ownerTeamMenu div{width:min(234px,72vw);padding:8px;background:#1a1d25}
+.ownerTeamMenu div button{display:flex;align-items:center;gap:9px;min-height:36px;padding:7px 10px}
+.ownerTeamMenu svg,.ownerJournal svg,.sellerBalanceCompact svg{width:16px;height:16px;fill:none;stroke:#9aa3ad;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ownerTeamMenu button.danger{border-top:1px solid #2a2e38;border-radius:0;color:#ff7676}
+.ownerTeamAvatar{background:#c7aa72;color:#14171e}
+.ownerTeamRole.blocked{background:#292d36;color:#b7bec9}
+.ownerTeamTimeline{background:#101218;border:1px solid #262a33;border-radius:11px;padding:8px 10px}
+.ownerTeamTimelineTitle{display:flex;justify-content:space-between;gap:6px}
+.ownerTeamTimelineBar{height:9px}.ownerTeamTimelineBar i{background:#35d18a}
+.ownerTeamWeek .ownerTeamWeekColumn{height:43px;display:grid;align-content:end;justify-items:center;min-width:0;flex:1}
+.ownerTeamWeek .ownerTeamWeekColumn i{width:100%;max-width:27px;min-height:2px;border-radius:3px;background:#393f4a}
+.ownerTeamWeek .ownerTeamWeekColumn i.today{background:#ffd84d}
+.ownerJournalDialog{width:min(760px,calc(100% - 24px));border-color:#ffd84d}
+.ownerJournalChips{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}
+.ownerJournalChips [aria-pressed=true]{background:#ffd84d;color:#111}
+.ownerJournalEntries h3{font-size:12px;text-transform:uppercase;color:var(--team-muted);margin:16px 0 2px;padding-bottom:6px;border-bottom:1px solid var(--team-border)}
+.ownerJournalRow{display:grid;grid-template-columns:49px 31px minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 3px;border-bottom:1px solid #21242c;overflow-wrap:anywhere}
+.ownerJournalRow time,.ownerJournalRow small{font-size:12px;color:var(--team-muted)}
+.ownerJournalRow small{display:block}.ownerJournalRow a{color:#ffd84d;text-decoration:none}.ownerJournalRow a:hover{text-decoration:underline}
+.ownerJournalIcon{display:grid;place-items:center;width:30px;height:30px;background:#1d2029;border-radius:9px}
+.ownerJournalRow .ownerJournalCount{display:inline-block;background:#292d36;border-radius:12px;padding:1px 6px;margin-inline-start:5px}
+.ownerJournal>button{width:100%;margin-top:12px}
+@media(max-width:768px){.ownerTeamOverview{grid-template-columns:repeat(3,minmax(0,1fr))}.ownerTeamOverview .ownerTeamMetric{padding:8px}.ownerTeamOverview strong{font-size:17px}.ownerTeamTimeline{padding:7px}.ownerJournalRow{grid-template-columns:38px 26px minmax(0,1fr);gap:6px}.ownerJournalRow>a{grid-column:3}.ownerJournalIcon{width:25px;height:25px}.ownerJournalDialog{padding:12px}}

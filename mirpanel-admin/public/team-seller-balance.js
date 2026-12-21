@@ -128,7 +128,8 @@ export function mountSellerBalance(host,{owner=false,sellerId,initialBalance,onB
    d.addEventListener('close',()=>{document.removeEventListener('paste',paste,true);if(objectUrl)URL.revokeObjectURL(objectUrl);},{once:true});
    const fieldset=el('div',null,'sellerBalanceReceiptField');fieldset.append(receiptLabel,drop,receipt);form.append(fieldset);
   }
-  form.append(label(debit?'Səbəb (istəyə görə)':'Qeyd (istəyə görə)',note));
+  note.required=compact;
+  form.append(label(compact?'Səbəb':debit?'Səbəb (istəyə görə)':'Qeyd (istəyə görə)',note));
   if(!debit)form.append(el('p','✉ Satıcıya qəbz şəkli ilə e-poçt avtomatik göndəriləcək','sellerBalanceMailNote'));
   form.append(preview,message,actions);d.append(form);
   form.addEventListener('input',()=>{if(!busy){attempt=null;message.textContent='';update();}});
@@ -152,7 +153,7 @@ export function mountSellerBalance(host,{owner=false,sellerId,initialBalance,onB
   const historyButton=button(compact?'📜':'📜 Tarixçə',()=>history());
   historyButton.setAttribute('aria-label','Tarixçə');
   box.append(button(compact?'＋ Artır':'💰 Balans artır',()=>adjustment(false),'btn primary sellerBalanceCredit'),
-   button(compact?'− Sil':'➖ Balansdan sil',()=>adjustment(true),'btn sellerBalanceDebit'),historyButton);
+   button(compact?'− Çıx':'➖ Balansdan sil',()=>adjustment(true),'btn sellerBalanceDebit'),historyButton);
   if(initialBalance!=null)paint(initialBalance);
  }
  else{const section=el('section');section.append(el('h3','Balans'));host.append(section);history(section);}

@@ -54,6 +54,8 @@ create table if not exists mirpanel_community.team_account_login_limits(
  failed_at timestamptz[] not null,
  locked_until timestamptz);
 revoke all on mirpanel_community.team_account_login_limits from public;`;
+const archiveTable='mirpanel_community.team_account_archive';
+const archiveSchema=`create table if not exists ${archiveTable}(account_id uuid primary key references mirpanel_community.team_accounts(id),archived_at timestamptz not null default clock_timestamp()); revoke all on ${archiveTable} from public,anon,authenticated;`;
 const loginLocked=minutes=>Object.assign(fail(429,'Çox sayda səhv cəhd. '+minutes+' dəqiqə sonra yenidən yoxlayın və ya rəhbərə müraciət edin.','TEAM_LOCKED'),{retryMinutes:minutes});
 
 export async function hashTeamPassword(password){
@@ -77,7 +79,7 @@ const publicAccount=(a,access=[])=>({id:a.id,login:a.login,gmail:a.gmail,role:a.
 export function createTeamStore(getPool,{now=Date.now}={}){
  let initializing;
  const ready=()=>initializing??=(async()=>{
-  const pool=await getPool();await ensureSchema(pool,'team-panels-v1',schema);await ensureSchema(pool,'team-login-attempts-v1',loginLimits);await ensureSchema(pool,'team-account-login-limits-v1',accountLoginLimits);await ensureTeamActivity(pool);return pool;
+  const pool=await getPool();await ensureSchema(pool,'team-panels-v1',schema);await ensureSchema(pool,'team-login-attempts-v1',loginLimits);await ensureSchema(pool,'team-account-login-limits-v1',accountLoginLimits);await ensureTeamActivity(pool);await ensureSchema(pool,'team-account-archive',archiveSchema);return pool;
  })().catch(error=>{initializing=null;throw error;});
  async function tx(fn){return withDatabaseTransaction(await ready(),fn,{settings:"set local lock_timeout='3s'"});}
  async function accessOf(q,ids){if(!ids.length)return new Map();const {rows}=await q.query('select account_id,product_id from mirpanel_community.team_product_access where account_id=any($1::uuid[]) order by product_id',[ids]);const m=new Map();for(const r of rows){if(!m.has(r.account_id))m.set(r.account_id,[]);m.get(r.account_id).push(r.product_id);}return m;}
@@ -91,9 +93,10 @@ export function createTeamStore(getPool,{now=Date.now}={}){
   async recordLogin(id){return recordTeamActivity(await ready(),id,now());},
   async heartbeat(id,seconds,page){return recordTeamActivity(await ready(),id,now(),seconds,page);},
   async activity(){return readTeamActivity(await ready(),now());},
-  async list(){const pool=await ready();const {rows}=await pool.query(`select a.*, greatest((select max(t.locked_until) from mirpanel_community.team_login_attempts t
+  async list(){const pool=await ready();const {rows}=await pool.query(`select a.id,a.login,a.gmail,a.role,a.blocked,a.created_at, greatest((select max(t.locked_until) from mirpanel_community.team_login_attempts t
    where t.account_id=a.id and t.locked_until>clock_timestamp()),g.locked_until) as login_lock from mirpanel_community.team_accounts a
    left join mirpanel_community.team_account_login_limits g on g.account_id=a.id and g.locked_until>clock_timestamp()
+   where not exists(select 1 from ${archiveTable} x where x.account_id=a.id)
    order by a.created_at`);const acc=await accessOf(pool,rows.map(r=>r.id));return rows.map(r=>publicAccount({...r,locked_until:r.login_lock},acc.get(r.id)||[]));},
   async create(actor,input){
    const a={id:crypto.randomUUID(),login:login(input.login),role:role(input.role),gmail:gmail(input.gmail),hash:await hashTeamPassword(input.password)},list=a.role==='seller'?products(input.products):[];
@@ -110,15 +113,20 @@ export function createTeamStore(getPool,{now=Date.now}={}){
   async update(actor,id,input){
    uuid(id);
    return tx(async c=>{
-    const a=(await c.query('select * from mirpanel_community.team_accounts where id=$1 for update',[id])).rows[0];if(!a)throw fail(404,'Hesab tapılmadı.');
+    const a=(await c.query(`select login,role from mirpanel_community.team_accounts a where id=$1 and not exists(select 1 from ${archiveTable} x where x.account_id=a.id) for update`,[id])).rows[0];if(!a)throw fail(404,'Hesab tapılmadı.');
     if(input.password!==undefined){await c.query('update mirpanel_community.team_accounts set password_hash=$2,session_version=session_version+1,failed_attempts=0,locked_until=null,updated_at=clock_timestamp() where id=$1',[id,await hashTeamPassword(input.password)]);await clearLoginLimits(c,id);await audit(c,actor,'team.password',a.login);}
-    if(input.blocked!==undefined){const b=input.blocked===true;await c.query('update mirpanel_community.team_accounts set blocked=$2,session_version=session_version+1,updated_at=clock_timestamp() where id=$1',[id,b]);await audit(c,actor,b?'team.block':'team.unblock',a.login);}
+    if(input.blocked!==undefined){const b=input.blocked===true;await c.query('update mirpanel_community.team_accounts set blocked=$2,session_version=session_version+1,updated_at=clock_timestamp() where id=$1',[id,b]);if(!b)await clearLoginLimits(c,id);await audit(c,actor,b?'team.block':'team.unblock',a.login);}
     if(input.gmail!==undefined){await c.query('update mirpanel_community.team_accounts set gmail=$2,updated_at=clock_timestamp() where id=$1',[id,gmail(input.gmail)]);await audit(c,actor,'team.gmail',a.login);}
     if(input.products!==undefined){if(a.role!=='seller')throw fail(400,'Məhsul yalnız satıcıya təyin edilir.');const list=products(input.products);await c.query('delete from mirpanel_community.team_product_access where account_id=$1',[id]);for(const p of list)await c.query('insert into mirpanel_community.team_product_access(account_id,product_id) values($1,$2)',[id,p]);await c.query('update mirpanel_community.team_accounts set session_version=session_version+1 where id=$1',[id]);await audit(c,actor,'team.products',a.login,{products:list});}
     return {ok:true};
    });
   },
-  async remove(actor,id){uuid(id);return tx(async c=>{const a=(await c.query('delete from mirpanel_community.team_accounts where id=$1 returning login',[id])).rows[0];if(!a)throw fail(404,'Hesab tapılmadı.');await audit(c,actor,'team.delete',a.login);return {ok:true};});},
+  async remove(actor,id){uuid(id);return tx(async c=>{
+   const a=(await c.query('select login from mirpanel_community.team_accounts where id=$1 for update',[id])).rows[0];if(!a)throw fail(404,'Hesab tapılmadı.');
+   if(!(await c.query(`insert into ${archiveTable}(account_id) values($1) on conflict do nothing`,[id])).rowCount)return {ok:true};
+   await c.query('update mirpanel_community.team_accounts set blocked=true,session_version=session_version+1 where id=$1',[id]);
+   await audit(c,actor,'team.delete',a.login,{archived:true});return {ok:true};
+  });},
   async resetLoginLock(actor,id){
    if(actor?.role!=='owner')throw fail(403,'Bu əməliyyat yalnız sahibə açıqdır.');
    return tx(async c=>{
@@ -167,12 +175,27 @@ export function createTeamStore(getPool,{now=Date.now}={}){
    return {id:a.id,login:a.login,role:a.role,version:a.session_version,products:access};
   },
   async audit(actor,action,target,detail,key){const pool=await ready();const r=await audit(pool,actor,action,target,detail,key);return r.rowCount>0;},
-  async auditList({actor,from,to,limit=200}={}){
+  async auditList({actor,from,to,category,before,limit=50}={}){
    const pool=await ready();
-   const {rows}=await pool.query(`select id::text,actor_login,actor_role,action,target,detail,created_at from mirpanel_community.team_audit_log
-    where ($1::text is null or actor_login=$1) and ($2::timestamptz is null or created_at>=$2) and ($3::timestamptz is null or created_at<$3)
-    order by created_at desc,id desc limit $4`,[actor||null,from||null,to||null,Math.min(Math.max(Number(limit)||200,1),500)]);
-   return {entries:rows};
+   const match={orders:'order.',messages:'support.',balance:'seller.balance_',accounts:'team.'};
+   const size=Math.min(Math.max(Number(limit)||50,1),100);
+   const {rows}=await pool.query(`select id::text,actor_id,actor_login,actor_role,action,target,detail->>'actorName' actor_name,detail->>'reason' reason,detail->>'orderCode' order_code,created_at
+    from mirpanel_community.team_audit_log where ($1::text is null or actor_login=$1 or action like 'team.%' and target=$1)
+    and ($2::timestamptz is null or created_at>=$2) and ($3::timestamptz is null or created_at<$3)
+    and ($5::text is null or starts_with(action,$5))
+    and ($6::bigint is null or (created_at,id)<(select created_at,id from mirpanel_community.team_audit_log where id=$6))
+    order by created_at desc,id desc limit $4`,[actor||null,from||null,to||null,size+1,match[category]||null,/^\d{1,18}$/.test(before||'')?before:null]);
+   const rel=(await pool.query(`select to_regclass('mirpanel_community.team_profiles') profiles,to_regclass('mirpanel_community.support_threads') threads,to_regclass('mirpanel_community.community_order_owners') owners,to_regclass('public.payment_orders') orders,to_regclass('mirpanel_community."user"') users`)).rows[0];
+   const ids=rows.slice(0,size),isUUID=x=>/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(x||'');
+   const memberRows=(await pool.query(`select a.id,a.login,${rel.profiles?"nullif(trim(concat_ws(' ',p.first_name,p.last_name)),'')":"null"} name from mirpanel_community.team_accounts a ${rel.profiles?'left join mirpanel_community.team_profiles p on p.account_id=a.id':''} where a.id=any($1::uuid[]) or a.login=any($2::text[])`,[ids.flatMap(r=>[r.actor_id,r.target]).filter(isUUID),ids.flatMap(r=>[r.actor_login,r.target]).filter(Boolean)])).rows;
+   const members=new Map(memberRows.flatMap(r=>[[r.id,r.name||r.login],[r.login,r.name||r.login]]));
+   const orders=rel.orders?(await pool.query(`select o.id,o.order_code,o.product_title,${rel.owners?'l.user_id':'null'} user_id from public.payment_orders o ${rel.owners?'left join mirpanel_community.community_order_owners l on l.order_id=o.id':''} where o.id=any($1::uuid[])`,[ids.filter(r=>r.action.startsWith('order.')).map(r=>r.target).filter(isUUID)])).rows:[];
+   const threads=rel.threads?(await pool.query('select id,user_id from mirpanel_community.support_threads where id=any($1::uuid[])',[ids.filter(r=>r.action.startsWith('support.')).map(r=>r.target).filter(isUUID)])).rows:[];
+   const customers=rel.users?(await pool.query(`select id,name from mirpanel_community."user" where id=any($1::text[])`,[[...orders,...threads].map(r=>r.user_id).filter(Boolean)])).rows:[];
+   const entries=ids.map(r=>{const order=orders.find(o=>o.id===r.target),thread=threads.find(t=>t.id===r.target),customer=customers.find(u=>u.id===(order||thread)?.user_id);
+    return {id:r.id,actor_login:r.actor_login,actorName:r.actor_role==='owner'?(r.actor_name||'Admin'):members.get(r.actor_id)||members.get(r.actor_login)||(isUUID(r.actor_login)?'Əməkdaş':r.actor_login),action:r.action,created_at:r.created_at,
+     memberName:!order&&!thread?members.get(r.target):null,customer:customer?.name,customerId:customer?.id,orderCode:order?.order_code||r.order_code,product:order?.product_title,thread:thread?.id,reason:r.action.startsWith('seller.balance_')?r.reason:null};});
+   return {entries,next:rows.length>size?ids.at(-1).id:null};
   },
   async walletCents(userId){const pool=await ready();const r=(await pool.query('select coalesce((select cents from mirpanel_community.wallet_accounts where user_id=$1),0)::text cents',[userId])).rows[0];return r?.cents??null;},
   async topupStatus(id){const pool=await ready();return (await pool.query('select status,user_id from mirpanel_community.wallet_topups where id=$1',[id])).rows[0]||null;}

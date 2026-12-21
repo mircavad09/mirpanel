@@ -83,7 +83,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
    // Admin shell code files (no data) for a valid team session; the owner path is untouched.
    if(req.method==='GET'&&!req.adminSession&&SHELL_ASSETS.has(pathname)){const s=await session(req);if(s&&!s.invalid)return serve(res,pathname.slice(1)),true;}
    if(pathname==='/admin/komanda'&&req.method==='GET'){res.writeHead(302,{Location:await isOwnerSession(req)?'/admin.html#komanda':'/','Cache-Control':'no-store'});res.end();return true;}
-   if(pathname==='/team-owner.css'&&req.method==='GET')return serve(res,'team-owner.css'),true;
+   if(['/team-owner.css','/owner-team-journal.js'].includes(pathname)&&req.method==='GET')return serve(res,pathname.slice(1)),true;
    if(['/team/login','/team/login/','/team-login.html'].includes(pathname)&&['GET','HEAD'].includes(req.method)){res.writeHead(301,{Location:'/login.html','Cache-Control':'no-store'});res.end();return true;}
    if(pathname==='/team/'&&req.method==='GET'){res.writeHead(302,{Location:'/team','Cache-Control':'no-store'});res.end();return true;}
    // Team members open the owner's admin shell; team-shell.js filters the menu and skips owner-only calls.
@@ -327,7 +327,8 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
       const debit=pathname.endsWith('/debit');
       let input;
       try{input=JSON.parse((await readRawBody(req,debit?4096:7000000)).toString('utf8'));}catch(e){return json(res,e.status===413?413:400,{error:debit?'Məbləği və səbəbi yoxlayın.':'Qəbzi və məlumatları yoxlayın.'}),true;}
-      return json(res,200,await (debit?sellerBalance.debit(id,input):sellerBalance.topup(id,input))),true;
+      const name=(await v2?.ownerProfile().catch(()=>null))?.displayName||'Admin';
+      return json(res,200,await (debit?sellerBalance.debit(id,input,name):sellerBalance.topup(id,input,name))),true;
      }
      if(req.method==='GET'&&pathname==='/api/team/seller-balance')return json(res,200,await sellerBalance.history(id,Object.fromEntries(q))),true;
      if(req.method==='GET'&&pathname==='/api/team/seller-balance/summary'){
@@ -382,7 +383,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
     res.setHeader('Cache-Control','private, no-store');
     const owner={id:null,login:'owner',role:'owner'};
     try{
-     if(pathname==='/api/team/audit'&&req.method==='GET'){const q=new URL(req.url,'http://x').searchParams;const out=await store.auditList({actor:q.get('actor')||null,from:q.get('from')||null,to:q.get('to')||null});return json(res,200,{...out,entries:(out.entries||[]).map(e=>({...e,actionLabel:AUDIT_LABELS[e.action]||e.action}))}),true;}
+     if(pathname==='/api/team/audit'&&req.method==='GET'){const q=new URL(req.url,'http://x').searchParams;const out=await store.auditList({actor:q.get('actor')||null,from:q.get('from')||null,to:q.get('to')||null,category:q.get('category'),before:q.get('before')});return json(res,200,{...out,entries:(out.entries||[]).map(e=>({...e,actionLabel:AUDIT_LABELS[e.action]||'Panel əməliyyatı'}))}),true;}
      if(pathname==='/api/team/accounts'&&req.method==='GET'){
       const accounts=await store.list(),languages=await v2?.panelLanguages?.();
       return json(res,200,{accounts:accounts.map(a=>({...a,panelLang:languages?.[a.id]||(a.role==='seller'?'en':'az')}))}),true;

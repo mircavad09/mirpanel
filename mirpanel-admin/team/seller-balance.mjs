@@ -102,7 +102,7 @@ export function createSellerBalance({getPool,enqueueTopUp,encode=encodeSellerRec
   const a=(await c.query(`select id,gmail from ${S}team_accounts where id=$1 and role='seller'`,[id])).rows[0];
   if(!a)throw invalid(404,'Satıcı tapılmadı.');return a;
  }
- return {ready,async topup(id,input){
+ return {ready,async topup(id,input,actorName='Admin'){
   const amount=String(input?.amount??''),note=String(input?.note??'').trim();
   if(!balanceId(input?.requestId)||!/^\d{1,5}(?:\.\d{1,2})?$/.test(amount)||Number(amount)<=0||Number(amount)>10000||note.length>300)throw invalid(400,'Məbləği (maksimum $10000) və qeydi yoxlayın.');
   const cents=Math.round(Number(amount)*100),refKey='topup:'+input.requestId.toLowerCase();
@@ -111,7 +111,7 @@ export function createSellerBalance({getPool,enqueueTopUp,encode=encodeSellerRec
   const {movement,hasAddress}=await withDatabaseTransaction(await ready(),async c=>{
    const account=await seller(c,id),saved=await appendSellerBalance(c,{sellerId:account.id,cents,kind:'topup',refKey,note,receipt,requestHash:hash(true),legacyRequestHash:hash(false)});
    if(!saved.replayed)await c.query(`insert into ${S}team_audit_log(actor_login,actor_role,action,target,detail,idempotency_key)
-    values('owner','owner','seller.balance_topup',$1,$2,$3)`,[account.id,{cents,ledgerId:saved.id},refKey]);
+    values('owner','owner','seller.balance_topup',$1,$2,$3)`,[account.id,{cents,ledgerId:saved.id,actorName,reason:note||'Qeyd verilməyib'},refKey]);
    return {movement:saved,hasAddress:!!account.gmail?.trim()};
   });
   const emailStatus=hasAddress&&!movement.replayed?'pending':'not_requested';
@@ -119,7 +119,7 @@ export function createSellerBalance({getPool,enqueueTopUp,encode=encodeSellerRec
    sellerId:id,amount:(cents/100).toFixed(2),newBalance:(Number(movement.balanceCents)/100).toFixed(2),receiptImage:receipt
   })).catch(()=>log('SELLER_BALANCE_NOTIFICATION_FAILED'));
   return {...movement,emailStatus};
- },async debit(id,input){
+ },async debit(id,input,actorName='Admin'){
   const amount=String(input?.amount??''),description=String(input?.reason??'').trim();
   if(!balanceId(input?.requestId)||!/^\d{1,13}(?:\.\d{1,2})?$/.test(amount)||description.length>300)throw invalid(400,'Məbləği və səbəbi yoxlayın.');
   const [whole,fraction='']=amount.split('.');
@@ -131,7 +131,7 @@ export function createSellerBalance({getPool,enqueueTopUp,encode=encodeSellerRec
    const account=await seller(c,id);
    const saved=await appendSellerBalance(c,{sellerId:account.id,cents:String(-cents),kind:'adjust',refKey,description,requestHash});
    if(!saved.replayed)await c.query(`insert into ${S}team_audit_log(actor_login,actor_role,action,target,detail,idempotency_key)
-    values('owner','owner','seller.balance_debit',$1,$2,$3)`,[account.id,{cents:String(-cents),ledgerId:saved.id},refKey]);
+    values('owner','owner','seller.balance_debit',$1,$2,$3)`,[account.id,{cents:String(-cents),ledgerId:saved.id,actorName,reason:description||'Qeyd verilməyib'},refKey]);
    return saved;
   });
  },async ownerSummary(){
