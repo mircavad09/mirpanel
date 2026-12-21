@@ -879,6 +879,7 @@ details.browser-order .browser-order-footer>button[data-receipt]{margin-inline-s
 .browser-order-submitted dl{display:grid;gap:5px;margin:0}
 .browser-order-submitted dl div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px}
 .browser-order-submitted dt{color:#b7bdc7}.browser-order-submitted dd{margin:0;color:#f0f2f4}
+.browser-order-submitted dd button{margin:2px 0;padding:4px 7px;border:1px solid #3c4652;border-radius:6px;background:#151a21;color:#e7edf5;font:inherit;cursor:pointer}
 .browser-order-submitted dt,.browser-order-submitted dd{overflow-wrap:anywhere;white-space:pre-wrap}
 .browser-order .browser-order-status[data-status=renewal_waiting]{background:#55450770;color:#ffe08a;animation:none}.browser-renewal-waiting{padding:10px 12px;margin-bottom:12px;border:1px solid #76611e;border-radius:10px;background:#2b260f;color:#f1dfaa;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
 .browser-order .browser-order-status[data-status=preparing]{display:inline-flex;align-items:center;gap:5px;background:#43370b;color:#ffe167;animation:none;transform:none}

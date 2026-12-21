@@ -5,7 +5,6 @@
  if(window.mirpanelOrderInfoRequest)return;window.mirpanelOrderInfoRequest=true;
  if(!document.querySelector('link[data-order-info-css]')){const l=document.createElement('link');l.rel='stylesheet';l.href='/order-info-request.css?v=order-problem-o-1';l.dataset.orderInfoCss='';document.head.append(l);}
  const LABELS={password:['Yeni şifrə','password','new-password'],email:['Yeni e-poçt ünvanı','email','email'],code:['Təsdiq kodu','code','one-time-code']};
- const WAITING_TEXT='Təhvil məlumatı hazır olduqda burada görünəcək.';
  let requests=[],loaded=false,busy=false;
  const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
  async function load(){
@@ -39,7 +38,7 @@
     if(part.href&&/^https:\/\//i.test(part.href)){const a=el('a','order-info-request-link',part.text);a.href=part.href;a.target='_blank';a.rel='noopener noreferrer';red.append(a);}
     else red.append(document.createTextNode(part.text||''));
    }
-   wrap.append(red,el('p','order-info-password-wait','⏳ Sifarişiniz gözləmədədir. Yeni şifrəni göndərmədiyiniz müddətcə sifarişiniz gözləmədə qalacaq. Əməkdaşlarımız sizi gözləyir. 💛'));
+   wrap.append(red);
   }else wrap.append(message(req.message));
   const form=el('form','order-info-request-form'),error=el('p','order-info-request-error');error.setAttribute('role','alert');
   const fields=req.reason==='password'?(req.deliveryCorrection?['password','email']:['password']):(req.fields||[]);
@@ -86,9 +85,7 @@
   if(pill&&(pill.dataset.infoState!==state||force)){pill.dataset.infoState=state;pill.textContent=req.statusLabel||'';pill.classList.toggle('order-info-password-badge',state==='needs_info');if(state==='delivery_waiting')pill.dataset.status='preparing';}
   const old=card.querySelector('[data-info-request]');if(old&&old.dataset.state===state&&old.dataset.requestId===req.id&&!force)return;
   const next=box(req);
-  // The box takes the place of "Təhvil məlumatı hazır olduqda..."; otherwise it goes right under the header.
-  const placeholder=[...card.querySelectorAll('p,div,span')].find(x=>x.childElementCount===0&&x.textContent.trim()===WAITING_TEXT);
-  if(old)old.replaceWith(next);else if(placeholder){placeholder.hidden=true;placeholder.after(next);}else{const sum=card.querySelector('summary');if(sum)sum.after(next);else card.prepend(next);}
+  if(old)old.replaceWith(next);else{const sum=card.querySelector('summary');if(sum)sum.after(next);else card.prepend(next);}
   observeRead(next,req);
  }
  function observeRead(node,req){
