@@ -380,12 +380,12 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
     }
     await c.query(`update ${S}order_info_requests set status='resolved',updated_at=clock_timestamp() where order_id=$1 and status<>'resolved'`,[order.id]);
     const id=crypto.randomUUID();
-    await c.query(`insert into ${S}order_info_requests(id,order_id,user_id,reason,note,requested_by,requested_role,problem_requested_at,product_line_id) values($1,$2,$3,$4,$5,$6,$7,clock_timestamp(),$8)`,[id,order.id,owner,reason,note,actor.login,actor.role,selection.id]);
+    const {rows:[request]}=await c.query(`insert into ${S}order_info_requests(id,order_id,user_id,reason,note,requested_by,requested_role,problem_requested_at,product_line_id) values($1,$2,$3,$4,$5,$6,$7,clock_timestamp(),$8) returning created_at`,[id,order.id,owner,reason,note,actor.login,actor.role,selection.id]);
     if(reason==='password')await c.query(`insert into ${S}customer_order_mail(event_key,order_id) values($1,$2) on conflict do nothing`,['password-correction:'+id,order.id]);
     const resetLink=reason==='password'?await api.resetLinkFor(product,c):null;
     await audit(c,actor,'order.problem',order.id,{reason,reasonLabel:reasonLabels(reason,note).az,orderCode:orderCode||null,customerLinked:!!owner});
     await c.query('commit');
-    return {queuedMail:reason==='password',product,id,orderId:order.id,userId:owner,status:'waiting_customer',statusLabel:reason==='password'?PASSWORD_WAIT_LABEL:INFO_STATUS.waiting_customer,reason,reasonLabel:reasonLabels(reason,note).az,notice:customerNotice(reason,{product,resetLink,note,requestedRole:actor.role}),link:orderLink(orderCode)};
+    return {queuedMail:reason==='password',product,id,orderId:order.id,userId:owner,createdAt:request.created_at,status:'waiting_customer',statusLabel:reason==='password'?PASSWORD_WAIT_LABEL:INFO_STATUS.waiting_customer,reason,reasonLabel:reasonLabels(reason,note).az,notice:customerNotice(reason,{product,resetLink,note,requestedRole:actor.role}),link:orderLink(orderCode)};
    }catch(e){await c.query('rollback').catch(()=>{});throw e;}finally{c.release();}
   },
   // Completion follows the actual delivery. Problem reports still follow the audit entry.

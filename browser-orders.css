@@ -63,7 +63,7 @@
 .account-panel .browser-order-meta .browser-order-status{padding:2px 8px}
 .browser-order .browser-order-status[data-status=completed]{
  display:inline-flex;align-items:center;gap:5px;white-space:nowrap;
- background:rgba(6,84,59,.55);color:#8CECB5;font-family:inherit;font-weight:600;
+ background:#123c25;color:#62e69b;font-family:inherit;font-weight:600;
 }
 .order-completed-icon{display:block;flex:0 0 16px;width:16px;height:16px;overflow:hidden;border-radius:4px}
 .order-completed-glow{opacity:.08}
