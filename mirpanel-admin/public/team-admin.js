@@ -1,5 +1,5 @@
-import {mountSellerBalance} from './team-seller-balance.js?v=team-page-r1';
-import {groupOwnerEvents,ownerDay,ownerIcon} from './owner-team-journal.js?v=1';
+import {mountSellerBalance} from './team-seller-balance.js?v=team-page-r2';
+import {groupOwnerEvents,ownerDay,ownerIcon} from './owner-team-journal.js?v=2';
 const h=(tag,attrs={},...kids)=>{
  const node=document.createElement(tag);
  for(const [key,value] of Object.entries(attrs)){
@@ -25,9 +25,9 @@ const joinedDay=new Intl.DateTimeFormat('en-GB',{...baku,day:'numeric',month:'nu
 const joinedDate=value=>{
  const time=Date.parse(value);
  if(!Number.isFinite(time))return '—';
- if(english())return new Intl.DateTimeFormat('en-GB',{...baku,day:'numeric',month:'long',year:'numeric'}).format(time);
- const {day,month,year}=Object.fromEntries(joinedDay.formatToParts(time).map(part=>[part.type,part.value]));
- return Number(day)+' '+joinedMonths[Number(month)-1]+' '+year;
+ if(english())return new Intl.DateTimeFormat('en-GB',{...baku,day:'numeric',month:'long'}).format(time);
+ const {day,month}=Object.fromEntries(joinedDay.formatToParts(time).map(part=>[part.type,part.value]));
+ return Number(day)+' '+joinedMonths[Number(month)-1];
 };
 function languageChip(prefix,select){
  const summary=h('summary'),picker=h('details',{class:'ownerTeamLanguageChip'},summary,select);
@@ -50,7 +50,7 @@ function relative(value,now){
 export function mountOwnerTeam(main,request,getProducts){
  if(mounted.has(main))return;
  mounted.add(main);
- if(!document.getElementById('owner-team-css'))document.head.append(h('link',{id:'owner-team-css',rel:'stylesheet',href:'/team-owner.css?v=team-page-r1'}));
+ if(!document.getElementById('owner-team-css'))document.head.append(h('link',{id:'owner-team-css',rel:'stylesheet',href:'/team-owner.css?v=team-page-r2'}));
  const api=(path,method='GET',body)=>request(path,{method,timeoutMs:method==='GET'?10000:30000,...(body===undefined?{}:{body:JSON.stringify(body)})});
  const error=h('p',{class:'formError',role:'alert',hidden:true});
  const guarded=fn=>async(...args)=>{error.hidden=true;try{await fn(...args);}catch(e){error.textContent=e.message;error.hidden=false;}};
@@ -87,7 +87,7 @@ export function mountOwnerTeam(main,request,getProducts){
     const order=e.orderCode&&link('№'+e.orderCode,'/admin.html?paymentOrder='+encodeURIComponent(e.orderCode)+'#paymentOrders');
     const customer=e.customer&&(e.customerId?link(e.customer,'/admin.html?topupUser='+encodeURIComponent(e.customerId)+'#communityUsers'):e.customer);
     const thread=e.thread&&link('Söhbəti aç →','/admin.html?supportThread='+encodeURIComponent(e.thread)+'#canli-destek');
-    const title=h('div',{},h('b',{},e.actorName||'Əməkdaş'),' · ',e.actionLabel||'Panel əməliyyatı',customer&&[' — ',customer],e.memberName&&[' — ',e.memberName],e.count>1&&h('small',{class:'ownerJournalCount'},e.count+' cavab yazdı'));
+    const title=h('div',{},h('b',{},e.actorName||'Əməkdaş'),' · ',e.actionLabel||'Panel əməliyyatı',customer&&[' — ',customer],e.memberName&&[' — ',e.memberName],e.count>1&&h('small',{class:'ownerJournalCount'},e.action==='support.send'?e.count+' cavab yazdı':e.count+' dəfə · '+time(e.first)+'–'+time(e.created_at)));
     sections.at(-1).append(h('div',{class:'ownerJournalRow'},h('time',{},time(e.created_at)),h('span',{class:'ownerJournalIcon'},ownerIcon(kind)),h('div',{},title,h('small',{},[e.product,e.reason].filter(Boolean).join(' · '),order&&' ',order)),thread||null));
    }
    entries.replaceChildren(...sections);more.hidden=!cursor;
@@ -168,10 +168,10 @@ export function mountOwnerTeam(main,request,getProducts){
   const status=activity.presence||'offline',days=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Baku',dateStyle:'short'});
   const lastDay=activity.lastSeen?days.format(new Date(activity.lastSeen)):null;
   const when=lastDay===days.format(new Date(now))?'bu gün':lastDay===days.format(new Date(now-86400000))?'dünən':date(activity.lastSeen);
-  const page={overview:'İcmal',products:'Məhsullar',paymentOrders:'Sifarişlər',liveSupport:'Canlı dəstək',readyStock:'Hazır hesab stoku'}[activity.page]||'İcmal';
-  const presence=status==='online'?'İndi onlayn · '+page:status==='idle'?'Uzaqdadır':activity.lastSeen?'Oflayn · '+when+' '+time(activity.lastSeen)+'-dan bəri':'Oflayn';
-  const title=h('header',{},avatar,h('div',{class:'ownerTeamIdentity'},h('h2',{},name,h('span',{class:'ownerTeamRole '+account.role},roleName(account.role)),(account.blocked||account.lockedUntil)&&h('span',{class:'ownerTeamRole blocked'},label('Bloklanıb','Blocked'))),h('p',{},account.gmail||account.login)));
-  const presenceLine=h('div',{class:'ownerTeamStatus '+status},h('i'),h('strong',{},presence),h('span',{},status==='online'&&activity.sessionSeconds!=null?elapsed(activity.sessionSeconds)+'-dir':relative(activity.lastSeen,now)));
+  const presence=status==='online'?'Onlayn':status==='idle'?'Uzaqda':'Oflayn';
+  const presenceDetail=status==='idle'&&activity.lastSeen?'son hərəkət '+(now-Date.parse(activity.lastSeen)<60000? '1 dəq-dən az əvvəl':relative(activity.lastSeen,now)):status==='offline'&&activity.lastSeen?when+' '+time(activity.lastSeen)+'-dən':'';
+  const title=h('header',{},avatar,h('div',{class:'ownerTeamIdentity'},h('h2',{},name,h('span',{class:'ownerTeamRole '+account.role},roleName(account.role)),(account.blocked||account.lockedUntil)&&h('span',{class:'ownerTeamRole blocked'},label('Bloklanıb','Blocked'))),h('p',{title:account.gmail||account.login},account.gmail||account.login)));
+  const presenceLine=h('div',{class:'ownerTeamStatus '+status},h('i'),h('strong',{},presence),h('span',{},presenceDetail));
   const dayStart=Date.parse(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Baku',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now))+'T00:00:00+04:00');
   const timeline= h('div',{class:'ownerTeamTimeline'},h('small',{class:'ownerTeamTimelineTitle'},'Bu gün · onlayn olduğu saatlar',h('span',{},elapsed(seconds))),h('div',{class:'ownerTeamTimelineBar'},(activity.timeline||[]).map(([at,seconds],index,all)=>{
    const end=Math.max(0,(Date.parse(at)-dayStart)/1000),start=Math.max(0,end-seconds);
@@ -179,10 +179,9 @@ export function mountOwnerTeam(main,request,getProducts){
   })),h('div',{class:'ownerTeamTimelineLabels'},['00:00','06:00','12:00','18:00','24:00'].map(v=>h('span',{},v))));
   const daysOfWeek=activity.week||Array.from({length:7},(_,index)=>({day:ownerDay(now-(6-index)*86400000),seconds:0})),weekMax=Math.max(60,...daysOfWeek.map(day=>day.seconds));
   timeline.append(h('small',{class:'ownerTeamTimelineTitle'},'Son 7 gün',h('span',{},'ortalama '+elapsed(daysOfWeek.reduce((sum,day)=>sum+day.seconds,0)/7))),h('div',{class:'ownerTeamWeek'},daysOfWeek.map((day,index)=>h('div',{class:'ownerTeamWeekColumn'},h('small',{},day.seconds?Math.floor(day.seconds/60):''),h('i',{class:index===6?'today':'',style:`height:${day.seconds/weekMax*27}px`,title:day.day+' · '+elapsed(day.seconds)})))),h('div',{class:'ownerTeamWeekDays'},daysOfWeek.map((day,index)=>h('span',{},index===6?'bu gün':day.day.slice(-2)))));
-  const lang=h('span',{},account.role==='seller'?'EN':'AZ');
+  const lang=h('span',{},(activity.lang|| (account.role==='seller'?'en':'az')).toUpperCase());
   const labels=new Map(products().map(p=>[p.id,p.title||p.name||p.id]));
-  const details=h('dl',{class:'ownerTeamDetails'});
-  const fact=(name,value)=>details.append(h('div',{},h('dt',{},name),h('dd',{},value)));
+  const details=h('div',{class:'ownerTeamDetails'});
   const panelLanguage=h('select',{'aria-label':label('Panel dili','Panel language')},
    h('option',{value:'az'},'Azərbaycanca'),h('option',{value:'en'},'English'));
   panelLanguage.value=account.panelLang||(account.role==='seller'?'en':'az');
@@ -192,20 +191,17 @@ export function mountOwnerTeam(main,request,getProducts){
    catch(e){panelLanguage.value=account.panelLang||(account.role==='seller'?'en':'az');error.textContent=e.message;error.hidden=false;}
    finally{panelLanguage.disabled=false;}
   };
-  fact(label('Dil:','Language:'),h('span',{class:'ownerTeamLanguageChips'},
-   lang,languageChip('Panel: ',panelLanguage)));
-  fact(label('Qoşulub','Joined'),joinedDate(account.createdAt));
+  details.append(lang,' · ',languageChip('Panel ',panelLanguage),' · ',label('Qoşulub ','Joined ')+joinedDate(account.createdAt));
   const assigned=account.products||[];
-  const productLine=h('div',{class:'ownerTeamProducts'},h('small',{},label('Məhsullar:','Products:')),
-   h('div',{class:'ownerTeamProductTags'},assigned.map(id=>h('span',{},labels.get(id)||id))));
-  if(account.role==='seller')productLine.append(btn('✎ Dəyiş',()=>{
+  const productLine=h('div',{class:'ownerTeamProducts'},h('div',{class:'ownerTeamProductTags'},assigned.map(id=>h('span',{},labels.get(id)||id))));
+  if(account.role==='seller')productLine.append(btn('Dəyiş',()=>{
    const choice=chooser(assigned);
    const dialog=form(label('Məhsullar','Products'),choice.element,()=>update(account,{products:[...choice.picked]}));
    if(!getProducts()){
     window.addEventListener('mirpanel:product-catalog-loaded',choice.render,{once:true});
     dialog.addEventListener('close',()=>window.removeEventListener('mirpanel:product-catalog-loaded',choice.render),{once:true});
    }
-  }),btn('$ '+label('Qiymətlər','Prices'),guarded(async()=>{
+  }),btn(label('Qiymətlər','Prices'),guarded(async()=>{
    const {mountSellerFinance}=await import('/team-seller-finance.js?v=spotify-claim-1');
    const content=h('div');modal(label('Satıcı qiymətləri','Seller prices'),content);
    mountSellerFinance(content,{owner:true,accountId:account.id,request:(path,body)=>api(path,body?'POST':'GET',body)});
@@ -224,9 +220,13 @@ export function mountOwnerTeam(main,request,getProducts){
   title.append(action);
   const wallet=account.role==='seller'?h('div'):null;
   if(wallet)mountSellerBalance(wallet,{owner:true,compact:true,sellerId:account.id,initialBalance:balances[account.id],onBalance:cents=>{balances[account.id]=cents;},request:(path,data)=>api(path,data?'POST':'GET',data)});
-  const work=account.role==='seller'?metrics('Təhvil verdi',activity.sellerDeliveries||0,'sifariş'):metrics('Cavab verdi',activity.replies||0,'söhbət');
-  return h('article',{class:'ownerTeamCard'+(available?' live':'')},title,presenceLine,h('div',{class:'ownerTeamStats'},active,work,metrics('Həll etdi',activity.resolved||0,'problem')),
-   timeline,wallet,account.role==='seller'?productLine:null,account.role==='owner'?null:details);
+  const work=account.role==='seller'?metrics('Təhvil',activity.sellerDeliveries||0):metrics('Söhbət',activity.replies||0);
+  const range=(first,last)=>first?time(first)+'–'+time(last||first):'—';
+  const login=metrics('Giriş sayı',activity.loginCount||0,'dünən '+(yesterday.login_count||0));
+  const hours=metrics('İlk – son',range(activity.firstSeen,activity.lastLogin),'dünən '+range(yesterday.first_seen_at,yesterday.last_login));
+  const results=h('div',{class:'ownerTeamStats'},work,metrics('Problem',activity.resolved||0),account.role==='seller'?metrics('Qazanc',activity.profit==null?'—':'$'+Number(activity.profit).toFixed(2)):metrics('Təhvil',activity.deliveries||0));
+  return h('article',{class:'ownerTeamCard'+(available?' live':'')},title,presenceLine,h('div',{class:'ownerTeamStats'},active,login,hours),
+   timeline,results,account.role==='seller'?productLine:null,wallet,account.role==='owner'?null:details);
  }
  function draw(){
   const now=Date.parse(stats?.asOf)||Date.now(),members=stats?.members||{};

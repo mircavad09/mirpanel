@@ -124,3 +124,27 @@
 .ownerJournalRow .ownerJournalCount{display:inline-block;background:#292d36;border-radius:12px;padding:1px 6px;margin-inline-start:5px}
 .ownerJournal>button{width:100%;margin-top:12px}
 @media(max-width:768px){.ownerTeamOverview{grid-template-columns:repeat(3,minmax(0,1fr))}.ownerTeamOverview .ownerTeamMetric{padding:8px}.ownerTeamOverview strong{font-size:17px}.ownerTeamTimeline{padding:7px}.ownerJournalRow{grid-template-columns:38px 26px minmax(0,1fr);gap:6px}.ownerJournalRow>a{grid-column:3}.ownerJournalIcon{width:25px;height:25px}.ownerJournalDialog{padding:12px}}
+/* R-2: the content must never determine the grid track width. */
+#ownerTeamView .ownerTeamGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+#ownerTeamView .ownerTeamCard{grid-template-columns:minmax(0,1fr);min-width:0;padding:14px;gap:10px}
+#ownerTeamView .ownerTeamCard>*{min-width:0}
+#ownerTeamView .ownerTeamAvatar{flex:0 0 40px;height:40px}
+#ownerTeamView .ownerTeamIdentity p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ownerTeamView .ownerTeamMenu{flex:none}
+#ownerTeamView .ownerTeamStatus{padding:0;border:0;background:transparent;white-space:nowrap;min-width:0}
+#ownerTeamView .ownerTeamStatus span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#ownerTeamView .ownerTeamMetric{padding:9px;gap:4px}
+#ownerTeamView .ownerTeamMetric small{font-size:11px}
+#ownerTeamView .ownerTeamStats strong{font-size:14px}
+#ownerTeamView .ownerTeamProducts{flex-wrap:wrap;gap:5px}
+#ownerTeamView .ownerTeamProductTags{display:contents}
+#ownerTeamView .ownerTeamProductTags span{white-space:normal;max-width:100%;border-radius:5px;padding:3px 6px}
+#ownerTeamView .ownerTeamProducts .btn{padding:4px 8px;min-height:28px}
+#ownerTeamView .sellerBalanceCompact{min-width:0;padding:6px;gap:4px;align-items:center}
+#ownerTeamView .sellerBalanceCompact>span{margin:0;font-size:10px;flex:none}
+#ownerTeamView .sellerBalanceCompact>strong{font-size:clamp(12px,1vw,16px);min-width:0}
+#ownerTeamView .sellerBalanceCompact .btn{flex:none;padding:5px;min-height:30px;font-size:10px}
+#ownerTeamView .ownerTeamDetails{display:flex;align-items:center;gap:3px;font-size:11px;color:var(--team-muted);white-space:nowrap}
+#ownerTeamView .ownerTeamLanguageChip summary{border:0;background:none;padding:0;color:inherit;font:inherit}
+@media(max-width:1100px){#ownerTeamView .ownerTeamGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:768px){#ownerTeamView .ownerTeamGrid{grid-template-columns:minmax(0,1fr)}}
