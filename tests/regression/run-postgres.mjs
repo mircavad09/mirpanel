@@ -7,6 +7,7 @@ const checks=[
  ['--test','tests/regression/support-mobile-images.test.mjs'],
  ['--test','tests/regression/spotify-two-sellers.test.mjs'],
  ['--test','tests/regression/order-problem-presentation.test.mjs'],
+ ['--test','tests/regression/order-problem-o2.test.mjs'],
  ['--test','tests/regression/support-unread-cutoff.test.mjs'],
  ['--test','tests/regression/support-profile-wallet.test.mjs'],
  ['--test','tests/regression/order-chat-items.test.mjs'],

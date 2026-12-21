@@ -11,6 +11,7 @@
 .browser-order-status[data-info-state="needs_info"]{background:#612630!important;color:#ffdce0!important;border-color:#78343d!important}
 .browser-order-status[data-info-state="delivery_waiting"]{background:#43370b!important;color:#ffe167!important}
 .browser-order-has-problem{border-color:#a7454a!important}
+.browser-order-has-problem [data-submitted-preparing]{display:none}
 .browser-order>.order-info-request{margin:10px 12px 0}
 .order-info-request[data-state="needs_info"]{background:#291517;border-color:#a7454a;color:#fff1f1}
 .order-info-request[data-state="needs_info"] .order-info-password-message{background:transparent;border:0;padding:0}

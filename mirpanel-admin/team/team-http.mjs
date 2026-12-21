@@ -11,7 +11,7 @@ const SHELL_ASSETS=new Set(['/admin-live-list.js','/package-sort.js','/unified-d
 const TTL_S=12*3600;
 const b64=v=>Buffer.from(v).toString('base64url');
 
-export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,sellerBalance=null,registry=null,registryRenew=null,registryHistory=null,registryDecember=null,renewalRead=null,settings=null,supportNotice=async()=>null,wakeProblemMail=async()=>null,problemMail=async()=>false,sellerAccountsChanged=()=>{},secret,secure,json,readRawBody,sameOrigin,safeEqual,getOrder,isOwnerSession,ownerMutation,rate=async()=>{},log=console.warn,now=Date.now}){
+export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,sellerBalance=null,registry=null,registryRenew=null,registryHistory=null,registryDecember=null,renewalRead=null,settings=null,supportNotice=async()=>null,wakeProblemMail=async()=>null,sellerAccountsChanged=()=>{},secret,secure,json,readRawBody,sameOrigin,safeEqual,getOrder,isOwnerSession,ownerMutation,rate=async()=>{},log=console.warn,now=Date.now}){
  if(!secret||secret.length<16)throw Error('TEAM_SECRET_MISSING');
  const sign=v=>crypto.createHmac('sha256',secret).update('team-session:'+v).digest('base64url');
  const csrfOf=token=>crypto.createHmac('sha256',secret).update('team-csrf:'+token).digest('hex');
@@ -277,7 +277,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
      if(pathname==='/api/team/info-requests'&&req.method==='GET'){
       const ids=[...new Set(String(new URL(req.url,'http://x').searchParams.get('ids')||'').split(',').filter(Boolean))].slice(0,60);
       const allowed=[];for(const id of ids){const order=await visible(id);if(order?.id)allowed.push([id,order.id]);}
-      const states=await v2.states([...new Set(allowed.map(([,id])=>id))],{reveal:team?.role!=='seller'});
+      const states=await v2.states([...new Set(allowed.map(([,id])=>id))],{reveal:team?.role!=='seller',history:!!owner});
       const requests=Object.fromEntries(allowed.filter(([,id])=>Object.hasOwn(states,id)).map(([key,id])=>[key,states[id]]));
       return json(res,200,{requests,reasons:Object.fromEntries(Object.entries(PROBLEM_REASONS).map(([k,v])=>[k,{az:v.az,en:v.en}])),statuses:INFO_STATUS}),true;
      }
@@ -304,12 +304,10 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
       // Customer notice: live support message with the steps and a link to the order. The bell reads the request row.
       let noticed=false;
       if(out.duplicate)return json(res,200,{ok:true,duplicate:true,status:out.status,statusLabel:out.statusLabel,reason:out.reason,customerNotified:true}),true;
-      if(out.queuedMail){void Promise.resolve().then(wakeProblemMail).catch(()=>{});noticed=true;}
-      else if(out.userId){try{noticed=!!await supportNotice(out.userId,out.notice+'\n\nSifarişlərimə keç → https://mirpanel.com'+out.link);}catch{log('TEAM_NOTICE_FAILED');}
-       // E-mail (Resend) with order number, product, reason and the order link. Failure never blocks the report.
-       try{await problemMail(out.userId,{orderId:out.orderId,orderCode:order.order_code||order.orderCode||'',product:out.product||order.product_title||order.productTitle||'',reason:out.reasonLabel||PROBLEM_REASONS[out.reason]?.az||'',notice:out.notice,link:'https://mirpanel.com'+out.link,requestId:out.id});}catch{log('TEAM_PROBLEM_MAIL_FAILED');}}
+      if(out.queuedMail)void Promise.resolve().then(wakeProblemMail).catch(()=>{});
+      if(out.userId){noticed=true;if(out.reason!=='password'&&actor.role!=='seller'){try{await supportNotice(out.userId,out.notice+'\n\nSifarişlərimə keç → https://mirpanel.com'+out.link);}catch{log('TEAM_NOTICE_FAILED');}}}
       else log('TEAM_NOTICE_NO_CUSTOMER');
-      return json(res,200,{ok:true,status:out.status,statusLabel:out.statusLabel,reason:out.reason,customerNotified:noticed,customerLinked:!!out.userId}),true;
+      return json(res,200,{ok:true,id:out.id,createdAt:out.createdAt,status:out.status,statusLabel:out.statusLabel,reason:out.reason,customerNotified:noticed,customerLinked:!!out.userId}),true;
      }
      return json(res,404,{error:'Tapılmadı.'}),true;
     }catch(e){return json(res,e.status||503,{error:e.status?e.message:'Əməliyyat saxlanılmadı.',code:e.code}),true;}

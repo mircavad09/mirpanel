@@ -2,8 +2,9 @@
 import fs from 'node:fs';import http from 'node:http';import crypto from 'node:crypto';import {spawn} from 'node:child_process';
 import {shopFixture} from './shop-test-fixture.mjs';
 import {createTeamStore} from '../mirpanel-admin/team/team-store.mjs';
+import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';
 process.env.MIRPANEL_CART_V2_TEST='1';
-export async function startTeamShell({port=55464}={}){
+export async function startTeamShell({port=55464,syntheticOwnerEmail=null,prepare=null}={}){
  const f=await shopFixture(),{pool,shop,id,method,rpc,db}=f;
  await pool.query(db.read('mirpanel-admin/community/order-delivery-migration.sql'));
  for(const m of ['supabase/migrations/202611090911_fulfillment_cancellation.sql'])await pool.query(db.read(m));
@@ -25,6 +26,7 @@ export async function startTeamShell({port=55464}={}){
  await store.create(owner,{login:'qa.staff',password:'Synthetic-staff-1',role:'staff'});
  await store.create(owner,{login:'qa.seller.a',password:'Synthetic-seller-1',role:'seller',products:['ordinary']});
  await store.create(owner,{login:'qa.seller.b',password:'Synthetic-seller-2',role:'seller',products:['unlimited']});
+ if(prepare)await prepare(pool);
  // Supabase REST stand-in: admin sessions in memory, payment_orders read from the test database.
  const sessions=new Map(),json=(r,s,v,h={})=>{r.writeHead(s,{'Content-Type':'application/json',...h});r.end(JSON.stringify(v));};
  const upstream=http.createServer(async(req,res)=>{try{const u=new URL(req.url,'http://local');let raw='';for await(const b of req)raw+=b;
@@ -52,14 +54,15 @@ export async function startTeamShell({port=55464}={}){
  await new Promise(r=>upstream.listen(0,'127.0.0.1',r));const authBase='http://127.0.0.1:'+upstream.address().port,base='http://127.0.0.1:'+port;
  const url=new URL('postgres://localhost');Object.assign(url,{hostname:f.connection.host,port:String(f.connection.port),username:f.connection.user,password:f.connection.password||'',pathname:'/'+f.database});
  const password=crypto.randomBytes(18).toString('base64url'),authSecret=crypto.randomBytes(48).toString('base64url');
+ const encryptionKey=crypto.randomBytes(32).toString('base64'),tokenSecret=crypto.randomBytes(32).toString('base64');
  const serverUrl=new URL('../mirpanel-admin/server.mjs',import.meta.url).href;
- const code=`import fs from 'node:fs';const native=globalThis.fetch;globalThis.fetch=(u,o)=>String(u?.url||u).startsWith(${JSON.stringify(authBase)})?native(u,o):String(u?.url||u).includes('/contents/app.js')?Promise.resolve(Response.json({sha:'synthetic',content:fs.readFileSync('app.js').toString('base64')})):Promise.resolve(Response.json({message:'isolated'},{status:401}));await import(${JSON.stringify(serverUrl)});`;
+ const code=`import fs from 'node:fs';const native=globalThis.fetch;globalThis.fetch=(u,o)=>String(u?.url||u).startsWith(${JSON.stringify(authBase)})?native(u,o):String(u?.url||u).includes('/contents/app.js')?Promise.resolve(Response.json({sha:'synthetic',content:fs.readFileSync('app.js').toString('base64')})):Promise.resolve(Response.json({message:'isolated'},{status:401}));if(${JSON.stringify(syntheticOwnerEmail)}){const {registerHooks}=await import('node:module');registerHooks({load(url,ctx,next){const entry=next(url,ctx);return url.endsWith('/community/owner-auth.mjs')?{...entry,source:String(entry.source).replace(/export const OWNER_EMAIL='[^']+';/,\"export const OWNER_EMAIL='\"+${JSON.stringify(syntheticOwnerEmail)}+\"';\")}:entry;}});}await import(${JSON.stringify(serverUrl)});`;
  const logs=[];
- const env={...process.env,PORT:String(port),ADMIN_USERNAME:'synthetic-admin',ADMIN_PASSWORD:password,MIRPANEL_GITHUB_TOKEN:'synthetic',SUPABASE_URL:authBase,SUPABASE_SECRET_KEY:'synthetic',PAYMENT_ENCRYPTION_KEY_B64:crypto.randomBytes(32).toString('base64'),PAYMENT_TOKEN_SECRET_B64:crypto.randomBytes(32).toString('base64'),TEAM_SESSION_SECRET:crypto.randomBytes(32).toString('hex'),COOKIE_SECURE:'false',RENDER_EXTERNAL_URL:base,COMMUNITY_OWNER_ENABLED:'true',COMMUNITY_PUBLIC_ENABLED:'true',COMMUNITY_TEST:'true',COMMUNITY_ORIGIN:'http://127.0.0.1:55464',COMMUNITY_DATABASE_URL:url.href,COMMUNITY_AUTH_SECRET:authSecret,COMMUNITY_GOOGLE_CLIENT_ID:'synthetic',COMMUNITY_GOOGLE_CLIENT_SECRET:'synthetic'};
+ const env={...process.env,PORT:String(port),ADMIN_USERNAME:'synthetic-admin',ADMIN_PASSWORD:password,MIRPANEL_GITHUB_TOKEN:'synthetic',SUPABASE_URL:authBase,SUPABASE_SECRET_KEY:'synthetic',PAYMENT_ENCRYPTION_KEY_B64:encryptionKey,PAYMENT_TOKEN_SECRET_B64:tokenSecret,TEAM_SESSION_SECRET:crypto.randomBytes(32).toString('hex'),COOKIE_SECURE:'false',RENDER_EXTERNAL_URL:base,COMMUNITY_OWNER_ENABLED:'true',COMMUNITY_PUBLIC_ENABLED:'true',COMMUNITY_TEST:'true',COMMUNITY_ORIGIN:'http://127.0.0.1:55464',COMMUNITY_DATABASE_URL:url.href,COMMUNITY_AUTH_SECRET:authSecret,COMMUNITY_GOOGLE_CLIENT_ID:'synthetic',COMMUNITY_GOOGLE_CLIENT_SECRET:'synthetic'};
  const child=spawn(process.execPath,['--input-type=module','-e',code],{windowsHide:true,env,stdio:['ignore','pipe','pipe']});
  child.stderr.on('data',b=>logs.push(String(b)));child.stdout.on('data',b=>logs.push(String(b)));
  try{
   await new Promise((resolve,reject)=>{const t=setTimeout(()=>reject(Error('STARTUP_TIMEOUT '+logs.join('').slice(-800))),25000);const check=()=>{if(logs.join('').includes('Mirpanel admin:')){clearTimeout(t);resolve();}};child.stdout.on('data',check);child.on('exit',()=>reject(Error('SERVER_EXIT '+logs.join('').slice(-1500))));});
  }catch(e){child.kill();upstream.close();await f.close();throw e;}
- return {base,f,pool,orders,topup,authSecret,ownerLogin:{username:'synthetic-admin',password},logs,async close(){child.kill();upstream.close();await f.close();}};
+ return {base,f,pool,orders,topup,authSecret,security:createPaymentSecurity({encryptionKey,tokenSecret}),ownerLogin:{username:'synthetic-admin',password},logs,async close(){child.kill();upstream.close();await f.close();}};
 }

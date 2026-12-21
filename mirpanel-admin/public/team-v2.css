@@ -34,11 +34,17 @@
 .statusPill.status-info-waiting{background:#612630;color:#ffdce0}
 .teamProblemProducts{display:grid;gap:6px;border:0;padding:0;margin:8px 0;min-width:0}
 .teamProblemProducts legend{margin-bottom:5px;color:#a9bdc9}
-.teamProblemForm .teamProblemProducts label{display:flex;gap:8px;align-items:center;min-height:44px;padding:8px;border:1px solid #303641;border-radius:10px;overflow-wrap:anywhere}
-.teamProblemProducts input{flex:none;accent-color:#ffd84d}
+.teamProblemForm .teamProblemProducts label{display:grid;grid-template-columns:18px 28px minmax(0,1fr);gap:8px;align-items:center;min-width:0;min-height:44px;padding:7px 8px;box-sizing:border-box;border:1px solid #303641;border-radius:10px}
+.teamDialog .teamProblemProducts input[type=radio]{appearance:auto;width:18px;height:18px;min-width:18px;min-height:0;padding:0;margin:0;accent-color:#ffd84d}
+.teamProblemLogo{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:#262b33;overflow:hidden;font-weight:700}
+.teamProblemLogo img{width:28px;height:28px;object-fit:contain}
+.teamProblemTitle{min-width:0;line-height:18px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:normal;word-break:normal}
 .teamProblemProducts label:has(input:checked){border-color:#ffd84d;background:#29230e}
 .teamProblemHistory{flex:1 0 100%;margin:4px 0;padding:6px 8px;color:#a4e5b7;background:#111e16;border:1px solid #296345;border-radius:8px;font-size:11px}
-.teamDialog:has(.teamProblemForm){border-color:#c5a84c}
+.teamDialog:has(.teamProblemForm){box-sizing:border-box;max-width:calc(100% - 16px);max-height:88dvh;overflow:auto;border-color:#c5a84c}
+.teamProblemForm{min-width:0;grid-template-columns:minmax(0,1fr)}
+.teamProblemForm textarea{box-sizing:border-box;max-width:100%}
+.teamProblemForm .teamDialogActions{position:sticky;bottom:0;background:#15171b}
 .teamProblemForm .teamDialogActions .btn{min-height:36px;padding:6px 12px;border:1px solid #454954;border-radius:9px;background:#181b22;color:#f4f4f5}
 .teamProblemForm .teamDialogActions .primary{background:#ffd84d;color:#17130a;border-color:#ffd84d}
 .teamProblemForm .teamDialogActions .primary:disabled{opacity:.55}
