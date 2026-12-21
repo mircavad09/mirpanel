@@ -26,7 +26,8 @@ test('mobile team views, compact support strip and problem sheet preserve deskto
  import {mountSupportDesk} from '/community-assets/private-support-staff.js';
  import {openProblemStock} from '/problem-stock-admin.js';
  const threadId='00000000-0000-4000-8000-000000000001';
- window.openSupport=()=>mountSupportDesk(document.querySelector('#support'),{admin:role==='owner',api:async action=>action==='list'?{threads:[{id:threadId,customer:'Sample',last_message:'Question'}],owner:role==='owner'}:action==='thread'?{thread:{id:threadId,assigned:true,status:'in_progress',operatorName:'Alexandra Sample'},messages:[],customerName:'Sample',canReply:true,overview:{balanceCents:611,orderCount:9,active:window.noActive?null:{product:'Prime Video',expiresOn:'2027-01-19'},registeredAt:'2026-11-20'}}:{}});
+ const order={id:'fixture',order_code:'15459',created_at:'2026-12-19T20:33:00Z',status:'completed',amount:5.99,currency:'AZN',expiresOn:'2027-01-18',items:[{product:'Netflix Şəxsi',package:'1 aylıq',quantity:1,delivered:1,image:'/sample/problem-file'}]};
+ window.openSupport=()=>mountSupportDesk(document.querySelector('#support'),{admin:role==='owner',api:async action=>action==='list'?{threads:[{id:threadId,customer:'Sample',last_message:'Question'}],owner:role==='owner'}:action==='thread'?{thread:{id:threadId,assigned:true,status:'in_progress',operatorName:'Alexandra Sample'},messages:[],customerId:'fixture-customer',customerName:'Sample',canReply:true,overview:{balanceCents:611,orderCount:2,registeredAt:'2026-11-20'}}:action==='orders'?{orders:[order,{...order,id:'fixture-2',order_code:'13090'}],counts:{all:2,active:0,cancelled:0},canViewDetails:role!=='seller'}:action==='order'?{...order,dates:{created:order.created_at,delivered:'2026-12-19T20:34:00Z'},payment:{confirmed:true},epointEvidence:{method:'apple-pay',rrn:'123456789012'},deliveries:[{fields:[{label:'E-poçt',value:'example@example.test'},{label:'Şifrə',sensitive:true,value:'fixture-only'},{label:'Otaq adı',value:'3'},{label:'Otaq kodu (PIN)',sensitive:true,value:'1234'}]}]}:{}});
  document.querySelector('#sheet').onclick=e=>void openProblemStock({button:e.currentTarget,translate:text=>text,productName:'Prime Video',report:{code:'15459',customer:'Sample',expiresOn:'2027-01-19',deliveryId:'fixture'},deliveryId:'fixture',readCurrent:async()=>({lines:[{title:'Prime Video',plan:'1 month',accounts:[{deliveryId:'fixture',fields:[{key:'email',value:'numune@example.com'},{key:'password',value:'Test-Pass-123'}]}]}]})});
  </script>`;
  const server=createServer(async(req,res)=>{
@@ -92,14 +93,35 @@ test('mobile team views, compact support strip and problem sheet preserve deskto
    await shot('3-problem-card');
    await page.evaluate(()=>{window.MirpanelTeamChat.close();window.openSupport();});
    await page.locator('.ps-thread').click();
-   const strip=page.locator(width<768?'.ps-mobile-overview':'.ps-chat-overview');
+   const strip=page.locator('.ps-chat-overview');
    await strip.waitFor();
+   assert.equal(await strip.locator(':scope > *').count(),3);
+   assert.equal(await strip.locator('svg').count(),3);
+   assert.equal(await strip.getByRole('button',{name:'2 sifariş'}).count(),1);
    if(width<768){
     assert.equal(await strip.evaluate(n=>getComputedStyle(n).flexWrap),'nowrap');
-    assert((await strip.boundingBox()).height<=34);
-    assert.equal(await strip.locator('.is-active').textContent(),'✓ Prime Video');
+    assert.equal(await strip.locator('.ps-overview-label').first().isVisible(),false);
    }
    await shot('4-support-strip');
+   await strip.getByRole('button',{name:'2 sifariş'}).click();
+   const orders=page.locator('.ps-staff-orders');
+   await orders.getByRole('button',{name:'Hamısı 2'}).waitFor();
+   assert.equal(await orders.getByRole('button',{name:'Aktiv 0'}).count(),1);
+   assert.equal(await orders.getByRole('button',{name:'Ləğv 0'}).count(),1);
+   if(width<768){const box=await orders.boundingBox();assert(Math.abs(box.y+box.height-844)<=1&&box.y>0);}
+   await shot('6-orders');
+   if(role==='seller')assert.equal(await orders.locator('.ps-order-card').first().isDisabled(),true);
+   else{
+    await orders.locator('.ps-order-card').first().click();
+    await orders.getByText('20 dekabr · 00:33',{exact:true}).waitFor();
+    assert.equal(await orders.locator('input').filter({visible:true}).count(),4);
+    assert.equal(await orders.locator('input[type=password]').count(),0);
+    assert.equal(await orders.locator('input').nth(1).inputValue(),'fixture-only');
+    assert.equal(await orders.getByRole('button',{name:'RRN kopyala'}).count(),1);
+    await shot('7-order-detail');
+    if(width<768){await orders.getByRole('button',{name:'← Sifarişlər'}).click();await orders.getByRole('button',{name:'Hamısı 2'}).waitFor();}
+   }
+   await orders.getByRole('button',{name:'Bağla',exact:true}).click();
    await page.locator('#sheet').evaluate(b=>b.click());
    const modal=page.locator('.problemStockDialog');
    await modal.getByText('numune@example.com',{exact:true}).waitFor();

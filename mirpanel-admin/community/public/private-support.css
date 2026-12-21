@@ -337,18 +337,15 @@
 .ps-staff-chat .mp-chat-order-time{display:block;text-align:right;color:#7d8088;font-size:10.5px;margin-top:3px}
 .ps-staff-chat .mp-chat-order-receipt.is-read{color:#3b9eff}
 .ps-staff-chat .support-typing-dots i{background:#f5c400}
-.ps-chat-overview{display:flex;flex-wrap:wrap;gap:8px;padding:10px 16px;border-bottom:1px solid #24262c;background:#131418}
-.ps-chat-overview>span{display:flex;align-items:center;gap:6px;padding:5px 9px;border:1px solid #24262c;border-radius:8px;background:#1a1b20;color:#b9bbc2;font-size:12px}
-.ps-chat-overview b{color:#fff}.ps-chat-overview .is-active{border-color:#2f6b44}.ps-chat-overview .is-active b{color:#6ee7a0}
-.ps-mobile-overview{display:none}
+.ps-chat-overview{display:flex;flex:none;align-items:center;gap:8px;padding:8px 16px 10px;border-bottom:1px solid #24262c;background:#131418;white-space:nowrap}
+.ps-chat-overview>:is(span,button){display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border:1px solid #2a2c33;border-radius:9px;background:#171a20;color:#b9bbc2;font:inherit;font-size:12px}
+.ps-chat-overview>button{cursor:pointer}
+.ps-chat-overview svg{width:14px;height:14px;color:#a9afb8;flex:none}
+.ps-chat-overview b{color:#fff}
 @media(width < 768px){
- .ps-staff-chat .ps-chat-overview,.ps-staff-chat .ps-detail:has(.ps-mobile-overview) .ps-staff-heading .ps-chat-state:not([data-state=waiting]):not([data-state=closed]){display:none}
- .ps-staff-chat .ps-mobile-overview{display:flex;flex:none;align-items:center;gap:6px;min-width:0;padding:4px 10px;border-block-end:1px solid #24262c;background:#131418;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;white-space:nowrap}
- .ps-mobile-overview>span{flex:none;padding:3px 7px;color:#b9bbc2;border:1px solid #2a2c33;border-radius:7px;font-size:11px;line-height:15px}
- .ps-mobile-overview b{color:#fff}
- .ps-mobile-overview>span.is-active{border-color:#2f6b44}
- .ps-mobile-overview .is-active b{color:#6ee7a0}
- .ps-staff-chat .ps-detail:has(.ps-mobile-overview) .ps-staff-heading:not(:has(.ps-chat-state:is([data-state=waiting],[data-state=closed]))){grid-template-columns:auto 32px minmax(0,1fr) auto}
+ .ps-chat-overview{gap:6px;padding-inline:10px;overflow-x:auto;scrollbar-width:none}
+ .ps-chat-overview>:is(span,button){flex:none}
+ .ps-overview-label{display:none}
 }
 .private-support-desk.ps-staff-chat .ps-filters button[aria-pressed=true]{background:#f5c400;color:#111}
 .ps-staff-chat .ps-filters button[aria-pressed=true] .ps-tab-count{background:rgba(0,0,0,.18);color:#111;animation:none}
@@ -464,9 +461,35 @@
  .ps-staff-chat>.ps-layout{border:0;border-radius:0}
 }
 
-.ps-profile-trigger{background:none;border:0;padding:0;color:inherit;font:inherit;text-align:start;max-width:100%;overflow-wrap:anywhere;cursor:pointer}
-.ps-chat-overview>button,.ps-mobile-overview>button{display:flex;align-items:center;gap:6px;padding:5px 9px;border:1px solid #36302a;border-radius:8px;background:#1a1b20;color:#ffd84d;font:inherit;font-size:12px;cursor:pointer}
-.ps-mobile-overview>button{flex:none;padding:3px 7px;font-size:11px;line-height:15px}
+.ps-staff-chat .ps-staff-person .ps-profile-trigger{appearance:none;background:none;border:0;box-shadow:none;padding:0;color:inherit;font:inherit;text-align:start;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.ps-orders-dialog.ps-staff-orders>header{background:#171a21}
+.ps-orders-dialog .ps-order-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:3px;border-radius:10px;background:#101218}
+.ps-order-filters button{border-color:transparent;background:none;color:#a9afb8;white-space:nowrap}
+.ps-order-filters button[aria-pressed=true]{background:#ffda50;color:#15120a}
+.ps-orders-dialog .ps-order-card.ps-order-accordion-trigger{grid-template-columns:38px minmax(0,1fr) auto;background:#14171d}
+.ps-order-accordion-label{display:grid;gap:2px}
+.ps-order-accordion-label strong{color:#f4f5f6}
+.ps-order-outcome{display:grid;justify-items:end;gap:3px}
+.ps-order-outcome .ps-sheet-chip{max-width:110px;text-align:right}
+.ps-order-handle,.ps-order-back{display:none}
+.ps-sheet-section-label{font-size:11px!important;color:#a9afb8;text-transform:uppercase}
+.ps-sheet-facts dd button{margin-inline-start:6px;min-height:26px;padding:2px 5px}
+.ps-sheet-field{flex-wrap:nowrap;gap:7px;border-bottom:1px solid #2b3038;padding-block:3px}
+.ps-sheet-field strong{flex:0 0 auto}
+.ps-orders-dialog .ps-sheet-field input{width:0;border:0;background:none;text-align:end;padding:4px 0}
+@media(max-width:767px){
+ .ps-orders-dialog.ps-staff-orders{position:fixed;inset:auto 0 0;margin:0;width:100%;height:74dvh;max-height:94dvh;border-radius:18px 18px 0 0;border-top-color:#d7ad3c;overflow-y:auto;padding-bottom:env(safe-area-inset-bottom)}
+ .ps-orders-dialog.ps-staff-orders.is-order-detail{height:86dvh}
+ .ps-orders-dialog.ps-staff-orders>header{padding:19px 12px 6px}
+ .ps-order-handle{display:grid;place-items:center;position:absolute;inset:0 30px auto;height:19px;touch-action:none}
+ .ps-order-handle::after{content:"";width:40px;height:4px;background:#585b60;border-radius:4px}
+ .ps-staff-orders[open]{animation:ps-order-enter .2s ease-out}
+ .ps-staff-orders.is-order-detail .ps-order-back{display:inline-block}
+ .ps-staff-orders.is-order-detail .ps-orders-body>:not(.ps-order-accordion:has(.ps-order-details:not([hidden]))),
+ .ps-staff-orders.is-order-detail .ps-order-accordion-trigger{display:none!important}
+ @keyframes ps-order-enter{from{transform:translateY(100%)}}
+ @media(prefers-reduced-motion:reduce){.ps-staff-orders[open]{animation:none}}
+}
 dialog.ps-customer-sheet{box-sizing:border-box;background:#171a21;color:#e8e8ea;font:13px "Segoe UI",Arial,sans-serif;overscroll-behavior:contain;overflow:auto}
 dialog.ps-customer-sheet::backdrop{background:#0b0d1299}
 dialog.ps-customer-sheet[open] button{font-family:inherit;cursor:pointer}

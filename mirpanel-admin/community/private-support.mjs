@@ -591,13 +591,9 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
    const canViewOrders=!!t.user_id&&(role.owner||role.orders);
    const overview=canViewOrders&&!q.after&&!q.before&&q.overview==='1'?(await c.query(`select
     (select cents::text from ${S}wallet_accounts where user_id=$1) "balanceCents",
-    count(*)::int "orderCount",
-    (select jsonb_build_object('product',active.product_title,'expiresOn',active.service_expires_on)
-     from ${S}community_order_owners src join public.payment_orders active on active.id=src.order_id
-     where src.user_id=$1 and active.status in ('approved','completed') and active.service_expires_on >= (now() at time zone 'Asia/Baku')::date
-     order by active.service_expires_on desc limit 1) active
+    count(*) filter (where o.payment_confirmed or o.status in ('approved','completed'))::int "orderCount"
     from ${S}community_order_owners own join public.payment_orders o on o.id=own.order_id
-    where own.user_id=$1 and (o.payment_confirmed or o.status in ('approved','completed'))`,[t.user_id])).rows[0]:null;
+    where own.user_id=$1`,[t.user_id])).rows[0]:null;
    result={...await transcript(c,t,q,viewer),...(adminTimeline&&role.owner&&t.user_id?{orderEvents:await adminOrderChatTimeline(c,t.user_id)}:{}),customerId:t.user_id,canViewOrders,canViewOrderDetails:role.owner||role.credentials,openProblem:(await c.query(`select product,order_code,order_id from ${S}support_problem_reports where thread_id=$1 and resolved_at is null order by created_at desc limit 1`,[t.id])).rows[0]||null,assistAvailable:false,canReply:t.status!=='closed'&&(!t.assigned_to||t.assigned_to===actor),needsClaim:!t.assigned_to,previousThreads:t.user_id?(await c.query(`select id,created_at from ${S}support_threads where user_id=$1 and id<>$2 and created_at<$3 order by created_at desc limit 20`,[t.user_id,t.id,t.created_at])).rows:[],customerName:profile?.name||'Qonaq · '+t.id.slice(0,8),customerAvatarUrl:profile?.avatar_path?avatarSource({avatar_path:profile.avatar_path}):null};
    result.viewers=t.status==='closed'?[]:supportViewers.snapshot([t.id])[t.id]||[];
    result.redirected=!!(await c.query(`select ${supportRedirected()} redirected from ${S}support_threads t where t.id=$1`,[t.id])).rows[0]?.redirected;
@@ -608,8 +604,15 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
    const hasSubscriptions=(await c.query("select to_regclass('mirpanel_community.subscription_renewals') present")).rows[0]?.present;
    const activeIds=hasSubscriptions?[...new Set((await problemChoices(c,t.user_id)).map(x=>x.orderId))]:[];
    const filter=['all','active','cancelled'].includes(q.filter)?q.filter:'all';
-   const orders=(await c.query(`select o.*,count(*) over()::int total from public.payment_orders o
-    join ${S}community_order_owners l on l.order_id=o.id where l.user_id=$1 and ($4='all' or $4='active' and o.id=any($3::uuid[]) or $4='cancelled' and (o.status in ('cancelled','canceled') or (o.fulfillment_cancellation->>'full')='true'))
+   const cancelled="(o.status in ('cancelled','canceled') or (o.fulfillment_cancellation->>'full')='true')";
+   const counts=(await c.query(`select count(*)::int "all",count(*) filter(where o.id=any($2::uuid[]))::int active,
+    count(*) filter(where ${cancelled})::int cancelled from public.payment_orders o
+    join ${S}community_order_owners l on l.order_id=o.id where l.user_id=$1`,[t.user_id,activeIds])).rows[0];
+   const orders=(await c.query(`select o.id,o.order_code,o.product_id,o.product_title,o.plan_name,o.quantity,o.amount,o.currency,
+    o.created_at,o.status,o.completed_at,o.payment_confirmed,o.checkout_snapshot,o.fulfillment_cancellation,
+    to_jsonb(o)->>'service_expires_on' service_expires_on,to_jsonb(o)->>'plan_stopped_at' plan_stopped_at
+    from public.payment_orders o
+    join ${S}community_order_owners l on l.order_id=o.id where l.user_id=$1 and ($4='all' or $4='active' and o.id=any($3::uuid[]) or $4='cancelled' and ${cancelled})
     order by (o.id::text=$5) desc,(o.id=any($3::uuid[])) desc,o.created_at desc,o.id desc limit 21 offset $2`,[t.user_id,(page-1)*20,activeIds,filter,q.focus||''])).rows;
    const ids=orders.slice(0,20).map(x=>x.id);
    const records=await deliveryRecords(c,ids),replaced=new Set();
@@ -618,7 +621,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
    if(role.owner&&!teamId&&ids.length&&(await c.query("select to_regclass('mirpanel_community.problem_stock_deliveries') present")).rows[0]?.present){
     for(const row of (await c.query(`select distinct order_id from ${S}problem_stock_deliveries where user_id=$1 and order_id=any($2::uuid[])`,[t.user_id,ids])).rows)replaced.add(row.order_id);
    }
-   result={readOnly:true,canViewDetails:role.owner||role.credentials,page,total:orders[0]?.total,more:orders.length>20,
+   result={readOnly:true,canViewDetails:role.owner||role.credentials,page,counts,total:counts[filter],more:orders.length>20,
     orders:orders.slice(0,20).map(o=>{
      const summary=supportOrderSummary(o,records.filter(r=>r.order_id===o.id));
      const items=summary.items.map((item,i)=>({...item,product:item.product||deliveryLines(o)[i]?.title||o.product_title,

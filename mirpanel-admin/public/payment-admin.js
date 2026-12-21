@@ -43,19 +43,22 @@
     }
   }
   const money = (value, currency = "AZN") => `${Number(value || 0).toFixed(2)} ${currency === "AZN" ? "₼" : currency}`;
-  const dateTime = (value) => value ? new Date(value).toLocaleString("az-AZ", { timeZone: "Asia/Baku" }) : "—";
-  const orderTimeFormat = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Baku", day: "numeric", month: "numeric",
+  const orderTimeFormat = new Intl.DateTimeFormat("az-AZ", {
+    timeZone: "Asia/Baku", day: "numeric", month: "long",
     hour: "2-digit", minute: "2-digit", hourCycle: "h23"
   });
+  const dateTime = (value) => {
+    if(!value||!Number.isFinite(Date.parse(value)))return "—";
+    const {day,month,hour,minute}=Object.fromEntries(orderTimeFormat.formatToParts(new Date(value)).map(({type,value})=>[type,value]));
+    return day+" "+month+" · "+hour+":"+minute;
+  };
   function orderTimeMarkup(value, id) {
     const clock = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2" stroke-linecap="round"/></svg>';
     const date = value ? new Date(value) : null;
     if (!date || !Number.isFinite(date.getTime())) {
       return `<span id="${id}" class="paymentOrderCreatedAt">${clock}Sifariş vaxtı məlum deyil</span>`;
     }
-    const {day,month,hour,minute} = Object.fromEntries(orderTimeFormat.formatToParts(date).map(({type,value})=>[type,value]));
-    return `<time id="${id}" class="paymentOrderCreatedAt" datetime="${date.toISOString()}">${clock}${day} ${azMonths[Number(month)-1]} · ${hour}:${minute}</time>`;
+    return `<time id="${id}" class="paymentOrderCreatedAt" datetime="${date.toISOString()}">${clock}${dateTime(date)}</time>`;
   }
   const azMonths = ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avqust", "sentyabr", "oktyabr", "noyabr", "dekabr"];
   const monthLabel = (value) => {

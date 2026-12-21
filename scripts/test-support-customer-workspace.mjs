@@ -101,14 +101,14 @@ try{
    assert.equal(await page.locator('.ps-filters button').count(),5);
    await page.locator('[data-thread-id="'+ids.a+'"]').click();
    const composer=page.getByPlaceholder('Cavabınızı yazın…');await composer.fill('Sınaq qaralaması');await composer.blur();
-   await page.getByRole('button',{name:'Sifarişlər',exact:true}).click();
+   await page.locator('.ps-orders-open').click();
    let d=page.getByRole('dialog');await d.getByRole('heading',{name:/· 4 sifariş/}).waitFor();
    assert.equal(await d.locator('[aria-expanded=true]').count(),0);
    assert.match(await d.innerText(),/Hazırlanır/);assert.match(await d.innerText(),/Ləğv edildi/);
    await d.locator('.ps-order-card').filter({hasText:'Əvəzləmə'}).click();
    await d.getByText('Əvəzləmə №2',{exact:false}).waitFor();
-   assert.equal(await d.getByLabel('Şifrə',{exact:true}).getAttribute('type'),'password');
-   assert.match(await d.innerText(),/15\.12\.2026 03:59/);
+   assert.equal(await d.getByLabel('Şifrə',{exact:true}).getAttribute('type'),'text');
+   assert.match(await d.innerText(),/15 dekabr · 03:59/);
    await page.screenshot({path:'outputs/support-customer-workspace/orders-'+width+'.png'});
    await page.keyboard.press('Escape');await d.waitFor({state:'detached'});
    await page.locator('.ps-more summary').click();
@@ -143,10 +143,10 @@ try{
    if(width<=768){await page.locator('.ps-more summary').click();await page.getByRole('button',{name:/Müştəri profili/}).click();}
    await profile.getByText('Bu müştərinin hələ sifarişi yoxdur.',{exact:true}).waitFor();
    await page.keyboard.press('Escape');await profile.waitFor({state:'hidden'});
-   await page.getByRole('button',{name:'Sifarişlər',exact:true}).click();
+   await page.locator('.ps-orders-open').click();
    d=page.getByRole('dialog');await d.getByText('Bu müştərinin hələ sifarişi yoxdur.',{exact:true}).waitFor();
    await page.keyboard.press('Escape');assert.deepEqual(errors,[]);
-   console.log(`PASS Chromium ${width}px: accordion, history, masked password, dates, profile ${ms} ms, empty state and no new page errors.`);
+   console.log(`PASS Chromium ${width}px: orders, history, authorized account, dates, profile ${ms} ms, empty state and no new page errors.`);
    await page.close();
   }
   assert.equal(sent,0);

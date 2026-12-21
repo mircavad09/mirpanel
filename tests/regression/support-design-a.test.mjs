@@ -192,7 +192,7 @@ test('admin and staff see the same problem controls, dated messages and read tic
    assert.deepEqual(await page.locator('.ps-queue-day').allTextContents(),['Bu gün','Dünən']);
    if(role==='admin'&&process.env.MIRPANEL_SUPPORT_A_SHOTS)await page.screenshot({path:join(process.env.MIRPANEL_SUPPORT_A_SHOTS,'support-list-'+width+'.png')});
    await page.getByText('Sınaq Müştəri',{exact:true}).click();
-   await page.getByRole('button',{name:'Sifarişlər',exact:true}).waitFor();
+   await page.getByRole('button',{name:'4 sifariş',exact:true}).waitFor();
    for(const name of ['Problemli hesab','✅ Həll olundu'])assert(await page.getByRole('button',{name,exact:true}).isVisible());
    assert.equal(await page.getByText(/AI cavab|provayder sorğusu/).count(),0);
    const notice=page.locator('.sc-support-problem-thanks');

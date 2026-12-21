@@ -1,10 +1,10 @@
 import {visiblePoll} from './visible-poll.js';
-import {orderChatCard} from './order-chat-cards.js?v=item-notices-1';
-import {openSupportOrders,supportDate} from './support-orders.js?v=problem-form-1';
-import {supportProfilePanel} from './support-profile-panel.js?v=support-profile-n-1';
+import {orderChatCard} from './order-chat-cards.js?v=support-q-1';
+import {openSupportOrders,supportDate} from './support-orders.js?v=support-q-1';
+import {supportProfilePanel} from './support-profile-panel.js?v=support-q-1';
 import {supportLiveFeed} from './support-live-client.js?v=support-admin-20261128';
 import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage} from './support-chat-ui.js?v=support-send-p-1';
-import {staffSupportDay} from './support-staff-display.js?v=support-design-a-1';
+import {staffSupportDay} from './support-staff-display.js?v=support-q-1';
 import {supportOutbox} from './support-outbox.js?v=support-send-p-1';
 import {createSupportNotifier} from './support-notifications.js?v=notice-1';
 import {linkify} from './support-linkify.js?v=1';
@@ -59,7 +59,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
  if(root.dataset.supportDesk)return;root.dataset.supportDesk='true';root.classList.add('private-support-desk','ps-staff-chat');if(admin)root.classList.add('ps-admin-desk');
  const meta=document.querySelector('meta[name=viewport]');
  if(meta&&!meta.content.includes('interactive-widget='))meta.content+=',interactive-widget=resizes-content';
- if(!document.querySelector('link[data-private-support]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=support-profile-n-1';css.dataset.privateSupport='';document.head.append(css);}
+ if(!document.querySelector('link[data-private-support]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=support-q-1';css.dataset.privateSupport='';document.head.append(css);}
  const status=el('p','','ps-status'),head=el('header'),filters=el('nav',null,'ps-filters'),layout=el('div',null,'ps-layout'),queue=el('section',null,'ps-queue'),detail=el('section',null,'ps-detail');head.append(el('h2','Canlı dəstək'),el('span','● Canlı','ps-live'));const searchBox=el('div',null,'ps-search'),searchInput=el('input');searchInput.type='search';searchInput.maxLength=80;searchInput.placeholder='Ad, e-poçt və ya sifariş №';searchInput.setAttribute('aria-label',searchInput.placeholder);searchInput.autocomplete='off';searchBox.append(smallIcon('M20 20l-4-4M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0'),searchInput);head.append(searchBox);
  const bar=el('div',null,'ps-filter-bar'),dropdown=el('details',null,'ps-audience'),filterSummary=el('summary'),audienceText=el('span','Filtr: Hamısı ▾'),filterMenu=el('div',null,'ps-audience-menu'),hint=el('p','Bütün söhbətlər, ən yenisi üstdə.','ps-filter-hint');
  filterSummary.append(smallIcon('M4 5h16l-6 8v6l-4-2v-4z'),audienceText);
@@ -314,7 +314,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
  async function openReportedProblem(threadId,data,report,trigger,automatic=false){
   if(data.canViewOrderDetails&&report.deliveryId){
    try{
-    const {openProblemStock}=await import('./problem-stock-admin.js?v=mobile-images-1');
+    const {openProblemStock}=await import('./problem-stock-admin.js?v=support-q-1');
     if(automatic&&(!canAutoOpen()||!report.replacementSource))return;
     const requestAdmin=async(path,options)=>{
      const session=await fetch('/api/session',{credentials:'same-origin',cache:'no-store'});
@@ -524,10 +524,6 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   first.append(back,photo,person,badge,adminThreadMenu(id,canOrders,canEnd));
   profile?.switchTo(thread.customerId?id:null);
   if(profile&&canOrders){const customer=btn(name,()=>profile.show(id,customer,presence));customer.className='ps-profile-trigger';customer.dataset.i18nSkip='';identity.replaceWith(customer);}
-  if(canOrders){
-   const orders=btn('Sifarişlər',()=>showOrders(id,orders));
-   orders.classList.add('ps-orders-open');orders.prepend(smallIcon('M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8'));tools.append(orders);
-  }
   if(assist&&assist.threadId!==selected){assist.box.remove();assist=null;}
   if(thread.openProblem||thread.redirected||listing?.redirected){
    if(canOrders&&thread.openProblem){const problem=btn('Problemli hesab',()=>showOrders(id,problem,thread.openProblem.order_id));problem.classList.add('ps-problem-open');problem.prepend(warningIcon());tools.append(problem);}
@@ -536,21 +532,16 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   }
   title.append(first,tools);append(title);
   const viewerWarning=el('div',null,'ps-viewer-warning');viewerWarning.hidden=true;append(viewerWarning);paintViewers();
-  if(thread.overview){
-   const summary=el('div',null,'ps-chat-overview'),{balanceCents,orderCount,active,registeredAt}=thread.overview;
+  if(canOrders||thread.overview){
+   const summary=el('div',null,'ps-chat-overview'),{balanceCents,orderCount,registeredAt}=thread.overview||{};
    const age=registeredAt?Math.max(0,Math.floor((Date.now()-Date.parse(registeredAt))/86400000)):null;
-   const facts=[['💰 Balans',(Number(balanceCents||0)/100).toFixed(2).replace('.',',')+' ₼'],['📦 Sifariş',orderCount],['✓ Aktiv',active?[active.product,staffSupportDay(active.expiresOn,new Date(),false)+'-dək'].join(' · '):'—'],['🗓 Müştəri',age===null?'—':age>=30?Math.floor(age/30)+' aydır':age+' gündür']];
-   for(const [label,value] of facts){const item=label==='💰 Balans'&&profile&&canOrders?btn(label,()=>profile.showBalance(id,item,name)):el('span',label,label==='✓ Aktiv'?'is-active':'');item.append(el('b',value));summary.append(item);}
-   const en=window.MirpanelTeam?.role==='seller',compact=el('div',null,'ps-mobile-overview');
-   compact.setAttribute('aria-label',en?'Conversation overview':'Söhbət məlumatları');
-   const pills=[[en?'Balance':'Balans','💰',facts[0][1]],[en?'Orders':'Sifariş','📦',orderCount],
-    ...(active?.product?[[en?'Active':'Aktiv','✓',active.product,'is-active']]:[]),
-    [en?'Customer':'Müştəri','🗓',age===null?'—':age>=30?Math.floor(age/30)+(en?' mo':' ay'):age+(en?' d':' gün')]];
-   if(assigned&&agent)pills.push(['Operator','',agent]);
-   for(const [label,icon,value,style] of pills){
-    const item=icon==='💰'&&profile&&canOrders?btn('💰 Balans ',()=>profile.showBalance(id,item,name)):el('span',icon?icon+' ':label+': ',style);item.title=label+': '+value;item.append(el('b',value));compact.append(item);
-   }
-   append(summary);append(compact);
+   summary.setAttribute('aria-label','Söhbət məlumatları');
+   const wallet=profile&&canOrders?btn('',()=>profile.showBalance(id,wallet,name)):el('span');
+   wallet.setAttribute('aria-label','Balans');wallet.append(smallIcon('M4 7l12-3v3M3 7h18v13H3zM15 11h6v5h-6z'),el('b',(Number(balanceCents||0)/100).toFixed(2).replace('.',',')+' ₼'));
+   const orders=btn('',()=>showOrders(id,orders));orders.className='ps-orders-open';
+   orders.setAttribute('aria-label',orderCount==null?'Sifarişləri aç':orderCount+' sifariş');orders.append(smallIcon('M5 8h14v13H5zM9 8V6a3 3 0 0 1 6 0v2'),el('b',orderCount??'—'),el('span','sifariş','ps-overview-label'));
+   const customer=el('span');customer.append(smallIcon('M4 6h16v15H4zM8 3v5m8-5v5M4 11h16'),el('b',age===null?'—':age>=30?Math.floor(age/30)+' ay':age+' gün'),el('span','müştəri','ps-overview-label'));
+   summary.append(wallet,orders,customer);append(summary);
   }
   if(admin)append(status);
   if(menuFocused)title.querySelector('.ps-more summary')?.focus({preventScroll:true});
