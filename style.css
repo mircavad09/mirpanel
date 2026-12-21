@@ -1039,6 +1039,12 @@ a.support-box-img:hover { transform: translateY(-4px); box-shadow: 0 15px 35px r
 
 @media (prefers-reduced-motion: reduce) {
   .home-page .home-announcement-track { animation:none; transform:none; }
+  .card.homeProductCard { opacity:1; }
+  .card.homeProductCard, .card.homeProductCard:hover, .waFab, .waFab:hover {
+    animation:none;
+    transition:none;
+    transform:none;
+  }
 }
 
 .side-menu {
