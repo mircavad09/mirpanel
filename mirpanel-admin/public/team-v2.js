@@ -12,6 +12,7 @@
  const EN={'brand.staff':'Staff','brand.seller':'Seller','brand.admin':'Admin','settings.email':'E-mail'};
  const t=k=>window.MirpanelTeamI18n?.t(k,lang())??AZ[k]??EN[k]??'Translation unavailable';
  AZ['actor.reported']='Bildirdi';
+ AZ['seller.orders.problemAgain']='Yenidən problem bildir';
  const el=(tag,attrs={},...kids)=>{const e=document.createElement(tag);for(const [k,v] of Object.entries(attrs)){if(k==='on')for(const [ev,fn] of Object.entries(v))e.addEventListener(ev,fn);else if(v===true)e.setAttribute(k,'');else if(v!=null&&v!==false)e.setAttribute(k,v);}for(const k of kids.flat())e.append(k?.nodeType?k:String(k??''));return e;};
  let csrfCache=team?.csrfToken||'';
  if(team)document.addEventListener('mirpanel:team-session-renewed',()=>{csrfCache=team.csrfToken;});
@@ -211,8 +212,16 @@
    if(label){if(!tag){tag=el('span',{class:'teamOrderActor','data-team-no-translate':''});meta.append(tag);}if(tag.textContent!==label)tag.textContent=label;}else tag?.remove();
    // Main status pill shows the info-request state; Təhvil et stays locked until the customer answers.
    const pill=card.querySelector('.paymentOrderCardMeta .statusPill, .teamOrderTitle .sellerOrderBadge');
-   if(pill){if(s){if(pill.dataset.teamOrig==null)pill.dataset.teamOrig=pill.textContent;const want=s.customerUpdated?problemText('Hazırlanır','Preparing'):problemText('Müştəridən geri dönüş gözlənilir','Waiting for customer response');if(pill.textContent!==want)pill.textContent=want;pill.classList.toggle('status-info-waiting',!s.customerUpdated);pill.classList.remove('status-info-updated');}
+   if(pill){if(s){if(pill.dataset.teamOrig==null)pill.dataset.teamOrig=pill.textContent;const want=s.customerUpdated?problemText('Hazırlanır','Preparing'):problemText('Sizdən cavab gözlənilir','Waiting for customer response');if(pill.textContent!==want)pill.textContent=want;pill.classList.toggle('status-info-waiting',!s.customerUpdated);pill.classList.remove('status-info-updated');}
     else if(pill.dataset.teamOrig!=null){pill.textContent=pill.dataset.teamOrig;delete pill.dataset.teamOrig;pill.classList.remove('status-info-waiting','status-info-updated');}}
+   let timeline=card.querySelector('.teamProblemHistory');
+   if(s?.createdAt&&actions){
+    if(!timeline){timeline=el('p',{class:'teamProblemHistory'});actions.append(timeline);}
+    const time=value=>new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(value));
+    const labels=[problemText('✓ Problem göndərildi','✓ Problem sent')+' · '+time(s.createdAt)];
+    if(s.readAt)labels.push(problemText('Müştəri gördü','Seen by customer')+' · '+time(s.readAt));
+    if(timeline.textContent!==labels.join(' • '))timeline.textContent=labels.join(' • ');
+   }else timeline?.remove();
    // Waiting orders cannot be delivered until the requested information arrives.
    for(const d of card.querySelectorAll('[data-order-delivery],[data-renewal-complete]')){d.hidden=!!s&&!s.customerUpdated;}
    if(actions&&card.querySelector('[data-order-delivery],[data-renewal-complete]')){
@@ -242,7 +251,7 @@
   const note=el('textarea',{name:'note',maxlength:500,rows:5,required:true});
   const error=el('p',{class:'formError',role:'alert'}),cancel=el('button',{type:'button',class:'btn'},t('common.cancel'));
   const send=el('button',{type:'submit',class:'btn primary',disabled:true},t('problem.submit'));
-  const productSelect=el('select',{name:'productLineId'}),productIcon=el('img',{alt:'',width:32,height:32,hidden:true}),productLabel=el('label',{hidden:true},problemText('Hansı məhsul?','Which product?'),productSelect,productIcon);
+  const productLabel=el('fieldset',{class:'teamProblemProducts'},el('legend',{},problemText('Hansı məhsul?','Which product?')));
   const form=el('form',{class:'teamProblemForm'},reason,productLabel,el('label',{},t('problem.note'),note),error,el('div',{class:'teamDialogActions'},cancel,send));
   const d=dialog(t('problem.title'),form);d.classList.add('sellerOrderSheet');cancel.onclick=()=>d.close();
   const path='/api/team/orders/'+encodeURIComponent(id)+'/problem';
@@ -254,29 +263,34 @@
   d.addEventListener('cancel',e=>{if(sending)e.preventDefault();});
   try{
    const defaults=await api(path),products=defaults.products||[];
-   if(products.length>1){
-    productLabel.hidden=false;productSelect.required=true;
-    productSelect.append(new Option(problemText('Məhsul seçin','Select product'),''));
-    for(const p of products)productSelect.append(new Option([p.title,p.plan,products.filter(other=>other.index===p.index).length>1?(p.unit+1)+'-ci hesab':''].filter(Boolean).join(' · '),p.id));
+   if(products.length){
+    for(const p of products){
+     const radio=el('input',{type:'radio',name:'productLineId',value:p.id,required:true});
+     radio.checked=products.length===1;
+     const row=el('label',{},radio);
+     if(p.image)try{const url=new URL(p.image,location.origin);if(url.protocol==='https:'&&!url.username&&!url.password)row.append(el('img',{src:url.href,alt:'',width:24,height:24}));}catch{}
+     row.append([p.title,p.plan,products.filter(other=>other.index===p.index).length>1?(p.unit+1)+'-ci hesab':''].filter(Boolean).join(' · '));productLabel.append(row);
+    }
     let revision=0;
-    productSelect.onchange=async()=>{
-     const current=++revision;send.disabled=true;
-     const product=products.find(item=>item.id===productSelect.value);productIcon.hidden=true;
-     if(!product)return;
-     if(product.image)try{const imageUrl=new URL(product.image,location.origin);if(imageUrl.protocol==='https:'&&!imageUrl.username&&!imageUrl.password){productIcon.src=imageUrl.href;productIcon.hidden=false;}}catch{}
-     try{const selected=await api(path+'?productLineId='+encodeURIComponent(productSelect.value));if(current===revision){defaultNote=selected.note||'';if(!renewal||reason.value==='password')note.value=defaultNote;send.disabled=false;}}
+    productLabel.onchange=async()=>{
+     const current=++revision;send.disabled=true;error.textContent='';
+     const selectedId=new FormData(form).get('productLineId');
+     if(!selectedId)return;
+     try{const selected=await api(path+'?productLineId='+encodeURIComponent(selectedId));if(current===revision){defaultNote=selected.note||'';if(!renewal||reason.value==='password')note.value=defaultNote;send.disabled=false;}}
      catch(e){if(current===revision)error.textContent=e.message;}
     };
-   }else{defaultNote=defaults.note||'';if(!renewal||reason.value==='password')note.value=defaultNote;send.disabled=false;}
+    if(products.length===1){defaultNote=defaults.note||'';if(!renewal||reason.value==='password')note.value=defaultNote;send.disabled=false;}
+   }else error.textContent=problemText('Sifarişdə məhsul tapılmadı.','No products found for this order.');
   }catch(e){error.textContent=e.message;}
   form.onsubmit=async e=>{
    e.preventDefault();if(sending||send.disabled||note.required&&!note.value.trim())return;
    sending=true;send.disabled=cancel.disabled=true;error.textContent='';
    try{
     const selectedReason=renewal?reason.value:'password';
-    const r=await api(path,{method:'POST',body:{reason:selectedReason,note:note.value.trim(),...(productSelect.value?{productLineId:productSelect.value}:{})}});
+    const productLineId=new FormData(form).get('productLineId');
+    const r=await api(path,{method:'POST',body:{reason:selectedReason,note:note.value.trim(),productLineId}});
     d.close();toast(r.duplicate?t('problem.duplicate'):t('problem.sent'),'ok');
-    states[id]={status:'waiting_customer',statusLabel:r.statusLabel,reason:r.reason||selectedReason,customerUpdated:false};paintCards();
+    states[id]={...(r.duplicate?states[id]:{createdAt:r.createdAt}),status:'waiting_customer',statusLabel:r.statusLabel,reason:r.reason||selectedReason,customerUpdated:false};paintCards();
     loadingIds='';void refreshStates();
     document.dispatchEvent(new Event(team?.role==='seller'?'mirpanel:seller-order-change':'mirpanel:admin-order-change'));
    }catch(err){error.textContent=err.message;}finally{sending=false;send.disabled=cancel.disabled=false;}

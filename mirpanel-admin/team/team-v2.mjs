@@ -80,7 +80,7 @@ function customerPasswordAccount(r,security){
  }
  return r.status==='waiting_customer'?account:{...account,password:null};
 }
-export const customerStatus=(status,reason)=>status==='waiting_customer'?{status:'needs_info',label:reason==='password'?'⚠ Şifrə yanlışdır':'Məlumat tələb olunur'}:{status:'delivery_waiting',label:reason==='password'?'Hazırlanır':'Təhvil gözlənilir'};
+export const customerStatus=(status)=>status==='waiting_customer'?{status:'needs_info',label:'Sizdən cavab gözlənilir'}:{status:'delivery_waiting',label:'Hazırlanır'};
 
 // Customer e-mail for "Problem bildir" (sent through the order mail transport, Resend).
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -380,12 +380,12 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
     }
     await c.query(`update ${S}order_info_requests set status='resolved',updated_at=clock_timestamp() where order_id=$1 and status<>'resolved'`,[order.id]);
     const id=crypto.randomUUID();
-    await c.query(`insert into ${S}order_info_requests(id,order_id,user_id,reason,note,requested_by,requested_role,problem_requested_at,product_line_id) values($1,$2,$3,$4,$5,$6,$7,clock_timestamp(),$8)`,[id,order.id,owner,reason,note,actor.login,actor.role,selection.id]);
+    const {rows:[request]}=await c.query(`insert into ${S}order_info_requests(id,order_id,user_id,reason,note,requested_by,requested_role,problem_requested_at,product_line_id) values($1,$2,$3,$4,$5,$6,$7,clock_timestamp(),$8) returning created_at`,[id,order.id,owner,reason,note,actor.login,actor.role,selection.id]);
     if(reason==='password')await c.query(`insert into ${S}customer_order_mail(event_key,order_id) values($1,$2) on conflict do nothing`,['password-correction:'+id,order.id]);
     const resetLink=reason==='password'?await api.resetLinkFor(product,c):null;
     await audit(c,actor,'order.problem',order.id,{reason,reasonLabel:reasonLabels(reason,note).az,orderCode:orderCode||null,customerLinked:!!owner});
     await c.query('commit');
-    return {queuedMail:reason==='password',product,id,orderId:order.id,userId:owner,status:'waiting_customer',statusLabel:reason==='password'?PASSWORD_WAIT_LABEL:INFO_STATUS.waiting_customer,reason,reasonLabel:reasonLabels(reason,note).az,notice:customerNotice(reason,{product,resetLink,note,requestedRole:actor.role}),link:orderLink(orderCode)};
+    return {queuedMail:reason==='password',product,id,orderId:order.id,userId:owner,createdAt:request.created_at,status:'waiting_customer',statusLabel:reason==='password'?PASSWORD_WAIT_LABEL:INFO_STATUS.waiting_customer,reason,reasonLabel:reasonLabels(reason,note).az,notice:customerNotice(reason,{product,resetLink,note,requestedRole:actor.role}),link:orderLink(orderCode)};
    }catch(e){await c.query('rollback').catch(()=>{});throw e;}finally{c.release();}
   },
   // Completion follows the actual delivery. Problem reports still follow the audit entry.
@@ -439,9 +439,9 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
   // Open request for staff / seller / owner views. Updated values are decrypted only for delivery.
   async states(orderIds,{reveal=false}={}){
    const ids=(orderIds||[]).filter(x=>UUID.test(x));if(!ids.length)return {};const pool=await ready();
-   const {rows}=await pool.query(`select r.*,o.status order_status,o.completed_at,to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation from ${S}order_info_requests r join public.payment_orders o on o.id=r.order_id where r.order_id=any($1::uuid[]) and r.status<>'resolved'`,[ids]);
+   const {rows}=await pool.query(`select r.*,seen.read_at,o.status order_status,o.completed_at,to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation from ${S}order_info_requests r join public.payment_orders o on o.id=r.order_id left join ${S}order_info_reads seen on seen.request_id=r.id where r.order_id=any($1::uuid[]) and r.status<>'resolved'`,[ids]);
    const out={};for(const r of rows){let values=null;if(reveal&&r.update_cipher&&security&&!isClosedPasswordOrder({...r,status:r.order_status})){try{values=JSON.parse(security.decryptSecret(r.update_cipher));}catch{values=null;}}
-    out[r.order_id]={id:r.id,status:r.status,statusLabel:r.status==='customer_updated'&&r.reason==='password'?PASSWORD_UPDATE_LABEL:r.reason==='password'?PASSWORD_WAIT_LABEL:INFO_STATUS[r.status],reason:r.reason,reasonLabel:reasonLabels(r.reason,r.note),note:r.note,requestedBy:r.requested_by,customerUpdated:r.status==='customer_updated',updatedFields:r.updated_fields,...(values?{values}:{}),createdAt:r.created_at,updatedAt:r.updated_at};}
+    out[r.order_id]={id:r.id,status:r.status,statusLabel:r.status==='customer_updated'&&r.reason==='password'?PASSWORD_UPDATE_LABEL:r.reason==='password'?PASSWORD_WAIT_LABEL:INFO_STATUS[r.status],reason:r.reason,reasonLabel:reasonLabels(r.reason,r.note),note:r.note,requestedBy:r.requested_by,customerUpdated:r.status==='customer_updated',updatedFields:r.updated_fields,...(values?{values}:{}),createdAt:r.created_at,readAt:r.read_at,updatedAt:r.updated_at};}
    return out;
   },
   // Customer side: own open requests, and sending the new details (encrypted, replaces the old values on delivery).

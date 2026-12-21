@@ -34,7 +34,12 @@ export function renderDeliveredAccounts(host,data,english=false){
     const label=el('span',english?(names[field.key]||field.label):field.label),value=el('span',field.value,'deliveredAccountValue');value.dataset.i18nData='';
     row.append(label,value,copy(field.value,english));unit.append(row);
    }
-   if(account.message){const row=el('div',null,'deliveredAccountMessage');const message=el('span',account.message);message.dataset.i18nData='';row.append(message,copy(account.message,english));unit.append(row);}
+   if(account.message){
+    const instructions=el('details',null,'deliveredAccountInstructions');
+    const row=el('div',null,'deliveredAccountMessage'),message=el('span',account.message);message.dataset.i18nData='';
+    row.append(message,copy(account.message,english));
+    instructions.append(el('summary',english?'Instructions (hidden)':'Təlimat (gizli)'),row);unit.append(instructions);
+   }
    for(const item of account.history||[]){
     const old=el('div',null,'deliveredAccountOld');
     const email=el('s',item.email||t('Məlumat saxlanılmayıb','Not recorded'));email.dataset.i18nData='';old.append(el('small',t('Köhnə hesab','Old account')),email);

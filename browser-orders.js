@@ -386,7 +386,9 @@ function netflixScreen(animation,create){
  function gate(){credentials.clear();expandedOrders.clear();ui.pageData=null;delete ui.ordersInitialized;delete ui.latestKnown;delete ui.knownOrderIds;clear();options.onData?.(null);root.classList.remove('browser-orders-list');root.innerHTML='<div class="browser-orders-message"><h2>Sifarişlərinizi görmək üçün hesabınıza daxil olun.</h2><p>Hesabınız yoxdur? Qeydiyyatdan keçin.</p><div class="orders-login-actions"><a class="orders-action" href="/owner-login?next=%2Fsifarislerim">Daxil ol</a> <a class="orders-action" href="/hesab?mode=signup&amp;next=%2Fsifarislerim">Qeydiyyatdan keç</a></div></div>';}
  async function api(path){if(options.api)return options.api(path);const c=new AbortController(),t=null;requests.add(c);try{const r=await (window.MirpanelRecovery?.read||fetch)('/api/payments/'+path,{cache:'no-store',credentials:'same-origin',signal:c.signal,headers:{Accept:'application/json'}});if(r.status===401&&!life.signal.aborted)options.onUnauthorized?.();const d=await r.json();if(!r.ok)throw Object.assign(Error(d.error||'Server cavab vermədi.'),{status:r.status,code:d.code});return d;}finally{clearTimeout(t);requests.delete(c);}}
  const money=v=>Number.isFinite(Number(v))?Number(v).toFixed(2).replace('.',',')+' ₼':'—';
- const date=value=>{const d=new Date(value);return value&&Number.isFinite(d.getTime())?new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Baku'}).format(d).replaceAll('/','.').replace(',',''):'Tarix məlum deyil';};
+ const date=value=>{const d=new Date(value);if(!value||!Number.isFinite(d.getTime()))return 'Tarix məlum deyil';
+  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Baku'}).formatToParts(d).map(({type,value})=>[type,value]));
+  return parts.day+' '+ ["yanvar","fevral","mart","aprel","may","iyun","iyul","avqust","sentyabr","oktyabr","noyabr","dekabr"][Number(parts.month)-1]+' · '+parts.hour+':'+parts.minute;};
  const orderImageUrl=value=>{try{const u=new URL(value,location.origin);if(typeof value==='string'&&value.trim()&&u.protocol==='https:'&&!u.username&&!u.password)return u.href;}catch{}return '';};
  const photo=(url,fallbackUrl)=>{const fallback=orderImageUrl(fallbackUrl),src=orderImageUrl(url)||fallback;return '<span class="browser-order-image"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m12 3 9 5v9l-9 5-9-5V8z M3 8l9 5 9-5 M12 13v9"/></svg>'+(src?'<img src="'+esc(src)+'"'+(fallback&&fallback!==src?' data-image-fallback="'+esc(fallback)+'"':'')+' alt="" decoding="async" referrerpolicy="no-referrer">':'')+'</span>';};
  // Only animate visible badges. Long histories must not repaint off-screen SVGs.
@@ -645,14 +647,14 @@ function netflixScreen(animation,create){
    for(const line of data.lines||[]){
     if(!Number.isInteger(line.index)||line.index<0)continue;
     const box=boxes[line.index];if(!box||box.hasAttribute('data-spotify-correction')||!line.fields?.length)continue;
-    const heading=document.createElement('h3');heading.textContent=line.renewed?'Hesab məlumatlarınız':line.ownAccount?'Qeyd etdiyiniz hesab':'Sifarişdə təqdim etdiyiniz məlumatlar';
+    const heading=document.createElement('h3');heading.textContent=line.renewed?'Hesab məlumatlarınız':'Sizin göndərdiyiniz';
     const list=document.createElement('dl');
     const orderStatus=order.querySelector('.browser-order-status')?.dataset.status==='completed'?'completed':data.accountStatus;
     for(const field of line.fields){
      if(typeof field.label!=='string'||!(line.ownAccount&&field.masked||typeof field.value==='string'&&field.value))continue;
      const row=document.createElement('div'),label=document.createElement('dt'),value=document.createElement('dd');
      label.textContent=field.label;
-     value.textContent=field.masked?'●●●●':field.value;
+    value.textContent=field.masked?'●●●●●●●●':field.value;
      if(line.ownAccount){
       const display=document.createTextNode(value.textContent);value.replaceChildren(display);
       const readSecret=async()=>{
@@ -663,7 +665,7 @@ function netflixScreen(animation,create){
       if(field.masked){
        const reveal=document.createElement('button');reveal.type='button';reveal.textContent='Göstər';
        reveal.onclick=async()=>{
-        if(reveal.textContent==='Gizlət'){display.data='●●●●';reveal.textContent='Göstər';return;}
+        if(reveal.textContent==='Gizlət'){display.data='●●●●●●●●';reveal.textContent='Göstər';return;}
         reveal.disabled=true;
         try{const text=await readSecret();if(text&&active()){display.data=text;reveal.textContent='Gizlət';}}
         catch{if(active())display.data='Şifrə açıla bilmədi.';}
@@ -1318,7 +1320,7 @@ function netflixScreen(animation,create){
   start();if(options.initial)paint(options.initial);load(false,!!options.initial);
  }).catch(()=>{if(!life.signal.aborted){error.textContent='Sifarişlər yüklənmədi. Səhifəni yeniləyin.';error.hidden=false;}});
 // Info requests (Problem bildir) also show on /hesab → Sifarişlərim, not only on /sifarislerim.
- if(!window.mirpanelOrderInfoRequest&&!document.querySelector('script[data-order-info-request]')){const sc=document.createElement('script');sc.src='/order-info-request.js?v=seller-correction-1';sc.defer=true;sc.dataset.orderInfoRequest='';document.head.append(sc);}
+ if(!window.mirpanelOrderInfoRequest&&!document.querySelector('script[data-order-info-request]')){const sc=document.createElement('script');sc.src='/order-info-request.js?v=order-problem-o-1';sc.defer=true;sc.dataset.orderInfoRequest='';document.head.append(sc);}
 window.mirpanelPageDispose=dispose;return dispose;
  };if(!window.mirpanelNavigationMounting&&!window.mirpanelAccountMounting)window.mountBrowserOrders();
 })();
