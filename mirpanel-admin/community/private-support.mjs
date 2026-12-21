@@ -579,7 +579,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
   if(b.topics){if(!role.owner)throw fail(403,'Bot cavablarını yalnız sahib dəyişə bilər.');const cfg=await config(c);if(b.version!==cfg.version)throw fail(409,'Cavablar dəyişib. Son versiyanı yükləyin.');if(!Array.isArray(b.topics)||b.topics.length!==SUPPORT_TOPICS.length||new Set(b.topics.map(x=>x.id)).size!==SUPPORT_TOPICS.length)throw fail(400,'Bütün mövzuları saxlayın.');const topics=SUPPORT_TOPICS.map(base=>{const x=b.topics.find(x=>x.id===base.id);return {...base,answer:bodyText(x?.answer)};});await c.query(`update ${S}support_bot_config set topics=$1,version=version+1,updated_by=$2,updated_at=clock_timestamp() where id`,[JSON.stringify(topics),actor]);}
   result=await config(c);
  }else{
-  if(!uuid(b.threadId||q.id))throw fail(400,'Yazışma seçin.');const t=(await c.query(`select * from ${S}support_threads where id=$1 for update`,[b.threadId||q.id])).rows[0];if(action==='redirect-owner'&&t?.assigned_to!==actor&&(await c.query(`select 1 from ${S}support_actions where id=$1 and thread_id=$2 and actor_id=$3 and kind='redirect-owner'`,[uuid(b.requestId)?b.requestId:null,t?.id,actor])).rowCount){await c.query('commit');return {ok:true};}
+  if(!uuid(b.threadId||q.id))throw fail(400,'Yazışma seçin.');const t=(await c.query(`select id,user_id,guest_hash,status,mode,assigned_to,used_topics,customer_read_seq,created_at,updated_at,ai_handoff_at from ${S}support_threads where id=$1 for update`,[b.threadId||q.id])).rows[0];if(action==='redirect-owner'&&t?.assigned_to!==actor&&(await c.query(`select 1 from ${S}support_actions where id=$1 and thread_id=$2 and actor_id=$3 and kind='redirect-owner'`,[uuid(b.requestId)?b.requestId:null,t?.id,actor])).rowCount){await c.query('commit');return {ok:true};}
  if(!t||!role.owner&&t.assigned_to&&t.assigned_to!==actor)throw fail(404,'İcazəli yazışma tapılmadı.');
   if(action==='typing'){
    if(!t.assigned_to||t.assigned_to===actor){result=await supportTyping(c,t,'staff',b.active,viewer.teamId||(viewer.owner?'owner':null));if(t.status!=='closed')supportViewers.typing(viewerKey,t.id,b.active===true);}
@@ -649,9 +649,23 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
   }
   else if(action==='send'&&b.messageAction!==undefined){result=await messageAction(c,t,b,viewer);}
   else if(action==='send'){
-   if(!uuid(b.clientId))throw fail(400,'Mesaj açarı düzgün deyil.');const extra=await extras(c,t,b,actor),text=bodyText(b.body||(extra.attachment?'Fayl':''));const old=(await c.query(`select actor_id,body,reply_to,attachment_id from ${S}support_messages where thread_id=$1 and client_id=$2 and sender='staff'`,[t.id,b.clientId])).rows[0];
-   if(old){if(old.actor_id!==actor||old.body!==text||old.reply_to!==extra.reply||old.attachment_id!==extra.attachment)throw fail(409,'Mesaj açarı artıq istifadə olunub.');}
-   else{if(t.status==='closed'||t.assigned_to!==actor)throw fail(409,'Əvvəl yazışmanı üzərinizə götürün.');await message(c,t,'staff',text,b.clientId,actor,null,extra.reply,extra.attachment,teamId||(role.owner?'owner':null));await c.query(`update ${S}support_threads set updated_at=clock_timestamp() where id=$1`,[t.id]);}result=await transcript(c,t,{},viewer);result.acceptedClientId=b.clientId;
+   if(!uuid(b.clientId))throw fail(400,'Mesaj açarı düzgün deyil.');
+   const extra=await extras(c,t,b,actor),text=bodyText(b.body||(extra.attachment?'Fayl':''));
+   const old=(await c.query(`select actor_id,team_author_id,body,reply_to,attachment_id from ${S}support_messages where thread_id=$1 and client_id=$2 and sender='staff'`,[t.id,b.clientId])).rows[0];
+   const author=teamId||(role.owner?'owner':null);
+   if(old){if(old.actor_id!==actor||old.team_author_id!==author||old.body!==text||old.reply_to!==extra.reply||old.attachment_id!==extra.attachment)throw fail(409,'Mesaj açarı artıq istifadə olunub.');}
+   else{
+    if(t.status!=='closed'&&!t.assigned_to&&b.claimOnSend===true){
+     await message(c,t,'system','Əməkdaş yazışmaya qoşuldu.');
+     await c.query(`update ${S}support_threads set assigned_to=$2,status='in_progress',mode='agent' where id=$1`,[t.id,actor]);
+     await c.query(`insert into ${S}support_actions(id,thread_id,actor_id,kind) values($1,$2,$3,'claim')`,[randomUUID(),t.id,actor]);
+     Object.assign(t,{assigned_to:actor,status:'in_progress',mode:'agent'});
+    }
+    if(t.status==='closed'||t.assigned_to!==actor)throw fail(409,'Əvvəl yazışmanı üzərinizə götürün.');
+    await message(c,t,'staff',text,b.clientId,actor,null,extra.reply,extra.attachment,author);
+    await c.query(`update ${S}support_threads set updated_at=clock_timestamp() where id=$1`,[t.id]);
+   }
+   result=await transcript(c,t,{},viewer);result.acceptedClientId=b.clientId;
   }else if(['claim','transfer','redirect-owner','close','return-ai'].includes(action)){
    if(!uuid(b.requestId))throw fail(400,'Əməliyyat açarı tələb olunur.');const old=(await c.query(`select * from ${S}support_actions where id=$1`,[b.requestId])).rows[0];
    if(old){if(old.actor_id!==actor||old.thread_id!==t.id||old.kind!==action||(action!=='redirect-owner'&&(old.target_id||null)!==(b.targetId||null)))throw fail(409,'Əməliyyat açarı artıq istifadə olunub.');}

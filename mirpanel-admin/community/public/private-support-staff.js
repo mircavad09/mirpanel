@@ -3,9 +3,9 @@ import {orderChatCard} from './order-chat-cards.js?v=item-notices-1';
 import {openSupportOrders,supportDate} from './support-orders.js?v=problem-form-1';
 import {supportProfilePanel} from './support-profile-panel.js?v=support-profile-n-1';
 import {supportLiveFeed} from './support-live-client.js?v=support-admin-20261128';
-import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage} from './support-chat-ui.js?v=mobile-images-1';
+import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage} from './support-chat-ui.js?v=support-send-p-1';
 import {staffSupportDay} from './support-staff-display.js?v=support-design-a-1';
-import {supportOutbox} from './support-outbox.js?v=mobile-images-1';
+import {supportOutbox} from './support-outbox.js?v=support-send-p-1';
 import {createSupportNotifier} from './support-notifications.js?v=notice-1';
 import {linkify} from './support-linkify.js?v=1';
 import {typingBubble,typingReporter} from './support-typing.js?v=mobile-images-1';
@@ -253,7 +253,23 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
 
 
  let search='',searchTimer=0,selected=null,thread=null,messages=new Map(),filter=filterLabels[initialFilter]?initialFilter:'all',audience='all',page=1,data={agents:[]},busy=false,loading=false,seqRead='',drafts=new Map(),sendKeys=new Map(),sendStates=new Map(),alive=true,viewEpoch=0,olderBusy=false,keepTop=false,loadedPrevious=new Set();
- const outbox=supportOutbox({changed:()=>{if(alive&&selected&&thread)detailView();},transmit:async p=>{await p.claim();p.payload??=await p.composer.payload(p.draft,b=>api('upload',{...b,threadId:p.threadId}));const d=await api('send',{threadId:p.threadId,clientId:p.id,body:p.body,...p.payload});if(d.acceptedClientId!==p.id&&!d.messages?.some(m=>m.sender==='staff'&&m.client_id===p.id))throw Error('Server cavabın saxlanmasını təsdiqləmədi.');return d;},accepted:async(p,d)=>{if(selected===p.threadId){thread={...thread,...d,revision:thread.revision};for(const m of d.messages||[])messages.set(m.id,m);}void load().catch(e=>say(e));}});
+ const warning=el('button','','sc-send-banner');warning.type='button';warning.hidden=true;root.insertBefore(warning,layout);
+ const sendPacket=p=>api('send',{threadId:p.threadId,clientId:p.id,body:p.body,claimOnSend:true,...p.payload},'',{keepalive:true});
+ const outbox=supportOutbox({changed:()=>{
+  if(!alive)return;
+  const failures=[...outbox.items.values()].filter(p=>p.failed);
+  warning.hidden=!failures.length;warning.textContent=failures.length+' mesaj göndərilmədi';
+  for(const row of queue.querySelectorAll('[data-thread-id]'))paintSendIndicator(row,failures);
+  if(selected&&thread)detailView();
+ },exitSend:p=>{if(!p.payload)return false;void sendPacket(p).catch(()=>{});},
+ transmit:async p=>{if(!p.payload){await p.claim();p.payload=await p.composer.payload(p.draft,b=>api('upload',{...b,threadId:p.threadId}));}const d=await sendPacket(p);if(d.acceptedClientId!==p.id&&!d.messages?.some(m=>m.sender==='staff'&&m.client_id===p.id))throw Error('Server cavabın saxlanmasını təsdiqləmədi.');return d;},accepted:async(p,d)=>{if(selected===p.threadId){thread={...thread,...d,revision:thread.revision};for(const m of d.messages||[])messages.set(m.id,m);}void load().catch(e=>say(e));}});
+ warning.onclick=()=>{const item=[...outbox.items.values()].find(p=>p.failed);if(item)void open(item.threadId).then(()=>detail.querySelector('[data-retry="'+item.id+'"]')?.scrollIntoView({block:'nearest'})).catch(say);};
+ function paintSendIndicator(row,failures=[...outbox.items.values()].filter(p=>p.failed)){
+  const line=row.querySelector('.ps-thread-line');if(!line)return;
+  const show=failures.some(p=>p.threadId===row.dataset.threadId),indicator=line.querySelector('.sc-send-indicator');
+  if(show&&!indicator){const flag=el('span','⚠','sc-send-indicator');flag.title='Mesaj göndərilmədi';line.append(flag);}
+  if(!show)indicator?.remove();
+ }
  const btn=(label,fn,primary=false)=>{const b=el('button',label,primary?'ps-primary':'');b.type='button';b.onclick=()=>{if(!busy)void act(fn);};return b;};
  async function act(fn){if(busy)return;busy=true;status.textContent='';try{await fn();}catch(e){say(e);if([401,403].includes(e.status)){returnToQueue();messages.clear();recentThreads.clear();drafts.clear();chatPositions.clear();extraStates.clear();sendKeys.clear();sendStates.clear();detail.replaceChildren();}}finally{busy=false;detail.querySelector('form')?.dispatchEvent(new Event('support-idle'));}}
  for(const [id,label]of Object.entries(filterLabels)){const b=btn(label,async()=>{if(selected)returnToQueue();filter=id;page=1;queue.scrollTop=0;await load();});b.dataset.supportFilter=id;filters.append(b);}
@@ -286,7 +302,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
    if(t.problem)body.append(el('small','⚠ '+t.problem.product+' · №'+t.problem.orderCode,'ps-problem-badge'));
    b.append(listAvatar(name,t.listAvatarUrl||t.avatarUrl,t.online),body);
    if((scoped||t.redirected&&!data.owner)&&t.assigned_to&&t.assigned_to!==data.actor)b.disabled=true;
-   if(admin)b.classList.add('ps-admin-thread');b.mpVersion=version;nextRows.push(b);
+   if(admin)b.classList.add('ps-admin-thread');b.mpVersion=version;paintSendIndicator(b);nextRows.push(b);
   }
   if(!data.threads?.length)nextRows.push(el('p',search?tr('support.searchNone','Axtarışa uyğun yazışma tapılmadı.'):'Bu bölmədə yazışma yoxdur.'));const pager=el('div',null,'ps-actions ps-queue-pager'),prev=btn('Əvvəlki',async()=>{page--;await load();}),next=btn('Növbəti',async()=>{page++;await load();});prev.disabled=page<=1;next.disabled=!data.more;pager.append(prev,next);nextRows.push(pager);
   {const retained=new Set(nextRows);for(const child of [...queue.children])if(!retained.has(child))child.remove();let cursor=queue.firstElementChild;
@@ -408,7 +424,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
    }
    const fingerprint=JSON.stringify([id,thread.thread,data.threads?.find(t=>t.id===id)?.assigned_to,thread.customerPresence?.online,thread.typingUntil,thread.aiFailure,thread.openProblem,thread.orderEvents,[...messages.values()]]);
    if(full||(!detail.querySelector('.ps-more[open],.sc-message-menu:popover-open')&&fingerprint!==detailFingerprint)||!detail.querySelector('textarea')){detailFingerprint=fingerprint;detailView();}
-   saveThread();paintViewers();await acknowledge();
+   outbox.acknowledge([...messages.values()],'staff');saveThread();paintViewers();await acknowledge();
   }catch(error){
    if(!active())return;
    if([401,403,404].includes(error.status)){thread=null;recentThreads.delete(id);returnToQueue();messages.clear();status.textContent='Bu söhbət artıq sizə açıq deyil.';return;}
@@ -602,7 +618,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   composer=supportComposer(form,text,{state:extraStates.get(selected),download:id=>api('file',null,'?id='+encodeURIComponent(selected)+'&fileId='+encodeURIComponent(id)),upload:async b=>{await claimIfNeeded();return api('upload',{...b,threadId:composerId});},error:m=>{if(aborted(m))return;sendState.textContent=m;status.textContent=m;},changed:()=>{sendKeys.delete(composerId);syncSend();},templates:async o=>(await window.MirpanelSupportTemplates?.(o))||[],quickStrip:true,problemTemplate:{text:'🛠 Problem formu',body:'Zəhmət olmasa, problem olan məhsulu seçin.'}});const currentComposer=composer;
   text.addEventListener('focus',()=>{form.classList.add('ps-writing');if(mobile.matches&&nearBottom(log))stickLatest();});
   text.addEventListener('blur',()=>form.classList.remove('ps-writing'));
-  function syncSend(){send.disabled=busy||!!currentComposer.state.preparing||(currentComposer.state.edit?!text.value.trim():thread.canReply===false||thread.thread.status==='closed'||(!text.value.trim()&&!currentComposer.state.file));}
+  function syncSend(){send.disabled=!!currentComposer.state.preparing||(currentComposer.state.edit?(busy||!text.value.trim()):(thread.canReply===false||thread.thread.status==='closed'||(!text.value.trim()&&!currentComposer.state.file)));}
   form.addEventListener('support-idle',syncSend);text.oninput=()=>{recordActivity();if(!thread.provisional)reportTyping(composerId,!!text.value.trim());drafts.set(composerId,text.value);sendKeys.delete(composerId);sendStates.delete(composerId);syncSend();};syncSend();
   renderPending();
   form.onsubmit=async e=>{
@@ -619,7 +635,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
    reportTyping(composerId,false);
    text.value='';text.style.height='';forceLatest=true;drafts.set(composerId,'');currentComposer.clear();text.focus({preventScroll:true});
    const files=draft.files?.length?draft.files:[{}];
-   for(const [index,file] of files.entries())outbox.enqueue({body:index===0?body:'',draft:{...draft,...file},threadId:composerId,claim:claimIfNeeded,composer:currentComposer,author:thread?.me});
+   for(const [index,file] of files.entries())outbox.enqueue({body:index===0?body:'',draft:{...draft,...file},threadId:composerId,payload:file.file||draft.problemPrompt?undefined:{...(draft.reply?{[draft.reply.order?'orderEventId':'replyTo']:draft.reply.id}:{}),...(draft.attachmentId?{attachmentId:draft.attachmentId}:{})},claim:claimIfNeeded,composer:currentComposer,author:thread?.me});
   };
   text.dataset.threadId=selected;
   if(focused){text.focus({preventScroll:true});text.setSelectionRange(...selection);}
@@ -645,8 +661,10 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
  const stop=()=>{if(!alive)return;stopTablet();if(selected)updateView(null,true);threadRead?.abort();historyRead?.abort();clearTimeout(idleTimer);clearTimeout(expiryTimer);recentThreads.clear();viewerMap.clear();
   document.removeEventListener('visibilitychange',visibility);window.removeEventListener('focus',visibility);window.removeEventListener('admin-community-view',panelChanged);
   for(const event of ['pointerdown','keydown','touchstart','scroll'])root.removeEventListener(event,recordActivity,true);
-  profile?.destroy();mobile.removeEventListener('change',placeToolbar);clearInterval(deskTimer);deskObserver?.disconnect();window.removeEventListener('resize',deskFit);document.documentElement.classList.remove('ps-desk-lock');cancelAnimationFrame(fitFrame);viewport?.removeEventListener('resize',viewportChanged);viewport?.removeEventListener('scroll',viewportChanged);window.removeEventListener('resize',viewportChanged);if(admin)document.removeEventListener('pointerdown',dismissMenu);alive=false;outbox.clear();stopOrderPoll();stopFallback();viewEpoch++;drafts.clear();extraStates.clear();sendKeys.clear();sendStates.clear();messages.clear();window.removeEventListener('online',resume);window.removeEventListener('focus',resume);window.removeEventListener('mirpanel:support-update',resume);document.removeEventListener('visibilitychange',resume);};
- window.addEventListener('pagehide',stop,{once:true});window.addEventListener('mirpanel:admin-logout',()=>{stop();rememberThread(null);root.replaceChildren();delete root.dataset.supportDesk;},{once:true});window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
+  profile?.destroy();mobile.removeEventListener('change',placeToolbar);clearInterval(deskTimer);deskObserver?.disconnect();window.removeEventListener('resize',deskFit);document.documentElement.classList.remove('ps-desk-lock');cancelAnimationFrame(fitFrame);viewport?.removeEventListener('resize',viewportChanged);viewport?.removeEventListener('scroll',viewportChanged);window.removeEventListener('resize',viewportChanged);if(admin)document.removeEventListener('pointerdown',dismissMenu);alive=false;window.removeEventListener('beforeunload',warnExit);outbox.clear();stopOrderPoll();stopFallback();viewEpoch++;drafts.clear();extraStates.clear();sendKeys.clear();sendStates.clear();messages.clear();window.removeEventListener('online',resume);window.removeEventListener('focus',resume);window.removeEventListener('mirpanel:support-update',resume);document.removeEventListener('visibilitychange',resume);};
+ const warnExit=e=>{if(outbox.items.size){e.preventDefault();e.returnValue='';}};
+ window.addEventListener('beforeunload',warnExit);
+ window.addEventListener('pagehide',()=>{outbox.flush();stop();},{once:true});window.addEventListener('mirpanel:admin-logout',()=>{stop();rememberThread(null);root.replaceChildren();delete root.dataset.supportDesk;},{once:true});window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
  window.addEventListener('mirpanel:support-modal-closed',()=>void acknowledge().catch(()=>{}));
  window.addEventListener('scroll',()=>{void acknowledge().catch(()=>{});},{passive:true});
  if(english)labelTablet();
@@ -668,7 +686,9 @@ export function supportSummaryPolling({api,container,link,onThread,onProblem,pub
  const wake=()=>{if(!document.hidden)void poll();};
  const stop=()=>{stopped=true;feed.stop();notifier.stop();stopFallback();stopSafety();container.remove();window.mirpanelSupportStreamReady=false;
   window.removeEventListener('pagehide',stop);window.removeEventListener('mirpanel:admin-logout',stop);window.removeEventListener('online',poll);window.removeEventListener('focus',poll);document.removeEventListener('visibilitychange',wake);};
- void poll();window.addEventListener('pagehide',stop,{once:true});window.addEventListener('mirpanel:admin-logout',stop,{once:true});
+ void poll();const warnExit=e=>{if(outbox.items.size){e.preventDefault();e.returnValue='';}};
+ window.addEventListener('beforeunload',warnExit);
+ window.addEventListener('pagehide',()=>{outbox.flush();stop();},{once:true});window.addEventListener('mirpanel:admin-logout',stop,{once:true});
  window.addEventListener('online',poll);window.addEventListener('focus',poll);document.addEventListener('visibilitychange',wake);
  return stop;
 }

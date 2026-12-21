@@ -227,3 +227,10 @@ body.sc-lightbox-open{overflow:hidden}
 .sc-pending progress,.sc-preview>progress{display:block;width:90px;height:5px;margin-top:4px;accent-color:#ffd84d}
 .sc-image-send-error{display:block;margin-top:4px}
 .sc-preview .sc-file-chip img{width:44px;height:44px;object-fit:cover;border-radius:6px;flex:none}
+:is(.private-support-desk,#supportWidget) button.sc-send-banner{margin:4px 10px;padding:7px 10px;background:#382d0e;color:#ffd84d;border:0;border-radius:10px;font:600 12px/1.3 "Segoe UI",sans-serif;text-align:left;flex:none}
+:is(.private-support-desk,#supportWidget) button.sc-send-banner[hidden]{display:none}
+.private-support-desk .ps-thread .sc-send-indicator{color:#ff7770;font-size:12px;flex:none}
+.sc-send-banner:not(:disabled){cursor:pointer}
+:is(.private-support-desk,#supportWidget) [data-pending].sc-send-failed .sc-bubble{background:#2a1515!important;color:#ffb4b4!important;border:1px solid #ad3a32}
+.sc-send-failed .sc-pending{color:#ff9b94}
+:is(.private-support-desk,#supportWidget) .sc-send-failed button.sc-send-retry{display:block;margin:4px 0 0;padding:3px 8px;min-height:0;border:0;border-radius:7px;background:#ffd84d;color:#111;font:700 11px/1.2 "Segoe UI",sans-serif;pointer-events:auto}
