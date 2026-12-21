@@ -8,8 +8,13 @@
 .order-info-request-error{color:#ff8a8a;min-height:0}
 .order-info-request-message{white-space:pre-line;overflow-wrap:anywhere}
 /* Sifarişlərim: "Şifrənizi yeniləyin" pill (orange) and the steps. */
-.browser-order-status[data-info-state="needs_info"]{background:#3a2406!important;color:#ff9f1a!important;border-color:#8a4b00!important}
-.browser-order-status[data-info-state="delivery_waiting"]{color:#ffd400!important}
+.browser-order-status[data-info-state="needs_info"]{background:#612630!important;color:#ffdce0!important;border-color:#78343d!important}
+.browser-order-status[data-info-state="delivery_waiting"]{background:#43370b!important;color:#ffe167!important}
+.browser-order-has-problem{border-color:#a7454a!important}
+.order-info-request[data-state="needs_info"]{background:#291517;border-color:#a7454a;color:#fff1f1}
+.order-info-request[data-state="needs_info"] .order-info-password-message{background:transparent;border:0;padding:0}
+.order-info-password-editor>summary{display:inline-flex;align-items:center;min-height:38px;cursor:pointer;border-radius:10px;padding:0 12px;background:#ffd84d;color:#17130a;font-weight:700}
+.order-info-password-editor[open]>summary{margin-bottom:8px}
 .order-info-request-steps{margin:4px 0 0;padding-left:20px;display:grid;gap:4px}
 .order-info-request-link{color:#7cc4ff;word-break:break-all}
 .order-info-request-send{min-height:44px;border:0;border-radius:12px;background:#ffd400;color:#17130a;font-weight:700;cursor:pointer}
