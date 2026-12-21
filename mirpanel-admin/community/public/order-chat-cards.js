@@ -1,8 +1,8 @@
 import {playCheckoutSound} from '/checkout-sounds.js?v=bell-939-1';
 import {orderNoticeTitle,orderNoticeQuote} from './order-notice-title.js?v=item-notices-1';
+import {supportDate} from './support-staff-display.js?v=support-q-1';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const code=/^[A-Za-z0-9-]{1,40}$/;
-const bDate=new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',dateStyle:'short',timeStyle:'short'});
 export function orderChatDestination(path,orderCode){
  if(!code.test(orderCode||''))return path;
  const target=new URL(path,location.origin);
@@ -34,7 +34,7 @@ export function orderChatCard(event,{admin=false,reply,openOrder}={}){
  const head=el('div',null,'mp-chat-order-head'),icon=el('span',null,'mp-chat-order-icon');
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','2');path.setAttribute('d',({paid:'M4 6h16v12H4zM4 10h16m-13 4h3',preparing:'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',completed:'m5 12 4 4 10-10',replacement:'M20 7H7l3-3m-3 3 3 3M4 17h13l-3-3m3 3-3 3',cancelled:'m6 6 12 12M18 6 6 18'})[event.kind]);svg.append(path);icon.append(svg);
- const title=el('div');title.append(el('strong',orderNoticeTitle(event)),el('time',bDate.format(new Date(event.at))));
+ const title=el('div');title.append(el('strong',orderNoticeTitle(event)),el('time',supportDate(event.at)));
  head.append(icon,title,el('small','№'+event.orderCode));card.append(head);
  if(itemNotice){
   card.classList.add('mp-chat-order-items');

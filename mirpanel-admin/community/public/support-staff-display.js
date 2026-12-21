@@ -6,7 +6,18 @@ export function staffSupportDay(value,now=new Date(),relative=true){
  const today=baku.format(new Date(now)),day=baku.format(date);
  if(relative&&day===today)return 'Bu gün';
  if(relative&&day===new Date(Date.parse(today)-86400000).toISOString().slice(0,10))return 'Dünən';
- const [year,month,n]=day.split('-');return Number(n)+' '+months[Number(month)-1]+(year===today.slice(0,4)?'':' '+year);
+ const [,month,n]=day.split('-');return Number(n)+' '+months[Number(month)-1];
+}
+export function supportDate(value,language='az'){
+ if(!value)return '—';
+ const calendar=/^\d{4}-\d{2}-\d{2}$/.test(value);
+ const date=new Date(calendar?value+'T12:00:00+04:00':value);
+ if(!Number.isFinite(+date))return '—';
+ const day=staffSupportDay(date,new Date(),false);
+ const label=language==='en'?new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',day:'numeric',month:'long'}).format(date):day;
+ if(calendar)return label;
+ const time=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(date);
+ return label+' · '+time;
 }
 export function staffSupportAfterHours(value=new Date()){return Number(bakuHour.format(new Date(value)))<10;}
 export const supportAwayTitle='Operatorlar 10:00-da qayıdır';

@@ -1,4 +1,5 @@
 import {linkDeliveryMessage} from '/delivery-message.mjs?v=delivery-links-4';
+import {supportDate} from './support-staff-display.js?v=support-q-1';
 const paths={
  key:'M14.5 3a5.5 5.5 0 0 0-5.1 7.6L3 17v4h4v-3h3v-3l2.4-2.4A5.5 5.5 0 1 0 14.5 3Z M16 8h.01',
  search:'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM16 16l4 4',
@@ -7,7 +8,6 @@ const paths={
  copy:'M8 8h12v12H8z M16 8V4H4v12h4',
  box:'m3 7 9-5 9 5v10l-9 5-9-5V7Zm0 0 9 5 9-5m-9 5v10'
 };
-const date=new Intl.DateTimeFormat('az-AZ',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Baku'});
 const normalize=value=>String(value||'').normalize('NFC').toLocaleLowerCase('az').replace(/ı/g,'i').trim();
 function icon(name){
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),p=document.createElementNS(svg.namespaceURI,'path');
@@ -73,7 +73,7 @@ export function mountCodes({content,el,button,initial,initialRequest,validate,on
   try{const u=new URL(row.image,location.origin);if(row.image&&['http:','https:'].includes(u.protocol)){const image=el('img',{src:u.href,alt:'',loading:'lazy'});image.onerror=()=>image.remove();photo.append(image);}}catch{}
   const stamp=Date.parse(row.purchasedAt);
   const meta=el('p',{class:'codes-meta'},row.plan||'');
-  if(Number.isFinite(stamp))meta.append(row.plan?' · ':'',el('time',{datetime:new Date(stamp).toISOString(),title:'Alış tarixi · Bakı vaxtı'},date.format(stamp)));
+  if(Number.isFinite(stamp))meta.append(row.plan?' · ':'',el('time',{datetime:new Date(stamp).toISOString(),title:'Alış tarixi · Bakı vaxtı'},supportDate(new Date(stamp))));
   if(row.quantity>1)meta.append(' · '+row.quantity+' ədəd');
   let revision=0;
   const active=()=>item.isConnected&&!item.hidden&&!document.hidden&&!life.signal.aborted;

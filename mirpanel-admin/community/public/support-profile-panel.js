@@ -1,4 +1,4 @@
-import {supportDate,supportMoney,epointEvidenceText,copyEpointRrn} from './support-orders.js?v=rrn-copy-1';
+import {supportDate,supportMoney,epointEvidenceText,copyEpointRrn} from './support-orders.js?v=support-q-1';
 
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const button=(text,action,cls)=>{const node=el('button',text,cls);node.type='button';node.onclick=action;return node;};

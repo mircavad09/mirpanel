@@ -1,8 +1,9 @@
 import {orderBadgeIcon} from '/order-card-presentation.mjs?v=partialview-1';
-import {renderOrderDetail} from '/community-assets/order-detail-view.js?v=netflix-manual-history-1';
+import {renderOrderDetail} from '/community-assets/order-detail-view.js?v=support-q-1';
+import {supportDate} from '/community-assets/support-staff-display.js?v=support-q-1';
 const node=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
 const missing='Məlumat saxlanmayıb';
-const date=value=>{const n=Date.parse(value);return Number.isFinite(n)?new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',dateStyle:'short',timeStyle:'short'}).format(n)+' (Bakı vaxtı)':missing;};
+const date=value=>Number.isFinite(Date.parse(value))?supportDate(value):missing;
 const money=(value,currency='AZN')=>value==null?missing:Number(value).toFixed(2).replace('.',',')+' '+(currency==='AZN'?'₼':currency);
 const labels={completed:'Tamamlandı',preparing:'Təhvil gözlənilir',reviewing:'Ödəniş yoxlanılır',cancelled:'Ləğv edildi',rejected:'Rədd edildi',expired:'Vaxtı bitdi',approved:'Ödəniş təsdiqləndi',new_receipt_requested:'Yeni çek gözlənilir'};
 const btn=(text,fn)=>{const b=node('button',text);b.type='button';b.className='btn';b.onclick=fn;return b;};
@@ -57,7 +58,7 @@ export function renderUserOrders({target,orders,user,call,valid,initialState={}}
       'Bu məhsul üzrə təhvil qeydi yoxdur.':'Təhvil məlumatı hazır olduqda burada görünəcək';
     const state=node('p',progress);state.className='wu-profile-order-delivery';
     row.append(node('strong',line.product||missing),facts);
-    if(o.expiresOn)row.append(node('p','Ödənilmiş müddətin sonu: '+o.expiresOn.split('-').reverse().join('.')));
+    if(o.expiresOn)row.append(node('p','Ödənilmiş müddətin sonu: '+supportDate(o.expiresOn)));
     row.append(state);body.append(row);
    }
    const foot=node('div');foot.className='wu-profile-order-total';

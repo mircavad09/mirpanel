@@ -162,13 +162,12 @@ export function mountSellerOrderTabs(host,request=financeApi){
  void request('/api/team/order-renewals?countOnly=true').then(({counts})=>{renewalSummary.textContent='Yenilənənlər '+Number(counts?.paid||0);}).catch(()=>{});
  panel.append(nav,summary,form,status,list,pager,report,renewals);host.classList.add('sellerOrdersMounted');
  if(window.MirpanelTeam?.role==='seller')host.replaceChildren(panel);else host.prepend(panel);
- const stamp=new Intl.DateTimeFormat('az-AZ',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Baku'});
  const english=()=>['en','ur','hi'].includes(window.MirpanelTeamI18n?.lang?.()||document.documentElement.lang);
  const azMonths='yanvar fevral mart aprel may iyun iyul avqust sentyabr oktyabr noyabr dekabr'.split(' ');
  const nameOfMonth=value=>english()?(teamLocale()?.date(value.slice(0,7)+'-01T12:00:00+04:00',{month:'long'})??new Intl.DateTimeFormat('en-GB',{month:'long',timeZone:'Asia/Baku'}).format(new Date(value.slice(0,7)+'-01T12:00:00+04:00'))):azMonths[Number(value.slice(5,7))-1];
  const localDay=value=>Number(value.slice(8,10))+' '+nameOfMonth(value);
  const completionTime=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Baku'});
- const date=value=>value?stamp.format(new Date(value)):'—';
+ const date=value=>cardDate(value);
  const month=value=>nameOfMonth(value)+' '+value.slice(0,4);
  const money=(value,code='USD')=>value==null?'—':teamLocale()?.money(value,code)??new Intl.NumberFormat('en-US',{style:'currency',currency:code}).format(value);
  const statsLabels=['Satış sayı','Dövriyyə','Maya','Mənfəət'];
@@ -282,11 +281,12 @@ export function mountSellerOrderTabs(host,request=financeApi){
    const r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close();
   }});dlg.addEventListener('close',()=>dlg.remove(),{once:true});document.body.append(dlg);dlg.showModal();
  }
- const cardStamp=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Baku'});
  function cardDate(value){
-  if(!value)return '—';
-  const parts=Object.fromEntries(cardStamp.formatToParts(new Date(value)).map(({type,value})=>[type,value]));
-  return parts.day+'.'+parts.month+' '+parts.hour+':'+parts.minute;
+  if(!value||!Number.isFinite(Date.parse(value)))return '—';
+  const calendar=/^\d{4}-\d{2}-\d{2}$/.test(value);
+  const en=english(),options={day:'numeric',month:en?'long':'numeric',timeZone:'Asia/Baku',...(calendar?{}:{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})};
+  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',options).formatToParts(new Date(calendar?value+'T12:00:00+04:00':value)).map(({type,value})=>[type,value]));
+  return parts.day+' '+(en?parts.month:azMonths[Number(parts.month)-1])+(calendar?'':' · '+parts.hour+':'+parts.minute);
  }
  const cardText=(key,az)=>english()?tx(key,az):az;
  function credentialRow(label,value,kind=null){

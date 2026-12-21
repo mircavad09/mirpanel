@@ -1,6 +1,7 @@
+import {supportDate} from './support-staff-display.js?v=support-q-1';
 const node=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;};
 const missing='Məlumat saxlanmayıb';
-const date=value=>{const n=Date.parse(value);return Number.isFinite(n)?new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',dateStyle:'short',timeStyle:'short'}).format(n)+' (Bakı vaxtı)':missing;};
+const date=value=>Number.isFinite(Date.parse(value))?supportDate(value):missing;
 const money=(value,currency='AZN')=>value==null?missing:Number(value).toFixed(2).replace('.',',')+' '+(currency==='AZN'?'₼':currency);
 const labels={completed:'Tamamlandı',preparing:'Təhvil gözlənilir',reviewing:'Ödəniş yoxlanılır',cancelled:'Ləğv edildi',rejected:'Rədd edildi',expired:'Vaxtı bitdi',approved:'Ödəniş təsdiqləndi',new_receipt_requested:'Yeni çek gözlənilir'};
 const btn=(text,fn)=>{const b=node('button',text);b.type='button';b.className='btn';b.onclick=fn;return b;};
@@ -14,8 +15,8 @@ function links(pre,text){
 }
 async function copy(text,status){try{await navigator.clipboard.writeText(text);status.textContent='Kopyalandı';}catch{status.textContent='Kopyalama alınmadı. Yenidən cəhd edin.';}}
 function fieldRow(field,status){
- const row=node('div'),label=node('strong',field.label),value=node('input');row.className='wu-order-field';value.readOnly=true;value.value=field.value??'';value.type=field.sensitive?'password':'text';value.setAttribute('aria-label',field.label);value.autocomplete='off';
- row.append(label,value);if(field.sensitive){let shown=false;const toggle=btn('',()=>{shown=!shown;value.type=shown?'text':'password';toggle.replaceChildren(icon(shown?'hide':'eye'));toggle.setAttribute('aria-label',field.label+(shown?' gizlət':' göstər'));});toggle.append(icon('eye'));toggle.setAttribute('aria-label',field.label+' göstər');row.append(toggle);}
+ const row=node('div'),label=node('strong',field.label),value=node('input');row.className='wu-order-field';value.readOnly=true;value.value=field.value??'';value.type='text';value.setAttribute('aria-label',field.label);value.autocomplete='off';
+ row.append(label,value);
  const clipboard=btn('',()=>copy(field.value,status));clipboard.append(icon('copy'));clipboard.setAttribute('aria-label',field.label+' kopyala');row.append(clipboard);return row;
 }
 function section(title){const s=node('section');s.className='wu-order-section';s.append(node('h3',title));return s;}
@@ -59,7 +60,7 @@ export function renderOrderDetail(data,body,notice){
  method.append(mark(data.payment.method==='MirPanel balansı'?'wallet':'card'),node('span',(data.payment.method||'Ödəniş üsulu saxlanmayıb')+(data.payment.last4?' · •••• '+data.payment.last4:'')));
  paymentState.append(mark(data.payment.confirmed?'check':failed?'cross':'clock'),node('span',data.payment.confirmed?'Ödənilib':data.payment.status||'Ödəniş gözlənilir'));if(!data.legacy)pay.append(method);pay.append(paymentState);facts.append(pay);root.append(facts);
  const dates=styled('div',null,'od-dates');
- const compactDate=value=>{const n=Date.parse(value);if(!Number.isFinite(n))return null;const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',day:'numeric',month:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(n).map(x=>[x.type,x.value]));const months=['yanvar','fevral','mart','aprel','may','iyun','iyul','avqust','sentyabr','oktyabr','noyabr','dekabr'];return parts.day+' '+months[Number(parts.month)-1]+' '+parts.year+', '+parts.hour+':'+parts.minute;};
+ const compactDate=value=>Number.isFinite(Date.parse(value))?supportDate(value):null;
  for(const [key,label]of[['created','Sifariş'],['delivered','Təhvil']]){const d=compactDate(data.dates?.[key]);if(d){const row=node('p');row.append(mark(key==='created'?'calendar':'box'),node('span',label+': '+d));dates.append(row);}}
  if(/^\d{4}-\d{2}-\d{2}$/.test(data.expiresOn||'')){const row=node('p');row.append(mark('calendar'),node('span','Ödənilmiş müddətin sonu: '+data.expiresOn.split('-').reverse().join('.')));dates.append(row);}
  const extra=[['confirmed','Ödəniş təsdiqi'],['completed','Tamamlanma'],['cancelled','Ləğv / rədd']].filter(([key])=>compactDate(data.dates?.[key]));

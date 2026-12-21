@@ -4,12 +4,11 @@ function element(tag,text){
  return node;
 }
 
-const bakuTime=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const bakuTime=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 function stamp(value){
  const date=new Date(value);
  if(!value||!Number.isFinite(date.getTime()))return '';
- const parts=Object.fromEntries(bakuTime.formatToParts(date).map(({type,value})=>[type,value]));
- return parts.day+'.'+parts.month+' '+parts.hour+':'+parts.minute;
+ return dateLabel(value)+' · '+bakuTime.format(date);
 }
 const orderRef=row=>'№'+row.code;
 const initials=name=>String(name||'').trim().split(/\s+/).slice(0,2).map(word=>word[0]).join('').toLocaleUpperCase();
@@ -266,56 +265,47 @@ export async function openProblemStock({api,endpoint,source,button,productName,t
 
 const workingDraft='Hesabı yoxladıq, hazırda işləyir ✅ Zəhmət olmasa hesabdan çıxıb e-poçt və şifrəni yenidən daxil edin. Problem davam edərsə, ekran şəkli göndərin.';
 
-function dateLabel(value,includeYear=false,language='az'){
+function dateLabel(value,language='az'){
  const date=new Date(value);
  if(!value||!Number.isFinite(date.getTime()))return '';
  if(language==='az'){
   const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',day:'numeric',month:'numeric',year:'numeric'}).formatToParts(date).map(({type,value})=>[type,value]));
   const months=['yanvar','fevral','mart','aprel','may','iyun','iyul','avqust','sentyabr','oktyabr','noyabr','dekabr'];
-  return Number(parts.day)+' '+months[Number(parts.month)-1]+(includeYear?' '+parts.year:'');
+  return Number(parts.day)+' '+months[Number(parts.month)-1];
  }
- return new Intl.DateTimeFormat(language,{timeZone:'Asia/Baku',day:'numeric',month:'long',...(includeYear?{year:'numeric'}:{})}).format(date);
+ return new Intl.DateTimeFormat(language,{timeZone:'Asia/Baku',day:'numeric',month:'long'}).format(date);
 }
 function renderCurrent(card,actions,line,account,row,t,language,readSecret,status){
  const heading=element('div'),product=element('div'),badge=element('span',t('Hazırda müştəridədir'));
  heading.className='problemStockCurrentHeading';badge.className='problemStockCurrentTag';
- const delivered=dateLabel(account.at,false,language),expires=dateLabel(row.expiresOn,true,language);
+ const delivered=dateLabel(account.at,language),expires=dateLabel(row.expiresOn,language);
  product.append(element('strong',[line.title,line.plan].filter(Boolean).join(' · ')),
   element('small',[delivered&&delivered+' '+t('verildi'),expires&&t('bitir')+' '+expires].filter(Boolean).join(' · ')));
  heading.append(productLogo(line.image,line.title),product,badge);card.insertBefore(heading,actions);
  const values=new Map(account.fields.map(field=>[field.key,field.value]));
- function field(label,show,hidden,copy){
-  const item=element('div'),name=element('span',t(label)),value=element('div',hidden||show),tools=element('div');
+ function field(label,initial,copy){
+  const item=element('div'),name=element('span',t(label)),value=element('div',initial),tools=element('div');
   item.className='problemStockCredential';
   const tool=(icon,label)=>{const b=element('button',icon);b.type='button';b.setAttribute('aria-label',t(label));tools.append(b);return b;};
-  if(hidden){
-   const eye=tool('👁','Göstər / gizlət');eye.setAttribute('aria-pressed','false');
-   eye.onclick=async()=>{
-    const revealed=eye.getAttribute('aria-pressed')==='true';
-    eye.disabled=true;
-    try{value.textContent=revealed?hidden:await show();eye.setAttribute('aria-pressed',String(!revealed));}
-    catch(error){status.textContent=t(error.message);}
-    finally{eye.disabled=false;}
-   };
-  }
-  if(copy)tool('⧉','Kopyala').onclick=async()=>{
-   try{await navigator.clipboard.writeText(hidden?await show():show);}
+  const clip=copy?tool('⧉','Kopyala'):null;
+  if(clip)clip.onclick=async()=>{
+   try{await navigator.clipboard.writeText(value.textContent);}
    catch(error){status.textContent=t(error.message);}
   };
   item.append(name,value,tools);card.insertBefore(item,actions);
+  return next=>{value.textContent=next||'—';if(clip)clip.disabled=!next;};
  }
- if(values.has('email'))field('E-poçt',values.get('email'),null,true);
- const secret=async(...keys)=>{
-  const latest=await readSecret();
-  const value=latest?.fields.find(item=>keys.includes(item.key))?.value;
-  if(!value)throw Error('Təhvil verilən hesab məlumatı tapılmadı.');
-  return value;
- };
- if(values.has('password'))field('Şifrə',()=>secret('password'),'••••••••••',true);
+ if(values.has('email'))field('E-poçt',values.get('email'),true);
  const profile=values.get('roomName')||values.get('profile'),pin=values.has('roomCode')||values.has('pin');
- const pinLine=value=>[profile,'PIN '+value].filter(Boolean).join(' · ');
- if(pin)field('Profil / PIN',async()=>pinLine(await secret('roomCode','pin')),pinLine('••••'),false);
- else if(profile)field('Profil / PIN',profile,null,false);
+ const password=values.has('password')?field('Şifrə','—',true):null;
+ if(profile)field('Otaq',profile,false);
+ const setPin=pin?field('PIN','—',true):null;
+ password?.(null);setPin?.(null);
+ if(password||setPin)void readSecret().then(latest=>{
+  if(!card.isConnected)return;
+  const secret=new Map((latest?.fields||[]).map(item=>[item.key,item.value]));
+  password?.(secret.get('password'));setPin?.(secret.get('roomCode')||secret.get('pin'));
+ }).catch(()=>{if(card.isConnected)status.textContent=t('Təhvil verilən hesab məlumatı tapılmadı.');});
  const count=account.history?.length||0,history=element('div',t('Köhnə hesablar')+' ('+count+') · '+t(count?'əvəzləmə olub':'əvəzləmə olmayıb'));
  history.className='problemStockHistory';card.append(history);
 }

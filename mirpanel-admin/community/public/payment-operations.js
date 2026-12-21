@@ -1,8 +1,9 @@
+import {supportDate} from './support-staff-display.js?v=support-q-1';
 const names={all:'Hamısı',success:'Uğurlu',failed:'Uğursuz'},methods={'apple-pay':'Apple Pay','google-pay':'Google Pay',birbank:'Birbank',m10:'m10',card:'Bank kartı',wallet:'Balans','card-to-card':'Kartdan karta',unknown:'Üsul qeydə alınmayıb'};
 const money=v=>(Number(v)/100).toFixed(2).replace('.',',')+' ₼';
 const paths={all:'M4 6h16M7 12h10M10 18h4',success:'m8 12 3 3 5-6',failed:'m8 8 8 8M16 8l-8 8',purchase:'M3 3h2l3 12h11l2-9H6M9 20h.01M18 20h.01',topup:'M3 8h18M16 14h5',money:'M8 9h8m-8 6h8m-4-8v10',search:'m16 16 5 5',plus:'M12 5v14M5 12h14'};
 function icon(el,kind){const n=el('span',{'aria-hidden':'true',class:'paymentIcon'});n.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+(['success','failed','search'].includes(kind)?'<circle cx="12" cy="12" r="9"/>':'')+(kind==='topup'||kind==='money'?'<rect x="3" y="4" width="18" height="17" rx="3"/>':'')+'<path d="'+(paths[kind]||paths.all)+'"/></svg>';return n;}
-const date=v=>{if(!v||!Number.isFinite(Date.parse(v)))return 'Tarix qeydə alınmayıb';return new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(v));};
+const date=v=>Number.isFinite(Date.parse(v))?supportDate(v):'Tarix qeydə alınmayıb';
 export function mountPayments({content,api,el,button,link,validate,onUnauthorized,readOnly=false,ui={},initial,initialRequest,onData}){
  const css=el('link',{rel:'stylesheet',href:'/community-assets/payment-operations.css?v=cash-summary-1'});document.head.append(css);
  const events=new AbortController();let searchTimer;

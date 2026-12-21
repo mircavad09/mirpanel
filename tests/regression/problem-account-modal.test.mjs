@@ -4,7 +4,7 @@ import {createServer} from 'node:http';
 import {mkdir,readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 
-test('current delivery is masked, replacement is gated and checking an account only opens a draft',{timeout:60000},async()=>{
+test('current delivery is shown by the authorized reader, replacement is gated and checking an account only opens a draft',{timeout:60000},async()=>{
  const playwright=process.env.MIRPANEL_PLAYWRIGHT;
  const {chromium}=await import(playwright?pathToFileURL(playwright).href:'playwright');
  const browser=await chromium.launch(process.platform==='win32'?{channel:'chrome'}:{});
@@ -48,19 +48,17 @@ test('current delivery is masked, replacement is gated and checking an account o
    const open=page.getByRole('button',{name:'Aç',exact:true}),dialog=page.getByRole('dialog');
    await open.click();
    await dialog.getByText('numune@example.com',{exact:true}).waitFor();
-   assert.equal(await dialog.getByText('Test-Pass-123',{exact:true}).count(),0);
    assert.equal(await dialog.getByText('other@example.invalid',{exact:true}).count(),0);
    await dialog.getByText('AP',{exact:true}).waitFor();
    assert.equal(await dialog.getByRole('button',{name:/Satıcıya göndər/}).isVisible(),true);
    assert.equal(await dialog.getByLabel('Yeni e-poçt').isDisabled(),true);
    assert.equal(await dialog.getByLabel('Yeni şifrə').isDisabled(),true);
    assert.equal(await dialog.getByRole('button',{name:/Əvəzləməni göndər/}).isDisabled(),true);
-   assert.equal(await page.evaluate(()=>secretReads),0);
-   assert.deepEqual(await page.evaluate(()=>calls),['open']);
-   if(output)await dialog.screenshot({path:output+'/modal-'+width+'.png'});
-   await dialog.getByRole('button',{name:'Göstər / gizlət'}).first().click();
    await dialog.getByText('Test-Pass-123',{exact:true}).waitFor();
    assert.equal(await page.evaluate(()=>secretReads),1);
+   assert.equal(await dialog.getByRole('button',{name:'Göstər / gizlət'}).count(),0);
+   assert.deepEqual(await page.evaluate(()=>calls),['open']);
+   if(output)await dialog.screenshot({path:output+'/modal-'+width+'.png'});
    await dialog.getByRole('button',{name:/Hesab işləyir/}).click();
    assert.equal(await dialog.count(),0);
    assert.equal(await page.getByRole('textbox',{name:'Cavab'}).inputValue(),'Hesabı yoxladıq, hazırda işləyir ✅ Zəhmət olmasa hesabdan çıxıb e-poçt və şifrəni yenidən daxil edin. Problem davam edərsə, ekran şəkli göndərin.');

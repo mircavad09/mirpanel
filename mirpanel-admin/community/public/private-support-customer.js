@@ -4,7 +4,7 @@ import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMes
 import {staffSupportAfterHours,supportProblemConfirmation} from './support-staff-display.js?v=support-design-a-1';
 import {supportOutbox} from './support-outbox.js?v=support-send-p-1';
 import {customerNotifications} from './support-customer-notify.js?v=chat-faq-2';
-import {orderChatCard,orderChatFeed,readChatBell} from './order-chat-cards.js?v=item-notices-1';
+import {orderChatCard,orderChatFeed,readChatBell} from './order-chat-cards.js?v=support-q-1';
 import {playCheckoutSound} from '/checkout-sounds.js?v=bell-939-1';
 import {mountSupportFaq} from './support-faq-ui.js?v=support-design-a-1';
 import {typingBubble,typingReporter} from './support-typing.js?v=mobile-images-1';
