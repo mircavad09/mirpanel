@@ -78,10 +78,10 @@ export function mountOwnerTeam(main,request,getProducts){
   const box=h('div',{class:'ownerJournal'},h('div',{class:'ownerJournalChips'},chips),feedback,entries,more);
   const dialog=modal(account?((stats?.members?.[account.id]?.name||account.login)+' · Fəaliyyət jurnalı'):'Fəaliyyət jurnalı',box);dialog.classList.add('ownerJournalDialog');
   function render(){
-   const today=ownerDay(Date.now()),yesterday=ownerDay(Date.now()-86400000),dayName=new Intl.DateTimeFormat('az',{...baku,day:'numeric',month:'long'});
+   const today=ownerDay(Date.now()),yesterday=ownerDay(Date.now()-86400000);
    const sections=[];let day;
    for(const e of groupOwnerEvents(rows)){
-    if(day!==e.day){day=e.day;sections.push(h('section',{},h('h3',{},(day===today?'Bu gün · ':day===yesterday?'Dünən · ':'')+dayName.format(new Date(e.created_at)))));}
+    if(day!==e.day){day=e.day;sections.push(h('section',{},h('h3',{},(day===today?'Bu gün · ':day===yesterday?'Dünən · ':'')+joinedDate(e.created_at))));}
     const link=(text,href)=>h('a',{href,target:'_blank',rel:'noopener'},text);
     const kind=e.action.startsWith('support.')?'chat':e.action.startsWith('order.')?'order':e.action.startsWith('seller.balance_')?'balance':'log';
     const order=e.orderCode&&link('№'+e.orderCode,'/admin.html?paymentOrder='+encodeURIComponent(e.orderCode)+'#paymentOrders');

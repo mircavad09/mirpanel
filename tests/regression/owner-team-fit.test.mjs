@@ -54,6 +54,7 @@ test('team cards fit long seller data at all four widths', {timeout:60000}, asyn
    await page.locator('.ownerTeamHeader').getByRole('button',{name:'Fəaliyyət jurnalı'}).click();
    const journal=page.locator('.ownerJournalDialog');await journal.getByText(/15 dəfə/).waitFor();
    assert.equal(await journal.locator('.ownerJournalRow').count(),1);
+   assert.match(await journal.locator('h3').innerText(),/22 dekabr/i);
    if(out)await journal.screenshot({path:out+'/journal-'+width+'.png'});
    await page.close();
   }
