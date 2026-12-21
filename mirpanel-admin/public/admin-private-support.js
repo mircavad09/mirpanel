@@ -1,15 +1,15 @@
 import '/team-i18n.js?v=bulk-replacement-1';
-import {mountSupportDesk,supportSummaryPolling} from '/community-assets/private-support-staff.js?v=mobile-images-1';
+import {mountSupportDesk,supportSummaryPolling} from '/community-assets/private-support-staff.js?v=support-send-p-1';
 import {mountSupportAI} from '/community-assets/support-ai-admin.js?v=human-support-1';
 if(!window.mirpanelPrivateSupportAdmin){window.mirpanelPrivateSupportAdmin=true;
- let viewCsrf='';
+ let viewCsrf='',sendCsrf='';
  const api=async(action,body,query='',{signal,keepalive=false}={})=>{const c=new AbortController(),timer=setTimeout(()=>c.abort(),action==='assist'?75000:action==='upload'?60000:12000);try{
   const options={credentials:'same-origin',cache:'no-store',signal:signal?AbortSignal.any([c.signal,signal]):c.signal,keepalive};if(body){
-   let token=action==='view'?viewCsrf:'';
-   if(!token){const r=await fetch('/api/session',options);if(!r.ok)throw Object.assign(Error('Admin sessiyası bitib.'),{status:r.status});token=(await r.json()).csrfToken;if(action==='view')viewCsrf=token;}
+   let token=action==='view'?viewCsrf:keepalive&&action==='send'?sendCsrf:'';
+   if(!token){const r=await fetch('/api/session',options);if(!r.ok)throw Object.assign(Error('Admin sessiyası bitib.'),{status:r.status});token=(await r.json()).csrfToken;if(action==='view'){viewCsrf=token;sendCsrf=token;}if(action==='send')sendCsrf=token;}
    Object.assign(options,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':token},body:JSON.stringify(body)});
   }
-  const r=await fetch((action.startsWith('wallet/')?'/api/admin/community/':'/api/admin/community/support/')+action+query,options),d=await r.json();if(!r.ok)throw Object.assign(Error(d.error||'Dəstək yüklənmədi.'),{status:r.status});return d;
+  const r=await fetch((action.startsWith('wallet/')?'/api/admin/community/':'/api/admin/community/support/')+action+query,options),d=await r.json();if(!r.ok){if(r.status===401||r.status===403)sendCsrf='';throw Object.assign(Error(d.error||'Dəstək yüklənmədi.'),{status:r.status});}return d;
  }finally{clearTimeout(timer);}};
  const css=document.createElement('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=support-profile-n-1';css.dataset.privateSupport='';document.head.append(css);
  const bar=document.createElement('aside'),link=document.createElement('a');link.href='/admin.html#canli-destek';bar.hidden=true;(document.querySelector('.topbar')||document.body).append(bar);supportSummaryPolling({api,container:bar,link,onProblem:event=>{open();void desk?.openNewReport(event).catch(()=>{});},onThread:id=>{document.querySelector('[data-view="liveSupport"]')?.click();open();requestAnimationFrame(()=>void desk?.openThread(id).catch(()=>{}));}});
