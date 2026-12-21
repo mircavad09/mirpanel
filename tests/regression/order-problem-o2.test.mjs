@@ -77,6 +77,7 @@ test('two authenticated Chromium sessions report, respond and report again',{tim
     await admin.waitForFunction(()=>document.querySelector('.teamProblemLogo img')?.naturalWidth>0);
     const measures=await admin.locator('.teamDialog').evaluate(d=>({row:Math.round(d.querySelector('.teamProblemProducts label').getBoundingClientRect().height),overflow:d.scrollWidth-d.clientWidth,radio:Math.round(d.querySelector('[type=radio]').getBoundingClientRect().width),image:d.querySelector('.teamProblemLogo img').naturalWidth}));
     assert(measures.row>=44&&measures.row<=64&&measures.overflow<=0&&measures.radio>=16&&measures.radio<=20&&measures.image>0);console.log('O2_ONE_PRODUCT',width,measures);
+    assert(await admin.locator('.teamDialog').evaluate(d=>d.getBoundingClientRect().height<innerHeight));
     if(out&&posts===0)await admin.screenshot({path:out+'/actual-dialog-'+width+'.png'});
     const response=admin.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/problem'));
     await form.evaluate(f=>{f.requestSubmit();f.requestSubmit();});const result=await response;
@@ -97,6 +98,7 @@ test('two authenticated Chromium sessions report, respond and report again',{tim
    await customer.goto(h.base+'/profil?tab=sifarislerim&order='+original.order_code);
    const dst=customer.locator('[data-order-id="'+id+'"]');await dst.getByText('Sizdən cavab gözlənilir',{exact:true}).waitFor().catch(async e=>{throw Error(JSON.stringify({url:new URL(customer.url()).pathname,diagnostic,cards:await customer.locator('[data-order-id]').count(),status:await dst.locator('.browser-order-status').allTextContents(),modules:await customer.evaluate(()=>[!!window.mountBrowserOrders,!!window.mirpanelOrderInfoRequest,!!window.MirpanelPreview,!!window.MirpanelStorefrontView])}),{cause:e});});
    assert.equal(await dst.getAttribute('open'),'');await dst.getByText('Sizin göndərdiyiniz',{exact:true}).waitFor();await dst.locator('dd').filter({hasText:'numune@example.com'}).waitFor();
+   assert.equal(await dst.getByText('Sifarişiniz hazırlanır.',{exact:true}).isVisible(),false);
    await dst.getByRole('link',{name:/password-reset/}).waitFor();
    if(out)await dst.screenshot({path:out+'/actual-customer-'+width+'.png'});
    await dst.getByText('🔑 Şifrəni yenilə',{exact:true}).click();await dst.locator('input[name=password]').fill('Test-Pass-123@@@');

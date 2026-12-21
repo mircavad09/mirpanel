@@ -690,7 +690,7 @@ function netflixScreen(animation,create){
     if(list.childElementCount){
      box.replaceChildren(heading,list);box.hidden=false;
      if(line.ownAccount&&['renewal_waiting','preparing'].includes(orderStatus)){
-      const status=document.createElement('p');
+      const status=document.createElement('p');if(orderStatus==='preparing')status.dataset.submittedPreparing='';
       const day=typeof data.lastPaidOn==='string'?data.lastPaidOn.split('-').reverse().join('.'):null;
       status.textContent=orderStatus==='preparing'?'Sifarişiniz hazırlanır.':day?
        'Yeniləmə ödənişi qəbul edilib. Mövcud abunəliyiniz '+day+' bitəndə aktivləşdiriləcək.':

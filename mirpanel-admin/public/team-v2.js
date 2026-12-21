@@ -261,7 +261,7 @@
   const send=el('button',{type:'submit',class:'btn primary',disabled:true},t('problem.submit'));
   const productLabel=el('fieldset',{class:'teamProblemProducts'},el('legend',{},problemText('Hansı məhsul?','Which product?')));
   const form=el('form',{class:'teamProblemForm'},reason,productLabel,el('label',{},problemText('Qeyd (müştəri görəcək)','Note (visible to the customer)'),note),error,el('div',{class:'teamDialogActions'},cancel,send));
-  const d=dialog(t('problem.title'),form);d.classList.add('sellerOrderSheet');cancel.onclick=()=>d.close();
+  const d=dialog(t('problem.title'),form);d.dataset.mobileInline='';d.classList.add('sellerOrderSheet');cancel.onclick=()=>d.close();
   const path='/api/team/orders/'+encodeURIComponent(id)+'/problem';
   const requestId=crypto.randomUUID();let sending=false,defaultNote='';
   if(renewal)reason.onchange=()=>{
