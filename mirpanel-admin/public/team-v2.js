@@ -190,7 +190,7 @@
  function paintCards(){
   for(const card of cards()){
    if(team?.role==='seller'&&card.classList.contains('sellerOrderCard')){if(!card.classList.contains('spotifyClaimCard'))paintPasswordReview(card,card.dataset.paymentOrderId,states[card.dataset.paymentOrderId]);continue;}
-   const id=card.dataset.paymentOrderId,terminal=card.querySelector('.statusPill:is(.status-completed,.status-cancelled,.status-rejected,.status-expired)'),s=terminal?null:states[id],actions=card.querySelector('.paymentOrderActions');
+   const id=card.dataset.paymentOrderId,terminal=card.querySelector('.statusPill:is(.status-completed,.status-cancelled,.status-rejected,.status-expired)'),record=states[id],s=terminal||record?.historyOnly?null:record,actions=card.querySelector('.paymentOrderActions');
    let badge=card.querySelector('.teamInfoBadge');
    if(s?.customerUpdated){const label=s.reason==='password'?t('seller.orders.passwordUpdated'):t('status.updatedBadge');
     // Under the product info (first column), not as its own grid cell: the product stays left, money + buttons right.
@@ -212,15 +212,23 @@
    if(label){if(!tag){tag=el('span',{class:'teamOrderActor','data-team-no-translate':''});meta.append(tag);}if(tag.textContent!==label)tag.textContent=label;}else tag?.remove();
    // Main status pill shows the info-request state; Təhvil et stays locked until the customer answers.
    const pill=card.querySelector('.paymentOrderCardMeta .statusPill, .teamOrderTitle .sellerOrderBadge');
-   if(pill){if(s){if(pill.dataset.teamOrig==null)pill.dataset.teamOrig=pill.textContent;const want=s.customerUpdated?problemText('Hazırlanır','Preparing'):problemText('Sizdən cavab gözlənilir','Waiting for customer response');if(pill.textContent!==want)pill.textContent=want;pill.classList.toggle('status-info-waiting',!s.customerUpdated);pill.classList.remove('status-info-updated');}
+   if(pill){if(s){if(pill.dataset.teamOrig==null)pill.dataset.teamOrig=pill.textContent;const want=(lang()==='az'?s.presentation?.label:s.presentation?.en)||(s.customerUpdated?problemText('Hazırlanır','Preparing'):problemText('Sizdən cavab gözlənilir','Waiting for customer response'));if(pill.textContent!==want)pill.textContent=want;pill.classList.toggle('status-info-waiting',!s.customerUpdated);pill.classList.remove('status-info-updated');}
     else if(pill.dataset.teamOrig!=null){pill.textContent=pill.dataset.teamOrig;delete pill.dataset.teamOrig;pill.classList.remove('status-info-waiting','status-info-updated');}}
    let timeline=card.querySelector('.teamProblemHistory');
-   if(s?.createdAt&&actions){
-    if(!timeline){timeline=el('p',{class:'teamProblemHistory'});actions.append(timeline);}
+   if((s?.createdAt||record?.history?.length)&&actions){
+    if(!timeline){timeline=el('div',{class:'teamProblemHistory'});actions.append(timeline);}
     const time=value=>new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(value));
-    const labels=[problemText('✓ Problem göndərildi','✓ Problem sent')+' · '+time(s.createdAt)];
-    if(s.readAt)labels.push(problemText('Müştəri gördü','Seen by customer')+' · '+time(s.readAt));
-    if(timeline.textContent!==labels.join(' • '))timeline.textContent=labels.join(' • ');
+    const date=value=>new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',day:'numeric',month:'long'}).format(new Date(value));
+    const entries=record.history||[s],key=JSON.stringify([entries,s?.readAt,s?.customerUpdated,s?.updatedAt]);
+    if(timeline.dataset.version!==key){timeline.dataset.version=key;timeline.replaceChildren();
+     for(const x of entries){const result=({sent:'Mail göndərildi',failed:'Mail getmədi',pending:'Mail növbədədir',unknown:'Mail statusu məlum deyil'})[x.state];
+      const row=el('div',{},[problemText('✓ Problem göndərildi','✓ Problem sent'),date(x.createdAt),time(x.createdAt),x.by,result].filter(Boolean).join(' · '));
+      if(x.retryKey&&!team){const retry=el('button',{type:'button',class:'btn compact'},'Yenidən göndər');retry.onclick=async()=>{retry.disabled=true;try{await api('/api/admin/community/mail-monitor/retry',{method:'POST',body:{source:'customer',id:x.retryKey,confirm:true}});toast('Məktub yenidən növbəyə alındı.','ok');loadingIds='';void refreshStates();}catch(e){toast(e.message,'error');retry.disabled=false;}};row.append(' ',retry);}
+      timeline.append(row);
+     }
+     if(s?.readAt)timeline.append(el('div',{},problemText('Müştəri gördü','Seen by customer')+' · '+time(s.readAt)));
+     if(s?.customerUpdated&&s.updatedAt)timeline.append(el('div',{},problemText('Müştəri şifrəni yenilədi','Customer updated the password')+' · '+time(s.updatedAt)));
+    }
    }else timeline?.remove();
    // Waiting orders cannot be delivered until the requested information arrives.
    for(const d of card.querySelectorAll('[data-order-delivery],[data-renewal-complete]')){d.hidden=!!s&&!s.customerUpdated;}
@@ -252,10 +260,10 @@
   const error=el('p',{class:'formError',role:'alert'}),cancel=el('button',{type:'button',class:'btn'},t('common.cancel'));
   const send=el('button',{type:'submit',class:'btn primary',disabled:true},t('problem.submit'));
   const productLabel=el('fieldset',{class:'teamProblemProducts'},el('legend',{},problemText('Hansı məhsul?','Which product?')));
-  const form=el('form',{class:'teamProblemForm'},reason,productLabel,el('label',{},t('problem.note'),note),error,el('div',{class:'teamDialogActions'},cancel,send));
+  const form=el('form',{class:'teamProblemForm'},reason,productLabel,el('label',{},problemText('Qeyd (müştəri görəcək)','Note (visible to the customer)'),note),error,el('div',{class:'teamDialogActions'},cancel,send));
   const d=dialog(t('problem.title'),form);d.classList.add('sellerOrderSheet');cancel.onclick=()=>d.close();
   const path='/api/team/orders/'+encodeURIComponent(id)+'/problem';
-  let sending=false,defaultNote='';
+  const requestId=crypto.randomUUID();let sending=false,defaultNote='';
   if(renewal)reason.onchange=()=>{
    note.value=reason.value==='password'?defaultNote:'';
    note.required=['password','other'].includes(reason.value);
@@ -267,9 +275,10 @@
     for(const p of products){
      const radio=el('input',{type:'radio',name:'productLineId',value:p.id,required:true});
      radio.checked=products.length===1;
-     const row=el('label',{},radio);
-     if(p.image)try{const url=new URL(p.image,location.origin);if(url.protocol==='https:'&&!url.username&&!url.password)row.append(el('img',{src:url.href,alt:'',width:24,height:24}));}catch{}
-     row.append([p.title,p.plan,products.filter(other=>other.index===p.index).length>1?(p.unit+1)+'-ci hesab':''].filter(Boolean).join(' · '));productLabel.append(row);
+     const initial=String(p.title||'?').trim().charAt(0).toUpperCase()||'?';
+     const logo=el('span',{class:'teamProblemLogo','aria-hidden':'true'},initial),row=el('label',{},radio,logo);
+     if(p.image)try{const url=new URL(p.image,'https://mirpanel.com/');if(url.protocol==='https:'&&!url.username&&!url.password){const img=el('img',{alt:'',width:28,height:28});img.addEventListener('error',()=>logo.replaceChildren(initial),{once:true});img.src=url.href;logo.replaceChildren(img);}}catch{}
+     row.append(el('span',{class:'teamProblemTitle'},[p.title,p.plan,products.filter(other=>other.index===p.index).length>1?(p.unit+1)+'-ci hesab':''].filter(Boolean).join(' · ')));productLabel.append(row);
     }
     let revision=0;
     productLabel.onchange=async()=>{
@@ -288,9 +297,9 @@
    try{
     const selectedReason=renewal?reason.value:'password';
     const productLineId=new FormData(form).get('productLineId');
-    const r=await api(path,{method:'POST',body:{reason:selectedReason,note:note.value.trim(),productLineId}});
-    d.close();toast(r.duplicate?t('problem.duplicate'):t('problem.sent'),'ok');
-    states[id]={...(r.duplicate?states[id]:{createdAt:r.createdAt}),status:'waiting_customer',statusLabel:r.statusLabel,reason:r.reason||selectedReason,customerUpdated:false};paintCards();
+    const r=await api(path,{method:'POST',body:{reason:selectedReason,note:note.value.trim(),productLineId,requestId}});
+    d.close();toast(t('problem.sent'),'ok');
+    if(!r.duplicate){states[id]={id:r.id,createdAt:r.createdAt,status:'waiting_customer',statusLabel:r.statusLabel,reason:r.reason||selectedReason,customerUpdated:false};paintCards();}
     loadingIds='';void refreshStates();
     document.dispatchEvent(new Event(team?.role==='seller'?'mirpanel:seller-order-change':'mirpanel:admin-order-change'));
    }catch(err){error.textContent=err.message;}finally{sending=false;send.disabled=cancel.disabled=false;}

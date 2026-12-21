@@ -122,7 +122,8 @@ try{
  console.log('Appearance T2 PASS');
  console.log('T2 PASS');
  const jobs=()=>pool.query("select event_key,state,attempts from mirpanel_community.customer_order_mail where order_id=$1 and event_key like 'password-correction:%' order by created_at",[id]).then(x=>x.rows);
- const duplicate=await Promise.all([v2.report(actor('seller'),order,input),v2.report(actor('staff'),order,input)]);
+ const originalRequest=(await v2.states([id]))[id].id;
+ const duplicate=await Promise.all([v2.report(actor('seller'),order,{...input,requestId:originalRequest}),v2.report(actor('seller'),order,{...input,requestId:originalRequest})]);
  assert(duplicate.every(x=>x.duplicate));assert.equal((await jobs()).length,1);
  await pool.query("update mirpanel_community.customer_order_mail set next_at=now()+interval '1 day' where event_key not like 'password-correction:%'");
  const sent=[];

@@ -33,7 +33,7 @@ test('admin radio picker and customer problem card at 390 and 1280 pixels',{time
  const output=process.env.MIRPANEL_O_SHOTS;
  const id='00000000-0000-4000-8000-000000000121';
  const requestId='00000000-0000-4000-8000-000000000122';
- const products=[{id:id+':0:0',title:'Netflix Şəxsi',plan:'1 aylıq',index:0,unit:0},{id:id+':1:0',title:'Spotify Premium (Öz hesabınız)',index:1,unit:0}];
+ const products=[{id:id+':0:0',title:'Netflix Şəxsi',plan:'1 aylıq',index:0,unit:0,image:'uploads/products/test-logo.svg?v=1'},{id:id+':1:0',title:'Spotify Premium (Öz hesabınız) · 1 Ay (Öz hesabınızda aktiv edilir)',index:1,unit:0,image:'uploads/products/test-logo.svg?v=1'},{id:id+':2:0',title:'CapCut',plan:'1 aylıq',index:2,unit:0,image:'uploads/products/test-logo.svg?v=1'}];
  const at='2026-12-18T10:21:00Z';
  const req={id:requestId,orderId:id,product:products[1].title,reason:'password',reasonLabel:'Şifrə yanlışdır',status:'waiting_customer',customerStatus:'needs_info',statusLabel:'Sizdən cavab gözlənilir',productLineId:products[1].id,parts:[{text:'Daxil etdiyiniz şifrə yanlışdır. '},{text:'accounts.spotify.com/password-reset',href:'https://accounts.spotify.com/password-reset'}]};
  const markup=`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>body{background:#101317;color:#eee;font:14px system-ui;margin:12px}main{max-width:720px;margin:auto}#browserOrders{min-width:0}</style>`;
@@ -43,10 +43,11 @@ test('admin radio picker and customer problem card at 390 and 1280 pixels',{time
    const page=await browser.newPage({viewport:{width,height:820}});
    page.setDefaultTimeout(8000);
    let selected,posted,seen;
+   await page.route('https://mirpanel.com/uploads/products/test-logo.svg*',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28"><circle cx="14" cy="14" r="14" fill="green"/></svg>'}));
    await page.route('https://orders-o.test/**',async route=>{
     const path=new URL(route.request().url()),json=data=>route.fulfill({json:data});
     if(path.pathname==='/admin')return route.fulfill({contentType:'text/html; charset=utf-8',body:markup+
-     `<link rel="stylesheet" href="/team-v2.css"><main><article data-payment-order-id="${id}"><div class="paymentOrderCardMeta"><span class="statusPill status-preparing">Hazırlanır</span></div><div class="paymentOrderActions"><button data-order-delivery>Təhvil et</button></div></article></main><script src="/team-v2.js"></script>`});
+     `<link rel="stylesheet" href="/admin.css"><link rel="stylesheet" href="/team-v2.css"><link rel="stylesheet" href="/team-seller-finance.css"><link rel="stylesheet" href="/admin-mobile-v2.css"><main><article data-payment-order-id="${id}"><div class="paymentOrderCardMeta"><span class="statusPill status-preparing">Hazırlanır</span></div><div class="paymentOrderActions"><button data-order-delivery>Təhvil et</button></div></article></main><script src="/team-v2.js"></script>`});
     if(path.pathname==='/customer')return route.fulfill({contentType:'text/html; charset=utf-8',body:markup+
      `<link rel="stylesheet" href="/browser-orders.css"><main class="account-panel"><section id="browserOrders"></section><p id="browserOrdersError"></p><button id="browserOrdersMore"></button><dialog id="browserReceipt"><button id="browserReceiptClose">Bağla</button><div id="browserReceiptContent"></div></dialog></main><script src="/browser-orders.js"></script>`});
     if(path.pathname.endsWith('/info-requests')&&path.pathname.includes('/team/'))return json({requests:posted?{[id]:{createdAt:at,readAt:'2026-12-18T10:22:00Z',reason:'password'}}:{}});
@@ -64,7 +65,8 @@ test('admin radio picker and customer problem card at 390 and 1280 pixels',{time
     if(path.pathname.endsWith('/my-orders'))return json({accountId:'example',orders:[{id,orderCode:'TEST-121',createdAt:at,product:products[1].title,status:'preparing',amount:5.49,items:[{title:products[1].title,planName:'1 ay',quantity:1}]}]});
     if(path.pathname.startsWith('/api/'))return json({csrfToken:'fixture'});
     const file=path.pathname.slice(1);
-    const files={'team-v2.js':'mirpanel-admin/public/team-v2.js','team-v2.css':'mirpanel-admin/public/team-v2.css','browser-orders.js':'browser-orders.js','browser-orders.css':'browser-orders.css','order-info-request.js':'order-info-request.js','order-info-request.css':'order-info-request.css','order-card-presentation.mjs':'order-card-presentation.mjs'};
+    if(path.pathname==='/assets/test-logo.svg')return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28"><circle cx="14" cy="14" r="14" fill="green"/></svg>'});
+    const files={'admin.css':'mirpanel-admin/public/admin.css','admin-mobile-v2.css':'mirpanel-admin/public/admin-mobile-v2.css','team-seller-finance.css':'mirpanel-admin/public/team-seller-finance.css','team-v2.js':'mirpanel-admin/public/team-v2.js','team-v2.css':'mirpanel-admin/public/team-v2.css','browser-orders.js':'browser-orders.js','browser-orders.css':'browser-orders.css','order-info-request.js':'order-info-request.js','order-info-request.css':'order-info-request.css','order-card-presentation.mjs':'order-card-presentation.mjs'};
     return files[file]?route.fulfill({body:readFileSync(files[file]),contentType:file.endsWith('.css')?'text/css':'text/javascript'}):route.fulfill({status:404,body:''});
    });
    await page.goto('https://orders-o.test/admin');
@@ -75,7 +77,10 @@ test('admin radio picker and customer problem card at 390 and 1280 pixels',{time
    await page.getByRole('radio',{name:/Spotify/}).check();
    await page.waitForFunction(()=>!document.querySelector('.teamProblemForm [type=submit]').disabled);
    assert.equal(selected,products[1].id);
-   if(output)await page.locator('.teamDialog').screenshot({path:output+'/admin-'+width+'.png'});
+   if(output)await page.screenshot({path:output+'/admin-'+width+'.png'});
+   const dimensions=await page.locator('.teamDialog').evaluate(d=>({height:[...d.querySelectorAll('.teamProblemProducts label')].map(e=>Math.round(e.getBoundingClientRect().height)),overflow:d.scrollWidth-d.clientWidth,radio:[...d.querySelectorAll('[type=radio]')].map(e=>Math.round(e.getBoundingClientRect().width)),images:[...d.querySelectorAll('.teamProblemProducts img')].map(e=>e.naturalWidth)}));
+   console.log('O2_PICKER',width,dimensions);
+   assert(dimensions.height.every(h=>h>=44&&h<=64));assert(dimensions.overflow<=0);assert(dimensions.radio.every(w=>w>=16&&w<=20));assert(dimensions.images.length===3&&dimensions.images.every(w=>w>0));
    await send.click();
    await page.getByText(/Müştəri gördü · 14:22/).waitFor();
    assert.equal(posted,products[1].id);

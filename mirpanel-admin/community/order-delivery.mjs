@@ -3,6 +3,7 @@ import {retainedDeliverySQL} from './completed-refund-units.mjs';
 import {liveDeliverySQL,readUsableDelivery,deliveryCredentialError} from './delivery-credentials.mjs';
 import {recordedProblemProduct} from '../team/order-problem-product.mjs';
 import {passwordCorrectionMail} from './password-correction.mjs';
+import {customerNotice,problemMailMessage,reasonLabels} from '../team/team-v2.mjs';
 import {problemStockMail} from './problem-stock.mjs';
 import {noReplacementHold} from './replacement-stock-hold.mjs';
 import {createHmac} from 'node:crypto';
@@ -568,7 +569,7 @@ export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCat
     from mirpanel_community.wallet_topups t join mirpanel_community."user" u on u.id=t.user_id where t.id=$1`,[job.topup_id])).rows[0]:(await pool.query(`select o.*,l.user_id as owner_user_id,d.id as delivery_id,d.line_index,d.quantity as delivered_quantity,coalesce(ct.name,u.name) as name,u.name as account_name,u.email,u."emailVerified",ct.email as contact_email,ct.phone
    from public.payment_orders o join ${O} l on l.order_id=o.id join mirpanel_community."user" u on u.id=l.user_id left join mirpanel_community.customer_order_contacts ct on ct.order_id=o.id left join ${D} d on d.id=$2
    where o.id=$1 and ($2::uuid is null or d.id is not null and ${liveDeliverySQL('d')})`,[job.order_id,job.delivery_id])).rows[0];
-   const correction=job.event_key.startsWith('password-correction:');
+   const correction=job.event_key.startsWith('password-correction:')||job.event_key.startsWith('order-problem:');
    const receipt=job.event_key.startsWith('receipt:');
    const cancellation=job.event_key.startsWith('cancellation:');
    const passwordNotice=job.event_key.startsWith('netflix-password:');
@@ -605,12 +606,13 @@ export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCat
      const replacementMessage=replacementNotice?{user:{email:o.email},subject:'Hesabınız əvəzləndi — Sifariş № '+o.order_code,textBody:'Hesabınız əvəzləndi. Yeni hesab və əvəzləmə tarixi Sifarişlərim bölməsində göstərilir. Mövcud xidmət müddəti və zəmanət dəyişməyib. '+origin+'/profil?tab=sifarislerim&order='+encodeURIComponent(o.order_code)}:null;
      let correctionMessage;
      if(correction){
-      const lookup=await pool.query(`select note,to_jsonb(r)->>'product_line_id' product_line_id from mirpanel_community.order_info_requests r where id=$1 and order_id=$2 and user_id=$3 and reason='password'`,[job.event_key.slice('password-correction:'.length),job.order_id,o.owner_user_id])
+      const lookup=await pool.query(`select reason,note,product_line_id from mirpanel_community.order_info_requests r where id=$1 and order_id=$2 and user_id=$3`,[job.event_key.split(':')[1],job.order_id,o.owner_user_id])
        .catch(()=>{throw Object.assign(Error('Password correction lookup failed'),{deliveryDisposition:'retry',providerNotCalled:true});});
       if(!lookup.rowCount)throw Object.assign(Error('Password correction unavailable'),{deliveryDisposition:'failed'});
       const selected=recordedProblemProduct(o,lookup.rows[0].product_line_id);
       const mailOrder=selected?{...o,product_title:selected.title,plan_name:selected.plan}:o;
-      correctionMessage=passwordCorrectionMail(mailOrder,origin,{note:lookup.rows[0].note,security:passwordSecurity});
+      const {reason,note}=lookup.rows[0];
+      correctionMessage=reason==='password'?passwordCorrectionMail(mailOrder,origin,{note,security:passwordSecurity}):{user:{email:o.email},...problemMailMessage({orderCode:o.order_code,product:mailOrder.product_title,reason:reasonLabels(reason,note).az,notice:customerNotice(reason,{product:mailOrder.product_title}),link:origin+'/sifarislerim?order='+encodeURIComponent(o.order_code)})};
      }
      const problemReplacement=job.event_key.startsWith('replacement:problem:');
      const message=problemReplacement?await problemStockMail(pool,passwordSecurity,o,job,origin):correctionMessage??replacementMessage??adminMessage??(active?subscriptionReminderMail(job,active,origin):job.topup_id?topupMail(job,o,origin):cancellation?await cancellationMail(job,o,origin,pool):receipt?receiptReviewMail(o,origin):passwordNotice||netflixRenewalNotice?roomPasswordMail(job,o,origin):orderMail(o,origin,{records,catalog}));

@@ -726,6 +726,10 @@ function netflixScreen(animation,create){
    }
   }
  }
+ on(document,'mirpanel:order-inputs-changed',event=>{
+  const order=root.querySelector('[data-order-id="'+CSS.escape(event.detail)+'"]');if(!order?.open)return;
+  clearCustomerInputs(order);void loadCustomerInputs(order);
+ });
  root.addEventListener('toggle',e=>{
   if(!e.target.matches?.('[data-order-id]')||!e.target.isConnected)return;
   if(e.target.open){for(const other of root.querySelectorAll('[data-order-id][open]'))if(other!==e.target)other.open=false;expandedOrders.clear();expandedOrders.add(e.target.dataset.orderId);showAccounts(e.target);}
@@ -1323,7 +1327,7 @@ function netflixScreen(animation,create){
   start();if(options.initial)paint(options.initial);load(false,!!options.initial);
  }).catch(()=>{if(!life.signal.aborted){error.textContent='Sifarişlər yüklənmədi. Səhifəni yeniləyin.';error.hidden=false;}});
 // Info requests (Problem bildir) also show on /hesab → Sifarişlərim, not only on /sifarislerim.
- if(!window.mirpanelOrderInfoRequest&&!document.querySelector('script[data-order-info-request]')){const sc=document.createElement('script');sc.src='/order-info-request.js?v=order-problem-o-1';sc.defer=true;sc.dataset.orderInfoRequest='';document.head.append(sc);}
+ if(!window.mirpanelOrderInfoRequest&&!document.querySelector('script[data-order-info-request]')){const sc=document.createElement('script');sc.src='/order-info-request.js?v=order-problem-o2-1';sc.defer=true;sc.dataset.orderInfoRequest='';document.head.append(sc);}
 window.mirpanelPageDispose=dispose;return dispose;
  };if(!window.mirpanelNavigationMounting&&!window.mirpanelAccountMounting)window.mountBrowserOrders();
 })();

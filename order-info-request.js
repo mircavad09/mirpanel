@@ -3,14 +3,19 @@
 // input with "Davam et". The server checks the owner, the status and the rate limit. Not cancelled.
 (()=>{
  if(window.mirpanelOrderInfoRequest)return;window.mirpanelOrderInfoRequest=true;
- if(!document.querySelector('link[data-order-info-css]')){const l=document.createElement('link');l.rel='stylesheet';l.href='/order-info-request.css?v=order-problem-o-1';l.dataset.orderInfoCss='';document.head.append(l);}
+ if(!document.querySelector('link[data-order-info-css]')){const l=document.createElement('link');l.rel='stylesheet';l.href='/order-info-request.css?v=order-problem-o2-1';l.dataset.orderInfoCss='';document.head.append(l);}
  const LABELS={password:['Yeni şifrə','password','new-password'],email:['Yeni e-poçt ünvanı','email','email'],code:['Təsdiq kodu','code','one-time-code']};
- let requests=[],loaded=false,busy=false;
+ let requests=[],loaded=false,busy=false,loading=false,loadAgain=false,accountKey,epoch=0;
+ const originalPills=new WeakMap();
  const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
+ const preview=()=>!!(window.MirpanelPreview||window.MirpanelStorefrontView||document.querySelector('meta[name="customer-view-mode"]'));
  async function load(){
-  try{const r=await fetch('/api/payments/my-orders/info-requests',{credentials:'same-origin',cache:'no-store'});if(!r.ok)return;const d=await r.json();requests=Array.isArray(d.requests)?d.requests:[];loaded=true;
+  if(preview()||busy)return;
+  if(loading){loadAgain=true;return;}loading=true;
+  const run=epoch;
+  try{const r=await fetch('/api/payments/my-orders/info-requests',{credentials:'same-origin',cache:'no-store'});if(!r.ok||run!==epoch)return;const d=await r.json();if(run!==epoch)return;requests=Array.isArray(d.requests)?d.requests:[];loaded=true;
    const active=new Set(requests.filter(req=>req.deliveryCorrection).map(req=>req.orderId));for(const node of document.querySelectorAll('[data-delivery-correction]'))if(!active.has(node.dataset.infoRequest))node.remove();
-   paint();}catch{}
+   paint();}catch{}finally{loading=false;if(loadAgain){loadAgain=false;void load();}}
  }
  // Lines: URL lines become links, "1. …" lines an ordered list, the rest paragraphs.
  function message(text){
@@ -32,8 +37,8 @@
   if(req.customerStatus==='delivery_waiting'||req.status==='customer_updated'){
    wrap.append(el('p','order-info-request-done',password?'Şifrəniz göndərildi, əməkdaşlarımız yoxlayır.':'Məlumatınız göndərildi. Sifarişiniz təhvil gözləyir.'));return wrap;
   }
-  if(password){
-   const red=el('div','order-info-request-message order-info-password-message');
+  if(req.parts||password){
+   const red=el('div','order-info-request-message'+(password?' order-info-password-message':''));
    for(const part of req.parts||[{text:req.message}]){
     if(part.href&&/^https:\/\//i.test(part.href)){const a=el('a','order-info-request-link',part.text);a.href=part.href;a.target='_blank';a.rel='noopener noreferrer';red.append(a);}
     else red.append(document.createTextNode(part.text||''));
@@ -41,8 +46,8 @@
    wrap.append(red);
   }else wrap.append(message(req.message));
   const form=el('form','order-info-request-form'),error=el('p','order-info-request-error');error.setAttribute('role','alert');
-  const fields=req.reason==='password'?(req.deliveryCorrection?['password','email']:['password']):(req.fields||[]);
-  for(const f of fields){const [fallback,name,auto]=LABELS[f]||[f,f,'off'];const label=f==='email'&&req.deliveryCorrection?'Yeni e-poçt ünvanı (istəyə bağlı)':spotify?'Yeni Spotify şifrəniz':fallback;const l=el('label',null,label),i=el('input');i.name=name;i.setAttribute('aria-label',label);i.type=name==='email'?'email':'text';i.autocomplete=auto;i.maxLength=200;i.required=!(f==='email'&&req.deliveryCorrection);i.spellcheck=false;i.autocapitalize='off';l.append(i);
+  const fields=password?['password','email']:(req.fields||[]);
+  for(const f of fields){const [fallback,name,auto]=LABELS[f]||[f,f,'off'];const label=f==='email'&&password?'Yeni e-poçt ünvanı (istəyə bağlı)':spotify?'Yeni Spotify şifrəniz':fallback;const l=el('label',null,label),i=el('input');i.name=name;i.setAttribute('aria-label',label);i.type=name==='email'?'email':'text';i.autocomplete=auto;i.maxLength=200;i.required=!(f==='email'&&password);i.spellcheck=false;i.autocapitalize='off';l.append(i);
    if(password&&f==='password'){
     i.type='password';
     const eye=el('button','order-info-password-eye','👁');eye.type='button';eye.setAttribute('aria-label','Şifrəni göstər');
@@ -61,11 +66,12 @@
  function bindSubmit(form,req,send,error,password){
   form.onsubmit=async e=>{
    e.preventDefault();if(busy)return;busy=true;send.disabled=true;error.textContent='';
-   const body=req.productLineId?{productLineId:req.productLineId}:{};for(const i of form.querySelectorAll('input,textarea'))if(i.value.trim())body[i.name]=i.value.trim();
+   const body={...(req.id?{requestId:req.id}:{}),...(req.productLineId?{productLineId:req.productLineId}:{})};for(const i of form.querySelectorAll('input,textarea'))if(i.value.trim())body[i.name]=i.value.trim();
    try{const r=await fetch('/api/payments/my-orders/'+encodeURIComponent(req.orderId)+'/info-request',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Göndərilmədi. Yenidən cəhd edin.');
     req.status='customer_updated';req.customerStatus='delivery_waiting';req.statusLabel=d.statusLabel||(password?'Hazırlanır':'Təhvil gözlənilir');
-    for(const i of form.querySelectorAll('input,textarea'))i.value='';paintCard(req,true);}
-   catch(err){error.textContent=err.message;}finally{busy=false;send.disabled=false;}
+    requests=requests.map(r=>r.id===req.id?req:r);
+    for(const i of form.querySelectorAll('input,textarea'))i.value='';paintCard(req,true);cardRefresh(req.orderId);}
+   catch(err){error.textContent=err.message;}finally{busy=false;send.disabled=false;void load();}
   };
  }
  function paintCard(req,force=false){
@@ -82,26 +88,43 @@
    return;
   }
   card.classList.toggle('browser-order-has-problem',state==='needs_info');
-  if(pill&&(pill.dataset.infoState!==state||force)){pill.dataset.infoState=state;pill.textContent=req.statusLabel||'';pill.classList.toggle('order-info-password-badge',state==='needs_info');if(state==='delivery_waiting')pill.dataset.status='preparing';}
-  const old=card.querySelector('[data-info-request]');if(old&&old.dataset.state===state&&old.dataset.requestId===req.id&&!force)return;
+  if(pill&&(pill.dataset.infoState!==state||force)){if(!originalPills.has(pill))originalPills.set(pill,pill.cloneNode(true));pill.dataset.infoState=state;pill.textContent=req.statusLabel||'';pill.classList.toggle('order-info-password-badge',state==='needs_info');if(state==='delivery_waiting')pill.dataset.status='preparing';}
+  const old=card.querySelector('[data-info-request]');if(old&&old.dataset.state===state&&old.dataset.requestId===String(req.id)&&!force)return;
   const next=box(req);
   if(old)old.replaceWith(next);else{const sum=card.querySelector('summary');if(sum)sum.after(next);else card.prepend(next);}
   observeRead(next,req);
  }
  function observeRead(node,req){
-  if(req.status!=='waiting_customer'||req.readAt||window.MirpanelPreview||window.MirpanelStorefrontView||document.querySelector('meta[name="customer-view-mode"]'))return;
+  if(req.status!=='waiting_customer'||req.readAt||preview())return;
   const observer=new IntersectionObserver(entries=>{
    if(!node.isConnected){observer.disconnect();return;}
-   if(document.hidden||!entries.some(entry=>entry.isIntersecting))return;
+   if(document.hidden||!node.closest('[data-order-id]')?.open||!entries.some(entry=>entry.isIntersecting))return;
    observer.disconnect();
    void fetch('/api/community/notifications/read',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({messageId:'info:'+req.id})})
     .then(response=>{if(response.ok){req.readAt=true;document.dispatchEvent(new Event('community-tag-read'));}}).catch(()=>{});
   });
   observer.observe(node);
  }
- function paint(){if(loaded)for(const req of requests)paintCard(req);}
+ const cardRefresh=id=>document.dispatchEvent(new CustomEvent('mirpanel:order-inputs-changed',{detail:id}));
+ function paint(){if(!loaded)return;
+  for(const req of requests)paintCard(req);
+  const list=document.getElementById('browserOrders');if(!list)return;
+  const current=new Set(requests.map(r=>r.orderId));
+  for(const el of list.querySelectorAll('[data-info-request]:not([data-delivery-correction])'))if(!current.has(el.dataset.infoRequest)){
+   const card=el.closest('[data-order-id]'),pill=card?.querySelector('.browser-order-status'),original=pill&&originalPills.get(pill);
+   el.remove();card?.classList.remove('browser-order-has-problem');if(original)pill.replaceWith(original);
+  }
+  const pending=requests.filter(r=>r.customerStatus==='needs_info'&&!r.deliveryCorrection).map(r=>list.querySelector('[data-order-id="'+CSS.escape(r.orderId)+'"]')).filter(Boolean);
+  for(let i=0;i<pending.length;i++)if(list.children[i]!==pending[i])list.insertBefore(pending[i],list.children[i]||null);
+  const target=new URLSearchParams(location.search).get('order');
+  const next=pending.find(card=>requests.some(r=>r.orderId===card.dataset.orderId&&String(r.orderCode)===target))||(!target?pending[0]:null);
+  const key=next?.querySelector('[data-request-id]')?.dataset.requestId;
+  if(key&&list.dataset.activeProblem!==key){list.dataset.activeProblem=key;next.open=true;}
+ }
  document.addEventListener('toggle',event=>{if(event.target.matches?.('[data-order-id][open]'))paint();},true);
  let queued=false;new MutationObserver(()=>{if(!queued){queued=true;requestAnimationFrame(()=>{queued=false;paint();});}}).observe(document.documentElement,{childList:true,subtree:true});
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',load);else load();
- setInterval(()=>{if(!document.hidden&&requests.some(req=>req.deliveryCorrection))void load();},15000);
+ window.addEventListener('mirpanel:orders-loaded',()=>{if(!loaded)void load();else paint();});
+ window.addEventListener('mirpanel:account',event=>{const key=event.detail?.user_id||event.detail?.id||null;if(key===accountKey)return;accountKey=key;epoch++;requests=[];loaded=true;paint();loaded=false;if(key&&document.getElementById('browserOrders'))void load();});
+ setInterval(()=>{if(!document.hidden&&document.getElementById('browserOrders'))void load();},15000);
 })();
