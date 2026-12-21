@@ -122,8 +122,11 @@ test('real support writes survive a slow response, switching threads, and closin
    for(const tail of ['in-flight','queued']){
     await input.fill(body+' '+tail);await send.click();
    }
+   await page.locator('[data-pending]').filter({hasText:body+' queued'}).waitFor();
    if(role==='employee'&&output)await page.screenshot({path:output+'/mobile.png'});
+   const closed=page.waitForEvent('close');
    await page.close({runBeforeUnload:true});
+   await closed;
    await Promise.all(['in-flight','queued'].map(tail=>written(body+' '+tail)));
   }
  }finally{
