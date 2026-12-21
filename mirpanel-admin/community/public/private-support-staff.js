@@ -663,7 +663,11 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   document.removeEventListener('visibilitychange',visibility);window.removeEventListener('focus',visibility);window.removeEventListener('admin-community-view',panelChanged);
   for(const event of ['pointerdown','keydown','touchstart','scroll'])root.removeEventListener(event,recordActivity,true);
   profile?.destroy();mobile.removeEventListener('change',placeToolbar);clearInterval(deskTimer);deskObserver?.disconnect();window.removeEventListener('resize',deskFit);document.documentElement.classList.remove('ps-desk-lock');cancelAnimationFrame(fitFrame);viewport?.removeEventListener('resize',viewportChanged);viewport?.removeEventListener('scroll',viewportChanged);window.removeEventListener('resize',viewportChanged);if(admin)document.removeEventListener('pointerdown',dismissMenu);alive=false;window.removeEventListener('beforeunload',warnExit);outbox.clear();stopOrderPoll();stopFallback();viewEpoch++;drafts.clear();extraStates.clear();sendKeys.clear();sendStates.clear();messages.clear();window.removeEventListener('online',resume);window.removeEventListener('focus',resume);window.removeEventListener('mirpanel:support-update',resume);document.removeEventListener('visibilitychange',resume);};
- const warnExit=e=>{if(outbox.items.size){e.preventDefault();e.returnValue='';}};
+ const warnExit=e=>{
+  if(!outbox.items.size)return;
+  outbox.flush();
+  e.preventDefault();e.returnValue='';
+ };
  window.addEventListener('beforeunload',warnExit);
  window.addEventListener('pagehide',()=>{outbox.flush();stop();},{once:true});window.addEventListener('mirpanel:admin-logout',()=>{stop();rememberThread(null);root.replaceChildren();delete root.dataset.supportDesk;},{once:true});window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
  window.addEventListener('mirpanel:support-modal-closed',()=>void acknowledge().catch(()=>{}));

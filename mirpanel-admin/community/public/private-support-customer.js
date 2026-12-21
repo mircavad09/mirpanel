@@ -260,7 +260,7 @@ export function mountPrivateSupport(host){
  function tick(){clearTimeout(timer);timer=setTimeout(async()=>{if(!document.hidden&&opened)await refresh();if(!stopped)tick();},feed?.ready?30000:15000);}tick();
  window.addEventListener('pagehide',()=>{outbox.flush();saveView();stopped=true;epoch++;life.abort();clearTimeout(timer);clearTimeout(headerTimer);feed?.stop();feed=null;});
  window.addEventListener('pageshow',e=>{if(e.persisted){stopped=false;life=new AbortController();if(data.thread)connectFeed();paintHeader();tick();void refresh();}});
- window.addEventListener('beforeunload',e=>{saveView();if((!viewKey()&&text.value.trim())||extras.state.file||pending.size){e.preventDefault();e.returnValue='';}});
+ window.addEventListener('beforeunload',e=>{outbox.flush();saveView();if((!viewKey()&&text.value.trim())||extras.state.file||pending.size){e.preventDefault();e.returnValue='';}});
  const productRequestThread=window.MirpanelProductRequestThread;if(/^[a-f0-9-]{36}$/i.test(productRequestThread||'')){chosenThread=productRequestThread;delete window.MirpanelProductRequestThread;}
  void faq.load();restoreView();render();if(opened)requestAnimationFrame(place);void call('adopt',{}).catch(()=>{}).then(async()=>{await refresh();if(data.thread)connectFeed();void checkFirstOpen();if((requested||productRequestThread||paymentHelp)&&toggle.getAttribute('aria-expanded')!=='true')toggle.click();});
 }
