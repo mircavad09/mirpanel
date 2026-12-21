@@ -151,7 +151,7 @@ export function mountSellerBalance(host,{owner=false,sellerId,initialBalance,onB
  if(historyOnly){history();return;}
  host.replaceChildren(box,status);
  if(owner){
-  const historyButton=button(compact?'📜':'📜 Tarixçə',()=>history());
+  const historyButton=button(compact?'Tarixçə':'📜 Tarixçə',()=>history());
   historyButton.setAttribute('aria-label','Tarixçə');
   box.append(button(compact?'＋ Artır':'💰 Balans artır',()=>adjustment(false),'btn primary sellerBalanceCredit'),
    button(compact?'− Çıx':'➖ Balansdan sil',()=>adjustment(true),'btn sellerBalanceDebit'),historyButton);

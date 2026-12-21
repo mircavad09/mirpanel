@@ -4,7 +4,7 @@ export const ownerDay=value=>days.format(new Date(value));
 export function groupOwnerEvents(entries){
  const groups=[];
  for(const row of entries){const day=ownerDay(row.created_at),prev=groups.at(-1);
-  if(row.action==='support.send'&&row.thread&&prev?.action===row.action&&prev.actor_login===row.actor_login&&prev.thread===row.thread&&prev.day===day){prev.count++;prev.first=row.created_at;}
+  if(['support.send','support.claim','support.close','support.transfer'].includes(row.action)&&row.thread&&prev?.action===row.action&&prev.actor_login===row.actor_login&&prev.thread===row.thread&&prev.day===day){prev.count++;prev.first=row.created_at;}
   else groups.push({...row,day,count:1,first:row.created_at});
  }
  return groups;

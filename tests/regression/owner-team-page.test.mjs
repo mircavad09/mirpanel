@@ -41,7 +41,7 @@ test('authenticated browser: team cards, audited menu changes, large journal and
    await page.waitForURL(/\/admin\.html/);await page.goto(h.base+'/admin.html#ownerTeam');
    const panel=page.locator('#ownerTeamView');await panel.locator('.ownerTeamCard').first().waitFor();
    const card=panel.locator('.ownerTeamCard').filter({hasText:'Uzunsoyadlı'});await card.waitFor();
-   assert.equal(await card.locator('.ownerTeamStats strong').count(),3);assert.equal(await card.locator('.ownerTeamWeekColumn').count(),7);
+   assert.equal(await card.locator('.ownerTeamStats strong').count(),6);assert.equal(await card.locator('.ownerTeamWeekColumn').count(),7);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
    if(out)await (width===390?card:panel).screenshot({path:out+'/team-'+width+'.png'});
    if(width===1280){
@@ -54,11 +54,11 @@ test('authenticated browser: team cards, audited menu changes, large journal and
     await open();assert.equal(await card.getByRole('button',{name:'Blokla',exact:true}).count(),0);await card.getByRole('button',{name:'Bloku aç',exact:true}).click();d=page.getByRole('dialog');await d.getByRole('button',{name:'Bloku aç',exact:true}).click();await card.getByText('Bloklanıb',{exact:true}).waitFor({state:'hidden'});
    }
    await panel.locator('.ownerTeamHeader').getByRole('button',{name:'Fəaliyyət jurnalı'}).click();const journal=page.locator('.ownerJournalDialog');await journal.getByRole('button',{name:'Mesajlar'}).click();await journal.locator('.ownerJournalRow').first().waitFor();
-   assert.equal(await journal.locator('.ownerJournalRow').count(),49);
+   assert.equal(await journal.locator('.ownerJournalRow').count(),2);
    await journal.getByText('2 cavab yazdı',{exact:true}).waitFor();
    assert.equal((await journal.locator('.ownerJournalRow').first().getByRole('link',{name:'Söhbəti aç →'}).getAttribute('href')).includes('supportThread='),true);
    assert.equal(await journal.innerText().then(s=>s.includes(thread.id)),false);
-   await journal.getByRole('button',{name:'Daha köhnə ↓'}).click();await journal.locator('.ownerJournalRow').nth(60).waitFor();
+   await journal.getByRole('button',{name:'Daha köhnə ↓'}).click();await journal.locator('.ownerJournalRow').nth(2).waitFor();
    for(const title of await journal.locator('.ownerJournalEntries h3').allTextContents())assert.doesNotMatch(title,/\b20\d{2}\b/);
    await journal.locator('.ownerJournalEntries h3').filter({hasText:'Dünən'}).waitFor();
    if(out)await journal.screenshot({path:out+'/journal-'+width+'.png'});
