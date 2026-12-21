@@ -27,6 +27,14 @@ test('page exit hands queued requests to the browser once and leaves in-flight s
  assert.deepEqual(exits,[second.id]);
  release();await box.idle();
 });
+
+test('ready messages enter the network before an earlier response or browser close',async()=>{
+ let release;const reply=new Promise(resolve=>release=resolve),started=[];
+ const box=supportOutbox({startReady:true,transmit:item=>{started.push(item.id);return reply;},accepted:async()=>{}});
+ const first=box.enqueue({threadId:'same',payload:{}}),second=box.enqueue({threadId:'same',payload:{}});
+ assert.deepEqual(started,[first.id,second.id]);
+ release();await box.idle();
+});
 const initial=await import('node:http');
 const {readFile,mkdir}=await import('node:fs/promises');
 const {pathToFileURL}=await import('node:url');

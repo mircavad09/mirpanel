@@ -51,7 +51,7 @@ export function mountPrivateSupport(host){
  const warning=el('button','','sc-send-banner');warning.type='button';warning.hidden=true;area.before(warning);
  warning.onclick=()=>list.querySelector('[data-retry]')?.scrollIntoView({block:'nearest'});
  const sendPacket=p=>call('send',{threadId:p.threadId,clientId:p.id,body:p.body,...p.extra,...p.payload},'',{keepalive:true});
- const outbox=supportOutbox({strictOrder:true,exitSend:p=>{if(!p.threadId||!p.payload)return false;void sendPacket(p).catch(()=>{});},changed:()=>{
+ const outbox=supportOutbox({startReady:true,strictOrder:true,exitSend:p=>{if(!p.threadId||!p.payload)return false;void sendPacket(p).catch(()=>{});},changed:()=>{
   if(stopped)return;
   const n=[...outbox.items.values()].filter(p=>p.failed).length;
   warning.hidden=!n;warning.textContent=n+' mesaj göndərilmədi';render();

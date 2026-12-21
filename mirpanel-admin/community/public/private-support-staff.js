@@ -255,7 +255,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
  let search='',searchTimer=0,selected=null,thread=null,messages=new Map(),filter=filterLabels[initialFilter]?initialFilter:'all',audience='all',page=1,data={agents:[]},busy=false,loading=false,seqRead='',drafts=new Map(),sendKeys=new Map(),sendStates=new Map(),alive=true,viewEpoch=0,olderBusy=false,keepTop=false,loadedPrevious=new Set();
  const warning=el('button','','sc-send-banner');warning.type='button';warning.hidden=true;root.insertBefore(warning,layout);
  const sendPacket=p=>api('send',{threadId:p.threadId,clientId:p.id,body:p.body,claimOnSend:true,...p.payload},'',{keepalive:true});
- const outbox=supportOutbox({changed:()=>{
+ const outbox=supportOutbox({startReady:true,changed:()=>{
   if(!alive)return;
   const failures=[...outbox.items.values()].filter(p=>p.failed);
   warning.hidden=!failures.length;warning.textContent=failures.length+' mesaj göndərilmədi';

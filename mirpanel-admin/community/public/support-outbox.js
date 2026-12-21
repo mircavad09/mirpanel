@@ -4,7 +4,7 @@ const isImage=item=>!!item.draft?.file;
 const keyFor=item=>item.queueKey||item.threadId||'new';
 const retryable=error=>!error.status||[408,425,429].includes(error.status)||error.status>=500;
 
-export function supportOutbox({transmit,accepted,exitSend,changed=()=>{},strictOrder=false,sleep,wait=sleep|| (ms=>new Promise(resolve=>setTimeout(resolve,ms)))}){
+export function supportOutbox({transmit,accepted,exitSend,changed=()=>{},strictOrder=false,startReady=false,sleep,wait=sleep|| (ms=>new Promise(resolve=>setTimeout(resolve,ms)))}){
  const items=new Map(),tails=new Map();let generation=0,ordinal=0;
  const blocked=item=>strictOrder&&[...items.values()].some(previous=>
   previous.ordinal<item.ordinal&&keyFor(previous)===keyFor(item)&&(!previous.failed||!isImage(previous)&&!isImage(item)));
@@ -16,10 +16,13 @@ export function supportOutbox({transmit,accepted,exitSend,changed=()=>{},strictO
   if(item.queued||item.sending)return;
   item.failed=false;item.error='';item.queued=true;
   const turn=generation,key=keyFor(item),active=()=>turn===generation&&items.has(item.id);
-  const task=(tails.get(key)||Promise.resolve()).catch(()=>{}).then(async()=>{
+  const prior=tails.get(key)||Promise.resolve();
+  const earlier=[...items.values()].filter(p=>p.ordinal<item.ordinal&&keyFor(p)===key);
+  const ready=startReady&&item.threadId&&item.payload&&earlier.every(p=>p.sending&&!p.failed&&!p.waiting&&p.payload);
+  const run=async()=>{
    if(!active())return;
    item.queued=false;
-   if(blocked(item))return;
+   if(!ready&&blocked(item))return;
    item.sending=true;changed();
    try{
     for(let attempt=0;active();attempt++){
@@ -40,7 +43,9 @@ export function supportOutbox({transmit,accepted,exitSend,changed=()=>{},strictO
     item.sending=false;
     if(turn===generation){if(strictOrder)next(key);changed();}
    }
-  });tails.set(key,task);
+  };
+  const task=ready?Promise.all([prior.catch(()=>{}),run()]):prior.catch(()=>{}).then(run);
+  tails.set(key,task);
   void task.finally(()=>{if(tails.get(key)===task)tails.delete(key);});
   changed();
  }
