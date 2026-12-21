@@ -47,7 +47,8 @@ test('two authenticated Chromium sessions report, respond and report again',{tim
   const id=h.orders.ordinary,original=await rows(h,id),sellerProduct=original.checkout_snapshot?.items?.[0]?.productId||'ordinary';
   const product='Spotify Premium (Öz hesabınız) · 1 Ay (Öz hesabınızda aktiv edilir)',raw=original.checkout_snapshot;
   const fixtureLine=(title,image)=>({productId:sellerProduct,title,planName:'1 Ay',quantity:1,unitCents:500,image,fields:[{key:'email',label:'Gmail',type:'email'},{key:'password',label:'Şifrə',type:'password'}],detailsCipher:h.security.encryptSecret(JSON.stringify({email:'numune@example.com',password:'Test-Pass-123'}))});
-  await h.pool.query("update public.payment_orders set product_title=$2,checkout_snapshot=$3,status='reviewing',completed_at=null,payment_confirmed=true where id=$1",[id,product,{...raw,cartVersion:2,items:[fixtureLine(product,'/favicon.ico')]}]);
+  const logo='uploads/products/spotify-1796818597320-8b3d8e90.png';
+  await h.pool.query("update public.payment_orders set product_title=$2,checkout_snapshot=$3,status='reviewing',completed_at=null,payment_confirmed=true where id=$1",[id,product,{...raw,cartVersion:2,items:[fixtureLine(product,logo+'?v=1796818597320')]}]);
   const token=randomBytes(24).toString('hex');await h.pool.query(`insert into mirpanel_community.session(id,"userId",token,"expiresAt","createdAt","updatedAt") values($1,'a',$2,now()+interval '1 day',now(),now())`,[h.f.id(),token]);
   const sign=encodeURIComponent(token+'.'+createHmac('sha256',h.authSecret).update(token).digest('base64'));
   browser=await chromium.launch(process.platform==='win32'?{channel:'chrome'}:{});
@@ -60,7 +61,7 @@ test('two authenticated Chromium sessions report, respond and report again',{tim
    const customerContext=await browser.newContext({viewport});await customerContext.addCookies([{name:'mirpanel_owner.session_token',value:sign,url:h.base,httpOnly:true}]);
    await customerContext.addInitScript(()=>sessionStorage.setItem('mirpanel.marketing.dismissed:a','1'));
    const customer=await customerContext.newPage();admin.setDefaultTimeout(8500);customer.setDefaultTimeout(8500);
-   await admin.route('**/*',r=>new URL(r.request().url()).origin===h.base?r.continue():r.abort());
+   await admin.route('**/*',async r=>{const u=new URL(r.request().url());if(u.origin===h.base)return r.continue();if(u.origin==='https://mirpanel.com'&&u.pathname==='/'+logo)return r.fulfill({body:await readFile(logo),contentType:'image/png'});return r.abort();});
    // Cloudflare serves storefront static modules from the checkout, while the
    // Render origin serves authenticated dynamic routes. Keep every API real.
    await customer.route('**/*',async r=>{const u=new URL(r.request().url());if(u.origin!==h.base)return r.abort();
@@ -73,6 +74,9 @@ test('two authenticated Chromium sessions report, respond and report again',{tim
     const defaults=await loaded,metadata=await defaults.json();assert(defaults.ok()&&metadata.products?.length===1,JSON.stringify({status:defaults.status(),error:metadata.error,products:metadata.products?.length}));
     await form.locator('textarea').fill(note);const submit=form.getByRole('button',{name:'Bildir',exact:true});
     assert.equal(await form.getByRole('radio').isChecked(),true);
+    await admin.waitForFunction(()=>document.querySelector('.teamProblemLogo img')?.naturalWidth>0);
+    const measures=await admin.locator('.teamDialog').evaluate(d=>({row:Math.round(d.querySelector('.teamProblemProducts label').getBoundingClientRect().height),overflow:d.scrollWidth-d.clientWidth,radio:Math.round(d.querySelector('[type=radio]').getBoundingClientRect().width),image:d.querySelector('.teamProblemLogo img').naturalWidth}));
+    assert(measures.row>=44&&measures.row<=64&&measures.overflow<=0&&measures.radio>=16&&measures.radio<=20&&measures.image>0);console.log('O2_ONE_PRODUCT',width,measures);
     if(out&&posts===0)await admin.screenshot({path:out+'/actual-dialog-'+width+'.png'});
     const response=admin.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/problem'));
     await form.evaluate(f=>{f.requestSubmit();f.requestSubmit();});const result=await response;
