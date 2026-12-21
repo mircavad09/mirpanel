@@ -284,9 +284,9 @@ export function mountSellerOrderTabs(host,request=financeApi){
  function cardDate(value){
   if(!value||!Number.isFinite(Date.parse(value)))return '—';
   const calendar=/^\d{4}-\d{2}-\d{2}$/.test(value);
-  const options={day:'numeric',month:'long',timeZone:'Asia/Baku',...(calendar?{}:{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})};
-  const parts=Object.fromEntries(new Intl.DateTimeFormat(english()?'en-GB':'az-AZ',options).formatToParts(new Date(value)).map(({type,value})=>[type,value]));
-  return parts.day+' '+parts.month+(calendar?'':' · '+parts.hour+':'+parts.minute);
+  const en=english(),options={day:'numeric',month:en?'long':'numeric',timeZone:'Asia/Baku',...(calendar?{}:{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})};
+  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',options).formatToParts(new Date(calendar?value+'T12:00:00+04:00':value)).map(({type,value})=>[type,value]));
+  return parts.day+' '+(en?parts.month:azMonths[Number(parts.month)-1])+(calendar?'':' · '+parts.hour+':'+parts.minute);
  }
  const cardText=(key,az)=>english()?tx(key,az):az;
  function credentialRow(label,value,kind=null){

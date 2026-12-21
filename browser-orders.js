@@ -389,8 +389,8 @@ function netflixScreen(animation,create){
  const date=value=>{
   if(!value||!Number.isFinite(Date.parse(value)))return 'Tarix məlum deyil';
   const calendar=/^\d{4}-\d{2}-\d{2}$/.test(value);
-  const {day,month,hour,minute}=Object.fromEntries(new Intl.DateTimeFormat('az-AZ',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Baku'}).formatToParts(new Date(value)).map(({type,value})=>[type,value]));
-  return day+' '+month+(calendar?'':' · '+hour+':'+minute);
+  const {day,month,hour,minute}=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Baku'}).formatToParts(new Date(calendar?value+'T12:00:00+04:00':value)).map(({type,value})=>[type,value]));
+  return day+' '+["yanvar","fevral","mart","aprel","may","iyun","iyul","avqust","sentyabr","oktyabr","noyabr","dekabr"][Number(month)-1]+(calendar?'':' · '+hour+':'+minute);
  };
  const orderImageUrl=value=>{try{const u=new URL(value,location.origin);if(typeof value==='string'&&value.trim()&&u.protocol==='https:'&&!u.username&&!u.password)return u.href;}catch{}return '';};
  const photo=(url,fallbackUrl)=>{const fallback=orderImageUrl(fallbackUrl),src=orderImageUrl(url)||fallback;return '<span class="browser-order-image"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m12 3 9 5v9l-9 5-9-5V8z M3 8l9 5 9-5 M12 13v9"/></svg>'+(src?'<img src="'+esc(src)+'"'+(fallback&&fallback!==src?' data-image-fallback="'+esc(fallback)+'"':'')+' alt="" decoding="async" referrerpolicy="no-referrer">':'')+'</span>';};
