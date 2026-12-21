@@ -20,7 +20,20 @@ export function sellerImage(bytes,id,limit){
  else if(bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP')ext='webp';
  return ext?{filename:id+'.'+ext,content_type:'image/'+ext,content_id:id,content:bytes.toString('base64')}:null;
 }
+export function stockDigestMail(items,seller,english=seller.role==='seller'){
+ const count=new Set(items.map(item=>item.productId)).size;
+ const title=english?'Ready stock is low':'Hazır stok azalır';
+ const subject='MirPanel · '+title+' ('+count+(english?' products)':' məhsul)');
+ const labels=english?['Product','Plan','Remaining']:['Məhsul','Variant','Qalan say'];
+ const url='https://mirpanel.com/'+(seller.role==='owner'?'admin':'team')+'#hazir-hesab-stoku';
+ const button=english?'View stock':'Stoka bax';
+ const rows=items.map(item=>[cleanSellerLabel(item.product),cleanSellerLabel(item.plan),item.count]);
+ const cell=' style="padding:10px 8px;border-bottom:1px solid #303541;text-align:left;overflow-wrap:anywhere"';
+ return {user:{email:seller.gmail},subject,textBody:[subject,labels.join(' | '),...rows.map(row=>row.join(' | ')),button+' '+url].join('\n'),
+ htmlBody:`<!doctype html><html lang="${english?'en':'az'}"><meta name="viewport" content="width=device-width, initial-scale=1"><body style="margin:0;background:#0f1115;color:#f6f7fa;font:15px Arial,sans-serif"><div style="max-width:640px;margin:auto;padding:20px 12px"><h1 style="font-size:22px;color:#f5c400">${escape(subject)}</h1><table width="100%" cellspacing="0" style="table-layout:fixed;background:#1b1e25;border-radius:12px"><thead><tr>${labels.map(label=>'<th'+cell+'>'+escape(label)+'</th>').join('')}</tr></thead><tbody>${rows.map(row=>'<tr>'+row.map(value=>'<td'+cell+'>'+escape(value)+'</td>').join('')+'</tr>').join('')}</tbody></table><p><a href="${url}" style="display:inline-block;background:#f5c400;padding:12px;color:#101114;border-radius:8px;font-weight:bold;text-decoration:none">${escape(button)}</a></p></div></body></html>`};
+}
 export function sellerNoticeMail(kind,event,seller){
+ if(kind==='stock'&&Array.isArray(event.items))return stockDigestMail(event.items,seller);
  const name=cleanSellerLabel([seller.first_name,seller.last_name].filter(Boolean).join(' '))||cleanSellerLabel(seller.login)||'Seller';
  const initials=name.split(/\s+/).slice(0,2).map(part=>Array.from(part)[0]).join('').toUpperCase();
  const avatar=sellerImage(seller.avatar,'seller-avatar',2*1024*1024);
