@@ -1,5 +1,5 @@
 import {mountDeliveredAccountPanel} from './delivered-account-panel.js?v=1';
-import {mountSellerBalance} from './team-seller-balance.js?v=1';
+import {mountSellerBalance} from './team-seller-balance.js?v=team-page-r1';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const b=(text,action)=>{const n=el('button',text,'btn');n.type='button';n.onclick=action;return n;};
 const teamLocale=()=>window.MirpanelTeam&&window.MirpanelTeamI18n;

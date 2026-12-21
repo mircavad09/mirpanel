@@ -12,6 +12,7 @@ function dialog(title,show=true){
 }
 const readFile=file=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=reject;reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.readAsDataURL(file);});
 export function mountSellerBalance(host,{owner=false,sellerId,initialBalance,onBalance,request,historyOnly=false,compact=false}){
+ const phrase=text=>owner?text:window.MirpanelTeamI18n?.phrase(text)??text;
  if(!document.querySelector('#seller-balance-style')){
   const css=el('link');css.id='seller-balance-style';css.rel='stylesheet';css.href='/team-seller-balance.css?v=owner-adjustments-1';document.head.append(css);
  }
@@ -41,23 +42,23 @@ export function mountSellerBalance(host,{owner=false,sellerId,initialBalance,onB
   d.append(filter,status,wrap,summary,prev,next);if(!inline)d.append(button('Bağla',()=>d.close()));
   filter.onchange=()=>{page=1;void load();};
   async function load(){
-   const epoch=++turn;status.textContent='Yüklənir…';prev.disabled=next.disabled=true;
+   const epoch=++turn;status.textContent=phrase('Yüklənir…');prev.disabled=next.disabled=true;
    try{
     const r=await request(path('',{kind:filter.value,page}));if(epoch!==turn)return;
-    paint(r.balance);rows.replaceChildren();status.textContent=r.rows.length?'':'Tarixçə boşdur.';
+    paint(r.balance);rows.replaceChildren();status.textContent=r.rows.length?'':phrase('Tarixçə boşdur.');
     for(const row of r.rows){
      const tr=el('tr'),at=new Date(row.created_at),parts=time.formatToParts(at);
      const get=k=>parts.find(p=>p.type===k)?.value||'';
-     const values=[get('day')+'.'+get('month')+'.'+get('year')+' · '+get('hour')+':'+get('minute'),fields[row.kind],
-      row.kind==='topup'?'Admin tərəfindən'+(row.note?' · '+row.note:''):row.description||'—',
+     const values=[get('day')+'.'+get('month')+'.'+get('year')+' · '+get('hour')+':'+get('minute'),phrase(fields[row.kind]||''),
+      row.kind==='topup'?phrase('Admin tərəfindən')+(row.note?' · '+row.note:''):row.description||'—',
       (Number(row.amount_cents)>0?'+':'')+usd(row.amount_cents),usd(row.balance_after_cents)];
      for(const [i,v] of values.entries()){
       const td=el('td');if(i===1){const tag=el('span',v,'sellerBalanceBadge');tag.dataset.kind=row.kind;td.append(tag);}
       else {td.textContent=v;if(i>=3&&Number(i===3?row.amount_cents:row.balance_after_cents)<0)td.className='sellerBalanceNegative';}tr.append(td);
      }
-     const receipt=el('td');if(row.has_receipt)receipt.append(button('🧾 Qəbzi aç',()=>openReceipt(row.id),'sellerBalanceReceipt'));tr.append(receipt);rows.append(tr);
+     const receipt=el('td');if(row.has_receipt)receipt.append(button(phrase('🧾 Qəbzi aç'),()=>openReceipt(row.id),'sellerBalanceReceipt'));tr.append(receipt);rows.append(tr);
     }
-    summary.textContent='Bu ay: artırma +'+usd(r.added)+' · çıxılan −'+usd(r.deducted);
+    summary.textContent=phrase('Bu ay: artırma +'+usd(r.added)+' · çıxılan −'+usd(r.deducted));
     prev.disabled=page<=1;next.disabled=!r.more;
    }catch(e){if(epoch===turn)status.textContent=e.message;}
   }
