@@ -21,7 +21,7 @@ test('mobile team views, compact support strip and problem sheet preserve deskto
   const payload=url.pathname.endsWith('/problem-account')?{email:'long-fixture-email-that-needs-ellipsis@example.com'}:url.pathname.endsWith('/chat')?{lang:seller?'en':'az',langChosen:true,peers:[peer],messages:[msg],problems:room==='problems'?[card]:[],canWrite:room!=='problems'}:{};
   return new Response(JSON.stringify(payload),{headers:{'Content-Type':'application/json'}});
  };
- </script><script src="/team-chat.js"></script>
+ </script><script src="/team-i18n.js"></script><script src="/team-chat.js"></script>
  <script type="module">
  import {mountSupportDesk} from '/community-assets/private-support-staff.js';
  import {openProblemStock} from '/problem-stock-admin.js';

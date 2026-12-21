@@ -101,14 +101,14 @@ function renderDetail(data,body,status){
  facts.append(fact('Alınıb',date(data.dates?.created)),fact('Təhvil verilib',date(data.dates?.delivered)),
   fact('Bitir',date(data.expiresOn||data.items?.[0]?.expiresOn)),
   fact('Ödəniş',method&&data.payment?.confirmed?method+' ✓':supportPaymentText(data.payment)));
- if(evidence?.rrn)facts.append(fact('RRN',evidence.rrn,copyEpointRrn(evidence.rrn)));
+ if(evidence?.rrn){const copyRrn=copyEpointRrn(evidence.rrn);copyRrn.textContent='⧉';facts.append(fact('RRN',evidence.rrn,copyRrn));}
  const failure=epointFailureText(evidence||{});
  if(failure)facts.append(fact('Ödəniş nəticəsi',failure));
  body.append(el('h3','Sifariş','ps-sheet-section-label'));
  body.append(facts);
- const fieldNames={'E-poçt':'email','Şifrə':'password','Otaq adı':'room','Otaq kodu (PIN)':'pin','Kod':'code'};
+ const fieldNames={'Otaq adı':'Otaq','Otaq kodu (PIN)':'PIN'};
  function fieldRow(field){
-  const label=fieldNames[field.label]?t(fieldNames[field.label]):field.label,row=el('div',null,'ps-sheet-field'),value=el('input');
+  const label=fieldNames[field.label]||field.label,row=el('div',null,'ps-sheet-field'),value=el('input');
   value.readOnly=true;value.type='text';value.autocomplete='off';value.value=field.value||'';value.setAttribute('aria-label',label);
   row.append(el('strong',label),value);
   const clip=button('⧉',()=>void copy(value.value));clip.setAttribute('aria-label',t('copy')+' · '+label);row.append(clip);return row;

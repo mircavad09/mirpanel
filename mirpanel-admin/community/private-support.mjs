@@ -591,7 +591,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
    const canViewOrders=!!t.user_id&&(role.owner||role.orders);
    const overview=canViewOrders&&!q.after&&!q.before&&q.overview==='1'?(await c.query(`select
     (select cents::text from ${S}wallet_accounts where user_id=$1) "balanceCents",
-    count(*) filter (where o.payment_confirmed or o.status in ('approved','completed'))::int "orderCount"
+    count(*)::int "orderCount"
     from ${S}community_order_owners own join public.payment_orders o on o.id=own.order_id
     where own.user_id=$1`,[t.user_id])).rows[0]:null;
    result={...await transcript(c,t,q,viewer),...(adminTimeline&&role.owner&&t.user_id?{orderEvents:await adminOrderChatTimeline(c,t.user_id)}:{}),customerId:t.user_id,canViewOrders,canViewOrderDetails:role.owner||role.credentials,openProblem:(await c.query(`select product,order_code,order_id from ${S}support_problem_reports where thread_id=$1 and resolved_at is null order by created_at desc limit 1`,[t.id])).rows[0]||null,assistAvailable:false,canReply:t.status!=='closed'&&(!t.assigned_to||t.assigned_to===actor),needsClaim:!t.assigned_to,previousThreads:t.user_id?(await c.query(`select id,created_at from ${S}support_threads where user_id=$1 and id<>$2 and created_at<$3 order by created_at desc limit 20`,[t.user_id,t.id,t.created_at])).rows:[],customerName:profile?.name||'Qonaq · '+t.id.slice(0,8),customerAvatarUrl:profile?.avatar_path?avatarSource({avatar_path:profile.avatar_path}):null};
