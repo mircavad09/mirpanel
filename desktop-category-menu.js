@@ -75,7 +75,15 @@ export function mountDesktopMenu(header,nav){
    if(!categories.length)grid.append(make('p','','Bu bölmədə kateqoriya yoxdur.'));
    const footer=make('footer','desktop-category-footer'),all=make('a','','Bütün kateqoriyalar →');all.href=categoryPage;
    footer.append(make('span','',categories.length+' kateqoriya · '+(type==='apps'?categories.reduce((n,c)=>n+c.count,0):data.total)+' məhsul'),all);
-   panel.replaceChildren(grid,footer);
+   if(type==='all'&&matchMedia('(min-width:1024px)').matches){
+    const shortcuts=make('div','desktop-category-shortcuts');
+    for(const [label,href,kind] of [['Hazır hesablar','/mehsul?delivery=instant','grid'],['Oyunlar','/mehsul?category=games','game']]){
+     const link=make('a','desktop-category-item');link.href=href;link.append(categoryIcon(kind==='game'?'games':'ready'),make('span','',label));shortcuts.append(link);
+    }
+    const appsLink=button('Apps','grid','desktop-category-item');
+    appsLink.onclick=()=>void open('apps',category,true).then(()=>panel.querySelector('a,button')?.focus());
+    shortcuts.append(appsLink);panel.replaceChildren(shortcuts,grid,footer);
+   }else panel.replaceChildren(grid,footer);
   }catch{
    if(turn!==revision)return;
    const retry=button('Yenidən cəhd et','grid','desktop-category-retry');

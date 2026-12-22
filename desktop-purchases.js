@@ -69,7 +69,8 @@ export function mountHighlights(){
  let root=hero.querySelector('.desktop-home-highlights');
  if(!root){root=node('aside','desktop-home-highlights');root.hidden=true;hero.append(root);}
  const uid=window.mirpanelAccountProfile?.user_id||window.mirpanelAccountProfile?.id||'guest';
- if(root.dataset.pending===uid||root.dataset.owner===uid)return;
+ if(root.dataset.pending===uid||root.dataset.owner===uid||root.dataset.attempt===uid&&Date.now()-Number(root.dataset.at)<60000)return;
+ root.dataset.attempt=uid;root.dataset.at=Date.now();
  if(root.dataset.owner&&root.dataset.owner!==uid){root.replaceChildren();root.hidden=true;}
  root.dataset.pending=uid;
  void (async()=>{

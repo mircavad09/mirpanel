@@ -14,7 +14,7 @@
   if(!wide.matches){
    header.querySelector('.desktop-service-strip')?.remove();
    const cart=header.querySelector('#cartHeaderLink');if(cart&&cart.parentElement!==tools)tools.append(cart);
-   header.querySelector('.desktop-account-name')?.remove();header.querySelector('.desktop-signup')?.remove();
+   header.querySelector('.desktop-add-icon')?.remove();header.querySelector('.desktop-account-name')?.remove();header.querySelector('.desktop-signup')?.remove();
    header.classList.remove('desktop-sales-layout');return;
   }
   header.classList.add('desktop-sales-layout');
@@ -34,6 +34,9 @@
   support.classList.toggle('online',open);if(support.lastElementChild.textContent!==label)support.lastElementChild.textContent=label;
   const controls=tools.querySelector('.account-header-controls'),cart=header.querySelector('#cartHeaderLink');
   if(controls&&cart&&cart.parentElement!==controls)controls.insertBefore(cart,controls.querySelector('.account-toggle,.account-guest-toggle'));
+  const balance=controls?.querySelector('.desktop-balance');if(balance&&!balance.querySelector('.desktop-add-icon')){
+   balance.insertAdjacentHTML('afterbegin',svg('M12 5v14M5 12h14'));balance.firstElementChild.classList.add('desktop-add-icon');
+  }
   const profile=window.mirpanelAccountProfile,toggle=controls?.querySelector('.account-toggle');
   if(toggle&&profile){
    let name=toggle.querySelector('.desktop-account-name');if(!name){name=document.createElement('span');name.className='desktop-account-name';toggle.insertBefore(name,toggle.lastElementChild);}
@@ -43,6 +46,6 @@
    const signup=document.createElement('a');signup.className='desktop-signup';signup.href='/hesab?mode=signup';signup.textContent='Qeydiyyat';controls.append(signup);
   }
  }
- function syncBalance(){const node=document.querySelector('.desktop-balance'),c=window.mirpanelAccountProfile?.balanceCents;if(!node)return;const t=Number.isSafeInteger(c)?(c/100).toFixed(2)+' ₼':'—';if(node.querySelector('span').textContent!==t)node.querySelector('span').textContent=t;node.title='Balansım';node.setAttribute('aria-label','Hesab balansı: '+t);}
+ function syncBalance(){const node=document.querySelector('.desktop-balance'),c=window.mirpanelAccountProfile?.balanceCents;if(!node)return;const t=Number.isSafeInteger(c)?(wide.matches?new Intl.NumberFormat('az-AZ',{minimumFractionDigits:2,maximumFractionDigits:2}).format(c/100):(c/100).toFixed(2))+' ₼':'—';if(node.querySelector('span').textContent!==t)node.querySelector('span').textContent=t;node.title='Balansım';node.setAttribute('aria-label','Hesab balansı: '+t);}
  window.MirpanelDesktopHeader={version,refresh:()=>{update();syncBalance();}};for(const event of ['mirpanel:route-ready','mirpanel:route-change','pageshow'])window.addEventListener(event,window.MirpanelDesktopHeader.refresh);window.addEventListener('mirpanel:account',()=>{update();syncBalance();});wide.addEventListener('change',update);setInterval(()=>{if(wide.matches&&!document.hidden)update();},60000);media.addEventListener('change',()=>{update();syncBalance();});mobile.addEventListener('change',update);new MutationObserver(()=>{update();syncBalance();}).observe(document.body,{childList:true,subtree:true});update();syncBalance();
 })();

@@ -214,3 +214,11 @@ html body .site-header .site-header-search:focus-within {
 @media(min-width:1024px) and (max-width:1279px){
  .home-page #homeHero:has(.desktop-home-highlights:not([hidden])){width:calc(100% - 32px);gap:12px}
 }
+.desktop-add-icon,.desktop-category-shortcuts{display:none}
+@media(min-width:1024px){
+ html body .desktop-sales-layout .desktop-balance svg:not(.desktop-add-icon){display:none}
+ html body .desktop-sales-layout .desktop-balance .desktop-add-icon{display:block}
+ .desktop-category-shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid #343840}
+ .desktop-category-shortcuts button{appearance:none;border:0;cursor:pointer;font:inherit;color:inherit;text-align:left}
+ .desktop-category-shortcuts button>svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6}
+}
