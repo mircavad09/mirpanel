@@ -281,7 +281,7 @@ function renderPayment(q,items,{pending=false,failure=false,transient=false,reve
  // The quote has no balance: confirm it in the background, show the header's balance meanwhile.
  if(confirmed&&!(Number.isSafeInteger(q.balanceCents)&&q.balanceCents>=0)&&q.balanceUnavailable===true)scheduleBalanceRetry(quoted,items);
  if(!(Number.isSafeInteger(q.balanceCents)&&q.balanceCents>=0)&&headerBalance()!==null){q={...q,balanceCents:headerBalance()};delete q.balanceUnavailable;}
- const balanceKnown=Number.isSafeInteger(q.balanceCents)&&q.balanceCents>=0,unverified=emailUnverified();let selectedMethod=chosenPaymentMethod,sending=false;
+ const balanceKnown=Number.isSafeInteger(q.balanceCents)&&q.balanceCents>=0,unverified=emailUnverified();let selectedMethod=chosenPaymentMethod,sending=false,leaving=false;
  const choices=card();choices.classList.add('checkout-choices');
  const options=el('fieldset',null,'checkout-methods checkout-payment-groups'),primary=el('div',null,'checkout-primary-methods');const paymentLegend=el('legend','Ödəniş üsulu');paymentLegend.prepend(cardIcon());options.append(paymentLegend,primary);
  for(const [value,title,sub,icon] of [
@@ -350,7 +350,7 @@ function renderPayment(q,items,{pending=false,failure=false,transient=false,reve
   const radio=options.querySelector('input[name="paymentMode"]:checked:not(:disabled)');
   const methodOk=!!selectedMethod&&radio?.value===selectedMethod;
   const walletOk=selectedMethod!=='wallet'||balanceKnown&&short===0&&!unverified;
-  return !emailBlocked&&!sending&&confirmed&&paymentReady&&methodOk&&consentAccepted&&walletOk&&stockOk&&detailsOk&&termsOk&&returnSelection?.status!=='pending';
+  return !emailBlocked&&!sending&&!leaving&&confirmed&&paymentReady&&methodOk&&consentAccepted&&walletOk&&stockOk&&detailsOk&&termsOk&&returnSelection?.status!=='pending';
  }
  app.refreshCheckoutSubmit=()=>{if(go.isConnected)updateChoice();};
  function updateChoice(){
@@ -386,7 +386,10 @@ async function submit(){
  } catch(e) {
   if(e.code==='CHECKOUT_EMAIL_UNVERIFIED'){showEmailBlock();return;}
   if(['PAYMENT_PREVIOUS_PENDING','PAYMENT_ALREADY_PAID'].includes(e.code)&&(e.paymentRef||returnSelection?.id)){
-   await restorePaymentSelection(e.paymentRef||returnSelection.id);return;
+   await restorePaymentSelection(e.paymentRef||returnSelection.id);
+   // Never leave the customer without an answer to the tap.
+   if(returnSelection&&returnSelection.status!=='pending')throw e;
+   return;
   }
   if(e.code==='CHECKOUT_BALANCE_INSUFFICIENT'){
    await payment(true).catch(()=>{});
@@ -415,7 +418,7 @@ async function submit(){
     target=url.href;
    }
    // Back must restore this checkout entry even if local storage changes in another tab.
-   if(opening)paymentReturnURL(next.id);
+   if(opening){paymentReturnURL(next.id);waitForPaymentPage(next.id,target);}
    location.assign(target);
    }catch(e){
     if(e.code==='CHECKOUT_EMAIL_UNVERIFIED'){showEmailBlock();return;}
@@ -438,6 +441,22 @@ async function submit(){
     if(go.isConnected){const note=el('p',e.status===504?'Ödəniş keçidi vaxtında gəlmədi. Eyni düymə ilə yenidən yoxlaya bilərsiniz.':e.message||'Ödəniş keçidi alınmadı.','shop-error checkout-opening-error');note.setAttribute('role','alert');go.before(note);}
     throw e;
    }
+ }
+ // The bank page or app may never appear (white page, missing app, in-app
+ // browser). Our page then says so and offers a way on. The other method still
+ // follows the double-payment rule: the server checks this payment first.
+ function waitForPaymentPage(id,target){
+  leaving=true;
+  progressNote.classList.add('checkout-bank-status');progressNote.hidden=false;progressNote.textContent='Ödəniş səhifəsi açılır…';
+  // Back from the bank app without a page load: show this payment's status.
+  confirmationRefresh=()=>{if(!closed&&!document.hidden)void restorePaymentSelection(id,'auto').catch(()=>{});};
+  setTimeout(()=>{
+   if(closed||!progressNote.isConnected||document.hidden)return;
+   const box=el('div',null,'checkout-return-note checkout-page-stalled');box.setAttribute('role','alert');
+   box.append(el('strong','Səhifə açılmadı'),noteActions(button('Yenidən aç',()=>location.assign(target)),
+    button('Başqa üsulla ödə',()=>{box.remove();void run(()=>restorePaymentSelection(id,true));})));
+   progressNote.hidden=true;go.before(box);box.scrollIntoView?.({block:'center',behavior:'instant'});
+  },8000);
  }
  updateChoice();checkoutLayout(q,choices);if(reveal)revealPayment(choices);
 }
@@ -593,7 +612,7 @@ async function restorePaymentSelection(id,force=false){
   // Replacing them mid-tap (especially on mobile) loses the customer's choice.
   if(same&&submit)app.refreshCheckoutSubmit?.();
   else renderPayment(basketPreview(items),items,{pending:true});
-  appendPaymentRecovery({unavailable:d.verificationUnavailable,recovery:d.recovery,quoteUnavailable:d.status==='failed'});
+  appendPaymentRecovery({unavailable:d.verificationUnavailable,recovery:d.recovery,quoteUnavailable:d.status==='failed',creditedCents:d.creditedCents,canResume:d.canResume});
   schedulePaymentCheck(id,d.recovery);return;
  }
  const quoteKey=consentKey(d.items,d.quote);if(consentQuote!==quoteKey){consentAccepted=d.consentAccepted===true&&d.checkoutConsentVersion===checkoutConsentVersion;try{const choice=sessionStorage.getItem('mirpanel.cart.consent-choice.'+id);if(consentAccepted&&choice==='false')consentAccepted=false;}catch{}consentQuote=quoteKey;}
@@ -606,13 +625,22 @@ async function restorePaymentSelection(id,force=false){
   returnView={key:viewKey,node:app.querySelector('.checkout-choices')};
  }
  if(d.status==='pending'){
-  appendPaymentRecovery({unavailable:d.verificationUnavailable,recovery:d.recovery});
+  appendPaymentRecovery({unavailable:d.verificationUnavailable,recovery:d.recovery,canResume:d.canResume});
   schedulePaymentCheck(id,d.recovery);
  }else{
   clearTimeout(confirmationTimer);confirmationRefresh=null;
   const note=el('p',failureText(d),'checkout-return-note');
   note.setAttribute('role','status');app.querySelector('.checkout-final-submit')?.before(note);
-  if(d.canSwitch){
+  if(Number.isSafeInteger(d.creditedCents)){
+   note.classList.add('checkout-credited-note');refreshAccount();
+   note.append(noteActions(button('Balansla tamamla',()=>{
+    const radio=app.querySelector('input[name="paymentMode"][value="wallet"]'),submit=app.querySelector('.checkout-final-submit');
+    if(!radio||!submit)return;
+    radio.checked=true;radio.onchange?.();
+    if(submit.disabled)app.querySelector('.checkout-consent')?.scrollIntoView({block:'center',behavior:'instant'});
+    else submit.click();
+   },true)));
+  }else if(d.canSwitch){
    note.append(' ',button('Yenidən cəhd et',()=>{
     app.querySelector('.checkout-final-submit')?.click();
    }));
@@ -620,7 +648,8 @@ async function restorePaymentSelection(id,force=false){
  }
  }finally{checkingPrevious=false;refreshTerminal();}
 }
-const failureText=d=>d.openingExpired?'Ödəniş linkinin vaxtı bitdi. Kartdan pul tutulmayıb.':d.cancelled?'Ödəniş ləğv edildi. Kartdan pul tutulmayıb.':d.openingFailed?'Ödəniş keçidi açıla bilmədi.':'Ödəniş tamamlanmadı. Kartdan pul tutulmayıb. Yenidən cəhd edə bilərsiniz.';
+const creditedText=cents=>'Ödənişiniz alındı. '+checkoutMoney(cents)+' balansınıza əlavə olundu.';
+const failureText=d=>Number.isSafeInteger(d.creditedCents)?creditedText(d.creditedCents):d.openingExpired?'Ödəniş linkinin vaxtı bitdi. Kartdan pul tutulmayıb.':d.cancelled?'Ödəniş ləğv edildi. Kartdan pul tutulmayıb.':d.openingFailed?'Ödəniş keçidi açıla bilmədi.':'Ödəniş tamamlanmadı. Kartdan pul tutulmayıb. Yenidən cəhd edə bilərsiniz.';
 function announceBankOutcome(id){
  // Signal an invalidation only; history always reads the server's outcome.
  try{localStorage.setItem('mirpanel.payment-history.refresh',JSON.stringify([id,Date.now()]));}catch{}
@@ -628,33 +657,38 @@ function announceBankOutcome(id){
 function schedulePaymentCheck(id,recovery){
  clearTimeout(confirmationTimer);
  confirmationRefresh=()=>{if(!closed&&!document.hidden&&returnSelection?.id===id)void restorePaymentSelection(id,'auto').catch(()=>{if(!closed&&returnSelection?.id===id)schedulePaymentCheck(id,recovery);});};
- // Once the bank check window closes, only observe the stored result at a
- // slower pace. A signed callback or the worker may still resolve the order.
- confirmationTimer=setTimeout(confirmationRefresh,recovery==='review'?15000:recovery==='bank_pending'?8000:3000);
+ // Automatic checks run every 15 s; coming back to the page checks at once.
+ confirmationTimer=setTimeout(confirmationRefresh,15000);
 }
-function appendPaymentRecovery({unavailable=false,quoteUnavailable=false,recovery}={}){
+function appendPaymentRecovery({unavailable=false,quoteUnavailable=false,creditedCents,canResume}={}){
  const choices=app.querySelector('.checkout-choices');if(!choices)return;
  const status=choices.querySelector('.checkout-submit-status');
  if(!status)return;
  status.classList.add('checkout-bank-status');status.hidden=false;
- if(quoteUnavailable){status.textContent='Ödəniş cəhdi bağlandı. Səbətin məbləği yenidən yoxlanılır.';return;}
- let action=status.querySelector('button');
- if(action)return;
- status.textContent=unavailable?'Bank nəticəsi alınmadı. İkinci ödəniş bank cavabı olmadan açılmayacaq. ':'⏳ Əvvəlki kart ödənişiniz hələ açıqdır. Bank ləğvi təsdiqlədikdən sonra balansla ödəyə bilərsiniz. ';
- action=button('Əvvəlki ödənişi ləğv et',async()=>{
-  if(action.disabled||!returnSelection?.id)return;
-  const id=returnSelection.id;action.disabled=true;
-  try{
-   const outcome=await api('/payment-abandon',{id});
-   await restorePaymentSelection(id,'observe');
-   if(outcome.status==='pending'&&status.isConnected){
-    status.firstChild.textContent='Bank cəhdi bağlanmayıb. İkinci tutulmanın qarşısını almaq üçün yeni ödəniş hələ açılmayıb. ';
-   }
-  }catch(e){if(status.isConnected)status.firstChild.textContent=e.message+' ';}
-  finally{action.disabled=false;}
- });
- status.append(action);
+ if(quoteUnavailable){status.textContent=Number.isSafeInteger(creditedCents)?creditedText(creditedCents)+' Səbətin məbləği yenidən yoxlanılır.':'Ödəniş cəhdi bağlandı. Səbətin məbləği yenidən yoxlanılır.';return;}
+ // Keep the same buttons mounted between checks so a tap is never lost.
+ let line=status.querySelector('[data-payment-check-text]');
+ if(!line){
+  const resume=link('Ödənişə davam et','/odenis');
+  line=el('span');line.dataset.paymentCheckText='';resume.dataset.paymentResume='';resume.style.display='none';
+  const check=button('Vəziyyəti yoxla',async()=>{
+   if(check.disabled||!returnSelection?.id)return;
+   check.disabled=true;line.textContent='Bankdan soruşulur… ';
+   try{await restorePaymentSelection(returnSelection.id,true);await providerCheck;}
+   finally{check.disabled=false;if(line.isConnected&&returnSelection?.status==='pending')line.textContent=waitingText(false);}
+  });
+  status.replaceChildren(line,noteActions(resume,check));
+ }
+ line.textContent=waitingText(unavailable);
+ // A failed status read says nothing new about the payment link.
+ if(canResume!==undefined&&returnSelection?.id){
+  const resume=status.querySelector('[data-payment-resume]');
+  resume.href='/odenis/epoint/odeme?ref='+encodeURIComponent(returnSelection.id);resume.style.display=canResume?'':'none';
+ }
 }
+// Text on its own line, buttons below it: inline buttons cover the text on phones.
+function noteActions(...items){const box=el('span');box.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin:10px 0';box.append(...items);return box;}
+const waitingText=unavailable=>'Əvvəlki ödəniş yoxlanılır. '+(unavailable?'Bankın cavabı hələ alınmayıb. ':'')+'Nəticə məlum olana qədər ikinci ödəniş açılmır. ';
 function showTopupResult(saved){
  const result=el('section',null,'shop-result wallet-topup-result');result.dataset.result='paid';result.setAttribute('aria-labelledby','topupResultTitle');
  const badge=checkoutIcon('<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>');badge.classList.add('shop-result-badge');

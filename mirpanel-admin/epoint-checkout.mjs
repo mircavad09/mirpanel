@@ -3,7 +3,7 @@ import {ensureSchema} from './community/schema-setup.mjs';
 import {checkoutGuard} from './epoint-schema.mjs';
 import {deliveryLines,deliveryRecords} from './community/order-delivery.mjs';
 import {ensureBalanceNumbers} from './balance-operation-numbers.mjs';
-import {walletWinner} from './payment-return-family.mjs';
+import {walletWinner,lateCreditedCents} from './payment-return-family.mjs';
 import {createHash} from 'node:crypto';
 import {registerEpointWalletIntent} from './epoint-result.mjs';
 import {parseTopupCents,topupAmountText,TOPUP_MIN_CENTS,TOPUP_MAX_CENTS} from './community/public/topup-amount.js';
@@ -214,7 +214,8 @@ export async function readEpointCheckout(pool,user,id){
   if(stored.checkout_snapshot?.epointPayment?.excessPayment&&stored.checkout_snapshot.epointPayment.winnerOrderId){const winner=(await pool.query('select id from mirpanel_community.epoint_purchases where order_id=$1 and user_id=$2 and paid_at is not null',[stored.checkout_snapshot.epointPayment.winnerOrderId,user])).rows[0];if(winner)return {...await readEpointCheckout(pool,user,winner.id),settledCheckoutId:winner.id,excessPayment:true};}
   const delivered=!stored.fulfillment_cancellation&&deliveryLines(stored).every((line,i)=>records.filter(r=>r.line_index===i).reduce((n,r)=>n+r.quantity,0)>=line.quantity);
   const openingFailed=row.state==='declined'&&!row.candidate_transaction;
-  return {canResume:row.state==='ready'&&!!row.redirect_url&&!row.abandoned_at,attemptAbandoned:!!row.abandoned_at,attemptClosed:['not_issued','customer_returned'].includes(row.abandon_reason)||['failed','error','returned'].includes(row.result_status),openingFailed,verificationUnavailable:Number(row.check_failures)>0,openingExpired:row.result_status==='error'&&row.result_code==='TIMEOUT',deliveryStatus:delivered?'completed':'preparing',...openingInfo(row),purpose:'purchase',status:p.paid_at&&p.payment_confirmed?'success':['failed','error','returned'].includes(row.result_status)||openingFailed||row.abandon_reason==='customer_returned'?'failed':'pending',providerStatus:row.result_status,...(['failed','error'].includes(row.result_status)&&['180','canceled','cancelled'].includes(row.result_code)?{cancelled:true}:{}),cents:Number(p.cents),orderId:p.order_id,orderCode:p.order_code,checkoutId:p.id,fulfillmentState:p.state,fulfillmentHold:p.fulfillment_hold===true};
+  const creditedCents=!p.paid_at&&row.result_status==='success'?await lateCreditedCents(pool,user,id):null;
+  return {...(creditedCents!==null?{creditedCents}:{}),canResume:row.state==='ready'&&!!row.redirect_url&&!row.abandoned_at,attemptAbandoned:!!row.abandoned_at,attemptClosed:['not_issued','customer_returned'].includes(row.abandon_reason)||['failed','error','returned'].includes(row.result_status),openingFailed,verificationUnavailable:Number(row.check_failures)>0,openingExpired:row.result_status==='error'&&row.result_code==='TIMEOUT',deliveryStatus:delivered?'completed':'preparing',...openingInfo(row),purpose:'purchase',status:p.paid_at&&p.payment_confirmed?'success':['failed','error','returned'].includes(row.result_status)||openingFailed||row.abandon_reason==='customer_returned'?'failed':'pending',providerStatus:row.result_status,...(['failed','error'].includes(row.result_status)&&['180','canceled','cancelled'].includes(row.result_code)?{cancelled:true}:{}),cents:Number(p.cents),orderId:p.order_id,orderCode:p.order_code,checkoutId:p.id,fulfillmentState:p.state,fulfillmentHold:p.fulfillment_hold===true};
  }
  if(present.intents){
   const winner=(await pool.query(`select i.id from mirpanel_community.epoint_wallet_intents i join mirpanel_community.epoint_checkout_requests q on q.id=i.id
@@ -305,39 +306,15 @@ export async function leaveEpointPayment(pool,user,id,options={}){
 }
 
 // Balance payment after an unfinished card/Birbank attempt. Ask Epoint live (existing
-// status query). Paid → PAYMENT_ALREADY_PAID (no balance debit). A definite unpaid
-// answer → the attempt may be closed under the wallet lock (closeAttemptForWallet).
-// No answer → 409; the attempt stays open and nothing is charged.
+// status query). Paid → PAYMENT_ALREADY_PAID. Not final → 409 and nothing is charged:
+// "new" is not a refusal, the customer may still be confirming in the bank app.
 export const WALLET_RECHECK_MESSAGE='Əvvəlki kart ödənişiniz hələ bankda yoxlanılır. 2 dəqiqə sonra yenidən cəhd edin.';
 export async function verifyAttemptsForWallet(pool,user,ids,{env=process.env,send=fetch}={}){
- const {reconcileEpoint}=await import('./epoint-reconcile.mjs');const close=[];
+ const {reconcileEpoint}=await import('./epoint-reconcile.mjs');
  for(const id of ids){
-  const started=(await pool.query('select clock_timestamp() at')).rows[0].at;
-  let answered=false;
-  try{await reconcileEpoint(pool,id,{env,send,user,force:true});
-   answered=!!(await pool.query('select 1 from mirpanel_community.epoint_checkout_requests where id=$1 and user_id=$2 and result_checked_at>=$3',[id,user,started])).rowCount;}catch{answered=false;}
+  await reconcileEpoint(pool,id,{env,send,user,force:true}).catch(()=>{});
   const s=await readEpointCheckout(pool,user,id);
   if(s.status==='success')throw Object.assign(fail(409,'Bu ödəniş artıq təsdiqlənib. Yeni ödəniş yaradılmadı.'),{code:'PAYMENT_ALREADY_PAID',paymentRef:id});
-  if(!answered&&!s.attemptClosed)throw Object.assign(fail(409,WALLET_RECHECK_MESSAGE),{code:'PAYMENT_PREVIOUS_PENDING',paymentRef:id});
-  if(!s.attemptClosed)close.push(id);
+  if(!s.attemptClosed)throw Object.assign(fail(409,WALLET_RECHECK_MESSAGE),{code:'PAYMENT_PREVIOUS_PENDING',paymentRef:id});
  }
- return close;
-}
-// Runs inside the wallet transaction after the 'product-payment:'+user lock (and the
-// purchase settlement lock). Row locks serialise a concurrent callback: a success that
-// lands later meets abandon_reason='customer_returned' and follows the existing late-
-// success rule (no second order). Returns false when the bank already confirmed.
-export async function closeAttemptForWallet(c,user,id){
- const p=(await c.query('select paid_at from mirpanel_community.epoint_purchases where id=$1 and user_id=$2 for update',[id,user])).rows[0];
- const q=(await c.query("select result_status,recovery_hold from mirpanel_community.epoint_checkout_requests where id=$1 and user_id=$2 and purpose='purchase' for update",[id,user])).rows[0];
- if(!q||p?.paid_at||q.result_status==='success')throw Object.assign(fail(409,'Bu ödəniş artıq təsdiqlənib. Yeni ödəniş yaradılmadı.'),{code:'PAYMENT_ALREADY_PAID',paymentRef:id});
- if(q.recovery_hold)throw Object.assign(fail(409,WALLET_RECHECK_MESSAGE),{code:'PAYMENT_PREVIOUS_PENDING',paymentRef:id});
- const closed=await c.query(`update mirpanel_community.epoint_checkout_requests set
-  result_status=case when result_status in ('failed','error','returned') then result_status else 'failed' end,
-  result_code=case when result_status in ('failed','error','returned') then result_code else 'customer_returned' end,
-  abandoned_at=coalesce(abandoned_at,clock_timestamp()),abandon_reason='customer_returned',result_checked_at=clock_timestamp(),provider_issue=null
-  where id=$1 and user_id=$2 and result_status<>'success' and not recovery_hold returning result_status`,[id,user]);
- if(!closed.rowCount)throw Object.assign(fail(409,WALLET_RECHECK_MESSAGE),{code:'PAYMENT_PREVIOUS_PENDING',paymentRef:id});
- await c.query("insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('customer',$1,'epoint.attempt_closed_for_wallet','epoint_checkout',$2,$3)",[user,id,{reason:'wallet_payment',providerChecked:true}]);
- return true;
 }
