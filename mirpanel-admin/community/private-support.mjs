@@ -27,6 +27,7 @@ import {supportFaq,faqEscalation,outsideSupportHours} from './support-faq.mjs';
 const ownerRedirectNotice='Mesajınız adminə yönləndirildi. Sizə cavab verəcək.';
 export const SUPPORT_WELCOME='Salam 👋 MirPanel-ə xoş gəlmisiniz. Nə ilə kömək edə bilərəm?';
 import {supportAwayTitle,supportAwayText} from './public/support-staff-display.js';
+import {balanceChatEvents,TOPUP_CHAT} from './balance-chat.mjs';
 export const SUPPORT_AFTER_HOURS=supportAwayTitle+'\n'+supportAwayText;
 const LIVE_SUPPORT_AI_ENABLED=false;
 const supportRedirected=(t='t')=>`(${t}.status<>'closed' and (
@@ -224,7 +225,8 @@ async function transcript(c,t,q={},v={},targets=null){
  const typingOperator=typingAuthor?{name:typingAuthor.name,avatar:typingAuthor.avatar||null}:null;
  const aiFailure=live&&v.staff&&t.ai_handoff_at?(await c.query(`select failure_code from ${SUPPORT_AI_JOBS} where thread_id=$1 and state='handoff'
   and finished_at>=$2 and failure_code is not null order by finished_at desc limit 1`,[t.id,t.ai_handoff_at])).rows[0]?.failure_code:null;
- return {authors,revision,changes,typingUntil:typing?.until??null,typingIsAI:typing?.is_bot===true,aiFailure,...(me?{me}:{}),thread:{...(!v.staff?{lastCustomerAt,lastStaffMessage,typingOperator}:{}),operator,staffReadSeq:staffRead,customerReadSeq:String(t.customer_read_seq),operatorName:head?.name||agent||null,id:t.id,status:t.status,mode:t.mode,assigned:!!t.assigned_to,userId:t.user_id||null},messages:forward?rows.slice(0,page):rows.slice(0,page).reverse(),more:rows.length>page};
+ const balanceEvents=await balanceChatEvents(c,t.id,t.user_id,{owner:!!v.owner,customer:!v.staff});
+ return {authors,revision,changes,balanceEvents,typingUntil:typing?.until??null,typingIsAI:typing?.is_bot===true,aiFailure,...(me?{me}:{}),thread:{...(!v.staff?{lastCustomerAt,lastStaffMessage,typingOperator}:{}),operator,staffReadSeq:staffRead,customerReadSeq:String(t.customer_read_seq),operatorName:head?.name||agent||null,id:t.id,status:t.status,mode:t.mode,assigned:!!t.assigned_to,userId:t.user_id||null},messages:forward?rows.slice(0,page):rows.slice(0,page).reverse(),more:rows.length>page};
 }
 function bodyText(value){if(typeof value!=='string'||!value.trim()||value.trim().length>2000)throw fail(400,'1–2000 simvolluq mesaj yazın.');return value.trim();}
 async function readAck(c,t,value,actor=null){const n=seq(value);if(actor)await c.query(`insert into ${S}support_staff_reads(thread_id,actor_id,last_seq) values($1,$2,least($3::bigint,coalesce((select max(seq) from ${S}support_messages where thread_id=$1),0))) on conflict(thread_id,actor_id) do update set last_seq=greatest(${S}support_staff_reads.last_seq,excluded.last_seq)`,[t.id,actor,n]);else {
@@ -319,7 +321,7 @@ export async function supportCustomer(pool,identity,action,b={},q={}, {loadCatal
  }else if(action==='session'){
   const threads=(await c.query(`select * from ${S}support_threads where (user_id=$1 or (user_id is null and guest_hash=$2)) order by (status<>'closed') desc,updated_at desc limit 30`,[identity.userId,identity.guestHash])).rows;
   let t=q.id?await owned(c,identity,q.id, q.revision!==undefined):threads[0];
-  const unread=Number((await c.query(`select count(*) n from ${S}support_messages m join ${S}support_threads t on t.id=m.thread_id where (t.user_id=$1 or (t.user_id is null and t.guest_hash=$2)) and m.sender in ('staff','bot') and m.seq>t.customer_read_seq`,[identity.userId,identity.guestHash])).rows[0].n);
+  const unread=Number((await c.query(`select count(*) n from ${S}support_messages m join ${S}support_threads t on t.id=m.thread_id where (t.user_id=$1 or (t.user_id is null and t.guest_hash=$2)) and (m.sender in ('staff','bot') or m.request_hash='${TOPUP_CHAT}') and m.seq>t.customer_read_seq`,[identity.userId,identity.guestHash])).rows[0].n);
   const guestUsed=!identity.userId&&identity.guestHash?!!(await c.query(`select 1 from ${S}support_guest_usage where guest_hash=$1 and first_message is not null`,[identity.guestHash])).rowCount:false;
   result={config:cfg,...(t?await transcript(c,t,q,viewer):{thread:null,messages:[]}),threads:threads.map(t=>({id:t.id,status:t.status,createdAt:t.created_at})),unread,authenticated:!!identity.userId,accountId:identity.userId,guestView:guestViewKey(identity),guestLimitReached:guestUsed};
  }else if(action==='start'){
@@ -355,7 +357,7 @@ export async function supportCustomer(pool,identity,action,b={},q={}, {loadCatal
   else if(['upload','file'].includes(action))result=await media(c,t,action,b,q,'customer');
   else if(action==='thread'&&q.problemPrompt){await requireProblemPrompt(c,t,q.problemPrompt);result={orders:await problemChoices(c,identity.userId,loadCatalog)};}
   else if(action==='thread')result=await transcript(c,t,q,viewer);
-  else if(action==='read'){await readAck(c,t,b.seq);result={ok:true,unread:Number((await c.query(`select count(*) n from ${S}support_messages m join ${S}support_threads t on t.id=m.thread_id where (t.user_id=$1 or (t.user_id is null and t.guest_hash=$2)) and m.sender in ('staff','bot') and m.seq>t.customer_read_seq`,[identity.userId,identity.guestHash])).rows[0].n)};}
+  else if(action==='read'){await readAck(c,t,b.seq);result={ok:true,unread:Number((await c.query(`select count(*) n from ${S}support_messages m join ${S}support_threads t on t.id=m.thread_id where (t.user_id=$1 or (t.user_id is null and t.guest_hash=$2)) and (m.sender in ('staff','bot') or m.request_hash='${TOPUP_CHAT}') and m.seq>t.customer_read_seq`,[identity.userId,identity.guestHash])).rows[0].n)};}
   else if(action==='send'&&b.messageAction!==undefined){await requireAllowed(c,identity.userId);result=await messageAction(c,t,b,viewer);}
   else if(action==='send'&&b.problemReport){
    if(t.status==='closed')throw fail(409,'Yazışma bağlanıb.');
@@ -514,7 +516,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
   const status=q.status||'all',filter=q.filter||'all',page=Number(q.page||1);if(!['all','buyers','unanswered','unread','redirected','newcustomers','ordered','problems'].includes(filter))throw fail(400,'Filtr düzgün deyil.');const rawSearch=typeof q.search==='string'?q.search.trim().slice(0,80):'';const search=rawSearch?'%'+rawSearch.replace(/[\\%_]/g,'\\$&')+'%':'';const size=search?50:20;if(!['all','new','waiting','in_progress','closed'].includes(status)||!Number.isSafeInteger(page)||page<1||page>10000)throw fail(400,'Filtr düzgün deyil.');
   const visibility='($1::boolean or t.assigned_to is null or t.assigned_to=$2)';
   const redirected=supportRedirected();
-  const unread=`(select count(*) from ${S}support_messages m where m.thread_id=t.id and m.sender='customer' and m.seq>coalesce(r.last_seq,0) and m.created_at>=coalesce(r.unread_after,'-infinity'::timestamptz))`;
+  const unread=`(select count(*) from ${S}support_messages m where m.thread_id=t.id and (m.sender='customer' or m.request_hash='${TOPUP_CHAT}') and m.seq>coalesce(r.last_seq,0) and m.created_at>=coalesce(r.unread_after,'-infinity'::timestamptz))`;
   const identity="case when t.user_id is not null then 'user:'||t.user_id else 'guest:'||t.guest_hash end";
   const notifySender="(m.sender='customer' or ($1::boolean and m.sender='system' and m.body=$3 and t.assigned_to=$2))";
   const summary=(await c.query(`select count(distinct ${identity}) filter(where ${unread}>0)::text unread,coalesce(max((select max(seq) from ${S}support_messages m where m.thread_id=t.id and ${notifySender})),0)::text event_seq from ${S}support_threads t left join ${S}support_staff_reads r on r.thread_id=t.id and r.actor_id=$2 where ${visibility}`,[role.owner,actor,ownerRedirectNotice])).rows[0];
@@ -541,7 +543,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
        and (o.status in ('approved','completed') or o.payment_confirmed=true) and coalesce(o.checkout_snapshot->'epointPayment'->>'state','')<>'awaiting_payment') buyer
      from ${S}support_threads t left join ${S}"user" u on u.id=t.user_id left join ${S}community_profiles p on p.user_id=u.id
      left join ${S}"user" a on a.id=t.assigned_to left join ${S}support_staff_reads r on r.thread_id=t.id and r.actor_id=$2
-     join lateral(select seq,left(body,240) body from ${S}support_messages where thread_id=t.id and sender='customer' order by seq desc limit 1) last_customer on true
+     left join lateral(select seq,left(body,240) body from ${S}support_messages where thread_id=t.id and sender='customer' order by seq desc limit 1) last_customer on true
      left join lateral(select created_at,left(body,240) body from ${S}support_messages where thread_id=t.id and $7 order by seq desc limit 1) latest on true
      left join lateral(select created_at,sender,seq,actor_id from ${S}support_messages where thread_id=t.id order by seq desc limit 1) newest on true
      left join ${S}"user" writer on writer.id=newest.actor_id
@@ -550,6 +552,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
      left join lateral(select seq,left(split_part(body,E'\n',1),160) body,created_at from ${S}support_messages where thread_id=t.id and sender in('bot','system') and body ~ '^(🔔 *)?(Sifariş|Ödəniş|Sifarişiniz)' order by seq desc limit 1) notice on true
      left join lateral(select jsonb_build_object('product',p.product,'orderCode',p.order_code,'description',left(p.description,160),'images',jsonb_array_length(p.files),'at',p.created_at) problem from ${S}support_problem_reports p where p.thread_id=t.id and p.resolved_at is null order by p.created_at desc limit 1) problem on true
      where (${visibility} or $6::boolean or ${redirected})
+      and (last_customer.seq is not null or exists(select 1 from ${S}support_messages m where m.thread_id=t.id and m.request_hash='${TOPUP_CHAT}'))
       and (problem.problem is not null or t.user_id is null or not exists(select 1 from ${S}support_threads newer where newer.user_id=t.user_id and (newer.updated_at,newer.id)>(t.updated_at,t.id)))
     ), paged as(select id,status,mode,user_id,assigned_to,updated_at,customer,avatar_path,assignee,unread,last_message,last_message_at,last_sender,last_read,last_author_id,last_author_name,online,notice_body,notice_at,notice_read,redirected,problem from matching
      where ($3='all' or status=$3) and searched and ($10='all' or ($10='ordered' and buyer) or ($10='newcustomers' and not buyer)) and ($5='all' or ($5 in ('buyers','ordered') and buyer) or ($5='newcustomers' and not buyer) or ($5='unread' and unread>0) or ($5='redirected' and redirected) or ($5='unanswered' and unanswered) or ($5='problems' and (problem is not null or redirected)))
