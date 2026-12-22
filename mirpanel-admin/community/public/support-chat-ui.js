@@ -90,9 +90,9 @@ export function supportComposer(form,text,{state={},upload,download,error,change
   if(problemNote){if(state.edit||state.file||!text.value.trim())delete state.problemPrompt;problemNote.hidden=!state.problemPrompt;}
   quote.replaceChildren();quote.hidden=!state.reply&&!state.edit;
   if(!quote.hidden){
-   const box=el('div',null,'sc-quote-text'),m=state.reply;
-   box.append(el('strong',state.edit?tr('chat.editing','✎ Mesajı düzənlə'):(m.order?m.body:who(m))+quoteTime(m)));
-   if(!state.edit){if(m.order)box.append(el('span','karta cavab yazırsınız','sc-quote-preview'));else quoteContent(box,m,download);}
+   const box=el('div',null,'sc-quote-text'),m=state.reply,card=m?.order||m?.card;
+   box.append(el('strong',state.edit?tr('chat.editing','✎ Mesajı düzənlə'):(card?m.body:who(m))+quoteTime(m)));
+   if(!state.edit){if(card)box.append(el('span','karta cavab yazırsınız','sc-quote-preview'));else quoteContent(box,m,download);}
    const cancel=el('button',null,'sc-quote-close');cancel.innerHTML=icon('close');cancel.type='button';cancel.setAttribute('aria-label',tr('chat.cancelAction','Ləğv et'));
    cancel.onclick=()=>{if(state.edit){cancelEdit();return;}delete state.reply;changed();paint();text.focus({preventScroll:true});};
    quote.append(box,cancel);
@@ -274,9 +274,9 @@ export function supportMessage(m,{className,reply,download,mediaUrl,jump,own=fal
  if(m.orderReply?.body){const q=el('button',m.orderReply.body,'sc-message-quote sc-quote-jump');q.type='button';q.onclick=()=>jump(m.orderReply.id);bubble.append(q);}
  if(m.reply&&!m.deleted_at){
   const self=m.sender==='customer'&&m.reply.sender==='customer',en=window.MirpanelTeam?.role==='seller';
-  const q=el('div',null,'sc-message-quote sc-compact-quote'),go=el('button',self?(en?'Self':'Özü'):who(m.reply),'sc-quote-jump');
+  const q=el('div',null,'sc-message-quote sc-compact-quote'),go=el('button',m.reply.card?m.reply.body:self?(en?'Self':'Özü'):who(m.reply),'sc-quote-jump');
   go.type='button';go.dataset.i18nSkip='';go.setAttribute('aria-label',en?'Go to original message':'İlkin mesaja keç');go.onclick=()=>jump(m.reply.id);
-  q.append(go);quoteContent(q,m.reply,download);q.onclick=e=>{if(!e.target.closest('a,button'))jump(m.reply.id);};bubble.append(q);
+  q.append(go);if(!m.reply.card)quoteContent(q,m.reply,download);q.onclick=e=>{if(!e.target.closest('a,button'))jump(m.reply.id);};bubble.append(q);
   if(self){row.classList.add('sc-self-reply');row.prepend(bubble.querySelector('.sc-author'));}
  }const isImage=!!(m.attachment&&IMAGE_MIME.has(m.attachment.mime)),caption=isImage?String(m.body||'').trim():'',body=el('p');if(window.MirpanelTeam){body.dataset.i18nSkip='';const quote=bubble.querySelector('.sc-message-quote span');if(quote)quote.dataset.i18nSkip='';}
  // Image messages: no frame; the picture fills the bubble, the time sits on it, a real caption goes below.
@@ -295,7 +295,7 @@ export function supportMessage(m,{className,reply,download,mediaUrl,jump,own=fal
  }
  if(m.deleted_at)return row;
  const actions=el('div',null,'sc-message-actions'),copy=el('button',null,'sc-copy');copy.type='button';copy.setAttribute('aria-label','Mesajı kopyala');copy.title='Mesajı kopyala';copy.append(vector('M8 8h12v13H8zM16 8V3H3v13h5'));for(const [id,s] of copyStates)if(s.until<Date.now())copyStates.delete(id);const feedback=el('span',copyStates.get(m.id)?.text||'','sc-copy-state');feedback.setAttribute('role','status');const showCopy=text=>{copyStates.set(m.id,{text,until:Date.now()+1800});if(copyStates.size>100)copyStates.delete(copyStates.keys().next().value);feedback.textContent=text;for(const node of document.querySelectorAll('[data-message-id]'))if(node.dataset.messageId===m.id)node.querySelector('.sc-copy-state')?.replaceChildren(document.createTextNode(text));setTimeout(()=>{if((copyStates.get(m.id)?.until||0)<=Date.now()){copyStates.delete(m.id);for(const node of document.querySelectorAll('[data-message-id]'))if(node.dataset.messageId===m.id)node.querySelector('.sc-copy-state')?.replaceChildren();}},1850);};copy.onclick=async()=>{if(m.attachment&&IMAGE_MIME.has(m.attachment.mime)){const r=await copyImage(()=>imageUrl(m.attachment,download));showCopy(r.text);return;}try{await navigator.clipboard.writeText(m.attachment&&(!m.body||m.body==='Fayl')?m.attachment.name:m.body||'');showCopy(tr('chat.copied','Kopyalandı'));}catch{showCopy(tr('chat.copyFailed','Kopyalama alınmadı'));}};actions.append(copy);
- if(m.id!=='welcome'){const b=el('button',null,'sc-reply');b.innerHTML=icon('reply');b.title=tr('chat.reply','Cavab ver');b.type='button';b.setAttribute('aria-label','Mesaja cavab ver');b.onclick=()=>reply(m);actions.append(b);}row.append(actions,feedback);
+ if(m.id!=='welcome'){const b=el('button',null,'sc-reply');b.innerHTML=icon('reply');b.title=tr('chat.reply','Cavab ver');b.type='button';b.setAttribute('aria-label','Mesaja cavab ver');b.onclick=()=>reply(m.problemPayload?.kind==='report'?{id:m.id,card:true,body:['Problem',m.problemPayload.title,m.problemPayload.orderCode?'№'+m.problemPayload.orderCode:null].filter(Boolean).join(' · ')}:m);actions.append(b);}row.append(actions,feedback);
  if(menu&&m.id!=='welcome'&&!m.pending&&['staff','customer','bot'].includes(m.sender))messageMenu(row,actions,m,{...menu,copy,reply});
  return row;
 }

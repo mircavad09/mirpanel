@@ -6,5 +6,6 @@ export function orderNoticeTitle({kind,partial,lines,itemIndex}){
 }
 export function orderNoticeQuote(event){
  const product=event.lines?.find(line=>line.itemIndex===event.itemIndex)?.title||event.lines?.[0]?.title;
- return orderNoticeTitle(event)+(product?' · '+product:'')+' · №'+event.orderCode;
+ const kind={paid:'Sifariş',completed:'Təhvil',replacement:'Əvəzləmə'}[event.kind]||orderNoticeTitle(event);
+ return kind+(product?' · '+product:'')+' · №'+event.orderCode;
 }

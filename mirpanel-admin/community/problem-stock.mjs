@@ -476,7 +476,7 @@ export async function problemStockChatCards(db,user,{page=0,noticeId=null}={}){
   having ($3::uuid is null or (array_agg(p.id order by p.created_at,p.id))[1]=$3)
   order by min(p.created_at) desc,(array_agg(p.id order by p.created_at,p.id))[1] limit 25 offset $2
  )
- select n.*,o.order_code,o.product_title,o.plan_name,o.checkout_snapshot from notices n
+ select n.id,n.order_id,n.created_at,n.line_indexes,o.order_code,o.product_title,o.plan_name,o.checkout_snapshot from notices n
  join public.payment_orders o on o.id=n.order_id order by n.created_at desc,n.id`,[user,page*25,noticeId]);
  return rows.map(row=>{
   const items=deliveryLines(row);

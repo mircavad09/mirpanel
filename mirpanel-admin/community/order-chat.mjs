@@ -118,7 +118,9 @@ export async function adminOrderChatTimeline(client,user,{orderId=null}={}){
   where l.user_id=$1 and ($2::uuid is null or o.id=$2) and (o.payment_confirmed or o.status in ('approved','completed','cancelled','canceled') or o.fulfillment_cancellation is not null)
   order by o.updated_at desc,o.id limit 50
  )
- select o.*, ${paidAt} provider_paid_at, coalesce(del.records,'[]'::jsonb) delivery_records from recent o
+ select o.id,o.order_code,o.product_id,o.product_title,o.plan_name,o.quantity,o.amount,o.currency,o.status,
+  o.created_at,o.approved_at,o.completed_at,o.payment_source,o.payment_confirmed,o.checkout_snapshot,o.fulfillment_cancellation,o.rejected_at,o.rejection_reason,
+  ${paidAt} provider_paid_at, coalesce(del.records,'[]'::jsonb) delivery_records from recent o
  left join lateral (select ${deliveryFacts} records
   from mirpanel_community.customer_order_deliveries d where d.order_id=o.id and ${liveDeliverySQL()}) del on true`,[user,orderId]);
  const cards=new Map();

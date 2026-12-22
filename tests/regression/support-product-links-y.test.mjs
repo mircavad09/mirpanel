@@ -55,7 +55,14 @@ test('actual admin page: picker, search, images, selection and outbox at 390 and
  const probe=createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const {port}=probe.address();await new Promise(r=>probe.close(r));
  const h=await startTeamShell({port,prepare:async pool=>{
   threadId=(await supportCustomer(pool,{userId:'a'},'start')).thread.id;
-  await supportCustomer(pool,{userId:'a'},'send',{threadId,clientId:crypto.randomUUID(),body:'Sintetik məhsul sorğusu'});
+  const result=await supportCustomer(pool,{userId:'a'},'send',{threadId,clientId:crypto.randomUUID(),body:'Sintetik məhsul sorğusu'});
+  const problem=result.messages.find(m=>m.body==='Sintetik məhsul sorğusu');
+  await pool.query('update mirpanel_community.support_messages set problem_payload=$2 where id=$1',[problem.id,{kind:'report',title:'Synthetic ordinary',orderCode:'971',description:'Sintetik problem',files:[]}]);
+  const {rows:[order]}=await pool.query("select o.id from public.payment_orders o join mirpanel_community.community_order_owners l on l.order_id=o.id where l.user_id='a' order by o.order_code limit 1");
+  const delivery=crypto.randomUUID();
+  await pool.query("insert into mirpanel_community.customer_order_deliveries(id,order_id,line_index,quantity,message_cipher,actor) values($1,$2,0,1,'fixture','synthetic')",[delivery,order.id]);
+  await pool.query('create table mirpanel_community.problem_stock_deliveries (id uuid primary key,request_id uuid not null,delivery_id uuid not null,order_id uuid not null,user_id text not null,created_at timestamptz not null default now(),cipher text,actor text)');
+  await pool.query("insert into mirpanel_community.problem_stock_deliveries(id,request_id,delivery_id,order_id,user_id,cipher) values($1,$2,$3,$4,'a','fixture')",[crypto.randomUUID(),crypto.randomUUID(),delivery,order.id]);
  }});
  const {chromium}=await import(process.env.MIRPANEL_PLAYWRIGHT?pathToFileURL(process.env.MIRPANEL_PLAYWRIGHT).href:'playwright');
  const browser=await chromium.launch(process.platform==='win32'?{channel:'chrome'}:{});
@@ -93,6 +100,22 @@ test('actual admin page: picker, search, images, selection and outbox at 390 and
    await search.fill('');
    const urls=await picker.locator('.sc-link-grid button img').evaluateAll(nodes=>nodes.map(n=>n.src));
    assert.ok(urls.every(url=>products.some(p=>p.image&&new URL(p.image,'http://'+new URL(url).host).href===url)));
+   if(out){
+    const checks=await picker.locator('.sc-link-grid').evaluate(async(grid,expected)=>{
+     const found=[...grid.querySelectorAll('button')];
+     const bad=[];
+     await Promise.all(found.map(async(button,i)=>{
+      const item=expected[i];if(!item?.image)return;
+      const expectedUrl=new URL(item.image,location.origin).href;
+      const source=button.querySelector('img')?.src;
+      const probe=new Image();probe.src=expectedUrl;
+      try{await probe.decode();}catch{}
+      if(source!==expectedUrl||probe.naturalWidth===0)bad.push({title:item.title,source,expectedUrl,naturalWidth:probe.naturalWidth});
+     }));
+     return {products:found.length,imageMismatches:bad};
+    },products);
+    console.log('IMAGE CHECK',width,JSON.stringify(checks));
+   }
    if(out)await page.screenshot({path:out+'/picker-'+width+'.png'});
    await search.fill('amazon');
    const before=(await supportCustomer(h.pool,{userId:'a'},'thread',{}, {id:threadId})).messages.length;
@@ -102,12 +125,21 @@ test('actual admin page: picker, search, images, selection and outbox at 390 and
    await page.waitForFunction(()=>[...document.querySelectorAll('.ps-message')].some(row=>row.textContent.includes('Sintetik izah')));
    await page.waitForFunction(()=>[...document.querySelectorAll('.ps-message')].some(row=>row.textContent.includes('Amazon Prime Video')));
    const dims=await page.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.clientWidth]);assert.ok(dims[0]<=dims[1],JSON.stringify(dims));
-   const card=page.locator('.mp-chat-order-message').first();await card.locator('.mp-chat-order-reply').click();
-   await page.locator('.sc-quote:not(.sc-problem-note)').waitFor();
-   await textarea.fill('Sintetik karta cavab '+width);
-   if(out)await page.screenshot({path:out+'/reply-'+width+'.png'});
+   for(const kind of ['paid','completed','replacement','problem']){
+    const card=kind==='problem'?page.locator('.ps-message').filter({has:page.locator('.mp-problem-report')}).first():page.locator('.mp-chat-order-message[data-order-chat$=":'+kind+'"]').first();
+    await card.locator(kind==='problem'?'.sc-reply':'.mp-chat-order-reply').click();
+    await page.locator('.sc-quote:not(.sc-problem-note)').waitFor();
+    const body='Sintetik karta cavab '+kind+' '+width;await textarea.fill(body);
+    if(out&&kind==='replacement')await page.screenshot({path:out+'/reply-'+width+'.png'});
+    await page.locator('.ps-compose button[type=submit]').click();
+    const quote=page.locator('.ps-message').filter({hasText:body}).locator('.sc-message-quote button,button.sc-message-quote');
+    await quote.waitFor();await quote.click();
+   }
+   await page.getByRole('button',{name:'Məhsul və səhifə linki'}).click();
+   await picker.getByRole('button',{name:'Səhifələr'}).click();
+   await picker.getByRole('button',{name:'Sifarişlərim'}).click();
    await page.locator('.ps-compose button[type=submit]').click();
-   await page.waitForFunction(text=>[...document.querySelectorAll('.ps-message')].some(row=>row.textContent.includes(text)&&row.querySelector('.sc-message-quote')), 'Sintetik karta cavab '+width);
+   await page.locator('.ps-message .sc-link-chip').filter({hasText:'Sifarişlərim'}).last().waitFor();
    await page.close();
    const buyer=await browser.newPage({viewport:{width,height:850}});buyer.setDefaultTimeout(12000);
    await buyer.addInitScript(()=>{window.mirpanelAccountProfile={id:'a',user_id:'a',display_name:'Sintetik Müştəri'};});
@@ -126,7 +158,7 @@ test('actual admin page: picker, search, images, selection and outbox at 390 and
     }
     if(path==='/api/community/order-chat')return route.fulfill({json:{items:await adminOrderChatTimeline(h.pool,'a'),pending:[],accountId:'a',nextPage:null}});
     if(path.startsWith('/api/'))return route.fulfill({json:{authenticated:true,user:{id:'a',name:'Sintetik Müştəri'},profile:{user_id:'a',id:'a',display_name:'Sintetik Müştəri'}}});
-    if(path.startsWith('/community-assets/'))return route.continue();
+    if(path.startsWith('/community-assets/')||path==='/profil')return route.continue();
     const relative=path==='/'?'index.html':path.startsWith('/mehsul/')?path.slice(1)+'.page':path.slice(1);
     if(relative.includes('..'))return route.abort();
     try{
@@ -141,10 +173,14 @@ test('actual admin page: picker, search, images, selection and outbox at 390 and
    await received.waitFor();assert.equal(await buyer.locator('.sc-link-toggle').count(),0);
    await buyer.waitForTimeout(350);
    if(out)await buyer.screenshot({path:out+'/customer-'+width+'.png',animations:'disabled'});
-   const event=buyer.locator('.mp-chat-order-with-reply').first();await event.locator('.mp-chat-order-reply').click();
-   await buyer.locator('.support-private-compose textarea').fill('Sintetik müştəri karta cavab '+width);
-   await buyer.locator('.support-private-compose button[type=submit]').click();
-   await buyer.waitForFunction(text=>[...document.querySelectorAll('.support-private-message')].some(row=>row.textContent.includes(text)&&row.querySelector('.sc-message-quote')), 'Sintetik müştəri karta cavab '+width);
+   for(const kind of ['paid','completed','replacement','problem']){
+    const event=kind==='problem'?buyer.locator('.support-private-message').filter({has:buyer.locator('.mp-problem-report')}).first():buyer.locator('.mp-chat-order-with-reply[data-order-chat$=":'+kind+'"]').first();
+    await event.locator(kind==='problem'?'.sc-reply':'.mp-chat-order-reply').click();
+    const body='Sintetik müştəri karta cavab '+kind+' '+width;
+    await buyer.locator('.support-private-compose textarea').fill(body);
+    await buyer.locator('.support-private-compose button[type=submit]').click();
+    await buyer.locator('.support-private-message').filter({hasText:body}).locator('.sc-message-quote button,button.sc-message-quote').click();
+   }
    const customerText=buyer.locator('.support-private-compose textarea');await customerText.fill('Sintetik saxlanan qaralama');
    const tabs=buyer.context().pages().length;
    await received.click();await buyer.waitForURL(/\/mehsul\/amazon-prime-video/);
@@ -152,6 +188,10 @@ test('actual admin page: picker, search, images, selection and outbox at 390 and
    await buyer.goBack();
    if(await buyer.locator('#aiSupportToggle').getAttribute('aria-expanded')!=='true')await buyer.locator('#aiSupportToggle').click();
    await buyer.waitForFunction(()=>document.querySelector('.support-private-compose textarea')?.value==='Sintetik saxlanan qaralama');
+   await buyer.locator('.support-private-message .sc-link-chip').filter({hasText:'Sifarişlərim'}).last().click();
+   await buyer.waitForURL(/\/profil\?tab=sifarislerim/);
+   await buyer.locator('#communityApp').waitFor();
+   assert.equal(buyer.context().pages().length,tabs);
    await buyer.close();
   }
  }finally{await browser.close();await h.close();}

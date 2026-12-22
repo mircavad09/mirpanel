@@ -16,10 +16,14 @@ function picture(item){
  if(item.image){const image=el('img');image.alt='';image.loading='lazy';try{image.src=new URL(item.image,location.hostname.endsWith('.onrender.com')?'https://mirpanel.com':location.origin).href;image.onerror=()=>image.remove();box.append(image);}catch{}}
  return box;
 }
-const ref=item=>({type:item.type,id:item.id});
+document.addEventListener('pointerdown',event=>{
+ for(const panel of document.querySelectorAll('.sc-link-picker:not([hidden])')){
+  if(!panel.contains(event.target)&&!panel.parentElement.querySelector('.sc-link-toggle').contains(event.target))panel.dispatchEvent(new Event('support-link-close'));
+ }
+});
 export function mountSupportLinkPicker({form,tools,bar,state,load,changed,paint,error}){
- const toggle=el('button',null,'sc-tool sc-link-toggle');toggle.type='button';toggle.setAttribute('aria-label','Məhsul və səhifə linki');toggle.append(bag());tools.insertBefore(toggle,tools.querySelector('input'));
- const panel=el('div',null,'sc-link-picker'),selected=el('div',null,'sc-link-selected');panel.hidden=true;form.append(panel);bar.before(selected);
+ const toggle=el('button',null,'sc-tool sc-link-toggle');toggle.type='button';toggle.setAttribute('aria-label','Məhsul və səhifə linki');toggle.setAttribute('aria-expanded','false');toggle.append(bag());tools.insertBefore(toggle,tools.querySelector('input'));
+ const panel=el('div',null,'sc-link-picker'),selected=el('div',null,'sc-link-selected');panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-label','Məhsul və səhifə linki');form.append(panel);bar.before(selected);
  let data,tab='products';
  const close=()=>{panel.hidden=true;toggle.setAttribute('aria-expanded','false');};
  const render=()=>{
@@ -44,8 +48,8 @@ export function mountSupportLinkPicker({form,tools,bar,state,load,changed,paint,
  toggle.onclick=async()=>{if(!panel.hidden){close();return;}panel.hidden=false;toggle.setAttribute('aria-expanded','true');panel.textContent='Yüklənir…';try{data=await loadSupportLinks(load);if(!panel.hidden)draw();}catch(e){panel.textContent=e.message;}};
  panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();toggle.focus();}});
  form.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden)close();});
- document.addEventListener('pointerdown',e=>{if(form.isConnected&&!panel.hidden&&!panel.contains(e.target)&&!toggle.contains(e.target))close();});
- return {render,refs:()=>state.links?.map(ref)||[]};
+ panel.addEventListener('support-link-close',close);
+ return {render};
 }
 export function appendSupportLinks(host,refs,{staff=false}={}){
  if(!Array.isArray(refs)||!refs.length)return;
@@ -53,8 +57,8 @@ export function appendSupportLinks(host,refs,{staff=false}={}){
  const loader=async()=>{const r=await fetch('/api/community/support/linkcatalog',{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error('Link məlumatı alınmadı');return r.json();};
  void loadSupportLinks(loader,'public').then(data=>{
   for(const ref of refs){const item=[...data.products,...data.pages].find(x=>x.type===ref.type&&x.id===ref.id);
-   const chip=el('button',null,'sc-link-chip');chip.type='button';chip.append(item?picture(item):bag(),el('span',(item?.title||'Bu məhsul hazırda satışda deyil')+(item?' →':'')));
-   chip.onclick=async()=>{if(staff)return;try{const fresh=await loadSupportLinks(loader,'public',true);const target=[...fresh.products,...fresh.pages].find(x=>x.type===ref.type&&x.id===ref.id);if(!target){chip.textContent='Bu məhsul hazırda satışda deyil';return;}if(matchMedia('(max-width:768px)').matches)document.querySelector('#aiSupportToggle[aria-expanded=true]')?.click();const a=el('a');a.href=target.href;document.body.append(a);a.click();a.remove();}catch{chip.textContent='Link məlumatı alınmadı';}};
+   const chip=el(staff?'span':'button',null,'sc-link-chip');if(!staff)chip.type='button';chip.append(item?picture(item):bag(),el('span',(item?.title||'Bu məhsul hazırda satışda deyil')+(item?' →':'')));
+   if(!staff)chip.onclick=async()=>{try{const fresh=ref.type==='product'?await loadSupportLinks(loader,'public',true):data;const target=[...fresh.products,...fresh.pages].find(x=>x.type===ref.type&&x.id===ref.id);if(!target){chip.textContent='Bu məhsul hazırda satışda deyil';return;}if(matchMedia('(max-width:768px)').matches)document.querySelector('#aiSupportToggle[aria-expanded=true]')?.click();const a=el('a');a.href=target.href;document.body.append(a);a.click();a.remove();}catch{chip.textContent='Link məlumatı alınmadı';}};
    list.append(chip);
   }
  }).catch(()=>{list.textContent='Link məlumatı alınmadı';});
