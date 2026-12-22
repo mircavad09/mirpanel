@@ -92,7 +92,8 @@ export async function soldStockHistory(db,security,{productId=null,search=null,e
  }
  if(tables.rooms)sources.push(`select h.room_id unit_id,d.order_id,h.delivery_id,own.user_id,h.created_at,h.id event_id,null::text cipher,null::int order_count,null::text stored_code,null::uuid assignment_id,null::uuid new_unit_id,2 priority
   from ${S}netflix_room_assignment_history h join ${S}customer_order_deliveries d on d.id=h.delivery_id
-  left join ${S}community_order_owners own on own.order_id=d.order_id`);
+  left join ${S}community_order_owners own on own.order_id=d.order_id
+  where h.actor not like 'cancelled:%'`);
  if(tables.assigned)sources.push(`select e.old_unit_id unit_id,e.order_id,d.id delivery_id,e.user_id,e.created_at,e.id event_id,e.previous_cipher cipher,1 order_count,e.order_code stored_code,e.assignment_id,e.new_unit_id,3 priority
   from ${S}assigned_stock_events e left join ${S}customer_order_deliveries d on d.id=e.assignment_id
   where e.old_unit_id<>e.new_unit_id`);
