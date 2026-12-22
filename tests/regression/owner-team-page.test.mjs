@@ -55,8 +55,9 @@ test('authenticated browser: team cards, audited menu changes, large journal and
    }
    await panel.locator('.ownerTeamHeader').getByRole('button',{name:'Fəaliyyət jurnalı'}).click();const journal=page.locator('.ownerJournalDialog');await journal.getByRole('button',{name:'Mesajlar'}).click();
    // Wait for the filtered request to replace the previous journal page.
-   await journal.getByText('2 cavab yazdı',{exact:true}).waitFor();
+   await page.waitForFunction(()=>document.querySelectorAll('.ownerJournalDialog .ownerJournalRow').length===2);
    assert.equal(await journal.locator('.ownerJournalRow').count(),2);
+   await journal.getByText('2 cavab yazdı',{exact:true}).waitFor();
    assert.equal((await journal.locator('.ownerJournalRow').first().getByRole('link',{name:'Söhbəti aç →'}).getAttribute('href')).includes('supportThread='),true);
    assert.equal(await journal.innerText().then(s=>s.includes(thread.id)),false);
    await journal.getByRole('button',{name:'Daha köhnə ↓'}).click();await journal.locator('.ownerJournalRow').nth(2).waitFor();
