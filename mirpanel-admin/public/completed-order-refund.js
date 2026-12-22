@@ -61,7 +61,7 @@ export async function openCompletedRefund(id,{api,updated,returnFocus=document.a
  form.onsubmit=async e=>{e.preventDefault();if(busy||!quote||submit.disabled||!form.reportValidity())return;if(!reason.value.trim()){reason.setCustomValidity('Ləğv səbəbini yazın.');reason.reportValidity();return;}busy=true;submit.disabled=true;close.disabled=true;error.textContent='';const token=quote.previewToken;
   confirmedPayload??={previewToken:token,reason:reason.value,lines:selection.map(l=>({...l}))};
   list.querySelectorAll('input,select').forEach(n=>n.disabled=true);reason.readOnly=true;
-  try{await api('/api/admin/payment-orders/'+id+'/completed-refund',{method:'POST',body:JSON.stringify(confirmedPayload)});busy=false;dialog.close();await updated();}
+  try{const result=await api('/api/admin/payment-orders/'+id+'/completed-refund',{method:'POST',body:JSON.stringify(confirmedPayload)});busy=false;dialog.close();await updated(result);}
   catch(e){if(alive){error.textContent=(e.message||'Sorğunun nəticəsi alınmadı.')+' Nəticə qeyri-müəyyəndirsə, eyni təsdiqlə yenidən cəhd edin; ikinci qaytarma yaradılmayacaq.';submit.disabled=false;}}
   finally{busy=false;close.disabled=false;}
  };

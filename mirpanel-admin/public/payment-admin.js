@@ -1719,8 +1719,15 @@ const rows=data.rows||[];list.innerHTML=`<div class="warningBox">Bu qeydlər avt
         }
         if (card && event.target.closest("[data-cancel-fulfillment]")) await handleOrderAction(card, "cancel-fulfillment");
         if (card && event.target.closest('[data-completed-refund]')) {
-          const {openCompletedRefund}=await import('/completed-order-refund.js?v=fix1-1');
-          await openCompletedRefund(card.dataset.paymentOrderId,{api:paymentApi,returnFocus:event.target.closest('[data-completed-refund]'),updated:async()=>{invalidateOrders({historicalFinance:true});await loadOrders({automatic:true});toast('Ləğv və MirPanel balansına qaytarma qeydə alındı.');}});
+          const {openCompletedRefund}=await import('/completed-order-refund.js?v=cancel-stock-1');
+          await openCompletedRefund(card.dataset.paymentOrderId,{api:paymentApi,returnFocus:event.target.closest('[data-completed-refund]'),updated:async result=>{
+            invalidateOrders({historicalFinance:true});await loadOrders({automatic:true});
+            const stock=result?.stockReturn;
+            const labels={deleted:'silinib',replaced:'əvəzlənib',review:'problemli və ya bloklanıb',expired:'müddəti bitib',synthetic:'sınaq hesabı',paid_renewal:'ödənilmiş yeniləmə var',reserved:'başqa təyinatı var',reassigned:'başqa sifarişə bağlıdır'};
+            const skipped=stock?.skipped||[];
+            const summary=stock&&(stock.returned||skipped.length)?' · '+stock.returned+' hesab stoka qayıtdı'+(skipped.length?' · '+skipped.length+' qayıtmadı ('+[...new Set(skipped.map(key=>labels[key]||'satışa uyğun deyil'))].join(', ')+')':''):'';
+            toast(summary?(result.full?'Sifariş ləğv edildi':'Sifariş qismən ləğv edildi')+summary:'Ləğv və MirPanel balansına qaytarma qeydə alındı.');
+          }});
         }
         if (card && event.target.closest("[data-claim-payment]")) {
           if(paymentState.orderActions.has(card.dataset.paymentOrderId))return;

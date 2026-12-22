@@ -1123,7 +1123,9 @@ export function createPaymentSystem(options) {
         if(input&&!input.repair&&!input.quote&&!/^[a-f0-9]{64}$/.test(input.previewToken||''))throw Object.assign(Error('Son qaytarma təsdiqi tələb olunur.'),{status:400});
         const pool=await options.supplierPool();
         const repairPreview=input===null?await partialNetflixRepairPreview(pool,id):null;
-        json(response,200,repairPreview||await refundCompletedOrder(pool,actorName,id,input));return true;
+        const result=repairPreview||await refundCompletedOrder(pool,actorName,id,input);
+        if(result.stockReturn?.returned&&!result.idempotent){readInventory.invalidate();storefront=undefined;stockSummary=null;}
+        json(response,200,result);return true;
       }
       if(['receipt','approve','reject'].includes(action)&&options.readyStockAllowed&&!options.readyStockAllowed(request))throw Object.assign(new Error('Sifariş əməliyyatı yalnız adminə açıqdır.'),{status:403});
       if(action==='delivery'&&options.customerDelivery&&['GET','POST'].includes(request.method)){
