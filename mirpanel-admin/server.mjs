@@ -370,12 +370,9 @@ function bumpAssetVersions(source, version) {
   return source
     .replace(/style\.css\?v=[^"]+/g, `style.css?v=${version}`)
     .replace(/site-header\.css\?v=[^"]+/g, `site-header.css?v=${version}`)
-    .replace(/site-header\.js\?v=[^"]+/g, `site-header.js?v=${version}`)
     .replace(/app\.js\?v=[^"]+/g, `app.js?v=${version}`)
-    .replace(/cms-site\.js\?v=[^"]+/g, `cms-site.js?v=${version}`)
     .replace(/payment-flow\.js\?v=[^"]+/g, `payment-flow.js?v=${version}`)
-    .replace(/payment-flow\.css\?v=[^"]+/g, `payment-flow.css?v=${version}`)
-    .replace(/order-confirmation\.js\?v=[^"]+/g, `order-confirmation.js?v=${version}`);
+    .replace(/payment-flow\.css\?v=[^"]+/g, `payment-flow.css?v=${version}`);
 }
 
 function escapeHomeHtml(value) {
