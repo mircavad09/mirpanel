@@ -83,7 +83,7 @@ export function renderAccountPanel(ctx){
  const readList=async()=>{const data=await api(listPath);return data;};
  const pending=listPath?(ctx.initialOrdersRequest?.path===listPath?ctx.initialOrdersRequest.promise:readList()):null;
  if(ctx.initialOrdersRequest?.path===listPath)ctx.initialOrdersRequest=null;void pending?.catch(()=>{});
- const url={profile:'./profile.js?v=v3a-57d4e56ff83164ba',orders:'/browser-orders.js?v=order-problem-o2-1',codes:'./account-codes.js?v=support-q-1',payments:'./account-payments.js?v=support-q-1',subscriptions:'./account-subscriptions.js?v=support-q-1',expenses:'./account-expenses.js?v=expenses-report-20261127'}[id];
+ const url={profile:'./profile.js?v=v3a-763838fdf4c41409',orders:'/browser-orders.js?v=order-problem-o2-1',codes:'./account-codes.js?v=support-q-1',payments:'./account-payments.js?v=support-q-1',subscriptions:'./account-subscriptions.js?v=support-q-1',expenses:'./account-expenses.js?v=expenses-report-20261127'}[id];
  const tabModule=url?(tabModules.get(id)||window.MirpanelRecovery.module(new URL(url,import.meta.url).href,{signal:life.signal}).then(m=>{tabModules.set(id,m);return m;})):null;
  void tabModule?.catch?.(()=>{});
  try{

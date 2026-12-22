@@ -53,7 +53,9 @@ test('authenticated browser: team cards, audited menu changes, large journal and
     await open();await card.getByRole('button',{name:'Blokla',exact:true}).click();d=page.getByRole('dialog');await d.getByRole('button',{name:'Blokla',exact:true}).click();await card.getByText('Bloklanıb',{exact:true}).waitFor();
     await open();assert.equal(await card.getByRole('button',{name:'Blokla',exact:true}).count(),0);await card.getByRole('button',{name:'Bloku aç',exact:true}).click();d=page.getByRole('dialog');await d.getByRole('button',{name:'Bloku aç',exact:true}).click();await card.getByText('Bloklanıb',{exact:true}).waitFor({state:'hidden'});
    }
-   await panel.locator('.ownerTeamHeader').getByRole('button',{name:'Fəaliyyət jurnalı'}).click();const journal=page.locator('.ownerJournalDialog');await journal.getByRole('button',{name:'Mesajlar'}).click();await journal.locator('.ownerJournalRow').first().waitFor();
+   await panel.locator('.ownerTeamHeader').getByRole('button',{name:'Fəaliyyət jurnalı'}).click();const journal=page.locator('.ownerJournalDialog');await journal.getByRole('button',{name:'Mesajlar'}).click();
+   // Wait for the filtered request to replace the previous journal page.
+   await page.waitForFunction(()=>document.querySelectorAll('.ownerJournalDialog .ownerJournalRow').length===2);
    assert.equal(await journal.locator('.ownerJournalRow').count(),2);
    await journal.getByText('2 cavab yazdı',{exact:true}).waitFor();
    assert.equal((await journal.locator('.ownerJournalRow').first().getByRole('link',{name:'Söhbəti aç →'}).getAttribute('href')).includes('supportThread='),true);

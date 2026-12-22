@@ -32,7 +32,7 @@ export function openSubscriptionPicker({root,row,api:request,el,button,onDone,on
  async function select(o){
   if(busy)return;lock(true);status.textContent='Paket səbətə əlavə olunur…';
   try{
-   const {ensureCart}=await import('/cart-ready.js?v=v3a-57d4e56ff83164ba');
+   const {ensureCart}=await import('/cart-ready.js?v=v3a-763838fdf4c41409');
    const cart=await ensureCart(),saved=await api('/api/payments/shop/renewal',{action:'cart-select',sourceId:source.id,productId:source.productId,expiresOn:source.expiresOn,planIndex:o.index,...(o.termsVersion?{termsVersion:o.termsVersion}:{})});
    if(!alive())return;
    cart.commitDraft(saved,{productId:saved.productId,planIndex:saved.planIndex,quantity:1});

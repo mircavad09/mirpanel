@@ -6,6 +6,6 @@ export const cartPageContent = `<main id="shopApp" class="shop-page" data-cart-p
  </dialog>
 </main>`;
 
-export const cartPageStyle = '<link rel="stylesheet" href="/cart-store.css?v=v3a-57d4e56ff83164ba">';
-export const cartPageScript = '<script defer src="/cart-store.js?v=v3a-57d4e56ff83164ba"></script><link rel="stylesheet" href="/community-assets/shop.css?v=payment-gold-1"><script type="module" src="/community-assets/shop-ui.js?v=payment-gold-1"></script>';
+export const cartPageStyle = '<link rel="stylesheet" href="/cart-store.css?v=v3a-763838fdf4c41409">';
+export const cartPageScript = '<script defer src="/cart-store.js?v=v3a-763838fdf4c41409"></script><link rel="stylesheet" href="/community-assets/shop.css?v=payment-gold-1"><script type="module" src="/community-assets/shop-ui.js?v=payment-gold-1"></script>';
 
