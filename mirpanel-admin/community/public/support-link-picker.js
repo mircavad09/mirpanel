@@ -105,15 +105,50 @@ export function mountSupportLinkPicker({form,tools,bar,state,load,changed,paint,
  panel.addEventListener('support-link-close',close);
  return {render};
 }
-export function appendSupportLinks(host,refs,{staff=false}={}){
+export function appendSupportLinks(host,refs,{staff=false,openStaffPage}={}){
  if(!Array.isArray(refs)||!refs.length)return;
- const list=el('div',null,'sc-link-list');host.append(list);
- const loader=async()=>{const r=await fetch('/api/community/support/linkcatalog',{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error('Link məlumatı alınmadı');return r.json();};
- void loadSupportLinks(loader,'public').then(data=>{
-  for(const ref of refs){const item=linkItem(data,ref);
-   const chip=el(staff?'span':'button',null,'sc-link-chip');if(!staff)chip.type='button';chip.append(item?picture(item):bag(),el('span',(item?.title||disabledLabel(ref))+(item?' →':'')));
-   if(!staff)chip.onclick=async()=>{try{const fresh=ref.type!=='page'?await loadSupportLinks(loader,'public',true):data;const target=linkItem(fresh,ref);if(!target){chip.textContent=disabledLabel(ref);return;}if(matchMedia('(max-width:768px)').matches)document.querySelector('#aiSupportToggle[aria-expanded=true]')?.click();const a=el('a');a.href=target.href;document.body.append(a);a.click();a.remove();}catch{chip.textContent='Link məlumatı alınmadı';}};
-   list.append(chip);
-  }
- }).catch(()=>{list.textContent='Link məlumatı alınmadı';});
+ const list=el('div',null,'sc-link-list');list.setAttribute('aria-live','polite');host.append(list);
+ const loader=async()=>{
+  const r=await fetch('/api/community/support/linkcatalog',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(12000)});
+  if(!r.ok)throw Error('Link məlumatı alınmadı');
+  return r.json();
+ };
+ const retry=()=>{
+  const button=el('button','Link açılmadı. Yenidən yoxla','sc-link-chip');
+  button.type='button';button.onclick=()=>void render();list.replaceChildren(button);
+ };
+ async function render(){
+  list.textContent='Link yüklənir…';
+  try{
+   const data=await loadSupportLinks(loader,'public');
+   const chips=refs.map(ref=>{
+    const item=linkItem(data,ref);
+    const external=staff&&item&&ref.type!=='page';
+    const clickable=item&&(!staff||external||openStaffPage);
+    const chip=el(external?'a':clickable?'button':'span',null,'sc-link-chip');
+    chip.append(item?picture(item):bag(),el('span',(item?.title||disabledLabel(ref))+(clickable?' →':'')));
+    if(external){
+     chip.href=new URL(item.href,'https://mirpanel.com').href;
+     chip.target='_blank';chip.rel='noopener';
+    }else if(clickable){
+     chip.type='button';
+     if(staff)chip.onclick=()=>openStaffPage(ref.id,chip);
+     else chip.onclick=async()=>{
+      if(chip.disabled)return;
+      chip.disabled=true;
+      try{
+       const fresh=ref.type!=='page'?await loadSupportLinks(loader,'public',true):data;
+       const target=linkItem(fresh,ref);
+       if(!target){chip.replaceWith(el('span',disabledLabel(ref),'sc-link-chip'));return;}
+       if(matchMedia('(max-width:768px)').matches)document.querySelector('#aiSupportToggle[aria-expanded=true]')?.click();
+       const a=el('a');a.href=target.href;document.body.append(a);a.click();a.remove();
+      }catch{retry();}finally{chip.disabled=false;}
+     };
+    }
+    return chip;
+   });
+   list.replaceChildren(...chips);
+  }catch{retry();}
+ }
+ void render();
 }

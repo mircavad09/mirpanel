@@ -49,3 +49,26 @@ export function validateSupportLinks(input,catalog){
  for(const ref of links)if(!allowed.some(x=>x.type===ref.type&&x.id===ref.id))invalidLink();
  return links;
 }
+
+export const SUPPORT_CHAT_VERSION='support-y-3';
+
+// The event stream tells clients to fetch thread changes. Project all message
+// batches at the HTTP boundary so history and those changes use the same format.
+export async function legacySupportTranscript(response,loadCatalog){
+ const fields=['messages','changes'].filter(key=>Array.isArray(response?.[key]));
+ if(!fields.some(key=>response[key].some(row=>!row.deleted_at&&row.orderReply?.links?.length)))return response;
+ let catalog;
+ try{catalog=await loadCatalog?.();}catch{}
+ const directory=supportLinkDirectory(catalog);
+ const targets=[...directory.products,...directory.pages,...directory.categories];
+ return {...response,...Object.fromEntries(fields.map(key=>[key,response[key].map(row=>{
+  if(row.deleted_at||!row.orderReply?.links?.length)return row;
+  const {links,...quote}=row.orderReply;
+  const lines=links.map(ref=>{
+   const item=targets.find(item=>item.type===ref.type&&item.id===ref.id);
+   return item?item.title+': '+new URL(item.href,'https://mirpanel.com').href:
+    catalog?(ref.type==='category'?'Bu kateqoriya hazırda aktiv deyil.':'Bu məhsul hazırda satışda deyil.'):'Link məlumatı alınmadı. Yenidən yoxlayın.';
+  });
+  return {...row,body:[row.body,...lines].filter(Boolean).join('\n'),orderReply:quote.body?quote:null};
+ })]))};
+}

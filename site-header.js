@@ -54,7 +54,7 @@
   } catch {}
   if(!document.querySelector('link[data-mobile-menu-style]')){const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href='/site-header-menu.css?v=v3a-4029d0fb12ef3313';sheet.dataset.mobileMenuStyle='true';document.head.append(sheet);}
   if(!document.querySelector('script[data-decorations-loader]')){const s=document.createElement('script');s.src='/decorative-backgrounds.js?v=plain-header-20261103';s.dataset.decorationsLoader='true';document.head.append(s);}
-  if(!document.querySelector('script[data-support-loader]')){const script=document.createElement('script');script.src='/support-widget.js?v=v3a-4029d0fb12ef3313';script.dataset.supportLoader='true';document.head.append(script);}
+  if(!document.querySelector('script[data-support-loader]')){const script=document.createElement('script');script.src='/support-widget.js?v=support-y-3';script.dataset.supportLoader='true';document.head.append(script);}
   if(!document.querySelector('script[data-browser-nav-loader]')){const script=document.createElement('script');script.src='/browser-nav.js?v=v3a-4029d0fb12ef3313';script.dataset.browserNavLoader='true';document.head.append(script);}
 
   function normalize(value) {

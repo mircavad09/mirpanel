@@ -95,7 +95,7 @@ try{
  console.log('T1 PASS');
  for(const [emoji,expected] of [['👍','👍'],['💛','💛'],['💛',null]]){
   const opened=await menu(c,message);
-  const sent=c.waitForResponse(r=>r.url().endsWith('/api/community/support/send')&&r.request().method()==='POST');
+  const sent=c.waitForResponse(r=>new URL(r.url()).pathname==='/api/community/support/send'&&r.request().method()==='POST');
   await opened.getByRole('button',{name:emoji,exact:true}).click();
   assert.equal((await sent).status(),200);
   assert.equal((await customer('thread',{}, {id:threadId})).messages.find(x=>x.id===message.id).myReaction,expected);

@@ -244,3 +244,5 @@ body.sc-lightbox-open{overflow:hidden}
 .sc-link-picker .sc-link-group{margin-top:10px}
 .sc-link-picker .sc-link-group h3{margin:0 0 5px;font-size:12px;font-weight:600;color:#b5bac2}
 .sc-link-picker .sc-link-pages .sc-link-picture{color:#9ca5b1}
+
+.sc-link-list a.sc-link-chip{text-decoration:none}.sc-link-list :is(a,button).sc-link-chip{cursor:pointer}
