@@ -68,7 +68,7 @@ try{
  const commands=await page.evaluate(()=>window.requests.filter(x=>x.action==='send'));
  assert(commands.every(x=>x.bulk&&x.rows.length===1&&Object.keys(x.rows[0]).join()==='deliveryId'));
  await dialog.getByRole('button',{name:'Bağla',exact:true}).click();
- await page.locator('[data-stock-record="account:ready"]').getByRole('button',{name:'Redaktə et'}).click();
+ await page.locator('[data-stock-record="account:ready"]').getByRole('button',{name:'Dəyiş'}).click();
  assert.deepEqual(await page.evaluate(()=>window.edited),['ready','edit']);
  assert.equal(await page.locator('[data-stock-record="account:ready"] .readyStockRecordOperations').count(),0);
  for(const width of [390,1280]){
@@ -76,12 +76,12 @@ try{
   await page.locator('[data-stock-tab=sold]').click();
   const search=page.locator('input[type=search]');
   await search.fill('old@example.com');
-  await page.getByText('✅ Hazırda müştəridədir',{exact:true}).waitFor();
+  await page.getByText('Hazırda müştəridədir',{exact:true}).waitFor();
   const card=page.locator('.readyStockSearchCard'),record=card.locator('[data-stock-record]');
   assert.equal(await record.count(),1);
   assert.equal(await record.locator('.readyStockRecordHeading strong').textContent(),'new@example.com');
   await card.locator('summary').click();
-  assert.equal(await card.getByText('❗ Problemli',{exact:true}).count(),2);
+  assert.equal(await card.getByText('Problemli',{exact:true}).count(),2);
   assert(await record.getByRole('button',{name:'İdarə et'}).isEnabled());
   if(width===390){const height=(await record.boundingBox()).height;assert(height<=88,`Current stock row height: ${height}px`);}
   if(process.env.MIRPANEL_REPLACEMENT_SHOTS)await page.screenshot({path:process.env.MIRPANEL_REPLACEMENT_SHOTS+'/problem-'+width+'.png'});
@@ -90,7 +90,7 @@ try{
   if(process.env.MIRPANEL_REPLACEMENT_SHOTS)await page.screenshot({path:process.env.MIRPANEL_REPLACEMENT_SHOTS+'/chain-'+width+'.png'});
   await chain.getByRole('button',{name:'Bağla'}).click();
   await record.getByRole('button',{name:'Problemli hesab'}).click();
-  await record.getByRole('button',{name:'Redaktə et'}).click();
+  await record.getByRole('button',{name:'Dəyiş'}).click();
   assert.deepEqual(await page.evaluate(()=>[window.problem,window.edited]),['new','new']);
   await search.fill('plain');
   await page.getByText('Paylaşılan hesab · 2/5 yer dolu',{exact:true}).waitFor();
