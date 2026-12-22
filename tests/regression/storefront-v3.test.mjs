@@ -7,12 +7,12 @@ test('V3 uses shared purchases and highlights on mobile and expands desktop pack
  const browser=await chromium.launch(process.platform==='win32'?{channel:'chrome'}:{});
  try{
   const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});
-  const errors=[],requests=[];page.on('pageerror',e=>errors.push(e.message));
+  const errors=[],requests=[];let repeatTimes=0,unavailable=false;page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',async route=>{
    const path=new URL(route.request().url()).pathname;
    if(path==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/desktop-header.css"><link rel="stylesheet" href="/product-page.css"><body class="home-page"><div id="homePageView"><div id="hero-section"><section id="homeHero"><div id="heroSlider"></div></section></div></div><body><script type="module">import {mountRecentPurchases,mountHighlights} from "/desktop-purchases.js";mountRecentPurchases(document.createElement("nav"));mountHighlights();</script>'});
-   if(path==='/api/community/recent-purchases'){requests.push(path);return route.fulfill({json:{purchases:Array.from({length:50},(_,i)=>({name:'Long Fixture N.',title:'Spotify Premium (Öz hesabınız)',href:'/mehsul/spotify-premium',image:'/example.png',at:new Date(Date.now()-1000*i).toISOString()}))}});}
-   if(path==='/api/community/storefront-highlights'){const item={title:'Long Fixture Product Name',href:'/mehsul/spotify-premium',image:'/example.png',price:5.49};return route.fulfill({json:{featured:item,repeat:item}});}
+   if(path==='/api/community/recent-purchases'){requests.push(path);return route.fulfill(unavailable?{status:503,json:{}}:{json:{purchases:Array.from({length:50},(_,i)=>({name:'Long Fixture N.',title:'Spotify Premium (Öz hesabınız)',href:'/mehsul/spotify-premium',image:'/example.png',at:new Date(Date.now()-1000*i).toISOString()}))}});}
+   if(path==='/api/community/storefront-highlights'){const item={title:'Long Fixture Product Name',href:'/mehsul/spotify-premium',image:'/example.png',price:5.49};return route.fulfill({json:{featured:item,repeat:repeatTimes?{...item,times:repeatTimes}:item}});}
    if(/\.(?:css|m?js|svg)$/.test(path))return route.fulfill({body:await readFile('.'+path),contentType:path.endsWith('.css')?'text/css':path.endsWith('.svg')?'image/svg+xml':'text/javascript'});
    return route.fulfill({status:204});
   });
@@ -27,6 +27,10 @@ test('V3 uses shared purchases and highlights on mobile and expands desktop pack
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   }
   assert.equal(requests.length,1);
+  const label=page.locator('.desktop-home-highlight.repeat .desktop-highlight-label');assert.equal(await label.textContent(),'Ən çox alınan');
+  const own=async id=>page.evaluate(async id=>{window.mirpanelAccountProfile={id};const {mountHighlights}=await import('/desktop-purchases.js');mountHighlights();},id);
+  await own('signed-no-purchases');await page.waitForFunction(()=>document.querySelector('.desktop-home-highlights')?.dataset.owner==='signed-no-purchases');assert.equal(await label.textContent(),'Ən çox alınan');
+  repeatTimes=3;await own('signed-repeat');await page.waitForFunction(()=>document.querySelector('.desktop-home-highlights')?.dataset.owner==='signed-repeat');assert.equal(await label.textContent(),'Yenidən al');
   await page.setViewportSize({width:1920,height:1080});
   await page.evaluate(async()=>{document.body.insertAdjacentHTML('beforeend','<div id="productPageView" class="product-page-root"><div id="pp-plans-container">'+Array.from({length:8},(_,i)=>`<button class="pp-plan-label" type="button">Package ${i+1}</button>`).join('')+'</div></div>');const {mountPlanScroll}=await import('/product-plan-scroll.mjs');mountPlanScroll(document.querySelector('#pp-plans-container'));});
   await page.waitForFunction(()=>document.querySelectorAll('.pp-plan-label[data-v3-plan-folded]').length===4);
@@ -34,5 +38,7 @@ test('V3 uses shared purchases and highlights on mobile and expands desktop pack
   await page.getByRole('button',{name:'Daha 4 paket ↓'}).click();assert.equal(await rows.count(),8);
   assert.equal(await page.locator('#pp-plans-container').evaluate(n=>n.scrollHeight<=n.clientHeight+1),true);
   assert.deepEqual(errors,[]);
+  unavailable=true;await page.setViewportSize({width:390,height:844});await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/community/recent-purchases')&&r.status()===503),page.reload()]);
+  assert.equal(await page.locator('.home-mobile-purchases').isVisible(),false);assert.equal(await page.locator('#homeHero').isVisible(),true);
  }finally{await browser.close();}
 });

@@ -1963,7 +1963,7 @@ html body.product-page-document #productPageView.product-page-root.detail-v2 .pr
 @media(min-width:1024px){
  html body #productPageView.product-page-root #pp-plans-container .pp-plan-label[data-v3-plan-folded],.product-page-root .is-desktop-disclosure .product-plan-scroll-controls{display:none!important}
  html body.product-page-document #productPageView.product-page-root #pp-plans-container{max-height:none!important;overflow:visible!important}
- html body.product-page-document #productPageView.product-page-root{box-sizing:border-box;width:min(1440px,calc(100% - 48px));max-width:1440px;margin-inline:auto;padding:16px 0 80px!important}
+ html body.product-page-document #productPageView.product-page-root{box-sizing:border-box;width:min(1440px,calc(100% - 48px));max-width:1440px;margin-inline:auto;padding:18px 0 80px!important}
  html body.product-page-document #productPageView.product-page-root .product-page-breadcrumb{margin:0 0 14px;min-height:20px}
  html body.product-page-document #productPageView.product-page-root .product-page-layout{grid-template-columns:minmax(0,1.53fr) minmax(0,1fr);gap:18px;align-items:start}
  html body.product-page-document #productPageView.product-page-root :is(.product-page-card,.product-page-similar){padding:clamp(14px,1.55vw,24px);border:1px solid #272b33;border-radius:16px;background:#15181d;min-width:0}
