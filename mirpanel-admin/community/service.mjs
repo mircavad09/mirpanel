@@ -315,6 +315,12 @@ return {async replaceProblemStock(security,actor,input){const r=await init();con
    Link:'<https://github.com/catdad-experiments/libheif-js>; rel="source"'});
   res.end(source);return true;
  }
+ // The storefront launcher is content-hashed with the checkout. Route its
+ // existing import to the current chat release without changing that bundle.
+ if(route==='/community-assets/private-support-customer.js'&&u.searchParams.get('v')==='support-y-1'){
+  res.writeHead(307,{'Location':route+'?v='+SUPPORT_CHAT_VERSION,'Cache-Control':'no-store'});
+  res.end();return true;
+ }
  if(route.startsWith('/community-assets/')){const n=route.slice(18);if(!/^[a-z.-]+$/.test(n)&&!/^vendor\/emoji\/(data\.json|NotoColorEmoji\.ttf|OFL\.txt|LICENSE|DATA-LICENSE|SVGMOJI-LICENSE|NOTO-GRAPHICS-LICENSE|svg\/[a-f0-9-]+\.svg)$/.test(n))return json(res,404,{error:'Tapılmadı.'}),true;const modal=n==='problem-stock-admin.js'||n==='problem-stock-modal.css';const f=path.join(dir,modal?'../public':'public',n);if(!fs.existsSync(f))return json(res,404,{error:'Tapılmadı.'}),true;if(n==='support-heic-worker.js')res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'");if(n==='vendor/emoji/data.json')res.setHeader('ETag','"emoji-data-1.9.0"');res.writeHead(200,{'Content-Type':n.endsWith('.css')?'text/css':n.endsWith('.js')?'text/javascript':n.endsWith('.json')?'application/json':n.endsWith('.ttf')?'font/ttf':n.endsWith('.png')?'image/png':n.endsWith('.svg')?'image/svg+xml':n.endsWith('.webp')?'image/webp':'application/octet-stream','Cache-Control':n.endsWith('.js')||n.endsWith('.css')?'no-cache,must-revalidate':'public,max-age=300','X-Content-Type-Options':'nosniff'});res.end(n.endsWith('.js')?withModuleRecovery(fs.readFileSync(f,'utf8'),u.href):fs.readFileSync(f));return true;}
  if(!publicEnabled){if(route==='/hesab'){html(res,entry(true));return true;}if(route==='/owner-login'){html(res,entry(false,true));return true;}}
  if(!enabled){if(route==='/qrup'||route==='/profil')html(res,entry());else json(res,503,{error:'Qrup tezliklə açılacaq.'});return true;}
