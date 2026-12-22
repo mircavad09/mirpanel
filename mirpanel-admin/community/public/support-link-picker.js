@@ -24,8 +24,8 @@ document.addEventListener('pointerdown',event=>{
 export function mountSupportLinkPicker({form,tools,bar,state,load,changed,paint,error}){
  const toggle=el('button',null,'sc-tool sc-link-toggle');toggle.type='button';toggle.setAttribute('aria-label','Məhsul və səhifə linki');toggle.setAttribute('aria-expanded','false');toggle.append(bag());tools.insertBefore(toggle,tools.querySelector('input'));
  const panel=el('div',null,'sc-link-picker'),selected=el('div',null,'sc-link-selected');panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-label','Məhsul və səhifə linki');form.append(panel);bar.before(selected);
- let data,tab='products';
- const close=()=>{panel.hidden=true;toggle.setAttribute('aria-expanded','false');};
+ let data,tab=state.linkPickerTab||'products';
+ const close=()=>{delete state.linkPickerOpen;panel.hidden=true;toggle.setAttribute('aria-expanded','false');};
  const render=()=>{
   selected.replaceChildren();selected.hidden=!state.links?.length;
   for(const item of state.links||[]){
@@ -36,16 +36,20 @@ export function mountSupportLinkPicker({form,tools,bar,state,load,changed,paint,
  const draw=()=>{
   panel.replaceChildren();
   const head=el('div',null,'sc-link-tabs');
-  for(const [key,label] of [['products','Məhsullar'],['pages','Səhifələr']]){const b=el('button',label);b.type='button';b.setAttribute('aria-pressed',String(tab===key));b.onclick=()=>{tab=key;draw();};head.append(b);}
+  for(const [key,label] of [['products','Məhsullar'],['pages','Səhifələr']]){const b=el('button',label);b.type='button';b.setAttribute('aria-pressed',String(tab===key));b.onclick=()=>{tab=state.linkPickerTab=key;draw();};head.append(b);}
   const dismiss=el('button','×');dismiss.type='button';dismiss.setAttribute('aria-label','Bağla');dismiss.onclick=close;head.append(dismiss);panel.append(head);
-  const input=el('input');input.type='search';input.placeholder='Məhsul adı yazın...';input.setAttribute('aria-label','Məhsul axtar');input.hidden=tab!=='products';panel.append(input);
+  const input=el('input');input.type='search';input.placeholder='Məhsul adı yazın...';input.setAttribute('aria-label','Məhsul axtar');input.hidden=tab!=='products';input.value=state.linkPickerSearch||'';panel.append(input);
   const grid=el('div',null,'sc-link-grid '+(tab==='pages'?'sc-link-pages':''));panel.append(grid);
   const filter=()=>{grid.replaceChildren();const items=(data?.[tab]||[]).filter(item=>foldSupportSearch(item.title).includes(foldSupportSearch(input.value)));
    for(const item of items){const b=el('button');b.type='button';b.append(picture(item),el('span',item.title));if(item.price!=null)b.append(el('small',item.price.toFixed(2).replace('.',',')+' ₼'));b.onclick=()=>{if(state.edit||state.problemPrompt)return;if(state.links?.some(x=>x.id===item.id&&x.type===item.type)){close();return;}if((state.links?.length||0)>=3){error('Bir mesajda ən çox 3 link göndərilə bilər.');return;}state.links=[...(state.links||[]),item];changed();paint();close();};grid.append(b);}
    if(!items.length)grid.append(el('p','Məhsul tapılmadı'));
-  };input.oninput=filter;filter();
+  };input.oninput=()=>{state.linkPickerSearch=input.value;filter();};filter();
  };
- toggle.onclick=async()=>{if(!panel.hidden){close();return;}panel.hidden=false;toggle.setAttribute('aria-expanded','true');panel.textContent='Yüklənir…';try{data=await loadSupportLinks(load);if(!panel.hidden)draw();}catch(e){panel.textContent=e.message;}};
+ const open=async()=>{state.linkPickerOpen=true;panel.hidden=false;toggle.setAttribute('aria-expanded','true');panel.textContent='Yüklənir…';
+  try{data=await loadSupportLinks(load);if(!panel.hidden&&state.linkPickerOpen)draw();}catch(e){panel.textContent=e.message;}
+ };
+ toggle.onclick=()=>{if(panel.hidden)void open();else close();};
+ if(state.linkPickerOpen)queueMicrotask(()=>void open());
  panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();toggle.focus();}});
  form.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden)close();});
  panel.addEventListener('support-link-close',close);

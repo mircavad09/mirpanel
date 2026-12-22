@@ -423,7 +423,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
     if(['staff','system','bot'].includes(m.sender))m.read=BigInt(m.seq)<=BigInt(thread.thread.customerReadSeq||0);
    }
    const fingerprint=JSON.stringify([id,thread.thread,data.threads?.find(t=>t.id===id)?.assigned_to,thread.customerPresence?.online,thread.typingUntil,thread.aiFailure,thread.openProblem,thread.orderEvents,[...messages.values()]]);
-   if(full||(!detail.querySelector('.ps-more[open],.sc-message-menu:popover-open')&&fingerprint!==detailFingerprint)||!detail.querySelector('textarea')){detailFingerprint=fingerprint;detailView();}
+   if(full||(!detail.querySelector('.ps-more[open],.sc-message-menu:popover-open,.sc-link-picker:not([hidden])')&&fingerprint!==detailFingerprint)||!detail.querySelector('textarea')){detailFingerprint=fingerprint;detailView();}
    outbox.acknowledge([...messages.values()],'staff');saveThread();paintViewers();await acknowledge();
   }catch(error){
    if(!active())return;
