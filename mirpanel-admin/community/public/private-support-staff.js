@@ -1,14 +1,14 @@
 import {visiblePoll} from './visible-poll.js';
-import {orderChatCard,createNoticeMotion} from './order-chat-cards.js?v=bb-1';
+import {orderChatCard,createNoticeMotion,createNoticeWave} from './order-chat-cards.js?v=bb-2';
 import {openSupportOrders,supportDate} from './support-orders.js?v=support-q-1';
 import {supportProfilePanel} from './support-profile-panel.js?v=support-q-1';
 import {supportLiveFeed} from './support-live-client.js?v=support-admin-20261128';
-import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=bb-1';
+import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=bb-2';
 import {staffSupportDay} from './support-staff-display.js?v=support-q-1';
 import {supportOutbox} from './support-outbox.js?v=support-send-p-1';
 import {createSupportNotifier} from './support-notifications.js?v=notice-1';
 import {linkify} from './support-linkify.js?v=1';
-import {typingBubble,typingReporter} from './support-typing.js?v=bb-1';
+import {typingBubble,typingReporter} from './support-typing.js?v=bb-2';
 const el=(t,text,cls)=>{const n=document.createElement(t);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const filterLabels={all:'Hamısı',unread:'Oxunmamış',problems:'Problemli'};
 const audienceLabels={all:'Hamısı',newcustomers:'Yeni müştərilər',ordered:'Sifariş edənlər'};
@@ -69,8 +69,8 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
  root.dataset.teamNoTranslate='';
  const profile=window.MirpanelTeam?.role==='seller'?null:supportProfilePanel(api,{mutateWallet,showOrders});
  const extraStates=new Map(),chatPositions=new Map();let composer;
- let noticeMotion=createNoticeMotion();const previousBalanceEvents=new Map();
- if(!document.querySelector('link[data-order-chat-style]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/order-chat-cards.css?v=bb-1';css.dataset.orderChatStyle='';document.head.append(css);}
+ let noticeMotion=createNoticeMotion(),noticeWave=createNoticeWave();const previousBalanceEvents=new Map();
+ if(!document.querySelector('link[data-order-chat-style]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/order-chat-cards.css?v=bb-2';css.dataset.orderChatStyle='';document.head.append(css);}
  const reportTyping=typingReporter(api),typing=typingBubble();
  const mobile=matchMedia('(width < 1024px)'),viewport=window.visualViewport;
  const tablet=matchMedia('(768px <= width < 1280px)'),english=window.MirpanelTeam?.role==='seller';
@@ -372,7 +372,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
    if(selected===id&&(opening||!thread?.provisional))return;
    saveThread();historyRead?.abort();historyRead=new AbortController();
    if(admin&&!selected)queuePosition=queue.scrollTop;
-   lastThread=id;selected=id;noticeMotion=createNoticeMotion();previousBalanceEvents.clear();
+   lastThread=id;selected=id;noticeMotion=createNoticeMotion();noticeWave=createNoticeWave();previousBalanceEvents.clear();
    if(!mobile.matches)rememberThread(id);
    const previous=recentThreads.get(id),cached=previous&&Date.now()-previous.at<120000?previous:null,listing=data.threads?.find(t=>t.id===id);
    thread={...(cached?.thread||{thread:{status:listing?.status,assigned_to:listing?.assigned_to},customerName:listing?.customer,
@@ -557,8 +557,9 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   const balanceEvents=[...(thread.balanceEvents||[]),...previousBalanceEvents.values()],markerIds=new Set(balanceEvents.map(e=>e.topupId));
   const ordered=[...messages.values()].filter(m=>!markerIds.has(m.id)).sort((a,b)=>Number(a.seq)-Number(b.seq));let lastPrev=null,dayLabel='';const events=[...(thread.orderEvents||[]),...balanceEvents].sort((a,b)=>Date.parse(a.at)-Date.parse(b.at));
   const animate=thread.provisional?new Set():noticeMotion(events);
+  const wave=noticeWave(events);
   const divider=stamp=>{const day=staffSupportDay(stamp);if(day&&day!==dayLabel){dayLabel=day;log.append(el('div',day,'ps-message-day'));}};
-  const appendEvent=event=>{divider(event.at);log.append(orderChatCard(event,{admin:true,animate:animate.has(event.id),customerName:name,...(admin&&!window.MirpanelTeam?{topupAction:input=>api('topup',input),onDecision:async()=>{const fresh=await api('thread',null,'?id='+id+'&overview=1');if(id===selected){thread.overview=fresh.overview;await open(id,false);}await load();}}:{}),reply:m=>composer.reply(m),...(!admin&&canOrders?{openOrder:(orderId,trigger)=>showOrders(id,trigger,orderId)}:{})}));};
+  const appendEvent=event=>{divider(event.at);log.append(orderChatCard(event,{admin:true,animate:animate.has(event.id),wave:wave(event),customerName:name,...(admin&&!window.MirpanelTeam?{topupAction:input=>api('topup',input),onDecision:async()=>{const fresh=await api('thread',null,'?id='+id+'&overview=1');if(id===selected){thread.overview=fresh.overview;await open(id,false);}await load();}}:{}),reply:m=>composer.reply(m),...(!admin&&canOrders?{openOrder:(orderId,trigger)=>showOrders(id,trigger,orderId)}:{})}));};
   const deliveredIds=new Set(ordered.filter(m=>m.sender==='staff').map(m=>m.client_id));
   const pendingMessages=[...outbox.items.values()].filter(p=>p.threadId===selected&&!deliveredIds.has(p.id));
   const pendingKey=p=>p?.author?.team_author_id;

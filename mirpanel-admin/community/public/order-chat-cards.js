@@ -17,9 +17,22 @@ export function createNoticeMotion(){
   latest=high;initialized=true;return animated;
  };
 }
-function noticeIcon(kind,animate=false){
+export function createNoticeWave(){
+ let id,at,started;
+ return events=>{
+  let latest=null;
+  for(const event of events)if(!latest||Date.parse(event.changedAt||event.at)>=Date.parse(latest.changedAt||latest.at))latest=event;
+  if(!latest){id=undefined;return ()=>undefined;}
+  const now=performance.now(),time=latest.changedAt||latest.at;
+  if(id!==latest.id||at!==time){id=latest.id;at=time;started=now;}
+  const delay=.5-(now-started)/1000;
+  return event=>event===latest?delay:undefined;
+ };
+}
+function noticeIcon(kind,animate=false,wave){
  const node=el('span',null,'mp-chat-order-icon mp-notice-icon');node.dataset.noticeIcon=kind;
  if(animate)node.classList.add('mp-notice-enter');
+ if(wave!==undefined&&kind!=='reviewing'){node.classList.add('mp-notice-wave');node.style.setProperty('--mp-wave-delay',wave+'s');}
  const path=noticePaths[kind];
  node.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(kind==='reviewing'?'<circle cx="12" cy="12" r="9"/><path class="mp-clock-hand" d="M12 7v5l3 2"/>':`<path pathLength="1" d="${path}"/>`)+'</svg>';
  return node;
@@ -58,11 +71,11 @@ function decisionDialog(event,approve,{topupAction,customerName,onDecision}){
  form.onsubmit=async e=>{e.preventDefault();if(submit.disabled)return;const selected=approve?'':new FormData(form).get('reason'),value=selected==='other'?reason.value.trim():selected;if(!approve&&!value)return;submit.disabled=true;try{await topupAction({action:approve?'approve':'reject',id:event.topupId,...(!approve?{reason:value}:{})});dialog.close();await onDecision?.();}catch(err){error.textContent=err.message||'Əməliyyat alınmadı.';submit.disabled=false;if(err.status===409){await onDecision?.();dialog.close();}}};
 }
 function topupCard(event,options){
- const {admin=false,animate=false,topupAction}=options,approved=event.status==='approved',rejected=event.status==='rejected';
+ const {admin=false,animate=false,wave,topupAction}=options,approved=event.status==='approved',rejected=event.status==='rejected';
  const message=el('div',null,'mp-topup-message'+(admin?' is-admin':''));message.dataset.orderChat=event.id;
  const card=el('article',null,'mp-chat-order mp-topup-card'),head=el('header',null,'mp-chat-order-head'),title=el('div'),amount=el('strong',(approved?'+':'')+money(event.amount),approved?'mp-topup-positive':'');
  title.append(el('strong',approved?(admin?'Balans artırıldı':'Balansınız artırıldı'):rejected?'Balans artırma ləğv edildi':'Balans artırma yoxlanılır'),el('time',stamp(event.changedAt||event.at)));
- head.append(noticeIcon(approved?'completed':rejected?'cancelled':'reviewing',animate),title,amount);card.append(head);
+ head.append(noticeIcon(approved?'completed':rejected?'cancelled':'reviewing',animate,wave),title,amount);card.append(head);
  const receipt=receiptButton(event,options);
  if(!approved&&!rejected){if(receipt)card.append(receipt);if(!admin)card.append(el('p','Qəbziniz yoxlanılır, zəhmət olmasa gözləyin. Təkrar qəbz əlavə etməyin.'));if(event.canDecide&&topupAction){const actions=el('div',null,'mp-topup-actions');for(const [approve,text] of [[false,'Ləğv et'],[true,'Tamamla']]){const b=el('button',text,approve?'is-approve':'is-reject');b.type='button';b.onclick=()=>decisionDialog(event,approve,options);actions.append(b);}card.append(actions);}}
  else{if(approved&&event.before!=null&&event.after!=null){const balance=el('div',null,'mp-topup-balances');for(const [text,value] of [['Əvvəl',event.before],['İndi',event.after]]){const item=el('div');item.append(el('small',text),el('strong',money(value)));if(text==='İndi')balance.append(el('span','→'),item);else balance.append(item);}card.append(balance);}if(rejected)card.append(el('p','Səbəb: '+(event.reason||'')));const foot=el('footer',null,'mp-topup-foot');foot.append(el('span',(approved?'Tamamladı: ':'Ləğv etdi: ')+(event.actor||'Admin')+' · '+stamp(event.changedAt||event.at)));if(receipt)foot.append(receipt);card.append(foot);}
@@ -79,7 +92,7 @@ export function readChatBell(id){
  void fetch('/api/community/notifications/read',{method:'POST',credentials:'same-origin',keepalive:true,headers:{'content-type':'application/json'},body:JSON.stringify({messageId:'order:'+id})}).then(r=>{if(r.ok)document.dispatchEvent(new Event('community-tag-read'));}).catch(()=>{});
 }
 export function orderChatCard(event,options={}){
- const {admin=false,reply,openOrder,animate=false}=options;
+ const {admin=false,reply,openOrder,animate=false,wave}=options;
  if(event.kind==='topup')return topupCard(event,options);
  const paid=event.kind==='paid',cancelled=event.kind==='cancelled';
  const itemNotice=(paid&&(event.lines?.length>1||event.lines?.[0]?.itemIndex!=null))||event.kind==='replacement'||(event.kind==='completed'&&event.progress&&event.itemIndex!=null);
@@ -101,7 +114,7 @@ export function orderChatCard(event,options={}){
  const head=el('div',null,'mp-chat-order-head'),icon=el('span',null,'mp-chat-order-icon');
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','2');path.setAttribute('d',({paid:'M4 6h16v12H4zM4 10h16m-13 4h3',preparing:'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',completed:'m5 12 4 4 10-10',replacement:'M20 7H7l3-3m-3 3 3 3M4 17h13l-3-3m3 3-3 3',cancelled:'m6 6 12 12M18 6 6 18'})[event.kind]);svg.append(path);icon.append(svg);
- if(noticePaths[event.kind]){const replacement=noticeIcon(event.kind,animate);icon.className=replacement.className;icon.dataset.noticeIcon=event.kind;icon.replaceChildren(...replacement.childNodes);}
+ if(noticePaths[event.kind]){const replacement=noticeIcon(event.kind,animate,wave);icon.className=replacement.className;icon.dataset.noticeIcon=event.kind;icon.style.cssText=replacement.style.cssText;icon.replaceChildren(...replacement.childNodes);}
  const title=el('div');title.append(el('strong',orderNoticeTitle(event)),el('time',supportDate(event.at)));
  head.append(icon,title,el('small','№'+event.orderCode));card.append(head);
  if(itemNotice){
