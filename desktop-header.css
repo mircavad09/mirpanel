@@ -272,6 +272,7 @@ html body .site-header .site-header-search:focus-within {
 @media(min-width:1024px){
  html body .desktop-sales-layout.site-header:not(.is-compact){height:auto;min-height:145px;max-height:none}
  html body:not(.home-page) .desktop-sales-layout.site-header:not(.is-compact){min-height:149px}
+ html body:not(.home-page) .desktop-sales-layout.site-header:not(.is-compact) .site-header-inner{grid-template-rows:64px minmax(48px,auto);min-height:112px}
  html body .desktop-sales-layout.site-header.is-compact{height:64px;min-height:64px;max-height:none}
  html body .desktop-sales-layout.is-compact + .desktop-header-space{height:81px}
 }
