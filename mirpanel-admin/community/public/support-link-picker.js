@@ -38,7 +38,7 @@ export function mountSupportLinkPicker({form,tools,bar,state,load,changed,paint,
   const head=el('div',null,'sc-link-tabs');
   for(const [key,label] of [['products','Məhsullar'],['pages','Səhifələr']]){const b=el('button',label);b.type='button';b.setAttribute('aria-pressed',String(tab===key));b.onclick=()=>{tab=state.linkPickerTab=key;draw();};head.append(b);}
   const dismiss=el('button','×');dismiss.type='button';dismiss.setAttribute('aria-label','Bağla');dismiss.onclick=close;head.append(dismiss);panel.append(head);
-  const input=el('input');input.type='search';input.placeholder='Məhsul adı yazın...';input.setAttribute('aria-label','Məhsul axtar');input.hidden=tab!=='products';input.value=state.linkPickerSearch||'';panel.append(input);
+  const input=el('input');input.type='search';input.placeholder='Məhsul adı yazın...';input.setAttribute('aria-label','Məhsul axtar');input.hidden=tab!=='products';input.value=tab==='products'?state.linkPickerSearch||'':'';panel.append(input);
   const grid=el('div',null,'sc-link-grid '+(tab==='pages'?'sc-link-pages':''));panel.append(grid);
   const filter=()=>{grid.replaceChildren();const items=(data?.[tab]||[]).filter(item=>foldSupportSearch(item.title).includes(foldSupportSearch(input.value)));
    for(const item of items){const b=el('button');b.type='button';b.append(picture(item),el('span',item.title));if(item.price!=null)b.append(el('small',item.price.toFixed(2).replace('.',',')+' ₼'));b.onclick=()=>{if(state.edit||state.problemPrompt)return;if(state.links?.some(x=>x.id===item.id&&x.type===item.type)){close();return;}if((state.links?.length||0)>=3){error('Bir mesajda ən çox 3 link göndərilə bilər.');return;}state.links=[...(state.links||[]),item];changed();paint();close();};grid.append(b);}
