@@ -5,6 +5,7 @@ import {postLedger} from '../shop.mjs';
 import {appendSellerBalance} from '../team/seller-balance.mjs';
 import {completedUnits,cancelledUnits,unitKey} from './completed-refund-units.mjs';
 import {cancellationPresentationInput} from '../cancellation-presentation.mjs';
+import {releaseCancelledStock} from './cancel-return-stock.mjs';
 const fail=(message,status=409)=>Object.assign(Error(message),{status});
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const requestId=token=>token.slice(0,8)+'-'+token.slice(8,12)+'-4'+token.slice(13,16)+'-a'+token.slice(17,20)+'-'+token.slice(20,32);
@@ -49,7 +50,7 @@ async function reverseSellerDeliveryCredits(c,order,selected,bindings,operation)
 }
 async function reverseSellerDebits(c,order,selected,bindings,operation){
  if(!bindings.relations.seller)return;
- const {rows}=await c.query(`select * from mirpanel_community.seller_balance_ledger
+ const {rows}=await c.query(`select id,seller_id,ref_key,unit_cents,product_id,plan_id,amount_cents from mirpanel_community.seller_balance_ledger
   where order_id=$1 and kind in ('order','netflix') and amount_cents<0`,[order.id]);
  const actorByDelivery=new Map((await c.query('select id,actor from mirpanel_community.customer_order_deliveries where order_id=$1',[order.id])).rows.map(r=>[r.id,r.actor]));
  const grouped=new Map();
@@ -76,25 +77,6 @@ async function reverseSellerDebits(c,order,selected,bindings,operation){
  }
 }
 
-async function releaseCancelledStock(c,records,removed,bindings,orderCode){
- const cancelled=new Map();
- for(const unit of removed)if(unit.deliveryId)cancelled.set(unit.deliveryId,(cancelled.get(unit.deliveryId)||0)+1);
- const deliveryIds=records.filter(r=>cancelled.get(r.id)===r.quantity).map(r=>r.id);
- if(!deliveryIds.length)return;
- if(bindings.rooms.some(r=>deliveryIds.includes(r.delivery_id))){
-  if(bindings.relations.renewals&&(await c.query(`select 1 from mirpanel_community.subscription_renewals r
-   join public.payment_orders o on o.id=r.order_id where r.source_id=any($1::uuid[]) and o.payment_confirmed
-   and o.status not in ('cancelled','rejected','expired') limit 1`,[deliveryIds])).rowCount)
-   throw fail('Otağın ödənilmiş yeniləməsi var. Əvvəl yeniləməni yoxlayın.');
-  // Use the usual stock review state. An operator confirms the room is empty before resale.
-  await c.query(`update mirpanel_community.netflix_room_units set delivery_id=null,availability='review'
-   where delivery_id=any($1::uuid[])`,[deliveryIds]);
- }
- if(bindings.stock.some(r=>deliveryIds.includes(r.delivery_id)))await c.query(
-  `update mirpanel_community.ready_stock_units set delivery_id=null,review_reason=$2,review_original_cipher=message_cipher
-   where delivery_id=any($1::uuid[])`,[deliveryIds,'Satışdan çıxarılıb: №'+orderCode+' qismən ləğv, şifrəni dəyişib yenidən hazır edin']);
-}
-
 export async function refundCompletedOrder(pool,actor,id,input=null){
  const c=await pool.connect();try{
   await c.query('begin');await c.query("set local lock_timeout='5s'");
@@ -103,7 +85,7 @@ export async function refundCompletedOrder(pool,actor,id,input=null){
   if(!o)throw fail('Sifariş tapılmadı.',404);
   const old=o.fulfillment_cancellation,events=old?.events||[];
   const replay=events.find(e=>e.previewToken===input?.previewToken);
-  if(replay){if(replay.units||o.checkout_snapshot?.deliveryCredentialRecovery===true)throw fail('Bu hissə artıq ləğv edilib');await c.query('commit');return {ok:true,idempotent:true,refundCents:replay.refundCents,ledgerId:replay.ledgerId};}
+  if(replay){if(replay.units||o.checkout_snapshot?.deliveryCredentialRecovery===true)throw fail('Bu hissə artıq ləğv edilib');await c.query('commit');return {ok:true,idempotent:true,refundCents:replay.refundCents,ledgerId:replay.ledgerId,full:replay.full,stockReturn:replay.stockReturn};}
   if(old?.full||o.status==='cancelled')throw fail('Sifariş artıq tam ləğv edilib. Yenidən qaytarma açılmır.');
   if(old&&old.mode!=='completed_refund')throw fail('Bu sifarişdə əvvəlki təhvil ləğvi var. Faktiki xərc və məhsul bölgüsü ayrıca uzlaşdırılmalıdır.');
   if(!o.payment_confirmed&&!['approved','completed'].includes(o.status)||['rejected','expired'].includes(o.status)||o.currency!=='AZN'||o.checkout_snapshot?.tokenPurchaseCount)throw fail('Yalnız ödənişi təsdiqlənmiş məhsul sifarişi qaytarıla bilər.');
@@ -179,16 +161,18 @@ export async function refundCompletedOrder(pool,actor,id,input=null){
   const key=events.length||converted?requestId(previewToken):id,ledger=await postLedger(c,{actor:o.user_id,user:o.user_id,key,cents:refundCents,kind:'purchase_refund',reason:'Sifariş №'+o.order_code+' — admin ləğvi, MirPanel balansına qaytarma'});
   const merged=lines.map(l=>{const s=selected.find(x=>x.index===l.index),prior=old?.lines?.find(x=>x.index===l.index);return {index:l.index,quantity:(prior?.quantity||0)+(s?.quantity||0),cents:(prior?.cents||0)+(s?.cents||0)};}).filter(l=>l.quantity);
   const full=merged.every((l)=>l.quantity===items[l.index].quantity)&&merged.length===items.length;
-  const at=new Date().toISOString(),event={previewToken,...(!full||old?{units:chosenUnits}:{}),requestId:key,ledgerId:ledger.id,refundCents,reason,lines:selected,actor,at,full,previousStatus:o.status,newStatus:full?'cancelled':o.status};
+  const charged=new Set(chosenUnits.map(unit=>unit.deliveryId));
+  const removed=[...previousUnits,...chosenUnits];
+  const deliveryIds=records.filter(r=>charged.has(r.id)&&removed.filter(u=>u.deliveryId===r.id).length===r.quantity).map(r=>r.id);
+  const stockReturn=await releaseCancelledStock(c,{orderId:id,actor,deliveryIds,bindings,order:o,removed});
+  const at=new Date().toISOString(),event={previewToken,...(!full||old?{units:chosenUnits}:{}),requestId:key,ledgerId:ledger.id,refundCents,reason,lines:selected,actor,at,full,stockReturn,previousStatus:o.status,newStatus:full?'cancelled':o.status};
   const cancellation={...old,...presentation,mode:'completed_refund',retainDeliveredCost:full&&!old,units:[...previousUnits,...chosenUnits],full,source:'admin',reasonCode:'completed_order_refunded',reason,at,refundStatus:'wallet_refunded',refundCents:previousWallet+refundCents,lines:merged,events:[...events,{...event,...presentation}]};
   await c.query('insert into mirpanel_community.community_refunds(order_id,cents) values($1,$2) on conflict(order_id) do update set cents=excluded.cents',[id,previousWallet+refundCents]);
   await c.query("update public.payment_orders set fulfillment_cancellation=$2,status=case when $3 then 'cancelled' else status end,updated_at=clock_timestamp() where id=$1",[id,cancellation,full]);
   await reverseSellerDeliveryCredits(c,o,chosenUnits,bindings,key);
   if(!full||old)await reverseSellerDebits(c,o,chosenUnits,bindings,key);
-  if(!full||old)await releaseCancelledStock(c,records,[...previousUnits,...chosenUnits],bindings,o.order_code);
-  else if(bindings.rooms.some(r=>r.availability!==null))await c.query("update mirpanel_community.netflix_room_units set availability='review' where delivery_id in(select id from mirpanel_community.customer_order_deliveries where order_id=$1)",[id]);
   await c.query("insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('admin',$1,'order.completed_refunded','order',$2,$3)",[actor,id,{...event,destination:'mirpanel_wallet',bankRefund:false}]);
   await c.query("insert into mirpanel_community.customer_order_mail(event_key,order_id) values($1,$2) on conflict do nothing",['cancellation:'+id+':'+previewToken,id]);
-  await c.query('commit');return {ok:true,refundCents,ledgerId:ledger.id,full};
+  await c.query('commit');return {ok:true,refundCents,ledgerId:ledger.id,full,stockReturn};
  }catch(e){await c.query('rollback');if(e.code==='55P03')throw fail('Sifariş hazırda başqa əməliyyatda yoxlanılır. Yenidən cəhd edin.');throw e;}finally{c.release();}
 }
