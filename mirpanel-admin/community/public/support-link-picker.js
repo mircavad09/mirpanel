@@ -6,7 +6,7 @@ export async function loadSupportLinks(loader,key='staff',fresh=false){
  const old=catalogCache.get(key);
  if(!fresh&&old&&Date.now()-old.at<(key==='staff'?15000:300000))return old.promise;
  const entry={at:Date.now(),promise:Promise.resolve().then(loader)};
- catalogCache.set(key,entry);try{return await entry.promise;}catch(e){if(catalogCache.get(key)===entry)catalogCache.delete(key);throw e;}
+ catalogCache.set(key,entry);try{return await entry.promise;}catch(e){if(key!=='public'&&catalogCache.get(key)===entry)catalogCache.delete(key);throw e;}
 }
 const paths={
  orders:'M5 8h14l1 13H4zM9 9V6a3 3 0 0 1 6 0v3',
@@ -108,7 +108,7 @@ export function mountSupportLinkPicker({form,tools,bar,state,load,changed,paint,
 export function appendSupportLinks(host,refs,{staff=false,openStaffPage,loadStaffCatalog}={}){
  if(!Array.isArray(refs)||!refs.length)return;
  const list=el('div',null,'sc-link-list');list.setAttribute('aria-live','polite');host.append(list);
- const loader=loadStaffCatalog|| (async()=>{
+ const loader=loadStaffCatalog||(async()=>{
   const r=await fetch('/api/community/support/linkcatalog',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(12000)});
   if(!r.ok)throw Error('Link məlumatı alınmadı');
   return r.json();
@@ -116,12 +116,12 @@ export function appendSupportLinks(host,refs,{staff=false,openStaffPage,loadStaf
  const catalogKey=loadStaffCatalog?'staff':'public';
  const retry=()=>{
   const button=el('button','Link açılmadı. Yenidən yoxla','sc-link-chip');
-  button.type='button';button.onclick=()=>void render();list.replaceChildren(button);
+  button.type='button';button.onclick=()=>void render(true);list.replaceChildren(button);
  };
- async function render(){
+ async function render(fresh=false){
   list.textContent='Link yüklənir…';
   try{
-   const data=await loadSupportLinks(loader,catalogKey);
+   const data=await loadSupportLinks(loader,catalogKey,fresh);
    const chips=refs.map(ref=>{
     const item=linkItem(data,ref);
     const external=staff&&item&&ref.type!=='page';

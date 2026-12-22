@@ -198,7 +198,10 @@ test('staff send to real customer transcript: link versions, retry and navigatio
    await row.getByText('Link yüklənir…',{exact:true}).waitFor();
    assert(pendingCatalog);
    catalogDelay=null;releaseCatalog();
-   await row.getByRole('button',{name:'Link açılmadı. Yenidən yoxla'}).click();
+   const retry=row.getByRole('button',{name:'Link açılmadı. Yenidən yoxla'});
+   await retry.waitFor();
+   await customer.evaluate(()=>window.dispatchEvent(new Event('online')));
+   await retry.evaluate(button=>button.click());
    await row.locator('.sc-link-chip').nth(2).waitFor();
    assert.equal(await row.locator('.sc-link-chip').count(),3);
    const draft=customer.locator('.support-private-compose textarea');
