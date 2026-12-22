@@ -103,7 +103,7 @@ try {
   await home.addInitScript(base=>{window.MIRPANEL_ADMIN_BASE=base;},origin);
   await home.addInitScript(()=>{const start=window.setInterval.bind(window),stop=window.clearInterval.bind(window);window.heroTestTimers=new Set();window.setInterval=(fn,ms,...args)=>{const id=start(fn,ms,...args);if(ms===5000)heroTestTimers.add(id);return id;};window.clearInterval=id=>{heroTestTimers.delete(id);stop(id);};});
   await home.goto(origin,{waitUntil:'domcontentloaded'});await home.waitForFunction(()=>document.querySelector('#heroSlider .slide'));await home.waitForTimeout(3200);
-  const unchanged=await home.evaluate(()=>({products:document.getElementById('grid').innerHTML,stories:document.getElementById('homeStories').innerHTML}));
+  const unchanged=await home.evaluate(()=>({products:document.getElementById('grid').innerHTML,stories:document.getElementById('homeStories')?.innerHTML??null}));
   const png=Buffer.from(await admin.evaluate(()=>{const c=document.createElement('canvas');c.width=3840;c.height=2160;const x=c.getContext('2d');x.fillStyle='#132933';x.fillRect(0,0,c.width,c.height);x.fillStyle='#ffd400';x.font='120px sans-serif';x.fillText('4K banner test • 3840 × 2160',150,220);for(const [a,b] of [[0,0],[3720,0],[0,2040],[3720,2040]]){x.fillStyle='#ff3535';x.fillRect(a,b,120,120);}return c.toDataURL('image/png').split(',')[1];}),'base64');
   const image={name:'4k-banner.png',mimeType:'image/png',buffer:png};
   const start=Date.now();await admin.locator('[data-banner-file]').setInputFiles(image);
@@ -127,7 +127,7 @@ try {
   assert.equal(await home.locator('#heroSlider').evaluate(el=>el.dispatchEvent(new DragEvent('dragstart',{bubbles:true,cancelable:true}))),false,'Native hero drag is blocked');
   assert.equal(await home.locator('#heroSlider .slide img').first().evaluate(el=>el.draggable),false);
   await home.evaluate(()=>document.activeElement.blur());
-  assert.deepEqual(await home.evaluate(()=>({products:document.getElementById('grid').innerHTML,stories:document.getElementById('homeStories').innerHTML})),unchanged);
+  assert.deepEqual(await home.evaluate(()=>({products:document.getElementById('grid').innerHTML,stories:document.getElementById('homeStories')?.innerHTML??null})),unchanged);
   for(const width of [320,390,430,768,1024,1440]) {
     await home.setViewportSize({width,height:width<500?844:900});await home.waitForTimeout(100);
     const measure=await home.evaluate(()=>{const s=document.getElementById('heroSlider'),i=s.querySelector('.slide.active img'),r=s.getBoundingClientRect();return {width:r.width,height:r.height,fit:getComputedStyle(i).objectFit,overflow:document.documentElement.scrollWidth>innerWidth};});
@@ -199,7 +199,7 @@ try {
     const geometry=await home.evaluate(()=>{
       const box=selector=>{const r=document.querySelector(selector).getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom};};
       const image=document.querySelector('#heroSlider .active img'), frame=box('#heroSlider');
-      return {frame,layout:box('.home-banner-layout'),sides:[...document.querySelectorAll('.home-side-banner')].map(node=>{const r=node.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom};}),fit:getComputedStyle(image).objectFit,overflow:document.documentElement.scrollWidth-innerWidth,storyTop:document.getElementById('homeStories').getBoundingClientRect().top};
+      return {frame,layout:box('.home-banner-layout'),sides:[...document.querySelectorAll('.home-side-banner')].map(node=>{const r=node.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom};}),fit:getComputedStyle(image).objectFit,overflow:document.documentElement.scrollWidth-innerWidth,productsTop:document.getElementById('products-section').getBoundingClientRect().top};
     });
     assert.equal(geometry.fit,'cover'); assert.equal(geometry.overflow,0);
     assert.equal(await home.locator('.slider-arrow:visible,.slider-dots:visible').count(),0);
@@ -316,7 +316,7 @@ try {
       await home.waitForTimeout(650);await home.keyboard.press('Enter');assert.equal(await home.evaluate(()=>bannerClicks.at(-1).blocked),false,'Enter activates link');
     }
   }
-  assert.deepEqual(await home.evaluate(()=>({products:document.getElementById('grid').innerHTML,stories:document.getElementById('homeStories').innerHTML})),unchanged);
+  assert.deepEqual(await home.evaluate(()=>({products:document.getElementById('grid').innerHTML,stories:document.getElementById('homeStories')?.innerHTML??null})),unchanged);
   assert.deepEqual(errors,[]);
   console.log(JSON.stringify({results,dimensions,formats:formatResults,slider:'5s fade/loop; manual touch/drag/arrow disabled; one timer',sideCases:'0/1/2/3, mobile two-column grid without scrolling, focus/placement preserved',mobileUpload:'same row, private storage, clear/cleanup PASS',retry:'fresh signature, no duplicate, old image retained',activeAndDeletion:'passed',javascriptErrors:errors.length,storage:'isolated in-memory Supabase protocol fixture; NOT real Supabase/PostgreSQL'},null,2));
 }finally{await browser.close();await new Promise(r=>server.close(r));objects.clear();db.length=0;}

@@ -323,3 +323,10 @@
 :is(.home-page #grid,.catalog-grid) .homeProductCard .pad{grid-template-areas:'title title' 'price action' 'sales action' 'delivery delivery'!important;grid-template-rows:35px 29px auto auto!important;row-gap:2px!important}
 :is(.home-page #grid,.catalog-grid) .homeProductCard .homeCardDelivery{grid-area:delivery;margin:2px 0 0!important;min-height:0}
 :is(.home-page #grid,.catalog-grid) .cardStockLine,:is(.home-page #grid,.catalog-grid) .cardStockBadge{display:none!important}
+
+@media(min-width:1024px){
+ .product-page-document main.wrap:has(>.catalog-grid){box-sizing:border-box;max-width:1468px}
+ .grid.catalog-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+ :is(.home-page #grid,.catalog-grid) .homeProductCard .img{object-fit:contain!important}
+}
+@media(min-width:1280px){.grid.catalog-grid{grid-template-columns:repeat(5,minmax(0,1fr))}}

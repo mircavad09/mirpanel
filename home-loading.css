@@ -6,7 +6,7 @@
 .home-page #homeHero.media-pending #homeSideBanners{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .media-skeleton{display:block;pointer-events:none;background:linear-gradient(120deg,#151719,#202225,#151719);border:1px solid #282b2e;border-radius:14px}
 #heroSlider>.media-skeleton{position:absolute;inset:0}#homeSideBanners>.media-skeleton{aspect-ratio:1600/670}
-.home-page #homeStories.media-pending{display:block!important}.home-page #homeStories{min-height:138px;box-sizing:border-box}.story-skeleton{flex:0 0 88px;height:116px;border:0;background:transparent;display:grid;justify-items:center;gap:6px}.story-skeleton:before{content:'';width:78px;height:78px;border-radius:50%;background:#202225;border:3px solid #303136}.story-skeleton:after{content:'';width:60px;height:12px;background:#202225;border-radius:5px}
+.home-page #products-section>.wrap:first-child{padding-top:18px}.home-page #products-section #tabs{margin-top:0}
 @media(min-width:768px){.home-page #homeHero.media-pending{gap:14px}.home-page #homeHero.media-pending #homeSideBanners{gap:14px}}
 @media(min-width:1024px){.home-page #homeHero.media-pending{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}.home-page #homeHero.media-pending #homeSideBanners{height:100%;grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(2,minmax(0,1fr))}#homeSideBanners>.media-skeleton{aspect-ratio:auto;min-height:0}}
 /* Same reserved account footprint for pending/guest/signed-in state; no PII. */
