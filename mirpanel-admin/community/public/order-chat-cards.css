@@ -76,6 +76,7 @@
 .mp-topup-message{width:min(100%,340px);min-width:0;align-self:flex-start;margin:6px 0}
 .mp-topup-message.is-admin{align-self:flex-end}
 .mp-topup-card{padding:14px;background:#17191d;border:1px solid #2b3038;border-radius:14px;display:grid;gap:12px;color:#f2f3f5;font:500 13px/1.45 system-ui,sans-serif}
+.ps-staff-chat .mp-chat-order.mp-topup-card{padding:14px}
 .mp-topup-card .mp-chat-order-head,.ps-staff-chat .mp-topup-card .mp-chat-order-head,#aiSupportPanel .mp-topup-card .mp-chat-order-head{display:grid;grid-template-columns:36px minmax(0,1fr) auto;padding:0;gap:10px;align-items:center;justify-content:normal;background:transparent;border:0;text-align:left}
 .mp-topup-card .mp-chat-order-head>div>strong{display:block;font-size:14px}
 .mp-topup-card .mp-chat-order-head>strong{white-space:nowrap;font-size:14px}

@@ -54,7 +54,7 @@ for(const width of [320,390,1280])for(const admin of [false,true])test(`${admin?
   const assertHeader=async()=>{const h=await header();assert.equal(h.bg,'rgba(0, 0, 0, 0)');assert.equal(h.border,'0px');assert.equal(h.gap,10);assert.equal(h.display,'grid');assert.equal(h.align,'left');assert(h.amountGap>=0&&!h.overflow);const radius=await page.locator('.mp-topup-thumb').evaluate(n=>getComputedStyle(n).borderRadius);assert(!radius.includes('%'));};
   await assertHeader();
   assert.equal(await ring().count(),1);assert.equal(await ring().evaluate(n=>n.closest('[data-order-chat]').dataset.orderChat),'topup:fixture');
-  const animation=await ring().evaluate(n=>{const s=getComputedStyle(n,'::after');return [s.animationDuration,s.animationIterationCount,s.pointerEvents];});assert.deepEqual(animation,['3s','infinite','none']);
+  const animation=await ring().evaluate(n=>{const s=getComputedStyle(n,'::after'),i=n.getBoundingClientRect(),card=n.closest('article').getBoundingClientRect();return [s.animationDuration,s.animationIterationCount,s.pointerEvents,i.left-card.left>=8&&i.top-card.top>=8];});assert.deepEqual(animation,['3s','infinite','none',true]);
   assert.equal(await page.locator('.mp-notice-enter').count(),0);
   // A new order takes the wave across the two independently fetched event streams.
   orders=[paid,{...paid,id:'new-order',at:at(4),kind:'cancelled'}];await refresh();await page.locator('[data-order-chat="new-order"] .mp-notice-wave').waitFor();assert.equal(await ring().count(),1);
