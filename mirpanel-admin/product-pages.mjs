@@ -356,18 +356,30 @@ export function patchHomeCatalog(source,products,categories=[]) {
       + '<div class="home-catalog-status" data-home-catalog-status><span role="status">Məhsullar yüklənir…</span><button type="button" hidden>Yenidən cəhd et</button></div>');
 }
 
+export function catalogCategoryLinks(products=[],categoryConfig=[]){
+  const config=new Map(categoryConfig.map(category=>[category.key,category]));
+  const labels={film:'Film və serial',video:'Video və VPN',meeting:'Onlayn görüş',musiqi:'Musiqi',ai:'Süni intellekt',dizayn:'Dizayn','epinby-games':'Oyun məhsulları','sosial-media':'Sosial media'};
+  const keys=new Set([
+    ...products.filter(product=>product.active!==false&&product.hidden!==true).map(product=>product.category),
+    ...categoryConfig.filter(category=>category.active!==false&&category.seoSlug).map(category=>category.key)
+  ]);
+  return [...keys].filter(key=>key&&config.get(key)?.active!==false).map(key=>{
+    const category=config.get(key);
+    return {key,name:category?.name||labels[key]||key,icon:category?.icon,
+      href:category?.seoSlug?'/kateqoriya/'+category.seoSlug:'/mehsul?category='+encodeURIComponent(key)};
+  });
+}
+
 export function generateProductListingPageFiles(products = [], siteSections = {}, cms = {}, categoryConfig = []) {
   const active = activeProductsWithSlugs(products);
   const canonical = `${SITE_URL}/mehsul`;
   let cards = renderCatalogCards(active);
-  const categories=[...new Set([...active.map(({product})=>product.category).filter(Boolean),...categoryConfig.filter(c=>c.active!==false&&c.seoSlug).map(c=>c.key)])];
-  const labels={film:'Film və serial',video:'Video və VPN',meeting:'Onlayn görüş',musiqi:'Musiqi',ai:'Süni intellekt',dizayn:'Dizayn','epinby-games':'Oyun məhsulları','sosial-media':'Sosial media'};
-  for(const category of categories){
-    const first=active.find(({product})=>product.category===category)?.product;if(!first)continue;
-    cards=cards.replace(`data-product-id="${escapeAttribute(first.id)}"`,`id="category-${seoSlug(category)}" data-product-id="${escapeAttribute(first.id)}"`);
+  const entries=catalogCategoryLinks(products,categoryConfig);
+  for(const {key} of entries){
+    const first=active.find(({product})=>product.category===key)?.product;if(!first)continue;
+    cards=cards.replace(`data-product-id="${escapeAttribute(first.id)}"`,`id="category-${seoSlug(key)}" data-product-id="${escapeAttribute(first.id)}"`);
   }
-  Object.assign(labels,Object.fromEntries(categoryConfig.map(c=>[c.key,c.name])));
-  const categoryLinks='<nav aria-label="Məhsul kateqoriyaları" style="display:flex;flex-wrap:wrap;gap:8px;margin:16px 0">'+categories.map(c=>`<a href="${categoryConfig.find(x=>x.key===c)?.seoSlug?'/kateqoriya/'+categoryConfig.find(x=>x.key===c).seoSlug:'/mehsul?category='+encodeURIComponent(c)}" data-catalog-category="${escapeAttribute(c)}" style="padding:8px">${escapeHtml(labels[c]||c)}</a>`).join('')+'</nav>';
+  const categoryLinks='<nav aria-label="Məhsul kateqoriyaları" style="display:flex;flex-wrap:wrap;gap:8px;margin:16px 0">'+entries.map(({key,name,href})=>`<a href="${escapeAttribute(href)}" data-catalog-category="${escapeAttribute(key)}" style="padding:8px">${escapeHtml(name)}</a>`).join('')+'</nav>';
   const structuredData = safeJson({
     "@context": "https://schema.org",
     "@graph": [

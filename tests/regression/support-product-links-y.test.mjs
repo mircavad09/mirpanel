@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {supportLinkCatalog,validateSupportLinks,supportPages} from '../../mirpanel-admin/community/support-links.mjs';
+import {supportLinkCatalog,validateSupportLinks,supportPages,supportLinkDirectory} from '../../mirpanel-admin/community/support-links.mjs';
 import {teamRule} from '../../mirpanel-admin/team/team-access.mjs';
 const catalog={products:[{id:'amazon',title:'Amazon Prime Video',image:'/images/amazon.webp',plans:[{price:4.99},{price:3.49},{price:1,active:false}]},{id:'netflix',title:'Netflix Şəxsi',image:'/images/netflix.png',plans:[{price:5.99}]},{id:'off',title:'Hidden',active:false}]};
 test('active catalog image, price and canonical paths; only typed known references accepted',()=>{
@@ -37,6 +37,7 @@ test('database: staff link-only send, replay, unauthorized IDs and customer tran
   const messages=customer.messages.filter(m=>m.client_id===input.clientId);
   assert.equal(messages.length,1);assert.deepEqual(messages[0].orderReply.links,input.links);
   await assert.rejects(staff('send',{...input,clientId:f.id(),links:[{type:'product',id:'missing'}]}),e=>e.status===400);
+  await assert.rejects(staff('send',{...input,clientId:f.id(),links:[{type:'category',id:'missing-category'}]}),e=>e.status===400);
   await assert.rejects(staff('send',{...input,links:[{type:'page',id:'profile'}]}),e=>e.status===409);
   await assert.rejects(supportCustomer(f.pool,{userId:'a'},'send',{...input,clientId:f.id()}),e=>e.status===403);
   const other=await supportCustomer(f.pool,{userId:'b'},'thread',{}, {id:f.ids.b});
@@ -68,7 +69,7 @@ test('actual admin page: picker, search, images, selection and outbox at 390 and
  const browser=await chromium.launch(process.platform==='win32'?{channel:'chrome'}:{});
  const out=process.env.MIRPANEL_SUPPORT_Y_SHOTS;if(out)await mkdir(out,{recursive:true});
  try{
-  const products=supportLinkCatalog(extractAdminState(await readFile('app.js','utf8')));
+  const directory=supportLinkDirectory(extractAdminState(await readFile('app.js','utf8'))),{products}=directory;
   for(const width of [390,1280]){
    const page=await browser.newPage({viewport:{width,height:850}});page.setDefaultTimeout(10000);
    await page.route('**/*',async route=>{
@@ -116,6 +117,17 @@ test('actual admin page: picker, search, images, selection and outbox at 390 and
     },products);
     console.log('IMAGE CHECK',width,JSON.stringify(checks));
    }
+   for(const name of ['Spotify Premium (Öz hesabınız)','YouTube Premium']){
+    const item=picker.locator('.sc-link-grid button').filter({hasText:name}).first();
+    const title=item.locator('.sc-link-title');
+    assert.equal(await title.evaluate(n=>getComputedStyle(n).webkitLineClamp),'2');
+    assert.equal(await item.locator('small').evaluate(n=>n.scrollWidth<=n.clientWidth),true);
+   }
+   const last=picker.locator('.sc-link-grid button').last();
+   await last.scrollIntoViewIfNeeded();
+   const lastVisible=await last.evaluate(button=>button.getBoundingClientRect().bottom<=button.closest('.sc-link-picker').getBoundingClientRect().bottom);
+   assert.equal(lastVisible,true);
+   await picker.evaluate(panel=>{panel.scrollTop=0;});
    if(out)await page.screenshot({path:out+'/picker-'+width+'.png'});
    await search.fill('amazon');
    const before=(await supportCustomer(h.pool,{userId:'a'},'thread',{}, {id:threadId})).messages.length;
@@ -137,9 +149,25 @@ test('actual admin page: picker, search, images, selection and outbox at 390 and
    }
    await page.getByRole('button',{name:'Məhsul və səhifə linki'}).click();
    await picker.getByRole('button',{name:'Səhifələr'}).click();
+   const categories=picker.getByRole('heading',{name:'Kateqoriyalar',exact:true}).locator('..');
+   const account=picker.getByRole('heading',{name:'Müştərinin səhifələri',exact:true}).locator('..');
+   assert.deepEqual(await categories.locator('button').allTextContents(),directory.categories.map(item=>item.title));
+   assert.equal(new Set(await account.locator('svg path').evaluateAll(paths=>paths.map(path=>path.getAttribute('d')))).size,6);
+   if(out){
+    await page.screenshot({path:out+'/pages-'+width+'.png'});
+    await categories.getByRole('heading').scrollIntoViewIfNeeded();
+    await page.screenshot({path:out+'/categories-'+width+'.png'});
+   }
+   await categories.getByRole('button',{name:'Hazır hesablar',exact:true}).click();
+   await page.getByRole('button',{name:'Məhsul və səhifə linki'}).click();
    await picker.getByRole('button',{name:'Sifarişlərim'}).click();
+   await textarea.fill('<strong>Sintetik HTML</strong>');
+   const receipt=page.waitForResponse(r=>r.url().endsWith('/api/admin/community/support/send')&&r.request().postDataJSON()?.links?.some(ref=>ref.id==='orders'));
    await page.locator('.ps-compose button[type=submit]').click();
-   await page.locator('.ps-message .sc-link-chip').filter({hasText:'Sifarişlərim'}).last().waitFor();
+   const response=await receipt;assert.equal(response.status(),200);
+   const {acceptedClientId}=await response.json();assert.ok(acceptedClientId);
+   const messageSelector='[data-client-id="'+acceptedClientId+'"]:not([data-pending])';
+   await page.locator(messageSelector+' .sc-link-chip').filter({hasText:'Sifarişlərim'}).waitFor();
    await page.close();
    const buyer=await browser.newPage({viewport:{width,height:850}});buyer.setDefaultTimeout(12000);
    await buyer.addInitScript(()=>{window.mirpanelAccountProfile={id:'a',user_id:'a',display_name:'Sintetik Müştəri'};});
@@ -149,7 +177,7 @@ test('actual admin page: picker, search, images, selection and outbox at 390 and
     if(path.startsWith('/api/community/support/')){
      const action=path.split('/').at(-1),body=request.postDataJSON()||{},query=Object.fromEntries(url.searchParams);
      try{
-      if(action==='linkcatalog')return route.fulfill({json:{products,pages:supportPages}});
+      if(action==='linkcatalog')return route.fulfill({json:directory});
       if(action==='availability')return route.fulfill({json:{online:false}});
       if(action==='events')return route.fulfill({status:503,json:{}});
       if(action==='adopt')return route.fulfill({json:{ok:true}});
@@ -159,7 +187,7 @@ test('actual admin page: picker, search, images, selection and outbox at 390 and
     if(path==='/api/community/order-chat')return route.fulfill({json:{items:await adminOrderChatTimeline(h.pool,'a'),pending:[],accountId:'a',nextPage:null}});
     if(path.startsWith('/api/'))return route.fulfill({json:{authenticated:true,user:{id:'a',name:'Sintetik Müştəri'},profile:{user_id:'a',id:'a',display_name:'Sintetik Müştəri'}}});
     if(path.startsWith('/community-assets/')||path==='/profil')return route.continue();
-    const relative=path==='/'?'index.html':path.startsWith('/mehsul/')?path.slice(1)+'.page':path.slice(1);
+    const relative=path==='/'?'index.html':path==='/mehsul'?'mehsul.page':path.startsWith('/mehsul/')?path.slice(1)+'.page':path.slice(1);
     if(relative.includes('..'))return route.abort();
     try{
      const ext=relative.split('.').at(-1),type=({html:'text/html',page:'text/html',js:'text/javascript',mjs:'text/javascript',css:'text/css',png:'image/png',webp:'image/webp',jpeg:'image/jpeg',jpg:'image/jpeg',svg:'image/svg+xml',json:'application/json'})[ext];
@@ -170,7 +198,11 @@ test('actual admin page: picker, search, images, selection and outbox at 390 and
    if(!await buyer.locator('#aiSupportToggle').count())await buyer.addScriptTag({url:h.base+'/support-widget.js'});
    await buyer.locator('#aiSupportToggle').click();
    const received=buyer.locator('.support-private-message .sc-link-chip').filter({hasText:'Amazon Prime Video'}).last();
-   await received.waitFor();assert.equal(await buyer.locator('.sc-link-toggle').count(),0);
+   await received.waitFor();
+   const linkedMessage=buyer.locator(messageSelector);
+   await linkedMessage.getByText('<strong>Sintetik HTML</strong>',{exact:true}).waitFor();
+   assert.equal(await linkedMessage.locator('.sc-bubble p strong').count(),0);
+   assert.equal(await buyer.locator('.sc-link-toggle').count(),0);
    await buyer.waitForTimeout(350);
    if(out)await buyer.screenshot({path:out+'/customer-'+width+'.png',animations:'disabled'});
    for(const kind of ['paid','completed','replacement','problem']){
@@ -188,7 +220,13 @@ test('actual admin page: picker, search, images, selection and outbox at 390 and
    await buyer.goBack();
    if(await buyer.locator('#aiSupportToggle').getAttribute('aria-expanded')!=='true')await buyer.locator('#aiSupportToggle').click();
    await buyer.waitForFunction(()=>document.querySelector('.support-private-compose textarea')?.value==='Sintetik saxlanan qaralama');
-   await buyer.locator('.support-private-message .sc-link-chip').filter({hasText:'Sifarişlərim'}).last().click();
+   await linkedMessage.locator('.sc-link-chip').filter({hasText:'Hazır hesablar'}).click();
+   await buyer.waitForURL(/\/mehsul\?delivery=instant/);
+   assert.equal(buyer.context().pages().length,tabs);
+   await buyer.goBack();
+   if(await buyer.locator('#aiSupportToggle').getAttribute('aria-expanded')!=='true')await buyer.locator('#aiSupportToggle').click();
+   await buyer.waitForFunction(()=>document.querySelector('.support-private-compose textarea')?.value==='Sintetik saxlanan qaralama');
+   await linkedMessage.locator('.sc-link-chip').filter({hasText:'Sifarişlərim'}).click();
    await buyer.waitForURL(/\/profil\?tab=sifarislerim/);
    await buyer.locator('#communityApp').waitFor();
    assert.equal(buyer.context().pages().length,tabs);
