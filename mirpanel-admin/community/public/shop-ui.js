@@ -7,7 +7,7 @@ import {renderCheckoutSummary,scrollCheckoutTarget} from './checkout-summary.js?
 import {renderCartUpper} from './cart-upper.js?v=metal-1';
 import {productPaymentChoices,readProductPaymentMethods} from './product-payment.js?v=wallet-device-2';
 import '/request-recovery.js?v=bounded-1';
-const {ensureCart}=await window.MirpanelRecovery.module('/cart-ready.js?v=v3a-763838fdf4c41409');
+const {ensureCart}=await window.MirpanelRecovery.module('/cart-ready.js?v=v3a-4029d0fb12ef3313');
 
 await ensureCart();
 import {parseTopupCents,topupAmountText} from '/community-assets/topup-amount.js?v=topup-20261104';
