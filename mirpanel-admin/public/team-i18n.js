@@ -651,7 +651,7 @@
   stockCompact(text){
    const compact={
     'Hesablara bax':'View accounts', 'Hesab əlavə et':'Add accounts', 'Satış sayı':'Sales limit',
-    'Ayarlar':'Settings', 'Yoxlanmalı':'Needs review', 'Daha bir hesab':'Add another',
+    'Ayarlar':'Settings', 'Yoxlanmalı':'Needs review', 'Daha bir hesab':'Add another', 'Stoka əlavə et':'Add to stock',
     'Dəyiş':'Edit', 'Hazırdır':'Mark ready', 'Hazırda müştəridədir':'Currently with the customer',
     'Siyahı yapışdır':'Paste list', 'Bu sayı saxla':'Save this limit', 'Limitsiz sat':'Sell unlimited',
     'Satışı dayandır':'Stop sales', 'Yalnız admin dəyişir':'Only admin can change this', 'Müştəriyə gedən mesaj':'Message to customer',

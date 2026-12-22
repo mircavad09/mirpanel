@@ -146,7 +146,7 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
     button.onclick=()=>onProblem(row,button);actions.append(button);
    }
   }
-  if(row.bucket==='other'&&row.kind==='account'&&row.data.reviewNote&&onReady){
+  if(row.bucket==='other'&&row.originalBucket!=='sold'&&row.kind==='account'&&row.data.reviewNote&&onReady){
    const button=el('button','btn',ui('Hazırdır'));button.type='button';
    button.onclick=()=>void onReady(row,button);actions.append(button);
   }
@@ -186,7 +186,7 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
     more.append(menu);actions.append(more);return node;
    }
    for(const [icon,title,selector] of [['eye','İdarə et',null],['edit','Dəyiş','.readyAccountEdit,.netflixRoomEditAction'],['delete','Sil','.readyAccountDelete,.netflixRoomDeleteAction']]){
-    if(title==='Sil'&&(row.data.reviewNote||row.bucket==='sold'||row.kind==='room'&&!row.data.canDelete))continue;
+    if(title==='Sil'&&(row.data.reviewNote||row.bucket==='sold'||row.originalBucket==='sold'||row.kind==='room'&&!row.data.canDelete))continue;
     const button=stockActionIcon(el('button','btn'),icon);button.type='button';button.setAttribute('aria-label',ui(title));
     if(row.historical&&selector){button.disabled=true;button.title=ui('Satış tarixçəsi');}
     button.onclick=()=>{if(selector)mount().querySelector(selector)?.click();else if(searchCard&&!row.historical&&onSoldView)void onSoldView(row,button);else if(chain?.flow?.length)showChain(row);else if(operations.hidden)show();else operations.hidden=true;};

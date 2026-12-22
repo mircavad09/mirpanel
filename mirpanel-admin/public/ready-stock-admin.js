@@ -78,14 +78,14 @@ export function mountReadyStock(host,api){
      <button type="button" data-hs-tab="settings" aria-pressed="false">${stockIcon('settings')}Ayarlar</button>
     </nav>
     <section class="readyStockCard readyStockStep" data-hs-panel="add">
-    <h3>${stockIcon('add')}Hesab əlavə et</h3>
+    <h3>${stockIcon('add')}<span>Hesab əlavə et<small data-plan-context></small></span></h3>
     <div class="readyStockTable" role="table" aria-label="Hesab əlavə et"><div data-messages role="rowgroup"></div></div>
     <div class="readyStockActions readyStockSplit"><button class="btn" type="button" data-add-unit>${stockIcon('add')}Daha bir hesab</button><button class="btn" type="button" data-paste-toggle>${stockIcon('paste')}Siyahı yapışdır</button></div>
     <details data-netflix-paste hidden><summary><span data-paste-summary></span></summary><label><textarea aria-label="Çoxlu hesabı birdən yapışdır" name="netflixPaste" rows="4" spellcheck="false" autocomplete="off"></textarea></label><div class="readyStockActions"><button class="btn" type="button" data-netflix-fill>Cədvələ doldur</button></div></details>
     <button class="btn primary" type="submit">Hesabları stoka əlavə et</button>
     </section>
     <section class="readyStockCard readyStockStep" data-hs-panel="sales" hidden>
-     <h3>${stockIcon('cart')}Saytda neçə ədəd satılsın?</h3>
+     <h3>${stockIcon('cart')}<span>Saytda neçə ədəd satılsın?<small data-plan-context></small></span></h3>
      <div id="readyStockSaleEditor">
       <button class="btn" type="button" data-sales-change="-1" aria-label="Azalt">−</button>
       <input name="sales" type="number" min="0" max="10000" step="1" inputmode="numeric" aria-label="Say" aria-describedby="readyStockSaleHelp">
@@ -106,7 +106,7 @@ export function mountReadyStock(host,api){
     <div data-submit-status role="status" aria-live="polite"></div><div data-stock-error role="alert" hidden><span></span><button class="btn" type="button" data-stock-retry></button></div>
    </form>
    <section class="readyStockCard readyStockStep" data-hs-panel="view" hidden>
-   <h3>${stockIcon('list')}Hesablara bax</h3>
+   <h3>${stockIcon('list')}<span>Hesablara bax<small data-plan-context></small></span></h3>
    <div data-netflix-room-stock hidden></div><div data-saved-accounts hidden></div>
    <details data-sheet-manual class="readyStockSheetQueue"><summary>Google Sheets sinxronizasiyası</summary><div data-sheet-entries></div></details>
    </section>
@@ -242,7 +242,7 @@ export function mountReadyStock(host,api){
   const rows=stockRows.map(row=>item&&!selected().p.plans.some(plan=>matches(row,plan))
    ?{...row,bucket:row.bucket==='sold'?'sold':'other',productImage,legacyPlan:true}
    :{...row,productImage});
-  const planRows=item?rows.flatMap(row=>row.legacyPlan?[{...row,bucket:'other'}]:matches(row,item)?[row]:[]):[];
+  const planRows=item?rows.flatMap(row=>row.legacyPlan?[{...row,bucket:'other',originalBucket:row.bucket}]:matches(row,item)?[row]:[]):[];
   stockBrowser.update(id,rows,planRows);
   renderCounts(selected().item);
  }
@@ -722,7 +722,7 @@ export function mountReadyStock(host,api){
   add.disabled=locked||absent||accounts().length>=20;
   const filled=accounts().filter(row=>row.email||row.password||row.name||row.pin).length;
   const addLabel=filled+' hesabı stoka əlavə et';
-  submit.textContent=window.MirpanelTeam?.role==='seller'?ui(addLabel):addLabel;
+  submit.textContent=filled?(window.MirpanelTeam?.role==='seller'?ui(addLabel):addLabel):ui('Stoka əlavə et');
   submit.disabled=busy||absent||(!pending&&!filled)||(pending&&pending.type!=='accounts');
   for(const cell of messageList.querySelectorAll('.readyStockRemove'))cell.hidden=messageList.children.length<2;
   for(const b of host.querySelectorAll('[data-plan-buttons] button'))b.disabled=locked||absent;
@@ -733,7 +733,7 @@ export function mountReadyStock(host,api){
  }
  function numberAccounts(){
   [...messageList.children].forEach((row,index)=>{
-   const title='Hesab '+(index+1);
+   const title=ui('Hesab')+' '+(index+1);
    row.querySelector('[data-row-number]').textContent=index+1;
    row.setAttribute('aria-label',title);
   });
@@ -757,7 +757,7 @@ export function mountReadyStock(host,api){
   }
   for(const [name,field,type,max] of fields){
    const label=document.createElement('label'),box=document.createElement('input'),caption=document.createElement('span');
-   label.setAttribute('role','cell');caption.textContent=ui(name);box.setAttribute('aria-label',ui(name));box.name=field;box.type=type;box.maxLength=max;box.autocomplete=field==='password'?'new-password':'off';box.value=value[field]||'';
+   label.setAttribute('role','cell');caption.textContent=ui(name);box.placeholder=ui(name);box.setAttribute('aria-label',ui(name));box.name=field;box.type=type;box.maxLength=max;box.autocomplete=field==='password'?'new-password':'off';box.value=value[field]||'';
    if(field==='password'||field==='pin'){box.spellcheck=false;box.autocapitalize='off';}
    if(field==='pin'){box.inputMode='numeric';box.pattern='[0-9]{4}';}
    label.append(caption,box);if(field==='email'||field==='password'){label.classList.add('readyStockHSField');label.insertAdjacentHTML('afterbegin',stockIcon(field==='email'?'mail':'lock'));}if(field==='password'){label.classList.add('readyStockPassword');attachPasswordVisibility(box);box.type='password';box.nextElementSibling.setAttribute('aria-label',ui('Şifrəni göstər'));box.nextElementSibling.setAttribute('aria-pressed','true');}row.append(label);
@@ -795,6 +795,11 @@ export function mountReadyStock(host,api){
  function renderPlan(){
   const {p,item}=selected();
   const netflix=p?.id==='netflix';
+  const planTitle=item?(window.MirpanelTeam?window.MirpanelTeamI18n?.display(item.title)??item.title:item.title):'';
+  for(const context of host.querySelectorAll('[data-plan-context]')){
+   context.dataset.i18nData='';
+   context.textContent=p?[p.title,planTitle].filter(Boolean).join(', '):'';
+  }
   roomHost.hidden=!netflix;renderSavedAccounts();
   q('.readyStockTable').classList.toggle('is-netflix',netflix);
   q('[data-paste-summary]').textContent=window.MirpanelTeam&&window.MirpanelTeamI18n?.lang()!=='az'

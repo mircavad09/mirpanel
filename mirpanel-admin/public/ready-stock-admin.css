@@ -419,7 +419,8 @@
 .readyStockHSTabs .readyStockHSIcon{width:36px;height:36px;padding:8px;border-radius:11px;background:#20252e;color:#aab2c0}
 .readyStockHSTabs [aria-pressed=true] .readyStockHSIcon{background:#f5c4001f;color:#f5c400}
 .readyStockHS [data-hs-panel]:not([hidden]){display:grid;animation:hsFade .2s ease-out;padding:16px;border-radius:16px;gap:12px;background:#14171c}
-.readyStockHS [data-hs-panel] h3{font-size:17px}
+.readyStockHS [data-hs-panel] h3{font-size:17px;flex-wrap:nowrap;align-items:center}
+.readyStockHS [data-plan-context]{display:block;margin-top:2px;font-size:12px;font-weight:400;color:#9aa3b2;overflow-wrap:anywhere}
 .readyStockHS [data-hs-panel] h3 .readyStockHSIcon{width:36px;height:36px;padding:8px;border-radius:11px;background:#f5c4001f;color:#f5c400}
 .readyStockHS .btn{min-height:36px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .readyStockHS .btn.primary{min-height:48px;background:#f5c400;color:#15120a;border-color:#f5c400}
@@ -446,6 +447,11 @@
 .readyStockHSDone .ray{stroke:#f5c400;stroke-width:3.5;stroke-dasharray:.45 1;stroke-dashoffset:.45;opacity:0;animation:hsRay .55s ease-out .56s}
 .readyStockHSDone b{display:block;font-size:20px}.readyStockHSDone span{display:block;color:#aab4c0;margin-top:5px;font-size:14px}
 @keyframes hsFade{from{opacity:0;transform:translateY(5px)}}@keyframes hsIn{from{opacity:0}}@keyframes hsOut{to{opacity:0}}@keyframes hsPop{from{opacity:0;transform:scale(.8)}}@keyframes hsDraw{to{stroke-dashoffset:0}}@keyframes hsShine{to{transform:translateX(110%)}}@keyframes hsWave{0%{opacity:.8;transform:scale(1)}100%{opacity:0;transform:scale(1.4)}}@keyframes hsRay{0%{opacity:1;stroke-dashoffset:.45}100%{opacity:0;stroke-dashoffset:-1}}
+@media(min-width:1024px){
+ .readyStockHS .readyStockHSHeader{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+ .readyStockHSHeader .readyStockProductSelect{flex:1 1 250px;min-width:0}
+ .readyStockHSHeader .readyStockHSPlans{flex:0 1 auto;max-width:100%}
+}
 @media(max-width:768px){
  .readyStockHSTabs{grid-template-columns:repeat(2,minmax(0,1fr))}
  .readyStockHSTabs button{flex-direction:row;justify-content:flex-start;padding:10px;min-height:60px;text-align:left}
