@@ -1,5 +1,5 @@
 import '/team-i18n.js?v=bulk-replacement-1';
-import {mountSupportDesk,supportSummaryPolling} from '/community-assets/private-support-staff.js?v=bb-1';
+import {mountSupportDesk,supportSummaryPolling} from '/community-assets/private-support-staff.js?v=bb-2';
 import {mountSupportAI} from '/community-assets/support-ai-admin.js?v=human-support-1';
 if(!window.mirpanelPrivateSupportAdmin){window.mirpanelPrivateSupportAdmin=true;
  let viewCsrf='',sendCsrf='';
@@ -25,7 +25,7 @@ if(!window.mirpanelPrivateSupportAdmin){window.mirpanelPrivateSupportAdmin=true;
   draft.value=[draft.value,text].filter(Boolean).join('\n\n').slice(0,draft.maxLength);
   draft.dispatchEvent(new Event('input',{bubbles:true}));draft.focus();
  });
- const cards=document.createElement('link');cards.rel='stylesheet';cards.href='/community-assets/order-chat-cards.css?v=bb-1';cards.dataset.orderChatStyle='';document.head.append(cards);
+ const cards=document.createElement('link');cards.rel='stylesheet';cards.href='/community-assets/order-chat-cards.css?v=bb-2';cards.dataset.orderChatStyle='';document.head.append(cards);
  const aiRoot=document.getElementById('supportAIView');
  const openAI=()=>{if(aiRoot&&!window.MirpanelTeam&&!aiRoot.childElementCount)mountSupportAI(aiRoot,api);};
  window.addEventListener('admin-community-view',e=>{if(e.detail==='supportAI')openAI();});

@@ -407,5 +407,5 @@ export function supportUpdateBanner(anchor,{hasPending,saveDraft}){
   saveDraft();
   location.reload();
  };
- return version=>{if(version)button.hidden=version==='bb-1';};
+ return version=>{if(version)button.hidden=version==='bb-2';};
 }
