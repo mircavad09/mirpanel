@@ -3,6 +3,70 @@ import {orderNoticeTitle,orderNoticeQuote} from './order-notice-title.js?v=suppo
 import {supportDate} from './support-staff-display.js?v=support-q-1';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const code=/^[A-Za-z0-9-]{1,40}$/;
+const money=c=>(Number(c)/100).toFixed(2).replace('.',',')+' ₼';
+const stamp=at=>supportDate(at);
+const noticePaths={paid:'M4 6h16v12H4zM4 10h16m-13 4h3',completed:'m5 12 4 4 10-10',cancelled:'m6 6 12 12M18 6 6 18'};
+export function createNoticeMotion(){
+ const seen=new Map();let latest=0,initialized=false;
+ return (events,{history=false}={})=>{
+  const animated=new Set();let high=latest;
+  for(const e of events){const at=Date.parse(e.changedAt||e.at)||0,key=e.status||e.kind,old=seen.get(e.id);
+   if(initialized&&!history&&(old!==undefined?old!==key:at>latest))animated.add(e.id);
+   seen.set(e.id,key);high=Math.max(high,at);
+  }
+  latest=high;initialized=true;return animated;
+ };
+}
+function noticeIcon(kind,animate=false){
+ const node=el('span',null,'mp-chat-order-icon mp-notice-icon');node.dataset.noticeIcon=kind;
+ if(animate)node.classList.add('mp-notice-enter');
+ const path=noticePaths[kind];
+ node.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(kind==='reviewing'?'<circle cx="12" cy="12" r="9"/><path class="mp-clock-hand" d="M12 7v5l3 2"/>':`<path pathLength="1" d="${path}"/>`)+'</svg>';
+ return node;
+}
+const receiptCache=new Map();
+async function receiptFor(event,topupAction,refresh=false){
+ const key=(topupAction?'owner:':'customer:')+event.topupId;
+ const existing=receiptCache.get(key);if(!refresh&&existing&&Date.now()<existing.until)return existing.promise;
+ const promise=(async()=>{let d;if(topupAction)d=await topupAction({action:'receipt',id:event.topupId});else{const r=await fetch('/api/payments/shop/topup/receipt?id='+encodeURIComponent(event.topupId),{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error('Qəbz artıq mövcud deyil');d=await r.json();}
+  const url=new URL(d.url,location.origin);if(url.protocol!=='https:'||!url.hostname.endsWith('.supabase.co'))throw Error('Qəbz artıq mövcud deyil');return url.href;})();
+ receiptCache.set(key,{promise,until:Date.now()+45000});return promise;
+}
+function dialogShell(title,cls){
+ const dialog=el('dialog',null,'mp-topup-dialog '+cls),box=el('div',null,'mp-topup-dialog-box'),head=el('header'),close=el('button','×');close.type='button';close.setAttribute('aria-label','Bağla');close.onclick=()=>dialog.close();head.append(el('strong',title),close);box.append(head);dialog.append(box);document.body.append(dialog);
+ dialog.onclick=e=>{if(e.target===dialog)dialog.close();};dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();return {dialog,box};
+}
+function receiptButton(event,{admin,topupAction}){
+ const compact=event.status!=='reviewing',label=admin?'Müştərinin çeki':'Ödəniş qəbziniz';
+ if(event.receiptAvailable===false)return el('span','Qəbz artıq mövcud deyil','mp-topup-missing');
+ if(!event.receiptAvailable)return null;
+ const button=el('button',null,'mp-topup-receipt'+(compact?' is-compact':''));button.type='button';button.title=label;button.setAttribute('aria-label',label);
+ const pdf=event.receiptMime==='application/pdf',thumb=el(pdf?'span':'img',pdf?'PDF':null,'mp-topup-thumb');
+ if(!pdf){thumb.alt='';thumb.referrerPolicy='no-referrer';void receiptFor(event,topupAction).then(url=>{thumb.src=url;}).catch(()=>{button.replaceWith(el('span','Qəbz artıq mövcud deyil','mp-topup-missing'));});thumb.onerror=()=>button.replaceWith(el('span','Qəbz artıq mövcud deyil','mp-topup-missing'));}
+ button.append(thumb);if(!compact){const text=el('span');text.append(el('strong',label),el('small','Baxmaq üçün toxunun'));button.append(text);}
+ button.onclick=async()=>{const {box}=dialogShell(label,'mp-receipt-lightbox'),loading=el('p','Yüklənir…');box.append(loading);try{const url=await receiptFor(event,topupAction,true),media=el(pdf?'iframe':'img');media.title=label;media.referrerPolicy='no-referrer';if(!pdf)media.alt=label;media.src=url;loading.replaceWith(media);media.onerror=()=>media.replaceWith(el('p','Qəbz artıq mövcud deyil'));}catch{loading.textContent='Qəbz artıq mövcud deyil';}};
+ return button;
+}
+function decisionDialog(event,approve,{topupAction,customerName,onDecision}){
+ const {dialog,box}=dialogShell(approve?money(event.amount)+' balansa əlavə edilsin?':'Niyə ləğv edirsiniz?','mp-topup-decision');
+ box.append(el('p',approve?'Əvvəl pulun kartınıza gəldiyini yoxlayın.':'Səbəbi müştəri də görəcək.'));
+ const form=el('form'),error=el('p','','mp-topup-error'),reason=el('textarea');reason.maxLength=1000;reason.placeholder='Başqa səbəb yaz…';reason.hidden=true;
+ if(approve){form.append(el('p','Müştəri · '+customerName),el('p','Balans: '+money(event.currentBalance)+' → '+money(event.currentBalance+event.amount)));}
+ else{for(const [i,text] of ['Köçürmə kartımıza gəlməyib','Məbləğ fərqlidir','Çek oxunmur','Başqa səbəb yaz…'].entries()){const label=el('label',null,'mp-topup-reason-choice'),input=el('input');input.type='radio';input.name='reason';input.value=i===3?'other':text;input.required=true;input.onchange=()=>{reason.hidden=input.value!=='other';reason.required=!reason.hidden;};label.append(input,el('span',text));form.append(label);}form.append(reason);}
+ const buttons=el('div',null,'mp-topup-actions'),back=el('button','Geri'),submit=el('button',approve?'Bəli, əlavə et':'Ləğv et',approve?'is-approve':'is-reject');back.type='button';back.onclick=()=>dialog.close();submit.type='submit';buttons.append(back,submit);form.append(error,buttons);box.append(form);
+ form.onsubmit=async e=>{e.preventDefault();if(submit.disabled)return;const selected=approve?'':new FormData(form).get('reason'),value=selected==='other'?reason.value.trim():selected;if(!approve&&!value)return;submit.disabled=true;try{await topupAction({action:approve?'approve':'reject',id:event.topupId,...(!approve?{reason:value}:{})});dialog.close();await onDecision?.();}catch(err){error.textContent=err.message||'Əməliyyat alınmadı.';submit.disabled=false;if(err.status===409){await onDecision?.();dialog.close();}}};
+}
+function topupCard(event,options){
+ const {admin=false,animate=false,topupAction}=options,approved=event.status==='approved',rejected=event.status==='rejected';
+ const message=el('div',null,'mp-topup-message'+(admin?' is-admin':''));message.dataset.orderChat=event.id;
+ const card=el('article',null,'mp-chat-order mp-topup-card'),head=el('header',null,'mp-chat-order-head'),title=el('div'),amount=el('strong',(approved?'+':'')+money(event.amount),approved?'mp-topup-positive':'');
+ title.append(el('strong',approved?(admin?'Balans artırıldı':'Balansınız artırıldı'):rejected?'Balans artırma ləğv edildi':'Balans artırma yoxlanılır'),el('time',stamp(event.changedAt||event.at)));
+ head.append(noticeIcon(approved?'completed':rejected?'cancelled':'reviewing',animate),title,amount);card.append(head);
+ const receipt=receiptButton(event,options);
+ if(!approved&&!rejected){if(receipt)card.append(receipt);if(!admin)card.append(el('p','Qəbziniz yoxlanılır, zəhmət olmasa gözləyin. Təkrar qəbz əlavə etməyin.'));if(event.canDecide&&topupAction){const actions=el('div',null,'mp-topup-actions');for(const [approve,text] of [[false,'Ləğv et'],[true,'Tamamla']]){const b=el('button',text,approve?'is-approve':'is-reject');b.type='button';b.onclick=()=>decisionDialog(event,approve,options);actions.append(b);}card.append(actions);}}
+ else{if(approved&&event.before!=null&&event.after!=null){const balance=el('div',null,'mp-topup-balances');for(const [text,value] of [['Əvvəl',event.before],['İndi',event.after]]){const item=el('div');item.append(el('small',text),el('strong',money(value)));if(text==='İndi')balance.append(el('span','→'),item);else balance.append(item);}card.append(balance);}if(rejected)card.append(el('p','Səbəb: '+(event.reason||'')));const foot=el('footer',null,'mp-topup-foot');foot.append(el('span',(approved?'Tamamladı: ':'Ləğv etdi: ')+(event.actor||'Admin')+' · '+stamp(event.changedAt||event.at)));if(receipt)foot.append(receipt);card.append(foot);}
+ message.append(card);return message;
+}
 export function orderChatDestination(path,orderCode){
  if(!code.test(orderCode||''))return path;
  const target=new URL(path,location.origin);
@@ -13,7 +77,9 @@ export function readChatBell(id){
  if(!id)return;
  void fetch('/api/community/notifications/read',{method:'POST',credentials:'same-origin',keepalive:true,headers:{'content-type':'application/json'},body:JSON.stringify({messageId:'order:'+id})}).then(r=>{if(r.ok)document.dispatchEvent(new Event('community-tag-read'));}).catch(()=>{});
 }
-export function orderChatCard(event,{admin=false,reply,openOrder}={}){
+export function orderChatCard(event,options={}){
+ const {admin=false,reply,openOrder,animate=false}=options;
+ if(event.kind==='topup')return topupCard(event,options);
  const paid=event.kind==='paid',cancelled=event.kind==='cancelled';
  const itemNotice=(paid&&(event.lines?.length>1||event.lines?.[0]?.itemIndex!=null))||event.kind==='replacement'||(event.kind==='completed'&&event.progress&&event.itemIndex!=null);
  const message=el('div',null,'mp-chat-order-message');message.dataset.orderChat=event.id;
@@ -34,6 +100,7 @@ export function orderChatCard(event,{admin=false,reply,openOrder}={}){
  const head=el('div',null,'mp-chat-order-head'),icon=el('span',null,'mp-chat-order-icon');
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','2');path.setAttribute('d',({paid:'M4 6h16v12H4zM4 10h16m-13 4h3',preparing:'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',completed:'m5 12 4 4 10-10',replacement:'M20 7H7l3-3m-3 3 3 3M4 17h13l-3-3m3 3-3 3',cancelled:'m6 6 12 12M18 6 6 18'})[event.kind]);svg.append(path);icon.append(svg);
+ if(noticePaths[event.kind]){const replacement=noticeIcon(event.kind,animate);icon.className=replacement.className;icon.dataset.noticeIcon=event.kind;icon.replaceChildren(...replacement.childNodes);}
  const title=el('div');title.append(el('strong',orderNoticeTitle(event)),el('time',supportDate(event.at)));
  head.append(icon,title,el('small','№'+event.orderCode));card.append(head);
  if(itemNotice){
@@ -97,13 +164,13 @@ export function orderChatCard(event,{admin=false,reply,openOrder}={}){
 }
 
 export function orderChatFeed({changed,present,active,account}){
- let items=new Map(),pending=[],nextPage=null,running=false,generation=0,paused=false,routing=false,holdUntil=0;
+ let items=new Map(),pending=[],nextPage=null,running=false,generation=0,paused=false,routing=false,holdUntil=0,loaded=false;
  const path='/api/community/order-chat';
  const afterCheckout=()=>location.pathname==='/odenis'||location.pathname.startsWith('/odenis/epoint/')||
   Boolean(document.querySelector('[data-order-chat-success],[data-order-chat-pending]')?.getClientRects().length);
  const focusOrder=()=>{const focus=new URLSearchParams(location.search).get('chatOrder');return code.test(focus||'')?focus:null;};
  const permitted=()=>!paused&&!routing&&active()&&!document.hidden&&!afterCheckout()&&Date.now()>=holdUntil;
- const update=()=>changed([...items.values()].sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)||Number(a.kind==='completed')-Number(b.kind==='completed')),nextPage);
+ const update=(history=true)=>changed([...items.values()].sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)||Number(a.kind==='completed')-Number(b.kind==='completed')),nextPage,history);
  async function req(url,body){
   const r=await fetch(url,{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(10000),...(body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{})});
   if(!r.ok)throw Error();return r.json();
@@ -119,7 +186,7 @@ export function orderChatFeed({changed,present,active,account}){
    let altered=false;
    for(const event of [...(d.items||[]),...pending])if(!items.has(event.id)){items.set(event.id,event);altered=true;}
    if(!page&&permitted()&&location.pathname==='/'&&new URLSearchParams(location.search).get('chatHome')==='1'&&focus&&[...items.values()].some(e=>e.kind==='paid'&&e.orderCode===focus))void playCheckoutSound('order-home',focus);
-   if(altered||page)update();
+   if(altered||page||!loaded)update(!loaded||!!page);loaded=true;
    if(!page&&permitted()&&pending.length){
     // Two tabs can see the same candidate; only the server's winning claim
     // has permission to reveal it or play sound.
@@ -136,11 +203,11 @@ export function orderChatFeed({changed,present,active,account}){
   }catch{}finally{running=false;if(gen!==generation&&active()&&!paused)queueMicrotask(()=>refresh());}
  }
  const wake=()=>void refresh();
- const timer=setInterval(wake,5000);
+ const timer=setInterval(wake,15000);
  window.addEventListener('focus',wake);document.addEventListener('visibilitychange',wake);
  window.addEventListener('mirpanel:route-leave',()=>{routing=true;});
  for(const event of ['mirpanel:route-ready','mirpanel:navigated'])window.addEventListener(event,()=>{routing=false;wake();});
  window.addEventListener('pagehide',()=>paused=true);window.addEventListener('pageshow',()=>{paused=false;routing=false;wake();});
  return {refresh:wake,restore(cards,page){items=new Map(cards.map(event=>[event.id,event]));nextPage=page;update();},
-  snapshot:()=>({cards:[...items.values()],page:nextPage}),older:()=>{if(nextPage!==null)void refresh(nextPage);},reset(){generation++;items=new Map();pending=[];nextPage=null;holdUntil=0;update();wake();},stop(){paused=true;clearInterval(timer);}};
+  snapshot:()=>({cards:[...items.values()],page:nextPage}),older:()=>{if(nextPage!==null)void refresh(nextPage);},reset(){generation++;items=new Map();pending=[];nextPage=null;holdUntil=0;loaded=false;update();wake();},stop(){paused=true;clearInterval(timer);}};
 }

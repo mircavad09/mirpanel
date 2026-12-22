@@ -16,6 +16,7 @@ import {supportFaq} from './support-faq.mjs';
 import {supportAISettings,supportAIStats} from './support-ai-reply.mjs';
 import {supportLinkDirectory,legacySupportTranscript,SUPPORT_CHAT_VERSION} from './support-links.mjs';
 import {ensurePrivateSupport,supportCustomer as privateCustomer,supportStaff as privateStaff,supportAssist,supportIdentity,newSupportGuest,adoptSupportGuest,supportOrderDetail,supportListAvatar} from './private-support.mjs';
+import {backfillReviewingTopups} from './balance-chat.mjs';
 import {createSupportPush,ensureSupportPush} from './support-push.mjs';
 import {ensureSellerRouting,createSellerRouting} from './seller-routing.mjs';
 import {sellerPage} from './seller-page.mjs';
@@ -114,7 +115,7 @@ export function createOwnerCommunity(env=process.env,options={}){
   if(publicEnabled)await ensureRenewalTiming(pool);
   const renewalQueue=publicEnabled&&options.loadCatalog&&createScheduledRenewalWorker(pool,options.loadCheckoutCatalog||options.loadCatalog,()=>createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}),{onWork:()=>{void readyQueue?.wake();void orderMailer?.wake();}});
 
-  if(publicEnabled){await ensureSellerRouting(pool);await ensurePrivateSupport(pool);await ensureSupportPush(pool);await ensureSchema(pool,'mail-queue-telemetry',fs.readFileSync(path.join(dir,'mail-queue-telemetry.sql'),'utf8'));await ensureNetflixLegacyOrders(pool);await ensurePartialNetflixRepair(pool);
+  if(publicEnabled){await ensureSellerRouting(pool);await ensurePrivateSupport(pool);void backfillReviewingTopups(workerPool).catch(()=>console.warn('TOPUP_CHAT_BACKFILL_FAILED'));await ensureSupportPush(pool);await ensureSchema(pool,'mail-queue-telemetry',fs.readFileSync(path.join(dir,'mail-queue-telemetry.sql'),'utf8'));await ensureNetflixLegacyOrders(pool);await ensurePartialNetflixRepair(pool);
    void scanUnreadableDeliveries(pool,createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}))
     .catch(()=>console.warn('DELIVERY_CREDENTIAL_SCAN_FAILED'));}
   const sellers=publicEnabled&&createSellerRouting({pool,security:createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}),loadCatalog:options.loadCatalog,send:orderSend,origin,mailProvider:env.ORDER_MAIL_PROVIDER||'gmail',idempotentMail:env.ORDER_MAIL_PROVIDER==='resend'||!!options.sendAuthEmail,roomStockSecret:env.PAYMENT_TOKEN_SECRET_B64,onStockAdded:()=>readyQueue?.wake(),onDelivered:()=>{sellerStockChanged();return orderMailer?.wake();}});
@@ -177,6 +178,18 @@ return {async replaceProblemStock(security,actor,input){const r=await init();con
    return json(res,200,await supportAISettings(r.pool,req.method==='POST'?await body(req):undefined));
   }
   if(part==='/support/faq'&&['GET','POST'].includes(req.method)){res.setHeader('Cache-Control','private, no-store');return json(res,200,await supportFaq(r.pool,{owner:true,input:req.method==='POST'?await body(req):undefined}));}
+  if(part==='/support/topup'){
+   res.setHeader('Cache-Control','private, no-store');
+   if(req.adminSession?.team||req.adminSession?.staff)return json(res,403,{error:'Yalnız sahib üçün.'});
+   if(req.method!=='POST')return json(res,405,{error:'POST tələb olunur.'});
+   const input=await body(req);
+   if(!['approve','reject','receipt'].includes(input.action))return json(res,400,{error:'Əməliyyat düzgün deyil.'});
+   if(!/^[a-f0-9-]{36}$/i.test(input.id||''))return json(res,400,{error:'Müraciət düzgün deyil.'});
+   const topup=(await r.pool.query(`select t.requested_cents from mirpanel_community.wallet_topups t join mirpanel_community.support_messages m on m.id=t.id and m.request_hash='wallet-topup-chat' where t.id=$1`,[input.id])).rows[0];
+   if(!topup)return json(res,404,{error:'Müraciət tapılmadı.'});
+   if(input.action==='approve')input.amount=(Number(topup.requested_cents)/100).toFixed(2);
+   return json(res,200,await options.shopAdmin(r.pool,owner,input));
+  }
   if(part.startsWith('/support/')){const action=part.slice('/support/'.length);if(['profile','balance'].includes(action))res.setHeader('Cache-Control','private, no-store');if(action==='assist'&&req.method==='POST'){res.setHeader('Cache-Control','private, no-store');return json(res,200,await supportAssist(r.pool,owner.id,await body(req),{rateKey:req.adminSession?.team?.id||owner.id}));}if(action==='order'&&req.method==='GET'){res.setHeader('Cache-Control','private, no-store');return json(res,200,await supportOrderDetail(r.pool,owner.id,u.searchParams.get('id'),u.searchParams.get('order'),createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}),{delivered:u.searchParams.get('delivered')==='1',loadCatalog:options.loadCatalog,problemAccount:u.searchParams.has('problemDelivery')?{id:u.searchParams.get('problemDelivery'),reveal:u.searchParams.get('reveal')==='1'}:undefined}));}if(action==='events'&&req.method==='GET')return r.supportEvents.open(req,res,async()=>{await privateStaff(r.pool,owner.id,'events');return null;});if(!['GET','POST'].includes(req.method))return json(res,405,{error:'Yalnız GET və POST.'});if(req.method==='GET'&&!['summary','count','list','thread','config','orders','file','profile','balance','linkcatalog'].includes(action))return json(res,405,{error:'POST tələb olunur.'});if(req.method==='POST'&&!['send','read','claim','transfer','redirect-owner','close','return-ai','config','upload','typing','view','problem-account-works'].includes(action))return json(res,405,{error:'Əməliyyata icazə yoxdur.'});return supportReply(res,await privateStaff(r.pool,owner.id,action,req.method==='POST'?await body(req):{},{...Object.fromEntries(u.searchParams),ifNoneMatch:req.headers['if-none-match']},{adminTimeline:true,teamId:req.adminSession?.team?.id||null,loadCatalog:options.loadCatalog}));}
   if(req.method==='GET'){
    if(part==='/mail-monitor'){res.setHeader('Cache-Control','private, no-store');return json(res,200,{...await mailMonitor(r.pool,Object.fromEntries(u.searchParams)),worker:r.orderMailer.status()});}

@@ -211,18 +211,21 @@ body.sc-lightbox-open{overflow:hidden}
 .ps-staff-chat .ps-message.is-customer.sc-self-reply .sc-self-reply-stack>.sc-author{display:block;margin:0 2px 3px}
 #supportWidget #aiSupportPanel .support-private-message.sc-own.sc-self-reply>.sc-author{display:block;grid-column:2;text-align:right}
 
-#supportWidget #aiSupportPanel .support-private-message.sc-support-away,
-#supportWidget #aiSupportPanel .support-private-message.sc-system.sc-support-away {
- box-sizing:border-box;display:flex;align-items:flex-start;align-self:stretch!important;
- width:100%!important;max-width:100%!important;min-width:0;gap:10px;margin:8px 0!important;
- padding:12px 14px!important;background:#1d1e23!important;border:1px solid #2f3138!important;
- border-radius:14px;color:#e8e8ea;text-align:left;font:13.5px/1.45 system-ui,sans-serif;
+#supportWidget #aiSupportPanel .support-private-message.sc-system-notice.sc-support-away {
+ box-sizing:border-box;display:flex;flex-direction:column;align-items:center;align-self:center!important;
+ width:100%!important;max-width:min(100%,290px)!important;min-width:0;gap:10px;margin:12px auto!important;
+ padding:8px 0!important;background:transparent!important;border:0!important;box-shadow:none!important;
+ border-radius:0;color:#f4f4f6;text-align:center;font:13.5px/1.45 system-ui,sans-serif;
  white-space:normal;word-break:normal;overflow-wrap:normal;
 }
 .sc-support-away > .sc-away-icon{display:block;width:16px;height:16px;flex:0 0 16px;color:#9aa0a6;margin-top:2px}
-#supportWidget #aiSupportPanel .sc-support-away > .sc-away-copy{display:block;flex:1;min-width:0;white-space:normal;word-break:normal;overflow-wrap:anywhere}
+#supportWidget #aiSupportPanel .sc-support-away > .sc-away-icon{width:20px;height:20px;flex:0 0 20px;color:#ffd84d;fill:currentColor;filter:drop-shadow(0 0 9px #ffd84d66);margin:0}
+#supportWidget #aiSupportPanel .support-private-message.sc-system-notice.sc-support-away::before{content:"";position:absolute;top:18px;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,#ffd84d55 42%,transparent 42%,transparent 58%,#ffd84d55 58%,transparent);pointer-events:none}
+#supportWidget #aiSupportPanel .support-private-message.sc-system-notice.sc-support-away{position:relative}
+#supportWidget #aiSupportPanel .sc-support-away > .sc-away-copy{display:block;flex:1;width:100%;min-width:0;white-space:normal;word-break:normal;overflow-wrap:normal}
 #supportWidget #aiSupportPanel .sc-support-away .sc-away-copy > :is(strong,span){display:block;width:auto;max-width:100%;margin:0;padding:0;color:inherit;font-size:inherit;line-height:inherit;white-space:normal;word-break:normal}
 #supportWidget #aiSupportPanel .sc-support-away .sc-away-copy > strong{margin-bottom:2px;font-weight:700}
+#supportWidget #aiSupportPanel .sc-support-away .sc-away-copy > span{font-size:12.5px;color:#9aa0a6;margin-top:4px}
 .sc-pending-image img{display:block;max-width:100%;max-height:240px;object-fit:contain;border-radius:10px}
 .sc-pending progress,.sc-preview>progress{display:block;width:90px;height:5px;margin-top:4px;accent-color:#ffd84d}
 .sc-image-send-error{display:block;margin-top:4px}

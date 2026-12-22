@@ -10,6 +10,7 @@ import {captureOrderConsent,currentDocumentPolicy} from './order-document.mjs';
 import {ensureBalanceNumbers} from './balance-operation-numbers.mjs';
 import {topupConfirmation} from './topup-confirmation.mjs';
 import {adminTopupReport} from './admin-topup-report.mjs';
+import {publishTopupNotice,notifyTopupDecision} from './community/balance-chat.mjs';
 import {ensureEpointPurchases,recordPurchaseStatus,checkReturnedPurchase} from './epoint-purchase.mjs';
 // A new payment is requested: ask Epoint about every open bank attempt in this
 // checkout scope. A final answer frees the basket; anything else keeps it open.
@@ -672,6 +673,7 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
     'bank',t.card_bank,'last4',t.card_last4,'submittedAt',t.submitted_at)
    from mirpanel_community.wallet_topups t left join mirpanel_community.community_member_numbers n on n.user_id=t.user_id
    where t.id=$1 on conflict do nothing`,[id]);
+  await publishTopupNotice(c,r);
   return{id,status:'reviewing'};});},
  async method(id,access={}){const m=await store.rawMethod(id);let held=false;
  if(access.checkoutId){if(config.productCardPaymentsPaused)throw productCardPaymentUnavailable();const {pool,user}=await account(access.req),g=await owned(pool,access.checkoutId,access.owner,user);
@@ -705,6 +707,7 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
   const args=[t.id,status,cents,actor.id];
   await c.query('update mirpanel_community.wallet_topups set status=$2,approved_cents=$3,decided_by=$4,decided_at=clock_timestamp()'+(reason?',rejection_reason=$5':'')+' where id=$1',reason?[...args,reason]:args);
   await c.query('insert into mirpanel_community.community_audit(actor_id,action,target_id,reason,details) values($1,$2,$3,$4,$5)',[actor.id,'topup.'+status,t.user_id,reason||'Admin tərəfindən balans müraciəti yoxlanıldı',{topup:t.id,requestedCents:Number(t.requested_cents),approvedCents:cents}]);
+  await notifyTopupDecision(c,t.id);
   return{ok:true};
  });},
  };
