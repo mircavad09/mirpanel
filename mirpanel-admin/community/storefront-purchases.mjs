@@ -73,3 +73,35 @@ export async function purchasePrivacy(pool,userId,value){
  const {rows}=await pool.query(`select anonymous from ${preferences} where user_id=$1`,[userId]);
  return {anonymous:rows[0]?.anonymous===true};
 }
+const popular=new WeakMap();
+const allProducts=`cross join lateral (select distinct x->>'productId' id from jsonb_array_elements(${lines}) x
+ where x->>'productId'=any($1::text[])) product`;
+async function bestPurchased(pool,ids,userId){
+ const {rows}=await pool.query(`select product.id,count(*)::int count ${paid(allProducts)}
+  ${userId?'and own.user_id=$2':''}
+  group by product.id order by count desc,product.id limit 1`,userId?[ids,userId]:[ids]);
+ return rows[0]||null;
+}
+function popularPurchase(pool,ids){
+ const old=popular.get(pool);
+ if(old&&Date.now()-old.at<300000)return old.value;
+ const entry={at:Date.now(),value:bestPurchased(pool,ids).catch(e=>{if(popular.get(pool)===entry)popular.delete(pool);throw e;})};
+ popular.set(pool,entry);return entry.value;
+}
+export async function storefrontHighlights(pool,loadCatalog,userId){
+ const catalog=await loadCatalog(),products=publicProducts(catalog);
+ const plans=new Map(catalog.products.map(p=>[p.id,(p.plans||[]).filter(plan=>plan.active!==false&&Number(plan.price)>0)
+  .sort((a,b)=>Number(a.price)-Number(b.price))]).filter(([,values])=>values.length));
+ const ids=[...products.keys()].filter(id=>plans.has(id));
+ const selected=catalog.products.filter(p=>ids.includes(p.id)&&p.bestSeller===true).sort((a,b)=>(a.order??Infinity)-(b.order??Infinity))[0]?.id
+  ??ids.find(id=>plans.get(id).some(p=>Number(p.oldPrice)>Number(p.price)));
+ const mine=userId?await bestPurchased(pool,ids,userId):null;
+ const best=mine||await popularPurchase(pool,ids);
+ function card(id){
+  if(!id||!products.has(id)||!plans.has(id))return null;
+  const plan=plans.get(id)[0],price=Number(plan.price),old=Number(plan.oldPrice);
+  return {...products.get(id),price,...(old>price?{oldPrice:old}:{})};
+ }
+ const repeat=card(best?.id);
+ return {featured:card(selected),repeat:repeat?{...repeat,...(mine?{times:mine.count}:{})}:null};
+}

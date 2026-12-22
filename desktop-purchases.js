@@ -64,3 +64,38 @@ export function mountRecentPurchases(nav){
 }
 document.addEventListener('visibilitychange',refresh);
 setInterval(refresh,60000);
+export function mountHighlights(){
+ const hero=document.getElementById('homeHero');if(!desktop.matches||!hero)return;
+ let root=hero.querySelector('.desktop-home-highlights');
+ if(!root){root=node('aside','desktop-home-highlights');root.hidden=true;hero.append(root);}
+ const uid=window.mirpanelAccountProfile?.user_id||window.mirpanelAccountProfile?.id||'guest';
+ if(root.dataset.pending===uid||root.dataset.owner===uid)return;
+ if(root.dataset.owner&&root.dataset.owner!==uid){root.replaceChildren();root.hidden=true;}
+ root.dataset.pending=uid;
+ void (async()=>{
+  try{
+   const response=await fetch('/api/community/storefront-highlights',{credentials:'same-origin',signal:AbortSignal.timeout(10000)});
+   if(!response.ok||root.dataset.pending!==uid||!root.isConnected)return;
+   const data=await response.json();
+   if(root.dataset.pending!==uid||!root.isConnected)return;
+   const money=value=>new Intl.NumberFormat('az-AZ',{minimumFractionDigits:2,maximumFractionDigits:2}).format(value)+' \u20bc';
+   const tiles=[];
+   for(const [key,value,label] of [
+    ['featured',data.featured,'H\u0259ft\u0259nin se\u00e7imi'],
+    ['repeat',data.repeat,data.repeat?.times?'Yenid\u0259n al':'\u018fn \u00e7ox al\u0131nan']
+   ]){
+    if(!value||!/^\/mehsul\/[a-z0-9_-]+$/i.test(value.href)||!Number.isFinite(value.price))continue;
+    const tile=node('a','desktop-home-highlight '+key);tile.href=value.href;
+    const copy=node('div','desktop-highlight-copy');copy.append(node('b','desktop-highlight-label',label),node('h2','',value.title));
+    if(value.times)copy.append(node('small','',value.times+' d\u0259f\u0259 alm\u0131s\u0131n\u0131z'));
+    const price=node('div','desktop-highlight-price');price.append(node('strong','',money(value.price)));
+    if(value.oldPrice>value.price)price.append(node('s','',money(value.oldPrice)),node('b','','\u2212'+Math.round(100*(1-value.price/value.oldPrice))+'%'));
+    copy.append(price);tile.append(copy);
+    if(value.image){const image=node('img','');image.src=value.image;image.alt='';image.decoding='async';tile.append(image);}
+    const arrow=node('span','desktop-highlight-arrow');arrow.setAttribute('aria-hidden','true');arrow.innerHTML='<svg viewBox="0 0 24 24"><path d="M7 17 17 7M7 7h10v10"/></svg>';tile.append(arrow);
+    tiles.push(tile);
+   }
+   root.replaceChildren(...tiles);root.hidden=!tiles.length;root.dataset.owner=uid;
+  }catch{}finally{if(root.dataset.pending===uid)delete root.dataset.pending;}
+ })();
+}

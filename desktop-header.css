@@ -190,3 +190,27 @@ html body .site-header .site-header-search:focus-within {
  .desktop-purchases-window{overflow:auto;scrollbar-width:none}
  .desktop-purchases-group[aria-hidden=true]{display:none}
 }
+.desktop-home-highlights{display:none}
+@media(min-width:1024px){
+ .home-page .home-discovery{display:none}
+ .home-page #homeHero:has(.desktop-home-highlights:not([hidden])){width:min(1848px,calc(100% - 72px));margin:18px auto 0;padding:0;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);height:clamp(300px,29vw,525px);gap:16px}
+ .home-page #homeHero:has(.desktop-home-highlights:not([hidden])) #homeSideBanners{display:none!important}
+ .home-page #homeHero.no-main-banner:has(.desktop-home-highlights:not([hidden])){grid-template-columns:minmax(0,1fr);height:auto}
+ .desktop-home-highlights:not([hidden]){display:grid;grid-auto-rows:minmax(0,1fr);height:100%;min-width:0;gap:16px}
+ .desktop-home-highlight{position:relative;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) 28%;gap:10px;align-content:start;padding:clamp(14px,1.5vw,25px);border-radius:20px;border:1px solid #2c3037;background:#17181b;color:#f5f6f8;text-decoration:none;overflow:hidden}
+ .desktop-home-highlight.featured{background:linear-gradient(120deg,#0d1b2a,#10304f)}
+ .desktop-home-highlight:hover{border-color:#a88b36;color:#fff}
+ .desktop-highlight-label{display:block;border-left:3px solid #ffd200;padding-left:8px;text-transform:uppercase;font:bold 12px/1.2 system-ui;color:#e6dcc0;letter-spacing:.04em}
+ .desktop-home-highlight h2{font:bold clamp(16px,1.7vw,27px)/1.15 system-ui;margin:12px 0 4px;overflow-wrap:anywhere}
+ .desktop-home-highlight small{color:#b5b9c1}
+ .desktop-home-highlight img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:20%;background:#24272d}
+ .desktop-highlight-price{display:flex;flex-wrap:wrap;gap:4px 7px;align-items:baseline;margin-top:clamp(6px,1.4vw,22px);padding-right:16px}
+ .desktop-highlight-price strong{font:bold clamp(19px,2vw,31px)/1.1 system-ui}
+ .desktop-highlight-price s{font-size:11px;color:#b2b9c3}
+ .desktop-highlight-price b{background:#b91c1c;border-radius:6px;padding:2px 5px;font:700 10px system-ui}
+ .desktop-highlight-arrow{position:absolute;bottom:10%;right:5%;display:grid;place-items:center;width:clamp(28px,3.2vw,48px);aspect-ratio:1;border:1.5px solid #ffd200;border-radius:50%;color:#e3c35c}
+ .desktop-highlight-arrow svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7}
+}
+@media(min-width:1024px) and (max-width:1279px){
+ .home-page #homeHero:has(.desktop-home-highlights:not([hidden])){width:calc(100% - 32px);gap:12px}
+}
