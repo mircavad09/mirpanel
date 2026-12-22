@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Poppins:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/style.css?v=20260804-mobile-nav-2">
-  <link rel="stylesheet" href="/product-page.css?v=v3a-57d4e56ff83164ba">
+  <link rel="stylesheet" href="/product-page.css?v=v3a-763838fdf4c41409">
   <link rel="stylesheet" href="/site-header.css?v=20260902-controls-removed-1">
   <link rel="stylesheet" href="/splash.css?v=20260903-1">
   <link rel="stylesheet" href="/info-page.css?v=20260731-terms-2">
@@ -77,6 +77,6 @@
   </main>
 
   <footer class="product-page-footer"><span>© 2026 MirPanel · Bütün hüquqlar qorunur · <a href="/haqqimizda">Haqqımızda</a> · <a href="/sertler">Şərtlər</a> · <a href="/elaqe">Əlaqə</a></span><p>MirPanel — Azərbaycanda rəqəmsal hesablar, abunəliklər və oyun paketləri. <a href="tel:+994515243545">+994 51 524 35 45</a> · Hər gün 11:00–01:00 · Bakı vaxtı. <a href="https://wa.me/994515243545">WhatsApp dəstəyi</a> · <a href="/sertler">Xidmət şərtləri</a>.</p></footer>
-  <script src="/site-header.js?v=v3a-57d4e56ff83164ba"></script>
+  <script src="/site-header.js?v=v3a-763838fdf4c41409"></script>
 </body>
 </html>
