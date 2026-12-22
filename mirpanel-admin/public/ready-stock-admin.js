@@ -59,7 +59,10 @@ export function roomEndDate(value,now=new Date()){
 }
 export function mountReadyStock(host,api){
  if(mounts.has(host)){void mounts.get(host)();return;}
- const deliveryReadOnly=['seller','staff'].includes(window.MirpanelTeam?.role);
+ const team=window.MirpanelTeam;
+ const deliveryReadOnly=['seller','staff'].includes(team?.role);
+ const canWrite=section=>!team||team.role==='owner'||!!team.routes?.some(([method,path])=>method==='POST'&&new RegExp(path).test(endpoint+'/'+section));
+ const salesReadOnly=!canWrite('sales'),messageReadOnly=!canWrite('message');
  host.innerHTML=`<div class="readyStockLayout">
   <div class="readyStockLeft readyStockHS">
    <form autocomplete="off">
@@ -94,6 +97,7 @@ export function mountReadyStock(host,api){
     </section>
     <section class="readyStockCard readyStockStep readyStockMessage" data-hs-panel="settings" hidden>
      <label class="readyStockCheck readyStockDelivery"><span>Avtomatik təhvil <small id="ready-stock-auto-help">${deliveryReadOnly?stockIcon('lock')+' Yalnız admin dəyişir':''}</small></span><input name="auto" type="checkbox" role="switch" aria-describedby="ready-stock-auto-help" ${deliveryReadOnly?'disabled':''}></label>
+     <small data-delivery-detail></small>
      <p data-delivery-progress role="status" aria-live="polite"></p>
      <h3>${stockIcon('mail')}Müştəriyə gedən mesaj</h3><small>bütün paketlər üçün</small>
      <textarea aria-label="Müştəriyə göndəriləcək mesaj" id="ready-stock-message" name="template" rows="4" maxlength="8000" spellcheck="false" data-i18n-skip></textarea>
@@ -708,22 +712,23 @@ export function mountReadyStock(host,api){
  function controls(){
   const locked=busy||!!pending,absent=!selected().item;
   product.disabled=locked||!loaded;plan.disabled=locked||!loaded;auto.disabled=deliveryReadOnly||locked||absent||selected().item?.readyManaged===false;
-  sales.disabled=locked||absent;
+  sales.disabled=salesReadOnly||locked||absent;
   for(const node of messageList.querySelectorAll('input,button'))if(!node.closest('[data-netflix-restock-controls]'))node.disabled=locked||absent||node.closest('label[hidden]')!==null;
-  template.disabled=locked||!selected().p;
+  template.disabled=messageReadOnly||locked||!selected().p;
   addGuide.setAttribute('aria-disabled',String(template.disabled||template.value.trimEnd().split(/\r?\n/).at(-1)===guideText));
   const dirty=template.value!==(selected().p?.message??'');
   saveMessage.classList.toggle('primary',dirty);
-  saveMessage.setAttribute('aria-disabled',String(busy||!selected().p||!!(pending&&pending.type!=='message')||(!pending&&!dirty)));
+  saveMessage.setAttribute('aria-disabled',String(messageReadOnly||busy||!selected().p||!!(pending&&pending.type!=='message')||(!pending&&!dirty)));
   add.disabled=locked||absent||accounts().length>=20;
   const filled=accounts().filter(row=>row.email||row.password||row.name||row.pin).length;
   const addLabel=filled+' hesabı stoka əlavə et';
   submit.textContent=window.MirpanelTeam?.role==='seller'?ui(addLabel):addLabel;
   submit.disabled=busy||absent||(!pending&&!filled)||(pending&&pending.type!=='accounts');
   for(const cell of messageList.querySelectorAll('.readyStockRemove'))cell.hidden=messageList.children.length<2;
-  for(const b of host.querySelectorAll('[data-sales-change],[data-sale-value],[data-plan-buttons] button'))b.disabled=locked||absent;
+  for(const b of host.querySelectorAll('[data-plan-buttons] button'))b.disabled=locked||absent;
+  for(const b of host.querySelectorAll('[data-sales-change],[data-sale-value]'))b.disabled=sales.disabled;
   const pasteToggle=q('[data-paste-toggle]');pasteToggle.disabled=locked||absent;q('[data-netflix-fill]').disabled=locked||absent;
-  saveSales.disabled=busy||absent||(pending&&pending.type!=='sales');
+  saveSales.disabled=salesReadOnly||busy||absent||(pending&&pending.type!=='sales');
   for(const b of list.querySelectorAll('button'))b.disabled=locked;
  }
  function numberAccounts(){
@@ -811,7 +816,7 @@ export function mountReadyStock(host,api){
   const paste=q('[data-netflix-paste]');paste.hidden=!draft?.pasting;paste.open=!!draft?.pasting;
   const planButtons=q('[data-plan-buttons]');planButtons.replaceChildren();
   for(const option of plan.options){const button=document.createElement('button');button.type='button';button.textContent=window.MirpanelTeamI18n&&window.MirpanelTeam?window.MirpanelTeamI18n.display(option.textContent):option.textContent;button.setAttribute('aria-pressed',String(option.selected));button.onclick=()=>{rememberDraft();plan.value=option.value;renderPlan();};planButtons.append(button);}
-  if(!deliveryReadOnly)q('#ready-stock-auto-help').textContent=ui(netflix?'Netflix ayrıca qaydayla işləyir':item?.autoWallet?'Ödənişdən sonra avtomatik təhvil verilir.':'Hesabı müştəriyə siz göndərirsiniz.');
+  q('[data-delivery-detail]').textContent=ui(netflix?'Netflix ayrıca qaydayla işləyir':item?.autoWallet?'Ödənişdən sonra avtomatik təhvil verilir.':'Hesabı müştəriyə siz göndərirsiniz.');
   auto.checked=!!item?.autoWallet;
   messageList.replaceChildren();
   for(const value of draft?.accounts||[{}])addAccount(value);
@@ -877,7 +882,7 @@ export function mountReadyStock(host,api){
   finally{if(read===request)read=null;retry.disabled=false;controls();}
  }
  async function send(type,retried=false){
-  if(busy||pending&&pending.type!==type)return;
+  if(busy||pending&&pending.type!==type||type==='sales'&&salesReadOnly||type==='message'&&messageReadOnly)return;
   const {p,item}=selected();if(!item)return;
   if(!pending){
    const data={productId:p.id,index:item.index,planSignature:item.signature,requestId:crypto.randomUUID()};

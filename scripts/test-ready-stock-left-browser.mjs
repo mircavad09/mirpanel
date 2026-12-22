@@ -30,7 +30,7 @@ try{
   prime.readyTotal=6;prime.plans[0].ready=1;
   prime.plans.push({...prime.plans[0],index:1,title:'6 aylıq',signature:'prime-6',ready:5,sales:12});
   if(role!=='owner')data.products[1].plans[0].autoWallet=true;
-  const writes=[];let fail=false;
+  const writes=[];let fail=false,failStockWrite=false,blockRoom=false;
   await page.route('https://mirpanel.com/synthetic-stock-logo.svg',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36"><rect width="36" height="36" rx="8" fill="#242b35"/><circle cx="18" cy="18" r="8" fill="#ffd84d"/></svg>'}));
   await page.route('**/api/admin/payment-ready-stock**',async route=>{
    const req=route.request();
@@ -55,9 +55,12 @@ try{
     return route.fulfill({json:{ok:true}});
    }
    if(input.netflixRoomCards){
-    const rows=input.netflixRoomCards.map(x=>({id:crypto.randomUUID(),groupId:'stock-group',accountEmail:x.email,name:x.name,sellable:true,planName:'1 aylıq',status:'ready'}));
+    if(failStockWrite){failStockWrite=false;return route.fulfill({status:503,json:{error:'Synthetic network failure'}});}
+    const blocked=blockRoom?input.netflixRoomCards.at(-1):null;
+    const submitted=blocked?input.netflixRoomCards.slice(0,-1):input.netflixRoomCards;
+    const rows=submitted.map(x=>({id:crypto.randomUUID(),groupId:'stock-group',accountEmail:x.email,name:x.name,sellable:true,planName:'1 aylıq',status:'ready'}));
     data.netflixRooms.push(...rows);const p=data.products[1];p.readyTotal=p.plans[0].ready=data.netflixRooms.length;
-    return route.fulfill({json:{added:rows.length,netflixBatch:{roomIds:rows.map(x=>x.id)}}});
+    return route.fulfill({json:{added:rows.length,netflixBatch:{roomIds:rows.map(x=>x.id)},blocked:blocked?[{email:blocked.email,roomKey:blocked.name,reason:'Otaq yoxlaması tələb olunur.'}]:[]}});
    }
    if(input.accounts){
     for(const x of input.accounts)data.accounts.push({id:crypto.randomUUID(),email:x.email,productId:'prime',planName:'1 aylıq',planIndex:0,planSignature:'prime-1',revision:0,editable:true,structured:true,status:'ready'});
@@ -140,6 +143,21 @@ try{
    await dialog.locator('[name=accountPlan]').selectOption('0');await dialog.locator('[name=message]').fill('Sınaq təlimatı · yeniləndi');
    await dialog.getByRole('button',{name:'Yadda saxla'}).click();await dialog.waitFor({state:'hidden'});
    assert.equal(writes.at(-1).accountManage.action,'edit');assert.equal(writes.at(-1).accountManage.message,'Sınaq təlimatı · yeniləndi');
+   await choose('netflix');await tab('add');
+   blockRoom=true;failStockWrite=true;
+   await paste(`${email}, ${password}, 3, 0003\n${email}, ${password}, 4, 0004`);
+   await submit.click();await page.locator('[data-submit-status][data-error=true]').waitFor();
+   assert.equal(await page.locator('.readyStockHSDone').count(),0);
+   const firstTry=writes.at(-1);
+   assert.equal(await row(1).locator('[name=pin]').inputValue(),'0004');
+   await submit.click();
+   const confirmation=page.locator('.readyStockHSDone');
+   await confirmation.waitFor();assert.equal(await confirmation.locator('span').innerText(),'1 hesab · Netflix Şəxsi, 1 aylıq');
+   assert.deepEqual(writes.at(-1),firstTry);
+   await page.keyboard.press('Escape');
+   await row(0).getByText('Otaq yoxlaması tələb olunur.').waitFor();
+   assert.equal(await row(0).locator('[name=pin]').inputValue(),'0004');
+   assert.equal(await page.locator('[data-messages]>div').count(),1);
    console.log('T2–T5 PASS: settings rollback and persisted value, unchanged allowWaiting, matching payloads, paste and edit');
   }
   if(role!=='owner'){
