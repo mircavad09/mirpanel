@@ -43,7 +43,7 @@ test('sold search shows one current account over collapsed replacement history',
     const current=card.getByText('current@example.com',{exact:true});await current.waitFor();
     assert.equal(await card.count(),1);
     assert.match(await card.textContent(),/№100.*Test Buyer.*#80.*CapCut Pro.*11 yanvar/);
-    assert(await card.getByText('✅ Hazırda müştəridədir',{exact:true}).isVisible());
+    assert(await card.getByText('Hazırda müştəridədir',{exact:true}).isVisible());
     assert.equal(await page.getByText(/Bu e-poçt .*satışda istifadə olunub/).count(),0);
     const old=card.locator('details'),summary=old.locator('summary');
     assert.equal(await old.getAttribute('open'),null);
@@ -57,7 +57,7 @@ test('sold search shows one current account over collapsed replacement history',
    }
    await card.getByRole('button',{name:'Problemli hesab'}).click();
    await card.getByRole('button',{name:'İdarə et'}).click();
-   await card.getByRole('button',{name:'Redaktə et'}).click();
+   await card.getByRole('button',{name:'Dəyiş'}).click();
    assert.deepEqual(await page.evaluate(()=>[window.issue,window.view,window.edit]),['current','current','current']);
    await box.fill('200');await card.getByText('single@example.com',{exact:true}).waitFor();
    assert.equal(await card.locator('details').count(),0);
