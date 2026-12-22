@@ -37,6 +37,7 @@ const checks=[
  ['--test','tests/regression/desktop-sales-header.test.mjs'],
  ['--test','tests/regression/storefront-v2.test.mjs'],
  ['--test','tests/regression/storefront-story-grid.test.mjs'],
+ ['--test','tests/regression/storefront-v3.test.mjs'],
  ['--test','tests/regression/order-problem-product.test.mjs'],
  ['--test','tests/regression/renewal-problem.test.mjs'],
  ['--test','tests/regression/payment-cash-summary.test.mjs'],

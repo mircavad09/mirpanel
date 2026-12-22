@@ -13,11 +13,17 @@ try{for(const [engineName,engine]of [['chrome',chromium],['webkit',webkit]].filt
  await page.route('**/*',route=>{const r=route.request(),u=new URL(r.url());if(u.pathname==='/api/community/support/adopt')return route.fulfill({json:{}});if(u.pathname==='/api/community/presence')return route.fulfill({status:204});if(u.pathname==='/api/payments/shop/quote')return route.fulfill({json:{}});if(!['GET','HEAD'].includes(r.method())){writes++;return route.abort();}if(u.pathname==='/api/payments/inventory')return route.fulfill({json:{products:cases.map(p=>({productId:p.id,scope:'plan',plans:p.plans.map((_,i)=>({planKey:String(i),tracked:true,available:p.id.startsWith('fixture_')&&i===2?0:25}))}))}});if(u.pathname.startsWith('/api/'))return route.fulfill({json:{}});if(u.origin!==origin)return route.abort();return route.continue();});
  await page.goto(origin+'/mehsul/'+product.seoSlug);await page.locator('#pp-plans-container[data-plan-scroll]').waitFor();await page.waitForTimeout(250);
  const rows=page.locator('#pp-plans-container .pp-plan-label'),box=page.locator('#pp-plans-container'),shell=page.locator('.product-plan-scroll'),count=product.plans.filter(p=>p.active!==false).length;
- const original=await page.evaluate(()=>JSON.stringify(currentProduct.plans));eq(await rows.count(),product.plans.length);eq(await rows.locator('xpath=self::*[@hidden]').filter({visible:true}).count(),0,'inactive packages must remain hidden despite display-grid overrides');eq(await shell.evaluate(n=>n.classList.contains('has-overflow')),count>4);eq(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ const original=await page.evaluate(()=>JSON.stringify(currentProduct.plans));eq(await rows.count(),product.plans.length);eq(await rows.locator('xpath=self::*[@hidden]').filter({visible:true}).count(),0,'inactive packages must remain hidden despite display-grid overrides');eq(await shell.evaluate(n=>n.classList.contains('has-overflow')),width<1024&&count>4);eq(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  eq(await page.locator('.product-page-actions').evaluate(n=>!n.closest('.product-plan-scroll')),true);
- const orderBefore=await page.evaluate(()=>currentPlanIdx);await rows.last().hover({force:true});eq(await page.evaluate(()=>currentPlanIdx),orderBefore,'hover must not select');
+ const orderBefore=await page.evaluate(()=>currentPlanIdx);await page.locator('#pp-plans-container .pp-plan-label:visible').last().hover({force:true});eq(await page.evaluate(()=>currentPlanIdx),orderBefore,'hover must not select');
  const beforeHeight=await shell.evaluate(n=>n.getBoundingClientRect().height);
- if(count>4){
+ if(count>4&&width>=1024){
+  eq(await page.locator('#pp-plans-container .pp-plan-label:visible').count(),4);
+  eq(await page.locator('.product-plan-thumb').isVisible(),false);
+  eq(await page.locator('.product-plan-more').innerText(),`Daha ${count-4} paket ↓`);
+  await page.locator('.product-plan-more').click();eq(await page.locator('#pp-plans-container .pp-plan-label:visible').count(),count);
+  eq(await box.evaluate(n=>n.scrollHeight<=n.clientHeight+1),true);eq(await page.evaluate(()=>currentPlanIdx),orderBefore);
+ }else if(count>4){
   eq(await page.locator('.product-plan-thumb').isVisible(),true,'persistent gold scrollbar');
   await box.evaluate(n=>{n.scrollTop=0;});await page.waitForFunction(()=>{const n=document.querySelector('#pp-plans-container'),b=n.getBoundingClientRect().bottom,below=[...n.children].filter(r=>!r.hidden&&r.getBoundingClientRect().bottom>b+2).length,more=document.querySelector('.product-plan-more');return more.textContent===`Daha ${below} paket ↓`&&getComputedStyle(more).visibility===(below?'visible':'hidden');});
   const expected=await box.evaluate(n=>{const bottom=n.getBoundingClientRect().bottom;return [...n.children].filter(r=>!r.hidden&&r.getBoundingClientRect().bottom>bottom+2).length;});eq(await page.locator('.product-plan-more').innerText(),`Daha ${expected} paket ↓`);
@@ -34,7 +40,7 @@ try{for(const [engineName,engine]of [['chrome',chromium],['webkit',webkit]].filt
  }
  const selectable=await rows.evaluateAll(ns=>ns.map((n,i)=>({i,ok:!n.hidden&&n.getAttribute('aria-disabled')!=='true'})).filter(x=>x.ok).map(x=>x.i));const selected=page.locator('#pp-plans-container .pp-plan-label.active');await selected.focus();await page.keyboard.press('End');eq(await page.evaluate(()=>currentPlanIdx),selectable.at(-1));await page.keyboard.press('Home');eq(await page.evaluate(()=>currentPlanIdx),selectable[0]);await page.keyboard.press('ArrowDown');eq(await page.evaluate(()=>currentPlanIdx),selectable[1]??selectable[0]);
  eq(await page.evaluate(()=>document.activeElement?.matches('.pp-plan-label')),true);
- if(count>4){
+ if(count>4&&width<1024){
   await page.waitForTimeout(250);await box.evaluate(n=>{n.scrollTop=n.scrollHeight;});await page.waitForFunction(()=>{const n=document.querySelector('#pp-plans-container');return n.scrollTop+n.clientHeight>=n.scrollHeight-2&&document.querySelector('.product-plan-scroll-controls button:last-child').disabled;});eq(await page.locator('.product-plan-scroll-controls button').last().isDisabled(),true);eq(await page.locator('.product-plan-more').evaluate(n=>getComputedStyle(n).visibility),'hidden');
   await page.evaluate(()=>{const spacer=document.createElement('div');spacer.style.height='1000px';spacer.dataset.testScrollRoom='';document.body.append(spacer);});
   await box.evaluate(n=>scrollTo({top:scrollY+n.getBoundingClientRect().top-130,behavior:'instant'}));await page.waitForTimeout(250);

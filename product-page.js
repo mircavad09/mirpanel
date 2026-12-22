@@ -6,7 +6,7 @@
     // Scrolling is independent of the price/summary enhancement imports.
     const load=attempt=>{
       if(signal.aborted||!container?.isConnected)return;
-      if(!planScrollModule)planScrollModule=import('/product-plan-scroll.mjs?v=compact-product-20261129-v3'+(attempt?'&retry=1':'')).catch(error=>{planScrollModule=null;throw error;});
+      if(!planScrollModule)planScrollModule=import('/product-plan-scroll.mjs?v=storefront-v3-complete-1'+(attempt?'&retry=1':'')).catch(error=>{planScrollModule=null;throw error;});
       void planScrollModule.then(m=>{if(!signal.aborted&&container.isConnected)m.mountPlanScroll(container,{signal});}).catch(()=>{
         if(!attempt&&!signal.aborted){const timer=setTimeout(()=>load(1),250);signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});}
       });

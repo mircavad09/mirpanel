@@ -14,6 +14,11 @@ function time(at){
 }
 let rows=[],requestedAt=-Infinity,pending,fresh=new Set();
 const signature=p=>JSON.stringify([p.name,p.href,p.at]);
+const shortcut={ 'netflix-sexsi':'netflix','netflix-umumi':'netflix','spotify-premium':'spotify','capcut-pro':'capcut','amazon-prime-video':'prime','youtube-premium':'youtube'};
+function purchaseIcon(item){
+ const slug=item.href.split('/').at(-1),brand=shortcut[slug];
+ return brand?['/assets/home-shortcuts/'+brand+'.svg',false]:item.image?['/assets/purchase-icons/'+slug+'.webp',true]:[];
+}
 function draw(ticker){
  const viewport=ticker.querySelector('.desktop-purchases-window');
  if(viewport.matches(':hover,:focus-within'))return;
@@ -28,7 +33,8 @@ function draw(ticker){
    const a=node('a','desktop-purchase');a.href=item.href;
    if(copy)a.tabIndex=-1;
    if(fresh.has(signature(item))||Date.now()-at<60000)a.classList.add('new');
-   if(item.image){const logo=node('img','desktop-purchase-logo');logo.alt='';logo.src=item.image;logo.width=logo.height=20;logo.loading='lazy';a.append(logo);}
+   const [src,wide]=purchaseIcon(item);
+   if(src){const logo=node('img','desktop-purchase-logo'+(wide?' is-wide':''));logo.alt='';logo.src=src;logo.width=wide?50:28;logo.height=28;logo.loading='lazy';logo.addEventListener('error',()=>{if(wide&&!logo.dataset.resized&&/^\/(?:assets|uploads)\//.test(item.image)){logo.dataset.resized='';logo.src='/cdn-cgi/image/width=100,height=56,fit=scale-down,format=auto'+item.image;return;}logo.remove();});a.append(logo);}
    a.append(node('span','desktop-purchase-name',item.name+' \u00b7 '+item.title),node('time','',time(at)));
    if(a.classList.contains('new'))a.append(node('b','','YEN\u0130'));
    group.append(a);
@@ -39,22 +45,27 @@ function draw(ticker){
  viewport.replaceChildren(track);
 }
 async function refresh(){
- if(!desktop.matches||document.hidden||!document.querySelector('.desktop-purchases')||pending||Date.now()-requestedAt<60000)return;
+ if(document.hidden||!(desktop.matches?document.querySelector('.site-header-nav .desktop-purchases'):document.querySelector('#homePageView .home-mobile-purchases'))||pending||Date.now()-requestedAt<60000)return;
  requestedAt=Date.now();pending=true;
  try{
   const response=await fetch('/api/community/recent-purchases',{credentials:'omit',signal:AbortSignal.timeout(10000)});
-  if(!response.ok)return;
-  const data=await response.json();if(!Array.isArray(data.purchases))return;
+  if(!response.ok)throw Error('Purchases unavailable');
+  const data=await response.json();if(!Array.isArray(data.purchases))throw Error('Invalid purchases');
   const prior=new Set(rows.map(signature));fresh=new Set(prior.size?data.purchases.map(signature).filter(key=>!prior.has(key)):[]);
   rows=data.purchases.slice(0,50);document.querySelectorAll('.desktop-purchases').forEach(draw);
- }catch{}finally{pending=false;}
+ }catch{rows=[];document.querySelectorAll('.desktop-purchases').forEach(t=>{t.hidden=true;});}finally{pending=false;}
 }
 export function mountRecentPurchases(nav){
- if(!desktop.matches)return;
- if(!nav.querySelector('.desktop-purchases')){
-  const ticker=node('section','desktop-purchases');ticker.hidden=true;ticker.setAttribute('aria-label','Son al\u0131\u015flar');
+ const hero=document.querySelector('#homePageView #homeHero');
+ const host=desktop.matches?nav:hero?.parentElement;
+ if(!host)return;
+ const mobile=!desktop.matches;
+ if(!host.querySelector(mobile?'.home-mobile-purchases':'.desktop-purchases')){
+  const ticker=node('section','desktop-purchases'+(mobile?' home-mobile-purchases':''));ticker.hidden=true;ticker.setAttribute('aria-label','Son al\u0131\u015flar');
   const viewport=node('div','desktop-purchases-window');
-  ticker.append(node('strong','','Son al\u0131\u015flar'),viewport);nav.append(ticker);
+  ticker.append(node('strong','','Son al\u0131\u015flar'),viewport);
+  if(mobile)host.prepend(ticker);else host.append(ticker);
+  if(mobile)viewport.addEventListener('pointerdown',()=>viewport.classList.add('user-scroll'),{passive:true});
   viewport.addEventListener('focusin',e=>{if(e.target instanceof HTMLAnchorElement)e.target.scrollIntoView({block:'nearest',inline:'nearest'});});
   viewport.addEventListener('pointerleave',()=>{if(!viewport.contains(document.activeElement))draw(ticker);});
   viewport.addEventListener('focusout',()=>requestAnimationFrame(()=>{if(!viewport.matches(':focus-within,:hover'))draw(ticker);}));
@@ -63,9 +74,10 @@ export function mountRecentPurchases(nav){
  void refresh();
 }
 document.addEventListener('visibilitychange',refresh);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)mountHighlights();});
 setInterval(refresh,60000);
 export function mountHighlights(){
- const hero=document.getElementById('homeHero');if(!desktop.matches||!hero)return;
+ const hero=document.getElementById('homeHero');if(document.hidden||!hero)return;
  let root=hero.querySelector('.desktop-home-highlights');
  if(!root){root=node('aside','desktop-home-highlights');root.hidden=true;hero.append(root);}
  const uid=window.mirpanelAccountProfile?.user_id||window.mirpanelAccountProfile?.id||'guest';
