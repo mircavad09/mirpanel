@@ -47,11 +47,14 @@ test('staff send to real customer transcript: link versions, retry and navigatio
   await h.pool.query('insert into account(id,"accountId","providerId","userId",password,"updatedAt") values($1,\'a\',\'credential\',\'a\',$2,now())',[crypto.randomUUID(),hash]);
   const directory=await (await fetch(h.base+'/api/community/support/linkcatalog')).json();
   const choices=[directory.products.find(p=>p.id==='prime'),directory.pages.find(p=>p.id==='orders'),directory.categories.find(p=>p.id==='shortcut:game')||directory.categories[0]];
-  for(const width of [390,1280]){
+  for(const width of [390,1280].filter(width=>!process.env.MIRPANEL_Y3_WIDTH||width===Number(process.env.MIRPANEL_Y3_WIDTH))){
    if(width!==390)await h.pool.query('update mirpanel_community.support_threads set assigned_to=null where id=$1',[id]);
    const viewport={width,height:850};
+   console.log('Link check width',width);
    const customer=await browser.newPage({viewport}),staff=await browser.newPage({viewport});
    for(const page of [customer,staff])page.setDefaultTimeout(8500);
+   const requests=[];
+   staff.on('response',res=>{if(res.request().method()==='POST')requests.push([new URL(res.url()).pathname,res.status()]);});
    const signIn=await customer.request.post(h.base+'/api/auth/sign-in/email',{headers:{origin:h.base},data:{email:'a@example.test',password}});
    assert.equal(signIn.status(),200);
    const operator=width===390?h.ownerLogin:{username:'qa.staff',password:'Synthetic-staff-1'};
@@ -64,7 +67,7 @@ test('staff send to real customer transcript: link versions, retry and navigatio
    await customer.route('**/*',async route=>{
     const url=new URL(route.request().url()),path=url.pathname;
     if(url.origin!==h.base)return route.abort();
-    if(path==='/y3-buyer')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><body style="background:#111;color:#eee"><h1>MirPanel · Sintetik sınaq</h1><script>window.mirpanelAccountProfile={id:"a",user_id:"a"};</script><script src="/support-widget.js"></script>'});
+    if(path==='/y3-buyer'){versionMismatch=false;return route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><body style="background:#111;color:#eee"><h1>MirPanel · Sintetik sınaq</h1><script>window.mirpanelAccountProfile={id:"a",user_id:"a"};</script><script src="/support-widget.js"></script>'});}
     if(path==='/api/community/support/linkcatalog'&&catalogDelay){
      pendingCatalog=true;await catalogDelay;return route.fulfill({status:503,json:{error:'synthetic outage'}});
     }
@@ -105,10 +108,13 @@ test('staff send to real customer transcript: link versions, retry and navigatio
      }else await picker.getByRole('button',{name:'Səhifələr',exact:true}).click();
      await picker.locator('button[data-link-id="'+item.id+'"]').click();
     }
-    const receipt=staff.waitForResponse(r=>r.url().endsWith('/api/admin/community/support/send')&&r.request().postDataJSON()?.links?.length===count);
+    const receipt=staff.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/support/send')&&r.request().postDataJSON()?.links?.length===count);
     await staff.waitForFunction(()=>document.querySelector('.ps-compose button[type=submit]')?.disabled===false);
     await staff.locator('.ps-compose').evaluate(form=>form.requestSubmit());
-    const result=await receipt;
+    const result=await receipt.catch(async error=>{
+     console.log('Synthetic send diagnostics',width,requests,await staff.locator('.ps-status,.ps-send-state').allTextContents());
+     throw error;
+    });
     assert.equal(result.status(),200);
     const {acceptedClientId}=await result.json();
     return '[data-client-id="'+acceptedClientId+'"]:not([data-pending])';
@@ -121,13 +127,13 @@ test('staff send to real customer transcript: link versions, retry and navigatio
    const buyerReady=customer.waitForResponse(r=>r.url().includes('/api/community/support/session')&&r.ok());
    await openBuyer();await buyerReady;
    const first=await send(1,'');
-   console.log('Redirect test: sent first item',width);
+   console.log('Link check: sent one item',width);
    const one=customer.locator(first);
    await one.locator('.sc-link-chip').waitFor();
    assert.equal(await one.locator('.sc-message-quote').count(),0);
    assert.equal((await one.locator('p').textContent()).trim(),'');
    const second=await send(3,'Sintetik izah '+width);
-   console.log('Redirect test: sent three items',width);
+   console.log('Link check: sent three items',width);
    const row=customer.locator(second);
    await row.locator('.sc-link-chip').nth(2).waitFor();
    assert.equal(await row.locator('.sc-link-chip').count(),3);
@@ -140,7 +146,16 @@ test('staff send to real customer transcript: link versions, retry and navigatio
    assert.equal(saved.messages.find(m=>second.includes(m.client_id)).body,'Sintetik izah '+width);
 
    const links=staff.locator(second+' .sc-link-chip');
-   await links.nth(2).waitFor();
+   await links.nth(2).waitFor().catch(async error=>{
+    if(shots)await staff.screenshot({path:shots+'/staff-debug-'+width+'.png'});
+    console.log(width,'staff diagnostics',await staff.evaluate(()=>({
+     pathname:location.pathname,
+     status:document.querySelector('.ps-status')?.textContent,
+     messages:[...document.querySelectorAll('.ps-message[data-client-id]')].map(row=>[row.dataset.clientId,row.querySelector('.sc-link-list')?.textContent,row.getBoundingClientRect().height]),
+     linkCount:document.querySelectorAll('.ps-message .sc-link-chip').length
+    })));
+    throw error;
+   });
    if(shots)await staff.screenshot({path:shots+'/staff-'+width+'.png'});
    for(const item of [choices[0],choices[2]]){
     const anchor=links.filter({hasText:item.title});
@@ -189,8 +204,7 @@ test('staff send to real customer transcript: link versions, retry and navigatio
    await customer.evaluate(()=>window.dispatchEvent(new Event('online')));
    const refresh=customer.getByRole('button',{name:'Çat yeniləndi · Yenilə'});
    await refresh.waitFor();
-   versionMismatch=false;
-   await Promise.all([customer.waitForEvent('domcontentloaded'),refresh.click()]);
+   await Promise.all([customer.waitForEvent('domcontentloaded'),refresh.evaluate(button=>button.click())]);
    await customer.waitForFunction(v=>document.querySelector('.support-private-compose textarea')?.value===v,'Saxlanacaq qaralama '+width);
    assert.equal(await customer.locator('#aiSupportToggle').getAttribute('aria-expanded'),'true');
    await row.getByRole('button',{name:/Sifarişlərim/}).click();

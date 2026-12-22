@@ -568,7 +568,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
    const prev=ordered[i-1],next=ordered[i+1],key=operatorKey(m);
    const contiguous=(left,right)=>left&&right&&left.previousThread===right.previousThread&&!events.some(e=>Date.parse(e.at)>Date.parse(left.created_at)&&Date.parse(e.at)<=Date.parse(right.created_at));
    const grouped=key?operatorKey(prev)===key&&contiguous(prev,m):!!prev&&prev.sender===m.sender&&prev.name===m.name;
-   const row=supportMessage(m.sender==='customer'?{...m,name:m.name||name,avatarUrl:m.avatarUrl||thread.customerAvatarUrl}:m,{rowNode:typing.take(m,selected),problemOrder:thread.canViewOrders?(report,trigger)=>openReportedProblem(selected,thread,report,trigger):null,grouped,staffLink:canOrders?(key,trigger)=>{
+   const row=supportMessage(m.sender==='customer'?{...m,name:m.name||name,avatarUrl:m.avatarUrl||thread.customerAvatarUrl}:m,{rowNode:typing.take(m,selected),problemOrder:thread.canViewOrders?(report,trigger)=>openReportedProblem(selected,thread,report,trigger):null,grouped,linkCatalog:()=>api('linkcatalog'),staffLink:canOrders?(key,trigger)=>{
     if(id!==selected)return;
     if(key==='orders')showOrders(id,trigger);
     else if(thread.customerId)profile?.show(id,trigger,thread.customerPresence);

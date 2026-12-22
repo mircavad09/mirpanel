@@ -246,7 +246,7 @@ export function openLightbox(url,name){
 }
 // Team member photos: sent once per author (data:image/webp), reused for that author's later messages.
 const teamPhotos=new Map();
-export function supportMessage(m,{className,reply,download,mediaUrl,jump,own=false,grouped=false,menu=null,rowNode=null,problemForm,problemOrder,staffLink}){
+export function supportMessage(m,{className,reply,download,mediaUrl,jump,own=false,grouped=false,menu=null,rowNode=null,problemForm,problemOrder,staffLink,linkCatalog}){
  if(m.authorKey&&/^data:image\/webp;base64,[A-Za-z0-9+/=]+$/.test(m.authorAvatar||''))teamPhotos.set(m.authorKey,m.authorAvatar);
  const teamPhoto=m.authorKey?teamPhotos.get(m.authorKey):null;
  const row=rowNode||el('article');
@@ -282,7 +282,7 @@ export function supportMessage(m,{className,reply,download,mediaUrl,jump,own=fal
  // Image messages: no frame; the picture fills the bubble, the time sits on it, a real caption goes below.
  let media=null;if(isImage){bubble.classList.add('sc-has-image');media=el('div',null,'sc-media');media.append(mediaUrl?imageDirect(m.attachment,mediaUrl(m.attachment.id),download):imagePreview(m.attachment,download));bubble.append(media);if(caption&&caption!=='Fayl'&&caption!==m.attachment.name){linkify(body,caption,messageEmoji);body.classList.add('sc-caption');bubble.append(body);}}else{linkify(body,m.deleted_at?deleted():m.body||'',messageEmoji);bubble.append(body);}
 
- if(!m.deleted_at&&m.orderReply?.links?.length)appendSupportLinks(bubble,m.orderReply.links,{staff:className?.startsWith('ps-message'),openStaffPage:staffLink});
+ if(!m.deleted_at&&m.orderReply?.links?.length)appendSupportLinks(bubble,m.orderReply.links,{staff:className?.startsWith('ps-message'),openStaffPage:staffLink,loadStaffCatalog:linkCatalog});
  const problem=problemMessage(m,{openForm:problemForm,openOrder:problemOrder,preview:file=>mediaUrl?imageDirect(file,mediaUrl(file.id),download):imagePreview(file,download)});if(problem)bubble.append(problem);
  if(m.attachment&&!isImage){const a=el('button','📎 '+m.attachment.name,'sc-file');a.type='button';a.onclick=async()=>{a.disabled=true;try{const f=await download(m.attachment.id),bytes=Uint8Array.from(atob(f.base64),c=>c.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:f.mime})),link=el('a');link.href=url;link.download=f.name;link.rel='noopener';link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}catch(e){a.textContent='Yenidən aç: '+m.attachment.name;a.title=e.message;}finally{a.disabled=false;}};bubble.append(a);}
  const meta=el('small',null,'sc-meta');if(own&&!m.pending&&(m.sender==='customer'||m.sender==='staff')){const receipt=el('span',null,'sc-receipt'+(m.read?' is-read':''));receipt.setAttribute('aria-label',m.read?'Oxundu':'Göndərildi');receipt.title=m.read?'Oxundu':'Göndərildi';receipt.append(vector('M1.5 12.5 5.5 16.5 14.5 6M8.5 13.5 11.5 16.5 20.5 6'));meta.append(receipt);}if(m.created_at)meta.append(el('time',new Date(m.created_at).toLocaleTimeString('az-AZ',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit'})));if(m.pending)meta.append(el('span','Göndərilir…','sc-pending'));if(media){meta.classList.add('sc-meta-overlay');media.append(meta);}else bubble.append(meta);row.append(bubble);

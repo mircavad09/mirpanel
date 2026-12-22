@@ -105,14 +105,15 @@ export function mountSupportLinkPicker({form,tools,bar,state,load,changed,paint,
  panel.addEventListener('support-link-close',close);
  return {render};
 }
-export function appendSupportLinks(host,refs,{staff=false,openStaffPage}={}){
+export function appendSupportLinks(host,refs,{staff=false,openStaffPage,loadStaffCatalog}={}){
  if(!Array.isArray(refs)||!refs.length)return;
  const list=el('div',null,'sc-link-list');list.setAttribute('aria-live','polite');host.append(list);
- const loader=async()=>{
+ const loader=loadStaffCatalog|| (async()=>{
   const r=await fetch('/api/community/support/linkcatalog',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(12000)});
   if(!r.ok)throw Error('Link məlumatı alınmadı');
   return r.json();
- };
+ });
+ const catalogKey=loadStaffCatalog?'staff':'public';
  const retry=()=>{
   const button=el('button','Link açılmadı. Yenidən yoxla','sc-link-chip');
   button.type='button';button.onclick=()=>void render();list.replaceChildren(button);
@@ -120,7 +121,7 @@ export function appendSupportLinks(host,refs,{staff=false,openStaffPage}={}){
  async function render(){
   list.textContent='Link yüklənir…';
   try{
-   const data=await loadSupportLinks(loader,'public');
+   const data=await loadSupportLinks(loader,catalogKey);
    const chips=refs.map(ref=>{
     const item=linkItem(data,ref);
     const external=staff&&item&&ref.type!=='page';
