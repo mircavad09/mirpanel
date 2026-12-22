@@ -1,4 +1,4 @@
-import {supportLinkCatalog,supportPages,normalizeSupportLinkRefs,validateSupportLinks} from './support-links.mjs';
+import {supportLinkDirectory,normalizeSupportLinkRefs,validateSupportLinks} from './support-links.mjs';
 import {supportCustomerBalance,supportCustomerProfile} from './support-customer-profile.mjs';
 import {supportViewers} from './support-viewers.mjs';
 import {teamAuthors,ownerAuthor,supportOperator,supportSessionAuthor} from '../team/team-v2.mjs';
@@ -480,7 +480,7 @@ export function supportStaff(pool,actor,action,b={},q={},options={}){
 async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=false,teamId=null,loadCatalog}={}){
  await ensurePrivateSupport(pool);if(action==='typing')await ensureSupportAI(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='8s'");const role=await permission(c,actor),viewer={staff:actor,teamId,owner:role.owner&&!teamId};let result;
  const viewerKey=teamId||(viewer.owner?'owner':actor);
- if(action==='linkcatalog'){await c.query('commit');return {products:supportLinkCatalog(await loadCatalog()),pages:supportPages};}
+ if(action==='linkcatalog'){await c.query('commit');return supportLinkDirectory(await loadCatalog());}
  if(action==='profile'||action==='balance'){
   if(!uuid(q.id))throw fail(400,'Yazışma seçin.');
   if(!role.owner&&!role.orders)throw fail(403,'Bu müştərinin məlumatına baxmaq icazəniz yoxdur.');
@@ -664,7 +664,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
    const author=teamId||(role.owner?'owner':null);
    if(old){if(old.actor_id!==actor||old.team_author_id!==author||old.body!==text||old.reply_to!==extra.reply||old.attachment_id!==extra.attachment||JSON.stringify((old.order_chat_reply?.links||[]).map(x=>[x.type,x.id]))!==JSON.stringify(links.map(x=>[x.type,x.id]))||((old.order_chat_reply?.id||null)!==(b.orderEventId||null)))throw fail(409,'Mesaj açarı artıq istifadə olunub.');}
    else{
-    if(links.length)validateSupportLinks(links,links.some(ref=>ref.type==='product')?await loadCatalog():null);
+    if(links.length)validateSupportLinks(links,links.some(ref=>ref.type!=='page')?await loadCatalog():null);
     const event=b.orderEventId?await resolveOrderChatReply(c,t.user_id,b.orderEventId):null;
     if(b.orderEventId&&!event)throw fail(404,'Sifariş bildirişi tapılmadı.');
     const orderReply=event?{id:event.id,kind:event.kind,orderCode:event.orderCode,body:orderNoticeQuote(event)}:null;
