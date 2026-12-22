@@ -2075,7 +2075,7 @@ const startup=createDeployStartup({
   ...(homepageBanners?[worker('banner-bootstrap',()=>homepageBanners.list(true))]:[])
  ]:[]
 });
-const shutdown=installDeployShutdown(server,startup,()=>ownerCommunity.close());
+const shutdown=installDeployShutdown(server,startup,()=>ownerCommunity.close(),{closeStreams:()=>{employeeSystem.closeStreams();return ownerCommunity.closeStreams();}});
 process.once('SIGTERM',shutdown);
 process.once('SIGINT',shutdown);
 server.listen(config.port, () => {
