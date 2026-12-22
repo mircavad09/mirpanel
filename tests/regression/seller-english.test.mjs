@@ -49,7 +49,7 @@ test('seller account language survives another device and English interface stri
    return [...new Set(strings.filter(Boolean))];
   });
   for(const label of visible)if(az.test(label)||label==='Translation unavailable'||/^(?:team|seller)\.[a-z.]+$/i.test(label))mismatches.push(name+': '+label);
-  if(artifacts)await page.screenshot({path:join(artifacts,name+'.png'),animations:'disabled'});
+  if(artifacts)await page.screenshot({path:join(artifacts,name+'.png'),animations:'disabled',mask:[page.locator('input[type=email],input[type=password],input[name=pin],textarea,.readyStockRecordMain')]});
  }
  try{
   const first=await open(1280,credentials);
@@ -79,6 +79,12 @@ test('seller account language survives another device and English interface stri
     // Ready stock is lazy-mounted, then localized by the team shell observer.
     if(route==='readyStock')await page.locator('#readyStockView').getByRole('heading',{name:'Ready stock by product',exact:true}).waitFor();
     await scan(page,'#'+route+'View','seller-'+route+'-'+width);
+    if(route==='readyStock'){
+     for(const tab of ['view','sales','settings']){
+      await page.locator('[data-hs-tab="'+tab+'"]').click();
+      await scan(page,'#readyStockView','seller-ready-stock-'+tab+'-'+width);
+     }
+    }
    }
    await page.evaluate(async()=>{
     const {openProblemStock}=await import('/problem-stock-admin.js');

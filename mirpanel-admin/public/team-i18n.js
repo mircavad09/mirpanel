@@ -591,7 +591,7 @@
  for(const [az,en] of SELLER_UI)toEn.set(az,en);
  const reverse=new Map([...toEn].filter(([az,en])=>az!==en).map(([az,en])=>[en,az]));
  PATTERNS.push(
-  [/^\d+ hesabı stoka əlavə et$/,'Add to stock'],
+  [/^(\d+) hesabı stoka əlavə et$/,(match,count)=>'Add '+count+(count==='1'?' account':' accounts')+' to stock'],
   [/^(\d+) hazır$/,'$1 ready'],[/^Cəmi(?=[:\s])/,'Total'],
   [/^(\d+) hesab artıq stokdadır\.$/,'$1 accounts already in stock.'],
   [/^(\d+) gün qalıb$/,'$1 days left'],
@@ -650,6 +650,17 @@
   },
   stockCompact(text){
    const compact={
+    'Hesablara bax':'View accounts', 'Hesab əlavə et':'Add accounts', 'Satış sayı':'Sales limit',
+    'Ayarlar':'Settings', 'Yoxlanmalı':'Needs review', 'Daha bir hesab':'Add another', 'Stoka əlavə et':'Add to stock',
+    'Dəyiş':'Edit', 'Hazırdır':'Mark ready', 'Hazırda müştəridədir':'Currently with the customer',
+    'Siyahı yapışdır':'Paste list', 'Bu sayı saxla':'Save this limit', 'Limitsiz sat':'Sell unlimited',
+    'Satışı dayandır':'Stop sales', 'Yalnız admin dəyişir':'Only admin can change this', 'Müştəriyə gedən mesaj':'Message to customer',
+    'Təlimat keçidi əlavə et':'Add instruction link', 'Saytda neçə ədəd satılsın?':'How many can be sold?', 'hazır hesab var':'accounts ready',
+    'Hazır hesab yoxdur':'No ready accounts', 'Limitsiz satılır':'Unlimited sales', 'Satış dayandırılıb':'Sales stopped',
+    'Saytda':'On sale:', 'ədəd satılır':'units', 'Uğurla əlavə edildi':'Added successfully',
+    'hesab':'account', 'hesablar':'accounts', 'Azalt':'Decrease',
+    'Artır':'Increase', 'Say':'Quantity', 'xəta':'errors', 'Netflix ayrıca qaydayla işləyir':'Netflix uses its own delivery rules',
+    'Ödənişdən sonra avtomatik təhvil verilir.':'Delivered automatically after payment.', 'Hesabı müştəriyə siz göndərirsiniz.':'You deliver the account to the customer.',
     'Satışda':'On sale','Hazır':'Ready','Satılıb':'Sold','Hazır deyil':'Not ready','(boş = ∞ · 0 = dayanır)':'(blank = ∞ · 0 = stop)',
     'Müştəriyə göndəriləcək mesaj':'Message to customer','bütün paketlər üçün':'for all plans',
     '+ Sətir əlavə et':'+ Add row','Cədvələ doldur':'Fill table','Axtar: e-poçt, sifariş, otaq, PIN':'Search: email, order, room, PIN',

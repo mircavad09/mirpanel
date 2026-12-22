@@ -52,6 +52,7 @@ const checks=[
  ['--test','tests/regression/epoint-rrn-display.test.mjs'],
  ['--test','tests/regression/stock-editor.test.mjs'],
  ['--test','tests/regression/stock-add-partial.test.mjs'],
+ ['--test','tests/regression/ready-stock-hs1.test.mjs'],
  ['--test','tests/regression/supabase-egress.test.mjs'],
  ['--test','tests/regression/unified-login.test.mjs'],
  ['--test','tests/regression/payment-gold.test.mjs'],

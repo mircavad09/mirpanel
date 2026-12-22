@@ -11,6 +11,11 @@ export function stockAddedLabel(value){
 }
 export function sortStockRows(rows){return [...rows].sort((a,b)=>order.compare(a.email||'',b.email||'')||order.compare(a.room||a.plan||'',b.room||b.plan||'')||order.compare(a.id,b.id));}
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
+const paths={eye:'M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4',edit:'M5 19l1-4L16 5l3 3L9 18z',delete:'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',warn:'M12 4 3 19h18zM12 10v4M12 16.5h.01'};
+function stockActionIcon(button,name){
+ button.innerHTML=`<svg class="readyStockHSIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[name]}"/></svg>`;
+ return button;
+}
 const unitKey=r=>r.kind+':'+r.id;
 const key=r=>unitKey(r)+(r.saleKey?':'+r.saleKey+(r.historical?':'+(r.email||''):''):'');
 const bakuDay=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',day:'numeric',month:'numeric',year:'numeric'});
@@ -24,13 +29,13 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
  const root=el('section','readyStockBrowser'),header=el('div','readyStockBrowserHeader');
  const label=el('label','readyStockSearch'),input=el('input'),clear=el('button','btn',ui('Təmizlə'));
  label.append(el('span','sr-only',ui('Axtar: e-poçt, sifariş, otaq, PIN')));
- input.type='search';input.placeholder='🔍 '+ui('Axtar: e-poçt, sifariş, otaq, PIN');input.autocomplete='off';input.spellcheck=false;input.maxLength=512;
+ input.type='search';input.placeholder=ui('Axtar: e-poçt, sifariş, otaq, PIN');input.autocomplete='off';input.spellcheck=false;input.maxLength=512;
  input.dataset.private='true';input.setAttribute('data-lpignore','true');label.append(input);clear.type='button';
  header.append(label,clear);
  const tabs=el('div','readyStockTabs'),status=el('p','readyStockSearchStatus'),content=el('div','readyStockBrowserContent');
  status.setAttribute('role','status');root.append(header,tabs,status,content);
  const states=new Map(),inflight=new Map();let state,timer,expired=false;
- const buckets=[['ready','Hazır'],['sold','Satılıb'],['other','Hazır deyil']];
+ const buckets=[['ready','Hazır'],['sold','Satılıb'],['other','Yoxlanmalı']];
  const date=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',day:'2-digit',month:'2-digit'});
  const time=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit'});
  function dateLabel(value,format){const d=new Date(value);return value&&Number.isFinite(d.getTime())?format.format(d).replaceAll('/','.'):'';}
@@ -72,10 +77,11 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
   if(problem){if(chain?.before)node.classList.add('is-replaced-problem');identity.classList.add('readyStockProblemEmail');heading.append(badge(ui(chain?.before?'Əvəzləmə idi, sonra problemli oldu':'Problemli'),false));}
   else if(chain?.before||row.data.type==='replacement')heading.append(badge(ui('Əvəzləmə kimi verilib'),true));
 
-  const meta=[row.product,row.plan,row.room].filter(Boolean);
+  const plan=window.MirpanelTeam?window.MirpanelTeamI18n?.display(row.plan)??row.plan:row.plan;
+  const meta=[row.product,plan,row.room].filter(Boolean);
   const added=dateLabel(row.data.createdAt,date);
   if(added)meta.push(ui('Əlavə edilib:')+' '+added);
-  const main=el('div','readyStockRecordMain');main.append(heading,el('p','readyStockRecordMeta',meta.join(' · ')));
+  const main=el('div','readyStockRecordMain');main.append(heading,el('p','readyStockRecordMeta',meta.join(' · ')));if(row.legacyPlan)main.append(el('p','readyStockRecordMeta',ui('köhnə paketdə — yoxlama tələb olunur')));
   if(row.bucket==='sold'){
    const stamp=row.data.soldAt||row.data.assignedAt||row.data.customer?.assignedAt;
    node.classList.add('is-sold');
@@ -120,7 +126,7 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
    node.classList.add('readyStockSearchCurrent');
    heading.replaceChildren(
     el('span',problemPending?'readyStockSearchProblem':row.data.active===false?'readyStockSearchInactive':'readyStockSearchActive',
-     ui(problemPending?'❗ Problemli':row.data.active===false?'Son hesab':'✅ Hazırda müştəridədir')),identity);
+     ui(problemPending?'Problemli':row.data.active===false?'Son hesab':'Hazırda müştəridədir')),identity);
    const delivered=searchDate(chain?.before?.at||row.data.soldAt||row.data.assignedAt);
    const position=chain?.before&&(chain.flow?.length||0);
    main.replaceChildren(heading,el('p','readyStockSearchMeta',[delivered&&delivered+' '+ui('verildi'),position&&position+'-ci '+ui('əvəzləmə'),row.room].filter(Boolean).join(' · ')));
@@ -134,14 +140,14 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
      button.onclick=()=>onProblem(row,button);actions.append(button);
     }
    }else{
-    const button=el('button','btn readyStockProblem','⚠');
+    const button=stockActionIcon(el('button','btn readyStockProblem'),'warn');
     button.title=ui(row.historical&&!row.data.replacementEventId?'Satış tarixçəsi':'Problemli hesab');button.setAttribute('aria-label',button.title);
     button.type='button';button.disabled=!!chain?.after||!!row.historical&&!row.data.replacementEventId;
     button.onclick=()=>onProblem(row,button);actions.append(button);
    }
   }
-  if(row.bucket==='other'&&row.kind==='account'&&row.data.reviewNote&&onReady){
-   const button=el('button','btn',ui('Hazır et'));button.type='button';
+  if(row.bucket==='other'&&row.originalBucket!=='sold'&&row.kind==='account'&&row.data.reviewNote&&onReady){
+   const button=el('button','btn',ui('Hazırdır'));button.type='button';
    button.onclick=()=>void onReady(row,button);actions.append(button);
   }
   if(actions.childElementCount||row.manage)node.append(actions);
@@ -151,8 +157,8 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
    const mount=()=>{if(!operations.firstChild)operations.append(renderRow(row));return operations;};
    const show=()=>{mount();operations.hidden=false;};
    if(row.kind==='account'&&row.bucket==='ready'&&onAccountAction&&!row.historical){
-    for(const [icon,title,action] of [['👁','Bax','copy'],['✎','Redaktə et','edit']]){
-     const button=el('button','btn',icon);button.type='button';button.setAttribute('aria-label',ui(title));
+    for(const [icon,title,action] of [['eye','Şifrə','copy'],['edit','Dəyiş','edit']]){
+     const button=stockActionIcon(el('button','btn'),icon);button.type='button';button.setAttribute('aria-label',ui(title));
      button.onclick=()=>onAccountAction(row,action==='copy'?'view':action,button);actions.append(button);
     }
     const more=el('div','readyAccountActionsMenu'),trigger=el('button','btn','⋯');
@@ -179,9 +185,9 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
     }
     more.append(menu);actions.append(more);return node;
    }
-   for(const [icon,title,selector] of [['👁','İdarə et',null],['✎','Redaktə et','.readyAccountEdit,.netflixRoomEditAction'],['🗑','Sil','.readyAccountDelete,.netflixRoomDeleteAction']]){
-    if(title==='Sil'&&(row.data.reviewNote||row.bucket==='sold'||row.kind==='room'&&!row.data.canDelete))continue;
-    const button=el('button','btn',icon);button.type='button';button.setAttribute('aria-label',ui(title));
+   for(const [icon,title,selector] of [['eye','İdarə et',null],['edit','Dəyiş','.readyAccountEdit,.netflixRoomEditAction'],['delete','Sil','.readyAccountDelete,.netflixRoomDeleteAction']]){
+    if(title==='Sil'&&(row.data.reviewNote||row.bucket==='sold'||row.originalBucket==='sold'||row.kind==='room'&&!row.data.canDelete))continue;
+    const button=stockActionIcon(el('button','btn'),icon);button.type='button';button.setAttribute('aria-label',ui(title));
     if(row.historical&&selector){button.disabled=true;button.title=ui('Satış tarixçəsi');}
     button.onclick=()=>{if(selector)mount().querySelector(selector)?.click();else if(searchCard&&!row.historical&&onSoldView)void onSoldView(row,button);else if(chain?.flow?.length)showChain(row);else if(operations.hidden)show();else operations.hidden=true;};
     actions.append(button);
@@ -221,7 +227,7 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
     const old=el('div','readyStockSearchOld'),body=el('div');
     const {chain,soldAt}=row.data;
     const delivered=searchDate(chain?.before?.at||soldAt),replaced=searchDate(changed(row));
-    body.append(el('div','readyStockSearchOldEmail',row.email||row.room||ui('Hesab')),el('span','readyStockSearchProblem',ui('❗ Problemli')));
+    body.append(el('div','readyStockSearchOldEmail',row.email||row.room||ui('Hesab')),el('span','readyStockSearchProblem',ui('Problemli')));
     const stamp=[delivered&&delivered+' '+ui('verildi'),replaced&&replaced+' '+ui('problem, dəyişdirildi')].filter(Boolean).join(' → ');
     if(stamp)body.append(el('p','readyStockSearchMeta',stamp));
     old.append(el('span','readyStockSearchIndex',String(previous.length-index)),body);history.append(old);
@@ -244,7 +250,7 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
   const existing=mobile?new Map([...content.querySelectorAll(':scope > [data-stock-record]')].map(node=>[node.dataset.stockRecord,node])):new Map();
   if(!mobile)content.replaceChildren();tabs.replaceChildren();if(input.value!==state.q)input.value=state.q;clear.hidden=!state.q;
   for(const [index,[bucket,label]] of buckets.entries()){
-   const count=state.rows.filter(row=>row.bucket===bucket).length;
+   const count=(state.planRows||state.rows).filter(row=>row.bucket===bucket).length;
    const button=el('button','btn',ui(label)+' · '+count);button.type='button';button.dataset.stockTab=bucket;button.dataset.stockTabIndex=index;
    button.setAttribute('aria-pressed',String(bucket===state.bucket));
    button.onclick=()=>{state.bucket=bucket;state.page=1;if(state.q)void run(state);else draw();};tabs.append(button);
@@ -257,7 +263,7 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
   if(state.q&&(state.loading||state.matches===null||state.error)){content.replaceChildren();return;}
   const sold=state.q&&state.bucket==='sold'?state.sold:null;
   const groupedSearch=sold&&!window.MirpanelTeam;
-  const catalogRows=state.rows.filter(row=>row.bucket===state.bucket);
+  const catalogRows=(state.q?state.rows:state.planRows).filter(row=>row.bucket===state.bucket);
   const rows=sortStockRows(sold?[...sold.results,...(groupedSearch?sold.relatedResults||[]:[])].map(sale=>{
    const live=catalogRows.find(row=>(!groupedSearch||!row.historical)&&unitKey(row)===unitKey(sale)&&row.email?.toLowerCase()===sale.email?.toLowerCase()&&
     (row.saleKey===sale.saleKey||row.orderCode===sale.orderCode));
@@ -310,12 +316,12 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
  function reset(){expired=true;clearTimeout(timer);for(const s of states.values()){s.q='';s.matches=null;++s.revision;}inflight.clear();states.clear();root.replaceChildren();}
  for(const name of ['mirpanel:session-expired','mirpanel:admin-logout'])window.addEventListener(name,reset,{once:true});
  if(window.MirpanelTeam)document.addEventListener('mirpanel:team-language',()=>{if(root.isConnected)draw();});
- return {element:root,update(productId,rows){
+ return {element:root,update(productId,rows,planRows=rows){
   if(expired)return;
   let next=states.get(productId);
   if(!next){next={productId,q:'',rows:[],bucket:'ready',page:1,matches:null,revision:0,openOrders:new Set()};states.set(productId,next);}
-  const changed=JSON.stringify(next.rows)!==JSON.stringify(rows);
+  const changed=JSON.stringify(next.rows)!==JSON.stringify(rows)||JSON.stringify(next.planRows)!==JSON.stringify(planRows);
   if(state===next&&!changed)return;
-  state=next;state.rows=rows;draw();if(changed&&state.q)void run(state);
+  state=next;state.rows=rows;state.planRows=planRows;draw();if(changed&&state.q)void run(state);
  },clear:reset};
 }
