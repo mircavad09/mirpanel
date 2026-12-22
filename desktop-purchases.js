@@ -79,7 +79,7 @@ export function mountHighlights(){
    if(!response.ok||root.dataset.pending!==uid||!root.isConnected)return;
    const data=await response.json();
    if(root.dataset.pending!==uid||!root.isConnected)return;
-   const money=value=>new Intl.NumberFormat('az-AZ',{minimumFractionDigits:2,maximumFractionDigits:2}).format(value)+' \u20bc';
+   const money=value=>value.toFixed(2).replace('.',',')+' \u20bc';
    const tiles=[];
    for(const [key,value,label] of [
     ['featured',data.featured,'H\u0259ft\u0259nin se\u00e7imi'],
