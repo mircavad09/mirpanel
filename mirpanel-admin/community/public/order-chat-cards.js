@@ -1,5 +1,5 @@
 import {playCheckoutSound} from '/checkout-sounds.js?v=bell-939-1';
-import {orderNoticeTitle,orderNoticeQuote} from './order-notice-title.js?v=item-notices-1';
+import {orderNoticeTitle,orderNoticeQuote} from './order-notice-title.js?v=support-y-1';
 import {supportDate} from './support-staff-display.js?v=support-q-1';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const code=/^[A-Za-z0-9-]{1,40}$/;
@@ -23,7 +23,7 @@ export function orderChatCard(event,{admin=false,reply,openOrder}={}){
  badge.setAttribute('aria-hidden','true');
  badge.innerHTML='<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 5-2 6-2 8h16c0-2-2-3-2-8m-8 11a2 2 0 0 0 4 0"/></svg>';
  message.append(sender,badge,card);
- if(reply&&event.kind!=='replacement'){
+ if(reply){
   message.classList.add('mp-chat-order-with-reply');
   const button=el('button',null,'mp-chat-order-reply');
   button.type='button';button.title='Cavab ver';

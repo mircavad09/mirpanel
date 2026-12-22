@@ -5,5 +5,6 @@ export function orderNoticeTitle({kind,partial,lines,itemIndex}){
   cancelled:partial?'Sifariş qismən ləğv edildi':'Sifariş ləğv edildi'}[kind];
 }
 export function orderNoticeQuote(event){
- return orderNoticeTitle(event)+' · №'+event.orderCode;
+ const product=event.lines?.find(line=>line.itemIndex===event.itemIndex)?.title||event.lines?.[0]?.title;
+ return orderNoticeTitle(event)+(product?' · '+product:'')+' · №'+event.orderCode;
 }

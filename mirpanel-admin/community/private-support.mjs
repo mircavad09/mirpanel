@@ -1,3 +1,4 @@
+import {supportLinkCatalog,supportPages,normalizeSupportLinkRefs,validateSupportLinks} from './support-links.mjs';
 import {supportCustomerBalance,supportCustomerProfile} from './support-customer-profile.mjs';
 import {supportViewers} from './support-viewers.mjs';
 import {teamAuthors,ownerAuthor,supportOperator,supportSessionAuthor} from '../team/team-v2.mjs';
@@ -367,6 +368,7 @@ export async function supportCustomer(pool,identity,action,b={},q={}, {loadCatal
   else if(action==='send'){
    if(!uuid(b.clientId))throw fail(400,'Mesaj açarı düzgün deyil.');
    const topic=b.topic?cfg.topics.find(x=>x.id===b.topic):null;if(b.topic&&!topic)throw fail(400,'Mövzu seçimi düzgün deyil.');
+   if(b.links!==undefined)throw fail(403,'Bu əməliyyata icazə yoxdur.');
    const orderEvent=b.orderEventId??null;
    if(orderEvent!==null&&(typeof orderEvent!=='string'||orderEvent.length>52||!identity.userId||b.replyTo||b.topic||b.handoff))
     throw fail(400,'Bildiriş istinadı düzgün deyil.');
@@ -478,6 +480,7 @@ export function supportStaff(pool,actor,action,b={},q={},options={}){
 async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=false,teamId=null,loadCatalog}={}){
  await ensurePrivateSupport(pool);if(action==='typing')await ensureSupportAI(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='8s'");const role=await permission(c,actor),viewer={staff:actor,teamId,owner:role.owner&&!teamId};let result;
  const viewerKey=teamId||(viewer.owner?'owner':actor);
+ if(action==='linkcatalog'){await c.query('commit');return {products:supportLinkCatalog(await loadCatalog()),pages:supportPages};}
  if(action==='profile'||action==='balance'){
   if(!uuid(q.id))throw fail(400,'Yazışma seçin.');
   if(!role.owner&&!role.orders)throw fail(403,'Bu müştərinin məlumatına baxmaq icazəniz yoxdur.');
@@ -653,11 +656,18 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
   else if(action==='send'&&b.messageAction!==undefined){result=await messageAction(c,t,b,viewer);}
   else if(action==='send'){
    if(!uuid(b.clientId))throw fail(400,'Mesaj açarı düzgün deyil.');
-   const extra=await extras(c,t,b,actor),text=bodyText(b.body||(extra.attachment?'Fayl':''));
-   const old=(await c.query(`select actor_id,team_author_id,body,reply_to,attachment_id from ${S}support_messages where thread_id=$1 and client_id=$2 and sender='staff'`,[t.id,b.clientId])).rows[0];
+   const extra=await extras(c,t,b,actor);
+   const links=normalizeSupportLinkRefs(b.links);
+   const text=links.length&&!String(b.body||'').trim()?' ':bodyText(b.body||(extra.attachment?'Fayl':''));
+   if(b.orderEventId!=null&&(typeof b.orderEventId!=='string'||b.orderEventId.length>60||b.replyTo||!t.user_id))throw fail(400,'Bildiriş istinadı düzgün deyil.');
+   const old=(await c.query(`select actor_id,team_author_id,body,reply_to,attachment_id,order_chat_reply from ${S}support_messages where thread_id=$1 and client_id=$2 and sender='staff'`,[t.id,b.clientId])).rows[0];
    const author=teamId||(role.owner?'owner':null);
-   if(old){if(old.actor_id!==actor||old.team_author_id!==author||old.body!==text||old.reply_to!==extra.reply||old.attachment_id!==extra.attachment)throw fail(409,'Mesaj açarı artıq istifadə olunub.');}
+   if(old){if(old.actor_id!==actor||old.team_author_id!==author||old.body!==text||old.reply_to!==extra.reply||old.attachment_id!==extra.attachment||JSON.stringify((old.order_chat_reply?.links||[]).map(x=>[x.type,x.id]))!==JSON.stringify(links.map(x=>[x.type,x.id]))||((old.order_chat_reply?.id||null)!==(b.orderEventId||null)))throw fail(409,'Mesaj açarı artıq istifadə olunub.');}
    else{
+    if(links.length)validateSupportLinks(links,await loadCatalog());
+    const event=b.orderEventId?await resolveOrderChatReply(c,t.user_id,b.orderEventId):null;
+    if(b.orderEventId&&!event)throw fail(404,'Sifariş bildirişi tapılmadı.');
+    const orderReply=event?{id:event.id,kind:event.kind,orderCode:event.orderCode,body:orderNoticeQuote(event)}:null;
     if(t.status!=='closed'&&!t.assigned_to&&b.claimOnSend===true){
      await message(c,t,'system','Əməkdaş yazışmaya qoşuldu.');
      await c.query(`update ${S}support_threads set assigned_to=$2,status='in_progress',mode='agent' where id=$1`,[t.id,actor]);
@@ -665,7 +675,8 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
      Object.assign(t,{assigned_to:actor,status:'in_progress',mode:'agent'});
     }
     if(t.status==='closed'||t.assigned_to!==actor)throw fail(409,'Əvvəl yazışmanı üzərinizə götürün.');
-    await message(c,t,'staff',text,b.clientId,actor,null,extra.reply,extra.attachment,author);
+    const saved=await message(c,t,'staff',text,b.clientId,actor,null,extra.reply,extra.attachment,author);
+    if(links.length||orderReply)await c.query(`update ${S}support_messages set order_chat_reply=$2 where id=$1`,[saved.id,{...orderReply,links}]);
     await c.query(`update ${S}support_threads set updated_at=clock_timestamp() where id=$1`,[t.id]);
    }
    result=await transcript(c,t,{},viewer);result.acceptedClientId=b.clientId;

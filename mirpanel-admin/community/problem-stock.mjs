@@ -464,7 +464,7 @@ export async function latestProblemDelivery(db,security,deliveryId,orderId,userI
  return {id:row.id,credentials:value.credentials,reason:value.reason,oldEmail:previousReplacementEmail(value),history,message:value.message,at:row.created_at,oldUnitId:row.old_unit_id};
 }
 
-export async function problemStockChatCards(db,user,{page=0}={}){
+export async function problemStockChatCards(db,user,{page=0,noticeId=null}={}){
  if(!await available(db))return [];
  const {rows}=await db.query(`with notices as (
   select (array_agg(p.id order by p.created_at,p.id))[1] id,p.order_id,min(p.created_at) created_at,
@@ -473,10 +473,11 @@ export async function problemStockChatCards(db,user,{page=0}={}){
   join ${S}community_order_owners own on own.order_id=p.order_id and own.user_id=p.user_id
   left join ${S}customer_order_deliveries d on d.id=p.delivery_id and d.order_id=p.order_id
   where p.user_id=$1 group by p.order_id,p.request_id
+  having ($3::uuid is null or (array_agg(p.id order by p.created_at,p.id))[1]=$3)
   order by min(p.created_at) desc,(array_agg(p.id order by p.created_at,p.id))[1] limit 25 offset $2
  )
  select n.*,o.order_code,o.product_title,o.plan_name,o.checkout_snapshot from notices n
- join public.payment_orders o on o.id=n.order_id order by n.created_at desc,n.id`,[user,page*25]);
+ join public.payment_orders o on o.id=n.order_id order by n.created_at desc,n.id`,[user,page*25,noticeId]);
  return rows.map(row=>{
   const items=deliveryLines(row);
   const lines=(row.line_indexes||[]).flatMap(itemIndex=>{

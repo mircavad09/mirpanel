@@ -90,6 +90,9 @@ test('PostgreSQL history records payment, each delivery, and replacement without
   assert.deepEqual(customer.map(({id:cardId,lines,progress})=>({cardId,lines,progress})),
    admin.map(({id:cardId,lines,progress})=>({cardId,lines,progress})));
   assert.deepEqual(customer.find(event=>event.kind==='replacement').lines.map(line=>line.title),[spotify.title]);
+  const replacement=customer.find(event=>event.kind==='replacement');
+  assert.equal((await resolveOrderChatReply(pool,'a',replacement.id)).id,replacement.id);
+  assert.equal(await resolveOrderChatReply(pool,'b',replacement.id),null);
   assert.deepEqual((await orderChatHistory(pool,'b')).items,[]);
 
   await pool.query(`update mirpanel_community.order_chat_events set card=card-'itemIndex'-'progress' where order_id=$1 and kind='completed'`,[orderId]);
