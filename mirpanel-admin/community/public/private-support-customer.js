@@ -1,13 +1,13 @@
 import {openProblemForm} from './support-problem-ui.js?v=mobile-images-1';
 import {supportLiveFeed} from './support-live-client.js?v=customer-chat-20261206';
-import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage} from './support-chat-ui.js?v=support-y-2';
+import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=support-y-3';
 import {staffSupportAfterHours,supportProblemConfirmation} from './support-staff-display.js?v=support-design-a-1';
 import {supportOutbox} from './support-outbox.js?v=support-send-p-1';
 import {customerNotifications} from './support-customer-notify.js?v=chat-faq-2';
 import {orderChatCard,orderChatFeed,readChatBell} from './order-chat-cards.js?v=support-y-1';
 import {playCheckoutSound} from '/checkout-sounds.js?v=bell-939-1';
 import {mountSupportFaq} from './support-faq-ui.js?v=support-design-a-1';
-import {typingBubble,typingReporter} from './support-typing.js?v=mobile-images-1';
+import {typingBubble,typingReporter} from './support-typing.js?v=support-y-3';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 
 // Presence for the team chat header: a light POST every 30 s while this page is open and visible.
@@ -56,6 +56,10 @@ export function mountPrivateSupport(host){
   const n=[...outbox.items.values()].filter(p=>p.failed).length;
   warning.hidden=!n;warning.textContent=n+' mesaj göndərilmədi';render();
  },transmit:async p=>{p.threadId||=await start();if(!p.payload)p.payload=await extras.payload(p.draft,b=>call('upload',{...b,threadId:p.threadId}));const d=await sendPacket(p);if(d.acceptedClientId!==p.id&&!d.messages?.some(m=>m.sender==='customer'&&m.client_id===p.id))throw Error('Server mesajın saxlanmasını təsdiqləmədi.');return d;},accepted:async(p,d)=>{void playCheckoutSound('chat-sent',p.id);if(data.thread?.id===p.threadId){absorb({...d,revision:data.revision});state.textContent='';void mark();}}});pending=outbox.items;
+ const updated=supportUpdateBanner(area,{hasPending:()=>outbox.items.size||extras.state.file||extras.state.preparing,saveDraft:()=>{
+  saveView();
+  try{sessionStorage.setItem('mp-support-reopen','update');}catch{}
+ }});
  // Customer-only controls; the shared staff composer retains its existing icons.
  const svg=path=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg>';
 
@@ -97,7 +101,7 @@ export function mountPrivateSupport(host){
  const scroll=()=>area.scrollHeight-area.scrollTop-area.clientHeight<60;
  async function call(action,body,params='',{keepalive=false}={}){
   const controller=new AbortController(),abort=()=>controller.abort();if(!keepalive)life.signal.addEventListener('abort',abort,{once:true});const timeout=setTimeout(abort,action==='upload'?60000:12000);
-  try{const r=await fetch('/api/community/support/'+action+params,{credentials:'same-origin',cache:'no-store',signal:controller.signal,keepalive,...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});const d=await r.json();if(!r.ok)throw Object.assign(Error(d.error||'Bağlantı alınmadı.'),{status:r.status});return d;}catch(e){if(e.name==='AbortError')throw Error('Cavab gecikir. Mesajı eyni açarla yenidən sınaya bilərsiniz.');throw e;}finally{clearTimeout(timeout);life.signal.removeEventListener('abort',abort);}
+  try{const r=await fetch('/api/community/support/'+action+(params?params+'&':'?')+'typedLinks=1',{credentials:'same-origin',cache:'no-store',signal:controller.signal,keepalive,...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});const d=await r.json();updated(r.headers.get('X-MirPanel-Chat-Version')||d.supportChatVersion);if(!r.ok)throw Object.assign(Error(d.error||'Bağlantı alınmadı.'),{status:r.status});return d;}catch(e){if(e.name==='AbortError')throw Error('Cavab gecikir. Mesajı eyni açarla yenidən sınaya bilərsiniz.');throw e;}finally{clearTimeout(timeout);life.signal.removeEventListener('abort',abort);}
  }
  function syncSend(){send.disabled=readOnly()||!!extras.state.preparing||!text.value.trim()&&!extras.state.file;}
  function saveView(){
@@ -106,11 +110,11 @@ export function mountPrivateSupport(host){
   try{sessionStorage.setItem(cacheKey,JSON.stringify({owner,data:{...data,messages:[]},messages:[...messages.values()],
    order:orderFeed.snapshot(),position,draft:text.value,reply:extras.state.reply&&{id:extras.state.reply.id,body:extras.state.reply.body,order:extras.state.reply.order,card:extras.state.reply.card}}));}catch{}
  }
- function restoreView(threadId){
-  if(!viewKey()||requested||productRequestThread||paymentHelp||window.MirpanelPreview||window.MirpanelManagement)return;
+ function restoreView(threadId,{update=false}={}){
+  if(!viewKey()||!update&&(requested||productRequestThread||paymentHelp)||window.MirpanelPreview||window.MirpanelManagement)return;
   try{
    const cached=JSON.parse(sessionStorage.getItem(cacheKey));
-   if(cached?.owner!==viewKey()||threadId&&cached.data?.thread?.id!==threadId)return;
+   if(cached?.owner!==viewKey()||(threadId||update&&requested)&&(threadId||requested)!==cached.data?.thread?.id)return;
    restoring=true;
    data=cached.data;chosenThread=data.thread?.id||'';messages=new Map(cached.messages.map(m=>[m.id,m]));
    position=cached.position;text.value=cached.draft||'';
@@ -262,7 +266,14 @@ export function mountPrivateSupport(host){
  window.addEventListener('pageshow',e=>{if(e.persisted){stopped=false;life=new AbortController();if(data.thread)connectFeed();paintHeader();tick();void refresh();}});
  window.addEventListener('beforeunload',e=>{outbox.flush();saveView();if((!viewKey()&&text.value.trim())||extras.state.file||pending.size){e.preventDefault();e.returnValue='';}});
  const productRequestThread=window.MirpanelProductRequestThread;if(/^[a-f0-9-]{36}$/i.test(productRequestThread||'')){chosenThread=productRequestThread;delete window.MirpanelProductRequestThread;}
- void faq.load();restoreView();render();if(opened)requestAnimationFrame(place);void call('adopt',{}).catch(()=>{}).then(async()=>{await refresh();if(data.thread)connectFeed();void checkFirstOpen();if((requested||productRequestThread||paymentHelp)&&toggle.getAttribute('aria-expanded')!=='true')toggle.click();});
+ // Reopen after login or a user-requested chat update.
+ let reopen=null;
+ try{
+  reopen=sessionStorage.getItem('mp-support-reopen');
+  if(reopen){
+   sessionStorage.removeItem('mp-support-reopen');
+   if(toggle.getAttribute('aria-expanded')!=='true')toggle.click();
+  }
+ }catch{}
+ void faq.load();restoreView(undefined,{update:reopen==='update'});render();if(opened)requestAnimationFrame(place);void call('adopt',{}).catch(()=>{}).then(async()=>{await refresh();if(data.thread)connectFeed();void checkFirstOpen();if((requested||productRequestThread||paymentHelp)&&toggle.getAttribute('aria-expanded')!=='true')toggle.click();});
 }
-// Back from login: open the chat once.
-try{if(sessionStorage.getItem('mp-support-reopen')==='1'){sessionStorage.removeItem('mp-support-reopen');addEventListener('load',()=>{const t=document.querySelector('#aiSupportToggle');if(t&&t.getAttribute('aria-expanded')!=='true')t.click();},{once:true});}}catch{}

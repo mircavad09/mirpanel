@@ -14,7 +14,7 @@ import {ensureCompletedCheckpoint} from './completed-checkpoint.mjs';
 import {mailMonitor,retryMail} from './mail-monitor.mjs';
 import {supportFaq} from './support-faq.mjs';
 import {supportAISettings,supportAIStats} from './support-ai-reply.mjs';
-import {supportLinkDirectory} from './support-links.mjs';
+import {supportLinkDirectory,legacySupportTranscript,SUPPORT_CHAT_VERSION} from './support-links.mjs';
 import {ensurePrivateSupport,supportCustomer as privateCustomer,supportStaff as privateStaff,supportAssist,supportIdentity,newSupportGuest,adoptSupportGuest,supportOrderDetail,supportListAvatar} from './private-support.mjs';
 import {createSupportPush,ensureSupportPush} from './support-push.mjs';
 import {ensureSellerRouting,createSellerRouting} from './seller-routing.mjs';
@@ -86,9 +86,10 @@ export function createOwnerCommunity(env=process.env,options={}){
  const json=(res,status,value)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','Vary':'Cookie, Origin','X-Robots-Tag':'noindex,nofollow'});res.end(JSON.stringify(value));};
  // Support file as an image URL (?raw=1): bytes with the sniffed image type; same auth as the JSON file action.
  const supportReply=(res,d)=>{
+  res.setHeader('X-MirPanel-Chat-Version',SUPPORT_CHAT_VERSION);
   if(d?.notModified){res.writeHead(304,{'ETag':d.tag,'Cache-Control':'private, no-cache','Vary':'Cookie'});res.end();return true;}
   if(d?.rawBytes){res.writeHead(200,{'Content-Type':d.mime,'Content-Length':d.rawBytes.length,'ETag':d.tag,'Cache-Control':'private, no-cache','Vary':'Cookie','X-Content-Type-Options':'nosniff','Content-Disposition':'inline','Content-Security-Policy':"default-src 'none'"});res.end(d.rawBytes);return true;}
-  return json(res,200,d);
+  return json(res,200,{...d,supportChatVersion:SUPPORT_CHAT_VERSION});
  };
  const html=(res,text)=>{res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','Vary':'Cookie','X-Robots-Tag':'noindex,nofollow','X-Content-Type-Options':'nosniff'});res.end(text.replace(/(src=")\/community-assets\/(owner-entry|community)\.js(?:\?[^" ]*)?"/g,(_,prefix,name)=>prefix+'/community-assets/'+name+'.js?v='+(name==='community'?'renewal-exact-20261207-v2':publicEnabled?'account-trim-20261106':'account-history-20261031')+'"').replace(/(src=")\/site-header\.js(?:\?[^" ]*)?"/g,'$1/site-header.js?v=v3a-4029d0fb12ef3313&support=chat-human-1"'));};
  const entry=(signup=false,login=false)=>`<!doctype html><html lang="az"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MirPanel · Qrup</title><link rel="stylesheet" href="/community-assets/community.css"><body class="community-page"><main class="community-shell"><section class="community-panel"><h1>${signup?'Qeydiyyat tezliklə açılacaq':login?'Sahib girişi':'Qrup tezliklə istifadəyə veriləcək'}</h1><p>İctimai qeydiyyat və qrupa giriş hazırda bağlıdır.</p>${login?`<button id="ownerGoogle" ${enabled?'':'disabled'}>Google ilə davam edin</button><p id="entryError" role="alert">${enabled?'Giriş yalnız icazəli sahib hesabına açıqdır.':'Sahib girişi hazırlanır.'}</p><script type="module" src="/community-assets/owner-entry.js"></script>`:'<a href="/owner-login">Giriş</a>'}<p><a href="/">Ana səhifəyə qayıt</a></p></section></main></body></html>`;
@@ -314,6 +315,12 @@ return {async replaceProblemStock(security,actor,input){const r=await init();con
    Link:'<https://github.com/catdad-experiments/libheif-js>; rel="source"'});
   res.end(source);return true;
  }
+ // The storefront launcher is content-hashed with the checkout. Route its
+ // existing import to the current chat release without changing that bundle.
+ if(route==='/community-assets/private-support-customer.js'&&u.searchParams.get('v')==='support-y-1'){
+  res.writeHead(307,{'Location':route+'?v='+SUPPORT_CHAT_VERSION,'Cache-Control':'no-store'});
+  res.end();return true;
+ }
  if(route.startsWith('/community-assets/')){const n=route.slice(18);if(!/^[a-z.-]+$/.test(n)&&!/^vendor\/emoji\/(data\.json|NotoColorEmoji\.ttf|OFL\.txt|LICENSE|DATA-LICENSE|SVGMOJI-LICENSE|NOTO-GRAPHICS-LICENSE|svg\/[a-f0-9-]+\.svg)$/.test(n))return json(res,404,{error:'Tapılmadı.'}),true;const modal=n==='problem-stock-admin.js'||n==='problem-stock-modal.css';const f=path.join(dir,modal?'../public':'public',n);if(!fs.existsSync(f))return json(res,404,{error:'Tapılmadı.'}),true;if(n==='support-heic-worker.js')res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'");if(n==='vendor/emoji/data.json')res.setHeader('ETag','"emoji-data-1.9.0"');res.writeHead(200,{'Content-Type':n.endsWith('.css')?'text/css':n.endsWith('.js')?'text/javascript':n.endsWith('.json')?'application/json':n.endsWith('.ttf')?'font/ttf':n.endsWith('.png')?'image/png':n.endsWith('.svg')?'image/svg+xml':n.endsWith('.webp')?'image/webp':'application/octet-stream','Cache-Control':n.endsWith('.js')||n.endsWith('.css')?'no-cache,must-revalidate':'public,max-age=300','X-Content-Type-Options':'nosniff'});res.end(n.endsWith('.js')?withModuleRecovery(fs.readFileSync(f,'utf8'),u.href):fs.readFileSync(f));return true;}
  if(!publicEnabled){if(route==='/hesab'){html(res,entry(true));return true;}if(route==='/owner-login'){html(res,entry(false,true));return true;}}
  if(!enabled){if(route==='/qrup'||route==='/profil')html(res,entry());else json(res,503,{error:'Qrup tezliklə açılacaq.'});return true;}
@@ -341,7 +348,7 @@ return {async replaceProblemStock(security,actor,input){const r=await init();con
   try{return json(res,200,req.method==='POST'?await setMarketingPreference(pool,security,userId,await body(req)):await marketingEligibility(pool,security,userId)),true;}
   catch(e){if(e.code==='EMAIL_NOT_VERIFIED')return json(res,409,{error:e.message,code:e.code}),true;throw e;}
  }
- if(publicEnabled&&route==='/canli-destek'){html(res,'<!doctype html><html lang="az"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MirPanel canlı dəstək · Əməkdaş</title><link rel="stylesheet" href="/community-assets/private-support.css?v=support-q-1"><body class="private-support-page"><main id="communityApp" class="private-support-staff"><h1>Canlı dəstək</h1><a href="/isci">İşçi panelinə qayıt</a><a href="/hesab">Öz hesabımla daxil ol</a><section id="privateSupportStaff"></section></main><script type="module" src="/community-assets/private-support-staff.js?v=support-y-2"></script></body></html>');return true;}
+ if(publicEnabled&&route==='/canli-destek'){html(res,'<!doctype html><html lang="az"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MirPanel canlı dəstək · Əməkdaş</title><link rel="stylesheet" href="/community-assets/private-support.css?v=support-q-1"><body class="private-support-page"><main id="communityApp" class="private-support-staff"><h1>Canlı dəstək</h1><a href="/isci">İşçi panelinə qayıt</a><a href="/hesab">Öz hesabımla daxil ol</a><section id="privateSupportStaff"></section></main><script type="module" src="/community-assets/private-support-staff.js?v=support-y-3"></script></body></html>');return true;}
  if(publicEnabled&&route==='/api/community/support/availability'&&req.method==='GET'){
   res.setHeader('Cache-Control','no-store');
   json(res,200,{online:supportEvents.operatorOnline});return true;
@@ -364,7 +371,8 @@ return {async replaceProblemStock(security,actor,input){const r=await init();con
    if(supportLimits.size>5000||++limit.n>90){res.setHeader('Retry-After','60');throw Object.assign(Error('Bir qədər gözləyib yenidən yazın.'),{status:429});}supportLimits.set(key,limit);
    if(action==='start'&&!identity.userId&&!identity.guestHash){const guest=newSupportGuest();res.setHeader('Set-Cookie',guest.cookie);identity=guest.identity;}
   }
-  return supportReply(res,await privateCustomer(pool,identity,action,req.method==='POST'?await body(req):{},query,{loadCatalog:options.loadCatalog,readStock:supportStock})),true;
+  const response=await privateCustomer(pool,identity,action,req.method==='POST'?await body(req):{},query,{loadCatalog:options.loadCatalog,readStock:supportStock});
+  return supportReply(res,query.typedLinks==='1'?response:await legacySupportTranscript(response,options.loadCatalog)),true;
  }
  if(publicEnabled&&(route==='/satici'||route.startsWith('/api/community/seller/'))){
   if(route==='/satici'){if(req.method!=='GET')return json(res,405,{error:'Method not allowed.'}),true;res.setHeader('Referrer-Policy','no-referrer');html(res,sellerPage());return true;}
