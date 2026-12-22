@@ -1601,7 +1601,7 @@ body.product-page-document #productPageView.product-page-root .product-page-simi
  body.product-page-document #productPageView.product-page-root .product-page-similar-list{
   --similar-row:94px;
   --similar-gap:10px;
-  grid-template-columns:minmax(0,1fr);
+  grid-template-columns:repeat(2,minmax(0,1fr));
   grid-auto-rows:var(--similar-row);
   align-content:start;
   gap:var(--similar-gap);
@@ -1611,9 +1611,13 @@ body.product-page-document #productPageView.product-page-root .product-page-simi
  }
  body.product-page-document #productPageView.product-page-root .product-page-similar-card:nth-child(n){
   box-sizing:border-box;
+  grid-template-columns:40px minmax(0,1fr);
+  column-gap:6px;
+  padding:7px;
   height:var(--similar-row);
   min-height:0;
  }
+ body.product-page-document #productPageView.product-page-root .product-page-similar-image{width:40px;height:46px}
  body.product-page-document #productPageView.product-page-root .product-page-similar-card:hover{
   transform:none;
  }

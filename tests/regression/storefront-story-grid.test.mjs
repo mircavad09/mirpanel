@@ -45,3 +45,16 @@ test('homepage loads banners but no stories, and all desktop product grids have 
   }
  }finally{await browser.close();}
 });
+
+test('mobile product details keep related products in two columns',async()=>{
+ const browser=await chromium.launch(process.platform==='win32'?{channel:'chrome'}:{});
+ try{
+  for(const width of [320,390,430]){
+   const page=await browser.newPage({viewport:{width,height:844}});
+   await page.setContent('<meta name="viewport" content="width=device-width,initial-scale=1"><body class="product-page-document"><main id="productPageView" class="product-page-root"><aside class="product-page-similar"><div class="product-page-similar-list">'+Array.from({length:4},(_,i)=>`<a class="product-page-similar-card"><img class="product-page-similar-image"><span class="product-page-similar-title">Uzun nümunə məhsul ${i}</span><strong class="product-page-similar-price">5,49 ₼</strong></a>`).join('')+'</div></aside></main></body>');
+   await page.addStyleTag({path:'product-page.css'});
+   const layout=await page.locator('.product-page-similar-list').evaluate(n=>({columns:getComputedStyle(n).gridTemplateColumns.split(' ').length,overflow:document.documentElement.scrollWidth-innerWidth}));
+   assert.deepEqual(layout,{columns:2,overflow:0});await page.close();
+  }
+ }finally{await browser.close();}
+});
