@@ -72,7 +72,7 @@ test('receipt and decision dialogs, single live icon animation, reduced motion a
    if(shots){baseline=true;await page.goto('http://bb1.fixture/?before');await page.locator('.mp-chat-order').waitFor();await page.screenshot({path:shots+'/'+(admin?'admin':'customer')+'-'+width+'-before.png'});baseline=false;}
    await page.goto('http://bb1.fixture/');const card=page.locator('.mp-topup-card');await card.waitFor();
    assert.equal(await page.locator('.mp-notice-enter').count(),0);
-   assert.equal(await card.locator('img').evaluate(img=>img.complete&&img.naturalWidth>0),true);
+   await page.waitForFunction(()=>{const img=document.querySelector('.mp-topup-card img');return img?.complete&&img.naturalWidth>0;},null,{timeout:5000});
    assert(await card.evaluate(n=>n.scrollWidth<=n.clientWidth));
    await card.locator('.mp-topup-receipt').click();await page.locator('dialog img').waitFor();await page.keyboard.press('Escape');await page.locator('dialog').waitFor({state:'detached'});
    if(shots){await page.evaluate(()=>document.activeElement?.blur());await page.screenshot({path:shots+'/'+(admin?'admin':'customer')+'-'+width+'-reviewing.png'});}

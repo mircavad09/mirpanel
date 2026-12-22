@@ -24,7 +24,7 @@ function noticeIcon(kind,animate=false){
  node.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(kind==='reviewing'?'<circle cx="12" cy="12" r="9"/><path class="mp-clock-hand" d="M12 7v5l3 2"/>':`<path pathLength="1" d="${path}"/>`)+'</svg>';
  return node;
 }
-const receiptCache=new Map();
+const receiptCache=new Map(),receiptThumbnails=new Map();
 async function receiptFor(event,topupAction,refresh=false){
  const key=(topupAction?'owner:':'customer:')+event.topupId;
  const existing=receiptCache.get(key);if(!refresh&&existing&&Date.now()<existing.until)return existing.promise;
@@ -38,13 +38,14 @@ function dialogShell(title,cls){
 }
 function receiptButton(event,{admin,topupAction}){
  const compact=event.status!=='reviewing',label=admin?'Müştərinin çeki':'Ödəniş qəbziniz';
- if(event.receiptAvailable===false)return el('span','Qəbz artıq mövcud deyil','mp-topup-missing');
+ const thumbKey=(topupAction?'owner:':'customer:')+event.topupId;
+ if(event.receiptAvailable===false){receiptThumbnails.delete(thumbKey);receiptCache.delete(thumbKey);return el('span','Qəbz artıq mövcud deyil','mp-topup-missing');}
  if(!event.receiptAvailable)return null;
  const button=el('button',null,'mp-topup-receipt'+(compact?' is-compact':''));button.type='button';button.title=label;button.setAttribute('aria-label',label);
- const pdf=event.receiptMime==='application/pdf',thumb=el(pdf?'span':'img',pdf?'PDF':null,'mp-topup-thumb');
- if(!pdf){thumb.alt='';thumb.referrerPolicy='no-referrer';void receiptFor(event,topupAction).then(url=>{thumb.src=url;}).catch(()=>{button.replaceWith(el('span','Qəbz artıq mövcud deyil','mp-topup-missing'));});thumb.onerror=()=>button.replaceWith(el('span','Qəbz artıq mövcud deyil','mp-topup-missing'));}
+ const pdf=event.receiptMime==='application/pdf',cached=!pdf&&receiptThumbnails.get(thumbKey),thumb=cached||el(pdf?'span':'img',pdf?'PDF':null,'mp-topup-thumb');
+ if(!pdf){thumb.alt='';thumb.referrerPolicy='no-referrer';const missing=()=>{receiptThumbnails.delete(thumbKey);thumb.closest('button')?.replaceWith(el('span','Qəbz artıq mövcud deyil','mp-topup-missing'));};if(!cached){receiptThumbnails.set(thumbKey,thumb);if(receiptThumbnails.size>100)receiptThumbnails.delete(receiptThumbnails.keys().next().value);void receiptFor(event,topupAction).then(url=>{thumb.src=url;}).catch(missing);}thumb.onerror=missing;}
  button.append(thumb);if(!compact){const text=el('span');text.append(el('strong',label),el('small','Baxmaq üçün toxunun'));button.append(text);}
- button.onclick=async()=>{const {box}=dialogShell(label,'mp-receipt-lightbox'),loading=el('p','Yüklənir…');box.append(loading);try{const url=await receiptFor(event,topupAction,true),media=el(pdf?'iframe':'img');media.title=label;media.referrerPolicy='no-referrer';if(!pdf)media.alt=label;media.src=url;loading.replaceWith(media);media.onerror=()=>media.replaceWith(el('p','Qəbz artıq mövcud deyil'));}catch{loading.textContent='Qəbz artıq mövcud deyil';}};
+ button.onclick=async()=>{const {box}=dialogShell(label,'mp-receipt-lightbox'),loading=el('p','Yüklənir…');box.append(loading);try{const url=await receiptFor(event,topupAction,true),media=el(pdf?'iframe':'img');media.title=label;media.referrerPolicy='no-referrer';if(!pdf)media.alt=label;media.src=url;loading.replaceWith(media);media.onerror=()=>media.replaceWith(el('p','Qəbz artıq mövcud deyil'));if(pdf){const link=el('a','PDF qəbzi aç');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.referrerPolicy='no-referrer';box.append(link);}}catch{loading.textContent='Qəbz artıq mövcud deyil';}};
  return button;
 }
 function decisionDialog(event,approve,{topupAction,customerName,onDecision}){
