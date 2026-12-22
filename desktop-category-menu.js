@@ -110,6 +110,7 @@ export function mountDesktopMenu(header,nav){
   if(address!==routeAddress){routeAddress=address;close();}
   category.toggleAttribute('data-current-category',location.pathname===categoryPage||location.pathname.startsWith('/kateqoriya/'));
  };
+ header.addEventListener('mirpanel:desktop-header-compact',()=>close());
  window.addEventListener('mirpanel:route-leave',()=>close());window.addEventListener('mirpanel:route-change',applyRoute);
  desktop.addEventListener('change',()=>{if(!desktop.matches)close();});
  applyRoute();

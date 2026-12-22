@@ -15,9 +15,10 @@
    header.querySelector('.desktop-service-strip')?.remove();
    const cart=header.querySelector('#cartHeaderLink');if(cart&&cart.parentElement!==tools)tools.append(cart);
    header.querySelector('.desktop-add-icon')?.remove();header.querySelector('.desktop-account-name')?.remove();header.querySelector('.desktop-signup')?.remove();
-   header.classList.remove('desktop-sales-layout','is-compact');return;
+   header.classList.remove('desktop-sales-layout','is-compact');header.nextElementSibling?.matches('.desktop-header-space')&&header.nextElementSibling.remove();return;
   }
   header.classList.add('desktop-sales-layout');
+  if(!header.nextElementSibling?.matches('.desktop-header-space')){const space=document.createElement('div');space.className='desktop-header-space';space.setAttribute('aria-hidden','true');header.after(space);}
   header.classList.toggle('is-compact',scrollY>100);
   if(purchases){purchases(nav);highlights();}
   else if(!purchasesLoading)purchasesLoading=import('/desktop-purchases.js?v='+version)
@@ -48,6 +49,6 @@
   }
  }
  function syncBalance(){const node=document.querySelector('.desktop-balance'),c=window.mirpanelAccountProfile?.balanceCents;if(!node)return;const t=Number.isSafeInteger(c)?(wide.matches?new Intl.NumberFormat('az-AZ',{minimumFractionDigits:2,maximumFractionDigits:2}).format(c/100):(c/100).toFixed(2))+' ₼':'—';if(node.querySelector('span').textContent!==t)node.querySelector('span').textContent=t;node.title='Balansım';node.setAttribute('aria-label','Hesab balansı: '+t);}
- window.addEventListener('scroll',()=>{const header=document.querySelector('.desktop-sales-layout');if(!header)return;const compact=scrollY>100;if(compact&&!header.classList.contains('is-compact')){const expanded=header.querySelector('.desktop-category-toggle[aria-expanded=true]');if(expanded)expanded.click();}header.classList.toggle('is-compact',compact);},{passive:true});
+ window.addEventListener('scroll',()=>{const header=document.querySelector('.desktop-sales-layout');if(!header)return;const compact=scrollY>100;if(compact&&!header.classList.contains('is-compact')){header.dispatchEvent(new Event('mirpanel:desktop-header-compact'));}header.classList.toggle('is-compact',compact);},{passive:true});
  window.MirpanelDesktopHeader={version,refresh:()=>{update();syncBalance();}};for(const event of ['mirpanel:route-ready','mirpanel:route-change','pageshow'])window.addEventListener(event,window.MirpanelDesktopHeader.refresh);window.addEventListener('mirpanel:account',()=>{update();syncBalance();});wide.addEventListener('change',update);setInterval(()=>{if(wide.matches&&!document.hidden)update();},60000);media.addEventListener('change',()=>{update();syncBalance();});mobile.addEventListener('change',update);new MutationObserver(()=>{update();syncBalance();}).observe(document.body,{childList:true,subtree:true});update();syncBalance();
 })();
