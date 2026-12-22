@@ -127,3 +127,41 @@ html body .site-header .site-header-search:focus-within {
 .site-header :is(.site-header-nav,.site-header-drawer-nav) [data-browser-nav=orders][aria-current=page] svg {
  color:#141414;
 }
+/* Desktop storefront header: existing mobile/tablet shell is preserved. */
+.desktop-service-strip,.desktop-account-name,.desktop-signup{display:none}
+@media(min-width:1024px){
+ html body .desktop-sales-layout.site-header{background:#141517;border-bottom:1px solid #24262a;box-shadow:none}
+ html body .desktop-sales-layout .site-header-inner{width:min(1848px,calc(100% - 72px));grid-template-columns:auto minmax(160px,1fr) auto;grid-template-rows:74px 48px;gap:0 24px}
+ .desktop-sales-layout .desktop-service-strip{display:block;background:#090a0b;border-bottom:1px solid #222427;font:12px/1.4 system-ui;color:#aaaeb7}
+ .desktop-service-inner{width:min(1848px,calc(100% - 72px));margin:auto;display:flex;justify-content:space-between;align-items:center;min-height:38px;gap:12px}
+ .desktop-service-info,.desktop-service-inner nav,.desktop-service-info button{display:flex;align-items:center;gap:12px;white-space:nowrap}
+ .desktop-service-info>svg{width:14px;height:14px;fill:none;stroke:#ffd200;stroke-width:1.6}
+ .desktop-service-info b{color:#e5e7eb;font-weight:600}
+ .desktop-service-info button{gap:5px;background:none;color:inherit;border:0;padding:0;cursor:pointer;font:inherit}
+ .desktop-service-info i{width:7px;height:7px;border-radius:50%;background:#a5a6ad;box-shadow:0 0 0 3px #ffffff12}
+ .desktop-service-info button.online i{background:#34d77e;box-shadow:0 0 0 3px #34d77e27}
+ .desktop-service-inner a{color:inherit;text-decoration:none;padding:6px 4px}
+ .desktop-service-inner a:hover,.desktop-service-info button:hover{color:#fff}
+ html body .desktop-sales-layout .site-header-inner>.site-header-search{max-width:720px;justify-self:center;background:#1c1e21;border-color:#2b2e34}
+ html body .desktop-sales-layout .site-header-nav{border-top:0;overflow:visible}
+ html body .desktop-sales-layout .site-header-nav :is([data-header-key=about],[data-header-key=terms],[data-header-key=contact],[data-panel-services],.desktop-games-link,.desktop-apps-toggle,[data-browser-nav=group],[data-browser-nav=profile]){display:none!important}
+ html body .desktop-sales-layout .site-header-nav .desktop-support-link{margin-left:auto}
+ html body .desktop-sales-layout .site-header-nav a,html body .desktop-sales-layout .site-header-nav button{background:transparent;color:#aeb2bb;box-shadow:none}
+ html body .desktop-sales-layout .site-header-nav :is(a,button):is(:hover,:focus-visible,[aria-current=page],[aria-expanded=true]){color:#fff;background:transparent}
+ html body .desktop-sales-layout .site-header-nav [data-browser-nav=orders][aria-current=page]{border-radius:0;border-bottom:2px solid #ffd200}
+ html body .desktop-sales-layout .site-header-nav svg{color:inherit!important}
+ html body .desktop-sales-layout .account-header-controls{gap:0;border:1px solid #2b2e34;background:#1c1e21;border-radius:999px;padding:3px 7px;min-width:0}
+ html body .desktop-sales-layout .account-header-controls :is(.desktop-balance,.account-bell,.account-toggle,.cart-header-link,.account-guest-toggle){background:transparent!important;border:0!important;box-shadow:none;min-height:36px;height:36px;margin:0;padding:4px 8px;border-radius:0;color:#c7c9cf;cursor:pointer}
+ html body .desktop-sales-layout .account-header-controls .desktop-balance{border-right:1px solid #34373d!important;font-weight:700;color:#fff}
+ html body .desktop-sales-layout .desktop-balance svg{background:#ffd200;color:#171717;border-radius:50%;width:28px;height:28px;padding:6px;box-sizing:border-box}
+ html body .desktop-sales-layout .cart-header-link{display:flex;position:relative;align-items:center;text-decoration:none}
+ html body .desktop-sales-layout .cart-header-link>span{display:none}
+ html body .desktop-sales-layout .account-header-controls .desktop-account-name{display:block;max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#fff;font:600 12px system-ui}
+ html body .desktop-sales-layout .desktop-signup{display:block;font:600 12px system-ui;color:#ffd200;padding:8px;text-decoration:none;white-space:nowrap}
+}
+@media(min-width:1024px) and (max-width:1279px){
+ html body .desktop-sales-layout .site-header-inner,.desktop-service-inner{width:calc(100% - 32px);gap:0 12px}
+ html body .desktop-sales-layout .site-header-brand{font-size:20px;gap:8px}
+ html body .desktop-sales-layout .site-header-nav :is([data-header-key=home],[data-header-key=products],.desktop-category-toggle){font-size:12px;padding-inline:8px}
+ html body .desktop-sales-layout .desktop-account-name{max-width:74px}
+}
