@@ -237,7 +237,7 @@ html body .site-header .site-header-search:focus-within {
  html body .desktop-sales-layout.is-compact .site-header-inner{grid-template-rows:64px;min-height:64px}
  html body .desktop-sales-layout.is-compact .site-header-nav{display:none}
  html body .desktop-sales-layout.is-compact .site-header-inner{position:relative}
- 
+
  html body .desktop-sales-layout.is-compact .desktop-category-panel{display:none!important}
  html body .home-page #homeHero{width:var(--storefront-column)!important;max-width:1440px!important;height:auto;min-height:0;padding:0!important;margin:18px auto 0!important;gap:16px}
  html body .home-page #homeHero:has(.desktop-home-highlights:not([hidden])){grid-template-columns:minmax(0,2fr) minmax(0,1fr);height:min(400px,calc((100vw - 64px) * .279))!important;}
