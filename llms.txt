@@ -21,7 +21,7 @@ MirPanel bu xidmətlərin rəsmi saytı və ya rəsmi tərəfdaşı deyil. / Mir
 ## Məhsullar və qiymət aralıqları / Products and price ranges (AZN)
 ### Rəqəmsal abunəliklər
 - [Amazon Prime Video](https://mirpanel.com/mehsul/amazon-prime-video): 3.49–23.99 AZN
-- [HBO Max](https://mirpanel.com/mehsul/hbo-max): 3.33 AZN
+- [HBO Max](https://mirpanel.com/mehsul/hbo-max): 3.99 AZN
 - [Netflix Şəxsi](https://mirpanel.com/mehsul/netflix-sexsi): 5.99 AZN
 - [Spotify Premium (Öz hesabınız)](https://mirpanel.com/mehsul/spotify-premium): 5.49–44.99 AZN
 - [YouTube Premium - Hazır şəxsi hesab](https://mirpanel.com/mehsul/youtube-premium): 4.99 AZN (hazırda stokda yoxdur / currently out of stock)
