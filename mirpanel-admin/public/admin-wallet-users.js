@@ -1,15 +1,14 @@
 const el=(t,text,cls)=>{const n=document.createElement(t);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;},money=v=>(Number(v)/100).toFixed(2)+' AZN',button=(t,fn)=>{const n=el('button',t);n.type='button';n.className='btn';n.onclick=fn;return n;};
 import {renderUserOrders} from '/admin-user-orders.js?v=support-q-1';
 import {staffSupportSettings,mountSupportInvite} from '/admin-staff-support.js?v=profile-s-1';
-import {renderControlsTab} from '/admin-user-controls.js?v=profile-s-1';
+import {renderControlsTab} from '/admin-user-controls.js?v=profile-s2-1';
 const ledgerDate=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const ledgerMoney=cents=>cents==null?'—':(Number(cents)/100).toFixed(2).replace('.',',')+' ₼';
 const dayNumber=value=>Math.floor((Date.parse(value)+14400000)/86400000);
-const shortDate=new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',day:'numeric',month:'long'});
-const registeredDate=new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',year:'numeric',day:'numeric',month:'short'});
+import {bakuDayText} from '/admin-user-controls.js?v=profile-s2-1';
 const dayLabel=(value,today=Date.now())=>{
  const difference=dayNumber(new Date(today).toISOString())-dayNumber(value);
- return difference===0?'Bu gün':difference===1?'Dünən':Number.isFinite(difference)?shortDate.format(new Date(value)):'Tarix məlum deyil';
+ return difference===0?'Bu gün':difference===1?'Dünən':Number.isFinite(difference)?bakuDayText(value):'Tarix məlum deyil';
 };
 const paths={
  back:'m15 6-6 6 6 6',copy:'M9 9h11v12H9z M15 9V3H4v12h5',plus:'M12 5v14M5 12h14',minus:'M5 12h14',
@@ -68,12 +67,11 @@ function walletCard(entry,memberNumber){
  return card;
 }
 
-const activityDate=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
-function activity(u,full=false,now=Date.now()){const seen=Date.parse(u.lastSeen);if(!Number.isFinite(seen))return'Aktivlik qeydə alınmayıb';const m=Math.max(1,Math.floor((now-seen)/60000));return 'Son aktivlik · '+(full?activityDate.format(seen)+' (Bakı vaxtı)':(m<60?m+' dəqiqə':Math.floor(m/60)+' saat')+' əvvəl');}
+function activity(u,full=false,now=Date.now()){const seen=Date.parse(u.lastSeen);if(!Number.isFinite(seen))return'Aktivlik qeydə alınmayıb';const m=Math.max(1,Math.floor((now-seen)/60000)),day=dayLabel(u.lastSeen,now);return 'Son aktivlik: '+(full?(['Bu gün','Dünən'].includes(day)?day.toLowerCase()+' ':day+' · ')+ledgerDate.format(seen):(m<60?m+' dəqiqə':Math.floor(m/60)+' saat')+' əvvəl');}
 function avatar(u){const n=el('span');n.className='wu-avatar';if(u.avatarUrl){const img=el('img');img.src=u.avatarUrl;img.alt='';n.append(img);}else n.textContent=['🌙','🌟','🌿','🦁','💎','🦉','🚀','🌊'][u.avatar]||'🌙';return n;}
 function icon(kind){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');const p=document.createElementNS(svg.namespaceURI,'path');p.setAttribute('d',paths[kind]||(kind==='cart'?'M3 3h2l3 12h11l2-8H6 M9 20h.01 M18 20h.01':'M10 3h4l1 3 3 1 3 3v4l-3 1-1 3-3 3h-4l-1-3-3-1-3-3v-4l3-1 1-3 3-3Z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0'));svg.append(p);return svg;}
 export async function mountUsers({root,call,alive,userFilter='all'}){
- const css=document.createElement('link');css.rel='stylesheet';css.href='/admin-wallet-users.css?v=profile-s-1';document.head.append(css);
+ const css=document.createElement('link');css.rel='stylesheet';css.href='/admin-wallet-users.css?v=profile-s2-1';document.head.append(css);
  let closed=false,page=1,q='',selected,historyPage=1,historyQ='',historyView='history',historyKind='all';const valid=()=>!closed&&alive(),errors=el('p'),wrap=el('div'),detail=el('section'),list=el('div'),query=el('input'),pager=el('span');detail.hidden=true;query.placeholder='Ad, e-poçt və üzv ID-si';const safe=fn=>async(...a)=>{try{await fn(...a);}catch(e){errors.textContent=e.message;}};
  const prev=button('Əvvəlki',()=>{page--;load();}),next=button('Növbəti',()=>{page++;load();});
  function userRow(u,now){
@@ -134,7 +132,7 @@ export async function mountUsers({root,call,alive,userFilter='all'}){
   detail.querySelector('h2').textContent=user.name;
   detail.querySelector('.wu-seen').textContent=activity(user,true);
   const values={balance:ledgerMoney(user.balanceCents),orders:Number(user.orderCount||0),spent:ledgerMoney(totalCents),
-   date:Number.isFinite(Date.parse(user.createdAt))?registeredDate.format(new Date(user.createdAt)):'—'};
+   date:bakuDayText(user.createdAt,true)};
   for(const [key,value] of Object.entries(values))detail.querySelector('[data-wu-stat="'+key+'"]').textContent=value;
   for(const [key,value] of Object.entries({orders:values.orders,other:1,...tabCounts}))setCount(key,value);
  }
@@ -143,7 +141,7 @@ export async function mountUsers({root,call,alive,userFilter='all'}){
   const run=++showRequest;if(detail.hidden)returnY=window.scrollY;const r=await coalesced('/users/'+encodeURIComponent(id));if(!valid()||run!==showRequest)return;
   for(const entry of tabsCache.values())entry.lease.active=false;tabsCache.clear();selected=r;activeTab=tab;historyQ='';historyView='history';historyKind='all';wrap.hidden=true;detail.hidden=false;detail.replaceChildren();content.replaceChildren();
   const header=el('header',null,'wu-detail-head'),identity=el('div',null,'wu-detail-identity'),contact=el('div',null,'wu-contact'),stats=el('div',null,'wu-profile-stats');
-  const back=decorate(button('',()=>{++showRequest;detail.hidden=true;wrap.hidden=false;if(!list.childElementCount)void load();window.scrollTo(0,returnY);}), 'back');
+  const back=decorate(button('',()=>{++showRequest;detail.querySelector('[data-one-time-password]')?.dispatchEvent(new Event('profile-password-clear'));detail.hidden=true;wrap.hidden=false;if(!list.childElementCount)void load();window.scrollTo(0,returnY);}), 'back');
   back.setAttribute('aria-label','Geri');
   const portrait=avatar(r.user);
   if(!r.user.avatarUrl)portrait.textContent=String(r.user.name||'').trim().split(/\s+/).slice(0,2).map(word=>word[0]||'').join('').toLocaleUpperCase('az');
@@ -153,7 +151,8 @@ export async function mountUsers({root,call,alive,userFilter='all'}){
    copy.setAttribute('aria-label','Üzv ID-sini kopyala');
    id.append(copy);contact.append(id);
   }
-  if(r.user.email)contact.append(el('span',r.user.email));
+  if(r.user.email){const email=el('span',r.user.email,'wu-profile-email');email.title=r.user.email;contact.append(email);}
+  if(r.loginMethod)contact.append(el('span',r.loginMethod==='google'?'Google ilə giriş':'E-poçt ilə giriş','wu-login-method'));
   if(r.profile?.phone)contact.append(el('span',r.profile.phone));
   contact.append(el('small',null,'wu-seen'));identity.append(el('h2'),contact);
   for(const [key,label,kind] of [['balance','Balans','balance'],['spent','Xərclənib','orders'],['orders','Sifarişlər','orders'],['date','Qeydiyyat','date']]){
@@ -171,6 +170,7 @@ export async function mountUsers({root,call,alive,userFilter='all'}){
   if(tab!=='balance')void coalesced('/wallet?'+new URLSearchParams({userId:r.user.id})).then(data=>{if(valid()&&run===showRequest)setCount('balance',data.historyTotal??data.total);}).catch(()=>{});
  }
  async function renderTab(tab){
+  if(tab!=='other')detail.querySelector('[data-one-time-password]')?.dispatchEvent(new Event('profile-password-clear'));
   activeTab=tab;for(const b of detail.querySelectorAll('[data-user-tab]'))b.setAttribute('aria-pressed',String(b.dataset.userTab===tab));
   for(const[key,entry]of tabsCache)entry.panel.hidden=key!==tab;
   if(tabsCache.has(tab))return tabsCache.get(tab).pending;
@@ -181,7 +181,7 @@ export async function mountUsers({root,call,alive,userFilter='all'}){
   const entry=tabsCache.get(tab);if(!entry||!selected)return;if(entry.pending){if(force){await entry.pending;return refreshTab(tab,{automatic,force});}return entry.pending;}
   // The controls are stateful (the price editor also sets values from an edit
   // button, which does not emit input/change). Polling cannot remount them.
-  if(automatic&&entry.loaded&&(editing(entry)||tab==='prices'&&activeTab===tab))return;
+  if(automatic&&entry.loaded&&(editing(entry)||tab==='prices'&&activeTab===tab||tab==='other'&&entry.panel.querySelector('[data-one-time-password]:not([hidden])')))return;
   const revision=entry.revision,userId=selected.user.id,lease={active:true},stage=el('div'),responses=new Map();stage.dataset.userTabPanel=tab;
   const current=()=>valid()&&selected?.user.id===userId&&tabsCache.get(tab)===entry&&lease.active;
   const read=async(path,body)=>{
@@ -203,7 +203,7 @@ export async function mountUsers({root,call,alive,userFilter='all'}){
      }finally{more.disabled=false;}
     }));
     function appendReplacements(result){
-     for(const item of result.items)rows.append(el('p',[item.order_code?'Sifariş №'+item.order_code:'',item.state==='completed'?'Əvəzlənib':item.state,item.created_at?shortDate.format(new Date(item.created_at)):''].filter(Boolean).join(' · ')));
+     for(const item of result.items)rows.append(el('p',[item.order_code?'Sifariş №'+item.order_code:'',item.state==='completed'?'Əvəzlənib':item.state,item.created_at?bakuDayText(item.created_at):''].filter(Boolean).join(' · ')));
      more.hidden=!result.more;
     }
     appendReplacements(data);
@@ -376,5 +376,5 @@ export async function mountUsers({root,call,alive,userFilter='all'}){
  refreshTimer=setInterval(()=>{if(valid()&&!document.hidden&&!detail.hidden)void refreshProfile({automatic:true});},600000);
  const refreshButton=document.getElementById('refreshBtn'),manualRefresh=event=>{if(!valid()||root.closest('.hidden'))return;event.stopImmediatePropagation();void safe(()=>detail.hidden?load():refreshProfile())();};refreshButton?.addEventListener('click',manualRefresh,true);
  if(valid())window.addEventListener('admin-topup-poll',refreshActive);
- return()=>{closed=true;++showRequest;clearInterval(refreshTimer);clearInterval(balanceTimer);refreshButton?.removeEventListener('click',manualRefresh,true);for(const entry of tabsCache.values())entry.lease.active=false;tabsCache.clear();reads.clear();window.removeEventListener('admin-topup-poll',refreshActive);clearTimeout(searchTimer);root.classList.remove('wallet-users');for(const d of document.querySelectorAll('.wu-dialog'))d.remove();};
+ return()=>{detail.querySelector('[data-one-time-password]')?.dispatchEvent(new Event('profile-password-clear'));closed=true;++showRequest;clearInterval(refreshTimer);clearInterval(balanceTimer);refreshButton?.removeEventListener('click',manualRefresh,true);for(const entry of tabsCache.values())entry.lease.active=false;tabsCache.clear();reads.clear();window.removeEventListener('admin-topup-poll',refreshActive);clearTimeout(searchTimer);root.classList.remove('wallet-users');for(const d of document.querySelectorAll('.wu-dialog'))d.remove();};
 }

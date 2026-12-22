@@ -7,6 +7,9 @@
  const team=window.MirpanelTeam||null,i18n=window.MirpanelTeamI18n;
  const lang=()=>team&&i18n?i18n.lang():'az';
  const statusText=labels=>lang()==='az'?labels?.az||'':labels?.[lang()]||labels?.en||'';
+ const orderDay=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',day:'numeric',month:'numeric'});
+ const monthsAZ=['yanvar','fevral','mart','aprel','may','iyun','iyul','avqust','sentyabr','oktyabr','noyabr','dekabr'];
+ const orderDate=value=>{const p=Object.fromEntries(orderDay.formatToParts(new Date(value)).map(x=>[x.type,x.value]));return Number(p.day)+' '+monthsAZ[Number(p.month)-1];};
  const AZ={'problem.open':'Problem bildir','problem.title':'Problem bildir','problem.hint':'Sifariş ləğv olunmur və pul qaytarılmır. Müştəriyə bildiriş gedir, status “Müştəridən geri dönüş gözlənilir” olur.','problem.reason':'Səbəb','problem.note':'Qeyd','problem.submit':'Bildir','problem.sent':'Müştəriyə bildiriş göndərildi','problem.sending':'Göndərilir…','problem.duplicate':'Bildiriş artıq göndərilib — müştərinin cavabı gözlənilir.','problem.noCustomer':'Status dəyişdi, amma sifariş müştəri hesabına bağlı deyil — bildiriş getmədi.','problem.customerUpdated':'Müştəri məlumatı yenilədi','problem.deliveryLocked':'Müştəri cavab verənə qədər təhvil bağlıdır.','common.cancel':'Ləğv et','common.close':'Bağla','common.error':'Əməliyyat alınmadı.','status.updatedBadge':'Müştəri məlumatı yenilədi','support.templates':'Hazır mesajlar'};
  AZ['settings.nav']='Tənzimləmələr';AZ['brand.staff']='İşçi';AZ['brand.seller']='Satıcı';AZ['brand.admin']='Admin';AZ['settings.email']='E-poçt';AZ['settings.title']=AZ['settings.title']||'Profil tənzimləmələri';
  const EN={'brand.staff':'Staff','brand.seller':'Seller','brand.admin':'Admin','settings.email':'E-mail'};
@@ -202,9 +205,9 @@
    const who=actors[id],meta=card.querySelector('.paymentOrderCardMeta')||card;let tag=card.querySelector('.teamOrderActor');
    let spotifyHistory=card.querySelector('.spotifyClaimHistory');
    if(who?.spotifyClaim){const claim=who.spotifyClaim;if(!spotifyHistory){spotifyHistory=el('div',{class:'spotifyClaimHistory'});meta.after(spotifyHistory);}
-    const fmt=new Intl.DateTimeFormat('az-AZ',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Baku'});
+    const fmt=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Baku'});
     const labels={received:'Sifariş gəldi · Sultan, Hammad görür',take:'götürdü',password:'şifrə səhvdir',reply:'müştəri cavab verdi',expire:'vaxt bitdi',pass:'ötürdü',free:'pulsuz plan çıxır, ötürdü',deliver:'təhvil verdi'};
-    const stamp=at=>{const p=Object.fromEntries(fmt.formatToParts(new Date(at)).map(({type,value})=>[type,value]));return `${p.day} ${p.month} · ${p.hour}:${p.minute}`;};
+    const stamp=at=>orderDate(at)+' · '+fmt.format(new Date(at));
     const content=[claim.handler?(claim.handler+' · '+(claim.waiting?'Müştəri gözlənilir':claim.deadlineAt?Math.max(0,Math.ceil((claim.deadlineAt-Date.now())/60000))+' dəq qalıb':'Təhvil verildi')):'',...claim.history.map(e=>[stamp(e.at),e.actor,labels[e.action]||e.action,e.other].filter(Boolean).join(' '))].filter(Boolean).join('\n');
     if(spotifyHistory.textContent!==content)spotifyHistory.textContent=content;
    }else spotifyHistory?.remove();
@@ -217,12 +220,11 @@
    let timeline=card.querySelector('.teamProblemHistory');
    if((s?.createdAt||record?.history?.length)&&actions){
     if(!timeline){timeline=el('div',{class:'teamProblemHistory'});actions.append(timeline);}
-    const time=value=>new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(value));
-    const date=value=>new Intl.DateTimeFormat('az-AZ',{timeZone:'Asia/Baku',day:'numeric',month:'long'}).format(new Date(value));
+    const time=value=>new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(value));
     const entries=record.history||[s],key=JSON.stringify([entries,s?.readAt,s?.customerUpdated,s?.updatedAt]);
     if(timeline.dataset.version!==key){timeline.dataset.version=key;timeline.replaceChildren();
      for(const x of entries){const result=({sent:'Mail göndərildi',failed:'Mail getmədi',pending:'Mail növbədədir',unknown:'Mail statusu məlum deyil'})[x.state];
-      const row=el('div',{},[problemText('✓ Problem göndərildi','✓ Problem sent'),date(x.createdAt),time(x.createdAt),x.by,result].filter(Boolean).join(' · '));
+      const row=el('div',{},[problemText('✓ Problem göndərildi','✓ Problem sent'),orderDate(x.createdAt),time(x.createdAt),x.by,result].filter(Boolean).join(' · '));
       if(x.retryKey&&!team){const retry=el('button',{type:'button',class:'btn compact'},'Yenidən göndər');retry.onclick=async()=>{retry.disabled=true;try{await api('/api/admin/community/mail-monitor/retry',{method:'POST',body:{source:'customer',id:x.retryKey,confirm:true}});toast('Məktub yenidən növbəyə alındı.','ok');loadingIds='';void refreshStates();}catch(e){toast(e.message,'error');retry.disabled=false;}};row.append(' ',retry);}
       timeline.append(row);
      }

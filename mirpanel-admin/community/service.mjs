@@ -48,6 +48,7 @@ import {adminWalletHistory} from './admin-wallet-history.mjs';
 import {creditWallet,debitWallet} from './wallet.mjs';
 import {userStatistics} from './user-statistics.mjs';
 import {userControls,saveUserControls} from './user-controls.mjs';
+import {generateCustomerPassword} from './admin-customer-password.mjs';
 import {createWelcomeDelivery} from './welcome-delivery.mjs';
 import {adminUnifiedDelivery as adminDelivery,adminDeliveryCompletions,adminOrderCustomers,adminPendingDeliveries,createCustomerOrderMailer,deliveryRecords,ownerCodes} from './order-delivery.mjs';
 import {ensureDeliverySales} from './product-sales-delivery.mjs';
@@ -143,6 +144,13 @@ return {async replaceProblemStock(security,actor,input){const r=await init();con
   // Resolve the previously bound Google subject and verified owner, never request identity.
   const owner=(await r.pool.query('select u.* from owner_identity o join "user" u on u.id=o.user_id where o.id=true')).rows[0];
   if(!await isOwner(r.pool,owner))throw Object.assign(Error('Təsdiqlənmiş sahib hesabı tapılmadı.'),{status:403});
+  if(part==='/generate-user-password'){
+   res.setHeader('Cache-Control','private, no-store');
+   if(req.adminSession?.team||req.adminSession?.staff)return json(res,403,{error:'Yalnız sahib üçün.'});
+   if(req.method!=='POST')return json(res,405,{error:'Metod dəstəklənmir.'});
+   if(!publicEnabled)return json(res,409,{error:'E-poçtla giriş aktiv deyil.'});
+   return json(res,200,await generateCustomerPassword(r.pool,r.auth,owner,await body(req)));
+  }
   if(part==='/renewals/repair'){
    if(req.adminSession?.team)return json(res,403,{error:'Yalnız sahib üçün.'});
    res.setHeader('Cache-Control','private, no-store');
@@ -191,7 +199,7 @@ return {async replaceProblemStock(security,actor,input){const r=await init();con
      where r.user_id=$1 order by r.created_at desc,r.id desc limit 21 offset $2`,[id,(page-1)*20]);
     return json(res,200,{total:rows[0]?.total??0,more:rows.length>20,items:rows.slice(0,20).map(({total,...item})=>item)});
    }
-   if(part==='/user-controls')return json(res,200,await userControls(r.pool,r.repo,u.searchParams.get('userId'),await options.loadCatalog()));
+   if(part==='/user-controls'){const controls=await userControls(r.pool,r.repo,u.searchParams.get('userId'),await options.loadCatalog());return json(res,200,{...controls,canGeneratePassword:publicEnabled&&!req.adminSession?.team&&!req.adminSession?.staff&&controls.identity.id!==owner.id});}
    if(part==='/user-statistics')return json(res,200,await userStatistics(r.pool,u.searchParams.get('userId'),Object.fromEntries(u.searchParams)));
    if(part==='/shop'){const only=u.searchParams.get('only');res.setHeader('Cache-Control','private, no-store');return json(res,200,await options.shopAdmin(r.pool,owner,{...Object.fromEntries(u.searchParams),action:only==='topup-drafts'?'topup-drafts':only==='topup-count'?'topup-count':only==='topups'?'topups':only==='receipt'?'receipt':'list',id:['topups','receipt'].includes(only)?u.searchParams.get('id'):null}));}
    if(part==='/wallet'){

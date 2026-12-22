@@ -109,7 +109,9 @@
  .wallet-users .wu-detail-stats .mpProfileBalanceLabel{display:block;grid-column:1;grid-row:2}
 }
 .wu-ledger-epoint-failed{color:#ff7979}
-.wallet-users .wu-profile{box-sizing:border-box;max-width:1000px;margin-inline:auto;padding:20px;min-width:0;border:1px solid #262a33;border-radius:16px;background:#12151c;color:#edf0f4}
+.wallet-users .wu-profile{box-sizing:border-box;width:100%;max-width:none;margin:0;padding:16px 0;min-width:0;border:0;background:none;color:#edf0f4;overflow-x:clip}
+#communityUsersView:has(.wu-profile:not([hidden])){box-sizing:border-box;width:100%;max-width:none;margin-inline:0;border:0;background:transparent}
+#communityUsersView .wu-profile .uc-password{margin:10px 0 0;padding:12px;border:1px solid #665528}
 .wu-profile svg{width:16px;height:16px;flex:none;fill:none;stroke:#9aa3ad;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .wallet-users .wu-profile .wu-detail-head{display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:center;gap:14px}
 .wu-profile .wu-detail-head>.btn{display:grid;place-items:center;width:36px;height:36px;padding:0;margin:0;border:1px solid #333;border-radius:10px;background:none}
@@ -118,12 +120,15 @@
 .wu-profile .wu-contact{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;color:#9aabb0;font-size:12.5px;overflow-wrap:anywhere}
 .wu-profile .wu-contact .btn{min-height:24px;padding:0 5px;margin:0 0 0 4px;border:1px solid #333;border-radius:6px;background:none;vertical-align:middle}
 .wu-profile .wu-contact svg{width:13px;height:13px;vertical-align:middle}
+.wu-profile .wu-contact .wu-profile-email{display:block;min-width:0;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.wu-login-method{padding:2px 8px;border-radius:12px;background:#202e3e;color:#a4d2ff;white-space:nowrap}
 .wu-profile-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0}
 .wu-stat{min-width:0;background:#0f1116;border:1px solid #23262d;border-radius:14px;padding:12px 14px}
 .wu-stat span{display:flex;align-items:center;gap:6px;font-size:12px;color:#9aabb0}
 .wu-stat strong{display:block;margin-top:4px;font-size:22px;overflow-wrap:anywhere}
 .wu-stat[data-stat=balance]{border-color:#ffd84d66;color:#ffd84d}
 .wallet-users .wu-profile .wu-tabs{flex-flow:row nowrap;gap:20px;overflow-x:auto;scrollbar-width:thin;padding:0;margin:0 0 16px;max-width:100%;border-bottom:1px solid #262a33}
+.wallet-users .wu-profile [data-user-tab-panel]{min-width:0;max-width:100%}
 .wallet-users .wu-profile .wu-tabs .btn{display:flex;align-items:center;gap:6px;flex:none;white-space:nowrap;background:transparent;border:0;border-radius:0;border-bottom:2px solid transparent;padding:10px 0;color:#aab6bf;margin:0!important}
 .wallet-users .wu-profile .wu-tabs .btn[aria-pressed=true]{color:#ffd84d;border-bottom-color:#ffd84d;font-weight:700}
 .wu-tab-count{font-size:11px;background:#23262d;color:#bbb;border-radius:8px;padding:0 6px}
@@ -156,6 +161,7 @@
 .wallet-users .wu-profile .uc-other-field{display:grid;grid-template-columns:110px minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 0;border-color:#1d2028}
 .wallet-users .wu-profile .uc-other-field>span{margin:0;color:#9aabb0;font-size:12.5px}
 .wallet-users .wu-profile .uc-other-field>div{min-width:0;padding:0;overflow-wrap:anywhere;font-size:13.5px}
+.wallet-users .wu-profile .uc-email>div{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .wallet-users .wu-profile .uc-other .uc-copy{position:static;min-height:26px;padding:3px 8px;background:none}
 .wallet-users .wu-profile .uc-other-actions{display:flex;flex-direction:column;gap:6px}
 .wallet-users .wu-profile .uc-other .btn{display:flex;justify-content:flex-start;gap:8px;min-height:38px;padding:7px 10px;border-color:#23262d;background:transparent}
@@ -165,9 +171,15 @@
 .uc-social-chip{display:inline-flex;gap:5px;align-items:center;border:1px solid #3a3f4a;border-radius:9px;padding:2px 6px;font-size:11px}
 .uc-social-chip[data-available=false]{border-style:dashed;opacity:.55}
 .wallet-users .wu-profile .uc-other>[role=alert]{grid-column:1/-1}
+.uc-password{min-width:0;display:grid;gap:8px;margin-top:10px;padding:12px;border:1px solid #665528;border-radius:11px;background:#211d13}
+.uc-password h4{margin:0;color:#e6d7a7}
+.uc-password code{padding:8px 10px;border-radius:8px;background:#101318;overflow-wrap:anywhere;user-select:all}
+.uc-password-controls{display:flex;flex-wrap:wrap;gap:8px}
 @media(max-width:768px){
- .wallet-users .wu-profile{padding:12px}
- .wallet-users .wu-profile .wu-detail-head{gap:8px}
+ .wallet-users .wu-profile{padding:8px 0}
+ .wallet-users .wu-profile .wu-detail-head{grid-template-columns:auto auto minmax(0,1fr);gap:8px}
+ .wu-profile .wu-contact .wu-profile-email{order:1;width:100%}
+ .wallet-users .wu-profile .wu-balance{flex-wrap:wrap}
  .wu-profile .wu-avatar{width:42px;height:42px}
  .wu-profile .wu-detail-identity h2{font-size:17px}
  .wu-profile-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
@@ -177,7 +189,7 @@
  .wallet-users .wu-profile .wu-tabs .btn svg{display:none}
  .wallet-users .wu-profile .wu-balance{padding:10px;gap:8px}
  .wallet-users .wu-profile .wu-balance strong{font-size:23px}
- .wu-balance-actions{display:grid;grid-template-columns:1fr 1fr;width:100%}
+ .wu-balance-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;min-width:0}
  .wallet-users .wu-profile .wu-history-search{margin:0;flex:auto}
  .wallet-users .wu-profile .wu-history-search input{width:100%}
  .wallet-users .wu-profile .uc-other{grid-template-columns:minmax(0,1fr);gap:10px}

@@ -104,6 +104,8 @@ export async function adminDirectory(pool,repo,{q='',page='1',id,filter='all',lo
   ${tables.prices?'(select count(*)::int from user_special_prices where user_id=$1)':'0'} prices,
   ${tables.replacements?'(select count(*)::int from staff_replacements where user_id=$1)':'0'} replacements`,[id]);
  const totalCents=Number(rows[0].spentCents),cfg=await repo.config();
+ const {rows:[login]}=await pool.query(`select exists(select 1 from account where "userId"=$1 and "providerId"='google') google,
+  exists(select 1 from account where "userId"=$1 and "providerId"='credential' and password is not null) credential`,[id]);
  if(profile)profile.avatarUrl=avatarSource(profile);
- return{user:rows[0],profile,orders,totalCents,tabCounts:{...counts,referrals:0,stats:counts.orders},tier:tierFor(await repo.total(id),cfg.tiers),ordersLimited:orders.length===50};
+ return{user:rows[0],profile,orders,totalCents,loginMethod:login.google?'google':login.credential?'email':null,tabCounts:{...counts,referrals:0,stats:counts.orders},tier:tierFor(await repo.total(id),cfg.tiers),ordersLimited:orders.length===50};
 }
