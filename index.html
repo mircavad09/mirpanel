@@ -33,13 +33,12 @@
   <link rel="stylesheet" href="/account-header.css?v=header-session-1" data-shell-persistent media="print" onload="this.media='all'">
   <link rel="stylesheet" href="premium-compact-glow.css?v=20260804-mobile-layout-1" />
   <link rel="stylesheet" href="stock-display-fix.css?v=selected-stock-20261202" />
-  <link rel="stylesheet" href="catalog-card.css?v=selected-stock-20261202" />
+  <link rel="stylesheet" href="catalog-card.css?v=storefront-v3-1" />
   <link rel="stylesheet" href="/home-product-cards.css?v=selected-stock-20261202" />
-  <link rel="stylesheet" href="/home-sections.css?v=compact-shelves-2" />
+  <link rel="stylesheet" href="/home-sections.css?v=storefront-v3-1" />
   <link rel="stylesheet" href="mobile-detail-unified.css?v=20260705-premium-layout-1" />
   <link rel="stylesheet" href="payment-flow.css?v=admin-1797831297824" />
-  <link rel="stylesheet" href="stories.css?v=home-story-align-1" />
-  <link rel="stylesheet" href="/desktop-header.css?v=desktop-header-20261031"><link rel="stylesheet" href="/account-header.css?v=account-header-20261030"><link rel="stylesheet" href="/home-loading.css?v=home-recovery-1"><script defer src="/home-loading.js?v=home-recovery-1"></script>
+  <link rel="stylesheet" href="/desktop-header.css?v=desktop-header-20261031"><link rel="stylesheet" href="/account-header.css?v=account-header-20261030"><link rel="stylesheet" href="/home-loading.css?v=storefront-v3-1"><script defer src="/home-loading.js?v=storefront-v3-1"></script>
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <style>
     .desktopNav {
@@ -260,9 +259,6 @@
         </div>
         <div class="home-side-banners" id="homeSideBanners" aria-label="Kampaniya bannerləri" hidden><span class="media-skeleton" aria-hidden="true"></span><span class="media-skeleton" aria-hidden="true"></span></div>
       </section>
-      <section class="wrap home-stories media-pending" id="homeStories" aria-label="Stories" hidden>
-        <div class="home-stories-track" id="homeStoriesTrack"><span class="story-skeleton" aria-hidden="true"></span><span class="story-skeleton" aria-hidden="true"></span></div>
-      </section>
     </div>
 
     <div id="products-section">
@@ -300,24 +296,6 @@
 
   </div>
 
-  <div class="story-viewer" id="storyViewer" role="dialog" aria-modal="true" aria-label="Story baxışı" hidden>
-    <div class="story-viewer-card">
-      <div class="story-progress" id="storyProgress" aria-hidden="true"></div>
-      <header class="story-viewer-head">
-        <img id="storyViewerCover" alt="">
-        <strong id="storyViewerTitle"></strong>
-        <button class="story-sound" id="storySound" type="button" aria-label="Səsi bağla" hidden>🔊</button>
-        <button id="storyViewerClose" type="button" aria-label="Story-ni bağla">×</button>
-      </header>
-      <div class="story-stage" id="storyStage">
-        <div class="story-media" id="storyMedia"></div>
-        <p id="storyCaption" hidden></p>
-        <button class="story-play" id="storyPlay" type="button" hidden>Videonu oynat</button>
-        <button class="story-zone story-zone-prev" id="storyPrev" type="button" aria-label="Əvvəlki story"></button>
-        <button class="story-zone story-zone-next" id="storyNext" type="button" aria-label="Növbəti story"></button>
-      </div>
-    </div>
-  </div>
 
   <div id="productPageView" class="wrap" style="display: none; padding-bottom: 100px;">
     
@@ -413,7 +391,6 @@
   </div>
 
   <script defer src="cms-site.js?v=admin-1797831297824"></script>
-  <script defer src="stories.js?v=home-recovery-1"></script>
   <script defer src="display-labels.js?v=20261021"></script>
   <script defer src="catalog-card.js?v=selected-stock-20261202"></script>
   <script defer src="home-shortcuts.js?v=home-shortcuts-static-1"></script>

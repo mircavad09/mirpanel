@@ -54,3 +54,14 @@
 
 .home-mini-image img[hidden]{display:none}
 @media(min-width:768px){.home-category-controls{position:absolute;top:4px;right:122px;margin:0}.home-section-heading{min-height:44px}}
+
+@media(min-width:1024px){
+ #homePageView #products-section>.wrap{box-sizing:border-box;max-width:1468px}
+ #homePageView .home-section-grid,#homePageView .home-category-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;overflow:visible}
+ #homePageView .home-category-controls{display:none}
+ #homePageView .home-mini-card{box-sizing:border-box}
+ #homePageView .home-mini-image img{object-fit:contain}
+}
+@media(min-width:1280px){
+ #homePageView .home-section-grid,#homePageView .home-category-row{grid-template-columns:repeat(5,minmax(0,1fr))}
+}
