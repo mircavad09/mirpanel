@@ -1,6 +1,7 @@
 import {spawnSync} from 'node:child_process';
 const checks=[
  ['--test','tests/regression/cancel-return-stock.test.mjs'],
+ ['--test','tests/regression/deploy-connections.test.mjs'],
  ['--test','tests/regression/support-product-links-y.test.mjs'],
  ['--test','tests/regression/support-link-categories.test.mjs'],
  ['--test','tests/regression/support-link-compatibility.test.mjs'],

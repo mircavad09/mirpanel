@@ -150,5 +150,5 @@ export function createEmployeeSystem({client,config,json,readBody,isAdmin,adminM
    throw fail('Endpoint tapılmadı.',404);
   }catch(error){json(res,error.status||500,{error:error.status?error.message:'İşçi xidməti sorğunu tamamlaya bilmədi.'});return true;}
  }
- return {handle,blockAdmin,session,enabled};
+ return {handle,blockAdmin,session,enabled,closeStreams:()=>manual.closeStreams()};
 }
