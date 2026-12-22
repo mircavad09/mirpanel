@@ -1,3 +1,4 @@
+import {storefrontPurchases,purchasePrivacy} from './storefront-purchases.mjs';
 import {expenseReport} from './expense-report.mjs';
 import {customerOrderSummary} from '../customer-order-eligibility.mjs';
 import {orderChatHistory,claimOrderChatEvent,orderBellItems,readOrderBell} from './order-chat.mjs';
@@ -43,6 +44,10 @@ export async function handlePublicCommunity({req,res,u,origin,runtime,json,html:
  }
  // Public shells contain no account data. Authenticate the data API, not the HTML shell.
  if(route==='/api/community/group-availability'&&req.method==='GET'){json(res,200,{open:await publicGroupOpen(pool)});return true;}
+ if(route==='/api/community/recent-purchases'&&req.method==='GET'){
+  res.setHeader('Cache-Control','no-store');
+  json(res,200,{purchases:await storefrontPurchases(pool,catalog)});return true;
+ }
  const groupOpen=['/qrup','/api/community/state','/api/community/messages','/api/community/events','/api/community/tag-message','/api/community/reports','/api/community/notifications'].includes(route)?await publicGroupOpen(pool):false;
  if(!groupOpen&&route==='/qrup'&&req.method==='GET'){
   html(res,`<!doctype html><html lang="az"><script src="/request-recovery.js?v=bounded-1"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><title>${GROUP_CLOSED} · MirPanel</title><link rel="stylesheet" href="/community-assets/community.css"><link rel="stylesheet" href="/site-header.css"><body class="community-page">${fs.readFileSync(path.resolve(dir,'../../customer-header.html'),'utf8')}<main id="communityApp" class="community-shell"><section class="community-panel" data-public-group-closed><h1>${GROUP_CLOSED}</h1><p>Sualınız və sifarişinizlə bağlı şəxsi dəstəyə yaza bilərsiniz.</p><a class="button primary" href="/elaqe">Şəxsi dəstəyə yaz</a><p><a href="/">Ana səhifə</a></p></section></main><script src="/site-header.js?v=balancefix-1" defer></script></body></html>`);return true;
@@ -79,6 +84,12 @@ export async function handlePublicCommunity({req,res,u,origin,runtime,json,html:
  if(route==='/api/community/profile-avatar'&&req.method==='POST'){need();const value=await body(req);await repo.ensure(user);await saveProfileSticker(pool,user,value);json(res,200,await repo.profile(user));return true;}
  if(route==='/api/community/profile-media'&&req.method==='POST'){need();let size=0,chunks=[];for await(const c of req){size+=c.length;if(size>5242880)throw fail(413,'Şəkil maksimum 5 MB ola bilər.');chunks.push(c);}await repo.ensure(user);await uploadProfile(pool,user,u.searchParams.get('kind'),Buffer.concat(chunks));json(res,200,await repo.profile(user));return true;}
  const b=req.method==='POST'?await body(req):null;
+ if(route==='/api/community/purchase-privacy'&&['GET','POST'].includes(req.method)){
+  const id=need().id;
+  if(req.method==='POST'&&(typeof b?.anonymous!=='boolean'||req.headers.origin&&req.headers.origin!==origin))throw fail(400,'Seçim düzgün deyil.');
+  res.setHeader('Cache-Control','private, no-store');
+  json(res,200,await purchasePrivacy(pool,id,b?.anonymous));return true;
+ }
  if(route==='/api/community/order-chat'&&req.method==='GET'){
   const page=Number(u.searchParams.get('page')||0);
   if(!Number.isSafeInteger(page)||page<0||page>500)throw fail(400,'Səhifə düzgün deyil.');
