@@ -7,4 +7,6 @@ test('storefront V2: shared desktop column and no public story loader',()=>{
  assert.doesNotMatch(html,/<script[^>]+src=["'][^"']*stories\.js/);
  assert.match(css,/repeat\(5,minmax\(0,1fr\)\)/);
  assert.match(css,/desktop-sales-layout\.is-compact/);
+ assert.match(css,/html body\.home-page #heroSlider \.full-slide-img\{object-fit:contain\}/);
+ assert.match(css,/html body\.home-page #products-section>\.wrap/);
 });
