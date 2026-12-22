@@ -127,6 +127,28 @@ export async function renderProfile({app,state,api,el,button,link,alert,avatars,
  }
  app.replaceChildren(el('div',{class:'profile-layout'},hero,support,el('div',{class:'profile-content'},identity,copyStatus,status,el('div',{class:'profile-info-grid'},latest,subscription),logout)),avatarInput,coverInput,avatarDialog);paint();
  if(!readOnly){const marketing=el('section');hero.append(marketing);disposeMarketing=mountMarketingPreference(marketing);}
+ if(!readOnly){
+  const desktop=matchMedia('(min-width:1024px)');
+  let loaded=false;
+  const input=el('input',{type:'checkbox',disabled:true}),feedback=el('span',{role:'status'});
+  const line=el('label',{class:'purchase-privacy-choice'},input,el('span',{},'Adımı son alışlarda göstərmə'),feedback);
+  line.hidden=true;hero.append(line);
+  const load=async()=>{
+   line.hidden=!desktop.matches||!loaded;
+   if(!desktop.matches||loaded||!input.isConnected)return;
+   try{const value=await api('/api/community/purchase-privacy');loaded=true;input.checked=value.anonymous;input.disabled=false;line.hidden=!desktop.matches;}catch{}
+  };
+  input.addEventListener('change',async()=>{
+   input.disabled=true;feedback.textContent='';
+   try{const value=await api('/api/community/purchase-privacy',{anonymous:input.checked});input.checked=value.anonymous;}
+   catch{input.checked=!input.checked;feedback.textContent='Seçim saxlanmadı. Yenidən cəhd edin.';}
+   finally{input.disabled=false;}
+  });
+  desktop.addEventListener('change',load);
+  const dispose=window.mirpanelProfileDispose;
+  window.mirpanelProfileDispose=()=>{desktop.removeEventListener('change',load);dispose();};
+  void load();
+ }
  window.dispatchEvent(new CustomEvent('mirpanel:profile-support-slot',{detail:support}));
  async function summaryData(){
   latest.replaceChildren(el('h2',{},'Son sifariş'),el('div',{class:'account-card-pending','aria-busy':'true','aria-label':'Son sifariş məlumatı'}));

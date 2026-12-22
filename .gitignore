@@ -10,3 +10,4 @@ receipt-worker/models/
 *.dump
 MirpanelPrivateBackups/
 MirPanel-Private-Backups/
+/desktop-header-before-*.dump
