@@ -1,10 +1,10 @@
 import {openProblemForm} from './support-problem-ui.js?v=mobile-images-1';
 import {supportLiveFeed} from './support-live-client.js?v=customer-chat-20261206';
-import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage} from './support-chat-ui.js?v=support-send-p-1';
+import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage} from './support-chat-ui.js?v=support-y-1';
 import {staffSupportAfterHours,supportProblemConfirmation} from './support-staff-display.js?v=support-design-a-1';
 import {supportOutbox} from './support-outbox.js?v=support-send-p-1';
 import {customerNotifications} from './support-customer-notify.js?v=chat-faq-2';
-import {orderChatCard,orderChatFeed,readChatBell} from './order-chat-cards.js?v=support-q-1';
+import {orderChatCard,orderChatFeed,readChatBell} from './order-chat-cards.js?v=support-y-1';
 import {playCheckoutSound} from '/checkout-sounds.js?v=bell-939-1';
 import {mountSupportFaq} from './support-faq-ui.js?v=support-design-a-1';
 import {typingBubble,typingReporter} from './support-typing.js?v=mobile-images-1';
@@ -93,7 +93,7 @@ export function mountPrivateSupport(host){
  });
  orderHistory.onclick=()=>orderFeed.older();
  const fresh=el('button','Yeni mesaj ↓','sc-new');fresh.type='button';fresh.hidden=true;panel.insertBefore(fresh,topics);fresh.onclick=()=>{area.scrollTop=area.scrollHeight;fresh.hidden=true;void mark();};
- async function jump(id){for(let i=0;i<30;i++){const n=[...list.children].find(x=>x.dataset.messageId===id);if(n){n.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});n.tabIndex=-1;n.focus({preventScroll:true});highlightSupportMessage(n);return;}if(!data.more)break;await older.onclick();}state.textContent='İlkin mesaj yüklənmədi. Əvvəlki mesajları yenidən açın.';}
+ async function jump(id){for(let i=0;i<30;i++){const n=[...list.children].find(x=>(x.dataset.messageId===id||x.dataset.orderChat===id));if(n){n.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});n.tabIndex=-1;n.focus({preventScroll:true});highlightSupportMessage(n);return;}if(!data.more)break;await older.onclick();}state.textContent='İlkin mesaj yüklənmədi. Əvvəlki mesajları yenidən açın.';}
  const scroll=()=>area.scrollHeight-area.scrollTop-area.clientHeight<60;
  async function call(action,body,params='',{keepalive=false}={}){
   const controller=new AbortController(),abort=()=>controller.abort();if(!keepalive)life.signal.addEventListener('abort',abort,{once:true});const timeout=setTimeout(abort,action==='upload'?60000:12000);
@@ -104,7 +104,7 @@ export function mountPrivateSupport(host){
   const owner=viewKey();
   if(restoring||!owner||(account?data.accountId!==account:data.guestView!==guestView)||window.MirpanelPreview||window.MirpanelManagement)return;
   try{sessionStorage.setItem(cacheKey,JSON.stringify({owner,data:{...data,messages:[]},messages:[...messages.values()],
-   order:orderFeed.snapshot(),position,draft:text.value,reply:extras.state.reply&&{id:extras.state.reply.id,body:extras.state.reply.body,order:extras.state.reply.order}}));}catch{}
+   order:orderFeed.snapshot(),position,draft:text.value,reply:extras.state.reply&&{id:extras.state.reply.id,body:extras.state.reply.body,order:extras.state.reply.order,card:extras.state.reply.card}}));}catch{}
  }
  function restoreView(threadId){
   if(!viewKey()||requested||productRequestThread||paymentHelp||window.MirpanelPreview||window.MirpanelManagement)return;

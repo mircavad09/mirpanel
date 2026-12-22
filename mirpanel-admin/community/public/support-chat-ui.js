@@ -1,3 +1,4 @@
+import {mountSupportLinkPicker,appendSupportLinks} from './support-link-picker.js?v=support-y-1';
 import {prepareSupportImage,supportImageBytes} from './support-image.js?v=mobile-images-1';
 import {problemMessage} from './support-problem-ui.js?v=mobile-images-1';
 import {supportAwayTitle,supportAwayText,supportProblemConfirmation} from './support-staff-display.js?v=support-design-a-1';
@@ -5,8 +6,8 @@ import {messageEmoji} from './support-emoji-art.js?v=composer-20261127';
 import {linkify} from './support-linkify.js?v=1';
 import {mountSupportEmoji} from './support-emoji.js?v=emoji-14';
 const supportStyle=document.querySelector('link[data-support-chat-v3]');
-if(supportStyle)supportStyle.href='/community-assets/support-chat-next.css?v=support-send-p-1';
-else{const v3=document.createElement('link');v3.rel='stylesheet';v3.href='/community-assets/support-chat-next.css?v=support-send-p-1';v3.dataset.supportChatV3='';document.head.append(v3);}
+if(supportStyle)supportStyle.href='/community-assets/support-chat-next.css?v=support-y-1';
+else{const v3=document.createElement('link');v3.rel='stylesheet';v3.href='/community-assets/support-chat-next.css?v=support-y-1';v3.dataset.supportChatV3='';document.head.append(v3);}
 if(!document.querySelector('link[data-support-messenger]')){const css=document.createElement('link');css.rel='stylesheet';css.href='/community-assets/support-messenger.css?v=messenger-20261128';css.dataset.supportMessenger='';document.head.append(css);}
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const ICONS={emoji:'M8.5 14.5s1.3 1.8 3.5 1.8 3.5-1.8 3.5-1.8M9 9.5h.01M15 9.5h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',attach:'m21 11.5-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9',bolt:'M13 2 4.5 13.5H12L11 22l8.5-11.5H12z',send:'M12 19V5m-6 6 6-6 6 6',reply:'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',close:'M6 6l12 12M18 6 6 18'};
@@ -51,7 +52,7 @@ export function highlightSupportMessage(node){
 }
 // One composer for the customer widget and the team chat: rounded box, emoji + file on the left, yellow send on the right.
 // templates (team only): async ()=>[{text}] — ⚡ button and "/" open a searchable list; a click puts the text into the box.
-export function supportComposer(form,text,{state={},upload,download,error,changed=()=>{},templates=null,quickStrip=false,problemTemplate=null}){
+export function supportComposer(form,text,{state={},upload,download,error,changed=()=>{},templates=null,quickStrip=false,problemTemplate=null,linkCatalog=null}){
  form.classList.add('sc-compose');
  const quote=el('div',null,'sc-quote'),preview=el('div',null,'sc-preview'),bar=el('div',null,'sc-bar'),tools=el('div',null,'sc-tools'),emoji=el('button',null,'sc-tool sc-emoji-button'),attach=el('button',null,'sc-tool sc-attach'),input=el('input'),picker=el('div',null,'sc-emojis');
  emoji.innerHTML=icon('emoji');attach.innerHTML=icon('attach');
@@ -61,6 +62,7 @@ export function supportComposer(form,text,{state={},upload,download,error,change
  if(templates){quick=el('button',null,'sc-tool sc-templates-button');quick.type='button';quick.innerHTML=icon('bolt');quick.setAttribute('aria-label',tr('chat.templates','Hazır mesajlar'));quick.title=tr('chat.templates','Hazır mesajlar');quick.setAttribute('aria-expanded','false');bar.append(quick);}
  if(submit){submit.replaceChildren();submit.insertAdjacentHTML('afterbegin',icon('send'));submit.classList.add('sc-send');bar.append(submit);}
  form.prepend(quote,preview,bar);bar.after(picker);
+ const links=linkCatalog?mountSupportLinkPicker({form,tools,bar,state,load:linkCatalog,changed,paint,error}):null;
  const problemNote=problemTemplate?el('div',null,'sc-quote sc-problem-note'):null;
  if(problemNote){
   const label=el('span','🛠 Məhsulu seçin düyməsi əlavə olunacaq','sc-quote-text'),cancel=el('button',null,'sc-quote-close');
@@ -84,12 +86,13 @@ export function supportComposer(form,text,{state={},upload,download,error,change
  }
  const cancelEdit=()=>{if(!state.edit)return;text.value=state.edit.previous;delete state.edit;changed();paint();text.focus({preventScroll:true});};
  function paint(){
+  links?.render();
   if(problemNote){if(state.edit||state.file||!text.value.trim())delete state.problemPrompt;problemNote.hidden=!state.problemPrompt;}
   quote.replaceChildren();quote.hidden=!state.reply&&!state.edit;
   if(!quote.hidden){
-   const box=el('div',null,'sc-quote-text'),m=state.reply;
-   box.append(el('strong',state.edit?tr('chat.editing','✎ Mesajı düzənlə'):(m.order?tr('chat.order','Sifariş bildirişi'):who(m))+quoteTime(m)));
-   if(!state.edit)quoteContent(box,m,download);
+   const box=el('div',null,'sc-quote-text'),m=state.reply,card=m?.order||m?.card;
+   box.append(el('strong',state.edit?tr('chat.editing','✎ Mesajı düzənlə'):(card?m.body:who(m))+quoteTime(m)));
+   if(!state.edit){if(card)box.append(el('span','karta cavab yazırsınız','sc-quote-preview'));else quoteContent(box,m,download);}
    const cancel=el('button',null,'sc-quote-close');cancel.innerHTML=icon('close');cancel.type='button';cancel.setAttribute('aria-label',tr('chat.cancelAction','Ləğv et'));
    cancel.onclick=()=>{if(state.edit){cancelEdit();return;}delete state.reply;changed();paint();text.focus({preventScroll:true});};
    quote.append(box,cancel);
@@ -115,7 +118,7 @@ export function supportComposer(form,text,{state={},upload,download,error,change
   const images=[...(e.clipboardData?.items||[])].filter(x=>x.kind==='file').map(x=>x.getAsFile()).filter(Boolean);
   if(!images.length)return;e.preventDefault();void addFiles(images);
  };
- const fill=()=>form.classList.toggle('sc-has-text',!!text.value.trim()||!!state.file);
+ const fill=()=>form.classList.toggle('sc-has-text',!!text.value.trim()||!!state.file||!!state.links?.length);
  // Quick replies: popover above the box (bottom sheet on phones), search, "/" shortcut.
  let list=[],slash=false,active=0;
  const strip=quickStrip&&quick?el('div',null,'sc-quick-strip'):null;
@@ -183,7 +186,7 @@ export function supportComposer(form,text,{state={},upload,download,error,change
  text.addEventListener('keydown',e=>{if(slash&&keys(e))return;if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&matchMedia('(pointer:fine)').matches){e.preventDefault();form.requestSubmit();}});
  form.addEventListener('submit',()=>setTimeout(fill),true);
  if(quick){void Promise.resolve().then(()=>templates()).then(l=>{if(!list.length)list=l||[];drawStrip();}).catch(()=>{});if(state.templatesOpen)queueMicrotask(()=>void openSheet());}
- paint();fill();return {state,edit(m){const previous=state.edit?.previous??text.value;state.edit={id:m.id,previous};text.value=m.body;changed();paint();text.focus({preventScroll:true});},cancelEdit,reply(m,{focus=true}={}){if(state.edit)cancelEdit();state.reply=m;changed();paint();if(focus)text.focus({preventScroll:true});},clear(){delete state.preparing;delete state.reply;delete state.file;delete state.files;delete state.uploadId;delete state.attachmentId;delete state.edit;delete state.problemPrompt;paint();changed();fill();},async payload(snapshot=state,sendFile=upload){if(snapshot.problemPrompt)return {problemAction:'prompt'};if(snapshot.file&&!snapshot.attachmentId){const d=await sendFile({clientId:snapshot.uploadId,name:snapshot.file.name,mime:'image/jpeg',base64:snapshot.base64});snapshot.attachmentId=d.id;}return {...(snapshot.reply?{[snapshot.reply.order?'orderEventId':'replyTo']:snapshot.reply.id}:{}),...(snapshot.attachmentId?{attachmentId:snapshot.attachmentId}:{})};}};
+ paint();fill();return {state,edit(m){const previous=state.edit?.previous??text.value;state.edit={id:m.id,previous};text.value=m.body;changed();paint();text.focus({preventScroll:true});},cancelEdit,reply(m,{focus=true}={}){if(state.edit)cancelEdit();state.reply=m;changed();paint();if(focus)text.focus({preventScroll:true});},clear(){delete state.preparing;delete state.reply;delete state.file;delete state.files;delete state.uploadId;delete state.attachmentId;delete state.edit;delete state.problemPrompt;delete state.links;paint();changed();fill();},async payload(snapshot=state,sendFile=upload){if(snapshot.problemPrompt)return {problemAction:'prompt'};if(snapshot.file&&!snapshot.attachmentId){const d=await sendFile({clientId:snapshot.uploadId,name:snapshot.file.name,mime:'image/jpeg',base64:snapshot.base64});snapshot.attachmentId=d.id;}return {...(snapshot.links?.length?{links:snapshot.links.map(x=>({type:x.type,id:x.id}))}:{}),...(snapshot.reply?{[snapshot.reply.order?'orderEventId':'replyTo']:snapshot.reply.id}:{}),...(snapshot.attachmentId?{attachmentId:snapshot.attachmentId}:{})};}};
 }
 const vector=(path,cls='')=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','1.7');s.setAttribute('aria-hidden','true');if(cls)s.setAttribute('class',cls);const p=document.createElementNS(s.namespaceURI,'path');p.setAttribute('d',path);s.append(p);return s;};
 const copyStates=new Map();
@@ -268,17 +271,18 @@ export function supportMessage(m,{className,reply,download,mediaUrl,jump,own=fal
  row.classList.toggle('sc-own',own);row.classList.toggle('sc-grouped',grouped);const bubble=el('div',null,'sc-bubble'),name=m.sender==='customer'?(m.name||'Müştəri'):m.sender==='staff'?(m.name||'Əməkdaş'):'MirPanel köməkçisi';
  if((m.sender==='staff'||m.sender==='customer')&&!own){const avatar=el('span',null,'sc-avatar');avatar.setAttribute('aria-label',name);avatar.textContent=name.split(/\s+/).filter(Boolean).map(s=>s[0]).slice(0,2).join('');if(teamPhoto||/^\/api\/team\/avatar\/(?:[a-f0-9-]{36}|owner)\?v=\d+$/i.test(m.avatarUrl||'')||/^\/api\/community\/media\/[a-f0-9-]{36}\.webp$/i.test(m.avatarUrl||'')||/^\/community-assets\/avatar-[a-z]+\.webp$/.test(m.avatarUrl||'')){const img=el('img');img.src=teamPhoto||m.avatarUrl;img.alt='';img.onerror=()=>{img.remove();avatar.textContent=name.split(/\s+/).filter(Boolean).map(s=>s[0]).slice(0,2).join('');};avatar.replaceChildren(img);}row.append(avatar);}
  bubble.append(el('strong',name,'sc-author'));
- if(m.orderReply)bubble.append(linkify(el('div',null,'sc-message-quote'),m.orderReply.body));
+ if(m.orderReply?.body){const q=el('button',m.orderReply.body,'sc-message-quote sc-quote-jump');q.type='button';q.onclick=()=>jump(m.orderReply.id);bubble.append(q);}
  if(m.reply&&!m.deleted_at){
   const self=m.sender==='customer'&&m.reply.sender==='customer',en=window.MirpanelTeam?.role==='seller';
-  const q=el('div',null,'sc-message-quote sc-compact-quote'),go=el('button',self?(en?'Self':'Özü'):who(m.reply),'sc-quote-jump');
+  const q=el('div',null,'sc-message-quote sc-compact-quote'),go=el('button',m.reply.card?m.reply.body:self?(en?'Self':'Özü'):who(m.reply),'sc-quote-jump');
   go.type='button';go.dataset.i18nSkip='';go.setAttribute('aria-label',en?'Go to original message':'İlkin mesaja keç');go.onclick=()=>jump(m.reply.id);
-  q.append(go);quoteContent(q,m.reply,download);q.onclick=e=>{if(!e.target.closest('a,button'))jump(m.reply.id);};bubble.append(q);
+  q.append(go);if(!m.reply.card)quoteContent(q,m.reply,download);q.onclick=e=>{if(!e.target.closest('a,button'))jump(m.reply.id);};bubble.append(q);
   if(self){row.classList.add('sc-self-reply');row.prepend(bubble.querySelector('.sc-author'));}
  }const isImage=!!(m.attachment&&IMAGE_MIME.has(m.attachment.mime)),caption=isImage?String(m.body||'').trim():'',body=el('p');if(window.MirpanelTeam){body.dataset.i18nSkip='';const quote=bubble.querySelector('.sc-message-quote span');if(quote)quote.dataset.i18nSkip='';}
  // Image messages: no frame; the picture fills the bubble, the time sits on it, a real caption goes below.
  let media=null;if(isImage){bubble.classList.add('sc-has-image');media=el('div',null,'sc-media');media.append(mediaUrl?imageDirect(m.attachment,mediaUrl(m.attachment.id),download):imagePreview(m.attachment,download));bubble.append(media);if(caption&&caption!=='Fayl'&&caption!==m.attachment.name){linkify(body,caption,messageEmoji);body.classList.add('sc-caption');bubble.append(body);}}else{linkify(body,m.deleted_at?deleted():m.body||'',messageEmoji);bubble.append(body);}
 
+ if(!m.deleted_at&&m.orderReply?.links?.length)appendSupportLinks(bubble,m.orderReply.links,{staff:className?.startsWith('ps-message')});
  const problem=problemMessage(m,{openForm:problemForm,openOrder:problemOrder,preview:file=>mediaUrl?imageDirect(file,mediaUrl(file.id),download):imagePreview(file,download)});if(problem)bubble.append(problem);
  if(m.attachment&&!isImage){const a=el('button','📎 '+m.attachment.name,'sc-file');a.type='button';a.onclick=async()=>{a.disabled=true;try{const f=await download(m.attachment.id),bytes=Uint8Array.from(atob(f.base64),c=>c.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:f.mime})),link=el('a');link.href=url;link.download=f.name;link.rel='noopener';link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}catch(e){a.textContent='Yenidən aç: '+m.attachment.name;a.title=e.message;}finally{a.disabled=false;}};bubble.append(a);}
  const meta=el('small',null,'sc-meta');if(own&&!m.pending&&(m.sender==='customer'||m.sender==='staff')){const receipt=el('span',null,'sc-receipt'+(m.read?' is-read':''));receipt.setAttribute('aria-label',m.read?'Oxundu':'Göndərildi');receipt.title=m.read?'Oxundu':'Göndərildi';receipt.append(vector('M1.5 12.5 5.5 16.5 14.5 6M8.5 13.5 11.5 16.5 20.5 6'));meta.append(receipt);}if(m.created_at)meta.append(el('time',new Date(m.created_at).toLocaleTimeString('az-AZ',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit'})));if(m.pending)meta.append(el('span','Göndərilir…','sc-pending'));if(media){meta.classList.add('sc-meta-overlay');media.append(meta);}else bubble.append(meta);row.append(bubble);
@@ -291,7 +295,7 @@ export function supportMessage(m,{className,reply,download,mediaUrl,jump,own=fal
  }
  if(m.deleted_at)return row;
  const actions=el('div',null,'sc-message-actions'),copy=el('button',null,'sc-copy');copy.type='button';copy.setAttribute('aria-label','Mesajı kopyala');copy.title='Mesajı kopyala';copy.append(vector('M8 8h12v13H8zM16 8V3H3v13h5'));for(const [id,s] of copyStates)if(s.until<Date.now())copyStates.delete(id);const feedback=el('span',copyStates.get(m.id)?.text||'','sc-copy-state');feedback.setAttribute('role','status');const showCopy=text=>{copyStates.set(m.id,{text,until:Date.now()+1800});if(copyStates.size>100)copyStates.delete(copyStates.keys().next().value);feedback.textContent=text;for(const node of document.querySelectorAll('[data-message-id]'))if(node.dataset.messageId===m.id)node.querySelector('.sc-copy-state')?.replaceChildren(document.createTextNode(text));setTimeout(()=>{if((copyStates.get(m.id)?.until||0)<=Date.now()){copyStates.delete(m.id);for(const node of document.querySelectorAll('[data-message-id]'))if(node.dataset.messageId===m.id)node.querySelector('.sc-copy-state')?.replaceChildren();}},1850);};copy.onclick=async()=>{if(m.attachment&&IMAGE_MIME.has(m.attachment.mime)){const r=await copyImage(()=>imageUrl(m.attachment,download));showCopy(r.text);return;}try{await navigator.clipboard.writeText(m.attachment&&(!m.body||m.body==='Fayl')?m.attachment.name:m.body||'');showCopy(tr('chat.copied','Kopyalandı'));}catch{showCopy(tr('chat.copyFailed','Kopyalama alınmadı'));}};actions.append(copy);
- if(m.id!=='welcome'){const b=el('button',null,'sc-reply');b.innerHTML=icon('reply');b.title=tr('chat.reply','Cavab ver');b.type='button';b.setAttribute('aria-label','Mesaja cavab ver');b.onclick=()=>reply(m);actions.append(b);}row.append(actions,feedback);
+ if(m.id!=='welcome'){const b=el('button',null,'sc-reply');b.innerHTML=icon('reply');b.title=tr('chat.reply','Cavab ver');b.type='button';b.setAttribute('aria-label','Mesaja cavab ver');b.onclick=()=>reply(m.problemPayload?.kind==='report'?{id:m.id,card:true,body:['Problem',m.problemPayload.title,m.problemPayload.orderCode?'№'+m.problemPayload.orderCode:null].filter(Boolean).join(' · ')}:m);actions.append(b);}row.append(actions,feedback);
  if(menu&&m.id!=='welcome'&&!m.pending&&['staff','customer','bot'].includes(m.sender))messageMenu(row,actions,m,{...menu,copy,reply});
  return row;
 }
@@ -374,7 +378,7 @@ function confirmMessageDelete(){
 }
 export function supportPendingMessage(p,sender,className,retry){
  const image=p.draft?.file&&p.draft.base64;
- const row=supportMessage({id:'pending:'+p.id,client_id:p.id,sender,body:p.body||'',orderReply:p.draft?.reply?.order?p.draft.reply:null,pending:true},{className,own:true,reply:()=>{},download:()=>{},jump:()=>{}});row.dataset.pending=p.id;
+ const row=supportMessage({id:'pending:'+p.id,client_id:p.id,sender,body:p.body||'',orderReply:{...(p.draft?.reply?.order?p.draft.reply:{}),links:p.draft?.links?.map(x=>({type:x.type,id:x.id}))},pending:true},{className,own:true,reply:()=>{},download:()=>{},jump:()=>{}});row.dataset.pending=p.id;
  const label=row.querySelector('.sc-pending');label.textContent=p.failed?'⚠ Getmədi':'⏳ göndərilir';
  if(image){
   const url='data:image/jpeg;base64,'+p.draft.base64,photo=el('img'),open=el('button',null,'sc-image sc-pending-image is-ready');

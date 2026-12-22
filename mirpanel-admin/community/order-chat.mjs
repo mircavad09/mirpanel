@@ -80,30 +80,34 @@ async function customerCancellations(db,user,{orderId=null,page=0}={}){
 }
 export async function resolveOrderChatReply(db,user,id){
  const [order,kind,item,...extra]=typeof id==='string'?id.split(':'):[];
- if(extra.length||!uuid.test(order||'')||!['paid','completed','cancelled'].includes(kind))return null;
+ if(extra.length||!uuid.test(order||''))return null;
+ if(kind==='replacement'&&item==null)return (await problemStockChatCards(db,user,{noticeId:order})).find(event=>event.id===id)||null;
+ const fallback=async()=> (await adminOrderChatTimeline(db,user,{orderId:order})).find(event=>event.id===id)||null;
+ if(kind==='preparing'&&item==null)return fallback();
+ if(!['paid','completed','cancelled'].includes(kind))return null;
  if(item!=null){
   if(kind!=='completed'||!/^\d{1,5}$/.test(item))return null;
   const {rows:[{events}]}=await db.query(`select to_regclass('${itemTable}') events`);
-  if(!events)return null;
+  if(!events)return fallback();
   const {rows:[row]}=await db.query(`select order_id,'completed' kind,card,item_index from ${itemTable} e
    where order_id=$1 and item_index=$2 and user_id=$3 and ${stillOwned}`,[order,Number(item),user]);
-  return row?publicEvent(row):null;
+  return row?publicEvent(row):fallback();
  }
  if(kind==='cancelled')return (await customerCancellations(db,user,{orderId:order})).items[0]||null;
  const {rows:[{events}]}=await db.query("select to_regclass('mirpanel_community.order_chat_events') events");
- if(!events)return null;
+ if(!events)return fallback();
  const {rows:[row]}=await db.query(`select order_id,kind,card,opened_at from ${table} e
   where order_id=$1 and kind=$2 and user_id=$3 and ${stillOwned}`,[order,kind,user]);
- return row?publicEvent((await resolveLegacyCards(db,[row]))[0]):null;
+ return row?publicEvent((await resolveLegacyCards(db,[row]))[0]):fallback();
 }
 // Admin reads the existing notification stream without claiming or creating events.
-export async function adminOrderChatTimeline(client,user){
+export async function adminOrderChatTimeline(client,user,{orderId=null}={}){
  const {rows:[tables]}=await client.query(`select to_regclass('${table}') events,to_regclass('${itemTable}') item_events,
   to_regclass('mirpanel_community.epoint_purchases') purchases`);
  const saved=tables.events?(await client.query(`select e.order_id,e.kind,e.card,e.opened_at,to_jsonb(e)->>'read_at' read_at from ${table} e
-  where e.user_id=$1 and ${stillOwned} order by e.event_at desc,e.order_id,e.kind limit 100`,[user])).rows:[];
+  where e.user_id=$1 and ($2::uuid is null or e.order_id=$2) and ${stillOwned} order by e.event_at desc,e.order_id,e.kind limit 100`,[user,orderId])).rows:[];
  if(tables.item_events)saved.push(...(await client.query(`select e.order_id,'completed' kind,e.card,e.item_index from ${itemTable} e
-  where e.user_id=$1 and ${stillOwned} order by e.event_at desc,e.order_id,e.item_index limit 100`,[user])).rows);
+  where e.user_id=$1 and ($2::uuid is null or e.order_id=$2) and ${stillOwned} order by e.event_at desc,e.order_id,e.item_index limit 100`,[user,orderId])).rows);
  const paidAt=tables.purchases?`(select min(p.paid_at) from mirpanel_community.epoint_purchases p
   where p.order_id=o.id and p.user_id=$1)`:'null::timestamptz';
  const {rows}=await client.query(`with recent as (
@@ -111,12 +115,14 @@ export async function adminOrderChatTimeline(client,user){
    o.created_at,o.approved_at,o.completed_at,o.payment_source,o.payment_confirmed,o.checkout_snapshot,
    o.fulfillment_cancellation,to_jsonb(o)->>'rejected_at' rejected_at,to_jsonb(o)->>'rejection_reason' rejection_reason
   from mirpanel_community.community_order_owners l join public.payment_orders o on o.id=l.order_id
-  where l.user_id=$1 and (o.payment_confirmed or o.status in ('approved','completed','cancelled','canceled') or o.fulfillment_cancellation is not null)
+  where l.user_id=$1 and ($2::uuid is null or o.id=$2) and (o.payment_confirmed or o.status in ('approved','completed','cancelled','canceled') or o.fulfillment_cancellation is not null)
   order by o.updated_at desc,o.id limit 50
  )
- select o.*, ${paidAt} provider_paid_at, coalesce(del.records,'[]'::jsonb) delivery_records from recent o
+ select o.id,o.order_code,o.product_id,o.product_title,o.plan_name,o.quantity,o.amount,o.currency,o.status,
+  o.created_at,o.approved_at,o.completed_at,o.payment_source,o.payment_confirmed,o.checkout_snapshot,o.fulfillment_cancellation,o.rejected_at,o.rejection_reason,
+  ${paidAt} provider_paid_at, coalesce(del.records,'[]'::jsonb) delivery_records from recent o
  left join lateral (select ${deliveryFacts} records
-  from mirpanel_community.customer_order_deliveries d where d.order_id=o.id and ${liveDeliverySQL()}) del on true`,[user]);
+  from mirpanel_community.customer_order_deliveries d where d.order_id=o.id and ${liveDeliverySQL()}) del on true`,[user,orderId]);
  const cards=new Map();
  for(const order of rows){
   const add=card=>{const id=eventId(order.id,card.kind,partialItem(card));cards.set(id,{...card,id,orderId:order.id});};
@@ -133,7 +139,7 @@ export async function adminOrderChatTimeline(client,user){
  }
  // A stored card is exactly the snapshot the buyer sees, even after later edits.
  for(const row of await resolveLegacyCards(client,saved)){const event=publicEvent(row);cards.set(event.id,{...event,orderId:row.order_id,customerRead:!!row.read_at});}
- for(const card of await problemStockChatCards(client,user))cards.set(card.id,card);
+ if(!orderId)for(const card of await problemStockChatCards(client,user))cards.set(card.id,card);
  const rank={paid:0,preparing:1,completed:2,cancelled:3,replacement:4};
  return [...cards.values()].sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)||rank[a.kind]-rank[b.kind]);
 }
@@ -211,7 +217,7 @@ export async function orderBellItems(pool,user){
   o.checkout_snapshot->'epointPayment'->>'fulfillmentHold' hold,
   count(*) filter(where e.read_at is null) over() unread
   from ${table} e join public.payment_orders o on o.id=e.order_id
-  where e.user_id=$1 and ${stillOwned} order by e.event_at desc,e.kind asc limit 50`,[user]);
+  where e.user_id=$1 and ($2::uuid is null or e.order_id=$2) and ${stillOwned} order by e.event_at desc,e.kind asc limit 50`,[user]);
  return {unread:Number(rows[0]?.unread||0),items:rows.map(r=>({messageId:'order:'+r.order_id+':'+r.kind,createdAt:r.event_at,readAt:r.read_at,
   kind:r.kind==='completed'?'completed':r.status==='cancelled'?'cancelled':r.completed||r.hold==='true'?'payment':'preparing',
   text:r.kind==='completed'?'Sifariş tamamlandı':r.status==='cancelled'?'Sifariş ləğv edildi':r.completed||r.hold==='true'?'Ödəniş qəbul edildi':'Sifarişiniz hazırlanır',

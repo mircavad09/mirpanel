@@ -1,9 +1,9 @@
 import {visiblePoll} from './visible-poll.js';
-import {orderChatCard} from './order-chat-cards.js?v=support-q-1';
+import {orderChatCard} from './order-chat-cards.js?v=support-y-1';
 import {openSupportOrders,supportDate} from './support-orders.js?v=support-q-1';
 import {supportProfilePanel} from './support-profile-panel.js?v=support-q-1';
 import {supportLiveFeed} from './support-live-client.js?v=support-admin-20261128';
-import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage} from './support-chat-ui.js?v=support-send-p-1';
+import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage} from './support-chat-ui.js?v=support-y-1';
 import {staffSupportDay} from './support-staff-display.js?v=support-q-1';
 import {supportOutbox} from './support-outbox.js?v=support-send-p-1';
 import {createSupportNotifier} from './support-notifications.js?v=notice-1';
@@ -423,7 +423,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
     if(['staff','system','bot'].includes(m.sender))m.read=BigInt(m.seq)<=BigInt(thread.thread.customerReadSeq||0);
    }
    const fingerprint=JSON.stringify([id,thread.thread,data.threads?.find(t=>t.id===id)?.assigned_to,thread.customerPresence?.online,thread.typingUntil,thread.aiFailure,thread.openProblem,thread.orderEvents,[...messages.values()]]);
-   if(full||(!detail.querySelector('.ps-more[open],.sc-message-menu:popover-open')&&fingerprint!==detailFingerprint)||!detail.querySelector('textarea')){detailFingerprint=fingerprint;detailView();}
+   if(full||(!detail.querySelector('.ps-more[open],.sc-message-menu:popover-open,.sc-link-picker:not([hidden])')&&fingerprint!==detailFingerprint)||!detail.querySelector('textarea')){detailFingerprint=fingerprint;detailView();}
    outbox.acknowledge([...messages.values()],'staff');saveThread();paintViewers();await acknowledge();
   }catch(error){
    if(!active())return;
@@ -551,10 +551,10 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   const hasOlder=thread.more||(thread.previousThreads||[]).some(p=>!loadedPrevious.has(p.id));
   if(hasOlder)log.append(btn(thread.more?tr('chat.olderMessages','Əvvəlki mesajlar'):tr('chat.olderChat','Əvvəlki yazışma'),older));
   log.addEventListener('scroll',()=>{if(log.scrollTop<80&&hasOlder)void older();});
-  const jump=async messageId=>{const signal=historyRead?.signal;for(let i=0;i<30&&id===selected&&!signal?.aborted;i++){const n=[...detail.querySelectorAll('[data-message-id]')].find(x=>x.dataset.messageId===messageId);if(n){n.scrollIntoView({block:'center'});highlightSupportMessage(n);return;}if(!thread.more||thread.provisional)return;const first=Math.min(...[...messages.values()].map(x=>Number(x.seq))),d=await api('thread',null,'?id='+id+'&before='+first,{signal});if(id!==selected||signal?.aborted)return;for(const m of d.messages)messages.set(m.id,m);thread.more=d.more;detailView();}};
+  const jump=async messageId=>{const signal=historyRead?.signal;for(let i=0;i<30&&id===selected&&!signal?.aborted;i++){const n=[...detail.querySelectorAll('[data-message-id],[data-order-chat]')].find(x=>(x.dataset.messageId===messageId||x.dataset.orderChat===messageId));if(n){n.scrollIntoView({block:'center'});highlightSupportMessage(n);return;}if(!thread.more||thread.provisional)return;const first=Math.min(...[...messages.values()].map(x=>Number(x.seq))),d=await api('thread',null,'?id='+id+'&before='+first,{signal});if(id!==selected||signal?.aborted)return;for(const m of d.messages)messages.set(m.id,m);thread.more=d.more;detailView();}};
   const ordered=[...messages.values()].sort((a,b)=>Number(a.seq)-Number(b.seq));let lastPrev=null,dayLabel='';const events=thread.orderEvents||[];
   const divider=stamp=>{const day=staffSupportDay(stamp);if(day&&day!==dayLabel){dayLabel=day;log.append(el('div',day,'ps-message-day'));}};
-  const appendEvent=event=>{divider(event.at);log.append(orderChatCard(event,{admin:true,...(!admin&&canOrders?{openOrder:(orderId,trigger)=>showOrders(id,trigger,orderId)}:{})}));};
+  const appendEvent=event=>{divider(event.at);log.append(orderChatCard(event,{admin:true,reply:m=>composer.reply(m),...(!admin&&canOrders?{openOrder:(orderId,trigger)=>showOrders(id,trigger,orderId)}:{})}));};
   const deliveredIds=new Set(ordered.filter(m=>m.sender==='staff').map(m=>m.client_id));
   const pendingMessages=[...outbox.items.values()].filter(p=>p.threadId===selected&&!deliveredIds.has(p.id));
   const pendingKey=p=>p?.author?.team_author_id;
@@ -607,10 +607,10 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   send.addEventListener('pointerdown',event=>{if(event.button===0)event.preventDefault();});
   if(!extraStates.has(selected))extraStates.set(selected,{});const composerId=selected,claimKeys=new Map();
   const composerThreadData=thread;const claimIfNeeded=async()=>{if(composerThreadData.thread.assigned)return;if(!claimKeys.has(composerId))claimKeys.set(composerId,crypto.randomUUID());await api('claim',{threadId:composerId,requestId:claimKeys.get(composerId)});composerThreadData.thread.assigned=true;composerThreadData.needsClaim=false;};
-  composer=supportComposer(form,text,{state:extraStates.get(selected),download:id=>api('file',null,'?id='+encodeURIComponent(selected)+'&fileId='+encodeURIComponent(id)),upload:async b=>{await claimIfNeeded();return api('upload',{...b,threadId:composerId});},error:m=>{if(aborted(m))return;sendState.textContent=m;status.textContent=m;},changed:()=>{sendKeys.delete(composerId);syncSend();},templates:async o=>(await window.MirpanelSupportTemplates?.(o))||[],quickStrip:true,problemTemplate:{text:'🛠 Problem formu',body:'Zəhmət olmasa, problem olan məhsulu seçin.'}});const currentComposer=composer;
+  composer=supportComposer(form,text,{state:extraStates.get(selected),linkCatalog:()=>api('linkcatalog'),download:id=>api('file',null,'?id='+encodeURIComponent(selected)+'&fileId='+encodeURIComponent(id)),upload:async b=>{await claimIfNeeded();return api('upload',{...b,threadId:composerId});},error:m=>{if(aborted(m))return;sendState.textContent=m;status.textContent=m;},changed:()=>{sendKeys.delete(composerId);syncSend();},templates:async o=>(await window.MirpanelSupportTemplates?.(o))||[],quickStrip:true,problemTemplate:{text:'🛠 Problem formu',body:'Zəhmət olmasa, problem olan məhsulu seçin.'}});const currentComposer=composer;
   text.addEventListener('focus',()=>{form.classList.add('ps-writing');if(mobile.matches&&nearBottom(log))stickLatest();});
   text.addEventListener('blur',()=>form.classList.remove('ps-writing'));
-  function syncSend(){send.disabled=!!currentComposer.state.preparing||(currentComposer.state.edit?(busy||!text.value.trim()):(thread.canReply===false||thread.thread.status==='closed'||(!text.value.trim()&&!currentComposer.state.file)));}
+  function syncSend(){send.disabled=!!currentComposer.state.preparing||(currentComposer.state.edit?(busy||!text.value.trim()):(thread.canReply===false||thread.thread.status==='closed'||(!text.value.trim()&&!currentComposer.state.file&&!currentComposer.state.links?.length)));}
   form.addEventListener('support-idle',syncSend);text.oninput=()=>{recordActivity();if(!thread.provisional)reportTyping(composerId,!!text.value.trim());drafts.set(composerId,text.value);sendKeys.delete(composerId);sendStates.delete(composerId);syncSend();};syncSend();
   renderPending();
   form.onsubmit=async e=>{
@@ -623,11 +623,11 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
     catch(error){say(error);}finally{syncSend();}
     return;
    }
-   if(!body&&!draft.file)return;
+   if(!body&&!draft.file&&!draft.links?.length)return;
    reportTyping(composerId,false);
    text.value='';text.style.height='';forceLatest=true;drafts.set(composerId,'');currentComposer.clear();text.focus({preventScroll:true});
    const files=draft.files?.length?draft.files:[{}];
-   for(const [index,file] of files.entries())outbox.enqueue({body:index===0?body:'',draft:{...draft,...file},threadId:composerId,payload:file.file||draft.problemPrompt?undefined:{...(draft.reply?{[draft.reply.order?'orderEventId':'replyTo']:draft.reply.id}:{}),...(draft.attachmentId?{attachmentId:draft.attachmentId}:{})},claim:claimIfNeeded,composer:currentComposer,author:thread?.me});
+   for(const [index,file] of files.entries())outbox.enqueue({body:index===0?body:'',draft:{...draft,...file,...(index===0?{}:{links:[]})},threadId:composerId,payload:file.file||draft.problemPrompt?undefined:{...(index===0&&draft.links?.length?{links:draft.links.map(x=>({type:x.type,id:x.id}))}:{}),...(draft.reply?{[draft.reply.order?'orderEventId':'replyTo']:draft.reply.id}:{}),...(draft.attachmentId?{attachmentId:draft.attachmentId}:{})},claim:claimIfNeeded,composer:currentComposer,author:thread?.me});
   };
   text.dataset.threadId=selected;
   if(focused){text.focus({preventScroll:true});text.setSelectionRange(...selection);}
