@@ -1,3 +1,12 @@
+import {createHash} from 'node:crypto';
+// Deterministic ledger key: one late credit per closed attempt, ever.
+export const lateCreditKey=id=>{const h=createHash('md5').update('late-epoint:'+id).digest('hex');return h.slice(0,8)+'-'+h.slice(8,12)+'-4'+h.slice(13,16)+'-8'+h.slice(17,20)+'-'+h.slice(20,32);};
+// Money of an attempt that was written to the balance instead of its order.
+// The ledger entry is the proof; the attempt is finished and blocks nothing.
+export async function lateCreditedCents(c,user,id){
+ const row=(await c.query("select cents from mirpanel_community.wallet_ledger where user_id=$1 and request_id=$2 and kind='purchase_refund'",[user,lateCreditKey(id)])).rows[0];
+ return row?Number(row.cents):null;
+}
 // Call the write guards while holding the same transaction lock as settlement.
 export function previousPaymentPending(id){
  return Object.assign(Error('Əvvəlki ödəniş yoxlanılır. İkinci ödəniş yaradılmadı.'),{status:409,code:'PAYMENT_PREVIOUS_PENDING',paymentRef:id});
@@ -17,7 +26,7 @@ export async function bankAttempts(c,user,items,previous,separateFrom=null){
  if(!tables.purchases)return [];
  const providerFields=tables.requests?'q.id bank_request_id,q.state bank_state,q.result_status,q.candidate_transaction':'null bank_request_id,null bank_state,null result_status,null candidate_transaction';
  const possiblyOpen=tables.requests?"(q.result_status is null or q.result_status not in ('failed','error','returned'))":'true';
- return (await c.query(`select g.*,p.paid_at,g.input->'items'=$2::jsonb matches_items,${providerFields}
+ const rows=(await c.query(`select g.*,p.paid_at,g.created_at>now()-interval '10 minutes' recent,g.input->'items'=$2::jsonb matches_items,${providerFields}
   from mirpanel_community.shop_checkouts g join mirpanel_community.epoint_purchases p on p.id=g.id
   ${tables.requests?'left join mirpanel_community.epoint_checkout_requests q on q.id=g.id':''}
   where g.user_id=$1 and (g.input->>'separateFrom') is not distinct from $4::text
@@ -26,9 +35,21 @@ export async function bankAttempts(c,user,items,previous,separateFrom=null){
    or p.paid_at is null and ${possiblyOpen}
    or g.created_at>now()-interval '10 minutes')
   order by (g.id=$3) desc nulls last,g.created_at desc`,[user,JSON.stringify(items),previous||null,separateFrom])).rows;
+ for(const row of rows)row.late_credited=!row.paid_at&&row.result_status==='success'&&await lateCreditedCents(c,user,row.id)!==null;
+ // Like any other finished attempt, a credited one matters only while recent.
+ return rows.filter(row=>!row.late_credited||separateFrom||row.recent||row.id===previous);
 }
 
-export const bankAttemptTerminal=row=>['failed','error','returned'].includes(row.result_status)||
+// A reference kept by another tab or by Back. Once its own payment is finished
+// it says nothing about a different basket and must not stop that purchase.
+export async function finishedAttempt(pool,user,id){
+ const row=(await pool.query(`select p.paid_at,q.state bank_state,q.result_status,q.candidate_transaction
+  from mirpanel_community.epoint_purchases p join mirpanel_community.epoint_checkout_requests q on q.id=p.id
+  where p.id=$1 and p.user_id=$2`,[id,user])).rows[0];
+ return !!row&&(!!row.paid_at||bankAttemptTerminal(row)||await lateCreditedCents(pool,user,id)!==null);
+}
+
+export const bankAttemptTerminal=row=>row.late_credited===true||['failed','error','returned'].includes(row.result_status)||
  row.bank_state==='declined'&&!row.candidate_transaction;
 
 export async function recentWalletWinner(c,user,items,separateFrom=null){

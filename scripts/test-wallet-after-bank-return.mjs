@@ -134,7 +134,7 @@ try{
   }
   states.set(ref,final);
   if(final==='success'){
-   const debit=shop.checkout(req,owner,{...purchase,mode:'wallet',requestId:id(),previousPayment:ref}).catch(e=>assert.equal(e.code,'PAYMENT_PREVIOUS_PENDING'));
+   const debit=shop.checkout(req,owner,{...purchase,mode:'wallet',requestId:id(),previousPayment:ref}).catch(e=>assert.ok(['PAYMENT_PREVIOUS_PENDING','PAYMENT_ALREADY_PAID'].includes(e.code)));
    await Promise.all([callback(ref),callback(ref),debit]);
    assert.equal((await shop.paymentSelection(req,owner,ref,{force:true})).id,ref);
    assert.equal((await shop.checkout(req,owner,{...purchase,mode:'wallet',requestId:id()})).id,ref);
@@ -164,8 +164,9 @@ try{
     states.set(ref,'success');
     await Promise.all([callback(ref),callback(ref)]);
     const excess=(await pool.query('select * from epoint_excess_payments where payment_id=$1',[ref])).rows;
-    assert.equal(excess.length,1);assert.equal(excess[0].winner_order_id,results[0].orderId);
-    assert.equal(await debitCount(),initialDebits+1);assert.equal(await balance(),0);
+    // Paid from the balance meanwhile: the refused payment's late money goes to the balance once, no second order.
+    assert.equal(excess.length,0);assert.equal((await pool.query('select paid_at from epoint_purchases where id=$1',[ref])).rows[0].paid_at,null);
+    assert.equal(await debitCount(),initialDebits+1);assert.equal(await balance(),549);
    }
   }
   assert.equal(await paidCount(),initialPaid+1);

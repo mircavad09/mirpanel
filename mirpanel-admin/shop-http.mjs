@@ -80,6 +80,7 @@ export async function handleShop({req,res,url,shop,browserOrders,security,readBo
   // The browser closed the request while its body was being read (Node: 'aborted', ECONNRESET). Nobody is waiting
   // for an answer: not a server failure, not a payment failure.
   if(source==='body'&&(req.aborted||req.destroyed||e?.message==='aborted')){console.warn('SHOP_CLIENT_ABORTED',JSON.stringify({stage:path}));if(!res.headersSent&&!res.destroyed){res.statusCode=499;res.end();}return true;}
-  console.error('Shop API',JSON.stringify({stage:path,status:Number(e.status)||503,code:/^[A-Z0-9_]+$/.test(e.code||'')?e.code:'SHOP_ERROR'}));if(!e.status)throw Object.assign(Error(/INVENTORY_EMPTY/.test(e.message)?'Stokda yoxdur.':/PAYMENT_METHOD/.test(e.message)?'Ödəniş kartı hazırda əlçatan deyil.':'Əməliyyatın tamamlanması təsdiqlənmədi. Eyni sorğu ilə yenidən cəhd edin.'),{status:503});throw e;}
+  const blocking=e.status===409&&e.paymentRef&&shop.paymentBlocker?await shop.paymentBlocker(req,e.paymentRef).catch(()=>null):null;
+  console.error('Shop API',JSON.stringify({stage:path,status:Number(e.status)||503,code:/^[A-Z0-9_]+$/.test(e.code||'')?e.code:'SHOP_ERROR',...(blocking?{blocking}:{})}));if(!e.status)throw Object.assign(Error(/INVENTORY_EMPTY/.test(e.message)?'Stokda yoxdur.':/PAYMENT_METHOD/.test(e.message)?'Ödəniş kartı hazırda əlçatan deyil.':'Əməliyyatın tamamlanması təsdiqlənmədi. Eyni sorğu ilə yenidən cəhd edin.'),{status:503});throw e;}
  return true;
 }

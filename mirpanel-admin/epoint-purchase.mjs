@@ -1,8 +1,8 @@
-import {createHash} from 'node:crypto';
 import {capturePaymentFee,feeCents} from './payment-fees.mjs';
 import {ensureBalanceNumbers} from './balance-operation-numbers.mjs';
 import {providerCancellationInfo} from './order-cancellation-info.mjs';
-import {walletWinner} from './payment-return-family.mjs';
+import {walletWinner,lateCreditKey,lateCreditedCents} from './payment-return-family.mjs';
+export {lateCreditKey};
 import {readFile} from 'node:fs/promises';
 import {ensureSchema} from './community/schema-setup.mjs';
 import {ensureEpointFeeSchema,purchaseGuards} from './epoint-schema.mjs';
@@ -26,10 +26,12 @@ export function ensureEpointPurchases(pool){
   installed.set(pool,task);task.catch(()=>installed.delete(pool));
  }return installed.get(pool);
 }
+async function paidAnotherWay(c,p,request){
+ return !!await walletWinner(c,p.user_id,p.id)||(await c.query(`select 1 from mirpanel_community.epoint_purchases w join mirpanel_community.epoint_checkout_requests q on q.id=w.id
+  where coalesce(q.attempt_family,q.id)=$1 and w.id<>$2 and w.user_id=$3 and w.paid_at is not null limit 1`,[request.attempt_family||request.id,p.id,p.user_id])).rowCount>0;
+}
 // Called on the same transaction/row lock as the verified provider settlement.
 // Returning true means this purpose must NEVER fall through to a wallet credit.
-// Deterministic ledger key: one late credit per closed attempt, ever.
-export const lateCreditKey=id=>{const h=createHash('md5').update('late-epoint:'+id).digest('hex');return h.slice(0,8)+'-'+h.slice(8,12)+'-4'+h.slice(13,16)+'-8'+h.slice(17,20)+'-'+h.slice(20,32);};
 export async function settlePurchase(c,result){
  if(!(await c.query("select to_regclass('mirpanel_community.epoint_purchases') present")).rows[0].present)return false;
  const p=(await c.query('select * from mirpanel_community.epoint_purchases where id=$1 for update',[result.id])).rows[0];
@@ -38,9 +40,13 @@ export async function settlePurchase(c,result){
  if(result.status!=='success')return true;
  if(Number(p.cents)!==result.cents||!result.transaction||p.transaction&&p.transaction!==result.transaction)throw fail(409,'Sifariş ödənişi uyğun deyil.');
  const request=(await c.query("select * from mirpanel_community.epoint_checkout_requests where id=$1 for update",[p.id])).rows[0];
- // The customer came back and this attempt was closed (reservation released).
- // A late bank success is never delivered; it goes to the MirPanel balance once.
- if(request&&request.abandon_reason==='customer_returned'&&!p.paid_at){
+ // A repeated callback for money already written to the balance changes nothing.
+ if(!p.paid_at&&await lateCreditedCents(c,p.user_id,p.id)!==null)return true;
+ // This order can no longer be completed: the attempt was closed for another
+ // payment, or the bank had refused it and the same purchase was then paid
+ // another way. The money goes to the MirPanel balance once, never twice.
+ if(request&&!p.paid_at&&(request.abandon_reason==='customer_returned'||
+  ['failed','error','returned'].includes(request.result_status)&&await paidAnotherWay(c,p,request))){
   if(request.user_id!==p.user_id||Number(request.cents)!==Number(p.cents))throw fail(409,'Sifariş ödənişinin əlaqəsi təsdiqlənmədi.');
   const {postLedger}=await import('./shop.mjs');
   const entry=await postLedger(c,{actor:p.user_id,user:p.user_id,key:lateCreditKey(p.id),cents:Number(p.cents),kind:'purchase_refund',reason:'Bağlanmış ödəniş cəhdi bankda sonradan təsdiqləndi — məbləğ MirPanel balansına yazıldı'});
@@ -104,25 +110,16 @@ export async function recordPurchaseStatus(pool,id,status,code){
  }
  await c.query('commit');}catch(e){await c.query('rollback');throw e;}finally{c.release();}
 }
-// The customer is back on the cart. Ask Epoint once; anything but a confirmed
-// success closes the attempt now, releases stock and unblocks checkout. A
-// later signed success is credited to the balance (see settlePurchase).
-export async function closeReturnedPurchase(pool,user,id,{env=process.env,send}={}){
+// The customer is back on the cart: ask Epoint. Only a final bank answer ends
+// the attempt. "new" or no answer proves nothing (the customer may be confirming
+// in the bank app right now), so the order and its reservation stay open.
+export async function checkReturnedPurchase(pool,user,id,{env=process.env,send}={}){
  const row=(await pool.query(`select q.result_status,p.paid_at from mirpanel_community.epoint_checkout_requests q
   join mirpanel_community.epoint_purchases p on p.id=q.id and p.user_id=q.user_id where q.id=$1 and q.user_id=$2 and q.purpose='purchase'`,[id,user])).rows[0];
  if(!row||row.paid_at)return;
  const {reconcileEpoint}=await import('./epoint-reconcile.mjs');
  await pool.query('update mirpanel_community.epoint_checkout_requests set next_check_at=clock_timestamp(),check_started_at=null where id=$1 and user_id=$2',[id,user]);
  await reconcileEpoint(pool,id,{env,user,force:true,...(send?{send}:{})}).catch(()=>{});
- const after=(await pool.query('select p.paid_at,q.result_status from mirpanel_community.epoint_purchases p join mirpanel_community.epoint_checkout_requests q on q.id=p.id where p.id=$1',[id])).rows[0];
- if(after?.paid_at)return;
- const closed=await pool.query(`update mirpanel_community.epoint_checkout_requests set
-  result_status=case when result_status in ('failed','error','returned') then result_status else 'failed' end,
-  result_code=case when result_status in ('failed','error','returned') then result_code else 'customer_returned' end,
-  abandoned_at=coalesce(abandoned_at,clock_timestamp()),abandon_reason='customer_returned',result_checked_at=clock_timestamp(),provider_issue=null
-  where id=$1 and user_id=$2 and result_status<>'success' and not recovery_hold
-   and not exists(select 1 from mirpanel_community.epoint_purchases p where p.id=$1 and p.paid_at is not null) returning result_status,result_code`,[id,user]);
- if(closed.rowCount)await recordPurchaseStatus(pool,id,closed.rows[0].result_status,closed.rows[0].result_code);
 }
 export async function drainEpointPurchases(pool,config){
  if(!(await pool.query("select to_regclass('mirpanel_community.epoint_purchases') present")).rows[0].present)return;
