@@ -1,5 +1,9 @@
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;},money=c=>c===null?'Məlumat yoxdur':(Number(c)/100).toFixed(2)+' AZN';
 const button=(text,fn)=>{const n=el('button',text);n.type='button';n.className='btn';n.onclick=fn;return n;};
+const months=['yanvar','fevral','mart','aprel','may','iyun','iyul','avqust','sentyabr','oktyabr','noyabr','dekabr'];
+const calendar=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',day:'numeric',month:'numeric',year:'numeric'});
+const clock=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+export function bakuDayText(value,year=false){const time=Date.parse(value);if(!Number.isFinite(time))return '—';const p=Object.fromEntries(calendar.formatToParts(time).map(x=>[x.type,x.value]));return Number(p.day)+' '+months[Number(p.month)-1]+(year?' '+p.year:'');}
 export async function renderControlsTab({content,tab,selected,call,valid,initialState={}}){
  const error=el('p');error.setAttribute('role','alert');const safe=fn=>async()=>{try{await fn();}catch(e){error.textContent=e.message;}};
  if(!content.childElementCount)content.replaceChildren(el('p','Yüklənir…'));
@@ -63,13 +67,14 @@ export async function renderControlsTab({content,tab,selected,call,valid,initial
  const copyField=(label,value,accessible)=>{
   const row=field(info,label,value);
   if(!value)return;
+  if(label==='E-poçt'){row.classList.add('uc-email');row.querySelector('div').title=value;}
   const copy=button('',safe(async()=>{await navigator.clipboard.writeText(String(value));copy.title='Kopyalandı';}));
   copy.classList.add('uc-copy');copy.setAttribute('aria-label',accessible);
   addIcon(copy,'M9 9h11v12H9z M15 9V3H4v12h5');row.append(copy);
  };
  copyField('Üzv ID-si',selected.user.memberNumber,'Üzv ID-sini kopyala');
  copyField('E-poçt',identity.email,'E-poçtu kopyala');
- field(info,'Giriş',identity.password_login?'E-poçt və şifrə':'Google ilə giriş');
+ field(info,'Giriş',[identity.google_login?'Google':null,identity.password_login?'E-poçt + şifrə':null].filter(Boolean).join(' · '));
  field(info,'Telefon',profile.phone);
  const social=field(info,'Sosial',null),links=social.lastElementChild;links.replaceChildren();links.className='uc-social';
  for(const [name,value,path] of [
@@ -80,6 +85,32 @@ export async function renderControlsTab({content,tab,selected,call,valid,initial
  ]){
   const chip=el('span',name);chip.className='uc-social-chip';chip.dataset.available=String(!!value);chip.title=value||name;addIcon(chip,path);links.append(chip);
  }
+ const passwordBox=el('section');passwordBox.className='uc-password';
+ const passwordStatus=el('strong',identity.password_login?'Şifrə təyin olunub':identity.google_login?'Şifrə yoxdur · Google ilə girir':'Şifrə yoxdur');
+ const change=el('small');
+ if(identity.password_source&&identity.password_changed_at){
+  const stamp=bakuDayText(identity.password_changed_at);
+  if(stamp!=='—')change.textContent=identity.password_source==='admin'?['Admin dəyişib',stamp+' '+clock.format(new Date(identity.password_changed_at)),identity.password_actor].filter(Boolean).join(' · '):'Müştəri özü dəyişib · '+stamp;
+ }
+ passwordBox.append(el('h4','Şifrə'),passwordStatus);if(change.textContent)passwordBox.append(change);
+ if(data.canGeneratePassword===true&&!window.MirpanelTeam){
+  const secret=el('code'),hint=el('small','Bu şifrə yalnız indi görünür. Kopyalayıb müştəriyə verin.');
+  secret.dataset.oneTimePassword='';secret.hidden=hint.hidden=true;
+  const copy=button('Kopyala',safe(async()=>{if(!secret.hidden&&secret.textContent)await navigator.clipboard.writeText(secret.textContent);}));copy.hidden=true;
+  const clear=()=>{secret.textContent='';secret.hidden=hint.hidden=copy.hidden=true;};
+  secret.addEventListener('profile-password-clear',clear);
+  const generate=button('Yeni şifrə yarat',safe(async()=>{
+   if(generate.disabled||!confirm(identity.password_login?'Köhnə şifrə işləməyəcək. Davam edilsin?':'Müştəriyə şifrə yaradılsın?'))return;
+   clear();generate.disabled=true;
+   try{const result=await call('/generate-user-password',{userId:identity.id,confirmed:true});if(!valid()||!passwordBox.isConnected||passwordBox.closest('[hidden]'))return;
+    identity.password_login=true;passwordStatus.textContent='Şifrə təyin olunub';secret.textContent=result.password;secret.hidden=hint.hidden=copy.hidden=false;
+    window.addEventListener('pagehide',clear,{once:true});
+   }finally{generate.disabled=false;}
+  }));generate.classList.add('wu-primary');
+  const controls=el('div');controls.className='uc-password-controls';controls.append(copy,generate);
+  passwordBox.append(secret,controls,hint);
+ }
+ info.append(passwordBox);
  const management=card('İdarəetmə'),actions=el('div');actions.className='uc-other-actions';
  const influencer=button(data.influencer?'Influencer statusunu götür':'Influencer et',safe(async()=>{
   influencer.disabled=true;

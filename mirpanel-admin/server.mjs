@@ -1879,6 +1879,10 @@ const server = http.createServer(async (request, response) => {
         }
       }else sessions.delete(adminId);
     }
+    if(pathname==='/api/admin/community/generate-user-password'||teamPanel&&'/api/'+pathname.slice(teamPanelPrefix.length)==='/api/admin/community/generate-user-password'){
+      response.setHeader('Cache-Control','private, no-store');
+      if(teamPanel||getSession(request)?.role!=='admin')return json(response,403,{error:'Yalnız sahib üçün.'});
+    }
     const team=teamHttp();
     if(teamPanel){
       if(!team)return json(response,503,{error:'Komanda xidməti hazır deyil.'});
