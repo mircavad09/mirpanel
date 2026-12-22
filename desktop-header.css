@@ -193,7 +193,7 @@ html body .site-header .site-header-search:focus-within {
 .desktop-home-highlights{display:none}
 @media(min-width:1024px){
  .home-page .home-discovery{display:none}
- .home-page #homeHero:has(.desktop-home-highlights:not([hidden])){width:min(1848px,calc(100% - 72px));max-width:none;margin:18px auto 0;padding:0;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);height:clamp(300px,29vw,525px);gap:16px}
+ .home-page #homeHero:has(.desktop-home-highlights:not([hidden])){width:min(1440px,calc(100% - 48px));max-width:1440px;margin:18px auto 0;padding:0;grid-template-columns:minmax(0,2fr) minmax(0,1fr);height:min(400px,calc((100vw - 64px)*.279));gap:16px}
  .home-page #homeHero:has(.desktop-home-highlights:not([hidden])) #homeSideBanners{display:none!important}
  .home-page #homeHero.no-main-banner:has(.desktop-home-highlights:not([hidden])){grid-template-columns:minmax(0,1fr);height:auto}
  .desktop-home-highlights:not([hidden]){display:grid;grid-auto-rows:minmax(0,1fr);height:100%;min-width:0;gap:16px}
@@ -213,7 +213,7 @@ html body .site-header .site-header-search:focus-within {
  .desktop-highlight-arrow svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7}
 }
 @media(min-width:1024px) and (max-width:1279px){
- .home-page #homeHero:has(.desktop-home-highlights:not([hidden])){width:calc(100% - 32px);gap:12px}
+ .home-page #homeHero:has(.desktop-home-highlights:not([hidden])){width:calc(100% - 48px);gap:12px}
 }
 .desktop-add-icon,.desktop-category-shortcuts{display:none}
 @media(min-width:1024px){
