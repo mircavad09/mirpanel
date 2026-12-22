@@ -201,7 +201,7 @@ try {
       const image=document.querySelector('#heroSlider .active img'), frame=box('#heroSlider');
       return {frame,layout:box('.home-banner-layout'),sides:[...document.querySelectorAll('.home-side-banner')].map(node=>{const r=node.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom};}),fit:getComputedStyle(image).objectFit,overflow:document.documentElement.scrollWidth-innerWidth,productsTop:document.getElementById('products-section').getBoundingClientRect().top};
     });
-    assert.equal(geometry.fit,'cover'); assert.equal(geometry.overflow,0);
+    assert.equal(geometry.fit,width>=1024?'cover':'contain'); assert.equal(geometry.overflow,0);
     assert.equal(await home.locator('.slider-arrow:visible,.slider-dots:visible').count(),0);
     if(visual)await home.screenshot({path:path.join(visual,`hero-${width}.png`)});
     console.log('HERO',width,JSON.stringify(geometry));
@@ -210,17 +210,8 @@ try {
       assert.ok(Math.abs(geometry.sides[0].y-geometry.frame.y)<1);
       assert.ok(Math.abs(geometry.sides[1].bottom-geometry.frame.bottom)<1);
       assert.ok(geometry.frame.height<=400);
-    } else if(width>=768) {
-      assert.ok(geometry.sides[0].y>=geometry.frame.bottom);
-      assert.equal(geometry.sides[0].width,geometry.sides[1].width);
     } else {
-      assert.ok(geometry.sides[0].y>=geometry.frame.bottom);
-      const offset=await home.evaluate(()=>{const host=document.getElementById('homeSideBanners');host.scrollTo({left:host.scrollWidth,behavior:'instant'});return host.scrollLeft;});
-      assert.equal(offset,0,'Mobile side banners do not scroll');
-      assert.ok(geometry.sides[1].x+geometry.sides[1].width<=width,'Both side banners stay inside viewport');
-      assert.equal(geometry.sides[0].width,geometry.sides[1].width);
-      assert.ok(geometry.frame.height>geometry.sides[0].height*1.8,'Main banner is clearly larger');
-      await home.evaluate(()=>document.getElementById('homeSideBanners').scrollTo({left:0,behavior:'instant'}));
+      assert.equal(geometry.sides.length,0,'Mobile does not create side banner images');
     }
     dimensions.push({viewport:`${width}x${height}`,...geometry});
     if(visual)await home.screenshot({path:path.join(visual,`hero-${width}.png`)});

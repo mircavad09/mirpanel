@@ -10,7 +10,7 @@
  function entry(kind){if(!['banners','stories'].includes(kind))throw Error('Unknown media');if(!entries.has(kind))entries.set(kind,{data:stored(kind),version:0,failures:0});return entries.get(kind);}
  function notify(kind,e){window.dispatchEvent(new CustomEvent('mirpanel:home-media-state',{detail:{kind,failed:!!e.failed}}));}
  function request(kind,{force=false}={}){
-  const e=entry(kind);if(e.pending)return e.pending;if(!force&&!e.failed&&e.at&&Date.now()-e.at<15000)return Promise.resolve(e.data);
+  const e=entry(kind);if(e.pending)return e.pending;if(!force&&!e.failed&&e.at&&Date.now()-e.at<60000)return Promise.resolve(e.data);
   clearTimeout(e.timer);const version=++e.version,controller=e.controller=new AbortController();
   const pending=(window.MirpanelRecovery?.read||fetch)(base+'/api/'+(kind==='banners'?'homepage-banners':'stories'),{credentials:'omit',mode:'cors',cache:'no-store',signal:controller.signal}).then(async response=>{
    if(!response.ok)throw Error('MEDIA_'+response.status);const data=await response.json();
