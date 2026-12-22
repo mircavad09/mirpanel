@@ -21,7 +21,8 @@
  const availability=toggle.querySelector('.support-launcher-label small');
  let statusRequest, launcherPath=location.pathname;
  function showOperator(online){
-  const message=online?L.online:L.offline;
+  online=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',hour:'2-digit',hourCycle:'h23'}).format(new Date()))>=10;
+  const message=online?L.online:(EN?'Returns at 10:00':'10:00-da qayıdır');
   toggle.dataset.operatorOnline=String(online);
   availability.textContent=message;
   document.getElementById('supportLauncherAvailability').textContent=message;

@@ -44,12 +44,12 @@ try{for(const [engine,width] of before?[[chromium,390]]:process.argv.includes('-
    const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.goto(origin+'/',{waitUntil:'commit'});
    if(before){await page.waitForTimeout(4300);const state=await page.evaluate(()=>({heroHidden:document.querySelector('#homeHero').hidden,storiesHidden:document.querySelector('#homeStories').hidden,notice:document.querySelector('#inventoryServiceStatus')?.textContent,mediaStart:performance.getEntriesByType('resource').filter(r=>/api\/(homepage-banners|stories)/.test(r.name)).map(r=>({path:new URL(r.name).pathname,start:r.startTime}))}));assert.equal(state.heroHidden,true);assert.equal(state.storiesHidden,true);console.log('REPRODUCED',JSON.stringify(state));fs.writeFileSync(out+'/before-controlled.json',JSON.stringify(state,null,2));await page.screenshot({path:out+'/before-controlled.png'});await context.close();continue;}
-   await page.waitForFunction(()=>{const b=document.querySelector('#heroSlider .active img'),s=document.querySelector('.home-story img');return b?.complete&&b.naturalWidth&&s?.complete&&s.naturalWidth;},{timeout:9000});
+   await page.waitForFunction(()=>{const b=document.querySelector('#heroSlider .active img');return b?.complete&&b.naturalWidth;},{timeout:9000});
    if(iteration===0){
     const timings=await page.evaluate(()=>({media:performance.now(),app:performance.getEntriesByType('resource').find(r=>new URL(r.name).pathname==='/app.js')?.responseEnd||null,session:performance.getEntriesByType('resource').some(r=>r.name.includes('/api/community/state'))}));assert.equal(timings.app,null,'media does not wait for product runtime');assert.equal(timings.session,false,'media does not wait for session');
    }
    await page.waitForFunction(()=>window.MirpanelInventory?.productState(DATA.products.find(p=>p.id==='capcut')).available===8);
-   assert.equal(await page.locator('#inventoryServiceStatus').count(),0);assert.ok(calls['/api/payments/inventory']>=2);assert.ok(calls['/api/homepage-banners']>=2);assert.ok(calls['/api/stories']>=2);
+   assert.equal(await page.locator('#inventoryServiceStatus').count(),0);assert.ok(calls['/api/payments/inventory']>=2);assert.ok(calls['/api/homepage-banners']>=2);assert.equal(calls['/api/stories']||0,0);assert.equal(await page.locator('#homeStories').count(),0);
    const heights=await page.evaluate(()=>mediaFrames.filter(f=>!f.hidden&&f.height>0).map(f=>f.height));assert.ok(Math.max(...heights)-Math.min(...heights)<=3,'reserved hero geometry');
    // Failure with a previous successful snapshot preserves availability; manual retry clears notice.
    scenario='failed';await page.evaluate(()=>MirpanelInventory.refresh());await page.locator('#inventoryServiceStatus button').waitFor();
@@ -66,7 +66,7 @@ try{for(const [engine,width] of before?[[chromium,390]]:process.argv.includes('-
    const tab=await context.newPage();await tab.goto('about:blank');await tab.bringToFront();await page.bringToFront();await tab.close();
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(errors,[]);
    if(record){await page.screenshot({path:out+'/after-controlled-390.png'});await page.waitForTimeout(350);}
-   results.push({engine:engine.name(),width,iteration:iteration+1,banner:true,stories:true,recovered:true,oldResponseIgnored:true});console.log('PASS',engine.name(),width,iteration+1);
+   results.push({engine:engine.name(),width,iteration:iteration+1,banner:true,stories:false,recovered:true,oldResponseIgnored:true});console.log('PASS',engine.name(),width,iteration+1);
    const video=page.video();await context.close();if(video)fs.renameSync(await video.path(),out+'/recovery-demo.webm');
   }
  }finally{await browser.close();}

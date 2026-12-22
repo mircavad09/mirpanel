@@ -193,7 +193,7 @@ html body .site-header .site-header-search:focus-within {
 .desktop-home-highlights{display:none}
 @media(min-width:1024px){
  .home-page .home-discovery{display:none}
- .home-page #homeHero:has(.desktop-home-highlights:not([hidden])){width:min(1848px,calc(100% - 72px));max-width:none;margin:18px auto 0;padding:0;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);height:clamp(300px,29vw,525px);gap:16px}
+ .home-page #homeHero:has(.desktop-home-highlights:not([hidden])){width:min(1440px,calc(100% - 48px));max-width:1440px;margin:18px auto 0;padding:0;grid-template-columns:minmax(0,2fr) minmax(0,1fr);height:min(400px,calc((100vw - 64px)*.279));gap:16px}
  .home-page #homeHero:has(.desktop-home-highlights:not([hidden])) #homeSideBanners{display:none!important}
  .home-page #homeHero.no-main-banner:has(.desktop-home-highlights:not([hidden])){grid-template-columns:minmax(0,1fr);height:auto}
  .desktop-home-highlights:not([hidden]){display:grid;grid-auto-rows:minmax(0,1fr);height:100%;min-width:0;gap:16px}
@@ -213,7 +213,7 @@ html body .site-header .site-header-search:focus-within {
  .desktop-highlight-arrow svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7}
 }
 @media(min-width:1024px) and (max-width:1279px){
- .home-page #homeHero:has(.desktop-home-highlights:not([hidden])){width:calc(100% - 32px);gap:12px}
+ .home-page #homeHero:has(.desktop-home-highlights:not([hidden])){width:calc(100% - 48px);gap:12px}
 }
 .desktop-add-icon,.desktop-category-shortcuts{display:none}
 @media(min-width:1024px){
@@ -222,4 +222,47 @@ html body .site-header .site-header-search:focus-within {
  .desktop-category-shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid #343840}
  .desktop-category-shortcuts button{appearance:none;border:0;cursor:pointer;font:inherit;color:inherit;text-align:left}
  .desktop-category-shortcuts button>svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6}
+}
+/* V2 layout */
+.desktop-header-space{display:none}
+#homeStories{display:none!important}
+@media(min-width:1024px){
+ :root{--storefront-column:min(1440px, calc(100% - 48px))}
+ html body .desktop-sales-layout.site-header{height:145px;min-height:145px;max-height:none;top:-34px;overflow:visible}
+ html body .desktop-sales-layout .site-header-inner{width:var(--storefront-column);grid-template-rows:64px 46px;min-height:110px}
+ .desktop-sales-layout .desktop-service-inner{width:var(--storefront-column);min-height:34px}
+ html body .desktop-sales-layout.site-header:not(.is-compact){top:0}
+ html body .desktop-sales-layout.is-compact .site-header-nav{visibility:hidden;pointer-events:none}
+ html body .desktop-sales-layout.is-compact.site-header{height:65px;min-height:65px;margin-bottom:0!important;top:0;background:#141517;border-color:#24262a}
+ .desktop-sales-layout.is-compact + .desktop-header-space{display:block;height:80px}
+ html body .desktop-sales-layout.is-compact .desktop-service-strip{display:none}
+ html body .desktop-sales-layout.is-compact .site-header-inner{grid-template-rows:64px;min-height:64px}
+ html body .desktop-sales-layout.is-compact .site-header-nav{display:none}
+ html body .desktop-sales-layout.is-compact .site-header-inner{position:relative}
+
+ html body .desktop-sales-layout.is-compact .desktop-category-panel{display:none!important}
+ html body .home-page #homeHero{width:var(--storefront-column)!important;max-width:1440px!important;height:auto;min-height:0;padding:0!important;margin:18px auto 0!important;gap:16px}
+ html body .home-page #homeHero:has(.desktop-home-highlights:not([hidden])){grid-template-columns:minmax(0,2fr) minmax(0,1fr);height:min(400px,calc((100vw - 64px) * .279))!important;}
+ html body .home-page #homeHero .hero-slider-box{height:100%;min-height:0;max-height:400px}
+ html body .home-page #heroSlider .full-slide-img{object-fit:contain}
+ html body .home-page #heroSlider .hero-arrow{opacity:0;pointer-events:none}
+ html body .home-page #heroSlider:is(:hover,:focus-within) .hero-arrow{opacity:1;pointer-events:auto}
+ html body .desktop-home-highlight img{object-fit:contain;aspect-ratio:16/10;align-self:center;border-radius:12px;margin-bottom:24px}
+ html body .desktop-home-highlight{grid-template-columns:minmax(0,1fr) 36%;padding:20px}
+ html body .home-page #products-section>.wrap,html body .catalog-page .wrap{width:var(--storefront-column)!important;max-width:1440px!important;box-sizing:border-box;padding-inline:0!important;margin-inline:auto!important}
+ html body .home-page #products-section>.wrap:first-child{padding-top:18px}
+ html body .home-page #home-products,html body.product-page-document main.wrap:has(.catalog-grid){width:var(--storefront-column)!important;max-width:1440px!important;padding-inline:0!important;box-sizing:border-box;margin-inline:auto!important}
+ html body .home-page #grid{padding-inline:0!important;margin-inline:0!important}
+ html body .home-page #hero-section{padding-bottom:0!important;margin-bottom:0!important}
+ html body #homePageView .home-section-grid,html body .catalog-grid,html body .home-category-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;overflow:visible}
+ html body .home-category-controls{display:none}
+ html body :is(.home-page #grid,.catalog-grid) .homeProductCard .img,html body .home-mini-image img{object-fit:contain}
+ html body :is(.home-page #grid,.catalog-grid) .homeProductCard .title,html body .home-mini-name{display:block!important;white-space:nowrap!important;text-overflow:ellipsis;overflow:hidden;height:1.4em!important;min-height:0!important}
+ html body #homePageView #grid .homeCardBody{grid-template-rows:1.4em 23px 15px}
+ html body .desktop-category-panel .desktop-category-item:hover{background:#24272d;color:white}
+ html body .desktop-sales-layout .desktop-balance .desktop-add-icon{fill:none;stroke:#171717;stroke-width:2}
+ html body .desktop-sales-layout .desktop-balance svg:not(.desktop-add-icon){display:none}
+}
+@media(min-width:1280px){
+ html body #homePageView .home-section-grid,html body .catalog-grid,html body .home-category-row{grid-template-columns:repeat(5,minmax(0,1fr))}
 }

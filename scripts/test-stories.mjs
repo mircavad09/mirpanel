@@ -143,7 +143,9 @@ const migration = fs.readFileSync(path.join(root, "supabase/migrations/202609260
 const videoMigration = fs.readFileSync(path.join(root, "supabase/migrations/202609270001_story_video_1gb.sql"), "utf8");
 const movMigration = fs.readFileSync(path.join(root, "supabase/migrations/202610010001_story_mov_upload.sql"), "utf8");
 assert.ok(index.includes('id="heroSlider"'));
-assert.ok(index.includes('id="homeStories"'));
+assert.equal(index.includes('id="homeStories"'), false);
+assert.equal(index.includes('id="storyViewer"'), false);
+assert.doesNotMatch(index, /src="\/?stories\.js/);
 assert.equal(index.includes('id="homeSecondaryBanners"'), false);
 assert.ok(server.indexOf('request.url === "/api/stories"') < server.indexOf('if (!requireAuth(request, response)) return'));
 assert.match(server, /"Cache-Control": "no-store, max-age=0"/);
