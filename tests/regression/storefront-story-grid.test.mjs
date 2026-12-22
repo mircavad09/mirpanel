@@ -47,6 +47,8 @@ test('homepage loads banners but no stories, and all desktop product grids have 
 });
 
 test('mobile product details keep related products in two columns',async()=>{
+ const detail=await readFile('mehsul/spotify-premium.page','utf8');
+ assert.match(detail,/href="\/product-page\.css\?v=storefront-v3-related-1"/);
  const browser=await chromium.launch(process.platform==='win32'?{channel:'chrome'}:{});
  try{
   for(const width of [320,390,430]){
