@@ -397,7 +397,7 @@
 .readyStockHS [hidden]{display:none!important}
 .readyStockHS .readyStockHSHeader{grid-template-columns:minmax(0,1fr);padding:16px;background:#14171c;border-color:#262b34;border-radius:16px}
 .readyStockHSHeader .readyStockProductSelect{display:flex!important;align-items:center;gap:12px}
-.readyStockHSHeader [data-product-logo]{position:static!important;flex:0 0 60px;width:60px;height:60px;border-radius:12px;display:grid;place-items:center}
+.readyStockHSHeader [data-product-logo]{position:relative;inset:auto;flex:0 0 60px;width:60px;height:60px;border-radius:12px;display:grid;place-items:center}
 .readyStockHSHeader [data-product-logo] img{grid-area:1/1;width:100%;height:100%;object-fit:contain}
 .readyStockHSHeader [data-product-logo] svg{grid-area:1/1}
 .readyStockHSHeader [data-product-logo]:has(img) svg{display:none}
