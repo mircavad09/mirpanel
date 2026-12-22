@@ -400,7 +400,7 @@ export async function onRequest(context) {
     if (!response.ok) return response;
     let html = withSeoScripts(await response.text());
     html = html.replace(/(src=["'])\/?product-page\.js(?:\?[^"']*)?(["'])/g,'$1/product-page.js?v=expired-netflix-purchase-1$2');
-    html = html.replace(/(href=["'])\/?product-page\.css(?:\?[^"']*)?(["'])/g,'$1/product-page.css?v=expired-netflix-purchase-1$2');
+    html = html.replace(/(href=["'])\/?product-page\.css(?:\?[^"']*)?(["'])/g,'$1/product-page.css?v=storefront-v3-related-1$2');
     html = html.replace(/(<head\b[^>]*>)/i,'$1'+inventoryPrefetchScript);
     html=stableProductActionsHTML(html);
     // The static order button must not accept an early click before the
