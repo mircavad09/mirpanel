@@ -81,6 +81,7 @@ body #supportWidget[data-support-open=true] .support-fab{display:none!important}
  #supportWidget #aiSupportPanel #aiSupportTitle{font-size:12px}
 }
 @media(hover:none),(pointer:coarse){#supportWidget #aiSupportPanel .sc-message-actions .sc-copy{display:grid!important}}
+#supportWidget #aiSupportPanel .support-private-message .sc-message-actions .sc-copy-in-menu{display:none!important}
 
 /* Guest gate: no composer, topics, file or operator buttons for signed-out visitors. */
 .support-guest-gate{display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;padding:28px 20px}

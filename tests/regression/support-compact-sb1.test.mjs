@@ -45,6 +45,7 @@ test('real chat message renderer keeps link-only bubbles clear and reactions com
    await badge.click();assert.deepEqual(await page.evaluate(()=>window.mutations),['💛']);
    for(const id of ['link','last']){
     const row=page.locator('[data-message-id='+id+']');await row.hover();await row.locator('.sc-menu-trigger').click();
+    assert.equal(await row.locator('.sc-message-actions button:visible').count(),2);
     const menu=row.locator('.sc-message-menu');assert.deepEqual(await menu.locator('.sc-menu-reactions button').allTextContents(),['👍','💛']);
     const rect=await menu.boundingBox();assert(rect.x>=0&&rect.y>=0&&rect.x+rect.width<=width&&rect.y+rect.height<=844);
     assert.deepEqual(await menu.locator('.sc-menu-items button svg').count(),2);
