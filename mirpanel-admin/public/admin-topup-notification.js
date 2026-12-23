@@ -5,6 +5,11 @@
  const iphone=/iPhone|iPad|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
  const installFirst=iphone&&!navigator.standalone&&!matchMedia('(display-mode: standalone)').matches;
  const appleHint='Paylaş → Ana ekrana əlavə et, sonra MirPanel ikonundan daxil olun';
+ const pushStateKey='mirpanel.admin.push-state.changed';
+ let statusCheck,statusResult,statusUntil=0,statusEpoch=0;
+ function invalidatePushStatus(){statusEpoch++;statusUntil=0;statusCheck=null;}
+ function publishPushStatus(){invalidatePushStatus();try{localStorage.setItem(pushStateKey,String(Date.now()));}catch{}}
+ window.addEventListener('storage',e=>{if(e.key===pushStateKey)invalidatePushStatus();});
  let attachTarget,subscription,device={},switches=[],soundStatus;
  const waiting=new Map(),observed=new Set();
  let baseline=false,audio,sound,database,playing,reading,timer,registration,panel,status,activate,test,disable,enabled=false,authorized=false,gesture=false,stopped=false;
@@ -95,14 +100,40 @@
   return r.json();
  }
  async function worker(){
-  registration??=await navigator.serviceWorker.register('/admin-push-worker.js',{scope:'/'});
+  registration??=await navigator.serviceWorker.register('/admin-push-worker.js?v=bd-1',{scope:'/'});
   await navigator.serviceWorker.ready;
   return registration;
  }
+ // The server owns system alerts even while the device's chat toggle is off
+ // or quiet hours apply. Do not treat a failed lookup as an opted-out device.
+ window.adminPhonePushRegistered=async()=>{
+  if(statusCheck)return statusCheck;
+  if(Date.now()<statusUntil)return statusResult;
+  const epoch=statusEpoch;
+  const lookup=(async()=>{
+   try{
+    const r=await navigator.serviceWorker?.getRegistration('/');
+    const sub=await r?.pushManager.getSubscription();
+    const liveSub=sub&&(sub.expirationTime==null||sub.expirationTime>Date.now());
+    const state=liveSub?await api({action:'status',endpoint:sub.endpoint}):{active:false};
+    if(typeof state.active!=='boolean')return null;
+    if(epoch!==statusEpoch)return null;
+    statusResult=state.active;
+    statusUntil=Math.min(Date.now()+15000,Date.parse(state.expiresAt)||Infinity,sub?.expirationTime??Infinity);
+    return statusResult;
+   }catch{
+    if(epoch===statusEpoch){statusResult=null;statusUntil=Date.now()+15000;}
+    return null;
+   }
+  })();
+  statusCheck=lookup;
+  try{return await lookup;}finally{if(statusCheck===lookup)statusCheck=null;}
+ };
  async function subscribe(publicKey){
   const r=await worker();
   subscription=await r.pushManager.getSubscription()||await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:publicKey});
   device=await api({action:'register',subscription:subscription.toJSON()});
+  publishPushStatus();
   if(stopped)return;
   await setEnabled(true);
   return subscription;
@@ -149,6 +180,7 @@
    const s=await r?.pushManager.getSubscription();
    if(s)await api({action:'disable',endpoint:s.endpoint});
   }
+  publishPushStatus();
   await stop(true);
   subscription=null;device={};showDevice();
  }

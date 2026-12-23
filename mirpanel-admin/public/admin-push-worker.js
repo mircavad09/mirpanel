@@ -2,6 +2,20 @@
 const validId=id=>typeof id==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id);
 const panelPath=panel=>panel==='admin'?'/admin.html':panel==='team'?'/team':null;
 const windows=()=>self.clients.matchAll({type:'window',includeUncontrolled:true});
+async function noticeIcon(value){
+ const fallback='/push-icon-192.png';
+ if(typeof value!=='string'||value===fallback)return fallback;
+ try{
+  const url=new URL(value,self.location.origin);
+  if(url.origin!==self.location.origin||url.username||url.password||url.hash||
+    !['/api/admin/community/support/avatar','/api/team/panel/admin/community/support/avatar'].includes(url.pathname)||
+    !validId(url.searchParams.get('id')))return fallback;
+  const r=await fetch(url.href,{credentials:'same-origin',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(1500)});
+  await r.body?.cancel();
+  if(r.ok&&r.headers.get('content-type')?.startsWith('image/'))return url.pathname+url.search;
+ }catch{}
+ return fallback;
+}
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
 self.addEventListener('push',event=>event.waitUntil((async()=>{
@@ -12,7 +26,7 @@ self.addEventListener('push',event=>event.waitUntil((async()=>{
  // A valid push is always visible. Eligibility, expiry and deduplication belong on the sender.
  await self.registration.showNotification(data.title,{
   body:data.body,tag:support?'mirpanel-support-'+data.threadId:'mirpanel-'+(test?'test-':'topup-')+data.id,renotify:false,
-  data:support?{supportThread:data.threadId,panel:data.panel}:topup?{topup:data.id}:{},icon:'/push-icon-192.png'
+  data:support?{supportThread:data.threadId,panel:data.panel}:topup?{topup:data.id}:{},icon:await noticeIcon(data.icon)
  });
  if(topup)for(const client of await windows())client.postMessage({type:'mirpanel-topup',id:data.id});
 })()));

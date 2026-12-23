@@ -1,4 +1,5 @@
 import {messageCanSound,soundSetting,queueNotice} from '/notification-sounds.js?v=notice-1';
+import {supportPushContent} from './support-notice-content.js?v=bd-1';
 export function advanceSupportCursor(state,value,{enabled=true}={}){
  const next=String(value||'0');if(!/^\d{1,18}$/.test(next))return false;
  if(!state.ready){state.ready=true;state.last=next;return false;}
@@ -17,13 +18,18 @@ export function createSupportNotifier(button,status,testButton,{site=false}={}){
   try{if(localStorage.getItem('mirpanel.support.notification-requested'))return;localStorage.setItem('mirpanel.support.notification-requested','1');}catch{}
   consentAsked=true;try{await Notification.requestPermission();}catch{}
  }
- function notify(event){
-  if(!('Notification' in window)||Notification.permission!=='granted')return;
-  const title=window.MirpanelTeamI18n?.t?.('chat.newMessage')||'Yeni mesaj';
-  const body=(event.customer||'')+': '+Array.from(event.body||'').slice(0,60).join('');
-  try{const notification=new Notification(title,{body,tag:'support:'+event.id});
-   notification.onclick=()=>{window.focus();notification.close();};
-  }catch{void navigator.serviceWorker?.getRegistration()?.then(r=>r?.showNotification(title,{body,tag:'support:'+event.id})).catch(()=>{});}
+ async function notify(event){
+  if(!('Notification' in window)||Notification.permission!=='granted'||window.MirpanelTeam?.role==='seller')return;
+  if(window.adminPhonePushRegistered&&await window.adminPhonePushRegistered()!==false)return;
+  if(stopped)return;
+  const {title,body,icon}=supportPushContent({name:event.notice_name??event.customer,body:event.notice_body??event.body,
+   problem:event.problem_report,order_code:event.notice_order_code,mime:event.notice_mime,attachment_id:event.notice_attachment});
+  const tag=event.thread_id?'mirpanel-support-'+event.thread_id:'support:'+event.id;
+  const data={supportThread:event.thread_id,panel:window.MirpanelTeam?'team':'admin'};
+  const open=()=>{window.focus();window.dispatchEvent(new CustomEvent('mirpanel:open-support-notice',{detail:event.thread_id}));};
+  try{const notification=new Notification(title,{body,tag,icon});
+   notification.onclick=()=>{open();notification.close();};
+  }catch{await navigator.serviceWorker?.getRegistration()?.then(r=>r?.showNotification(title,{body,tag,icon,data})).catch(()=>{});}
  }
 
  button.type='button';if(!site)button.hidden=true;label();button.onclick=async()=>{
@@ -44,7 +50,7 @@ export function createSupportNotifier(button,status,testButton,{site=false}={}){
   for(const event of events){if(!advanceSupportCursor(cursor,event.seq))continue;
    if(!messageCanSound(site,event.sender,event.redirect)||!event.id)continue;
    if(!await claim(actor+':'+event.seq)||stopped)continue;
-   if(!site)notify(event);
+   if(!site)void notify(event);
    if(soundSetting(account(),site?'customer':'admin'))queueNotice(site?'customer':'admin');
   }
  },disconnect(){status.textContent='Bağlantı kəsilib; əvvəlki göstəricilər saxlanır, bərpa gözlənilir.';},stop(){stopped=true;enabled=false;window.removeEventListener('pointerdown',gesture);window.removeEventListener('keydown',gesture);window.removeEventListener('storage',syncSetting);}};

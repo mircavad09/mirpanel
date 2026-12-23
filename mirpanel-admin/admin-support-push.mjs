@@ -1,5 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {ensureSchema} from './community/schema-setup.mjs';
+export {supportPushContent} from './community/public/support-notice-content.js';
 
 const S='mirpanel_community.';
 const ddl=readFileSync(new URL('./community/admin-support-push.sql',import.meta.url),'utf8');
@@ -28,16 +29,6 @@ export async function recordAdminSupportPush(c,kind,{thread,viewer,tab,turn,idle
 }
 export const quietAt=(d,time)=>`(${d}.quiet and (${time} at time zone 'Asia/Baku')::time < time '10:00')`;
 const viewer=d=>`coalesce(${d}.team_id::text,'owner')`;
-const contact=/[\p{L}\p{N}_.%+\-]+@[\p{L}\p{N}.\-]+|(?:\+?\d[ ().-]*){7,}\d/gu;
-const clean=(value,max)=>Array.from(String(value??'').replace(contact,'…').replace(/[\p{Cc}\p{Cf}]/gu,' ').replace(/\s+/g,' ').trim()).slice(0,max).join('');
-export function supportPushContent(data){
- const [first,last]=clean(data.name,100).split(' ');
- const name=first&&first!=='…'?first+(last&&last!=='…'?' '+Array.from(last)[0]+'.':''):'Qonaq';
- const order=/^\d{1,12}$/.test(data.order_code||'')?' · №'+data.order_code:'';
- const body=data.problem?'Problem bildirdi'+order:data.mime?.startsWith('image/')?'Şəkil göndərdi':
-  data.attachment_id?'Fayl göndərdi':clean(data.body,120)||'Yeni mesaj';
- return {title:data.unread>1?name+' · '+data.unread+' yeni mesaj':name,body};
-}
 
 export async function queueAdminSupportPush(pool,binding){
  await pool.query(`insert into ${S}admin_support_push_jobs(message_id,endpoint_hash,thread_id)
@@ -77,10 +68,9 @@ export async function drainAdminSupportPush(pool,binding,deliver,report){
   const args=[job.endpoint_hash,job.thread_id,job.message_id,binding];
   const {rows:[data]}=await pool.query(`select d.subscription_cipher,d.team_id,m.id,m.seq,gate.last_seq as previous_seq,m.attachment_id,
    f.mime,left(m.body,480) body,m.problem_payload->>'kind'='report' problem,
-   m.problem_payload->>'orderCode' order_code,u.name,
-   (select count(*)::int from ${S}support_messages unread
-    where unread.thread_id=t.id and unread.sender='customer' and unread.deleted_at is null
-    and unread.seq>coalesce(r.last_seq,0)) unread
+   m.problem_payload->>'orderCode' order_code,
+   coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name) name,
+   exists(select 1 from ${S}profile_media pm where pm.user_id=p.user_id and pm.kind='avatar' and pm.id::text||'.webp'=p.avatar_path) has_avatar
    from ${S}admin_push_devices d
    join ${S}owner_identity o on o.id and o.user_id=d.owner_id
    join ${S}"user" owner on owner.id=o.user_id and owner."emailVerified"
@@ -95,6 +85,7 @@ export async function drainAdminSupportPush(pool,binding,deliver,report){
    left join ${S}admin_support_push_assignees assigned on assigned.thread_id=t.id
    left join ${S}admin_support_push_reads r on r.thread_id=t.id and r.viewer=${viewer('d')}
    left join ${S}"user" u on u.id=t.user_id
+   left join ${S}community_profiles p on p.user_id=u.id and not p.blocked
    left join ${S}support_files f on f.id=m.attachment_id and f.thread_id=t.id
    where d.endpoint_hash=$1 and d.auth_binding=$4 and d.support_enabled and ${deviceExpiry('d')}
     and m.deleted_at is null and m.created_at>=coalesce(d.support_since,d.created_at) and m.created_at>now()-interval '1 hour'
@@ -113,7 +104,8 @@ export async function drainAdminSupportPush(pool,binding,deliver,report){
     [job.endpoint_hash,job.thread_id,data.seq]);
    try{
     await deliver(pool,data.subscription_cipher,{kind:'support',id:data.id,threadId:job.thread_id,
-     panel:data.team_id?'team':'admin',...supportPushContent(data)},3600);
+     panel:data.team_id?'team':'admin'},3600,{...data,icon:data.has_avatar?
+      (data.team_id?'/api/team/panel/admin':'/api/admin')+'/community/support/avatar?id='+job.thread_id:null});
     state='sent';
     await pool.query(`update ${S}admin_support_push_jobs j set state='sent'
      from ${S}support_messages m where j.endpoint_hash=$1 and j.thread_id=$2 and j.state='queued'

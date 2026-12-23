@@ -67,9 +67,11 @@ try{
  await f.pool.query("insert into team_accounts(id,login,password_hash,role) values($1,'staff-a','fixture','staff'),($2,'staff-b','fixture','staff')",[staff.id,other.id]);
  const staffSub={...sub,endpoint:sub.endpoint+'-staff'};
  await api({action:'register',subscription:staffSub},staff);
+ assert.equal((await api({action:'status',endpoint:staffSub.endpoint},staff)).active,true);
  for(let i=0;i<3;i++)await api({action:'test',endpoint:staffSub.endpoint},staff);
  await api({action:'test',endpoint:staffSub.endpoint},staff,429);
  assert.equal(sent.filter(x=>x.kind==='test'&&x.endpoint===staffSub.endpoint).length,3);
+ assert(sent.filter(x=>x.kind==='test').every(x=>x.title==='Emin Ibrahimli'&&x.body==='Bu sınaq mesajıdır'&&!x.threadId));
  const otherSub={...sub,endpoint:sub.endpoint+'-other'};
  await api({action:'register',subscription:otherSub},other);
  const addMessage=async(thread,sender='customer',content='Nümunə · numune@example.com və +994 50 123 45 67')=>{
@@ -99,9 +101,10 @@ try{
  support=sent.filter(x=>x.kind==='support'&&x.threadId===assigned);
  assert.equal(support.length,1);
  assert.equal(support[0].endpoint,staffSub.endpoint);
- assert.match(support[0].title,/5 yeni mesaj/);
+ assert.equal(support[0].title,'Reader A');
  // Muting and read markers are device/actor specific, not the shared admin account.
  await api({action:'settings',endpoint:staffSub.endpoint,support:false},staff);
+ assert.equal((await api({action:'status',endpoint:staffSub.endpoint},staff)).active,true);
  const readThread=f.id();
  await f.pool.query("insert into support_threads(id,user_id) values($1,'b')",[readThread]);
  await addMessage(readThread);
@@ -114,6 +117,7 @@ try{
  await f.pool.query('update team_accounts set session_version=2 where id=$1',[staff.id]);
  await api({action:'disable',endpoint:sub.endpoint});
  await api({action:'disable',endpoint:otherSub.endpoint},other);
+ assert.equal((await api({action:'status',endpoint:otherSub.endpoint},other)).active,false);
  const fresh=f.id();await f.pool.query("insert into support_threads(id,user_id) values($1,'b')",[fresh]);await addMessage(fresh);
  await worker.wake();assert.equal(sent.filter(x=>x.kind==='support'&&x.threadId===fresh).length,0);
  await api({action:'register',subscription:sub});

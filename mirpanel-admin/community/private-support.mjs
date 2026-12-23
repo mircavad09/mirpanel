@@ -531,7 +531,12 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
   const summary=(await c.query(`select count(distinct ${identity}) filter(where ${unread}>0)::text unread,coalesce(max((select max(seq) from ${S}support_messages m where m.thread_id=t.id and ${notifySender})),0)::text event_seq from ${S}support_threads t left join ${S}support_staff_reads r on r.thread_id=t.id and r.actor_id=$2 where ${visibility}`,[role.owner,actor,ownerRedirectNotice])).rows[0];
   result={...summary,actor,owner:role.owner};
   if(action==='summary'&&q.after!==undefined){
-   const events=(await c.query(`select m.id,m.seq::text,m.thread_id,m.sender,(m.sender='system') redirect,(m.sender='customer' and m.problem_payload->>'kind'='report') problem_report,left(m.body,160) body,m.created_at,coalesce(u.name,'Qonaq · '||left(t.id::text,8)) customer from ${S}support_messages m join ${S}support_threads t on t.id=m.thread_id left join ${S}"user" u on u.id=t.user_id where ${notifySender} and m.deleted_at is null and m.seq>$4::bigint and ${visibility} order by m.seq asc limit 101`,[role.owner,actor,ownerRedirectNotice,seq(q.after)])).rows;
+   const events=(await c.query(`select m.id,m.seq::text,m.thread_id,m.sender,(m.sender='system') redirect,(m.sender='customer' and m.problem_payload->>'kind'='report') problem_report,left(m.body,160) body,left(m.body,480) notice_body,m.created_at,coalesce(u.name,'Qonaq · '||left(t.id::text,8)) customer,
+    coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name,'Qonaq') notice_name,
+    m.problem_payload->>'orderCode' notice_order_code,m.attachment_id is not null notice_attachment,f.mime notice_mime
+    from ${S}support_messages m join ${S}support_threads t on t.id=m.thread_id left join ${S}"user" u on u.id=t.user_id
+    left join ${S}community_profiles p on p.user_id=u.id left join ${S}support_files f on f.id=m.attachment_id and f.thread_id=t.id
+    where ${notifySender} and m.deleted_at is null and m.seq>$4::bigint and ${visibility} order by m.seq asc limit 101`,[role.owner,actor,ownerRedirectNotice,seq(q.after)])).rows;
    result.events=events.slice(0,100);result.moreEvents=events.length>100;
   }
   if(action==='list'){
