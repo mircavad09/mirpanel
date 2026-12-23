@@ -155,10 +155,12 @@ export async function readDeliveredAccounts(c,security,id,{team=null,catalog={pr
     if(!room.room_access_ended)value=projectRoomCredentials(security,room,value);
    }
    if(replacement)value={...value,...replacement.credentials,message:replacement.message??value.message};
+   const passwordCleared=!replacement&&!text(value.password)&&Object.hasOwn(value.credentialAudit?.fields||{},'password');
    if(!replacement)value=accountFromMessage(value);
    const voucher=await deliveryContent(c,security,row,value);
    const fromStock=row.stock||row.actor==='stock:auto'||Boolean(replacement?.oldUnitId)||(['card:auto','wallet:auto'].includes(row.actor)&&(snap.readyStock||snap.roomStock));
    if(own&&!fromStock&&!voucher&&!replacement)for(const key of ['email','password'])if(!text(value[key])&&text(submitted?.[key]))value[key]=submitted[key];
+   if(passwordCleared)delete value.password;
    const accountFields=voucher?.codes?.length?voucher.codes.map(code=>({key:'code',label:'Kod',value:code})):fields(value);
    block.accounts.push({deliveryId:row.id,at:replacement?.at||row.replaced_at||row.delivered_at,kind:voucher?'code':fromStock?'stock':own?'own':'manual',
     fields:accountFields,message:voucher?.codes?.length?voucher.instructions:text(value.message),

@@ -22,7 +22,6 @@ import {topupMail} from './topup-mail.mjs';
 import {readProductMessages} from './ready-stock-product-messages.mjs';
 import {orderLines} from '../order-lines.mjs';
 import {bindNetflixRoom} from './netflix-room-stock.mjs';
-import {spotifyDeliveryPrefill} from './spotify-delivery-prefill.mjs';
 import {sellerAccountFields,updatedSellerAccount} from '../team/seller-order-account.mjs';
 import {epointDeliveryAccess} from './epoint-delivery-access.mjs';
 import {manualDeliverySafety} from './manual-delivery.mjs';
@@ -221,15 +220,9 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
   const updatedAccount=!input?await updatedSellerAccount(db,id,security):null;
   const prefill=i=>{
    if(input)return {};
-   const original=spotifyDeliveryPrefill(o,lines[i],i,security);
-   if(!updatedAccount||updatedAccount.productLineId!==undefined&&
-    (updatedAccount.productLineId!==id+':'+i+':0'||lines[i].quantity!==1)||
-    updatedAccount.productLineId===undefined&&lines.length!==1)return original?{customerAccount:original}:{};
-   const corrected=sellerAccountFields(o,lines[i],i,sellerCatalog,security,updatedAccount);
-   const changes=Object.fromEntries(Object.entries(corrected).filter(([,value])=>value));
-   return original||Object.keys(changes).length?{customerAccount:{...original,...changes}}:{};
+   return {customerAccount:sellerAccountFields(o,lines[i],i,sellerCatalog,security,updatedAccount)};
   };
-  const view=()=>({lines:lines.map((x,i)=>({index:i,title:x.title,plan:x.planName,...(deliveryAccess?{deliveryAllowed:deliveryAccess.lines.find(l=>l.index===i)?.allowed===true,deliveryReason:deliveryAccess.lines.find(l=>l.index===i)?.reason||deliveryAccess.reason}:{}),...(manual?{deliveryAllowed:manual[i].allowed&&(!deliveryAccess||deliveryAccess.lines.find(l=>l.index===i)?.allowed===true),deliveryReason:manual[i].reason||deliveryAccess?.lines.find(l=>l.index===i)?.reason||(!deliveryAccess?.allowed?deliveryAccess?.reason:null),mode:manual[i].mode,supplier:manual[i].supplier,costPolicy:manual[i].costPolicy,serviceAllowed:!manualLines[i].requiresStock&&!manualLines[i].readyStock&&!manualLines[i].roomStock&&manualLines[i].deliveryType!=='ready_account'&&x.productId!=='netflix'}:{}),remaining:o.fulfillment_cancellation?0:Math.max(0,x.quantity-(done[i]||0)),...netflixRoom(i),...prefill(i),...(productMessage&&!input?{message:templates.get(x.productId)??''}:{}),...(freshNetflix(i)?{netflixStockDelivery:true,...(waiting.some(r=>r.line===i&&!r.due)?{deliveryAllowed:false,deliveryReason:'Mövcud abunəliyin bitməsi gözlənilir.'}:{})}:{}),...(renewalCode(i)?{renewalOrderCode:renewalCode(i),renewalSourceLine:o.checkout_snapshot.items[i].renewalSourceLine,renewalSourceUnit:o.checkout_snapshot.items[i].renewalSourceUnit}:{})})),status:customerStatus(o,records)});
+  const view=()=>({lines:lines.map((x,i)=>({index:i,productId:x.productId,image:x.image||sellerCatalog?.products?.find(p=>p.id===x.productId)?.image||'',title:x.title,plan:x.planName,...(deliveryAccess?{deliveryAllowed:deliveryAccess.lines.find(l=>l.index===i)?.allowed===true,deliveryReason:deliveryAccess.lines.find(l=>l.index===i)?.reason||deliveryAccess.reason}:{}),...(manual?{deliveryAllowed:manual[i].allowed&&(!deliveryAccess||deliveryAccess.lines.find(l=>l.index===i)?.allowed===true),deliveryReason:manual[i].reason||deliveryAccess?.lines.find(l=>l.index===i)?.reason||(!deliveryAccess?.allowed?deliveryAccess?.reason:null),mode:manual[i].mode==='credentials'&&['code','voucher','gift_code'].includes(manualLines[i].deliveryType)?'voucher':manual[i].mode,supplier:manual[i].supplier,costPolicy:manual[i].costPolicy,serviceAllowed:!manualLines[i].requiresStock&&!manualLines[i].readyStock&&!manualLines[i].roomStock&&manualLines[i].deliveryType!=='ready_account'&&x.productId!=='netflix'}:{}),remaining:o.fulfillment_cancellation?0:Math.max(0,x.quantity-(done[i]||0)),...netflixRoom(i),...prefill(i),...(productMessage&&!input?{message:templates.get(x.productId)??''}:{}),...(freshNetflix(i)?{netflixStockDelivery:true,...(waiting.some(r=>r.line===i&&!r.due)?{deliveryAllowed:false,deliveryReason:'Mövcud abunəliyin bitməsi gözlənilir.'}:{})}:{}),...(renewalCode(i)?{renewalOrderCode:renewalCode(i),renewalSourceLine:o.checkout_snapshot.items[i].renewalSourceLine,renewalSourceUnit:o.checkout_snapshot.items[i].renewalSourceUnit}:{})})),status:customerStatus(o,records)});
   if(!input){const result=view();stage('validation');if(!transaction)await db.query('commit');stage('commit');return result;}
   const {requestId,line,quantity}=input;
   if(freshNetflix(line)){
@@ -296,7 +289,9 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
   if(!uuid(requestId)||!Number.isInteger(line)||!lines[line]||!Number.isInteger(quantity)||quantity<1||((!productMessage||manualOverride)&&(typeof message!=='string'||!message.trim()||message.length>8000)))throw fail(400,'Təhvil məlumatları düzgün deyil.');
   const {email='',password=''}=input;
   const edited=input.editedCredentials??[];
-  if(!Array.isArray(edited)||edited.some(key=>!['email','password'].includes(key)||typeof input[key]!=='string'||!input[key].trim()))
+  const spotify=lines[line].productId==='spotify',optionalPassword=!spotify&&lines[line].productId!=='netflix';
+  if(manualOverride&&actor!=='supplier:auto'&&spotify&&input.mode==='credentials'&&!codes&&!renewalCode(line)&&!String(password??'').trim())throw fail(400,'Spotify üçün şifrə lazımdır');
+  if(!Array.isArray(edited)||edited.some(key=>!['email','password'].includes(key)||typeof input[key]!=='string'||!input[key].trim()&&!(key==='password'&&optionalPassword&&input[key]==='')))
    throw fail(400,'Dəyişdirilən e-poçt və şifrə boş ola bilməz.');
   if(typeof email!=='string'||email.length>254||(email&&!/^\S+@\S+\.\S+$/.test(email))||typeof password!=='string'||password.length>512||/[\r\n\0]/.test(password))throw fail(400,'E-poçt və ya şifrə düzgün deyil.');
   const {roomName='',roomCode=''}=input;
@@ -351,9 +346,9 @@ export async function adminDelivery(pool,security,actor,id,input,{productMessage
   stage('validation');
   let credentialAudit;
   if(edited.length||manualOverride&&productMessage&&(email||password)){
-   const updated=lines.length===1?await updatedSellerAccount(db,id,security):null;
+   const updated=await updatedSellerAccount(db,id,security);
    const original=sellerAccountFields(o,lines[line],line,sellerCatalog,security,updated);
-   const changes=Object.fromEntries(['email','password'].filter(key=>input[key]&&original[key]&&input[key]!==original[key]).map(key=>[key,{previous:original[key]}]));
+   const changes=Object.fromEntries(['email','password'].filter(key=>(input[key]||edited.includes(key))&&original[key]&&input[key]!==original[key]).map(key=>[key,{previous:original[key]}]));
    if(Object.keys(changes).length)credentialAudit={actor,fields:changes};
   }
   const record=await recordDelivery(db,security,actor,id,requestId,line,quantity,message,{email,password,roomName,roomCode,codes,instructions:input.instructions,credentialAudit,verifiedService:input.mode==='service'&&input.provided===true||input.renewalApplied===true&&lines[line].productId!=='netflix'});

@@ -97,3 +97,4 @@
  .renewalRows .renewalCard.hasExpiry:has(>.deliveredAccountHost){grid-template-columns:minmax(0,1fr) minmax(185px,225px) minmax(240px,38%)}
  .renewalRows .renewalCard>.deliveredAccountHost{grid-column:auto}
 }
+.deliveredAccountValue.deliveredAccountLink{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

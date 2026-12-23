@@ -44,7 +44,9 @@ export async function replaceSellerDelivery(q,security,order,delivery,request,in
  const payload=JSON.parse(security.decryptSecret(delivery.message_cipher));
  const update=JSON.parse(security.decryptSecret(request.update_cipher));
  const emailValue=input.email??update.email??payload.email,password=input.password??update.password??payload.password;
- if(typeof emailValue!=='string'||emailValue.length>254||!email.test(emailValue)||typeof password!=='string'||!password.trim()||password.length>512||/[\r\n\0]/.test(password))
+ const productId=sellerOrderSnapshot(order,delivery.line_index)?.productId||order.product_id;
+ if(productId==='spotify'&&typeof password==='string'&&!password.trim())throw Object.assign(Error('Spotify üçün şifrə lazımdır'),{status:400});
+ if(typeof emailValue!=='string'||emailValue.length>254||!email.test(emailValue)||typeof password!=='string'||!password.trim()&&!(password===''&&productId!=='netflix')||password.length>512||/[\r\n\0]/.test(password))
   throw Object.assign(Error('E-poçt və ya şifrə düzgün deyil.'),{status:400});
  const actor='team-seller:'+account;
  const fields=Object.fromEntries(Object.entries({email:emailValue,password}).filter(([k,v])=>v!==payload[k]).map(([k])=>[k,{previous:payload[k]}]));
@@ -64,14 +66,18 @@ export async function sellerDeliveryMessage(db,security,productId){
 export function sellerOrderSnapshot(o,index){const s=o.checkout_snapshot;return s?.cartVersion===2?s.items?.[index]:index===0?s:null;}
 export function sellerAccountFields(o,line,index,catalog,security,updated){
  const snapshot=sellerOrderSnapshot(o,index);
- if(!security)return {email:null,password:null};
+ if(!security||snapshot?.readyStock||snapshot?.roomStock||snapshot?.netflixPurchase||snapshot?.deliveryType==='ready_account'||snapshot?.accountType==='ready_account')return {email:null,password:null};
+ if(!updated?.productLineId&&o.checkout_snapshot?.cartVersion===2&&o.checkout_snapshot.items?.length!==1)updated=null;
  if(updated?.productLineId&&(updated.productLineId!==o.id+':'+index+':0'||Number(o.checkout_snapshot?.items?.[index]?.quantity??o.quantity??1)!==1))updated=null;
  if(!snapshot?.detailsCipher)return {email:email.test(updated?.email??'')?updated.email:null,password:typeof updated?.password==='string'?updated.password:null};
- const fields=adminOrderFields({...o,checkout_snapshot:{...snapshot,cartVersion:0}},catalog,security)[0]?.fields??[];
+ let fields;
+ try{fields=adminOrderFields({...o,checkout_snapshot:{...snapshot,cartVersion:0}},catalog,security,undefined,{definitions:true})[0]?.fields??[];}
+ catch{throw Object.assign(Error('Sifarişin hesab məlumatları açıla bilmədi.'),{status:503});}
  const key=s=>String(s).normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replaceAll('ə','e').replaceAll('ı','i');
  const known=spotifyDeliveryPrefill(o,line,index,security);
- const originalEmail=known?.email||fields.find(x=>/gmail|mail|poct/i.test(key(x.label))&&email.test(x.value))?.value||null;
- const originalPassword=known?.password||fields.find(x=>x.sensitive&&/password|sifre|parola|passwd/i.test(key(x.label))&&!/confirm|tekrar/i.test(key(x.label)))?.value||null;
+ const accountField=x=>!x.privateConfirmation&&![x.label,x.key].some(v=>/profile|profil|contact|elaqe|login|giris|confirm|tekrar|repeat/i.test(key(v||'')));
+ const originalEmail=known?.email||fields.find(x=>accountField(x)&&(x.type==='email'||/gmail|mail|poct/i.test(key(x.label)))&&email.test(x.value))?.value||null;
+ const originalPassword=known?.password||fields.find(x=>accountField(x)&&x.sensitive&&(x.type==='password'||/password|sifre|parola|passwd/i.test(key(x.label))))?.value||null;
  // Scoped updates may only prefill a single account on the matching line.
  const scoped=updated?.productLineId;
  const count=Number(o.checkout_snapshot?.items?.[index]?.quantity??o.quantity??1);

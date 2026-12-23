@@ -210,7 +210,7 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
     return;
    }
    const stock=snap?.netflixPurchase===true&&line.id==='netflix';
-   if(o.correction||stock||(values.email&&values.password)||templates.has(line.id))
+   if(o.correction||stock||values.email||values.password||templates.has(line.id))
     line.delivery={mode:stock?'netflix-stock':'credentials',message:sellerDeliveryText(templates.get(line.id),stock)};
   });
  }

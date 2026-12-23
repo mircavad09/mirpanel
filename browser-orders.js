@@ -649,7 +649,7 @@ function netflixScreen(animation,create){
    if(data.orderId!==order.dataset.orderId||!accountId||data.accountId!==accountId)return void gate();
    for(const line of data.lines||[]){
     if(!Number.isInteger(line.index)||line.index<0)continue;
-    const box=boxes[line.index];if(!box||box.hasAttribute('data-spotify-correction')||!line.fields?.length)continue;
+    const box=boxes[line.index];if(!box||box.hasAttribute('data-spotify-correction')||box.closest('[data-order-line]')?.querySelector('[data-delivery-credentials-authoritative]')||!line.fields?.length)continue;
     const heading=document.createElement('h3');heading.textContent=line.renewed?'Hesab məlumatlarınız':'Sizin göndərdiyiniz';
     const list=document.createElement('dl');
     const orderStatus=order.querySelector('.browser-order-status')?.dataset.status==='completed'?'completed':data.accountStatus;
@@ -744,7 +744,13 @@ function netflixScreen(animation,create){
  function renderDelivery(box,d){
   const status=box.querySelector('[data-delivery-status]');
   if(JSON.stringify(deliveryData.get(box)?.d)===JSON.stringify(d)){status.replaceChildren();return;}
-  const rows=[['email','E-poçt'],['password','Şifrə']].filter(([key])=>typeof d[key]==='string'&&d[key]);
+  const linkPassword=/^https?:\/\/\S+$/i.test(d.password||'');
+  const rows=[['email','E-poçt'],['password',linkPassword?'Link':'Şifrə']].filter(([key])=>typeof d[key]==='string'&&d[key].trim());
+   box.toggleAttribute('data-delivery-credentials-authoritative',!d.netflixRoom&&rows.length>0);
+   if(box.hasAttribute('data-delivery-credentials-authoritative')){
+    const submitted=box.closest('[data-order-line]')?.querySelector('[data-customer-inputs]');
+    if(submitted){submitted.hidden=true;submitted.replaceChildren();}
+   }
    const inputs=box.querySelector('.browser-delivery-credentials');
    inputs.replaceChildren();
    box.querySelector('.browser-replacement-notice')?.remove();
@@ -763,7 +769,7 @@ function netflixScreen(animation,create){
     }));
    }
    for(const [key,label] of rows){
-    const row=document.createElement('div'),title=document.createElement('span');title.textContent=label;row.append(title);
+    const row=document.createElement('div'),title=document.createElement('span');title.textContent=label;row.append(title);if(key==='password'&&linkPassword)row.classList.add('browser-delivery-link-field');
     const value=document.createElement('strong');value.textContent=d[key];if(d.replacement){const badge=document.createElement('small');badge.className='browser-replacement-new';badge.textContent='YENİ';value.append(badge);}row.append(value);
 
     const copy=document.createElement('button');copy.type='button';copy.dataset.copyDeliveryField=key;copy.setAttribute('aria-label',label+' kopyala');copy.innerHTML=copyIcon;row.append(copy);inputs.append(row);
@@ -793,14 +799,16 @@ function netflixScreen(animation,create){
    }
    const pre=box.querySelector('pre');
    const message=d.text.split(/\r?\n/).filter(line=>{
-    const field=/^\s*(şifrə|password|parol|otaq kodu|pin)\s*:\s*(.*?)\s*$/iu.exec(line);
+    if(linkPassword&&line.trim()===d.password)return false;
+    const field=/^\s*(şifrə|password|parol|link|otaq kodu|pin)\s*:\s*(.*?)\s*$/iu.exec(line);
     if(!field)return true;
     const stored=/^(otaq kodu|pin)$/iu.test(field[1])?d.netflixRoom?.code:d.password;
+    if(!stored&&/^(şifrə|password|parol)$/iu.test(field[1])&&(!field[2]||field[2]==='—'))return false;
     return !stored||stored!==field[2];
    }).join('\n');
    renderDeliveryMessage(pre,structured?d.instructions||'':message);pre.hidden=structured&&!d.instructions;pre.setAttribute('aria-label',structured?'Təlimat':'Təhvil məlumatları');
    box.querySelector('[data-copy-delivery]').hidden=structured;
-   deliveryData.set(box,{d,rows});box.querySelector('[data-copy-delivery]').disabled=false;status.replaceChildren();box.classList.remove('browser-delivery-pending');box.removeAttribute('aria-busy');
+   deliveryData.set(box,{d,rows,message});box.querySelector('[data-copy-delivery]').disabled=false;status.replaceChildren();box.classList.remove('browser-delivery-pending');box.removeAttribute('aria-busy');
  }
  async function loadDelivery(box,refresh=false){
   if(deliveryLoads.has(box)||!refresh&&deliveryData.has(box))return;
@@ -828,10 +836,10 @@ function netflixScreen(animation,create){
  }
  async function copyDelivery(button){
   const box=button.closest('[data-delivery]'),data=deliveryData.get(box);if(!data)return;
-  const {d,rows}=data,field=button.dataset.copyDeliveryField,status=box.querySelector('[data-delivery-status]');
+  const {d,rows,message}=data,field=button.dataset.copyDeliveryField,status=box.querySelector('[data-delivery-status]');
   const code=button.dataset.copyDeliveryCode;
   const text=code!==undefined?d.codes?.[Number(code)]:field==='pin'?d.netflixRoom?.code:field==='profile'?d.netflixRoom?.name:field?d[field]:
-   [...rows.map(([key,label])=>label+': '+d[key]),...(d.netflixRoom&&box.closest('.browser-order')?.querySelector('.browser-partial-notice')?['Profil: '+d.netflixRoom.name,'PIN: '+d.netflixRoom.code]:[]),...(rows.length?['']:[]),d.text].join('\n');
+   [...rows.map(([key,label])=>label+': '+d[key]),...(d.netflixRoom&&box.closest('.browser-order')?.querySelector('.browser-partial-notice')?['Profil: '+d.netflixRoom.name,'PIN: '+d.netflixRoom.code]:[]),...(rows.length?['']:[]),message].join('\n');
   if(typeof text!=='string')return;
   try{
    if(navigator.clipboard?.write&&typeof ClipboardItem==='function')await navigator.clipboard.write([new ClipboardItem({'text/plain':new Blob([text],{type:'text/plain'})})]);

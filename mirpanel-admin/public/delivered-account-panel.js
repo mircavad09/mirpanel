@@ -8,7 +8,7 @@ let panelSequence=0;
 const names={email:'Email',password:'Password',roomName:'Room',roomCode:'Room PIN',profile:'Profile',pin:'PIN',code:'Code'};
 export function ensureDeliveredAccountStyle(){
  if(document.querySelector('link[data-delivered-account]'))return;
- const css=el('link');css.rel='stylesheet';css.href='/delivered-account-panel.css?v=1';css.dataset.deliveredAccount='';document.head.append(css);
+ const css=el('link');css.rel='stylesheet';css.href='/delivered-account-panel.css?v=tv-1';css.dataset.deliveredAccount='';document.head.append(css);
 }
 
 export function renderDeliveredAccounts(host,data,english=false){
@@ -30,8 +30,11 @@ export function renderDeliveredAccounts(host,data,english=false){
    if(Number.isFinite(Date.parse(account.at)))head.append(el('time',date.format(new Date(account.at))));
    unit.append(head);
    for(const field of account.fields||[]){
+    if(field.key==='password'&&field.value==='')continue;
     const row=el('div',null,'deliveredAccountField');
-    const label=el('span',english?(names[field.key]||field.label):field.label),value=el('span',field.value,'deliveredAccountValue');value.dataset.i18nData='';
+    const link=field.key==='password'&&/^https?:\/\/\S+$/i.test(field.value||'');
+    const label=el('span',link?'Link':english?(names[field.key]||field.label):field.label),value=el('span',field.value,'deliveredAccountValue');value.dataset.i18nData='';
+    if(link)value.classList.add('deliveredAccountLink');
     row.append(label,value,copy(field.value,english));unit.append(row);
    }
    if(account.message){

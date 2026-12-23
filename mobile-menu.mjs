@@ -1,4 +1,4 @@
-import {publicCategories} from '/desktop-category-menu.js?v=v3a-4029d0fb12ef3313';
+import {publicCategories} from '/desktop-category-menu.js?v=v3a-8a5be9b1c165907f';
 import {getCommunityState} from '/session-state.js?v=header-session-1';
 const paths={home:'M3 11 12 4l9 7M5 10v10h14V10M9 20v-6h6v6',products:'m4 7 8-4 8 4-8 4-8-4Zm0 0v10l8 4 8-4V7m-8 4v10',grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',orders:'M5 7h14v14H5zM9 7V5a3 3 0 0 1 6 0v2',codes:'M14 4a5 5 0 1 1-3 9L4 20H1v-3l7-7a5 5 0 0 1 6-6Z',subscriptions:'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4M9 15h6',payments:'M3 5h18v14H3zM3 10h18M7 15h3',profile:'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a8 8 0 0 1 16 0v2',support:'M4 13v-2a8 8 0 0 1 16 0v2M4 12H2v7h5v-7ZM20 12h2v7h-5v-7ZM20 19c0 3-3 3-6 3',plus:'M12 5v14M5 12h14',close:'m6 6 12 12M18 6 6 18',arrow:'m9 5 7 7-7 7'};
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n};
