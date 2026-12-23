@@ -38,7 +38,7 @@ export async function balanceChatEvents(c,thread,user,{owner=false,customer=fals
  if(!user||!(await c.query(`select to_regclass('${S}wallet_topups') present`)).rows[0]?.present)return [];
  const {rows}=await c.query(`select t.id,t.status,t.requested_cents,t.approved_cents,t.submitted_at,t.decided_at,to_jsonb(t)->>'rejection_reason' rejection_reason,
   split_part(coalesce(nullif(trim(p.first_name),''),nullif(trim(u.name),''),'Admin'),' ',1) actor,
-  l.before_cents,l.after_cents,m.created_at,coalesce(t.decided_at,m.created_at) changed_at
+  l.before_cents,l.after_cents,m.created_at,coalesce(t.decided_at,m.created_at) changed_at,(m.seq<=th.customer_read_seq) customer_read
   ${owner||customer?",(t.receipt is not null and t.receipt_deleted_at is null) receipt_available,t.receipt->>'mimeType' receipt_mime":''}
   ${owner?',coalesce(a.cents,0) current_cents':''}
   from ${S}support_messages m join ${S}support_threads th on th.id=m.thread_id
@@ -47,9 +47,16 @@ export async function balanceChatEvents(c,thread,user,{owner=false,customer=fals
   left join ${S}"user" u on u.id=t.decided_by left join ${S}community_profiles p on p.user_id=u.id
   ${owner?`left join ${S}wallet_accounts a on a.user_id=t.user_id`:''}
   where m.thread_id=$1 and th.user_id=$2 and m.request_hash=$3 order by m.seq desc limit 100`,[thread,user,TOPUP_CHAT]);
- return rows.map(r=>({id:'topup:'+r.id,topupId:r.id,kind:'topup',status:r.status,at:r.created_at,changedAt:r.changed_at,
+ return rows.map(r=>({id:'topup:'+r.id,topupId:r.id,kind:'topup',status:r.status,at:r.created_at,changedAt:r.changed_at,customerRead:r.customer_read,
   amount:Number(r.status==='approved'?r.approved_cents:r.requested_cents),actor:r.decided_at?r.actor:null,reason:r.rejection_reason,
   before:r.before_cents==null?null:Number(r.before_cents),after:r.after_cents==null?null:Number(r.after_cents),
   ...(owner||customer?{receiptAvailable:r.receipt_available,receiptMime:r.receipt_mime}:{}),
   ...(owner&&r.status==='reviewing'?{canDecide:true,currentBalance:Number(r.current_cents)}:{})}));
+}
+
+export async function resolveBalanceChatReply(c,thread,user,id){
+ if(!user||!/^topup:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id||''))return null;
+ const {rowCount}=await c.query(`select 1 from ${S}support_messages m join ${S}support_threads th on th.id=m.thread_id
+  where m.id=$1 and th.id=$2 and th.user_id=$3 and m.request_hash=$4`,[id.slice(6),thread,user,TOPUP_CHAT]);
+ return rowCount?{id,kind:'topup'}:null;
 }

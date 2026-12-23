@@ -41,6 +41,10 @@ body #supportWidget[data-support-open=true] .support-fab{display:none!important}
 #supportWidget #aiSupportPanel .support-private-message .sc-bubble p{font:14px/1.5 system-ui,'Apple Color Emoji','Segoe UI Emoji',sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;margin:0}
 #supportWidget #aiSupportPanel .support-private-message>.sc-message-actions{grid-column:2;grid-row:2;align-self:end;opacity:1;gap:2px}
 #supportWidget #aiSupportPanel .support-private-message.sc-own>.sc-message-actions{grid-column:1;order:initial}
+#supportWidget #aiSupportPanel .support-private-message:not(.sc-system):has(>.sc-message-actions>.sc-menu-trigger){grid-template-columns:minmax(0,1fr) 58px}
+#supportWidget #aiSupportPanel .support-private-message.sc-own:not(.sc-system):has(>.sc-message-actions>.sc-menu-trigger){grid-template-columns:58px minmax(0,1fr)}
+#supportWidget #aiSupportPanel .support-private-message>.sc-message-actions{display:flex;align-self:center}
+@media(hover:hover) and (pointer:fine){#supportWidget #aiSupportPanel .support-private-message:not(:hover):not(:focus-within):not(.sc-menu-open)>.sc-message-actions{opacity:0}}
 #supportWidget #aiSupportPanel .sc-message-actions .sc-reply{position:static}
 #supportWidget #aiSupportPanel .sc-message-actions .sc-reply,
 #supportWidget #aiSupportPanel .sc-menu-trigger,

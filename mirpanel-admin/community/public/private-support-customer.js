@@ -1,13 +1,13 @@
 import {openProblemForm} from './support-problem-ui.js?v=mobile-images-1';
 import {supportLiveFeed} from './support-live-client.js?v=customer-chat-20261206';
-import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=bb-2';
+import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=sb-1';
 import {staffSupportAfterHours,supportProblemConfirmation} from './support-staff-display.js?v=support-design-a-1';
 import {supportOutbox} from './support-outbox.js?v=support-send-p-1';
 import {customerNotifications} from './support-customer-notify.js?v=chat-faq-2';
-import {orderChatCard,orderChatFeed,readChatBell,createNoticeMotion,createNoticeWave} from './order-chat-cards.js?v=bb-2';
+import {orderChatCard,orderChatFeed,readChatBell,createNoticeMotion,createNoticeWave} from './order-chat-cards.js?v=sb-1';
 import {playCheckoutSound} from '/checkout-sounds.js?v=bell-939-1';
 import {mountSupportFaq} from './support-faq-ui.js?v=support-design-a-1';
-import {typingBubble,typingReporter} from './support-typing.js?v=bb-2';
+import {typingBubble,typingReporter} from './support-typing.js?v=sb-1';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 
 // Presence for the team chat header: a light POST every 30 s while this page is open and visible.
@@ -18,7 +18,7 @@ export function supportPresenceHeartbeat(){
  ping();presenceTimer=setInterval(ping,60000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')ping();});
 }
 export function mountPrivateSupport(host){
- if(host.dataset.privateSupport)return;host.dataset.privateSupport='true';supportPresenceHeartbeat();if(!document.querySelector('link[data-customer-chat-style]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/customer-chat.css?v=chat-notices-g-1';css.dataset.customerChatStyle='';document.head.append(css);}
+ if(host.dataset.privateSupport)return;host.dataset.privateSupport='true';supportPresenceHeartbeat();if(!document.querySelector('link[data-customer-chat-style]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/customer-chat.css?v=sb-1';css.dataset.customerChatStyle='';document.head.append(css);}
  const panel=host.querySelector('#aiSupportPanel'),toggle=host.querySelector('#aiSupportToggle'),area=panel.querySelector('.support-messages');area.replaceChildren();
  const readOnly=()=>!!window.MirpanelPreview;
  const list=el('div',null,'support-private-log'),topics=el('div',null,'support-private-topics'),state=el('p','','support-private-status'),form=el('form',null,'support-private-compose'),text=el('textarea'),send=el('button','Göndər'),handoff=el('button','Operatorla danış','support-private-handoff'),badge=el('span','','support-private-unread'),older=el('button','Əvvəlki mesajlar');
@@ -82,7 +82,7 @@ export function mountPrivateSupport(host){
   if(data.authenticated!==true){guestGate(true);return;}
   faq.showConversation();queue(question);
  },open:()=>{if(toggle.getAttribute('aria-expanded')!=='true')toggle.click();}});
- const cardStyles=el('link');cardStyles.rel='stylesheet';cardStyles.href='/community-assets/order-chat-cards.css?v=bb-2';document.head.append(cardStyles);
+ const cardStyles=el('link');cardStyles.rel='stylesheet';cardStyles.href='/community-assets/order-chat-cards.css?v=sb-1';document.head.append(cardStyles);
  let orderCards=[],motionAccount=null,motionThread=null,orderMotion=createNoticeMotion(),balanceMotion=createNoticeMotion(),firstOrderFeed=true;
  let noticeWave=createNoticeWave();
  const orderHistory=el('button','Əvvəlki sifariş bildirişləri');orderHistory.type='button';orderHistory.hidden=true;area.insertBefore(orderHistory,list);
@@ -205,7 +205,7 @@ export function mountPrivateSupport(host){
    const initials=op.name.split(/\s+/).filter(Boolean).map(x=>x[0]).slice(0,2).join('').toUpperCase(),url=/^\/api\/team\/avatar\/(?:[a-f0-9-]{36}|owner)\?v=\d+$/i.test(op.avatarUrl||'')||/^\/(?:api\/community\/media\/[a-f0-9-]{36}|community-assets\/avatar-[a-z]+)\.webp$/i.test(op.avatarUrl||'')?op.avatarUrl:null;
    if(avatar.dataset.src!==String(url||initials)){avatar.dataset.src=String(url||initials);avatar.replaceChildren();if(url){const img=el('img');img.alt='';img.src=url;img.onerror=()=>{img.remove();avatar.prepend(document.createTextNode(initials));};avatar.append(img);}else avatar.append(document.createTextNode(initials));avatar.append(el('i',null,'support-operator-dot'));}
    avatar.classList.add('is-online');live.append(el('span','Onlayn','support-online'));
-  }else{avatar?.remove();const away=staffSupportAfterHours(now);live.textContent=bot?'Dərhal cavab verir':away&&(waitingForStaff||openThread&&thread?.mode==='waiting')?'Operatorlar 10:00-da qayıdır':waitingForStaff?'Operatora yönləndirilir…':'Operatorlar cavab verəcək';}
+  }else{avatar?.remove();const away=staffSupportAfterHours(now);live.textContent=bot?'Dərhal cavab verir':away?'Operatorlar 10:00-da qayıdır':waitingForStaff?'Operatora yönləndirilir…':'Operatorlar cavab verəcək';}
  }
  function absorb(d,replace=false){if(d.thread?.id&&chosenThread&&d.thread.id!==chosenThread)return;if(!scroll()&&(d.messages||[]).some(m=>!messages.has(m.id)&&m.sender!=='customer'))fresh.hidden=false;if(d.thread?.id!==data.thread?.id)messages.clear();if(replace)messages.clear();
   if(['waiting','agent'].includes(d.thread?.mode)||(d.messages||[]).some(m=>['bot','staff'].includes(m.sender)&&!messages.has(m.id)))optimisticTyping=null;

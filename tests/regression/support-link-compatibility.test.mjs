@@ -47,7 +47,7 @@ test('staff send to real customer transcript: link versions, retry and navigatio
   await h.pool.query('insert into account(id,"accountId","providerId","userId",password,"updatedAt") values($1,\'a\',\'credential\',\'a\',$2,now())',[crypto.randomUUID(),hash]);
   const launcher=await fetch(h.base+'/community-assets/private-support-customer.js?v=support-y-1',{redirect:'manual'});
   assert.equal(launcher.status,307);
-  assert.equal(launcher.headers.get('location'),'/community-assets/private-support-customer.js?v=bb-2');
+  assert.equal(launcher.headers.get('location'),'/community-assets/private-support-customer.js?v=sb-1');
   const directory=await (await fetch(h.base+'/api/community/support/linkcatalog')).json();
   const choices=[directory.products.find(p=>p.id==='prime'),directory.pages.find(p=>p.id==='orders'),directory.categories.find(p=>p.id==='shortcut:game')||directory.categories[0]];
   for(const width of [390,1280].filter(width=>!process.env.MIRPANEL_Y3_WIDTH||width===Number(process.env.MIRPANEL_Y3_WIDTH))){
@@ -134,7 +134,8 @@ test('staff send to real customer transcript: link versions, retry and navigatio
    const one=customer.locator(first);
    await one.locator('.sc-link-chip').waitFor();
    assert.equal(await one.locator('.sc-message-quote').count(),0);
-   assert.equal((await one.locator('p').textContent()).trim(),'');
+   assert.equal(await one.locator('p').count(),0);
+   assert.equal(await one.locator('.sc-bubble').evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
    const second=await send(3,'Sintetik izah '+width);
    console.log('Link check: sent three items',width);
    const row=customer.locator(second);
