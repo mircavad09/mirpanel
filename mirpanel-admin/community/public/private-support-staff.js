@@ -6,7 +6,7 @@ import {supportLiveFeed} from './support-live-client.js?v=support-admin-20261128
 import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=sb-1';
 import {staffSupportDay} from './support-staff-display.js?v=support-q-1';
 import {supportOutbox} from './support-outbox.js?v=support-send-p-1';
-import {createSupportNotifier} from './support-notifications.js?v=notice-1';
+import {createSupportNotifier} from './support-notifications.js?v=bd-1';
 import {linkify} from './support-linkify.js?v=1';
 import {typingBubble,typingReporter} from './support-typing.js?v=sb-1';
 const el=(t,text,cls)=>{const n=document.createElement(t);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
@@ -710,7 +710,10 @@ export function supportSummaryPolling({api,container,link,onThread,onProblem,pub
  const stopFallback=visiblePoll(()=>{window.mirpanelSupportStreamReady=feed.ready;if(!feed.ready)return poll();});
  const stopSafety=visiblePoll(()=>{if(feed.ready)return poll();},{interval:30000});
  const wake=()=>{if(!document.hidden)void poll();};
+ const openNotice=e=>{if(!e.detail)return;if(onThread)onThread(e.detail);else location.assign('/canli-destek?thread='+encodeURIComponent(e.detail));};
+ window.addEventListener('mirpanel:open-support-notice',openNotice);
  const stop=()=>{stopped=true;feed.stop();notifier.stop();stopFallback();stopSafety();container.remove();window.mirpanelSupportStreamReady=false;
+  window.removeEventListener('mirpanel:open-support-notice',openNotice);
   window.removeEventListener('pagehide',stop);window.removeEventListener('mirpanel:admin-logout',stop);window.removeEventListener('online',poll);window.removeEventListener('focus',poll);document.removeEventListener('visibilitychange',wake);};
  void poll();const warnExit=e=>{if(outbox.items.size){e.preventDefault();e.returnValue='';}};
  window.addEventListener('beforeunload',warnExit);

@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import webpush from 'web-push';
 import {randomUUID} from 'node:crypto';
-import {prepareAdminSupportPush,deviceExpiry,drainAdminSupportPush} from './admin-support-push.mjs';
+import {prepareAdminSupportPush,deviceExpiry,drainAdminSupportPush,supportPushContent} from './admin-support-push.mjs';
 
 const hash=value=>crypto.createHash('sha256').update(value).digest('hex');
 const denied=message=>Object.assign(Error(message),{status:400});
@@ -50,8 +50,9 @@ export function createAdminPush({pool:loadPool,workerPool=loadPool,security,bind
   const {rows:[row]}=await pool.query("select to_regclass('mirpanel_community.admin_push_devices') as available");
   if(row.available)await pool.query('delete from mirpanel_community.admin_push_devices where session_hash=$1',[hash(id)]);
  }
- async function deliver(pool,cipher,data,TTL){
+ async function deliver(pool,cipher,data,TTL,content){
   const pair=await keys(pool),subscription=validatePushSubscription(JSON.parse(security.decryptSecret(cipher)));
+  if(content)data={...data,...supportPushContent(content,new URL(subscription.endpoint).hostname)};
   return send(subscription,JSON.stringify(data),{TTL,urgency:'high',timeout:10000,
    vapidDetails:{subject:'https://mirpanel.com/elaqe',...pair}});
  }
@@ -68,9 +69,14 @@ export function createAdminPush({pool:loadPool,workerPool=loadPool,security,bind
   const account=[owner,team?.id??null,team?.version??null,scope.binding];
   const own='owner_id=$2 and team_id is not distinct from $3::uuid and team_version is not distinct from $4::int and auth_binding=$5';
   const table='mirpanel_community.admin_push_devices';
-  if(['refresh','settings','disable','test'].includes(input.action)){
+  if(['refresh','settings','disable','test','status'].includes(input.action)){
    if(typeof input.endpoint!=='string'||input.endpoint.length>2048)throw denied('Abunəlik tapılmadı.');
    const params=[hash(input.endpoint),...account];
+   if(input.action==='status'){
+    const {rows:[row]}=await pool.query(`select coalesce(expires_at,created_at+interval '90 days') "expiresAt" from ${table} d
+     where endpoint_hash=$1 and ${own} and ${deviceExpiry('d')}`,params);
+    return json(response,200,{active:!!row,expiresAt:row?.expiresAt??null});
+   }
    if(input.action==='disable'){
     await pool.query(`delete from ${table} where endpoint_hash=$1 and ${own}`,params);
     return json(response,200,{ok:true});
@@ -82,7 +88,7 @@ export function createAdminPush({pool:loadPool,workerPool=loadPool,security,bind
       and (select count(*) from unnest(d.test_times) t where t>now()-interval '1 minute')<3
      returning subscription_cipher`,params);
     if(!row)return json(response,429,{error:'Cihaz aktiv deyil və ya dəqiqəlik sınaq limiti dolub.'});
-    try{await deliver(pool,row.subscription_cipher,{kind:'test',id:randomUUID(),title:'MirPanel · Sınaq bildirişi',body:'Bu cihaz bildirişləri qəbul edir.'},60);}
+    try{await deliver(pool,row.subscription_cipher,{kind:'test',id:randomUUID()},60,{name:'Emin Ibrahimli',body:'Bu sınaq mesajıdır'});}
     catch(error){
      if([404,410].includes(error.statusCode))await pool.query(`delete from ${table} where endpoint_hash=$1 and ${own} and subscription_cipher=$6`,[...params,row.subscription_cipher]);
      return json(response,502,{error:'Sınaq bildirişi çatmadı: '+pushErrorCode(error)});
