@@ -4,6 +4,8 @@ import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {chromium,webkit} from 'playwright';
 import {createServer} from 'node:http';
+import crypto from 'node:crypto';
+import {startTeamShell} from '../../scripts/team-shell-harness.mjs';
 
 const assets=new URL('../../mirpanel-admin/public/',import.meta.url);
 const local=process.platform==='win32';
@@ -68,3 +70,51 @@ for(const [name,type,options] of [['Chromium',chromium,local?{channel:'chrome'}:
   }finally{await browser.close();}
  });
 }
+
+test('real owner and staff panel settings; seller API is denied',{timeout:105000},async()=>{
+ process.env.MIRPANEL_RUNTIME_ROLE='web';
+ const h=await startTeamShell({prepare:async pool=>{
+  await pool.query('create table if not exists public.admin_sessions(token_hash text primary key,auth_binding text,expires_at timestamptz)');
+  await pool.query(await readFile('supabase/migrations/202611100003_admin_topup_push.sql','utf8'));
+ }});
+ let browser;
+ try{
+  browser=await chromium.launch(local?{channel:'chrome'}:{});
+  for(const role of ['owner','staff','seller']){
+   const page=await browser.newPage({viewport:{width:390,height:844}});
+   page.setDefaultTimeout(8500);
+   const endpoint='https://fcm.googleapis.com/fcm/send/synthetic-'+role;
+   const ecdh=crypto.createECDH('prime256v1');ecdh.generateKeys();
+   const subscription={endpoint,keys:{p256dh:ecdh.getPublicKey().toString('base64url'),auth:crypto.randomBytes(16).toString('base64url')}};
+   const login=role==='owner'?h.ownerLogin:role==='staff'?{username:'qa.staff',password:'Synthetic-staff-1'}:{username:'qa.seller.a',password:'Synthetic-seller-1'};
+   assert.equal((await page.request.post(h.base+'/api/login',{headers:{origin:h.base},data:login})).status(),200);
+   const api=role==='owner'?'/api/admin/push':'/api/team/support-push';
+   const config=await page.request.get(h.base+api);
+   if(role==='seller'){assert.equal(config.status(),403);await page.close();continue;}
+   assert.equal(config.status(),200);
+   const session=await (await page.request.get(h.base+(role==='owner'?'/api/session':'/api/team/me'))).json();
+   const headers={'x-csrf-token':session.csrfToken,origin:h.base};
+   const registration=await page.request.post(h.base+api,{headers,data:{action:'register',subscription}});
+   assert.equal(registration.status(),200);
+   await page.addInitScript(value=>{
+    Object.defineProperty(window,'PushManager',{value:function(){}});
+    Object.defineProperty(window,'Notification',{value:{permission:'granted',requestPermission:async()=>{throw Error('Unexpected permission prompt');}}});
+    Object.defineProperty(navigator,'serviceWorker',{value:{addEventListener(){},ready:Promise.resolve(),register:async()=>({pushManager:{getSubscription:async()=>({...value,toJSON:()=>value})}})}});
+   },subscription);
+   await page.goto(h.base+(role==='owner'?'/admin.html':'/team')+'#canli-destek');
+   const bell=page.locator('#liveSupportView .ps-push-settings summary');
+   await bell.click();
+   await page.locator('.ps-push-status[data-active=true]').waitFor();
+   assert.equal(await page.getByRole('switch',{name:'Balans müraciətləri'}).count(),role==='owner'?1:0);
+   for(const width of [390,1280]){
+    await page.setViewportSize({width,height:844});
+    const box=await page.locator('.ps-push-popover').boundingBox();
+    assert(box.x>=0&&box.x+box.width<=width+1);
+    if(process.env.TB1_SCREEN_DIR)await page.screenshot({path:join(process.env.TB1_SCREEN_DIR,`panel-sonra-${role}-${width}.png`)});
+   }
+   const own=await page.request.post(h.base+api,{headers,data:{action:'disable',endpoint}});
+   assert.equal(own.status(),200);
+   await page.close();
+  }
+ }finally{await browser?.close();await h.close();}
+});

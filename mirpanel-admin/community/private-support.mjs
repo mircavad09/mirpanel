@@ -583,7 +583,11 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
    });
    const agents=(await c.query(`select u.id,u.name from ${S}"user" u where u.id in(select user_id from ${S}owner_identity where id union select user_id from ${S}customer_read_staff where active and support) order by u.name,u.id`)).rows;
    const listed=threads.slice(0,size);
-   if(q.viewThread)supportViewers.update(viewerKey,q.viewTab,Number(q.viewTurn),q.viewThread,Number(q.viewIdle));
+   if(q.viewThread){
+    supportViewers.update(viewerKey,q.viewTab,Number(q.viewTurn),q.viewThread,Number(q.viewIdle));
+    if((supportViewers.snapshot([q.viewThread])[q.viewThread]||[]).some(v=>v.key===viewerKey))
+     await pushState('view',{thread:q.viewThread,tab:q.viewTab,turn:Number(q.viewTurn),idle:Number(q.viewIdle)});
+   }
    result={...result,threads:listed,more:threads.length>size,agents,counts:matched.rows[0].counts,viewerKey,
     viewers:supportViewers.snapshot(listed.filter(t=>t.status!=='closed').map(t=>t.id))};
   }

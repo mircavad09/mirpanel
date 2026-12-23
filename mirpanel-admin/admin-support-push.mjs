@@ -3,7 +3,9 @@ import {ensureSchema} from './community/schema-setup.mjs';
 
 const S='mirpanel_community.';
 const ddl=readFileSync(new URL('./community/admin-support-push.sql',import.meta.url),'utf8');
-export const prepareAdminSupportPush=pool=>ensureSchema(pool,'admin-support-push',ddl);
+export const prepareAdminSupportPush=pool=>ensureSchema(pool,'admin-support-push',ddl,{indexes:[
+ ['mirpanel_community.admin_push_recent_customer',"create index concurrently if not exists admin_push_recent_customer on mirpanel_community.support_messages(created_at,id) where sender='customer'"]
+]});
 export const deviceExpiry=d=>`coalesce(${d}.expires_at,${d}.created_at+interval '90 days')>now()`;
 export const staffAllowed=(d,a)=>`${a}.id=${d}.team_id and ${a}.role='staff' and not ${a}.blocked and ${a}.session_version=${d}.team_version`;
 export async function recordAdminSupportPush(c,kind,{thread,viewer,tab,turn,idle,lastSeq,teamId}){
@@ -41,9 +43,11 @@ export async function queueAdminSupportPush(pool,binding){
  await pool.query(`insert into ${S}admin_support_push_jobs(message_id,endpoint_hash,thread_id)
   select m.id,d.endpoint_hash,m.thread_id
   from ${S}support_messages m cross join ${S}admin_push_devices d
+  left join ${S}team_accounts a on a.id=d.team_id
   where m.sender='customer' and m.deleted_at is null and m.created_at>now()-interval '1 hour'
     and m.created_at>=coalesce(d.support_since,d.created_at) and d.auth_binding=$1 and d.support_enabled and ${deviceExpiry('d')}
     and not ${quietAt('d','m.created_at')}
+    and (d.team_id is null or (${staffAllowed('d','a')}))
     and not exists(select 1 from ${S}admin_support_push_jobs j where j.message_id=m.id and j.endpoint_hash=d.endpoint_hash)
   order by m.created_at,m.id,d.endpoint_hash limit 150 on conflict do nothing`,[binding]);
 }

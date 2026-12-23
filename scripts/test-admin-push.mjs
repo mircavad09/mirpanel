@@ -11,8 +11,12 @@ const binding='a'.repeat(64),session='b'.repeat(64),sessionHash=crypto.createHas
 const security=createPaymentSecurity({encryptionKey:crypto.randomBytes(32).toString('base64'),tokenSecret:crypto.randomBytes(32).toString('base64')});
 const ecdh=crypto.createECDH('prime256v1');ecdh.generateKeys();
 const sub={endpoint:'https://fcm.googleapis.com/fcm/send/synthetic-only',keys:{p256dh:ecdh.getPublicKey().toString('base64url'),auth:crypto.randomBytes(16).toString('base64url')}};
-const sent=[];
-const options={pool:async()=>f.pool,security,binding,send:async(s,payload,config)=>{sent.push({...JSON.parse(payload),endpoint:s.endpoint,ttl:config.TTL});}};
+const sent=[];let transportFailure=null;
+const options={pool:async()=>f.pool,security,binding,send:async(s,payload,config)=>{
+ const data=JSON.parse(payload);
+ if(data.kind==='support'&&transportFailure)throw transportFailure;
+ sent.push({...data,endpoint:s.endpoint,ttl:config.TTL});
+}};
 const worker=createAdminPush(options);
 const api=async (input,team=null,expected=200)=>{
  let result;
@@ -112,5 +116,32 @@ try{
  await api({action:'disable',endpoint:otherSub.endpoint},other);
  const fresh=f.id();await f.pool.query("insert into support_threads(id,user_id) values($1,'b')",[fresh]);await addMessage(fresh);
  await worker.wake();assert.equal(sent.filter(x=>x.kind==='support'&&x.threadId===fresh).length,0);
+ await api({action:'register',subscription:sub});
+ const thread=async()=>{const id=f.id();await f.pool.query("insert into support_threads(id,user_id) values($1,'a')",[id]);return id;};
+ const picture=await thread(),file=f.id(),pictureMessage=await addMessage(picture);
+ await f.pool.query("insert into support_files(id,thread_id,client_id,uploader,mime,name,sha,bytes) values($1,$2,$3,'customer','image/jpeg','fixture.jpg','fixture',$4)",[file,picture,f.id(),Buffer.from([1])]);
+ await f.pool.query('update support_messages set attachment_id=$2 where id=$1',[pictureMessage,file]);
+ const problem=await thread(),problemMessage=await addMessage(problem);
+ await f.pool.query('update support_messages set problem_payload=$2 where id=$1',[problemMessage,{kind:'report',orderCode:'15742'}]);
+ await worker.wake();
+ assert.equal(sent.find(x=>x.threadId===picture)?.body,'Şəkil göndərdi');
+ assert.equal(sent.find(x=>x.threadId===problem)?.body,'Problem bildirdi · №15742');
+ const next=await addMessage(picture);
+ await worker.wake();assert.equal(sent.filter(x=>x.threadId===picture).length,1);
+ await f.pool.query("update admin_support_push_gate set next_at=now()-interval '1 second' where thread_id=$1",[picture]);
+ await f.pool.query("update admin_support_push_jobs set next_at=now()-interval '1 second' where message_id=$1",[next]);
+ await worker.wake();assert.equal(sent.filter(x=>x.threadId===picture).length,2);
+ const failureThread=await thread(),failureMessage=await addMessage(failureThread);
+ const ownerEndpointHash=crypto.createHash('sha256').update(sub.endpoint).digest('hex');
+ const state=async()=> (await f.pool.query('select state,attempts from admin_support_push_jobs where message_id=$1 and endpoint_hash=$2',[failureMessage,ownerEndpointHash])).rows[0];
+ const due=async()=>{await f.pool.query("update admin_support_push_gate set next_at=now()-interval '1 second' where thread_id=$1",[failureThread]);await f.pool.query("update admin_support_push_jobs set next_at=now()-interval '1 second' where message_id=$1",[failureMessage]);};
+ for(const status of [429,503]){
+  transportFailure=Object.assign(Error('fixture'),{statusCode:status});
+  await worker.wake();assert.equal((await state()).state,'queued');await due();
+ }
+ transportFailure=null;await worker.wake();assert.deepEqual(await state(),{state:'sent',attempts:3});
+ const gone=await thread();await addMessage(gone);
+ transportFailure=Object.assign(Error('fixture'),{statusCode:410});await worker.wake();transportFailure=null;
+ assert.equal((await f.pool.query('select count(*)::int n from admin_push_devices where team_id is null')).rows[0].n,0);
  console.log('PASS atomic topup, legacy sessions, logout, support fan-out, assignment, viewer suppression, burst, disabled and revoked devices');
 }finally{await worker.stop();await f.close();}

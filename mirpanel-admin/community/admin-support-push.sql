@@ -7,7 +7,6 @@ alter table mirpanel_community.admin_push_devices add column if not exists topup
 alter table mirpanel_community.admin_push_devices add column if not exists quiet boolean not null default false;
 alter table mirpanel_community.admin_push_devices add column if not exists test_times timestamptz[] not null default '{}';
 create index if not exists admin_push_session on mirpanel_community.admin_push_devices(session_hash);
-create index if not exists admin_push_recent_customer on mirpanel_community.support_messages(created_at,id) where sender='customer';
 create table if not exists mirpanel_community.admin_support_push_jobs(
  message_id uuid not null,endpoint_hash text not null references mirpanel_community.admin_push_devices(endpoint_hash) on delete cascade,
  thread_id uuid not null,state text not null default 'queued', attempts int not null default 0,next_at timestamptz not null default now(),
