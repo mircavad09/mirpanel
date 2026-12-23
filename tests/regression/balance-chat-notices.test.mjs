@@ -30,6 +30,10 @@ test('card-to-card notice is a single mutable event, private receipts and immuta
   const marker=(await pool.query('select seq::text from support_messages where id=$1',[first])).rows[0];
   await supportCustomer(pool,{userId:'a'},'read',{threadId:thread,seq:marker.seq});
   assert.equal((await supportStaff(pool,'b','thread',{}, {id:thread})).balanceEvents?.[0].customerRead,true);
+  const quoted=await supportCustomer(pool,{userId:'a'},'send',{threadId:thread,clientId:id(),body:'Sintetik qəbz cavabı',orderEventId:'topup:'+first});
+  assert(quoted.messages.some(m=>m.orderReply?.id==='topup:'+first&&m.orderReply.body==='Balans artırma'));
+  const other=await supportCustomer(pool,{userId:'b'},'start');
+  await assert.rejects(supportCustomer(pool,{userId:'b'},'send',{threadId:other.thread.id,clientId:id(),body:'Sintetik qəbz cavabı',orderEventId:'topup:'+first}),e=>e.status===404);
   assert.equal((await balanceChatEvents(pool,thread,'b',{customer:true})).length,0);
   assert.equal((await balanceChatEvents(pool,thread,'a',{}))[0].receiptMime,undefined);
   await assert.rejects(shop.admin(pool,{id:'b'},{action:'approve',id:first,amount:'20'}),e=>e.status===403);

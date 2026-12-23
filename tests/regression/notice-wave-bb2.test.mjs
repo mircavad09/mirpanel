@@ -83,6 +83,10 @@ for(const width of [320,390,1280])for(const admin of [false,true])test(`${admin?
   const beforeDelay=await phaseDelay();
   messages=[...messages,{id:'m2',seq:'3',sender:'staff',body:'Sintetik yenilənmə',created_at:at(7)}];await refresh();await page.getByText('Sintetik yenilənmə',{exact:true}).waitFor();assert.equal(await ring().count(),1);assert.equal(await page.locator('.mp-notice-enter').count(),0);assert(await phaseDelay()<beforeDelay);
   await enter();assert.equal(await ring().count(),1);assert.equal(await page.locator('.mp-notice-enter').count(),0);assert.deepEqual(await outerStyle(),beforeOuter);
+  if(!admin&&width===390)for(const [time,away] of [['09:59',true],['10:00',false],['23:59',false],['00:00',true]]){
+   await page.clock.setFixedTime(new Date(`2026-12-23T${time}:00+04:00`));await enter();
+   await page.waitForFunction(away=>document.querySelector('#supportLiveState')?.textContent===(away?'Operatorlar 10:00-da qayıdır':'Operatorlar cavab verəcək'),away);
+  }
   await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await ring().evaluate(n=>getComputedStyle(n,'::after').animationName),'none');assert.equal(await ring().locator('path').evaluate(n=>getComputedStyle(n).animationName),'none');
   assert.deepEqual(errors,[]);
  }finally{await page.close();}

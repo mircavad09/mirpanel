@@ -14,6 +14,7 @@ const ICONS={emoji:'M8.5 14.5s1.3 1.8 3.5 1.8 3.5-1.8 3.5-1.8M9 9.5h.01M15 9.5h.
 const icon=name=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+ICONS[name]+'"/></svg>';
 const locale=new URL(import.meta.url).searchParams.get('locale')||undefined;
 const tr=(key,az)=>window.MirpanelTeamI18n?.t?.(key,locale)||az;
+const menuText=(key,az,en)=>window.MirpanelTeam?.role==='seller'?en:tr(key,az);
 const firstLine=v=>String(v||'').split('\n').find(x=>x.trim())?.trim()||'';
 const who=m=>m.name||(m.sender==='bot'?'MirPanel köməkçisi':m.sender==='customer'?tr('chat.customer','Müştəri'):tr('chat.staff','Əməkdaş'));
 const quoteTime=m=>m.created_at?' '+new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(m.created_at)):'';
@@ -307,9 +308,9 @@ function reactionBadge(row,bubble,m,menu){
  const counts=new Map();
  for(const emoji of m.reactions)counts.set(emoji,(counts.get(emoji)||0)+1);
  badge.type='button';badge.textContent=[...counts].map(([emoji,n])=>n===1?emoji:emoji+' '+n).join(' ');
- badge.setAttribute('aria-label',tr('chat.reactionPeople','Reaksiya verənlər')+': '+badge.textContent);
+ badge.setAttribute('aria-label',menuText('chat.reactionPeople','Reaksiya verənlər','Reactions')+': '+badge.textContent);
  people.setAttribute('popover','auto');
- for(const {emoji,name} of m.reactionPeople||[])people.append(el('div',emoji+' '+(name||tr('chat.reactionAnonymous','İstifadəçi'))));
+ for(const {emoji,name} of m.reactionPeople||[])people.append(el('div',emoji+' '+(name||menuText('chat.reactionAnonymous','İstifadəçi','User'))));
  if(!people.childElementCount)people.append(el('div',badge.textContent));
  badge.onclick=async()=>{
   if(menu?.allow&&m.reactions.length===1&&m.reactions[0]===m.myReaction){badge.disabled=true;try{await menu.mutate('react',m,{emoji:m.myReaction});}catch(e){menu.error(e.message);}finally{badge.disabled=false;}return;}
@@ -328,7 +329,7 @@ const menuIcons={
 };
 function messageMenu(row,actions,m,{mutate,edit,error,copy,reply,staff,allow}){
  const trigger=el('button','⋯','sc-menu-trigger'),panel=el('div',null,'sc-message-menu');
- trigger.type='button';trigger.setAttribute('aria-label',tr('chat.messageMenu','Mesaj menyusu'));
+ trigger.type='button';trigger.setAttribute('aria-label',menuText('chat.messageMenu','Mesaj menyusu','Message menu'));
  panel.setAttribute('popover','auto');trigger.setAttribute('aria-expanded','false');
  panel.addEventListener('toggle',event=>{const open=event.newState==='open';trigger.setAttribute('aria-expanded',String(open));row.classList.toggle('sc-menu-open',open);});
  const list=el('div',null,'sc-menu-items');
@@ -343,12 +344,12 @@ function messageMenu(row,actions,m,{mutate,edit,error,copy,reply,staff,allow}){
   for(const emoji of ['👍','💛'])add(emoji,()=>mutate('react',m,{emoji}),reactions).setAttribute('aria-pressed',String(m.myReaction===emoji));
   panel.append(reactions);
  }
- add(tr('chat.reply','Cavab ver'),()=>reply(m),list,'reply');
- add(tr('chat.copy','Kopyala'),()=>copy.click(),list,'copy');
+ add(menuText('chat.reply','Cavab ver','Reply'),()=>reply(m),list,'reply');
+ add(menuText('chat.copy','Kopyala','Copy'),()=>copy.click(),list,'copy');
  let editButton,remaining;
  if(staff&&m.own){
-  if(!m.attachment){editButton=add(tr('chat.edit','Düzənlə'),()=>edit(m),list,'edit');remaining=el('small');editButton.lastChild.append(remaining);}
-  add(tr('chat.delete','Sil'),async()=>{if(await confirmMessageDelete())await mutate('delete',m);},list,'delete');
+  if(!m.attachment){editButton=add(menuText('chat.edit','Düzənlə','Edit'),()=>edit(m),list,'edit');remaining=el('small');editButton.lastChild.append(remaining);}
+  add(menuText('chat.delete','Sil','Delete'),async()=>{if(await confirmMessageDelete())await mutate('delete',m);},list,'delete');
  }
  panel.append(list);
  copy.classList.add('sc-copy-in-menu');actions.append(trigger);row.append(panel);
@@ -356,7 +357,7 @@ function messageMenu(row,actions,m,{mutate,edit,error,copy,reply,staff,allow}){
   if(editButton){
    const mins=Math.ceil((new Date(m.created_at).getTime()+600000-Date.now())/60000);
    editButton.hidden=!(mins>0);
-   remaining.textContent=tr('chat.editMinutes','{n} dəq').replace('{n}',mins);
+   remaining.textContent=menuText('chat.editMinutes','{n} dəq','{n} min').replace('{n}',mins);
   }
   if(!panel.matches(':popover-open'))panel.showPopover();
   const r=row.querySelector('.sc-bubble').getBoundingClientRect(),height=panel.offsetHeight;
