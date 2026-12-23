@@ -68,7 +68,7 @@ test('receipt and decision dialogs, single live icon animation, reduced motion a
      import {orderChatCard,createNoticeMotion} from '/community-assets/order-chat-cards.js';
      const host=document.querySelector('#chat'),motion=createNoticeMotion(),at='2026-12-23T00:32:00+04:00';
      window.calls=[];window.card={id:'topup:test',topupId:'test',kind:'topup',status:'reviewing',amount:2000,at,changedAt:at,receiptAvailable:true,receiptMime:'image/png',currentBalance:1601,canDecide:${admin}};
-     const options={admin:${admin},customerName:'Synthetic customer',${admin?"topupAction:async b=>{if(b.action==='receipt')return {url:'https://fixture.supabase.co/receipt'};window.calls.push(b);window.card={...window.card,status:b.action==='approve'?'approved':'rejected',reason:b.reason,before:1601,after:3601,actor:'Test',changedAt:'2026-12-23T00:36:00+04:00'};draw();},":""}};
+     const options={admin:${admin},customerName:'Synthetic customer',${admin?"onDecision:()=>draw(),topupAction:async b=>{if(b.action==='receipt')return {url:'https://fixture.supabase.co/receipt'};window.calls.push(b);if(window.failDecision===500)throw Error('Sintetik xəta');window.card={...window.card,status:b.action==='approve'||window.failDecision===409?'approved':'rejected',reason:b.reason,before:1601,after:3601,actor:'Test',changedAt:'2026-12-23T00:36:00+04:00'};if(window.failDecision===409)throw Object.assign(Error('Already decided'),{status:409});},":""}};
      const history={id:'old',kind:'paid',at,orderCode:'123',lines:[{title:'Test product',quantity:1}],amount:100,currency:'AZN'};
      function draw(){const events=[history,window.card],animate=motion(events);host.replaceChildren(...events.map(e=>orderChatCard(e,{...options,animate:animate.has(e.id)})));}window.draw=draw;draw();`}</script>`});
     if(url.pathname==='/checkout-sounds.js')return route.fulfill({contentType:'text/javascript',body:'export const playCheckoutSound=()=>{};'});
@@ -90,7 +90,20 @@ test('receipt and decision dialogs, single live icon animation, reduced motion a
    await page.evaluate(()=>window.draw());assert.equal(await page.locator('.mp-notice-enter').count(),0);
    if(shots)await page.screenshot({path:shots+'/'+(admin?'admin':'customer')+'-'+width+'-approved.png'});
    await page.evaluate(()=>{window.card={...window.card,status:'reviewing',receiptMime:'application/pdf'};window.draw();});await card.getByRole('button',{name:'Qəbzə bax →'}).click();await page.locator('dialog iframe').waitFor();await page.keyboard.press('Escape');await page.locator('dialog').waitFor({state:'detached'});
-   if(admin){await card.getByRole('button',{name:'Ləğv et'}).click();const inline=card.locator('.mp-topup-inline');assert(await inline.getByRole('button',{name:'Ləğv et'}).isDisabled());await inline.getByText('Çek oxunmur',{exact:true}).click();await inline.getByRole('textbox').fill('Çek oxunmur — sınaq');await inline.getByRole('button',{name:'Ləğv et'}).click();await card.getByText('Çek oxunmur — sınaq',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>window.calls.filter(b=>b.action==='reject').length),1);}
+   if(admin){
+    await card.getByRole('button',{name:'Ləğv et'}).click();const inline=card.locator('.mp-topup-inline');assert(await inline.getByRole('button',{name:'Ləğv et'}).isDisabled());
+    await inline.getByText('Çek oxunmur',{exact:true}).click();await inline.getByRole('textbox').fill('Çek oxunmur — sınaq');
+    await page.evaluate(()=>{window.failDecision=500;});await inline.getByRole('button',{name:'Ləğv et'}).click();
+    await inline.getByText('Sintetik xəta',{exact:true}).waitFor();assert.equal(await inline.getByRole('textbox').inputValue(),'Çek oxunmur — sınaq');
+    await inline.evaluate(form=>{window.failDecision=null;window.calls=[];form.requestSubmit();form.requestSubmit();});
+    await card.getByText('Çek oxunmur — sınaq',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>window.calls.filter(b=>b.action==='reject').length),1);
+    await page.evaluate(()=>{window.card.status='reviewing';window.failDecision=409;window.draw();});
+    await card.getByRole('button',{name:'Ləğv et'}).click();await inline.getByText('Çek oxunmur',{exact:true}).click();
+    await inline.getByRole('button',{name:'Ləğv et'}).click();await card.getByText('Balans artırıldı',{exact:true}).waitFor();
+   }else{
+    const reason='S'.repeat(1000);await page.evaluate(reason=>{window.card={...window.card,status:'rejected',reason};window.draw();},reason);
+    assert.equal(await card.locator('.mp-topup-reason').textContent(),reason);assert(await card.evaluate(n=>n.scrollWidth<=n.clientWidth));
+   }
    await page.evaluate(()=>{window.card.receiptAvailable=false;window.draw();});assert.equal(await card.getByText('Qəbz artıq mövcud deyil').count(),1);
    assert.deepEqual(errors,[]);await page.close();
   }

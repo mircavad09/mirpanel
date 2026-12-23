@@ -40,12 +40,14 @@ test('real chat message renderer keeps link-only bubbles clear and reactions com
    await link.locator('.sc-link-only .sc-bubble, .sc-bubble').waitFor();
    assert.equal(await link.locator('.sc-bubble').evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
    assert.notEqual(await text.locator('.sc-bubble').evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
-   const badge=link.locator('.sc-reactions');assert.equal(Math.round((await badge.boundingBox()).height),23);
+   const badge=link.locator('.sc-reactions'),tag=await badge.boundingBox(),row=await link.boundingBox(),next=await text.boundingBox();
+   assert.equal(Math.round(tag.height),23);assert(tag.y>=row.y+row.height-16&&tag.y+tag.height<=next.y);
    await badge.click();assert.deepEqual(await page.evaluate(()=>window.mutations),['💛']);
    for(const id of ['link','last']){
     const row=page.locator('[data-message-id='+id+']');await row.hover();await row.locator('.sc-menu-trigger').click();
     const menu=row.locator('.sc-message-menu');assert.deepEqual(await menu.locator('.sc-menu-reactions button').allTextContents(),['👍','💛']);
     const rect=await menu.boundingBox();assert(rect.x>=0&&rect.y>=0&&rect.x+rect.width<=width&&rect.y+rect.height<=844);
+    assert.deepEqual(await menu.locator('.sc-menu-items button svg').count(),2);
     await page.keyboard.press('Escape');
    }
    await page.close();
