@@ -10,7 +10,7 @@ const topup=(status,changedAt)=>({id:'topup:fixture',topupId:'fixture',kind:'top
 const pw=process.env.MIRPANEL_PLAYWRIGHT;
 const {chromium}=await import(pw?(pw.startsWith('file:')?pw:pathToFileURL(pw).href):'playwright');
 const shots=process.env.MIRPANEL_BB2_SHOTS,baseline=process.env.MIRPANEL_BB2_BEFORE_REF,phase=baseline?'before':'after';
-const baselineFiles=new Set(['order-chat-cards.js','order-chat-cards.css','private-support-customer.js','private-support-staff.js']);
+const baselineFiles=new Set(['order-chat-cards.js','order-chat-cards.css','private-support-customer.js','private-support-staff.js','private-support.css','customer-chat.css','support-chat-ui.js','support-chat-next.css']);
 let browser;
 test.before(async()=>{browser=await chromium.launch(process.platform==='win32'?{channel:'chrome'}:{});if(shots)await mkdir(shots,{recursive:true});});
 test.after(async()=>browser?.close());
@@ -45,29 +45,48 @@ for(const width of [320,390,1280])for(const admin of [false,true])test(`${admin?
   const ring=()=>page.locator('.mp-notice-wave');
   const header=()=>page.locator('.mp-topup-card .mp-chat-order-head').evaluate(n=>{const css=getComputedStyle(n),i=n.children[0].getBoundingClientRect(),t=n.children[1].getBoundingClientRect(),a=n.children[2].getBoundingClientRect();return {bg:css.backgroundColor,border:css.borderBottomWidth,gap:Math.round(t.left-i.right),amountGap:Math.round(a.left-t.right),display:css.display,align:getComputedStyle(n.children[1]).textAlign,overflow:n.scrollWidth>n.clientWidth};});
   await enter();
-  await page.waitForFunction(()=>document.querySelector('.mp-topup-card img')?.naturalWidth>0);
+  if(baseline)await page.waitForFunction(()=>document.querySelector('.mp-topup-card img')?.naturalWidth>0);
+  else await page.getByRole('button',{name:'Qəbzə bax →'}).waitFor();
   if(shots&&width!==320)await page.screenshot({path:`${shots}/${admin?'admin':'customer'}-${width}-${phase}-approved.png`});
   const outer=admin?'.ps-detail header':'#aiSupportPanel > header';
   const outerStyle=()=>page.locator(outer).first().evaluate(n=>{const s=getComputedStyle(n);return [s.backgroundColor,s.borderBottomWidth,s.display,s.padding,s.gap];});
   const beforeOuter=await outerStyle();
-  if(baseline){if(!admin)assert.equal((await header()).bg,'rgb(26, 27, 25)');assert.equal(await ring().count(),0);return;}
-  const assertHeader=async()=>{const h=await header();assert.equal(h.bg,'rgba(0, 0, 0, 0)');assert.equal(h.border,'0px');assert.equal(h.gap,10);assert.equal(h.display,'grid');assert.equal(h.align,'left');assert(h.amountGap>=0&&!h.overflow);const radius=await page.locator('.mp-topup-thumb').evaluate(n=>getComputedStyle(n).borderRadius);assert(!radius.includes('%'));};
+ if(baseline)return;
+  const assertHeader=async()=>{const h=await header();assert.equal(h.bg,'rgba(0, 0, 0, 0)');assert.equal(h.border,'0px');assert.equal(h.gap,10);assert.equal(h.display,'grid');assert.equal(h.align,'left');assert(h.amountGap>=0&&!h.overflow);assert.equal(await page.locator('.mp-topup-thumb').count(),0);};
   await assertHeader();
+  const placement=await page.locator('[data-order-chat="topup:fixture"]').evaluate(n=>{const r=s=>n.querySelector(s).getBoundingClientRect();const c=r('article'),b=r('.mp-chat-order-bell'),t=r('.mp-chat-order-time'),p=r('.mp-chat-order-reply');return {bell:[b.width,b.height],reply:[p.width,p.height],under:t.top>=c.bottom,above:r('.mp-chat-order-sender').bottom<=c.top,bellLeft:b.right<=c.left,replyLeft:p.right<=c.left,center:Math.abs((p.top+p.bottom-c.top-c.bottom)/2)<=1};});
+  assert(placement.reply.every(side=>side>=40));delete placement.reply;
+  assert.deepEqual(placement,{bell:[28,28],under:true,above:true,bellLeft:!admin,replyLeft:admin,center:true});
   assert.equal(await ring().count(),1);assert.equal(await ring().evaluate(n=>n.closest('[data-order-chat]').dataset.orderChat),'topup:fixture');
   const animation=await ring().evaluate(n=>{const s=getComputedStyle(n,'::after'),i=n.getBoundingClientRect(),card=n.closest('article').getBoundingClientRect();return [s.animationDuration,s.animationIterationCount,s.pointerEvents,i.left-card.left>=8&&i.top-card.top>=8];});assert.deepEqual(animation,['3s','infinite','none',true]);
   assert.equal(await page.locator('.mp-notice-enter').count(),0);
   // A new order takes the wave across the two independently fetched event streams.
   orders=[paid,{...paid,id:'new-order',at:at(4),kind:'cancelled'}];await refresh();await page.locator('[data-order-chat="new-order"] .mp-notice-wave').waitFor();assert.equal(await ring().count(),1);
   // An approved/rejected topup's changedAt is newer than its original creation.
-  balanceEvents=[topup('reviewing',at(5))];await refresh();await page.getByText('Balans artırma yoxlanılır',{exact:true}).waitFor();assert.equal(await ring().count(),0);await assertHeader();
+  balanceEvents=[topup('reviewing',at(5))];await refresh();await page.getByText(admin?'Balans artırma':'Qəbziniz yoxlanılır',{exact:true}).waitFor();assert.equal(await ring().count(),0);await assertHeader();
   if(shots&&width!==320)await page.screenshot({path:`${shots}/${admin?'admin':'customer'}-${width}-${phase}-reviewing.png`});
-  balanceEvents=[topup('rejected',at(6))];await refresh();await page.getByText('Balans artırma ləğv edildi',{exact:true}).waitFor();await assertHeader();assert.equal(await ring().count(),1);assert.equal(await ring().evaluate(n=>n.closest('[data-order-chat]').dataset.orderChat),'topup:fixture');
+  if(admin){
+   balanceEvents=[{...balanceEvents[0],canDecide:true}];await refresh();
+   await page.getByRole('button',{name:'Ləğv et',exact:true}).click();
+   const editor=page.locator('.mp-topup-inline'),reason=editor.locator('textarea');
+   await editor.getByRole('button',{name:'Çek oxunmur'}).click();await reason.fill('Sintetik səbəb');
+   await reason.evaluate(n=>n.setSelectionRange(2,6));
+   messages=[...messages,{id:'editing',seq:'2',sender:'customer',body:'Sintetik yeni mesaj',created_at:at(5)}];
+   await refresh();
+   assert.deepEqual(await reason.evaluate(n=>[n.value,n.selectionStart,n.selectionEnd,document.activeElement===n]),['Sintetik səbəb',2,6,true]);
+   await editor.getByRole('button',{name:'Geri'}).click();await page.getByText('Sintetik yeni mesaj',{exact:true}).waitFor();
+  }
+  balanceEvents=[topup('rejected',at(6))];await refresh();await page.getByText('Balans ləğv edildi',{exact:true}).waitFor();await assertHeader();assert.equal(await ring().count(),1);assert.equal(await ring().evaluate(n=>n.closest('[data-order-chat]').dataset.orderChat),'topup:fixture');
   assert.equal(await ring().locator('path').evaluate(n=>getComputedStyle(n).animationIterationCount),'1');
   if(shots&&width!==320)await page.screenshot({path:`${shots}/${admin?'admin':'customer'}-${width}-${phase}-rejected.png`});
   const phaseDelay=()=>ring().evaluate(n=>parseFloat(getComputedStyle(n,'::after').animationDelay));
   const beforeDelay=await phaseDelay();
-  messages=[...messages,{id:'m2',seq:'2',sender:'staff',body:'Sintetik yenilənmə',created_at:at(7)}];await refresh();await page.getByText('Sintetik yenilənmə',{exact:true}).waitFor();assert.equal(await ring().count(),1);assert.equal(await page.locator('.mp-notice-enter').count(),0);assert(await phaseDelay()<beforeDelay);
+  messages=[...messages,{id:'m2',seq:'3',sender:'staff',body:'Sintetik yenilənmə',created_at:at(7)}];await refresh();await page.getByText('Sintetik yenilənmə',{exact:true}).waitFor();assert.equal(await ring().count(),1);assert.equal(await page.locator('.mp-notice-enter').count(),0);assert(await phaseDelay()<beforeDelay);
   await enter();assert.equal(await ring().count(),1);assert.equal(await page.locator('.mp-notice-enter').count(),0);assert.deepEqual(await outerStyle(),beforeOuter);
+  if(!admin&&width===390)for(const [time,away] of [['09:59',true],['10:00',false],['23:59',false],['00:00',true]]){
+   await page.clock.setFixedTime(new Date(`2026-12-23T${time}:00+04:00`));await enter();
+   await page.waitForFunction(away=>document.querySelector('#supportLiveState')?.textContent===(away?'Operatorlar 10:00-da qayıdır':'Operatorlar cavab verəcək'),away);
+  }
   await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await ring().evaluate(n=>getComputedStyle(n,'::after').animationName),'none');assert.equal(await ring().locator('path').evaluate(n=>getComputedStyle(n).animationName),'none');
   assert.deepEqual(errors,[]);
  }finally{await page.close();}

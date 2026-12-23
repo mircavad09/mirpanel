@@ -249,3 +249,19 @@ body.sc-lightbox-open{overflow:hidden}
 .sc-link-picker .sc-link-pages .sc-link-picture{color:#9ca5b1}
 
 .sc-link-list a.sc-link-chip{text-decoration:none}.sc-link-list :is(a,button).sc-link-chip{cursor:pointer}
+
+.sc-link-only .sc-bubble,#supportWidget #aiSupportPanel .sc-link-only .sc-bubble{border:0!important;background:transparent!important;padding:0!important;box-shadow:none!important}
+.sc-link-only .sc-link-list{margin:0}
+.sc-message-menu{background:#22252b;border-radius:14px;padding:0;overflow:auto;max-height:calc(100dvh - 16px);animation:sc-menu-in .18s ease-out both}
+@keyframes sc-menu-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
+.sc-message-menu .sc-menu-items,.sc-message-menu .sc-menu-reactions{background:transparent;box-shadow:none;border-radius:0;margin:0}
+.sc-message-menu .sc-menu-reactions{width:auto;border-bottom:1px solid #ffffff16}
+.sc-message-menu .sc-menu-reactions button[aria-pressed=true],#supportWidget #aiSupportPanel .sc-message-menu .sc-menu-reactions button[aria-pressed=true]{background:#545861}
+.sc-message-menu .sc-menu-items button{justify-content:flex-start}
+.sc-menu-open .sc-bubble{outline:1px solid #ffd84d}
+.sc-menu-open .sc-message-actions .sc-menu-trigger,#supportWidget #aiSupportPanel .sc-menu-open .sc-menu-trigger{background:#ffd84d!important;color:#111!important;border-radius:50%!important}
+.sc-message-actions{flex-direction:row!important;flex-wrap:nowrap}
+.sc-has-reactions,#supportWidget #aiSupportPanel .support-private-message.sc-has-reactions{margin-bottom:22px!important}
+.sc-reaction-anchor>.sc-reactions,#supportWidget #aiSupportPanel .support-private-message .sc-reaction-anchor>.sc-reactions{width:max-content!important;height:23px!important;min-height:23px!important;max-height:23px!important;min-width:0!important;padding:0 5px!important;bottom:-19px;box-sizing:border-box;white-space:nowrap}
+.sc-own .sc-reaction-anchor>.sc-reactions{right:4px;left:auto}
+@media (prefers-reduced-motion:reduce){.sc-message-menu{animation:none}}

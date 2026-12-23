@@ -27,7 +27,7 @@ import {supportFaq,faqEscalation,outsideSupportHours} from './support-faq.mjs';
 const ownerRedirectNotice='Mesajınız adminə yönləndirildi. Sizə cavab verəcək.';
 export const SUPPORT_WELCOME='Salam 👋 MirPanel-ə xoş gəlmisiniz. Nə ilə kömək edə bilərəm?';
 import {supportAwayTitle,supportAwayText} from './public/support-staff-display.js';
-import {balanceChatEvents,TOPUP_CHAT} from './balance-chat.mjs';
+import {balanceChatEvents,resolveBalanceChatReply,TOPUP_CHAT} from './balance-chat.mjs';
 export const SUPPORT_AFTER_HOURS=supportAwayTitle+'\n'+supportAwayText;
 const LIVE_SUPPORT_AI_ENABLED=false;
 const supportRedirected=(t='t')=>`(${t}.status<>'closed' and (
@@ -387,7 +387,7 @@ export async function supportCustomer(pool,identity,action,b={},q={}, {loadCatal
     // commit; staff/bot messages are not notification events.
     await c.query('select pg_advisory_xact_lock(92700112)');
     if(Number((await c.query(`select count(*) n from ${S}support_messages where thread_id=$1 and sender='customer' and created_at>clock_timestamp()-interval '1 minute'`,[t.id])).rows[0].n)>=20)throw fail(429,'Çox sürətli yazırsınız. Bir qədər gözləyin.');
-    const event=orderEvent?await resolveOrderChatReply(c,identity.userId,orderEvent):null;
+    const event=orderEvent?(await resolveBalanceChatReply(c,t.id,identity.userId,orderEvent)||await resolveOrderChatReply(c,identity.userId,orderEvent)):null;
     if(orderEvent&&!event)throw fail(404,'Sifariş bildirişi tapılmadı.');
     const saved=await message(c,t,'customer',text,b.clientId,null,hash,extra.reply,extra.attachment);
     if(aiReady)await c.query(`delete from ${S}support_typing where thread_id=$1 and side='customer'`,[t.id]);
@@ -668,7 +668,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
    if(old){if(old.actor_id!==actor||old.team_author_id!==author||old.body!==text||old.reply_to!==extra.reply||old.attachment_id!==extra.attachment||JSON.stringify((old.order_chat_reply?.links||[]).map(x=>[x.type,x.id]))!==JSON.stringify(links.map(x=>[x.type,x.id]))||((old.order_chat_reply?.id||null)!==(b.orderEventId||null)))throw fail(409,'Mesaj açarı artıq istifadə olunub.');}
    else{
     if(links.length)validateSupportLinks(links,links.some(ref=>ref.type!=='page')?await loadCatalog():null);
-    const event=b.orderEventId?await resolveOrderChatReply(c,t.user_id,b.orderEventId):null;
+    const event=b.orderEventId?(await resolveBalanceChatReply(c,t.id,t.user_id,b.orderEventId)||await resolveOrderChatReply(c,t.user_id,b.orderEventId)):null;
     if(b.orderEventId&&!event)throw fail(404,'Sifariş bildirişi tapılmadı.');
     const orderReply=event?{id:event.id,kind:event.kind,orderCode:event.orderCode,body:orderNoticeQuote(event)}:null;
     if(t.status!=='closed'&&!t.assigned_to&&b.claimOnSend===true){

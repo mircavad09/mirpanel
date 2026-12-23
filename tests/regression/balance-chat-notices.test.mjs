@@ -23,10 +23,17 @@ test('card-to-card notice is a single mutable event, private receipts and immuta
   };
   const first=await submit('a'),thread=(await pool.query("select id from support_threads where user_id='a'")).rows[0].id;
   const read=(owner=false)=>balanceChatEvents(pool,thread,'a',{owner,customer:!owner});
-  let [card]=await read();assert.equal(card.status,'reviewing');assert.equal(card.receiptMime,'image/png');
+  let [card]=await read();assert.equal(card.status,'reviewing');assert.equal(card.receiptMime,'image/png');assert.equal(card.customerRead,false);
   const customer=await supportCustomer(pool,{userId:'a'},'thread',{}, {id:thread});assert.equal(customer.balanceEvents?.[0].topupId,first);
   const queue=await supportStaff(pool,'owner','list');assert(queue.threads.some(row=>row.id===thread&&row.unread===1&&row.last_message.includes('20,00')));
   const staff=await supportStaff(pool,'b','thread',{}, {id:thread});assert.equal(staff.balanceEvents?.[0].topupId,first);assert.equal(staff.balanceEvents?.[0].receiptMime,undefined);
+  const marker=(await pool.query('select seq::text from support_messages where id=$1',[first])).rows[0];
+  await supportCustomer(pool,{userId:'a'},'read',{threadId:thread,seq:marker.seq});
+  assert.equal((await supportStaff(pool,'b','thread',{}, {id:thread})).balanceEvents?.[0].customerRead,true);
+  const quoted=await supportCustomer(pool,{userId:'a'},'send',{threadId:thread,clientId:id(),body:'Sintetik qəbz cavabı',orderEventId:'topup:'+first});
+  assert(quoted.messages.some(m=>m.orderReply?.id==='topup:'+first&&m.orderReply.body==='Balans artırma'));
+  const other=await supportCustomer(pool,{userId:'b'},'start');
+  await assert.rejects(supportCustomer(pool,{userId:'b'},'send',{threadId:other.thread.id,clientId:id(),body:'Sintetik qəbz cavabı',orderEventId:'topup:'+first}),e=>e.status===404);
   assert.equal((await balanceChatEvents(pool,thread,'b',{customer:true})).length,0);
   assert.equal((await balanceChatEvents(pool,thread,'a',{}))[0].receiptMime,undefined);
   await assert.rejects(shop.admin(pool,{id:'b'},{action:'approve',id:first,amount:'20'}),e=>e.status===403);
@@ -61,7 +68,7 @@ test('receipt and decision dialogs, single live icon animation, reduced motion a
      import {orderChatCard,createNoticeMotion} from '/community-assets/order-chat-cards.js';
      const host=document.querySelector('#chat'),motion=createNoticeMotion(),at='2026-12-23T00:32:00+04:00';
      window.calls=[];window.card={id:'topup:test',topupId:'test',kind:'topup',status:'reviewing',amount:2000,at,changedAt:at,receiptAvailable:true,receiptMime:'image/png',currentBalance:1601,canDecide:${admin}};
-     const options={admin:${admin},customerName:'Synthetic customer',${admin?"topupAction:async b=>{if(b.action==='receipt')return {url:'https://fixture.supabase.co/receipt'};window.calls.push(b);window.card={...window.card,status:b.action==='approve'?'approved':'rejected',reason:b.reason,before:1601,after:3601,actor:'Test',changedAt:'2026-12-23T00:36:00+04:00'};draw();},":""}};
+     const options={admin:${admin},customerName:'Synthetic customer',${admin?"onDecision:()=>draw(),topupAction:async b=>{if(b.action==='receipt')return {url:'https://fixture.supabase.co/receipt'};window.calls.push(b);if(window.failDecision===500)throw Error('Sintetik xəta');window.card={...window.card,status:b.action==='approve'||window.failDecision===409?'approved':'rejected',reason:b.reason,before:1601,after:3601,actor:'Test',changedAt:'2026-12-23T00:36:00+04:00'};if(window.failDecision===409)throw Object.assign(Error('Already decided'),{status:409});},":""}};
      const history={id:'old',kind:'paid',at,orderCode:'123',lines:[{title:'Test product',quantity:1}],amount:100,currency:'AZN'};
      function draw(){const events=[history,window.card],animate=motion(events);host.replaceChildren(...events.map(e=>orderChatCard(e,{...options,animate:animate.has(e.id)})));}window.draw=draw;draw();`}</script>`});
     if(url.pathname==='/checkout-sounds.js')return route.fulfill({contentType:'text/javascript',body:'export const playCheckoutSound=()=>{};'});
@@ -72,9 +79,9 @@ test('receipt and decision dialogs, single live icon animation, reduced motion a
    if(shots){baseline=true;await page.goto('http://bb1.fixture/?before');await page.locator('.mp-chat-order').waitFor();await page.screenshot({path:shots+'/'+(admin?'admin':'customer')+'-'+width+'-before.png'});baseline=false;}
    await page.goto('http://bb1.fixture/');const card=page.locator('.mp-topup-card');await card.waitFor();
    assert.equal(await page.locator('.mp-notice-enter').count(),0);
-   await page.waitForFunction(()=>{const img=document.querySelector('.mp-topup-card img');return img?.complete&&img.naturalWidth>0;},null,{timeout:5000});
+   assert.equal(await card.locator('img').count(),0);
    assert(await card.evaluate(n=>n.scrollWidth<=n.clientWidth));
-   await card.locator('.mp-topup-receipt').click();await page.locator('dialog img').waitFor();await page.keyboard.press('Escape');await page.locator('dialog').waitFor({state:'detached'});
+   await card.getByRole('button',{name:'Qəbzə bax →'}).click();await page.waitForFunction(()=>document.querySelector('dialog img')?.naturalWidth>0);await page.keyboard.press('Escape');await page.locator('dialog').waitFor({state:'detached'});
    if(shots){await page.evaluate(()=>document.activeElement?.blur());await page.screenshot({path:shots+'/'+(admin?'admin':'customer')+'-'+width+'-reviewing.png'});}
    if(admin){await card.getByRole('button',{name:'Tamamla'}).click();assert.equal(await page.evaluate(()=>window.calls.length),0);await page.getByRole('button',{name:'Bəli, əlavə et'}).click();await card.getByText('Balans artırıldı',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>window.calls.length),1);}
    else await page.evaluate(()=>{window.card={...window.card,status:'approved',before:1601,after:3601,actor:'Test',changedAt:'2026-12-23T00:36:00+04:00'};window.draw();});
@@ -82,8 +89,21 @@ test('receipt and decision dialogs, single live icon animation, reduced motion a
    await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await card.locator('.mp-notice-icon path').evaluate(n=>getComputedStyle(n).animationName),'none');
    await page.evaluate(()=>window.draw());assert.equal(await page.locator('.mp-notice-enter').count(),0);
    if(shots)await page.screenshot({path:shots+'/'+(admin?'admin':'customer')+'-'+width+'-approved.png'});
-   await page.evaluate(()=>{window.card={...window.card,status:'reviewing',receiptMime:'application/pdf'};window.draw();});assert.equal(await card.getByText('PDF',{exact:true}).count(),1);
-   if(admin){await card.getByRole('button',{name:'Ləğv et'}).click();await page.getByText('Çek oxunmur',{exact:true}).click();await page.locator('dialog').getByRole('button',{name:'Ləğv et'}).click();await card.getByText('Səbəb: Çek oxunmur').waitFor();assert.equal(await page.evaluate(()=>window.calls.filter(b=>b.action==='reject').length),1);}
+   await page.evaluate(()=>{window.card={...window.card,status:'reviewing',receiptMime:'application/pdf'};window.draw();});await card.getByRole('button',{name:'Qəbzə bax →'}).click();await page.locator('dialog iframe').waitFor();await page.keyboard.press('Escape');await page.locator('dialog').waitFor({state:'detached'});
+   if(admin){
+    await card.getByRole('button',{name:'Ləğv et'}).click();const inline=card.locator('.mp-topup-inline');assert(await inline.getByRole('button',{name:'Ləğv et'}).isDisabled());
+    await inline.getByText('Çek oxunmur',{exact:true}).click();await inline.getByRole('textbox').fill('Çek oxunmur — sınaq');
+    await page.evaluate(()=>{window.failDecision=500;});await inline.getByRole('button',{name:'Ləğv et'}).click();
+    await inline.getByText('Sintetik xəta',{exact:true}).waitFor();assert.equal(await inline.getByRole('textbox').inputValue(),'Çek oxunmur — sınaq');
+    await inline.evaluate(form=>{window.failDecision=null;window.calls=[];form.requestSubmit();form.requestSubmit();});
+    await card.getByText('Çek oxunmur — sınaq',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>window.calls.filter(b=>b.action==='reject').length),1);
+    await page.evaluate(()=>{window.card.status='reviewing';window.failDecision=409;window.draw();});
+    await card.getByRole('button',{name:'Ləğv et'}).click();await inline.getByText('Çek oxunmur',{exact:true}).click();
+    await inline.getByRole('button',{name:'Ləğv et'}).click();await card.getByText('Balans artırıldı',{exact:true}).waitFor();
+   }else{
+    const reason='S'.repeat(1000);await page.evaluate(reason=>{window.card={...window.card,status:'rejected',reason};window.draw();},reason);
+    assert.equal(await card.locator('.mp-topup-reason').textContent(),reason);assert(await card.evaluate(n=>n.scrollWidth<=n.clientWidth));
+   }
    await page.evaluate(()=>{window.card.receiptAvailable=false;window.draw();});assert.equal(await card.getByText('Qəbz artıq mövcud deyil').count(),1);
    assert.deepEqual(errors,[]);await page.close();
   }
