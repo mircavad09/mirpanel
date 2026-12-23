@@ -1890,7 +1890,8 @@ const server = http.createServer(async (request, response) => {
         if(request.method==='POST'&&(!sameOrigin(request)||!safeEqual(request.headers['x-csrf-token'],sessionToken)))return json(response,403,{error:'Təhlükəsizlik tokeni düzgün deyil.'});
         const owner=await ownerCommunity.verifiedOwnerId();
         if(!owner)return json(response,403,{error:'Bildiriş açıq deyil.'});
-        return adminPush.handle({request,response,scope:adminSessions.scope(member.token),owner,team:member,json,body:readBody});
+        try{return await adminPush.handle({request,response,scope:adminSessions.scope(member.token),owner,team:member,json,body:readBody});}
+        catch(error){return json(response,error.status||503,{error:error.status===400?error.message:'Bildiriş xidməti hazır deyil. Yenidən cəhd edin.'});}
       }
       if(member?.role==='staff'){
         if(!sameOrigin(request)||!safeEqual(request.headers['x-csrf-token'],sessionToken))return json(response,403,{error:'Təhlükəsizlik tokeni düzgün deyil.'});

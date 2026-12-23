@@ -5,7 +5,7 @@
  const iphone=/iPhone|iPad|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
  const installFirst=iphone&&!navigator.standalone&&!matchMedia('(display-mode: standalone)').matches;
  const appleHint='Paylaş → Ana ekrana əlavə et, sonra MirPanel ikonundan daxil olun';
- let attachTarget,subscription,device={},switches=[];
+ let attachTarget,subscription,device={},switches=[],soundStatus;
  const waiting=new Map(),observed=new Set();
  let baseline=false,audio,sound,database,playing,reading,timer,registration,panel,status,activate,test,disable,enabled=false,authorized=false,gesture=false,stopped=false;
  // Restore the preference before the first ordinary click can arrive.
@@ -19,6 +19,7 @@
  };
  const supportsPush=()=>isSecureContext&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
  const message=text=>{if(status)status.textContent=text;};
+ const audioMessage=text=>{if(soundStatus)soundStatus.textContent=text;};
  function db(){
   database??=new Promise((resolve,reject)=>{
    const r=indexedDB.open('mirpanel-admin-topup-notifications',1);
@@ -48,22 +49,22 @@
  function prepareAudio(event){
   if(!event?.isTrusted)return;
   gesture=true;
-  if(!enabled||stopped)return;
+  if(staff||!enabled||stopped)return;
   startAudio();
  }
  function startAudio(){
-  if(!enabled||stopped)return;
+  if(staff||!enabled||stopped)return;
   const Context=window.AudioContext||window.webkitAudioContext;
-  if(!Context){message('Bu brauzerdə xüsusi səs dəstəklənmir.');return;}
+  if(!Context){audioMessage('Bu brauzerdə xüsusi səs dəstəklənmir.');return;}
   try{
    if(!audio){
     audio=new Context();
-    audio.onstatechange=()=>{if(enabled&&audio.state==='suspended')message('Xüsusi səs brauzer tərəfindən dayandırılıb. Səhifədə adi klik və ya toxunuş edin.');};
+    audio.onstatechange=()=>{if(enabled&&audio.state==='suspended')audioMessage('Xüsusi səs brauzer tərəfindən dayandırılıb. Səhifədə adi klik və ya toxunuş edin.');};
    }
-   void audio.resume().then(()=>{if(audio.state==='running'){if(activate)activate.textContent='Bildiriş ayarlarını yenilə';message(supportsPush()&&Notification.permission==='denied'?'Xüsusi 10-cu səs hazırdır. Sistem bildirişləri brauzerdə bloklanıb.':'Xüsusi 10-cu səs hazırdır. Web Push sistem bildirişindən istifadə edir.');}return playWaiting();}).catch(()=>message('Səs üçün səhifədə yenidən klik edin.'));
+   void audio.resume().then(()=>{if(audio.state==='running')audioMessage('Xüsusi 10-cu səs hazırdır.');return playWaiting();}).catch(()=>audioMessage('Səs üçün səhifədə yenidən klik edin.'));
    sound??=fetch(soundPath).then(r=>{if(!r.ok)throw Error();return r.arrayBuffer();})
-    .then(async bytes=>{const buffer=await audio.decodeAudioData(bytes);queueMicrotask(()=>void playWaiting());return buffer;}).catch(()=>{sound=null;message('10-cu səs yüklənmədi. Yenidən sınaqdan keçirin.');return null;});
-  }catch{message('Brauzer səsi dayandırıb. Səsi sına düyməsinə basın.');}
+    .then(async bytes=>{const buffer=await audio.decodeAudioData(bytes);queueMicrotask(()=>void playWaiting());return buffer;}).catch(()=>{sound=null;audioMessage('10-cu səs yüklənmədi. Yenidən sınaqdan keçirin.');return null;});
+  }catch{audioMessage('Brauzer səsi dayandırıb. Səsi sına düyməsinə basın.');}
  }
  async function playWaiting(){
   if(!authorized||stopped||!enabled||!waiting.size||!sound||audio?.state!=='running'||playing)return;
@@ -79,7 +80,7 @@
      source.onended=()=>{source.disconnect();resolve();};source.start();
     });
    }
-  }catch{message('Səs çalınmadı. Brauzer və cihazın səs ayarlarını yoxlayın.');}
+  }catch{audioMessage('Səs çalınmadı. Brauzer və cihazın səs ayarlarını yoxlayın.');}
   finally{playing=false;}
  }
  async function api(data){
@@ -194,7 +195,7 @@
   panel=document.createElement('details');panel.className='ps-push-settings';
   const title=document.createElement('summary');title.setAttribute('aria-label','Telefon bildirişləri');
   title.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 5-2 6-2 8h16c0-2-2-3-2-8M10 19a2 2 0 0 0 4 0"/></svg>';
-  const box=document.createElement('div'),note=document.createElement('p');
+  const box=document.createElement('div'),note=document.createElement('p');soundStatus=note;
   box.className='ps-push-popover';
   const heading=document.createElement('strong');heading.textContent='Telefon bildirişləri';
   activate=document.createElement('button');activate.type='button';activate.className='btn';activate.textContent='Bildirişləri aç';activate.onclick=enable;
@@ -202,7 +203,7 @@
   test.onclick=async event=>{
    if(!enabled)await setEnabled(true);
    prepareAudio(event);
-   try{const buffer=await sound;if(!buffer)return;const source=audio.createBufferSource();source.buffer=buffer;source.connect(audio.destination);source.onended=()=>source.disconnect();source.start();message('10-cu MirPanel səsi çalınır.');}catch{message('Səs çalınmadı. Brauzerin səs icazəsini yoxlayın.');}
+   try{const buffer=await sound;if(!buffer)return;const source=audio.createBufferSource();source.buffer=buffer;source.connect(audio.destination);source.onended=()=>source.disconnect();source.start();audioMessage('10-cu MirPanel səsi çalınır.');}catch{audioMessage('Səs çalınmadı. Brauzerin səs icazəsini yoxlayın.');}
   };
   disable=document.createElement('button');disable.type='button';disable.className='btn';disable.textContent='Bu brauzerdə dayandır';disable.onclick=()=>void turnOff().catch(e=>message(e.message));
   status=document.createElement('p');status.setAttribute('role','status');

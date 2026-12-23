@@ -71,7 +71,7 @@ export async function drainAdminSupportPush(pool,binding,deliver,report){
   if(!job)return;
   if(job.state!=='sending')continue;
   const args=[job.endpoint_hash,job.thread_id,job.message_id,binding];
-  const {rows:[data]}=await pool.query(`select d.subscription_cipher,d.team_id,m.id,m.seq,m.attachment_id,
+  const {rows:[data]}=await pool.query(`select d.subscription_cipher,d.team_id,m.id,m.seq,gate.last_seq as previous_seq,m.attachment_id,
    f.mime,left(m.body,480) body,m.problem_payload->>'kind'='report' problem,
    m.problem_payload->>'orderCode' order_code,u.name,
    (select count(*)::int from ${S}support_messages unread
@@ -103,12 +103,14 @@ export async function drainAdminSupportPush(pool,binding,deliver,report){
       where v.viewer=${viewer('d')} and v.thread_id=t.id and v.until_at>now())`,args);
   let state='skipped';
   if(data){
+   // Record the covered range before the network call. On restart, ambiguous
+   // acceptance is not replayed through a second queued message.
+   await pool.query(`update ${S}admin_support_push_gate set last_seq=greatest(last_seq,$3) where endpoint_hash=$1 and thread_id=$2`,
+    [job.endpoint_hash,job.thread_id,data.seq]);
    try{
     await deliver(pool,data.subscription_cipher,{kind:'support',id:data.id,threadId:job.thread_id,
      panel:data.team_id?'team':'admin',...supportPushContent(data)},3600);
     state='sent';
-    await pool.query(`update ${S}admin_support_push_gate set last_seq=greatest(last_seq,$3) where endpoint_hash=$1 and thread_id=$2`,
-     [job.endpoint_hash,job.thread_id,data.seq]);
     await pool.query(`update ${S}admin_support_push_jobs j set state='sent'
      from ${S}support_messages m where j.endpoint_hash=$1 and j.thread_id=$2 and j.state='queued'
       and m.id=j.message_id and m.seq<=$3`,[job.endpoint_hash,job.thread_id,data.seq]);
@@ -117,7 +119,11 @@ export async function drainAdminSupportPush(pool,binding,deliver,report){
     if([404,410].includes(error.statusCode)){
      await pool.query(`delete from ${S}admin_push_devices where endpoint_hash=$1 and subscription_cipher=$2`,[job.endpoint_hash,data.subscription_cipher]);
      state='expired';
-    }else if((error.statusCode===429||error.statusCode>=500&&error.statusCode<=599)&&job.attempts<3)state='queued';
+    }else if((error.statusCode===429||error.statusCode>=500&&error.statusCode<=599)&&job.attempts<3){
+     state='queued';
+     await pool.query(`update ${S}admin_support_push_gate set last_seq=$4 where endpoint_hash=$1 and thread_id=$2 and last_seq=$3`,
+      [job.endpoint_hash,job.thread_id,data.seq,data.previous_seq]);
+    }
     else state='uncertain';
    }
   }

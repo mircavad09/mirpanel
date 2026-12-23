@@ -19,7 +19,7 @@ export function validatePushSubscription(value){
  // Only browser vendors' push gateways can be contacted, never arbitrary URLs.
  const allowed=['fcm.googleapis.com','updates.push.services.mozilla.com','updates-autopush.stage.mozaws.net','web.push.apple.com'];
  if(url.protocol!=='https:'||url.port||url.username||url.password||
-  !allowed.includes(url.hostname)&&!url.hostname.endsWith('.notify.windows.com'))throw denied('Bildiriş xidməti dəstəklənmir.');
+  !allowed.includes(url.hostname)&&!url.hostname.endsWith('.notify.windows.com')&&!url.hostname.endsWith('.push.apple.com'))throw denied('Bildiriş xidməti dəstəklənmir.');
  const {p256dh,auth}=value.keys||{};
  if(typeof p256dh!=='string'||typeof auth!=='string'||!base64.test(p256dh)||!base64.test(auth)||
   Buffer.from(p256dh,'base64url').length!==65||Buffer.from(auth,'base64url').length!==16)throw denied('Bildiriş açarları düzgün deyil.');
@@ -56,7 +56,8 @@ export function createAdminPush({pool:loadPool,workerPool=loadPool,security,bind
    vapidDetails:{subject:'https://mirpanel.com/elaqe',...pair}});
  }
  async function handle({request,response,scope,owner,team=null,json,body}){
-  const pool=await loadPool(),url=new URL(request.url,'https://admin.invalid');
+  const pool=await loadPool();
+  if(team&&team.role&&team.role!=='staff')return json(response,403,{error:'Canlı dəstək icazəsi tələb olunur.'});
   await prepareAdminSupportPush(pool);
   response.setHeader?.('Cache-Control','private, no-store');
   if(request.method==='GET'){
@@ -157,9 +158,10 @@ export function createAdminPush({pool:loadPool,workerPool=loadPool,security,bind
       body:data.name+' · #'+(data.member_number||'—'),createdAt:new Date(data.submitted_at).getTime()},120);
      state='sent';
     }catch(e){
-     if([404,410].includes(e.statusCode))await pool.query('delete from mirpanel_community.admin_push_devices where endpoint_hash=$1',[job.endpoint_hash]);
+     if([404,410].includes(e.statusCode))await pool.query('delete from mirpanel_community.admin_push_devices where endpoint_hash=$1 and subscription_cipher=$2',[job.endpoint_hash,data.subscription_cipher]);
      // A completed 429 response is safe to retry. Unknown acceptance is retained.
-     state=e.statusCode===429&&job.attempts<3?'queued':e.statusCode?'failed':'uncertain';
+     state=(e.statusCode===429||e.statusCode>=500&&e.statusCode<=599)&&job.attempts<3?'queued':e.statusCode?'failed':'uncertain';
+     console.warn('ADMIN_TOPUP_PUSH_RETRY',pushErrorCode(e));
     }
    }
    await pool.query(`update mirpanel_community.admin_topup_push set state=$3,next_at=now()+interval '30 seconds',updated_at=now()

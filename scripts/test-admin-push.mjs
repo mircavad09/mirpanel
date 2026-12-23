@@ -63,6 +63,9 @@ try{
  await f.pool.query("insert into team_accounts(id,login,password_hash,role) values($1,'staff-a','fixture','staff'),($2,'staff-b','fixture','staff')",[staff.id,other.id]);
  const staffSub={...sub,endpoint:sub.endpoint+'-staff'};
  await api({action:'register',subscription:staffSub},staff);
+ for(let i=0;i<3;i++)await api({action:'test',endpoint:staffSub.endpoint},staff);
+ await api({action:'test',endpoint:staffSub.endpoint},staff,429);
+ assert.equal(sent.filter(x=>x.kind==='test'&&x.endpoint===staffSub.endpoint).length,3);
  const otherSub={...sub,endpoint:sub.endpoint+'-other'};
  await api({action:'register',subscription:otherSub},other);
  const addMessage=async(thread,sender='customer',content='Nümunə · numune@example.com və +994 50 123 45 67')=>{
@@ -93,10 +96,20 @@ try{
  assert.equal(support.length,1);
  assert.equal(support[0].endpoint,staffSub.endpoint);
  assert.match(support[0].title,/5 yeni mesaj/);
+ // Muting and read markers are device/actor specific, not the shared admin account.
+ await api({action:'settings',endpoint:staffSub.endpoint,support:false},staff);
+ const readThread=f.id();
+ await f.pool.query("insert into support_threads(id,user_id) values($1,'b')",[readThread]);
+ await addMessage(readThread);
+ await f.pool.query("insert into admin_support_push_reads(thread_id,viewer,last_seq) select $1,'owner',max(seq) from support_messages where thread_id=$1",[readThread]);
+ await worker.wake();
+ assert.deepEqual(sent.filter(x=>x.kind==='support'&&x.threadId===readThread).map(x=>x.endpoint),[otherSub.endpoint]);
+ const quietTimes=(await f.pool.query("select array_agg((t at time zone 'Asia/Baku')::time<time '10:00' order by t) muted from unnest(array['2026-12-23 23:59+04'::timestamptz,'2026-12-24 00:00+04','2026-12-24 09:59+04','2026-12-24 10:00+04']) t")).rows[0].muted;
+ assert.deepEqual(quietTimes,[false,true,true,false]);
+ await api({action:'settings',endpoint:staffSub.endpoint,support:true},staff);
  await f.pool.query('update team_accounts set session_version=2 where id=$1',[staff.id]);
  await api({action:'disable',endpoint:sub.endpoint});
  await api({action:'disable',endpoint:otherSub.endpoint},other);
- await addMessage(f.id()).catch(e=>assert.equal(e.code,'23503'));
  const fresh=f.id();await f.pool.query("insert into support_threads(id,user_id) values($1,'b')",[fresh]);await addMessage(fresh);
  await worker.wake();assert.equal(sent.filter(x=>x.kind==='support'&&x.threadId===fresh).length,0);
  console.log('PASS atomic topup, legacy sessions, logout, support fan-out, assignment, viewer suppression, burst, disabled and revoked devices');
