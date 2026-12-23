@@ -31,7 +31,7 @@
  window.fetch=(input,init={})=>{
   const u=target(input);if(!u||!u.pathname.startsWith('/api/'))return nativeFetch(input,init);
   const method=String(init.method||(typeof input==='object'&&input?.method)||'GET').toUpperCase();
-  if(u.pathname==='/api/logout')return nativeFetch('/api/team/logout',{method:'POST',credentials:'same-origin'}).then(r=>{location.replace('/team/login');return r;});
+  if(u.pathname==='/api/logout')return nativeFetch('/api/team/logout',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':team.csrfToken}}).then(r=>{if(r.ok)location.replace('/team/login');return r;});
   if(!allowed(method,u.pathname)){(window.__teamSkipped||=[]).push(method+' '+u.pathname);return Promise.resolve(quiet());}
   if(!u.pathname.startsWith('/api/team/')){
    const url=panelUrl(u);
@@ -160,5 +160,5 @@
   document.addEventListener('DOMContentLoaded',()=>window.MirpanelTeamV2?.openSettings?.('email'),{once:true});
  }
  document.addEventListener('DOMContentLoaded',sweep);new MutationObserver(schedule).observe(document.documentElement,{childList:true,subtree:true,characterData:true});
- document.addEventListener('click',e=>{if(e.target.closest?.('#logoutBtn')){e.preventDefault();e.stopImmediatePropagation();nativeFetch('/api/team/logout',{method:'POST',credentials:'same-origin'}).finally(()=>location.replace('/team/login'));}},true);
+ document.addEventListener('click',e=>{if(e.target.closest?.('#logoutBtn')){e.preventDefault();e.stopImmediatePropagation();void nativeFetch('/api/team/logout',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':team.csrfToken}}).then(r=>{if(r.ok)location.replace('/team/login');}).catch(()=>{});}},true);
 })();

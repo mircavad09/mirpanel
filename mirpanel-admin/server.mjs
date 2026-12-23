@@ -884,10 +884,10 @@ async function handleApi(request, response) {
     // Never report logout success until server-side revocation is confirmed.
     if(!requireMutationAuth(request,response))return;
     const id = getCookies(request).mirpanel_session;
+    await adminPush.removeSession(id);
     await adminSessions.revoke(id);
     await customerView.revokeBinding(id).catch(()=>console.warn('CUSTOMER_VIEW_REVOKE_AUDIT_RETRY'));
     if (id) sessions.delete(id);
-    void adminPush.removeSession(id).catch(()=>console.warn('ADMIN_PUSH_SESSION_CLEANUP_FAILED'));
 
     return json(response, 200, { ok: true }, {
       "Set-Cookie": sessionCookie("", 0)
@@ -1577,7 +1577,7 @@ if(storiesSupabase) {
 }
 config.employeeEnabled=employeeSystem.enabled();
 const adminPush=createAdminPush({
- pool:()=>ownerCommunity.integrationPool(),security:createPaymentSecurity(config),
+ pool:()=>ownerCommunity.integrationPool(),workerPool:()=>ownerCommunity.workerPool(),security:createPaymentSecurity(config),
  binding:adminSessions.scope('').binding
 });
 const storiesStorageOrigin = (() => {
@@ -1705,13 +1705,13 @@ function serveFile(response, name, extraHead = '') {
   });
 
   if(['admin.html','admin-users.html','workforce-admin.html'].includes(name)){
-    const notification = name === 'admin.html' ? '' : '<script defer src="/admin-topup-notification.js?v=push-restore-4" data-auto-start></script><script type="module" src="/admin-private-support.js?v=sb-1"></script>';
+    const notification = name === 'admin.html' ? '' : '<script defer src="/admin-topup-notification.js?v=tb-1" data-auto-start></script><script type="module" src="/admin-private-support.js?v=tb-1b"></script>';
     // extraHead is only passed for team sessions: they also skip the owner-only panel services frame.
-    const page=extraHead?fs.readFileSync(file,'utf8').replace(/<iframe title="Panel xidmətləri[^>]*><\/iframe>/,''):fs.readFileSync(file,'utf8');
+    const page=extraHead?fs.readFileSync(file,'utf8').replace(/<iframe title="Panel xidmətləri[^>]*><\/iframe>/,'').replace('href="/admin.webmanifest"','href="/team.webmanifest"'):fs.readFileSync(file,'utf8');
     return response.end(page.replace('<head>',()=>'<head>'+extraHead).replace('</head>','<script src="/admin-live-list.js?v=fix3-1"></script><script src="/admin-draft.js?v=idle-20261027-1"></script><script defer src="/admin-session.js?v=order-fields-batch-1"></script>'+notification+'</head>'));
   }
   if (name === "manual-stock-admin.html") {
-    return response.end(fs.readFileSync(file, "utf8").replace("</body>", '<script src="/admin-topup-notification.js?v=push-restore-4" data-auto-start></script></body>'));
+    return response.end(fs.readFileSync(file, "utf8").replace("</body>", '<script src="/admin-topup-notification.js?v=tb-1" data-auto-start></script></body>'));
   }
   fs.createReadStream(file).pipe(response);
 }
@@ -1881,6 +1881,23 @@ const server = http.createServer(async (request, response) => {
       if(teamPanel||getSession(request)?.role!=='admin')return json(response,403,{error:'Yalnız sahib üçün.'});
     }
     const team=teamHttp();
+    if(pathname==='/api/team/support-push'||pathname==='/api/team/logout'&&request.method==='POST'){
+      const member=await team?.session(request);
+      const sessionToken=member?.csrfToken;
+      if(pathname==='/api/team/support-push'){
+        if(member?.role!=='staff')return json(response,member?.role?403:401,{error:'Canlı dəstək icazəsi tələb olunur.'});
+        if(!['GET','POST'].includes(request.method))return json(response,405,{error:'Əməliyyat dəstəklənmir.'});
+        if(request.method==='POST'&&(!sameOrigin(request)||!safeEqual(request.headers['x-csrf-token'],sessionToken)))return json(response,403,{error:'Təhlükəsizlik tokeni düzgün deyil.'});
+        const owner=await ownerCommunity.verifiedOwnerId();
+        if(!owner)return json(response,403,{error:'Bildiriş açıq deyil.'});
+        try{return await adminPush.handle({request,response,scope:adminSessions.scope(member.token),owner,team:member,json,body:readBody});}
+        catch(error){return json(response,error.status||503,{error:error.status===400?error.message:'Bildiriş xidməti hazır deyil. Yenidən cəhd edin.'});}
+      }
+      if(member?.role==='staff'){
+        if(!sameOrigin(request)||!safeEqual(request.headers['x-csrf-token'],sessionToken))return json(response,403,{error:'Təhlükəsizlik tokeni düzgün deyil.'});
+        await adminPush.removeSession(member.token);
+      }
+    }
     if(teamPanel){
       if(!team)return json(response,503,{error:'Komanda xidməti hazır deyil.'});
       const scopedPath='/api/'+pathname.slice(teamPanelPrefix.length);
@@ -1903,17 +1920,23 @@ const server = http.createServer(async (request, response) => {
       response.end(fs.readFileSync(file));return;
     }
     if(pathname==='/metal-button.css'){response.writeHead(200,{'Content-Type':'text/css; charset=utf-8','Cache-Control':'no-cache'});return response.end(fs.readFileSync(path.join(root,'../metal-button.css')));}
-    if(pathname==='/admin.webmanifest')return serveFile(response,'admin.webmanifest');
+    if(['/admin.webmanifest','/team.webmanifest','/panel-login.webmanifest'].includes(pathname))return serveFile(response,pathname.slice(1));
     if(pathname==='/admin-push-worker.js')return serveFile(response,'admin-push-worker.js');
-    if(pathname==='/push-icon.png'){
+    if(pathname==='/admin-phone-push.css')return serveFile(response,'admin-phone-push.css');
+    if(/^\/push-icon(?:-180|-192|-512)?\.png$/.test(pathname)){
       response.writeHead(200,{'Content-Type':'image/png','Cache-Control':'public,max-age=86400'});
-      return response.end(fs.readFileSync(path.join(root,'../assets/logo.png')));
+      return response.end(fs.readFileSync(path.join(root,'public',pathname==='/push-icon.png'?'push-icon-192.png':pathname.slice(1))));
     }
     if (pathname.startsWith("/api/")) {
       return await handleApi(request, response);
     }
 
     if (pathname === "/" || pathname === "/login.html") {
+      if(requestUrl.searchParams.get('app')==='1'&&!requestUrl.searchParams.has('next')){
+        const member=await team?.session(request);
+        const target=getSession(request)?.role==='admin'?'/admin.html':member?.role?'/team':null;
+        if(target){response.writeHead(302,{Location:target,'Cache-Control':'no-store'});return response.end();}
+      }
       return serveFile(response, "login.html");
     }
     if (pathname === '/admin/api-integrations') {

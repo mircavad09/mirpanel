@@ -57,6 +57,11 @@ test('staff send to real customer transcript: link versions, retry and navigatio
    const customer=await browser.newPage({viewport}),staff=await browser.newPage({viewport});
    for(const page of [customer,staff])page.setDefaultTimeout(8500);
    const requests=[];
+   const assetChecks=[],pageErrors=[];
+   staff.on('pageerror',e=>pageErrors.push(e.message));
+   staff.on('console',m=>{if(m.type()==='error')pageErrors.push(m.text());});
+   staff.on('requestfailed',r=>{if(r.url().includes('support'))assetChecks.push([new URL(r.url()).pathname,r.failure()?.errorText]);});
+   staff.on('response',res=>{if(/support.*\.(?:js|css)|team-i18n\.js/.test(res.url()))assetChecks.push([new URL(res.url()).pathname,res.status()]);});
    staff.on('response',res=>{if(res.request().method()==='POST')requests.push([new URL(res.url()).pathname,res.status()]);});
    const signIn=await customer.request.post(h.base+'/api/auth/sign-in/email',{headers:{origin:h.base},data:{email:'a@example.test',password}});
    assert.equal(signIn.status(),200);
@@ -94,8 +99,11 @@ test('staff send to real customer transcript: link versions, retry and navigatio
    const threadSelector='.ps-thread[data-thread-id="'+id+'"]';
    await staff.goto(h.base+(width===390?'/admin.html#canli-destek':'/team'),{waitUntil:'domcontentloaded'});
    if(width!==390){
-    await staff.locator('#adminSidebar [data-view="liveSupport"]').waitFor({state:'attached'});
-    await staff.locator('#adminSidebar [data-view="liveSupport"]').evaluate(button=>button.click());
+    await staff.waitForFunction(()=>window.mirpanelPrivateSupportAdmin===true).catch(async e=>{
+     console.log('Support bootstrap URL and DOM',staff.url(),assetChecks,pageErrors,await staff.locator('.ps-status').allTextContents());
+     throw e;
+    });
+    await staff.locator('#adminSidebar [data-view="liveSupport"]').click();
    }
    await staff.locator(threadSelector).click();
    const textarea=staff.locator('.ps-compose textarea');
@@ -202,7 +210,7 @@ test('staff send to real customer transcript: link versions, retry and navigatio
    const retry=row.getByRole('button',{name:'Link açılmadı. Yenidən yoxla'});
    await retry.waitFor();
    await customer.evaluate(()=>window.dispatchEvent(new Event('online')));
-   await retry.evaluate(button=>button.click());
+   await retry.click();
    await row.locator('.sc-link-chip').nth(2).waitFor();
    assert.equal(await row.locator('.sc-link-chip').count(),3);
    const draft=customer.locator('.support-private-compose textarea');

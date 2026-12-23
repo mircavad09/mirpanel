@@ -1,6 +1,6 @@
 import {ensureSchema} from './schema-setup.mjs';
 import fs from 'node:fs';import {createHash} from 'node:crypto';import webpush from 'web-push';
-import {validatePushSubscription} from '../admin-push.mjs';
+import {pushErrorCode,validatePushSubscription} from '../admin-push.mjs';
 const S='mirpanel_community.',hash=v=>createHash('sha256').update(v).digest('hex'),denied=(n,m)=>Object.assign(Error(m),{status:n});
 export function ensureSupportPush(pool){return ensureSchema(pool,'support-push',fs.readFileSync(new URL('./support-push.sql',import.meta.url),'utf8'));}
 export function createSupportPush({pool,security,send=webpush.sendNotification}){
@@ -27,6 +27,6 @@ export function createSupportPush({pool,security,send=webpush.sendNotification})
    await pool.query(`update ${S}support_push_jobs set state=$3,updated_at=now(),next_at=now()+interval '5 minutes' where message_id=$1 and endpoint_hash=$2`,[j.message_id,j.endpoint_hash,state]);
   }
  }
- const wake=()=>{if(!running)running=drain().catch(()=>console.warn('SUPPORT_PUSH_RETRY_PENDING')).finally(()=>running=null);return running;};
+ const wake=()=>{if(!running)running=drain().catch(error=>console.warn('SUPPORT_PUSH_RETRY_PENDING',pushErrorCode(error))).finally(()=>running=null);return running;};
  return {handle,drain,wake,start(){if(!timer){timer=setInterval(wake,5000);timer.unref?.();void wake();}},stop(){clearInterval(timer);timer=null;}};
 }

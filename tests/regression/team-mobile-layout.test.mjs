@@ -125,6 +125,9 @@ test('mobile team views, compact support strip and problem sheet preserve deskto
    await page.locator('#sheet').evaluate(b=>b.click());
    const modal=page.locator('.problemStockDialog');
    await modal.getByText('numune@example.com',{exact:true}).waitFor();
+   // The modal loads its own stylesheet after opening. Check the close
+   // controls only after that stylesheet has actually been applied.
+   await page.waitForFunction(()=>!!document.querySelector('link[data-problem-stock-modal]')?.sheet);
    await modal.evaluate(n=>{const extra=document.createElement('button');extra.className='mpMobileDialogClose';extra.textContent='×';n.prepend(extra);});
    if(width<768){
     assert.equal(await modal.getByRole('button',{name:/^[✕×]$|^Bağla$/}).count(),1);

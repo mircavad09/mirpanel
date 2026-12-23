@@ -65,12 +65,17 @@ form.addEventListener('submit',async event=>{
   try{localStorage.setItem('mp_lang',lang);}catch{}
   const next=query.get('next');
   const destination=new URL(owner?'/admin.html':'/team',location.origin);
-  if(owner&&next&&/^\/admin(?:\.html|\/isci-stok-maas)(?:[?#]|$)/.test(next)){
+  const teamThread=next?.match(/^\/team\?supportThread=([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(?:#canli-destek)?$/i)?.[1];
+  if(!owner&&result.role==='staff'&&teamThread){
+   destination.searchParams.set('supportThread',teamThread);
+   destination.hash='canli-destek';
+  }else if(owner&&next&&/^\/admin(?:\.html|\/isci-stok-maas)(?:[?#]|$)/.test(next)){
    const requested=new URL(next,location.origin);
    destination.pathname=requested.pathname;
    destination.search=requested.search;
    destination.hash=requested.hash;
   }
+  if(owner&&destination.searchParams.has('supportThread'))destination.hash='canli-destek';
   if(!destination.hash)destination.hash=location.hash;
   navigating=true;
   location.assign(destination.href);

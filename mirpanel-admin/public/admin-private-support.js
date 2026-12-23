@@ -13,7 +13,24 @@ if(!window.mirpanelPrivateSupportAdmin){window.mirpanelPrivateSupportAdmin=true;
  }finally{clearTimeout(timer);}};
  const css=document.createElement('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=sb-1';css.dataset.privateSupport='';document.head.append(css);
  const bar=document.createElement('aside'),link=document.createElement('a');link.href='/admin.html#canli-destek';bar.hidden=true;(document.querySelector('.topbar')||document.body).append(bar);supportSummaryPolling({api,container:bar,link,onProblem:event=>{open();void desk?.openNewReport(event).catch(()=>{});},onThread:id=>{document.querySelector('[data-view="liveSupport"]')?.click();open();requestAnimationFrame(()=>void desk?.openThread(id).catch(()=>{}));}});
- const root=document.getElementById('liveSupportView');let desk;const open=()=>{if(!root)return;desk??=mountSupportDesk(root,{api,admin:true,mediaBase:'/api/admin/community/support/',mutateWallet:window.MirpanelTeam?undefined:(kind,input)=>api('wallet/'+kind,input)});void desk?.refresh().catch(()=>{});};window.addEventListener('admin-community-view',e=>{if(e.detail==='liveSupport')open();});if(['#liveSupport','#canli-destek'].includes(location.hash))open();
+ const root=document.getElementById('liveSupportView');let desk;const open=()=>{if(!root)return;if(!desk){desk=mountSupportDesk(root,{api,admin:true,mediaBase:'/api/admin/community/support/',mutateWallet:window.MirpanelTeam?undefined:(kind,input)=>api('wallet/'+kind,input)});const header=root.querySelector(':scope > header');if(header)window.mountAdminPhonePush?.(header);}void desk?.refresh().catch(()=>{});};window.addEventListener('admin-community-view',e=>{if(e.detail==='liveSupport')open();});if(['#liveSupport','#canli-destek'].includes(location.hash))open();
+ const pushThread=id=>{
+  if(!root||window.MirpanelTeam?.role==='seller'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id||''))return;
+  document.querySelector('[data-view="liveSupport"]')?.click();
+  open();
+  void desk?.openThread(id).catch(error=>{
+   if(error.status!==401)return;
+   const next=new URL(location.pathname,location.origin);
+   next.searchParams.set('supportThread',id);
+   next.hash='canli-destek';
+   const login=new URL('/login.html',location.origin);
+   login.searchParams.set('next',next.pathname+next.search+next.hash);
+   location.assign(login.href);
+  });
+ };
+ navigator.serviceWorker?.addEventListener('message',event=>{if(event.data?.type==='mirpanel-support-open')pushThread(event.data.supportThread);});
+ const initialPushThread=new URLSearchParams(location.search).get('supportThread');
+ if(initialPushThread&&location.hash==='#canli-destek')pushThread(initialPushThread);
  window.addEventListener('mirpanel:problem-account-draft',({detail})=>{document.querySelector('[data-view="liveSupport"]')?.click();open();void desk?.openThread(detail.threadId,detail.text).catch(()=>{});});
  window.addEventListener('mirpanel:team-problem-draft',async event=>{
   const {threadId,text}=event.detail||{};
