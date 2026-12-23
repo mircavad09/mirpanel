@@ -45,6 +45,7 @@ test('prefill is line-scoped and never uses ready stock or profile contact detai
  assert.deepEqual(account(0,update),{email:'numune@example.com',password:'Test-Pass-123'});
  assert.deepEqual(account(1,update),{email:null,password:update.password});
  assert.deepEqual(account(2,{productLineId:'fixture:2:0',email:'numune@example.com'}),{email:null,password:null});
+ assert.throws(()=>sellerAccountFields(order,{productId:'canva'},0,null,{decryptSecret(){throw Error('fixture');}}),{status:503});
 });
 
 test('admin dialog uses direct fields and keeps values through a rejected submission', {timeout:60000},async()=>{
@@ -76,6 +77,10 @@ test('admin dialog uses direct fields and keeps values through a rejected submis
   assert(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
   if(shots&&width!==320)await page.screenshot({path:shots+'/admin-'+width+'-after.png'});
   await dialog.getByText('Təlimat',{exact:true}).click();await dialog.locator('[name=message]').fill('Sintetik redaktə');
+  if(width===390){
+   await page.setViewportSize({width,height:325});await submit.scrollIntoViewIfNeeded();
+   const target=await submit.boundingBox();assert(target.y>=0&&target.y+target.height<=325);
+  }
   await submit.evaluate(button=>{button.click();button.click();});await dialog.getByRole('alert').getByText('Sintetik xəta').waitFor();
   assert.equal(await page.evaluate(()=>calls.length),1);assert.equal(await password.inputValue(),'Test-Pass-123@@@');assert.equal(await dialog.locator('[name=message]').inputValue(),'Sintetik redaktə');
   await submit.click();await dialog.waitFor({state:'detached'});assert.equal(await page.evaluate(()=>calls.length),2);

@@ -241,4 +241,7 @@ html[data-team-role=staff] .paymentOrderAdminCard[data-team-compact] .paymentOrd
 .deliveryCompact :is(.teamDialogActions,.paymentFulfillmentActions)>.primary{width:100%;min-height:44px;border:0;border-radius:13px;background:#ffd21f;color:#15161a;font-weight:700;font-size:14.5px;margin:0}
 .deliveryCompact :is(.teamDialogActions,.paymentFulfillmentActions)>.primary:disabled{background:#33363c;color:#7e8591}
 .deliveryCompactWarning{margin:9px 0 0;text-align:center;font-size:12px;color:#e6b84a}
-@media(max-width:767px){.deliveryCompactGroup .deliveryCompactRow input{font-size:16px}}
+@media(max-width:767px){
+ .deliveryCompactGroup .deliveryCompactRow input{font-size:16px}
+ .paymentDeliveryDialog.deliveryCompact,.sellerOrderSheet.deliveryCompact{position:fixed;inset:calc(var(--delivery-top,0px) + var(--delivery-height,100dvh)/2) 0 auto;margin:0 auto;transform:translateY(-50%);max-height:calc(var(--delivery-height,100dvh) - 24px)}
+}

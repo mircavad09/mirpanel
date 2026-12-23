@@ -288,7 +288,10 @@ export function mountSellerOrderTabs(host,request=financeApi){
   paint();dlg.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
   dlg.addEventListener('click',e=>{if(e.target===dlg){
    const r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close();
-  }});dlg.addEventListener('close',()=>dlg.remove(),{once:true});document.body.append(dlg);dlg.showModal();
+  }});
+  const viewport=extension?null:window.visualViewport,fit=()=>{if(viewport){dlg.style.setProperty('--delivery-height',viewport.height+'px');dlg.style.setProperty('--delivery-top',viewport.offsetTop+'px');}};
+  viewport?.addEventListener('resize',fit);viewport?.addEventListener('scroll',fit);fit();
+  dlg.addEventListener('close',()=>{viewport?.removeEventListener('resize',fit);viewport?.removeEventListener('scroll',fit);dlg.remove();},{once:true});document.body.append(dlg);dlg.showModal();
   if(editors.size&&['email','password'].some(key=>line.account?.[key]==='••••'))void readAccounts?.().then(()=>{
    if(!dlg.open||busy||pending)return;
    for(const [key,field] of editors){const value=line.account?.[key];if(!value||value==='••••')continue;if(!field.dirty)field.input.value=value;field.original=value;}
