@@ -1,5 +1,11 @@
 (() => {
  const soundPath='/10-mirpanel-imzasi.wav',enabledKey='mirpanel.admin.notifications.enabled';
+ const member=window.MirpanelTeam,staff=member?.role==='staff';
+ if(member&&!staff)return;
+ const iphone=/iPhone|iPad|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
+ const installFirst=iphone&&!navigator.standalone&&!matchMedia('(display-mode: standalone)').matches;
+ const appleHint='Paylaş → Ana ekrana əlavə et, sonra MirPanel ikonundan daxil olun';
+ let attachTarget,subscription,device={},switches=[];
  const waiting=new Map(),observed=new Set();
  let baseline=false,audio,sound,database,playing,reading,timer,registration,panel,status,activate,test,disable,enabled=false,authorized=false,gesture=false,stopped=false;
  // Restore the preference before the first ordinary click can arrive.
@@ -79,12 +85,12 @@
  async function api(data){
   const options={credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(15000)};
   if(data){
-   const session=await fetch('/api/session',options);
+   const session=await fetch(staff?'/api/team/me':'/api/session',options);
    if(!session.ok)throw Error('Admin hesabınıza yenidən daxil olun.');
    Object.assign(options,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':(await session.json()).csrfToken},body:JSON.stringify(data)});
   }
-  const r=await fetch('/api/admin/push',options);
-  if(!r.ok)throw Error(r.status===403?'Bildirişlər yalnız sahib-admin üçündür.':'Bildiriş xidməti hazır deyil. Yenidən cəhd edin.');
+  const r=await fetch(staff?'/api/team/support-push':'/api/admin/push',options);
+  if(!r.ok){const d=await r.json().catch(()=>null);throw Error(d?.error||'Bildiriş xidməti hazır deyil. Yenidən cəhd edin.');}
   return r.json();
  }
  async function worker(){
@@ -94,8 +100,8 @@
  }
  async function subscribe(publicKey){
   const r=await worker();
-  const subscription=await r.pushManager.getSubscription()||await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:publicKey});
-  await api({subscription:subscription.toJSON()});
+  subscription=await r.pushManager.getSubscription()||await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:publicKey});
+  device=await api({action:'register',subscription:subscription.toJSON()});
   if(stopped)return;
   await setEnabled(true);
   return subscription;
@@ -104,8 +110,8 @@
   // Both permission and audio activation begin in the explicit user gesture.
   if(stopped||!enabled){baseline=false;observed.clear();waiting.clear();}
   stopped=false;authorized=true;enabled=true;prepareAudio(event);
-  if(!timer)timer=setInterval(poll,30000);
-  void refresh();
+  if(!staff&&!timer)timer=setInterval(poll,30000);
+  if(!staff)void refresh();
   const permission=supportsPush()?Notification.requestPermission():Promise.resolve('unsupported');
   activate.disabled=true;
   try{
@@ -114,13 +120,13 @@
    const config=await api();
    if(result==='granted'){
     await subscribe(config.publicKey);
-    message('Web Push abunəliyi aktivdir. Cihazda yoxlama üçün yeni sınaq müraciəti göndərin.');
+    showDevice();
    }else{
     await setEnabled(true);
     message(result==='denied'?'Səs aktivdir. Sistem bildirişi bloklanıb. Brauzerin sayt icazələrində bildirişləri açın.':'Səs aktivdir. Bu brauzerdə Web Push əlçatan deyil.');
    }
   }catch(e){message(pushFailure(e));}
-  finally{activate.disabled=false;activate.textContent=enabled?'Bildiriş ayarlarını yenilə':'Bildirişləri və səsi aktiv et';}
+  finally{activate.disabled=false;}
  }
  async function stop(persist=false){
   stopped=true;authorized=false;
@@ -143,14 +149,15 @@
    if(s)await api({action:'disable',endpoint:s.endpoint});
   }
   await stop(true);
+  subscription=null;device={};showDevice();
  }
  async function refresh(){
-  if(stopped)return;
+  if(stopped||staff)return;
   if(reading)return reading;
   reading=(async()=>{
    try{
     const r=await fetch('/api/admin/community/shop?only=topup-count',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(15000)});
-    if(r.status===401||r.status===403){enabled=false;waiting.clear();void stop().catch(()=>{});return;}
+    if(r.status===401||r.status===403){pause();return;}
     if(!r.ok)throw Error();
     const {pending,ids,recentIds}=await r.json();
     if(stopped)return;
@@ -165,46 +172,84 @@
    finally{reading=null;}
   })();return reading;
  }
+ function pause(){
+  stopped=true;authorized=false;clearInterval(timer);timer=null;waiting.clear();void audio?.suspend().catch(()=>{});
+ }
+ function showDevice(){
+  if(!status)return;
+  message(installFirst?appleHint:supportsPush()&&Notification.permission==='denied'?
+   (iphone?'iPhone ayarlarında bloklanıb':'Brauzer ayarlarında bloklanıb'):device.active&&(device.support||device.topup)?
+   (matchMedia('(pointer: coarse)').matches?'Bu telefonda açıqdır':'Bu kompüterdə açıqdır'):'Bağlıdır');
+  status.dataset.active=String(device.active&&!!(device.support||device.topup));
+  activate.hidden=installFirst||!!device.active;
+  disable.hidden=!device.active;
+  for(const [key,control] of switches){control.disabled=!device.active;control.setAttribute('aria-checked',String(!!device[key]));}
+  panel.querySelector('.ps-push-test').disabled=!device.active;
+ }
+ window.mountAdminPhonePush=host=>{attachTarget=host;if(panel)host.append(panel);};
  async function settings(){
-  let config;try{config=await api();}catch{return;}
+  try{await api();}catch{return;}
   if(stopped)return;
   authorized=true;
-  panel=document.createElement('details');panel.className='admin-notification-settings';
-  const title=document.createElement('summary');title.textContent='Balans bildirişləri';
+  panel=document.createElement('details');panel.className='ps-push-settings';
+  const title=document.createElement('summary');title.setAttribute('aria-label','Telefon bildirişləri');
+  title.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 5-2 6-2 8h16c0-2-2-3-2-8M10 19a2 2 0 0 0 4 0"/></svg>';
   const box=document.createElement('div'),note=document.createElement('p');
-  activate=document.createElement('button');activate.type='button';activate.className='btn';activate.textContent='Bildirişləri və səsi aktiv et';activate.onclick=enable;
+  box.className='ps-push-popover';
+  const heading=document.createElement('strong');heading.textContent='Telefon bildirişləri';
+  activate=document.createElement('button');activate.type='button';activate.className='btn';activate.textContent='Bildirişləri aç';activate.onclick=enable;
   test=document.createElement('button');test.type='button';test.className='btn';test.textContent='10-cu səsi sına';
   test.onclick=async event=>{
-   if(!enabled){message('Əvvəlcə bildirişləri və səsi aktiv edin.');return;}
+   if(!enabled)await setEnabled(true);
    prepareAudio(event);
    try{const buffer=await sound;if(!buffer)return;const source=audio.createBufferSource();source.buffer=buffer;source.connect(audio.destination);source.onended=()=>source.disconnect();source.start();message('10-cu MirPanel səsi çalınır.');}catch{message('Səs çalınmadı. Brauzerin səs icazəsini yoxlayın.');}
   };
   disable=document.createElement('button');disable.type='button';disable.className='btn';disable.textContent='Bu brauzerdə dayandır';disable.onclick=()=>void turnOff().catch(e=>message(e.message));
   status=document.createElement('p');status.setAttribute('role','status');
-  note.textContent='Xüsusi 10-cu səs açıq admin səhifəsində, ilk klikdən sonra işləyir. Brauzer səsi dayandıra bilər. Web Push sistemin bildiriş səsindən istifadə edir. Brauzer tam bağlı olanda çatdırılma cihazın və brauzerin fon icazələrindən asılıdır. iPhone/iPad-də sayt Ana ekrana əlavə edilməlidir. Admin sessiyası bitəndə və ya çıxış edəndə bildirişlər dayanır. Bu cihazda arxa plan çatdırılmasını sınaq müraciəti ilə yoxlayın.';
-  box.append(activate,test,disable,status,note);panel.append(title,box);
-  const host=document.querySelector('.topbar')||document.querySelector('main')||document.body;
-  host.append(panel);
+  status.className='ps-push-status';
+  note.textContent='Xüsusi səs açıq admin səhifəsində, ilk klikdən sonra işləyir.';
+  box.append(heading,status);
+  const rows=[
+   ['support','Müştəri mesajları','Canlı dəstəyə yazanda','M4 5h16v11H9l-5 4z'],
+   ...(!staff?[['topup','Balans müraciətləri','Müştəri qəbz göndərəndə','M3 6h18v12H3zM3 10h18']]:[]),
+   ['quiet','Gecə səssiz','00:00 – 10:00 bildiriş gəlmir','M20 14A8 8 0 1 1 10 4a6.5 6.5 0 0 0 10 10z']
+  ];
+  for(const [key,label,description,path] of rows){
+   const row=document.createElement('div');row.className='ps-push-row';
+   row.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>';
+   const copy=document.createElement('div'),name=document.createElement('b'),hint=document.createElement('small'),toggle=document.createElement('button');
+   name.textContent=label;hint.textContent=description;copy.append(name,hint);
+   toggle.className='ps-push-switch';toggle.type='button';toggle.setAttribute('role','switch');toggle.setAttribute('aria-label',label);
+   switches.push([key,toggle]);row.append(copy,toggle);box.append(row);
+   toggle.onclick=async()=>{toggle.disabled=true;try{device=await api({action:'settings',endpoint:subscription.endpoint,[key]:!device[key]});showDevice();}
+    catch(error){message(error.message);toggle.disabled=false;}};
+  }
+  const ping=document.createElement('button');ping.className='ps-push-test';ping.type='button';ping.textContent='Sınaq bildirişi göndər';
+  ping.onclick=async()=>{ping.disabled=true;try{await api({action:'test',endpoint:subscription.endpoint});message('Sınaq bildirişi göndərildi.');}
+   catch(error){message(error.message);}finally{ping.disabled=false;}};
+  box.append(activate,ping,disable);if(!staff)box.append(test,note);panel.append(title,box);
+  if(!document.querySelector('link[data-phone-push]')){
+   const css=document.createElement('link');css.rel='stylesheet';css.href='/admin-phone-push.css?v=tb-1';css.dataset.phonePush='';document.head.append(css);
+  }
+  (attachTarget||document.querySelector('.topbar')||document.querySelector('main')||document.body).append(panel);
+  document.addEventListener('click',e=>{if(panel.open&&!panel.contains(e.target))panel.open=false;});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&panel.open){panel.open=false;title.focus();}});
+  showDevice();
   try{
    const store=await db();
    const saved=await new Promise(resolve=>{const r=store.transaction('played').objectStore('played').get('enabled');r.onsuccess=()=>resolve(r.result);r.onerror=()=>resolve(undefined);});
    if(preference==null&&typeof saved==='boolean')enabled=saved;
   }catch{}
   if(stopped)return;
-  activate.textContent=enabled?'Bildiriş ayarlarını yenilə':'Bildirişləri və səsi aktiv et';
-  disable.hidden=!enabled;
   if(enabled){await setEnabled(true);if(gesture)startAudio();}
   void refresh();
-  if(enabled&&supportsPush()&&Notification.permission==='granted'){
+  if(!installFirst&&supportsPush()&&Notification.permission==='granted'){
    try{
-    const r=await worker(),subscription=await r.pushManager.getSubscription();
-    if(subscription)await api({subscription:subscription.toJSON()});
-    else await subscribe(config.publicKey);
-    message(audio?.state==='running'?'Web Push aktivdir. Xüsusi 10-cu səs hazırdır.':'Web Push aktivdir. Xüsusi 10-cu səs ilk adi klik və ya toxunuşla hazırlanacaq.');
+    const r=await worker();subscription=await r.pushManager.getSubscription();
+    if(subscription)device=await api({action:'refresh',endpoint:subscription.endpoint});
    }catch(e){message(pushFailure(e));}
-  }else message(enabled?(supportsPush()&&Notification.permission==='denied'
-   ?'Sistem bildirişləri brauzerdə bloklanıb. Xüsusi səs ilk adi klikdən sonra hazırlanacaq.'
-   :'Xüsusi səs ilk adi klikdən sonra hazırlanacaq. Sistem bildirişləri üçün icazə verin.'):'Bildirişlər bu brauzerdə dayandırılıb.');
+  }
+  showDevice();
  }
  let configuring=false;
  async function loadSettings(){
@@ -219,12 +264,12 @@
   if(event.data?.type==='mirpanel-topup'&&/^[a-f0-9-]{36}$/i.test(event.data.id||'')&&authorized&&!stopped&&enabled){waiting.set(event.data.id,Date.now());void playWaiting();void refresh();}
  });
  window.addEventListener('storage',event=>{if(event.key===enabledKey){enabled=event.newValue==='true';if(!enabled){waiting.clear();void audio?.suspend();}else if(authorized){stopped=false;if(gesture)startAudio();void refresh();}}});
- window.addEventListener('mirpanel:session-expired',()=>void stop().catch(()=>{}));
- document.addEventListener('visibilitychange',poll);
+ window.addEventListener('mirpanel:session-expired',pause);
+ if(!staff)document.addEventListener('visibilitychange',poll);
  window.addEventListener('admin-topup-changed',refresh);
  window.addEventListener('pagehide',()=>clearInterval(timer));
- window.addEventListener('pageshow',event=>{if(event.persisted&&!stopped){timer=setInterval(poll,30000);poll();}});
- timer=setInterval(poll,30000);
+ window.addEventListener('pageshow',event=>{if(!staff&&event.persisted&&!stopped){timer=setInterval(poll,30000);poll();}});
+ if(!staff)timer=setInterval(poll,30000);
  void loadSettings();
  // The first authenticated settings response starts polling without an activation click.
 })();

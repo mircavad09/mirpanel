@@ -51,7 +51,7 @@ test('support tap routes internally and reuses the team panel without reloading'
 test('login, owner and team home-screen manifests have distinct routes and real PNG icons',()=>{
  const asset=name=>readFileSync(new URL('../../mirpanel-admin/public/'+name,import.meta.url));
  const identities=new Set();
- for(const [file,entry] of [['admin.webmanifest','/admin.html'],['team.webmanifest','/team'],['panel-login.webmanifest','/login.html']]){
+ for(const [file,entry] of [['admin.webmanifest','/admin.html'],['team.webmanifest','/team'],['panel-login.webmanifest','/login.html?app=1']]){
   const manifest=JSON.parse(asset(file));
   assert.equal(manifest.start_url,entry);
   assert.equal(manifest.display,'standalone');

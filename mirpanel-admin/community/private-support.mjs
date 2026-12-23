@@ -1,6 +1,7 @@
 import {supportLinkDirectory,normalizeSupportLinkRefs,validateSupportLinks} from './support-links.mjs';
 import {supportCustomerBalance,supportCustomerProfile} from './support-customer-profile.mjs';
 import {supportViewers} from './support-viewers.mjs';
+import {recordAdminSupportPush} from '../admin-support-push.mjs';
 import {teamAuthors,ownerAuthor,supportOperator,supportSessionAuthor} from '../team/team-v2.mjs';
 import {readDeliveredAccounts} from "../admin-delivered-accounts.mjs";
 import {problemChoices,requireProblemPrompt,saveProblemReport,reconcileProblemReports,resolveProblemReports,resolveWorkingAccount} from "./support-problem-form.mjs";
@@ -482,6 +483,13 @@ export function supportStaff(pool,actor,action,b={},q={},options={}){
 async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=false,teamId=null,loadCatalog}={}){
  await ensurePrivateSupport(pool);if(action==='typing')await ensureSupportAI(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='8s'");const role=await permission(c,actor),viewer={staff:actor,teamId,owner:role.owner&&!teamId};let result;
  const viewerKey=teamId||(viewer.owner?'owner':actor);
+ const pushState=async(kind,fields)=>{
+  if(!adminTimeline)return;
+  await c.query('savepoint admin_push_state');
+  try{await recordAdminSupportPush(c,kind,{viewer:viewerKey,...fields});}
+  catch{await c.query('rollback to savepoint admin_push_state');}
+  await c.query('release savepoint admin_push_state');
+ };
  if(action==='linkcatalog'){await c.query('commit');return supportLinkDirectory(await loadCatalog());}
  if(action==='profile'||action==='balance'){
   if(!uuid(q.id))throw fail(400,'Yazışma seçin.');
@@ -501,6 +509,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
     case when p.blocked=false then p.avatar_path end avatar_path from ${S}"user" u left join ${S}community_profiles p on p.user_id=u.id where u.id=$1`,[actor])).rows[0];
    supportViewers.update(viewerKey,b.tab,Number(b.turn),t.id,Number(b.idle),{name:profile?.name||'Əməkdaş',avatar:profile?.avatar||(profile?.avatar_path?avatarSource(profile):null)});
   }else supportViewers.update(viewerKey,b.tab,Number(b.turn),null,0);
+  await pushState('view',{thread:b.threadId,tab:b.tab,turn:Number(b.turn),idle:Number(b.idle)});
   await c.query('commit');
   return {viewerKey,viewers:supportViewers.snapshot(b.threadId?[b.threadId]:[])};
  }
@@ -634,7 +643,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
       image:item.image||artwork.get(deliveryLines(o)[i]?.productId)||null}));
      return {...summary,items,hasReplacement:replaced.has(o.id),canViewDetails:role.owner||!!role.credentials&&paid(o),paymentConfirmed:paid(o)};
     })};}
-  else if(action==='read'){await readAck(c,t,b.seq,actor);result={ok:true};}
+  else if(action==='read'){await readAck(c,t,b.seq,actor);await pushState('read',{thread:t.id,lastSeq:seq(b.seq)});result={ok:true};}
   else if(action==='assist-context'){result=await assistContext(c,t);}
   else if(action==='send'&&b.problemAction){
    if(t.status==='closed'||t.assigned_to!==actor||!t.user_id)throw fail(409,'Əvvəl yazışmanı üzərinizə götürün.');
@@ -675,6 +684,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
      await message(c,t,'system','Əməkdaş yazışmaya qoşuldu.');
      await c.query(`update ${S}support_threads set assigned_to=$2,status='in_progress',mode='agent' where id=$1`,[t.id,actor]);
      await c.query(`insert into ${S}support_actions(id,thread_id,actor_id,kind) values($1,$2,$3,'claim')`,[randomUUID(),t.id,actor]);
+     await pushState('assignment',{thread:t.id,teamId});
      Object.assign(t,{assigned_to:actor,status:'in_progress',mode:'agent'});
     }
     if(t.status==='closed'||t.assigned_to!==actor)throw fail(409,'Əvvəl yazışmanı üzərinizə götürün.');
@@ -698,6 +708,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
     }
     else{if(!role.owner&&t.assigned_to!==actor)throw fail(403,'Bu yazışmanın icraçısı deyilsiniz.');if(action==='close'){t.status='closed';t.mode='closed';await message(c,t,'system','Yazışma bağlandı. Yeni sualınız varsa yeni müraciət aça bilərsiniz.');}else if(action==='return-ai'){if(t.ai_handoff_at)throw fail(409,'AI-a yönləndirilmiş müraciəti əvvəlcə bağlayın.');if(!customerAIAvailable())throw fail(503,'AI hazırda əlçatan deyil.');t.mode='bot';t.status='new';t.assigned_to=null;}else{if(role.scoped&&!role.owner)throw fail(403,'Söhbəti yalnız sahib ötürə bilər.');await permission(c,b.targetId);t.assigned_to=b.targetId;t.mode='agent';t.status='in_progress';await message(c,t,'system','Yazışma digər əməkdaşa ötürüldü.');}}
     await c.query(`update ${S}support_threads set assigned_to=$2,status=$3,mode=$4,updated_at=clock_timestamp() where id=$1`,[t.id,t.assigned_to,t.status,t.mode]);await c.query(`insert into ${S}support_actions(id,thread_id,actor_id,kind,target_id) values($1,$2,$3,$4,$5)`,[b.requestId,t.id,actor,action,action==='redirect-owner'?t.assigned_to:b.targetId||null]);
+    await pushState('assignment',{thread:t.id,teamId:action==='claim'?teamId:null});
    }result=await transcript(c,t,{},viewer);
   }else throw fail(404,'Əməliyyat tapılmadı.');
  }
