@@ -1705,9 +1705,9 @@ function serveFile(response, name, extraHead = '') {
   });
 
   if(['admin.html','admin-users.html','workforce-admin.html'].includes(name)){
-    const notification = name === 'admin.html' ? '' : '<script defer src="/admin-topup-notification.js?v=push-restore-4" data-auto-start></script><script type="module" src="/admin-private-support.js?v=sb-1"></script>';
+    const notification = name === 'admin.html' ? '' : '<script defer src="/admin-topup-notification.js?v=push-restore-4" data-auto-start></script><script type="module" src="/admin-private-support.js?v=tb-1"></script>';
     // extraHead is only passed for team sessions: they also skip the owner-only panel services frame.
-    const page=extraHead?fs.readFileSync(file,'utf8').replace(/<iframe title="Panel xidmətləri[^>]*><\/iframe>/,''):fs.readFileSync(file,'utf8');
+    const page=extraHead?fs.readFileSync(file,'utf8').replace(/<iframe title="Panel xidmətləri[^>]*><\/iframe>/,'').replace('href="/admin.webmanifest"','href="/team.webmanifest"'):fs.readFileSync(file,'utf8');
     return response.end(page.replace('<head>',()=>'<head>'+extraHead).replace('</head>','<script src="/admin-live-list.js?v=fix3-1"></script><script src="/admin-draft.js?v=idle-20261027-1"></script><script defer src="/admin-session.js?v=order-fields-batch-1"></script>'+notification+'</head>'));
   }
   if (name === "manual-stock-admin.html") {
@@ -1903,11 +1903,11 @@ const server = http.createServer(async (request, response) => {
       response.end(fs.readFileSync(file));return;
     }
     if(pathname==='/metal-button.css'){response.writeHead(200,{'Content-Type':'text/css; charset=utf-8','Cache-Control':'no-cache'});return response.end(fs.readFileSync(path.join(root,'../metal-button.css')));}
-    if(pathname==='/admin.webmanifest')return serveFile(response,'admin.webmanifest');
+    if(['/admin.webmanifest','/team.webmanifest','/panel-login.webmanifest'].includes(pathname))return serveFile(response,pathname.slice(1));
     if(pathname==='/admin-push-worker.js')return serveFile(response,'admin-push-worker.js');
-    if(pathname==='/push-icon.png'){
+    if(/^\/push-icon(?:-180|-192|-512)?\.png$/.test(pathname)){
       response.writeHead(200,{'Content-Type':'image/png','Cache-Control':'public,max-age=86400'});
-      return response.end(fs.readFileSync(path.join(root,'../assets/logo.png')));
+      return response.end(fs.readFileSync(path.join(root,'public',pathname==='/push-icon.png'?'push-icon-192.png':pathname.slice(1))));
     }
     if (pathname.startsWith("/api/")) {
       return await handleApi(request, response);

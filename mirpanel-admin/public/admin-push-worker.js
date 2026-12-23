@@ -1,37 +1,41 @@
 /* This worker never caches authenticated admin pages or API responses. */
-const database=()=>new Promise((resolve,reject)=>{
- const r=indexedDB.open('mirpanel-admin-topup-notifications',1);
- r.onupgradeneeded=()=>{for(const name of ['played'])if(!r.result.objectStoreNames.contains(name))r.result.createObjectStore(name);};
- r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
-});
-async function claim(id){
- const db=await database();
- return new Promise(resolve=>{const tx=db.transaction('played','readwrite');tx.objectStore('played').add(true,'shown:'+id);
- tx.oncomplete=()=>resolve(true);tx.onabort=()=>resolve(false);});
-}
-async function enabled(){
- const db=await database();
- return new Promise(resolve=>{const r=db.transaction('played').objectStore('played').get('enabled');r.onsuccess=()=>resolve(r.result===true);r.onerror=()=>resolve(false);});
-}
+const validId=id=>typeof id==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id);
+const panelPath=panel=>panel==='admin'?'/admin.html':panel==='team'?'/team':null;
+const windows=()=>self.clients.matchAll({type:'window',includeUncontrolled:true});
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
 self.addEventListener('push',event=>event.waitUntil((async()=>{
  let data;try{data=event.data.json();}catch{return;}
- if(!/^[a-f0-9-]{36}$/i.test(data?.id||'')||!Number.isFinite(data.createdAt)||Date.now()-data.createdAt>300000||!await enabled()||!await claim(data.id))return;
- const clients=await self.clients.matchAll({type:'window',includeUncontrolled:true});
- for(const client of clients)client.postMessage({type:'mirpanel-topup',id:data.id});
+ if(!validId(data?.id)||typeof data.title!=='string'||typeof data.body!=='string')return;
+ const support=data.kind==='support',test=data.kind==='test',topup=!data.kind||data.kind==='topup';
+ if(support&&(!validId(data.threadId)||!panelPath(data.panel))||!support&&!test&&!topup)return;
+ // A valid push is always visible. Eligibility, expiry and deduplication belong on the sender.
  await self.registration.showNotification(data.title,{
-  body:data.body,tag:'mirpanel-topup-'+data.id,renotify:false,
-  data:{topup:data.id},icon:'/push-icon.png'
+  body:data.body,tag:support?'mirpanel-support-'+data.threadId:'mirpanel-'+(test?'test-':'topup-')+data.id,renotify:false,
+  data:support?{supportThread:data.threadId,panel:data.panel}:topup?{topup:data.id}:{},icon:'/push-icon-192.png'
  });
+ if(topup)for(const client of await windows())client.postMessage({type:'mirpanel-topup',id:data.id});
 })()));
 self.addEventListener('notificationclick',event=>{
  event.notification.close();
- const id=event.notification.data?.topup;
- if(!/^[a-f0-9-]{36}$/i.test(id||''))return;
+ const {topup:id,supportThread,panel}=event.notification.data||{};
+ if(validId(supportThread)&&panelPath(panel)){
+  event.waitUntil((async()=>{
+   const url=new URL(panelPath(panel),self.location.origin);
+   url.searchParams.set('supportThread',supportThread);
+   url.hash='canli-destek';
+   const client=(await windows()).find(c=>{const current=new URL(c.url);return current.origin===url.origin&&current.pathname===url.pathname;});
+   if(client){
+    client.postMessage({type:'mirpanel-support-open',supportThread});
+    await client.focus();
+   }else await self.clients.openWindow(url.href);
+  })());
+  return;
+ }
+ if(!validId(id))return;
  event.waitUntil((async()=>{
   const url=new URL('/admin.html?topup='+id+'&topupAction=approve',self.location.origin).href;
-  const clients=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+  const clients=await windows();
   const admin=clients.find(c=>new URL(c.url).pathname==='/admin.html');
   if(admin){await admin.navigate(url);await admin.focus().catch(()=>{});}
   else await self.clients.openWindow(url);

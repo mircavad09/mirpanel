@@ -4,6 +4,12 @@ import webpush from 'web-push';
 const hash=value=>crypto.createHash('sha256').update(value).digest('hex');
 const denied=message=>Object.assign(Error(message),{status:400});
 const base64=/^[A-Za-z0-9_-]+$/;
+export const pushErrorCode=error=>{
+ const status=error?.statusCode;
+ if(Number.isInteger(status)&&status>=400&&status<=599)return 'HTTP_'+status;
+ const code=error?.code;
+ return typeof code==='string'&&/^(?:(?:[0-9]{2}|P0|XX)[0-9A-Z]{3}|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ABORT_ERR)$/.test(code)?code:'PUSH_FAILED';
+};
 export function validatePushSubscription(value){
  if(!value||typeof value.endpoint!=='string'||value.endpoint.length>2048)throw denied('Bildiriş abunəliyi düzgün deyil.');
  let url;
@@ -72,7 +78,7 @@ export function createAdminPush({pool:loadPool,security,binding,send=webpush.sen
     select topup_id,endpoint_hash from mirpanel_community.admin_topup_push where state='queued' and next_at<=now()
     order by next_at for update skip locked limit 1)
     update mirpanel_community.admin_topup_push q set state='sending',attempts=attempts+1,updated_at=now()
-    from next where q.topup_id=next.topup_id and q.endpoint_hash=next.endpoint_hash returning q.*`);
+    from next where q.topup_id=next.topup_id and q.endpoint_hash=next.endpoint_hash returning q.topup_id,q.endpoint_hash,q.attempts`);
    if(!job)return;
    const {rows:[data]}=await pool.query(`select d.subscription_cipher,t.requested_cents::text,t.submitted_at,u.name,n.member_number::text
     from mirpanel_community.admin_push_devices d join public.admin_sessions s on s.token_hash=d.session_hash and s.auth_binding=d.auth_binding
@@ -103,6 +109,6 @@ export function createAdminPush({pool:loadPool,security,binding,send=webpush.sen
     where topup_id=$1 and endpoint_hash=$2`,[job.topup_id,job.endpoint_hash,state]);
   }
  }
- const wake=()=>running??=(drain().catch(()=>console.warn('ADMIN_PUSH_WORKER_FAILED')).finally(()=>{running=null;}));
+ const wake=()=>running??=(drain().catch(error=>console.warn('ADMIN_PUSH_WORKER_FAILED',pushErrorCode(error))).finally(()=>{running=null;}));
  return {handle,removeSession,wake,start(){timer??=setInterval(wake,5000);timer.unref?.();void wake();},stop(){clearInterval(timer);return running;}};
 }
