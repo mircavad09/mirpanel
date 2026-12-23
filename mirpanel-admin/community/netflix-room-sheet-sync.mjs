@@ -1,5 +1,5 @@
 import {renewedRoomStatus,soldRoomStatus} from './netflix-room-sheet-style.mjs';
-import {sheetReason} from './netflix-sheet-errors.mjs';
+import {sheetReason,retryableSheetReason} from './netflix-sheet-errors.mjs';
 import {safeCalendarDate} from '../payment-order-lifecycle.mjs';
 import {roomPaidPeriod,shortRoomDate} from './netflix-room-paid-period.mjs';
 import {createHash} from 'node:crypto';
@@ -10,6 +10,9 @@ import {roomStates} from './netflix-room-state.mjs';
 import {paidRoomRenewalExists} from './netflix-renewal-sheet.mjs';
 
 const sync='mirpanel_community.netflix_room_sheet_sync';
+// These concern the whole spreadsheet or the connection, so no other room can be written either.
+const sheetWide=new Set(['headers','access','extraAccess','ownerAccess','writerAccess','permission','auth','config','destination','quota','timeout','connection']);
+const LOG_EVERY_MS=86400000;
 // Old checkouts can outlive a missing subscription_renewals row. Match saved
 // identifiers, not customer/product similarity or the Sheet's sold marker.
 export async function hasOpenRoomPayment(c,room,hasScheduled){
@@ -125,6 +128,7 @@ export async function syncRoomSheetBatch(pool,security,target,client,cursor=null
     case when s.target=$1 then s.sent end sent,
     case when s.target=$1 then coalesce(s.failures,0) else 0 end failures,
     case when s.target=$1 then s.retry_at>clock_timestamp() else false end deferred,
+    coalesce(s.retry_at='-infinity',false) requested,
     ${history?'released.id release_id,released.actor release_actor,released.previous_member,released.previous_cipher,released.delivery_id previous_delivery_id,':''}
     ${paidRoomRenewalExists(legacy?'coalesce(r.delivery_id,a.id)':'r.delivery_id',legacy?'coalesce(a.user_id,l.user_id)':'l.user_id')} preserve_renewal,
     coalesce(renewals.events,'[]') renewals,restocked.previous_cipher restock_previous_cipher,
@@ -170,18 +174,23 @@ export async function syncRoomSheetBatch(pool,security,target,client,cursor=null
      and item->>'restockPreviousRoomCipher' is not null
     order by v.expires_on desc,p.created_at desc limit 1
    ) restocked on true
-   where to_jsonb(r)->>'deleted_at' is null and (s.room_id is null or $2::uuid is null or (r.group_id,r.room_key,r.id)>($2,$3,$4::uuid))
-   order by (s.room_id is not null),r.group_id,r.room_key,r.id limit 25 for share of r,g`,[target,...(cursor??[null,null,null])]);
-  const position=room=>[room.group_id,room.room_key,room.id];
+   where to_jsonb(r)->>'deleted_at' is null and (s.room_id is null or s.retry_at='-infinity' or $2::uuid is null or (r.group_id,r.room_key,r.id)>($2,$3,$4::uuid))
+   order by (s.room_id is not null),(s.retry_at='-infinity') desc,r.group_id,r.room_key,r.id limit 25 for share of r,g`,[target,...(cursor??[null,null,null])]);
+  // A room asked for in the admin panel is taken out of turn and does not move the page.
+  const position=room=>room.requested?cursor:[room.group_id,room.room_key,room.id];
   let sheet;
   for(const room of rows){
-   if(room.deferred&&room.failures>0)continue;
    const state=roomSheetState(room);
    const revision=createHash('sha256').update(JSON.stringify([room.room_name,room.account_cipher,room.pin_cipher])).digest('hex');
    const checkpoint={state,revision,groupId:room.group_id,...(!state[1]?{warning:'ROOM_SHEET_DATE_MISSING'}:{})};
+   // A failed room waits, unless its own data has changed since that attempt.
+   const seen=createHash('sha256').update(JSON.stringify([state,revision,room.group_id])).digest('hex');
+   if(room.deferred&&room.failures>0&&(!room.sent?.seen||room.sent.seen===seen))continue;
    if(room.deferred&&room.sent?.revision===revision&&room.sent?.groupId===room.group_id&&JSON.stringify(room.sent?.state)===JSON.stringify(state))continue;
+   let remote=true;
    try{
     sheet??=await client.open();
+    remote=false;
     const account=JSON.parse(security.decryptSecret(room.account_cipher));
     const pin=JSON.parse(security.decryptSecret(room.pin_cipher));
     if(pin.id!==room.id||account.id!==room.group_id||!/^\d{4}$/.test(pin.pin))throw Error('ROOM_SHEET_DATA');
@@ -194,6 +203,7 @@ export async function syncRoomSheetBatch(pool,security,target,client,cursor=null
     }
     const previousIdentity=room.restock_previous_cipher?{...JSON.parse(security.decryptSecret(room.restock_previous_cipher)),memberNumber:member}:
      room.edited_previous_cipher?JSON.parse(security.decryptSecret(room.edited_previous_cipher)):null;
+    remote=true;
     const writeResult=await sheet.upsert([member,room.room_name+' · '+pin.pin,account.email,account.password,end,status,room.id,room.group_id],
      {preserveRenewal:!previousIdentity&&room.preserve_renewal===true,previousIdentity,preservePassword:room.sent?.revision===revision,release:room.release_id?{roomId:room.id,eventId:room.release_id,previousMember:room.previous_member,previousRoom,
       expiryCleanup:room.release_actor==='system:expired-netflix'&&room.availability==='review'}:null});
@@ -203,15 +213,25 @@ export async function syncRoomSheetBatch(pool,security,target,client,cursor=null
     [room.id,target,JSON.stringify(checkpoint)]);
    }catch(error){
     const reason=/^ROOM_SHEET_(?:DUPLICATE(?:_ID)?|MISSING|OWNER_CONFLICT|IDENTITY_CONFLICT|HEADERS|DATA|DATE_INVALID|DATE_MISSING)$/.test(error.message)?error.message:sheetReason(error);
-    const delay=Math.min(3600,30*2**Math.min(room.failures,7));
+    const code=sheetReason(reason),wide=remote&&sheetWide.has(code),failures=room.failures+1;
+    // Errors that need a person wait up to 6 hours; the rest, and errors of the whole sheet, up to 1 hour.
+    const delay=retryableSheetReason(code)||sheetWide.has(code)?Math.min(3600,30*2**Math.min(room.failures,7)):Math.min(21600,30*2**Math.min(room.failures,10));
+    // One line per reason a day: for the room, or for the sheet when the error is not about a room.
+    let loggedAt=room.failures>0&&room.sent?.error===reason?room.sent.loggedAt:undefined;
+    const last=sheetWide.has(code)?(await c.query(`select max(sent->>'loggedAt') at from ${sync} where target=$1 and failures>0 and sent->>'error'=$2`,[target,reason])).rows[0].at:loggedAt;
+    if(!last||Date.now()-Date.parse(last)>=LOG_EVERY_MS){
+     loggedAt=new Date().toISOString();
+     console.warn('NETFLIX_ROOM_SHEET_RETRY',code,failures);
+    }
     await c.query(`insert into ${sync} as previous(room_id,target,retry_at,failures,sent)
-     values($1,$2,clock_timestamp()+make_interval(secs=>$3),1,jsonb_build_object('error',$5::text))
-     on conflict(room_id) do update set sent=jsonb_build_object('error',$5::text),
-      target=excluded.target,retry_at=excluded.retry_at,failures=$4`,[room.id,target,delay,room.failures+1,reason]);
-    console.warn('NETFLIX_ROOM_SHEET_RETRY');
-    await c.query('commit');
-    // After an ambiguous append failure, re-read hidden column G before retrying.
-    return position(room);
+     values($1,$2,clock_timestamp()+make_interval(secs=>$3),1,$5::jsonb)
+     on conflict(room_id) do update set sent=excluded.sent,
+      target=excluded.target,retry_at=excluded.retry_at,failures=$4`,[room.id,target,delay,failures,JSON.stringify({error:reason,seen,loggedAt})]);
+    if(wide){
+     await c.query('commit');
+     // After an ambiguous append failure, re-read hidden column G before retrying.
+     return position(room);
+    }
    }
   }
   // Never sort/rewrite the entire sheet in a background sync. Human sorting is

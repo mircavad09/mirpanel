@@ -7,6 +7,7 @@ import {ensureRenewalSheetSync,paidRoomRenewalExists,renewalSheetIssues,writeNex
 
 const queue='mirpanel_community.netflix_sheet_customer_ids';
 const running=new WeakMap();
+let wake=()=>{};
 const supersededDelivery=delivery=>`exists(select 1 from mirpanel_community.community_order_owners owner
  join mirpanel_community.customer_order_deliveries source on source.order_id=owner.order_id
  where source.id=${delivery} and ${paidRoomRenewalExists('source.id','owner.user_id')})`;
@@ -62,7 +63,7 @@ export async function sheetCustomerIdStates(db){
   for(const r of failures){
    const prior=rooms.get(r.room_id),issue=prior?.needsReview?{reason:prior.reason,message:prior.message,fix:prior.fix,needsReview:true}:sheetIssue(r.reason);
    const value={...prior,retryDelivery:!!prior?.retryDelivery,deliveryId:prior?.deliveryId||r.delivery_id,roomId:r.room_id,roomRetryId:r.room_id,roomName:r.room_name,
-    orderCode:prior?.orderCode||r.order_code,state:issue.needsReview?'blocked':'pending',attempts:Math.max(prior?.attempts||0,r.failures),nextAt:r.retry_at,...issue};
+    orderCode:prior?.orderCode||r.order_code,state:issue.needsReview?'blocked':'pending',attempts:Math.max(prior?.attempts||0,r.failures),nextAt:r.retry_at===-Infinity?new Date():r.retry_at,...issue};
    if(prior)entries.splice(entries.indexOf(prior),1,value);else entries.push(value);
    rooms.set(r.room_id,value);
   }
@@ -86,8 +87,8 @@ export async function retrySheetCustomerId(db,deliveryId){
 
 export async function retrySheetRoom(db,roomId){
  if(typeof roomId!=='string'||! /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(roomId))throw Object.assign(Error('Otaq düzgün deyil.'),{status:400});
- const result=await db.query("update mirpanel_community.netflix_room_sheet_sync set retry_at=least(retry_at,now()) where room_id=$1 and (failures>0 or sent->>'warning' is not null)",[roomId]);
- if(!result.rowCount)throw Object.assign(Error('Təkrar yoxlanacaq otaq tapılmadı.'),{status:409});return {queued:true};
+ const result=await db.query("update mirpanel_community.netflix_room_sheet_sync set retry_at='-infinity' where room_id=$1 and (failures>0 or sent->>'warning' is not null)",[roomId]);
+ if(!result.rowCount)throw Object.assign(Error('Təkrar yoxlanacaq otaq tapılmadı.'),{status:409});wake();return {queued:true};
 }
 
 export async function writeNextSheetCustomerId(pool,security,client){
@@ -141,10 +142,11 @@ export function startSheetCustomerIdSync(pool,security,env,{signal}={}){
  const client=roomSheetClient(target,JSON.parse(env.NETFLIX_ROOM_SHEET_SERVICE_ACCOUNT||'{}'),env.NETFLIX_ROOM_SHEET_OWNER_EMAIL,fetch,
   {staffEmail:env.NETFLIX_ROOM_SHEET_STAFF_EMAIL});
  running.set(pool,target);
- let cursor=null,backfilled=false,renewalReady=false,expiryCheck=0,timer;
+ let cursor=null,backfilled=false,renewalReady=false,expiryCheck=0,timer,busy=false,again=false;
  signal?.addEventListener('abort',()=>clearTimeout(timer),{once:true});
  async function tick(){
   if(signal?.aborted)return;
+  busy=true;again=false;
   try{
    try{
     if(!renewalReady){await ensureRenewalSheetSync(pool);renewalReady=true;}
@@ -160,7 +162,9 @@ export function startSheetCustomerIdSync(pool,security,env,{signal}={}){
     cursor=await syncRoomSheetBatch(pool,security,target,client,cursor);
   }
   catch{console.warn('NETFLIX_SHEET_CUSTOMER_ID_UNAVAILABLE');}
-  finally{if(!signal?.aborted){timer=setTimeout(tick,300000);timer.unref();}}
+  finally{busy=false;if(!signal?.aborted){timer=setTimeout(tick,again?1000:300000);timer.unref();}}
  }
+ // The admin's "check again" does not wait for the next five-minute round.
+ wake=()=>{again=true;if(!busy){clearTimeout(timer);timer=setTimeout(tick,1000);timer.unref();}};
  void tick();
 }
