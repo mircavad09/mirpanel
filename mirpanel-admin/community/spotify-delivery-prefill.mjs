@@ -2,7 +2,7 @@
 const key=value=>String(value||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replaceAll('ə','e').replaceAll('ı','i').replace(/[^a-z0-9]/g,'');
 const emailKeys=new Set(['email','mail','emailaddress','gmail','eposta','epoct','epoctunvaniniz','gmailunvaniniz','spotifyemail','spotifygmail','spotifyemailaddress','accountemail','customeremail','useremail','loginemail']);
 const passwordKeys=new Set(['password','pass','passwd','parola','sifre','sifreniz','spotifyparola','spotifysifre','spotifysifreniz','spotifypass','spotifypassword','accountpassword','customerpassword','userpassword','loginpassword']);
-const confirmation=value=>/confirm|repeat|tekrar|again/.test(key(value));
+const confirmation=value=>/confirm|repeat|tekrar|again|profile|profil|contact|elaqe|login|giris/.test(key(value));
 export function spotifyDeliveryPrefill(order,line,index,security){
  const snapshot=order.checkout_snapshot||{},item=snapshot.cartVersion===2?snapshot.items?.[index]:snapshot;
  if(!item)return null;
@@ -17,7 +17,7 @@ export function spotifyDeliveryPrefill(order,line,index,security){
  if(!values||typeof values!=='object'||Array.isArray(values))return {email:'',password:''};
  const fields=Array.isArray(item.fields)?item.fields:[];
  const find=(type,aliases)=>{
-  const entries=Object.entries(values).filter(([name,value])=>typeof value==='string'&&!confirmation(name));
+  const entries=Object.entries(values).filter(([name,value])=>typeof value==='string'&&!confirmation(name)&&!fields.some(f=>f.key===name&&(f.privateConfirmation||confirmation(f.label))));
   const typed=entries.find(([name])=>fields.some(f=>f.key===name&&f.type===type&&!f.privateConfirmation&&!confirmation(f.label)));
   const known=entries.find(([name])=>aliases.has(key(name)));
   const labelled=entries.find(([name])=>fields.some(f=>f.key===name&&!confirmation(f.label)&&aliases.has(key(f.label))));

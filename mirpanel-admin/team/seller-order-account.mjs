@@ -64,14 +64,16 @@ export async function sellerDeliveryMessage(db,security,productId){
 export function sellerOrderSnapshot(o,index){const s=o.checkout_snapshot;return s?.cartVersion===2?s.items?.[index]:index===0?s:null;}
 export function sellerAccountFields(o,line,index,catalog,security,updated){
  const snapshot=sellerOrderSnapshot(o,index);
- if(!security)return {email:null,password:null};
+ if(!security||snapshot?.readyStock||snapshot?.roomStock||snapshot?.netflixPurchase||snapshot?.deliveryType==='ready_account'||snapshot?.accountType==='ready_account')return {email:null,password:null};
+ if(!updated?.productLineId&&o.checkout_snapshot?.cartVersion===2&&o.checkout_snapshot.items?.length!==1)updated=null;
  if(updated?.productLineId&&(updated.productLineId!==o.id+':'+index+':0'||Number(o.checkout_snapshot?.items?.[index]?.quantity??o.quantity??1)!==1))updated=null;
  if(!snapshot?.detailsCipher)return {email:email.test(updated?.email??'')?updated.email:null,password:typeof updated?.password==='string'?updated.password:null};
- const fields=adminOrderFields({...o,checkout_snapshot:{...snapshot,cartVersion:0}},catalog,security)[0]?.fields??[];
+ const fields=adminOrderFields({...o,checkout_snapshot:{...snapshot,cartVersion:0}},catalog,security,undefined,{definitions:true})[0]?.fields??[];
  const key=s=>String(s).normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replaceAll('ə','e').replaceAll('ı','i');
  const known=spotifyDeliveryPrefill(o,line,index,security);
- const originalEmail=known?.email||fields.find(x=>/gmail|mail|poct/i.test(key(x.label))&&email.test(x.value))?.value||null;
- const originalPassword=known?.password||fields.find(x=>x.sensitive&&/password|sifre|parola|passwd/i.test(key(x.label))&&!/confirm|tekrar/i.test(key(x.label)))?.value||null;
+ const accountField=x=>!x.privateConfirmation&&![x.label,x.key].some(v=>/profile|profil|contact|elaqe|login|giris|confirm|tekrar|repeat/i.test(key(v||'')));
+ const originalEmail=known?.email||fields.find(x=>accountField(x)&&(x.type==='email'||/gmail|mail|poct/i.test(key(x.label)))&&email.test(x.value))?.value||null;
+ const originalPassword=known?.password||fields.find(x=>accountField(x)&&x.sensitive&&(x.type==='password'||/password|sifre|parola|passwd/i.test(key(x.label))))?.value||null;
  // Scoped updates may only prefill a single account on the matching line.
  const scoped=updated?.productLineId;
  const count=Number(o.checkout_snapshot?.items?.[index]?.quantity??o.quantity??1);

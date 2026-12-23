@@ -1,7 +1,7 @@
 import {checkoutFields} from './community/public/checkout-fields.js';
 
 // Only the order snapshot contains the values. Catalogue data is a legacy label fallback.
-export function adminOrderFields(order, catalog, security, reveal) {
+export function adminOrderFields(order, catalog, security, reveal, {definitions=false}={}) {
   const snapshot = order.checkout_snapshot || {};
   const lines = snapshot.cartVersion === 2 && Array.isArray(snapshot.items) ? snapshot.items : [snapshot];
   return lines.map((line, index) => {
@@ -14,7 +14,7 @@ export function adminOrderFields(order, catalog, security, reveal) {
       const def = fields.find(f => f.key === key || f.label === key);
       const label = def?.label || key;
       const sensitive = !!(def?.sensitive || def?.digits || def?.type === 'password' || /pin|password|passcode|şifrə|sifre|(?:^|[^a-z])code|kod/iu.test(key+' '+label));
-      return {field,label,sensitive,value:!reveal || (reveal.line === index && reveal.field === field) ? value : null};
+      return {field,label,sensitive,value:!reveal || (reveal.line === index && reveal.field === field) ? value : null,...(definitions?{key,type:def?.type,privateConfirmation:def?.privateConfirmation===true}:{})};
     });
     return {index,fields:data};
   });

@@ -20,7 +20,7 @@ export async function confirmTokenPurchase(count,openCart=false){
   if(!check.checked||next.disabled)return;
   next.disabled=true;
   try{
-   const {ensureCart}=await import('/cart-ready.js?v=v3a-4029d0fb12ef3313');
+   const {ensureCart}=await import('/cart-ready.js?v=v3a-8a5be9b1c165907f');
    const cart=await ensureCart();if(!dialog.open)return;
    cart.addToken(count,TOKEN_TERMS_VERSION);
    dialog.close();if(openCart)cart.open({inline:true});

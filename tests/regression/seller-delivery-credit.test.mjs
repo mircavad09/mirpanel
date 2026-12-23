@@ -48,6 +48,7 @@ test('PostgreSQL seller delivery credits sale per unit, replay, scope, refund',{
   const {orderId}=await shop.checkout(buyer,key,{requestId:id(),mode:'wallet',items:[{...item,termsVersion:quote.items[0].termsVersion,draftId:draft.draftId}],consentAccepted:true});
   const input={requestId:id(),line:0,quantity:1};
   await assert.rejects(finance.deliver(other,orderId,input),{status:403});
+  await assert.rejects(finance.deliver(seller,orderId,{...input,password:''}),{status:400,message:'Spotify üçün şifrə lazımdır'});
   const result=await finance.deliver(seller,orderId,input);
   assert.equal(result.status,'completed');assert.equal(result.deliveryCreditCents,228);
   assert.equal(Number((await balance.history(a.id)).balance),-1764);
@@ -115,7 +116,14 @@ test('390/1280 seller card confirmation works while optional reader returns 403/
    assert.equal(await card.locator('.deliveredAccountPanel').count(),0);
    if(out)await card.screenshot({path:out+'/pending-'+width+'.png'});
    await card.locator('[data-seller-deliver]').click();
-   await page.locator('.sellerDeliverySheet').getByRole('button',{name:'✓ Təhvili təsdiqlə'}).click();
+   const dialog=page.locator('.sellerDeliverySheet');
+   assert.equal(await dialog.locator('[name=password]').inputValue(),'Test-Pass-123');
+   assert.equal(await dialog.getByText('Instructions',{exact:true}).count(),1);
+   assert.equal(await dialog.locator('button').filter({hasText:'✎'}).count(),0);
+   if(out)await page.screenshot({path:out+'/seller-'+width+'-after.png'});
+   await dialog.locator('[name=password]').fill('');assert(await dialog.getByRole('button',{name:'Deliver',exact:true}).isDisabled());
+   await dialog.getByText('Password is required for Spotify',{exact:true}).waitFor();await dialog.locator('[name=password]').fill('Test-Pass-123');
+   await dialog.getByRole('button',{name:'Deliver',exact:true}).click();
    await page.getByText('✅ Təhvil verildi · balansa +$2.28 əlavə olundu',{exact:true}).waitFor();
    await page.locator('.sellerOrderCard[data-state=completed]').waitFor();
    assert.equal(await page.evaluate(()=>posts),1);

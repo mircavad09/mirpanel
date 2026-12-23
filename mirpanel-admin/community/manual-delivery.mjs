@@ -22,7 +22,7 @@ export async function manualDeliverySafety(c,o,lines,done,{write=false,line,acto
   const epinby=job?.supplier_id==='e91bb000-0000-4000-8000-000000000001'||x.supplier?.provider==='epinby';
   const quotes=us.filter(u=>u.state!=='delivered').map(u=>u.quote);
   const quote=quotes.length&&quotes.every(q=>q?.azn!=null&&q.amount!=null&&q.exchangeRate&&JSON.stringify([q.amount,q.currency,q.exchangeRate,q.productId])===JSON.stringify([quotes[0]?.amount,quotes[0]?.currency,quotes[0]?.exchangeRate,quotes[0]?.productId]))?quotes[0]:null;
-  return {index,remaining,requiresStock:!!requiresStock,allowed:remaining>0&&!reason,reason:remaining?reason:'Tamamlanıb',mode:service&&!requiresStock?'service':'credentials',costPolicy:epinby?{provider:'epinby',savedQuote:quote}:null,supplier:job?{state:job.state,provider:job.settings?.provider||'supplier',canRecheck:['checking','succeeded','failed'].includes(job.state)||us.some(u=>u.external_id),willStop:remaining>0&&!reason&&job.state!=='skipped'}:null};
+  return {index,remaining,requiresStock:!!requiresStock,allowed:remaining>0&&!reason,reason:remaining?reason:'Tamamlanıb',mode:service&&!requiresStock?'service':type==='VOUCHER'&&!requiresStock?'voucher':'credentials',costPolicy:epinby?{provider:'epinby',savedQuote:quote}:null,supplier:job?{state:job.state,provider:job.settings?.provider||'supplier',canRecheck:['checking','succeeded','failed'].includes(job.state)||us.some(u=>u.external_id),willStop:remaining>0&&!reason&&job.state!=='skipped'}:null};
  });
  if(write){
   const target=result.find(x=>x.index===line);if(!target?.allowed)throw Object.assign(Error(target?.reason||'Təhvil üçün məhsul qalmayıb.'),{status:409});

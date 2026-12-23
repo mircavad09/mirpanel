@@ -4,7 +4,7 @@ const compatible=c=>c?.apiVersion>=9&&['read','checkout','set','clear','commitDr
 let pending;
 export async function ensureCart(){
  if(compatible(window.MirpanelCart))return window.MirpanelCart;
- if(!pending)pending=window.MirpanelRecovery.module('/cart-store.js?v=v3a-4029d0fb12ef3313').then(()=>{
+ if(!pending)pending=window.MirpanelRecovery.module('/cart-store.js?v=v3a-8a5be9b1c165907f').then(()=>{
   if(!compatible(window.MirpanelCart))throw Error('Səbət modulu tam açıla bilmədi. Yenidən cəhd edin.');
   return window.MirpanelCart;
  }).catch(e=>{pending=null;throw e;});
