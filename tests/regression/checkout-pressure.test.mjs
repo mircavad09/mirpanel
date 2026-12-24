@@ -20,7 +20,8 @@ test('six competing checkouts leave room for session and quote, once per custome
  const opens=[];
  const shop=createShop({context:async req=>({pool,user:req.user}),catalog:async()=>f.catalog,
   snapshot:async()=> (await pool.query('select public.inventory_snapshot() v')).rows[0].v,
-  store:f.store,config,epointTransport:async(_,options)=>{
+  store:f.store,config,epointTransport:async(url,options)=>{
+   if(url.endsWith('/get-status'))return Response.json({status:'new'});
    const request=JSON.parse(Buffer.from(options.body.get('data'),'base64'));
    opens.push(request.order_id);started();await blocked;
    return Response.json({status:'success',transaction:'tx_'+request.order_id.slice(6),redirect_url:'https://epoint.az/test'});
@@ -34,7 +35,8 @@ test('six competing checkouts leave room for session and quote, once per custome
   for(const {user} of users)await pool.query('insert into "user"(id,name,email,"emailVerified") values($1,$1,$2,true)',[user,user+'@example.test']);
   const item={productId:'ordinary',planIndex:0,quantity:1},quote=await shop.quote(users[0],[item],owner);
   const buy={items:[{...item,termsVersion:quote.items[0].termsVersion}],consentAccepted:true,expectedTotalCents:quote.totalCents,epointMethod:'card'};
-  payments=Promise.allSettled(users.map((req,i)=>shop.startProductPayment(req,String(i).repeat(64),{...buy,requestId:f.id()})));
+  const requests=users.map(()=>({...buy,requestId:f.id()}));
+  payments=Promise.allSettled(users.map((req,i)=>shop.startProductPayment(req,String(i).repeat(64),requests[i])));
   const start=performance.now();
   const report=()=>JSON.stringify({ms:Math.round(performance.now()-start),openings:opens.length,...poolStats(env)});
   await Promise.race([first,new Promise((_,reject)=>setTimeout(()=>reject(Error(report())),8000).unref())]);
@@ -46,6 +48,8 @@ test('six competing checkouts leave room for session and quote, once per custome
   console.info('CHECKOUT_PRESSURE',report());
   const [session,current]=await Promise.all([store.resolve(team,1),shop.quote(users[0],[item],owner)]);
   assert.equal(session.id,team);assert.equal(current.totalCents,quote.totalCents);
+  await assert.rejects(shop.startProductPayment(users[0],'0'.repeat(64),requests[0]),{status:409,code:'PAYMENT_PREVIOUS_PENDING'});
+  assert.equal(opens.length,6,'a repeated request cannot start a second provider payment');
   release();
   const results=await payments;
   assert.equal(results.filter(r=>r.status==='fulfilled').length,6);

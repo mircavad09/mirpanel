@@ -53,7 +53,12 @@ export async function overlapHarness({root=process.env.MIRPANEL_OVERLAP_ROOT||he
  async function start(name){
   const probe=net.createServer(),port=await listen(probe);await new Promise(r=>probe.close(r));
   // Windows cannot deliver SIGTERM to a child, so the message raises the same process event.
-  const code=`import fs from 'node:fs';process.on('message',m=>{if(m==='SIGTERM')process.emit('SIGTERM');});const native=globalThis.fetch;
+  const code=`import fs from 'node:fs';import {createRequire} from 'node:module';
+const pg=createRequire(${JSON.stringify(path.join(root,'mirpanel-admin/package.json'))})('pg');
+// The proxy closing a socket is not the same as the child pool noticing the loss.
+const pools=new Set(),connect=pg.Pool.prototype.connect;
+pg.Pool.prototype.connect=function(...args){pools.add(this);return connect.apply(this,args);};
+process.on('message',m=>{if(m==='SIGTERM')process.emit('SIGTERM');if(m==='pool-size')process.send({poolSize:[...pools].reduce((n,p)=>n+p.totalCount,0)});});const native=globalThis.fetch;
 globalThis.fetch=(u,o)=>{const url=String(u?.url||u);return url.startsWith(${JSON.stringify(restBase)})||url.startsWith('http://127.0.0.1:')?native(u,o):url.includes('/contents/app.js')?Promise.resolve(Response.json({sha:'synthetic',content:fs.readFileSync('app.js').toString('base64')})):Promise.resolve(Response.json({message:'isolated'},{status:401}));};
 await import(${JSON.stringify(pathToFileURL(path.join(root,'mirpanel-admin/server.mjs')).href)});`;
   const c=f.connection,url=`postgres://${c.user}${c.password?':'+encodeURIComponent(c.password):''}@127.0.0.1:${pooler.port}/${f.database}`;
@@ -67,6 +72,11 @@ await import(${JSON.stringify(pathToFileURL(path.join(root,'mirpanel-admin/serve
   for(const out of [child.stdout,child.stderr])out.on('data',b=>{s.log+=b;});
   s.exited=new Promise(r=>child.on('exit',code=>{s.exit=code;r(code);}));
   s.sigterm=()=>child.send('SIGTERM');
+  s.poolSize=()=>new Promise((resolve,reject)=>{
+   const timer=setTimeout(()=>{child.off('message',read);reject(Error('No pool state from child'));},2000);
+   function read({poolSize}){clearTimeout(timer);resolve(poolSize);}
+   child.once('message',read);child.send('pool-size');
+  });
   s.errors=()=>(s.log.match(/EMAXCONNSESSION|_FAILED XX000|Failed to get session|DATABASE_CONNECTION_UNAVAILABLE|WORKER_START_DEFERRED/g)||[]).length;
   for(let i=0;!s.log.includes('Mirpanel admin:');i++){if(s.exit!=null||i>250)throw Error('SERVER_START '+name+' '+s.log.slice(-1500));await sleep(100);}
   return s;

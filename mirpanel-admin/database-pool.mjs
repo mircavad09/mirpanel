@@ -24,6 +24,18 @@ function options(env,max,extra={}){
 // The pooler refused the login: no connection exists, so no SQL can have been sent.
 const noFreeConnection=error=>error?.code==='53300'||/EMAXCONN|max clients reached/i.test(error?.message||'');
 const counts=entry=>({active:entry.pool.totalCount-entry.pool.idleCount,idle:entry.pool.idleCount,waiting:entry.pool.waitingCount+entry.waiters.length,max:entry.max});
+// Only fixed internal labels leave this process. Never emit a stack, SQL or arguments.
+function observeHold(entry,limited){
+ const stack=new Error().stack||'';
+ const name=stack.match(/[\\/](shop|team-store|private-support|admin-support-push|support-events|netflix-room-sheet-sync|netflix-renewal-sheet|netflix-sheet-customer-id|ready-stock-queue|epoint-checkout|epoint-reconcile|epoint-purchase|scheduled-renewals|subscription-reminders)\.mjs:/)?.[1]??(limited?'worker':'web');
+ return start=>{
+  const ms=Math.round(performance.now()-start);
+  if(ms<=1000)return;
+  const minute=Math.floor(Date.now()/60000);
+  if(entry.holdMinute!==minute){entry.holdMinute=minute;entry.holdLogs=0;}
+  if(entry.holdLogs++<8)entry.log.warn('DATABASE_HOLD',JSON.stringify({name,ms,waiting:counts(entry).waiting}));
+ };
+}
 // Background callers queue here, in order. A caller that still waits after 2 s may take one connection more:
 // two jobs that each hold one connection and need a second must not block each other.
 function backgroundTurn(entry){
@@ -45,6 +57,7 @@ function backgroundTurn(entry){
 }
 async function acquire(entry,connect){
  const limited=background.getStore()===true;
+ const observe=observeHold(entry,limited);
  let held=false;
  const free=()=>{if(!held)return;held=false;entry.background--;entry.next();};
  try{
@@ -52,6 +65,7 @@ async function acquire(entry,connect){
   for(let attempt=0;;attempt++){
    try{
     const client=await connect();
+    const acquiredAt=performance.now();
     // pg only listens for idle-client errors. A socket loss between two
     // statements on a checked-out client must not terminate the HTTP process.
     const release=client.release;
@@ -60,7 +74,7 @@ async function acquire(entry,connect){
     client.on('error',disconnected);
     client.release=error=>{
      client.off('error',disconnected);
-     try{release(error||broken);}finally{free();}
+     try{release(error||broken);}finally{free();observe(acquiredAt);}
     };
     return client;
    }catch(error){
