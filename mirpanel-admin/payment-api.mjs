@@ -258,7 +258,7 @@ export function createPaymentSystem(options) {
   }
 
   async function catalogSelection(productId, planIndex) {
-    if(productId===TOKEN_PRODUCT)throw Object.assign(Error('Bu məhsul artıq satılmır.'),{status:409,code:'TOKEN_SALES_STOPPED'});
+    if(productId===TOKEN_PRODUCT)throw Object.assign(Error('Token sayını Mirpanel Token səhifəsində seçin.'),{status:400,code:'TOKEN_CHECKOUT_REQUIRED'});
     const data = await checkoutCatalog();
     const product = data.products.find((item) => item.id === productId && item.active !== false);
     const index = Number(planIndex);

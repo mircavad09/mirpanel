@@ -559,8 +559,8 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
      from ${S}support_threads t left join ${S}"user" u on u.id=t.user_id left join ${S}community_profiles p on p.user_id=u.id
      left join ${S}"user" a on a.id=t.assigned_to left join ${S}support_staff_reads r on r.thread_id=t.id and r.actor_id=$2
      left join lateral(select seq,left(body,240) body from ${S}support_messages where thread_id=t.id and sender='customer' order by seq desc limit 1) last_customer on true
-     left join lateral(select created_at,left(body,240) body from ${S}support_messages where thread_id=t.id and $7 order by seq desc limit 1) latest on true
-     left join lateral(select created_at,sender,seq,actor_id from ${S}support_messages where thread_id=t.id order by seq desc limit 1) newest on true
+     left join lateral(select created_at,left(body,240) body from ${S}support_messages where thread_id=t.id and $7 and request_hash is distinct from '${AFTER_HOURS}' order by seq desc limit 1) latest on true
+     left join lateral(select created_at,sender,seq,actor_id from ${S}support_messages where thread_id=t.id and request_hash is distinct from '${AFTER_HOURS}' order by seq desc limit 1) newest on true
      left join ${S}"user" writer on writer.id=newest.actor_id
      ${presenceTable?`left join ${S}support_customer_presence presence on presence.user_id=t.user_id`:''}
      left join lateral(select seq from ${S}support_messages where thread_id=t.id and sender='staff' order by seq desc limit 1) last_staff on true

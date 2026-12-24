@@ -27,4 +27,3 @@ export async function publishAfterHoursNotice(c,threadId,{userId=null,guestHash=
  }
  await c.query('release savepoint support_after_hours');
 }
-

@@ -67,7 +67,8 @@ test('problem form round trip persists three files, exact report and silent reso
   }
   let signal;
   const notified=new Promise(resolve=>{signal=resolve;});
-  const send=await supportCustomer(db,user,'send',body,{}, {onPanelPush:signal});
+  const send=await supportCustomer(db,user,'send',body,{}, {onPanelPush:signal,now:()=>new Date('2025-12-18T00:00:00+04:00')});
+  assert(send.messages.some(x=>x.supportNotice&&x.created_at.toISOString()==='2025-12-17T20:00:00.000Z'));
   const report=send.messages.find(x=>x.problemPayload?.kind==='report');
   const wakeId=await Promise.race([notified,new Promise(resolve=>setTimeout(resolve,2000).unref())]);
   assert.equal(wakeId,report.id,'the committed customer report, not the system confirmation, wakes panel push');

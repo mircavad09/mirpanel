@@ -46,7 +46,6 @@ MirPanel bu xidmətlərin rəsmi saytı və ya rəsmi tərəfdaşı deyil. / Mir
 - [Free Fire](https://mirpanel.com/mehsul/free-fire): 1.67–74.99 AZN
 
 ### Digər məhsullar
-- [Mirpanel Token](https://mirpanel.com/mehsul/mirpanel-token): 1 AZN
 
 ## Əsas səhifələr / Key pages
 - [Ana səhifə / Home](https://mirpanel.com/)

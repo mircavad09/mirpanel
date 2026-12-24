@@ -269,5 +269,5 @@ body.sc-lightbox-open{overflow:hidden}
 .sc-message-menu{overflow-y:auto}
 .sc-message-menu .sc-menu-reactions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 .sc-message-menu .sc-menu-reactions button,#supportWidget #aiSupportPanel .sc-message-menu .sc-menu-reactions button{width:100%;height:34px}
-.sc-link-only .sc-link-list{margin-block-start:0!important}
+.sc-link-only .sc-link-list{margin:0!important}
 .ps-message .sc-link-list .sc-link-chip{box-sizing:border-box;min-height:33px;line-height:1.2}
