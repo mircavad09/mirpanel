@@ -131,7 +131,9 @@ test('chat menu leaves reactions visible and staff link pills align on phone and
     const row=page.locator('[data-message-id='+id+']');
     const badge=row.locator('.sc-reactions');
     await badge.waitFor();
-    await row.locator('.sc-bubble').click({button:'right'});
+    await row.locator('.sc-link-chip').nth(1).waitFor();
+    await row.hover();
+    await row.locator('.sc-menu-trigger').click();
     const menu=row.locator('.sc-message-menu');
     await menu.waitFor();
     return {row,badge,menu};
