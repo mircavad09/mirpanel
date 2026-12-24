@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 const read = path => readFileSync(new URL('../../'+path,import.meta.url),'utf8');
 test('customer contact surfaces agree on Baku support hours',()=>{
+ assert.match(read('mirpanel-admin/community/support-faq.mjs'),/start:'10:00',end:'00:00'/);
  for(const path of ['customer-footer.js','site-identity.mjs','mirpanel-admin/community/public/shop-ui.js']){
   assert.doesNotMatch(read(path),/11:00[–-](?:00:00|01:00)/);
   assert.match(read(path),/10:00–00:00/);

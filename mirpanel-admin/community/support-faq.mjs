@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {ensureSchema} from './schema-setup.mjs';
 
 const table='mirpanel_community.support_faq';
-const defaults={start:'09:00',end:'01:00',categories:[
+const defaults={start:'10:00',end:'00:00',categories:[
  ['📦 Sifariş və təhvil','Sifarişimi harada görə bilərəm?','Sifarişlərinizi https://mirpanel.com/sifarislerim səhifəsində görə bilərsiniz.'],
  ['🔑 Hesab, giriş və kod','Hesab məlumatlarım haradadır?','Sifarişlərim bölməsində müvafiq sifarişi açın.'],
  ['💳 Ödəniş və balans','Ödənişlərimi harada görə bilərəm?','Hesabınızdakı Ödənişlərim bölməsini açın.'],
