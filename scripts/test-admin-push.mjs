@@ -95,11 +95,11 @@ try{
  const assigned=f.id();
  await f.pool.query("insert into support_threads(id,user_id,assigned_to) values($1,'a','owner')",[assigned]);
  await f.pool.query('insert into admin_support_push_assignees(thread_id,team_id,assigned_at) values($1,$2,now())',[assigned,staff.id]);
- await f.pool.query("insert into admin_support_push_views(viewer,tab,turn,thread_id,until_at) values('owner',$1,1,$2,now()+interval '1 minute')",[f.id(),assigned]);
+ await f.pool.query("insert into admin_support_push_views(viewer,tab,turn,thread_id,until_at,push_current) values('owner',$1,1,$2,now()+interval '20 seconds',true)",[f.id(),assigned]);
  for(let i=0;i<5;i++)await addMessage(assigned);
  await worker.wake();
  support=sent.filter(x=>x.kind==='support'&&x.threadId===assigned);
- assert.equal(support.length,1);
+ assert.equal(support.length,5);
  assert.equal(support[0].endpoint,staffSub.endpoint);
  assert.equal(support[0].title,'Reader A');
  // Muting and read markers are device/actor specific, not the shared admin account.
@@ -130,15 +130,12 @@ try{
  await worker.wake();
  assert.equal(sent.find(x=>x.threadId===picture)?.body,'Şəkil göndərdi');
  assert.equal(sent.find(x=>x.threadId===problem)?.body,'Problem bildirdi · №15742');
- const next=await addMessage(picture);
- await worker.wake();assert.equal(sent.filter(x=>x.threadId===picture).length,1);
- await f.pool.query("update admin_support_push_gate set next_at=now()-interval '1 second' where thread_id=$1",[picture]);
- await f.pool.query("update admin_support_push_jobs set next_at=now()-interval '1 second' where message_id=$1",[next]);
+ await addMessage(picture);
  await worker.wake();assert.equal(sent.filter(x=>x.threadId===picture).length,2);
  const failureThread=await thread(),failureMessage=await addMessage(failureThread);
  const ownerEndpointHash=crypto.createHash('sha256').update(sub.endpoint).digest('hex');
  const state=async()=> (await f.pool.query('select state,attempts from admin_support_push_jobs where message_id=$1 and endpoint_hash=$2',[failureMessage,ownerEndpointHash])).rows[0];
- const due=async()=>{await f.pool.query("update admin_support_push_gate set next_at=now()-interval '1 second' where thread_id=$1",[failureThread]);await f.pool.query("update admin_support_push_jobs set next_at=now()-interval '1 second' where message_id=$1",[failureMessage]);};
+ const due=async()=>{await f.pool.query("update admin_support_push_jobs set next_at=now()-interval '1 second' where message_id=$1",[failureMessage]);};
  for(const status of [429,503]){
   transportFailure=Object.assign(Error('fixture'),{statusCode:status});
   await worker.wake();assert.equal((await state()).state,'queued');await due();

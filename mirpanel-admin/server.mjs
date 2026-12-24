@@ -68,7 +68,7 @@ import {createOwnerCommunity} from './community/service.mjs';
 import {createStorefrontView} from './storefront-view.mjs';
 import {createCustomerManagement} from './customer-management.mjs';
 import {createCustomerView,previewMutationBlocked} from './customer-view.mjs';
-const ownerCommunity=createOwnerCommunity(process.env,{inventory:()=>paymentSystem.store.inventorySnapshot(),sellerSupplierStock:()=>paymentSystem.supplierStock,loadCheckoutCatalog,loadCatalog:async()=>extractAdminState((await getAppFile()).source),adminOrigin:process.env.RENDER_EXTERNAL_URL||'https://mirpanel-frankfurt.onrender.com',topupPreview:(path,mime)=>paymentSystem.store.receiptThumbnail(path,mime),shopAdmin:(pool,owner,b)=>paymentSystem.shop.admin(pool,owner,b)});
+const ownerCommunity=createOwnerCommunity(process.env,{onPanelPush:(id,at)=>adminPush.wakeSupport(id,at),inventory:()=>paymentSystem.store.inventorySnapshot(),sellerSupplierStock:()=>paymentSystem.supplierStock,loadCheckoutCatalog,loadCatalog:async()=>extractAdminState((await getAppFile()).source),adminOrigin:process.env.RENDER_EXTERNAL_URL||'https://mirpanel-frankfurt.onrender.com',topupPreview:(path,mime)=>paymentSystem.store.receiptThumbnail(path,mime),shopAdmin:(pool,owner,b)=>paymentSystem.shop.admin(pool,owner,b)});
 import {
   generateInfoPageFiles,
   generateProductListingPageFiles,
@@ -1705,13 +1705,13 @@ function serveFile(response, name, extraHead = '') {
   });
 
   if(['admin.html','admin-users.html','workforce-admin.html'].includes(name)){
-    const notification = name === 'admin.html' ? '' : '<script defer src="/admin-topup-notification.js?v=bd-1" data-auto-start></script><script type="module" src="/admin-private-support.js?v=bd-1"></script>';
+    const notification = name === 'admin.html' ? '' : '<script defer src="/admin-topup-notification.js?v=bd-2" data-auto-start></script><script type="module" src="/admin-private-support.js?v=bd-2"></script>';
     // extraHead is only passed for team sessions: they also skip the owner-only panel services frame.
     const page=extraHead?fs.readFileSync(file,'utf8').replace(/<iframe title="Panel xidmətləri[^>]*><\/iframe>/,'').replace('href="/admin.webmanifest"','href="/team.webmanifest"'):fs.readFileSync(file,'utf8');
     return response.end(page.replace('<head>',()=>'<head>'+extraHead).replace('</head>','<script src="/admin-live-list.js?v=fix3-1"></script><script src="/admin-draft.js?v=idle-20261027-1"></script><script defer src="/admin-session.js?v=order-fields-batch-1"></script>'+notification+'</head>'));
   }
   if (name === "manual-stock-admin.html") {
-    return response.end(fs.readFileSync(file, "utf8").replace("</body>", '<script src="/admin-topup-notification.js?v=bd-1" data-auto-start></script></body>'));
+    return response.end(fs.readFileSync(file, "utf8").replace("</body>", '<script src="/admin-topup-notification.js?v=bd-2" data-auto-start></script></body>'));
   }
   fs.createReadStream(file).pipe(response);
 }

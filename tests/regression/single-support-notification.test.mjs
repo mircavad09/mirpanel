@@ -8,10 +8,10 @@ import {chromium} from 'playwright';
 const id='11111111-1111-4111-8111-111111111111';
 const assets=new URL('../../mirpanel-admin/',import.meta.url);
 
-test('Apple title contains one line break, no unread counter and no repeated body',()=>{
+test('Apple title has no line break or unread counter; message is in the body',()=>{
  const message={name:'Test Nümunə',body:'Giriş\nalınmır',unread:12};
  assert.deepEqual(supportPushContent(message,'web.push.apple.com'),{
-  title:'Test Nümunə\nGiriş alınmır',body:'',icon:'/push-icon-192.png'
+  title:'Test Nümunə',body:'Giriş alınmır',icon:'/push-icon-192.png'
  });
  assert.deepEqual(supportPushContent(message,'other.invalid'),{
   title:'Test Nümunə',body:'Giriş alınmır',icon:'/push-icon-192.png'
@@ -19,10 +19,10 @@ test('Apple title contains one line break, no unread counter and no repeated bod
 });
 
 test('graphemes, full name limit, privacy, attachments, guest and problem notice',()=>{
- const emoji='👩‍💻',message=emoji.repeat(91);
+ const emoji='👩‍💻',message=emoji.repeat(121);
  const apple=supportPushContent({name:'Ə'.repeat(70),body:message},'web.push.apple.com');
- assert.equal(apple.title,'Ə'.repeat(60)+'\n'+emoji.repeat(89)+'…');
- assert.equal(apple.body,'');
+ assert.equal(apple.title,'Ə'.repeat(60));
+ assert.equal(apple.body,emoji.repeat(120));
  assert.deepEqual(supportPushContent({body:'numune@example.com 050 123 45 67'}),{
   title:'Qonaq',body:'… …',icon:'/push-icon-192.png'
  });
@@ -51,6 +51,11 @@ test('worker renders empty body, validates same-origin avatar, keeps top-up and 
  avatarOK=true;await push({icon:avatar});assert.equal(shown[2].icon,avatar);
  assert.equal(requests[0].options.credentials,'same-origin');
  assert.equal(shown[2].tag,'mirpanel-support-'+id);
+ const secondId='22222222-2222-4222-8222-222222222222';
+ await push({id:secondId,title:'Test Nümunə',body:'İkinci sınaq'});
+ assert.equal(shown[3].tag,'mirpanel-support-'+secondId);
+ assert.equal(shown[3].renotify,true);
+ assert.equal(shown[3].body,'İkinci sınaq');
  await fire('notificationclick',{notification:{close(){},data:shown[2].data}});
  assert.equal(new URL(opened[0]).searchParams.get('supportThread'),id);
  await push({kind:'topup',title:'Balans',body:'Test'});

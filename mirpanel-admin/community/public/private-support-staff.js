@@ -6,7 +6,7 @@ import {supportLiveFeed} from './support-live-client.js?v=support-admin-20261128
 import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=sb-1';
 import {staffSupportDay} from './support-staff-display.js?v=support-q-1';
 import {supportOutbox} from './support-outbox.js?v=support-send-p-1';
-import {createSupportNotifier} from './support-notifications.js?v=bd-1';
+import {createSupportNotifier} from './support-notifications.js?v=bd-2';
 import {linkify} from './support-linkify.js?v=1';
 import {typingBubble,typingReporter} from './support-typing.js?v=sb-1';
 const el=(t,text,cls)=>{const n=document.createElement(t);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
@@ -186,12 +186,16 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   if(recentThreads.size>8)recentThreads.delete(recentThreads.keys().next().value);
  }
  const viewActive=()=>alive&&!document.hidden&&!root.closest('.hidden,[hidden]');
- function updateView(id,keepalive=false,idle=0){
+ const pushViewMs=20000;
+ const pushVisible=()=>viewActive()&&document.hasFocus();
+ let pendingPushActivity;
+ function updateView(id,keepalive=false,idle=0,visible=pushVisible()){
+  clearTimeout(pendingPushActivity);
   const turn=++viewTurn;
   if(id){if(!idle){lastActivity=Date.now();if(self)self={...self,since:lastActivity};}lastHeartbeat=Date.now();reportedActivity=lastActivity;armIdle();}
   else clearTimeout(idleTimer);
   paintViewers();
-  void api('view',{tab:viewTab,turn,threadId:id,idle},'',{keepalive}).then(result=>{
+  void api('view',{tab:viewTab,turn,threadId:id,idle,pushVisible:visible},'',{keepalive}).then(result=>{
    if(!alive||turn!==viewTurn)return;
    viewerKey=result.viewerKey||viewerKey;
    if(id){const viewers=result.viewers?.[id]||[];viewerMap.set(id,viewers);self=viewers.find(v=>v.key===viewerKey)||self;}
@@ -203,14 +207,19 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   idleTimer=setTimeout(paintViewers,Math.max(0,120000-(Date.now()-lastActivity)));
  }
  function recordActivity(){
-  if(!selected||thread?.thread.status==='closed'||!viewActive())return;
+  if(!selected||thread?.thread.status==='closed'||!pushVisible())return;
   const idle=Date.now()-lastActivity;
-  if(idle>=120000){updateView(selected);return;}
   lastActivity=Date.now();armIdle();
+  const sinceReport=lastActivity-reportedActivity;
+  if(idle>=pushViewMs||sinceReport>=1000){updateView(selected);return;}
+  clearTimeout(pendingPushActivity);
+  pendingPushActivity=setTimeout(()=>{
+   if(selected&&pushVisible()&&thread?.thread.status!=='closed')updateView(selected,false,Math.max(1,Date.now()-lastActivity));
+  },1000-sinceReport);
  }
  function leaseQuery(){
   const now=Date.now(),idle=now-lastActivity;
-  if(!selected||!viewActive()||thread?.thread.status==='closed'||idle>=120000||now-lastHeartbeat<60000)return '';
+  if(!selected||!pushVisible()||thread?.thread.status==='closed'||idle>=120000||now-lastHeartbeat<60000)return '';
   lastHeartbeat=now;reportedActivity=lastActivity;
   return '&'+new URLSearchParams({viewTab,viewTurn,viewThread:selected,viewIdle:idle});
  }
@@ -663,16 +672,19 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
  const visibility=()=>{
   if(!selected||thread?.thread.status==='closed')return;
   const idle=Date.now()-lastActivity;
-  if(viewActive()&&idle>500)updateView(selected);
-  else if(document.hidden&&lastActivity>reportedActivity&&idle<120000)updateView(selected,true,Math.max(1,idle));
+  if(pushVisible())updateView(selected,false,Math.max(1,idle));
+  else updateView(selected,true,Math.max(1,idle));
  };
  window.addEventListener('focus',visibility);
+ window.addEventListener('blur',visibility);
+ const dismissPushView=()=>{if(selected&&thread?.thread.status!=='closed')updateView(selected,true,Math.max(1,Date.now()-lastActivity),false);};
+ window.addEventListener('pagehide',dismissPushView);
  const panelChanged=event=>{if(event.detail!=='liveSupport'&&selected){profile?.close();updateView(null,true);}else if(selected&&!document.hidden&&thread?.thread.status!=='closed')updateView(selected);};
  for(const event of ['pointerdown','keydown','touchstart','scroll'])root.addEventListener(event,recordActivity,{passive:true,capture:true});
  document.addEventListener('visibilitychange',visibility);window.addEventListener('admin-community-view',panelChanged);
  const stopTablet=()=>{shutDrawer();watchCounts?.disconnect();sideClose?.remove();side?.removeEventListener('click',drawerNav);document.removeEventListener('keydown',drawerKey);window.removeEventListener('admin-community-view',onSection);tablet.removeEventListener('change',onTablet);};
  const stop=()=>{if(!alive)return;stopTablet();if(selected)updateView(null,true);threadRead?.abort();historyRead?.abort();clearTimeout(idleTimer);clearTimeout(expiryTimer);recentThreads.clear();viewerMap.clear();
-  document.removeEventListener('visibilitychange',visibility);window.removeEventListener('focus',visibility);window.removeEventListener('admin-community-view',panelChanged);
+  document.removeEventListener('visibilitychange',visibility);window.removeEventListener('focus',visibility);window.removeEventListener('blur',visibility);window.removeEventListener('pagehide',dismissPushView);window.removeEventListener('admin-community-view',panelChanged);
   for(const event of ['pointerdown','keydown','touchstart','scroll'])root.removeEventListener(event,recordActivity,true);
   profile?.destroy();mobile.removeEventListener('change',placeToolbar);clearInterval(deskTimer);deskObserver?.disconnect();window.removeEventListener('resize',deskFit);document.documentElement.classList.remove('ps-desk-lock');cancelAnimationFrame(fitFrame);viewport?.removeEventListener('resize',viewportChanged);viewport?.removeEventListener('scroll',viewportChanged);window.removeEventListener('resize',viewportChanged);if(admin)document.removeEventListener('pointerdown',dismissMenu);alive=false;window.removeEventListener('beforeunload',warnExit);outbox.clear();stopOrderPoll();stopFallback();viewEpoch++;drafts.clear();extraStates.clear();sendKeys.clear();sendStates.clear();messages.clear();window.removeEventListener('online',resume);window.removeEventListener('focus',resume);window.removeEventListener('mirpanel:support-update',resume);document.removeEventListener('visibilitychange',resume);};
  const warnExit=e=>{

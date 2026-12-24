@@ -25,7 +25,7 @@ self.addEventListener('push',event=>event.waitUntil((async()=>{
  if(support&&(!validId(data.threadId)||!panelPath(data.panel))||!support&&!test&&!topup)return;
  // A valid push is always visible. Eligibility, expiry and deduplication belong on the sender.
  await self.registration.showNotification(data.title,{
-  body:data.body,tag:support?'mirpanel-support-'+data.threadId:'mirpanel-'+(test?'test-':'topup-')+data.id,renotify:false,
+  body:data.body,tag:support?'mirpanel-support-'+data.id:'mirpanel-'+(test?'test-':'topup-')+data.id,renotify:support,
   data:support?{supportThread:data.threadId,panel:data.panel}:topup?{topup:data.id}:{},icon:await noticeIcon(data.icon)
  });
  if(topup)for(const client of await windows())client.postMessage({type:'mirpanel-topup',id:data.id});

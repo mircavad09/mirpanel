@@ -52,7 +52,8 @@ export function newSupportGuest(){const token=randomBytes(32).toString('hex');re
 export async function adoptSupportGuest(pool,userId,guestHash){if(!userId||!guestHash)return;await ensurePrivateSupport(pool);const c=await pool.connect();try{await c.query('begin');await c.query('select pg_advisory_xact_lock(hashtextextended($1,927001))',[guestHash]);await c.query(`insert into ${S}support_guest_usage(guest_hash) values($1) on conflict do nothing`,[guestHash]);const g=(await c.query(`select user_id from ${S}support_guest_usage where guest_hash=$1 for update`,[guestHash])).rows[0];if(g.user_id&&g.user_id!==userId)throw fail(403,'Qonaq yazışması başqa hesaba bağlanıb.');await c.query(`update ${S}support_threads set user_id=$1,guest_hash=null where guest_hash=$2 and user_id is null`,[userId,guestHash]);await c.query(`update ${S}support_guest_usage set user_id=$1 where guest_hash=$2`,[userId,guestHash]);await c.query('commit');}catch(e){await c.query('rollback');throw e;}finally{c.release();}}
 async function config(c){const r=(await c.query(`select version,topics from ${S}support_bot_config where id`)).rows[0];return {...r,welcome:SUPPORT_WELCOME,botName:'MirPanel köməkçisi'};}
 async function owned(c,identity,id,lock=false){if(!uuid(id))throw fail(400,'Yazışma seçin.');const row=(await c.query(`select * from ${S}support_threads where id=$1 and (user_id=$2 or (user_id is null and guest_hash=$3))${lock?' for update':''}`,[id,identity.userId,identity.guestHash])).rows[0];if(!row)throw fail(404,'Yazışma tapılmadı.');return row;}
-async function message(c,t,sender,body,clientId=randomUUID(),actor=null,hash=null,reply=null,attachment=null,teamId=null){const saved=(await c.query(`insert into ${S}support_messages(id,thread_id,client_id,sender,body,actor_id,request_hash,team_author_id) values($1,$2,$3,$4,$5,$6,$7,$8) returning id,seq::text,client_id,sender,body,created_at`,[randomUUID(),t.id,clientId,sender,body,actor,hash,teamId])).rows[0];if(reply||attachment)await c.query(`update ${S}support_messages set reply_to=$2,attachment_id=$3 where id=$1`,[saved.id,reply,attachment]);await c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread:t.id})]);return saved;}
+const pendingPanelPush=new WeakMap();
+async function message(c,t,sender,body,clientId=randomUUID(),actor=null,hash=null,reply=null,attachment=null,teamId=null){const saved=(await c.query(`insert into ${S}support_messages(id,thread_id,client_id,sender,body,actor_id,request_hash,team_author_id) values($1,$2,$3,$4,$5,$6,$7,$8) returning id,seq::text,client_id,sender,body,created_at`,[randomUUID(),t.id,clientId,sender,body,actor,hash,teamId])).rows[0];if(reply||attachment)await c.query(`update ${S}support_messages set reply_to=$2,attachment_id=$3 where id=$1`,[saved.id,reply,attachment]);await c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread:t.id})]);if(sender==='customer')pendingPanelPush.set(c,saved.id);return saved;}
 async function supportTyping(c,t,side,active,authorKey=null){
  if(t.status==='closed')return {ok:true};
  await c.query(`insert into ${S}support_typing(thread_id,side,expires_at)
@@ -279,7 +280,7 @@ async function supportPresence(c,userId){
  const row=(await c.query('select seen_at from mirpanel_community.support_customer_presence where user_id=$1',[userId])).rows[0];
  return {online:!!row&&Date.now()-new Date(row.seen_at).getTime()<=PRESENCE_ONLINE_MS,seenAt:row?.seen_at||null};
 }
-export async function supportCustomer(pool,identity,action,b={},q={}, {loadCatalog,readStock,now=()=>new Date(),allowAI=LIVE_SUPPORT_AI_ENABLED}={}){
+export async function supportCustomer(pool,identity,action,b={},q={}, {loadCatalog,readStock,now=()=>new Date(),allowAI=LIVE_SUPPORT_AI_ENABLED,onPanelPush}={}){
  // Owner decision: guests cannot write to live support (message, file, operator hand-off, topic, product request,
  // new thread). Default-deny: only read-only actions stay open; existing guest threads are left as they are.
  if(!identity?.userId&&!['ping','session','thread','file','read'].includes(action))throw Object.assign(fail(401,'Canlı dəstəyə yazmaq üçün hesabınıza daxil olun.'),{code:'SUPPORT_LOGIN_REQUIRED'});
@@ -427,7 +428,9 @@ export async function supportCustomer(pool,identity,action,b={},q={}, {loadCatal
   }else throw fail(404,'Əməliyyat tapılmadı.');
  }
  await c.query('commit');
- }catch(e){await c.query('rollback');throw e;}finally{c.release();}
+ const messageId=pendingPanelPush.get(c);
+ if(messageId&&onPanelPush){const committedAt=Date.now();setImmediate(()=>{void Promise.resolve().then(()=>onPanelPush(messageId,committedAt)).catch(()=>console.warn('ADMIN_SUPPORT_PUSH_WAKE_FAILED'));});}
+ }catch(e){await c.query('rollback');throw e;}finally{pendingPanelPush.delete(c);c.release();}
  if(aiJob)void completeCustomerAI(pool,aiJob).catch(()=>console.warn('SUPPORT_AI_FINALIZE_FAILED'));
  return ['thread','send'].includes(action)&&result.thread?{...result,config:cfg}:result;
 }
@@ -509,7 +512,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
     case when p.blocked=false then p.avatar_path end avatar_path from ${S}"user" u left join ${S}community_profiles p on p.user_id=u.id where u.id=$1`,[actor])).rows[0];
    supportViewers.update(viewerKey,b.tab,Number(b.turn),t.id,Number(b.idle),{name:profile?.name||'Əməkdaş',avatar:profile?.avatar||(profile?.avatar_path?avatarSource(profile):null)});
   }else supportViewers.update(viewerKey,b.tab,Number(b.turn),null,0);
-  await pushState('view',{thread:b.threadId,tab:b.tab,turn:Number(b.turn),idle:Number(b.idle)});
+  await pushState('view',{thread:b.pushVisible===false?null:b.threadId,tab:b.tab,turn:Number(b.turn),idle:Number(b.idle)});
   await c.query('commit');
   return {viewerKey,viewers:supportViewers.snapshot(b.threadId?[b.threadId]:[])};
  }

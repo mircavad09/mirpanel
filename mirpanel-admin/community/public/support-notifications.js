@@ -1,5 +1,5 @@
 import {messageCanSound,soundSetting,queueNotice} from '/notification-sounds.js?v=notice-1';
-import {supportPushContent} from './support-notice-content.js?v=bd-1';
+import {supportPushContent} from './support-notice-content.js?v=bd-2';
 export function advanceSupportCursor(state,value,{enabled=true}={}){
  const next=String(value||'0');if(!/^\d{1,18}$/.test(next))return false;
  if(!state.ready){state.ready=true;state.last=next;return false;}
@@ -24,12 +24,12 @@ export function createSupportNotifier(button,status,testButton,{site=false}={}){
   if(stopped)return;
   const {title,body,icon}=supportPushContent({name:event.notice_name??event.customer,body:event.notice_body??event.body,
    problem:event.problem_report,order_code:event.notice_order_code,mime:event.notice_mime,attachment_id:event.notice_attachment});
-  const tag=event.thread_id?'mirpanel-support-'+event.thread_id:'support:'+event.id;
+  const tag='mirpanel-support-'+event.id;
   const data={supportThread:event.thread_id,panel:window.MirpanelTeam?'team':'admin'};
   const open=()=>{window.focus();window.dispatchEvent(new CustomEvent('mirpanel:open-support-notice',{detail:event.thread_id}));};
   try{const notification=new Notification(title,{body,tag,icon});
    notification.onclick=()=>{open();notification.close();};
-  }catch{await navigator.serviceWorker?.getRegistration()?.then(r=>r?.showNotification(title,{body,tag,icon,data})).catch(()=>{});}
+  }catch{await navigator.serviceWorker?.getRegistration()?.then(r=>r?.showNotification(title,{body,tag,icon,data,renotify:true})).catch(()=>{});}
  }
 
  button.type='button';if(!site)button.hidden=true;label();button.onclick=async()=>{
