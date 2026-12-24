@@ -31,6 +31,10 @@ export function createAdminPush({pool:loadPool,workerPool=loadPool,security,bind
  let keysPromise,running,timer,supportRun,again=false,signalSupport;
  const commitTimes=new Map();
  async function prepare(pool){await prepareAdminSupportPush(pool);await prepareInstantSupportPush(pool);}
+ async function prepareIfInstalled(pool){
+  if(!(await pool.query("select to_regclass('mirpanel_community.admin_push_devices') is not null ready")).rows[0].ready)return false;
+  await prepare(pool);return true;
+ }
  async function keys(pool){
   if(keysPromise)return keysPromise;
   keysPromise=(async()=>{
@@ -187,8 +191,7 @@ export function createAdminPush({pool:loadPool,workerPool=loadPool,security,bind
   if(supportRun)return supportRun;
   supportRun=(async()=>{
    const pool=await loadPool();
-   if(!(await pool.query("select to_regclass('mirpanel_community.admin_push_devices') is not null ready")).rows[0].ready)return;
-   await prepare(pool);
+   if(!await prepareIfInstalled(pool))return;
    do{
     again=false;
     const more=await drainAdminSupportPush(pool,binding,deliver,error=>console.warn('ADMIN_SUPPORT_PUSH_RETRY',pushErrorCode(error)),{
@@ -201,5 +204,5 @@ export function createAdminPush({pool:loadPool,workerPool=loadPool,security,bind
   return supportRun;
  }
  const wake=()=>Promise.all([wakeSupport(),wakeTopup()]);
- return {handle,removeSession,wake,wakeSupport,start(){timer??=setInterval(wake,5000);timer.unref?.();void wake();},stop(){clearInterval(timer);return Promise.allSettled([running,supportRun]);}};
+ return {handle,removeSession,wake,wakeSupport,prepare:prepareIfInstalled,start(){timer??=setInterval(wake,5000);timer.unref?.();void wake();},stop(){clearInterval(timer);return Promise.allSettled([running,supportRun]);}};
 }

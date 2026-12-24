@@ -2071,6 +2071,7 @@ const startup=createDeployStartup({
    if(publicEnabled&&process.env.ORDER_MAIL_PROVIDER==='resend')await teamSettings.pool();
    if(publicEnabled)await ensurePanel(pool);
    if(publicEnabled){
+    await adminPush.prepare(pool);
     if(process.env.EPOINT_PRIVATE_KEY?.trim()){
      await ensureEpointPurchases(pool);
      await ensureEpointResults(pool);
