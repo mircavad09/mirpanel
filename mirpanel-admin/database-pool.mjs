@@ -52,7 +52,16 @@ async function acquire(entry,connect){
   for(let attempt=0;;attempt++){
    try{
     const client=await connect();
-    if(limited){const release=client.release;client.release=error=>{try{release(error);}finally{free();}};}
+    // pg only listens for idle-client errors. A socket loss between two
+    // statements on a checked-out client must not terminate the HTTP process.
+    const release=client.release;
+    let broken;
+    const disconnected=error=>{broken=error;};
+    client.on('error',disconnected);
+    client.release=error=>{
+     client.off('error',disconnected);
+     try{release(error||broken);}finally{free();}
+    };
     return client;
    }catch(error){
     // Only the login is repeated, never a statement: work starts after connect() has returned a client.

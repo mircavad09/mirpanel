@@ -144,7 +144,11 @@ test('commits wake the main pool without polling; burst, retry, viewer leases an
   void worker.wakeSupport();
   await waitFor(()=>sent.some(x=>x.id===slowId&&x.device==='/other'));
   assert.ok(!sent.some(x=>x.id===slowId&&x.device===slowEndpoint));
-  await delay(20);
+  // The fast device must finish its own write before sampling the slow one.
+  const fastDone=async()=> (await main.query("select count(*)::int n from admin_support_push_jobs where message_id=$1 and state='sent'",[slowId])).rows[0].n;
+  for(let i=0;i<100&&!await fastDone();i++)await delay(10);
+  assert.equal(await fastDone(),1);
+  await waitFor(()=>queryCount===0&&poolStats(env).active===0);
   assert.equal(poolStats(env).active,0,'the outstanding device request holds no PostgreSQL connection');
   unblockDevice.resolve();await worker.wakeSupport();
   // Keep the top-up provider request in flight while support drains independently.

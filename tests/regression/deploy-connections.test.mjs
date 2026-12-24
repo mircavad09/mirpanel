@@ -111,7 +111,9 @@ test('SIGTERM: a started payment is finished, the chat moves to the new server, 
 test('a payment result that cannot reach the database is not acknowledged; the repeat completes it once',async()=>{
  const ref=await openPayment('deploy-retry'),before=await credits(),limit=h.pooler.limit;
  // The database drops every connection and grants no new one.
- h.pooler.limit=0;h.pooler.cut();await sleep(200);
+ h.pooler.limit=0;h.pooler.cut();
+ await until(()=>h.pooler.open===0,3000,'all synthetic pooler sockets closed');
+ assert.equal(b.exit,null,'HTTP must survive a dropped database connection');
  const failed=await h.callback(b,ref);
  assert.equal(failed.status,503);assert.notEqual(failed.body.ok,true);assert.equal(await paid(ref),0);
  assert.match(b.log,/DATABASE_CONNECTION_UNAVAILABLE \{"active":\d+,"idle":\d+,"waiting":\d+,"max":6,"background":\d+\}/);
@@ -137,7 +139,19 @@ test('one pool: background work is limited, the login is retried, a statement ne
   await Promise.all([1,2].map(async()=>{const held=await worker.connect();try{await sleep(100);await worker.query('select 1');}finally{held.release();}}));
   // No free place for a moment: the login is repeated and the statement runs once.
   await web.query('create table if not exists mirpanel_community.pool_fixture(id int)');
-  pooler.limit=0;pooler.cut();await sleep(200);assert.equal(poolStats(env).idle,0);
+  // Disconnect a checked-out socket between statements, not just an idle one.
+  const active=await web.connect();
+  try{
+   await active.query('select 1');
+   const lost=new Promise(resolve=>active.once('end',resolve));
+   pooler.cut();
+   await Promise.race([lost,sleep(3000).then(()=>{throw Error('socket did not close');})]);
+   await assert.rejects(active.query('select 1'));
+  }finally{active.release();}
+  assert.equal(poolStats(env).active,0);
+  await until(()=>poolStats(env).idle===0,3000,'idle sockets have also closed');
+  assert.equal((await web.query('select 1 n')).rows[0].n,1);
+  pooler.limit=0;pooler.cut();await until(()=>poolStats(env).idle===0,3000,'idle connections closed');assert.equal(poolStats(env).idle,0);
   setTimeout(()=>{pooler.limit=15;},700);
   await web.query('insert into mirpanel_community.pool_fixture values(1)');
   assert.ok(pooler.refused>0);assert.equal((await web.query('select count(*)::int n from mirpanel_community.pool_fixture')).rows[0].n,1);

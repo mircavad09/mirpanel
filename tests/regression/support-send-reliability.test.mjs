@@ -131,6 +131,11 @@ test('real support writes survive a slow response, switching threads, and closin
     await input.fill(body+' '+tail);await send.click();
    }
    await page.locator('[data-pending]').filter({hasText:body+' queued'}).waitFor();
+   // The pending DOM is painted before the async CSRF fetch and keepalive POST.
+   // Close only after the first send is actually in flight, not while the UI is drawing.
+   const deadline=Date.now()+4000;
+   while(!requests.some(r=>r.body===body+' in-flight')&&Date.now()<deadline)await new Promise(r=>setTimeout(r,10));
+   assert.ok(requests.some(r=>r.body===body+' in-flight'));
    if(role==='employee'&&output)await page.screenshot({path:output+'/mobile.png'});
    const closed=page.waitForEvent('close');
    await page.close({runBeforeUnload:true});
