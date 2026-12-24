@@ -43,10 +43,17 @@ test('PostgreSQL: two sellers race, password reply, permanent handover, one bala
   const draft=await shop.saveDraft(buyer,key,{id:id(),productId:'spotify',planIndex:0,values:{email:'numune@example.com',password:'Test-Pass-123'},termsVersion:quote.items[0].termsVersion});
   const {orderId}=await shop.checkout(buyer,key,{requestId:id(),mode:'wallet',items:[{...item,termsVersion:quote.items[0].termsVersion,draftId:draft.draftId}],consentAccepted:true});
   const read=actor=>finance.orders(actor,'pending');
+  const [first,second]=await Promise.all([finance.orders(s,'pending',{probe:'1'}),finance.orders(s,'pending',{probe:'1'})]);
+  assert.equal(first,second);
+  assert.ok(first.revision);
+  assert.deepEqual(await finance.orders(s,'pending',{probe:'1',revision:first.revision}),{unchanged:true,revision:first.revision});
+  assert.notEqual((await finance.orders(h,'pending',{probe:'1',revision:first.revision})).unchanged,true);
+  assert.notEqual((await finance.orders(s,'all',{probe:'1',revision:first.revision})).unchanged,true);
   assert.equal((await read(s)).items.find(o=>o.id===orderId)?.spotifyClaim.handler,null);
   assert.equal((await read(h)).items.find(o=>o.id===orderId)?.spotifyClaim.handler,null);
   assert.equal((await read(third)).items.some(o=>o.id===orderId),false);
   const results=await Promise.allSettled([finance.spotifyAction(s,orderId,'take'),finance.spotifyAction(h,orderId,'take')]);
+  assert.notEqual((await finance.orders(s,'pending',{probe:'1',revision:first.revision})).unchanged,true);
   assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
   assert.equal(results.find(r=>r.status==='rejected').reason.status,409);
   const winner=results[0].status==='fulfilled'?s:h,loser=winner===s?h:s;

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import {poolOperation} from '../database-pool.mjs';
 import {ensureSellerBalance,appendSellerBalance} from './seller-balance.mjs';
 import {sellerPlanSignature} from './seller-sale-hook.mjs';
 import {signature} from '../employee-security.mjs';
@@ -209,20 +210,43 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
   },true);
   void Promise.resolve().then(onDelivered).catch(()=>{});return result;
  }
+ const pendingOrders=new Map();
  async function orders(actor,tab,filters={}){
   if(actor?.role!=='seller')throw denied();
   if(!['pending','today','all','cancelled'].includes(tab))throw bad(400,'Sifariş bölməsini seçin.');
+  const scope=crypto.createHash('sha256').update(JSON.stringify([actor.id,actor.version,actor.token,tab,filters])).digest('hex');
+  if(pendingOrders.has(scope))return pendingOrders.get(scope);
+  const task=poolOperation('seller-orders',()=>loadOrders(actor,tab,filters)).finally(()=>pendingOrders.delete(scope));
+  pendingOrders.set(scope,task);
+  return task;
+ }
+ async function loadOrders(actor,tab,filters){
   const pool=await ready();
   // Both helpers can acquire a pool client. Do not retain a client while
   // waiting for either: concurrent seller requests can otherwise fill the pool.
   const catalog=await loadCatalog(),exchange=await rates(pool);
   return tx(pool,async c=>{
    const accessScope=await access(c,actor);
+   const today=date(now());
+   let revision;
+   if(filters.probe==='1'){
+    // A fresh permission check always precedes the conditional response.
+    // Include row changes, removals and time-based Spotify claim expiry.
+    const tables=['payment_orders','community_order_owners','community_member_numbers','customer_order_deliveries','order_info_requests','seller_sales','seller_plan_prices','seller_tasks','team_audit_log','team_profiles','team_accounts','team_product_access','team_chat_lang_choice','shop_lines','ready_stock_product_messages','spotify_order_claims'];
+    const present=(await c.query(`select relname from pg_class where relnamespace in ('public'::regnamespace,'mirpanel_community'::regnamespace) and relname=any($1::text[]) and relkind='r'`,[tables])).rows;
+    const parts=tables.filter(t=>present.some(r=>r.relname===t)).map(t=>`select '${t}' relation,count(*) n,bit_xor(hashtextextended(xmin::text||ctid::text,0)) fingerprint from ${t==='payment_orders'?'public.':S}${t}`);
+    if(present.some(r=>r.relname==='spotify_order_claims'))parts.push(`select 'expired',count(*),null::bigint from ${S}spotify_order_claims where deadline_at<=clock_timestamp()`);
+    const fingerprint=(await c.query(parts.join(' union all '))).rows;
+    const {revision:prior,...query}=filters;
+    revision=crypto.createHash('sha256').update(JSON.stringify([actor.id,actor.version,accessScope.grants,tab,query,today,exchange,catalog.products.filter(p=>accessScope.grants.includes(p.id)),fingerprint])).digest('hex');
+    if(prior===revision)return {unchanged:true,revision};
+   }
    await reconcileSellerSales(c,accessScope.account);
    // Only the authenticated seller HTTP session can receive checkout secrets.
    // Reports and the notification worker use in-process actors without a session token.
    const mayReadAccount=actor.role==='seller'&&typeof actor.token==='string'&&Number.isSafeInteger(actor.version);
-   return readSellerOrders(c,{...accessScope,catalog,exchange,today:date(now()),tab,filters,security:mayReadAccount?security:null});
+   const result=await readSellerOrders(c,{...accessScope,catalog,exchange,today,tab,filters,security:mayReadAccount?security:null});
+   return revision?{...result,revision}:result;
   });
  }
  async function spotifyAction(actor,orderId,action){

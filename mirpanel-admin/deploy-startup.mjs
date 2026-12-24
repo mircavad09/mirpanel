@@ -37,7 +37,7 @@ export function createDeployStartup({prepare,workers=[],retryMs=30000,delay=()=>
      if(typeof cleanup==='function'){
       if(signal.aborted)await cleanup();else stops.push(cleanup);
      }
-    }).catch(()=>{if(!signal.aborted)log.warn('WORKER_START_DEFERRED name='+safeName(name));});
+    },safeName(name)).catch(()=>{if(!signal.aborted)log.warn('WORKER_START_DEFERRED name='+safeName(name));});
     tasks.push(task);
     await Promise.race([task,wait(maxStartMs,undefined,{signal})]);
     await wait(gapMs,undefined,{signal});

@@ -11,9 +11,18 @@ import {instrumentPg} from './egress-stats.mjs';
 // (PG_WORKER_POOL_MAX, default 2), so a busy worker cannot make /quote, /wallet or a payment wait.
 // Advisory locks are database-wide, so locking is the same for both.
 export const POOL_LIMIT=6;
-const BACKGROUND_LIMIT=2,RELIEF_MS=2000,BACKGROUND_WAIT_MS=10000,RETRY_MS=[150,300,600,1000,1500];
+const BACKGROUND_LIMIT=2,RETRY_MS=[150,300,600,1000,1500];
 const pools=new WeakMap(),background=new AsyncLocalStorage();
-export const runInBackground=work=>background.run(true,work);
+export const runInBackground=(work,name)=>background.run({kind:'background',name:name??background.getStore()?.name},work);
+export function runForRoute(path,work){
+ const customer=/^\/api\/(?:auth\/|payments\/(?:shop\/|epoint\/|my-orders(?:\/|$))|community\/(?!staff\/|support-workspace\/|order-mail-webhook)|webhooks\/epinby$)/.test(path);
+ const name=path==='/api/team/seller-orders'?'seller-orders':undefined;
+ return background.run({kind:customer?'customer':'panel',name},work);
+}
+export function poolOperation(name,work){
+ const scope=background.getStore();
+ return background.run({...scope,kind:scope?.kind??'panel',name},work);
+}
 const size=(value,fallback,limit)=>{const n=Number(value??fallback);return Math.min(limit,Number.isInteger(n)&&n>=1&&n<=50?n:fallback);};
 function options(env,max,extra={}){
  return {connectionString:env.COMMUNITY_DATABASE_URL,max,
@@ -27,41 +36,59 @@ const counts=entry=>({active:entry.pool.totalCount-entry.pool.idleCount,idle:ent
 // Only fixed internal labels leave this process. Never emit a stack, SQL or arguments.
 function observeHold(entry,limited){
  const stack=new Error().stack||'';
- const name=stack.match(/[\\/](shop|team-store|private-support|admin-support-push|support-events|netflix-room-sheet-sync|netflix-renewal-sheet|netflix-sheet-customer-id|ready-stock-queue|epoint-checkout|epoint-reconcile|epoint-purchase|scheduled-renewals|subscription-reminders|renewal-timing|admin-order-page|admin-dashboard|order-delivery|netflix-room-state|seller-orders|team-v2|admin-directory|service|server|admin-sessions|payment-api|payment-store|ready-stock|team-http|netflix-registry|netflix-room-stock|team-seller-finance|admin-order-list|balance-chat)\.mjs:/)?.[1]??(limited?'worker':'web');
+ const scope=background.getStore();
+ const name=scope?.name??stack.match(/[\\/](seller-finance|seller-orders|seller-balance|shop|team-store|private-support|admin-support-push|support-events|netflix-room-sheet-sync|netflix-renewal-sheet|netflix-sheet-customer-id|ready-stock-queue|epoint-checkout|epoint-reconcile|epoint-purchase|scheduled-renewals|subscription-reminders|renewal-timing|admin-order-page|admin-dashboard|order-delivery|netflix-room-state|team-v2|admin-directory|service|server|admin-sessions|payment-api|payment-store|ready-stock|netflix-registry|netflix-room-stock|admin-order-list|balance-chat)\.mjs:/)?.[1]??(limited?'background-task':'web');
  return start=>{
   const ms=Math.round(performance.now()-start);
   if(ms<=1000)return;
   const minute=Math.floor(Date.now()/60000);
   if(entry.holdMinute!==minute){entry.holdMinute=minute;entry.holdLogs=0;}
-  if(entry.holdLogs++<8)entry.log.warn('DATABASE_HOLD',JSON.stringify({name,ms,waiting:counts(entry).waiting}));
+  if(entry.holdLogs++<8)entry.log.warn('DATABASE_HOLD',JSON.stringify({name,ms,waiting:counts(entry).waiting,...(scope?{class:scope.kind}:{})}));
  };
 }
-// Background callers queue here, in order. A caller that still waits after 2 s may take one connection more:
-// two jobs that each hold one connection and need a second must not block each other.
-function backgroundTurn(entry){
+// Admission happens before pg.connect: a panel backlog never fills pg's FIFO.
+function turn(entry,kind){
  const next=()=>{
-  const now=Date.now();
-  while(entry.waiters.length&&(entry.background<entry.backgroundMax||entry.background===entry.backgroundMax&&now-entry.waiters[0].at>=RELIEF_MS)){
-   const waiter=entry.waiters.shift();waiter.clear();entry.background++;waiter.resolve();
+  while(entry.borrowed<entry.max){
+   const index=entry.waiters.findIndex(w=>w.kind==='customer');
+   const other=entry.borrowed-entry.customers;
+   const i=index>=0?index:other>=Math.max(1,entry.max-2)?-1:entry.waiters.findIndex(w=>w.kind!=='background'||entry.background<entry.backgroundMax||
+    (entry.background===entry.backgroundMax&&w.relief&&entry.waiters.every(v=>v.kind==='background')));
+   if(i<0)break;
+   const w=entry.waiters.splice(i,1)[0];
+   clearTimeout(w.timer);
+   clearTimeout(w.grace);
+   entry.borrowed++;
+   if(w.kind==='customer')entry.customers++;
+   if(w.kind==='background')entry.background++;
+   w.resolve();
   }
  };
  entry.next=next;
  return new Promise((resolve,reject)=>{
-  const waiter={at:Date.now(),resolve,clear(){clearTimeout(relief);clearTimeout(limit);}};
-  const relief=setTimeout(next,RELIEF_MS+5),limit=setTimeout(()=>{
-   const at=entry.waiters.indexOf(waiter);if(at>=0)entry.waiters.splice(at,1);waiter.clear();
-   reject(Error('timeout exceeded when trying to connect'));
-  },BACKGROUND_WAIT_MS);
+  const waiter={kind,resolve};
+  if(kind==='background')waiter.grace=setTimeout(()=>{waiter.relief=true;next();},2000);
+  waiter.timer=setTimeout(()=>{
+   const i=entry.waiters.indexOf(waiter);
+   if(i<0)return;
+   entry.waiters.splice(i,1);
+   clearTimeout(waiter.grace);
+   reject(Object.assign(Error('Database admission busy'),{status:503,code:'POOL_BUSY'}));
+  },5000);
   entry.waiters.push(waiter);next();
  });
 }
 async function acquire(entry,connect){
- const limited=background.getStore()===true;
+ const kind=background.getStore()?.kind??'panel';
+ const limited=kind==='background';
+ if(!background.getStore()&&!entry.unknown){entry.unknown=true;entry.log.warn('DATABASE_UNCLASSIFIED','panel');}
  const observe=observeHold(entry,limited);
  let held=false;
- const free=()=>{if(!held)return;held=false;entry.background--;entry.next();};
+ const free=()=>{if(!held)return;held=false;entry.borrowed--;if(limited)entry.background--;if(kind==='customer')entry.customers--;entry.next();};
  try{
-  if(limited){await backgroundTurn(entry);held=true;}
+  const waitingSince=performance.now();
+  await turn(entry,kind);held=true;
+  if(kind==='customer')entry.customerWait?.(performance.now()-waitingSince);
   for(let attempt=0;;attempt++){
    try{
     const client=await connect();
@@ -85,11 +112,11 @@ async function acquire(entry,connect){
   }
  }catch(error){
   free();
-  if(!entry.pool.ending)entry.log.warn('DATABASE_CONNECTION_UNAVAILABLE',JSON.stringify({...counts(entry),background:entry.background}));
+  if(!entry.pool.ending&&error.code!=='POOL_BUSY')entry.log.warn('DATABASE_CONNECTION_UNAVAILABLE',JSON.stringify({...counts(entry),background:entry.background}));
   throw error;
  }
 }
-function open(env,{log=console,create=options=>new pg.Pool(options)}={}){
+function open(env,{log=console,customerWait,create=options=>new pg.Pool(options)}={}){
  if(pools.has(env))return pools.get(env);
  const max=size(env.PG_WEB_POOL_MAX??env.MIRPANEL_PG_POOL_MAX,POOL_LIMIT,POOL_LIMIT);
  // statement_timeout is off unless PG_WEB_STATEMENT_TIMEOUT_MS is set: payment transactions on this pool wait
@@ -99,7 +126,7 @@ function open(env,{log=console,create=options=>new pg.Pool(options)}={}){
  const pool=create(options(env,max,{statementTimeoutMs:timeout>0?timeout:0}));
  instrumentPg(pool);
  guardPoolErrors(pool,'COMMUNITY_DATABASE',(event,code)=>log.warn(event,code));
- const entry={pool,log,max,background:0,backgroundMax:size(env.PG_WORKER_POOL_MAX,BACKGROUND_LIMIT,Math.max(1,max-1)),waiters:[],next(){}};
+ const entry={pool,log,max,customerWait,borrowed:0,customers:0,background:0,backgroundMax:size(env.PG_WORKER_POOL_MAX,BACKGROUND_LIMIT,Math.min(2,Math.max(1,max-1))),waiters:[],next(){}};
  // pool.query() takes its client through pool.connect(callback), so both paths share the limit and the retry.
  const connect=pool.connect.bind(pool);
  pool.connect=callback=>{
