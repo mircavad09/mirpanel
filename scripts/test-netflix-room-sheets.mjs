@@ -39,7 +39,7 @@ async function checkGooglePayload(){
    {type:'user',role:'writer',emailAddress:account.client_email},...(publicLink?[{type:'anyone',role:'reader'}]:[]),
    ...(viewer?[{type:'user',role:viewer,emailAddress:'viewer@example.test'}]:[]),...(otherShare?[otherShare]:[])]});
   if(url.includes('fields=properties'))return Response.json({properties:{title:sheetTitle},sheets:[{properties:{title:examplesTitle,sheetId:8}},{properties:{title:'Otaqlar',sheetId:7}}]});
-  if(new URL(url).searchParams.get('ranges')==="'Otaqlar'!A1:H"){
+ if(new URL(url).searchParams.get('ranges')==="'Otaqlar'!A1:H"||new URL(url).searchParams.get('ranges')==="'Otaqlar'!A1:I"){
    googleRows??=[header,['','2 · 0002','other@example.test','','','','other-room'],['','1 · 0408','synthetic@example.test','','','','test-room']];
    return Response.json({sheets:[{properties:{sheetId:7},data:[{rowData:googleRows.map(row=>({values:row.map(value=>({userEnteredValue:{stringValue:value}}))}))}]}]});
   }
@@ -78,6 +78,16 @@ async function checkGooglePayload(){
  assert.equal(write.updateCells.start.rowIndex,2);
  assert.equal(googleRows[2][3],'=1+1');
  assert.equal(googleRows[2][5],paidStatus);
+ const checked=await api.previewRooms();
+ assert.ok(checked?.grid);
+ const prepared=await api.open(checked),previousWrites=batches.length;
+ assert.equal((await prepared.upsert(['','1 · 0408','synthetic@example.test','=1+1','2030-01-01',paidStatus,'test-room'])).changed,false);
+ assert.equal(batches.length,previousWrites);
+ // A preview must never authorize a write after permissions changed.
+ publicLink=true;
+ await assert.rejects(prepared.upsert(['','1 · 0408','synthetic@example.test','synthetic-changed','2030-01-01',paidStatus,'test-room']),{sheetReason:'extraAccess'});
+ publicLink=false;
+ assert.equal(batches.length,previousWrites);
  assert.equal(batches.find(op=>op.updateCells?.start?.rowIndex===2&&op.updateCells.start.columnIndex===4).updateCells.rows[0].values[0].userEnteredFormat.numberFormat.pattern,'d mmmm yyyy');
  batches.length=0;
  await api.applyLightStyle();

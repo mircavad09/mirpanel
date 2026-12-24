@@ -81,9 +81,21 @@ async function expiringSoon(pool,today){
    select o.id from public.payment_orders o where o.service_expires_on between $1::date and $2::date and o.status in ('approved','completed') and to_jsonb(o)->>'fulfillment_cancellation' is null
    ${legacy?'union all select a.id from mirpanel_community.netflix_room_legacy a where a.paid_until between $1::date and $2::date':''}) x`,[today,shiftCalendarDays(today,3)])).rows[0].n;
 }
-export async function adminDashboard(pool,{security,loadCatalog,today=bakuDate()}={}) {
- void ensureDashboardIndexes(pool);
+// A dashboard used to enqueue 13 reads at once, including two identical
+// pending scans. Only share the in-flight unfiltered ID read, never a session.
+const dashboardReads=new WeakMap();
+export async function adminDashboard(db,{security,loadCatalog,today=bakuDate()}={}) {
+ void ensureDashboardIndexes(db);
  const catalog=loadCatalog?await Promise.resolve().then(loadCatalog).catch(()=>null):null;
+ let lanes=dashboardReads.get(db);
+ if(!lanes){lanes={slots:[Promise.resolve(),Promise.resolve()],next:0};dashboardReads.set(db,lanes);}
+ const pool={query(...args){
+  const slot=lanes.next++%2;
+  const result=lanes.slots[slot].then(()=>db.query(...args));
+  lanes.slots[slot]=result.then(()=>{},()=>{});
+  return result;
+ }};
+ const pending=lanes.pending??=adminPendingDeliveries(pool).finally(()=>{delete lanes.pending;});
  const [users,orders,wallet,active30,pushUsers,consents,paidWaiting,daily,payments,stock,waitingScopes,expiring,recent]=await Promise.all([
   counts(pool,{website:true}),
   pool.query(`select count(*)::int as total,
@@ -101,13 +113,13 @@ export async function adminDashboard(pool,{security,loadCatalog,today=bakuDate()
       on subscribed.user_id=u.id
     order by name,u.id`).then(result=>result.rows,()=>null),
   security?optional(notificationConsents(pool,security,{today})):null,
-  optional(adminPendingDeliveries(pool)),
+  optional(pending),
   optional(sales(pool,today)),
   optional(pool.query(`select count(*) filter (where result_status='success')::int success,
     count(*) filter (where result_status in ('failed','error','returned') or state='declined')::int failed
     from mirpanel_community.epoint_checkout_requests where created_at>=${day(today)}`).then(r=>r.rows[0])),
   optional(lowStock(pool,catalog)),
-  optional(readyStockWaitingScopes(pool)),
+  optional(readyStockWaitingScopes(pool,pending)),
   optional(expiringSoon(pool,today)),
   optional(pool.query(`select o.order_code,o.product_title,o.amount::text,o.currency,o.status,${confirmed} as paid,o.created_at,
     coalesce(nullif(btrim(u.name),''),'—') customer

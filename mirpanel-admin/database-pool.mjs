@@ -27,7 +27,7 @@ const counts=entry=>({active:entry.pool.totalCount-entry.pool.idleCount,idle:ent
 // Only fixed internal labels leave this process. Never emit a stack, SQL or arguments.
 function observeHold(entry,limited){
  const stack=new Error().stack||'';
- const name=stack.match(/[\\/](shop|team-store|private-support|admin-support-push|support-events|netflix-room-sheet-sync|netflix-renewal-sheet|netflix-sheet-customer-id|ready-stock-queue|epoint-checkout|epoint-reconcile|epoint-purchase|scheduled-renewals|subscription-reminders)\.mjs:/)?.[1]??(limited?'worker':'web');
+ const name=stack.match(/[\\/](shop|team-store|private-support|admin-support-push|support-events|netflix-room-sheet-sync|netflix-renewal-sheet|netflix-sheet-customer-id|ready-stock-queue|epoint-checkout|epoint-reconcile|epoint-purchase|scheduled-renewals|subscription-reminders|renewal-timing|admin-order-page|admin-dashboard|order-delivery|netflix-room-state|seller-orders|team-v2|admin-directory|service|server|admin-sessions|payment-api|payment-store|ready-stock|team-http|netflix-registry|netflix-room-stock|team-seller-finance|admin-order-list|balance-chat)\.mjs:/)?.[1]??(limited?'worker':'web');
  return start=>{
   const ms=Math.round(performance.now()-start);
   if(ms<=1000)return;

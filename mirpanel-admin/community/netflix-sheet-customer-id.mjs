@@ -92,6 +92,15 @@ export async function retrySheetRoom(db,roomId){
 }
 
 export async function writeNextSheetCustomerId(pool,security,client){
+ // Do not occupy a pool slot during the rate-limited metadata and grid reads.
+ // The preflight is not a claim: reselect the job and its delivery under lock.
+ let preview,previewError;
+ if(client.previewCustomerId){
+  const due=await pool.query(`select 1 from ${queue} where state in ('pending','blocked','done') and reason is distinct from 'released' and next_at<=now()
+   and not ${supersededDelivery(queue+'.delivery_id')} limit 1`);
+  if(!due.rowCount)return false;
+  try{preview=await client.previewCustomerId();}catch(error){previewError=error;}
+ }
  const c=await pool.connect();
  try{
   await c.query('begin');
@@ -122,7 +131,8 @@ export async function writeNextSheetCustomerId(pool,security,client){
    try{snapshot=JSON.parse(security.decryptSecret(delivery.message_cipher));}catch{}
    if(snapshot?.id===job.delivery_id&&snapshot.order===delivery.order_id&&snapshot.line===delivery.line_index){
     try{
-     const result=await client.writeCustomerId(snapshot,delivery.member_number,{status:delivery.renewed?renewedRoomStatus:soldRoomStatus,customerName:delivery.customer_name});
+     if(previewError)throw previewError;
+     const result=await client.writeCustomerId(snapshot,delivery.member_number,{status:delivery.renewed?renewedRoomStatus:soldRoomStatus,customerName:delivery.customer_name,preview});
      if(!result.done&&!result.reason)throw Error('ROOM_SHEET_WRITE_NOT_CONFIRMED');
      state=result.done?'done':'blocked';reason=result.reason??null;
     }catch(error){reason=sheetReason(error);state=retryableSheetReason(reason)?'pending':'blocked';}

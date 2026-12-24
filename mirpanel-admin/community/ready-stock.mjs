@@ -275,10 +275,12 @@ export async function readyStockOrderItems(c,order,saved){
 }
 
 export const matchesReadyScope=(item,scope)=>item.productId===scope.productId&&item.sourcePlanKey===scope.planKey&&item.signature===scope.signature;
-export async function readyStockWaitingScopes(c){
- const counts=new Map(),ids=await adminPendingDeliveries(c);
+export async function readyStockWaitingScopes(c,pending=null){
+ const counts=new Map(),ids=await (pending??adminPendingDeliveries(c));
  if(!ids.length)return counts;
- const orders=(await c.query('select * from public.payment_orders where id=any($1::uuid[])',[ids])).rows;
+ const orders=(await c.query(`select o.id,o.status,o.payment_confirmed,o.checkout_snapshot,o.product_id,o.quantity,o.duration_months,
+  to_jsonb(o)->>'canonical_plan_id' canonical_plan_id,to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation
+  from public.payment_orders o where o.id=any($1::uuid[])`,[ids])).rows;
  const allDone=await deliveryRecords(c,ids),saved=new Map();
  for(const row of (await c.query('select order_id,product_id,snapshot from mirpanel_community.shop_lines where order_id=any($1::uuid[]) order by order_id,position',[ids])).rows){
   if(!saved.has(row.order_id))saved.set(row.order_id,[]);saved.get(row.order_id).push(row);

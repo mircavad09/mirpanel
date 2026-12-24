@@ -98,7 +98,10 @@ export async function assertCustomerDelivery(c,security,order,record,options={})
 }
 export async function adminPendingDeliveries(pool,ids,{progress=false,allPending=false,confirmedOnly=false}={}){
  if(ids && !ids.length)return [];
- if(!(await pool.query("select to_regclass('mirpanel_community.customer_order_deliveries') as name")).rows[0]?.name)throw fail(503,'Təhvil məlumatı hazırda əlçatan deyil.');
+ const schema=(await pool.query(`select to_regclass('mirpanel_community.customer_order_deliveries') as name,
+  exists(select 1 from pg_attribute where attrelid=to_regclass('public.payment_orders') and attname='fulfillment_cancellation' and not attisdropped) cancellation,
+  exists(select 1 from pg_attribute where attrelid=to_regclass('public.payment_orders') and attname='fulfillment_hold' and not attisdropped) hold`)).rows[0];
+ if(!schema?.name)throw fail(503,'Təhvil məlumatı hazırda əlçatan deyil.');
  // Legacy card approval filled completed_at without tracking customer delivery.
  // A payment email alone cannot put those historical orders back in the queue.
  // Explicit payment confirmation or delivery records opt the order into tracking.
@@ -120,10 +123,10 @@ export async function adminPendingDeliveries(pool,ids,{progress=false,allPending
    ) units) as delivered_units
    from public.payment_orders o join ${O} u on u.order_id=o.id
    where o.status in ('approved','reviewing','new_receipt_requested')
-   and to_jsonb(o)->>'fulfillment_cancellation' is null
+   ${schema.cancellation?"and (o.fulfillment_cancellation is null or o.fulfillment_cancellation='null'::jsonb)":''}
    and (o.payment_confirmed is true or o.status='approved')
    ${confirmedOnly?'and o.payment_confirmed is true':''}
-   ${allPending?'':"and coalesce(to_jsonb(o)->>'fulfillment_hold','')<>'renewal_scheduled'"}
+   ${allPending||!schema.hold?'':"and o.fulfillment_hold is distinct from 'renewal_scheduled'"}
    ${ids?'and o.id=any($1::uuid[])':''}
    and (o.payment_confirmed is true
      or (o.completed_at is null and exists(select 1 from ${M} m where m.event_key='payment:'||o.id::text))

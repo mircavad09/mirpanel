@@ -52,6 +52,32 @@ beforeEach(async()=>{
 });
 const sheetRow=(member,name,pin,id='')=>[member,cell(name,pin),EMAIL,PASSWORD,'','✓ Satılıb',id,''];
 
+test('remote preview does not retain a pool slot; every write still holds the original sheet lock',async()=>{
+ const before=f.pool.totalCount-f.pool.idleCount;
+ let opened=false,checked=0;
+ const source={
+  async previewRooms(){
+   assert.equal(f.pool.totalCount-f.pool.idleCount,before);
+   return 'synthetic-preview';
+  },
+  async open(preview){
+   assert.equal(preview,'synthetic-preview');opened=true;
+   return {async upsert(){
+    const probe=await f.pool.connect();
+    try{
+     const lock=await probe.query('select pg_try_advisory_xact_lock(926110213) acquired');
+     assert.equal(lock.rows[0].acquired,false);
+     checked++;
+    }finally{probe.release();}
+    return {changed:false,dateKnown:true};
+   }};
+  }
+ };
+ await syncRoomSheetBatch(f.pool,security,TARGET,source);
+ assert.ok(opened);assert.equal(checked,3);
+ assert.equal(f.pool.totalCount-f.pool.idleCount,before);
+});
+
 test('a duplicated room is reported by reason and count, and the other rooms are written',async()=>{
  grid.push(sheetRow('','1','0011'),sheetRow('','1','0011'));const untouched=structuredClone(grid.slice(1));
  const {lines}=await sync();
