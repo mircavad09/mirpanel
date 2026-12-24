@@ -12,6 +12,7 @@ import {createPaymentSecurity} from '../../mirpanel-admin/payment-security.mjs';
 import {databasePool,workerDatabasePool,closeDatabasePool,poolStats} from '../../mirpanel-admin/database-pool.mjs';
 import {ensurePrivateSupport,supportCustomer} from '../../mirpanel-admin/community/private-support.mjs';
 import {createTeamStore} from '../../mirpanel-admin/team/team-store.mjs';
+import {publishTopupNotice} from '../../mirpanel-admin/community/balance-chat.mjs';
 
 if(process.argv.includes('--push-child')){
  process.once('message',async({connection,keys,binding})=>{
@@ -73,6 +74,9 @@ test('commits wake the main pool without polling; burst, retry, viewer leases an
    json:(_,status)=>assert.equal(status,200),body:async()=>({action:'register',subscription:{endpoint:'https://'+host+path,
     keys:{p256dh:ecdh.getPublicKey().toString('base64url'),auth:randomBytes(16).toString('base64url')}}})});
   await register('/fixture');
+  // A queued job for an older message remains in the DB but is never replayed.
+  await main.query(`insert into admin_support_push_jobs(message_id,endpoint_hash,thread_id)
+   select $1,endpoint_hash,$2 from admin_push_devices`,[old,threads.a]);
   const measurements=[];
   const measure=async(user,body)=>{
    const id=await send(user,threads[user],body);
@@ -148,9 +152,12 @@ test('commits wake the main pool without polling; burst, retry, viewer leases an
   const receipt={path:'topup/'+topup+'/test.png',size:3,mimeType:'image/png'};
   f.files.set(receipt.path,Buffer.from('abc'));await f.shop.savedReceipt({user:'a'},null,'topup',topup,receipt);
   await f.shop.submitTopup({user:'a'},topup);
+  const topupClient=await main.connect();
+  try{await topupClient.query('begin');await publishTopupNotice(topupClient,{id:topup,user_id:'a',requested_cents:2000});await topupClient.query('commit');}
+  catch(error){await topupClient.query('rollback');throw error;}finally{topupClient.release();}
   unblockTopup=latch();const both=worker.wake();
   for(let i=0;i<200;i++){const result=await main.query("select 1 from admin_topup_push where topup_id=$1 and state='sending'",[topup]);if(result.rowCount)break;if(i===199)assert.fail('Top-up fixture did not start');await delay(10);}
-  const independent=await send('a',threads.a,'Independent support');
+  const independent=await send('a',threads.a,'Independent support',{orderEventId:'topup:'+topup});
   await waitFor(()=>sent.some(x=>x.id===independent));unblockTopup.resolve();await both;
   // Race two fresh operating-system processes and a restart, with no periodic worker.
   const once=await send('b',threads.b,'Process race',{}, {allowAI:false});

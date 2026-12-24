@@ -65,8 +65,12 @@ test('problem form round trip persists three files, exact report and silent reso
    const uploaded=await supportCustomer(db,user,'upload',{threadId:thread,clientId:randomUUID(),name:'test-'+i+'.png',mime:'image/png',base64:png});
    body.files.push(uploaded.id);
   }
-  const send=await supportCustomer(db,user,'send',body);
+  let signal;
+  const notified=new Promise(resolve=>{signal=resolve;});
+  const send=await supportCustomer(db,user,'send',body,{}, {onPanelPush:signal});
   const report=send.messages.find(x=>x.problemPayload?.kind==='report');
+  const wakeId=await Promise.race([notified,new Promise(resolve=>setTimeout(resolve,2000).unref())]);
+  assert.equal(wakeId,report.id,'the committed customer report, not the system confirmation, wakes panel push');
   const confirmation=send.messages.find(x=>x.sender==='system'&&x.body.includes('Gün ərzində həll ediləcək'));
   assert(confirmation);
   await supportCustomer(db,user,'read',{threadId:thread,seq:confirmation.seq});
