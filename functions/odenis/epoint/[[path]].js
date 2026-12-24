@@ -29,6 +29,9 @@ main[data-method="apple-pay"] [data-payment-info]{padding:12px 14px;background:#
 main[data-method="apple-pay"] [data-payment-info] p{margin:2px 0}main[data-method="apple-pay"] iframe{height:112px;border-radius:10px}
 main[data-method="apple-pay"] [data-apple-status]{text-align:center;font-size:14px;margin:10px 0 16px;color:#fff}
 main[data-method="apple-pay"] [data-payment-method-row],main[data-method="apple-pay"] [data-apple-result]{display:none!important}
+[data-payment-actions]{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 14px}[data-payment-help]{flex:1 0 100%;margin:0;text-align:center;font-size:14px}
+[data-payment-actions] a{flex:1 1 200px;box-sizing:border-box;justify-content:center;min-height:48px;margin:0;padding:10px 14px;border:1px solid #ffda00;border-radius:10px;text-align:center;text-decoration:none;font-weight:600}
+[data-payment-actions] [data-payment-external]{background:#ffda00;color:#101010}
 [data-payment-back]{text-decoration:none;gap:8px}[data-payment-back] svg{width:20px;height:20px}a:focus-visible,button:focus-visible{outline:2px solid #ffda00;outline-offset:4px}
 @media(max-width:360px){main[data-method="apple-pay"]{padding:16px}main[data-method="apple-pay"] h1{font-size:1.2rem}}
 
@@ -38,7 +41,7 @@ main[data-method="apple-pay"] [data-payment-method-row],main[data-method="apple-
 <div data-payment-info><p data-apple-amount>Məbləğ yoxlanılır…</p><p data-payment-fee hidden>Əlavə komissiya: 0,00 AZN</p></div><img data-payment-mark src="/assets/wallet/methods/apple-pay-mark.svg" alt="Apple Pay" hidden>
 <div data-apple-widget></div><p role="status" data-apple-status>Ödəniş məlumatı yüklənir…</p>${stalled}<button type="button" data-apple-retry hidden>Yenidən cəhd et</button>
 <a href="/balans" data-payment-back><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m14 6-6 6 6 6M8 12h13"/></svg><span>Geri</span></a><a data-apple-result hidden>Ödənişin vəziyyəti</a><a data-apple-login hidden>Daxil ol</a>
-</main><script data-payment-guard>${stalledScript}</script><script type="module" src="/community-assets/epoint-payment.js?v=page-recovery-1"></script></html>`;
+</main><script data-payment-guard>${stalledScript}</script><script type="module" src="/community-assets/epoint-payment.js?v=apple-pay-1"></script></html>`;
 
   return new Response(request.method==='HEAD'?null:html,{headers:h});
  }

@@ -92,6 +92,7 @@ const checks=[
  ['scripts/test-wallet-after-epoint-open.mjs'],
  ['--test','tests/regression/payment-late-result.test.mjs'],
  ['--test','tests/regression/payment-page-recovery.test.mjs'],
+ ['--test','tests/regression/apple-pay-dead-button.test.mjs'],
  ['scripts/test-order-customer-response.mjs'],
  ['--test','tests/regression/customer-support-ai.test.mjs'],
  ['scripts/test-support-ai-reply.mjs'],
