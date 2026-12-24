@@ -33,6 +33,9 @@
       text-decoration: none;
     }
     a + a { background: #242424; color: #ffd400; }
+    @media (max-width: 560px) {
+      nav { flex-direction: column; }
+    }
     a:focus-visible { outline: 3px solid white; outline-offset: 3px; }
   </style>
 </head>
@@ -43,6 +46,7 @@
     <nav aria-label="Səhifə keçidləri">
       <a href="/">Ana səhifəyə qayıt</a>
       <a href="/mehsul">Məhsullara bax</a>
+      <a href="/sifarislerim">Sifarişlərim</a>
     </nav>
   </main>
 </body>
