@@ -70,7 +70,11 @@ try{
   return response('answer','Sizə necə kömək edə bilərəm?');
  });
  const request={threadId:ids.a,clientId:id(),body:'operator'};
- await customer('a','send',request);await customer('a','send',request);
+ const nightWithAI=await supportCustomer(pool,identities.a,'send',request,{},
+  {loadCatalog,allowAI:true,now:()=>new Date('2025-12-19T03:00:00+04:00')});
+ assert.equal(nightWithAI.config.aiEnabled,true);
+ assert(nightWithAI.messages.some(m=>m.supportNotice&&m.created_at.toISOString()==='2025-12-18T23:00:00.000Z'));
+ await customer('a','send',request);
  assert.equal((await bot('a',/Əvvəlcə məhsulu/)).thread.mode,'bot');
  assert.equal(calls,1);
  await send('a','salam');

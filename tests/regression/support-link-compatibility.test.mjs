@@ -11,7 +11,7 @@ test('legacy support transcripts render typed links as text while keeping genuin
  const load=async()=>({products:[{id:'test-product',title:'Sınaq məhsulu'}]});
  assert.equal(typeof links.legacySupportTranscript,'function');
  const result=await links.legacySupportTranscript(original,load);
- const lines=['Sınaq məhsulu: https://mirpanel.com/mehsul/test-product','Sifarişlərim: https://mirpanel.com/profil?tab=sifarislerim','Apps: https://mirpanel.com/kateqoriyalar'];
+ const lines=['Sınaq məhsulu: https://mirpanel.com/mehsul/test-product','Sifarişlərim: https://mirpanel.com/profil?tab=sifarislerim','Tətbiqlər: https://mirpanel.com/kateqoriyalar'];
  assert.equal(result.messages[0].body,lines.join('\n'));
  assert.equal(result.messages[0].orderReply,null);
  assert.deepEqual(result.changes[0].orderReply,{id:'order',body:'Sifariş №971'});
@@ -47,7 +47,7 @@ test('staff send to real customer transcript: link versions, retry and navigatio
   await h.pool.query('insert into account(id,"accountId","providerId","userId",password,"updatedAt") values($1,\'a\',\'credential\',\'a\',$2,now())',[crypto.randomUUID(),hash]);
   const launcher=await fetch(h.base+'/community-assets/private-support-customer.js?v=support-y-1',{redirect:'manual'});
   assert.equal(launcher.status,307);
-  assert.equal(launcher.headers.get('location'),'/community-assets/private-support-customer.js?v=sb-1');
+  assert.equal(launcher.headers.get('location'),'/community-assets/private-support-customer.js?v=xd-1');
   const directory=await (await fetch(h.base+'/api/community/support/linkcatalog')).json();
   const choices=[directory.products.find(p=>p.id==='prime'),directory.pages.find(p=>p.id==='orders'),directory.categories.find(p=>p.id==='shortcut:game')||directory.categories[0]];
   for(const width of [390,1280].filter(width=>!process.env.MIRPANEL_Y3_WIDTH||width===Number(process.env.MIRPANEL_Y3_WIDTH))){

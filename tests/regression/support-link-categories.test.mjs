@@ -9,7 +9,7 @@ test('support categories use current published names, paths, and visibility',()=
  ]};
  assert.equal(typeof links.supportLinkDirectory,'function');
  const {categories}=links.supportLinkDirectory(catalog);
- assert.deepEqual(categories.slice(0,3).map(c=>c.title),['Hazır hesablar','Oyunlar','Apps']);
+ assert.deepEqual(categories.slice(0,3).map(c=>c.title),['Hazır hesablar','Oyunlar','Tətbiqlər']);
  assert.deepEqual(categories.find(c=>c.id==='enabled')?.href,'/kateqoriya/yeni-kateqoriya');
  assert.equal(categories.some(c=>c.id==='disabled'),false);
  const menu=generateProductListingPageFiles(catalog.products,{}, {},catalog.categories).get('mehsul.page');

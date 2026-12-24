@@ -2,7 +2,16 @@ const integer=v=>v!==null&&v!==undefined&&v!==''&&Number.isSafeInteger(Number(v)
 
 const key=value=>{const d=new Date(value);return Number.isFinite(d.getTime())?new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Baku',year:'numeric',month:'2-digit'}).format(d):null;};
 function distribute(total,weights){const sum=weights.reduce((a,b)=>a+b,0);if(!sum)return weights.map((_,i)=>i===0?total:0);const values=weights.map(w=>Math.floor(total*w/sum));let remainder=total-values.reduce((a,b)=>a+b,0);for(const {i}of weights.map((w,i)=>({i,r:total*w/sum-values[i]})).sort((a,b)=>b.r-a.r||a.i-b.i)){if(!remainder)break;values[i]++;remainder--;}return values;}
-function category(product,data,line){const source=line.categoryName||product?.categoryName||line.category||product?.category||product?.categoryId;const id=typeof source==='object'?source?.id:source;const found=(data.categories||[]).find(x=>String(x.id)===String(id));return found?.title||found?.name||(typeof source==='object'?source?.name||source?.title:typeof source==='string'&&!/^\d+$/.test(source)?source:null)||'Digər';}
+function category(product,data,line){
+ const sources=[product?.category,product?.categoryId,line.category,product?.categoryName,line.categoryName];
+ const normalize=value=>String(value??'').trim().toLocaleLowerCase('az');
+ for(const source of sources){
+  const values=(typeof source==='object'&&source?[source.id,source.key,source.name,source.title]:[source]).map(normalize).filter(Boolean);
+  const found=(data.categories||[]).find(item=>[item.key,item.id,item.name,item.title].some(value=>values.includes(normalize(value))));
+  if(found?.title||found?.name)return found.title||found.name;
+ }
+ return 'Digər';
+}
 // A pure projection. No financial, stock, delivery or catalog records are changed.
 export function buildExpenseReport(rows,data={},now=new Date()){
  const current=key(now),[year,month]=current.split('-').map(Number),months=Array.from({length:12},(_,i)=>{const d=new Date(Date.UTC(year,month-12+i,1));return {key:d.toISOString().slice(0,7),cents:0,orders:0};});

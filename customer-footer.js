@@ -10,7 +10,7 @@
  footer.innerHTML=`
  <div class="customer-footer-inner">
   <section class="customer-footer-support" aria-labelledby="footerSupportTitle">
-   <div><h2 id="footerSupportTitle">${line('headset','Sualınız var? Operatora yazın.')}</h2><p>${icon('clock')}<span>Hər gün 11:00–01:00 · Bakı vaxtı. Sifarişlə bağlı müraciətdə sifariş nömrəsini göstərin.</span></p></div>
+   <div><h2 id="footerSupportTitle">${line('headset','Sualınız var? Operatora yazın.')}</h2><p>${icon('clock')}<span>Hər gün 10:00–00:00 · Bakı vaxtı. Sifarişlə bağlı müraciətdə sifariş nömrəsini göstərin.</span></p></div>
    <button class="customer-footer-cta" type="button" data-footer-support aria-haspopup="dialog">${line('message','Operatora yaz')}</button>
    <a href="/elaqe">${line('phone','Əlaqə səhifəsi')}</a>
   </section>
@@ -31,7 +31,7 @@
     <li><a href="/elaqe#elaqe-destek">${line('compare','Hansını almalı? Müqayisələr')}</a></li>
    </ul></section>
    <section><h2>Üstünlüklərimiz</h2><ul><li>${line('bolt','Sürətli təhvil')}</li><li>${line('shield','Etibarlı xidmət')}</li><li>${line('headset','Canlı dəstək')}</li><li>${line('tag','Sərfəli qiymətlər')}</li><li>${line('system','Avtomatlaşdırılmış sistem')}</li><li><a href="/qrup">${line('message','Qrup/Söhbət')}</a></li></ul></section>
-   <section><h2>Əlaqə</h2><p><a href="tel:+994515243545">${line('phone','+994 51 524 35 45')}</a></p><p>${line('clock','Hər gün 11:00–01:00 · Bakı vaxtı')}</p><p class="customer-footer-methods-label">Ödəniş imkanları</p>
+   <section><h2>Əlaqə</h2><p><a href="tel:+994515243545">${line('phone','+994 51 524 35 45')}</a></p><p>${line('clock','Hər gün 10:00–00:00 · Bakı vaxtı')}</p><p class="customer-footer-methods-label">Ödəniş imkanları</p>
     <ul class="customer-footer-methods" aria-label="Ödəniş imkanları"><li>${line('wallet','MirPanel balansı')}</li><li data-transfer hidden>${line('phone','Bank köçürməsi')}</li></ul>
     <small>Mövcud üsullar ödəniş seçimində göstərilir. Apple Pay və Google Pay uyğun cihaz və brauzer tələb edir.</small>
    </section>

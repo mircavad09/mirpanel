@@ -2,7 +2,7 @@
 export const siteIdentity = Object.freeze({
  name:'MirPanel',url:'https://mirpanel.com/',phone:'+994515243545',
  displayPhone:'+994 51 524 35 45',whatsapp:'https://wa.me/994515243545',
- market:'Azərbaycan',hours:'Hər gün 11:00–01:00 · Bakı vaxtı'
+ market:'Azərbaycan',hours:'Hər gün 10:00–00:00 · Bakı vaxtı'
 });
 export const contactPageMetadata=Object.freeze({
  title:'Əlaqə | '+siteIdentity.name,h1:'Əlaqə',
@@ -81,7 +81,7 @@ export function withSeoEnrichment(html){
    image:siteIdentity.url+'assets/logo.png',telephone:siteIdentity.phone,priceRange:'₼',currenciesAccepted:'AZN',
    address:{'@type':'PostalAddress',addressLocality:'Bakı',addressCountry:'AZ'},areaServed:{'@type':'Country',name:siteIdentity.market},
    contactPoint:{'@type':'ContactPoint',contactType:'customer support',telephone:siteIdentity.phone,url:siteIdentity.whatsapp,availableLanguage:'az'},
-   openingHoursSpecification:{'@type':'OpeningHoursSpecification',dayOfWeek:['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'],opens:'11:00',closes:'01:00'},
+   openingHoursSpecification:{'@type':'OpeningHoursSpecification',dayOfWeek:['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'],opens:'10:00',closes:'00:00'},
    parentOrganization:{'@id':siteIdentity.url+'#organization'}});
  }
  return head?html.replace(/<\/head>/i,head+'</head>'):html;

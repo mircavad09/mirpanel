@@ -7261,7 +7261,7 @@ const DATA = {
       },
       "flow": "whatsapp",
       "soldOut": false,
-      "active": true,
+      "active": false,
       "stock": null,
       "stockEnabled": false,
       "seller": "",
@@ -24939,8 +24939,8 @@ const SITE_SECTIONS = {
 
 const ADMIN_CONTENT = {
   "prime": {
-    "aboutHtml": "<h3>Nə əldə edirsiniz?</h3><p>Amazon Prime Video film və serial izləmək üçün hesab təklifidir. Paket müddətini və qiymətini bu səhifədə seçin; bu məhsulu Amazon alış-veriş xidmətləri ilə eyniləşdirməyin.</p><h3>Paketlərin fərqi</h3><ul><li><strong>1 ay</strong> — 2,89 ₼; 27 gün zəmanət.</li><li><strong>6 ay</strong> — 8,99 ₼; 160 gün zəmanət.</li></ul><p>Sifariş üçün tələb olunan məlumatlar: Ad, 5 rəqəmli kod.</p>",
-    "rulesHtml": "<h3>Amazon Prime Video — istifadə addımları</h3><ol><li>Amazon Prime Video-ya təqdim olunan e-poçt və şifrə ilə daxil olun, ayrılmış profili seçin.</li><li>Keçid açarı təklifi çıxarsa Prime Video təlimatındakı şifrə ilə davam etmə addımını izləyin.</li><li>Otaq adı və kodu istənilərsə seçilmiş paket formasını doldurun; başqa məhsulun PIN qaydasını tətbiq etməyin.</li></ol><h3>Müddət və zəmanət</h3><ul><li><strong>1 ay</strong> — 2,89 ₼; 27 gün zəmanət.</li><li><strong>6 ay</strong> — 8,99 ₼; 160 gün zəmanət.</li></ul><p>Paketdə göstərilməyən cihaz sayı, region və əlavə zəmanət vəd edilmir. Müddət və zəmanət ayrı anlayışlardır; seçilmiş paketin məlumatını əsas götürün.</p><h3>Təhvil və kömək</h3><p>Sifarişin statusunu və təqdim edilən məlumatları <a href=\"/profil?tab=sifarislerim\">Sifarişlərim</a> bölməsində açın. Məhsula aid bələdçi varsa həmin sifarişdə “Təlimat” düyməsindən baxın. Problem olduqda sifariş nömrəsini göstərərək <a href=\"/elaqe\">MirPanel dəstəyinə yazın</a>; şifrə və təsdiq kodunu açıq paylaşmayın.</p>"
+    "aboutHtml": "<h3>Nə əldə edirsiniz?</h3><p>Amazon Prime Video film və serial izləmək üçün hesab təklifidir. Paket müddətini və qiymətini bu səhifədə seçin; bu məhsulu Amazon alış-veriş xidmətləri ilə eyniləşdirməyin.</p><h3>Paketlərin fərqi</h3><ul><li><strong>1 ay</strong> — 27 gün zəmanət.</li><li><strong>6 ay</strong> — 160 gün zəmanət.</li></ul><p>Sifariş üçün tələb olunan məlumatlar: Ad, 5 rəqəmli kod.</p>",
+    "rulesHtml": "<h3>Amazon Prime Video — istifadə addımları</h3><ol><li>Amazon Prime Video-ya təqdim olunan e-poçt və şifrə ilə daxil olun, ayrılmış profili seçin.</li><li>Keçid açarı təklifi çıxarsa Prime Video təlimatındakı şifrə ilə davam etmə addımını izləyin.</li><li>Otaq adı və kodu istənilərsə seçilmiş paket formasını doldurun; başqa məhsulun PIN qaydasını tətbiq etməyin.</li></ol><h3>Müddət və zəmanət</h3><ul><li><strong>1 ay</strong> — 27 gün zəmanət.</li><li><strong>6 ay</strong> — 160 gün zəmanət.</li></ul><p>Paketdə göstərilməyən cihaz sayı, region və əlavə zəmanət vəd edilmir. Müddət və zəmanət ayrı anlayışlardır; seçilmiş paketin məlumatını əsas götürün.</p><h3>Təhvil və kömək</h3><p>Sifarişin statusunu və təqdim edilən məlumatları <a href=\"/profil?tab=sifarislerim\">Sifarişlərim</a> bölməsində açın. Məhsula aid bələdçi varsa həmin sifarişdə “Təlimat” düyməsindən baxın. Problem olduqda sifariş nömrəsini göstərərək <a href=\"/elaqe\">MirPanel dəstəyinə yazın</a>; şifrə və təsdiq kodunu açıq paylaşmayın.</p>"
   },
   "hbomax": {
     "aboutHtml": "<h3>Nə əldə edirsiniz?</h3><p>HBO Max film və serial izləmək üçün hesab təklifidir. Sifariş üçün mövcud müddəti, qiyməti və paket şərtlərini birlikdə yoxlayın.</p><h3>Paketlərin fərqi</h3><ul><li><strong>1 ay</strong> — 3,99 ₼; 28 gün zəmanət.</li></ul><p>Sifariş üçün tələb olunan məlumatlar: Otaq adı, 4 rəqəmli otaq kodu.</p>",

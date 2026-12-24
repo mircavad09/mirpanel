@@ -7,7 +7,7 @@ const s=extractAdminState(fs.readFileSync('app.js','utf8'));
 const pages=generateProductPageFiles(s.products,s.siteSections,s.cms,s.content);
 for(const [file,html] of pages){
  assert(html.includes('Azərbaycanda ')&&html.includes('necə alınır?'),file+' purchase answer in initial HTML');
- assert(html.includes('+994 51 411 35 45')&&html.includes('11:00–01:00'),file+' visible contact and hours');
+ assert(html.includes('+994 51 411 35 45')&&html.includes('10:00–00:00'),file+' visible contact and hours');
  const graphs=[...html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)].map(m=>JSON.parse(m[1]));
  const nodes=graphs.flatMap(x=>x['@graph']||[x]);
  assert.deepEqual(nodes.find(x=>x['@id']==='https://mirpanel.com/#organization'),organizationSchema());

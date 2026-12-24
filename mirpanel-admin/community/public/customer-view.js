@@ -1,4 +1,4 @@
-import {renderAccountPanel} from './account-panel.js?v=v3a-8a5be9b1c165907f';
+import {renderAccountPanel} from './account-panel.js?v=v3a-1b349f0a01031bd1';
 import {renderViewCatalog} from './customer-view-catalog.js?v=read-navigation-2';
 import {installPreview} from './customer-view-preview.js?v=wallet-device-2';
 const managed=document.querySelector('meta[name="customer-view-mode"]')?.content==='manage';

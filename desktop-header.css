@@ -309,3 +309,7 @@ html body .site-header .site-header-search:focus-within {
  .home-mobile-purchases .desktop-purchases-track{animation:none}
  .home-mobile-purchases .desktop-purchases-group[aria-hidden=true]{display:none}
 }
+
+.site-header .desktop-category-shortcuts button.desktop-category-item{border:0;background:transparent;text-align:start;cursor:pointer}
+.site-header .desktop-category-shortcuts button.desktop-category-item:is(:hover,:focus-visible){background:#24272D}
+.site-header :is([data-tag-count],#cartHeaderLink small,.desktop-cart small,.desktop-balance small):is(:empty,[data-count="0"]){display:none!important}
