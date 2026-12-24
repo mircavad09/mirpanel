@@ -144,9 +144,11 @@ export async function adminPendingDeliveries(pool,ids,{progress=false,allPending
 }
 // A paid order is completed when its final unit is delivered.
 export async function adminDeliveryCompletions(pool,{since,ids}){
- const condition=ids?'o.id=any($1::uuid[])':"recent.last_delivery >= $1 or (to_jsonb(o)->'fulfillment_cancellation'->>'at')::timestamptz >= $1";
  if(ids&&!ids.length)return [];
- const {rows}=await pool.query(`select o.id,o.status,o.payment_confirmed,o.checkout_snapshot,o.quantity,o.product_id,o.product_title,o.plan_name,o.amount,to_jsonb(o)->'fulfillment_cancellation' as fulfillment_cancellation,recent.last_delivery from public.payment_orders o
+ const installed=(await pool.query("select exists(select 1 from pg_attribute where attrelid=to_regclass('public.payment_orders') and attname='fulfillment_cancellation' and not attisdropped) installed")).rows[0].installed;
+ const cancel=installed?'o.fulfillment_cancellation':'null::jsonb';
+ const condition=ids?'o.id=any($1::uuid[])':`recent.last_delivery >= $1 or (${cancel}->>'at')::timestamptz >= $1`;
+ const {rows}=await pool.query(`select o.id,o.status,o.payment_confirmed,o.checkout_snapshot,o.quantity,o.product_id,o.product_title,o.plan_name,o.amount,${cancel} as fulfillment_cancellation,recent.last_delivery from public.payment_orders o
   join (select d.order_id,max(d.delivered_at) as last_delivery from ${D} d
     group by d.order_id) recent on recent.order_id=o.id where ${condition}`,[ids||since]);
  const records=await deliveryRecords(pool,rows.map(o=>o.id));
