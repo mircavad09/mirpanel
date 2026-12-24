@@ -11,7 +11,7 @@ const SHELL_ASSETS=new Set(['/admin-live-list.js','/package-sort.js','/unified-d
 const TTL_S=12*3600;
 const b64=v=>Buffer.from(v).toString('base64url');
 
-export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,sellerBalance=null,registry=null,registryRenew=null,registryHistory=null,registryDecember=null,renewalRead=null,settings=null,supportNotice=async()=>null,wakeProblemMail=async()=>null,sellerAccountsChanged=()=>{},secret,secure,json,readRawBody,sameOrigin,safeEqual,getOrder,isOwnerSession,ownerMutation,rate=async()=>{},log=console.warn,now=Date.now}){
+export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,sellerBalance=null,registry=null,registryRenew=null,registryHistory=null,registryDecember=null,renewalRead=null,settings=null,identity=null,supportNotice=async()=>null,wakeProblemMail=async()=>null,sellerAccountsChanged=()=>{},secret,secure,json,readRawBody,sameOrigin,safeEqual,getOrder,isOwnerSession,ownerMutation,rate=async()=>{},log=console.warn,now=Date.now}){
  if(!secret||secret.length<16)throw Error('TEAM_SECRET_MISSING');
  const sign=v=>crypto.createHmac('sha256',secret).update('team-session:'+v).digest('base64url');
  const csrfOf=token=>crypto.createHmac('sha256',secret).update('team-csrf:'+token).digest('hex');
@@ -69,7 +69,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
 
 
  return {
-  session,cookieName:TEAM_COOKIE,warm:async()=>{await store.ready();await sellerBalance?.ready();},
+  session,cookieName:TEAM_COOKIE,warm:async()=>{await store.ready();await sellerBalance?.ready();await identity?.ready();},
   // Team pages and /api/team/*. Returns true when handled.
   async handle(req,res,pathname,loginInput){
    const ownerSurface=pathname.startsWith('/api/admin/team/');
@@ -78,8 +78,39 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
     pathname='/api/team/'+pathname.slice('/api/admin/team/'.length);
     if(/^\/api\/team\/(?:login|logout|me|shell\.js|activity\/heartbeat)(?:\/|$)/.test(pathname))return json(res,404,{error:'Tapılmadı.'}),true;
    }
+   if(pathname==='/api/team/identity'||pathname.startsWith('/api/team/identity/')){
+    res.setHeader('Cache-Control','private, no-store');
+    res.setHeader('X-Content-Type-Options','nosniff');
+    if(!identity){json(res,503,{code:'IDENTITY_UNAVAILABLE'});return true;}
+    const route=pathname.slice('/api/team/identity'.length),method=req.method;
+    try{
+     if(ownerSurface){
+      const actor={role:'owner',login:'owner'};
+      if(route===''&&method==='GET'){json(res,200,await identity.list(actor));return true;}
+      if(!['/review','/image'].includes(route)||method!=='POST'){json(res,405,{code:'IDENTITY_REQUEST'});return true;}
+      if(!ownerMutation(req,res))return true;
+      const input=await body(req);
+      if(route==='/image'){
+       const bytes=await identity.reveal(actor,input.documentId);
+       res.writeHead(200,{'Content-Type':'image/webp','Content-Length':bytes.length,'Cross-Origin-Resource-Policy':'same-origin'});
+       res.end(bytes);return true;
+      }
+      json(res,200,await identity.review(actor,input));return true;
+     }
+     if(['/review','/image'].includes(route)){json(res,403,{code:'IDENTITY_FORBIDDEN'});return true;}
+     const s=await session(req);
+     if(!s||s.invalid){json(res,401,{code:'IDENTITY_FORBIDDEN'});return true;}
+     const actor=actorOf(s);
+     if(route===''&&method==='GET'){json(res,200,await identity.self(actor));return true;}
+     if(!['/accept','/upload'].includes(route)||method!=='POST'){json(res,405,{code:'IDENTITY_REQUEST'});return true;}
+     if(!mutationOk(req,s)){json(res,403,{code:'IDENTITY_FORBIDDEN'});return true;}
+     const result=route==='/accept'?await identity.accept(actor,await body(req)):
+      await identity.upload(actor,req.headers['x-identity-request'],await readRawBody(req,8*1024*1024),req.headers['content-type']);
+     json(res,200,result);return true;
+    }catch(e){json(res,e.status||503,{code:/^IDENTITY_[A-Z_]+$/.test(e.code||'')?e.code:e.status===413?'IDENTITY_SIZE':'IDENTITY_UNAVAILABLE'});return true;}
+   }
    // Code only (no data): the owner admin shell also loads team-v2 (Problem bildir, info-request badges, templates).
-   if(['/team-shell.js','/team-login.js','/team-admin.js','/team-i18n.js','/team-v2.js','/team-v2.css','/team-chat.js','/team-chat.css','/admin-mobile-v2.js','/admin-mobile-v2.css','/team-seller-finance.js','/team-seller-finance.css','/team-seller-balance.js','/team-seller-balance.css','/netflix-registry-admin.js','/netflix-registry-admin.css','/team-settings-page.js','/team-settings-page.css'].includes(pathname)&&req.method==='GET')return serve(res,pathname.slice(1)),true;
+   if(['/team-shell.js','/team-login.js','/team-admin.js','/team-i18n.js','/team-v2.js','/team-v2.css','/team-chat.js','/team-chat.css','/admin-mobile-v2.js','/admin-mobile-v2.css','/team-seller-finance.js','/team-seller-finance.css','/team-seller-balance.js','/team-seller-balance.css','/netflix-registry-admin.js','/netflix-registry-admin.css','/team-settings-page.js','/team-settings-page.css','/team-identity-ui.js'].includes(pathname)&&req.method==='GET')return serve(res,pathname.slice(1)),true;
    // Admin shell code files (no data) for a valid team session; the owner path is untouched.
    if(req.method==='GET'&&!req.adminSession&&SHELL_ASSETS.has(pathname)){const s=await session(req);if(s&&!s.invalid)return serve(res,pathname.slice(1)),true;}
    if(pathname==='/admin/komanda'&&req.method==='GET'){res.writeHead(302,{Location:await isOwnerSession(req)?'/admin.html#komanda':'/','Cache-Control':'no-store'});res.end();return true;}
@@ -88,7 +119,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
    if(pathname==='/team/'&&req.method==='GET'){res.writeHead(302,{Location:'/team','Cache-Control':'no-store'});res.end();return true;}
    // Team members open the owner's admin shell; team-shell.js filters the menu and skips owner-only calls.
    if(pathname==='/team'&&req.method==='GET'){const s=await session(req);if(!s||s.invalid){const thread=new URL(req.url,'http://local').searchParams.get('supportThread');const next=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(thread||'')?'?next='+encodeURIComponent('/team?supportThread='+thread):'';res.writeHead(302,{Location:'/login.html'+next,'Cache-Control':'no-store'});res.end();return true;}return serve(res,'admin.html','<script src="/api/team/shell.js"></script><script src="/team-i18n.js?v=bulk-replacement-1"></script><script src="/team-shell.js?v=tb-1"></script>'),true;}
-   if(pathname==='/api/team/shell.js'&&req.method==='GET'){const s=await session(req);res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});let profile=null;if(s&&!s.invalid&&v2)profile=await v2.profile(s).catch(()=>null);return res.end(s&&!s.invalid?'window.MirpanelTeam='+JSON.stringify({id:s.id,login:s.login,role:s.role,views:teamViewsFor(s),routes:CLIENT_ROUTES[s.role],lang:profile?.lang||null,profile,csrfToken:s.csrfToken}).replace(/</g,'\\u003c')+';':'window.MirpanelTeam=null;'),true;}
+   if(pathname==='/api/team/shell.js'&&req.method==='GET'){const s=await session(req);res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});let profile=null,identityReminder=null;if(s&&!s.invalid&&v2)profile=await v2.profile(s).catch(()=>null);if(s&&!s.invalid&&identity)identityReminder=await identity.reminder(s).catch(()=>null);return res.end(s&&!s.invalid?'window.MirpanelTeam='+JSON.stringify({id:s.id,login:s.login,role:s.role,views:teamViewsFor(s),routes:CLIENT_ROUTES[s.role],lang:profile?.lang||null,profile,identityReminder,csrfToken:s.csrfToken}).replace(/</g,'\\u003c')+';':'window.MirpanelTeam=null;'),true;}
    if(pathname===NETFLIX_REGISTRY_PATH&&registry){
     res.setHeader('Cache-Control','private, no-store');
     const query=new URL(req.url,'http://x').searchParams,december=query.get('decemberFix')==='1',stockHistory=query.get('stockHistory')==='1';

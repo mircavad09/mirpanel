@@ -9,7 +9,7 @@
 }
 .teamSettingsPage .teamSettingsHeader { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .teamSettingsPage h2 { margin:0; font-size:16px; font-weight:700; }
-.teamSettingsPage .teamSettingsHeader button { width:32px; height:32px; padding:0; }
+.teamSettingsPage .teamSettingsHeader button { width:32px; height:32px; min-width:32px; min-height:32px; padding:0; }
 .teamSettingsPage nav {
   display:flex;
   gap:4px;
@@ -103,3 +103,69 @@
 
 .teamSettingsModal{position:fixed;inset:12px 0 auto;margin:0 auto;box-sizing:border-box;width:min(calc(100% - 20px),580px);max-height:calc(100dvh - 24px);padding:0;overflow:auto;overscroll-behavior:contain;border:1px solid #2b313a;border-radius:12px;background:#16181c;color:#eee}
 .teamSettingsModal::backdrop{background:rgba(0,0,0,.6)}
+
+.teamSettingsModal{width:min(calc(100% - 20px),540px);background:#131519}
+.teamSettingsPage{width:calc(100% - 24px);max-width:none}
+.teamSettingsPage nav{border-width:0 0 1px;border-radius:0;background:none;gap:0;padding:0}
+.teamSettingsPage nav .btn{border:0;border-radius:0;border-bottom:2px solid transparent;font-weight:500;white-space:nowrap}
+.teamSettingsPage nav [aria-current=true]{background:none;color:#eee;border-color:#f5c400}
+.teamSettingsPage .btn{display:inline-flex;gap:5px;align-items:center;justify-content:center}
+.teamSettingsPage .btn.primary{width:auto;justify-self:end;padding:9px 12px}
+.teamSettingsPage .btn:disabled{opacity:.45;cursor:not-allowed}
+.teamSettingsIcon{width:15px;height:15px;flex:none;fill:none;stroke:#a2a9b3;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.6}
+.teamSettingsCount{background:#2a3039;color:#fff;border-radius:12px;padding:0 5px;font-size:11px}
+.teamSettingsPage .teamSettingsWork{background:#0f1216;padding:3px;border-radius:8px;gap:3px}
+.teamSettingsPage .teamSettingsWork button{background:none;border:0;color:#9aa0a6}
+.teamSettingsPage .teamSettingsWork [aria-pressed=true]{background:#24282f;color:#eee}
+.teamSettingsPage .teamSettingsWork [aria-pressed=true]::before{content:'';width:6px;height:6px;border-radius:50%;background:#3ddc84}
+.teamSettingsPage .teamSettingsWork [data-value=busy][aria-pressed=true]::before{background:#f5c400}
+.teamSettingsPage .teamSettingsWork [data-value=offline][aria-pressed=true]::before{background:#8f98a5}
+.teamSettingsAvatarHolder{position:relative;flex:none;height:46px}
+.teamSettingsPage .teamAvatarLarge,.teamIdentityAvatar{width:46px;height:46px;border:1px solid #f5c400;display:grid;place-items:center;flex:none;background:#20252c;border-radius:50%;overflow:hidden}
+.teamSettingsPage .teamAvatarLarge img,.teamIdentityAvatar img{width:100%;height:100%;object-fit:cover;min-height:0}
+.teamSettingsPage .teamSettingsPhotoLink{position:absolute;right:-3px;bottom:-2px;display:grid;place-items:center;width:19px;height:19px;min-width:0;min-height:0;padding:0;background:#2a3038;border:1px solid #494f59;border-radius:50%}
+.teamSettingsPhotoLink .teamSettingsIcon{width:12px;height:12px}
+.teamSettingsLogin{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+.teamSettingsProfileVerified{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:4px}
+.teamSettingsPage [hidden]{display:none!important}
+.teamIdentityHeader,.teamIdentityAgreement,.teamIdentityMember summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.teamIdentityHeader div,.teamIdentityAgreement div,.teamIdentityMember summary div{min-width:0;overflow-wrap:anywhere}
+.teamIdentityHeader small,.teamIdentityFront small,.teamIdentityAgreement small,.teamIdentityMember small{display:block;margin-top:3px}
+.teamIdentityFront,.teamIdentityReviewInfo{display:grid;grid-template-columns:minmax(104px,34%) minmax(0,1fr);align-items:center;gap:12px}
+.teamSettingsPage .teamIdentityPhoto{position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px;width:100%;aspect-ratio:1.59;background:#0f1216;border:1px dashed #404751;border-radius:10px;overflow:hidden;padding:0}
+.teamIdentityPhoto.is-concealed{background:#30343d}
+.teamIdentityPhoto img{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#0f1216}
+.teamIdentityAgreement{background:#0f1216;border:1px solid #2f353e;border-radius:10px;padding:9px 10px}
+.teamIdentityAgreement .btn{flex:none}
+.teamIdentityAgreement.is-accepted{border-color:#24553d}
+.teamIdentityAgreement.is-accepted small,.teamIdentityState.is-verified{color:#49d989}
+.teamIdentityState{font-size:11px;color:#abb2bb;white-space:nowrap}
+.teamIdentityState.is-pending,.teamIdentityReminder{color:#f5c400}
+.teamIdentityState.is-rejected,.teamIdentityError{color:#ff9d9d}
+.teamSettingsPage .teamIdentityError{margin:0;color:#ff9d9d}
+.teamSettingsCard footer,.teamIdentityMember footer{display:flex;justify-content:flex-end;align-items:center;gap:6px;flex-wrap:wrap}
+.teamIdentityMember summary{justify-content:flex-start;cursor:pointer;list-style:none}
+.teamIdentityMember summary::-webkit-details-marker{display:none}
+.teamIdentityMember summary .teamIdentityState{margin-inline-start:auto}
+.teamIdentityMember:not([open])>:not(summary){display:none}
+.teamIdentityMember[open] summary{margin-bottom:10px}
+.teamIdentityMember footer{margin-top:10px}
+.teamIdentityMeta{display:grid;gap:5px}
+.teamSettingsPage .teamIdentityMember footer select{width:auto;max-width:100%}
+.teamIdentityMember .teamIdentityPhoto:has(.teamIdentityReveal){grid-column:1/-1;max-height:45vh;aspect-ratio:auto;height:220px}
+.teamAgreementDialog{position:fixed;inset:0;margin:auto;width:min(calc(100% - 24px),520px);max-height:min(calc(100dvh - 24px),650px);padding:0;border:1px solid #333a44;border-radius:12px;background:#15181d;color:#eee;overflow:hidden}
+.teamAgreementDialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:0}
+.teamAgreementDialog::backdrop{background:rgba(0,0,0,.74)}
+.teamAgreementDialog header,.teamAgreementDialog footer{padding:12px 14px}
+.teamAgreementDialog footer{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid #2f353e}
+.teamAgreementScroll{min-height:0;overflow:auto;overscroll-behavior:contain;padding:12px 16px;background:#101215;font-size:13px;line-height:1.55}
+.teamAgreementScroll h3{font-size:13px;margin:12px 0 4px}
+.teamAgreementScroll p,.teamAgreementScroll ul{margin:0 0 8px}
+.teamAgreementScroll ul{padding-inline-start:18px}
+.teamAgreementScroll .teamAgreementWarning{background:#321b1c;border-inline-start:3px solid #ff6b6b;border-radius:4px;padding:8px}
+@media(max-width:600px){
+ .teamSettingsModal{inset:0;margin:0;width:100%;height:100dvh;max-width:none;max-height:none;border:0;border-radius:0}
+ .teamSettingsPage nav .btn{font-size:11.5px}
+ .teamAgreementDialog{inset:auto 0 0;margin:0;width:100%;max-width:none;max-height:88dvh;border-radius:16px 16px 0 0}
+ .teamSettingsPage :where(input:not([type=checkbox]):not([type=file]),textarea){font-size:16px}
+}

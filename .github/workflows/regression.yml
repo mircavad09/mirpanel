@@ -41,6 +41,7 @@ jobs:
           node-version: '24'
       - run: npm ci --ignore-scripts
       - run: npm ci --prefix mirpanel-admin --ignore-scripts
+      - run: npm ci --prefix receipt-worker --ignore-scripts
       - run: npx playwright install --with-deps chromium webkit
       - run: psql -h 127.0.0.1 -U shop_test -d postgres -v ON_ERROR_STOP=1 -c 'create role anon; create role authenticated; create role service_role bypassrls;'
       - run: npm run test:regression

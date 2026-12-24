@@ -20,15 +20,25 @@
  let csrfCache=team?.csrfToken||'';
  if(team)document.addEventListener('mirpanel:team-session-renewed',()=>{csrfCache=team.csrfToken;});
  async function csrf(fresh=false){if(csrfCache&&!fresh)return csrfCache;const r=await fetch(team?'/api/team/me':'/api/session',{credentials:'same-origin',cache:'no-store'});const d=await r.json().catch(()=>({}));csrfCache=d.csrfToken||'';if(team)team.csrfToken=csrfCache;return csrfCache;}
- async function api(path,{method='GET',body,raw}={},retried=false){
+ async function api(path,{method='GET',body,raw,media,identityRequest,image=false,signal}={},retried=false){
   const headers={};if(method!=='GET'){headers['X-CSRF-Token']=await csrf(retried);if(!raw)headers['Content-Type']='application/json';else headers['Content-Type']='application/octet-stream';}
+  if(media)headers['Content-Type']=media;
+  if(identityRequest)headers['X-Identity-Request']=identityRequest;
   const endpoint=team?path:path.replace(/^\/api\/team\//,'/api/admin/team/');
-  const r=await fetch(endpoint,{method,credentials:'same-origin',cache:'no-store',headers,body:raw||(body===undefined?undefined:JSON.stringify(body))});
+  const r=await fetch(endpoint,{method,credentials:'same-origin',cache:'no-store',headers,signal,body:raw||(body===undefined?undefined:JSON.stringify(body))});
   // The session cookie may have been re-issued (another tab signed in): refresh the token once.
-  if(r.status===403&&method!=='GET'&&!retried)return api(path,{method,body,raw},true);
+  if(r.status===403&&method!=='GET'&&!retried)return api(path,{method,body,raw,media,identityRequest,image,signal},true);
+  if(r.ok&&image){
+   if(r.headers.get('content-type')!=='image/webp')throw Object.assign(Error('Image unavailable'),{code:'IDENTITY_UNAVAILABLE'});
+   return r.blob();
+  }
   const d=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error((team&&i18n?.error(d.error,r.status,d.code))||d.error||t('common.error')),{status:r.status,code:d.code});return d;
  }
  const toast=(msg,kind='')=>{const n=el('div',{class:'teamToast'+(kind?' is-'+kind:''),role:kind==='error'?'alert':'status'},msg);document.body.append(n);setTimeout(()=>n.remove(),kind==='error'?6000:4000);};
+ if(team?.identityReminder){
+  const key='mirpanel.identity-reminder:'+team.id+':'+team.identityReminder;
+  try{if(!sessionStorage.getItem(key)){sessionStorage.setItem(key,'1');toast(team.role==='seller'?'Submit your ID card in Settings.':'Şəxsiyyət vəsiqənizi Tənzimləmələr bölməsindən göndərin.');}}catch{}
+ }
  const dialog=(title,...body)=>{const d=el('dialog',{class:'teamDialog'});d.append(el('h2',{},title),...body);document.body.append(d);d.addEventListener('close',()=>d.remove());d.showModal();return d;};
  if(!team){
   window.MirpanelTeamPreferences={value:null,apply(value){this.value=value;document.dispatchEvent(new Event('mirpanel:team-preferences'));},
@@ -80,15 +90,10 @@
   if(!active){const close=settingsClose;settingsClose=null;close?.();return;}
   if(settingsClose)return;
   try{
-   if(team){
-    const module=await import('/team-settings-page.js?v=seller-english-1');
-    if(turn!==settingsTurn||location.hash!==settingsHash)return;
-    settingsClose=module.openTeamSettings({api,profile:openProfile,tab,toast,token:window.MirpanelTeamVerificationToken,onClose:goBackFromSettings});
-   }else{
-    const panel=await openProfile(null,goBackFromSettings);
-    if(turn!==settingsTurn||location.hash!==settingsHash){panel?.();return;}
-    settingsClose=panel;
-   }
+   const module=await import('/team-settings-page.js?v=vs-1');
+   if(turn!==settingsTurn||location.hash!==settingsHash)return;
+   settingsClose=module.openTeamSettings({api,profile:(host,unused,role)=>openProfile(host,role,module.profilePhotoIcon),
+    tab,toast,token:window.MirpanelTeamVerificationToken,onClose:goBackFromSettings,ownerSecurity:team?null:ownerProductMessages});
   }catch{toast(t('common.error'),'error');}
  }
  function openSettings(tab){
@@ -98,43 +103,9 @@
  addEventListener('popstate',()=>void syncSettings());
  addEventListener('hashchange',()=>void syncSettings());
  addEventListener('admin-community-view',()=>queueMicrotask(()=>{if(location.hash!==settingsHash&&settingsClose)void syncSettings();}));
- async function openProfile(host,onClose,roleLabel){
-  let p;try{p=await api('/api/team/profile');}catch(e){toast(e.message,'error');return;}const avatarKey=p.key||(team?team.id:'owner');
-  const first=el('input',{name:'firstName',maxlength:40,autocomplete:'given-name'}),last=el('input',{name:'lastName',maxlength:40,autocomplete:'family-name'});first.value=p.firstName;last.value=p.lastName;
-  const photo=el('span',{class:'teamAvatar teamAvatarLarge'});const paint=x=>{photo.replaceChildren(x.hasAvatar?el('img',{src:'/api/team/avatar/'+avatarKey+'?v='+x.avatarVersion,alt:''}):x.initials);};paint(p);
-  const email=el('input',{name:'email',readonly:'',type:'email'});email.value=team?(team.login||''):(p.email||'');email.readOnly=true;
-  const photoTypes=host?['image/jpeg','image/png','image/webp']:['image/jpeg','image/png'];
-  const file=el('input',{type:'file',accept:photoTypes.join(','),name:'avatar'}),error=el('p',{class:'formError',role:'alert'});
-  const save=el('button',{class:'btn primary',type:'submit'},i18n?.t('settings.save')||'Saxla'),close=el('button',{class:'btn',type:'button'},t('common.close'));
-  const form=el('form',{class:'teamSettingsForm'},el('label',{},host?i18n.settings('firstName'):i18n?.t('settings.firstName')||'Göstərilən ad',first),el('label',{},i18n?.t('settings.lastName')||'Soyad',last),el('label',{},host?i18n.settings('login'):t('settings.email'),email),
-   el('div',{class:'teamAvatarRow'},photo,el('label',{},i18n?.t('settings.avatar')||'Profil şəkli',file)),el('small',{},i18n?.t('settings.avatarHint')||''),error,el('div',{class:'teamDialogActions'},close,save));
-  const d=host?null:dialog(i18n?.t('settings.title')||'Profil tənzimləmələri',form);
-  if(d&&onClose){
-   d.classList.add('teamDialogSettings');
-   void import('/team-settings-page.js?v=seller-english-1').then(module=>{
-    if(d.isConnected)form.prepend(module.chatLanguageField(api,e=>toast(e.message,'error')));
-   }).catch(()=>{});
-   const notices=el('details',{},el('summary',{},'Bildirişlər'));form.prepend(notices);
-   notices.addEventListener('toggle',async()=>{
-    if(!notices.open||notices.dataset.loaded)return;
-    notices.dataset.loaded='true';
-    try{
-     const prefs=await api('/api/team/settings');
-     const save=async(key,value)=>window.MirpanelTeamPreferences.apply(await api('/api/team/settings',{method:'POST',body:{[key]:value}}));
-     for(const [key,label] of [['notify_order','Yeni sifariş'],['notify_stock','Stok bitib'],['notify_expiry','Hesabın bitməsi'],['notify_daily','Gündəlik xülasə'],['sound_order','Yeni sifariş səsi'],['sound_chat','Yeni çat mesajı']]){
-      const field=el('input',{type:'checkbox',role:'switch'});field.checked=!!prefs[key];
-      field.onchange=async()=>{field.disabled=true;try{await save(key,field.checked);}catch(e){field.checked=!field.checked;toast(e.message,'error');}finally{field.disabled=false;}};
-      notices.append(el('label',{},label,field));
-      if(key==='notify_stock'){
-       const threshold=el('input',{type:'number',min:1,max:100,step:1});threshold.value=prefs.stock_threshold;
-       threshold.onchange=async()=>{threshold.disabled=true;try{await save('stock_threshold',Number(threshold.value));}catch(e){threshold.value=window.MirpanelTeamPreferences.value?.stock_threshold??prefs.stock_threshold;toast(e.message,'error');}finally{threshold.disabled=false;}};
-       notices.append(el('label',{},'Stok həddi',threshold));
-      }
-     }
-    }catch(e){delete notices.dataset.loaded;toast(e.message,'error');}
-   });
+ function ownerProductMessages(){
    const config=el('details',{},el('summary',{},'Şifrə yanlışdır · Məhsul mesajları'));
-   const rows=el('div',{}),status=el('p',{role:'status'});config.append(rows,status);form.prepend(config);
+   const rows=el('div',{}),status=el('p',{role:'status'});config.append(rows,status);
    const draw=async()=>{
     rows.replaceChildren();
     const {links}=await api('/api/team/reset-links');
@@ -153,27 +124,31 @@
     }
    };
    config.addEventListener('toggle',()=>{if(config.open&&!rows.childElementCount)void draw().catch(e=>status.textContent=e.message);});
-   d.addEventListener('close',()=>{if(location.hash===settingsHash&&d.dataset.routeClose!=='1')onClose();});
-  }
-  if(host){
-   const name=el('strong',{},p.displayName||[p.firstName,p.lastName].filter(Boolean).join(' ')||team.login);
-   const changePhoto=el('button',{type:'button',class:'teamSettingsPhotoLink'},lang()==='az'?'📷 Şəkli dəyiş':'📷 Change photo');
-   changePhoto.onclick=()=>file.click();
-   file.hidden=true;
-   form.replaceChildren(
-    el('div',{class:'teamSettingsProfileHeader'},photo,el('div',{},name,el('div',{class:'teamSettingsRole'},roleLabel),changePhoto)),
-    file,el('small',{},i18n.t('settings.avatarHint')),
-    el('div',{class:'teamSettingsSplit'},el('label',{},i18n.settings('firstName'),first),el('label',{},i18n.t('settings.lastName'),last)),
-    el('label',{},i18n.settings('login'),email),error,save);
-   host.replaceChildren(form);
-   form.addEventListener('team-profile-saved',e=>{name.textContent=e.detail.displayName||[first.value,last.value].filter(Boolean).join(' ')||team.login;});
-  }else close.onclick=()=>d.close();
+   return config;
+ }
+ async function openProfile(host,roleLabel,photoIcon){
+  const panelLang=team?.role==='seller'?'en':'az',label=key=>i18n.t(key,panelLang),en=panelLang==='en';
+  let p;try{p=await api('/api/team/profile');}catch(e){toast(e.message,'error');return;}const avatarKey=p.key||(team?team.id:'owner');
+  const first=el('input',{name:'firstName',maxlength:40,autocomplete:'given-name'}),last=el('input',{name:'lastName',maxlength:40,autocomplete:'family-name'});first.value=p.firstName;last.value=p.lastName;
+  const photo=el('span',{class:'teamAvatar teamAvatarLarge'});const paint=x=>{photo.replaceChildren(x.hasAvatar?el('img',{src:'/api/team/avatar/'+avatarKey+'?v='+x.avatarVersion,alt:''}):x.initials);};paint(p);
+  const email=el('input',{name:'email',readonly:'',type:team?'text':'email'});email.value=team?(team.login||''):(p.email||'');email.readOnly=true;
+  const photoTypes=['image/jpeg','image/png','image/webp'];
+  const file=el('input',{type:'file',accept:photoTypes.join(','),name:'avatar',hidden:''}),error=el('p',{class:'formError',role:'alert'});
+  const save=el('button',{class:'btn primary',type:'submit'},label('settings.save'));
+  const name=el('strong',{},p.displayName||[p.firstName,p.lastName].filter(Boolean).join(' ')||team?.login||'Admin');
+  const changePhoto=el('button',{type:'button',class:'teamSettingsPhotoLink','aria-label':label('settings.avatar'),title:label('settings.avatarHint')},photoIcon());
+  changePhoto.onclick=()=>file.click();
+  const form=el('form',{class:'teamSettingsForm'},
+   el('div',{class:'teamSettingsProfileHeader'},el('div',{class:'teamSettingsAvatarHolder'},photo,changePhoto),el('div',{},name,el('div',{class:'teamSettingsRole'},roleLabel))),
+   file,el('div',{class:'teamSettingsSplit'},el('label',{},en?'First name':'Ad',first),el('label',{},label('settings.lastName'),last)),
+   el('div',{class:'teamSettingsLogin'},el('label',{},team?(en?'Login':'Giriş adı'):label('settings.email'),email),save),error);
+  if(!host.isConnected)return;
+  host.replaceChildren(form);
   file.onchange=async()=>{error.textContent='';const f=file.files[0];if(!f)return;
-   if(f.size>2*1024*1024){error.textContent=i18n?.t('settings.tooLarge');file.value='';return;}
-   if(!photoTypes.includes(f.type)){error.textContent=i18n?.t('settings.badType');file.value='';return;}
-   try{const x=await api('/api/team/avatar',{method:'POST',raw:await small256(f)});paint(x);if(team)team.profile=x;void paintBrand(true);toast(i18n?.t('settings.uploaded'));}catch(e){error.textContent=e.message;}finally{file.value='';}};
-  form.onsubmit=async e=>{e.preventDefault();error.textContent='';save.disabled=true;try{const x=await api('/api/team/profile',{method:'POST',body:{firstName:first.value,lastName:last.value}});if(team)team.profile=x;if(host)form.dispatchEvent(new CustomEvent('team-profile-saved',{detail:x}));void paintBrand(true);toast(i18n?.t('settings.saved'));d?.close();}catch(err){error.textContent=err.message;}finally{save.disabled=false;}};
-  return d?()=>{d.dataset.routeClose='1';d.close();}:null;
+   if(f.size>2*1024*1024){error.textContent=label('settings.tooLarge');file.value='';return;}
+   if(!photoTypes.includes(f.type)){error.textContent=label('settings.badType');file.value='';return;}
+   try{const x=await api('/api/team/avatar',{method:'POST',raw:await small256(f)});paint(x);if(team)team.profile=x;void paintBrand(true);toast(label('settings.uploaded'));}catch(e){error.textContent=e.message;}finally{file.value='';}};
+  form.onsubmit=async e=>{e.preventDefault();error.textContent='';save.disabled=true;try{const x=await api('/api/team/profile',{method:'POST',body:{firstName:first.value,lastName:last.value}});if(team)team.profile=x;name.textContent=x.displayName||[first.value,last.value].filter(Boolean).join(' ')||team?.login||'Admin';void paintBrand(true);toast(label('settings.saved'));}catch(err){error.textContent=err.message;}finally{save.disabled=false;}};
  }
 
  // Order cards: info-request state badge and "Problem bildir".
