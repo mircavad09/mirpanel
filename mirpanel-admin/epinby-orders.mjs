@@ -53,19 +53,25 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
  async function configure(db,row,products){
   await db.query(`insert into ${S}api_suppliers(id,name,base_url,key_cipher,test_path) values($1,'Epinby','https://epinby.com',$2,'/api/v1/getMe')
    on conflict(id) do update set key_cipher=excluded.key_cipher`,[providerId,row.api_key_cipher]);
+  // Preserve the last mapping for a repeated product/plan, as in the serial loop.
+  const mappings=new Map();
   for(const p of products){
    for(const [i,plan] of (p.plans||[]).entries()){
     const supplier=epinbyPlan(p,plan);if(!supplier)continue;
-    await db.query(`insert into ${S}api_mappings(product_id,plan_key,supplier_id,settings,active) values($1,$2,$3,$4,$5)
-    on conflict(product_id,plan_key) do update set settings=excluded.settings,active=excluded.active,supplier_id=excluded.supplier_id`,
-    [p.id,planKey(plan,i),providerId,{provider:'epinby',...supplier},p.active!==false&&plan.active!==false&&p.soldOut!==true]);
+    const key=planKey(plan,i);
+    mappings.set(JSON.stringify([p.id,key]),{product_id:p.id,plan_key:key,settings:{provider:'epinby',...supplier},active:p.active!==false&&plan.active!==false&&p.soldOut!==true});
    }
   }
+  if(mappings.size)await db.query(`insert into ${S}api_mappings as current_map(product_id,plan_key,supplier_id,settings,active)
+   select product_id,plan_key,$2::uuid,settings,active from jsonb_to_recordset($1::jsonb) m(product_id text,plan_key text,settings jsonb,active boolean)
+   on conflict(product_id,plan_key) do update set settings=excluded.settings,active=excluded.active,supplier_id=excluded.supplier_id
+   where (current_map.settings,current_map.active,current_map.supplier_id) is distinct from (excluded.settings,excluded.active,excluded.supplier_id)`,
+   [JSON.stringify([...mappings.values()]),providerId]);
  }
- async function synchronize(db){
+ async function synchronize(db,catalog){
   if(!(await db.query("select to_regclass('"+U+"') n")).rows[0].n)return false;
   const row=await credentials(db);if(row?.last_status!=='confirmed'||!row.webhook_secret_cipher)return false;
-  await configure(db,row,(await loadCatalog()).products);return true;
+  await configure(db,row,(catalog??await loadCatalog()).products);return true;
  }
  async function preflight(db,p,plan,quantity,values,index=0){
   const supplier=epinbyPlan(p,plan);
@@ -279,10 +285,10 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
    where u.state in ('queued','checking') order by e.received_at limit 100`)).rows;
   for(const event of events)await record(db,event,JSON.parse(security.decryptSecret(event.payload_cipher)));
  }
- async function run(db){
+ async function run(db,catalog){
   if(!(await db.query("select to_regclass('"+U+"') n")).rows[0].n)return;
   const credentialsRow=await credentials(db);if(credentialsRow?.last_status!=='confirmed'||!credentialsRow.webhook_secret_cipher)return;
-  if(Date.now()-synchronizedAt>=60000){synchronizedAt=Date.now();try{await synchronize(db);}catch{console.warn('EPINBY_MAPPING_REFRESH_RETRY');}}
+  if(catalog){synchronizedAt=Date.now();try{await synchronize(db,catalog);}catch{console.warn('EPINBY_MAPPING_REFRESH_RETRY');}}
   await reconcileEvents(db);
   await prepare(db);
   const c=await db.connect();let unit;
@@ -356,10 +362,19 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
   }return codes?{message:codes.join('\n'),codes,instructions:voucherInstructions(message)}:{message};
  }
  async function drain(){
-  const db=await pool(),lock=await db.connect();let acquired=false;
+  const db=await pool();
+  // Fetch the catalog before claiming the session. The lock still protects
+  // mapping changes and the entire dispatch; run rechecks credentials.
+  let catalog;
+  if(Date.now()-synchronizedAt>=60000&&(await db.query("select to_regclass('"+U+"') n")).rows[0].n){
+   const row=await credentials(db);
+   if(row?.last_status==='confirmed'&&row.webhook_secret_cipher)try{catalog=await loadCatalog();}
+   catch{synchronizedAt=Date.now();console.warn('EPINBY_MAPPING_REFRESH_RETRY');}
+  }
+  const lock=await db.connect();let acquired=false;
   try{
    acquired=(await lock.query('select pg_try_advisory_lock(714025099) acquired')).rows[0].acquired;
-   if(acquired)await run(db);
+   if(acquired)await run(db,catalog);
   }finally{try{if(acquired)await lock.query('select pg_advisory_unlock(714025099)');}finally{lock.release();}}
  }
  async function webhook(raw,headers){
