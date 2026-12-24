@@ -57,7 +57,7 @@ try{for(const engine of ['chrome','webkit']){const b=await(engine==='chrome'?chr
   eq(await answer.isVisible(),false);await question.click();eq(await answer.isVisible(),true);
   await question.press('Enter');eq(await answer.isVisible(),false);
  }
- eq(await details.last().locator('p').textContent(),'Çeki göndərdikdən sonra təsdiq adətən 5–10 dəqiqə çəkir. İş saatlarımız hər gün 11:00–00:00-dır.');
+ eq(await details.last().locator('p').textContent(),'Çeki göndərdikdən sonra təsdiq adətən 5–10 dəqiqə çəkir. İş saatlarımız hər gün 10:00–00:00-dır.');
  eq(await p.getByRole('heading',{name:/^(Balans müraciətləri|Əməliyyat tarixçəsi)$/}).count(),0);
  eq(await p.getByText('Sintetik tarixçə qeydi',{exact:true}).count(),0);
  eq(await faq.getByRole('link',{name:'Ödənişlərim'}).getAttribute('href'),'/profil?tab=odenislerim');
