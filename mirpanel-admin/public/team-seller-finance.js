@@ -450,7 +450,8 @@ export function mountSellerOrderTabs(host,request=financeApi){
   }
   return box;
  }
- async function read(){
+ let revision=null,lastSync=0;
+ async function read(automatic=false){
   const t=++turn,tab=current;
   search.placeholder='🔍 '+tx('search','Sifariş № və ya müştəri adı');search.setAttribute('aria-label',tx('search','Sifariş № və ya müştəri adı'));
   buttons.forEach((button,i)=>button.setAttribute('aria-pressed',String(tabs[i][0]===tab)));
@@ -460,7 +461,13 @@ export function mountSellerOrderTabs(host,request=financeApi){
    const params=new URLSearchParams({tab,page});if(search.value.trim())params.set('search',search.value.trim());if(product)params.set('product',product);
    const key=params.toString();
    list.inert=Boolean(visibleQuery&&visibleQuery!==key);
+   params.set('probe','1');
+   if(automatic&&visibleQuery===key&&revision)params.set('revision',revision);
+   lastSync=Date.now();
    const d=await request('/api/team/seller-orders?'+params);if(t!==turn)return;
+   params.delete('probe');params.delete('revision');
+   if(d.unchanged&&visibleQuery===key){list.inert=false;status.textContent='';return;}
+   revision=d.revision??null;
    if(tab==='pending'&&page===1&&!params.has('search')&&!params.has('product')){
     const ids=new Set(d.items.map(o=>o.id));
     if(seenPending&&[...ids].some(id=>!seenPending.has(id)))window.MirpanelTeamPreferences?.sound?.('order');
@@ -493,7 +500,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
     pageLabel.textContent=page+' / '+pagination.totalPages;
     previous.disabled=page<=1;next.disabled=page>=pagination.totalPages;
    }
-  }catch(e){if(t===turn)status.textContent=localeError(e);}
+  }catch(e){if(t===turn)status.textContent=e.status===503?(english()?'Checking again…':'Yenidən yoxlanılır'):localeError(e);}
   finally{if(t===turn){
    list.removeAttribute('aria-busy');
    previous.disabled=!pagination||page<=1;next.disabled=!pagination||page>=pagination.totalPages;
@@ -504,7 +511,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
  if(window.MirpanelTeam)document.addEventListener('mirpanel:team-preferences',()=>{if(panel.isConnected&&!host.closest('.hidden'))void read();});
  if(window.MirpanelTeam){
   const sync=()=>{if(!panel.isConnected){clearInterval(poll);window.removeEventListener('focus',sync);return;}
-   if(!document.hidden&&!host.closest('.hidden')&&!document.querySelector('.sellerOrderSheet[open]'))void read();
+   if(!document.hidden&&!host.closest('.hidden')&&!document.querySelector('.sellerOrderSheet[open]')&&Date.now()-lastSync>=15000)void read(true);
   };
   const poll=setInterval(sync,15000);window.addEventListener('focus',sync);
  }

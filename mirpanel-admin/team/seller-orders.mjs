@@ -3,14 +3,15 @@ import {customerStatus,deliveryLines} from '../community/order-delivery.mjs';
 import {sellerPlanSignature} from './seller-sale-hook.mjs';
 import {orderAllowed} from './team-access.mjs';
 import {orderCancellationInfo} from '../order-cancellation-info.mjs';
-import {maskedSellerAccount,sellerAccountFields,sellerDeliveryText,sellerOrderSnapshot,updatedSellerAccount,ownSellerDelivery} from './seller-order-account.mjs';
+import {maskedSellerAccount,sellerAccountFields,sellerDeliveryText,sellerOrderSnapshot,ownSellerDelivery} from './seller-order-account.mjs';
 import {readProductMessages} from '../community/ready-stock-product-messages.mjs';
 import {completionActors} from './team-v2.mjs';
 import {renewalPresentations} from '../community/renewal-contract.mjs';
 import {spotifyOwnOrder,spotifyPair,spotifyClaimRows,spotifyClaimTransition} from './spotify-two-sellers.mjs';
 
 const S='mirpanel_community.';
-const day=value=>value&&new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Baku',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value));
+const bakuDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Baku',year:'numeric',month:'2-digit',day:'2-digit'});
+const day=value=>value&&bakuDay.format(new Date(value));
 const amounts=['USD','INR','PKR'];
 const statusKeys=['pending','today','all','cancelled'];
 const terminal=new Set(['cancelled','canceled','refunded','returned','rejected','expired','failed']);
@@ -48,12 +49,22 @@ export function sellerOrderReport(orders,select=()=>true,estimate=false){
  return total;
 }
 
-export async function readSellerOrders(c,{account,grants,catalog,exchange,today,tab,filters,security}){
+export async function readSellerOrders(c,{account,grants,catalog,exchange,today,tab,filters,security,releaseSummary,readPage}){
  const relations=(await c.query("select array(select attname::text from pg_attribute where attrelid=to_regclass('public.payment_orders') and not attisdropped and attname in ('approved_at','fulfillment_cancellation','fulfillment_hold','rejected_at','rejection_reason')) fields,to_regclass('mirpanel_community.order_info_requests') info,to_regclass('mirpanel_community.team_profiles') profiles,to_regclass('mirpanel_community.team_chat_lang_choice') language,to_regclass('mirpanel_community.community_member_numbers') numbers,to_regclass('mirpanel_community.customer_order_deliveries') deliveries,to_regclass('mirpanel_community.shop_lines') shop,to_regclass('mirpanel_community.ready_stock_product_messages') templates,to_regclass('mirpanel_community.seller_tasks') tasks,to_regclass('mirpanel_community.team_product_access') access")).rows[0];
  // Avoid serializing the whole payment row five times per visible order.
  // Field names are fixed here, not supplied by the caller. Legacy fixtures may lack them.
  const optionalText=field=>relations.fields.includes(field)?"(to_jsonb(o."+field+")#>>'{}')":"null::text";
- const {rows}=await c.query(`select o.id,o.order_code,o.status,o.completed_at,o.created_at,${optionalText('approved_at')} approved_at,o.product_id,o.product_title,o.plan_name,o.quantity,o.payment_confirmed,o.checkout_snapshot,
+ // The summary pass needs line metadata, never saved credentials or raw callbacks.
+ const {rows}=await c.query(`select o.id,o.order_code,o.status,o.completed_at,o.created_at,${optionalText('approved_at')} approved_at,o.product_id,o.product_title,o.plan_name,o.quantity,o.payment_confirmed,
+  jsonb_build_object('cartVersion',o.checkout_snapshot->'cartVersion','lineId',o.checkout_snapshot->'lineId',
+   'signature',o.checkout_snapshot->'signature','planSignature',o.checkout_snapshot->'planSignature','stockSignature',o.checkout_snapshot->'stockSignature',
+   'tokenPurchaseCount',o.checkout_snapshot->'tokenPurchaseCount','quantity',o.checkout_snapshot->'quantity',
+   'image',o.checkout_snapshot->'image','productName',o.checkout_snapshot->'productName','planName',o.checkout_snapshot->'planName','deliveryType',o.checkout_snapshot->'deliveryType',
+   'scheduledRenewalDueAt',o.checkout_snapshot->'scheduledRenewalDueAt','scheduledRenewalQueueState',o.checkout_snapshot->'scheduledRenewalQueueState','recoveredRenewal',o.checkout_snapshot->'recoveredRenewal',
+   'epointPayment',jsonb_build_object('state',o.checkout_snapshot#>'{epointPayment,state}','hold',o.checkout_snapshot#>'{epointPayment,hold}',
+    'providerStatus',o.checkout_snapshot#>'{epointPayment,providerStatus}','providerCode',o.checkout_snapshot#>'{epointPayment,providerCode}','cancellationInfo',o.checkout_snapshot#>'{epointPayment,cancellationInfo}','cancelled',o.checkout_snapshot#>'{epointPayment,cancelled}','attemptAbandoned',o.checkout_snapshot#>'{epointPayment,attemptAbandoned}'),
+   'items',(select jsonb_agg((select jsonb_object_agg(k,x->k) from unnest(array['signature','planSignature','stockSignature','productId','productName','title','image','planName','quantity','lineId','deliveryType','renewalKind','renewalOrderCode','renewalDueAt','renewalTimeSource','renewalExpiresOn','renewalBaseExpiresOn','renewalScheduleId','renewalSourceId','previousSubscriptionId','previousOrderCode','netflixPurchase','renewalTimingVersion']) k where x ? k) order by n)
+    from jsonb_array_elements(case when jsonb_typeof(o.checkout_snapshot->'items')='array' then o.checkout_snapshot->'items' else '[]'::jsonb end) with ordinality i(x,n))) checkout_snapshot,
   ${relations.fields.includes('fulfillment_cancellation')?'o.fulfillment_cancellation':'null::jsonb'} fulfillment_cancellation,${optionalText('fulfillment_hold')} fulfillment_hold,${optionalText('rejected_at')} rejected_at,${optionalText('rejection_reason')} rejection_reason,
   ${relations.numbers?'n.member_number::text':'null'} customer_number,
   ${relations.info?`exists(select 1 from ${S}order_info_requests i where i.order_id=o.id and i.status='waiting_customer')`:'false'} needs_info,
@@ -63,7 +74,10 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
   ${relations.numbers?`left join ${S}community_member_numbers n on n.user_id=link.user_id`:''}
   where (o.product_id=any($1::text[]) or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(o.checkout_snapshot->'items')='array'
     then o.checkout_snapshot->'items' else '[]'::jsonb end) x where x->>'productId'=any($1::text[])))
-  order by o.created_at desc,o.id desc`,[grants]);
+  and (o.status is distinct from 'completed' ${relations.fields.includes('fulfillment_cancellation')?'or o.fulfillment_cancellation is not null':''}
+   or exists(select 1 from ${S}team_audit_log a where a.target=o.id::text and a.actor_id=$2::uuid and a.action in ('order.delivery','order.problem'))
+   ${relations.deliveries?`or exists(select 1 from ${S}customer_order_deliveries d where d.order_id=o.id and d.actor in ('seller:'||$2::uuid::text,'team-seller:'||$2::uuid::text))`:''})
+  order by o.created_at desc,o.id desc`,[grants,account]);
  const scoped=[...new Map(rows.filter(o=>orderAllowed(o,grants)).map(o=>[o.id,o])).values()];
  const ids=scoped.map(o=>o.id);
  const pair=grants.includes('spotify')?await spotifyPair(c):[];
@@ -93,6 +107,8 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
  const deliveries=await completionActors(c,ids,{installed:!!relations.deliveries,profiles:!!relations.profiles,credentials:false,sellerView:true});
  const signatures=relations.shop?await c.query(`select order_id,product_id,snapshot->>'lineId' line_id,array_agg(distinct snapshot->>'signature') signatures
   from ${S}shop_lines where order_id=any($1::uuid[]) group by 1,2,3`,[ids]):{rows:[]};
+ const responseTimes=tab==='pending'?await orderResponseTimes(c,scoped.filter(o=>!terminal.has(o.status)&&(!o.completed_at&&o.status!=='completed'||o.password_updated_at)).map(o=>o.id)):new Map();
+ await releaseSummary?.();
  const key=(...parts)=>JSON.stringify(parts);
  const prices=new Map(priceRows.rows.map(r=>[key(r.product_id,r.plan_signature),r]));
  const sales=new Map(salesRows.rows.map(r=>[r.target_id,r]));
@@ -165,7 +181,6 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
    cancellation:state==='cancelled'?{actor:source==='admin'||source==='owner'?'admin':source==='customer'?'customer':source==='system'||source==='verified-provider-status'?'system':null,
     reason:evidence?.reason,at:evidence?.at}:null}];
  });
- const responseTimes=tab==='pending'?await orderResponseTimes(c,orders.filter(o=>['pending','info'].includes(o.state)).map(o=>o.id)):new Map();
  const month=today.slice(0,7),yesterday=day(new Date(today+'T12:00:00+04:00').getTime()-86400000);
  const lastMonth=day(new Date(month+'-01T12:00:00+04:00').getTime()-86400000).slice(0,7);
  const {search='',product='',plan='',period='all'}=filters;
@@ -185,12 +200,25 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
  const page=Number.isSafeInteger(requested)&&requested>0?Math.min(totalPages,requested):1;
  const items=matched.slice((page-1)*pageSize,page*pageSize);
  const originals=new Map(scoped.map(o=>[o.id,o]));
+ const updates=new Map();
  const awaiting=items.some(o=>['pending','info'].includes(o.state));
- const templates=awaiting&&security&&relations.templates?await readProductMessages(c,security,grants):new Map();
+ let templates=new Map();
+ const details=async c=>{
+ if(!security||!items.length)return;
+ const pageRows=(await c.query(`select id,checkout_snapshot from public.payment_orders where id=any($1::uuid[]) limit 50`,[items.map(o=>o.id)])).rows;
+ for(const row of pageRows)originals.get(row.id).checkout_snapshot=row.checkout_snapshot;
+ if(security&&relations.info&&items.length){
+  const rows=(await c.query(`select distinct on(order_id) order_id,update_cipher from ${S}order_info_requests
+   where order_id=any($1::uuid[]) and status='customer_updated' order by order_id,updated_at desc limit 50`,[items.filter(o=>['pending','info'].includes(o.state)).map(o=>o.id)])).rows;
+  for(const row of rows)if(row.update_cipher)try{updates.set(row.order_id,JSON.parse(security.decryptSecret(row.update_cipher)));}catch{}
+ }
+ if(awaiting&&relations.templates)templates=await readProductMessages(c,security,grants);
+ };
+ if(security&&items.length)await (readPage?readPage(details):details(c));
  if(security)for(const o of items){
   const pending=['pending','info'].includes(o.state);
   const raw=originals.get(o.id);
-  const updated=pending?await updatedSellerAccount(c,o.id,security,relations.info||false).catch(()=>null):null;
+  const updated=pending?updates.get(o.id)??null:null;
   o.lines.forEach((line,i)=>{
    let values={email:null,password:null};
    const records=deliveries.get(o.id)??[],latest=records.filter(r=>r.line_index===i).at(-1),assigned=assignments.get(o.id+':'+i);

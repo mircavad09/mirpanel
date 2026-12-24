@@ -81,6 +81,7 @@ import {ensureOrderPlanStop} from '../order-plan-stop.mjs';
 import {ensureScheduledRenewals,createScheduledRenewalWorker,adminScheduledRenewals,scanRenewalRepair,repairSelectedRenewals} from './scheduled-renewals.mjs';
 import {renewalRecoveryReport,publicRecoveryReport} from './renewal-recovery.mjs';
 import {ensureRenewalTiming,createExactRenewalWorker} from './renewal-timing.mjs';
+export const ownerErrorStatus=e=>Number.isInteger(e?.status)&&e.status>=400&&e.status<=599?e.status:503;
 export function createOwnerCommunity(env=process.env,options={}){
  const publicEnabled=env.COMMUNITY_PUBLIC_ENABLED==='true';
  const enabled=env.COMMUNITY_OWNER_ENABLED==='true',origin=env.COMMUNITY_ORIGIN||'https://mirpanel.com';let runtime,initializing,deliveryPending;const sellerRequests=new Map(),supportLimits=new Map(),delegatedRequests=new WeakMap();
@@ -424,6 +425,6 @@ return {async replaceProblemStock(security,actor,input){const r=await init();con
  else if(route==='/api/community/profile'&&b){await repo.ensure(user);await saveProfile(pool,user,b);json(res,200,await repo.profile(user));}
  else if(route==='/api/community/profile-summary'&&req.method==='GET')json(res,200,await customerOrderSummary(pool,user.id));
  else json(res,404,{error:'Tapılmadı.'});return true;
- }catch(e){console.error('OWNER_COMMUNITY_REQUEST_FAILED',e.code||e.status||e.name);if(!res.headersSent)json(res,e.status||503,{error:e.status?e.message:'Xidmət cavab vermədi. Yenidən cəhd edin.',...(e.status&&e.code==='SUPPORT_LOGIN_REQUIRED'?{code:e.code}:{})});else res.end();return true;}}
+ }catch(e){console.error('OWNER_COMMUNITY_REQUEST_FAILED',Number.isInteger(e.status)?e.status:'INTERNAL_SERVER_ERROR');if(!res.headersSent)json(res,ownerErrorStatus(e),{error:Number.isInteger(e.status)?e.message:'Xidmət cavab vermədi. Yenidən cəhd edin.',...(e.status&&e.code==='SUPPORT_LOGIN_REQUIRED'?{code:e.code}:{})});else res.end();return true;}}
  };
 }

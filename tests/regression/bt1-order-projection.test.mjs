@@ -13,6 +13,9 @@ test('BT-1: seller lists read each optional field without converting full order 
    for(const field of fields)assert.equal(sql.includes('o.'+field),available.includes(field),field);
    assert.match(sql,/o\.product_id=any\(\$1::text\[\]\)/);
    assert.match(sql,/x->>'productId'=any\(\$1::text\[\]\)/);
+   assert.match(sql,/checkout_snapshot->'signature'/);
+   assert.match(sql,/'planSignature'/);
+   assert.match(sql,/'stockSignature'/);
    throw done;
   }};
   await assert.rejects(readSellerOrders(db,{grants:['synthetic']}),e=>e===done);

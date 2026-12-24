@@ -37,6 +37,7 @@ import {ensureEpointResults} from './epoint-result.mjs';
 import {readCatalogCosts,readEpinbyOrderCosts} from './epinby-finance.mjs';
 import {createEpinbyPackageCosts} from './epinby-package-costs.mjs';
 import {startSheetCustomerIdSync} from './community/netflix-sheet-customer-id.mjs';
+import {ensureSheetLease} from './community/netflix-sheet-lease.mjs';
 import {adminOrderPage, buildAdminListIndexes} from './community/admin-order-page.mjs';
 import {startNetflixSheetWorker} from './community/netflix-sheet-worker-start.mjs';
 import { createPaymentSystem } from "./payment-api.mjs";
@@ -1717,10 +1718,15 @@ function serveFile(response, name, extraHead = '') {
   fs.createReadStream(file).pipe(response);
 }
 
-const server = http.createServer(async (request, response) => {
+import {runForRoute} from './database-pool.mjs';
+let panelRequests=0;
+const panelStats=setInterval(()=>{console.info('DATABASE_PANEL_REQUESTS',panelRequests);panelRequests=0;},60000);
+panelStats.unref();
+const server = http.createServer((request,response)=>runForRoute(request.url.split('?')[0],async()=>{
   try {
     const requestUrl = new URL(request.url, `http://${request.headers.host || "localhost"}`);
     const pathname = requestUrl.pathname;
+    if(/^\/api\/(?:team|admin|employee|community\/(?:staff|support-workspace))(?:\/|$)/.test(pathname))panelRequests++;
     if(pathname==='/internal/egress-stats'){
       response.setHeader('Cache-Control','private, no-store');
       if(request.method!=='GET')return json(response,405,{error:'GET tələb olunur.'});
@@ -2048,7 +2054,7 @@ const server = http.createServer(async (request, response) => {
       ...(error.code === "GITHUB_ACCESS_FAILED" || error.code === "GITHUB_UPSTREAM_ERROR" ? { code: error.code } : {})
     });
   }
-});
+}));
 
 const teamSettings=createTeamSettings({getPool:()=>ownerCommunity.integrationPool(),enqueueTest:(id,ref)=>ownerCommunity.queueSellerTest(id,ref),send:createOrderMailTransport(process.env,null),origin:config.adminBaseUrl});
 const teamNotify=createTeamNotifyWorker({settings:teamSettings,finance:teamSellerFinance,
@@ -2071,6 +2077,7 @@ const startup=createDeployStartup({
    await teamV2.ready();
    if(publicEnabled&&process.env.ORDER_MAIL_PROVIDER==='resend')await teamSettings.pool();
    if(publicEnabled)await ensurePanel(pool);
+   if(publicEnabled&&process.env.NETFLIX_ROOM_SHEET_ID)await ensureSheetLease(pool);
    if(publicEnabled){
     await adminPush.prepare(pool);
     if(process.env.EPOINT_PRIVATE_KEY?.trim()){

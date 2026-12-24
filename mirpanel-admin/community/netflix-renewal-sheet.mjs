@@ -1,4 +1,5 @@
 import {retryableSheetReason,sheetIssue,sheetReason} from './netflix-sheet-errors.mjs';
+import {sheetTransaction,withSheetLease} from './netflix-sheet-lease.mjs';
 
 // Discover only server-confirmed renewals carrying the checkout marker. The
 // checkpoint holds no credentials and retries independently of order completion.
@@ -86,19 +87,23 @@ async function renewalIdentity(c,security,job){
  return {...member,roomId:room.id,groupId:room.group_id,email:account.email,roomName:room.room_name,roomCode:pin.pin};
 }
 
-export async function writeNextRenewalRoom(pool,security,target,client){
- const c=await pool.connect();
+export async function writeNextRenewalRoom(pool,security,target,client,{leased=false}={}){
+ if(leased)return withSheetLease(pool,false,renew=>writeRenewalJob(pool,security,target,client,renew));
+ return writeRenewalJob(pool,security,target,client);
+}
+async function writeRenewalJob(pool,security,target,client,renew){
+ const c=sheetTransaction(pool,renew);
  try{
-  await c.query('begin');
-  if(!(await c.query('select pg_try_advisory_xact_lock(926110213) locked')).rows[0].locked){await c.query('commit');return false;}
+  await c.start();
+  if(!(await c.query('select pg_try_advisory_xact_lock(926110213) locked')).rows[0].locked){await c.commit();return false;}
   const {rows:[job]}=await c.query(`select p.*,coalesce(s.attempts,0) attempts
     from (${latest}) p left join ${table} s on s.order_id=p.order_id and s.line_index=p.line_index and s.target=$1
     where s.state is null or (s.state='pending' and s.next_at<=now()) order by s.next_at nulls first,p.order_code limit 1`,[target]);
-  if(!job){await c.query('commit');return false;}
+  if(!job){await c.commit();return false;}
   // Lock and recheck the paid order while resolving the current room assignment.
   const paid=await c.query(`select 1 from public.payment_orders o where id=$1 and payment_confirmed
    and status not in ('cancelled','rejected','expired') and to_jsonb(o)->>'fulfillment_cancellation' is null for share`,[job.order_id]);
-  if(!paid.rowCount){await c.query('commit');return false;}
+  if(!paid.rowCount){await c.commit();return false;}
   let state='done',reason=null;
   try{
    const identity=await renewalIdentity(c,security,job);
@@ -107,7 +112,7 @@ export async function writeNextRenewalRoom(pool,security,target,client){
     and exists(select 1 from ${table} s where s.order_id=v.order_id and s.line_index=v.line_index and s.target=$4 and s.state='done')
     order by v.base_expires_on desc,o.created_at desc limit 1`,[job.source_id,job.user_id,job.order_id,target])).rows[0];
    if(previous?.cipher)identity.previous=plain(security,previous.cipher);
-   await client.writeRenewalRoom(identity,plain(security,job.item.detailsCipher));
+   await c.remote(()=>client.writeRenewalRoom(identity,plain(security,job.item.detailsCipher)));
   }catch(error){
    reason=sheetReason(error);
    if(reason==='missing')reason='renewalRoomMissing';
@@ -118,8 +123,7 @@ export async function writeNextRenewalRoom(pool,security,target,client){
    on conflict(order_id,line_index) do update set target=excluded.target,state=excluded.state,reason=excluded.reason,
     attempts=excluded.attempts,next_at=excluded.next_at`,
   [job.order_id,job.line_index,target,state,reason,job.attempts,Math.min(3600,30*2**Math.min(job.attempts,7))]);
-  await c.query('commit');
+  await c.commit();
   return true;
- }catch(error){await c.query('rollback');throw error;}
- finally{c.release();}
+ }catch(error){await c.rollback();throw error;}
 }

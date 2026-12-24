@@ -3,6 +3,7 @@ import {sheetReason,retryableSheetReason} from './netflix-sheet-errors.mjs';
 import {safeCalendarDate} from '../payment-order-lifecycle.mjs';
 import {roomPaidPeriod,shortRoomDate} from './netflix-room-paid-period.mjs';
 import {createHash} from 'node:crypto';
+import {sheetTransaction,withSheetLease} from './netflix-sheet-lease.mjs';
 import {legacyInstalled} from './netflix-room-legacy.mjs';
 import {roomSalesInstalled} from './netflix-room-sale.mjs';
 import {roomStates} from './netflix-room-state.mjs';
@@ -52,12 +53,9 @@ export async function hasOpenRoomPayment(c,room,hasScheduled){
 // Remove only verified expired assignments. The room stays in review until
 // an administrator closes the old Netflix access and releases it for sale.
 export async function detachExpiredNetflixRooms(pool){
- const c=await pool.connect();
- try{
-  await c.query('begin');
-  if(!(await c.query('select pg_try_advisory_xact_lock(714025001) locked')).rows[0].locked||!await roomSalesInstalled(c)){await c.query('commit');return 0;}
-  const hasScheduled=(await c.query("select to_regclass('mirpanel_community.scheduled_renewals') present")).rows[0].present;
-  const candidates=(await c.query(`select r.id from mirpanel_community.netflix_room_units r
+ if(!await roomSalesInstalled(pool))return 0;
+ const hasScheduled=(await pool.query("select to_regclass('mirpanel_community.scheduled_renewals') present")).rows[0].present;
+ const candidates=(await pool.query(`select r.id,r.delivery_id from mirpanel_community.netflix_room_units r
     join mirpanel_community.customer_order_deliveries d on d.id=r.delivery_id
     where to_jsonb(r)->>'deleted_at' is null and d.delivered_at<clock_timestamp()-interval '25 days'
      and not exists(select 1 from public.payment_orders o where o.id=d.order_id
@@ -65,10 +63,17 @@ export async function detachExpiredNetflixRooms(pool){
        or to_jsonb(o)->>'fulfillment_cancellation' is not null
        or o.service_expires_on>=public.payment_baku_date()))
     order by d.delivered_at,r.id`)).rows;
-  let changed=0;
-  for(const {id} of candidates){
+ let changed=0;
+ for(const {id,delivery_id} of candidates){
+  const c=await pool.connect();
+  try{
+   await c.query('begin');
+   if(!(await c.query('select pg_try_advisory_xact_lock(714025001) locked')).rows[0].locked){await c.query('rollback');break;}
    const [room]=await roomStates(c,{roomId:id,lock:true});
-   if(!room?.period?.expiresOn||room.active||room.held||room.synthetic||room.legacy_assignment_id||!room.user_id||!room.member_number||!room.delivery_id)continue;
+   if(!room?.period?.expiresOn||room.active||room.held||room.synthetic||room.legacy_assignment_id||!room.user_id||!room.member_number||room.delivery_id!==delivery_id||
+    (await c.query(`select 1 from public.payment_orders o join mirpanel_community.customer_order_deliveries d on d.order_id=o.id where d.id=$1 and
+     (o.status in ('cancelled','canceled','rejected','expired','refunded','returned','failed')
+      or to_jsonb(o)->>'fulfillment_cancellation' is not null or o.service_expires_on>=public.payment_baku_date())`,[delivery_id])).rowCount){await c.query('rollback');continue;}
    // Checkout takes this same lock before validating and using a renewal
    // source. If it is in progress, leave the room untouched until the next run.
    const sources=new Set([room.delivery_id,room.historical_source_id].filter(Boolean));
@@ -77,14 +82,15 @@ export async function detachExpiredNetflixRooms(pool){
     if(!(await c.query('select pg_try_advisory_xact_lock(hashtextextended($1,0)) locked',
       ['renew-existing:'+room.user_id+':'+source])).rows[0].locked){locked=false;break;}
    }
-   if(!locked||await hasOpenRoomPayment(c,room,hasScheduled))continue;
+   if(!locked||await hasOpenRoomPayment(c,room,hasScheduled)){await c.query('rollback');continue;}
    await c.query(`insert into mirpanel_community.netflix_room_assignment_history(id,room_id,delivery_id,actor,ends_on)
     values(gen_random_uuid(),$1,$2,'system:expired-netflix',$3)`,[id,room.delivery_id,room.period.expiresOn]);
    await c.query(`update mirpanel_community.netflix_room_units set delivery_id=null,sale_reservation_id=null,availability='review' where id=$1`,[id]);
+   await c.query('commit');
    if(++changed>=15)break;
-  }
-  await c.query('commit');return changed;
- }catch(error){await c.query('rollback');throw error;}finally{c.release();}
+  }catch(error){await c.query('rollback');throw error;}finally{c.release();}
+ }
+ return changed;
 }
 export function roomSheetState(room){
  const historicalEnd=safeCalendarDate(room.historical_paid_until);
@@ -102,7 +108,11 @@ export function roomSheetState(room){
  return [linked||delivered?room.member_number??'':'',end,status];
 }
 
-export async function syncRoomSheetBatch(pool,security,target,client,cursor=null){
+export async function syncRoomSheetBatch(pool,security,target,client,cursor=null,{leased=false}={}){
+ if(leased)return withSheetLease(pool,cursor,renew=>syncBatch(pool,security,target,client,cursor,renew));
+ return syncBatch(pool,security,target,client,cursor);
+}
+async function syncBatch(pool,security,target,client,cursor,renew){
  // Permissions, metadata, headers and the first grid read do not need a DB
  // connection. Changes still require the original advisory and room locks.
  let preview,previewError;
@@ -112,11 +122,11 @@ export async function syncRoomSheetBatch(pool,security,target,client,cursor=null
   limit 1`,[target])).rowCount){
   try{preview=await client.previewRooms();}catch(error){previewError=error;}
  }
- const c=await pool.connect();
+ const c=sheetTransaction(pool,renew);
  try{
-  await c.query('begin');
+  await c.start();
   const locked=(await c.query('select pg_try_advisory_xact_lock(926110213) locked')).rows[0].locked;
-  if(!locked){await c.query('rollback');return cursor;}
+  if(!locked){await c.rollback();return cursor;}
   const legacy=await legacyInstalled(c);
   const managed=await roomSalesInstalled(c);
   const history=!!(await c.query("select to_regclass('mirpanel_community.netflix_room_assignment_history') installed")).rows[0].installed;
@@ -199,7 +209,7 @@ export async function syncRoomSheetBatch(pool,security,target,client,cursor=null
    let remote=true;
    try{
     if(previewError)throw previewError;
-    sheet??=await client.open(preview);
+    sheet??=await c.remote(()=>client.open(preview));
     remote=false;
     const account=JSON.parse(security.decryptSecret(room.account_cipher));
     const pin=JSON.parse(security.decryptSecret(room.pin_cipher));
@@ -214,9 +224,12 @@ export async function syncRoomSheetBatch(pool,security,target,client,cursor=null
     const previousIdentity=room.restock_previous_cipher?{...JSON.parse(security.decryptSecret(room.restock_previous_cipher)),memberNumber:member}:
      room.edited_previous_cipher?JSON.parse(security.decryptSecret(room.edited_previous_cipher)):null;
     remote=true;
-    const writeResult=await sheet.upsert([member,room.room_name+' · '+pin.pin,account.email,account.password,end,status,room.id,room.group_id],
+    const writeResult=await c.remote(()=>sheet.upsert([member,room.room_name+' · '+pin.pin,account.email,account.password,end,status,room.id,room.group_id],
      {preserveRenewal:!previousIdentity&&room.preserve_renewal===true,previousIdentity,preservePassword:room.sent?.revision===revision,release:room.release_id?{roomId:room.id,eventId:room.release_id,previousMember:room.previous_member,previousRoom,
-      expiryCleanup:room.release_actor==='system:expired-netflix'&&room.availability==='review'}:null});
+      expiryCleanup:room.release_actor==='system:expired-netflix'&&room.availability==='review'}:null}));
+    if(renew&&!(await c.query(`select 1 from mirpanel_community.netflix_room_units r join mirpanel_community.netflix_room_groups g on g.id=r.group_id
+      where r.id=$1 and r.group_id=$2 and r.delivery_id is not distinct from $3::uuid and r.pin_cipher=$4 and g.account_cipher=$5 and (to_jsonb(r)->>'availability') is not distinct from $6::text for share of r,g`,
+     [room.id,room.group_id,room.delivery_id,room.pin_cipher,room.account_cipher,room.availability])).rowCount)continue;
     if(writeResult?.dateKnown)delete checkpoint.warning;
     await c.query(`insert into ${sync}(room_id,target,sent,retry_at) values($1,$2,$3,clock_timestamp()+interval '15 minutes')
      on conflict(room_id) do update set target=excluded.target,sent=excluded.sent,retry_at=excluded.retry_at,failures=0`,
@@ -238,7 +251,7 @@ export async function syncRoomSheetBatch(pool,security,target,client,cursor=null
      on conflict(room_id) do update set sent=excluded.sent,
       target=excluded.target,retry_at=excluded.retry_at,failures=$4`,[room.id,target,delay,failures,JSON.stringify({error:reason,seen,loggedAt})]);
     if(wide){
-     await c.query('commit');
+     await c.commit();
      // After an ambiguous append failure, re-read hidden column G before retrying.
      return position(room);
     }
@@ -246,8 +259,7 @@ export async function syncRoomSheetBatch(pool,security,target,client,cursor=null
   }
   // Never sort/rewrite the entire sheet in a background sync. Human sorting is
   // resolved by identity on every write; a whole-grid rewrite can erase edits.
-  await c.query('commit');
+  await c.commit();
   return rows.length===25?position(rows.at(-1)):null;
- }catch(error){await c.query('rollback');throw error;}
- finally{c.release();}
+ }catch(error){await c.rollback();throw error;}
 }

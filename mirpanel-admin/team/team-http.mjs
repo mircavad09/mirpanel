@@ -404,7 +404,10 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
      if(pathname.endsWith('seller-finance')&&req.method==='GET')return json(res,200,await finance.view(actor,target,q.get('month'))),true;
      if(pathname.endsWith('seller-finance')&&req.method==='POST')return json(res,200,await finance.save(actor,target,await body(req))),true;
      return json(res,405,{error:'Metod dəstəklənmir.'}),true;
-    }catch(e){return json(res,e.status||503,{error:e.status?e.message:'Əməliyyat hazırda alınmadı.'}),true;}
+    }catch(e){
+     if(e.code==='POOL_BUSY')return json(res,503,{error:'Yenidən yoxlanılır',code:'POOL_BUSY'}),true;
+     return json(res,e.status||503,{error:e.status?e.message:'Əməliyyat hazırda alınmadı.'}),true;
+    }
    }
    // Owner-only Komanda management.
    if(pathname==='/api/team/accounts'||pathname.startsWith('/api/team/accounts/')||pathname==='/api/team/audit'){

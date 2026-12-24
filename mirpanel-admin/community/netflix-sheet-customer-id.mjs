@@ -1,6 +1,7 @@
 import {renewedRoomStatus,soldRoomStatus} from './netflix-room-sheet-style.mjs';
 import {sheetReason,sheetIssue,retryableSheetReason} from './netflix-sheet-errors.mjs';
 import {roomSheetClient} from './netflix-room-sheet-client.mjs';
+import {sheetTransaction,withSheetLease,ensureSheetLease} from './netflix-sheet-lease.mjs';
 import {detachExpiredNetflixRooms,syncRoomSheetBatch} from './netflix-room-sheet-sync.mjs';
 
 import {ensureRenewalSheetSync,paidRoomRenewalExists,renewalSheetIssues,writeNextRenewalRoom} from './netflix-renewal-sheet.mjs';
@@ -91,7 +92,11 @@ export async function retrySheetRoom(db,roomId){
  if(!result.rowCount)throw Object.assign(Error('Təkrar yoxlanacaq otaq tapılmadı.'),{status:409});wake();return {queued:true};
 }
 
-export async function writeNextSheetCustomerId(pool,security,client){
+export async function writeNextSheetCustomerId(pool,security,client,{leased=false}={}){
+ if(leased)return withSheetLease(pool,false,renew=>writeCustomerJob(pool,security,client,renew));
+ return writeCustomerJob(pool,security,client);
+}
+async function writeCustomerJob(pool,security,client,renew){
  // Do not occupy a pool slot during the rate-limited metadata and grid reads.
  // The preflight is not a claim: reselect the job and its delivery under lock.
  let preview,previewError;
@@ -101,15 +106,15 @@ export async function writeNextSheetCustomerId(pool,security,client){
   if(!due.rowCount)return false;
   try{preview=await client.previewCustomerId();}catch(error){previewError=error;}
  }
- const c=await pool.connect();
+ const c=sheetTransaction(pool,renew);
  try{
-  await c.query('begin');
+  await c.start();
   // Serialize Sheets reads and writes even across Render instances.
-  if(!(await c.query('select pg_try_advisory_xact_lock(926110213) locked')).rows[0].locked){await c.query('commit');return false;}
-  const {rows:[job]}=await c.query(`select * from ${queue} where state in ('pending','blocked','done') and reason is distinct from 'released' and next_at<=now()
+  if(!(await c.query('select pg_try_advisory_xact_lock(926110213) locked')).rows[0].locked){await c.commit();return false;}
+  const {rows:[job]}=await c.query(`select delivery_id,room_id,attempts,next_at::text next_at from ${queue} where state in ('pending','blocked','done') and reason is distinct from 'released' and next_at<=now()
    and not ${supersededDelivery(queue+'.delivery_id')}
    order by case state when 'pending' then 0 when 'blocked' then 1 else 2 end,next_at,created_at limit 1 for update skip locked`);
-  if(!job){await c.query('commit');return false;}
+  if(!job){await c.commit();return false;}
   const current=job.room_id&&(await c.query('select delivery_id from mirpanel_community.netflix_room_units where id=$1 for share',[job.room_id])).rows[0];
   const {rows:[delivery]}=await c.query(`select d.order_id,d.line_index,d.message_cipher,n.member_number::text,
    coalesce(nullif(btrim(ct.name),''),nullif(btrim(o.customer_name),''),person.name) customer_name,
@@ -132,17 +137,17 @@ export async function writeNextSheetCustomerId(pool,security,client){
    if(snapshot?.id===job.delivery_id&&snapshot.order===delivery.order_id&&snapshot.line===delivery.line_index){
     try{
      if(previewError)throw previewError;
-     const result=await client.writeCustomerId(snapshot,delivery.member_number,{status:delivery.renewed?renewedRoomStatus:soldRoomStatus,customerName:delivery.customer_name,preview});
+     const result=await c.remote(()=>client.writeCustomerId(snapshot,delivery.member_number,{status:delivery.renewed?renewedRoomStatus:soldRoomStatus,customerName:delivery.customer_name,preview}));
      if(!result.done&&!result.reason)throw Error('ROOM_SHEET_WRITE_NOT_CONFIRMED');
      state=result.done?'done':'blocked';reason=result.reason??null;
     }catch(error){reason=sheetReason(error);state=retryableSheetReason(reason)?'pending':'blocked';}
    }
   }
   const delay=state==='done'?900:state==='blocked'?900:Math.min(3600,30*2**Math.min(job.attempts,7));
-  await c.query(`update ${queue} set state=$2,reason=$3,attempts=attempts+1,next_at=now()+make_interval(secs=>$4) where delivery_id=$1`,
-   [job.delivery_id,state,reason,delay]);
-  await c.query('commit');return true;
- }catch(e){await c.query('rollback');throw e;}finally{c.release();}
+  await c.query(`update ${queue} set state=$2,reason=$3,attempts=attempts+1,next_at=now()+make_interval(secs=>$4) where delivery_id=$1 and next_at=$5 and attempts=$6`,
+   [job.delivery_id,state,reason,delay,job.next_at,job.attempts]);
+  await c.commit();return true;
+ }catch(e){await c.rollback();throw e;}
 }
 
 export function startSheetCustomerIdSync(pool,security,env,{signal}={}){
@@ -158,18 +163,19 @@ export function startSheetCustomerIdSync(pool,security,env,{signal}={}){
   if(signal?.aborted)return;
   busy=true;again=false;
   try{
+   await ensureSheetLease(pool);
    try{
     if(!renewalReady){await ensureRenewalSheetSync(pool);renewalReady=true;}
-    for(let i=0;i<5&&await writeNextRenewalRoom(pool,security,target,client);i++);
+    for(let i=0;i<5&&await writeNextRenewalRoom(pool,security,target,client,{leased:true});i++);
    }catch{console.warn('NETFLIX_RENEWAL_SHEET_UNAVAILABLE');}
    if(!backfilled){await reconcileSheetDeliveryQueue(pool);backfilled=true;}
-   for(let i=0;i<5&&await writeNextSheetCustomerId(pool,security,client);i++);
+   for(let i=0;i<5&&await writeNextSheetCustomerId(pool,security,client,{leased:true});i++);
    if(Date.now()>=expiryCheck){
     try{await detachExpiredNetflixRooms(pool);}catch{console.warn('NETFLIX_ROOM_EXPIRY_CHECK_UNAVAILABLE');}
     expiryCheck=Date.now()+300000;
    }
    if((await pool.query("select to_regclass('mirpanel_community.netflix_room_sheet_sync') present")).rows[0].present)
-    cursor=await syncRoomSheetBatch(pool,security,target,client,cursor);
+    cursor=await syncRoomSheetBatch(pool,security,target,client,cursor,{leased:true});
   }
   catch{console.warn('NETFLIX_SHEET_CUSTOMER_ID_UNAVAILABLE');}
   finally{busy=false;if(!signal?.aborted){timer=setTimeout(tick,again?1000:300000);timer.unref();}}
