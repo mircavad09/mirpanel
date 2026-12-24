@@ -1,0 +1,34 @@
+MirPanel məxfilik razılaşması
+Bu razılaşmanı qəbul etməklə şəxsən məsuliyyət daşıdığımı təsdiqləyirəm.
+# 1. Məxfi məlumat
+- Müştərilərin adı, telefonu, e-poçtu, sifarişləri, ödənişləri və yazışmaları
+- Hesabların giriş məlumatları, şifrələr, PIN və kodlar
+- Məhsulların alış qiyməti, şirkətin qazancı, xərcləri və satış rəqəmləri
+- Məhsulların haradan və kimdən alındığı
+- Admin panel, işçilər, satıcılar və daxili yazışmalar
+- Elan olunmamış məhsul, qiymət, kampaniya və planlar
+# 2. Qəti qadağandır
+- Məxfi məlumatı müştəriyə, tanışa, rəqibə və ya başqa şəxsə vermək
+- Məhsulun alış qiymətini və MirPanel-in qazancını müştəriyə demək
+- Paneldən şəkil, video və ya fayl çıxarıb paylaşmaq
+- MirPanel haqqında məlumat toplayıb öz işində və ya başqasının işində istifadə etmək
+- Müştərini özünə və ya başqa satıcıya yönləndirmək
+- Müştəridən şəxsi karta və ya hesaba pul almaq
+- Müştərinin hesabına və şifrəsinə iş tapşırığından kənar baxmaq və ya istifadə etmək
+# 3. Öhdəliyim
+- Panelə yalnız öz hesabımla girirəm, şifrəmi heç kimə vermirəm.
+- Sızma və ya şübhəli hal biləndə dərhal sahibə xəbər verirəm.
+- İşdən ayrılanda bütün iş məlumatını qaytarıram və silirəm. Məxfilik öhdəliyi bundan sonra da qüvvədə qalır.
+# 4. Pozuntunun nəticəsi
+! Dələduzluq, məlumat oğurluğu və ya məxfi məlumatın yayılması əlaməti aşkar olunarsa, MirPanel xəbərdarlıq etmədən aidiyyəti dövlət orqanlarına müraciət etmək hüququna malikdir.
+- Panelə giriş dərhal bağlanır və əməkdaşlıq dayandırılır.
+- Panel qeydləri, yazışmalar, ödəniş məlumatları və şəxsiyyət vəsiqəm sübut kimi dövlət orqanlarına təqdim oluna bilər.
+- Vurulan zərərin ödənilməsi məhkəmə yolu ilə tələb oluna bilər.
+- Qanun pozuntusu mülki, inzibati və ya cinayət məsuliyyətinə səbəb ola bilər.
+- İşdən ayrılmaq əvvəlki pozuntuya görə məsuliyyətdən azad etmir.
+# 5. Şəxsiyyət vəsiqəm
+- Vəsiqəmin ön tərəfini könüllü təqdim edirəm. Onu yalnız MirPanel-in sahibi görür.
+- Vəsiqə yalnız şəxsiyyətimi təsdiqləmək və pozuntu olduqda qanuni müraciət üçün istifadə olunur.
+# 6. İstisna
+- Qanunun tələbi ilə dövlət orqanlarına məlumat vermək pozuntu sayılmır.
+Razılaşmanı oxudum, başa düşdüm və qəbul edirəm.
