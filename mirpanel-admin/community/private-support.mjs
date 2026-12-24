@@ -24,19 +24,18 @@ const S='mirpanel_community.',fail=(status,message)=>Object.assign(Error(message
 const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(x);
 const guestViewKey=identity=>!identity.userId&&identity.guestHash?createHash('sha256').update('support-view:'+identity.guestHash).digest('hex'):null;
 const seq=x=>/^\d{1,18}$/.test(String(x||'0'))?String(x||'0'):'0';
-import {supportFaq,faqEscalation,outsideSupportHours} from './support-faq.mjs';
+import {supportFaq,faqEscalation} from './support-faq.mjs';
 const ownerRedirectNotice='Mesajınız adminə yönləndirildi. Sizə cavab verəcək.';
 export const SUPPORT_WELCOME='Salam 👋 MirPanel-ə xoş gəlmisiniz. Nə ilə kömək edə bilərəm?';
-import {supportAwayTitle,supportAwayText} from './public/support-staff-display.js';
+import {AFTER_HOURS,publishAfterHoursNotice} from './support-after-hours.mjs';
+export {SUPPORT_AFTER_HOURS} from './support-after-hours.mjs';
 import {balanceChatEvents,resolveBalanceChatReply,TOPUP_CHAT} from './balance-chat.mjs';
-export const SUPPORT_AFTER_HOURS=supportAwayTitle+'\n'+supportAwayText;
 const LIVE_SUPPORT_AI_ENABLED=false;
 const supportRedirected=(t='t')=>`(${t}.status<>'closed' and (
   (${t}.ai_handoff_at is not null and ${t}.ai_handoff_at>coalesce((select max(r.created_at) from ${S}support_actions r where r.thread_id=${t}.id and r.kind='resolve-redirect'),'-infinity'::timestamptz))
   or exists(select 1 from ${S}support_actions h where h.thread_id=${t}.id and h.kind='redirect-owner' and h.target_id=${t}.assigned_to
    and not exists(select 1 from ${S}support_actions r where r.thread_id=${t}.id and r.kind='resolve-redirect' and r.created_at>=h.created_at))
  ))`;
-const AFTER_HOURS='support-human-after-hours';
 const INTAKE_PROMPT='support-intake-prompt',INTAKE_RETRY='support-intake-retry',INTAKE_OFFER='support-intake-offer',INTAKE_NOTE='support-intake-note';
 export const SUPPORT_TOPICS=[
  {id:'payment',label:'Ödəniş problemi',answer:'Elektron ödənişin vəziyyətinə “Ödənişlərim” bölməsində baxın. Balans yalnız server təsdiqindən sonra yenilənir. Məbləğ tutulubsa, ödənişi təkrar etməyin və əməkdaşa qoşulun. Kartdan karta balans artırmada mövcud çek yükləmə addımından istifadə edin.'},
@@ -318,6 +317,7 @@ export async function supportCustomer(pool,identity,action,b={},q={}, {loadCatal
    await c.query(`insert into ${S}support_product_requests(id,user_id,client_id,thread_id,message_id,product_name,note,request_hash) values($1,$2,$3,$4,$5,$6,$7,$8)`,[id,identity.userId,b.clientId,t.id,saved.id,name,note,hash]);
    if(t.mode==='bot'){t.mode='waiting';t.status='waiting';}
    await c.query(`update ${S}support_threads set mode=$2,status=$3,updated_at=clock_timestamp() where id=$1`,[t.id,t.mode,t.status]);
+   await publishAfterHoursNotice(c,t.id,identity,now());
    result={...await transcript(c,t,{},viewer),acceptedClientId:b.clientId,productRequestId:id};
   }
  }else if(action==='session'){
@@ -365,7 +365,8 @@ export async function supportCustomer(pool,identity,action,b={},q={}, {loadCatal
    if(t.status==='closed')throw fail(409,'Yazışma bağlanıb.');
    await requireAllowed(c,identity.userId);
    await c.query('select pg_advisory_xact_lock(92700112)');
-   await saveProblemReport(c,t,b,(sender,body,id)=>message(c,t,sender,body,id),loadCatalog);
+   const report=await saveProblemReport(c,t,b,(sender,body,id)=>message(c,t,sender,body,id),loadCatalog);
+   if(!report?.replayed)await publishAfterHoursNotice(c,t.id,identity,now());
    result=await transcript(c,t,{},viewer);
    result.acceptedClientId=b.clientId;
   }
@@ -395,12 +396,9 @@ export async function supportCustomer(pool,identity,action,b={},q={}, {loadCatal
     if(aiReady)await c.query(`delete from ${S}support_typing where thread_id=$1 and side='customer'`,[t.id]);
     if(event)await c.query(`update ${S}support_messages set order_chat_reply=$2 where id=$1`,
      [saved.id,{id:event.id,kind:event.kind,orderCode:event.orderCode,body:orderNoticeQuote(event)}]);
+    await publishAfterHoursNotice(c,t.id,identity,now());
     if(!cfg.customerAIEnabled){
      if(!t.assigned_to){t.status='waiting';t.mode='waiting';}
-     if(outsideSupportHours({start:'10:00',end:'00:00'},now())&&
-        !(await c.query(`select 1 from ${S}support_messages where thread_id=$1 and sender='bot' and request_hash=$2 and (created_at at time zone 'Asia/Baku')::date=($3::timestamptz at time zone 'Asia/Baku')::date limit 1`,[t.id,AFTER_HOURS,now()])).rowCount){
-      await message(c,t,'bot',SUPPORT_AFTER_HOURS,randomUUID(),null,AFTER_HOURS);
-     }
     }else if(!t.assigned_to&&t.mode==='bot'){
      if(!cfg.aiEnabled){
       await handoffAI(c,t,SUPPORT_AI_FAILURE);

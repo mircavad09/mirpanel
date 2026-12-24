@@ -42,7 +42,7 @@ export function mountDesktopMenu(header,nav){
  if(mounted.has(nav)||nav.querySelector('.desktop-category-toggle'))return;
  mounted.add(nav);header.classList.add('has-desktop-categories');
  const button=(label,kind,cls)=>{const b=make('button',cls);b.type='button';b.append(icon(kind),make('span','',label));return b;};
- const category=button('Kateqoriyalar','grid','desktop-category-toggle'),apps=button('Apps','grid','desktop-apps-toggle'),games=make('a','desktop-games-link'),support=button('Canlı dəstək','support','desktop-support-link');
+ const category=button('Kateqoriyalar','grid','desktop-category-toggle'),apps=button('Tətbiqlər','grid','desktop-apps-toggle'),games=make('a','desktop-games-link'),support=button('Canlı dəstək','support','desktop-support-link');
  games.href='/mehsul?category=games';games.dataset.desktopRoute='games';games.append(icon('game'),make('span','','Oyunlar'));
  for(const link of nav.querySelectorAll('[data-header-key=home],[data-header-key=products]'))groupLabel(link);
  groupLabel(category);for(const b of [category,apps]){const arrow=icon('chevron');arrow.classList.add('mirpanel-category-arrow');b.append(arrow);b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls','desktopCategoryPanel');}
@@ -80,7 +80,7 @@ export function mountDesktopMenu(header,nav){
     for(const [label,href,kind] of [['Hazır hesablar','/mehsul?delivery=instant','grid'],['Oyunlar','/mehsul?category=games','game']]){
      const link=make('a','desktop-category-item');link.href=href;link.append(categoryIcon(kind==='game'?'games':'ready'),make('span','',label));shortcuts.append(link);
     }
-    const appsLink=button('Apps','grid','desktop-category-item');
+    const appsLink=button('Tətbiqlər','grid','desktop-category-item');
     appsLink.onclick=()=>void open('apps',category,true).then(()=>panel.querySelector('a,button')?.focus());
     shortcuts.append(appsLink);panel.replaceChildren(shortcuts,grid,footer);
    }else panel.replaceChildren(grid,footer);

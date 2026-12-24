@@ -3,12 +3,12 @@ import {orderChatCard,createNoticeMotion,createNoticeWave} from './order-chat-ca
 import {openSupportOrders,supportDate} from './support-orders.js?v=support-q-1';
 import {supportProfilePanel} from './support-profile-panel.js?v=support-q-1';
 import {supportLiveFeed} from './support-live-client.js?v=support-admin-20261128';
-import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=sb-1';
+import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=xd-1';
 import {staffSupportDay} from './support-staff-display.js?v=support-q-1';
 import {supportOutbox} from './support-outbox.js?v=support-send-p-1';
 import {createSupportNotifier} from './support-notifications.js?v=bd-2';
 import {linkify} from './support-linkify.js?v=1';
-import {typingBubble,typingReporter} from './support-typing.js?v=sb-1';
+import {typingBubble,typingReporter} from './support-typing.js?v=xd-1';
 const el=(t,text,cls)=>{const n=document.createElement(t);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const filterLabels={all:'Hamısı',unread:'Oxunmamış',problems:'Problemli'};
 const audienceLabels={all:'Hamısı',newcustomers:'Yeni müştərilər',ordered:'Sifariş edənlər'};

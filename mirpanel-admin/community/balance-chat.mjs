@@ -1,11 +1,12 @@
 import {randomUUID} from 'node:crypto';
+import {publishAfterHoursNotice} from './support-after-hours.mjs';
 
 const S='mirpanel_community.';
 export const TOPUP_CHAT='wallet-topup-chat';
 
 // One system marker per manual topup. No receipt, payment credentials or money
 // writes here; the existing wallet transaction remains authoritative.
-export async function publishTopupNotice(c,topup){
+export async function publishTopupNotice(c,topup,{afterHours=true,at}={}){
  if(!(await c.query(`select to_regclass('${S}support_messages') present`)).rows[0]?.present)return;
  if((await c.query(`select 1 from ${S}support_messages where id=$1`,[topup.id])).rowCount)return;
  await c.query('select pg_advisory_xact_lock(hashtextextended($1,927001))',[topup.user_id]);
@@ -13,7 +14,11 @@ export async function publishTopupNotice(c,topup){
  if(!thread)thread=(await c.query(`insert into ${S}support_threads(id,user_id,status,mode) values($1,$2,'waiting','waiting') returning id`,[randomUUID(),topup.user_id])).rows[0];
  const amount=(Number(topup.requested_cents)/100).toFixed(2).replace('.',',');
  const marker=await c.query(`insert into ${S}support_messages(id,thread_id,client_id,sender,body,request_hash) values($1,$2,$1,'system',$3,$4) on conflict(id) do nothing`,[topup.id,thread.id,'Balans artırma · '+amount+' ₼',TOPUP_CHAT]);
- if(marker.rowCount){await c.query(`update ${S}support_threads set updated_at=clock_timestamp() where id=$1`,[thread.id]);await c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread:thread.id})]);}
+ if(marker.rowCount){
+  await c.query(`update ${S}support_threads set updated_at=clock_timestamp() where id=$1`,[thread.id]);
+  await c.query("select pg_notify('mirpanel_support_live',$1)",[JSON.stringify({thread:thread.id})]);
+  if(afterHours)await publishAfterHoursNotice(c,thread.id,{userId:topup.user_id},at);
+ }
 }
 
 export async function backfillReviewingTopups(pool){
@@ -23,7 +28,7 @@ export async function backfillReviewingTopups(pool){
  for(const {id} of rows){const c=await pool.connect();try{
   await c.query('begin');
   const t=(await c.query(`select id,user_id,requested_cents from ${S}wallet_topups where id=$1 and status='reviewing' for update`,[id])).rows[0];
-  if(t)await publishTopupNotice(c,t);
+  if(t)await publishTopupNotice(c,t,{afterHours:false});
   await c.query('commit');
  }catch(error){await c.query('rollback');throw error;}finally{c.release();}}
 }

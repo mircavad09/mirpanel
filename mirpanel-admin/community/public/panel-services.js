@@ -1,4 +1,4 @@
-import {ensureCart} from '/cart-ready.js?v=v3a-8a5be9b1c165907f';
+import {ensureCart} from '/cart-ready.js?v=v3a-1b349f0a01031bd1';
 const el=(t,text,cls)=>{const n=document.createElement(t);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;},money=c=>(c/100).toFixed(2).replace('.',',')+' ₼',app=document.querySelector('#panelApp'),orders=document.querySelector('#panelOrders');let rows=[],busy=false,nonce=crypto.randomUUID();
 async function api(path,body,signal){const r=await fetch('/api/payments/'+path,{method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined,signal});const d=await r.json();if(!r.ok)throw Object.assign(Error(d.error||'Sorğu alınmadı.'),{status:r.status});return d;}
 const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=fn;return b;};

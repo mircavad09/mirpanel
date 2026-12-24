@@ -7,7 +7,7 @@ import {renderCheckoutSummary,scrollCheckoutTarget} from './checkout-summary.js?
 import {renderCartUpper} from './cart-upper.js?v=metal-1';
 import {productPaymentChoices,readProductPaymentMethods} from './product-payment.js?v=wallet-device-2';
 import '/request-recovery.js?v=bounded-1';
-const {ensureCart}=await window.MirpanelRecovery.module('/cart-ready.js?v=v3a-8a5be9b1c165907f');
+const {ensureCart}=await window.MirpanelRecovery.module('/cart-ready.js?v=v3a-1b349f0a01031bd1');
 
 await ensureCart();
 import {parseTopupCents,topupAmountText} from '/community-assets/topup-amount.js?v=topup-20261104';
@@ -738,7 +738,7 @@ function walletQuestions(topupReviewTime){
  for(const [question,answer] of [
   ['Balans nəyə üçündür?','Balansınızdakı məbləğlə səbətinizdəki məhsulları hər dəfə kart məlumatı daxil etmədən ala bilərsiniz.'],
   ['Komissiya tutulurmu?','Xeyr. MirPanel balans artırmaya komissiya tətbiq etmir. Göndərdiyiniz məbləğ tam olaraq balansınıza əlavə olunur.'],
-  ['Köçürmə nə vaxt təsdiqlənir?','Kartdan karta köçürmədə çeki göndərdikdən sonra təsdiq təxminən '+topupReviewTime+' çəkə bilər. İş saatlarımız hər gün 11:00–00:00-dır. Epoint üsullarında çek tələb olunmur; balans yalnız ödəniş xidməti serverdə təsdiqləndikdən sonra avtomatik artır.']
+  ['Köçürmə nə vaxt təsdiqlənir?','Kartdan karta köçürmədə çeki göndərdikdən sonra təsdiq təxminən '+topupReviewTime+' çəkə bilər. İş saatlarımız hər gün 10:00–00:00-dır. Epoint üsullarında çek tələb olunmur; balans yalnız ödəniş xidməti serverdə təsdiqləndikdən sonra avtomatik artır.']
  ]){
   const item=el('details');item.append(el('summary',question),el('p',answer));list.append(item);
  }

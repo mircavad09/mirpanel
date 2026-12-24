@@ -8,7 +8,7 @@ const walletPlaceholder='<a class="account-mobile-balance" href="/balans" aria-l
 export function withStorefrontHead(html){
  const hasHeader=html.includes('class="site-header-tools"');
  const styles=hasHeader?'<link rel="stylesheet" href="/account-header.css?v=mobile-wallet-inline-3" data-shell-persistent>':'';
- const page=html.replace(/(href=["'])\/?catalog-card\.css(?:\?[^"']*)?(["'])/g,'$1/catalog-card.css?v=v3a-8a5be9b1c165907f$2').replace(/<link\b[^>]*\brel=["'](?:icon|shortcut icon|apple-touch-icon)["'][^>]*>/gi,'')
+ const page=html.replace(/(href=["'])\/?catalog-card\.css(?:\?[^"']*)?(["'])/g,'$1/catalog-card.css?v=v3a-1b349f0a01031bd1$2').replace(/<link\b[^>]*\brel=["'](?:icon|shortcut icon|apple-touch-icon)["'][^>]*>/gi,'')
   .replace(/<link\b[^>]*\bhref=["']\/?account-header\.css(?:\?[^"']*)?["'][^>]*>/gi,'')
   .replace(/(<meta charset=["'][^"']+["']\s*\/?>)/i,'$1'+icon+styles);
  return hasHeader?page.replace('<div class="site-header-tools">','<div class="site-header-tools">'+placeholder)

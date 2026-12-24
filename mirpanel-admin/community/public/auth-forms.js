@@ -337,7 +337,7 @@ export async function renderAuthForms({app,state,api,el,button,link,alert,signal
   const money=c=>(c/100).toFixed(2).replace('.',',')+' ₼';
   async function loadSummary(){
    rows.replaceChildren();try{
-    const {ensureCart}=await import('/cart-ready.js?v=v3a-8a5be9b1c165907f'),cart=await ensureCart(),items=cart.read();
+    const {ensureCart}=await import('/cart-ready.js?v=v3a-1b349f0a01031bd1'),cart=await ensureCart(),items=cart.read();
     const quantity=items.reduce((n,x)=>n+x.quantity,0);count.textContent=cartLogin?'Səbətinizdə '+quantity+' məhsul':quantity+' məhsul';
     if(!quantity||life.signal.aborted)return;
     const products=items.filter(x=>x.productId!=='mirpanel-token'),tokens=items.filter(x=>x.productId==='mirpanel-token');
