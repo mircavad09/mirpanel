@@ -103,6 +103,15 @@ export function roomSheetState(room){
 }
 
 export async function syncRoomSheetBatch(pool,security,target,client,cursor=null){
+ // Permissions, metadata, headers and the first grid read do not need a DB
+ // connection. Changes still require the original advisory and room locks.
+ let preview,previewError;
+ if(client.previewRooms&&(await pool.query(`select 1 from mirpanel_community.netflix_room_units r
+  left join ${sync} s on s.room_id=r.id
+  where to_jsonb(r)->>'deleted_at' is null and (s.target is distinct from $1 or s.retry_at<=clock_timestamp())
+  limit 1`,[target])).rowCount){
+  try{preview=await client.previewRooms();}catch(error){previewError=error;}
+ }
  const c=await pool.connect();
  try{
   await c.query('begin');
@@ -189,7 +198,8 @@ export async function syncRoomSheetBatch(pool,security,target,client,cursor=null
    if(room.deferred&&room.sent?.revision===revision&&room.sent?.groupId===room.group_id&&JSON.stringify(room.sent?.state)===JSON.stringify(state))continue;
    let remote=true;
    try{
-    sheet??=await client.open();
+    if(previewError)throw previewError;
+    sheet??=await client.open(preview);
     remote=false;
     const account=JSON.parse(security.decryptSecret(room.account_cipher));
     const pin=JSON.parse(security.decryptSecret(room.pin_cipher));

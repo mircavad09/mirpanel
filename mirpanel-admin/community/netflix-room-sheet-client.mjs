@@ -116,7 +116,27 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch,{staffEmail}={}
    i===4&&values[i]?.effectiveValue?.numberValue!==undefined?values[i].effectiveValue.numberValue:
    enteredCell(values[i],i!==1&&i!==2)));
  }
+ async function roomGrid(stockSheet,sheetId,lastColumn){
+  const q=new URLSearchParams({ranges:"'"+stockSheet.properties.title.replaceAll("'","''")+"'!A1:"+lastColumn,fields:'sheets(properties(sheetId),data(startRow,startColumn,rowData(values(userEnteredValue,effectiveValue,formattedValue))))'});
+  const response=await request(endpoint+'?'+q),grid=response.sheets?.find(s=>s.properties.sheetId===sheetId)?.data?.[0];
+  if(!grid||grid.startRow||grid.startColumn)throw Error('ROOM_SHEET_DESTINATION');
+  return grid;
+ }
  return {
+ async previewCustomerId(){
+  const {sheetId,stockSheet}=await stockDestination();
+  return {sheetId,stockSheet,rows:await readStockRows(sheetId,stockSheet,'I')};
+ },
+ async previewRooms(){
+  const destination=await stockDestination();
+  const {stockSheet,sheetId,range}=destination;
+  const columns=stockSheet.properties.gridProperties?.columnCount??26;
+  const last=String.fromCharCode(64+Math.min(columns,8));
+  const existing=(await request(range('A1:'+last+'1'))).values?.[0]||[];
+  // A header migration or layout write always starts from fresh locked metadata.
+  if(JSON.stringify(existing)!==JSON.stringify([...sheetHeaders,'Stok otağının ID-si','Netflix hesabının ID-si']))return null;
+  return {destination,existing,grid:await roomGrid(stockSheet,sheetId,columns>=9?'I':'H'),hasNames:columns>=9};
+ },
  async restockRows(){
   const signal=AbortSignal.timeout(15000);
   const {metadata,sheetId,stockSheet}=await stockDestination(signal);
@@ -193,10 +213,10 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch,{staffEmail}={}
   if(!(await read()).done)throw Error('ROOM_SHEET_WRITE_NOT_CONFIRMED');
   return {changed:true};
  },
- async writeCustomerId(delivery,memberNumber,{status=soldRoomStatus,customerName}={}){
-  const {sheetId,stockSheet}=await stockDestination();
-  const read=async()=>{
-   const rows=await readStockRows(sheetId,stockSheet,customerName?'I':'F');
+ async writeCustomerId(delivery,memberNumber,{status=soldRoomStatus,customerName,preview}={}){
+  const {sheetId,stockSheet}=preview??await stockDestination();
+  const read=async snapshot=>{
+   const rows=snapshot??await readStockRows(sheetId,stockSheet,customerName?'I':'F');
    if(customerName&&rows[0]?.[8]!==customerNameHeader)throw Error('ROOM_SHEET_HEADERS');
    const result=locateCustomerIdCell(rows,delivery,memberNumber);
    if(result.reason)return result;
@@ -209,6 +229,11 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch,{staffEmail}={}
   };
   // Resolve again immediately before writing to catch a sort, edit or conflict
   // that happened during the first read.
+  if(preview){
+   const check=await read(preview.rows);
+   if(check.done)return check;
+   if((await stockDestination()).sheetId!==sheetId)throw Error('ROOM_SHEET_DESTINATION');
+  }
   const first=await read();
   if(first.reason||first.done)return first;
   const current=await read();
@@ -220,13 +245,13 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch,{staffEmail}={}
   if(!saved.done)throw Error('ROOM_SHEET_WRITE_NOT_CONFIRMED');
   return saved;
  },
- async open(){
-  const {metadata,stockSheet,sheetId,range}=await stockDestination();
+ async open(preview){
+  const {metadata,stockSheet,sheetId,range}=preview?.destination??await stockDestination();
   const legacyHeader=[...sheetHeaders,'Stok otağının ID-si'];
   const header=[...legacyHeader,'Netflix hesabının ID-si'];
   const columns=stockSheet.properties.gridProperties?.columnCount??26;
   const lastColumn=String.fromCharCode(64+Math.min(columns,8));
-  const existing=(await request(range('A1:'+lastColumn+'1'))).values?.[0]||[];
+  const existing=preview?.existing??(await request(range('A1:'+lastColumn+'1'))).values?.[0]??[];
   if(!existing.length){
    if((await request(range('A2:'+lastColumn))).values?.length)throw Error('ROOM_SHEET_HEADERS');
    const requests=[
@@ -245,10 +270,8 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch,{staffEmail}={}
   await applyStyle(stockSheet,sheetId);
   await applyCalendar(metadata,stockSheet,sheetId);
   return {async group(){return {skipped:true,reason:'manual_sort_only'};},async upsert(values,{release=null,preserveRenewal=false,previousIdentity=null,preservePassword=false}={}){
-   const read=async()=>{
-    const q=new URLSearchParams({ranges:"'"+stockSheet.properties.title.replaceAll("'","''")+"'!A1:"+(release?"I":"H"),fields:'sheets(properties(sheetId),data(startRow,startColumn,rowData(values(userEnteredValue,effectiveValue,formattedValue))))'});
-    const response=await request(endpoint+'?'+q),grid=response.sheets?.find(s=>s.properties.sheetId===sheetId)?.data?.[0];
-    if(!grid||grid.startRow||grid.startColumn)throw Error('ROOM_SHEET_DESTINATION');
+   const read=async(snapshot)=>{
+    const grid=snapshot??await roomGrid(stockSheet,sheetId,release?'I':'H');
     const rows=(grid.rowData||[]).map(({values=[]})=>Array.from({length:release?9:8},(_,i)=>i===1&&values[i]?.userEnteredValue?.numberValue!==undefined?values[i].formattedValue:enteredCell(values[i])));
     const resolved=protectedRoomUpsert(rows,values,{release,preserveRenewal,previousIdentity});
     const date=resolved.rowIndex===null?null:grid.rowData[resolved.rowIndex]?.values?.[4];
@@ -269,6 +292,14 @@ export function roomSheetClient(id,account,ownerEmail,http=fetch,{staffEmail}={}
     const desired=i===5?roomSheetCells(current.values)[i].userEnteredValue.stringValue:String(value??'');
     return String(current.actual[i]??'')===desired;
    });
+   // A preview can only avoid a no-op. Never take a row number or write
+   // decision from it. A difference must still pass both fresh reads.
+   if(preview&&(!release||preview.hasNames)){
+    const candidate=await read(preview.grid);
+    if(equal(candidate))return {changed:false,dateKnown:candidate.dateKnown};
+    preview=null;
+    if((await stockDestination()).sheetId!==sheetId)throw Error('ROOM_SHEET_DESTINATION');
+   }
    const first=await read();if(equal(first))return {changed:false,dateKnown:first.dateKnown};
    const current=await read();if(equal(current))return {changed:false,dateKnown:current.dateKnown};
    const {rowIndex,values:safeValues}=current;
