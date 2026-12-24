@@ -53,12 +53,9 @@ export async function hasOpenRoomPayment(c,room,hasScheduled){
 // Remove only verified expired assignments. The room stays in review until
 // an administrator closes the old Netflix access and releases it for sale.
 export async function detachExpiredNetflixRooms(pool){
- const c=await pool.connect();
- try{
-  await c.query('begin');
-  if(!(await c.query('select pg_try_advisory_xact_lock(714025001) locked')).rows[0].locked||!await roomSalesInstalled(c)){await c.query('commit');return 0;}
-  const hasScheduled=(await c.query("select to_regclass('mirpanel_community.scheduled_renewals') present")).rows[0].present;
-  const candidates=(await c.query(`select r.id from mirpanel_community.netflix_room_units r
+ if(!await roomSalesInstalled(pool))return 0;
+ const hasScheduled=(await pool.query("select to_regclass('mirpanel_community.scheduled_renewals') present")).rows[0].present;
+ const candidates=(await pool.query(`select r.id,r.delivery_id from mirpanel_community.netflix_room_units r
     join mirpanel_community.customer_order_deliveries d on d.id=r.delivery_id
     where to_jsonb(r)->>'deleted_at' is null and d.delivered_at<clock_timestamp()-interval '25 days'
      and not exists(select 1 from public.payment_orders o where o.id=d.order_id
@@ -66,10 +63,17 @@ export async function detachExpiredNetflixRooms(pool){
        or to_jsonb(o)->>'fulfillment_cancellation' is not null
        or o.service_expires_on>=public.payment_baku_date()))
     order by d.delivered_at,r.id`)).rows;
-  let changed=0;
-  for(const {id} of candidates){
+ let changed=0;
+ for(const {id,delivery_id} of candidates){
+  const c=await pool.connect();
+  try{
+   await c.query('begin');
+   if(!(await c.query('select pg_try_advisory_xact_lock(714025001) locked')).rows[0].locked){await c.query('rollback');break;}
    const [room]=await roomStates(c,{roomId:id,lock:true});
-   if(!room?.period?.expiresOn||room.active||room.held||room.synthetic||room.legacy_assignment_id||!room.user_id||!room.member_number||!room.delivery_id)continue;
+   if(!room?.period?.expiresOn||room.active||room.held||room.synthetic||room.legacy_assignment_id||!room.user_id||!room.member_number||room.delivery_id!==delivery_id||
+    (await c.query(`select 1 from public.payment_orders o join mirpanel_community.customer_order_deliveries d on d.order_id=o.id where d.id=$1 and
+     (o.status in ('cancelled','canceled','rejected','expired','refunded','returned','failed')
+      or to_jsonb(o)->>'fulfillment_cancellation' is not null or o.service_expires_on>=public.payment_baku_date())`,[delivery_id])).rowCount){await c.query('rollback');continue;}
    // Checkout takes this same lock before validating and using a renewal
    // source. If it is in progress, leave the room untouched until the next run.
    const sources=new Set([room.delivery_id,room.historical_source_id].filter(Boolean));
@@ -78,14 +82,15 @@ export async function detachExpiredNetflixRooms(pool){
     if(!(await c.query('select pg_try_advisory_xact_lock(hashtextextended($1,0)) locked',
       ['renew-existing:'+room.user_id+':'+source])).rows[0].locked){locked=false;break;}
    }
-   if(!locked||await hasOpenRoomPayment(c,room,hasScheduled))continue;
+   if(!locked||await hasOpenRoomPayment(c,room,hasScheduled)){await c.query('rollback');continue;}
    await c.query(`insert into mirpanel_community.netflix_room_assignment_history(id,room_id,delivery_id,actor,ends_on)
     values(gen_random_uuid(),$1,$2,'system:expired-netflix',$3)`,[id,room.delivery_id,room.period.expiresOn]);
    await c.query(`update mirpanel_community.netflix_room_units set delivery_id=null,sale_reservation_id=null,availability='review' where id=$1`,[id]);
+   await c.query('commit');
    if(++changed>=15)break;
-  }
-  await c.query('commit');return changed;
- }catch(error){await c.query('rollback');throw error;}finally{c.release();}
+  }catch(error){await c.query('rollback');throw error;}finally{c.release();}
+ }
+ return changed;
 }
 export function roomSheetState(room){
  const historicalEnd=safeCalendarDate(room.historical_paid_until);

@@ -15,7 +15,7 @@ const BACKGROUND_LIMIT=2,RETRY_MS=[150,300,600,1000,1500];
 const pools=new WeakMap(),background=new AsyncLocalStorage();
 export const runInBackground=(work,name)=>background.run({kind:'background',name:name??background.getStore()?.name},work);
 export function runForRoute(path,work){
- const customer=/^\/api\/(?:auth\/|payments\/(?:shop\/|epoint\/|my-orders(?:\/|$))|community\/(?!staff\/|support-workspace\/|order-mail-webhook)|webhooks\/epinby$)/.test(path);
+ const customer=/^\/api\/(?:auth\/|payments\/(?:shop\/|epoint\/|(?:my-orders|panel|inventory|storefront|orders|receipts)(?:\/|$))|community\/(?!staff\/|support-workspace\/|order-mail-webhook)|webhooks\/epinby$)/.test(path);
  const name=path==='/api/team/seller-orders'?'seller-orders':undefined;
  return background.run({kind:customer?'customer':'panel',name},work);
 }
@@ -37,13 +37,14 @@ const counts=entry=>({active:entry.pool.totalCount-entry.pool.idleCount,idle:ent
 function observeHold(entry,limited){
  const stack=new Error().stack||'';
  const scope=background.getStore();
- const name=scope?.name??stack.match(/[\\/](seller-finance|seller-orders|seller-balance|shop|team-store|private-support|admin-support-push|support-events|netflix-room-sheet-sync|netflix-renewal-sheet|netflix-sheet-customer-id|ready-stock-queue|epoint-checkout|epoint-reconcile|epoint-purchase|scheduled-renewals|subscription-reminders|renewal-timing|admin-order-page|admin-dashboard|order-delivery|netflix-room-state|team-v2|admin-directory|service|server|admin-sessions|payment-api|payment-store|ready-stock|netflix-registry|netflix-room-stock|admin-order-list|balance-chat)\.mjs:/)?.[1]??(limited?'background-task':'web');
+ const module=stack.match(/[\\/](seller-finance|seller-orders|seller-balance|shop|team-store|private-support|admin-support-push|support-events|netflix-room-sheet-sync|netflix-renewal-sheet|netflix-sheet-customer-id|ready-stock-queue|epoint-checkout|epoint-reconcile|epoint-purchase|scheduled-renewals|subscription-reminders|renewal-timing|admin-order-page|admin-dashboard|order-delivery|netflix-room-state|team-v2|admin-directory|service|server|admin-sessions|payment-api|payment-store|ready-stock|netflix-registry|netflix-room-stock|admin-order-list|balance-chat|order-mailer|order-mail|customer-order-mail|seller-notifications|support-push|support-ai|ready-stock-worker|order-mail-worker|ready-stock-management|ready-stock-view|support-workspace)\.mjs:/)?.[1];
+ const name=scope?.name==='seller-orders'?'seller-orders':module??scope?.name??(limited?'background-task':'web');
  return start=>{
   const ms=Math.round(performance.now()-start);
   if(ms<=1000)return;
   const minute=Math.floor(Date.now()/60000);
   if(entry.holdMinute!==minute){entry.holdMinute=minute;entry.holdLogs=0;}
-  if(entry.holdLogs++<8)entry.log.warn('DATABASE_HOLD',JSON.stringify({name,ms,waiting:counts(entry).waiting,...(scope?{class:scope.kind}:{})}));
+ if(ms>3000||entry.holdLogs++<8)entry.log.warn('DATABASE_HOLD',JSON.stringify({name,ms,waiting:counts(entry).waiting,...(scope?{class:scope.kind}:{})}));
  };
 }
 // Admission happens before pg.connect: a panel backlog never fills pg's FIFO.
@@ -76,6 +77,7 @@ function turn(entry,kind){
    reject(Object.assign(Error('Database admission busy'),{status:503,code:'POOL_BUSY'}));
   },5000);
   entry.waiters.push(waiter);next();
+  entry.peakWaiting=Math.max(entry.peakWaiting||0,entry.waiters.length);
  });
 }
 async function acquire(entry,connect){
@@ -139,7 +141,7 @@ function open(env,{log=console,customerWait,create=options=>new pg.Pool(options)
   connect:(...args)=>runInBackground(()=>pool.connect(...args)),
   query:(...args)=>runInBackground(()=>pool.query(...args))
  };
- entry.stats=setInterval(()=>{const now=counts(entry);log[now.waiting>0?'warn':'info']('POSTGRES_POOL',now,'background',entry.background);},60000);
+ entry.stats=setInterval(()=>{const now=counts(entry);log[now.waiting>0?'warn':'info']('POSTGRES_POOL',now,'background',entry.background,'peakWaiting:',entry.peakWaiting||0);entry.peakWaiting=now.waiting;},60000);
  entry.stats.unref?.();
  pools.set(env,entry);
  return entry;

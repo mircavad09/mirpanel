@@ -42,9 +42,11 @@ const scoped=c=>({connect:async()=>({query:(sql,args)=>/^(begin|commit|rollback)
 export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()=>{},onDelivered=()=>{},fetchRates=fetch,now=()=>new Date()}){
  let initialized,pendingRates;
  async function tx(pool,fn,stock=false){
-  const c=await pool.connect();try{await c.query('begin');if(stock)await c.query('select pg_advisory_xact_lock(714025001)');
-   const value=await fn(c);await c.query('commit');return value;
-  }catch(e){await c.query('rollback');throw e;}finally{c.release();}
+  const c=await pool.connect();let released=false;
+  const finish=async()=>{await c.query('commit');released=true;c.release();};
+  try{await c.query('begin');if(stock)await c.query('select pg_advisory_xact_lock(714025001)');
+   const value=await fn(c,finish);if(!released)await finish();return value;
+  }catch(e){if(!released)await c.query('rollback');throw e;}finally{if(!released)c.release();}
  }
  async function ready(){
   const pool=await getPool();
@@ -225,7 +227,7 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
   // Both helpers can acquire a pool client. Do not retain a client while
   // waiting for either: concurrent seller requests can otherwise fill the pool.
   const catalog=await loadCatalog(),exchange=await rates(pool);
-  return tx(pool,async c=>{
+  return tx(pool,async(c,releaseSummary)=>{
    const accessScope=await access(c,actor);
    const today=date(now());
    let revision;
@@ -245,7 +247,12 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
    // Only the authenticated seller HTTP session can receive checkout secrets.
    // Reports and the notification worker use in-process actors without a session token.
    const mayReadAccount=actor.role==='seller'&&typeof actor.token==='string'&&Number.isSafeInteger(actor.version);
-   const result=await readSellerOrders(c,{...accessScope,catalog,exchange,today,tab,filters,security:mayReadAccount?security:null});
+   const result=await readSellerOrders(c,{...accessScope,catalog,exchange,today,tab,filters,security:mayReadAccount?security:null,
+    releaseSummary,readPage:work=>tx(pool,async client=>{
+     const fresh=await access(client,actor);
+     if(fresh.grants.length!==accessScope.grants.length||fresh.grants.some(p=>!accessScope.grants.includes(p)))throw denied();
+     return work(client);
+    })});
    return revision?{...result,revision}:result;
   });
  }

@@ -1,10 +1,34 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {shopFixture} from '../../scripts/shop-test-fixture.mjs';
-import {syncRoomSheetBatch} from '../../mirpanel-admin/community/netflix-room-sheet-sync.mjs';
+import {syncRoomSheetBatch,detachExpiredNetflixRooms} from '../../mirpanel-admin/community/netflix-room-sheet-sync.mjs';
 import {createPaymentSecurity} from '../../mirpanel-admin/payment-security.mjs';
 import {randomBytes} from 'node:crypto';
 import {ensureSheetLease} from '../../mirpanel-admin/community/netflix-sheet-lease.mjs';
+
+test('BT-2: expiry scan does not hold the payment lock across the candidate list',async()=>{
+ let live=0,transactions=0;
+ const pool={
+  async query(sql){
+   if(sql.includes('to_regclass'))return {rows:[{present:true,installed:true}]};
+   assert.equal(live,0);
+   return {rows:[{id:'a',delivery_id:'a'},{id:'b',delivery_id:'b'}]};
+  },
+  async connect(){
+   assert.equal(live++,0);
+   transactions++;
+   return {async query(sql){
+    if(sql.includes('pg_try_advisory'))return {rows:[{locked:true}]};
+    if(sql.includes('to_regclass'))return {rows:[{present:true,installed:true}]};
+    if(sql.includes('order by d.delivered_at'))return {rows:[{id:'a'},{id:'b'}]};
+    return {rows:[]};
+   },release(){live--}};
+  }
+ };
+ assert.equal(await detachExpiredNetflixRooms(pool),0);
+ assert.equal(live,0);
+ assert.equal(transactions,2);
+});
 
 test('BT-2: a blocked remote Sheet write holds no connection and a competing worker cannot write twice',async()=>{
  process.env.MIRPANEL_CART_V2_TEST='1';

@@ -1726,7 +1726,7 @@ const server = http.createServer((request,response)=>runForRoute(request.url.spl
   try {
     const requestUrl = new URL(request.url, `http://${request.headers.host || "localhost"}`);
     const pathname = requestUrl.pathname;
-    if(/^\/api\/(?:team|admin|employee|community\/(?:staff|support-workspace)|payments\/panel)(?:\/|$)/.test(pathname))panelRequests++;
+    if(/^\/api\/(?:team|admin|employee|community\/(?:staff|support-workspace))(?:\/|$)/.test(pathname))panelRequests++;
     if(pathname==='/internal/egress-stats'){
       response.setHeader('Cache-Control','private, no-store');
       if(request.method!=='GET')return json(response,405,{error:'GET tələb olunur.'});

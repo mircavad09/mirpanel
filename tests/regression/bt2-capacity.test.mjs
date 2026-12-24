@@ -5,6 +5,15 @@ import * as poolModule from '../../mirpanel-admin/database-pool.mjs';
 import {shopFixture} from '../../scripts/shop-test-fixture.mjs';
 import {readFileSync} from 'node:fs';
 
+test('BT-2: release the summary connection before sorting and reacquire with fresh access for page details',()=>{
+ const orders=readFileSync('mirpanel-admin/team/seller-orders.mjs','utf8');
+ const finance=readFileSync('mirpanel-admin/team/seller-finance.mjs','utf8');
+ assert.match(orders,/await releaseSummary\?\.\(\)/);
+ assert.ok(orders.indexOf('await releaseSummary?.()')<orders.indexOf('const orders=scoped.flatMap'));
+ assert.match(finance,/readPage:work=>tx\(pool,async client=>/);
+ assert.match(finance,/await access\(client,actor\)/);
+});
+
 test('BT-2: panel and workers cannot borrow the last two seats; customers pass queued panel work', {timeout:30000},async()=>{
  const {databasePool,closeDatabasePool,workerDatabasePool,poolStats,runForRoute}=poolModule;
  const f=await shopFixture(),url=new URL('postgresql://127.0.0.1');

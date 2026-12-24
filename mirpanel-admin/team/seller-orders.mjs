@@ -49,7 +49,7 @@ export function sellerOrderReport(orders,select=()=>true,estimate=false){
  return total;
 }
 
-export async function readSellerOrders(c,{account,grants,catalog,exchange,today,tab,filters,security}){
+export async function readSellerOrders(c,{account,grants,catalog,exchange,today,tab,filters,security,releaseSummary,readPage}){
  const relations=(await c.query("select array(select attname::text from pg_attribute where attrelid=to_regclass('public.payment_orders') and not attisdropped and attname in ('approved_at','fulfillment_cancellation','fulfillment_hold','rejected_at','rejection_reason')) fields,to_regclass('mirpanel_community.order_info_requests') info,to_regclass('mirpanel_community.team_profiles') profiles,to_regclass('mirpanel_community.team_chat_lang_choice') language,to_regclass('mirpanel_community.community_member_numbers') numbers,to_regclass('mirpanel_community.customer_order_deliveries') deliveries,to_regclass('mirpanel_community.shop_lines') shop,to_regclass('mirpanel_community.ready_stock_product_messages') templates,to_regclass('mirpanel_community.seller_tasks') tasks,to_regclass('mirpanel_community.team_product_access') access")).rows[0];
  // Avoid serializing the whole payment row five times per visible order.
  // Field names are fixed here, not supplied by the caller. Legacy fixtures may lack them.
@@ -57,12 +57,13 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
  // The summary pass needs line metadata, never saved credentials or raw callbacks.
  const {rows}=await c.query(`select o.id,o.order_code,o.status,o.completed_at,o.created_at,${optionalText('approved_at')} approved_at,o.product_id,o.product_title,o.plan_name,o.quantity,o.payment_confirmed,
   jsonb_build_object('cartVersion',o.checkout_snapshot->'cartVersion','lineId',o.checkout_snapshot->'lineId',
+   'signature',o.checkout_snapshot->'signature','planSignature',o.checkout_snapshot->'planSignature','stockSignature',o.checkout_snapshot->'stockSignature',
    'tokenPurchaseCount',o.checkout_snapshot->'tokenPurchaseCount','quantity',o.checkout_snapshot->'quantity',
    'image',o.checkout_snapshot->'image','productName',o.checkout_snapshot->'productName','planName',o.checkout_snapshot->'planName','deliveryType',o.checkout_snapshot->'deliveryType',
    'scheduledRenewalDueAt',o.checkout_snapshot->'scheduledRenewalDueAt','scheduledRenewalQueueState',o.checkout_snapshot->'scheduledRenewalQueueState','recoveredRenewal',o.checkout_snapshot->'recoveredRenewal',
    'epointPayment',jsonb_build_object('state',o.checkout_snapshot#>'{epointPayment,state}','hold',o.checkout_snapshot#>'{epointPayment,hold}',
     'providerStatus',o.checkout_snapshot#>'{epointPayment,providerStatus}','providerCode',o.checkout_snapshot#>'{epointPayment,providerCode}','cancellationInfo',o.checkout_snapshot#>'{epointPayment,cancellationInfo}','cancelled',o.checkout_snapshot#>'{epointPayment,cancelled}','attemptAbandoned',o.checkout_snapshot#>'{epointPayment,attemptAbandoned}'),
-   'items',(select jsonb_agg((select jsonb_object_agg(k,x->k) from unnest(array['productId','productName','title','image','planName','quantity','lineId','deliveryType','renewalKind','renewalOrderCode','renewalDueAt','renewalTimeSource','renewalExpiresOn','renewalBaseExpiresOn','renewalScheduleId','renewalSourceId','previousSubscriptionId','previousOrderCode','netflixPurchase','renewalTimingVersion']) k where x ? k) order by n)
+   'items',(select jsonb_agg((select jsonb_object_agg(k,x->k) from unnest(array['signature','planSignature','stockSignature','productId','productName','title','image','planName','quantity','lineId','deliveryType','renewalKind','renewalOrderCode','renewalDueAt','renewalTimeSource','renewalExpiresOn','renewalBaseExpiresOn','renewalScheduleId','renewalSourceId','previousSubscriptionId','previousOrderCode','netflixPurchase','renewalTimingVersion']) k where x ? k) order by n)
     from jsonb_array_elements(case when jsonb_typeof(o.checkout_snapshot->'items')='array' then o.checkout_snapshot->'items' else '[]'::jsonb end) with ordinality i(x,n))) checkout_snapshot,
   ${relations.fields.includes('fulfillment_cancellation')?'o.fulfillment_cancellation':'null::jsonb'} fulfillment_cancellation,${optionalText('fulfillment_hold')} fulfillment_hold,${optionalText('rejected_at')} rejected_at,${optionalText('rejection_reason')} rejection_reason,
   ${relations.numbers?'n.member_number::text':'null'} customer_number,
@@ -106,6 +107,8 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
  const deliveries=await completionActors(c,ids,{installed:!!relations.deliveries,profiles:!!relations.profiles,credentials:false,sellerView:true});
  const signatures=relations.shop?await c.query(`select order_id,product_id,snapshot->>'lineId' line_id,array_agg(distinct snapshot->>'signature') signatures
   from ${S}shop_lines where order_id=any($1::uuid[]) group by 1,2,3`,[ids]):{rows:[]};
+ const responseTimes=tab==='pending'?await orderResponseTimes(c,scoped.filter(o=>!terminal.has(o.status)&&(!o.completed_at&&o.status!=='completed'||o.password_updated_at)).map(o=>o.id)):new Map();
+ await releaseSummary?.();
  const key=(...parts)=>JSON.stringify(parts);
  const prices=new Map(priceRows.rows.map(r=>[key(r.product_id,r.plan_signature),r]));
  const sales=new Map(salesRows.rows.map(r=>[r.target_id,r]));
@@ -178,7 +181,6 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
    cancellation:state==='cancelled'?{actor:source==='admin'||source==='owner'?'admin':source==='customer'?'customer':source==='system'||source==='verified-provider-status'?'system':null,
     reason:evidence?.reason,at:evidence?.at}:null}];
  });
- const responseTimes=tab==='pending'?await orderResponseTimes(c,orders.filter(o=>['pending','info'].includes(o.state)).map(o=>o.id)):new Map();
  const month=today.slice(0,7),yesterday=day(new Date(today+'T12:00:00+04:00').getTime()-86400000);
  const lastMonth=day(new Date(month+'-01T12:00:00+04:00').getTime()-86400000).slice(0,7);
  const {search='',product='',plan='',period='all'}=filters;
@@ -198,16 +200,21 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
  const page=Number.isSafeInteger(requested)&&requested>0?Math.min(totalPages,requested):1;
  const items=matched.slice((page-1)*pageSize,page*pageSize);
  const originals=new Map(scoped.map(o=>[o.id,o]));
- const pageRows=items.length?(await c.query(`select id,checkout_snapshot from public.payment_orders where id=any($1::uuid[]) limit 50`,[items.map(o=>o.id)])).rows:[];
- for(const row of pageRows)originals.get(row.id).checkout_snapshot=row.checkout_snapshot;
  const updates=new Map();
+ const awaiting=items.some(o=>['pending','info'].includes(o.state));
+ let templates=new Map();
+ const details=async c=>{
+ if(!security||!items.length)return;
+ const pageRows=(await c.query(`select id,checkout_snapshot from public.payment_orders where id=any($1::uuid[]) limit 50`,[items.map(o=>o.id)])).rows;
+ for(const row of pageRows)originals.get(row.id).checkout_snapshot=row.checkout_snapshot;
  if(security&&relations.info&&items.length){
   const rows=(await c.query(`select distinct on(order_id) order_id,update_cipher from ${S}order_info_requests
    where order_id=any($1::uuid[]) and status='customer_updated' order by order_id,updated_at desc limit 50`,[items.filter(o=>['pending','info'].includes(o.state)).map(o=>o.id)])).rows;
   for(const row of rows)if(row.update_cipher)try{updates.set(row.order_id,JSON.parse(security.decryptSecret(row.update_cipher)));}catch{}
  }
- const awaiting=items.some(o=>['pending','info'].includes(o.state));
- const templates=awaiting&&security&&relations.templates?await readProductMessages(c,security,grants):new Map();
+ if(awaiting&&relations.templates)templates=await readProductMessages(c,security,grants);
+ };
+ if(security&&items.length)await (readPage?readPage(details):details(c));
  if(security)for(const o of items){
   const pending=['pending','info'].includes(o.state);
   const raw=originals.get(o.id);
