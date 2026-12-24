@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import webpush from 'web-push';
 import {randomUUID} from 'node:crypto';
-import {prepareAdminSupportPush,deviceExpiry,drainAdminSupportPush,supportPushContent} from './admin-support-push.mjs';
+import {prepareAdminSupportPush,prepareInstantSupportPush,deviceExpiry,drainAdminSupportPush,supportPushContent} from './admin-support-push.mjs';
 
 const hash=value=>crypto.createHash('sha256').update(value).digest('hex');
 const denied=message=>Object.assign(Error(message),{status:400});
@@ -28,7 +28,13 @@ export function validatePushSubscription(value){
  return {endpoint:url.href,keys:{p256dh,auth}};
 }
 export function createAdminPush({pool:loadPool,workerPool=loadPool,security,binding,send=webpush.sendNotification}){
- let keysPromise,running,timer;
+ let keysPromise,running,timer,supportRun,again=false,signalSupport;
+ const commitTimes=new Map();
+ async function prepare(pool){await prepareAdminSupportPush(pool);await prepareInstantSupportPush(pool);}
+ async function prepareIfInstalled(pool){
+  if(!(await pool.query("select to_regclass('mirpanel_community.admin_push_devices') is not null ready")).rows[0].ready)return false;
+  await prepare(pool);return true;
+ }
  async function keys(pool){
   if(keysPromise)return keysPromise;
   keysPromise=(async()=>{
@@ -52,14 +58,20 @@ export function createAdminPush({pool:loadPool,workerPool=loadPool,security,bind
  }
  async function deliver(pool,cipher,data,TTL,content){
   const pair=await keys(pool),subscription=validatePushSubscription(JSON.parse(security.decryptSecret(cipher)));
-  if(content)data={...data,...supportPushContent(content,new URL(subscription.endpoint).hostname)};
-  return send(subscription,JSON.stringify(data),{TTL,urgency:'high',timeout:10000,
-   vapidDetails:{subject:'https://mirpanel.com/elaqe',...pair}});
+  const host=new URL(subscription.endpoint).hostname;
+  if(content)data={...data,...supportPushContent(content,host)};
+  const options={TTL,urgency:'high',timeout:10000,vapidDetails:{subject:'https://mirpanel.com/elaqe',...pair}};
+  if(data.kind!=='support')return send(subscription,JSON.stringify(data),options);
+  const provider=host.endsWith('.push.apple.com')?'apple':host==='fcm.googleapis.com'?'google':'other';
+  const waitMs=Math.max(0,Date.now()-(commitTimes.get(data.id)??new Date(content.created_at).getTime()));
+  const log=status=>console.info('ADMIN_SUPPORT_PUSH_SENT',{waitMs,provider,status});
+  try{const result=await send(subscription,JSON.stringify(data),options);log('sent');return result;}
+  catch(error){log(pushErrorCode(error));throw error;}
  }
  async function handle({request,response,scope,owner,team=null,json,body}){
   const pool=await loadPool();
   if(team&&team.role&&team.role!=='staff')return json(response,403,{error:'Canlı dəstək icazəsi tələb olunur.'});
-  await prepareAdminSupportPush(pool);
+  await prepare(pool);
   response.setHeader?.('Cache-Control','private, no-store');
   if(request.method==='GET'){
    const pair=await keys(pool);
@@ -128,9 +140,7 @@ export function createAdminPush({pool:loadPool,workerPool=loadPool,security,bind
   const pool=await workerPool();
   const exists=(await pool.query("select to_regclass('mirpanel_community.admin_topup_push') as available")).rows[0]?.available;
   if(!exists)return;
-  await prepareAdminSupportPush(await loadPool());
-  await drainAdminSupportPush(pool,binding,deliver,error=>console.warn('ADMIN_SUPPORT_PUSH_RETRY',pushErrorCode(error)))
-   .catch(error=>console.warn('ADMIN_SUPPORT_PUSH_WORKER_FAILED',pushErrorCode(error)));
+  await prepare(await loadPool());
   await pool.query(`insert into mirpanel_community.admin_topup_push(topup_id,endpoint_hash)
    select t.id,d.endpoint_hash from mirpanel_community.wallet_topups t
    cross join mirpanel_community.admin_push_devices d
@@ -174,6 +184,25 @@ export function createAdminPush({pool:loadPool,workerPool=loadPool,security,bind
     where topup_id=$1 and endpoint_hash=$2`,[job.topup_id,job.endpoint_hash,state]);
   }
  }
- const wake=()=>running??=(drain().catch(error=>console.warn('ADMIN_PUSH_WORKER_FAILED',pushErrorCode(error))).finally(()=>{running=null;}));
- return {handle,removeSession,wake,start(){timer??=setInterval(wake,5000);timer.unref?.();void wake();},stop(){clearInterval(timer);return running;}};
+ const wakeTopup=()=>running??=(drain().catch(error=>console.warn('ADMIN_PUSH_WORKER_FAILED',pushErrorCode(error))).finally(()=>{running=null;}));
+ function wakeSupport(id,committedAt){
+  if(id){commitTimes.set(id,committedAt);if(commitTimes.size>1000)commitTimes.delete(commitTimes.keys().next().value);}
+  again=true;signalSupport?.('wake');
+  if(supportRun)return supportRun;
+  supportRun=(async()=>{
+   const pool=await loadPool();
+   if(!await prepareIfInstalled(pool))return;
+   do{
+    again=false;
+    const more=await drainAdminSupportPush(pool,binding,deliver,error=>console.warn('ADMIN_SUPPORT_PUSH_RETRY',pushErrorCode(error)),{
+     interrupt(){let resolve;const promise=new Promise(r=>{resolve=r;signalSupport=r;});if(again){again=false;resolve('wake');}
+      return {promise,cancel(){if(signalSupport===resolve)signalSupport=null;}};}
+    });
+    if(more)again=true;
+   }while(again);
+  })().catch(error=>console.warn('ADMIN_SUPPORT_PUSH_WORKER_FAILED',pushErrorCode(error))).finally(()=>{supportRun=null;signalSupport=null;});
+  return supportRun;
+ }
+ const wake=()=>Promise.all([wakeSupport(),wakeTopup()]);
+ return {handle,removeSession,wake,wakeSupport,prepare:prepareIfInstalled,start(){timer??=setInterval(wake,5000);timer.unref?.();void wake();},stop(){clearInterval(timer);return Promise.allSettled([running,supportRun]);}};
 }

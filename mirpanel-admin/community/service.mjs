@@ -362,7 +362,7 @@ return {async replaceProblemStock(security,actor,input){const r=await init();con
   try{return json(res,200,req.method==='POST'?await setMarketingPreference(pool,security,userId,await body(req)):await marketingEligibility(pool,security,userId)),true;}
   catch(e){if(e.code==='EMAIL_NOT_VERIFIED')return json(res,409,{error:e.message,code:e.code}),true;throw e;}
  }
- if(publicEnabled&&route==='/canli-destek'){html(res,'<!doctype html><html lang="az"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MirPanel canlı dəstək · Əməkdaş</title><link rel="stylesheet" href="/community-assets/private-support.css?v=sb-1"><body class="private-support-page"><main id="communityApp" class="private-support-staff"><h1>Canlı dəstək</h1><a href="/isci">İşçi panelinə qayıt</a><a href="/hesab">Öz hesabımla daxil ol</a><section id="privateSupportStaff"></section></main><script type="module" src="/community-assets/private-support-staff.js?v=bd-1"></script></body></html>');return true;}
+ if(publicEnabled&&route==='/canli-destek'){html(res,'<!doctype html><html lang="az"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MirPanel canlı dəstək · Əməkdaş</title><link rel="stylesheet" href="/community-assets/private-support.css?v=sb-1"><body class="private-support-page"><main id="communityApp" class="private-support-staff"><h1>Canlı dəstək</h1><a href="/isci">İşçi panelinə qayıt</a><a href="/hesab">Öz hesabımla daxil ol</a><section id="privateSupportStaff"></section></main><script type="module" src="/community-assets/private-support-staff.js?v=bd-2"></script></body></html>');return true;}
  if(publicEnabled&&route==='/api/community/support/availability'&&req.method==='GET'){
   res.setHeader('Cache-Control','no-store');
   json(res,200,{online:supportEvents.operatorOnline});return true;
@@ -385,7 +385,7 @@ return {async replaceProblemStock(security,actor,input){const r=await init();con
    if(supportLimits.size>5000||++limit.n>90){res.setHeader('Retry-After','60');throw Object.assign(Error('Bir qədər gözləyib yenidən yazın.'),{status:429});}supportLimits.set(key,limit);
    if(action==='start'&&!identity.userId&&!identity.guestHash){const guest=newSupportGuest();res.setHeader('Set-Cookie',guest.cookie);identity=guest.identity;}
   }
-  const response=await privateCustomer(pool,identity,action,req.method==='POST'?await body(req):{},query,{loadCatalog:options.loadCatalog,readStock:supportStock});
+  const response=await privateCustomer(pool,identity,action,req.method==='POST'?await body(req):{},query,{loadCatalog:options.loadCatalog,readStock:supportStock,onPanelPush:options.onPanelPush});
   return supportReply(res,query.typedLinks==='1'?response:await legacySupportTranscript(response,options.loadCatalog)),true;
  }
  if(publicEnabled&&(route==='/satici'||route.startsWith('/api/community/seller/'))){
