@@ -544,10 +544,16 @@ export function mountSellerOrderTabs(host,request=financeApi){
  if(window.MirpanelTeam)document.addEventListener('mirpanel:team-language',()=>{if(panel.isConnected)void read();});
  if(window.MirpanelTeam)document.addEventListener('mirpanel:team-preferences',()=>{if(panel.isConnected&&!host.closest('.hidden'))void read();});
  if(window.MirpanelTeam){
-  const sync=()=>{if(!panel.isConnected){clearInterval(poll);window.removeEventListener('focus',sync);return;}
-   if(!document.hidden&&!host.closest('.hidden')&&(!document.querySelector('.sellerOrderSheet[open]')||list.querySelector('.spotifyClaimCard'))&&Date.now()-lastSync>=15000)void read(true);
-  };
-  const poll=setInterval(sync,15000);window.addEventListener('focus',sync);
+  let poll;
+  function sync(){
+   clearTimeout(poll);
+   if(!panel.isConnected){window.removeEventListener('focus',sync);return;}
+   const delay=15000-(Date.now()-lastSync);
+   if(delay>0){poll=setTimeout(sync,delay);return;}
+   if(!document.hidden&&!host.closest('.hidden')&&(!document.querySelector('.sellerOrderSheet[open]')||list.querySelector('.spotifyClaimCard')))void read(true);
+   poll=setTimeout(sync,15000);
+  }
+  poll=setTimeout(sync,15000);window.addEventListener('focus',sync);
  }
  void read();
 }
