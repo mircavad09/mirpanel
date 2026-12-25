@@ -44,6 +44,7 @@ test('problem form round trip persists three files, exact report and silent reso
   await db.query("update public.payment_orders set completed_at=now()-interval '60 days',service_expires_on=current_date-30 where id=$1",[expired]);
   await db.query("insert into mirpanel_community.customer_order_deliveries(id,order_id,line_index,quantity,message_cipher,actor,delivered_at) values($1,$2,0,1,'fixture','fixture',now()-interval '60 days')",[randomUUID(),expired]);
   const cancelled=await f.order('a',{status:'cancelled',title:'Cancelled fixture'});
+  const pending=await f.order('a',{status:'approved',title:'Pending fixture'});
   await db.query("update public.payment_orders set service_expires_on=current_date+30 where id=$1",[cancelled]);
   await supportStaff(db,'owner','claim',{threadId:thread,requestId:randomUUID()});
   const promptBody='Zəhmət olmasa, problem olan məhsulu seçin. Sınaq.';
@@ -57,7 +58,9 @@ test('problem form round trip persists three files, exact report and silent reso
   assert.equal((await db.query("select count(*)::int n from mirpanel_community.support_messages where thread_id=$1 and sender='staff'",[thread])).rows[0].n,countBefore+1);
   const choices=(await supportCustomer(db,user,'thread',{}, {id:thread,problemPrompt:promptMessage.id})).orders;
   assert(choices.some(x=>x.orderId===f.orders.a));
-  assert(!choices.some(x=>[expired,cancelled].includes(x.orderId)));
+  assert.equal(choices.find(x=>x.orderId===expired)?.state,'expired');
+  assert.equal(choices.find(x=>x.orderId===pending)?.state,'preparing');
+  assert(!choices.some(x=>x.orderId===cancelled));
   const body={threadId:thread,clientId:randomUUID(),promptId:promptMessage.id,problemReport:true,subscriptionId:choices.find(x=>x.orderId===f.orders.a).id,description:'Şifrə yanlışdır',files:[]};
   await assert.rejects(supportCustomer(db,user,'send',body),{status:400});
   const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1kAAAAASUVORK5CYII=';
@@ -110,6 +113,18 @@ test('problem form round trip persists three files, exact report and silent reso
   await supportStaff(db,'owner','send',{threadId:thread,problemAction:'resolve'});
   assert.equal(Number((await list()).counts.problems),0);
   assert.equal((await supportStaff(db,'owner','thread',{}, {id:thread})).redirected,false);
+  for(const [orderId,state] of [[pending,'preparing'],[expired,'expired']]){
+   const subscriptionId=choices.find(x=>x.orderId===orderId).id;
+   const send=await supportCustomer(db,user,'send',{...body,clientId:randomUUID(),subscriptionId});
+   const observed=send.messages.find(x=>x.problemPayload?.orderId===orderId);
+   assert.equal(observed?.problemPayload.state,state);
+   assert.equal(observed.problemPayload.replacementSource,undefined);
+   assert.equal((await db.query('select id from mirpanel_community.order_info_requests where id=$1',[observed.id])).rowCount,0);
+   const ownerView=await supportStaff(db,'owner','thread',{}, {id:thread});
+   const visible=ownerView.messages.find(x=>x.id===observed.id)?.problemPayload;
+   assert.equal(visible?.state,state);
+   assert.equal(visible.replacementSource,null);
+  }
  }finally{await f.close();}
 });
 
@@ -118,26 +133,35 @@ test('problem dialog and order window at 390 and 1280 pixels',{timeout:80000},as
  const {readFile,mkdir}=await import('node:fs/promises');
  const {pathToFileURL}=await import('node:url');
  const path=process.env.MIRPANEL_PLAYWRIGHT;
- const {chromium}=await import(path?(path.startsWith('file:')?path:pathToFileURL(path).href):'playwright');
+ const {chromium,webkit}=await import(path?(path.startsWith('file:')?path:pathToFileURL(path).href):'playwright');
  const output=process.env.MIRPANEL_PROBLEM_SCREENSHOTS;
  if(output)await mkdir(output,{recursive:true});
  const html='<!doctype html><html lang=az><meta charset=utf-8><meta name=viewport content="width=device-width"><style>body{background:#0b0b0d;color:#eee;font:14px system-ui;padding:12px}</style><link rel=stylesheet href="/support-chat-next.css"><link rel=stylesheet href="/private-support.css"><button id=start>Problem formu</button><button id=orders>Sifarişlər</button><script src="/team-i18n.js"></script><script type=module>import {openProblemForm} from "/support-problem-ui.js";import {openSupportOrders} from "/support-orders.js";const choice={id:"synthetic",orderId:"synthetic-order",orderCode:"15451",title:"Netflix Şəxsi",plan:"1 ay",image:"/netflix.png",expiresOn:"2099-01-01"};let files=0;window.sends=0;const api=async(action,body)=>{if(action==="thread")return {orders:[choice]};if(action==="upload")return {id:"file-"+(++files)};if(action==="send"){window.sends++;window.sent=body;return {ok:true}}if(action==="orders")return {total:1,canViewDetails:true,orders:[{id:choice.orderId,order_code:choice.orderCode,product_title:choice.title,amount:5.49,status:"completed",currency:"AZN",created_at:"2026-12-01",items:[{product:choice.title,image:choice.image,package:choice.plan}]}]};return {order_code:choice.orderCode,status:"completed",amount:5.49,currency:"AZN",payment:{confirmed:true,method:"wallet"},items:[{product:choice.title,package:choice.plan,quantity:1,delivered:1,unitCents:549,expiresOn:choice.expiresOn,image:choice.image}],deliveries:[{id:"synthetic-delivery",line:0,fields:[{label:"E-poçt",value:"example@example.test"}]}],customer:{name:"Sınaq"}}};document.querySelector("#start").onclick=()=>openProblemForm({api,threadId:"t",promptId:"p",valid:()=>true,complete:()=>{}});document.querySelector("#orders").onclick=e=>openSupportOrders({api,threadId:"t",name:"Sınaq",trigger:e.currentTarget,admin:true});</script>';
  const server=createServer(async(req,res)=>{
   const name=new URL(req.url,'http://local').pathname.slice(1);
-  if(!name){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(html);}
+  if(!name){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(html.replace('orders:[choice]','orders:[choice,...Array.from({length:9},(_,i)=>({...choice,id:"line-"+i,title:"Sintetik geniş məhsul adı ".repeat(4)+i,state:i%2?"expired":"preparing",expiresOn:"2001-12-22"}))]'));}
   const file=name==='netflix.png'?'assets/netflix.png':name==='team-i18n.js'?'mirpanel-admin/public/team-i18n.js':'mirpanel-admin/community/public/'+name;
   if(!/^[a-z0-9.-]+$/.test(name)){res.writeHead(404);return res.end();}
   try{const data=await readFile(file);res.writeHead(200,{'Content-Type':name.endsWith('.css')?'text/css':name.endsWith('.png')?'image/png':'text/javascript'});res.end(data);}catch{res.writeHead(404);res.end();}
  });
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
- const browser=await chromium.launch(process.platform==='win32'?{channel:'chrome'}:{});
+ try{
+ for(const engine of [chromium,webkit]){
+ const browser=await engine.launch(engine===chromium&&process.platform==='win32'?{channel:'chrome'}:{});
  try{
   for(const width of [390,1280]){
    const page=await browser.newPage({viewport:{width,height:850}});
    await page.goto('http://127.0.0.1:'+server.address().port+'/');
    await page.getByRole('button',{name:'Problem formu',exact:true}).click();
+   await page.locator('.mp-problem-dialog[open]').waitFor();
+   await page.waitForFunction(()=>document.querySelector('.mp-problem-choice')||document.querySelector('.mp-problem-error')?.textContent!=='Yüklənir…');
+   assert.equal(await page.locator('.mp-problem-error').textContent(),'');
+   assert.equal(await page.locator('.mp-problem-dialog h2').evaluate(e=>e===document.activeElement),true);
+   assert.equal(await page.locator('.mp-problem-choice').count(),10);
+   assert.equal(await page.locator('.mp-problem-dialog').evaluate(e=>e.scrollWidth<=e.clientWidth),true);
+   if(output)await page.locator('.mp-problem-dialog').screenshot({path:output+'/problem-picker-'+engine.name()+'-'+width+'.png'});
    await page.getByRole('button',{name:/Netflix Şəxsi/}).click();
-   await page.getByRole('button',{name:'Davam et'}).click();
+   await page.getByRole('heading',{name:'Problemi yazın'}).waitFor();
    await page.getByRole('button',{name:'Göndər',exact:true}).click();
    await page.getByText('Ən azı 1 ekran şəkli əlavə edin',{exact:true}).waitFor();
    await page.locator('.mp-problem-dialog textarea').fill('Şifrə yanlışdır');
@@ -145,7 +169,12 @@ test('problem dialog and order window at 390 and 1280 pixels',{timeout:80000},as
    await page.locator('.mp-problem-dialog input').setInputFiles([1,2,3].map(i=>({name:'test-'+i+'.png',mimeType:'image/png',buffer:bytes})));
    await page.waitForFunction(()=>document.querySelectorAll('.mp-problem-thumb').length===3);
    assert.equal(await page.locator('.mp-problem-thumb').count(),3);
-   if(output)await page.locator('.mp-problem-dialog').screenshot({path:output+'/problem-form-'+width+'.png'});
+   await page.getByRole('button',{name:'Geri',exact:true}).click();
+   await page.getByRole('button',{name:/Netflix Şəxsi/}).click();
+   assert.equal(await page.locator('.mp-problem-dialog textarea').inputValue(),'Şifrə yanlışdır');
+   assert.equal(await page.locator('.mp-problem-thumb').count(),3);
+   if(output)await page.locator('.mp-problem-dialog').screenshot({path:output+'/problem-form-'+engine.name()+'-'+width+'.png'});
+   if(width===390){await page.setViewportSize({width,height:430});await page.getByRole('button',{name:'Göndər',exact:true}).scrollIntoViewIfNeeded();}
    await page.getByRole('button',{name:'Göndər',exact:true}).click();
    await page.waitForFunction(()=>window.sends===1);
    assert.equal(await page.evaluate(()=>window.sent.files.length),3);
@@ -157,5 +186,7 @@ test('problem dialog and order window at 390 and 1280 pixels',{timeout:80000},as
    if(output)await page.locator('.ps-orders-dialog').screenshot({path:output+'/customer-orders-'+width+'.png'});
    await page.close();
   }
- }finally{await browser.close();server.closeAllConnections();await new Promise(r=>server.close(r));}
+ }finally{await browser.close();}
+ }
+ }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
 });
