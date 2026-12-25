@@ -2,7 +2,35 @@
 const marker='mirpanel-resend-sending-gate';
 const retry=(reason,ms)=>Object.assign(Error(reason),{deliveryDisposition:'retry',deliveryCode:reason,retryAfterMs:Math.max(250,ms)});
 export function scheduleResendMail(pool,send,{intervalMs=300}={}){
- const scheduled=async(kind,message,{client:existing}={})=>{
+ const scheduled=async(kind,message,{client:existing,releaseBeforeSend=false,beforeSend}={})=>{
+  if(releaseBeforeSend&&!existing){
+   const client=await pool.connect();let discard;
+   try{
+    await client.query('begin');
+    await client.query('select pg_advisory_xact_lock(715321,202611)');
+    const {rows}=await client.query('select value from mirpanel_community.verification where id=$1',[marker]);
+    const gate=rows[0]?JSON.parse(rows[0].value):{},at=Date.now();
+    if(gate.nextAt>at)throw Object.assign(retry(gate.reason||'SEND_RATE_LIMITED',gate.nextAt-at),{providerNotCalled:true});
+    await beforeSend?.(client);
+    await client.query(`insert into mirpanel_community.verification(id,identifier,value,"expiresAt") values($1,$1,$2,'9999-12-31') on conflict(id) do update set value=excluded.value,"updatedAt"=now()`,[marker,JSON.stringify({nextAt:at+intervalMs,reason:'SEND_RATE_LIMITED'})]);
+    await client.query('commit');
+   }catch(e){
+    await client.query('rollback').catch(()=>{discard=true;});
+    if(['55P03','57014'].includes(e.code))throw Object.assign(retry('ORDER_RECHECK_BUSY',2000),{providerNotCalled:true});
+    throw e;
+   }
+   finally{client.release(discard);}
+   try{return await send(kind,message);}
+   catch(e){
+    if(e.deliveryDisposition==='retry'&&['SEND_RATE_LIMITED','SEND_DAILY_QUOTA','SEND_MONTHLY_QUOTA'].includes(e.deliveryCode)){
+     const at=Date.now()+Math.max(intervalMs,Number(e.retryAfterMs)||2000);
+     await pool.query(`insert into mirpanel_community.verification(id,identifier,value,"expiresAt") values($1,$1,$2,'9999-12-31')
+      on conflict(id) do update set value=excluded.value,"updatedAt"=now() where (verification.value::jsonb->>'nextAt')::bigint<$3`,
+     [marker,JSON.stringify({nextAt:at,reason:e.deliveryCode}),at]);
+    }
+    throw e;
+   }
+  }
   const client=existing??await pool.connect();let locked=false;
   try{
    await client.query('select pg_advisory_lock(715321,202611)');locked=true;

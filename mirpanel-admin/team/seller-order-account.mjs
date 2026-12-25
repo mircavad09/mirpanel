@@ -28,12 +28,12 @@ export async function correctionRequestSeller(q,orderId){
  return (await q.query(`select case when actor_role='seller' then actor_id end actor_id from mirpanel_community.team_audit_log
   where target=$1 and action='order.problem' order by created_at desc,id desc limit 1`,[orderId])).rows[0]?.actor_id;
 }
-export async function sellerAssignedElsewhere(q,orderId,account,line=null,{ignoreReporter=false}={}){
+export async function sellerAssignedElsewhere(q,orderId,account,line=null,{ignoreReporter=false,productId=null}={}){
  const {rows:[rels]}=await q.query(`select to_regclass('mirpanel_community.seller_tasks') tasks,
   to_regclass('mirpanel_community.seller_sales') sales,to_regclass('mirpanel_community.customer_order_deliveries') deliveries`);
  if(rels.tasks&&(await q.query(`select 1 from mirpanel_community.seller_tasks where order_id=$1
   and ($3::int is null or line_index=$3) and seller_id<>$2 and state in ('claimed','needs_review','completed') limit 1`,[orderId,account,line])).rowCount)return true;
- if(rels.sales&&(await q.query(`select 1 from mirpanel_community.seller_sales where target_id=$1 and account_id<>$2 and source='order' and status='active' limit 1`,[orderId,account])).rowCount)return true;
+ if(rels.sales&&(await q.query(`select 1 from mirpanel_community.seller_sales where target_id=$1 and account_id<>$2 and source='order' and status='active' and ($3::text is null or product_id=$3) limit 1`,[orderId,account,productId])).rowCount)return true;
  if(rels.deliveries&&(await q.query(`select 1 from mirpanel_community.customer_order_deliveries where order_id=$1
   and ($3::int is null or line_index=$3) and actor not in ('team-seller:'||$2,'seller:'||$2) limit 1`,[orderId,account,line])).rowCount)return true;
  if(ignoreReporter)return false;
@@ -86,11 +86,11 @@ export function sellerAccountFields(o,line,index,catalog,security,updated){
  return {email:email.test(update?.email??'')?update.email:originalEmail,
   password:typeof update?.password==='string'&&update.password?update.password:originalPassword};
 }
-export async function updatedSellerAccount(q,id,security,available){
+export async function updatedSellerAccount(q,id,security,available,linePattern=null){
  if(!security)return null;
  if(available==null)available=(await q.query("select to_regclass('mirpanel_community.order_info_requests') rel")).rows[0]?.rel;
  if(!available)return null;
- const r=(await q.query("select update_cipher from mirpanel_community.order_info_requests where order_id=$1 and status='customer_updated' order by updated_at desc limit 1",[id])).rows[0];
+ const r=(await q.query(`select update_cipher from mirpanel_community.order_info_requests where order_id=$1 and status='customer_updated'${linePattern?' and product_line_id like $2':''} order by updated_at desc limit 1`,linePattern?[id,linePattern]:[id])).rows[0];
  if(!r?.update_cipher)return null;
  return JSON.parse(security.decryptSecret(r.update_cipher));
 }

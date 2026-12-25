@@ -4,31 +4,54 @@ import {ensureSchema} from '../community/schema-setup.mjs';
 const forbidden=message=>Object.assign(Error(message),{status:403});
 const conflict=message=>Object.assign(Error(message),{status:409});
 const duration=30*60*1000;
+const priorityDuration=5*60*1000;
 
-// The shared-claim workflow deliberately never matches ready stock, other
-// products, unpaid orders, or a mixed cart whose credentials belong to another line.
-export function spotifyOwnOrder(order){
- if(!order?.payment_confirmed||order.completed_at||order.fulfillment_hold||order.fulfillment_cancellation||order.checkout_snapshot?.epointPayment?.hold||!['approved','paid','preparing','reviewing'].includes(order.status))return false;
- const lines=deliveryLines(order);
- if(lines.length!==1||lines[0].productId!=='spotify')return false;
- const snap=order.checkout_snapshot?.cartVersion===2?order.checkout_snapshot.items?.[0]:order.checkout_snapshot;
- const title=[lines[0].title,lines[0].planName,snap?.productName,snap?.planName].join(' ').normalize('NFKC');
+export function spotifyOwnLine(order,index,line=deliveryLines(order)[index]){
+ if(line?.productId!=='spotify')return false;
+ const snap=order.checkout_snapshot?.cartVersion===2?order.checkout_snapshot.items?.[index]:order.checkout_snapshot;
+ const title=[line.title,line.planName,snap?.productName,snap?.planName].join(' ').normalize('NFKC');
  return (/(?:öz hesab|oz hesab|own account|your account|hesabınıza)/iu.test(title)||snap?.deliveryType==='customer_account')&&!/hazır|hazir|ready|ortaq|shared|yeni hesab|new account/iu.test(title);
+}
+export function spotifyOwnOrder(order,index){
+ if(!order?.payment_confirmed||order.completed_at||order.fulfillment_hold||order.fulfillment_cancellation?.full||order.checkout_snapshot?.epointPayment?.hold||!['approved','paid','preparing','reviewing'].includes(order.status))return false;
+ return index==null?deliveryLines(order).some((line,i)=>spotifyOwnLine(order,i,line)):spotifyOwnLine(order,index);
+}
+
+export function spotifyPriority(order){
+ const openedAt=[order?.checkout_snapshot?.epointPayment?.confirmedAt,order?.approved_at,order?.payment_source==='wallet'&&order.created_at]
+  .filter(Boolean).map(millis).find(Number.isFinite);
+ return openedAt==null?{}:{openedAt,priorityUntil:openedAt+priorityDuration};
+}
+
+function expireClaim(state,now){
+ return !state.waiting&&state.takenBy&&state.deadlineAt!=null&&state.deadlineAt<=now?
+  {...state,takenBy:null,takenAt:null,deadlineAt:null,onlySeller:state.permanent?state.onlySeller:null}:state;
+}
+
+export function spotifyVisibility(order,claim,pair,actor,now){
+ const state=expireClaim({...spotifyPriority(order),...claim},now);
+ const member=pair.find(p=>p.id===actor),primary=pair.find(p=>p.login==='hammad');
+ const assigned=pair.some(p=>p.id===state.onlySeller)?state.onlySeller:null;
+ const exclusive=primary&&state.priorityUntil>now&&!assigned?state.priorityUntil:null;
+ const primaryClaim=primary&&state.takenBy===primary.id&&state.takenAt<state.priorityUntil;
+ const visible=!!member&&(!state.delivered||state.takenBy===actor)&&(!assigned||assigned===actor)&&
+  (!(exclusive||primaryClaim)||primary.id===actor);
+ return {state,visible,exclusiveUntil:visible&&primary?.id===actor&&pair.length>1?exclusive:null};
 }
 
 export function spotifyClaimTransition(previous,pair,actor,action,now){
- const state={takenBy:null,takenAt:null,deadlineAt:null,onlySeller:null,permanent:false,waiting:false,...previous};
+ const defaults={takenBy:null,takenAt:null,deadlineAt:null,onlySeller:null,permanent:false,waiting:false,...previous};
  const member=pair.find(p=>p.id===actor),other=pair.find(p=>p.id!==actor);
  if(action==='expire'){
-  if(!state.waiting&&state.takenBy&&state.deadlineAt!=null&&state.deadlineAt<=now)return {...state,takenBy:null,takenAt:null,deadlineAt:null,onlySeller:state.permanent?state.onlySeller:null};
-  return previous;
+  const state=expireClaim(defaults,now);
+  return state===defaults?previous:state;
  }
+ const {state,visible}=spotifyVisibility(null,defaults,pair,actor,now);
  if(action==='reply'){
   if(actor!=null||!state.waiting||!state.takenBy)throw forbidden('No open password request');
   return {...state,waiting:false,deadlineAt:now+duration,customerRepliedAt:now};
  }
- if(!state.waiting&&state.deadlineAt!=null&&state.deadlineAt<=now)Object.assign(state,{takenBy:null,takenAt:null,deadlineAt:null,onlySeller:state.permanent?state.onlySeller:null});
- if(!member||!other||state.onlySeller&&state.onlySeller!==actor)throw forbidden('This order is not available to you');
+ if(!visible)throw forbidden('This order is not available to you');
  if(action==='take'){
   if(state.takenBy===actor)return previous;
   if(state.takenBy){const login=pair.find(p=>p.id===state.takenBy)?.login||'Another seller';throw conflict(login.charAt(0).toUpperCase()+login.slice(1)+' already took it');}
@@ -39,7 +62,7 @@ export function spotifyClaimTransition(previous,pair,actor,action,now){
  if(action==='deliver')return {...state,deadlineAt:null,delivered:true};
  if(action==='password')return {...state,waiting:true,deadlineAt:null,customerRepliedAt:null};
  if(action==='pass'||action==='free'){
-  if(state.permanent||action==='free'&&(member.login!=='sultan'||other.login!=='hammad'))throw forbidden('This order cannot be passed');
+  if(!other||state.permanent||action==='free'&&!['sultan','hammad'].includes(member.login))throw forbidden('This order cannot be passed');
   return {...state,takenBy:null,takenAt:null,deadlineAt:null,onlySeller:other.id,permanent:action==='free'};
  }
  throw forbidden('Unknown order action');
@@ -53,22 +76,43 @@ export const spotifyClaimSchema=`create table if not exists ${table} (
  delivered boolean not null default false, customer_replied_at timestamptz,
  history jsonb not null default '[]'::jsonb
 );
+alter table ${table} add column if not exists opened_at timestamptz,add column if not exists priority_until timestamptz;
 revoke all on ${table} from public,anon,authenticated;`;
-export const ensureSpotifyClaims=pool=>ensureSchema(pool,'spotify-order-claims',spotifyClaimSchema,{indexes:[['mirpanel_community.spotify_order_claims_due','create index concurrently if not exists spotify_order_claims_due on mirpanel_community.spotify_order_claims(deadline_at) where not waiting and not delivered and taken_by is not null']]});
-const columns='order_id,taken_by,taken_at,deadline_at,only_seller,permanent,waiting,delivered,customer_replied_at,history';
+export const ensureSpotifyClaims=pool=>ensureSchema(pool,'spotify-order-claims',spotifyClaimSchema,{indexes:[
+ ['mirpanel_community.spotify_order_claims_due','create index concurrently if not exists spotify_order_claims_due on mirpanel_community.spotify_order_claims(deadline_at) where not waiting and not delivered and taken_by is not null'],
+ ['mirpanel_community.spotify_order_claims_priority','create index concurrently if not exists spotify_order_claims_priority on mirpanel_community.spotify_order_claims(priority_until) where not delivered']
+]});
+const columns='order_id,taken_by,taken_at,deadline_at,only_seller,permanent,waiting,delivered,customer_replied_at,history,opened_at,priority_until';
 const millis=value=>value==null?null:+new Date(value);
 const instant=value=>value==null?null:new Date(value);
-const projection=row=>row?{takenBy:row.taken_by,takenAt:millis(row.taken_at),deadlineAt:millis(row.deadline_at),onlySeller:row.only_seller,permanent:row.permanent,waiting:row.waiting,delivered:row.delivered,customerRepliedAt:millis(row.customer_replied_at),history:row.history}:{};
+const projection=row=>row?{takenBy:row.taken_by,takenAt:millis(row.taken_at),deadlineAt:millis(row.deadline_at),onlySeller:row.only_seller,permanent:row.permanent,waiting:row.waiting,delivered:row.delivered,customerRepliedAt:millis(row.customer_replied_at),history:row.history,...(row.opened_at?{openedAt:millis(row.opened_at),priorityUntil:millis(row.priority_until)}:{})}:{};
 
 export async function spotifyPair(c){
  const rows=(await c.query(`select a.id,lower(trim(a.login)) login from mirpanel_community.team_accounts a
   join mirpanel_community.team_product_access p on p.account_id=a.id and p.product_id='spotify'
   where a.role='seller' and not a.blocked and lower(trim(a.login)) in ('sultan','hammad') order by login`)).rows;
- return rows.length===2&&new Set(rows.map(r=>r.login)).size===2?rows:[];
+ return rows.filter(row=>rows.filter(r=>r.login===row.login).length===1);
 }
 export async function spotifyClaimRows(c,ids){
  if(!ids.length||!(await c.query(`select to_regclass('${table}') present`)).rows[0]?.present)return new Map();
  return new Map((await c.query(`select ${columns} from ${table} where order_id=any($1::uuid[])`,[ids])).rows.map(row=>[row.order_id,projection(row)]));
+}
+export async function openSpotifyPriority(c,order){
+ const {openedAt,priorityUntil}=spotifyPriority(order);
+ if(openedAt==null)return;
+ await c.query(`insert into ${table}(order_id,opened_at,priority_until,history) values($1,$2,$3,$4)
+  on conflict(order_id) do nothing`,[order.id,instant(openedAt),instant(priorityUntil),JSON.stringify([{action:'received',at:openedAt}])]);
+}
+export async function rememberSpotifyOpening(pool,{orderId,epointId}){
+ const {rows:[order]}=await pool.query(`select id,status,created_at,approved_at,completed_at,payment_confirmed,
+  payment_source,product_id,product_title,plan_name,quantity,checkout_snapshot,
+  to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation,to_jsonb(o)->>'fulfillment_hold' fulfillment_hold
+  from public.payment_orders o where (product_id='spotify' or checkout_snapshot @> '{"items":[{"productId":"spotify"}]}'::jsonb)
+  and id=${epointId?"(select order_id from mirpanel_community.epoint_purchases where id=$1 and paid_at is not null)":'$1'}`,
+ [epointId||orderId]);
+ if(!spotifyOwnOrder(order))return;
+ await ensureSpotifyClaims(pool);
+ await openSpotifyPriority(pool,order);
 }
 
 // Every caller must hold the payment_orders row lock, including report and
@@ -76,9 +120,10 @@ export async function spotifyClaimRows(c,ids){
 export async function changeSpotifyClaim(c,order,pair,actor,action){
  const {rows:[clock]}=await c.query('select clock_timestamp() at');
  const now=millis(clock.at);
+ await openSpotifyPriority(c,order);
  await c.query(`insert into ${table}(order_id,history) values($1,$2) on conflict do nothing`,[order.id,JSON.stringify([{action:'received',at:millis(order.created_at)??now}])]);
  const row=(await c.query(`select ${columns} from ${table} where order_id=$1 for update`,[order.id])).rows[0];
- const previous=projection(row);
+ const previous={...spotifyPriority(order),...projection(row)};
  if(previous.delivered)throw conflict('The order was already delivered');
  const expired=spotifyClaimTransition(previous,pair,null,'expire',now);
  const next=spotifyClaimTransition(expired,pair,actor,action,now);
@@ -94,8 +139,12 @@ export async function changeSpotifyClaim(c,order,pair,actor,action){
 }
 
 export async function expireSpotifyClaims(c){
+ await c.query(`with due as (select order_id from ${table} where priority_until<=clock_timestamp() and not delivered
+  and not history @> '[{"action":"priority-ended"}]'::jsonb order by priority_until limit 200 for update skip locked)
+  update ${table} s set history=s.history||jsonb_build_array(jsonb_build_object('action','priority-ended','at',extract(epoch from s.priority_until)*1000))
+  from due where s.order_id=due.order_id`);
  return c.query(`with due as (select order_id from ${table} where deadline_at<=clock_timestamp() and not waiting and not delivered and taken_by is not null order by deadline_at limit 200 for update skip locked)
  update ${table} s set history=s.history||jsonb_build_array(jsonb_build_object('action','expire','actor',s.taken_by,'at',extract(epoch from clock_timestamp())*1000)),
  taken_by=null,taken_at=null,deadline_at=null,only_seller=case when permanent then only_seller else null end
- from due where s.order_id=due.order_id and s.deadline_at<=clock_timestamp() and not s.waiting and not s.delivered`);
+ from due where s.order_id=due.order_id and s.deadline_at<=clock_timestamp() and not s.waiting and not s.delivered returning s.order_id`);
 }

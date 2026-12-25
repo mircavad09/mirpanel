@@ -67,7 +67,8 @@ import {ensureReadyStockSales,saveNetflixSales} from './ready-stock-sales.mjs';
 import {createReadyStockQueue} from './ready-stock-queue.mjs';
 import {registryAccounts,startNetflixReminders} from './netflix-registry.mjs';
 import {createSellerNotifications,readSellerStockSnapshot} from '../team/seller-notifications.mjs';
-import {subscribeSellerOrders} from '../team/seller-order-event.mjs';
+import {subscribeSellerOrders,subscribeSpotifyChanges} from '../team/seller-order-event.mjs';
+import {rememberSpotifyOpening} from '../team/spotify-two-sellers.mjs';
 import {sellerStockChanged} from './seller-stock-events.mjs';
 import {createPaymentSecurity} from '../payment-security.mjs';
 import {scanUnreadableDeliveries} from './delivery-credential-recovery.mjs';
@@ -107,7 +108,10 @@ export function createOwnerCommunity(env=process.env,options={}){
    readStock:(db,relations,catalog)=>readSellerStockSnapshot(db,relations,catalog,{supplierStock:options.sellerSupplierStock?.()}),
    readRegistry:(day,db)=>registryAccounts(db,createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}),{today:day})
   });
-  if(sellerNotifications)subscribeSellerOrders(pool,sellerNotifications.enqueueNewOrder);
+  if(sellerNotifications){
+   subscribeSellerOrders(pool,sellerNotifications.enqueueNewOrder);
+   subscribeSpotifyChanges(pool,sellerNotifications.spotifyChanged);
+  }else if(publicEnabled)subscribeSellerOrders(pool,reference=>rememberSpotifyOpening(pool,reference));
   // Hourly Netflix room reminders (5 days, 3 days, 1 day after), Baku calendar.
   const readyQueue=publicEnabled&&createReadyStockQueue(workerPool,()=>createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}),{onDelivered:()=>{sellerStockChanged();return orderMailer?.wake();}});
   if(publicEnabled)await ensurePublicGroup(pool);
@@ -363,7 +367,7 @@ return {async replaceProblemStock(security,actor,input){const r=await init();con
   try{return json(res,200,req.method==='POST'?await setMarketingPreference(pool,security,userId,await body(req)):await marketingEligibility(pool,security,userId)),true;}
   catch(e){if(e.code==='EMAIL_NOT_VERIFIED')return json(res,409,{error:e.message,code:e.code}),true;throw e;}
  }
- if(publicEnabled&&route==='/canli-destek'){html(res,'<!doctype html><html lang="az"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MirPanel canlı dəstək · Əməkdaş</title><link rel="stylesheet" href="/community-assets/private-support.css?v=sb-1"><body class="private-support-page"><main id="communityApp" class="private-support-staff"><h1>Canlı dəstək</h1><a href="/isci">İşçi panelinə qayıt</a><a href="/hesab">Öz hesabımla daxil ol</a><section id="privateSupportStaff"></section></main><script type="module" src="/community-assets/private-support-staff.js?v=is-1"></script></body></html>');return true;}
+ if(publicEnabled&&route==='/canli-destek'){html(res,'<!doctype html><html lang="az"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MirPanel canlı dəstək · Əməkdaş</title><link rel="stylesheet" href="/community-assets/private-support.css?v=sb-1"><body class="private-support-page"><main id="communityApp" class="private-support-staff"><h1>Canlı dəstək</h1><a href="/isci">İşçi panelinə qayıt</a><a href="/hesab">Öz hesabımla daxil ol</a><section id="privateSupportStaff"></section></main><script type="module" src="/community-assets/private-support-staff.js?v=ps-1"></script></body></html>');return true;}
  if(publicEnabled&&route==='/api/community/support/availability'&&req.method==='GET'){
   res.setHeader('Cache-Control','no-store');
   json(res,200,{online:supportEvents.operatorOnline});return true;

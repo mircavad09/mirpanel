@@ -3,12 +3,12 @@ import {orderChatCard,createNoticeMotion,createNoticeWave} from './order-chat-ca
 import {openSupportOrders,supportDate} from './support-orders.js?v=support-q-1';
 import {supportProfilePanel} from './support-profile-panel.js?v=support-q-1';
 import {supportLiveFeed} from './support-live-client.js?v=support-admin-20261128';
-import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=xd-1';
+import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=ps-1';
 import {staffSupportDay} from './support-staff-display.js?v=support-q-1';
 import {supportOutbox} from './support-outbox.js?v=support-send-p-1';
 import {createSupportNotifier} from './support-notifications.js?v=bd-2';
 import {linkify} from './support-linkify.js?v=1';
-import {typingBubble,typingReporter} from './support-typing.js?v=xd-1';
+import {typingBubble,typingReporter} from './support-typing.js?v=ps-1';
 const el=(t,text,cls)=>{const n=document.createElement(t);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const filterLabels={all:'Hamısı',unread:'Oxunmamış',problems:'Problemli'};
 const audienceLabels={all:'Hamısı',newcustomers:'Yeni müştərilər',ordered:'Sifariş edənlər'};
@@ -323,7 +323,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
  const canAutoOpen=()=>alive&&admin&&!document.hidden&&
   !detail.querySelector('.ps-compose textarea')?.value.trim()&&!composer?.state?.file&&!document.querySelector('dialog[open]');
  async function openReportedProblem(threadId,data,report,trigger,automatic=false){
-  if(data.canViewOrderDetails&&report.deliveryId){
+  if(data.canViewOrderDetails&&report.deliveryId&&!['expired','preparing'].includes(report.state)){
    try{
     const {openProblemStock}=await import('./problem-stock-admin.js?v=support-q-1');
     if(automatic&&(!canAutoOpen()||!report.replacementSource))return;

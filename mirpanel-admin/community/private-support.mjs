@@ -639,7 +639,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
   }
   else if(action==='orders'){if(!role.owner&&!role.orders)throw fail(403,'Sifariş icazəsi bağlıdır.');if(!t.user_id)throw fail(403,'Qonaq müraciətində sifariş sahibi təsdiqlənməyib. Müştəri öz hesabına daxil olmalıdır.');const page=Number(q.page||1);if(!Number.isSafeInteger(page)||page<1||page>10000)throw fail(400,'Səhifə düzgün deyil.');
    const hasSubscriptions=(await c.query("select to_regclass('mirpanel_community.subscription_renewals') present")).rows[0]?.present;
-   const activeIds=hasSubscriptions?[...new Set((await problemChoices(c,t.user_id)).map(x=>x.orderId))]:[];
+   const activeIds=hasSubscriptions?[...new Set((await problemChoices(c,t.user_id)).filter(x=>x.state==='active').map(x=>x.orderId))]:[];
    const filter=['all','active','cancelled'].includes(q.filter)?q.filter:'all';
    const cancelled="(o.status in ('cancelled','canceled') or (o.fulfillment_cancellation->>'full')='true')";
    const counts=(await c.query(`select count(*)::int "all",count(*) filter(where o.id=any($2::uuid[]))::int active,

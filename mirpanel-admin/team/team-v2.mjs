@@ -10,10 +10,10 @@ import {fileURLToPath} from 'node:url';
 import {ensureSchema} from '../community/schema-setup.mjs';
 import {createTeamChat,translateText} from './team-chat.mjs';
 import {createTeamChatProblems} from './team-chat-problems.mjs';
-import {customerStatus as deliveryStatus} from '../community/order-delivery.mjs';
+import {customerStatus as deliveryStatus,deliveryLines} from '../community/order-delivery.mjs';
 import {liveDeliverySQL} from '../community/delivery-credentials.mjs';
 import {sellerCorrectionDelivery,correctionRequestSeller,sellerAssignedElsewhere} from './seller-order-account.mjs';
-import {spotifyOwnOrder,spotifyPair,ensureSpotifyClaims,spotifyClaimRows,changeSpotifyClaim} from './spotify-two-sellers.mjs';
+import {spotifyOwnOrder,spotifyPair,ensureSpotifyClaims,spotifyClaimRows,spotifyVisibility,changeSpotifyClaim} from './spotify-two-sellers.mjs';
 import {retryAllowed} from '../community/mail-monitor.mjs';
 
 const S='mirpanel_community.';
@@ -347,15 +347,18 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
    try{
     await c.query('begin');
     await c.query('select pg_advisory_xact_lock(hashtextextended($1,927101))',[String(order.id)]);
-    const locked=(await c.query(`select id,status,completed_at,payment_confirmed,product_id,product_title,plan_name,quantity,checkout_snapshot,to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation,to_jsonb(o)->>'fulfillment_hold' fulfillment_hold from public.payment_orders o where id=$1 for update`,[order.id])).rows[0];
-    const pair=actor.role==='seller'&&spotifyOwnOrder(locked)?await spotifyPair(c):[];
-    if(actor.role==='seller'&&!pair.length&&spotifyOwnOrder(locked)&&(await spotifyClaimRows(c,[order.id])).has(order.id))throw fail(403,'This order is not available to you');
-    if(pair.length&&(!pair.some(p=>p.id===actor.id)||reason!=='password'))throw fail(403,'Take the Spotify order and select Wrong password');
-    if(pair.length)note='Spotify şifrəniz yanlışdır, zəhmət olmasa yeni şifrəni göndərin.';
-    const claim=pair.length?(await spotifyClaimRows(c,[order.id])).get(order.id):null;
-    if(pair.length&&claim?.takenBy!==actor.id)throw fail(403,'Take the order first');
-    const selection=selectProblemProduct(locked,b?.productLineId);
-    if(actor.role==='seller'&&problemProducts(order).length>1)throw fail(403,'Çoxməhsullu sifariş üçün adminə müraciət edin.');
+    const locked=(await c.query(`select id,status,created_at,completed_at,payment_confirmed,product_id,product_title,plan_name,quantity,checkout_snapshot,to_jsonb(o)->>'payment_source' payment_source,to_jsonb(o)->>'approved_at' approved_at,to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation,to_jsonb(o)->>'fulfillment_hold' fulfillment_hold from public.payment_orders o where id=$1 for update`,[order.id])).rows[0];
+    const choices=problemProducts(locked);
+    const selection=selectProblemProduct(locked,b?.productLineId??(actor.role==='seller'&&spotifyOwnOrder(locked)&&new Set(choices.map(x=>x.index)).size===1?choices[0]?.id:null));
+    const shared=actor.role==='seller'&&spotifyOwnOrder(locked,selection.index);
+    if(actor.role==='seller'&&choices.length>1&&!shared)throw fail(403,'Çoxməhsullu sifariş üçün adminə müraciət edin.');
+    const pair=shared?await spotifyPair(c):[];
+    const claim=shared?(await spotifyClaimRows(c,[order.id])).get(order.id):null;
+    if(shared){
+     const visibility=spotifyVisibility(locked,claim,pair,actor.id,Date.now());
+     if(!visibility.visible||visibility.state.takenBy!==actor.id||reason!=='password')throw fail(403,'Take the Spotify order and select Wrong password');
+     note='Spotify şifrəniz yanlışdır, zəhmət olmasa yeni şifrəni göndərin.';
+    }
     const product=selection.title||order.product_title||order.productTitle||null;
     const id=b?.requestId??crypto.randomUUID();if(!UUID.test(id))throw fail(400,'Sorğu ID-si düzgün deyil.');
     const replay=(await c.query(`select order_id,requested_role,requested_by,reason,status from ${S}order_info_requests where id=$1`,[id])).rows[0];
@@ -366,7 +369,7 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
      const stored=(await c.query(`select id,status,completed_at,checkout_snapshot,product_id,product_title,plan_name,quantity,to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation from public.payment_orders o where id=$1 for update`,[order.id])).rows[0];
      if(!owner)throw fail(409,'Sifariş müştəri hesabına bağlı deyil.');
      if(!stored||isClosedPasswordOrder(stored)&&!(actor.role==='seller'&&await sellerCorrectionDelivery(c,stored,actor.id,security)))throw fail(409,'Bu sifariş artıq bağlanıb.');
-     if(actor.role==='seller'&&await sellerAssignedElsewhere(c,order.id,actor.id,null,{ignoreReporter:pair.length>0}))throw fail(403,'Bu sifariş sizə aid deyil.');
+     if(actor.role==='seller'&&await sellerAssignedElsewhere(c,order.id,actor.id,shared?selection.index:null,{ignoreReporter:shared,productId:shared&&deliveryLines(locked).length>1?'spotify':null}))throw fail(403,'Bu sifariş sizə aid deyil.');
     }
     const {rows:[{since}]}=await c.query(`select min(coalesce(problem_requested_at,created_at)) since
       from ${S}order_info_requests where order_id=$1 and status='waiting_customer'`,[order.id]);

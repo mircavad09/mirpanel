@@ -1,6 +1,9 @@
 import {subscriptionReminderEntries} from './subscriptions.mjs';
 import {subscriptionExpired} from './subscription-expiry.mjs';
-import {problemProducts,selectProblemProduct} from '../team/order-problem-product.mjs';
+import {createHash} from 'node:crypto';
+import {problemProducts} from '../team/order-problem-product.mjs';
+import {bakuDate} from '../payment-order-lifecycle.mjs';
+import {liveDeliverySQL} from './delivery-credentials.mjs';
 const S='mirpanel_community.';
 const fail=(status,message)=>Object.assign(Error(message),{status});
 export const problemPrompt='Zəhmət olmasa, problem olan məhsulu seçin.';
@@ -23,21 +26,42 @@ export function validateProblemInput(body){
 }
 export async function problemChoices(c,user,loadCatalog){
  if(!user)return [];
- const subscriptions=await subscriptionReminderEntries(c,[user],null,undefined,true);
- const choices=activeProblemChoices(subscriptions);
- if(!choices.length)return [];
- const {rows}=await c.query(`select o.id,o.status,o.fulfillment_cancellation,o.product_title,o.plan_name,o.quantity,o.checkout_snapshot
+ const {rows}=await c.query(`select o.id,o.order_code,o.status,o.fulfillment_cancellation,o.product_id,o.product_title,o.plan_name,o.quantity,
+  o.service_expires_on::text, o.completed_at, jsonb_build_object('cartVersion',o.checkout_snapshot->'cartVersion',
+  'image',o.checkout_snapshot->'image','items',(select jsonb_agg(jsonb_build_object(
+   'title',i->'title','planName',i->'planName','quantity',i->'quantity','productId',i->'productId',
+   'renewalKind',i->'renewalKind','image',i->'image') order by n)
+   from jsonb_array_elements(case when jsonb_typeof(o.checkout_snapshot->'items')='array' then o.checkout_snapshot->'items' else '[]'::jsonb end) with ordinality t(i,n))) checkout_snapshot,
+  coalesce((select jsonb_agg(jsonb_build_object('id',d.id,'line',d.line_index,'quantity',d.quantity,
+   'usable',${liveDeliverySQL('d')}) order by d.delivered_at,d.id) from ${S}customer_order_deliveries d where d.order_id=o.id),'[]') deliveries
  from public.payment_orders o join ${S}community_order_owners l on l.order_id=o.id
- where l.user_id=$1 and o.id=any($2::uuid[]) and o.status not in ('cancelled','canceled','rejected','expired','failed','refunded','returned')`,[user,[...new Set(choices.map(x=>x.orderId))]]);
- const allowed=choices.filter(choice=>{
-  const order=rows.find(o=>o.id===choice.orderId);
-  if(!order||order.fulfillment_cancellation?.full)return false;
-  try{
-   const unit=selectProblemProduct(order,choice.productLineId),cancel=order.fulfillment_cancellation;
-   if(Array.isArray(cancel?.units))return !cancel.units.some(x=>x.index===unit.index&&x.ordinal===unit.unit);
-   const removed=cancel?.lines?.find(x=>x.index===unit.index);
-   return !removed||unit.unit<problemProducts(order).filter(x=>x.index===unit.index).length-Number(removed.quantity||0);
-  }catch{return false;}
+ where l.user_id=$1 and (o.payment_confirmed or o.status in ('approved','completed'))
+ and (o.checkout_snapshot#>>'{epointPayment,state}') is distinct from 'awaiting_payment'
+ and (o.payment_confirmed or coalesce(o.checkout_snapshot#>>'{epointPayment,providerStatus}','') not in ('failed','error','returned'))
+ and o.status not in ('cancelled','canceled','rejected','expired','failed','refunded','returned') order by o.created_at desc,o.id desc`,[user]);
+ if(!rows.length)return [];
+ const subscriptions=rows.some(o=>o.deliveries.length||o.completed_at)?await subscriptionReminderEntries(c,[user],null,undefined,true):[];
+ const periods=new Map(subscriptions.filter(x=>x.orderId).map(x=>[x.orderId+':'+(x.sourceLine-1)+':'+(x.sourceUnit-1),x]));
+ const today=bakuDate();
+ const allowed=rows.flatMap(order=>{
+  const cancel=order.fulfillment_cancellation;if(cancel?.full)return [];
+  const units=problemProducts(order);
+  return units.flatMap(unit=>{
+   const {index,unit:ordinal}=unit,line=order.checkout_snapshot?.items?.[index];
+   if(line?.renewalKind==='existing'&&(order.deliveries.some(d=>d.line===index&&d.usable)||order.completed_at||order.status==='completed'))return [];
+   if(Array.isArray(cancel?.units)?cancel.units.some(x=>x.index===index&&x.ordinal===ordinal):
+    ordinal>=units.filter(x=>x.index===index).length-Number(cancel?.lines?.find(x=>x.index===index)?.quantity||0))return [];
+   const period=periods.get(unit.id);
+   let n=ordinal,delivery;
+   for(const d of order.deliveries.filter(d=>d.line===index)){if(n<d.quantity){delivery=d;break;}n-=d.quantity;}
+   const delivered=delivery?.usable||(!order.deliveries.length&&order.status==='completed');
+   const expiresOn=delivered?(period?.expiresOn||null):null;
+   const days=expiresOn?Math.round((Date.parse(expiresOn)-Date.parse(today))/86400000):null;
+   const state=!delivered?'preparing':subscriptionExpired({expiresOn,expiresAt:period?.netflixDueAt||period?.expiresAt})?'expired':expiresOn?'active':'delivered';
+   const id=period?.id||createHash('md5').update(unit.id).digest('hex').replace(/^(........)(....)(....)(....)/,'$1-$2-$3-$4-');
+   return [{id,orderId:order.id,orderCode:String(order.order_code),productId:line?.productId||order.product_id,
+    title:unit.title,plan:period?.plan||unit.plan,image:period?.currentImage||unit.image,productLineId:unit.id,expiresOn,days,state}];
+  });
  });
  if(!loadCatalog||!allowed.length)return allowed;
  const catalog=await Promise.resolve().then(loadCatalog).catch(()=>null);
@@ -54,13 +78,13 @@ export async function saveProblemReport(c,thread,body,send,loadCatalog){
  if(prior){if(prior.description!==text||prior.subscription_id!==body.subscriptionId||prior.prompt_id!==body.promptId||JSON.stringify(prior.files)!==JSON.stringify(ids))throw fail(409,'Sorğu açarı artıq istifadə olunub.');return {replayed:true};}
  await requireProblemPrompt(c,thread,body.promptId);
  const choice=(await problemChoices(c,thread.user_id,loadCatalog)).find(x=>x.id===body.subscriptionId);
- if(!choice)throw fail(409,'Aktiv sifariş seçin.');
+ if(!choice)throw fail(409,'Sifariş seçin.');
  const files=(await c.query(`select id,name,mime,octet_length(bytes) size from ${S}support_files where id=any($1::uuid[]) and thread_id=$2 and uploader='customer' and mime in ('image/jpeg','image/png','image/webp') and octet_length(bytes)<=5242880`,[ids,thread.id])).rows;
  if(files.length!==ids.length)throw fail(400,'Ekran şəkilləri düzgün deyil.');
  const delivery=(await c.query(`select id from (select id,quantity,sum(quantity) over(order by delivered_at,id) last_unit from ${S}customer_order_deliveries d where order_id=$1 and line_index=$2) d where last_unit >= $3 and last_unit-quantity < $3 limit 1`,[choice.orderId,Number(choice.productLineId.split(':')[1]),Number(choice.productLineId.split(':')[2])+1])).rows[0];
  const saved=await send('customer','🛠 Problem bildirişi · '+choice.title+' · №'+choice.orderCode,body.clientId);
  let replacementSource=null;
- if(delivery?.id){
+ if(delivery?.id&&!['preparing','expired'].includes(choice.state)){
   const room=choice.productId==='netflix',table=room?'netflix_room_units':'ready_stock_units';
   if((await c.query('select to_regclass($1) present',[S+table])).rows[0]?.present){
    const unit=(await c.query(`select id from ${S}${table} where delivery_id=$1 limit 1`,[delivery.id])).rows[0];
@@ -76,7 +100,7 @@ export async function saveProblemReport(c,thread,body,send,loadCatalog){
  await c.query(`insert into ${S}support_problem_reports(thread_id,request_id,message_id,prompt_id,subscription_id,user_id,order_id,product_line_id,delivery_id,description,files,product,order_code)
  values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,[thread.id,body.clientId,saved.id,body.promptId,choice.id,thread.user_id,choice.orderId,choice.productLineId,delivery?.id||null,text,JSON.stringify(ids),choice.title,choice.orderCode]);
  // Attach to the existing order problem history without replacing another open request.
- if((await c.query("select to_regclass('mirpanel_community.order_info_requests') present")).rows[0]?.present){
+ if(!['preparing','expired'].includes(choice.state)&&(await c.query("select to_regclass('mirpanel_community.order_info_requests') present")).rows[0]?.present){
   await c.query(`insert into ${S}order_info_requests(id,order_id,user_id,reason,note,status,requested_by,requested_role,problem_requested_at,customer_responded_at,product_line_id)
    values($1,$2,$3,'other',$4,'customer_updated','support','owner',clock_timestamp(),clock_timestamp(),$5) on conflict do nothing`,[saved.id,choice.orderId,thread.user_id,text.slice(0,500),choice.productLineId]);
  }

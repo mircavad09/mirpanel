@@ -42,10 +42,21 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
   const write=res.write.bind(res),end=res.end.bind(res),head=res.writeHead.bind(res);let status=200,headers={};const chunks=[];
   res.writeHead=(s,h)=>{status=s;headers=h||{};return res;};
   res.write=c=>{chunks.push(Buffer.from(c));return true;};
-  res.end=c=>{if(c)chunks.push(Buffer.from(c));let out=Buffer.concat(chunks);
-   if(status<400){try{out=Buffer.from(JSON.stringify(fn(JSON.parse(out.toString('utf8')))));}catch{status=502;out=Buffer.from(JSON.stringify({error:'Cavab hazırlanmadı.'}));}}
+  const finish=out=>{
    const h={...headers};for(const k of Object.keys(h))if(k.toLowerCase()==='content-length')delete h[k];h['Content-Length']=out.length;
-   head(status,h);res.write=write;return end(out);};
+   head(status,h);res.write=write;return end(out);
+  };
+  const failure=()=>{status=502;return finish(Buffer.from(JSON.stringify({error:'Cavab hazırlanmadı.'})));};
+  const jsonEnd=value=>finish(Buffer.from(JSON.stringify(value)));
+  res.end=c=>{
+   if(c)chunks.push(Buffer.from(c));const out=Buffer.concat(chunks);
+   if(status>=400)return finish(out);
+   try{
+    const value=fn(JSON.parse(out.toString('utf8')));
+    if(value&&typeof value.then==='function'){void value.then(jsonEnd,failure);return res;}
+    return jsonEnd(value);
+   }catch{return failure();}
+  };
  }
 
  async function auditAfter(req,res,s,rule,input){
@@ -239,7 +250,11 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
       const b=await body(req);
       const presence=b?.background===true&&!b?.leave?{ok:true}:await v2.presence(team?team.id:'owner',b?.leave===true);
       if(b?.orderSounds!==true||b?.leave||team&&!teamViewsFor(team).some(([view])=>view==='paymentOrders'))return json(res,200,presence),true;
-      const paidOrderIds=await v2.paidOrderNotices?.(team?.role==='seller'?(team.products||[]):null).catch(()=>null);
+      let paidOrderIds=await v2.paidOrderNotices?.(team?.role==='seller'?(team.products||[]):null).catch(()=>null);
+      if(team?.role==='seller'&&paidOrderIds?.length&&finance?.visibleOrderIds){
+       const visible=await finance.visibleOrderIds(team,paidOrderIds,{permitOther:true}).catch(()=>new Set());
+       paidOrderIds=paidOrderIds.filter(id=>visible.has(id));
+      }
       return json(res,200,{...presence,paidOrderIds}),true;
      }
      if(pathname==='/api/team/hours'){if(req.method==='GET')return json(res,200,await v2.hours()),true;if(req.method==='POST'){if(!owner)return json(res,403,{error:'Bu bölmə yalnız sahibə açıqdır.'}),true;return json(res,200,await v2.saveHours(actor,await body(req))),true;}return json(res,405,{error:'Metod dəstəklənmir.'}),true;}
@@ -306,7 +321,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
       if(pathname==='/api/team/chat/lang'&&req.method==='POST')return json(res,200,await v2.chat.setLang(who,(await body(req))?.lang)),true;
       return json(res,405,{error:'Metod dəstəklənmir.'}),true;}
      // Seller sees only orders of assigned products.
-     const visible=async id=>{let order;try{order=await getOrder(id);}catch{return null;}if(!order)return null;if(team?.role==='seller'&&!orderAllowed(order,team.products))return null;return order;};
+     const visible=async id=>{let order;try{order=await getOrder(id);}catch{return null;}if(!order)return null;if(team?.role==='seller'&&(spotifyOwnOrder(order)?!finance?.spotifyVisible||!await finance.spotifyVisible(team,order.id):!orderAllowed(order,team.products)))return null;return order;};
      if(pathname==='/api/team/info-requests'&&req.method==='GET'){
       const ids=[...new Set(String(new URL(req.url,'http://x').searchParams.get('ids')||'').split(',').filter(Boolean))].slice(0,60);
       const allowed=[];for(const id of ids){const order=await visible(id);if(order?.id)allowed.push([id,order.id]);}
@@ -480,9 +495,18 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
     json(res,403,{error:'Sifarişi götürüb hesab məlumatını təhvil panelindən açın.',code:'TEAM_FORBIDDEN'});
     return {handled:true};
    }
-   if(rule.filter==='orders')rewrite(res,d=>{
+   if(s.role==='seller'&&spotifyOwnOrder(scopedOrder)&&(!finance?.spotifyVisible||!await finance.spotifyVisible(s,scopedOrder.id))){
+    json(res,403,{error:'This order is not available to you',code:'TEAM_FORBIDDEN'});return {handled:true};
+   }
+   if(rule.filter==='orders')rewrite(res,async d=>{
     const list=filterOrders(d,s.role==='seller'?s.products:null,{staff:s.role==='staff'});
-    if(s.role==='seller')for(const o of list.orders)delete o.fieldLines;
+    if(s.role==='seller'){
+     if(finance?.visibleOrderIds){
+      const ids=await finance.visibleOrderIds(s,list.orders.map(o=>o.id));
+      list.orders=list.orders.filter(o=>ids.has(o.id));
+     }
+     for(const o of list.orders)delete o.fieldLines;
+    }
     return list;
    });
    else if(rule.filter==='orderOne')rewrite(res,d=>{const o=pickOrder(d?.order||d)||{};if(s.role==='seller'){delete o.fieldLines;const so=sellerOrder(o);return maskContacts(d?.order?{order:so}:so);}return d?.order?{order:o}:o;});

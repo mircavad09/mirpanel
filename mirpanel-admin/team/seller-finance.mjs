@@ -9,7 +9,8 @@ import {orderAllowed} from './team-access.mjs';
 import {readSellerOrders} from './seller-orders.mjs';
 import {liveDeliverySQL} from '../community/delivery-credentials.mjs';
 import {closedSellerOrder,sellerDeliveryMessage,sellerOrderSnapshot,sellerAccountFields,updatedSellerAccount,sellerCorrectionDelivery,correctionRequestSeller,replaceSellerDelivery,sellerAssignedElsewhere} from './seller-order-account.mjs';
-import {spotifyOwnOrder,spotifyPair,ensureSpotifyClaims,spotifyClaimRows,changeSpotifyClaim,expireSpotifyClaims} from './spotify-two-sellers.mjs';
+import {spotifyOwnOrder,spotifyPair,ensureSpotifyClaims,spotifyClaimRows,spotifyVisibility,changeSpotifyClaim,expireSpotifyClaims} from './spotify-two-sellers.mjs';
+import {spotifyOrdersChanged} from './seller-order-event.mjs';
 
 const S='mirpanel_community.', bad=(status,message)=>Object.assign(Error(message),{status});
 const id=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(x);
@@ -39,6 +40,7 @@ export async function reconcileSellerSales(c,account){
    )`,[account]);
  }
 const scoped=c=>({connect:async()=>({query:(sql,args)=>/^(begin|commit|rollback)\b/i.test(sql.trim())?Promise.resolve({rows:[],rowCount:0}):c.query(sql,args),release(){}}),query:(...args)=>c.query(...args)});
+const sellerOrderRow=`select id,order_code,status,created_at,completed_at,payment_confirmed,product_id,product_title,plan_id,plan_name,quantity,amount,checkout_snapshot,to_jsonb(o)->>'payment_source' payment_source,to_jsonb(o)->>'approved_at' approved_at,to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation,to_jsonb(o)->>'fulfillment_hold' fulfillment_hold from public.payment_orders o where id=$1`;
 export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()=>{},onDelivered=()=>{},fetchRates=fetch,now=()=>new Date()}){
  let initialized,pendingRates;
  async function tx(pool,fn,stock=false){
@@ -144,11 +146,11 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
   const pool=await ready(),catalog=await loadCatalog();await ensureSellerBalance(pool);await rates(pool).catch(()=>null);
   const result=await tx(pool,async c=>{
    const {account,grants}=await access(c,actor);
-   const order=(await c.query(`select id,order_code,status,created_at,completed_at,payment_confirmed,product_id,product_title,plan_id,plan_name,quantity,amount,checkout_snapshot,to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation,to_jsonb(o)->>'fulfillment_hold' fulfillment_hold from public.payment_orders o where id=$1 for update`,[orderId])).rows[0];
-   if(!order||!orderAllowed(order,grants))throw bad(403,'Bu sifariş sizə təyin edilmiş məhsula aid deyil.');
+   const order=(await c.query(sellerOrderRow+' for update',[orderId])).rows[0];
+   if(!order||!orderAllowed(order,grants)&&!spotifyOwnOrder(order))throw bad(403,'Bu sifariş sizə təyin edilmiş məhsula aid deyil.');
    const info=(await c.query("select to_regclass('mirpanel_community.order_info_requests') rel")).rows[0].rel;
    const line=Number.isInteger(input?.line)?deliveryLines(order)[input.line]:null,snap=sellerOrderSnapshot(order,input?.line);
-   if(!line||!id(input?.requestId)||input.quantity!==1)throw denied();
+   if(!line||!grants.includes(line.productId)||!id(input?.requestId)||input.quantity!==1)throw denied();
    const extension=snap?.renewalKind==='existing';
    if(extension&&(input.completeRenewal!==true||input.renewalApplied!==true||['email','password'].some(key=>Object.hasOwn(input,key))))throw denied();
    const records=(await c.query(`select line_index,quantity,actor from ${S}customer_order_deliveries d where order_id=$1 and ${liveDeliverySQL('d')}`,[orderId])).rows;
@@ -175,20 +177,21 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
     return replaceSellerDelivery(c,security,order,d,request,input,account);
    }
    if(orderStatus!=='preparing')throw bad(403,'Sifariş təhvil gözləmir.');
-   const pair=spotifyOwnOrder(order)?await spotifyPair(c):[];
-   if(!pair.length&&spotifyOwnOrder(order)&&(await spotifyClaimRows(c,[orderId])).has(orderId))throw denied();
-   if(pair.length){
+   const shared=spotifyOwnOrder(order,input.line),mixed=deliveryLines(order).length>1&&spotifyOwnOrder(order);
+   const pair=shared?await spotifyPair(c):[];
+   if(shared){
     if(!pair.some(member=>member.id===account))throw denied();
-    const deliveredUnits=records.filter(r=>r.line_index===input.line).reduce((total,row)=>total+Number(row.quantity),0);
-    await changeSpotifyClaim(c,order,pair,account,deliveredUnits+1<line.quantity?'deliver-unit':'deliver');
+    const remaining=deliveryLines(order).reduce((n,l,i)=>n+(spotifyOwnOrder(order,i)?Math.max(0,l.quantity-records.filter(r=>r.line_index===i).reduce((total,row)=>total+Number(row.quantity),0)):0),0);
+    await changeSpotifyClaim(c,order,pair,account,remaining>1?'deliver-unit':'deliver');
    }
-   if(await sellerAssignedElsewhere(c,orderId,account,input.line,{ignoreReporter:pair.length>0}))throw denied();
-   if(info&&(await c.query(`select 1 from ${S}order_info_requests where order_id=$1 and status='waiting_customer'`,[orderId])).rowCount)throw bad(403,'Müştərinin cavabı gözlənilir.');
+   const linePattern=mixed?orderId+':'+input.line+':%':null;
+   if(await sellerAssignedElsewhere(c,orderId,account,input.line,{ignoreReporter:shared||mixed,productId:mixed?line.productId:null}))throw denied();
+   if(info&&(await c.query(`select 1 from ${S}order_info_requests where order_id=$1 and status='waiting_customer' and ($2::text is null or product_line_id like $2 or product_line_id is null)`,[orderId,linePattern])).rowCount)throw bad(403,'Müştərinin cavabı gözlənilir.');
    const stock=snap?.netflixPurchase===true&&line.productId==='netflix';
    if(records.filter(r=>r.line_index===input.line).reduce((n,r)=>n+Number(r.quantity),0)>=line.quantity)throw denied();
    const editedCredentials=['email','password'].filter(key=>Object.hasOwn(input,key));
    if(stock&&editedCredentials.length)throw bad(400,'Hazır stok hesabının giriş məlumatları dəyişdirilə bilməz.');
-   const accountFields=stock?{}:sellerAccountFields(order,line,input.line,catalog,security,await updatedSellerAccount(c,orderId,security,info||false));
+   const accountFields=stock?{}:sellerAccountFields(order,line,input.line,catalog,security,await updatedSellerAccount(c,orderId,security,info||false,linePattern));
    const credentials=Object.fromEntries(['email','password'].flatMap(key=>editedCredentials.includes(key)?[[key,input[key]]]:accountFields[key]?[[key,accountFields[key]]]:[]));
    const mapped=extension?{requestId:input.requestId,line:input.line,quantity:1,completeRenewal:true,renewalApplied:true}:{requestId:input.requestId,line:input.line,quantity:1,mode:stock?'netflix-stock':'credentials',
     ...(stock?{}:{message:await sellerDeliveryMessage(c,security,line.productId),...credentials,editedCredentials})};
@@ -208,7 +211,7 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
      delivered.sellerBalanceCents=credit.balanceCents;
     }else console.warn('SELLER_PRICE_MISSING');
    }
-   if(info&&!delivered.replayed)await c.query(`update ${S}order_info_requests set status='resolved',updated_at=clock_timestamp() where order_id=$1 and status<>'resolved'`,[orderId]);
+   if(info&&!delivered.replayed)await c.query(`update ${S}order_info_requests set status='resolved',updated_at=clock_timestamp() where order_id=$1 and status<>'resolved' and ($2::text is null or product_line_id like $2 or product_line_id is null)`,[orderId,linePattern]);
    return delivered;
   },true);
   void Promise.resolve().then(onDelivered).catch(()=>{});return result;
@@ -238,7 +241,7 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
     const tables=['payment_orders','community_order_owners','community_member_numbers','customer_order_deliveries','order_info_requests','seller_sales','seller_plan_prices','seller_tasks','team_audit_log','team_profiles','team_accounts','team_product_access','team_chat_lang_choice','shop_lines','ready_stock_product_messages','spotify_order_claims'];
     const present=(await c.query(`select relname from pg_class where relnamespace in ('public'::regnamespace,'mirpanel_community'::regnamespace) and relname=any($1::text[]) and relkind='r'`,[tables])).rows;
     const parts=tables.filter(t=>present.some(r=>r.relname===t)).map(t=>`select '${t}' relation,count(*) n,bit_xor(hashtextextended(xmin::text||ctid::text,0)) fingerprint from ${t==='payment_orders'?'public.':S}${t}`);
-    if(present.some(r=>r.relname==='spotify_order_claims'))parts.push(`select 'expired',count(*),null::bigint from ${S}spotify_order_claims where deadline_at<=clock_timestamp()`);
+    if(present.some(r=>r.relname==='spotify_order_claims'))parts.push(`select 'expired',count(*),null::bigint from ${S}spotify_order_claims where deadline_at<=clock_timestamp() or priority_until<=clock_timestamp()`);
     const fingerprint=(await c.query(parts.join(' union all '))).rows;
     const {revision:prior,...query}=filters;
     revision=crypto.createHash('sha256').update(JSON.stringify([actor.id,actor.version,accessScope.grants,tab,query,today,exchange,catalog.products.filter(p=>accessScope.grants.includes(p.id)),fingerprint])).digest('hex');
@@ -260,18 +263,37 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
  async function spotifyAction(actor,orderId,action){
   if(actor?.role!=='seller'||!id(orderId)||!['take','pass','free'].includes(action))throw denied();
   const pool=await ready();
-  return tx(pool,async c=>{
+  const result=await tx(pool,async c=>{
    const {account,grants}=await access(c,actor);
-   const order=(await c.query(`select id,order_code,status,created_at,completed_at,payment_confirmed,product_id,product_title,plan_name,quantity,amount,checkout_snapshot,to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation,to_jsonb(o)->>'fulfillment_hold' fulfillment_hold from public.payment_orders o where id=$1 for update`,[orderId])).rows[0];
-   if(!order||!orderAllowed(order,grants)||!spotifyOwnOrder(order))throw denied();
+   const order=(await c.query(sellerOrderRow+' for update',[orderId])).rows[0];
+   if(!grants.includes('spotify')||!spotifyOwnOrder(order))throw denied();
    const pair=await spotifyPair(c);if(!pair.some(p=>p.id===account))throw denied();
-   if((await c.query(`select 1 from ${S}customer_order_deliveries where order_id=$1 and ($2<>'take' or actor<>$3) limit 1`,[orderId,action,'team-seller:'+account])).rowCount)throw denied();
-   if(await sellerAssignedElsewhere(c,orderId,account,null,{ignoreReporter:true}))throw denied();
+   const lines=deliveryLines(order),indexes=lines.flatMap((line,i)=>spotifyOwnOrder(order,i)?[i]:[]);
+   if((await c.query(`select 1 from ${S}customer_order_deliveries where order_id=$1 and line_index=any($4::int[]) and ($2<>'take' or actor<>$3) limit 1`,[orderId,action,'team-seller:'+account,indexes])).rowCount)throw denied();
+   for(const index of indexes)if(await sellerAssignedElsewhere(c,orderId,account,index,{ignoreReporter:true,productId:lines.length>1?'spotify':null}))throw denied();
    return changeSpotifyClaim(c,order,pair,account,action);
   });
+  if(action!=='take')void spotifyOrdersChanged(pool,[orderId]);
+  return result;
  }
- async function expireSpotify(){const pool=await getPool();await ensureSpotifyClaims(pool);return expireSpotifyClaims(pool);}
- return {view,save,stock,deliver,orders,spotifyAction,expireSpotify};
+ async function expireSpotify(){const pool=await getPool();await ensureSpotifyClaims(pool);const result=await expireSpotifyClaims(pool);void spotifyOrdersChanged(pool,result.rows.map(r=>r.order_id));return result;}
+ async function visibleOrderIds(actor,ids,{permitOther=false}={}){
+  if(!ids.length)return new Set();
+  const pool=await ready();
+  return tx(pool,async c=>{
+   const {account,grants}=await access(c,actor);
+   const {rows}=await c.query(sellerOrderRow.replace('id=$1','id=any($1::uuid[])'),[ids.filter(id)]);
+   const own=rows.filter(o=>spotifyOwnOrder(o)),pair=own.length?await spotifyPair(c):[];
+   const claims=await spotifyClaimRows(c,own.map(o=>o.id)),at=Date.now();
+   return new Set(rows.filter(o=>{
+    if(!spotifyOwnOrder(o))return orderAllowed(o,grants);
+    const spotify=grants.includes('spotify')&&spotifyVisibility(o,claims.get(o.id),pair,account,at).visible;
+    return spotify||permitOther&&deliveryLines(o).some((line,i)=>grants.includes(line.productId)&&!spotifyOwnOrder(o,i));
+   }).map(o=>o.id));
+  });
+ }
+ async function spotifyVisible(actor,id){return (await visibleOrderIds(actor,[id])).has(id);}
+ return {view,save,stock,deliver,orders,spotifyAction,spotifyVisible,visibleOrderIds,expireSpotify};
 }
 
 function summarize(rows){
