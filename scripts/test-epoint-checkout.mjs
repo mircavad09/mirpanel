@@ -28,7 +28,7 @@ try{
  const send=async(url,options)=>{
   const p=verifyBody(url,options);
   assert.equal(p.order_id,'mp_ep_'+ref);assert.equal(p.amount,'4.99');
-  assert.equal(p.success_redirect_url,'https://mirpanel.com/odenis/epoint/ugurlu?ref='+ref);
+  assert.equal(p.success_redirect_url,'https://mirpanel.com/odenis/epoint/ugurlu?ref='+ref+'&bank=1');
   assert.equal(p.error_redirect_url,'https://mirpanel.com/odenis/epoint/ugursuz?ref='+ref);
   await gate;
   return Response.json({status:'success',transaction:'te_synthetic_wallet',redirect_url:'https://pay.epoint.az/checkout/synthetic'});

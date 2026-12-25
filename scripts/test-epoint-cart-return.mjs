@@ -9,6 +9,7 @@ import {drainEpointPurchases,ensureEpointPurchases,lateCreditKey} from '../mirpa
 import {saveReadyStock} from '../mirpanel-admin/community/ready-stock.mjs';
 import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';
 import {signature} from '../mirpanel-admin/employee-security.mjs';
+import {markCustomerConfirmed} from '../mirpanel-admin/epoint-late-payment.mjs';
 import {createShop} from '../mirpanel-admin/shop.mjs';
 
 process.env.MIRPANEL_CART_V2_TEST='1';
@@ -46,15 +47,20 @@ try{
  const first=await shop.startProductPayment(req,owner,request());
  assert.equal(opened.length,1);assert.equal(opened[0],'mp_ep_'+first.id);
  assert.equal((await readEpointPayment(pool,'a',first.id)).status,'pending');
- // Returning proves nothing: the customer may be confirming in the bank app.
- // The order and its reservation stay open and no second payment starts.
+ // Reading the state closes nothing. An approved payment stays open and
+ // no second payment starts while its result is unknown.
  provider.set('mp_ep_'+first.id,{status:'server_error'});
  const back=await shop.paymentSelection(req,owner,first.id,{force:true});
- assert.equal(back.status,'pending','a return does not end the payment');assert.equal(back.canResume,true);
- assert.equal(await released(first.id),false,'reservation kept');
+ assert.equal(back.status,'pending');assert.equal(await released(first.id),false,'reservation kept');
+ await markCustomerConfirmed(pool,'a',first.id);
+ assert.equal((await shop.abandonPayment(req,owner,first.id)).confirming,true);
  await assert.rejects(shop.startProductPayment(req,owner,request({previousPayment:first.id})),{code:'PAYMENT_PREVIOUS_PENDING'});
  assert.equal(opened.length,1,'no second payment while the result is unknown');
- // The bank's final "no" frees the basket at once.
+ // Page opened, nothing approved: the return (GQ-1) closes it and frees the basket.
+ await pool.query('update epoint_checkout_requests set customer_confirmed_at=null where id=$1',[first.id]);
+ const left=await shop.abandonPayment(req,owner,first.id);
+ assert.equal(left.closed,true);assert.equal(await released(first.id),true,'reservation released by the return');
+ // The bank's own final "no" changes nothing for the customer.
  provider.set('mp_ep_'+first.id,{status:'failed'});await acceptEpointResult(pool,callback(first.id,'failed'),{env,send:epointTransport});
  assert.equal((await readEpointPayment(pool,'a',first.id)).status,'failed');
  assert.equal(await released(first.id),true,'reservation released');
@@ -93,5 +99,5 @@ try{
  const selection=await shop.paymentSelection(req,owner,third.id,{force:true});
  assert.equal(selection.status,'success');
  console.info=info;
- console.log('PASS: return keeps the open payment; a final bank answer releases and unblocks with new order_id; late success credited once; normal success delivered.');
+ console.log('PASS: a return closes an opened payment, an approved one stays protected; new attempts use a new order_id; late success credited once; normal success delivered.');
 }finally{console.info=info;await f.close();}

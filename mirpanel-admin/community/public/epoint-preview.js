@@ -1,4 +1,4 @@
-import {mountEpointWallet} from './epoint-wallet.js?v=wallet-device-2';
+import {mountEpointWallet} from './epoint-wallet.js?v=payment-return-1';
 const form=document.querySelector('[data-google-preview]');
 const el=(tag,text,cls)=>{const n=document.createElement(tag);n.textContent=text||'';if(cls)n.className=cls;return n;};
 const button=(text,fn)=>{const n=el('button',text);n.type='button';n.addEventListener('click',fn);return n;};

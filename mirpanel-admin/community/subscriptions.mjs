@@ -13,6 +13,8 @@ import {netflixAppleRenewal} from './netflix-apple-renewal.mjs';
 import {subscriptionExpired} from './subscription-expiry.mjs';
 
 const R='mirpanel_community.subscription_renewals';
+// The customer left this bank attempt; it is no longer an open renewal.
+const closedAttempt=o=>`coalesce(${o}.payment_confirmed is not true and ${o}.checkout_snapshot->'epointPayment'->>'abandonReason'='customer_closed',false)`;
 const fail=(status,message)=>Object.assign(Error(message),{status});
 const whole=(value,max)=>Number.isInteger(Number(value))&&Number(value)>=1&&Number(value)<=max?Number(value):null;
 const same=(a,b)=>String(a??'').normalize('NFC').trim().toLocaleLowerCase('az')===String(b??'').normalize('NFC').trim().toLocaleLowerCase('az');
@@ -136,7 +138,8 @@ async function readBases(pool,users,source=null,today=bakuDate(),history=false){
  const events=(await pool.query(`
   select r.user_id,r.source_id,r.base_expires_on::text,r.expires_on::text,
    (o.checkout_snapshot->'items'->r.line_index) as plan, g.state,g.expires_at,o.status,o.payment_confirmed,
-   g.created_at,r.checkout_id,o.order_code,case when g.mode='epoint' then g.input->>'epointMethod' end method
+   g.created_at,r.checkout_id,o.order_code,case when g.mode='epoint' then g.input->>'epointMethod' end method,
+   ${closedAttempt('o')} closed
   from ${R} r join mirpanel_community.shop_checkouts g on g.id=r.checkout_id
   left join public.payment_orders o on o.id=coalesce(r.order_id,g.order_id)
   where r.user_id=any($1::text[]) and r.source_id=any($2::uuid[])
@@ -153,7 +156,7 @@ async function readBases(pool,users,source=null,today=bakuDate(),history=false){
   const evidence=new Map(rows.map(x=>[x.user_id+':'+x.purchase_id,x]));
   for(const e of bankRenewals)Object.assign(e,evidence.get(e.user_id+':'+e.checkout_id));
  }
- const purchases=(await pool.query(`select l.snapshot->>'previousSubscriptionId' source_id,g.id checkout_id,g.mode,g.state,g.expires_at,o.order_code,o.status,o.payment_confirmed,
+ const purchases=(await pool.query(`select l.snapshot->>'previousSubscriptionId' source_id,${closedAttempt('o')} closed,g.id checkout_id,g.mode,g.state,g.expires_at,o.order_code,o.status,o.payment_confirmed,
   o.checkout_snapshot->'epointPayment'->>'providerStatus' provider_status,
   case when l.snapshot->'netflixPurchase'->>'dueAt' is not null then
    coalesce((select item->>'renewalDueAt' from jsonb_array_elements(coalesce(o.checkout_snapshot->'items','[]'::jsonb)) item
@@ -179,8 +182,8 @@ async function readBases(pool,users,source=null,today=bakuDate(),history=false){
   const current=attempts.filter(e=>e.base_expires_on===entry.expiresOn&&!e.expires_on);
   const expired=subscriptionExpired({expiresOn:entry.expiresOn,expiresAt:entry.netflixDueAt||entry.expiresAt});
   const recovery=e=>netflixAppleRenewal(entry.productId,e,{expired});
-  const pending=(expired&&current.find(e=>recovery(e)==='paid'))||current.find(e=>recovery(e)?recovery(e)!=='retry':e.state==='reserved'&&Date.parse(e.expires_at)>Date.now()||e.state==='submitted'&&!['cancelled','rejected','expired'].includes(e.status));
-  const failed=current.find(e=>['cancelled','rejected','expired'].includes(e.status)||e.state==='cancelled'||e.state==='expired'||e.state==='reserved'&&Date.parse(e.expires_at)<=Date.now());
+  const pending=(expired&&current.find(e=>recovery(e)==='paid'))||current.find(e=>!e.closed&&(recovery(e)?recovery(e)!=='retry':e.state==='reserved'&&Date.parse(e.expires_at)>Date.now()||e.state==='submitted'&&!['cancelled','rejected','expired'].includes(e.status)));
+  const failed=current.find(e=>e.closed||['cancelled','rejected','expired'].includes(e.status)||e.state==='cancelled'||e.state==='expired'||e.state==='reserved'&&Date.parse(e.expires_at)<=Date.now());
   const settled=pending&&(recovery(pending)?recovery(pending)==='paid':pending.payment_confirmed||['approved','completed'].includes(pending.status));
   const latestBank=pending?recovery(pending)&&pending:current.find(e=>recovery(e)==='retry');
   if(latestBank){
@@ -188,13 +191,13 @@ async function readBases(pool,users,source=null,today=bakuDate(),history=false){
    if(latestBank.method==='apple-pay')entry.appleRenewalPayment={id:latestBank.checkout_id,state};
    if(expired&&state==='pending')entry.expiredRenewalPaymentId=latestBank.checkout_id;
   }
-  if(pending)entry.openRenewal={id:pending.checkout_id,orderCode:pending.order_code,paid:!!settled};
+  if(pending)entry.openRenewal={id:pending.checkout_id,orderCode:pending.order_code,paid:!!settled,...(!settled&&pending.method&&pending.state==='submitted'?{unpaidAttempt:true}:{})};
   entry.renewalStatus=pending?(pending.state==='reserved'?'reserved':settled?entry.expiresAt&&Date.parse(entry.expiresAt)<=Date.now()?'preparing':'renewal_waiting':'pending'):history&&applied&&applied.plan?.renewalKind!=='existing'?'renewed':failed||latestBank?'failed':null;
-  const purchase=purchases.find(p=>p.source_id===entry.id&&!p.fulfillment_cancellation&&
+  const purchase=purchases.find(p=>p.source_id===entry.id&&!p.closed&&!p.fulfillment_cancellation&&
    (p.state==='reserved'&&Date.parse(p.expires_at)>Date.now()||p.state==='submitted'&&
     !['cancelled','rejected','expired'].includes(p.status)&&(p.payment_confirmed||!['failed','error','returned'].includes(p.provider_status))));
   if(purchase?.payment_confirmed||purchase&&!pending){
-   entry.openRenewal={id:purchase.checkout_id,orderCode:purchase.order_code,paid:!!purchase.payment_confirmed};
+   entry.openRenewal={id:purchase.checkout_id,orderCode:purchase.order_code,paid:!!purchase.payment_confirmed,...(!purchase.payment_confirmed&&purchase.mode==='epoint'&&purchase.state==='submitted'?{unpaidAttempt:true}:{})};
    entry.renewalStatus=purchase.delivered?'renewed':purchase.payment_confirmed?
     (purchase.due_at==='review'||purchase.due_at&&Date.parse(purchase.due_at)>Date.now()?'renewal_waiting':'preparing'):
     purchase.state==='reserved'?'reserved':'pending';
@@ -322,7 +325,7 @@ export async function verifySubscriptionPurchase(c,user,id,productId,expected,{l
  if(x.openRenewal?.paid)throw fail(409,'Bu abunəlik üçün ödənilmiş yeniləmə mövcuddur. Sifarişlərim bölməsində müraciətə baxın.');
  if((await c.query("select to_regclass('mirpanel_community.scheduled_renewals') present")).rows[0].present&&(await c.query("select 1 from mirpanel_community.scheduled_renewals where user_id=$1 and source_id=$2 and base_expires_on=$3 and state<>'cancelled'",[user,id,x.expiresOn])).rowCount)throw fail(409,'Bu müddət üçün yenilənmə artıq planlaşdırılıb.');
  const existing=(await c.query(`select 1 from mirpanel_community.shop_lines l join mirpanel_community.shop_checkouts g on g.id=l.checkout_id left join public.payment_orders o on o.id=g.order_id
-  where g.user_id=$1 and l.snapshot->>'previousSubscriptionId'=$2 and not(g.id::text=coalesce($3,'') and g.mode='epoint' and o.payment_confirmed=false and o.checkout_snapshot->'epointPayment'->>'attemptAbandoned'='true') and (g.state='reserved' and g.expires_at>now() or g.state='submitted' and coalesce(o.status,'reviewing') not in('cancelled','rejected','expired')) limit 1`,[user,id,previousPayment])).rowCount;
+  where g.user_id=$1 and l.snapshot->>'previousSubscriptionId'=$2 and not(g.id::text=coalesce($3,'') and g.mode='epoint' and o.payment_confirmed=false and o.checkout_snapshot->'epointPayment'->>'attemptAbandoned'='true') and not ${closedAttempt('o')} and (g.state='reserved' and g.expires_at>now() or g.state='submitted' and coalesce(o.status,'reviewing') not in('cancelled','rejected','expired')) limit 1`,[user,id,previousPayment])).rowCount;
  if(existing&&!allowPending)throw fail(409,'Bu abunəlik üçün alış artıq davam edir və ya tamamlanıb. Sifarişlərim bölməsini yoxlayın.');
  return {kind:'repurchase',id:x.id,expiresOn:x.expiresOn,orderCode:x.orderCode,sourceLine:x.sourceLine,sourceUnit:x.sourceUnit};
 }

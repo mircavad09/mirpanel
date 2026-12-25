@@ -6,6 +6,7 @@ import {createHash,timingSafeEqual,randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {postLedger} from './shop.mjs';
 import {settlePurchase} from './epoint-purchase.mjs';
+import {CUSTOMER_CLOSED,notifyLateCredit} from './epoint-late-payment.mjs';
 import {sellerOrderCommitted} from './team/seller-order-event.mjs';
 
 const fail=(status,message)=>Object.assign(Error(message),{status});
@@ -146,15 +147,19 @@ export async function settleEpointResult(pool,result){
    // A retry family is one requested top-up. A second real bank payment is
    // retained for admin review, never silently credited twice or auto-refunded.
    const hasRequests=(await c.query("select to_regclass('mirpanel_community.epoint_checkout_requests') present")).rows[0].present;
-   const request=hasRequests?(await c.query("select to_jsonb(q)->>'attempt_family' family,to_jsonb(q)->>'excess_paid_at' excess from mirpanel_community.epoint_checkout_requests q where id=$1 and user_id=$2",[intent.id,intent.user_id])).rows[0]:null;
+   const request=hasRequests?(await c.query("select to_jsonb(q)->>'attempt_family' family,to_jsonb(q)->>'excess_paid_at' excess,to_jsonb(q)->>'abandon_reason' reason from mirpanel_community.epoint_checkout_requests q where id=$1 and user_id=$2",[intent.id,intent.user_id])).rows[0]:null;
    if(request?.excess){await c.query('commit');return;}
    const winner=request?.family?(await c.query(`select i.id from mirpanel_community.epoint_wallet_intents i join mirpanel_community.epoint_checkout_requests q on q.id=i.id
     where coalesce(q.attempt_family,q.id)=$1 and i.user_id=$2 and i.id<>$3 and i.credited_at is not null order by i.credited_at,i.id limit 1`,[request.family,intent.user_id,intent.id])).rows[0]:null;
-   if(winner){
+   // Closed by the customer and replaced: both are real bank payments the
+   // customer made, so each one is added to the balance exactly once.
+   const separate=winner&&(await c.query("select 1 from mirpanel_community.epoint_checkout_requests where user_id=$1 and coalesce(attempt_family,id)=$2 and to_jsonb(epoint_checkout_requests)->>'abandon_reason'=$3 limit 1",[intent.user_id,request.family,CUSTOMER_CLOSED])).rowCount>0;
+   if(winner&&!separate){
     await c.query("update mirpanel_community.epoint_checkout_requests set excess_paid_at=clock_timestamp(),excess_winner=$2,provider_issue='ARTIQ ÖDƏNİŞ — təkrar balans mədaxili dayandırılıb; admin yoxlaması tələb olunur' where id=$1 and excess_paid_at is null",[intent.id,winner.id]);
     await c.query('commit');return;
    }
    await postLedger(c,{actor:intent.user_id,user:intent.user_id,key:intent.id,cents:result.cents,kind:'topup_credit',reason:'Epoint ödənişi ilə balans artırıldı'});
+   if(request?.reason===CUSTOMER_CLOSED)await notifyLateCredit(c,{user:intent.user_id,id:intent.id,cents:result.cents,topup:true});
    await c.query("update mirpanel_community.epoint_wallet_intents set status='success',credited_at=clock_timestamp() where id=$1",[intent.id]);
   }else if(!intent.credited_at&&intent.status!==result.status){
    await c.query('update mirpanel_community.epoint_wallet_intents set status=$2 where id=$1',[intent.id,result.status]);

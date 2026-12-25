@@ -1,16 +1,16 @@
 const key='mirpanel.epoint.wallet.v1.selection',legacyKey='mirpanel.epoint.wallet.v1';
 const names={birbank:'Birbank',card:'Bank kartı','apple-pay':'Apple Pay','google-pay':'Google Pay',m10:'m10'};
 const deviceWallet=method=>method==='apple-pay'||method==='google-pay';
-const paymentPage=ref=>'/odenis/epoint/odeme?ref='+encodeURIComponent(ref);
 const resultPage=ref=>'/odenis/epoint/ugurlu?ref='+encodeURIComponent(ref);
 const validRef=value=>typeof value==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(value);
+const cancelledText='Əvvəlki ödəniş ləğv edildi. İstədiyiniz üsulu seçin.',confirmingText='Ödənişiniz təsdiqlənir, yenidən ödəməyin.';
 const money=c=>(c/100).toFixed(2).replace('.',',')+' ₼';
 export async function mountWalletSelection({form,accountId,getCents,signal,back,el,button,walletTile,selectionFlow:flow,request,deviceSupports}){
  if(!accountId||signal.aborted)return;
  let choice;try{choice=JSON.parse(sessionStorage.getItem(key));}catch{}
  if(choice?.accountId!==accountId||!choice.attempts||typeof choice.attempts!=='object')choice={accountId,method:null,cents:null,attempts:{}};
  for(const oldKey of [legacyKey,legacyKey+'.apple']){try{const d=JSON.parse(sessionStorage.getItem(oldKey));if(d?.accountId===accountId&&(names[d.method]||d.method==='card')&&validRef(d.ref)&&Number.isSafeInteger(d.cents))choice.attempts[d.method+':'+d.cents]??=d;}catch{}}
- const notice=el('p','','shop-error'),returnLinks=el('div',null,'shop-actions');notice.setAttribute('role','status');notice.hidden=true;returnLinks.hidden=true;form.append(notice,returnLinks);
+ const notice=el('p','','shop-error');notice.setAttribute('role','status');notice.hidden=true;form.append(notice);
  let config,selected=null,busy=false,dialog=null,previous=null;const tiles=new Map(),actions=el('div',null,'wallet-topup-actions'),next=button('Balans əlavə et',confirm,true);
  actions.hidden=true;next.classList.add('wallet-topup-continue');actions.append(next);(flow?.methodElement||form).append(actions);
  const say=text=>{notice.textContent=text;notice.hidden=!text;};
@@ -21,27 +21,25 @@ export async function mountWalletSelection({form,accountId,getCents,signal,back,
   try{return await request(path,{signal:controller.signal});}
   finally{clearTimeout(timer);signal.removeEventListener('abort',abort);}
  }
- const existing=async ref=>{try{return await read('checkout?ref='+encodeURIComponent(ref));}catch(e){if(e.status!==404)throw e;discard(ref);return null;}};
  const save=()=>{try{sessionStorage.setItem(key,JSON.stringify(choice));}catch{}};
  function amount(){const c=getCents(),l=config?.limits;if(!Number.isSafeInteger(c)||!Number.isSafeInteger(l?.minCents)||!Number.isSafeInteger(l?.maxCents)||c<l.minCents||c>l.maxCents)throw Error('Etibarlı məbləğ seçin.');return c;}
- function update(){let c;try{c=amount();}catch{}next.disabled=busy||!selected||c===undefined;actions.hidden=!selected;choice.method=selected;choice.cents=c??null;save();flow?.lockAmount?.(busy);for(const {tile,unavailable} of tiles.values())tile.disabled=busy||Boolean(unavailable);}
- function select(method){if(busy)return;selected=tiles.has(method)&&!tiles.get(method).unavailable?method:null;say(previous?.status==='pending'?'Əvvəlki ödənişin nəticəsi yoxlanılır. İkinci ödəniş yaradılmayacaq.':previous?'Başqa ödəniş üsulu seçə bilərsiniz.':'');update();}
+ function update(){let c;try{c=amount();}catch{}next.disabled=busy||!selected||c===undefined||previous?.confirming===true;actions.hidden=!selected;choice.method=selected;choice.cents=c??null;save();flow?.lockAmount?.(busy);for(const {tile,unavailable} of tiles.values())tile.disabled=busy||Boolean(unavailable);}
+ function select(method){if(busy)return;selected=tiles.has(method)&&!tiles.get(method).unavailable?method:null;say(previous?.confirming?confirmingText:previous?.closed?cancelledText:'');update();}
+ // Coming back closes that attempt; the server asks the bank once (at most 3 s).
+ // Amount and methods stay usable meanwhile, and start() waits for this answer.
+ let leaving=null,confirmTimer=null;
+ const leave=ref=>leaving?.ref===ref?leaving.task:(leaving={ref,task:request('leave',{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({ref})}).catch(e=>e.status===404?{missing:true}:null).then(d=>{if((!d||d.confirming)&&leaving?.ref===ref)leaving=null;return d;})}).task;
  async function observeReturn(ref){
-  try{
-   const d=await existing(ref);if(signal.aborted||busy||previous?.ref!==ref)return;
-   returnLinks.replaceChildren();returnLinks.hidden=true;
-   if(!d){previous=null;say('Ödəniş cəhdi yaradılmayıb. Ödəniş üsulunu seçə bilərsiniz.');return;}
-   if(d.purpose!=='topup'){previous=null;say('Bu istinad sifariş ödənişinə aiddir.');return;}
-   if(d.status==='success'){location.replace(resultPage(ref));return;}
-   previous={ref,status:d.attemptAbandoned?'failed':d.status};
-   notice.className='shop-muted checkout-return-note';
-   say(d.status==='pending'&&!d.attemptAbandoned?'Əvvəlki ödənişin nəticəsi yoxlanılır. İkinci ödəniş yaradılmayacaq.':'Başqa ödəniş üsulu seçə bilərsiniz.');
-   if(d.status==='pending'&&!d.attemptAbandoned){
-    const check=el('a','Ödənişin nəticəsini yoxla');check.href=resultPage(ref);returnLinks.append(check);
-    if(d.canResume){const resume=el('a','Mövcud ödənişə davam et');resume.href=paymentPage(ref);returnLinks.append(resume);}
-    returnLinks.hidden=false;
-   }
-  }catch{if(!signal.aborted&&!busy&&previous?.ref===ref)say('Əvvəlki ödənişin nəticəsi alınmadı. Üsulu seçə bilərsiniz; yeni sorğudan əvvəl əvvəlki cəhd yenidən yoxlanacaq.');}
+  clearTimeout(confirmTimer);
+  const d=await leave(ref);if(signal.aborted||previous?.ref!==ref)return;
+  if(!d){if(previous.confirming)confirmTimer=setTimeout(()=>void observeReturn(ref),15000);return;}
+  if(d.missing||d.purpose&&d.purpose!=='topup'){previous=null;discard(ref);if(!busy){say('');update();}return;}
+  if(d.status==='success'){location.replace(resultPage(ref));return;}
+  previous={ref,confirming:d.confirming===true,closed:d.closedByCustomer===true};
+  notice.className='shop-muted checkout-return-note';
+  if(!busy)say(previous.confirming?confirmingText:previous.closed?cancelledText:'Ödəniş tamamlanmadı. Yenidən cəhd edə və ya başqa üsul seçə bilərsiniz.');
+  update();
+  if(previous.confirming)confirmTimer=setTimeout(()=>void observeReturn(ref),15000);
  }
  async function load(){
   try{
@@ -49,7 +47,7 @@ export async function mountWalletSelection({form,accountId,getCents,signal,back,
    const latest=Object.values(choice.attempts).filter(x=>x.accountId===accountId&&validRef(x.ref)).sort((a,b)=>(b.at||0)-(a.at||0))[0];
    const returned=(performance.getEntriesByType('navigation')[0]?.type==='back_forward'?latest?.ref:null)||new URLSearchParams(location.search).get('paymentReturn');
    if(validRef(returned)){
-    previous={ref:returned,status:'pending'};
+    previous={ref:returned};
     void observeReturn(returned);
    }
    const methods=await Promise.all(Object.keys(names).map(async method=>{
@@ -85,18 +83,13 @@ export async function mountWalletSelection({form,accountId,getCents,signal,back,
   try{
    if(!previous){const existing=Object.values(choice.attempts).filter(x=>x.accountId===accountId&&validRef(x.ref)).sort((a,b)=>(b.at||0)-(a.at||0))[0];if(existing)previous={ref:existing.ref};}
    if(previous){
-    let current=await existing(previous.ref);
-    if(!current)previous=null;
-    if(current){
-    if(current.purpose!=='topup'){say('Bu istinad sifariş ödənişinə aiddir.');return;}
-    if(current.status==='success'){location.replace('/odenis/epoint/ugurlu?ref='+encodeURIComponent(previous.ref));return;}
-    if(current.status==='pending'&&!current.attemptAbandoned&&current.method===method&&current.cents===cents){
-     location.assign(current.canResume?paymentPage(previous.ref):resultPage(previous.ref));return;
-    }
-    if(current.status==='pending'&&!current.attemptAbandoned){await request('leave',{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({ref:previous.ref})});current=await request('checkout?ref='+encodeURIComponent(previous.ref),{signal});if(current.status==='success'){location.replace('/odenis/epoint/ugurlu?ref='+encodeURIComponent(previous.ref));return;}}
-    if(current.status!=='failed'&&!current.attemptAbandoned){say('Əvvəlki ödənişin nəticəsi hələ yoxlanılır. İkinci ödəniş yaradılmadı.');return;}
-    for(const [k,v]of Object.entries(choice.attempts))if(v.ref===previous.ref)delete choice.attempts[k];
-    }
+    const ref=previous.ref,current=await leave(ref);
+    if(signal.aborted)return;
+    if(current?.status==='success'){location.replace(resultPage(ref));return;}
+    if(current?.confirming){previous={ref,confirming:true};say(confirmingText);confirmTimer=setTimeout(()=>void observeReturn(ref),15000);return;}
+    if(current?.missing||current?.purpose&&current.purpose!=='topup')previous=null;
+    // No answer: the server closes the earlier attempt itself when this one starts.
+    discard(ref);
    }
    let d=choice.attempts[slot];if(!validRef(d?.ref)||d.accountId!==accountId||d.method!==method||d.cents!==cents){d={ref:crypto.randomUUID(),accountId,method,cents,at:Date.now(),back:['/qrup','/odenis?mode=wallet','/odenis?mode=wallet&token=1'].includes(back)?back:null};choice.attempts[slot]=d;}
    // Persist BEFORE the only request that can create a provider operation.
@@ -115,11 +108,10 @@ export async function mountWalletSelection({form,accountId,getCents,signal,back,
   if(!event.persisted||busy)return;
   const latest=Object.values(choice.attempts).filter(x=>validRef(x.ref)).sort((a,b)=>(b.at||0)-(a.at||0))[0];
   if(!latest)return;
-  previous={ref:latest.ref,status:'pending'};
-  returnLinks.replaceChildren();returnLinks.hidden=true;
+  previous={ref:latest.ref};
   void observeReturn(latest.ref);
  },{signal});
  flow?.methodElement?.addEventListener('wallet-method-change',event=>select(event.detail?.method),{signal});
- signal.addEventListener('abort',()=>{dialog?.remove();actions.remove();notice.remove();returnLinks.remove();},{once:true});
+ signal.addEventListener('abort',()=>{dialog?.remove();actions.remove();notice.remove();clearTimeout(confirmTimer);},{once:true});
  await load();
 }

@@ -1,4 +1,5 @@
 import {paymentStatus} from './payment-status.mjs';
+import {CUSTOMER_CLOSED} from './epoint-late-payment.mjs';
 import {manualPaymentMethod} from './manual-payment-method.mjs';
 const S='mirpanel_community.';
 export async function customerPaymentHistory(pool,userId,query,{numbered,finalOnly=false}={}){
@@ -21,7 +22,7 @@ export function finalPaymentHistory(items){
   if(!['success','failed','cancelled'].includes(item.status))return [];
   const {statusDetail,statusLabel,...row}=item;
   const status=row.status==='success'?'success':'failed';
-  return [{...row,status,statusLabel:status==='success'?'Uğurlu':'Uğursuz'}];
+  return [{...row,status,statusLabel:status==='success'?'Uğurlu':item.closedByCustomer?'Ləğv edilib':'Uğursuz'}];
  });
 }
 export async function readPaymentHistoryItems(pool,userId,{numbered=false,financialStatus=false}={}){
@@ -43,7 +44,7 @@ export async function readPaymentHistoryItems(pool,userId,{numbered=false,financ
  ${tables.intents?`left join ${S}epoint_wallet_intents i on i.id=q.id and i.user_id=$1`:''}
  ${tables.purchases?`left join ${S}epoint_purchases p on p.id=q.id and p.user_id=$1 left join public.payment_orders o on o.id=p.order_id`:''}
  where q.user_id=$1`,[userId])).rows;
- for(const r of rows){const purchase=r.purpose==='purchase',paid=purchase?!!r.paid_at&&r.payment_confirmed:(!!r.credited_at&&r.ledger_confirmed||!!r.excess_paid_at),s=paymentStatus({paid,status:r.result_status,code:r.result_code,declined:r.state==='declined'&&(!purchase||!r.candidate_transaction),abandoned:!purchase&&!financialStatus&&!!r.abandoned_at});items.push({kind:purchase?'order':'topup',id:r.id,purpose:r.purpose||'topup',number:r.number,orderId:r.order_id,orderCode:r.order_code,title:r.product_title||'Balans artırma',method:r.method,cents:r.cents,status:s,...(r.excess_paid_at?{excessPayment:true}:{}),...(!paid&&(r.abandoned_at||s==='pending')?{switchUrl:(purchase?'/odenis':'/balans')+'?paymentReturn='+r.id}:{}),submitted_at:r.created_at,operation_at:r.paid_at||r.credited_at||r.checked_at,by_receipt:false,reviewRequired:s==='pending'&&(r.check_failures>=10||r.status_checks>=20||r.recovery_hold==='true'),canAutoCheck:s==='pending'&&r.check_failures<10&&r.status_checks<20&&r.recovery_hold!=='true',mime:paid&&!r.excess_paid_at&&!purchase?'application/vnd.mirpanel.confirmation':null,...(s==='pending'&&!r.abandoned_at&&r.state==='ready'&&r.redirect_url&&r.candidate_transaction&&r.checked_at&&Date.now()-Date.parse(r.checked_at)<120000&&r.result_status==='new'&&r.check_failures===0&&r.status_checks<20&&r.recovery_hold!=='true'?{continueUrl:'/odenis/epoint/odeme?ref='+r.id}:{}),...(r.order_code?{orderUrl:'/profil?tab=sifarislerim&order='+encodeURIComponent(r.order_code)}:{}),canRetry:s==='failed'||s==='cancelled',...(['failed','cancelled'].includes(s)?{retryUrl:(purchase?'/odenis':'/balans')+'?paymentReturn='+encodeURIComponent(r.id)}:{})});}
+ for(const r of rows){const purchase=r.purpose==='purchase',paid=purchase?!!r.paid_at&&r.payment_confirmed:(!!r.credited_at&&r.ledger_confirmed||!!r.excess_paid_at),s=paymentStatus({paid,status:r.result_status,code:r.result_code,declined:r.state==='declined'&&(!purchase||!r.candidate_transaction),abandoned:r.abandon_reason===CUSTOMER_CLOSED||!purchase&&!financialStatus&&!!r.abandoned_at}),closed=!paid&&r.abandon_reason===CUSTOMER_CLOSED;items.push({...(closed?{closedByCustomer:true,statusLabel:'Ləğv edilib'}:{}),kind:purchase?'order':'topup',id:r.id,purpose:r.purpose||'topup',number:r.number,orderId:r.order_id,orderCode:r.order_code,title:r.product_title||'Balans artırma',method:r.method,cents:r.cents,status:s,...(r.excess_paid_at?{excessPayment:true}:{}),...(!paid&&!closed&&(r.abandoned_at||s==='pending')?{switchUrl:(purchase?'/odenis':'/balans')+'?paymentReturn='+r.id}:{}),submitted_at:r.created_at,operation_at:r.paid_at||r.credited_at||r.checked_at,by_receipt:false,reviewRequired:s==='pending'&&(r.check_failures>=10||r.status_checks>=20||r.recovery_hold==='true'),canAutoCheck:s==='pending'&&r.check_failures<10&&r.status_checks<20&&r.recovery_hold!=='true',mime:paid&&!r.excess_paid_at&&!purchase?'application/vnd.mirpanel.confirmation':null,...(s==='pending'&&!r.abandoned_at&&r.state==='ready'&&r.redirect_url&&r.candidate_transaction&&r.checked_at&&Date.now()-Date.parse(r.checked_at)<120000&&r.result_status==='new'&&r.check_failures===0&&r.status_checks<20&&r.recovery_hold!=='true'?{continueUrl:'/odenis/epoint/odeme?ref='+r.id}:{}),...(r.order_code?{orderUrl:'/profil?tab=sifarislerim&order='+encodeURIComponent(r.order_code)}:{}),canRetry:s==='failed'||s==='cancelled',...(['failed','cancelled'].includes(s)?{retryUrl:(purchase?'/odenis':'/balans')+'?paymentReturn='+encodeURIComponent(r.id)}:{})});}
  }
  // A purchase can exist before its provider request is claimed. Its immutable
  // attempt still has a number and must not disappear from customer history.
@@ -64,7 +65,7 @@ export async function readPaymentHistoryItems(pool,userId,{numbered=false,financ
   const expired=item.status!=='success'&&r?.result_status==='error'&&r?.result_code==='TIMEOUT';
   if(expired){item.linkExpired=true;delete item.continueUrl;}
   if(item.status!=='success'){
-   item.statusLabel=purchase?(item.status==='pending'?'Ödəniş yoxlanılır':'Uğursuz'):expired?'Ödəniş keçidinin müddəti bitib':item.status==='pending'?'Ödəniş gözlənilir':'Ödəniş tamamlanmadı';
+   item.statusLabel=item.closedByCustomer?'Ləğv edilib':purchase?(item.status==='pending'?'Ödəniş yoxlanılır':'Uğursuz'):expired?'Ödəniş keçidinin müddəti bitib':item.status==='pending'?'Ödəniş gözlənilir':'Ödəniş tamamlanmadı';
    if(purchase&&r.customer_left_at&&['failed','error'].includes(r.result_status)&&['180','canceled','cancelled'].includes(r.result_code))item.statusDetail='Ödəniş tamamlanmadan geri qayıdıldı';
    item.supportUrl='/?paymentReference='+encodeURIComponent(item.id);delete item.orderUrl;
   }else if(purchase)item.statusLabel='Ödənilib';
