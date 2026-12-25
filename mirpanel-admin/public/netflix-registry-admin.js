@@ -117,18 +117,18 @@ export function mountNetflixRegistry(host,api){
    .sort((a,b)=>(a.end?.getTime()??Infinity)-(b.end?.getTime()??Infinity)||a.email.localeCompare(b.email));
   const free=a=>a.roomList?.filter(r=>r.sellable).length??0;
   summary.replaceChildren(...[
-   ['Bitib',accounts.filter(a=>a.days!=null&&a.days<=0).length,'expired'],
-   ['3 gün içində bitir',accounts.filter(a=>a.days>0&&a.days<=3).length,'soon'],
+   ['Bitib',accounts.filter(a=>a.days!=null&&a.days<0).length,'expired'],
+   ['3 gün içində bitir',accounts.filter(a=>a.days!=null&&a.days>=0&&a.days<=3).length,'soon'],
    ['Aktiv hesab',accounts.filter(a=>a.days>3).length,'active'],
    ['Boş otaq',accounts.reduce((n,a)=>n+free(a),0),'free']
   ].map(([label,count,state])=>h('section',{class:'nrStat','data-state':state},h('span',{},text(label)),h('strong',{},String(count)))));
   const query=search.value.trim().replace(/^#/,'').toLowerCase();
   const shown=accounts.filter(a=>(!query||[a.email,...(a.roomList??[]).flatMap(r=>[r.customerId,r.customerName])].some(v=>v!=null&&String(v).toLowerCase().includes(query)))&&
-   (filter.value==='all'||filter.value==='expired'&&a.days!=null&&a.days<=0||filter.value==='free'&&free(a)>0));
+   (filter.value==='all'||filter.value==='expired'&&a.days!=null&&a.days<0||filter.value==='free'&&free(a)>0));
   list.replaceChildren(...shown.map(a=>{
-   const state=a.days==null?'unknown':a.days<=0?'expired':a.days<=3?'soon':'active';
+   const state=a.days==null?'unknown':a.days<0?'expired':a.days<=3?'soon':'active';
    const observation=a.lastRenewal;
-   const status=text(state==='unknown'?'Tarix məlum deyil':state==='expired'?'Bitib · {date}':'{days} gün qalıb · {date}',{days:a.days,date:dateLabel(a.end,today)});
+   const status=text(state==='unknown'?'Tarix məlum deyil':state==='expired'?'Bitib · {date}':a.days===0?'Bu gün bitir':'{days} gün qalıb · {date}',{days:a.days,date:dateLabel(a.end,today)});
    const renewal=observation?h('small',{class:'nrRenewal'},['owner_manual_backfill','stock_history_backfill'].includes(observation.source)?
     text(observation.source==='stock_history_backfill'?'Son yenilənmə: {date} · Admin (stok tarixçəsi)':'Son yenilənmə: {date} · Admin (əl ilə)',{date:dateLabel(dateValue(observation.renewedOn),today)}):
     text('Son yenilənmə: {date} · {actor} (stokdan)',{date:dateLabel(dateValue(observation.renewedOn),today),actor:observation.actorRole==='owner'?text('Admin'):observation.actorLabel})):null;
@@ -158,4 +158,4 @@ export function mountNetflixRegistry(host,api){
  },{once:true});
  mounted.set(host,load);void load();
 }
-import {sellerCopy} from './team-seller-finance.js?v=bt-2';
+import {sellerCopy} from './team-seller-finance.js?v=is-1';

@@ -10,7 +10,7 @@ const duration=30*60*1000;
 export function spotifyOwnOrder(order){
  if(!order?.payment_confirmed||order.completed_at||order.fulfillment_hold||order.fulfillment_cancellation||order.checkout_snapshot?.epointPayment?.hold||!['approved','paid','preparing','reviewing'].includes(order.status))return false;
  const lines=deliveryLines(order);
- if(lines.length!==1||lines[0].productId!=='spotify'||Number(lines[0].quantity)!==1)return false;
+ if(lines.length!==1||lines[0].productId!=='spotify')return false;
  const snap=order.checkout_snapshot?.cartVersion===2?order.checkout_snapshot.items?.[0]:order.checkout_snapshot;
  const title=[lines[0].title,lines[0].planName,snap?.productName,snap?.planName].join(' ').normalize('NFKC');
  return (/(?:öz hesab|oz hesab|own account|your account|hesabınıza)/iu.test(title)||snap?.deliveryType==='customer_account')&&!/hazır|hazir|ready|ortaq|shared|yeni hesab|new account/iu.test(title);
@@ -35,6 +35,7 @@ export function spotifyClaimTransition(previous,pair,actor,action,now){
   return {...state,takenBy:actor,takenAt:now,deadlineAt:now+duration,waiting:false};
  }
  if(state.takenBy!==actor||state.waiting)throw forbidden('Take the order first');
+ if(action==='deliver-unit')return {...state,onlySeller:actor,permanent:true};
  if(action==='deliver')return {...state,deadlineAt:null,delivered:true};
  if(action==='password')return {...state,waiting:true,deadlineAt:null,customerRepliedAt:null};
  if(action==='pass'||action==='free'){

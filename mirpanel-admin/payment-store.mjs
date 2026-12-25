@@ -498,7 +498,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
         }
       };
 
-      const deliveryProgressRequest = pendingDeliveryProgress && (!listOnly || (filters.tab==='pending' && input.pendingStage==='delivery'&&!exactSearch))
+      const deliveryProgressRequest = pendingDeliveryProgress && (!listOnly || (filters.tab==='pending' && ['delivery','customer'].includes(input.pendingStage)&&!exactSearch))
         ? pendingDeliveryProgress(undefined,{confirmedOnly:listOnly||input.countsOnly==='true'}).then(rows=>new Map(rows.map(({id,remaining,supplierProgress,deliveryAccess})=>{if(supplierProgress)remaining.supplierProgress=supplierProgress;if(deliveryAccess)remaining.deliveryAccess=deliveryAccess;return [id,remaining];})))
         : Promise.resolve(null);
       void deliveryProgressRequest.catch(() => {});
@@ -522,10 +522,17 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
         countStatus(["approved", "completed"], query=>query.is("contacted_at", null).not("expiry_notification_on", "is", null).lte("expiry_notification_on", filters.today)),
         countStatus(["cancelled"])
       ]);
+      const responseTimesRequest=deliveryProgressRequest.then(progress=>orderResponseTimes&&progress?.size?
+        orderResponseTimes([...progress.keys()]):new Map());
+      void responseTimesRequest.catch(()=>{});
+      const queueCounts=(progress,times)=>{
+        const waiting=[...(progress?.keys()||[])].filter(id=>times.get(id)?.waiting_since).length;
+        return {delivery:(progress?.size??0)-waiting,waiting};
+      };
       if (input.countsOnly === "true") {
         const [[pending,today,all,expiring,cancelled],progress] = await Promise.all([countsRequest,deliveryProgressRequest]);
-        const delivery=progress?.size ?? 0;
-        return { counts:{pending,delivery,pendingTotal:pending+delivery,today,all,expiring,cancelled} };
+        const {delivery,waiting}=queueCounts(progress,await responseTimesRequest);
+        return { counts:{pending,delivery,waiting,pendingTotal:pending+delivery+waiting,today,all,expiring,cancelled} };
       }
       // Start counters alongside the list, and propagate errors when joining below.
       void countsRequest.catch(() => {});
@@ -544,7 +551,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
         return next;
       };
 
-      const deliveryQueue = !exactSearch && filters.tab === "pending" && input.pendingStage === "delivery";
+      const deliveryQueue = !exactSearch && filters.tab === "pending" && ["delivery","customer"].includes(input.pendingStage);
       const reviewQueue = !exactSearch && filters.tab === "pending" && input.pendingStage === "payment";
       const completedView = !exactSearch && filters.tab === "today" && Boolean(pendingDeliveries);
       if (deliveryQueue && !pendingDeliveries) throw Object.assign(new Error("Təhvil siyahısı yalnız adminə açıqdır."), { status: 403 });
@@ -652,8 +659,15 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       const matchedRows = filters.durationMonths ? facetRows.filter(row=>durationRows(row).some(line=>orderDuration(line)===filters.durationMonths)) : facetRows;
       // Keep the existing financial scope intact; only the normal history list
       // excludes cancelled and still-pending orders.
-      const listedRows = !exactSearch && filters.tab==='all' ? matchedRows.filter(row=>row.status==='completed'||row.status==='approved') : matchedRows;
-      if(deliveryQueue&&orderResponseTimes&&filters.sort!=='oldest'){const times=await orderResponseTimes(listedRows.map(row=>row.id));listedRows.sort((a,b)=>compareResponseOrders(a,b,times,filters.sort));}
+      let listedRows = !exactSearch && filters.tab==='all' ? matchedRows.filter(row=>row.status==='completed'||row.status==='approved') : matchedRows;
+      const responseTimes=await responseTimesRequest;
+      if(deliveryQueue){
+        if(!filters.search)listedRows=listedRows.filter(row=>!!responseTimes.get(row.id)?.waiting_since===(input.pendingStage==='customer'));
+        if(filters.sort!=='oldest')listedRows.sort((a,b)=>input.pendingStage==='customer'
+          ? (Date.parse(responseTimes.get(a.id)?.waiting_since)||Infinity)-(Date.parse(responseTimes.get(b.id)?.waiting_since)||Infinity)||a.id.localeCompare(b.id)
+          :compareResponseOrders(a,b,responseTimes,filters.sort));
+        else if(input.pendingStage==='customer')listedRows.sort((a,b)=>(Date.parse(responseTimes.get(b.id)?.waiting_since)||0)-(Date.parse(responseTimes.get(a.id)?.waiting_since)||0)||a.id.localeCompare(b.id));
+      }
       const view=adminListWindow(listedRows,{page:filters.page,pageSize:filters.pageSize,anchorId:exactSearch?null:safeUuid(input.anchorId),anchorIndex:input.anchorIndex});
       const pageIds = fast ? fast.ids : view.rows.map((row) => row.id);
       const query = input.reportOnly==='true' ? Promise.resolve({data:[],error:null})
@@ -695,6 +709,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
       if (methodRows.error) throw paymentError(methodRows.error);
 
       const orders = data || [];
+      const displayedResponses=exactSearch&&orderResponseTimes?await orderResponseTimes(orders.map(o=>o.id)):responseTimes;
       const evidenceById=new Map();
       if(includeEpoint&&orders.length){const evidence=await client.from('payment_orders').select('id,epoint_rrn,epoint_transaction,epoint_bank_transaction,epoint_card_mask,epoint_payment_method,epoint_status,epoint_message,epoint_code,epoint_paid_at').in('id',orders.map(o=>o.id));if(evidence.error)throw paymentError(evidence.error);for(const row of evidence.data||[])evidenceById.set(row.id,epointDisplay(row));}
       const pageStops=await planStopFacts?.(orders.map(row=>row.id));
@@ -717,6 +732,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
           return {
             id: order.id,
             orderCode: order.order_code,
+            ...(displayedResponses.get(order.id)?.waiting_since?{waitingSince:displayedResponses.get(order.id).waiting_since}:{}),
             ...(evidenceById.get(order.id)?{epointEvidence:evidenceById.get(order.id)}:{}),
             renewalQueueReason:order.checkout_snapshot?.renewalQueueReason,
             renewalSourceDate:pageRenewalStates.find(r=>r.id===order.id&&r.baseExpiresOn)?.baseExpiresOn||renewalPresentation(order.checkout_snapshot)?.expiresOn||null,
@@ -772,7 +788,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
         },
         counts: listOnly ? null : {
           pending: pendingCount,
-          delivery: deliveryProgress?.size ?? (deliveryQueue ? facetRows.length : 0),
+          ...queueCounts(deliveryProgress??(deliveryQueue?new Map(facetRows.map(row=>[row.id,true])):null),responseTimes),
           pendingTotal: pendingCount + (deliveryProgress?.size ?? (deliveryQueue ? facetRows.length : 0)),
           today: todayCount,
           all: completedCount,

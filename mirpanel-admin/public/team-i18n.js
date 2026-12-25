@@ -212,6 +212,7 @@
   ['Bitənlər','Expired','میعاد ختم','समाप्त'],['Boş otağı olanlar','With rooms ready for sale','خالی روم والے','खाली कमरे वाले'],
   ['Bitib','Expired','میعاد ختم','समाप्त'],['3 gün içində bitir','Expires within 3 days','3 دن میں ختم','3 दिनों में समाप्त'],
   ['Aktiv hesab','Active accounts','فعال اکاؤنٹس','सक्रिय खाते'],['Boş otaq','Rooms ready for sale','خالی روم','खाली कमरे'],
+  ['Bu gün bitir','Ends today','آج ختم ہوتا ہے','आज समाप्त होता है'],
   ['Bitib · {date}','Expired · {date}','میعاد ختم · {date}','समाप्त · {date}'],
   ['{days} gün qalıb · {date}','{days} days left · {date}','{days} دن باقی · {date}','{days} दिन बाकी · {date}'],
   ['Tarix məlum deyil','Date unknown','تاریخ نامعلوم','तारीख अज्ञात'],

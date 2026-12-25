@@ -179,7 +179,8 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
    if(!pair.length&&spotifyOwnOrder(order)&&(await spotifyClaimRows(c,[orderId])).has(orderId))throw denied();
    if(pair.length){
     if(!pair.some(member=>member.id===account))throw denied();
-    await changeSpotifyClaim(c,order,pair,account,'deliver');
+    const deliveredUnits=records.filter(r=>r.line_index===input.line).reduce((total,row)=>total+Number(row.quantity),0);
+    await changeSpotifyClaim(c,order,pair,account,deliveredUnits+1<line.quantity?'deliver-unit':'deliver');
    }
    if(await sellerAssignedElsewhere(c,orderId,account,input.line,{ignoreReporter:pair.length>0}))throw denied();
    if(info&&(await c.query(`select 1 from ${S}order_info_requests where order_id=$1 and status='waiting_customer'`,[orderId])).rowCount)throw bad(403,'Müştərinin cavabı gözlənilir.');
@@ -264,7 +265,7 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
    const order=(await c.query(`select id,order_code,status,created_at,completed_at,payment_confirmed,product_id,product_title,plan_name,quantity,amount,checkout_snapshot,to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation,to_jsonb(o)->>'fulfillment_hold' fulfillment_hold from public.payment_orders o where id=$1 for update`,[orderId])).rows[0];
    if(!order||!orderAllowed(order,grants)||!spotifyOwnOrder(order))throw denied();
    const pair=await spotifyPair(c);if(!pair.some(p=>p.id===account))throw denied();
-   if((await c.query(`select 1 from ${S}customer_order_deliveries where order_id=$1 limit 1`,[orderId])).rowCount)throw denied();
+   if((await c.query(`select 1 from ${S}customer_order_deliveries where order_id=$1 and ($2<>'take' or actor<>$3) limit 1`,[orderId,action,'team-seller:'+account])).rowCount)throw denied();
    if(await sellerAssignedElsewhere(c,orderId,account,null,{ignoreReporter:true}))throw denied();
    return changeSpotifyClaim(c,order,pair,account,action);
   });

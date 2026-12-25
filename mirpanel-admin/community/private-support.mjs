@@ -214,6 +214,14 @@ async function transcript(c,t,q={},v={},targets=null){
   if(last){const a=team.get(last.id)||(await teamAuthors(c,[last.id])).get(last.id)||(last.owner?await ownerAuthor(c):null);
    if(!v.staff)lastStaffMessage={name:a?.name||last.name||'Əməkdaş',avatarUrl:a?.avatar||(last.avatar_path?avatarSource(last):null),createdAt:last.created_at};
    if(t.mode==='agent'&&!head){if(a)head={name:a.name,key:a.key,avatar:a.avatar||null};else if(last.name)head={name:last.name,key:null,avatar:null};}}}
+ const redirect=t.mode==='agent'&&t.assigned_to?(await c.query(`select a.created_at from ${S}support_actions a
+  where a.thread_id=$1 and a.kind='redirect-owner' and a.target_id=$2 and a.created_at>=coalesce(
+   (select max(created_at) from ${S}support_messages where thread_id=$1 and sender='staff'),'-infinity'::timestamptz)
+  order by a.created_at desc limit 1`,[t.id,t.assigned_to])).rows[0]:null;
+ if(redirect){
+  head=await ownerAuthor(c);
+  if(!v.staff)lastStaffMessage={name:head.name,avatarUrl:head.avatar,createdAt:redirect.created_at};
+ }
  let operator=null;if(t.mode==='agent'&&head){operator={name:head.name,avatarUrl:head.avatar,...(head.key?await supportOperator(c,head.key):{online:true})};}
  const lastCustomerAt=v.staff?null:(await c.query(`select created_at from ${S}support_messages where thread_id=$1 and sender='customer' order by seq desc limit 1`,[t.id])).rows[0]?.created_at??null;
  const live=(await c.query("select to_regclass('mirpanel_community.support_typing') is not null as ready")).rows[0]?.ready;
@@ -728,11 +736,25 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
 }
 // Keep the existing staff credential permission under a share lock through the
 // read and its audit. The customer is always resolved from the authorized thread.
-export async function supportOrderDetail(pool,actor,threadId,orderId,security,{delivered=false,loadCatalog,problemAccount}={}){
- if(!uuid(orderId)||!uuid(threadId))throw fail(400,'Yazışma və sifariş seçin.');await ensurePrivateSupport(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='10s'");const role=await permission(c,actor);const t=(await c.query(`select user_id,assigned_to from ${S}support_threads where id=$1 for share`,[threadId])).rows[0];if(!t||!role.owner&&t.assigned_to&&t.assigned_to!==actor)throw fail(404,'İcazəli yazışma tapılmadı.');if(!role.owner&&!role.credentials)throw fail(403,'Sifarişin məxfi detallarına baxmaq icazəniz yoxdur.');if(!t.user_id)throw fail(403,'Qonağın sifariş sahibi təsdiqlənməyib.');const data=delivered?await (async()=>{
+export async function supportOrderDetail(pool,actor,threadId,orderId,security,{team,delivered=false,loadCatalog,problemAccount}={}){
+ if(!uuid(orderId)||!uuid(threadId))throw fail(400,'Yazışma və sifariş seçin.');await ensurePrivateSupport(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='10s'");const role=await permission(c,actor);
+ if(team){
+  if(!role.owner||team.role!=='staff')throw fail(403,'Sifariş detallarına baxmaq icazəniz yoxdur.');
+  const {rows:[member]}=await c.query(`select login from ${S}team_accounts where id=$1 and role='staff' and not blocked and session_version=$2 for share`,[team.id,team.version]);
+  if(!member)throw fail(403,'İşçi sessiyası artıq aktiv deyil.');
+  await c.query(`insert into ${S}team_audit_log(actor_id,actor_login,actor_role,action,target,detail)
+   values($1,$2,'staff','support.order-view',$3,$4)`,[team.id,member.login,orderId,{threadId}]);
+ }
+ const t=(await c.query(`select user_id,assigned_to from ${S}support_threads where id=$1 for share`,[threadId])).rows[0];if(!t||!role.owner&&t.assigned_to&&t.assigned_to!==actor)throw fail(404,'İcazəli yazışma tapılmadı.');if(!role.owner&&!role.credentials)throw fail(403,'Sifarişin məxfi detallarına baxmaq icazəniz yoxdur.');if(!t.user_id)throw fail(403,'Qonağın sifariş sahibi təsdiqlənməyib.');const data=delivered?await (async()=>{
   if(!(await c.query(`select 1 from ${S}community_order_owners where order_id=$1 and user_id=$2`,[orderId,t.user_id])).rowCount)throw fail(404,'Sifariş tapılmadı.');
   return readDeliveredAccounts(c,security,orderId,{catalog:loadCatalog?await loadCatalog():undefined,problemAccount});
- })():await adminCustomerOrder(pool,security,t.user_id,orderId,{client:c,limitedCredentials:!role.owner,supportView:true});if(!role.owner)await c.query(`insert into ${S}community_audit(actor_id,action,target_id,reason,details) values($1,'staff-credentials',$2,'Məhsul hesabına baxış',$3)`,[actor,t.user_id,{orderId,threadId}]);await c.query('commit');return data;}catch(e){await c.query('rollback');throw e;}finally{c.release();}
+ })():await adminCustomerOrder(pool,security,t.user_id,orderId,{client:c,limitedCredentials:!role.owner,supportView:true});
+ if(team){
+  const withoutCost=value=>Array.isArray(value)?value.map(withoutCost):value&&typeof value==='object'&&!(value instanceof Date)?
+   Object.fromEntries(Object.entries(value).filter(([key])=>!/(?:cost|profit|purchasePrice|maya|qazanc)/i.test(key)).map(([key,item])=>[key,withoutCost(item)])):value;
+  await c.query('commit');return withoutCost(data);
+ }
+ if(!role.owner)await c.query(`insert into ${S}community_audit(actor_id,action,target_id,reason,details) values($1,'staff-credentials',$2,'Məhsul hesabına baxış',$3)`,[actor,t.user_id,{orderId,threadId}]);await c.query('commit');return data;}catch(e){await c.query('rollback');throw e;}finally{c.release();}
 }
 
 // Order notice in the customer's live support chat (team "Problem bildir"). A bot message, never a staff identity.

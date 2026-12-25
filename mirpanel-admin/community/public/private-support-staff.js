@@ -477,7 +477,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   await api('close',{threadId,requestId:crypto.randomUUID()});returnToQueue();await load();
  }
  function showOrders(threadId,trigger,orderId){
-  openSupportOrders({api,threadId,orderId,admin, name:thread.customerName||tr('chat.customer','Müştəri'),trigger,valid:()=>alive&&selected===threadId,detailAllowed:thread.canViewOrderDetails!==false&&!(admin&&window.MirpanelTeam)});
+  openSupportOrders({api,threadId,orderId,admin, name:thread.customerName||tr('chat.customer','Müştəri'),trigger,valid:()=>alive&&selected===threadId,detailAllowed:thread.canViewOrderDetails!==false});
  }
  function adminThreadMenu(threadId,canOrders,canEnd){
   const menu=el('details',null,'ps-more'),toggle=el('summary','⋯'),items=el('div',null,'ps-menu-items');
@@ -494,7 +494,8 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   if(thread.thread.status!=='closed'&&(data.owner||thread.canReply)){
    const requestId=crypto.randomUUID();
    item('↪','Adminə yönləndir','Söhbət adminə keçir, müştəriyə bildiriş gedir',async()=>{
-    await api('redirect-owner',{threadId,requestId});returnToQueue();await load();
+    try{await api('redirect-owner',{threadId,requestId});}catch(error){say(error);return;}
+    returnToQueue();await load();status.textContent='Söhbət adminə yönləndirildi';
    });
   }
   if(canEnd)item('⏹','Söhbəti bitir','Müştəri yenidən yazsa, söhbət tarixçəsi ilə açılacaq',()=>closeThread(threadId),true);
@@ -531,7 +532,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   const assigned=details.assigned===true||!!assignee;
   const mine=assigned&&(assignee&&data.actor?assignee===data.actor:thread.canReply===true);
   const closed=details.status==='closed',badgeState=closed?'closed':mine?'mine':assigned?'other':'waiting';
-  const agent=listing?.assignee&&listing.assignee!=='—'?listing.assignee:details.operatorName||data.agents?.find(x=>x.id===assignee)?.name;
+  const agent=details.operatorName||(listing?.assignee&&listing.assignee!=='—'?listing.assignee:data.agents?.find(x=>x.id===assignee)?.name);
   const badgeLabel=assigned&&agent?'Operator: '+agent:closed?'Bitib':assigned?'Operator təyin olunub':'Gözləyir';
   const badge=el('small',badgeLabel,'ps-chat-state');badge.dataset.state=badgeState;
   const canOrders=!!thread.customerId&&thread.canViewOrders!==false;
@@ -735,6 +736,6 @@ export function supportSummaryPolling({api,container,link,onThread,onProblem,pub
 }
 const root=document.querySelector('#privateSupportStaff');if(root){
  const api=async(action,body,query='',{signal,keepalive=false}={})=>{const c=new AbortController(),timer=setTimeout(()=>c.abort(),action==='upload'?60000:12000);try{const r=await fetch('/api/community/support/staff/'+action+query,{credentials:'same-origin',cache:'no-store',signal:signal?AbortSignal.any([c.signal,signal]):c.signal,keepalive,...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});const d=await r.json();if(!r.ok)throw Object.assign(Error(d.error||'Yükləmə alınmadı.'),{status:r.status});return d;}finally{clearTimeout(timer);}};
- await import('/team-i18n.js?v=bulk-replacement-1').catch(()=>{});
+ await import('/team-i18n.js?v=is-1').catch(()=>{});
  const bar=el('aside'),link=el('a','Canlı dəstək');link.href='/canli-destek';root.before(bar);const desk=mountSupportDesk(root,{api});supportSummaryPolling({api,container:bar,link,onThread:id=>void desk.openThread(id).catch(()=>{})});const requested=new URLSearchParams(location.search).get('thread');if(/^[a-f0-9-]{36}$/i.test(requested||''))void desk.openThread(requested).catch(()=>{});
 }

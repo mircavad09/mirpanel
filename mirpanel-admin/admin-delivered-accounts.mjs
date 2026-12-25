@@ -50,7 +50,7 @@ function correctionHistory(value,at){
 export async function readDeliveredAccounts(c,security,id,{team=null,catalog={products:[]},problemAccount}={}){
  const order=(await c.query(`select o.id,o.order_code,o.product_id,o.product_title,o.plan_id,o.plan_name,o.quantity,o.amount,o.status,
   o.payment_confirmed,o.completed_at,o.checkout_snapshot,o.fulfillment_cancellation,to_jsonb(o)->>'fulfillment_hold' fulfillment_hold,l.user_id
-  from public.payment_orders o left join ${S}community_order_owners l on l.order_id=o.id where o.id=$1`,[id])).rows[0];
+  from public.payment_orders o left join ${S}community_order_owners l on l.order_id=o.id where o.id=$1${team?.role==='seller'?' for share of o':''}`,[id])).rows[0];
  if(!order)throw Object.assign(Error('Sifariş tapılmadı.'),{status:404});
  const lines=deliveryLines(order),seller=team?.role==='seller';
  const pair=seller&&spotifyOwnOrder(order)?await spotifyPair(c):[];
@@ -59,7 +59,7 @@ export async function readDeliveredAccounts(c,security,id,{team=null,catalog={pr
  let sharedSpotify=false;
  if(pair.length){
   const claim=spotifyClaimTransition(claimRows.get(id)||{},pair,null,'expire',Date.now());
-  if(!pair.some(p=>p.id===team.id)||claim.onlySeller&&claim.onlySeller!==team.id)throw deny();
+  if(!pair.some(p=>p.id===team.id)||claim.takenBy!==team.id||claim.onlySeller&&claim.onlySeller!==team.id)throw deny();
   sharedSpotify=true;
  }
  if(team&&!['seller','staff'].includes(team.role))throw deny();
