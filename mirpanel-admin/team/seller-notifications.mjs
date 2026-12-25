@@ -348,7 +348,7 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
   const claim=(await spotifyClaimRows(db,[order.id])).get(order.id),at=now().getTime();
   const {state,visible}=spotifyVisibility(order,claim,pair,sellerId,at);
   if(state.delivered)return {stop:true};
-  if(!visible||state.takenBy)return {retryAt:Math.max(at+15000,state.waiting?at+60000:0,state.deadlineAt||0,!state.onlySeller&&pair.some(p=>p.login==='hammad')?state.priorityUntil||0:0)};
+  if(!visible||state.takenBy&&!(member.login==='hammad'&&state.takenBy===sellerId))return {retryAt:Math.max(at+15000,state.waiting?at+60000:0,state.deadlineAt||0,!state.onlySeller&&pair.some(p=>p.login==='hammad')?state.priorityUntil||0:0)};
   return {};
  }
  async function delivery(db,discard,outside){

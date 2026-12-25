@@ -29,6 +29,9 @@ test('priority ends at five minutes; first claim hides the order until pass or e
  assert.throws(()=>spotifyClaimTransition(taken,pair,'a','take',now+5*minute),{status:403});
  const passed=spotifyClaimTransition(taken,pair,'b','pass',now+5*minute);
  assert.equal(spotifyClaimTransition(passed,pair,'a','take',now+5*minute).takenBy,'a');
+ const free=spotifyClaimTransition(taken,pair,'b','free',now+5*minute-1);
+ assert.equal(free.permanent,true);
+ assert.equal(spotifyClaimTransition(free,pair,'a','take',now+5*minute-1).takenBy,'a');
  assert.equal(spotifyClaimTransition(taken,pair,'a','take',now+35*minute).takenBy,'a');
  assert.equal(spotifyClaimTransition(priority,[pair[0]],'a','take',now).takenBy,'a');
 });
