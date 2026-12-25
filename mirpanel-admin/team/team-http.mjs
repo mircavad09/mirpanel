@@ -42,10 +42,21 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
   const write=res.write.bind(res),end=res.end.bind(res),head=res.writeHead.bind(res);let status=200,headers={};const chunks=[];
   res.writeHead=(s,h)=>{status=s;headers=h||{};return res;};
   res.write=c=>{chunks.push(Buffer.from(c));return true;};
-  res.end=async c=>{if(c)chunks.push(Buffer.from(c));let out=Buffer.concat(chunks);
-   if(status<400){try{out=Buffer.from(JSON.stringify(await fn(JSON.parse(out.toString('utf8')))));}catch{status=502;out=Buffer.from(JSON.stringify({error:'Cavab hazırlanmadı.'}));}}
+  const finish=out=>{
    const h={...headers};for(const k of Object.keys(h))if(k.toLowerCase()==='content-length')delete h[k];h['Content-Length']=out.length;
-   head(status,h);res.write=write;return end(out);};
+   head(status,h);res.write=write;return end(out);
+  };
+  const failure=()=>{status=502;return finish(Buffer.from(JSON.stringify({error:'Cavab hazırlanmadı.'})));};
+  const jsonEnd=value=>finish(Buffer.from(JSON.stringify(value)));
+  res.end=c=>{
+   if(c)chunks.push(Buffer.from(c));const out=Buffer.concat(chunks);
+   if(status>=400)return finish(out);
+   try{
+    const value=fn(JSON.parse(out.toString('utf8')));
+    if(value&&typeof value.then==='function'){void value.then(jsonEnd,failure);return res;}
+    return jsonEnd(value);
+   }catch{return failure();}
+  };
  }
 
  async function auditAfter(req,res,s,rule,input){
