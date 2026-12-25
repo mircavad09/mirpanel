@@ -53,10 +53,12 @@ test('desktop storefront header, resize gate, ticker and highlights browser cont
  const chromium=imported.chromium||imported.default.chromium;
  const shots=process.env.MIRPANEL_V_SHOTS;if(shots)await mkdir(shots,{recursive:true});
  const header=await readFile('customer-header.html','utf8');
+ const home=await readFile('index.html','utf8');
+ const support=home.match(/<aside class="desktop-home-highlights"[\s\S]*?<\/aside>/)[0];
  const fixture=`<!doctype html><html lang=az><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
- <link rel=stylesheet href="/site-header.css"><link rel=stylesheet href="/account-header.css"><link rel=stylesheet href="/cart-store.css">
+ <link rel=stylesheet href="/site-header.css"><link rel=stylesheet href="/account-header.css"><link rel=stylesheet href="/cart-store.css"><link rel=stylesheet href="/home-sections.css">
  <style>body{margin:0;background:#101112;color:#eee}.hero-slider-box{background:#163e2b;min-height:160px}.site-header-inner{box-sizing:border-box}#homeHero{display:grid}</style></head>
- <body class=home-page>${header}<div class=home-discovery>Mobile quick links</div><section id=homeHero><div class=hero-slider-box>Banner</div></section>
+ <body class=home-page>${header}<div class=home-discovery>Mobile quick links</div><section id=homeHero><div class=hero-slider-box id=heroSlider>Banner</div>${support}</section>
  <button id=aiSupportToggle aria-expanded=false onclick="this.setAttribute('aria-expanded','true')">Chat</button>
  <script>
  const signed=location.search.includes('signed');

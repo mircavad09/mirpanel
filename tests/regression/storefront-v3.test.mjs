@@ -8,9 +8,11 @@ test('V3 uses shared purchases and highlights on mobile and expands desktop pack
  try{
   const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});
   const errors=[],requests=[];let repeatTimes=0,unavailable=false;page.on('pageerror',e=>errors.push(e.message));
+  const home=await readFile('index.html','utf8');
+  const support=home.match(/<aside class="desktop-home-highlights"[\s\S]*?<\/aside>/)[0];
   await page.route('**/*',async route=>{
    const path=new URL(route.request().url()).pathname;
-   if(path==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/desktop-header.css"><link rel="stylesheet" href="/product-page.css"><body class="home-page"><div id="homePageView"><div id="hero-section"><section id="homeHero"><div id="heroSlider"></div></section></div></div><body><script type="module">import {mountRecentPurchases,mountHighlights} from "/desktop-purchases.js";mountRecentPurchases(document.createElement("nav"));mountHighlights();</script>'});
+   if(path==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/desktop-header.css"><link rel="stylesheet" href="/product-page.css"><link rel="stylesheet" href="/home-sections.css"><body class="home-page"><div id="homePageView"><div id="hero-section"><section id="homeHero"><div id="heroSlider"></div>'+support+'</section></div></div><body><script type="module">import {mountRecentPurchases,mountHighlights} from "/desktop-purchases.js";mountRecentPurchases(document.createElement("nav"));mountHighlights();</script>'});
    if(path==='/api/community/recent-purchases'){requests.push(path);return route.fulfill(unavailable?{status:503,json:{}}:{json:{purchases:Array.from({length:50},(_,i)=>({name:'Long Fixture N.',title:'Spotify Premium (Öz hesabınız)',href:'/mehsul/spotify-premium',image:'/example.png',at:new Date(Date.now()-1000*i).toISOString()}))}});}
    if(path==='/api/community/storefront-highlights'){const item={title:'Long Fixture Product Name',href:'/mehsul/spotify-premium',image:'/example.png',price:5.49};return route.fulfill({json:{featured:item,repeat:repeatTimes?{...item,times:repeatTimes}:item}});}
    if(/\.(?:css|m?js|svg)$/.test(path))return route.fulfill({body:await readFile('.'+path),contentType:path.endsWith('.css')?'text/css':path.endsWith('.svg')?'image/svg+xml':'text/javascript'});

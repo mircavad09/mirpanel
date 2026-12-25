@@ -7,7 +7,7 @@
     const start=()=>{
       if(window.MirpanelDesktopHeader?.version===version){window.MirpanelDesktopHeader.refresh();return;}
       if(pending||attempts>=2)return;
-      pending=true;const script=document.createElement('script');script.src='/desktop-header.js?v='+version+(attempts?'&retry='+attempts:'');attempts++;
+      pending=true;const script=document.createElement('script');script.src='/desktop-header.js?v=as-1'+(attempts?'&retry='+attempts:'');attempts++;
       script.dataset.desktopHeaderLoader=version;script.dataset.shellPersistent='';
       script.onload=()=>{pending=false;};script.onerror=()=>{pending=false;script.remove();if(attempts<2)setTimeout(start,250);};document.head.append(script);
     };

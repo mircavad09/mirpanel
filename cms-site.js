@@ -228,8 +228,9 @@
   homepageSideMedia.addEventListener('change',applyBanners);
   function applyBanners() {
     if(!initialBannersResolved)return;const all = liveBanners === null ? activeBanners() : liveBanners;
-    const banners = all.filter(banner=>banner.placement!=='side');
-    const sides = homepageSideMedia.matches?all.filter(banner=>banner.placement==='side').slice(0,2):[];
+    const newHome=document.querySelector('#homeHero .home-support-tile');
+    const banners = newHome ? all : all.filter(banner=>banner.placement!=='side');
+    const sides = !newHome&&homepageSideMedia.matches?all.filter(banner=>banner.placement==='side').slice(0,2):[];
     const slider = document.getElementById("heroSlider");
     if (!slider) return;
     slider.closest('.home-banner-layout')?.classList.remove('media-pending');slider.querySelector('.media-skeleton')?.remove();const activeId=slider.querySelector('.slide.active')?.dataset.bannerId;
@@ -237,7 +238,7 @@
     const layout=slider.closest('.home-banner-layout'), sideHost=document.getElementById('homeSideBanners');
     slider.querySelectorAll(".slide, .slider-dots, .slider-arrow").forEach((element) => element.remove());
     slider.hidden = banners.length === 0;
-    layout.hidden = banners.length+sides.length === 0;
+    layout.hidden = banners.length+sides.length === 0&&!layout.querySelector('.home-support-tile');
     layout.classList.toggle('has-side-banners',sides.length>0);
     layout.classList.toggle('no-main-banner',!banners.length);
     if(sideHost) {

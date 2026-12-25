@@ -25611,6 +25611,17 @@ function initSlider() {
   controls.innerHTML = '<button type="button" class="hero-arrow hero-prev" aria-label="Əvvəlki banner">‹</button><button type="button" class="hero-arrow hero-next" aria-label="Növbəti banner">›</button><span class="hero-count"></span><span class="hero-progress" aria-hidden="true"></span>';
   slider.append(controls);
   const [prev, next, counter, progress] = controls.children;
+  const dots = document.createElement('span');
+  dots.className = 'hero-slide-dots';
+  const dotButtons = slides.length > 1 ? slides.map((_, index) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('aria-label', 'Banner ' + (index + 1));
+    button.addEventListener('click', () => move(index - requested), {signal});
+    dots.append(button);
+    return button;
+  }) : [];
+  controls.append(dots);
   prev.hidden = next.hidden = progress.hidden = slides.length < 2;
 
   function prepare(index) {
@@ -25636,6 +25647,7 @@ function initSlider() {
       if (slide.matches('a')) slide.tabIndex = active ? 0 : -1;
     });
     counter.textContent = (current + 1) + '/' + slides.length;
+    dotButtons.forEach((button,index)=>button.setAttribute('aria-current',String(index===current)));
     if (slides.length > 1) {
       prepare(wrap(current + 1));
       prepare(wrap(current - 1));
@@ -25837,6 +25849,7 @@ function buildTabs() {
     </div>
   `;
   const sort = document.getElementById("sortSelect");
+  document.querySelector(".home-trending-sort")?.append(sort.closest(".glass-sort-container"));
   sort.value = homeCatalogState.sort;
   if (!sort.value) sort.value = "default";
   sort.addEventListener("change", () => {

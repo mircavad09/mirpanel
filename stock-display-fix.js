@@ -80,7 +80,7 @@
     const discounted = Number.isSafeInteger(cents) && cents>0 && Number.isSafeInteger(oldCents) && oldCents>cents;
     const percent = discounted ? Math.round((oldCents-cents)/oldCents*100) : 0;
     const title = publicProductTitle(product.title), id=escapeHtml(product.id);
-    const labels = [product.bestSeller===true?'🔥 Ən çox satılan':''].filter(Boolean);
+    const labels = [product.bestSeller===true?'Ən çox satılan':''].filter(Boolean);
     return `<article class="card homeProductCard" data-product-id="${id}" aria-labelledby="home-card-${id}" style="animation-delay:${Math.min(index*.03,.25)}s">
       <div class="imgWrap"><img class="img" src="${escapeHtml(product.image)}" alt="${escapeHtml(product.imageAlt || title)}" loading="lazy" decoding="async">
         ${percent>0?`<span class="homeCardDiscount">-${percent}%</span>`:''}
@@ -123,6 +123,7 @@
       void result.then(count=>{
         if(!line.isConnected)return;
         paintProductSales(line,count);
+        if(!line.hidden&&line.closest('#homePageView #grid'))line.textContent=line.textContent.replace(' dəfə satılıb',' satılıb');
       });
     });
   }
@@ -261,6 +262,7 @@
             label.className='mpStockBadge cardStockBadge '+badge.className;label.textContent=badge.text;
           }
           if(card.closest('#homePageView #grid')) {
+            card.toggleAttribute('data-home-sold-out',!inventoryFailed&&!state.unavailable&&!state.needsSetup&&!state.salesDisabled&&!state.canOrder&&state.plans.some(p=>p.active)&&state.plans.filter(p=>p.active).every(p=>p.supplierStock?.status==='out'||p.tracked&&p.available===0&&p.supplierStock?.status!=='unknown'));
             card.querySelector('.homeCardDelivery')?.remove();
             const price=product.id==='tiktok_jeton'?10:minPrice(product);
             const index=(product.plans||[]).findIndex(plan=>Number(plan.price)===price);
