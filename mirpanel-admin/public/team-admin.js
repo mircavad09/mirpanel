@@ -202,7 +202,7 @@ export function mountOwnerTeam(main,request,getProducts){
     dialog.addEventListener('close',()=>window.removeEventListener('mirpanel:product-catalog-loaded',choice.render),{once:true});
    }
   }),btn(label('Qiymətlər','Prices'),guarded(async()=>{
-   const {mountSellerFinance}=await import('/team-seller-finance.js?v=bt-2');
+   const {mountSellerFinance}=await import('/team-seller-finance.js?v=is-1');
    const content=h('div');modal(label('Satıcı qiymətləri','Seller prices'),content);
    mountSellerFinance(content,{owner:true,accountId:account.id,request:(path,body)=>api(path,body?'POST':'GET',body)});
   })));

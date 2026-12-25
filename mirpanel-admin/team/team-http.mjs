@@ -5,6 +5,7 @@ import {OWNER_NOTIFY_ID} from './team-settings.mjs';
 import {isIP} from 'node:net';
 import {teamRule,teamViewsFor,NETFLIX_REGISTRY_PATH,teamBodyRule,orderAllowed,filterOrders,filterStock,filterStaffStock,filterTopupFinance,pickOrder,pickDelivery,maskContacts,sellerOrder,sellerStrip,CLIENT_ROUTES,AUDIT_LABELS} from './team-access.mjs';
 import {PROBLEM_REASONS,INFO_STATUS,AVATAR_MAX} from './team-v2.mjs';
+import {spotifyOwnOrder} from './spotify-two-sellers.mjs';
 import {closedSellerOrder,maskedSellerAccount} from './seller-order-account.mjs';
 export const TEAM_COOKIE='mirpanel_team';
 const SHELL_ASSETS=new Set(['/admin-live-list.js','/package-sort.js','/unified-delivery-admin.js','/order-cost-editor.js','/admin-private-support.js','/admin-community-panel.js','/admin-community-panel.css','/admin-chat-view.js','/admin-wallet-users.js','/admin-wallet-users.css','/admin-staff-support.js','/admin-user-orders.js','/admin-user-controls.js','/admin-shop.js','/admin-topup-finance.css','/admin-users.js','/admin-users.css','/mail-monitor-admin.js']);
@@ -55,6 +56,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
   if(rule.kind==='topups'){if(!['approve','reject'].includes(input?.action))return;action='topup.'+input.action;target=input.id;detail={decision:input.action};key=`topup:${input.action}:${input.id}`;}
   if(rule.kind==='users.moderate'){target=input?.targetId||null;action='user.'+input?.action;detail={};}
   if(rule.kind==='users.controls'){detail.fields=Object.keys(input||{}).filter(k=>k!=='userId').slice(0,20);}
+  if(action==='support.redirect-owner'&&input?.requestId)key='support-redirect:'+input.requestId;
   if(rule.kind==='stock.write'){detail.productId=input?.productId;detail.count=(input?.accounts||input?.messages||[]).length;key=input?.requestId?`stock:${input.requestId}`:null;}
   res.on('finish',async()=>{
    if(res.statusCode>=400)return;
@@ -118,7 +120,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
    if(['/team/login','/team/login/','/team-login.html'].includes(pathname)&&['GET','HEAD'].includes(req.method)){res.writeHead(301,{Location:'/login.html','Cache-Control':'no-store'});res.end();return true;}
    if(pathname==='/team/'&&req.method==='GET'){res.writeHead(302,{Location:'/team','Cache-Control':'no-store'});res.end();return true;}
    // Team members open the owner's admin shell; team-shell.js filters the menu and skips owner-only calls.
-   if(pathname==='/team'&&req.method==='GET'){const s=await session(req);if(!s||s.invalid){const thread=new URL(req.url,'http://local').searchParams.get('supportThread');const next=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(thread||'')?'?next='+encodeURIComponent('/team?supportThread='+thread):'';res.writeHead(302,{Location:'/login.html'+next,'Cache-Control':'no-store'});res.end();return true;}return serve(res,'admin.html','<script src="/api/team/shell.js"></script><script src="/team-i18n.js?v=bulk-replacement-1"></script><script src="/team-shell.js?v=tb-1"></script>'),true;}
+   if(pathname==='/team'&&req.method==='GET'){const s=await session(req);if(!s||s.invalid){const thread=new URL(req.url,'http://local').searchParams.get('supportThread');const next=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(thread||'')?'?next='+encodeURIComponent('/team?supportThread='+thread):'';res.writeHead(302,{Location:'/login.html'+next,'Cache-Control':'no-store'});res.end();return true;}return serve(res,'admin.html','<script src="/api/team/shell.js"></script><script src="/team-i18n.js?v=is-1"></script><script src="/team-shell.js?v=tb-1"></script>'),true;}
    if(pathname==='/api/team/shell.js'&&req.method==='GET'){const s=await session(req);res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});let profile=null,identityReminder=null;if(s&&!s.invalid&&v2)profile=await v2.profile(s).catch(()=>null);if(s&&!s.invalid&&identity)identityReminder=await identity.reminder(s).catch(()=>null);return res.end(s&&!s.invalid?'window.MirpanelTeam='+JSON.stringify({id:s.id,login:s.login,role:s.role,views:teamViewsFor(s),routes:CLIENT_ROUTES[s.role],lang:profile?.lang||null,profile,identityReminder,csrfToken:s.csrfToken}).replace(/</g,'\\u003c')+';':'window.MirpanelTeam=null;'),true;}
    if(pathname===NETFLIX_REGISTRY_PATH&&registry){
     res.setHeader('Cache-Control','private, no-store');
@@ -474,6 +476,10 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
     }catch(e){json(res,e.status||503,{error:e.status?e.message:'Əməliyyat hazırda alınmadı.',...(e.status&&/^[A-Z_]+$/.test(e.code||'')?{code:e.code}:{})});}
     return {handled:true};
    }
+   if(s.role==='seller'&&spotifyOwnOrder(scopedOrder)&&rule.filter==='mask'){
+    json(res,403,{error:'Sifarişi götürüb hesab məlumatını təhvil panelindən açın.',code:'TEAM_FORBIDDEN'});
+    return {handled:true};
+   }
    if(rule.filter==='orders')rewrite(res,d=>{
     const list=filterOrders(d,s.role==='seller'?s.products:null,{staff:s.role==='staff'});
     if(s.role==='seller')for(const o of list.orders)delete o.fieldLines;
@@ -483,7 +489,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
    else if(rule.filter==='delivery')rewrite(res,d=>{
     const out=pickDelivery(d)||{};
     if(s.role!=='seller')return out;
-    return maskContacts({...out,lines:(out.lines||[]).map(l=>({...l,...(l.customerAccount&&(closedSellerOrder(scopedOrder)||closedSellerOrder(out)||out.status!=='preparing'||!l.remaining)?{customerAccount:maskedSellerAccount()}:{})}))});
+    return maskContacts({...out,lines:(out.lines||[]).map(l=>({...l,...(l.customerAccount&&(spotifyOwnOrder(scopedOrder)||closedSellerOrder(scopedOrder)||closedSellerOrder(out)||out.status!=='preparing'||!l.remaining)?{customerAccount:maskedSellerAccount()}:{})}))});
    });
    else if(rule.filter==='stock')rewrite(res,d=>filterStock(d,s.products));
    else if(rule.filter==='staffStock')rewrite(res,d=>filterStaffStock(d));

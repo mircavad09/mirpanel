@@ -138,14 +138,14 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
    resolved==='preparing'?o.needs_info?'info':'pending':null;
   if(!state)return [];
   if(claims.has(o.id)&&!pair.length)return [];
-  const shared=pair.length&&['pending','info'].includes(state)&&spotifyOwnOrder(o)&&!records.length;
+  const shared=pair.length&&['pending','info'].includes(state)&&spotifyOwnOrder(o)&&(!records.length||claims.has(o.id));
   let spotifyClaim;
   if(shared){
    if(!pair.some(p=>p.id===account))return [];
    const value=spotifyClaimTransition(claims.get(o.id)||{},pair,null,'expire',Date.now());
    if(value.onlySeller&&value.onlySeller!==account)return [];
    const name=id=>{const p=pair.find(a=>a.id===id);return p?p.login.charAt(0).toUpperCase()+p.login.slice(1):null;};
-   spotifyClaim={mine:value.takenBy===account,handler:name(value.takenBy),other:name(pair.find(p=>p.id!==account)?.id),visibleTo:name(value.onlySeller),deadlineAt:value.deadlineAt??null,waiting:!!value.waiting,permanent:!!value.permanent,customerRepliedAt:value.customerRepliedAt??null,canFree:pair.find(p=>p.id===account)?.login==='sultan'&&!value.permanent};
+   spotifyClaim={mine:value.takenBy===account,handler:name(value.takenBy),other:name(pair.find(p=>p.id!==account)?.id),visibleTo:name(value.onlySeller),deadlineAt:value.deadlineAt??null,waiting:!!value.waiting,permanent:!!value.permanent,customerRepliedAt:value.customerRepliedAt??null,previousHandler:name([...(value.history||[])].reverse().find(event=>event.action==='take'&&event.actor!==account)?.actor),canFree:pair.find(p=>p.id===account)?.login==='sultan'&&!value.permanent};
   }
   if(state==='completed'&&!completedBySeller)return [];
   if(state==='cancelled'&&!related.has(o.id)&&!records.some(r=>r.actor===ownActor))return [];
@@ -163,7 +163,7 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
    const sell=amount(price?.sell_usd),cost=amount(price?.cost_usd);
    const usd=[sell,cost,sell==null||cost==null?null:(Math.round(sell*100)-Math.round(cost*100))/100];
    const convert=rate=>usd.map(v=>v==null||rate==null?null:Math.round(v*100*Number(rate))/100);
-   const remaining=Math.max(0,line.quantity-records.filter(r=>r.line_index===i).reduce((n,r)=>n+Number(r.quantity),0));
+   const remaining=Math.max(0,line.quantity-(partialUnits?(cancellation.lines.find(x=>x.index===i)?.quantity||0):0)-records.filter(r=>r.line_index===i).reduce((n,r)=>n+Number(r.quantity),0));
    return {id:line.productId,title:line.title,plan:line.planName,quantity:Math.max(0,line.quantity-(partialUnits?(cancellation.lines.find(x=>x.index===i)?.quantity||0):0)),remaining,image:image(line.image||product?.image),sale:!!recorded,money:{USD:usd,
     INR:convert(recorded?recorded.rate_inr:exchange?.INR),PKR:convert(recorded?recorded.rate_pkr:exchange?.PKR)}};
   });
@@ -227,7 +227,7 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
     latest&&!ownSellerDelivery(latest.actor,account)||!latest&&audit&&audit.actor_id!==account||
     !latest&&!o.spotifyClaim&&report?.actor_role==='seller'&&report.actor_id&&report.actor_id!==account;
    const reveal=o.state!=='cancelled'&&!foreign&&(latest||assigned?.has(account)||audit?.actor_id===account||report?.actor_id===account||pending&&exclusive.has(line.id));
-   if((reveal||o.spotifyClaim&&!foreign)&&pending)try{
+   if((o.spotifyClaim?o.spotifyClaim.mine&&!foreign:reveal)&&pending)try{
     const checkout=sellerAccountFields(raw,line,i,catalog,security,latest?null:updated);
     values=checkout;
     if(o.correction&&updated)for(const key of ['email','password'])if(updated[key])values[key]=updated[key];

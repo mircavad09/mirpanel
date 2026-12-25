@@ -57,6 +57,7 @@ test('two authenticated Chromium sessions report, respond and report again',{tim
   await login.locator('#username').fill(h.ownerLogin.username);await login.locator('#password').fill(h.ownerLogin.password);
   await login.locator('#loginForm button[type=submit]').click();await login.waitForURL(/\/admin\.html/);await login.close();
   for(const width of [390,1280]){
+   await h.pool.query("update mirpanel_community.order_info_requests set status='resolved' where order_id=$1 and status='waiting_customer'",[id]);
    const viewport={width,height:850},admin=await ownerRequest.newPage();await admin.setViewportSize(viewport);
    const customerContext=await browser.newContext({viewport});await customerContext.addCookies([{name:'mirpanel_owner.session_token',value:sign,url:h.base,httpOnly:true}]);
    await customerContext.addInitScript(()=>sessionStorage.setItem('mirpanel.marketing.dismissed:a','1'));
@@ -84,14 +85,18 @@ test('two authenticated Chromium sessions report, respond and report again',{tim
     assert(result.ok(),JSON.stringify({status:result.status(),error:(await result.json()).error}));await submit.waitFor({state:'detached'});
    };
    await report('Sınaq · https://accounts.spotify.com/en/password-reset');assert.equal(posts,1);
-   await card.getByText('Sizdən cavab gözlənilir',{exact:true}).waitFor();
+   await admin.locator('[data-payment-pending-stage="customer"]').click();
+   await card.getByText(/saatdır gözləyir|gündür cavab yoxdur/).waitFor();
+   if(out)await card.screenshot({path:out+'/actual-admin-waiting-'+width+'.png'});
    for(const [username,password,label] of [['qa.staff','Synthetic-staff-1','Sizdən cavab gözlənilir'],['qa.seller.a','Synthetic-seller-1','Waiting for customer response']]){
     const context=await browser.newContext({viewport}),member=await context.newPage();member.setDefaultTimeout(8500);
     await member.route('**/*',r=>new URL(r.request().url()).origin===h.base?r.continue():r.abort());
     await member.goto(h.base+'/login.html');await member.locator('#username').fill(username);await member.locator('#password').fill(password);await member.locator('#loginForm button[type=submit]').click();await member.waitForURL(/\/team/);
     const state=await context.request.get(h.base+'/api/team/info-requests?ids='+id);assert.equal(state.status(),200);const row=(await state.json()).requests[id];assert(row,username+' must see the assigned order');assert.equal(row.presentation.status,'needs_info');assert.equal(username==='qa.staff'?row.presentation.label:row.presentation.en,label);
     await member.goto(h.base+'/team');await member.locator('#adminSidebar [data-view].active').waitFor({state:'attached'});await member.locator('#adminSidebar [data-view="paymentOrders"]').evaluate(n=>n.click());await member.locator('#paymentOrdersView').waitFor();
-    const memberCard=member.locator('[data-payment-order-id="'+id+'"]');await memberCard.getByText(label,{exact:true}).first().waitFor().catch(async e=>{throw Error(JSON.stringify({role:username,cards:await member.locator('[data-payment-order-id]').count(),status:await memberCard.locator('.statusPill').allTextContents()}),{cause:e});});
+    if(username==='qa.staff')await member.locator('[data-payment-pending-stage="customer"]').click();
+    const memberCard=member.locator('[data-payment-order-id="'+id+'"]');await memberCard.getByText(username==='qa.staff'?/saatdır gözləyir|gündür cavab yoxdur/:label,{exact:true}).first().waitFor().catch(async e=>{throw Error(JSON.stringify({role:username,cards:await member.locator('[data-payment-order-id]').count(),status:await memberCard.locator('.statusPill').allTextContents()}),{cause:e});});
+    if(out)await memberCard.screenshot({path:out+'/actual-'+(username==='qa.staff'?'staff':'seller')+'-waiting-'+width+'.png'});
     await context.close();
    }
    const diagnostic=[];customer.on('response',r=>{const p=new URL(r.url()).pathname;if(/my-orders|order-info-request|\/profil|account-panel|profile-entry|browser-orders/.test(p))diagnostic.push([p,r.status()]);});customer.on('pageerror',e=>diagnostic.push(['pageerror',e.message]));

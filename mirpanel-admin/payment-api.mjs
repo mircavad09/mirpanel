@@ -969,7 +969,7 @@ export function createPaymentSystem(options) {
     if (request.method === "GET" && url.pathname === "/api/admin/payment-orders") {
       const started = performance.now();
       const query=Object.fromEntries(url.searchParams), canDeliver=options.readyStockAllowed?.(request);
-      const deliveryQueue=query.tab==='pending'&&query.pendingStage==='delivery';
+      const deliveryQueue=query.tab==='pending'&&['delivery','customer'].includes(query.pendingStage);
       if(query.reportOnly==='true'&&!canDeliver)throw Object.assign(new Error('Maliyyə hesabatı yalnız adminə açıqdır.'),{status:403});
       if(deliveryQueue&&!canDeliver)throw Object.assign(new Error('Təhvil yalnız adminə açıqdır.'),{status:403});
       const catalogRequest = query.countsOnly==='true' ? Promise.resolve(null) : loadCatalog();
@@ -1069,7 +1069,7 @@ export function createPaymentSystem(options) {
         try{
           const team=options.readyStockTeam?.(request)||null;
           const catalog=await loadCatalog();
-          await db.query('begin isolation level repeatable read read only');
+          await db.query(team?.role==='seller'?'begin':'begin isolation level repeatable read read only');
           const problemDelivery=url.searchParams.get('problemDelivery');
           const result=await readDeliveredAccounts(db,security,id,{team,catalog,problemAccount:problemDelivery===null?undefined:{id:problemDelivery,reveal:url.searchParams.get('reveal')==='1'}});
           await db.query('commit');

@@ -18,9 +18,9 @@ const now=Date.parse('2026-12-18T10:00:00Z'), minute=60000;
 const pair=[{id:'a',login:'sultan'},{id:'b',login:'hammad'}];
 const order={product_id:'spotify',product_title:'Spotify Premium (Öz hesabınız)',plan_name:'1 ay',quantity:1,payment_confirmed:true,status:'approved'};
 
-test('only paid single own-account Spotify orders enter this workflow',()=>{
+test('only paid own-account Spotify orders enter this workflow',()=>{
  assert.equal(spotifyOwnOrder(order),true);
- for(const change of [{product_id:'netflix'},{product_title:'Spotify Premium (Hazır hesab)'},{payment_confirmed:false},{completed_at:new Date(now)},{fulfillment_hold:'renewal_scheduled'},{quantity:2}])assert.equal(spotifyOwnOrder({...order,...change}),false);
+ for(const change of [{product_id:'netflix'},{product_title:'Spotify Premium (Hazır hesab)'},{payment_confirmed:false},{completed_at:new Date(now)},{fulfillment_hold:'renewal_scheduled'}])assert.equal(spotifyOwnOrder({...order,...change}),false);
 });
 
 test('PostgreSQL: two sellers race, password reply, permanent handover, one balance credit',{timeout:100000},async()=>{
@@ -52,6 +52,7 @@ test('PostgreSQL: two sellers race, password reply, permanent handover, one bala
   assert.equal((await read(s)).items.find(o=>o.id===orderId)?.spotifyClaim.handler,null);
   assert.equal((await read(h)).items.find(o=>o.id===orderId)?.spotifyClaim.handler,null);
   assert.equal((await read(third)).items.some(o=>o.id===orderId),false);
+  for(const actor of [s,h])await assert.rejects(readDeliveredAccounts(pool,security,orderId,{team:actor,catalog}),{status:403});
   const results=await Promise.allSettled([finance.spotifyAction(s,orderId,'take'),finance.spotifyAction(h,orderId,'take')]);
   assert.notEqual((await finance.orders(s,'pending',{probe:'1',revision:first.revision})).unchanged,true);
   assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
@@ -69,7 +70,8 @@ test('PostgreSQL: two sellers race, password reply, permanent handover, one bala
   assert.equal(stored.rows[0].note,'Spotify şifrəniz yanlışdır, zəhmət olmasa yeni şifrəni göndərin.');
   await v2.customerUpdate('a',orderId,{password:'Test-Pass-123-updated'});
   assert.ok((await read(s)).items.find(o=>o.id===orderId).spotifyClaim.deadlineAt>Date.now());
-  const authorized=await readDeliveredAccounts(pool,security,orderId,{team:h,catalog});
+  await assert.rejects(readDeliveredAccounts(pool,security,orderId,{team:h,catalog}),{status:403});
+  const authorized=await readDeliveredAccounts(pool,security,orderId,{team:s,catalog});
   assert.equal(authorized.lines[0].submitted.password,'Test-Pass-123-updated');
   await assert.rejects(readDeliveredAccounts(pool,security,orderId,{team:third,catalog}),{status:403});
   await finance.spotifyAction(s,orderId,'free');
@@ -124,11 +126,11 @@ test('desktop and phone shared card renders secure reader, take and free-plan re
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch(process.platform==='win32'?{channel:'chrome'}:{}),out=process.env.MIRPANEL_SPOTIFY_SHOTS;
  try{if(out)await mkdir(out,{recursive:true});for(const width of [390,1280]){
   const page=await browser.newPage({viewport:{width,height:850}});page.setDefaultTimeout(6000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto('http://127.0.0.1:'+server.address().port);const card=page.locator('.spotifyClaimCard');await card.getByText('numune@example.com',{exact:true}).waitFor();
+  await page.goto('http://127.0.0.1:'+server.address().port);const card=page.locator('.spotifyClaimCard');await card.getByText('Take the order to see the login',{exact:true}).waitFor();assert.equal(await card.getByText('numune@example.com',{exact:true}).count(),0);
   await card.getByText('18 December · 14:21',{exact:true}).waitFor();
   if(out)await card.screenshot({path:out+'/new-'+width+'.png'});
   assert.equal(await card.getByRole('button',{name:'Take order'}).locator('svg').count(),1);
-  await card.getByRole('button',{name:'Take order'}).click();await card.getByRole('button',{name:'Deliver'}).waitFor();
+  await card.getByRole('button',{name:'Take order'}).click();await card.getByRole('button',{name:'Deliver'}).waitFor();await card.getByText('numune@example.com',{exact:true}).waitFor();
   if(out)await card.screenshot({path:out+'/taken-'+width+'.png'});
   await card.getByRole('button',{name:'Report problem'}).click();const modal=page.locator('.spotifyClaimModal');await modal.getByRole('button',{name:'Free plan shown'}).click();await modal.getByText(/No message to customer/).waitFor();
   assert.deepEqual(await page.evaluate(()=>posts),['take']);if(out)await modal.screenshot({path:out+'/problem-'+width+'.png'});

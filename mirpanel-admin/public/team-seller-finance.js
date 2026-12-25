@@ -215,6 +215,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
   if(!line.delivery||document.querySelector('.sellerDeliverySheet[open]'))return;
   const extension=line.delivery.mode==='renewal',renewalLabel=english()?'Complete renewal':'Yeniləməni tamamla';
   const dlg=el('dialog',null,'sellerOrderSheet sellerDeliverySheet'),head=el('header'),info=el('div',null,'sellerDeliverySummary'),credentials=el('div',null,'sellerDeliveryCredentials');
+  dlg.dataset.orderId=o.id;
   let busy=false,pending;
   const close=()=>{if(!busy)dlg.close();};
   const x=b('✕',close);x.setAttribute('aria-label',tx('close','Bağla'));
@@ -322,6 +323,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
   let dataRequest;
   function readAccounts(){
    if(!dataRequest)dataRequest=request('/api/team/panel/admin/payment-orders/'+encodeURIComponent(o.id)+'/delivered-accounts').then(data=>{
+    if(!box.isConnected||o.spotifyClaim?.deadlineAt&&o.spotifyClaim.deadlineAt<=Date.now())return data;
     for(const block of data.lines||[]){
      const line=o.lines[block.index],host=credentialHosts[block.index];
      if(!line||!host)continue;
@@ -334,7 +336,10 @@ export function mountSellerOrderTabs(host,request=financeApi){
    }).finally(()=>{dataRequest=null;});
    return dataRequest;
   }
-  const launchDelivery=(line,index,who)=>openDelivery(o,line,index,who,readAccounts);
+  const launchDelivery=(line,index,who)=>{
+   if(o.spotifyClaim&&(!o.spotifyClaim.mine||o.spotifyClaim.deadlineAt&&o.spotifyClaim.deadlineAt<=Date.now()))return;
+   openDelivery(o,line,index,who,readAccounts);
+  };
   if(o.spotifyClaim){
    const claim=o.spotifyClaim,line=o.lines[0];
    box.classList.add('spotifyClaimCard');box.dataset.paymentOrderId=o.id;box.dataset.orderCode=o.code;box.dataset.state=o.state;
@@ -345,15 +350,30 @@ export function mountSellerOrderTabs(host,request=financeApi){
    top.append(el('strong','№ '+o.code),tag);
    const stamp=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Baku'}).formatToParts(new Date(o.createdAt)).map(({type,value})=>[type,value]));
    const time=el('span',claim.waiting?'timer paused':`${stamp.day} ${stamp.month} · ${stamp.hour}:${stamp.minute}`,'spotifyClaimTime');top.append(time);box.append(top);
-   if(claim.deadlineAt){const bar=el('div',null,'spotifyClaimBar'),fill=el('i');bar.append(fill);box.append(bar);const tick=()=>{const seconds=Math.max(0,Math.ceil((claim.deadlineAt-Date.now())/1000));time.replaceChildren(icon('clock'),document.createTextNode(String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0')+(claim.mine?'':' left')));fill.style.width=Math.min(100,seconds/18)+'%';};tick();const timer=setInterval(()=>{if(!box.isConnected)clearInterval(timer);else tick();},1000);}
+   if(claim.deadlineAt){const bar=el('div',null,'spotifyClaimBar'),fill=el('i');bar.append(fill);box.append(bar);const tick=()=>{const seconds=Math.max(0,Math.ceil((claim.deadlineAt-Date.now())/1000));time.replaceChildren(icon('clock'),document.createTextNode(String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0')+(claim.mine?'':' left')));fill.style.width=Math.min(100,seconds/18)+'%';};tick();const timer=setInterval(()=>{if(!box.isConnected)clearInterval(timer);else{
+    tick();
+    if(claim.mine&&claim.deadlineAt<=Date.now()){
+     line.account=null;credentialHosts[0]?.replaceChildren();
+     for(const button of box.querySelectorAll('.spotifyClaimActions button'))button.disabled=true;
+     const sheet=document.querySelector('.sellerDeliverySheet[open]');
+     if(sheet?.dataset.orderId===o.id)sheet.close();
+     clearInterval(timer);
+    }
+   }},1000);}
    const product=el('div',null,'spotifyClaimProduct'),art=el('span',null,'teamOrderArt');if(line.image){const img=el('img');img.src=line.image;img.alt='';art.append(img);}else art.textContent='S';
    const words=el('div');words.append(el('strong','Spotify Premium (Own account)'),el('small',line.plan));product.append(art,words);box.append(product);
-   const account=el('div',null,'spotifyClaimAccount sellerCredentialHost');credentialHosts[0]=account;account.append(credentialRow('Gmail',line.account?.email),credentialRow('Password',line.account?.password));box.append(account);
+   if(claim.mine){const account=el('div',null,'spotifyClaimAccount sellerCredentialHost');credentialHosts[0]=account;box.append(account);}
    if(claim.customerRepliedAt)box.append(el('span','Customer replied · '+completionTime.format(new Date(claim.customerRepliedAt)),'spotifyClaimReply'));
    const actions=el('div',null,'spotifyClaimActions');box.append(actions);
    const button=(label,kind,fn)=>{const control=b('',fn);control.append(icon(kind),document.createTextNode(label));return control;};
    const act=async(action,control)=>{if(control)control.disabled=true;try{await request('/api/team/spotify-orders/'+encodeURIComponent(o.id)+'/'+action,{});await read();}catch(error){status.textContent=error.message||'Order action unavailable';if(control)control.disabled=false;}};
-   if(!claim.handler){const take=button('Take order','take',()=>act('take',take));actions.append(take);const visible=el('div',null,'spotifyClaimHint');visible.append(icon('eye'),document.createTextNode('Visible to: '+(claim.visibleTo||'Sultan, Hammad')));box.append(visible);}
+   if(!claim.handler){const take=button('Take order','take',()=>{
+    if(!claim.previousHandler)return act('take',take);
+    const dialog=el('dialog',null,'spotifyClaimModal'),controls=el('div',null,'spotifyClaimActions');
+    controls.append(b('Cancel',()=>dialog.close()),b('Take order',()=>{dialog.close();return act('take',take);}));
+    dialog.append(el('p',claim.previousHandler+' already worked on this order. Premium may already be paid. Check with admin before you pay.'),controls);
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
+   });actions.append(take);box.append(el('div','Take the order to see the login','spotifyClaimHint'));}
    else if(!claim.mine){const lock=el('div',null,'spotifyClaimLocked');lock.append(icon('lock'),document.createTextNode(claim.handler+' is handling this order'));actions.append(lock);}
    else if(claim.waiting)box.append(el('div','Order stays with you. Customer is notified on site + Gmail.','spotifyClaimHint'));
    else{
@@ -371,7 +391,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
     if(!claim.permanent){const pass=button('Pass to '+claim.other,'swap',()=>act('pass',pass));actions.append(pass);}
     box.append(el('div','No action in 30 min → '+(claim.permanent?'order stays with Hammad':'order becomes free again, visible to both'),'spotifyClaimHint'));
    }
-   const observer=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting)){observer.disconnect();void readAccounts().catch(()=>{});}});observer.observe(box);
+   if(claim.mine){const observer=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting)){observer.disconnect();void readAccounts().catch(()=>{});}});observer.observe(box);}
    return box;
   }
   box.dataset.paymentOrderId=o.id;box.dataset.orderCode=o.code;box.dataset.state=o.state;
@@ -383,7 +403,8 @@ export function mountSellerOrderTabs(host,request=financeApi){
   toggle.className='sellerCardToggle';content.id='seller-detail-'+viewId+'-'+o.id;
   content.hidden=!(expanded.get(openKey)??true);
   toggle.setAttribute('aria-expanded',String(!content.hidden));toggle.setAttribute('aria-controls',content.id);
-  const art=el('span',null,'teamOrderArt'),first=o.lines[0],heading=el('span',null,'sellerOrderProductText');
+  const mixed=['pending','info'].includes(o.state)&&o.lines.length>1,first=(mixed?o.lines.find(line=>line.remaining>0):null)||o.lines[0];
+  const art=el('span',null,'teamOrderArt'),heading=el('span',null,'sellerOrderProductText');
   if(first?.image){const img=el('img');img.src=first.image;img.alt='';img.loading='lazy';img.onerror=()=>art.replaceChildren('▣');art.append(img);}
   else art.textContent='▣';
   if(first)heading.append(userData(el('strong',first.title)),userData(el('small',first.plan||'—')));
@@ -403,13 +424,23 @@ export function mountSellerOrderTabs(host,request=financeApi){
   if(['pending','info'].includes(o.state)){
    const chip=el('span',o.passwordUpdatedAt?(english()?'Updated password':'Şifrə yenilənib'):(english()?'New':'Yeni'),'sellerOrderArrival');
    chip.dataset.updated=String(!!o.passwordUpdatedAt);header.prepend(chip);
-   if(o.passwordUpdatedAt)header.append(el('span',tx('passwordUpdated','Müştəri şifrəni yenilədi'),'sellerPasswordUpdated'));
+   if(o.passwordUpdatedAt&&!mixed)header.append(el('span',tx('passwordUpdated','Müştəri şifrəni yenilədi'),'sellerPasswordUpdated'));
   }
   if(completedToday&&o.completedBy)meta.append(userData(el('span',(english()?'Completed by: ':'Tamamladı: ')+o.completedBy)));
-  o.lines.forEach((line,i)=>{
+  const ordered=o.lines.map((line,index)=>({line,index}));
+  if(mixed){
+   ordered.sort((a,b)=>Number(b.line.remaining>0)-Number(a.line.remaining>0));
+   if(ordered.filter(({line})=>line.remaining>0).length===1)content.append(el('p',english()?'Only '+first.title+' is waiting for delivery.':'Yalnız '+first.title+' təhvil gözləyir.'));
+  }
+  ordered.forEach(({line,index:i})=>{
    const section=el('section',null,'sellerOrderLine');
    if(o.lines.length>1)section.append(userData(el('strong',line.title)),userData(el('small',line.plan||'—')),el('small',qty(line)));
+   if(mixed&&line.remaining<=0){
+    section.replaceChildren(userData(el('strong',line.title+' · '+(english()?'Delivered':'Təhvil verildi'))));content.append(section);return;
+   }
    const openLine=['pending','info'].includes(o.state)&&line.remaining>0;
+   if(mixed&&openLine&&o.passwordUpdatedAt&&ordered.filter(({line})=>line.remaining>0).length===1)
+    section.append(el('span',tx('passwordUpdated','Müştəri şifrəni yenilədi'),'sellerPasswordUpdated'));
    const canReview=openLine&&o.lines.length===1;
    if(['pending','info'].includes(o.state)){
     const credentials=el('div',null,'sellerCredentialHost');credentialHosts[i]=credentials;
@@ -488,6 +519,9 @@ export function mountSellerOrderTabs(host,request=financeApi){
      const head=el('div',null,'teamOrderDayHead');head.append(el('h3',(day===d.today?(english()?'Today':'Bu gün')+' · ':'')+localDay(day)));block.append(head);groups.push(block);}
     block.append(renderCard(o));
    }
+   const sheet=document.querySelector('.sellerDeliverySheet[open]');
+   if(sheet?.dataset.orderId&&list.querySelector('.spotifyClaimCard[data-payment-order-id="'+CSS.escape(sheet.dataset.orderId)+'"]')&&
+      !d.items.some(o=>o.id===sheet.dataset.orderId&&o.spotifyClaim?.mine))sheet.close();
    const replace=()=>list.replaceChildren(...groups);
    if(window.AdminLive)window.AdminLive.preserve(list,replace);else replace();
    if(d.pagination)params.set('page',d.pagination.page);
@@ -510,10 +544,16 @@ export function mountSellerOrderTabs(host,request=financeApi){
  if(window.MirpanelTeam)document.addEventListener('mirpanel:team-language',()=>{if(panel.isConnected)void read();});
  if(window.MirpanelTeam)document.addEventListener('mirpanel:team-preferences',()=>{if(panel.isConnected&&!host.closest('.hidden'))void read();});
  if(window.MirpanelTeam){
-  const sync=()=>{if(!panel.isConnected){clearInterval(poll);window.removeEventListener('focus',sync);return;}
-   if(!document.hidden&&!host.closest('.hidden')&&!document.querySelector('.sellerOrderSheet[open]')&&Date.now()-lastSync>=15000)void read(true);
-  };
-  const poll=setInterval(sync,15000);window.addEventListener('focus',sync);
+  let poll;
+  function sync(){
+   clearTimeout(poll);
+   if(!panel.isConnected){window.removeEventListener('focus',sync);return;}
+   const delay=15000-(Date.now()-lastSync);
+   if(delay>0){poll=setTimeout(sync,delay);return;}
+   if(!document.hidden&&!host.closest('.hidden')&&(!document.querySelector('.sellerOrderSheet[open]')||list.querySelector('.spotifyClaimCard')))void read(true);
+   poll=setTimeout(sync,15000);
+  }
+  poll=setTimeout(sync,15000);window.addEventListener('focus',sync);
  }
  void read();
 }

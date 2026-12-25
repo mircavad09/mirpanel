@@ -99,6 +99,7 @@ export async function assertCustomerDelivery(c,security,order,record,options={})
 export async function adminPendingDeliveries(pool,ids,{progress=false,allPending=false,confirmedOnly=false}={}){
  if(ids && !ids.length)return [];
  const schema=(await pool.query(`select to_regclass('mirpanel_community.customer_order_deliveries') as name,
+  to_regclass('mirpanel_community.order_info_requests') as info,
   exists(select 1 from pg_attribute where attrelid=to_regclass('public.payment_orders') and attname='fulfillment_cancellation' and not attisdropped) cancellation,
   exists(select 1 from pg_attribute where attrelid=to_regclass('public.payment_orders') and attname='fulfillment_hold' and not attisdropped) hold`)).rows[0];
  if(!schema?.name)throw fail(503,'Təhvil məlumatı hazırda əlçatan deyil.');
@@ -121,6 +122,8 @@ export async function adminPendingDeliveries(pool,ids,{progress=false,allPending
    (select jsonb_object_agg(units.line_index,units.delivered) from (
      select line_index,sum(quantity) as delivered from ${D} d where order_id=o.id and ${liveDeliverySQL('d')} group by line_index
    ) units) as delivered_units
+   ${progress&&schema.info?`,(select min(coalesce((to_jsonb(r)->>'problem_requested_at')::timestamptz,r.created_at))
+     from mirpanel_community.order_info_requests r where r.order_id=o.id and r.status='waiting_customer') as waiting_since`:''}
    from public.payment_orders o join ${O} u on u.order_id=o.id
    where o.status in ('approved','reviewing','new_receipt_requested')
    ${schema.cancellation?"and (o.fulfillment_cancellation is null or o.fulfillment_cancellation='null'::jsonb)":''}
@@ -138,7 +141,7 @@ export async function adminPendingDeliveries(pool,ids,{progress=false,allPending
  const remaining=(await Promise.all(orders.map(async o=>{
   const done=o.delivered_units||{};
   const deliveryAccess=progress?await epointDeliveryAccess(pool,o,{done}):null;
-  return {id:o.id,supplierProgress:supplierProgress.get(o.id),...(deliveryAccess?{deliveryAccess}:{}),remaining:deliveryLines(o).map((line,i)=>{const r=renewalPresentations(o.checkout_snapshot).find(x=>x.line===i);return !allPending&&!pendingLine(o,r)?0:Math.max(0,line.quantity-(done[i]||0));})};
+  return {id:o.id,...(o.waiting_since?{waitingSince:o.waiting_since}:{}),supplierProgress:supplierProgress.get(o.id),...(deliveryAccess?{deliveryAccess}:{}),remaining:deliveryLines(o).map((line,i)=>{const r=renewalPresentations(o.checkout_snapshot).find(x=>x.line===i);return !allPending&&!pendingLine(o,r)?0:Math.max(0,line.quantity-(done[i]||0));})};
  }))).filter(o=>o.remaining.some(n=>n>0));
  return progress?remaining:remaining.map(o=>o.id);
 }

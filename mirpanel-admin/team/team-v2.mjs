@@ -368,8 +368,10 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
      if(!stored||isClosedPasswordOrder(stored)&&!(actor.role==='seller'&&await sellerCorrectionDelivery(c,stored,actor.id,security)))throw fail(409,'Bu sifariş artıq bağlanıb.');
      if(actor.role==='seller'&&await sellerAssignedElsewhere(c,order.id,actor.id,null,{ignoreReporter:pair.length>0}))throw fail(403,'Bu sifariş sizə aid deyil.');
     }
+    const {rows:[{since}]}=await c.query(`select min(coalesce(problem_requested_at,created_at)) since
+      from ${S}order_info_requests where order_id=$1 and status='waiting_customer'`,[order.id]);
     await c.query(`update ${S}order_info_requests set status='resolved',updated_at=clock_timestamp() where order_id=$1 and status<>'resolved'`,[order.id]);
-    const {rows:[request]}=await c.query(`insert into ${S}order_info_requests(id,order_id,user_id,reason,note,requested_by,requested_role,problem_requested_at,product_line_id) values($1,$2,$3,$4,$5,$6,$7,clock_timestamp(),$8) returning created_at`,[id,order.id,owner,reason,note,actor.login,actor.role,selection.id]);
+    const {rows:[request]}=await c.query(`insert into ${S}order_info_requests(id,order_id,user_id,reason,note,requested_by,requested_role,problem_requested_at,product_line_id) values($1,$2,$3,$4,$5,$6,$7,coalesce($9::timestamptz,clock_timestamp()),$8) returning created_at`,[id,order.id,owner,reason,note,actor.login,actor.role,selection.id,since]);
     if(owner)await c.query(`insert into ${S}customer_order_mail(event_key,order_id) values($1,$2) on conflict do nothing`,[(reason==='password'?'password-correction:':'order-problem:')+id,order.id]);
     const resetLink=reason==='password'?await api.resetLinkFor(product,c):null;
     await audit(c,actor,'order.problem',order.id,{reason,reasonLabel:reasonLabels(reason,note).az,orderCode:orderCode||null,customerLinked:!!owner});
