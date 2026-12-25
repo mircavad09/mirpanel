@@ -495,7 +495,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
    const requestId=crypto.randomUUID();
    item('↪','Adminə yönləndir','Söhbət adminə keçir, müştəriyə bildiriş gedir',async()=>{
     try{await api('redirect-owner',{threadId,requestId});}catch(error){say(error);return;}
-    returnToQueue();await load();status.textContent='Söhbət adminə yönləndirildi';
+    returnToQueue();filter='problems';page=1;await load();status.textContent='Söhbət adminə yönləndirildi';
    });
   }
   if(canEnd)item('⏹','Söhbəti bitir','Müştəri yenidən yazsa, söhbət tarixçəsi ilə açılacaq',()=>closeThread(threadId),true);

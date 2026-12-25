@@ -323,7 +323,7 @@ export function mountSellerOrderTabs(host,request=financeApi){
   let dataRequest;
   function readAccounts(){
    if(!dataRequest)dataRequest=request('/api/team/panel/admin/payment-orders/'+encodeURIComponent(o.id)+'/delivered-accounts').then(data=>{
-    if(!box.isConnected)return data;
+    if(!box.isConnected||o.spotifyClaim?.deadlineAt&&o.spotifyClaim.deadlineAt<=Date.now())return data;
     for(const block of data.lines||[]){
      const line=o.lines[block.index],host=credentialHosts[block.index];
      if(!line||!host)continue;
@@ -336,7 +336,10 @@ export function mountSellerOrderTabs(host,request=financeApi){
    }).finally(()=>{dataRequest=null;});
    return dataRequest;
   }
-  const launchDelivery=(line,index,who)=>openDelivery(o,line,index,who,readAccounts);
+  const launchDelivery=(line,index,who)=>{
+   if(o.spotifyClaim&&(!o.spotifyClaim.mine||o.spotifyClaim.deadlineAt&&o.spotifyClaim.deadlineAt<=Date.now()))return;
+   openDelivery(o,line,index,who,readAccounts);
+  };
   if(o.spotifyClaim){
    const claim=o.spotifyClaim,line=o.lines[0];
    box.classList.add('spotifyClaimCard');box.dataset.paymentOrderId=o.id;box.dataset.orderCode=o.code;box.dataset.state=o.state;
@@ -347,7 +350,16 @@ export function mountSellerOrderTabs(host,request=financeApi){
    top.append(el('strong','№ '+o.code),tag);
    const stamp=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Baku'}).formatToParts(new Date(o.createdAt)).map(({type,value})=>[type,value]));
    const time=el('span',claim.waiting?'timer paused':`${stamp.day} ${stamp.month} · ${stamp.hour}:${stamp.minute}`,'spotifyClaimTime');top.append(time);box.append(top);
-   if(claim.deadlineAt){const bar=el('div',null,'spotifyClaimBar'),fill=el('i');bar.append(fill);box.append(bar);const tick=()=>{const seconds=Math.max(0,Math.ceil((claim.deadlineAt-Date.now())/1000));time.replaceChildren(icon('clock'),document.createTextNode(String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0')+(claim.mine?'':' left')));fill.style.width=Math.min(100,seconds/18)+'%';};tick();const timer=setInterval(()=>{if(!box.isConnected)clearInterval(timer);else tick();},1000);}
+   if(claim.deadlineAt){const bar=el('div',null,'spotifyClaimBar'),fill=el('i');bar.append(fill);box.append(bar);const tick=()=>{const seconds=Math.max(0,Math.ceil((claim.deadlineAt-Date.now())/1000));time.replaceChildren(icon('clock'),document.createTextNode(String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0')+(claim.mine?'':' left')));fill.style.width=Math.min(100,seconds/18)+'%';};tick();const timer=setInterval(()=>{if(!box.isConnected)clearInterval(timer);else{
+    tick();
+    if(claim.mine&&claim.deadlineAt<=Date.now()){
+     line.account=null;credentialHosts[0]?.replaceChildren();
+     for(const button of box.querySelectorAll('.spotifyClaimActions button'))button.disabled=true;
+     const sheet=document.querySelector('.sellerDeliverySheet[open]');
+     if(sheet?.dataset.orderId===o.id)sheet.close();
+     clearInterval(timer);
+    }
+   }},1000);}
    const product=el('div',null,'spotifyClaimProduct'),art=el('span',null,'teamOrderArt');if(line.image){const img=el('img');img.src=line.image;img.alt='';art.append(img);}else art.textContent='S';
    const words=el('div');words.append(el('strong','Spotify Premium (Own account)'),el('small',line.plan));product.append(art,words);box.append(product);
    if(claim.mine){const account=el('div',null,'spotifyClaimAccount sellerCredentialHost');credentialHosts[0]=account;box.append(account);}

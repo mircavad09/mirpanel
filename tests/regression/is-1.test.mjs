@@ -148,3 +148,29 @@ test('signed team HTTP sessions scope staff details and redirect without duplica
   assert.equal((await pool.query("select count(*)::int n from support_messages where thread_id=$1 and body='Mesajınız adminə yönləndirildi. Sizə cavab verəcək.'",[ids.a])).rows[0].n,1);
  }finally{server.closeAllConnections();if(server.listening)await new Promise(resolve=>server.close(resolve));await f.close();}
 });
+
+test('repeated problem reporting keeps the original unanswered timestamp',{timeout:60000},async()=>{
+ const [{supportAdminFixture},{createTeamV2},{orderResponseTimes}]=await Promise.all([
+  import('../../scripts/support-admin-fixture.mjs'),import('../../mirpanel-admin/team/team-v2.mjs'),import('../../mirpanel-admin/team/order-info-state.mjs')
+ ]);
+ const f=await supportAdminFixture(),{pool,security,id}=f;
+ try{
+  const orderId=await f.order('a'),v2=createTeamV2(async()=>pool,{security});
+  const {createTeamStore}=await import('../../mirpanel-admin/team/team-store.mjs');
+  await createTeamStore(async()=>pool).ready();
+  await v2.ready();
+  const {rows:[order]}=await pool.query(`select id,order_code,status,completed_at,payment_confirmed,product_id,product_title,plan_name,quantity,checkout_snapshot
+    from public.payment_orders where id=$1`,[orderId]);
+  const owner={role:'owner',login:'fixture'};
+  const report=()=>v2.report(owner,order,{requestId:id(),reason:'password',note:'Sintetik problem'});
+  await report();
+  const first=(await orderResponseTimes(pool,[orderId])).get(orderId).waiting_since;
+  assert(first instanceof Date);
+  await report();
+  assert.equal(+(await orderResponseTimes(pool,[orderId])).get(orderId).waiting_since,+first);
+  await v2.customerUpdate('a',orderId,{password:'Test-Pass-123'});
+  const responded=(await orderResponseTimes(pool,[orderId])).get(orderId);
+  assert.equal(responded.waiting_since,null);
+  assert(responded.responded_at>=first);
+ }finally{await f.close();}
+});

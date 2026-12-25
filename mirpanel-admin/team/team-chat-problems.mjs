@@ -41,7 +41,17 @@ export function createTeamChatProblems(getPool,{security,translate,author}={}){
   const [,line,ordinal]=row.product_line_id.split(':');
   const unit=Number(ordinal);
   if(!Number.isSafeInteger(unit)||unit<0)return {};
-  const delivered=await readDeliveredAccounts(db,key,row.order_id,{team:seller(actor)?{id:actor.id,role:actor.role,products:[row.product_id]}:null});
+  const team=seller(actor)?{id:actor.id,role:actor.role,products:[row.product_id]}:null;
+  const delivered=await (async()=>{
+   if(!team)return readDeliveredAccounts(db,key,row.order_id);
+   const client=await db.connect();
+   try{
+    await client.query('begin');
+    const result=await readDeliveredAccounts(client,key,row.order_id,{team});
+    await client.query('commit');return result;
+   }catch(error){await client.query('rollback').catch(()=>{});throw error;}
+   finally{client.release();}
+  })();
   const group=delivered.lines.find(item=>item.index===Number(line));
   if(delivered.cancelled||!group||unit!==0||group.accounts.length!==1)return {};
   return Object.fromEntries((group.accounts[0].fields||[]).filter(field=>['email','password'].includes(field.key)).map(field=>[field.key,field.value]));
