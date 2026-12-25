@@ -166,11 +166,15 @@ test('repeated problem reporting keeps the original unanswered timestamp',{timeo
   await report();
   const first=(await orderResponseTimes(pool,[orderId])).get(orderId).waiting_since;
   assert(first instanceof Date);
+  const {adminPendingDeliveries}=await import('../../mirpanel-admin/community/order-delivery.mjs');
+  const waiting=(await adminPendingDeliveries(pool,[orderId],{progress:true}))[0];
+  assert.equal(+waiting.waitingSince,+first);
   await report();
   assert.equal(+(await orderResponseTimes(pool,[orderId])).get(orderId).waiting_since,+first);
   await v2.customerUpdate('a',orderId,{password:'Test-Pass-123'});
   const responded=(await orderResponseTimes(pool,[orderId])).get(orderId);
   assert.equal(responded.waiting_since,null);
   assert(responded.responded_at>=first);
+  assert.equal((await adminPendingDeliveries(pool,[orderId],{progress:true}))[0]?.waitingSince,undefined);
  }finally{await f.close();}
 });
