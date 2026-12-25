@@ -91,7 +91,9 @@
     if(!v||v.productId!==id||v.initialized!==true||!Number.isSafeInteger(v.productTotal)||v.productTotal<0){line.hidden=true;return;}
     const {paintProductSales}=await salesDisplay;
     if(state!==scope||!line.isConnected)return;
-    paintProductSales(line,v.productTotal);line.dataset.salesReady='';
+    paintProductSales(line,v.productTotal);
+    if(!line.hidden&&line.closest('body.catalog-as1'))line.textContent=line.textContent.replace(' dəfə satılıb',' satılıb');
+    line.dataset.salesReady='';
    }).catch(()=>{if(state===scope&&line.isConnected)line.hidden=true;}).finally(()=>{state.busy--;state.pending.delete(line);drain();});
   }};
   if(typeof IntersectionObserver!=='function'){state.queue.push(...nodes);drain();return;}

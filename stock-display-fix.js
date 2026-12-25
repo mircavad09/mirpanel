@@ -123,6 +123,7 @@
       void result.then(count=>{
         if(!line.isConnected)return;
         paintProductSales(line,count);
+        if(!line.hidden&&line.closest('#homePageView #grid'))line.textContent=line.textContent.replace(' dəfə satılıb',' satılıb');
       });
     });
   }
