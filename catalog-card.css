@@ -377,3 +377,12 @@ html body :is(.home-page #grid,.catalog-as1 .catalog-grid) .homeProductCard .hom
 @media(min-width:1024px) and (hover:hover) and (pointer:fine){
  html body :is(.home-page #grid,.catalog-as1 .catalog-grid) .homeProductCard:is(:hover,:focus-within) .homeCardAdd:not(:disabled) .homeCardBuyText{display:inline}
 }
+#homePageView #grid .homeProductCard .homeCardAdd > span:first-child{width:auto;height:auto;background:none;font:500 20px/1 system-ui}
+#homePageView #grid .homeProductCard .homeCardAdd > .homeCardBuyText{display:none;width:auto;height:auto;background:none}
+@media(min-width:1024px) and (hover:hover) and (pointer:fine){
+ #homePageView #grid .homeProductCard:is(:hover,:focus-within) .homeCardAdd:not(:disabled) > .homeCardBuyText{display:inline}
+}
+@media(min-width:1024px) and (hover:hover) and (pointer:fine){
+ #homePageView #grid .homeProductCard:is(:hover,:focus-within) .homeCardAdd:not(:disabled){display:flex;justify-content:center;align-items:center;gap:4px;width:auto;padding:0 8px;background:#ffd21f;color:#16140c}
+ #homePageView #grid .homeProductCard:is(:hover,:focus-within) .homeCardAdd:not(:disabled) > .homeCardBuyText{font:700 11px/1 system-ui;white-space:nowrap}
+}
