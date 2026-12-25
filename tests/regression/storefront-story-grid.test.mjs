@@ -29,8 +29,8 @@ test('homepage loads banners but no stories, and all desktop product grids have 
      assert.equal(await page.locator('#homeStories,#storyViewer').count(),0);
      await page.evaluate(()=>window.dispatchEvent(new Event('online')));
      assert.equal(storyRequests.length,0);
-     const gap=await page.evaluate(()=>{const tabs=document.querySelector('#tabs');tabs.append(document.createElement('button'));return tabs.getBoundingClientRect().top-document.querySelector('#homeHero').getBoundingClientRect().bottom;});
-     assert(gap>=0&&gap<=28,`${width}: banner to filters ${gap}px`);
+     const gap=await page.evaluate(()=>{return document.querySelector('.home-trending').getBoundingClientRect().top-document.querySelector('#homeHero').getBoundingClientRect().bottom;});
+     assert(gap>=0&&gap<=28,`${width}: banner to heading ${gap}px`);
     }
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     if(width>=1024){

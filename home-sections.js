@@ -31,12 +31,11 @@
   const sections=visible.map(c=>wrap(c.key,c.name,active.filter(p=>p.category===c.key),c.icon,'/mehsul?category='+encodeURIComponent(c.key))).join('');
   const known=new Set(configured.map(c=>c.key));
   const unassigned=active.filter(p=>!known.has(p.category));
+  const customSort=root.document?.getElementById('sortSelect')?.value;
   const ranks=root.MirpanelHomeFeaturedIds?new Map(root.MirpanelHomeFeaturedIds.map((id,i)=>[id,i])):null;
-  const featured=active.filter(p=>ranks?ranks.has(p.id):p.bestSeller===true).sort((a,b)=>ranks?ranks.get(a.id)-ranks.get(b.id):(Number(a.order)||99999)-(Number(b.order)||99999));
-  const names=duplicate=>featured.map(p=>'<a href="'+url(p)+'"'+(duplicate?' tabindex="-1"':'')+'>'+esc(p.title)+'</a>').join('');
-  const ticker='<div class="home-trending"><h2>Hamı bunu alır</h2><div class="home-name-strip"><div class="home-name-track"><div class="home-name-group">'+names(false)+'</div><div class="home-name-group" aria-hidden="true">'+names(true)+'</div></div></div><a class="home-trending-all" href="/mehsul?category=featured">Hamısına bax →</a></div>';
+  const featured=active.filter(p=>ranks?ranks.has(p.id):p.bestSeller===true).sort((a,b)=>customSort&&customSort!=='default'?0:ranks?ranks.get(a.id)-ranks.get(b.id):(Number(a.order)||99999)-(Number(b.order)||99999));
   const hero=featured.length?'<div class="home-section-grid home-featured">'+featured.map((p,i)=>card(p,i).replaceAll('home-card-'+p.id,'home-card-featured-'+p.id)).join('')+'</div>':'';
-  return ticker+hero+sections+wrap('unassigned','Digər məhsullar',unassigned,'products','/mehsul');
+  return hero+sections+wrap('unassigned','Digər məhsullar',unassigned,'products','/mehsul');
  }
  if(typeof module==='object'&&module.exports)module.exports={render};else {
   root.MirpanelHomeSections={render};

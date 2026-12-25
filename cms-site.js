@@ -237,7 +237,7 @@
     const layout=slider.closest('.home-banner-layout'), sideHost=document.getElementById('homeSideBanners');
     slider.querySelectorAll(".slide, .slider-dots, .slider-arrow").forEach((element) => element.remove());
     slider.hidden = banners.length === 0;
-    layout.hidden = banners.length+sides.length === 0;
+    layout.hidden = banners.length+sides.length === 0&&!layout.querySelector('.home-support-tile');
     layout.classList.toggle('has-side-banners',sides.length>0);
     layout.classList.toggle('no-main-banner',!banners.length);
     if(sideHost) {

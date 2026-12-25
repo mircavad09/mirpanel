@@ -76,39 +76,64 @@ export function mountRecentPurchases(nav){
 document.addEventListener('visibilitychange',refresh);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)mountHighlights();});
 setInterval(refresh,60000);
+export function supportIsOnline(now=new Date()){
+ return Number(clock.formatToParts(now).find(part=>part.type==='hour')?.value)>=10;
+}
+
+document.addEventListener('click',event=>{
+ if(!event.target.closest('.home-support-tile'))return;
+ const toggle=document.getElementById('aiSupportToggle');
+ if(toggle?.getAttribute('aria-expanded')!=='true')toggle?.click();
+});
+let lastHomeScroll=0;
+window.addEventListener('scroll',()=>{
+ const top=Math.max(0,window.scrollY);
+ if(document.body.classList.contains('home-page')&&top!==lastHomeScroll){
+  document.body.classList.toggle('home-support-scroll-down',top>lastHomeScroll&&top>48);
+ }
+ lastHomeScroll=top;
+},{passive:true});
+
+function updateSupportHours(root=document.querySelector('#homeHero .desktop-home-highlights')){
+ if(!root || document.hidden)return;
+ const status=root.querySelector('.home-support-state'),online=supportIsOnline();
+ const message=online?'Operator onlayndır':'10:00-da qayıdır';
+ if(status.textContent!==message)status.textContent=message;
+ status.classList.toggle('is-online',online);
+}
+setInterval(()=>updateSupportHours(),15000);
+
 export function mountHighlights(){
- const hero=document.getElementById('homeHero');if(document.hidden||!hero)return;
- let root=hero.querySelector('.desktop-home-highlights');
- if(!root){root=node('aside','desktop-home-highlights');root.hidden=true;hero.append(root);}
- const uid=window.mirpanelAccountProfile?.user_id||window.mirpanelAccountProfile?.id||'guest';
+ const root=document.querySelector('#homeHero .desktop-home-highlights');
+ if(document.hidden||!root)return;
+ updateSupportHours(root);
+ const currentUser=()=>window.mirpanelAccountProfile?.user_id||window.mirpanelAccountProfile?.id||'guest';
+ const uid=currentUser();
+ if(root.dataset.owner!==uid)root.querySelector('.desktop-home-highlight.repeat')?.remove();
  if(root.dataset.pending===uid||root.dataset.owner===uid||root.dataset.attempt===uid&&Date.now()-Number(root.dataset.at)<60000)return;
- root.dataset.attempt=uid;root.dataset.at=Date.now();
- if(root.dataset.owner&&root.dataset.owner!==uid){root.replaceChildren();root.hidden=true;}
- root.dataset.pending=uid;
+ root.dataset.attempt=uid;root.dataset.at=Date.now();root.dataset.pending=uid;
  void (async()=>{
   try{
    const response=await fetch('/api/community/storefront-highlights',{credentials:'same-origin',signal:AbortSignal.timeout(10000)});
-   if(!response.ok||root.dataset.pending!==uid||!root.isConnected)return;
-   const data=await response.json();
-   if(root.dataset.pending!==uid||!root.isConnected)return;
-   const money=value=>value.toFixed(2).replace('.',',')+' \u20bc';
-   const tiles=[];
-   for(const [key,value,label] of [
-    ['featured',data.featured,'H\u0259ft\u0259nin se\u00e7imi'],
-    ['repeat',data.repeat,data.repeat?.times?'Yenid\u0259n al':'\u018fn \u00e7ox al\u0131nan']
-   ]){
-    if(!value||!/^\/mehsul\/[a-z0-9_-]+$/i.test(value.href)||!Number.isFinite(value.price))continue;
-    const tile=node('a','desktop-home-highlight '+key);tile.href=value.href;
-    const copy=node('div','desktop-highlight-copy');copy.append(node('b','desktop-highlight-label',label),node('h2','',value.title));
-    if(value.times)copy.append(node('small','',value.times+' d\u0259f\u0259 alm\u0131s\u0131n\u0131z'));
-    const price=node('div','desktop-highlight-price');price.append(node('strong','',money(value.price)));
-    if(value.oldPrice>value.price)price.append(node('s','',money(value.oldPrice)),node('b','','\u2212'+Math.round(100*(1-value.price/value.oldPrice))+'%'));
-    copy.append(price);tile.append(copy);
-    if(value.image){const image=node('img','');image.src=value.image;image.alt='';image.decoding='async';tile.append(image);}
-    const arrow=node('span','desktop-highlight-arrow');arrow.setAttribute('aria-hidden','true');arrow.innerHTML='<svg viewBox="0 0 24 24"><path d="M7 17 17 7M7 7h10v10"/></svg>';tile.append(arrow);
-    tiles.push(tile);
+   if(!response.ok)return;
+   const {repeat:value}=await response.json();
+   if(root.dataset.pending!==uid||currentUser()!==uid||!root.isConnected)return;
+   root.dataset.owner=uid;
+   if(!value||!/^\/mehsul\/[a-z0-9_-]+$/i.test(value.href)||!Number.isFinite(value.price))return;
+   const tile=node('a','desktop-home-highlight repeat');tile.href=value.href;
+   const capcut=value.href==='/mehsul/capcut-pro';
+   tile.classList.toggle('is-capcut',capcut);
+   const copy=node('div','desktop-highlight-copy');
+   copy.append(node('b','desktop-highlight-label',value.times?'Yenidən al':'Ən çox alınan'),node('h2','home-highlight-title',value.title));
+   if(value.times)copy.append(node('small','',value.times+' dəfə almısınız'));
+   const price=node('div','desktop-highlight-price');price.append(node('strong','',value.price.toFixed(2).replace('.',',')+' ₼'));
+   copy.append(price);tile.append(copy);
+   if(capcut||value.image){
+    const art=node('span','home-repeat-art');
+    const image=node('img','');image.src=capcut?'/assets/home-shortcuts/capcut.svg':value.image;image.alt='';image.decoding='async';art.append(image);tile.append(art);
    }
-   root.replaceChildren(...tiles);root.hidden=!tiles.length;root.dataset.owner=uid;
+   const arrow=node('span','desktop-highlight-arrow');arrow.setAttribute('aria-hidden','true');arrow.innerHTML='<svg viewBox="0 0 24 24"><path d="M7 17 17 7M7 7h10v10"/></svg>';tile.append(arrow);
+   root.append(tile);
   }catch{}finally{if(root.dataset.pending===uid)delete root.dataset.pending;}
  })();
 }
