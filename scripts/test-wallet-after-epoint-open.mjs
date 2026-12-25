@@ -4,6 +4,7 @@ import {shopFixture} from './shop-test-fixture.mjs';
 import {createShop} from '../mirpanel-admin/shop.mjs';
 import {acceptEpointResult} from '../mirpanel-admin/epoint-reconcile.mjs';
 import {verifyEpointResult} from '../mirpanel-admin/epoint-result.mjs';
+import {markCustomerConfirmed} from '../mirpanel-admin/epoint-late-payment.mjs';
 import {orderPaymentView} from '../mirpanel-admin/order-payment-view.mjs';
 import {paymentHistory} from '../mirpanel-admin/community/account-panel.mjs';
 
@@ -42,9 +43,9 @@ try{
   const item={productId:sku,planIndex:0,quantity:1},q=await shop.quote(req,[item],owner);
   const buy={items:[{...item,termsVersion:q.items[0].termsVersion}],consentAccepted:true,expectedTotalCents:549};
   const {id:ref}=await shop.startProductPayment(req,owner,{...buy,epointMethod:'card',requestId:id()});return {ref,buy};};
- // T3 — Epoint unreachable → 409 with the clear message, balance untouched, attempt stays open.
- {const {ref,buy}=await open('t3');states.set(ref,'unavailable');const b0=await balance(),d0=await debitCount();
-  await assert.rejects(shop.checkout(req,owner,{...buy,mode:'wallet',requestId:id()}),e=>e.status===409&&e.code==='PAYMENT_PREVIOUS_PENDING'&&/2 dəqiqə/.test(e.message));
+ // T3 — approved by the customer and Epoint unreachable → 409 with the clear message, balance untouched, attempt stays open.
+ {const {ref,buy}=await open('t3');states.set(ref,'unavailable');await markCustomerConfirmed(pool,'a',ref);const b0=await balance(),d0=await debitCount();
+  await assert.rejects(shop.checkout(req,owner,{...buy,mode:'wallet',requestId:id()}),e=>e.status===409&&e.code==='PAYMENT_PREVIOUS_PENDING'&&/yenidən ödəməyin/.test(e.message));
   assert.equal(await balance(),b0);assert.equal(await debitCount(),d0);
   assert.notEqual((await pool.query('select abandon_reason from epoint_checkout_requests where id=$1',[ref])).rows[0].abandon_reason,'customer_returned');
   states.set(ref,'failed');await shop.checkout(req,owner,{...buy,mode:'wallet',requestId:id()}).catch(()=>{});console.log('PASS T3 Epoint error → 409, balance unchanged');}
@@ -52,12 +53,12 @@ try{
  {const {ref,buy}=await open('t2');states.set(ref,'success');const b0=await balance(),d0=await debitCount();
   await assert.rejects(shop.checkout(req,owner,{...buy,mode:'wallet',requestId:id()}),e=>e.code==='PAYMENT_ALREADY_PAID');
   assert.equal(await balance(),b0);assert.equal(await debitCount(),d0);console.log('PASS T2 Epoint paid → no debit');}
- // T1 — "new" is not final: the customer may still be confirming in the bank app. No debit until the bank says no.
- {const {ref,buy}=await open('t1');states.set(ref,'new');const b0=await balance(),d0=await debitCount();
+ // T1 — an approved payment without a result: no debit until the bank says no.
+ {const {ref,buy}=await open('t1');states.set(ref,'new');await markCustomerConfirmed(pool,'a',ref);const b0=await balance(),d0=await debitCount();
   await assert.rejects(shop.checkout(req,owner,{...buy,mode:'wallet',requestId:id()}),{code:'PAYMENT_PREVIOUS_PENDING',paymentRef:ref});
   assert.equal(await debitCount(),d0);assert.equal(await balance(),b0);
   states.set(ref,'failed');const g=await shop.checkout(req,owner,{...buy,mode:'wallet',requestId:id()});assert.ok(g?.id);
-  assert.equal(await debitCount(),d0+1);assert.equal(await balance(),b0-549);console.log('PASS T1 open payment blocks, final bank refusal opens wallet once');
+  assert.equal(await debitCount(),d0+1);assert.equal(await balance(),b0-549);console.log('PASS T1 approved payment blocks, final bank refusal opens wallet once');
   // T4 — a success after that refusal: no second order, the money is written to the balance once.
   const p0=await paidCount();states.set(ref,'success');await callback(ref).catch(()=>{});await callback(ref).catch(()=>{});
   assert.equal((await pool.query('select paid_at from epoint_purchases where id=$1',[ref])).rows[0].paid_at,null);

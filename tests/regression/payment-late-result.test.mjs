@@ -11,6 +11,7 @@ import {verifyEpointResult} from '../../mirpanel-admin/epoint-result.mjs';
 import {drainEpointPurchases,ensureEpointPurchases,lateCreditKey} from '../../mirpanel-admin/epoint-purchase.mjs';
 import {saveReadyStock} from '../../mirpanel-admin/community/ready-stock.mjs';
 import {createPaymentSecurity} from '../../mirpanel-admin/payment-security.mjs';
+import {markCustomerConfirmed} from '../../mirpanel-admin/epoint-late-payment.mjs';
 import {signature} from '../../mirpanel-admin/employee-security.mjs';
 import {handleShop} from '../../mirpanel-admin/shop-http.mjs';
 
@@ -113,15 +114,17 @@ test('c) TIMEOUT, canceled and reversed open a new payment at once',async()=>{
  }
 });
 
-test('d) no final bank answer: no second payment by any method, and the open payment can be continued',async()=>{
+// GQ-1: an opened page alone no longer blocks (payment-return-closes.test.mjs).
+// Protected is the payment the customer already approved.
+test('d) approved without a final bank answer: no second payment by any method',async()=>{
  for(const answer of ['silent','new']){
-  const buy=await basket('open-'+answer),{id:ref}=await pay(buy);bank.set(ref,answer);
+  const buy=await basket('open-'+answer),{id:ref}=await pay(buy);bank.set(ref,answer);await markCustomerConfirmed(pool,'a',ref);
   const o0=opened,p0=await paidOrders(),b0=await balance();
   for(const attempt of [()=>pay(buy,'card'),()=>pay(buy,'card',{previousPayment:ref}),()=>wallet(buy),()=>wallet(buy,{previousPayment:ref})])
    await assert.rejects(attempt(),e=>e.status===409&&['PAYMENT_PREVIOUS_PENDING','PAYMENT_METHOD_PENDING'].includes(e.code)&&e.paymentRef===ref,answer);
   assert.equal(opened,o0);assert.equal(await paidOrders(),p0);assert.equal(await balance(),b0);
   const shown=await shop.paymentSelection(req,owner,ref,{force:true});
-  assert.equal(shown.status,'pending');assert.equal(shown.canResume,true);
+  assert.equal(shown.status,'pending');assert.equal(shown.confirming,true);assert.equal(shown.canResume,false);
   bank.set(ref,'failed');await callback(ref,'failed',{message:'canceled'});
   assert.notEqual((await pay(buy,'card')).id,ref,'opens as soon as the bank says no');
  }
@@ -168,13 +171,13 @@ test('g) two tabs and Back: a finished previousPayment of another basket is igno
  const same=await basket('tab-g4'),credited=await legacyLateCredit(same),p0=await paidOrders();
  const tab1=await wallet(same,{previousPayment:credited}),tab2=await wallet(same,{previousPayment:credited});
  assert.equal(tab1.id,tab2.id);assert.equal(await paidOrders(),p0+1);
- // A reference that is still open is not "stale": it stays protected.
- const open=await basket('tab-g5'),{id:pending}=await pay(open);
+ // A reference whose payment is being confirmed is not "stale": it stays protected.
+ const open=await basket('tab-g5'),{id:pending}=await pay(open);await markCustomerConfirmed(pool,'a',pending);
  await assert.rejects(wallet(await basket('tab-g6'),{previousPayment:pending}),e=>e.status===409);
 });
 
 test('409 log names the blocking payment, its status and age, without customer data',async()=>{
- const buy=await basket('log-409'),{id:ref}=await pay(buy);bank.set(ref,'silent');
+ const buy=await basket('log-409'),{id:ref}=await pay(buy);bank.set(ref,'silent');await markCustomerConfirmed(pool,'a',ref);
  const lines=[],original=console.error;console.error=(...a)=>lines.push(a.join(' '));
  try{
   await assert.rejects(handleShop({req:{...req,method:'POST'},res:{},url:new URL('http://local/api/payments/shop/checkout'),shop,browserOrders:{ensure:()=>owner,read:()=>owner},

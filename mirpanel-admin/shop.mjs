@@ -19,8 +19,10 @@ async function checkOpenCartAttempts(pool,user,separateFrom,send){
  const open=(await pool.query(`select q.id from mirpanel_community.epoint_checkout_requests q join mirpanel_community.epoint_purchases p on p.id=q.id
   join mirpanel_community.shop_checkouts g on g.id=q.id where q.user_id=$1 and q.purpose='purchase' and p.paid_at is null
   and q.result_status not in ('success','failed','error','returned') and not q.recovery_hold and not (q.state='declined' and q.candidate_transaction is null)
-  and (g.input->>'separateFrom') is not distinct from $2::text and q.created_at>now()-interval '2 days' order by q.created_at limit 10`,[user,separateFrom??null])).rows;
- for(const {id} of open)await checkReturnedPurchase(pool,user,id,send?{send}:{}).catch(e=>console.error('Payment attempt check',e.code||'CHECK_FAILED'));
+  and q.abandon_reason is distinct from 'customer_closed'
+  and (g.input->>'separateFrom') is not distinct from $2::text and q.created_at>now()-interval '2 days' order by q.created_at desc limit 4`,[user,separateFrom??null])).rows;
+ await Promise.all(open.map(({id})=>checkReturnedPurchase(pool,user,id,{timeoutMs:3000,...(send?{send}:{})}).catch(e=>console.error('Payment attempt check',e.code||'CHECK_FAILED'))));
+ return new Set(open.map(x=>x.id));
 }
 import {epointPurchaseMethods,startEpointCheckout,readEpointCheckout,readEpointPayment,requireResolvedEpoint,ensureEpointCheckout,verifyAttemptsForWallet} from './epoint-checkout.mjs';
 import {birbankQRRedirect} from './epoint-opening.mjs';
@@ -288,7 +290,14 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
   const attemptItems=xs=>JSON.stringify(xs.map(x=>[x.productId,x.planIndex,x.quantity,x.detailsTag||(x.details?crypto.createHmac('sha256',config.tokenSecret).update(JSON.stringify(x.details)).digest('hex'):null),x.termsVersion||null,x.draftId||null,x.lineId||null]));
   const separateFrom=await separateOrderSource(pool,user,owner,b.separateFrom,managedCustomer);
   b={...b,separateFrom};
-  await checkOpenCartAttempts(pool,user,separateFrom,epointTransport);
+  const askedBank=await checkOpenCartAttempts(pool,user,separateFrom,epointTransport);
+  // Coming back, in any way, ends the earlier attempt. Only a payment the
+  // customer already approved stays open and stops a second one.
+  const closeAttempt=async old=>{
+   const result=await abandonPurchaseAttempt(pool,user,old,{checked:askedBank?.has(old)===true,...(epointTransport?{send:epointTransport}:{})});
+   if(result.confirming)throw previousPaymentPending(old);
+   return result;
+  };
   if(b.previousPayment){
    if(!uuid(b.previousPayment))throw fail(400,'Əvvəlki ödəniş istinadı düzgün deyil.');
    const prior=(await pool.query("select input from mirpanel_community.shop_checkouts where id=$1 and user_id=$2 and mode='epoint' and (not $3 or owner_hash=$4)",[b.previousPayment,user,Boolean(managedCustomer),owner])).rows[0];
@@ -299,24 +308,23 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
   // including browser Back which may not have executed a client-side handler.
   if(!b.previousPayment){
    const key=attemptItems;
-   const rows=(await pool.query("select g.id,g.input,g.total_cents,p.method,q.abandoned_at,q.id bank_request_id,q.state bank_state,q.result_status,q.candidate_transaction from mirpanel_community.shop_checkouts g join mirpanel_community.epoint_purchases p on p.id=g.id left join mirpanel_community.epoint_checkout_requests q on q.id=g.id where g.user_id=$1 and (g.input->>'separateFrom') is not distinct from $2::text and p.paid_at is null and not exists(select 1 from mirpanel_community.epoint_purchases paid join mirpanel_community.epoint_checkout_requests pq on pq.id=paid.id where paid.paid_at is not null and coalesce(pq.attempt_family,pq.id)=coalesce(q.attempt_family,q.id)) and g.created_at>now()-interval '1 day' order by g.created_at desc limit 30",[user,separateFrom])).rows;
-   const old=rows.find(x=>Number(x.total_cents)===b.expectedTotalCents&&key(x.input.items)===key(cartInput(b.items)));
+   const rows=(await pool.query("select g.id,g.input,g.total_cents,p.method,q.abandoned_at,q.id bank_request_id,q.state bank_state,q.result_status,q.candidate_transaction,q.abandon_reason from mirpanel_community.shop_checkouts g join mirpanel_community.epoint_purchases p on p.id=g.id left join mirpanel_community.epoint_checkout_requests q on q.id=g.id where g.user_id=$1 and (g.input->>'separateFrom') is not distinct from $2::text and p.paid_at is null and not exists(select 1 from mirpanel_community.epoint_purchases paid join mirpanel_community.epoint_checkout_requests pq on pq.id=paid.id where paid.paid_at is not null and coalesce(pq.attempt_family,pq.id)=coalesce(q.attempt_family,q.id)) and g.created_at>now()-interval '1 day' order by g.created_at desc limit 30",[user,separateFrom])).rows;
+   let old=rows.find(x=>Number(x.total_cents)===b.expectedTotalCents&&key(x.input.items)===key(cartInput(b.items)));
+   // That purchase was already completed from the balance: this is a new one.
+   if(old&&await walletWinner(pool,user,old.id))old=null;
    if(old&&(old.abandoned_at||old.method!==method)){
-    // Leaving the page or picking another method does not end a bank payment.
-    if(old.bank_request_id&&!bankAttemptTerminal(old)&&!await finishedAttempt(pool,user,old.id))throw previousPaymentPending(old.id);
-    const result=await abandonPurchaseAttempt(pool,user,old.id,{...(epointTransport?{send:epointTransport}:{})});if(result.status==='success')return {id:old.id,method:old.method,reused:true,paymentUrl:'/odenis/epoint/ugurlu?ref='+old.id};b.previousPayment=old.id;}
+    const result=await closeAttempt(old.id);if(result.status==='success')return {id:old.id,method:old.method,reused:true,paymentUrl:'/odenis/epoint/ugurlu?ref='+old.id};b.previousPayment=old.id;}
   }
   if(b.previousPayment){
    for(let step=0;step<20;step++){
-    const next=(await pool.query(`select id,method,abandoned_at,state bank_state,result_status,candidate_transaction
+    const next=(await pool.query(`select id,method,abandoned_at,state bank_state,result_status,candidate_transaction,abandon_reason
      from mirpanel_community.epoint_checkout_requests where previous_attempt=$1 and user_id=$2`,[b.previousPayment,user])).rows[0];
     if(!next)break;
     // Another tab can still point to Birbank after its replacement card has
     // itself closed. Advance past that card instead of reusing its dead link.
     if(bankAttemptTerminal(next)){b.previousPayment=next.id;continue;}
     if(next.method===method&&!next.abandoned_at)break;
-    if(!await finishedAttempt(pool,user,next.id))throw previousPaymentPending(next.id);
-    const result=await abandonPurchaseAttempt(pool,user,next.id,{...(epointTransport?{send:epointTransport}:{})});
+    const result=await closeAttempt(next.id);
     if(result.status==='success')return {id:next.id,method:next.method,reused:true,paymentUrl:'/odenis/epoint/ugurlu?ref='+next.id};
     b.previousPayment=next.id;
    }
@@ -351,24 +359,33 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
    const requested=cartInput(b.items).map(({details,...x})=>({...x,...(details?{detailsTag:crypto.createHmac('sha256',config.tokenSecret).update(JSON.stringify(details)).digest('hex')}:{})}));
    const recentWallet=await recentWalletWinner(guard,user,requested,separateFrom);
    if(recentWallet){await release(true);return {id:recentWallet.id,settled:true,paymentUrl:'/odenis?completed='+recentWallet.id};}
-   const recent=(await guard.query(`select g.*,p.order_id,p.method,p.paid_at,q.state request_state,q.result_status,q.result_code,q.abandoned_at,q.candidate_transaction from mirpanel_community.shop_checkouts g join mirpanel_community.epoint_purchases p on p.id=g.id left join mirpanel_community.epoint_checkout_requests q on q.id=g.id where g.user_id=$1 and g.mode='epoint' and g.state='submitted' and (g.input->>'separateFrom') is not distinct from $2::text and ($2 is not null or g.created_at>now()-interval '1 day') order by g.created_at desc limit 30`,[user,separateFrom])).rows;
+   const recent=(await guard.query(`select g.*,p.order_id,p.method,p.paid_at,q.state request_state,q.result_status,q.result_code,q.abandoned_at,q.abandon_reason,q.candidate_transaction from mirpanel_community.shop_checkouts g join mirpanel_community.epoint_purchases p on p.id=g.id left join mirpanel_community.epoint_checkout_requests q on q.id=g.id where g.user_id=$1 and g.mode='epoint' and g.state='submitted' and (g.input->>'separateFrom') is not distinct from $2::text and ($2 is not null or g.created_at>now()-interval '1 day') order by g.created_at desc limit 30`,[user,separateFrom])).rows;
    for(const old of recent){
     if(comparable(old.input.items)!==comparable(requested)||Number(old.total_cents)!==b.expectedTotalCents)continue;
-    const wallet=await walletWinner(guard,user,old.id);if(wallet){await release(true);return {id:wallet.id,settled:true,paymentUrl:'/odenis?completed='+wallet.id};}
+    const wallet=await walletWinner(guard,user,old.id);
+    if(wallet&&old.abandoned_at&&!b.previousPayment&&old.request_id!==b.requestId&&Date.now()-Date.parse(wallet.created_at)>10000)continue;
+    if(wallet){await release(true);return {id:wallet.id,settled:true,paymentUrl:'/odenis?completed='+wallet.id};}
     const same=old.request_id===b.requestId;
     if(!separateFrom&&old.paid_at&&!same&&Date.now()-Date.parse(old.created_at)>10000)continue;
     // A retry of the exact same request can use its already-issued link; a
     // second round trip to Epoint is not needed to return that same attempt.
     const readyRetry=same&&old.method===method&&old.request_state==='ready'&&old.result_status==='new'&&!old.abandoned_at;
-    if(!checked.has(old.id)&&!readyRetry&&!old.paid_at&&!['failed','error','returned'].includes(old.result_status)&&!(old.request_state==='declined'&&!old.candidate_transaction)){await release();checked.add(old.id);await reconcileEpoint(pool,old.id,{user,force:true,...(epointTransport?{send:epointTransport}:{})}).catch(()=>{});continue retryOpening;}
+    if(!checked.has(old.id)&&!readyRetry&&!old.paid_at&&old.abandon_reason!=='customer_closed'&&!['failed','error','returned'].includes(old.result_status)&&!(old.request_state==='declined'&&!old.candidate_transaction)){await release();checked.add(old.id);if(!askedBank?.has(old.id))await reconcileEpoint(pool,old.id,{user,force:true,timeoutMs:3000,...(epointTransport?{send:epointTransport}:{})}).catch(()=>{});continue retryOpening;}
     const status=old.request_state?await readEpointCheckout(guard,user,old.id):null;
-    // A different method never creates another payable attempt while the old
-    // result is unknown. Only a definite bank cancellation/no-issued rejection
-    // permits a fresh attempt. Refresh always keeps its original request key.
+    // A fresh attempt needs the old one closed. Refresh always keeps its original request key.
     const cancelled=status?.status==='failed';
     if(cancelled&&same&&status.openingExpired&&method!=='card')throw Object.assign(fail(409,'Ödəniş səhifəsi açıla bilmədi: əvvəlki keçidin müddəti bitib. Seçilmiş üsulla yenidən davam edin.'),{code:'PAYMENT_LINK_EXPIRED'});
     if(cancelled&&!same){if(method==='card'&&!b.previousPayment)b.previousPayment=old.id;continue;}
     if(cancelled&&same&&method==='card')throw Object.assign(fail(409,'Ödəniş səhifəsi açıla bilmədi.'),{code:'PAYMENT_OPENING_DECLINED',paymentRef:old.id});
+    if(status?.confirming)throw previousPaymentPending(old.id);
+    // Closed, and its replacement is already paid: a new purchase of the same basket.
+    if(!same&&!old.paid_at&&old.abandoned_at&&status?.status==='success')continue;
+    // Another open attempt for this basket that cannot be reused is closed too.
+    if(!same&&!old.paid_at&&status?.status==='pending'&&(old.abandoned_at||old.method!==method||!status.canResume)){
+     await release();const result=await closeAttempt(old.id);
+     if(result.status==='success')return {id:old.id,method:old.method,reused:true,paymentUrl:'/odenis/epoint/ugurlu?ref='+old.id};
+     b.previousPayment??=old.id;continue retryOpening;
+    }
     if(old.abandoned_at&&!old.paid_at&&!cancelled)throw previousPaymentPending(old.id);
     if(old.method!==method&&!old.paid_at){console.info('PRODUCT_PAYMENT_OPENING',JSON.stringify({requestId:b.requestId,checkoutId:old.id,requestedMethod:method,effectiveMethod:old.method,phase:'blocked_method_mismatch'}));throw Object.assign(fail(409,'Əvvəlki '+({card:'bank kartı','apple-pay':'Apple Pay','google-pay':'Google Pay',birbank:'Birbank',m10:'m10'}[old.method]||'elektron')+' əməliyyatının nəticəsi yoxlanılır. Seçdiyiniz üsulla yeni ödəniş başlanmadı.'),{code:'PAYMENT_METHOD_PENDING',paymentRef:old.id});}
     let opening=null;
@@ -427,13 +444,19 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
    const renewal=renewals.find(r=>r.sourceId===row.id&&r.state!=='cancelled');if(renewal){row.renewalMessage=renewal.status;row.renewalBlocked=true;}
   }return {...result,renewals};
  },
- async renewal(req,b,owner=null){const {pool,user}=await account(req);if(!user)throw fail(401,'Hesabınıza daxil olun.');await ensureScheduledRenewals(pool);if(b.action==='options'){const result=await this.subscriptions(req),source=result.subscriptions.find(x=>x.id===b.sourceId);if(!source)throw fail(404,'Abunəlik tapılmadı.');source.options=(source.options||[]).map(o=>({...o,instant:false}));if(source.productId==='netflix'){
+ async renewal(req,b,owner=null){const {pool,user,managedCustomer}=await account(req);if(!user)throw fail(401,'Hesabınıza daxil olun.');await ensureScheduledRenewals(pool);if(b.action==='options'){let result=await this.subscriptions(req),source=result.subscriptions.find(x=>x.id===b.sourceId);if(!source)throw fail(404,'Abunəlik tapılmadı.');
+   // Opening the packages again is a return from an unpaid renewal attempt.
+   if(source.openRenewal?.unpaidAttempt&&!managedCustomer){
+    const left=await abandonPurchaseAttempt(pool,user,source.openRenewal.id,{...(epointTransport?{send:epointTransport}:{})}).catch(()=>null);
+    if(left&&!left.confirming){result=await this.subscriptions(req);source=result.subscriptions.find(x=>x.id===b.sourceId)??source;}
+    else if(left?.confirming)source.openRenewal.confirming=true;
+   }source.options=(source.options||[]).map(o=>({...o,instant:false}));if(source.productId==='netflix'){
    const p=(await checkoutCatalog()).products.find(p=>p.id==='netflix');
    if(p)source.options=source.options.map(o=>{
     const plan=p.plans[o.index],terms=plan&&termsInfo(p,plan,o.index);
     return terms?.confirmationEnabled&&terms.terms?{...o,terms:terms.terms,termsVersion:terms.termsVersion}:o;
    });
-  }if(source.openRenewal&&!source.openRenewal.paid){const payment=await readEpointCheckout(pool,user,source.openRenewal.id).catch(()=>null);source.openRenewal.canResume=!!payment&&!payment.attemptAbandoned&&!payment.attemptClosed&&payment.status==='pending';}return source;}if(b.action==='cart-select'&&b.productId==='netflix'){
+  }return source;}if(b.action==='cart-select'&&b.productId==='netflix'){
   if(!owner)throw fail(400,'Səbət istinadı yoxdur.');
   const p=(await checkoutCatalog()).products.find(p=>p.id==='netflix'&&p.active!==false),plan=p?.plans?.[b.planIndex],period=subscriptionPeriod(plan);
   if(!plan||plan.active===false||period?.unit!=='months'||![1,3,6].includes(period.count))throw fail(409,'Paket hazırda əlçatan deyil.');
@@ -565,7 +588,7 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
   const row=(await pool.query('select state,result_status status,extract(epoch from clock_timestamp()-created_at)::int age from mirpanel_community.epoint_checkout_requests where id=$1 and user_id=$2',[id,user])).rows[0];
   return row?{ref:id,state:row.state,status:row.status,ageSeconds:row.age}:null;
  },
- async abandonPayment(req,owner,id){const {pool,user}=await account(req,{verified:false});if(!user)throw fail(401,'Hesabınıza daxil olun.');if(!uuid(id))throw fail(400,'Ödəniş istinadı düzgün deyil.');await owned(pool,id,owner,user);return abandonPurchaseAttempt(pool,user,id,{...(epointTransport?{send:epointTransport}:{})});},
+ async abandonPayment(req,owner,id){const {pool,user,managedCustomer}=await account(req,{verified:false});if(!user)throw fail(401,'Hesabınıza daxil olun.');if(!uuid(id))throw fail(400,'Ödəniş istinadı düzgün deyil.');if(managedCustomer)await owned(pool,id,owner,user);return abandonPurchaseAttempt(pool,user,id,{...(epointTransport?{send:epointTransport}:{})});},
  async paymentSelection(req,owner,id,{force=false,automatic=false,observe=false}={}){
   const {pool,user,managedCustomer}=await account(req,{verified:false});if(!user)throw fail(401,'Hesabınıza daxil olun.');await ready(pool);
   if(!uuid(id))throw fail(400,'Ödəniş istinadı düzgün deyil.');
@@ -626,7 +649,7 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
   // encrypted in the existing owner-scoped drafts, never in URLs/localStorage.
   // Pending attempts cannot submit with any method. Report the bank result
   // without waiting for a second session check, stock quote or display balance.
-  const q=payment.status==='pending'&&(force||automatic||observe)?null:await this.quote(req,items,g.owner_hash).catch(error=>{
+  const q=payment.confirming?null:await this.quote(req,items,g.owner_hash).catch(error=>{
    if(error.status===400||error.status===409||error.status>=500||!error.status)return null;
    throw error;
   });
@@ -637,7 +660,7 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
    when coalesce((to_jsonb(r)->>'cart_return_check_until')::timestamptz>clock_timestamp(),false) then 'checking'
    else 'bank_pending' end as state
    from mirpanel_community.epoint_checkout_requests r where id=$1 and user_id=$2`,[id,user])).rows[0]?.state:null;
-  return {id,status:payment.status,...(creditedCents!==null?{creditedCents}:{}),recovery,canStartSeparate,separateFrom:g.input.separateFrom??null,canResume:payment.canResume===true,attemptAbandoned:payment.attemptAbandoned===true,attemptClosed:payment.attemptClosed===true,canSwitch:payment.status==='failed',cancelled:payment.cancelled===true,openingExpired:payment.openingExpired===true,verificationUnavailable:payment.status==='pending'&&(checkFailed||payment.verificationUnavailable),method:g.input.epointMethod,orderCode:payment.orderCode,openingFailed:payment.openingFailed===true,items,quote:q,checkoutConsentVersion:g.input.orderConsent?.statementVersion||null,consentAccepted:unchanged&&(!q.documentPolicyVersion||g.input.orderConsent?.policy?.version===q.documentPolicyVersion)};
+  return {id,status:payment.status,...(creditedCents!==null?{creditedCents}:{}),recovery,canStartSeparate,separateFrom:g.input.separateFrom??null,canResume:payment.canResume===true,attemptAbandoned:payment.attemptAbandoned===true,attemptClosed:payment.attemptClosed===true,closedByCustomer:payment.closedByCustomer===true,confirming:payment.confirming===true,canSwitch:payment.status==='failed',cancelled:payment.cancelled===true,openingExpired:payment.openingExpired===true,verificationUnavailable:payment.status==='pending'&&(checkFailed||payment.verificationUnavailable),method:g.input.epointMethod,orderCode:payment.orderCode,openingFailed:payment.openingFailed===true,items,quote:q,checkoutConsentVersion:g.input.orderConsent?.statementVersion||null,consentAccepted:unchanged&&(!q.documentPolicyVersion||g.input.orderConsent?.policy?.version===q.documentPolicyVersion)};
  },
  async get(req,owner,id){
   const {pool,user,managedCustomer}=await account(req,{verified:false});

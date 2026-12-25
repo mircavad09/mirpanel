@@ -1,6 +1,6 @@
 import {notify,paymentNotice} from '/top-notifications.js?v=1';
 import {widgetIssue,widgetIssueText} from './epoint-widget-issue.js?v=1';
-import {walletDeviceSupports,appleMoney as money} from './epoint-wallet.js?v=wallet-device-2';
+import {walletDeviceSupports,appleMoney as money} from './epoint-wallet.js?v=payment-return-1';
 import {paymentSelectionURL} from './payment-return-selection.js?v=1';
 const names={card:'Bank kartı — Visa / Mastercard','apple-pay':'Apple Pay','google-pay':'Google Pay',birbank:'Birbank',m10:'m10'};
 const validRef=value=>typeof value==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(value);
@@ -13,6 +13,7 @@ export async function showEpointPayment(doc=document){
  let running=false,frame=null,timer=null,frameTimer=null,count=0,hintAt=0,stopped=false,walletOpened=false,lastPurpose='topup',apple=false,leaving=false,googleIssue=null,widgetNeedsReload=false,paused=false,external=null;
  // Apple Pay only: two clear buttons under the widget. "Separate window" opens the page of
  // the SAME operation; nothing here creates a payment, however often it is pressed.
+ let approved=false,confirming=false;const confirmingText='Ödənişiniz təsdiqlənir, yenidən ödəməyin.';
  let actions=null,other=null,help=null,popupTimer=null,reloadApple=false,again=false;
  const say=text=>{if(help){help.textContent=text;help.hidden=!text;}};
  const showExternal=(value,purpose,supported=true)=>{const url=new URL(value);if(url.protocol!=='https:'||url.port||url.username||url.password||!(url.hostname==='epoint.az'||url.hostname.endsWith('.epoint.az')))throw Error('Ödəniş keçidi düzgün deyil.');
@@ -32,8 +33,8 @@ export async function showEpointPayment(doc=document){
  const copy=(normal,compact)=>apple?compact:normal;
  const back=main.querySelector('[data-payment-back]');
  back?.addEventListener('click',async event=>{event.preventDefault();if(leaving)return;leaving=true;back.setAttribute('aria-disabled','true');stopped=true;clearTimeout(timer);clearTimeout(frameTimer);
-  if(lastPurpose==='purchase'){location.assign(paymentSelectionURL(ref,lastPurpose));return;}
-  try{await fetch('/api/payments/epoint/leave',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({ref}),signal:AbortSignal.timeout(8000)});}catch{}location.assign(paymentSelectionURL(ref,lastPurpose));});
+  // The selection page opens at once and closes this attempt in the background.
+  location.assign(paymentSelectionURL(ref,lastPurpose));});
  async function refresh(){
   if(running||stopped||paused)return;clearTimeout(timer);running=true;retry.disabled=true;if(!(apple&&widgetNeedsReload))retry.hidden=true;login.hidden=true;
   try{
@@ -43,7 +44,7 @@ export async function showEpointPayment(doc=document){
    const purchase=data.purpose==='purchase';
    main.dataset.paymentReady='';if(!frame||frame.dataset.loaded==='')stall(false);
    const other=main.querySelector('[data-payment-other]');if(other)other.href=paymentSelectionURL(ref,data.purpose);
-   if(purchase&&Number.isSafeInteger(data.creditedCents)){stopped=true;location.replace(paymentSelectionURL(ref,'purchase'));return;}
+   if(purchase&&Number.isSafeInteger(data.creditedCents)||data.closedByCustomer||data.attemptAbandoned){stopped=true;location.replace(paymentSelectionURL(ref,data.purpose));return;}
    let expected;try{expected=JSON.parse(sessionStorage.getItem('mirpanel.checkout.expected-method')||'null');}catch{}
    if(purchase&&data.status==='pending'&&expected?.id===ref&&expected.method!==data.method){
     stopped=true;location.replace(paymentSelectionURL(ref,'purchase'));return;
@@ -53,22 +54,27 @@ export async function showEpointPayment(doc=document){
    lastPurpose=data.purpose;apple=data.method==='apple-pay';main.dataset.method=data.method;const mark=main.querySelector('[data-payment-mark]'),fee=main.querySelector('[data-payment-fee]');if(mark)mark.hidden=!apple;if(fee)fee.hidden=!apple;result.hidden=apple;
    const backLink=main.querySelector('a[href="/balans"],[data-payment-back]');if(backLink){backLink.dataset.paymentBack='';backLink.href=paymentSelectionURL(ref,data.purpose);if(!apple)backLink.textContent='Geri — Ödəniş üsulunu seç';}
    if(data.status==='success'){stopped=true;location.replace('/odenis/epoint/ugurlu?ref='+encodeURIComponent(data.settledCheckoutId||ref));return;}
+   if(data.confirming||approved&&data.status==='pending'){
+    clearTimeout(frameTimer);frame?.remove();frame=null;host.replaceChildren();if(actions)actions.hidden=true;stall(false);
+    if(backLink)backLink.hidden=true;result.hidden=true;retry.hidden=true;confirming=true;status.textContent=confirmingText;return;
+   }
+   confirming=approved=false;if(backLink)backLink.hidden=false;
    if(purchase&&data.method==='card'&&data.status==='failed'&&data.openingFailed){
     stopped=true;host.replaceChildren();status.textContent='Ödəniş səhifəsi açıla bilmədi.';
     retry.hidden=false;retry.textContent='Yenidən cəhd et';
     retry.addEventListener('click',()=>location.assign(paymentSelectionURL(ref,data.purpose)),{once:true});
     return;
    }
-   if(data.status==='failed'||data.attemptAbandoned){clearTimeout(frameTimer);frame?.remove();frame=null;host.replaceChildren();if(actions)actions.hidden=true;
-    status.textContent=data.failureReason==='authentication_failed'?'3D Secure təsdiqi tamamlanmadı. Məbləğ çıxılıbsa, əməliyyat istinadı ilə dəstəyə yazın.':data.openingExpired?'Ödəniş keçidinin müddəti bitib. Bu, bankın imtinasını və ya pul tutulmamasını təsdiqləmir.':data.attemptAbandoned&&data.status!=='failed'?'Bu ödənişdən geri qayıtmısınız. Provayderin yekun nəticəsi hələ təsdiqlənməyib. Yeni ödəniş yaratmadan nəticəni yoxlayın.':'Ödəniş tamamlanmadı. Məbləğ çıxılıbsa, əməliyyat istinadı ilə dəstəyə yazın.';
-    result.hidden=false;retry.hidden=false;retry.textContent='Mövcud nəticəni yenidən yoxla';widgetNeedsReload=true;return;
+   if(data.status==='failed'){clearTimeout(frameTimer);frame?.remove();frame=null;host.replaceChildren();if(actions)actions.hidden=true;
+    status.textContent=data.failureReason==='authentication_failed'?'3D Secure təsdiqi tamamlanmadı. Məbləğ çıxılıbsa, əməliyyat istinadı ilə dəstəyə yazın.':data.openingExpired?'Ödəniş keçidinin müddəti bitib. Bu, bankın imtinasını və ya pul tutulmamasını təsdiqləmir.':'Ödəniş tamamlanmadı. Məbləğ çıxılıbsa, əməliyyat istinadı ilə dəstəyə yazın.';
+    result.hidden=false;retry.hidden=false;retry.textContent='Yenidən yoxla';widgetNeedsReload=true;return;
    }
 
    main.querySelector('h1').textContent=name+(purchase?' ilə sifariş ödənişi':' ilə balans artırma');doc.title=name+' — MirPanel';const method=main.querySelector('[data-payment-method]');if(method)method.textContent=name;
    amount.textContent=(purchase?'Sifariş məbləği: ':'Balansa əlavə ediləcək: ')+(apple?(data.cents/100).toFixed(2).replace('.',',')+' AZN':money(data.cents));
    if(purchase){const back=main.querySelector('a[href="/balans"]');if(back){back.href='/odenis?completed='+encodeURIComponent(data.checkoutId);back.textContent='Geri — Sifarişə qayıt';}}
    if(data.openingExpired||data.openingFailed){paymentNotice(data,{id:ref});status.textContent=data.openingExpired?'Ödəniş səhifəsi açıla bilmədi: keçidin müddəti bitib. Bank təsdiqi alınmayıb.':'Ödəniş səhifəsi açıla bilmədi. Provayder ödəniş səhifəsini yaratmadı; bank təsdiqi alınmayıb.';host.replaceChildren();const back=main.querySelector('a[href^="/odenis?completed="]');if(back){back.href='/odenis';back.textContent='Sifarişə qayıt';}try{const key='mirpanel.cart.checkout.v1';if(JSON.parse(localStorage.getItem(key)||'null')?.id===ref)localStorage.removeItem(key);}catch{}stopped=true;return;}
-   if(data.openingIssue){widgetNeedsReload=apple;notify('Ödəniş səhifəsi açıla bilmədi.',{type:'error',sound:'remove',eventId:'opening:'+ref});status.textContent=data.openingMessage||'Bu üsulla ödəniş səhifəsi açılmadı. Əvvəlki cəhdin vəziyyətini yoxlayın.';retry.hidden=false;return;}
+   if(data.openingIssue){widgetNeedsReload=apple;notify('Ödəniş səhifəsi açıla bilmədi.',{type:'error',sound:'remove',eventId:'opening:'+ref});status.textContent=data.openingMessage||'Bu üsulla ödəniş səhifəsi açılmadı. Geri qayıdıb başqa üsul seçə bilərsiniz.';retry.hidden=false;return;}
    if(!await walletDeviceSupports(data.method,globalThis,{allowIPad:data.purpose==='topup'})){if(apple&&data.widget)showExternal(data.widget,data.purpose,false);status.textContent=data.method==='apple-pay'?'Apple Pay üçün uyğun cihaz və brauzerdə açın. Ödənişə başlamazdan əvvəl bank kartını da seçə bilərsiniz.':'Google Pay üçün uyğun Android telefonda Chrome-da açın. Ödənişə başlamazdan əvvəl bank kartını da seçə bilərsiniz.';return;}
    if(apple&&data.widget){showExternal(data.widget,data.purpose);
     // Epoint's page forgets its payment after a rejected authorisation and its button then does
@@ -79,8 +85,8 @@ export async function showEpointPayment(doc=document){
     const target=new URL(data.redirect);if(target.protocol!=='https:'||target.username||target.password||target.port)throw Error('Ödəniş keçidi düzgün deyil.');
     status.textContent=name+' ödəniş səhifəsi açılır…';notify('Ödəniş səhifəsinə yönləndirilirsiniz…',{type:'info',sound:'add',eventId:'redirect:'+ref});stopped=true;pageTimer=setTimeout(()=>{if(!doc.hidden)stall(true);},8000);location.replace(target.href);return;
    }
-   if(walletOpened&&data.redirect){status.textContent=data.providerStatus==='new'?'Ödəniş tamamlanmayıb. Mövcud əməliyyatla davam edə bilərsiniz.':'Ödənişin nəticəsi yoxlanılır. Yeni ödəniş yaratmayın.';const a=doc.createElement('a');a.textContent='Ödənişə davam et';a.href=data.redirect;host.replaceChildren(a);retry.hidden=false;}
-   else if(!data.widget){status.textContent='Ödəniş yoxlanılır… Yeni ödəniş yaratmadan vəziyyəti yenidən yoxlayın.';retry.hidden=false;}
+   if(walletOpened&&data.redirect){stopped=true;location.replace(paymentSelectionURL(ref,data.purpose));return;}
+   else if(!data.widget){status.textContent='Ödəniş səhifəsi hazırlanır…';retry.hidden=false;}
    else if(!frame){
     const url=new URL(data.widget);if(url.protocol!=='https:'||url.port||url.username||url.password||!(url.hostname==='epoint.az'||url.hostname.endsWith('.epoint.az')))throw Error('Ödəniş keçidi düzgün deyil.');
     frame=doc.createElement('iframe');frame.title=name+' — Epoint təhlükəsiz ödəniş';frame.allow='payment '+url.origin;frame.referrerPolicy='strict-origin-when-cross-origin';const nextFrame=frame;
@@ -91,13 +97,22 @@ export async function showEpointPayment(doc=document){
 
    if(googleIssue&&data.method==='google-pay'){status.textContent=widgetIssueText;retry.hidden=false;retry.textContent='Eyni Google Pay pəncərəsini yenidən aç';}
    if(apple&&widgetNeedsReload){status.textContent='Apple Pay pəncərəsi tamamlanmadı. Mövcud əməliyyatla yenidən aça və ya geri qayıda bilərsiniz.';retry.textContent='Eyni Apple Pay pəncərəsini yenidən aç';retry.hidden=false;}
-  }catch(e){notify('Ödəniş səhifəsi açıla bilmədi.',{type:'error',sound:'remove',eventId:'opening:'+ref});if(e.code==='CHECKOUT_EMAIL_UNVERIFIED'){stopped=true;if(frame){frame.remove();frame=null;}host.replaceChildren();status.textContent=e.message;retry.hidden=true;try{const {requestEmailConfirmation}=await import('./auth-forms.js?v=checkout-verified-account-1');await requestEmailConfirmation({checkout:true,onVerified:()=>location.assign('/sebet'),onCancel:()=>location.assign('/sebet')});}catch{}return;}widgetNeedsReload=apple;status.textContent=e.status===401?'Ödənişi başladığınız hesabla daxil olun.':e.status===404?'Bu hesab üçün ödəniş tapılmadı.':'Ödəniş səhifəsi açıla bilmədi. Mövcud əməliyyatın vəziyyətini yenidən yoxlayın.';login.hidden=e.status!==401;retry.hidden=false;}
-  finally{running=false;retry.disabled=false;if(apple){retry.hidden=!widgetNeedsReload;result.hidden=false;}if(!stopped&&!paused){if(again){again=false;timer=setTimeout(refresh,0);}else if(++count<45)timer=setTimeout(refresh,Math.min(12000,4000+Math.floor(count/10)*2000));else{status.textContent='Ödənişin yekun nəticəsi hələ təsdiqlənməyib. Yeni ödəniş yaratmadan mövcud əməliyyatı yoxlayın.';retry.textContent='Mövcud ödənişi yenidən yoxla';retry.hidden=false;}}}
+  }catch(e){notify('Ödəniş səhifəsi açıla bilmədi.',{type:'error',sound:'remove',eventId:'opening:'+ref});if(e.code==='CHECKOUT_EMAIL_UNVERIFIED'){stopped=true;if(frame){frame.remove();frame=null;}host.replaceChildren();status.textContent=e.message;retry.hidden=true;try{const {requestEmailConfirmation}=await import('./auth-forms.js?v=checkout-verified-account-1');await requestEmailConfirmation({checkout:true,onVerified:()=>location.assign('/sebet'),onCancel:()=>location.assign('/sebet')});}catch{}return;}widgetNeedsReload=apple;status.textContent=e.status===401?'Ödənişi başladığınız hesabla daxil olun.':e.status===404?'Bu hesab üçün ödəniş tapılmadı.':'Ödəniş səhifəsi açıla bilmədi. Yenidən cəhd edin və ya geri qayıdın.';login.hidden=e.status!==401;retry.hidden=false;}
+  finally{running=false;retry.disabled=false;if(confirming){result.hidden=true;retry.hidden=true;if(!stopped&&!paused)timer=setTimeout(refresh,again?0:15000);again=false;return;}if(apple){retry.hidden=!widgetNeedsReload;result.hidden=false;}if(!stopped&&!paused){if(again){again=false;timer=setTimeout(refresh,0);}else if(++count<45)timer=setTimeout(refresh,Math.min(12000,4000+Math.floor(count/10)*2000));else{status.textContent='Ödəniş hələ tamamlanmayıb. Geri qayıdıb başqa üsul da seçə bilərsiniz.';retry.textContent='Yenidən yoxla';retry.hidden=false;}}}
  }
  retry.addEventListener('click',()=>{googleIssue=null;widgetNeedsReload=false;retry.textContent='Yenidən yoxla';count=0;clearTimeout(frameTimer);if(frame){frame.remove();frame=null;}void refresh();});
  window.addEventListener('message',event=>{if(!frame||event.source!==frame.contentWindow||event.origin!==new URL(frame.src).origin||!['success','failed','error'].includes(event.data?.status))return;
   if(apple&&event.data.status!=='success'&&event.data.message!=='cancelled'){reloadApple=true;say('Apple Pay ödənişi tamamlanmadı. Düyməyə yenidən basın, ayrıca pəncərədə açın və ya başqa üsul seçin. Yeni ödəniş yaradılmır.');}
-  else if(Date.now()-hintAt<3000)return;hintAt=Date.now();if(apple&&event.data.status!=='success')widgetNeedsReload=true;if(main.dataset.method==='google-pay'&&event.data.status!=='success'){googleIssue=widgetIssue(event.data);status.textContent=widgetIssueText;retry.textContent='Eyni Google Pay pəncərəsini yenidən aç';retry.hidden=false;void fetch('/api/payments/epoint/widget-issue',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({ref,code:googleIssue.code}),signal:AbortSignal.timeout(5000)}).catch(()=>{});}else status.textContent='Ödəniş yoxlanılır…';again=running;void refresh();});
- window.addEventListener('pagehide',()=>{paused=true;clearTimeout(timer);clearTimeout(frameTimer);clearTimeout(pageTimer);clearTimeout(popupTimer);});window.addEventListener('pageshow',event=>{if(event.persisted){paused=false;stopped=false;count=0;void refresh();}});window.addEventListener('focus',()=>{if(!stopped)void refresh();});doc.addEventListener('visibilitychange',()=>{if(doc.hidden)clearTimeout(popupTimer);if(!doc.hidden&&!stopped)void refresh();});status.textContent='Ödəniş səhifəsi hazırlanır…';await refresh();
+  else if(event.data.status!=='success'&&Date.now()-hintAt<3000||approved)return;hintAt=Date.now();if(apple&&event.data.status!=='success')widgetNeedsReload=true;if(main.dataset.method==='google-pay'&&event.data.status!=='success'){googleIssue=widgetIssue(event.data);status.textContent=widgetIssueText;retry.textContent='Eyni Google Pay pəncərəsini yenidən aç';retry.hidden=false;void fetch('/api/payments/epoint/widget-issue',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({ref,code:googleIssue.code}),signal:AbortSignal.timeout(5000)}).catch(()=>{});}else if(event.data.status==='success'){
+   // The bank window reports an approval. It proves no payment, but from now on
+   // this attempt must not be closed; only the bank's result decides.
+   approved=true;
+   void fetch('/api/payments/epoint/widget-issue',{method:'POST',credentials:'same-origin',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({ref,code:'confirmed'})}).catch(()=>{}).finally(()=>{again=running;void refresh();});
+   return;
+  }else status.textContent='Ödəniş yoxlanılır…';again=running;void refresh();});
+ window.addEventListener('pagehide',()=>{paused=true;clearTimeout(timer);clearTimeout(frameTimer);clearTimeout(pageTimer);clearTimeout(popupTimer);});window.addEventListener('pageshow',event=>{if(!event.persisted)return;
+  // Back from the bank page (restored from the browser's memory) is a return.
+  if(walletOpened){location.replace(paymentSelectionURL(ref,lastPurpose));return;}
+  paused=false;stopped=false;count=0;void refresh();});window.addEventListener('focus',()=>{if(!stopped)void refresh();});doc.addEventListener('visibilitychange',()=>{if(doc.hidden)clearTimeout(popupTimer);if(!doc.hidden&&!stopped)void refresh();});status.textContent='Ödəniş səhifəsi hazırlanır…';await refresh();
 }
 if(typeof document!=='undefined')void showEpointPayment();

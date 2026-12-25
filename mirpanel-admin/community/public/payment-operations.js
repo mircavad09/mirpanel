@@ -41,7 +41,7 @@ export function mountPayments({content,api,el,button,link,validate,onUnauthorize
 
    if(!actions.childElementCount)actions.append(el('span',{'aria-label':'Əməliyyat yoxdur',class:'paymentNoAction'},'—'));
    const statusKey=row.status==='success'?'success':'failed';
-   const statusCell=el('div',{role:'cell',class:'paymentStatusCell'},el('span',{class:'paymentOperationStatus','data-status':statusKey},names[statusKey]));
+   const statusCell=el('div',{role:'cell',class:'paymentStatusCell'},el('span',{class:'paymentOperationStatus','data-status':statusKey},row.closedByCustomer&&row.status!=='success'?'Ləğv edilib':names[statusKey]));
    if(row.method==='wallet')statusCell.append(el('span',{class:'paymentOperationStatus','data-status':'wallet'},'Balansdan'));
    tr.append(number,purposeCell,el('strong',{role:'cell',class:'paymentOperationAmount'},money(row.cents)),el('time',{role:'cell',class:'paymentOperationTime',dateTime:row.submitted_at},date(row.submitted_at)),statusCell,actions);
    table.append(tr);

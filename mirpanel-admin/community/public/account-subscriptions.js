@@ -1,4 +1,4 @@
-import {openSubscriptionPicker} from './subscription-picker.js?v=netflix-purchase-flows-1';
+import {openSubscriptionPicker} from './subscription-picker.js?v=payment-return-1';
 import {renewalDate,renewalIcon,ensureRenewalCardStyle} from './renewal-card.js?v=renewal-deferred-1';
 import {supportDate} from './support-staff-display.js?v=support-q-1';
 const svgPaths={
@@ -14,7 +14,9 @@ export const urgency=days=>days>=11?'green':days>=8?'orange':days>=4?'amber':'re
 const azMoney=cents=>(cents/100).toFixed(2).replace('.',',')+' ₼';
 const knownPrice=cents=>Number.isSafeInteger(cents)&&cents>=0;
 const expired=row=>row.expired===true||Number.isInteger(row.days)&&row.days<0;
-const pendingRenewal=row=>!!row.openRenewal||row.renewalBlocked||['reserved','pending','preparing','renewal_waiting','renewed'].includes(row.renewalStatus)||['pending','paid'].includes(row.appleRenewalPayment?.state);
+// An unpaid bank attempt never locks a renewal: opening the packages closes it.
+const unpaidAttempt=row=>row.openRenewal?.unpaidAttempt===true&&!row.renewalBlocked;
+const pendingRenewal=row=>!unpaidAttempt(row)&&(!!row.openRenewal||row.renewalBlocked||['reserved','pending','preparing','renewal_waiting','renewed'].includes(row.renewalStatus)||['pending','paid'].includes(row.appleRenewalPayment?.state));
 const expiredNetflix=row=>row.productId==='netflix'&&expired(row);
 const dayLabel=days=>days===0?'Bu gün bitir':Math.max(0,days)+' gün qaldı';
 const dateLabel=iso=>supportDate(iso);
@@ -57,11 +59,11 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
  function card(row){
   const photo=productPhoto(el,row.currentImage||row.image);
   const known=Number.isInteger(row.days),endingSoon=known&&row.days>=1&&row.days<=7;
-  const ended=expired(row),newPurchase=expiredNetflix(row)&&!pendingRenewal(row),blocked=row.renewalBlocked||['reserved','pending','preparing','renewal_waiting','renewed'].includes(row.renewalStatus);
+  const ended=expired(row),newPurchase=expiredNetflix(row)&&!pendingRenewal(row),blocked=!unpaidAttempt(row)&&(row.renewalBlocked||['reserved','pending','preparing','renewal_waiting','renewed'].includes(row.renewalStatus));
   const remaining=el('strong',{class:'subs-days','data-tone':ended?'expired':known?urgency(row.days):'unknown'},ended?'Bitdi':known?dayLabel(row.days):'Müddət məlum deyil');
   if(ended)remaining.prepend(icon('calendar'));
   const time=row.expiresOn?el('time',{datetime:row.expiresOn,title:'Bakı vaxtı'},dateLabel(row.expiresOn)):null;
-  const rowStatus=newPurchase?null:row.expiredRenewalPaymentId?'Əvvəlki ödəniş avtomatik yoxlanılır.':row.renewalMessage||{reserved:'Ödəniş gözlənilir',pending:'Ödəniş yoxlanılır',renewal_waiting:'Yenilənəcək',preparing:'Hazırlanır',renewed:'Yenilənib — yeni alış tarixçədə saxlanılıb',failed:'Son yeniləmə tamamlanmadı'}[row.renewalStatus];
+  const rowStatus=newPurchase||unpaidAttempt(row)?null:row.renewalMessage||{reserved:'Ödəniş gözlənilir',pending:'Ödəniş yoxlanılır',renewal_waiting:'Yenilənəcək',preparing:'Hazırlanır',renewed:'Yenilənib — yeni alış tarixçədə saxlanılıb',failed:'Son yeniləmə tamamlanmadı'}[row.renewalStatus];
   const expiry=time?el('span',{class:'subs-expiry'},ended?'Bitdi: ':'Bitir: ',time):null;
   const item=el('article',{class:'subs-card','data-subscription-id':row.id,tabindex:'-1','data-expired':String(ended),'data-ending-soon':endingSoon?'true':undefined},
    el('div',{class:'subs-card-head'},photo,el('div',{class:'subs-product'},el('h2',{},row.title),el('p',{},el('span',{class:'subs-plan'},row.plan),expiry)),remaining));

@@ -272,7 +272,7 @@
         link.addEventListener('click',event=>{
           if((event.detail!==0 && dragged) || !productRequest&&performance.now()-lastClick<600){event.preventDefault();return;}
           lastClick=performance.now();
-          if(productRequest){event.preventDefault();void import('/product-request.js?v=v3a-1b349f0a01031bd1').then(m=>m.openProductRequest(link));}
+          if(productRequest){event.preventDefault();void import('/product-request.js?v=v3a-efab4782db7cb3fd').then(m=>m.openProductRequest(link));}
         });
         link.addEventListener('keydown',event=>{if(event.key===' '){event.preventDefault();if(!event.repeat)link.click();}});
       }
@@ -314,8 +314,8 @@
       return link;
   }
 
-  if(new URLSearchParams(location.search).get('productRequest')==='1')void import('/product-request.js?v=v3a-1b349f0a01031bd1').then(m=>m.openProductRequest());
-  window.addEventListener('mirpanel:route-ready',event=>{if(event.detail?.path==='/'&&new URLSearchParams(location.search).get('productRequest')==='1')void import('/product-request.js?v=v3a-1b349f0a01031bd1').then(m=>m.openProductRequest());});
+  if(new URLSearchParams(location.search).get('productRequest')==='1')void import('/product-request.js?v=v3a-efab4782db7cb3fd').then(m=>m.openProductRequest());
+  window.addEventListener('mirpanel:route-ready',event=>{if(event.detail?.path==='/'&&new URLSearchParams(location.search).get('productRequest')==='1')void import('/product-request.js?v=v3a-efab4782db7cb3fd').then(m=>m.openProductRequest());});
 
   function showBannerFailure(){
     const layout=document.getElementById('homeHero');if(!layout||layout.querySelector('[data-media-retry]'))return;

@@ -40,6 +40,8 @@ async function open({width=390,userAgent,selection,payment,blockScripts=false,ba
   if(p==='/api/payments/epoint/status')return route.fulfill({json:{purchaseMethods:{card:true,birbank:true,m10:true}}});
   if(p==='/api/payments/epoint/checkout')return route.fulfill({json:state.payment});
   if(p==='/api/payments/shop/payment-selection'){checks.push(url.searchParams.get('check'));return route.fulfill({json:{id:ref,items:[line],checkoutConsentVersion,consentAccepted:true,method:'birbank',...state.selection}});}
+  // GQ-1: the return closes the attempt on the server.
+  if(p==='/api/payments/shop/payment-abandon'){if(state.selection?.status==='pending')state.selection={status:'failed',closedByCustomer:true,canSwitch:true,quote};return route.fulfill({json:{id:ref,status:'failed',closed:true,canSwitch:true}});}
   if(p==='/api/payments/shop/epoint'){posted.push(['epoint',request.postDataJSON()]);return route.fulfill({json:{id:ref,method:'birbank',paymentUrl:'/odenis/epoint/odeme?ref='+ref,providerRedirect:'https://epoint.az/wallet/pay-with-wallet/bir_bank?payload=qa'}});}
   if(p==='/api/payments/shop/checkout'){
    if(request.method()==='POST')posted.push(['wallet',request.postDataJSON()]);
@@ -52,6 +54,8 @@ async function open({width=390,userAgent,selection,payment,blockScripts=false,ba
  });
  return {page,context,posted,checks,state,shot:async name=>{if(out)await page.screenshot({path:join(out,name+'-'+width+'.png')});}};
 }
+const cancelled='Əvvəlki ödəniş ləğv edildi. İstədiyiniz üsulu seçin.';
+const noOldUi=async page=>assert.doesNotMatch(await page.locator('body').innerText(),/Ödənişə davam et|Vəziyyəti yoxla|Əvvəlki ödəniş yoxlanılır/);
 const each=(list,fn)=>Promise.all(list.map(fn));
 async function stalledWithin8s(page,started,root='[data-payment-stalled]'){
  const box=page.locator(root);await box.waitFor({timeout:12000});
@@ -69,23 +73,20 @@ test('CSP allows exactly the inline fallback text',async()=>{
  }
 });
 
-test('open payment: message, continue and check buttons; the check asks the bank again',{timeout:60000},()=>each([390,1920],async width=>{
- const {page,context,posted,checks,state,shot}=await open({width,selection:{status:'pending',recovery:'bank_pending',canResume:true,quote:null}});
+test('returned payment: one line, no buttons, the order button works; an approved payment stays closed',{timeout:60000},()=>each([390,1920],async width=>{
+ const {page,context,posted,state,shot}=await open({width,selection:{status:'pending',canResume:true,quote}});
  await page.goto(host+'/odenis?paymentReturn='+ref);
- const status=page.locator('.checkout-bank-status');await status.getByText(/Əvvəlki ödəniş yoxlanılır/).waitFor();
- const resume=status.getByRole('link',{name:'Ödənişə davam et'});await resume.waitFor();
- assert.equal(await resume.getAttribute('href'),'/odenis/epoint/odeme?ref='+ref);
- assert.equal(await page.locator('.checkout-final-submit').isDisabled(),true);
- assert.equal(await status.evaluate(n=>n.querySelector('[data-payment-check-text]').getBoundingClientRect().bottom<=n.querySelector('a').getBoundingClientRect().top),true,'buttons do not cover the text');
- await status.scrollIntoViewIfNeeded();await shot('gozleme');
- // The bank then says "not paid": choosing a method opens again.
- state.selection={status:'failed',cancelled:true,canSwitch:true,quote};
- const before=checks.filter(x=>x==='1').length;
- await status.getByRole('button',{name:'Vəziyyəti yoxla'}).click();
- await page.getByText('Ödəniş ləğv edildi. Kartdan pul tutulmayıb.').waitFor();
- assert.equal(checks.filter(x=>x==='1').length,before+1);
+ await page.getByText(cancelled,{exact:true}).waitFor();await noOldUi(page);
  await page.waitForFunction(()=>!document.querySelector('.checkout-final-submit').disabled);
+ await page.locator('.checkout-return-note').scrollIntoViewIfNeeded();await shot('legv-edildi');
+ assert.equal(await page.locator('.checkout-return-note button,.checkout-return-note a').count(),0);
  assert.equal(posted.length,0);await context.close();
+ const second=await open({width,selection:{status:'pending',confirming:true,quote:null}});
+ await second.context.route('**/payment-abandon',route=>route.fulfill({json:{id:ref,status:'pending',closed:false,confirming:true}}));
+ await second.page.goto(host+'/odenis?paymentReturn='+ref);
+ const status=second.page.locator('.checkout-bank-status');await status.getByText('Ödənişiniz təsdiqlənir, yenidən ödəməyin.',{exact:true}).waitFor();
+ assert.equal(await status.locator('a,button').count(),0);assert.equal(await second.page.locator('.checkout-final-submit').isDisabled(),true);
+ await status.scrollIntoViewIfNeeded();await second.shot('tesdiqlenir');await noOldUi(second.page);await second.context.close();
 }));
 
 test('credited payment: exact message, one tap pays the same basket from the balance, nothing automatic',{timeout:60000},()=>each([390,1920],async width=>{
@@ -115,9 +116,10 @@ test('Birbank page never opens: our page answers within 8 s and keeps the order 
  await stalledWithin8s(page,started,'.checkout-page-stalled');
  assert.equal(posted.length,1);assert.equal(await page.locator('.checkout-final-submit').isDisabled(),true);
  if(agent!=='android'&&agent!=='whatsapp'&&agent!=='instagram')await shot('sehife-acilmadi');
- // Another method still obeys the double-payment rule.
+ // Another method: this attempt is closed and the choice is open at once.
  await page.getByRole('button',{name:'Başqa üsulla ödə'}).click();
- await page.locator('.checkout-bank-status').getByText(/Əvvəlki ödəniş yoxlanılır/).waitFor();
+ await page.getByText(cancelled,{exact:true}).waitFor();await noOldUi(page);
+ await page.waitForFunction(()=>!document.querySelector('.checkout-final-submit').disabled);
  assert.equal(posted.length,1);await context.close();
 }));
 
@@ -136,7 +138,7 @@ test('payment page: missing scripts or a silent bank frame are answered within 8
  });
 }));
 
-test('epoint.az itself is white: Back returns to the open payment with its buttons',{timeout:60000},async()=>{
+test('epoint.az itself is white: Back opens the choice again',{timeout:60000},async()=>{
  const {page,context,posted}=await open({userAgent:agents.android,bank:'white',selection:{status:'pending',recovery:'bank_pending',canResume:true,quote:null}});
  await page.goto(host+'/odenis');
  const terms=page.locator('.checkout-consent input');await terms.waitFor();await page.waitForFunction(()=>!document.querySelector('.checkout-consent input').disabled);await terms.check();
@@ -144,7 +146,7 @@ test('epoint.az itself is white: Back returns to the open payment with its butto
  await page.waitForFunction(()=>!document.querySelector('.checkout-final-submit').disabled);
  await page.locator('.checkout-final-submit').evaluate(b=>b.click());await page.waitForURL(/epoint\.az/);
  await page.goBack({waitUntil:'commit'});
- const status=page.locator('.checkout-bank-status');await status.getByText(/Əvvəlki ödəniş yoxlanılır/).waitFor();
- await status.getByRole('link',{name:'Ödənişə davam et'}).waitFor();await status.getByRole('button',{name:'Vəziyyəti yoxla'}).waitFor();
+ await page.getByText(cancelled,{exact:true}).waitFor();await noOldUi(page);
+ await page.waitForFunction(()=>!document.querySelector('.checkout-final-submit').disabled);
  assert.equal(posted.length,1);await context.close();
 });

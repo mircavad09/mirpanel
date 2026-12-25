@@ -5,7 +5,8 @@ const enabledTrigger=(relation,name)=>`exists(select 1 from pg_trigger where tgr
 const validatedCheck=(relation,name)=>`exists(select 1 from pg_constraint where conrelid=to_regclass('${relation}') and conname='${name}' and contype='c' and convalidated and pg_get_constraintdef(oid) like '%birbank%')`;
 const purchases='mirpanel_community.epoint_purchases';
 const purchaseFee=validatedCheck(purchases,'epoint_purchase_fee_method');
-export const checkoutGuard=validatedCheck('mirpanel_community.epoint_checkout_requests','epoint_checkout_requests_method_check');
+export const checkoutGuard=validatedCheck('mirpanel_community.epoint_checkout_requests','epoint_checkout_requests_method_check')+
+ " and exists(select 1 from pg_attribute where attrelid=to_regclass('mirpanel_community.epoint_checkout_requests') and attname='customer_confirmed_at' and not attisdropped)";
 export const purchaseGuards=[
  enabledTrigger('public.payment_orders','guard_epoint_order'),
  enabledTrigger('mirpanel_community.customer_order_deliveries','guard_held_delivery'),

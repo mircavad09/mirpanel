@@ -4,6 +4,7 @@ import {checkoutGuard} from './epoint-schema.mjs';
 import {deliveryLines,deliveryRecords} from './community/order-delivery.mjs';
 import {ensureBalanceNumbers} from './balance-operation-numbers.mjs';
 import {walletWinner,lateCreditedCents} from './payment-return-family.mjs';
+import {CONFIRMING_MESSAGE,CUSTOMER_CLOSED,awaitingConfirmation} from './epoint-late-payment.mjs';
 import {createHash} from 'node:crypto';
 import {registerEpointWalletIntent} from './epoint-result.mjs';
 import {parseTopupCents,topupAmountText,TOPUP_MIN_CENTS,TOPUP_MAX_CENTS} from './community/public/topup-amount.js';
@@ -42,6 +43,7 @@ export function ensureEpointCheckout(pool){
      alter table mirpanel_community.epoint_checkout_requests add column if not exists attempt_family uuid;
      alter table mirpanel_community.epoint_checkout_requests add column if not exists excess_paid_at timestamptz;
      alter table mirpanel_community.epoint_checkout_requests add column if not exists excess_winner uuid;
+     alter table mirpanel_community.epoint_checkout_requests add column if not exists customer_confirmed_at timestamptz;
      create index if not exists epoint_attempt_family_idx on mirpanel_community.epoint_checkout_requests(attempt_family);
      create table if not exists mirpanel_community.epoint_excess_payments(
       payment_id uuid primary key references mirpanel_community.epoint_checkout_requests(id),
@@ -66,7 +68,7 @@ export function ensureEpointCheckout(pool){
       and (select count(*) from pg_attribute where attrelid=to_regclass('mirpanel_community.epoint_checkout_requests') and not attisdropped and attname=any(array[
        'method','wallet_id','candidate_transaction','provider_trace','provider_issue','recovery_hold','result_status','result_code','result_checked_at','customer_left_at',
        'cart_return_check_until','previous_attempt','abandoned_at','abandon_reason','attempt_family','excess_paid_at','excess_winner','next_check_at','check_started_at',
-       'check_failures','status_checks','purpose'])) = 22
+       'check_failures','status_checks','purpose','customer_confirmed_at'])) = 23
       and (select count(*) from pg_index where indisvalid and indexrelid in (
        to_regclass('mirpanel_community.epoint_attempt_family_idx'),
        to_regclass('mirpanel_community.epoint_checkout_one_successor_idx'),
@@ -145,7 +147,7 @@ export async function startEpointCheckout(pool,user,body,{env=process.env,send=f
  await pool.query('update mirpanel_community.epoint_checkout_requests set attempt_family=coalesce((select coalesce(attempt_family,id) from mirpanel_community.epoint_checkout_requests where id=$2),id) where id=$1',[id,previous||null]);
  const orderId='mp_ep_'+id;
  const payload={public_key:env.EPOINT_PUBLIC_KEY.trim(),amount:widget||wallet?cents/100:topupAmountText(cents),order_id:orderId,description:purchase?'MirPanel sifariş ödənişi':'MirPanel balans artırma'};
- if(!widget)Object.assign(payload,{currency:'AZN',language:'az',success_redirect_url:origin+'/odenis/epoint/ugurlu?ref='+id,error_redirect_url:origin+'/odenis/epoint/ugursuz?ref='+id});
+ if(!widget)Object.assign(payload,{currency:'AZN',language:'az',success_redirect_url:origin+'/odenis/epoint/ugurlu?ref='+id+'&bank=1',error_redirect_url:origin+'/odenis/epoint/ugursuz?ref='+id});
  if(wallet){payload.wallet_id=method==='m10'?walletId:Number(walletId);delete payload.success_redirect_url;delete payload.error_redirect_url;}
  const key=env.EPOINT_PRIVATE_KEY.trim();
  let answer;
@@ -199,8 +201,10 @@ export async function readEpointCheckout(pool,user,id){
  if(typeof id!=='string'||!uuid.test(id))throw fail(400,'Ödəniş identifikatoru düzgün deyil.');
  const present=(await pool.query("select to_regclass('mirpanel_community.epoint_checkout_requests') requests,to_regclass('mirpanel_community.epoint_wallet_intents') intents")).rows[0];
  if(!present.requests)throw fail(404,'Ödəniş tapılmadı.');
- const row=(await pool.query("select state,cents,redirect_url,to_jsonb(r)->>'check_failures' check_failures,to_jsonb(r)->>'provider_issue' provider_issue,to_jsonb(r)->>'candidate_transaction' candidate_transaction,to_jsonb(r)->>'provider_trace' provider_trace,to_jsonb(r)->>'abandoned_at' as abandoned_at,to_jsonb(r)->>'abandon_reason' as abandon_reason,to_jsonb(r)->>'purpose' as purpose,to_jsonb(r)->>'result_status' as result_status,to_jsonb(r)->>'result_code' as result_code,to_jsonb(r)->>'method' as method from mirpanel_community.epoint_checkout_requests r where id=$1 and user_id=$2",[id,user])).rows[0];
+ const row=(await pool.query("select state,cents,redirect_url,to_jsonb(r)->>'check_failures' check_failures,to_jsonb(r)->>'provider_issue' provider_issue,to_jsonb(r)->>'candidate_transaction' candidate_transaction,to_jsonb(r)->>'provider_trace' provider_trace,to_jsonb(r)->>'abandoned_at' as abandoned_at,to_jsonb(r)->>'abandon_reason' as abandon_reason,to_jsonb(r)->>'customer_confirmed_at' as customer_confirmed_at,to_jsonb(r)->>'result_checked_at' as result_checked_at,to_jsonb(r)->>'purpose' as purpose,to_jsonb(r)->>'result_status' as result_status,to_jsonb(r)->>'result_code' as result_code,to_jsonb(r)->>'method' as method from mirpanel_community.epoint_checkout_requests r where id=$1 and user_id=$2",[id,user])).rows[0];
  if(!row)throw fail(404,'Ödəniş tapılmadı.');
+ // closedByCustomer: "Ləğv edilib" for the customer; providerStatus stays the bank's own.
+ const closed=row.abandon_reason===CUSTOMER_CLOSED,attempt={...(closed?{closedByCustomer:true}:{}),...(awaitingConfirmation(row)?{confirming:true}:{})};
  if(row.purpose==='purchase'){
   const p=(await pool.query(`select p.*,o.order_code,o.payment_confirmed,coalesce((o.checkout_snapshot->'epointPayment'->>'fulfillmentHold')::boolean,false) fulfillment_hold from mirpanel_community.epoint_purchases p join public.payment_orders o on o.id=p.order_id where p.id=$1 and p.user_id=$2`,[id,user])).rows[0];
   if(!p)throw fail(503,'Sifariş ödənişi yoxlanmadı.');
@@ -215,7 +219,7 @@ export async function readEpointCheckout(pool,user,id){
   const delivered=!stored.fulfillment_cancellation&&deliveryLines(stored).every((line,i)=>records.filter(r=>r.line_index===i).reduce((n,r)=>n+r.quantity,0)>=line.quantity);
   const openingFailed=row.state==='declined'&&!row.candidate_transaction;
   const creditedCents=!p.paid_at&&row.result_status==='success'?await lateCreditedCents(pool,user,id):null;
-  return {...(creditedCents!==null?{creditedCents}:{}),canResume:row.state==='ready'&&!!row.redirect_url&&!row.abandoned_at,attemptAbandoned:!!row.abandoned_at,attemptClosed:['not_issued','customer_returned'].includes(row.abandon_reason)||['failed','error','returned'].includes(row.result_status),openingFailed,verificationUnavailable:Number(row.check_failures)>0,openingExpired:row.result_status==='error'&&row.result_code==='TIMEOUT',deliveryStatus:delivered?'completed':'preparing',...openingInfo(row),purpose:'purchase',status:p.paid_at&&p.payment_confirmed?'success':['failed','error','returned'].includes(row.result_status)||openingFailed||row.abandon_reason==='customer_returned'?'failed':'pending',providerStatus:row.result_status,...(['failed','error'].includes(row.result_status)&&['180','canceled','cancelled'].includes(row.result_code)?{cancelled:true}:{}),cents:Number(p.cents),orderId:p.order_id,orderCode:p.order_code,checkoutId:p.id,fulfillmentState:p.state,fulfillmentHold:p.fulfillment_hold===true};
+  return {...attempt,...(creditedCents!==null?{creditedCents}:{}),canResume:row.state==='ready'&&!!row.redirect_url&&!row.abandoned_at&&!attempt.confirming,attemptAbandoned:!!row.abandoned_at,attemptClosed:['not_issued','customer_returned',CUSTOMER_CLOSED].includes(row.abandon_reason)||['failed','error','returned'].includes(row.result_status),openingFailed,verificationUnavailable:Number(row.check_failures)>0,openingExpired:row.result_status==='error'&&row.result_code==='TIMEOUT',deliveryStatus:delivered?'completed':'preparing',...openingInfo(row),purpose:'purchase',status:p.paid_at&&p.payment_confirmed?'success':['failed','error','returned'].includes(row.result_status)||openingFailed||closed||row.abandon_reason==='customer_returned'?'failed':'pending',providerStatus:row.result_status,...(['failed','error'].includes(row.result_status)&&['180','canceled','cancelled'].includes(row.result_code)?{cancelled:true}:{}),cents:Number(p.cents),orderId:p.order_id,orderCode:p.order_code,checkoutId:p.id,fulfillmentState:p.state,fulfillmentHold:p.fulfillment_hold===true};
  }
  if(present.intents){
   const winner=(await pool.query(`select i.id from mirpanel_community.epoint_wallet_intents i join mirpanel_community.epoint_checkout_requests q on q.id=i.id
@@ -224,8 +228,8 @@ export async function readEpointCheckout(pool,user,id){
   if(winner)return {...await readEpointCheckout(pool,user,winner.id),settledCheckoutId:winner.id};
  }
  if(row.state==='declined')return {status:'failed',purpose:'topup'};
- const providerStatus={purpose:'topup',...(row.result_status==='error'&&row.result_code==='TIMEOUT'?{openingExpired:true}:{}),attemptAbandoned:!!row.abandoned_at,attemptClosed:row.abandon_reason==='not_issued'||['failed','error','returned'].includes(row.result_status),...openingInfo(row),providerStatus:row.result_status||'new',...(['failed','error'].includes(row.result_status)&&['180','canceled','cancelled'].includes(row.result_code)?{cancelled:true}:{})};
- if(!present.intents)return {status:['failed','error','returned'].includes(row.result_status)?'failed':'pending',...providerStatus};
+ const providerStatus={purpose:'topup',...attempt,...(row.result_status==='error'&&row.result_code==='TIMEOUT'?{openingExpired:true}:{}),attemptAbandoned:!!row.abandoned_at,attemptClosed:closed||row.abandon_reason==='not_issued'||['failed','error','returned'].includes(row.result_status),...openingInfo(row),providerStatus:row.result_status||'new',...(['failed','error'].includes(row.result_status)&&['180','canceled','cancelled'].includes(row.result_code)?{cancelled:true}:{})};
+ if(!present.intents)return {status:closed||['failed','error','returned'].includes(row.result_status)?'failed':'pending',...providerStatus};
  const intent=(await pool.query('select status,credited_at,cents from mirpanel_community.epoint_wallet_intents where id=$1 and user_id=$2',[id,user])).rows[0];
  if(intent?.status==='success'&&intent.credited_at&&Number(intent.cents)===row.cents){
   const credit=(await pool.query("select after_cents,cents from mirpanel_community.wallet_ledger where user_id=$1 and request_id=$2 and kind='topup_credit'",[user,id])).rows[0];
@@ -236,7 +240,7 @@ export async function readEpointCheckout(pool,user,id){
  const terminal=['failed','error','returned'];
  // A signed hosted-card callback can update the intent before the background lookup updates the request.
  const finalStatus=terminal.includes(row.result_status)?row.result_status:terminal.includes(intent?.status)?intent.status:null;
- return {status:finalStatus?'failed':'pending',...providerStatus,...(finalStatus?{providerStatus:finalStatus}:{})};
+ return {status:finalStatus||closed?'failed':'pending',...providerStatus,...(finalStatus?{providerStatus:finalStatus}:{})};
 }
 
 export async function readEpointPayment(pool,user,id,{env=process.env}={}){
@@ -248,7 +252,7 @@ export async function readEpointPayment(pool,user,id,{env=process.env}={}){
  const widget=['apple-pay','google-pay'].includes(row.method);
  if(row.state==='ready'&&status.status==='pending'&&!status.attemptAbandoned)await requireCheckoutAccount(pool,user);
  const failureCode=row.result_code;
- const pending= row.state==='ready'&&status.status==='pending'&&!status.attemptAbandoned;
+ const pending= row.state==='ready'&&status.status==='pending'&&!status.attemptAbandoned&&!status.confirming;
  let redirect;
  if(pending&&row.method==='birbank'){
   const opening=inspectWalletOpening({transaction:'checked',redirect_url:row.redirect_url},{requireBirbank:true});
@@ -264,14 +268,14 @@ export async function requireResolvedEpoint(pool,user,id,{env=process.env,send=f
  let s=await readEpointCheckout(pool,user,id);
  // Already-verified outcomes must not wait on another network round trip.
  // The purchase write guard still re-checks settlement under its lock.
- if(s.status!=='success'&&!s.attemptClosed){
-  const {reconcileEpoint}=await import('./epoint-reconcile.mjs');
-  await reconcileEpoint(pool,id,{env,send,user,force:true}).catch(()=>{});
+ if(s.status==='pending'){
+  // Choosing a method after an earlier attempt is a return from that attempt.
+  await leaveEpointPayment(pool,user,id,{env,send});
   s=await readEpointCheckout(pool,user,id);
  }
  if(s.status==='success')throw Object.assign(fail(409,'Bu ödəniş artıq təsdiqlənib. Yeni ödəniş yaradılmadı.'),{code:'PAYMENT_ALREADY_PAID'});
  if(allowSwitch&&old.abandoned_at)return s;
- if(s.status!=='failed'||purpose==='purchase'&&!s.attemptClosed&&!s.openingFailed)throw Object.assign(fail(409,'Əvvəlki ödənişin nəticəsi hələ yoxlanılır. İkinci ödəniş yaradılmadı. Mövcud ödənişlə davam edə bilərsiniz.'),{code:'PAYMENT_PREVIOUS_PENDING'});
+ if(s.status!=='failed'||purpose==='purchase'&&!s.attemptClosed&&!s.openingFailed)throw Object.assign(fail(409,CONFIRMING_MESSAGE),{code:'PAYMENT_PREVIOUS_PENDING'});
  return s;
 }
 export async function readAppleCheckout(pool,user,id){
@@ -306,13 +310,14 @@ export async function leaveEpointPayment(pool,user,id,options={}){
 }
 
 // Balance payment after an unfinished card/Birbank attempt. Ask Epoint live (existing
-// status query). Paid → PAYMENT_ALREADY_PAID. Not final → 409 and nothing is charged:
-// "new" is not a refusal, the customer may still be confirming in the bank app.
-export const WALLET_RECHECK_MESSAGE='Əvvəlki kart ödənişiniz hələ bankda yoxlanılır. 2 dəqiqə sonra yenidən cəhd edin.';
+// status query, at most 3 s). Paid → PAYMENT_ALREADY_PAID. Already approved by the
+// customer → 409 and nothing is charged. Otherwise the attempt is closed.
+export const WALLET_RECHECK_MESSAGE=CONFIRMING_MESSAGE;
 export async function verifyAttemptsForWallet(pool,user,ids,{env=process.env,send=fetch}={}){
  const {reconcileEpoint}=await import('./epoint-reconcile.mjs');
+ await Promise.all(ids.slice(0,4).map(id=>reconcileEpoint(pool,id,{env,send,user,force:true,timeoutMs:3000}).catch(()=>{})));
  for(const id of ids){
-  await reconcileEpoint(pool,id,{env,send,user,force:true}).catch(()=>{});
+  await leaveEpointPayment(pool,user,id,{env,send,checked:true});
   const s=await readEpointCheckout(pool,user,id);
   if(s.status==='success')throw Object.assign(fail(409,'Bu ödəniş artıq təsdiqlənib. Yeni ödəniş yaradılmadı.'),{code:'PAYMENT_ALREADY_PAID',paymentRef:id});
   if(!s.attemptClosed)throw Object.assign(fail(409,WALLET_RECHECK_MESSAGE),{code:'PAYMENT_PREVIOUS_PENDING',paymentRef:id});

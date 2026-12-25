@@ -11,11 +11,14 @@ function cents(value){
 }
 const checkableOpening="(state='ready' or state='declined' and purpose='purchase' and candidate_transaction is not null or state='creating' and (candidate_transaction is not null or abandoned_at is not null or purpose='purchase' and method in ('card','birbank','apple-pay','google-pay','m10'))) and (candidate_transaction is not null or method in ('apple-pay','google-pay') or purpose='purchase' and method in ('card','birbank','m10') or state='creating' and abandoned_at is not null)";
 const requests='mirpanel_community.epoint_checkout_requests';
+const finalStatuses=['new','success','failed','error','server_error','returned'];
+// The wait is bounded even when the transport itself ignores the abort signal.
+function bounded(task,ms){let timer;return Promise.race([task,new Promise((_,no)=>{timer=setTimeout(()=>no(fail(503,'Provayder vaxtında cavab vermədi.')),ms+100);})]).finally(()=>clearTimeout(timer));}
 async function orphanedSuccess(pool){
  const {rows:[{present}]}=await pool.query("select to_regclass('mirpanel_community.epoint_purchases') present");
  return present?`(purpose='purchase' and exists(select 1 from mirpanel_community.epoint_purchases p join public.payment_orders o on o.id=p.order_id where p.id=q.id and p.paid_at is null and not o.payment_confirmed))`:'false';
 }
-export async function reconcileEpoint(pool,id,{env=process.env,send=fetch,user=null,force=false,interactive=false,automatic=false}={}){
+export async function reconcileEpoint(pool,id,{env=process.env,send=fetch,user=null,force=false,interactive=false,automatic=false,timeoutMs=12000}={}){
  const exists=(await pool.query("select exists(select 1 from information_schema.columns where table_schema='mirpanel_community' and table_name='epoint_checkout_requests' and column_name='candidate_transaction') present")).rows[0].present;
  if(!exists)return;
  await ensureEpointCheckout(pool);
@@ -32,7 +35,7 @@ export async function reconcileEpoint(pool,id,{env=process.env,send=fetch,user=n
  if(!row)return;
  try{
   let byOrder=!row.candidate_transaction;
-  const status=params=>epointPost('get-status',params,{env,send});
+  const status=params=>bounded(epointPost('get-status',params,{env,send,timeoutMs}),timeoutMs);
   let result=await status(byOrder?{order_id:'mp_ep_'+id}:{transaction:row.candidate_transaction});
   if(!byOrder&&row.purpose==='purchase'&&result.status==='server_error'&&result.message==='record not found'){
    byOrder=true;result=await status({order_id:'mp_ep_'+id});
@@ -51,7 +54,14 @@ export async function reconcileEpoint(pool,id,{env=process.env,send=fetch,user=n
   if(cents(result.amount)!==Number(row.cents))throw fail(409,'Epoint məbləği uyğun deyil.');
   const evidence=sanitizeEpointEvidence(result);
   result=normalizeEpointOutcome(result);
-  if(!['new','success','failed','error','server_error','returned'].includes(result.status))throw fail(503,'Epoint yekun vəziyyəti təsdiqləmədi.');
+  // An intermediate answer ("processing"): the bank already has the customer's
+  // approval. Not a result, but this attempt may no longer be closed.
+  if(/^[a-z][a-z_ -]{1,39}$/.test(result.status)&&!finalStatuses.includes(result.status)){
+   await pool.query(`update ${requests} set customer_confirmed_at=clock_timestamp(),candidate_transaction=coalesce(candidate_transaction,$2),check_failures=0,
+    provider_issue=$3,next_check_at=clock_timestamp()+interval '30 seconds' where id=$1 and result_status='new' and (candidate_transaction is null or candidate_transaction=$2)`,[id,result.transaction,'Bank ödənişi emal edir ('+result.status+')']);
+   return;
+  }
+  if(!finalStatuses.includes(result.status))throw fail(503,'Epoint yekun vəziyyəti təsdiqləmədi.');
   const rawCode=String(result.code??'');
   const code=/^\d{1,3}$/.test(rawCode)?rawCode.padStart(3,'0'):['canceled','cancelled','succeeded','TIMEOUT','3DS_AUTH_FAIL'].includes(rawCode)?rawCode:null;
   if(result.status==='success'&&code!=='000'&&!(code==='succeeded'&&result.order_id==='mp_ep_'+id))throw fail(409,'Epoint bank təsdiqi uyğun deyil.');

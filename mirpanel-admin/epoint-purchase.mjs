@@ -1,6 +1,7 @@
 import {capturePaymentFee,feeCents} from './payment-fees.mjs';
 import {ensureBalanceNumbers} from './balance-operation-numbers.mjs';
 import {providerCancellationInfo} from './order-cancellation-info.mjs';
+import {CUSTOMER_CLOSED,paidSinceClosed,closedInFamily,reserveClosedOrder,notifyLateCredit} from './epoint-late-payment.mjs';
 import {walletWinner,lateCreditKey,lateCreditedCents} from './payment-return-family.mjs';
 export {lateCreditKey};
 import {readFile} from 'node:fs/promises';
@@ -45,13 +46,22 @@ export async function settlePurchase(c,result){
  // This order can no longer be completed: the attempt was closed for another
  // payment, or the bank had refused it and the same purchase was then paid
  // another way. The money goes to the MirPanel balance once, never twice.
- if(request&&!p.paid_at&&(request.abandon_reason==='customer_returned'||
-  ['failed','error','returned'].includes(request.result_status)&&await paidAnotherWay(c,p,request))){
+ const closed=request?.abandon_reason===CUSTOMER_CLOSED;
+ let credit=!!request&&!p.paid_at&&(request.abandon_reason==='customer_returned'||
+  ((closed||['failed','error','returned'].includes(request.result_status)||await closedInFamily(c,p,request))&&await paidAnotherWay(c,p,request))||
+  closed&&await paidSinceClosed(c,p,request));
+ // Nothing else was paid: the order itself is completed, if it can still be delivered.
+ if(!credit&&closed&&!p.paid_at&&request.user_id===p.user_id){
+  const closedOrder=(await c.query('select * from public.payment_orders where id=$1 for update',[p.order_id])).rows[0];
+  if(closedOrder&&!await reserveClosedOrder(c,p,closedOrder))credit=true;
+ }
+ if(credit){
   if(request.user_id!==p.user_id||Number(request.cents)!==Number(p.cents))throw fail(409,'Sifariş ödənişinin əlaqəsi təsdiqlənmədi.');
   const {postLedger}=await import('./shop.mjs');
   const entry=await postLedger(c,{actor:p.user_id,user:p.user_id,key:lateCreditKey(p.id),cents:Number(p.cents),kind:'purchase_refund',reason:'Bağlanmış ödəniş cəhdi bankda sonradan təsdiqləndi — məbləğ MirPanel balansına yazıldı'});
   await c.query("update mirpanel_community.epoint_checkout_requests set candidate_transaction=coalesce(candidate_transaction,$2),recovery_hold=true,provider_issue='Gec təsdiq — məbləğ balansa yazılıb, sifariş təhvil verilmir' where id=$1",[p.id,result.transaction]);
   await c.query("insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('system','epoint','payment.late_success_credited','order',$1,$2)",[p.order_id,{paymentId:p.id,cents:Number(p.cents),transaction:result.transaction}]);
+  await notifyLateCredit(c,{user:p.user_id,id:p.id,cents:Number(p.cents)});
   console.info('LATE_SUCCESS_CREDITED',JSON.stringify({ref:p.id,cents:Number(p.cents),transaction:result.transaction,ledger:!!entry}));
   return true;
  }
@@ -110,16 +120,15 @@ export async function recordPurchaseStatus(pool,id,status,code){
  }
  await c.query('commit');}catch(e){await c.query('rollback');throw e;}finally{c.release();}
 }
-// The customer is back on the cart: ask Epoint. Only a final bank answer ends
-// the attempt. "new" or no answer proves nothing (the customer may be confirming
-// in the bank app right now), so the order and its reservation stay open.
-export async function checkReturnedPurchase(pool,user,id,{env=process.env,send}={}){
+// The customer is back on the cart: ask Epoint. This check itself closes nothing;
+// abandonPurchaseAttempt does, after it.
+export async function checkReturnedPurchase(pool,user,id,{env=process.env,send,timeoutMs=12000}={}){
  const row=(await pool.query(`select q.result_status,p.paid_at from mirpanel_community.epoint_checkout_requests q
   join mirpanel_community.epoint_purchases p on p.id=q.id and p.user_id=q.user_id where q.id=$1 and q.user_id=$2 and q.purpose='purchase'`,[id,user])).rows[0];
  if(!row||row.paid_at)return;
  const {reconcileEpoint}=await import('./epoint-reconcile.mjs');
  await pool.query('update mirpanel_community.epoint_checkout_requests set next_check_at=clock_timestamp(),check_started_at=null where id=$1 and user_id=$2',[id,user]);
- await reconcileEpoint(pool,id,{env,user,force:true,...(send?{send}:{})}).catch(()=>{});
+ await reconcileEpoint(pool,id,{env,user,force:true,timeoutMs,...(send?{send}:{})}).catch(()=>{});
 }
 export async function drainEpointPurchases(pool,config){
  if(!(await pool.query("select to_regclass('mirpanel_community.epoint_purchases') present")).rows[0].present)return;
