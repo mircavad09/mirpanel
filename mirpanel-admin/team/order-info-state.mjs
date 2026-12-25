@@ -12,7 +12,7 @@ export async function orderResponseTimes(db,ids){
  if(!tables.info)return map;
  const {rows}=await db.query(`select r.order_id,
   max(coalesce((to_jsonb(r)->>'problem_requested_at')::timestamptz,r.created_at)) filter(where r.status='waiting_customer') requested_at,
-  max(r.created_at) filter(where r.status='waiting_customer') waiting_since,
+  min(coalesce((to_jsonb(r)->>'problem_requested_at')::timestamptz,r.created_at)) filter(where r.status='waiting_customer') waiting_since,
   max(coalesce((to_jsonb(r)->>'customer_responded_at')::timestamptz,case when r.status='customer_updated' then r.updated_at end,
    ${tables.audit?`(select max(a.created_at) from ${S}team_audit_log a where a.target=r.order_id::text and a.action='order.customer-update' and a.created_at>=r.created_at and a.created_at<=r.updated_at)`:'null::timestamptz'})) responded_at
  from ${S}order_info_requests r where r.order_id=any($1::uuid[]) group by r.order_id`,[ids]);

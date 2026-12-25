@@ -214,13 +214,17 @@ async function transcript(c,t,q={},v={},targets=null){
   if(last){const a=team.get(last.id)||(await teamAuthors(c,[last.id])).get(last.id)||(last.owner?await ownerAuthor(c):null);
    if(!v.staff)lastStaffMessage={name:a?.name||last.name||'Əməkdaş',avatarUrl:a?.avatar||(last.avatar_path?avatarSource(last):null),createdAt:last.created_at};
    if(t.mode==='agent'&&!head){if(a)head={name:a.name,key:a.key,avatar:a.avatar||null};else if(last.name)head={name:last.name,key:null,avatar:null};}}}
- const redirect=t.mode==='agent'&&t.assigned_to?(await c.query(`select a.created_at from ${S}support_actions a
-  where a.thread_id=$1 and a.kind='redirect-owner' and a.target_id=$2 and a.created_at>=coalesce(
+ const assignment=t.mode==='agent'&&t.assigned_to?(await c.query(`select a.kind,a.target_id,a.created_at from ${S}support_actions a
+  where a.thread_id=$1 and (a.kind='redirect-owner' and a.target_id=$2 or a.kind='claim' and a.actor_id=$2 and a.target_id is not null)
+  and a.created_at>=coalesce(
    (select max(created_at) from ${S}support_messages where thread_id=$1 and sender='staff'),'-infinity'::timestamptz)
-  order by a.created_at desc limit 1`,[t.id,t.assigned_to])).rows[0]:null;
- if(redirect){
-  head=await ownerAuthor(c);
-  if(!v.staff)lastStaffMessage={name:head.name,avatarUrl:head.avatar,createdAt:redirect.created_at};
+  order by a.created_at desc,a.id desc limit 1`,[t.id,t.assigned_to])).rows[0]:null;
+ if(assignment){
+  const assigned=await supportSessionAuthor(c,assignment.kind==='redirect-owner'?'owner':assignment.target_id);
+  if(assigned){
+   head=assigned;
+   if(!v.staff)lastStaffMessage={name:head.name,avatarUrl:head.avatar,createdAt:assignment.created_at};
+  }
  }
  let operator=null;if(t.mode==='agent'&&head){operator={name:head.name,avatarUrl:head.avatar,...(head.key?await supportOperator(c,head.key):{online:true})};}
  const lastCustomerAt=v.staff?null:(await c.query(`select created_at from ${S}support_messages where thread_id=$1 and sender='customer' order by seq desc limit 1`,[t.id])).rows[0]?.created_at??null;
@@ -701,7 +705,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
     if(t.status!=='closed'&&!t.assigned_to&&b.claimOnSend===true){
      await message(c,t,'system','Əməkdaş yazışmaya qoşuldu.');
      await c.query(`update ${S}support_threads set assigned_to=$2,status='in_progress',mode='agent' where id=$1`,[t.id,actor]);
-     await c.query(`insert into ${S}support_actions(id,thread_id,actor_id,kind) values($1,$2,$3,'claim')`,[randomUUID(),t.id,actor]);
+     await c.query(`insert into ${S}support_actions(id,thread_id,actor_id,kind,target_id) values($1,$2,$3,'claim',$4)`,[randomUUID(),t.id,actor,teamId]);
      await pushState('assignment',{thread:t.id,teamId});
      Object.assign(t,{assigned_to:actor,status:'in_progress',mode:'agent'});
     }
@@ -713,7 +717,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
    result=await transcript(c,t,{},viewer);result.acceptedClientId=b.clientId;
   }else if(['claim','transfer','redirect-owner','close','return-ai'].includes(action)){
    if(!uuid(b.requestId))throw fail(400,'Əməliyyat açarı tələb olunur.');const old=(await c.query(`select * from ${S}support_actions where id=$1`,[b.requestId])).rows[0];
-   if(old){if(old.actor_id!==actor||old.thread_id!==t.id||old.kind!==action||(action!=='redirect-owner'&&(old.target_id||null)!==(b.targetId||null)))throw fail(409,'Əməliyyat açarı artıq istifadə olunub.');}
+   if(old){if(old.actor_id!==actor||old.thread_id!==t.id||old.kind!==action||(!['redirect-owner','claim'].includes(action)&&(old.target_id||null)!==(b.targetId||null)))throw fail(409,'Əməliyyat açarı artıq istifadə olunub.');}
    else{
     if(t.status==='closed')throw fail(409,'Yazışma artıq bağlanıb.');
     if(action==='claim'){if(t.assigned_to&&t.assigned_to!==actor)throw fail(409,'Yazışmanı başqa əməkdaş götürüb.');if(t.assigned_to!==actor)await message(c,t,'system','Əməkdaş yazışmaya qoşuldu.');t.assigned_to=actor;t.status='in_progress';t.mode='agent';}
@@ -725,7 +729,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
      await message(c,t,'system',ownerRedirectNotice);t.assigned_to=target;t.status='in_progress';t.mode='agent';
     }
     else{if(!role.owner&&t.assigned_to!==actor)throw fail(403,'Bu yazışmanın icraçısı deyilsiniz.');if(action==='close'){t.status='closed';t.mode='closed';await message(c,t,'system','Yazışma bağlandı. Yeni sualınız varsa yeni müraciət aça bilərsiniz.');}else if(action==='return-ai'){if(t.ai_handoff_at)throw fail(409,'AI-a yönləndirilmiş müraciəti əvvəlcə bağlayın.');if(!customerAIAvailable())throw fail(503,'AI hazırda əlçatan deyil.');t.mode='bot';t.status='new';t.assigned_to=null;}else{if(role.scoped&&!role.owner)throw fail(403,'Söhbəti yalnız sahib ötürə bilər.');await permission(c,b.targetId);t.assigned_to=b.targetId;t.mode='agent';t.status='in_progress';await message(c,t,'system','Yazışma digər əməkdaşa ötürüldü.');}}
-    await c.query(`update ${S}support_threads set assigned_to=$2,status=$3,mode=$4,updated_at=clock_timestamp() where id=$1`,[t.id,t.assigned_to,t.status,t.mode]);await c.query(`insert into ${S}support_actions(id,thread_id,actor_id,kind,target_id) values($1,$2,$3,$4,$5)`,[b.requestId,t.id,actor,action,action==='redirect-owner'?t.assigned_to:b.targetId||null]);
+    await c.query(`update ${S}support_threads set assigned_to=$2,status=$3,mode=$4,updated_at=clock_timestamp() where id=$1`,[t.id,t.assigned_to,t.status,t.mode]);await c.query(`insert into ${S}support_actions(id,thread_id,actor_id,kind,target_id) values($1,$2,$3,$4,$5)`,[b.requestId,t.id,actor,action,action==='redirect-owner'?t.assigned_to:action==='claim'?teamId:b.targetId||null]);
     await pushState('assignment',{thread:t.id,teamId:action==='claim'?teamId:null});
    }result=await transcript(c,t,{},viewer);
   }else throw fail(404,'Əməliyyat tapılmadı.');

@@ -60,3 +60,91 @@ test('staff order details fail closed on rejected audit or blocked access',{time
   assert.equal(current.messages.filter(m=>m.body==='Mesajınız adminə yönləndirildi. Sizə cavab verəcək.').length,1);
  }finally{await f.close();}
 });
+
+test('Netflix counts and rows agree at Baku midnight on desktop and mobile',{timeout:45000},async()=>{
+ const {chromium}=await import('playwright');
+ const {mkdir}=await import('node:fs/promises');
+ const out=process.env.MIRPANEL_IS1_SHOTS;
+ const browser=await chromium.launch(process.platform==='win32'?{channel:'chrome'}:{});
+ try{
+  if(out)await mkdir(out,{recursive:true});
+  for(const width of [390,1280]){
+   const page=await browser.newPage({viewport:{width,height:850}});
+   await page.route('**/*',async route=>{
+    const pathname=new URL(route.request().url()).pathname;
+    if(pathname==='/')return route.fulfill({contentType:'text/html',body:`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><main></main><script type=module>
+    import {mountNetflixRegistry} from '/netflix-registry-admin.js';
+    const dates=['2026-12-24','2026-12-25','2026-12-26','2026-12-28','2026-12-29'];
+    const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Baku',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+    mountNetflixRegistry(document.querySelector('main'),async()=>({today,accounts:dates.map((endsOn,i)=>({id:String(i),endsOn,email:'test'+i+'@example.test',roomList:[]}))}));
+    </script>`});
+    if(!/^\/[a-z.-]+\.(js|css)$/.test(pathname))return route.fulfill({status:404});
+    try{return route.fulfill({contentType:pathname.endsWith('.js')?'text/javascript':'text/css',body:readFileSync('mirpanel-admin/public'+pathname)});}
+    catch{return route.fulfill({status:404});}
+   });
+   await page.clock.setFixedTime(new Date('2026-12-25T00:00:00+04:00'));
+   await page.goto('http://is.fixture/');
+   await page.locator('.nrAccount').last().waitFor();
+   assert.equal(await page.locator('.nrStat[data-state=expired] strong').textContent(),'1');
+   assert.equal(await page.locator('.nrStat[data-state=soon] strong').textContent(),'3');
+   assert.equal(await page.locator('.nrBadge').nth(1).textContent(),'Bu gün bitir');
+   if(out)await page.screenshot({path:out+'/netflix-'+width+'.png'});
+   await page.clock.setFixedTime(new Date('2026-12-24T23:59:00+04:00'));
+   await page.reload();await page.locator('.nrAccount').last().waitFor();
+   assert.equal(await page.locator('.nrStat[data-state=expired] strong').textContent(),'0');
+   assert.equal(await page.locator('.nrBadge').first().textContent(),'Bu gün bitir');
+   await page.close();
+  }
+ }finally{await browser.close();}
+});
+
+
+test('signed team HTTP sessions scope staff details and redirect without duplicate messages',{timeout:60000},async()=>{
+ const [{createServer},{createHmac},{supportAdminFixture},{createTeamStore},{createTeamHttp},{supportOrderDetail,supportStaff}]=await Promise.all([
+  import('node:http'),import('node:crypto'),import('../../scripts/support-admin-fixture.mjs'),
+  import('../../mirpanel-admin/team/team-store.mjs'),import('../../mirpanel-admin/team/team-http.mjs'),
+  import('../../mirpanel-admin/community/private-support.mjs')
+ ]);
+ const f=await supportAdminFixture(),{pool,security,ids,orders,id}=f;
+ const store=createTeamStore(async()=>pool), secret='synthetic IS-1 fixture key';
+ const json=(res,status,payload,headers={})=>{res.writeHead(status,{'content-type':'application/json',...headers});res.end(JSON.stringify(payload));};
+ const gate=createTeamHttp({store,secret,secure:false,json,sameOrigin:()=>true,safeEqual:(a,b)=>!!a&&a===b,
+  readRawBody:async req=>{const chunks=[];for await(const chunk of req)chunks.push(chunk);return Buffer.concat(chunks);}});
+ const prefix='/api/admin/community/support/';
+ const server=createServer(async(req,res)=>{
+  const url=new URL(req.url,'http://fixture.test');
+  try{
+   const result=await gate.gate(req,res,url.pathname);
+   if(result?.handled)return;
+   if(!result?.session)return json(res,401,{});
+   const action=url.pathname.slice(prefix.length),team=result.session.team;
+   if(action==='order')return json(res,200,await supportOrderDetail(pool,'owner',url.searchParams.get('id'),url.searchParams.get('order'),security,{team}));
+   const input=action==='redirect-owner'?{threadId:ids.a,requestId:url.searchParams.get('requestId')}:{};
+   return json(res,200,await supportStaff(pool,'owner',action,input,{}, {teamId:team.id}));
+  }catch(error){return json(res,error.status||503,{});}
+ });
+ try{
+  const owner={role:'owner',login:'fixture'};
+  const staff=await store.create(owner,{login:'support.is1',role:'staff',password:'Test-Pass-123'});
+  const seller=await store.create(owner,{login:'seller.is1',role:'seller',password:'Test-Pass-123',products:['spotify']});
+  const sign=value=>createHmac('sha256',secret).update(value);
+  const headersFor=(id,role,seconds=3600)=>{
+   const payload=Buffer.from(JSON.stringify({id,r:role,v:1,exp:Math.floor(Date.now()/1000)+seconds})).toString('base64url');
+   const cookie=payload+'.'+sign('team-session:'+payload).digest('base64url');
+   return {cookie:'mirpanel_team='+cookie,'x-csrf-token':sign('team-csrf:'+cookie).digest('hex'),'content-type':'application/json'};
+  };
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const call=(path,headers={},method='GET')=>fetch('http://127.0.0.1:'+server.address().port+prefix+path,{headers,method,...(method==='POST'?{body:JSON.stringify({threadId:ids.a,requestId:path.split('=')[1]})}:{})});
+  const staffHeaders=headersFor(staff.id,'staff'),sellerHeaders=headersFor(seller.id,'seller');
+  assert.equal((await call('order?id='+ids.a+'&order='+orders.a,staffHeaders)).status,200);
+  assert.equal((await call('order?id='+ids.a+'&order='+orders.d,staffHeaders)).status,404);
+  assert.equal((await call('order?id='+ids.a+'&order='+orders.a,sellerHeaders)).status,403);
+  assert.equal((await call('order?id='+ids.a+'&order='+orders.a)).status,401);
+  assert.equal((await call('order?id='+ids.a+'&order='+orders.a,headersFor(staff.id,'staff',-1))).status,401);
+  const redirect='redirect-owner?requestId='+id();
+  for(let attempt=0;attempt<2;attempt++)assert.equal((await call(redirect,staffHeaders,'POST')).status,200);
+  const staffList=await (await call('list',staffHeaders)).json();
+  assert(staffList.threads.some(t=>t.id===ids.a&&t.redirected));
+  assert.equal((await pool.query("select count(*)::int n from support_messages where thread_id=$1 and body='Mesajınız adminə yönləndirildi. Sizə cavab verəcək.'",[ids.a])).rows[0].n,1);
+ }finally{server.closeAllConnections();if(server.listening)await new Promise(resolve=>server.close(resolve));await f.close();}
+});
