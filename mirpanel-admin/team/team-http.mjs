@@ -241,7 +241,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
       if(b?.orderSounds!==true||b?.leave||team&&!teamViewsFor(team).some(([view])=>view==='paymentOrders'))return json(res,200,presence),true;
       let paidOrderIds=await v2.paidOrderNotices?.(team?.role==='seller'?(team.products||[]):null).catch(()=>null);
       if(team?.role==='seller'&&paidOrderIds?.length&&finance?.visibleOrderIds){
-       const visible=await finance.visibleOrderIds(team,paidOrderIds).catch(()=>new Set());
+       const visible=await finance.visibleOrderIds(team,paidOrderIds,{permitOther:true}).catch(()=>new Set());
        paidOrderIds=paidOrderIds.filter(id=>visible.has(id));
       }
       return json(res,200,{...presence,paidOrderIds}),true;

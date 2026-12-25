@@ -48,7 +48,7 @@ export async function problemChoices(c,user,loadCatalog){
   const units=problemProducts(order);
   return units.flatMap(unit=>{
    const {index,unit:ordinal}=unit,line=order.checkout_snapshot?.items?.[index];
-   if(line?.renewalKind==='existing'&&(order.deliveries.some(d=>d.line===index&&d.usable)||order.status==='completed'))return [];
+   if(line?.renewalKind==='existing'&&(order.deliveries.some(d=>d.line===index&&d.usable)||order.completed_at||order.status==='completed'))return [];
    if(Array.isArray(cancel?.units)?cancel.units.some(x=>x.index===index&&x.ordinal===ordinal):
     ordinal>=units.filter(x=>x.index===index).length-Number(cancel?.lines?.find(x=>x.index===index)?.quantity||0))return [];
    const period=periods.get(unit.id);

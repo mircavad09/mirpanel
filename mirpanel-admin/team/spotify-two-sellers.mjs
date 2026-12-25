@@ -103,6 +103,17 @@ export async function openSpotifyPriority(c,order){
  await c.query(`insert into ${table}(order_id,opened_at,priority_until,history) values($1,$2,$3,$4)
   on conflict(order_id) do nothing`,[order.id,instant(openedAt),instant(priorityUntil),JSON.stringify([{action:'received',at:openedAt}])]);
 }
+export async function rememberSpotifyOpening(pool,{orderId,epointId}){
+ const {rows:[order]}=await pool.query(`select id,status,created_at,approved_at,completed_at,payment_confirmed,
+  payment_source,product_id,product_title,plan_name,quantity,checkout_snapshot,
+  to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation,to_jsonb(o)->>'fulfillment_hold' fulfillment_hold
+  from public.payment_orders o where (product_id='spotify' or checkout_snapshot @> '{"items":[{"productId":"spotify"}]}'::jsonb)
+  and id=${epointId?"(select order_id from mirpanel_community.epoint_purchases where id=$1 and paid_at is not null)":'$1'}`,
+ [epointId||orderId]);
+ if(!spotifyOwnOrder(order))return;
+ await ensureSpotifyClaims(pool);
+ await openSpotifyPriority(pool,order);
+}
 
 // Every caller must hold the payment_orders row lock, including report and
 // customer correction. No credentials or message text are written to this table.

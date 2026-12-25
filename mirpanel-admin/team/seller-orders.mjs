@@ -82,7 +82,7 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
  const scoped=[...new Map(rows.filter(o=>orderAllowed(o,grants)||mixedSpotify(o)).map(o=>[o.id,o])).values()];
  const ids=scoped.map(o=>o.id);
  const pair=grants.includes('spotify')?await spotifyPair(c):[];
- const claims=grants.includes('spotify')?await spotifyClaimRows(c,scoped.filter(spotifyOwnOrder).map(o=>o.id)):new Map();
+ const claims=grants.includes('spotify')?await spotifyClaimRows(c,scoped.filter(o=>spotifyOwnOrder(o)).map(o=>o.id)):new Map();
  const exclusive=new Set(!security||!relations.access?[]:(await c.query(`select p.product_id from ${S}team_product_access p
   join ${S}team_accounts a on a.id=p.account_id and a.role='seller' and not a.blocked
   where p.product_id=any($1::text[]) group by p.product_id having count(distinct p.account_id)=1 and bool_or(p.account_id=$2)`,[grants,account])).rows.map(row=>row.product_id));

@@ -277,7 +277,7 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
   return result;
  }
  async function expireSpotify(){const pool=await getPool();await ensureSpotifyClaims(pool);const result=await expireSpotifyClaims(pool);void spotifyOrdersChanged(pool,result.rows.map(r=>r.order_id));return result;}
- async function visibleOrderIds(actor,ids){
+ async function visibleOrderIds(actor,ids,{permitOther=false}={}){
   if(!ids.length)return new Set();
   const pool=await ready();
   return tx(pool,async c=>{
@@ -287,7 +287,8 @@ export function createSellerFinance({getPool,loadCatalog,security,secret,wake=()
    const claims=await spotifyClaimRows(c,own.map(o=>o.id)),at=Date.now();
    return new Set(rows.filter(o=>{
     if(!spotifyOwnOrder(o))return orderAllowed(o,grants);
-    return deliveryLines(o).some((line,i)=>grants.includes(line.productId)&&(!spotifyOwnOrder(o,i)||spotifyVisibility(o,claims.get(o.id),pair,account,at).visible));
+    const spotify=grants.includes('spotify')&&spotifyVisibility(o,claims.get(o.id),pair,account,at).visible;
+    return spotify||permitOther&&deliveryLines(o).some((line,i)=>grants.includes(line.productId)&&!spotifyOwnOrder(o,i));
    }).map(o=>o.id));
   });
  }

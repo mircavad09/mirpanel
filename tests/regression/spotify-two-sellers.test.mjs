@@ -12,6 +12,7 @@ import {saveProductMessage} from '../../mirpanel-admin/community/ready-stock-pro
 import {readDeliveredAccounts} from '../../mirpanel-admin/admin-delivered-accounts.mjs';
 import {createSellerNotifications} from '../../mirpanel-admin/team/seller-notifications.mjs';
 import {createTeamSettings} from '../../mirpanel-admin/team/team-settings.mjs';
+import {scheduleResendMail} from '../../mirpanel-admin/community/resend-mail-scheduler.mjs';
 import {createServer} from 'node:http';
 import {readFile,mkdir} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
@@ -64,7 +65,7 @@ test('PostgreSQL: two sellers race, password reply, permanent handover, one bala
   await assert.rejects(finance.spotifyAction(s,orderId,'take'),{status:403});
   await createTeamSettings({getPool:async()=>pool,origin:'https://mirpanel.example.test'}).pool();
   await pool.query(`insert into mirpanel_community.team_notify_settings(account_id,email,email_verified_at,notify_order) values($1,'numune+s@example.com',now(),true),($2,'numune+h@example.com',now(),true)`,[s.id,h.id]);
-  const sent=[],worker=createSellerNotifications({pool,log(){},send:async(_kind,mail)=>{sent.push(mail);return {id:'synthetic'};}});
+  const sent=[],worker=createSellerNotifications({pool,log(){},send:scheduleResendMail(pool,async(_kind,mail)=>{sent.push(mail);return {id:'synthetic'};},{intervalMs:0})});
   await worker.enqueueNewOrder({orderId});
   await worker.dispatch();
   assert.deepEqual(sent.map(m=>m.user.email),['numune+h@example.com']);
@@ -144,11 +145,20 @@ test('PostgreSQL: two sellers race, password reply, permanent handover, one bala
   assert.deepEqual((await read(h)).items.find(o=>o.id===mixed)?.lines.map(l=>[l.id,l.remaining]),[['spotify',2]]);
   assert.deepEqual((await read(otherActor)).items.find(o=>o.id===mixed)?.lines.map(l=>l.id),['ordinary']);
   await assert.rejects(readDeliveredAccounts(pool,security,mixed,{team:s,catalog}),{status:403});
+  await worker.enqueueNewOrder({orderId:mixed});await worker.dispatch();
+  assert.equal(sent.at(-1)?.user.email,'numune+h@example.com');
+  await pool.query("update mirpanel_community.spotify_order_claims set priority_until=clock_timestamp()-interval '1 second' where order_id=$1",[mixed]);
+  await worker.spotifyChanged([mixed]);await worker.dispatch();
+  assert.deepEqual(sent.slice(-2).map(m=>m.user.email),['numune+h@example.com','numune+s@example.com']);
+  assert.equal((await read(s)).items.some(o=>o.id===mixed),true,'Sultan sees released mixed Spotify order');
+  assert.equal((await read(h)).items.some(o=>o.id===mixed),true,'Hammad still sees released mixed Spotify order');
+  await pool.query("update mirpanel_community.spotify_order_claims set priority_until=clock_timestamp()+interval '5 minutes' where order_id=$1",[mixed]);
   await pool.query('update mirpanel_community.team_accounts set blocked=true where id=$1',[h.id]);
   assert.equal((await read(s)).items.find(o=>o.id===mixed)?.lines[0].remaining,2);
   await finance.spotifyAction(s,mixed,'take');
   const authorizedMixed=await readDeliveredAccounts(pool,security,mixed,{team:s,catalog});
   assert.deepEqual(authorizedMixed.lines.map(l=>[l.index,l.submitted.password]),[[1,'Test-Pass-123']]);
+  worker.stop();
  }finally{await f.close();}
 });
 test('claim, expiry, customer correction, pass, and permanent free-plan handover',()=>{

@@ -6,7 +6,7 @@ const statusText=o=>o.state==='preparing'?'Hazırlanır':o.state==='expired'&&o.
  Number(o.expiresOn.slice(8))+' '+months[Number(o.expiresOn.slice(5,7))-1]+(o.expiresOn.slice(5,7)==='04'?'də':'da')+' bitib':o.expiresOn?
  (o.days>0?o.days+' gün qalıb':o.days===0?'Bu gün bitir':'Bitir: '+o.expiresOn.split('-').reverse().join('.')):'Təhvil verilib';
 const cleanPlan=s=>String(s||'').replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F\u200D]/gu,'').replace(/endirim(?:li)?/giu,'').replace(/\s{2,}/g,' ').trim();
-function product(order,picker=false){
+function product(order,picker=false,selected=false){
  const row=el('div',null,'mp-problem-product'),img=el('img'),info=el('div');
  const mark=el('span',[...String(order.title||'?').trim()][0]?.toLocaleUpperCase('az')||'?','mp-problem-logo');
  img.alt='';if(order.image){try{
@@ -16,8 +16,8 @@ function product(order,picker=false){
   }
  }catch{}}
  if(picker){
-  const meta=el('small',[cleanPlan(order.plan),'№'+order.orderCode].filter(Boolean).join(' · ')+' · ');
-  const state=el('em',statusText(order));state.dataset.state=order.state||'active';meta.append(state);
+  const meta=el('small',[cleanPlan(order.plan),'№'+order.orderCode].filter(Boolean).join(' · ')+(selected?'':' · '));
+  if(!selected){const state=el('em',statusText(order));state.dataset.state=order.state||'active';meta.append(state);}
   info.append(el('strong',order.title),meta);
  }else info.append(el('strong',[order.title,order.plan].filter(Boolean).join(' · ')),el('small','№'+order.orderCode+' · '+(order.state==='expired'?'Müddəti bitib':statusText(order))));
  row.append(mark,info);return row;
@@ -96,7 +96,7 @@ export async function openProblemForm({api,threadId,promptId,valid,complete}){
    }finally{busy=false;submit.disabled=false;status.textContent=warning;paint();}
   };
   description.oninput=()=>{draft.text=description.value;draft.requestId=crypto.randomUUID();};
-  body.append(product(selected,true),label,title,thumbs,submit);paint();body.scrollTop=0;heading.focus();
+  body.append(product(selected,true,true),label,title,thumbs,submit);paint();body.scrollTop=0;heading.focus();
  }
  try{status.textContent='Yüklənir…';const result=await api('thread',null,'?id='+encodeURIComponent(threadId)+'&problemPrompt='+encodeURIComponent(promptId));if(!valid()){dialog.close();return;}choices=result.orders||[];status.textContent='';picker();}
  catch(e){status.textContent=e.message||'Sifarişlər yüklənmədi.';}

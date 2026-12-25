@@ -339,7 +339,7 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
   const order=(await db.query(`select id,status,created_at,completed_at,payment_confirmed,product_id,product_title,plan_name,quantity,
    checkout_snapshot,to_jsonb(o)->>'payment_source' payment_source,to_jsonb(o)->>'approved_at' approved_at,
    to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation,to_jsonb(o)->>'fulfillment_hold' fulfillment_hold
-   from public.payment_orders o where id=$1`,[event.spotifyOrder])).rows[0];
+   from public.payment_orders o where id=$1 for share of o`,[event.spotifyOrder])).rows[0];
   if(!spotifyOwnOrder(order,event.spotifyLine))return {stop:true};
   const records=await deliveryRecords(db,[order.id]);
   if(customerStatus(order,records)!=='preparing'||records.filter(r=>r.line_index===event.spotifyLine).reduce((n,r)=>n+Number(r.quantity),0)>=deliveryLines(order)[event.spotifyLine].quantity)return {stop:true};
@@ -348,7 +348,7 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
   const claim=(await spotifyClaimRows(db,[order.id])).get(order.id),at=now().getTime();
   const {state,visible}=spotifyVisibility(order,claim,pair,sellerId,at);
   if(state.delivered)return {stop:true};
-  if(!visible||state.takenBy)return {retryAt:Math.max(at+15000,state.deadlineAt||0,!state.onlySeller&&pair.some(p=>p.login==='hammad')?state.priorityUntil||0:0)};
+  if(!visible||state.takenBy)return {retryAt:Math.max(at+15000,state.waiting?at+60000:0,state.deadlineAt||0,!state.onlySeller&&pair.some(p=>p.login==='hammad')?state.priorityUntil||0:0)};
   return {};
  }
  async function delivery(db,discard,outside){

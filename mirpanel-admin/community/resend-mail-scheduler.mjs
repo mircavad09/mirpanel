@@ -14,7 +14,11 @@ export function scheduleResendMail(pool,send,{intervalMs=300}={}){
     await beforeSend?.(client);
     await client.query(`insert into mirpanel_community.verification(id,identifier,value,"expiresAt") values($1,$1,$2,'9999-12-31') on conflict(id) do update set value=excluded.value,"updatedAt"=now()`,[marker,JSON.stringify({nextAt:at+intervalMs,reason:'SEND_RATE_LIMITED'})]);
     await client.query('commit');
-   }catch(e){await client.query('rollback').catch(()=>{discard=true;});throw e;}
+   }catch(e){
+    await client.query('rollback').catch(()=>{discard=true;});
+    if(['55P03','57014'].includes(e.code))throw Object.assign(retry('ORDER_RECHECK_BUSY',2000),{providerNotCalled:true});
+    throw e;
+   }
    finally{client.release(discard);}
    try{return await send(kind,message);}
    catch(e){
