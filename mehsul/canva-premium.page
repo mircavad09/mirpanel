@@ -141,11 +141,11 @@
       <div class="product-page-similar-title" title="Spotify Premium (Öz hesabınız)">Spotify Premium (Öz hesabınız)</div>
       <div class="product-page-similar-category">subscriptions</div>
       <div class="product-page-similar-price">5.49 ₼</div>
-    </a><a class="product-page-similar-card" href="/mehsul/chatgpt-plus" aria-label="ChatGPT Plus (Hazır Şəxsi hesab) — 18.99 ₼" title="ChatGPT Plus (Hazır Şəxsi hesab)">
+    </a><a class="product-page-similar-card" href="/mehsul/chatgpt-plus" aria-label="ChatGPT Plus (Hazır Şəxsi hesab) — 19.99 ₼" title="ChatGPT Plus (Hazır Şəxsi hesab)">
       <img src="/uploads/products/chatgpt-1796818618395-213a674c.png?v=1796818618395" class="product-page-similar-image" alt="ChatGPT Plus şəxsi hesab — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
       <div class="product-page-similar-title" title="ChatGPT Plus (Hazır Şəxsi hesab)">ChatGPT Plus (Hazır Şəxsi hesab)</div>
       <div class="product-page-similar-category">ai</div>
-      <div class="product-page-similar-price">18.99 ₼</div>
+      <div class="product-page-similar-price">19.99 ₼</div>
     </a><a class="product-page-similar-card" href="/mehsul/youtube-premium" aria-label="YouTube Premium - Hazır şəxsi hesab — 4.99 ₼" title="YouTube Premium - Hazır şəxsi hesab">
       <img src="/uploads/products/youtube-1796818642585-24326914.png?v=1796818642585" class="product-page-similar-image" alt="YouTube Premium — MirPanel məhsul şəkli" width="320" height="320" loading="lazy" decoding="async">
       <div class="product-page-similar-title" title="YouTube Premium - Hazır şəxsi hesab">YouTube Premium - Hazır şəxsi hesab</div>
@@ -223,7 +223,7 @@
   </div>
 
   <script src="/display-labels.js?v=20261021"></script>
-  <script src="/app.js?v=image-alt-20261117-c4ea0d38d57b718e"></script>
+  <script src="/app.js?v=image-alt-20261117-1a5aae6d08d0448e"></script>
   <script src="/payment-flow.js?v=order-delivery-20261108"></script>
   <script src="/order-confirmation.js?v=v3a-efab4782db7cb3fd"></script>
   <script src="/stock-display-fix.js?v=availability-20261203"></script>
