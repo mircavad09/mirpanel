@@ -178,3 +178,41 @@ test('repeated problem reporting keeps the original unanswered timestamp',{timeo
   assert.equal((await adminPendingDeliveries(pool,[orderId],{progress:true}))[0]?.waitingSince,undefined);
  }finally{await f.close();}
 });
+
+test('mixed seller cards put the pending line first without delivered credentials',{timeout:45000},async()=>{
+ const {chromium}=await import('playwright');
+ const browser=await chromium.launch(process.platform==='win32'?{channel:'chrome'}:{});
+ try{
+  for(const width of [390,1280]){
+   const page=await browser.newPage({viewport:{width,height:850}});
+   await page.route('**/*',async route=>{
+    const path=new URL(route.request().url()).pathname;
+    if(path==='/')return route.fulfill({contentType:'text/html',body:`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><link rel=stylesheet href="/admin.css"><main></main><script type=module>
+    import {mountSellerOrderTabs} from '/team-seller-finance.js';
+    window.MirpanelTeam={role:'seller',locale:'en'};
+    const money={USD:[2,1,1],INR:[],PKR:[]};
+    mountSellerOrderTabs(document.querySelector('main'),async path=>{
+     if(path.endsWith('/delivered-accounts'))return {lines:[{index:1,submitted:{email:'numune@example.com',password:'Test-Pass-123'}}]};
+     return {items:[{id:'mixed',code:'90001',state:'pending',createdAt:'2026-12-25T00:00:00Z',day:'2026-12-25',canDeliver:true,passwordUpdatedAt:'2026-12-25T04:00:00Z',lines:[
+      {id:'prime',title:'Prime Video',plan:'1 Month',quantity:1,remaining:0,money},
+      {id:'spotify',title:'Spotify',plan:'1 Month',quantity:1,remaining:1,money,delivery:{mode:'credentials'}}
+     ]}],counts:{pending:1,today:0,all:0,cancelled:0},options:{products:[]},today:'2026-12-25',summary:{count:1,...money}};
+    });</script>`});
+    if(!/^\/[a-z.-]+\.(js|css)$/.test(path))return route.fulfill({status:404});
+    try{return route.fulfill({contentType:path.endsWith('.js')?'text/javascript':'text/css',body:readFileSync('mirpanel-admin/public'+path)});}
+    catch{return route.fulfill({status:404});}
+   });
+   await page.goto('http://is.fixture/');
+   const card=page.locator('.sellerOrderCard');
+   await card.waitFor({timeout:8000});
+   assert.match(await card.locator('.sellerOrderProductText').textContent(),/^Spotify/);
+   const pending=card.locator('.sellerOrderLine').first(),completed=card.locator('.sellerOrderLine').last();
+   assert.match(await pending.textContent(),/Spotify/);
+   assert.equal(await pending.locator('[data-seller-deliver]').count(),1);
+   assert.match(await completed.textContent(),/Prime Video/);
+   assert.equal(await completed.locator('.sellerCredentialHost,[data-seller-deliver],[data-team-problem]').count(),0);
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   await page.close();
+  }
+ }finally{await browser.close();}
+});
