@@ -7,7 +7,7 @@ import {maskedSellerAccount,sellerAccountFields,sellerDeliveryText,sellerOrderSn
 import {readProductMessages} from '../community/ready-stock-product-messages.mjs';
 import {completionActors} from './team-v2.mjs';
 import {renewalPresentations} from '../community/renewal-contract.mjs';
-import {spotifyOwnOrder,spotifyPair,spotifyClaimRows,spotifyClaimTransition} from './spotify-two-sellers.mjs';
+import {spotifyOwnOrder,spotifyPair,spotifyClaimRows,spotifyVisibility} from './spotify-two-sellers.mjs';
 
 const S='mirpanel_community.';
 const bakuDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Baku',year:'numeric',month:'2-digit',day:'2-digit'});
@@ -50,18 +50,19 @@ export function sellerOrderReport(orders,select=()=>true,estimate=false){
 }
 
 export async function readSellerOrders(c,{account,grants,catalog,exchange,today,tab,filters,security,releaseSummary,readPage}){
- const relations=(await c.query("select array(select attname::text from pg_attribute where attrelid=to_regclass('public.payment_orders') and not attisdropped and attname in ('approved_at','fulfillment_cancellation','fulfillment_hold','rejected_at','rejection_reason')) fields,to_regclass('mirpanel_community.order_info_requests') info,to_regclass('mirpanel_community.team_profiles') profiles,to_regclass('mirpanel_community.team_chat_lang_choice') language,to_regclass('mirpanel_community.community_member_numbers') numbers,to_regclass('mirpanel_community.customer_order_deliveries') deliveries,to_regclass('mirpanel_community.shop_lines') shop,to_regclass('mirpanel_community.ready_stock_product_messages') templates,to_regclass('mirpanel_community.seller_tasks') tasks,to_regclass('mirpanel_community.team_product_access') access")).rows[0];
+ const relations=(await c.query("select array(select attname::text from pg_attribute where attrelid=to_regclass('public.payment_orders') and not attisdropped and attname in ('approved_at','payment_source','fulfillment_cancellation','fulfillment_hold','rejected_at','rejection_reason')) fields,to_regclass('mirpanel_community.order_info_requests') info,to_regclass('mirpanel_community.team_profiles') profiles,to_regclass('mirpanel_community.team_chat_lang_choice') language,to_regclass('mirpanel_community.community_member_numbers') numbers,to_regclass('mirpanel_community.customer_order_deliveries') deliveries,to_regclass('mirpanel_community.shop_lines') shop,to_regclass('mirpanel_community.ready_stock_product_messages') templates,to_regclass('mirpanel_community.seller_tasks') tasks,to_regclass('mirpanel_community.team_product_access') access")).rows[0];
  // Avoid serializing the whole payment row five times per visible order.
  // Field names are fixed here, not supplied by the caller. Legacy fixtures may lack them.
  const optionalText=field=>relations.fields.includes(field)?"(to_jsonb(o."+field+")#>>'{}')":"null::text";
+ const mixedSpotify=o=>spotifyOwnOrder(o)&&deliveryLines(o).length>1;
  // The summary pass needs line metadata, never saved credentials or raw callbacks.
- const {rows}=await c.query(`select o.id,o.order_code,o.status,o.completed_at,o.created_at,${optionalText('approved_at')} approved_at,o.product_id,o.product_title,o.plan_name,o.quantity,o.payment_confirmed,
+ const {rows}=await c.query(`select o.id,o.order_code,o.status,o.completed_at,o.created_at,${optionalText('approved_at')} approved_at,o.product_id,o.product_title,o.plan_name,o.quantity,o.payment_confirmed,${optionalText('payment_source')} payment_source,
   jsonb_build_object('cartVersion',o.checkout_snapshot->'cartVersion','lineId',o.checkout_snapshot->'lineId',
    'signature',o.checkout_snapshot->'signature','planSignature',o.checkout_snapshot->'planSignature','stockSignature',o.checkout_snapshot->'stockSignature',
    'tokenPurchaseCount',o.checkout_snapshot->'tokenPurchaseCount','quantity',o.checkout_snapshot->'quantity',
    'image',o.checkout_snapshot->'image','productName',o.checkout_snapshot->'productName','planName',o.checkout_snapshot->'planName','deliveryType',o.checkout_snapshot->'deliveryType',
    'scheduledRenewalDueAt',o.checkout_snapshot->'scheduledRenewalDueAt','scheduledRenewalQueueState',o.checkout_snapshot->'scheduledRenewalQueueState','recoveredRenewal',o.checkout_snapshot->'recoveredRenewal',
-   'epointPayment',jsonb_build_object('state',o.checkout_snapshot#>'{epointPayment,state}','hold',o.checkout_snapshot#>'{epointPayment,hold}',
+   'epointPayment',jsonb_build_object('state',o.checkout_snapshot#>'{epointPayment,state}','hold',o.checkout_snapshot#>'{epointPayment,hold}','confirmedAt',o.checkout_snapshot#>'{epointPayment,confirmedAt}',
     'providerStatus',o.checkout_snapshot#>'{epointPayment,providerStatus}','providerCode',o.checkout_snapshot#>'{epointPayment,providerCode}','cancellationInfo',o.checkout_snapshot#>'{epointPayment,cancellationInfo}','cancelled',o.checkout_snapshot#>'{epointPayment,cancelled}','attemptAbandoned',o.checkout_snapshot#>'{epointPayment,attemptAbandoned}'),
    'items',(select jsonb_agg((select jsonb_object_agg(k,x->k) from unnest(array['signature','planSignature','stockSignature','productId','productName','title','image','planName','quantity','lineId','deliveryType','renewalKind','renewalOrderCode','renewalDueAt','renewalTimeSource','renewalExpiresOn','renewalBaseExpiresOn','renewalScheduleId','renewalSourceId','previousSubscriptionId','previousOrderCode','netflixPurchase','renewalTimingVersion']) k where x ? k) order by n)
     from jsonb_array_elements(case when jsonb_typeof(o.checkout_snapshot->'items')='array' then o.checkout_snapshot->'items' else '[]'::jsonb end) with ordinality i(x,n))) checkout_snapshot,
@@ -78,7 +79,7 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
    or exists(select 1 from ${S}team_audit_log a where a.target=o.id::text and a.actor_id=$2::uuid and a.action in ('order.delivery','order.problem'))
    ${relations.deliveries?`or exists(select 1 from ${S}customer_order_deliveries d where d.order_id=o.id and d.actor in ('seller:'||$2::uuid::text,'team-seller:'||$2::uuid::text))`:''})
   order by o.created_at desc,o.id desc`,[grants,account]);
- const scoped=[...new Map(rows.filter(o=>orderAllowed(o,grants)).map(o=>[o.id,o])).values()];
+ const scoped=[...new Map(rows.filter(o=>orderAllowed(o,grants)||mixedSpotify(o)).map(o=>[o.id,o])).values()];
  const ids=scoped.map(o=>o.id);
  const pair=grants.includes('spotify')?await spotifyPair(c):[];
  const claims=grants.includes('spotify')?await spotifyClaimRows(c,scoped.filter(spotifyOwnOrder).map(o=>o.id)):new Map();
@@ -124,7 +125,7 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
  const currency=language==='hi'?'INR':language==='ur'?'PKR':null;
  const currencies=currency?[currency]:['INR','PKR'];
  const orders=scoped.flatMap(o=>{
-  if(attributedElsewhere.has(o.id)&&!sales.has(o.id))return [];
+  if(!mixedSpotify(o)&&attributedElsewhere.has(o.id)&&!sales.has(o.id))return [];
   const cancellation=o.fulfillment_cancellation;
   const records=deliveries.get(o.id)??[],resolved=customerStatus(o,records);
   const last=records.at(-1),sale=sales.get(o.id),audit=deliveryActors.get(o.id);
@@ -137,15 +138,13 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
   const state=cancellation?.full||terminal.has(o.status)||terminal.has(resolved)?'cancelled':correction?'pending':finished?'completed':
    resolved==='preparing'?o.needs_info?'info':'pending':null;
   if(!state)return [];
-  if(claims.has(o.id)&&!pair.length)return [];
-  const shared=pair.length&&['pending','info'].includes(state)&&spotifyOwnOrder(o)&&(!records.length||claims.has(o.id));
+  const shared=['pending','info'].includes(state)&&spotifyOwnOrder(o);
+  const visibility=shared?spotifyVisibility(o,claims.get(o.id),pair,account,Date.now()):null;
   let spotifyClaim;
-  if(shared){
-   if(!pair.some(p=>p.id===account))return [];
-   const value=spotifyClaimTransition(claims.get(o.id)||{},pair,null,'expire',Date.now());
-   if(value.onlySeller&&value.onlySeller!==account)return [];
+  if(visibility?.visible){
+   const value=visibility.state;
    const name=id=>{const p=pair.find(a=>a.id===id);return p?p.login.charAt(0).toUpperCase()+p.login.slice(1):null;};
-   spotifyClaim={mine:value.takenBy===account,handler:name(value.takenBy),other:name(pair.find(p=>p.id!==account)?.id),visibleTo:name(value.onlySeller),deadlineAt:value.deadlineAt??null,waiting:!!value.waiting,permanent:!!value.permanent,customerRepliedAt:value.customerRepliedAt??null,previousHandler:name([...(value.history||[])].reverse().find(event=>event.action==='take'&&event.actor!==account)?.actor),canFree:pair.find(p=>p.id===account)?.login==='sultan'&&!value.permanent};
+   spotifyClaim={mine:value.takenBy===account,handler:name(value.takenBy),other:name(pair.find(p=>p.id!==account)?.id),visibleTo:name(value.onlySeller),deadlineAt:value.deadlineAt??null,exclusiveUntil:visibility.exclusiveUntil,waiting:!!value.waiting,permanent:!!value.permanent,customerRepliedAt:value.customerRepliedAt??null,previousHandler:name([...(value.history||[])].reverse().find(event=>event.action==='take'&&event.actor!==account)?.actor),canFree:pair.length>1&&!value.permanent};
   }
   if(state==='completed'&&!completedBySeller)return [];
   if(state==='cancelled'&&!related.has(o.id)&&!records.some(r=>r.actor===ownActor))return [];
@@ -155,7 +154,9 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
   const partialUnits=cancellation&&!cancellation.full?(cancellation.lines||[]).reduce((sum,line)=>sum+line.quantity,0):0;
   const exact=sale?orderLines.findIndex((line,i)=>line.productId===sale.product_id&&planKey(o,line,i)===sale.plan_signature):-1;
   const credited=exact>=0?exact:sale?orderLines.findIndex(line=>line.productId===sale.product_id):-1;
-  const lines=orderLines.map((line,i)=>{
+  const lines=orderLines.flatMap((line,i)=>{
+   const sharedLine=shared&&spotifyOwnOrder(o,i);
+   if(!grants.includes(line.productId)||sharedLine&&!visibility?.visible)return [];
    const product=productById.get(line.productId);
    const sig=planKey(o,line,i);
    const recorded=i===credited?sale:null;
@@ -164,9 +165,11 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
    const usd=[sell,cost,sell==null||cost==null?null:(Math.round(sell*100)-Math.round(cost*100))/100];
    const convert=rate=>usd.map(v=>v==null||rate==null?null:Math.round(v*100*Number(rate))/100);
    const remaining=Math.max(0,line.quantity-(partialUnits?(cancellation.lines.find(x=>x.index===i)?.quantity||0):0)-records.filter(r=>r.line_index===i).reduce((n,r)=>n+Number(r.quantity),0));
-   return {id:line.productId,title:line.title,plan:line.planName,quantity:Math.max(0,line.quantity-(partialUnits?(cancellation.lines.find(x=>x.index===i)?.quantity||0):0)),remaining,image:image(line.image||product?.image),sale:!!recorded,money:{USD:usd,
-    INR:convert(recorded?recorded.rate_inr:exchange?.INR),PKR:convert(recorded?recorded.rate_pkr:exchange?.PKR)}};
+   if(sharedLine&&!remaining)return [];
+   return [{index:i,...(sharedLine?{spotify:true}:{}),id:line.productId,title:line.title,plan:line.planName,quantity:Math.max(0,line.quantity-(partialUnits?(cancellation.lines.find(x=>x.index===i)?.quantity||0):0)),remaining,image:image(line.image||product?.image),sale:!!recorded,money:{USD:usd,
+    INR:convert(recorded?recorded.rate_inr:exchange?.INR),PKR:convert(recorded?recorded.rate_pkr:exchange?.PKR)}}];
   });
+  if(!lines.length)return [];
   const evidence=state==='cancelled'?orderCancellationInfo(o,'cancelled'):null;
   const source=cancellation?.source??evidence?.source;
   return [{id:o.id,code:o.order_code,state,...(partialUnits?{partialUnits}:{}),createdAt:o.created_at,approvedAt:o.approved_at,day:completedDay??day(o.created_at),completedDay,completedAt,lines,
@@ -175,7 +178,7 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
    renewal:!!o.checkout_snapshot?.items?.some(item=>['existing','new-account','netflix-new'].includes(item.renewalKind)),
    canReportCorrection:state==='completed'&&completedBySeller&&singleUnit&&!o.needs_info&&!cancellation,
    canDeliver:state==='pending'&&!o.checkout_snapshot?.epointPayment?.hold&&(!spotifyClaim||spotifyClaim.mine),
-   ...(spotifyClaim?{spotifyClaim}:{}),
+   ...(spotifyClaim&&lines.some(line=>line.spotify)?{spotifyClaim}:{}),
    completedBy:state==='completed'?completedByName(last,actors.get(key(o.id,'order.delivery'))):null,
    reportedBy:actors.get(key(o.id,'order.problem')),
    cancellation:state==='cancelled'?{actor:source==='admin'||source==='owner'?'admin':source==='customer'?'customer':source==='system'||source==='verified-provider-status'?'system':null,
@@ -208,9 +211,9 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
  const pageRows=(await c.query(`select id,checkout_snapshot from public.payment_orders where id=any($1::uuid[]) limit 50`,[items.map(o=>o.id)])).rows;
  for(const row of pageRows)originals.get(row.id).checkout_snapshot=row.checkout_snapshot;
  if(security&&relations.info&&items.length){
-  const rows=(await c.query(`select distinct on(order_id) order_id,update_cipher from ${S}order_info_requests
+  const rows=(await c.query(`select distinct on(order_id) order_id,update_cipher,product_line_id from ${S}order_info_requests
    where order_id=any($1::uuid[]) and status='customer_updated' order by order_id,updated_at desc limit 50`,[items.filter(o=>['pending','info'].includes(o.state)).map(o=>o.id)])).rows;
-  for(const row of rows)if(row.update_cipher)try{updates.set(row.order_id,JSON.parse(security.decryptSecret(row.update_cipher)));}catch{}
+  for(const row of rows)if(row.update_cipher)try{updates.set(row.order_id,{line:row.product_line_id?.split(':')[1],value:JSON.parse(security.decryptSecret(row.update_cipher))});}catch{}
  }
  if(awaiting&&relations.templates)templates=await readProductMessages(c,security,grants);
  };
@@ -218,16 +221,19 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
  if(security)for(const o of items){
   const pending=['pending','info'].includes(o.state);
   const raw=originals.get(o.id);
-  const updated=pending?updates.get(o.id)??null:null;
-  o.lines.forEach((line,i)=>{
+  const correction=pending?updates.get(o.id):null;
+  o.lines.forEach(line=>{
+   const i=line.index;
    let values={email:null,password:null};
    const records=deliveries.get(o.id)??[],latest=records.filter(r=>r.line_index===i).at(-1),assigned=assignments.get(o.id+':'+i);
    const audit=deliveryActors.get(o.id),report=problemActors.get(o.id);
-   const foreign=attributedElsewhere.has(o.id)||assigned&&(!assigned.has(account)||assigned.size!==1)||
-    latest&&!ownSellerDelivery(latest.actor,account)||!latest&&audit&&audit.actor_id!==account||
-    !latest&&!o.spotifyClaim&&report?.actor_role==='seller'&&report.actor_id&&report.actor_id!==account;
+   const mixed=deliveryLines(raw).length>1&&spotifyOwnOrder(raw);
+   const foreign=!mixed&&attributedElsewhere.has(o.id)||assigned&&(!assigned.has(account)||assigned.size!==1)||
+    latest&&!ownSellerDelivery(latest.actor,account)||!mixed&&!latest&&audit&&audit.actor_id!==account||
+    !mixed&&!latest&&!line.spotify&&report?.actor_role==='seller'&&report.actor_id&&report.actor_id!==account;
    const reveal=o.state!=='cancelled'&&!foreign&&(latest||assigned?.has(account)||audit?.actor_id===account||report?.actor_id===account||pending&&exclusive.has(line.id));
-   if((o.spotifyClaim?o.spotifyClaim.mine&&!foreign:reveal)&&pending)try{
+   if((line.spotify?o.spotifyClaim.mine&&!foreign:reveal)&&pending)try{
+    const updated=correction&&(!mixed||correction.line===String(i))?correction.value:null;
     const checkout=sellerAccountFields(raw,line,i,catalog,security,latest?null:updated);
     values=checkout;
     if(o.correction&&updated)for(const key of ['email','password'])if(updated[key])values[key]=updated[key];

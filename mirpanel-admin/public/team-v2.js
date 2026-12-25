@@ -181,7 +181,7 @@
    let spotifyHistory=card.querySelector('.spotifyClaimHistory');
    if(who?.spotifyClaim){const claim=who.spotifyClaim;if(!spotifyHistory){spotifyHistory=el('div',{class:'spotifyClaimHistory'});meta.after(spotifyHistory);}
     const fmt=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Baku'});
-    const labels={received:'Sifariş gəldi · Sultan, Hammad görür',take:'götürdü',password:'şifrə səhvdir',reply:'müştəri cavab verdi',expire:'vaxt bitdi',pass:'ötürdü',free:'pulsuz plan çıxır, ötürdü',deliver:'təhvil verdi'};
+    const labels={received:'Sifariş gəldi','priority-ended':'5 dəqiqəlik üstünlük bitdi',take:'götürdü',password:'şifrə səhvdir',reply:'müştəri cavab verdi',expire:'vaxt bitdi',pass:'ötürdü',free:'pulsuz plan çıxır, ötürdü',deliver:'təhvil verdi','deliver-unit':'bir ədəd təhvil verdi'};
     const stamp=at=>orderDate(at)+' · '+fmt.format(new Date(at));
     const content=[claim.handler?(claim.handler+' · '+(claim.waiting?'Müştəri gözlənilir':claim.deadlineAt?Math.max(0,Math.ceil((claim.deadlineAt-Date.now())/60000))+' dəq qalıb':'Təhvil verildi')):'',...claim.history.map(e=>[stamp(e.at),e.actor,labels[e.action]||e.action,e.other].filter(Boolean).join(' '))].filter(Boolean).join('\n');
     if(spotifyHistory.textContent!==content)spotifyHistory.textContent=content;

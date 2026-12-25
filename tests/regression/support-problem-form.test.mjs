@@ -45,6 +45,26 @@ test('problem form round trip persists three files, exact report and silent reso
   await db.query("insert into mirpanel_community.customer_order_deliveries(id,order_id,line_index,quantity,message_cipher,actor,delivered_at) values($1,$2,0,1,'fixture','fixture',now()-interval '60 days')",[randomUUID(),expired]);
   const cancelled=await f.order('a',{status:'cancelled',title:'Cancelled fixture'});
   const pending=await f.order('a',{status:'approved',title:'Pending fixture'});
+  const lifetime=await f.order('a',{status:'approved',title:'Lifetime fixture'});
+  const multi=await f.order('a',{status:'approved',title:'Multi fixture'});
+  const unpaid=await f.order('a',{paid:false,status:'reviewing',title:'Unpaid fixture'});
+  const foreign=await f.order('b',{status:'approved',title:'Other customer fixture'});
+  const renewal=await f.order('a',{status:'approved',title:'Extension fixture'});
+  const renewalCheckout=randomUUID();
+  await db.query(`update public.payment_orders set checkout_snapshot=jsonb_set(checkout_snapshot,'{items,0,renewalKind}','"existing"'),
+   completed_at=clock_timestamp() where id=$1`,[renewal]);
+  await db.query(`insert into mirpanel_community.shop_checkouts(id,owner_hash,user_id,request_id,mode,method_id,input,total_cents,state,expires_at,order_id)
+   values($1,$2,'a',$3,'wallet',$4,'{}',599,'submitted',clock_timestamp(),$5)`,[renewalCheckout,'a'.repeat(64),randomUUID(),f.method,renewal]);
+  await db.query(`insert into mirpanel_community.subscription_renewals(checkout_id,source_id,user_id,order_id,line_index,base_expires_on,period_unit,period_count,expires_on)
+   select $1,d.id,'a',$2,0,current_date+30,'months',1,'2099-12-31' from mirpanel_community.customer_order_deliveries d where d.order_id=$3 order by d.delivered_at,d.id limit 1`,
+   [renewalCheckout,renewal,f.orders.a]);
+  const lifetimeDelivery=randomUUID();
+  await db.query("update public.payment_orders set plan_name='Voucher',checkout_snapshot=jsonb_set(checkout_snapshot,'{items,0,planName}','\"Voucher\"') where id=$1",[lifetime]);
+  await db.query("insert into mirpanel_community.customer_order_deliveries(id,order_id,line_index,quantity,message_cipher,actor) values($1,$2,0,1,'fixture','fixture')",[lifetimeDelivery,lifetime]);
+  await db.query("update public.payment_orders set quantity=3,checkout_snapshot=$2,fulfillment_cancellation=$3 where id=$1",[multi,{cartVersion:2,items:[
+   {productId:'ordinary',title:'Two units',planName:'1 ay',quantity:2},
+   {productId:'ordinary',title:'Other line',planName:'Voucher',quantity:1}
+  ]},{mode:'completed_refund',full:false,units:[{index:0,ordinal:1}],lines:[{index:0,quantity:1}]}]);
   await db.query("update public.payment_orders set service_expires_on=current_date+30 where id=$1",[cancelled]);
   await supportStaff(db,'owner','claim',{threadId:thread,requestId:randomUUID()});
   const promptBody='Zəhmət olmasa, problem olan məhsulu seçin. Sınaq.';
@@ -57,10 +77,17 @@ test('problem form round trip persists three files, exact report and silent reso
   await supportStaff(db,'owner','send',{threadId:thread,problemAction:'prompt',clientId:promptId,body:promptBody});
   assert.equal((await db.query("select count(*)::int n from mirpanel_community.support_messages where thread_id=$1 and sender='staff'",[thread])).rows[0].n,countBefore+1);
   const choices=(await supportCustomer(db,user,'thread',{}, {id:thread,problemPrompt:promptMessage.id})).orders;
-  assert(choices.some(x=>x.orderId===f.orders.a));
+  assert.equal(choices.find(x=>x.orderId===f.orders.a)?.state,'active');
+  assert.equal(choices.filter(x=>x.orderId===f.orders.a||x.orderId===renewal).length,1);
+  assert.equal(choices.find(x=>x.orderId===f.orders.a)?.expiresOn,'2099-12-31');
   assert.equal(choices.find(x=>x.orderId===expired)?.state,'expired');
   assert.equal(choices.find(x=>x.orderId===pending)?.state,'preparing');
   assert(!choices.some(x=>x.orderId===cancelled));
+  assert(!choices.some(x=>x.orderId===unpaid||x.orderId===foreign));
+  assert.equal(choices.find(x=>x.orderId===lifetime)?.state,'delivered');
+  assert.deepEqual(choices.filter(x=>x.orderId===multi).map(x=>[x.title,x.productLineId]),[
+   ['Two units',multi+':0:0'],['Other line',multi+':1:0']
+  ]);
   const body={threadId:thread,clientId:randomUUID(),promptId:promptMessage.id,problemReport:true,subscriptionId:choices.find(x=>x.orderId===f.orders.a).id,description:'Şifrə yanlışdır',files:[]};
   await assert.rejects(supportCustomer(db,user,'send',body),{status:400});
   const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1kAAAAASUVORK5CYII=';
@@ -68,6 +95,9 @@ test('problem form round trip persists three files, exact report and silent reso
    const uploaded=await supportCustomer(db,user,'upload',{threadId:thread,clientId:randomUUID(),name:'test-'+i+'.png',mime:'image/png',base64:png});
    body.files.push(uploaded.id);
   }
+  const {problemChoices}=await import('../../mirpanel-admin/community/support-problem-form.mjs');
+  const foreignId=(await problemChoices(db,'b')).find(x=>x.orderId===foreign).id;
+  await assert.rejects(supportCustomer(db,user,'send',{...body,subscriptionId:foreignId}),{status:409});
   let signal;
   const notified=new Promise(resolve=>{signal=resolve;});
   const send=await supportCustomer(db,user,'send',body,{}, {onPanelPush:signal,now:()=>new Date('2025-12-18T00:00:00+04:00')});

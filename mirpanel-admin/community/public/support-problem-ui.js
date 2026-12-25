@@ -107,7 +107,12 @@ export function problemMessage(message,{openForm,openOrder,preview}={}){
  if(report.kind==='prompt')return openForm?button('Məhsulu seçin',()=>openForm(message.id)):null;
  if(report.kind!=='report')return null;
  const card=el('section',null,'mp-problem-report');
- card.append(el('strong','🛠 Problem bildirişi'),product(report),el('p',report.description));
+ const title=el('strong'),svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS(svg.namespaceURI,'path');
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('width','15');svg.setAttribute('height','15');svg.setAttribute('aria-hidden','true');
+ path.setAttribute('d','M14 6a4 4 0 0 0-5 5L4 16a2 2 0 0 0 3 3l5-5a4 4 0 0 0 5-5l-3 3-2-2z');
+ path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','1.75');
+ svg.append(path);title.append(svg,document.createTextNode(' Problem bildirişi'));
+ card.append(title,product(report),el('p',report.description));
  const images=el('div',null,'mp-problem-thumbs');for(const file of report.files||[])if(preview)images.append(preview(file));
  card.append(el('small','Ekran şəkilləri · '+(report.files?.length||0)),images);
  if(openOrder)card.append(button(['expired','preparing'].includes(report.state)?'Sifarişi aç':'Sifarişi aç → Əvəzləmə',e=>openOrder(report,e.currentTarget)));

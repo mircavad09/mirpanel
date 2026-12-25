@@ -10,6 +10,8 @@ import {createPaymentSecurity} from '../../mirpanel-admin/payment-security.mjs';
 import {signature} from '../../mirpanel-admin/employee-security.mjs';
 import {saveProductMessage} from '../../mirpanel-admin/community/ready-stock-product-messages.mjs';
 import {readDeliveredAccounts} from '../../mirpanel-admin/admin-delivered-accounts.mjs';
+import {createSellerNotifications} from '../../mirpanel-admin/team/seller-notifications.mjs';
+import {createTeamSettings} from '../../mirpanel-admin/team/team-settings.mjs';
 import {createServer} from 'node:http';
 import {readFile,mkdir} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
@@ -17,6 +19,18 @@ import {pathToFileURL} from 'node:url';
 const now=Date.parse('2026-12-18T10:00:00Z'), minute=60000;
 const pair=[{id:'a',login:'sultan'},{id:'b',login:'hammad'}];
 const order={product_id:'spotify',product_title:'Spotify Premium (Öz hesabınız)',plan_name:'1 ay',quantity:1,payment_confirmed:true,status:'approved'};
+
+test('priority ends at five minutes; first claim hides the order until pass or expiry',()=>{
+ const priority={priorityUntil:now+5*minute};
+ assert.throws(()=>spotifyClaimTransition(priority,pair,'a','take',now+5*minute-1),{status:403});
+ assert.equal(spotifyClaimTransition(priority,pair,'a','take',now+5*minute).takenBy,'a');
+ const taken=spotifyClaimTransition(priority,pair,'b','take',now+5*minute-1);
+ assert.throws(()=>spotifyClaimTransition(taken,pair,'a','take',now+5*minute),{status:403});
+ const passed=spotifyClaimTransition(taken,pair,'b','pass',now+5*minute);
+ assert.equal(spotifyClaimTransition(passed,pair,'a','take',now+5*minute).takenBy,'a');
+ assert.equal(spotifyClaimTransition(taken,pair,'a','take',now+35*minute).takenBy,'a');
+ assert.equal(spotifyClaimTransition(priority,[pair[0]],'a','take',now).takenBy,'a');
+});
 
 test('only paid own-account Spotify orders enter this workflow',()=>{
  assert.equal(spotifyOwnOrder(order),true);
@@ -43,6 +57,35 @@ test('PostgreSQL: two sellers race, password reply, permanent handover, one bala
   const draft=await shop.saveDraft(buyer,key,{id:id(),productId:'spotify',planIndex:0,values:{email:'numune@example.com',password:'Test-Pass-123'},termsVersion:quote.items[0].termsVersion});
   const {orderId}=await shop.checkout(buyer,key,{requestId:id(),mode:'wallet',items:[{...item,termsVersion:quote.items[0].termsVersion,draftId:draft.draftId}],consentAccepted:true});
   const read=actor=>finance.orders(actor,'pending');
+  assert.equal((await read(s)).items.some(o=>o.id===orderId),false);
+  assert.equal((await read(s)).counts.pending,0);
+  assert.equal((await finance.orders(s,'pending',{search:orderId})).items.length,0);
+  assert.ok((await read(h)).items.find(o=>o.id===orderId)?.spotifyClaim.exclusiveUntil>Date.now());
+  await assert.rejects(finance.spotifyAction(s,orderId,'take'),{status:403});
+  await createTeamSettings({getPool:async()=>pool,origin:'https://mirpanel.example.test'}).pool();
+  await pool.query(`insert into mirpanel_community.team_notify_settings(account_id,email,email_verified_at,notify_order) values($1,'numune+s@example.com',now(),true),($2,'numune+h@example.com',now(),true)`,[s.id,h.id]);
+  const sent=[],worker=createSellerNotifications({pool,log(){},send:async(_kind,mail)=>{sent.push(mail);return {id:'synthetic'};}});
+  await worker.enqueueNewOrder({orderId});
+  await worker.dispatch();
+  assert.deepEqual(sent.map(m=>m.user.email),['numune+h@example.com']);
+  assert.ok(!JSON.stringify(sent).includes('Test-Pass-123'));
+  const queue=async()=> (await pool.query(`select status,next_at from mirpanel_community.seller_notifications where seller_id=$1 and key=$2`,[s.id,'order:'+s.id+':'+orderId+':spotify-own'])).rows[0];
+  assert.ok((await queue()).next_at>Date.now());
+  await finance.spotifyAction(h,orderId,'take');
+  await pool.query("update mirpanel_community.spotify_order_claims set priority_until=clock_timestamp()-interval '1 second' where order_id=$1",[orderId]);
+  await worker.spotifyChanged([orderId]);await worker.dispatch();
+  assert.equal((await queue()).status,'queued');
+  assert.equal(sent.length,1);
+  await finance.spotifyAction(h,orderId,'pass');
+  await worker.spotifyChanged([orderId]);await worker.dispatch();
+  assert.equal((await queue()).status,'sent');
+  assert.deepEqual(sent.map(m=>m.user.email),['numune+h@example.com','numune+s@example.com']);
+  await worker.enqueueNewOrder({orderId});await worker.dispatch();
+  assert.equal(sent.length,2);
+  worker.stop();
+  // Restore the original two-seller race fixture after the priority and mail checks.
+  await pool.query("update mirpanel_community.spotify_order_claims set only_seller=null,history='[]' where order_id=$1",[orderId]);
+  await pool.query("update public.payment_orders set created_at=clock_timestamp()-interval '5 minutes' where id=$1",[orderId]);
   const [first,second]=await Promise.all([finance.orders(s,'pending',{probe:'1'}),finance.orders(s,'pending',{probe:'1'})]);
   assert.equal(first,second);
   assert.ok(first.revision);
@@ -89,6 +132,23 @@ test('PostgreSQL: two sellers race, password reply, permanent handover, one bala
   const history=(await v2.orderActors([orderId]))[orderId].spotifyClaim.history;
   assert.ok(history.some(e=>e.action==='free'&&e.actor==='Sultan'&&e.other==='Hammad'));
   assert.ok(history.some(e=>e.action==='deliver'&&e.actor==='Hammad'));
+  const other=await store.create(owner,{login:'fixture-other',role:'seller',password:'Test-Pass-123',products:['ordinary']});
+  const otherActor={role:'seller',login:'fixture-other',id:other.id,products:['ordinary']};
+  const cart=[{...item,quantity:2},{productId:'ordinary',planIndex:0,quantity:1}];
+  const freshQuote=await shop.quote(buyer,cart,key);
+  const spotifyTerms=freshQuote.items.find(row=>row.productId==='spotify').termsVersion;
+  const freshDraft=await shop.saveDraft(buyer,key,{id:id(),productId:'spotify',planIndex:0,values:{email:'numune@example.com',password:'Test-Pass-123'},termsVersion:spotifyTerms});
+  const mixed=(await shop.checkout(buyer,key,{requestId:id(),mode:'wallet',items:cart.map(line=>({...line,termsVersion:freshQuote.items.find(row=>row.productId===line.productId).termsVersion,
+   ...(line.productId==='spotify'?{draftId:freshDraft.draftId}:{})})),consentAccepted:true})).orderId;
+  assert.equal((await read(s)).items.some(o=>o.id===mixed),false);
+  assert.deepEqual((await read(h)).items.find(o=>o.id===mixed)?.lines.map(l=>[l.id,l.remaining]),[['spotify',2]]);
+  assert.deepEqual((await read(otherActor)).items.find(o=>o.id===mixed)?.lines.map(l=>l.id),['ordinary']);
+  await assert.rejects(readDeliveredAccounts(pool,security,mixed,{team:s,catalog}),{status:403});
+  await pool.query('update mirpanel_community.team_accounts set blocked=true where id=$1',[h.id]);
+  assert.equal((await read(s)).items.find(o=>o.id===mixed)?.lines[0].remaining,2);
+  await finance.spotifyAction(s,mixed,'take');
+  const authorizedMixed=await readDeliveredAccounts(pool,security,mixed,{team:s,catalog});
+  assert.deepEqual(authorizedMixed.lines.map(l=>[l.index,l.submitted.password]),[[1,'Test-Pass-123']]);
  }finally{await f.close();}
 });
 test('claim, expiry, customer correction, pass, and permanent free-plan handover',()=>{

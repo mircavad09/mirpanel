@@ -10,6 +10,7 @@ import {readyDeliverySnapshot} from '../community/ready-stock-availability.mjs';
 import {customerStatus,deliveryLines,deliveryRecords} from '../community/order-delivery.mjs';
 import {cleanSellerLabel,sellerEmailPattern,sellerImage,sellerNoticeMail} from './seller-notice-email.mjs';
 import {disabledNotice,notificationFlags,OWNER_NOTIFY_ID} from './team-settings.mjs';
+import {ensureSpotifyClaims,openSpotifyPriority,spotifyOwnLine,spotifyOwnOrder,spotifyPair,spotifyClaimRows,spotifyVisibility} from './spotify-two-sellers.mjs';
 
 const S='mirpanel_community.', table=S+'seller_notifications';
 const schema=`create table if not exists ${table}(
@@ -79,10 +80,11 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
  const ready=()=>ensureSchema(pool,'seller-notifications-v1',schema);
  function withClient(work){
   const result=databaseTail.then(async()=>{
-   const db=await pool.connect();let discard;
-   try{return await work(db,()=>{discard=true;});}
+   let db=await pool.connect(),discard;
+   const outside=async call=>{db.release();db=null;try{return await call();}finally{db=await pool.connect();}};
+   try{return await work({query:(...args)=>db.query(...args)},()=>{discard=true;},outside);}
    catch(e){if(e.discardClient)discard=e;throw e;}
-   finally{db.release(discard);}
+   finally{db?.release(discard);}
   });
   databaseTail=result.catch(()=>{});
   return result;
@@ -130,9 +132,9 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
   },delay);
   dispatchTimer?.unref?.();
  }
- async function enqueue(db,seller,kind,key,payload,reason=sellerSkip(seller)){
-  const result=await db.query(`insert into ${table}(seller_id,kind,key,status,reason,payload)
-   values($1,$2,$3,$4,$5,$6) on conflict(key) do nothing`,[seller.id,kind,key,reason?'skipped':'queued',reason,reason?{}:payload]);
+ async function enqueue(db,seller,kind,key,payload,reason=sellerSkip(seller),nextAt=null){
+  const result=await db.query(`insert into ${table}(seller_id,kind,key,status,reason,payload,next_at)
+   values($1,$2,$3,$4,$5,$6,coalesce($7,now())) on conflict(key) do nothing`,[seller.id,kind,key,reason?'skipped':'queued',reason,reason?{}:payload,nextAt?new Date(nextAt):null]);
   if(result.rowCount&&reason&&(kind==='order'||kind==='test'))log('SELLER_NOTIFICATION_FAILED kind='+kind+' code='+reason);
   return !reason&&result.rowCount>0;
  }
@@ -160,12 +162,15 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
  }
  async function enqueueNewOrder({orderId,epointId}){
   await initialize();
+  const hasSpotify=await withClient(async db=>(await db.query(`select product_id='spotify' or checkout_snapshot @> '{"items":[{"productId":"spotify"}]}'::jsonb present from public.payment_orders where id=${epointId?"(select order_id from mirpanel_community.epoint_purchases where id=$1 and paid_at is not null)":'$1'}`,[epointId||orderId])).rows[0]?.present);
+  if(hasSpotify)await ensureSpotifyClaims(pool);
   await withClient(async db=>{
    if(!metadata.accounts)return;
    const team=(await db.query(`select ${sellerFields} from ${S}team_accounts a where a.role='staff' and not a.blocked`)).rows;
    team.push({id:OWNER_NOTIFY_ID,role:'owner',login:'Admin'});
    const order=(await db.query(`select o.id,o.order_code,o.created_at,o.status,o.payment_confirmed,o.product_id,
-    o.product_title,o.plan_name,o.quantity,o.amount,o.checkout_snapshot,
+    o.product_title,o.plan_name,o.quantity,o.amount,o.checkout_snapshot,to_jsonb(o)->>'payment_source' payment_source,to_jsonb(o)->>'approved_at' approved_at,
+    to_jsonb(o)->>'fulfillment_hold' fulfillment_hold,
     to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation
     from public.payment_orders o where o.id=${epointId?
      "(select order_id from mirpanel_community.epoint_purchases where id=$1 and paid_at is not null)":'$1'}`,
@@ -174,16 +179,25 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
    const records=await deliveryRecords(db,[order.id]);
    if(customerStatus(order,records)!=='preparing')return;
    const lines=deliveryLines(order);
+   const paired=hasSpotify&&spotifyOwnOrder(order);
+   if(paired)await openSpotifyPriority(db,order);
+   const pair=paired?await spotifyPair(db):[],claim=paired?(await spotifyClaimRows(db,[order.id])).get(order.id):null;
+   const primary=pair.find(p=>p.login==='hammad'),queuedAt=now().getTime();
    for(const [index,line] of lines.entries()){
     const delivered=records.filter(r=>r.line_index===index).reduce((total,r)=>total+Number(r.quantity),0);
     if(!line.productId||delivered>=line.quantity)continue;
     const payload={productId:line.productId,product:cleanSellerLabel(line.title),plan:cleanSellerLabel(line.planName),
      quantity:line.quantity,orderNo:order.order_code,createdAt:order.created_at};
+    const shared=paired&&spotifyOwnOrder(order,index);
     for(const seller of [...await recipients(db,line.productId),...team]){
-     const key='order:'+seller.id+':'+order.id+(lines.length>1?':'+index:'');
+     const member=shared&&seller.role==='seller'?pair.find(p=>p.id===seller.id):null;
+     if(shared&&seller.role==='seller'&&!member)continue;
+     const meta=member?{spotifyOrder:order.id,spotifyLine:index}:null;
+     const nextAt=member?.login==='sultan'&&primary?claim?.priorityUntil:null;
+     const key='order:'+seller.id+':'+order.id+(member?':spotify-own':lines.length>1?':'+index:'');
      const {reason}=await alertRecipient(db,seller,'order');
      if(reason&&seller.role!=='seller')continue;
-     if(await enqueue(db,seller,'order',key,payload,reason??null))requestDispatch();
+     if(await enqueue(db,seller,'order',key,{...payload,...meta},reason??null,nextAt))requestDispatch(nextAt?Math.max(0,nextAt-queuedAt):0);
     }
    }
   });
@@ -321,7 +335,23 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
  }
  const close=(db,key,status,reason=null)=>db.query(`update ${table} set status=$2,reason=$3,
   sent_at=case when $2='sent' then now() else null end,payload='{}' where key=$1`,[key,status,reason]);
- async function delivery(db){
+ async function spotifyMailState(db,event,sellerId){
+  const order=(await db.query(`select id,status,created_at,completed_at,payment_confirmed,product_id,product_title,plan_name,quantity,
+   checkout_snapshot,to_jsonb(o)->>'payment_source' payment_source,to_jsonb(o)->>'approved_at' approved_at,
+   to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation,to_jsonb(o)->>'fulfillment_hold' fulfillment_hold
+   from public.payment_orders o where id=$1`,[event.spotifyOrder])).rows[0];
+  if(!spotifyOwnOrder(order,event.spotifyLine))return {stop:true};
+  const records=await deliveryRecords(db,[order.id]);
+  if(customerStatus(order,records)!=='preparing'||records.filter(r=>r.line_index===event.spotifyLine).reduce((n,r)=>n+Number(r.quantity),0)>=deliveryLines(order)[event.spotifyLine].quantity)return {stop:true};
+  const pair=await spotifyPair(db),member=pair.find(p=>p.id===sellerId);
+  if(!member)return {stop:true};
+  const claim=(await spotifyClaimRows(db,[order.id])).get(order.id),at=now().getTime();
+  const {state,visible}=spotifyVisibility(order,claim,pair,sellerId,at);
+  if(state.delivered)return {stop:true};
+  if(!visible||state.takenBy)return {retryAt:Math.max(at+15000,state.deadlineAt||0,!state.onlySeller&&pair.some(p=>p.login==='hammad')?state.priorityUntil||0:0)};
+  return {};
+ }
+ async function delivery(db,discard,outside){
   const profiles=metadata.profiles;
   let registry;
   for(let i=0;i<10;i++){
@@ -363,11 +393,32 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
      seller=fresh.seller;
     }
     const message=sellerNoticeMail(job.kind,event,seller);
-    const result=await send('order',{...message,idempotencyKey:'seller-notification:'+job.key},{client:db});
+    const mail={...message,idempotencyKey:'seller-notification:'+job.key};
+    let result;
+    if(event.spotifyOrder){
+     const state=await spotifyMailState(db,event,job.seller_id);
+     if(state.stop){await close(db,job.key,'skipped','SPOTIFY_ORDER_CLOSED');continue;}
+     if(state.retryAt){
+      await db.query(`update ${table} set status='queued',next_at=$2,attempts=attempts-1 where key=$1`,[job.key,new Date(state.retryAt)]);
+      requestDispatch(Math.max(0,state.retryAt-now().getTime()));continue;
+     }
+     result=await outside(()=>send('order',mail,{releaseBeforeSend:true,beforeSend:async client=>{
+      const latest=await spotifyMailState(client,event,job.seller_id);
+      if(latest.stop||latest.retryAt)throw Object.assign(Error('SPOTIFY_ORDER_CHANGED'),{spotifyState:latest});
+     }}));
+    }else result=await send('order',mail,{client:db});
     if(!result?.id)throw Object.assign(Error('SELLER_NOTICE_NO_ACCEPTANCE'),{deliveryDisposition:'uncertain'});
     await close(db,job.key,'sent');
     log('SELLER_NOTIFICATION_SENT kind='+job.kind);
    }catch(e){
+    if(e.spotifyState){
+     if(e.spotifyState.stop)await close(db,job.key,'skipped','SPOTIFY_ORDER_CLOSED');
+     else{
+      await db.query(`update ${table} set status='queued',next_at=$2,attempts=attempts-1 where key=$1`,[job.key,new Date(e.spotifyState.retryAt)]);
+      requestDispatch(Math.max(0,e.spotifyState.retryAt-now().getTime()));
+     }
+     continue;
+    }
     const code=/^[A-Z_]{1,50}$/.test(e.deliveryCode||'')?e.deliveryCode:'SELLER_NOTICE_FAILED';
     log('SELLER_NOTIFICATION_FAILED kind='+job.kind+' code='+code);
     if(e.discardClient){
@@ -408,10 +459,21 @@ export function createSellerNotifications({pool,send,loadCatalog,readStock,readR
   eventTimer?.unref?.();
  };
  return {initialize,prepare:ready,observe,expiry,dispatch,notifyStockChanged,sendSellerBalanceTopUp,enqueueNewOrder,enqueueTest,queueStockDigest,
+  async spotifyChanged(ids){
+   await initialize();
+   if(ids.length)await withClient(db=>db.query(`update ${table} set next_at=clock_timestamp()
+    where status='queued' and payload->>'spotifyOrder'=any($1::text[])`,[ids]));
+   requestDispatch();
+  },
   async sellerAccountsChanged(){
    await initialize();
    metadata.accounts=true;
-   await withClient(refreshPresence);
+   await withClient(async db=>{
+    await refreshPresence(db);
+    await db.query(`update ${table} set next_at=clock_timestamp()
+     where status='queued' and payload ? 'spotifyOrder'`);
+   });
+   requestDispatch();
    expiryDay=undefined;
    notifyStockChanged();
    if(started)void expiry();

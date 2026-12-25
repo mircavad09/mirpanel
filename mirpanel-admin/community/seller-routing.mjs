@@ -5,6 +5,7 @@ import {OWNER_EMAIL} from './owner-auth.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import {deliveryLines,adminDelivery} from './order-delivery.mjs';
+import {spotifyOwnLine} from '../team/spotify-two-sellers.mjs';
 import {checkoutFields} from './public/checkout-fields.js';
 import {planKey} from '../payment-profit.mjs';
 import {signature} from '../employee-security.mjs';
@@ -125,6 +126,8 @@ export function createSellerRouting({pool,security,loadCatalog,send,origin,roomS
     and not(entry.item ?| array['roomStock','readyStock','renewalId','renewalOrderCode','supplier'])
    ) order by o.created_at limit 200`,[earliest])).rows;
   let created=0;for(const o of orders){for(const [index,line] of deliveryLines(o).entries()){
+   // Own-account Spotify is managed by the team claim and its single mail queue.
+   if(spotifyOwnLine(o,index,line))continue;
    const snapshot=o.checkout_snapshot?.cartVersion===2?o.checkout_snapshot.items[index]:o.checkout_snapshot;
    const key=String(snapshot?.sourcePlanKey??snapshot?.planId??o.plan_id??''),rule=rules.find(r=>r.product_id===line.productId&&r.plan_key===key&&new Date(o.created_at)>=new Date(r.enabled_at));if(!rule)continue;
    const product=catalog.products?.find(p=>p.id===line.productId),plan=product?.plans?.find((p,i)=>planKey(p,i)===key);if(!plan||product.active===false||plan.active===false||signature(plan)!==rule.plan_signature||product.id==='netflix'||epinbyPlan(product,plan)||product.supplier?.provider==='epinby'||plan.supplier?.provider==='epinby')continue;
@@ -155,6 +158,7 @@ export function createSellerRouting({pool,security,loadCatalog,send,origin,roomS
  async function member(c,seller,task,{assigned=false}={}){
   const t=(await c.query(`select t.*,o.order_code,to_jsonb(o) as order_data,o.checkout_snapshot,o.payment_confirmed,o.status as order_status,to_jsonb(o)->'fulfillment_cancellation' as cancellation from ${S}seller_tasks t join public.payment_orders o on o.id=t.order_id join ${S}seller_task_audience a on a.task_id=t.id and a.seller_id=$2 where t.id=$1 for update of t,o`,[task,seller.id])).rows[0];
   if(!t)throw fail(404,'Order not available.');
+  if(t.product_id==='spotify'&&spotifyOwnLine(t.order_data,t.line_index))throw fail(403,'Use the team panel for this order.');
   const allowed=(await c.query(`select 1 from ${S}seller_route_members m join ${S}seller_routes r using(product_id,plan_key) where m.product_id=$1 and m.plan_key=$2 and m.seller_id=$3 and r.enabled`,[t.product_id,t.plan_key,seller.id])).rowCount;
   const catalog=await loadCatalog(),product=catalog.products?.find(p=>p.id===t.product_id),plan=product?.plans?.find((p,i)=>planKey(p,i)===t.plan_key);
   const route=(await c.query(`select plan_signature from ${S}seller_routes where product_id=$1 and plan_key=$2`,[t.product_id,t.plan_key])).rows[0];
@@ -166,8 +170,11 @@ export function createSellerRouting({pool,security,loadCatalog,send,origin,roomS
  async function list(user){const c=await pool.connect();try{await c.query('begin');const seller=await actor(c,user);
   const items=(await c.query(`select t.id,t.order_id,t.line_index,t.title,t.plan_name,t.quantity,t.state,case when t.seller_id=$1 then t.claim_id end claim_id,t.claimed_at,t.completed_at,t.created_at,o.order_code,s.name as seller_name,t.seller_id=$1 as mine,a.passed,
    exists(select 1 from ${S}seller_routes r join ${S}seller_route_members m using(product_id,plan_key) where r.product_id=t.product_id and r.plan_key=t.plan_key and r.enabled and m.seller_id=$1) as eligible
+   ,t.product_id,o.product_id order_product_id,o.product_title,o.plan_name order_plan_name,o.checkout_snapshot
    from ${S}seller_tasks t join ${S}seller_task_audience a on a.task_id=t.id and a.seller_id=$1 join public.payment_orders o on o.id=t.order_id left join ${S}routing_sellers s on s.id=t.seller_id where exists(select 1 from ${S}seller_route_members m join ${S}seller_routes r using(product_id,plan_key) where m.seller_id=$1 and m.product_id=t.product_id and m.plan_key=t.plan_key and r.enabled) order by t.created_at desc limit 300`,[seller.id])).rows;
-  await c.query('commit');return {seller:{name:seller.name,id:seller.id},items};
+  const visible=items.filter(t=>t.product_id!=='spotify'||!spotifyOwnLine({product_id:t.order_product_id,product_title:t.product_title,plan_name:t.order_plan_name,checkout_snapshot:t.checkout_snapshot},t.line_index))
+   .map(({product_id,order_product_id,product_title,order_plan_name,checkout_snapshot,...entry})=>entry);
+  await c.query('commit');return {seller:{name:seller.name,id:seller.id},items:visible};
  }catch(e){await c.query('rollback');throw e;}finally{c.release();}}
  async function action(user,input){if(!uuid(input.id)||!uuid(input.requestId))throw fail(400,'Operation key required.');return transaction(async c=>{
   const seller=await actor(c,user),t=await member(c,seller,input.id),own=t.seller_id===seller.id;
@@ -219,6 +226,11 @@ export function createSellerRouting({pool,security,loadCatalog,send,origin,roomS
    const message={user:{email:seller.email},subject,textBody,htmlBody,idempotencyKey:job.event_key};
    await pool.query(`update ${S}seller_mail set provider_service=$2 where event_key=$1`,[job.event_key,channel]);
    if(job.task_id){
+    const order=(await pool.query(`select t.line_index,o.product_id,o.product_title,o.plan_name,o.checkout_snapshot
+     from ${S}seller_tasks t join public.payment_orders o on o.id=t.order_id where t.id=$1 and t.product_id='spotify'`,[job.task_id])).rows[0];
+    if(order&&spotifyOwnLine(order,order.line_index)){
+     await pool.query(`update ${S}seller_mail set state='cancelled',reason='TEAM_SPOTIFY_CHANNEL',updated_at=now() where event_key=$1`,[job.event_key]);continue;
+    }
     const available=(await pool.query("select to_regclass('mirpanel_community.team_notify_settings') is not null and to_regclass('mirpanel_community.team_accounts') is not null ok")).rows[0].ok;
     const matches=available?(await pool.query(`select s.notify_order from ${S}team_notify_settings s
      join ${S}team_accounts a on a.id=s.account_id and a.role='seller' and not a.blocked

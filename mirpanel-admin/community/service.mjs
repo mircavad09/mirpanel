@@ -67,7 +67,7 @@ import {ensureReadyStockSales,saveNetflixSales} from './ready-stock-sales.mjs';
 import {createReadyStockQueue} from './ready-stock-queue.mjs';
 import {registryAccounts,startNetflixReminders} from './netflix-registry.mjs';
 import {createSellerNotifications,readSellerStockSnapshot} from '../team/seller-notifications.mjs';
-import {subscribeSellerOrders} from '../team/seller-order-event.mjs';
+import {subscribeSellerOrders,subscribeSpotifyChanges} from '../team/seller-order-event.mjs';
 import {sellerStockChanged} from './seller-stock-events.mjs';
 import {createPaymentSecurity} from '../payment-security.mjs';
 import {scanUnreadableDeliveries} from './delivery-credential-recovery.mjs';
@@ -107,7 +107,10 @@ export function createOwnerCommunity(env=process.env,options={}){
    readStock:(db,relations,catalog)=>readSellerStockSnapshot(db,relations,catalog,{supplierStock:options.sellerSupplierStock?.()}),
    readRegistry:(day,db)=>registryAccounts(db,createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}),{today:day})
   });
-  if(sellerNotifications)subscribeSellerOrders(pool,sellerNotifications.enqueueNewOrder);
+  if(sellerNotifications){
+   subscribeSellerOrders(pool,sellerNotifications.enqueueNewOrder);
+   subscribeSpotifyChanges(pool,sellerNotifications.spotifyChanged);
+  }
   // Hourly Netflix room reminders (5 days, 3 days, 1 day after), Baku calendar.
   const readyQueue=publicEnabled&&createReadyStockQueue(workerPool,()=>createPaymentSecurity({encryptionKey:env.PAYMENT_ENCRYPTION_KEY_B64,tokenSecret:env.PAYMENT_TOKEN_SECRET_B64}),{onDelivered:()=>{sellerStockChanged();return orderMailer?.wake();}});
   if(publicEnabled)await ensurePublicGroup(pool);

@@ -5,7 +5,7 @@ import {deliveryContent} from './community/voucher-content.mjs';
 import {latestProblemDelivery} from './community/problem-stock.mjs';
 import {projectRoomCredentials,roomCredentialData} from './community/netflix-room-password.mjs';
 import {sellerAccountFields,sellerAssignedElsewhere,updatedSellerAccount} from './team/seller-order-account.mjs';
-import {spotifyOwnOrder,spotifyPair,spotifyClaimRows,spotifyClaimTransition} from './team/spotify-two-sellers.mjs';
+import {spotifyOwnOrder,spotifyPair,spotifyClaimRows,spotifyVisibility} from './team/spotify-two-sellers.mjs';
 
 const S='mirpanel_community.';
 const deny=()=>Object.assign(Error('Bu sifariş sizə aid deyil.'),{status:403});
@@ -49,19 +49,14 @@ function correctionHistory(value,at){
 // passwords are returned, and seller grants are checked before decryption.
 export async function readDeliveredAccounts(c,security,id,{team=null,catalog={products:[]},problemAccount}={}){
  const order=(await c.query(`select o.id,o.order_code,o.product_id,o.product_title,o.plan_id,o.plan_name,o.quantity,o.amount,o.status,
-  o.payment_confirmed,o.completed_at,o.checkout_snapshot,o.fulfillment_cancellation,to_jsonb(o)->>'fulfillment_hold' fulfillment_hold,l.user_id
+  o.payment_confirmed,o.completed_at,o.created_at,o.checkout_snapshot,o.fulfillment_cancellation,to_jsonb(o)->>'payment_source' payment_source,to_jsonb(o)->>'approved_at' approved_at,to_jsonb(o)->>'fulfillment_hold' fulfillment_hold,l.user_id
   from public.payment_orders o left join ${S}community_order_owners l on l.order_id=o.id where o.id=$1${team?.role==='seller'?' for share of o':''}`,[id])).rows[0];
  if(!order)throw Object.assign(Error('Sifariş tapılmadı.'),{status:404});
  const lines=deliveryLines(order),seller=team?.role==='seller';
- const pair=seller&&spotifyOwnOrder(order)?await spotifyPair(c):[];
- const claimRows=seller&&spotifyOwnOrder(order)?await spotifyClaimRows(c,[id]):new Map();
- if(claimRows.has(id)&&!pair.length)throw deny();
- let sharedSpotify=false;
- if(pair.length){
-  const claim=spotifyClaimTransition(claimRows.get(id)||{},pair,null,'expire',Date.now());
-  if(!pair.some(p=>p.id===team.id)||claim.takenBy!==team.id||claim.onlySeller&&claim.onlySeller!==team.id)throw deny();
-  sharedSpotify=true;
- }
+ const spotifySeller=seller&&team.products?.includes('spotify')&&spotifyOwnOrder(order);
+ const pair=spotifySeller?await spotifyPair(c):[];
+ const claimRows=spotifySeller?await spotifyClaimRows(c,[id]):new Map();
+ const visibility=seller&&spotifyOwnOrder(order)?spotifyVisibility(order,claimRows.get(id),pair,team.id,Date.now()):null;
  if(team&&!['seller','staff'].includes(team.role))throw deny();
  const relations=(await c.query(`select to_regclass('${S}ready_stock_units') ready,to_regclass('${S}netflix_room_units') rooms,
   to_regclass('${S}problem_stock_deliveries') replacements,to_regclass('${S}seller_tasks') tasks,
@@ -71,12 +66,14 @@ export async function readDeliveredAccounts(c,security,id,{team=null,catalog={pr
  for(const [i,line] of lines.entries()){
   if(seller){
    if(!team.products?.includes(line.productId))continue;
+   const sharedSpotify=!!visibility&&spotifyOwnOrder(order,i);
+   if(sharedSpotify&&(!visibility.visible||visibility.state.takenBy!==team.id))continue;
    const rows=(await c.query(`select d.id,d.actor,
     ${relations.ready?`(select b.actor from ${S}ready_stock_units u join ${S}ready_stock_batches b on b.id=u.batch_id where u.delivery_id=d.id)`:'null'} stock_actor,
     ${relations.rooms?`(select g.created_by from ${S}netflix_room_units u join ${S}netflix_room_groups g on g.id=u.group_id where u.delivery_id=d.id)`:'null'} room_actor
     from ${S}customer_order_deliveries d where d.order_id=$1 and d.line_index=$2 and ${liveDeliverySQL('d')}`,[id,i])).rows;
    const own=rows.filter(r=>[r.actor,r.stock_actor,r.room_actor].some(value=>value===actor||value===legacyActor));
-   if(rows.length&&!own.length||!rows.length&&await sellerAssignedElsewhere(c,id,team.id,i,{ignoreReporter:sharedSpotify}))continue;
+   if(rows.length&&!own.length||!rows.length&&await sellerAssignedElsewhere(c,id,team.id,i,{ignoreReporter:sharedSpotify||!!visibility,productId:visibility&&lines.length>1?line.productId:null}))continue;
    allowedDeliveries.push(...own.map(r=>r.id));
   }
   indexes.push(i);
@@ -89,7 +86,7 @@ export async function readDeliveredAccounts(c,security,id,{team=null,catalog={pr
   from ${S}customer_order_deliveries d where d.order_id=$1 and d.line_index=any($2::int[]) and ${liveDeliverySQL('d')}
   and ($3::uuid[] is null or d.id=any($3::uuid[])) order by d.delivered_at,d.id`,[id,indexes,seller?allowedDeliveries:null])).rows;
  const cancelled=terminal.has(order.status)||order.fulfillment_cancellation?.full===true;
- const updated=await updatedSellerAccount(c,id,security).catch(()=>null);
+ const updated=visibility&&lines.length>1?null:await updatedSellerAccount(c,id,security).catch(()=>null);
  // Reuse the customer's renewal-chain projection with the owner and line
  // scope fixed by the requested order. A pending renewal is not a new delivery.
  let inherited=new Map();
@@ -124,11 +121,12 @@ export async function readDeliveredAccounts(c,security,id,{team=null,catalog={pr
     (select count(*)=1 and bool_or(a.id=$2) from ${S}team_product_access p join ${S}team_accounts a on a.id=p.account_id
      where p.product_id=$3 and a.role='seller' and not a.blocked) exclusive,
     ${relations.tasks?`exists(select 1 from ${S}seller_tasks where order_id=$1 and line_index=$4 and seller_id=$2 and state in ('claimed','needs_review','completed'))`:'($1::uuid is null and $4::int is null)'} assigned`,[id,team.id,line.productId,i])).rows[0];
-   canInput=!!(sharedSpotify||evidence?.exclusive||evidence?.assigned||saved.length);
+   canInput=!!(visibility&&spotifyOwnOrder(order,i)||evidence?.exclusive||evidence?.assigned||saved.length);
   }
   let submitted;
+  const lineUpdate=visibility&&lines.length>1?await updatedSellerAccount(c,id,security,relations.info,id+':'+i+':%').catch(()=>null):updated;
   if(canInput&&(own||seller)&&(!cancelled||own&&saved.length)){
-   try{submitted=sellerAccountFields(order,line,i,catalog,security,cancelled?null:updated);}catch{/* A corrupt checkout submission cannot hide a valid delivery. */}
+   try{submitted=sellerAccountFields(order,line,i,catalog,security,cancelled?null:lineUpdate);}catch{/* A corrupt checkout submission cannot hide a valid delivery. */}
   }
   if(prior&&(canInput||saved.length)&&(!seller||!await sellerAssignedElsewhere(c,prior.order.id,team.id,prior.index))){
    try{
@@ -139,7 +137,7 @@ export async function readDeliveredAccounts(c,security,id,{team=null,catalog={pr
   if(seller&&submitted)block.submitted=submitted;
   // A correction on an already delivered own account uses the latest scoped update.
   if(seller&&!cancelled&&saved.length){
-   try{const latest=sellerAccountFields(order,line,i,catalog,security,updated);block.submitted={email:latest.email||submitted?.email,password:latest.password||submitted?.password};}catch{/* Keep the actual delivery available. */}
+   try{const latest=sellerAccountFields(order,line,i,catalog,security,lineUpdate);block.submitted={email:latest.email||submitted?.email,password:latest.password||submitted?.password};}catch{/* Keep the actual delivery available. */}
   }
   for(const row of saved){
    let value;
