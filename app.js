@@ -25676,6 +25676,29 @@ function initSlider() {
   }
   prev.addEventListener('click', () => move(-1), {signal});
   next.addEventListener('click', () => move(1), {signal});
+  let touchStart, suppressTapUntil=0;
+  slider.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.pointerType !== 'touch') return;
+    touchStart={id:event.pointerId,x:event.clientX,y:event.clientY};
+    suppressTapUntil=0;
+  }, {signal, passive:true});
+  slider.addEventListener('pointercancel', event => {
+    if (touchStart?.id === event.pointerId) touchStart=null;
+  }, {signal, passive:true});
+  slider.addEventListener('pointerup', event => {
+    if (touchStart?.id !== event.pointerId) return;
+    const dx=event.clientX-touchStart.x,dy=event.clientY-touchStart.y;
+    touchStart=null;
+    if (slides.length<2 || Math.abs(dx)<40 || Math.abs(dx)<=Math.abs(dy)*1.3) return;
+    suppressTapUntil=performance.now()+400;
+    void move(dx<0?1:-1);
+  }, {signal, passive:true});
+  slider.addEventListener('click', event => {
+    if (!event.detail || performance.now()>=suppressTapUntil) return;
+    suppressTapUntil=0;
+    event.preventDefault();
+    event.stopPropagation();
+  }, {signal, capture:true});
   document.addEventListener('visibilitychange', () => document.hidden ? stop() : start(), {signal});
   disposeSlider = () => { lifecycle.abort(); stop(); };
   paint();

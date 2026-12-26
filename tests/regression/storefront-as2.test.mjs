@@ -57,3 +57,29 @@ test('AS-2 renders the signed-in balance control, ranked sales and available rec
   }finally{await browser.close();}
  }
 });
+
+test('AS-2 touch swipe moves the carousel without opening its link or reacting to a vertical drag',async()=>{
+ const app=await readFile('app.js','utf8');
+ const init=app.slice(app.indexOf('let disposeSlider;'),app.indexOf('window.initSlider = initSlider;'));
+ const browser=await chromium.launch(process.platform==='win32'?{channel:'chrome'}:{});
+ try{
+  const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  await page.setContent('<div id="heroSlider" style="touch-action:pan-y"><a class="slide active" href="#one">One</a><a class="slide" href="#two">Two</a><a class="slide" href="#three">Three</a></div>');
+  await page.addScriptTag({content:init+'\ninitSlider();'});
+  const swipe=async(dx,dy)=>page.evaluate(([dx,dy])=>{
+   const slide=document.querySelector('.slide.active');
+   const emit=(type,x,y)=>slide.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerType:'touch',pointerId:21,isPrimary:true,clientX:x,clientY:y}));
+   emit('pointerdown',180,30);emit('pointerup',180+dx,30+dy);
+  },[dx,dy]);
+  await swipe(-110,8);
+  assert.equal(await page.locator('.slide.active').textContent(),'Two');
+  await page.locator('.slide.active').dispatchEvent('click',{detail:1});
+  assert.equal(new URL(page.url()).hash,'');
+  await swipe(3,110);
+  assert.equal(await page.locator('.slide.active').textContent(),'Two');
+  await swipe(115,0);
+  assert.equal(await page.locator('.slide.active').textContent(),'One');
+  await page.locator('.slide.active').dispatchEvent('click',{detail:0});
+  assert.equal(new URL(page.url()).hash,'#one');
+ }finally{await browser.close();}
+});
