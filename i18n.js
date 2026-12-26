@@ -17,11 +17,11 @@
       searchPromoDesc: "Bütün məlumatlar saytda mövcuddur. Axtarış bölməsindən istədiyiniz məhsulu rahatlıqla tapa bilərsiniz.",
       bannerText: "Diqqət! Saytımızda qeydiyyat tələb olunmur. Məhsulu seçib ödənişi tamamladıqdan sonra WhatsApp avtomatik açılacaq.",
       sortProducts: "Məhsulları Sırala",
-      bestSelling: "Ən Çox Satılanlar",
+      bestSelling: "Ən çox satılan",
       priceAsc: "Ucuzdan bahaya",
       priceDesc: "Bahadan ucuza",
-      nameAz: "Ada görə A-Z",
-      nameZa: "Ada görə Z-A",
+      nameAz: "A-dan Z-yə",
+      nameZa: "Z-dən A-ya",
       order: "Sifariş et",
       back: "⟵ Geri Qayıt",
       chooseDuration: "Müddət seçin",
@@ -72,7 +72,7 @@
       searchPromoDesc: "All information is available on the site. Use search to easily find the product you need.",
       bannerText: "Attention! There is no payment system on our site. When you order, the site automatically redirects you to WhatsApp.",
       sortProducts: "Sort Products",
-      bestSelling: "Best Sellers",
+      bestSelling: "Best sellers",
       priceAsc: "Price: low to high",
       priceDesc: "Price: high to low",
       nameAz: "Name A-Z",
@@ -268,11 +268,11 @@
 
   function applySortLabels() {
     const options = {
-      default: `↕ ${tr("sortProducts")} (${tr("bestSelling")})`,
-      "price-asc": `🔽 ${tr("priceAsc")}`,
-      "price-desc": `🔼 ${tr("priceDesc")}`,
-      az: `🔤 ${tr("nameAz")}`,
-      za: `🔤 ${tr("nameZa")}`
+      default: tr('bestSelling'),
+      "price-asc": tr('priceAsc'),
+      "price-desc": tr('priceDesc'),
+      az: tr('nameAz'),
+      za: tr('nameZa')
     };
     Object.entries(options).forEach(([value, label]) => {
       const option = document.querySelector(`#sortSelect option[value="${value}"]`);

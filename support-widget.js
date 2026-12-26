@@ -1,6 +1,6 @@
 (()=>{'use strict';
  if(document.getElementById('supportWidget'))return;
- const VERSION='customer-ai-1';
+ const VERSION='as-2';
  // Launcher texts (AZ / EN by the page language).
  const EN=/^en/i.test(document.documentElement.lang||'');
  const L=EN?{title:'Live Support',online:'Operator is online',offline:'Operator is offline'}:{title:'Canlı Dəstək',online:'Operator onlayndır',offline:'Operator oflayndır'};

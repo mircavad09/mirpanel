@@ -367,7 +367,7 @@ html body :is(.home-page #grid,.catalog-as1 .catalog-grid) .homeProductCard :is(
 }
 html body.catalog-as1 main.wrap:has(>.catalog-grid),html body.catalog-as1 .product-page-footer{box-sizing:border-box}
 @media(min-width:1024px){
- html body.catalog-as1 main.wrap:has(>.catalog-grid),html body.catalog-as1 .product-page-footer{width:min(1240px,calc(100% - 40px))!important;max-width:1240px!important;padding-inline:0!important;margin-inline:auto}
+ html body.catalog-as1 main.wrap:has(>.catalog-grid),html body.catalog-as1 .product-page-footer{width:var(--storefront-column)!important;max-width:none!important;padding-inline:0!important;margin-inline:auto}
 }
 
 html body :is(.home-page #grid,.catalog-as1 .catalog-grid) [data-home-sold-out] .homeCardSales{color:#969aa4}
@@ -386,3 +386,8 @@ html body :is(.home-page #grid,.catalog-as1 .catalog-grid) .homeProductCard .hom
  #homePageView #grid .homeProductCard:is(:hover,:focus-within) .homeCardAdd:not(:disabled){display:flex;justify-content:center;align-items:center;gap:4px;width:auto;padding:0 8px;background:#ffd21f;color:#16140c}
  #homePageView #grid .homeProductCard:is(:hover,:focus-within) .homeCardAdd:not(:disabled) > .homeCardBuyText{font:700 11px/1 system-ui;white-space:nowrap}
 }
+
+html body :is(.home-page #grid,.catalog-as1 .catalog-grid) .homeProductCard:not([data-sales-top]) .homeCardLabels{display:none}
+body:not(.home-page,.catalog-as1) .homeCardLabels[data-sales-only]{display:none}
+html body :is(.home-page #grid,.catalog-as1 .catalog-grid) .homeProductCard .homeCardBody{align-content:center;row-gap:2px;grid-template-rows:minmax(1.3em,auto) auto auto}
+html body :is(.home-page #grid,.catalog-as1 .catalog-grid) .homeCardAdd{justify-content:center;align-items:center}

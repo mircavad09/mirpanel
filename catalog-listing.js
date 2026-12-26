@@ -1,6 +1,8 @@
 /* Read-only sales figures are fetched near the viewport, not ahead of the next route. */
 (()=>{'use strict';if(window.mirpanelCatalogSales)return;window.mirpanelCatalogSales=true;
  let scope=null;
+ const cards=()=>document.querySelectorAll('.catalog-as1 .catalog-grid .homeProductCard');
+ const paintSalesRank=state=>window.MirpanelCatalogCard?.paintSalesRank(cards(),state.scores);
  const salesDisplay=import('/product-sales-display.mjs?v=checkpoint-14390-1');
  const deliveryModel=import('/ready-delivery.mjs?v=epinby-stock-20261201');
  const stockModel=import('/inventory-availability.mjs?v=epinby-stock-20261201');
@@ -24,6 +26,7 @@
    if(!ledger){
     const card=document.querySelector('.catalog-grid [data-product-id="'+CSS.escape(product.id)+'"]');
     card?.removeAttribute('data-home-sold-out');
+    card?.removeAttribute('data-cart-available');
     card?.querySelector('.homeCardInstant')?.remove();
     card?.querySelector('.homeCardDelivery')?.remove();
     continue;
@@ -34,6 +37,7 @@
    const count=ledger.scope==='product'&&!ledger.unlimited?ledger.available:ledger.scope==='plan'&&plan?.tracked!==false?plan?.available:null;
    const card=document.querySelector('.catalog-grid [data-product-id="'+CSS.escape(product.id)+'"]');
    if(!card)continue;
+   card.toggleAttribute('data-cart-available',!state.unavailable&&!state.salesDisabled&&state.canOrder);
    if(card.closest('body.catalog-as1')){
     card.toggleAttribute('data-home-sold-out',!state.needsSetup&&!state.salesDisabled&&!state.canOrder&&state.plans.some(p=>p.active)&&state.plans.filter(p=>p.active).every(p=>p.supplierStock?.status==='out'||p.tracked&&p.available===0&&p.supplierStock?.status!=='unknown'));
    }
@@ -56,12 +60,15 @@
    if(add){add.dataset.stockDisabled=String(!state.canOrder);add.disabled=!state.canOrder||add.dataset.busy==='true';}
    card.querySelectorAll('.cardStockLine,.cardStockBadge').forEach(n=>n.remove());
   }
+  paintSalesRank(state);
  }
  function refreshStock(state){
   if(state.stockRequest||document.hidden||performance.now()-(state.stockAt??-Infinity)<10000)return;
   state.stockRequest=paintStock(state).catch(()=>{if(state===scope){
    document.querySelectorAll('.catalog-grid :is(.homeCardDelivery,.homeCardInstant)').forEach(n=>n.remove());
    document.querySelectorAll('.catalog-grid [data-home-sold-out]').forEach(n=>n.removeAttribute('data-home-sold-out'));
+   cards().forEach(card=>card.removeAttribute('data-cart-available'));
+   paintSalesRank(state);
    const source=document.getElementById('catalogCartProducts');let products=[];try{products=JSON.parse(source?.textContent||'[]');}catch{}
    document.querySelectorAll('.catalog-grid .cardStockLine,.catalog-grid .cardStockBadge').forEach(n=>n.remove());
    window.dispatchEvent(new CustomEvent('mirpanel:catalog-stock',{detail:{source,valid:false}}));
@@ -72,7 +79,7 @@
   if(location.pathname!=='/mehsul'||scope)return;
   const nodes=[...document.querySelectorAll('.catalog-grid [data-home-sales-id]')];
   if(!document.getElementById('catalogCartProducts'))return;
-  const state={controller:new AbortController(),observer:null,queue:[],pending:new Set(),busy:0};scope=state;
+  const state={controller:new AbortController(),observer:null,queue:[],pending:new Set(),scores:new Map(),busy:0};scope=state;
   refreshStock(state);
   state.stockTimer=setInterval(()=>refreshStock(state),10000);
   state.refreshSales=()=>{
@@ -94,6 +101,8 @@
     paintProductSales(line,v.productTotal);
     if(!line.hidden&&line.closest('body.catalog-as1'))line.textContent=line.textContent.replace(' dəfə satılıb',' satılıb');
     line.dataset.salesReady='';
+    state.scores.set(id,v.productTotal);
+    paintSalesRank(state);
    }).catch(()=>{if(state===scope&&line.isConnected)line.hidden=true;}).finally(()=>{state.busy--;state.pending.delete(line);drain();});
   }};
   if(typeof IntersectionObserver!=='function'){state.queue.push(...nodes);drain();return;}

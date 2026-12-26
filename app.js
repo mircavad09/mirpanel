@@ -25839,12 +25839,12 @@ function buildTabs() {
       ${categories.map(c=>`<button type="button" class="home-filter-tab" data-home-filter="${escapeSectionHtml(c.key)}" role="tab">${escapeSectionHtml(c.key==='games'?'Oyunlar':c.name)}</button>`).join('')}
     </div>
     <div class="glass-sort-container">
-      <select id="sortSelect" class="glass-sort-select">
-          <option value="default">↕ Məhsulları Sırala (Ən Çox Satılanlar)</option>
-          <option value="price-asc">🔽 Ucuzdan Bahaya</option>
-          <option value="price-desc">🔼 Bahadan Ucuza</option>
-          <option value="az">🔤 A-dan Z-yə</option>
-          <option value="za">🔤 Z-dən A-ya</option>
+      <select id="sortSelect" class="glass-sort-select" aria-label="Sıralama">
+          <option value="default">Ən çox satılan</option>
+          <option value="price-asc">Ucuzdan bahaya</option>
+          <option value="price-desc">Bahadan ucuza</option>
+          <option value="az">A-dan Z-yə</option>
+          <option value="za">Z-dən A-ya</option>
       </select>
     </div>
   `;

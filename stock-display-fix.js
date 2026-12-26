@@ -110,6 +110,12 @@
         }).catch(()=>resolve(null)).finally(()=>{clearTimeout(timeout);homeSalesActive--;homeSalesPending.delete(id);pumpHomeSales();});
     }
   }
+  const storefrontScores=new Map();
+  function publishStorefrontSales(){
+    window.MirpanelCatalogCard?.paintSalesRank(document.querySelectorAll('#grid .homeProductCard'),storefrontScores);
+    window.dispatchEvent(new Event('mirpanel:storefront-figures'));
+  }
+  let salesPaintQueued=false;
   function hydrateHomeCardSales() {
     if(document.hidden||!document.body.classList.contains('home-page'))return;
     document.querySelectorAll('#grid [data-home-sales-id]').forEach(line=>{
@@ -123,6 +129,11 @@
       void result.then(count=>{
         if(!line.isConnected)return;
         paintProductSales(line,count);
+        if(count!==null)storefrontScores.set(id,count);
+        if(!salesPaintQueued){
+          salesPaintQueued=true;
+          requestAnimationFrame(()=>{salesPaintQueued=false;publishStorefrontSales();});
+        }
         if(!line.hidden&&line.closest('#homePageView #grid'))line.textContent=line.textContent.replace(' dəfə satılıb',' satılıb');
       });
     });
@@ -285,6 +296,7 @@
           const button=card.querySelector('.homeCardOrder');if(button){const navigate=!state.salesDisabled&&(state.unavailable||state.canOrder);button.setAttribute('aria-disabled',String(!navigate));button.tabIndex=navigate?0:-1;button.style.opacity=navigate?'':'.45';}
         });
       }
+      if(location.pathname==='/')publishStorefrontSales();
       const product=typeof currentProduct!=='undefined'?currentProduct:null;if(!product)return;
       const state=stateFor(product),rows=[...document.querySelectorAll('#pp-plans-container .pp-plan-label')];
       let index=typeof currentPlanIdx==='number'?currentPlanIdx:0;
@@ -362,7 +374,18 @@
     })();inventoryRequest=pending;return pending;
   }
   function instantPlans(product){return instantPlanIndices(product,stateFor(product).plans,{valid:inventoryDisplayValid&&!inventoryFailed});}
-  window.MirpanelInventory={instantPlans,instantValid:()=>inventoryDisplayValid&&!inventoryFailed,instantFailed:()=>inventoryFailed,canOpenOrder,productState:stateFor,planState:planFor,refresh:refreshInventory,paint:paintInventory,dispose(){disposed=true;cancelInventory();clearInterval(inventoryTimer);clearInterval(homeSalesTimer);},async assertCanOrder(product,index){if(!await refreshInventory())throw Error('Stok məlumatı alınmadı. Yenidən cəhd edin.');if(!planFor(product,index)?.canOrder)throw Error('Stokda yoxdur.');}};
+  function storefrontFigures(){
+    if(typeof DATA==='undefined'||!inventoryDisplayValid||inventoryFailed)return null;
+    return DATA.products.filter(p=>p.active!==false).map(product=>{
+      const state=stateFor(product);
+      const price=minPrice(product);
+      const confirmed=state.plans.filter(plan=>plan.active);
+      const soldOut=!state.unavailable&&!state.salesDisabled&&!state.needsSetup&&!state.canOrder&&confirmed.length>0&&confirmed.every(plan=>plan.supplierStock?.status==='out'||plan.tracked&&plan.available===0&&plan.supplierStock?.status!=='unknown');
+      return {href:'/mehsul/'+encodeURIComponent(String(product.seoSlug||product.id).replace(/-almaq$/,'')),title:product.title,
+        image:product.image,price,count:storefrontScores.get(product.id)??0,available:!state.unavailable&&!state.salesDisabled&&state.canOrder,soldOut};
+    });
+  }
+  window.MirpanelInventory={storefrontFigures,instantPlans,instantValid:()=>inventoryDisplayValid&&!inventoryFailed,instantFailed:()=>inventoryFailed,canOpenOrder,productState:stateFor,planState:planFor,refresh:refreshInventory,paint:paintInventory,dispose(){disposed=true;cancelInventory();clearInterval(inventoryTimer);clearInterval(homeSalesTimer);},async assertCanOrder(product,index){if(!await refreshInventory())throw Error('Stok məlumatı alınmadı. Yenidən cəhd edin.');if(!planFor(product,index)?.canOrder)throw Error('Stokda yoxdur.');}};
   document.addEventListener('click',event=>{
     if(event.target.closest('.inventory-inline-retry'))return;
     const el=event.target.closest('.homeCardOrder,#pp-order-btn,#cartAddProduct,.pp-plan-label');if(!el)return;

@@ -303,7 +303,13 @@
       else image.dataset.src = desktopImage;
       image.alt = alternative;
       image.className = "full-slide-img";
-      if(productRequest){image.style.setProperty('object-fit','contain','important');image.style.setProperty('object-position','center','important');link.addEventListener('focus',()=>{link.style.outline='3px solid #ffd000';link.style.outlineOffset='3px';});link.addEventListener('blur',()=>{link.style.outline='';link.style.outlineOffset='';});}
+      if(main&&document.body.classList.contains('home-page')){
+        image.addEventListener('load',()=>{
+          const ratio=image.naturalWidth/image.naturalHeight;
+          image.dataset.bannerFit=Math.abs(ratio/2.4-1)<.05?'cover':'contain';
+        });
+      }
+      if(productRequest){link.addEventListener('focus',()=>{link.style.outline='3px solid #ffd000';link.style.outlineOffset='3px';});link.addEventListener('blur',()=>{link.style.outline='';link.style.outlineOffset='';});}
       image.loading = main && active ? "eager" : "lazy";
       image.decoding = "async";
       image.width = 1600;
