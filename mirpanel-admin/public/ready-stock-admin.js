@@ -1,6 +1,6 @@
 import {createStockBrowser} from './ready-stock-browser.js?v=hs1-1';
 import {visiblePoll} from '/community-assets/visible-poll.js';
-import {openProblemStock} from './problem-stock-admin.js?v=support-q-1';
+import {openProblemStock} from './problem-stock-admin.js?v=xr-1';
 import {mountNetflixAccountRestock,attachPasswordVisibility} from './netflix-account-restock.js?v=visible-password-1';
 import {parseNetflixStockText,parseReadyAccountsText,stockCards,netflixStockSummary} from './netflix-stock-paste.js?v=room-outcome-1';
 const mounts=new WeakMap();
@@ -156,6 +156,8 @@ export function mountReadyStock(host,api){
  const stockBrowser=createStockBrowser({translate:ui,onProblem:(row,button)=>openProblemStock({
   api,endpoint:endpoint+'/problem',source:{id:row.id,kind:row.kind,productId:product.value,...(row.data.replacementEventId?{eventId:row.data.replacementEventId}:{})},button,productName:row.product,translate:ui,
   deliveryId:row.data.deliveryId,orderCode:row.orderCode,
+  ownerAnchor:!window.MirpanelTeam&&row.orderId&&row.data.deliveryId?{orderId:row.orderId,deliveryId:row.data.deliveryId,productId:product.value}:null,
+  report:{deliveryId:row.data.deliveryId,orderId:row.orderId,code:row.orderCode,plan:row.plan},
   readCurrent:(row,reveal)=>api('/api/admin/payment-orders/'+encodeURIComponent(row.orderId)+'/delivered-accounts?'+new URLSearchParams({problemDelivery:row.deliveryId,reveal:reveal?'1':'0'})),
   ...(window.MirpanelTeam?.role!=='seller'?{
    resolveWorking:row=>api('/api/admin/community/support/problem-account-works',{method:'POST',body:JSON.stringify({orderId:row.orderId,deliveryId:row.deliveryId})}),

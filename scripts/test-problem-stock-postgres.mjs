@@ -11,6 +11,7 @@ import {createTeamHttp} from '../mirpanel-admin/team/team-http.mjs';
 import {filterStock} from '../mirpanel-admin/team/team-access.mjs';
 import {freeManagementClause,readyAccountList} from '../mirpanel-admin/community/ready-stock-management.mjs';
 import {createOrderMailTransport} from '../mirpanel-admin/community/order-mail-transport.mjs';
+import {signature} from '../mirpanel-admin/employee-security.mjs';
 
 const port=Number(process.env.MIRPANEL_SHOP_TEST_PORT);
 assert(port>1024&&port<65536,'Set the isolated PostgreSQL test port');
@@ -402,4 +403,49 @@ try{
  const oldResults=(await searchReadyStock(pool,security,{productId:'capcut',sold:true,q:shared})).sold.results;
  assert(oldResults.some(x=>x.orderCode==='202'&&x.type==='replaced'));
  console.log('PASS replacement stock: count, two independent reservations, cancel/expiry, once-only delivery, customer view; searchable sale plus replacements, one original buyer, old account and no secrets');
+ const xrOrder=randomUUID(),xrDelivery=randomUUID(),oldUnit=randomUUID(),xrEvent=randomUUID(),goodUnit=randomUUID(),badUnit=randomUUID();
+ const plan={id:'3',label:'6 ay Tam şəxsi hesab',months:6},newSignature=signature(plan);
+ const catalog={products:[{id:'prime',plans:[plan]}]};
+ const anchored={anchor:{orderId:xrOrder,deliveryId:xrDelivery},kind:'account',productId:'prime'};
+ const xr=(input,actor=owner)=>problemStock(pool,security,actor,{...anchored,...input},catalog);
+ await pool.query(`insert into public.payment_orders(id,order_code,product_id,product_title,plan_name,quantity,amount,currency,status,payment_confirmed,service_expires_on,duration_months,checkout_snapshot)
+  values($1,'90001','__cart__','Prime','1 məhsul',1,10,'AZN','reviewing',true,current_date+120,6,$2)`,
+  [xrOrder,{cartVersion:2,items:[{productId:'prime',title:'Prime',planName:plan.label,quantity:1,sourcePlanKey:'3',durationMonths:6}]}]);
+ await pool.query("insert into community_order_owners values($1,'buyer-0')",[xrOrder]);
+ await pool.query("insert into customer_order_deliveries values($1,$2,0,1,now(),$3,'stock:auto')",
+  [xrDelivery,xrOrder,encode({id:xrDelivery,order:xrOrder,line:0,email:mailbox('initial'),password})]);
+ for(const [id, sig, bound, address] of [[oldUnit,'historical',xrDelivery,mailbox('initial')],[badUnit,newSignature,null,'invalid'],[goodUnit,newSignature,null,mailbox('selected')]]){
+  await pool.query("insert into ready_stock_units(id,product_id,plan_key,plan_signature,message_cipher,delivery_id,batch_id) values($1,'prime','3',$2,$3,$4,$5)",
+   [id,sig,encode({id,scope:['prime','3',sig],account:{email:address,password}}),bound,batch]);
+ }
+ await pool.query(`insert into problem_stock_deliveries(id,request_id,order_id,delivery_id,user_id,old_unit_id,actor,fingerprint,cipher)
+  values($1,$1,$2,$3,'buyer-0',$4,'owner:fixture','synthetic',$5)`,[xrEvent,xrOrder,xrDelivery,oldUnit,encode({
+  id:xrEvent,orderId:xrOrder,deliveryId:xrDelivery,userId:'buyer-0',oldEmail:mailbox('initial'),credentials:{email:mailbox('manual'),password}})]);
+ assert.equal((await run(owner,{id:oldUnit,kind:'account',productId:'prime',action:'open'})).rows.length,0);
+ await assert.rejects(xr({action:'context'},staffActor),{status:403});
+ const context=await xr({action:'context'});
+ assert.equal(context.revision,xrEvent);assert.equal(context.anchor.deliveryId,xrDelivery);
+ const offered=(await xr({action:'bulk'})).rows.find(row=>row.deliveryId===xrDelivery);
+ assert.equal(offered.nextUnitId,goodUnit);assert.equal(offered.nextEmail,mailbox('selected'));
+ assert(!Object.hasOwn(offered,'password'));
+ const exact={action:'send',revision:context.revision,bulk:true,requestId:randomUUID(),rows:[{deliveryId:xrDelivery,targetId:goodUnit}]};
+ await assert.rejects(xr({...exact,rows:[{deliveryId:xrDelivery,targetId:randomUUID()}]}),{status:409});
+ const race=await Promise.allSettled([xr(exact),xr({...exact,requestId:randomUUID()})]);
+ assert.equal(race.filter(result=>result.status==='fulfilled').length,1);
+ assert.equal(race.find(result=>result.status==='rejected').reason.status,409);
+ const succeeded=race[0].status==='fulfilled';
+ if(succeeded)assert.equal((await xr(exact)).replayed,true);
+ assert.equal((await pool.query('select delivery_id from ready_stock_units where id=$1',[goodUnit])).rows[0].delivery_id,xrDelivery);
+ assert.equal((await pool.query('select delivery_id from ready_stock_units where id=$1',[oldUnit])).rows[0].delivery_id,null);
+ assert.equal((await pool.query('select count(*)::int n from ready_stock_management where unit_id=$1 and deleted_at is not null',[oldUnit])).rows[0].n,1);
+ const manualUnit=randomUUID();
+ await pool.query("insert into ready_stock_units(id,product_id,plan_key,plan_signature,message_cipher,batch_id) values($1,'prime','3',$2,$3,$4)",
+  [manualUnit,newSignature,encode({id:manualUnit,scope:['prime','3',newSignature],account:{email:mailbox('manual-stock'),password}}),batch]);
+ const nextContext=await xr({action:'context'});
+ assert.equal((await xr({action:'send',revision:nextContext.revision,confirmRepeat:true,requestId:randomUUID(),rows:[{deliveryId:xrDelivery,email:mailbox('manual-stock'),password}]})).sent,1);
+ assert.equal((await pool.query('select delivery_id from ready_stock_units where id=$1',[manualUnit])).rows[0].delivery_id,xrDelivery);
+ await assert.rejects(xr({action:'context',anchor:{orderId:xrOrder}}),{status:409,message:'Hələ təhvil verilməyib.'});
+ await pool.query("update public.payment_orders set status='cancelled' where id=$1",[xrOrder]);
+ await assert.rejects(xr({action:'context'}),{status:409,message:'Sifariş ləğv edilib.'});
+ console.log('PASS XR-1: stale source, corrected SKU, invalid row, exact selected unit, owner permission and concurrent send');
 }finally{await mailer.stop();await pool.end();}

@@ -76,3 +76,66 @@ test('current delivery is shown by the authorized reader, replacement is gated a
   await browser.close();await new Promise(r=>server.close(r));
  }
 });
+test('XR-1: owner opens a stale or missing source, retries and submits exactly the displayed stock unit',{timeout:90000},async()=>{
+ const path=process.env.MIRPANEL_PLAYWRIGHT;
+ const {chromium,webkit}=await import(path?pathToFileURL(path).href:'playwright');
+ const row={deliveryId:'synthetic-delivery',orderId:'synthetic-order',code:'90001',customer:'Sınaq',plan:'6 ay'};
+ const server=createServer(async(req,res)=>{
+  const name=new URL(req.url,'http://localhost').pathname;
+  if(name==='/problem-stock-admin.js'||name==='/problem-stock-modal.css'){
+   res.setHeader('Content-Type',name.endsWith('.css')?'text/css':'text/javascript');
+   return res.end(await readFile('mirpanel-admin/public'+name));
+  }
+  res.setHeader('Content-Type','text/html; charset=utf-8');
+  res.end(`<!doctype html><meta name="viewport" content="width=device-width"><button id="start">Aç</button><script type="module">
+   import {openProblemStock} from '/problem-stock-admin.js';
+   window.calls=[];let failOnce=true;const row=${JSON.stringify(row)},scenario=location.search.slice(1);
+   document.querySelector('#start').onclick=e=>openProblemStock({
+    endpoint:'/fixture',source:scenario==='stock'?{id:'outdated',kind:'account',productId:'prime'}:null,
+    ownerAnchor:{orderId:row.orderId,deliveryId:row.deliveryId,productId:'prime'},deliveryId:row.deliveryId,report:row,translate:x=>x,productName:'Prime',
+    api:async(_path,{body})=>{const data=JSON.parse(body);calls.push(data);
+     if(data.action==='context'){
+      if(scenario==='expired')throw Object.assign(Error('Müddəti bitib.'),{status:409});
+      return {anchor:row,revision:'current'};
+     }
+     if(data.action==='bulk'){
+      if(failOnce){failOnce=false;throw Error('Müvəqqəti xəta');}
+      return {rows:[{...row,nextUnitId:'selected-unit',nextEmail:'numune@example.com'}]};
+     }
+     if(data.action==='send')return {sent:1};
+    }
+   });
+   </script>`);
+ });
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const out=process.env.MIRPANEL_PROBLEM_ACCOUNT_SCREENSHOTS;
+ if(out)await mkdir(out,{recursive:true});
+ try{
+  for(const engine of [chromium,webkit]){
+   const browser=await engine.launch(engine===chromium&&process.platform==='win32'?{channel:'chrome'}:{});
+   try{for(const width of [390,1280]){
+    const page=await browser.newPage({viewport:{width,height:850}});page.setDefaultTimeout(5000);
+    for(const scenario of ['support','stock','expired']){
+     await page.goto('http://127.0.0.1:'+server.address().port+'/?'+scenario);
+     await page.getByRole('button',{name:'Aç'}).click();
+     const dialog=page.getByRole('dialog'),broken=dialog.getByRole('button',{name:/Hesab həqiqətən xarabdır/});
+     if(scenario==='expired'){
+      await dialog.getByText('Müddəti bitib.',{exact:true}).waitFor();
+      assert(await broken.isDisabled());continue;
+     }
+     await broken.click();await dialog.getByText('Müvəqqəti xəta',{exact:true}).waitFor();
+     await dialog.getByRole('button',{name:'Yenidən cəhd et',exact:true}).click();
+     await dialog.getByRole('button',{name:/Stokdan|📦 Stok/}).click();
+     await dialog.getByText('numune@example.com',{exact:true}).waitFor();
+     if(out)await dialog.screenshot({path:out+'/xr1-'+scenario+'-'+engine.name()+'-'+width+'.png'});
+     await dialog.getByRole('button',{name:/Əvəzləməni göndər/}).click();
+     await dialog.getByText(/əvəzləmə göndərildi/).waitFor();
+     const sends=await page.evaluate(()=>calls.filter(x=>x.action==='send'));
+     assert.equal(sends.length,1);assert.equal(sends[0].revision,'current');
+     assert.deepEqual(sends[0].rows,[{deliveryId:row.deliveryId,targetId:'selected-unit'}]);
+    }
+    await page.close();
+   }}finally{await browser.close();}
+  }
+ }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
+});
