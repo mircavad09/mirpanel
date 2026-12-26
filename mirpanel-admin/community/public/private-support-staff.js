@@ -323,9 +323,9 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
  const canAutoOpen=()=>alive&&admin&&!document.hidden&&
   !detail.querySelector('.ps-compose textarea')?.value.trim()&&!composer?.state?.file&&!document.querySelector('dialog[open]');
  async function openReportedProblem(threadId,data,report,trigger,automatic=false){
-  if(data.canViewOrderDetails&&report.deliveryId&&!['expired','preparing'].includes(report.state)){
+  if(data.canViewOrderDetails&&(admin||report.deliveryId&&!['expired','preparing'].includes(report.state))){
    try{
-    const {openProblemStock}=await import('./problem-stock-admin.js?v=support-q-1');
+    const {openProblemStock}=await import('./problem-stock-admin.js?v=xr-1');
     if(automatic&&(!canAutoOpen()||!report.replacementSource))return;
     const requestAdmin=async(path,options)=>{
      const session=await fetch('/api/session',{credentials:'same-origin',cache:'no-store'});
@@ -337,6 +337,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
      return result;
     };
     await openProblemStock({api:requestAdmin,endpoint:'/api/admin/payment-ready-stock/problem',source:admin?report.replacementSource:null,button:trigger,
+     ownerAnchor:admin?{orderId:report.orderId,deliveryId:report.deliveryId,productLineId:report.productLineId,productId:report.productId}:null,
      productName:report.title,translate:x=>x,deliveryId:report.deliveryId,report:{...report,code:report.orderCode,customer:data.customerName},
      readCurrent:(row,reveal)=>{
       const query=new URLSearchParams({problemDelivery:row.deliveryId,reveal:reveal?'1':'0'});

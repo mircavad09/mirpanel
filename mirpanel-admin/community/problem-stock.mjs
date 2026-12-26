@@ -6,6 +6,10 @@ import {freeManagementClause} from './ready-stock-management.mjs';
 import {roomStates} from './netflix-room-state.mjs';
 import {bindRoomExpiry} from './netflix-room-expiry.mjs';
 import {installReplacementHold,holdReplacementUnit,releaseReplacementUnits,consumeReplacementUnit,replacementHeld} from './replacement-stock-hold.mjs';
+import {signature} from '../employee-security.mjs';
+import {planKey} from '../payment-profit.mjs';
+import {retainedDeliverySQL} from './completed-refund-units.mjs';
+import {liveDeliverySQL} from './delivery-credentials.mjs';
 
 const S='mirpanel_community.';
 const table=S+'problem_stock_deliveries';
@@ -14,6 +18,7 @@ const defaultReason='Əvvəlki hesabda texniki problem yarandı.';
 const fail=(status,message)=>Object.assign(Error(message),{status});
 const available=async db=>!!(await db.query('select to_regclass($1) as name',[table])).rows[0]?.name;
 const fold=value=>String(value??'').trim().toLowerCase();
+const stockAccount=(security,row)=>{try{return decoded(security,row.message_cipher,row.id).account;}catch{return null;}};
 
 async function setup(db){
  await db.query(`create table if not exists ${table}(
@@ -64,6 +69,63 @@ async function currentReplacementSource(db,security,input){
  return latest;
 }
 
+// Resolve the anchor from the order, not the report's saved stock reference.
+async function deliverySource(db,security,input,catalog){
+ const {orderId}=input.anchor;
+ let {deliveryId}=input.anchor;
+ if(!deliveryId&&typeof input.anchor.productLineId==='string'){
+  const [id,line,unit,...extra]=input.anchor.productLineId.split(':');
+  if(id===orderId&&/^\d{1,3}$/.test(line)&&/^\d{1,3}$/.test(unit)&&!extra.length){
+   const {rows}=await db.query(`select id from (
+    select d.id,d.quantity,sum(d.quantity) over(order by d.delivered_at,d.id) ending
+    from ${S}customer_order_deliveries d where order_id=$1 and line_index=$2
+   ) picked where $3::int>=ending-quantity and $3::int<ending`,[orderId,Number(line),Number(unit)]);
+   deliveryId=rows[0]?.id;
+  }
+ }
+ const order=(await db.query(`select o.id,o.order_code,o.status,o.payment_confirmed,o.product_id,o.product_title,o.plan_name,to_jsonb(o)->>'plan_id' plan_id,
+  o.checkout_snapshot,o.quantity,o.duration_months,to_jsonb(o)->'fulfillment_cancellation' fulfillment_cancellation,own.user_id,u.name customer,
+  d.id delivery_id,d.message_cipher,d.line_index,d.quantity delivery_quantity,
+  case when d.id is null then false else (${retainedDeliverySQL('o','d')}) end retained
+  from public.payment_orders o join ${S}community_order_owners own on own.order_id=o.id
+  join ${S}"user" u on u.id=own.user_id
+  left join ${S}customer_order_deliveries d on d.order_id=o.id and d.id=$2 and ${liveDeliverySQL('d')}
+  where o.id=$1 for update of o`,[orderId,deliveryId??null])).rows[0];
+ if(!order)throw fail(404,'Sifariş tapılmadı.');
+ if(['cancelled','canceled','rejected','refunded','returned','failed'].includes(order.status)||order.fulfillment_cancellation?.full||order.delivery_id&&!order.retained)throw fail(409,'Sifariş ləğv edilib.');
+ if(!order.delivery_id||!paid(order))throw fail(409,'Hələ təhvil verilməyib.');
+ if(order.delivery_quantity!==1)throw fail(409,'Bu təhvil bir neçə hesabı ehtiva edir. Ayrı hesab seçin.');
+ const line=deliveryLines(order)[order.line_index];
+ if(!line||line.productId!==input.productId)throw fail(403,'Təhvil əlaqəsi təsdiqlənmədi.');
+ if(line.productId==='netflix'){
+  const room=(await db.query(`select id from ${S}netflix_room_units where delivery_id=$1`,[order.delivery_id])).rows[0];
+  if(!room)throw fail(409,'Cari Netflix otağı tapılmadı.');
+  const latest=await latestProblemDelivery(db,security,order.delivery_id,order.id,order.user_id);
+  return {room:{id:room.id,...(latest?{eventId:latest.id}:{})},revision:latest?.id??null};
+ }
+ const term=(await subscriptionReminderEntries(db,[order.user_id],order.delivery_id,bakuDate(),true)).find(x=>x.id===order.delivery_id);
+ if(order.status==='expired'||term&&(term.expiresAt?Date.parse(term.expiresAt)<=Date.now():term.expiresOn&&term.expiresOn<bakuDate()))throw fail(409,'Müddəti bitib.');
+ const stored=decoded(security,order.message_cipher,order.delivery_id);
+ if(stored.order!==order.id||stored.line!==order.line_index)throw fail(409,'Təhvil əlaqəsi təsdiqlənmədi.');
+ const latest=await latestProblemDelivery(db,security,order.delivery_id,order.id,order.user_id),value=latest?.credentials||stored;
+ if(!value.email)throw fail(409,'Cari hesabın e-poçtu tapılmadı.');
+ const stock=(await db.query(`select id,product_id,plan_key,plan_signature from ${S}ready_stock_units where delivery_id=$1`,[order.delivery_id])).rows[0];
+ const snap=order.checkout_snapshot?.items?.[order.line_index]||order.checkout_snapshot;
+ const key=String(snap?.sourcePlanKey??stock?.plan_key??order.plan_id??'');
+ const product=catalog?.products?.find(p=>p.id===line.productId);
+ const plan=product?.plans?.find((p,i)=>String(planKey(p,i))===key);
+ const months=Number(snap?.durationMonths??order.duration_months),days=Number(snap?.durationDays||0);
+ const sameDuration=plan&&(days?Number(plan.durationDays)===days:months>0&&!plan.durationDays&&Number(plan.duration_months??plan.durationMonths??plan.months)===months);
+ const currentSignature=sameDuration?signature(plan):null;
+ const savedSignature=snap?.signature||snap?.planSignature;
+ // A manually delivered account has no stock row. Use the existing delivery
+ // reference in history; only stockUnit is eligible for stock writes.
+ const scope={id:stock?.id??order.delivery_id,product_id:line.productId,plan_key:key,plan_signature:currentSignature||savedSignature||stock?.plan_signature};
+ const active={order,unit:scope,stockUnit:stock,anchored:true,line,value,stored,
+  term:{expiresOn:term?.expiresOn||null},replaced:!!latest,currentEvent:latest?.id};
+ return {units:[],active:[active],email:fold(value.email),historyUnits:[],revision:latest?.id??null};
+}
+
 async function sources(db,security,actor,input){
  const isRoom=input.kind==='room';
  if(isRoom){
@@ -101,7 +163,7 @@ async function sources(db,security,actor,input){
  if(input.eventId)email=fold((await currentReplacementSource(db,security,input)).credentials.email);
  if(!email)throw fail(409,'Hesabın e-poçt ünvanı saxlanmayıb.');
  const all=(await genericUnits(db,input.productId)).filter(row=>ownedBy(row,actor));
- const matches=all.filter(row=>(!row.deleted_at||row.delivery_id)&&fold(decoded(security,row.message_cipher,row.id).account?.email)===email);
+ const matches=all.filter(row=>(!row.deleted_at||row.delivery_id)&&fold(stockAccount(security,row)?.email)===email);
  const linked=all.filter(row=>row.delivery_id);
  const relevant=new Set(matches.filter(row=>row.delivery_id).map(row=>row.delivery_id));
  if(linked.length&&await available(db)){
@@ -189,11 +251,12 @@ async function stockTargets(db,security,actor,source,isRoom,unavailable,targetId
   for(const candidate of rows){
    if(targetId&&candidate.id!==targetId)continue;
    if(!ownedBy(candidate,actor)||unavailable.has(candidate.id)||!samePlan(unit,candidate)||!eligible(candidate))continue;
-   const data=decoded(security,candidate.message_cipher,candidate.id),account=data.account;
+   let data;try{data=decoded(security,candidate.message_cipher,candidate.id);}catch{continue;}
+   const account=data.account;
    const endsOn=account?.endsOn||data.endsOn;
    if(!account?.email||!account.password||fold(account.email)===fold(source.value.email)||
-    endsOn&&(!/^\d{4}-\d{2}-\d{2}$/.test(endsOn)||endsOn<source.term.expiresOn))continue;
-   targets.push({id:candidate.id,...credentialInput(account,false)});
+    endsOn&&(!/^\d{4}-\d{2}-\d{2}$/.test(endsOn)||source.term.expiresOn&&endsOn<source.term.expiresOn))continue;
+   try{targets.push({id:candidate.id,...credentialInput(account,false)});}catch{continue;}
    if(first||!enumerate&&targets.length>=capacity)break;
   }
   if(enumerate)return {targets,capacity};
@@ -248,7 +311,8 @@ async function bulkPreview(db,security,actor,found,isRoom,selections){
   isRoom,new Set([...units,...active.map(row=>row.unit)].map(row=>row.id)));
  const rows=active.map(({order,line,term})=>({deliveryId:order.delivery_id,orderId:order.id,code:String(order.order_code),
   customer:actor.role==='seller'?null:order.customer,plan:line.planName,expiresOn:term.expiresOn,
-  reported:reports.has(order.delivery_id),nextEmail:preview.has(order.delivery_id)?maskEmail(preview.get(order.delivery_id).email):null}));
+  reported:reports.has(order.delivery_id),nextUnitId:preview.get(order.delivery_id)?.id??null,
+  nextEmail:preview.has(order.delivery_id)?actor.role==='owner'?preview.get(order.delivery_id).email:maskEmail(preview.get(order.delivery_id).email):null}));
  let brokenAt=null;
  if(ids.length&&await available(db)){
   const history=(await db.query(`select p.id,p.delivery_id,p.cipher,p.created_at,o.order_code
@@ -298,7 +362,8 @@ async function markProblemUnits(db,{units,active,isRoom,actorRef,completed=new S
    const selected=completed;
    for(const row of active){
     const marker=!selected.has(row.order.delivery_id)&&row.currentEvent?actorRef+':current:'+row.currentEvent:actorRef;
-    await quarantine(db,[row.unit],marker);
+    const unit=row.anchored?row.stockUnit:row.unit;
+    if(unit)await quarantine(db,[unit],marker);
    }
    const unsold=units.filter(unit=>!unit.delivery_id&&!unit.assignment_id&&!unit.deleted_at);
    if(unsold.length)await db.query(`update ${S}ready_stock_units set review_reason=$2,review_original_cipher=coalesce(review_original_cipher,message_cipher)
@@ -306,16 +371,18 @@ async function markProblemUnits(db,{units,active,isRoom,actorRef,completed=new S
   }
 }
 
-export async function problemStock(pool,security,actor,input){
- if(!uuid.test(input?.id)||input.eventId!=null&&!uuid.test(input.eventId)||!['account','room'].includes(input.kind)||typeof input.productId!=='string'||input.productId.length>120||
-    (input.kind==='room')!==(input.productId==='netflix')||!['open','bulk','stock','count','reserve','release','mark','send'].includes(input.action)||
+export async function problemStock(pool,security,actor,input,catalog){
+ const anchored=!!input?.anchor;
+ if(anchored&&(actor?.role!=='owner'||!uuid.test(input.anchor.orderId)||input.anchor.deliveryId!=null&&!uuid.test(input.anchor.deliveryId)||!['context','bulk','send'].includes(input.action)))throw fail(403,'Bu əməliyyata icazəniz yoxdur.');
+ if((!anchored&&!uuid.test(input?.id))||input.eventId!=null&&!uuid.test(input.eventId)||!['account','room'].includes(input.kind)||typeof input.productId!=='string'||input.productId.length>120||
+    (input.kind==='room')!==(input.productId==='netflix')||!['context','open','bulk','stock','count','reserve','release','mark','send'].includes(input.action)||!anchored&&input.action==='context'||
     (['reserve','release'].includes(input.action)||input.draftId!=null)&&!uuid.test(input.draftId))
   throw fail(400,'Əvəzləmə sorğusu düzgün deyil.');
  const write=input.action==='send',isRoom=input.kind==='room';
  const selections=input.rows??[];
  if(!Array.isArray(selections)||selections.length>100||selections.some(row=>!uuid.test(row?.deliveryId)||row.targetId&&!uuid.test(row.targetId))||
     new Set(selections.map(row=>row.deliveryId)).size!==selections.length||write&&(!selections.length||!uuid.test(input.requestId))||
-    input.bulk===true&&(!write||input.draftId||selections.some(row=>Object.keys(row).some(key=>key!=='deliveryId')))||
+    input.bulk===true&&(!write||input.draftId||selections.some(row=>Object.keys(row).some(key=>key!=='deliveryId'&&!(key==='targetId'&&row.targetId))))||
     input.reason!=null&&(typeof input.reason!=='string'||input.reason.length>500))throw fail(400,'Əvəzləmə sətirlərini yoxlayın.');
  const db=await pool.connect();
  try{
@@ -336,7 +403,24 @@ export async function problemStock(pool,security,actor,input){
    await releaseReplacementUnits(db,input.kind,input.draftId,actorRef,input.id);
    await db.query('commit');return {released:true};
   }
-  const found=await sources(db,security,actor,input);
+  const context=anchored?await deliverySource(db,security,input,catalog):null;
+  if(input.action==='context'){
+   const {room,active,revision}=context;
+   const row=active?.[0],anchor=row?{deliveryId:row.order.delivery_id,orderId:row.order.id,code:String(row.order.order_code),customer:row.order.customer,plan:row.line.planName,expiresOn:row.term.expiresOn}:null;
+   await db.query('commit');return {anchor,revision,...(room?{source:{...room,kind:input.kind,productId:input.productId}}:{})};
+  }
+  if(anchored&&write&&input.revision!==context.revision)throw fail(409,'Bu hesab artıq əvəzlənib. Cari hesabı seçin.');
+  const found=context?.room?await sources(db,security,actor,{...input,...context.room}):context||await sources(db,security,actor,input);
+  if(anchored&&context.room&&!found.active.length)throw fail(409,'Müddəti bitib və ya otaq artıq aktiv deyil.');
+  if(context?.active?.[0]?.stockUnit){
+   const anchor=context.active[0],previous=anchor.currentEvent;
+   const group=await sources(db,security,actor,{...input,id:anchor.stockUnit.id,eventId:previous});
+   found.units=group.units;found.historyUnits=group.historyUnits;
+   found.active=[anchor,...group.active.filter(row=>row.order.delivery_id!==anchor.order.delivery_id)];
+  }else if(context?.active?.length){
+   found.units=(await genericUnits(db,input.productId)).filter(row=>!row.deleted_at&&!row.delivery_id&&
+    fold(stockAccount(security,row)?.email)===found.email);
+  }
   const {units,active}=found;
   if(input.action==='bulk'){
    const result=await bulkPreview(db,security,actor,found,isRoom,selections);
@@ -380,13 +464,23 @@ export async function problemStock(pool,security,actor,input){
    }
    await db.query('commit');return {rows};
   }
-  const automatic=input.bulk===true?await bulkTargets(db,security,actor,chosen,isRoom,unavailable):null;
+  const pinned=input.bulk===true&&chosen.some(({inputRow})=>inputRow.targetId);
+  if(pinned&&chosen.some(({inputRow})=>!inputRow.targetId))throw fail(400,'Hər sifariş üçün stok hesabını seçin.');
+  const automatic=input.bulk===true&&!pinned?await bulkTargets(db,security,actor,chosen,isRoom,unavailable):null;
   if(automatic&&automatic.size!==chosen.length)throw fail(409,'Stokda uyğun hesab yoxdur.');
   for(const {inputRow,source} of chosen){
    const {order,value,unit}=source;
    const hold=input.draftId?{draft:input.draftId,actor:actorRef,source:input.id,delivery:inputRow.deliveryId}:null;
-   const target=automatic?automatic.get(inputRow.deliveryId):inputRow.targetId?(await stockTargets(db,security,actor,source,isRoom,unavailable,inputRow.targetId,hold,true))[0]:null;
-   if(inputRow.targetId&&!target)throw fail(409,'Stok hesabı artıq əlçatan deyil və ya müddəti çatmır.');
+   let target=automatic?automatic.get(inputRow.deliveryId):inputRow.targetId?(await stockTargets(db,security,actor,source,isRoom,unavailable,inputRow.targetId,hold,true))[0]:null;
+   if(inputRow.targetId&&!target)throw fail(409,'Hesab artıq satılıb, yenidən seçin.');
+   if(anchored&&!isRoom&&!target&&inputRow.email){
+    const matching=(await stockTargets(db,security,actor,source,false,unavailable,null,null,false,true)).targets.filter(item=>fold(item.email)===fold(inputRow.email));
+    if(matching.length>1)throw fail(409,'Bu e-poçt bir neçə stok sətrindədir. Stokdan seçin.');
+    if(matching.length&&matching[0].password!==inputRow.password)throw fail(409,'Stokdakı hesabla şifrə uyğun gəlmir. Stokdan seçin.');
+    target=matching[0]||null;
+    if(!target&&(await genericUnits(db,input.productId)).some(row=>row.plan_key===unit.plan_key&&!row.deleted_at&&fold(stockAccount(security,row)?.email)===fold(inputRow.email)))
+     throw fail(409,'Bu e-poçt stoka bağlıdır və hazırda seçilə bilmir.');
+   }
    const credentials=credentialInput(target||inputRow,isRoom||!!value.roomName);
    if(fold(credentials.email)===fold(value.email))throw fail(400,'Problemli hesabdan fərqli e-poçt seçin.');
    const id=randomUUID(),reason=input.reason?.trim()||defaultReason;
@@ -410,11 +504,13 @@ export async function problemStock(pool,security,actor,input){
      else if(!await consumeReplacementUnit(db,input.kind,target.id,order.delivery_id,hold))throw fail(409,'Stok rezervinin vaxtı bitib.');
      await bindRoomExpiry(db,order.delivery_id);
     }else{
-     await db.query(`update ${S}ready_stock_units set delivery_id=null where id=$1`,[unit.id]);
-     if(!hold)await db.query(`update ${S}ready_stock_units set delivery_id=$2 where id=$1`,[target.id,order.delivery_id]);
+     const prior=source.anchored?source.stockUnit:unit;
+     if(prior){await db.query(`update ${S}ready_stock_units set delivery_id=null where id=$1 and delivery_id=$2`,[prior.id,order.delivery_id]);
+      if(source.anchored)await quarantine(db,[prior],actorRef);}
+     if(!hold){if((await db.query(`update ${S}ready_stock_units set delivery_id=$2 where id=$1 and delivery_id is null`,[target.id,order.delivery_id])).rowCount!==1)throw fail(409,'Hesab artıq satılıb, yenidən seçin.');}
      else if(!await consumeReplacementUnit(db,input.kind,target.id,order.delivery_id,hold))throw fail(409,'Stok rezervinin vaxtı bitib.');
     }
-    if(hold||automatic)await db.query(`insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata)
+    if(hold||automatic||pinned||anchored)await db.query(`insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata)
      values('admin',$1,'order.stock_replacement','order',$2,$3)`,[actorRef,order.id,
      {replacementId:id,deliveryId:order.delivery_id,oldUnitId:unit.id,stockUnitId:target.id}]);
    }

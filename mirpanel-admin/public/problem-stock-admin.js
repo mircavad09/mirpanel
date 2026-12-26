@@ -33,7 +33,7 @@ const english={
  'Stokda uyğun hesab yoxdur.':'No matching stock account.','Bu sifariş üçün əl ilə əvəzləmə mümkün deyil.':'Manual replacement is unavailable for this order.'
 };
 
-export async function openProblemStock({api,endpoint,source,button,productName,translate,deliveryId,orderCode,onSent,readCurrent,resolveWorking,openDraft,report}){
+export async function openProblemStock({api,endpoint,source,ownerAnchor,button,productName,translate,deliveryId,orderCode,onSent,readCurrent,resolveWorking,openDraft,report}){
  if(document.querySelector('dialog[open]'))return;
  if(!document.querySelector('link[data-problem-stock-modal]')){
   const css=element('link');css.rel='stylesheet';css.href=new URL('./problem-stock-modal.css?v=urgent-u-1',import.meta.url).href;css.dataset.problemStockModal='';document.head.append(css);
@@ -61,9 +61,12 @@ export async function openProblemStock({api,endpoint,source,button,productName,t
  const outside=event=>{const box=dialog.getBoundingClientRect();return event.target===dialog&&(event.clientY<box.top||event.clientY>box.bottom||event.clientX<box.left||event.clientX>box.right);};
  dialog.addEventListener('pointerdown',event=>{outsidePress=outside(event);});
  dialog.addEventListener('click',event=>{if(matchMedia('(width < 768px)').matches&&outsidePress&&outside(event)&&!busy)dialog.close();outsidePress=false;});
- const request=(action,extra={})=>api(endpoint,{method:'POST',body:JSON.stringify({...source,action,...extra})});
+ let context,contextError;
+ const request=(action,extra={})=>api(endpoint,{method:'POST',body:JSON.stringify({...source,
+  ...(ownerAnchor?{kind:ownerAnchor.productId==='netflix'?'room':'account',productId:ownerAnchor.productId,anchor:ownerAnchor,revision:context?.revision}:{}),action,...extra})});
  try{
-  const {rows}=source?await request('open'):{rows:[report]};
+  if(ownerAnchor)try{context=await request('context');}catch(error){contextError=error;}
+  const {rows}=ownerAnchor?{rows:[context?.anchor||report]}:source?await request('open'):{rows:[report]};
   if(!dialog.open)return;
   const anchor=deliveryId?rows.find(row=>row?.deliveryId===deliveryId)||report:
    orderCode?rows.find(row=>String(row?.code)===String(orderCode)):rows[0];
@@ -73,9 +76,14 @@ export async function openProblemStock({api,endpoint,source,button,productName,t
   const current=element('section'),actions=element('div'),works=element('button',t('✓ Hesab işləyir, problem müştəridədir'));
   const broken=element('button',t('✗ Hesab həqiqətən xarabdır')),loading=element('p',t('Yüklənir…'));
   current.className='problemStockCurrent';actions.className='problemStockDecision';
-  works.type=broken.type='button';works.disabled=true;broken.disabled=!source;
+  works.type=broken.type='button';works.disabled=true;broken.disabled=!source&&!ownerAnchor;
   if(readCurrent){const ribbon=element('span',t('YENİ'));ribbon.className='problemStockNew';current.append(ribbon,loading);}
-  actions.append(works,broken);current.append(actions);content.append(current);
+  const decisionStatus=element('p');decisionStatus.setAttribute('role','status');
+  const retry=element('button',t('Yenidən cəhd et'));retry.type='button';retry.hidden=true;
+  actions.append(works,broken);current.append(actions,decisionStatus,retry);content.append(current);
+  const blocked=contextError&&[400,403,404,409].includes(contextError.status);
+  if(contextError){decisionStatus.textContent=t(contextError.message);retry.hidden=!!blocked;broken.disabled=!!blocked;}
+  else if(broken.disabled)decisionStatus.textContent=t('Bu sifariş üçün əl ilə əvəzləmə mümkün deyil.');
   if(source&&window.MirpanelTeam?.role!=='seller'&&window.MirpanelTeamChat?.shareProblem){
    const share=element('button',t('📤 Satıcıya göndər'));share.type='button';share.className='problemStockShare';content.append(share);
    share.onclick=async()=>{
@@ -99,7 +107,8 @@ export async function openProblemStock({api,endpoint,source,button,productName,t
   room.hidden=source?.kind!=='room'&&!anchor.roomName;
   const reason=input('Səbəb (istəyə görə)');reason.maxLength=500;
   const hint=element('p');hint.className='problemStockHint';hint.hidden=true;
-  fields.append(legend,entry,room,reason,hint);content.append(fields);footer.hidden=false;send.disabled=true;
+  const stockPreview=element('p');stockPreview.style.overflowWrap='anywhere';
+  fields.append(legend,entry,stockPreview,room,reason,hint);content.append(fields);footer.hidden=false;send.disabled=true;
   function labelSend(count){
    send.textContent='🔁 '+t('Əvəzləməni göndər')+' · '+count;
    const suffix=element('span',' '+t('sifariş'));suffix.className='problemStockDesktopText';send.append(suffix);
@@ -127,19 +136,23 @@ export async function openProblemStock({api,endpoint,source,button,productName,t
   };
   broken.onclick=async()=>{
    if(busy)return;
+   decisionStatus.textContent=t('Yoxlanılır…');retry.hidden=true;
    broken.disabled=true;setBusy(true);
    try{
+    if(ownerAnchor&&!context){context=await request('context');contextError=null;}
     const result=await request('bulk');
     if(!dialog.open)return;
-    if(!result.rows.some(row=>!row.replacement)){status.textContent=t('Bu hesab üçün aktiv sifariş tapılmadı.');return;}
+    if(!result.rows.some(row=>!row.replacement))throw Error('Bu hesab üçün aktiv sifariş tapılmadı.');
     dialog.classList.add('problemStockBulk');
     const mobileSubtitle=element('span',[productName,orderRef(anchor),result.maskedEmail].filter(Boolean).join(' · '));
     mobileSubtitle.className='problemStockMobileText';const desktopSubtitle=element('span',meta.join(' · '));desktopSubtitle.className='problemStockDesktopText';
     subtitle.replaceChildren(desktopSubtitle,mobileSubtitle);
     setBusy(false);renderBulk(result);
-   }catch(error){status.textContent=t(error.message);}
+    if(ownerAnchor)fields.scrollIntoView({block:'nearest'});
+   }catch(error){decisionStatus.textContent=t(error.message);retry.hidden=false;}
    finally{broken.disabled=dialog.classList.contains('problemStockBulk');setBusy(false);}
   };
+  retry.onclick=()=>broken.onclick();
 
   function renderBulk({rows,email,brokenAt}){
    const card=element('section'),summary=element('div'),product=element('div');
@@ -166,7 +179,7 @@ export async function openProblemStock({api,endpoint,source,button,productName,t
    all.type='button';head.append(all);buyers.className='problemStockBuyerList';
    buyers.tabIndex=0;buyers.setAttribute('aria-label',t('Sifarişi seç'));
    more.className='problemStockMore';list.append(head,buyers,more);
-   const selections=new Map();let stockMode=false,revision=0,available=false,checking=false;
+   const selections=new Map();let stockMode=false,revision=0,available=false,checking=false,offeredUnits=[];
    for(const row of [...rows].sort((a,b)=>Number(b.deliveryId===anchor.deliveryId)-Number(a.deliveryId===anchor.deliveryId))){
     const done=row.replacement,label=element(done?'div':'label');
     label.className='problemStockCustomerLine'+(done?' is-done':'');
@@ -204,7 +217,8 @@ export async function openProblemStock({api,endpoint,source,button,productName,t
    function selected(){return [...selections].filter(([,check])=>check.checked).map(([deliveryId])=>({deliveryId}));}
    const manual=()=>[emailInput.value.trim(),password.value,room.hidden||roomName.value.trim()&&/^\d{4}$/.test(roomCode.value)].every(Boolean)&&emailInput.checkValidity()&&selections.has(anchor.deliveryId);
    function selectionChanged(){
-    revision++;stockMode=available=checking=false;delete entry.dataset.stock;
+    revision++;stockMode=available=checking=false;offeredUnits=[];delete entry.dataset.stock;
+    stockPreview.textContent='';
     stock.setAttribute('aria-pressed','false');responsiveLabel(stock,'📦 Stokdan','📦 Stok');emailInput.placeholder=t('Yeni e-poçt');
     status.textContent='';paint();
    }
@@ -221,11 +235,15 @@ export async function openProblemStock({api,endpoint,source,button,productName,t
     try{
      const result=await request('bulk',{rows:choices});
      if(!dialog.open||turn!==revision)return;
-     const offered=choices.map(choice=>result.rows.find(row=>row.deliveryId===choice.deliveryId)?.nextEmail);
+     const matched=choices.map(choice=>result.rows.find(row=>row.deliveryId===choice.deliveryId));
+     const offered=matched.map(row=>row?.nextEmail);
+     offeredUnits=matched.map(row=>row?.nextUnitId);
      available=offered.every(Boolean);
+     if(ownerAnchor)available&&=offeredUnits.every(Boolean);
      if(available){
       entry.dataset.stock='true';emailInput.value=password.value=roomName.value=roomCode.value='';
       emailInput.placeholder=offered[0];stock.setAttribute('aria-pressed','true');
+      if(ownerAnchor)stockPreview.textContent=offered.join(' · ');
       responsiveLabel(stock,'📦 Stokdan','📦 Stok');stock.append(' ✓');
      }
      status.textContent=available?'':t('Stokda uyğun hesab yoxdur.');
@@ -246,7 +264,7 @@ export async function openProblemStock({api,endpoint,source,button,productName,t
    responsiveLabel(stock,'📦 Stokdan','📦 Stok');paint();
    send.onclick=async()=>{
     if(send.disabled)return;
-    pending??={requestId:crypto.randomUUID(),reason:reason.value,...(stockMode?{bulk:true,rows:selected()}:{confirmRepeat:true,rows:[{
+    pending??={requestId:crypto.randomUUID(),reason:reason.value,...(stockMode?{bulk:true,rows:selected().map((row,i)=>({...row,...(offeredUnits[i]?{targetId:offeredUnits[i]}:{})}))}:{confirmRepeat:true,rows:[{
      deliveryId:anchor.deliveryId,email:emailInput.value.trim(),password:password.value,...(room.hidden?{}:{roomName:roomName.value,roomCode:roomCode.value})
     }]})};setBusy(true);paint();
     try{
@@ -255,7 +273,7 @@ export async function openProblemStock({api,endpoint,source,button,productName,t
      status.textContent=sent+' '+t('sifarişə əvəzləmə göndərildi.');
      if(sent)await onSent?.();
     }catch(error){
-     if(error.status>=400&&error.status<500)pending=null;
+     if(error.status>=400&&error.status<500){pending=null;if(stockMode)selectionChanged();}
      status.textContent=t(error.message);
     }finally{setBusy(false);paint();}
    };

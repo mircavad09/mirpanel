@@ -63,11 +63,13 @@ export async function readyAccountList(db,security,catalog,{productIds=null}={})
   left join mirpanel_community.community_member_numbers n on n.user_id=person.id
   where m.deleted_at is null and ($1::text[] is null or u.product_id=any($1)) order by u.created_at desc,u.id desc`,[productIds])).rows;
  return rows.map(row=>{
-  const data=decode(security,row),{p,match}=planMatch(catalog,row),sold=!!(row.delivery_id||row.assignment_id);
+  let data,unreadable=false;try{data=decode(security,row);}catch{data={};unreadable=true;}
+  const {p,match}=planMatch(catalog,row),sold=!!(row.delivery_id||row.assignment_id);
+  const invalid=!sold&&(unreadable||data.account&&(!data.account.password?.trim?.()||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.account.email||'')));
   return {id:row.id,productId:row.product_id,planKey:row.plan_key,planSignature:row.plan_signature,...readyAccountPackage(catalog,row),
    createdAt:row.created_at??null,deliveryId:row.delivery_id,orderCode:row.order_code||null,email:data.account?.email||'',structured:!!data.account,status:sold?'sold':'ready',revision:row.revision||0,
    customer:sold?{name:row.customer_name||'Müştəri',id:row.member_number,assignedAt:row.linked_at}:null,
-   paidUntil:row.paid_until,editable:true,assigned:sold,reviewRequired:!!row.review_reason||row.review_required===true,reviewNote:row.review_reason||null,packageAvailable:!!(p&&match)};
+   paidUntil:row.paid_until,editable:true,assigned:sold,reviewRequired:invalid||!!row.review_reason||row.review_required===true,reviewNote:row.review_reason||(invalid?'Hesab məlumatı yoxlanmalıdır.':null),packageAvailable:!!(p&&match)};
  });
 }
 async function reviewAccess(c,actor,product){
