@@ -1,5 +1,5 @@
-(()=>{'use strict';const version='v3a-efab4782db7cb3fd';if(window.MirpanelDesktopHeader?.version===version){window.MirpanelDesktopHeader.refresh();return;}window.mirpanelDesktopHeader=true;const sheet=[...document.querySelectorAll('link[rel=stylesheet]')].find(n=>new URL(n.href).pathname==='/desktop-header.css')||document.createElement('link');sheet.rel='stylesheet';sheet.href='/desktop-header.css?v=as-1';sheet.dataset.shellPersistent='';if(!sheet.isConnected)document.head.append(sheet);const media=matchMedia('(min-width:1000px)'),wide=matchMedia('(min-width:1024px)');
- const svg=d=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>',mobile=matchMedia('(max-width:767px)');let purchases,highlights,purchasesLoading,originalPlaceholder,desktopMenu,directory,menuLoading,menuAttempts=0;function loadMenu(){if(desktopMenu||menuLoading||menuAttempts>=2)return;const attempt=++menuAttempts;menuLoading=import('/desktop-category-menu.js?v='+version+(attempt>1?'&retry='+attempt:'')).then(m=>{desktopMenu=m.mountDesktopMenu;directory=m.mountCategoryDirectory;menuLoading=null;update();}).catch(()=>{menuLoading=null;if(attempt<2)setTimeout(loadMenu,250);else document.querySelector('.site-header')?.setAttribute('data-desktop-menu-state','unavailable');});}
+(()=>{'use strict';const version='as-2';if(window.MirpanelDesktopHeader?.version===version){window.MirpanelDesktopHeader.refresh();return;}window.mirpanelDesktopHeader=true;const sheet=[...document.querySelectorAll('link[rel=stylesheet]')].find(n=>new URL(n.href).pathname==='/desktop-header.css')||document.createElement('link');sheet.rel='stylesheet';sheet.href='/desktop-header.css?v=as-2';sheet.dataset.shellPersistent='';if(!sheet.isConnected)document.head.append(sheet);const media=matchMedia('(min-width:1000px)'),wide=matchMedia('(min-width:1024px)');
+ const svg=d=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>',mobile=matchMedia('(max-width:767px)');let purchases,highlights,purchasesLoading,originalPlaceholder,desktopMenu,directory,menuLoading,menuAttempts=0;function loadMenu(){if(desktopMenu||menuLoading||menuAttempts>=2)return;const attempt=++menuAttempts;menuLoading=import('/desktop-category-menu.js?v=v3a-efab4782db7cb3fd'+(attempt>1?'&retry='+attempt:'')).then(m=>{desktopMenu=m.mountDesktopMenu;directory=m.mountCategoryDirectory;menuLoading=null;update();}).catch(()=>{menuLoading=null;if(attempt<2)setTimeout(loadMenu,250);else document.querySelector('.site-header')?.setAttribute('data-desktop-menu-state','unavailable');});}
  function update(){document.querySelectorAll('.site-header-nav').forEach(n=>{if(!n.querySelector('[data-panel-services]')){const a=document.createElement('a');a.href='/panel-xidmetleri';a.dataset.panelServices='';a.textContent='Panel xidmətləri';n.append(a);}});const header=document.querySelector('.site-header'),inner=header?.querySelector('.site-header-inner'),tools=header?.querySelector('.site-header-tools'),nav=header?.querySelector('.site-header-nav'),search=header?.querySelector('.site-header-tools>.site-header-search,.site-header-inner>.site-header-search');if(!inner||!tools||!nav||!search)return;
  const input=search.querySelector('input');if(originalPlaceholder===undefined)originalPlaceholder=input?.getAttribute('placeholder')||'';
  let operator=nav.querySelector('[data-desktop-operator]');if(media.matches){if(search.parentElement!==inner)inner.insertBefore(search,tools);if(input&&input.placeholder!=='Məhsul, xidmət axtar...')input.placeholder='Məhsul, xidmət axtar...';
@@ -13,7 +13,7 @@
  function desktopLayout(header,inner,tools,nav){
   if(wide.matches||document.getElementById('homeHero')){
    if(purchases){purchases(nav);highlights();}
-   else if(!purchasesLoading)purchasesLoading=import('/desktop-purchases.js?v=as-1')
+   else if(!purchasesLoading)purchasesLoading=import('/desktop-purchases.js?v=as-2')
     .then(m=>{purchases=m.mountRecentPurchases;highlights=m.mountHighlights;update();}).catch(()=>{});
   }
   if(!wide.matches){
@@ -39,7 +39,7 @@
   const controls=tools.querySelector('.account-header-controls'),cart=header.querySelector('#cartHeaderLink');
   if(controls&&cart&&cart.parentElement!==controls)controls.insertBefore(cart,controls.querySelector('.account-toggle,.account-guest-toggle'));
   const balance=controls?.querySelector('.desktop-balance');if(balance&&!balance.querySelector('.desktop-add-icon')){
-   balance.insertAdjacentHTML('afterbegin',svg('M12 5v14M5 12h14'));balance.firstElementChild.classList.add('desktop-add-icon');
+   balance.insertAdjacentHTML('afterbegin','<i class="desktop-add-icon" aria-hidden="true">+</i>');
   }
   const profile=window.mirpanelAccountProfile,toggle=controls?.querySelector('.account-toggle');
   if(toggle&&profile){

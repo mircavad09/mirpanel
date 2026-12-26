@@ -245,16 +245,16 @@ function withSeoScripts(html,earlyProductLinks=false) {
   }
   next=next.replace(/(src=["'])\/?(home-sections|catalog-listing|customer-pricing)\.js(?:\?[^"']*)?(["'])/g,'$1/$2.js?v=instant-filter-1$3');
   next=next.replace(/(href=["'])\/?(style|catalog-card)\.css(?:\?[^"']*)?(["'])/g,'$1/$2.css?v=instant-filter-1$3');
-  next=next.replace(/(src=["'])\/?home-sections\.js(?:\?[^"']*)?(["'])/g,'$1/home-sections.js?v=as-1$2');
+  next=next.replace(/(src=["'])\/?home-sections\.js(?:\?[^"']*)?(["'])/g,'$1/home-sections.js?v=as-2$2');
   next=next.replace(/(href=["'])\/?home-sections\.css(?:\?[^"']*)?(["'])/g,'$1/home-sections.css?v=v3a-efab4782db7cb3fd$2');
   next=next.replace(/(src=["'])\/?(catalog-listing|stock-display-fix)\.js(?:\?[^"']*)?(["'])/g,'$1/$2.js?v=selected-stock-20261202$3');
   next=next.replace(/(href=["'])\/?catalog-card\.css(?:\?[^"']*)?(["'])/g,'$1/catalog-card.css?v=v3a-efab4782db7cb3fd$2');
   next=next.replace(/(src=["'])\/?stock-display-fix\.js(?:\?[^"']*)?(["'])/g,'$1/stock-display-fix.js?v=availability-20261203$2');
   next=next.replace(/(href=["'])\/?(stock-display-fix|home-product-cards)\.css(?:\?[^"']*)?(["'])/g,'$1/$2.css?v=selected-stock-20261202$3');
-  next=next.replace(/(src=["'])\/?catalog-listing\.js(?:\?[^"']*)?(["'])/g,'$1/catalog-listing.js?v=as-1$2');
-  next=next.replace(/(src=["'])\/?stock-display-fix\.js(?:\?[^"']*)?(["'])/g,'$1/stock-display-fix.js?v=availability-20261203-as1$2');
+  next=next.replace(/(src=["'])\/?catalog-listing\.js(?:\?[^"']*)?(["'])/g,'$1/catalog-listing.js?v=as-2$2');
+  next=next.replace(/(src=["'])\/?stock-display-fix\.js(?:\?[^"']*)?(["'])/g,'$1/stock-display-fix.js?v=availability-20261203-as2$2');
   if (/class=["'][^"']*\b(?:home-page|catalog-as1)\b/.test(next)) {
-    next=next.replace(/(\/(?:catalog-card|desktop-header|home-sections|home-loading)\.css|\/(?:catalog-card|cms-site|site-header)\.js)\?v=[^"'&]+/g,'$1?v=as-1');
+    next=next.replace(/(\/(?:catalog-card|desktop-header|home-sections)\.css|\/(?:catalog-card|cms-site|site-header)\.js)\?v=[^"'&]+/g,'$1?v=as-2');
   }
   return next;
 }

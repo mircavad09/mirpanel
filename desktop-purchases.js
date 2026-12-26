@@ -82,8 +82,9 @@ export function supportIsOnline(now=new Date()){
 
 document.addEventListener('click',event=>{
  if(!event.target.closest('.home-support-tile'))return;
- const toggle=document.getElementById('aiSupportToggle');
- if(toggle?.getAttribute('aria-expanded')!=='true')toggle?.click();
+ const open=()=>{const toggle=document.getElementById('aiSupportToggle');if(toggle?.getAttribute('aria-expanded')!=='true')toggle?.click();};
+ if(document.getElementById('aiSupportToggle'))open();
+ else document.querySelector('script[data-support-loader]')?.addEventListener('load',open,{once:true});
 });
 let lastHomeScroll=0;
 window.addEventListener('scroll',()=>{
@@ -103,13 +104,54 @@ function updateSupportHours(root=document.querySelector('#homeHero .desktop-home
 }
 setInterval(()=>updateSupportHours(),15000);
 
+const highlightData=new WeakMap();
+function paintRepeat(root){
+ const value=highlightData.get(root),figures=window.MirpanelInventory?.storefrontFigures?.();
+ let selected=value;
+ if(value&&!value.times){
+  const original=figures?.find(product=>product.href===value.href);
+  if(!original?.available)selected=figures?.filter(product=>product.available&&product.count>0&&product.price>0&&Number.isFinite(product.price))
+    .sort((a,b)=>b.count-a.count||a.href.localeCompare(b.href))[0];
+ }
+ const soldOut=Boolean(selected?.times&&figures?.find(product=>product.href===selected.href)?.soldOut);
+ const signature=selected?JSON.stringify([selected.href,selected.title,selected.price,selected.times,soldOut]):'';
+ const old=root.querySelector('.repeat');
+ if(old?.dataset.signature===signature)return;
+ old?.remove();
+ if(!selected)return;
+ const tile=node('a','desktop-home-highlight repeat');
+ tile.href=selected.href;
+ tile.dataset.signature=signature;
+ const capcut=selected.href==='/mehsul/capcut-pro';
+ tile.classList.toggle('is-capcut',capcut);
+ const copy=node('div','desktop-highlight-copy');
+ copy.append(node('b','desktop-highlight-label',selected.times?'Yenidən al':'Ən çox alınan'),node('h2','home-highlight-title',selected.title));
+ if(selected.times)copy.append(node('small','',selected.times+' dəfə almısınız'));
+ if(soldOut)copy.append(node('strong','home-highlight-sold-out','Tükənib'));
+ const price=node('div','desktop-highlight-price');
+ price.append(node('strong','',selected.price.toFixed(2).replace('.',',')+' ₼'));
+ copy.append(price);tile.append(copy);
+ if(capcut||selected.image){
+  const art=node('span','home-repeat-art'),image=node('img','');
+  image.src=capcut?'/assets/home-shortcuts/capcut-highlight.png':selected.image;
+  image.alt='';image.decoding='async';art.append(image);tile.append(art);
+ }
+ const arrow=node('span','desktop-highlight-arrow');arrow.setAttribute('aria-hidden','true');
+ arrow.innerHTML='<svg viewBox="0 0 24 24"><path d="M7 17 17 7M7 7h10v10"/></svg>';tile.append(arrow);
+ root.append(tile);
+}
+window.addEventListener('mirpanel:storefront-figures',()=>{
+ const root=document.querySelector('#homeHero .desktop-home-highlights');
+ if(root)paintRepeat(root);
+});
+
 export function mountHighlights(){
  const root=document.querySelector('#homeHero .desktop-home-highlights');
  if(document.hidden||!root)return;
  updateSupportHours(root);
  const currentUser=()=>window.mirpanelAccountProfile?.user_id||window.mirpanelAccountProfile?.id||'guest';
  const uid=currentUser();
- if(root.dataset.owner!==uid)root.querySelector('.desktop-home-highlight.repeat')?.remove();
+ if(root.dataset.owner!==uid){highlightData.delete(root);root.querySelector('.desktop-home-highlight.repeat')?.remove();}
  if(root.dataset.pending===uid||root.dataset.owner===uid||root.dataset.attempt===uid&&Date.now()-Number(root.dataset.at)<60000)return;
  root.dataset.attempt=uid;root.dataset.at=Date.now();root.dataset.pending=uid;
  void (async()=>{
@@ -120,20 +162,8 @@ export function mountHighlights(){
    if(root.dataset.pending!==uid||currentUser()!==uid||!root.isConnected)return;
    root.dataset.owner=uid;
    if(!value||!/^\/mehsul\/[a-z0-9_-]+$/i.test(value.href)||!Number.isFinite(value.price))return;
-   const tile=node('a','desktop-home-highlight repeat');tile.href=value.href;
-   const capcut=value.href==='/mehsul/capcut-pro';
-   tile.classList.toggle('is-capcut',capcut);
-   const copy=node('div','desktop-highlight-copy');
-   copy.append(node('b','desktop-highlight-label',value.times?'Yenidən al':'Ən çox alınan'),node('h2','home-highlight-title',value.title));
-   if(value.times)copy.append(node('small','',value.times+' dəfə almısınız'));
-   const price=node('div','desktop-highlight-price');price.append(node('strong','',value.price.toFixed(2).replace('.',',')+' ₼'));
-   copy.append(price);tile.append(copy);
-   if(capcut||value.image){
-    const art=node('span','home-repeat-art');
-    const image=node('img','');image.src=capcut?'/assets/home-shortcuts/capcut.svg':value.image;image.alt='';image.decoding='async';art.append(image);tile.append(art);
-   }
-   const arrow=node('span','desktop-highlight-arrow');arrow.setAttribute('aria-hidden','true');arrow.innerHTML='<svg viewBox="0 0 24 24"><path d="M7 17 17 7M7 7h10v10"/></svg>';tile.append(arrow);
-   root.append(tile);
+   highlightData.set(root,value);
+   paintRepeat(root);
   }catch{}finally{if(root.dataset.pending===uid)delete root.dataset.pending;}
  })();
 }

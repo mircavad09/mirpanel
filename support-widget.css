@@ -165,3 +165,11 @@ body #supportWidget #aiSupportToggle.support-intro {
 .support-typing::after{content:'…';animation:mp-support-typing 1.35s ease-in-out infinite}
 @keyframes mp-support-typing{50%{opacity:.35}}
 @media(prefers-reduced-motion:reduce){.support-typing::after{animation:none}}
+
+body #supportWidget .support-whatsapp{display:none!important}
+body #supportWidget #aiSupportToggle:not(:is(.profile-support-slot *)){
+ width:56px!important;min-width:56px!important;height:56px!important;padding:0!important;display:grid;
+ place-items:center;gap:0!important;border-radius:50%!important;background:#ffd324;animation:none!important;overflow:visible;
+}
+body #supportWidget #aiSupportToggle:not(:is(.profile-support-slot *)) .support-launcher-circle{width:56px;height:56px!important;flex:none!important}
+body #supportWidget #aiSupportToggle:not(:is(.profile-support-slot *)) :is(.support-launcher-label,.support-launcher-arrow){display:none!important}

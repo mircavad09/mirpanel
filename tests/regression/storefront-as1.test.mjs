@@ -44,7 +44,7 @@ test('AS-1 support stays visible through errors and account switches; hero and c
    await page.getByText('3 dəfə almısınız').waitFor();
    const shots=process.env.MIRPANEL_AS1_SHOTS;if(shots)await mkdir(shots,{recursive:true});
    const first=page.locator('.homeProductCard').first();
-   for(const width of [390,768,1024,1280,1440,1920]){
+   for(const width of [390,768,1024,1280,1366,1440,1920]){
     await page.setViewportSize({width,height:900});
     const layout=await page.evaluate(()=>{
      const hero=document.querySelector('#homeHero'),banner=document.querySelector('#heroSlider'),tiles=document.querySelector('.desktop-home-highlights');
@@ -53,7 +53,7 @@ test('AS-1 support stays visible through errors and account switches; hero and c
     });
     assert.equal(layout.overflow,false,JSON.stringify(layout));
     assert.equal(layout.grid,width>=1280?5:width>=1024?4:2);
-    if(width>=1024){assert(Math.abs(layout.sideHeight-layout.bannerHeight)<2,JSON.stringify(layout));assert(layout.hero<=1240);}
+    if(width>=1024){assert(Math.abs(layout.sideHeight-layout.bannerHeight)<2,JSON.stringify(layout));assert.equal(layout.hero,Math.min(1440,width-40));}
     if(shots)await page.screenshot({path:shots+'/'+engine.name()+'-'+width+'.png'});
    }
    await first.hover();

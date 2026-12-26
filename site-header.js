@@ -7,7 +7,7 @@
     const start=()=>{
       if(window.MirpanelDesktopHeader?.version===version){window.MirpanelDesktopHeader.refresh();return;}
       if(pending||attempts>=2)return;
-      pending=true;const script=document.createElement('script');script.src='/desktop-header.js?v=as-1'+(attempts?'&retry='+attempts:'');attempts++;
+      pending=true;const script=document.createElement('script');script.src='/desktop-header.js?v=as-2'+(attempts?'&retry='+attempts:'');attempts++;
       script.dataset.desktopHeaderLoader=version;script.dataset.shellPersistent='';
       script.onload=()=>{pending=false;};script.onerror=()=>{pending=false;script.remove();if(attempts<2)setTimeout(start,250);};document.head.append(script);
     };
@@ -54,7 +54,7 @@
   } catch {}
   if(!document.querySelector('link[data-mobile-menu-style]')){const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href='/site-header-menu.css?v=v3a-efab4782db7cb3fd';sheet.dataset.mobileMenuStyle='true';document.head.append(sheet);}
   if(!document.querySelector('script[data-decorations-loader]')){const s=document.createElement('script');s.src='/decorative-backgrounds.js?v=plain-header-20261103';s.dataset.decorationsLoader='true';document.head.append(s);}
-  if(!document.querySelector('script[data-support-loader]')){const script=document.createElement('script');script.src='/support-widget.js?v=v3a-efab4782db7cb3fd';script.dataset.supportLoader='true';document.head.append(script);}
+  if(!document.querySelector('script[data-support-loader]')){const script=document.createElement('script');script.src='/support-widget.js?v=as-2';script.dataset.supportLoader='true';document.head.append(script);}
   if(!document.querySelector('script[data-browser-nav-loader]')){const script=document.createElement('script');script.src='/browser-nav.js?v=v3a-efab4782db7cb3fd';script.dataset.browserNavLoader='true';document.head.append(script);}
 
   function normalize(value) {
