@@ -68,7 +68,7 @@
 /* AS-1 homepage */
 .home-page #tabs,.home-page #homeQuickLinks,.home-page .home-name-strip{display:none!important}
 .home-page #products-section>.wrap:has(>#tabs){display:none!important}
-.home-page #home-products>.home-trending{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;margin:20px 0 14px;padding:0;background:none;border:0}
+.home-page #home-products>.home-trending{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;margin:14px 0 14px;padding:0;background:none;border:0}
 .home-page .home-trending h2{margin:0;font-size:20px;line-height:1.2}
 .home-page .home-trending-all{white-space:nowrap;color:#ffd21f;background:#17191d;border:1px solid #34363b;border-radius:10px;height:40px;min-height:40px;padding:0 12px}
 .home-page .home-trending-sort .glass-sort-container{display:block;width:auto;margin:0;padding:0}
@@ -117,6 +117,7 @@ html body.home-page #homeHero .home-repeat-art img{width:100%;height:100%;max-he
 .home-page .desktop-home-highlight:focus-visible{outline:2px solid #ffd21f;outline-offset:2px}
 html body.home-page #homeHero.no-main-banner{grid-template-columns:minmax(0,1fr)!important}
 @media(min-width:1024px){
+ .home-page #home-products>.home-trending{margin-top:20px}
  html body.home-page #homeHero:has(.desktop-home-highlights){width:var(--storefront-column)!important;--home-hero-gap:16px;grid-template-columns:minmax(0,953fr) minmax(0,470fr);align-items:stretch;position:relative}
  html body.home-page #homeHero #heroSlider:not([hidden]),html body.home-page #homeHero .desktop-home-highlight{border-radius:16px}
  html body.home-page #homeHero:not(.no-main-banner){aspect-ratio:1440 / 398}
@@ -137,7 +138,7 @@ html body.home-page #homeHero.no-main-banner{grid-template-columns:minmax(0,1fr)
  .home-support-art i{height:38px;border-radius:13px}
 }
 @media(max-width:767px){
- .home-page #home-products>.home-trending{grid-template-columns:minmax(0,1fr) auto auto;gap:8px;margin-block:20px 14px}
+ .home-page #home-products>.home-trending{grid-template-columns:minmax(0,1fr) auto auto;gap:8px;margin-block:14px}
  .home-page .home-trending-sort{display:block}
  .home-page .home-trending-sort #sortSelect{width:148px;font-size:11px!important;padding-inline:25px 20px!important;background-position:left 6px center,right 5px center}
  .home-page .home-trending-all{padding-inline:8px}
