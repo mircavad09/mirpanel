@@ -139,7 +139,7 @@ html body.home-page #homeHero.no-main-banner{grid-template-columns:minmax(0,1fr)
 @media(max-width:767px){
  .home-page #home-products>.home-trending{grid-template-columns:minmax(0,1fr) auto auto;gap:8px;margin-block:20px 14px}
  .home-page .home-trending-sort{display:block}
- .home-page .home-trending-sort #sortSelect{width:133px;font-size:11px!important;padding-inline:25px 20px!important;background-position:left 6px center,right 5px center}
+ .home-page .home-trending-sort #sortSelect{width:148px;font-size:11px!important;padding-inline:25px 20px!important;background-position:left 6px center,right 5px center}
  .home-page .home-trending-all{padding-inline:8px}
  .home-page .home-trending h2{font-size:16px}
  .home-page #aiSupportToggle[aria-expanded="false"]{bottom:calc(82px + env(safe-area-inset-bottom))}
