@@ -72,7 +72,7 @@
 .home-page .home-trending h2{margin:0;font-size:20px;line-height:1.2}
 .home-page .home-trending-all{white-space:nowrap;color:#ffd21f;background:#17191d;border:1px solid #34363b;border-radius:10px;height:40px;min-height:40px;padding:0 12px}
 .home-page .home-trending-sort .glass-sort-container{display:block;width:auto;margin:0;padding:0}
-.home-page .home-trending-sort #sortSelect{appearance:none;box-sizing:border-box;font-size:13px!important;width:172px;min-width:0;height:40px;margin:0;border-radius:10px;padding:0 25px 0 32px;background-color:#17191d;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffd21f' stroke-width='2'%3E%3Cpath d='M8 4v16m-4-4 4 4 4-4m4 4V4m-4 4 4-4 4 4'/%3E%3C/svg%3E"),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23e5e7eb' stroke-width='1.6'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");background-position:left 9px center,right 8px center;background-repeat:no-repeat;background-size:15px,13px}
+.home-page .home-trending-sort #sortSelect{appearance:none;box-sizing:border-box;font-size:13px!important;width:172px;min-width:0;height:40px;margin:0;border-radius:10px;padding:0 25px 0 32px!important;background-color:#17191d;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffd21f' stroke-width='2'%3E%3Cpath d='M8 4v16m-4-4 4 4 4-4m4 4V4m-4 4 4-4 4 4'/%3E%3C/svg%3E"),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23e5e7eb' stroke-width='1.6'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");background-position:left 9px center,right 8px center;background-repeat:no-repeat;background-size:15px,13px}
 .home-page #grid .home-section-grid{gap:14px}
 html body.home-page #homeHero:has(.desktop-home-highlights){display:grid;grid-template-columns:minmax(0,1fr);height:auto!important;--home-hero-gap:8px;gap:var(--home-hero-gap)!important;padding:0!important}
 html body.home-page #homeHero:has(.desktop-home-highlights) #homeSideBanners{display:none!important}
@@ -139,7 +139,7 @@ html body.home-page #homeHero.no-main-banner{grid-template-columns:minmax(0,1fr)
 @media(max-width:767px){
  .home-page #home-products>.home-trending{grid-template-columns:minmax(0,1fr) auto auto;gap:8px;margin-block:20px 14px}
  .home-page .home-trending-sort{display:block}
- .home-page .home-trending-sort #sortSelect{width:133px;font-size:11px!important;padding-inline:25px 20px;background-position:left 6px center,right 5px center}
+ .home-page .home-trending-sort #sortSelect{width:133px;font-size:11px!important;padding-inline:25px 20px!important;background-position:left 6px center,right 5px center}
  .home-page .home-trending-all{padding-inline:8px}
  .home-page .home-trending h2{font-size:16px}
  .home-page #aiSupportToggle[aria-expanded="false"]{bottom:calc(82px + env(safe-area-inset-bottom))}
