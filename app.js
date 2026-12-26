@@ -25659,17 +25659,27 @@ function initSlider() {
   }
   function start() {
     stop();
-    if (signal.aborted || document.hidden || slides.length < 2) return;
+    if (signal.aborted || document.hidden || slides.length < 2 || slides[current].matches(":focus-within")) return;
     animation = progress.animate([{transform:'scaleX(0)'}, {transform:'scaleX(1)'}], {duration:5000,fill:'forwards'});
-    timer = setTimeout(() => move(1), 5000);
+    timer = setTimeout(() => move(1, true), 5000);
   }
-  async function move(direction) {
+  slider.addEventListener('focusin', event => {
+    if (slides[current].contains(event.target)) stop();
+  }, {signal});
+  slider.addEventListener('focusout', event => {
+    if (slides[current].contains(event.target)) queueMicrotask(start);
+  }, {signal});
+  async function move(direction, automatic = false) {
     const id = ++generation;
     const index = requested = wrap(requested + direction);
     clearTimeout(timer);
     const image = prepare(index);
     if (image && !image.complete) await image.decode().catch(() => {});
     if (signal.aborted || generation !== id) return;
+    if (automatic && slides[current].matches(':focus-within')) {
+      requested = current;
+      return;
+    }
     current = index;
     paint();
     start();

@@ -83,3 +83,21 @@ test('AS-2 touch swipe moves the carousel without opening its link or reacting t
   assert.equal(new URL(page.url()).hash,'#one');
  }finally{await browser.close();}
 });
+test('A focused banner link stays active until keyboard focus leaves it',async()=>{
+ const app=await readFile('app.js','utf8');
+ const init=app.slice(app.indexOf('let disposeSlider;'),app.indexOf('window.initSlider = initSlider;'));
+ const browser=await chromium.launch(process.platform==='win32'?{channel:'chrome'}:{});
+ try{
+  const page=await browser.newPage();
+  await page.clock.install();
+  await page.setContent('<div id="heroSlider"><a class="slide active" href="#one">One</a><a class="slide" href="#two">Two</a></div><button id="outside">Outside</button>');
+  await page.addScriptTag({content:init+'\ninitSlider();'});
+  await page.keyboard.press('Tab');
+  assert.equal(await page.locator('.slide:focus').count(),1);
+  await page.clock.fastForward(5500);
+  assert.equal(await page.locator('.slide:focus').getAttribute('aria-hidden'),'false');
+  await page.locator('#outside').focus();
+  await page.clock.fastForward(5500);
+  assert.equal(await page.locator('.slide.active').textContent(),'Two');
+ }finally{await browser.close();}
+});
