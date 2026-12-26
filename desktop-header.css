@@ -1,5 +1,5 @@
 html body .account-header-controls .desktop-balance,html body .account-header-controls .desktop-cart{display:none}
-:root{--mirpanel-header-background:#17191d}
+:root{--mirpanel-header-background:#17191d;--storefront-column:min(1440px, calc(100% - 40px))}
 @media(max-width:999px){html body .site-header{background:var(--mirpanel-header-background)}}
 @media(min-width:1000px){
  html body .site-header{background:var(--mirpanel-header-background);border-bottom:1px solid #34363b;box-shadow:0 5px 22px #0004}
@@ -292,4 +292,13 @@ html body .site-header .site-header-search:focus-within {
 @media(min-width:1024px){
  html body .desktop-sales-layout #cartHeaderLink{width:40px;justify-content:center}
  html body .desktop-sales-layout #cartHeaderLink small:not(:empty){position:absolute;top:0;right:0;min-width:15px;height:15px;padding:0 3px;display:grid;place-items:center;border-radius:999px;background:#ffd200;color:#171717;font:700 10px/1 system-ui}
+}
+
+html body:is(.home-page,.catalog-as1) #customerFooter{padding-inline:0}
+body:is(.home-page,.catalog-as1) #customerFooter .customer-footer-inner{width:var(--storefront-column)}
+@media(max-width:1023px){
+ html body:is(.home-page,.catalog-as1) .site-header .site-header-inner,
+ html body.home-page :is(#homeHero,#home-products),
+ html body.catalog-as1 main.wrap:has(>.catalog-grid){width:var(--storefront-column)!important;max-width:none!important;padding-inline:0!important;margin-inline:auto!important;box-sizing:border-box}
+ html body.home-page #home-products #grid{padding-inline:0}
 }
