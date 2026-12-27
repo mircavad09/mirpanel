@@ -72,6 +72,29 @@ test('the first account event shares the pending price request for that session'
  assert.equal(products[0].plans[0].price,3.10);
 });
 
+test('390 px purchase strip occupies the same space before and after it loads',async()=>{
+ const browser=await chromium.launch(process.platform==='win32'?{channel:'chrome'}:{});
+ try{
+  const page=await browser.newPage({viewport:{width:390,height:900}});
+  const home=readFileSync('index.html','utf8');
+  const homepageStyle=home.match(/<style>\s*html\[data-home-prices-pending\][\s\S]*?<\/style>/)[0];
+  await page.setContent(`<!doctype html><meta name="viewport" content="width=device-width">
+   ${homepageStyle}<style>${readFileSync('desktop-header.css','utf8')}</style>
+   <body class="home-page"><div id="homePageView"><div id="hero-section">
+   <section id="homeHero" style="height:280px"></section></div><section id="products-section">Məhsullar</section></div>`);
+  const positions=()=>page.evaluate(()=>['hero-section','homeHero','products-section'].map(
+   id=>document.getElementById(id).getBoundingClientRect().top));
+  const before=await positions();
+  assert.equal(before[1]-before[0],44);
+  await page.evaluate(()=>{
+   const ticker=document.createElement('section');
+   ticker.className='desktop-purchases home-mobile-purchases';
+   document.getElementById('hero-section').prepend(ticker);
+  });
+  assert.deepEqual(await positions(),before);
+ }finally{await browser.close();}
+});
+
 test('visible prices follow the current session through guest, login, expiry and account switch',async()=>{
  const browser=await chromium.launch(process.platform==='win32'?{channel:'chrome'}:{});
  try{
