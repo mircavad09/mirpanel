@@ -90,7 +90,7 @@
   if(!active){const close=settingsClose;settingsClose=null;close?.();return;}
   if(settingsClose)return;
   try{
-   const module=await import('/team-settings-page.js?v=vs-1');
+   const module=await import('/team-settings-page.js?v=vq-1');
    if(turn!==settingsTurn||location.hash!==settingsHash)return;
    settingsClose=module.openTeamSettings({api,profile:(host,unused,role)=>openProfile(host,role,module.profilePhotoIcon),
     tab,toast,token:window.MirpanelTeamVerificationToken,onClose:goBackFromSettings,ownerSecurity:team?null:ownerProductMessages});

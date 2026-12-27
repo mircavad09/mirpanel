@@ -18,9 +18,9 @@ const words={
  submit:['Yoxlamaya göndər','Send for review'],pending:['Yoxlanılır','In review'],verified:['Təsdiqləndi','Verified'],rejected:['Yenidən göndərin','Send again'],
  unclear:['Şəkil aydın deyil','Photo is unclear'],name:['Ad uyğun gəlmir','Name does not match'],expired:['Vəsiqənin vaxtı bitib','ID has expired'],
  reminder:['Şəxsiyyət vəsiqənizi Tənzimləmələr bölməsindən göndərin.','Submit your ID card in Settings.'],
- IDENTITY_SIZE:['Şəkil 8 MB-dan kiçik olmalıdır.','Choose a photo up to 8 MB.'],
+ IDENTITY_ORIGINAL:['Şəkil 30 MB-dan kiçik olmalıdır.','Choose a photo up to 30 MB.'],
+ IDENTITY_SIZE:['Hazırlanan şəkil 8 MB-dan böyükdür. Başqa şəkil seçin.','The prepared photo is over 8 MB. Choose another photo.'],
  IDENTITY_FORMAT:['Yalnız düzgün JPG, PNG və WEBP şəkilləri qəbul edilir.','Choose a valid JPG, PNG or WEBP image.'],
- IDENTITY_METADATA:['Şəkildə EXIF və ya digər şəxsi metadata var.','The image contains EXIF or other private metadata.'],
  IDENTITY_DIMENSIONS:['Şəklin uzun tərəfi 2000 pikseli keçməməlidir.','The longest side must be at most 2000 pixels.'],
  IDENTITY_ACCEPT_FIRST:['Əvvəl məxfilik razılaşmasını qəbul edin.','Accept the confidentiality agreement first.'],
  IDENTITY_AGREEMENT_CHANGED:['Razılaşma yenilənib. Yenidən açın.','The agreement has changed. Open it again.'],
@@ -76,7 +76,7 @@ function agreementDialog(record,{accepted,en,onAccept}){
 }
 
 async function normalize(file){
- if(file.size>8*1024*1024)throw issue('IDENTITY_SIZE');
+ if(file.size>30*1024*1024)throw issue('IDENTITY_ORIGINAL');
  const bytes=new Uint8Array(await file.slice(0,12).arrayBuffer());
  const chars=(a,b)=>String.fromCharCode(...bytes.slice(a,b));
  if(!(chars(0,4)==='RIFF'&&chars(8,12)==='WEBP'||[137,80,78,71,13,10,26,10].every((x,i)=>x===bytes[i])||
@@ -87,7 +87,11 @@ async function normalize(file){
   const scale=Math.min(1,2000/Math.max(img.naturalWidth,img.naturalHeight)),canvas=n('canvas');
   canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
   canvas.getContext('2d',{alpha:false}).drawImage(img,0,0,canvas.width,canvas.height);
-  const result=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.93));
+  let result;
+  for(const quality of [.93,.85,.75,.6]){
+   result=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
+   if(!result||result.size<=8*1024*1024)break;
+  }
   canvas.width=canvas.height=1;
   if(!result)throw issue('IDENTITY_FORMAT');
   if(result.size>8*1024*1024)throw issue('IDENTITY_SIZE');
