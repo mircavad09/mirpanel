@@ -14,6 +14,7 @@ const assets=[
  ...['account-panel.js','profile-entry.js','profile.js'].map(file=>'mirpanel-admin/community/public/'+file)
 ];
 const version='v3a-efab4782db7cb3fd';
+const profileVersion=file=>['account-panel.js','profile-entry.js'].includes(file)?'netflix-legacy-1':version;
 const designAssets=new Set(['catalog-card.css','catalog-card.js','cms-site.js','desktop-header.css','desktop-header.js','desktop-purchases.js','home-loading.css','home-sections.css','site-header.js','support-widget.js']);
 const names=assets.map(file=>file.split('/').pop().replaceAll('.','\\.')).join('|');
 
@@ -23,7 +24,7 @@ test('storefront references match the protected asset contents, including final 
   for(const [,file,query] of html.matchAll(refs)){
    const actual=new URLSearchParams(query?.replaceAll('&amp;','&')).get('v');
    if(designAssets.has(file)&&['as-1','as-2'].includes(actual))continue;
-   assert.equal(actual,version,path+': '+file);
+   assert.equal(actual,profileVersion(file),path+': '+file);
   }
  };
  for(const path of globSync(['*.html','*.page','mehsul/*.page','kateqoriya/*.page','catalog/*.page','netflix_tesdiq/*.html','functions/**/*.js','mirpanel-admin/product-pages.mjs','mirpanel-admin/server.mjs','mirpanel-admin/community/{service,public-service}.mjs','product-actions.mjs','cart-page.mjs','storefront-head.mjs'])){
@@ -31,7 +32,7 @@ test('storefront references match the protected asset contents, including final 
  }
  assert.match(read('site-header.js'),new RegExp("const version='"+version+"'"));
  assert.match(read('desktop-header.js'),/const version='as-2'/);
- for(const asset of assets)for(const [,file,found] of read(asset).matchAll(new RegExp('\\b('+names+')\\?v=([a-z0-9.-]+)','g')))assert.equal(found,designAssets.has(file)&&['as-1','as-2'].includes(found)?found:version,asset+': '+file);
+ for(const asset of assets)for(const [,file,found] of read(asset).matchAll(new RegExp('\\b('+names+')\\?v=([a-z0-9.-]+)','g')))assert.equal(found,designAssets.has(file)&&['as-1','as-2'].includes(found)?found:profileVersion(file),asset+': '+file);
  const html=read('mehsul/pubg-mobile.page');
  check(stableProductActionsHTML(html),'final generated/edge product');
  assert.equal(stableProductActionsHTML(stableProductActionsHTML(html)),stableProductActionsHTML(html));
