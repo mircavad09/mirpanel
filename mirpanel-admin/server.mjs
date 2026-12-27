@@ -776,8 +776,8 @@ async function handleApi(request, response) {
     try {
       const params=new URL(request.url,'http://localhost').searchParams;
       const view=params.get('view');
-      const input = request.method==='POST' ? await readBody(request,25000) : ['epinby-catalog','epinby-categories'].includes(view) ? {action:view,gameId:params.get('gameId'),categoryId:params.get('categoryId'),page:params.get('page'),gamesOnly:params.get('gamesOnly')==='true',search:params.get('search')} : undefined;
-      if(request.method==='POST' && ['epinby-catalog','epinby-categories'].includes(input?.action)) return json(response,405,{error:'Kataloq yalnız oxumaq üçündür.'});
+      const input = request.method==='POST' ? await readBody(request,25000) : ['epinby-catalog','epinby-categories','pubg-uc-preview'].includes(view) ? {action:view,gameId:params.get('gameId'),categoryId:params.get('categoryId'),page:params.get('page'),gamesOnly:params.get('gamesOnly')==='true',search:params.get('search')} : undefined;
+      if(request.method==='POST' && ['epinby-catalog','epinby-categories','pubg-uc-preview'].includes(input?.action)) return json(response,405,{error:'Kataloq yalnız oxumaq üçündür.'});
       if (request.method==='POST' && (!input || typeof input!=='object')) return json(response,400,{error:'Sorğu düzgün deyil.'});
       return json(response,200,await apiIntegrations.admin(input));
     } catch (error) {

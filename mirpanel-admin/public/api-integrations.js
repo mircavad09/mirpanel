@@ -29,6 +29,25 @@
     if (!response.ok) throw Error(result.error || 'Sorğu tamamlanmadı.');
     return result;
   }
+  const pubgPreview=$('pubgUcPreview');
+  if(pubgPreview)pubgPreview.onclick=async()=>{
+    pubgPreview.disabled=true;
+    try{
+      if(!state.data||state.catalogLoading||state.catalogReadOnly||state.dirty||state.draftSaved||state.draftConflict)throw Error('Kataloqda saxlanılmamış iş var. Əvvəl onu tamamlayın.');
+      const current=state.data,base=state.baseSha;
+      const {product,summary}=await request(url+'?view=pubg-uc-preview');
+      const voucher=current.products.findIndex(p=>p.id==='pubg_mobile');
+      if(state.data!==current||state.baseSha!==base||state.dirty||voucher<0||!product||
+       product.id!=='pubg_mobile_uc_topup'||current.products.some(p=>p.id===product.id))throw Error('Kataloq dəyişdi. Səhifəni yeniləyin.');
+      const active=summary.filter(row=>!row.reason).length;
+      if(!active)throw Error('Qiymət şərtini ödəyən UC paketi tapılmadı.');
+      current.products.splice(voucher+1,0,ensureProduct(product));
+      markDirty();renderAll();
+      toast(active+' PUBG UC paketi önbaxışa hazırdır.','good');
+      $('saveBtn').click();
+    }catch(error){toast(error.message,'bad');}
+    finally{pubgPreview.disabled=false;}
+  };
   const catalogCards=new Map();
   let catalogPending=false, catalogConnected=false, catalogLoaded=false,catalogGames=[],categoryRun=0,catalogRun=0,catalogPage=0,catalogLast=1,catalogTotal=0,searchRun=0,searchTimer;
   let pageFlight, pageError, visibleLimit=50;
