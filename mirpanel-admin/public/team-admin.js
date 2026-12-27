@@ -260,6 +260,8 @@ export function mountOwnerTeam(main,request,getProducts){
  window.addEventListener('mirpanel:product-catalog-loaded',()=>{if(!read&&accounts.length&&!editing())draw();});
  setInterval(()=>{
   if(read||document.visibilityState!=='visible'||main.classList.contains('hidden')||roster.hidden||editing())return;
+  // The first read failed (for example right after a deploy): ask for the accounts again.
+  if(!accounts.length){void guarded(load)();return;}
   void Promise.allSettled([api('/api/admin/team/activity'),api('/api/admin/team/seller-balance/summary')]).then(([activity,wallet])=>{
    if(activity.status==='fulfilled')stats=activity.value;
    if(wallet.status==='fulfilled')balances=wallet.value.balances||{};

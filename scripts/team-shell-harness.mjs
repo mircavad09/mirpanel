@@ -4,6 +4,12 @@ import {shopFixture} from './shop-test-fixture.mjs';
 import {createTeamStore} from '../mirpanel-admin/team/team-store.mjs';
 import {createPaymentSecurity} from '../mirpanel-admin/payment-security.mjs';
 process.env.MIRPANEL_CART_V2_TEST='1';
+// The next test may need the same port: wait until this server has really gone.
+async function stopped(child){
+ if(child.exitCode!==null||child.signalCode!==null)return;
+ const gone=new Promise(resolve=>child.once('exit',resolve)),force=setTimeout(()=>child.kill('SIGKILL'),5000);
+ child.kill();await gone;clearTimeout(force);
+}
 export async function startTeamShell({port=55464,syntheticOwnerEmail=null,prepare=null}={}){
  const f=await shopFixture(),{pool,shop,id,method,rpc,db}=f;
  await pool.query(db.read('mirpanel-admin/community/order-delivery-migration.sql'));
@@ -64,5 +70,5 @@ export async function startTeamShell({port=55464,syntheticOwnerEmail=null,prepar
  try{
   await new Promise((resolve,reject)=>{const t=setTimeout(()=>reject(Error('STARTUP_TIMEOUT '+logs.join('').slice(-800))),25000);const check=()=>{if(logs.join('').includes('Mirpanel admin:')){clearTimeout(t);resolve();}};child.stdout.on('data',check);child.on('exit',()=>reject(Error('SERVER_EXIT '+logs.join('').slice(-1500))));});
  }catch(e){child.kill();upstream.close();await f.close();throw e;}
- return {base,f,pool,orders,topup,authSecret,security:createPaymentSecurity({encryptionKey,tokenSecret}),ownerLogin:{username:'synthetic-admin',password},logs,async close(){child.kill();upstream.close();await f.close();}};
+ return {base,f,pool,orders,topup,authSecret,security:createPaymentSecurity({encryptionKey,tokenSecret}),ownerLogin:{username:'synthetic-admin',password},logs,async close(){await stopped(child);upstream.close();await f.close();}};
 }

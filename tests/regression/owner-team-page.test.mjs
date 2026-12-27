@@ -5,6 +5,19 @@ import {createServer} from 'node:net';
 import {mkdir} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {startTeamShell} from '../../scripts/team-shell-harness.mjs';
+import {shopFixture} from '../../scripts/shop-test-fixture.mjs';
+import {ensureSchema} from '../../mirpanel-admin/community/schema-setup.mjs';
+
+test('sections that prepare their tables at the same moment wait for each other instead of refusing requests for 30 seconds',{timeout:60000},async()=>{
+ const f=await shopFixture();
+ try{
+  const results=await Promise.allSettled(Array.from({length:8},(_,i)=>ensureSchema(f.pool,'fixture-section-'+i,`select pg_sleep(0.25); create table mirpanel_community.fixture_section_${i}(id int);`)));
+  assert.deepEqual(results.map(result=>result.reason?.code??'ready'),Array(8).fill('ready'));
+  // One failing section must not stop the next one.
+  const [broken,next]=await Promise.allSettled([ensureSchema(f.pool,'fixture-broken','select 1/0'),ensureSchema(f.pool,'fixture-after','create table mirpanel_community.fixture_after(id int)')]);
+  assert.equal(broken.reason.code,'22012');assert.equal(next.status,'fulfilled');
+ }finally{await f.close();}
+});
 
 test('groups only consecutive replies by the same person and thread within a Baku day',()=>{
  const make=(id,thread,at,action='support.send')=>({id,thread,created_at:at,action,actor_login:'test'});
@@ -40,6 +53,14 @@ test('authenticated browser: team cards, audited menu changes, large journal and
    await page.goto(h.base+'/login.html');await page.locator('#username').fill(h.ownerLogin.username);await page.locator('#password').fill(h.ownerLogin.password);await page.locator('#loginForm button[type=submit]').click();
    await page.waitForURL(/\/admin\.html/);await page.goto(h.base+'/admin.html#ownerTeam');
    const panel=page.locator('#ownerTeamView');await panel.locator('.ownerTeamCard').first().waitFor();
+   if(width===1280){
+    // The address changes while the panel is still starting: after its boot, before it opens the first view.
+    const early=await browser.newPage({storageState:await page.context().storageState()});early.setDefaultTimeout(8000);
+    await early.route('**/*',route=>new URL(route.request().url()).origin===h.base?route.continue():route.abort());
+    await early.addInitScript(()=>window.addEventListener('DOMContentLoaded',()=>{location.hash='#ownerTeam';}));
+    await early.goto(h.base+'/admin.html');await early.locator('#ownerTeamView .ownerTeamCard').first().waitFor();
+    await early.close();
+   }
    const card=panel.locator('.ownerTeamCard').filter({hasText:'Uzunsoyadlı'});await card.waitFor();
    assert.equal(await card.locator('.ownerTeamStats strong').count(),6);assert.equal(await card.locator('.ownerTeamWeekColumn').count(),7);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);

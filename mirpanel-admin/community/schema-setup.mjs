@@ -3,6 +3,18 @@ import {AsyncLocalStorage} from 'node:async_hooks';
 import {setTimeout as wait} from 'node:timers/promises';
 const startup=new AsyncLocalStorage();
 const deferred=(name,cause)=>Object.assign(new Error('Schema is not ready',{cause}),{code:'SCHEMA_DEFERRED',schemaName:name,status:503});
+// Sections of one server take turns: all of them need the same setup lock, and a section that lost the race
+// used to refuse its requests for the whole cooldown. The turn is taken before a connection is, and is bounded.
+const TURN_MS=8000;
+let lastTurn=Promise.resolve();
+async function inTurn(work,signal){
+ const previous=lastTurn,timer=new AbortController();let finished;
+ lastTurn=Promise.all([previous,new Promise(resolve=>{finished=resolve;})]);
+ try{
+  await Promise.race([previous,wait(TURN_MS,undefined,{signal:signal?AbortSignal.any([signal,timer.signal]):timer.signal})]);
+  return await work();
+ }finally{timer.abort();finished();}
+}
 export function startupSchema(work,signal){return startup.run({signal},work);}
 // Version each exact schema body; one dedicated connection owns its transaction.
 // Never return an aborted BEGIN to a pool. No immediate retry after a lock error.
@@ -57,7 +69,7 @@ export function ensureSchema(pool,name,source,{seed,indexes=[],adopt,verify,now=
   }
   for(let i=0;;i++){
    context?.signal?.throwIfAborted();
-   try{await apply();break;}
+   try{await inTurn(apply,context?.signal);break;}
    catch(error){
     const retry=['55P03','40P01','SCHEMA_DEFERRED'].includes(error.code);
     if(!retry||(!context&&error.code!=='SCHEMA_DEFERRED'))throw error;

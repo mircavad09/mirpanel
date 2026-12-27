@@ -1,4 +1,4 @@
-import {mountIdentityCard,mountIdentityReview,settingsIcon} from './team-identity-ui.js?v=vs-1';
+import {mountIdentityCard,mountIdentityReview,settingsIcon} from './team-identity-ui.js?v=vq-1';
 export const profilePhotoIcon=()=>settingsIcon('camera');
 const labels=()=>window.MirpanelTeamI18n;
 const team=()=>window.MirpanelTeam;
@@ -50,7 +50,7 @@ export function openTeamSettings({api,profile,tab,toast,token,onClose,ownerSecur
  if(!tabs.includes(tab))tab='profile';
  dispose?.();
  let stylesheet=document.getElementById('team-settings-page-style');
- if(!stylesheet){stylesheet=node('link',null,{id:'team-settings-page-style',rel:'stylesheet',href:'/team-settings-page.css?v=vs-1'});document.head.append(stylesheet);}
+ if(!stylesheet){stylesheet=node('link',null,{id:'team-settings-page-style',rel:'stylesheet',href:'/team-settings-page.css?v=vq-1'});document.head.append(stylesheet);}
  const modal=node('dialog',null,{class:'teamSettingsModal','aria-label':t('title')});
  page=node('section',null,{class:'teamSettingsPage','data-team-no-translate':''});
  const activePage=page;

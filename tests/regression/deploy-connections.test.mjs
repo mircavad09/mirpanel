@@ -175,9 +175,10 @@ test('one pool: background work is limited, the login is retried, a statement ne
 });
 
 test('workers start one after another; a slow one does not hold back the rest',async()=>{
- const order=[];let running=0,most=0;
- const worker=(name,ms)=>({name,start:async()=>{order.push(name);most=Math.max(most,++running);await sleep(ms);running--;}});
+ const order=[],together=[];let running=0;
+ const worker=(name,ms)=>({name,start:async()=>{order.push(name);together.push(++running);await sleep(ms);running--;}});
  const startup=createDeployStartup({prepare:async()=>{},delay:()=>10,gapMs:5,maxStartMs:300,log:quiet,workers:[worker('one',40),worker('two',40),worker('slow',900),worker('four',10)]});
- await startup.start();await until(()=>order.length===2,2000,'second');assert.equal(most,1);
+ await startup.start();// Read what each start saw: a 50 ms poll can miss the moment when exactly two have started.
+ await until(()=>order.length>=3,2000,'third');assert.deepEqual(together.slice(0,3),[1,1,1]);
  await until(()=>order.includes('four'),800,'after the slow one');assert.deepEqual(order,['one','two','slow','four']);await startup.stop();
 });

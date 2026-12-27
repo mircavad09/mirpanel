@@ -145,7 +145,7 @@
     window.dispatchEvent(new CustomEvent('admin-community-view',{detail:view}));
     if(view==='ownerTeam'&&!teamViews){
       if(!el('ownerTeamView'))createView('ownerTeam','<p role="status">Komanda yüklənir…</p>');
-      import('/team-admin.js?v=ov-1').then(m=>m.mountOwnerTeam(el('ownerTeamView'),api,()=>state.data?.products))
+      import('/team-admin.js?v=vq-1').then(m=>m.mountOwnerTeam(el('ownerTeamView'),api,()=>state.data?.products))
         .catch(()=>{el('ownerTeamView').textContent='Komanda yüklənmədi. Yenidən açın.';});
     }
     if(['communityUsers','communityGroup','communityShop'].includes(view)){
@@ -1820,7 +1820,6 @@ ${teamViews?'':`
     installActions();
     installHooks();
     if (state.data) renderCms();
-    const requested = resolveView(location.hash.slice(1)) || (new URLSearchParams(location.search).has('topup') ? 'communityShop' : '');
     const restore=()=>{
       if(location.hash==='#team-settings')return;
       const view=resolveView(location.hash.slice(1))||homeView;
@@ -1834,6 +1833,8 @@ ${teamViews?'':`
       if (resolveView(location.hash.slice(1)) === "dashboard") void loadDashboardSummary();
     });
     setTimeout(() => {
+      // Read the address now: it may have changed since boot, and an old copy would send the user home.
+      const requested = resolveView(location.hash.slice(1)) || (new URLSearchParams(location.search).has('topup') ? 'communityShop' : '');
       const button = [...document.querySelectorAll(".navBtn[data-view]")].find(item => item.dataset.view === requested);
       if (button) { button.click(); if (requested !== "dashboard") void window.refreshAdminTopups(); }
       else activateView(homeView,undefined,location.hash==='#team-settings');

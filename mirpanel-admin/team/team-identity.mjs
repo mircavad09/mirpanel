@@ -45,11 +45,10 @@ export async function identityPhoto(bytes,type){
  let sharp;try{sharp=require('../../receipt-worker/node_modules/sharp');}catch{throw fail(503,'IDENTITY_UNAVAILABLE');}
  try{
   const image=sharp(bytes,{limitInputPixels:4000000,failOn:'warning',animated:false}),meta=await image.metadata();
-  if(meta.exif||meta.xmp||meta.iptc)throw fail(400,'IDENTITY_METADATA');
-  if(meta.format!==kind||!meta.width||!meta.height||meta.pages>1)throw fail(400,'IDENTITY_FORMAT');
+  if(meta.format!==kind||!meta.width||!meta.height||meta.pages>1||kind==='png'&&bytes.subarray(0,bytes.indexOf('IDAT')).includes('acTL'))throw fail(400,'IDENTITY_FORMAT');
   if(Math.max(meta.width,meta.height)>2000)throw fail(400,'IDENTITY_DIMENSIONS');
-  // Decode all pixels and discard unknown chunks, original metadata and trailing data.
-  return await image.webp({quality:92}).toBuffer();
+  // Turn the pixels upright first: the new file keeps no EXIF, XMP, IPTC, location or trailing data.
+  return await image.autoOrient().webp({quality:92}).toBuffer();
  }catch(error){if(error.status)throw error;throw fail(400,'IDENTITY_FORMAT');}
 }
 
