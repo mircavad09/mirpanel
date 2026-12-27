@@ -2,6 +2,9 @@
 .ps-push-settings summary{box-sizing:border-box;list-style:none;width:40px;height:40px;display:grid;place-items:center;cursor:pointer;border:1px solid #363a42;border-radius:11px;background:#1f2126}
 .ps-push-settings summary::-webkit-details-marker{display:none}
 .ps-push-settings[open] summary{border-color:#ffd21f;color:#ffd21f}
+.ps-push-settings summary:has(.ps-push-restore-warning:not([hidden])){display:flex;gap:6px;align-items:center;width:auto;max-width:180px;padding-inline:8px;text-align:left}
+.ps-push-restore-warning{font-size:12px;color:#ffd21f;line-height:1.2}
+.ps-push-restore-warning[hidden]{display:none}
 .ps-push-settings svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .ps-push-settings .ps-push-popover{box-sizing:border-box;position:absolute;z-index:30;right:0;top:calc(100% + 8px);width:min(330px,calc(100vw - 24px));padding:14px;background:#1a1c20;border:1px solid #2a2d33;border-radius:18px;box-shadow:0 14px 30px #0008;text-align:left}
 .ps-push-popover>strong{display:block;font-size:15.5px}

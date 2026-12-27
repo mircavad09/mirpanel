@@ -130,13 +130,13 @@
   statusCheck=lookup;
   try{return await lookup;}finally{if(statusCheck===lookup)statusCheck=null;}
  };
- async function subscribe(publicKey){
+ async function subscribe(publicKey,{restoring=false}={}){
   const r=await worker();
   subscription=await r.pushManager.getSubscription()||await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:publicKey});
   device=await api({action:'register',subscription:subscription.toJSON()});
   publishPushStatus();
   if(stopped)return;
-  await setEnabled(true);
+  if(!restoring)await setEnabled(true);
   try{localStorage.setItem(enabledKey+'.support.'+supportPreference,String(device.support));}catch{}
   return subscription;
  }
@@ -170,7 +170,7 @@
   if(supportsPush()){
    const r=await navigator.serviceWorker.getRegistration('/admin-push-worker.js');
    const s=await r?.pushManager.getSubscription();
-   if(s)await s.unsubscribe();
+   if(s&&explicit)await s.unsubscribe();
    for(const n of await r?.getNotifications()||[])n.close();
   }
   await audio?.suspend();
@@ -183,6 +183,7 @@
    const s=await r?.pushManager.getSubscription();
    if(s)await api({action:'disable',endpoint:s.endpoint});
   }
+  if(supportPreference)try{localStorage.setItem(enabledKey+'.support.'+supportPreference,'false');}catch{}
   publishPushStatus();
   await stop(true,true);
   subscription=null;device={};showDevice();
@@ -217,6 +218,9 @@
    (iphone?'iPhone ayarlarında bloklanıb':'Brauzer ayarlarında bloklanıb'):device.active&&(device.support||device.topup)?
    (matchMedia('(pointer: coarse)').matches?'Bu telefonda açıqdır':'Bu kompüterdə açıqdır'):'Bağlıdır');
   status.dataset.active=String(device.active&&!!(device.support||device.topup));
+  let wanted=false;
+  try{wanted=!!supportPreference&&localStorage.getItem(enabledKey+'.support.'+supportPreference)==='true';}catch{}
+  panel.querySelector('.ps-push-restore-warning').hidden=!wanted||(device.active&&device.support);
   activate.hidden=installFirst||!!device.active;
   disable.hidden=!device.active;
   for(const [key,control] of switches){control.disabled=!device.active;control.setAttribute('aria-checked',String(!!device[key]));}
@@ -231,6 +235,9 @@
   panel=document.createElement('details');panel.className='ps-push-settings';
   const title=document.createElement('summary');title.setAttribute('aria-label','Telefon bildirişləri');
   title.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 5-2 6-2 8h16c0-2-2-3-2-8M10 19a2 2 0 0 0 4 0"/></svg>';
+  const warning=document.createElement('span');warning.className='ps-push-restore-warning';warning.hidden=true;
+  warning.textContent='Bildirişlər sönülüdür · Yandır';
+  title.append(warning);
   const box=document.createElement('div'),note=document.createElement('p');soundStatus=note;
   box.className='ps-push-popover';
   const heading=document.createElement('strong');heading.textContent='Telefon bildirişləri';
@@ -266,7 +273,7 @@
    catch(error){message(error.message);}finally{ping.disabled=false;}};
   box.append(activate,ping,disable);if(!staff)box.append(test,note);panel.append(title,box);
   if(!document.querySelector('link[data-phone-push]')){
-   const css=document.createElement('link');css.rel='stylesheet';css.href='/admin-phone-push.css?v=tb-1';css.dataset.phonePush='';document.head.append(css);
+   const css=document.createElement('link');css.rel='stylesheet';css.href='/admin-phone-push.css?v=dp-1-2';css.dataset.phonePush='';document.head.append(css);
   }
   (attachTarget||document.querySelector('.topbar')||document.querySelector('main')||document.body).append(panel);
   document.addEventListener('click',e=>{if(panel.open&&!panel.contains(e.target))panel.open=false;});
@@ -286,7 +293,7 @@
     if(subscription)device=await api({action:'refresh',endpoint:subscription.endpoint});
     if(device.active&&supportPreference)try{localStorage.setItem(enabledKey+'.support.'+supportPreference,String(device.support));}catch{}
     let restore=false;try{restore=localStorage.getItem(enabledKey+'.support.'+supportPreference)==='true';}catch{}
-    if(supportPreference&&!device.active&&restore&&enabled&&!stopped&&authorized)await subscribe(config.publicKey);
+    if(supportPreference&&!device.active&&restore&&!stopped&&authorized)await subscribe(config.publicKey,{restoring:true});
    }catch(e){message(pushFailure(e));}
   }
   showDevice();
