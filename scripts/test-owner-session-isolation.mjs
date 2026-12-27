@@ -53,7 +53,7 @@ try {
   denied(await ctx.request.get(base+path));
  assert.equal((await ctx.request.get(base+'/api/team/panel/session')).status(),200);
  console.log('T3 PASS');
- const heartbeat=()=>pool.query('select account_id,last_seen_at from mirpanel_community.team_activity where last_seen_at is not null order by account_id');
+ const heartbeat=()=>pool.query("select distinct member_key account_id from mirpanel_community.team_online_tabs where member_key<>'owner' order by 1");
  await sellerBeat;
  assert.equal((await heartbeat()).rows.length,1);
  const ownerLogin=await ctx.request.post(base+'/api/login',{headers:{Origin:base},data:h.ownerLogin});

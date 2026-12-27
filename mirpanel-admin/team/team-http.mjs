@@ -89,7 +89,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
    if(ownerSurface){
     if(!await isOwnerSession(req))return json(res,403,{code:'TEAM_FORBIDDEN'}),true;
     pathname='/api/team/'+pathname.slice('/api/admin/team/'.length);
-    if(/^\/api\/team\/(?:login|logout|me|shell\.js|activity\/heartbeat)(?:\/|$)/.test(pathname))return json(res,404,{error:'Tapılmadı.'}),true;
+    if(/^\/api\/team\/(?:login|logout|me|shell\.js)(?:\/|$)/.test(pathname))return json(res,404,{error:'Tapılmadı.'}),true;
    }
    if(pathname==='/api/team/identity'||pathname.startsWith('/api/team/identity/')){
     res.setHeader('Cache-Control','private, no-store');
@@ -123,7 +123,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
     }catch(e){json(res,e.status||503,{code:/^IDENTITY_[A-Z_]+$/.test(e.code||'')?e.code:e.status===413?'IDENTITY_SIZE':'IDENTITY_UNAVAILABLE'});return true;}
    }
    // Code only (no data): the owner admin shell also loads team-v2 (Problem bildir, info-request badges, templates).
-   if(['/team-shell.js','/team-login.js','/team-admin.js','/team-i18n.js','/team-v2.js','/team-v2.css','/team-chat.js','/team-chat.css','/admin-mobile-v2.js','/admin-mobile-v2.css','/team-seller-finance.js','/team-seller-finance.css','/team-seller-balance.js','/team-seller-balance.css','/netflix-registry-admin.js','/netflix-registry-admin.css','/team-settings-page.js','/team-settings-page.css','/team-identity-ui.js'].includes(pathname)&&req.method==='GET')return serve(res,pathname.slice(1)),true;
+   if(['/team-shell.js','/team-login.js','/team-admin.js','/team-i18n.js','/team-v2.js','/team-v2.css','/team-chat.js','/team-chat.css','/admin-mobile-v2.js','/admin-mobile-v2.css','/team-seller-finance.js','/team-seller-finance.css','/team-seller-balance.js','/team-seller-balance.css','/netflix-registry-admin.js','/netflix-registry-admin.css','/team-settings-page.js','/team-settings-page.css','/team-identity-ui.js','/team-online-time.js'].includes(pathname)&&req.method==='GET')return serve(res,pathname.slice(1)),true;
    // Admin shell code files (no data) for a valid team session; the owner path is untouched.
    if(req.method==='GET'&&!req.adminSession&&SHELL_ASSETS.has(pathname)){const s=await session(req);if(s&&!s.invalid)return serve(res,pathname.slice(1)),true;}
    if(pathname==='/admin/komanda'&&req.method==='GET'){res.writeHead(302,{Location:await isOwnerSession(req)?'/admin.html#komanda':'/','Cache-Control':'no-store'});res.end();return true;}
@@ -180,14 +180,17 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
       return json(res,200,await store.activity()),true;
      }
      if(req.method!=='POST')return json(res,405,{code:'TEAM_METHOD'}),true;
-     const s=await session(req);
-     if(!s||s.invalid||!mutationOk(req,s))return json(res,403,{code:'TEAM_FORBIDDEN'}),true;
-     const {accountId,visibleSeconds,page}=await body(req);
+     const s=ownerSurface?{id:'owner'}:await session(req);
+     if(ownerSurface){if(!ownerMutation(req,res))return true;}
+     else if(!s||s.invalid||!mutationOk(req,s))return json(res,403,{code:'TEAM_FORBIDDEN'}),true;
+     const {accountId,visibleSeconds,page,...signal}=await body(req);
      if(accountId!=null&&accountId!==s.id)return json(res,403,{code:'TEAM_FORBIDDEN'}),true;
-     if(!Number.isInteger(visibleSeconds)||visibleSeconds<0||visibleSeconds>120)return json(res,400,{code:'TEAM_ACTIVITY_INPUT'}),true;
+     if(signal.tab!==undefined)return json(res,200,await store.online(s.id,signal)),true;
+     // Panels opened before the interval counter was released still send whole seconds.
+     if(ownerSurface||!Number.isInteger(visibleSeconds)||visibleSeconds<0||visibleSeconds>120)return json(res,400,{code:'TEAM_ACTIVITY_INPUT'}),true;
      if(!await store.heartbeat(s.id,visibleSeconds,typeof page==='string'&&/^[a-z][a-z0-9-]{0,39}$/i.test(page)?page:''))return json(res,429,{code:'TEAM_ACTIVITY_RATE'}),true;
      return json(res,200,{ok:true}),true;
-    }catch(e){return json(res,e.status||503,{code:'TEAM_ACTIVITY_UNAVAILABLE'}),true;}
+    }catch(e){return json(res,e.status||503,{code:/^TEAM_ACTIVITY_/.test(e.code||'')?e.code:'TEAM_ACTIVITY_UNAVAILABLE',...(e.rejected?{rejected:e.rejected}:{})}),true;}
    }
    if(pathname==='/api/team/logout'&&req.method==='POST'){return json(res,200,{ok:true},{'Set-Cookie':cookie('',0)}),true;}
    if(settings&&pathname==='/api/team/work-status'&&req.method==='GET'){

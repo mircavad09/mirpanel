@@ -369,26 +369,15 @@
   }catch{}
  }
  void presence();setInterval(()=>void presence(),60000);document.addEventListener('visibilitychange',()=>void presence());addEventListener('pagehide',()=>void presence(true));
- if(team&&location.pathname==='/team'){
-  let measuredAt=performance.now(),activeUntil=0,activeMs=0,lastHeartbeat=-Infinity;
-  const measure=now=>{activeMs+=Math.max(0,Math.min(now,activeUntil)-measuredAt);measuredAt=now;};
-  const interact=()=>{if(document.visibilityState==='visible'){const now=performance.now();measure(now);activeUntil=now+300000;}};
-  for(const event of ['pointerdown','keydown','wheel','touchstart'])document.addEventListener(event,interact,{passive:true});
-  const heartbeat=()=>{
-   const now=performance.now();
-   if(document.visibilityState!=='visible'){measuredAt=now;activeUntil=activeMs=0;return;}
-   if(now-lastHeartbeat<60000)return;
-   measure(now);
-   const seconds=Math.min(60,Math.floor(activeMs/1000));
-   lastHeartbeat=now;
-   activeMs=0;
-   const page=document.querySelector('.navBtn.active[data-view]')?.dataset.view||'overview';
-   void api('/api/team/activity/heartbeat',{method:'POST',body:{accountId:team.id,visibleSeconds:seconds,page}}).catch(()=>{});
+ // Online time (owner, staff, sellers): measured intervals only; the account always comes from the session.
+ if(!team||location.pathname==='/team')void import('/team-online-time.js?v=ov-1').then(m=>{
+  const send=async(body,{leave=false}={},retried=false)=>{
+   const response=await fetch(team?'/api/team/activity/heartbeat':'/api/admin/team/activity/heartbeat',{method:'POST',credentials:'same-origin',cache:'no-store',keepalive:leave,signal:leave?undefined:AbortSignal.timeout(20000),headers:{'Content-Type':'application/json','X-CSRF-Token':await csrf(retried)},body:JSON.stringify({accountId:team?.id||'owner',...body})});
+   if(response.status===403&&!retried&&!leave)return send(body,{},true);
+   return {status:response.status,...await response.json().catch(()=>({}))};
   };
-  document.addEventListener('visibilitychange',heartbeat);
-  setInterval(heartbeat,60000);
-  heartbeat();
- }
+  m.mountOnlineTime({send,member:team?.id||'owner',page:()=>document.querySelector('.navBtn.active[data-view]')?.dataset.view||'overview'});
+ }).catch(()=>{});
 
  let queued=false;
  const tick=()=>{queued=false;settingsNav();void paintBrand();refreshStates();watchDelivery();void paintTemplates();};
