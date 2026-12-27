@@ -199,7 +199,9 @@ test('VQ-1: a phone whose canvas writes EXIF sends its ID through the real serve
      for(const side of [badge.width,badge.height])assert(side>=20&&side<=22,label+' badge is '+side);
      assert(badge.tap>=44,'the whole photo stays tappable');
 
-     await page.setViewportSize({width,height:460});await page.waitForTimeout(80);
+     await page.setViewportSize({width,height:460});
+     // The phone layout follows the new height a moment later.
+     await page.waitForFunction(()=>{const el=document.querySelector('.teamSettingsModal');return el.clientHeight<=460&&el.scrollHeight-el.clientHeight>60;});
      const scrollRange=await settings.evaluate(el=>el.scrollHeight-el.clientHeight);assert(scrollRange>60,label+' must scroll');
      for(const part of [0,.25,.5,.75,1]){
       const found=await settings.evaluate((el,top)=>{
