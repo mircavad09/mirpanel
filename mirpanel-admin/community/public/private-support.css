@@ -486,6 +486,7 @@
 .ps-orders-dialog .ps-sheet-clip button{min-width:30px;min-height:30px;margin:0;padding:2px 5px;color:#b9c1cb;display:inline-flex;align-items:center;justify-content:center;gap:4px;background:#25292e;border:1px solid #353b42;border-radius:6px}
 .ps-sheet-copy-feedback:empty{display:none}
 .ps-sheet-copy-feedback{position:absolute;z-index:2;inset:100% 0 auto auto;background:#22272e;padding:3px 6px;white-space:nowrap;color:#e5e7eb;border-radius:4px}
+.ps-sheet-order-ref .ps-sheet-copy-feedback{inset:50% 100% auto auto;transform:translateY(-50%)}
 .ps-sheet-dates{display:inline-flex;align-items:center;flex-wrap:wrap;justify-content:end;gap:4px}
 .ps-staff-orders .ps-sheet-replacement{background:#212428;border-color:#353b42}
 .ps-staff-orders .ps-replacement-new{color:#aeb5bf}

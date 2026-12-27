@@ -164,10 +164,10 @@ export async function latestOrderReceipts(client,users){
 export async function orderReceiptChanges(client,user){
  const {rows:[tables]}=await client.query(`select to_regclass('${table}') events,to_regclass('${itemTable}') items`);
  if(!tables.events)return [];
- const {rows}=await client.query(`select e.order_id,e.kind,null::integer item_index from ${table} e
-  where e.user_id=$1 and e.read_at is not null and ${stillOwned}
-  ${tables.items?`union all select e.order_id,'completed',e.item_index from ${itemTable} e
-  where e.user_id=$1 and e.card?'readAt' and ${stillOwned}`:''}`,[user]);
+ const {rows}=await client.query(`(select e.order_id,e.kind,null::integer item_index from ${table} e
+  where e.user_id=$1 and e.read_at is not null and ${stillOwned} order by e.event_at desc limit 100)
+  ${tables.items?`union all (select e.order_id,'completed',e.item_index from ${itemTable} e
+  where e.user_id=$1 and e.card?'readAt' and ${stillOwned} order by e.event_at desc limit 100)`:''}`,[user]);
  return rows.map(r=>eventId(r.order_id,r.kind,r.item_index));
 }
 async function resolveLegacyCards(db,rows){

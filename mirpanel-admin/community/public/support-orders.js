@@ -102,9 +102,9 @@ function renderDetail(data,body){
  const failure=epointFailureText(evidence||{});
  if(failure)facts.append(fact('Ödəniş nəticəsi',failure));
  for(const line of lines){
-  const prefix=lines.length>1?(line.product||'—')+' · ':'';
-  if(prefix)facts.append(fact('Məhsul',[line.product,line.package].filter(Boolean).join(' · ')));
-  if(Object.hasOwn(line,'supportExpiresOn')||line.expiresOn||data.expiresOn)facts.append(fact(prefix+'Bitir',sheetDate(line.supportExpiresOn??line.expiresOn??data.expiresOn,false)));
+  const prefix=lines.length>1?(line.index+1)+' · ':'';
+  if(prefix)facts.append(fact('Məhsul '+(line.index+1),[line.product,line.package].filter(Boolean).join(' · ')));
+  if(Object.hasOwn(line,'supportExpiresOn')||line.expiresOn||data.expiresOn)facts.append(fact(prefix+'Bitir',sheetDate(Object.hasOwn(line,'supportExpiresOn')?line.supportExpiresOn:line.expiresOn??data.expiresOn,false)));
   if(line.warrantyUntil)facts.append(fact(prefix+'Zəmanət',sheetDate(line.warrantyUntil,false)));
   if(line.delivered>0&&line.delivered<line.quantity)facts.append(fact(prefix+'Təhvil verildi',line.delivered+'/'+line.quantity));
  }
