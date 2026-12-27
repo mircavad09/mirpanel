@@ -123,7 +123,7 @@ export function createAccountOrders({security,store,resolve}){
     const records=activeDeliveryRecords(deliveryLines(o),(deliveries||[]).filter(d=>d.order_id===o.id),o.fulfillment_cancellation);
     const projectedStatus=deliveries?customerStatus(o,records):o.status;
     const historicalRecords=(storedDeliveries||[]).filter(d=>d.order_id===o.id&&!d.actor?.startsWith(invalidDeliveryPrefix));
-    const expired=orderSubscriptionExpired(o,historicalRecords.length>0&&customerStatus(o,historicalRecords)==='completed'||o.status==='completed'&&!!o.completed_at,undefined,exactExpiries.get(o.id));
+    const expired=o.legacy?(o.access_ended||o.paid_until<bakuDate()):orderSubscriptionExpired(o,historicalRecords.length>0&&customerStatus(o,historicalRecords)==='completed'||o.status==='completed'&&!!o.completed_at,undefined,exactExpiries.get(o.id));
     const archivedCompletion=historicalCompletion(o,records,projectedStatus)||expired&&!records.length;
     const status=archivedCompletion?'completed':projectedStatus;
     const cancellation=o.fulfillment_cancellation;
@@ -132,7 +132,7 @@ export function createAccountOrders({security,store,resolve}){
     const historical=historyPrices.get(o.id)||[],consent=snap?.orderConsent?.items||[];
     // An order-wide expiry cannot identify a package in a multi-line purchase.
     const scheduledExpiry=exactExpiries.get(o.id);
-    const expiresOn=status==='completed'&&lines.length<=1&&records.some(d=>d.line_index===0)?
+    const expiresOn=o.legacy?o.service_expires_on:status==='completed'&&lines.length<=1&&records.some(d=>d.line_index===0)?
      (o.plan_stop_snapshot?.kind==='netflix_monthly_conversion'?o.plan_stop_snapshot.expiresOn:scheduledExpiry?bakuDate(scheduledExpiry):safeCalendarDate(o.service_expires_on))||null:null;
     return {id:o.id,subscriptionEnded:expired,...(archivedCompletion?{archivedCompletion:true}:{}),...(snap?.epointPayment?{payment:orderPaymentView(o,status)}:{}),...(snap?.epointPayment?{paymentState:o.payment_confirmed?'paid':paymentStatus({status:snap.epointPayment.providerStatus,abandoned:snap.epointPayment.attemptAbandoned})==='pending'?'pending':'failed',fulfillmentHold:snap.epointPayment.fulfillmentHold===true}:{}),supplierProcessing:status==='preparing'&&supplierProgress?.get(o.id)?.processing===true,orderCode:o.order_code,product:o.product_title,...(!lines.length?{expiresOn}:{}),...(cancellation?{cancellation:{mode:cancellation.mode,full:cancellation.full===true,lines:cancellation.lines,refundCents:cancellation.refundCents,refundStatus:cancellation.refundStatus,reason:cancellation.reason}}:{}),items:lines.map((x,i)=>{
      const item=snap.items[i],current=products.get(x.productId);
@@ -147,6 +147,11 @@ export function createAccountOrders({security,store,resolve}){
    for(const order of result.orders){
     const original=page.find(o=>o.id===order.id);order.documentAvailable=!!original&&documentPaid(original)&&['preparing','completed'].includes(order.status);
     order.paymentConfirmed=customerOrderConfirmed(original);
+    if(original?.legacy&&(original.legacy_conversion||!original.plan_name)||original?.plan_stop_snapshot?.kind==='netflix_monthly_conversion'){
+     const converted=original.plan_stop_snapshot?.kind==='netflix_monthly_conversion';
+     order.netflixTermEnd=converted?original.plan_stop_snapshot.expiresOn:original.paid_until;
+     order.netflixRefundCents=original.legacy_refund_cents??null;
+    }
     if(original?.plan_stop_snapshot?.expiresOn&&original.plan_stop_snapshot.kind!=='netflix_monthly_conversion')order.planStoppedExpiresOn=original.plan_stop_snapshot.expiresOn;
     order.cancellationInfo=original?orderCancellationInfo(original,order.status):null;
     if(order.cancellation)Object.assign(order.cancellation,customerCancellationPresentation(original),{noticeReason:cancellationNoticeReason(original)});

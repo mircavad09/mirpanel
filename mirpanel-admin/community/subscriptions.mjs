@@ -290,7 +290,7 @@ export async function customerSubscriptions(pool,user,catalog,snapshot,sources=n
   const matched=x.convertedMonthly?x.options.find(a=>a.canRenew&&a.renewalMonths===1):stable?x.options.find(a=>a.canRenew&&a.key===String(x.planKey)):exact.find(a=>a.key===String(x.planKey))||(exact.length===1?exact[0]:null);
   if(x.convertedMonthly){x.planKey=matched?.key??null;}
   x.renewalCents=matched?.cents??null;
-  x.expired=subscriptionExpired({expiresOn:x.expiresOn,expiresAt:x.netflixDueAt||x.expiresAt});
+  x.expired=x.accessEnded===true||subscriptionExpired({expiresOn:x.expiresOn,expiresAt:x.netflixDueAt||x.expiresAt});
   if(!x.expired&&x.netflixDueAt&&x.days<0)x.days=0;
   if(x.expired)x.days=0;
   x.renewUrl=p?.active!==false&&x.options.some(o=>o.canRenew)?'/mehsul/'+encodeURIComponent(productSeoSlug(p)||p.id):null;
