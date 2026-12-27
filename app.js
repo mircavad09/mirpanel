@@ -26066,13 +26066,15 @@ function initSlider() {
       prepare(wrap(current - 1));
     }
   }
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  reducedMotion.addEventListener('change', start, {signal});
   function stop() {
     clearTimeout(timer);
     animation?.cancel();
   }
   function start() {
     stop();
-    if (signal.aborted || document.hidden || slides.length < 2 || slides[current].matches(":focus-within")) return;
+    if (signal.aborted || reducedMotion.matches || document.hidden || slides.length < 2 || slides[current].matches(":focus-within")) return;
     animation = progress.animate([{transform:'scaleX(0)'}, {transform:'scaleX(1)'}], {duration:5000,fill:'forwards'});
     timer = setTimeout(() => move(1, true), 5000);
   }
@@ -26089,7 +26091,7 @@ function initSlider() {
     const image = prepare(index);
     if (image && !image.complete) await image.decode().catch(() => {});
     if (signal.aborted || generation !== id) return;
-    if (automatic && slides[current].matches(':focus-within')) {
+    if (automatic && (reducedMotion.matches || slides[current].matches(':focus-within'))) {
       requested = current;
       return;
     }

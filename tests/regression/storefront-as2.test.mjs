@@ -101,3 +101,25 @@ test('A focused banner link stays active until keyboard focus leaves it',async()
   assert.equal(await page.locator('.slide.active').textContent(),'Two');
  }finally{await browser.close();}
 });
+test('Reduced motion pauses banner rotation while preserving manual navigation',async()=>{
+ const app=await readFile('app.js','utf8');
+ const init=app.slice(app.indexOf('let disposeSlider;'),app.indexOf('window.initSlider = initSlider;'));
+ const browser=await chromium.launch(process.platform==='win32'?{channel:'chrome'}:{});
+ try{
+  const page=await browser.newPage({reducedMotion:'reduce'});
+  await page.clock.install();
+  await page.setContent('<div id="heroSlider"><a class="slide active" href="#one">One</a><a class="slide" href="#two">Two</a></div>');
+  await page.addScriptTag({content:init+'\ninitSlider();'});
+  const active=page.locator('.slide.active');
+  await page.clock.fastForward(5500);
+  assert.equal(await active.textContent(),'One');
+  await page.locator('.hero-next').click();
+  assert.equal(await active.textContent(),'Two');
+  await page.clock.fastForward(5500);
+  assert.equal(await active.textContent(),'Two');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.waitForFunction(()=>document.querySelector('.hero-progress').getAnimations().length>0,null,{timeout:3000});
+  await page.clock.fastForward(5500);
+  assert.equal(await active.textContent(),'One');
+ }finally{await browser.close();}
+});
