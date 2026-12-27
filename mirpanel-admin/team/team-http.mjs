@@ -518,7 +518,7 @@ export function createTeamHttp({serve=()=>false,store,v2=null,finance=null,selle
     if(s.role!=='seller')return out;
     return maskContacts({...out,lines:(out.lines||[]).map(l=>({...l,...(l.customerAccount&&(spotifyOwnOrder(scopedOrder)||closedSellerOrder(scopedOrder)||closedSellerOrder(out)||out.status!=='preparing'||!l.remaining)?{customerAccount:maskedSellerAccount()}:{})}))});
    });
-   else if(rule.filter==='stock')rewrite(res,d=>filterStock(d,s.products));
+   else if(rule.filter==='stock')rewrite(res,d=>filterStock(d,s.products,s.id));
    else if(rule.filter==='staffStock')rewrite(res,d=>filterStaffStock(d));
    else if(rule.filter==='mask')rewrite(res,d=>s.role==='seller'?sellerStrip(maskContacts(d)):maskContacts(d));
    else if(rule.filter==='topupFinance')rewrite(res,d=>filterTopupFinance(d));

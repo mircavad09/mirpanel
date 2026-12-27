@@ -22,7 +22,7 @@ export function createSupportNotifier(button,status,testButton,{site=false}={}){
   if(!('Notification' in window)||Notification.permission!=='granted'||window.MirpanelTeam?.role==='seller')return;
   if(window.adminPhonePushRegistered&&await window.adminPhonePushRegistered()!==false)return;
   if(stopped)return;
-  const {title,body,icon}=supportPushContent({name:event.notice_name??event.customer,body:event.notice_body??event.body,
+  const {title,body,icon}=supportPushContent({redirected:event.redirect,name:event.notice_name??event.customer,body:event.notice_body??event.body,
    problem:event.problem_report,order_code:event.notice_order_code,mime:event.notice_mime,attachment_id:event.notice_attachment});
   const tag='mirpanel-support-'+event.id;
   const data={supportThread:event.thread_id,panel:window.MirpanelTeam?'team':'admin'};

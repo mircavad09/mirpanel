@@ -25,7 +25,7 @@ function searchDate(value){
  const parts=Object.fromEntries(bakuDay.formatToParts(day).map(p=>[p.type,p.value]));
  return Number(parts.day)+' '+addedMonths[Number(parts.month)-1]+(parts.year===bakuDay.formatToParts(new Date()).find(p=>p.type==='year').value?'':' '+parts.year);
 }
-export function createStockBrowser({translate:ui,search,renderRow,onProblem,onReady,onAccountAction,onSoldView}){
+export function createStockBrowser({translate:ui,search,renderRow,onProblem,onReady,onAccountAction,onSoldView,onBulkDelete}){
  const root=el('section','readyStockBrowser'),header=el('div','readyStockBrowserHeader');
  const label=el('label','readyStockSearch'),input=el('input'),clear=el('button','btn',ui('Təmizlə'));
  label.append(el('span','sr-only',ui('Axtar: e-poçt, sifariş, otaq, PIN')));
@@ -34,6 +34,62 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
  header.append(label,clear);
  const tabs=el('div','readyStockTabs'),status=el('p','readyStockSearchStatus'),content=el('div','readyStockBrowserContent');
  status.setAttribute('role','status');root.append(header,tabs,status,content);
+ const batchText=(az,en)=>window.MirpanelTeam?.role==='seller'?en:az;
+ const button=(text,action)=>{const node=el('button','btn',text);node.type='button';node.onclick=action;return node;};
+ const select=button(batchText('Seç','Select'),()=>{selecting=!selecting;picked.clear();draw();});
+ const bar=el('div','readyStockBulkBar'),count=el('span'),result=el('p','readyStockSearchStatus');
+ const all=button(batchText('Hamısını seç','Select all'),()=>{
+  for(const row of visibleRows)if(!blocked(row)&&picked.size<100&&!picked.has(row.id))picked.set(row.id,row);
+  draw();
+ });
+ const cancel=button(batchText('Ləğv et','Cancel'),()=>{picked.clear();selecting=false;draw();});
+ const remove=button(batchText('Sil','Delete'),confirmDelete);
+ bar.append(count,all,cancel,remove);bar.hidden=true;result.setAttribute('role','status');
+ if(onBulkDelete){header.append(select);root.append(bar,result);}
+ const picked=new Map();let selecting=false,visibleRows=[],deleting=false;
+ function blocked(row){
+  if(row.bucket==='sold'||row.data.assigned)return batchText('Hesab müştəriyə bağlıdır','Assigned to a customer');
+  if(row.data.reserved)return batchText('Hesab rezervdədir','Account is reserved');
+  if(row.data.reviewRequired||row.data.reviewNote||row.bucket==='other')return batchText('Hesab yoxlamadadır','Account is under review');
+  if(row.kind!=='account'||row.historical||row.bucket!=='ready'||row.data.canBulkDelete===false)return batchText('Silmək icazəsi yoxdur','Deletion unavailable');
+  return '';
+ }
+ function toggleRow(row){
+  if(picked.has(row.id))picked.delete(row.id);
+  else if(picked.size<100&&!blocked(row))picked.set(row.id,row);
+  draw();
+ }
+ function confirmDelete(){
+  if(!picked.size||deleting)return;
+  const snapshot=[...picked.values()];
+  const dialog=el('dialog','readyStockCard readyStockBulkDialog');
+  const heading=el('h3','',batchText('Hesabları sil','Delete accounts'));
+  const stats=el('p','',snapshot.length+' '+batchText('hesab silinəcək','accounts will be deleted'));
+  const products=el('ul');
+  for(const entry of new Set(snapshot.map(row=>[row.product,row.plan].filter(Boolean).join(' · '))))products.append(el('li','',entry));
+  const close=button(batchText('Ləğv et','Cancel'),()=>dialog.close());
+  const confirm=button(batchText('Sil','Delete'),async()=>{
+   if(deleting)return;
+   deleting=true;confirm.disabled=close.disabled=true;
+   try{
+    const response=await onBulkDelete(snapshot.map(row=>({id:row.id,revision:row.data.revision})));
+    const failed=response.results.filter(item=>!item.ok),reasons={
+     assigned:batchText('müştəriyə bağlıdır','assigned'),reserved:batchText('rezervdədir','reserved'),
+     review:batchText('yoxlamadadır','under review'),changed:batchText('reviziya dəyişib','revision changed'),
+     forbidden:batchText('icazə yoxdur','not authorized'),missing:batchText('hesab tapılmadı','account not found'),
+     unavailable:batchText('xidmət cavab vermədi','service unavailable')};
+    result.textContent=batchText(response.deletedCount+' hesab silindi',response.deletedCount+' accounts deleted')+
+     (failed.length?batchText(', '+failed.length+' hesab silinmədi: ',', '+failed.length+' accounts not deleted: ')+[...new Set(failed.map(item=>reasons[item.code]||reasons.unavailable))].join(', '):'');
+    picked.clear();selecting=false;dialog.close();draw();
+   }catch{stats.textContent=batchText('Silmək mümkün olmadı. Yenidən cəhd edin.','Could not delete. Try again.');}
+   finally{deleting=false;confirm.disabled=close.disabled=false;}
+  });
+  dialog.addEventListener('cancel',event=>{if(deleting)event.preventDefault();});
+  dialog.addEventListener('close',()=>{dialog.remove();select.focus();},{once:true});
+  const controls=el('div','readyStockActions');controls.append(close,confirm);
+  dialog.append(heading,stats,products,controls);root.append(dialog);dialog.showModal();
+ }
+
  const states=new Map(),inflight=new Map();let state,timer,expired=false;
  const buckets=[['ready','Hazır'],['sold','Satılıb'],['other','Yoxlanmalı']];
  const date=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',day:'2-digit',month:'2-digit'});
@@ -74,6 +130,14 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
   const {chain,problemPending}=row.data;
   const problem=!!chain?.after||problemPending;
   identity.dataset.i18nSkip='';identity.title=row.email||'';heading.append(identity);
+  if(selecting){
+   const reason=blocked(row),check=el('input');
+   check.type='checkbox';check.checked=picked.has(row.id);check.disabled=!!reason;check.title=reason;
+   check.setAttribute('aria-label',reason||batchText('Hesabı seç','Select account'));check.onchange=()=>toggleRow(row);
+   heading.prepend(check);
+   if(reason)heading.append(el('small','',reason));
+   node.onclick=event=>{if(!event.target.closest('a,button,input,summary')&&!reason)toggleRow(row);};
+  }
   if(problem){if(chain?.before)node.classList.add('is-replaced-problem');identity.classList.add('readyStockProblemEmail');heading.append(badge(ui(chain?.before?'Əvəzləmə idi, sonra problemli oldu':'Problemli'),false));}
   else if(chain?.before||row.data.type==='replacement')heading.append(badge(ui('Əvəzləmə kimi verilib'),true));
 
@@ -245,6 +309,9 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
  }
  function draw(){
   if(!state||expired)return;
+  bar.hidden=!selecting;
+  count.textContent=batchText(picked.size+' hesab seçildi',picked.size+' accounts selected');
+  remove.disabled=!picked.size||deleting;select.setAttribute('aria-pressed',String(selecting));
   const focused=Number(document.activeElement?.dataset.stockTabIndex??-1);
   const mobile=matchMedia('(max-width:768px)').matches;
   const existing=mobile?new Map([...content.querySelectorAll(':scope > [data-stock-record]')].map(node=>[node.dataset.stockRecord,node])):new Map();
@@ -253,14 +320,14 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
    const count=(state.planRows||state.rows).filter(row=>row.bucket===bucket).length;
    const button=el('button','btn',ui(label)+' · '+count);button.type='button';button.dataset.stockTab=bucket;button.dataset.stockTabIndex=index;
    button.setAttribute('aria-pressed',String(bucket===state.bucket));
-   button.onclick=()=>{state.bucket=bucket;state.page=1;if(state.q)void run(state);else draw();};tabs.append(button);
+   button.onclick=()=>{state.bucket=bucket;state.page=1;picked.clear();if(state.q)void run(state);else draw();};tabs.append(button);
   }
   if(focused>=0)tabs.children[focused]?.focus({preventScroll:true});
   status.textContent=state.error?ui('Axtarış alınmadı. Yenidən cəhd edin.'):state.loading?ui('Axtarılır…'):'';
   if(state.error){
    const retry=el('button','btn',ui('Yenidən cəhd et'));retry.type='button';retry.onclick=()=>void run(state);status.append(' ',retry);
   }
-  if(state.q&&(state.loading||state.matches===null||state.error)){content.replaceChildren();return;}
+  if(state.q&&(state.loading||state.matches===null||state.error)){visibleRows=[];content.replaceChildren();return;}
   const sold=state.q&&state.bucket==='sold'?state.sold:null;
   const groupedSearch=sold&&!window.MirpanelTeam;
   const catalogRows=(state.q?state.rows:state.planRows).filter(row=>row.bucket===state.bucket);
@@ -270,6 +337,7 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
    if(live)return {...live,data:{...live.data,...sale}};
    return {...sale,bucket:'sold',data:sale,historical:true,manage:true};
   }):catalogRows.filter(row=>!state.q||state.matches.has(unitKey(row)+':'+(row.saleKey||''))||state.matches.has(unitKey(row)+':')));
+  visibleRows=rows;
   const groups=new Map();
   if(groupedSearch)for(const row of rows){
    const code=row.orderCode||row.saleKey||unitKey(row);
@@ -279,7 +347,7 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
   state.page=Math.min(state.page,Math.max(1,Math.ceil(total/20)));
   const start=(state.page-1)*20,end=state.page*20;
   const next=groupedSearch?[...groups].slice(start,end).map(searchOrderCard):rows.slice(start,end).map(row=>{
-   const version=JSON.stringify([row,window.MirpanelTeamI18n?.lang?.()]),node=existing.get(key(row));
+   const version=JSON.stringify([row,window.MirpanelTeamI18n?.lang?.(),selecting,picked.has(row.id)]),node=existing.get(key(row));
    if(node?.mpVersion===version)return node;
    const fresh=record(row);fresh.mpVersion=version;return fresh;
   });
@@ -311,7 +379,7 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
   catch{if(revision!==s.revision)return;s.error=true;}
   finally{if(revision===s.revision){s.loading=false;if(state===s)draw();}}
  }
- input.oninput=()=>{if(!state)return;state.q=input.value.trim()?input.value:'';state.openOrders.clear();state.page=1;state.matches=null;state.error=false;state.loading=!!state.q;++state.revision;clearTimeout(timer);draw();const s=state;timer=setTimeout(()=>void run(s),matchMedia('(max-width:768px)').matches?300:250);};
+ input.oninput=()=>{if(!state)return;state.q=input.value.trim()?input.value:'';picked.clear();state.openOrders.clear();state.page=1;state.matches=null;state.error=false;state.loading=!!state.q;++state.revision;clearTimeout(timer);draw();const s=state;timer=setTimeout(()=>void run(s),matchMedia('(max-width:768px)').matches?300:250);};
  clear.onclick=()=>{clearTimeout(timer);state.q='';state.page=1;state.matches=null;state.loading=false;state.error=false;++state.revision;draw();input.focus();};
  function reset(){expired=true;clearTimeout(timer);for(const s of states.values()){s.q='';s.matches=null;++s.revision;}inflight.clear();states.clear();root.replaceChildren();}
  for(const name of ['mirpanel:session-expired','mirpanel:admin-logout'])window.addEventListener(name,reset,{once:true});
@@ -322,6 +390,7 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
   if(!next){next={productId,q:'',rows:[],bucket:'ready',page:1,matches:null,revision:0,openOrders:new Set()};states.set(productId,next);}
   const changed=JSON.stringify(next.rows)!==JSON.stringify(rows)||JSON.stringify(next.planRows)!==JSON.stringify(planRows);
   if(state===next&&!changed)return;
+  if(state&&state!==next){picked.clear();selecting=false;}
   state=next;state.rows=rows;state.planRows=planRows;draw();if(changed&&state.q)void run(state);
  },openSold:lookup,clear:reset};
 }

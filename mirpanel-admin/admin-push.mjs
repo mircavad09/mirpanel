@@ -75,7 +75,7 @@ export function createAdminPush({pool:loadPool,workerPool=loadPool,security,bind
   response.setHeader?.('Cache-Control','private, no-store');
   if(request.method==='GET'){
    const pair=await keys(pool);
-   return json(response,200,{publicKey:pair.publicKey,sessionRequired:true});
+   return json(response,200,{publicKey:pair.publicKey,sessionRequired:true,preferenceKey:crypto.createHash('sha256').update(JSON.stringify([owner,team?.id??null])).digest('hex').slice(0,24)});
   }
   const input=await body(request,5000);
   const account=[owner,team?.id??null,team?.version??null,scope.binding];

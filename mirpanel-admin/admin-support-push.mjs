@@ -39,7 +39,7 @@ export async function queueAdminSupportPush(pool,binding){
   select m.id,d.endpoint_hash,m.thread_id
   from ${S}support_messages m cross join ${S}admin_push_devices d
   left join ${S}team_accounts a on a.id=d.team_id
-  where m.sender='customer' and m.deleted_at is null and m.created_at>now()-interval '1 hour'
+  where (m.sender='customer' or (d.team_id is null and m.sender='system' and m.request_hash='redirect-owner')) and m.deleted_at is null and m.created_at>now()-interval '1 hour'
     and m.created_at>=(select applied_at from ${S}runtime_schema_versions where name='admin-support-push-bd2')
     and m.created_at>=coalesce(d.support_since,d.created_at) and d.auth_binding=$1 and d.support_enabled and ${deviceExpiry('d')}
     and not ${quietAt('d','m.created_at')}
@@ -80,7 +80,7 @@ export async function drainAdminSupportPush(pool,binding,deliver,report,{interru
  async function sendJob(job){
   const args=[job.endpoint_hash,job.thread_id,job.message_id,binding];
   const {rows:[data]}=await pool.query(`select d.subscription_cipher,d.team_id,m.id,m.created_at,m.attachment_id,
-   f.mime,left(m.body,480) body,m.problem_payload->>'kind'='report' problem,
+   f.mime,m.sender='system' redirected,left(m.body,480) body,m.problem_payload->>'kind'='report' problem,
    m.problem_payload->>'orderCode' order_code,
    coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name) name,
    exists(select 1 from ${S}profile_media pm where pm.user_id=p.user_id and pm.kind='avatar' and pm.id::text||'.webp'=p.avatar_path) has_avatar
@@ -88,7 +88,7 @@ export async function drainAdminSupportPush(pool,binding,deliver,report,{interru
    join ${S}owner_identity o on o.id and o.user_id=d.owner_id
    join ${S}"user" owner on owner.id=o.user_id and owner."emailVerified"
    join ${S}support_threads t on t.id=$2 and t.status<>'closed'
-   join ${S}support_messages m on m.id=$3 and m.thread_id=t.id and m.sender='customer'
+   join ${S}support_messages m on m.id=$3 and m.thread_id=t.id and (m.sender='customer' or (d.team_id is null and m.sender='system' and m.request_hash='redirect-owner' and t.assigned_to=d.owner_id and not exists(select 1 from ${S}support_actions r where r.thread_id=t.id and r.kind='resolve-redirect' and r.created_at>=m.created_at)))
    left join ${S}team_accounts a on a.id=d.team_id
    left join ${S}admin_support_push_assignees assigned on assigned.thread_id=t.id
    left join ${S}admin_support_push_reads r on r.thread_id=t.id and r.viewer=${viewer('d')}

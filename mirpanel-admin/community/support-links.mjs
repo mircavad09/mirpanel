@@ -50,7 +50,7 @@ export function validateSupportLinks(input,catalog){
  return links;
 }
 
-export const SUPPORT_CHAT_VERSION='ps-1';
+export {SUPPORT_CHAT_VERSION} from './public/support-chat-version.js';
 
 // The event stream tells clients to fetch thread changes. Project all message
 // batches at the HTTP boundary so history and those changes use the same format.

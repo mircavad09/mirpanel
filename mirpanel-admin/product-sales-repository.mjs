@@ -53,12 +53,20 @@ export function createProductSalesRepository(client, {loadCatalog,countCompleted
   }
   let publicRevision,revisionRequest;
   const publicSnapshot=publicReadCache(snapshot,{ttlMs:10000});
-  return {
-    snapshot,
-    async publicProduct(id) {
+  async function currentPublicSnapshot() {
       const revision=await (revisionRequest??=rpc('product_sales_revision').finally(()=>{revisionRequest=null;}));
       if(revision!==publicRevision){publicRevision=revision;publicSnapshot.invalidate();}
-      const data = await publicSnapshot(), product = data.products.find(p=>p.productId===id && p.active);
+      return publicSnapshot();
+  }
+  return {
+    snapshot,
+    async publicProducts(){
+      const data=await currentPublicSnapshot();
+      return {initialized:!!data.initializedAt,products:data.products.filter(p=>p.active).slice(0,1000)
+        .map(p=>({productId:p.productId,productTotal:p.total}))};
+    },
+    async publicProduct(id) {
+      const data = await currentPublicSnapshot(), product = data.products.find(p=>p.productId===id && p.active);
       if (!product) throw failure('Məhsul tapılmadı.',404);
       return {initialized:!!data.initializedAt, productId:id,historical:product.historical,real:product.real,
         productTotal:product.total,siteTotal:data.total,completedTotal:data.realTotal,

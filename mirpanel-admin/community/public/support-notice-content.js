@@ -13,5 +13,6 @@ export function supportPushContent(data,hostname=''){
  const message=data.problem?'Problem bildirdi'+order:data.mime?.startsWith('image/')?'Şəkil göndərdi':
   data.attachment_id?'Fayl göndərdi':clean(data.body)||'Yeni mesaj';
  const apple=hostname==='web.push.apple.com'||hostname.endsWith('.push.apple.com');
+ if(data.redirected)return {title:'Söhbət sizə yönləndirildi',body:name,icon:supportNoticeIcon};
  return {title:name,body:shorten(message,120),icon:apple?supportNoticeIcon:data.icon||supportNoticeIcon};
 }

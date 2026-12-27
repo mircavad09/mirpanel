@@ -1,4 +1,4 @@
-import {createStockBrowser} from './ready-stock-browser.js?v=nq-1';
+import {createStockBrowser} from './ready-stock-browser.js?v=dp1-b';
 import {visiblePoll} from '/community-assets/visible-poll.js';
 import {openProblemStock} from './problem-stock-admin.js?v=xr-1';
 import {mountNetflixAccountRestock,attachPasswordVisibility} from './netflix-account-restock.js?v=visible-password-1';
@@ -155,7 +155,11 @@ export function mountReadyStock(host,api){
  const manageAccount=(data,review=false)=>api(review?endpoint+'/review':endpoint,{method:'POST',body:JSON.stringify(review?data:{accountManage:data})});
  let roomData=[];
  let stockRows=[];
- const stockBrowser=createStockBrowser({translate:ui,onProblem:(row,button)=>openProblemStock({
+ const stockBrowser=createStockBrowser({translate:ui,onBulkDelete:async items=>{
+  const result=await manageAccount({action:'bulk-delete',items},true);
+  await refresh().catch(()=>{});
+  return result;
+ },onProblem:(row,button)=>openProblemStock({
   api,endpoint:endpoint+'/problem',source:{id:row.id,kind:row.kind,productId:product.value,...(row.data.replacementEventId?{eventId:row.data.replacementEventId}:{})},button,productName:row.product,translate:ui,
   deliveryId:row.data.deliveryId,orderCode:row.orderCode,
   ownerAnchor:!window.MirpanelTeam&&row.orderId&&row.data.deliveryId?{orderId:row.orderId,deliveryId:row.data.deliveryId,productId:product.value}:null,

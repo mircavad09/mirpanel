@@ -34,6 +34,29 @@
   <link rel="stylesheet" href="premium-compact-glow.css?v=20260804-mobile-layout-1" />
   <link rel="stylesheet" href="stock-display-fix.css?v=selected-stock-20261202" />
   <link rel="stylesheet" href="catalog-card.css?v=as-2" />
+  <style>
+    html[data-home-prices-pending] #grid .homeCardPrices{position:relative}
+    html[data-home-prices-pending] #grid .homeCardPrices>*{visibility:hidden}
+    html[data-home-prices-pending] #grid .homeCardPrices::before{position:absolute;content:"";width:4.5em;height:.55em;left:0;top:50%;transform:translateY(-50%);background:#45413a;border-radius:4px}
+    #homeDataLoading{position:fixed;z-index:1000;top:0;left:0;right:0;border-top:2px solid #f5c400;text-align:center;color:#f5c400;font:12px system-ui;pointer-events:none}
+    html body.home-page #homeHero .desktop-home-highlights{grid-template-columns:repeat(2,minmax(0,1fr))}
+    @media(min-width:1024px){
+      html body.home-page .site-header:not(.desktop-sales-layout){box-sizing:border-box;height:145px;min-height:145px;max-height:none;padding-top:35px}
+      html body.home-page .site-header:not(.desktop-sales-layout) .site-header-inner{width:var(--storefront-column);grid-template-rows:64px 46px;min-height:110px}
+      html body.home-page .site-header .site-header-inner{grid-template-columns:auto minmax(0,1fr) minmax(230px,26%);column-gap:24px}
+      html body.home-page .site-header .site-header-tools{width:100%;height:52px;justify-content:flex-end}
+      html body.home-page #homeHero.no-main-banner{aspect-ratio:1440/398}
+      html body.home-page #homeHero:not(.no-main-banner) .desktop-home-highlights{grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(2,minmax(0,1fr))}
+    }
+  </style>
+  <script>
+    document.documentElement.setAttribute('data-home-prices-pending','');
+    (()=>{const root=document.documentElement;let bar;
+      const show=setTimeout(()=>{bar=document.createElement('div');bar.id='homeDataLoading';bar.textContent='Yüklənir…';bar.role='status';document.body?.append(bar);},1000);
+      const done=()=>{clearTimeout(show);root.removeAttribute('data-home-prices-pending');bar?.remove();};
+      window.addEventListener('mirpanel:home-prices-ready',done,{once:true});setTimeout(done,4500);
+    })();
+  </script>
   <link rel="stylesheet" href="/home-product-cards.css?v=selected-stock-20261202" />
   <link rel="stylesheet" href="/home-sections.css?v=as-2" />
   <link rel="stylesheet" href="mobile-detail-unified.css?v=20260705-premium-layout-1" />
@@ -403,12 +426,13 @@
   <script defer src="cms-site.js?v=as-2"></script>
   <script defer src="display-labels.js?v=20261021"></script>
   <script defer src="catalog-card.js?v=as-2"></script>
+  <script defer src="/customer-pricing.js?v=dp1-home" data-customer-pricing data-shell-persistent></script>
   <script defer src="home-shortcuts.js?v=home-shortcuts-static-1"></script>
   <script defer src="/home-sections.js?v=as-2"></script>
   <script defer src="app.js?v=admin-1798372217936"></script>
   <script defer src="payment-flow.js?v=admin-1798372217936"></script>
   <script defer src="order-confirmation.js?v=v3a-efab4782db7cb3fd"></script>
-  <script defer src="stock-display-fix.js?v=availability-20261203-as2"></script>
+  <script defer src="stock-display-fix.js?v=dp1-home"></script>
   <script defer src="search-suggestions-fix.js?v=20260704-spotify-flow-1"></script>
   <script defer src="frontend-routing-detail-fix.js?v=20260610-1"></script>
   <script defer src="seo-router.js?v=product-transition-1"></script>

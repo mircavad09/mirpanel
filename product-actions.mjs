@@ -11,7 +11,7 @@ export function stableProductActionsHTML(html){
  return html.replace(/(<div class="product-page-actions"[^>]*>)[\s\S]*?(<\/div>)/g,(_,open,end)=>open+productActionsHTML+end)
  .replace(/product-page\.css\?v=[^"']+/g,'product-page.css?v=v3a-efab4782db7cb3fd')
  .replace(/i18n\.js\?v=[^"']+/g,'i18n.js?v=phone-20261203')
- .replace(/stock-display-fix\.js\?v=[^"']+/g,'stock-display-fix.js?v=availability-20261203')
+ .replace(/stock-display-fix\.js\?v=[^"']+/g,'stock-display-fix.js?v=dp1-home')
  .replace(/product-page\.js\?v=[^"']+/g,'product-page.js?v=v3a-efab4782db7cb3fd')
  .replace(/order-confirmation\.js\?v=[^"']+/g,'order-confirmation.js?v=v3a-efab4782db7cb3fd')
  .replace(/cart-ready\.js\?v=[^"']+/g,'cart-ready.js?v=v3a-efab4782db7cb3fd');

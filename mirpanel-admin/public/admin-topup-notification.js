@@ -5,6 +5,7 @@
  const iphone=/iPhone|iPad|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
  const installFirst=iphone&&!navigator.standalone&&!matchMedia('(display-mode: standalone)').matches;
  const appleHint='Paylaş → Ana ekrana əlavə et, sonra MirPanel ikonundan daxil olun';
+ let supportPreference;
  const pushStateKey='mirpanel.admin.push-state.changed';
  let statusCheck,statusResult,statusUntil=0,statusEpoch=0;
  function invalidatePushStatus(){statusEpoch++;statusUntil=0;statusCheck=null;}
@@ -136,6 +137,7 @@
   publishPushStatus();
   if(stopped)return;
   await setEnabled(true);
+  try{localStorage.setItem(enabledKey+'.support.'+supportPreference,String(device.support));}catch{}
   return subscription;
  }
  async function enable(event){
@@ -150,6 +152,7 @@
    const result=await permission;
    await setEnabled(true);
    const config=await api();
+   supportPreference=config.preferenceKey;
    if(result==='granted'){
     await subscribe(config.publicKey);
     showDevice();
@@ -160,10 +163,10 @@
   }catch(e){message(pushFailure(e));}
   finally{activate.disabled=false;}
  }
- async function stop(persist=false){
+ async function stop(persist=false,explicit=false){
   stopped=true;authorized=false;
   clearInterval(timer);timer=null;enabled=false;waiting.clear();
-  await setEnabled(false,persist);
+  await setEnabled(false,persist&&explicit);
   if(supportsPush()){
    const r=await navigator.serviceWorker.getRegistration('/admin-push-worker.js');
    const s=await r?.pushManager.getSubscription();
@@ -181,7 +184,7 @@
    if(s)await api({action:'disable',endpoint:s.endpoint});
   }
   publishPushStatus();
-  await stop(true);
+  await stop(true,true);
   subscription=null;device={};showDevice();
  }
  async function refresh(){
@@ -221,8 +224,9 @@
  }
  window.mountAdminPhonePush=host=>{attachTarget=host;if(panel)host.append(panel);};
  async function settings(){
-  try{await api();}catch{return;}
+  let config;try{config=await api();}catch{return;}
   if(stopped)return;
+  supportPreference=config.preferenceKey;
   authorized=true;
   panel=document.createElement('details');panel.className='ps-push-settings';
   const title=document.createElement('summary');title.setAttribute('aria-label','Telefon bildirişləri');
@@ -254,7 +258,7 @@
    name.textContent=label;hint.textContent=description;copy.append(name,hint);
    toggle.className='ps-push-switch';toggle.type='button';toggle.setAttribute('role','switch');toggle.setAttribute('aria-label',label);
    switches.push([key,toggle]);row.append(copy,toggle);box.append(row);
-   toggle.onclick=async()=>{toggle.disabled=true;try{device=await api({action:'settings',endpoint:subscription.endpoint,[key]:!device[key]});showDevice();}
+   toggle.onclick=async()=>{toggle.disabled=true;try{device=await api({action:'settings',endpoint:subscription.endpoint,[key]:!device[key]});if(key==='support')try{localStorage.setItem(enabledKey+'.support.'+supportPreference,String(device.support));}catch{}showDevice();}
     catch(error){message(error.message);toggle.disabled=false;}};
   }
   const ping=document.createElement('button');ping.className='ps-push-test';ping.type='button';ping.textContent='Sınaq bildirişi göndər';
@@ -280,6 +284,9 @@
    try{
     const r=await worker();subscription=await r.pushManager.getSubscription();
     if(subscription)device=await api({action:'refresh',endpoint:subscription.endpoint});
+    if(device.active&&supportPreference)try{localStorage.setItem(enabledKey+'.support.'+supportPreference,String(device.support));}catch{}
+    let restore=false;try{restore=localStorage.getItem(enabledKey+'.support.'+supportPreference)==='true';}catch{}
+    if(supportPreference&&!device.active&&restore&&enabled&&!stopped&&authorized)await subscribe(config.publicKey);
    }catch(e){message(pushFailure(e));}
   }
   showDevice();

@@ -802,9 +802,9 @@ export function createPaymentSystem(options) {
       if(!actor)throw Object.assign(Error('Bu əməliyyata icazəniz yoxdur.'),{status:403});
       response.setHeader('Cache-Control','private, no-store');
       const input=await readBody(request,15000);
-      if(!input||!['open','edit','ready'].includes(input.action))throw Object.assign(Error('Bu əməliyyata icazəniz yoxdur.'),{status:403});
+      if(!input||!['open','edit','ready','bulk-delete'].includes(input.action))throw Object.assign(Error('Bu əməliyyata icazəniz yoxdur.'),{status:403});
       const result=await options.saveReadyStock(security,config.tokenSecret,await loadCatalog(),actorName,{accountManage:input},actor);
-      if(input.action==='ready'&&!result.replayed){readInventory.invalidate();storefront=undefined;}
+      if(input.action==='ready'&&!result.replayed||result.changedCount>0){stockSummary=null;readInventory.invalidate();storefront=undefined;}
       json(response,200,result);return true;
     }
     if(['/api/admin/payment-ready-stock','/api/admin/payment-ready-stock/sales','/api/admin/payment-ready-stock/message','/api/admin/payment-ready-stock/search'].includes(url.pathname)&&options.readyStockAllowed){
@@ -854,7 +854,9 @@ export function createPaymentSystem(options) {
         if((body?.netflixRoomEdit?.action==='password'||body?.netflixAccountPassword||body?.netflixAccountRestock||body?.netflixRoomAssign||body?.accountManage||body?.assignedStock)&&!await options.readyStockOwnerAllowed?.(request))
           throw Object.assign(Error('Saxlanmış hesabların idarəetməsi yalnız sahib-adminə açıqdır.'),{status:403});
         if(body?.netflixAccountRestock||body?.netflixRegistry||body?.netflixSheetImport)response.setHeader('Cache-Control','private, no-store');
-        const result=await options.saveReadyStock(security,config.tokenSecret,catalog,actorName,body);
+        const stockMember=options.readyStockTeam?.(request);
+        const stockActor=stockMember?.role==='seller'?'team-seller:'+stockMember.id:actorName;
+        const result=await options.saveReadyStock(security,config.tokenSecret,catalog,stockActor,body);
         stockSummary=null;
         if(body?.netflixRoomCards||body?.netflixRoomDelete||body?.accountManage||body?.assignedStock||body?.netflixAccountRestock?.action==='confirm'||body?.netflixRegistry?.action==='reset'||body?.netflixSheetImport?.action==='import'){readInventory.invalidate();storefront=undefined;}
         json(response,200,result);return true;

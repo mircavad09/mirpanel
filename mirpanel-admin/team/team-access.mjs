@@ -164,13 +164,14 @@ export const AUDIT_LABELS={
  'login':'Daxil oldu','logout':'Çıxış etdi','login.failed':'Uğursuz giriş'
 };
 // Seller stock view: only assigned products, nothing else from the owner view.
-export function filterStock(data,products){
+export function filterStock(data,products,sellerId){
  const allowed=new Set(products||[]);
  const {products:catalog,accounts,netflixRooms,soldHistory}=filterStaffStock(data);
+ const mine=new Set((data?.accounts||[]).filter(r=>sellerId&&['team-seller:'+sellerId,'seller:'+sellerId].includes(r.stockActor)).map(r=>r.id));
  return {
   products:catalog.filter(p=>allowed.has(p.id)).map(p=>maskContacts(p)),
   soldHistory:soldHistory.filter(row=>allowed.has(row.productId)).map(({customer,memberNumber,pendingDeliveryId,destination,chain,oldAccount,customerId,...row})=>({...row,email:row.email?maskEmail(row.email):'',destination:destination?'•••':null})),
-  accounts:accounts.filter(row=>allowed.has(row.productId)).map(({customer,...row})=>maskContacts(row)),
+  accounts:accounts.filter(row=>allowed.has(row.productId)).map(({customer,...row})=>({...maskContacts(row),canBulkDelete:mine.has(row.id)})),
   ...(allowed.has('netflix')?{netflixRooms:netflixRooms?.map(({id,name,accountEmail,createdAt,planName,deliveryId,legacyAssignmentId,sellable,status,replacement,orderCode,assignedAt})=>({
    id,name,accountEmail:accountEmail?maskEmail(accountEmail):'',createdAt,planName,deliveryId:!!deliveryId,legacyAssignmentId:!!legacyAssignmentId,sellable,status,replacement,orderCode,assignedAt
   }))??null}:{})
@@ -244,7 +245,7 @@ export function filterOrders(data,products,{staff=false}={}){
 const STAFF_STOCK_PLAN=PICK({index:ANY,title:ANY,signature:ANY,sales:ANY,tracked:ANY,active:ANY,ready:ANY,readyManaged:ANY,waiting:ANY,autoWallet:ANY,allowWaiting:ANY});
 const STAFF_STOCK_PRODUCT=PICK({id:ANY,title:ANY,message:ANY,image:ANY,readyTotal:ANY,unmatchedReady:ANY,scope:ANY,version:ANY,plans:LIST(STAFF_STOCK_PLAN)});
 const STAFF_STOCK_ACCOUNT=PICK({id:ANY,productId:ANY,planKey:ANY,planSignature:ANY,productName:ANY,planName:ANY,planIndex:ANY,createdAt:ANY,orderCode:ANY,deliveryId:ANY,email:ANY,structured:ANY,status:ANY,revision:ANY,
- customer:PICK({name:ANY,id:ANY,assignedAt:ANY}),paidUntil:ANY,assigned:ANY,reviewRequired:ANY,reviewNote:ANY,packageAvailable:ANY,replacement:PICK({at:ANY,orders:ANY})});
+ customer:PICK({name:ANY,id:ANY,assignedAt:ANY}),paidUntil:ANY,assigned:ANY,reserved:ANY,reviewRequired:ANY,reviewNote:ANY,packageAvailable:ANY,replacement:PICK({at:ANY,orders:ANY})});
 const STOCK_MONEY_KEY=/cost|maya|profit|qazanc|purchase|alis|alış|margin|price|cents|amount|fee|supplier/i;
 const dropMoney=v=>Array.isArray(v)?v.map(dropMoney):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).filter(([k])=>!STOCK_MONEY_KEY.test(k)).map(([k,x])=>[k,dropMoney(x)])):v;
 // In place: the team gate replays the cleaned body to the existing save handler.

@@ -5,6 +5,7 @@ import {supportAwayTitle,supportAwayText,supportProblemConfirmation} from './sup
 import {messageEmoji} from './support-emoji-art.js?v=composer-20261127';
 import {linkify} from './support-linkify.js?v=1';
 import {mountSupportEmoji} from './support-emoji.js?v=emoji-14';
+import {SUPPORT_CHAT_VERSION} from './support-chat-version.js?v=dp-1';
 const supportStyle=document.querySelector('link[data-support-chat-v3]');
 if(supportStyle)supportStyle.href='/community-assets/support-chat-next.css?v=ps-1';
 else{const v3=document.createElement('link');v3.rel='stylesheet';v3.href='/community-assets/support-chat-next.css?v=ps-1';v3.dataset.supportChatV3='';document.head.append(v3);}
@@ -172,9 +173,9 @@ export function supportComposer(form,text,{state={},upload,download,error,change
  function editor(item){if(!sheet)return;drawnKey='';const items=sheet.querySelector('.sc-template-list'),box=el('form',null,'sc-template-editor'),area=el('textarea'),save=el('button',tr('chat.personalSave','Saxla'),'sc-template-save'),cancel=el('button',tr('chat.personalCancel','Ləğv et'),'sc-template-cancel');
   area.maxLength=500;area.rows=3;area.value=state.templateDraft?.id===(item?.id||null)?state.templateDraft.text:item?.text||'';state.templateDraft={id:item?.id||null,text:area.value,item:item||null};state.templatesOpen=true;area.oninput=()=>{state.templateDraft.text=area.value;};area.placeholder=tr('chat.personalPlaceholder','Şəxsi hazır cavab (maks. 500 simvol)');save.type='submit';cancel.type='button';box.append(area,save,cancel);items.replaceChildren(box);area.focus({preventScroll:true});
   tap(cancel,()=>{delete state.templateDraft;drawnKey='';draw(sheet.querySelector('input')?.value||'');});
-  box.onsubmit=async e=>{e.preventDefault();e.stopPropagation();const v=area.value.trim();if(!v)return;save.disabled=true;try{const saved=item?await personal().edit(item.id,v):await personal().add(v);delete state.templateDraft;
+  box.onsubmit=async e=>{e.preventDefault();e.stopPropagation();const v=area.value.trim();if(!v||save.disabled)return;save.disabled=true;try{const saved=item?await personal().edit(item.id,v):await personal().add(v);delete state.templateDraft;
    // Show it at once (no wait for the reload), then confirm from the server.
-   drawnKey='';if(saved?.id){list=item?list.map(x=>x.id===item.id?{...x,text:saved.text}:x):[...list,{id:saved.id,text:saved.text,personal:true}];draw('');}await reloadList();}catch(err){error(err.message);save.disabled=false;}};}
+   drawnKey='';if(saved?.id){list=item?list.map(x=>x.id===item.id?{...x,text:saved.text}:x):[...list.filter(x=>x.id!==saved.id),{id:saved.id,text:saved.text,personal:true}];draw('');}await reloadList();}catch(err){error(err.message);save.disabled=false;}};}
  function closeSheet(){delete state.templatesOpen;if(sheet)sheet.hidden=true;quick?.setAttribute('aria-expanded','false');slash=false;active=0;}
  function pick(item){const problem=item===problemTemplate;if(problem){if(state.edit)cancelEdit();if(state.file){error('Problem formunu göndərməzdən əvvəl faylı silin.');return;}state.problemPrompt=true;}else delete state.problemPrompt;const value=problem?item.body:item.text;text.value=value;closeSheet();text.dispatchEvent(new Event('input',{bubbles:true}));text.focus({preventScroll:true});text.setSelectionRange(value.length,value.length);}
  function keys(e){if(!sheet||sheet.hidden)return false;const opts=[...sheet.querySelectorAll('.sc-template')];if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeSheet();text.focus({preventScroll:true});return true;}
@@ -422,5 +423,5 @@ export function supportUpdateBanner(anchor,{hasPending,saveDraft}){
   saveDraft();
   location.reload();
  };
- return version=>{if(version)button.hidden=version==='sb-1';};
+ return version=>{if(version)button.hidden=version===SUPPORT_CHAT_VERSION;};
 }

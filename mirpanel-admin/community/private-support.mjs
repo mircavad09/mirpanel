@@ -31,11 +31,11 @@ import {AFTER_HOURS,publishAfterHoursNotice} from './support-after-hours.mjs';
 export {SUPPORT_AFTER_HOURS} from './support-after-hours.mjs';
 import {balanceChatEvents,resolveBalanceChatReply,TOPUP_CHAT} from './balance-chat.mjs';
 const LIVE_SUPPORT_AI_ENABLED=false;
-const supportRedirected=(t='t')=>`(${t}.status<>'closed' and (
+const supportRedirected=(t='t')=>`(
   (${t}.ai_handoff_at is not null and ${t}.ai_handoff_at>coalesce((select max(r.created_at) from ${S}support_actions r where r.thread_id=${t}.id and r.kind='resolve-redirect'),'-infinity'::timestamptz))
-  or exists(select 1 from ${S}support_actions h where h.thread_id=${t}.id and h.kind='redirect-owner' and h.target_id=${t}.assigned_to
+  or exists(select 1 from ${S}support_actions h where h.thread_id=${t}.id and h.kind='redirect-owner'
    and not exists(select 1 from ${S}support_actions r where r.thread_id=${t}.id and r.kind='resolve-redirect' and r.created_at>=h.created_at))
- ))`;
+ )`;
 const INTAKE_PROMPT='support-intake-prompt',INTAKE_RETRY='support-intake-retry',INTAKE_OFFER='support-intake-offer',INTAKE_NOTE='support-intake-note';
 export const SUPPORT_TOPICS=[
  {id:'payment',label:'Ödəniş problemi',answer:'Elektron ödənişin vəziyyətinə “Ödənişlərim” bölməsində baxın. Balans yalnız server təsdiqindən sonra yenilənir. Məbləğ tutulubsa, ödənişi təkrar etməyin və əməkdaşa qoşulun. Kartdan karta balans artırmada mövcud çek yükləmə addımından istifadə edin.'},
@@ -493,8 +493,8 @@ export function supportStaff(pool,actor,action,b={},q={},options={}){
  const read=readSupportStaff(pool,actor,action,b,q,options).finally(()=>pending.delete(key));
  pending.set(key,read);return read;
 }
-async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=false,teamId=null,loadCatalog}={}){
- await ensurePrivateSupport(pool);if(action==='typing')await ensureSupportAI(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='8s'");const role=await permission(c,actor),viewer={staff:actor,teamId,owner:role.owner&&!teamId};let result;
+async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=false,teamId=null,loadCatalog,onPanelPush}={}){
+ await ensurePrivateSupport(pool);if(action==='typing')await ensureSupportAI(pool);const c=await pool.connect();try{await c.query('begin');await c.query("set local statement_timeout='8s'");const role=await permission(c,actor),viewer={staff:actor,teamId,owner:role.owner&&!teamId};let result,redirectSent=null;
  const viewerKey=teamId||(viewer.owner?'owner':actor);
  const pushState=async(kind,fields)=>{
   if(!adminTimeline)return;
@@ -538,10 +538,10 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
   const status=q.status||'all',filter=q.filter||'all',page=Number(q.page||1);if(!['all','buyers','unanswered','unread','redirected','newcustomers','ordered','problems'].includes(filter))throw fail(400,'Filtr düzgün deyil.');const rawSearch=typeof q.search==='string'?q.search.trim().slice(0,80):'';const search=rawSearch?'%'+rawSearch.replace(/[\\%_]/g,'\\$&')+'%':'';const size=search?50:20;if(!['all','new','waiting','in_progress','closed'].includes(status)||!Number.isSafeInteger(page)||page<1||page>10000)throw fail(400,'Filtr düzgün deyil.');
   const visibility='($1::boolean or t.assigned_to is null or t.assigned_to=$2)';
   const redirected=supportRedirected();
-  const unread=`(select count(*) from ${S}support_messages m where m.thread_id=t.id and (m.sender='customer' or m.request_hash='${TOPUP_CHAT}') and m.seq>coalesce(r.last_seq,0) and m.created_at>=coalesce(r.unread_after,'-infinity'::timestamptz))`;
+  const unread=`(select ${action==='summary'?'1':'count(1)'} from ${S}support_messages m where m.thread_id=t.id and (m.sender='customer' or m.request_hash='${TOPUP_CHAT}') and m.seq>coalesce(r.last_seq,0) and m.created_at>=coalesce(r.unread_after,'-infinity'::timestamptz))`;
   const identity="case when t.user_id is not null then 'user:'||t.user_id else 'guest:'||t.guest_hash end";
   const notifySender="(m.sender='customer' or ($1::boolean and m.sender='system' and m.body=$3 and t.assigned_to=$2))";
-  const summary=(await c.query(`select count(distinct ${identity}) filter(where ${unread}>0)::text unread,coalesce(max((select max(seq) from ${S}support_messages m where m.thread_id=t.id and ${notifySender})),0)::text event_seq from ${S}support_threads t left join ${S}support_staff_reads r on r.thread_id=t.id and r.actor_id=$2 where ${visibility}`,[role.owner,actor,ownerRedirectNotice])).rows[0];
+  const summary=(await c.query(`select count(distinct ${identity}) filter(where exists${unread})::text unread,coalesce(max((select max(seq) from ${S}support_messages m where m.thread_id=t.id and ${notifySender})),0)::text event_seq from ${S}support_threads t left join ${S}support_staff_reads r on r.thread_id=t.id and r.actor_id=$2 where ${visibility}`,[role.owner,actor,ownerRedirectNotice])).rows[0];
   result={...summary,actor,owner:role.owner};
   if(action==='summary'&&q.after!==undefined){
    const events=(await c.query(`select m.id,m.seq::text,m.thread_id,m.sender,(m.sender='system') redirect,(m.sender='customer' and m.problem_payload->>'kind'='report') problem_report,left(m.body,160) body,left(m.body,480) notice_body,m.created_at,coalesce(u.name,'Qonaq · '||left(t.id::text,8)) customer,
@@ -559,7 +559,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
     with matching as materialized (
      select t.id,t.status,t.mode,t.user_id,t.assigned_to,t.updated_at,${identity} customer_identity,coalesce(nullif(trim(concat_ws(' ',p.first_name,p.last_name)),''),nullif(p.display_name,''),u.name,'Qonaq · '||left(t.id::text,8)) customer,
       case when p.blocked=false then p.avatar_path end avatar_path,coalesce(a.name,'—') assignee,${unread}::int unread,
-      last_customer.seq customer_seq,problem.problem,${redirected} redirected,notice.body notice_body,notice.created_at notice_at,(notice.seq<=t.customer_read_seq) notice_read,case when ${visibility} then case when $7 then latest.body else last_customer.body end end last_message,
+      last_customer.seq customer_seq,problem.problem,${redirected} redirected,notice.body notice_body,notice.created_at notice_at,(notice.seq<=t.customer_read_seq) notice_read,case when ${visibility} then case when $7 then newest.body else last_customer.body end end last_message,
       newest.created_at last_message_at,case when $7 then newest.sender end last_sender,(newest.sender in ('staff','system','bot') and newest.seq<=t.customer_read_seq) last_read,
       case when $7 then newest.actor_id end last_author_id,case when $7 then writer.name end last_author_name,
       ${presenceTable?"coalesce(presence.seen_at>=clock_timestamp()-interval '60 seconds',false)":'false'} online,
@@ -571,8 +571,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
      from ${S}support_threads t left join ${S}"user" u on u.id=t.user_id left join ${S}community_profiles p on p.user_id=u.id
      left join ${S}"user" a on a.id=t.assigned_to left join ${S}support_staff_reads r on r.thread_id=t.id and r.actor_id=$2
      left join lateral(select seq,left(body,240) body from ${S}support_messages where thread_id=t.id and sender='customer' order by seq desc limit 1) last_customer on true
-     left join lateral(select created_at,left(body,240) body from ${S}support_messages where thread_id=t.id and $7 and request_hash is distinct from '${AFTER_HOURS}' order by seq desc limit 1) latest on true
-     left join lateral(select created_at,sender,seq,actor_id from ${S}support_messages where thread_id=t.id and request_hash is distinct from '${AFTER_HOURS}' order by seq desc limit 1) newest on true
+     left join lateral(select created_at,case when $7 then left(body,240) end body,sender,seq,actor_id from ${S}support_messages where thread_id=t.id and request_hash is distinct from '${AFTER_HOURS}' order by seq desc limit 1) newest on true
      left join ${S}"user" writer on writer.id=newest.actor_id
      ${presenceTable?`left join ${S}support_customer_presence presence on presence.user_id=t.user_id`:''}
      left join lateral(select seq from ${S}support_messages where thread_id=t.id and sender='staff' order by seq desc limit 1) last_staff on true
@@ -580,12 +579,12 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
      left join lateral(select jsonb_build_object('product',p.product,'orderCode',p.order_code,'description',left(p.description,160),'images',jsonb_array_length(p.files),'at',p.created_at) problem from ${S}support_problem_reports p where p.thread_id=t.id and p.resolved_at is null order by p.created_at desc limit 1) problem on true
      where (${visibility} or $6::boolean or ${redirected})
       and (last_customer.seq is not null or exists(select 1 from ${S}support_messages m where m.thread_id=t.id and m.request_hash='${TOPUP_CHAT}'))
-      and (problem.problem is not null or t.user_id is null or not exists(select 1 from ${S}support_threads newer where newer.user_id=t.user_id and (newer.updated_at,newer.id)>(t.updated_at,t.id)))
+      and (${redirected} or problem.problem is not null or t.user_id is null or not exists(select 1 from ${S}support_threads newer where newer.user_id=t.user_id and (newer.updated_at,newer.id)>(t.updated_at,t.id)))
     ), paged as(select id,status,mode,user_id,assigned_to,updated_at,customer,avatar_path,assignee,unread,last_message,last_message_at,last_sender,last_read,last_author_id,last_author_name,online,notice_body,notice_at,notice_read,redirected,problem from matching
-     where ($3='all' or status=$3) and searched and ($10='all' or ($10='ordered' and buyer) or ($10='newcustomers' and not buyer)) and ($5='all' or ($5 in ('buyers','ordered') and buyer) or ($5='newcustomers' and not buyer) or ($5='unread' and unread>0) or ($5='redirected' and redirected) or ($5='unanswered' and unanswered) or ($5='problems' and (problem is not null or redirected)))
+     where ($3='all' or status=$3 or ($5='problems' and redirected)) and searched and ($10='all' or ($10='ordered' and buyer) or ($10='newcustomers' and not buyer)) and ($5='all' or ($5 in ('buyers','ordered') and buyer) or ($5='newcustomers' and not buyer) or ($5='unread' and unread>0) or ($5='redirected' and redirected) or ($5='unanswered' and unanswered) or ($5='problems' and (problem is not null or redirected)))
      order by last_message_at desc nulls last,updated_at desc,id limit $9 offset $4)
     select (select jsonb_agg(paged) from paged) threads,
-     jsonb_build_object('all',count(distinct customer_identity),'buyers',count(distinct customer_identity) filter(where buyer),'unanswered',count(distinct customer_identity) filter(where unanswered),'problems',count(distinct customer_identity) filter(where problem is not null or redirected),'unread',count(distinct customer_identity) filter(where unread>0),'redirected',count(distinct customer_identity) filter(where redirected),'newcustomers',count(distinct customer_identity) filter(where not buyer),'ordered',count(distinct customer_identity) filter(where buyer)) counts from matching where ($3='all' or status=$3) and searched
+     jsonb_build_object('all',count(distinct customer_identity),'buyers',count(distinct customer_identity) filter(where buyer),'unanswered',count(distinct customer_identity) filter(where unanswered),'problems',count(distinct customer_identity) filter(where problem is not null or redirected),'unread',count(distinct customer_identity) filter(where unread>0),'redirected',count(distinct customer_identity) filter(where redirected),'newcustomers',count(distinct customer_identity) filter(where not buyer),'ordered',count(distinct customer_identity) filter(where buyer)) counts from matching where ($3='all' or status=$3 or ($5='problems' and redirected)) and searched
    `,[role.owner,actor,status,(page-1)*size,filter,!!role.scoped,true,search,size+1,audience]);
    const threads=(matched.rows[0].threads||[]).map(({avatar_path,...thread})=>{
     if(!role.owner&&thread.assigned_to&&thread.assigned_to!==actor){
@@ -616,7 +615,7 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
   if(b.topics){if(!role.owner)throw fail(403,'Bot cavablarını yalnız sahib dəyişə bilər.');const cfg=await config(c);if(b.version!==cfg.version)throw fail(409,'Cavablar dəyişib. Son versiyanı yükləyin.');if(!Array.isArray(b.topics)||b.topics.length!==SUPPORT_TOPICS.length||new Set(b.topics.map(x=>x.id)).size!==SUPPORT_TOPICS.length)throw fail(400,'Bütün mövzuları saxlayın.');const topics=SUPPORT_TOPICS.map(base=>{const x=b.topics.find(x=>x.id===base.id);return {...base,answer:bodyText(x?.answer)};});await c.query(`update ${S}support_bot_config set topics=$1,version=version+1,updated_by=$2,updated_at=clock_timestamp() where id`,[JSON.stringify(topics),actor]);}
   result=await config(c);
  }else{
-  if(!uuid(b.threadId||q.id))throw fail(400,'Yazışma seçin.');const t=(await c.query(`select id,user_id,guest_hash,status,mode,assigned_to,used_topics,customer_read_seq,created_at,updated_at,ai_handoff_at from ${S}support_threads where id=$1 for update`,[b.threadId||q.id])).rows[0];if(action==='redirect-owner'&&t?.assigned_to!==actor&&(await c.query(`select 1 from ${S}support_actions where id=$1 and thread_id=$2 and actor_id=$3 and kind='redirect-owner'`,[uuid(b.requestId)?b.requestId:null,t?.id,actor])).rowCount){await c.query('commit');return {ok:true};}
+  if(!uuid(b.threadId||q.id))throw fail(400,'Yazışma seçin.');const t=(await c.query(`select id,user_id,guest_hash,status,mode,assigned_to,used_topics,customer_read_seq,created_at,updated_at,ai_handoff_at from ${S}support_threads where id=$1 for update`,[b.threadId||q.id])).rows[0];if(action==='redirect-owner'&&t?.assigned_to!==actor&&(await c.query(`select 1 from ${S}support_actions prior where prior.id=$1 and prior.thread_id=$2 and prior.actor_id=$3 and prior.kind='redirect-owner' and not exists(select 1 from ${S}support_actions done where done.thread_id=$2 and done.kind='resolve-redirect' and done.created_at>=prior.created_at)`,[uuid(b.requestId)?b.requestId:null,t?.id,actor])).rowCount){await c.query('commit');return {ok:true};}
  if(!t||!role.owner&&t.assigned_to&&t.assigned_to!==actor)throw fail(404,'İcazəli yazışma tapılmadı.');
   if(action==='typing'){
    if(!t.assigned_to||t.assigned_to===actor){result=await supportTyping(c,t,'staff',b.active,viewer.teamId||(viewer.owner?'owner':null));if(t.status!=='closed')supportViewers.typing(viewerKey,t.id,b.active===true);}
@@ -668,11 +667,15 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
   else if(action==='read'){await readAck(c,t,b.seq,actor);await pushState('read',{thread:t.id,lastSeq:seq(b.seq)});result={ok:true};}
   else if(action==='assist-context'){result=await assistContext(c,t);}
   else if(action==='send'&&b.problemAction){
-   if(t.status==='closed'||t.assigned_to!==actor||!t.user_id)throw fail(409,'Əvvəl yazışmanı üzərinizə götürün.');
+   const ordinaryProblem=t.status!=='closed'&&t.assigned_to===actor&&t.user_id;
+   const ownerResolving=b.problemAction==='resolve'&&viewer.owner;
+   if(!ordinaryProblem&&!ownerResolving)throw fail(409,'Əvvəl yazışmanı üzərinizə götürün.');
    if(b.problemAction==='resolve'){
-    await c.query(`insert into ${S}support_actions(id,thread_id,actor_id,kind,created_at)
-     select $2,t.id,$3,'resolve-redirect',clock_timestamp() from ${S}support_threads t where t.id=$1 and ${supportRedirected()}`,[t.id,randomUUID(),actor]);
-    await resolveProblemReports(c,t,teamId||actor);
+    const resolved=ownerResolving?await c.query(`insert into ${S}support_actions(id,thread_id,actor_id,kind,created_at)
+     select $2,t.id,$3,'resolve-redirect',clock_timestamp() from ${S}support_threads t where t.id=$1 and ${supportRedirected()}`,[t.id,randomUUID(),actor])
+    :null;
+    if(!ordinaryProblem&&!resolved?.rowCount)throw fail(409,'Həll ediləcək yönləndirmə yoxdur.');
+    if(ordinaryProblem)await resolveProblemReports(c,t,teamId||actor);
    }
    else if(b.problemAction==='prompt'){
     if(!uuid(b.clientId))throw fail(400,'Mesaj açarı düzgün deyil.');
@@ -716,7 +719,10 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
    }
    result=await transcript(c,t,{},viewer);result.acceptedClientId=b.clientId;
   }else if(['claim','transfer','redirect-owner','close','return-ai'].includes(action)){
-   if(!uuid(b.requestId))throw fail(400,'Əməliyyat açarı tələb olunur.');const old=(await c.query(`select * from ${S}support_actions where id=$1`,[b.requestId])).rows[0];
+   if(!uuid(b.requestId))throw fail(400,'Əməliyyat açarı tələb olunur.');const old=(await c.query(`select actor_id,thread_id,kind,target_id from ${S}support_actions where id=$1`,[b.requestId])).rows[0];
+   if(old&&action==='redirect-owner'&&old.actor_id===actor&&old.thread_id===t.id&&old.kind===action){
+    if(!(await c.query(`select 1 from ${S}support_threads t where t.id=$1 and ${supportRedirected()}`,[t.id])).rowCount)throw fail(409,'Yönləndirmə artıq həll edilib. Yenidən yönləndirin.');
+   }
    if(old){if(old.actor_id!==actor||old.thread_id!==t.id||old.kind!==action||(!['redirect-owner','claim'].includes(action)&&(old.target_id||null)!==(b.targetId||null)))throw fail(409,'Əməliyyat açarı artıq istifadə olunub.');}
    else{
     if(t.status==='closed')throw fail(409,'Yazışma artıq bağlanıb.');
@@ -724,18 +730,21 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
     else if(action==='redirect-owner'){
      const target=(await c.query(`select user_id from ${S}owner_identity where id`)).rows[0]?.user_id;
      if(!target)throw fail(409,'Admin hesabı təyin edilməyib.');
-     if(t.assigned_to===target&&(await c.query(`select 1 from ${S}support_threads t where t.id=$1 and ${supportRedirected()}`,[t.id])).rowCount){await c.query('commit');return {ok:true};}
+     if(t.assigned_to===target&&(await c.query(`select 1 from ${S}support_threads t where t.id=$1 and exists(select 1 from ${S}support_actions h where h.thread_id=t.id and h.kind='redirect-owner' and not exists(select 1 from ${S}support_actions r where r.thread_id=t.id and r.kind='resolve-redirect' and r.created_at>=h.created_at))`,[t.id])).rowCount){await c.query('commit');return {ok:true};}
      await c.query('select pg_advisory_xact_lock(92700112)');
-     await message(c,t,'system',ownerRedirectNotice);t.assigned_to=target;t.status='in_progress';t.mode='agent';
+     redirectSent=(await message(c,t,'system',ownerRedirectNotice,b.requestId,null,'redirect-owner')).id;t.assigned_to=target;t.status='in_progress';t.mode='agent';
     }
     else{if(!role.owner&&t.assigned_to!==actor)throw fail(403,'Bu yazışmanın icraçısı deyilsiniz.');if(action==='close'){t.status='closed';t.mode='closed';await message(c,t,'system','Yazışma bağlandı. Yeni sualınız varsa yeni müraciət aça bilərsiniz.');}else if(action==='return-ai'){if(t.ai_handoff_at)throw fail(409,'AI-a yönləndirilmiş müraciəti əvvəlcə bağlayın.');if(!customerAIAvailable())throw fail(503,'AI hazırda əlçatan deyil.');t.mode='bot';t.status='new';t.assigned_to=null;}else{if(role.scoped&&!role.owner)throw fail(403,'Söhbəti yalnız sahib ötürə bilər.');await permission(c,b.targetId);t.assigned_to=b.targetId;t.mode='agent';t.status='in_progress';await message(c,t,'system','Yazışma digər əməkdaşa ötürüldü.');}}
-    await c.query(`update ${S}support_threads set assigned_to=$2,status=$3,mode=$4,updated_at=clock_timestamp() where id=$1`,[t.id,t.assigned_to,t.status,t.mode]);await c.query(`insert into ${S}support_actions(id,thread_id,actor_id,kind,target_id) values($1,$2,$3,$4,$5)`,[b.requestId,t.id,actor,action,action==='redirect-owner'?t.assigned_to:action==='claim'?teamId:b.targetId||null]);
+    await c.query(`update ${S}support_threads set assigned_to=$2,status=$3,mode=$4,updated_at=clock_timestamp() where id=$1`,[t.id,t.assigned_to,t.status,t.mode]);await c.query(`insert into ${S}support_actions(id,thread_id,actor_id,kind,target_id,created_at) values($1,$2,$3,$4,$5,clock_timestamp())`,[b.requestId,t.id,actor,action,action==='redirect-owner'?t.assigned_to:action==='claim'?teamId:b.targetId||null]);
     await pushState('assignment',{thread:t.id,teamId:action==='claim'?teamId:null});
    }result=await transcript(c,t,{},viewer);
+   if(action==='redirect-owner')result.redirected=true;
   }else throw fail(404,'Əməliyyat tapılmadı.');
  }
  if(action==='thread'&&result?.thread?.userId)result.customerPresence=await supportPresence(c,result.thread.userId);
- await c.query('commit');if(action==='close')supportViewers.close(b.threadId);return result;
+ await c.query('commit');
+ if(redirectSent&&onPanelPush)setImmediate(()=>Promise.resolve().then(()=>onPanelPush(redirectSent,Date.now())).catch(()=>console.warn('ADMIN_SUPPORT_PUSH_WAKE_FAILED')));
+ if(action==='close')supportViewers.close(b.threadId);return result;
  }catch(e){await c.query('rollback');throw e;}finally{c.release();}
 }
 // Keep the existing staff credential permission under a share lock through the

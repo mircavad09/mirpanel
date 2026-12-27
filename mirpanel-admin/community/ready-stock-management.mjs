@@ -18,8 +18,10 @@ export async function ensureReadyStockManagement(pool){
   add column if not exists review_original_cipher text;`);
 }
 export async function freeManagementClause(db,alias='u',installed,{includeReplacementHold=false}={}){
- const review=freeStockReviewClause(alias)+(includeReplacementHold?'':noReplacementHold(alias));
- return (installed??await managementInstalled(db))?review+` and not exists(select 1 from ${T} m where m.unit_id=${alias}.id and (m.deleted_at is not null or m.assignment_id is not null))`:review;
+ // Avoid serialising encrypted payloads just to check the optional review marker.
+ const columns=await db.query("select exists(select 1 from pg_attribute where attrelid=to_regclass($1) and attname='review_reason' and not attisdropped) reviewed,to_regclass($2) managed",[U,T]);
+ const review=(columns.rows[0]?.reviewed?' and '+alias+'.review_reason is null':'')+(includeReplacementHold?'':noReplacementHold(alias));
+ return (installed??columns.rows[0]?.managed)?review+` and not exists(select 1 from ${T} m where m.unit_id=${alias}.id and (m.deleted_at is not null or m.assignment_id is not null))`:review;
 }
 export const freeStockReviewClause=alias=>` and (to_jsonb(${alias})->>'review_reason') is null`;
 function decode(security,row){
@@ -43,18 +45,20 @@ export function readyAccountPackage(catalog,row){
 }
 // Generic units are not reserved by ID. A live reservation for their exact SKU
 // protects that ready pool until it is released or fulfilled.
+const activeReservation=(product,plan,signature)=>`select 1 from mirpanel_community.shop_lines l join public.payment_reservations r on r.id=l.reservation_id
+  where l.product_id=${product} and l.snapshot->>'sourcePlanKey'=${plan} and l.snapshot->>'signature'=${signature}
+  and r.status='reserved' and r.expires_at>clock_timestamp() limit 1`;
 async function held(db,row){
- return !!(await db.query(`select 1 from mirpanel_community.shop_lines l join public.payment_reservations r on r.id=l.reservation_id
-  where l.product_id=$1 and l.snapshot->>'sourcePlanKey'=$2 and l.snapshot->>'signature'=$3
-  and r.status='reserved' and r.expires_at>clock_timestamp() limit 1`,[row.product_id,row.plan_key,row.plan_signature])).rowCount;
+ return !!(await db.query(activeReservation('$1','$2','$3'),[row.product_id,row.plan_key,row.plan_signature])).rowCount;
 }
 export async function readyAccountList(db,security,catalog,{productIds=null}={}){
  if(!await managementInstalled(db))return [];
- const rows=(await db.query(`select u.*,m.revision,m.assignment_id,m.user_id,m.paid_until::text,m.assigned_at,
+ const rows=(await db.query(`select u.id,u.product_id,u.plan_key,u.plan_signature,u.created_at,u.delivery_id,u.message_cipher,u.review_reason,to_jsonb(u)->'replacement_hold' replacement_hold,b.actor stock_actor,m.revision,m.assignment_id,m.user_id,m.paid_until::text,m.assigned_at,
+  exists(${activeReservation('u.product_id','u.plan_key','u.plan_signature')}) reserved,
   coalesce(m.user_id,o.user_id) customer_id,coalesce(m.assigned_at,d.delivered_at) linked_at,
   person.name customer_name,n.member_number,orders.order_code::text order_code,
   (cancellation.data->>'mode'='completed_refund' and exists(select 1 from jsonb_array_elements(coalesce(cancellation.data->'lines','[]'::jsonb)) x where (x->>'index')::int=d.line_index and (x->>'quantity')::int>0)) review_required
-  from ${U} u left join ${T} m on m.unit_id=u.id
+  from ${U} u join mirpanel_community.ready_stock_batches b on b.id=u.batch_id left join ${T} m on m.unit_id=u.id
   left join mirpanel_community.customer_order_deliveries d on d.id=u.delivery_id
   left join mirpanel_community.community_order_owners o on o.order_id=d.order_id
   left join public.payment_orders orders on orders.id=d.order_id
@@ -69,7 +73,7 @@ export async function readyAccountList(db,security,catalog,{productIds=null}={})
   return {id:row.id,productId:row.product_id,planKey:row.plan_key,planSignature:row.plan_signature,...readyAccountPackage(catalog,row),
    createdAt:row.created_at??null,deliveryId:row.delivery_id,orderCode:row.order_code||null,email:data.account?.email||'',structured:!!data.account,status:sold?'sold':'ready',revision:row.revision||0,
    customer:sold?{name:row.customer_name||'Müştəri',id:row.member_number,assignedAt:row.linked_at}:null,
-   paidUntil:row.paid_until,editable:true,assigned:sold,reviewRequired:invalid||!!row.review_reason||row.review_required===true,reviewNote:row.review_reason||(invalid?'Hesab məlumatı yoxlanmalıdır.':null),packageAvailable:!!(p&&match)};
+   stockActor:row.stock_actor,reserved:row.reserved||replacementHeld(row),paidUntil:row.paid_until,editable:true,assigned:sold,reviewRequired:invalid||!!row.review_reason||row.review_required===true,reviewNote:row.review_reason||(invalid?'Hesab məlumatı yoxlanmalıdır.':null),packageAvailable:!!(p&&match)};
  });
 }
 async function reviewAccess(c,actor,product){
@@ -80,11 +84,34 @@ async function reviewAccess(c,actor,product){
  if(actor.role==='seller'&&!(await c.query('select 1 from mirpanel_community.team_product_access where account_id=$1 and product_id=$2 for share',[actor.id,product])).rowCount)
   throw fail(403,'Bu məhsula icazəniz yoxdur.');
 }
-export async function manageReadyAccount(pool,security,catalog,actor,input,reviewActor=null){
- await ensureReadyStockManagement(pool);
- if(!await managementInstalled(pool))throw fail(503,'Hazır hesab idarəetməsi üçün baza yeniləməsi lazımdır.');
- const {action,id}=input||{};
- if((reviewActor&&!['open','edit','ready'].includes(action))||(!reviewActor&&action==='ready'))throw fail(403,'Bu əməliyyata icazəniz yoxdur.');
+export async function bulkDeleteReadyAccounts(items,remove){
+ if(!Array.isArray(items)||items.length<1||items.length>100||
+  items.some(item=>!uuid(item?.id)||!Number.isSafeInteger(item.revision)||item.revision<0)||
+  new Set(items.map(item=>item.id.toLowerCase())).size!==items.length)throw fail(400,'1–100 fərqli hesab və reviziya seçin.');
+ const results=[];
+ for(const {id,revision} of items){
+  try{const result=await remove({action:'bulk-delete-item',id,revision});results.push({id,ok:true,replayed:!!result.replayed});}
+  catch(error){
+   const code=error.stockDeleteCode||({403:'forbidden',404:'missing',409:'changed'}[error.status])||'unavailable';
+   results.push({id,ok:false,code});
+  }
+ }
+ return {deletedCount:results.filter(row=>row.ok).length,changedCount:results.filter(row=>row.ok&&!row.replayed).length,results};
+}
+
+export async function manageReadyAccount(pool,security,catalog,actor,input,reviewActor=null,{batch=false}={}){
+ if(input?.action==='bulk-delete'){
+  if(!reviewActor)throw fail(403,'Bu əməliyyata icazəniz yoxdur.');
+  await ensureReadyStockManagement(pool);
+  return bulkDeleteReadyAccounts(input.items,item=>manageReadyAccount(pool,security,catalog,actor,item,reviewActor,{batch:true}));
+ }
+ if(input?.action==='bulk-delete-item'&&!batch)throw fail(403,'Bu əməliyyata icazəniz yoxdur.');
+ const bulkDelete=batch&&input.action==='bulk-delete-item';
+
+ if(!bulkDelete)await ensureReadyStockManagement(pool);
+ if(!bulkDelete&&!await managementInstalled(pool))throw fail(503,'Hazır hesab idarəetməsi üçün baza yeniləməsi lazımdır.');
+ const {id}=input||{},action=bulkDelete?'delete':input?.action;
+ if(!bulkDelete&&((reviewActor&&!['open','edit','ready'].includes(action))||(!reviewActor&&action==='ready')))throw fail(403,'Bu əməliyyata icazəniz yoxdur.');
  if(action==='search'){
   const q=String(input.q??'').trim().slice(0,160);if(!q)return {users:[]};
   const pattern='%'+q.replace(/[\\%_]/g,'\\$&')+'%';
@@ -94,8 +121,29 @@ export async function manageReadyAccount(pool,security,catalog,actor,input,revie
  const c=await pool.connect();
  try{
   await c.query('begin');await c.query('select pg_advisory_xact_lock(714025001)');
-  const row=(await c.query(`select u.*,m.revision,m.deleted_at,m.assignment_id,m.user_id,m.paid_until::text,m.message_cipher assigned_cipher from ${U} u left join ${T} m on m.unit_id=u.id where u.id=$1 for update of u`,[id])).rows[0];
+  const row=(await c.query(`select u.id,u.product_id,u.plan_key,u.plan_signature,u.delivery_id,u.message_cipher,u.review_reason,u.review_original_cipher,to_jsonb(u)->'replacement_hold' replacement_hold,b.actor stock_actor,m.revision,m.deleted_at,m.assignment_id,m.user_id,m.paid_until::text,m.message_cipher assigned_cipher from ${U} u join mirpanel_community.ready_stock_batches b on b.id=u.batch_id left join ${T} m on m.unit_id=u.id where u.id=$1 for update of u`,[id])).rows[0];
   if(!row)throw fail(404,'Hesab tapılmadı.');
+  if(bulkDelete){
+   await reviewAccess(c,reviewActor,row.product_id);
+   if(reviewActor.role==='seller'&&!['team-seller:'+reviewActor.id,'seller:'+reviewActor.id].includes(row.stock_actor))throw fail(403,'Yalnız öz stokunuzu silə bilərsiniz.');
+   if(row.deleted_at){await c.query('commit');return {deleted:true,replayed:true};}
+   const stockConflict=(code,message)=>Object.assign(fail(409,message),{stockDeleteCode:code});
+   if(row.delivery_id||row.assignment_id)throw stockConflict('assigned','Hesab müştəriyə bağlıdır.');
+   if(row.review_reason)throw stockConflict('review','Hesab yoxlamadadır.');
+   let account;
+   try{account=decode(security,row).account;}
+   catch{throw stockConflict('review','Hesab məlumatı yoxlanmalıdır.');}
+   if(account&&(!account.password?.trim?.()||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(account.email||'')))
+    throw stockConflict('review','Hesab məlumatı yoxlanmalıdır.');
+   if(input.revision!==(row.revision||0))throw stockConflict('changed','Hesab dəyişib.');
+   if(replacementHeld(row)||await held(c,row))throw stockConflict('reserved','Hesab rezervdədir.');
+   await c.query(`insert into ${T}(unit_id,deleted_at,revision) values($1,clock_timestamp(),1)
+    on conflict(unit_id) do update set deleted_at=excluded.deleted_at,revision=ready_stock_management.revision+1`,[id]);
+   const recordedActor=reviewActor.role==='owner'?actor:'team-'+reviewActor.role+':'+reviewActor.id;
+   await c.query(`insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata)
+    values('admin',$1,'ready.account_delete','ready_stock_unit',$2,$3)`,[recordedActor,id,{productId:row.product_id,planKey:row.plan_key}]);
+   await c.query('commit');return {deleted:true};
+  }
   if(reviewActor){
    await reviewAccess(c,reviewActor,row.product_id);
    if(!row.review_reason){

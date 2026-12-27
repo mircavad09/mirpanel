@@ -96,46 +96,37 @@
     </article>`;
   }
 
-  const homeSalesCache = new Map(), homeSalesPending = new Map(), homeSalesQueue = [];
-  let homeSalesActive = 0;
-  function pumpHomeSales() {
-    while(homeSalesActive<4 && homeSalesQueue.length){
-      const {id,resolve}=homeSalesQueue.shift();homeSalesActive++;
-      const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);
-      fetch(`https://mirpanel-frankfurt.onrender.com/api/product-sales?productId=${encodeURIComponent(id)}`,{cache:'no-store',signal:controller.signal})
-        .then(response=>response.ok?response.json():null).then(value=>{
-          const valid=value?.productId===id && value.initialized===true && Number.isSafeInteger(value.productTotal) && value.productTotal>=0;
-          const count=valid?value.productTotal:null;
-          homeSalesCache.set(id,{count,expires:Date.now()+5000});resolve(count);
-        }).catch(()=>resolve(null)).finally(()=>{clearTimeout(timeout);homeSalesActive--;homeSalesPending.delete(id);pumpHomeSales();});
-    }
-  }
   const storefrontScores=new Map();
+  let salesRequest,salesNextAt=0;
+  function readHomeSales(){
+    if(salesRequest)return salesRequest;
+    if(Date.now()<salesNextAt)return Promise.resolve();
+    salesNextAt=Date.now()+15000;
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),4000);
+    salesRequest=fetch('https://mirpanel-frankfurt.onrender.com/api/product-sales?scope=storefront',
+      {credentials:'omit',cache:'no-store',signal:controller.signal})
+      .then(r=>r.ok?r.json():null).then(value=>{
+        if(!value||!Array.isArray(value.products))return;
+        storefrontScores.clear();
+        if(value.initialized)for(const item of value.products)
+          if(typeof item.productId==='string'&&Number.isSafeInteger(item.productTotal)&&item.productTotal>=0)
+            storefrontScores.set(item.productId,item.productTotal);
+      }).catch(()=>{}).finally(()=>{clearTimeout(timeout);salesRequest=null;});
+    return salesRequest;
+  }
   function publishStorefrontSales(){
     window.MirpanelCatalogCard?.paintSalesRank(document.querySelectorAll('#grid .homeProductCard'),storefrontScores);
     window.dispatchEvent(new Event('mirpanel:storefront-figures'));
   }
-  let salesPaintQueued=false;
   function hydrateHomeCardSales() {
-    if(document.hidden||!document.body.classList.contains('home-page'))return;
-    document.querySelectorAll('#grid [data-home-sales-id]').forEach(line=>{
-      const id=line.dataset.homeSalesId, cached=homeSalesCache.get(id);
-      let result;
-      if(cached && cached.expires>Date.now())result=Promise.resolve(cached.count);
-      else {
-        if(!homeSalesPending.has(id))homeSalesPending.set(id,new Promise(resolve=>homeSalesQueue.push({id,resolve})));
-        result=homeSalesPending.get(id);pumpHomeSales();
-      }
-      void result.then(count=>{
-        if(!line.isConnected)return;
-        paintProductSales(line,count);
-        if(count!==null)storefrontScores.set(id,count);
-        if(!salesPaintQueued){
-          salesPaintQueued=true;
-          requestAnimationFrame(()=>{salesPaintQueued=false;publishStorefrontSales();});
-        }
-        if(!line.hidden&&line.closest('#homePageView #grid'))line.textContent=line.textContent.replace(' dəfə satılıb',' satılıb');
+    if(document.hidden||location.pathname!=='/'||!document.querySelector('#grid [data-home-sales-id]'))return;
+    void readHomeSales().then(()=>{
+      if(document.hidden||location.pathname!=='/')return;
+      document.querySelectorAll('#grid [data-home-sales-id]').forEach(line=>{
+        paintProductSales(line,storefrontScores.get(line.dataset.homeSalesId)??null);
+        if(!line.hidden)line.textContent=line.textContent.replace(' dəfə satılıb',' satılıb');
       });
+      publishStorefrontSales();
     });
   }
 
@@ -395,7 +386,7 @@
     if(!allowed){event.preventDefault();event.stopImmediatePropagation();return;}if(el.matches('.pp-plan-label'))setTimeout(()=>{paintInventory();void refreshInventory({force:true});},0);
   },true);
   document.addEventListener('keydown',event=>{const row=event.target.closest('.pp-plan-label');if(!row||!['ArrowDown','ArrowUp','ArrowLeft','ArrowRight'].includes(event.key))return;const product=typeof currentProduct!=='undefined'?currentProduct:null;if(!product)return;event.preventDefault();event.stopImmediatePropagation();const rows=[...document.querySelectorAll('#pp-plans-container .pp-plan-label')],available=rows.filter((_,i)=>product.plans?.[i]?.active!==false);if(!available.length)return;const at=available.indexOf(row),step=['ArrowUp','ArrowLeft'].includes(event.key)?-1:1,next=available[(at+step+available.length)%available.length];next.click();next.focus();},true);
-  function startInventoryTimer(){clearInterval(inventoryTimer);clearInterval(homeSalesTimer);hydrateHomeCardSales();homeSalesTimer=setInterval(hydrateHomeCardSales,10000);paintInventory();refreshInventory();inventoryTimer=setInterval(()=>{paintInventory();if(!inventoryFailed||Date.now()>=nextRetryAt)refreshInventory();},15000);}
+  function startInventoryTimer(){clearInterval(inventoryTimer);clearInterval(homeSalesTimer);hydrateHomeCardSales();homeSalesTimer=setInterval(hydrateHomeCardSales,15000);paintInventory();refreshInventory();inventoryTimer=setInterval(()=>{paintInventory();if(!inventoryFailed||Date.now()>=nextRetryAt)refreshInventory();},15000);}
   function installCatalogAndDetail() {
     window.addEventListener("mirpanel:home-catalog-rendered", () => {
       hydrateHomeCardSales();
@@ -406,7 +397,7 @@
   }
   if (typeof renderGrid === "function") installCatalogAndDetail();
   else window.addEventListener("mirpanel:catalog-runtime-ready", installCatalogAndDetail, { once: true });
-  startInventoryTimer();window.addEventListener('pagehide',()=>{clearInterval(inventoryTimer);clearInterval(homeSalesTimer);cancelInventory();});window.addEventListener('mirpanel:route-leave',()=>{clearInterval(inventoryTimer);clearInterval(homeSalesTimer);cancelInventory();});window.addEventListener('mirpanel:route-ready',e=>{if(['/','/mehsul'].includes(e.detail.path)||e.detail.path.startsWith('/mehsul/'))startInventoryTimer();});window.addEventListener('pageshow',event=>{if(event.persisted)startInventoryTimer();});document.addEventListener('visibilitychange',()=>{if(!document.hidden){homeSalesCache.clear();refreshInventory();hydrateHomeCardSales();}});window.addEventListener('focus',()=>{homeSalesCache.clear();hydrateHomeCardSales();});window.addEventListener('online',()=>refreshInventory());
+  startInventoryTimer();window.addEventListener('pagehide',()=>{clearInterval(inventoryTimer);clearInterval(homeSalesTimer);cancelInventory();});window.addEventListener('mirpanel:route-leave',()=>{clearInterval(inventoryTimer);clearInterval(homeSalesTimer);cancelInventory();});window.addEventListener('mirpanel:route-ready',e=>{if(['/','/mehsul'].includes(e.detail.path)||e.detail.path.startsWith('/mehsul/'))startInventoryTimer();});window.addEventListener('pageshow',event=>{if(event.persisted)startInventoryTimer();});document.addEventListener('visibilitychange',()=>{if(!document.hidden){refreshInventory();hydrateHomeCardSales();}});window.addEventListener('focus',hydrateHomeCardSales);window.addEventListener('online',()=>refreshInventory());
 })();
 
 (function () {

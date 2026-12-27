@@ -62,8 +62,9 @@ export function customerStatus(o,records){
 const totals=rows=>Object.fromEntries([...new Set(rows.map(r=>r.line_index))].map(i=>[i,rows.filter(r=>r.line_index===i).reduce((n,r)=>n+r.quantity,0)]));
 export async function deliveryRecords(pool,ids){
  if(!ids.length)return [];
- const rows=(await pool.query(`select id,order_id,line_index,quantity,delivered_at,to_jsonb(d)->>'replacement_at' as replaced_at,(actor in ('wallet:auto','card:auto','stock:auto')) as automatic from ${D} d where order_id=any($1::uuid[]) and ${liveDeliverySQL('d')} order by delivered_at,id`,[ids])).rows;
- if(rows.length&&(await pool.query("select to_regclass('mirpanel_community.problem_stock_deliveries') present")).rows[0]?.present){
+ const {rows:[schema]}=await pool.query("select exists(select 1 from pg_attribute where attrelid=to_regclass($1) and attname='replacement_at' and not attisdropped) replaced,to_regclass('mirpanel_community.problem_stock_deliveries') present",[D]);
+ const rows=(await pool.query(`select id,order_id,line_index,quantity,delivered_at,${schema.replaced?'d.replacement_at::text':'null::text'} as replaced_at,(actor in ('wallet:auto','card:auto','stock:auto')) as automatic from ${D} d where order_id=any($1::uuid[]) and ${liveDeliverySQL('d')} order by delivered_at,id`,[ids])).rows;
+ if(rows.length&&schema.present){
   const replacements=(await pool.query('select delivery_id,max(created_at) at from mirpanel_community.problem_stock_deliveries where delivery_id=any($1::uuid[]) group by delivery_id',[rows.map(row=>row.id)])).rows;
   const byId=new Map(replacements.map(row=>[row.delivery_id,row.at]));
   for(const row of rows){const at=byId.get(row.id);if(at)row.replaced_at=at;}

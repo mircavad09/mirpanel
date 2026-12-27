@@ -807,7 +807,7 @@ async function handleApi(request, response) {
       ...(config.allowedOrigins.includes(origin) ? {'Access-Control-Allow-Origin':origin} : {})};
     if (request.method === 'OPTIONS') { response.writeHead(204,headers); return response.end(); }
     if (!productSales) return json(response,503,{error:'Satış statistikası xidməti hazır deyil.'},headers);
-    try { return json(response,200,salesUrl.pathname==='/api/completed-orders'?{completedOrders:await completedCheckpointTotal(await ownerCommunity.integrationPool())}:await productSales.publicProduct(salesUrl.searchParams.get('productId') || ''),headers); }
+    try { return json(response,200,salesUrl.pathname==='/api/completed-orders'?{completedOrders:await completedCheckpointTotal(await ownerCommunity.integrationPool())}:salesUrl.searchParams.get('scope')==='storefront'&&!salesUrl.searchParams.has('productId')?await productSales.publicProducts():await productSales.publicProduct(salesUrl.searchParams.get('productId') || ''),headers); }
     catch(error) { return json(response,error.status || 503,{error:error.message},headers); }
   }
   if ((request.method === 'GET' || request.method === 'OPTIONS') && request.url === '/api/homepage-banners') {
@@ -1707,13 +1707,13 @@ function serveFile(response, name, extraHead = '') {
   });
 
   if(['admin.html','admin-users.html','workforce-admin.html'].includes(name)){
-    const notification = name === 'admin.html' ? '' : '<script defer src="/admin-topup-notification.js?v=bd-2" data-auto-start></script><script type="module" src="/admin-private-support.js?v=xr-1"></script>';
+    const notification = name === 'admin.html' ? '' : '<script defer src="/admin-topup-notification.js?v=dp-1" data-auto-start></script><script type="module" src="/admin-private-support.js?v=dp-1"></script>';
     // extraHead is only passed for team sessions: they also skip the owner-only panel services frame.
     const page=extraHead?fs.readFileSync(file,'utf8').replace(/<iframe title="Panel xidmətləri[^>]*><\/iframe>/,'').replace('href="/admin.webmanifest"','href="/team.webmanifest"'):fs.readFileSync(file,'utf8');
     return response.end(page.replace('<head>',()=>'<head>'+extraHead).replace('</head>','<script src="/admin-live-list.js?v=fix3-1"></script><script src="/admin-draft.js?v=idle-20261027-1"></script><script defer src="/admin-session.js?v=order-fields-batch-1"></script>'+notification+'</head>'));
   }
   if (name === "manual-stock-admin.html") {
-    return response.end(fs.readFileSync(file, "utf8").replace("</body>", '<script src="/admin-topup-notification.js?v=bd-2" data-auto-start></script></body>'));
+    return response.end(fs.readFileSync(file, "utf8").replace("</body>", '<script src="/admin-topup-notification.js?v=dp-1" data-auto-start></script></body>'));
   }
   fs.createReadStream(file).pipe(response);
 }
