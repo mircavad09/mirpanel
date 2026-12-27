@@ -8,7 +8,7 @@ export async function roomStates(db,{groupId=null,roomId=null,deliveryId=null,de
  const legacy=await legacyInstalled(db);
  const managed=await roomSalesInstalled(db);
  const {rows}=await db.query(`select r.*,r.stock_ends_on::text stock_end,g.account_cipher,g.ends_on::text group_end,g.created_at stock_created_at,
-  ${legacy?'a.paid_until::text legacy_paid_until,a.created_at bound_at,':''}
+  ${legacy?"a.paid_until::text legacy_paid_until,a.created_at bound_at,to_jsonb(a)->>'order_number' legacy_order_number,to_jsonb(a)->>'plan_name' legacy_plan_name,to_jsonb(a)->>'duration_months' legacy_months,":''}
   ${managed?'s.unexpired,s.synthetic,s.held,s.assigned,(v.id is not null) sellable,':''}
   d.line_index,d.delivered_at,d.message_cipher,d.quantity delivery_quantity,o.quantity order_quantity,o.service_expires_on::text,to_jsonb(o)->'plan_stop_snapshot' plan_stop,
   coalesce(to_jsonb(d)->>'service_expires_at',case when o.quantity=1 and

@@ -772,7 +772,12 @@ export function mountReadyStock(host,api){
    row.append(manual);
    if(value.blocked){
     row.netflixBlocked=value.blocked;
-    const reason=document.createElement('p');reason.setAttribute('role','status');reason.className='warningBox';reason.textContent=stockErrorText(value.blocked.reason,422);manual.append(reason);
+    const reason=document.createElement('p');reason.setAttribute('role','status');reason.className='warningBox';reason.textContent=stockErrorText(value.blocked.reason,422);
+    if(window.MirpanelTeam?.role!=='seller'&&value.blocked.orderCode){
+     const link=document.createElement('a');link.href='/admin.html?paymentOrder='+encodeURIComponent(value.blocked.orderCode)+'#paymentOrders';
+     link.textContent='Sifarişi aç';link.target='_blank';link.rel='noopener';reason.append(' · ',link);
+    }
+    manual.append(reason);
     const clear=()=>{delete row.netflixBlocked;reason.remove();};
     for(const input of [email,row.querySelector('[name=name]')])input.addEventListener('input',clear,{once:true});
    }

@@ -98,7 +98,8 @@ try{
  const addedWhileAssigned=await saveBatch(cards);
  assert.equal(addedWhileAssigned.added,4);
  assert.equal(addedWhileAssigned.netflixBatch.sellable,4);
- assert.match(addedWhileAssigned.blocked[0].reason,/müddəti davam edir/);
+ assert.equal(addedWhileAssigned.blocked[0].orderCode,order.orderCode);
+ assert.match(addedWhileAssigned.blocked[0].reason,/sifarişindədir.*1 ay.*qədər/);
  assert.equal((await saveBatch(cards)).replayed,true);
  const retry=await saveBatch(cards.map(card=>({...card,requestId:id()})));
  assert.equal(retry.unchanged,4);assert.equal(retry.added,0);
