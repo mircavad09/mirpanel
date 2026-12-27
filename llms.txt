@@ -41,6 +41,7 @@ MirPanel bu xidmətlərin rəsmi saytı və ya rəsmi tərəfdaşı deyil. / Mir
 
 ### Oyunlar və oyun balansları
 - [PUBG Mobile UC Kodu (Global)](https://mirpanel.com/mehsul/pubg-mobile): 0.45–169.99 AZN
+- [PUBG Mobile UC (ID ilə yükləmə)](https://mirpanel.com/mehsul/pubg-mobile-uc-id): 0.45–169.99 AZN
 - [PUBG Mobile Elite Pass](https://mirpanel.com/mehsul/pubg-mobile-elite-pass): 1.79–50.99 AZN
 - [PUBG Mobile Prime](https://mirpanel.com/mehsul/pubg-mobile-prime): 0.77–197.98 AZN
 - [Free Fire](https://mirpanel.com/mehsul/free-fire): 1.67–74.99 AZN

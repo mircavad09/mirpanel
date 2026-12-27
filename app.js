@@ -4409,6 +4409,806 @@ const DATA = {
       }
     },
     {
+      "id": "pubg_mobile_uc_topup",
+      "_stableId": "pubg_mobile_uc_topup",
+      "epinbyGroup": true,
+      "order": 33,
+      "category": "games",
+      "image": "/assets/pubg-mobile-uc-id.webp",
+      "currency": "₼",
+      "title": "PUBG Mobile UC (ID ilə yükləmə)",
+      "variant": "",
+      "badge": "",
+      "imageAlt": "PUBG Mobile UC (ID ilə yükləmə) — oyunçu ID-sinə birbaşa yükləmə",
+      "desc": "UC birbaşa yazdığınız oyunçu ID-sinə yüklənir. Kod daxil etmək və hesab şifrəsi lazım deyil.",
+      "note": "",
+      "longDescription": "",
+      "usageRules": "",
+      "deliveryText": "",
+      "availabilityText": "",
+      "seoSlug": "pubg-mobile-uc-id",
+      "seoTitle": "PUBG Mobile UC (ID ilə yükləmə) | MirPanel",
+      "seoDescription": "UC birbaşa yazdığınız oyunçu ID-sinə yüklənir. Kod daxil etmək və hesab şifrəsi lazım deyil.",
+      "seoH1": "PUBG Mobile UC (ID ilə yükləmə)",
+      "seoPrimaryKeyword": "PUBG Mobile UC (ID ilə yükləmə) almaq",
+      "seoRelatedKeywords": "",
+      "seoKeywords": "",
+      "seoContent": "",
+      "seoUpdatedAt": "2026-12-27T08:45:45.848Z",
+      "seoIndex": true,
+      "includeInSitemap": true,
+      "seoOgTitle": "",
+      "seoOgDescription": "",
+      "seoOgImage": "/assets/pubg-mobile-uc-id.webp",
+      "banner": {
+        "enabled": false,
+        "desktopImage": "/assets/pubg-mobile-uc-id.webp",
+        "mobileImage": "",
+        "title": "PUBG Mobile UC (ID ilə yükləmə)",
+        "description": "UC birbaşa yazdığınız oyunçu ID-sinə yüklənir. Kod daxil etmək və hesab şifrəsi lazım deyil.",
+        "alt": "PUBG Mobile UC (ID ilə yükləmə) — oyunçu ID-sinə birbaşa yükləmə",
+        "order": 34
+      },
+      "flow": "whatsapp",
+      "soldOut": false,
+      "active": true,
+      "stock": null,
+      "stockEnabled": false,
+      "seller": "",
+      "bestSeller": false,
+      "orderFlow": "direct_whatsapp",
+      "formFields": [],
+      "formTitle": "Oyunçu ID",
+      "formDescription": "",
+      "confirmationModal": {
+        "enabled": false,
+        "title": "Diqqət!",
+        "description": "",
+        "confirmText": "Oxudum və təsdiqləyirəm",
+        "cancelText": "Ləğv et",
+        "footerText": "",
+        "helpLink": {
+          "enabled": false,
+          "label": "",
+          "url": ""
+        }
+      },
+      "whatsapp": {
+        "extraMessage": "",
+        "includeSeller": false,
+        "includeStock": false
+      },
+      "plans": [
+        {
+          "stockSignature": "6f1347574fbc781fe04756a761564802326eef9834da67b69afd61aedf628374",
+          "stockContract": "[null,1,null]",
+          "supplier": {
+            "provider": "epinby",
+            "productId": 8065,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 401,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "Player ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "Player ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_8065",
+          "active": true,
+          "label": "PUBG Mobile 10 UC",
+          "months": 1,
+          "price": 0.45,
+          "pricingId": "07a1f2fe-c1d7-4ba9-a16a-432080e320e3"
+        },
+        {
+          "stockSignature": "e96efad9547d5c5935ff86d04dfe6c3abfe17856e682eba8e7d38df3ff53fee8",
+          "stockContract": "[null,1,null]",
+          "supplier": {
+            "provider": "epinby",
+            "productId": 8066,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 401,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "Player ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "Player ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_8066",
+          "active": true,
+          "label": "PUBG Mobile 30 UC",
+          "months": 1,
+          "price": 1.09,
+          "pricingId": "2505bc20-1427-44d9-8a41-34f10f49c0fb"
+        },
+        {
+          "stockSignature": "7e19f6436c15e3b3b7a738fd3fa4a44e319cde6c6e1e9e5921c7f0d35db84f1e",
+          "stockContract": "[null,1,null]",
+          "supplier": {
+            "provider": "epinby",
+            "productId": 8067,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 401,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "Player ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "Player ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_8067",
+          "active": true,
+          "label": "PUBG Mobile 60 UC",
+          "months": 1,
+          "price": 1.77,
+          "pricingId": "2f9e8e42-c64b-4d90-8274-86c9113db60a"
+        },
+        {
+          "stockSignature": "be1e357412478446c15dbc514400a6ef349848f429c86326bc35e494f91e96eb",
+          "stockContract": "[null,1,null]",
+          "supplier": {
+            "provider": "epinby",
+            "productId": 8068,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 401,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "Player ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "Player ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_8068",
+          "active": true,
+          "label": "PUBG Mobile 120 UC",
+          "months": 1,
+          "price": 3.49,
+          "pricingId": "3ca8dbac-35f1-4cf5-8948-95034eeda216"
+        },
+        {
+          "stockSignature": "bc1d0afbe49fd697e2c608e3d07792780c99f40293a1fc18a8c05c4aa4b85065",
+          "stockContract": "[null,1,null]",
+          "supplier": {
+            "provider": "epinby",
+            "productId": 8069,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 401,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "Player ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "Player ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_8069",
+          "active": true,
+          "label": "PUBG Mobile 180 UC",
+          "months": 1,
+          "price": 5.19,
+          "pricingId": "935ce81c-5405-4205-8332-ea25c0fd7d29"
+        },
+        {
+          "stockSignature": "ba2b67371389670ba6094a08f2a7fa1f11b8a02c89d5a69a70889c6e17dfc9fc",
+          "stockContract": "[null,1,null]",
+          "supplier": {
+            "provider": "epinby",
+            "productId": 8070,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 401,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "Player ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "Player ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_8070",
+          "active": true,
+          "label": "PUBG Mobile 325 UC",
+          "months": 1,
+          "price": 8.52,
+          "pricingId": "8b0fab56-0bdf-47ee-9533-406b5be8d7c4"
+        },
+        {
+          "stockSignature": "112ad3c8c19e7470e1b4096fce7b415a8d6dff24de2d47e071f6c4b157ca27e5",
+          "stockContract": "[null,1,null]",
+          "supplier": {
+            "provider": "epinby",
+            "productId": 8071,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 401,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "Player ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "Player ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_8071",
+          "active": true,
+          "label": "PUBG Mobile 385 UC",
+          "months": 1,
+          "price": 10.19,
+          "pricingId": "d7b29059-0053-4639-b7e3-b7bc37d5a861"
+        },
+        {
+          "stockSignature": "e2f0d8c4e6c369355c95abf6769ee294a2149bbea9a3f5a680470e5cffd948b1",
+          "stockContract": "[null,1,null]",
+          "supplier": {
+            "provider": "epinby",
+            "productId": 8072,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 401,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "Player ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "Player ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_8072",
+          "active": true,
+          "label": "PUBG Mobile 660 UC",
+          "months": 1,
+          "price": 16.81,
+          "pricingId": "57920137-9e07-4d1a-8818-231217cf19dd"
+        },
+        {
+          "stockSignature": "44d4e50bca405e25ea39d903a2d7529c2f522685d324b99b8a702f17c0c51ad3",
+          "stockContract": "[null,1,null]",
+          "supplier": {
+            "provider": "epinby",
+            "productId": 8073,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 401,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "Player ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "Player ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_8073",
+          "active": true,
+          "label": "PUBG Mobile 720 UC",
+          "months": 1,
+          "price": 18.49,
+          "pricingId": "fce86fd8-3766-449b-8ff3-13803cde2c7e"
+        },
+        {
+          "stockSignature": "5c939777147fadb9e388d972770c0ac527e8e9792d9cdbf22e7d511fc37d84aa",
+          "stockContract": "[null,1,null]",
+          "supplier": {
+            "provider": "epinby",
+            "productId": 8074,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 401,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "Player ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "Player ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_8074",
+          "active": true,
+          "label": "PUBG Mobile 985 UC",
+          "months": 1,
+          "price": 24.99,
+          "pricingId": "0bc8664b-b981-466a-b45e-2e06f2a7ac07"
+        },
+        {
+          "stockSignature": "1ecad8e459f17a617097f3faeb0e90635140b0a5e89664d548dd22074ee38a5d",
+          "stockContract": "[null,1,null]",
+          "supplier": {
+            "provider": "epinby",
+            "productId": 8075,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 401,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "Player ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "Player ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_8075",
+          "active": true,
+          "label": "PUBG Mobile 1320 UC",
+          "months": 1,
+          "price": 33.29,
+          "pricingId": "d95e4398-ce0d-4b28-a564-0a986e267a23"
+        },
+        {
+          "stockSignature": "5b1caebb43426e45504c3cc4c5ac5e9b92cff8f138cda65bbafc79b2435cadb5",
+          "stockContract": "[null,1,null]",
+          "supplier": {
+            "provider": "epinby",
+            "productId": 8076,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 401,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "Player ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "Player ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_8076",
+          "active": true,
+          "label": "PUBG Mobile 1800 UC",
+          "months": 1,
+          "price": 41.99,
+          "pricingId": "294ce6e8-84d7-4638-9558-cdbdff51001e"
+        },
+        {
+          "stockSignature": "9df02e9bc6e98898ca59e774cc1a6c6d6e181ffa1e10d655f82ae21d8854b49a",
+          "stockContract": "[null,1,null]",
+          "supplier": {
+            "provider": "epinby",
+            "productId": 8077,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 401,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "Player ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "Player ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_8077",
+          "active": true,
+          "label": "PUBG Mobile 1920 UC",
+          "months": 1,
+          "price": 44.89,
+          "pricingId": "05fef967-f257-46f6-a4ed-9216ebed2736"
+        },
+        {
+          "stockSignature": "242b8f348eb3f5442fa4942f71b6efce70828352157790152485019b143ab130",
+          "stockContract": "[null,1,null]",
+          "supplier": {
+            "provider": "epinby",
+            "productId": 8078,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 401,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "Player ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "Player ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_8078",
+          "active": true,
+          "label": "PUBG Mobile 2460 UC",
+          "months": 1,
+          "price": 58.19,
+          "pricingId": "a3078051-a7d2-4ba7-9bc9-1cbf61176e94"
+        },
+        {
+          "stockSignature": "0ccb57e1db4674350c4368d58cf7db898e6cac8ed40f609e9787641d4588eb0e",
+          "stockContract": "[null,1,null]",
+          "supplier": {
+            "provider": "epinby",
+            "productId": 8079,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 401,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "Player ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "Player ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_8079",
+          "active": true,
+          "label": "PUBG Mobile 3850 UC",
+          "months": 1,
+          "price": 81.92,
+          "pricingId": "4181e56f-f6f9-4a56-8e83-5cb1cb2bde39"
+        },
+        {
+          "stockSignature": "8df30e2f1815b177faaa7d9f13ee8e975eb65258849fd4c3083de91b0b72df0a",
+          "stockContract": "[null,1,null]",
+          "supplier": {
+            "provider": "epinby",
+            "productId": 8080,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 401,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "Player ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "Player ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_8080",
+          "active": true,
+          "label": "PUBG Mobile 5650 UC",
+          "months": 1,
+          "price": 123.9,
+          "pricingId": "e0fa229a-36f9-49f1-a12e-2c07c153b569"
+        },
+        {
+          "stockSignature": "51ce6c229e466d214732bc9c4d5246ef98a56a980d075f2000e3c506fae93780",
+          "stockContract": "[null,1,null]",
+          "supplier": {
+            "provider": "epinby",
+            "productId": 8081,
+            "type": "TOPUP",
+            "gameId": 4,
+            "categoryId": 401,
+            "fields": [
+              {
+                "key": "player_id",
+                "label": "Player ID",
+                "required": true,
+                "type": "text",
+                "options": [],
+                "maxLength": 400,
+                "enabled": true
+              }
+            ]
+          },
+          "image": "",
+          "formFields": [
+            {
+              "key": "player_id",
+              "type": "text",
+              "label": "Player ID",
+              "placeholder": "",
+              "description": "",
+              "required": true,
+              "enabled": true,
+              "maxLength": 400
+            }
+          ],
+          "packageKind": "topup",
+          "id": "epinby_8081",
+          "active": true,
+          "label": "PUBG Mobile 8100 UC",
+          "months": 1,
+          "price": 169.99,
+          "pricingId": "60909b58-26bb-4bbe-aacc-1ccccfb058fa"
+        }
+      ],
+      "orderConfirmation": {
+        "enabled": false,
+        "title": "Diqqət!",
+        "description": "",
+        "confirmText": "Oxudum və təsdiqləyirəm",
+        "cancelText": "Ləğv et",
+        "footerText": "",
+        "helpLink": {
+          "enabled": false,
+          "label": "",
+          "url": ""
+        }
+      }
+    },
+    {
       "id": "pubg_mobile_elite_pass",
       "_stableId": "pubg_mobile_elite_pass",
       "epinbyGroup": true,
@@ -4447,7 +5247,7 @@ const DATA = {
         "title": "PUBG Mobile Elite Pass",
         "description": "PUBG Mobile Elite Pass və ayrıca həftəlik təkliflər. Level aralığı və təklifin adı seçilmiş paketdə göstərilir; həftəlik təkliflər aylıq abunəlik deyil.",
         "alt": "PUBG Mobile Elite Pass",
-        "order": 66
+        "order": 67
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -4825,7 +5625,7 @@ const DATA = {
         "title": "PUBG Mobile Prime",
         "description": "PUBG Mobile hesabına Prime və Prime Plus paketlərinin ID ilə təqdim edilməsi. Müddət seçilmiş paketin faktiki adında göstərilir.",
         "alt": "PUBG Mobile Prime",
-        "order": 65
+        "order": 66
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -5346,7 +6146,7 @@ const DATA = {
         "title": "Free Fire",
         "description": "Free Fire almaz paketləri bu səhifədə bir yerdə təqdim olunur. Paket adındakı almaz sayını, varsa bonusu və regionu qiymətlə birlikdə yoxlayın.",
         "alt": "Free Fire banneri",
-        "order": 34
+        "order": 35
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -7082,7 +7882,7 @@ const DATA = {
         "title": "Telegram Premium",
         "description": "Telegram Premium üçün üç və altı aylıq seçimləri müqayisə edin. Premium abunəliklə Telegram Stars eyni məhsul deyil; təsdiqdə göstərilən xidmət növünü yoxlayın.",
         "alt": "Telegram Premium banneri",
-        "order": 35
+        "order": 36
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -7259,7 +8059,7 @@ const DATA = {
         "title": "Mirpanel Token",
         "description": "1 token = 0,02 ₼. Influencerlərə gül və ürək hədiyyə edin.",
         "alt": "Mirpanel Token — qızılı M hərfli jeton",
-        "order": 36
+        "order": 37
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -7355,7 +8155,7 @@ const DATA = {
         "title": "Mobile Legends",
         "description": "Mobile Legends: Bang Bang üçün seçilmiş Weekly və Twilight paketlərinin oyun hesabına yüklənməsi. Paket oyunçu ID-si və təchizatçının tələb etdiyi server məlumatı ilə əlaqələndirilir. Hesab şifrəsi tələb olunmur.",
         "alt": "Mobile Legends",
-        "order": 37
+        "order": 38
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -10256,7 +11056,7 @@ const DATA = {
         "title": "Honor of Kings",
         "description": "Honor of Kings üçün Tokens və seçilmiş oyun paketləri. Yükləmə seçilmiş paket və həmin sifarişdə yazılmış User ID üzrə aparılır; oyun hesabının şifrəsi istənmir.",
         "alt": "Honor of Kings",
-        "order": 38
+        "order": 39
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -11031,7 +11831,7 @@ const DATA = {
         "title": "Arena Breakout — mobil",
         "description": "Arena Breakout mobil versiyası üçün oyun paketlərinin qaralaması. Bu məhsul Arena Breakout Infinite PC versiyası üçün deyil. Dəqiq nominal və valyuta seçiləcək təchizatçı paketi ilə müəyyən olunur, bannerdən götürülmür.",
         "alt": "Arena Breakout — mobil",
-        "order": 39
+        "order": 40
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -12306,7 +13106,7 @@ const DATA = {
         "title": "Arena Breakout Infinite — PC",
         "description": "Arena Breakout Infinite PC versiyası üçün oyun paketlərinin qaralaması. Bu məhsul Arena Breakout mobil oyunu üçün deyil. Paket nominalı və oyun valyutası ayrıca təchizatçı məlumatı ilə təsdiqlənir.",
         "alt": "Arena Breakout Infinite — PC",
-        "order": 40
+        "order": 41
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -12970,7 +13770,7 @@ const DATA = {
         "title": "Stumble Guys",
         "description": "Stumble Guys üçün Gems, Tokens və qarışıq paket namizədləri. Hər nominal ayrıca təchizatçı ID-si ilə əlaqələndirilib. Bannerin Gems yazısı bütün paketlərin Gems olması demək deyil.",
         "alt": "Stumble Guys",
-        "order": 41
+        "order": 42
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -13353,7 +14153,7 @@ const DATA = {
         "title": "PlayStation Kod TL — Türkiyə",
         "description": "Türkiyə regionlu PlayStation hesabı üçün TL nominalında PlayStation Store balans kodu. Hesab və PS Plus abunəliyi satılmır.",
         "alt": "PlayStation Kod TL — Türkiyə",
-        "order": 42
+        "order": 43
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -13693,7 +14493,7 @@ const DATA = {
         "title": "PlayStation Kod USD — ABŞ",
         "description": "ABŞ regionlu PlayStation hesabı üçün USD nominalında PlayStation Store balans kodu. Hesab və PS Plus abunəliyi satılmır.",
         "alt": "PlayStation Kod USD — ABŞ",
-        "order": 43
+        "order": 44
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -14101,7 +14901,7 @@ const DATA = {
         "title": "PlayStation Kod GBP — Britaniya",
         "description": "Britaniya regionlu PlayStation hesabı üçün GBP nominalında PlayStation Store balans kodu. Hesab və PS Plus abunəliyi satılmır.",
         "alt": "PlayStation Kod GBP — Britaniya",
-        "order": 44
+        "order": 45
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -14416,7 +15216,7 @@ const DATA = {
         "title": "Age of Empires Mobile",
         "description": "Paket uyğunluğu təsdiqlənməyib.",
         "alt": "Age of Empires Mobile",
-        "order": 45
+        "order": 46
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -14505,7 +15305,7 @@ const DATA = {
         "title": "Blood Strike",
         "description": "Global / MENA paketləri ayrıdır. Global kateqoriyası MENA hesabları üçün deyil.",
         "alt": "Blood Strike",
-        "order": 46
+        "order": 47
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -17979,7 +18779,7 @@ const DATA = {
         "title": "Call of Duty: Mobile Garena",
         "description": "Yalnız Garena Singapore / Malaysia. Global Activision versiyası deyil. Player ID.",
         "alt": "Call of Duty: Mobile Garena",
-        "order": 47
+        "order": 48
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -18633,7 +19433,7 @@ const DATA = {
         "title": "Lords Mobile",
         "description": "Oyundakı Player ID-ni daxil edin; seçilən nominal və pass adını yoxlayın.",
         "alt": "Lords Mobile",
-        "order": 48
+        "order": 49
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -19193,7 +19993,7 @@ const DATA = {
         "title": "Kingshot",
         "description": "Oyundakı Player ID-ni daxil edin; Gold nominalını yoxlayın.",
         "alt": "Kingshot",
-        "order": 49
+        "order": 50
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -19518,7 +20318,7 @@ const DATA = {
         "title": "Xbox balans kodu — Türkiyə",
         "description": "Türkiyə regionlu Microsoft/Xbox hesabı üçün balans kodu; Game Pass abunəliyi deyil.",
         "alt": "Xbox balans kodu — Türkiyə",
-        "order": 50
+        "order": 51
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -19824,7 +20624,7 @@ const DATA = {
         "title": "Xbox balans kodu — ABŞ",
         "description": "ABŞ regionlu Microsoft/Xbox hesabı üçün balans kodu; Game Pass abunəliyi deyil.",
         "alt": "Xbox balans kodu — ABŞ",
-        "order": 51
+        "order": 52
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -20130,7 +20930,7 @@ const DATA = {
         "title": "Roblox — Global",
         "description": "Yalnız Epinby Roblox Global kodları; ABŞ kateqoriyası deyil. Kodun nominalını yoxlayın.",
         "alt": "Roblox — Global",
-        "order": 52
+        "order": 53
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -20434,7 +21234,7 @@ const DATA = {
         "title": "App Store / iTunes — Türkiyə",
         "description": "Türkiyə regionlu Apple hesabı üçün kod. Başqa ölkənin hesabında aktivləşdirməyin.",
         "alt": "App Store / iTunes — Türkiyə",
-        "order": 53
+        "order": 54
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -21127,7 +21927,7 @@ const DATA = {
         "title": "App Store / iTunes — ABŞ",
         "description": "ABŞ regionlu Apple hesabı üçün kod. Başqa ölkənin hesabında aktivləşdirməyin.",
         "alt": "App Store / iTunes — ABŞ",
-        "order": 54
+        "order": 55
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -22030,7 +22830,7 @@ const DATA = {
         "title": "UniPin — ABŞ",
         "description": "ABŞ regionlu UniPin hesabı üçün kod; ölkə və nominalı yoxlayın.",
         "alt": "UniPin — ABŞ",
-        "order": 55
+        "order": 56
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -22172,7 +22972,7 @@ const DATA = {
         "title": "UniPin — Türkiyə",
         "description": "Türkiyə regionlu UniPin hesabı üçün kod; ölkə və nominalı yoxlayın.",
         "alt": "UniPin — Türkiyə",
-        "order": 56
+        "order": 57
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -22470,7 +23270,7 @@ const DATA = {
         "title": "UniPin — Hindistan",
         "description": "Hindistan regionlu UniPin hesabı üçün kod; ölkə və nominalı yoxlayın.",
         "alt": "UniPin — Hindistan",
-        "order": 57
+        "order": 58
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -22794,7 +23594,7 @@ const DATA = {
         "title": "Valorant — Türkiyə",
         "description": "Türkiyə regionlu Riot/Valorant hesabı üçün kod.",
         "alt": "Valorant — Türkiyə",
-        "order": 58
+        "order": 59
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -23040,7 +23840,7 @@ const DATA = {
         "title": "Valorant — ABŞ",
         "description": "ABŞ regionlu Riot/Valorant hesabı üçün kod.",
         "alt": "Valorant — ABŞ",
-        "order": 59
+        "order": 60
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -23442,7 +24242,7 @@ const DATA = {
         "title": "Valorant — Rusiya",
         "description": "Rusiya regionlu Riot/Valorant hesabı üçün kod.",
         "alt": "Valorant — Rusiya",
-        "order": 60
+        "order": 61
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -23844,7 +24644,7 @@ const DATA = {
         "title": "Valorant — Avropa",
         "description": "Avropa regionlu Riot/Valorant hesabı üçün kod.",
         "alt": "Valorant — Avropa",
-        "order": 61
+        "order": 62
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -24168,7 +24968,7 @@ const DATA = {
         "title": "Discord Nitro",
         "description": "Nitro Basic və Nitro fərqlidir. 1 ay / 1 il paket adından götürülür. Kodla aktivləşdirmə; hesab şifrəsi tələb olunmur.",
         "alt": "Discord Nitro",
-        "order": 62
+        "order": 63
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -24339,7 +25139,7 @@ const DATA = {
         "title": "Grand Theft Auto 6 — PS5",
         "description": "GTA 6-nı öz PSN hesabınıza avtomatik yükləyirsiniz.\n",
         "alt": "Grand Theft Auto 6 — PS5 banneri",
-        "order": 63
+        "order": 64
       },
       "flow": "whatsapp",
       "soldOut": false,
@@ -24451,7 +25251,7 @@ const DATA = {
         "title": "Grand Theft Auto 6 — Xbox",
         "description": "GTA 6-nı öz PSN hesabınıza avtomatik yükləyirsiniz.\n",
         "alt": "Grand Theft Auto 6 — Xbox banneri",
-        "order": 64
+        "order": 65
       },
       "flow": "whatsapp",
       "soldOut": false,
