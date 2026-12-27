@@ -40,7 +40,7 @@ export function createDeploymentRelay({target,send,report=console.error}){
    const options={method:req.method,headers,redirect:'manual',signal:controller.signal};
    const r=send?await send(url,{...options,...(!read?{body:Readable.toWeb(req),duplex:'half'}:{})}):read?await fetch(url,options):await sendWrite(url,options,req);
    clearTimeout(timer);for(const [name,value]of r.headers)if(!hop.has(name)&&name!=='set-cookie'&&(r.raw||name!=='content-encoding'&&name!=='content-length'))res.setHeader(name,value);
-   const cookies=r.headers.getSetCookie();if(cookies.length)res.setHeader('set-cookie',cookies);
+   const cookies=r.headers.getSetCookie?.()??(r.headers.has('set-cookie')?[r.headers.get('set-cookie')]:[]);if(cookies.length)res.setHeader('set-cookie',cookies);
    res.setHeader('X-Mirpanel-Region','frankfurt-via-legacy');res.statusCode=r.status;
    if(req.method==='HEAD'||!r.body)return res.end();await pipeline(Readable.fromWeb(r.body),res);
   }catch(error){

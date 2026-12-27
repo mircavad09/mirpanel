@@ -76,8 +76,8 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
   where (o.product_id=any($1::text[]) or exists(select 1 from jsonb_array_elements(case when jsonb_typeof(o.checkout_snapshot->'items')='array'
     then o.checkout_snapshot->'items' else '[]'::jsonb end) x where x->>'productId'=any($1::text[])))
   and (o.status is distinct from 'completed' ${relations.fields.includes('fulfillment_cancellation')?'or o.fulfillment_cancellation is not null':''}
-   or exists(select 1 from ${S}team_audit_log a where a.target=o.id::text and a.actor_id=$2::uuid and a.action in ('order.delivery','order.problem'))
-   ${relations.deliveries?`or exists(select 1 from ${S}customer_order_deliveries d where d.order_id=o.id and d.actor in ('seller:'||$2::uuid::text,'team-seller:'||$2::uuid::text))`:''})
+   or o.id::text in (select a.target from ${S}team_audit_log a where a.actor_id=$2::uuid and a.action in ('order.delivery','order.problem'))
+   ${relations.deliveries?`or o.id in (select d.order_id from ${S}customer_order_deliveries d where d.actor in ('seller:'||$2::uuid::text,'team-seller:'||$2::uuid::text))`:''})
   order by o.created_at desc,o.id desc`,[grants,account]);
  const scoped=[...new Map(rows.filter(o=>orderAllowed(o,grants)||mixedSpotify(o)).map(o=>[o.id,o])).values()];
  const ids=scoped.map(o=>o.id);

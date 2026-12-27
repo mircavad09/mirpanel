@@ -422,5 +422,5 @@ export function supportUpdateBanner(anchor,{hasPending,saveDraft}){
   saveDraft();
   location.reload();
  };
- return version=>{if(version)button.hidden=version==='sb-1';};
+ return version=>{if(version)button.hidden=version==='dp-1';};
 }

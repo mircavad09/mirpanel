@@ -18,8 +18,10 @@ export async function ensureReadyStockManagement(pool){
   add column if not exists review_original_cipher text;`);
 }
 export async function freeManagementClause(db,alias='u',installed,{includeReplacementHold=false}={}){
- const review=freeStockReviewClause(alias)+(includeReplacementHold?'':noReplacementHold(alias));
- return (installed??await managementInstalled(db))?review+` and not exists(select 1 from ${T} m where m.unit_id=${alias}.id and (m.deleted_at is not null or m.assignment_id is not null))`:review;
+ // Avoid serialising encrypted payloads just to check the optional review marker.
+ const columns=await db.query("select exists(select 1 from pg_attribute where attrelid=to_regclass($1) and attname='review_reason' and not attisdropped) reviewed,to_regclass($2) managed",[U,T]);
+ const review=(columns.rows[0]?.reviewed?' and '+alias+'.review_reason is null':'')+(includeReplacementHold?'':noReplacementHold(alias));
+ return (installed??columns.rows[0]?.managed)?review+` and not exists(select 1 from ${T} m where m.unit_id=${alias}.id and (m.deleted_at is not null or m.assignment_id is not null))`:review;
 }
 export const freeStockReviewClause=alias=>` and (to_jsonb(${alias})->>'review_reason') is null`;
 function decode(security,row){
