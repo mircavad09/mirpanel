@@ -14,7 +14,10 @@ test('customer and staff compare the current release and polling has no composer
  assert.equal(SUPPORT_CHAT_VERSION,browserVersion);
  assert.match(ui,/version===SUPPORT_CHAT_VERSION/);
  assert.doesNotMatch(readFileSync('mirpanel-admin/community/public/private-support-staff.js','utf8').split('export function supportSummaryPolling').at(-1),/outbox/);
- assert.match(readFileSync('mirpanel-admin/public/admin-topup-notification.js','utf8'),/!device.active[\s\S]{0,180}subscribe\(config.publicKey\)/);
+ const settings=readFileSync('mirpanel-admin/public/admin-topup-notification.js','utf8');
+ assert.match(settings,/!device.active&&restore&&!stopped&&authorized\)await subscribe\(config.publicKey,\{restoring:true\}\)/);
+ assert.match(settings,/Bildirişlər sönülüdür · Yandır/);
+ assert.match(settings,/if\(s&&explicit\)await s\.unsubscribe\(\)/);
 });
 test('redirect survives closure and newer conversations; retry after resolution reopens once',async()=>{
  const f=await supportAdminFixture(),{pool,ids}=f;

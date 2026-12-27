@@ -38,3 +38,16 @@ test('only content-addressed public assets may be cached; prices and HTML stay p
  for(const path of ['/stock-display-fix.js?v=dp1-home','/api/payments/shop/prices?v=dp1-home','/'])
   assert.match((await get(path)).headers.get('Cache-Control'),/no-store/,path);
 });
+
+test('first paint starts the private price read early and reserves the mobile purchase strip',async()=>{
+ const source=readFileSync('index.html','utf8');
+ const response=await onRequest({request:new Request('https://mirpanel.com/'),
+  next:async request=>new Response(request?'fixture':source,{headers:{'Content-Type':request?'text/javascript':'text/html'}})
+ });
+ const html=await response.text();
+ assert.match(html,/mirpanelHomePriceRequest=fetch\('\/api\/payments\/shop\/prices',\{credentials:'same-origin',cache:'no-store'/);
+ assert(html.indexOf('mirpanelHomePriceRequest=fetch')<html.indexOf('/app.js?v='));
+ assert(html.indexOf('/app.js?v=')<html.indexOf('/customer-pricing.js?v='));
+ assert.match(html,/#homePageView:not\(:has\(\.home-mobile-purchases:not\(\[hidden\]\)\)\)::before\{[^}]*height:44px/);
+ assert.match(readFileSync('customer-pricing.js','utf8'),/delete window\.mirpanelHomePriceRequest/);
+});
