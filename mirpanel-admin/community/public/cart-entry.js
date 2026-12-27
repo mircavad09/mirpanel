@@ -248,7 +248,11 @@ export async function startCartEntry(product,plan,{editLine=null,loadingDialog=n
     }else{
      const unverified=product.id==='pubg_mobile_uc_topup'&&result.state==='unavailable'&&result.allowCheckout===true;
      showCheck(result.state,unverified?'Hesab adı yoxlanmır, ID-ni diqqətlə yoxlayın':result.message||'Hesab yoxlanmadı.');
-     if(unverified)feedback.append(el('strong',clean[identifier]));
+     if(unverified){
+      const playerId=el('strong',clean[identifier]);
+      playerId.style.fontSize='20px';
+      feedback.append(playerId);
+     }
      if(result.state==='retry')feedback.append(button('Yenidən cəhd et',()=>schedule(0)));
     }
     if(result.allowCheckout===true&&(result.state==='unavailable'||result.state==='verified'&&result.name)){
