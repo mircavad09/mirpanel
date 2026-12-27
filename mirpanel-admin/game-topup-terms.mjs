@@ -1,6 +1,6 @@
 export function gameTopupTerms(product,fields){
  if(!fields.some(field=>field.key==='player_id'&&field.required))return null;
- const pubg=product.id==='pubg_mobile'||product.supplier?.gameId===4&&/^\d+\s+UC$/i.test(product.title);
+ const pubg=['pubg_mobile','pubg_mobile_uc_topup'].includes(product.id)||product.supplier?.gameId===4&&/^\d+\s+UC$/i.test(product.title);
  const packageOffer=['pubg_mobile_prime','pubg_mobile_elite_pass'].includes(product.id);
  const credit=packageOffer?'Seçilmiş paket':pubg?'UC':'Oyun valyutası';
  return {

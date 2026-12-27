@@ -40,6 +40,7 @@ export function maskedDetails(fields,value){return fields.filter(f=>Object.hasOw
 
 export function validateEpinbyDetails(fields,value,productId){
  const clean=validateDetails(fields,value);
+ if(productId==='pubg_mobile_uc_topup'&&!/^[0-9]+$/.test(clean.player_id||''))throw Error('Oyunçu ID yalnız rəqəmlərdən ibarət olmalıdır.');
  if(clean.telegram_username&&!/^@?[A-Za-z0-9_]{5,32}$/.test(clean.telegram_username))throw Error('Telegram istifadəçi adını düzgün yazın.');
  // Each supplier field defines its own length/options. Never coerce identifiers
  // to numbers or impose a shared game-specific ID length here.

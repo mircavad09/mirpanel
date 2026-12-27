@@ -1,5 +1,5 @@
 import {withRequestSignal,orderRequestMessage} from '/request-lifecycle.mjs?v=abort-compat-1';
-import {validateDetails,validateEpinbyDetails} from './checkout-fields.js?v=game-validation-1';
+import {validateDetails,validateEpinbyDetails} from './checkout-fields.js?v=pu-1';
 import {ensureCart} from '/cart-ready.js?v=v3a-efab4782db7cb3fd';
 import {ensureEntryStyles} from './entry-styles.js?v=epinby-recipient-20261203';
 import {readOrderTerms} from './order-terms-read.js?v=terms-read-1';
@@ -173,6 +173,7 @@ export async function startCartEntry(product,plan,{editLine=null,loadingDialog=n
    if(input.tagName==='INPUT')input.type=['email','tel'].includes(f.type)?f.type:'text';
    input.value=values[f.key]||'';if(renewalSource&&spotify&&f.key==='email'&&values.email)input.readOnly=true;input.required=f.required;input.autocomplete='off';input.spellcheck=false;input.autocapitalize='off';
    input.maxLength=f.digits||f.maxLength;input.minLength=f.minLength;input.placeholder=f.placeholder||f.label;input.setAttribute('aria-label',f.label);
+   if(product.id==='pubg_mobile_uc_topup'&&f.key==='player_id'){input.inputMode='numeric';input.pattern='[0-9]+';}
    if(f.digits){input.inputMode='numeric';input.pattern='[0-9]{'+f.digits+'}';input.addEventListener('input',()=>input.value=input.value.replace(/\D/g,'').slice(0,f.digits));}
    controls.set(f.key,input);label.append(caption);
    if(checksAccount&&f.key===identifier){
@@ -244,7 +245,9 @@ export async function startCartEntry(product,plan,{editLine=null,loadingDialog=n
      else feedback.append(el('strong','Hesab təsdiqləndi'),el('b',result.name),el('small',clean[identifier]));
      feedback.hidden=false;
     }else{
-     showCheck(result.state,result.message||'Hesab yoxlanmadı.');
+     const unverified=product.id==='pubg_mobile_uc_topup'&&result.state==='unavailable'&&result.allowCheckout===true;
+     showCheck(result.state,unverified?'Hesab adı yoxlanmır, ID-ni diqqətlə yoxlayın':result.message||'Hesab yoxlanmadı.');
+     if(unverified)feedback.append(el('strong',clean[identifier]));
      if(result.state==='retry')feedback.append(button('Yenidən cəhd et',()=>schedule(0)));
     }
     if(result.allowCheckout===true&&(result.state==='unavailable'||result.state==='verified'&&result.name)){
