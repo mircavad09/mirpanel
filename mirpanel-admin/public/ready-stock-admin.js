@@ -1,4 +1,4 @@
-import {createStockBrowser} from './ready-stock-browser.js?v=hs1-1';
+import {createStockBrowser} from './ready-stock-browser.js?v=nq-1';
 import {visiblePoll} from '/community-assets/visible-poll.js';
 import {openProblemStock} from './problem-stock-admin.js?v=xr-1';
 import {mountNetflixAccountRestock,attachPasswordVisibility} from './netflix-account-restock.js?v=visible-password-1';
@@ -60,6 +60,8 @@ export function roomEndDate(value,now=new Date()){
 export function mountReadyStock(host,api){
  if(mounts.has(host)){void mounts.get(host)();return;}
  const team=window.MirpanelTeam;
+ let linkedLegacyOrder=team?.role==='seller'?null:new URLSearchParams(location.search).get('netflixLegacyOrder');
+ if(!/^\d{1,20}$/.test(linkedLegacyOrder||''))linkedLegacyOrder=null;
  const deliveryReadOnly=['seller','staff'].includes(team?.role);
  const canWrite=section=>!team||team.role==='owner'||!!team.routes?.some(([method,path])=>method==='POST'&&new RegExp(path).test(endpoint+'/'+section));
  const salesReadOnly=!canWrite('sales'),messageReadOnly=!canWrite('message');
@@ -772,7 +774,13 @@ export function mountReadyStock(host,api){
    row.append(manual);
    if(value.blocked){
     row.netflixBlocked=value.blocked;
-    const reason=document.createElement('p');reason.setAttribute('role','status');reason.className='warningBox';reason.textContent=stockErrorText(value.blocked.reason,422);manual.append(reason);
+    const reason=document.createElement('p');reason.setAttribute('role','status');reason.className='warningBox';reason.textContent=stockErrorText(value.blocked.reason,422);
+    if(window.MirpanelTeam?.role!=='seller'&&value.blocked.orderCode){
+     const link=document.createElement('a'),code=encodeURIComponent(value.blocked.orderCode);
+     link.href=value.blocked.legacyOrder?'/admin.html?netflixLegacyOrder='+code+'#readyStock':'/admin.html?paymentOrder='+code+'#paymentOrders';
+     link.textContent='Sifarişi aç';link.target='_blank';link.rel='noopener';reason.append(' · ',link);
+    }
+    manual.append(reason);
     const clear=()=>{delete row.netflixBlocked;reason.remove();};
     for(const input of [email,row.querySelector('[name=name]')])input.addEventListener('input',clear,{once:true});
    }
@@ -887,6 +895,11 @@ export function mountReadyStock(host,api){
   try{const next=await request,p=product.value,i=plan.value;showRooms(next.netflixRooms,next.netflixSheetManual??[],true,next.netflixSheetQueue);rememberDraft();savedAccounts=next.accounts||[];soldHistory=next.soldHistory||[];products=next.products;loaded=true;product.replaceChildren(...products.map(x=>new Option(x.title,x.id)));if(products.some(x=>x.id===p))product.value=p;fillPlans(i);renderProducts();renderPlan();if(focusIndex>=0&&focused.name)messageList.children[focusIndex]?.querySelector('[name='+CSS.escape(focused.name)+']')?.focus({preventScroll:true});showReadError(false);}
   catch{showReadError(true);}
   finally{if(read===request)read=null;retry.disabled=false;controls();}
+  if(linkedLegacyOrder&&products.some(p=>p.id==='netflix')){
+   if(product.value!=='netflix'){product.value='netflix';fillPlans(lastPlan.get('netflix'));renderPlan();}
+   tabButtons.find(b=>b.dataset.hsTab==='view')?.click();
+   stockBrowser.openSold(linkedLegacyOrder);linkedLegacyOrder=null;
+  }
  }
  async function send(type,retried=false){
   if(busy||pending&&pending.type!==type||type==='sales'&&salesReadOnly||type==='message'&&messageReadOnly)return;

@@ -188,11 +188,29 @@ async function saveRoomBatches(pool,security,secret,actor,batches){
 export async function saveNetflixRooms(pool,security,secret,actor,input){
  return saveRoomBatches(pool,security,secret,actor,[parseRoomBatch(input)]);
 }
-async function checkDirectRelease(c,id){
+const roomMonthsAz=['yanvar','fevral','mart','aprel','may','iyun','iyul','avqust','sentyabr','oktyabr','noyabr','dekabr'];
+const roomMonthsEn=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+export function netflixRoomBlock(room,actor){
+ const seller=/^(?:team-seller|seller):/.test(actor);
+ const date=room.period?.expiresOn;
+ const match=/^\d{4}-(\d{2})-(\d{2})$/.exec(date||'');
+ const month=Number(match?.[1])-1,day=Number(match?.[2]);
+ if(seller)return {reason:roomMonthsEn[month]?`This room is still in use until ${day} ${roomMonthsEn[month]}.`:'This room is still in use.'};
+ const candidate=room.order_code||room.legacy_order_number;
+ const orderCode=/^[A-Z0-9-]{1,40}$/.test(candidate||'')?candidate:null;
+ const item=room.checkout_snapshot?.items?.[room.line_index];
+ const months=Number(item?.durationMonths??room.legacy_months??room.period?.months??room.duration_months);
+ const plan=months>0?`${months} ay`:room.legacy_plan_name||item?.planName;
+ const name=room.room_name==='2'?'2-ci otaq':`Otaq ${room.room_name}`;
+ const reason=[orderCode?`${name} №${orderCode} sifarişindədir`:`${name} müştəriyə ayrılıb`,plan,
+  roomMonthsAz[month]?`${day} ${roomMonthsAz[month]}${month===3?'ə':'a'} qədər`:null].filter(Boolean).join(' · ');
+ return {reason,...(orderCode?{orderCode,...(!room.order_code?{legacyOrder:true}:{})}:{})};
+}
+async function checkDirectRelease(c,id,actor){
  const [r]=await roomStates(c,{roomId:id,lock:true});
  if(!r||r.synthetic)return {reason:'Otaq satışa uyğun stokda deyil.'};
  if(r.held)return {reason:'Otaq aktiv sifariş üçün rezervdədir.'};
- if(r.active)return {reason:'Otaq müştəriyə ayrılıb və ödənilmiş müddəti davam edir.'};
+ if(r.active)return netflixRoomBlock(r,actor);
  const assigned=r.delivery_id||r.legacy_assignment_id;
  if(assigned&&!r.period?.expiresOn)return {reason:'Otağın əvvəlki sifarişi və ödənilmiş son tarixi təsdiqlənməyib.'};
  let past=null;
@@ -222,9 +240,9 @@ async function upsertDirectRooms(c,security,secret,actor,b){
  const key=digest(secret,['netflix-room-account',b.email.toLowerCase()]);
  const fingerprint=digest(secret,['netflix-direct-stock',b]);
  const action='netflix.direct_stock_saved';
- const {rows:[previous]}=await c.query("select metadata from public.payment_audit_log where action=$1 and entity_id=$2 order by created_at desc limit 1",[action,b.requestId]);
+ const {rows:[previous]}=await c.query("select actor_ref,metadata from public.payment_audit_log where action=$1 and entity_id=$2 order by created_at desc limit 1",[action,b.requestId]);
  if(previous){
-  if(previous.metadata.fingerprint!==fingerprint)throw fail(409,'Bu sorğu fərqli məlumatla artıq istifadə olunub.');
+  if(previous.metadata.fingerprint!==fingerprint||/^(?:team-seller|seller):/.test(actor)&&previous.actor_ref!==actor)throw fail(409,'Bu sorğu fərqli məlumatla artıq istifadə olunub.');
   return {...previous.metadata.result,replayed:true};
  }
  const {rows:[oldRequest]}=await c.query(`select fingerprint from ${G} where id=$1`,[b.requestId]);
@@ -255,12 +273,12 @@ async function upsertDirectRooms(c,security,secret,actor,b){
   }));
   const targetGroups=new Set();
   for(const room of b.rooms){
-   const block=reason=>result.blocked.push({roomIndex:b.rooms.indexOf(room),reason});
+   const block=detail=>result.blocked.push({roomIndex:b.rooms.indexOf(room),...(typeof detail==='string'?{reason:detail}:detail)});
    const saved=current.find(r=>r.room_key===room.key);
    let released=null;
    if(saved&&!saved.sellable){
-    const state=await checkDirectRelease(c,saved.id);
-    if(!state.room){block(state.reason);continue;}
+    const state=await checkDirectRelease(c,saved.id,actor);
+    if(!state.room){block(state);continue;}
     released=state.room;
    }
    const groupId=saved?.group_id??candidates.find(g=>accounts.get(g.id).password===b.password)?.id??(candidates.length===1?candidates[0].id:null);

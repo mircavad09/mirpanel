@@ -115,6 +115,8 @@ const checks=[
  ['scripts/test-wallet-shell.mjs'],
  ['--test','tests/regression/order-plan-stop.test.mjs'],
  ['--test','tests/regression/netflix-monthly-refund-quote.test.mjs'],
+ ['--test','tests/regression/netflix-room-block-details.test.mjs'],
+ ['scripts/test-netflix-direct-ready-stock.mjs'],
  ['scripts/test-scheduled-renewal-transition-postgres.mjs']
 ];
 if(!process.env.MIRPANEL_SHOP_TEST_PORT)throw Error('Disposable loopback PostgreSQL port required (MIRPANEL_SHOP_TEST_PORT)');
