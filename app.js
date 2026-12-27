@@ -820,7 +820,7 @@ const DATA = {
       "seoRelatedKeywords": " CapCut Pro Azərbaycan, CapCut qiyməti",
       "seoKeywords": "CapCut Pro almaq, CapCut Pro Azərbaycan, CapCut qiyməti",
       "seoContent": "CapCut Pro video montajı üçün premium hesab təklifidir. Qısa müddətli və aylıq paketləri eyni səhifədə görüb ümumi qiymətlərini müqayisə edə bilərsiniz.",
-      "seoUpdatedAt": "2026-12-09T00:13:29.940Z",
+      "seoUpdatedAt": "2026-12-27T11:50:17.543Z",
       "seoIndex": true,
       "includeInSitemap": true,
       "seoOgTitle": "CapCut Pro almaq | Qiymət və paketlər — MirPanel",
@@ -916,10 +916,11 @@ const DATA = {
           "active": true,
           "bestValue": false,
           "stockIdentityId": null,
-          "label": "1 Ay (endirim)",
+          "label": "1 Ay (0-500 AI kredit)",
           "months": 1,
           "price": 4.99,
-          "regularPrice": 20
+          "regularPrice": 20,
+          "pricingId": "bac66609-6819-4069-8590-494c14140236"
         }
       ],
       "orderConfirmation": {
@@ -4516,10 +4517,10 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_8065",
           "active": true,
+          "pricingId": "07a1f2fe-c1d7-4ba9-a16a-432080e320e3",
           "label": "PUBG Mobile 10 UC",
           "months": 1,
-          "price": 0.45,
-          "pricingId": "07a1f2fe-c1d7-4ba9-a16a-432080e320e3"
+          "price": 0.45
         },
         {
           "stockSignature": "e96efad9547d5c5935ff86d04dfe6c3abfe17856e682eba8e7d38df3ff53fee8",
@@ -4558,10 +4559,10 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_8066",
           "active": true,
+          "pricingId": "2505bc20-1427-44d9-8a41-34f10f49c0fb",
           "label": "PUBG Mobile 30 UC",
           "months": 1,
-          "price": 1.09,
-          "pricingId": "2505bc20-1427-44d9-8a41-34f10f49c0fb"
+          "price": 1.09
         },
         {
           "stockSignature": "7e19f6436c15e3b3b7a738fd3fa4a44e319cde6c6e1e9e5921c7f0d35db84f1e",
@@ -4600,10 +4601,10 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_8067",
           "active": true,
+          "pricingId": "2f9e8e42-c64b-4d90-8274-86c9113db60a",
           "label": "PUBG Mobile 60 UC",
           "months": 1,
-          "price": 1.77,
-          "pricingId": "2f9e8e42-c64b-4d90-8274-86c9113db60a"
+          "price": 1.77
         },
         {
           "stockSignature": "be1e357412478446c15dbc514400a6ef349848f429c86326bc35e494f91e96eb",
@@ -4642,10 +4643,10 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_8068",
           "active": true,
+          "pricingId": "3ca8dbac-35f1-4cf5-8948-95034eeda216",
           "label": "PUBG Mobile 120 UC",
           "months": 1,
-          "price": 3.49,
-          "pricingId": "3ca8dbac-35f1-4cf5-8948-95034eeda216"
+          "price": 3.49
         },
         {
           "stockSignature": "bc1d0afbe49fd697e2c608e3d07792780c99f40293a1fc18a8c05c4aa4b85065",
@@ -4684,10 +4685,10 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_8069",
           "active": true,
+          "pricingId": "935ce81c-5405-4205-8332-ea25c0fd7d29",
           "label": "PUBG Mobile 180 UC",
           "months": 1,
-          "price": 5.19,
-          "pricingId": "935ce81c-5405-4205-8332-ea25c0fd7d29"
+          "price": 5.19
         },
         {
           "stockSignature": "ba2b67371389670ba6094a08f2a7fa1f11b8a02c89d5a69a70889c6e17dfc9fc",
@@ -4726,10 +4727,10 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_8070",
           "active": true,
+          "pricingId": "8b0fab56-0bdf-47ee-9533-406b5be8d7c4",
           "label": "PUBG Mobile 325 UC",
           "months": 1,
-          "price": 8.52,
-          "pricingId": "8b0fab56-0bdf-47ee-9533-406b5be8d7c4"
+          "price": 8.52
         },
         {
           "stockSignature": "112ad3c8c19e7470e1b4096fce7b415a8d6dff24de2d47e071f6c4b157ca27e5",
@@ -4768,10 +4769,10 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_8071",
           "active": true,
+          "pricingId": "d7b29059-0053-4639-b7e3-b7bc37d5a861",
           "label": "PUBG Mobile 385 UC",
           "months": 1,
-          "price": 10.19,
-          "pricingId": "d7b29059-0053-4639-b7e3-b7bc37d5a861"
+          "price": 10.19
         },
         {
           "stockSignature": "e2f0d8c4e6c369355c95abf6769ee294a2149bbea9a3f5a680470e5cffd948b1",
@@ -4810,10 +4811,10 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_8072",
           "active": true,
+          "pricingId": "57920137-9e07-4d1a-8818-231217cf19dd",
           "label": "PUBG Mobile 660 UC",
           "months": 1,
-          "price": 16.81,
-          "pricingId": "57920137-9e07-4d1a-8818-231217cf19dd"
+          "price": 16.81
         },
         {
           "stockSignature": "44d4e50bca405e25ea39d903a2d7529c2f522685d324b99b8a702f17c0c51ad3",
@@ -4852,10 +4853,10 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_8073",
           "active": true,
+          "pricingId": "fce86fd8-3766-449b-8ff3-13803cde2c7e",
           "label": "PUBG Mobile 720 UC",
           "months": 1,
-          "price": 18.49,
-          "pricingId": "fce86fd8-3766-449b-8ff3-13803cde2c7e"
+          "price": 18.49
         },
         {
           "stockSignature": "5c939777147fadb9e388d972770c0ac527e8e9792d9cdbf22e7d511fc37d84aa",
@@ -4894,10 +4895,10 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_8074",
           "active": true,
+          "pricingId": "0bc8664b-b981-466a-b45e-2e06f2a7ac07",
           "label": "PUBG Mobile 985 UC",
           "months": 1,
-          "price": 24.99,
-          "pricingId": "0bc8664b-b981-466a-b45e-2e06f2a7ac07"
+          "price": 24.99
         },
         {
           "stockSignature": "1ecad8e459f17a617097f3faeb0e90635140b0a5e89664d548dd22074ee38a5d",
@@ -4936,10 +4937,10 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_8075",
           "active": true,
+          "pricingId": "d95e4398-ce0d-4b28-a564-0a986e267a23",
           "label": "PUBG Mobile 1320 UC",
           "months": 1,
-          "price": 33.29,
-          "pricingId": "d95e4398-ce0d-4b28-a564-0a986e267a23"
+          "price": 33.29
         },
         {
           "stockSignature": "5b1caebb43426e45504c3cc4c5ac5e9b92cff8f138cda65bbafc79b2435cadb5",
@@ -4978,10 +4979,10 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_8076",
           "active": true,
+          "pricingId": "294ce6e8-84d7-4638-9558-cdbdff51001e",
           "label": "PUBG Mobile 1800 UC",
           "months": 1,
-          "price": 41.99,
-          "pricingId": "294ce6e8-84d7-4638-9558-cdbdff51001e"
+          "price": 41.99
         },
         {
           "stockSignature": "9df02e9bc6e98898ca59e774cc1a6c6d6e181ffa1e10d655f82ae21d8854b49a",
@@ -5020,10 +5021,10 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_8077",
           "active": true,
+          "pricingId": "05fef967-f257-46f6-a4ed-9216ebed2736",
           "label": "PUBG Mobile 1920 UC",
           "months": 1,
-          "price": 44.89,
-          "pricingId": "05fef967-f257-46f6-a4ed-9216ebed2736"
+          "price": 44.89
         },
         {
           "stockSignature": "242b8f348eb3f5442fa4942f71b6efce70828352157790152485019b143ab130",
@@ -5062,10 +5063,10 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_8078",
           "active": true,
+          "pricingId": "a3078051-a7d2-4ba7-9bc9-1cbf61176e94",
           "label": "PUBG Mobile 2460 UC",
           "months": 1,
-          "price": 58.19,
-          "pricingId": "a3078051-a7d2-4ba7-9bc9-1cbf61176e94"
+          "price": 58.19
         },
         {
           "stockSignature": "0ccb57e1db4674350c4368d58cf7db898e6cac8ed40f609e9787641d4588eb0e",
@@ -5104,10 +5105,10 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_8079",
           "active": true,
+          "pricingId": "4181e56f-f6f9-4a56-8e83-5cb1cb2bde39",
           "label": "PUBG Mobile 3850 UC",
           "months": 1,
-          "price": 81.92,
-          "pricingId": "4181e56f-f6f9-4a56-8e83-5cb1cb2bde39"
+          "price": 81.92
         },
         {
           "stockSignature": "8df30e2f1815b177faaa7d9f13ee8e975eb65258849fd4c3083de91b0b72df0a",
@@ -5146,10 +5147,10 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_8080",
           "active": true,
+          "pricingId": "e0fa229a-36f9-49f1-a12e-2c07c153b569",
           "label": "PUBG Mobile 5650 UC",
           "months": 1,
-          "price": 123.9,
-          "pricingId": "e0fa229a-36f9-49f1-a12e-2c07c153b569"
+          "price": 123.9
         },
         {
           "stockSignature": "51ce6c229e466d214732bc9c4d5246ef98a56a980d075f2000e3c506fae93780",
@@ -5188,10 +5189,10 @@ const DATA = {
           "packageKind": "topup",
           "id": "epinby_8081",
           "active": true,
+          "pricingId": "60909b58-26bb-4bbe-aacc-1ccccfb058fa",
           "label": "PUBG Mobile 8100 UC",
           "months": 1,
-          "price": 169.99,
-          "pricingId": "60909b58-26bb-4bbe-aacc-1ccccfb058fa"
+          "price": 169.99
         }
       ],
       "orderConfirmation": {
