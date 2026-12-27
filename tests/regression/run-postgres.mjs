@@ -34,6 +34,7 @@ const checks=[
  ['--test','tests/regression/support-link-categories.test.mjs'],
  ['--test','tests/regression/support-link-compatibility.test.mjs'],
  ['--test','tests/regression/support-header-orders-q.test.mjs'],
+ ['--test','tests/regression/sf1-support.test.mjs'],
  ['--test','tests/regression/owner-team-page.test.mjs'],
  ['--test','tests/regression/owner-team-fit.test.mjs'],
  ['--test','tests/regression/support-send-reliability.test.mjs'],

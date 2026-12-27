@@ -1,14 +1,14 @@
 import {visiblePoll} from './visible-poll.js';
-import {orderChatCard,createNoticeMotion,createNoticeWave} from './order-chat-cards.js?v=sb-1';
-import {openSupportOrders,supportDate} from './support-orders.js?v=support-q-1';
-import {supportProfilePanel} from './support-profile-panel.js?v=support-q-1';
+import {orderChatCard,createNoticeMotion,createNoticeWave} from './order-chat-cards.js?v=sf-1';
+import {openSupportOrders,supportDate} from './support-orders.js?v=sf-1';
+import {supportProfilePanel} from './support-profile-panel.js?v=sf-1';
 import {supportLiveFeed} from './support-live-client.js?v=support-admin-20261128';
-import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=dp-1';
+import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=sf-1';
 import {staffSupportDay} from './support-staff-display.js?v=support-q-1';
 import {supportOutbox} from './support-outbox.js?v=support-send-p-1';
 import {createSupportNotifier} from './support-notifications.js?v=bd-2';
 import {linkify} from './support-linkify.js?v=1';
-import {typingBubble,typingReporter} from './support-typing.js?v=ps-1';
+import {typingBubble,typingReporter} from './support-typing.js?v=sf-1';
 const el=(t,text,cls)=>{const n=document.createElement(t);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const filterLabels={all:'Hamısı',unread:'Oxunmamış',problems:'Problemli'};
 const audienceLabels={all:'Hamısı',newcustomers:'Yeni müştərilər',ordered:'Sifariş edənlər'};
@@ -59,7 +59,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
  if(root.dataset.supportDesk)return;root.dataset.supportDesk='true';root.classList.add('private-support-desk','ps-staff-chat');if(admin)root.classList.add('ps-admin-desk');
  const meta=document.querySelector('meta[name=viewport]');
  if(meta&&!meta.content.includes('interactive-widget='))meta.content+=',interactive-widget=resizes-content';
- if(!document.querySelector('link[data-private-support]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=sb-1';css.dataset.privateSupport='';document.head.append(css);}
+ if(!document.querySelector('link[data-private-support]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/private-support.css?v=sf-1';css.dataset.privateSupport='';document.head.append(css);}
  const status=el('p','','ps-status'),head=el('header'),filters=el('nav',null,'ps-filters'),layout=el('div',null,'ps-layout'),queue=el('section',null,'ps-queue'),detail=el('section',null,'ps-detail');head.append(el('h2','Canlı dəstək'),el('span','● Canlı','ps-live'));const searchBox=el('div',null,'ps-search'),searchInput=el('input');searchInput.type='search';searchInput.maxLength=80;searchInput.placeholder='Ad, e-poçt və ya sifariş №';searchInput.setAttribute('aria-label',searchInput.placeholder);searchInput.autocomplete='off';searchBox.append(smallIcon('M20 20l-4-4M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0'),searchInput);head.append(searchBox);
  const bar=el('div',null,'ps-filter-bar'),dropdown=el('details',null,'ps-audience'),filterSummary=el('summary'),audienceText=el('span','Filtr: Hamısı ▾'),filterMenu=el('div',null,'ps-audience-menu'),hint=el('p','Bütün söhbətlər, ən yenisi üstdə.','ps-filter-hint');
  filterSummary.append(smallIcon('M4 5h16l-6 8v6l-4-2v-4z'),audienceText);
@@ -416,6 +416,10 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
     }
     for(const m of [...d.messages,...changes])if(m.seq&&(!changes.includes(m)||messages.has(m.id)))messages.set(m.id,m);
     d.more=historyMore;d.revision=nextRevision;d.overview??=thread?.overview;d.orderEvents??=thread?.orderEvents;
+    if(d.readOrderEvents?.length&&d.orderEvents){
+     const read=new Set(d.readOrderEvents);
+     d.orderEvents=d.orderEvents.map(event=>read.has(event.id)?{...event,customerRead:true}:event);
+    }
    }
    thread=d;
    if(d.thread.status==='closed'&&full)updateView(null);

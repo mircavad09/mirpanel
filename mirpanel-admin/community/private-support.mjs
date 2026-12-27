@@ -5,11 +5,13 @@ import {recordAdminSupportPush} from '../admin-support-push.mjs';
 import {teamAuthors,ownerAuthor,supportOperator,supportSessionAuthor} from '../team/team-v2.mjs';
 import {readDeliveredAccounts} from "../admin-delivered-accounts.mjs";
 import {problemChoices,requireProblemPrompt,saveProblemReport,reconcileProblemReports,resolveProblemReports,resolveWorkingAccount} from "./support-problem-form.mjs";
-import {adminOrderChatTimeline,resolveOrderChatReply} from './order-chat.mjs';
+import {adminOrderChatTimeline,resolveOrderChatReply,latestOrderReceipts,orderReceiptChanges} from './order-chat.mjs';
 import {orderNoticeQuote} from './public/order-notice-title.js';
 import {avatarSource} from './public/avatar-stickers.js';
 import {adminCustomerOrder,adminOrderSummary,supportOrderSummary} from './admin-customer-order.mjs';
 import {deliveryRecords,deliveryLines,paid} from './order-delivery.mjs';
+import {liveDeliverySQL} from './delivery-credentials.mjs';
+import {supportCurrentTerms,supportCompletionNames} from './support-order-facts.mjs';
 import {ensureSchema} from './schema-setup.mjs';
 import {supportFile} from './support-media.mjs';
 import {readFile} from 'node:fs/promises';
@@ -371,7 +373,7 @@ export async function supportCustomer(pool,identity,action,b={},q={}, {loadCatal
   else if(['upload','file'].includes(action))result=await media(c,t,action,b,q,'customer');
   else if(action==='thread'&&q.problemPrompt){await requireProblemPrompt(c,t,q.problemPrompt);result={orders:await problemChoices(c,identity.userId,loadCatalog)};}
   else if(action==='thread')result=await transcript(c,t,q,viewer);
-  else if(action==='read'){await readAck(c,t,b.seq);result={ok:true,unread:Number((await c.query(`select count(*) n from ${S}support_messages m join ${S}support_threads t on t.id=m.thread_id where (t.user_id=$1 or (t.user_id is null and t.guest_hash=$2)) and (m.sender in ('staff','bot') or m.request_hash='${TOPUP_CHAT}') and m.seq>t.customer_read_seq`,[identity.userId,identity.guestHash])).rows[0].n)};}
+  else if(action==='read'){await readAck(c,t,b.seq);result={ok:true,customerReadSeq:String(t.customer_read_seq),unread:Number((await c.query(`select count(*) n from ${S}support_messages m join ${S}support_threads t on t.id=m.thread_id where (t.user_id=$1 or (t.user_id is null and t.guest_hash=$2)) and (m.sender in ('staff','bot') or m.request_hash='${TOPUP_CHAT}') and m.seq>t.customer_read_seq`,[identity.userId,identity.guestHash])).rows[0].n)};}
   else if(action==='send'&&b.messageAction!==undefined){await requireAllowed(c,identity.userId);result=await messageAction(c,t,b,viewer);}
   else if(action==='send'&&b.problemReport){
    if(t.status==='closed')throw fail(409,'Yazışma bağlanıb.');
@@ -586,10 +588,18 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
     select (select jsonb_agg(paged) from paged) threads,
      jsonb_build_object('all',count(distinct customer_identity),'buyers',count(distinct customer_identity) filter(where buyer),'unanswered',count(distinct customer_identity) filter(where unanswered),'problems',count(distinct customer_identity) filter(where problem is not null or redirected),'unread',count(distinct customer_identity) filter(where unread>0),'redirected',count(distinct customer_identity) filter(where redirected),'newcustomers',count(distinct customer_identity) filter(where not buyer),'ordered',count(distinct customer_identity) filter(where buyer)) counts from matching where ($3='all' or status=$3 or ($5='problems' and redirected)) and searched
    `,[role.owner,actor,status,(page-1)*size,filter,!!role.scoped,true,search,size+1,audience]);
-   const threads=(matched.rows[0].threads||[]).map(({avatar_path,...thread})=>{
+   const rows=matched.rows[0].threads||[];
+   const receipts=role.owner||role.orders?await latestOrderReceipts(c,[...new Set(rows.filter(t=>t.user_id&&(role.owner||!t.assigned_to||t.assigned_to===actor)).map(t=>t.user_id))]):new Map();
+   const threads=rows.map(({avatar_path,...thread})=>{
     if(!role.owner&&thread.assigned_to&&thread.assigned_to!==actor){
      return {id:thread.id,status:thread.status,assigned_to:thread.assigned_to,assignee:thread.assignee,
       updated_at:thread.updated_at,redirected:thread.redirected,customer:'Yazışma · '+thread.id.slice(0,8)};
+    }
+    const receipt=receipts.get(thread.user_id);
+    if(receipt&&(!thread.last_message_at||+new Date(receipt.event_at)>=+new Date(thread.last_message_at))&&
+     (!thread.notice_at||+new Date(receipt.event_at)>=+new Date(thread.notice_at))){
+     thread.notice_body=receipt.kind==='completed'?'Sifariş tamamlandı':'Ödəniş qəbul edildi';
+     thread.notice_at=receipt.event_at;thread.notice_read=receipt.read;
     }
     if(adminTimeline&&role.owner){
      const listAvatarUrl=thread.user_id&&/^[a-f0-9-]{36}\.webp$/.test(avatar_path||'')
@@ -635,23 +645,29 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
    result.redirected=!!(await c.query(`select ${supportRedirected()} redirected from ${S}support_threads t where t.id=$1`,[t.id])).rows[0]?.redirected;
    if(overview)result.overview={...overview,registeredAt:profile?.registered_at};
    if(overview&&!adminTimeline)result.orderEvents=await adminOrderChatTimeline(c,t.user_id);
+   else if(!adminTimeline&&canViewOrders)result.readOrderEvents=await orderReceiptChanges(c,t.user_id);
   }
   else if(action==='orders'){if(!role.owner&&!role.orders)throw fail(403,'Sifariş icazəsi bağlıdır.');if(!t.user_id)throw fail(403,'Qonaq müraciətində sifariş sahibi təsdiqlənməyib. Müştəri öz hesabına daxil olmalıdır.');const page=Number(q.page||1);if(!Number.isSafeInteger(page)||page<1||page>10000)throw fail(400,'Səhifə düzgün deyil.');
-   const hasSubscriptions=(await c.query("select to_regclass('mirpanel_community.subscription_renewals') present")).rows[0]?.present;
-   const activeIds=hasSubscriptions?[...new Set((await problemChoices(c,t.user_id)).filter(x=>x.state==='active').map(x=>x.orderId))]:[];
-   const filter=['all','active','cancelled'].includes(q.filter)?q.filter:'all';
-   const cancelled="(o.status in ('cancelled','canceled') or (o.fulfillment_cancellation->>'full')='true')";
-   const counts=(await c.query(`select count(*)::int "all",count(*) filter(where o.id=any($2::uuid[]))::int active,
-    count(*) filter(where ${cancelled})::int cancelled from public.payment_orders o
-    join ${S}community_order_owners l on l.order_id=o.id where l.user_id=$1`,[t.user_id,activeIds])).rows[0];
-   const orders=(await c.query(`select o.id,o.order_code,o.product_id,o.product_title,o.plan_name,o.quantity,o.amount,o.currency,
+   const {activeIds}=await supportCurrentTerms(c,t.user_id);
+   const filter=['all','active','ended','cancelled'].includes(q.filter)?q.filter:'all';
+   const scope=`select o.id,case
+    when o.status in ('cancelled','canceled','rejected','expired','failed','refunded','returned') or o.fulfillment_cancellation->>'full'='true' then 'cancelled'
+    when not(o.id=any($2::uuid[])) and (o.status='completed' or o.completed_at is not null or
+     (o.payment_confirmed and o.status in ('approved','reviewing') and
+      (select coalesce(sum(d.quantity),0) from ${S}customer_order_deliveries d where d.order_id=o.id and ${liveDeliverySQL('d')})>=coalesce(o.quantity,1))) then 'ended'
+    else 'active' end bucket from public.payment_orders o
+    join ${S}community_order_owners l on l.order_id=o.id where l.user_id=$1`;
+   const counts=(await c.query(`with scoped as (${scope})
+    select count(*)::int "all",count(*) filter(where bucket='active')::int active,
+    count(*) filter(where bucket='ended')::int ended,count(*) filter(where bucket='cancelled')::int cancelled from scoped`,[t.user_id,activeIds])).rows[0];
+   const orders=(await c.query(`with scoped as (${scope})
+    select o.id,o.order_code,o.product_id,o.product_title,o.plan_name,o.quantity,o.amount,o.currency,
     o.created_at,o.status,o.completed_at,o.payment_confirmed,o.checkout_snapshot,o.fulfillment_cancellation,
     to_jsonb(o)->>'service_expires_on' service_expires_on,to_jsonb(o)->>'plan_stopped_at' plan_stopped_at
-    from public.payment_orders o
-    join ${S}community_order_owners l on l.order_id=o.id where l.user_id=$1 and ($4='all' or $4='active' and o.id=any($3::uuid[]) or $4='cancelled' and ${cancelled})
-    order by (o.id::text=$5) desc,(o.id=any($3::uuid[])) desc,o.created_at desc,o.id desc limit 21 offset $2`,[t.user_id,(page-1)*20,activeIds,filter,q.focus||''])).rows;
+    from scoped join public.payment_orders o on o.id=scoped.id where ($4='all' or scoped.bucket=$4)
+    order by (o.id::text=$5) desc,(o.id=any($2::uuid[])) desc,o.created_at desc,o.id desc limit 21 offset $3`,[t.user_id,activeIds,(page-1)*20,filter,q.focus||''])).rows;
    const ids=orders.slice(0,20).map(x=>x.id);
-   const records=await deliveryRecords(c,ids),replaced=new Set();
+   const records=await deliveryRecords(c,ids),completers=await supportCompletionNames(c,ids),replaced=new Set();
    const catalog=ids.length&&loadCatalog?await loadCatalog().catch(()=>null):null;
    const artwork=new Map((catalog?.products||[]).map(p=>[p.id,p.image]));
    if(role.owner&&!teamId&&ids.length&&(await c.query("select to_regclass('mirpanel_community.problem_stock_deliveries') present")).rows[0]?.present){
@@ -662,7 +678,8 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
      const summary=supportOrderSummary(o,records.filter(r=>r.order_id===o.id));
      const items=summary.items.map((item,i)=>({...item,product:item.product||deliveryLines(o)[i]?.title||o.product_title,
       image:item.image||artwork.get(deliveryLines(o)[i]?.productId)||null}));
-     return {...summary,items,hasReplacement:replaced.has(o.id),canViewDetails:role.owner||!!role.credentials&&paid(o),paymentConfirmed:paid(o)};
+     const completedBy=summary.presentation.state==='completed'?[...completers.get(o.id)||[]].join(', '):null;
+     return {...summary,items,completedBy,hasReplacement:replaced.has(o.id),canViewDetails:role.owner||!!role.credentials&&paid(o),paymentConfirmed:paid(o)};
     })};}
   else if(action==='read'){await readAck(c,t,b.seq,actor);await pushState('read',{thread:t.id,lastSeq:seq(b.seq)});result={ok:true};}
   else if(action==='assist-context'){result=await assistContext(c,t);}

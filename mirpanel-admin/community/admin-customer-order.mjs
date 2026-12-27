@@ -13,6 +13,7 @@ import {orderPresentation} from '../../order-card-presentation.mjs';
 import {customerOrderConfirmed} from '../customer-order-eligibility.mjs';
 import {orderSubscriptionExpired} from './subscription-expiry.mjs';
 import {orderWarrantyEnd} from '../order-warranty.mjs';
+import {supportExpiryDetails,supportCurrentTerms} from './support-order-facts.mjs';
 const fail=(status,message)=>Object.assign(Error(message),{status});
 const uuid=id=>typeof id==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id);
 export const statusLabels={completed:'Tamamlandı',preparing:'Təhvil gözlənilir',reviewing:'Ödəniş yoxlanılır',cancelled:'Ləğv edildi',canceled:'Ləğv edildi',rejected:'Rədd edildi',expired:'Vaxtı bitdi',new_receipt_requested:'Yeni çek gözlənilir',pending:'Ödəniş gözlənilir',approved:'Ödəniş təsdiqləndi'};
@@ -144,11 +145,12 @@ export async function adminCustomerOrder(pool,security,userId,orderId,{client=nu
    customerFields,customerFieldsRestricted:limitedCredentials,deliveries,cancellation:cancellation||o.rejection_reason?{reason:cancellation?.reason||o.rejection_reason,lines:cancellation?.lines?.map(x=>({index:x.index,quantity:x.quantity})),requestedCents:cancellation?.refundCents??null,refundStatus:cancellation?.refundStatus||null}:null,
    refundedCents:refund?Number(refund.cents):0};
   if(supportView){
+   const {terms}=await supportCurrentTerms(c,userId);
+   const expiries=supportExpiryDetails(o,terms);
    result.items=result.items.map((item,i)=>{
     const saved=snapshots[i]||{},last=records.filter(r=>r.line_index===i).at(-1)?.delivered_at;
-    const original=Number(saved.oldUnitCents??saved.standardUnitCents),actual=Number(item.unitCents);
     return {...item,warrantyUntil:last?orderWarrantyEnd({...saved,label:item.package},last):null,
-     ...(Number.isSafeInteger(original)&&original>actual&&item.unitCents!=null?{savingsCents:(original-actual)*Number(item.quantity||1)}:{})};
+     ...(expiries[i]!==undefined?{supportExpiresOn:expiries[i]}:{})};
    });
   }
   if(!limitedCredentials)result.replacements=await supportReplacementHistory(c,security,userId,orderId);
