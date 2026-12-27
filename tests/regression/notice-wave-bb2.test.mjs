@@ -79,7 +79,9 @@ for(const width of [320,390,1280])for(const admin of [false,true])test(`${admin?
   balanceEvents=[topup('rejected',at(6))];await refresh();await page.getByText('Balans ləğv edildi',{exact:true}).waitFor();await assertHeader();assert.equal(await ring().count(),1);assert.equal(await ring().evaluate(n=>n.closest('[data-order-chat]').dataset.orderChat),'topup:fixture');
   assert.equal(await ring().locator('path').evaluate(n=>getComputedStyle(n).animationIterationCount),'1');
   if(shots&&width!==320)await page.screenshot({path:`${shots}/${admin?'admin':'customer'}-${width}-${phase}-rejected.png`});
-  const phaseDelay=()=>ring().evaluate(n=>parseFloat(getComputedStyle(n,'::after').animationDelay));
+  // The read receipt re-renders the list shortly after a message. Find and measure the live node in one
+  // step: a handle kept across that render points to a removed node, whose delay is NaN.
+  const phaseDelay=()=>page.evaluate(()=>parseFloat(getComputedStyle(document.querySelector('.mp-notice-wave'),'::after').animationDelay));
   const beforeDelay=await phaseDelay();
   messages=[...messages,{id:'m2',seq:'3',sender:'staff',body:'Sintetik yenilənmə',created_at:at(7)}];await refresh();await page.getByText('Sintetik yenilənmə',{exact:true}).waitFor();assert.equal(await ring().count(),1);assert.equal(await page.locator('.mp-notice-enter').count(),0);assert(await phaseDelay()<beforeDelay);
   await enter();assert.equal(await ring().count(),1);assert.equal(await page.locator('.mp-notice-enter').count(),0);assert.deepEqual(await outerStyle(),beforeOuter);
