@@ -118,6 +118,7 @@ const checks=[
  ['--test','tests/regression/netflix-monthly-refund-quote.test.mjs'],
  ['--test','tests/regression/netflix-room-block-details.test.mjs'],
  ['--test','tests/regression/netflix-legacy-conversion.test.mjs'],
+ ['scripts/test-netflix-legacy-customer-order.mjs'],
  ['scripts/test-netflix-direct-ready-stock.mjs'],
  ['scripts/test-scheduled-renewal-transition-postgres.mjs']
 ];
