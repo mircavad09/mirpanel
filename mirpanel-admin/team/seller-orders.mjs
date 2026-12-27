@@ -17,12 +17,14 @@ const statusKeys=['pending','today','all','cancelled'];
 const terminal=new Set(['cancelled','canceled','refunded','returned','rejected','expired','failed']);
 const amount=value=>value==null?null:Math.round(Number(value)*100)/100;
 const safeName=value=>typeof value==='string'?value.replace(/\S+@\S+/g,'[gizlədilib]'):null;
-export function completedByName(delivery,auditName){
- const name=safeName(delivery?.name)||auditName;
- if(name)return name;
+export function completedByName(delivery,auditName,{strict=false}={}){
  const actor=delivery?.actor??'';
+ if(strict&&/^(?:owner:[^:]+|admin)$/.test(actor))return 'Admin';
+ if(/^(?:stock|card|wallet|supplier):auto$/.test(actor))return 'Avtomatik';
+ const name=safeName(delivery?.name)||safeName(auditName);
+ if(name)return name;
+ if(strict)return null;
  if(/^(?:team-seller|seller):/.test(actor))return 'Satıcı';
- if(/^(?:stock|card|wallet):auto$/.test(actor))return 'Avtomatik';
  if(/^team-staff:/.test(actor))return 'İşçi';
  return 'Admin';
 }

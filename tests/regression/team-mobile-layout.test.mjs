@@ -113,13 +113,17 @@ test('mobile team views, compact support strip and problem sheet preserve deskto
    if(role==='seller')assert.equal(await orders.locator('.ps-order-card').first().isDisabled(),true);
    else{
     await orders.locator('.ps-order-card').first().click();
-    await orders.getByText('20 dekabr · 00:33',{exact:true}).waitFor();
+    await orders.locator('.ps-sheet-dates').getByText('20 dekabr 00:33',{exact:false}).waitFor();
     assert.equal(await orders.locator('input').filter({visible:true}).count(),4);
     assert.equal(await orders.locator('input[type=password]').count(),0);
     assert.equal(await orders.locator('input').nth(1).inputValue(),'fixture-only');
     assert.equal(await orders.getByRole('button',{name:'RRN kopyala'}).count(),1);
     await shot('7-order-detail');
-    if(width<768){await orders.getByRole('button',{name:'← Sifarişlər'}).click();await orders.getByRole('button',{name:'Hamısı 2'}).waitFor();}
+    if(width<768){
+     assert.equal(await orders.getByRole('button',{name:'← Sifarişlər'}).count(),0);
+     assert.equal(await orders.locator('.ps-order-card').nth(1).isVisible(),true);
+     await orders.locator('.ps-order-card').first().click();await orders.getByRole('button',{name:'Hamısı 2'}).waitFor();
+    }
    }
    await orders.getByRole('button',{name:'Bağla',exact:true}).click();
    await page.locator('#sheet').evaluate(b=>b.click());

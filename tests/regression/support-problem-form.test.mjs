@@ -84,7 +84,9 @@ test('problem form round trip persists three files, exact report and silent reso
   assert.equal(choices.find(x=>x.orderId===pending)?.state,'preparing');
   const activeOrders=await supportStaff(db,'owner','orders',{}, {id:thread,filter:'active'});
   assert.equal(activeOrders.orders.some(o=>o.id===f.orders.a),true);
-  assert.equal(activeOrders.orders.some(o=>o.id===expired||o.id===pending),false);
+  assert.equal(activeOrders.orders.some(o=>o.id===expired),false);
+  assert.equal(activeOrders.orders.some(o=>o.id===pending),true);
+  assert.equal(activeOrders.counts.active+activeOrders.counts.ended+activeOrders.counts.cancelled,activeOrders.counts.all);
   assert(!choices.some(x=>x.orderId===cancelled));
   assert(!choices.some(x=>x.orderId===unpaid||x.orderId===foreign));
   assert.equal(choices.find(x=>x.orderId===lifetime)?.state,'delivered');

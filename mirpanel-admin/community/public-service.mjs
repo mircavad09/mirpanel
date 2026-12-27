@@ -141,7 +141,7 @@ export async function handlePublicCommunity({req,res,u,origin,runtime,json,html:
  }
  else if(route==='/api/community/notifications/read'&&b){const id=need().id,msg=typeof b.messageId==='string'?b.messageId:'';
   if(msg.startsWith('info:')){await readInfoBell(pool,id,msg);json(res,200,{ok:true});}
-  else if(msg.startsWith('order:')||msg.startsWith('subscription:')){if(msg.startsWith('order:'))await readOrderBell(pool,id,msg);else await readSubscriptionBell(pool,id,msg);json(res,200,{ok:true});}
+  else if(Array.isArray(b.orderMessageIds)||msg.startsWith('order:')||msg.startsWith('subscription:')){if(Array.isArray(b.orderMessageIds)||msg.startsWith('order:'))await readOrderBell(pool,id,b.orderMessageIds??msg);else await readSubscriptionBell(pool,id,msg);json(res,200,{ok:true});}
   else if(msg.startsWith('replacement:')){await markReplacementNotice(pool,id,msg);json(res,200,{ok:true,unread:(await replacementNotices(pool,id)).unread+await tagCount(pool,id)});}else json(res,200,await markTag(pool,id,b.messageId));}
  else if(route==='/api/community/tag-message'&&req.method==='GET')json(res,200,await tagMessage(repo,need().id,u.searchParams.get('messageId')));
  else if(route==='/api/community/moderate'&&b)json(res,200,await group.act(need(),b));

@@ -219,6 +219,20 @@ export async function assertNetflixRenewalRoom(pool,user,id){
 // The reminder worker uses the same saved dates, duration fallback and
 // fulfilled renewals as the profile, without loading prices or inventory.
 export const subscriptionReminderEntries=readBases;
+
+// Existing subscription terms, without storefront/catalog pricing.
+export async function supportSubscriptionTerms(pool,user){
+ const installed=(await pool.query("select to_regclass('mirpanel_community.subscription_renewals') is not null ok")).rows[0]?.ok;
+ if(!installed)return [];
+ const entries=await readBases(pool,[user],null,bakuDate(),true);
+ if(!entries.length)return entries;
+ const scheduled=await scheduledTerms(pool,user,entries);
+ for(const entry of entries){
+  const renewal=scheduled.find(r=>r.source_id===entry.id);
+  applyDeliveredTerm(entry,renewal);
+ }
+ return entries;
+}
 export async function verifyRenewal(pool,user,id,productId,expected,{existing=false,lock=false}={}){
  if(!user||!draftUuid(id))throw fail(404,'Abunəlik tapılmadı.');
  if(lock&&productId==='netflix')await pool.query('select pg_advisory_xact_lock(714025001)');
@@ -247,17 +261,27 @@ export async function subscriptionSources(catalog,snapshot,timeoutMs=4000){
  const [data,stock]=await Promise.all([optionalSource(catalog,timeoutMs),optionalSource(snapshot,timeoutMs)]);
  return {data,stock};
 }
-export async function customerSubscriptions(pool,user,catalog,snapshot,sources=null){
- const entries=await bases(pool,user,null,true);
- const visible=entries;
- if(!visible.length)return {accountId:user,subscriptions:[]};
- const scheduled=(await pool.query("select to_regclass('mirpanel_community.scheduled_renewals') present")).rows[0].present?
+async function scheduledTerms(pool,user,visible){
+ return (await pool.query("select to_regclass('mirpanel_community.scheduled_renewals') present")).rows[0].present?
   (await pool.query(`select source_id,state,method,base_expires_on::text,expires_at,delivered_at,
    (due_at at time zone 'Asia/Baku')::date::text planned_starts_on,
    ((due_at at time zone 'Asia/Baku')+case when period_unit='days' then make_interval(days=>period_count)
     else make_interval(months=>period_count) end-interval '1 day')::date::text planned_ends_on
    from mirpanel_community.scheduled_renewals where user_id=$1 and source_id=any($2::uuid[])
    and state<>'cancelled' order by created_at desc`,[user,visible.map(x=>x.id)])).rows:[];
+}
+function applyDeliveredTerm(entry,renewal){
+ if(!renewal||!['paid_waiting','awaiting_delivery','delivered'].includes(renewal.state))return null;
+ const term=renewedSubscriptionTerm(entry,renewal);
+ if(renewal.state==='delivered'&&renewal.method!=='new_account'&&term.expiresOn&&renewal.expires_at){
+  Object.assign(entry,term,{expired:Date.parse(renewal.expires_at)<=Date.now()});
+ }
+ return term;
+}
+export async function customerSubscriptions(pool,user,catalog,snapshot,sources=null){
+ const visible=await bases(pool,user,null,true);
+ if(!visible.length)return {accountId:user,subscriptions:[]};
+ const scheduled=await scheduledTerms(pool,user,visible);
  // Expiry data remains useful if catalog or inventory is temporarily unavailable.
  const [{data,stock},special]=await Promise.all([
   sources||subscriptionSources(catalog,snapshot),
@@ -296,11 +320,8 @@ export async function customerSubscriptions(pool,user,catalog,snapshot,sources=n
   x.renewUrl=p?.active!==false&&x.options.some(o=>o.canRenew)?'/mehsul/'+encodeURIComponent(productSeoSlug(p)||p.id):null;
   x.renewalUnavailable=x.renewUrl?null:data&&stock&&special?'Məhsulun satışı hazırda bağlıdır.':'Satış məlumatı hazırda alınmır. Yenidən yoxlayın.';
   const renewal=scheduled.find(r=>r.source_id===x.id);if(renewal){x.renewalBlocked=true;x.renewalMessage=({paid_waiting:'Ödənilib — yenilənmə gözlənilir',awaiting_delivery:'Ödənilib — təhvil gözlənilir',delivered:'Yenilənib',needs_funds:'Yenilənmə qeydə alınıb — balans çatmır',blocked:'Yenilənmə yoxlanılır',authorized:'Yenilənmə planlaşdırılıb'})[renewal.state]||'Yenilənmə qeydə alınıb';}
-  if(renewal&&['paid_waiting','awaiting_delivery','delivered'].includes(renewal.state)){
-   const term=renewedSubscriptionTerm(x,renewal);
-   if(renewal.state==='delivered'&&renewal.method!=='new_account'&&term.expiresOn&&renewal.expires_at){
-    Object.assign(x,term,{expired:Date.parse(renewal.expires_at)<=Date.now()});
-   }
+  const term=applyDeliveredTerm(x,renewal);
+  if(term){
    x.paidRenewal={method:renewal.method,state:renewal.state,...term,expiresAt:renewal.state==='delivered'?renewal.expires_at:null,
     ...(renewal.state==='paid_waiting'?{plannedStartsOn:renewal.planned_starts_on,plannedEndsOn:renewal.planned_ends_on}:{})};
   }

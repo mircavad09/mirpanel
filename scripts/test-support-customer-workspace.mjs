@@ -78,7 +78,7 @@ try{
      return res.end('<meta name="viewport" content="width=device-width"><style>body{margin:0;background:#101214;color:#ddd}</style><header class="topbar"></header><div id="liveSupportView"></div><script>localStorage.setItem("mirpanel.team.lang","en")</script><script type="module" src="/admin-private-support.js"></script>');
     }
     const dir=p.startsWith('/community-assets/')?'mirpanel-admin/community/public/':
-     ['/checkout-sounds.js','/order-card-presentation.mjs'].includes(p)?'':p==='/assets/logo.png'?'assets/':'mirpanel-admin/public/';
+     ['/notification-sounds.js','/checkout-sounds.js','/order-card-presentation.mjs'].includes(p)?'':p==='/assets/logo.png'?'assets/':'mirpanel-admin/public/';
     const asset=p.split('/').at(-1);
     if(!/^[a-z0-9._-]+\.(?:m?js|css|webp|svg|json|png)$/i.test(asset))return json({},404);
     const data=await readFile(dir+asset);
@@ -89,7 +89,7 @@ try{
   const origin='http://127.0.0.1:'+server.address().port;
   browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});
   await mkdir('outputs/support-customer-workspace',{recursive:true});
-  for(const width of [375,1280]){
+  for(const width of [390,1280]){
    const page=await browser.newPage({viewport:{width,height:850}}),errors=[],failedAssets=[];
    page.on('pageerror',e=>errors.push(e.message));page.on('response',r=>{
     if(r.status()>=400&&r.request().resourceType()==='script')failedAssets.push(new URL(r.url()).pathname+' '+r.status());
@@ -108,7 +108,7 @@ try{
    await d.locator('.ps-order-card').filter({hasText:'Əvəzləmə'}).click();
    await d.getByText('Əvəzləmə №2',{exact:false}).waitFor();
    assert.equal(await d.getByLabel('Şifrə',{exact:true}).getAttribute('type'),'text');
-   assert.match(await d.innerText(),/15 dekabr · 03:59/);
+   assert.match(await d.innerText(),/Alınıb \/ Təhvil/);
    await page.screenshot({path:'outputs/support-customer-workspace/orders-'+width+'.png'});
    await page.keyboard.press('Escape');await d.waitFor({state:'detached'});
    await page.locator('.ps-more summary').click();

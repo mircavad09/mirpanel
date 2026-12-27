@@ -106,7 +106,7 @@ export async function adminOrderChatTimeline(client,user,{orderId=null}={}){
   to_regclass('mirpanel_community.epoint_purchases') purchases`);
  const saved=tables.events?(await client.query(`select e.order_id,e.kind,e.card,e.opened_at,to_jsonb(e)->>'read_at' read_at from ${table} e
   where e.user_id=$1 and ($2::uuid is null or e.order_id=$2) and ${stillOwned} order by e.event_at desc,e.order_id,e.kind limit 100`,[user,orderId])).rows:[];
- if(tables.item_events)saved.push(...(await client.query(`select e.order_id,'completed' kind,e.card,e.item_index from ${itemTable} e
+ if(tables.item_events)saved.push(...(await client.query(`select e.order_id,'completed' kind,e.card,e.item_index,e.card->>'readAt' read_at from ${itemTable} e
   where e.user_id=$1 and ($2::uuid is null or e.order_id=$2) and ${stillOwned} order by e.event_at desc,e.order_id,e.item_index limit 100`,[user,orderId])).rows);
  const paidAt=tables.purchases?`(select min(p.paid_at) from mirpanel_community.epoint_purchases p
   where p.order_id=o.id and p.user_id=$1)`:'null::timestamptz';
@@ -145,7 +145,31 @@ export async function adminOrderChatTimeline(client,user,{orderId=null}={}){
 }
 const partialItem=card=>card.progress&&card.progress.ready<card.progress.total?card.itemIndex:null;
 const eventId=(order,kind,item)=>order+':'+kind+(item==null?'':':'+item);
-function publicEvent(row){return {...row.card,id:eventId(row.order_id,row.kind,row.item_index),opened:!!row.opened_at};}
+function publicEvent(row){const {readAt,...card}=row.card;return {...card,id:eventId(row.order_id,row.kind,row.item_index),opened:!!row.opened_at};}
+export async function latestOrderReceipts(client,users){
+ if(!users.length)return new Map();
+ const {rows:[tables]}=await client.query(`select to_regclass('${table}') events,to_regclass('${itemTable}') items`);
+ if(!tables.events)return new Map();
+ const {rows}=await client.query(`select users.id,receipt.event_at,receipt.read,receipt.kind
+  from unnest($1::text[]) users(id) cross join lateral (
+   select event_at,read,kind from (
+    (select e.event_at,(to_jsonb(e)->>'read_at') is not null read,e.kind from ${table} e
+     where e.user_id=users.id and ${stillOwned} order by e.event_at desc limit 1)
+    ${tables.items?`union all (select e.event_at,e.card?'readAt' read,'completed' kind from ${itemTable} e
+     where e.user_id=users.id and ${stillOwned} order by e.event_at desc limit 1)`:''}
+   ) as receipts order by event_at desc limit 1
+  ) receipt`,[users]);
+ return new Map(rows.map(row=>[row.id,row]));
+}
+export async function orderReceiptChanges(client,user){
+ const {rows:[tables]}=await client.query(`select to_regclass('${table}') events,to_regclass('${itemTable}') items`);
+ if(!tables.events)return [];
+ const {rows}=await client.query(`(select e.order_id,e.kind,null::integer item_index from ${table} e
+  where e.user_id=$1 and e.read_at is not null and ${stillOwned} order by e.event_at desc limit 100)
+  ${tables.items?`union all (select e.order_id,'completed',e.item_index from ${itemTable} e
+  where e.user_id=$1 and e.card?'readAt' and ${stillOwned} order by e.event_at desc limit 100)`:''}`,[user]);
+ return rows.map(r=>eventId(r.order_id,r.kind,r.item_index));
+}
 async function resolveLegacyCards(db,rows){
  const legacy=rows.filter(row=>row.kind==='completed'&&!row.card.progress);
  if(!legacy.length)return rows;
@@ -224,9 +248,27 @@ export async function orderBellItems(pool,user){
   product:r.card.lines.map(x=>x.title).join(' · '),href:'/profil?tab=sifarislerim&order='+encodeURIComponent(r.card.orderCode)}))};
 }
 export async function readOrderBell(pool,user,id){
- const [prefix,order,kind,...extra]=String(id).split(':');
- if(prefix!=='order'||extra.length||!uuid.test(order||'')||!['paid','completed'].includes(kind))return;
+ const items=(Array.isArray(id)?id.slice(0,100):[id]).flatMap(value=>{
+  const [prefix,order,kind,item,...extra]=String(value).split(':');
+  return prefix==='order'&&!extra.length&&uuid.test(order||'')&&['paid','completed'].includes(kind)&&
+   (item===undefined||kind==='completed'&&/^\d{1,4}$/.test(item))?[{order,kind,item:item==null?null:Number(item)}]:[];
+ });
+ if(!items.length)return;
  await ensure(pool);
- await pool.query(`update ${table} e set read_at=coalesce(read_at,clock_timestamp())
-  where order_id=$1 and kind=$2 and user_id=$3 and ${stillOwned}`,[order,kind,user]);
+ const {rows:[schema]}=await pool.query("select to_regclass('mirpanel_community.support_threads') is not null threads");
+ await pool.query(`with wanted as (select "order",kind,item from jsonb_to_recordset($2::jsonb) as x("order" uuid,kind text,item int)),
+ changed as (
+  update ${table} e set read_at=clock_timestamp()
+  from wanted where e.order_id=wanted."order" and e.kind=wanted.kind and wanted.item is null and e.user_id=$1
+   and e.read_at is null and ${stillOwned} returning e.user_id
+ ), changed_items as (
+  update ${itemTable} e set card=jsonb_set(e.card,'{readAt}',to_jsonb(clock_timestamp()))
+  from wanted where e.order_id=wanted."order" and e.item_index=wanted.item and e.user_id=$1
+   and not(e.card?'readAt') and ${stillOwned} returning e.user_id
+ )${schema.threads?`, latest as (
+  select id from mirpanel_community.support_threads t
+  where t.user_id=$1 and (exists(select 1 from changed) or exists(select 1 from changed_items))
+  order by (t.status<>'closed') desc,t.updated_at desc limit 1
+ )
+ select pg_notify('mirpanel_support_live',json_build_object('thread',id)::text) from latest`:' select 1'}`,[user,JSON.stringify(items)]);
 }

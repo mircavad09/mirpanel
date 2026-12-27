@@ -53,24 +53,29 @@ function artwork(line,title){
  }catch{}
  return art;
 }
-function orderCard(o,line,{detail=false}={}){
- const title=line.product||o.product_title||'—',art=el('span',title.trim().charAt(0).toUpperCase(),'ps-sheet-art');
- if(line.image)try{
-  const url=new URL(line.image,location.origin);
-  if(['https:','http:'].includes(url.protocol)){const img=el('img');img.alt='';img.src=url.href;img.onerror=()=>img.remove();art.append(img);}
- }catch{}
- const content=el('span',null,'ps-sheet-product'),top=el('span',null,'ps-sheet-product-top'),meta=el('small');
- const amount=o.items?.length>1?(line.unitCents==null?null:line.unitCents*(line.quantity||1)/100):o.amount;
- top.append(el('strong',title),el('strong',money(amount,o.currency),'ps-sheet-price'));
- meta.textContent=['№ '+o.order_code,line.package||o.plan_name,line.quantity==null?null:t('quantity',{n:line.quantity})].filter(Boolean).join(' · ');
- const chips=el('span',null,'ps-sheet-chips');chips.append(statusChip(o));
- if(!detail){
-  const method=methodName(o.payment?.method||o.paymentMethod||o.method_name_snapshot||'');
-  chips.append(el('span',method||(o.paymentConfirmed?t('paid'):t('unpaid')),'ps-sheet-chip'));
- }
- content.append(top,meta);if(!detail)content.append(el('time',date(o.created_at)));content.append(chips);
- if(!detail&&o.epointEvidence)content.append(evidenceDetails(o.epointEvidence));
- const card=el('span',null,'ps-sheet-item');card.append(art,content);return card;
+const dateParts=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const months='yanvar fevral mart aprel may iyun iyul avqust sentyabr oktyabr noyabr dekabr'.split(' ');
+function sheetDate(value,time=true){
+ if(!value||!Number.isFinite(Date.parse(value)))return '—';
+ const p=Object.fromEntries(dateParts.formatToParts(new Date(value)).map(x=>[x.type,x.value]));
+ return Number(p.day)+' '+months[Number(p.month)-1]+(time?' '+p.hour+':'+p.minute:'');
+}
+function icon(paths){
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ for(const [k,v] of Object.entries({viewBox:'0 0 24 24',width:'14',height:'14',fill:'none',stroke:'currentColor','stroke-width':'1.7','aria-hidden':'true'}))svg.setAttribute(k,v);
+ const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',paths);svg.append(path);return svg;
+}
+function copyControl(value,label,caption=''){
+ const wrap=el('span',null,'ps-sheet-clip'),feedback=el('small',null,'ps-sheet-copy-feedback');
+ feedback.setAttribute('role','status');
+ let timer;
+ const b=button(caption,async()=>{
+  clearTimeout(timer);
+  try{await navigator.clipboard.writeText(value);feedback.textContent='Kopyalandı';}
+  catch{feedback.textContent='Kopyalama alınmadı';}
+  timer=setTimeout(()=>feedback.textContent='',1600);
+ });
+ b.setAttribute('aria-label',label);b.prepend(icon('M8 8h12v12H8zM4 16V4h12'));wrap.append(b,feedback);return wrap;
 }
 const orderLines=o=>o.items?.length?o.items:[{product:o.product_title,package:o.plan_name,quantity:o.quantity,image:o.image}];
 function instructionText(text){
@@ -83,37 +88,37 @@ function instructionText(text){
  }
  pre.append(text.slice(offset));return pre;
 }
-function renderDetail(data,body,status){
- const copy=async text=>{try{await navigator.clipboard.writeText(text);status.textContent=t('copied');}catch{status.textContent=t('copyFailed');}};
+function renderDetail(data,body){
  const facts=el('dl',null,'ps-sheet-facts'),fact=(name,value,action)=>{const row=el('div'),detail=el('dd',value);if(action)detail.append(action);row.append(el('dt',name),detail);return row;};
- for(const line of orderLines(data)){
-  const product=orderCard(data,line,{detail:true});
-  const facts=el('div',null,'ps-sheet-product-facts');
-  if(line.quantity!=null)facts.append(el('small','Təhvil verildi · '+(line.delivered||0)+'/'+line.quantity));
-  if(line.unitCents!=null)facts.append(el('small','Vahid qiyməti: '+money(line.unitCents/100,data.currency)));
-  if(line.savingsCents>0)facts.append(el('small','Qənaət: '+money(line.savingsCents/100,data.currency)));
-  if(data.items?.length>1&&line.expiresOn)facts.append(el('small','Bitir: '+date(line.expiresOn)));
-  if(line.warrantyUntil)facts.append(el('small','Zəmanət: '+date(line.warrantyUntil)));
-  body.append(product,facts);
- }
+ const lines=orderLines(data);
+ const dates=el('span',null,'ps-sheet-dates');
+ dates.append(sheetDate(data.dates?.created),icon('M4 12h15m-5-5 5 5-5 5'),data.dates?.cancelled?'ləğv: '+sheetDate(data.dates.cancelled):
+  data.dates?.delivered?sheetDate(data.dates.delivered):'gözlənilir');
+ facts.append(fact('Alınıb / Təhvil',null,dates));
  const evidence=data.epointEvidence;
  const method=epointEvidenceText({method:evidence?.method});
- facts.append(fact('Alınıb',date(data.dates?.created)),fact('Təhvil verilib',date(data.dates?.delivered)),
-  fact('Bitir',date(data.expiresOn||data.items?.[0]?.expiresOn)),
-  fact('Ödəniş',method&&data.payment?.confirmed?method+' ✓':supportPaymentText(data.payment)));
- if(evidence?.rrn){const copyRrn=copyEpointRrn(evidence.rrn);copyRrn.textContent='⧉';facts.append(fact('RRN',evidence.rrn,copyRrn));}
+ facts.append(fact('Ödəniş',method||supportPaymentText(data.payment)));
+ if(evidence?.rrn)facts.append(fact('RRN',evidence.rrn,copyControl(evidence.rrn,'RRN kopyala')));
  const failure=epointFailureText(evidence||{});
  if(failure)facts.append(fact('Ödəniş nəticəsi',failure));
- body.append(el('h3','Sifariş','ps-sheet-section-label'));
+ for(const line of lines){
+  const prefix=lines.length>1?(line.index+1)+' · ':'';
+  if(prefix)facts.append(fact('Məhsul '+(line.index+1),[line.product,line.package].filter(Boolean).join(' · ')));
+  if(Object.hasOwn(line,'supportExpiresOn')||line.expiresOn||data.expiresOn)facts.append(fact(prefix+'Bitir',sheetDate(Object.hasOwn(line,'supportExpiresOn')?line.supportExpiresOn:line.expiresOn??data.expiresOn,false)));
+  if(line.warrantyUntil)facts.append(fact(prefix+'Zəmanət',sheetDate(line.warrantyUntil,false)));
+  if(line.delivered>0&&line.delivered<line.quantity)facts.append(fact(prefix+'Təhvil verildi',line.delivered+'/'+line.quantity));
+ }
+ if(data.cancellation?.reason)facts.append(fact('Ləğv səbəbi',data.cancellation.reason));
  body.append(facts);
  const fieldNames={'Otaq adı':'Otaq','Otaq kodu (PIN)':'PIN'};
  function fieldRow(field){
   const label=fieldNames[field.label]||field.label,row=el('div',null,'ps-sheet-field'),value=el('input');
   value.readOnly=true;value.type='text';value.autocomplete='off';value.value=field.value||'';value.setAttribute('aria-label',label);
   row.append(el('strong',label),value);
-  const clip=button('⧉',()=>void copy(value.value));clip.setAttribute('aria-label',t('copy')+' · '+label);row.append(clip);return row;
+  row.append(copyControl(value.value,t('copy')+' · '+label));return row;
  }
- const submitted=(data.customerFields||[]).flatMap(l=>l.fields||[]);
+ const deliveredValues=new Set((data.deliveries||[]).flatMap(d=>(d.fields||[]).map(f=>f.value)));
+ const submitted=(data.customerFields||[]).flatMap(l=>l.fields||[]).filter(f=>!deliveredValues.has(f.value));
  if(submitted.length){const section=el('details',null,'ps-sheet-history');section.append(el('summary',t('submitted')),...submitted.map(fieldRow));body.append(section);}
  const account=el('section',null,'ps-sheet-account');account.append(el('h3',t('credentials')));
  if(!data.deliveries?.length)account.append(el('p',t('noDelivery')));
@@ -128,7 +133,7 @@ function renderDetail(data,body,status){
    const instructions=el('details');instructions.append(el('summary',t('instructions')),instructionText(delivery.message));
    instructions.ontoggle=()=>{instructions.firstChild.textContent=t(instructions.open?'hideInstructions':'instructions');};card.append(instructions);
   }
-  if(all.length){const copyAll=button(t('copyAll'),()=>void copy(all.join('\n')));copyAll.className='ps-sheet-copy-all';card.append(copyAll);}
+  if(all.length)card.append(copyControl(all.join('\n'),t('copyAll'),t('copyAll')));
  }
  body.append(account);
  for(const [i,replacement] of (data.replacements||[]).entries()){
@@ -141,11 +146,7 @@ function renderDetail(data,body,status){
   retired.append(el('s',replacement.previousEmail||'Məlumat saxlanılmayıb'));box.append(retired);
   body.append(box);
  }
- const history=el('details',null,'ps-sheet-history'),rows=el('dl',null,'ps-sheet-facts');
- history.append(el('summary',t('history')));
- for(const [key,source] of [['confirmedDate','confirmed'],['completedDate','completed'],['cancelledDate','cancelled']])rows.append(fact(t(key),date(data.dates?.[source])));
- if(data.cancellation?.reason)rows.append(fact(t('cancellation'),data.cancellation.reason));
- history.append(rows);body.append(history);
+
 }
 
 export function openSupportOrders({api,threadId,name,trigger,orderId=null,admin=false,valid=()=>true,detailAllowed=true}){
@@ -154,23 +155,19 @@ export function openSupportOrders({api,threadId,name,trigger,orderId=null,admin=
  close.setAttribute('aria-label','Bağla');
  title.id='ps-orders-'+crypto.randomUUID();dialog.setAttribute('aria-labelledby',title.id);title.textContent=name+' · '+t('customerOrders');
  const handle=el('div',null,'ps-order-handle');handle.setAttribute('aria-hidden','true');
- const back=button('← Sifarişlər',()=>leaveDetail());back.className='ps-order-back';back.hidden=true;
- status.setAttribute('role','status');head.append(handle,back,title,close);dialog.append(head,status,body);
+
+ status.setAttribute('role','status');head.append(handle,title,close);dialog.append(head,status,body);
  const log=trigger?.closest('.ps-detail')?.querySelector('.ps-log'),logTop=log?.scrollTop,y=scrollY,overflow=document.body.style.overflow;
  let active=true,page=1,epoch=0,cache,filter='all';
  document.body.append(dialog);document.body.style.overflow='hidden';dialog.showModal();
  const current=turn=>active&&dialog.isConnected&&valid()&&turn===epoch;
  const mobile=matchMedia('(max-width: 767px)');
- let dragStart=null,openCard=null;
+ let dragStart=null;
  handle.onpointerdown=e=>{if(mobile.matches){dragStart=e.clientY;handle.setPointerCapture(e.pointerId);}};
  handle.onpointermove=e=>{if(dragStart!==null)dialog.style.translate='0 '+Math.max(0,e.clientY-dragStart)+'px';};
  handle.onpointerup=e=>{if(dragStart!==null&&e.clientY-dragStart>70)dialog.close();dragStart=null;dialog.style.translate='';};
  handle.onpointercancel=()=>{dragStart=null;dialog.style.translate='';};
- function leaveDetail(){
-  epoch++;dialog.classList.remove('is-order-detail');back.hidden=true;title.hidden=false;
-  for(const panel of body.querySelectorAll('.ps-order-details:not([hidden])')){panel.hidden=true;panel.replaceChildren();panel.previousElementSibling.setAttribute('aria-expanded','false');}
-  status.textContent='';openCard?.focus();
- }
+
  dialog.addEventListener('close',()=>{active=false;epoch++;dialog.replaceChildren();dialog.remove();document.body.style.overflow=overflow;
   if(logTop!=null&&valid()&&log?.isConnected)log.scrollTop=logTop;window.scrollTo(0,y);
   if(trigger?.isConnected)trigger.focus({preventScroll:true});
@@ -187,7 +184,7 @@ export function openSupportOrders({api,threadId,name,trigger,orderId=null,admin=
    if(!current(turn))return;
    const orders=cache.orders||[],total=cache.counts?.all??cache.total??((page-1)*20+orders.length);
    title.textContent=name+' · '+t('count',{n:total+(cache.more&&cache.total==null?'+':'')});status.textContent='';
-   const filters=el('nav',null,'ps-order-filters');for(const [value,label] of [['all','Hamısı'],['active','Aktiv'],['cancelled','Ləğv']]){const count=cache.counts?.[value],b=button(count==null?label:label+' '+count,()=>{filter=value;page=1;orderId=null;void list();});b.setAttribute('aria-pressed',String(filter===value));filters.append(b);}body.append(filters);
+   const filters=el('nav',null,'ps-order-filters');for(const [value,label] of [['all','Hamısı'],['active','Aktiv'],['ended','Bitib'],['cancelled','Ləğv']]){const count=cache.counts?.[value],b=button(count==null?label:label+' '+count,()=>{filter=value;page=1;orderId=null;void list();});b.setAttribute('aria-pressed',String(filter===value));filters.append(b);}body.append(filters);
    if(!orders.length)body.append(el('p','Bu müştərinin hələ sifarişi yoxdur.'));
    for(const order of orders){
     const row=el('article',null,'ps-order-accordion'),panel=el('div',null,'ps-order-details');
@@ -196,13 +193,18 @@ export function openSupportOrders({api,threadId,name,trigger,orderId=null,admin=
     card.disabled=!detailAllowed||!cache.canViewDetails||order.canViewDetails===false;
     if(card.disabled)card.title=t('detailDenied');
     card.setAttribute('aria-expanded','false');card.setAttribute('aria-controls',panel.id);
-    const line=orderLines(order)[0],label=el('span',null,'ps-order-accordion-label');
-    label.append(el('strong',[line.product||order.product_title,line.package||order.plan_name].filter(Boolean).join(' · ')||'—'),
-     el('time',['№'+order.order_code,date(order.created_at).split(' · ')[0],order.expiresOn?'bitir '+date(order.expiresOn):null].filter(Boolean).join(' · ')));
+    const lines=orderLines(order),line=lines[0],label=el('span',null,'ps-order-accordion-label');
+    const product=line.product||order.product_title||'—';
+    label.append(el('strong',product+(lines.length>1?' +'+(lines.length-1):'')),
+     el('small',[line.package||order.plan_name,money(order.amount,order.currency)].filter(Boolean).join(' · ')));
     if(order.hasReplacement)label.append(el('small','↻ Əvəzləmə','ps-replacement-new'));
-    const outcome=el('span',null,'ps-order-outcome');outcome.append(el('strong',money(order.amount,order.currency),'ps-sheet-price'),statusChip(order));
-    card.append(artwork(line,line.product||order.product_title||'—'),label,outcome);
-    row.append(card,panel);body.append(row);if(order.id===orderId&&!card.disabled){orderId=null;queueMicrotask(()=>void detail(order,card,panel));}
+    const chip=statusChip(order);
+    if(order.completedBy)chip.textContent+=' · '+order.completedBy;
+    card.append(artwork(line,product),label,chip);
+    const ref=el('span',null,'ps-sheet-order-ref');
+    ref.append(el('span','№'+order.order_code),copyControl(String(order.order_code),'Sifariş nömrəsini kopyala'));
+    const summary=el('div',null,'ps-sheet-row-head');summary.append(card,ref);
+    row.append(summary,panel);body.append(row);if(order.id===orderId&&!card.disabled){orderId=null;queueMicrotask(()=>void detail(order,card,panel));}
    }
    if(orders.length&&(!detailAllowed||!cache.canViewDetails))body.append(el('p',t('detailDenied')));
    if(page>1||cache.more){const pager=el('nav'),prev=button(t('previous'),()=>{page--;void list();}),next=button(t('next'),()=>{page++;void list();});
@@ -213,13 +215,13 @@ export function openSupportOrders({api,threadId,name,trigger,orderId=null,admin=
  async function detail(o,card,panel){
   const wasOpen=!panel.hidden;
   for(const p of body.querySelectorAll('.ps-order-details:not([hidden])')){
-   p.hidden=true;p.replaceChildren();p.previousElementSibling.setAttribute('aria-expanded','false');
+   p.hidden=true;p.replaceChildren();p.previousElementSibling.querySelector('.ps-order-accordion-trigger').setAttribute('aria-expanded','false');
   }
   const turn=++epoch;if(wasOpen)return;
-  if(mobile.matches){openCard=card;dialog.classList.add('is-order-detail');back.hidden=false;title.hidden=true;dialog.scrollTop=0;back.focus();}
+
   card.setAttribute('aria-expanded','true');panel.hidden=false;panel.append(el('p','Sifariş məlumatları yüklənir…'));
   try{const data=await api('order',null,'?'+new URLSearchParams({id:threadId,order:o.id}));
-   if(!current(turn))return;panel.replaceChildren();renderDetail(data,panel,status);if(admin&&!window.MirpanelTeam){const link=el('a','Admin kartında aç','mp-problem-button');link.href='/admin.html?paymentOrder='+encodeURIComponent(o.order_code)+'&orderId='+encodeURIComponent(o.id)+'#paymentOrders';panel.append(link);}
+   if(!current(turn))return;panel.replaceChildren();renderDetail(data,panel);if(admin&&!window.MirpanelTeam){const link=el('a','Admin kartında aç','mp-problem-button');link.href='/admin.html?paymentOrder='+encodeURIComponent(o.order_code)+'&orderId='+encodeURIComponent(o.id)+'#paymentOrders';panel.append(link);}
   }catch{if(current(turn))panel.replaceChildren(el('p','Sifariş məlumatları yüklənmədi.'),button('Yenidən cəhd et',()=>{panel.hidden=true;void detail(o,card,panel);}));}
  }
  void list();return dialog;

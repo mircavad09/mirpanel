@@ -107,8 +107,9 @@ export function orderChatDestination(path,orderCode){
  target.searchParams.set('chatOrder',orderCode);if(target.pathname==='/')target.searchParams.set('chatHome','1');return target.pathname+target.search;
 }
 export function readChatBell(id){
- if(!id)return;
- void fetch('/api/community/notifications/read',{method:'POST',credentials:'same-origin',keepalive:true,headers:{'content-type':'application/json'},body:JSON.stringify({messageId:'order:'+id})}).then(r=>{if(r.ok)document.dispatchEvent(new Event('community-tag-read'));}).catch(()=>{});
+ if(!id)return Promise.resolve(false);
+ const body=Array.isArray(id)?{orderMessageIds:id.map(value=>'order:'+value)}:{messageId:'order:'+id};
+ return fetch('/api/community/notifications/read',{method:'POST',credentials:'same-origin',keepalive:true,signal:AbortSignal.timeout(10000),headers:{'content-type':'application/json'},body:JSON.stringify(body)}).then(r=>{if(r.ok)document.dispatchEvent(new Event('community-tag-read'));return r.ok;}).catch(()=>false);
 }
 function noticeMessage(event,{admin=false,reply}){
  const message=el('div',null,'mp-chat-order-message');message.dataset.orderChat=event.id;

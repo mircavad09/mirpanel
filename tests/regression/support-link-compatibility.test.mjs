@@ -27,6 +27,7 @@ import {pathToFileURL} from 'node:url';
 import {startTeamShell} from '../../scripts/team-shell-harness.mjs';
 import {makePublicAuth} from '../../mirpanel-admin/community/public-auth.mjs';
 import {supportCustomer} from '../../mirpanel-admin/community/private-support.mjs';
+import {orderChatHistory} from '../../mirpanel-admin/community/order-chat.mjs';
 
 test('staff send to real customer transcript: link versions, retry and navigation',{timeout:105000},async()=>{
  process.env.MIRPANEL_RUNTIME_ROLE='web';
@@ -47,8 +48,11 @@ test('staff send to real customer transcript: link versions, retry and navigatio
   await h.pool.query('insert into account(id,"accountId","providerId","userId",password,"updatedAt") values($1,\'a\',\'credential\',\'a\',$2,now())',[crypto.randomUUID(),hash]);
   const launcher=await fetch(h.base+'/community-assets/private-support-customer.js?v=support-y-1',{redirect:'manual'});
   assert.equal(launcher.status,307);
-  assert.equal(launcher.headers.get('location'),'/community-assets/private-support-customer.js?v=dp-1');
+  assert.equal(launcher.headers.get('location'),'/community-assets/private-support-customer.js?v=sf-1');
   const directory=await (await fetch(h.base+'/api/community/support/linkcatalog')).json();
+  const code=(await h.pool.query('select order_code from public.payment_orders where id=$1',[h.orders.ordinary])).rows[0].order_code;
+  const card=(await orderChatHistory(h.pool,'a',{focus:String(code)})).items.find(x=>x.kind==='paid');
+  assert(card);
   const choices=[directory.products.find(p=>p.id==='prime'),directory.pages.find(p=>p.id==='orders'),directory.categories.find(p=>p.id==='shortcut:game')||directory.categories[0]];
   for(const width of [390,1280].filter(width=>!process.env.MIRPANEL_Y3_WIDTH||width===Number(process.env.MIRPANEL_Y3_WIDTH))){
    if(width!==390)await h.pool.query('update mirpanel_community.support_threads set assigned_to=null where id=$1',[id]);
@@ -135,8 +139,21 @@ test('staff send to real customer transcript: link versions, retry and navigatio
     const toggle=customer.locator('#aiSupportToggle');
     if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.evaluate(button=>button.click());
    };
+   const probe=await send(1,'Oxunma sınağı '+width);
+   const tick=staff.locator(probe+' .sc-receipt');
+   await tick.waitFor();
+   assert.equal(await tick.getAttribute('aria-label'),'Göndərildi');
+   const cardTick=staff.locator('[data-order-chat="'+card.id+'"] .mp-chat-order-receipt');
+   await cardTick.waitFor();
+   if(width===390)assert.equal(await cardTick.getAttribute('aria-label'),'Çatdırıldı');
+   if(shots)await staff.screenshot({path:shots+'/grey-'+width+'.png'});
    const buyerReady=customer.waitForResponse(r=>r.url().includes('/api/community/support/session')&&r.ok());
    await openBuyer();await buyerReady;
+   await staff.locator(probe+' .sc-receipt.is-read').waitFor();
+   await customer.locator('[data-order-chat="'+card.id+'"]').evaluate(el=>el.scrollIntoView({block:'center'}));
+   await staff.locator('[data-order-chat="'+card.id+'"] .mp-chat-order-receipt.is-read').waitFor();
+   assert.equal(await tick.evaluate(el=>getComputedStyle(el).color),'rgb(59, 158, 255)');
+   if(shots)await staff.screenshot({path:shots+'/blue-'+width+'.png'});
    const first=await send(1,'');
    console.log('Link check: sent one item',width);
    const one=customer.locator(first);
