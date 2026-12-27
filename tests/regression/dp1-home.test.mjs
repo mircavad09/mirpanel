@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
+import {chromium} from 'playwright';
 import {onRequest} from '../../functions/_middleware.js';
 import {createProductSalesRepository} from '../../mirpanel-admin/product-sales-repository.mjs';
 
@@ -69,4 +70,53 @@ test('the first account event shares the pending price request for that session'
  await Promise.all([initial,simultaneous]);
  const products=window.MirpanelPricing.attach([{id:'netflix',plans:[{price:5.99}]}]);
  assert.equal(products[0].plans[0].price,3.10);
+});
+
+test('visible prices follow the current session through guest, login, expiry and account switch',async()=>{
+ const browser=await chromium.launch(process.platform==='win32'?{channel:'chrome'}:{});
+ try{
+  const page=await browser.newPage();
+  const js=readFileSync('customer-pricing.js','utf8');
+  const transport=readFileSync('request-lifecycle.mjs','utf8');
+  const replies=[];
+  await page.route('**/*',route=>{
+   const path=new URL(route.request().url()).pathname;
+   if(path==='/customer-pricing.js')return route.fulfill({body:js,contentType:'text/javascript; charset=utf-8'});
+   if(path==='/request-lifecycle.mjs')return route.fulfill({body:transport,contentType:'text/javascript'});
+   if(path==='/api/payments/shop/prices')return new Promise(resolve=>replies.push(data=>resolve(route.fulfill(data))));
+   return route.fulfill({contentType:'text/html; charset=utf-8',body:`<!doctype html><meta charset=utf-8>
+    <div class="catalog-grid"><article data-product-id="netflix"><div class="homeCardPrices"><strong>5.99 ₼</strong></div></article></div>
+    <script src="/customer-pricing.js"></script>`});
+  });
+  const response=(accountId,cents)=>({json:{accountId,prices:[{productId:'netflix',planIndex:0,standardCents:599,cents}]}});
+  async function reply(data){
+   await expectRequests(1);
+   await replies.shift()(data);
+  }
+  async function expectRequests(count){
+   const deadline=Date.now()+3000;
+   while(replies.length<count&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,10));
+   assert.equal(replies.length,count);
+  }
+  const price=page.locator('.homeCardPrices strong');
+  const show=value=>page.waitForFunction(text=>{
+   const label=document.querySelector('.homeCardPrices strong');
+   return label.textContent===text&&getComputedStyle(label).visibility==='visible'&&label.getClientRects().length>0;
+  },value,{timeout:3000});
+  const account=id=>page.evaluate(id=>window.dispatchEvent(new CustomEvent('mirpanel:account',{detail:id?{id}:null})),id);
+  await page.goto('https://prices.test/');
+  await reply(response(null,599));await show('5.99 ₼');
+  await account('a');await reply(response('a',310));await show('3.10 ₼');
+  await page.evaluate(()=>{void window.MirpanelPricing.refresh();});
+  await reply({status:401,body:''});await show('5.99 ₼');
+  await account('a');await reply(response('a',310));await show('3.10 ₼');
+  await page.evaluate(()=>{void window.MirpanelPricing.refresh();});await expectRequests(1);
+  const stale=replies.shift();
+  await account('b');await show('5.99 ₼');await reply(response('b',415));await show('4.15 ₼');
+  await Promise.all([page.waitForEvent('requestfinished',r=>r.url().endsWith('/shop/prices')),stale(response('a',310))]);
+  assert.equal(await price.textContent(),'4.15 ₼');
+  await page.evaluate(()=>{void window.MirpanelPricing.refresh();});await reply(response(null,599));await show('5.99 ₼');
+  await account('b');await reply(response('b',415));await show('4.15 ₼');
+  await page.evaluate(()=>{void window.MirpanelPricing.refresh();});await reply(response('a',310));await show('5.99 ₼');
+ }finally{await browser.close();}
 });

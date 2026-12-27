@@ -1,7 +1,7 @@
 /* Private session prices never enter the public catalog or persistent storage. */
 (()=>{'use strict';if(window.MirpanelPricing)return;
  let prices=new Map(),epoch=0,owner=null,known=false,request=null,paused=false;
- const bases=new WeakMap(),key=(id,index)=>JSON.stringify([id,index]);
+ const bases=new WeakMap(),cardPrices=new WeakMap(),key=(id,index)=>JSON.stringify([id,index]);
  let transport;
  const snapshot=rows=>JSON.stringify([...rows.values()].map(x=>[x.productId,x.planIndex,x.cents,x.standardCents]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))));
  const value=(product,index)=>{const row=prices.get(key(product.id,index));return row?row.cents/100:undefined;};
@@ -16,7 +16,10 @@
    const exact=card.dataset.instantPlan;
    const rows=[...prices.values()].filter(x=>x.productId===card.dataset.productId&&x.standardCents>0&&(exact===undefined||String(x.planIndex)===exact));
    const minimum=rows.length?Math.min(...rows.map(x=>x.cents)):null;
-   if(minimum!==null){const strong=card.querySelector('.homeCardPrices strong');if(strong)strong.textContent=(minimum/100).toFixed(2)+' ₼';}
+   const label=card.querySelector('.homeCardPrices strong');
+   if(!label)continue;
+   if(!cardPrices.has(label))cardPrices.set(label,label.textContent);
+   label.textContent=minimum===null?cardPrices.get(label):(minimum/100).toFixed(2)+' ₼';
   }
   if(notify)window.dispatchEvent(new Event('mirpanel:prices'));
  }
@@ -32,16 +35,18 @@
     const {withRequestSignal}=await transport;
     data=await withRequestSignal([],document.documentElement.hasAttribute('data-home-prices-pending')?4000:12000,async signal=>{
      const r=await fetch('/api/payments/shop/prices',{credentials:'same-origin',cache:'no-store',signal});
+     if(r.status===401||r.status===403)return {accountId:null,prices:[]};
      if(!r.ok)throw Error('PRICES_UNAVAILABLE');return r.json();
     });
    }
    if(run!==epoch||!Array.isArray(data?.prices))return;
-   if(known&&owner!==(data.accountId??null)){
-    if(prefetch){++epoch;request=null;void refresh();}
-    return;
+   const nextOwner=data.accountId??null;
+   if(known&&owner!==nextOwner){
+    if(prefetch){++epoch;request=null;void refresh();return;}
+    if(nextOwner!==null){if(prices.size){prices.clear();paint();}return;}
    }
 
-   const next=new Map(data.prices.map(x=>[key(x.productId,x.planIndex),x])),nextOwner=data.accountId??null;
+   const next=new Map(data.prices.map(x=>[key(x.productId,x.planIndex),x]));
    const changed=nextOwner!==owner||snapshot(next)!==snapshot(prices);
    owner=nextOwner;known=true;prices=next;if(changed)paint();
   }catch{/* A failed refresh is not a new price. Account changes clear private values below. */}
