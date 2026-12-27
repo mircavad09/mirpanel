@@ -807,7 +807,7 @@ async function handleApi(request, response) {
       ...(config.allowedOrigins.includes(origin) ? {'Access-Control-Allow-Origin':origin} : {})};
     if (request.method === 'OPTIONS') { response.writeHead(204,headers); return response.end(); }
     if (!productSales) return json(response,503,{error:'Satış statistikası xidməti hazır deyil.'},headers);
-    try { return json(response,200,salesUrl.pathname==='/api/completed-orders'?{completedOrders:await completedCheckpointTotal(await ownerCommunity.integrationPool())}:await productSales.publicProduct(salesUrl.searchParams.get('productId') || ''),headers); }
+    try { return json(response,200,salesUrl.pathname==='/api/completed-orders'?{completedOrders:await completedCheckpointTotal(await ownerCommunity.integrationPool())}:salesUrl.searchParams.get('scope')==='storefront'&&!salesUrl.searchParams.has('productId')?await productSales.publicProducts():await productSales.publicProduct(salesUrl.searchParams.get('productId') || ''),headers); }
     catch(error) { return json(response,error.status || 503,{error:error.message},headers); }
   }
   if ((request.method === 'GET' || request.method === 'OPTIONS') && request.url === '/api/homepage-banners') {

@@ -636,7 +636,7 @@ export function generateProductPageHtml(product, slug, activeProducts, siteSecti
   <script src="/app.js?v=image-alt-20261117-${createHash('sha256').update(JSON.stringify(activeProducts)).digest('hex').slice(0,16)}"></script>
   <script src="/payment-flow.js?v=order-delivery-20261108"></script>
   <script src="/order-confirmation.js?v=v3a-efab4782db7cb3fd"></script>
-  <script src="/stock-display-fix.js?v=availability-20261203-as2"></script>
+  <script src="/stock-display-fix.js?v=dp1-home"></script>
   <script src="/product-page.js?v=v3a-efab4782db7cb3fd"></script>
   <script src="/site-header.js?v=as-2"></script>
 </body>
@@ -1160,7 +1160,7 @@ export function patchHomeHeader(source, siteSections = {}, cms = {}) {
     .replace(/site-header\.css\?v=[^"']+/g, "site-header.css?v=20260902-controls-removed-1")
     .replace(/site-header\.js\?v=[^"']+/g, "site-header.js?v=as-2")
     .replace(/order-confirmation\.js\?v=[^"']+/g, "order-confirmation.js?v=v3a-efab4782db7cb3fd");
-  next = next.replace(/stock-display-fix\.js\?v=[^"']+/g, "stock-display-fix.js?v=availability-20261203-as2");
+  next = next.replace(/stock-display-fix\.js\?v=[^"']+/g, "stock-display-fix.js?v=dp1-home");
   return next;
 }
 

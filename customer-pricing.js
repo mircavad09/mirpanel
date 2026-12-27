@@ -25,7 +25,7 @@
   request=(async()=>{try{
    transport??=import('/request-lifecycle.mjs?v=abort-compat-1');
    const {withRequestSignal}=await transport;
-   const data=await withRequestSignal([],12000,async signal=>{
+   const data=await withRequestSignal([],document.documentElement.hasAttribute('data-home-prices-pending')?4000:12000,async signal=>{
     const r=await fetch('/api/payments/shop/prices',{credentials:'same-origin',cache:'no-store',signal});
     if(!r.ok)throw Error('PRICES_UNAVAILABLE');return r.json();
    });
@@ -35,7 +35,7 @@
    const changed=nextOwner!==owner||snapshot(next)!==snapshot(prices);
    owner=nextOwner;known=true;prices=next;if(changed)paint();
   }catch{/* A failed refresh is not a new price. Account changes clear private values below. */}
-  finally{if(run===epoch)request=null;}})();return request;
+  finally{if(run===epoch){request=null;window.dispatchEvent(new Event('mirpanel:home-prices-ready'));}}})();return request;
  }
  window.MirpanelPricing={attach,refresh,minimum:(id,fallback)=>{const rows=[...prices.values()].filter(x=>x.productId===id&&x.standardCents>0);return rows.length?Math.min(...rows.map(x=>x.cents)):fallback;},standard:plan=>bases.get(plan)??Number(plan.price)};
  window.addEventListener('mirpanel:account',e=>{

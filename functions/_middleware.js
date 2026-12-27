@@ -252,7 +252,7 @@ function withSeoScripts(html,earlyProductLinks=false) {
   next=next.replace(/(src=["'])\/?stock-display-fix\.js(?:\?[^"']*)?(["'])/g,'$1/stock-display-fix.js?v=availability-20261203$2');
   next=next.replace(/(href=["'])\/?(stock-display-fix|home-product-cards)\.css(?:\?[^"']*)?(["'])/g,'$1/$2.css?v=selected-stock-20261202$3');
   next=next.replace(/(src=["'])\/?catalog-listing\.js(?:\?[^"']*)?(["'])/g,'$1/catalog-listing.js?v=as-2$2');
-  next=next.replace(/(src=["'])\/?stock-display-fix\.js(?:\?[^"']*)?(["'])/g,'$1/stock-display-fix.js?v=availability-20261203-as2$2');
+  next=next.replace(/(src=["'])\/?stock-display-fix\.js(?:\?[^"']*)?(["'])/g,'$1/stock-display-fix.js?v=dp1-home$2');
   if (/class=["'][^"']*\b(?:home-page|catalog-as1)\b/.test(next)) {
     next=next.replace(/(\/(?:catalog-card|desktop-header|home-sections)\.css|\/(?:catalog-card|cms-site|site-header)\.js)\?v=[^"'&]+/g,'$1?v=as-2');
   }
@@ -333,6 +333,13 @@ export async function onRequest(context) {
 
   if (isStaticAsset(pathname)) {
     const response = await fastProductImage(context,url) || await context.next();
+    if(response.ok&&['GET','HEAD'].includes(request.method)&&/^[a-z0-9.-]{3,80}$/i.test(url.searchParams.get('v')||'')&&
+      /^\/(?:app\.js|payment-flow\.js|order-confirmation\.js|stock-display-fix\.js|cms-site\.js|page-navigation\.js|catalog-card\.(?:js|css)|customer-pricing\.js|home-sections\.css)$/.test(pathname)){
+      const headers=new Headers(response.headers);
+      headers.set('Cache-Control','public, max-age=86400');
+      headers.delete('Cloudflare-CDN-Cache-Control');
+      return new Response(response.body,{status:response.status,headers});
+    }
     if (!/^\/(?:request-lifecycle\.mjs|cart-ready\.js|browser-nav\.js|cart-store\.js|site-header\.js|app\.js|browser-orders\.js|delivery-message\.mjs|page-navigation\.js|stock-display-fix\.js|support-widget\.js|catalog-card\.(?:css|js)|home-loading\.(?:css|js)|cms-site\.js|stories\.js)$/.test(pathname)) return response;
     const headers = new Headers(response.headers);
     headers.set("Cache-Control", "private, no-cache, no-store, must-revalidate");
@@ -428,10 +435,12 @@ export async function onRequest(context) {
 
   let html = await response.text();
   html = withSeoScripts(html,route==='/');
-  if(route==='/')html=html.replace(/(\/order-confirmation\.js\?v=)product-transition-1/g,'$1desktop-cards-1');
+  if(route==='/')html=html.replace(/(\/order-confirmation\.js\?v=)product-transition-1/g,'$1desktop-cards-1')
+    .replace(/(<head\b[^>]*>)/i,'$1'+inventoryPrefetchScript);
 
   const headers = new Headers(response.headers);
   headers.set("Content-Type", "text/html; charset=utf-8");
+  headers.set("Cache-Control", "no-store");
   headers.append("Vary", "Accept");
 
   return new Response(html, { status: response.status, headers });

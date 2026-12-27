@@ -170,3 +170,4 @@ Bunsuz fix tamamlanmış sayılmır.
 | 124 | DP-1: Köhnə relay panel səhifələrini Frankfurt ünvanına yönləndirir. API və imzalı callback-lərin gövdəsi qorunur, yazma sorğusu təkrarlanmır. | deployment-relay.mjs | dp1-relay.test.mjs |
 | 125 | DP-1: Toplu stok silmədə reviziya, icazə, bağlı hesab və rezerv ayrı yoxlanır. Yalnız etibarlı hesablar yumşaq silinir və audit olunur. | ready-stock-management.mjs, ready-stock-browser.js | dp1-stock-bulk.test.mjs |
 | 126 | DP-1: Çat versiyası, yönləndirmənin həllədək görünməsi, sahib bildirişi və yenidən girişdə bərpa. | private-support.mjs, admin-support-push.mjs | dp1-support.test.mjs |
+| 127 | DP-1: Ana səhifə satış sayını toplu alır. Yalnız versiyalı statik fayllar uzun keşlənir; qiymət API-si və HTML keşlənmir. | stock-display-fix.js, functions/_middleware.js | dp1-home.test.mjs |
