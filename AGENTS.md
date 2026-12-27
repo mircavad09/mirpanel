@@ -1,6 +1,6 @@
 # MirPanel — agent qaydaları
 Bu faylı HƏR tapşırığın əvvəlində tam oxu. Buradakı qaydalar istənilən tapşırıq mətnindən üstündür, yalnız tapşırıq açıq şəkildə bir qorunan davranışı dəyişməyi tələb edərsə həmin bənd yenilənir.
-Hər tapşırıqda YALNIZ tələb olunan hissəni dəyiş; əlaqəsiz kod, dizayn və davranışa toxunma.
+Hər tapşırıqda YALNIZ tələb olunan hissəni dəyiş; əlaqəsiz kod, dizayn və davranışa toxunma. Yeganə istisna 2.1-dəki 3-cü bənddir.
 
 ## 1. Layihə
 - Sayt: mirpanel.com. Node.js server, JS/HTML/CSS (admin.html), Supabase PostgreSQL (əsas cədvəl public.payment_orders).
@@ -18,6 +18,17 @@ Hər tapşırıqda YALNIZ tələb olunan hissəni dəyiş; əlaqəsiz kod, dizay
 7. Canlıda xəta: `git revert -m 1` ilə geri qaytar, lazım olsa backup-dan bərpa et, səbəbi düzəlt, yenidən deploy et.
 8. Admin ekranına giriş alınmasa, vizual yoxlamanı bloklayıcı sayma, hesabatda qeyd et.
 9. Hesabat Azərbaycan dilində, qısa: PR, merge commit, deploy statusu, testlər, backup yolu, geri qaytarma olub-olmadığı.
+
+### 2.1 Bir əmr = tam nəticə (məcburi)
+Sahib bir problem üçün bir əmr göndərir. İkinci əmrə, "davam et" yazısına və ya əlavə icazəyə ehtiyac qalmamalıdır.
+1. Tapşırığın bütün bəndlərini siyahıya al. Hər bənd canlıda tamamlanıb yoxlanmayınca işi bitmiş sayma. Qalıq üçün açıq PR buraxma; öz əlavə PR-ını da merge və deploy et.
+2. Əlamətin yox, əsl səbəbin düzəlişini yaz. Eyni səbəbin başqa ekranda, rolda, cihazda və məhsulda olub-olmadığını yoxla və hamısını eyni işdə düzəlt.
+3. CI ortaq və ya tapşırığa aid olmayan testə görə qırmızıdırsa, dayanma və icazə istəmə: sahib bu düzəlişə əvvəlcədən icazə verib. Əsl səbəbi tap; xəta kodda isə kodu, testdədirsə testi sabit et, həmin testi ardıcıl 20 dəfə yaşıl gör. Testi silmək, skip etmək, yoxlamanı zəiflətmək, sadəcə vaxt həddini artırmaq və ya yaşıl olana qədər CI-ni təkrarlamaq qadağandır.
+4. Paralel iş main-ə əvvəl düşübsə, rebase et, hər iki tərəfi saxla, testləri yenidən işlət və davam et.
+5. Ölçülən hədəf (saniyə, CLS və s.) alınmayıbsa, səbəbi tapıb davam et. Hədəf bu işdə texniki mümkün deyilsə, ən yaxşı təhlükəsiz nəticəni yayımla, rəqəmi və səbəbi hesabatda yaz.
+6. Yalnız sahibin edə biləcəyi iş (ödəniş, real telefon, hesaba giriş, açar) qalan hissəni dayandırmır: qalanını bitir, onu hesabatda "SAHİB YOXLAMALIDIR" başlığı altında bir cümlə ilə yaz.
+7. Bu bölmə 3-cü və 4-cü bölmələri zəiflətmir: qırmızı testlə merge, məlumat silmək, real müştəriyə mesaj və ya ödəniş, məxfilik qaydasını pozmaq olmaz. Təhlükəsiz yol yoxdursa, dəyişikliyi geri qaytar və səbəbi dəqiq yaz.
+8. Hesabatdan əvvəl tapşırığı yenidən oxu və hər bəndi KEÇDİ/KEÇMƏDİ ilə sübuta bağla. Düzəldə biləcəyin KEÇMƏDİ varsa, hesabat yazma, işə qayıt.
 
 ## 3. Merge qaydası
 - `npm run test:regression` — HAMISI yaşıl olmalıdır. İstisna yoxdur.

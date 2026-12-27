@@ -167,7 +167,10 @@ test('login language stays selected and checkout submits exactly once', {timeout
    assert.deepEqual(await drawerButton.evaluate(el=>[getComputedStyle(el).whiteSpace,Math.round(el.getBoundingClientRect().height)]),['nowrap',58]);
    await compare(checkout,'odenis-duymeleri-dizayn.html','cart-drawer',width);
    await checkout.goto(host+'/sebet');
-   await checkout.waitForFunction(()=>document.querySelector('.mir-cart-next:not(:disabled) .mbtn-arrow'));
+   // The drawer's next button is replaced by the payment form; wait for the settled page, not that brief state.
+   await checkout.locator('.checkout-final-submit').waitFor();
+   await checkout.waitForFunction(()=>/5,49/.test(document.querySelector('.mir-cart-jump.mbtn')?.textContent||''));
+   assert.equal(await checkout.locator('.mir-cart-next').count(),0);
    const cartButton=checkout.locator('.mir-cart-jump.mbtn');
    if(width===390){
     const style=await cartButton.evaluate(el=>[getComputedStyle(el).whiteSpace,Math.round(el.getBoundingClientRect().height)]);
