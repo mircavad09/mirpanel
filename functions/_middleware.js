@@ -308,6 +308,7 @@ async function storefrontShell(response){
   return new Response(storefrontViewHTML(await response.text()),{status:response.status,headers});
 }
 import {adminUsersBoundary} from './_admin-users-boundary.js';
+import {homeVersionedAsset,versionHomeAssets} from './_home-assets.js';
 export async function onRequest(context) {
   const { request } = context;
   const usersBoundary=adminUsersBoundary(request);if(usersBoundary)return usersBoundary;
@@ -332,14 +333,9 @@ export async function onRequest(context) {
 
 
   if (isStaticAsset(pathname)) {
+    const versioned=await homeVersionedAsset(url,request,path=>context.next(new Request(new URL(path,url))));
+    if(versioned)return versioned;
     const response = await fastProductImage(context,url) || await context.next();
-    if(response.ok&&['GET','HEAD'].includes(request.method)&&/^[a-z0-9.-]{3,80}$/i.test(url.searchParams.get('v')||'')&&
-      /^\/(?:app\.js|payment-flow\.js|order-confirmation\.js|stock-display-fix\.js|cms-site\.js|page-navigation\.js|catalog-card\.(?:js|css)|customer-pricing\.js|home-sections\.css)$/.test(pathname)){
-      const headers=new Headers(response.headers);
-      headers.set('Cache-Control','public, max-age=86400');
-      headers.delete('Cloudflare-CDN-Cache-Control');
-      return new Response(response.body,{status:response.status,headers});
-    }
     if (!/^\/(?:request-lifecycle\.mjs|cart-ready\.js|browser-nav\.js|cart-store\.js|site-header\.js|app\.js|browser-orders\.js|delivery-message\.mjs|page-navigation\.js|stock-display-fix\.js|support-widget\.js|catalog-card\.(?:css|js)|home-loading\.(?:css|js)|cms-site\.js|stories\.js)$/.test(pathname)) return response;
     const headers = new Headers(response.headers);
     headers.set("Cache-Control", "private, no-cache, no-store, must-revalidate");
@@ -435,8 +431,11 @@ export async function onRequest(context) {
 
   let html = await response.text();
   html = withSeoScripts(html,route==='/');
-  if(route==='/')html=html.replace(/(\/order-confirmation\.js\?v=)product-transition-1/g,'$1desktop-cards-1')
-    .replace(/(<head\b[^>]*>)/i,'$1'+inventoryPrefetchScript);
+  if(route==='/'){
+    html=html.replace(/(\/order-confirmation\.js\?v=)product-transition-1/g,'$1desktop-cards-1')
+      .replace(/(<head\b[^>]*>)/i,'$1'+inventoryPrefetchScript);
+    html=await versionHomeAssets(html,url.origin,request=>context.next(request));
+  }
 
   const headers = new Headers(response.headers);
   headers.set("Content-Type", "text/html; charset=utf-8");
