@@ -464,3 +464,9 @@
  .readyStockHSDone .ring,.readyStockHSDone .tick{stroke-dashoffset:0}
  .readyStockHSDone .card:after{display:none}
 }
+
+.readyStockBulkBar{position:sticky;bottom:env(safe-area-inset-bottom,0px);z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;padding:.5rem;background:#17191d;border:1px solid #353a43;border-radius:.6rem}
+.readyStockBulkBar[hidden]{display:none}
+.readyStockBulkBar span{margin-inline-end:auto}
+.readyStockBulkDialog{max-height:85dvh;max-width:calc(100vw - 32px);overflow:auto;color-scheme:dark}
+@media(max-width:768px){.readyStockBulkBar{bottom:calc(56px + env(safe-area-inset-bottom,0px));margin-bottom:calc(56px + env(safe-area-inset-bottom,0px))}}
