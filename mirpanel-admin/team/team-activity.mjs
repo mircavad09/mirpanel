@@ -1,4 +1,5 @@
 import {ensureSchema} from '../community/schema-setup.mjs';
+import {ensureTeamOnline,readTeamOnline,IDLE_MS} from './team-online.mjs';
 
 const schema = `create table if not exists mirpanel_community.team_activity(
  account_id uuid not null references mirpanel_community.team_accounts(id) on delete cascade,
@@ -21,6 +22,7 @@ const activityWindows=new WeakMap();
 export async function ensureTeamActivity(pool){
  await ensureSchema(pool,'team-activity-v1',schema);
  await ensureSchema(pool,'staff-activity-sessions-v1',sessionSchema);
+ await ensureTeamOnline(pool);
 }
 
 function heartbeat(pool,id,now,write){
@@ -35,6 +37,7 @@ function heartbeat(pool,id,now,write){
  return current.pending;
 }
 
+// Logins, and minute samples from panels opened before the interval counter was released.
 export async function recordTeamActivity(pool, id, now, visibleSeconds, page='') {
  const timestamp = new Date(now).toISOString();
  if(visibleSeconds===undefined){
@@ -71,13 +74,12 @@ export async function readTeamActivity(pool, now) {
  const bounds = `(select (${day}::timestamp at time zone 'Asia/Baku') start_at)`;
  const relations = (await pool.query(`select to_regclass('mirpanel_community.team_profiles') profiles,
    to_regclass('mirpanel_community.seller_sales') sales`)).rows[0];
- const [profiles,logs,sales,weekly] = await Promise.all([
-  pool.query(`select a.id,a.blocked,t.first_seen_at,t.active_seconds,t.login_count,l.last_seen_at,
+ const [profiles,logs,sales,logins,onlineTime] = await Promise.all([
+  pool.query(`select a.id,a.blocked,l.last_seen_at,
     ${relations.profiles?"nullif(trim(concat_ws(' ',p.first_name,p.last_name)),'') name, (p.avatar is not null) has_avatar,p.avatar_version,p.lang":"null name,false has_avatar,null avatar_version,null lang"}
     from mirpanel_community.team_accounts a
-    left join ${activity} t on t.account_id=a.id and t.day=${day}
     left join lateral(select last_seen_at from ${activity} where account_id=a.id and last_seen_at is not null order by day desc limit 1) l on true
-    ${relations.profiles?'left join mirpanel_community.team_profiles p on p.account_id=a.id':''}`,[timestamp]),
+    ${relations.profiles?'left join mirpanel_community.team_profiles p on p.account_id=a.id':''}`),
   pool.query(`select actor_id,count(distinct target) filter(where action='support.send')::int replies,
     count(distinct target) filter(where action='order.delivery'
       and coalesce(detail->>'path','') not like '%/delivery-recheck')::int deliveries
@@ -88,36 +90,32 @@ export async function readTeamActivity(pool, now) {
     case when count(*)=count(sell_usd-cost_usd) then sum(sell_usd-cost_usd) end profit
     from mirpanel_community.seller_sales cross join ${bounds} b
     where source='order' and status='active' and created_at>=b.start_at and created_at<=$1 group by account_id`,[timestamp]):{rows:[]},
-  pool.query(`select a.account_id,a.day::text,a.login_count,a.first_seen_at,
-    coalesce(last_login.at,a.first_seen_at) last_login,s.seconds,s.timeline,s.page,s.latest_seconds
-    from ${activity} a
-    left join lateral(select sum(active_seconds)::int seconds,
-     jsonb_agg(jsonb_build_array(seen_at,active_seconds) order by seen_at) filter(where active_seconds>0 and a.day=${day}) timeline,
-     (array_agg(page order by seen_at desc))[1] page,(array_agg(active_seconds order by seen_at desc))[1] latest_seconds
-     from ${samples} where account_id=a.account_id and seen_at>=a.day::timestamp at time zone 'Asia/Baku'
-     and seen_at<(a.day+1)::timestamp at time zone 'Asia/Baku') s on true
-    left join lateral(select max(seen_at) at from ${logins} where account_id=a.account_id
-     and seen_at>=a.day::timestamp at time zone 'Asia/Baku'
-     and seen_at<(a.day+1)::timestamp at time zone 'Asia/Baku') last_login on a.login_count>0
-    where a.day between ${day}-6 and ${day} order by a.day desc`,[timestamp])
+  pool.query(`select account_id,day::text,login_count from ${activity} where day between ${day}-6 and ${day}`,[timestamp]),
+  readTeamOnline(pool,now)
  ]);
  const byActor=new Map(logs.rows.map(r=>[r.actor_id,r]));
  const bySeller=new Map(sales.rows.map(r=>[r.account_id,r]));
- const byMember=new Map();
- for(const record of weekly.rows){if(!byMember.has(record.account_id))byMember.set(record.account_id,[]);byMember.get(record.account_id).push(record);}
+ const loginsOf=new Map(logins.rows.map(r=>[r.account_id+r.day,r.login_count]));
  const dayKey=offset=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Baku',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now-offset*864e5));
- return {asOf:timestamp, members:Object.fromEntries(profiles.rows.map(row=>{
-  const log=byActor.get(row.id),sale=bySeller.get(row.id),days=byMember.get(row.id)||[];
-  const today=days.find(day=>day.day===dayKey(0)),yesterday=days.find(day=>day.day===dayKey(1));
-  const present=!row.blocked&&row.last_seen_at!=null&&now-Date.parse(row.last_seen_at)<=120000;
-  const online=present&&today?.latest_seconds>0;
-  let start=null,end=null;
-  for(const [at,seconds] of today?.timeline||[]){const next=Date.parse(at);if(end===null||next-seconds*1000>end+1000)start=next-seconds*1000;end=next;}
+ // Status, today's total, the bar, the week and first/last action all come from the same merged intervals.
+ const timeOf=(key,{blocked=false,oldSeenAt=null}={})=>{
+  const days=onlineTime.days.get(key)||[],find=day=>days.find(x=>x.day===day);
+  const today=find(dayKey(0)),before=find(dayKey(1)),timeline=today?.timeline||[];
+  const lastAction=days.reduce((last,x)=>x.last_active&&(!last||x.last_active>last)?x.last_active:last,null);
+  const present=!blocked&&(onlineTime.open.has(key)||oldSeenAt!=null&&now-Date.parse(oldSeenAt)<=120000);
+  const online=present&&lastAction!==null&&now-Date.parse(lastAction)<=IDLE_MS;
+  const current=timeline.at(-1);
+  return {firstActive:today?.first_active||null,lastActive:today?.last_active||null,lastSeen:lastAction||oldSeenAt,
+   activeSeconds:today?.seconds??0,loginCount:loginsOf.get(key+dayKey(0))??0,
+   yesterday:{seconds:before?.seconds??0,login_count:loginsOf.get(key+dayKey(1))??0,first_active:before?.first_active||null,last_active:before?.last_active||null},
+   week:Array.from({length:7},(_,index)=>{const day=dayKey(6-index);return {day,seconds:find(day)?.seconds??0};}),
+   timeline,sessionSeconds:online&&current?Math.floor((now-Date.parse(current[0]))/1000+Number(current[1])):null,
+   page:today?.page||null,online,presence:online?'online':present?'idle':'offline'};
+ };
+ return {asOf:timestamp, members:{owner:timeOf('owner'),...Object.fromEntries(profiles.rows.map(row=>{
+  const log=byActor.get(row.id),sale=bySeller.get(row.id);
   return [row.id,{name:row.name,avatar:row.has_avatar?'/api/team/avatar/'+row.id+'?v='+row.avatar_version:null,lang:row.lang,
-    firstSeen:row.login_count?row.first_seen_at:null,lastLogin:today?.login_count?today.last_login:null,lastSeen:row.last_seen_at,
-    activeSeconds:today?.seconds??0,loginCount:row.login_count??0,yesterday,
-    week:Array.from({length:7},(_,index)=>{const day=dayKey(6-index);return {day,seconds:days.find(x=>x.day===day)?.seconds??0};}),
-    timeline:today?.timeline||[],sessionSeconds:online&&start!==null?Math.floor((now-start)/1000):null,page:today?.page||null,online,presence:online?'online':present?'idle':'offline',
+    ...timeOf(row.id,{blocked:row.blocked,oldSeenAt:row.last_seen_at}),
     replies:log?.replies??0,resolved:log?.resolved??0,deliveries:log?.deliveries??0,sellerDeliveries:sale?.deliveries??0,profit:sale?.profit??null}];
- }))};
+ }))}};
 }

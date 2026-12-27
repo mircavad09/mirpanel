@@ -88,13 +88,14 @@ try{
   window.syntheticVisibility='visible';
   Object.defineProperty(document,'visibilityState',{get:()=>window.syntheticVisibility});
  });
- await hiddenTest.route('**/api/team/activity/heartbeat',route=>{clientPings++;return route.fulfill({json:{ok:true}});});
+ await hiddenTest.route('**/api/team/activity/heartbeat',route=>{clientPings++;assert.deepEqual(route.request().postDataJSON().spans,[]);return route.fulfill({json:{ok:true,serverTime:Date.now()}});});
  await hiddenTest.goto(base+'/synthetic-team-heartbeat');
- await hiddenTest.waitForRequest(r=>r.url().endsWith('/activity/heartbeat'),{timeout:1000}).catch(()=>{});
+ for(let i=0;i<50&&!clientPings;i++)await new Promise(r=>setTimeout(r,50));
  assert.equal(clientPings,1);
  await hiddenTest.evaluate(()=>{window.syntheticVisibility='hidden';document.dispatchEvent(new Event('visibilitychange'));});
- await hiddenTest.clock.fastForward(120000);
- assert.equal(clientPings,1);
+ // A hidden open tab still says that the panel is open, but without an action it reports no time (OV-1).
+ await hiddenTest.clock.runFor(120000);
+ assert(clientPings<=3);
  await hiddenTest.close();
  console.log('T4 heartbeat spacing, gap, rate limit, account scope and hidden tab');
  await page.goto(base+'/admin');

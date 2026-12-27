@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import {promisify} from 'node:util';
 import {ensureSchema} from '../community/schema-setup.mjs';
 import {readTeamActivity,recordTeamActivity,ensureTeamActivity} from './team-activity.mjs';
+import {recordTeamOnline} from './team-online.mjs';
 import {withDatabaseTransaction} from '../database-pool.mjs';
 const scrypt=promisify(crypto.scrypt);
 export const ROLES=['staff','seller'];
@@ -92,6 +93,7 @@ export function createTeamStore(getPool,{now=Date.now}={}){
   ready,
   async recordLogin(id){return recordTeamActivity(await ready(),id,now());},
   async heartbeat(id,seconds,page){return recordTeamActivity(await ready(),id,now(),seconds,page);},
+  async online(member,input){return recordTeamOnline(await ready(),member,now(),input);},
   async activity(){return readTeamActivity(await ready(),now());},
   async list(){const pool=await ready();const {rows}=await pool.query(`select a.id,a.login,a.gmail,a.role,a.blocked,a.created_at, greatest((select max(t.locked_until) from mirpanel_community.team_login_attempts t
    where t.account_id=a.id and t.locked_until>clock_timestamp()),g.locked_until) as login_lock from mirpanel_community.team_accounts a

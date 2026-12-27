@@ -223,7 +223,7 @@ export function mountOwnerTeam(main,request,getProducts){
   const work=account.role==='seller'?metrics('Təhvil',activity.sellerDeliveries||0):metrics('Söhbət',activity.replies||0);
   const range=(first,last)=>first?time(first)+'–'+time(last||first):'—';
   const login=metrics('Giriş sayı',activity.loginCount||0,'dünən '+(yesterday.login_count||0));
-  const hours=metrics('İlk – son',range(activity.firstSeen,activity.lastLogin),'dünən '+range(yesterday.first_seen_at,yesterday.last_login));
+  const hours=metrics('İlk – son',range(activity.firstActive,activity.lastActive),'dünən '+range(yesterday.first_active,yesterday.last_active));
   const results=h('div',{class:'ownerTeamStats'},work,metrics('Problem',activity.resolved||0),account.role==='seller'?metrics('Qazanc',activity.profit==null?'—':'$'+Number(activity.profit).toFixed(2)):metrics('Təhvil',activity.deliveries||0));
   return h('article',{class:'ownerTeamCard'+(available?' live':'')},title,presenceLine,h('div',{class:'ownerTeamStats'},active,login,hours),
    timeline,results,account.role==='seller'?productLine:null,wallet,account.role==='owner'?null:details);
