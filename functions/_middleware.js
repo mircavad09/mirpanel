@@ -433,7 +433,7 @@ export async function onRequest(context) {
   html = withSeoScripts(html,route==='/');
   if(route==='/'){
     html=html.replace(/(\/order-confirmation\.js\?v=)product-transition-1/g,'$1desktop-cards-1')
-      .replace(/(<head\b[^>]*>)/i,'$1'+inventoryPrefetchScript);
+      .replace(/(<head\b[^>]*>)/i,'$1'+inventoryPrefetchScript+`<script>(()=>{const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),4000);window.mirpanelHomePriceRequest=fetch('/api/payments/shop/prices',{credentials:'same-origin',cache:'no-store',signal:controller.signal}).then(r=>r.ok?r.json():null).catch(()=>null).finally(()=>clearTimeout(timer));})();</script>`);
     html=await versionHomeAssets(html,url.origin,request=>context.next(request));
   }
 

@@ -23,13 +23,19 @@
  async function refresh(){
   if(paused)return;if(request)return request;const run=epoch;
   request=(async()=>{try{
-   transport??=import('/request-lifecycle.mjs?v=abort-compat-1');
-   const {withRequestSignal}=await transport;
-   const data=await withRequestSignal([],document.documentElement.hasAttribute('data-home-prices-pending')?4000:12000,async signal=>{
-    const r=await fetch('/api/payments/shop/prices',{credentials:'same-origin',cache:'no-store',signal});
-    if(!r.ok)throw Error('PRICES_UNAVAILABLE');return r.json();
-   });
-   if(run!==epoch||!Array.isArray(data.prices))return;
+   const prefetch=window.mirpanelHomePriceRequest;
+   delete window.mirpanelHomePriceRequest;
+   let data;
+   if(prefetch)data=await prefetch;
+   else{
+    transport??=import('/request-lifecycle.mjs?v=abort-compat-1');
+    const {withRequestSignal}=await transport;
+    data=await withRequestSignal([],document.documentElement.hasAttribute('data-home-prices-pending')?4000:12000,async signal=>{
+     const r=await fetch('/api/payments/shop/prices',{credentials:'same-origin',cache:'no-store',signal});
+     if(!r.ok)throw Error('PRICES_UNAVAILABLE');return r.json();
+    });
+   }
+   if(run!==epoch||!Array.isArray(data?.prices))return;
 
    const next=new Map(data.prices.map(x=>[key(x.productId,x.planIndex),x])),nextOwner=data.accountId??null;
    const changed=nextOwner!==owner||snapshot(next)!==snapshot(prices);
