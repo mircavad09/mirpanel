@@ -29,3 +29,12 @@ test('every documented regression test is registered exactly once', () => {
     assert.equal(registered.filter((entry) => entry === name).length, 1, name);
   }
 });
+
+test('the one-task completion rule stays in the agent instructions', () => {
+  const rules = readFileSync(new URL('../../AGENTS.md', import.meta.url), 'utf8');
+  const section = rules.split('### 2.1 Bir əmr = tam nəticə (məcburi)')[1]?.split('\n## ')[0];
+  assert.ok(section);
+  for (let number = 1; number <= 8; number += 1) {
+    assert.match(section, new RegExp(`^${number}\\. `, 'm'));
+  }
+});
