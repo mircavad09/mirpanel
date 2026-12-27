@@ -21,6 +21,8 @@ async function columnPresent(c,table,column){
 const planMonths=plan=>{const n=Number(plan?.months??plan?.durationMonths);return Number.isInteger(n)&&n>0?n:null;};
 const planCents=plan=>{try{return parseMoneyCents(plan?.price,{allowEmpty:false});}catch{return null;}};
 const conversionSql=(alias,ended=false)=>`exists(select 1 from public.payment_audit_log a2 where a2.entity_id=${alias}.id::text and a2.action='order.netflix_legacy_monthly'${ended?" and a2.metadata->>'release'='true'":''})`;
+const accessEndSql=alias=>`(select a2.created_at from public.payment_audit_log a2 where a2.entity_id=${alias}.id::text
+ and a2.action='order.netflix_legacy_monthly' and a2.metadata->>'release'='true' limit 1)`;
 const refundSql=alias=>`(select w.cents::int from public.payment_audit_log a2 join mirpanel_community.wallet_ledger w on
  w.id::text=a2.metadata->>'ledgerId' and w.request_id=${alias}.id and w.user_id=${alias}.user_id and w.kind='purchase_refund'
  where a2.entity_id=${alias}.id::text and a2.action='order.netflix_legacy_monthly' limit 1)`;
@@ -207,7 +209,9 @@ export async function legacySubscriptions(pool,users,source){
  return (await pool.query(`select a.id,a.user_id as "userId",a.id as "orderId",${codeSql('a')} as "orderCode",1 as "sourceLine",1 as "sourceUnit",
   'netflix' as "productId",a.product_title title,coalesce(to_jsonb(a)->>'plan_name','') plan,a.image,to_jsonb(a)->>'plan_key' as "planKey",null::int as "lastPurchaseCents",
   a.paid_until::text as "expiresOn",false estimated,(a.created_at at time zone 'Asia/Baku')::date::text as "startsOn",true legacy,
-  a.created_at,a.paid_until::text paid_until,${conversionSql('a',true)} "accessEnded",${conversionSql('a')} "legacyTerm",${refundSql('a')} "refundCents",${planSql('a')} from ${T} a where a.user_id=any($1::text[]) and ($2::uuid is null or a.id=$2)`,[users,source])).rows;
+  a.created_at,a.paid_until::text paid_until,${conversionSql('a',true)} "accessEnded",${accessEndSql('a')} "netflixDueAt",
+  ${conversionSql('a')} "legacyTerm",${refundSql('a')} "refundCents",${planSql('a')} from ${T} a where a.user_id=any($1::text[]) and ($2::uuid is null or a.id=$2)`,[users,source])).rows
+  .map(row=>({...row,netflixDueAt:row.netflixDueAt?new Date(row.netflixDueAt).toISOString():null}));
 }
 // Package label, renewal key and last price for an admin-bound subscription.
 export function presentLegacySubscription(entry,product){
