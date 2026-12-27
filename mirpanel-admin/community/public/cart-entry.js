@@ -161,6 +161,7 @@ export async function startCartEntry(product,plan,{editLine=null,loadingDialog=n
    heading.append(title,intro);head.replaceChildren(image,heading,close);
    form.append(el('p','Spotify hesab məlumatlarınızı daxil edin','spotify-entry-intro'));
   }else form.append(intro);if(renewalSource){form.append(el('p','Yeniləmə · Mövcud bitmə: '+renewalSource.expiresOn,'cart-entry-note'));if(quote.terms)form.append(el('p',quote.terms,'cart-entry-note'));}
+  if(product.id==='pubg_mobile_uc_topup')form.append(el('p','Say 1-dən çoxdursa, bütün UC eyni oyunçu ID-sinə yüklənir.','cart-entry-note'));
   let indicator,checkInput;
   const identifier=fs.find(f=>['player_id','telegram_username'].includes(f.key))?.key||fs[0]?.key;
   for(const f of fs){

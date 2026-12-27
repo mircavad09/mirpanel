@@ -7,6 +7,7 @@ export function gameTopupTerms(product,fields){
   warning:credit+' yalnız yazdığın oyunçu ID-yə yüklənir. Hesab adı göstərilirsə, ödənişdən əvvəl onun sənə aid olduğuna əmin ol.',
   rules:[
    'Hesab şifrəsi, e-poçt və ya giriş məlumatı istənmir. Bu məlumatları heç kimə vermə.',
+   ...(product.id==='pubg_mobile_uc_topup'?['Say 1-dən çoxdursa, bütün UC eyni oyunçu ID-sinə yüklənir.']:[]),
    'Sifariş ödənişdən sonra avtomatik icra olunur. Yükləmə müddəti təchizatçının cavabından asılıdır.',
    'Düzgün ID-yə uğurla yüklənmiş '+credit+' geri qaytarılmır və başqa hesaba köçürülmür.',
    'Sifarişin statusunu **Sifarişlərim** bölməsində və e-poçt bildirişlərində izləyə bilərsən.',

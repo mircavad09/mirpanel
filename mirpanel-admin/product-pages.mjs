@@ -642,9 +642,13 @@ export function generateProductPageHtml(product, slug, activeProducts, siteSecti
 </body>
 </html>
 `.replace(/[ \t]+$/gm, "");
+  const pubgLink=product.id==='pubg_mobile_uc_topup'
+    ? '<p><a href="/mehsul/pubg-mobile">UC kodu almaq istəyirsiniz?</a></p>'
+    : product.id==='pubg_mobile'&&activeProducts?.some(item=>item.product?.id==='pubg_mobile_uc_topup')
+      ? '<p><a href="/mehsul/pubg-mobile-uc-id">ID-yə birbaşa yükləmə</a></p>' : '';
   // Emit the final structure before any client script or inventory reply runs.
   const initial = html.replace(/(<div class="product-page-media">[\s\S]*?<\/div>)/, `<div class="product-detail-left">$1<p class="product-detail-sales" hidden></p><ul class="product-detail-trust">${renderPlanTrust(product)}</ul></div>`)
-    .replace('<h2 class="product-page-section-title">', `<section class="product-detail-summary" aria-live="polite">${renderPlanSummary(product,selectedPlan)}</section>${renderProductDescription(product)}<h2 class="product-page-section-title">`)
+    .replace('<h2 class="product-page-section-title">', `<section class="product-detail-summary" aria-live="polite">${renderPlanSummary(product,selectedPlan)}</section>${renderProductDescription(product)}${pubgLink}<h2 class="product-page-section-title">`)
     .replace(/(\s*<\/div>\s*<\/div>)\s*(<div class="product-page-actions">[\s\S]*?<\/div>)/, '$2$1');
   return stableProductActionsHTML(applyCmsToProductHtml(initial, product, cms, content));
 }

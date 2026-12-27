@@ -7,6 +7,7 @@ import {adminDelivery,paid} from './community/order-delivery.mjs';
 import {validateEpinbyDetails} from './community/public/checkout-fields.js';
 import {supplierCost,supplierCharge,exactMoney,exactDecimal} from './epinby-finance.mjs';
 import {epinbyStockState} from './epinby-stock.mjs';
+import {pubgUcId,assertPubgUcPrice} from './pubg-uc-catalog.mjs';
 import {epointDeliveryAccess} from './community/epoint-delivery-access.mjs';
 import {validVoucherCodes,decodeVoucherResult,voucherInstructions} from './community/voucher-content.mjs';
 const S='mirpanel_community.',U=S+'epinby_order_units',D=S+'api_dispatches';
@@ -96,6 +97,7 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
    return check;
   }
   const product=await providerProduct(row,supplier);
+  if(p.id===pubgUcId)assertPubgUcPrice(product,row.currency,Math.round(Number(plan.price)*100));
   const stock=epinbyStockState(product);
   if(stock.status==='unknown')throw fail(503,'Stok yoxlanıla bilmir. Yenidən cəhd edin.','EPINBY_STOCK_UNKNOWN');
   if(stock.status==='out'||stock.count!==null&&stock.count<quantity)throw fail(409,'Stokda bitib və ya seçilmiş sayda əlçatan deyil.','EPINBY_OUT_OF_STOCK');
@@ -175,6 +177,10 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
   if(stock.status==='out')throw fail(409,'Təchizatçıda stokda bitib; stok yenilənməsi gözlənilir.','EPINBY_OUT_OF_STOCK');
   if(stock.status!=='available')throw fail(503,'Təchizatçı stoku yoxlanıla bilmir.','EPINBY_STOCK_UNKNOWN');
   if(!/^\d+(?:\.\d{1,8})?$/.test(String(product.price??''))||!['USD','AZN'].includes(product.currency||row.currency))throw fail(503,'Təchizatçının cari alış qiyməti və ya valyutası təsdiqlənmədi.','EPINBY_QUOTE_UNAVAILABLE');
+  if(settings.gameId===4&&settings.categoryId===401&&settings.productId>=8065&&settings.productId<=8081){
+   const {rows:[line]}=await db.query(`select checkout_snapshot->'items'->($2::int)->>'unitCents' as cents from public.payment_orders where id=$1`,[unit.order_id,unit.line_index]);
+   assertPubgUcPrice(product,row.currency,Number(line?.cents));
+  }
   await checkFunds(db,row,unit,{amount:String(product.price??''),currency:product.currency||row.currency});
   // Save the price checked immediately before this POST, not an older waiting
   // quote. It is evidence for execution, never a substitute for final charges.
@@ -353,6 +359,11 @@ export function createEpinbyOrders({pool,security,loadCatalog,callbackUrl,transp
  async function deliveryMessage(db,unit){
   let message=security.decryptSecret(unit.result_cipher);
   const codes=unit.type==='VOUCHER'?decodeVoucherResult(message):null;
+  const supplier=epinbyProduct(unit.settings);
+  if(supplier?.type==='TOPUP'&&supplier.gameId===4&&supplier.categoryId===401&&supplier.productId>=8065&&supplier.productId<=8081){
+   const player=JSON.parse(security.decryptSecret(unit.body_cipher)).player_id;
+   return {message:/^[0-9]+$/.test(player||'')?'UC ••••'+(player.length>4?player.slice(-4):'')+' hesabına yükləndi.':'UC oyunçu hesabına yükləndi.'};
+  }
   if(codes)message='';
   if((await db.query("select to_regclass('mirpanel_community.ready_stock_product_messages') n")).rows[0].n){
    const order=(await db.query('select checkout_snapshot from public.payment_orders where id=$1',[unit.order_id])).rows[0];

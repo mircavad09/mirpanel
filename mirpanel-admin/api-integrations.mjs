@@ -1,4 +1,5 @@
 import {createEpinbyConnection} from './epinby-connection.mjs';
+import {auditPubgPrime,buildPubgUc,readPubgCatalog} from './pubg-uc-catalog.mjs';
 import {createEpinbyOrders} from './epinby-orders.mjs';
 import {randomUUID} from 'node:crypto';
 import {approvedUrl,supplierRequest} from './supplier-request.mjs';
@@ -61,6 +62,14 @@ export function createApiIntegrations({pool,security,loadCatalog,origins,callbac
     try { approvedUrl(base,path,allowlist); } catch { throw invalid(); }
   };
   async function admin(input) {
+    if(input?.action==='pubg-uc-preview'){
+      const current=await loadCatalog();
+      const catalog=options=>epinby({action:'epinby-catalog',...options});
+      const live=await readPubgCatalog(catalog,401);
+      const preview=buildPubgUc(current.products,live);
+      const prime=await readPubgCatalog(catalog,32).then(rows=>auditPubgPrime(current.products,rows)).catch(()=>null);
+      return {...preview,prime};
+    }
     if(['epinby-read','epinby-save','epinby-test','epinby-catalog','epinby-categories','epinby-package-cost'].includes(input?.action))return epinby(input);
     const db = await pool();
     if (!input) {

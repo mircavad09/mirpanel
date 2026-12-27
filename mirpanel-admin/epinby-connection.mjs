@@ -61,7 +61,9 @@ export function createEpinbyConnection({pool,security,transport=supplierRequest}
             if(!Number.isSafeInteger(id)||id<1||!name)throw Error('CATALOG_FORMAT');
             const cost=supplierCost(item,{source:'catalog',productId:id});
             products.set(id,{id,name,...epinbyPackageMetadata(item),game:catalogText(item.game),category:catalogText(item.category),region:catalogText(item.region_name||item.region),
-              package:catalogText(item.package_name||item.package),image:catalogImage(item.image||item.image_url),price:cost.amount,currency:cost.currency,cost,
+              package:catalogText(item.package_name||item.package),description:catalogText(item.description),
+              active:item.active!==false&&item.is_active!==false,
+              supportsPlayerValidation:typeof item.supports_player_validation==='boolean'?item.supports_player_validation:null,image:catalogImage(item.image||item.image_url),price:cost.amount,currency:cost.currency,cost,
               type:catalogText(item.type).toUpperCase(),fields:Array.isArray(item.fields)?item.fields:[],
               gameId:Number(item.game_id)||null,categoryId:Number(item.category_id)||null,
               stockStatus:catalogText(item.stock_status).toUpperCase(),

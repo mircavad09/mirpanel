@@ -164,3 +164,4 @@ Bunsuz fix tamamlanmış sayılmır.
 | 120 | Netflix otağı bağlıdırsa admin sifariş və bitmə məlumatını, satıcı yalnız ingiliscə bitmə tarixini görür. Bağlı otaq digər stok sətirlərinin qəbulunu saxlamır. | netflix-room-stock.mjs, ready-stock-admin.js | netflix-room-block-details.test.mjs; test-netflix-direct-ready-stock.mjs |
 
 | 121 | PUBG Mobile UC ID ilə yükləmədə oyunçu ID-si məcburidir və yalnız rəqəmlər qəbul olunur. Əvvəlki sıfırlar və digər məhsulların sahə qaydaları qorunur. | checkout-fields.js, cart-entry.js, game-topup-terms.mjs | pubg-uc-topup.test.mjs |
+| 122 | PUBG UC kataloq önbaxışı yalnız oyun 4, kateqoriya 401 və təsdiqlənmiş 17 SKU ilə işləyir. Voucher dəyişmir, tükənmiş SKU dinamik stokda qalır, 6% qiymət həddi icradan əvvəl yenidən yoxlanır. | pubg-uc-catalog.mjs, epinby-orders.mjs | pubg-uc-topup.test.mjs |
