@@ -39,6 +39,11 @@
     html[data-home-prices-pending] #grid .homeCardPrices>*{visibility:hidden}
     html[data-home-prices-pending] #grid .homeCardPrices::before{position:absolute;content:"";width:4.5em;height:.55em;left:0;top:50%;transform:translateY(-50%);background:#45413a;border-radius:4px}
     #homeDataLoading{position:fixed;z-index:1000;top:0;left:0;right:0;border-top:2px solid #f5c400;text-align:center;color:#f5c400;font:12px system-ui;pointer-events:none}
+    html body.home-page #homeHero .desktop-home-highlights{grid-template-columns:repeat(2,minmax(0,1fr))}
+    @media(min-width:1024px){
+      html body.home-page #homeHero.no-main-banner{aspect-ratio:1440/398}
+      html body.home-page #homeHero:not(.no-main-banner) .desktop-home-highlights{grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(2,minmax(0,1fr))}
+    }
   </style>
   <script>
     document.documentElement.setAttribute('data-home-prices-pending','');
