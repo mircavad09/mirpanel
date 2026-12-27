@@ -130,6 +130,11 @@ export async function manageReadyAccount(pool,security,catalog,actor,input,revie
    const stockConflict=(code,message)=>Object.assign(fail(409,message),{stockDeleteCode:code});
    if(row.delivery_id||row.assignment_id)throw stockConflict('assigned','Hesab müştəriyə bağlıdır.');
    if(row.review_reason)throw stockConflict('review','Hesab yoxlamadadır.');
+   let account;
+   try{account=decode(security,row).account;}
+   catch{throw stockConflict('review','Hesab məlumatı yoxlanmalıdır.');}
+   if(account&&(!account.password?.trim?.()||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(account.email||'')))
+    throw stockConflict('review','Hesab məlumatı yoxlanmalıdır.');
    if(input.revision!==(row.revision||0))throw stockConflict('changed','Hesab dəyişib.');
    if(replacementHeld(row)||await held(c,row))throw stockConflict('reserved','Hesab rezervdədir.');
    await c.query(`insert into ${T}(unit_id,deleted_at,revision) values($1,clock_timestamp(),1)

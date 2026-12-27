@@ -6,11 +6,13 @@ import {createTeamStore} from '../../mirpanel-admin/team/team-store.mjs';
 import {supportAdminFixture} from '../../scripts/support-admin-fixture.mjs';
 import {supportStaff} from '../../mirpanel-admin/community/private-support.mjs';
 import {SUPPORT_CHAT_VERSION} from '../../mirpanel-admin/community/support-links.mjs';
+import {SUPPORT_CHAT_VERSION as browserVersion} from '../../mirpanel-admin/community/public/support-chat-version.js';
 import {queueAdminSupportPush,prepareAdminSupportPush,prepareInstantSupportPush} from '../../mirpanel-admin/admin-support-push.mjs';
 
 test('customer and staff compare the current release and polling has no composer outbox',()=>{
  const ui=readFileSync('mirpanel-admin/community/public/support-chat-ui.js','utf8');
- assert.ok(ui.includes("version==='"+SUPPORT_CHAT_VERSION+"'"));
+ assert.equal(SUPPORT_CHAT_VERSION,browserVersion);
+ assert.match(ui,/version===SUPPORT_CHAT_VERSION/);
  assert.doesNotMatch(readFileSync('mirpanel-admin/community/public/private-support-staff.js','utf8').split('export function supportSummaryPolling').at(-1),/outbox/);
  assert.match(readFileSync('mirpanel-admin/public/admin-topup-notification.js','utf8'),/!device.active[\s\S]{0,180}subscribe\(config.publicKey\)/);
 });
@@ -29,7 +31,7 @@ test('redirect survives closure and newer conversations; retry after resolution 
   await pool.query("insert into mirpanel_community.support_threads(id,user_id,status,mode) values($1,'a','waiting','waiting')",[randomUUID()]);
   assert.equal(await problems(),true);
   assert.equal((await supportStaff(pool,'owner','list',{},{filter:'problems',status:'waiting'})).threads.some(t=>t.id===ids.a&&t.redirected),true);
-  await pool.query("insert into mirpanel_community.support_actions(id,thread_id,actor_id,kind,created_at) values($1,$2,'owner','resolve-redirect',clock_timestamp())",[randomUUID(),ids.a]);
+  await run('send',{threadId:ids.a,problemAction:'resolve'});
   assert.equal(await problems(),false);
   await pool.query("update mirpanel_community.support_threads set status='waiting' where id=$1",[ids.a]);
   await assert.rejects(run('redirect-owner'),{status:409});

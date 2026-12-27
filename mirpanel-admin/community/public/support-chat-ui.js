@@ -5,6 +5,7 @@ import {supportAwayTitle,supportAwayText,supportProblemConfirmation} from './sup
 import {messageEmoji} from './support-emoji-art.js?v=composer-20261127';
 import {linkify} from './support-linkify.js?v=1';
 import {mountSupportEmoji} from './support-emoji.js?v=emoji-14';
+import {SUPPORT_CHAT_VERSION} from './support-chat-version.js?v=dp-1';
 const supportStyle=document.querySelector('link[data-support-chat-v3]');
 if(supportStyle)supportStyle.href='/community-assets/support-chat-next.css?v=ps-1';
 else{const v3=document.createElement('link');v3.rel='stylesheet';v3.href='/community-assets/support-chat-next.css?v=ps-1';v3.dataset.supportChatV3='';document.head.append(v3);}
@@ -422,5 +423,5 @@ export function supportUpdateBanner(anchor,{hasPending,saveDraft}){
   saveDraft();
   location.reload();
  };
- return version=>{if(version)button.hidden=version==='dp-1';};
+ return version=>{if(version)button.hidden=version===SUPPORT_CHAT_VERSION;};
 }

@@ -667,11 +667,15 @@ async function readSupportStaff(pool,actor,action,b={},q={}, {adminTimeline=fals
   else if(action==='read'){await readAck(c,t,b.seq,actor);await pushState('read',{thread:t.id,lastSeq:seq(b.seq)});result={ok:true};}
   else if(action==='assist-context'){result=await assistContext(c,t);}
   else if(action==='send'&&b.problemAction){
-   if(t.status==='closed'||t.assigned_to!==actor||!t.user_id)throw fail(409,'Əvvəl yazışmanı üzərinizə götürün.');
+   const ordinaryProblem=t.status!=='closed'&&t.assigned_to===actor&&t.user_id;
+   const ownerResolving=b.problemAction==='resolve'&&viewer.owner;
+   if(!ordinaryProblem&&!ownerResolving)throw fail(409,'Əvvəl yazışmanı üzərinizə götürün.');
    if(b.problemAction==='resolve'){
-    await c.query(`insert into ${S}support_actions(id,thread_id,actor_id,kind,created_at)
-     select $2,t.id,$3,'resolve-redirect',clock_timestamp() from ${S}support_threads t where t.id=$1 and ${supportRedirected()}`,[t.id,randomUUID(),actor]);
-    await resolveProblemReports(c,t,teamId||actor);
+    const resolved=ownerResolving?await c.query(`insert into ${S}support_actions(id,thread_id,actor_id,kind,created_at)
+     select $2,t.id,$3,'resolve-redirect',clock_timestamp() from ${S}support_threads t where t.id=$1 and ${supportRedirected()}`,[t.id,randomUUID(),actor])
+    :null;
+    if(!ordinaryProblem&&!resolved?.rowCount)throw fail(409,'Həll ediləcək yönləndirmə yoxdur.');
+    if(ordinaryProblem)await resolveProblemReports(c,t,teamId||actor);
    }
    else if(b.problemAction==='prompt'){
     if(!uuid(b.clientId))throw fail(400,'Mesaj açarı düzgün deyil.');

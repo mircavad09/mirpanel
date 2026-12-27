@@ -546,7 +546,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   if(thread.openProblem||thread.redirected||listing?.redirected){
    if(canOrders&&thread.openProblem){const problem=btn('Problemli hesab',()=>showOrders(id,problem,thread.openProblem.order_id));problem.classList.add('ps-problem-open');problem.prepend(warningIcon());tools.append(problem);}
    const done=btn('✅ Həll olundu',async()=>{await api('send',{threadId:id,problemAction:'resolve'});await load();});
-   done.classList.add('ps-problem-done');done.disabled=!mine;tools.append(done);
+   done.classList.add('ps-problem-done');done.disabled=!mine&&!(data.owner&&(thread.redirected||listing?.redirected));tools.append(done);
   }
   title.append(first,tools);append(title);
   const viewerWarning=el('div',null,'ps-viewer-warning');viewerWarning.hidden=true;append(viewerWarning);paintViewers();
