@@ -215,6 +215,18 @@ async function checkDirectRelease(c,id,actor){
  if(assigned&&!r.period?.expiresOn)return {reason:'Otağın əvvəlki sifarişi və ödənilmiş son tarixi təsdiqlənməyib.'};
  let past=null;
  if(!assigned){
+  const released=(await c.query(`select a.id,a.user_id from public.payment_audit_log l
+   join mirpanel_community.netflix_room_legacy a on a.id::text=l.entity_id
+   join mirpanel_community.netflix_room_assignment_history h on h.id::text=l.metadata->>'historyId' and h.room_id=$1
+   where a.room_id=$1 and l.action='order.netflix_legacy_monthly' and l.metadata->>'release'='true'
+   and h.id=(select latest.id from mirpanel_community.netflix_room_assignment_history latest where latest.room_id=$1 order by latest.created_at desc,latest.id limit 1)
+   and rtrim(l.metadata->>'roomId')=$1::text and $2='review' limit 1`,[id,r.availability])).rows[0];
+  if(released){
+   const {hasOpenRoomPayment}=await import('./netflix-room-sheet-sync.mjs');
+   const locked=(await c.query('select pg_try_advisory_xact_lock(hashtextextended($1,0)) locked',['renew-existing:'+released.user_id+':'+released.id])).rows[0].locked;
+   if(!locked||await hasOpenRoomPayment(c,{id,legacy_assignment_id:released.id,user_id:released.user_id},true))return {reason:'Otaq üzrə açıq yeniləmə və ya ödəniş var.'};
+   return {room:{...r,requireNewPin:true}};
+  }
   ({rows:[past]}=await c.query(`select h.delivery_id,h.ends_on::text,l.user_id
    from mirpanel_community.netflix_room_assignment_history h
    left join mirpanel_community.customer_order_deliveries d on d.id=h.delivery_id
@@ -283,12 +295,12 @@ async function upsertDirectRooms(c,security,secret,actor,b){
    }
    const groupId=saved?.group_id??candidates.find(g=>accounts.get(g.id).password===b.password)?.id??(candidates.length===1?candidates[0].id:null);
    if(!groupId||!accounts.has(groupId)){block('Bu e-poçt üçün stok qrupu dəqiqləşdirilməlidir.');continue;}
-   targetGroups.add(groupId);
    const account=accounts.get(groupId);
    if(saved){
     const credentials=JSON.parse(security.decryptSecret(saved.pin_cipher));
     if(credentials.id!==saved.id)throw Error('ROOM_REFERENCE_MISMATCH');
     if(released){
+     if(released.requireNewPin&&(credentials.pin===room.pin||account.password===b.password)){block('Bu otaq üçün yeni şifrə və PIN yazın.');continue;}
      if(released.delivery_id||released.legacy_assignment_id)await c.query(`insert into mirpanel_community.netflix_room_assignment_history(id,room_id,delivery_id,actor,ends_on) values($1,$2,$3,$4,$5)`,
       [crypto.randomUUID(),saved.id,released.delivery_id,actor,released.period.expiresOn]);
      await c.query(`update ${U} set delivery_id=null,legacy_assignment_id=null,sale_reservation_id=null,availability='available',stock_ends_on=$2,pin_cipher=$3 where id=$1`,
@@ -308,6 +320,7 @@ async function upsertDirectRooms(c,security,secret,actor,b){
     result.roomIds.push(id);result.added++;
     result.roomOutcomes.push({name:room.name,kind:'new'});
    }
+   targetGroups.add(groupId);
   }
   for(const groupId of targetGroups){
    const account=accounts.get(groupId);

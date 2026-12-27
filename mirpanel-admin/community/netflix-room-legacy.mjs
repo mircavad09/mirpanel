@@ -20,29 +20,25 @@ async function columnPresent(c,table,column){
 }
 const planMonths=plan=>{const n=Number(plan?.months??plan?.durationMonths);return Number.isInteger(n)&&n>0?n:null;};
 const planCents=plan=>{try{return parseMoneyCents(plan?.price,{allowEmpty:false});}catch{return null;}};
-// The package a historical sale shows as. Saved choice first; for rows bound
-// before packages were recorded, the package whose term best fits the dates.
+const conversionSql=(alias,ended=false)=>`exists(select 1 from public.payment_audit_log a2 where a2.entity_id=${alias}.id::text and a2.action='order.netflix_legacy_monthly'${ended?" and a2.metadata->>'release'='true'":''})`;
+const accessEndSql=alias=>`(select a2.created_at from public.payment_audit_log a2 where a2.entity_id=${alias}.id::text
+ and a2.action='order.netflix_legacy_monthly' and a2.metadata->>'release'='true' limit 1)`;
+const refundSql=alias=>`(select w.cents::int from public.payment_audit_log a2 join mirpanel_community.wallet_ledger w on
+ w.id::text=a2.metadata->>'ledgerId' and w.request_id=${alias}.id and w.user_id=${alias}.user_id and w.kind='purchase_refund'
+ where a2.entity_id=${alias}.id::text and a2.action='order.netflix_legacy_monthly' limit 1)`;
 export function legacyPlan(row,product){
  const plans=product?.plans||[];
- let index=Number.isInteger(row.plan_index)&&plans[row.plan_index]?row.plan_index:null;
- if(index==null&&plans.length){
-  const start=safeCalendarDate(bakuDate(row.created_at)),end=safeCalendarDate(row.paid_until);
-  let best=null;
-  for(const [i,plan] of plans.entries()){
-   const months=planMonths(plan);if(!months)continue;
-   const gap=start&&end?Math.abs(Date.parse(addCalendarMonthsMinusDay(start,months))-Date.parse(end)):0;
-   if(!best||gap<best.gap)best={i,gap};
-  }
-  index=best?.i??0;
- }
+ const matches=plans.flatMap((p,i)=>row.stored_plan_name&&(p.label||p.name)===row.stored_plan_name&&
+  (!row.duration_months||planMonths(p)===row.duration_months)?[i]:[]);
+ const index=row.stored_plan_name?(matches.includes(row.plan_index)?row.plan_index:matches.length===1?matches[0]:null):null;
  const plan=index==null?null:plans[index];
- const cents=row.stored_amount!=null?Math.round(Number(row.stored_amount)*100):planCents(plan);
- const months=row.duration_months||planMonths(plan);
- return {index,plan,key:plan?planKey(plan,index):null,label:row.stored_plan_name||plan?.label||plan?.name||(months?months+' ay':''),cents,months};
+ const cents=row.stored_amount!=null?Math.round(Number(row.stored_amount)*100):null;
+ const months=row.duration_months||null;
+ return {index,plan,key:plan?planKey(plan,index):null,label:row.stored_plan_name||'',cents,months};
 }
 export function legacyCustomerOrder(row,product){
  const p=legacyPlan(row,product),image=row.image||product?.image||'';
- return {...row,plan_name:p.label,amount:p.cents==null?null:p.cents/100,service_expires_on:null,
+ return {...row,plan_name:p.label,amount:p.cents==null?null:p.cents/100,service_expires_on:row.legacy_conversion||!p.label?row.paid_until:null,
   checkout_snapshot:{cartVersion:2,productId:'netflix',image,quantity:1,items:[{productId:'netflix',title:row.product_title,planName:p.label,quantity:1,unitCents:p.cents,image,
    ...(p.index!=null?{planIndex:p.index,sourcePlanKey:p.key}:{}),durationMonths:p.months}]}};
 }
@@ -172,6 +168,7 @@ export async function legacyOrders(pool,user,{before=null,id=null,ids=null,code=
   $6::text||' · Ödənilib: '||to_char(a.paid_until,'DD.MM.YYYY')||'-dək' plan_name,
   'netflix' product_id,1 quantity,(to_jsonb(a)->>'amount')::numeric amount,'AZN' currency,a.created_at,'completed' status,true payment_confirmed,
   a.paid_until::text service_expires_on,a.paid_until::text paid_until,a.image,${planSql('a')},jsonb_build_object('productId','netflix','image',a.image,'quantity',1) checkout_snapshot,
+  ${conversionSql('a',true)} access_ended,${conversionSql('a')} legacy_conversion,${refundSql('a')} legacy_refund_cents,
   true legacy from ${T} a where a.user_id=$1 and ($2::timestamptz is null or (a.created_at,a.id)<($2,$3::uuid))
   and ($4::uuid[] is null or a.id=any($4)) and ($5::text is null or ${codeSql('a')}=$5)
   order by a.created_at desc,a.id desc limit $7`,[user,before,id,ids,code,legacyRoomSource,limit])).rows;
@@ -190,7 +187,7 @@ export function withLegacyHistory(pool,user,scope){
   },
   owned:async id=>await scope.owned(id)||(await load({ids:[id]}))[0]||null,
   byCode:async code=>await scope.byCode(code)||(await load({code}))[0]||null,
-  deliveries:async ids=>[...await scope.deliveries(ids),...(await load({ids})).map(o=>({id:o.id,order_id:o.id,line_index:0,quantity:1,automatic:false}))],
+  deliveries:async ids=>[...await scope.deliveries(ids),...(await load({ids})).map(o=>({id:o.id,order_id:o.id,line_index:0,quantity:1,automatic:false,room_access_ended:o.access_ended||o.paid_until<bakuDate()}))],
   codes:async id=>{
    const old=await scope.codes(id);
    if(!await legacyInstalled(pool))return old;
@@ -212,11 +209,14 @@ export async function legacySubscriptions(pool,users,source){
  return (await pool.query(`select a.id,a.user_id as "userId",a.id as "orderId",${codeSql('a')} as "orderCode",1 as "sourceLine",1 as "sourceUnit",
   'netflix' as "productId",a.product_title title,coalesce(to_jsonb(a)->>'plan_name','') plan,a.image,to_jsonb(a)->>'plan_key' as "planKey",null::int as "lastPurchaseCents",
   a.paid_until::text as "expiresOn",false estimated,(a.created_at at time zone 'Asia/Baku')::date::text as "startsOn",true legacy,
-  a.created_at,a.paid_until::text paid_until,${planSql('a')} from ${T} a where a.user_id=any($1::text[]) and ($2::uuid is null or a.id=$2)`,[users,source])).rows;
+  a.created_at,a.paid_until::text paid_until,${conversionSql('a',true)} "accessEnded",${accessEndSql('a')} "netflixDueAt",
+  ${conversionSql('a')} "legacyTerm",${refundSql('a')} "refundCents",${planSql('a')} from ${T} a where a.user_id=any($1::text[]) and ($2::uuid is null or a.id=$2)`,[users,source])).rows
+  .map(row=>({...row,netflixDueAt:row.netflixDueAt?new Date(row.netflixDueAt).toISOString():null}));
 }
 // Package label, renewal key and last price for an admin-bound subscription.
 export function presentLegacySubscription(entry,product){
  const p=legacyPlan(entry,product);
+ if(!p.label)entry.legacyTerm=true;
  entry.plan=p.label||entry.plan;entry.planKey=p.key??entry.planKey;entry.lastPurchaseCents=p.cents;
  for(const k of ['legacy','created_at','paid_until','plan_index','stored_plan_name','duration_months','stored_amount'])delete entry[k];
  return entry;

@@ -60,13 +60,15 @@ export function mountSubscriptions({content,el,button,link,api,validate,initial,
   const photo=productPhoto(el,row.currentImage||row.image);
   const known=Number.isInteger(row.days),endingSoon=known&&row.days>=1&&row.days<=7;
   const ended=expired(row),newPurchase=expiredNetflix(row)&&!pendingRenewal(row),blocked=!unpaidAttempt(row)&&(row.renewalBlocked||['reserved','pending','preparing','renewal_waiting','renewed'].includes(row.renewalStatus));
-  const remaining=el('strong',{class:'subs-days','data-tone':ended?'expired':known?urgency(row.days):'unknown'},ended?'Bitdi':known?dayLabel(row.days):'Müddət məlum deyil');
+  const migrated=row.productId==='netflix'&&(row.convertedMonthly||row.legacyTerm===true);
+  const remaining=el('strong',{class:'subs-days','data-tone':ended?'expired':known?urgency(row.days):'unknown'},ended?(migrated?'Vaxtı bitib':'Bitdi'):migrated?'Aktiv':known?dayLabel(row.days):'Müddət məlum deyil');
   if(ended)remaining.prepend(icon('calendar'));
   const time=row.expiresOn?el('time',{datetime:row.expiresOn,title:'Bakı vaxtı'},dateLabel(row.expiresOn)):null;
   const rowStatus=newPurchase||unpaidAttempt(row)?null:row.renewalMessage||{reserved:'Ödəniş gözlənilir',pending:'Ödəniş yoxlanılır',renewal_waiting:'Yenilənəcək',preparing:'Hazırlanır',renewed:'Yenilənib — yeni alış tarixçədə saxlanılıb',failed:'Son yeniləmə tamamlanmadı'}[row.renewalStatus];
   const expiry=time?el('span',{class:'subs-expiry'},ended?'Bitdi: ':'Bitir: ',time):null;
   const item=el('article',{class:'subs-card','data-subscription-id':row.id,tabindex:'-1','data-expired':String(ended),'data-ending-soon':endingSoon?'true':undefined},
    el('div',{class:'subs-card-head'},photo,el('div',{class:'subs-product'},el('h2',{},row.title),el('p',{},el('span',{class:'subs-plan'},row.plan),expiry)),remaining));
+  if(migrated&&row.refundCents>0)item.append(el('p',{class:'subs-renew-status'},'Balansa qaytarılıb: '+azMoney(row.refundCents)));
   if(row.planStopped){
    item.append(el('p',{class:'subs-renew-status'},'Plan dayandırılıb — bitmə: ',time.cloneNode(true)));
    expiry?.remove();

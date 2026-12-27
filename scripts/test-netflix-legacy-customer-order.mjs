@@ -46,7 +46,8 @@ try{
  const third=await bind({id:rooms[2],planIndex:0});
  await pool.query("update mirpanel_community.netflix_room_legacy set order_number=null,plan_index=null,plan_name=null,plan_key=null,duration_months=null,amount=null where order_number=$1",[third.orderCode]);
  await db.exec(db.read('mirpanel-admin/community/netflix-room-legacy.sql'));
- const migrated=(await pool.query('select order_number::text from mirpanel_community.netflix_room_legacy where room_id=$1',[rooms[2]])).rows[0].order_number;
+ const historical=(await pool.query('select order_number::text,paid_until::text from mirpanel_community.netflix_room_legacy where room_id=$1',[rooms[2]])).rows[0];
+ const migrated=historical.order_number;
  assert.match(migrated,/^\d+$/);assert.ok(Number(migrated)>Number(second.orderCode));
 
  // 3. Customer orders: ordinary completed order card.
@@ -60,7 +61,8 @@ try{
  assert.deepEqual([card.items[0].planName,card.items[0].unitCents,card.items[0].quantity,card.items[0].deliveredQuantity,card.items[0].fulfillmentStatus,card.items[0].expiresOn],['1 ay',799,1,1,'completed',null]);
  assert.equal(list.find(o=>o.orderCode===second.orderCode).amount,19.5);
  const old=list.find(o=>o.orderCode===migrated);
- assert.equal(old.items[0].planName,'1 ay');assert.equal(old.amount,7.99,'old row shows the package price');
+ assert.equal(old.items[0].planName,'');assert.equal(old.amount,null,'an unpriced legacy assignment must not inherit a catalog price');
+ assert.equal(old.items[0].expiresOn,historical.paid_until,'an unclassified package still shows its saved end date');
  assert.doesNotMatch(JSON.stringify(list),/LEG[0-9a-f]{8}|Əvvəlki satış|admin tərəfindən|Ödənilib:/);
  assert.ok((await orders.list(null,null,first.orderCode)).orders.some(o=>o.orderCode===first.orderCode));
  assert.equal((await orders.codes(null,card.id)).netflixRoom.code,'1111');

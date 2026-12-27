@@ -87,6 +87,8 @@ export async function soldStockHistory(db,security,{productId=null,search=null,e
   if(tables.legacy&&tables.netflix)sources.push(`select r.id,null::uuid,null::uuid,a.user_id,a.created_at,a.id,a.message_cipher,
    null::int,coalesce(to_jsonb(a)->>'order_number','LEG'||replace(a.id::text,'-','')),a.id,null::uuid,7
    from ${S}netflix_room_legacy a join ${S}netflix_room_units r on (to_jsonb(r)->>'legacy_assignment_id')=a.id::text
+    or (r.id=a.room_id and exists(select 1 from public.payment_audit_log q
+     where q.entity_id=a.id::text and q.action='order.netflix_legacy_monthly' and q.metadata->>'release'='true'))
    where ($1::text is null or $1='netflix')
    ${tables.assigned?`and not exists(select 1 from ${S}assigned_stock_events e where e.new_unit_id=r.id and e.assignment_id=a.id and e.old_unit_id<>e.new_unit_id)`:''}`);
  }
@@ -120,7 +122,9 @@ export async function soldStockHistory(db,security,{productId=null,search=null,e
  )
  select h.*,coalesce(o.order_code::text,h.stored_code) order_code,
   o.checkout_snapshot,coalesce(o.plan_name,${tables.management?"m.plan_snapshot->>'planName',":''}${tables.legacy?"to_jsonb(legacy)->>'plan_name',":''}null) plan_name,
-  o.product_id order_product,o.product_title,o.amount,o.quantity,d.line_index,o.status order_status,o.service_expires_on::text,
+  o.product_id order_product,o.product_title,o.amount,o.quantity,d.line_index,o.status order_status,
+  ${tables.legacy?'coalesce(o.service_expires_on,legacy.paid_until)':'o.service_expires_on'}::text service_expires_on,
+  ${tables.legacy?"exists(select 1 from public.payment_audit_log q where q.entity_id=legacy.id::text and q.action='order.netflix_legacy_monthly' and q.metadata->>'release'='true')":"false"} legacy_access_ended,
   (h.priority=5 and exists(select 1 from public.payment_audit_log a where a.entity_id::text=h.order_id::text and a.action='order.stock_problem_pending' and a.metadata->>'deliveryId'=h.delivery_id::text and a.metadata->>'currentEvent'=h.event_id::text)) room_problem,
   coalesce(d.delivered_at,${tables.management?'m.assigned_at,':''}${tables.legacy?'legacy.created_at,':''}o.created_at) sold_at,
   person.name customer,n.member_number::text member_number,
@@ -167,7 +171,7 @@ export async function soldStockHistory(db,security,{productId=null,search=null,e
   const item=deliveryLines({...row,product_id:row.order_product})[row.line_index??0];
   const kind=row.product_id==='netflix'?'room':'account',saleKey=String(row.delivery_id||row.order_id||row.order_code);
   const result={kind,id:row.unit_id,saleKey,productId:row.product_id,email,room,orderCode:row.order_code,
-   plan:item?.planName||row.plan_name||null,soldAt:row.priority===5?row.created_at:row.sold_at,expiresOn:row.service_expires_on,active:!["cancelled","canceled","rejected","expired","refunded","returned","failed"].includes(row.order_status)&&(!row.service_expires_on||row.service_expires_on>=bakuDate()),customer:row.customer,memberNumber:row.member_number,
+   plan:item?.planName||row.plan_name||null,soldAt:row.priority===5?row.created_at:row.sold_at,expiresOn:row.service_expires_on,active:!row.legacy_access_ended&&!["cancelled","canceled","rejected","expired","refunded","returned","failed"].includes(row.order_status)&&(!row.service_expires_on||row.service_expires_on>=bakuDate()),customer:row.customer,memberNumber:row.member_number,
    ...(row.priority===4||row.priority===5&&(row.room_problem||String(row.problem_actor||'').endsWith(':current:'+row.event_id))?{problemPending:true,pendingDeliveryId:row.delivery_id}:{}),
    ...([1,3].includes(row.priority)?{replacement:{at:row.created_at,orders:row.order_count},destination:mask(destination)}:{})};
   if(row.priority===5&&!audit || [2,4].includes(row.priority)&&archived.has(row.unit_id+':'+row.delivery_id))return [];
