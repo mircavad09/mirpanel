@@ -44,4 +44,7 @@ jobs:
       - run: npm ci --prefix receipt-worker --ignore-scripts
       - run: npx playwright install --with-deps chromium webkit
       - run: psql -h 127.0.0.1 -U shop_test -d postgres -v ON_ERROR_STOP=1 -c 'create role anon; create role authenticated; create role service_role bypassrls;'
+      # The synthetic panel must listen on 55464. That number is inside Linux's range for outgoing
+      # connections, so without this the kernel sometimes gives it to a database client first.
+      - run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=55464
       - run: npm run test:regression
