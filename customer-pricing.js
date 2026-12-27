@@ -36,6 +36,10 @@
     });
    }
    if(run!==epoch||!Array.isArray(data?.prices))return;
+   if(known&&owner!==(data.accountId??null)){
+    if(prefetch){++epoch;request=null;void refresh();}
+    return;
+   }
 
    const next=new Map(data.prices.map(x=>[key(x.productId,x.planIndex),x])),nextOwner=data.accountId??null;
    const changed=nextOwner!==owner||snapshot(next)!==snapshot(prices);
@@ -45,7 +49,12 @@
  }
  window.MirpanelPricing={attach,refresh,minimum:(id,fallback)=>{const rows=[...prices.values()].filter(x=>x.productId===id&&x.standardCents>0);return rows.length?Math.min(...rows.map(x=>x.cents)):fallback;},standard:plan=>bases.get(plan)??Number(plan.price)};
  window.addEventListener('mirpanel:account',e=>{
-  const next=e.detail?.user_id??e.detail?.id??null;if(known&&next===owner)return;known=true;
+  const next=e.detail?.user_id??e.detail?.id??null;
+  if(known&&next===owner)return;
+  if(!known&&request&&document.documentElement.hasAttribute('data-home-prices-pending')){
+   known=true;owner=next;return;
+  }
+  known=true;
   ++epoch;request=null;owner=next;prices.clear();paint();void refresh();
  });
  window.addEventListener('mirpanel:route-ready',()=>{paint(false);void refresh();});

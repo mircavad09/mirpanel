@@ -40,7 +40,7 @@
     html[data-home-prices-pending] #grid .homeCardPrices::before{position:absolute;content:"";width:4.5em;height:.55em;left:0;top:50%;transform:translateY(-50%);background:#45413a;border-radius:4px}
     #homeDataLoading{position:fixed;z-index:1000;top:0;left:0;right:0;border-top:2px solid #f5c400;text-align:center;color:#f5c400;font:12px system-ui;pointer-events:none}
     html body.home-page #homeHero .desktop-home-highlights{grid-template-columns:repeat(2,minmax(0,1fr))}
-    @media(max-width:1023px){.home-page #homePageView:not(:has(.home-mobile-purchases:not([hidden])))::before{content:'';display:block;height:44px;box-sizing:border-box;background:#111418;border-block:1px solid #262a30}}
+    @media(max-width:1023px){.home-page #hero-section:not(:has(>.home-mobile-purchases:not([hidden])))::before{content:'';display:block;height:44px;box-sizing:border-box;background:#111418;border-block:1px solid #262a30}}
     @media(min-width:1024px){
       html body.home-page .site-header:not(.desktop-sales-layout){box-sizing:border-box;height:145px;min-height:145px;max-height:none;padding-top:35px}
       html body.home-page .site-header:not(.desktop-sales-layout) .site-header-inner{width:var(--storefront-column);grid-template-rows:64px 46px;min-height:110px}
@@ -430,7 +430,7 @@
   <script defer src="home-shortcuts.js?v=home-shortcuts-static-1"></script>
   <script defer src="/home-sections.js?v=as-2"></script>
   <script defer src="app.js?v=admin-1798372217936"></script>
-  <script defer src="/customer-pricing.js?v=dp1-home-2" data-customer-pricing data-shell-persistent></script>
+  <script defer src="/customer-pricing.js?v=dp1-home-3" data-customer-pricing data-shell-persistent></script>
   <script defer src="payment-flow.js?v=admin-1798372217936"></script>
   <script defer src="order-confirmation.js?v=v3a-efab4782db7cb3fd"></script>
   <script defer src="stock-display-fix.js?v=dp1-home"></script>

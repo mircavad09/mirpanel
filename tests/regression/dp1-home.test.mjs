@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import {onRequest} from '../../functions/_middleware.js';
 import {createProductSalesRepository} from '../../mirpanel-admin/product-sales-repository.mjs';
 
@@ -48,6 +49,24 @@ test('first paint starts the private price read early and reserves the mobile pu
  assert.match(html,/mirpanelHomePriceRequest=fetch\('\/api\/payments\/shop\/prices',\{credentials:'same-origin',cache:'no-store'/);
  assert(html.indexOf('mirpanelHomePriceRequest=fetch')<html.indexOf('/app.js?v='));
  assert(html.indexOf('/app.js?v=')<html.indexOf('/customer-pricing.js?v='));
- assert.match(html,/#homePageView:not\(:has\(\.home-mobile-purchases:not\(\[hidden\]\)\)\)::before\{[^}]*height:44px/);
+ assert.match(html,/#hero-section:not\(:has\(>\.home-mobile-purchases:not\(\[hidden\]\)\)\)::before\{[^}]*height:44px/);
  assert.match(readFileSync('customer-pricing.js','utf8'),/delete window\.mirpanelHomePriceRequest/);
+});
+
+test('the first account event shares the pending price request for that session',async()=>{
+ const window=new EventTarget();
+ const document=new EventTarget();
+ document.documentElement={hasAttribute:()=>true};
+ document.getElementById=()=>null;
+ document.querySelectorAll=()=>[];
+ let resolve;
+ window.mirpanelHomePriceRequest=new Promise(done=>{resolve=done;});
+ runInNewContext(readFileSync('customer-pricing.js','utf8'),{window,document,Event});
+ const initial=window.MirpanelPricing.refresh();
+ window.dispatchEvent(new CustomEvent('mirpanel:account',{detail:{id:'fixture'}}));
+ const simultaneous=window.MirpanelPricing.refresh();
+ resolve({accountId:'fixture',prices:[{productId:'netflix',planIndex:0,cents:310,standardCents:599}]});
+ await Promise.all([initial,simultaneous]);
+ const products=window.MirpanelPricing.attach([{id:'netflix',plans:[{price:5.99}]}]);
+ assert.equal(products[0].plans[0].price,3.10);
 });
