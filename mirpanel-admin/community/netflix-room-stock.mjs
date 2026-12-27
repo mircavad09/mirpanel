@@ -204,7 +204,7 @@ export function netflixRoomBlock(room,actor){
  const name=room.room_name==='2'?'2-ci otaq':`Otaq ${room.room_name}`;
  const reason=[orderCode?`${name} №${orderCode} sifarişindədir`:`${name} müştəriyə ayrılıb`,plan,
   roomMonthsAz[month]?`${day} ${roomMonthsAz[month]}${month===3?'ə':'a'} qədər`:null].filter(Boolean).join(' · ');
- return {reason,...(orderCode?{orderCode}:{})};
+ return {reason,...(orderCode?{orderCode,...(!room.order_code?{legacyOrder:true}:{})}:{})};
 }
 async function checkDirectRelease(c,id,actor){
  const [r]=await roomStates(c,{roomId:id,lock:true});

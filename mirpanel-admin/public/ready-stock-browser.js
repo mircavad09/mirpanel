@@ -323,5 +323,5 @@ export function createStockBrowser({translate:ui,search,renderRow,onProblem,onRe
   const changed=JSON.stringify(next.rows)!==JSON.stringify(rows)||JSON.stringify(next.planRows)!==JSON.stringify(planRows);
   if(state===next&&!changed)return;
   state=next;state.rows=rows;state.planRows=planRows;draw();if(changed&&state.q)void run(state);
- },clear:reset};
+ },openSold:lookup,clear:reset};
 }
