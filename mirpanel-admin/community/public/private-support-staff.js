@@ -361,7 +361,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
    if(report?.kind==='report'&&canAutoOpen())await openReportedProblem(event.thread_id,data,report,null,true);
   }finally{openingReport=false;}
  }
- let reloadQueued=false;
+ let reloadQueued=false,rereadThread='';
  async function load(){
   if(!alive)return;
   if(loading){reloadQueued=true;return;}
@@ -375,7 +375,9 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
    const entries=d.viewers||{};
    for(const item of d.threads||[])viewerMap.set(item.id,entries[item.id]||[]);
    queueView();paintViewers();
-   if(selected&&!opening&&!threadRead)void open(selected,false).catch(say);
+   // The running read may have been answered before this event: read once more when it ends.
+   if(selected&&(opening||threadRead))rereadThread=selected;
+   else if(selected)void open(selected,false).catch(say);
   }finally{loading=false;if(reloadQueued&&alive){reloadQueued=false;queueMicrotask(()=>void load().catch(say));}}
  }
  async function open(id,reset=true){
@@ -398,7 +400,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   const full=reset||thread?.provisional;
   threadRead?.abort();
   const controller=new AbortController(),turn=++viewEpoch,historyMore=thread?.more;
-  threadRead=controller;
+  threadRead=controller;rereadThread='';
   const active=()=>alive&&turn===viewEpoch&&selected===id&&!controller.signal.aborted;
   const fetchThread=query=>api('thread',null,'?id='+encodeURIComponent(id)+query,{signal:controller.signal});
   const revision=thread?.revision,from=[...messages.values()].reduce((n,m)=>BigInt(m.seq)<BigInt(n)?m.seq:n,'999999999999999999');
@@ -448,7 +450,11 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
    if(!active())return;
    if([401,403,404].includes(error.status)){thread=null;recentThreads.delete(id);returnToQueue();messages.clear();status.textContent='Bu söhbət artıq sizə açıq deyil.';return;}
    throw error;
-  }finally{if(threadRead===controller){threadRead=null;opening=false;}}
+  }finally{if(threadRead===controller){
+   threadRead=null;opening=false;
+   const again=alive&&rereadThread===id&&selected===id;rereadThread='';
+   if(again)void open(id,false).catch(say);
+  }}
  }
  async function openProblemDraft(id,text){
   await open(id);
