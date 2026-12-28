@@ -384,8 +384,8 @@ const legacyExpectedInfoPages = {
     h1: "Mirpanel haqqında"
   },
   elaqe: {
-    title: "Mirpanel ilə əlaqə | WhatsApp dəstək",
-    description: "Mirpanel dəstək komandası ilə WhatsApp vasitəsilə əlaqə saxlayın.",
+    title: "Əlaqə | MirPanel",
+    description: "MirPanel canlı dəstək: hər gün 10:00–00:00.",
     h1: "Mirpanel ilə əlaqə"
   },
   sertler: {

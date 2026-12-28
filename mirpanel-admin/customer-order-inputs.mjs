@@ -1,3 +1,4 @@
+import {customerCopy} from './customer-copy.mjs';
 import {recordedProblemProduct} from './team/order-problem-product.mjs';
 const secret=/pass(word|code)?|şifrə|sifr[eə]|parol|pin|code|kod|secret|token|otp|cvv|cvc|credential/i;
 const unsafe=/otp|cvv|cvc|token|kart|card|secret|credential|mirpanel/i;
@@ -76,7 +77,7 @@ export function customerOrderInputs(order,security,reveal=null,update=null,inher
     if(!def||def.enabled===false||def.privateConfirmation||def.key==='password_confirm'||typeof def.key!=='string'||seen.has(def.key)||!Object.hasOwn(values,def.key))continue;
     const value=values[def.key];if(typeof value!=='string'||!value.trim())continue;
     seen.add(def.key);
-    const label=typeof def.label==='string'&&def.label.trim()?def.label:def.key;
+    const label=customerCopy(typeof def.label==='string'&&def.label.trim()?def.label:def.key);
     const sensitive=!!(def.sensitive||Number(def.digits)>0||['password','pin','secret'].includes(String(def.type).toLowerCase())||secret.test(def.key+' '+label));
     const name=def.key+' '+label;
     const kind=!unsafe.test(name)&&!(/email|e-poçt/i.test(name))?(def.type==='password'||/password|şifrə|parol/i.test(name)?'password':/pin|room.code|otaq.{0,8}kod/i.test(name)?'pin':null):null;

@@ -7,7 +7,7 @@ const s=extractAdminState(fs.readFileSync('app.js','utf8'));
 const pages=generateProductPageFiles(s.products,s.siteSections,s.cms,s.content);
 for(const [file,html] of pages){
  assert(html.includes('Azərbaycanda ')&&html.includes('necə alınır?'),file+' purchase answer in initial HTML');
- assert(html.includes('+994 51 411 35 45')&&html.includes('10:00–00:00'),file+' visible contact and hours');
+ assert(html.includes('Canlı dəstək')&&!/tel:|wa\.me/.test(html)&&html.includes('10:00–00:00'),file+' visible contact and hours');
  const graphs=[...html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)].map(m=>JSON.parse(m[1]));
  const nodes=graphs.flatMap(x=>x['@graph']||[x]);
  assert.deepEqual(nodes.find(x=>x['@id']==='https://mirpanel.com/#organization'),organizationSchema());
@@ -21,6 +21,6 @@ assert.equal(s.products.find(p=>p.id==='google_ai_ultra').active,false);
 const robots=fs.readFileSync('robots.txt','utf8');
 for(const path of ['/admin','/api/','/preview/','/employee'])assert(robots.includes('Disallow: '+path));
 assert.equal(withSiteIdentity('<header>fragment</header>'),'<header>fragment</header>');
-assert(fs.readFileSync('site-header.js','utf8').includes('/customer-footer.js?v=geo-identity-1'));
+assert(fs.readFileSync('site-header.js','utf8').includes('/customer-footer.js?v=sr1-1'));
 assert(fs.readFileSync('functions/_middleware.js','utf8').includes('/site-header.js?v=balancefix-1'));
 console.log(JSON.stringify({initialHtmlProducts:pages.size,identity:true,faq:true,approvedHboWarranty:28,privateRobotsPreserved:true}));

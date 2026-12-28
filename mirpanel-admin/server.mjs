@@ -117,9 +117,6 @@ const config = {
   receiptOcrToken: process.env.RECEIPT_OCR_TOKEN || '',
   adminBaseUrl: process.env.RENDER_EXTERNAL_URL || "https://mirpanel-frankfurt.onrender.com",
   siteBaseUrl: process.env.MIRPANEL_SITE_URL || "https://mirpanel.com",
-  // Migrate the retired support number even when an older deployment env retains it.
-  whatsappPhone: /^(?:994|0)(?:514113545|515243545)$/.test(String(process.env.MIRPANEL_WHATSAPP_PHONE || '').replace(/\D/g, ''))
-    ? "994515243545" : process.env.MIRPANEL_WHATSAPP_PHONE || "994515243545",
   notificationEmail: process.env.PAYMENT_NOTIFICATION_EMAIL || "",
   gmailClientId: process.env.GMAIL_CLIENT_ID || "",
   gmailClientSecret: process.env.GMAIL_CLIENT_SECRET || "",
@@ -397,7 +394,6 @@ function patchHomeStructuredData(source, cms = {}, products = []) {
   const seo = cms.seo?.home || {};
   const intro = cms.homepage?.seoIntro || {};
   const brand = String(site.brandName || "Mirpanel").trim() || "Mirpanel";
-  const phone = String(site.whatsappNumber || "").replace(/\D/g, "");
   const logoPath = String(site.logo || "assets/logo.png").replace(/^\/+/, "");
   const organization = {
     "@type": "Organization",
@@ -406,14 +402,12 @@ function patchHomeStructuredData(source, cms = {}, products = []) {
     url: "https://mirpanel.com/",
     logo: `https://mirpanel.com/${logoPath}`
   };
-  if (phone) {
-    organization.contactPoint = {
-      "@type": "ContactPoint",
-      telephone: `+${phone}`,
-      contactType: "customer support",
-      availableLanguage: "az"
-    };
-  }
+  organization.contactPoint = {
+    "@type": "ContactPoint",
+    contactType: "customer support",
+    url: "https://mirpanel.com/elaqe",
+    availableLanguage: "az"
+  };
   const schema = {
     "@context": "https://schema.org",
     "@graph": [organization, {
@@ -2048,6 +2042,8 @@ const server = http.createServer((request,response)=>runForRoute(request.url.spl
   } catch (error) {
     if(adminSessionUnavailable(request,response,error))return;
     console.error(error);
+    // An answer that has already started is only closed: a second one would stop the process.
+    if(response.headersSent)return response.end();
     return json(response, error.status || 500, {
       error: error.message || "Server xətası.",
       ...(error.code==='PRODUCT_URL_INVALID'?{code:error.code,field:error.field,productId:error.productId}:{}),

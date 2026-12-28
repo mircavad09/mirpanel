@@ -11,6 +11,7 @@ import {renderPlanRows, renderPlanSummary, renderPlanTrust,compactProductTitle,r
 import {productSeoCopy} from '../product-seo-content.mjs';
 import {organizationSchema,siteIdentity,withSiteIdentity,contactPageMetadata} from '../site-identity.mjs';
 import {planName} from '../product-plan-view.mjs';
+import {SITE_PAGE_TEXT,legalInline,renderTerms} from './legal-pages.mjs';
 const { normalizeDisplayLabel } = displayLabels;
 const SITE_URL = "https://mirpanel.com";
 const DELIVERY_TEXT = "7/24 anında təqdim edilir";
@@ -319,16 +320,8 @@ export function generateInfoPageFiles(siteSections = {}, ui = {}, cms = {}) {
   const files = new Map();
 
   for (const page of activeSitePages(siteSections)) {
-    const effectivePage = page.key === "elaqe"
-      ? {
-          ...page,
-          section: {
-            ...page.section,
-            whatsappNumber: cms.site?.phoneDisplay || cms.site?.whatsappNumber || page.section.whatsappNumber
-          }
-        }
-      : page;
-    files.set(page.slug, generateInfoPageHtml(effectivePage, siteSections, ui, cms));
+    const section = { ...page.section, ...SITE_PAGE_TEXT[page.key], blocks: [] };
+    files.set(page.slug, generateInfoPageHtml({ ...page, section }, siteSections, ui, cms));
   }
 
   return files;
@@ -413,13 +406,13 @@ export function generateProductListingPageFiles(products = [], siteSections = {}
   });
   const html = `<!DOCTYPE html>
 <html lang="az"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"><title>Premium rəqəmsal məhsullar | Mirpanel</title><meta name="description" content="Mirpanel-də bütün aktiv premium rəqəmsal məhsulların planlarını və cari qiymətlərini bir siyahıda nəzərdən keçirin."><meta name="robots" content="index, follow"><link rel="canonical" href="${canonical}"><meta property="og:type" content="website"><meta property="og:title" content="Premium rəqəmsal məhsullar | Mirpanel"><meta property="og:description" content="Mirpanel-də bütün aktiv premium rəqəmsal məhsulların planlarını və cari qiymətlərini bir siyahıda nəzərdən keçirin."><meta property="og:url" content="${canonical}"><meta property="og:image" content="${SITE_URL}/assets/logo.png"><link rel="stylesheet" href="/style.css?v=20260805-shared-header-1"><link rel="stylesheet" href="/product-page.css?v=v3a-efab4782db7cb3fd"><link rel="stylesheet" href="/site-header.css?v=20260902-controls-removed-1"><link rel="stylesheet" href="/splash.css?v=20260903-1"><link rel="icon" href="/assets/logo.png"><script type="application/ld+json">${structuredData}</script></head>
-<body class="product-page-document catalog-as1">${renderSplashMarkup()}${renderSharedHeader(siteSections, "products")}<main class="wrap" role="main"><nav class="product-page-breadcrumb" aria-label="Breadcrumb"><a href="/">Ana səhifə</a><span aria-hidden="true">›</span><span aria-current="page">Məhsullar</span></nav><h1>Premium rəqəmsal məhsullar</h1><div class="grid" aria-live="polite">${cards}</div></main><footer class="product-page-footer">${renderCmsFooter(cms)}</footer><script src="/site-header.js?v=as-2"></script></body></html>`;
+<body class="product-page-document catalog-as1">${renderSplashMarkup()}${renderSharedHeader(siteSections, "products")}<main class="wrap" role="main"><nav class="product-page-breadcrumb" aria-label="Breadcrumb"><a href="/">Ana səhifə</a><span aria-hidden="true">›</span><span aria-current="page">Məhsullar</span></nav><h1>Premium rəqəmsal məhsullar</h1><div class="grid" aria-live="polite">${cards}</div></main><footer class="product-page-footer">${renderCmsFooter(cms)}</footer><script src="/site-header.js?v=sr1-1"></script></body></html>`;
   const files = new Map([["mehsul.page", applyCmsBrandAndNav(html.replace('</h1>','</h1>'+categoryLinks).replace('class="grid"','class="grid catalog-grid"').replace('</head>','<link rel="stylesheet" href="/catalog-card.css?v=as-2"></head>').replace('</body>', '<script type="application/json" id="catalogCartProducts">'+safeJson(active.map(({product})=>product))+'</script><script src="/catalog-card.js?v=as-2"></script><script src="/catalog-listing.js?v=as-2"></script><script src="/display-labels.js?v=20261021"></script></body>'), cms, "products")]]);
   for(const category of categoryConfig.filter(c=>c.active!==false&&c.seoSlug)) {
     const members=active.filter(({product})=>product.category===category.key);
     const url=SITE_URL+'/kateqoriya/'+category.seoSlug,title=category.seoTitle||category.name+' | MirPanel',description=category.seoDescription||category.name+' kateqoriyasının yayımlanmış məhsulları.';
     const schema={'@context':'https://schema.org','@graph':[{'@type':'CollectionPage',name:category.name,url,description,mainEntity:{'@type':'ItemList',itemListElement:members.map(({product,slug},i)=>({'@type':'ListItem',position:i+1,name:product.title,url:SITE_URL+productCanonicalPath(slug)}))}},{'@type':'BreadcrumbList',itemListElement:[{'@type':'ListItem',position:1,name:'Ana səhifə',item:SITE_URL+'/'},{'@type':'ListItem',position:2,name:category.name,item:url}]}]};
-    const document=`<!doctype html><html lang="az"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><meta name="description" content="${escapeAttribute(description)}"><meta name="robots" content="${members.length?'index':'noindex'}, follow"><link rel="canonical" href="${url}"><meta property="og:title" content="${escapeAttribute(title)}"><meta property="og:description" content="${escapeAttribute(description)}"><meta property="og:url" content="${url}"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/site-header.css"><link rel="stylesheet" href="/product-page.css?v=v3a-efab4782db7cb3fd"><link rel="stylesheet" href="/catalog-card.css?v=as-2"><script type="application/ld+json">${safeJson(schema)}</script></head><body class="product-page-document">${renderSharedHeader(siteSections,'products')}<main class="wrap"><nav aria-label="Breadcrumb"><a href="/mehsul">Məhsullar</a> › ${escapeHtml(category.name)}</nav><h1>${escapeHtml(category.name)}</h1><p>${escapeHtml(description)}</p>${members.length?'<div class="grid catalog-grid">'+renderCatalogCards(members)+'</div>':'<p>Hazırda yayımlanmış məhsul yoxdur.</p>'}</main><footer class="product-page-footer">${renderCmsFooter(cms)}</footer><script src="/site-header.js?v=as-2"></script></body></html>`;
+    const document=`<!doctype html><html lang="az"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><meta name="description" content="${escapeAttribute(description)}"><meta name="robots" content="${members.length?'index':'noindex'}, follow"><link rel="canonical" href="${url}"><meta property="og:title" content="${escapeAttribute(title)}"><meta property="og:description" content="${escapeAttribute(description)}"><meta property="og:url" content="${url}"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/site-header.css"><link rel="stylesheet" href="/product-page.css?v=v3a-efab4782db7cb3fd"><link rel="stylesheet" href="/catalog-card.css?v=as-2"><script type="application/ld+json">${safeJson(schema)}</script></head><body class="product-page-document">${renderSharedHeader(siteSections,'products')}<main class="wrap"><nav aria-label="Breadcrumb"><a href="/mehsul">Məhsullar</a> › ${escapeHtml(category.name)}</nav><h1>${escapeHtml(category.name)}</h1><p>${escapeHtml(description)}</p>${members.length?'<div class="grid catalog-grid">'+renderCatalogCards(members)+'</div>':'<p>Hazırda yayımlanmış məhsul yoxdur.</p>'}</main><footer class="product-page-footer">${renderCmsFooter(cms)}</footer><script src="/site-header.js?v=sr1-1"></script></body></html>`;
     files.set('kateqoriya/'+category.seoSlug+'.page',document);
   }
   return files;
@@ -638,7 +631,7 @@ export function generateProductPageHtml(product, slug, activeProducts, siteSecti
   <script src="/order-confirmation.js?v=v3a-efab4782db7cb3fd"></script>
   <script src="/stock-display-fix.js?v=dp1-home"></script>
   <script src="/product-page.js?v=v3a-efab4782db7cb3fd"></script>
-  <script src="/site-header.js?v=as-2"></script>
+  <script src="/site-header.js?v=sr1-1"></script>
 </body>
 </html>
 `.replace(/[ \t]+$/gm, "");
@@ -661,7 +654,7 @@ function generateInfoPageHtml(page, siteSections, ui, cms = {}) {
     h1: cleanText(page.section.title) || fallbackMetadata.h1
   } : fallbackMetadata;
   const canonical = `${SITE_URL}/${page.slug}`;
-  const content = renderInfoPageContent(page.key, page.section, siteSections, ui);
+  const content = renderInfoPageContent(page.key);
   const structuredData = safeJson({
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
@@ -703,7 +696,7 @@ function generateInfoPageHtml(page, siteSections, ui, cms = {}) {
   <link rel="stylesheet" href="/product-page.css?v=v3a-efab4782db7cb3fd">
   <link rel="stylesheet" href="/site-header.css?v=20260902-controls-removed-1">
   <link rel="stylesheet" href="/splash.css?v=20260903-1">
-  <link rel="stylesheet" href="/info-page.css?v=${page.key === "haqqimizda" ? "20260731-about-2" : page.key === "sertler" ? "20260731-terms-2" : "20260728-1"}">
+  <link rel="stylesheet" href="/info-page.css?v=sr1-1">
   <link rel="icon" href="/assets/logo.png">
   <script type="application/ld+json">${structuredData}</script>
 </head>
@@ -723,207 +716,23 @@ function generateInfoPageHtml(page, siteSections, ui, cms = {}) {
   </main>
 
   <footer class="product-page-footer">${escapeHtml(fixMojibake(ui.footRights) || "©️ 2026 Mirpanel • Bütün hüquqlar qorunur")}</footer>
-  <script src="/site-header.js?v=as-2"></script>
+  <script src="/site-header.js?v=sr1-1"></script>
 </body>
 </html>
 `.replace(/[ \t]+$/gm, "");
   return applyCmsToInfoHtml(html, page, cms, ui);
 }
 
-function safeRichTextUrl(value) {
-  const source = String(value || "").trim();
-  if (/^(?:\/(?!\/)|#)/.test(source)) return source;
-  try {
-    const parsed = new URL(source);
-    return /^(?:https?:)$/.test(parsed.protocol) ? parsed.href : "";
-  } catch {
-    return "";
-  }
-}
-
-function richTextHtmlToMarkdown(value) {
-  return String(value || "")
-    .replace(/<a\s+href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, (_, href, label) => `[${label}](${href})`)
-    .replace(/<(?:strong|b)>/gi, "**").replace(/<\/(?:strong|b)>/gi, "**")
-    .replace(/<(?:em|i)>/gi, "*").replace(/<\/(?:em|i)>/gi, "*")
-    .replace(/<h[1-4][^>]*>/gi, "\n## ").replace(/<\/h[1-4]>/gi, "\n")
-    .replace(/<li[^>]*>/gi, "\n- ").replace(/<\/li>/gi, "")
-    .replace(/<br\s*\/?>/gi, "\n").replace(/<\/p>/gi, "\n\n")
-    .replace(/<(?:p|ul|ol)[^>]*>/gi, "\n")
-    .replace(/<\/(?:ul|ol)>/gi, "\n")
-    .replace(/<[^>]+>/g, "");
-}
-
-function renderRichInline(value) {
-  const links = [];
-  let source = String(value || "").replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (_, label, href) => {
-    const safeHref = safeRichTextUrl(href);
-    if (!safeHref) return label;
-    const token = `RICH_LINK_${links.length}_TOKEN`;
-    links.push(`<a href="${escapeAttribute(safeHref)}">${escapeHtml(label)}</a>`);
-    return token;
-  });
-  source = escapeHtml(source)
-    .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
-    .replace(/__([^_\n]+)__/g, "<strong>$1</strong>")
-    .replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
-  links.forEach((link, index) => { source = source.replace(`RICH_LINK_${index}_TOKEN`, link); });
-  return source;
-}
-
-function renderSafeRichText(value) {
-  const source = richTextHtmlToMarkdown(value).replace(/\r/g, "").trim();
-  if (!source) return "";
-  const output = [];
-  let paragraph = [];
-  let list = [];
-  const flushParagraph = () => {
-    const text = paragraph.join(" ").trim();
-    if (text) output.push(`<p>${renderRichInline(text)}</p>`);
-    paragraph = [];
-  };
-  const flushList = () => {
-    if (list.length) output.push(`<ul>${list.map((item) => `<li>${renderRichInline(item)}</li>`).join("")}</ul>`);
-    list = [];
-  };
-  for (const rawLine of source.split("\n")) {
-    const line = rawLine.trim();
-    if (!line) { flushParagraph(); flushList(); continue; }
-    const heading = line.match(/^#{1,6}\s+(.+)$/);
-    if (heading) {
-      flushParagraph(); flushList();
-      const text = heading[1].trim();
-      if (text) output.push(`<h2>${renderRichInline(text)}</h2>`);
-      continue;
-    }
-    const listItem = line.match(/^(?:[-*+]\s+|\d+[.)]\s+)(.+)$/);
-    if (listItem) { flushParagraph(); list.push(listItem[1].trim()); continue; }
-    flushList();
-    paragraph.push(line);
-  }
-  flushParagraph(); flushList();
-  return output.join("");
-}
-
-function renderAboutRichText(value) {
-  return renderSafeRichText(value).replace(/<h2>([\s\S]*?)<\/h2>/g, "<p><strong>$1</strong></p>");
-}
-
-function termsAnchorId(value) {
-  return `sertler-${String(value || "").replace(/\.+$/, "").replace(/\./g, "-")}`;
-}
-
-export function renderTermsMarkdown(value) {
-  const source = richTextHtmlToMarkdown(value).replace(/\r/g, "").trim();
-  if (!source) return "";
-
-  const output = [];
-  const toc = [];
-  let paragraph = [];
-  let list = [];
-  const flushParagraph = () => {
-    const text = paragraph.join(" ").trim();
-    if (text) output.push(`<p>${renderRichInline(text)}</p>`);
-    paragraph = [];
-  };
-  const flushList = () => {
-    if (list.length) output.push(`<ul>${list.map((item) => `<li>${renderRichInline(item)}</li>`).join("")}</ul>`);
-    list = [];
-  };
-
-  for (const rawLine of source.split("\n")) {
-    const line = rawLine.trim();
-    if (!line) { flushParagraph(); flushList(); continue; }
-    if (/^#\s+MIRPANEL\.COM\s+[–-]\s+İSTİFADƏÇİ QAYDALARI VƏ ŞƏRTLƏRİ\s*$/i.test(line)) {
-      flushParagraph(); flushList();
-      continue;
-    }
-    const mainHeading = line.match(/^#\s+(\d+)\.\s+(.+)$/);
-    if (mainHeading) {
-      flushParagraph(); flushList();
-      const id = termsAnchorId(mainHeading[1]);
-      const headingText = `${mainHeading[1]}. ${mainHeading[2].trim()}`;
-      toc.push({ id, text: headingText });
-      output.push(`<h2 id="${id}">${renderRichInline(headingText)}</h2>`);
-      continue;
-    }
-    const subHeading = line.match(/^##\s+(\d+\.\d+)\.?\s+(.+)$/);
-    if (subHeading) {
-      flushParagraph(); flushList();
-      const headingText = `${subHeading[1]}. ${subHeading[2].trim()}`;
-      output.push(`<h3 id="${termsAnchorId(subHeading[1])}">${renderRichInline(headingText)}</h3>`);
-      continue;
-    }
-    const heading = line.match(/^#{1,6}\s+(.+)$/);
-    if (heading) {
-      flushParagraph(); flushList();
-      const text = heading[1].trim();
-      if (text) output.push(`<h2 class="terms-warning-heading">${renderRichInline(text)}</h2>`);
-      continue;
-    }
-    const listItem = line.match(/^(?:[-*+]\s+)(.+)$/);
-    if (listItem) { flushParagraph(); list.push(listItem[1].trim()); continue; }
-    flushList();
-    paragraph.push(line);
-  }
-  flushParagraph(); flushList();
-
-  const tocHtml = toc.length
-    ? `<nav class="terms-toc" aria-label="Mündəricat"><details open><summary>Mündəricat</summary><ol>${toc.map((item) => `<li><a href="#${item.id}">${renderRichInline(item.text)}</a></li>`).join("")}</ol></details></nav>`
-    : "";
-  return `${tocHtml}<div class="info-page-copy terms-page-copy" id="terms-top">${output.join("")}</div><a class="terms-back-top" href="#terms-top">Yuxarı qayıt</a>`;
-}
-
-function renderInfoPageContent(key, section, siteSections, ui) {
-  if (key === "haqqimizda") {
-    const body = fixMojibake(section.body || section.text);
-    const paragraphs = (Array.isArray(section.blocks) ? section.blocks : [])
-      .slice()
-      .sort((a, b) => Number(a.order) - Number(b.order))
-      .map((block) => renderAboutRichText(fixMojibake(block.text)))
-      .filter(Boolean)
-      .join("");
-    return `<div class="info-page-copy about-page-copy">${paragraphs || renderAboutRichText(body)}</div>`;
-  }
-
-  if (key === "elaqe") {
-    const number = fixMojibake(section.whatsappNumber);
-    const contactText = fixMojibake(section.body || section.text);
-    const supportText = fixMojibake(section.workHours);
-    const whatsappHref = whatsappHrefFromNumber(number);
-    return `<div class="info-page-copy">
-        ${contactText ? `<p>${escapeHtml(contactText)}</p>` : ""}
-        ${supportText ? `<p>${escapeHtml(supportText)}</p>` : ""}
-        ${number ? `<p class="info-page-contact"><strong>WhatsApp:</strong> <a href="${escapeAttribute(whatsappHref)}">${escapeHtml(number)}</a></p>` : ""}
-      </div>
-      <div class="info-page-actions">
+// The text comes from legal-pages.mjs only; the stored section never supplies it.
+function renderInfoPageContent(key) {
+  const text = SITE_PAGE_TEXT[key].body;
+  if (key === "sertler") return renderTerms(text);
+  if (key === "haqqimizda") return `<div class="info-page-copy about-page-copy"><p>${legalInline(text)}</p></div>`;
+  return `<div class="info-page-copy"><p>${legalInline(text)}</p></div>
+      <div class="info-page-actions" id="elaqe-destek">
+        <a class="is-primary" href="#chat" data-open-chat>${escapeHtml(SITE_PAGE_TEXT.elaqe.buttonText)}</a>
         <a href="/">Ana səhifə</a>
-        ${number ? `<a class="is-primary" href="${escapeAttribute(whatsappHref)}">${escapeHtml(fixMojibake(section.buttonText) || "WhatsApp ilə yaz")}</a>` : ""}
       </div>`;
-  }
-
-  if (key === "sertler" && cleanText(section.body)) {
-    return renderTermsMarkdown(fixMojibake(section.body));
-  }
-
-  const items = (Array.isArray(section.items) ? section.items : [])
-    .map(fixMojibake)
-    .filter(Boolean);
-  const groups = [
-    ["Ümumi qaydalar", items[0] ? [items[0]] : []],
-    ["Sifariş prosesi", [fixMojibake(ui.bannerText), fixMojibake(ui.heroHint)].filter(Boolean)],
-    ["Hesabdan istifadə", items[1] ? [items[1]] : []],
-    ["Müştərinin məsuliyyəti", items[2] ? [items[2]] : []],
-    ["Dəstək və əlaqə", items[3] ? [items[3]] : []]
-  ].filter(([, paragraphs]) => paragraphs.length);
-  return `<div class="info-page-sections">${groups.map(([heading, paragraphs]) =>
-    `<section><h2>${escapeHtml(heading)}</h2>${paragraphs.map((text) => `<p>${escapeHtml(text)}</p>`).join("")}</section>`
-  ).join("")}</div>
-    <div class="info-page-actions">
-      <a href="/">Ana səhifə</a>
-      <a href="/mehsul">Məhsullara bax</a>
-      ${siteSections?.elaqe?.enabled === false ? "" : `<a class="is-primary" href="/${seoSlug(siteSections?.elaqe?.slug || defaultSitePageSlugs.elaqe)}">Əlaqə</a>`}
-    </div>`;
 }
 
 function cmsIcon(name) {
@@ -934,7 +743,6 @@ function cmsIcon(name) {
     info: `<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>`,
     contact: `<path d="M6.5 3.5h3l1.5 4-2 1.5a15 15 0 0 0 6 6l1.5-2 4 1.5v3a3 3 0 0 1-3 3C9.8 20.5 3.5 14.2 3.5 6.5a3 3 0 0 1 3-3Z"/>`,
     terms: `<path d="M7 3.5h10a2 2 0 0 1 2 2v15l-7-3-7 3v-15a2 2 0 0 1 2-2Z"/>`,
-    whatsapp: `<path d="M20 11.5a8 8 0 0 1-12 7L4 20l1.5-4A8 8 0 1 1 20 11.5Z"/>`,
     image: `<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/>`,
     shield: `<path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6l-7-3Z"/>`,
     link: `<path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1-1"/>`
@@ -978,7 +786,7 @@ function renderCmsFooter(cms = {}, ui = {}) {
     .sort((a, b) => Number(a.order) - Number(b.order))
     .map((item) => `<a href="${escapeAttribute(canonicalSiteUrl(item.url))}"${item.newTab ? ` target="_blank" rel="noopener noreferrer"` : ""}>${escapeHtml(item.label)}</a>`)
     .join(" · ");
-  return `<span>© ${year} ${escapeHtml(brand)} · ${escapeHtml(rights)}${links ? ` · ${links}` : ""}</span><p>MirPanel — Azərbaycanda rəqəmsal hesablar, abunəliklər və oyun paketləri. <a href="tel:${siteIdentity.phone}">${siteIdentity.displayPhone}</a> · ${siteIdentity.hours}. <a href="${siteIdentity.whatsapp}">WhatsApp dəstəyi</a> · <a href="/sertler">Xidmət şərtləri</a>.</p>`;
+  return `<span>© ${year} ${escapeHtml(brand)} · ${escapeHtml(rights)}${links ? ` · ${links}` : ""}</span><p>MirPanel — Azərbaycanda rəqəmsal hesablar, abunəliklər və oyun paketləri. ${siteIdentity.hours}. <a href="#chat" data-open-chat>Canlı dəstək</a> · <a href="/sertler">Xidmət şərtləri</a>.</p>`;
 }
 
 function applyCmsBrandAndNav(html, cms, currentKey = null) {
@@ -1109,7 +917,7 @@ export function generateNetflixConfirmationPageFiles(siteSections = {}, cms = {}
       <p id="netflixConfirmationStatus" class="netflix-confirmation-status" role="status" aria-live="polite" hidden></p>
     </section>
   </main>
-  <script src="/site-header.js?v=as-2"></script>
+  <script src="/site-header.js?v=sr1-1"></script>
   <script src="/netflix-confirmation.js?v=20260901-1"></script>
 </body>
 </html>`;
@@ -1154,20 +962,14 @@ export function patchHomeHeader(source, siteSections = {}, cms = {}) {
     next = next.replace(/(<link rel="stylesheet" href="[^"]*style\.css[^>]*>)/, `$1\n  <link rel="stylesheet" href="/site-header.css?v=20260902-controls-removed-1">`);
   }
   if (!next.includes("site-header.js")) {
-    next = next.replace(/<\/body>/, `  <script src="/site-header.js?v=as-2"></script>\n</body>`);
+    next = next.replace(/<\/body>/, `  <script src="/site-header.js?v=sr1-1"></script>\n</body>`);
   }
   next = next
     .replace(/site-header\.css\?v=[^"']+/g, "site-header.css?v=20260902-controls-removed-1")
-    .replace(/site-header\.js\?v=[^"']+/g, "site-header.js?v=as-2")
+    .replace(/site-header\.js\?v=[^"']+/g, "site-header.js?v=sr1-1")
     .replace(/order-confirmation\.js\?v=[^"']+/g, "order-confirmation.js?v=v3a-efab4782db7cb3fd");
   next = next.replace(/stock-display-fix\.js\?v=[^"']+/g, "stock-display-fix.js?v=dp1-home");
   return next;
-}
-
-function whatsappHrefFromNumber(value) {
-  let digits = String(value || "").replace(/\D/g, "");
-  if (digits.startsWith("0")) digits = `994${digits.slice(1)}`;
-  return `https://wa.me/${digits}`;
 }
 
 function fixMojibake(value) {
@@ -1437,7 +1239,7 @@ MirPanel bu xidmətlərin rəsmi saytı və ya rəsmi tərəfdaşı deyil. / Mir
 - Products with ready stock are delivered automatically after payment; others are prepared by an operator during working hours. Timing depends on the product; order status is shown under "Sifarişlərim" (My orders).
 
 ## Dəstək / Support
-- WhatsApp: ${"+994 51 524 35 45"} (${"https://wa.me/994515243545"})
+- Saytdakı canlı dəstək / Live support on the site: ${SITE_URL}/elaqe
 - İş saatları / Hours: hər gün 10:00–00:00, Bakı vaxtı / daily 10:00–00:00 Baku time
 - Dil / Language: Azərbaycan dili
 

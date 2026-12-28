@@ -5,6 +5,8 @@ import {topupReceiptUpload,topupRatePolicy} from './topup-receipt-upload.mjs';
 import {retryRead,errorShape} from './shop-read-retry.mjs';
 export async function handleShop({req,res,url,shop,browserOrders,security,readBody,readRawBody,validateFile,store,config,json,rate,withBackground}){
  const path=url.pathname.slice('/api/payments/shop'.length),post=req.method==='POST';
+ // Links saved from old orders keep working: they lead to the customer's own orders (AGENTS 134).
+ if(!post&&path==='/whatsapp'){res.writeHead(302,{Location:'https://mirpanel.com/profil?tab=sifarislerim','Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'});res.end();return true;}
  const recoveringDraft=path==='/draft'&&url.searchParams.get('recoverable')==='1';
  const previousOwner=recoveringDraft?browserOrders.read(req):null;
  const owner=previousOwner||browserOrders.ensure(req,res);
@@ -59,7 +61,6 @@ export async function handleShop({req,res,url,shop,browserOrders,security,readBo
  else if(path==='/checkout'&&req.method==='GET')value=await shop.get(req,owner,url.searchParams.get('id'));
  else if(path==='/payment-abandon'&&post)value=await shop.abandonPayment(req,owner,(await readBody(req,2000)).id);
  else if(path==='/payment-selection'&&req.method==='GET')value=await shop.paymentSelection(req,owner,url.searchParams.get('id'),{force:url.searchParams.get('check')==='1',automatic:url.searchParams.get('check')==='auto',observe:url.searchParams.get('check')==='observe'});
- else if(path==='/whatsapp'&&req.method==='GET'){const target=await shop.whatsapp(req,owner,url.searchParams.get('id'));res.writeHead(302,{'Location':target,'Cache-Control':'private,no-store','Referrer-Policy':'no-referrer'});res.end();return true;}
  else if(path==='/cancel'&&post)value=await shop.cancel(req,owner,(await readBody(req,2000)).id);
  else if(path==='/submit'&&post)value=await shop.submit(req,owner,(await readBody(req,2000)).id);
  else if(path==='/wallet'&&req.method==='GET')value=await retryRead(path,()=>shop.wallet(req,Object.fromEntries(url.searchParams)));

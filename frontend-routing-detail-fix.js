@@ -142,7 +142,7 @@
     const info = infoTextFor(product);
     return (info && info.htmlContent)
       ? info.htmlContent
-      : `<p>${product.desc || ""}</p><p>Sifariş etmək üçün WhatsApp-a yönləndiriləcəksiniz.</p>`;
+      : `<p>${product.desc || ""}</p><p>Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.</p>`;
   }
 
   function fallbackRules(product) {
@@ -160,7 +160,7 @@
     return `
       <h3 style="color:#ffd400;margin-top:0;">İstifadə Qaydaları və Şərtlər</h3>
       <p>1. Bütün hesablar rəsmi və qanuni yollarla aktivləşdirilir.</p>
-      <p>2. Sifariş verdikdən sonra məlumatlar WhatsApp vasitəsilə sizə təqdim olunacaq.</p>
+      <p>2. Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.</p>
     `;
   }
 
@@ -479,33 +479,6 @@
     setTimeout(updatePrices, 80);
   }
 
-  function patchWhatsAppOpen() {
-    if (window.__mirpanelCurrencyOpenPatched) return;
-    window.__mirpanelCurrencyOpenPatched = true;
-    const originalOpen = window.open.bind(window);
-    window.open = function patchedOpen(url, target, features) {
-      let nextUrl = String(url || "");
-      if (/wa\.me|whatsapp/i.test(nextUrl) && nextUrl.includes("text=")) {
-        try {
-          const parsed = new URL(nextUrl, window.location.href);
-          const text = parsed.searchParams.get("text") || "";
-          const product = currentProductSafe();
-          const plan = selectedPlan(product);
-          const price = Number(plan?.price);
-          if (Number.isFinite(price) && price > 0) {
-            const convertedLine = `Qiym\u0259t: ${formatConverted(price)}`;
-            const nextText = text.match(/^Qiym.t:/m)
-              ? text.replace(/^Qiym.t:.*$/m, convertedLine)
-              : `${text}\n${convertedLine}`;
-            parsed.searchParams.set("text", nextText);
-            nextUrl = parsed.toString();
-          }
-        } catch {}
-      }
-      return originalOpen(nextUrl, target, features);
-    };
-  }
-
   let pending = 0;
   function scheduleUpdate() {
     clearTimeout(pending);
@@ -515,7 +488,6 @@
   function boot() {
     injectStyles();
     ensureSwitcher();
-    patchWhatsAppOpen();
     updatePrices();
 
     document.addEventListener("click", (event) => {
