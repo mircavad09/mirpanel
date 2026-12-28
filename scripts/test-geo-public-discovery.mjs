@@ -4,7 +4,7 @@ import {generateInfoPageFiles,generateProductPageFiles} from '../mirpanel-admin/
 import {withSiteIdentity,siteIdentity} from '../site-identity.mjs';
 const s=extractAdminState(fs.readFileSync('app.js','utf8'));
 const contact=generateInfoPageFiles(s.siteSections,s.ui,s.cms).get('elaqe');
-assert(contact.includes('<title>Əlaqə | MirPanel</title>'));assert(contact.includes('dəstək: +994 51 411 35 45.'));
+assert(contact.includes('<title>Əlaqə | MirPanel</title>'));assert(contact.includes('MirPanel canlı dəstək: hər gün 10:00–00:00.'));
 assert(!contact.includes('Mirpanel ilə WhatsApp üzərindən əlaqə saxlayın.'));
 const nodes=html=>[...html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)].flatMap(m=>{const v=JSON.parse(m[1]);return v['@graph']||[v];});
 assert.equal(nodes(contact).filter(x=>x['@type']==='ContactPage').length,1);

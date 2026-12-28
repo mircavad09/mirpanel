@@ -1,3 +1,4 @@
+import {customerCopy} from './customer-copy.mjs';
 import {checkoutFields} from './community/public/checkout-fields.js';
 
 // Only the order snapshot contains the values. Catalogue data is a legacy label fallback.
@@ -12,7 +13,7 @@ export function adminOrderFields(order, catalog, security, reveal, {definitions=
     const values = line.detailsCipher ? JSON.parse(security.decryptSecret(line.detailsCipher)) : {};
     const data = Object.entries(values).filter(([,value]) => typeof value === 'string' && value.length).map(([key,value], field) => {
       const def = fields.find(f => f.key === key || f.label === key);
-      const label = def?.label || key;
+      const label = customerCopy(def?.label || key);
       const sensitive = !!(def?.sensitive || def?.digits || def?.type === 'password' || /pin|password|passcode|şifrə|sifre|(?:^|[^a-z])code|kod/iu.test(key+' '+label));
       return {field,label,sensitive,value:!reveal || (reveal.line === index && reveal.field === field) ? value : null,...(definitions?{key,type:def?.type,privateConfirmation:def?.privateConfirmation===true}:{})};
     });

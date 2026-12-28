@@ -4,12 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Əlaqə | MirPanel</title>
-  <meta name="description" content="MirPanel sifarişləri və rəqəmsal məhsullar üzrə dəstək: +994 51 524 35 45. Hər gün 10:00–00:00 · Bakı vaxtı. Sifariş nömrənizi bildirin; şifrə və təsdiq kodunu açıq paylaşmayın.">
+  <meta name="description" content="MirPanel canlı dəstək: hər gün 10:00–00:00.">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://mirpanel.com/elaqe">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Əlaqə | MirPanel">
-  <meta property="og:description" content="MirPanel sifarişləri və rəqəmsal məhsullar üzrə dəstək: +994 51 524 35 45. Hər gün 10:00–00:00 · Bakı vaxtı. Sifariş nömrənizi bildirin; şifrə və təsdiq kodunu açıq paylaşmayın.">
+  <meta property="og:description" content="MirPanel canlı dəstək: hər gün 10:00–00:00.">
   <meta property="og:url" content="https://mirpanel.com/elaqe">
   <meta property="og:image" content="https://mirpanel.com/assets/logo.png">
   <meta name="theme-color" content="#070707">
@@ -20,10 +20,10 @@
   <link rel="stylesheet" href="/product-page.css?v=v3a-efab4782db7cb3fd">
   <link rel="stylesheet" href="/site-header.css?v=20260902-controls-removed-1">
   <link rel="stylesheet" href="/splash.css?v=20260903-1">
-  <link rel="stylesheet" href="/info-page.css?v=20260728-1">
+  <link rel="stylesheet" href="/info-page.css?v=sr1-1">
   <link rel="icon" href="/assets/logo.png">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Ana səhifə","item":"https://mirpanel.com/"},{"@type":"ListItem","position":2,"name":"Əlaqə","item":"https://mirpanel.com/elaqe"}]}</script>
-<script type="application/ld+json" data-site-identity>{"@context":"https://schema.org","@type":"Organization","@id":"https://mirpanel.com/#organization","name":"MirPanel","url":"https://mirpanel.com/","logo":"https://mirpanel.com/assets/logo.png?v=full-original-20261129","areaServed":{"@type":"Country","name":"Azərbaycan"},"contactPoint":{"@type":"ContactPoint","contactType":"customer support","telephone":"+994515243545","url":"https://mirpanel.com/elaqe","availableLanguage":"az"}}</script><script type="application/ld+json" data-contact-page>{"@context":"https://schema.org","@type":"ContactPage","@id":"https://mirpanel.com/elaqe#webpage","url":"https://mirpanel.com/elaqe","name":"Əlaqə | MirPanel","inLanguage":"az","mainEntity":{"@id":"https://mirpanel.com/#organization"}}</script><meta property="og:site_name" content="MirPanel"></head>
+<script type="application/ld+json" data-site-identity>{"@context":"https://schema.org","@type":"Organization","@id":"https://mirpanel.com/#organization","name":"MirPanel","url":"https://mirpanel.com/","logo":"https://mirpanel.com/assets/logo.png?v=full-original-20261129","areaServed":{"@type":"Country","name":"Azərbaycan"},"contactPoint":{"@type":"ContactPoint","contactType":"customer support","url":"https://mirpanel.com/elaqe","availableLanguage":"az"}}</script><script type="application/ld+json" data-contact-page>{"@context":"https://schema.org","@type":"ContactPage","@id":"https://mirpanel.com/elaqe#webpage","url":"https://mirpanel.com/elaqe","name":"Əlaqə | MirPanel","inLanguage":"az","mainEntity":{"@id":"https://mirpanel.com/#organization"}}</script><meta property="og:site_name" content="MirPanel"></head>
 <body class="product-page-document info-page-document">
    <div id="newSplashScreen" class="premium-splash" hidden aria-hidden="true" style="display:none">
     <div class="premium-splash-content">
@@ -72,19 +72,15 @@
     <article class="info-page-card">
       <p class="info-page-kicker">MIRPANEL</p>
       <h1>Əlaqə</h1>
-      <div class="info-page-copy">
-
-        <p>Dəstək WhatsApp üzərindən göstərilir.</p>
-        <p class="info-page-contact"><strong>WhatsApp:</strong> <a href="https://wa.me/994515243545">051 524 35 45</a></p>
-      </div>
-      <div class="info-page-actions">
+      <div class="info-page-copy"><p>Bizimlə saytdakı canlı dəstək vasitəsilə əlaqə saxlayın. Operator hər gün 10:00–00:00 cavab verir. Sifarişlə bağlı yazırsınızsa, sifariş nömrəsini də göndərin.</p></div>
+      <div class="info-page-actions" id="elaqe-destek">
+        <a class="is-primary" href="#chat" data-open-chat>Canlı dəstəyə yaz</a>
         <a href="/">Ana səhifə</a>
-        <a class="is-primary" href="https://wa.me/994515243545">WhatsApp ilə yaz</a>
       </div>
     </article>
   </main>
 
-  <footer class="product-page-footer"><span>© 2026 MirPanel · Bütün hüquqlar qorunur · <a href="/haqqimizda">Haqqımızda</a> · <a href="/sertler">Şərtlər</a> · <a href="/elaqe">Əlaqə</a></span><p>MirPanel — Azərbaycanda rəqəmsal hesablar, abunəliklər və oyun paketləri. <a href="tel:+994515243545">+994 51 524 35 45</a> · Hər gün 10:00–00:00 · Bakı vaxtı. <a href="https://wa.me/994515243545">WhatsApp dəstəyi</a> · <a href="/sertler">Xidmət şərtləri</a>.</p></footer>
-  <script src="/site-header.js?v=as-2"></script>
+  <footer class="product-page-footer"><span>© 2026 MirPanel · Bütün hüquqlar qorunur · <a href="/haqqimizda">Haqqımızda</a> · <a href="/sertler">Şərtlər</a> · <a href="/elaqe">Əlaqə</a></span><p>MirPanel — Azərbaycanda rəqəmsal hesablar, abunəliklər və oyun paketləri. Hər gün 10:00–00:00 · Bakı vaxtı. <a href="#chat" data-open-chat>Canlı dəstək</a> · <a href="/sertler">Xidmət şərtləri</a>.</p></footer>
+  <script src="/site-header.js?v=sr1-1"></script>
 </body>
 </html>

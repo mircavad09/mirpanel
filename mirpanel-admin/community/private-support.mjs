@@ -44,7 +44,7 @@ export const SUPPORT_TOPICS=[
  {id:'order',label:'Sifarişim və təhvil',answer:'“Sifarişlərim” bölməsində sifarişin vəziyyətini və təqdim olunmuş məlumatları yoxlayın. Hazırlanan sifarişin təhvilini həmin bölmədən izləyə bilərsiniz. Kömək üçün sifariş nömrəsini yaza bilərsiniz; şifrə və təhvil kodu göndərməyin.'},
  {id:'registration',label:'Qeydiyyat kodu gəlmir',answer:'Daxil etdiyiniz e-poçt ünvanını yoxlayın. Təkrar göndəriş üçün ekrandakı gözləmə müddətinin bitməsini gözləyin. “Qəbul edildi” yazısı məktubun Gələnlərə çatdığını sübut etmir. Problem davam edirsə, əməkdaşa qoşulun; təsdiq kodunu bizə göndərməyin.'},
  {id:'replacement',label:'Hesabda problem / əvəzləmə',answer:'Sifariş nömrəsini və qarşılaşdığınız problemi yazın. Əməkdaş sifarişə aid zəmanət və əvəzləmə qaydasını yoxlayacaq. Əvəzləmə və geri ödəniş bot tərəfindən edilmir. Hesab şifrəsini göndərməyin.'},
- {id:'other',label:'Digər sual',answer:'Sualınızı qısa yazın. Hazır cavab uyğun deyilsə “Canlı əməkdaşa qoşul” seçimini istifadə edin. WhatsApp dəstəyi də əvvəlki kimi işləyir.'}
+ {id:'other',label:'Digər sual',answer:'Sualınızı qısa yazın. Hazır cavab uyğun deyilsə “Canlı əməkdaşa qoşul” seçimini istifadə edin.'}
 ];
 let supportSchemaSource;
 export async function ensurePrivateSupport(pool){const source=await (supportSchemaSource??=readFile(new URL('./private-support.sql',import.meta.url),'utf8').catch(error=>{supportSchemaSource=null;throw error;}));return ensureSchema(pool,'private-support',source,{seed:c=>c.query(`insert into ${S}support_bot_config(id,topics) values(true,$1) on conflict do nothing`,[JSON.stringify(SUPPORT_TOPICS)])});}

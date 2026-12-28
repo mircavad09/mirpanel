@@ -49,24 +49,6 @@ function planName(plan) {
   return safeText(plan?.label || plan?.name || (plan?.months ? `${plan.months} aylıq` : "Seçilmiş plan"), 160);
 }
 
-export function buildCanonicalWhatsApp(order, methodLabel, extraText, configuredPhone) {
-  let phone = String(configuredPhone || "").replace(/\D/g, "");
-  if (phone.startsWith("0")) phone = `994${phone.slice(1)}`;
-  if (!/^\d{8,15}$/.test(phone)) phone = "994515243545";
-  const extra = safeMultiline(extraText, 2000);
-  const message = [
-    "Salam, ödəniş etmişəm.", "",
-    `Sifariş nömrəsi: ${order.order_code}`,
-    `Məhsul: ${safeText(order.product_title, 160)}`,
-    `Plan: ${safeText(order.plan_name, 160)}`,
-    `Məbləğ: ${Number(order.amount).toFixed(2)} ${safeText(order.currency || "₼", 8)}`,
-    `Ödəniş üsulu: ${methodLabel}`,
-    ...(extra ? ["", extra] : []), "",
-    "Ödəniş çeki Mirpanel sisteminə yüklənib. Zəhmət olmasa sifarişi yoxlayıb təsdiqləyin."
-  ].join("\n");
-  return { whatsappMessage: message, whatsappUrl: `https://wa.me/${phone}?text=${encodeURIComponent(message)}` };
-}
-
 function resolvedPaymentTheme(method) {
   if (["leo", "abb", "kapital", "m10", "neutral"].includes(method.theme)) return method.theme;
   const provider = String(method.provider_name || "").toLocaleLowerCase("az-AZ");
@@ -122,7 +104,6 @@ export async function paymentOrderFromMultipart(rawBody, contentType, maxReceipt
       productId: form.get("productId"),
       planIndex: form.get("planIndex"),
       consentAccepted: form.get("consentAccepted") === "true",
-      whatsappExtraText: form.get("whatsappExtraText"),
     },
     receipt: receiptFromBuffer(Buffer.from(await uploaded.arrayBuffer()), uploaded.type, maxReceiptBytes)
   };
@@ -203,7 +184,7 @@ export function createPaymentSystem(options) {
     json(response, status, body, { ...corsHeaders(request), "Cache-Control": personal?"private, no-store, max-age=0":"no-store",...(personal?{Vary:'Cookie, Origin','Surrogate-Control':'no-store','Referrer-Policy':'no-referrer'}:{}),...(timing?{"Server-Timing":Object.entries(timing).map(([name,ms])=>`${name};dur=${Math.max(0,ms).toFixed(1)}`).join(', '),"Access-Control-Expose-Headers":"Server-Timing, X-Upload-Trace"}:{}) });
   }
 
-  async function orderResult(order, idempotent = true, whatsappExtraText = "") {
+  async function orderResult(order, idempotent = true) {
     const workflow=config.employeeEnabled&&store.workforceOrders?(await store.workforceOrders([order.id])).get(order.id):null;
     const method = await store.rawMethod(order.method_id);
     const methodLabel = paymentMethodLabel({
@@ -216,8 +197,7 @@ export function createPaymentSystem(options) {
       paymentMethod: methodLabel,
       productTitle: order.product_title, planName: order.plan_name,
       amount: Number(order.amount), currency: order.currency,
-      receiptUploaded: Boolean(order.receipt_path && !order.receipt_deleted_at),
-      ...buildCanonicalWhatsApp(order, methodLabel, whatsappExtraText, config.whatsappPhone)
+      receiptUploaded: Boolean(order.receipt_path && !order.receipt_deleted_at)
     };
   }
 
@@ -586,7 +566,7 @@ export function createPaymentSystem(options) {
       if (existing) {
         request.receiptStage='order_readback';
         if (body.receiptUploadToken) await store.verifyUploadedReceipt(existing.receipt_path, existing.receipt_size);
-        publicJson(request, response, 200, await orderResult(existing, true, body.whatsappExtraText));
+        publicJson(request, response, 200, await orderResult(existing, true));
         return true;
       }
       const { product, plan, planIndex } = await catalogSelection(safeText(body.productId, 100), body.planIndex);
@@ -643,7 +623,7 @@ export function createPaymentSystem(options) {
       const method = await store.rawMethod(order.method_id);
       if (submitted.idempotent) {
         request.receiptStage='response_prepare';
-        publicJson(request, response, 200, await orderResult(order, true, body.whatsappExtraText));
+        publicJson(request, response, 200, await orderResult(order, true));
         return true;
       }
       const reviewToken = security.randomToken();
@@ -667,7 +647,7 @@ export function createPaymentSystem(options) {
         console.error("Payment notification queue", order.order_code, error.message);
       }
       request.receiptStage='response_prepare';
-      const result = await orderResult(order, false, body.whatsappExtraText);
+      const result = await orderResult(order, false);
       request.receiptStage='complete';
       publicJson(request, response, 201, result);
       return true;
@@ -693,10 +673,7 @@ export function createPaymentSystem(options) {
       const delivery = await store.capcutDeliveryByTokenHash(security.hashToken(notifyMatch[1]));
       if (!delivery) throw Object.assign(new Error("Gizli sifariş keçidi tapılmadı."), { status: 404 });
       await store.markCapcutNotified(delivery.order_id);
-      const order = delivery.payment_orders || {};
-      const message = `Salam. CapCut sifarişimin yoxlanmasını gözləyirəm.\nSifariş: ${safeText(order.order_code, 30)}\nMüştəri nömrəsi: +${delivery.customer_phone}\nMəhsul: CapCut\nMəbləğ: ${Number(order.amount).toFixed(2)} ${safeText(order.currency || "AZN", 8)}\nÇek yüklənib, yoxlama gözlənilir.`;
-      const phone = String(config.whatsappPhone || "994515243545").replace(/\D/g, "");
-      publicJson(request, response, 200, { status: delivery.status, whatsappUrl: `https://wa.me/${phone}?text=${encodeURIComponent(message)}` }); return true;
+      publicJson(request, response, 200, { status: delivery.status, notified: true }); return true;
     }
     return false;
   }

@@ -193,8 +193,8 @@ const infoPages = generateInfoPageFiles(state.siteSections, state.ui, state.cms)
 assert.equal(pages.size, activeProducts.length);
 assert.equal(infoPages.size, 3);
 assert.ok(
-  infoPages.get(state.siteSections.elaqe.slug).includes(state.cms.site.phoneDisplay),
-  "Shared WhatsApp number is not connected to the contact page"
+  infoPages.get(state.siteSections.elaqe.slug).includes('data-open-chat'),
+  "Live support is not connected to the contact page"
 );
 const firstPage = pages.values().next().value;
 assert.ok(firstPage.includes(state.cms.commonTexts.order), "Ümumi sifariş mətni məhsul səhifəsinə bağlanmayıb");
