@@ -171,29 +171,28 @@ export async function mountShop({root, call, alive}) {
     title.id="topupRejectTitle";
     dialog.setAttribute("aria-labelledby",title.id);
     const summary=el("p",(t.history_number?"Müraciət № "+t.history_number+" · ":"")+money(t.requested_cents));
-    const label=el("label","Ləğv səbəbi");
-    const reason=el("textarea");reason.rows=4;reason.required=true;reason.maxLength=1000;reason.style.width="100%";label.append(reason);
-    const hint=el("p","Səbəb müştəriyə e-poçtla göndəriləcək.");
+    const label=el("label","Səbəb (istəyə görə) ");label.append(el("small","Yazsanız, müştəri görəcək"));
+    const reason=el("textarea");reason.rows=4;reason.maxLength=1000;reason.style.width="100%";label.append(reason);
     const feedback=el("p",null,"topupError");feedback.setAttribute("role","alert");
     const cancel=el("button","Geri","btn");cancel.type="button";
-    const submit=el("button","Rəddi təsdiqlə","btn danger");submit.type="submit";submit.disabled=true;
+    const submit=el("button","Rəddi təsdiqlə","btn danger");submit.type="submit";
     const actions=el("div",null,"paymentOrderActions");actions.append(cancel,submit);
-    form.append(title,summary,label,hint,feedback,actions);dialog.append(form);document.body.append(dialog);
+    form.append(title,summary,label,feedback,actions);dialog.append(form);document.body.append(dialog);
     rejectionDialog=dialog;
     let pending=false;
     cancel.onclick=()=>dialog.close();
-    reason.oninput=()=>{submit.disabled=!reason.value.trim();feedback.textContent="";};
+    reason.oninput=()=>{feedback.textContent="";};
     dialog.addEventListener("cancel",e=>{if(pending)e.preventDefault();});
     dialog.addEventListener("close",()=>{dialog.remove();if(rejectionDialog===dialog)rejectionDialog=null;},{once:true});
     form.onsubmit=async event=>{
       event.preventDefault();
-      if(busy||pending||!reason.value.trim())return;
+      if(busy||pending)return;
       busy=pending=true;cancel.disabled=reason.disabled=submit.disabled=true;
       try { await decide(t,"reject",reason.value.trim());dialog.close(); }
       catch(e) { feedback.textContent=e.message||"Müraciət rədd edilmədi. Yenidən cəhd edin."; }
-      finally { busy=pending=false;cancel.disabled=reason.disabled=false;submit.disabled=!reason.value.trim(); }
+      finally { busy=pending=false;cancel.disabled=reason.disabled=submit.disabled=false; }
     };
-    dialog.showModal();reason.focus();
+    dialog.showModal();cancel.focus();
   }
 
   function renderCard(t) {
@@ -236,6 +235,8 @@ export async function mountShop({root, call, alive}) {
         const note=el("p","Səbəb — "+t.rejection_reason);
         note.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0";
         card.append(note);
+      }else if(t.rejection_reason===''){
+        card.append(el("p",["Səbəb yazılmayıb",t.decided_by_name&&"Ləğv etdi: "+t.decided_by_name].filter(Boolean).join(" · ")));
       }
     }
 

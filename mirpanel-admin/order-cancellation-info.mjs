@@ -1,4 +1,13 @@
+import {REASON_NOT_GIVEN} from './optional-reason.mjs';
 // Customer-safe projection only: never expose a provider's raw response.
+// SX-1: an owner or seller may cancel without a reason. Such a record says so itself;
+// an older record without a reason stays "not recorded".
+export const reasonOmitted=f=>f?.reasonOmitted===true;
+// `refundCents` is only the amount proven by the customer's wallet ledger.
+export function omittedCancellationText(f,refundCents=0){
+ return (f.full===false?'Sifarişinizin bir hissəsi ləğv edildi.':'Sifarişiniz ləğv edildi.')+
+  (Number.isSafeInteger(refundCents)&&refundCents>0?' '+(refundCents/100).toFixed(2).replace('.',',')+' ₼ balansınıza qaytarıldı.':'');
+}
 export function publicCancellationReason(value){
  if(typeof value!=='string')return null;
  return value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replace(/(şifrə|password|token|secret|api[_ -]?key|təsdiq kodu)\s*[:=]\s*\S+/gi,'$1: [gizlədilib]').replace(/https?:\/\/\S+/g,url=>{try{const u=new URL(url);for(const k of [...u.searchParams.keys()])if(/token|secret|password|code|key/i.test(k))u.searchParams.set(k,'[gizlədilib]');u.username='';u.password='';return u.href;}catch{return '[keçid]';}}).trim().slice(0,1000)||null;
@@ -26,6 +35,7 @@ export function providerCancellationInfo(status,code,time){
 export function orderCancellationInfo(o,status){
  const f=o.fulfillment_cancellation,p=o.checkout_snapshot?.epointPayment;
  if(!f&&!['cancelled','rejected','expired'].includes(status))return null;
+ if(reasonOmitted(f))return {code:'fulfillment_cancelled',source:f.source||'admin',reason:omittedCancellationText(f),reasonOmitted:true,at:at(f.at)};
  const reason=publicCancellationReason(f?.reason||o.rejection_reason);
  if(reason)return {code:f?'fulfillment_cancelled':'order_rejected',source:f?(f.source||'admin'):'recorded-order-reason',reason,at:at(f?.at||o.rejected_at)};
  const saved=p?.cancellationInfo,a=o.cancellation_audit;
@@ -37,4 +47,9 @@ export function orderCancellationInfo(o,status){
  if(a?.source==='verified-provider-status'){const event=providerCancellationInfo(a.status,a.code,a.at);if(event)return event;}
  // No bank/user/admin attribution without durable evidence.
  return {code:'reason_not_recorded',source:'unknown',reason:'Ləğv səbəbi qeydə alınmayıb. Dəstəyə müraciət edin',at:null};
+}
+// The panel's archive says plainly that nobody wrote a reason, and who cancelled.
+export function archivedCancellation(o){
+ const info=orderCancellationInfo(o,o.status),by=o.fulfillment_cancellation?.by;
+ return info&&{...info,...(info.reasonOmitted?{reason:REASON_NOT_GIVEN}:{}),...(by?{by}:{})};
 }

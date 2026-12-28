@@ -481,27 +481,35 @@ function netflixScreen(animation,create){
   }return html+esc(text.slice(offset));
  }
  const partialRefund=o=>o.cancellation?.mode==='completed_refund'&&o.cancellation.full===false;
+ // The notice reads "Sifarişiniz ləğv edildi. " + this text; a reasonless one says only what is proven.
+ function cancelNotice(o){
+  const r=o.refund;if(o.cancellation?.reasonOmitted!==true)return {shortReason:o.cancellation?.noticeReason,refund:r};
+  return {shortReason:r?.state==='wallet_refunded'&&r.cents>0?money(r.cents/100)+' balansınıza qaytarıldı.':r?.message||o.cancellation.noticeReason};
+ }
  function cancellationInfo(o){
   if(!o.cancellation&&!['cancelled','rejected','expired'].includes(o.status))return '';
   const full=o.cancellation?.full===true||['cancelled','rejected','expired'].includes(o.status);
   const reason=o.cancellationInfo?.reason||o.cancellation?.reason;
   const short=o.cancellation?.shortReason;
   const expired=o.cancellationInfo?.code==='provider_link_expired';
+  const omitted=o.cancellation?.reasonOmitted===true,back=o.refund?.state==='wallet_refunded'&&o.refund.destination==='mirpanel'&&Number.isSafeInteger(o.refund.cents)&&o.refund.cents>0?money(o.refund.cents/100):null;
   const cancelledTotal=o.cancellation?.lines?.reduce((sum,line)=>sum+Number(line.quantity||0),0)||0;
   if(partialRefund(o)){
    const quantity=orderItems(o).reduce((sum,line)=>sum+Number(line.quantity||0),0),at=o.cancellation.at||o.cancellationInfo?.at;
+   // Nobody wrote a reason: no empty "Səbəb" row, only what happened and the proven refund.
+   if(omitted)return '<section class="browser-partial-notice" data-cancellation-reason tabindex="-1"><span aria-hidden="true">ℹ️</span><div><strong>Sifarişinizin bir hissəsi ləğv edildi.</strong><div class="browser-partial-notice-meta">'+
+    (back?'<span>'+esc(back)+' balansınıza qaytarıldı.</span>':'')+'<small>'+quantity+' ədəddən '+cancelledTotal+'-i'+(at?' · '+esc(date(at)):'')+'</small></div></div></section>';
    const returned=o.cancellation.refundStatus==='wallet_refunded'&&Number.isSafeInteger(o.cancellation.refundCents)&&o.cancellation.refundCents>0;
    return '<section class="browser-partial-notice" data-cancellation-reason tabindex="-1"><span aria-hidden="true">ℹ️</span><div><strong>'+quantity+' ədəddən '+cancelledTotal+'-i ləğv edildi</strong><div class="browser-partial-notice-meta">'+
     (returned?'<span>'+esc(money(o.cancellation.refundCents/100))+' MirPanel balansınıza qaytarıldı.</span>':'')+
     '<small>Səbəb: '+esc(short||reason||'Qeyd olunmayıb')+(at?' · '+esc(date(at)):'')+'</small></div></div></section>';
   }
-  const title=!full&&cancelledTotal?'Sifarişin '+cancelledTotal+' ədədi ləğv edildi':expired?'Ödəniş keçidinin müddəti bitib':full?(o.paymentConfirmed===false?'Ödəniş cəhdi ləğv edilib':'Sifarişiniz ləğv edildi'):'Bu məhsulun təhvil verilməyən hissəsi ləğv edildi';
-  const wallet=o.refund?.state==='wallet_refunded'&&o.refund.destination==='mirpanel'&&Number.isSafeInteger(o.refund.cents)&&o.refund.cents>0;
-  const refundText=wallet?'<strong class="browser-order-refund">'+esc(money(o.refund.cents/100))+' MirPanel balansınıza qaytarılıb.</strong><p>Bu məbləğlə yenidən alış edə bilərsiniz.</p>':'<strong class="browser-order-refund">'+esc(o.refund?.message||'Qaytarma təsdiqi barədə məlumat yoxdur. Dəstəyə müraciət edin.')+'</strong>';
+  const title=omitted?(full?'Sifarişiniz ləğv edildi.':'Sifarişinizin bir hissəsi ləğv edildi.'):!full&&cancelledTotal?'Sifarişin '+cancelledTotal+' ədədi ləğv edildi':expired?'Ödəniş keçidinin müddəti bitib':full?(o.paymentConfirmed===false?'Ödəniş cəhdi ləğv edilib':'Sifarişiniz ləğv edildi'):'Bu məhsulun təhvil verilməyən hissəsi ləğv edildi';
+  const refundText=back?'<strong class="browser-order-refund">'+esc(back)+(omitted?' balansınıza qaytarıldı.':' MirPanel balansınıza qaytarılıb.')+'</strong><p>Bu məbləğlə yenidən alış edə bilərsiniz.</p>':'<strong class="browser-order-refund">'+esc(o.refund?.message||'Qaytarma təsdiqi barədə məlumat yoxdur. Dəstəyə müraciət edin.')+'</strong>';
   const steps=o.cancellation?.steps?.length?'<ol class="browser-cancel-steps">'+o.cancellation.steps.map(s=>'<li>'+reasonLinks(s)+'</li>').join('')+'</ol>':'<p>Məlumatları yoxlayın. Səbəb aydın deyilsə, sifariş nömrəsi ilə dəstəyə müraciət edin.</p>';
   const actions=full?orderItems(o).map((x,i)=>'<button type="button" data-correct-buy="'+i+'"'+(!x.repeat?' disabled':'')+'>'+repeatIcon+'Məlumatları düzəlt və yenidən al'+(orderItems(o).length>1?' · '+esc(x.title):'')+'</button>'+(!x.repeat?'<small>Bu məhsul və ya paket hazırda satışda deyil.</small>':'')).join(''):'';
-  return '<section class="browser-order-cancellation-info" data-cancellation-reason tabindex="-1"><h3><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m8 8 8 8m0-8-8 8"/></svg>'+title+'</h3><h4>Ləğv səbəbi</h4>'+
-   '<p class="browser-order-cancellation-reason">'+reasonLinks(short||reason||'Ləğv səbəbi qeydə alınmayıb. Dəstəyə müraciət edin')+'</p>'+(o.cancellation?.steps?.length?'<div class="browser-cancel-next"><h4>Nə etməlisiniz?</h4>'+steps+'</div>':'')+
+  return '<section class="browser-order-cancellation-info" data-cancellation-reason tabindex="-1"><h3><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m8 8 8 8m0-8-8 8"/></svg>'+title+'</h3>'+
+   (omitted?'':'<h4>Ləğv səbəbi</h4><p class="browser-order-cancellation-reason">'+reasonLinks(short||reason||'Ləğv səbəbi qeydə alınmayıb. Dəstəyə müraciət edin')+'</p>')+(o.cancellation?.steps?.length?'<div class="browser-cancel-next"><h4>Nə etməlisiniz?</h4>'+steps+'</div>':'')+
    (o.paymentConfirmed===false?'<p>'+(expired?'MirPanel-də uğurlu ödəniş qeydə alınmayıb. Bu, kartdan pul çıxılmadığı demək deyil.':'Ödəniş təsdiqlənməyib.')+'</p>':'')+
    '<div class="browser-cancel-refund">'+refundText+'</div><div class="browser-cancel-actions">'+actions+'</div>'+
    (short&&reason&&short!==reason?'<details class="browser-cancel-detail"><summary>Ətraflı</summary><div class="browser-order-cancellation-reason">'+reasonLinks(reason)+'</div></details>':'')+
@@ -603,7 +611,7 @@ function netflixScreen(animation,create){
     const trigger=node.querySelector('[data-order-info="'+guideLine+'"]');
     if(trigger){focusedGuide=true;queueMicrotask(()=>{if(node.isConnected&&!life.signal.aborted)trigger.click();});}
    }
-   const noticeState=orderPresentation(o,items).state;void notices.then(m=>m?.observeOrder(o.id,{state:noticeState,paid:o.paymentConfirmed===true,orderCode:o.orderCode,shortReason:o.cancellation?.noticeReason,refund:o.refund},{live:live&&!o.archivedCompletion})).catch(()=>{});
+   const noticeState=orderPresentation(o,items).state;void notices.then(m=>m?.observeOrder(o.id,{state:noticeState,paid:o.paymentConfirmed===true,orderCode:o.orderCode,...cancelNotice(o)},{live:live&&!o.archivedCompletion})).catch(()=>{});
    prior.set(o.id,o.status);
   }
   if(!append)for(let i=0;i<ordered.length;i++)if(root.children[i]!==ordered[i])root.insertBefore(ordered[i],root.children[i]||null);

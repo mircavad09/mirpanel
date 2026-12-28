@@ -1,3 +1,4 @@
+import {cancelledBy} from './optional-reason.mjs';
 import {changeOrderPlan,publicPlanStop,canPreviewPlanStop} from './order-plan-stop.mjs';
 import {TOKEN_PRODUCT} from './community/tokens.mjs';
 import {applyDeliveryRecovery,scanUnreadableDeliveries} from './community/delivery-credential-recovery.mjs';
@@ -1092,7 +1093,7 @@ export function createPaymentSystem(options) {
         response.setHeader('Cache-Control','private, no-store');
         const input=request.method==='POST'?await readBody(request,10000):null;
         if(request.method==='POST'&&!/^[a-f0-9]{64}$/.test(input?.previewToken||''))throw Object.assign(Error('Ləğv təsdiqi tələb olunur.'),{status:400});
-        json(response,200,await options.cancelFulfillment(actorName,id,input));return true;
+        json(response,200,await options.cancelFulfillment(actorName,id,input,{by:cancelledBy(actorName,request.adminSession?.team)}));return true;
       }
       if(action==='completed-refund'&&['GET','POST'].includes(request.method)){
         if(!options.readyStockAllowed?.(request)||request.adminSession?.team&&request.adminSession.team.role!=='staff')throw Object.assign(Error('Qaytarma yalnız səlahiyyətli adminə açıqdır.'),{status:403});
@@ -1104,7 +1105,7 @@ export function createPaymentSystem(options) {
         const repairPreview=input===null?await partialNetflixRepairPreview(pool,id):null;
         const search=new URL(request.url,'http://localhost').searchParams,delivery=search.get('delivery'),unit=search.get('unit');
         if(!input&&(delivery!==null&&!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(delivery)||unit!==null&&!/^\d{1,4}$/.test(unit)))throw Object.assign(Error('Sifariş hissəsi düzgün deyil.'),{status:400});
-        const result=repairPreview||await refundCompletedOrder(pool,actorName,id,input,{owner:!request.adminSession?.team,...(!input&&delivery?{delivery,unit:unit===null?null:Number(unit)}:{})});
+        const result=repairPreview||await refundCompletedOrder(pool,actorName,id,input,{owner:!request.adminSession?.team,by:cancelledBy(actorName,request.adminSession?.team),...(!input&&delivery?{delivery,unit:unit===null?null:Number(unit)}:{})});
         if(result.stockReturn?.returned&&!result.idempotent){readInventory.invalidate();storefront=undefined;stockSummary=null;}
         json(response,200,result);return true;
       }

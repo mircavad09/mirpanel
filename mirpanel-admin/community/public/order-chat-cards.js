@@ -58,14 +58,13 @@ function receiptButton(event,{admin,topupAction}){
  button.onclick=async()=>{const {box}=dialogShell(label,'mp-receipt-lightbox'),loading=el('p','Yüklənir…');box.append(loading);try{const url=await receiptFor(event,topupAction,true),media=el(pdf?'iframe':'img');media.title=label;media.referrerPolicy='no-referrer';if(!pdf)media.alt=label;media.src=url;loading.replaceWith(media);media.onerror=()=>media.replaceWith(el('p','Qəbz artıq mövcud deyil'));if(pdf){const link=el('a','PDF qəbzi aç');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.referrerPolicy='no-referrer';box.append(link);}}catch{loading.textContent='Qəbz artıq mövcud deyil';}};
  return button;
 }
-function decisionDialog(event,approve,{topupAction,customerName,onDecision}){
- const {dialog,box}=dialogShell(approve?money(event.amount)+' balansa əlavə edilsin?':'Niyə ləğv edirsiniz?','mp-topup-decision');
- box.append(el('p',approve?'Əvvəl pulun kartınıza gəldiyini yoxlayın.':'Səbəbi müştəri də görəcək.'));
- const form=el('form'),error=el('p','','mp-topup-error'),reason=el('textarea');reason.maxLength=1000;reason.placeholder='Başqa səbəb yaz…';reason.hidden=true;
- if(approve){form.append(el('p','Müştəri · '+customerName),el('p','Balans: '+money(event.currentBalance)+' → '+money(event.currentBalance+event.amount)));}
- else{for(const [i,text] of ['Köçürmə kartımıza gəlməyib','Məbləğ fərqlidir','Çek oxunmur','Başqa səbəb yaz…'].entries()){const label=el('label',null,'mp-topup-reason-choice'),input=el('input');input.type='radio';input.name='reason';input.value=i===3?'other':text;input.required=true;input.onchange=()=>{reason.hidden=input.value!=='other';reason.required=!reason.hidden;};label.append(input,el('span',text));form.append(label);}form.append(reason);}
- const buttons=el('div',null,'mp-topup-actions'),back=el('button','Geri'),submit=el('button',approve?'Bəli, əlavə et':'Ləğv et',approve?'is-approve':'is-reject');back.type='button';back.onclick=()=>dialog.close();submit.type='submit';buttons.append(back,submit);form.append(error,buttons);box.append(form);
- form.onsubmit=async e=>{e.preventDefault();if(submit.disabled)return;const selected=approve?'':new FormData(form).get('reason'),value=selected==='other'?reason.value.trim():selected;if(!approve&&!value)return;submit.disabled=true;try{await topupAction({action:approve?'approve':'reject',id:event.topupId,...(!approve?{reason:value}:{})});dialog.close();await onDecision?.();}catch(err){error.textContent=err.message||'Əməliyyat alınmadı.';submit.disabled=false;if(err.status===409){await onDecision?.();dialog.close();}}};
+function approvalDialog(event,{topupAction,customerName,onDecision}){
+ const {dialog,box}=dialogShell(money(event.amount)+' balansa əlavə edilsin?','mp-topup-decision');
+ box.append(el('p','Əvvəl pulun kartınıza gəldiyini yoxlayın.'));
+ const form=el('form'),error=el('p','','mp-topup-error');
+ form.append(el('p','Müştəri · '+customerName),el('p','Balans: '+money(event.currentBalance)+' → '+money(event.currentBalance+event.amount)));
+ const buttons=el('div',null,'mp-topup-actions'),back=el('button','Geri'),submit=el('button','Bəli, əlavə et','is-approve');back.type='button';back.onclick=()=>dialog.close();submit.type='submit';buttons.append(back,submit);form.append(error,buttons);box.append(form);
+ form.onsubmit=async e=>{e.preventDefault();if(submit.disabled)return;submit.disabled=true;try{await topupAction({action:'approve',id:event.topupId});dialog.close();await onDecision?.();}catch(err){error.textContent=err.message||'Əməliyyat alınmadı.';submit.disabled=false;if(err.status===409){await onDecision?.();dialog.close();}}};
 }
 function topupCard(event,options){
  const {admin=false,animate=false,wave,topupAction}=options,approved=event.status==='approved',rejected=event.status==='rejected';
@@ -79,15 +78,15 @@ function topupCard(event,options){
   body.append(el('p',admin?'Qəbzi yoxlayıb təsdiqləyin':'Təkrar göndərməyin'));
   if(event.canDecide&&topupAction){
    const actions=el('div',null,'mp-topup-actions'),cancel=el('button','Ləğv et','is-reject'),approve=el('button','Tamamla','is-approve');
-   cancel.type=approve.type='button';approve.onclick=()=>decisionDialog(event,true,options);
+   cancel.type=approve.type='button';approve.onclick=()=>approvalDialog(event,options);
    cancel.onclick=()=>{
     const form=el('form',null,'mp-topup-inline'),reason=el('textarea'),error=el('p','','mp-topup-error'),choices=el('div',null,'mp-topup-presets'),buttons=el('div',null,'mp-topup-actions');
-    const back=el('button','Geri'),send=el('button','Ləğv et','is-reject');back.type='button';send.type='submit';send.disabled=true;
-    reason.maxLength=1000;reason.required=true;reason.setAttribute('aria-label','Ləğv səbəbi');reason.oninput=()=>send.disabled=!reason.value.trim();
-    for(const preset of ['Köçürmə kartımıza gəlməyib','Məbləğ fərqlidir','Çek oxunmur']){const b=el('button',preset);b.type='button';b.onclick=()=>{reason.value=preset;reason.oninput();reason.focus();};choices.append(b);}
+    const back=el('button','Geri'),send=el('button','Ləğv et','is-reject');back.type='button';send.type='submit';
+    reason.maxLength=1000;reason.setAttribute('aria-label','Səbəb (istəyə görə)');reason.oninput=()=>{for(const b of choices.children)b.setAttribute('aria-pressed',String(b.textContent===reason.value));};
+    for(const preset of ['Köçürmə kartımıza gəlməyib','Məbləğ fərqlidir','Çek oxunmur']){const b=el('button',preset);b.type='button';b.onclick=()=>{reason.value=reason.value===preset?'':preset;reason.oninput();};choices.append(b);}reason.oninput();
     back.onclick=()=>{form.replaceWith(actions);options.onEditorClose?.();};
-    form.onsubmit=async e=>{e.preventDefault();if(send.disabled||!reason.value.trim())return;send.disabled=back.disabled=reason.readOnly=true;for(const b of choices.children)b.disabled=true;error.textContent='';try{await topupAction({action:'reject',id:event.topupId,reason:reason.value.trim()});}catch(err){if(err.status!==409){error.textContent=err.message||'Əməliyyat alınmadı.';send.disabled=back.disabled=reason.readOnly=false;for(const b of choices.children)b.disabled=false;return;}}form.replaceWith(error);try{await options.onDecision?.();}catch{error.textContent='Kartı yeniləmək alınmadı.';}};
-    buttons.append(back,send);form.append(el('strong','Ləğv səbəbi'),el('p','Müştəri bunu görəcək'),choices,reason,error,buttons);actions.replaceWith(form);reason.focus();
+    form.onsubmit=async e=>{e.preventDefault();if(send.disabled)return;send.disabled=back.disabled=reason.readOnly=true;for(const b of choices.children)b.disabled=true;error.textContent='';try{await topupAction({action:'reject',id:event.topupId,reason:reason.value.trim()});}catch(err){if(err.status!==409){error.textContent=err.message||'Əməliyyat alınmadı.';send.disabled=back.disabled=reason.readOnly=false;for(const b of choices.children)b.disabled=false;return;}}form.replaceWith(error);try{await options.onDecision?.();}catch{error.textContent='Kartı yeniləmək alınmadı.';}};
+    buttons.append(back,send);form.append(el('strong','Səbəb (istəyə görə)'),el('p','Yazsanız, müştəri görəcək'),choices,reason,error,buttons);actions.replaceWith(form);back.focus();
    };
    actions.append(cancel,approve);body.append(actions);
   }
@@ -95,7 +94,9 @@ function topupCard(event,options){
   if(event.before!=null&&event.after!=null){const balance=el('div',null,'mp-topup-balances');balance.append(el('strong',money(event.before)),el('span','→'),el('strong',money(event.after)));body.append(balance);}
   body.append(el('p',admin?'✓ Tamamladı: '+(event.actor||'Admin'):'✓ Balansınız istifadəyə hazırdır','is-ready'));
  }else{
-  body.append(el('strong','Səbəb'),el('p',event.reason||'','mp-topup-reason'));if(admin)body.append(el('p','Ləğv etdi: '+(event.actor||'Admin')));
+  if(event.reason?.trim())body.append(el('strong','Səbəb'),el('p',event.reason,'mp-topup-reason'));
+  else body.append(el('p',admin?'Səbəb yazılmayıb':'Müraciətiniz ləğv edildi.'));
+  if(admin)body.append(el('p','Ləğv etdi: '+(event.actor||'Admin')));
  }
  card.append(body);const receipt=receiptButton(event,options);if(receipt)card.append(receipt);
  message.append(card);return message;

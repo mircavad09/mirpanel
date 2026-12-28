@@ -1,4 +1,4 @@
-import {amountCents,cancellationHeading,node,problemRefundHeading,refundMoney,refundWindow} from './cancellation-message-form.js?v=pl-1';
+import {amountCents,cancellationHeading,node,problemRefundHeading,refundMoney,refundWindow} from './cancellation-message-form.js?v=sx-1';
 const uncertain=error=>!(error?.status>=400&&error.status<500);
 const retryHint=' Nəticə qeyri-müəyyəndirsə, eyni təsdiqlə yenidən cəhd edin; ikinci qaytarma yaradılmayacaq.';
 
@@ -70,7 +70,7 @@ export async function openCompletedRefund(id,{api,updated,returnFocus=document.a
  const freeze=value=>{list.querySelectorAll('input,select').forEach(field=>{field.disabled=value||field.dataset.fixed==='true';});choices.querySelectorAll('button').forEach(button=>{button.disabled=value;});amount.readOnly=value||!preview.canEditAmount;};
  form.onsubmit=async event=>{
   event.preventDefault();
-  if(view.busy||!confirmed&&!quote||submit.disabled||!view.ready())return;
+  if(view.busy||!confirmed&&!quote||submit.disabled)return;
   confirmed??={previewToken:quote.previewToken,reason:reason.value,lines:quote.selected.map(({index,quantity,ordinals})=>({index,quantity,ordinals})),refundCents:quote.refundCents,...(problem?{problem:{deliveryId:problem.deliveryId}}:{})};
   view.lock(true);freeze(true);submit.disabled=true;error.textContent='';
   let done=null;
@@ -137,7 +137,7 @@ export function openPendingCancellation(id,{api,updated,returnFocus=document.act
  const {dialog,amount,box,submit,reason,error,result}=view;box.classList.add('is-fixed');
  let preview=null;
  view.form.onsubmit=async event=>{
-  event.preventDefault();if(view.busy||!preview||!view.ready())return;
+  event.preventDefault();if(view.busy||!preview)return;
   view.lock(true);submit.disabled=true;error.textContent='';
   try{
    await api(url,{method:'POST',body:JSON.stringify({previewToken:preview.previewToken,reason:reason.value})});

@@ -161,7 +161,7 @@ export async function openProblemStock({api,endpoint,source,ownerAnchor,button,p
    if(busy)return;
    refundButton.disabled=true;
    try{
-    const {openCompletedRefund}=await import(new URL('./completed-order-refund.js?v=pl-1',import.meta.url).href);
+    const {openCompletedRefund}=await import(new URL('./completed-order-refund.js?v=sx-1',import.meta.url).href);
     const ordinal=/^[^:]+:\d+:(\d+)$/.exec(report?.productLineId||'')?.[1];
     // This window stays open underneath, so "Geri" returns to everything typed here.
     await openCompletedRefund(anchor.orderId||report.orderId,{api,returnFocus:refundButton,problem:{deliveryId:anchor.deliveryId,ordinal},

@@ -1,3 +1,4 @@
+import {optionalReason} from '../optional-reason.mjs';
 import fs from 'node:fs/promises';
 import {ensureSchema} from './schema-setup.mjs';
 import {epinbyPlan} from '../../epinby-product.mjs';
@@ -112,7 +113,8 @@ export async function supportMutation(pool,security,catalog,actor,path,b){
    await c.query(`insert into ${S}community_audit(actor_id,action,target_id,reason,details) values($1,'staff-credentials',$2,'Məhsul hesabına baxış',$3)`,[actor,b.userId,{deliveryId:d.id,orderId:d.order_id}]);
    await c.query('commit');return {email:value.email||'',password:value.password||''};
   }
-  if(typeof b.reason!=='string'||b.reason.trim().length<5||b.reason.length>500||b.confirmed!==true)throw fail(400,'Problem səbəbi və təsdiq tələb olunur. Şifrə və kod yazmayın.');
+  const reason=optionalReason(b.reason,500,'Səbəb ən çox 500 simvol olmalıdır. Şifrə və kod yazmayın.').trim();
+  if(b.confirmed!==true)throw fail(400,'Əvəzləmənin təsdiqi tələb olunur.');
   const old=(await c.query(`select * from ${S}staff_replacements where delivery_id=$1 or id=$2 for update`,[d.id,b.requestId])).rows;
   if(old.some(x=>x.delivery_id!==d.id||x.user_id!==b.userId))throw fail(409,'Əməliyyat açarı artıq istifadə olunub.');
   const previous=old[0];
@@ -124,11 +126,11 @@ export async function supportMutation(pool,security,catalog,actor,path,b){
   if(!view.eligible){
    // Only a genuine ready-account warranty/term question can enter review.
    if(!unit||!plan||!view.reason?.includes('admin baxışı'))throw fail(409,view.reason);
-   await c.query(`insert into ${S}staff_replacements(id,delivery_id,order_id,user_id,actor_id,reason,state,old_unit_id,service_until,warranty_until) values($1,$2,$3,$4,$5,$6,'admin_review',$7,$8,$9) on conflict(delivery_id) do update set state='admin_review'`,[previous?.id||b.requestId,d.id,o.id,b.userId,actor,b.reason.trim(),unit.id,view.serviceUntil,view.warrantyUntil]);
+   await c.query(`insert into ${S}staff_replacements(id,delivery_id,order_id,user_id,actor_id,reason,state,old_unit_id,service_until,warranty_until) values($1,$2,$3,$4,$5,$6,'admin_review',$7,$8,$9) on conflict(delivery_id) do update set state='admin_review'`,[previous?.id||b.requestId,d.id,o.id,b.userId,actor,reason,unit.id,view.serviceUntil,view.warrantyUntil]);
    await c.query('commit');return {state:'admin_review'};
   }
   const id=previous?.id||b.requestId;
-  await c.query(`insert into ${S}staff_replacements(id,delivery_id,order_id,user_id,actor_id,reason,state,old_unit_id,service_until,warranty_until) values($1,$2,$3,$4,$5,$6,'waiting_stock',$7,$8,$9) on conflict(delivery_id) do nothing`,[id,d.id,o.id,b.userId,actor,b.reason.trim(),unit.id,view.serviceUntil,view.warrantyUntil]);
+  await c.query(`insert into ${S}staff_replacements(id,delivery_id,order_id,user_id,actor_id,reason,state,old_unit_id,service_until,warranty_until) values($1,$2,$3,$4,$5,$6,'waiting_stock',$7,$8,$9) on conflict(delivery_id) do nothing`,[id,d.id,o.id,b.userId,actor,reason,unit.id,view.serviceUntil,view.warrantyUntil]);
   const args=[unit.product_id,unit.plan_key,unit.plan_signature];
   // Respect paid/reserved purchases before taking a free account for support.
   const held=(await c.query(`select 1 from ${S}shop_lines l join public.payment_reservations r on r.id=l.reservation_id where l.product_id=$1 and l.snapshot->>'sourcePlanKey'=$2 and l.snapshot->>'signature'=$3 and r.status='reserved' and r.expires_at>clock_timestamp() limit 1`,args)).rowCount;

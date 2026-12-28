@@ -17,7 +17,7 @@ import {customerStatus,deliveryLines,orderCodeValid} from './community/order-del
 import {safeCalendarDate,shiftCalendarDays,bakuDate} from './payment-order-lifecycle.mjs';
 import {orderGuideFor} from './order-guide.mjs';
 import {renewalProductAllowed} from './community/renewal-product.mjs';
-import {orderCancellationInfo,publicCancellationReason} from './order-cancellation-info.mjs';
+import {orderCancellationInfo,publicCancellationReason,omittedCancellationText,reasonOmitted} from './order-cancellation-info.mjs';
 import {orderRefundView} from './order-refund-view.mjs';
 import {customerCancellationPresentation,cancellationNoticeReason} from './cancellation-presentation.mjs';
 import {deliveryContent} from './community/voucher-content.mjs';
@@ -176,6 +176,12 @@ export function createAccountOrders({security,store,resolve}){
       order.statusMessage=cancellation.full?'Ləğv edilib — '+returned+'MirPanel balansına qaytarılıb.':'Seçilmiş məhsullar ləğv edilib — '+(returned||'məbləğ ')+'MirPanel balansına qaytarılıb.';
       for(const [index,item]of (order.items||[]).entries()){const quantity=original.fulfillment_cancellation.lines?.find(l=>l.index===index)?.quantity||0;if(quantity>=item.quantity)item.fulfillmentStatus='cancelled';}
      }
+    if(reasonOmitted(original?.fulfillment_cancellation)&&order.cancellationInfo){
+     // No reason was given: say what happened, and money only with its ledger entry.
+     const text=omittedCancellationText(original.fulfillment_cancellation,order.refund?.state==='wallet_refunded'?order.refund.cents:0);
+     order.cancellationInfo.reason=text;order.cancellation.reasonOmitted=true;order.cancellation.reason=null;
+     if(order.refund)order.statusMessage=text+(order.refund.state==='wallet_refunded'?'':' '+order.refund.message);
+    }
     if(order.cancellationInfo){if(original.payment_confirmed===true||['approved','completed'].includes(original.status))order.paymentConfirmed=true;else if(original.checkout_snapshot?.epointPayment&&original.payment_confirmed===false)order.paymentConfirmed=false;}
     if(order.status==='preparing'&&order.deliveries.length){order.fulfillmentStatus='partial';order.statusMessage='Qismən təhvil verildi. Qalan məhsullar hazırlanır.';}
     else order.fulfillmentStatus=order.status;

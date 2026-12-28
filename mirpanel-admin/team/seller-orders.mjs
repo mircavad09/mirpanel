@@ -183,8 +183,8 @@ export async function readSellerOrders(c,{account,grants,catalog,exchange,today,
    ...(spotifyClaim&&lines.some(line=>line.spotify)?{spotifyClaim}:{}),
    completedBy:state==='completed'?completedByName(last,actors.get(key(o.id,'order.delivery'))):null,
    reportedBy:actors.get(key(o.id,'order.problem')),
-   cancellation:state==='cancelled'?{actor:source==='admin'||source==='owner'?'admin':source==='customer'?'customer':source==='system'||source==='verified-provider-status'?'system':null,
-    reason:evidence?.reason,at:evidence?.at}:null}];
+   cancellation:state==='cancelled'?{actor:cancellation?.by?.role||(source==='admin'||source==='owner'?'admin':source==='customer'?'customer':source==='system'||source==='verified-provider-status'?'system':null),
+    reason:evidence?.reasonOmitted?null:evidence?.reason,...(evidence?.reasonOmitted?{reasonOmitted:true}:{}),at:evidence?.at}:null}];
  });
  const month=today.slice(0,7),yesterday=day(new Date(today+'T12:00:00+04:00').getTime()-86400000);
  const lastMonth=day(new Date(month+'-01T12:00:00+04:00').getTime()-86400000).slice(0,7);

@@ -1,7 +1,8 @@
 import {customerOrderConfirmed} from '../customer-order-eligibility.mjs';
 import {problemStockChatCards} from './problem-stock.mjs';
 import {cancellationNoticeReason} from '../cancellation-presentation.mjs';
-import {orderCancellationInfo} from '../order-cancellation-info.mjs';
+import {omittedCancellationText,orderCancellationInfo,reasonOmitted} from '../order-cancellation-info.mjs';
+import {readOrderRefundEvidence} from '../order-refund-view.mjs';
 import {customerStatus,deliveryLines} from './order-delivery.mjs';
 import {liveDeliverySQL} from './delivery-credentials.mjs';
 
@@ -55,16 +56,22 @@ export function orderChatCards(order){
  if(tokenAt)cards.push({...common,kind:'completed',at:tokenAt});
  return cards;
 }
-function cancellationCard(order){
+// Wallet money is named only when its ledger entry exists; read just for reasonless ones.
+async function provenRefunds(db,user,orders){
+ const ids=orders.filter(order=>reasonOmitted(order.fulfillment_cancellation)).map(order=>order.id);
+ return ids.length?readOrderRefundEvidence(db,user,ids):new Map();
+}
+function cancellationCard(order,refunds){
  const orderCode=String(order.order_code),cancellation=order.fulfillment_cancellation;
  if(!orderCodePattern.test(orderCode)||order.checkout_snapshot?.epointPayment?.excessPayment||
     !cancellation&&!['cancelled','canceled'].includes(order.status))return null;
  const info=orderCancellationInfo(order,'cancelled');
  const at=iso(cancellation?.at||info?.at||order.rejected_at);
  if(!at)return null;
- const reason=cancellation?cancellationNoticeReason(order):info?.source==='recorded-order-reason'?info.reason:null;
- return {kind:'cancelled',at,orderCode,partial:cancellation?.full===false,reason,
-  ...(cancellation?.refundStatus==='wallet_refunded'&&cancellation.refundCents>0?{refundCents:cancellation.refundCents}:{}),
+ const omitted=reasonOmitted(cancellation);
+ const reason=omitted?omittedCancellationText(cancellation,refunds.get(order.id)?.walletRefundCents):cancellation?cancellationNoticeReason(order):info?.source==='recorded-order-reason'?info.reason:null;
+ return {kind:'cancelled',at,orderCode,partial:cancellation?.full===false,reason,...(omitted?{reasonOmitted:true}:{}),
+  ...(!omitted&&cancellation?.refundStatus==='wallet_refunded'&&cancellation.refundCents>0?{refundCents:cancellation.refundCents}:{}),
   lines:deliveryLines(order).map(x=>({title:label(x.title),plan:label(x.planName),quantity:x.quantity}))};
 }
 const cancelledOrders="(o.status in ('cancelled','canceled') or o.fulfillment_cancellation is not null)";
@@ -74,9 +81,10 @@ async function customerCancellations(db,user,{orderId=null,page=0}={}){
   from mirpanel_community.community_order_owners l join public.payment_orders o on o.id=l.order_id
   where l.user_id=$1 and ${cancelledOrders} and ($2::uuid is null or o.id=$2)
   order by o.updated_at desc,o.id limit 26 offset $3`,[user,orderId,page*25]);
+ const refunds=await provenRefunds(db,user,rows);
  return {items:rows.slice(0,25).flatMap(order=>{
-  const card=cancellationCard(order);
-  return card?[{...card,reason:cancellationNoticeReason(order),id:order.id+':cancelled'}]:[];
+  const card=cancellationCard(order,refunds);
+  return card?[{...card,reason:card.reasonOmitted?card.reason:cancellationNoticeReason(order),id:order.id+':cancelled'}]:[];
  }),more:rows.length>25};
 }
 export async function resolveOrderChatReply(db,user,id){
@@ -124,7 +132,7 @@ export async function adminOrderChatTimeline(client,user,{orderId=null}={}){
   ${paidAt} provider_paid_at, coalesce(del.records,'[]'::jsonb) delivery_records from recent o
  left join lateral (select ${deliveryFacts} records
   from mirpanel_community.customer_order_deliveries d where d.order_id=o.id and ${liveDeliverySQL()}) del on true`,[user,orderId]);
- const cards=new Map();
+ const cards=new Map(),refunds=await provenRefunds(client,user,rows);
  for(const order of rows){
   const add=card=>{const id=eventId(order.id,card.kind,partialItem(card));cards.set(id,{...card,id,orderId:order.id});};
   const shared=orderChatCards(order);
@@ -136,7 +144,7 @@ export async function adminOrderChatTimeline(client,user,{orderId=null}={}){
   if(payment&&!order.checkout_snapshot?.epointPayment?.fulfillmentHold&&customerStatus(order,records)==='preparing'){
    add({...payment,kind:'preparing',hasTerms:false,warranties:[]});
   }
-  const cancellation=cancellationCard(order);if(cancellation)add(cancellation);
+  const cancellation=cancellationCard(order,refunds);if(cancellation)add(cancellation);
  }
  // A stored card is exactly the snapshot the buyer sees, even after later edits.
  for(const row of await resolveLegacyCards(client,saved)){const event=publicEvent(row);cards.set(event.id,{...event,orderId:row.order_id,customerRead:!!row.read_at});}

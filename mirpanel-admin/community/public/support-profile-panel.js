@@ -133,7 +133,7 @@ export function supportProfilePanel(api,{mutateWallet,showOrders}={}){
    const debit=kind==='debit',box=el('form',null,'ps-balance-form'+(debit?' out':'')),value=el('input'),reason=el('input');
    const submit=el('button','✓ Təsdiqlə'),back=button('Ləğv et',()=>{status.textContent='';actions();});
    value.inputMode='decimal';value.placeholder='0,00 ₼';value.setAttribute('aria-label','Məbləğ');value.maxLength=10;
-   reason.placeholder='Səbəb';reason.setAttribute('aria-label','Səbəb');reason.maxLength=300;reason.required=true;reason.minLength=3;
+   reason.placeholder='Səbəb (istəyə görə)';reason.setAttribute('aria-label',reason.placeholder);reason.maxLength=300;
    submit.type='submit';box.append(el('h4',debit?'− Balansdan çıx':'＋ Balans əlavə et'),value,reason,submit,back);controls.replaceChildren(box);
    let pending;
    const normalize=()=>value.value.trim().replace(',','.');
@@ -141,13 +141,13 @@ export function supportProfilePanel(api,{mutateWallet,showOrders}={}){
    function paint(){
     const cents=validAmount(),next=Number(account.cents)+(debit?-cents:cents);
     submit.textContent=pending&&locked?'Eyni əməliyyatı təkrar yoxla':cents>0&&next>=0?'✓ Təsdiqlə · yeni balans '+money(next):'✓ Təsdiqlə';
-    submit.disabled=sending||cents<1||cents>100000000||next<0||reason.value.trim().length<3;
+    submit.disabled=sending||cents<1||cents>100000000||next<0;
     value.disabled=reason.disabled=back.disabled=sending||locked;x.disabled=sending||locked;
    }
    value.oninput=reason.oninput=paint;paint();value.focus();
    box.onsubmit=async event=>{
     event.preventDefault();if(submit.disabled||sending)return;
-    pending??={userId:account.id,amount:normalize(),reason:reason.value.trim(),confirmed:true,requestId:crypto.randomUUID(),
+    pending??={userId:account.id,amount:normalize(),...(reason.value.trim()?{reason:reason.value.trim()}:{}),confirmed:true,requestId:crypto.randomUUID(),
      ...(debit?{expectedCents:Number(account.cents)}:{})};
     sending=true;paint();
     try{await mutateWallet(kind,pending);}

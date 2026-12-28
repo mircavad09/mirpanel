@@ -1,3 +1,4 @@
+import {optionalReason} from '../optional-reason.mjs';
 import fs from 'node:fs/promises';
 import {bindRoomExpiry} from './netflix-room-expiry.mjs';
 import crypto from 'node:crypto';
@@ -33,7 +34,7 @@ async function held(c,r){return (await c.query(`select 1 from ${S}shop_lines l j
 function targetExpiry(x){return x.value?.account?.endsOn||x.value?.endsOn||null;}
 async function record(c,security,actor,input,source,target,previous,fingerprint,recipients=[]){
  const a=source.a,order=source.r.delivery_id?a.order_id:null;
- await c.query(`insert into ${S}assigned_stock_events(id,fingerprint,kind,old_unit_id,new_unit_id,assignment_id,user_id,order_id,order_code,actor_ref,reason,disposition,previous_cipher) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,[input.requestId,fingerprint,input.kind,source.r.id,target.r.id,a.id,a.user_id,order,a.order_code,actor,input.reason.trim(),input.disposition||null,security.encryptSecret(JSON.stringify(previous))]);
+ await c.query(`insert into ${S}assigned_stock_events(id,fingerprint,kind,old_unit_id,new_unit_id,assignment_id,user_id,order_id,order_code,actor_ref,reason,disposition,previous_cipher) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,[input.requestId,fingerprint,input.kind,source.r.id,target.r.id,a.id,a.user_id,order,a.order_code,actor,(input.reason||'').trim(),input.disposition||null,security.encryptSecret(JSON.stringify(previous))]);
  const users=new Map([[a.user_id,a.order_code],...recipients]);
  for(const [user,code] of users)await c.query(`insert into ${S}assigned_stock_notices(event_id,user_id,order_code) values($1,$2,$3) on conflict do nothing`,[input.requestId,user,code]);
  await c.query(`insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('admin',$1,$2,'assigned_stock',$3,$4)`,[actor,'ready.assigned_'+input.action,input.requestId,{kind:input.kind,oldUnitId:source.r.id,newUnitId:target.r.id,assignmentId:a.id,disposition:input.disposition||null}]);
@@ -44,7 +45,10 @@ export async function assignedStock(pool,security,catalog,actor,input){
  const {kind,id,action}=input||{};
  if(!['room','account'].includes(kind)||!uuid(id)||!['open','targets','save','swap'].includes(action))throw fail(400,'Hesab əməliyyatı düzgün deyil.');
  const write=['save','swap'].includes(action);
- if(write&&(!uuid(input.requestId)||typeof input.reason!=='string'||!input.reason.trim()||input.reason.length>500))throw fail(400,'Dəyişiklik səbəbini yazın. Məxfi məlumat daxil etməyin.');
+ if(write&&!uuid(input.requestId))throw fail(400,'Əməliyyat açarı düzgün deyil.');
+ const reason=write?optionalReason(input.reason,500,'Səbəb ən çox 500 simvol olmalıdır. Məxfi məlumat daxil etməyin.'):'';
+ // A missing, empty and blank reason are one and the same repeated request.
+ if(write&&!reason){input={...input};delete input.reason;}
  const fingerprint=hash(input),c=await pool.connect();
  try{
   await c.query('begin');await c.query('select pg_advisory_xact_lock(714025001)');
