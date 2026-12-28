@@ -1,3 +1,4 @@
+import {omittedCancellationText,reasonOmitted} from '../order-cancellation-info.mjs';
 import {waitingCustomer,WAITING_CUSTOMER} from '../team/order-info-state.mjs';
 import {retainedDeliverySQL} from './completed-refund-units.mjs';
 import {liveDeliverySQL,readUsableDelivery,deliveryCredentialError} from './delivery-credentials.mjs';
@@ -400,25 +401,26 @@ async function cancellationMail(job,o,origin,pool){
  const savedCancellation=o.fulfillment_cancellation,event=savedCancellation?.events?.find(e=>job.event_key.endsWith(':'+e.previewToken));
  const cancellation=event?{...savedCancellation,...event}:savedCancellation;
  const url=new URL('/profil?tab=sifarislerim&order='+encodeURIComponent(code)+'&reason=1',origin).href;
- const title=cancellation.full?'Sifarişiniz ləğv olundu':'Sifarişiniz qismən ləğv olundu';
+ const omitted=reasonOmitted(cancellation),happened=omittedCancellationText(cancellation);
+ const title=omitted?happened.slice(0,-1):cancellation.full?'Sifarişiniz ləğv olundu':'Sifarişiniz qismən ləğv olundu';
  const date=orderDate.format(new Date(o.created_at)).replaceAll('/','.');
  const greeting='Salam'+(o.account_name?', '+o.account_name:'')+'!';
- const intro=date+' tarixində verdiyiniz № '+code+(cancellation.full?' sifariş ləğv olundu.':' sifarişin bir hissəsi ləğv olundu.');
- const reason='Səbəb — '+cancellationNoticeReason({...o,fulfillment_cancellation:cancellation});
+ const intro=omitted?happened+' Sifariş № '+code+' · '+date:date+' tarixində verdiyiniz № '+code+(cancellation.full?' sifariş ləğv olundu.':' sifarişin bir hissəsi ləğv olundu.');
+ const reason=omitted?'':'Səbəb — '+cancellationNoticeReason({...o,fulfillment_cancellation:cancellation});
  const orderItems=deliveryLines(o);
  const cancelled=cancellation.full?[]:cancellation.lines.map(({index,quantity})=>{
   const item=orderItems[index];
   return [item.title,item.planName,quantity+' ədəd'].filter(Boolean).join(' · ');
  });
  const evidence=await readOrderRefundEvidence(pool,o.owner_user_id,[o.id]),view=orderRefundView(o,evidence.get(o.id));
- const refund=view.state==='wallet_refunded'?amount((event?Math.min(event.refundCents,view.cents):view.cents)/100,o.currency)+' MirPanel balansınıza qaytarılıb.':view.message;
+ const refund=view.state==='wallet_refunded'?amount((event?Math.min(event.refundCents,view.cents):view.cents)/100,o.currency)+(omitted?' balansınıza qaytarıldı.':' MirPanel balansınıza qaytarılıb.'):view.message;
  const details='Təfərrüatlara “Sifarişlərim” bölməsindən baxa bilərsiniz.';
  const label='Sifarişlərimə bax';
  return {user:{email:o.email},subject:'MirPanel — '+title,idempotencyKey:job.event_key,
   textBody:[greeting,intro,reason,cancelled.length?'Ləğv olunan məhsullar\n'+cancelled.join('\n'):'',refund,details,label+': '+url].filter(Boolean).join('\n\n'),
   htmlBody:`<div lang="az" style="max-width:560px;margin:auto;padding:16px;color:#202124;font:15px/1.5 Arial,sans-serif;overflow-wrap:anywhere">
   <h1 style="font-size:23px">${esc(title)}</h1><p>${esc(greeting)}</p><p>${esc(intro)}</p>
-  <p>${esc(reason).replace(/\r\n|\r|\n/g,'<br>')}</p>
+  ${reason?`<p>${esc(reason).replace(/\r\n|\r|\n/g,'<br>')}</p>`:''}
   ${cancelled.length?'<h2 style="font-size:17px">Ləğv olunan məhsullar</h2><ul>'+cancelled.map(item=>'<li>'+esc(item)+'</li>').join('')+'</ul>':''}
   <p>${esc(refund)}</p><p>${esc(details)}</p>
   <p><a href="${esc(url)}" style="display:inline-block;background:#ffcf33;color:#222;padding:11px 18px;border-radius:8px;text-decoration:none;font-weight:bold">${label}</a></p></div>`};
@@ -581,7 +583,7 @@ export function createCustomerOrderMailer(pool,send,origin,{pollMs=10000,loadCat
    const netflixRenewalNotice=!!job.delivery_id&&renewalItem?.productId==='netflix'&&
     renewalItem.renewalKind==='existing'&&!!renewalItem.renewalRoomId;
    if(reminder&&!active)reason='SUBSCRIPTION_REMINDER_STALE';
-   if(adminTopup||active||correction&&o?.emailVerified||o?.emailVerified&&(cancellation?!!o.fulfillment_cancellation?.reason:job.topup_id||receipt||customerOrderConfirmed(o)&&paid(o))){
+   if(adminTopup||active||correction&&o?.emailVerified||o?.emailVerified&&(cancellation?!!o.fulfillment_cancellation?.reason||reasonOmitted(o.fulfillment_cancellation):job.topup_id||receipt||customerOrderConfirmed(o)&&paid(o))){
     try{
      if(job.delivery_id&&passwordSecurity&&!job.legacy_id&&!cancellation&&!correction){
       const line=deliveryLines(o)[o.line_index],snap=o.checkout_snapshot?.items?.[o.line_index]??o.checkout_snapshot;

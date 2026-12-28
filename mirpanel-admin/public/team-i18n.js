@@ -542,7 +542,7 @@
   ['Əlavə məlumat','Additional details'],['Boş hesab / otaq axtar','Search available accounts or rooms'],
   ['Uyğun boş stok tapılmadı.','No compatible stock is available.'],['Köhnə hesab / otaq','Previous account or room'],
   ['Satışa qaytarma — yoxlamaya ayır','Set aside for review'],['Satışa qaytar','Return to stock'],
-  ['Səbəb — şifrə və PIN yazmayın','Reason — do not enter a password or PIN'],
+  ['Səbəb (istəyə görə) — şifrə və PIN yazmayın','Reason (optional) — do not enter a password or PIN'],
   ['Ad, e-poçt və ya MirPanel ID-si','Name, email or MirPanel ID'],
   ['Saxlanmış paket tam uyğun deyil. Düzgün paketi seçib yadda saxlayın.','The saved plan no longer matches. Select the correct plan and save.'],
   ['Paket aktiv rezervdədir. Hazırda dəyişiklik etmək mümkün deyil.','This plan has an active reservation. Please try again later.'],

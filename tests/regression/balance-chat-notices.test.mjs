@@ -91,7 +91,7 @@ test('receipt and decision dialogs, single live icon animation, reduced motion a
    if(shots)await page.screenshot({path:shots+'/'+(admin?'admin':'customer')+'-'+width+'-approved.png'});
    await page.evaluate(()=>{window.card={...window.card,status:'reviewing',receiptMime:'application/pdf'};window.draw();});await card.getByRole('button',{name:'Qəbzə bax →'}).click();await page.locator('dialog iframe').waitFor();await page.keyboard.press('Escape');await page.locator('dialog').waitFor({state:'detached'});
    if(admin){
-    await card.getByRole('button',{name:'Ləğv et'}).click();const inline=card.locator('.mp-topup-inline');assert(await inline.getByRole('button',{name:'Ləğv et'}).isDisabled());
+    await card.getByRole('button',{name:'Ləğv et'}).click();const inline=card.locator('.mp-topup-inline');assert.equal(await inline.getByRole('button',{name:'Ləğv et'}).isDisabled(),false,'the reason is optional');
     await inline.getByText('Çek oxunmur',{exact:true}).click();await inline.getByRole('textbox').fill('Çek oxunmur — sınaq');
     await page.evaluate(()=>{window.failDecision=500;});await inline.getByRole('button',{name:'Ləğv et'}).click();
     await inline.getByText('Sintetik xəta',{exact:true}).waitFor();assert.equal(await inline.getByRole('textbox').inputValue(),'Çek oxunmur — sınaq');

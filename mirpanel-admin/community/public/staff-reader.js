@@ -1,4 +1,4 @@
-import {supportView} from './staff-support.js?v=1';
+import {supportView} from './staff-support.js?v=sx-1';
 const content=document.querySelector('#staffContent'),error=document.querySelector('#staffError');
 const el=(t,text)=>{const n=document.createElement(t);if(text!=null)n.textContent=text;return n;};
 const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=()=>void run(fn);return b;};

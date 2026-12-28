@@ -1,4 +1,4 @@
-import {publicCancellationReason} from './order-cancellation-info.mjs';
+import {publicCancellationReason,reasonOmitted} from './order-cancellation-info.mjs';
 const spotify=o=>(o.checkout_snapshot?.items||[{productId:o.product_id}]).some(l=>l.productId==='spotify');
 export const spotifyPasswordSteps=['Spotify şifrənizi sıfırlayın.','Yeni şifrə ilə Spotify-a daxil olub yoxlayın.','Düzgün məlumatlarla yenidən sifariş verin.'];
 // Explicit admin classification only. Never infer a reason from legacy prose.
@@ -15,4 +15,4 @@ export function customerCancellationPresentation(o){
  return {shortReason,reasonType:f.reasonType==='spotify_password_wrong'&&spotify(o)?'spotify_password_wrong':'general',steps:f.reasonType==='spotify_password_wrong'&&spotify(o)?spotifyPasswordSteps:nextSteps?nextSteps.split(/\r?\n/).map(x=>x.trim()).filter(Boolean):[]};
 }
 // Deliberately omit free-form explanations from notification/email snippets.
-export function cancellationNoticeReason(o){return customerCancellationPresentation(o)?.shortReason?.replace(/(giriş kodu|PIN|OTP|CVV)\s*[:=]\s*\S+/gi,'$1: [gizlədilib]')||'Səbəb və növbəti addımlar sifarişin təfərrüatlarında göstərilir.';}
+export function cancellationNoticeReason(o){return reasonOmitted(o.fulfillment_cancellation)?'Təfərrüatlar sifarişinizdədir.':customerCancellationPresentation(o)?.shortReason?.replace(/(giriş kodu|PIN|OTP|CVV)\s*[:=]\s*\S+/gi,'$1: [gizlədilib]')||'Səbəb və növbəti addımlar sifarişin təfərrüatlarında göstərilir.';}

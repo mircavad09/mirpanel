@@ -474,7 +474,8 @@ export function mountSellerOrderTabs(host,request=financeApi){
    content.append(section);
   });
   if(o.cancellation){
-   const c=o.cancellation;content.append(el('p',c.reason||tt('cancelledBadge','Ləğv edildi')),el('p',date(c.at)));
+   const c=o.cancellation;const who=({admin:'Admin',staff:english()?'Staff':'İşçi',seller:english()?'Seller':'Satıcı'})[c.actor];
+   content.append(el('p',c.reasonOmitted?(english()?'No reason given':'Səbəb yazılmayıb')+(who?' · '+(english()?'Cancelled by: ':'Ləğv etdi: ')+who:''):c.reason||tt('cancelledBadge','Ləğv edildi')),el('p',date(c.at)));
   }
   if(o.state==='completed'){
    const panelHost=el('div',null,'deliveredAccountHost');content.append(panelHost);

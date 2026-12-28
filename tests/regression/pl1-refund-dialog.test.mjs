@@ -93,7 +93,8 @@ test('refund window: loading, typing, choices, limits, retry and layout',{timeou
   await fits();
   await amount.fill('2.00');await label('Ləğv et və 2,00 ₼ qaytar');await enabled();
   assert.deepEqual(await pressed(),[]);assert.equal(await dialog.locator('.refundWrong').innerText(),'');
-  await submit.click();assert.equal(await page.evaluate(()=>calls.filter(c=>c.body&&!c.body.quote).length),0,'the reason is required');
+  // SX-1: nothing has to be written, and the empty field does not open the keyboard.
+  assert.equal(await reason.evaluate(el=>el.required),false);assert.equal(await submit.isDisabled(),false,'the reason is optional');
   await reason.fill('Sınaq səbəbi');await submit.click();await dialog.waitFor({state:'detached'});
   const sent=await page.evaluate(()=>calls.filter(c=>c.body&&!c.body.quote));
   assert.equal(sent.length,1);assert.deepEqual([sent[0].body.refundCents,sent[0].body.previewToken,sent[0].body.reason],[200,'t1-200','Sınaq səbəbi']);

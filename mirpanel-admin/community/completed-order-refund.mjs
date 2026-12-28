@@ -4,6 +4,7 @@ import {moneyCents} from '../admin-order-presentation.mjs';
 import {postLedger} from '../shop.mjs';
 import {appendSellerBalance} from '../team/seller-balance.mjs';
 import {completedUnits,cancelledUnits,unitKey} from './completed-refund-units.mjs';
+import {cancelledBy,optionalReason} from '../optional-reason.mjs';
 import {cancellationPresentationInput} from '../cancellation-presentation.mjs';
 import {releaseCancelledStock} from './cancel-return-stock.mjs';
 import {closeRefundedProblems} from './support-problem-form.mjs';
@@ -105,7 +106,7 @@ async function reverseSellerDebits(c,order,selected,bindings,operation){
  }
 }
 
-export async function refundCompletedOrder(pool,actor,id,input=null,{owner=false,delivery=null,unit:reportedUnit=null}={}){
+export async function refundCompletedOrder(pool,actor,id,input=null,{owner=false,delivery=null,unit:reportedUnit=null,by=cancelledBy(actor)}={}){
  // A preview or quote only reads one consistent snapshot: it takes neither the
  // shared fulfillment lock nor row locks. Every write below keeps both.
  const write=input!=null&&input.quote!==true;
@@ -169,9 +170,8 @@ export async function refundCompletedOrder(pool,actor,id,input=null,{owner=false
    if(recovered)preview.recoveryFullOnly=true;
    if(preview.repairAvailable||!chosen.length){await c.query('commit');return preview;}
   }
-  const reason=typeof input.reason==='string'?input.reason:'';
+  const reason=input.quote===true?'':optionalReason(input.reason,1000,'Ləğv səbəbi ən çox 1000 simvol olmalıdır.');
   const presentation=cancellationPresentationInput({reason},o);
-  if(input.quote!==true&&(!reason.trim()||reason.length>1000))throw fail('Ləğv səbəbini yazın (ən çox 1000 simvol).',400);
   if(!Array.isArray(input.lines)||!input.lines.length||input.lines.length>lines.length)throw fail('Məhsul və miqdarı seçin.',400);
   const seen=new Set(),chosenUnits=[];
   let paidCents=0;
@@ -217,8 +217,10 @@ export async function refundCompletedOrder(pool,actor,id,input=null,{owner=false
   const deliveryIds=records.filter(r=>charged.has(r.id)&&removed.filter(u=>u.deliveryId===r.id).length===r.quantity).map(r=>r.id);
   const stockReturn=await releaseCancelledStock(c,{orderId:id,actor,deliveryIds,bindings,order:o,removed,problem:!!problem});
   const retainedCents=fullCents-refundCents,retainedTotal=retainedBefore+retainedCents;
-  const at=new Date().toISOString(),event={previewToken,...(problem?{problem}:{}),retainedCents,fullCents,term,...(!full||old?{units:chosenUnits}:{}),requestId:key,ledgerId:ledger.id,refundCents,reason,lines:selected,actor,at,full,stockReturn,previousStatus:o.status,newStatus:full?'cancelled':o.status};
-  const cancellation={...old,...presentation,mode:'completed_refund',retainDeliveredCost:full&&!old,units:[...previousUnits,...chosenUnits],full,source:'admin',reasonCode:'completed_order_refunded',reason,at,refundStatus:'wallet_refunded',refundCents:previousWallet+refundCents,...(retainedTotal?{retainedCents:retainedTotal}:{}),lines:merged,events:[...events,{...event,...presentation}]};
+  const at=new Date().toISOString(),event={previewToken,...(problem?{problem}:{}),retainedCents,fullCents,term,...(!full||old?{units:chosenUnits}:{}),requestId:key,ledgerId:ledger.id,refundCents,reason,reasonOmitted:!reason,lines:selected,actor,at,full,stockReturn,previousStatus:o.status,newStatus:full?'cancelled':o.status};
+  // An empty reason never hides the one written for an earlier part of this order.
+  const shownReason=reason||(typeof old?.reason==='string'&&old.reason.trim()?old.reason:'');
+  const cancellation={...old,...presentation,mode:'completed_refund',retainDeliveredCost:full&&!old,units:[...previousUnits,...chosenUnits],full,source:'admin',by,reasonCode:'completed_order_refunded',reason:shownReason,reasonOmitted:!shownReason,at,refundStatus:'wallet_refunded',refundCents:previousWallet+refundCents,...(retainedTotal?{retainedCents:retainedTotal}:{}),lines:merged,events:[...events,{...event,...presentation}]};
   await c.query('insert into mirpanel_community.community_refunds(order_id,cents) values($1,$2) on conflict(order_id) do update set cents=excluded.cents',[id,previousWallet+refundCents]);
   // The order trigger reopens the sales count of a cancelled order. A possibly
   // broken account must not come back that way: its slots leave the sale instead.

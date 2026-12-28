@@ -53,7 +53,7 @@ test('customer profile keeps the wallet, history and account reachable at mobile
    await page.waitForFunction(()=>new URLSearchParams(window.walletPath.split('?')[1]).get('kind')==='credit');
    await page.getByRole('button',{name:'Əlavə et',exact:true}).click();
    await page.getByRole('textbox',{name:'AZN məbləği'}).fill('5');
-   await page.getByRole('textbox',{name:'Səbəb',exact:true}).fill('Sintetik səbəb');
+   await page.getByRole('textbox',{name:'Səbəb (istəyə görə)',exact:true}).fill('Sintetik səbəb');
    await page.getByRole('button',{name:'Davam et',exact:true}).click();
    await page.getByRole('button',{name:'Təsdiqlə və əlavə et',exact:true}).click();
    await page.waitForFunction(()=>window.lastOperation?.data.reason==='Sintetik səbəb');

@@ -1,12 +1,13 @@
 import {createHash} from 'node:crypto';
 import {adminPendingDeliveries,deliveryLines,deliveryRecords,queueFulfillmentCancellation} from './order-delivery.mjs';
 import {postLedger} from '../shop.mjs';
+import {cancelledBy,optionalReason} from '../optional-reason.mjs';
 import {cancellationPresentationInput} from '../cancellation-presentation.mjs';
 
 const conflict=message=>Object.assign(Error(message),{status:409});
 const unavailable=()=>conflict('Bu sifarişdə ləğv edilə bilən təhvil qalmayıb.');
 
-export async function cancelFulfillment(pool,actor,id,input){
+export async function cancelFulfillment(pool,actor,id,input,{by=cancelledBy(actor)}={}){
  const c=await pool.connect();
  try{
   // Only a cancellation write shares the fulfillment lock. Opening a preview
@@ -21,10 +22,8 @@ export async function cancelFulfillment(pool,actor,id,input){
    if(input?.previewToken===previous.previewToken){await c.query('commit');return {ok:true,idempotent:true};}
    throw unavailable();
   }
-  const reason=typeof input?.reason==='string'?input.reason:'';
+  const reason=optionalReason(input?.reason,1000,'Ləğv səbəbi ən çox 1000 simvol olmalıdır.');
   const presentation=cancellationPresentationInput({reason},order);
-  if(input&&(!reason.trim()||reason.length>1000))
-   throw Object.assign(Error('Ləğv səbəbini yazın (ən çox 1000 simvol).'),{status:400});
   const pending=(await adminPendingDeliveries(c,[id],{progress:true,allPending:order.fulfillment_hold==='renewal_scheduled'}))[0];
   if(!pending)throw unavailable();
   const lines=deliveryLines(order);
@@ -106,10 +105,10 @@ export async function cancelFulfillment(pool,actor,id,input){
    // durable cancellation and any delivery hold still protect all workers.
    await c.query("update public.payment_orders set checkout_snapshot=jsonb_set(checkout_snapshot,'{epointPayment}',(checkout_snapshot->'epointPayment')||$2::jsonb) where id=$1",[id,JSON.stringify({state:'ready',fulfillmentHold:false,holdReason:null})]);
   }
-  const result={...preview,...presentation,reason,reasonCode:'fulfillment_cancelled',source:'admin',previewToken,at:new Date().toISOString()};
+  const result={...preview,...presentation,reason,reasonOmitted:!reason,reasonCode:'fulfillment_cancelled',source:'admin',by,previewToken,at:new Date().toISOString()};
   if(full)await c.query("update public.payment_orders set fulfillment_cancellation=$2,status='cancelled',updated_at=now() where id=$1",[id,result]);
   else await c.query('update public.payment_orders set fulfillment_cancellation=$2,updated_at=now() where id=$1',[id,result]);
-  await c.query("insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('admin',$1,'order.fulfillment_cancelled','order',$2,$3)",[actor,id,{...preview,...presentation,reason}]);
+  await c.query("insert into public.payment_audit_log(actor_type,actor_ref,action,entity_type,entity_id,metadata) values('admin',$1,'order.fulfillment_cancelled','order',$2,$3)",[actor,id,{...preview,...presentation,reason,reasonOmitted:!reason}]);
   await queueFulfillmentCancellation(c,id);
   await c.query('commit');
   return {ok:true,refundStatus:preview.refundStatus};

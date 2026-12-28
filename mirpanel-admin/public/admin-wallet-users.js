@@ -278,7 +278,7 @@ export async function mountUsers({root,call,alive,userFilter='all'}){
   const user=selected.user,storageKey='mirpanel.wallet.pending.v1:'+user.id;
   const dialog=el('dialog');dialog.className='wu-dialog';dialog.setAttribute('aria-label','Balansı idarə et');
   const amount=el('input'),error=el('p'),actions=el('div'),confirm=el('div'),description=el('p'),reason=el('textarea');
-  reason.maxLength=300;reason.placeholder='Səbəb';reason.setAttribute('aria-label','Səbəb');
+  reason.maxLength=300;reason.placeholder='Səbəb (istəyə görə)';reason.setAttribute('aria-label',reason.placeholder);
   actions.className='wu-operation-actions';confirm.hidden=true;error.setAttribute('role','alert');
   amount.inputMode='decimal';amount.placeholder='0.00';amount.setAttribute('aria-label','AZN məbləği');
   let busy=false,op;
@@ -309,7 +309,7 @@ export async function mountUsers({root,call,alive,userFilter='all'}){
    const debit=value.kind==='debit',before=balanceCents(value.before),delta=Math.round(Number(value.payload.amount)*100);
    if(before===null||!Number.isSafeInteger(delta)||delta<=0)return;
    op={...value,before,payload:{...value.payload,...(debit?{expectedCents:before}:{})}};
-   amount.value=op.payload.amount;amount.readOnly=true;reason.value=op.payload.reason||'';reason.readOnly=true;actions.hidden=true;confirm.hidden=false;
+   amount.value=op.payload.amount;amount.readOnly=true;reason.value=op.payload.reason||'';reason.readOnly=true;reason.hidden=!reason.value;actions.hidden=true;confirm.hidden=false;
    submit.textContent=retry?'Eyni əməliyyatı təkrar yoxla':debit?'Balansdan çıx':'Təsdiqlə və əlavə et';
    submit.classList.toggle('wu-danger',debit);submit.classList.toggle('wu-primary',!debit);
    description.textContent=(debit?'Çıxılacaq: ':'Əlavə olunacaq: ')+ledgerMoney(delta)+' · '+ledgerMoney(before)+(debit?' − ':' + ')+ledgerMoney(delta)+' = '+ledgerMoney(before+(debit?-delta:delta));
@@ -323,8 +323,7 @@ export async function mountUsers({root,call,alive,userFilter='all'}){
    if(!raw){error.textContent='Məbləği yazın.';amount.focus();return;}
    if(value<=0||value>100000000){error.textContent='0-dan böyük, ən çox 1 000 000 ₼ və iki qəpik rəqəmli məbləğ yazın.';amount.focus();return;}
    if(kind==='debit'&&value>cents){error.textContent='Balans kifayət etmir. Cari balans: '+ledgerMoney(cents)+'.';amount.focus();return;}
-   if(reason.value.trim().length<3){error.textContent='Səbəb 3–300 simvol olmalıdır.';reason.focus();return;}
-   preview({kind,before:cents,payload:{userId:user.id,reason:reason.value.trim(),amount:(value/100).toFixed(2),requestId:crypto.randomUUID(),confirmed:true,...(kind==='debit'?{expectedCents:cents}:{})}});
+   preview({kind,before:cents,payload:{userId:user.id,...(reason.value.trim()?{reason:reason.value.trim()}:{}),amount:(value/100).toFixed(2),requestId:crypto.randomUUID(),confirmed:true,...(kind==='debit'?{expectedCents:cents}:{})}});
   }
   const proceed=button('Davam et',()=>prepare(kind));
   proceed.classList.add(kind==='debit'?'wu-danger':'wu-primary');

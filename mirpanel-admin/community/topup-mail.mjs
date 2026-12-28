@@ -18,7 +18,7 @@ export function topupMail(job,user,origin){
  ]:rejected?[
   'Salam, '+user.name+'!',
   (snapshot.submittedDate?snapshot.submittedDate+' tarixində göndərdiyiniz ':'Göndərdiyiniz ')+money(snapshot.cents)+' məbləğində ödəniş qəbzi təsdiqlənmədi. Müraciətiniz ləğv olundu.',
-  'Səbəb — '+snapshot.reason,
+  ...(snapshot.reason?.trim()?['Səbəb — '+snapshot.reason]:[]),
   'Müraciət № '+snapshot.number,
   'Müraciətin təfərrüatlarına “Ödənişlərim” bölməsindən baxa bilərsiniz.'
  ]:[

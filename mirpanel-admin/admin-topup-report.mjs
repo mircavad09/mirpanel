@@ -51,8 +51,14 @@ export async function adminTopupReport(pool,input={}){
   const ready=(await c.query("select to_regclass('mirpanel_community.balance_operation_numbers') numbers,to_regclass('mirpanel_community.topup_fee_tariffs') tariffs,to_regclass('mirpanel_community.topup_finance_facts') facts")).rows[0];
   if(!ready.numbers||!ready.tariffs||!ready.facts)throw Object.assign(Error('Ödəniş hesabatının məlumat mənbəyi hazır deyil. Admin yoxlaması tələb olunur.'),{status:503,code:'PAYMENT_REPORT_NOT_READY'});
   const rows=(await electronicOperations(c,filter)).map(finance);
+  const page=rows.slice(filter.offset,filter.offset+100),silent=page.filter(r=>r.status==='rejected'&&r.rejection_reason==='').map(r=>r.id);
+  if(silent.length){
+   const names=new Map((await c.query(`select t.id,coalesce(nullif(trim(p.first_name),''),nullif(trim(u.name),''),'Admin') name from mirpanel_community.wallet_topups t
+    left join mirpanel_community."user" u on u.id=t.decided_by left join mirpanel_community.community_profiles p on p.user_id=u.id where t.id=any($1::uuid[])`,[silent])).rows.map(r=>[r.id,r.name]));
+   for(const r of page)if(names.has(r.id))r.decided_by_name=names.get(r.id);
+  }
   await c.query('commit');
-  return {topups:rows.slice(filter.offset,filter.offset+100),total:rows.length,offset:filter.offset,hasMore:rows.length>filter.offset+100,report:summarize(rows),filter,
+  return {topups:page,total:rows.length,offset:filter.offset,hasMore:rows.length>filter.offset+100,report:summarize(rows),filter,
    tariff:{methods:['apple-pay','google-pay','birbank'],basisPoints:300,effectiveAt:'2026-11-22T20:00:00.000Z',source:'Sahibin 23.11.2026-dan təsdiqlədiyi 3% tarif; provayderin faktiki tutulması deyil'},
    additionalTariffs:[{methods:['m10'],basisPoints:300,effectiveAt:'2026-11-26T20:48:49.667Z',source:'Sahibin 27.11.2026 təsdiqlədiyi m10 provayder xərci; müştəriyə əlavə haqq deyil; faktiki provayder tutulması deyil'}],
    refundNote:'Uğurlu ödənişlər server təsdiqinin Bakı vaxtına görə seçilir; təhvilin tamamlanması tələb olunmur. Bank geri ödənişi yalnız sübutlu maliyyə qeydindən götürülür. MirPanel balansına kompensasiya ayrıca göstərilir və bankın komissiyanı qaytarması sayılmır. Geri qaytarmalar seçilmiş ödənişlərin indiyədək qeydə alınmış nəticələridir. Tarif hesabı yeni xərc qeydi yaratmır.'};

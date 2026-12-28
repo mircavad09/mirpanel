@@ -1,3 +1,4 @@
+import {optionalReason,REASON_NOT_GIVEN} from './optional-reason.mjs';
 import {walletMethodAllowedForUserAgent,WALLET_DEVICE_ERROR} from './community/public/wallet-device-detect.js';
 import {renewalTerms,renewalAccountEmail} from './community/renewal-contract.mjs';
 import {sellerOrderCommitted} from './team/seller-order-event.mjs';
@@ -719,22 +720,22 @@ const {details,termsVersion:acceptedVersion,...line}=x;result.push({...line,...(
  if(b.action==='topups')return adminTopupReport(pool,b);if(['list'].includes(b.action)){if(b.id&&!uuid(b.id))throw fail(400,'Müraciət düzgün deyil.');const topups=(await pool.query("select t.id,t.card_bank,t.card_last4,t.requested_cents::text,t.approved_cents::text,t.status,t.created_at,t.submitted_at,t.decided_at,to_jsonb(t)->>'history_number' as history_number,to_jsonb(t)->>'rejection_reason' as rejection_reason,t.user_id,p.avatar_path,(t.receipt is not null and t.receipt_deleted_at is null) as receipt_available,u.name,n.member_number::text from mirpanel_community.wallet_topups t join mirpanel_community.\"user\" u on u.id=t.user_id left join mirpanel_community.community_profiles p on p.user_id=t.user_id left join mirpanel_community.community_member_numbers n on n.user_id=t.user_id where t.status<>'draft' and ($1::uuid is null or t.id=$1) order by (t.status='reviewing') desc,t.submitted_at desc nulls last,t.created_at desc,t.id limit (100+(select count(*) from mirpanel_community.wallet_topups where status='reviewing'))",[b.id||null])).rows;if(b.action==='topups')return{topups};const groups=(await pool.query("select * from mirpanel_community.shop_checkouts where state='submitted' order by created_at desc limit 50")).rows;return{topups,checkouts:await Promise.all(groups.map(g=>group(pool,g)))};}
  if(b.action==='receipt'){if(!uuid(b.id))throw fail(400,'Müraciət düzgün deyil.');const t=(await pool.query("select receipt,receipt_deleted_at from mirpanel_community.wallet_topups where id=$1 and status<>'draft'",[b.id])).rows[0];if(!t)return topupConfirmation(pool,b.id,{admin:true});if(!t.receipt||t.receipt_deleted_at)throw fail(410,'Çek artıq mövcud deyil.');return{url:await store.signedReceipt(t.receipt.path,60,'admin-topup',b.id),mime:t.receipt.mimeType};}
  if(!['approve','reject'].includes(b.action)||!uuid(b.id))throw fail(400,'Əməliyyat düzgün deyil.');const cents=b.action==='approve'?amountCents(b.amount):null;
- const reason=b.action==='reject'&&typeof b.reason==='string'?b.reason.trim():null;
- if(b.action==='reject'&&(!reason||reason.length>1000||reason.includes('\0')))throw fail(400,'Ləğv səbəbini yazın (maksimum 1000 simvol).');
+ // An empty text (never null) is a rejection without a reason: the database mail trigger still queues its one letter.
+ const reason=b.action==='reject'?optionalReason(b.reason,1000,'Ləğv səbəbi maksimum 1000 simvol olmalıdır.').trim():null;
  return tx(pool,async c=>{
   const t=(await c.query('select * from mirpanel_community.wallet_topups where id=$1 for update',[b.id])).rows[0];
   if(!t)throw fail(409,'Bu avtomatik və ya mövcud olmayan əməliyyatdır; əl ilə balans mədaxili edilmir.');
   const status=b.action==='approve'?'approved':'rejected';
   if(t.status===status){
    if(status==='approved'&&Number(t.approved_cents)!==cents)throw fail(409,'Təsdiqlənmiş məbləğ fərqlidir.');
-   if(status==='rejected'&&t.rejection_reason!==reason)throw fail(409,'Müraciət artıq başqa səbəblə rədd edilib.');
+   if(status==='rejected'&&(t.rejection_reason??'')!==reason)throw fail(409,'Müraciət artıq başqa səbəblə rədd edilib.');
    return{ok:true,idempotent:true};
   }
   if(t.status!=='reviewing')throw fail(409,'Müraciət artıq qərarlaşdırılıb.');
   if(status==='approved')await postLedger(c,{actor:actor.id,user:t.user_id,key:t.id,cents,kind:'topup_credit',reason:'Admin tərəfindən balans artırma müraciəti təsdiqləndi'});
   const args=[t.id,status,cents,actor.id];
-  await c.query('update mirpanel_community.wallet_topups set status=$2,approved_cents=$3,decided_by=$4,decided_at=clock_timestamp()'+(reason?',rejection_reason=$5':'')+' where id=$1',reason?[...args,reason]:args);
-  await c.query('insert into mirpanel_community.community_audit(actor_id,action,target_id,reason,details) values($1,$2,$3,$4,$5)',[actor.id,'topup.'+status,t.user_id,reason||'Admin tərəfindən balans müraciəti yoxlanıldı',{topup:t.id,requestedCents:Number(t.requested_cents),approvedCents:cents}]);
+  await c.query('update mirpanel_community.wallet_topups set status=$2,approved_cents=$3,decided_by=$4,decided_at=clock_timestamp()'+(reason!==null?',rejection_reason=$5':'')+' where id=$1',reason!==null?[...args,reason]:args);
+  await c.query('insert into mirpanel_community.community_audit(actor_id,action,target_id,reason,details) values($1,$2,$3,$4,$5)',[actor.id,'topup.'+status,t.user_id,reason||(status==='rejected'?REASON_NOT_GIVEN:'Admin tərəfindən balans müraciəti yoxlanıldı'),{topup:t.id,requestedCents:Number(t.requested_cents),approvedCents:cents}]);
   await notifyTopupDecision(c,t.id);
   return{ok:true};
  });},

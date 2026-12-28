@@ -4,7 +4,7 @@ import {renewalPresentation,renewalPresentations} from './community/renewal-cont
 import {orderLines} from './order-lines.mjs';
 import {orderArtwork} from './order-artwork.mjs';
 import {orderFinance} from './admin-order-presentation.mjs';
-import {orderCancellationInfo} from './order-cancellation-info.mjs';
+import {archivedCancellation} from './order-cancellation-info.mjs';
 import {epointConfirmationBaku} from './order-payment-view.mjs';
 import crypto from "node:crypto";
 import {adminListWindow} from './admin-list-window.mjs';
@@ -740,7 +740,7 @@ export function createPaymentStore(config,{epinbyCatalogCosts,epinbyOrderCosts}=
             renewal:renewalPresentation(order.checkout_snapshot),renewals:renewalPresentations(order.checkout_snapshot).map(r=>({...r,completed:pageRenewalStates.some(x=>x.id===order.id&&x.line===r.line&&x.expiresOn)})),
             rawStatus: order.status,
             historySection: order.status==='cancelled'?'cancelled':displayedCompletions.has(order.id)||['approved','completed'].includes(order.status)?'all':order.checkout_snapshot?.epointPayment?.providerStatus==='returned'?'returned':'pending',
-            ...(exactSearch || filters.tab==='cancelled' ? {archiveInfo:orderCancellationInfo(order,order.status),refundState:order.fulfillment_cancellation?.refundStatus||null,refundCents:order.fulfillment_cancellation?.refundCents??null,cancelledAt:order.fulfillment_cancellation?.at||order.checkout_snapshot?.epointPayment?.cancellationInfo?.at||null} : {}),
+            ...(exactSearch || filters.tab==='cancelled' ? {archiveInfo:archivedCancellation(order),refundState:order.fulfillment_cancellation?.refundStatus||null,refundCents:order.fulfillment_cancellation?.refundCents??null,cancelledAt:order.fulfillment_cancellation?.at||order.checkout_snapshot?.epointPayment?.cancellationInfo?.at||null} : {}),
             productId: order.product_id,
             productTitle: order.product_title,
             items:orderLines(order.checkout_snapshot).map((x,i)=>({...x,...(order.checkout_snapshot?.items?.[i]?.renewalKind==='existing'?{renewalKind:'existing'}:{})})),

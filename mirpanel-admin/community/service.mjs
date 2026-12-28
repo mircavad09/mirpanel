@@ -260,7 +260,7 @@ return {async replaceProblemStock(security,actor,input){const r=await init();con
    if(part==='/shop')return json(res,200,await options.shopAdmin(r.pool,owner,b));
    if(part==='/user-controls')return json(res,200,await saveUserControls(r.pool,owner,b,await options.loadCatalog()));
    if(part==='/reset-user-password'){const user=(await r.pool.query('select id,email,"emailVerified" from "user" where id=$1',[b.userId])).rows[0];if(!user?.emailVerified)throw Object.assign(Error('Təsdiqlənmiş e-poçt tələb olunur.'),{status:400});const password=(await r.pool.query('select 1 from account where "userId"=$1 and "providerId"=\'credential\'',[user.id])).rowCount;if(!password)return json(res,200,{sent:false,message:'Bu hesab Google ilə daxil olur. Şifrə Google hesabında idarə edilir.'});await r.auth.api.requestPasswordReset({body:{email:user.email,redirectTo:origin+'/hesab?mode=new-password'}});return json(res,200,{sent:true});}
-   if(part==='/wallet/credit')return json(res,200,await creditWallet(r.pool,owner,{...b,reason:b.reason??'Admin tərəfindən balans əlavə edildi'}));
+   if(part==='/wallet/credit')return json(res,200,await creditWallet(r.pool,owner,b));
    if(part==='/wallet/debit')return json(res,200,await debitWallet(r.pool,owner,b));
    if(part==='/messages')return json(res,201,await r.repo.send(owner,b.body,b.clientId));
    if(part==='/moderate')return json(res,200,await r.group.act(owner,b));
@@ -367,7 +367,7 @@ return {async replaceProblemStock(security,actor,input){const r=await init();con
   try{return json(res,200,req.method==='POST'?await setMarketingPreference(pool,security,userId,await body(req)):await marketingEligibility(pool,security,userId)),true;}
   catch(e){if(e.code==='EMAIL_NOT_VERIFIED')return json(res,409,{error:e.message,code:e.code}),true;throw e;}
  }
- if(publicEnabled&&route==='/canli-destek'){html(res,'<!doctype html><html lang="az"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MirPanel canlı dəstək · Əməkdaş</title><link rel="stylesheet" href="/community-assets/private-support.css?v=pl-1"><body class="private-support-page"><main id="communityApp" class="private-support-staff"><h1>Canlı dəstək</h1><a href="/isci">İşçi panelinə qayıt</a><a href="/hesab">Öz hesabımla daxil ol</a><section id="privateSupportStaff"></section></main><script type="module" src="/community-assets/private-support-staff.js?v=hm-1"></script></body></html>');return true;}
+ if(publicEnabled&&route==='/canli-destek'){html(res,'<!doctype html><html lang="az"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MirPanel canlı dəstək · Əməkdaş</title><link rel="stylesheet" href="/community-assets/private-support.css?v=pl-1"><body class="private-support-page"><main id="communityApp" class="private-support-staff"><h1>Canlı dəstək</h1><a href="/isci">İşçi panelinə qayıt</a><a href="/hesab">Öz hesabımla daxil ol</a><section id="privateSupportStaff"></section></main><script type="module" src="/community-assets/private-support-staff.js?v=sx-1"></script></body></html>');return true;}
  if(publicEnabled&&route==='/api/community/support/availability'&&req.method==='GET'){
   res.setHeader('Cache-Control','no-store');
   json(res,200,{online:supportEvents.operatorOnline});return true;

@@ -116,7 +116,7 @@ for(const width of [390,1280])test('problem conversation, notice card and refund
   await dialog.waitFor({state:'detached'});assert.equal(await problem.count(),1);assert.equal(await refund.isVisible(),true);
   await refund.click();await dialog.getByRole('button',{name:paid+' geri qaytar'}).waitFor();
   await dialog.locator('input[name=amount]').fill('2,00');
-  await dialog.getByLabel('Səbəb (müştəri görəcək)').fill('Sınaq səbəbi');
+  await dialog.getByLabel('Səbəb (istəyə görə)').fill('Sınaq səbəbi');
   const confirm=dialog.getByRole('button',{name:'2,00 ₼ geri qaytar'});
   await page.waitForFunction(()=>document.querySelector('.refundDialog button[type=submit]')?.disabled===false);
   if(shots)await page.screenshot({path:shots+'/legv-problemden-'+width+'.png'});

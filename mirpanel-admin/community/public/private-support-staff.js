@@ -1,14 +1,14 @@
 import {visiblePoll} from './visible-poll.js';
-import {orderChatCard,createNoticeMotion,createNoticeWave} from './order-chat-cards.js?v=pl-1';
+import {orderChatCard,createNoticeMotion,createNoticeWave} from './order-chat-cards.js?v=sx-1';
 import {openSupportOrders,supportDate} from './support-orders.js?v=pl-1';
-import {supportProfilePanel} from './support-profile-panel.js?v=pl-1';
+import {supportProfilePanel} from './support-profile-panel.js?v=sx-1';
 import {supportLiveFeed} from './support-live-client.js?v=support-admin-20261128';
-import {supportComposer,resumeQuickReplyDraft,supportMessage,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=hm-1';
+import {supportComposer,resumeQuickReplyDraft,supportMessage,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=sx-1';
 import {staffSupportDay} from './support-staff-display.js?v=support-q-1';
 import {supportOutbox} from './support-outbox.js?v=support-send-p-1';
 import {createSupportNotifier} from './support-notifications.js?v=pl-1';
 import {linkify} from './support-linkify.js?v=1';
-import {typingBubble,typingReporter} from './support-typing.js?v=hm-1';
+import {typingBubble,typingReporter} from './support-typing.js?v=sx-1';
 const el=(t,text,cls)=>{const n=document.createElement(t);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const filterLabels={all:'Hamısı',unread:'Oxunmamış',problems:'Problemli'};
 const audienceLabels={all:'Hamısı',newcustomers:'Yeni müştərilər',ordered:'Sifariş edənlər'};
@@ -70,7 +70,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
  const profile=window.MirpanelTeam?.role==='seller'?null:supportProfilePanel(api,{mutateWallet,showOrders});
  const extraStates=new Map(),chatPositions=new Map();let composer;
  let noticeMotion=createNoticeMotion(),noticeWave=createNoticeWave();const previousBalanceEvents=new Map();
- if(!document.querySelector('link[data-order-chat-style]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/order-chat-cards.css?v=sb-1';css.dataset.orderChatStyle='';document.head.append(css);}
+ if(!document.querySelector('link[data-order-chat-style]')){const css=el('link');css.rel='stylesheet';css.href='/community-assets/order-chat-cards.css?v=sx-1';css.dataset.orderChatStyle='';document.head.append(css);}
  const reportTyping=typingReporter(api),typing=typingBubble();
  const mobile=matchMedia('(width < 1024px)'),viewport=window.visualViewport;
  const tablet=matchMedia('(768px <= width < 1280px)'),english=window.MirpanelTeam?.role==='seller';
@@ -326,7 +326,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
  async function openReportedProblem(threadId,data,report,trigger,automatic=false){
   if(data.canViewOrderDetails&&(admin||report.deliveryId&&!['expired','preparing'].includes(report.state))){
    try{
-    const {openProblemStock}=await import('./problem-stock-admin.js?v=pl-1');
+    const {openProblemStock}=await import('./problem-stock-admin.js?v=sx-1');
     if(automatic&&(!canAutoOpen()||!report.replacementSource))return;
     const requestAdmin=async(path,options)=>{
      const session=await fetch('/api/session',{credentials:'same-origin',cache:'no-store'});
@@ -361,7 +361,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
    if(report?.kind==='report'&&canAutoOpen())await openReportedProblem(event.thread_id,data,report,null,true);
   }finally{openingReport=false;}
  }
- let reloadQueued=false;
+ let reloadQueued=false,rereadThread='';
  async function load(){
   if(!alive)return;
   if(loading){reloadQueued=true;return;}
@@ -375,7 +375,9 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
    const entries=d.viewers||{};
    for(const item of d.threads||[])viewerMap.set(item.id,entries[item.id]||[]);
    queueView();paintViewers();
-   if(selected&&!opening&&!threadRead)void open(selected,false).catch(say);
+   // The running read may have been answered before this event: read once more when it ends.
+   if(selected&&(opening||threadRead))rereadThread=selected;
+   else if(selected)void open(selected,false).catch(say);
   }finally{loading=false;if(reloadQueued&&alive){reloadQueued=false;queueMicrotask(()=>void load().catch(say));}}
  }
  async function open(id,reset=true){
@@ -398,7 +400,7 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
   const full=reset||thread?.provisional;
   threadRead?.abort();
   const controller=new AbortController(),turn=++viewEpoch,historyMore=thread?.more;
-  threadRead=controller;
+  threadRead=controller;rereadThread='';
   const active=()=>alive&&turn===viewEpoch&&selected===id&&!controller.signal.aborted;
   const fetchThread=query=>api('thread',null,'?id='+encodeURIComponent(id)+query,{signal:controller.signal});
   const revision=thread?.revision,from=[...messages.values()].reduce((n,m)=>BigInt(m.seq)<BigInt(n)?m.seq:n,'999999999999999999');
@@ -448,7 +450,11 @@ export function mountSupportDesk(root,{api,admin=false,scoped=false,mutateWallet
    if(!active())return;
    if([401,403,404].includes(error.status)){thread=null;recentThreads.delete(id);returnToQueue();messages.clear();status.textContent='Bu söhbət artıq sizə açıq deyil.';return;}
    throw error;
-  }finally{if(threadRead===controller){threadRead=null;opening=false;}}
+  }finally{if(threadRead===controller){
+   threadRead=null;opening=false;
+   const again=alive&&rereadThread===id&&selected===id;rereadThread='';
+   if(again)void open(id,false).catch(say);
+  }}
  }
  async function openProblemDraft(id,text){
   await open(id);
@@ -752,6 +758,6 @@ export function supportSummaryPolling({api,container,link,onThread,onProblem,pub
 }
 const root=document.querySelector('#privateSupportStaff');if(root){
  const api=async(action,body,query='',{signal,keepalive=false}={})=>{const c=new AbortController(),timer=setTimeout(()=>c.abort(),action==='upload'?60000:12000);try{const r=await fetch('/api/community/support/staff/'+action+query,{credentials:'same-origin',cache:'no-store',signal:signal?AbortSignal.any([c.signal,signal]):c.signal,keepalive,...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});const d=await r.json();if(!r.ok)throw Object.assign(Error(d.error||'Yükləmə alınmadı.'),{status:r.status});return d;}finally{clearTimeout(timer);}};
- await import('/team-i18n.js?v=is-1').catch(()=>{});
+ await import('/team-i18n.js?v=sx-1').catch(()=>{});
  const bar=el('aside'),link=el('a','Canlı dəstək');link.href='/canli-destek';root.before(bar);const desk=mountSupportDesk(root,{api});supportSummaryPolling({api,container:bar,link,onThread:id=>void desk.openThread(id).catch(()=>{})});const requested=new URLSearchParams(location.search).get('thread');if(/^[a-f0-9-]{36}$/i.test(requested||''))void desk.openThread(requested).catch(()=>{});
 }

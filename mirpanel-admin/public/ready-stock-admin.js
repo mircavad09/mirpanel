@@ -1,6 +1,6 @@
 import {createStockBrowser} from './ready-stock-browser.js?v=dp1-b';
 import {visiblePoll} from '/community-assets/visible-poll.js';
-import {openProblemStock} from './problem-stock-admin.js?v=pl-1';
+import {openProblemStock} from './problem-stock-admin.js?v=sx-1';
 import {mountNetflixAccountRestock,attachPasswordVisibility} from './netflix-account-restock.js?v=visible-password-1';
 import {parseNetflixStockText,parseReadyAccountsText,stockCards,netflixStockSummary} from './netflix-stock-paste.js?v=room-outcome-1';
 const mounts=new WeakMap();
@@ -304,7 +304,7 @@ export function mountReadyStock(host,api){
     field('Əvvəlki müştərinin girişi ləğv edilib; lazım olan PIN / şifrə yenilənib','accessSecured','','checkbox');
     if(kind==='account')field('Köhnə hesabın şifrəsini məlumat düzəlişi ilə yeniləmişəm','oldCredentialsRotated','','checkbox');
    }
-   const reason=field('Səbəb — şifrə və PIN yazmayın','reason');reason.required=true;reason.maxLength=500;
+   const reason=field('Səbəb (istəyə görə) — şifrə və PIN yazmayın','reason');reason.maxLength=500;
    const save=document.createElement('button');save.type='submit';save.className='btn primary';save.textContent=action==='save'?'Dəyişiklikləri saxla':'Dəyişməni təsdiqlə';form.append(save);
    let pending;
    form.onsubmit=async e=>{
