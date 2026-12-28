@@ -298,12 +298,12 @@ export async function customerSubscriptions(pool,user,catalog,snapshot,sources=n
  // Expiry data remains useful if catalog or inventory is temporarily unavailable.
  const [{data,stock},special]=await Promise.all([
   sources||subscriptionSources(catalog,snapshot),
-  pool.query('select product_id,plan_key,plan_signature,cents from mirpanel_community.user_special_prices where user_id=$1 and exists(select 1 from mirpanel_community.user_controls_release where id and enabled) and exists(select 1 from mirpanel_community.user_seller_settings where user_id=$1 and enabled)',[user]).catch(()=>null)
+  sources?.light?null:pool.query('select product_id,plan_key,plan_signature,cents from mirpanel_community.user_special_prices where user_id=$1 and exists(select 1 from mirpanel_community.user_controls_release where id and enabled) and exists(select 1 from mirpanel_community.user_seller_settings where user_id=$1 and enabled)',[user]).catch(()=>null)
  ]);
  const products=new Map((data?.products||[]).map(p=>[p.id,p])),inventory=new Map((stock||[]).map(r=>[r.productId,r]));
  for(const x of visible)if(x.legacy)presentLegacySubscription(x,products.get('netflix'));
  const prices=new Map((special?.rows||[]).map(p=>[JSON.stringify([p.product_id,p.plan_key,p.plan_signature]),Number(p.cents)]));
- const instant=data?await readyDeliverySnapshot(pool,data).catch(()=>new Map()):new Map();
+ const instant=data&&!sources?.light?await readyDeliverySnapshot(pool,data).catch(()=>new Map()):new Map();
  const options=new Map();
  for(const x of visible){
   const p=products.get(x.productId);

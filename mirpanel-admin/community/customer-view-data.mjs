@@ -1,3 +1,4 @@
+import {accountOverview} from './account-overview.mjs';
 import {readOrderRefundEvidence} from '../order-refund-view.mjs';
 import {customerOrderConfirmedSql,customerOrderSummary} from '../customer-order-eligibility.mjs';
 import {cancellationEvidence} from '../order-cancellation-info.mjs';
@@ -10,7 +11,7 @@ import {walletHistory} from './wallet.mjs';
 import {Repository} from './repository.mjs';
 import {accountPanel,paymentHistory} from './account-panel.mjs';
 import {customerSubscriptions} from './subscriptions.mjs';
-import {createAccountOrders} from '../account-orders.mjs';
+import {createAccountOrders,orderListOptions} from '../account-orders.mjs';
 import {deliveryRecords,ownerCodes} from './order-delivery.mjs';
 import {withLegacyHistory} from './netflix-room-legacy.mjs';
 import {termsInfo,acceptsTerms} from '../cart-drafts.mjs';
@@ -30,11 +31,11 @@ export async function readCustomerView(pool,userId,path,{catalog,security,store,
   const user=(await c.query('select id,name,email,"emailVerified" from "user" where id=$1',[userId])).rows[0];
   if(!user)throw fail(404,'Müştəri tapılmadı.');
   const u=new URL(path,'http://view.invalid'),p=u.pathname;
-  if(staff&&!['/api/community/state','/api/community/profile-summary','/api/community/account-panel','/api/community/expenses','/api/community/payment-history','/api/payments/shop/wallet','/api/payments/shop/prices','/api/payments/shop/subscriptions','/api/payments/storefront','/api/payments/my-orders','/api/payments/my-orders/codes'].includes(p)&&!/^\/api\/community\/media\/[a-f0-9-]{36}\.webp$/.test(p))throw fail(403,'Bu məlumat dəstək önbaxışında bağlıdır.');
+  if(staff&&!['/api/community/state','/api/community/account-overview','/api/community/profile-summary','/api/community/account-panel','/api/community/expenses','/api/community/payment-history','/api/payments/shop/wallet','/api/payments/shop/prices','/api/payments/shop/subscriptions','/api/payments/storefront','/api/payments/my-orders','/api/payments/my-orders/codes'].includes(p)&&!/^\/api\/community\/media\/[a-f0-9-]{36}\.webp$/.test(p))throw fail(403,'Bu məlumat dəstək önbaxışında bağlıdır.');
   const fields="to_jsonb(o)->>'payment_source' as payment_source,to_jsonb(o)->>'rejection_reason' as rejection_reason,to_jsonb(o)->>'rejected_at' as rejected_at,to_jsonb(o)->>'product_id' as product_id,to_jsonb(o)->>'plan_id' as plan_id,(to_jsonb(o)->>'duration_months')::integer as duration_months,to_jsonb(o)->>'service_expires_on' as service_expires_on,to_jsonb(o)->'plan_stop_snapshot' as plan_stop_snapshot,o.id,o.checkout_snapshot,o.order_code,o.product_title,o.plan_name,o.amount,o.currency,o.created_at,o.completed_at,o.status,to_jsonb(o)->'fulfillment_cancellation' as fulfillment_cancellation,(to_jsonb(o)->>'payment_confirmed')::boolean as payment_confirmed,(to_jsonb(o)->>'quantity')::integer as quantity,o.receipt_path,o.receipt_mime,o.receipt_deleted_at";
   const base=`select ${fields} from community_order_owners l join public.payment_orders o on o.id=l.order_id where l.user_id=$1 and coalesce(to_jsonb(o)->>'fulfillment_hold','')<>'renewal_scheduled'`;
   const scope={userId,catalog,cancellationEvidence:ids=>cancellationEvidence(c,ids),refundEvidence:ids=>readOrderRefundEvidence(c,userId,ids),
-   page:async(before,id)=>(await c.query(base+' and '+customerOrderConfirmedSql()+' and ($2::timestamptz is null or (o.created_at,o.id)<($2::timestamptz,$3::uuid)) order by o.created_at desc,o.id desc limit 21',[userId,before,id])).rows,
+   page:async(before,id,limit=21)=>(await c.query((limit>21?base.replace('o.checkout_snapshot,',"o.checkout_snapshot#-'{orderConsent,policy}' as checkout_snapshot,"):base)+' and '+customerOrderConfirmedSql()+' and ($2::timestamptz is null or (o.created_at,o.id)<($2::timestamptz,$3::uuid)) order by o.created_at desc,o.id desc limit '+Math.trunc(limit),[userId,before,id])).rows,
    owned:async id=>(await c.query(base+' and o.id=$2::uuid',[userId,id])).rows[0]||null,
    byCode:async code=>(await c.query(base+' and o.order_code::text=$2',[userId,code])).rows[0]||null,
    deliveries:ids=>deliveryRecords(c,ids),codes:staff?async()=>[]:id=>ownerCodes(c,userId,id)};
@@ -69,7 +70,13 @@ export async function readCustomerView(pool,userId,path,{catalog,security,store,
    }else throw fail(403,'Önbaxış real əməliyyat yarada bilməz.');
   }
   else if(p==='/api/payments/epoint/status')result={purchaseMethods,preview:true};
-  else if(p==='/api/community/state')result={profile:await new Repository(c).profile(user,{readOnly:true}),unread:0,readOnly:true};
+  else if(p==='/api/community/state'){
+   const profile=await new Repository(c).profile(user,{readOnly:true});
+   // Staff saw none of the new private text before and still do not.
+   if(staff)delete profile.about;
+   result={profile,unread:0,readOnly:true};
+  }
+  else if(p==='/api/community/account-overview')result=await accountOverview(c,userId,{orders,catalog,staff,tiers:(await new Repository(c).config()).tiers});
   else if(p==='/api/community/profile-summary'){
    result=await customerOrderSummary(c,userId);
   }else if(p==='/api/community/expenses')result=await expenseReport(c,userId,catalog);
@@ -95,13 +102,13 @@ export async function readCustomerView(pool,userId,path,{catalog,security,store,
    })};
   }
   else if(staff&&p==='/api/payments/my-orders'){
-   const view=await orders.list(null,u.searchParams.get('cursor'),u.searchParams.get('order'));
-   result={orders:view.orders.map(o=>({id:o.id,orderCode:o.orderCode,product:o.product,plan:o.plan,amount:o.amount,currency:o.currency,
-    createdAt:o.createdAt,status:o.status,quantity:o.quantity,image:o.image,items:o.items.map(i=>({title:i.title,planName:i.planName,quantity:i.quantity,deliveredQuantity:i.deliveredQuantity})),deliveries:[],receiptAvailable:false})),nextCursor:view.nextCursor};
+   const view=await orders.list(null,u.searchParams.get('cursor'),u.searchParams.get('order'),orderListOptions(u.searchParams));
+   result={accountId:userId,orders:view.orders.map(o=>({id:o.id,orderCode:o.orderCode,product:o.product,plan:o.plan,amount:o.amount,currency:o.currency,
+    createdAt:o.createdAt,status:o.status,quantity:o.quantity,image:o.image,items:o.items.map(i=>({title:i.title,planName:i.planName,quantity:i.quantity,deliveredQuantity:i.deliveredQuantity})),deliveries:[],receiptAvailable:false})),nextCursor:view.nextCursor,...(view.counts?{counts:view.counts}:{}),...(view.filter?{filter:view.filter}:{})};
   }
-  else if(staff&&p==='/api/payments/my-orders/codes')result={codes:[]};
+  else if(staff&&p==='/api/payments/my-orders/codes')result={accountId:userId,codes:[],closed:true};
   else if(staff&&(p.startsWith('/api/payments/my-orders')||p==='/api/payments/shop/topup/receipt'))throw fail(403,'Məxfi təhvil və ödəniş sənədləri dəstək önbaxışında bağlıdır.');
-  else if(p==='/api/payments/my-orders')result=await orders.list(null,u.searchParams.get('cursor'),u.searchParams.get('order'));
+  else if(p==='/api/payments/my-orders')result=await orders.list(null,u.searchParams.get('cursor'),u.searchParams.get('order'),orderListOptions(u.searchParams));
   else if(/^\/api\/payments\/my-orders\/[a-f0-9-]{36}\/inputs$/.test(p))throw fail(403,'Sifarişdə təqdim edilmiş məlumatı yalnız sifariş sahibi görə bilər.');
   else if(p==='/api/payments/my-orders/codes')result=await orders.codes(null);
   else if(/^\/api\/payments\/my-orders\/codes\/[a-f0-9-]{36}$/.test(p))result=await orders.codes(null,p.split('/').at(-1));

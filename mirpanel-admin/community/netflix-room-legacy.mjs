@@ -181,9 +181,9 @@ export function withLegacyHistory(pool,user,scope){
  const load=async filter=>{const rows=await legacyOrders(pool,user,filter);if(!rows.length)return rows;const p=await netflix();return rows.map(r=>legacyCustomerOrder(r,p));};
  const sort=(a,b)=>new Date(b.created_at)-new Date(a.created_at)||b.id.localeCompare(a.id);
  return withReadyAccountHistory(pool,user,{...scope,
-  page:async(before,id)=>{
-   const [orders,legacy]=await Promise.all([scope.page(before,id),load({before,id})]);
-   return [...orders,...legacy].sort(sort).slice(0,21);
+  page:async(before,id,limit=21)=>{
+   const [orders,legacy]=await Promise.all([scope.page(before,id,limit),load({before,id,limit})]);
+   return [...orders,...legacy].sort(sort).slice(0,limit);
   },
   owned:async id=>await scope.owned(id)||(await load({ids:[id]}))[0]||null,
   byCode:async code=>await scope.byCode(code)||(await load({code}))[0]||null,

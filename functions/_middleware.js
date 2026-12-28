@@ -212,13 +212,13 @@ function injectScript(html, needle, scriptTag) {
 }
 
 function withSeoScripts(html,earlyProductLinks=false) {
-  html=html.replace(/(src=["'])\/?page-navigation\.js(?:\?[^"']*)?(["'])/g,'$1/page-navigation.js?v=v3a-efab4782db7cb3fd$2');
+  html=html.replace(/(src=["'])\/?page-navigation\.js(?:\?[^"']*)?(["'])/g,'$1/page-navigation.js?v=pf-1$2');
   let next = withSeoEnrichment(withSiteIdentity(withStorefrontHead(html)));
   next = storefrontViewHTML(next);
   if(!next.includes('src="/request-recovery.js'))next=next.replace(/<head\b[^>]*>/i,'$&<script src="/request-recovery.js?v=bounded-1"></script>');
   next=next.replace(/(src=["'])\/?account-header\.js(?:\?[^"']*)?(["'])/g,'$1/account-header.js?v=sr1-1$2');
   next=next.replace(/(src=["'])\/?(order-confirmation|browser-nav)\.js(?:\?[^"']*)?(["'])/g,'$1/$2.js?v=cart-signup-20261107$3');
-  next=next.replace(/(src=["'])\/?browser-orders\.js(?:\?[^"']*)?(["'])/g,'$1/browser-orders.js?v=sx-1$2');
+  next=next.replace(/(src=["'])\/?browser-orders\.js(?:\?[^"']*)?(["'])/g,'$1/browser-orders.js?v=pf-1$2');
   next=next.replace(/(src=["'])\/?order-confirmation\.js(?:\?[^"']*)?(["'])/g,'$1/order-confirmation.js?v=v3a-efab4782db7cb3fd$2');
   next=next.replace(/(src=["'])\/?cart-store\.js(?:\?[^"']*)?(["'])/g,'$1/cart-store.js?v=v3a-efab4782db7cb3fd$2');
   next=next.replace(/(src=["'])\/?browser-nav\.js(?:\?[^"']*)?(["'])/g,'$1/browser-nav.js?v=v3a-efab4782db7cb3fd$2');
@@ -226,7 +226,7 @@ function withSeoScripts(html,earlyProductLinks=false) {
   next=next.replace(/(src=["'])\/?app\.js\?v=([^"']+)(["'])/g,'$1/app.js?v=$2&route=category-storefront-1$3');
   next=next.replace(/(src=["'])\/?catalog-card\.js(?:\?[^"']*)?(["'])/g,'$1/catalog-card.js?v=v3a-efab4782db7cb3fd$2');
   next=next.replace(/(src=["'])\/?catalog-listing\.js(?:\?[^"']*)?(["'])/g,'$1/catalog-listing.js?v=draft-recovery-20261210$2');
-  next=next.replace(/(src=["'])\/?page-navigation\.js(?:\?[^"']*)?(["'])/g,'$1/page-navigation.js?v=v3a-efab4782db7cb3fd$2');
+  next=next.replace(/(src=["'])\/?page-navigation\.js(?:\?[^"']*)?(["'])/g,'$1/page-navigation.js?v=pf-1$2');
   next=next.replace(/(src=["'])\/?stock-display-fix\.js(?:\?[^"']*)?(["'])/g,'$1/stock-display-fix.js?v=sales-threshold-20261129-v1$2');
   next=next.replace(/(src=["'])\/?payment-flow\.js(?:\?[^"']*)?(["'])/g,'$1/payment-flow.js?v=order-delivery-20261108$2');
   next=next.replace(/(src=["'])\/?home-loading\.js(?:\?[^"']*)?(["'])/g,'$1/home-loading.js?v=v3a-efab4782db7cb3fd$2');
@@ -236,7 +236,7 @@ function withSeoScripts(html,earlyProductLinks=false) {
   next=next.replace(/(src=["'])\/?site-header\.js(?:\?[^"']*)?(["'])/g,'$1/site-header.js?v=v3a-efab4782db7cb3fd&amp;support=chat-human-1$2');
   next=next.replace(/(src=["'])\/?splash\.js(?:\?[^"']*)?(["'])/g,'$1/splash.js?v=home-first-paint-1$2');
   next=next.replace(/(href=["'])\/?catalog-card\.css(?:\?[^"']*)?(["'])/g,'$1/catalog-card.css?v=v3a-efab4782db7cb3fd$2');
-  if(!next.includes('data-page-navigation-loader'))next=next.replace(/<\/head>/i,'<script defer src="/page-navigation.js?v=v3a-efab4782db7cb3fd" data-page-navigation-loader></script></head>');
+  if(!next.includes('data-page-navigation-loader'))next=next.replace(/<\/head>/i,'<script defer src="/page-navigation.js?v=pf-1" data-page-navigation-loader></script></head>');
   if(earlyProductLinks)next=next.replace(/(<head\b[^>]*>)/i,`$1<script>(()=>{let pending,timer;function click(e){if(window.MirpanelNavigation||e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.altKey||e.shiftKey)return;const a=e.target.closest?.('a[href]');if(!a||a.target&&a.target!=='_self'||a.hasAttribute('download')||a.hasAttribute('data-native-navigation'))return;const u=new URL(a.href);if(u.origin!==location.origin||!/^\\/mehsul\\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(u.pathname))return;e.preventDefault();pending=u.href;clearTimeout(timer);timer=setTimeout(()=>{if(pending)location.assign(pending);},2500);}document.addEventListener('click',click,true);window.addEventListener('mirpanel:navigation-ready',()=>{document.removeEventListener('click',click,true);clearTimeout(timer);if(pending)void window.MirpanelNavigation.go(pending);},{once:true});})();</script>`);
   next=next.replace(/(href=["'])\/?desktop-header\.css(?:\?[^"']*)?(["'])/g,'$1/desktop-header.css?v=v3a-efab4782db7cb3fd$2');
   if(!next.includes('/desktop-header.css?v=v3a-efab4782db7cb3fd'))next=next.replace(/<\/head>/i,'<link rel="stylesheet" href="/desktop-header.css?v=v3a-efab4782db7cb3fd"></head>');
@@ -293,11 +293,11 @@ function injectMeta(html, route, product) {
 
 function storefrontViewHTML(html){
   const script='<script charset="utf-8" src="/storefront-view.js?v=tab-1"></script>';
-  html=html.replace(/(profile-entry\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=v3a-efab4782db7cb3fd');
+  html=html.replace(/(profile-entry\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=pf-1');
   html=html.replace(/(cart-ready\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=v3a-efab4782db7cb3fd');
   html=html.replace(/(cart-store\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=v3a-efab4782db7cb3fd');
-  html=html.replace(/(shop-ui\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=payment-return-1');
-  html=html.replace(/(page-navigation\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=v3a-efab4782db7cb3fd');
+  html=html.replace(/(shop-ui\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=pf-1');
+  html=html.replace(/(page-navigation\.js)(?:\?v=[a-z0-9.-]+)?(?=["'])/gi,'$1?v=pf-1');
   if(html.includes(script))return html;
   return /<head(?:\s[^>]*)?>/i.test(html)?html.replace(/<head(?:\s[^>]*)?>/i,tag=>tag+script):html.replace(/<html(?:\s[^>]*)?>/i,tag=>tag+script);
 }
@@ -336,7 +336,7 @@ export async function onRequest(context) {
     const versioned=await homeVersionedAsset(url,request,path=>context.next(new Request(new URL(path,url))));
     if(versioned)return versioned;
     const response = await fastProductImage(context,url) || await context.next();
-    if (!/^\/(?:request-lifecycle\.mjs|cart-ready\.js|browser-nav\.js|cart-store\.js|site-header\.js|app\.js|browser-orders\.js|delivery-message\.mjs|page-navigation\.js|stock-display-fix\.js|support-widget\.js|catalog-card\.(?:css|js)|home-loading\.(?:css|js)|cms-site\.js|stories\.js)$/.test(pathname)) return response;
+    if (!/^\/(?:request-lifecycle\.mjs|cart-ready\.js|browser-nav\.js|cart-store\.js|site-header\.js|app\.js|browser-orders\.js|delivery-message\.mjs|page-navigation\.js|account-kit\.mjs|account-design\.css|browser-orders\.css|stock-display-fix\.js|support-widget\.js|catalog-card\.(?:css|js)|home-loading\.(?:css|js)|cms-site\.js|stories\.js)$/.test(pathname)) return response;
     const headers = new Headers(response.headers);
     headers.set("Cache-Control", "private, no-cache, no-store, must-revalidate");
     headers.set("Cloudflare-CDN-Cache-Control", "no-store");

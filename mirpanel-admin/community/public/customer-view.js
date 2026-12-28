@@ -1,4 +1,4 @@
-import {renderAccountPanel} from './account-panel.js?v=sx-1';
+import {renderAccountPanel} from './account-panel.js?v=pf-1';
 import {renderViewCatalog} from './customer-view-catalog.js?v=read-navigation-2';
 import {installPreview} from './customer-view-preview.js?v=wallet-device-2';
 const managed=document.querySelector('meta[name="customer-view-mode"]')?.content==='manage';
@@ -11,7 +11,7 @@ const link=(text,href,cls='button')=>el('a',{href,class:cls},text);
 function publicImages(value){
  if(Array.isArray(value))return value.map(publicImages);
  if(value&&typeof value==='object')for(const key of Object.keys(value)){
-  if(key==='image'&&typeof value[key]==='string'&&value[key]){try{value[key]=new URL(value[key],'https://mirpanel.com/').href;}catch{value[key]='';}}
+  if((key==='image'||key==='imageFallback')&&typeof value[key]==='string'&&value[key]){try{value[key]=new URL(value[key],'https://mirpanel.com/').href;}catch{value[key]='';}}
   else value[key]=publicImages(value[key]);
  }
  return value;
@@ -36,7 +36,8 @@ async function api(path,data){
 }
 function media(p){for(const key of ['avatarUrl','coverUrl'])if(p[key]?.startsWith('/api/community/media/'))p[key]=apiBase+'?'+new URLSearchParams({path:p[key]});return p;}
 async function session(){const value=await api('/api/community/state');state.profile=media(value.profile);return state.profile;}
-const denied='.account-menu-logout,.profile-logout,.profile-avatar,.profile-camera,.profile-hero-actions button,.profile-edit-trigger,.profile-cover-edit,.profile-cover-button,.profile-balance button,.profile-actions button,[data-buy-again],.account-sidebar-topup,.pay-topup,[data-view-disabled]';
+// Sections mark their own changing controls with data-view-disabled; the rest is named here.
+const denied='.account-menu-logout,.mpa-lo,[data-buy-again],.pay-topup,.subs-summary a[href="/balans"],[role=switch],[data-view-disabled]'+(staff?',.subs-renew,a[href*="renewSource="]':'');
 function viewUrl(href){
  const u=new URL(href,location.href);
  if(u.origin===location.origin&&u.pathname===base)return u;

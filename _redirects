@@ -19,8 +19,8 @@
 /kodlarim/ /profil?tab=kodlarim 301
 /xerclerim /profil?tab=xerclerim 301
 /xerclerim/ /profil?tab=xerclerim 301
-/tokenlerim /profil?tab=tokenlerim 301
-/tokenlerim/ /profil?tab=tokenlerim 301
+/tokenlerim /profil?tab=profilim 301
+/tokenlerim/ /profil?tab=profilim 301
 /profilim /profil?tab=profilim 301
 /profilim/ /profil?tab=profilim 301
 /giris /hesab?mode=login 301

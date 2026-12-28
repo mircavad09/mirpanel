@@ -3,7 +3,7 @@ import {supportLiveFeed} from './support-live-client.js?v=customer-chat-20261206
 import {supportComposer,supportMessage,supportPendingMessage,highlightSupportMessage,supportUpdateBanner} from './support-chat-ui.js?v=sx-1';
 import {staffSupportAfterHours,supportProblemConfirmation} from './support-staff-display.js?v=support-design-a-1';
 import {supportOutbox} from './support-outbox.js?v=support-send-p-1';
-import {customerNotifications} from './support-customer-notify.js?v=chat-faq-2';
+import {customerNotifications} from './support-customer-notify.js?v=pf-1';
 import {orderChatCard,orderChatFeed,readChatBell,createNoticeMotion,createNoticeWave} from './order-chat-cards.js?v=sx-1';
 import {receiptVisible,createReadQueue} from './support-read-receipts.js?v=pl-1';
 import {playCheckoutSound} from '/checkout-sounds.js?v=bell-939-1';
@@ -77,6 +77,9 @@ export function mountPrivateSupport(host){
  const requested=new URLSearchParams(location.search).get('support');if(/^[a-f0-9-]{36}$/i.test(requested||'')){chosenThread=requested;link.href='/hesab?next='+encodeURIComponent('/?support='+requested);}
  const paymentReference=new URLSearchParams(location.search).get('paymentReference'),paymentHelp=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(paymentReference||'');
  if(paymentHelp&&!text.value){text.value='Ödəniş üzrə kömək lazımdır. Əməliyyat istinadı: '+paymentReference;syncSend();}
+ // An order's "Operatora yaz" only types the order number; the customer writes and sends the message.
+ const takeDraft=()=>{const note=window.MirpanelSupportDraft;if(typeof note!=='string'||!note||readOnly()||data.authenticated!==true)return;delete window.MirpanelSupportDraft;if(!text.value.includes(note.trim())){text.value=text.value.trim()?text.value.trimEnd()+'\n'+note:note;syncSend();}if(opened)requestAnimationFrame(()=>{text.focus({preventScroll:true});text.setSelectionRange(text.value.length,text.value.length);});};
+ window.addEventListener('mirpanel:support-draft',takeDraft);
  const previewNote=el('p','Müştəri kimi baxış · çat yalnız oxumaq üçündür.','support-private-status');previewNote.hidden=!readOnly();panel.insertBefore(previewNote,form);
  const notifications=customerNotifications(host,{call,start,getData:()=>data,askQuestion:question=>{
   if(readOnly())return;
@@ -295,12 +298,12 @@ export function mountPrivateSupport(host){
    if(data.accountId===accountId&&data.thread?.id===result.thread?.id)absorb(result);
   }catch{if(greetingCheckedFor===accountId)greetingCheckedFor=null;}
  }
- window.addEventListener('mirpanel:support-open',e=>{opened=e.detail===true;tick();placed=false;if(opened){requestAnimationFrame(place);void refresh().then(checkFirstOpen);}else{typing.clear();saveView();}});
+ window.addEventListener('mirpanel:support-open',e=>{opened=e.detail===true;tick();placed=false;if(opened){requestAnimationFrame(place);void refresh().then(()=>{takeDraft();return checkFirstOpen();});}else{typing.clear();saveView();}});
  area.addEventListener('scroll',()=>{recordScroll();if(scroll())fresh.hidden=true;mark();});
  window.addEventListener('online',()=>{receipts.wake();mark();void refresh();});document.addEventListener('visibilitychange',()=>{if(!document.hidden){receipts.wake();mark();void refresh();}});
  window.addEventListener('mirpanel:support-thread',event=>{const id=event.detail?.threadId;if(!/^[a-f0-9-]{36}$/i.test(id||''))return;const open=()=>{if(stopped)return;if(busy){setTimeout(open,100);return;}if(chosenThread!==id){messages.clear();data={thread:null,messages:[]};}chosenThread=id;jumpToLatest=true;void refresh();};open();});
  function resetView({keepGuestDraft=false}={}){
-  epoch++;life.abort();life=new AbortController();void notifications.accountChange();feed?.stop();feed=null;
+  delete window.MirpanelSupportDraft;epoch++;life.abort();life=new AbortController();void notifications.accountChange();feed?.stop();feed=null;
   data={thread:null,messages:[]};faq.reset();guestView=null;messages.clear();outbox.clear();position=null;placed=false;chosenThread='';
   guestGate(false);if(!keepGuestDraft){text.value='';extras.clear();}
   busy=false;startTask=null;receipts.reset();queuedReadSeq.clear();readOrderCards.clear();fresh.hidden=true;orderFeed.reset();clearView();render();
@@ -330,5 +333,5 @@ export function mountPrivateSupport(host){
    if(toggle.getAttribute('aria-expanded')!=='true')toggle.click();
   }
  }catch{}
- void faq.load();restoreView(undefined,{update:reopen==='update'});render();if(opened)requestAnimationFrame(place);void call('adopt',{}).catch(()=>{}).then(async()=>{await refresh();if(data.thread)connectFeed();void checkFirstOpen();if((requested||productRequestThread||paymentHelp)&&toggle.getAttribute('aria-expanded')!=='true')toggle.click();});
+ void faq.load();restoreView(undefined,{update:reopen==='update'});render();if(opened)requestAnimationFrame(place);void call('adopt',{}).catch(()=>{}).then(async()=>{await refresh();takeDraft();if(data.thread)connectFeed();void checkFirstOpen();if((requested||productRequestThread||paymentHelp)&&toggle.getAttribute('aria-expanded')!=='true')toggle.click();});
 }

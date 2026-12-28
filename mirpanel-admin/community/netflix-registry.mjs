@@ -1,5 +1,6 @@
 // "Netflix hesabları" registry: one Gmail = one stock group (latest group per account_key).
 // Rooms stay in the existing ready-stock tables; nothing here touches payments or the cart.
+import {profileSettingsInstalled,remindersOff,reminderAllowedSql} from './profile-settings.mjs';
 import crypto from 'node:crypto';
 import {bakuDate,shiftCalendarDays} from '../payment-order-lifecycle.mjs';
 
@@ -424,7 +425,9 @@ export function netflixReminderMail(stage,email,expiresOn){
 export async function sendNetflixReminders(pool,send,today=bakuDate()){
  const due=Object.entries(REMINDER_STAGES).map(([stage,s])=>[stage,shiftCalendarDays(today,s.offset)]);
  const scheduled=(await pool.query("select to_regclass('mirpanel_community.scheduled_renewals') present")).rows[0]?.present;
- const {rows}=await pool.query(`select x.stage,d.id delivery_id,o.id order_id,o.service_expires_on::text expires_on,u.email
+ // Switched off in the profile: nothing is claimed or logged, so the day simply passes.
+ const choices=await profileSettingsInstalled(pool);
+ const {rows}=await pool.query(`select x.stage,d.id delivery_id,l.user_id,o.id order_id,o.service_expires_on::text expires_on,u.email
   from unnest($1::text[],$2::date[]) x(stage,day)
   join public.payment_orders o on o.service_expires_on=x.day and to_jsonb(o)->>'plan_stopped_at' is null
    and (to_jsonb(o)->'plan_stop_snapshot'->>'kind') is distinct from 'netflix_monthly_conversion'
@@ -435,6 +438,7 @@ export async function sendNetflixReminders(pool,send,today=bakuDate()){
    and (o.payment_confirmed or o.status in ('approved','completed'))
    and o.status not in ('cancelled','canceled','rejected','expired','failed','refunded','returned')
    and to_jsonb(o)->>'fulfillment_cancellation' is null
+   ${choices?'and '+reminderAllowedSql('l.user_id'):''}
    and not exists(select 1 from ${LOG} g where g.stage=x.stage and g.delivery_id=d.id)`,[due.map(x=>x[0]),due.map(x=>x[1])]);
  let sent=0;
  for(const r of rows){
@@ -444,6 +448,7 @@ export async function sendNetflixReminders(pool,send,today=bakuDate()){
     where x.source_id=$2 and x.base_expires_on=$4 and x.state in ('paid_waiting','awaiting_delivery','delivered'))`:''}
    on conflict do nothing`,[r.stage,r.delivery_id,r.order_id,r.expires_on]);
   if(!claimed.rowCount)continue;
+  if((await remindersOff(pool,[r.user_id])).has(r.user_id)){await pool.query(`delete from ${LOG} where stage=$1 and delivery_id=$2 and sent_at is null`,[r.stage,r.delivery_id]);continue;}
   try{
    await send('order',{...netflixReminderMail(r.stage,r.email,r.expires_on),idempotencyKey:'netflix-reminder:'+r.stage+':'+r.delivery_id});
    await pool.query(`update ${LOG} set sent_at=now() where stage=$1 and delivery_id=$2`,[r.stage,r.delivery_id]);

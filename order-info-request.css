@@ -1,46 +1,29 @@
-.order-info-request{margin:0 0 12px;padding:12px;border-radius:14px;background:#2a2208;border:1px solid #6b5300;color:#ffe9a3;display:grid;gap:8px}
-.order-info-request-status{color:#ffd400}
+.order-info-request{margin:0 16px 14px;padding:13px 14px;border-radius:13px;background:#0f1013;border:1px solid #4a4320;color:#f4f5f7;display:grid;grid-template-columns:minmax(0,1fr);gap:9px;font:14.5px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-wrap:anywhere}
+.order-info-request>strong{color:#ffd21f;font-weight:600}
+.order-info-request[data-state="needs_info"]{background:#1b1113;border-color:#4a2529}
+.order-info-request[data-state="needs_info"]>strong{color:#ff9398}
 .order-info-request p{margin:0}
-.order-info-request-form{display:grid;gap:8px}
-.order-info-request-form label{display:grid;gap:4px;font-size:13px}
-.order-info-request-form input,.order-info-request-form textarea{font:inherit;padding:9px 10px;border-radius:10px;border:1px solid #4a4a4a;background:#111;color:#fff}
-.order-info-request-send{justify-self:start;background:#ffd400;color:#111;border:0;border-radius:10px;padding:9px 16px;font-weight:700;cursor:pointer}
-.order-info-request-error{color:#ff8a8a;min-height:0}
-.order-info-request-message{white-space:pre-line;overflow-wrap:anywhere}
-/* Sifarişlərim: "Şifrənizi yeniləyin" pill (orange) and the steps. */
-.browser-order-status[data-info-state="needs_info"]{background:#612630!important;color:#ffdce0!important;border-color:#78343d!important}
-.browser-order-status[data-info-state="delivery_waiting"]{background:#43370b!important;color:#ffe167!important}
-.browser-order-has-problem{border-color:#a7454a!important}
-.browser-order-has-problem [data-submitted-preparing]{display:none}
-.browser-order>.order-info-request{margin:10px 12px 0}
-.order-info-request[data-state="needs_info"]{background:#291517;border-color:#a7454a;color:#fff1f1}
-.order-info-request[data-state="needs_info"] .order-info-password-message{background:transparent;border:0;padding:0}
-.order-info-password-editor>summary{display:inline-flex;align-items:center;min-height:38px;cursor:pointer;border-radius:10px;padding:0 12px;background:#ffd84d;color:#17130a;font-weight:700}
-.order-info-password-editor[open]>summary{margin-bottom:8px}
+.order-info-request-form{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.order-info-request-form label{display:grid;gap:5px;font-size:13px;color:#9298a3}
+.order-info-request-form :is(input,textarea){box-sizing:border-box;width:100%;min-height:46px;padding:9px 13px;border-radius:12px;border:1px solid #30343c;background:#0c0d10;color:#fff;font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;outline:0}
+.order-info-request-form :is(input,textarea):focus{border-color:#ffd21f}
+.order-info-request-send,.order-info-password-editor>summary{display:inline-flex;align-items:center;justify-content:center;justify-self:start;min-height:42px;box-sizing:border-box;border:0;border-radius:21px;padding:0 18px;background:#ffd21f;color:#111;font:700 13.5px/1.2 system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer;list-style:none}
+.order-info-password-editor>summary::-webkit-details-marker{display:none}
+.order-info-password-editor[open]>summary{margin-bottom:10px;background:#1c1e23;color:#f4f5f7;border:1px solid #363a43}
+.order-info-request-send:disabled{opacity:.5;cursor:default}
+.order-info-request :is(button,summary):focus-visible{outline:2px solid #ffd21f;outline-offset:2px}
+.order-info-request-error{color:#ff7b81}
+.order-info-request-error:empty{display:none}
+.order-info-request-message{white-space:pre-line;color:#d5d8de}
 .order-info-request-steps{margin:4px 0 0;padding-left:20px;display:grid;gap:4px}
-.order-info-request-link{color:#7cc4ff;word-break:break-all}
-.order-info-request-send{min-height:44px;border:0;border-radius:12px;background:#ffd400;color:#17130a;font-weight:700;cursor:pointer}
-
-.order-info-request .order-info-password-message{white-space:pre-wrap;padding:12px;background:#351d22;border:1px solid #78343d;border-radius:10px;color:#f7d8db;overflow-wrap:anywhere}
-.order-info-request .order-info-password-message a{color:#8ac2ff;text-decoration:underline}
-.order-info-password-wait{margin:8px 0;padding:12px;border:1px solid #6b5422;border-radius:10px;background:#33290f;color:#ffe4a0}
-.order-info-password-badge{background:#612630!important;color:#ffdce0!important}
-.order-info-account{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;margin:0 0 10px;overflow-wrap:anywhere}
-.order-info-account dd{margin:0;font-weight:600}
-.order-info-password-eye{width:max-content;margin-top:3px}
-.order-info-password-control{display:flex;align-items:center;gap:6px}.order-info-password-control input{flex:1;min-width:0}.order-info-password-control button{flex:none;padding:6px 9px;border:1px solid #554d38;border-radius:8px;background:#1a1b1d;color:inherit;cursor:pointer}
-
-[data-spotify-correction] .spotify-correction-warning,
-[data-spotify-correction] .spotify-correction-sent{padding:12px;margin:8px 0;border:1px solid;border-radius:10px;overflow-wrap:anywhere}
-[data-spotify-correction] .spotify-correction-warning{background:#2a1416;border-color:#6b2a2e;color:#ffdbde}
-[data-spotify-correction] .spotify-correction-warning p{margin:4px 0}
-[data-spotify-correction] .spotify-correction-warning a{color:#4ea1ff;text-decoration:underline}
-[data-spotify-correction] .spotify-correction-form{grid-template-columns:minmax(0,1fr) auto;align-items:center;margin-top:10px}
-[data-spotify-correction] .spotify-correction-form input{min-width:0;min-height:44px;box-sizing:border-box}
-[data-spotify-correction] .spotify-correction-form .order-info-request-send{white-space:nowrap}
-[data-spotify-correction] .order-info-request-error{grid-column:1/-1;margin:0}
-[data-spotify-correction] .order-info-request-error:empty{display:none}
-[data-spotify-correction] .spotify-correction-wait{margin:8px 0 0;color:#ffe4a0;font-size:.875em}
-[data-spotify-correction="waiting"] dl .spotify-correction-password{color:#8a8f96;text-decoration:line-through}
-[data-spotify-correction="updated"] dl .spotify-correction-password{color:#3ddc84}
-[data-spotify-correction] .spotify-correction-sent{background:#10283a;border-color:#1f4d6e;color:#d0ebff}
+.order-info-request-link,.order-info-request a{color:#5aa2ff;text-decoration:underline;word-break:break-word}
+.order-info-password-control{display:flex;align-items:center;gap:8px}
+.order-info-password-control input{flex:1;min-width:0}
+.order-info-password-eye{flex:none;width:44px;height:44px;display:grid;place-items:center;padding:0;border:1px solid #363a43;border-radius:12px;background:#1c1e23;color:#b9bec8;cursor:pointer}
+/* The order's own badge says what is waited for. */
+.mpa .browser-order-status[data-info-state="needs_info"]{background:#331a1d;color:#ff9398}
+.mpa .browser-order-status[data-info-state="delivery_waiting"]{background:#2b2816;color:#ffd21f}
+.mpa .browser-order-has-problem{border-color:#7a3a41}
+.browser-order-has-problem [data-submitted-preparing]{display:none}
+.browser-order[open]>.browser-order-header+.order-info-request{margin-top:2px}
+@media(max-width:800px){.order-info-request{margin:0 13px 13px}}
