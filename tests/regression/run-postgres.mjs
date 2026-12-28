@@ -8,6 +8,7 @@ const checks=[
  ['--test','tests/regression/pf1-reminders.test.mjs'],
  ['--test','tests/regression/pf1-order-list.test.mjs'],
  ['--test','tests/regression/pf1-orders.test.mjs'],
+ ['--test','tests/regression/pf1-states.test.mjs'],
  ['--test','tests/regression/pf1-money.test.mjs'],
  ['--test','tests/regression/pf1-renewal.test.mjs'],
  ['--test','tests/regression/pf1-links.test.mjs'],
