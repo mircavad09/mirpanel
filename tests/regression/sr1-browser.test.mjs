@@ -10,11 +10,11 @@ const products=extractAdminState(readFileSync(new URL('../../app.js',import.meta
 const onSale=products.filter(p=>p.active!==false&&p.plans?.some(plan=>plan.active!==false&&Number(plan.price)>0));
 const inventory=()=>({products:products.map(p=>({productId:p.id,scope:'none',salesDisabled:false,plans:[]}))});
 const profile={user_id:'synthetic',name:'Nümunə',emailVerified:true};
-let site,browser;
+let site,browser,stateDelay=0;
 before(async()=>{
  site=await startSite({api:async(url,request)=>{
   if(url.pathname==='/api/payments/inventory')return json(inventory());
-  if(url.pathname==='/api/community/state'&&/signed=1/.test(request.headers.get('cookie')||''))return json({profile});
+  if(url.pathname==='/api/community/state'&&/signed=1/.test(request.headers.get('cookie')||'')&&await new Promise(r=>setTimeout(r,stateDelay,true)))return json({profile});
   if(url.pathname==='/api/payments/shop/terms'){
    const product=products.find(p=>p.id===url.searchParams.get('productId')),planIndex=Number(url.searchParams.get('planIndex')),plan=product.plans[planIndex];
    return json({items:[{productId:product.id,planIndex,planName:plan.label||'1 ay',unitCents:Math.round(plan.price*100),quantity:1,available:5,terms:'Sınaq şərti.',note:'',termsVersion:'synthetic',confirmationEnabled:true,
@@ -99,6 +99,30 @@ test('SR-1.8: the order button of every product on sale enters the site checkout
  await page.locator('.cart-entry-consent input').check();await page.getByRole('button',{name:'Təsdiqləyirəm'}).click();
  const phone=page.getByLabel('Telefon nömrəniz').first();await phone.fill('+994 00 000 00 00');assert.equal(await phone.evaluate(n=>n.required),true);
  assert.deepEqual(await page.evaluate(()=>window.opened),[]);assert.equal(context.pages().length,1);assert.deepEqual(errors,[]);
+ await context.close();
+});
+test('SR-1.8: a press survives an account refresh that replaces its session request',async()=>{
+ const start=onSale.find(p=>p.formFields?.some(f=>/telefon nömrəniz/i.test(f.label)));
+ const {page,context}=await open('/mehsul/'+start.seoSlug.replace(/-almaq$/,''),{signed:true});
+ try{
+  await page.waitForFunction(()=>window.refreshCommunityNav&&window.MirpanelInventory?.canOpenOrder(currentProduct,currentPlanIdx)&&!document.getElementById('pp-order-btn').disabled);
+  await page.waitForFunction(()=>sessionStorage.getItem('mirpanel.account.present')==='1');
+  stateDelay=600;
+  const asked=page.waitForRequest(r=>r.url().endsWith('/api/community/state'));
+  await page.locator('#pp-order-btn').click();await asked;
+  await page.evaluate(()=>import('/session-state.js?v=bounded-1').then(m=>m.invalidateCommunityState()));
+  await page.locator('dialog.cart-entry[open] .cart-entry-terms').waitFor({timeout:8000});
+ }finally{stateDelay=0;await context.close();}
+});
+test('SR-1.8: the next press opens its window even when a slow device reports the last closing late',async()=>{
+ const start=onSale.find(p=>p.formFields?.some(f=>/telefon nömrəniz/i.test(f.label)));
+ const {page,context}=await open('/mehsul/'+start.seoSlug.replace(/-almaq$/,''),{signed:true});
+ await page.waitForFunction(()=>sessionStorage.getItem('mirpanel.account.present')==='1'&&window.MirpanelInventory?.canOpenOrder(currentProduct,currentPlanIdx)&&!document.getElementById('pp-order-btn').disabled);
+ await page.evaluate(()=>window.addEventListener('close',event=>{if(event.late||!(event.target instanceof HTMLDialogElement))return;event.stopImmediatePropagation();const again=Object.assign(new Event('close'),{late:true}),dialog=event.target;setTimeout(()=>dialog.dispatchEvent(again),1500);},true));
+ const terms=page.locator('dialog.cart-entry[open] .cart-entry-terms');
+ for(let i=0;i<3;i++){await page.locator('#pp-order-btn').click();await terms.waitFor({timeout:8000});await page.locator('dialog.cart-entry[open] header button').click();}
+ await page.locator('#pp-order-btn').click();await terms.waitFor({timeout:8000});
+ await page.waitForTimeout(1700);assert.equal(await terms.isVisible(),true);assert.equal(await page.evaluate(()=>document.body.classList.contains('orderConfirmationActive')),true);
  await context.close();
 });
 test('SR-1.8: saved links of the retired route lead to the orders page',async()=>{

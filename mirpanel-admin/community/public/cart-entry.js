@@ -88,8 +88,10 @@ export async function startCartEntry(product,plan,{editLine=null,loadingDialog=n
   if(!r.ok)throw Object.assign(Error(d.error||'Saxlama təsdiqlənmədi. Yenidən cəhd edin.'),{status:r.status,code:d.code});
   return d;
  });
- const cleanup=()=>{life.abort();document.body.classList.remove('orderConfirmationActive');body.replaceChildren();values={};dialog.remove();if(current===dialog)current=null;};
- close.onclick=()=>{if(!working)dialog.close();};dialog.addEventListener('cancel',e=>{if(working)e.preventDefault();});dialog.addEventListener('close',cleanup,{once:true});
+ const cleanup=()=>{if(life.signal.aborted)return;life.abort();document.body.classList.remove('orderConfirmationActive');body.replaceChildren();values={};dialog.remove();if(current===dialog)current=null;};
+ // A slow phone reports "close" late. The window is released at once, so the next press opens its own (AGENTS 134).
+ const shut=()=>{if(dialog.open)dialog.close();cleanup();};
+ close.onclick=()=>{if(!working)shut();};dialog.addEventListener('cancel',e=>{if(working)e.preventDefault();});dialog.addEventListener('close',cleanup,{once:true});
  const button=(text,fn,primary=false)=>{const b=el('button',text,primary?'cart-entry-primary':'');b.type='button';b.onclick=fn;return b;};
  async function readDraftReceipt(payload){
   try{
@@ -141,7 +143,7 @@ export async function startCartEntry(product,plan,{editLine=null,loadingDialog=n
    if(!body.querySelector('button,input,select,textarea'))body.replaceChildren(button('Yenidən cəhd et',()=>commit(v),true));
   }return;}
   finally{working=false;}
-  pendingDraft=null;if(dialog.open)dialog.close();else cleanup();
+  pendingDraft=null;shut();
   if(onSaved)onSaved();else ready.open();
  }
  function fields(){
@@ -303,7 +305,7 @@ export async function startCartEntry(product,plan,{editLine=null,loadingDialog=n
   if(display.note)text.append(el('p',display.note));
   const footer=el('footer',null,'cart-warning-footer'),label=el('label',null,'cart-entry-consent'),check=el('input');check.type='checkbox';
   label.append(check,el('span',game?'Oxudum və təsdiqlədim':'Xəbərdarlığı oxudum və qəbul edirəm'));
-  const cancel=button('Ləğv et',()=>{if(!working)dialog.close();}),next=button(game?'Növbəti':'Təsdiqləyirəm',async()=>{
+  const cancel=button('Ləğv et',()=>{if(!working)shut();}),next=button(game?'Növbəti':'Təsdiqləyirəm',async()=>{
    if(!check.checked||working)return;working=true;next.disabled=cancel.disabled=true;error.textContent='';
    try{activeQuote=display;working=false;await fields();}
    finally{working=false;next.disabled=!check.checked;cancel.disabled=false;}
