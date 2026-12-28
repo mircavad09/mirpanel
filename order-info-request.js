@@ -3,7 +3,7 @@
 // input with "Davam et". The server checks the owner, the status and the rate limit. Not cancelled.
 (()=>{
  if(window.mirpanelOrderInfoRequest)return;window.mirpanelOrderInfoRequest=true;
- if(!document.querySelector('link[data-order-info-css]')){const l=document.createElement('link');l.rel='stylesheet';l.href='/order-info-request.css?v=order-problem-o2-1';l.dataset.orderInfoCss='';document.head.append(l);}
+ if(!document.querySelector('link[data-order-info-css]')){const l=document.createElement('link');l.rel='stylesheet';l.href='/order-info-request.css?v=pf-1';l.dataset.orderInfoCss='';document.head.append(l);}
  const LABELS={password:['Yeni şifrə','password','new-password'],email:['Yeni e-poçt ünvanı','email','email'],code:['Təsdiq kodu','code','one-time-code']};
  let requests=[],loaded=false,busy=false,loading=false,loadAgain=false,accountKey,epoch=0;
  const originalPills=new WeakMap();
@@ -33,7 +33,7 @@
   const wrap=el('section','order-info-request');wrap.dataset.infoRequest=req.orderId;wrap.dataset.state=req.customerStatus||req.status;wrap.setAttribute('aria-live','polite');
   const password=req.reason==='password',spotify=password&&req.spotify;
   wrap.dataset.requestId=req.id;
-  wrap.append(el('strong',null,(password?'🔑 ':'')+(req.reasonLabel||req.statusLabel)));
+  wrap.append(el('strong',null,req.reasonLabel||req.statusLabel));
   if(req.customerStatus==='delivery_waiting'||req.status==='customer_updated'){
    wrap.append(el('p','order-info-request-done',password?'Şifrəniz göndərildi, əməkdaşlarımız yoxlayır.':'Məlumatınız göndərildi. Sifarişiniz təhvil gözləyir.'));return wrap;
   }
@@ -50,16 +50,16 @@
   for(const f of fields){const [fallback,name,auto]=LABELS[f]||[f,f,'off'];const label=f==='email'&&password?'Yeni e-poçt ünvanı (istəyə bağlı)':spotify?'Yeni Spotify şifrəniz':fallback;const l=el('label',null,label),i=el('input');i.name=name;i.setAttribute('aria-label',label);i.type=name==='email'?'email':'text';i.autocomplete=auto;i.maxLength=200;i.required=!(f==='email'&&password);i.spellcheck=false;i.autocapitalize='off';l.append(i);
    if(password&&f==='password'){
     i.type='password';
-    const eye=el('button','order-info-password-eye','👁');eye.type='button';eye.setAttribute('aria-label','Şifrəni göstər');
+    const eye=el('button','order-info-password-eye');eye.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';eye.type='button';eye.setAttribute('aria-label','Şifrəni göstər');
     eye.onclick=()=>{i.type=i.type==='text'?'password':'text';eye.setAttribute('aria-label',i.type==='text'?'Şifrəni gizlət':'Şifrəni göstər');};const control=el('span','order-info-password-control');control.append(i,eye);l.append(control);
    }
    form.append(l);}
   if(!fields.length){const note=el('textarea');note.name='note';note.maxLength=500;note.rows=2;note.placeholder='Qeyd';form.append(note);}
-  const send=el('button','order-info-request-send',password?'✓ Göndər':'Davam et');send.type='submit';form.append(error,send);
+  const send=el('button','order-info-request-send',password?'Göndər':'Davam et');send.type='submit';form.append(error,send);
   bindSubmit(form,req,send,error,password);
   if(password){
    const editor=el('details','order-info-password-editor');
-   editor.append(el('summary',null,'🔑 Şifrəni yenilə'),form);wrap.append(editor);
+   editor.append(el('summary',null,'Şifrəni yenilə'),form);wrap.append(editor);
   }else wrap.append(form);
   return wrap;
  }

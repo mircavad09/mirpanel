@@ -1,14 +1,18 @@
+import {safeOrderImage} from '../order-artwork.mjs';
 const integer=v=>v!==null&&v!==undefined&&v!==''&&Number.isSafeInteger(Number(v))&&Number(v)>=0?Number(v):null;
 
 const key=value=>{const d=new Date(value);return Number.isFinite(d.getTime())?new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Baku',year:'numeric',month:'2-digit'}).format(d):null;};
 function distribute(total,weights){const sum=weights.reduce((a,b)=>a+b,0);if(!sum)return weights.map((_,i)=>i===0?total:0);const values=weights.map(w=>Math.floor(total*w/sum));let remainder=total-values.reduce((a,b)=>a+b,0);for(const {i}of weights.map((w,i)=>({i,r:total*w/sum-values[i]})).sort((a,b)=>b.r-a.r||a.i-b.i)){if(!remainder)break;values[i]++;remainder--;}return values;}
+// Old and catalog spellings of the shop's own sections. An English key is never shown.
+const categoryNames={subscriptions:'Rəqəmsal abunəliklər',subscription:'Rəqəmsal abunəliklər',design:'Dizayn proqramları',games:'Oyunlar',game:'Oyunlar',ai:'Süni intellekt',software:'Proqramlar',licenses:'Proqram lisenziyaları',marketing:'Marketinq',other:'Digər',digital:'Rəqəmsal məhsullar',education:'Təhsil',music:'Musiqi',streaming:'Film və serial',vpn:'VPN',tokens:'MirPanel tokenləri',gift:'Hədiyyə kartları'};
+const localName=(name,key)=>categoryNames[String(name).trim().toLowerCase()]||(/^[a-z][a-z0-9_-]*$/.test(String(name).trim())?categoryNames[String(key??'').toLowerCase()]||'Digər':name);
 function category(product,data,line){
  const sources=[product?.category,product?.categoryId,line.category,product?.categoryName,line.categoryName];
  const normalize=value=>String(value??'').trim().toLocaleLowerCase('az');
  for(const source of sources){
   const values=(typeof source==='object'&&source?[source.id,source.key,source.name,source.title]:[source]).map(normalize).filter(Boolean);
   const found=(data.categories||[]).find(item=>[item.key,item.id,item.name,item.title].some(value=>values.includes(normalize(value))));
-  if(found?.title||found?.name)return found.title||found.name;
+  if(found?.title||found?.name)return localName(found.title||found.name,found.key??found.id);
  }
  return 'Digər';
 }
@@ -23,13 +27,13 @@ export function buildExpenseReport(rows,data={},now=new Date()){
   const snapshot=o.snapshot||{},raw=snapshot.cartVersion===2&&Array.isArray(snapshot.items)&&snapshot.items.length?snapshot.items:[{productId:o.product_id,title:o.product_title,planName:o.plan_name,quantity:o.quantity||1,unitCents:Math.round(gross/(o.quantity||1)),sourcePlanKey:snapshot.sourcePlanKey,planIndex:o.plan_id,...(snapshot.oldUnitCents!=null?{oldUnitCents:snapshot.oldUnitCents}:{})}];
   const lines=raw.map((x,index)=>{const quantity=integer(x.quantity)||1,unit=integer(x.unitCents),saved=(o.lineSnapshots||[]).filter(s=>String(s.product_id)===String(x.productId)&&String(s.plan_id)===String(x.planIndex??o.plan_id));const historical=saved.find(s=>s.snapshot?.lineId&&s.snapshot.lineId===x.lineId)||saved[0];const old=integer(x.oldUnitCents)??integer(historical?.snapshot?.oldUnitCents);const product=(data.products||[]).find(p=>String(p.id)===String(x.productId));const planKey=x.sourcePlanKey||historical?.snapshot?.sourcePlanKey;let planIndex=planKey?product?.plans?.findIndex(p=>[p.id,p.key,p.planKey].some(k=>k!=null&&String(k)===String(planKey))):-1;
    if(planIndex<0)planIndex=product?.plans?.findIndex(p=>[p.label,p.name].includes(x.planName))??-1;
-   return {index,productId:String(x.productId||''),title:x.title||o.product_title||'Məhsul',plan:x.planName||o.plan_name||'',quantity,weight:unit===null?0:unit*quantity,old,unit,category:category(product,data,x),buyUrl:product&&product.active!==false&&product.plans?.some(p=>p.active!==false)&&(planIndex<0||product.plans[planIndex]?.active!==false)?'/mehsul/'+encodeURIComponent(product.slug||product.id)+(planIndex>=0?'?plan='+planIndex:''):null};});
+   return {index,image:safeOrderImage(x.image||(raw.length===1?snapshot.image:''))||safeOrderImage(product?.image),productId:String(x.productId||''),title:x.title||o.product_title||'Məhsul',plan:x.planName||o.plan_name||'',quantity,weight:unit===null?0:unit*quantity,old,unit,category:category(product,data,x),buyUrl:product&&product.active!==false&&product.plans?.some(p=>p.active!==false)&&(planIndex<0||product.plans[planIndex]?.active!==false)?'/mehsul/'+encodeURIComponent(product.slug||product.id)+(planIndex>=0?'?plan='+planIndex:''):null};});
   const amounts=distribute(gross,lines.map(x=>x.weight));const cancellation=o.cancellation,knownLineRefunds=Array.isArray(cancellation?.lines)&&integer(cancellation.refundCents)===refund&&refund>0?lines.map(x=>{const r=cancellation.lines.find(r=>Number(r.index)===x.index);return Math.min(amounts[x.index],integer(r?.cents)??(integer(r?.quantity)||0)*(x.unit||0));}):null;
   const refunds=knownLineRefunds&&knownLineRefunds.reduce((a,b)=>a+b,0)===refund?knownLineRefunds:distribute(refund,amounts);
   const date=o.paidAt||o.created_at,bucket=key(date);if(!bucket)continue;
   const countedProducts=new Set();let orderDiscount=0;for(const line of lines){line.cents=amounts[line.index]-refunds[line.index];line.refundedCents=refunds[line.index];delete line.weight;const retained=amounts[line.index]?line.cents/amounts[line.index]:1;
    if(line.cents>0||gross===0){if(line.old!==null&&line.unit!==null&&line.unit*line.quantity===amounts[line.index]){discountKnown++;orderDiscount+=Math.round(Math.max(0,line.old-line.unit)*line.quantity*retained);}else discountMissing++;
-    groups.set(line.category,(groups.get(line.category)||0)+line.cents);const id=JSON.stringify([line.productId,line.title,line.plan]);const t=top.get(id)||{productId:line.productId,title:line.title,plan:line.plan,cents:0,count:0,buyUrl:line.buyUrl};t.cents+=line.cents;if(!countedProducts.has(id)){t.count++;countedProducts.add(id);}top.set(id,t);
+    groups.set(line.category,(groups.get(line.category)||0)+line.cents);const id=JSON.stringify([line.productId,line.title,line.plan]);const t=top.get(id)||{productId:line.productId,title:line.title,plan:line.plan,cents:0,count:0,image:line.image,buyUrl:line.buyUrl};if(!t.image)t.image=line.image;t.cents+=line.cents;if(!countedProducts.has(id)){t.count++;countedProducts.add(id);}top.set(id,t);
    }delete line.old;delete line.unit;
   }
   discount+=orderDiscount;const savedFee=integer(o.feeCents);if(savedFee!==null&&o.feeSource){feeKnown++;fee+=Math.round(savedFee*(gross?net/gross:1));if(!['provider','provider_confirmed','settlement'].includes(o.feeSource))feeEstimated=true;}else feeMissing++;

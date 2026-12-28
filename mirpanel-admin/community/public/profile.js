@@ -1,159 +1,296 @@
 import {tierLabel} from '/community-assets/tier-labels.js';
 import {avatarStickers,stickerUrl} from './avatar-stickers.js';
-import {mountMarketingPreference} from './marketing-preferences.js?v=consent-1';
-export async function renderProfile({app,state,api,el,button,link,alert,avatars,money,readOnly=false}){
- document.body.classList.add('profile-screen');document.title='Profilim | MirPanel';if(!document.querySelector('link[href*="/community-assets/profile.css"]'))document.head.append(el('link',{rel:'stylesheet',href:'/community-assets/profile.css?v=profile-contact-1'}));
- if(!document.querySelector('link[data-profile-avatar-css]'))document.head.append(el('link',{rel:'stylesheet',href:'/community-assets/profile-avatar.css','data-profile-avatar-css':'','data-shell-persistent':''}));
- let p=state.profile,busy=false,uploading=false;const error=alert(),status=alert();
- let dirty=false;const protect=e=>{if(dirty||busy||uploading){e.preventDefault();e.returnValue='';}};const guard=()=>window[dirty||busy||uploading?'addEventListener':'removeEventListener']('beforeunload',protect);
- const leave=e=>{if(busy||uploading){e.preventDefault();status.textContent='Saxlanma tamamlanana qədər gözləyin.';}else if(dirty){e.preventDefault();status.textContent='Saxlanmamış dəyişikliklər var. Yadda saxlayın və ya “Ləğv et” seçin.';editor.open=true;}};
- let copyTimer,disposeMarketing;
- window.addEventListener('mirpanel:before-navigate',leave);window.mirpanelProfileDispose=()=>{disposeMarketing?.();clearTimeout(copyTimer);window.dispatchEvent(new CustomEvent('mirpanel:profile-support-slot',{detail:null}));window.removeEventListener('beforeunload',protect);window.removeEventListener('mirpanel:before-navigate',leave);};
- const image=()=>el('span',{class:'profile-avatar-photo'},p.avatarUrl?el('img',{src:p.avatarUrl,alt:'Avatar'}):avatars[p.avatar]||avatars[0]);
- const avatar=button('',()=>openAvatarPicker());avatar.className='profile-avatar';avatar.setAttribute('aria-label','Avatar şəklini dəyiş');avatar.setAttribute('aria-haspopup','dialog');avatar.append(image());
- const cover=el('div',{class:'profile-cover'}),name=el('h1',{},p.display_name),badge=p.isOwner?el('span',{class:'profile-tier'},'Admin'):p.tier.id==='standard'?null:el('span',{class:'profile-tier tier-'+p.tier.id},tierLabel(p.tier.id));
- const vector=items=>{const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');for(const [k,v]of Object.entries({viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':1.8,'aria-hidden':'true'}))svg.setAttribute(k,v);for(const [tag,attrs]of items){const child=document.createElementNS(svg.namespaceURI,tag);for(const[k,v]of Object.entries(attrs))child.setAttribute(k,v);svg.append(child);}return svg;};
- const camera=el('span',{class:'profile-camera','aria-hidden':'true'},vector([['path',{d:'M8 5l2-2h4l2 2h4v15H4V5z'}],['circle',{cx:12,cy:12,r:4}]]));
- const contactStatus=el('span',{class:'profile-contact-status',role:'status','aria-live':'polite'});
- const copyIcon=()=>vector([['rect',{x:8,y:8,width:12,height:12,rx:2}],['path',{d:'M16 8V4H4v12h4'}]]);
- const copyContact=(label,value)=>{
-  const control=button('',async()=>{
-   clearTimeout(copyTimer);contactStatus.textContent='';
-   try{
-    await navigator.clipboard.writeText(String(value));
-    if(!contactStatus.isConnected)return;
-    contactStatus.textContent='Kopyalandı';
-   }catch{if(contactStatus.isConnected)contactStatus.textContent='Kopyalama alınmadı.';}
-   copyTimer=setTimeout(()=>{contactStatus.textContent='';},2200);
-  });
-  control.className='profile-contact-copy';control.setAttribute('aria-label',label);control.title=label;
-  control.disabled=!value;control.append(copyIcon());return control;
- };
- const contact=el('div',{class:'profile-heading-group'},name,
-  el('div',{class:'profile-contact-row profile-email-row'},el('span',{class:'profile-email'},p.email||'—'),copyContact('E-poçtu kopyala',p.email)),
-  el('div',{class:'profile-contact-row profile-number-row'},el('span',{},'Müştəri ID-si · '+(p.member_number?'#'+p.member_number:'—')),copyContact('Müştəri ID-sini kopyala',p.member_number)),
-  badge,contactStatus);
- const greeting=el('strong',{class:'profile-greeting'});
- const paint=()=>{avatar.replaceChildren(image());const art=p.isOwner?'admin':{bronze:'secilmis',silver:'elit',gold:'gold',vip:'vip'}[p.tier.id];if(art)avatar.append(el('img',{class:'profile-avatar-art',src:'/community-assets/'+art+'-avatar.png',alt:''}));avatar.append(camera);cover.style.backgroundImage=p.coverUrl?`url("${p.coverUrl}")`:'';name.textContent=p.display_name;greeting.textContent='Salam, '+(p.first_name||p.display_name.split(' ')[0])+'!';};
- const editor=el('details',{class:'profile-editor'}),summary=el('summary',{role:'button','aria-label':'Profili redaktə et'},'Profili redaktə et'),form=el('form',{class:'profile-edit-form'}),first=el('input',{value:p.first_name??p.display_name.split(' ')[0],required:true,maxlength:40,autocomplete:'given-name'}),last=el('input',{value:p.last_name??p.display_name.split(' ').slice(1).join(' '),maxlength:40,autocomplete:'family-name'});
- const email=el('input',{value:p.email,type:'email',readonly:true}),phone=el('input',{value:p.phone||'',type:'tel',placeholder:'+994 …',autocomplete:'tel'});
- const social={};for(const key of ['instagram','facebook','tiktok'])social[key]=el('input',{type:'url',value:p.social_links?.[key]||'',placeholder:'https://'+key+'.com/…'});
- const field=(title,input)=>el('label',{},title,input),save=el('button',{type:'submit',class:'primary'},'Yadda saxla'),cancel=button('Ləğv et',()=>{if(!busy){dirty=false;guard();reset();savedValues=values();editor.open=false;}});
- form.append(el('div',{class:'profile-names'},field('Ad',first),field('Soyad',last)),field('E-poçt',email),el('p',{class:'muted'},'Google giriş e-poçtu burada dəyişdirilmir. Hesab səlahiyyətləri dəyişmir.'),field('Telefon nömrəsi (ölkə kodu ilə)',phone),el('p',{class:'muted'},'Telefon təsdiqlənməyib.'),...Object.entries(social).map(([key,input])=>field(key[0].toUpperCase()+key.slice(1),input)),error,el('div',{class:'profile-form-actions'},cancel,save));editor.append(summary,form);
- const reset=()=>{first.value=p.first_name??p.display_name.split(' ')[0];last.value=p.last_name??p.display_name.split(' ').slice(1).join(' ');phone.value=p.phone||'';for(const key in social)social[key].value=p.social_links?.[key]||'';error.textContent='';};
- const values=()=>JSON.stringify([...form.querySelectorAll('input')].map(i=>i.value));let savedValues=values();form.addEventListener('input',()=>{dirty=values()!==savedValues;guard();});
- summary.addEventListener('click',()=>{if(!editor.open&&!dirty){reset();savedValues=values();}});
- const open=()=>{if(!editor.open){if(!dirty){reset();savedValues=values();}editor.open=true;}editor.scrollIntoView({block:'nearest'});};
- form.onsubmit=async e=>{e.preventDefault();if(busy||!form.reportValidity())return;busy=true;guard();save.disabled=true;cancel.disabled=true;error.textContent='';try{p=await api('/api/community/profile',{firstName:first.value,lastName:last.value,phone:phone.value,socialLinks:Object.fromEntries(Object.entries(social).map(([k,v])=>[k,v.value]))});state.profile=p;paint();dirty=false;savedValues=values();editor.open=false;status.textContent='Yadda saxlanıldı.';window.dispatchEvent(new CustomEvent('mirpanel:profile-updated',{detail:p}));}catch(e){error.textContent=e.message;}finally{busy=false;guard();save.disabled=false;cancel.disabled=false;}};
- const avatarInput=el('input',{type:'file',accept:'image/jpeg,image/png,image/webp',hidden:true,'aria-label':'Avatar faylı'}),coverInput=el('input',{type:'file',accept:'image/jpeg,image/png,image/webp',hidden:true,'aria-label':'Cover faylı'});
- const avatarDialog=el('dialog',{class:'profile-avatar-picker','aria-labelledby':'profile-avatar-title'});
- const avatarFeedback=el('p',{class:'profile-avatar-feedback',role:'status'});
- const stickerGrid=el('fieldset',{class:'profile-avatar-options'},el('legend',{},'MirPanel stikerləri'));
- const gallery=button('Qalereyadan seç',()=>{avatarFeedback.textContent='';avatarInput.click();});
- const openStickers=button('MirPanel stikerləri',()=>{
-  if(!stickerGrid.querySelector('input'))for(const [id,label] of Object.entries(avatarStickers)){
-   const radio=el('input',{type:'radio',name:'profile-avatar-sticker',value:id});
-   radio.checked=p.avatarUrl===stickerUrl(id);
-   stickerGrid.append(el('label',{},radio,el('img',{src:stickerUrl(id),alt:'',width:64,height:64}),el('span',{},label)));
-  }
-  stickerPanel.hidden=false;openStickers.setAttribute('aria-expanded','true');
-  stickerSave.disabled=!stickerGrid.querySelector(':checked');
-  (stickerGrid.querySelector(':checked')||stickerGrid.querySelector('input'))?.focus();
+import {initMarketingPreferences} from './marketing-preferences.js?v=consent-1';
+import {pushObstacle,currentSubscription,subscribeDevice,pushChanged} from './push-device.js?v=pf-1';
+import {node,glyph,button as pill,linkTo,money,when,pictureNode,openSheet,sheetActions,toast,copyText} from './account-kit.js?v=pf-1';
+
+const presets=[['gold','Qızılı'],['blue','Göy'],['red','Qırmızı'],['site','Sayt fonu']],levelIds=['standard','bronze','silver','gold','vip'];
+const frames={bronze:'secilmis',silver:'elit',gold:'gold',vip:'vip'},stickerOrder=['pinqvin','robot','pisik','bayqus','ayi'];
+const socials=[['instagram','ig','instagram.com/adınız','Instagram'],['facebook','fb','facebook.com/adınız','Facebook'],['tiktok','tt','tiktok.com/@adınız','TikTok']];
+const aboutLimit=300,imageTypes='image/jpeg,image/png,image/webp',imageLimit=5242880;
+const letters=value=>[...value].length,go=href=>window.MirpanelNavigation?window.MirpanelNavigation.go(href):location.assign(href);
+export const daysLeft=days=>days===0?'Bu gün bitir':days+' gün qaldı';
+
+export async function renderProfile({app,state,api,readOnly=false,overview,logout}){
+ document.title='Profilim | MirPanel';
+ const life=new AbortController(),signal=life.signal;
+ let p=state.profile,busy=false,dirty=false,disposeMarketing=null;
+ const locked=n=>{if(readOnly)n.setAttribute('data-view-disabled','');return n;};
+ const changed=next=>{p=next;state.profile=next;paint();window.dispatchEvent(new CustomEvent('mirpanel:profile-updated',{detail:next}));};
+
+ /* Unsaved text: leaving the page or the section asks first. */
+ const protect=e=>{if(dirty||busy){e.preventDefault();e.returnValue='';}};
+ const guard=()=>window[dirty||busy?'addEventListener':'removeEventListener']('beforeunload',protect);
+ window.addEventListener('mirpanel:before-navigate',e=>{
+  if(!busy&&!dirty)return;
+  e.preventDefault();showEditor();
+  say.textContent=busy?'Saxlanma tamamlanana qədər gözləyin.':'Saxlanmamış dəyişikliklər var. Yadda saxlayın və ya “Ləğv et” seçin.';
+ },{signal});
+ window.mirpanelProfileDispose=()=>{disposeMarketing?.();window.removeEventListener('beforeunload',protect);life.abort();};
+
+ /* Top card */
+ const photo=()=>p.avatarUrl?node('img',{src:p.avatarUrl,alt:''}):glyph('usr',44,1.4);
+ const coverClass=preset=>'mpa-cover-'+preset;
+ const paintCover=(target,base,preset,url)=>{target.className=base+(url?'':' '+coverClass(preset||'gold'));target.style.backgroundImage=url?'url("'+url+'")':'';};
+ const cover=node('div',{class:'mpa-cov'}),changeCover=locked(pill('',()=>openCover(),'mpa-b','img'));
+ changeCover.setAttribute('aria-label','Üzlüyü dəyiş');changeCover.setAttribute('aria-haspopup','dialog');changeCover.append(node('span',{},'Üzlüyü dəyiş'));
+ const coverArt=node('div'),avatar=locked(pill('',()=>openAvatar(),'mpa-av'));
+ avatar.setAttribute('aria-label','Profil şəklini dəyiş');avatar.setAttribute('aria-haspopup','dialog');
+ const name=node('h1'),copyId=pill('ID: '+(p.member_number||'—'),async()=>{try{await copyText(String(p.member_number));toast('ID kopyalandı');}catch{toast('Kopyalama alınmadı');}},'mpa-id');
+ copyId.append(glyph('copy',14));copyId.setAttribute('aria-label','ID-ni kopyala: '+(p.member_number||'—'));copyId.disabled=!p.member_number;
+ function paint(){
+  paintCover(cover,'mpa-cov',p.coverPreset,p.coverUrl);
+  const art=p.isOwner?'admin':frames[p.tier.id];
+  avatar.className='mpa-av'+(art?' art':'');
+  avatar.replaceChildren(photo(),art?node('img',{class:'mpa-art',src:'/community-assets/'+art+'-avatar.webp',alt:'',width:360,height:360}):'',node('i',{},glyph('cam',15,2)));
+  const crown=glyph('crown',13,2);
+  name.replaceChildren(p.display_name,node('span',{class:'mpa-tag y'},crown,p.isOwner?'Admin':tierLabel(p.tier.id)));
+ }
+ cover.append(changeCover);paint();
+ const hero=node('section',{class:'mpa-c'},cover,node('div',{class:'mpa-who'},avatar,
+  node('div',{class:'mpa-nm'},name,node('p',{class:'mpa-m'},node('span',{},p.email||'—'),copyId)),
+  locked(pill('Redaktə et',()=>{showEditor(true);},'mpa-b','pen'))));
+
+ /* Four numbers, each from the function its own section uses */
+ const stat=(icon,label,href)=>{const value=node('b',{},node('span',{class:'mpa-wait','aria-label':'Yüklənir'}));return {value,card:node('a',{class:'mpa-st',href},node('span',{class:'mpa-q'},glyph(icon,19)),node('span',{class:'mpa-x'},node('span',{class:'mpa-m'},label),value))};};
+ const orders=stat('box','Sifariş','/profil?tab=sifarislerim'),active=stat('cal','Aktiv abunəlik','/profil?tab=abuneliklerim'),month=stat('bar','Bu ay xərc','/profil?tab=xerclerim');
+ const balance=node('b',{},Number.isSafeInteger(p.balanceCents)?money(p.balanceCents):node('span',{class:'mpa-wait'}));
+ const stats=node('div',{class:'mpa-sts'},
+  node('div',{class:'mpa-st mpa-bal'},node('a',{class:'mpa-bal-link',href:'/profil?tab=odenislerim','aria-label':'Balans, ödənişlərə bax'},node('span',{class:'mpa-q'},glyph('wal',20)),node('span',{class:'mpa-x'},node('span',{class:'mpa-m'},'Balans'),balance)),
+   locked(linkTo('Artır','/balans','mpa-b y','plus'))),orders.card,active.card,month.card);
+
+ /* Editor: open by default, inside the page */
+ const field=(title,control,...more)=>node('label',{class:'mpa-fl'},title,control,...more);
+ const input=attrs=>node('input',{class:'mpa-in',...attrs});
+ const box=(...parts)=>node('span',{class:'mpa-ip'},...parts);
+ const first=input({required:true,maxlength:40,autocomplete:'given-name'}),last=input({maxlength:40,autocomplete:'family-name'});
+ const email=input({type:'email',readonly:true}),phone=input({type:'tel',inputmode:'tel',autocomplete:'tel',placeholder:'50 123 45 67'}),prefix=node('b',{},'+994');
+ const verified=node('span',{class:'mpa-mailstate'});
+ const link=Object.fromEntries(socials.map(([key,,hint,label])=>[key,input({type:'text',inputmode:'url',autocapitalize:'none',autocomplete:'off',spellcheck:'false',placeholder:hint,'aria-label':label})]));
+ const hasAbout=typeof p.about==='string',about=node('textarea',{class:'mpa-in',rows:2,placeholder:'Özünüz haqqında qısa yazın'}),count=node('span',{class:'mpa-m mpa-count','aria-hidden':'true'});
+ // A number of another country keeps its own code; only Azerbaijani numbers are shown after +994.
+ const shownPhone=value=>value?.startsWith('+994')?value.slice(4).replace(/^(\d{2})(\d{3})(\d{2})(\d{2})$/,'$1 $2 $3 $4'):value||'';
+ const paintPrefix=()=>{prefix.hidden=/^\s*(\+|00)/.test(phone.value);};
+ const countAbout=()=>{const n=letters(about.value);count.textContent=n+' / '+aboutLimit;count.classList.toggle('mpa-red',n>aboutLimit);};
+ const error=node('p',{class:'mpa-err',role:'alert'}),say=node('p',{class:'mpa-say',role:'status'});
+ const values=()=>JSON.stringify([first,last,phone,...Object.values(link),about].map(i=>i.value));let saved='';
+ function reset(){
+  first.value=p.first_name??p.display_name.split(' ')[0];last.value=p.last_name??p.display_name.split(' ').slice(1).join(' ');
+  email.value=p.email||'';phone.value=shownPhone(p.phone);for(const key in link)link[key].value=(p.social_links?.[key]||'').replace(/^https:\/\//,'');
+  about.value=p.about||'';error.textContent='';say.textContent='';paintPrefix();countAbout();saved=values();dirty=false;guard();
+ }
+ const verify=pill('Təsdiqlə',async()=>{verify.disabled=true;error.textContent='';try{await confirmEmail();}catch(e){error.textContent=e.message;}finally{verify.disabled=false;}},'mpa-link');
+ async function confirmEmail(){const {requestEmailConfirmation}=await import('/community-assets/auth-forms.js?v=code-queue-20261130');if(!signal.aborted)await requestEmailConfirmation();}
+ if(p.emailVerified===false){verify.setAttribute('aria-label','E-poçtu təsdiqlə');verify.textContent='E-poçtu təsdiqlə';verified.append(readOnly?node('em',{class:'mpa-yellow'},'Təsdiqlənməyib'):verify);}
+ else verified.append(node('em',{class:'mpa-green'},glyph('ok',15),'Təsdiqlənib'));
+ const save=node('button',{type:'submit',class:'mpa-b y'},'Yadda saxla'),cancel=pill('Ləğv et',()=>{if(!busy){reset();editor.open=false;}});
+ const form=node('form',{class:'mpa-ob',novalidate:true},
+  node('div',{class:'mpa-n2 pair'},field('Adınız',box(first)),field('Soyadınız',box(last))),
+  node('div',{class:'mpa-n2'},field('E-poçt',box(email,verified)),field('Telefon nömrəsi',box(prefix,phone))),
+  node('div',{class:'mpa-fl'},'Sosial şəbəkələr',node('div',{class:'mpa-n3'},socials.map(([key,icon])=>box(glyph(icon,17),link[key])))),
+  hasAbout?field('Haqqınızda',node('span',{class:'mpa-area'},about),count):null,error,say,
+  readOnly?null:sheetActions(cancel,save));
+ const summary=node('summary',{class:'mpa-oh'},node('span',{class:'mpa-yellow'},glyph('pen')),node('span',{class:'mpa-x'},node('b',{},readOnly?'Profil məlumatları':'Profili redaktə et')),node('span',{class:'mpa-arr'},glyph('dn')));
+ const editor=node('details',{class:'mpa-c mpa-editor',open:true},summary,form);
+ if(readOnly)for(const control of form.querySelectorAll('input,textarea'))control.readOnly=true;
+ function showEditor(focus){editor.open=true;if(focus===true){editor.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});first.focus({preventScroll:true});}}
+ form.addEventListener('input',e=>{if(e.target===phone)paintPrefix();if(e.target===about)countAbout();say.textContent='';dirty=values()!==saved;guard();});
+ form.addEventListener('submit',async e=>{
+  e.preventDefault();if(busy||readOnly)return;error.textContent='';say.textContent='';
+  if(!first.value.trim()){error.textContent='Adınızı yazın.';first.focus();return;}
+  if(hasAbout&&letters(about.value)>aboutLimit){error.textContent='“Haqqınızda” ən çox '+aboutLimit+' simvol ola bilər.';about.focus();return;}
+  busy=true;guard();save.disabled=cancel.disabled=true;
+  const body={firstName:first.value,lastName:last.value,...(phone.value.trim()===shownPhone(p.phone)?{}:{phone:phone.value.trim()}),socialLinks:Object.fromEntries(Object.entries(link).map(([key,i])=>[key,i.value.trim()])),...(hasAbout?{about:about.value}:{})};
+  try{const next=await api('/api/community/profile',body);if(signal.aborted)return;changed(next);reset();say.textContent='Yadda saxlanıldı.';toast('Yadda saxlanıldı');}
+  catch(e){error.textContent=e.message;}
+  finally{busy=false;guard();save.disabled=cancel.disabled=false;}
  });
- openStickers.setAttribute('aria-expanded','false');openStickers.setAttribute('aria-controls','profile-avatar-stickers');
- const closeAvatar=button('Bağla',()=>avatarDialog.close());
- const stickerSave=button('Yadda saxla',async()=>{
-  const choice=stickerGrid.querySelector(':checked')?.value;if(!choice||uploading||busy)return;
-  setAvatarBusy(true);avatarFeedback.textContent='Saxlanılır…';
-  try{const next=await api('/api/community/profile-avatar',{sticker:choice});if(avatar.isConnected){applyImage(next);avatarDialog.close();}}
-  catch(e){if(avatarDialog.isConnected)avatarFeedback.textContent=e.message||'Stiker saxlanmadı.';}
-  finally{setAvatarBusy(false);}
- },true);
- const stickerPanel=el('div',{id:'profile-avatar-stickers',hidden:''},stickerGrid,stickerSave);
- stickerGrid.addEventListener('change',()=>{stickerSave.disabled=!stickerGrid.querySelector(':checked');});
- avatarDialog.addEventListener('cancel',e=>{if(uploading)e.preventDefault();});
- avatarDialog.append(el('h2',{id:'profile-avatar-title'},'Profil şəkli'),el('div',{class:'profile-avatar-actions'},gallery,openStickers),stickerPanel,avatarFeedback,closeAvatar);
- function openAvatarPicker(){
-  if(uploading||busy||avatarDialog.open)return;
-  stickerGrid.querySelectorAll('label').forEach(node=>node.remove());stickerPanel.hidden=true;openStickers.setAttribute('aria-expanded','false');avatarFeedback.textContent='';avatarDialog.showModal();
+ reset();
+
+ /* Level path; the thresholds come from the server */
+ const path=node('div',{class:'mpa-path',role:'list'}),remaining=node('span',{class:'mpa-m'});
+ function paintLevels(levels){
+  const ids=levels?.length?['standard',...levels.map(l=>l.id).filter(id=>id!=='standard')]:levelIds,at=Math.max(0,ids.indexOf(p.tier.id));
+  path.replaceChildren(...ids.map((id,i)=>node('div',{class:i<=at?'on':'',role:'listitem','aria-current':i===at?'step':null},node('i',{},glyph('crown',14,2)),tierLabel(id))));
  }
- function applyImage(next){p=next;state.profile=p;paint();status.textContent='Şəkil saxlanıldı.';window.dispatchEvent(new CustomEvent('mirpanel:profile-updated',{detail:p}));}
- function setAvatarBusy(value){
-  uploading=value;if(avatar.isConnected)guard();
-  for(const control of [gallery,openStickers,closeAvatar,...stickerGrid.querySelectorAll('input')])control.disabled=value;
-  stickerSave.disabled=value||!stickerGrid.querySelector(':checked');
+ if(p.tier.next)remaining.append(node('b',{class:'mpa-white'},tierLabel(p.tier.next.id)),' səviyyəsinə '+money(p.tier.remainingCents)+' qalıb');else remaining.append('Ən yüksək səviyyə');
+ paintLevels();
+ const levels=node('section',{class:'mpa-c mpa-p'},node('div',{class:'mpa-t'},node('h2',{},'Səviyyəm'),remaining),path);
+
+ /* Short lists */
+ const waiting=()=>Array.from({length:3},()=>node('div',{class:'mpa-r'},node('span',{class:'mpa-im mpa-wait'}),node('span',{class:'mpa-x'},node('span',{class:'mpa-wait'}))));
+ const short=(title,href)=>{const rows=node('div',{class:'mpa-rows','aria-busy':'true'},waiting());return {rows,card:node('section',{class:'mpa-c mpa-p'},node('div',{class:'mpa-t'},node('h2',{},title),linkTo('Hamısı →',href,'mpa-link')),rows)};};
+ const subs=short('Abunəliklərim','/profil?tab=abuneliklerim'),latest=short('Son sifarişlər','/profil?tab=sifarislerim');
+ const nothing=text=>node('div',{class:'mpa-none'},node('p',{class:'mpa-m'},text),linkTo('Məhsullara bax','/mehsul','mpa-b mpa-sm'));
+ const subRow=s=>node('div',{class:'mpa-r'},pictureNode(s.image),node('div',{class:'mpa-x'},node('b',{},s.title),node('span',{class:s.days<=5?'mpa-yellow mpa-days':'mpa-green mpa-days'},daysLeft(s.days))),
+  s.renewed?node('span',{class:'mpa-tag g'},'Yenilənib'):s.planStopped?linkTo('Bax','/profil?tab=abuneliklerim&subscription='+encodeURIComponent(s.id),'mpa-b mpa-sm')
+   :linkTo('Yenilə',s.productId==='netflix'?'/mehsul/netflix-sexsi':'/profil?tab=abuneliklerim&renewSource='+encodeURIComponent(s.id),'mpa-b mpa-sm'));
+ const orderRow=o=>node('a',{class:'mpa-r',href:'/profil?tab=sifarislerim&order='+encodeURIComponent(o.orderCode)},pictureNode(o.image,o.imageFallback),node('span',{class:'mpa-x'},node('b',{},o.title),node('span',{class:'mpa-m'},when(o.createdAt))),node('b',{class:'mpa-nw'},Number.isFinite(o.amount)?money(Math.round(o.amount*100)):'—'),node('span',{class:'mpa-m'},glyph('rt',17)));
+ const known=value=>Number.isSafeInteger(value)?String(value):'—';
+ const failed=node('section',{class:'mpa-c mpa-p mpa-line',hidden:true},node('span',{class:'mpa-m'},'Bəzi rəqəmlər yüklənmədi.'),pill('Yenidən cəhd et',()=>void load(true)));
+ async function load(fresh){
+  let d=null;failed.hidden=true;
+  try{d=await overview(fresh);}catch(e){if(signal.aborted||e.status===401)return;}
+  if(signal.aborted)return;
+  if(Number.isSafeInteger(d?.balanceCents))balance.textContent=money(d.balanceCents);else if(!Number.isSafeInteger(p.balanceCents))balance.textContent='—';
+  orders.value.textContent=known(d?.orderCount);active.value.textContent=known(d?.subscriptionCount);month.value.textContent=money(d?.monthCents);
+  if(d)paintLevels(d.levels);
+  const retry=()=>node('div',{class:'mpa-none'},node('p',{class:'mpa-m'},'Məlumat yüklənmədi.'),pill('Yenidən cəhd et',()=>void load(true),'mpa-b mpa-sm'));
+  subs.rows.replaceChildren(...(d?.soonest?d.soonest.length?d.soonest.map(subRow):[nothing('Aktiv abunəliyiniz yoxdur.')]:[retry()]));
+  latest.rows.replaceChildren(...(d?.recentOrders?d.recentOrders.length?d.recentOrders.map(orderRow):[nothing('Hələ sifarişiniz yoxdur.')]:[retry()]));
+  for(const rows of [subs.rows,latest.rows])rows.removeAttribute('aria-busy');
+  failed.hidden=!!d&&[d.orderCount,d.subscriptionCount,d.monthCents].every(Number.isSafeInteger);
+  settingsReady?.(d);
  }
- async function upload(input,kind){
-  const f=input.files[0];if(!f||uploading||busy)return;
-  const message=kind==='avatar'&&avatarDialog.open?avatarFeedback:status;
-  if(f.size>5242880){message.textContent='Şəkil maksimum 5 MB ola bilər.';input.value='';return;}
-  setAvatarBusy(true);message.textContent='Şəkil yüklənir…';
+
+ /* Settings: a switch moves only after the server confirms */
+ let settingsReady=null;
+ const settings=readOnly||window.MirpanelStorefrontView?null:buildSettings();
+ function buildSettings(){
+  const row=(icon,title,text,run,toggle)=>{
+   const note=node('span',{class:'mpa-m'},text),b=node('button',{type:'button',class:'mpa-r',onclick:run},node('span',{class:'mpa-q'},glyph(icon,19)),node('span',{class:'mpa-x'},node('b',{},title),note),toggle?node('span',{class:'mpa-sw'}):node('span',{class:'mpa-m'},glyph('rt')));
+   if(toggle){b.setAttribute('role','switch');b.setAttribute('aria-checked','false');b.disabled=true;}
+   return {b,set:on=>b.setAttribute('aria-checked',String(on)),get on(){return b.getAttribute('aria-checked')==='true';},note:value=>{note.textContent=value||text;note.classList.toggle('mpa-yellow',!!value);}};
+  };
+  const password=row('lock','Şifrəni yenilə','Kod e-poçtunuza gələcək',()=>openPassword());password.b.setAttribute('aria-haspopup','dialog');password.b.disabled=true;
+  /* Phone notices: the real state of this browser */
+  const push=row('bell','Telefon bildirişləri','Sifariş və operator cavabı',()=>void switchPush(),true);
+  const pushApi=(action,body)=>api('/api/community/profile-push/'+action,body);
+  async function readPush(){
+   const obstacle=pushObstacle();
+   try{
+    const sub=obstacle?null:await currentSubscription(),now=sub?await pushApi('state',{endpoint:sub.endpoint}):{enabled:false};if(signal.aborted)return;
+    push.set(now.enabled);push.note(obstacle||(now.supportOnly?'İndi yalnız operator cavabı gəlir':''));push.b.disabled=!!obstacle;
+   }catch(e){if(!signal.aborted){push.set(false);push.b.disabled=false;if(e.status!==401)push.note('Vəziyyət oxunmadı. Yenidən basın');}}
+  }
+  async function switchPush(){
+   if(push.b.disabled)return;push.b.disabled=true;
+   try{
+    if(push.on){
+     const sub=await currentSubscription();if(sub){await pushApi('disable',{endpoint:sub.endpoint});await sub.unsubscribe().catch(()=>{});}
+     push.set(false);push.note('');
+    }else{
+     if(await Notification.requestPermission()!=='granted'){push.note(pushObstacle()||'Bildiriş icazəsi verilmədi');return;}
+     const {publicKey}=await pushApi('config'),sub=await subscribeDevice(publicKey),now=await pushApi('enable',{subscription:sub.toJSON()});
+     push.set(now.enabled);push.note('');
+    }
+    pushChanged('profile');
+   }catch(e){push.note(e.status?e.message:'Bildiriş qoşulmadı. Yenidən cəhd edin');}
+   finally{if(!signal.aborted)push.b.disabled=!!pushObstacle();}
+  }
+  window.addEventListener('mirpanel:push-changed',e=>{if(e.detail?.source!=='profile')void readPush();},{signal});
+  const simple=(control,path,read,body)=>async()=>{
+   if(control.b.disabled)return;const next=!control.on;control.b.disabled=true;control.note('');
+   try{control.set(read(await api(path,body(next))));}catch(e){control.note(e.status===401?'':'Seçim saxlanmadı. Yenidən cəhd edin');}
+   finally{control.b.disabled=false;}
+  };
+  const reminder=row('cal','Abunəlik xatırlatması','Bitməyə az qalmış e-poçtla xəbər ver',()=>void changeReminder(),true);
+  const changeReminder=simple(reminder,'/api/community/subscription-reminders',v=>v.enabled===true,enabled=>({enabled}));
+  /* The existing consent record stays the only source of marketing mail */
+  const news=row('mail','E-poçt yenilikləri','Endirimlər və yeni məhsullar',async()=>{
+   const now=marketingState;if(!now||news.b.disabled)return;news.note('');news.b.disabled=true;
+   try{if(now.subscribed)await marketing.disable();else if(!now.emailVerified)await marketing.verify();else marketing.open('profile');}
+   catch(e){news.note(e.message);}finally{news.b.disabled=!marketingState||!!marketingState.blocked;}
+  },true);
+  const marketing=initMarketingPreferences();let marketingState=null;
+  disposeMarketing=marketing.subscribe(value=>{marketingState=value;news.b.disabled=!value||!!value.blocked;news.set(!!value?.subscribed&&!value.blocked);news.note(value?.blocked?'Bu ünvana göndəriş bağlıdır':value&&!value.emailVerified?'Əvvəlcə e-poçtunuzu təsdiqləyin':'');});
+  void marketing.refresh(true);
+  const privacy=row('hide','Son alışlarda adımı gizlət','Saytdakı canlı lentdə',()=>void changePrivacy(),true);
+  const changePrivacy=simple(privacy,'/api/community/purchase-privacy',v=>v.anonymous===true,anonymous=>({anonymous}));
+  void api('/api/community/purchase-privacy').then(v=>{if(!signal.aborted){privacy.set(v.anonymous===true);privacy.b.disabled=false;}}).catch(()=>{if(!signal.aborted)privacy.note('Seçim yüklənmədi. Səhifəni yeniləyin');});
+  settingsReady=d=>{
+   const s=d?.settings;password.b.hidden=s?.passwordLogin===false||!s;password.b.disabled=s?.passwordLogin!==true;
+   if(s&&s.passwordLogin===null)password.b.hidden=true;
+   reminder.b.hidden=!s;reminder.b.disabled=typeof s?.subscriptionReminders!=='boolean';reminder.set(s?.subscriptionReminders===true);
+   if(s&&reminder.b.disabled)reminder.note('Seçim yüklənmədi. Səhifəni yeniləyin');
+  };
+  void readPush();
+  return node('section',{class:'mpa-c mpa-p mpa-settings'},node('div',{class:'mpa-t'},node('h2',{},'Tənzimləmələr')),password.b,push.b,reminder.b,news.b,privacy.b);
+ }
+
+ /* Windows */
+ async function sendPicture(kind,file){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
   try{
-   const r=await fetch('/api/community/profile-media?kind='+kind,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/octet-stream'},body:f,signal:controller.signal});
-   const v=await r.json();if(!r.ok)throw Error(v.error||'Şəkil saxlanmadı. Yenidən cəhd edin.');
-   if(avatar.isConnected){applyImage(v);if(kind==='avatar'&&avatarDialog.open)avatarDialog.close();}
-  }catch(e){if(avatar.isConnected)message.textContent=controller.signal.aborted?'Şəkil yükləmə gecikdi. Yenidən cəhd edin.':e.message;}
-  finally{clearTimeout(timer);setAvatarBusy(false);input.value='';}
+   const r=await fetch('/api/community/profile-media?kind='+kind,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/octet-stream'},body:file,signal:controller.signal});
+   const v=await r.json();if(!r.ok)throw Error(v.error||'Şəkil saxlanmadı. Yenidən cəhd edin.');return v;
+  }catch(e){throw controller.signal.aborted?Error('Şəkil yükləmə gecikdi. Yenidən cəhd edin.'):e;}
+  finally{clearTimeout(timer);}
  }
- avatarInput.onchange=()=>upload(avatarInput,'avatar');coverInput.onchange=()=>upload(coverInput,'cover');
- const edit=button('',open),changeCover=button('',()=>coverInput.click()),actions=el('div',{class:'profile-hero-actions'},edit,changeCover);
- edit.append(el('span',{class:'profile-action-desktop'},'♧ Redaktə et'),el('span',{class:'profile-action-mobile',hidden:''},vector([['path',{d:'m4 16 11-11 4 4L8 20H4z M13 7l4 4'}]]),'Profili redaktə et'));
- changeCover.append(el('span',{class:'profile-action-desktop'},'▧ Cover dəyiş'),el('span',{class:'profile-action-mobile',hidden:''},vector([['path',{d:'M3 4h18v16H3z M3 17l6-5 4 3 3-5 5 5'}]]),'Üzlüyü dəyiş'));
- const hero=el('section',{class:'profile-hero'},cover,actions,avatar,contact,el('p',{class:'profile-remaining'},p.tier.next?`${tierLabel(p.tier.next.id)} səviyyəsinə ${money(p.tier.remainingCents)} qalıb`:'Ən yüksək səviyyə'),el('div',{class:'community-progress',role:'progressbar','aria-label':'Səviyyə irəliləyişi','aria-valuenow':p.tier.progress,'aria-valuemin':0,'aria-valuemax':100},el('span',{style:'width:'+p.tier.progress+'%'})));
- const copyStatus=alert(),copy=button('Kopyala',async()=>{try{if(!p.member_number)throw Error();await navigator.clipboard.writeText(String(p.member_number));copyStatus.textContent='Kopyalandı';}catch{copyStatus.textContent='Kopyalama alınmadı.';}});copy.disabled=!p.member_number;
- const identity=el('div',{class:'profile-welcome'},greeting,el('div',{class:'profile-id-pill'},el('span',{class:'profile-id-hash'},'#'),el('span',{},'ID: '+(p.member_number||'—')),copy));
- const latest=el('section',{class:'profile-info-card'},el('h2',{},'Son sifariş'),el('strong',{},'—')),subscription=el('section',{class:'profile-info-card'},el('h2',{},'Abunəlik'),el('strong',{},'Aktiv abunəlik yoxdur'));
- const logout=button('Çıxış',async()=>{logout.disabled=true;try{await api('/api/auth/sign-out',{});try{localStorage.setItem('mirpanel.auth.signedOut',String(Date.now()));}catch{}window.mirpanelAccountProfile=null;window.dispatchEvent(new CustomEvent('mirpanel:account',{detail:null}));await window.refreshCommunityNav?.();if(window.MirpanelNavigation)await window.MirpanelNavigation.go('/qrup');else location.assign('/qrup');}catch(e){status.textContent=e.message;logout.disabled=false;}});logout.classList.add('profile-logout');
- const icon=path=>vector([['path',{d:path}]]);
- const decorate=(card,path)=>card.prepend(icon(path));
- const orderCount=el('strong',{},'…'),savedAmount=el('strong',{},'…'),orders=link('','/sifarislerim','profile-stat');
- orders.append(icon('M6 5h12l2 15H4z M9 6V3h6v3'),orderCount,el('span',{},'Sifariş'));orders.setAttribute('aria-label','Sifarişlərimə bax');
- const savings=el('div',{class:'profile-stat','aria-disabled':'true'},icon('M5 10l3-4h7l4 4v7h-3v3h-3v-3H9v3H6v-5H3v-5z'),savedAmount,el('span',{},'Qənaət'));
- const stats=el('div',{class:'profile-summary-stats'},orders,savings),topup=button('Balansı artır',()=>window.MirpanelNavigation?window.MirpanelNavigation.go('/balans'):location.assign('/balans'),true);
- topup.classList.add('profile-topup');
- const balance=el('section',{class:'profile-balance'},el('div',{},el('h2',{},'Balans'),el('strong',{},Number.isSafeInteger(p.balanceCents)?money(p.balanceCents):'Məlumat yoxdur')),topup);
- decorate(latest,'M6 5h12l2 15H4z M9 6V3h6v3');decorate(subscription,'M5 5h14v15H5z M8 2v6 M16 2v6 M5 10h14');
- hero.append(stats,balance,editor);
- if(p.emailVerified===false){
-  const verify=button('E-poçtu təsdiqlə',async()=>{verify.disabled=true;status.textContent='';try{const {requestEmailConfirmation}=await import('/community-assets/auth-forms.js?v=code-queue-20261130');if(verify.isConnected)await requestEmailConfirmation();}catch(e){status.textContent=e.message;}finally{verify.disabled=false;}});
-  editor.before(el('section',{class:'profile-balance'},el('div',{},el('strong',{},'E-poçt təsdiqlənməyib')),verify));
- }
- const support=el('div',{class:'profile-support-slot',hidden:''});
- if(readOnly){
-  summary.textContent='Hesab məlumatlarına bax';summary.setAttribute('aria-label',summary.textContent);
-  for(const control of [avatar,edit,changeCover,topup,logout,save])control.setAttribute('data-view-disabled','');
-  for(const input of form.querySelectorAll('input'))input.readOnly=true;
- }
- app.replaceChildren(el('div',{class:'profile-layout'},hero,support,el('div',{class:'profile-content'},identity,copyStatus,status,el('div',{class:'profile-info-grid'},latest,subscription),logout)),avatarInput,coverInput,avatarDialog);paint();
- if(!readOnly){const marketing=el('section');hero.append(marketing);disposeMarketing=mountMarketingPreference(marketing);}
- if(!readOnly){
-  const desktop=matchMedia('(min-width:1024px)');
-  let loaded=false;
-  const input=el('input',{type:'checkbox',disabled:true}),feedback=el('span',{role:'status'});
-  const line=el('label',{class:'purchase-privacy-choice'},input,el('span',{},'Adımı son alışlarda göstərmə'),feedback);
-  line.hidden=true;hero.append(line);
-  const load=async()=>{
-   line.hidden=!desktop.matches||!loaded;
-   if(!desktop.matches||loaded||!input.isConnected)return;
-   try{const value=await api('/api/community/purchase-privacy');loaded=true;input.checked=value.anonymous;input.disabled=false;line.hidden=!desktop.matches;}catch{}
-  };
-  input.addEventListener('change',async()=>{
-   input.disabled=true;feedback.textContent='';
-   try{const value=await api('/api/community/purchase-privacy',{anonymous:input.checked});input.checked=value.anonymous;}
-   catch{input.checked=!input.checked;feedback.textContent='Seçim saxlanmadı. Yenidən cəhd edin.';}
-   finally{input.disabled=false;}
+ function pictureSheet({title,kind,preview,choices,label,saveChoice,done}){
+  let choice=null,file=null,address=null;
+  const sheet=openSheet({title,signal,onClose:()=>{if(address)URL.revokeObjectURL(address);}}),feedback=node('p',{class:'mpa-err',role:'alert'});
+  const drop=()=>{if(address)URL.revokeObjectURL(address);address=null;file=null;};
+  const picker=node('input',{type:'file',accept:imageTypes,hidden:true,'aria-label':title+' faylı'}),gallery=pill('Qalereyadan seç',()=>picker.click(),'mpa-b','img');
+  picker.addEventListener('change',()=>{
+   const f=picker.files[0];picker.value='';if(!f)return;feedback.textContent='';
+   if(f.size>imageLimit){feedback.textContent='Şəkil maksimum 5 MB ola bilər.';return;}
+   drop();file=f;choice=null;address=URL.createObjectURL(f);preview.photo(address);mark();
   });
-  desktop.addEventListener('change',load);
-  const dispose=window.mirpanelProfileDispose;
-  window.mirpanelProfileDispose=()=>{desktop.removeEventListener('change',load);dispose();};
-  void load();
+  const options=choices.map(([id,b])=>{b.addEventListener('click',()=>{drop();choice=id;feedback.textContent='';preview.choice(id);mark();});return b;});
+  const cancel=pill('Ləğv et',()=>sheet.close()),ok=pill('Yadda saxla',async()=>{
+   if(sheet.busy||!choice&&!file)return;
+   sheet.busy=busy=true;guard();for(const b of [ok,cancel,gallery,...options])b.disabled=true;feedback.textContent='';ok.textContent='Saxlanılır…';
+   try{const next=file?await sendPicture(kind,file):await saveChoice(choice);if(signal.aborted)return;changed(next);sheet.close(true);toast(done);}
+   catch(e){feedback.textContent=e.message||'Şəkil saxlanmadı.';}
+   finally{sheet.busy=busy=false;guard();for(const b of [ok,cancel,gallery,...options])b.disabled=false;ok.textContent='Yadda saxla';mark();}
+  },'mpa-b y');
+  function mark(){choices.forEach(([id,b])=>b.setAttribute('aria-pressed',String(id===(choice??(file?null:preview.current)))));ok.disabled=!choice&&!file;}
+  sheet.body.append(preview.box,gallery,picker,node('p',{class:'mpa-strong'},label),node('div',{class:preview.grid},options),feedback,sheetActions(cancel,ok));mark();
  }
- window.dispatchEvent(new CustomEvent('mirpanel:profile-support-slot',{detail:support}));
- async function summaryData(){
-  latest.replaceChildren(el('h2',{},'Son sifariş'),el('div',{class:'account-card-pending','aria-busy':'true','aria-label':'Son sifariş məlumatı'}));
-  try{const r=await api('/api/community/profile-summary');orderCount.textContent=Number.isSafeInteger(r.orderCount)?String(r.orderCount):'—';savedAmount.textContent=Number.isSafeInteger(r.savingsCents)?money(r.savingsCents):'Məlumat yoxdur';latest.replaceChildren(el('h2',{},'Son sifariş'));decorate(latest,'M6 5h12l2 15H4z M9 6V3h6v3');if(!r.latestOrder)latest.append(el('strong',{},'Hələ yoxdur'),link('Məhsullara bax','/mehsul','profile-products'));else{const o=r.latestOrder;latest.append(el('strong',{},o.product_title),el('p',{},o.plan_name),el('p',{},'№ '+o.order_code+' · '+Number(o.amount).toFixed(2)+' '+o.currency));}}
-  catch{if(latest.isConnected){orderCount.textContent='—';savedAmount.textContent='Məlumat yoxdur';latest.replaceChildren(el('h2',{},'Son sifariş'),button('Yenidən cəhd et',summaryData));}}
+ function openAvatar(){
+  if(readOnly||busy)return;
+  const show=src=>{big.replaceChildren(node('img',{class:'mpa-big',src,alt:'Seçilən şəkil'}));},big=node('div');
+  if(p.avatarUrl)show(p.avatarUrl);else big.append(node('span',{class:'mpa-big'},glyph('usr',52,1.4)));
+  const ids=stickerOrder.filter(id=>Object.hasOwn(avatarStickers,id));
+  pictureSheet({title:'Profil şəkli',kind:'avatar',label:'MirPanel stikerləri',done:'Profil şəkli dəyişdi',
+   preview:{box:big,photo:show,choice:id=>show(stickerUrl(id)),grid:'mpa-stk',current:ids.find(id=>stickerUrl(id)===p.avatarUrl)},
+   choices:ids.map(id=>[id,node('button',{type:'button',class:'mpa-sticker'},node('img',{src:stickerUrl(id),alt:'',width:60,height:60}),avatarStickers[id])]),
+   saveChoice:sticker=>api('/api/community/profile-avatar',{sticker})});
  }
- void summaryData();
+ function openCover(){
+  if(readOnly||busy)return;
+  const box=node('div');paintCover(box,'mpa-cvp',p.coverPreset,p.coverUrl);
+  pictureSheet({title:'Üzlük şəkli',kind:'cover',label:'Hazır üzlüklər',done:'Üzlük dəyişdi',
+   preview:{box,photo:url=>paintCover(box,'mpa-cvp',null,url),choice:id=>paintCover(box,'mpa-cvp',id),grid:'mpa-cvs',current:p.coverUrl?null:p.coverPreset},
+   choices:presets.map(([id,label])=>[id,node('button',{type:'button',class:'mpa-cover '+coverClass(id),'aria-label':label+' üzlük'})]),
+   saveChoice:preset=>api('/api/community/profile-cover',{preset})});
+ }
+ function openPassword(){
+  const policy=state.authFormPolicy||{minPasswordLength:6,maxPasswordLength:128};
+  let timer=null;const sheet=openSheet({title:'Şifrəni yenilə',signal,onClose:()=>clearInterval(timer)}),error=node('p',{class:'mpa-err',role:'alert'});
+  const cancel=pill('Ləğv et',()=>sheet.close());
+  const lock=(value,...controls)=>{sheet.busy=value;for(const c of controls)c.disabled=value;};
+  const send=pill('Kodu göndər',async()=>{
+   if(sheet.busy)return;lock(true,send,cancel);error.textContent='';
+   try{const r=await api('/api/auth/password-code/send',{});codeStep(r.retryAfter||60,r.delayed?'Kod bir az gecikə bilər.':'');}
+   catch(e){if(e.code==='PASSWORD_CODE_COOLDOWN')codeStep(e.retryAfter||60,'Kod bir az əvvəl göndərilib.');else error.textContent=e.message;}
+   finally{lock(false,send,cancel);}
+  },'mpa-b y');
+  sheet.body.append(node('p',{class:'mpa-m'},node('b',{class:'mpa-white'},p.email),' ünvanına 6 rəqəmli kod göndərəcəyik.'),error,sheetActions(cancel,send));
+  function codeStep(wait,note){
+   sheet.heading.textContent='Yeni şifrə';
+   const code=input({inputmode:'numeric',autocomplete:'one-time-code',maxlength:6,placeholder:'000000',required:true}),secret=input({type:'password',autocomplete:'new-password',required:true,maxlength:policy.maxPasswordLength}),eye=pill('',()=>{const show=secret.type==='password';secret.type=show?'text':'password';eye.replaceChildren(glyph(show?'hide':'eye',18));eye.setAttribute('aria-label',show?'Şifrəni gizlət':'Şifrəni göstər');},'mpa-cp');
+   eye.append(glyph('eye',18));eye.setAttribute('aria-label','Şifrəni göstər');
+   const again=pill('Kodu yenidən göndər',async()=>{again.disabled=true;error.textContent='';try{const r=await api('/api/auth/password-code/send',{});info.textContent='Yeni kod göndərildi.';count(r.retryAfter||60);}catch(e){error.textContent=e.message;if(e.retryAfter)count(e.retryAfter);else again.disabled=false;}},'mpa-link');
+   const info=node('p',{class:'mpa-m'},note||'Kodu '+p.email+' ünvanına göndərdik. Kod 10 dəqiqə etibarlıdır.');
+   function count(seconds){clearInterval(timer);const until=Date.now()+seconds*1000;const tick=()=>{const left=Math.ceil((until-Date.now())/1000);again.disabled=left>0;again.textContent=left>0?'Kodu yenidən göndər · '+left+' san.':'Kodu yenidən göndər';if(left<=0)clearInterval(timer);};timer=setInterval(tick,1000);tick();}
+   const ok=node('button',{type:'submit',class:'mpa-b y'},'Şifrəni yenilə'),stop=pill('Ləğv et',()=>sheet.close());
+   const form=node('form',{class:'mpa-bx-body',novalidate:true},info,field('E-poçta gələn kod',box(code)),field('Yeni şifrə (ən azı '+policy.minPasswordLength+' simvol)',box(secret,eye)),again,error,sheetActions(stop,ok));
+   form.addEventListener('submit',async e=>{
+    e.preventDefault();if(sheet.busy)return;error.textContent='';const digits=code.value.replace(/\D/g,'');
+    if(digits.length!==6){error.textContent='6 rəqəmli kodu yazın.';code.focus();return;}
+    if(secret.value.length<policy.minPasswordLength){error.textContent='Şifrə ən azı '+policy.minPasswordLength+' simvol olmalıdır.';secret.focus();return;}
+    lock(true,ok,stop);
+    try{await api('/api/auth/password-code/verify',{code:digits,password:secret.value});secret.value=code.value='';sheet.close(true);toast('Şifrə yeniləndi. Digər cihazlardakı girişlər bağlandı.');}
+    catch(e){error.textContent=e.message;}finally{lock(false,ok,stop);}
+   });
+   error.textContent='';sheet.body.replaceChildren(form);count(wait);code.focus();
+  }
+ }
+
+ const exit=locked(pill('Çıxış',()=>logout?.(),'mpa-lo','out'));exit.setAttribute('aria-haspopup','dialog');
+ app.replaceChildren(node('div',{class:'mpa-list'},hero,stats,failed,editor,levels,
+  settings?node('div',{class:'mpa-two'},node('div',{class:'mpa-list'},subs.card,latest.card),settings):node('div',{class:'mpa-two'},subs.card,latest.card),exit));
+ void load(false);
 }

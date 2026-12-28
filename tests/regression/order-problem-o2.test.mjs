@@ -106,9 +106,9 @@ test('two authenticated Chromium sessions report, respond and report again',{tim
    assert.equal(await dst.getByText('Sifarişiniz hazırlanır.',{exact:true}).isVisible(),false);
    await dst.getByRole('link',{name:/password-reset/}).waitFor();
    if(out)await dst.screenshot({path:out+'/actual-customer-'+width+'.png'});
-   await dst.getByText('🔑 Şifrəni yenilə',{exact:true}).click();await dst.locator('input[name=password]').fill('Test-Pass-123@@@');
+   await dst.getByText('Şifrəni yenilə',{exact:true}).click();await dst.locator('input[name=password]').fill('Test-Pass-123@@@');
    const reply=customer.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/info-request'));
-   await dst.getByRole('button',{name:'✓ Göndər'}).click();const result=await reply;assert(result.ok(),JSON.stringify({status:result.status(),error:(await result.json()).error}));await dst.getByText('Şifrəniz göndərildi, əməkdaşlarımız yoxlayır.').waitFor().catch(async e=>{throw Error(JSON.stringify({states:await dst.locator('[data-info-request]').evaluateAll(es=>es.map(x=>[x.dataset.state,x.isConnected])),status:await dst.locator('.browser-order-status').allTextContents(),db:(await h.pool.query('select status from mirpanel_community.order_info_requests where order_id=$1 order by created_at desc limit 1',[id])).rows}),{cause:e});});
+   await dst.getByRole('button',{name:'Göndər',exact:true}).click();const result=await reply;assert(result.ok(),JSON.stringify({status:result.status(),error:(await result.json()).error}));await dst.getByText('Şifrəniz göndərildi, əməkdaşlarımız yoxlayır.').waitFor().catch(async e=>{throw Error(JSON.stringify({states:await dst.locator('[data-info-request]').evaluateAll(es=>es.map(x=>[x.dataset.state,x.isConnected])),status:await dst.locator('.browser-order-status').allTextContents(),db:(await h.pool.query('select status from mirpanel_community.order_info_requests where order_id=$1 order by created_at desc limit 1',[id])).rows}),{cause:e});});
    await admin.reload();await card.getByText(/Müştəri şifrəni yenilədi/).first().waitFor();
    const info=await ownerRequest.request.get(h.base+'/api/admin/team/info-requests?ids='+id);assert.equal((await info.json()).requests[id].values.password,'Test-Pass-123@@@');
    if(out)await card.screenshot({path:out+'/actual-admin-card-'+width+'.png'});
@@ -120,7 +120,7 @@ test('two authenticated Chromium sessions report, respond and report again',{tim
    await h.pool.query("insert into mirpanel_community.order_info_requests(id,order_id,reason,note,requested_role,requested_by) values($1,$2,'password','Köhnə formatlı sınaq','owner','owner')",[h.f.id(),legacyId]);
    await customer.goto(h.base+'/profil?tab=sifarislerim&order='+legacyOrder.order_code);
    const legacyCard=customer.locator('[data-order-id="'+legacyId+'"]');await legacyCard.getByText('Köhnə formatlı sınaq',{exact:true}).waitFor();
-   await legacyCard.getByText('🔑 Şifrəni yenilə',{exact:true}).click();await legacyCard.locator('input[name=password]').fill('Test-Pass-123');await legacyCard.getByRole('button',{name:'✓ Göndər'}).click();await legacyCard.getByText('Şifrəniz göndərildi, əməkdaşlarımız yoxlayır.').waitFor();
+   await legacyCard.getByText('Şifrəni yenilə',{exact:true}).click();await legacyCard.locator('input[name=password]').fill('Test-Pass-123');await legacyCard.getByRole('button',{name:'Göndər',exact:true}).click();await legacyCard.getByText('Şifrəniz göndərildi, əməkdaşlarımız yoxlayır.').waitFor();
    await customerContext.close();await admin.close();
   }
  }finally{await browser?.close();await h.close();}

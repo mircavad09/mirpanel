@@ -81,7 +81,10 @@
  @keyframes wallet-route-spin{to{transform:rotate(360deg)}}
  @media(prefers-reduced-motion:reduce){.site-route-loading[data-route="/balans"] [role=status]::before{animation:none}}
 `;document.head.append(catalogVisibility);
+ // A moved strip starts from the left again; the chosen profile tab keeps its place.
+ const strip=document.querySelector('.account-tabs'),stripLeft=strip?.scrollLeft||0;
  for(const n of [...document.body.children])if(n!==root&&(n.tagName!=='SCRIPT'||n.id==='catalogCartProducts')&&n.tagName!=='LINK'&&!persistent(n))root.append(n);
+ if(stripLeft)strip.scrollLeft=stripLeft;
  const isStatic=p=>p==='/'||p==='/mehsul';view={fragment:null,styles:initialStyles,title:document.title,body:document.body.className,html:document.documentElement.className,started:true,scripts:[...document.scripts].map(script=>script.src).filter(Boolean)};
  let listingRequest=null,listingAt=0;
  function prepareListing(){
@@ -98,7 +101,7 @@
  const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href='/page-navigation.css?v=tokens-1';document.head.append(sheet);
  const frame=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
  const authModule='/community-assets/auth-forms.js?v=support-return-20261128';
- const profileModule='/community-assets/profile-entry.js?v=sx-1';
+ const profileModule='/community-assets/profile-entry.js?v=pf-1';
  let profileReady;
  const prepareProfile=()=>profileReady??=(moduleWithin(profileModule).catch(e=>{profileReady=null;throw e;}));
  window.addEventListener('mirpanel:account',e=>{if(e.detail)void prepareProfile().catch(()=>{});});
@@ -106,7 +109,7 @@
  void recovery.module(authModule).catch(()=>{});
  function emptyStatus(){const app=root.querySelector('#shopApp:empty,#communityApp:empty:not([data-profile-entry])');if(app){const p=document.createElement('div');p.setAttribute('role','status');p.setAttribute('aria-label','Məlumat hazırlanır');p.className='site-route-placeholder';app.append(p);}}emptyStatus();
  function moduleWithin(url){return recovery.module(url,{signal:controller?.signal});}
- const shopModule='/community-assets/shop-ui.js?v=payment-return-1',groupModule='/community-assets/community.js?v=shell-tokens-1';
+ const shopModule='/community-assets/shop-ui.js?v=pf-1',groupModule='/community-assets/community.js?v=shell-tokens-1';
  function active(){window.dispatchEvent(new Event('mirpanel:route-change'));if(window.mirpanelSharedNav)return;for(const a of document.querySelectorAll('.site-header a[href]')){const u=new URL(a.href);if(u.origin===location.origin&&((u.pathname===location.pathname&&(a.dataset.browserNav!=='orders'||u.searchParams.get('tab')===new URLSearchParams(location.search).get('tab')))||u.pathname==='/mehsul'&&isProduct(location.pathname)))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');}}
  function guard(){const e=new Event('mirpanel:before-navigate',{cancelable:true});window.dispatchEvent(e);if(e.defaultPrevented)return false;if(document.body.classList.contains('paymentCheckoutOpen')||document.querySelector('.paymentFlow')&&document.querySelector('.modal.show')){window.alert('Aktiv ödənişi tamamlayın və ya pəncərədə “Ləğv et” seçin. Seçilmiş çek qorunur.');return false;}return true;}
  function leave(){window.dispatchEvent(new CustomEvent('mirpanel:route-leave',{detail:{from:current}}));const profile=new URL(current,location.origin).pathname==='/profil';((profile&&window.mirpanelPageDispose)||dispose||window.mirpanelPageDispose)?.();dispose=null;window.mirpanelPageDispose=null;
@@ -168,7 +171,7 @@
   dispose=m.mountShop();
  }
  else if(document.getElementById('communityApp')){const m=await(preparedModule||moduleWithin(groupModule));if(run!==generation)return;dispose=m.mountCommunity();}
- else if(document.getElementById('browserOrders')){await resource('/browser-orders.js?v=sx-1',run);if(run!==generation)return;dispose=window.mountBrowserOrders?.();}
+ else if(document.getElementById('browserOrders')){await resource('/browser-orders.js?v=pf-1',run);if(run!==generation)return;dispose=window.mountBrowserOrders?.();}
  else if(!v.started){
   // Fetch together but execute in document order. A superseded route may
   // finish downloading; its scripts must never execute over the new view.
@@ -195,13 +198,13 @@
  finishHomeCatalog();
  }finally{window.mirpanelNavigationMounting=false;}}
  async function mountProfileRoute(u,run){
-  const css='/community-assets/account-panel.css?v=tokens-1';
+  const css='/community-assets/account-panel.css?v=pf-1';
   if(!document.querySelector('link[href="'+css+'"]')){const style=document.createElement('link');style.rel='stylesheet';style.setAttribute('href',css);style.dataset.shellPersistent='';document.head.append(style);}
   const app=document.createElement('main');app.id='communityApp';app.className='community-shell';root.replaceChildren(app);mounted=true;
   routeClasses.add('community-page');document.body.classList.add('community-page','profile-screen');
   const labels={orders:'Sifarişlərim',codes:'Kodlarım',payments:'Ödənişlərim',expenses:'Xərclərim',subscriptions:'Abunəliklərim'};
-  const rawTab=new URLSearchParams(u.search).get('tab'),tab=Object.keys(profileSlugs).find(key=>profileSlugs[key]===rawTab)||rawTab,heading=document.createElement('h1');heading.textContent=Object.hasOwn(labels,tab)?labels[tab]:'Profil';
-  const card=document.createElement('div');card.className='account-loading';card.setAttribute('role','status');card.style.cssText='min-height:430px;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#cbd0d6';card.innerHTML='<style>@keyframes account-loading-spin{to{transform:rotate(1turn)}}</style><span class="account-loading-wheel" style="box-sizing:border-box;width:24px;height:24px;border:2px solid #ffffff30;border-top-color:#a8c9ed;border-radius:50%;animation:account-loading-spin .8s linear infinite" aria-hidden="true"></span><span>Yüklənir…</span>';
+  const rawTab=new URLSearchParams(u.search).get('tab'),tab=Object.keys(profileSlugs).find(key=>profileSlugs[key]===rawTab)||rawTab,heading=document.createElement('h1');heading.textContent=Object.hasOwn(labels,tab)?labels[tab]:'Profilim';
+  const card=document.createElement('div');card.className='account-loading';card.setAttribute('role','status');card.style.cssText='box-sizing:border-box;min-height:430px;border:1px solid #24272e;border-radius:16px;background:#141519;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#9298a3';card.innerHTML='<style>@keyframes account-loading-spin{to{transform:rotate(1turn)}}</style><span class="account-loading-wheel" style="box-sizing:border-box;width:24px;height:24px;border:2px solid #ffffff30;border-top-color:#ffd21f;border-radius:50%;animation:account-loading-spin .8s linear infinite" aria-hidden="true"></span><span>Yüklənir…</span>';
   const section=document.createElement('section');section.className='site-route-loading';section.append(heading,card);app.append(section);
   for(const n of styles.values())if(!n.hasAttribute('data-shell-persistent')&&!n.hasAttribute('data-cart-entry-css')){if(n.tagName==='LINK'){if(new URL(n.href).origin===location.origin)n.disabled=true;}else n.media='not all';}
   window.scrollTo(0,0);

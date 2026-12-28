@@ -22,6 +22,7 @@ import {orderRefundView} from './order-refund-view.mjs';
 import {customerCancellationPresentation,cancellationNoticeReason} from './cancellation-presentation.mjs';
 import {deliveryContent} from './community/voucher-content.mjs';
 import {paidRenewalLinks} from './community/renewal-contract.mjs';
+import {matchesSearch} from './community/public/az-search.js';
 const denied=()=>Object.assign(Error('Sifarişlərinizi görmək üçün hesabınıza daxil olun.'),{status:401});
 const refundText=cancellation=>(cancellation.refundCents/100).toFixed(2).replace('.',',')+' ₼';
 const planLabel=p=>p.label||p.name||(p.months?p.months+' aylıq':'Plan');
@@ -82,6 +83,31 @@ function savedOldPrice(item, rows, unitCents) {
  const prices=[...new Set(matches.map(r=>r.old_price))];
  return prices.length===1&&Number.isSafeInteger(prices[0])?prices[0]:null;
 }
+// What the customer sees as this order's state. The list, its filters, its
+// counts and the profile overview all read it from here.
+async function orderContext(s,rows){
+ const [storedDeliveries,exactExpiries]=await Promise.all([s.deliveries?.(rows.map(o=>o.id)),
+  scheduledOrderExpiries(s.deliveryDatabase,rows.filter(o=>o.checkout_snapshot?.scheduledRenewalId||o.checkout_snapshot?.items?.[0]?.renewalScheduleId).map(o=>o.id))]);
+ const netflixLines=new Map(rows.map(o=>[o.id,deliveryLines(o)]));
+ const netflixIds=storedDeliveries?.filter(d=>netflixLines.get(d.order_id)?.[d.line_index]?.productId==='netflix').map(d=>d.id)||[];
+ const ended=s.deliveryDatabase&&netflixIds.length?await endedRoomDeliveries(s.deliveryDatabase,netflixIds,s.userId):new Set();
+ const deliveries=storedDeliveries?.filter(d=>!d.room_access_ended&&!ended.has(d.id)&&!d.actor?.startsWith(invalidDeliveryPrefix));
+ const group=list=>{const map=new Map();for(const d of list||[]){if(!map.has(d.order_id))map.set(d.order_id,[]);map.get(d.order_id).push(d);}return map;};
+ return {deliveries,exactExpiries,stored:group(storedDeliveries),live:group(deliveries)};
+}
+function orderState(o,context){
+ const records=activeDeliveryRecords(deliveryLines(o),context.live.get(o.id)||[],o.fulfillment_cancellation);
+ const projectedStatus=context.deliveries?customerStatus(o,records):o.status;
+ const historicalRecords=(context.stored.get(o.id)||[]).filter(d=>!d.actor?.startsWith(invalidDeliveryPrefix));
+ const expired=o.legacy?(o.access_ended||o.paid_until<bakuDate()):orderSubscriptionExpired(o,historicalRecords.length>0&&customerStatus(o,historicalRecords)==='completed'||o.status==='completed'&&!!o.completed_at,undefined,context.exactExpiries.get(o.id));
+ const archivedCompletion=historicalCompletion(o,records,projectedStatus)||expired&&!records.length;
+ return {records,expired,archivedCompletion,status:archivedCompletion?'completed':projectedStatus};
+}
+const visible=o=>customerOrderConfirmed(o)&&o.fulfillment_hold!=='renewal_scheduled';
+const allOrders=2000,searchLimit=80;
+const orderGroup=status=>status==='completed'?'completed':['cancelled','rejected','expired'].includes(status)?'cancelled':'open';
+const orderTitles=o=>[o.product_title,...orderLines(o.checkout_snapshot).map(line=>line.title)];
+export const orderListOptions=params=>({status:params.get('status')||'all',q:params.get('q')||'',counts:params.get('counts')==='1'});
 export function createAccountOrders({security,store,resolve}){
  async function scope(request){if(!resolve)throw denied();const s=await resolve(request);if(!s?.userId)throw denied();return s;}
  async function delivery(s,id){
@@ -100,20 +126,39 @@ export function createAccountOrders({security,store,resolve}){
      ...(replacement?{replacement:{at:replacement.at,reason:replacement.reason,oldEmail:replacement.oldEmail,history:replacement.history}}:{})};
  }
  return {
-  async list(request,cursor,code){const s=await scope(request);let before=null,id=null;
+  // Every order of the customer, newest first, with the state shown to them.
+  async overview(request,{recent=3}={}){
+   const s=await scope(request),rows=(await s.page(null,null,allOrders)).filter(visible),top=rows.slice(0,recent);
+   const [context,catalog]=await Promise.all([orderContext(s,top),Promise.resolve().then(()=>s.catalog?.()).catch(()=>null)]);
+   const products=new Map((catalog?.products||[]).map(p=>[p.id,p]));
+   return {orderCount:rows.length,recent:top.map(o=>{
+    const [line]=orderLines(o.checkout_snapshot),count=orderLines(o.checkout_snapshot).length,item=o.checkout_snapshot?.items?.[0];
+    return {orderCode:String(o.order_code),title:count>1?line.title+' +'+(count-1):line?.title||o.product_title,createdAt:o.created_at,
+     amount:o.amount===null?null:Number(o.amount),status:orderState(o,context).status,
+     ...customerOrderImage(item?.image||o.checkout_snapshot?.image,products.get(line?.productId||o.product_id||o.checkout_snapshot?.productId)?.image)};
+   })};
+  },
+  async list(request,cursor,code,{status='all',q='',counts=false}={}){const s=await scope(request);let before=null,id=null;
    if(code&&!orderCodeValid(code))throw Object.assign(Error('Sifariş nömrəsi düzgün deyil.'),{status:400});
-   if(cursor){try{const c=JSON.parse(security.decryptSecret(cursor));if(c.purpose!=='account-orders-page'||c.userId!==s.userId||!Number.isFinite(Date.parse(c.createdAt))||! /^[0-9a-f-]{36}$/.test(c.id))throw Error();before=c.createdAt;id=c.id;}catch{throw Object.assign(Error('Səhifə göstəricisi düzgün deyil.'),{status:400});}}
+   let filter=status||'all',search=String(q||'').trim();
+   if(cursor){try{const c=JSON.parse(security.decryptSecret(cursor));if(c.purpose!=='account-orders-page'||c.userId!==s.userId||!Number.isFinite(Date.parse(c.createdAt))||! /^[0-9a-f-]{36}$/.test(c.id))throw Error();before=c.createdAt;id=c.id;filter=c.status||'all';search=c.q||'';}catch{throw Object.assign(Error('Səhifə göstəricisi düzgün deyil.'),{status:400});}}
+   if(!['all','completed','cancelled'].includes(filter)||search.length>searchLimit)throw Object.assign(Error('Sifariş axtarışı düzgün deyil.'),{status:400});
+   const narrowed=filter!=='all'||!!search,whole=narrowed||counts===true&&!cursor;
    const catalogRequest=Promise.resolve().then(()=>s.catalog?.()).catch(()=>null);
-   const [rows,target]=await Promise.all([s.page(before,id),!cursor&&code?s.byCode?.(code):null]);
-   const visible=o=>customerOrderConfirmed(o)&&o.fulfillment_hold!=='renewal_scheduled';
+   const [read,target]=await Promise.all([whole?s.page(null,null,allOrders):s.page(before,id),!cursor&&code?s.byCode?.(code):null]);
+   // Search, filters and counts look at every order, never only at the open page.
+   let rows=read,totals=null;
+   if(whole){
+    const all=read.filter(visible),context=await orderContext(s,all),group=new Map(all.map(o=>[o.id,orderGroup(orderState(o,context).status)]));
+    totals={all:all.length,completed:0,cancelled:0};
+    for(const value of group.values())if(value!=='open')totals[value]++;
+    rows=all.filter(o=>(filter==='all'||group.get(o.id)===filter)&&matchesSearch(search,...orderTitles(o),o.order_code));
+    if(before){const at=Date.parse(before);rows=rows.filter(o=>{const time=new Date(o.created_at).getTime();return time<at||time===at&&o.id<id;});}
+   }
    const page=rows.slice(0,20).filter(visible),last=rows.slice(0,20).at(-1);
    if(target&&(visible(target)||target.fulfillment_hold==='renewal_scheduled'&&customerOrderConfirmed(target)&&hasOwnAccountInputs(target))&&!page.some(o=>o.id===target.id))page.unshift(target);
-   const [storedDeliveries,catalog,supplierProgress,historyPrices,exactExpiries]=await Promise.all([s.deliveries?.(page.map(o=>o.id)),catalogRequest,s.supplierProgress?.(page.map(o=>o.id)),historicalPrices(s.deliveryDatabase,page),
-    scheduledOrderExpiries(s.deliveryDatabase,page.filter(o=>o.checkout_snapshot?.scheduledRenewalId||o.checkout_snapshot?.items?.[0]?.renewalScheduleId).map(o=>o.id))]);
-   const netflixLines=new Map(page.map(o=>[o.id,deliveryLines(o)]));
-   const netflixIds=storedDeliveries?.filter(d=>netflixLines.get(d.order_id)?.[d.line_index]?.productId==='netflix').map(d=>d.id)||[];
-   const ended=s.deliveryDatabase&&netflixIds.length?await endedRoomDeliveries(s.deliveryDatabase,netflixIds,s.userId):new Set();
-   const deliveries=storedDeliveries?.filter(d=>!d.room_access_ended&&!ended.has(d.id)&&!d.actor?.startsWith(invalidDeliveryPrefix));
+   const [context,catalog,supplierProgress,historyPrices]=await Promise.all([orderContext(s,page),catalogRequest,s.supplierProgress?.(page.map(o=>o.id)),historicalPrices(s.deliveryDatabase,page)]);
+   const {deliveries,exactExpiries}=context;
    const terminal=page.filter(o=>['cancelled','rejected','expired'].includes(customerStatus(o,deliveries||[]))||o.fulfillment_cancellation);
    if(s.cancellationEvidence){const evidence=await s.cancellationEvidence(terminal.map(o=>o.id));for(const o of terminal)o.cancellation_audit=evidence.get(o.id)||o.cancellation_audit;}
    let refundEvidence;if(s.refundEvidence)try{refundEvidence=await s.refundEvidence(terminal.map(o=>o.id));}catch{refundEvidence=new Map();}
@@ -121,12 +166,7 @@ export function createAccountOrders({security,store,resolve}){
    const renewalLinks=await paidRenewalLinks(s.deliveryDatabase,s.userId,page.map(o=>o.order_code));
    const flows=!deliveries&&page.length&&store.workforceOrders?await store.workforceOrders(page.map(o=>o.id)):new Map();
    const result={accountId:s.userId,orders:page.map(o=>{
-    const records=activeDeliveryRecords(deliveryLines(o),(deliveries||[]).filter(d=>d.order_id===o.id),o.fulfillment_cancellation);
-    const projectedStatus=deliveries?customerStatus(o,records):o.status;
-    const historicalRecords=(storedDeliveries||[]).filter(d=>d.order_id===o.id&&!d.actor?.startsWith(invalidDeliveryPrefix));
-    const expired=o.legacy?(o.access_ended||o.paid_until<bakuDate()):orderSubscriptionExpired(o,historicalRecords.length>0&&customerStatus(o,historicalRecords)==='completed'||o.status==='completed'&&!!o.completed_at,undefined,exactExpiries.get(o.id));
-    const archivedCompletion=historicalCompletion(o,records,projectedStatus)||expired&&!records.length;
-    const status=archivedCompletion?'completed':projectedStatus;
+    const {records,expired,archivedCompletion,status}=orderState(o,context);
     const cancellation=o.fulfillment_cancellation;
     const refundNote=cancellation?.refundCents===0?'Bu ləğv üzrə geri qaytarılacaq məbləğ yoxdur.':cancellation?.refundStatus==='wallet_refunded'?(cancellation.retainedCents?refundText(cancellation):'Məbləğ')+' MirPanel balansına qaytarılıb.':cancellation?.refundStatus==='card_pending'?'Kart üzrə geri ödəniş gözlənilir.':'';
     const snap=o.checkout_snapshot,product=products.get(o.product_id||snap?.productId),lines=orderLines(snap);
@@ -144,7 +184,7 @@ export function createAccountOrders({security,store,resolve}){
      const fulfillmentStatus=archivedCompletion||deliveredQuantity>0&&deliveredQuantity>=x.quantity-cancelledQuantity?'completed':cancelledQuantity&&remainingQuantity===0?'cancelled':deliveredQuantity>0?'partial':status==='preparing'?'preparing':status;
      return {...x,...(renewalLinks.has(String(o.order_code)+':'+(i+1))?{openRenewalOrderCode:renewalLinks.get(String(o.order_code)+':'+(i+1))}:{}),renewable:renewalProductAllowed(current,current?.plans?.[item.planIndex]||item),player:orderPlayer(security,item,x.productId),fulfillmentStatus,deliveredQuantity,remainingQuantity,...customerOrderImage(item.image,current?.image),warranties:orderWarranties(item,consent[i],lineDeliveries),oldUnitCents:savedOldPrice(item,historical,x.unitCents),durationMonths:item.durationMonths??null,durationDays:item.durationDays??null,expiresOn:o.plan_stop_snapshot?.kind==='netflix_monthly_conversion'&&o.plan_stop_snapshot.index===i?o.plan_stop_snapshot.expiresOn:expiresOn,repeat:repeatPlan(current,item.sourcePlanKey??item.planId,x.planName)};
     }),player:lines.length?null:orderPlayer(security,snap,o.product_id||snap?.productId),...customerOrderImage(snap?.image,product?.image),quantity:o.quantity||snap?.quantity||1,...(!lines.length?{warranties:orderWarranties({...snap,planName:o.plan_name},consent[0],records.filter(d=>d.line_index===0)),oldUnitCents:savedOldPrice({...snap,productId:snap?.productId||o.product_id,planId:snap?.planId||o.plan_id},historical,snap?.unitPrice!=null?Math.round(Number(snap.unitPrice)*100):Math.round(Number(o.amount)*100)/(o.quantity||1))}:{}),durationMonths:o.duration_months??snap?.durationMonths??null,repeat:repeatPlan(product,snap?.planId??o.plan_id,o.plan_name),plan:o.plan_name,amount:o.amount===null?null:Number(o.amount),currency:o.currency,createdAt:o.created_at,status,statusMessage:status==='renewal_waiting'?'Yeniləmə ödənişi qəbul edilib. Mövcud abunəliyiniz bitəndə icraya yönləndiriləcək':snap?.epointPayment&&!cancellation?orderPaymentView(o,status).label:snap?.epointPayment?.fulfillmentHold?'Ləğv müraciəti qəbul edilib — təhvil dayandırılıb. Geri ödəniş hələ icra edilməyib.':snap?.epointPayment&&!o.payment_confirmed?(snap.epointPayment.cancelled?'Ödəniş ləğv edilib.':['failed','error'].includes(snap.epointPayment.providerStatus)?'Ödəniş uğursuz olub.':snap.epointPayment.providerStatus==='returned'?'Provayder geri qaytarma bildirib — yoxlama tələb olunur.':'Ödənişin nəticəsi gözlənilir'):cancellation?((cancellation.full?'Sifarişiniz ləğv edildi.':'Təhvil verilməyən məhsullar ləğv edildi.')+' '+refundNote).trim():status==='preparing'?(snap?.epointPayment?.state==='awaiting_stock'?'Ödəniş qəbul edildi — hesab hazırlanır. Uyğun stok yoxlanılır.':'Ödəniş qəbul edildi — hesab hazırlanır.'):customerOrderStatus(status,flows.get(o.id)?.state),autoDelivered:status==='completed'&&records.some(d=>d.automatic),deliveries:['preparing','completed'].includes(status)?records.map(d=>({id:d.id,line:d.line_index,quantity:d.quantity,...(d.replaced_at?{replacedAt:d.replaced_at}:{})})):[],receiptAvailable:!o.receipt_deleted_at&&!!o.receipt_path};
-   }),nextCursor:rows.length>20?security.encryptSecret(JSON.stringify({purpose:'account-orders-page',userId:s.userId,createdAt:last.created_at,id:last.id})):null};
+   }),nextCursor:rows.length>20?security.encryptSecret(JSON.stringify({purpose:'account-orders-page',userId:s.userId,createdAt:last.created_at,id:last.id,...(narrowed?{status:filter,q:search}:{})})):null,...(totals?{counts:totals}:{}),...(whole?{filter:{status:filter,q:search}}:{})};
    for(const order of result.orders){
     const original=page.find(o=>o.id===order.id);order.documentAvailable=!!original&&documentPaid(original)&&['preparing','completed'].includes(order.status);
     order.paymentConfirmed=customerOrderConfirmed(original);

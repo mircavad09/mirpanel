@@ -1,5 +1,5 @@
 import '/request-recovery.js?v=bounded-1';
-import {profileReturn,profileCSS,profileShell,accountTab,profileLoader,ensureProfileLoadingStyle} from './profile-shell.js?v=renewal-badges-1';
+import {profileReturn,profileCSS,designCSS,profileShell,accountTab,profileLoader,ensureProfileLoadingStyle} from './profile-shell.js?v=pf-1';
 import {getCommunityState,invalidateCommunityState,communityJson} from '/session-state.js?v=auth-recovery-20261107';
 
 export function mountProfile(app,verifiedState){
@@ -13,14 +13,14 @@ export function mountProfile(app,verifiedState){
  }
  style('/community-assets/community.css');
  style(profileCSS);
- style('/community-assets/profile.css?v=profile-visuals-20261207');
- style('/browser-orders.css?v=tv-1');
+ style(designCSS);
+ style('/browser-orders.css?v=pf-1');
  if(!app.querySelector('.account-panel'))app.innerHTML=profileShell(location.search);
  const el=(tag,attrs={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(attrs)){if(k.startsWith('on'))n.addEventListener(k.slice(2),v);else if(v!==undefined)n.setAttribute(k,String(v));}for(const c of children.flat())if(c!=null)n.append(c);return n;};
  const button=(text,fn,primary=false)=>el('button',{type:'button',class:primary?'primary':'',onclick:fn},text);
  const link=(text,href,cls='button')=>el('a',{href,class:cls},text);
  const alert=()=>el('p',{class:'community-alert',role:'status','aria-live':'polite'});
- const money=n=>(n/100).toFixed(2)+' ₼';
+ const money=n=>(n/100).toFixed(2).replace('.',',')+' ₼';
  async function api(url,data,method='POST'){
   const controller=new AbortController(),abort=()=>controller.abort();
   if(signal.aborted)abort();else signal.addEventListener('abort',abort,{once:true});
@@ -29,7 +29,7 @@ export function mountProfile(app,verifiedState){
    const r=await (data===undefined?window.MirpanelRecovery.read:fetch)(url,{method:data===undefined?'GET':method,credentials:'same-origin',headers:data===undefined?{}:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data),cache:'no-store',signal:controller.signal});
    if(r.status===401)throw Object.assign(Error('Sessiya bitib.'),{status:401});
    const value=await communityJson(r);
-   if(!r.ok)throw Object.assign(Error(value.error||'Məlumat alınmadı.'),{status:r.status,code:value.code});
+   if(!r.ok)throw Object.assign(Error(value.error||value.message||'Məlumat alınmadı.'),{status:r.status,code:value.code,retryAfter:value.retryAfter});
    return value;
   }finally{clearTimeout(timer);signal.removeEventListener('abort',abort);}
  }
@@ -52,13 +52,13 @@ export function mountProfile(app,verifiedState){
   Object.assign(state,r.data);return state.profile;
  }
  const orderCode=new URLSearchParams(location.search).get('order');
- const orderSuffix=/^[A-Za-z0-9-]{1,40}$/.test(orderCode||'')?'?order='+encodeURIComponent(orderCode):'';
+ const orderSuffix=/^[A-Za-z0-9-]{1,40}$/.test(orderCode||'')?'&order='+encodeURIComponent(orderCode):'';
  const initialOrdersRequest=accountTab(location.search)==='orders'
-  ?{path:'/api/payments/my-orders'+orderSuffix,promise:api('/api/payments/my-orders'+orderSuffix)}:null;
+  ?{path:'/api/payments/my-orders?counts=1'+orderSuffix,promise:api('/api/payments/my-orders?counts=1'+orderSuffix)}:null;
  void initialOrdersRequest?.promise.catch(()=>{});
  const firstSession=verifiedState?.profile?Promise.resolve(verifiedState.profile):session();void firstSession.catch(()=>{});
  const bootOnce=async()=>{app.querySelector('[data-profile-retry]')?.remove();try{
-  const {renderAccountPanel}=await window.MirpanelRecovery.module('/community-assets/account-panel.js?v=sx-1',{signal});
+  const {renderAccountPanel}=await window.MirpanelRecovery.module('/community-assets/account-panel.js?v=pf-1',{signal});
   if(stopped||!app.isConnected)return;
   cleanup=renderAccountPanel({app,state,api,el,button,link,alert,avatars,money,firstSession,session,goLogin,initialOrdersRequest});
  }catch(error){

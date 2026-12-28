@@ -1,21 +1,37 @@
 import {paymentStatus} from './payment-status.mjs';
 import {CUSTOMER_CLOSED} from './epoint-late-payment.mjs';
 import {manualPaymentMethod} from './manual-payment-method.mjs';
+import {readOrderRefundEvidence} from './order-refund-view.mjs';
 const S='mirpanel_community.';
 export async function customerPaymentHistory(pool,userId,query,{numbered,finalOnly=false}={}){
  const aliases={approved:'success',reviewing:'pending',rejected:'failed'},status=aliases[query.get('status')]||query.get('status')||'all',purpose=query.get('purpose')||'all',q=(query.get('q')||'').trim().toLocaleLowerCase('az-AZ'),page=Number(query.get('page')||1),target=query.get('topup')||'';
  if(!['all','success','pending','failed','cancelled'].includes(status)||!['all','topup','purchase'].includes(purpose)||q.length>120||!Number.isSafeInteger(page)||page<1||page>10000||target&&!/^[a-f0-9-]{36}$/i.test(target))throw Object.assign(Error('Ödəniş filtri düzgün deyil.'),{status:400});
  const items=await readPaymentHistoryItems(pool,userId,{numbered,financialStatus:finalOnly});
  if(finalOnly){
-  const {rows}=await pool.query(`select g.id::text,coalesce((select r.cents from ${S}community_refunds r where r.order_id=o.id),0)::text refunded_cents,o.order_code::text,o.product_title,g.total_cents,g.created_at,l.created_at paid_at
+  const {rows}=await pool.query(`select g.id::text,o.id::text order_id,coalesce((select r.cents from ${S}community_refunds r where r.order_id=o.id),0)::text refunded_cents,o.order_code::text,o.product_title,g.total_cents,g.created_at,l.created_at paid_at
    from ${S}shop_checkouts g join public.payment_orders o on o.id=g.order_id
    join ${S}wallet_ledger l on l.request_id=g.id and l.user_id=g.user_id and l.kind='purchase_debit' and l.cents=-g.total_cents
    where g.user_id=$1 and g.mode='wallet' and g.state='submitted' and o.payment_confirmed`,[userId]);
-  for(const row of rows)items.push({kind:'order',purpose:'purchase',id:row.id,orderCode:row.order_code,title:row.product_title,
+  for(const row of rows)items.push({kind:'order',purpose:'purchase',id:row.id,orderId:row.order_id,orderCode:row.order_code,title:row.product_title,
    method:'wallet',cents:row.total_cents,status:'success',submitted_at:row.created_at,operation_at:row.paid_at,...(Number(row.refunded_cents)>0?{refundedCents:Number(row.refunded_cents)}:{}),
    orderUrl:'/profil?tab=sifarislerim&order='+encodeURIComponent(row.order_code)});
  }
- return projectPaymentHistory(finalOnly?finalPaymentHistory(items):items,userId,query,(await pool.query(`select cents::text from ${S}wallet_accounts where user_id=$1`,[userId])).rows[0]?.cents||'0');
+ const result=projectPaymentHistory(finalOnly?finalPaymentHistory(items):items,userId,query,(await pool.query(`select cents::text from ${S}wallet_accounts where user_id=$1`,[userId])).rows[0]?.cents||'0');
+ if(finalOnly)await markCancelledOrders(pool,userId,result.items);
+ return result;
+}
+// A payment keeps its own outcome; the order behind it may have been cancelled.
+// A return is shown only from the wallet ledger, never from the cancellation text.
+async function markCancelledOrders(pool,userId,items){
+ const ids=[...new Set(items.filter(item=>item.purpose==='purchase'&&item.orderId).map(item=>item.orderId))];if(!ids.length)return;
+ const cancelled=new Set((await pool.query(`select o.id::text from public.payment_orders o join ${S}community_order_owners l on l.order_id=o.id
+  where l.user_id=$1 and o.id=any($2::uuid[]) and (o.status in ('cancelled','canceled') or coalesce(to_jsonb(o)->'fulfillment_cancellation'->>'full','')='true')`,[userId,ids])).rows.map(row=>row.id));
+ if(!cancelled.size)return;
+ const evidence=await readOrderRefundEvidence(pool,userId,[...cancelled]);
+ for(const item of items)if(cancelled.has(item.orderId)){
+  item.orderCancelled=true;const cents=evidence.get(item.orderId)?.walletRefundCents||0;
+  if(cents>0)item.balanceRefundCents=cents;
+ }
 }
 export function finalPaymentHistory(items){
  return items.flatMap(item=>{

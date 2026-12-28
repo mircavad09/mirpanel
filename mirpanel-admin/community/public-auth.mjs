@@ -3,13 +3,14 @@ import {authFormPolicy,registrationDetails} from './auth-form-policy.mjs';
 import {safeName,BOT_ID} from './bot-policy.mjs';import {requireAllowed} from './group-control.mjs';
 import {bindOwner,isOwner,OWNER_EMAIL,verifiedOwnerProfile} from './owner-auth.mjs';
 import {emailConfirmation} from './email-confirmation.mjs';
+import {passwordCode} from './password-code.mjs';
 import {createWelcomeDelivery} from './welcome-delivery.mjs';
 import {setSessionCookie} from 'better-auth/cookies';
 export function makePublicAuth(pool,c,send,delivery=createWelcomeDelivery(pool,send)){const fail=(message,code)=>new APIError('BAD_REQUEST',{message,...(code?{code}:{})});
  const welcome=delivery.enqueue;
  return betterAuth({appName:'MirPanel',database:pool,baseURL:c.origin,secret:c.secret,trustedOrigins:[c.origin],logger:{disabled:true},
   emailAndPassword:{enabled:true,requireEmailVerification:true,minPasswordLength:authFormPolicy.minPasswordLength,maxPasswordLength:authFormPolicy.maxPasswordLength,revokeSessionsOnPasswordReset:true,sendResetPassword:v=>send('reset',v)},
-  plugins:[emailConfirmation(pool,c,send,welcome)],
+  plugins:[emailConfirmation(pool,c,send,welcome),passwordCode(pool,c,send)],
   hooks:{after:createAuthMiddleware(async ctx=>{
    if(ctx.path!=='/sign-up/email')return;
    const result=ctx.context.returned,user=result?.user;

@@ -14,16 +14,20 @@ const assets=[
  ...['account-panel.js','profile-entry.js','profile.js'].map(file=>'mirpanel-admin/community/public/'+file)
 ];
 const version='v3a-efab4782db7cb3fd';
-const profileVersion=file=>['account-panel.js','profile-entry.js'].includes(file)?'sx-1':version;
+const profileVersion=file=>['account-panel.js','profile-entry.js','profile.js'].includes(file)?'pf-1':version;
+// PF-1 changed the navigation file: the edge writes this version into every page it serves, whatever
+// the stored page says, and the file itself is never cached.
+const navigationVersion='pf-1';
 const designAssets=new Set(['catalog-card.css','catalog-card.js','cms-site.js','desktop-header.css','desktop-header.js','desktop-purchases.js','home-loading.css','home-sections.css','site-header.js','support-widget.js']);
 const names=assets.map(file=>file.split('/').pop().replaceAll('.','\\.')).join('|');
 
 test('storefront references match the protected asset contents, including final product HTML',async()=>{
  const refs=new RegExp('(?:href|src)=["\'](?:\\/|\\.\\/)?(?:community-assets\\/)?('+names+')(?:\\?([^"\']*))?["\']','g');
- const check=(html,path)=>{
+ const check=(html,path,final=false)=>{
   for(const [,file,query] of html.matchAll(refs)){
    const actual=new URLSearchParams(query?.replaceAll('&amp;','&')).get('v');
    if(designAssets.has(file)&&['as-1','as-2','sr1-1'].includes(actual))continue;
+   if(file==='page-navigation.js'&&(final||actual===navigationVersion)){assert.equal(actual,navigationVersion,path+': '+file);continue;}
    assert.equal(actual,profileVersion(file),path+': '+file);
   }
  };
@@ -32,14 +36,14 @@ test('storefront references match the protected asset contents, including final 
  }
  assert.match(read('site-header.js'),new RegExp("const version='"+version+"'"));
  assert.match(read('desktop-header.js'),/const version='as-2'/);
- for(const asset of assets)for(const [,file,found] of read(asset).matchAll(new RegExp('\\b('+names+')\\?v=([a-z0-9.-]+)','g')))assert.equal(found,designAssets.has(file)&&['as-1','as-2','sr1-1'].includes(found)?found:profileVersion(file),asset+': '+file);
+ for(const asset of assets)for(const [,file,found] of read(asset).matchAll(new RegExp('\\b('+names+')\\?v=([a-z0-9.-]+)','g')))assert.equal(found,file==='page-navigation.js'&&found===navigationVersion||designAssets.has(file)&&['as-1','as-2','sr1-1'].includes(found)?found:profileVersion(file),asset+': '+file);
  const html=read('mehsul/pubg-mobile.page');
  check(stableProductActionsHTML(html),'final generated/edge product');
  assert.equal(stableProductActionsHTML(stableProductActionsHTML(html)),stableProductActionsHTML(html));
  for(const [route,fixture] of [['/','index.html'],['/mehsul/pubg-mobile','mehsul/pubg-mobile.page'],['/sebet','index.html']]){
   const edge=await onRequest({request:new Request('https://mirpanel.com'+route,{headers:{Accept:'text/html'}}),next:()=>new Response(read(fixture),{headers:{'Content-Type':'text/html'}})});
   assert.equal(edge.status,200);
-  check(await edge.text(),'Pages '+route);
+  check(await edge.text(),'Pages '+route,true);
  }
 });
 

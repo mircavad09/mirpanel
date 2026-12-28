@@ -1,3 +1,4 @@
+import {saveCoverPreset,saveReminderChoice} from './profile-settings.mjs';
 import {storefrontPurchases,purchasePrivacy,storefrontHighlights} from './storefront-purchases.mjs';
 import {expenseReport} from './expense-report.mjs';
 import {customerOrderSummary} from '../customer-order-eligibility.mjs';
@@ -18,18 +19,18 @@ import {replacementNotices,markReplacementNotice} from './replacement-notices.mj
 import {accountPanel,paymentHistory} from './account-panel.mjs';
 import {CommunityLive} from './live.mjs';
 import {publicGroupOpen,requirePublicGroup,GROUP_CLOSED} from './public-group.mjs';
-import {profileCSS,profileShell,profileReturn} from './public/profile-shell.js';
+import {designCSS,profileCSS,profileShell,profileReturn} from './public/profile-shell.js';
 const dir=path.dirname(fileURLToPath(import.meta.url));const fail=(s,m)=>Object.assign(Error(m),{status:s});
 export const SITE_PRESENCE_ID = '00000000-0000-0000-0000-000000000001';
 export function authReturn(origin,value){const path=typeof value==='string'&&value.startsWith(origin)?value.slice(origin.length):value;if(['/?productRequest=1','/satici','/','/profil','/qrup','/mehsul','/sebet','/sifarislerim','/balans','/odenis','/balans?returnTo=%2Fodenis%3Fmode%3Dwallet','/balans?returnTo=%2Fodenis%3Fmode%3Dwallet%26token%3D1','/balans?returnTo=%2Fodenis%3Fmode%3Dwallet%26token%3D1#balansi-artir','/balans?returnTo=%2Fqrup','/balans?returnTo=%2Fmehsul%2Fmirpanel-token','/balans?returnTo=%2Fmehsul%2Fmirpanel-token#balansi-artir','/balans?returnTo=%2Fqrup&flow=gift','/balans?returnTo=%2Fqrup&flow=gift#balansi-artir'].includes(path)||/^\/profil\?tab=(?:subscriptions|abuneliklerim)&renewSource=[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(path||'')||/^\/odenis\/epoint\/ugurlu\?ref=[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(path||'')||/^\/\?support=[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(path||'')||/^\/mehsul\/[a-z0-9-]+$/i.test(path||'')||/^\/profil\?tab=(?:(?:orders|sifarislerim)(?:&order=[A-Za-z0-9-]{1,40})?|(?:payments|odenislerim)(?:&topup=[a-f0-9-]{36})?|profile|profilim|codes|kodlarim|subscriptions|abuneliklerim|expenses|xerclerim|tokens|tokenlerim)$/.test(path||''))return origin+path;return origin+'/profil';}
-export async function handlePublicCommunity({req,res,u,origin,runtime,json,html:sendHtml,body,catalog,inventory}){
+export async function handlePublicCommunity({req,res,u,origin,runtime,json,html:sendHtml,body,catalog,inventory,overview}){
  const html=(response,markup)=>sendHtml(response,withStorefrontHead(markup));
  const route=u.pathname,{pool,repo,group,auth}=runtime,started=performance.now();
  if(!(await pool.query('select ready from public_community_release where version=1')).rows[0]?.ready)throw fail(503,'Xidmət hazırlanır.');
  const gateMs=performance.now()-started;
  if(route.startsWith('/api/auth/')){
   const allowed=['/api/auth/sign-in/social','/api/auth/callback/google','/api/auth/get-session','/api/auth/sign-out','/api/auth/sign-up/email','/api/auth/sign-in/email','/api/auth/request-password-reset','/api/auth/reset-password'];
-  const codeRoute=/^\/api\/auth\/confirm-email\/(start|status|change|send|verify)$/.test(route);
+  const codeRoute=/^\/api\/auth\/(?:confirm-email\/(?:start|status|change|send|verify)|password-code\/(?:send|verify))$/.test(route);
   if(!allowed.includes(route)&&!codeRoute&&!/^\/api\/auth\/reset-password\/[^/]+$/.test(route))throw fail(404,'Tapılmadı.');
   if(codeRoute){if(req.method!=='POST')throw fail(405,'Yalnız POST sorğusuna icazə verilir.');if(req.headers.origin&&req.headers.origin!==origin)throw fail(403,'Sorğu mənbəyinə icazə verilmir.');res.setHeader('Cache-Control','private, no-store');}
   if(req.method==='POST'){
@@ -63,7 +64,7 @@ export async function handlePublicCommunity({req,res,u,origin,runtime,json,html:
   const balance=route==='/balans',cart=route==='/sebet';
   const loading=balance?`<h1>Balansım</h1>
    <div class="shop-wallet-loading" role="status">Balans məlumatı yüklənir…</div>`:'';
-  html(res,`<!doctype html><html lang="az"><script src="/request-recovery.js?v=bounded-1"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>MirPanel · Səbət və balans</title><link rel="stylesheet" href="/community-assets/community.css"><link rel="stylesheet" href="/site-header.css">${cart?cartPageStyle:balance?'<link rel="stylesheet" href="/community-assets/shop.css?v=payment-gold-1">':'<link rel="stylesheet" href="/community-assets/shop.css?v=payment-gold-1">'}${balance?'<link rel="stylesheet" href="/customer-footer.css?v=route-recovery-1" data-shell-persistent data-customer-footer-style>':''}<body class="community-page${balance?' wallet-page-active':''}">${fs.readFileSync(path.resolve(dir,'../../customer-header.html'),'utf8')}${cart?cartPageContent+cartPageScript:`<main id="shopApp" class="shop-page${balance?' shop-wallet-page':''}">${loading}</main><script type="module" src="/community-assets/shop-ui.js?v=payment-return-1"></script>`}<script defer src="/page-navigation.js?v=v3a-efab4782db7cb3fd" data-page-navigation-loader></script><script src="/site-header.js?v=v3a-efab4782db7cb3fd" defer></script></body></html>`);
+  html(res,`<!doctype html><html lang="az"><script src="/request-recovery.js?v=bounded-1"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>MirPanel · Səbət və balans</title><link rel="stylesheet" href="/community-assets/community.css"><link rel="stylesheet" href="/site-header.css">${cart?cartPageStyle:balance?'<link rel="stylesheet" href="/community-assets/shop.css?v=payment-gold-1">':'<link rel="stylesheet" href="/community-assets/shop.css?v=payment-gold-1">'}${balance?'<link rel="stylesheet" href="/customer-footer.css?v=route-recovery-1" data-shell-persistent data-customer-footer-style>':''}<body class="community-page${balance?' wallet-page-active':''}">${fs.readFileSync(path.resolve(dir,'../../customer-header.html'),'utf8')}${cart?cartPageContent+cartPageScript:`<main id="shopApp" class="shop-page${balance?' shop-wallet-page':''}">${loading}</main><script type="module" src="/community-assets/shop-ui.js?v=pf-1"></script>`}<script defer src="/page-navigation.js?v=pf-1" data-page-navigation-loader></script><script src="/site-header.js?v=v3a-efab4782db7cb3fd" defer></script></body></html>`);
   return true;
  }
  if(route==='/api/community/influencer-catalog'&&req.method==='GET'){json(res,200,await influencerCatalog(pool,u.searchParams.get('recipientId'),await catalog(),await inventory()));return true;}
@@ -72,7 +73,7 @@ export async function handlePublicCommunity({req,res,u,origin,runtime,json,html:
  if(['/qrup','/profil','/hesab'].includes(route)){
   if(route==='/profil'&&!user&&u.searchParams.get('customerView')!=='1'){res.writeHead(302,{Location:'/hesab?next='+encodeURIComponent(profileReturn(u.search)),'Cache-Control':'private,no-store'});res.end();return true;}
   if(route==='/profil'){
-   html(res,`<!doctype html><html lang="az"><script src="/request-recovery.js?v=bounded-1"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Profil · MirPanel</title><link rel="stylesheet" href="/community-assets/community.css"><link rel="stylesheet" href="/site-header.css"><link rel="stylesheet" href="${profileCSS}" data-shell-persistent><link rel="stylesheet" href="/browser-orders.css?v=tv-1" data-shell-persistent><link rel="modulepreload" href="/community-assets/account-panel.js?v=sx-1"><link rel="modulepreload" href="/session-state.js?v=auth-recovery-20261107"><body class="community-page profile-screen">${fs.readFileSync(path.resolve(dir,'../../customer-header.html'),'utf8')}<main id="communityApp" class="community-shell" data-profile-entry>${profileShell(u.search)}</main><script type="module" src="/community-assets/profile-entry.js?v=sx-1"></script><script src="/site-header.js?v=v3a-efab4782db7cb3fd" defer></script></body></html>`);
+   html(res,`<!doctype html><html lang="az"><script src="/request-recovery.js?v=bounded-1"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Profil · MirPanel</title><link rel="stylesheet" href="/community-assets/community.css"><link rel="stylesheet" href="/site-header.css"><link rel="stylesheet" href="${profileCSS}" data-shell-persistent><link rel="stylesheet" href="${designCSS}" data-account-design data-shell-persistent><link rel="stylesheet" href="/browser-orders.css?v=pf-1" data-shell-persistent><link rel="modulepreload" href="/community-assets/account-panel.js?v=pf-1"><link rel="modulepreload" href="/session-state.js?v=auth-recovery-20261107"><body class="community-page profile-screen">${fs.readFileSync(path.resolve(dir,'../../customer-header.html'),'utf8')}<main id="communityApp" class="community-shell" data-profile-entry>${profileShell(u.search)}</main><script type="module" src="/community-assets/profile-entry.js?v=pf-1"></script><script src="/site-header.js?v=v3a-efab4782db7cb3fd" defer></script></body></html>`);
    return true;
   }
   html(res,`<!doctype html><html lang="az" class="${route==='/qrup'?'community-chat-screen':''}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>MirPanel</title><link rel="stylesheet" href="/community-assets/community.css"><link rel="stylesheet" href="/community-assets/chat-layout.css?v=chat-compose-1"><link rel="stylesheet" href="/community-assets/auth-forms.css?v=email-confirmation-sheet-1"><link rel="stylesheet" href="/community-assets/tag-notifications.css?v=public-community-v1"><link rel="stylesheet" href="/site-header.css?v=public-community-v1"><body class="community-page">${fs.readFileSync(path.resolve(dir,'../../customer-header.html'),'utf8')}<main id="communityApp" class="community-shell"></main><script type="module" src="/community-assets/community.js?v=epoint-wallet-1"></script><script src="/site-header.js?v=v3a-efab4782db7cb3fd" defer></script></body></html>`);return true;
@@ -93,6 +94,23 @@ export async function handlePublicCommunity({req,res,u,origin,runtime,json,html:
   if(req.method==='POST'&&(typeof b?.anonymous!=='boolean'||req.headers.origin&&req.headers.origin!==origin))throw fail(400,'Seçim düzgün deyil.');
   res.setHeader('Cache-Control','private, no-store');
   json(res,200,await purchasePrivacy(pool,id,b?.anonymous));return true;
+ }
+ if(route==='/api/community/account-overview'&&req.method==='GET'){
+  need();res.setHeader('Cache-Control','private, no-store');
+  json(res,200,await overview(user));return true;
+ }
+ if(route==='/api/community/profile-cover'&&b){
+  need();await repo.ensure(user);await saveCoverPreset(pool,user.id,b);json(res,200,await repo.profile(user));return true;
+ }
+ if(route==='/api/community/subscription-reminders'&&b){
+  json(res,200,await saveReminderChoice(pool,need().id,b));return true;
+ }
+ if(route.startsWith('/api/community/profile-push/')){
+  const action=route.slice('/api/community/profile-push/'.length);
+  if(req.method!==(['config','check'].includes(action)?'GET':'POST'))throw fail(405,'Əməliyyata icazə yoxdur.');
+  if(!runtime.orderPush)throw fail(503,'Bildiriş xidməti hazırda bağlıdır.');
+  res.setHeader('Cache-Control','private, no-store');
+  json(res,200,await runtime.orderPush.handle({user:need().id,session:session.session.id},action,b||{},Object.fromEntries(u.searchParams)));return true;
  }
  if(route==='/api/community/order-chat'&&req.method==='GET'){
   const page=Number(u.searchParams.get('page')||0);

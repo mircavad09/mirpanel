@@ -1,5 +1,6 @@
 import {bakuDate,safeCalendarDate} from '../payment-order-lifecycle.mjs';
 import {subscriptionReminderEntries} from './subscriptions.mjs';
+import {remindersOff} from './profile-settings.mjs';
 
 const queue='mirpanel_community.customer_order_mail';
 const prefix='subscription-reminder:';
@@ -24,7 +25,9 @@ export async function queueSubscriptionReminders(pool,today=bakuDate()){
     and exists (select 1 from mirpanel_community.community_order_owners l where l.user_id=u.id)
    order by u.id limit 100`,[after]);
   if(!rows.length)return;
-  const entries=await subscriptionReminderEntries(pool,rows.map(row=>row.id),null,today);
+  // Customers who switched the reminder off get nothing queued.
+  const off=await remindersOff(pool,rows.map(row=>row.id)),wanted=rows.map(row=>row.id).filter(id=>!off.has(id));
+  const entries=wanted.length?await subscriptionReminderEntries(pool,wanted,null,today):[];
   const due=await suppressPaidRenewals(pool,entries.filter(entry=>isDue(entry,today)));
   if(due.length)await pool.query(`insert into ${queue}(event_key,order_id)
    select * from unnest($1::text[],$2::uuid[]) on conflict(event_key) do nothing`,
@@ -44,6 +47,8 @@ export async function resolveSubscriptionReminder(pool,job,today=bakuDate()){
  const entries=await subscriptionReminderEntries(pool,rows.map(row=>row.id),source,today);
  const [entry]=await suppressPaidRenewals(pool,entries.filter(item=>item.orderId===job.order_id&&item.expiresOn===expiresOn&&item.days===Number(days)&&isDue(item,today)));
  if(!entry)return null;
+ // Checked again at sending time: a waiting mail stops as soon as it is switched off.
+ if((await remindersOff(pool,[entry.userId])).has(entry.userId))return null;
  return {entry,account:rows.find(row=>row.id===entry.userId)};
 }
 

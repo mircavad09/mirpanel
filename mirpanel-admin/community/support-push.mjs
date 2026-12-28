@@ -7,12 +7,15 @@ export function createSupportPush({pool,security,send=webpush.sendNotification})
  let running,timer,pair;const rates=new Map(),uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  const owner=i=>i.userId?'u:'+i.userId:i.guestHash?'g:'+i.guestHash:null;
  async function keys(){await ensureSupportPush(pool);if(!pair){const k=webpush.generateVAPIDKeys();await pool.query(`insert into ${S}support_push_keys(id,public_key,private_cipher) values(true,$1,$2) on conflict do nothing`,[k.publicKey,security.encryptSecret(k.privateKey)]);const r=(await pool.query(`select * from ${S}support_push_keys where id`)).rows[0];pair={publicKey:r.public_key,privateKey:security.decryptSecret(r.private_cipher)};}return pair;}
+ const profileDevices=async()=>!!(await pool.query(`select to_regclass('${S}customer_push_devices') present`)).rows[0]?.present;
  async function owned(i,id){if(!uuid.test(id||''))throw denied(404,'Yazışma tapılmadı.');const t=(await pool.query(`select id from ${S}support_threads where id=$1 and (user_id=$2 or (user_id is null and guest_hash=$3))`,[id,i.userId,i.guestHash])).rows[0];if(!t)throw denied(404,'Yazışma tapılmadı.');return t;}
  async function handle(identity,action,b={},q={}){
   await ensureSupportPush(pool);const binding=owner(identity);if(action==='config')return {publicKey:(await keys()).publicKey};if(!binding)throw denied(401,'Dəstək sessiyası tələb olunur.');
   if(['subscribe','disable'].includes(action)){const now=Date.now();for(const [k,v]of rates)if(v.until<now)rates.delete(k);const r=rates.get(binding)||{n:0,until:now+60000};if(++r.n>30||rates.size>5000)throw denied(429,'Bir qədər gözləyib yenidən cəhd edin.');rates.set(binding,r);}
+  // The chat switch and the profile switch describe the same device.
+  if(action==='state'){if(typeof b.endpoint!=='string')return {enabled:false};const at=hash(b.endpoint),profile=await profileDevices();return {enabled:(await pool.query(`select 1 from ${S}support_push_devices where endpoint_hash=$1 and owner_key=$2 ${profile?`union all select 1 from ${S}customer_push_devices where endpoint_hash=$1 and 'u:'||user_id=$2`:''}`,[at,binding])).rowCount>0};}
   if(action==='check'){await owned(identity,q.id);if(!uuid.test(q.event||''))return {allowed:false};const event=(await pool.query(`select 1 from ${S}support_messages where id=$1 and thread_id=$2 and sender='staff'`,[q.event,q.id])).rowCount;return {allowed:!!event};}
-  if(action==='disable'){if(typeof b.endpoint!=='string')throw denied(400,'Abunəlik ünvanı tələb olunur.');await pool.query(`delete from ${S}support_push_devices where endpoint_hash=$1 and owner_key=$2`,[hash(b.endpoint),binding]);return {ok:true};}
+  if(action==='disable'){if(typeof b.endpoint!=='string')throw denied(400,'Abunəlik ünvanı tələb olunur.');await pool.query(`delete from ${S}support_push_devices where endpoint_hash=$1 and owner_key=$2`,[hash(b.endpoint),binding]);if(await profileDevices())await pool.query(`delete from ${S}customer_push_devices where endpoint_hash=$1 and 'u:'||user_id=$2`,[hash(b.endpoint),binding]);return {ok:true};}
   if(action!=='subscribe')throw denied(404,'Əməliyyat tapılmadı.');await owned(identity,b.threadId);const subscription=validatePushSubscription(b.subscription),id=hash(subscription.endpoint),cipher=security.encryptSecret(JSON.stringify(subscription));await keys();
   const r=await pool.query(`insert into ${S}support_push_devices(endpoint_hash,owner_key,thread_id,subscription_cipher) values($1,$2,$3,$4) on conflict(endpoint_hash) do update set created_at=case when support_push_devices.thread_id=excluded.thread_id then support_push_devices.created_at else now() end,thread_id=excluded.thread_id,subscription_cipher=excluded.subscription_cipher,updated_at=now() where support_push_devices.owner_key=excluded.owner_key returning endpoint_hash`,[id,binding,b.threadId,cipher]);if(!r.rowCount)throw denied(409,'Bu brauzerin əvvəlki bildiriş abunəliyini söndürüb yenidən qoşun.');return {ok:true};
  }
@@ -28,5 +31,5 @@ export function createSupportPush({pool,security,send=webpush.sendNotification})
   }
  }
  const wake=()=>{if(!running)running=drain().catch(error=>console.warn('SUPPORT_PUSH_RETRY_PENDING',pushErrorCode(error))).finally(()=>running=null);return running;};
- return {handle,drain,wake,start(){if(!timer){timer=setInterval(wake,5000);timer.unref?.();void wake();}},stop(){clearInterval(timer);timer=null;}};
+ return {handle,drain,wake,keys,start(){if(!timer){timer=setInterval(wake,5000);timer.unref?.();void wake();}},stop(){clearInterval(timer);timer=null;}};
 }

@@ -236,17 +236,17 @@ export async function manageReadyAccount(pool,security,catalog,actor,input,revie
   await c.query('commit');return action==='delete'?{deleted:true}:action==='bind'?{assigned:true}:{saved:true};
  }catch(e){await c.query('rollback');throw e;}finally{c.release();}
 }
-export async function readyAssignments(pool,user,{before=null,id=null,ids=null,code=null,all=false}={}){
+export async function readyAssignments(pool,user,{before=null,id=null,ids=null,code=null,all=false,limit=21}={}){
  if(!await managementInstalled(pool))return [];
  return (await pool.query(`select assignment_id id,'RGA'||replace(assignment_id::text,'-','') order_code,plan_snapshot->>'title' product_title,plan_snapshot->>'planName' plan_name,
  plan_snapshot->>'productId' product_id,1 quantity,null::numeric amount,'AZN' currency,assigned_at created_at,'completed' status,true payment_confirmed,paid_until::text service_expires_on,
  jsonb_build_object('cartVersion',2,'items',jsonb_build_array(plan_snapshot)) checkout_snapshot,true legacy
- from ${T} where user_id=$1 and assignment_id is not null and ($2::timestamptz is null or (assigned_at,assignment_id)<($2,$3::uuid)) and ($4::uuid[] is null or assignment_id=any($4)) and ($5::text is null or 'RGA'||replace(assignment_id::text,'-','')=$5) order by assigned_at desc,assignment_id desc ${all?'':'limit 21'}`,[user,before,id,ids,code])).rows;
+ from ${T} where user_id=$1 and assignment_id is not null and ($2::timestamptz is null or (assigned_at,assignment_id)<($2,$3::uuid)) and ($4::uuid[] is null or assignment_id=any($4)) and ($5::text is null or 'RGA'||replace(assignment_id::text,'-','')=$5) order by assigned_at desc,assignment_id desc ${all?'':'limit '+Math.trunc(limit)}`,[user,before,id,ids,code])).rows;
 }
 export function withReadyAccountHistory(pool,user,scope){
  const sort=(a,b)=>new Date(b.created_at)-new Date(a.created_at)||b.id.localeCompare(a.id),load=filter=>readyAssignments(pool,user,filter);
  return {...scope,
- page:async(before,id)=>[...await scope.page(before,id),...await load({before,id})].sort(sort).slice(0,21),
+ page:async(before,id,limit=21)=>[...await scope.page(before,id,limit),...await load({before,id,limit})].sort(sort).slice(0,limit),
  owned:async id=>await scope.owned(id)||(await load({ids:[id]}))[0]||null,
  byCode:async code=>await scope.byCode(code)||(await load({code}))[0]||null,
  deliveries:async ids=>[...await scope.deliveries(ids),...(await load({ids})).map(o=>({id:o.id,order_id:o.id,line_index:0,quantity:1,automatic:false}))],

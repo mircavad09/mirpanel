@@ -1,26 +1,51 @@
-const money=c=>{const [whole,fraction]=(c/100).toFixed(2).split('.');return whole.replace(/\B(?=(\d{3})+(?!\d))/g,' ')+','+fraction+' ₼';};
-const monthNames=['Yanvar','Fevral','Mart','Aprel','May','İyun','İyul','Avqust','Sentyabr','Oktyabr','Noyabr','Dekabr'],monthShort=['Yan','Fev','Mar','Apr','May','İyn','İyl','Avq','Sen','Okt','Noy','Dek'];
-const monthName=key=>monthNames[Number(key.slice(5,7))-1]+' '+key.slice(0,4);
-const icons={chart:'M4 20h17 M6 16V9 M11 16V4 M16 16v-6',pig:'M6 7c3-3 10-2 12 2h3v6h-3l-1 4h-3v-3H9v3H6l-1-5H3v-4h2 M9 5V2l4 3 M16 10h.01',trophy:'M8 3h8v7a4 4 0 0 1-8 0V3ZM8 5H4v3a4 4 0 0 0 4 4m8-7h4v3a4 4 0 0 1-4 4M12 14v6m-4 1h8'};
-export function mountExpenses({content,api,el,button,link,validate,ui={},onUnauthorized,readOnly=false}){
- let alive=true,run=0,data,selected=ui.expenseMonth;const root=el('section',{class:'expense-report'});content.replaceChildren(root);
- const icon=name=>{const box=el('span',{class:'ex-icon','aria-hidden':'true'});box.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[name]+'"/></svg>';return box;};
- const card=(title,value)=>el('article',{class:'ex-metric'},el('span',{},title),el('strong',{},value));
- function draw(){
-  const d=data,s=d.savings;root.replaceChildren();const title=el('header',{class:'ex-heading'},icon('chart'),el('div',{},el('h1',{},'Xərclərim'),el('p',{},'Nəyə nə qədər xərclədiyiniz — bir baxışda')));
-  const metrics=el('div',{class:'ex-metrics'},card('Ümumi xərc',money(d.totalCents)),card('Sifariş sayı',String(d.orderCount)),card('Orta sifariş',money(d.averageCents)),card('Bu ay',money(d.monthCents)));
-  root.append(title,metrics,el('p',{class:'ex-basis'},'Qaytarılmış məbləğlər çıxılıb. Balans artırılması xərc sayılmır.'));
-  const saving=el('section',{class:'ex-savings'},icon('pig'),el('div',{class:'ex-saving-body'},el('h2',{},'MirPanel.com sizə nə qədər qazandırdı?'),el('strong',{class:'ex-saving-total'},s.totalCents===null?'Məlumat yoxdur':money(s.totalCents))));
-  const details=el('div',{class:'ex-saving-details'},el('p',{},el('span',{},'Endirimlərdən qənaət'),el('strong',{},s.discountCents===null?'Məlumat yoxdur':money(s.discountCents))),el('p',{},el('span',{},'Ödəmədiyiniz bank haqqı'),el('strong',{},s.bankFeeCents===null?'Məlumat yoxdur':money(s.bankFeeCents))));
-  const method=el('details',{class:'ex-method'},el('summary',{},'Hesablama əsası'),el('p',{},'Endirim sifariş vaxtında saxlanmış əvvəlki qiymətlə alış qiymətinin fərqidir. Geri qaytarmalar nəzərə alınır. Tam qaytarılmış alışlar xərc və sifariş sayından çıxarılır; orta sifariş qüvvədə qalan uyğun alışlar üzrə hesablanır. Bank haqqı yalnız həmin məhsul ödənişində MirPanel-in qarşıladığı qeydə alınmış xidmət haqqıdır; başqa saytda ödəyəcəyiniz məbləğ barədə iddia deyil. Balans artırma haqqı ikinci dəfə daxil edilmir.'),el('p',{},s.discountKnown+' məlumatlı məhsul sətri · '+s.discountMissing+' məhsul sətrində tarixi qiymət yoxdur. '+s.feeKnown+' alışda haqq qeydi var · '+s.feeMissing+' alışda yoxdur.'));
-  saving.lastChild.append(details);if(s.discountMissing||s.feeMissing)saving.lastChild.append(el('small',{},'Yalnız məlumatı olan alışlar üzrə.'));if(s.feeEstimated)saving.lastChild.append(el('small',{},'Rəqəm təxminidir: xidmət haqqı əməliyyatda saxlanmış tariflə hesablanıb.'));saving.lastChild.append(method);root.append(saving);
-  if(!d.orders.length)root.append(el('div',{class:'ex-empty'},el('h2',{},'Hələ təsdiqlənmiş alışınız yoxdur'),el('p',{},'Məhsul alışlarınız və xərcləriniz burada görünəcək.')));
-  const graph=el('section',{class:'ex-card'},el('h2',{},'Son 12 ay')),bars=el('div',{class:'ex-chart',role:'group','aria-label':'Son 12 ayın xərcləri'}),output=el('p',{class:'ex-chart-output',role:'status'}),monthBox=el('section',{class:'ex-month'});const max=Math.max(1,...d.months.map(m=>m.cents));
-  const choose=m=>{selected=m.key;ui.expenseMonth=selected;for(const b of bars.children)b.setAttribute('aria-pressed',String(b.dataset.month===selected));output.textContent=monthName(m.key)+' · '+money(m.cents);monthBox.replaceChildren(el('header',{},el('h3',{},monthName(m.key)),el('span',{},money(m.cents)+' · '+m.orders+' sifariş')));const orders=d.orders.filter(o=>o.month===selected);if(!orders.length)monthBox.append(el('p',{class:'ex-empty-month'},'Bu ayda təsdiqlənmiş alış yoxdur.'));for(const o of orders){const row=link('',o.url,'ex-order'),date=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baku',day:'2-digit',month:'2-digit'}).format(new Date(o.date)).replace('/','.');row.append(el('time',{datetime:o.date},date),el('span',{class:'ex-order-product'},...o.lines.map(x=>el('span',{},el('strong',{},x.title),el('small',{},x.plan+(x.quantity>1?' · '+x.quantity+' ədəd':'')+(x.refundedCents>0?(x.cents===0?' · Qaytarılıb':' · Qismən qaytarılıb'):''))))),el('strong',{class:'ex-order-price'},money(o.cents)),el('span',{'aria-hidden':'true'},'›'));row.setAttribute('aria-label','Sifariş №'+o.code+' · '+money(o.cents));monthBox.append(row);}};
-  for(const m of d.months){const short=monthShort[Number(m.key.slice(5,7))-1];const b=button('',()=>choose(m));b.className='ex-bar';b.dataset.month=m.key;b.dataset.zero=String(m.cents===0);b.setAttribute('aria-label',monthName(m.key)+' · '+money(m.cents));b.title=monthName(m.key)+' · '+money(m.cents);const column=el('span',{class:'ex-bar-column'});column.style.setProperty('--ex-height',(m.cents/max*100)+'%');b.append(el('span',{class:'ex-bar-value'},m.cents?money(m.cents):''),column,el('span',{class:'ex-bar-label'},short));b.addEventListener('focus',()=>{output.textContent=b.title;});b.addEventListener('mouseenter',()=>{output.textContent=b.title;});bars.append(b);}graph.append(bars,output,monthBox);root.append(graph);choose(d.months.find(m=>m.key===selected)||d.months.at(-1));
-  const categories=el('section',{class:'ex-card ex-categories'},el('h2',{},'Nəyə xərclədiniz'));if(!d.categories.length)categories.append(el('p',{},'Bölgü üçün alış yoxdur.'));for(const [i,c]of d.categories.entries()){const bar=el('div',{class:'ex-category-bar',role:'meter','aria-label':c.name,'aria-valuemin':0,'aria-valuemax':100,'aria-valuenow':c.percent,'aria-valuetext':money(c.cents)+' · '+c.percent.toFixed(1).replace('.',',')+'%'}),fill=el('span');fill.style.width=c.percent+'%';fill.style.background=['#d79b1a','#4f9bdb','#42bca4','#ac85db'][i%4];bar.append(fill);categories.append(el('div',{class:'ex-category'},el('p',{},el('span',{},c.name),el('strong',{},money(c.cents)+' · '+c.percent.toFixed(1).replace('.',',').replace(/,0$/,'')+'%')),bar));}root.append(categories);
-  const frequent=el('section',{class:'ex-card'},el('h2',{},icon('trophy'),'Ən çox aldıqlarınız'));if(!d.topProducts.length)frequent.append(el('p',{},'Məhsul siyahısı hələ boşdur.'));d.topProducts.slice(0,10).forEach((p,i)=>{const action=p.buyUrl&&!readOnly?link('↻ Yenidən al',p.buyUrl,'ex-buy'):el('span',{class:'ex-unavailable'},readOnly?'Yalnız baxış':'Satışda deyil');if(p.buyUrl&&!readOnly)action.setAttribute('data-buy-again','');frequent.append(el('article',{class:'ex-frequent'},el('span',{class:'ex-rank'},String(i+1)),el('div',{},el('strong',{},p.title),el('small',{},p.plan),el('small',{},p.count+' alış · '+money(p.cents))),action));});root.append(frequent);
+import {node,glyph,button,linkTo,pictureNode,watchPictures,sectionHead,emptyCard,money,when,months} from './account-kit.js?v=pf-1';
+const short=['Yan','Fev','Mar','Apr','May','İyn','İyl','Avq','Sen','Okt','Noy','Dek'];
+const monthIndex=key=>Number(key.slice(5,7))-1,monthName=key=>{const name=months[monthIndex(key)];return name[0].toLocaleUpperCase('az')+name.slice(1);};
+const percent=value=>value>0&&value<1?'<1%':Math.round(value)+'%';
+export function mountExpenses({content,head,api,validate,ui={},onUnauthorized,readOnly=false}){
+ let run=0,data,selected=ui.expenseMonth;
+ const life=new AbortController(),body=node('div',{class:'mpa-list expense-body'}),root=node('div',{class:'mpa-list expense-report'},head?.()||sectionHead('bar','Xərclərim','Nəyə nə qədər xərcləmisiniz'),body);
+ content.replaceChildren(root);watchPictures(body,life.signal);
+ const metric=(title,value)=>node('div',{class:'mpa-c ex-metric'},node('span',{class:'mpa-m'},title),node('b',{},value));
+ const metrics=d=>node('div',{class:'mpa-gd ex-metrics'},metric('Ümumi xərc',d?money(d.totalCents):'—'),metric('Sifariş sayı',d?String(d.orderCount):'—'),metric('Orta sifariş',d?money(d.averageCents):'—'),metric('Bu ay',d?money(d.monthCents):'—'));
+ function savings(s){
+  const rows=[];
+  if(s.discountCents!==null)rows.push(node('div',{class:'mpa-line'},node('span',{},'Endirimlərdən qənaət'),node('b',{},money(s.discountCents))));
+  rows.push(node('div',{class:'mpa-line'},node('span',{},'Ödəmədiyiniz bank haqqı'),s.bankFeeCents>0?node('b',{},(s.feeEstimated?'təxminən ':'')+money(s.bankFeeCents)):node('b',{class:'mpa-green'},'MirPanel ödəyir')));
+  return node('section',{class:'mpa-c mpa-p mpa-qn ex-savings'},node('div',{class:'mpa-hd'},node('span',{class:'mpa-q g'},glyph('pig',21)),node('div',{},node('span',{class:'mpa-m'},'MirPanel-də qənaətiniz'),s.totalCents>0?node('b',{class:'mpa-green ex-saving-total'},money(s.totalCents)):null)),
+   node('div',{class:'mpa-qr'},rows),node('p',{class:'mpa-m'},'Bir çox saytda kartla ödəyəndə üstünə 2%-ə yaxın bank haqqı əlavə olunur. MirPanel.com onu özü ödəyir.'));
  }
- async function load(){const turn=++run;root.replaceChildren(el('div',{class:'ex-loading',role:'status'},'Xərc hesabatı yüklənir…'));try{const [d]=await Promise.all([api('/api/community/expenses'),styleReady]);if(!alive||turn!==run)return;validate(d);data=d;draw();}catch(e){if(!alive||turn!==run)return;if(e.status===401){onUnauthorized?.();return;}root.replaceChildren(el('div',{class:'ex-error',role:'alert'},el('h2',{},'Xərc hesabatı yüklənmədi'),el('p',{},'Məlumat alınmadı. Bu, xərcinizin sıfır olduğu demək deyil.'),button('Yenidən cəhd et',load)));}}
- let css=document.querySelector('link[data-expense-report]');if(!css){css=el('link',{rel:'stylesheet',href:'/community-assets/account-expenses.css?v=expenses-report-20261127','data-expense-report':'','data-shell-persistent':''});document.head.append(css);}const styleReady=css.sheet?Promise.resolve():new Promise((resolve,reject)=>{css.addEventListener('load',resolve,{once:true});css.addEventListener('error',()=>reject(Error('Hesabatın üslubu yüklənmədi.')),{once:true});});void load();return ()=>{alive=false;run++;root.replaceChildren();};
+ function monthList(m){
+  const orders=data.orders.filter(o=>o.month===m.key);
+  return [node('div',{class:'mpa-t'},node('h2',{},monthName(m.key)),node('b',{class:'mpa-strong'},money(m.cents))),...(orders.length?orders.map(o=>{
+   const lines=o.lines||[],back=lines.some(x=>x.refundedCents>0);
+   const row=node('a',{class:'mpa-r ex-order',href:o.url,'aria-label':'Sifariş № '+o.code+' · '+money(o.cents)},pictureNode(lines.find(x=>x.image)?.image),node('div',{class:'mpa-x'},node('b',{},lines.map(x=>x.title+(x.quantity>1?' × '+x.quantity:'')).join(', ')||'Sifariş № '+o.code),node('span',{class:'mpa-m'},when(o.date)+(back?' · Qismən qaytarılıb':''))),node('b',{class:'mpa-strong mpa-nw'},money(o.cents)),node('span',{class:'mpa-m'},glyph('rt',17)));
+   return row;
+  }):[node('p',{class:'mpa-m ex-empty-month'},'Bu ayda alış yoxdur.')])];
+ }
+ function draw(){
+  const d=data,max=Math.max(1,...d.months.map(m=>m.cents)),list=node('section',{class:'mpa-c mpa-p ex-month','aria-live':'polite'}),bars=node('div',{class:'mpa-ch ex-chart',role:'group','aria-label':'Son 12 ayın xərcləri'});
+  const choose=m=>{selected=ui.expenseMonth=m.key;for(const b of bars.children)b.setAttribute('aria-pressed',String(b.dataset.month===selected));list.replaceChildren(...monthList(m));};
+  for(const m of d.months){
+   const b=button('',()=>choose(m),'mpa-bar ex-bar'),column=node('i');column.style.height=Math.round(m.cents/max*110)+'px';
+   b.dataset.month=m.key;b.setAttribute('aria-label',monthName(m.key)+': '+money(m.cents));b.title=monthName(m.key)+' '+m.key.slice(0,4)+' · '+money(m.cents);
+   b.append(node('u',{},m.cents?money(m.cents).replace(' ₼',''):''),column,short[monthIndex(m.key)]);bars.append(b);
+  }
+  const categories=node('section',{class:'mpa-c mpa-p ex-categories'},node('div',{class:'mpa-t'},node('h2',{},'Nəyə xərcləmisiniz')),d.categories.length?d.categories.map(c=>{
+   const fill=node('i');fill.style.width=c.percent+'%';
+   return node('div',{class:'mpa-cat ex-category'},node('div',{class:'mpa-line'},node('span',{},c.name),node('b',{},money(c.cents)+' ',node('span',{class:'mpa-m'},'· '+percent(c.percent)))),node('div',{class:'mpa-pb'},fill));
+  }):node('p',{class:'mpa-m'},'Hələ alışınız yoxdur.'));
+  const top=node('section',{class:'mpa-c mpa-p ex-top'},node('div',{class:'mpa-t'},node('h2',{},'Ən çox aldıqlarınız')),d.topProducts.length?d.topProducts.slice(0,10).map(p=>{
+   const buy=p.buyUrl&&!readOnly?linkTo('Yenidən al',p.buyUrl,'mpa-b ex-buy'):null;buy?.setAttribute('data-buy-again','');
+   return node('div',{class:'mpa-r ex-frequent'},pictureNode(p.image),node('div',{class:'mpa-x'},node('b',{},p.title),node('span',{class:'mpa-m'},[p.plan,p.count+' alış',money(p.cents)].filter(Boolean).join(' · '))),buy);
+  }):node('p',{class:'mpa-m'},'Hələ alışınız yoxdur.'));
+  body.replaceChildren(metrics(d),savings(d.savings),node('section',{class:'mpa-c mpa-p'},node('div',{class:'mpa-t'},node('h2',{},'Son 12 ay'),node('span',{class:'mpa-m'},'Aya basın · ₼')),bars),node('div',{class:'mpa-two'},list,node('div',{class:'mpa-list'},categories,top)),node('p',{class:'mpa-m ex-basis'},'Qaytarılan məbləğlər çıxılıb, balans artırma xərc sayılmır.'));
+  choose(d.months.find(m=>m.key===selected)||d.months.at(-1));
+ }
+ async function load(){
+  const turn=++run;body.replaceChildren(metrics(null),node('div',{class:'mpa-c ex-wait','aria-busy':'true','aria-label':'Xərclər yüklənir'}),node('div',{class:'mpa-c ex-wait'}));
+  try{const d=await api('/api/community/expenses');if(life.signal.aborted||turn!==run)return;validate?.(d);data=d;draw();}
+  catch(e){if(life.signal.aborted||turn!==run)return;if(e.status===401){onUnauthorized?.();return;}body.replaceChildren(emptyCard('Xərclər yüklənmədi.',button('Yenidən cəhd et',()=>void load())));}
+ }
+ void load();return()=>{life.abort();run++;root.remove();};
 }

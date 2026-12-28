@@ -63,7 +63,7 @@ const infoPageMetadata = {
 };
 
 // Short customer URLs → real pages (/profil sends logged-out visitors to /hesab?next=…).
-export const shortCustomerRedirects=[['/odenislerim','/profil?tab=odenislerim'],['/abuneliklerim','/profil?tab=abuneliklerim'],['/kodlarim','/profil?tab=kodlarim'],['/xerclerim','/profil?tab=xerclerim'],['/tokenlerim','/profil?tab=tokenlerim'],['/profilim','/profil?tab=profilim'],['/giris','/hesab?mode=login'],['/qeydiyyat','/hesab?mode=signup']]
+export const shortCustomerRedirects=[['/odenislerim','/profil?tab=odenislerim'],['/abuneliklerim','/profil?tab=abuneliklerim'],['/kodlarim','/profil?tab=kodlarim'],['/xerclerim','/profil?tab=xerclerim'],['/tokenlerim','/profil?tab=profilim'],['/profilim','/profil?tab=profilim'],['/giris','/hesab?mode=login'],['/qeydiyyat','/hesab?mode=signup']]
   .flatMap(([from,to])=>[from+' '+to+' 301',from+'/ '+to+' 301']).concat(['/odenis/ /odenis 301','/balans/ /balans 301','/profil/ /profil 301','/sebet/ /sebet 301']);
 const adminRedirects = [
   "/admin https://mirpanel-frankfurt.onrender.com/ 302",

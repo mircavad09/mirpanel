@@ -526,7 +526,7 @@ async function paymentGroup(clearCart=true){
   if(group.orderCode&&!group.scheduledRenewal)message.append(el('p','Sifariş № '+group.orderCode+' · '+(paid&&Number.isSafeInteger(group.paidCents)?checkoutMoney(group.paidCents):paid?'Ödənilmiş məbləğ dəqiqləşdirilir':checkoutMoney(group.totalCents)),'shop-result-reference'));
   actions.setAttribute('aria-label','Sifarişdən sonra keçidlər');
   for(const [variant,label,url,icon] of [
-   ['orders',group.scheduledRenewal?'Abunəliklərim':!paid&&group.tokenCount?'Tokenlərim':'Sifarişlərimə bax',group.scheduledRenewal?'/profil?tab=abuneliklerim':!paid&&group.tokenCount?'/profil?tab=tokenlerim':group.orderCode?'/profil?tab=sifarislerim&order='+encodeURIComponent(group.orderCode):'/profil?tab=sifarislerim','<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>'],
+   ['orders',group.scheduledRenewal?'Abunəliklərim':!paid&&group.tokenCount?'Profilimə bax':'Sifarişlərimə bax',group.scheduledRenewal?'/profil?tab=abuneliklerim':!paid&&group.tokenCount?'/profil':group.orderCode?'/profil?tab=sifarislerim&order='+encodeURIComponent(group.orderCode):'/profil?tab=sifarislerim','<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>'],
    ['products','Məhsullara bax','/mehsul','<path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>'],
    ['home','Ana səhifə','/','<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V10Zm6 11v-8h6v8"/>']
   ]){
