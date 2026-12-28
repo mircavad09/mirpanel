@@ -66,7 +66,8 @@ test('real browser compresses mobile camera-sized images and shows preview throu
    const page=await browser.newPage({...device,viewport:{width,height:844}});
    page.setDefaultTimeout(12000);const pageErrors=[];page.on('pageerror',e=>pageErrors.push(e.message));page.on('console',m=>{if(/Worker error|unsafe-eval/.test(m.text()))pageErrors.push(m.text());});
    let baseline=false;
-   await page.route('**/*',async route=>{
+   // WebKit also offers blob: images to a catch-all route; answering those 404 can break the picture.
+   await page.route(url=>url.protocol==='http:',async route=>{
     const path=new URL(route.request().url()).pathname;
     if(path==='/')return route.fulfill({contentType:'text/html; charset=utf-8',body:fixturePage,headers:{'Content-Security-Policy':"default-src 'self'; worker-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'"}});
     if(path==='/fixture.js')return route.fulfill({contentType:'text/javascript',body:fixtureScript});
