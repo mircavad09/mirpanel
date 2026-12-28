@@ -27,17 +27,45 @@
    wakeNotice(true);await wait(2000);if(init?.signal?.aborted){wakeNotice(false);throw new DOMException('Aborted','AbortError');}
   }
  }
+ // The sign-in is extended by real use only (click, typing, scrolling, touch), at most once in five minutes for
+ // all tabs together. Background requests never come here, and nothing on the page is redrawn.
+ const EXTEND_EVERY=300000,extendKey='mirpanel.team.extended:'+team.id;
+ let extendedAt=0,extending=null,signingOut=false;
+ // Whatever sets or removes the sign-in cookie takes turns across tabs, so a late answer cannot undo a newer one.
+ const inTurn=work=>navigator.locks?navigator.locks.request('mirpanel-team-sign-in',work):Promise.resolve(extending).then(work);
+ const lastExtended=()=>{let shared=0;try{shared=Number(localStorage.getItem(extendKey))||0;}catch{}return Math.max(extendedAt,shared);};
+ const markExtended=at=>{extendedAt=at;try{localStorage.setItem(extendKey,String(at));}catch{}};
+ async function extendSignIn(event){
+  if(!event.isTrusted||extending||signingOut)return;
+  const at=Date.now(),last=lastExtended();if(last<=at&&at-last<EXTEND_EVERY)return;
+  markExtended(at);const stop=new AbortController(),timer=setTimeout(()=>stop.abort(),8000);
+  extending=inTurn(async()=>{
+   if(signingOut)return true;
+   return (await nativeFetch('/api/team/session/extend',{method:'POST',credentials:'same-origin',cache:'no-store',signal:stop.signal,headers:{'X-CSRF-Token':team.csrfToken}})).ok;
+  }).catch(()=>false);
+  extending.stop=()=>stop.abort();
+  const ok=await extending;clearTimeout(timer);extending=null;
+  // Not extended: the next action may try again after half a minute.
+  if(!ok)markExtended(at-EXTEND_EVERY+30000);
+ }
+ for(const name of ['pointerdown','keydown','input','wheel','touchstart','touchmove'])document.addEventListener(name,extendSignIn,{passive:true,capture:true});
+ const signOut=()=>{
+  signingOut=true;extending?.stop?.();
+  return inTurn(()=>nativeFetch('/api/team/logout',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':team.csrfToken}}))
+   .then(r=>{if(r.ok)location.replace('/team/login');else signingOut=false;return r;},e=>{signingOut=false;throw e;});
+ };
  const panelUrl=u=>'/api/team/panel/'+u.pathname.slice('/api/'.length)+u.search;
  window.fetch=(input,init={})=>{
   const u=target(input);if(!u||!u.pathname.startsWith('/api/'))return nativeFetch(input,init);
   const method=String(init.method||(typeof input==='object'&&input?.method)||'GET').toUpperCase();
-  if(u.pathname==='/api/logout')return nativeFetch('/api/team/logout',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':team.csrfToken}}).then(r=>{if(r.ok)location.replace('/team/login');return r;});
+  if(u.pathname==='/api/logout')return signOut();
   if(!allowed(method,u.pathname)){(window.__teamSkipped||=[]).push(method+' '+u.pathname);return Promise.resolve(quiet());}
   if(!u.pathname.startsWith('/api/team/')){
    const url=panelUrl(u);
    input=input instanceof Request?new Request(new URL(url,location.origin),input):url;
   }
   if(method==='GET')return withRetry(input,init);
+  if(['/api/team/settings/password','/api/team/settings/signout-others'].includes(u.pathname))return inTurn(()=>teamMutation(input,init));
   return teamMutation(input,init);
  };
  // Admin modules take X-CSRF-Token from the owner state, which a team session never loads (empty or
@@ -160,5 +188,5 @@
   document.addEventListener('DOMContentLoaded',()=>window.MirpanelTeamV2?.openSettings?.('email'),{once:true});
  }
  document.addEventListener('DOMContentLoaded',sweep);new MutationObserver(schedule).observe(document.documentElement,{childList:true,subtree:true,characterData:true});
- document.addEventListener('click',e=>{if(e.target.closest?.('#logoutBtn')){e.preventDefault();e.stopImmediatePropagation();void nativeFetch('/api/team/logout',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':team.csrfToken}}).then(r=>{if(r.ok)location.replace('/team/login');}).catch(()=>{});}},true);
+ document.addEventListener('click',e=>{if(e.target.closest?.('#logoutBtn')){e.preventDefault();e.stopImmediatePropagation();void signOut().catch(()=>{});}},true);
 })();

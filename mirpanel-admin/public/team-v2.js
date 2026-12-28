@@ -340,10 +340,39 @@
   if(window.MirpanelPersonalReplies)window.MirpanelPersonalReplies.editable=personalEditable;
   // Each account (owner, staff, seller) has its own editable list, seeded once on the server with the 4 defaults.
   void shared;return own.map(x=>({id:x.id,text:x.text,personal:true}));};
- const personalCall=async(method,path,data,retried=false)=>{const r=await fetch(path,{method,credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-CSRF-Token':await csrf(retried)},body:data?JSON.stringify(data):undefined});
-  // A stale CSRF token (session re-issued) used to fail silently: refresh it once and retry.
-  if(r.status===403&&!retried)return personalCall(method,path,data,true);const d=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error(d.error||'Saxlanmadı.'),{status:r.status});personalAt=0;return d;};
- window.MirpanelPersonalReplies={editable:false,add:text=>personalCall('POST','/api/team/personal-replies',{text}),edit:(id,text)=>personalCall('PATCH','/api/team/personal-replies/'+encodeURIComponent(id),{text}),remove:id=>personalCall('DELETE','/api/team/personal-replies/'+encodeURIComponent(id))};
+ // Each failure is named for what it is; "session ended" is said only after the server confirms it.
+ const PERSONAL_ERRORS={
+  offline:['İnternet bağlantısı yoxdur. Yenidən cəhd edin.','No internet connection. Try again.'],
+  busy:['Server hazırda məşğuldur. Bir az sonra yenidən cəhd edin.','The server is busy. Try again shortly.'],
+  session:['Sessiya bitib. Yenidən daxil ol.','Your session expired. Sign in again.'],
+  forbidden:['Bu əməliyyata icazəniz yoxdur.','You do not have permission for this action.'],
+  missing:['Bu mesaj artıq silinib.','This reply was already deleted.'],
+  limit:['Ən çox 50 hazır mesaj saxlamaq olar. Əvvəl birini silin.','You can keep up to 50 quick replies. Delete one first.'],
+  length:['Mesaj maksimum 500 simvol ola bilər.','A quick reply can have up to 500 characters.'],
+  failed:['Mesaj saxlanmadı. Yenidən cəhd edin.','The quick reply was not saved. Try again.']
+ };
+ async function personalFailure(e){
+  if(e.code==='QUICK_REPLY_LIMIT')return 'limit';
+  if(e.code==='QUICK_REPLY_LENGTH')return 'length';
+  if(e.name==='TimeoutError'||e.name==='AbortError')return 'busy';
+  if(!e.status)return 'offline';
+  if(e.status===401||e.status===403){
+   const r=await fetch(team?'/api/team/me':'/api/session',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(10000)}).catch(()=>null);
+   return !r?'offline':r.status===401?'session':r.ok?'forbidden':'busy';
+  }
+  if(e.status===404)return 'missing';
+  return e.status===429||e.status>=500?'busy':'failed';
+ }
+ async function personalCall(method,id,body){
+  try{return await api('/api/team/personal-replies'+(id?'/'+encodeURIComponent(id):''),{method,body,signal:AbortSignal.timeout(20000)});}
+  catch(e){const kind=await personalFailure(e);throw Object.assign(Error(PERSONAL_ERRORS[kind][lang()==='az'?0:1]),{status:e.status,kind});}
+ }
+ // The saved change is applied to the kept list too: a failed refresh must not hide it.
+ const personalChange=change=>{if(personalRows)personalRows=change(personalRows);personalAt=0;};
+ window.MirpanelPersonalReplies={editable:false,account:team?.id||'owner',
+  async add(text,requestId){const saved=await personalCall('POST',null,{text,requestId});personalChange(rows=>[...rows.filter(x=>x.id!==saved.id),saved]);return saved;},
+  async edit(id,text){const saved=await personalCall('PATCH',id,{text});personalChange(rows=>rows.map(x=>x.id===id?{...x,text:saved.text}:x));return saved;},
+  async remove(id){const done=await personalCall('DELETE',id);personalChange(rows=>rows.filter(x=>x.id!==id));return done;}};
  const paintTemplates=()=>{};
 
  // Sidebar: "Tənzimləmələr" right under "Balans müraciətləri" (desktop and the phone drawer).

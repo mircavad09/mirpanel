@@ -26,7 +26,7 @@ const server=http.createServer(async(req,res)=>{try{
  return json(res,200,{ok:true,path});
 }catch(e){json(res,e.status||500,{error:e.message});}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;
-const call=async(path,{method='GET',body,cookie='',csrf}={})=>{const r=await fetch(base+path,{method,redirect:'manual',headers:{...(cookie?{cookie}:{}),...(body!==undefined?{'content-type':'application/json'}:{}),...(csrf?{'x-csrf-token':csrf}:{})},body:body===undefined?undefined:JSON.stringify(body)});let d={};try{d=await r.json();}catch{}return {status:r.status,data:d,setCookie:r.headers.get('set-cookie')||''};};
+const call=async(path,{method='GET',body,cookie='',csrf}={})=>{/* The owner panel's own address; /api/team/ is for staff and sellers. */if(cookie.startsWith('mirpanel_session='))path=path.replace(/^\/api\/team\//,'/api/admin/team/');const r=await fetch(base+path,{method,redirect:'manual',headers:{...(cookie?{cookie}:{}),...(body!==undefined?{'content-type':'application/json'}:{}),...(csrf?{'x-csrf-token':csrf}:{})},body:body===undefined?undefined:JSON.stringify(body)});let d={};try{d=await r.json();}catch{}return {status:r.status,data:d,setCookie:r.headers.get('set-cookie')||''};};
 const owner={cookie:'mirpanel_session='+ownerCookie};
 const login=async(name,password)=>{const r=await call('/api/team/login',{method:'POST',body:{login:name,password}});const cookie=r.setCookie.split(';')[0];const me=await call('/api/team/me',{cookie});return {cookie,csrf:me.data.csrfToken};};
 // Quick replies per account (synthetic accounts only): owner, staff, seller, new account.

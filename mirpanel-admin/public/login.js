@@ -50,9 +50,11 @@ form.addEventListener('submit',async event=>{
  const timeout=setTimeout(()=>controller.abort(),20000);
  let navigating=false;
  try{
-  const response=await fetch('/api/login',{method:'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,
+  // A panel tab may be extending its sign-in right now: its answer must not replace the new one.
+  const inTurn=work=>navigator.locks?navigator.locks.request('mirpanel-team-sign-in',{signal:controller.signal},work):work();
+  const response=await inTurn(()=>fetch('/api/login',{method:'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,
    headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({username:form.elements.username.value,password:password.value,remember:document.getElementById('remember').checked,lang})});
+   body:JSON.stringify({username:form.elements.username.value,password:password.value,remember:document.getElementById('remember').checked,lang})}));
   errorBox.dataset.loginStatus=String(response.status);
   if(!response.ok){failure=response.status===429?'locked':response.status===401||response.status===403?'err':'unavailable';return;}
   const result=await response.json();

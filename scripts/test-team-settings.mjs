@@ -40,7 +40,9 @@ try{
  const worker=createTeamNotifyWorker({settings,now:()=>new Date(ms),finance:{
   orders:async()=>({items:[{id:'fixture-order',state:'pending',createdAt:new Date(ms).toISOString(),customer:{name:'Synthetic Buyer',email:'buyer@example.com',phone:'123456789'},lines:[{id:'netflix',title:'Synthetic Netflix',plan:'1 month',quantity:1,money:{USD:[9,7,2]},pin:'7391',password:'Private-Test-Pass',ownerPrice:52.19}]}],counts:{today:1}}),
   view:async()=>({today:{USD:[9,7,2]}})},
-  readStock:async()=>({products:[{id:'netflix',title:'Synthetic Netflix',readyTotal:0}]}),
+  // The live server queues the stock digest through the seller notices; here it goes to the same settings mailer.
+ queueStockDigest:async(id,items,at)=>{for(const x of items)await settings.notify(id,'stock',x.productId+':'+String(at).slice(0,10),{product:x.product,count:x.count});},
+ readStock:async()=>({products:[{id:'netflix',title:'Synthetic Netflix',readyTotal:0}]}),
   readRegistry:async()=>({accounts:[{id:'fixture-account',email:'masked@example.com',endsOn:expiry}]}),log:m=>errors.push(m)});
  await post('',{notify_order:true,notify_stock:true,notify_expiry:true,notify_daily:true});
  await worker.wake();assert.equal(sent.length,0);

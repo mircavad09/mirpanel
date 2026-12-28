@@ -312,17 +312,23 @@ export function createTeamV2(getPool,{security=null,encode=encodeAvatar,chat=nul
   },
   async savePersonalReply(actor,id,b){
    const key=quickReplyKey(actor);if(!key)throw fail(403,'Hazır mesajlar üçün hesab təsdiqlənmədi.');
-   if(typeof b?.text==='string'&&b.text.trim().length>500)throw fail(400,'Mesaj maksimum 500 simvol ola bilər.');
-   const value=text(b?.text,500,'Mesaj');const pool=await ready();
+   if(typeof b?.text==='string'&&b.text.trim().length>500)throw fail(400,'Mesaj maksimum 500 simvol ola bilər.','QUICK_REPLY_LENGTH');
+   const value=text(b?.text,500,'Mesaj'),request=UUID.test(b?.requestId||'')?b.requestId.toLowerCase():null;const pool=await ready();
    if(id){if(!UUID.test(id))throw fail(400,'Mesaj ID-si düzgün deyil.');const r=await pool.query(`update ${S}account_quick_replies set text=$3 where id=$1 and account_key=$2`,[id,key,value]);if(!r.rowCount)throw fail(404,'Mesaj tapılmadı.');return {id,text:value};}
    const c=await pool.connect();
    try{await c.query('begin');await c.query("set local lock_timeout='3s'");await c.query('select pg_advisory_xact_lock(hashtext($1))',['quick-replies:'+key]);
     await seedQuickReplies(c,key);
+    // The same window pressed again (answer lost, double press): one message, with the text as it is now.
+    if(request){
+     const again=(await c.query(`update ${S}account_quick_replies set text=$3 where id=$1 and account_key=$2`,[request,key,value])).rowCount;
+     if(again){await c.query('commit');return {id:request,text:value};}
+     if((await c.query(`select 1 from ${S}account_quick_replies where id=$1`,[request])).rowCount)throw fail(409,'Mesaj saxlanmadı. Yenidən cəhd edin.');
+    }
     const duplicate=(await c.query(`select id,text from ${S}account_quick_replies where account_key=$1 and text=$2 order by created_at,id limit 1`,[key,value])).rows[0];
     if(duplicate){await c.query('commit');return duplicate;}
     const n=(await c.query(`select count(*)::int n from ${S}account_quick_replies where account_key=$1`,[key])).rows[0].n;
-    if(n>=PERSONAL_MAX)throw fail(400,'Ən çox '+PERSONAL_MAX+' hazır mesaj saxlamaq olar. Əvvəl birini silin.');
-    const nid=crypto.randomUUID();await c.query(`insert into ${S}account_quick_replies(id,account_key,text) values($1,$2,$3)`,[nid,key,value]);await c.query('commit');return {id:nid,text:value};
+    if(n>=PERSONAL_MAX)throw fail(400,'Ən çox '+PERSONAL_MAX+' hazır mesaj saxlamaq olar. Əvvəl birini silin.','QUICK_REPLY_LIMIT');
+    const nid=request||crypto.randomUUID();await c.query(`insert into ${S}account_quick_replies(id,account_key,text) values($1,$2,$3)`,[nid,key,value]);await c.query('commit');return {id:nid,text:value};
    }catch(e){await c.query('rollback').catch(()=>{});throw e;}finally{c.release();}
   },
   async removePersonalReply(actor,id){const key=quickReplyKey(actor);if(!key)throw fail(403,'Hazır mesajlar üçün hesab təsdiqlənmədi.');if(!UUID.test(id||''))throw fail(400,'Mesaj ID-si düzgün deyil.');const pool=await ready();const r=await pool.query(`delete from ${S}account_quick_replies where id=$1 and account_key=$2`,[id,key]);if(!r.rowCount)throw fail(404,'Mesaj tapılmadı.');return {ok:true};},
