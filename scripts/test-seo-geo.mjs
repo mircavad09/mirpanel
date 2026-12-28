@@ -21,11 +21,11 @@ assert.equal(pageFaq(out).length,2);
 assert.equal(withSeoEnrichment(out),out.replace(/<\/head>/,'</head>').replace(/x/,'x'),'idempotent (no duplicate FAQ/hreflang)');
 // Owner-written titles are kept.
 assert.match(withSeoEnrichment(product.replace('Test Məhsul | Mirpanel','Öz başlığım — MirPanel')),/<title>Öz başlığım — MirPanel<\/title>/);
-// 2. Home: WebSite SearchAction + LocalBusiness (Bakı, WhatsApp phone), no rating.
+// 2. Home: WebSite SearchAction + LocalBusiness (Bakı, live support instead of a phone), no rating.
 out=withSeoEnrichment(withSiteIdentity('<html><head><title>MirPanel</title><link rel="canonical" href="https://mirpanel.com/"></head><body></body></html>'));
 const home=blocks(out);assert.ok(['Organization','WebSite','LocalBusiness'].every(t=>types(home).includes(t)));
 const search=home.find(j=>j.potentialAction);assert.equal(search.potentialAction.target.urlTemplate,'https://mirpanel.com/mehsul?search={search_term_string}');
-const biz=home.find(j=>j['@type']==='LocalBusiness');assert.equal(biz.address.addressLocality,'Bakı');assert.equal(biz.telephone,'+994515243545');
+const biz=home.find(j=>j['@type']==='LocalBusiness');assert.equal(biz.address.addressLocality,'Bakı');assert.equal(biz.telephone,undefined);assert.equal(biz.contactPoint?.url??'https://mirpanel.com/elaqe','https://mirpanel.com/elaqe');
 assert.doesNotMatch(out,/aggregateRating|"Review"|ratingValue/);
 // 3. robots.txt: private paths closed, listed bots allowed, sitemap referenced.
 const robots=fs.readFileSync('robots.txt','utf8');

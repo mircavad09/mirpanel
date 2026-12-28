@@ -659,8 +659,7 @@
         #modal.spotifyConfirmationModal .mSmall {
           font-size: 11px;
         }
-        body.spotifyConfirmationActive .gameFab,
-        body.spotifyConfirmationActive .waFab {
+        body.spotifyConfirmationActive .gameFab {
           opacity: 0 !important;
           pointer-events: none !important;
           transform: translateY(14px) scale(.96) !important;
@@ -919,8 +918,7 @@
         font-weight: 650;
         line-height: 1.4;
       }
-      body.orderConfirmationActive .gameFab,
-      body.orderConfirmationActive .waFab {
+      body.orderConfirmationActive .gameFab {
         opacity: 0 !important;
         pointer-events: none !important;
       }
@@ -1384,31 +1382,16 @@
     document.body.classList.remove("noScroll");
   }
 
-  function buildWhatsAppMessage(product, plan, formData = {}, orderId = createOrderId()) {
-    const settings = { extraMessage: "", includeSeller: true, includeStock: false, ...(product.whatsapp || {}) };
-    const lines = ["Salam, sifariş etmək istəyirəm.", "", `Sifariş №: ${orderId}`, `Məhsul: ${publicProductTitle(product.title) || product.id}`];
-    const selectedPlanLabel = planLabel(plan);
-
-    if (selectedPlanLabel) lines.push(`Plan: ${selectedPlanLabel}`);
-    lines.push(`Qiymət: ${priceText(product, plan)}`);
-    lines.push("İstifadə qaydaları və şərtlər qəbul edildi: Bəli");
-    if (settings.includeSeller && product.seller) lines.push(`Satıcı: ${product.seller}`);
-    const stock = stockNumber(product);
-    if (settings.includeStock && stock !== null) lines.push(`Stok: ${stock}`);
-
-    const formLines = Object.entries(formData)
+  function orderSummary(product, plan, formData = {}, orderId = createOrderId()) {
+    const planText = planLabel(plan) || (plan?.months ? `${plan.months} aylıq` : "");
+    const extraText = Object.entries(formData)
       .filter(([, value]) => String(value || "").trim())
-      .map(([label, value]) => `${label}: ${value}`);
-
-    if (formLines.length) lines.push("", ...formLines);
-    if (settings.extraMessage) lines.push("", settings.extraMessage);
-
+      .map(([label, value]) => `${label}: ${value}`).join("\n");
+    const price = priceText(product, plan);
     return {
-      orderId,
-      message: lines.join("\n"),
-      planText: selectedPlanLabel || (plan?.months ? `${plan.months} aylıq` : ""),
-      price: priceText(product, plan),
-      extraText: formLines.join("\n")
+      orderId, planText, price, extraText,
+      message: [`Sifariş №: ${orderId}`, `Məhsul: ${publicProductTitle(product.title) || product.id}`,
+        ...(planText ? [`Plan: ${planText}`] : []), `Qiymət: ${price}`, ...(extraText ? ["", extraText] : [])].join("\n")
     };
   }
 
@@ -1417,32 +1400,11 @@
     return {skipped:true};
   }
 
-  function buildWhatsAppUrl(message) {
-    const configured = typeof PHONE_WA === "string" ? PHONE_WA.trim() : "";
-    let phone = "";
-    try {
-      const parsed = new URL(configured, window.location.origin);
-      phone = parsed.hostname === "wa.me" ? parsed.pathname : configured;
-    } catch {
-      phone = configured;
-    }
-    phone = String(phone).replace(/\D/g, "");
-    if (phone.startsWith("0")) phone = `994${phone.slice(1)}`;
-    if (!/^\d{8,15}$/.test(phone)) phone = "994515243545";
-
-    const whatsappUrl = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
-    const verified = new URL(whatsappUrl);
-    if (verified.protocol !== "https:" || verified.hostname !== "wa.me" || !/^\/\d{8,15}$/.test(verified.pathname)) {
-      throw new Error("WhatsApp keçidi yaradıla bilmədi.");
-    }
-    return verified.href;
-  }
-
   function showSubmittedOrder(orderCode, statusMessage) {
     setFooter("");
     renderModalContent(`
-      <section class="paymentWhatsAppFallback" aria-labelledby="paymentWhatsAppFallbackTitle" aria-live="polite">
-        <h2 id="paymentWhatsAppFallbackTitle">Sifariş qəbul edildi</h2>
+      <section class="paymentSubmitted" aria-labelledby="paymentSubmittedTitle" aria-live="polite">
+        <h2 id="paymentSubmittedTitle">Sifariş qəbul edildi</h2>
         <p>Sifariş nömrəsi: <strong>${escapeHtml(orderCode || "")}</strong></p>
         <p id="paymentCustomerOrderStatus">${escapeHtml(statusMessage||'Sifarişiniz yoxlanılır.')}</p>
         <a data-native-navigation href="/profil?tab=sifarislerim&amp;order=${encodeURIComponent(orderCode || '')}">Sifarişlərimə bax</a>
@@ -1457,9 +1419,7 @@
     statusTimer=setTimeout(updateStatus,15000);window.addEventListener('pagehide',()=>clearTimeout(statusTimer),{once:true});
   }
 
-  window.mirpanelBuildWhatsAppUrl = buildWhatsAppUrl;
-
-  async function openWhatsApp(product, plan, formData = {}, paymentOrder = null) {
+  async function openPayment(product, plan, formData = {}, paymentOrder = null) {
     if (!orderTermsAccepted) {
       showAgreementError();
       return;
@@ -1475,12 +1435,10 @@
         alert("Ödəniş sistemi hazırda əlçatan deyil. Bir qədər sonra yenidən cəhd edin.");
         return;
       }
-      const draft = buildWhatsAppMessage(product, plan, formData, "PENDING");
       paymentOrder = await window.MirpanelPaymentFlow.start({
         product,
         plan,
-        planIndex: Math.max(0, product?.plans?.indexOf(plan) ?? 0),
-        whatsappExtraText: draft.extraText
+        planIndex: Math.max(0, product?.plans?.indexOf(plan) ?? 0)
       });
       if (!paymentOrder) return;
     }
@@ -1488,7 +1446,7 @@
     showSubmittedOrder(paymentOrder.orderCode, paymentOrder.statusMessage);
     if (!paymentOrder.idempotent) {
       // Optional stock/Sheets synchronization must not hold a paid checkout open.
-      const order = buildWhatsAppMessage(product, plan, formData, paymentOrder.orderCode);
+      const order = orderSummary(product, plan, formData, paymentOrder.orderCode);
       void decrementStock(product).catch(() => ({ skipped: true })).then((stockResult) => {
         submitGoogleSheets({ ...order, productTitle: publicProductTitle(product.title) || product.id,
           stockBefore: stockResult?.stockBefore, stockAfter: stockResult?.stockAfter });
@@ -1978,24 +1936,24 @@
     const needsForm = flow === "form_then_whatsapp" || flow === "form_confirm_whatsapp";
     const needsConfirmation = confirmationFor(product).enabled===true;
 
-    const continueToFormOrWhatsApp = () => {
+    const continueToFormOrPayment = () => {
       if (session !== modalSession) return;
       if (needsForm) {
         showForm(product, plan, (nextFormData) => {
-          if (session === modalSession) openWhatsApp(product, plan, nextFormData);
+          if (session === modalSession) openPayment(product, plan, nextFormData);
         });
         return;
       }
-      openWhatsApp(product, plan, {});
+      openPayment(product, plan, {});
     };
 
     if (needsConfirmation) {
-      showConfirmation(product, plan, {}, () => directChoices(product,plan,continueToFormOrWhatsApp,session));
+      showConfirmation(product, plan, {}, () => directChoices(product,plan,continueToFormOrPayment,session));
       return;
     }
 
     orderTermsAccepted=true;
-    directChoices(product,plan,continueToFormOrWhatsApp,session);
+    directChoices(product,plan,continueToFormOrPayment,session);
   }
 
   function requireOrderConsent(product, plan, onAccepted) {
@@ -2087,11 +2045,11 @@
     window.showNameCodeForm.__mirpanelHboMaxPatched = true;
   }
 
-  function patchLegacySendWhatsApp() {
+  function patchLegacyOrder() {
     if (typeof window.sendWA !== "function" || window.sendWA.__mirpanelConsentPatched) return;
     window.sendWA = function receiptProtectedSendWA(product, plan) {
       // Legacy controls must enter the same server-verified receipt checkout,
-      // never the old direct WhatsApp popup / client-only order-number path.
+      // never a client-only order-number path.
       return runOrderFlow(product, plan);
     };
 
@@ -2201,7 +2159,7 @@
     if (event.target.closest("#pp-plans-container .pp-plan-label")) setTimeout(prefetchSelectedTerms, 0);
   }, true);
   patchLegacyNameCodeForm();
-  patchLegacySendWhatsApp();
+  patchLegacyOrder();
   window.mirpanelRequireOrderConsent = requireOrderConsent;
   // Reload/back recovery only shows the already-created order; it never creates
   // a reservation or automatically navigates away again.

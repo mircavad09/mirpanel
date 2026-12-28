@@ -20,7 +20,7 @@
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://mirpanel.com/" />
   <script id="mirpanel-home-schema" type="application/ld+json">
-  {"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://mirpanel.com/#organization","name":"MirPanel","url":"https://mirpanel.com/","logo":"https://mirpanel.com/assets/logo.png","contactPoint":{"@type":"ContactPoint","telephone":"+994515243545","contactType":"customer support","availableLanguage":"az"}},{"@type":"WebSite","@id":"https://mirpanel.com/#website","name":"MirPanel","url":"https://mirpanel.com/","publisher":{"@id":"https://mirpanel.com/#organization"},"inLanguage":"az"}]}
+  {"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://mirpanel.com/#organization","name":"MirPanel","url":"https://mirpanel.com/","logo":"https://mirpanel.com/assets/logo.png","contactPoint":{"@type":"ContactPoint","contactType":"customer support","url":"https://mirpanel.com/elaqe","availableLanguage":"az"}},{"@type":"WebSite","@id":"https://mirpanel.com/#website","name":"MirPanel","url":"https://mirpanel.com/","publisher":{"@id":"https://mirpanel.com/#organization"},"inLanguage":"az"}]}
   </script>
   
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -270,7 +270,7 @@
       <div class="banner-wrap">
         <div class="banner-box">
           <div id="mirpanel-announcement" class="banner-text" data-i18n="bannerText">
-            Diqqət! Saytımızda qeydiyyat tələb olunmur. Məhsulu seçib ödənişi tamamladıqdan sonra WhatsApp avtomatik açılacaq.
+            Diqqət! Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.
           </div>
         </div>
       </div>
@@ -308,23 +308,18 @@
     <section class="wrap infoSections" aria-label="MirPanel məlumat bölmələri">
       <article class="siteInfoCard" id="haqqimizda">
         <h2 data-i18n="about">Haqqımızda</h2>
-        <p>Mirpanel premium hesabların sürətli və etibarlı aktivləşdirilməsi üçün xidmət göstərir. Məhsullar WhatsApp üzərindən rahat sifariş olunur və dəstək komandası müştərilərə kömək edir.</p>
+        <p>MirPanel rəqəmsal məhsullar və premium abunəliklər satan onlayn platformadır. Məhsulu saytda seçir, ödənişi saytda edirsiniz, aldığınız hesab, kod və ya abunəlik Sifarişlərim bölməsində görünür. Sualınız olsa, canlı dəstək komandası hər gün 10:00–00:00 kömək edir.</p>
       </article>
 
       <article class="siteInfoCard" id="sertler">
         <h2 data-i18n="terms">Şərtlər</h2>
-        <ul>
-          <li>Sifarişdən əvvəl məhsul məlumatlarını diqqətlə oxuyun.</li>
-          <li>Rəqəmsal məhsullarda aktivləşdirmə qaydası məhsula görə dəyişə bilər.</li>
-          <li>Yanlış daxil edilən məlumatlara görə gecikmə yarana bilər.</li>
-          <li>Dəstək WhatsApp üzərindən göstərilir.</li>
-        </ul>
+        <p><a href="/sertler">İstifadəçi qaydaları və şərtləri</a></p>
       </article>
 
       <article class="siteInfoCard siteInfoContact" id="elaqe">
         <h2 data-i18n="contact">Əlaqə</h2>
-        <p>WhatsApp: <strong>051 524 35 45</strong></p>
-        <a class="siteInfoWaBtn" href="https://wa.me/994515243545" target="_blank" rel="noopener noreferrer">WhatsApp ilə yaz</a>
+        <p>Bizimlə saytdakı canlı dəstək vasitəsilə əlaqə saxlayın. Operator hər gün 10:00–00:00 cavab verir. Sifarişlə bağlı yazırsınızsa, sifariş nömrəsini də göndərin.</p>
+        <a class="siteInfoChatBtn" href="#chat" data-open-chat>Canlı dəstəyə yaz</a>
       </article>
     </section>
 
@@ -377,7 +372,7 @@
   <footer class="footer">
     <div class="wrap footIn">
       <div class="tiny" data-i18n="footerRights">©️ 2026 Mirpanel • Bütün hüquqlar qorunur</div>
-      <div class="tiny" data-i18n="footerWhatsApp">WhatsApp: 051 524 35 45</div>
+      <div class="tiny" data-i18n="footerSupport">Canlı dəstək: hər gün 10:00–00:00</div>
     </div>
   </footer>
 
@@ -402,12 +397,10 @@
 
       <div class="mBottom">
         <div class="mInfo" id="mInfo"></div>
-        <div class="mSmall" data-i18n="whatsappAuto">Sifariş etdikdə WhatsApp avtomatik açılacaq.</div>
+        <div class="mSmall" data-i18n="afterPayment">Ödənişdən sonra sifarişiniz Sifarişlərim bölməsində görünəcək.</div>
       </div>
     </div>
   </div>
-
-  <a href="https://wa.me/994515243545" target="_blank" class="waFab" id="waFab">WA</a>
 
   <div class="side-menu-overlay" id="sideMenuOverlay" aria-hidden="true"></div>
   <div class="side-menu" id="sideMenu" role="dialog" aria-modal="true" aria-label="Mobil menyu" aria-hidden="true" inert>
@@ -424,20 +417,20 @@
     </ul>
   </div>
 
-  <script defer src="cms-site.js?v=as-2"></script>
+  <script defer src="cms-site.js?v=sr1-1"></script>
   <script defer src="display-labels.js?v=20261021"></script>
   <script defer src="catalog-card.js?v=as-2"></script>
   <script defer src="home-shortcuts.js?v=home-shortcuts-static-1"></script>
   <script defer src="/home-sections.js?v=as-2"></script>
-  <script defer src="app.js?v=admin-1798372217936"></script>
+  <script defer src="app.js?v=sr1-1"></script>
   <script defer src="/customer-pricing.js?v=dp1-home-4" data-customer-pricing data-shell-persistent></script>
-  <script defer src="payment-flow.js?v=admin-1798372217936"></script>
+  <script defer src="payment-flow.js?v=sr1-1"></script>
   <script defer src="order-confirmation.js?v=v3a-efab4782db7cb3fd"></script>
   <script defer src="stock-display-fix.js?v=dp1-home"></script>
   <script defer src="search-suggestions-fix.js?v=20260704-spotify-flow-1"></script>
   <script defer src="frontend-routing-detail-fix.js?v=20260610-1"></script>
   <script defer src="seo-router.js?v=product-transition-1"></script>
-  <script defer src="i18n.js?v=as-2"></script>
+  <script defer src="i18n.js?v=sr1-1"></script>
   <script defer src="webmcp.js?v=20260710-1"></script>
   
   <script>
@@ -539,6 +532,6 @@
 
     });
   </script>
-  <script defer src="/site-header.js?v=as-2"></script>
+  <script defer src="/site-header.js?v=sr1-1"></script>
 </body>
 </html>

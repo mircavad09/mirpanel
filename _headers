@@ -89,10 +89,6 @@
 /community-notices.js
   Cache-Control: no-cache, must-revalidate
 
-/admin-stock-save-fix.js
-  Cache-Control: no-cache, no-store, must-revalidate
-  Content-Type: text/javascript; charset=utf-8
-
 /payment-flow.js
   Cache-Control: no-cache, no-store, must-revalidate
   Content-Type: text/javascript; charset=utf-8

@@ -27,11 +27,11 @@
     <li><a href="/mehsul?search=Adobe">${line('key','Proqram lisenziyaları')}</a></li>
     <li><a href="/mehsul?search=TikTok">${line('megaphone','Marketinq həlləri')}</a></li>
     <li><a href="/mehsul">${line('box','Rəqəmsal məhsullar və alətlər')}</a></li>
-    <li><a href="/elaqe#elaqe-destek">${line('spark','AI promptları')}</a><a class="customer-footer-request" href="/elaqe#elaqe-destek">${line('message','Operatora sorğu')}</a></li>
-    <li><a href="/elaqe#elaqe-destek">${line('compare','Hansını almalı? Müqayisələr')}</a></li>
+    <li><a href="#chat">${line('spark','AI promptları')}</a><a class="customer-footer-request" href="#chat">${line('message','Operatora sorğu')}</a></li>
+    <li><a href="#chat">${line('compare','Hansını almalı? Müqayisələr')}</a></li>
    </ul></section>
    <section><h2>Üstünlüklərimiz</h2><ul><li>${line('bolt','Sürətli təhvil')}</li><li>${line('shield','Etibarlı xidmət')}</li><li>${line('headset','Canlı dəstək')}</li><li>${line('tag','Sərfəli qiymətlər')}</li><li>${line('system','Avtomatlaşdırılmış sistem')}</li><li><a href="/qrup">${line('message','Qrup/Söhbət')}</a></li></ul></section>
-   <section><h2>Əlaqə</h2><p><a href="tel:+994515243545">${line('phone','+994 51 524 35 45')}</a></p><p>${line('clock','Hər gün 10:00–00:00 · Bakı vaxtı')}</p><p class="customer-footer-methods-label">Ödəniş imkanları</p>
+   <section><h2>Əlaqə</h2><p><a href="#chat">${line('headset','Canlı dəstək')}</a></p><p>${line('clock','Hər gün 10:00–00:00 · Bakı vaxtı')}</p><p class="customer-footer-methods-label">Ödəniş imkanları</p>
     <ul class="customer-footer-methods" aria-label="Ödəniş imkanları"><li>${line('wallet','MirPanel balansı')}</li><li data-transfer hidden>${line('phone','Bank köçürməsi')}</li></ul>
     <small>Mövcud üsullar ödəniş seçimində göstərilir. Apple Pay və Google Pay uyğun cihaz və brauzer tələb edir.</small>
    </section>
@@ -42,7 +42,7 @@
  if(balance)(balance.closest('#sitePageContent')||balance).after(footer);
  else document.body.append(footer);
  document.body.classList.add('has-customer-footer');
- footer.querySelector('[data-footer-support]').addEventListener('click',()=>{const toggle=document.getElementById('aiSupportToggle');if(toggle){if(toggle.getAttribute('aria-expanded')!=='true')toggle.click();}else location.assign('/elaqe#elaqe-destek');});
+ footer.querySelector('[data-footer-support]').addEventListener('click',()=>window.MirpanelChat.open());
  fetch('/api/payments/storefront',{credentials:'omit',signal:AbortSignal.timeout(10000)}).then(r=>r.ok?r.json():null).then(data=>{footer.querySelector('[data-transfer]').hidden=!Array.isArray(data?.banks)||!data.banks.length;}).catch(()=>{});
  fetch('/api/payments/epoint/status',{credentials:'omit',signal:AbortSignal.timeout(10000)}).then(r=>r.ok?r.json():null).then(data=>{
   for(const [method,label]of Object.entries({card:'Visa / Mastercard','apple-pay':'Apple Pay','google-pay':'Google Pay',birbank:'Birbank',m10:'m10'}))if(data?.methods?.[method]===true){const li=document.createElement('li');li.innerHTML=line('wallet',label);footer.querySelector('.customer-footer-methods').append(li);}
