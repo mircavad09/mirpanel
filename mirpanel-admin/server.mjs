@@ -2058,7 +2058,7 @@ const teamNotify=createTeamNotifyWorker({settings:teamSettings,finance:teamSelle
  dedicatedSellerNotices:process.env.ORDER_MAIL_PROVIDER==='resend',
  queueStockDigest:(id,items,sampledAt)=>ownerCommunity.queueStockDigest(id,items,sampledAt),
  readRegistry:()=>registryAccountsForNotifications(),
- readStock:async()=>ownerCommunity.readyStock(extractAdminState((await getAppFile()).source),[],createPaymentSecurity(config))});
+ readStock:async()=>ownerCommunity.readyStock(extractAdminState((await getAppFile()).source),[],null,{summary:true,titles:true})});
 async function registryAccountsForNotifications(){
  const {registryAccounts}=await import('./community/netflix-registry.mjs');
  return registryAccounts(await ownerCommunity.integrationPool(),createPaymentSecurity(config));

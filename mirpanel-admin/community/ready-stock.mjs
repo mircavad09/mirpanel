@@ -34,7 +34,7 @@ async function enabled(c){
  if(!(await c.query("select to_regclass('mirpanel_community.ready_stock_release') as name")).rows[0]?.name)return false;
  return (await c.query('select enabled from '+S+'release where id for share')).rows[0]?.enabled===true;
 }
-export async function readyStockView(pool,catalog,inventory,security,{summary=false}={}){
+export async function readyStockView(pool,catalog,inventory,security,{summary=false,titles=false}={}){
  const c=await pool.connect();
  try{
   await c.query('begin isolation level repeatable read');
@@ -65,7 +65,7 @@ export async function readyStockView(pool,catalog,inventory,security,{summary=fa
     for(const plan of netflix.plans)plan.ready=ready;
    }
    await c.query('commit');
-   return {products:result.products.map(({id,readyTotal,unmatchedReady,plans})=>({id,readyTotal,unmatchedReady,plans}))};
+   return {products:result.products.map(({id,title,readyTotal,unmatchedReady,plans})=>({id,...(titles?{title}:{}),readyTotal,unmatchedReady,plans}))};
   }
   result.netflixRooms=roomStockInstalled?(await netflixRooms(c,security)).rooms:null;
   if(roomStockInstalled){

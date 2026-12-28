@@ -174,10 +174,9 @@ export function createTeamStore(getPool,{now=Date.now}={}){
   },
   // Every request re-reads the account: blocked / password change / version bump kills old cookies.
   async resolve(id,version,sessionHash=null){
-   const pool=await ready();const a=(await pool.query('select a.*,exists(select 1 from mirpanel_community.team_signed_out_sessions x where x.session_hash=$2) signed_out from mirpanel_community.team_accounts a where a.id=$1',[id,sessionHash])).rows[0];
+   const pool=await ready();const a=(await pool.query(`select a.id,a.login,a.role,a.blocked,a.session_version,case when a.role='seller' then array(select p.product_id from mirpanel_community.team_product_access p where p.account_id=a.id order by p.product_id) else '{}'::text[] end products,exists(select 1 from mirpanel_community.team_signed_out_sessions x where x.session_hash=$2) signed_out from mirpanel_community.team_accounts a where a.id=$1`,[id,sessionHash])).rows[0];
    if(!a||a.blocked||a.signed_out||a.session_version!==version)return null;
-   const access=a.role==='seller'?(await accessOf(pool,[a.id])).get(a.id)||[]:[];
-   return {id:a.id,login:a.login,role:a.role,version:a.session_version,products:access};
+   return {id:a.id,login:a.login,role:a.role,version:a.session_version,products:a.products};
   },
   async revoke(sessionHash){await (await ready()).query('insert into mirpanel_community.team_signed_out_sessions(session_hash) values($1) on conflict do nothing',[sessionHash]);},
   async audit(actor,action,target,detail,key){const pool=await ready();const r=await audit(pool,actor,action,target,detail,key);return r.rowCount>0;},
