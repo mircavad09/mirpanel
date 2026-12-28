@@ -159,13 +159,13 @@ dialog.mpa-sheet::backdrop{background:#000a}
 .mpa.mpa .mpa-stk [aria-pressed=true]{border-color:var(--y);color:#fff;background:#29261a}
 .mpa .mpa-big{width:120px;height:120px;border-radius:50%;object-fit:cover;border:3px solid var(--y);margin:auto;display:grid;place-items:center;font-size:52px;background:#0c0d10}
 .mpa .mpa-cvs{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.mpa.mpa .mpa-cvs button{height:66px;border-radius:12px;border:2px solid #30343c;background-size:cover;background-position:center}
+.mpa.mpa .mpa-cvs .mpa-cover{height:66px;border-radius:12px;border:2px solid #30343c;background-size:cover;background-position:center}
 .mpa.mpa .mpa-cvs [aria-pressed=true]{border-color:var(--y)}
 .mpa .mpa-cvp{height:96px;border-radius:14px;background-size:cover;background-position:center}
-.mpa .mpa-cover-gold{background-image:var(--crown),linear-gradient(100deg,#2b2410,#16171b 45%,#241e0d);background-size:auto,cover}
-.mpa .mpa-cover-blue{background-image:var(--crown),linear-gradient(100deg,#10233f,#12161f 50%,#0d1c33);background-size:auto,cover}
-.mpa .mpa-cover-red{background-image:var(--crown),linear-gradient(100deg,#3a1218,#17141a 50%,#2c0f15);background-size:auto,cover}
-.mpa.mpa :is(.mpa-cover-gold,.mpa-cover-blue,.mpa-cover-red){background-size:auto,cover}
+.mpa.mpa .mpa-cover-gold{background-image:var(--crown),linear-gradient(100deg,#2b2410,#16171b 45%,#241e0d);background-size:auto,cover}
+.mpa.mpa .mpa-cover-blue{background-image:var(--crown),linear-gradient(100deg,#10233f,#12161f 50%,#0d1c33);background-size:auto,cover}
+.mpa.mpa .mpa-cover-red{background-image:var(--crown),linear-gradient(100deg,#3a1218,#17141a 50%,#2c0f15);background-size:auto,cover}
+.mpa.mpa :is(.mpa-cover-gold,.mpa-cover-blue,.mpa-cover-red),.mpa.mpa .mpa-cvs :is(.mpa-cover-gold,.mpa-cover-blue,.mpa-cover-red){background-size:auto,cover}
 .mpa.mpa .mpa-cover-site{background-image:url(https://mirpanel.com/assets/winter/background-20261129.webp);background-position:50% 78%}
 .mpa{--crown:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='92' height='64' fill='none' stroke='%23ffd21f' stroke-opacity='.17' stroke-width='1.5' stroke-linejoin='round'%3E%3Cpath d='m12 14 7 6 6-10 6 10 7-6-3 16H15z'/%3E%3Cpath d='m58 46 7 6 6-10 6 10 7-6-3 16H61z'/%3E%3C/svg%3E")}
 /* Sifarişlərim */

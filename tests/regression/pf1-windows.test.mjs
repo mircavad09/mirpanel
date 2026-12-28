@@ -20,6 +20,7 @@ test('windows, settings and the unsaved-change guard',{timeout:110000},async()=>
     const opener=page.getByRole('button',{name}).filter({visible:true}).first();
     for(const close of ['Escape','x','outside']){
      await opener.click();await sheet.waitFor();assert((await sheet.innerText()).includes(part)||await sheet.getByRole('button',{name:part}).count(),name+' '+part);
+     if(name==='Üzlüyü dəyiş')assert.deepEqual(await sheet.locator('.mpa-cover').evaluateAll(all=>all.map(n=>/gradient|winter/.test(getComputedStyle(n).backgroundImage))),[true,true,true,true],'every ready cover shows its picture');
      const box=await sheet.locator('.mpa-bx').boundingBox();if(width===390)assert(Math.abs(box.y+box.height-844)<=2,'phone: from the bottom');else{assert(box.width<=441,'at most 440 px');assert(Math.abs(box.x+box.width/2-640)<12,'centred');}
      if(close==='Escape')await page.keyboard.press('Escape');else if(close==='x')await sheet.getByRole('button',{name:'Bağla'}).click();else await page.mouse.click(5,5);
      await sheet.waitFor({state:'detached'});assert.equal(await opener.evaluate(n=>n===document.activeElement),true,name+': focus returns');
